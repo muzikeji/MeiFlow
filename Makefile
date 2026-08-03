@@ -9,7 +9,7 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = NotificationBridge
 
-NotificationBridge_FILES = Tweak.xm NBAppRegistry.m NBNotificationEvent.m NBBarrageController.m NBBridgeTransport.m NBForegroundBarrageClient.m
+NotificationBridge_FILES = Tweak.xm NBAppRegistry.m NBNotificationEvent.m NBBarrageController.m NBBarrageGeometry.c NBBridgeTransport.m NBForegroundBarrageClient.m
 NotificationBridge_CFLAGS = -fobjc-arc -Wall -Wextra
 NotificationBridge_CODESIGN_FLAGS = -S -Cadhoc
 NotificationBridge_FRAMEWORKS = UIKit

@@ -1,6 +1,6 @@
 Package: com.xcode.notificationbridge
 Name: NotificationBridge
-Version: 0.3.3
+Version: 0.3.4
 Architecture: iphoneos-arm64e
 Description: Flyme-inspired notification barrage foundation for selected apps on a Relaxin RootHide jailbreak.
 Maintainer: X_Code

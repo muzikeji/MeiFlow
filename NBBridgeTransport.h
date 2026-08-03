@@ -11,7 +11,6 @@ typedef BOOL (^NBBridgeClientEligibilityHandler)(void);
 + (void)publishEventDictionary:(NSDictionary<NSString *, id> *)eventDictionary;
 + (void)startClientWithEligibilityHandler:(NBBridgeClientEligibilityHandler)eligibilityHandler
                              eventHandler:(NBBridgeEventHandler)eventHandler;
-+ (void)sendClientDiagnosticDictionary:(NSDictionary<NSString *, id> *)diagnosticDictionary;
 
 @end
 

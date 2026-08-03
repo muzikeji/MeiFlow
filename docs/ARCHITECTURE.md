@@ -41,7 +41,8 @@ UI、动效和用户交互以 Flyme 7/8 的气泡通知、小窗模式和通知�
 | `NBNotificationEvent` | SpringBoard | 将 `BBBulletin` 转为项目内部不可变事件 | 第一阶段 |
 | `NBBridgeTransport` | SpringBoard / 前台 UIKit App | 传递带单调序号的短生命周期通知事件，不使用共享消息文件 | 第一阶段 |
 | `NBForegroundBarrageClient` | 前台 UIKit App | 只在 `foregroundActive` Scene 中接收并显示事件 | 第一阶段 |
-| `NBBarrageController` | 前台 UIKit App | 弹幕队列、去重、触摸穿透窗口、动画和显示生命周期 | 第一阶段 |
+| `NBBarrageController` | 前台 UIKit App | 选择现有 host window、系统字体、三弹道调度、去重和显示生命周期 | 第一阶段 |
+| `NBBarrageGeometry` | 前台 UIKit App | 无 UIKit 依赖的同轨安全起点与最早 lane 选择算法 | 第一阶段 |
 | `NBWindowCoordinator` | SpringBoard | 托管 App 场景，管理打开、缩放、贴边、全屏和关闭状态 | 第二阶段 |
 | `NBConversationStore` | SpringBoard | 最近联系人、未读数、头像缓存和显示顺序 | 第四阶段 |
 | `NBWeChatConnector` | WeChat | 解析微信会话、头像并执行准确的会话导航 | 第三阶段 |
@@ -53,7 +54,7 @@ UI、动效和用户交互以 Flyme 7/8 的气泡通知、小窗模式和通知�
 
 ## 三、核心调用链路
 
-### 当前真实链路（0.3.3）
+### 当前真实链路（0.3.4）
 
 ```text
 iOS 通知到达
@@ -69,7 +70,8 @@ iOS 通知到达
   -> 验证 UIApplicationStateActive 与 foregroundActive UIWindowScene
   -> NBBarrageController 选择该 Scene 已有的 key/normal host window
   -> 添加不参与布局、不可交互的透明 UIView
-  -> 每条消息立即创建独立同轨动画
+  -> 根据 1...3 条弹道的尾部位置选择最早可进入 lane
+  -> 每条消息立即创建独立动画
   -> 白色单行文字从 Scene 右边界移动到左边界
 ```
 
@@ -115,7 +117,9 @@ BBBulletin
 - 触发：目标应用通知由 `BBServer` 发布。
 - 输入：section ID、bulletin ID、标题、正文和时间。
 - 分支：第一阶段只在横屏显示弹幕；竖屏继续保留系统原通知，不额外覆盖。
-- 展示：单行白色文字从屏幕右侧进入，从左侧离开。后续消息不等待前一条完成，而是立即在其尾部保持 28pt 间距、以相同速度跟随。
+- 展示：单行白色文字从屏幕右侧进入，从左侧离开。默认 3 条弹道选择最早可进入的 lane；同 lane 后续消息在前一条尾部保持 28pt 间距、以相同速度跟随。
+- 字体：使用 `preferredFontForTextStyle:UIFontTextStyleSubheadline`，保留当前系统字体描述并增加 semibold weight，同时响应 Dynamic Type。
+- 长文本：默认最多 80 个字符、最大宽度为 host 的 68%，使用组合字符边界截断并追加省略号。
 - 失败处理：无法创建覆盖窗口时只记录错误，不阻断 `%orig`，因此系统通知仍正常工作。
 
 ### 2. 真 App 小窗
@@ -164,6 +168,7 @@ QQ 等后续应用通过注册新描述和独立连接器扩展，不能在公�
 
 - 待调度事件队列（上限 40）。
 - 正在移动的 `NBActiveBarrageItem` 列表，每项保留起终点、宽度和开始时间。
+- 每个 active item 的 lane index，用于按弹道查找最后一条消息。
 - 有界的最近 bulletin ID 集合，用于避免重复发布。
 - 一个挂在前台 App 已有 host window 上的不可交互透明 view。
 
@@ -193,7 +198,7 @@ interactive/fullscreen -> closing -> closed
 旧 README 把项目描述为“系统通知观察插件”，这与 0.1.2 的真实代码一致，但已经小于新的项目目标。目标架构文档描述的是分阶段计划，只有在对应模块进入 Makefile 并由入口调用后，才算已实现。
 
 README 中曾写“本地编译通过不等于已在 iOS 17.1.1 真机验证”。通知捕获、前台 App 已有
-host window 覆盖层和完整横屏右到左轨迹已在目标设备的横屏游戏中验证。0.3.3 新增的突发有序传输和同轨跟随仍需真机多消息验收；真 App 小窗尚未实现。
+host window 覆盖层、完整横屏右到左轨迹、突发有序传输和同轨跟随已在目标设备的横屏游戏中验证。0.3.4 新增的系统字体、三弹道和长文本规则仍需真机验收；真 App 小窗尚未实现。
 
 ## 七、当前架构的优点
 
@@ -213,6 +218,7 @@ host window 覆盖层和完整横屏右到左轨迹已在目标设备的横屏�
 - 通知正文和联系人头像包含隐私数据，诊断日志必须可控且默认不落盘。
 - 第三方插件过滤器只能证明注入边界，不能证明具体私有类或实现可以直接复用。
 - Darwin notification 只是唤醒信号；如果事件突发持续超过 3 秒、超过 40 条或前台客户端长时间卡顿，旧事件会按设计被丢弃。
+- MobileSubstrate 仍需按 `com.apple.UIKit` 注入才能覆盖未知的前台游戏；当前构造器已对 Apple 系统 App、extension 和无 bundle ID 进程立即返回，但 dylib 加载面仍广于业务运行面。
 
 ## 九、后续重构或优化建议
 
