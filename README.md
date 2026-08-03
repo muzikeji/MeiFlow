@@ -91,3 +91,4 @@ idevicesyslog -u <UDID> | grep --line-buffered '\[MeiFlow\]'
 - `BulletinBoard`、Scene hosting 和 RunningBoard 都属于私有边界，小版本变化可能改变运行时类和方法。
 - 当前弹幕不可点击；真 App 小窗、联系人头像条、会话切换和应用私有连接器仍未进入稳定运行链路。
 - PreferenceBundle 已在 0.3.6 修复选择与保存；0.3.7 由 SpringBoard 读取配置快照并随既有 IPC 交给前台 renderer，避免沙盒 App 无法读取其他 preferences domain。
+- 0.3.7 已在 iOS 17.1.1 王者荣耀中真机确认 `3 条 / 超快 / 彩虹 / 30%` 生效，三条突发消息分配至有效弹道且游戏进程未重启。
