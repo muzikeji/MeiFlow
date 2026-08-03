@@ -363,3 +363,11 @@
 - 新增 `MFSmallWindowState`、`MFSceneHosting` 和 `MFConversationConnector`，只建立状态与协议边界，未把任何未验证私有选择器编入稳定链路。
 - 运行日志前缀改为 `[MeiFlow]`，消息正文仍不进入日志；0.2.x 失败代码仍只保留在历史文档和非编译 probe 中。
 - 本地状态：弹幕几何测试、小窗状态机测试、全部 plist lint、MeiFlow tweak、MeiFlowPrefs Bundle、arm64e RootHide 打包均通过；待目标设备验证设置页和视觉行为。
+
+### 2026-08-03 / 0.3.6-1+debug
+
+- 真机证据：设置页面能够加载，高度滑杆会写入 `BarrageHeightPercent`；轨道、速度、颜色没有箭头，设备偏好文件中也不存在对应键。
+- 根因：0.3.5 错用了普通 App `Settings.bundle` 风格的 `PSMultiValueSpecifier + values/titles`，当前 PreferenceLoader/Preferences 页面没有为它建立可导航的列表控制器。
+- 修复：三项改为 `PSLinkListCell`，明确指定 `PSListItemsController`，并使用 Preferences 框架读取的 `validValues/validTitles`。
+- 高度增加独立说明：数值表示第一条弹道中心距屏幕顶部的百分比，5% 靠上、70% 靠下，多轨道靠近安全区时整体上移。
+- 本地状态：偏好 plist lint、弹幕几何测试、小窗状态机测试、MeiFlow tweak、MeiFlowPrefs Bundle 和 arm64e RootHide 打包通过；待真机验证四项设置写入和 renderer 读取日志。
