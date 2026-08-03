@@ -1,6 +1,6 @@
-#import "NBNotificationEvent.h"
+#import "MFNotificationEvent.h"
 
-static NSString *NBSanitizedNotificationText(NSString *value) {
+static NSString *MFSanitizedNotificationText(NSString *value) {
     if (![value isKindOfClass:NSString.class]) {
         return @"";
     }
@@ -9,7 +9,7 @@ static NSString *NBSanitizedNotificationText(NSString *value) {
         stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
 }
 
-@implementation NBNotificationEvent
+@implementation MFNotificationEvent
 
 - (instancetype)initWithEventIdentifier:(NSString *)eventIdentifier
                        sectionIdentifier:(NSString *)sectionIdentifier
@@ -22,8 +22,8 @@ static NSString *NBSanitizedNotificationText(NSString *value) {
         _eventIdentifier = [eventIdentifier copy];
         _sectionIdentifier = [sectionIdentifier copy];
         _appDisplayName = [appDisplayName copy];
-        _title = NBSanitizedNotificationText(title);
-        _message = NBSanitizedNotificationText(message);
+        _title = MFSanitizedNotificationText(title);
+        _message = MFSanitizedNotificationText(message);
         _date = [date copy] ?: [NSDate date];
     }
     return self;

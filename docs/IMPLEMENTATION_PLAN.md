@@ -1,4 +1,4 @@
-# NotificationBridge 分阶段实施方案
+# MeiFlow（魅流）分阶段实施方案
 
 更新日期：2026-08-03
 
@@ -10,9 +10,10 @@
 - 系统：iOS 17.1.1
 - 越狱：Relaxin RootHide
 - 包管理器：Sileo
+- 最低部署版本：iOS 14.0；iOS 14 至 16 尚未完成真机回归
 - 微信：8.0.75（8.0.75.33）
 - 抖音：39.8.0（398016）
-- NotificationBridge：0.3.3 已在目标横屏游戏验证突发有序传输和同轨跟随；0.3.4 删除旧 SpringBoard 窗口路线，新增系统字体、三弹道和长文本规则，待真机验收
+- MeiFlow：0.3.3 已在目标横屏游戏验证突发有序传输和同轨跟随；0.3.5 完成品牌、设置页、五档速度、彩虹颜色、自定义高度、三弹道和小窗协议骨架，待真机验收
 - 微信、抖音真实 `BBBulletin` 捕获已验证
 - QQ bundle ID 预留为 `com.tencent.mqq`，尚未在当前设备验证通知样本和应用版本
 
@@ -20,7 +21,7 @@
 
 状态：已完成
 
-- [x] iOS 17 arm64e RootHide 构建
+- [x] iOS 14.0 最低部署目标、arm64e RootHide 构建
 - [x] SpringBoard 注入
 - [x] Hook `BBServer -publishBulletin:destinations:`
 - [x] 微信通知真机样本
@@ -37,7 +38,7 @@
 - [x] 不可变通知事件模型
 - [x] 主线程弹幕队列
 - [x] 有界通知 ID 去重
-- [x] 非交互透明覆盖窗口
+- [x] 前台 App 现有窗口内的非交互透明覆盖 view
 - [x] SpringBoard 到前台 App 的 3 秒内存事件传输
 - [x] 前台 App 已有 key/normal window 内的透明 `UIView` 渲染宿主
 - [x] 最小 libSandy Mach lookup 权限，不授予消息文件访问
@@ -47,6 +48,9 @@
 - [x] 系统字体描述和 Dynamic Type
 - [x] 1...3 条弹道的最早可进入 lane allocator
 - [x] 可配置字符上限、宽度比例和展示格式
+- [x] 原生 PreferenceBundle：1 至 3 弹道、五档速度、白色/彩虹和高度百分比
+- [x] 不同速度同轨防追尾起点计算
+- [x] 真 App 小窗状态机、Scene hosting 与会话连接器协议骨架
 
 ### 1B. 首版显示规则
 
@@ -63,7 +67,8 @@
 - [x] 安装后 SpringBoard 不发生异常 respring（0.3.2）
 - [x] 横屏游戏触摸不被覆盖 view 拦截（0.3.2）
 - [x] 连续多条通知全部接收，后来消息立即在前一条后跟随，无追尾、无重复（0.3.3）
-- [ ] 0.3.4 三弹道分配、系统字体和超长文本真机显示正常
+- [ ] 0.3.5 设置页加载、保存并在下一条弹幕生效
+- [ ] 0.3.5 三弹道、系统字体、彩虹、五档速度、高度和超长文本真机显示正常
 - [ ] 锁屏和设备旋转不会留下残余窗口
 
 ## 阶段 2：Flyme 弹幕交互
@@ -71,7 +76,8 @@
 状态：未开始
 
 - [x] 最多 3 条弹道和最早可进入调度策略
-- [ ] 弹幕速度、垂直位置和透明度设置
+- [x] 弹幕速度和垂直位置设置
+- [ ] 弹幕透明度设置
 - [ ] 点击区域仅覆盖消息本身，其他触摸穿透
 - [ ] 点击后触发统一的“小窗打开”命令
 - [ ] 游戏/全屏场景判断，不再仅依赖横屏
@@ -79,9 +85,12 @@
 
 验收标准：弹幕与游戏操作不冲突，点击消息能够稳定触发目标应用动作。
 
-## 阶段 3：iOS 17 真 App 小窗技术验证
+## 阶段 3：真 App 小窗技术验证
 
-状态：未开始
+状态：协议骨架已建立，私有运行时验证未开始
+
+- [x] 编译无关的窗口状态机与合法转移测试
+- [x] `MFSceneHosting` 和 `MFConversationConnector` 协议边界
 
 - [ ] 运行时确认 `FBScene` 和 `_UISceneLayerHostContainerView` 可用选择器
 - [ ] 托管一个已经运行的测试 App 场景
@@ -129,7 +138,7 @@
 - [ ] 确认设备上的 QQ 版本、bundle ID 和通知 section ID
 - [ ] 验证 QQ 通知弹幕
 - [ ] 独立采集 QQ 会话与头像调用链
-- [ ] 实现 `NBQQConnector`
+- [ ] 实现 `MFQQConnector`
 
 ### 抖音
 
@@ -142,7 +151,7 @@
 
 状态：未开始
 
-- [ ] PreferenceBundle 设置页
+- [x] PreferenceBundle 设置页基础项
 - [ ] 按应用开关和能力显示
 - [ ] 隐私预览开关
 - [ ] 锁屏自动清空内存消息
@@ -150,6 +159,7 @@
 - [x] 移除持久诊断文件和统一日志中的标题/正文
 - [ ] 卸载时清理缓存与 IPC 服务
 - [ ] iOS 17.1.1 完整回归测试
+- [ ] iOS 14、15、16 各选择真实设备和对应越狱方案完成兼容回归
 
 ## 每次真机迭代规则
 
@@ -333,7 +343,7 @@
 ### 2026-08-03 / 0.3.4-1+debug
 
 - 删除编译路径中的 `NBPassthroughWindow`、`SBFTouchPassThroughWindow`、SpringBoard Scene/window 拓扑枚举、手工旋转和 fixed-space 映射。
-- 保留 `docs/IMPLEMENTATION_PLAN.md` 中的失败证据和不参与编译的 `tools/NBWindowRuntimeProbe.m`，供后续小窗/Scene 研究参考。
+- 保留 `docs/IMPLEMENTATION_PLAN.md` 中的失败证据；非编译 probe 已随项目重命名为 `tools/MFWindowRuntimeProbe.m`，供后续小窗/Scene 研究参考。
 - 字体改为从 `preferredFontForTextStyle` 获取，响应当前系统字体描述与 Dynamic Type。
 - 新增默认 3 条弹道：逐 lane 计算安全起点，选择起点最靠左（最早可进入）的 lane。
 - 超长文本默认限制 80 个组合字符和 host 宽度的 68%，支持 1...3 lane、20...160 字符、35%...80% 宽度和三种展示格式配置。
@@ -341,3 +351,15 @@
 - 日志保留不含正文的过期丢弃、超限丢弃和 IPC 失败累计计数。
 - 增加客户端单次启动保护；Apple 系统 App、extension 和无 bundle ID 进程不启动 IPC 客户端。
 - 本地状态：纯 C 跟随/lane 几何测试、两份 plist 校验和 arm64e RootHide 构建通过；待真机验收。
+
+### 2026-08-03 / 0.3.5-1+debug
+
+- 项目对外名称改为 MeiFlow（魅流），作者和维护者改为张小生；dylib、Substrate 过滤器与设置 Bundle 使用 MeiFlow 名称。
+- Debian package ID、preferences domain 和 Mach service 改为 `com.xcode.meiflow`，libSandy profile 改为 `MeiFlow`；新包声明 `Provides/Conflicts/Replaces: com.xcode.notificationbridge` 接管旧安装。
+- 最低部署目标和包依赖调整为 iOS 14.0；仅代表允许构建和安装，当前端到端验证仍只有 iOS 17.1.1/arm64e/RootHide。
+- 新增 PreferenceLoader 设置页：默认 1 条、最多 3 条弹道，极慢至超快五档速度，白色/逐字彩虹颜色，以及 5% 至 70% 高度。
+- 彩虹文字按组合字符着色，每条消息随机起始色相；仍保留系统 preferred font 与 Dynamic Type。
+- lane geometry 记录每条 active item 的实际速度；后续消息更快时增加起始距离，避免跨屏途中追尾。
+- 新增 `MFSmallWindowState`、`MFSceneHosting` 和 `MFConversationConnector`，只建立状态与协议边界，未把任何未验证私有选择器编入稳定链路。
+- 运行日志前缀改为 `[MeiFlow]`，消息正文仍不进入日志；0.2.x 失败代码仍只保留在历史文档和非编译 probe 中。
+- 本地状态：弹幕几何测试、小窗状态机测试、全部 plist lint、MeiFlow tweak、MeiFlowPrefs Bundle、arm64e RootHide 打包均通过；待目标设备验证设置页和视觉行为。

@@ -1,34 +1,34 @@
-#import "NBBridgeTransport.h"
+#import "MFBridgeTransport.h"
 
 #import <dlfcn.h>
 
-static CFStringRef const NBBridgePortName = CFSTR("com.xcode.notificationbridge.ipc");
-static CFStringRef const NBBridgeEventNotificationName =
-    CFSTR("com.xcode.notificationbridge.barrage-event");
-static const CFIndex NBBridgeFetchEventsMessageID = 1;
-static const NSTimeInterval NBBridgePayloadLifetime = 3.0;
-static const NSUInteger NBBridgeMaximumBufferedEvents = 40;
+static CFStringRef const MFBridgePortName = CFSTR("com.xcode.meiflow.ipc");
+static CFStringRef const MFBridgeEventNotificationName =
+    CFSTR("com.xcode.meiflow.barrage-event");
+static const CFIndex MFBridgeFetchEventsMessageID = 1;
+static const NSTimeInterval MFBridgePayloadLifetime = 3.0;
+static const NSUInteger MFBridgeMaximumBufferedEvents = 40;
 
-static CFMessagePortRef NBBridgeServerPort;
-static CFRunLoopSourceRef NBBridgeServerSource;
-static NSMutableArray<NSDictionary<NSString *, id> *> *NBBridgeBufferedEvents;
-static uint64_t NBBridgeNextSequence;
-static NBBridgeEventHandler NBBridgeClientEventHandler;
-static NBBridgeClientEligibilityHandler NBBridgeClientEligibilityHandlerBlock;
-static void *NBBridgeLibSandyHandle;
-static BOOL NBBridgeClientProfileApplied;
-static BOOL NBBridgeClientStarted;
-static dispatch_queue_t NBBridgeClientFetchQueue;
-static uint64_t NBBridgeClientLastSequence;
-static NSUInteger NBBridgeExpiredEventCountTotal;
-static NSUInteger NBBridgeOverflowEventCountTotal;
-static NSUInteger NBBridgeClientIPCFailureCount;
+static CFMessagePortRef MFBridgeServerPort;
+static CFRunLoopSourceRef MFBridgeServerSource;
+static NSMutableArray<NSDictionary<NSString *, id> *> *MFBridgeBufferedEvents;
+static uint64_t MFBridgeNextSequence;
+static MFBridgeEventHandler MFBridgeClientEventHandler;
+static MFBridgeClientEligibilityHandler MFBridgeClientEligibilityHandlerBlock;
+static void *MFBridgeLibSandyHandle;
+static BOOL MFBridgeClientProfileApplied;
+static BOOL MFBridgeClientStarted;
+static dispatch_queue_t MFBridgeClientFetchQueue;
+static uint64_t MFBridgeClientLastSequence;
+static NSUInteger MFBridgeExpiredEventCountTotal;
+static NSUInteger MFBridgeOverflowEventCountTotal;
+static NSUInteger MFBridgeClientIPCFailureCount;
 
-typedef int (*NBLibSandyApplyProfileFunction)(const char *profileName);
+typedef int (*MFLibSandyApplyProfileFunction)(const char *profileName);
 
-static NSUInteger NBBridgeRemoveExpiredEventsLocked(void) {
+static NSUInteger MFBridgeRemoveExpiredEventsLocked(void) {
     NSDate *now = [NSDate date];
-    NSIndexSet *expiredIndexes = [NBBridgeBufferedEvents
+    NSIndexSet *expiredIndexes = [MFBridgeBufferedEvents
         indexesOfObjectsPassingTest:^BOOL(NSDictionary<NSString *,id> *event,
                                           __unused NSUInteger index,
                                           __unused BOOL *stop) {
@@ -37,20 +37,20 @@ static NSUInteger NBBridgeRemoveExpiredEventsLocked(void) {
                 [expiration compare:now] != NSOrderedDescending;
         }];
     if (expiredIndexes.count > 0) {
-        [NBBridgeBufferedEvents removeObjectsAtIndexes:expiredIndexes];
+        [MFBridgeBufferedEvents removeObjectsAtIndexes:expiredIndexes];
     }
     return expiredIndexes.count;
 }
 
-static BOOL NBBridgeEnsureClientProfileApplied(void) {
-    @synchronized (NBBridgeTransport.class) {
-        if (NBBridgeClientProfileApplied) {
+static BOOL MFBridgeEnsureClientProfileApplied(void) {
+    @synchronized (MFBridgeTransport.class) {
+        if (MFBridgeClientProfileApplied) {
             return YES;
         }
 
         NSMutableArray<NSString *> *candidatePaths = [NSMutableArray array];
         Dl_info imageInfo = {0};
-        if (dladdr((const void *)&NBBridgeEnsureClientProfileApplied, &imageInfo) != 0 &&
+        if (dladdr((const void *)&MFBridgeEnsureClientProfileApplied, &imageInfo) != 0 &&
             imageInfo.dli_fname != NULL) {
             NSString *imagePath = [NSString stringWithUTF8String:imageInfo.dli_fname];
             NSString *usrLibDirectory = [[imagePath stringByDeletingLastPathComponent]
@@ -61,41 +61,41 @@ static BOOL NBBridgeEnsureClientProfileApplied(void) {
         [candidatePaths addObject:@"/usr/lib/libsandy.dylib"];
 
         for (NSString *candidatePath in candidatePaths) {
-            NBBridgeLibSandyHandle = dlopen(candidatePath.fileSystemRepresentation,
+            MFBridgeLibSandyHandle = dlopen(candidatePath.fileSystemRepresentation,
                                             RTLD_NOW | RTLD_LOCAL);
-            if (NBBridgeLibSandyHandle != NULL) {
+            if (MFBridgeLibSandyHandle != NULL) {
                 break;
             }
         }
-        if (NBBridgeLibSandyHandle == NULL) {
-            NSLog(@"[NotificationBridge] bridge event=libsandy-load-failed error=%s",
+        if (MFBridgeLibSandyHandle == NULL) {
+            NSLog(@"[MeiFlow] bridge event=libsandy-load-failed error=%s",
                   dlerror());
             return NO;
         }
 
-        NBLibSandyApplyProfileFunction applyProfile =
-            (NBLibSandyApplyProfileFunction)dlsym(NBBridgeLibSandyHandle,
+        MFLibSandyApplyProfileFunction applyProfile =
+            (MFLibSandyApplyProfileFunction)dlsym(MFBridgeLibSandyHandle,
                                                    "libSandy_applyProfile");
         if (applyProfile == NULL) {
-            NSLog(@"[NotificationBridge] bridge event=libsandy-symbol-missing error=%s",
+            NSLog(@"[MeiFlow] bridge event=libsandy-symbol-missing error=%s",
                   dlerror());
             return NO;
         }
 
-        int result = applyProfile("NotificationBridge");
-        NBBridgeClientProfileApplied = result == 0;
-        NSLog(@"[NotificationBridge] bridge event=libsandy-profile result=%d process=%@",
+        int result = applyProfile("MeiFlow");
+        MFBridgeClientProfileApplied = result == 0;
+        NSLog(@"[MeiFlow] bridge event=libsandy-profile result=%d process=%@",
               result,
               NSProcessInfo.processInfo.processName);
-        return NBBridgeClientProfileApplied;
+        return MFBridgeClientProfileApplied;
     }
 }
 
-static CFDataRef NBBridgeServerCallback(__unused CFMessagePortRef local,
+static CFDataRef MFBridgeServerCallback(__unused CFMessagePortRef local,
                                         SInt32 messageID,
                                         CFDataRef data,
                                         __unused void *info) {
-    if (messageID != NBBridgeFetchEventsMessageID) {
+    if (messageID != MFBridgeFetchEventsMessageID) {
         return NULL;
     }
 
@@ -113,9 +113,9 @@ static CFDataRef NBBridgeServerCallback(__unused CFMessagePortRef local,
     }
 
     NSMutableArray<NSDictionary<NSString *, id> *> *events = [NSMutableArray array];
-    @synchronized (NBBridgeTransport.class) {
-        NBBridgeRemoveExpiredEventsLocked();
-        for (NSDictionary<NSString *, id> *event in NBBridgeBufferedEvents) {
+    @synchronized (MFBridgeTransport.class) {
+        MFBridgeRemoveExpiredEventsLocked();
+        for (NSDictionary<NSString *, id> *event in MFBridgeBufferedEvents) {
             if ([event[@"bridgeSequence"] unsignedLongLongValue] <= lastSequence) {
                 continue;
             }
@@ -132,15 +132,15 @@ static CFDataRef NBBridgeServerCallback(__unused CFMessagePortRef local,
     return reply.length == 0 ? NULL : CFBridgingRetain(reply);
 }
 
-static NSArray<NSDictionary<NSString *, id> *> *NBBridgeCopyEventsFromServer(
+static NSArray<NSDictionary<NSString *, id> *> *MFBridgeCopyEventsFromServer(
     uint64_t lastSequence
 ) {
     CFMessagePortRef remotePort = CFMessagePortCreateRemote(kCFAllocatorDefault,
-                                                            NBBridgePortName);
+                                                            MFBridgePortName);
     if (remotePort == NULL) {
-        NBBridgeClientIPCFailureCount += 1;
-        NSLog(@"[NotificationBridge] bridge event=fetch-failed reason=no-port failures=%lu",
-              (unsigned long)NBBridgeClientIPCFailureCount);
+        MFBridgeClientIPCFailureCount += 1;
+        NSLog(@"[MeiFlow] bridge event=fetch-failed reason=no-port failures=%lu",
+              (unsigned long)MFBridgeClientIPCFailureCount);
         return nil;
     }
 
@@ -150,7 +150,7 @@ static NSArray<NSDictionary<NSString *, id> *> *NBBridgeCopyEventsFromServer(
 
     CFDataRef replyData = NULL;
     SInt32 status = CFMessagePortSendRequest(remotePort,
-                                             NBBridgeFetchEventsMessageID,
+                                             MFBridgeFetchEventsMessageID,
                                              (__bridge CFDataRef)requestData,
                                              0.35,
                                              0.35,
@@ -161,10 +161,10 @@ static NSArray<NSDictionary<NSString *, id> *> *NBBridgeCopyEventsFromServer(
         if (replyData != NULL) {
             CFRelease(replyData);
         }
-        NBBridgeClientIPCFailureCount += 1;
-        NSLog(@"[NotificationBridge] bridge event=fetch-failed status=%d failures=%lu",
+        MFBridgeClientIPCFailureCount += 1;
+        NSLog(@"[MeiFlow] bridge event=fetch-failed status=%d failures=%lu",
               (int)status,
-              (unsigned long)NBBridgeClientIPCFailureCount);
+              (unsigned long)MFBridgeClientIPCFailureCount);
         return nil;
     }
 
@@ -175,7 +175,7 @@ static NSArray<NSDictionary<NSString *, id> *> *NBBridgeCopyEventsFromServer(
                                                                  format:NULL
                                                                   error:&error];
     if (![propertyList isKindOfClass:NSArray.class]) {
-        NSLog(@"[NotificationBridge] bridge event=decode-failed error=%@", error);
+        NSLog(@"[MeiFlow] bridge event=decode-failed error=%@", error);
         return nil;
     }
     NSMutableArray<NSDictionary<NSString *, id> *> *events = [NSMutableArray array];
@@ -187,36 +187,36 @@ static NSArray<NSDictionary<NSString *, id> *> *NBBridgeCopyEventsFromServer(
     return events;
 }
 
-static void NBBridgeDarwinNotificationCallback(__unused CFNotificationCenterRef center,
+static void MFBridgeDarwinNotificationCallback(__unused CFNotificationCenterRef center,
                                                 __unused void *observer,
                                                 __unused CFStringRef name,
                                                 __unused const void *object,
                                                 __unused CFDictionaryRef userInfo) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        NBBridgeClientEligibilityHandler eligibilityHandler =
-            NBBridgeClientEligibilityHandlerBlock;
+        MFBridgeClientEligibilityHandler eligibilityHandler =
+            MFBridgeClientEligibilityHandlerBlock;
         if (eligibilityHandler == nil || !eligibilityHandler()) {
             return;
         }
 
-        dispatch_async(NBBridgeClientFetchQueue, ^{
-            if (!NBBridgeEnsureClientProfileApplied()) {
+        dispatch_async(MFBridgeClientFetchQueue, ^{
+            if (!MFBridgeEnsureClientProfileApplied()) {
                 return;
             }
 
             NSArray<NSDictionary<NSString *, id> *> *events =
-                NBBridgeCopyEventsFromServer(NBBridgeClientLastSequence);
+                MFBridgeCopyEventsFromServer(MFBridgeClientLastSequence);
             if (events.count == 0) {
                 return;
             }
             for (NSDictionary<NSString *, id> *event in events) {
-                NBBridgeClientLastSequence = MAX(
-                    NBBridgeClientLastSequence,
+                MFBridgeClientLastSequence = MAX(
+                    MFBridgeClientLastSequence,
                     [event[@"bridgeSequence"] unsignedLongLongValue]
                 );
             }
             dispatch_async(dispatch_get_main_queue(), ^{
-                NBBridgeEventHandler handler = NBBridgeClientEventHandler;
+                MFBridgeEventHandler handler = MFBridgeClientEventHandler;
                 if (handler != nil) {
                     for (NSDictionary<NSString *, id> *event in events) {
                         handler(event);
@@ -227,34 +227,34 @@ static void NBBridgeDarwinNotificationCallback(__unused CFNotificationCenterRef 
     });
 }
 
-@implementation NBBridgeTransport
+@implementation MFBridgeTransport
 
 + (BOOL)startServer {
-    if (NBBridgeServerPort != NULL) {
+    if (MFBridgeServerPort != NULL) {
         return YES;
     }
-    NBBridgeBufferedEvents = [NSMutableArray array];
+    MFBridgeBufferedEvents = [NSMutableArray array];
 
     Boolean shouldFreeInfo = false;
     CFMessagePortContext context = {0, NULL, NULL, NULL, NULL};
-    NBBridgeServerPort = CFMessagePortCreateLocal(kCFAllocatorDefault,
-                                                  NBBridgePortName,
-                                                  NBBridgeServerCallback,
+    MFBridgeServerPort = CFMessagePortCreateLocal(kCFAllocatorDefault,
+                                                  MFBridgePortName,
+                                                  MFBridgeServerCallback,
                                                   &context,
                                                   &shouldFreeInfo);
-    if (NBBridgeServerPort == NULL) {
-        NSLog(@"[NotificationBridge] bridge event=server-start-failed");
+    if (MFBridgeServerPort == NULL) {
+        NSLog(@"[MeiFlow] bridge event=server-start-failed");
         return NO;
     }
 
-    NBBridgeServerSource = CFMessagePortCreateRunLoopSource(kCFAllocatorDefault,
-                                                            NBBridgeServerPort,
+    MFBridgeServerSource = CFMessagePortCreateRunLoopSource(kCFAllocatorDefault,
+                                                            MFBridgeServerPort,
                                                             0);
     CFRunLoopAddSource(CFRunLoopGetMain(),
-                       NBBridgeServerSource,
+                       MFBridgeServerSource,
                        kCFRunLoopCommonModes);
-    NSLog(@"[NotificationBridge] bridge event=server-started name=%@",
-          (__bridge NSString *)NBBridgePortName);
+    NSLog(@"[MeiFlow] bridge event=server-started name=%@",
+          (__bridge NSString *)MFBridgePortName);
     return YES;
 }
 
@@ -272,12 +272,12 @@ static void NBBridgeDarwinNotificationCallback(__unused CFNotificationCenterRef 
     NSUInteger overflowCount = 0;
     NSData *encodedEvent = nil;
     @synchronized (self) {
-        expiredCount = NBBridgeRemoveExpiredEventsLocked();
-        sequence = ++NBBridgeNextSequence;
+        expiredCount = MFBridgeRemoveExpiredEventsLocked();
+        sequence = ++MFBridgeNextSequence;
         NSMutableDictionary<NSString *, id> *bufferedEvent = [eventDictionary mutableCopy];
         bufferedEvent[@"bridgeSequence"] = @(sequence);
         bufferedEvent[@"bridgeExpiration"] =
-            [NSDate dateWithTimeIntervalSinceNow:NBBridgePayloadLifetime];
+            [NSDate dateWithTimeIntervalSinceNow:MFBridgePayloadLifetime];
         encodedEvent = [NSPropertyListSerialization dataWithPropertyList:bufferedEvent
                                                                    format:NSPropertyListBinaryFormat_v1_0
                                                                   options:0
@@ -285,71 +285,71 @@ static void NBBridgeDarwinNotificationCallback(__unused CFNotificationCenterRef 
         if (encodedEvent.length == 0) {
             return;
         }
-        [NBBridgeBufferedEvents addObject:bufferedEvent];
-        while (NBBridgeBufferedEvents.count > NBBridgeMaximumBufferedEvents) {
-            [NBBridgeBufferedEvents removeObjectAtIndex:0];
+        [MFBridgeBufferedEvents addObject:bufferedEvent];
+        while (MFBridgeBufferedEvents.count > MFBridgeMaximumBufferedEvents) {
+            [MFBridgeBufferedEvents removeObjectAtIndex:0];
             overflowCount += 1;
         }
-        NBBridgeExpiredEventCountTotal += expiredCount;
-        NBBridgeOverflowEventCountTotal += overflowCount;
-        bufferedCount = NBBridgeBufferedEvents.count;
+        MFBridgeExpiredEventCountTotal += expiredCount;
+        MFBridgeOverflowEventCountTotal += overflowCount;
+        bufferedCount = MFBridgeBufferedEvents.count;
     }
     CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-                                         NBBridgeEventNotificationName,
+                                         MFBridgeEventNotificationName,
                                          NULL,
                                          NULL,
                                          true);
-    NSLog(@"[NotificationBridge] bridge event=published id=%@ sequence=%llu buffered=%lu bytes=%lu",
+    NSLog(@"[MeiFlow] bridge event=published id=%@ sequence=%llu buffered=%lu bytes=%lu",
           eventDictionary[@"eventIdentifier"],
           (unsigned long long)sequence,
           (unsigned long)bufferedCount,
           (unsigned long)encodedEvent.length);
     if (expiredCount > 0 || overflowCount > 0) {
-        NSLog(@"[NotificationBridge] bridge event=buffer-pruned expired=%lu overflow=%lu expiredTotal=%lu overflowTotal=%lu",
+        NSLog(@"[MeiFlow] bridge event=buffer-pruned expired=%lu overflow=%lu expiredTotal=%lu overflowTotal=%lu",
               (unsigned long)expiredCount,
               (unsigned long)overflowCount,
-              (unsigned long)NBBridgeExpiredEventCountTotal,
-              (unsigned long)NBBridgeOverflowEventCountTotal);
+              (unsigned long)MFBridgeExpiredEventCountTotal,
+              (unsigned long)MFBridgeOverflowEventCountTotal);
     }
 
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-                                 (int64_t)(NBBridgePayloadLifetime * NSEC_PER_SEC)),
+                                 (int64_t)(MFBridgePayloadLifetime * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
         @synchronized (self) {
-            NSUInteger removedCount = NBBridgeRemoveExpiredEventsLocked();
+            NSUInteger removedCount = MFBridgeRemoveExpiredEventsLocked();
             if (removedCount > 0) {
-                NBBridgeExpiredEventCountTotal += removedCount;
-                NSLog(@"[NotificationBridge] bridge event=buffer-expired count=%lu expiredTotal=%lu",
+                MFBridgeExpiredEventCountTotal += removedCount;
+                NSLog(@"[MeiFlow] bridge event=buffer-expired count=%lu expiredTotal=%lu",
                       (unsigned long)removedCount,
-                      (unsigned long)NBBridgeExpiredEventCountTotal);
+                      (unsigned long)MFBridgeExpiredEventCountTotal);
             }
         }
     });
 }
 
-+ (void)startClientWithEligibilityHandler:(NBBridgeClientEligibilityHandler)eligibilityHandler
-                             eventHandler:(NBBridgeEventHandler)eventHandler {
++ (void)startClientWithEligibilityHandler:(MFBridgeClientEligibilityHandler)eligibilityHandler
+                             eventHandler:(MFBridgeEventHandler)eventHandler {
     @synchronized (self) {
-        if (NBBridgeClientStarted) {
+        if (MFBridgeClientStarted) {
             return;
         }
-        NBBridgeClientStarted = YES;
-        if (NBBridgeClientFetchQueue == nil) {
-            NBBridgeClientFetchQueue = dispatch_queue_create(
-                "com.xcode.notificationbridge.client-fetch",
+        MFBridgeClientStarted = YES;
+        if (MFBridgeClientFetchQueue == nil) {
+            MFBridgeClientFetchQueue = dispatch_queue_create(
+                "com.xcode.meiflow.client-fetch",
                 DISPATCH_QUEUE_SERIAL
             );
         }
-        NBBridgeClientEligibilityHandlerBlock = [eligibilityHandler copy];
-        NBBridgeClientEventHandler = [eventHandler copy];
+        MFBridgeClientEligibilityHandlerBlock = [eligibilityHandler copy];
+        MFBridgeClientEventHandler = [eventHandler copy];
     }
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
                                     NULL,
-                                    NBBridgeDarwinNotificationCallback,
-                                    NBBridgeEventNotificationName,
+                                    MFBridgeDarwinNotificationCallback,
+                                    MFBridgeEventNotificationName,
                                     NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
-    NSLog(@"[NotificationBridge] bridge event=client-started process=%@",
+    NSLog(@"[MeiFlow] bridge event=client-started process=%@",
           NSProcessInfo.processInfo.processName);
 }
 

@@ -14,7 +14,7 @@
             <key>extension_class</key>
             <string>com.apple.security.exception.mach-lookup.global-name</string>
             <key>mach_name</key>
-            <string>com.xcode.notificationbridge.ipc</string>
+            <string>com.xcode.meiflow.ipc</string>
         </dict>
     </array>
 </dict>

@@ -1,24 +1,32 @@
-#include "NBBarrageGeometry.h"
+#include "MFBarrageGeometry.h"
 
 #include <math.h>
 
-double NBBarrageFollowingStartX(double baseStartX,
+double MFBarrageFollowingStartX(double baseStartX,
                                 double previousStartX,
                                 double previousEndX,
                                 double previousWidth,
                                 double newWidth,
                                 double elapsedSeconds,
-                                double pointsPerSecond,
+                                double previousPointsPerSecond,
+                                double newPointsPerSecond,
                                 double spacing) {
-    double elapsedDistance = pointsPerSecond * fmax(0.0, elapsedSeconds);
+    double previousSpeed = fmax(1.0, previousPointsPerSecond);
+    double newSpeed = fmax(1.0, newPointsPerSecond);
+    double elapsedDistance = previousSpeed * fmax(0.0, elapsedSeconds);
     double previousCenterX = fmax(previousEndX,
                                   previousStartX - elapsedDistance);
     double followingStartX = previousCenterX + previousWidth * 0.5 +
         spacing + newWidth * 0.5;
+    if (newSpeed > previousSpeed) {
+        double previousRemainingTime = fmax(0.0,
+            (previousCenterX - previousEndX) / previousSpeed);
+        followingStartX += (newSpeed - previousSpeed) * previousRemainingTime;
+    }
     return fmax(baseStartX, followingStartX);
 }
 
-size_t NBBarrageLaneWithEarliestStart(const double *candidateStartXs,
+size_t MFBarrageLaneWithEarliestStart(const double *candidateStartXs,
                                       size_t laneCount) {
     if (candidateStartXs == NULL || laneCount == 0) {
         return 0;

@@ -1,6 +1,6 @@
-#import "NBAppRegistry.h"
+#import "MFAppRegistry.h"
 
-static NSDictionary<NSString *, NSString *> *NBApplicationNames(void) {
+static NSDictionary<NSString *, NSString *> *MFApplicationNames(void) {
     static NSDictionary<NSString *, NSString *> *applicationNames;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
@@ -13,21 +13,21 @@ static NSDictionary<NSString *, NSString *> *NBApplicationNames(void) {
     });
     return applicationNames;
 }
-NSSet<NSString *> *NBMonitoredSectionIdentifiers(void) {
+NSSet<NSString *> *MFMonitoredSectionIdentifiers(void) {
     static NSSet<NSString *> *sectionIdentifiers;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        sectionIdentifiers = [NSSet setWithArray:NBApplicationNames().allKeys];
+        sectionIdentifiers = [NSSet setWithArray:MFApplicationNames().allKeys];
     });
     return sectionIdentifiers;
 }
 
-NSString *NBDisplayNameForSectionIdentifier(NSString *sectionIdentifier) {
-    NSString *displayName = NBApplicationNames()[sectionIdentifier];
+NSString *MFDisplayNameForSectionIdentifier(NSString *sectionIdentifier) {
+    NSString *displayName = MFApplicationNames()[sectionIdentifier];
     return displayName ?: sectionIdentifier;
 }
 
-BOOL NBSectionIdentifierHasVerifiedCapture(NSString *sectionIdentifier) {
+BOOL MFSectionIdentifierHasVerifiedCapture(NSString *sectionIdentifier) {
     static NSSet<NSString *> *verifiedSectionIdentifiers;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{

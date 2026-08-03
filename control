@@ -1,9 +1,12 @@
-Package: com.xcode.notificationbridge
-Name: NotificationBridge
-Version: 0.3.4
+Package: com.xcode.meiflow
+Name: MeiFlow (魅流)
+Version: 0.3.5
 Architecture: iphoneos-arm64e
-Description: Flyme-inspired notification barrage foundation for selected apps on a Relaxin RootHide jailbreak.
-Maintainer: X_Code
-Author: X_Code
+Description: Flyme-inspired notification barrage and real app small-window foundation for Relaxin RootHide.
+Maintainer: 张小生
+Author: 张小生
 Section: Tweaks
-Depends: firmware (>= 17.0), mobilesubstrate, com.opa334.libsandy
+Depends: firmware (>= 14.0), mobilesubstrate, com.opa334.libsandy, preferenceloader
+Provides: com.xcode.notificationbridge
+Conflicts: com.xcode.notificationbridge
+Replaces: com.xcode.notificationbridge

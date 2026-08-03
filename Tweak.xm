@@ -2,15 +2,15 @@
 #import <BulletinBoard/BBBulletin.h>
 #import <BulletinBoard/BBServer.h>
 
-#import "NBAppRegistry.h"
-#import "NBBridgeTransport.h"
-#import "NBForegroundBarrageClient.h"
-#import "NBNotificationEvent.h"
+#import "MFAppRegistry.h"
+#import "MFBridgeTransport.h"
+#import "MFForegroundBarrageClient.h"
+#import "MFNotificationEvent.h"
 
-static NSSet<NSString *> *NBTargetSectionIDs;
-static NSDate *NBLoadedAt;
+static NSSet<NSString *> *MFTargetSectionIDs;
+static NSDate *MFLoadedAt;
 
-static NSString *NBSingleLine(NSString *value) {
+static NSString *MFSingleLine(NSString *value) {
     if (![value isKindOfClass:NSString.class]) {
         return @"";
     }
@@ -19,7 +19,7 @@ static NSString *NBSingleLine(NSString *value) {
         stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
 }
 
-static BOOL NBShouldStartForegroundClient(NSString *bundleIdentifier) {
+static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
     if (bundleIdentifier.length == 0 ||
         [bundleIdentifier hasPrefix:@"com.apple."] ||
         [NSBundle.mainBundle.bundlePath.pathExtension isEqualToString:@"appex"]) {
@@ -28,31 +28,31 @@ static BOOL NBShouldStartForegroundClient(NSString *bundleIdentifier) {
     return NSClassFromString(@"UIApplication") != Nil;
 }
 
-static void NBLogBulletin(BBBulletin *bulletin, unsigned long long destinations) {
+static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations) {
     NSString *sectionID = bulletin.sectionID;
-    if (![NBTargetSectionIDs containsObject:sectionID]) {
+    if (![MFTargetSectionIDs containsObject:sectionID]) {
         return;
     }
 
-    NSLog(@"[NotificationBridge] event=bulletin section=%@ destinations=%llu bulletinID=%@ publicationDate=%@",
+    NSLog(@"[MeiFlow] event=bulletin section=%@ destinations=%llu bulletinID=%@ publicationDate=%@",
           sectionID,
           destinations,
-          NBSingleLine(bulletin.bulletinID),
+          MFSingleLine(bulletin.bulletinID),
           bulletin.publicationDate ?: bulletin.date);
 
     if (destinations == 2) {
-        NSLog(@"[NotificationBridge] barrage event=skip bulletinID=%@ reason=notification-center-only destinations=%llu",
-              NBSingleLine(bulletin.bulletinID),
+        NSLog(@"[MeiFlow] barrage event=skip bulletinID=%@ reason=notification-center-only destinations=%llu",
+              MFSingleLine(bulletin.bulletinID),
               destinations);
         return;
     }
 
     NSDate *publicationDate = bulletin.publicationDate ?: bulletin.date;
-    if (publicationDate != nil && [publicationDate compare:NBLoadedAt] == NSOrderedAscending) {
-        NSLog(@"[NotificationBridge] barrage event=skip bulletinID=%@ reason=published-before-load publicationDate=%@ loadedAt=%@",
-              NBSingleLine(bulletin.bulletinID),
+    if (publicationDate != nil && [publicationDate compare:MFLoadedAt] == NSOrderedAscending) {
+        NSLog(@"[MeiFlow] barrage event=skip bulletinID=%@ reason=published-before-load publicationDate=%@ loadedAt=%@",
+              MFSingleLine(bulletin.bulletinID),
               publicationDate,
-              NBLoadedAt);
+              MFLoadedAt);
         return;
     }
 
@@ -63,14 +63,14 @@ static void NBLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
                                                      publicationDate ?: [NSDate date]];
     }
 
-    NBNotificationEvent *event = [[NBNotificationEvent alloc]
+    MFNotificationEvent *event = [[MFNotificationEvent alloc]
         initWithEventIdentifier:eventIdentifier
         sectionIdentifier:sectionID
-        appDisplayName:NBDisplayNameForSectionIdentifier(sectionID)
+        appDisplayName:MFDisplayNameForSectionIdentifier(sectionID)
         title:bulletin.title
         message:bulletin.message
         date:publicationDate];
-    [NBBridgeTransport publishEventDictionary:@{
+    [MFBridgeTransport publishEventDictionary:@{
         @"eventIdentifier": event.eventIdentifier,
         @"sectionIdentifier": event.sectionIdentifier,
         @"appDisplayName": event.appDisplayName,
@@ -80,13 +80,13 @@ static void NBLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
     }];
 }
 
-%group NBSpringBoardHooks
+%group MFSpringBoardHooks
 
 %hook BBServer
 
 - (void)publishBulletin:(BBBulletin *)bulletin destinations:(unsigned long long)destinations {
     %orig;
-    NBLogBulletin(bulletin, destinations);
+    MFLogBulletin(bulletin, destinations);
 }
 
 %end
@@ -97,19 +97,19 @@ static void NBLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
     @autoreleasepool {
         NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier;
         if (![bundleIdentifier isEqualToString:@"com.apple.springboard"]) {
-            if (NBShouldStartForegroundClient(bundleIdentifier)) {
-                [NBForegroundBarrageClient start];
+            if (MFShouldStartForegroundClient(bundleIdentifier)) {
+                [MFForegroundBarrageClient start];
             }
             return;
         }
 
-        NBLoadedAt = [NSDate date];
-        NBTargetSectionIDs = NBMonitoredSectionIdentifiers();
-        [NBBridgeTransport startServer];
-        %init(NBSpringBoardHooks);
+        MFLoadedAt = [NSDate date];
+        MFTargetSectionIDs = MFMonitoredSectionIdentifiers();
+        [MFBridgeTransport startServer];
+        %init(MFSpringBoardHooks);
 
-        NSLog(@"[NotificationBridge] loaded in %@; monitoring %@",
+        NSLog(@"[MeiFlow] loaded in %@; monitoring %@",
               NSProcessInfo.processInfo.processName,
-              NBTargetSectionIDs);
+              MFTargetSectionIDs);
     }
 }

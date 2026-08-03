@@ -1,12 +1,14 @@
-# NotificationBridge 项目架构
+# MeiFlow（魅流）项目架构
 
 更新日期：2026-08-03
 
-目标设备：iPhone 15 Pro、iOS 17.1.1、Relaxin RootHide、Sileo
+最低部署版本：iOS 14.0
+
+当前真机基线：iPhone 15 Pro、iOS 17.1.1、Relaxin RootHide、Sileo
 
 ## 一、项目整体结论
 
-NotificationBridge 是一个运行在越狱设备上的跨进程插件。通知捕获入口仍只在 SpringBoard 的 `BBServer -publishBulletin:destinations:`；最小弹幕渲染客户端注入前台 UIKit App，并把透明 `UIView` 添加到该 App 已有的横屏 host window。消息采集逻辑不会复制到应用进程，renderer 也不会创建第二个前台 `UIWindow`。
+MeiFlow 是一个运行在越狱设备上的跨进程插件。通知捕获入口仍只在 SpringBoard 的 `BBServer -publishBulletin:destinations:`；最小弹幕渲染客户端注入前台 UIKit App，并把透明 `UIView` 添加到该 App 已有的横屏 host window。消息采集逻辑不会复制到应用进程，renderer 也不会创建第二个前台 `UIWindow`。
 
 项目最终目标不是制作一个外观相似的静态通知卡片，而是实现两条相互衔接的能力：
 
@@ -22,12 +24,14 @@ UI、动效和用户交互以 Flyme 7/8 的气泡通知、小窗模式和通知�
 | 路径 | 当前职责 |
 | --- | --- |
 | `Tweak.xm` | Logos 入口；SpringBoard Hook `BBServer`，其他 UIKit 进程只启动弹幕客户端 |
-| `NotificationBridge.plist` | MobileSubstrate 过滤器；注入 SpringBoard 与当前 UIKit App |
-| `NBBridgeTransport` | SpringBoard 内存事件服务、Darwin 唤醒和前台客户端只读 Mach 请求 |
-| `NBForegroundBarrageClient` | 验证 App/Scene 前台状态，将标准事件交给弹幕控制器 |
-| `NBBarrageController` | 选择前台 App 已有 host window，添加不可交互透明 `UIView` 并执行动画 |
-| `layout/Library/libSandy/NotificationBridge.plist` | 仅授予客户端查询 `com.xcode.notificationbridge.ipc` 的 Mach lookup 权限 |
-| `Makefile` | iOS 17、arm64e、RootHide 构建配置 |
+| `MeiFlow.plist` | MobileSubstrate 过滤器；注入 SpringBoard 与当前 UIKit App |
+| `MFBridgeTransport` | SpringBoard 内存事件服务、Darwin 唤醒和前台客户端只读 Mach 请求 |
+| `MFForegroundBarrageClient` | 验证 App/Scene 前台状态，将标准事件交给弹幕控制器 |
+| `MFBarrageController` | 选择前台 App 已有 host window，添加不可交互透明 `UIView` 并执行动画 |
+| `layout/Library/libSandy/MeiFlow.plist` | 仅授予客户端查询 `com.xcode.meiflow.ipc` 的 Mach lookup 权限 |
+| `prefs/` | PreferenceLoader 原生设置 Bundle；保存弹道、速度、颜色和高度 |
+| `SmallWindow/` | 真 App 小窗状态机与 Scene/会话连接器协议边界；私有实现尚未启用 |
+| `Makefile` | iOS 14.0 最低部署版本、arm64e、RootHide 构建配置 |
 | `build.sh` | 将项目复制到无空格临时目录后调用 Theos 构建 |
 | `control` | Debian 包元数据 |
 | `docs/ARCHITECTURE.md` | 当前架构、目标架构、数据流和风险边界 |
@@ -37,53 +41,51 @@ UI、动效和用户交互以 Flyme 7/8 的气泡通知、小窗模式和通知�
 
 | 模块 | 所属进程 | 职责 | 状态 |
 | --- | --- | --- | --- |
-| `NBAppRegistry` | SpringBoard | 维护应用 section ID、名称和适配能力，避免把微信逻辑写死 | 第一阶段 |
-| `NBNotificationEvent` | SpringBoard | 将 `BBBulletin` 转为项目内部不可变事件 | 第一阶段 |
-| `NBBridgeTransport` | SpringBoard / 前台 UIKit App | 传递带单调序号的短生命周期通知事件，不使用共享消息文件 | 第一阶段 |
-| `NBForegroundBarrageClient` | 前台 UIKit App | 只在 `foregroundActive` Scene 中接收并显示事件 | 第一阶段 |
-| `NBBarrageController` | 前台 UIKit App | 选择现有 host window、系统字体、三弹道调度、去重和显示生命周期 | 第一阶段 |
-| `NBBarrageGeometry` | 前台 UIKit App | 无 UIKit 依赖的同轨安全起点与最早 lane 选择算法 | 第一阶段 |
-| `NBWindowCoordinator` | SpringBoard | 托管 App 场景，管理打开、缩放、贴边、全屏和关闭状态 | 第二阶段 |
-| `NBConversationStore` | SpringBoard | 最近联系人、未读数、头像缓存和显示顺序 | 第四阶段 |
-| `NBWeChatConnector` | WeChat | 解析微信会话、头像并执行准确的会话导航 | 第三阶段 |
-| `NBQQConnector` | MobileQQ | 解析 QQ 会话、头像并执行准确的会话导航 | 第五阶段 |
-| `NBAwemeConnector` | Aweme | 处理抖音通知和后续私信会话映射 | 第五阶段 |
-| `NBBridgeService` | 独立服务或受控宿主 | SpringBoard 与消息应用连接器之间的 IPC | 第三阶段 |
+| `MFAppRegistry` | SpringBoard | 维护应用 section ID、名称和适配能力，避免把微信逻辑写死 | 第一阶段 |
+| `MFNotificationEvent` | SpringBoard | 将 `BBBulletin` 转为项目内部不可变事件 | 第一阶段 |
+| `MFBridgeTransport` | SpringBoard / 前台 UIKit App | 传递带单调序号的短生命周期通知事件，不使用共享消息文件 | 第一阶段 |
+| `MFForegroundBarrageClient` | 前台 UIKit App | 只在 `foregroundActive` Scene 中接收并显示事件 | 第一阶段 |
+| `MFBarrageController` | 前台 UIKit App | 选择现有 host window、系统字体、1 至 3 弹道调度、颜色/速度/高度偏好、去重和显示生命周期 | 第一阶段 |
+| `MFBarrageGeometry` | 前台 UIKit App | 无 UIKit 依赖的同轨安全起点与最早 lane 选择算法 | 第一阶段 |
+| `MFSmallWindowState` | 纯逻辑模块 | 定义 opening、interactive、minimized、fullscreen、closing 的合法状态转移 | 第二阶段骨架 |
+| `MFSceneHosting` | SpringBoard | 未来负责准备、托管、激活和释放真实 App Scene | 第二阶段协议 |
+| `MFConversationConnector` | 消息 App 适配器 | 为微信、QQ、抖音提供版本化会话查询与打开协议 | 第三阶段协议 |
+| `MFConversationStore` | SpringBoard | 最近联系人、未读数、头像缓存和显示顺序 | 第四阶段计划 |
 
 依赖方向必须保持为：系统通知入口 -> 内部事件 -> UI/窗口协调器。消息应用连接器只能通过明确的 IPC 协议提供会话能力，不能直接控制 SpringBoard UI。
 
 ## 三、核心调用链路
 
-### 当前真实链路（0.3.4）
+### 当前真实链路（0.3.5）
 
 ```text
 iOS 通知到达
   -> BBServer publishBulletin:destinations:
   -> 原始系统实现 %orig
-  -> NBLogBulletin
+  -> MFLogBulletin
   -> 按 section ID 过滤
-  -> NBNotificationEvent 标准化
-  -> NBBridgeTransport 分配单调 bridgeSequence
+  -> MFNotificationEvent 标准化
+  -> MFBridgeTransport 分配单调 bridgeSequence
   -> SpringBoard 内存保存最多 3 秒 / 40 条
   -> Darwin notification 唤醒已注入的 UIKit 客户端
   -> 前台客户端通过串行 CFMessagePort 请求拉取 lastSequence 之后的全部事件
   -> 验证 UIApplicationStateActive 与 foregroundActive UIWindowScene
-  -> NBBarrageController 选择该 Scene 已有的 key/normal host window
+  -> MFBarrageController 选择该 Scene 已有的 key/normal host window
   -> 添加不参与布局、不可交互的透明 UIView
   -> 根据 1...3 条弹道的尾部位置选择最早可进入 lane
   -> 每条消息立即创建独立动画
-  -> 白色单行文字从 Scene 右边界移动到左边界
+  -> 按设置使用白色或彩虹单行文字，从 Scene 右边界移动到左边界
 ```
 
 ### 已实现、待真机验收的弹幕链路
 
 ```text
 BBBulletin
-  -> NBAppRegistry 判断是否支持
-  -> NBNotificationEvent 标准化
+  -> MFAppRegistry 判断是否支持
+  -> MFNotificationEvent 标准化
   -> SpringBoard 内存 IPC
   -> 前台 App 客户端验证 active 横屏 Scene
-  -> NBBarrageController 去重并排队
+  -> MFBarrageController 去重并排队
   -> 前台 App 已有 host window 内的透明覆盖 view
   -> 单行消息从右向左运动
 ```
@@ -92,7 +94,7 @@ BBBulletin
 
 ```text
 点击弹幕或“小窗打开”
-  -> NBWindowCoordinator 找到目标应用 FBScene
+  -> MFSceneHosting 实现找到目标应用 Scene
   -> _UISceneLayerHostContainerView 托管真实 App 图层
   -> RunningBoard assertion 保持目标场景可交互
   -> Flyme 风格小窗外壳负责拖动、缩放、贴边和关闭
@@ -103,7 +105,7 @@ BBBulletin
 ```text
 收到消息
   -> 应用连接器解析稳定会话 ID 和头像
-  -> NBBridgeService 传给 NBConversationStore
+  -> 受控 IPC 传给 MFConversationStore
   -> 小窗底部显示最近联系人头像
   -> 点击头像
   -> IPC 发送“打开会话”指令
@@ -117,8 +119,9 @@ BBBulletin
 - 触发：目标应用通知由 `BBServer` 发布。
 - 输入：section ID、bulletin ID、标题、正文和时间。
 - 分支：第一阶段只在横屏显示弹幕；竖屏继续保留系统原通知，不额外覆盖。
-- 展示：单行白色文字从屏幕右侧进入，从左侧离开。默认 3 条弹道选择最早可进入的 lane；同 lane 后续消息在前一条尾部保持 28pt 间距、以相同速度跟随。
+- 展示：单行文字从屏幕右侧进入，从左侧离开。默认 1 条、最多 3 条弹道；同 lane 后续消息在前一条尾部保持 28pt 间距。若新消息速度更快，调度器会增加起始距离，避免追尾。
 - 字体：使用 `preferredFontForTextStyle:UIFontTextStyleSubheadline`，保留当前系统字体描述并增加 semibold weight，同时响应 Dynamic Type。
+- 偏好：速度支持极慢、慢、正常、快、超快；颜色支持纯白与每条消息随机起始色相的逐字彩虹；首条弹道高度支持屏幕高度 5% 至 70%。
 - 长文本：默认最多 80 个字符、最大宽度为 host 的 68%，使用组合字符边界截断并追加省略号。
 - 失败处理：无法创建覆盖窗口时只记录错误，不阻断 `%orig`，因此系统通知仍正常工作。
 
@@ -164,25 +167,25 @@ QQ 等后续应用通过注册新描述和独立连接器扩展，不能在公�
 
 ### 弹幕状态
 
-`NBBarrageController` 拥有：
+`MFBarrageController` 拥有：
 
 - 待调度事件队列（上限 40）。
-- 正在移动的 `NBActiveBarrageItem` 列表，每项保留起终点、宽度和开始时间。
+- 正在移动的 `MFActiveBarrageItem` 列表，每项保留起终点、宽度、速度和开始时间。
 - 每个 active item 的 lane index，用于按弹道查找最后一条消息。
 - 有界的最近 bulletin ID 集合，用于避免重复发布。
 - 一个挂在前台 App 已有 host window 上的不可交互透明 view。
 
 所有 UIKit 状态只允许在主线程修改。
 
-`NBBridgeTransport` 在 SpringBoard 中维护一个最多 40 条、3 秒过期的内存缓冲。客户端保留
-`NBBridgeClientLastSequence`，串行拉取并一次交付所有更新序号，避免多个 Darwin 唤醒并发时覆盖或重复。
+`MFBridgeTransport` 在 SpringBoard 中维护一个最多 40 条、3 秒过期的内存缓冲。客户端保留
+`MFBridgeClientLastSequence`，串行拉取并一次交付所有更新序号，避免多个 Darwin 唤醒并发时覆盖或重复。
 
 ### 小窗状态
 
 第二阶段使用明确状态机：
 
 ```text
-closed -> opening -> interactive -> edgeHidden/minimized -> interactive
+closed -> opening -> interactive -> minimized -> interactive
 interactive -> fullscreen
 interactive/fullscreen -> closing -> closed
 ```
@@ -197,14 +200,13 @@ interactive/fullscreen -> closing -> closed
 
 旧 README 把项目描述为“系统通知观察插件”，这与 0.1.2 的真实代码一致，但已经小于新的项目目标。目标架构文档描述的是分阶段计划，只有在对应模块进入 Makefile 并由入口调用后，才算已实现。
 
-README 中曾写“本地编译通过不等于已在 iOS 17.1.1 真机验证”。通知捕获、前台 App 已有
-host window 覆盖层、完整横屏右到左轨迹、突发有序传输和同轨跟随已在目标设备的横屏游戏中验证。0.3.4 新增的系统字体、三弹道和长文本规则仍需真机验收；真 App 小窗尚未实现。
+通知捕获、前台 App 已有 host window 覆盖层、完整横屏右到左轨迹、突发有序传输和同轨跟随已在 iOS 17.1.1 目标设备的横屏游戏中验证。0.3.5 新增的设置 Bundle、五档速度、彩虹文字、自定义高度、最多三弹道和变速防追尾仍需真机验收；真 App 小窗目前只有状态机与协议骨架。
 
 ## 七、当前架构的优点
 
 - Hook 先调用 `%orig`，通知观察失败不会阻断系统发布。
 - 过滤发生在 SpringBoard 的系统通知入口，不要求每个应用都授予普通通知读取权限。
-- iOS 17、arm64e 和 RootHide 构建参数已经固定。
+- 最低部署目标已经固定为 iOS 14.0；当前构建架构仍为 arm64e、RootHide。
 - 微信 8.0.75 和抖音 39.8.0 的通知捕获已经在目标设备验证。
 - 0.3.2 在王者荣耀中验证了不改变游戏画面比例、横屏轨迹和前台进程稳定性。
 - 目标架构把系统 UI 与应用私有会话逻辑分离，便于后续增加 QQ。
@@ -219,12 +221,13 @@ host window 覆盖层、完整横屏右到左轨迹、突发有序传输和同�
 - 第三方插件过滤器只能证明注入边界，不能证明具体私有类或实现可以直接复用。
 - Darwin notification 只是唤醒信号；如果事件突发持续超过 3 秒、超过 40 条或前台客户端长时间卡顿，旧事件会按设计被丢弃。
 - MobileSubstrate 仍需按 `com.apple.UIKit` 注入才能覆盖未知的前台游戏；当前构造器已对 Apple 系统 App、extension 和无 bundle ID 进程立即返回，但 dylib 加载面仍广于业务运行面。
+- iOS 14.0 是最低部署和安装门槛，不代表 iOS 14 至 16 已完成真机兼容验证；尤其要逐版本核对 BulletinBoard 私有签名与越狱注入方案。
 
 ## 九、后续重构或优化建议
 
 1. 先交付只读、非交互的横屏弹幕，确认 UIKit 覆盖窗口不会影响游戏触控。
 2. 弹幕稳定后再增加点击与“小窗打开”，不要同时引入场景托管。
-3. 使用独立技术原型验证 iOS 17.1.1 的 `FBScene` 托管、键盘和后台保活，成功后才并入主入口。
+3. 从 iOS 17.1.1 开始使用独立技术原型验证 Scene 托管、键盘和后台保活，再按 iOS 14 至 16 的真实运行时分别建立适配层；成功后才并入主入口。
 4. 微信连接器先只增加运行时诊断，拿到 8.0.75 的真实会话调用链后再实现导航。
 5. IPC 只开放有限命令和有限目录，避免使用通配的文件读写权限。
 6. 每个阶段保留独立开关和失败回退，SpringBoard 连续崩溃时自动关闭新功能。

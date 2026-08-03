@@ -1,52 +1,54 @@
-#import "NBBarrageController.h"
+#import "MFBarrageController.h"
 
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
+#import <Foundation/NSUserDefaults+Private.h>
 #include <math.h>
 
-#import "NBBarrageGeometry.h"
-#import "NBNotificationEvent.h"
+#import "MFBarrageGeometry.h"
+#import "MFNotificationEvent.h"
 
-static const NSUInteger NBMaximumQueuedEvents = 40;
-static const NSUInteger NBMaximumRecentEventIdentifiers = 128;
-static const NSUInteger NBDefaultLaneCount = 3;
-enum { NBMaximumLaneCount = 3 };
-static const NSUInteger NBDefaultMaximumCharacters = 80;
-static const CGFloat NBDefaultMaximumWidthRatio = 0.68;
-static const CGFloat NBBarragePointsPerSecond = 120.0;
-static const CGFloat NBBarrageFollowingSpacing = 28.0;
-static const CGFloat NBBarrageLaneSpacing = 8.0;
-static NSString *const NBPreferenceSuiteName = @"com.xcode.notificationbridge";
+static const NSUInteger MFMaximumQueuedEvents = 40;
+static const NSUInteger MFMaximumRecentEventIdentifiers = 128;
+static const NSUInteger MFDefaultLaneCount = 1;
+enum { MFMaximumLaneCount = 3 };
+static const NSUInteger MFDefaultMaximumCharacters = 80;
+static const CGFloat MFDefaultMaximumWidthRatio = 0.68;
+static const CGFloat MFDefaultHeightPercent = 16.0;
+static const CGFloat MFBarrageFollowingSpacing = 28.0;
+static const CGFloat MFBarrageLaneSpacing = 8.0;
+static NSString *const MFPreferenceSuiteName = @"com.xcode.meiflow";
 
-@interface NBActiveBarrageItem : NSObject
+@interface MFActiveBarrageItem : NSObject
 
 @property (nonatomic, strong) UILabel *label;
 @property (nonatomic, assign) NSUInteger laneIndex;
 @property (nonatomic, assign) CGFloat startX;
 @property (nonatomic, assign) CGFloat endX;
 @property (nonatomic, assign) CGFloat labelWidth;
+@property (nonatomic, assign) CGFloat pointsPerSecond;
 @property (nonatomic, assign) CFTimeInterval startTime;
 
 @end
 
-@implementation NBActiveBarrageItem
+@implementation MFActiveBarrageItem
 @end
 
-@interface NBBarrageController ()
+@interface MFBarrageController ()
 
-@property (nonatomic, strong) NSMutableArray<NBNotificationEvent *> *queuedEvents;
+@property (nonatomic, strong) NSMutableArray<MFNotificationEvent *> *queuedEvents;
 @property (nonatomic, strong) NSMutableOrderedSet<NSString *> *recentEventIdentifiers;
-@property (nonatomic, strong) NSMutableArray<NBActiveBarrageItem *> *activeBarrageItems;
+@property (nonatomic, strong) NSMutableArray<MFActiveBarrageItem *> *activeBarrageItems;
 @property (nonatomic, weak, nullable) UIWindow *foregroundHostWindow;
 @property (nonatomic, strong, nullable) UIView *foregroundOverlayView;
 
 @end
 
 
-@implementation NBBarrageController
+@implementation MFBarrageController
 
 + (instancetype)sharedController {
-    static NBBarrageController *controller;
+    static MFBarrageController *controller;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         controller = [[self alloc] initPrivate];
@@ -65,40 +67,66 @@ static NSString *const NBPreferenceSuiteName = @"com.xcode.notificationbridge";
 }
 
 - (instancetype)init {
-    return [NBBarrageController sharedController];
+    return [MFBarrageController sharedController];
 }
 
-- (NSUserDefaults *)preferences {
-    static NSUserDefaults *preferences;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        preferences = [[NSUserDefaults alloc] initWithSuiteName:NBPreferenceSuiteName];
-    });
-    return preferences;
+- (id)preferenceValueForKey:(NSString *)key {
+    return [[NSUserDefaults standardUserDefaults] objectForKey:key
+                                                      inDomain:MFPreferenceSuiteName];
 }
 
 - (NSUInteger)configuredLaneCount {
-    NSInteger configured = [[self preferences] integerForKey:@"BarrageLaneCount"];
+    NSInteger configured = [[self preferenceValueForKey:@"BarrageLaneCount"] integerValue];
     if (configured <= 0) {
-        return NBDefaultLaneCount;
+        return MFDefaultLaneCount;
     }
-    return MIN((NSUInteger)configured, NBMaximumLaneCount);
+    return MIN((NSUInteger)configured, MFMaximumLaneCount);
 }
 
 - (NSUInteger)configuredMaximumCharacters {
-    NSInteger configured = [[self preferences] integerForKey:@"BarrageMaximumCharacters"];
+    NSInteger configured = [[self preferenceValueForKey:@"BarrageMaximumCharacters"] integerValue];
     if (configured <= 0) {
-        return NBDefaultMaximumCharacters;
+        return MFDefaultMaximumCharacters;
     }
     return MIN(MAX((NSUInteger)configured, 20), 160);
 }
 
 - (CGFloat)configuredMaximumWidthRatio {
-    double configured = [[self preferences] doubleForKey:@"BarrageMaximumWidthRatio"];
+    double configured = [[self preferenceValueForKey:@"BarrageMaximumWidthRatio"] doubleValue];
     if (configured <= 0.0) {
-        return NBDefaultMaximumWidthRatio;
+        return MFDefaultMaximumWidthRatio;
     }
     return MIN(MAX((CGFloat)configured, 0.35), 0.80);
+}
+
+- (CGFloat)configuredPointsPerSecond {
+    NSString *mode = [self preferenceValueForKey:@"BarrageSpeedMode"];
+    if ([mode isEqualToString:@"very-slow"]) {
+        return 70.0;
+    }
+    if ([mode isEqualToString:@"slow"]) {
+        return 95.0;
+    }
+    if ([mode isEqualToString:@"fast"]) {
+        return 155.0;
+    }
+    if ([mode isEqualToString:@"very-fast"]) {
+        return 195.0;
+    }
+    return 120.0;
+}
+
+- (CGFloat)configuredHeightRatio {
+    CGFloat percentage = [[self preferenceValueForKey:@"BarrageHeightPercent"] doubleValue];
+    if (percentage <= 0.0) {
+        percentage = MFDefaultHeightPercent;
+    }
+    return MIN(MAX(percentage, 5.0), 70.0) / 100.0;
+}
+
+- (NSString *)configuredColorMode {
+    NSString *mode = [self preferenceValueForKey:@"BarrageColorMode"];
+    return [mode isEqualToString:@"rainbow"] ? @"rainbow" : @"white";
 }
 
 - (UIFont *)currentDeviceBarrageFont {
@@ -121,9 +149,9 @@ static NSString *const NBPreferenceSuiteName = @"com.xcode.notificationbridge";
     return [[text substringWithRange:range] stringByAppendingString:@"…"];
 }
 
-- (NSString *)displayTextForEvent:(NBNotificationEvent *)event {
+- (NSString *)displayTextForEvent:(MFNotificationEvent *)event {
     NSString *sender = event.title.length > 0 ? event.title : event.appDisplayName;
-    NSString *format = [[self preferences] stringForKey:@"BarrageDisplayFormat"];
+    NSString *format = [self preferenceValueForKey:@"BarrageDisplayFormat"];
     NSString *text = nil;
 
     if ([format isEqualToString:@"message-only"]) {
@@ -143,7 +171,37 @@ static NSString *const NBPreferenceSuiteName = @"com.xcode.notificationbridge";
     return [self truncatedText:text maximumCharacters:[self configuredMaximumCharacters]];
 }
 
-- (void)enqueueNotificationEvent:(NBNotificationEvent *)event {
+- (NSAttributedString *)rainbowText:(NSString *)text font:(UIFont *)font {
+    NSMutableAttributedString *attributedText = [[NSMutableAttributedString alloc]
+        initWithString:text
+            attributes:@{NSFontAttributeName: font}];
+    NSMutableArray<NSValue *> *ranges = [NSMutableArray array];
+    [text enumerateSubstringsInRange:NSMakeRange(0, text.length)
+                             options:NSStringEnumerationByComposedCharacterSequences
+                          usingBlock:^(__unused NSString *substring,
+                                       NSRange substringRange,
+                                       __unused NSRange enclosingRange,
+                                       __unused BOOL *stop) {
+        [ranges addObject:[NSValue valueWithRange:substringRange]];
+    }];
+    CGFloat hueOffset = arc4random_uniform(10000) / 10000.0;
+    NSUInteger colorCount = MAX((NSUInteger)1, ranges.count);
+    [ranges enumerateObjectsUsingBlock:^(NSValue *rangeValue,
+                                         NSUInteger index,
+                                         __unused BOOL *stop) {
+        CGFloat hue = fmod(hueOffset + (CGFloat)index / colorCount, 1.0);
+        UIColor *color = [UIColor colorWithHue:hue
+                                    saturation:0.90
+                                    brightness:1.00
+                                         alpha:1.0];
+        [attributedText addAttribute:NSForegroundColorAttributeName
+                               value:color
+                               range:rangeValue.rangeValue];
+    }];
+    return attributedText;
+}
+
+- (void)enqueueNotificationEvent:(MFNotificationEvent *)event {
     if (event == nil) {
         return;
     }
@@ -158,14 +216,14 @@ static NSString *const NBPreferenceSuiteName = @"com.xcode.notificationbridge";
     }
 
     [self.recentEventIdentifiers addObject:event.eventIdentifier];
-    if (self.recentEventIdentifiers.count > NBMaximumRecentEventIdentifiers) {
+    if (self.recentEventIdentifiers.count > MFMaximumRecentEventIdentifiers) {
         [self.recentEventIdentifiers removeObjectAtIndex:0];
     }
-    if (self.queuedEvents.count >= NBMaximumQueuedEvents) {
+    if (self.queuedEvents.count >= MFMaximumQueuedEvents) {
         [self.queuedEvents removeObjectAtIndex:0];
     }
     [self.queuedEvents addObject:event];
-    NSLog(@"[NotificationBridge] barrage event=enqueue id=%@ section=%@ queue=%lu",
+    NSLog(@"[MeiFlow] barrage event=enqueue id=%@ section=%@ queue=%lu",
           event.eventIdentifier,
           event.sectionIdentifier,
           (unsigned long)self.queuedEvents.count);
@@ -174,7 +232,8 @@ static NSString *const NBPreferenceSuiteName = @"com.xcode.notificationbridge";
 
 - (UIWindow *)foregroundHostWindowCandidate {
     UIWindow *fallbackWindow = nil;
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+    UIApplication *application = UIApplication.sharedApplication;
+    for (UIScene *scene in application.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class] ||
             scene.activationState != UISceneActivationStateForegroundActive) {
             continue;
@@ -201,12 +260,12 @@ static NSString *const NBPreferenceSuiteName = @"com.xcode.notificationbridge";
 
     UIWindow *hostWindow = [self foregroundHostWindowCandidate];
     if (hostWindow == nil) {
-        NSLog(@"[NotificationBridge] barrage event=skip reason=no-host-window process=%@",
+        NSLog(@"[MeiFlow] barrage event=skip reason=no-host-window process=%@",
               NSProcessInfo.processInfo.processName);
         return nil;
     }
     if (CGRectGetWidth(hostWindow.bounds) <= CGRectGetHeight(hostWindow.bounds)) {
-        NSLog(@"[NotificationBridge] barrage event=skip reason=host-not-landscape process=%@ hostBounds=%@",
+        NSLog(@"[MeiFlow] barrage event=skip reason=host-not-landscape process=%@ hostBounds=%@",
               NSProcessInfo.processInfo.processName,
               NSStringFromCGRect(hostWindow.bounds));
         return nil;
@@ -231,16 +290,16 @@ static NSString *const NBPreferenceSuiteName = @"com.xcode.notificationbridge";
 
     self.foregroundHostWindow = hostWindow;
     self.foregroundOverlayView = overlayView;
-    NSLog(@"[NotificationBridge] barrage event=host-ready process=%@ hostClass=%@ hostBounds=%@",
+    NSLog(@"[MeiFlow] barrage event=host-ready process=%@ hostClass=%@ hostBounds=%@",
           NSProcessInfo.processInfo.processName,
           NSStringFromClass(hostWindow.class),
           NSStringFromCGRect(hostWindow.bounds));
     return overlayView;
 }
 
-- (NBActiveBarrageItem *)lastActiveItemInLane:(NSUInteger)laneIndex
+- (MFActiveBarrageItem *)lastActiveItemInLane:(NSUInteger)laneIndex
                                       rootView:(UIView *)rootView {
-    for (NBActiveBarrageItem *item in self.activeBarrageItems.reverseObjectEnumerator) {
+    for (MFActiveBarrageItem *item in self.activeBarrageItems.reverseObjectEnumerator) {
         if (item.laneIndex == laneIndex && item.label.superview == rootView) {
             return item;
         }
@@ -251,18 +310,23 @@ static NSString *const NBPreferenceSuiteName = @"com.xcode.notificationbridge";
 - (NSUInteger)availableLaneCountForRootView:(UIView *)rootView
                                  labelHeight:(CGFloat)labelHeight
                                    firstLaneY:(CGFloat *)firstLaneYOut {
-    CGFloat top = MAX(rootView.safeAreaInsets.top + labelHeight * 0.5 + 8.0,
-                      CGRectGetHeight(rootView.bounds) * 0.12);
+    CGFloat top = rootView.safeAreaInsets.top + labelHeight * 0.5 + 8.0;
     CGFloat bottom = CGRectGetHeight(rootView.bounds) -
         rootView.safeAreaInsets.bottom - labelHeight * 0.5 - 8.0;
-    CGFloat pitch = labelHeight + NBBarrageLaneSpacing;
+    CGFloat pitch = labelHeight + MFBarrageLaneSpacing;
     NSUInteger capacity = bottom >= top
         ? (NSUInteger)floor((bottom - top) / pitch) + 1
         : 1;
+    NSUInteger laneCount = MIN([self configuredLaneCount],
+                               MAX((NSUInteger)1, capacity));
+    CGFloat desiredFirstLaneY = CGRectGetMinY(rootView.bounds) +
+        CGRectGetHeight(rootView.bounds) * [self configuredHeightRatio];
+    CGFloat maximumFirstLaneY = bottom - (laneCount - 1) * pitch;
+    CGFloat firstLaneY = MIN(MAX(desiredFirstLaneY, top), maximumFirstLaneY);
     if (firstLaneYOut != NULL) {
-        *firstLaneYOut = top;
+        *firstLaneYOut = firstLaneY;
     }
-    return MIN([self configuredLaneCount], MAX((NSUInteger)1, capacity));
+    return laneCount;
 }
 
 - (void)displayNextEventIfPossible {
@@ -271,21 +335,27 @@ static NSString *const NBPreferenceSuiteName = @"com.xcode.notificationbridge";
         return;
     }
 
-    NBNotificationEvent *event = self.queuedEvents.firstObject;
+    MFNotificationEvent *event = self.queuedEvents.firstObject;
     [self.queuedEvents removeObjectAtIndex:0];
     UIView *rootView = [self prepareForegroundOverlayView];
     UIWindow *hostWindow = self.foregroundHostWindow;
     if (rootView == nil || hostWindow == nil) {
-        NSLog(@"[NotificationBridge] barrage event=drop id=%@ reason=no-landscape-host",
+        NSLog(@"[MeiFlow] barrage event=drop id=%@ reason=no-landscape-host",
               event.eventIdentifier);
         [self displayNextEventIfPossible];
         return;
     }
 
     UILabel *label = [[UILabel alloc] initWithFrame:CGRectZero];
-    label.text = [self displayTextForEvent:event];
+    NSString *displayText = [self displayTextForEvent:event];
     label.textColor = UIColor.whiteColor;
     label.font = [self currentDeviceBarrageFont];
+    NSString *colorMode = [self configuredColorMode];
+    if ([colorMode isEqualToString:@"rainbow"]) {
+        label.attributedText = [self rainbowText:displayText font:label.font];
+    } else {
+        label.text = displayText;
+    }
     label.adjustsFontForContentSizeCategory = YES;
     label.numberOfLines = 1;
     label.lineBreakMode = NSLineBreakByTruncatingTail;
@@ -306,49 +376,52 @@ static NSString *const NBPreferenceSuiteName = @"com.xcode.notificationbridge";
     NSUInteger laneCount = [self availableLaneCountForRootView:rootView
                                                    labelHeight:labelHeight
                                                      firstLaneY:&firstLaneY];
-    double candidateStartXs[NBMaximumLaneCount] = {0.0};
+    double candidateStartXs[MFMaximumLaneCount] = {0.0};
     CFTimeInterval now = CACurrentMediaTime();
+    CGFloat pointsPerSecond = [self configuredPointsPerSecond];
 
     for (NSUInteger laneIndex = 0; laneIndex < laneCount; laneIndex++) {
-        NBActiveBarrageItem *previousItem = [self lastActiveItemInLane:laneIndex
+        MFActiveBarrageItem *previousItem = [self lastActiveItemInLane:laneIndex
                                                               rootView:rootView];
         CGFloat candidateStartX = baseStartX;
         if (previousItem != nil) {
-            candidateStartX = (CGFloat)NBBarrageFollowingStartX(
+            candidateStartX = (CGFloat)MFBarrageFollowingStartX(
                 baseStartX,
                 previousItem.startX,
                 previousItem.endX,
                 previousItem.labelWidth,
                 labelWidth,
                 MAX(0.0, now - previousItem.startTime),
-                NBBarragePointsPerSecond,
-                NBBarrageFollowingSpacing
+                previousItem.pointsPerSecond,
+                pointsPerSecond,
+                MFBarrageFollowingSpacing
             );
         }
         candidateStartXs[laneIndex] = candidateStartX;
     }
 
-    NSUInteger selectedLane = NBBarrageLaneWithEarliestStart(candidateStartXs,
+    NSUInteger selectedLane = MFBarrageLaneWithEarliestStart(candidateStartXs,
                                                               laneCount);
     CGFloat selectedStartX = (CGFloat)candidateStartXs[selectedLane];
 
-    CGFloat laneY = firstLaneY + selectedLane * (labelHeight + NBBarrageLaneSpacing);
+    CGFloat laneY = firstLaneY + selectedLane * (labelHeight + MFBarrageLaneSpacing);
     label.bounds = CGRectMake(0.0, 0.0, labelWidth, labelHeight);
     label.center = CGPointMake(selectedStartX, laneY);
     [rootView addSubview:label];
 
-    NBActiveBarrageItem *activeItem = [[NBActiveBarrageItem alloc] init];
+    MFActiveBarrageItem *activeItem = [[MFActiveBarrageItem alloc] init];
     activeItem.label = label;
     activeItem.laneIndex = selectedLane;
     activeItem.startX = selectedStartX;
     activeItem.endX = endX;
     activeItem.labelWidth = labelWidth;
+    activeItem.pointsPerSecond = pointsPerSecond;
     activeItem.startTime = CACurrentMediaTime();
     [self.activeBarrageItems addObject:activeItem];
 
     NSTimeInterval duration = MAX(0.1,
-        fabs(selectedStartX - endX) / NBBarragePointsPerSecond);
-    NSLog(@"[NotificationBridge] barrage event=animation-start id=%@ lane=%lu lanes=%lu active=%lu hostBounds=%@ startX=%.1f endX=%.1f width=%.1f duration=%.2f font=%@",
+        fabs(selectedStartX - endX) / pointsPerSecond);
+    NSLog(@"[MeiFlow] barrage event=animation-start id=%@ lane=%lu lanes=%lu active=%lu hostBounds=%@ startX=%.1f endX=%.1f width=%.1f speed=%.1f height=%.0f%% color=%@ duration=%.2f font=%@",
           event.eventIdentifier,
           (unsigned long)selectedLane,
           (unsigned long)laneCount,
@@ -357,6 +430,9 @@ static NSString *const NBPreferenceSuiteName = @"com.xcode.notificationbridge";
           selectedStartX,
           endX,
           labelWidth,
+          pointsPerSecond,
+          [self configuredHeightRatio] * 100.0,
+          colorMode,
           duration,
           label.font.fontName);
 

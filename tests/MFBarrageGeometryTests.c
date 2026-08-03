@@ -1,4 +1,4 @@
-#include "../NBBarrageGeometry.h"
+#include "../MFBarrageGeometry.h"
 
 #include <assert.h>
 #include <math.h>
@@ -15,52 +15,67 @@ int main(void) {
     const double speed = 120.0;
     const double spacing = 28.0;
 
-    assert_near(NBBarrageFollowingStartX(baseStartX,
+    assert_near(MFBarrageFollowingStartX(baseStartX,
                                          previousStartX,
                                          previousEndX,
                                          200.0,
                                          160.0,
                                          0.0,
                                          speed,
+                                         speed,
                                          spacing),
                 1308.0);
 
-    assert_near(NBBarrageFollowingStartX(baseStartX,
+    assert_near(MFBarrageFollowingStartX(baseStartX,
                                          previousStartX,
                                          previousEndX,
                                          200.0,
                                          160.0,
                                          1.0,
                                          speed,
+                                         speed,
                                          spacing),
                 1188.0);
 
-    assert_near(NBBarrageFollowingStartX(baseStartX,
+    assert_near(MFBarrageFollowingStartX(baseStartX,
                                          previousStartX,
                                          previousEndX,
                                          200.0,
                                          160.0,
                                          4.0,
                                          speed,
+                                         speed,
                                          spacing),
                 baseStartX);
 
-    assert_near(NBBarrageFollowingStartX(baseStartX,
+    assert_near(MFBarrageFollowingStartX(baseStartX,
                                          previousStartX,
                                          previousEndX,
                                          600.0,
                                          120.0,
                                          0.5,
                                          speed,
+                                         speed,
                                          spacing),
                 1428.0);
 
-    const double laneStarts[] = {1308.0, 1000.0, 1188.0};
-    assert(NBBarrageLaneWithEarliestStart(laneStarts, 3) == 1);
-    const double tiedLaneStarts[] = {1000.0, 1000.0, 1000.0};
-    assert(NBBarrageLaneWithEarliestStart(tiedLaneStarts, 3) == 0);
-    assert(NBBarrageLaneWithEarliestStart(NULL, 0) == 0);
+    assert_near(MFBarrageFollowingStartX(baseStartX,
+                                         previousStartX,
+                                         previousEndX,
+                                         200.0,
+                                         160.0,
+                                         0.0,
+                                         speed,
+                                         180.0,
+                                         spacing),
+                1958.0);
 
-    puts("NBBarrageGeometryTests passed");
+    const double laneStarts[] = {1308.0, 1000.0, 1188.0};
+    assert(MFBarrageLaneWithEarliestStart(laneStarts, 3) == 1);
+    const double tiedLaneStarts[] = {1000.0, 1000.0, 1000.0};
+    assert(MFBarrageLaneWithEarliestStart(tiedLaneStarts, 3) == 0);
+    assert(MFBarrageLaneWithEarliestStart(NULL, 0) == 0);
+
+    puts("MFBarrageGeometryTests passed");
     return 0;
 }

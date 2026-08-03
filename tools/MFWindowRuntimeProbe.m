@@ -3,7 +3,7 @@
 #include <dlfcn.h>
 #include <stdio.h>
 
-static void NBPrintMethodsForClass(Class candidate) {
+static void MFPrintMethodsForClass(Class candidate) {
     for (Class current = candidate; current != Nil; current = class_getSuperclass(current)) {
         printf("class=%s superclass=%s\n",
                class_getName(current),
@@ -40,7 +40,7 @@ int main(void) {
                    className.UTF8String,
                    candidate == Nil ? "no" : "yes");
             if (candidate != Nil) {
-                NBPrintMethodsForClass(candidate);
+                MFPrintMethodsForClass(candidate);
             }
         }
 

@@ -2,7 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface NBNotificationEvent : NSObject
+@interface MFNotificationEvent : NSObject
 
 @property (nonatomic, copy, readonly) NSString *eventIdentifier;
 @property (nonatomic, copy, readonly) NSString *sectionIdentifier;
