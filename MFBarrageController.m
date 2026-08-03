@@ -2,7 +2,6 @@
 
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
-#import <Foundation/NSUserDefaults+Private.h>
 #include <math.h>
 
 #import "MFBarrageGeometry.h"
@@ -17,7 +16,6 @@ static const CGFloat MFDefaultMaximumWidthRatio = 0.68;
 static const CGFloat MFDefaultHeightPercent = 16.0;
 static const CGFloat MFBarrageFollowingSpacing = 28.0;
 static const CGFloat MFBarrageLaneSpacing = 8.0;
-static NSString *const MFPreferenceSuiteName = @"com.xcode.meiflow";
 
 @interface MFActiveBarrageItem : NSObject
 
@@ -41,6 +39,7 @@ static NSString *const MFPreferenceSuiteName = @"com.xcode.meiflow";
 @property (nonatomic, strong) NSMutableArray<MFActiveBarrageItem *> *activeBarrageItems;
 @property (nonatomic, weak, nullable) UIWindow *foregroundHostWindow;
 @property (nonatomic, strong, nullable) UIView *foregroundOverlayView;
+@property (nonatomic, copy) NSDictionary<NSString *, id> *configuration;
 
 @end
 
@@ -62,6 +61,7 @@ static NSString *const MFPreferenceSuiteName = @"com.xcode.meiflow";
         _queuedEvents = [NSMutableArray array];
         _recentEventIdentifiers = [NSMutableOrderedSet orderedSet];
         _activeBarrageItems = [NSMutableArray array];
+        _configuration = @{};
     }
     return self;
 }
@@ -71,8 +71,7 @@ static NSString *const MFPreferenceSuiteName = @"com.xcode.meiflow";
 }
 
 - (id)preferenceValueForKey:(NSString *)key {
-    return [[NSUserDefaults standardUserDefaults] objectForKey:key
-                                                      inDomain:MFPreferenceSuiteName];
+    return self.configuration[key];
 }
 
 - (NSUInteger)configuredLaneCount {
@@ -201,16 +200,20 @@ static NSString *const MFPreferenceSuiteName = @"com.xcode.meiflow";
     return attributedText;
 }
 
-- (void)enqueueNotificationEvent:(MFNotificationEvent *)event {
+- (void)enqueueNotificationEvent:(MFNotificationEvent *)event
+                    configuration:(NSDictionary<NSString *, id> *)configuration {
     if (event == nil) {
         return;
     }
     if (![NSThread isMainThread]) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            [self enqueueNotificationEvent:event];
+            [self enqueueNotificationEvent:event configuration:configuration];
         });
         return;
     }
+    self.configuration = [configuration isKindOfClass:NSDictionary.class]
+        ? [configuration copy]
+        : @{};
     if ([self.recentEventIdentifiers containsObject:event.eventIdentifier]) {
         return;
     }

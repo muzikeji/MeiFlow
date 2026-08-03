@@ -54,7 +54,12 @@ static BOOL MFHasActiveForegroundWindowScene(void) {
             title:MFBridgeString(eventDictionary, @"title")
             message:MFBridgeString(eventDictionary, @"message")
             date:date];
-        [[MFBarrageController sharedController] enqueueNotificationEvent:event];
+        NSDictionary<NSString *, id> *configuration =
+            [eventDictionary[@"barrageConfiguration"] isKindOfClass:NSDictionary.class]
+                ? eventDictionary[@"barrageConfiguration"]
+                : nil;
+        [[MFBarrageController sharedController] enqueueNotificationEvent:event
+                                                             configuration:configuration];
     }];
 }
 

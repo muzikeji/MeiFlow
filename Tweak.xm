@@ -9,6 +9,36 @@
 
 static NSSet<NSString *> *MFTargetSectionIDs;
 static NSDate *MFLoadedAt;
+static CFStringRef const MFPreferencesDomain = CFSTR("com.xcode.meiflow");
+
+static NSDictionary<NSString *, id> *MFBarrageConfigurationSnapshot(void) {
+    CFPreferencesAppSynchronize(MFPreferencesDomain);
+    NSArray<NSString *> *keys = @[
+        @"BarrageLaneCount",
+        @"BarrageSpeedMode",
+        @"BarrageColorMode",
+        @"BarrageHeightPercent",
+        @"BarrageMaximumCharacters",
+        @"BarrageMaximumWidthRatio",
+        @"BarrageDisplayFormat"
+    ];
+    NSMutableDictionary<NSString *, id> *configuration = [NSMutableDictionary dictionary];
+    for (NSString *key in keys) {
+        CFPropertyListRef value = CFPreferencesCopyAppValue(
+            (__bridge CFStringRef)key,
+            MFPreferencesDomain
+        );
+        if (value == NULL) {
+            continue;
+        }
+        id bridgedValue = CFBridgingRelease(value);
+        if ([bridgedValue isKindOfClass:NSString.class] ||
+            [bridgedValue isKindOfClass:NSNumber.class]) {
+            configuration[key] = bridgedValue;
+        }
+    }
+    return [configuration copy];
+}
 
 static NSString *MFSingleLine(NSString *value) {
     if (![value isKindOfClass:NSString.class]) {
@@ -70,13 +100,15 @@ static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
         title:bulletin.title
         message:bulletin.message
         date:publicationDate];
+    NSDictionary<NSString *, id> *configuration = MFBarrageConfigurationSnapshot();
     [MFBridgeTransport publishEventDictionary:@{
         @"eventIdentifier": event.eventIdentifier,
         @"sectionIdentifier": event.sectionIdentifier,
         @"appDisplayName": event.appDisplayName,
         @"title": event.title,
         @"message": event.message,
-        @"date": event.date
+        @"date": event.date,
+        @"barrageConfiguration": configuration
     }];
 }
 

@@ -371,3 +371,12 @@
 - 修复：三项改为 `PSLinkListCell`，明确指定 `PSListItemsController`，并使用 Preferences 框架读取的 `validValues/validTitles`。
 - 高度增加独立说明：数值表示第一条弹道中心距屏幕顶部的百分比，5% 靠上、70% 靠下，多轨道靠近安全区时整体上移。
 - 本地状态：偏好 plist lint、弹幕几何测试、小窗状态机测试、MeiFlow tweak、MeiFlowPrefs Bundle 和 arm64e RootHide 打包通过；待真机验证四项设置写入和 renderer 读取日志。
+
+### 2026-08-03 / 0.3.7-1+debug
+
+- 真机偏好文件确认已写入 `laneCount=3`、`speed=very-fast`、`color=rainbow`、`height=30.10261`。
+- iOS 日志归档确认同一时段王者荣耀 renderer 连续三次仍读取默认 `lanes=1 speed=120 height=16% color=white`；通知捕获、IPC、横屏 host 和动画链路均正常。
+- 根因：设置由 Settings/PreferenceLoader 写入全局 domain，而前台沙盒 App 进程通过自己的 `NSUserDefaults` 无法获得该 domain 的值。
+- 修复：SpringBoard 在每次目标 bulletin 发布时通过 `CFPreferences` 同步并读取有限配置快照，随现有短生命周期 IPC event 传输；renderer 只消费该快照，不增加游戏的文件读取权限。
+- 配置快照只包含轨道、速度、颜色、高度及已有的文本显示规则，不包含任何消息之外的新隐私数据。
+- 本地状态：纯逻辑测试、plist lint、MeiFlow tweak、MeiFlowPrefs Bundle 和 arm64e RootHide 打包通过；待真机日志确认 `lanes=3 speed=195 height=30% color=rainbow`。

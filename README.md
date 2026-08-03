@@ -10,7 +10,7 @@ MeiFlow 是面向越狱 iPhone 的 Flyme 风格通知弹幕与真 App 小窗项�
 - [实施方案](docs/IMPLEMENTATION_PLAN.md)
 - [小窗架构骨架](SmallWindow/README.md)
 
-## 当前范围（0.3.6）
+## 当前范围（0.3.7）
 
 - 在 `SpringBoard` 的 `BBServer -publishBulletin:destinations:` 捕获 iOS 已投递通知；原始实现 `%orig` 始终优先。
 - 观察微信、抖音、抖音极速版和 QQ；QQ 的当前版本 section ID 样本仍待真机验证。
@@ -64,11 +64,11 @@ MeiFlow 是面向越狱 iPhone 的 Flyme 风格通知弹幕与真 App 小窗项�
 brew install ldid-procursus
 ```
 
-0.3.6 真机安装命令：
+0.3.7 真机安装命令：
 
 ```sh
 sudo dpkg -r com.xcode.notificationbridge 2>/dev/null || true
-sudo dpkg -i /var/mobile/com.xcode.meiflow_0.3.6-1+debug_iphoneos-arm64e.deb
+sudo dpkg -i /var/mobile/com.xcode.meiflow_0.3.7-1+debug_iphoneos-arm64e.deb
 sudo sbreload
 ```
 
@@ -90,4 +90,4 @@ idevicesyslog -u <UDID> | grep --line-buffered '\[MeiFlow\]'
 - 用户关闭通知预览时，系统对象可能只包含脱敏文本。
 - `BulletinBoard`、Scene hosting 和 RunningBoard 都属于私有边界，小版本变化可能改变运行时类和方法。
 - 当前弹幕不可点击；真 App 小窗、联系人头像条、会话切换和应用私有连接器仍未进入稳定运行链路。
-- PreferenceBundle 已在 0.3.6 改用 `PSLinkListCell + PSListItemsController + validValues/validTitles`，必须在目标设备验证选择列表、保存以及下一条弹幕读取是否正常。
+- PreferenceBundle 已在 0.3.6 修复选择与保存；0.3.7 由 SpringBoard 读取配置快照并随既有 IPC 交给前台 renderer，避免沙盒 App 无法读取其他 preferences domain。
