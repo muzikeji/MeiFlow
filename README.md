@@ -8,9 +8,11 @@ MeiFlow 是面向越狱 iPhone 的 Flyme 风格通知弹幕与真 App 小窗项�
 
 - [项目架构](docs/ARCHITECTURE.md)
 - [实施方案](docs/IMPLEMENTATION_PLAN.md)
-- [小窗架构骨架](SmallWindow/README.md)
+- [魅族小窗需求基线](docs/SMALL_WINDOW_REQUIREMENTS.md)
+- [小窗真实架构](docs/SMALL_WINDOW_ARCHITECTURE.md)
+- [小窗模块说明](SmallWindow/README.md)
 
-## 当前范围（0.3.7）
+## 当前范围（0.4.0）
 
 - 在 `SpringBoard` 的 `BBServer -publishBulletin:destinations:` 捕获 iOS 已投递通知；原始实现 `%orig` 始终优先。
 - 观察微信、抖音、抖音极速版和 QQ；QQ 的当前版本 section ID 样本仍待真机验证。
@@ -20,7 +22,8 @@ MeiFlow 是面向越狱 iPhone 的 Flyme 风格通知弹幕与真 App 小窗项�
 - 字体来自 `preferredFontForTextStyle`，跟随设备当前系统字体与 Dynamic Type。
 - 超长内容默认限制为 80 个组合字符和 host 宽度的 68%，保持单行并尾部省略。
 - 运行日志不包含通知标题、联系人或正文；0.2.x SpringBoard 窗口、手工旋转、fixed-space 映射和拓扑日志已从编译路径删除。
-- 已建立真 App 小窗的状态机、Scene hosting 协议和应用会话连接器协议，但尚未启用任何未验证的私有 Scene/RunningBoard 调用。
+- 已建立真 App 小窗的请求模型、状态协调器、Scene hosting 协议和应用会话连接器协议。
+- SpringBoard 会运行一次有界只读能力探针，记录 Scene host 和 RunningBoard 相关类、selector 与 ABI 是否存在；它不实例化私有类，也不打开任何小窗。
 
 目标应用 section ID：
 
@@ -64,15 +67,15 @@ MeiFlow 是面向越狱 iPhone 的 Flyme 风格通知弹幕与真 App 小窗项�
 brew install ldid-procursus
 ```
 
-0.3.7 真机安装命令：
+0.4.0 真机诊断包安装命令：
 
 ```sh
 sudo dpkg -r com.xcode.notificationbridge 2>/dev/null || true
-sudo dpkg -i /var/mobile/com.xcode.meiflow_0.3.7-1+debug_iphoneos-arm64e.deb
+sudo dpkg -i /var/mobile/com.xcode.meiflow_0.4.0-1+debug_iphoneos-arm64e.deb
 sudo sbreload
 ```
 
-安装后重新打开“设置”查看配置页；测试游戏应彻底关闭后重新进入。
+安装后 0.3.7 已验证的弹幕行为保持不变；0.4.0 只增加一次小窗运行时能力日志，不会创建小窗 UI。
 
 ## 日志与验收
 
@@ -89,6 +92,6 @@ idevicesyslog -u <UDID> | grep --line-buffered '\[MeiFlow\]'
 - 普通 App 的 `UNUserNotificationCenter` 权限不能读取微信或抖音通知；MeiFlow 读取的是系统已经交给 BulletinBoard 的对象。
 - 用户关闭通知预览时，系统对象可能只包含脱敏文本。
 - `BulletinBoard`、Scene hosting 和 RunningBoard 都属于私有边界，小版本变化可能改变运行时类和方法。
-- 当前弹幕不可点击；真 App 小窗、联系人头像条、会话切换和应用私有连接器仍未进入稳定运行链路。
+- 当前弹幕不可点击；真 App Scene host、联系人头像条、会话切换和应用私有连接器仍未进入稳定运行链路。
 - PreferenceBundle 已在 0.3.6 修复选择与保存；0.3.7 由 SpringBoard 读取配置快照并随既有 IPC 交给前台 renderer，避免沙盒 App 无法读取其他 preferences domain。
 - 0.3.7 已在 iOS 17.1.1 王者荣耀中真机确认 `3 条 / 超快 / 彩虹 / 30%` 生效，三条突发消息分配至有效弹道且游戏进程未重启。

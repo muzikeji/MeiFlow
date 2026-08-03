@@ -30,7 +30,7 @@ UI、动效和用户交互以 Flyme 7/8 的气泡通知、小窗模式和通知�
 | `MFBarrageController` | 选择前台 App 已有 host window，添加不可交互透明 `UIView` 并执行动画 |
 | `layout/Library/libSandy/MeiFlow.plist` | 仅授予客户端查询 `com.xcode.meiflow.ipc` 的 Mach lookup 权限 |
 | `prefs/` | PreferenceLoader 原生设置 Bundle；保存弹道、速度、颜色和高度 |
-| `SmallWindow/` | 真 App 小窗状态机与 Scene/会话连接器协议边界；私有实现尚未启用 |
+| `SmallWindow/` | 真 App 小窗请求、状态协调、Scene/会话协议和只读运行时能力探针；私有实现尚未启用 |
 | `Makefile` | iOS 14.0 最低部署版本、arm64e、RootHide 构建配置 |
 | `build.sh` | 将项目复制到无空格临时目录后调用 Theos 构建 |
 | `control` | Debian 包元数据 |
@@ -48,6 +48,10 @@ UI、动效和用户交互以 Flyme 7/8 的气泡通知、小窗模式和通知�
 | `MFBarrageController` | 前台 UIKit App | 选择现有 host window、系统字体、1 至 3 弹道调度、颜色/速度/高度偏好、去重和显示生命周期 | 第一阶段 |
 | `MFBarrageGeometry` | 前台 UIKit App | 无 UIKit 依赖的同轨安全起点与最早 lane 选择算法 | 第一阶段 |
 | `MFSmallWindowState` | 纯逻辑模块 | 定义 opening、interactive、minimized、fullscreen、closing 的合法状态转移 | 第二阶段骨架 |
+| `MFSmallWindowRequest` | 公共模型 | 统一弹幕、通知按钮、边缘手势和设置测试入口 | 第二阶段基础 |
+| `MFSmallWindowCoordinator` | SpringBoard | 串行化单个小窗的准备、激活、取消、失败回收和关闭 | 第二阶段基础 |
+| `MFSmallWindowPresenting` | SpringBoard | 隔离 Flyme 外壳，保证 host view 挂载成功后才激活 Scene | 第二阶段协议 |
+| `MFSmallWindowRuntimeCapabilities` | SpringBoard | 只读采集 Scene host/RunningBoard 类、selector 和 ABI | 0.4.0 诊断 |
 | `MFSceneHosting` | SpringBoard | 未来负责准备、托管、激活和释放真实 App Scene | 第二阶段协议 |
 | `MFConversationConnector` | 消息 App 适配器 | 为微信、QQ、抖音提供版本化会话查询与打开协议 | 第三阶段协议 |
 | `MFConversationStore` | SpringBoard | 最近联系人、未读数、头像缓存和显示顺序 | 第四阶段计划 |
@@ -56,7 +60,7 @@ UI、动效和用户交互以 Flyme 7/8 的气泡通知、小窗模式和通知�
 
 ## 三、核心调用链路
 
-### 当前真实链路（0.3.5）
+### 当前真实链路（0.4.0）
 
 ```text
 iOS 通知到达
@@ -200,7 +204,7 @@ interactive/fullscreen -> closing -> closed
 
 旧 README 把项目描述为“系统通知观察插件”，这与 0.1.2 的真实代码一致，但已经小于新的项目目标。目标架构文档描述的是分阶段计划，只有在对应模块进入 Makefile 并由入口调用后，才算已实现。
 
-通知捕获、前台 App 已有 host window 覆盖层、完整横屏右到左轨迹、突发有序传输和同轨跟随已在 iOS 17.1.1 目标设备的横屏游戏中验证。0.3.7 进一步验证设置保存、跨进程配置快照、三弹道、超快速度、彩虹文字和 30% 高度；其他速度档、高度边界和超长文本仍需逐项回归。真 App 小窗目前只有状态机与协议骨架。
+通知捕获、前台 App 已有 host window 覆盖层、完整横屏右到左轨迹、突发有序传输和同轨跟随已在 iOS 17.1.1 目标设备的横屏游戏中验证。0.3.7 进一步验证设置保存、跨进程配置快照、三弹道、超快速度、彩虹文字和 30% 高度；其他速度档、高度边界和超长文本仍需逐项回归。0.4.0 已增加小窗请求模型、状态协调器和只读运行时能力探针，但尚未创建或托管真实 App Scene。
 
 ## 七、当前架构的优点
 

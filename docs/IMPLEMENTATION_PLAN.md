@@ -13,7 +13,7 @@
 - 最低部署版本：iOS 14.0；iOS 14 至 16 尚未完成真机回归
 - 微信：8.0.75（8.0.75.33）
 - 抖音：39.8.0（398016）
-- MeiFlow：0.3.7 已在目标横屏游戏验证设置保存、跨进程配置、三弹道、超快速度、彩虹颜色和 30% 高度；小窗仍只有协议骨架
+- MeiFlow：0.3.7 已在目标横屏游戏验证设置保存、跨进程配置、三弹道、超快速度、彩虹颜色和 30% 高度；0.4.0 已完成小窗控制面和只读运行时探针，等待真机符号日志
 - 微信、抖音真实 `BBBulletin` 捕获已验证
 - QQ bundle ID 预留为 `com.tencent.mqq`，尚未在当前设备验证通知样本和应用版本
 
@@ -88,10 +88,14 @@
 
 ## 阶段 3：真 App 小窗技术验证
 
-状态：协议骨架已建立，私有运行时验证未开始
+状态：0.4.0 只读运行时探针待真机验证
 
 - [x] 编译无关的窗口状态机与合法转移测试
 - [x] `MFSceneHosting` 和 `MFConversationConnector` 协议边界
+- [x] 统一 `MFSmallWindowRequest` 请求模型
+- [x] 单窗口 `MFSmallWindowCoordinator`、异步取消与失败清理
+- [x] 有界读取类、selector 与 type encoding 的 SpringBoard 探针
+- [x] Flyme 官方需求与 Scene hosting 架构独立文档
 
 - [ ] 运行时确认 `FBScene` 和 `_UISceneLayerHostContainerView` 可用选择器
 - [ ] 托管一个已经运行的测试 App 场景
@@ -382,3 +386,13 @@
 - 配置快照只包含轨道、速度、颜色、高度及已有的文本显示规则，不包含任何消息之外的新隐私数据。
 - 本地状态：纯逻辑测试、plist lint、MeiFlow tweak、MeiFlowPrefs Bundle 和 arm64e RootHide 打包通过；待真机日志确认 `lanes=3 speed=195 height=30% color=rainbow`。
 - 真机结果：三条微信消息分别进入有效 lane，日志确认 `lanes=3 speed=195 height=30% color=rainbow`；`smoba` PID 全程为 `76722`，未发生重启或崩溃。该配置读取问题关闭。
+
+### 2026-08-03 / 0.4.0-1+debug
+
+- 新增 `SMALL_WINDOW_REQUIREMENTS.md`：把 Flyme 7/8 官方确认行为、MeiFlow 产品决定和待真机验证项分开记录。
+- 新增 `SMALL_WINDOW_ARCHITECTURE.md`：明确弹幕现有 host 与 SpringBoard 真 Scene host 是两条不同 UI 路径。
+- 新增不可变小窗请求模型和单窗口协调器；支持 opening 期间取消、迟到异步回调失效、失败释放及合法状态转移。
+- 新增 SpringBoard 只读能力探针：只记录 Scene manager、host container、keyboard layer 与 RunningBoard 类、selector、type encoding，不实例化或调用私有对象。
+- PreferenceLoader 入口改用 MeiFlow 自有透明图标，Bundle 内包含 29/58/87 px 三档 PNG。
+- 本地状态：纯 C 测试、全部 plist lint、diff check、MeiFlow tweak、MeiFlowPrefs Bundle 和 arm64e RootHide 打包通过；deb 已确认包含三档图标及 arm64e dylib。
+- 真机状态：待安装后取得 `small-window probe` 日志；本版不会显示小窗或修改任何 App scene。

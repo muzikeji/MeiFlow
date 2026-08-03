@@ -6,6 +6,7 @@
 #import "MFBridgeTransport.h"
 #import "MFForegroundBarrageClient.h"
 #import "MFNotificationEvent.h"
+#import "SmallWindow/MFSmallWindowRuntimeProbe.h"
 
 static NSSet<NSString *> *MFTargetSectionIDs;
 static NSDate *MFLoadedAt;
@@ -138,6 +139,7 @@ static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
         MFLoadedAt = [NSDate date];
         MFTargetSectionIDs = MFMonitoredSectionIdentifiers();
         [MFBridgeTransport startServer];
+        [MFSmallWindowRuntimeProbe runOnce];
         %init(MFSpringBoardHooks);
 
         NSLog(@"[MeiFlow] loaded in %@; monitoring %@",

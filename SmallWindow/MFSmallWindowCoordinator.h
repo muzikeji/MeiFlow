@@ -1,0 +1,47 @@
+#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
+
+#import "MFSceneHosting.h"
+#import "MFSmallWindowPresenting.h"
+#import "MFSmallWindowRequest.h"
+#import "MFSmallWindowState.h"
+
+NS_ASSUME_NONNULL_BEGIN
+
+FOUNDATION_EXPORT NSErrorDomain const MFSmallWindowErrorDomain;
+
+typedef NS_ERROR_ENUM(MFSmallWindowErrorDomain, MFSmallWindowErrorCode) {
+    MFSmallWindowErrorInvalidRequest = 1,
+    MFSmallWindowErrorBusy,
+    MFSmallWindowErrorScenePreparationFailed,
+    MFSmallWindowErrorHostViewUnavailable,
+    MFSmallWindowErrorPresentationFailed,
+    MFSmallWindowErrorCancelled,
+    MFSmallWindowErrorInvalidStateTransition
+};
+
+typedef void (^MFSmallWindowOpenCompletion)(UIView * _Nullable hostView,
+                                            NSError * _Nullable error);
+typedef void (^MFSmallWindowCloseCompletion)(NSError * _Nullable error);
+
+@interface MFSmallWindowCoordinator : NSObject
+
+@property (nonatomic, assign, readonly) MFSmallWindowState state;
+@property (nonatomic, strong, readonly, nullable) MFSmallWindowRequest *activeRequest;
+@property (nonatomic, strong, readonly, nullable) UIView *hostView;
+
+- (instancetype)init NS_UNAVAILABLE;
+- (instancetype)initWithSceneHost:(id<MFSceneHosting>)sceneHost
+                         presenter:(id<MFSmallWindowPresenting>)presenter
+    NS_DESIGNATED_INITIALIZER;
+
+- (void)openRequest:(MFSmallWindowRequest *)request
+          completion:(MFSmallWindowOpenCompletion)completion;
+- (BOOL)minimizeWithError:(NSError **)error;
+- (BOOL)restoreInteractiveWithError:(NSError **)error;
+- (BOOL)enterFullscreenWithError:(NSError **)error;
+- (void)closeWithCompletion:(nullable MFSmallWindowCloseCompletion)completion;
+
+@end
+
+NS_ASSUME_NONNULL_END
