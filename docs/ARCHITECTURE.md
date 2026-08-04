@@ -51,7 +51,7 @@ UI、动效和用户交互以 Flyme 7/8 的气泡通知、小窗模式和通知�
 | `MFSmallWindowRequest` | 公共模型 | 统一弹幕、通知按钮、边缘手势和设置测试入口 | 第二阶段基础 |
 | `MFSmallWindowCoordinator` | SpringBoard | 串行化单个小窗的准备、激活、取消、失败回收和关闭 | 第二阶段基础 |
 | `MFSmallWindowPresenting` | SpringBoard | 隔离 Flyme 外壳，保证 host view 挂载成功后才激活 Scene | 第二阶段协议 |
-| `MFSmallWindowRuntimeCapabilities` | SpringBoard | 只读采集 Scene host/RunningBoard 类、selector 和 ABI | 0.4.0 诊断 |
+| `MFSmallWindowRuntimeCapabilities` | SpringBoard | 只读采集 Scene host/RunningBoard 类、selector 和 ABI | 0.4.1 诊断 |
 | `MFSceneHosting` | SpringBoard | 未来负责准备、托管、激活和释放真实 App Scene | 第二阶段协议 |
 | `MFConversationConnector` | 消息 App 适配器 | 为微信、QQ、抖音提供版本化会话查询与打开协议 | 第三阶段协议 |
 | `MFConversationStore` | SpringBoard | 最近联系人、未读数、头像缓存和显示顺序 | 第四阶段计划 |
@@ -60,7 +60,7 @@ UI、动效和用户交互以 Flyme 7/8 的气泡通知、小窗模式和通知�
 
 ## 三、核心调用链路
 
-### 当前真实链路（0.4.0）
+### 当前真实链路（0.4.1）
 
 ```text
 iOS 通知到达
@@ -204,7 +204,7 @@ interactive/fullscreen -> closing -> closed
 
 旧 README 把项目描述为“系统通知观察插件”，这与 0.1.2 的真实代码一致，但已经小于新的项目目标。目标架构文档描述的是分阶段计划，只有在对应模块进入 Makefile 并由入口调用后，才算已实现。
 
-通知捕获、前台 App 已有 host window 覆盖层、完整横屏右到左轨迹、突发有序传输和同轨跟随已在 iOS 17.1.1 目标设备的横屏游戏中验证。0.3.7 进一步验证设置保存、跨进程配置快照、三弹道、超快速度、彩虹文字和 30% 高度；其他速度档、高度边界和超长文本仍需逐项回归。0.4.0 已增加小窗请求模型、状态协调器和只读运行时能力探针，但尚未创建或托管真实 App Scene。
+通知捕获、前台 App 已有 host window 覆盖层、完整横屏右到左轨迹、突发有序传输和同轨跟随已在 iOS 17.1.1 目标设备的横屏游戏中验证。0.3.7 进一步验证设置保存、跨进程配置快照、三弹道、超快速度、彩虹文字和 30% 高度；其他速度档、高度边界和超长文本仍需逐项回归。0.4.1 已增加小窗请求模型、状态协调器和启动 3 秒后的只读运行时能力探针，但尚未创建或托管真实 App Scene。
 
 ## 七、当前架构的优点
 

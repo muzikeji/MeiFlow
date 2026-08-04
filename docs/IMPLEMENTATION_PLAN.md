@@ -13,7 +13,7 @@
 - 最低部署版本：iOS 14.0；iOS 14 至 16 尚未完成真机回归
 - 微信：8.0.75（8.0.75.33）
 - 抖音：39.8.0（398016）
-- MeiFlow：0.3.7 已在目标横屏游戏验证设置保存、跨进程配置、三弹道、超快速度、彩虹颜色和 30% 高度；0.4.0 已完成小窗控制面和只读运行时探针，等待真机符号日志
+- MeiFlow：0.3.7 已在目标横屏游戏验证设置保存、跨进程配置、三弹道、超快速度、彩虹颜色和 30% 高度；0.4.1 已完成小窗控制面和延迟只读运行时探针，等待真机符号日志
 - 微信、抖音真实 `BBBulletin` 捕获已验证
 - QQ bundle ID 预留为 `com.tencent.mqq`，尚未在当前设备验证通知样本和应用版本
 
@@ -88,7 +88,7 @@
 
 ## 阶段 3：真 App 小窗技术验证
 
-状态：0.4.0 只读运行时探针待真机验证
+状态：0.4.1 延迟只读运行时探针待真机验证
 
 - [x] 编译无关的窗口状态机与合法转移测试
 - [x] `MFSceneHosting` 和 `MFConversationConnector` 协议边界
@@ -395,4 +395,11 @@
 - 新增 SpringBoard 只读能力探针：只记录 Scene manager、host container、keyboard layer 与 RunningBoard 类、selector、type encoding，不实例化或调用私有对象。
 - PreferenceLoader 入口改用 MeiFlow 自有透明图标，Bundle 内包含 29/58/87 px 三档 PNG。
 - 本地状态：纯 C 测试、全部 plist lint、diff check、MeiFlow tweak、MeiFlowPrefs Bundle 和 arm64e RootHide 打包通过；deb 已确认包含三档图标及 arm64e dylib。
-- 真机状态：待安装后取得 `small-window probe` 日志；本版不会显示小窗或修改任何 App scene。
+- 真机结果：包、过滤器和 dylib 安装正常，SpringBoard PID 稳定且没有发现异常崩溃；探针在构造器阶段输出过早，USB 实时日志在 SpringBoard 重载期间没有捕获到该段启动日志。
+
+### 2026-08-04 / 0.4.1-1+debug
+
+- 只改探针日志时序：`runOnce` 在 SpringBoard 主队列延迟 3 秒采集并输出能力报告，等待 USB syslog 恢复。
+- 探针权限和行为不变：不实例化私有类、不调用私有 selector、不创建窗口、不修改 Scene 状态、不申请 RunningBoard assertion。
+- 0.3.7 已验证的弹幕代码、设置和 PreferenceLoader 图标不变。
+- 本地状态：纯 C 测试、全部 plist lint、diff check 和 arm64e RootHide 构建通过；0.4.1 已上传设备，待真机日志验收。

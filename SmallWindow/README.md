@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前状态（0.4.0）：已经建立请求模型、可清理的协调器、运行时能力快照和
+当前状态（0.4.1）：已经建立请求模型、可清理的协调器、运行时能力快照和
 SpringBoard 只读探针；仍不启用任何 `FBScene`、
 `_UISceneLayerHostContainerView` 或 RunningBoard 私有调用。
 
@@ -19,7 +19,7 @@ MeiFlow 最低部署版本是 iOS 14.0。小窗私有接口必须按 iOS 14、15
 - `MFConversationConnector`：由微信、QQ、抖音等独立适配器实现，只提供最近会话与打开稳定会话 ID。
 - 小窗外壳和头像条属于 SpringBoard UI，不得读取微信/QQ 数据库或包含应用私有类名。
 
-0.4.0 的探针明确禁止：实例化私有类、调用私有 selector、创建小窗
+0.4.1 的探针在 SpringBoard 启动 3 秒后执行，并明确禁止：实例化私有类、调用私有 selector、创建小窗
 `UIWindow`、改变 App scene 前后台状态、申请 RunningBoard assertion。探针结果只用于选择
 下一版真机原型的 adapter。
 

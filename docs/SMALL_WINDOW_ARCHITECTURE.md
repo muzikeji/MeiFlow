@@ -1,7 +1,7 @@
 # MeiFlow 真 App 小窗架构
 
 更新时间：2026-08-03
-当前实现基线：0.4.0
+当前实现基线：0.4.1
 
 ## 一、项目整体结论
 
@@ -10,7 +10,7 @@ MeiFlow 当前已经有一条真机验证过的通知弹幕链路，但它的渲
 SpringBoard 托管目标 App 的真实 Scene，并同时处理触摸、键盘、方向、前后台状态和
 RunningBoard 生命周期。
 
-0.4.0 先实现控制面与只读探针：统一请求、单窗口状态协调、失败回收、运行时能力快照。
+0.4.1 先实现控制面与只读探针：统一请求、单窗口状态协调、失败回收、运行时能力快照。
 这一版不执行任何私有 Scene 调用，目的是为 iOS 17.1.1 的第一个真 Scene 原型取得准确
 类、selector 和 ABI 证据。
 
@@ -26,7 +26,7 @@ RunningBoard 生命周期。
 | `MFSmallWindowPresenting` | SpringBoard 外壳协议 | 挂载/移除 host view；挂载成功后 coordinator 才激活 Scene |
 | `MFSceneHosting` | 协议 | 隔离私有 Scene 获取、host view 创建、激活与释放 |
 | `MFSmallWindowRuntimeCapabilities` | SpringBoard | 读取类、selector 和 type encoding，形成能力快照 |
-| `MFSmallWindowRuntimeProbe` | SpringBoard | 每次加载执行一次只读日志，不调用私有 selector |
+| `MFSmallWindowRuntimeProbe` | SpringBoard | 启动 3 秒后执行一次只读日志，不调用私有 selector |
 | `MFConversationConnector` | 应用 connector 协议 | 读取最近会话和打开稳定会话 ID |
 
 ### 下一阶段模块
@@ -94,7 +94,7 @@ BBBulletin
 4. adapter 返回真实 host view，shell 先完成挂载。
 5. coordinator 激活 hosted scene 并进入 `interactive`；挂载失败时先清理外壳再释放 Scene。
 
-0.4.0 已完成 1、2 以及失败回收控制逻辑，但没有接入第 3 步的私有 adapter。
+0.4.1 已完成 1、2 以及失败回收控制逻辑，但没有接入第 3 步的私有 adapter。
 
 ### 2. 最小化、恢复与全屏
 
@@ -116,7 +116,7 @@ BBBulletin
 6. 移除 shell/window，清空请求与会话临时状态。
 7. `closing -> closed`。
 
-0.4.0 coordinator 在抽象层保证取消异步 opening 后，迟到回调不会重新激活已关闭窗口。
+0.4.1 coordinator 在抽象层保证取消异步 opening 后，迟到回调不会重新激活已关闭窗口。
 
 ### 4. 会话头像
 
@@ -151,7 +151,7 @@ opening/interactive/minimized/fullscreen -> closing -> closed
 
 ### 运行时能力
 
-0.4.0 只读取以下符号，不调用：
+0.4.1 只读取以下符号，不调用：
 
 - Scene manager：`SBMainWorkspace`、`FBSceneManager`、`SBSceneManager`
 - App/Scene：`SBApplicationController`、`FBScene`
@@ -164,7 +164,7 @@ opening/interactive/minimized/fullscreen -> closing -> closed
 
 ## 六、注释与真实代码不一致
 
-- 旧文档曾把小窗描述为“协议骨架”；0.4.0 已增加请求、协调器和只读能力探针，但真
+- 旧文档曾把小窗描述为“协议骨架”；0.4.1 已增加请求、协调器和只读能力探针，但真
   Scene host 仍未实现。
 - `MFSceneHosting` 的方法名表达目标接口，不证明当前系统存在对应公开 API；实际 adapter
   仍必须通过 runtime 包装私有调用。
@@ -195,7 +195,7 @@ opening/interactive/minimized/fullscreen -> closing -> closed
 
 ## 九、建议与下一步
 
-1. 安装 0.4.0，取得目标设备一次完整 `small-window probe` 日志。
+1. 安装 0.4.1，取得目标设备一次完整 `small-window probe` 日志。
 2. 根据真实 selector 与 type encoding，只实现一个 iOS 17.1.1 adapter。
 3. 首个原型托管无聊天数据的测试 App，入口只放在设置测试按钮。
 4. 按“画面 -> 触摸 -> 键盘 -> 旋转 -> 保活 -> 清理”逐项验收，一次只启用一项能力。
