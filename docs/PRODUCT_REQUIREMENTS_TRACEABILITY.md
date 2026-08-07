@@ -13,7 +13,7 @@
 | 原始需求 | 当前确定方案 | 当前状态 | 负责边界 |
 | --- | --- | --- | --- |
 | 魅族式横屏消息弹幕 | 在前台 App 现有 window 内从右向左渲染，不创建第二个前台 App window | 0.3.7 真机通过 | `MFBarrageController` |
-| 魅族真 App 小窗 | SpringBoard 以受管理 Scene session 托管真实 App；先闭合system-owner链，再消费可交互surface | 0.7.42首次冷态微信真实小窗及约8秒关闭通过；热态复用/交互待实现 | `MFSceneSessionProviding` + `MFHostedSceneSession` |
+| 魅族真 App 小窗 | SpringBoard 以受管理 Scene session 托管真实 App；先闭合system-owner链，再消费可交互surface | 0.7.49冷态及连续六次热态正常内容通过；交互待实现 | `MFSceneSessionProviding` + `MFHostedSceneSession` |
 | UI、动效、交互借鉴魅族 | Flyme 8 负责通知气泡/头像条；Flyme 9 负责外壳、悬浮、轻量打开和贴边状态 | 已取得官方原型证据，待实现 | `MFFlymeWindowShellController` |
 | 小窗中真实点击、滚动和回复 | host view 必须转发目标 Scene 触摸，并支持系统键盘 | 待 SW-1 真机验证 | Scene adapter + shell |
 | 底部头像快速切换聊天 | 始终只有一个微信 Scene；点击头像后由微信 connector 在同一 Scene 内导航 | 协议已定义，未采集微信类名 | `MFConversationStore` + `MFWeChatConnector` |
@@ -37,7 +37,7 @@
 
 1. 保持已经通过的弹幕链路不回归。
 2. 0.7.8已闭合冷/热owner获取、initializer四实参与同handle异步Scene时序。
-3. 0.7.42冷状态8秒真实Scene画面已通过；下一步先实现既有Scene热态复用和重复验收，再进入触摸、滚动和键盘。
+3. 0.7.49已验证同一Owner的完整definition/parameters update能稳定恢复连续六次热态正常内容。Owner/Scene生命周期基线关闭，下一步进入触摸、滚动和键盘需求讨论。
 4. 在其他前台 App 上托管设置测试 Scene，验证双 Scene 与方向。
 5. 只托管微信当前页面，不做会话猜测。
 6. 采集微信 8.0.75 的真实会话 ID、头像与导航对象，建立版本化 connector。

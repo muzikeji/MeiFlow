@@ -142,13 +142,13 @@
             <key>label</key>
             <string>魅族小窗功能实现</string>
             <key>footerText</key>
-            <string>0.7.41 真机确认新建微信 FBScene 可反查为同一对象，legacy/foreground/client process 正常，并提供 UIScenePresentationManager 与精确 presenter factory ABI；无 Safe Mode。0.7.42 将该完整 owner 链迁入正式 session provider，并复用已验证的 presenter、Flyme 外壳和 8 秒对称关闭。</string>
+            <string>0.7.48 已证明 Owner 租约和同一运行中 process 均成立，但 identifier-only foreground transaction 完成后 Scene 仍为后台、contentState 0、layers 0，属于无效更新。0.7.49 改为用同一 entity/handle 和新 workspace context 重建完整 owner-bound definition/parameters transaction；不重复 launch、不创建第二个 Scene、不直接 activate。</string>
         </dict>
         <dict>
             <key>cell</key>
             <string>PSButtonCell</string>
             <key>label</key>
-            <string>测试 0.7.42 微信真实小窗（8 秒）</string>
+            <string>测试 0.7.49 微信 Owner definition 热态恢复（8 秒）</string>
             <key>action</key>
             <string>testManagedSettingsSmallWindow</string>
         </dict>

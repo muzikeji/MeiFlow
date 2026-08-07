@@ -146,8 +146,8 @@ static CFStringRef const MFTrollOpenReuseBranchRequestNotification =
 
 - (void)testManagedSettingsSmallWindow {
     UIAlertController *alert = [UIAlertController
-        alertControllerWithTitle:@"开始 0.7.42 微信真实小窗测试？"
-                         message:@"开始前请先在多任务界面彻底划掉微信。点击后立即返回桌面：魅流将执行 0.7.40/0.7.41 已验证的完整系统 owner 链，在 update completion 内创建并激活微信 Scene presenter，显示真实微信小窗 8 秒后自动关闭。任一对象或 ABI 不匹配都会停止，不使用无 owner fallback。"
+        alertControllerWithTitle:@"开始 0.7.49 微信 Owner definition 热态恢复测试？"
+                         message:@"点击后立即返回桌面。第一次请先从多任务界面划掉微信，以建立冷态 entity/handle Owner 租约；第一次小窗关闭后不要划掉微信，再点击一次。第二次只在同一 Scene、同一 handle、同一 Owner 租约和同一运行中 process 全部匹配时，以新 workspace context 重建该 Scene 的完整 definition/parameters transaction；不重启进程、不创建第二个 Scene、不直接 activate。真实小窗显示 8 秒后自动关闭；任一身份或 ABI 不匹配都会停止。"
                   preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消"
                                              style:UIAlertActionStyleCancel

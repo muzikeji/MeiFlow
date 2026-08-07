@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前状态（0.7.42）：小窗控制面继续使用
+当前状态（0.7.49）：小窗控制面继续使用
 `MFSceneSessionProviding -> MFHostedSceneSession` 合同；0.7.42已恢复单一微信冷态功能入口，并以
 TrollOpen冷启动链的已闭合证据为基线。0.7.36已确认正确Scene settings/definition下factory正常返回nil；
 0.7.39已确认initializer生成的不可变definition/parameters与transition context副本字段语义完整；当前
@@ -11,6 +11,29 @@ Flyme测试外壳，8秒后对称关闭；不调用direct Scene activation或own
 真机首次冷态测试已显示微信真实小窗、无Safe Mode并在约8秒后自动关闭。未从App Switcher清除微信便
 第二次点击时，provider检测到现存微信Scene并按设计返回`open-failed`；第二次终态覆盖了首轮schema 38
 单槽报告。由此已闭合冷态创建/展示/定时关闭的视觉链，尚未闭合热态Scene复用和多次报告留存。
+0.7.43将该拒绝点改为受控双分支：无微信Scene时原样执行已验证冷态链；只有一个现存微信Scene时，验证
+handle/identity/workspace/legacy后直接进入同一presenter函数，不执行initializer、process launch或update
+transaction；多个匹配Scene立即失败。schema 39真机确认冷态正常、热态选中同一个Scene/handle并成功
+创建presenter/view，但第二轮内容黑屏。0.7.44 schema 40进一步确认热态Scene已后台化：同一PID仍运行，
+但`contentState=0`、`foreground=false`、process visibility=1且layer为0；presenter激活不会改变这些值。
+0.7.45只在这一精确后台状态下提交identifier foreground transaction。真机确认transaction安全完成并恢复
+foreground、process visibility=2和contentState=1；但把layer作为presenter前置条件造成循环等待，五秒后
+process退出。0.7.46在前台客户端生命周期成立后立即进入原presenter函数，再观察surface/layer；schema 42
+证明热态Presenter出现但仍为黑屏，同一Scene始终没有layer并在0.5秒内失效，process同步停止。0.7.47由
+长期provider保留冷态entity/handle Owner租约；第二轮严格匹配该租约后，以新workspace application context
+重放已验证process launch transaction，再执行identifier foreground transaction与Presenter。它不重复
+initializer、不新建Scene、不direct activate。schema 43确认租约全部通过，但公共launch transaction因微信
+process已经运行而直接completion，没有调用provider。0.7.48因此仅在热态跳过该短路封装；确认manager查询
+得到的process与Scene clientProcess相同且running后，直接进入foreground transaction。它不强制重复process
+launch；冷态transaction保持不变。schema 44真机进一步证明Owner和process门全部通过，但identifier-only
+transaction完成前后Scene仍为后台、contentState 0、layers 0，五秒后process停止，因此该事务在当前Owner
+链上是无效更新。0.7.49改用同一entity/handle和新workspace context重建完整definition/parameters，再以冷态
+已验证的owner transition context更新原Scene；不调用Scene factory、process launch或direct activate。
+schema 45真机确认冷态与第二次热态均显示正常微信内容、无Safe Mode且约8秒关闭。热态约160ms内把同一
+Scene/PID从background、contentState 0、layers 0恢复到foreground、contentState 2、layers 2；handle/entity/
+PID和Scene对象全程不变，完整Owner-definition更新合同由此闭合。随后追加五次热态视觉测试均正常；最近
+六条schema 45热态历史全部`closed/success=true`，事务耗时158–241ms，每轮开始前Scene均已回落后台/0层，
+事务后恢复前台/2层并稳定到关闭。连续复用基线由此通过。
 0.7.0 从 `FBScene` 取得 `UIScenePresentationManager` 并按
 `createPresenter -> modify appearanceStyle=2 -> activate -> presentationView` 显示时，外壳稳定、无黑条、
 关闭稳定，但后台 `Settings-default` 内容纯黑。0.7.1 复制该 Scene definition 后直接调用
@@ -124,7 +147,9 @@ MeiFlow 最低部署版本是 iOS 14.0。小窗私有接口必须按 iOS 14、15
 - `MFSmallWindowCoordinator`：串行化单个 ready session 的展示、失败回收、关闭和状态转移。
 - `MFSceneSessionProviding`：封装系统 presenter 创建、激活和 presentation view 获取。
 - `MFHostedSceneSession`：持有 active presenter 与 host view，并异步对称关闭。
-- `MFSceneSessionProviderIOS17`：保留0.7.9失败实验及schema 11证据；当前设置页不再触发该功能链。
+- `MFSceneSessionProviderIOS17`：正式iOS 17系统Owner adapter；冷态执行完整request/process/update链，热态只在
+  同一provider保留的entity/handle租约和existing process精确匹配时，以新workspace context重建完整
+  owner-definition transaction，再进入Presenter链。
 - `MFTrollOpenEntityInitializerObserver`：0.7.41不安装任何观察Hook；按钮触发60秒后重放后台/冷态门，
   严格验证`updateSettingsWithBlock:`，在系统提供的mutable settings上写入main-screen display configuration与
   frame并回读；display configuration getter/setter只接受裸对象或真机确认的`FBSDisplayConfiguration`限定

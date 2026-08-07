@@ -1,7 +1,7 @@
 # MeiFlow 魅族小窗需求基线
 
 更新时间：2026-08-07
-当前实现基线：0.7.42（首次冷态真实微信小窗、无Safe Mode和约8秒关闭已通过；热态重复打开待实现）
+当前实现基线：0.7.49（schema 45已真机确认同一Owner的完整definition/parameters update可稳定恢复连续六次热态正常微信内容；Owner/Scene生命周期基线通过，交互待实现）
 真机基线：iPhone 15 Pro / iOS 17.1.1 / Relaxin RootHide / arm64e
 
 本文只记录已经从用户需求、魅族官方页面和当前项目代码确认的内容。视觉尺寸、

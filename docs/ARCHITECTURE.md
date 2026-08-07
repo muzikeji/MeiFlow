@@ -52,8 +52,8 @@ UI、动效和用户交互以 Flyme 7/8 的气泡通知、头像条以及 Flyme 
 | `MFSmallWindowCoordinator` | SpringBoard | 串行化 ready session 的展示、取消、失败回收和异步关闭 | 0.5.7 session 架构 |
 | `MFSceneSessionProviding` | SpringBoard | 建立系统 Scene presenter，返回已激活的 presentation view | 0.7.0 协议实现 |
 | `MFHostedSceneSession` | SpringBoard | 持有 presenter/host view，按 deactivate -> invalidate 对称关闭 | 0.7.0 presenter session |
-| `MFSceneSessionProviderIOS17` | SpringBoard | 执行已验证的微信冷态request/process/update transaction owner链并创建系统presenter | 0.7.42冷态视觉链真机通过；热态复用待实现 |
-| `MFSmallWindowFunctionalTestController` | SpringBoard | 驱动微信8秒真实小窗、自动关闭及完整错误链 | 0.7.42可用；报告当前按后一次终态覆盖 |
+| `MFSceneSessionProviderIOS17` | SpringBoard | 冷态执行request/process/update owner链并保留entity/handle租约；热态严格匹配同一运行中process后，以同一Owner重建完整definition/parameters update再进入presenter | 0.7.49冷态及连续六次热态正常内容通过 |
+| `MFSmallWindowFunctionalTestController` | SpringBoard | 长期持有同一provider，驱动微信冷/热8秒小窗、自动关闭和最近6轮报告 | 0.7.49 schema 45连续复用通过 |
 | `MFTrollOpenEntityInitializerObserver` | SpringBoard | 保留schema 37最终只读证据，不再承载功能入口 | 0.7.41真机完成 |
 | `MFSmallWindowPresenting` | SpringBoard | 缩放系统presentation view并显示Flyme外壳 | 0.7.0外壳 |
 | `MFSmallWindowRuntimeCapabilities` | SpringBoard | 采集 Scene host/RunningBoard 类、selector 和 ABI | 0.4.5 验证 |

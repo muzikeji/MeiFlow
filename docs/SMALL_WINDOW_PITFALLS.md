@@ -1,7 +1,7 @@
 # MeiFlow 真 App 小窗踩坑记录与永久护栏
 
 更新时间：2026-08-07
-适用基线：0.7.42 / iOS 17.1.1 / arm64e / Relaxin RootHide
+适用基线：0.7.49 / iOS 17.1.1 / arm64e / Relaxin RootHide
 
 本文把历史实验中的错误假设、真机证据和永久护栏集中记录。它不是“失败版本列表”，而是后续
 修改私有 Scene 合同时必须逐项检查的回归清单。历史 selector 只描述对应系统版本，不构成可调用承诺。
@@ -72,6 +72,13 @@
 | 0.7.40 | completion主线程一次、begin正常返回，同一handle同步生成同一个FBScene；无Safe Mode、自动界面或新crash | 把TrollOpen控制器的`setPendingSceneTransaction:`误当FrontBoard必需owner参数 | MeiFlow自行强持有transaction即可；系统Scene创建链已闭合 |
 | 0.7.41 | completion内Scene身份、legacy、client process与presentation manager合同完整；5秒后Scene/process回收，无Safe Mode或自动界面 | 把最终`captureSuccess=false`等同于completion合同失败，或把Scene短暂存在等同于已建立展示租约 | 分阶段读取：completion合同已通过；延迟回收证明下一步必须在有效窗口内创建presenter并由session强持有owner链 |
 | 0.7.42 | 首次冷态真实微信小窗出现、无Safe Mode并约8秒关闭；未清除微信后第二次无窗口，报告为现存Scene冷态门拒绝 | 把第二次覆盖后的`open-failed`误当首轮失败，或绕过门再创建第二个Scene | 冷态功能链已通过；报告必须按request区分多轮。热态只能复用系统owner已有handle/Scene，不得退回owner-less factory、direct activate/destroy或重复冷建 |
+| 0.7.43 | 冷态画面正常；热态使用同一Scene/handle、presenter/view存在且正常关闭，但内容黑屏；无Safe Mode | 把“view存在”当成“surface有效”，或因黑屏退回重复冷建/direct activate | presenter只是消费入口；关闭后的client process、settings、layers和surface lease必须分阶段验证，不能从对象身份推导画面有效 |
+| 0.7.44 | 热态同一PID仍running，但Scene为contentState 0/background、process visibility 1、layers 0；presenter激活2秒不改变 | 把黑屏归因presentation view，或继续调整窗口外壳 | 根因在presenter上游的client lifecycle；必须先恢复同一Scene surface再展示 |
+| 0.7.45 | transaction安全完成并恢复foreground、visibility=2、contentState=1，但等待layer五秒后process退出 | 把layer作为presenter创建前的必要条件 | presenter是展示租约的一部分；前台客户端状态是前置门，layer应在presenter后观察，不能形成循环依赖 |
+| 0.7.46 | 热态Presenter出现但黑屏；transaction后Scene为contentState 1/layers 0，并在0.5秒内失效，process同步停止 | Presenter展示租约足以替代冷态entity/process Owner执行链 | 黑屏不是外壳几何问题；必须延续精确Owner租约并验证process执行链，禁止继续调Presenter或盲等layer |
+| 0.7.47 | 冷态正常；热态Owner租约全部匹配但无小窗，launch transaction直接completion且provider 0次 | 公共process launch transaction在冷态和已运行进程上会执行相同provider路径 | 已运行process会短路transaction；不能把completion当成provider已执行，必须记录provider/manager实际事件 |
+| 0.7.48 | 冷态正常；热态Owner租约、handle、Scene和running process全部相同，但identifier-only transaction completion前后仍为background/contentState 0/layers 0，五秒后process停止 | 只要Owner被持续持有，修改现存Scene settings的foreground位就等于恢复完整客户端生命周期 | completion只证明事务结束；identifier-only update在此链上是无效更新。热态需重建Owner绑定的definition/parameters，不能继续加等待、调Presenter或强制manager launch |
+| 0.7.49 | 冷态及连续六次热态均显示正常内容、无Safe Mode并约8秒关闭；六轮热态在158–241ms内将同一Scene/PID从background/contentState 0/layers 0恢复到foreground/contentState 2/layers 2 | 完整definition initializer可在不核对对象身份时安全替换Scene，或视觉成功可代替Owner证据 | completion后handle、identifier、Scene、entity和PID均保持同一；报告同时确认factory/process launch/identifier-only update/direct activation均未调用。每轮开始前均已自然回落后台/0层，连续复用基线通过；关闭的精确收敛耗时可后续只读量化 |
 
 ## 三、当前仍未闭合的合同
 

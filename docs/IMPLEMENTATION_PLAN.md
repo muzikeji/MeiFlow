@@ -1859,3 +1859,176 @@
   下一版应按request identifier保留有界历史或独立报告，并把“热态复用现存handle/Scene”作为独立路径，
   不允许绕过owner门重新冷建第二个微信Scene。
 - 0.7.42当前结论：冷态真实小窗最小目标达到；重复打开/热态复用尚未实现，E4稳定重复验收未完成。
+
+### 2026-08-07 / 0.7.43-1+debug
+
+- 冷态路径保持0.7.42字节级调用顺序和门禁不变。`externalApplicationSceneHandles`无微信Scene时才进入
+  display identity、entity initializer、process launch和update Scene transaction。
+- 新增热态复用：遍历完main-display owner的全部external handles，只允许一个Scene ID前缀匹配
+  `sceneID:com.tencent.xin-`。要求handle为`SBDeviceApplicationSceneHandle`、`sceneIfExists` ABI为
+  `@16@0:8`；随后复用统一的Scene ID/workspace反查/legacy/presenter验证和session关闭逻辑。
+- 热态分支明确记录`callsEntityInitializer=false`、`callsProcessLaunch=false`、
+  `callsUpdateSceneTransaction=false`。发现多个微信Scene时按ambiguous owner失败，不猜选、不重新冷建。
+- 功能报告升级schema 39。最新状态继续写`SmallWindowFunctionalSessionReport`，每个终态同时按
+  request ID追加到`SmallWindowFunctionalSessionReportHistory`，去重并限制最近6轮；从而第二次测试不再
+  抹去第一轮的终态证据。
+- 真机验收分两轮：先划掉微信验证冷态打开/8秒关闭；随后不划掉微信再次点击，验证热态打开/8秒关闭。
+  两轮均需无Safe Mode，报告中分别出现`sceneAcquisitionMode=cold-create`和`hot-reuse`。
+
+### 2026-08-07 / 0.7.43 真机结果
+
+- 两轮都未出现Safe Mode，均创建`UIScenePresentationManager -> _UIScenePresenter ->
+  _UIScenePresentationView`并约8秒关闭。冷态显示正常微信内容，热态窗口出现但内容黑屏。
+- schema 39历史证明两轮使用完全相同的微信Scene identifier、Scene token和
+  `SBDeviceApplicationSceneHandle` token；热态明确没有调用entity initializer、process launch或update
+  Scene transaction。因此选错Scene、重复冷建、host bounds为空和presenter缺失均已排除。
+- 黑屏边界收敛为：首次`deactivate -> invalidate`后系统owner仍保留Scene/handle，但第二个presenter没有
+  恢复可显示内容surface。当前证据不足以判断是client process、Scene settings/lifecycle、layers还是更上层
+  surface lease，禁止直接猜写入或再次调用已知危险的`FBScene activate/deactivate`。
+
+### 2026-08-07 / 0.7.44-1+debug
+
+- 冷/热owner选择、Scene写入、presenter创建和`deactivate -> invalidate`关闭顺序保持0.7.43不变。
+- schema 40为每轮session保存只读目标生命周期快照：presenter创建前、激活后立即、0.5秒、2秒、关闭前、
+  deactivate后和invalidate后。每个快照记录SBApplication、FBScene、settings/clientSettings、clientProcess、
+  layerManager/layers及handle/manager对象同一性。
+- 观察仅调用已存在的零参数getter，报告明确`callsSceneMutation=false`；不创建第二个Scene，不调用process
+  launch、update transaction、direct Scene activation/destroy，也不引入TrollOpen私有控制器调用。
+- 真机仍执行先冷态、后不清微信的热态两轮。通过schema 40同字段差分确定下一版唯一生命周期变量；本版不以
+  热态黑屏消失为验收目标。
+
+### 2026-08-07 / 0.7.44 真机结果
+
+- 两轮均无Safe Mode并约8秒关闭；冷态为正常微信内容，热态仍为黑屏。
+- 冷/热两轮的Scene identifier、Scene token、handle token、SBApplication token、client process token和PID
+  完全相同。热态不是选错对象或新进程失败。
+- 冷态presenter前为`contentState=2`、settings foreground、process foreground/visibility=2且1个level-zero
+  layer；2秒后为2个layer。首次关闭同步阶段这些状态仍保持，随后系统异步后台化。
+- 第二轮热态presenter前已经是`contentState=0`、settings backgrounded、process仍running但
+  foreground=false/visibility=1、layer count=0；presenter激活后0.5秒、2秒直到关闭均不改变。MF-SW-041
+  根因由“未知surface lease”收敛为“热态分支缺少presenter上游的existing-Scene前台客户端事务”。
+
+### 2026-08-07 / 0.7.45-1+debug
+
+- 冷态0.7.42 owner链保持不变。热态只有在唯一现存微信Scene、同一handle、legacy、同一运行中client process、
+  `foreground=false/backgrounded=true`合同成立时才进入恢复事务。
+- 从现有Scene复制settings，只调用精确ABI `setForeground:YES`；以完整Scene identifier、更新后settings和
+  `+[FBSSceneTransitionContext transitionContext]`构造
+  `FBUpdateSceneTransaction initWithSceneToUpdate:newSettings:transitionContext:`。该identifier调用形态已在
+  0.6.0证明不会触发0.5.9的initializer断言。
+- transaction completion后最多5秒等待同一Scene同时满足settings foreground、process running/foreground/
+  visibility=2、contentState=2和layer count>0，才调用既有presenter函数；否则安全`open-failed`并保留状态。
+- 不调用entity initializer/process launch/update-definition transaction，不创建第二个Scene，不调用
+  0.6.1已触发Safe Mode的direct `FBScene activate/deactivate`，关闭链仍为presenter
+  `deactivate -> invalidate`。
+
+### 2026-08-07 / 0.7.45 真机结果
+
+- 冷态正常微信内容并约8秒关闭；热态没有出现小窗；全程无Safe Mode。
+- 热态identifier transaction约0.13秒完成。completion时同一client process为running/foreground、
+  visibility=2，settings foreground/backgrounded=false，contentState从0升至1；证明transaction和前台客户端
+  恢复有效，并非ABI失败或系统拒绝。
+- 唯一未满足项是layer count仍为0。0.7.45把`contentState=2 + layer>0`作为创建presenter前置条件，等待五秒
+  未创建展示租约；随后process变running=false/visibility=0、Scene失效。该门禁顺序与0.7.41“无presenter会被
+  系统回收”的证据冲突，确认为新增MF-SW-042循环依赖。
+
+### 2026-08-07 / 0.7.46-1+debug
+
+- 不增加任何系统写动作，完整保留0.7.45 identifier foreground transaction与所有身份/ABI/后台门禁。
+- readiness拆为两层：presenter前要求settings foreground、process running/foreground/visibility=2及
+  contentState>=1；presenter后由现有立即、0.5秒、2秒快照观察contentState=2和layer恢复。
+- transaction completion一旦达到前台客户端门，立即调用既有统一presenter函数；不再轮询等待尚未由展示
+  租约促成的layer。若前台客户端门本身未达到，仍最多五秒安全失败。
+- 本轮判断第二次小窗是否出现、内容正常或黑屏、8秒关闭和schema 42的presenter后layer变化；仍不验证触摸。
+
+### 2026-08-07 / 0.7.46 真机结果
+
+- 冷态与热态均无Safe Mode、均出现小窗并约8秒关闭；冷态内容正常，第二次热态为黑屏。
+- schema 42两轮使用同一Scene identifier、Scene token、handle token、process token和PID。冷态Presenter前
+  已是`contentState=2`、settings foreground、process foreground/visibility=2、layer count=1；0.5秒后仍
+  有1层，2秒后为2层。
+- 热态identifier transaction完成时同一Scene仅到`contentState=1`，process为running/foreground/
+  visibility=2但layer count始终为0。Presenter立即创建后状态没有继续提升；0.5秒快照已变为Scene invalid、
+  handle无法解析、process stopped/foreground=false/visibility=0，2秒及关闭前均未恢复。
+- 因此MF-SW-042“先等layer再建Presenter”的循环虽已移除，但Presenter租约不能替代冷态entity/process
+  Owner执行链。热态黑屏不是外壳、frame或PresentationView类型问题，新增MF-SW-043：冷态owner对象随首个
+  session/provider释放，第二轮只有identifier settings事务，没有可持续的process执行Owner。
+
+### 2026-08-07 / 0.7.47-1+debug
+
+- `MFSmallWindowFunctionalTestController`改为长期持有同一个`MFSceneSessionProviderIOS17`，不再为每次点击
+  新建provider。冷态Presenter成功后，provider保留精确的SBApplication、main-display manager、display
+  identity、`SBDeviceApplicationSceneEntity`和`SBDeviceApplicationSceneHandle`租约。
+- 热态仍先从main-display external handles选择唯一微信Scene，但新增严格租约门：Scene ID、SBApplication、
+  manager、handle指针及`entity.sceneHandle`必须全部与首轮冷态相同。没有本provider冷态租约、外部TrollOpen
+  Scene或任一对象变更都会`open-failed`；不重新调用entity initializer，不创建第二个Scene。
+- 租约通过后，用新的`SBMainWorkspace` request/application context和同一entity/handle构造process execution
+  context，重放已在冷态验证的公共`FBApplicationProcessLaunchTransaction`与
+  `FBProcessManager launchProcessWithContext:`。completion后才进入0.7.45 identifier foreground transaction，
+  随后按0.7.46前台客户端门创建Presenter。
+- 新增`hot-owner-process-launch-ready/issued/completed`事件和process completion生命周期快照；功能报告升级
+  schema 43，镜像路径为`/var/mobile/MeiFlow-0.7.47-schema43-report.plist`与history文件。
+- 本轮仍不调用direct `FBScene activate/deactivate`、不destroy Scene、不执行update-definition transaction。
+  真机验收仍为先划掉微信执行冷态，再不划掉微信执行热态；观察Safe Mode、两轮内容、8秒关闭，以及热态
+  process launch后是否恢复`contentState=2/layer>0`并在0.5/2秒保持有效。
+
+### 2026-08-07 / 0.7.47 真机结果
+
+- 冷态正常微信内容、约8秒关闭且无Safe Mode；第二次热态没有出现小窗，也没有进入Safe Mode。
+- schema 43确认长期provider与Owner租约设计成立：第二轮通过唯一Scene选择，Scene ID、SBApplication、
+  main-display manager、handle指针和`entity.sceneHandle`全部匹配首轮冷态租约；新的workspace application
+  context、process identity、process manager和现存微信client process同一性门也全部通过。
+- 热态成功构造`FBApplicationProcessLaunchTransaction`并收到completion，但没有
+  `hot-owner-process-launch-issued`事件。错误明确为
+  `The hot-reuse process launch completed without the verified returned execution context.`；说明已运行process
+  使transaction直接完成，execution-context provider调用次数为0。
+- 修正MF-SW-043的子原因：Owner租约没有失败，失败的是把冷态公共launch transaction错误套到已运行process。
+  transaction completion只能表示其状态机结束，不能证明provider或manager owner入口已经执行。
+
+### 2026-08-07 / 0.7.48-1+debug
+
+- 保留0.7.47长期provider、冷态entity/handle租约和所有严格同一性门。冷态路径仍使用已经真机通过的
+  `FBApplicationProcessLaunchTransaction`，不作改动。
+- 热态不再构造或begin会短路的launch transaction，也不调用其私有`_begin/_queue_launchProcess:`。租约、
+  process identity、manager singleton以及`processForIdentity`与Scene `clientProcess`对象同一且running全部
+  通过后，将其作为系统existing-process分支直接进入既有identifier foreground transaction和Presenter链。
+- 本轮不调用`FBProcessManager launchProcessWithContext:`，避免把只在冷态验证过的manager入口强制用于运行中
+  process。新增`hot-owner-existing-process-ready`事件与`hot-owner-existing-process-accepted`快照，明确记录
+  transaction/manager launch均未调用。
+- 功能报告升级schema 44，镜像路径为`/var/mobile/MeiFlow-0.7.48-schema44-report.plist`和history文件。
+  真机仍先冷态建立租约，再不清微信执行热态；重点观察持续持有entity Owner后Scene/process/layer是否有效。
+
+- 真机schema 44已确认：冷态正常画面并约8秒关闭；热态Owner lease、handle、Scene和existing process全部
+  精确匹配，且`processForIdentity == scene.clientProcess`、process running。但identifier-only
+  `initWithSceneToUpdate:newSettings:transitionContext:`完成前后Scene均为
+  `contentState=0/foreground=false/background=true/layers=0`，process仍为visibility 1；五秒后process停止。
+  因此该事务是当前Owner链上的有效completion/无效状态更新，不再沿此方向增加等待或Presenter补丁。
+
+### 2026-08-07 / 0.7.49-1+debug
+
+- 保留0.7.48已闭合的Owner lease、唯一Scene和同一existing-process门，删除热态identifier-only transaction
+  执行路径。
+- 热态从`SBMainWorkspace`创建新request，要求request与`SBMainDisplaySceneManager`仍指向租约中的同一
+  display identity；只调用保留handle上已验证的application transition context和parameters helper。
+- 使用相同handle Scene ID、相同process identity和新parameters重建完整`FBSMutableSceneDefinition`及
+  mutable parameters，调用冷态已验证的
+  `FBUpdateSceneTransaction initWithSceneDefinition:parameters:transitionContext:`。
+- completion后必须由保留handle与Scene manager反查到原Scene对象才进入生命周期轮询；不调用Scene factory、
+  process launch、direct Scene activation，也不允许生成第二个Scene。
+- 功能报告升级schema 45，镜像路径为`/var/mobile/MeiFlow-0.7.49-schema45-report.plist`和history文件。
+  真机仍以一次冷态、一次不清微信的热态完成对照，重点判定完整Owner definition update能否恢复正常内容。
+
+- schema 45真机验收通过：冷态与热态均显示正常微信内容、无Safe Mode并约8秒关闭。两轮使用相同
+  Scene ID、Scene对象、handle、entity和PID 9232；热态事务从begin到completion约158ms，完成时已从
+  `background/contentState=0/layers=0/visibility=1`恢复为
+  `foreground/contentState=2/layers=2/visibility=2`，并保持到0.5秒、2秒和关闭前。
+- `callsSceneFactory=false`、`callsProcessLaunch=false`、`callsIdentifierOnlyUpdate=false`和
+  `callsDirectSceneActivation=false`全部由报告确认。MF-SW-045可关闭；下一阶段先验证连续第三次热复用和
+  presenter关闭后的延迟资源收敛，再进入触摸/键盘与手动交互。
+
+- 用户随后追加连续五次热态操作，视觉内容与约8秒关闭全部正常；最近六条schema 45热态历史均为
+  `closed/success=true`。六轮始终使用相同Scene ID、Scene token、handle、entity和PID 9232；每轮事务前均为
+  `background/contentState=0/layers=0/visibility=1`，158–241ms后恢复
+  `foreground/contentState=2/layers=2/visibility=2`并保持到关闭。
+- 由此关闭MF-SW-046的“连续复用失败”风险；当前只剩关闭后精确回落耗时未量化，该观察项降为P2且不阻塞
+  下一需求。0.7.49作为真App小窗Owner/Scene生命周期稳定提交点，后续需求另起版本讨论和实现。

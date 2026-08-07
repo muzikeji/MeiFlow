@@ -13,7 +13,7 @@ MeiFlow 是面向越狱 iPhone 的 Flyme 风格通知弹幕与真 App 小窗项�
 - [小窗踩坑与永久护栏](docs/SMALL_WINDOW_PITFALLS.md)
 - [小窗模块说明](SmallWindow/README.md)
 
-## 当前范围（0.7.42）
+## 当前范围（0.7.49）
 
 - 在 `SpringBoard` 的 `BBServer -publishBulletin:destinations:` 捕获 iOS 已投递通知；原始实现 `%orig` 始终优先。
 - 观察微信、抖音、抖音极速版和 QQ；QQ 的当前版本 section ID 样本仍待真机验证。
@@ -177,6 +177,46 @@ MeiFlow 是面向越狱 iPhone 的 Flyme 风格通知弹幕与真 App 小窗项�
   App Switcher清除微信便第二次点击时没有显示；schema 38记录`open-failed`、现存微信Scene及
   `verified cold owner branch`拒绝原因。该报告属于第二次热态尝试并覆盖了首轮报告，因此首轮视觉验收
   与持久报告并不矛盾。当前版本只闭合冷态创建与关闭，热态复用仍待实现。
+- 0.7.43保留0.7.42冷态链；若main-display owner中恰好存在一个微信Scene，则要求handle类型/
+  `sceneIfExists` ABI、Scene ID前缀、workspace反查对象同一、legacy和presenter合同全部通过后，只复用该
+  Scene创建新presenter。热态分支不会调用entity initializer、process launch或update Scene transaction；
+  多个微信Scene会安全失败。schema 39真机确认冷态画面正常，第二次热态仍复用完全相同的Scene和handle，
+  presenter/view也创建成功且两轮均约8秒关闭；但热态view内容为黑屏。
+- 0.7.44 schema 40确认热态黑屏前后仍是同一微信PID、Scene和handle，但Scene已从冷态
+  `contentState=2/foreground=true/visibility=2/layers=1~2`降为
+  `contentState=0/foreground=false/visibility=1/layers=0`；新presenter激活2秒仍不会恢复这些状态。
+- 0.7.45 identifier transaction在约0.13秒后安全完成：同一process恢复running/foreground/visibility=2，
+  settings变foreground且`contentState=1`，没有Safe Mode。但代码错误要求layer先出现才创建presenter，
+  形成循环依赖；等待5秒后process退出、Scene失效，热态没有显示。
+- 0.7.46把门禁拆为“presenter前客户端生命周期”和“presenter后surface”两层。前者达到后立即创建
+  presenter，再用既有0.5/2秒快照观察layer与真实内容；不增加新的系统写调用。
+- 0.7.46 schema 42真机确认第二次确实出现黑屏小窗，但同一Scene在foreground transaction后始终为
+  `contentState=1/layers=0`，并在Presenter创建后0.5秒内失效，process也从foreground/visibility=2变为
+  stopped/visibility=0。根因不是外壳或Presenter几何，而是冷态entity/handle Owner执行租约未延续。
+- 0.7.47让功能控制器长期持有同一个provider。冷态成功后保留精确entity/handle Owner租约；热态必须
+  同时匹配Scene ID、SBApplication、main-display manager、entity和handle，才以新workspace context重放
+  已验证process launch transaction，随后继续identifier foreground transaction与Presenter。仍不创建第二个
+  Scene，也不调用direct `FBScene activate/deactivate`。
+- 0.7.47 schema 43确认Owner租约和所有同一性门均通过，但`FBApplicationProcessLaunchTransaction`发现微信
+  process已运行后直接完成，没有调用execution-context provider，因此第二轮安全`open-failed`且没有小窗。
+- 0.7.48移除热态这层会短路的transaction；在相同租约和`processForIdentity == scene.clientProcess`且running
+  门禁后，接受系统existing-process分支并直接进入原foreground transaction与Presenter。它不会强制重复manager
+  launch；冷态仍保留公共launch transaction不变。
+- 0.7.48 schema 44真机确认Owner租约、existing process与Scene client process完全一致，但
+  `initWithSceneToUpdate:newSettings:transitionContext:`完成前后Scene始终为
+  `contentState=0/foreground=false/background=true/layers=0`，process仍为running/visibility=1；五秒后
+  process停止。identifier-only update在这条Owner链上是无效更新，不再作为恢复方案。
+- 0.7.49热态改用同一个保留的entity/handle，以新main-workspace application context重建完整
+  Scene definition、parameters和owner transition context，再调用冷态已验证的
+  `initWithSceneDefinition:parameters:transitionContext:`更新原Scene。完成后必须仍由同一handle和identifier
+  反查到原对象；不调用Scene factory、process launch或direct Scene activation。
+- 0.7.49 schema 45真机冷/热两轮均通过：同一微信Scene、handle、entity和PID 9232全程保持不变；热态完整
+  Owner-definition transaction约160ms内将Scene从`background/contentState=0/layers=0/visibility=1`恢复到
+  `foreground/contentState=2/layers=2/visibility=2`，正常微信内容随后显示并约8秒关闭。无Safe Mode，且报告
+  明确记录Scene factory、process launch、identifier-only update和direct activation均未调用。
+- 随后连续五次追加热态视觉测试全部正常；schema 45最近六条热态历史也全部为`closed/success=true`。六轮
+  始终复用同一Scene、handle、entity和PID 9232，每轮开始前均已自然回落到background/contentState 0/layers 0，
+  完整事务在158–241ms内恢复foreground/contentState 2/layers 2并稳定至关闭。重复打开与关闭后再次复用基线通过。
 
 目标应用 section ID：
 
@@ -220,23 +260,23 @@ MeiFlow 是面向越狱 iPhone 的 Flyme 风格通知弹幕与真 App 小窗项�
 brew install ldid-procursus
 ```
 
-0.7.42 真机功能包安装命令：
+0.7.49 真机功能包安装命令：
 
 ```sh
 sudo dpkg -r com.xcode.notificationbridge 2>/dev/null || true
-sudo dpkg -i /var/mobile/MeiFlow-0.7.42.deb && sudo sbreload
+sudo dpkg -i /var/mobile/MeiFlow-0.7.49.deb && sudo sbreload
 ```
 
 安装后等待SpringBoard稳定，在多任务界面彻底划掉微信。进入“设置 → 魅流 MeiFlow”，点击
-“测试 0.7.42 微信真实小窗（8 秒）”并立即返回桌面。provider会等待Settings后台门，然后运行schema 37
-已经闭合的完整owner链。update completion取得微信Scene后立刻创建并激活系统presenter，把原生
-`presentationView`交给Flyme测试外壳；8秒后先detach外壳，再执行`deactivate -> invalidate`。
+“测试 0.7.49 微信 Owner definition 热态恢复（8 秒）”并立即返回桌面；等待首次小窗自动关闭。随后不要划掉微信，
+重新进入设置点击同一按钮并再次返回桌面。第一次建立冷态Owner租约；第二次只有在同一Scene/handle/entity
+租约与同一运行中process完整匹配后，才以新workspace context执行完整owner-definition update和Presenter。
 
 功能结果写入偏好键`SmallWindowFunctionalSessionReport`，终态同时尝试镜像到
-`/var/mobile/MeiFlow-0.7.42-schema38-report.plist`。任一ABI、对象身份、冷态门或presenter合同不匹配时立即
-`open-failed`并保留完整错误链；禁止使用无owner Scene factory、direct Scene activation或destroy fallback。
-0.7.42每次测试会覆盖同一报告键和镜像文件；重复验证前必须先在App Switcher彻底划掉微信。未划掉时
-第二次测试会被冷态门主动拒绝，不代表首轮小窗会话失败。
+`/var/mobile/MeiFlow-0.7.49-schema45-report.plist`；最近6轮终态另存偏好键
+`SmallWindowFunctionalSessionReportHistory`并尝试镜像至
+`/var/mobile/MeiFlow-0.7.49-schema45-history.plist`。任一ABI、对象身份、唯一性或presenter合同不匹配时立即
+`open-failed`并保留错误链；禁止无owner Scene factory、direct Scene activation或destroy fallback。
 
 ## 日志与验收
 
@@ -253,7 +293,11 @@ idevicesyslog -u <UDID> | grep --line-buffered '\[MeiFlow\]'
 - 普通 App 的 `UNUserNotificationCenter` 权限不能读取微信或抖音通知；MeiFlow 读取的是系统已经交给 BulletinBoard 的对象。
 - 用户关闭通知预览时，系统对象可能只包含脱敏文本。
 - `BulletinBoard`、Scene hosting 和 RunningBoard 都属于私有边界，小版本变化可能改变运行时类和方法。
-- 当前弹幕不可点击；0.7.42已真机验证微信冷态真实小窗画面与约8秒自动关闭，但尚未支持现存微信Scene的
-  热态复用。触摸、键盘、方向、重复打开、手动关闭、联系人头像条和会话切换仍未进入稳定运行链路。
+- 当前弹幕不可点击；0.7.42已真机验证微信冷态真实小窗画面与约8秒自动关闭；0.7.46已证明Presenter不能
+  独自维持热态进程与Scene。0.7.47确认Owner租约有效但launch transaction会对运行中process短路；0.7.48又
+  确认identifier-only update在保留Owner后仍不会恢复客户端生命周期。0.7.49已真机闭合冷态及连续六次热态
+  的正常内容恢复与再次复用。关闭后的精确收敛耗时尚未量化，但不再阻塞下一阶段。触摸、键盘、
+  方向、手动关闭、联系人头像条和会话切换仍未进入
+  稳定运行链路。
 - PreferenceBundle 已在 0.3.6 修复选择与保存；0.3.7 由 SpringBoard 读取配置快照并随既有 IPC 交给前台 renderer，避免沙盒 App 无法读取其他 preferences domain。
 - 0.3.7 已在 iOS 17.1.1 王者荣耀中真机确认 `3 条 / 超快 / 彩虹 / 30%` 生效，三条突发消息分配至有效弹道且游戏进程未重启。

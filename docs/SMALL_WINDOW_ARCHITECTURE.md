@@ -1,7 +1,7 @@
 # MeiFlow 真 App 小窗架构 v2
 
 更新时间：2026-08-07
-当前代码基线：0.7.42 微信冷态owner Scene与系统presenter最小功能验证
+当前代码基线：0.7.49 以保留的entity/handle Owner对原Scene执行完整definition/parameters热态更新
 真机基线：iPhone 15 Pro / iOS 17.1.1 / Relaxin RootHide / arm64e
 
 ## 一、项目整体结论
@@ -37,6 +37,24 @@ App Switcher状态便重复点击时被现存Scene冷态门拒绝；schema 38单
 `open-failed`并覆盖首轮终态。因此当前架构已经闭合冷态创建/展示/定时关闭，不代表热态复用和稳定重复
 打开已经完成。
 
+0.7.43不重新执行冷创建来处理第二次打开。provider从同一个main-display owner枚举external handles：
+零个微信Scene走0.7.42冷态链；恰好一个时强校验handle、Scene身份和presenter合同后热态复用；多个时安全
+失败。两条分支最终汇合到同一个presenter/session/关闭实现。schema 39真机已证明热态选中与冷态完全相同
+的Scene/handle，且presenter/view存在、关闭正常，但热态内容黑屏。0.7.44只读差分确认热态同一process仍
+running，但Scene已`foreground=false/contentState=0`、process visibility=1、layers=0；presenter不会恢复
+client surface。0.7.45因此只增加identifier-based foreground settings transaction；真机确认它安全恢复
+foreground、contentState=1和process visibility=2，但代码等待layer后才创建presenter，循环依赖导致process
+五秒后退出。0.7.46在这些前台客户端状态成立后立即创建presenter，但schema 42确认Scene仍无layer并在
+0.5秒内失效，process同步停止，因此Presenter不是缺失的Owner。0.7.47保留冷态entity/handle租约，并在
+同一性门禁后重放已验证process launch。schema 43确认租约全部匹配，但公共launch transaction因process已经
+运行而不调用provider。0.7.48仅在热态跳过该短路封装；确认manager查询的process与Scene clientProcess相同且
+running后直接进入foreground transaction，不强制重复launch。schema 44证明该identifier-only transaction
+虽然completion，但Scene始终为后台/contentState 0/layers 0，五秒后process停止。0.7.49因此保留同一Owner与
+existing process，改用新workspace context重建完整definition/parameters并更新原Scene。layer仍是Presenter后的
+观察结果，不是前置门禁。schema 45先确认冷态与一次热态正常内容，随后最近六条连续热态历史全部
+`closed/success=true`：相同Scene/handle/entity/PID在每轮开始前已回落后台/0层，并在158–241ms恢复前台/2层。
+Owner/Scene连续复用基线由此闭合。
+
 ## 二、项目目录与模块职责
 
 ### 现有稳定模块
@@ -62,8 +80,8 @@ App Switcher状态便重复点击时被现存Scene冷态门拒绝；schema 38单
 | `MFTrollOpenEntityInitializerObserver` | SpringBoard | 保留schema 37最终只读证据，不再承担功能入口 | 0.7.41真机完成；0.7.42设置页不再触发 |
 | `MFSmallWindowLifecycleProbe` | SpringBoard | 只读重放0.5.9后台条件并追踪legacy/对象身份 | 0.5.12 真机完成 |
 | `MFFrontBoardCodeProbe` | 诊断历史 | 只读快照并解析initializer对象链 | 0.6.0退出编译链 |
-| `MFSceneSessionProviderIOS17` | SpringBoard | Settings后台门、workspace request、entity/handle、process launch、update transaction、presenter与对称关闭 | 0.7.42冷态视觉链真机通过；热态复用待实现 |
-| `MFSmallWindowFunctionalTestController` | SpringBoard | 驱动微信冷态8秒可见测试并持久化完整成功/错误链 | 0.7.42可用；当前单槽报告会被后一次覆盖 |
+| `MFSceneSessionProviderIOS17` | SpringBoard | 冷态执行完整owner链并保留entity/handle租约；热态同租约、同一运行中process执行完整owner-definition update与presenter | 0.7.49冷态及连续六次热态正常内容通过 |
+| `MFSmallWindowFunctionalTestController` | SpringBoard | 长期持有同一provider，驱动微信冷/热8秒测试，持久化最新报告及最近6轮终态 | 0.7.49 schema 45连续复用通过 |
 | `MFSceneSurfaceProviderIOS17` | SpringBoard | 从受管理 Scene 创建可交互系统 host view | 待实现 |
 | `MFFlymeSmallWindowController` | SpringBoard | 外壳、拖动、缩放、贴边、最小化、全屏、关闭 | 待生命周期稳定后实现 |
 | `MFSmallWindowInputCoordinator` | SpringBoard/App | 触摸、焦点、键盘 host 与方向同步 | 待单独验收 |

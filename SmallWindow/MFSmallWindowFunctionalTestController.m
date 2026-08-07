@@ -9,9 +9,33 @@ static CFStringRef const MFFunctionalTestPreferencesDomain =
     CFSTR("com.xcode.meiflow");
 static CFStringRef const MFFunctionalTestReportKey =
     CFSTR("SmallWindowFunctionalSessionReport");
+static CFStringRef const MFFunctionalTestReportHistoryKey =
+    CFSTR("SmallWindowFunctionalSessionReportHistory");
 static NSTimeInterval const MFFunctionalTestVisibleDuration = 8.0;
+static NSUInteger const MFFunctionalTestMaximumReportHistory = 6;
 static NSString *const MFFunctionalTestReportMirrorPath =
-    @"/var/mobile/MeiFlow-0.7.42-schema38-report.plist";
+    @"/var/mobile/MeiFlow-0.7.49-schema45-report.plist";
+static NSString *const MFFunctionalTestHistoryMirrorPath =
+    @"/var/mobile/MeiFlow-0.7.49-schema45-history.plist";
+
+static NSArray<NSDictionary<NSString *, id> *> *MFFunctionalReportHistory(void) {
+    CFPropertyListRef value = CFPreferencesCopyAppValue(
+        MFFunctionalTestReportHistoryKey,
+        MFFunctionalTestPreferencesDomain
+    );
+    id object = value == NULL ? nil : CFBridgingRelease(value);
+    if (![object isKindOfClass:NSArray.class]) {
+        return @[];
+    }
+    NSMutableArray<NSDictionary<NSString *, id> *> *reports =
+        [NSMutableArray array];
+    for (id candidate in (NSArray *)object) {
+        if ([candidate isKindOfClass:NSDictionary.class]) {
+            [reports addObject:candidate];
+        }
+    }
+    return [reports copy];
+}
 
 static NSDictionary<NSString *, id> *MFFunctionalErrorSnapshot(
     NSError *error,
@@ -53,6 +77,7 @@ static NSDictionary<NSString *, id> *MFFunctionalSessionSnapshot(
 
 @property (nonatomic, strong, nullable) MFSmallWindowCoordinator *coordinator;
 @property (nonatomic, strong, nullable) MFFlymeWindowShellPresenter *presenter;
+@property (nonatomic, strong) MFSceneSessionProviderIOS17 *sessionProvider;
 @property (nonatomic, copy, nullable) NSString *requestIdentifier;
 @property (nonatomic, strong) NSMutableArray<NSDictionary<NSString *, id> *> *events;
 @property (nonatomic, strong, nullable) NSDate *startedAt;
@@ -67,6 +92,7 @@ static NSDictionary<NSString *, id> *MFFunctionalSessionSnapshot(
     dispatch_once(&onceToken, ^{
         controller = [self new];
         controller.events = [NSMutableArray array];
+        controller.sessionProvider = [MFSceneSessionProviderIOS17 new];
     });
     return controller;
 }
@@ -87,10 +113,13 @@ static NSDictionary<NSString *, id> *MFFunctionalSessionSnapshot(
 }
 
 - (void)persistStatus:(NSString *)status success:(BOOL)success {
+    BOOL terminal = [status isEqualToString:@"closed"] ||
+        [status isEqualToString:@"open-failed"] ||
+        [status isEqualToString:@"close-failed"];
     NSDictionary<NSString *, id> *report = @{
         @"capturedAt": [NSDate date],
-        @"packageVersion": @"0.7.42",
-        @"reportSchemaVersion": @38,
+        @"packageVersion": @"0.7.49",
+        @"reportSchemaVersion": @45,
         @"processIdentifier": @(NSProcessInfo.processInfo.processIdentifier),
         @"requestIdentifier": self.requestIdentifier ?: @"",
         @"bundleIdentifier": @"com.tencent.xin",
@@ -101,6 +130,13 @@ static NSDictionary<NSString *, id> *MFFunctionalSessionSnapshot(
             @"workspace-process-update-transaction-to-system-presenter",
         @"ownerInputContractSource":
             @"0.7.40-schema36-and-0.7.41-schema37",
+        @"sceneAcquisitionPolicy":
+            @"cold-create-or-single-verified-hot-reuse",
+        @"targetLifecycleObservationPolicy":
+            @"read-only-before-after-presenter-and-close-differential",
+        @"hotReuseLifecyclePolicy":
+            @"retained-owner-existing-process-then-owner-definition-transaction-and-presenter",
+        @"reportHistoryLimit": @(MFFunctionalTestMaximumReportHistory),
         @"presentationContextAppearanceStyle": @2,
         @"presenterCloseOrder": @[@"deactivate", @"invalidate"],
         @"requiresSceneManagerIdentityMatch": @YES,
@@ -111,16 +147,48 @@ static NSDictionary<NSString *, id> *MFFunctionalSessionSnapshot(
             @"only inside the verified system entity, workspace context, process identity, and update transaction owner chain; no fallback",
         @"events": [self.events copy]
     };
+    NSArray<NSDictionary<NSString *, id> *> *history = nil;
+    if (terminal) {
+        NSMutableArray<NSDictionary<NSString *, id> *> *updatedHistory =
+            [MFFunctionalReportHistory() mutableCopy];
+        NSString *requestIdentifier = self.requestIdentifier ?: @"";
+        NSIndexSet *duplicates = [updatedHistory indexesOfObjectsPassingTest:
+            ^BOOL(NSDictionary<NSString *, id> *candidate,
+                  __unused NSUInteger index,
+                  __unused BOOL *stop) {
+                id candidateIdentifier = candidate[@"requestIdentifier"];
+                return requestIdentifier.length > 0 &&
+                    [candidateIdentifier isKindOfClass:NSString.class] &&
+                    [candidateIdentifier isEqualToString:requestIdentifier];
+            }];
+        if (duplicates.count > 0) {
+            [updatedHistory removeObjectsAtIndexes:duplicates];
+        }
+        [updatedHistory addObject:report];
+        while (updatedHistory.count > MFFunctionalTestMaximumReportHistory) {
+            [updatedHistory removeObjectAtIndex:0];
+        }
+        history = [updatedHistory copy];
+        CFPreferencesSetAppValue(
+            MFFunctionalTestReportHistoryKey,
+            (__bridge CFPropertyListRef)history,
+            MFFunctionalTestPreferencesDomain
+        );
+    }
     CFPreferencesSetAppValue(
         MFFunctionalTestReportKey,
         (__bridge CFPropertyListRef)report,
         MFFunctionalTestPreferencesDomain
     );
     CFPreferencesAppSynchronize(MFFunctionalTestPreferencesDomain);
-    if ([status isEqualToString:@"closed"] ||
-        [status isEqualToString:@"open-failed"] ||
-        [status isEqualToString:@"close-failed"]) {
+    if (terminal) {
         [report writeToFile:MFFunctionalTestReportMirrorPath atomically:YES];
+        [@{
+            @"capturedAt": [NSDate date],
+            @"packageVersion": @"0.7.49",
+            @"reportSchemaVersion": @45,
+            @"reports": history ?: @[]
+        } writeToFile:MFFunctionalTestHistoryMirrorPath atomically:YES];
     }
 }
 
@@ -140,8 +208,7 @@ static NSDictionary<NSString *, id> *MFFunctionalSessionSnapshot(
     self.startedAt = [NSDate date];
     [self.events removeAllObjects];
     self.requestIdentifier = NSUUID.UUID.UUIDString;
-    MFSceneSessionProviderIOS17 *provider =
-        [MFSceneSessionProviderIOS17 new];
+    MFSceneSessionProviderIOS17 *provider = self.sessionProvider;
     MFFlymeWindowShellPresenter *presenter =
         [MFFlymeWindowShellPresenter new];
     MFSmallWindowCoordinator *coordinator = [[MFSmallWindowCoordinator alloc]
