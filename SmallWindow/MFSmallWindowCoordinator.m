@@ -4,11 +4,12 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
 
 @interface MFSmallWindowCoordinator ()
 
-@property (nonatomic, strong) id<MFSceneHosting> sceneHost;
+@property (nonatomic, strong) id<MFSceneSessionProviding> sessionProvider;
 @property (nonatomic, strong) id<MFSmallWindowPresenting> presenter;
 @property (nonatomic, assign, readwrite) MFSmallWindowState state;
 @property (nonatomic, strong, readwrite, nullable) MFSmallWindowRequest *activeRequest;
 @property (nonatomic, strong, readwrite, nullable) UIView *hostView;
+@property (nonatomic, strong, readwrite, nullable) id<MFHostedSceneSession> activeSession;
 @property (nonatomic, copy, nullable) MFSmallWindowOpenCompletion pendingOpenCompletion;
 @property (nonatomic, assign) NSUInteger operationGeneration;
 @property (nonatomic, assign) BOOL hostViewPresented;
@@ -17,13 +18,13 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
 
 @implementation MFSmallWindowCoordinator
 
-- (instancetype)initWithSceneHost:(id<MFSceneHosting>)sceneHost
+- (instancetype)initWithSessionProvider:(id<MFSceneSessionProviding>)sessionProvider
                          presenter:(id<MFSmallWindowPresenting>)presenter {
     self = [super init];
     if (self == nil) {
         return nil;
     }
-    _sceneHost = sceneHost;
+    _sessionProvider = sessionProvider;
     _presenter = presenter;
     _state = MFSmallWindowStateClosed;
     return self;
@@ -91,28 +92,30 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
     self.pendingOpenCompletion = completion;
 
     __weak typeof(self) weakSelf = self;
-    [self.sceneHost prepareSceneForBundleIdentifier:request.bundleIdentifier
-                                         completion:^(NSError *error) {
+    [self.sessionProvider prepareSessionForRequest:request
+                                       completion:^(id<MFHostedSceneSession> session,
+                                                    NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) self = weakSelf;
             if (self == nil || generation != self.operationGeneration) {
+                if (session != nil) {
+                    [session closeWithCompletion:^(__unused NSError *closeError) {}];
+                }
                 return;
             }
-            if (error != nil) {
+            if (error != nil || session == nil) {
                 [self failOpeningWithCode:MFSmallWindowErrorScenePreparationFailed
-                              description:@"The target App scene could not be prepared."
+                              description:@"The target App scene session could not become ready."
                            underlyingError:error];
                 return;
             }
 
-            NSError *hostError = nil;
-            UIView *hostView = [self.sceneHost
-                hostViewForBundleIdentifier:request.bundleIdentifier
-                                      error:&hostError];
+            self.activeSession = session;
+            UIView *hostView = session.hostView;
             if (hostView == nil) {
                 [self failOpeningWithCode:MFSmallWindowErrorHostViewUnavailable
-                              description:@"The target App scene did not provide a host view."
-                           underlyingError:hostError];
+                              description:@"The ready Scene session did not provide a host view."
+                           underlyingError:nil];
                 return;
             }
 
@@ -128,12 +131,24 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
                 return;
             }
             self.hostViewPresented = YES;
-            [self.sceneHost activateHostedSceneForBundleIdentifier:request.bundleIdentifier];
+            NSError *revealError = nil;
+            if ([self.presenter respondsToSelector:
+                    @selector(revealHostViewForRequest:error:)] &&
+                ![self.presenter revealHostViewForRequest:request
+                                                    error:&revealError]) {
+                [self failOpeningWithCode:MFSmallWindowErrorPresentationFailed
+                              description:
+                    @"The prepared small-window shell could not be revealed."
+                           underlyingError:revealError];
+                return;
+            }
             NSError *interactiveError = nil;
             if (![self transitionToState:MFSmallWindowStateInteractive
                                    error:&interactiveError]) {
-                [self failOpeningWithCode:MFSmallWindowErrorInvalidStateTransition
-                              description:@"The prepared scene could not enter interactive state."
+                [self failOpeningWithCode:
+                    MFSmallWindowErrorInvalidStateTransition
+                              description:
+                    @"The prepared scene could not enter interactive state."
                            underlyingError:interactiveError];
                 return;
             }
@@ -151,29 +166,37 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
                  description:(NSString *)description
               underlyingError:(NSError *)underlyingError {
     MFSmallWindowRequest *request = self.activeRequest;
-    NSString *bundleIdentifier = request.bundleIdentifier;
     if (self.hostViewPresented && request != nil) {
         [self.presenter detachHostViewForRequest:request];
     }
     self.hostViewPresented = NO;
-    if (bundleIdentifier.length > 0) {
-        [self.sceneHost releaseHostedSceneForBundleIdentifier:bundleIdentifier];
-    }
+    id<MFHostedSceneSession> session = self.activeSession;
+    self.activeSession = nil;
     if (self.state == MFSmallWindowStateOpening) {
         [self transitionToState:MFSmallWindowStateClosing error:NULL];
-    }
-    if (self.state == MFSmallWindowStateClosing) {
-        [self transitionToState:MFSmallWindowStateClosed error:NULL];
     }
     self.hostView = nil;
     self.activeRequest = nil;
     MFSmallWindowOpenCompletion callback = self.pendingOpenCompletion;
     self.pendingOpenCompletion = nil;
-    if (callback != nil) {
-        callback(nil, [self errorWithCode:code
-                              description:description
-                           underlyingError:underlyingError]);
+    NSError *openingError = [self errorWithCode:code
+                                     description:description
+                                  underlyingError:underlyingError];
+    void (^finishFailure)(void) = ^{
+        if (self.state == MFSmallWindowStateClosing) {
+            [self transitionToState:MFSmallWindowStateClosed error:NULL];
+        }
+        if (callback != nil) {
+            callback(nil, openingError);
+        }
+    };
+    if (session == nil) {
+        finishFailure();
+        return;
     }
+    [session closeWithCompletion:^(__unused NSError *closeError) {
+        dispatch_async(dispatch_get_main_queue(), finishFailure);
+    }];
 }
 
 - (BOOL)minimizeWithError:(NSError **)error {
@@ -220,28 +243,37 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
 
     self.operationGeneration += 1;
     MFSmallWindowRequest *request = self.activeRequest;
-    NSString *bundleIdentifier = request.bundleIdentifier;
     if (self.hostViewPresented && request != nil) {
         [self.presenter detachHostViewForRequest:request];
     }
     self.hostViewPresented = NO;
-    if (bundleIdentifier.length > 0) {
-        [self.sceneHost releaseHostedSceneForBundleIdentifier:bundleIdentifier];
-    }
     self.hostView = nil;
     self.activeRequest = nil;
 
     MFSmallWindowOpenCompletion openCallback = self.pendingOpenCompletion;
     self.pendingOpenCompletion = nil;
-    [self transitionToState:MFSmallWindowStateClosed error:NULL];
     if (openCallback != nil) {
         openCallback(nil, [self errorWithCode:MFSmallWindowErrorCancelled
                                   description:@"The small-window request was cancelled."
                                underlyingError:nil]);
     }
-    if (completion != nil) {
-        completion(nil);
+    id<MFHostedSceneSession> session = self.activeSession;
+    self.activeSession = nil;
+    void (^finishClose)(NSError *) = ^(NSError *sessionError) {
+        [self transitionToState:MFSmallWindowStateClosed error:NULL];
+        if (completion != nil) {
+            completion(sessionError);
+        }
+    };
+    if (session == nil) {
+        finishClose(nil);
+        return;
     }
+    [session closeWithCompletion:^(NSError *sessionError) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            finishClose(sessionError);
+        });
+    }];
 }
 
 @end

@@ -136,6 +136,70 @@
             <key>footerText</key>
             <string>彩虹模式会为每条消息随机选择起始色相，并按文字从左到右展开完整彩虹渐变。</string>
         </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>label</key>
+            <string>魅族小窗功能实现</string>
+            <key>footerText</key>
+            <string>0.7.41 真机确认新建微信 FBScene 可反查为同一对象，legacy/foreground/client process 正常，并提供 UIScenePresentationManager 与精确 presenter factory ABI；无 Safe Mode。0.7.42 将该完整 owner 链迁入正式 session provider，并复用已验证的 presenter、Flyme 外壳和 8 秒对称关闭。</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>测试 0.7.42 微信真实小窗（8 秒）</string>
+            <key>action</key>
+            <string>testManagedSettingsSmallWindow</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>采集 0.7.3 系统 Owner 合同</string>
+            <key>action</key>
+            <string>captureModernSceneWorkspaceOwnership</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>采集 TrollOpen Scene 事务 ABI</string>
+            <key>action</key>
+            <string>captureSceneTransactionSurface</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>只读重放 0.5.9 后台条件（8 秒）</string>
+            <key>action</key>
+            <string>captureSmallWindowLifecycle</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>重新采集小窗运行时</string>
+            <key>action</key>
+            <string>captureSmallWindowRuntimeReport</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>运行不可见图层宿主测试</string>
+            <key>action</key>
+            <string>testSmallWindowHostConstruction</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>label</key>
+            <string>历史可见诊断</string>
+            <key>footerText</key>
+            <string>0.5.3/0.5.4 的空壳和设置 Scene 源码保留作对照，但已从设置页移除，避免再次触发已知黑条和后台白屏路径。</string>
+        </dict>
     </array>
 </dict>
 </plist>

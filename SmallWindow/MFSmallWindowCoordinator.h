@@ -1,7 +1,8 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 
-#import "MFSceneHosting.h"
+#import "MFHostedSceneSession.h"
+#import "MFSceneSessionProviding.h"
 #import "MFSmallWindowPresenting.h"
 #import "MFSmallWindowRequest.h"
 #import "MFSmallWindowState.h"
@@ -29,9 +30,10 @@ typedef void (^MFSmallWindowCloseCompletion)(NSError * _Nullable error);
 @property (nonatomic, assign, readonly) MFSmallWindowState state;
 @property (nonatomic, strong, readonly, nullable) MFSmallWindowRequest *activeRequest;
 @property (nonatomic, strong, readonly, nullable) UIView *hostView;
+@property (nonatomic, strong, readonly, nullable) id<MFHostedSceneSession> activeSession;
 
 - (instancetype)init NS_UNAVAILABLE;
-- (instancetype)initWithSceneHost:(id<MFSceneHosting>)sceneHost
+- (instancetype)initWithSessionProvider:(id<MFSceneSessionProviding>)sessionProvider
                          presenter:(id<MFSmallWindowPresenting>)presenter
     NS_DESIGNATED_INITIALIZER;
 

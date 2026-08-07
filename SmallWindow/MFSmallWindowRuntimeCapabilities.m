@@ -94,15 +94,31 @@ static BOOL MFHasSelector(NSDictionary<NSString *, NSDictionary<NSString *, id> 
                 @"updateSettings:withTransitionContext:completion:"
             ]
         ),
+        @"FBSceneLayerManager": MFSymbolSnapshot(
+            @"FBSceneLayerManager",
+            @[],
+            @[@"layers", @"identifier", @"scene"]
+        ),
+        @"FBSceneLayer": MFSymbolSnapshot(
+            @"FBSceneLayer",
+            @[],
+            @[@"identifier", @"context", @"contextID", @"level", @"scene"]
+        ),
         @"_UISceneLayerHostContainerView": MFSymbolSnapshot(
             @"_UISceneLayerHostContainerView",
             @[],
-            @[@"initWithScene:", @"initWithScene:debugDescription:"]
+            @[
+                @"initWithScene:",
+                @"initWithScene:debugDescription:",
+                @"scene",
+                @"hostedLayers",
+                @"_createHostViewForLayer:"
+            ]
         ),
         @"_UIContextLayerHostView": MFSymbolSnapshot(
             @"_UIContextLayerHostView",
             @[],
-            @[@"initWithFrame:"]
+            @[@"initWithFrame:", @"initWithSceneLayer:"]
         ),
         @"_UIKeyboardLayerHostView": MFSymbolSnapshot(
             @"_UIKeyboardLayerHostView",

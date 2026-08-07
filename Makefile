@@ -9,7 +9,7 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = MeiFlow
 
-MeiFlow_FILES = Tweak.xm MFAppRegistry.m MFNotificationEvent.m MFBarrageController.m MFBarrageGeometry.c MFBridgeTransport.m MFForegroundBarrageClient.m SmallWindow/MFSmallWindowState.c SmallWindow/MFSmallWindowRequest.m SmallWindow/MFSmallWindowCoordinator.m SmallWindow/MFSmallWindowRuntimeCapabilities.m SmallWindow/MFSmallWindowRuntimeProbe.m
+MeiFlow_FILES = Tweak.xm MFAppRegistry.m MFNotificationEvent.m MFBarrageController.m MFBarrageGeometry.c MFBridgeTransport.m MFForegroundBarrageClient.m SmallWindow/MFSmallWindowState.c SmallWindow/MFSmallWindowRequest.m SmallWindow/MFSmallWindowCoordinator.m SmallWindow/MFSceneSessionProviderIOS17.m SmallWindow/MFFlymeWindowShellPresenter.m SmallWindow/MFSmallWindowFunctionalTestController.m SmallWindow/MFSmallWindowRuntimeCapabilities.m SmallWindow/MFSmallWindowSceneDiscovery.m SmallWindow/MFSmallWindowHostConstructionProbe.m SmallWindow/MFSmallWindowLifecycleProbe.m SmallWindow/MFSceneTransactionRuntimeProbe.m SmallWindow/MFSceneWorkspaceOwnershipProbe.m SmallWindow/MFTrollOpenEntityInitializerObserver.m SmallWindow/MFSmallWindowRuntimeProbe.m
 MeiFlow_CFLAGS = -fobjc-arc -Wall -Wextra
 MeiFlow_CODESIGN_FLAGS = -S -Cadhoc
 MeiFlow_FRAMEWORKS = UIKit
