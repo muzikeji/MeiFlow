@@ -23,8 +23,8 @@ SurfaceOwner     = None | WorkspaceFull | MeiFlowFloating | Transferring
 Transaction      = Idle | Opening | Closing
 ```
 
-独立 `Freeform` 已从产品层删除。Mini/EdgeHidden 共享 Mounted 槽；Switcher 的最后一帧
-冻结是临时 Surface 生命周期，不是第四种 presentation。
+独立 `Freeform` 已从产品层删除。Mini/EdgeHidden 共享 Mounted 槽；通知中心、控制中心、
+Switcher 与 LockScreen 是正交系统遮挡，不是第四种 presentation，也不产生 surface freeze 状态。
 
 ## 2. 运行拓扑
 
@@ -185,13 +185,15 @@ generation/mode 门，迟到回调不能更改后续状态。
 - Launcher 只在底角起点取得竞争权，取消/结束/reset/dealloc 对称释放 assertion；
 - AppPicker 与遮罩打开时由其独占输入；
 - Shell 的移动/缩放/白条/Mini 盾按局部区域仲裁，不能靠透明全屏窗口吞 App 输入；
-- 锁屏、授权、控制中心和 Switcher 默认 fail-closed。
+- 通知中心、控制中心、Switcher 与 LockScreen 可见时，Launcher/Mini 输入 fail-closed；已有
+  floating presentation 只被系统层遮挡并保持原状态。
 
-## 8. 系统多任务
+## 8. 系统遮挡与多任务
 
-进入 Switcher 时，floating surface `live → frozen`，保留原位置和最后一帧并停止交互；
-退出且未选任务卡时 `frozen → rebinding → live` 并恢复原角色；点击卡片则交给 Workspace
-全屏。该 freeze 只能由 Switcher 生命周期驱动，不能复用于主窗下拉全屏。
+系统窗口层级统一位于所有 MeiFlow 稳定层之上：通知中心、控制中心、Switcher 与 LockScreen
+出现时由系统自然遮挡并接管输入，不写 Coordinator/Registry/SurfaceLease/几何，也不 detach、
+freeze 或重建 hosted Scene。系统层消失后，同一 floating shell 在原状态原位置直接显现。
+点击任务卡造成 Workspace 权威接管、或系统真正销毁任务，才进入已有 owner/terminal 事务。
 
 ## 9. 诊断与验收边界
 

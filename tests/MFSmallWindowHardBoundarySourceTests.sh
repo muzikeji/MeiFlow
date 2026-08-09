@@ -18,6 +18,7 @@ MF_LIGHTWEIGHT_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLightwe
 MF_LAUNCH_REPRESENTATION_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFLaunchRepresentationProvider.m"
 MF_CORNER_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSystemCornerPanGestureRecognizer.m"
 MF_ENVIRONMENT_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.m"
+MF_TASK_BRIDGE_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowTaskBridge.m"
 
 fail() {
     echo "MFSmallWindow hard-boundary source test failed: $1" >&2
@@ -298,11 +299,11 @@ assert_method_contains "$MF_PRESENTER_SOURCE" \
     "MFFlymeMountedShellLevelOffset" \
     "Mounted must remain above Interactive without crossing the system overlay floor"
 assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
-    "UIWindowLevelStatusBar + statusBarLead" \
-    "Shared stable-window policy must stay above the status-bar level"
+    "verifiedFullscreenApplicationLevel = 1.0" \
+    "Shared stable-window policy must use the verified fullscreen App band"
 assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
-    "coverSheetLevel - systemOverlayClearance" \
-    "Shared stable-window policy must stay below the verified CoverSheet level"
+    "verifiedSwitcherLevel = 5.0" \
+    "Shared stable-window policy must stay below the verified Switcher band"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "showStartupCoverForBundleIdentifier:" \
     "MFSmallWindowStartupRepresentationWindowLevel()" \
@@ -336,6 +337,16 @@ assert_file_contains "$MF_ENVIRONMENT_SOURCE" 'SBCoverSheetWindow' \
     "System occlusion probe must include the verified CoverSheet window"
 assert_file_contains "$MF_ENVIRONMENT_SOURCE" 'SBControlCenterWindow' \
     "System occlusion probe must include the verified Control Center window"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" 'SBMainSwitcherWindow' \
+    "System occlusion probe must include the verified AppSwitcher window"
+assert_file_excludes "$MF_SERVICE_SOURCE" 'springboard.lockcomplete' \
+    "Lock completion must not close a stable floating presentation"
+assert_file_excludes "$MF_SERVICE_SOURCE" 'MFSmallWindowServiceLockCallback' \
+    "Lock completion must not retain a hidden close callback"
+assert_file_excludes "$MF_SERVICE_SOURCE" 'lock-complete' \
+    "LockScreen occlusion must not enter the close transaction"
+assert_file_contains "$MF_TASK_BRIDGE_SOURCE" 'reasons = 0;' \
+    "Protected scenes must keep clearing transient system-shell deactivation"
 assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
     'main-window-scene-unavailable-fail-closed' \
     "An unavailable SpringBoard main scene must not fail open Mini input"

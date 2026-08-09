@@ -5,6 +5,10 @@
 #include <stdio.h>
 
 static void assertNear(double actual, double expected) {
+    if (fabs(actual - expected) >= 0.0001) {
+        fprintf(stderr, "assertNear actual=%.9f expected=%.9f\n",
+                actual, expected);
+    }
     assert(fabs(actual - expected) < 0.0001);
 }
 
@@ -25,6 +29,45 @@ static double centerX(MFSmallWindowInteractionRect rect) {
 
 static double centerY(MFSmallWindowInteractionRect rect) {
     return rect.y + rect.height * 0.5;
+}
+
+static void assertFramesShareCircle(
+    const MFSmallWindowInteractionRect *frames,
+    unsigned long count
+) {
+    assert(frames != NULL);
+    assert(count >= 3);
+    double x1 = centerX(frames[0]);
+    double y1 = centerY(frames[0]);
+    double x2 = centerX(frames[1]);
+    double y2 = centerY(frames[1]);
+    double x3 = centerX(frames[2]);
+    double y3 = centerY(frames[2]);
+    double divisor = 2.0 * (
+        x1 * (y2 - y3) +
+        x2 * (y3 - y1) +
+        x3 * (y1 - y2)
+    );
+    assert(fabs(divisor) > 0.0001);
+    double firstSquared = x1 * x1 + y1 * y1;
+    double secondSquared = x2 * x2 + y2 * y2;
+    double thirdSquared = x3 * x3 + y3 * y3;
+    double circleCenterX = (
+        firstSquared * (y2 - y3) +
+        secondSquared * (y3 - y1) +
+        thirdSquared * (y1 - y2)
+    ) / divisor;
+    double circleCenterY = (
+        firstSquared * (x3 - x2) +
+        secondSquared * (x1 - x3) +
+        thirdSquared * (x2 - x1)
+    ) / divisor;
+    double radius = hypot(x1 - circleCenterX, y1 - circleCenterY);
+    for (unsigned long index = 1; index < count; index += 1) {
+        assertNear(hypot(centerX(frames[index]) - circleCenterX,
+                         centerY(frames[index]) - circleCenterY),
+                   radius);
+    }
 }
 
 static void assertFrameInset(MFSmallWindowInteractionRect frame,
@@ -243,9 +286,7 @@ int main(void) {
     const double launcherItemExtent = 40.0;
     const double launcherHitExpansion = 12.0;
     MFSmallWindowInteractionRect previousLeft = {0};
-    double curveCenterX = 0.0;
-    double curveCenterY = 0.0;
-    double curveRadius = 0.0;
+    MFSmallWindowInteractionRect sevenItemFrames[7] = {{0}};
     double priorSpacing = 0.0;
     for (unsigned long itemIndex = 0; itemIndex < 7; itemIndex += 1) {
         MFFlymeLauncherItemLayout leftLayout =
@@ -269,41 +310,70 @@ int main(void) {
         assertNear(rightLayout.hitFrame.x,
             393.0 - leftLayout.hitFrame.x - leftLayout.hitFrame.width);
         assertNear(rightLayout.hitFrame.y, leftLayout.hitFrame.y);
+        sevenItemFrames[itemIndex] = left;
         if (itemIndex == 0) {
-            // More is safely inset and is the curve's lowest endpoint.
-            assertRect(left, 42.0, 754.0, 40.0, 40.0);
+            // More follows the measured Flyme inset instead of sitting at the
+            // physical safe-area corner.
+            assertRect(left, 97.9, 726.352, 40.0, 40.0);
         } else {
             assert(centerX(left) > centerX(previousLeft));
             assert(centerY(left) < centerY(previousLeft));
             double spacing = hypot(centerX(left) - centerX(previousLeft),
                                    centerY(left) - centerY(previousLeft));
-            assert(spacing >= launcherItemExtent + 5.999);
-            assert(spacing <= launcherItemExtent + 6.001);
+            assert(spacing >= launcherItemExtent - 0.0001);
+            assert(spacing <= launcherItemExtent + 28.0001);
             if (itemIndex == 1) {
                 priorSpacing = spacing;
             } else {
                 assertNear(spacing, priorSpacing);
             }
         }
-
-        if (itemIndex == 1) {
-            double x0 = centerX(previousLeft);
-            double y0 = centerY(previousLeft);
-            double x1 = centerX(left);
-            double y1 = centerY(left);
-            curveCenterY = y0;
-            curveCenterX =
-                (x1 * x1 + (y1 - y0) * (y1 - y0) - x0 * x0) /
-                (2.0 * (x1 - x0));
-            curveRadius = hypot(x0 - curveCenterX, y0 - curveCenterY);
-        }
-        if (itemIndex >= 1) {
-            assertNear(hypot(centerX(left) - curveCenterX,
-                             centerY(left) - curveCenterY),
-                       curveRadius);
-        }
         previousLeft = left;
     }
+    assertFramesShareCircle(sevenItemFrames, 7);
+
+    // The user's current More + three-app menu must no longer collapse into
+    // the near-vertical 62...111pt x-range. These centers are the direct
+    // 393x852 projection of the measured Flyme reference circle.
+    const double expectedFourItemCenters[4][2] = {
+        {117.900000, 746.352000},
+        {152.948111, 689.473129},
+        {200.126141, 642.167636},
+        {256.910241, 606.966187}
+    };
+    MFSmallWindowInteractionRect fourItemFrames[4] = {{0}};
+    for (unsigned long itemIndex = 0; itemIndex < 4; itemIndex += 1) {
+        MFFlymeLauncherItemLayout layout =
+            MFFlymeLauncherItemLayoutForIndex(
+                screenBounds, safeBounds, true, itemIndex, 4,
+                launcherItemExtent, launcherHitExpansion
+            );
+        fourItemFrames[itemIndex] = layout.visualFrame;
+        assertNear(centerX(layout.visualFrame),
+                   expectedFourItemCenters[itemIndex][0]);
+        assertNear(centerY(layout.visualFrame),
+                   expectedFourItemCenters[itemIndex][1]);
+    }
+    assertFramesShareCircle(fourItemFrames, 4);
+
+    // The five-slot Flyme sample preserves the extracted 0.30W / 0.876H More
+    // center, 0.735W circle radius and 0.17W center chord.
+    MFSmallWindowInteractionRect fiveItemFrames[5] = {{0}};
+    for (unsigned long itemIndex = 0; itemIndex < 5; itemIndex += 1) {
+        fiveItemFrames[itemIndex] = MFFlymeLauncherItemLayoutForIndex(
+            screenBounds, safeBounds, true, itemIndex, 5,
+            launcherItemExtent, launcherHitExpansion
+        ).visualFrame;
+    }
+    assertNear(centerX(fiveItemFrames[0]) / screenBounds.width, 0.30);
+    assertNear(centerY(fiveItemFrames[0]) / screenBounds.height, 0.876);
+    assertNear(hypot(centerX(fiveItemFrames[1]) -
+                         centerX(fiveItemFrames[0]),
+                     centerY(fiveItemFrames[1]) -
+                         centerY(fiveItemFrames[0])) /
+                   screenBounds.width,
+               0.17);
+    assertFramesShareCircle(fiveItemFrames, 5);
 
     // Every catalog size from More-only through the six-app maximum keeps the
     // same ordered endpoint/curve contract; geometry must not only work for
@@ -352,9 +422,7 @@ int main(void) {
     MFSmallWindowInteractionRect compactScreen = {0.0, 0.0, 320.0, 568.0};
     MFSmallWindowInteractionRect compactSafe = {8.0, 20.0, 304.0, 514.0};
     previousLeft = (MFSmallWindowInteractionRect){0};
-    double compactCurveCenterX = 0.0;
-    double compactCurveCenterY = 0.0;
-    double compactCurveRadius = 0.0;
+    MFSmallWindowInteractionRect compactFrames[7] = {{0}};
     for (unsigned long itemIndex = 0; itemIndex < 7; itemIndex += 1) {
         MFFlymeLauncherItemLayout layout =
             MFFlymeLauncherItemLayoutForIndex(
@@ -375,6 +443,7 @@ int main(void) {
                 (layout.visualFrame.x - compactSafe.x) -
                 layout.visualFrame.width);
         assertNear(mirrored.visualFrame.y, layout.visualFrame.y);
+        compactFrames[itemIndex] = layout.visualFrame;
         if (itemIndex > 0) {
             double spacing = hypot(
                 centerX(layout.visualFrame) - centerX(previousLeft),
@@ -384,27 +453,9 @@ int main(void) {
             assert(centerX(layout.visualFrame) > centerX(previousLeft));
             assert(centerY(layout.visualFrame) < centerY(previousLeft));
         }
-        if (itemIndex == 1) {
-            double x0 = centerX(previousLeft);
-            double y0 = centerY(previousLeft);
-            double x1 = centerX(layout.visualFrame);
-            double y1 = centerY(layout.visualFrame);
-            compactCurveCenterY = y0;
-            compactCurveCenterX =
-                (x1 * x1 + (y1 - y0) * (y1 - y0) - x0 * x0) /
-                (2.0 * (x1 - x0));
-            compactCurveRadius = hypot(x0 - compactCurveCenterX,
-                                       y0 - compactCurveCenterY);
-        }
-        if (itemIndex >= 1) {
-            assertNear(hypot(centerX(layout.visualFrame) -
-                                 compactCurveCenterX,
-                             centerY(layout.visualFrame) -
-                                 compactCurveCenterY),
-                       compactCurveRadius);
-        }
         previousLeft = layout.visualFrame;
     }
+    assertFramesShareCircle(compactFrames, 7);
 
     // A single More item uses the same safely inset curve endpoint.
     MFFlymeLauncherItemLayout singleMoreLayout =
@@ -412,7 +463,8 @@ int main(void) {
             screenBounds, safeBounds, true, 0, 1,
             launcherItemExtent, launcherHitExpansion
         );
-    assertRect(singleMoreLayout.visualFrame, 42.0, 754.0, 40.0, 40.0);
+    assertRect(singleMoreLayout.visualFrame,
+               97.9, 726.352, 40.0, 40.0);
     assertFrameInset(singleMoreLayout.hitFrame, safeBounds, 12.0);
 
     MFSmallWindowInteractionRect invalidLauncherFrame =

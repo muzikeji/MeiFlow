@@ -260,6 +260,12 @@ static bool MFInteractionRectIsFiniteAndPositive(
         rect.width > 0.0 && rect.height > 0.0;
 }
 
+static double MFInteractionClamp(double value,
+                                 double minimum,
+                                 double maximum) {
+    return fmin(fmax(value, minimum), maximum);
+}
+
 MFFlymeLauncherItemLayout MFFlymeLauncherItemLayoutForIndex(
     MFSmallWindowInteractionRect screenBounds,
     MFSmallWindowInteractionRect safeBounds,
@@ -291,7 +297,6 @@ MFFlymeLauncherItemLayout MFFlymeLauncherItemLayoutForIndex(
 
     const double halfExtent = itemExtent * 0.5;
     const double physicalSafeMargin = 12.0;
-    const double horizontalEndpointInset = 18.0;
     const double centerInset = halfExtent + hitExpansion +
         physicalSafeMargin;
     const double minimumCenterX = usableBounds.x + centerInset;
@@ -305,51 +310,103 @@ MFFlymeLauncherItemLayout MFFlymeLauncherItemLayoutForIndex(
         return empty;
     }
 
-    // The lower endpoint sits inward from the physical corner. More is item
-    // zero on this curve, not a separately positioned corner control.
-    const double leftEndpointX = fmin(
-        minimumCenterX + horizontalEndpointInset,
+    // The Flyme 9 reference crop provides four unobscured quick-app centers.
+    // Their fitted circle is 0.735 display-widths in radius, the centers are
+    // 0.17 display-widths apart, and extrapolating one equal interval places
+    // More at (0.30 W, 0.876 H) with a 25-degree starting angle. Preserve
+    // those measured proportions instead of starting a near-vertical curve
+    // at the iOS safe-area corner.
+    const double referenceMoreXRatio = 0.30;
+    const double referenceMoreYRatio = 0.876;
+    const double referenceRadiusWidthRatio = 0.735;
+    const double referenceChordWidthRatio = 0.17;
+    const double referenceStartAngle = 25.0 * M_PI / 180.0;
+    const double leftMoreCenterX = MFInteractionClamp(
+        screenBounds.x + screenBounds.width * referenceMoreXRatio,
+        minimumCenterX,
         maximumCenterX
     );
-    const double endpointY = maximumCenterY;
-    const double desiredRadius = 188.0;
-    const double maximumRadius = 320.0;
-    const double desiredChord = itemExtent + 6.0;
+    const double moreCenterY = MFInteractionClamp(
+        screenBounds.y + screenBounds.height * referenceMoreYRatio,
+        minimumCenterY,
+        maximumCenterY
+    );
+    const double desiredRadius = fmax(
+        itemExtent * 4.0,
+        screenBounds.width * referenceRadiusWidthRatio
+    );
+    const double maximumRadius = fmax(
+        desiredRadius,
+        screenBounds.width * 1.25
+    );
+    const double desiredChord = fmax(
+        itemExtent + 6.0,
+        fmin(itemExtent + 28.0,
+             screenBounds.width * referenceChordWidthRatio)
+    );
     const double minimumChord = itemExtent;
     const unsigned long intervalCount = itemCount - 1;
 
-    double selectedRadius = 0.0;
+    double selectedRadius = desiredRadius;
     double selectedAngleStep = 0.0;
     bool foundCurve = intervalCount == 0;
-    if (foundCurve) {
-        selectedRadius = desiredRadius;
-    } else {
-        // Search only a bounded radius/chord envelope. This lets compact
-        // portrait screens tighten the curve as a group without allowing item
-        // count to grow the radius without limit or collapse icons together.
-        for (unsigned int chordStep = 0;
-             chordStep <= 12 && !foundCurve;
-             chordStep += 1) {
-            double chord = fmax(minimumChord,
-                desiredChord - (double)chordStep * 0.5);
-            for (unsigned int radiusStep = 0;
-                 radiusStep <= 132;
-                 radiusStep += 1) {
-                double radius = desiredRadius + (double)radiusStep;
-                if (radius > maximumRadius || chord > radius * 2.0) {
+    if (!foundCurve) {
+        // Prefer the measured radius and spacing. Higher item counts first
+        // tighten the chord, then increase the radius only when a compact
+        // display cannot contain non-overlapping 40pt visuals. Every accepted
+        // item remains on one circle and before its 90-degree apex.
+        unsigned int maximumRadiusSteps = (unsigned int)ceil(
+            fmax(0.0, maximumRadius - desiredRadius)
+        );
+        unsigned int maximumChordSteps = (unsigned int)ceil(
+            fmax(0.0, (desiredChord - minimumChord) / 0.5)
+        );
+        for (unsigned int radiusStep = 0;
+             radiusStep <= maximumRadiusSteps && !foundCurve;
+             radiusStep += 1) {
+            double radius = fmin(
+                maximumRadius,
+                desiredRadius + (double)radiusStep
+            );
+            for (unsigned int chordStep = 0;
+                 chordStep <= maximumChordSteps;
+                 chordStep += 1) {
+                double chord = fmax(
+                    minimumChord,
+                    desiredChord - (double)chordStep * 0.5
+                );
+                if (chord > radius * 2.0) {
                     continue;
                 }
                 double angleStep = 2.0 * asin(chord / (radius * 2.0));
-                double totalAngle = angleStep * (double)intervalCount;
-                if (totalAngle > M_PI * 0.5 + 0.000001) {
+                double finalAngle = referenceStartAngle +
+                    angleStep * (double)intervalCount;
+                if (finalAngle > M_PI * 0.5 + 0.000001) {
                     continue;
                 }
-                double inwardExtent = radius * (1.0 - cos(totalAngle));
-                double upwardExtent = radius * sin(totalAngle);
-                if (leftEndpointX + inwardExtent <=
-                        maximumCenterX + 0.000001 &&
-                    endpointY - upwardExtent >=
-                        minimumCenterY - 0.000001) {
+                double circleCenterX = leftMoreCenterX +
+                    radius * cos(referenceStartAngle);
+                double circleCenterY = moreCenterY +
+                    radius * sin(referenceStartAngle);
+                bool allItemsFit = true;
+                for (unsigned long candidateIndex = 0;
+                     candidateIndex < itemCount;
+                     candidateIndex += 1) {
+                    double candidateAngle = referenceStartAngle +
+                        angleStep * (double)candidateIndex;
+                    double candidateX = circleCenterX -
+                        radius * cos(candidateAngle);
+                    double candidateY = circleCenterY -
+                        radius * sin(candidateAngle);
+                    if (candidateX < minimumCenterX - 0.000001 ||
+                        candidateX > maximumCenterX + 0.000001 ||
+                        candidateY < minimumCenterY - 0.000001 ||
+                        candidateY > maximumCenterY + 0.000001) {
+                        allItemsFit = false;
+                        break;
+                    }
+                }
+                if (allItemsFit) {
                     selectedRadius = radius;
                     selectedAngleStep = angleStep;
                     foundCurve = true;
@@ -362,13 +419,17 @@ MFFlymeLauncherItemLayout MFFlymeLauncherItemLayoutForIndex(
         return empty;
     }
 
-    double angle = selectedAngleStep * (double)itemIndex;
-    double inwardOffset = selectedRadius * (1.0 - cos(angle));
-    double leftCenterX = leftEndpointX + inwardOffset;
+    double circleCenterX = leftMoreCenterX +
+        selectedRadius * cos(referenceStartAngle);
+    double circleCenterY = moreCenterY +
+        selectedRadius * sin(referenceStartAngle);
+    double angle = referenceStartAngle +
+        selectedAngleStep * (double)itemIndex;
+    double leftCenterX = circleCenterX - selectedRadius * cos(angle);
     double centerX = leftSide ? leftCenterX :
         usableBounds.x + usableBounds.width -
             (leftCenterX - usableBounds.x);
-    double centerY = endpointY - selectedRadius * sin(angle);
+    double centerY = circleCenterY - selectedRadius * sin(angle);
     MFSmallWindowInteractionRect visualFrame = {
         centerX - halfExtent,
         centerY - halfExtent,

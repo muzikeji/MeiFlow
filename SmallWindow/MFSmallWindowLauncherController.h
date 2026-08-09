@@ -96,9 +96,9 @@ typedef void (^MFSmallWindowFullscreenShrinkHandler)(
 // Offsets are relative to the shared stable-presentation base, not Alert.
 // Launcher normally stays behind every MeiFlow shell. It is promoted only
 // while one of its own visible controls is accepting input, and even then
-// remains below CoverSheet/Control Center. Keeping this pure policy in the
-// Foundation-only header makes the z-order contract executable without
-// constructing UIKit windows in the host-side test suite.
+// remains below Switcher/CoverSheet/Control Center/LockScreen. Keeping this
+// pure policy in the Foundation-only header makes the z-order contract
+// executable without constructing UIKit windows in the host-side test suite.
 typedef NS_OPTIONS(NSUInteger, MFSmallWindowLauncherWindowLevelState) {
     MFSmallWindowLauncherWindowLevelStateNone = 0,
     MFSmallWindowLauncherWindowLevelStatePortraitFan = 1 << 0,
@@ -119,7 +119,7 @@ static inline double MFSmallWindowLauncherWindowLevelOffsetForState(
     BOOL interactionVisible = (state & interactiveStates) != 0;
     // Relative topology: baseline -1.0 < Interactive 0.0 < startup 0.01 <
     // Mounted 0.02 < temporary launcher interaction 0.04. The shared base is
-    // 30 points below the verified CoverSheet floor, so 0.04 stays system-safe.
+    // 0.10 below the verified Switcher floor, so 0.04 stays system-safe.
     return !blocked && interactionVisible ? 0.04 : -1.0;
 }
 

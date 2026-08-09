@@ -43,9 +43,11 @@ App task。内容不是截图、镜像页面或第二个 App 实例。通用核�
 
 - 在桌面及任意普通全屏 App 内均可从左右下角呼出；
 - 采用左右镜像的真实弧形一笔菜单；视觉、高亮、磁吸和提交使用同一 geometry；
-- 最靠物理角的蓝色 `…` 打开 AppPicker；设置页与 AppPicker 共用 App Catalog；
+- 蓝色 `…` 位于连续圆弧的最低端且向屏内留足安全距，用于打开 AppPicker；设置页与
+  AppPicker 共用 App Catalog；
 - 未命中松手立即取消，不能留菜单后二次点击；
-- 锁屏、授权、控制中心、系统多任务等安全界面 fail-closed；
+- 通知中心、控制中心、系统多任务、锁屏可见时，Launcher 输入 fail-closed；已有小窗只被
+  系统层遮挡，不能因此关闭或改变形态；
 - assertion 在结束、取消、reset、watchdog 和析构路径对称释放。
 
 ## 5. Interactive 主小窗需求
@@ -105,12 +107,16 @@ App task。内容不是截图、镜像页面或第二个 App 实例。通用核�
 它尚未闭合生产 recognizer、Home 手势仲裁和完整 owner 事务，因此普通用户不得开启，
 本轮不宣称该手势已经可用。
 
-## 9. 系统多任务
+## 9. 系统遮挡与多任务
 
-- 进入多任务：原位置冻结最后一帧且不可交互；
-- 点任务卡：同一任务全屏；未选任务而退出：恢复原 floating 角色；
-- Switcher freeze 只属于临时 Surface 生命周期，不能复用为主小窗全屏时隐藏 Mini；
-- 用户划掉任务后清理对应 session、Shell、assertion 和 Registry record。
+- 通知中心、控制中心、系统多任务和真实锁屏是同一类正交系统遮挡，不是新的
+  small-window presentation；
+- 系统层出现期间，原 Lightweight / Mini / EdgeHidden 对象、角色、Scene 身份、位置、缩放和
+  左右锚点保持不变，输入被系统层接管；
+- 系统层收起或解锁后，同一个 shell 与 host 在原位置直接显现，不执行 freeze、detach、重建或
+  “恢复小窗”事务；
+- 只有系统明确接管同一 Scene 为全屏，或任务被系统真正销毁时，才进入相应 owner / terminal
+  事务；仅进入或退出 Switcher 不得改变 floating 状态。
 
 ## 10. App Catalog、通知与横屏
 

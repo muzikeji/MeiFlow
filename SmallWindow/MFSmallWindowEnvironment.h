@@ -106,6 +106,20 @@ NS_INLINE BOOL MFSmallWindowClassifySystemOverlayOcclusion(
         windowLevel > stablePresentationBaseWindowLevel;
 }
 
+// Verified target-device bands are Fullscreen App=1 and Switcher=5.  Keep
+// every MeiFlow stable tier just below Switcher while remaining above App.
+// The helper is pure so the complete tier ordering is regression-testable on
+// macOS without linking SpringBoard/UIKit runtime code.
+NS_INLINE CGFloat MFSmallWindowStablePresentationBaseForVerifiedLevels(
+    CGFloat fullscreenApplicationWindowLevel,
+    CGFloat switcherWindowLevel
+) {
+    const CGFloat systemShellClearance = 0.10;
+    CGFloat candidate = switcherWindowLevel - systemShellClearance;
+    return MAX(candidate,
+               fullscreenApplicationWindowLevel + systemShellClearance);
+}
+
 FOUNDATION_EXPORT NSString *MFFrontmostApplicationResolutionStateName(
     MFFrontmostApplicationResolutionState state
 );
@@ -117,15 +131,15 @@ FOUNDATION_EXPORT NSString *MFApplicationSceneHandlesResolutionStateName(
 );
 
 FOUNDATION_EXPORT UIWindowScene * _Nullable MFMainSpringBoardWindowScene(void);
-// Stable MeiFlow presentation windows remain above ordinary Apps/status UI,
-// but below the verified CoverSheet and Control Center window levels.
+// Stable MeiFlow presentation windows remain above fullscreen Apps and below
+// Switcher, CoverSheet, Control Center, and LockScreen system shells.
 FOUNDATION_EXPORT CGFloat MFSmallWindowStablePresentationBaseWindowLevel(void);
 // Cold-start artwork sits immediately above its Interactive shell during the
 // crossfade, while remaining below Mounted and system overlay windows.
 FOUNDATION_EXPORT CGFloat MFSmallWindowStartupRepresentationWindowLevel(void);
-// Read-only live probe for the two system overlay window classes verified on
-// the target SpringBoard. It does not mutate Coordinator, Registry, geometry,
-// or input publication state.
+// Read-only live probe for the Switcher, CoverSheet, and Control Center window
+// classes verified on the target SpringBoard. It does not mutate Coordinator,
+// Registry, geometry, or input publication state.
 FOUNDATION_EXPORT BOOL MFSystemOverlayOccludesStablePresentations(
     NSDictionary<NSString *, id> * _Nullable * _Nullable details
 );

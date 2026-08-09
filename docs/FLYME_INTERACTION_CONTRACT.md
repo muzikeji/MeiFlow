@@ -152,12 +152,16 @@ Scene、Presenter、系统手势、任务表示及 Workspace 交接的机制参�
 | Mini | 上推 | keepalive close |
 | EdgeHidden | 点击/向内拖 | 同侧 Mini |
 
-## 10. 系统多任务
+## 10. 系统遮挡与多任务
 
-- 进入系统多任务时，floating presentation 保持原位置并冻结最后一帧、暂停交互；
-- 点其任务卡时，同一任务以全屏恢复；未点卡而退出多任务时恢复原 floating 角色；
-- 冻结是 Switcher 生命周期的临时 Surface 状态，不是 `Mounted` 形态，也不能用于
-  主小窗下拉全屏时隐藏另一个 Mini；
+- 通知中心、控制中心、系统多任务和真实锁屏统一视为系统遮挡；它们不属于
+  `Presentation` 状态机；
+- 系统层出现时自然位于 Lightweight / Mini / EdgeHidden 之上并独占输入，小窗的 Coordinator、
+  Registry、Scene/handle/process、SurfaceLease、几何和锚点均不得写入；
+- 收起系统层或解锁后，同一个 shell、host 和实时 Scene 在原几何直接继续，不 freeze、不 detach、
+  不重建，也不发起“恢复”事务；
+- 仅点任务卡导致系统权威接管同一 Scene，或系统真正销毁任务时，才走已有全屏接管或 terminal
+  合同。普通进入/退出 Switcher 不得改变 floating 角色；
 - 每个 App 只能有一张与当前页面一致的系统任务卡。
 
 ## 11. 通知与横屏

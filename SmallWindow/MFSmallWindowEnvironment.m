@@ -10,14 +10,17 @@ static CFStringRef const MFSmallWindowEnvironmentPreferencesDomain =
     CFSTR("com.xcode.meiflow");
 
 CGFloat MFSmallWindowStablePresentationBaseWindowLevel(void) {
-    // Verified on the target SpringBoard: status bar = 1000,
-    // CoverSheet = 1050, Control Center = 1080. Keep a ten-point gap below
-    // CoverSheet while retaining a visible lead over status/normal App UI.
-    const CGFloat statusBarLead = 20.0;
-    const CGFloat coverSheetLevel = 1050.0;
-    const CGFloat systemOverlayClearance = 10.0;
-    return MIN(UIWindowLevelStatusBar + statusBarLead,
-               coverSheetLevel - systemOverlayClearance);
+    // Verified on the target SpringBoard: fullscreen App=1, Switcher=5,
+    // StatusBar=999, CoverSheet/LockScreen=1050, Control Center=1080.
+    // Base 4.90 leaves all MeiFlow role offsets above App and below the first
+    // system shell. This makes AppSwitcher use the same passive z-occlusion
+    // contract as NC/CC/LockScreen without hiding or rebuilding a shell.
+    const CGFloat verifiedFullscreenApplicationLevel = 1.0;
+    const CGFloat verifiedSwitcherLevel = 5.0;
+    return MFSmallWindowStablePresentationBaseForVerifiedLevels(
+        verifiedFullscreenApplicationLevel,
+        verifiedSwitcherLevel
+    );
 }
 
 CGFloat MFSmallWindowStartupRepresentationWindowLevel(void) {
@@ -59,6 +62,7 @@ BOOL MFSystemOverlayOccludesStablePresentations(
         return YES;
     }
     NSArray<NSString *> *verifiedClassNames = @[
+        @"SBMainSwitcherWindow",
         @"SBCoverSheetWindow",
         @"SBControlCenterWindow"
     ];

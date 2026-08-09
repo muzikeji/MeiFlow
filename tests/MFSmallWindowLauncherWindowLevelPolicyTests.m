@@ -51,20 +51,26 @@ int main(void) {
         );
         assert(elevated > 0.02); // Above Mounted/Edge.
         assert(elevated > 0.01); // Above the short-lived startup cover.
-        assert(elevated < 30.0); // Still below verified CoverSheet=base+30.
+        double stableBase =
+            MFSmallWindowStablePresentationBaseForVerifiedLevels(1.0, 5.0);
+        assert(fabs(stableBase - 4.90) < 0.0001);
+        assert(stableBase > 1.0); // Above verified fullscreen App.
+        assert(stableBase + elevated < 5.0); // Below verified Switcher.
 
         assert(MFSmallWindowClassifySystemOverlayOcclusion(
-            YES, NO, 1.0, 1050.0, 1020.0));
+            YES, NO, 1.0, 5.0, stableBase));
         assert(MFSmallWindowClassifySystemOverlayOcclusion(
-            YES, NO, 0.5, 1080.0, 1020.0));
+            YES, NO, 1.0, 1050.0, stableBase));
+        assert(MFSmallWindowClassifySystemOverlayOcclusion(
+            YES, NO, 0.5, 1080.0, stableBase));
         assert(!MFSmallWindowClassifySystemOverlayOcclusion(
-            YES, YES, 1.0, 1050.0, 1020.0));
+            YES, YES, 1.0, 5.0, stableBase));
         assert(!MFSmallWindowClassifySystemOverlayOcclusion(
-            YES, NO, 0.0, 1050.0, 1020.0));
+            YES, NO, 0.0, 1050.0, stableBase));
         assert(!MFSmallWindowClassifySystemOverlayOcclusion(
-            YES, NO, 1.0, 1019.0, 1020.0));
+            YES, NO, 1.0, 4.89, stableBase));
         assert(!MFSmallWindowClassifySystemOverlayOcclusion(
-            NO, NO, 1.0, 1080.0, 1020.0));
+            NO, NO, 1.0, 1080.0, stableBase));
         puts("MFSmallWindowLauncherWindowLevelPolicyTests passed");
     }
     return 0;

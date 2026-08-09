@@ -87,7 +87,8 @@ EdgeHidden 点击或向内拖只恢复 Mini。
 - Interactive 窗外：消费首次触摸并 keepalive close；
 - Mini：实时画面 + 全面输入屏蔽；tap/pan 均由 Shell 接管；
 - EdgeHidden：App 内容完全隐藏，只保留独立边缘胶囊；
-- 系统多任务的最后一帧冻结属于 Switcher 生命周期，不是 Mounted presentation。
+- 通知中心、控制中心、Switcher 与 LockScreen 只由系统层遮挡并接管输入，不产生新的
+  presentation 或 surface freeze。
 
 ### 4.1 0.8.3 硬边界
 

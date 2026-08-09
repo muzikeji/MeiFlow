@@ -23,8 +23,6 @@
 
 static CFStringRef const MFSmallWindowPreferencesChangedNotification =
     CFSTR("com.xcode.meiflow/preferences.changed");
-static CFStringRef const MFSmallWindowLockCompleteNotification =
-    CFSTR("com.apple.springboard.lockcomplete");
 static CFStringRef const MFSmallWindowLockStateNotification =
     CFSTR("com.apple.springboard.lockstate");
 static CFStringRef const MFSmallWindowPreferencesDomain =
@@ -729,19 +727,6 @@ static void MFSmallWindowServicePreferencesCallback(
         if (!MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)) {
             [service closeActiveWindowWithReason:@"preference-disabled"];
         }
-    });
-}
-
-static void MFSmallWindowServiceLockCallback(
-    __unused CFNotificationCenterRef center,
-    __unused void *observer,
-    __unused CFStringRef name,
-    __unused const void *object,
-    __unused CFDictionaryRef userInfo
-) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [[MFSmallWindowService sharedService]
-            closeActiveWindowWithReason:@"lock-complete"];
     });
 }
 
@@ -1949,12 +1934,6 @@ static void MFSmallWindowServiceLockStateCallback(
                                     NULL,
                                     MFSmallWindowServicePreferencesCallback,
                                     MFSmallWindowPreferencesChangedNotification,
-                                    NULL,
-                                    CFNotificationSuspensionBehaviorDeliverImmediately);
-    CFNotificationCenterAddObserver(center,
-                                    NULL,
-                                    MFSmallWindowServiceLockCallback,
-                                    MFSmallWindowLockCompleteNotification,
                                     NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
     CFNotificationCenterAddObserver(center,
@@ -7330,7 +7309,7 @@ static void MFSmallWindowServiceLockStateCallback(
         if (records.count == 0) {
             return;
         }
-        BOOL closesAll = [reason isEqualToString:@"lock-complete"] ||
+        BOOL closesAll =
             [reason isEqualToString:@"preference-disabled"];
         if (!closesAll) {
             MFSmallWindowSessionRecord *focused =

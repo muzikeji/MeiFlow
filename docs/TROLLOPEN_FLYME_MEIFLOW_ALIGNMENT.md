@@ -65,8 +65,8 @@ TrollOpen 的绿色 UI、单 App 图标、斜竖菜单、尺寸、混淆类和�
 | Transaction | Idle / Opening / Closing | OpenTransaction |
 | Identity | process + Scene + handle | per-bundle context |
 
-`Opening/Closing` 不能冒充 UI；WorkspaceFull 不能写进 floating presentation；Switcher freeze
-不能冒充 Mounted；角色、Presenter mode/input 与 owner 必须在同一稳定点通过验证。
+`Opening/Closing` 不能冒充 UI；WorkspaceFull 不能写进 floating presentation；系统遮挡不能
+冒充 Mounted 或写入 presentation；角色、Presenter mode/input 与 owner 必须在同一稳定点通过验证。
 几何尺寸和位置不是状态真源。
 
 ## 4. 入口调用链
@@ -131,7 +131,8 @@ A Interactive + B Mounted  -> close A presentation + D Interactive + B unchanged
 - Lightweight scale 下限 `0.70`，Mini scale `0.34`；手势越过意图阈值后 sticky，
   迟到完成回调必须再验证 generation/mode；
 - EdgeHidden 不裁切显示 App 内容，只显示独立胶囊；
-- 系统多任务才允许临时冻结最后一帧；主窗全屏不冻结隐藏 Mounted；
+- 通知中心、控制中心、系统多任务和锁屏只由系统层自然遮挡；不冻结、不重建，也不隐藏
+  或改写 Mounted；
 - 点击、pan、resize 与 App 内容 recognizer 必须按区域互斥，移动超过 slop 后取消 tap。
 
 ## 8. 通知边界
