@@ -124,6 +124,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
 @property (nonatomic, assign) NSUInteger registrationAttemptCount;
 @property (nonatomic, assign) NSUInteger acceptedTouchCount;
 @property (nonatomic, assign) NSUInteger rejectedOutsideTouchCount;
+@property (nonatomic, assign) NSUInteger rejectedSystemOverlayTouchCount;
 @property (nonatomic, assign) NSUInteger preventedCompetitorCount;
 @property (nonatomic, assign) NSUInteger refusedPreventionCount;
 @property (nonatomic, assign) NSUInteger watchdogInvalidationCount;
@@ -135,6 +136,8 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
 @property (nonatomic, copy) NSString *touchWindowBounds;
 @property (nonatomic, copy) NSString *coordinateConversionRoute;
 @property (nonatomic, copy) NSString *lockCheckRoute;
+@property (nonatomic, copy) NSDictionary<NSString *, id> *
+    lastSystemOverlayOcclusionDetails;
 
 - (instancetype)initPrivate;
 
@@ -166,6 +169,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
     _touchWindowBounds = @"";
     _coordinateConversionRoute = @"unavailable";
     _lockCheckRoute = @"not-checked";
+    _lastSystemOverlayOcclusionDetails = @{};
     self.delegate = self;
     self.cancelsTouchesInView = YES;
     self.delaysTouchesBegan = NO;
@@ -632,6 +636,28 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
         self.rejectedOutsideTouchCount += 1;
         return NO;
     }
+    NSDictionary<NSString *, id> *systemOverlayDetails = nil;
+    if (MFSystemOverlayOccludesStablePresentations(
+            &systemOverlayDetails)) {
+        self.rejectedSystemOverlayTouchCount += 1;
+        self.lastSystemOverlayOcclusionDetails =
+            systemOverlayDetails ?: @{};
+        // System occlusion is expected and temporary. Keep the exact Mini
+        // publication armed so the same object/anchor resumes immediately
+        // after CoverSheet or Control Center is dismissed. This event must not
+        // share the contract-failure channel consumed by Presenter fail-close.
+        [self emitEvent:@"mini-system-input-touch-occluded"
+                 details:@{
+            @"reason": @"system-overlay-occlusion",
+            @"targetIdentity": target.identity,
+            @"targetGeneration": @(target.generation),
+            @"visualFrame": NSStringFromCGRect(target.visualFrame),
+            @"displayPoint": NSStringFromCGPoint(point),
+            @"systemOverlay": systemOverlayDetails ?: @{}
+        }];
+        return NO;
+    }
+    self.lastSystemOverlayOcclusionDetails = systemOverlayDetails ?: @{};
     if (![self acquireSystemGestureDisableAssertion]) {
         [self emitEvent:@"mini-system-input-touch-rejected"
                  details:@{
@@ -963,6 +989,10 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
         @"lockCheckRoute": self.lockCheckRoute ?: @"",
         @"acceptedTouchCount": @(self.acceptedTouchCount),
         @"rejectedOutsideTouchCount": @(self.rejectedOutsideTouchCount),
+        @"rejectedSystemOverlayTouchCount": @(
+            self.rejectedSystemOverlayTouchCount),
+        @"lastSystemOverlayOcclusion":
+            self.lastSystemOverlayOcclusionDetails ?: @{},
         @"preventedCompetitorCount": @(self.preventedCompetitorCount),
         @"refusedPreventionCount": @(self.refusedPreventionCount),
         @"watchdogInvalidationCount": @(self.watchdogInvalidationCount),

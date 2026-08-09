@@ -13,6 +13,9 @@ MF_SERVICE_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
 MF_COORDINATOR_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowCoordinator.m"
 MF_LAUNCHER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.h"
 MF_LAUNCHER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
+MF_GEOMETRY_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInteractionGeometry.h"
+MF_LIGHTWEIGHT_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLightweightGeometry.c"
+MF_LAUNCH_REPRESENTATION_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFLaunchRepresentationProvider.m"
 MF_CORNER_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSystemCornerPanGestureRecognizer.m"
 MF_ENVIRONMENT_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.m"
 
@@ -273,7 +276,75 @@ assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
     "Floating input windows must never become key windows"
 assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
     "outsideDismissOwnsHit" \
-    "Lightweight must prove that its outside-dismiss control owns an outside hit"
+    "Lightweight must prove that its outside-dismiss surface owns an outside hit"
+assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
+    "outsideDismissTapArmed" \
+    "Lightweight must prove that its outside-dismiss tap recognizer is armed"
+assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
+    "UITapGestureRecognizer *backgroundDismissTapGesture" \
+    "Lightweight outside dismissal must use true tap semantics"
+assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
+    "addGestureRecognizer:backgroundDismissTapGesture" \
+    "The outside-dismiss surface must own the tap recognizer"
+assert_method_excludes "$MF_PRESENTER_SOURCE" "attachHostView:" \
+    "UIControlEventTouchUpInside" \
+    "A pan ending outside Lightweight must never be interpreted as TouchUpInside"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "applyWindowLevelForCurrentPresentationRole" \
+    "MFSmallWindowStablePresentationBaseWindowLevel()" \
+    "Stable shell roles must use the bounded system-overlay-safe level policy"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "applyWindowLevelForCurrentPresentationRole" \
+    "MFFlymeMountedShellLevelOffset" \
+    "Mounted must remain above Interactive without crossing the system overlay floor"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+    "UIWindowLevelStatusBar + statusBarLead" \
+    "Shared stable-window policy must stay above the status-bar level"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+    "coverSheetLevel - systemOverlayClearance" \
+    "Shared stable-window policy must stay below the verified CoverSheet level"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "showStartupCoverForBundleIdentifier:" \
+    "MFSmallWindowStartupRepresentationWindowLevel()" \
+    "Cold-start representation must share the NC/CC-safe window level"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+    "MFSmallWindowStablePresentationBaseWindowLevel() + 0.01" \
+    "Cold-start artwork must remain above Interactive during crossfade"
+assert_method_contains "$MF_LAUNCHER_SOURCE" \
+    "reconcileLauncherWindowLevelForReason:" \
+    "MFSmallWindowStablePresentationBaseWindowLevel()" \
+    "Launcher z-order must share the NC/CC-safe presentation base"
+assert_method_contains "$MF_LAUNCHER_SOURCE" \
+    "reconcileLauncherWindowLevelForReason:" \
+    '@"windowLevelOffsetFromStableBase"' \
+    "Launcher diagnostics must report the new stable-base topology"
+assert_file_excludes "$MF_LAUNCHER_SOURCE" \
+    "windowLevelOffsetFromAlert" \
+    "Launcher must not retain the obsolete Alert-relative level contract"
+assert_method_sequence "$MF_MINI_RECOGNIZER_SOURCE" \
+    "gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer" \
+    'if (!CGRectContainsPoint(target.visualFrame, point))' \
+    'MFSystemOverlayOccludesStablePresentations(' \
+    '[self acquireSystemGestureDisableAssertion]' \
+    'self.latchedTargetIdentity = target.identity;' \
+    "Mini touch must reject live NC/CC occlusion before assertion and latch"
+assert_method_excludes "$MF_MINI_RECOGNIZER_SOURCE" \
+    "isArmedForTargetIdentity:" \
+    "MFSystemOverlayOccludesStablePresentations" \
+    "System occlusion must not destroy the stable Mini owner contract"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" 'SBCoverSheetWindow' \
+    "System occlusion probe must include the verified CoverSheet window"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" 'SBControlCenterWindow' \
+    "System occlusion probe must include the verified Control Center window"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+    'main-window-scene-unavailable-fail-closed' \
+    "An unavailable SpringBoard main scene must not fail open Mini input"
+assert_file_contains "$MF_LAUNCH_REPRESENTATION_SOURCE" \
+    'UIViewAutoresizingFlexibleLeftMargin' \
+    "The startup icon fallback must remain centered after geometry reconcile"
+assert_file_excludes "$MF_PRESENTER_SOURCE" \
+    "UIWindowLevelAlert - 1.0" \
+    "Stable shells must not sit above CoverSheet or Control Center"
 assert_method_contains "$MF_PRESENTER_SOURCE" "updateInputOwnership" \
     "self.hostView.userInteractionEnabled = lightweightInput;" \
     "Only Lightweight may enable the hosted App input path"
@@ -364,6 +435,12 @@ assert_file_contains "$MF_PRESENTER_SOURCE" \
 assert_file_contains "$MF_PRESENTER_SOURCE" \
     'mini-system-input-contract-invalidated' \
     "Runtime Mini ABI invalidation must reach Presenter fail-close"
+assert_file_contains "$MF_MINI_RECOGNIZER_SOURCE" \
+    'mini-system-input-touch-occluded' \
+    "NC/CC occlusion must use a dedicated non-terminal Mini event"
+assert_file_excludes "$MF_PRESENTER_SOURCE" \
+    'mini-system-input-touch-occluded' \
+    "Temporary system occlusion must not enter Presenter fail-close"
 assert_method_sequence "$MF_PRESENTER_SOURCE" \
     "handleMiniSystemInputContractFailureIdentity:" \
     "self.miniSystemInputFailClosed = YES;" \
@@ -917,9 +994,9 @@ assert_method_sequence "$MF_LAUNCHER_SOURCE" \
     "ensureGlobalGestureRecognizersInstalled" \
     'pan.eligibilityHandler = ^BOOL{' \
     'refreshOrientationForReason:@"global-corner-touch-down"' \
+    'MFSystemOverlayOccludesStablePresentations(' \
     'MFSmallWindowLauncherPortraitCornerGestureAllowed(' \
-    'pan.interactionEventHandler = ^(' \
-    "Corner touch-down must synchronously self-heal before eligibility gates"
+    "Corner touch-down must self-heal then reject system occlusion before policy gates"
 assert_method_sequence "$MF_CORNER_RECOGNIZER_SOURCE" \
     "gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer" \
     'CGPoint point = [self displayPointForTouch:touch];' \
@@ -976,5 +1053,74 @@ assert_file_contains "$MF_LAUNCHER_SOURCE" \
 assert_file_contains "$MF_LAUNCHER_SOURCE" \
     'MFSmallWindowLauncherOrientationEvidenceConflict' \
     "System getter conflict must reach the launcher policy"
+
+# STARTUP-GEOMETRY-01: cold artwork and the final Interactive shell share the
+# exact per-bundle geometry contract. The existing representation is aligned
+# after the real native host arrives and only then crossfaded away.
+assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
+    'MFSmallWindowCalculateLightweightGeometry(' \
+    "Presenter attach must use the shared Lightweight geometry"
+assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
+    'self.currentScale = lightweightGeometry.scale;' \
+    "Presenter scale must come from the shared Lightweight geometry"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "showStartupCoverForBundleIdentifier:" \
+    'MFSmallWindowStartupGeometry(' \
+    "Cold-start artwork must use the shared per-bundle geometry"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "reconcileStartupCoverForBundleIdentifier:" \
+    '[contentView.layer removeAllAnimations];' \
+    "Native-host arrival must align the existing startup card in place"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "reconcileStartupCoverForBundleIdentifier:" \
+    '@"createdSecondCard": @NO' \
+    "Startup reconciliation must not create an independently animated card"
+assert_method_contains "$MF_SERVICE_SOURCE" "hideStartupCoverAnimated:" \
+    'delay:0.24' \
+    "Startup artwork must remain until the real shell reveal settles"
+assert_file_excludes "$MF_SERVICE_SOURCE" \
+    '@"SmallWindowCenterXRatio"' \
+    "Startup must not read the retired global X-center preference"
+assert_file_excludes "$MF_SERVICE_SOURCE" \
+    '@"SmallWindowCenterYRatio"' \
+    "Startup must not read the retired global Y-center preference"
+assert_file_contains "$MF_LAUNCH_REPRESENTATION_SOURCE" \
+    '@"requestedFrame": NSStringFromCGRect(frame)' \
+    "Launch representation diagnostics must retain the exact requested frame"
+assert_file_contains "$MF_LIGHTWEIGHT_GEOMETRY_SOURCE" \
+    'MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_TOP_SPACING +' \
+    "Shared shell height must own the Lightweight chrome components"
+
+# FLYME-FAN-01: More is the lowest item on one continuous safe-area curve.
+# App artwork is circular while the independent magnetic hit target remains
+# larger than the visible icon.
+assert_file_contains "$MF_LAUNCHER_SOURCE" \
+    'MFLauncherAppIconSize = 40.0;' \
+    "Flyme quick-app visuals must use the compact 40-point size"
+assert_file_contains "$MF_LAUNCHER_SOURCE" \
+    'MFLauncherFanHitExpansion = 12.0;' \
+    "Flyme quick apps must retain a separate expanded hit target"
+assert_method_contains "$MF_LAUNCHER_SOURCE" \
+    "applicationButtonForBundleIdentifier:" \
+    'button.layer.cornerRadius = size * 0.5;' \
+    "Quick-app button must be circular"
+assert_method_contains "$MF_LAUNCHER_SOURCE" \
+    "applicationButtonForBundleIdentifier:" \
+    'button.imageView.layer.cornerRadius = size * 0.5;' \
+    "Quick-app artwork must be circular"
+assert_method_contains "$MF_LAUNCHER_SOURCE" "moreButtonWithSize:" \
+    'button.layer.cornerRadius = size * 0.5;' \
+    "More must use the same circular visual language"
+assert_file_excludes "$MF_LAUNCHER_SOURCE" 'size * 0.225' \
+    "Flyme fan must not retain the old square app-icon corner radius"
+assert_file_contains "$MF_GEOMETRY_HEADER" \
+    'Item zero is the lowest "more" endpoint' \
+    "More must be documented as the shared curve endpoint"
+assert_method_sequence "$MF_LAUNCHER_SOURCE" "fanButtonAtPoint:" \
+    'CGRectContainsPoint(hitFrame, point)' \
+    'CGFloat deltaX = point.x - CGRectGetMidX(button.frame);' \
+    'if (distanceSquared < nearestDistanceSquared)' \
+    'return nearest;' \
+    "Overlapping magnetic hit frames must resolve to one nearest visual center"
 
 echo "MFSmallWindowHardBoundarySourceTests passed"

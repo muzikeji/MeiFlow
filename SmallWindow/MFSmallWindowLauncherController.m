@@ -14,8 +14,8 @@
 #import "MFSmallWindowInteractionGeometry.h"
 #import "MFSystemCornerPanGestureRecognizer.h"
 
-static CGFloat const MFLauncherAppIconSize = 44.0;
-static CGFloat const MFLauncherFanHitExpansion = 14.0;
+static CGFloat const MFLauncherAppIconSize = 40.0;
+static CGFloat const MFLauncherFanHitExpansion = 12.0;
 static CGFloat const MFLauncherPandaOrbSize = 58.0;
 static CGFloat const MFLauncherPandaHiddenAlpha = 0.50;
 static CGFloat const MFLauncherPandaRevealedInset = 6.0;
@@ -209,6 +209,8 @@ static BOOL MFLauncherForegroundIsLandscape(
 @property (nonatomic, copy) NSString *orientationResolutionRoute;
 @property (nonatomic, copy) NSDictionary<NSString *, id>
     *orientationEvidenceDetails;
+@property (nonatomic, copy) NSDictionary<NSString *, id>
+    *systemOverlayOcclusionDetails;
 @property (nonatomic, copy) NSString *lastOrientationRefreshReason;
 @property (nonatomic, assign) NSUInteger orientationRefreshGeneration;
 @property (nonatomic, assign) BOOL hiddenForActiveWindow;
@@ -276,8 +278,10 @@ static BOOL MFLauncherForegroundIsLandscape(
     MFSmallWindowLauncherWindowLevelState state =
         [self launcherWindowLevelState];
     double offset = MFSmallWindowLauncherWindowLevelOffsetForState(state);
-    CGFloat targetLevel = UIWindowLevelAlert + (CGFloat)offset;
-    BOOL elevated = offset > -2.0;
+    CGFloat stableBase =
+        MFSmallWindowStablePresentationBaseWindowLevel();
+    CGFloat targetLevel = stableBase + (CGFloat)offset;
+    BOOL elevated = offset > 0.0;
     NSString *route = elevated
         ? @"temporary-interaction-above-meiflow-shells"
         : @"baseline-below-meiflow-shells-passthrough";
@@ -295,7 +299,8 @@ static BOOL MFLauncherForegroundIsLandscape(
         @"reason": reason ?: @"",
         @"state": @(state),
         @"windowLevel": @(targetLevel),
-        @"windowLevelOffsetFromAlert": @(offset),
+        @"stablePresentationBaseWindowLevel": @(stableBase),
+        @"windowLevelOffsetFromStableBase": @(offset),
         @"elevatedForInteraction": @(elevated),
         @"route": route,
         @"madeKeyWindow": @NO
@@ -401,6 +406,8 @@ static BOOL MFLauncherForegroundIsLandscape(
         @"lastOrientationRefreshReason":
             self.lastOrientationRefreshReason ?: @"",
         @"orientationEvidence": self.orientationEvidenceDetails ?: @{},
+        @"systemOverlayOcclusion":
+            self.systemOverlayOcclusionDetails ?: @{},
         @"pandaOrbVisible": @(!self.pandaOrbButton.hidden),
         @"pandaOrbRevealed": @(self.pandaOrbRevealed),
         @"pandaOrbSide": self.pandaOrbOnLeftSide ? @"left" : @"right",
@@ -410,8 +417,10 @@ static BOOL MFLauncherForegroundIsLandscape(
         @"appPanelManageMode": @(self.appPanelManageMode),
         @"launcherWindowLevel": self.window == nil ? @0 :
             @(self.window.windowLevel),
-        @"launcherWindowLevelOffsetFromAlert": self.window == nil ? @0 :
-            @(self.window.windowLevel - UIWindowLevelAlert),
+        @"launcherWindowLevelOffsetFromStableBase":
+            self.window == nil ? @0 :
+            @(self.window.windowLevel -
+                MFSmallWindowStablePresentationBaseWindowLevel()),
         @"launcherWindowElevatedForInteraction": @(
             self.windowElevatedForInteraction),
         @"launcherWindowLevelRoute": self.windowLevelRoute ?: @"",
@@ -528,6 +537,15 @@ static BOOL MFLauncherForegroundIsLandscape(
                 return NO;
             }
             [self refreshOrientationForReason:@"global-corner-touch-down"];
+            NSDictionary<NSString *, id> *systemOverlayDetails = nil;
+            BOOL systemOverlayOccluding =
+                MFSystemOverlayOccludesStablePresentations(
+                    &systemOverlayDetails);
+            self.systemOverlayOcclusionDetails =
+                systemOverlayDetails ?: @{};
+            if (systemOverlayOccluding) {
+                return NO;
+            }
             MFSmallWindowLauncherOrientationDecision decision = {
                 self.orientationRouteResolved,
                 self.landscapeMode
@@ -567,6 +585,8 @@ static BOOL MFLauncherForegroundIsLandscape(
                     self.lastOrientationRefreshReason ?: @"";
                 augmented[@"orientationEvidence"] =
                     self.orientationEvidenceDetails ?: @{};
+                augmented[@"systemOverlayOcclusion"] =
+                    self.systemOverlayOcclusionDetails ?: @{};
                 augmented[@"smallWindowEnabled"] = @(
                     MFSmallWindowPreferenceBool(
                         @"SmallWindowEnabled", YES));
@@ -627,7 +647,7 @@ static BOOL MFLauncherForegroundIsLandscape(
     UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
     button.bounds = CGRectMake(0.0, 0.0, size, size);
     button.backgroundColor = UIColor.secondarySystemBackgroundColor;
-    button.layer.cornerRadius = size * 0.225;
+    button.layer.cornerRadius = size * 0.5;
     button.layer.cornerCurve = kCACornerCurveContinuous;
     button.layer.shadowColor = UIColor.blackColor.CGColor;
     button.layer.shadowOpacity = 0.22;
@@ -638,7 +658,7 @@ static BOOL MFLauncherForegroundIsLandscape(
     if (icon != nil) {
         [button setImage:icon forState:UIControlStateNormal];
         button.imageView.contentMode = UIViewContentModeScaleAspectFill;
-        button.imageView.layer.cornerRadius = size * 0.225;
+        button.imageView.layer.cornerRadius = size * 0.5;
         button.imageView.layer.cornerCurve = kCACornerCurveContinuous;
         button.imageView.clipsToBounds = YES;
     } else {
@@ -694,7 +714,7 @@ static BOOL MFLauncherForegroundIsLandscape(
         initWithWindowScene:scene];
     window.frame = bounds;
     window.backgroundColor = UIColor.clearColor;
-    window.windowLevel = UIWindowLevelAlert +
+    window.windowLevel = MFSmallWindowStablePresentationBaseWindowLevel() +
         MFSmallWindowLauncherWindowLevelOffsetForState(
             MFSmallWindowLauncherWindowLevelStateNone);
 
@@ -1560,6 +1580,11 @@ static BOOL MFLauncherForegroundIsLandscape(
             @"side": left ? @"left" : @"right",
             @"itemIdentifier": identifier,
             @"itemIndex": @(index),
+            @"layoutContract":
+                @"single-continuous-curve-more-lowest-endpoint",
+            @"visualShape": @"circle",
+            @"visualDiameter": @(MFLauncherAppIconSize),
+            @"hitExpansion": @(MFLauncherFanHitExpansion),
             @"visualFrame": NSStringFromCGRect(visualFrame),
             @"hitFrame": NSStringFromCGRect(hitFrame)
         }];

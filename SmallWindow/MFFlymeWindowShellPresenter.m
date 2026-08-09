@@ -8,6 +8,7 @@
 #import "MFPassThroughWindow.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInteractionGeometry.h"
+#import "MFSmallWindowLightweightGeometry.h"
 #import "MFSmallWindowRequest.h"
 #import "MFSystemMiniGestureRecognizer.h"
 
@@ -15,20 +16,26 @@ static NSErrorDomain const MFFlymeShellErrorDomain =
     @"com.xcode.meiflow.flyme-shell";
 static CGFloat const MFFlymeMinimumScale =
     MF_SMALL_WINDOW_LIGHTWEIGHT_MINIMUM_SCALE;
-static CGFloat const MFFlymeMaximumScale = 1.12;
+static CGFloat const MFFlymeMaximumScale =
+    MF_SMALL_WINDOW_LIGHTWEIGHT_MAXIMUM_SCALE;
 static CGFloat const MFFlymeCompactScale = MF_SMALL_WINDOW_MINI_SCALE;
 static CGFloat const MFFlymeInteractionEdgeDepth = 52.0;
 static CGFloat const MFFlymeInteractionHorizontalInset = 46.0;
 static CGFloat const MFFlymeInteractionOutsideExpansion = 18.0;
 static CGFloat const MFFlymeBottomIndicatorWidth = 48.0;
-static CGFloat const MFFlymeBottomIndicatorHeight = 4.0;
-static CGFloat const MFFlymeBottomIndicatorTopSpacing = 8.0;
-static CGFloat const MFFlymeBottomIndicatorBottomSpacing = 8.0;
+static CGFloat const MFFlymeBottomIndicatorHeight =
+    MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_HEIGHT;
+static CGFloat const MFFlymeBottomIndicatorTopSpacing =
+    MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_TOP_SPACING;
 static CGFloat const MFFlymeEdgeHandleHitWidth = 44.0;
 static CGFloat const MFFlymeEdgeHandleHitHeight = 80.0;
 static CGFloat const MFFlymeEdgeCapsuleWidth = 24.0;
 static CGFloat const MFFlymeEdgeCapsuleHeight = 60.0;
 static CGFloat const MFFlymeLightweightTransitionThreshold = 44.0;
+// Mounted keeps only a tiny relative lead over Interactive so taps reach
+// Mini/Edge when both roles coexist. Their shared base comes from the same
+// system-overlay-safe policy used by the cold-start representation.
+static CGFloat const MFFlymeMountedShellLevelOffset = 0.02;
 static NSString * const MFFlymeShellWindowAccessibilityIdentifier =
     @"com.xcode.meiflow.flyme-small-window-shell";
 
@@ -326,7 +333,9 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 @property (nonatomic, strong, nullable) UIView *shellView;
 @property (nonatomic, strong, nullable) UIView *contentCardView;
 @property (nonatomic, strong, nullable) UIView *bottomIndicatorView;
-@property (nonatomic, strong, nullable) UIControl *backgroundDismissControl;
+@property (nonatomic, strong, nullable) UIView *backgroundDismissView;
+@property (nonatomic, strong, nullable) UITapGestureRecognizer
+    *backgroundDismissTapGesture;
 @property (nonatomic, strong, nullable) UIView *topInteractionView;
 @property (nonatomic, strong, nullable) UIView *bottomInteractionView;
 @property (nonatomic, strong, nullable) UIView *bottomLeftResizeInteractionView;
@@ -516,9 +525,13 @@ static NSString *MFFlymeGeometryPreferenceKey(
         edgeCapsuleOwnsCenterHit = hitView == self.edgeHiddenControl ||
             [hitView isDescendantOfView:self.edgeHiddenControl];
     }
-    BOOL outsideDismissVisible = self.backgroundDismissControl != nil &&
-        !self.backgroundDismissControl.hidden &&
-        self.backgroundDismissControl.userInteractionEnabled;
+    BOOL outsideDismissTapArmed =
+        self.backgroundDismissTapGesture != nil &&
+        self.backgroundDismissTapGesture.enabled &&
+        self.backgroundDismissTapGesture.view == self.backgroundDismissView;
+    BOOL outsideDismissVisible = self.backgroundDismissView != nil &&
+        !self.backgroundDismissView.hidden &&
+        self.backgroundDismissView.userInteractionEnabled;
     BOOL outsideDismissOwnsHit = NO;
     if (outsideDismissVisible && self.overlayWindow != nil &&
         self.shellView != nil) {
@@ -546,9 +559,9 @@ static NSString *MFFlymeGeometryPreferenceKey(
             }
             UIView *hitView = [self.overlayWindow hitTest:candidate
                                                  withEvent:nil];
-            if (hitView == self.backgroundDismissControl ||
+            if (hitView == self.backgroundDismissView ||
                 [hitView isDescendantOfView:
-                    self.backgroundDismissControl]) {
+                    self.backgroundDismissView]) {
                 outsideDismissOwnsHit = YES;
                 break;
             }
@@ -564,7 +577,8 @@ static NSString *MFFlymeGeometryPreferenceKey(
             return self.hostRevealed && hostInteractionEnabled &&
                 self.shellView.userInteractionEnabled &&
                 self.miniSystemTargetIdentity.length == 0 &&
-                outsideDismissVisible && outsideDismissOwnsHit &&
+                outsideDismissVisible && outsideDismissTapArmed &&
+                outsideDismissOwnsHit &&
                 windowsNeverMadeKey;
         case MFFlymeWindowInputContractMiniShield:
             return !hostInteractionEnabled &&
@@ -583,7 +597,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
             return !hostInteractionEnabled &&
                 self.miniSystemTargetIdentity.length == 0 &&
                 !self.shellView.userInteractionEnabled &&
-                self.backgroundDismissControl.hidden && windowsNeverMadeKey;
+                self.backgroundDismissView.hidden && windowsNeverMadeKey;
     }
     return NO;
 }
@@ -886,9 +900,11 @@ static NSString *MFFlymeGeometryPreferenceKey(
 }
 
 - (void)updateOutsideDismissAvailability {
-    self.backgroundDismissControl.hidden = !self.hostRevealed ||
-        self.compact || self.edgeHidden ||
-        self.clientSurfaceFrozen;
+    BOOL available = self.hostRevealed &&
+        !self.compact && !self.edgeHidden && !self.clientSurfaceFrozen;
+    self.backgroundDismissView.hidden = !available;
+    self.backgroundDismissView.userInteractionEnabled = available;
+    self.backgroundDismissTapGesture.enabled = available;
 }
 
 - (void)updateInteractionRegions {
@@ -1025,7 +1041,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
         initWithWindowScene:windowScene];
     window.frame = sceneBounds;
     window.backgroundColor = UIColor.clearColor;
-    window.windowLevel = UIWindowLevelAlert - 1.0;
+    window.windowLevel = MFSmallWindowStablePresentationBaseWindowLevel();
     window.accessibilityIdentifier = MFFlymeShellWindowAccessibilityIdentifier;
 
     MFFlymeShellRootController *rootController = [MFFlymeShellRootController new];
@@ -1033,28 +1049,63 @@ static NSString *MFFlymeGeometryPreferenceKey(
     window.rootViewController = rootController;
     window.passThroughBackgroundView = rootController.view;
 
-    UIControl *backgroundDismissControl = [[UIControl alloc]
+    UIView *backgroundDismissView = [[UIView alloc]
         initWithFrame:rootController.view.bounds];
-    backgroundDismissControl.autoresizingMask =
+    backgroundDismissView.autoresizingMask =
         UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    backgroundDismissControl.backgroundColor = UIColor.clearColor;
-    backgroundDismissControl.hidden = YES;
-    [backgroundDismissControl addTarget:self
-                                 action:@selector(backgroundDismissTapped:)
-                       forControlEvents:UIControlEventTouchUpInside];
-    [rootController.view addSubview:backgroundDismissControl];
+    backgroundDismissView.backgroundColor = UIColor.clearColor;
+    backgroundDismissView.hidden = YES;
+    backgroundDismissView.userInteractionEnabled = NO;
+    UITapGestureRecognizer *backgroundDismissTapGesture =
+        [[UITapGestureRecognizer alloc]
+            initWithTarget:self action:@selector(backgroundDismissTapped:)];
+    backgroundDismissTapGesture.cancelsTouchesInView = YES;
+    backgroundDismissTapGesture.numberOfTapsRequired = 1;
+    backgroundDismissTapGesture.numberOfTouchesRequired = 1;
+    backgroundDismissTapGesture.enabled = NO;
+    [backgroundDismissView
+        addGestureRecognizer:backgroundDismissTapGesture];
+    [rootController.view addSubview:backgroundDismissView];
 
-    CGFloat nativeAspect = nativeHostSize.width / nativeHostSize.height;
-    CGFloat contentWidth = floor(sceneBounds.size.width *
-        (sceneBounds.size.width < sceneBounds.size.height ? 0.66 : 0.44));
-    CGFloat contentHeight = contentWidth / nativeAspect;
-    CGFloat maximumContentHeight = sceneBounds.size.height * 0.70;
-    if (contentHeight > maximumContentHeight) {
-        contentHeight = floor(maximumContentHeight);
-        contentWidth = floor(contentHeight * nativeAspect);
+    NSString *geometryBundleIdentifier = request.bundleIdentifier ?: @"";
+    NSString *scaleKey = MFFlymeGeometryPreferenceKey(
+        geometryBundleIdentifier, @"Scale");
+    NSString *centerXKey = MFFlymeGeometryPreferenceKey(
+        geometryBundleIdentifier, @"CenterXRatio");
+    NSString *centerYKey = MFFlymeGeometryPreferenceKey(
+        geometryBundleIdentifier, @"CenterYRatio");
+    MFSmallWindowLightweightGeometry lightweightGeometry =
+        MFSmallWindowCalculateLightweightGeometry(
+            (MFSmallWindowGeometryRect){
+                sceneBounds.origin.x,
+                sceneBounds.origin.y,
+                sceneBounds.size.width,
+                sceneBounds.size.height
+            },
+            (MFSmallWindowGeometryInsets){
+                window.safeAreaInsets.top,
+                window.safeAreaInsets.left,
+                window.safeAreaInsets.bottom,
+                window.safeAreaInsets.right
+            },
+            (MFSmallWindowGeometrySize){
+                nativeHostSize.width,
+                nativeHostSize.height
+            },
+            MFSmallWindowPreferenceCGFloat(scaleKey, 1.0),
+            MFSmallWindowPreferenceCGFloat(centerXKey, 0.50),
+            MFSmallWindowPreferenceCGFloat(centerYKey, 0.50)
+        );
+    if (!lightweightGeometry.valid) {
+        if (error != NULL) {
+            *error = MFShellError(
+                3, @"The shared Lightweight geometry is invalid.");
+        }
+        return NO;
     }
-    CGFloat shellHeight = contentHeight + MFFlymeBottomIndicatorTopSpacing +
-        MFFlymeBottomIndicatorHeight + MFFlymeBottomIndicatorBottomSpacing;
+    CGFloat contentWidth = lightweightGeometry.contentSize.width;
+    CGFloat contentHeight = lightweightGeometry.contentSize.height;
+    CGFloat shellHeight = lightweightGeometry.shellSize.height;
     UIView *shell = [[UIView alloc]
         initWithFrame:CGRectMake(0.0, 0.0, contentWidth, shellHeight)];
     shell.backgroundColor = UIColor.clearColor;
@@ -1187,7 +1238,8 @@ static NSString *MFFlymeGeometryPreferenceKey(
     self.shellView = shell;
     self.contentCardView = contentCard;
     self.bottomIndicatorView = bottomIndicator;
-    self.backgroundDismissControl = backgroundDismissControl;
+    self.backgroundDismissView = backgroundDismissView;
+    self.backgroundDismissTapGesture = backgroundDismissTapGesture;
     self.topInteractionView = topInteractionView;
     self.bottomInteractionView = bottomInteractionView;
     self.bottomLeftResizeInteractionView = bottomLeftResizeInteractionView;
@@ -1202,31 +1254,10 @@ static NSString *MFFlymeGeometryPreferenceKey(
     self.edgeHiddenTapGesture = edgeHiddenTap;
     self.edgeHiddenPanGesture = edgeHiddenPan;
     self.hostView = hostView;
-    self.geometryBundleIdentifier = request.bundleIdentifier ?: @"";
-    NSString *scaleKey = MFFlymeGeometryPreferenceKey(
-        self.geometryBundleIdentifier, @"Scale");
-    NSString *centerXKey = MFFlymeGeometryPreferenceKey(
-        self.geometryBundleIdentifier, @"CenterXRatio");
-    NSString *centerYKey = MFFlymeGeometryPreferenceKey(
-        self.geometryBundleIdentifier, @"CenterYRatio");
-    self.currentScale = MFClamp(
-        MFSmallWindowPreferenceCGFloat(scaleKey, 1.0),
-        MFFlymeMinimumScale,
-        MFFlymeMaximumScale
-    );
-    CGFloat centerXRatio = MFClamp(
-        MFSmallWindowPreferenceCGFloat(centerXKey, 0.50),
-        0.0,
-        1.0
-    );
-    CGFloat centerYRatio = MFClamp(
-        MFSmallWindowPreferenceCGFloat(centerYKey, 0.50),
-        0.0,
-        1.0
-    );
-    CGPoint requestedCenter = CGPointMake(sceneBounds.size.width * centerXRatio,
-                                           sceneBounds.size.height * centerYRatio);
-    shell.center = [self clampedCenter:requestedCenter scale:self.currentScale];
+    self.geometryBundleIdentifier = geometryBundleIdentifier;
+    self.currentScale = lightweightGeometry.scale;
+    shell.center = CGPointMake(lightweightGeometry.shellCenterX,
+                               lightweightGeometry.shellCenterY);
     self.normalCenter = shell.center;
     shell.transform = CGAffineTransformMakeScale(self.currentScale,
                                                  self.currentScale);
@@ -1518,12 +1549,15 @@ static NSString *MFFlymeGeometryPreferenceKey(
     if (self.overlayWindow == nil) {
         return;
     }
-    CGFloat baseLevel = UIWindowLevelAlert - 1.0;
+    UIWindowLevel baseLevel =
+        MFSmallWindowStablePresentationBaseWindowLevel();
     // The mounted affordance must remain above the Interactive window's
-    // full-screen outside-dismiss control. Otherwise a tap intended for Mini
-    // closes the main window before the Mini shield can receive it.
+    // full-screen outside-dismiss view. Both roles remain below CoverSheet and
+    // Control Center, so those overlays naturally cover the stable shell
+    // without introducing a new presentation state or rebuilding its surface.
     self.overlayWindow.windowLevel = baseLevel +
-        ((self.compact || self.edgeHidden) ? 0.02 : 0.01);
+        ((self.compact || self.edgeHidden)
+            ? MFFlymeMountedShellLevelOffset : 0.0);
 }
 
 - (BOOL)bringPresentationToFrontWithError:(NSError **)error {
@@ -1782,7 +1816,10 @@ static NSString *MFFlymeGeometryPreferenceKey(
     [self.hostView removeFromSuperview];
     [self.bottomIndicatorView removeFromSuperview];
     [self.shellView removeFromSuperview];
-    [self.backgroundDismissControl removeFromSuperview];
+    self.backgroundDismissTapGesture.enabled = NO;
+    [self.backgroundDismissView
+        removeGestureRecognizer:self.backgroundDismissTapGesture];
+    [self.backgroundDismissView removeFromSuperview];
     [self.edgeHiddenControl removeFromSuperview];
     self.overlayWindow.hidden = YES;
     self.overlayWindow.rootViewController = nil;
@@ -1800,7 +1837,8 @@ static NSString *MFFlymeGeometryPreferenceKey(
     self.edgeHiddenBarView = nil;
     self.edgeHiddenCapsuleView = nil;
     self.edgeHiddenControl = nil;
-    self.backgroundDismissControl = nil;
+    self.backgroundDismissTapGesture = nil;
+    self.backgroundDismissView = nil;
     self.bottomIndicatorView = nil;
     self.bottomActionGesture = nil;
     self.bottomLeftResizeGesture = nil;
@@ -1825,8 +1863,10 @@ static NSString *MFFlymeGeometryPreferenceKey(
     NSLog(@"[MeiFlow] small-window shell stage=detached");
 }
 
-- (void)backgroundDismissTapped:(__unused UIControl *)sender {
-    if (!self.hostRevealed || self.compact || self.edgeHidden ||
+- (void)backgroundDismissTapped:(UITapGestureRecognizer *)gesture {
+    if (gesture != self.backgroundDismissTapGesture ||
+        gesture.state != UIGestureRecognizerStateRecognized ||
+        !self.hostRevealed || self.compact || self.edgeHidden ||
         self.clientSurfaceFrozen) {
         return;
     }
@@ -1835,7 +1875,9 @@ static NSString *MFFlymeGeometryPreferenceKey(
     if (self.closeRequestHandler != nil) {
         // Consume subsequent outside taps while the close transaction owns
         // the shell.  A terminal rollback will refresh interaction regions.
-        self.backgroundDismissControl.hidden = YES;
+        self.backgroundDismissTapGesture.enabled = NO;
+        self.backgroundDismissView.userInteractionEnabled = NO;
+        self.backgroundDismissView.hidden = YES;
         self.closeRequestHandler();
     }
 }
@@ -2613,9 +2655,12 @@ static NSString *MFFlymeGeometryPreferenceKey(
         @"inputContractValue": @(contract),
         @"inputContractSatisfied": @(inputContractSatisfied),
         @"outsideTouchPassthrough": @(
-            self.backgroundDismissControl.hidden
+            self.backgroundDismissView.hidden
         ),
         @"outsideTapClosesLightweight": @YES,
+        @"outsideDismissUsesTapRecognizer": @(
+            self.backgroundDismissTapGesture != nil
+        ),
         @"interactionModel": @"flyme-main-window/top-edge-move/bottom-corner-proportional-resize/white-indicator-up-mini-left-or-right/down-fullscreen/mini-system-global-single-owner/single-tap-main/cross-midline-switch-side/outward-edge-hide/up-close-keepalive/edge-capsule-restore-mini",
         @"lastInteraction": self.lastInteraction ?: @"",
         @"shellFrame": self.shellView == nil ? @"" :

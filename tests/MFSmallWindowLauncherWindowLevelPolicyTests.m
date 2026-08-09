@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #import "../SmallWindow/MFSmallWindowLauncherController.h"
+#import "../SmallWindow/MFSmallWindowEnvironment.h"
 
 static void MFAssertOffset(
     MFSmallWindowLauncherWindowLevelState state,
@@ -15,42 +16,55 @@ static void MFAssertOffset(
 
 int main(void) {
     @autoreleasepool {
-        MFAssertOffset(MFSmallWindowLauncherWindowLevelStateNone, -2.0);
+        MFAssertOffset(MFSmallWindowLauncherWindowLevelStateNone, -1.0);
         MFAssertOffset(
             MFSmallWindowLauncherWindowLevelStatePortraitFan,
-            -0.25
+            0.04
         );
         MFAssertOffset(
             MFSmallWindowLauncherWindowLevelStateAppPanel,
-            -0.25
+            0.04
         );
         MFAssertOffset(
             MFSmallWindowLauncherWindowLevelStateLandscapePanda,
-            -0.25
+            0.04
         );
         MFAssertOffset(
             MFSmallWindowLauncherWindowLevelStatePortraitFan |
                 MFSmallWindowLauncherWindowLevelStateAppPanel,
-            -0.25
+            0.04
         );
         MFAssertOffset(
             MFSmallWindowLauncherWindowLevelStatePortraitFan |
                 MFSmallWindowLauncherWindowLevelStateInteractionBlocked,
-            -2.0
+            -1.0
         );
         MFAssertOffset(
             MFSmallWindowLauncherWindowLevelStateAppPanel |
                 MFSmallWindowLauncherWindowLevelStateLandscapePanda |
                 MFSmallWindowLauncherWindowLevelStateInteractionBlocked,
-            -2.0
+            -1.0
         );
 
         double elevated = MFSmallWindowLauncherWindowLevelOffsetForState(
             MFSmallWindowLauncherWindowLevelStateAppPanel
         );
-        assert(elevated > -0.99); // Above the frontmost MeiFlow shell.
-        assert(elevated > -0.50); // Above the short-lived startup cover.
-        assert(elevated < 0.0);   // Still below system Alert windows.
+        assert(elevated > 0.02); // Above Mounted/Edge.
+        assert(elevated > 0.01); // Above the short-lived startup cover.
+        assert(elevated < 30.0); // Still below verified CoverSheet=base+30.
+
+        assert(MFSmallWindowClassifySystemOverlayOcclusion(
+            YES, NO, 1.0, 1050.0, 1020.0));
+        assert(MFSmallWindowClassifySystemOverlayOcclusion(
+            YES, NO, 0.5, 1080.0, 1020.0));
+        assert(!MFSmallWindowClassifySystemOverlayOcclusion(
+            YES, YES, 1.0, 1050.0, 1020.0));
+        assert(!MFSmallWindowClassifySystemOverlayOcclusion(
+            YES, NO, 0.0, 1050.0, 1020.0));
+        assert(!MFSmallWindowClassifySystemOverlayOcclusion(
+            YES, NO, 1.0, 1019.0, 1020.0));
+        assert(!MFSmallWindowClassifySystemOverlayOcclusion(
+            NO, NO, 1.0, 1080.0, 1020.0));
         puts("MFSmallWindowLauncherWindowLevelPolicyTests passed");
     }
     return 0;

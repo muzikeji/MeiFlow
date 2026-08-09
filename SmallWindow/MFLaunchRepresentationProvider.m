@@ -278,6 +278,8 @@ static UIImage *MFRenderLaunchController(UIViewController *controller,
     NSMutableDictionary<NSString *, id> *result = [@{
         @"kind": @"unavailable",
         @"bundleIdentifier": bundleIdentifier ?: @"",
+        @"requestedFrame": NSStringFromCGRect(frame),
+        @"requestedRenderSizePoints": NSStringFromCGSize(frame.size),
         @"containsSyntheticAppContent": @NO,
         @"mainThread": @(NSThread.isMainThread),
         @"launchInterfaceCapability": capability,
@@ -304,6 +306,7 @@ static UIImage *MFRenderLaunchController(UIViewController *controller,
     }
 
     NSString *cacheKey = MFLaunchCacheKey(bundleIdentifier, frame.size);
+    result[@"cacheKey"] = cacheKey;
     UIImage *launchImage = [MFLaunchScreenImageCache()
         objectForKey:cacheKey];
     if (launchImage != nil) {
@@ -400,6 +403,13 @@ static UIImage *MFRenderLaunchController(UIViewController *controller,
     }
 
     if (launchImage != nil) {
+        result[@"renderedImageSizePoints"] =
+            NSStringFromCGSize(launchImage.size);
+        result[@"renderedImageScale"] = @(launchImage.scale);
+        result[@"renderedImagePixelSize"] = NSStringFromCGSize(CGSizeMake(
+            launchImage.size.width * launchImage.scale,
+            launchImage.size.height * launchImage.scale
+        ));
         UIView *card = MFLaunchCard(frame);
         UIImageView *imageView = [[UIImageView alloc]
             initWithFrame:card.bounds];
@@ -434,6 +444,10 @@ static UIImage *MFRenderLaunchController(UIViewController *controller,
     iconView.bounds = CGRectMake(0.0, 0.0, iconSize, iconSize);
     iconView.center = CGPointMake(CGRectGetMidX(card.bounds),
                                   CGRectGetMidY(card.bounds));
+    iconView.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin |
+        UIViewAutoresizingFlexibleRightMargin |
+        UIViewAutoresizingFlexibleTopMargin |
+        UIViewAutoresizingFlexibleBottomMargin;
     iconView.contentMode = UIViewContentModeScaleAspectFill;
     iconView.layer.cornerRadius = iconSize * 0.235;
     iconView.layer.cornerCurve = kCACornerCurveContinuous;
@@ -442,6 +456,12 @@ static UIImage *MFRenderLaunchController(UIViewController *controller,
 
     result[@"kind"] = @"system-app-icon-fallback";
     result[@"iconAvailable"] = @YES;
+    result[@"renderedImageSizePoints"] = NSStringFromCGSize(icon.size);
+    result[@"renderedImageScale"] = @(icon.scale);
+    result[@"renderedImagePixelSize"] = NSStringFromCGSize(CGSizeMake(
+        icon.size.width * icon.scale,
+        icon.size.height * icon.scale
+    ));
     if (metadata != NULL) {
         *metadata = [result copy];
     }

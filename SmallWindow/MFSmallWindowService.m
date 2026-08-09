@@ -1,6 +1,7 @@
 #import "MFSmallWindowService.h"
 
 #import <UIKit/UIKit.h>
+#include <math.h>
 
 #import "MFFlymeWindowShellPresenter.h"
 #import "MFLaunchRepresentationProvider.h"
@@ -10,6 +11,7 @@
 #import "MFSmallWindowCoordinator.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowLauncherController.h"
+#import "MFSmallWindowLightweightGeometry.h"
 #import "MFSmallWindowOpenTransaction.h"
 #import "MFSmallWindowReportStore.h"
 #import "MFSmallWindowSessionContext.h"
@@ -37,6 +39,92 @@ static NSString * const MFSmallWindowProductionReportHistoryPath =
     @"/var/mobile/Library/Preferences/com.xcode.meiflow.production-history.plist";
 static NSUInteger const MFSmallWindowMaximumOwnerResolutionRetries = 5;
 static NSTimeInterval const MFSmallWindowOwnerResolutionRetryInterval = 0.04;
+static CGFloat const MFSmallWindowStartupFrameAlignmentTolerance = 1.0;
+
+static NSString *MFSmallWindowGeometryPreferenceKey(
+    NSString *bundleIdentifier,
+    NSString *component
+) {
+    if (bundleIdentifier.length == 0 || component.length == 0) {
+        return @"";
+    }
+    return [NSString stringWithFormat:@"SmallWindowGeometry.%@.%@",
+                                      bundleIdentifier,
+                                      component];
+}
+
+static MFSmallWindowGeometryRect MFSmallWindowGeometryRectFromCGRect(
+    CGRect rect
+) {
+    return (MFSmallWindowGeometryRect){
+        rect.origin.x, rect.origin.y, rect.size.width, rect.size.height
+    };
+}
+
+static CGRect MFSmallWindowCGRectFromGeometryRect(
+    MFSmallWindowGeometryRect rect
+) {
+    return CGRectMake(rect.x, rect.y, rect.width, rect.height);
+}
+
+static MFSmallWindowLightweightGeometry MFSmallWindowStartupGeometry(
+    NSString *bundleIdentifier,
+    CGRect sceneBounds,
+    UIEdgeInsets safeInsets,
+    CGSize nativeHostSize
+) {
+    NSString *scaleKey = MFSmallWindowGeometryPreferenceKey(
+        bundleIdentifier, @"Scale");
+    NSString *centerXKey = MFSmallWindowGeometryPreferenceKey(
+        bundleIdentifier, @"CenterXRatio");
+    NSString *centerYKey = MFSmallWindowGeometryPreferenceKey(
+        bundleIdentifier, @"CenterYRatio");
+    return MFSmallWindowCalculateLightweightGeometry(
+        MFSmallWindowGeometryRectFromCGRect(sceneBounds),
+        (MFSmallWindowGeometryInsets){
+            safeInsets.top,
+            safeInsets.left,
+            safeInsets.bottom,
+            safeInsets.right
+        },
+        (MFSmallWindowGeometrySize){nativeHostSize.width,
+                                    nativeHostSize.height},
+        MFSmallWindowPreferenceCGFloat(scaleKey, 1.0),
+        MFSmallWindowPreferenceCGFloat(centerXKey, 0.50),
+        MFSmallWindowPreferenceCGFloat(centerYKey, 0.50)
+    );
+}
+
+static NSDictionary<NSString *, id> *MFSmallWindowStartupGeometryMetadata(
+    MFSmallWindowLightweightGeometry geometry,
+    CGSize nativeHostSize,
+    NSString *phase
+) {
+    if (!geometry.valid) {
+        return @{
+            @"valid": @NO,
+            @"phase": phase ?: @"",
+            @"nativeHostSize": NSStringFromCGSize(nativeHostSize)
+        };
+    }
+    return @{
+        @"valid": @YES,
+        @"phase": phase ?: @"",
+        @"nativeHostSize": NSStringFromCGSize(nativeHostSize),
+        @"scale": @(geometry.scale),
+        @"shellCenter": NSStringFromCGPoint(CGPointMake(
+            geometry.shellCenterX, geometry.shellCenterY)),
+        @"contentSize": NSStringFromCGSize(CGSizeMake(
+            geometry.contentSize.width, geometry.contentSize.height)),
+        @"shellSize": NSStringFromCGSize(CGSizeMake(
+            geometry.shellSize.width, geometry.shellSize.height)),
+        @"shellVisualFrame": NSStringFromCGRect(
+            MFSmallWindowCGRectFromGeometryRect(geometry.shellVisualFrame)),
+        @"contentVisualFrame": NSStringFromCGRect(
+            MFSmallWindowCGRectFromGeometryRect(geometry.contentVisualFrame)),
+        @"geometryStorageScope": @"per-bundle"
+    };
+}
 
 static NSString *MFSmallWindowObjectToken(id object) {
     return object == nil ? @"" :
@@ -538,6 +626,10 @@ static NSDictionary<NSString *, id> *MFSmallWindowSessionDiagnostics(
 - (void)hideActiveWindowAtEdge;
 - (void)enterFullscreen;
 - (void)showStartupCoverForBundleIdentifier:(NSString *)bundleIdentifier;
+- (void)reconcileStartupCoverForBundleIdentifier:(NSString *)bundleIdentifier
+                                  nativeHostSize:(CGSize)nativeHostSize
+                                       presenter:
+        (MFFlymeWindowShellPresenter *)presenter;
 - (void)hideStartupCover;
 - (void)hideStartupCoverAnimated:(BOOL)animated;
 - (void)waitForSurfaceForCoordinator:(MFSmallWindowCoordinator *)coordinator
@@ -683,52 +775,74 @@ static void MFSmallWindowServiceLockStateCallback(
         initWithWindowScene:scene];
     window.frame = bounds;
     window.backgroundColor = UIColor.clearColor;
-    window.windowLevel = UIWindowLevelAlert - 0.5;
+    window.windowLevel = MFSmallWindowStartupRepresentationWindowLevel();
     UIViewController *rootController = [UIViewController new];
     rootController.view.backgroundColor = UIColor.clearColor;
     window.rootViewController = rootController;
     window.passThroughBackgroundView = rootController.view;
 
-    CGFloat shortSide = MIN(bounds.size.width, bounds.size.height);
-    CGFloat longSide = MAX(bounds.size.width, bounds.size.height);
-    CGFloat expectedAspect = shortSide / MAX(longSide, 1.0);
-    CGFloat cardWidth = floor(bounds.size.width *
-        (bounds.size.width < bounds.size.height ? 0.66 : 0.36));
-    CGFloat cardHeight = cardWidth / MAX(expectedAspect, 0.40);
-    CGFloat maximumHeight = bounds.size.height * 0.70;
-    if (cardHeight > maximumHeight) {
-        cardHeight = floor(maximumHeight);
-        cardWidth = floor(cardHeight * expectedAspect);
+    CGSize estimatedNativeHostSize = bounds.size;
+    MFSmallWindowLightweightGeometry geometry =
+        MFSmallWindowStartupGeometry(
+            bundleIdentifier,
+            bounds,
+            window.safeAreaInsets,
+            estimatedNativeHostSize
+        );
+    if (!geometry.valid) {
+        window.hidden = YES;
+        window.rootViewController = nil;
+        self.context.startupRepresentationMetadata = @{
+            @"kind": @"unavailable-invalid-lightweight-geometry",
+            @"bundleIdentifier": bundleIdentifier ?: @"",
+            @"geometry": MFSmallWindowStartupGeometryMetadata(
+                geometry, estimatedNativeHostSize, @"estimated")
+        };
+        return;
     }
     NSDictionary<NSString *, id> *metadata = nil;
     UIView *card = [self.launchRepresentationProvider
         representationViewForBundleIdentifier:bundleIdentifier
                                          frame:CGRectMake(
                                              0.0, 0.0,
-                                             cardWidth, cardHeight)
+                                             geometry.contentSize.width,
+                                             geometry.contentSize.height)
                                       metadata:&metadata];
-    self.context.startupRepresentationMetadata = metadata ?: @{};
+    NSMutableDictionary<NSString *, id> *representationMetadata =
+        [metadata mutableCopy] ?: [NSMutableDictionary dictionary];
+    representationMetadata[@"geometry"] =
+        MFSmallWindowStartupGeometryMetadata(
+            geometry, estimatedNativeHostSize, @"estimated");
+    representationMetadata[@"geometryPreferenceKeys"] = @{
+        @"scale": MFSmallWindowGeometryPreferenceKey(
+            bundleIdentifier, @"Scale"),
+        @"centerXRatio": MFSmallWindowGeometryPreferenceKey(
+            bundleIdentifier, @"CenterXRatio"),
+        @"centerYRatio": MFSmallWindowGeometryPreferenceKey(
+            bundleIdentifier, @"CenterYRatio")
+    };
+    representationMetadata[@"legacyGlobalCenterPreferencesRead"] = @NO;
+    self.context.startupRepresentationMetadata =
+        [representationMetadata copy];
     if (card == nil) {
         window.hidden = YES;
         window.rootViewController = nil;
         return;
     }
     card.userInteractionEnabled = NO;
-    CGFloat centerXRatio = MIN(MAX(
-        MFSmallWindowPreferenceCGFloat(@"SmallWindowCenterXRatio", 0.50),
-        0.0), 1.0);
-    CGFloat centerYRatio = MIN(MAX(
-        MFSmallWindowPreferenceCGFloat(@"SmallWindowCenterYRatio", 0.50),
-        0.0), 1.0);
-    card.center = CGPointMake(bounds.size.width * centerXRatio,
-                              bounds.size.height * centerYRatio);
+    CGRect targetContentFrame = MFSmallWindowCGRectFromGeometryRect(
+        geometry.contentVisualFrame);
+    card.center = CGPointMake(CGRectGetMidX(targetContentFrame),
+                              CGRectGetMidY(targetContentFrame));
     [rootController.view addSubview:card];
     card.alpha = 0.0;
-    card.transform = CGAffineTransformMakeScale(0.94, 0.94);
+    card.transform = CGAffineTransformMakeScale(geometry.scale * 0.94,
+                                                geometry.scale * 0.94);
     window.hidden = NO;
     [UIView animateWithDuration:0.16 animations:^{
         card.alpha = 1.0;
-        card.transform = CGAffineTransformIdentity;
+        card.transform = CGAffineTransformMakeScale(geometry.scale,
+                                                    geometry.scale);
     }];
     self.context.startupCoverWindow = window;
     self.context.startupCoverContentView = card;
@@ -741,6 +855,120 @@ static void MFSmallWindowServiceLockStateCallback(
             [self hideStartupCover];
         }
     });
+}
+
+- (void)reconcileStartupCoverForBundleIdentifier:(NSString *)bundleIdentifier
+                                  nativeHostSize:(CGSize)nativeHostSize
+                                       presenter:
+        (MFFlymeWindowShellPresenter *)presenter {
+    MFPassThroughWindow *window = self.context.startupCoverWindow;
+    UIView *contentView = self.context.startupCoverContentView;
+    if (window == nil || contentView == nil || presenter == nil ||
+        bundleIdentifier.length == 0 || nativeHostSize.width <= 0.0 ||
+        nativeHostSize.height <= 0.0) {
+        return;
+    }
+    MFSmallWindowLightweightGeometry geometry =
+        MFSmallWindowStartupGeometry(
+            bundleIdentifier,
+            window.bounds,
+            window.safeAreaInsets,
+            nativeHostSize
+        );
+    if (!geometry.valid) {
+        return;
+    }
+
+    NSDictionary<NSString *, id> *shell = [presenter diagnosticSnapshot];
+    CGRect actualShellFrame = CGRectFromString(
+        [shell[@"shellFrame"] isKindOfClass:NSString.class] ?
+            shell[@"shellFrame"] : @"");
+    CGRect expectedShellFrame = MFSmallWindowCGRectFromGeometryRect(
+        geometry.shellVisualFrame);
+    double shellFrameDelta = CGRectIsEmpty(actualShellFrame) ? INFINITY :
+        MFSmallWindowGeometryRectMaximumDelta(
+            MFSmallWindowGeometryRectFromCGRect(expectedShellFrame),
+            MFSmallWindowGeometryRectFromCGRect(actualShellFrame)
+        );
+    // The attached presenter is authoritative for this exact transition. Use
+    // its already-staged shell origin as a final bridge if UIKit reported a
+    // different safe-area value between the two sibling windows. Width,
+    // height and scale still come from the shared pure geometry contract.
+    CGRect targetContentFrame = MFSmallWindowCGRectFromGeometryRect(
+        geometry.contentVisualFrame);
+    BOOL usedAttachedShellOrigin = !CGRectIsEmpty(actualShellFrame) &&
+        isfinite(actualShellFrame.origin.x) &&
+        isfinite(actualShellFrame.origin.y);
+    if (usedAttachedShellOrigin) {
+        targetContentFrame.origin = actualShellFrame.origin;
+    }
+    CGRect frameBeforeReconcile = contentView.frame;
+    [contentView.layer removeAllAnimations];
+    [UIView performWithoutAnimation:^{
+        contentView.bounds = CGRectMake(
+            0.0, 0.0,
+            geometry.contentSize.width,
+            geometry.contentSize.height
+        );
+        contentView.center = CGPointMake(CGRectGetMidX(targetContentFrame),
+                                         CGRectGetMidY(targetContentFrame));
+        contentView.transform = CGAffineTransformMakeScale(geometry.scale,
+                                                           geometry.scale);
+        contentView.alpha = 1.0;
+        [contentView setNeedsLayout];
+        [contentView layoutIfNeeded];
+    }];
+
+    double coverFrameDelta = MFSmallWindowGeometryRectMaximumDelta(
+        MFSmallWindowGeometryRectFromCGRect(targetContentFrame),
+        MFSmallWindowGeometryRectFromCGRect(contentView.frame)
+    );
+    double reconciliationDelta = MFSmallWindowGeometryRectMaximumDelta(
+        MFSmallWindowGeometryRectFromCGRect(frameBeforeReconcile),
+        MFSmallWindowGeometryRectFromCGRect(targetContentFrame)
+    );
+    BOOL aligned = isfinite(shellFrameDelta) &&
+        shellFrameDelta <= MFSmallWindowStartupFrameAlignmentTolerance &&
+        coverFrameDelta <= MFSmallWindowStartupFrameAlignmentTolerance;
+    NSDictionary<NSString *, id> *alignment = @{
+        @"targetContentFrame": NSStringFromCGRect(targetContentFrame),
+        @"actualCoverFrame": NSStringFromCGRect(contentView.frame),
+        @"expectedShellFrame": NSStringFromCGRect(expectedShellFrame),
+        @"actualShellFrame": NSStringFromCGRect(actualShellFrame),
+        @"coverFrameDeltaMaxPoints": @(coverFrameDelta),
+        @"shellFrameDeltaMaxPoints": isfinite(shellFrameDelta) ?
+            @(shellFrameDelta) : @(-1.0),
+        @"estimatedToNativeFrameDeltaMaxPoints": @(reconciliationDelta),
+        @"alignmentTolerancePoints": @(
+            MFSmallWindowStartupFrameAlignmentTolerance),
+        @"aligned": @(aligned),
+        @"targetOriginSource": usedAttachedShellOrigin ?
+            @"attached-presenter-shell" : @"shared-geometry",
+        @"reusedExistingRepresentationView": @YES,
+        @"createdSecondCard": @NO
+    };
+    NSMutableDictionary<NSString *, id> *metadata =
+        [self.context.startupRepresentationMetadata mutableCopy] ?:
+            [NSMutableDictionary dictionary];
+    metadata[@"geometry"] = MFSmallWindowStartupGeometryMetadata(
+        geometry, nativeHostSize, @"native-host-reconciled");
+    metadata[@"alignment"] = alignment;
+    self.context.startupRepresentationMetadata = [metadata copy];
+    NSLog(@"[MeiFlow] startup-representation geometry bundle=%@ aligned=%d coverDelta=%.3f shellDelta=%.3f estimatedDelta=%.3f target=%@ shell=%@",
+          bundleIdentifier,
+          aligned,
+          coverFrameDelta,
+          isfinite(shellFrameDelta) ? shellFrameDelta : -1.0,
+          reconciliationDelta,
+          NSStringFromCGRect(targetContentFrame),
+          NSStringFromCGRect(actualShellFrame));
+    [self recordReportEvent:@"startup-representation-geometry-reconciled"
+                    details:@{
+        @"bundleIdentifier": bundleIdentifier,
+        @"geometry": metadata[@"geometry"] ?: @{},
+        @"alignment": alignment
+    }
+                   terminal:NO];
 }
 
 - (void)hideStartupCover {
@@ -766,7 +994,16 @@ static void MFSmallWindowServiceLockStateCallback(
         cleanup();
         return;
     }
-    [UIView animateWithDuration:0.18 animations:^{
+    // The real shell performs its bounded first-layer reveal behind this
+    // representation. Hold the exact matching frame until that animation has
+    // settled, then fade only the representation away. This prevents two
+    // differently-scaled cards from being visible at once without weakening
+    // the stable-surface or SurfaceLease commit gates.
+    [UIView animateWithDuration:0.16
+                          delay:0.24
+                        options:UIViewAnimationOptionBeginFromCurrentState |
+                                UIViewAnimationOptionCurveEaseOut
+                     animations:^{
         contentView.alpha = 0.0;
     } completion:^(__unused BOOL finished) {
         cleanup();
@@ -6048,6 +6285,9 @@ static void MFSmallWindowServiceLockStateCallback(
         NSLog(@"[MeiFlow] small-window stage=host-staged source=%@ host=%@",
               MFSmallWindowRequestSourceName(source),
               NSStringFromClass(hostView.class));
+        [self reconcileStartupCoverForBundleIdentifier:bundleIdentifier
+                                        nativeHostSize:hostView.bounds.size
+                                             presenter:context.presenter];
         if (context.pendingInitialPresentation ==
                 MFSmallWindowInitialPresentationMini) {
             BOOL anchorLeft = context.pendingMiniAnchorSideValid &&

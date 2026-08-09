@@ -9,6 +9,129 @@
 static CFStringRef const MFSmallWindowEnvironmentPreferencesDomain =
     CFSTR("com.xcode.meiflow");
 
+CGFloat MFSmallWindowStablePresentationBaseWindowLevel(void) {
+    // Verified on the target SpringBoard: status bar = 1000,
+    // CoverSheet = 1050, Control Center = 1080. Keep a ten-point gap below
+    // CoverSheet while retaining a visible lead over status/normal App UI.
+    const CGFloat statusBarLead = 20.0;
+    const CGFloat coverSheetLevel = 1050.0;
+    const CGFloat systemOverlayClearance = 10.0;
+    return MIN(UIWindowLevelStatusBar + statusBarLead,
+               coverSheetLevel - systemOverlayClearance);
+}
+
+CGFloat MFSmallWindowStartupRepresentationWindowLevel(void) {
+    return MFSmallWindowStablePresentationBaseWindowLevel() + 0.01;
+}
+
+BOOL MFSystemOverlayOccludesStablePresentations(
+    NSDictionary<NSString *, id> **details
+) {
+    const CGFloat stableBase =
+        MFSmallWindowStablePresentationBaseWindowLevel();
+    if (![NSThread isMainThread]) {
+        if (details != NULL) {
+            *details = @{
+                @"route": @"off-main-fail-closed",
+                @"mainThread": @NO,
+                @"stablePresentationBaseWindowLevel": @(stableBase),
+                @"occluding": @YES
+            };
+        }
+        return YES;
+    }
+
+    UIWindowScene *scene = MFMainSpringBoardWindowScene();
+    if (scene == nil) {
+        if (details != NULL) {
+            *details = @{
+                @"route": @"main-window-scene-unavailable-fail-closed",
+                @"mainThread": @YES,
+                @"sceneAvailable": @NO,
+                @"stablePresentationBaseWindowLevel": @(stableBase),
+                @"recognizedWindowCount": @0,
+                @"visibleWindowCount": @0,
+                @"occludingWindowCount": @0,
+                @"occluding": @YES,
+                @"candidates": @[]
+            };
+        }
+        return YES;
+    }
+    NSArray<NSString *> *verifiedClassNames = @[
+        @"SBCoverSheetWindow",
+        @"SBControlCenterWindow"
+    ];
+    NSMutableArray<NSDictionary<NSString *, id> *> *candidates =
+        [NSMutableArray array];
+    NSUInteger recognizedCount = 0;
+    NSUInteger visibleCount = 0;
+    NSUInteger occludingCount = 0;
+
+    for (UIWindow *window in scene.windows ?: @[]) {
+        NSString *className = NSStringFromClass(window.class) ?: @"";
+        BOOL recognized = [verifiedClassNames containsObject:className];
+        if (!recognized) {
+            for (NSString *verifiedClassName in verifiedClassNames) {
+                Class verifiedClass = NSClassFromString(verifiedClassName);
+                if (verifiedClass != Nil &&
+                    [window isKindOfClass:verifiedClass]) {
+                    recognized = YES;
+                    break;
+                }
+            }
+        }
+        if (!recognized) {
+            continue;
+        }
+
+        recognizedCount += 1;
+        BOOL visible = !window.hidden && window.alpha > 0.01;
+        if (visible) {
+            visibleCount += 1;
+        }
+        BOOL occluding = MFSmallWindowClassifySystemOverlayOcclusion(
+            recognized,
+            window.hidden,
+            window.alpha,
+            window.windowLevel,
+            stableBase
+        );
+        if (occluding) {
+            occludingCount += 1;
+        }
+        if (candidates.count < 8) {
+            [candidates addObject:@{
+                @"class": className,
+                @"token": [NSString stringWithFormat:@"%p", window],
+                @"hidden": @(window.hidden),
+                @"alpha": @(window.alpha),
+                @"windowLevel": @(window.windowLevel),
+                @"frame": NSStringFromCGRect(window.frame),
+                @"occluding": @(occluding)
+            }];
+        }
+    }
+
+    BOOL occluding = occludingCount > 0;
+    if (details != NULL) {
+        *details = @{
+            @"route": occluding
+                ? @"verified-system-overlay-visible"
+                : @"verified-system-overlays-not-occluding",
+            @"mainThread": @YES,
+            @"sceneAvailable": @YES,
+            @"stablePresentationBaseWindowLevel": @(stableBase),
+            @"recognizedWindowCount": @(recognizedCount),
+            @"visibleWindowCount": @(visibleCount),
+            @"occludingWindowCount": @(occludingCount),
+            @"occluding": @(occluding),
+            @"candidates": [candidates copy]
+        };
+    }
+    return occluding;
+}
+
 NSString *MFFrontmostApplicationResolutionStateName(
     MFFrontmostApplicationResolutionState state
 ) {

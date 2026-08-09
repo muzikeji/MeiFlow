@@ -27,12 +27,15 @@ static double centerY(MFSmallWindowInteractionRect rect) {
     return rect.y + rect.height * 0.5;
 }
 
-static void assertFrameInside(MFSmallWindowInteractionRect frame,
-                              MFSmallWindowInteractionRect bounds) {
-    assert(frame.x >= bounds.x - 0.0001);
-    assert(frame.y >= bounds.y - 0.0001);
-    assert(frame.x + frame.width <= bounds.x + bounds.width + 0.0001);
-    assert(frame.y + frame.height <= bounds.y + bounds.height + 0.0001);
+static void assertFrameInset(MFSmallWindowInteractionRect frame,
+                             MFSmallWindowInteractionRect bounds,
+                             double minimumInset) {
+    assert(frame.x >= bounds.x + minimumInset - 0.0001);
+    assert(frame.y >= bounds.y + minimumInset - 0.0001);
+    assert(frame.x + frame.width <=
+           bounds.x + bounds.width - minimumInset + 0.0001);
+    assert(frame.y + frame.height <=
+           bounds.y + bounds.height - minimumInset + 0.0001);
 }
 
 int main(void) {
@@ -233,98 +236,110 @@ int main(void) {
     );
     assertNear(regions.top.width, 0.0);
 
-    // More stays nearest the physical corner while app items occupy one
-    // circular fan. Visual and magnetic hit frames share the safe geometry and
-    // right-side results are exact mirrors.
+    // More is the lowest endpoint of the same continuous Flyme curve as every
+    // quick app. The visuals stay compact, magnetic hit frames keep a physical
+    // safe-edge margin, and right-side results are exact mirrors.
     MFSmallWindowInteractionRect safeBounds = {0.0, 0.0, 393.0, 818.0};
-    MFFlymeLauncherItemLayout leftMoreLayout =
-        MFFlymeLauncherItemLayoutForIndex(
-            screenBounds, safeBounds, true, 0, 5, 44.0, 14.0
-        );
-    MFFlymeLauncherItemLayout rightMoreLayout =
-        MFFlymeLauncherItemLayoutForIndex(
-            screenBounds, safeBounds, false, 0, 5, 44.0, 14.0
-        );
-    assertRect(leftMoreLayout.visualFrame, 36.0, 774.0, 44.0, 44.0);
-    assertRect(rightMoreLayout.visualFrame, 313.0, 774.0, 44.0, 44.0);
-    assertFrameInside(leftMoreLayout.hitFrame, safeBounds);
-    assertFrameInside(rightMoreLayout.hitFrame, safeBounds);
-    assertNear(rightMoreLayout.hitFrame.x,
-        393.0 - leftMoreLayout.hitFrame.x - leftMoreLayout.hitFrame.width);
-
-    double moreRadius = hypot(centerX(leftMoreLayout.visualFrame),
-                              852.0 - centerY(leftMoreLayout.visualFrame));
-    double appRadius = 0.0;
-    double priorAngle = 0.0;
-    for (unsigned long itemIndex = 1; itemIndex < 5; itemIndex += 1) {
+    const double launcherItemExtent = 40.0;
+    const double launcherHitExpansion = 12.0;
+    MFSmallWindowInteractionRect previousLeft = {0};
+    double curveCenterX = 0.0;
+    double curveCenterY = 0.0;
+    double curveRadius = 0.0;
+    double priorSpacing = 0.0;
+    for (unsigned long itemIndex = 0; itemIndex < 7; itemIndex += 1) {
         MFFlymeLauncherItemLayout leftLayout =
             MFFlymeLauncherItemLayoutForIndex(
-                screenBounds, safeBounds, true, itemIndex, 5, 44.0, 14.0
+                screenBounds, safeBounds, true, itemIndex, 7,
+                launcherItemExtent, launcherHitExpansion
             );
         MFFlymeLauncherItemLayout rightLayout =
             MFFlymeLauncherItemLayoutForIndex(
-                screenBounds, safeBounds, false, itemIndex, 5, 44.0, 14.0
+                screenBounds, safeBounds, false, itemIndex, 7,
+                launcherItemExtent, launcherHitExpansion
             );
         MFSmallWindowInteractionRect left = leftLayout.visualFrame;
         MFSmallWindowInteractionRect right = rightLayout.visualFrame;
-        assertFrameInside(left, safeBounds);
-        assertFrameInside(right, safeBounds);
-        assert(left.y + left.height <= 748.0001);
-        assert(right.y + right.height <= 748.0001);
-        assertFrameInside(leftLayout.hitFrame, safeBounds);
-        assertFrameInside(rightLayout.hitFrame, safeBounds);
+        assertFrameInset(left, safeBounds, 12.0);
+        assertFrameInset(right, safeBounds, 12.0);
+        assertFrameInset(leftLayout.hitFrame, safeBounds, 12.0);
+        assertFrameInset(rightLayout.hitFrame, safeBounds, 12.0);
         assertNear(right.x, 393.0 - left.x - left.width);
         assertNear(right.y, left.y);
         assertNear(rightLayout.hitFrame.x,
             393.0 - leftLayout.hitFrame.x - leftLayout.hitFrame.width);
         assertNear(rightLayout.hitFrame.y, leftLayout.hitFrame.y);
-
-        double radius = hypot(centerX(left), 852.0 - centerY(left));
-        if (itemIndex == 1) {
-            appRadius = radius;
-            assert(appRadius > moreRadius);
+        if (itemIndex == 0) {
+            // More is safely inset and is the curve's lowest endpoint.
+            assertRect(left, 42.0, 754.0, 40.0, 40.0);
         } else {
-            assertNear(radius, appRadius);
+            assert(centerX(left) > centerX(previousLeft));
+            assert(centerY(left) < centerY(previousLeft));
+            double spacing = hypot(centerX(left) - centerX(previousLeft),
+                                   centerY(left) - centerY(previousLeft));
+            assert(spacing >= launcherItemExtent + 5.999);
+            assert(spacing <= launcherItemExtent + 6.001);
+            if (itemIndex == 1) {
+                priorSpacing = spacing;
+            } else {
+                assertNear(spacing, priorSpacing);
+            }
         }
-        double angle = atan2(852.0 - centerY(left), centerX(left));
-        assert(angle > priorAngle);
-        priorAngle = angle;
+
+        if (itemIndex == 1) {
+            double x0 = centerX(previousLeft);
+            double y0 = centerY(previousLeft);
+            double x1 = centerX(left);
+            double y1 = centerY(left);
+            curveCenterY = y0;
+            curveCenterX =
+                (x1 * x1 + (y1 - y0) * (y1 - y0) - x0 * x0) /
+                (2.0 * (x1 - x0));
+            curveRadius = hypot(x0 - curveCenterX, y0 - curveCenterY);
+        }
+        if (itemIndex >= 1) {
+            assertNear(hypot(centerX(left) - curveCenterX,
+                             centerY(left) - curveCenterY),
+                       curveRadius);
+        }
+        previousLeft = left;
     }
 
-    // Six quick apps plus More stay above the Home-indicator safe boundary and
-    // retain approximately one icon-width of chord separation.
-    MFSmallWindowInteractionRect previous = {0};
-    appRadius = 0.0;
-    for (unsigned long itemIndex = 1; itemIndex < 7; itemIndex += 1) {
-        MFFlymeLauncherItemLayout layout =
-            MFFlymeLauncherItemLayoutForIndex(
-                screenBounds, safeBounds, true, itemIndex, 7, 44.0, 14.0
-            );
-        assertFrameInside(layout.visualFrame, safeBounds);
-        assertFrameInside(layout.hitFrame, safeBounds);
-        assert(layout.visualFrame.y + layout.visualFrame.height <= 748.0001);
-        double radius = hypot(centerX(layout.visualFrame),
-                              852.0 - centerY(layout.visualFrame));
-        if (itemIndex == 1) {
-            appRadius = radius;
-        } else {
-            assertNear(radius, appRadius);
-            double spacing = hypot(
-                centerX(layout.visualFrame) - centerX(previous),
-                centerY(layout.visualFrame) - centerY(previous)
-            );
-            assert(spacing >= 47.999);
+    // Every catalog size from More-only through the six-app maximum keeps the
+    // same ordered endpoint/curve contract; geometry must not only work for
+    // the maximum-count special case.
+    for (unsigned long itemCount = 1; itemCount <= 7; itemCount += 1) {
+        MFSmallWindowInteractionRect prior = {0};
+        for (unsigned long itemIndex = 0;
+             itemIndex < itemCount;
+             itemIndex += 1) {
+            MFFlymeLauncherItemLayout layout =
+                MFFlymeLauncherItemLayoutForIndex(
+                    screenBounds, safeBounds, true, itemIndex, itemCount,
+                    launcherItemExtent, launcherHitExpansion
+                );
+            assertNear(layout.visualFrame.width, launcherItemExtent);
+            assertFrameInset(layout.visualFrame, safeBounds, 12.0);
+            assertFrameInset(layout.hitFrame, safeBounds, 12.0);
+            if (itemIndex > 0) {
+                assert(centerX(layout.visualFrame) > centerX(prior));
+                assert(centerY(layout.visualFrame) < centerY(prior));
+                assert(hypot(centerX(layout.visualFrame) - centerX(prior),
+                             centerY(layout.visualFrame) - centerY(prior)) >=
+                       launcherItemExtent - 0.0001);
+            }
+            prior = layout.visualFrame;
         }
-        previous = layout.visualFrame;
     }
 
     MFSmallWindowInteractionRect compatibilityFrame =
         MFFlymeLauncherItemFrame(
-            screenBounds, safeBounds, true, 2, 5, 44.0
+            screenBounds, safeBounds, true, 2, 5, launcherItemExtent
         );
     MFFlymeLauncherItemLayout compatibilityLayout =
         MFFlymeLauncherItemLayoutForIndex(
-            screenBounds, safeBounds, true, 2, 5, 44.0, 0.0
+            screenBounds, safeBounds, true, 2, 5,
+            launcherItemExtent, 0.0
         );
     assertRect(compatibilityFrame,
                compatibilityLayout.visualFrame.x,
@@ -332,32 +347,83 @@ int main(void) {
                compatibilityLayout.visualFrame.width,
                compatibilityLayout.visualFrame.height);
 
-    // Compact safe areas compress the common arc radius as a group rather than
-    // allowing later icons to escape or collapsing into a vertical stack.
-    MFSmallWindowInteractionRect compactScreen = {0.0, 0.0, 220.0, 360.0};
-    MFSmallWindowInteractionRect compactSafe = {8.0, 12.0, 204.0, 320.0};
-    double compactRadius = 0.0;
-    for (unsigned long itemIndex = 1; itemIndex < 6; itemIndex += 1) {
-        MFSmallWindowInteractionRect frame = MFFlymeLauncherItemFrame(
-            compactScreen, compactSafe, true, itemIndex, 6, 44.0
-        );
-        assertFrameInside(frame, compactSafe);
-        double radius = hypot(centerX(frame), 360.0 - centerY(frame));
-        if (itemIndex == 1) {
-            compactRadius = radius;
-        } else {
-            assertNear(radius, compactRadius);
+    // A supported compact portrait display keeps all seven centers on one
+    // non-overlapping curve without growing an unbounded fan radius.
+    MFSmallWindowInteractionRect compactScreen = {0.0, 0.0, 320.0, 568.0};
+    MFSmallWindowInteractionRect compactSafe = {8.0, 20.0, 304.0, 514.0};
+    previousLeft = (MFSmallWindowInteractionRect){0};
+    double compactCurveCenterX = 0.0;
+    double compactCurveCenterY = 0.0;
+    double compactCurveRadius = 0.0;
+    for (unsigned long itemIndex = 0; itemIndex < 7; itemIndex += 1) {
+        MFFlymeLauncherItemLayout layout =
+            MFFlymeLauncherItemLayoutForIndex(
+                compactScreen, compactSafe, true, itemIndex, 7,
+                launcherItemExtent, launcherHitExpansion
+            );
+        MFFlymeLauncherItemLayout mirrored =
+            MFFlymeLauncherItemLayoutForIndex(
+                compactScreen, compactSafe, false, itemIndex, 7,
+                launcherItemExtent, launcherHitExpansion
+            );
+        assertFrameInset(layout.visualFrame, compactSafe, 12.0);
+        assertFrameInset(layout.hitFrame, compactSafe, 12.0);
+        assertFrameInset(mirrored.visualFrame, compactSafe, 12.0);
+        assertFrameInset(mirrored.hitFrame, compactSafe, 12.0);
+        assertNear(mirrored.visualFrame.x,
+            compactSafe.x + compactSafe.width -
+                (layout.visualFrame.x - compactSafe.x) -
+                layout.visualFrame.width);
+        assertNear(mirrored.visualFrame.y, layout.visualFrame.y);
+        if (itemIndex > 0) {
+            double spacing = hypot(
+                centerX(layout.visualFrame) - centerX(previousLeft),
+                centerY(layout.visualFrame) - centerY(previousLeft)
+            );
+            assert(spacing >= launcherItemExtent - 0.0001);
+            assert(centerX(layout.visualFrame) > centerX(previousLeft));
+            assert(centerY(layout.visualFrame) < centerY(previousLeft));
         }
+        if (itemIndex == 1) {
+            double x0 = centerX(previousLeft);
+            double y0 = centerY(previousLeft);
+            double x1 = centerX(layout.visualFrame);
+            double y1 = centerY(layout.visualFrame);
+            compactCurveCenterY = y0;
+            compactCurveCenterX =
+                (x1 * x1 + (y1 - y0) * (y1 - y0) - x0 * x0) /
+                (2.0 * (x1 - x0));
+            compactCurveRadius = hypot(x0 - compactCurveCenterX,
+                                       y0 - compactCurveCenterY);
+        }
+        if (itemIndex >= 1) {
+            assertNear(hypot(centerX(layout.visualFrame) -
+                                 compactCurveCenterX,
+                             centerY(layout.visualFrame) -
+                                 compactCurveCenterY),
+                       compactCurveRadius);
+        }
+        previousLeft = layout.visualFrame;
     }
+
+    // A single More item uses the same safely inset curve endpoint.
+    MFFlymeLauncherItemLayout singleMoreLayout =
+        MFFlymeLauncherItemLayoutForIndex(
+            screenBounds, safeBounds, true, 0, 1,
+            launcherItemExtent, launcherHitExpansion
+        );
+    assertRect(singleMoreLayout.visualFrame, 42.0, 754.0, 40.0, 40.0);
+    assertFrameInset(singleMoreLayout.hitFrame, safeBounds, 12.0);
 
     MFSmallWindowInteractionRect invalidLauncherFrame =
         MFFlymeLauncherItemFrame(
-            screenBounds, safeBounds, true, 5, 5, 44.0
+            screenBounds, safeBounds, true, 5, 5, launcherItemExtent
         );
     assertRect(invalidLauncherFrame, 0.0, 0.0, 0.0, 0.0);
     MFFlymeLauncherItemLayout invalidLauncherLayout =
         MFFlymeLauncherItemLayoutForIndex(
-            screenBounds, safeBounds, true, 0, 1, 44.0, -1.0
+            screenBounds, safeBounds, true, 0, 1,
+            launcherItemExtent, -1.0
         );
     assertRect(invalidLauncherLayout.visualFrame,
                0.0, 0.0, 0.0, 0.0);

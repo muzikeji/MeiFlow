@@ -91,6 +91,21 @@ MFSmallWindowClassifyOwnerResolution(
     return MFSmallWindowOwnerResolutionDispositionReject;
 }
 
+// Pure policy used by the system-global Mini recognizer. System overlays are
+// occluding only when a verified overlay window is actually visible above the
+// MeiFlow stable-presentation layer. Occlusion never changes presentation
+// state; it only rejects a new Mini touch while the overlay is present.
+NS_INLINE BOOL MFSmallWindowClassifySystemOverlayOcclusion(
+    BOOL recognizedSystemOverlay,
+    BOOL hidden,
+    CGFloat alpha,
+    CGFloat windowLevel,
+    CGFloat stablePresentationBaseWindowLevel
+) {
+    return recognizedSystemOverlay && !hidden && alpha > 0.01 &&
+        windowLevel > stablePresentationBaseWindowLevel;
+}
+
 FOUNDATION_EXPORT NSString *MFFrontmostApplicationResolutionStateName(
     MFFrontmostApplicationResolutionState state
 );
@@ -102,6 +117,18 @@ FOUNDATION_EXPORT NSString *MFApplicationSceneHandlesResolutionStateName(
 );
 
 FOUNDATION_EXPORT UIWindowScene * _Nullable MFMainSpringBoardWindowScene(void);
+// Stable MeiFlow presentation windows remain above ordinary Apps/status UI,
+// but below the verified CoverSheet and Control Center window levels.
+FOUNDATION_EXPORT CGFloat MFSmallWindowStablePresentationBaseWindowLevel(void);
+// Cold-start artwork sits immediately above its Interactive shell during the
+// crossfade, while remaining below Mounted and system overlay windows.
+FOUNDATION_EXPORT CGFloat MFSmallWindowStartupRepresentationWindowLevel(void);
+// Read-only live probe for the two system overlay window classes verified on
+// the target SpringBoard. It does not mutate Coordinator, Registry, geometry,
+// or input publication state.
+FOUNDATION_EXPORT BOOL MFSystemOverlayOccludesStablePresentations(
+    NSDictionary<NSString *, id> * _Nullable * _Nullable details
+);
 FOUNDATION_EXPORT void MFSmallWindowSynchronizePreferences(void);
 FOUNDATION_EXPORT BOOL MFSmallWindowPreferenceBool(NSString *key,
                                                    BOOL defaultValue);

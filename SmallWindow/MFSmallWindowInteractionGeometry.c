@@ -252,12 +252,6 @@ static MFSmallWindowInteractionRect MFInteractionRectIntersection(
     return result;
 }
 
-static double MFInteractionClamp(double value,
-                                 double minimum,
-                                 double maximum) {
-    return fmin(fmax(value, minimum), maximum);
-}
-
 static bool MFInteractionRectIsFiniteAndPositive(
     MFSmallWindowInteractionRect rect
 ) {
@@ -296,83 +290,85 @@ MFFlymeLauncherItemLayout MFFlymeLauncherItemLayoutForIndex(
     }
 
     const double halfExtent = itemExtent * 0.5;
-    const double screenMinimumX = screenBounds.x;
-    const double screenMaximumX = screenBounds.x + screenBounds.width;
-    const double screenMaximumY = screenBounds.y + screenBounds.height;
-    const double minimumCenterX = usableBounds.x + halfExtent;
+    const double physicalSafeMargin = 12.0;
+    const double horizontalEndpointInset = 18.0;
+    const double centerInset = halfExtent + hitExpansion +
+        physicalSafeMargin;
+    const double minimumCenterX = usableBounds.x + centerInset;
     const double maximumCenterX = usableBounds.x + usableBounds.width -
-        halfExtent;
-    const double minimumCenterY = usableBounds.y + halfExtent;
+        centerInset;
+    const double minimumCenterY = usableBounds.y + centerInset;
     const double maximumCenterY = usableBounds.y + usableBounds.height -
-        halfExtent;
-
-    double centerX = leftSide
-        ? screenMinimumX + 58.0 : screenMaximumX - 58.0;
-    double centerY = maximumCenterY;
-    if (itemIndex > 0) {
-        const unsigned long appCount = itemCount - 1;
-        const unsigned long appIndex = itemIndex - 1;
-
-        // Flyme's corner launcher is a fan, not a diagonal stack. Keep all app
-        // centers on one circular arc around the physical corner. More items
-        // widen the arc while preserving roughly one icon-width of chord
-        // spacing. The lower endpoint remains above the safe bottom boundary,
-        // so neither visuals nor magnetic hit frames consume the Home-indicator
-        // core.
-        double startDegrees = appCount <= 1 ? 48.0 : 36.0;
-        double endDegrees = appCount <= 1 ? 48.0 : 82.0;
-        double stepDegrees = appCount > 1
-            ? (endDegrees - startDegrees) / (double)(appCount - 1)
-            : 0.0;
-        double angleRadians = (startDegrees +
-            stepDegrees * (double)appIndex) * M_PI / 180.0;
-        double minimumChord = itemExtent + 4.0;
-        double desiredRadius = 156.0;
-        if (appCount > 1) {
-            double halfStep = stepDegrees * 0.5 * M_PI / 180.0;
-            double divisor = 2.0 * sin(halfStep);
-            if (divisor > 0.0) {
-                desiredRadius = fmax(desiredRadius,
-                                     minimumChord / divisor);
-            }
-        }
-
-        double startRadians = startDegrees * M_PI / 180.0;
-        double endRadians = endDegrees * M_PI / 180.0;
-        double inwardCapacity = leftSide
-            ? maximumCenterX - screenMinimumX
-            : screenMaximumX - minimumCenterX;
-        double upwardCapacity = screenMaximumY - minimumCenterY;
-        double maximumRadius = fmax(0.0, fmin(
-            inwardCapacity / fmax(cos(startRadians), 0.0001),
-            upwardCapacity / fmax(sin(endRadians), 0.0001)
-        ));
-        // Keep quick applications above the iOS Dock band. The More control is
-        // intentionally the sole near-corner item; application icons begin one
-        // icon plus a compact gutter above the safe-area bottom. This mirrors
-        // Flyme's hierarchy without placing selectable apps over the Home
-        // indicator/Dock content.
-        double quickAppBottomReserve = itemExtent + 26.0;
-        double maximumQuickAppCenterY = fmax(
-            minimumCenterY,
-            maximumCenterY - quickAppBottomReserve
-        );
-        double requiredBottomClearance =
-            screenMaximumY - maximumQuickAppCenterY;
-        double minimumSafeRadius = requiredBottomClearance /
-            fmax(sin(startRadians), 0.0001);
-        double radius = fmin(fmax(desiredRadius, minimumSafeRadius),
-                             maximumRadius);
-        double horizontalOffset = cos(angleRadians) * radius;
-        double verticalOffset = sin(angleRadians) * radius;
-        centerX = leftSide
-            ? screenMinimumX + horizontalOffset
-            : screenMaximumX - horizontalOffset;
-        centerY = screenMaximumY - verticalOffset;
+        centerInset;
+    if (minimumCenterX > maximumCenterX ||
+        minimumCenterY > maximumCenterY) {
+        return empty;
     }
 
-    centerX = MFInteractionClamp(centerX, minimumCenterX, maximumCenterX);
-    centerY = MFInteractionClamp(centerY, minimumCenterY, maximumCenterY);
+    // The lower endpoint sits inward from the physical corner. More is item
+    // zero on this curve, not a separately positioned corner control.
+    const double leftEndpointX = fmin(
+        minimumCenterX + horizontalEndpointInset,
+        maximumCenterX
+    );
+    const double endpointY = maximumCenterY;
+    const double desiredRadius = 188.0;
+    const double maximumRadius = 320.0;
+    const double desiredChord = itemExtent + 6.0;
+    const double minimumChord = itemExtent;
+    const unsigned long intervalCount = itemCount - 1;
+
+    double selectedRadius = 0.0;
+    double selectedAngleStep = 0.0;
+    bool foundCurve = intervalCount == 0;
+    if (foundCurve) {
+        selectedRadius = desiredRadius;
+    } else {
+        // Search only a bounded radius/chord envelope. This lets compact
+        // portrait screens tighten the curve as a group without allowing item
+        // count to grow the radius without limit or collapse icons together.
+        for (unsigned int chordStep = 0;
+             chordStep <= 12 && !foundCurve;
+             chordStep += 1) {
+            double chord = fmax(minimumChord,
+                desiredChord - (double)chordStep * 0.5);
+            for (unsigned int radiusStep = 0;
+                 radiusStep <= 132;
+                 radiusStep += 1) {
+                double radius = desiredRadius + (double)radiusStep;
+                if (radius > maximumRadius || chord > radius * 2.0) {
+                    continue;
+                }
+                double angleStep = 2.0 * asin(chord / (radius * 2.0));
+                double totalAngle = angleStep * (double)intervalCount;
+                if (totalAngle > M_PI * 0.5 + 0.000001) {
+                    continue;
+                }
+                double inwardExtent = radius * (1.0 - cos(totalAngle));
+                double upwardExtent = radius * sin(totalAngle);
+                if (leftEndpointX + inwardExtent <=
+                        maximumCenterX + 0.000001 &&
+                    endpointY - upwardExtent >=
+                        minimumCenterY - 0.000001) {
+                    selectedRadius = radius;
+                    selectedAngleStep = angleStep;
+                    foundCurve = true;
+                    break;
+                }
+            }
+        }
+    }
+    if (!foundCurve) {
+        return empty;
+    }
+
+    double angle = selectedAngleStep * (double)itemIndex;
+    double inwardOffset = selectedRadius * (1.0 - cos(angle));
+    double leftCenterX = leftEndpointX + inwardOffset;
+    double centerX = leftSide ? leftCenterX :
+        usableBounds.x + usableBounds.width -
+            (leftCenterX - usableBounds.x);
+    double centerY = endpointY - selectedRadius * sin(angle);
     MFSmallWindowInteractionRect visualFrame = {
         centerX - halfExtent,
         centerY - halfExtent,

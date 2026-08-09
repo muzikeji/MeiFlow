@@ -142,10 +142,10 @@ MFSmallWindowInteractionRegions MFSmallWindowInteractionRegionsForVisualFrame(
 );
 
 // Returns the visual and hit-test frames for one item in the portrait Flyme
-// launcher. Item zero is the near-corner "more" affordance. Remaining items
-// occupy one circular fan around the physical corner; left/right layouts are
-// exact mirrors. The hit frame is derived from, and clipped with, the same
-// safe layout geometry as the visual frame.
+// launcher. Item zero is the lowest "more" endpoint; every subsequent quick
+// app continues along the same circular curve with one compact chord spacing.
+// Left/right layouts are exact mirrors. Visuals and expanded hit frames share
+// a physical safe-edge margin instead of consuming the display corner.
 MFFlymeLauncherItemLayout MFFlymeLauncherItemLayoutForIndex(
     MFSmallWindowInteractionRect screenBounds,
     MFSmallWindowInteractionRect safeBounds,
