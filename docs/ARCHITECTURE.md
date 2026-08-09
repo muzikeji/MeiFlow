@@ -16,7 +16,8 @@
 Flyme 5.0 的可操作形态。
 
 主小窗顶部整条移动、左右底角对角等比缩放、底部白条上推进入左右 Mini、下拉把同一
-Scene 交给 Workspace 全屏。Mini 保持实时画面但完全屏蔽 App 输入，只支持单击成为主窗、
+Scene 交给 Workspace 全屏；中央白条双击执行 keepalive close。窗外点击穿透给下层
+Home/App，不关闭主小窗。Mini 保持实时画面但完全屏蔽 App 输入，只支持单击成为主窗、
 跨中线换边、向外 EdgeHidden 和上推 keepalive close；没有双击全屏和自由停放。
 EdgeHidden 只恢复 Mini。
 
@@ -37,9 +38,15 @@ mode/input contract、Registry role 与 SurfaceLease owner/phase 必须在同一
 sticky intent；迟到回调受 generation/mode 门保护。任一层失配就回滚，不能证明回滚则
 fail-closed，禁止伪 Mini、半交换和提前释放输入。
 
-竖屏 Launcher 保持左右镜像的真实圆弧一笔选择并与 App Catalog 共用数据源。通知下拉
+竖屏 Launcher 保持左右镜像的真实圆弧一笔选择并与 App Catalog 共用数据源：右底角
+More 位于近左低位并向右上展开，左底角精确镜像。通知下拉
 合同保留但暂不开发；横屏 0.8.3 仍不处理。`MFFullscreenShrinkGestureGeometry` 只是默认关闭
 的诊断几何，尚未接生产系统手势与完整 owner 事务，不能宣称全屏缩 Mini 已闭合。
+
+通知中心、控制中心、真实锁屏和 AppSwitcher 都只遮挡视觉并接管输入，不得写
+Coordinator/Registry/SurfaceLease/几何。SpringBoard 的 Switcher ZStack band 不是
+`UIWindowLevel`；AppSwitcher 出现时从可见 `SBMainSwitcherWindow` 读取真实 `windowLevel`，
+临时下压稳定小窗层级，退出后恢复默认层级。
 
 以上是 0.8.3 / schema 68 源码目标，必须以真机报告、统一日志和同步录屏验收。
 

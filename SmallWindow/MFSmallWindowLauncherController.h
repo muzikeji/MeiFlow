@@ -118,8 +118,9 @@ static inline double MFSmallWindowLauncherWindowLevelOffsetForState(
         MFSmallWindowLauncherWindowLevelStateInteractionBlocked) != 0;
     BOOL interactionVisible = (state & interactiveStates) != 0;
     // Relative topology: baseline -1.0 < Interactive 0.0 < startup 0.01 <
-    // Mounted 0.02 < temporary launcher interaction 0.04. The shared base is
-    // 0.10 below the verified Switcher floor, so 0.04 stays system-safe.
+    // Mounted 0.02 < temporary launcher interaction 0.04. While AppSwitcher
+    // is visible, the shared base is derived from its live UIWindow level so
+    // even the temporary launcher tier remains strictly below that window.
     return !blocked && interactionVisible ? 0.04 : -1.0;
 }
 

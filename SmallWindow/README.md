@@ -83,12 +83,15 @@ EdgeHidden 点击或向内拖只恢复 Mini。
 
 - Interactive 顶边：移动；
 - Interactive 左/右底角：以对侧上角为锚点等比缩放；
-- Interactive 白条：上推按落点决定左/右 Mini，下拉全屏；
-- Interactive 窗外：消费首次触摸并 keepalive close；
-- Mini：实时画面 + 全面输入屏蔽；tap/pan 均由 Shell 接管；
+- Interactive 白条：上推按落点决定左/右 Mini，下拉全屏；中央白条双击执行
+  keepalive close；
+- Interactive 窗外：触摸穿透给下层 Home/App，不关闭主小窗；
+- Mini：实时画面 + 全面输入屏蔽；tap/pan 由唯一 system-global input owner 接管；
 - EdgeHidden：App 内容完全隐藏，只保留独立边缘胶囊；
 - 通知中心、控制中心、Switcher 与 LockScreen 只由系统层遮挡并接管输入，不产生新的
-  presentation 或 surface freeze。
+  presentation 或 surface freeze，也不写 Registry/Coordinator/几何。Switcher 可见时读取
+  `SBMainSwitcherWindow.windowLevel` 并只临时下压稳定窗层级；系统的 ZStack band 不是
+  `UIWindowLevel`，不得混用。
 
 ### 4.1 0.8.3 硬边界
 
@@ -102,7 +105,8 @@ EdgeHidden 点击或向内拖只恢复 Mini。
 
 ## 5. 入口边界
 
-- 本轮只验收竖屏左右底角真实圆弧一笔 Launcher；
+- 本轮只验收竖屏左右底角真实圆弧一笔 Launcher；右底角的 `…` 位于近左低位，
+  图标沿弧线向右上展开，左底角为精确镜像；
 - `…` 和设置页共用 App Catalog，当前至少支持微信、抖音和 QQ；
 - 通知下拉产品方向保留，但本轮未接通；
 - 横屏小熊猫合同保留，0.8.3 本轮仍不处理，不能列为本轮已完成。
@@ -119,7 +123,8 @@ EdgeHidden 点击或向内拖只恢复 Mini。
 ## 7. schema 68 真机门
 
 1. 竖屏底角在 Home 和普通 App 全屏均可一笔选择，且无 Safe Mode；
-2. 主小窗移动、双底角缩放、白条左右 Mini、下拉全屏、窗外关闭全部成立；
+2. 主小窗移动、双底角缩放、白条左右 Mini、下拉全屏、白条双击关闭全部成立，
+   窗外点击穿透且不关闭；
 3. Mini 实时不可操作，单击/换边/EdgeHidden/上推关闭成立，无双击全屏；
 4. A/B 原子交换和四种新 App admission 结果一致；
 5. 主小窗全屏后 Mounted 保持可见；

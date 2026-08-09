@@ -91,6 +91,9 @@ getter-success-nil/unavailable 三态分类，精确 ABI、无异常 `nil` 还�
 大小、弧形半径、iOS 命中扩展和 assertion 仍是 MeiFlow 的实现参数，必须真机校准，
 不能冒充魅族公开的内部常量。
 
+当前方向合同已由对照图冻结：右底角 More 在近左低位、快捷 App 向右上展开；左底角
+为精确镜像，More 在近右低位、快捷 App 向左上展开。
+
 ## 四、横屏 Launcher 映射
 
 MeiFlow 将入口按方向完全互斥：
@@ -108,6 +111,10 @@ MeiFlow 将入口按方向完全互斥：
 这是 MeiFlow 的产品组合，不伪装成魅族官方“小窗 5.0 横屏必须使用熊猫球”的结论。
 
 ## 五、Flyme 12.4 小窗模式 5.0 展示状态映射
+
+本节只保留 Flyme 来源资料本身的状态名与动作证据，不是 MeiFlow 当前运行状态机。
+MeiFlow 已将 Lightweight/Freeform 合并为唯一 Interactive，并以中央白条双击关闭、窗外
+点击穿透取代下述来源资料中的窗外关闭动作；当前产品裁决只看交互合同。
 
 ### 1. Lightweight
 

@@ -115,9 +115,10 @@ mountedRecord:     0..1  // Mini 或 EdgeHidden
 
 - 顶部整条命中层移动窗口；
 - 左/右底角命中层做对角等比缩放；
-- 底部中央白条只识别垂直状态动作：上推 Mini、下拉 full；
+- 底部中央白条识别垂直状态动作与关闭动作：上推 Mini、下拉 full、双击 keepalive close；
 - 上推的最终横向位置决定左/右 Mini；
-- 窗外首次触摸由遮罩消费并发起 keepalive close。
+- 中央白条的双击手势发起 keepalive close，且与白条纵向 pan 仲裁；
+- 窗外触摸由穿透根视图交给下层 Home/App，不发起 close。
 
 ### Mini
 
@@ -182,6 +183,8 @@ generation/mode 门，迟到回调不能更改后续状态。
 
 - 竖屏底角使用 `_UISystemGestureManager` + main-display identity 注册一个全局 recognizer；
 - touch-down 锁存主显示坐标和左右侧；显示/磁吸/提交共用圆弧 geometry；
+- 右底角 geometry 从近左低位的 More 向右上展开；左底角由同一函数精确镜像，
+  从近右低位向左上展开；
 - Launcher 只在底角起点取得竞争权，取消/结束/reset/dealloc 对称释放 assertion；
 - AppPicker 与遮罩打开时由其独占输入；
 - Shell 的移动/缩放/白条/Mini 盾按局部区域仲裁，不能靠透明全屏窗口吞 App 输入；
@@ -190,10 +193,14 @@ generation/mode 门，迟到回调不能更改后续状态。
 
 ## 8. 系统遮挡与多任务
 
-系统窗口层级统一位于所有 MeiFlow 稳定层之上：通知中心、控制中心、Switcher 与 LockScreen
-出现时由系统自然遮挡并接管输入，不写 Coordinator/Registry/SurfaceLease/几何，也不 detach、
-freeze 或重建 hosted Scene。系统层消失后，同一 floating shell 在原状态原位置直接显现。
-点击任务卡造成 Workspace 权威接管、或系统真正销毁任务，才进入已有 owner/terminal 事务。
+通知中心、控制中心、Switcher 与 LockScreen 出现时由系统遮挡并接管输入，不写
+Coordinator/Registry/SurfaceLease/几何，也不 detach、freeze 或重建 hosted Scene。NC/CC/Lock
+使用已验证的系统遮挡门；Switcher 不允许把 SpringBoard 的 ZStack band 数值当成
+`UIWindowLevel`。Service 只识别可见的 `SBMainSwitcherWindow`，读取其当次真实 `windowLevel`，
+临时把稳定小窗基线下压并重算 Presenter 层级，Switcher 隐藏后恢复默认基线。整个过程只改
+视觉 z-order，不创建 presentation 或“恢复”事务。系统层消失后，同一 floating shell 在原状态
+原位置直接显现。点击任务卡造成 Workspace 权威接管、或系统真正销毁任务，才进入已有
+owner/terminal 事务。
 
 ## 9. 诊断与验收边界
 

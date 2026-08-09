@@ -55,6 +55,13 @@ static CGFloat MFClamp(CGFloat value, CGFloat minimum, CGFloat maximum) {
     return MIN(MAX(value, minimum), maximum);
 }
 
+static BOOL MFGestureRecognizerIsInActiveTransition(
+    UIGestureRecognizer *gesture
+) {
+    return gesture.state == UIGestureRecognizerStateBegan ||
+        gesture.state == UIGestureRecognizerStateChanged;
+}
+
 @interface MFFlymeShellRootController : UIViewController
 
 @property (nonatomic, copy, nullable) void (^sizeTransitionHandler)(CGSize size);
@@ -333,9 +340,8 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 @property (nonatomic, strong, nullable) UIView *shellView;
 @property (nonatomic, strong, nullable) UIView *contentCardView;
 @property (nonatomic, strong, nullable) UIView *bottomIndicatorView;
-@property (nonatomic, strong, nullable) UIView *backgroundDismissView;
 @property (nonatomic, strong, nullable) UITapGestureRecognizer
-    *backgroundDismissTapGesture;
+    *bottomIndicatorDoubleTapGesture;
 @property (nonatomic, strong, nullable) UIView *topInteractionView;
 @property (nonatomic, strong, nullable) UIView *bottomInteractionView;
 @property (nonatomic, strong, nullable) UIView *bottomLeftResizeInteractionView;
@@ -386,6 +392,9 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 @property (nonatomic, assign) BOOL miniSystemInputFailClosed;
 
 - (CGPoint)compactCenterForLeft:(BOOL)left;
+- (CGRect)bottomIndicatorDoubleTapHitFrame;
+- (BOOL)lightweightPanTransitionActive;
+- (void)handleBottomIndicatorDoubleTap:(UITapGestureRecognizer *)gesture;
 - (void)handleBottomCornerResize:(UIPanGestureRecognizer *)gesture;
 - (void)applyWindowLevelForCurrentPresentationRole;
 - (void)updateCompactInputControlFrame;
@@ -525,16 +534,26 @@ static NSString *MFFlymeGeometryPreferenceKey(
         edgeCapsuleOwnsCenterHit = hitView == self.edgeHiddenControl ||
             [hitView isDescendantOfView:self.edgeHiddenControl];
     }
-    BOOL outsideDismissTapArmed =
-        self.backgroundDismissTapGesture != nil &&
-        self.backgroundDismissTapGesture.enabled &&
-        self.backgroundDismissTapGesture.view == self.backgroundDismissView;
-    BOOL outsideDismissVisible = self.backgroundDismissView != nil &&
-        !self.backgroundDismissView.hidden &&
-        self.backgroundDismissView.userInteractionEnabled;
-    BOOL outsideDismissOwnsHit = NO;
-    if (outsideDismissVisible && self.overlayWindow != nil &&
-        self.shellView != nil) {
+    BOOL bottomIndicatorDoubleTapArmed =
+        self.bottomIndicatorDoubleTapGesture != nil &&
+        self.bottomIndicatorDoubleTapGesture.enabled &&
+        self.bottomIndicatorDoubleTapGesture.view ==
+            self.overlayWindow.rootViewController.view &&
+        self.bottomIndicatorDoubleTapGesture.numberOfTapsRequired == 2 &&
+        self.bottomIndicatorDoubleTapGesture.numberOfTouchesRequired == 1;
+    CGRect bottomIndicatorDoubleTapHitFrame =
+        [self bottomIndicatorDoubleTapHitFrame];
+    CGRect contentVisualFrame = self.contentCardView == nil ? CGRectNull :
+        [self.contentCardView convertRect:self.contentCardView.bounds
+                                   toView:self.overlayWindow];
+    BOOL bottomIndicatorDoubleTapStaysBelowContent =
+        !CGRectIsNull(bottomIndicatorDoubleTapHitFrame) &&
+        !CGRectIsEmpty(bottomIndicatorDoubleTapHitFrame) &&
+        !CGRectIsNull(contentVisualFrame) &&
+        CGRectGetMinY(bottomIndicatorDoubleTapHitFrame) >=
+            CGRectGetMaxY(contentVisualFrame) - 0.5;
+    BOOL outsideTouchPassesThrough = NO;
+    if (self.overlayWindow != nil && self.shellView != nil) {
         CGRect bounds = self.overlayWindow.bounds;
         CGFloat minX = CGRectGetMinX(bounds) + 2.0;
         CGFloat midX = CGRectGetMidX(bounds);
@@ -552,20 +571,23 @@ static NSString *MFFlymeGeometryPreferenceKey(
             [NSValue valueWithCGPoint:CGPointMake(midX, maxY)],
             [NSValue valueWithCGPoint:CGPointMake(maxX, maxY)]
         ];
+        NSUInteger outsideCandidateCount = 0;
+        outsideTouchPassesThrough = YES;
         for (NSValue *candidateValue in candidates) {
             CGPoint candidate = candidateValue.CGPointValue;
             if (CGRectContainsPoint(self.shellView.frame, candidate)) {
                 continue;
             }
+            outsideCandidateCount += 1;
             UIView *hitView = [self.overlayWindow hitTest:candidate
                                                  withEvent:nil];
-            if (hitView == self.backgroundDismissView ||
-                [hitView isDescendantOfView:
-                    self.backgroundDismissView]) {
-                outsideDismissOwnsHit = YES;
+            if (hitView != nil) {
+                outsideTouchPassesThrough = NO;
                 break;
             }
         }
+        outsideTouchPassesThrough = outsideTouchPassesThrough &&
+            outsideCandidateCount > 0;
     }
     BOOL windowsNeverMadeKey = !self.overlayWindow.isKeyWindow;
     switch (contract) {
@@ -577,8 +599,9 @@ static NSString *MFFlymeGeometryPreferenceKey(
             return self.hostRevealed && hostInteractionEnabled &&
                 self.shellView.userInteractionEnabled &&
                 self.miniSystemTargetIdentity.length == 0 &&
-                outsideDismissVisible && outsideDismissTapArmed &&
-                outsideDismissOwnsHit &&
+                bottomIndicatorDoubleTapArmed &&
+                bottomIndicatorDoubleTapStaysBelowContent &&
+                outsideTouchPassesThrough &&
                 windowsNeverMadeKey;
         case MFFlymeWindowInputContractMiniShield:
             return !hostInteractionEnabled &&
@@ -597,7 +620,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
             return !hostInteractionEnabled &&
                 self.miniSystemTargetIdentity.length == 0 &&
                 !self.shellView.userInteractionEnabled &&
-                self.backgroundDismissView.hidden && windowsNeverMadeKey;
+                outsideTouchPassesThrough && windowsNeverMadeKey;
     }
     return NO;
 }
@@ -853,6 +876,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
     self.bottomLeftResizeInteractionView.hidden = YES;
     self.bottomRightResizeInteractionView.hidden = YES;
     self.bottomActionGesture.enabled = !hidden;
+    self.bottomIndicatorDoubleTapGesture.enabled = !hidden;
     self.topDragGesture.enabled = !hidden;
     self.bottomLeftResizeGesture.enabled = !hidden;
     self.bottomRightResizeGesture.enabled = !hidden;
@@ -899,18 +923,9 @@ static NSString *MFFlymeGeometryPreferenceKey(
     );
 }
 
-- (void)updateOutsideDismissAvailability {
-    BOOL available = self.hostRevealed &&
-        !self.compact && !self.edgeHidden && !self.clientSurfaceFrozen;
-    self.backgroundDismissView.hidden = !available;
-    self.backgroundDismissView.userInteractionEnabled = available;
-    self.backgroundDismissTapGesture.enabled = available;
-}
-
 - (void)updateInteractionRegions {
     if (self.overlayWindow == nil || self.shellView == nil) {
         [self setPrimaryInteractionRegionsHidden:YES];
-        [self updateOutsideDismissAvailability];
         [self updateInputOwnership];
         return;
     }
@@ -923,7 +938,6 @@ static NSString *MFFlymeGeometryPreferenceKey(
     if (self.edgeHidden) {
         [self updateEdgeHiddenControlFrame];
     }
-    [self updateOutsideDismissAvailability];
     [self updateInputOwnership];
     if (hidden) {
         return;
@@ -1049,24 +1063,6 @@ static NSString *MFFlymeGeometryPreferenceKey(
     window.rootViewController = rootController;
     window.passThroughBackgroundView = rootController.view;
 
-    UIView *backgroundDismissView = [[UIView alloc]
-        initWithFrame:rootController.view.bounds];
-    backgroundDismissView.autoresizingMask =
-        UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    backgroundDismissView.backgroundColor = UIColor.clearColor;
-    backgroundDismissView.hidden = YES;
-    backgroundDismissView.userInteractionEnabled = NO;
-    UITapGestureRecognizer *backgroundDismissTapGesture =
-        [[UITapGestureRecognizer alloc]
-            initWithTarget:self action:@selector(backgroundDismissTapped:)];
-    backgroundDismissTapGesture.cancelsTouchesInView = YES;
-    backgroundDismissTapGesture.numberOfTapsRequired = 1;
-    backgroundDismissTapGesture.numberOfTouchesRequired = 1;
-    backgroundDismissTapGesture.enabled = NO;
-    [backgroundDismissView
-        addGestureRecognizer:backgroundDismissTapGesture];
-    [rootController.view addSubview:backgroundDismissView];
-
     NSString *geometryBundleIdentifier = request.bundleIdentifier ?: @"";
     NSString *scaleKey = MFFlymeGeometryPreferenceKey(
         geometryBundleIdentifier, @"Scale");
@@ -1162,6 +1158,20 @@ static NSString *MFFlymeGeometryPreferenceKey(
     bottomPan.delegate = self;
     bottomPan.cancelsTouchesInView = YES;
 
+    UITapGestureRecognizer *bottomIndicatorDoubleTap =
+        [[UITapGestureRecognizer alloc]
+            initWithTarget:self
+                    action:@selector(handleBottomIndicatorDoubleTap:)];
+    bottomIndicatorDoubleTap.delegate = self;
+    bottomIndicatorDoubleTap.cancelsTouchesInView = YES;
+    bottomIndicatorDoubleTap.delaysTouchesEnded = YES;
+    bottomIndicatorDoubleTap.numberOfTapsRequired = 2;
+    bottomIndicatorDoubleTap.numberOfTouchesRequired = 1;
+    bottomIndicatorDoubleTap.enabled = NO;
+    // A drag owns the same central white-bar region.  Requiring that pan to
+    // fail prevents the second tap from racing an up/down mode transition.
+    [bottomIndicatorDoubleTap requireGestureRecognizerToFail:bottomPan];
+
     UIPanGestureRecognizer *bottomLeftResizePan =
         [[UIPanGestureRecognizer alloc]
             initWithTarget:self action:@selector(handleBottomCornerResize:)];
@@ -1191,6 +1201,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
     bottomInteractionView.userInteractionEnabled = NO;
     [rootController.view addGestureRecognizer:topPan];
     [rootController.view addGestureRecognizer:bottomPan];
+    [rootController.view addGestureRecognizer:bottomIndicatorDoubleTap];
     [rootController.view addGestureRecognizer:bottomLeftResizePan];
     [rootController.view addGestureRecognizer:bottomRightResizePan];
 
@@ -1238,8 +1249,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
     self.shellView = shell;
     self.contentCardView = contentCard;
     self.bottomIndicatorView = bottomIndicator;
-    self.backgroundDismissView = backgroundDismissView;
-    self.backgroundDismissTapGesture = backgroundDismissTapGesture;
+    self.bottomIndicatorDoubleTapGesture = bottomIndicatorDoubleTap;
     self.topInteractionView = topInteractionView;
     self.bottomInteractionView = bottomInteractionView;
     self.bottomLeftResizeInteractionView = bottomLeftResizeInteractionView;
@@ -1551,10 +1561,10 @@ static NSString *MFFlymeGeometryPreferenceKey(
     }
     UIWindowLevel baseLevel =
         MFSmallWindowStablePresentationBaseWindowLevel();
-    // The mounted affordance must remain above the Interactive window's
-    // full-screen outside-dismiss view. Both roles remain below CoverSheet and
-    // Control Center, so those overlays naturally cover the stable shell
-    // without introducing a new presentation state or rebuilding its surface.
+    // Mounted remains above Interactive so its system-global input target and
+    // edge capsule stay visually aligned with the mounted role. The shared
+    // base is lowered while AppSwitcher is visible, and otherwise leaves both
+    // roles below system overlays without hiding or rebuilding either shell.
     self.overlayWindow.windowLevel = baseLevel +
         ((self.compact || self.edgeHidden)
             ? MFFlymeMountedShellLevelOffset : 0.0);
@@ -1690,7 +1700,6 @@ static NSString *MFFlymeGeometryPreferenceKey(
     );
     self.edgeHiddenControl.userInteractionEnabled = NO;
     [self setPrimaryInteractionRegionsHidden:YES];
-    [self updateOutsideDismissAvailability];
     [self updateInputOwnership];
     [UIView animateWithDuration:0.22
                           delay:0.0
@@ -1816,10 +1825,9 @@ static NSString *MFFlymeGeometryPreferenceKey(
     [self.hostView removeFromSuperview];
     [self.bottomIndicatorView removeFromSuperview];
     [self.shellView removeFromSuperview];
-    self.backgroundDismissTapGesture.enabled = NO;
-    [self.backgroundDismissView
-        removeGestureRecognizer:self.backgroundDismissTapGesture];
-    [self.backgroundDismissView removeFromSuperview];
+    self.bottomIndicatorDoubleTapGesture.enabled = NO;
+    [self.bottomIndicatorDoubleTapGesture.view
+        removeGestureRecognizer:self.bottomIndicatorDoubleTapGesture];
     [self.edgeHiddenControl removeFromSuperview];
     self.overlayWindow.hidden = YES;
     self.overlayWindow.rootViewController = nil;
@@ -1837,8 +1845,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
     self.edgeHiddenBarView = nil;
     self.edgeHiddenCapsuleView = nil;
     self.edgeHiddenControl = nil;
-    self.backgroundDismissTapGesture = nil;
-    self.backgroundDismissView = nil;
+    self.bottomIndicatorDoubleTapGesture = nil;
     self.bottomIndicatorView = nil;
     self.bottomActionGesture = nil;
     self.bottomLeftResizeGesture = nil;
@@ -1863,21 +1870,68 @@ static NSString *MFFlymeGeometryPreferenceKey(
     NSLog(@"[MeiFlow] small-window shell stage=detached");
 }
 
-- (void)backgroundDismissTapped:(UITapGestureRecognizer *)gesture {
-    if (gesture != self.backgroundDismissTapGesture ||
+- (BOOL)lightweightPanTransitionActive {
+    return self.bottomThresholdState != MFFlymeBottomThresholdStateNone ||
+        MFGestureRecognizerIsInActiveTransition(self.topDragGesture) ||
+        MFGestureRecognizerIsInActiveTransition(self.bottomActionGesture) ||
+        MFGestureRecognizerIsInActiveTransition(
+            self.bottomLeftResizeGesture) ||
+        MFGestureRecognizerIsInActiveTransition(
+            self.bottomRightResizeGesture);
+}
+
+- (CGRect)bottomIndicatorDoubleTapHitFrame {
+    if (self.overlayWindow == nil || self.shellView == nil ||
+        self.contentCardView == nil || self.bottomIndicatorView == nil) {
+        return CGRectNull;
+    }
+    CGRect shellVisualFrame = self.shellView.frame;
+    CGRect contentVisualFrame = [self.contentCardView
+        convertRect:self.contentCardView.bounds toView:self.overlayWindow];
+    CGRect indicatorVisualFrame = [self.bottomIndicatorView
+        convertRect:self.bottomIndicatorView.bounds toView:self.overlayWindow];
+    CGFloat chromeTop = MAX(CGRectGetMinY(shellVisualFrame),
+                            CGRectGetMaxY(contentVisualFrame));
+    CGFloat chromeBottom = CGRectGetMaxY(shellVisualFrame);
+    if (chromeBottom <= chromeTop || CGRectIsEmpty(indicatorVisualFrame)) {
+        return CGRectNull;
+    }
+
+    // Keep double-tap arbitration entirely in the transparent indicator
+    // chrome.  Horizontal padding makes the 48pt visual practical to hit,
+    // while the hard top boundary guarantees that App content never waits on
+    // or loses a double tap intended for the hosted Scene.
+    CGFloat targetWidth = MIN(
+        CGRectGetWidth(shellVisualFrame),
+        MAX(CGRectGetWidth(indicatorVisualFrame) + 44.0, 72.0)
+    );
+    CGFloat minimumX = CGRectGetMinX(shellVisualFrame);
+    CGFloat maximumX = CGRectGetMaxX(shellVisualFrame) - targetWidth;
+    CGFloat targetX = MFClamp(
+        CGRectGetMidX(indicatorVisualFrame) - targetWidth * 0.5,
+        minimumX,
+        MAX(minimumX, maximumX)
+    );
+    return CGRectMake(targetX,
+                      chromeTop,
+                      targetWidth,
+                      chromeBottom - chromeTop);
+}
+
+- (void)handleBottomIndicatorDoubleTap:(UITapGestureRecognizer *)gesture {
+    if (gesture != self.bottomIndicatorDoubleTapGesture ||
         gesture.state != UIGestureRecognizerStateRecognized ||
-        !self.hostRevealed || self.compact || self.edgeHidden ||
-        self.clientSurfaceFrozen) {
+        self.presentationMode != MFFlymeWindowPresentationModeLightweight ||
+        [self lightweightPanTransitionActive]) {
         return;
     }
-    self.lastInteraction = @"outside-tap-close-requested";
+    self.lastInteraction =
+        @"lightweight-white-bar-double-tap-close-keepalive-requested";
     [self emitInteractionEvent:self.lastInteraction details:@{}];
     if (self.closeRequestHandler != nil) {
-        // Consume subsequent outside taps while the close transaction owns
-        // the shell.  A terminal rollback will refresh interaction regions.
-        self.backgroundDismissTapGesture.enabled = NO;
-        self.backgroundDismissView.userInteractionEnabled = NO;
-        self.backgroundDismissView.hidden = YES;
+        // One recognized double tap owns one routed close request. A terminal
+        // rollback refreshes the stable Lightweight interaction regions.
+        self.bottomIndicatorDoubleTapGesture.enabled = NO;
         self.closeRequestHandler();
     }
 }
@@ -2321,6 +2375,11 @@ static NSString *MFFlymeGeometryPreferenceKey(
 }
 
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
+    if (gestureRecognizer == self.bottomIndicatorDoubleTapGesture) {
+        return self.presentationMode ==
+                MFFlymeWindowPresentationModeLightweight &&
+            ![self lightweightPanTransitionActive];
+    }
     if (gestureRecognizer == self.topDragGesture) {
         return !self.compact && !self.edgeHidden &&
             !self.clientSurfaceFrozen;
@@ -2358,6 +2417,13 @@ static NSString *MFFlymeGeometryPreferenceKey(
         return NO;
     }
     CGPoint location = [touch locationInView:self.overlayWindow];
+    if (gestureRecognizer == self.bottomIndicatorDoubleTapGesture) {
+        return self.presentationMode ==
+                MFFlymeWindowPresentationModeLightweight &&
+            ![self lightweightPanTransitionActive] &&
+            CGRectContainsPoint(
+                [self bottomIndicatorDoubleTapHitFrame], location);
+    }
     if (gestureRecognizer == self.topDragGesture) {
         return CGRectContainsPoint(self.topInteractionView.frame, location);
     }
@@ -2654,14 +2720,16 @@ static NSString *MFFlymeGeometryPreferenceKey(
         @"inputContract": MFFlymeInputContractName(contract),
         @"inputContractValue": @(contract),
         @"inputContractSatisfied": @(inputContractSatisfied),
-        @"outsideTouchPassthrough": @(
-            self.backgroundDismissView.hidden
+        @"outsideTouchPassthrough": @YES,
+        @"outsideTapClosesLightweight": @NO,
+        @"whiteBarDoubleTapClosesLightweight": @YES,
+        @"whiteBarDoubleTapArmed": @(
+            self.bottomIndicatorDoubleTapGesture != nil &&
+            self.bottomIndicatorDoubleTapGesture.enabled
         ),
-        @"outsideTapClosesLightweight": @YES,
-        @"outsideDismissUsesTapRecognizer": @(
-            self.backgroundDismissTapGesture != nil
-        ),
-        @"interactionModel": @"flyme-main-window/top-edge-move/bottom-corner-proportional-resize/white-indicator-up-mini-left-or-right/down-fullscreen/mini-system-global-single-owner/single-tap-main/cross-midline-switch-side/outward-edge-hide/up-close-keepalive/edge-capsule-restore-mini",
+        @"whiteBarDoubleTapHitFrame": NSStringFromCGRect(
+            [self bottomIndicatorDoubleTapHitFrame]),
+        @"interactionModel": @"flyme-main-window/top-edge-move/bottom-corner-proportional-resize/white-indicator-double-tap-close-keepalive/up-mini-left-or-right/down-fullscreen/mini-system-global-single-owner/single-tap-main/cross-midline-switch-side/outward-edge-hide/up-close-keepalive/edge-capsule-restore-mini",
         @"lastInteraction": self.lastInteraction ?: @"",
         @"shellFrame": self.shellView == nil ? @"" :
             NSStringFromCGRect(self.shellView.frame),

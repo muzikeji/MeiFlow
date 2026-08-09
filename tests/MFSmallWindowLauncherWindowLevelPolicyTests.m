@@ -52,10 +52,19 @@ int main(void) {
         assert(elevated > 0.02); // Above Mounted/Edge.
         assert(elevated > 0.01); // Above the short-lived startup cover.
         double stableBase =
-            MFSmallWindowStablePresentationBaseForVerifiedLevels(1.0, 5.0);
+            MFSmallWindowStablePresentationBaseForVisibleSwitcher(
+                4.90, NO, 0.0);
         assert(fabs(stableBase - 4.90) < 0.0001);
         assert(stableBase > 1.0); // Above verified fullscreen App.
-        assert(stableBase + elevated < 5.0); // Below verified Switcher.
+        double switcherOccludedBase =
+            MFSmallWindowStablePresentationBaseForVisibleSwitcher(
+                stableBase, YES, 4.0);
+        assert(fabs(switcherOccludedBase - 3.95) < 0.0001);
+        assert(switcherOccludedBase + elevated < 4.0);
+        assert(fabs(
+            MFSmallWindowStablePresentationBaseForVisibleSwitcher(
+                stableBase, YES, 8.0) - stableBase
+        ) < 0.0001);
 
         assert(MFSmallWindowClassifySystemOverlayOcclusion(
             YES, NO, 1.0, 5.0, stableBase));

@@ -8,19 +8,37 @@
 
 static CFStringRef const MFSmallWindowEnvironmentPreferencesDomain =
     CFSTR("com.xcode.meiflow");
+static BOOL MFSmallWindowVisibleSwitcherLevelValid = NO;
+static CGFloat MFSmallWindowVisibleSwitcherLevel = 0.0;
 
 CGFloat MFSmallWindowStablePresentationBaseWindowLevel(void) {
-    // Verified on the target SpringBoard: fullscreen App=1, Switcher=5,
-    // StatusBar=999, CoverSheet/LockScreen=1050, Control Center=1080.
-    // Base 4.90 leaves all MeiFlow role offsets above App and below the first
-    // system shell. This makes AppSwitcher use the same passive z-occlusion
-    // contract as NC/CC/LockScreen without hiding or rebuilding a shell.
-    const CGFloat verifiedFullscreenApplicationLevel = 1.0;
-    const CGFloat verifiedSwitcherLevel = 5.0;
-    return MFSmallWindowStablePresentationBaseForVerifiedLevels(
-        verifiedFullscreenApplicationLevel,
-        verifiedSwitcherLevel
+    // 4.90 is the verified steady-state level used by the working fullscreen
+    // App / NC / CC / LockScreen paths. AppSwitcher is different: its stack
+    // band from SpringBoard diagnostics is not SBMainSwitcherWindow.windowLevel.
+    // Service supplies the latter only while that exact window is visible.
+    const CGFloat verifiedDefaultStableBase = 4.90;
+    return MFSmallWindowStablePresentationBaseForVisibleSwitcher(
+        verifiedDefaultStableBase,
+        MFSmallWindowVisibleSwitcherLevelValid,
+        MFSmallWindowVisibleSwitcherLevel
     );
+}
+
+void MFSmallWindowSetVisibleSwitcherWindowLevel(CGFloat windowLevel) {
+    NSCAssert([NSThread isMainThread],
+              @"Switcher window-level updates must run on the main thread.");
+    if (!isfinite(windowLevel)) {
+        return;
+    }
+    MFSmallWindowVisibleSwitcherLevel = windowLevel;
+    MFSmallWindowVisibleSwitcherLevelValid = YES;
+}
+
+void MFSmallWindowClearVisibleSwitcherWindowLevel(void) {
+    NSCAssert([NSThread isMainThread],
+              @"Switcher window-level updates must run on the main thread.");
+    MFSmallWindowVisibleSwitcherLevel = 0.0;
+    MFSmallWindowVisibleSwitcherLevelValid = NO;
 }
 
 CGFloat MFSmallWindowStartupRepresentationWindowLevel(void) {

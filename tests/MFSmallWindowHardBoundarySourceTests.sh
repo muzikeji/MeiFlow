@@ -276,20 +276,83 @@ assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
     "windowsNeverMadeKey" \
     "Floating input windows must never become key windows"
 assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
-    "outsideDismissOwnsHit" \
-    "Lightweight must prove that its outside-dismiss surface owns an outside hit"
+    "outsideTouchPassesThrough" \
+    "Lightweight must prove that every sampled outside hit passes through"
+assert_method_sequence "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
+    "outsideTouchPassesThrough = YES;" \
+    "UIView *hitView = [self.overlayWindow hitTest:candidate" \
+    "if (hitView != nil)" \
+    "outsideCandidateCount > 0;" \
+    "Outside pass-through proof must come from nonempty runtime hit testing"
 assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
-    "outsideDismissTapArmed" \
-    "Lightweight must prove that its outside-dismiss tap recognizer is armed"
+    "bottomIndicatorDoubleTapArmed" \
+    "Lightweight must prove that its white-bar double-tap recognizer is armed"
 assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
-    "UITapGestureRecognizer *backgroundDismissTapGesture" \
-    "Lightweight outside dismissal must use true tap semantics"
+    "UITapGestureRecognizer *bottomIndicatorDoubleTap" \
+    "Lightweight close must use a dedicated white-bar tap recognizer"
 assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
-    "addGestureRecognizer:backgroundDismissTapGesture" \
-    "The outside-dismiss surface must own the tap recognizer"
+    "bottomIndicatorDoubleTap.numberOfTapsRequired = 2;" \
+    "White-bar close must require exactly two taps"
+assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
+    "bottomIndicatorDoubleTap.cancelsTouchesInView = YES;" \
+    "A recognized white-bar double tap must cancel descendant content input"
+assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
+    "bottomIndicatorDoubleTap.delaysTouchesEnded = YES;" \
+    "The first white-bar tap must not deliver an App action before arbitration"
+assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
+    "addGestureRecognizer:bottomIndicatorDoubleTap" \
+    "The shell root must own the white-bar double-tap recognizer"
+assert_method_sequence "$MF_PRESENTER_SOURCE" "attachHostView:" \
+    "[bottomIndicatorDoubleTap requireGestureRecognizerToFail:bottomPan];" \
+    "[rootController.view addGestureRecognizer:bottomPan];" \
+    "[rootController.view addGestureRecognizer:bottomIndicatorDoubleTap];" \
+    "self.bottomIndicatorDoubleTapGesture = bottomIndicatorDoubleTap;" \
+    "A white-bar drag must resolve before the double tap can close"
+assert_file_excludes "$MF_PRESENTER_SOURCE" \
+    "backgroundDismissTapped:" \
+    "The removed outside-tap close entry point must not remain executable"
+assert_file_excludes "$MF_PRESENTER_SOURCE" \
+    "backgroundDismissView" \
+    "No full-screen outside-dismiss surface may consume background input"
 assert_method_excludes "$MF_PRESENTER_SOURCE" "attachHostView:" \
     "UIControlEventTouchUpInside" \
-    "A pan ending outside Lightweight must never be interpreted as TouchUpInside"
+    "A white-bar pan must never be interpreted as TouchUpInside"
+assert_method_sequence "$MF_PRESENTER_SOURCE" \
+    "handleBottomIndicatorDoubleTap:" \
+    "self.presentationMode != MFFlymeWindowPresentationModeLightweight" \
+    "[self lightweightPanTransitionActive]" \
+    "self.bottomIndicatorDoubleTapGesture.enabled = NO;" \
+    "self.closeRequestHandler();" \
+    "Only one stable Lightweight double tap may route a keepalive close"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "handleBottomIndicatorDoubleTap:" \
+    "lightweight-white-bar-double-tap-close-keepalive-requested" \
+    "White-bar double tap must report its keepalive close route"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer" \
+    "gestureRecognizer == self.bottomIndicatorDoubleTapGesture" \
+    "Double-tap delegate must recognize only its exact owner"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer" \
+    "[self bottomIndicatorDoubleTapHitFrame]" \
+    "Double-tap close input must use its dedicated white-bar chrome region"
+assert_method_sequence "$MF_PRESENTER_SOURCE" \
+    "bottomIndicatorDoubleTapHitFrame" \
+    "CGRectGetMaxY(contentVisualFrame)" \
+    "chromeBottom = CGRectGetMaxY(shellVisualFrame)" \
+    "return CGRectMake(targetX" \
+    "chromeBottom - chromeTop" \
+    "Double-tap hit geometry must begin below App content and end at the shell chrome boundary"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "gestureRecognizer:(__unused UIGestureRecognizer *)gestureRecognizer" \
+    "return NO;" \
+    "White-bar close must never recognize simultaneously with App or pan input"
+assert_method_contains "$MF_PRESENTER_SOURCE" "diagnosticSnapshot" \
+    '@"outsideTapClosesLightweight": @NO' \
+    "Diagnostics must report the removed outside-tap close contract"
+assert_method_contains "$MF_PRESENTER_SOURCE" "diagnosticSnapshot" \
+    '@"whiteBarDoubleTapClosesLightweight": @YES' \
+    "Diagnostics must report the replacement white-bar double-tap contract"
 assert_method_contains "$MF_PRESENTER_SOURCE" \
     "applyWindowLevelForCurrentPresentationRole" \
     "MFSmallWindowStablePresentationBaseWindowLevel()" \
@@ -299,11 +362,53 @@ assert_method_contains "$MF_PRESENTER_SOURCE" \
     "MFFlymeMountedShellLevelOffset" \
     "Mounted must remain above Interactive without crossing the system overlay floor"
 assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
-    "verifiedFullscreenApplicationLevel = 1.0" \
-    "Shared stable-window policy must use the verified fullscreen App band"
+    "MFSmallWindowStablePresentationBaseForVisibleSwitcher" \
+    "Stable-window policy must distinguish the live Switcher UIWindow level from its stack band"
 assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
-    "verifiedSwitcherLevel = 5.0" \
-    "Shared stable-window policy must stay below the verified Switcher band"
+    "MFSmallWindowVisibleSwitcherLevelValid" \
+    "Stable-window policy must retain an explicit transient Switcher ceiling"
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    "handleSwitcherWindowVisibilityNotification:" \
+    "MFSmallWindowSetVisibleSwitcherWindowLevel(window.windowLevel);" \
+    "reconcileStableWindowLevelsForSwitcherReason:" \
+    "@\"switcher-window-visible\"" \
+    "level:window.windowLevel" \
+    "A visible SBMainSwitcherWindow must apply its real UIWindow level before reconciling stable shells"
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    "handleSwitcherWindowVisibilityNotification:" \
+    "MFSmallWindowClearVisibleSwitcherWindowLevel();" \
+    "reconcileStableWindowLevelsForSwitcherReason:" \
+    "@\"switcher-window-hidden\"" \
+    "level:priorLevel" \
+    "A hidden SBMainSwitcherWindow must restore the steady-state shell level"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "reconcileStableWindowLevelsForSwitcherReason:" \
+    "bringPresentationToFrontWithError:&error" \
+    "Switcher occlusion must reuse the existing visual-only role-level reconciliation"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "reconcileStableWindowLevelsForSwitcherReason:" \
+    "MFSmallWindowStartupRepresentationWindowLevel()" \
+    "An in-flight startup cover must follow the same live Switcher ceiling"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "start" \
+    "UIWindowDidBecomeKeyNotification" \
+    "Switcher occlusion must refresh when the evidenced system window becomes key even if it was already visible"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "reconcileStableWindowLevelsForSwitcherReason:" \
+    "[self.launcherController reloadPreferences];" \
+    "The existing launcher window must recompute its level from the same live base"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "start" \
+    "MFSmallWindowIsMainSwitcherWindow(window)" \
+    "Service startup must detect a Switcher window that was already visible"
+assert_method_excludes "$MF_SERVICE_SOURCE" \
+    "handleSwitcherWindowVisibilityNotification:" \
+    "closeActiveWindow" \
+    "Switcher visibility must never enter a product close transaction"
+assert_method_excludes "$MF_SERVICE_SOURCE" \
+    "handleSwitcherWindowVisibilityNotification:" \
+    "freezeClientSurface" \
+    "Switcher visibility must not freeze or replace the hosted surface"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "showStartupCoverForBundleIdentifier:" \
     "MFSmallWindowStartupRepresentationWindowLevel()" \

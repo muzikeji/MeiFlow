@@ -2672,32 +2672,37 @@ schema 66 的当前产品裁决；上方独立 Freeform、Mini 双击/自由移�
 
 # 2026-08-09 / 0.8.3 schema 68：typed 稳定态与 Mini 输入硬边界
 
-状态：**一次性实现中，待离线测试、arm64e 构建与真机 schema 68 验收**。
+状态：**源码实现、离线测试与 arm64e 构建已完成，继续执行 schema 68 真机验收**。
 上一节 0.8.2 / schema 67 保留为角色模型与 A/B 交换的历史基线；本节不改已冻结产品
 语义，只消除“缩小 Lightweight 当 Mini”、输入泄漏和跨层半状态。
 
 ## schema 68 实现顺序
 
-- [ ] State/Coordinator 只保留 `Closed/Opening/Lightweight/Mini/EdgeHidden/Closing`，删除死的
+- [x] State/Coordinator 只保留 `Closed/Opening/Lightweight/Mini/EdgeHidden/Closing`，删除死的
   Launcher/Fullscreen 可见态；
-- [ ] Presenter 公开 typed presentation mode 和 input contract；Mini 独立输入窗与内容禁触
-  必须同步成立；
-- [ ] Registry 对 `None + workspaceFullRetained`、Interactive、Mounted/Mini 和 Mounted/EdgeHidden
+- [x] Presenter 公开 typed presentation mode 和 input contract；Mini system-global 唯一输入
+  owner 与内容禁触必须同步成立；
+- [x] Registry 对 `None + workspaceFullRetained`、Interactive、Mounted/Mini 和 Mounted/EdgeHidden
   补稳定态 invariant；
-- [ ] Service 在角色 commit、交换、Mini/Edge、Workspace full 和关闭终态统一验证
+- [x] Service 在角色 commit、交换、Mini/Edge、Workspace full 和关闭终态统一验证
   Coordinator + Presenter + Registry + SurfaceLease；
-- [ ] Lightweight scale 下限固定 `0.70`，Mini 固定 `0.34`，几何不得伪造状态；
-- [ ] 白条、Mini 和 Edge pan 越阈值后锁定 sticky intent；恢复动画与迟到回调加
+- [x] Lightweight scale 下限固定 `0.70`，Mini 固定 `0.34`，几何不得伪造状态；
+- [x] 白条、Mini 和 Edge pan 越阈值后锁定 sticky intent；恢复动画与迟到回调加
   generation/mode 门；
-- [ ] 所有快捷成功路径改为完整稳定态验证；失败先回滚，回滚无法证明则
+- [x] 删除 Lightweight 全屏窗外关闭层，窗外点击穿透；中央白条双击执行 keepalive close，
+  上/下滑继续分别进入 Mini/WorkspaceFull；
+- [x] NC/CC/Lock/AppSwitcher 仅做视觉遮挡；Switcher 从可见 `SBMainSwitcherWindow` 读取真实
+  `windowLevel` 临时下压稳定层，不能把 ZStack band `5` 当 `UIWindowLevel`，且不得写业务状态或几何；
+- [x] Launcher 方向固定为右底角 More 近左低位、弧线向右上，左底角精确镜像；
+- [x] 所有快捷成功路径改为完整稳定态验证；失败先回滚，回滚无法证明则
   fail-closed，不释放错误输入或上报伪成功；
-- [ ] 报告、设置、文档与包版本同步 0.8.3 / schema 68；横屏保持出本轮。
+- [x] 报告、设置、文档与包版本同步 0.8.3 / schema 68；横屏保持出本轮。
 
 ## schema 68 固定真机门
 
 1. 默认 `FullscreenShrinkGestureEnabled=NO`；安装并 sbreload 后不打开设置，无 Safe Mode；
-2. 主小窗顶边移动、底角缩放、白条上推/下拉与窗外关闭不回归，且 scale 从不低于
-   `0.70`；
+2. 主小窗顶边移动、底角缩放、白条上推/下拉/双击关闭不回归；窗外点击穿透且不关闭，
+   scale 从不低于 `0.70`；
 3. Mini 可见 scale 为 `0.34`；真实内容持续更新但任何点击/滚动无法透传，单击、
    换边、EdgeHidden 和上推只由独立输入盾处理；
 4. A/B 交换、主窗上推和新 App 满槽替换在每个稳定点都对齐 Coordinator、
@@ -2708,3 +2713,5 @@ schema 66 的当前产品裁决；上方独立 Freeform、Mini 双击/自由移�
    错误 Registry role 或双 owner；
 8. schema 68 current/history、统一日志与同步录屏必须对齐上述每一个 commit/回滚；
    横屏不作为本轮完成项。
+9. NC/CC/Lock/AppSwitcher 覆盖前后角色、Scene 和几何不变，Switcher 可见时小窗低于真实
+   `SBMainSwitcherWindow.windowLevel`；左右 Launcher 展开方向符合精确镜像合同。

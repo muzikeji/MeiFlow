@@ -55,6 +55,8 @@ Scene、Presenter、系统手势、任务表示及 Workspace 交接的机制参�
 - 桌面和普通全屏 App 内均启用左右下角系统级手势；安全系统界面 fail-closed；
 - 采用 Flyme 3.0 底角真实弧形菜单，左右严格镜像，系统真实 App 图标与蓝色 `…`
   的视觉 frame、磁吸 frame 和提交 frame 必须同源；
+- 右底角触发时，蓝色 `…` 位于近左低位，快捷 App 沿弧线向右上展开；左底角为精确
+  镜像，`…` 位于近右低位，快捷 App 向左上展开；
 - 交互严格一笔：底角按下、沿弧选择、在目标上松手提交；未命中立即取消，
   不保留二次点击菜单；
 - `…` 打开“更多应用”面板；当前临时目录至少含微信、抖音和 QQ，并与设置页共用
@@ -70,7 +72,8 @@ Scene、Presenter、系统手势、任务表示及 Workspace 交接的机制参�
   - 向上拖向左上区域：进入左侧 Mini；
   - 向上拖向右上区域：进入右侧 Mini；
   - 向下拖：同一 App/Scene/页面交给 Workspace 全屏；
-- 窗外第一次点击关闭当前主小窗 presentation，并消费该次触摸；App 任务仍留后台；
+- 双击中央白条：keepalive close 当前主小窗 presentation，App 任务仍留后台；
+- 窗外点击穿透给下层 Home/App，不关闭主小窗；
 - 主小窗下拉全屏时，另一个 App 的 Mounted 槽保持可见；不得使用旧
   `FrozenHidden`“冻结并隐藏所有兄弟浮窗”策略。
 
@@ -145,7 +148,8 @@ Scene、Presenter、系统手势、任务表示及 Workspace 交接的机制参�
 | Interactive | 左/右底角拖动 | 对角等比缩放 |
 | Interactive | 白条上推到左/右 | Mini（空槽）或与 Mounted 原子交换 |
 | Interactive | 白条下拉 | 同页 WorkspaceFull；Mounted 保持可见 |
-| Interactive | 窗外点击 | keepalive close，只撤主小窗 |
+| Interactive | 中央白条双击 | keepalive close，只撤主小窗 |
+| Interactive | 窗外点击 | 穿透给下层 Home/App，主小窗保持 |
 | Mini | 单击 | Interactive 或与现主小窗原子交换 |
 | Mini | 横拖过中线 | 切换左右上角 |
 | Mini | 向锚定侧外推 | EdgeHidden |
@@ -162,6 +166,9 @@ Scene、Presenter、系统手势、任务表示及 Workspace 交接的机制参�
   不重建，也不发起“恢复”事务；
 - 仅点任务卡导致系统权威接管同一 Scene，或系统真正销毁任务时，才走已有全屏接管或 terminal
   合同。普通进入/退出 Switcher 不得改变 floating 角色；
+- NC、CC、Lock 与 AppSwitcher 都只允许改变视觉遮挡和输入归属，绝不写 Registry、Coordinator、
+  SurfaceLease 或几何。Switcher 的 ZStack band 不能当成 `UIWindowLevel`；其窗口可见时读取
+  `SBMainSwitcherWindow.windowLevel` 并临时下压稳定小窗层级，隐藏后恢复默认层级；
 - 每个 App 只能有一张与当前页面一致的系统任务卡。
 
 ## 11. 通知与横屏
@@ -182,7 +189,8 @@ Scene、Presenter、系统手势、任务表示及 Workspace 交接的机制参�
 ## 13. 0.8.3 / schema 68 真机完成门
 
 1. 无 Safe Mode；竖屏桌面及微信/抖音/QQ 全屏内左右底角均可严格一笔打开；
-2. 主小窗顶边移动、双底角等比缩放、白条左右上推 Mini、白条下拉同页全屏和窗外关闭成立；
+2. 主小窗顶边移动、双底角等比缩放、白条左右上推 Mini、白条下拉同页全屏和白条双击关闭
+   成立；窗外点击穿透且不关闭；
 3. Mini 实时但完全不可操作；单击主小窗、跨中线换边、向外 EdgeHidden、上推关闭成立；
 4. Mini 双击不再触发全屏，Mini 不能自由停放；EdgeHidden 只恢复 Mini；
 5. 覆盖 A/B 原子交换，新 App 在空 Mounted 时降级旧主、满槽时只替换主；
@@ -197,6 +205,8 @@ Scene、Presenter、系统手势、任务表示及 Workspace 交接的机制参�
     输入盾的单击、换边、Edge 和上推可稳定识别；
 12. 阈值后小幅反向回撤仍执行 sticky intent；故障注入不会留下半交换、
     伪 Mini 或提前恢复 App 输入。
+13. NC/CC/Lock/AppSwitcher 覆盖前后形态与几何不变；AppSwitcher 可见时稳定小窗严格低于
+    当次真实 `SBMainSwitcherWindow.windowLevel`；右底角菜单向右上、左底角菜单向左上且精确镜像。
 
 ## 14. 已废止的旧合同
 

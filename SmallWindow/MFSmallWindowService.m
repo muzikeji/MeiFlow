@@ -129,6 +129,19 @@ static NSString *MFSmallWindowObjectToken(id object) {
         [NSString stringWithFormat:@"%p", (__bridge void *)object];
 }
 
+static BOOL MFSmallWindowIsMainSwitcherWindow(UIWindow *window) {
+    if (![window isKindOfClass:UIWindow.class]) {
+        return NO;
+    }
+    NSString *className = NSStringFromClass(window.class) ?: @"";
+    if ([className isEqualToString:@"SBMainSwitcherWindow"]) {
+        return YES;
+    }
+    Class switcherWindowClass = NSClassFromString(@"SBMainSwitcherWindow");
+    return switcherWindowClass != Nil &&
+        [window isKindOfClass:switcherWindowClass];
+}
+
 static NSString *MFSmallWindowSessionProcessToken(
     id<MFHostedSceneSession> session
 ) {
@@ -533,6 +546,7 @@ static NSDictionary<NSString *, id> *MFSmallWindowSessionDiagnostics(
     pendingInitialMiniAnchorSide;
 @property (nonatomic, copy, nullable) NSString
     *pendingOpeningDemotedBundleIdentifier;
+@property (nonatomic, weak, nullable) UIWindow *visibleSwitcherWindow;
 
 - (void)closeActiveWindowWithReason:(NSString *)reason;
 - (void)performOpenBundleIdentifier:(NSString *)bundleIdentifier
@@ -558,6 +572,10 @@ static NSDictionary<NSString *, id> *MFSmallWindowSessionDiagnostics(
         (MFSmallWindowService *)worker
                                      observation:
         (NSDictionary<NSString *, id> *)observation;
+- (void)handleSwitcherWindowVisibilityNotification:
+    (NSNotification *)notification;
+- (void)reconcileStableWindowLevelsForSwitcherReason:(NSString *)reason
+                                                level:(CGFloat)level;
 - (void)finishRouterTransitionForBundleIdentifier:(NSString *)bundleIdentifier
                                            reason:(NSString *)reason;
 - (void)finishRouterTransitionForBundleIdentifier:(NSString *)bundleIdentifier
@@ -1768,6 +1786,118 @@ static void MFSmallWindowServiceLockStateCallback(
     return self;
 }
 
+- (void)reconcileStableWindowLevelsForSwitcherReason:(NSString *)reason
+                                                level:(CGFloat)level {
+    NSAssert([NSThread isMainThread],
+             @"Switcher z-order reconciliation must run on the main thread.");
+    if (!self.routerMode) {
+        return;
+    }
+    NSUInteger presenterCount = 0;
+    NSUInteger appliedCount = 0;
+    NSUInteger startupCoverCount = 0;
+    NSMutableArray<NSDictionary<NSString *, id> *> *presenters =
+        [NSMutableArray array];
+    NSDictionary<NSString *, id> *launcherBefore =
+        [self.launcherController diagnosticSnapshot];
+    [self.launcherController reloadPreferences];
+    NSDictionary<NSString *, id> *launcherAfter =
+        [self.launcherController diagnosticSnapshot];
+    for (MFSmallWindowService *worker in
+            [self.workersByBundle.allValues copy]) {
+        MFPassThroughWindow *startupCover =
+            worker.context.startupCoverWindow;
+        if (startupCover != nil && !startupCover.hidden) {
+            startupCover.windowLevel =
+                MFSmallWindowStartupRepresentationWindowLevel();
+            startupCoverCount += 1;
+        }
+        MFFlymeWindowShellPresenter *presenter = worker.context.presenter;
+        if (presenter == nil) {
+            continue;
+        }
+        presenterCount += 1;
+        NSDictionary<NSString *, id> *before =
+            [presenter diagnosticSnapshot];
+        NSError *error = nil;
+        BOOL applied = [presenter bringPresentationToFrontWithError:&error];
+        NSDictionary<NSString *, id> *after =
+            [presenter diagnosticSnapshot];
+        if (applied) {
+            appliedCount += 1;
+        }
+        if (presenters.count < 2) {
+            [presenters addObject:@{
+                @"bundleIdentifier": worker.context.bundleIdentifier ?: @"",
+                @"presenterToken": MFSmallWindowObjectToken(presenter),
+                @"presentationMode":
+                    before[@"presentationMode"] ?: @"",
+                @"beforeWindowLevel": before[@"overlayLevel"] ?: @0,
+                @"afterWindowLevel": after[@"overlayLevel"] ?: @0,
+                @"applied": @(applied),
+                @"error": error.localizedDescription ?: @""
+            }];
+        }
+    }
+    NSLog(@"[MeiFlow] small-window system-shell-z-order reason=%@ "
+          "switcherWindow=%@ switcherWindowLevel=%.3f "
+          "stableBase=%.3f presenters=%lu applied=%lu details=%@",
+          reason ?: @"",
+          MFSmallWindowObjectToken(self.visibleSwitcherWindow),
+          level,
+          MFSmallWindowStablePresentationBaseWindowLevel(),
+          (unsigned long)presenterCount,
+          (unsigned long)appliedCount,
+          @{
+              @"presenters": [presenters copy],
+              @"startupCoverCount": @(startupCoverCount),
+              @"launcherBeforeWindowLevel":
+                  launcherBefore[@"launcherWindowLevel"] ?: @0,
+              @"launcherAfterWindowLevel":
+                  launcherAfter[@"launcherWindowLevel"] ?: @0
+          });
+}
+
+- (void)handleSwitcherWindowVisibilityNotification:
+    (NSNotification *)notification {
+    if (![NSThread isMainThread]) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf handleSwitcherWindowVisibilityNotification:notification];
+        });
+        return;
+    }
+    UIWindow *window = [notification.object isKindOfClass:UIWindow.class] ?
+        notification.object : nil;
+    if (!MFSmallWindowIsMainSwitcherWindow(window)) {
+        return;
+    }
+    BOOL becameVisible = [notification.name isEqualToString:
+        UIWindowDidBecomeVisibleNotification];
+    BOOL becameKey = [notification.name isEqualToString:
+        UIWindowDidBecomeKeyNotification];
+    if (becameVisible || becameKey) {
+        self.visibleSwitcherWindow = window;
+        MFSmallWindowSetVisibleSwitcherWindowLevel(window.windowLevel);
+        [self reconcileStableWindowLevelsForSwitcherReason:
+                  @"switcher-window-visible"
+                                                     level:window.windowLevel];
+        return;
+    }
+    if (![notification.name isEqualToString:
+            UIWindowDidBecomeHiddenNotification] ||
+        (self.visibleSwitcherWindow != nil &&
+         self.visibleSwitcherWindow != window)) {
+        return;
+    }
+    CGFloat priorLevel = window.windowLevel;
+    self.visibleSwitcherWindow = nil;
+    MFSmallWindowClearVisibleSwitcherWindowLevel();
+    [self reconcileStableWindowLevelsForSwitcherReason:
+              @"switcher-window-hidden"
+                                                 level:priorLevel];
+}
+
 - (void)start {
     if (![NSThread isMainThread]) {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -1779,6 +1909,23 @@ static void MFSmallWindowServiceLockStateCallback(
         return;
     }
     self.started = YES;
+    NSNotificationCenter *notificationCenter =
+        NSNotificationCenter.defaultCenter;
+    [notificationCenter addObserver:self
+                           selector:@selector(
+                               handleSwitcherWindowVisibilityNotification:)
+                               name:UIWindowDidBecomeVisibleNotification
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(
+                               handleSwitcherWindowVisibilityNotification:)
+                               name:UIWindowDidBecomeKeyNotification
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(
+                               handleSwitcherWindowVisibilityNotification:)
+                               name:UIWindowDidBecomeHiddenNotification
+                             object:nil];
     MFSmallWindowSynchronizePreferences();
     // 0.7.63 stored megabytes of diagnostics in CFPreferences.  Remove only
     // those two obsolete report keys; normal user preferences are untouched.
@@ -1928,6 +2075,17 @@ static void MFSmallWindowServiceLockStateCallback(
         [self persistRootActiveSessionIndex];
     };
     [self.launcherController start];
+    for (UIWindow *window in MFMainSpringBoardWindowScene().windows ?: @[]) {
+        if (!MFSmallWindowIsMainSwitcherWindow(window) || window.hidden ||
+            window.alpha <= 0.01) {
+            continue;
+        }
+        [self handleSwitcherWindowVisibilityNotification:
+            [NSNotification notificationWithName:
+                UIWindowDidBecomeVisibleNotification
+                                        object:window]];
+        break;
+    }
 
     CFNotificationCenterRef center = CFNotificationCenterGetDarwinNotifyCenter();
     CFNotificationCenterAddObserver(center,

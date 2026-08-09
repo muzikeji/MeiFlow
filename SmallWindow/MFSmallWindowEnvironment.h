@@ -106,18 +106,25 @@ NS_INLINE BOOL MFSmallWindowClassifySystemOverlayOcclusion(
         windowLevel > stablePresentationBaseWindowLevel;
 }
 
-// Verified target-device bands are Fullscreen App=1 and Switcher=5.  Keep
-// every MeiFlow stable tier just below Switcher while remaining above App.
-// The helper is pure so the complete tier ordering is regression-testable on
-// macOS without linking SpringBoard/UIKit runtime code.
-NS_INLINE CGFloat MFSmallWindowStablePresentationBaseForVerifiedLevels(
-    CGFloat fullscreenApplicationWindowLevel,
-    CGFloat switcherWindowLevel
+// AppSwitcher has both a SpringBoard stack band and a UIKit window level;
+// those values are not interchangeable.  While its real window is visible,
+// derive the temporary MeiFlow base from that exact UIWindow level.  The
+// largest MeiFlow role offset is 0.04, and the extra 0.01 keeps even that tier
+// strictly below the Switcher window.  Outside AppSwitcher, retain the normal
+// stable base used by fullscreen Apps, NC, CC, and LockScreen.
+NS_INLINE CGFloat MFSmallWindowStablePresentationBaseForVisibleSwitcher(
+    CGFloat defaultStableBaseWindowLevel,
+    BOOL switcherVisible,
+    CGFloat liveSwitcherWindowLevel
 ) {
-    const CGFloat systemShellClearance = 0.10;
-    CGFloat candidate = switcherWindowLevel - systemShellClearance;
-    return MAX(candidate,
-               fullscreenApplicationWindowLevel + systemShellClearance);
+    if (!switcherVisible) {
+        return defaultStableBaseWindowLevel;
+    }
+    const CGFloat maximumMeiFlowRoleOffset = 0.04;
+    const CGFloat strictSystemShellClearance = 0.01;
+    CGFloat switcherSafeBase = liveSwitcherWindowLevel -
+        maximumMeiFlowRoleOffset - strictSystemShellClearance;
+    return MIN(defaultStableBaseWindowLevel, switcherSafeBase);
 }
 
 FOUNDATION_EXPORT NSString *MFFrontmostApplicationResolutionStateName(
@@ -134,6 +141,13 @@ FOUNDATION_EXPORT UIWindowScene * _Nullable MFMainSpringBoardWindowScene(void);
 // Stable MeiFlow presentation windows remain above fullscreen Apps and below
 // Switcher, CoverSheet, Control Center, and LockScreen system shells.
 FOUNDATION_EXPORT CGFloat MFSmallWindowStablePresentationBaseWindowLevel(void);
+// Service drives this transient z-order ceiling directly from the visible
+// SBMainSwitcherWindow. It changes only UIWindow ordering; presentation,
+// Registry, Scene, surface, and geometry state remain untouched.
+FOUNDATION_EXPORT void MFSmallWindowSetVisibleSwitcherWindowLevel(
+    CGFloat windowLevel
+);
+FOUNDATION_EXPORT void MFSmallWindowClearVisibleSwitcherWindowLevel(void);
 // Cold-start artwork sits immediately above its Interactive shell during the
 // crossfade, while remaining below Mounted and system overlay windows.
 FOUNDATION_EXPORT CGFloat MFSmallWindowStartupRepresentationWindowLevel(void);

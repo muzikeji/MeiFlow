@@ -314,9 +314,9 @@ int main(void) {
         if (itemIndex == 0) {
             // More follows the measured Flyme inset instead of sitting at the
             // physical safe-area corner.
-            assertRect(left, 97.9, 726.352, 40.0, 40.0);
+            assertRect(left, 255.1, 726.352, 40.0, 40.0);
         } else {
-            assert(centerX(left) > centerX(previousLeft));
+            assert(centerX(left) < centerX(previousLeft));
             assert(centerY(left) < centerY(previousLeft));
             double spacing = hypot(centerX(left) - centerX(previousLeft),
                                    centerY(left) - centerY(previousLeft));
@@ -335,11 +335,11 @@ int main(void) {
     // The user's current More + three-app menu must no longer collapse into
     // the near-vertical 62...111pt x-range. These centers are the direct
     // 393x852 projection of the measured Flyme reference circle.
-    const double expectedFourItemCenters[4][2] = {
-        {117.900000, 746.352000},
-        {152.948111, 689.473129},
-        {200.126141, 642.167636},
-        {256.910241, 606.966187}
+    const double expectedLeftFourItemCenters[4][2] = {
+        {275.100000, 746.352000},
+        {240.051889, 689.473129},
+        {192.873859, 642.167636},
+        {136.089759, 606.966187}
     };
     MFSmallWindowInteractionRect fourItemFrames[4] = {{0}};
     for (unsigned long itemIndex = 0; itemIndex < 4; itemIndex += 1) {
@@ -350,9 +350,9 @@ int main(void) {
             );
         fourItemFrames[itemIndex] = layout.visualFrame;
         assertNear(centerX(layout.visualFrame),
-                   expectedFourItemCenters[itemIndex][0]);
+                   expectedLeftFourItemCenters[itemIndex][0]);
         assertNear(centerY(layout.visualFrame),
-                   expectedFourItemCenters[itemIndex][1]);
+                   expectedLeftFourItemCenters[itemIndex][1]);
     }
     assertFramesShareCircle(fourItemFrames, 4);
 
@@ -361,7 +361,7 @@ int main(void) {
     MFSmallWindowInteractionRect fiveItemFrames[5] = {{0}};
     for (unsigned long itemIndex = 0; itemIndex < 5; itemIndex += 1) {
         fiveItemFrames[itemIndex] = MFFlymeLauncherItemLayoutForIndex(
-            screenBounds, safeBounds, true, itemIndex, 5,
+            screenBounds, safeBounds, false, itemIndex, 5,
             launcherItemExtent, launcherHitExpansion
         ).visualFrame;
     }
@@ -392,7 +392,7 @@ int main(void) {
             assertFrameInset(layout.visualFrame, safeBounds, 12.0);
             assertFrameInset(layout.hitFrame, safeBounds, 12.0);
             if (itemIndex > 0) {
-                assert(centerX(layout.visualFrame) > centerX(prior));
+                assert(centerX(layout.visualFrame) < centerX(prior));
                 assert(centerY(layout.visualFrame) < centerY(prior));
                 assert(hypot(centerX(layout.visualFrame) - centerX(prior),
                              centerY(layout.visualFrame) - centerY(prior)) >=
@@ -450,7 +450,7 @@ int main(void) {
                 centerY(layout.visualFrame) - centerY(previousLeft)
             );
             assert(spacing >= launcherItemExtent - 0.0001);
-            assert(centerX(layout.visualFrame) > centerX(previousLeft));
+            assert(centerX(layout.visualFrame) < centerX(previousLeft));
             assert(centerY(layout.visualFrame) < centerY(previousLeft));
         }
         previousLeft = layout.visualFrame;
@@ -464,7 +464,7 @@ int main(void) {
             launcherItemExtent, launcherHitExpansion
         );
     assertRect(singleMoreLayout.visualFrame,
-               97.9, 726.352, 40.0, 40.0);
+               255.1, 726.352, 40.0, 40.0);
     assertFrameInset(singleMoreLayout.hitFrame, safeBounds, 12.0);
 
     MFSmallWindowInteractionRect invalidLauncherFrame =

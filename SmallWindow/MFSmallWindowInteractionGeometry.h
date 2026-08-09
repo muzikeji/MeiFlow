@@ -143,9 +143,10 @@ MFSmallWindowInteractionRegions MFSmallWindowInteractionRegionsForVisualFrame(
 
 // Returns the visual and hit-test frames for one item in the portrait Flyme
 // launcher. Item zero is the lowest "more" endpoint; every subsequent quick
-// app continues along the same reference-calibrated circular curve. Left/right
-// layouts are exact mirrors. Visuals and expanded hit frames share a physical
-// safe-edge margin instead of consuming the display corner.
+// app continues along the same reference-calibrated circular curve. The curve
+// expands across the display: right-bottom starts near-left and bends upward
+// right, while left-bottom is its exact mirror. Visuals and expanded hit frames
+// share a physical safe-edge margin instead of consuming the display corner.
 MFFlymeLauncherItemLayout MFFlymeLauncherItemLayoutForIndex(
     MFSmallWindowInteractionRect screenBounds,
     MFSmallWindowInteractionRect safeBounds,

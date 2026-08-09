@@ -21,12 +21,15 @@ Flyme 决定产品动作，TrollOpen 提供 iOS 私有机制证据，MeiFlow 在
    四层对齐；失配就回滚，无法证明回滚时 fail-closed；
 10. Lightweight 不小于 `0.70`，Mini 固定 `0.34`并使用独立输入盾禁止 App
     内容触摸；手势意图越过阈值后 sticky。
+11. Lightweight 窗外点击穿透且不关闭；中央白条双击 keepalive close，上/下滑仍分别为
+    Mini/WorkspaceFull。
 
 ## 2. 三层职责
 
 ### Flyme 产品层
 
 - 竖屏底角弧形一笔 Launcher；
+- 右底角 More 在近左低位、弧线向右上；左底角为精确镜像；
 - Interactive/Mini/EdgeHidden 的外观、输入区和转移；
 - 主槽与挂载槽的交换语义；
 - Base=Home/全屏 App 时的用户可见结果。
@@ -133,6 +136,9 @@ A Interactive + B Mounted  -> close A presentation + D Interactive + B unchanged
 - EdgeHidden 不裁切显示 App 内容，只显示独立胶囊；
 - 通知中心、控制中心、系统多任务和锁屏只由系统层自然遮挡；不冻结、不重建，也不隐藏
   或改写 Mounted；
+- NC/CC/Lock/AppSwitcher 遮挡只改视觉 z-order 与输入归属，不写 Registry、Coordinator、
+  SurfaceLease 或几何；SpringBoard ZStack band 不是 `UIWindowLevel`，Switcher 可见时读取
+  `SBMainSwitcherWindow.windowLevel` 临时下压稳定层，隐藏后恢复；
 - 点击、pan、resize 与 App 内容 recognizer 必须按区域互斥，移动超过 slop 后取消 tap。
 
 ## 8. 通知边界
@@ -155,7 +161,7 @@ A Interactive + B Mounted  -> close A presentation + D Interactive + B unchanged
 ## 10. schema 68 验收
 
 1. 竖屏全局一笔 Launcher 在 Home 与普通全屏 App 中稳定；
-2. 主小窗顶边移动、底角缩放、白条 Mini/全屏、窗外 close 成立；
+2. 主小窗顶边移动、底角缩放、白条 Mini/全屏/双击 close 成立，窗外点击穿透且不关闭；
 3. Mini 实时不可交互，单击/换边/Edge/上推 close 成立且无双击全屏；
 4. A/B 原子交换和新 App 四种准入全部闭合；
 5. Mounted 在主小窗转全屏后仍显示；
@@ -165,6 +171,8 @@ A Interactive + B Mounted  -> close A presentation + D Interactive + B unchanged
 8. Lightweight/Mini 尺寸分界、Mini 独立输入盾/内容禁触和 sticky intent 均有
    对时录屏与日志证据；
 9. 失败注入只产生完整回滚或 fail-closed，不留半角色、半 owner 或输入泄漏。
+10. 系统四类遮挡前后角色与几何不变，Switcher 下压依据当次真实 window level；左右底角
+    More 与快捷 App 的展开方向符合精确镜像合同。
 
 ## 11. 历史废止项
 

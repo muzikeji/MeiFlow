@@ -321,7 +321,7 @@ MFFlymeLauncherItemLayout MFFlymeLauncherItemLayoutForIndex(
     const double referenceRadiusWidthRatio = 0.735;
     const double referenceChordWidthRatio = 0.17;
     const double referenceStartAngle = 25.0 * M_PI / 180.0;
-    const double leftMoreCenterX = MFInteractionClamp(
+    const double nearLeftMoreCenterX = MFInteractionClamp(
         screenBounds.x + screenBounds.width * referenceMoreXRatio,
         minimumCenterX,
         maximumCenterX
@@ -384,7 +384,7 @@ MFFlymeLauncherItemLayout MFFlymeLauncherItemLayoutForIndex(
                 if (finalAngle > M_PI * 0.5 + 0.000001) {
                     continue;
                 }
-                double circleCenterX = leftMoreCenterX +
+                double circleCenterX = nearLeftMoreCenterX +
                     radius * cos(referenceStartAngle);
                 double circleCenterY = moreCenterY +
                     radius * sin(referenceStartAngle);
@@ -419,16 +419,21 @@ MFFlymeLauncherItemLayout MFFlymeLauncherItemLayoutForIndex(
         return empty;
     }
 
-    double circleCenterX = leftMoreCenterX +
+    double circleCenterX = nearLeftMoreCenterX +
         selectedRadius * cos(referenceStartAngle);
     double circleCenterY = moreCenterY +
         selectedRadius * sin(referenceStartAngle);
     double angle = referenceStartAngle +
         selectedAngleStep * (double)itemIndex;
-    double leftCenterX = circleCenterX - selectedRadius * cos(angle);
-    double centerX = leftSide ? leftCenterX :
-        usableBounds.x + usableBounds.width -
-            (leftCenterX - usableBounds.x);
+    double nearLeftCenterX = circleCenterX -
+        selectedRadius * cos(angle);
+    // Flyme expands across the display rather than away from the triggering
+    // corner: a right-bottom gesture starts with More near the left and bends
+    // toward the upper-right; a left-bottom gesture is its exact mirror.
+    double centerX = leftSide
+        ? usableBounds.x + usableBounds.width -
+            (nearLeftCenterX - usableBounds.x)
+        : nearLeftCenterX;
     double centerY = circleCenterY - selectedRadius * sin(angle);
     MFSmallWindowInteractionRect visualFrame = {
         centerX - halfExtent,
