@@ -1,4 +1,4 @@
-#include "../MFBarrageGeometry.h"
+#include "../Barrage/MFBarrageGeometry.h"
 
 #include <assert.h>
 #include <math.h>

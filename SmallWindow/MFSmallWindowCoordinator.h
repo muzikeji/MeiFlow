@@ -24,6 +24,7 @@ typedef NS_ERROR_ENUM(MFSmallWindowErrorDomain, MFSmallWindowErrorCode) {
 typedef void (^MFSmallWindowOpenCompletion)(UIView * _Nullable hostView,
                                             NSError * _Nullable error);
 typedef void (^MFSmallWindowCloseCompletion)(NSError * _Nullable error);
+typedef void (^MFSmallWindowSurfaceRebindCompletion)(NSError * _Nullable error);
 
 @interface MFSmallWindowCoordinator : NSObject
 
@@ -40,9 +41,18 @@ typedef void (^MFSmallWindowCloseCompletion)(NSError * _Nullable error);
 - (void)openRequest:(MFSmallWindowRequest *)request
           completion:(MFSmallWindowOpenCompletion)completion;
 - (BOOL)minimizeWithError:(NSError **)error;
-- (BOOL)restoreInteractiveWithError:(NSError **)error;
-- (BOOL)enterFullscreenWithError:(NSError **)error;
+- (BOOL)restoreLightweightWithError:(NSError **)error;
+- (BOOL)restoreMinimizedWithError:(NSError **)error;
+- (BOOL)hideAtEdgeWithError:(NSError **)error;
+- (void)rebindActiveSurfaceWithCompletion:
+    (MFSmallWindowSurfaceRebindCompletion)completion;
 - (void)closeWithCompletion:(nullable MFSmallWindowCloseCompletion)completion;
+- (void)closePreservingApplicationTaskWithCompletion:
+    (void (^)(id<MFHostedSceneSession> _Nullable preservedSession,
+              NSError * _Nullable error))completion;
+- (void)closeAfterWorkspaceCommitWithCompletion:
+    (void (^)(id<MFHostedSceneSession> _Nullable preservedSession,
+              NSError * _Nullable error))completion;
 
 @end
 

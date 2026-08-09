@@ -6,7 +6,7 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowRequestSource) {
     MFSmallWindowRequestSourceBarrage = 0,
     MFSmallWindowRequestSourceNotificationAction,
     MFSmallWindowRequestSourceEdgeGesture,
-    MFSmallWindowRequestSourceSettingsTest
+    MFSmallWindowRequestSourceFloatingOrb
 };
 
 FOUNDATION_EXPORT NSString *MFSmallWindowRequestSourceName(

@@ -6,20 +6,25 @@ bool MFSmallWindowCanTransition(MFSmallWindowState fromState,
         case MFSmallWindowStateClosed:
             return toState == MFSmallWindowStateOpening;
         case MFSmallWindowStateOpening:
-            return toState == MFSmallWindowStateInteractive ||
+            return toState == MFSmallWindowStateLightweight ||
                 toState == MFSmallWindowStateClosing;
-        case MFSmallWindowStateInteractive:
-            return toState == MFSmallWindowStateMinimized ||
-                toState == MFSmallWindowStateFullscreen ||
+        case MFSmallWindowStateLightweight:
+            return toState == MFSmallWindowStateMini ||
                 toState == MFSmallWindowStateClosing;
-        case MFSmallWindowStateMinimized:
-            return toState == MFSmallWindowStateInteractive ||
+        case MFSmallWindowStateMini:
+            return toState == MFSmallWindowStateLightweight ||
+                toState == MFSmallWindowStateEdgeHidden ||
                 toState == MFSmallWindowStateClosing;
-        case MFSmallWindowStateFullscreen:
-            return toState == MFSmallWindowStateInteractive ||
+        case MFSmallWindowStateEdgeHidden:
+            return toState == MFSmallWindowStateMini ||
                 toState == MFSmallWindowStateClosing;
         case MFSmallWindowStateClosing:
-            return toState == MFSmallWindowStateClosed;
+            // A failed owner release returns to the exact floating mode that
+            // initiated the transaction.
+            return toState == MFSmallWindowStateClosed ||
+                toState == MFSmallWindowStateLightweight ||
+                toState == MFSmallWindowStateMini ||
+                toState == MFSmallWindowStateEdgeHidden;
     }
     return false;
 }

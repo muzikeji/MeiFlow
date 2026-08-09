@@ -1,0 +1,980 @@
+#!/bin/sh
+set -eu
+
+MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
+MF_PRESENTER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.h"
+MF_PRESENTER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
+MF_MINI_RECOGNIZER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSystemMiniGestureRecognizer.h"
+MF_MINI_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSystemMiniGestureRecognizer.m"
+MF_PRESENTER_OWNER_OBSERVER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFScenePresenterOwnerObserver.h"
+MF_PRESENTER_OWNER_OBSERVER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFScenePresenterOwnerObserver.m"
+MF_SERVICE_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
+MF_COORDINATOR_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowCoordinator.m"
+MF_LAUNCHER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.h"
+MF_LAUNCHER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
+MF_CORNER_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSystemCornerPanGestureRecognizer.m"
+MF_ENVIRONMENT_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.m"
+
+fail() {
+    echo "MFSmallWindow hard-boundary source test failed: $1" >&2
+    exit 1
+}
+
+assert_file_contains() {
+    file=$1
+    needle=$2
+    label=$3
+    grep -Fq "$needle" "$file" || fail "$label"
+}
+
+assert_file_excludes() {
+    file=$1
+    needle=$2
+    label=$3
+    if grep -Fq "$needle" "$file"; then
+        fail "$label"
+    fi
+}
+
+assert_file_sequence() {
+    file=$1
+    first=$2
+    second=$3
+    third=$4
+    fourth=$5
+    label=$6
+    awk -v first="$first" -v second="$second" \
+        -v third="$third" -v fourth="$fourth" '
+        stage == 0 && index($0, first) > 0 {
+            stage = 1
+            next
+        }
+        stage == 1 && index($0, second) > 0 {
+            stage = 2
+            next
+        }
+        stage == 2 && index($0, third) > 0 {
+            stage = 3
+            next
+        }
+        stage == 3 && index($0, fourth) > 0 {
+            stage = 4
+        }
+        END {
+            if (stage != 4) {
+                exit 1
+            }
+        }
+    ' "$file" || fail "$label"
+}
+
+# Objective-C selectors can span several lines.  These helpers identify a
+# method by its selector on the declaration line and stop at the next method,
+# so the gates follow semantic method boundaries instead of fixed line ranges.
+assert_method_contains() {
+    file=$1
+    selector=$2
+    needle=$3
+    label=$4
+    awk -v selector="$selector" -v needle="$needle" '
+        /^@implementation/ {
+            in_implementation = 1
+        }
+        /^@end/ {
+            in_implementation = 0
+        }
+        in_implementation && /^[-+] \(/ && index($0, ";") == 0 {
+            if (inside) {
+                inside = 0
+            }
+            if (index($0, selector) > 0) {
+                inside = 1
+                method_found = 1
+            }
+        }
+        inside && index($0, needle) > 0 {
+            needle_found = 1
+        }
+        END {
+            if (!method_found || !needle_found) {
+                exit 1
+            }
+        }
+    ' "$file" || fail "$label"
+}
+
+assert_method_sequence() {
+    file=$1
+    selector=$2
+    first=$3
+    second=$4
+    third=$5
+    fourth=$6
+    label=$7
+    awk -v selector="$selector" \
+        -v first="$first" -v second="$second" \
+        -v third="$third" -v fourth="$fourth" '
+        /^@implementation/ {
+            in_implementation = 1
+        }
+        /^@end/ {
+            in_implementation = 0
+        }
+        in_implementation && /^[-+] \(/ && index($0, ";") == 0 {
+            if (inside) {
+                exit
+            }
+            if (index($0, selector) > 0) {
+                inside = 1
+                method_found = 1
+            }
+        }
+        inside && stage == 0 && index($0, first) > 0 {
+            stage = 1
+            next
+        }
+        inside && stage == 1 && index($0, second) > 0 {
+            stage = 2
+            next
+        }
+        inside && stage == 2 && index($0, third) > 0 {
+            stage = 3
+            next
+        }
+        inside && stage == 3 && index($0, fourth) > 0 {
+            stage = 4
+        }
+        END {
+            if (!method_found || stage != 4) {
+                exit 1
+            }
+        }
+    ' "$file" || fail "$label"
+}
+
+assert_method_region_excludes() {
+    file=$1
+    selector=$2
+    first=$3
+    last=$4
+    forbidden=$5
+    label=$6
+    awk -v selector="$selector" -v first="$first" -v last="$last" \
+        -v forbidden="$forbidden" '
+        /^@implementation/ {
+            in_implementation = 1
+        }
+        /^@end/ {
+            in_implementation = 0
+        }
+        in_implementation && /^[-+] \(/ && index($0, ";") == 0 {
+            if (inside) {
+                exit
+            }
+            if (index($0, selector) > 0) {
+                inside = 1
+                method_found = 1
+            }
+        }
+        inside && !region && index($0, first) > 0 {
+            region = 1
+            region_found = 1
+        }
+        inside && region && index($0, forbidden) > 0 {
+            forbidden_found = 1
+        }
+        inside && region && index($0, last) > 0 {
+            region = 0
+            region_completed = 1
+        }
+        END {
+            if (!method_found || !region_found || !region_completed ||
+                forbidden_found) {
+                exit 1
+            }
+        }
+    ' "$file" || fail "$label"
+}
+
+assert_method_excludes() {
+    file=$1
+    selector=$2
+    forbidden=$3
+    label=$4
+    awk -v selector="$selector" -v forbidden="$forbidden" '
+        /^@implementation/ {
+            in_implementation = 1
+        }
+        /^@end/ {
+            in_implementation = 0
+        }
+        in_implementation && /^[-+] \(/ && index($0, ";") == 0 {
+            if (inside) {
+                exit
+            }
+            if (index($0, selector) > 0) {
+                inside = 1
+                method_found = 1
+            }
+        }
+        inside && index($0, forbidden) > 0 {
+            forbidden_found = 1
+        }
+        END {
+            if (!method_found || forbidden_found) {
+                exit 1
+            }
+        }
+    ' "$file" || fail "$label"
+}
+
+assert_every_source_rejection_requests_close() {
+    file=$1
+    awk '
+        index($0, "source-contract-rejected") > 0 {
+            if (awaiting_close) {
+                exit 1
+            }
+            awaiting_close = 1
+            rejection_count += 1
+            next
+        }
+        awaiting_close && index($0, "requestCloseWorker:") > 0 {
+            awaiting_close = 0
+            close_count += 1
+            next
+        }
+        awaiting_close && $0 ~ /^[[:space:]]*return([[:space:]]|;)/ {
+            exit 1
+        }
+        END {
+            if (awaiting_close || rejection_count == 0 ||
+                rejection_count != close_count) {
+                exit 1
+            }
+        }
+    ' "$file" || fail \
+        "Every source-contract-rejected branch must request a routed fail-close"
+}
+
+# Presenter input ownership is an executable contract, not an enum label.
+assert_file_contains "$MF_PRESENTER_HEADER" \
+    '@property (nonatomic, assign, readonly) BOOL inputContractSatisfied;' \
+    "Presenter must expose its verified input-owner result"
+assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
+    "miniSystemOwnerArmed" \
+    "Mini input contract must prove the system-global owner is armed"
+assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
+    "edgeCapsuleOwnsCenterHit" \
+    "EdgeHidden input contract must prove the capsule owns the hit-test"
+assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
+    "windowsNeverMadeKey" \
+    "Floating input windows must never become key windows"
+assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
+    "outsideDismissOwnsHit" \
+    "Lightweight must prove that its outside-dismiss control owns an outside hit"
+assert_method_contains "$MF_PRESENTER_SOURCE" "updateInputOwnership" \
+    "self.hostView.userInteractionEnabled = lightweightInput;" \
+    "Only Lightweight may enable the hosted App input path"
+assert_method_contains "$MF_PRESENTER_SOURCE" "updateInputOwnership" \
+    "[self updateMiniSystemInputPublication];" \
+    "Mini must publish through the single system-global owner"
+assert_file_contains "$MF_PRESENTER_HEADER" \
+    'relinquishMiniSystemInputOwnership;' \
+    "Workspace takeover must be able to synchronously withdraw Mini input"
+for forbidden_local_mini_owner in \
+    compactInputWindow \
+    compactShield \
+    compactPanGesture \
+    compactSingleTapGesture \
+    handleCompactSingleTap \
+    handleCompactDrag
+do
+    assert_file_excludes "$MF_PRESENTER_SOURCE" \
+        "$forbidden_local_mini_owner" \
+        "Mini must not retain local UIKit input owner: $forbidden_local_mini_owner"
+done
+
+# Mini's only input owner is one process-wide custom continuous recognizer.
+assert_file_contains "$MF_MINI_RECOGNIZER_HEADER" \
+    '+ (instancetype)sharedRecognizer;' \
+    "Mini recognizer must be process-wide and unique"
+assert_file_contains "$MF_MINI_RECOGNIZER_HEADER" \
+    'action:(nullable SEL)action NS_UNAVAILABLE;' \
+    "Mini recognizer must forbid additional public instances"
+assert_method_contains "$MF_MINI_RECOGNIZER_SOURCE" \
+    "ensureSystemRegistrationWithDetails:" \
+    "MFRegisterSystemGlobalGestureRecognizer" \
+    "Mini recognizer must use the verified system-global registration ABI"
+assert_method_contains "$MF_MINI_RECOGNIZER_SOURCE" \
+    "ensureSystemRegistrationWithDetails:" \
+    "probeAssertionRuntimeContract" \
+    "Stable Mini must runtime-probe the verified assertion ABI"
+assert_method_contains "$MF_MINI_RECOGNIZER_SOURCE" \
+    "ensureSystemRegistrationWithDetails:" \
+    "probeLockRuntimeContract" \
+    "Stable Mini must fail closed when SpringBoard lock ABI is unavailable"
+assert_method_sequence "$MF_MINI_RECOGNIZER_SOURCE" \
+    "gestureRecognizer:" \
+    "CGRectContainsPoint(target.visualFrame, point)" \
+    "[self acquireSystemGestureDisableAssertion]" \
+    "self.latchedTargetIdentity = target.identity;" \
+    "return YES;" \
+    "Mini must reject outside starts and acquire before accepting touch-down"
+assert_method_sequence "$MF_MINI_RECOGNIZER_SOURCE" \
+    "touchesBegan:" \
+    "!self.assertionActive" \
+    "self.state = UIGestureRecognizerStateBegan;" \
+    "[self notifyInteractionHandler];" \
+    "}" \
+    "Mini must become continuous Began at accepted touch-down"
+assert_method_sequence "$MF_MINI_RECOGNIZER_SOURCE" \
+    "touchesEnded:" \
+    "self.terminalIntent = [self releaseIntentForTouch:touch];" \
+    "self.state = UIGestureRecognizerStateEnded;" \
+    "[self notifyInteractionHandler];" \
+    "[self invalidateSystemGestureDisableAssertion];" \
+    "Mini Ended must deliver one intent then release its assertion"
+for terminal_method in \
+    gestureRecognizerShouldBegin: \
+    touchesCancelled: \
+    cancelCurrentInteraction \
+    reset
+do
+    assert_method_contains "$MF_MINI_RECOGNIZER_SOURCE" \
+        "$terminal_method" \
+        "invalidateSystemGestureDisableAssertion" \
+        "Mini terminal path must release assertion: $terminal_method"
+done
+assert_method_contains "$MF_MINI_RECOGNIZER_SOURCE" \
+    "withdrawTargetIdentity:" \
+    "self.publishedTargetGeneration != generation" \
+    "A stale Presenter must not withdraw a newer Mini generation"
+assert_method_sequence "$MF_MINI_RECOGNIZER_SOURCE" \
+    "invalidateSystemGestureDisableAssertion" \
+    "[self invalidateAssertionObject:assertion" \
+    "if (invalidated)" \
+    "self.systemGestureDisableAssertion = nil;" \
+    'assertionHandleRetainedForRetry' \
+    "A failed assertion invalidation must retain its only retry handle"
+assert_file_contains "$MF_PRESENTER_SOURCE" \
+    'mini-system-input-touch-rejected' \
+    "Runtime assertion acquisition failure must reach Presenter fail-close"
+assert_file_contains "$MF_PRESENTER_SOURCE" \
+    'mini-system-input-contract-invalidated' \
+    "Runtime Mini ABI invalidation must reach Presenter fail-close"
+assert_method_sequence "$MF_PRESENTER_SOURCE" \
+    "handleMiniSystemInputContractFailureIdentity:" \
+    "self.miniSystemInputFailClosed = YES;" \
+    "[self relinquishMiniSystemInputOwnership];" \
+    "dispatch_async(dispatch_get_main_queue(), ^{" \
+    "self.closeRequestHandler();" \
+    "An input-owner failure must revoke exactly and route the visible Mini closed"
+assert_method_excludes "$MF_PRESENTER_SOURCE" \
+    "updateForSceneSize:" \
+    "miniSystemInputFailClosed = NO" \
+    "Scene-size reconciliation must not re-arm a fail-closed Mini"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "minimizeHostViewForRequest:" \
+    "self.miniSystemInputFailClosed = NO;" \
+    "A later explicit Mini transition may retry the verified runtime contract"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "validateFloatingContractForWorker:" \
+    "presenter.inputContractSatisfied" \
+    "Service stable commits must reject an unverified Presenter input owner"
+
+# Stable floating state requires the exact live Scene/host/window binding.
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "surfaceBindingSnapshotForSession:" \
+    "expectedHostMatchesPresentationView" \
+    "Surface binding must compare the session host with presentationView"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "surfaceBindingSnapshotForSession:" "shellHostMatchesExpectedHost" \
+    "Surface binding must compare the shell host with the session host"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "surfaceBindingSnapshotForSession:" "hostAttachedToShell" \
+    "Surface binding must require the host to remain attached to the shell"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "surfaceBindingSnapshotForSession:" "hostWindowMatchesOverlay" \
+    "Surface binding must require exact overlay-window identity"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "surfaceBindingSnapshotForSession:" "overlaySceneMatchesHostScene" \
+    "Surface binding must require exact UIWindowScene identity"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "surfaceBindingSnapshotForSession:" "liveSurfaceBindingValid" \
+    "Surface binding must publish a verified live result"
+for binding_key in \
+    sessionPhaseReady \
+    expectedHostMatchesPresentationView \
+    shellHostMatchesExpectedHost \
+    hostAttachedToShell \
+    hostWindowMatchesOverlay \
+    hostWindowSceneMatchesOverlay \
+    liveSurfaceBindingValid
+do
+    assert_method_contains "$MF_SERVICE_SOURCE" \
+        "validateFloatingContractForWorker:" \
+        "surfaceBinding[@\"$binding_key\"]" \
+        "Service floating validator must consume $binding_key"
+done
+
+# WorkspaceFull is valid only for the same indexed, backgrounded session with
+# exact identity and an idle Workspace-owned surface lease.
+for workspace_fragment in \
+    'validateStableRecord:record' \
+    'MFSmallWindowSessionPresentationNone' \
+    'MFSmallWindowSurfaceOwnerWorkspaceFull' \
+    'MFSmallWindowSurfaceTransferPhaseIdle' \
+    'context.workspaceFullRetainedSession' \
+    'retainedSession == indexedSession' \
+    'MFHostedSceneSessionPhaseBackgrounded' \
+    'context.coordinator == nil' \
+    'context.presenter == nil' \
+    'record.coordinator == nil' \
+    'record.presenter == nil' \
+    'record.sceneToken isEqualToString:retainedSceneToken' \
+    'record.handleToken isEqualToString:retainedHandleToken' \
+    'record.processToken isEqualToString:retainedProcessToken'
+do
+    assert_method_contains "$MF_SERVICE_SOURCE" \
+        "validateWorkspaceFullContractForWorker:" "$workspace_fragment" \
+        "WorkspaceFull validator is missing: $workspace_fragment"
+done
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "validateWorkspaceFullContractForWorker:" "baseOwnerStable" \
+    "WorkspaceFull must be the exact current frontmost Base owner"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "retireWorkspaceFullRecordsExceptBundleIdentifier:" \
+    "retireWorkspaceFullRecordToBackgroundTask:" \
+    "A new WorkspaceFull owner must retire older Base records"
+
+# The verified device has the exact prioritized-presenter setter but no active
+# getter.  A receiver-local shadow may therefore issue a one-use capability,
+# while canonical getter evidence remains empty.  Service consumes the shadow
+# objects through a separate mode and may never relabel them as read-back data.
+assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_HEADER" \
+    'one-use capability' \
+    "Presenter-owner observation must document its one-use qualification"
+assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    '"v24@0:8@16"' \
+    "Presenter-owner setter hook must require its exact ABI"
+assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    '"@16@0:8"' \
+    "Presenter-owner getter metadata must still validate its exact ABI"
+assert_file_sequence "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    "originalSetter(owner, selector, newPresenter);" \
+    "[observer advanceShadowForOwner:owner" \
+    "[observer publishOwner:owner" \
+    "selector:selector];" \
+    "Presenter-owner hook must call UIKit before recording setter shadow evidence"
+for locked_getter_gate in \
+    '@"oldPresenterObject": NSNull.null' \
+    '@"currentPresenterObject": NSNull.null' \
+    '@"prioritizedGetterAvailable": @NO' \
+    '@"oldPresenterGetterSucceeded": @NO' \
+    '@"currentPresenterGetterSucceeded": @NO' \
+    '@"postCurrentMatchesArgument": @NO'
+do
+    assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+        "$locked_getter_gate" \
+        "Setter shadow must not fabricate getter evidence: $locked_getter_gate"
+done
+for shadow_capability_fragment in \
+    '@"setter-shadow-v1"' \
+    'shadowCapabilityObject' \
+    'shadowOwnerEpochObject' \
+    'shadowCapabilitySequence' \
+    'consumeAuthoritativeShadowObservation:' \
+    'state.capabilityObject = nil;' \
+    'state.sequence == sequence' \
+    'capabilitySequence != sequence' \
+    'runtimeImplementation == state.capabilityHookImplementation'
+do
+    assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+        "$shadow_capability_fragment" \
+        "Setter shadow one-use boundary is missing: $shadow_capability_fragment"
+done
+for runtime_hook_fragment in \
+    'objc_getClassList(NULL, 0)' \
+    'MFScenePresenterOwnerDirectInstanceMethod(' \
+    'MFScenePresenterOwnerSetterContract(directSetter)' \
+    'MFScenePresenterOwnerActiveGetterContract(effectiveGetter)' \
+    'imp_implementationWithBlock(' \
+    'MFScenePresenterOwnerTargetDiagnosticsLimit' \
+    'safeCopiedClassCount > runtimeClassCount'
+do
+    assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+        "$runtime_hook_fragment" \
+        "Runtime presenter-owner override coverage is missing: $runtime_hook_fragment"
+done
+assert_file_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'ForwardingPresentationScene' \
+    "Runtime presenter-owner coverage must not guess a concrete private class"
+for owner_evidence in \
+    oldPresenterObject \
+    newPresenterObject \
+    currentPresenterObject \
+    oldPresenterGetterSucceeded \
+    currentPresenterGetterSucceeded \
+    postCurrentMatchesArgument \
+    setterRanOnMainThread
+do
+    assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+        "@\"$owner_evidence\"" \
+        "Presenter-owner observation is missing exact evidence: $owner_evidence"
+done
+for raw_owner_object in \
+    ownerObject \
+    oldPresenterObject \
+    newPresenterObject \
+    currentPresenterObject \
+    shadowPreviousPresenterObject \
+    shadowNewPresenterObject \
+    shadowPreviousPresenterSceneObject \
+    shadowOwnerEpochObject \
+    shadowCapabilityObject \
+    shadowHookTargetClassObject \
+    sceneObject \
+    ownerSceneObject
+do
+    assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+        "removeObjectForKey:@\"$raw_owner_object\"" \
+        "Presenter-owner history must scrub raw object: $raw_owner_object"
+done
+
+# Service may act only on the exact shadow previous presenter and exact
+# Scene/Handle/process
+# identity of one typed Floating/Idle owner.  A route or bundle-name match alone
+# is not sufficient owner evidence.
+for observer_gate in \
+    shadowAuthorityCandidate \
+    shadowContinuityValidBefore \
+    shadowSceneObjectsExact \
+    shadowTargetIntegrityValid \
+    shadowInvocationContinuitySafe \
+    setterRanOnMainThread
+do
+    assert_method_contains "$MF_SERVICE_SOURCE" \
+        "handleScenePresenterOwnerObservation:" \
+        "observation[@\"$observer_gate\"]" \
+        "Service takeover admission must consume observer gate: $observer_gate"
+done
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "handleScenePresenterOwnerObservation:" \
+    '@"setter-shadow-faked-getter-evidence"' \
+    "Service must reject any setter event that pretends to be getter evidence"
+assert_file_contains "$MF_SERVICE_SOURCE" \
+    'presenter-owner-observer stage=installed diagnostics=' \
+    "Presenter-owner ABI/install state must be visible in production logs"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "handleScenePresenterOwnerObservation:" \
+    'stage=takeover-admission-rejected reasons=' \
+    "Rejected presenter-owner evidence must expose a bounded reason code"
+for exact_takeover_fragment in \
+    'sessionPresenter == oldPresenter' \
+    'presenterScene == sessionScene' \
+    'ownerScene == sessionScene' \
+    'shadowPreviousScene == sessionScene' \
+    'record.sceneToken isEqualToString:' \
+    'record.handleToken isEqualToString:' \
+    'record.processToken isEqualToString:' \
+    'MFSmallWindowSessionProcessToken(session)' \
+    'MFSmallWindowSurfaceLeaseIsValid([context surfaceLeasePointer])' \
+    'MFSmallWindowSurfaceOwnerMeiFlowFloating' \
+    'MFSmallWindowSurfaceTransferPhaseIdle' \
+    'validateFloatingContractForWorker:worker'
+do
+    assert_method_contains "$MF_SERVICE_SOURCE" \
+        "handleScenePresenterOwnerObservation:" "$exact_takeover_fragment" \
+        "External takeover exact-source gate is missing: $exact_takeover_fragment"
+done
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    "handleScenePresenterOwnerObservation:" \
+    "BOOL authoritativeOwnerLoss = exactObjectGraph && floatingRole &&" \
+    "BOOL sourceContractValid =" \
+    "allowAuthoritativeSurfaceLoss:setterShadowMode" \
+    "[self beginExternalPresenterTakeoverForWorker:worker" \
+    "Setter shadow must require a settled typed source and only admit authoritative post-setter surface loss"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "handleScenePresenterOwnerObservation:" \
+    "requireSettled:setterShadowMode" \
+    "Setter shadow must retain the settled Registry/context contract"
+
+# Admission is revalidated inside the mutating method. The exact old, new and
+# post-setter current presenters must still belong to the same Scene and exact
+# session/request/lease identity; a late or ABA observation mutates nothing.
+for takeover_revalidation_fragment in \
+    'observedOldPresenter == expectedPresenter' \
+    'observedPreviousScene == expectedScene' \
+    'observedOldPresenter != observedNewPresenter' \
+    'observedScene == expectedScene' \
+    'observedOwnerScene == nil || observedOwnerScene == expectedScene' \
+    'record.sceneToken isEqualToString:expectedSceneToken' \
+    'record.handleToken isEqualToString:expectedHandleToken' \
+    'record.processToken isEqualToString:expectedProcessToken' \
+    'expectedRequest.bundleIdentifier isEqualToString:bundleIdentifier' \
+    'context.surfaceLeaseBundleIdentifier isEqualToString:' \
+    'external-presenter-takeover-revalidation-rejected' \
+    'sourceContractValid' \
+    'failClosedWithoutMutation'
+do
+    assert_method_contains "$MF_SERVICE_SOURCE" \
+        "beginExternalPresenterTakeoverForWorker:" \
+        "$takeover_revalidation_fragment" \
+        "External takeover mutation gate is missing: $takeover_revalidation_fragment"
+done
+
+# The capability is consumed only after every source gate and immediately
+# before the first record/router mutation. Replay or a later setter is rejected
+# without touching presentation state.
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    "BOOL sourceContractValid =" \
+    "allowAuthoritativeSurfaceLoss:setterShadowMode" \
+    "consumeAuthoritativeShadowObservation:observation" \
+    "record.transitionInFlight = YES;" \
+    "Setter capability must be consumed after validation and before mutation"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    '@"setter-shadow-aba-revalidation-rejected"' \
+    "Capability replay or ABA must still fail without mutation"
+
+for authoritative_surface_loss_fragment in \
+    'allowAuthoritativeSurfaceLoss' \
+    'BOOL authoritativeSurfaceLossAccepted = requireSettled &&' \
+    'allowAuthoritativeSurfaceLoss && structuralBindingValid &&' \
+    '!liveSurfaceBindingValid;' \
+    '(liveSurfaceBindingValid ||' \
+    'authoritativeSurfaceLossAccepted)' \
+    '@"authoritativeSurfaceLossAccepted"'
+do
+    assert_method_contains "$MF_SERVICE_SOURCE" \
+        "validateFloatingContractForWorker:" \
+        "$authoritative_surface_loss_fragment" \
+        "Authoritative owner loss must preserve structural binding gates while allowing the old live surface to be gone: $authoritative_surface_loss_fragment"
+done
+
+# Once the exact floating presenter has lost priority, Mini input publication is
+# withdrawn before the shell/provider cleanup.  The new private owner is still
+# unclassified here, so the fail-closed path must never fabricate WorkspaceFull.
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    "[[MFSmallWindowTaskBridge sharedBridge]" \
+    '@"external-presenter-takeover-detaching"' \
+    "[presenter relinquishMiniSystemInputOwnership];" \
+    "[coordinator closeAfterWorkspaceCommitWithCompletion:" \
+    "External takeover must withdraw Mini input immediately before committed cleanup"
+assert_method_sequence "$MF_COORDINATOR_SOURCE" \
+    "closeAfterWorkspaceCommitWithCompletion:" \
+    "[self.presenter detachHostViewForRequest:request];" \
+    "self.hostViewPresented = NO;" \
+    "self.hostView = nil;" \
+    "relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:" \
+    "Coordinator must synchronously detach and clear its host bookkeeping before asynchronous presenter release"
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    "[coordinator closeAfterWorkspaceCommitWithCompletion:" \
+    "presenter.presentationMode ==" \
+    "presenter.inputContract == MFFlymeWindowInputContractNone;" \
+    'external-presenter-synchronous-detach-verified' \
+    "Service must verify Detached/None immediately after Coordinator returns"
+assert_method_region_excludes "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    "[presenter relinquishMiniSystemInputOwnership];" \
+    "[coordinator closeAfterWorkspaceCommitWithCompletion:" \
+    "[presenter detachHostViewForRequest:expectedRequest];" \
+    "Service must not pre-detach behind Coordinator's host bookkeeping"
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    "if (!shellDetachedVerified) {" \
+    "emergencyDetachAttempted = YES;" \
+    "[presenter detachHostViewForRequest:expectedRequest];" \
+    "shellDetachedVerified =" \
+    "Service may retry detach only when the synchronous Coordinator boundary was not observed"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    "MFSmallWindowSurfaceOwnerNone" \
+    "Unknown external owner must fail closed with no claimed surface owner"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    '@"workspaceClassificationPerformed": @NO' \
+    "Unknown external owner must remain explicitly unclassified"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    '@"workspaceFullClaimed": @NO' \
+    "Unknown external owner must explicitly decline WorkspaceFull"
+assert_method_excludes "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    "MFSmallWindowSurfaceOwnerWorkspaceFull" \
+    "Unknown external owner must never fabricate a WorkspaceFull SurfaceLease"
+assert_method_excludes "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    "workspaceFullRetained = YES" \
+    "Unknown external owner must never fabricate retained WorkspaceFull state"
+
+# Every delayed callback family that can touch a floating shell/owner is
+# invalidated before cleanup. Completion may terminalize only while the exact
+# invalidated generations are still current.
+for takeover_generation_fragment in \
+    'context.callbackGeneration += 1;' \
+    'context.surfaceLeaseGeneration += 1;' \
+    'context.surfaceReadinessGeneration += 1;' \
+    'context.surfaceTimelineGeneration += 1;' \
+    'context.ownerResolutionGeneration += 1;' \
+    'context.homeUnderlayGeneration += 1;' \
+    'context.workspaceOpenGeneration += 1;' \
+    'context.workspaceHandoffGeneration += 1;' \
+    'context.closeOwnerGeneration += 1;' \
+    '[worker hideStartupCover];' \
+    'context.callbackGeneration == takeoverCallbackGeneration' \
+    'context.surfaceLeaseGeneration ==' \
+    'context.workspaceOpenGeneration ==' \
+    'context.startupCoverGeneration =='
+do
+    assert_method_contains "$MF_SERVICE_SOURCE" \
+        "beginExternalPresenterTakeoverForWorker:" \
+        "$takeover_generation_fragment" \
+        "External takeover does not invalidate/bind generation: $takeover_generation_fragment"
+done
+
+# External cleanup may run beside an unrelated bundle's serialized router
+# transaction.  Remove this worker mapping before its terminal callback, and
+# finish a router only when this takeover itself acquired the exact bundle lock.
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    "BOOL routerWasIdle = !self.routerTransitionInFlight;" \
+    "BOOL preemptsSameBundleRouter = self.routerTransitionInFlight" \
+    "NSUInteger ownedRouterGeneration = 0;" \
+    "if (routerWasIdle || preemptsSameBundleRouter) {" \
+    "self.routerTransitionBundleIdentifier = bundleIdentifier;" \
+    "self.routerTransitionGeneration += 1;" \
+    "self.routerTransitionRequiresGeneration = YES;" \
+    "ownedRouterGeneration = self.routerTransitionGeneration;" \
+    "record.transitionInFlight = YES;" \
+    "An external takeover must not overwrite another bundle's router owner"
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    "[self.sessionRegistry removeRecord:record" \
+    "record.coordinator = nil;" \
+    "record.presenter = nil;" \
+    "[self.workersByBundle removeObjectForKey:bundleIdentifier];" \
+    "External takeover must terminally sever Registry coordinator/presenter ownership"
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    "[self.sessionRegistry removeRecord:record" \
+    "[self.workersByBundle removeObjectForKey:bundleIdentifier];" \
+    '@"external-prioritized-presenter-takeover-detached"' \
+    "if (ownedRouterGeneration > 0 &&" \
+    "External takeover must remove its record and worker before terminal delivery"
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    '@"external-prioritized-presenter-takeover-detached"' \
+    "if (ownedRouterGeneration > 0 &&" \
+    "self.routerTransitionGeneration == ownedRouterGeneration)" \
+    "expectedGeneration:" \
+    "External takeover may release only its exact router generation"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    "[self.routerTransitionBundleIdentifier isEqualToString:" \
+    "External takeover may finish only its exact router bundle"
+assert_method_excludes "$MF_SERVICE_SOURCE" \
+    "beginExternalPresenterTakeoverForWorker:" \
+    "self.routerTransitionBundleIdentifier ?: bundleIdentifier" \
+    "External takeover must not fall back to another bundle's router owner"
+
+# Close polling binds Scene, Handle and process once before private presenter
+# release; a process rebind during the poll may never rewrite the expectation.
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    "beginKeepAliveCloseForCoordinator:" \
+    "NSString *expectedProcessToken =" \
+    "[coordinator closePreservingApplicationTaskWithCompletion:" \
+    "expectedProcessToken:expectedProcessToken" \
+    "pollIndex:0" \
+    "Keepalive close must carry one immutable process identity through polling"
+assert_method_region_excludes "$MF_SERVICE_SOURCE" \
+    "closeActiveWindowWithReason:" \
+    "self.context.ownerResolutionInFlight = NO;" \
+    "MFSmallWindowCoordinator *coordinator = self.context.coordinator;" \
+    "self.context.activeHostRevealed = NO;" \
+    "Close admission must not erase the live-host fact before keepalive rollback validation"
+
+# A private Workspace open is not allowed to hold the global router forever,
+# and a hot-existing Scene may not change identity between owner resolution
+# and the stable floating commit.
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "restoreFullscreenAfterFloatingOpenFailureForBundleIdentifier:" \
+    'workspace-open-call-deadline-exceeded' \
+    "Rollback Workspace open must have a generation-bound deadline"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "waitForSurfaceForCoordinator:" \
+    'floating-owner-identity-drift-rejected' \
+    "Floating commit must reject Scene/Handle/process identity drift"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "handleSceneHandle:" \
+    "exactObjectPairDestroyed" \
+    "Scene destruction must match the Scene and Handle as one pair"
+
+# Void transaction callbacks cannot report rejection.  Restore a typed stable
+# geometry before yielding control so a rejected request cannot leave a
+# draggable pseudo-state on screen.
+assert_method_sequence "$MF_PRESENTER_SOURCE" "handleSystemMiniGesture:" \
+    "if (intent == MFSystemMiniGestureIntentClose)" \
+    "self.shellView.center = self.compactDragStartCenter;" \
+    "[self emitInteractionEvent:self.lastInteraction details:@{" \
+    "self.closeRequestHandler();" \
+    "Mini close must snap to its valid anchor before the void callback"
+assert_method_sequence "$MF_PRESENTER_SOURCE" "handleSystemMiniGesture:" \
+    "if ((hideLeft || hideRight)" \
+    "self.compactCenter = [self compactCenterForLeft:hideLeft];" \
+    "self.shellView.center = self.compactCenter;" \
+    "self.hideAtEdgeRequestHandler();" \
+    "Mini edge-hide must snap to its valid anchor before the void callback"
+assert_method_sequence "$MF_PRESENTER_SOURCE" "handleSystemMiniGesture:" \
+    "if (intent == MFSystemMiniGestureIntentRestoreLightweight)" \
+    "self.shellView.center = [self compactCenterForLeft:self.compactOnLeft];" \
+    "[self emitInteractionEvent:self.lastInteraction details:@{" \
+    "self.restoreRequestHandler();" \
+    "Mini tap must restore Lightweight only after the legal Mini snap"
+assert_method_sequence "$MF_PRESENTER_SOURCE" "handleEdgeHiddenDrag:" \
+    "if (committed && self.restoreMinimizedRequestHandler != nil)" \
+    "self.edgeHiddenControl.center = self.edgeHiddenDragStartCenter;" \
+    "self.lastInteraction = @\"edge-hidden-inward-drag-restore-mini\";" \
+    "self.restoreMinimizedRequestHandler();" \
+    "EdgeHidden restore must snap the capsule before the void callback"
+
+# A failed keepalive presenter release is not a report terminal: the same
+# visible presentation is still alive and a second close attempt must be able
+# to append its eventual terminal event.  The failure nevertheless has to end
+# the router transition explicitly so that retry is admitted.
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    "beginKeepAliveCloseForCoordinator:" \
+    '@"close-failed-presentation-retained"' \
+    'terminal:NO];' \
+    '[self.router worker:self didReachTerminalEvent:' \
+    '@"close-failed-presentation-retained"];' \
+    "Keepalive release failure must remain nonterminal and unlock the router"
+assert_method_sequence "$MF_SERVICE_SOURCE" "worker:" \
+    'if ([event isEqualToString:@"close-failed-presentation-retained"])' \
+    "record.transitionInFlight = NO;" \
+    "worker.context.transitionInFlight = NO;" \
+    "[self finishRouterTransitionForBundleIdentifier:" \
+    "Failed keepalive release must clear the close transaction for retry"
+
+# Keepalive selection is owned by the actual floating state and SurfaceLease,
+# not by a whitelist of close reasons.  Router reasons may choose which record
+# to close, but may not choose whether that record's App task survives.
+assert_method_sequence "$MF_SERVICE_SOURCE" "closeActiveWindowWithReason:" \
+    "BOOL floatingPresentationState =" \
+    "BOOL keepApplicationTask =" \
+    "coordinator.activeSession != nil" \
+    "MFSmallWindowSurfaceLeaseIsValid(" \
+    "Keepalive selection must start from floating state and a valid lease"
+assert_method_sequence "$MF_SERVICE_SOURCE" "closeActiveWindowWithReason:" \
+    "BOOL keepApplicationTask =" \
+    "MFSmallWindowSurfaceTransferPhaseIdle" \
+    "MFSmallWindowSurfaceOwnerMeiFlowFloating" \
+    "if (keepApplicationTask)" \
+    "Keepalive selection must require the exact idle Floating lease"
+assert_method_region_excludes "$MF_SERVICE_SOURCE" \
+    "closeActiveWindowWithReason:" "BOOL keepApplicationTask =" \
+    "if (keepApplicationTask)" '[reason isEqualToString:' \
+    "Keepalive policy must not depend on a reason whitelist"
+assert_method_sequence "$MF_SERVICE_SOURCE" "closeActiveWindowWithReason:" \
+    "if (keepApplicationTask)" \
+    "id<MFHostedSceneSession> session = coordinator.activeSession;" \
+    "[self beginKeepAliveCloseForCoordinator:coordinator" \
+    "return;" \
+    "A valid Floating owner must use the keepalive close path"
+
+# Every exact source-contract rejection is an invariant breach.  Merely
+# logging and returning would leave an interactive pseudo-state alive; route
+# all such branches through the serialized close owner.  The generic gate also
+# covers new rejection events added later.
+assert_every_source_rejection_requests_close "$MF_SERVICE_SOURCE"
+assert_method_sequence "$MF_SERVICE_SOURCE" "exchangeInteractiveRecord:" \
+    '@"role-exchange-source-contract-rejected"' \
+    "[self requestCloseWorker:interactiveWorker" \
+    "[self requestCloseWorker:mountedWorker" \
+    "return NO;" \
+    "Role-exchange source rejection must fail-close both role owners"
+
+# Keep Presenter geometry wired to the same constants exercised by the C test.
+assert_file_contains "$MF_PRESENTER_SOURCE" \
+    'MF_SMALL_WINDOW_LIGHTWEIGHT_MINIMUM_SCALE;' \
+    "Presenter must use the 0.70 Lightweight lower bound"
+assert_file_contains "$MF_PRESENTER_SOURCE" 'MF_SMALL_WINDOW_MINI_SCALE;' \
+    "Presenter must use the fixed 0.34 Mini scale"
+
+# GESTURE-1744-01: foreground App inactive can briefly invalidate its bridge
+# before SpringBoard commits Home.  The system-wide corner recognizer must
+# refresh its SpringBoard-owned orientation both at that commit and again at
+# touch-down, while routing the result through every existing safety gate.
+assert_file_contains "$MF_LAUNCHER_HEADER" \
+    'refreshOrientationForReason:(NSString *)reason;' \
+    "Launcher must expose the SpringBoard-owned orientation refresh boundary"
+assert_method_sequence "$MF_LAUNCHER_SOURCE" \
+    "ensureGlobalGestureRecognizersInstalled" \
+    'pan.eligibilityHandler = ^BOOL{' \
+    'refreshOrientationForReason:@"global-corner-touch-down"' \
+    'MFSmallWindowLauncherPortraitCornerGestureAllowed(' \
+    'pan.interactionEventHandler = ^(' \
+    "Corner touch-down must synchronously self-heal before eligibility gates"
+assert_method_sequence "$MF_CORNER_RECOGNIZER_SOURCE" \
+    "gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer" \
+    'CGPoint point = [self displayPointForTouch:touch];' \
+    'if (!left && !right)' \
+    'self.eligibilityHandler != nil && !self.eligibilityHandler()' \
+    'self.displayBounds = bounds;' \
+    "Live eligibility must run only after a physical bottom-corner hit"
+assert_method_sequence "$MF_CORNER_RECOGNIZER_SOURCE" \
+    "gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer" \
+    'self.latchedSide = left' \
+    'self.trackingGestureActive = YES;' \
+    '[self acquireSystemGestureDisableAssertion];' \
+    '[self emitEvent:@"global-corner-touch-latched"' \
+    "Corner hit must latch and begin tracking before acquiring assertion"
+for launcher_gate in \
+    'MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)' \
+    'MFSmallWindowPreferenceBool(@"EdgeGestureEnabled", YES)' \
+    'self.hiddenForActiveWindow' \
+    'self.inputSuppressedForTransition' \
+    'self.fanMenuVisible' \
+    '[self isSpringBoardLocked]'
+do
+    assert_method_contains "$MF_LAUNCHER_SOURCE" \
+        "ensureGlobalGestureRecognizersInstalled" "$launcher_gate" \
+        "Live orientation refresh must retain launcher gate: $launcher_gate"
+done
+assert_method_sequence "$MF_SERVICE_SOURCE" "start" \
+    'taskBridge.frontDisplayDidChangeObserver = ^(id frontDisplay)' \
+    'refreshOrientationForReason:' \
+    '@"front-display-did-change"' \
+    'taskBridge.sceneDidDestroyObserver = ^(id sceneHandle, id scene)' \
+    "Workspace front-display commit must refresh launcher orientation"
+for orientation_abi_fragment in \
+    '@"activeInterfaceOrientation"' \
+    '@"_frontMostAppOrientation"' \
+    '@"_interfaceOrientation"' \
+    'method_getNumberOfArguments(method) == 2' \
+    'strchr("qQlLiI", returnType[0]) != NULL' \
+    'orientation == UIInterfaceOrientationPortrait' \
+    'orientation == UIInterfaceOrientationPortraitUpsideDown' \
+    'orientation == UIInterfaceOrientationLandscapeLeft' \
+    'orientation == UIInterfaceOrientationLandscapeRight' \
+    'else if (landscape != resolvedLandscape)' \
+    'conflictingSamples = YES;' \
+    'if (hasResolvedSample && !conflictingSamples)'
+do
+    assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+        "$orientation_abi_fragment" \
+        "Main-display orientation ABI boundary is missing: $orientation_abi_fragment"
+done
+assert_file_contains "$MF_LAUNCHER_SOURCE" \
+    'systemOrientationDetails[@"conflictingSamples"]' \
+    "Launcher must preserve conflicting system-orientation evidence"
+assert_file_contains "$MF_LAUNCHER_SOURCE" \
+    'MFSmallWindowLauncherOrientationEvidenceConflict' \
+    "System getter conflict must reach the launcher policy"
+
+echo "MFSmallWindowHardBoundarySourceTests passed"

@@ -1,8 +1,8 @@
 # TrollOpen 技术参考边界
 
-更新时间：2026-08-07
+更新时间：2026-08-08
 核对对象：设备已安装 `com.charlieleung.trollopenjb` 1.3.7（arm64e）
-核对方式：dpkg 包文件、PreferenceLoader 配置、Mach-O 依赖和符号的只读静态检查
+核对方式：dpkg 包文件、PreferenceLoader/ARC 配置、Mach-O 方法面及关键调用点寄存器流的只读核对
 
 ## 一、结论
 
@@ -223,3 +223,71 @@ action 的引用，与下一阶段应验证的系统所有者边界吻合。优�
     `settings.isForeground=true`、client process已连接，presentation manager为
     `UIScenePresentationManager`且factory ABI为`@24@0:8@16`。5秒后Scene/process因无presenter持有被回收；
     0.7.42因此在同一completion有效窗口内接入已由0.6.11/0.7.0验证的presenter生命周期，不再增加observer。
+
+## 0.7.60 之后：TrollOpen 的完整系统任务链纠偏
+
+0.7.60 的错误不是“浮窗缩放参数还没调好”，而是只复制了 TrollOpen 的 Scene/Presenter 中段。0.7.61 又把
+全局入口过早概括为“普通 Pan、左右各一个 recognizer、宽高 20% 椭圆”。继续核对设备上的 TrollOpenJB 1.3.7
+arm64e 方法面、调用点寄存器来源和当前 ARC 配置后，正确边界如下。
+
+### 全局输入合同
+
+- `_UISystemGestureManager addGestureRecognizer:toDisplayWithIdentity:` 收到的是**一个自定义
+  `UIPanGestureRecognizer` 子类实例**，不是 `UIScreenEdgePanGestureRecognizer`，也不是左右两只普通
+  `UIPanGestureRecognizer`。同一个实例在 touch-down 后锁存当前左/右侧。
+- 起点判区的数据源是 `touch.window` 坐标：先在触摸所属 window 中取得点，再按显示坐标空间换算；不能拿
+  SpringBoard overlay 自己的 view 坐标直接猜全局触点。左右只改变圆心和方向，不改变数据源。
+- 当前真机 ARC 配置样本是左右底角半径 `74.85799pt` 的四分之一圆。它推翻了 0.7.61 的固定 20% 四分之一
+  椭圆假设，但仍只是当前设备/配置样本；跨设备必须继续读真实配置或经过真机标定，不能把该数值升格为
+  全设备常量。可见调试弧与实际 hit-test 必须共用同一份半径、圆心和显示坐标换算。
+- 自定义 recognizer 只在 touch-down 已命中并成为 active 后改变竞争关系：
+  `canBePreventedByGestureRecognizer:` 返回 `NO`，`canPreventGestureRecognizer:` 返回 `YES`；非 active
+  阶段不得永久压制其他 recognizer。
+- 命中后通过 `SBSystemGestureManager.mainDisplayManager` 临时申请系统手势禁用 assertion。手势完成、取消、
+  识别早退和 recognizer `reset` 都必须失效该 assertion，并保留 watchdog 防止异常路径长期屏蔽系统手势。
+  selector 和 type encoding 不完整时只能记录，不得猜签名调用。
+
+控制器同时持有 `activePanGesture`、`allEdgeTouchRegions`、`cornerResizeTouchRegions`，说明系统全局入口和
+浮窗自身的顶部/底部/缩放命中区仍是两套独立输入面；不能用全局底角半径替代小窗局部手势几何。
+
+### App、Scene、Workspace 与系统任务合同
+
+1. **App/Scene 启动层**：冷态使用 `FBApplicationProcessLaunchTransaction`、process execution context、
+   `SBDeviceApplicationSceneEntity` 和 `FBUpdateSceneTransaction`；热态直接消费现存
+   `SBDeviceApplicationSceneHandle/FBScene`。`UIScenePresentationManager/_UIScenePresenter` 只负责把真实
+   Scene 呈现为浮窗，不能代替 App 的系统任务登记。
+2. **Workspace 生命周期层**：二进制明确钩住 `SBSceneLayoutWorkspaceTransaction`
+   `_prepareScenesForTransition/_updateScenesForTransitionCompletion`，从
+   `_backgroundingAppSceneEntities/_scenesToBackground` 中仅移除受保护浮窗 Scene；同时在
+   `UIApplicationSceneDeactivationManager` 清理该 Scene 的 deactivation reasons。它不是全局强制所有 App
+   前台，而是有界保护当前浮窗 Scene，防止进入多任务时 client surface 被系统撤成黑层。
+3. **系统任务与交接层**：`CloseKeepAlive:prePersistLayout`、`internal-close-preserve-scene`、
+   `SBDisplayItem`、`SBMainSwitcherControllerCoordinator`、`addAppLayout...`、系统 suspend snapshot 与
+   `SBMainWorkspace open-route pair`共同保证：关闭浮窗只结束浮窗 presentation，App 仍在后台任务列表；切全屏
+   复用同一 Scene，等 open route 成对返回后再拆 presenter。
+
+因此永久边界是：App 启动、Scene owner、浮窗 presentation、Workspace/Switcher task 四层不得合并；
+`detach/deactivate/invalidate/release owner` 只能表示显式结束任务，不能作为普通“关闭小窗”；UIKit
+`snapshotViewAfterScreenUpdates:` 不能用于 `_UIScenePresentationView` 的 IOSurface 冻结。MeiFlow 的 ABI
+门控 task bridge 只能在运行时参数数量、返回值和对象参数类型同时吻合时启用，最终仍由真机报告判定。
+
+### Suspend snapshot receiver 纠正
+
+对 `TOJBMETHOD254` 调用点重新做寄存器级核对后，正确 owner 顺序是：先对真实 Scene handle 调用
+`setHasMainSceneBeenForegroundAtLeastOnce:YES`，再由**当前活动 `_UIScenePresenter`**接收
+`newSnapshotContext/newSnapshot`，最后由真实 `SBApplication` 调用
+`saveSnapshotForSceneHandle:context:completion:` 和 `saveSuspendSnapshot:forSceneHandle:`。
+
+此前写成“`FBScene` 接收 `newSnapshotContext/newSnapshot`”是接收者归属错误，已经撤回。`FBScene` 在这条链上
+只提供 Scene 身份/关联，不拥有这两个 snapshot selector。0.7.63/schema 61 的源码仍按 presenter owner
+门控调用，并补齐 SceneHandle 原生 display item、`_windowScene` 与 AppLayout move-front 路由；selector 编码、
+context/snapshot 返回值、最终保存结果仍必须由真机报告确认。
+
+### 启动表示的已实现边界
+
+0.7.63 已按 TrollOpen 的数据源关系实现
+`XBApplicationDataStore -> XBApplicationLaunchCompatibilityInfo -> XBLaunchInterface`，在主线程通过严格 ABI、
+bundle path/identifier 与异常门后，离屏渲染目标 App 自带的 LaunchScreen storyboard/XIB；失败只回退真实系统
+App 图标。这个结果只是一张静态启动表示，不触发桌面图标缩放，不创建进程/Scene，也不能替代正常 App open。
+LaunchScreen 能否在当前设备正确取得、与首个稳定 client surface 的撤场时机是否连续，仍由 schema 61 真机
+视频与报告判定；不得把 provider 存在写成“正常点击的完整启动动画已复刻”。

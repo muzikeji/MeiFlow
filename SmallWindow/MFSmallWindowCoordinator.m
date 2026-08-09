@@ -143,7 +143,7 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
                 return;
             }
             NSError *interactiveError = nil;
-            if (![self transitionToState:MFSmallWindowStateInteractive
+            if (![self transitionToState:MFSmallWindowStateLightweight
                                    error:&interactiveError]) {
                 [self failOpeningWithCode:
                     MFSmallWindowErrorInvalidStateTransition
@@ -200,15 +200,176 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
 }
 
 - (BOOL)minimizeWithError:(NSError **)error {
-    return [self transitionToState:MFSmallWindowStateMinimized error:error];
+    if (!MFSmallWindowCanTransition(self.state,
+                                    MFSmallWindowStateMini)) {
+        return [self transitionToState:MFSmallWindowStateMini error:error];
+    }
+    if (self.activeRequest == nil ||
+        ![self.presenter respondsToSelector:
+            @selector(minimizeHostViewForRequest:error:)]) {
+        if (error != NULL) {
+            *error = [self errorWithCode:MFSmallWindowErrorPresentationFailed
+                             description:@"The presenter cannot minimize the active host view."
+                          underlyingError:nil];
+        }
+        return NO;
+    }
+    NSError *presentationError = nil;
+    if (![self.presenter minimizeHostViewForRequest:self.activeRequest
+                                              error:&presentationError]) {
+        if (error != NULL) {
+            *error = presentationError;
+        }
+        return NO;
+    }
+    return [self transitionToState:MFSmallWindowStateMini error:error];
 }
 
-- (BOOL)restoreInteractiveWithError:(NSError **)error {
-    return [self transitionToState:MFSmallWindowStateInteractive error:error];
+- (BOOL)restoreLightweightWithError:(NSError **)error {
+    if (!MFSmallWindowCanTransition(self.state,
+                                    MFSmallWindowStateLightweight)) {
+        return [self transitionToState:MFSmallWindowStateLightweight error:error];
+    }
+    if (self.activeRequest == nil ||
+        ![self.presenter respondsToSelector:
+            @selector(restoreLightweightHostViewForRequest:error:)]) {
+        if (error != NULL) {
+            *error = [self errorWithCode:MFSmallWindowErrorPresentationFailed
+                             description:@"The presenter cannot restore the mounted Mini host to Lightweight."
+                          underlyingError:nil];
+        }
+        return NO;
+    }
+    NSError *presentationError = nil;
+    if (![self.presenter restoreLightweightHostViewForRequest:self.activeRequest
+                                                        error:&presentationError]) {
+        if (error != NULL) {
+            *error = presentationError;
+        }
+        return NO;
+    }
+    return [self transitionToState:MFSmallWindowStateLightweight error:error];
 }
 
-- (BOOL)enterFullscreenWithError:(NSError **)error {
-    return [self transitionToState:MFSmallWindowStateFullscreen error:error];
+- (BOOL)restoreMinimizedWithError:(NSError **)error {
+    if (!MFSmallWindowCanTransition(self.state,
+                                    MFSmallWindowStateMini)) {
+        return [self transitionToState:MFSmallWindowStateMini error:error];
+    }
+    if (self.activeRequest == nil ||
+        ![self.presenter respondsToSelector:
+            @selector(restoreMinimizedHostViewForRequest:error:)]) {
+        if (error != NULL) {
+            *error = [self errorWithCode:MFSmallWindowErrorPresentationFailed
+                             description:@"The presenter cannot restore the edge-hidden host view to its mounted state."
+                          underlyingError:nil];
+        }
+        return NO;
+    }
+    NSError *presentationError = nil;
+    if (![self.presenter restoreMinimizedHostViewForRequest:self.activeRequest
+                                                       error:&presentationError]) {
+        if (error != NULL) {
+            *error = presentationError;
+        }
+        return NO;
+    }
+    return [self transitionToState:MFSmallWindowStateMini error:error];
+}
+
+- (BOOL)hideAtEdgeWithError:(NSError **)error {
+    if (!MFSmallWindowCanTransition(self.state,
+                                    MFSmallWindowStateEdgeHidden)) {
+        return [self transitionToState:MFSmallWindowStateEdgeHidden error:error];
+    }
+    if (self.activeRequest == nil ||
+        ![self.presenter respondsToSelector:
+            @selector(hideHostViewAtEdgeForRequest:error:)]) {
+        if (error != NULL) {
+            *error = [self errorWithCode:MFSmallWindowErrorPresentationFailed
+                             description:@"The presenter cannot hide the active host view at an edge."
+                          underlyingError:nil];
+        }
+        return NO;
+    }
+    NSError *presentationError = nil;
+    if (![self.presenter hideHostViewAtEdgeForRequest:self.activeRequest
+                                                error:&presentationError]) {
+        if (error != NULL) {
+            *error = presentationError;
+        }
+        return NO;
+    }
+    return [self transitionToState:MFSmallWindowStateEdgeHidden error:error];
+}
+
+- (void)rebindActiveSurfaceWithCompletion:
+        (MFSmallWindowSurfaceRebindCompletion)completion {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self rebindActiveSurfaceWithCompletion:completion];
+        });
+        return;
+    }
+    id<MFHostedSceneSession> session = self.activeSession;
+    MFSmallWindowRequest *request = self.activeRequest;
+    BOOL presentationStateAllowsRebind =
+        self.state == MFSmallWindowStateLightweight ||
+        self.state == MFSmallWindowStateMini ||
+        self.state == MFSmallWindowStateEdgeHidden;
+    if (!presentationStateAllowsRebind || session == nil || request == nil ||
+        ![session respondsToSelector:
+            @selector(rebindPresentationWithCompletion:)] ||
+        ![self.presenter respondsToSelector:
+            @selector(replaceHostView:forRequest:error:)]) {
+        if (completion != nil) {
+            completion([self errorWithCode:MFSmallWindowErrorPresentationFailed
+                               description:@"The active Scene session cannot rebind its presentation surface."
+                            underlyingError:nil]);
+        }
+        return;
+    }
+    NSUInteger generation = self.operationGeneration;
+    __weak typeof(self) weakSelf = self;
+    [session rebindPresentationWithCompletion:^(UIView *hostView,
+                                                 NSError *sessionError) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) self = weakSelf;
+            if (self == nil || generation != self.operationGeneration ||
+                self.activeSession != session || self.activeRequest != request) {
+                if (completion != nil) {
+                    completion([self errorWithCode:MFSmallWindowErrorCancelled
+                                       description:@"The surface rebind was superseded by another small-window operation."
+                                    underlyingError:nil]);
+                }
+                return;
+            }
+            if (sessionError != nil || hostView == nil) {
+                if (completion != nil) {
+                    completion([self errorWithCode:MFSmallWindowErrorPresentationFailed
+                                       description:@"The same Scene did not return a replacement presentation view."
+                                    underlyingError:sessionError]);
+                }
+                return;
+            }
+            NSError *replacementError = nil;
+            if (![self.presenter replaceHostView:hostView
+                                      forRequest:request
+                                           error:&replacementError]) {
+                if (completion != nil) {
+                    completion([self errorWithCode:MFSmallWindowErrorPresentationFailed
+                                       description:@"The Flyme shell rejected the replacement presentation view."
+                                    underlyingError:replacementError]);
+                }
+                return;
+            }
+            self.hostView = hostView;
+            self.hostViewPresented = YES;
+            if (completion != nil) {
+                completion(nil);
+            }
+        });
+    }];
 }
 
 - (void)closeWithCompletion:(MFSmallWindowCloseCompletion)completion {
@@ -272,6 +433,154 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
     [session closeWithCompletion:^(NSError *sessionError) {
         dispatch_async(dispatch_get_main_queue(), ^{
             finishClose(sessionError);
+        });
+    }];
+}
+
+- (void)closePreservingApplicationTaskWithCompletion:
+        (void (^)(id<MFHostedSceneSession> _Nullable preservedSession,
+                  NSError * _Nullable error))completion {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self closePreservingApplicationTaskWithCompletion:completion];
+        });
+        return;
+    }
+    id<MFHostedSceneSession> session = self.activeSession;
+    MFSmallWindowState originState = self.state;
+    BOOL floatingState = originState == MFSmallWindowStateLightweight ||
+        originState == MFSmallWindowStateMini ||
+        originState == MFSmallWindowStateEdgeHidden;
+    if (!floatingState || session == nil ||
+        ![session respondsToSelector:
+            @selector(preserveApplicationTaskWithCompletion:)]) {
+        if (completion != nil) {
+            completion(nil, [self errorWithCode:MFSmallWindowErrorBusy
+                                     description:@"The current Scene cannot enter the keep-alive close path."
+                                  underlyingError:nil]);
+        }
+        return;
+    }
+    NSError *transitionError = nil;
+    if (![self transitionToState:MFSmallWindowStateClosing
+                           error:&transitionError]) {
+        if (completion != nil) {
+            completion(nil, transitionError);
+        }
+        return;
+    }
+
+    self.operationGeneration += 1;
+    [session preserveApplicationTaskWithCompletion:^(NSError *sessionError) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (sessionError != nil) {
+                [self transitionToState:originState error:NULL];
+                if (completion != nil) {
+                    completion(nil, sessionError);
+                }
+                return;
+            }
+            MFSmallWindowRequest *request = self.activeRequest;
+            if (self.hostViewPresented && request != nil) {
+                [self.presenter detachHostViewForRequest:request];
+            }
+            self.hostViewPresented = NO;
+            self.hostView = nil;
+            self.activeRequest = nil;
+            self.pendingOpenCompletion = nil;
+            self.activeSession = nil;
+            [self transitionToState:MFSmallWindowStateClosed error:NULL];
+            if (completion != nil) {
+                completion(session, nil);
+            }
+        });
+    }];
+}
+
+- (void)closeAfterWorkspaceCommitWithCompletion:
+        (void (^)(id<MFHostedSceneSession> _Nullable preservedSession,
+                  NSError * _Nullable error))completion {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self closeAfterWorkspaceCommitWithCompletion:completion];
+        });
+        return;
+    }
+
+    id<MFHostedSceneSession> session = self.activeSession;
+    MFSmallWindowRequest *request = self.activeRequest;
+    BOOL floatingState = self.state == MFSmallWindowStateLightweight ||
+        self.state == MFSmallWindowStateMini ||
+        self.state == MFSmallWindowStateEdgeHidden;
+    if (!floatingState || session == nil || request == nil ||
+        ![session respondsToSelector:@selector(
+            relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:)]) {
+        if (completion != nil) {
+            completion(nil, [self errorWithCode:
+                                      MFSmallWindowErrorInvalidStateTransition
+                                     description:
+                @"Workspace-committed cleanup requires an active floating Scene session."
+                                  underlyingError:nil]);
+        }
+        return;
+    }
+    NSError *transitionError = nil;
+    if (![self transitionToState:MFSmallWindowStateClosing
+                           error:&transitionError]) {
+        if (completion != nil) {
+            completion(nil, transitionError);
+        }
+        return;
+    }
+
+    self.operationGeneration += 1;
+    NSError *shellDetachError = nil;
+    if (self.hostViewPresented) {
+        @try {
+            [self.presenter detachHostViewForRequest:request];
+        } @catch (NSException *exception) {
+            shellDetachError = [self errorWithCode:
+                MFSmallWindowErrorPresentationFailed
+                                          description:
+                @"The Flyme shell raised an exception while detaching its committed host."
+                                       underlyingError:nil];
+            NSMutableDictionary<NSErrorUserInfoKey, id> *userInfo =
+                [shellDetachError.userInfo mutableCopy];
+            userInfo[@"exceptionName"] = exception.name ?: @"";
+            userInfo[@"exceptionReason"] = exception.reason ?: @"";
+            shellDetachError = [NSError errorWithDomain:
+                shellDetachError.domain
+                                                   code:shellDetachError.code
+                                               userInfo:[userInfo copy]];
+        }
+    }
+    self.hostViewPresented = NO;
+    self.hostView = nil;
+
+    MFSmallWindowOpenCompletion openCallback = self.pendingOpenCompletion;
+    self.pendingOpenCompletion = nil;
+    if (openCallback != nil) {
+        openCallback(nil, [self errorWithCode:MFSmallWindowErrorCancelled
+                                  description:
+            @"Workspace committed while the floating open callback was pending."
+                               underlyingError:nil]);
+    }
+
+    [session
+        relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:
+        ^(NSError *sessionError) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            // Workspace ownership is already authoritative. Cleanup failure
+            // is diagnostic only and must never restore the floating surface.
+            self.hostViewPresented = NO;
+            self.hostView = nil;
+            self.activeRequest = nil;
+            self.pendingOpenCompletion = nil;
+            self.activeSession = nil;
+            [self transitionToState:MFSmallWindowStateClosed error:NULL];
+            if (completion != nil) {
+                completion(session, sessionError ?: shellDetachError);
+            }
         });
     }];
 }

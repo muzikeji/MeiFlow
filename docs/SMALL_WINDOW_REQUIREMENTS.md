@@ -1,251 +1,151 @@
 # MeiFlow 魅族小窗需求基线
 
-更新时间：2026-08-07
-当前实现基线：0.7.49（schema 45已真机确认同一Owner的完整definition/parameters update可稳定恢复连续六次热态正常微信内容；Owner/Scene生命周期基线通过，交互待实现）
+更新时间：2026-08-09
+当前目标：**0.8.3 / schema 68（待真机验证）**
 真机基线：iPhone 15 Pro / iOS 17.1.1 / Relaxin RootHide / arm64e
 
-本文只记录已经从用户需求、魅族官方页面和当前项目代码确认的内容。视觉尺寸、
-私有类名或系统行为没有证据时，明确标记为待验证，不用猜测补齐。
+交互细节以 [`FLYME_INTERACTION_CONTRACT.md`](./FLYME_INTERACTION_CONTRACT.md) 为唯一
+产品基线。本文件定义实现边界和可验收结果，不能用旧代码名改变产品合同。
 
 ## 1. 产品目标
 
-MeiFlow 的小窗必须托管目标 App 的真实可交互 Scene。用户看到并操作的是官方微信、
-QQ 或抖音页面，不是根据通知标题和正文仿制出来的聊天卡片。
+MeiFlow 是系统层面的真 App 小窗：小窗、全屏、后台任务和系统多任务卡片始终是同一个
+App task。内容不是截图、镜像页面或第二个 App 实例。通用核心至少覆盖微信、抖音和 QQ；
+聊天会话导航只能作为按 App 隔离的 connector 增强。
 
-UI、动画与交互参考 Flyme 7/8/9；iOS 侧使用 SpringBoard scene hosting、受控 IPC 和
-按应用拆分的 connector。当前已验证的弹幕渲染继续保留在前台 App 的已有 key window，
-不得因小窗开发退回旧的 SpringBoard 横屏窗口旋转方案。
+## 2. 强制身份与 owner 语义
 
-## 2. 魅族官方资料确认的交互
+- 每 bundle 唯一 process、Scene、scene handle、系统任务卡；
+- 每 App 唯一实时 Surface owner：`WorkspaceFull` 或 `MeiFlowFloating`；
+- 角色切换不得冷启动同一 App、创建第二 Scene、丢页面或跳主页；
+- owner 交接期间 source 未释放前不能 commit target；
+- LiveSurfaceBinding 必须验证 exact presenter、presentationView、Shell host 与 client surface；
+- Home、route、frontmost、AppLayout、snapshot 或 API completion 单项不能证明 owner 成功；
+- 关闭 presentation 保留后台任务，不等于强杀 App；
+- 任一身份、ABI、owner 或 live-surface 门不成立时 fail-closed，不 reveal 黑壳。
+- Coordinator、Presenter、Registry 与 SurfaceLease 必须在每个稳定点提供一致的
+  typed 状态；几何不得作为状态真源；
+- 状态转换中任一层校验失败必须回滚；回滚结果无法证明时 fail-closed，
+  不得对外提交半交换或伪稳定态。
 
-详细原型证据与 MeiFlow 映射见
-[`FLYME_SMALL_WINDOW_REFERENCE.md`](./FLYME_SMALL_WINDOW_REFERENCE.md)。
+## 3. 唯一角色模型
 
-### Flyme 7
+| 角色 | 上限 | 内容与输入 |
+| --- | ---: | --- |
+| Base | 1 | Home 或系统全屏 App |
+| Interactive | 1 | 实时、可交互主小窗 |
+| Mounted | 1 | Mini 或 EdgeHidden |
 
-官方页面将能力描述为“气泡通知 + 小窗模式”：
+当前 floating presentation 只有 `Interactive / Mini / EdgeHidden`。独立 `Freeform` 状态已
+删除；`Opening/Closing` 属于事务，`WorkspaceFull` 属于 owner，Launcher 属于全局入口。
 
-- 全屏沉浸场景中的微信、QQ、钉钉、TIM 通知以气泡出现。
-- 非全屏场景的浮动通知底部提供“小窗打开”。
-- 用户可在当前页面打开小窗查看和回复消息。
+## 4. 竖屏 Launcher
 
-来源：[Flyme 7 官方页面](https://www.flyme.com/flyme7/)
+- 在桌面及任意普通全屏 App 内均可从左右下角呼出；
+- 采用左右镜像的真实弧形一笔菜单；视觉、高亮、磁吸和提交使用同一 geometry；
+- 最靠物理角的蓝色 `…` 打开 AppPicker；设置页与 AppPicker 共用 App Catalog；
+- 未命中松手立即取消，不能留菜单后二次点击；
+- 锁屏、授权、控制中心、系统多任务等安全界面 fail-closed；
+- assertion 在结束、取消、reset、watchdog 和析构路径对称释放。
 
-### Flyme 8
+## 5. Interactive 主小窗需求
 
-官方页面确认三项与本项目直接相关的行为：
+- 整条顶部边缘拖动窗口；内容区继续由 App 接收输入；
+- 左右底角以对侧上角为锚点执行对角等比缩放；
+- 底部中央白条向上时按最终左/右目标进入对应上角 Mini；
+- 白条向下把同一 App/Scene/页面交给 Workspace 全屏；
+- 窗外首次点击关闭主小窗并消费触摸，App 任务继续留后台；
+- 下拉全屏时 Mounted 槽保持可见，禁止冻结隐藏全部兄弟浮窗。
+- 主小窗可见缩放比例不得低于 `0.70`，不得以缩小主小窗伪装 Mini。
 
-- 屏幕边缘向内滑，主动选择应用并以小窗形态打开。
-- “平行小窗”用于在不离开当前阅读/游戏节奏的情况下回复微信。
-- 小窗底部可以切换聊天窗口，多个联系人来通知时不必在不同完整页面之间反复跳转。
+## 6. Mounted 需求
 
-来源：[Flyme 8 官方页面](https://www.flyme.com/flyme8/index.html)
+### Mini
 
-### 官方素材可确认的 UI
+- 仅锚定左上或右上；画面实时；可见 scale 固定为 `0.34`；App 内容完全不可操作；
+- 独立 SpringBoard 输入盾必须覆盖 Mini 可见区并接管 tap/pan，App host 内容输入
+  必须同时显式禁用；恢复 Interactive 后才重新开放内容输入；
+- 单击成为 Interactive；若已有 Interactive，则两 App 原子交换角色；
+- 横拖越过屏幕中线切换上角；向锚定侧外推进入 EdgeHidden；
+- 上推关闭 presentation并保留后台任务；
+- 不支持双击全屏、自由停放或把 Mini 当内容小窗操作。
 
-Flyme 8 官方 `notify_wechat@2x` 素材显示：
+### EdgeHidden
 
-- 小窗下部保留真实聊天输入区。
-- 输入区下方有一行圆形操作/联系人气泡。
-- 最左侧是展开或全屏类控制，其后示例画面展示 5 个联系人头像。
-- 5 个头像只是该官方演示画面的可见数量，不能据此认定 Flyme 内部存在硬编码上限。
+- 完全隐藏 App 内容；只显示同侧半透明灰色竖胶囊和浅色竖线；
+- 点击或向内拖只恢复同侧 Mini；
+- 左右镜像，精确参数须真机标定。
 
-官方素材：
-[notify_wechat@2x](https://www-res.flyme.cn/resources/flymeos/v4/flyme8/_next/static/images/views/window/img/notify_wechat@2x-bda7e4145532821ec01b687b4d2f0270.png)
+## 7. 两角色交换与新 App 准入
 
-MeiFlow 的产品决定是首屏显示最多 5 个最近联系人，更多联系人进入溢出列表；这一点是
-MeiFlow 的设计，不冒充 Flyme 的内部限制。
+- `Interactive=A + Mounted=B`：点击/选择 B 或 A 白条上推时，B → Interactive、
+  A → Mini，必须原子提交并可完整回滚；
+- 两槽都空：新 D → Interactive；
+- 仅 Interactive=A：A → Mini，D → Interactive；
+- 仅 Mounted=B：B 不变，D → Interactive；
+- Interactive=A + Mounted=B：只 keepalive close A，D → Interactive，B 不变；
+- 旧“第三 App 按 LRU 淘汰任意浮窗”需求已废止。
 
-### Flyme 9
+## 8. Base 与全屏交互
 
-用户指定的魅族官方[小窗模式 3.0 页面](https://mwx-page.meizu.com/xiaocmoshi3.html)
-补充确认：整体圆角内容卡片、横屏轻量打开、悬浮小窗、长按尺寸/静音和拖出屏幕贴边
-隐藏。MeiFlow 首版实现外壳、尺寸和贴边；静音后置到媒体控制阶段。
+- A 全屏打开 B：Base=A，B=Interactive；
+- B 主小窗下拉全屏：B 接管 Base，原 A 后台；Mounted 仍显示；
+- B 全屏再收回：Base=Home，不自动恢复 A；
+- Base=C 时 A/B 的主挂载交换不改变 C；
+- 当前全屏 X 的产品缩回矩阵：
 
-## 3. 必须实现的入口
+| floating 占用 | 结果 |
+| --- | --- |
+| 无 | X → Mini；Base=Home |
+| 仅 Interactive=A | A → Mini；X → Interactive；Base=Home |
+| 仅 Mounted=A | A 保持；X → Interactive；Base=Home |
+| Interactive=A + Mounted=B | X 普通返回 Home；A/B 不变 |
 
-按风险从低到高实施：
+专用全屏底部缩回手势由开发诊断开关 `FullscreenShrinkGestureEnabled` 控制，默认 `NO`。
+它尚未闭合生产 recognizer、Home 手势仲裁和完整 owner 事务，因此普通用户不得开启，
+本轮不宣称该手势已经可用。
 
-1. 设置页“测试小窗”：只用于 Scene host 原型验收，不携带聊天数据。
-2. 普通通知的“小窗打开”：SpringBoard 内直接形成统一小窗请求。
-3. 点击横屏弹幕：前台 App 通过受控命令 IPC 通知 SpringBoard。
-4. 屏幕边缘向内滑：显示允许进入小窗的应用选择器。
+## 9. 系统多任务
 
-首个真 Scene 原型只允许测试 App；微信入口要等触摸、键盘、旋转、保活和清理全部通过。
+- 进入多任务：原位置冻结最后一帧且不可交互；
+- 点任务卡：同一任务全屏；未选任务而退出：恢复原 floating 角色；
+- Switcher freeze 只属于临时 Surface 生命周期，不能复用为主小窗全屏时隐藏 Mini；
+- 用户划掉任务后清理对应 session、Shell、assertion 和 Registry record。
 
-## 4. 小窗交互需求
+## 10. App Catalog、通知与横屏
 
-- 同一时刻只允许一个可交互小窗。
-- 支持打开、拖动、缩放、最小化、恢复、全屏和关闭。
-- 小窗内滚动、点击、文本输入和系统键盘必须实际可用。
-- 小窗不能修改原前台游戏 window 的 frame、root controller、方向或画面比例。
-- 关闭后必须恢复目标 App 原 scene 状态、撤销 assertion、移除 host view 和外壳。
-- 用户切回桌面、锁屏、目标 App 退出或 Scene 失效时必须自动清理。
-- 私有能力缺失或准备失败时保留当前界面，不自动执行未经用户确认的全屏跳转。
+- 设置与 SpringBoard 共用 `MFSmallWindowAppCatalog`，当前至少有微信、抖音、QQ；
+- 旧 `SmallWindowTestBundleIdentifier` 与“设置页直接打开测试 App”入口已从设置 UI 删除；
+  正式目标只来自 App Catalog 与系统 Launcher；
+- 通知向下拖动打开小窗的合同保留，本轮可以未接通；普通点击继续原生全屏；
+- 横屏小熊猫方向保留，但 0.8.3 仍不处理横屏问题，不进入本轮完成门。
 
-## 5. 微信会话气泡需求
+## 11. schema 68 验收清单
 
-- 始终只托管一个微信 Scene，不为每位联系人创建一个微信实例或一个 scene。
-- 底部联系人气泡由 SpringBoard 小窗外壳绘制。
-- 微信 connector 在微信进程内提供稳定会话 ID、头像和打开指定会话能力。
-- 点击头像后，通过 IPC 让同一个微信 Scene 导航到目标会话。
-- 首屏最多 5 个头像；更多联系人进入展开列表。
-- 当前联系人有选中态，其他未读联系人有轻量未读标记。
-- 系统通知无法稳定提供真实会话 ID 或头像时，不允许根据联系人标题猜数据库键。
+1. 安装与重载后无 Safe Mode，不打开设置也能使用竖屏底角；
+2. Home、微信、抖音、QQ 全屏内左右各连续触发，严格一笔且命中一致；
+3. 主小窗顶边移动、双底角缩放、白条左右 Mini、下拉全屏、窗外关闭成立；
+4. Mini 实时不可操作，单击/换边/EdgeHidden/上推关闭成立，无双击全屏；
+5. A/B 原子交换、四种新 App 准入结果成立，失败注入无半交换；
+6. 主小窗下拉全屏后 Mounted 仍可见；
+7. Base C 在 A/B 角色交换中不变；单独临时开启全屏缩回诊断后，四格矩阵和 Home 回退
+   结果一致，完成后重新关闭；
+8. 每 App 唯一 process/Scene/handle/任务卡/实时 owner并保持页面；
+9. 关闭后二开至少五轮无需划后台，无黑/白壳和输入泄漏；
+10. schema 68 current/history、统一日志和同步录屏能对齐每次角色、四层 typed
+    稳定态与 owner commit；
+11. Lightweight 不小于 `0.70`，Mini 固定 `0.34`；Mini 内容无法点击/滚动，
+    但独立输入盾的单击与拖动动作完整可用；
+12. 白条和 Mini/Edge 越过阈值后的小幅回撤不取消 sticky intent；失败注入
+    只能恢复原稳定态或 fail-closed，不留半状态。
 
-微信 8.0.75 的类名、selector、会话 ID 和头像入口必须以当前设备运行时诊断为准。
+## 12. 已废止需求
 
-## 6. 多应用扩展
+独立 Freeform、Lightweight → Freeform 中间态、Mini 双击全屏、Mini 自由移动、Mini
+纵向回弹、泛化 LRU、全屏兄弟 FrozenHidden、旧彩色手势条均只属于历史，不再验收。
 
-公共小窗模块只认识：bundle ID、稳定会话 ID、头像数据引用和能力标志，不包含任何应用私有类名。
+### 历史：0.8.2 / schema 67
 
-- `MFWeChatConnector`：微信会话查询、头像和导航。
-- `MFQQConnector`：QQ 独立实现，不复用微信私有调用。
-- `MFAwemeConnector`：抖音私信能力独立评估；若缺少稳定会话导航，只提供 App 小窗，不伪造会话切换。
-
-## 7. 权限与参考边界
-
-- 通知继续读取 iOS 已投递给 BulletinBoard 的对象，不模拟微信/QQ 通知权限。
-- SpringBoard 托管真实 App Scene；应用 connector 只注入对应 App。
-- libSandy 只开放明确的 Mach lookup；不能以 `AllowedProcesses = *` 作为最终发布策略。
-- 电话助手、灵动通知只用于研究通知注入边界、entitlement、沙箱与 IPC 结构。
-- TrollOpen 越狱版用于研究 SpringBoard 内的 Scene 创建/更新、窗口调度、生命周期保护、
-  虚拟屏幕与键盘转发边界；魅族 Flyme 仍是 MeiFlow 唯一的产品 UI 与交互参考。
-- TrollOpen 当前安装包没有随包源码且类名经过混淆，只把可核对的包配置、系统框架依赖、
-  运行时类/selector 和真机行为作为证据，不复制其专有实现。
-- 可研究无明确许可证开源项目的调用结构和运行时探测方法，但不复制代码。
-
-## 8. 当前未确认、禁止猜测的细节
-
-- 键盘 layer 是否需要单独 host，以及焦点转移顺序。
-- RunningBoard assertion 的最小 attribute 集合和释放顺序。
-- Flyme 小窗精确圆角、阴影、初始比例、贴边阈值和每段动画时长。
-- 微信 8.0.75 的会话导航私有类和 selector。
-
-已经由 0.4.4–0.4.7 真机确认：`FBSceneWorkspace._allScenesByID` 的完整动态 Scene ID、
-`_UISceneLayerHostContainerView -initWithScene:debugDescription:` ABI，以及
-`FBSceneLayer -> _UIContextLayerHostView` 的不可见构造路径。
-
-这些项目必须由真机探针或可核对的官方素材补齐，再进入稳定链路。
-
-## 9. 分阶段验收
-
-### SW-0：能力与不可见构造探针（0.4.4–0.4.7，已完成）
-
-- SpringBoard 和游戏 PID 均稳定。
-- 日志只报告类、selector、type encoding 和能力汇总。
-- 构造对象不加入视图层级，不改变任何 App scene 状态。
-- 设置 Scene 的两个 layer 都能生成 `_UIContextLayerHostView`，释放后画面正常。
-
-### SW-1：测试 App 真 Scene
-
-- 0.5.0 已显示真实设置 Scene，但把 host view 改成卡片 bounds 后导致原屏幕黑边跳动。
-- 0.5.1 保留原生 Scene bounds 后小窗与清理正常，但原屏顶部状态栏黑色 surface 仍跳动。
-- 0.5.2 只托管 level 0 App 内容层并排除 level 10 系统叠加层；当前只验收画面、原屏稳定和清理。
-- 0.5.2 真机仍出现顶部黑条；持久报告和统一日志确认没有 key-window、状态栏 assertion、Scene foreground 或 RunningBoard 状态变化。
-- 0.5.3 增加相同 UIWindow 的静态空壳测试，用一个变量区分 UIWindow surface 与重复 Scene context。
-- 0.5.3 真机确认空壳无黑条、`_UISceneLayerHostContainerView` 有黑条，窗口拓扑完全一致。
-- 0.5.4 保持同一 level 0 layer 与窗口外壳，改用普通 UIView + 直接 `_UIContextLayerHostView`。
-- 0.5.4 真机确认内容与关闭正常但黑条仍存在；0.5.5 保持宿主实现不变，只延迟到用户离开设置后再托管同一 Scene。
-- 0.5.5 日志确认 attach 早于真实退后台，随后 Scene `notReady/suspended` 导致白屏；没有 SpringBoard 或 Settings 崩溃证据。
-- 0.5.6 删除无效延迟入口，只采集前台到挂起阶段的真实类、selector ABI、状态 getter 与 layer/context，不创建任何可见窗口。
-- 0.5.9 真机确认 `FBUpdateSceneTransaction initWithSceneToUpdate:...` 对当时传入的后台 Scene
-  触发 FrontBoard 的 legacy-only 断言并进入 Safe Mode；不能据此单独认定 Settings 是现代Scene。
-- 0.5.10 删除该实验的编译入口、observer 和设置按钮并完成真机恢复；无新增崩溃。
-- 0.5.11 真机确认 Settings 前台 `FBScene isLegacy=1`，client/provider 都是 `FBWorkspace`；
-  此结果推翻旧“现代Scene导致崩溃”的解释，但不证明0.5.9调用已经安全。
-- 0.5.12 只读重放确认后台仍是同一个legacy Scene、同一个所有权图和Settings PID，只有
-  transaction/content state与layer数量按生命周期变化。
-- 0.5.13 只读采集FrontBoard方法实现供Mac端反汇编，不调用方法、不构造transaction。
-- 0.5.13 已确认崩溃偏移`+0x214`是断言断点，真实布尔门禁调用在`+0x7C`；同时发现
-  `FBScene updateSettings:...`当前IMP被AppTool插件替换，但0.5.9在调用update前已断言，
-  因此AppTool不是该断言的直接触发者。
-- 0.5.14 只读解析`+0x7C`目标stub及selector引用，不执行目标selector。
-- 0.5.14 真机确认该selector为`_isLegacy`，且与`FBScene -isLegacy`的转发目标完全一致；
-  0.5.9调用点的类型和参数顺序复查未发现传反。
-- 0.5.15 只读解析门禁前两次对象产生调用，以及门禁后的parameters、settings合并和
-  scene definition调用，确认`_isLegacy`的实际接收者来源。
-- 0.5.15 真机确认对象链为`sharedInstance -> sceneWithIdentifier: -> _isLegacy -> parameters
-  -> setSettings: -> definition`；旧实现传FBScene而非identifier字符串是Safe Mode直接根因。
-- 0.6.0已确认只传`scene.identifier`可避免旧断言并恢复surface，但内容纯白、关闭状态未确认。
-- 0.6.1直接activate在FrontBoard内触发断言并已撤销；0.6.2不得调用FBScene直接激活/停用，
-  关闭时只读取实际settings状态，必要时才恢复原foreground位；
-  不测试微信、不改变比例/方向、不申请裸RunningBoard assertion。
-- 0.7.0确认系统presentation view、Flyme测试外壳和`deactivate -> invalidate`稳定，但后台
-  `Settings-default`内容纯黑；presenter成立不等于App已发布可渲染surface。
-- 0.7.1复制Settings Scene definition并换UUID后调用`FBSceneManager createScene...`，在
-  `FBSceneWorkspace _createSceneWithDefinition:...`触发SpringBoard `SIGTRAP`；永久禁止的是“复制无关现存
-  definition/parameters”的错误输入路径。TrollOpen使用新handle的sceneIdentifier、目标process identity、
-  `UIApplicationSceneSpecification`及handle生成parameters，不能把两条路径合并成“所有factory均禁止”。
-- 0.7.2 schema 10确认后台门通过后只命中`frontboard-write-blocked`，无Scene写入、无窗口、无Safe Mode。
-- 0.7.3 schema 2确认main-display对象为`SBMainDisplaySceneManager`、display identity为
-  `FBSDisplayIdentity`。manager本身具备Scene-handle提供方法，是provider强候选；必须以成功
-  initializer调用的第三个实参确认，不能要求或臆造同名getter。process identity属于启动链，
-  不是scene entity initializer的直接输入。
-- 0.7.4真机在TrollOpen打开、缩小和关闭微信期间捕获16次`sceneHandle`、0次initializer，且多个
-  entity复用同一handle；因此“每次打开都现场构造entity”已撤回，provider仍是强候选且
-  `ownerContractComplete=false`。
-- 0.7.5在构造期调用`mainDisplaySceneManager`进入`creatingIfNecessary:`并触发SpringBoard
-  `SIGTRAP`；启动期主动owner getter和armed重启采集已撤回。
-- 0.7.6只在SpringBoard正常启动后由设置按钮开启60秒精确ABI `reuseExistingScene`观察。原调用
-  原样放行，不读取owner/initializer，不保存地址或界面内容，不由MeiFlow枚举或写Scene。
-- 0.7.6测试同时执行普通点击后分屏与长按直达两种微信小窗入口，只捕获一组事件：外层242调用
-  内层243，两层收到同一个`FBScene`和handle，`reuseExistingScene=true`且返回成功。
-- 0.7.7用15秒间隔完成动作归因：10.43秒与31.92秒分别出现一组242→243事件，两组Scene ID均为
-  同一个`sceneID:com.tencent.xin-...`，handle token相同，`sceneIfExists`与传入Scene指针相同。
-  因此分屏转换与长按直达共享既有Scene/handle消费层，不是两个不同Scene创建方案。
-- 0.7.8改测划掉微信后的冷状态长按与第二次热状态长按。设置按钮后才按精确ABI旁路TrollOpen调用
-  的main-display manager、external handles、display identity、`sceneIfExists`和完整entity initializer；
-  所有hook原实现先执行，MeiFlow不主动读取owner或调用initializer/Scene工厂。
-- 0.7.8报告确认冷分支initializer四实参为微信`SBApplication`、`false`、
-  `SBMainDisplaySceneManager`和该manager返回的`FBSDisplayIdentity`；返回时handle尚无Scene，约1秒后
-  同一handle获得微信Scene。热分支复用该handle/Scene，不再次调用initializer。
-- 0.7.9只开放冷分支E3实验：Settings后台门通过后确认external handles中没有微信Scene，再按四实参
-  构造entity并有界等待同一handle。失败时不fallback到直接Scene工厂；关闭只回收presenter包装，
-  system-owned Scene的最终销毁责任继续等待真机证据。
-- 0.7.9真机最终为`owner-scene-timeout`，没有进入presenter；initializer四实参只是entity/handle
-  创建合同，不包含Scene启动触发。0.7.17已把正确owner入口收敛到`SBMainWorkspace`原生request
-  factory。0.7.18 schema 14确认options=0且不执行的request自动填充
-  `SBWorkspaceApplicationSceneTransitionContext`，workspace/display对象身份与输入一致且无Safe Mode。
-  TrollOpen静态引用表明request只用于取得`applicationContext`，不是被执行的transition。0.7.19只在
-  无微信Scene的冷态门下调用handle的第一个application-scene transition-context helper；不转移actions、
-  不调用parameters/process helper或Scene写入。schema 15确认其返回
-  `UIApplicationSceneTransitionContext`、actions为空且不创建Scene。0.7.20只新增第二个parameters helper，
-  schema 16确认返回`FBSMutableSceneParameters`且仍无Scene。0.7.21只新增同一handle上的
-  process-execution-context helper，schema 17确认返回`FBMutableProcessExecutionContext`、代码未调用launch且
-  没有Scene；后台process状态未单独采集。
-  0.7.22确认process identity factory返回`RBSEmbeddedAppProcessIdentity`且不创建Scene；0.7.23只以
-  返回nil的非启动哨兵provider初始化launch transaction，不调用`begin`、process manager或真实launch。
-  schema 19确认transaction成立、provider 0次调用且无Scene。0.7.24只读确认现存process manager singleton
-  并用`processForIdentity:`检查微信冷态；schema 20确认manager对象同一、target process为nil且无Scene。
-  0.7.25只读取得三个launch owner方法并确认`Vv`是`oneway void`、transaction私有方法属于内部状态机。
-  0.7.26只调用一次`FBProcessManager launchProcessWithContext:`，不直接调用`begin`、不执行request、
-  不直接写Scene；3秒后只读检查process与同一handle。
-  schema 22确认3秒后注册`FBApplicationProcess`但无Scene、无可见微信界面。0.7.27保持同一次数和参数，
-  只捕获原始x0并与启动前已知对象比较；schema 23确认它非空但未匹配，3秒后process注册且仍无Scene。
-  0.7.28只把该整数地址与延迟真实process/Scene比较，未知指针不解引用。transaction provider、Scene ready
-  和关闭仍未开放。schema 24确认两项均不匹配；0.7.29停止manager launch，只读映射`_begin`中的provider
-  block与provider返回值存储ivar。schema 25确认返回值类型为`FBProcessExecutionContext`；schema 26又
-  确认manager x0精确命中该类。0.7.31复刻真实provider并只调用一次公共transaction `begin`，真机确认
-  process注册但Scene仍为空。0.7.32按TrollOpen真实三字段构造新definition并只取得Scene factory返回事务；
-  不安装completion block、不begin事务、不启动process。
-  在Scene ready和关闭责任闭合前，仍不开放可见小窗入口。
-- 真实 App 画面出现在 SpringBoard 小窗宿主中。
-- 点击、滚动、键盘、旋转全部可用。
-- 前台游戏画面比例、触摸和 PID 不变化。
-- 关闭后无残留 host view、foreground 标记或 assertion。
-
-### SW-2：微信基础小窗
-
-- 微信真实页面可在小窗内完整交互和回复。
-- 首版只打开微信当前/默认页面，不猜会话导航。
-
-### SW-3：微信 connector 与会话气泡
-
-- 真实会话 ID、头像和导航链路已在微信 8.0.75 验证。
-- 点击不同头像只切换同一个微信 scene 的会话。
-
-### SW-4：Flyme 入口与多应用
-
-- 通知按钮、弹幕点击和边缘手势统一进入同一请求模型。
-- QQ、抖音使用独立 connector 和独立能力声明。
+0.8.2 / schema 67 首次冻结唯一 Interactive、唯一 Mounted 与 A/B 交换规则。
+它是产品语义基线，但不证明 schema 68 新增的 typed 四层稳定态、Mini 独立输入盾、
+`0.70/0.34` 尺寸分界、sticky intent 和失败回滚/fail-closed 硬边界。

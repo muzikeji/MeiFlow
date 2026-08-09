@@ -1,7 +1,8 @@
 #import "MFSceneSessionProviderIOS17.h"
 
+#import "MFApplicationLifecycleStore.h"
+#import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowRequest.h"
-#import "MFSmallWindowSceneDiscovery.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -14,13 +15,10 @@ static NSString *const MFSceneSessionRuntimeContractsErrorKey =
     @"MFSceneSessionRuntimeContracts";
 static NSString *const MFSceneSessionFailureContextErrorKey =
     @"MFSceneSessionFailureContext";
-static NSString *const MFSceneSessionProviderTargetBundleIdentifier =
-    @"com.tencent.xin";
-static NSString *const MFSceneSessionProviderSourceBundleIdentifier =
-    @"com.apple.Preferences";
 static NSTimeInterval const MFSceneSessionPollInterval = 0.10;
-static NSUInteger const MFSceneSessionMaximumBackgroundPolls = 50;
+static NSTimeInterval const MFSceneSessionColdPresenterPollInterval = 0.02;
 static NSUInteger const MFSceneSessionMaximumHotReusePolls = 50;
+static NSUInteger const MFSceneSessionMaximumColdPresenterPolls = 250;
 static NSUInteger const MFSceneSessionMaximumObservedLayers = 8;
 
 typedef CGRect (*MFSceneSessionRectGetterIMP)(id, SEL);
@@ -30,11 +28,6 @@ typedef NS_ERROR_ENUM(MFSceneSessionProviderErrorDomain,
                       MFSceneSessionProviderErrorCode) {
     MFSceneSessionProviderErrorUnsupportedRequest = 1,
     MFSceneSessionProviderErrorBusy,
-    MFSceneSessionProviderErrorSceneUnavailable,
-    MFSceneSessionProviderErrorInvalidSceneIdentifier,
-    MFSceneSessionProviderErrorSceneIdentityMismatch,
-    MFSceneSessionProviderErrorSceneNotLegacy,
-    MFSceneSessionProviderErrorBackgroundTimeout,
     MFSceneSessionProviderErrorOwnerContractUnavailable,
     MFSceneSessionProviderErrorApplicationUnavailable,
     MFSceneSessionProviderErrorOwnerObjectUnavailable,
@@ -376,72 +369,6 @@ static id MFSceneSessionResolveIdentifier(NSString *identifier) {
                       identifier);
 }
 
-static BOOL MFSceneSessionValidateSourceScene(
-    id scene,
-    NSString **identifier,
-    NSError **error
-) {
-    id value = MFSceneSessionObjectGetter(scene, @"identifier");
-    if (![value isKindOfClass:NSString.class] || [value length] == 0) {
-        if (error != NULL) {
-            *error = MFSceneSessionError(
-                MFSceneSessionProviderErrorInvalidSceneIdentifier,
-                @"The Settings FBScene did not provide a string identifier."
-            );
-        }
-        return NO;
-    }
-    id resolvedScene = MFSceneSessionResolveIdentifier(value);
-    if (resolvedScene != scene) {
-        if (error != NULL) {
-            *error = MFSceneSessionError(
-                MFSceneSessionProviderErrorSceneIdentityMismatch,
-                @"FBSceneManager did not resolve the Settings identifier back to the same Scene."
-            );
-        }
-        return NO;
-    }
-    BOOL legacy = NO;
-    if (!MFSceneSessionBoolGetter(scene, @"_isLegacy", &legacy) || !legacy) {
-        if (error != NULL) {
-            *error = MFSceneSessionError(
-                MFSceneSessionProviderErrorSceneNotLegacy,
-                @"The Settings Scene did not pass the validated legacy background gate."
-            );
-        }
-        return NO;
-    }
-    if (identifier != NULL) {
-        *identifier = [value copy];
-    }
-    return YES;
-}
-
-static NSDictionary<NSString *, id> *MFSceneSessionSourceStateSnapshot(
-    NSString *identifier
-) {
-    id scene = MFSceneSessionResolveIdentifier(identifier);
-    id settings = MFSceneSessionObjectGetter(scene, @"settings");
-    BOOL legacy = NO;
-    BOOL foreground = NO;
-    BOOL legacyReadable = MFSceneSessionBoolGetter(scene, @"_isLegacy", &legacy);
-    BOOL foregroundReadable = MFSceneSessionBoolGetter(
-        settings,
-        @"isForeground",
-        &foreground
-    );
-    return @{
-        @"sceneAvailable": @(scene != nil),
-        @"sceneClass": MFSceneSessionClassName(scene),
-        @"sceneToken": MFSceneSessionObjectToken(scene),
-        @"sceneIdentifier": identifier ?: @"",
-        @"legacyReadable": @(legacyReadable),
-        @"legacy": @(legacy),
-        @"foregroundReadable": @(foregroundReadable),
-        @"foreground": @(foreground)
-    };
-}
-
 static NSDictionary<NSString *, id> *MFSceneSessionReadableValues(
     id target,
     NSArray<NSString *> *selectorNames
@@ -721,6 +648,16 @@ static NSDictionary<NSString *, id> *MFSceneSessionPresentationReadiness(
     );
     NSUInteger layerCount = [layers respondsToSelector:@selector(count)] ?
         [layers count] : 0;
+    NSMutableArray<NSDictionary<NSString *, id> *> *layerSnapshots =
+        [NSMutableArray array];
+    if ([layers conformsToProtocol:@protocol(NSFastEnumeration)]) {
+        for (id layer in layers) {
+            if (layer != nil &&
+                layerSnapshots.count < MFSceneSessionMaximumObservedLayers) {
+                [layerSnapshots addObject:MFSceneSessionLayerSnapshot(layer)];
+            }
+        }
+    }
     BOOL presenterReady = foregroundReadable && foreground &&
         backgroundedReadable && !backgrounded &&
         processRunningReadable && processRunning &&
@@ -746,7 +683,8 @@ static NSDictionary<NSString *, id> *MFSceneSessionPresentationReadiness(
         @"processVisibility": @(processVisibility),
         @"clientProcessClass": MFSceneSessionClassName(clientProcess),
         @"clientProcessToken": MFSceneSessionObjectToken(clientProcess),
-        @"layerCount": @(layerCount)
+        @"layerCount": @(layerCount),
+        @"layers": [layerSnapshots copy]
     };
 }
 
@@ -769,29 +707,30 @@ static NSDictionary<NSString *, id> *MFSceneSessionMethodContract(
     };
 }
 
-static NSDictionary<NSString *, id> *MFSceneSessionRuntimeContracts(void) {
+static NSDictionary<NSString *, id> *MFSceneSessionRuntimeContracts(
+    NSString *bundleIdentifier
+) {
     Class coordinatorClass = NSClassFromString(@"SBSceneManagerCoordinator");
     Class mainDisplayClass = NSClassFromString(@"SBMainDisplaySceneManager");
     Class entityClass = NSClassFromString(@"SBDeviceApplicationSceneEntity");
     Class handleClass = NSClassFromString(@"SBDeviceApplicationSceneHandle");
     Class applicationControllerClass = NSClassFromString(@"SBApplicationController");
     return @{
-        @"implementation": @"persistent-owner-lease-process-foreground-presenter-chain",
-        @"packageVersion": @"0.7.49",
+        @"implementation": @"system-scene-resolver-plus-owner-cold-launch",
+        @"packageVersion": @"0.8.3",
         @"runtimeEvidence": @"MeiFlow-0.7.40-schema36-and-0.7.41-schema37",
         @"referencePackage": @"TrollOpenJB-1.3.7",
         @"ownerInputContractComplete": @YES,
-        @"targetBundleIdentifier": MFSceneSessionProviderTargetBundleIdentifier,
-        @"sourceBackgroundGateBundleIdentifier":
-            MFSceneSessionProviderSourceBundleIdentifier,
+        @"targetBundleIdentifier": bundleIdentifier ?: @"",
+        @"sourceBackgroundGate": @"none-production-requests-resolve-target-system-state",
         @"generatingNewPrimarySceneIfRequired": @NO,
         @"sceneHandleProviderRole": @"SBMainDisplaySceneManager-instance",
-        @"targetSceneReadiness": @"cold-process-launch-or-same-running-process-then-update-transaction",
+        @"targetSceneReadiness": @"cold-owner-launch-or-adopt-existing-foreground-or-retained-owner-resume; missing-owner-background-stops-for-diagnostics",
         @"directFrontBoardSceneFactoryUsed": @YES,
         @"frontBoardSceneFactoryOwnership":
             @"only after system entity handle, workspace context, process identity, and mutable parameters are complete",
         @"directFrontBoardSceneDestroyUsed": @NO,
-        @"ownerSceneCleanupPolicy": @"system-owned-scene-retained-with-provider-entity-handle-lease",
+        @"ownerSceneCleanupPolicy": @"presenter-only-close; cold owner lease retained when available; existing system Scene remains authoritative",
         @"presenterCloseOrder": @[@"deactivate", @"invalidate"],
         @"applicationController": MFSceneSessionMethodContract(
             applicationControllerClass, YES, @"sharedInstance", @"@16@0:8"),
@@ -812,6 +751,48 @@ static NSDictionary<NSString *, id> *MFSceneSessionRuntimeContracts(void) {
             @"@44@0:8@16B24@28@36"),
         @"entitySceneHandle": MFSceneSessionMethodContract(
             entityClass, NO, @"sceneHandle", @"@16@0:8"),
+        @"handleSceneIfExists": MFSceneSessionMethodContract(
+            handleClass, NO, @"sceneIfExists", @"@16@0:8")
+    };
+}
+
+static NSDictionary<NSString *, id> *
+MFSceneSessionExactExistingAdoptionContracts(NSString *bundleIdentifier) {
+    Class coordinatorClass = NSClassFromString(@"SBSceneManagerCoordinator");
+    Class mainDisplayClass = NSClassFromString(@"SBMainDisplaySceneManager");
+    Class handleClass = NSClassFromString(@"SBDeviceApplicationSceneHandle");
+    Class applicationControllerClass = NSClassFromString(
+        @"SBApplicationController"
+    );
+    return @{
+        @"implementation": @"exact-existing-scene-owner-resume-and-presenter",
+        @"targetBundleIdentifier": bundleIdentifier ?: @"",
+        @"identityPolicy":
+            @"unique-external-handle-plus-exact-scene-handle-process-pointers",
+        @"allowedMutationScope":
+            @"exact-owner-reconciliation-plus-existing-scene-update-plus-floating-presenter",
+        @"callsSceneEntityInitializer": @YES,
+        @"entityInitializerPolicy":
+            @"only-if-owner-record-missing-and-returned-handle-scene-match-exact-expected-identity",
+        @"callsProcessLaunch": @NO,
+        @"callsWorkspaceRequest": @YES,
+        @"workspaceRequestPolicy": @"transition-inputs-only-never-bundle-open",
+        @"callsOwnerDefinitionTransaction": @YES,
+        @"callsFBUpdateSceneTransaction": @YES,
+        @"callsFrontBoardSceneFactory": @NO,
+        @"callsDirectSceneActivation": @NO,
+        @"createsFloatingScenePresenter": @YES,
+        @"applicationController": MFSceneSessionMethodContract(
+            applicationControllerClass, YES, @"sharedInstance", @"@16@0:8"),
+        @"applicationLookup": MFSceneSessionMethodContract(
+            applicationControllerClass, NO,
+            @"applicationWithBundleIdentifier:", @"@24@0:8@16"),
+        @"mainDisplaySceneManager": MFSceneSessionMethodContract(
+            coordinatorClass, YES,
+            @"mainDisplaySceneManager", @"@16@0:8"),
+        @"externalApplicationSceneHandles": MFSceneSessionMethodContract(
+            mainDisplayClass, NO,
+            @"externalApplicationSceneHandles", @"@16@0:8"),
         @"handleSceneIfExists": MFSceneSessionMethodContract(
             handleClass, NO, @"sceneIfExists", @"@16@0:8")
     };
@@ -867,6 +848,16 @@ static void MFSceneSessionDestroyPresenter(id presenter) {
     MFSceneSessionSendVoidExact(presenter, @"invalidate", NULL);
 }
 
+static BOOL MFSceneSessionCreatePresenterHostView(
+    id scene,
+    NSString *sceneIdentifier,
+    id *presentationManagerOut,
+    id *presenterOut,
+    UIView **hostViewOut,
+    NSDictionary<NSString *, id> **detailsOut,
+    NSError **error
+);
+
 @interface MFHostedSceneSessionIOS17 : NSObject <MFHostedSceneSession>
 
 @property (nonatomic, copy, readwrite) NSString *sessionIdentifier;
@@ -894,6 +885,30 @@ static void MFSceneSessionDestroyPresenter(id presenter) {
 
 @implementation MFHostedSceneSessionIOS17
 
+- (id)sceneObject {
+    return self.scene;
+}
+
+- (id)sceneHandleObject {
+    return self.sceneHandle;
+}
+
+- (id)sceneEntityObject {
+    return self.sceneEntity;
+}
+
+- (id)scenePresenterObject {
+    return self.scenePresenter;
+}
+
+- (id)applicationObject {
+    return self.application;
+}
+
+- (NSString *)sceneIdentifierValue {
+    return self.sceneIdentifier ?: @"";
+}
+
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot {
     return @{
         @"sessionIdentifier": self.sessionIdentifier ?: @"",
@@ -917,6 +932,8 @@ static void MFSceneSessionDestroyPresenter(id presenter) {
         @"hostDetails": self.hostDetails ?: @{},
         @"events": self.events ?: @[],
         @"targetLifecycleSnapshots": [self.lifecycleSnapshots copy] ?: @[],
+        @"presentationReadiness":
+            MFSceneSessionPresentationReadiness(self.scene),
         @"runtimeContracts": self.runtimeContracts ?: @{}
     };
 }
@@ -932,6 +949,86 @@ static void MFSceneSessionDestroyPresenter(id presenter) {
         self.application,
         self.lifecycleStartedAt
     )];
+}
+
+- (void)rebindPresentationWithCompletion:
+        (MFHostedSceneSessionRebindCompletion)completion {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self rebindPresentationWithCompletion:completion];
+        });
+        return;
+    }
+    if (self.phase != MFHostedSceneSessionPhaseReady || self.scene == nil ||
+        self.sceneIdentifier.length == 0 || self.scenePresenter == nil) {
+        NSError *error = MFSceneSessionError(
+            MFSceneSessionProviderErrorBusy,
+            @"The same-Scene presentation lease is not ready to rebind."
+        );
+        if (completion != nil) {
+            completion(nil, error);
+        }
+        return;
+    }
+
+    id previousPresenter = self.scenePresenter;
+    UIView *previousHostView = self.hostView;
+    NSString *sceneTokenBefore = MFSceneSessionObjectToken(self.scene);
+    NSString *handleTokenBefore = MFSceneSessionObjectToken(self.sceneHandle);
+    NSError *deactivateError = nil;
+    if (!MFSceneSessionSendVoidExact(
+            previousPresenter, @"deactivate", &deactivateError)) {
+        if (completion != nil) {
+            completion(nil, deactivateError);
+        }
+        return;
+    }
+
+    id replacementManager = nil;
+    id replacementPresenter = nil;
+    UIView *replacementHostView = nil;
+    NSDictionary<NSString *, id> *replacementDetails = nil;
+    NSError *replacementError = nil;
+    BOOL created = MFSceneSessionCreatePresenterHostView(
+        self.scene,
+        self.sceneIdentifier,
+        &replacementManager,
+        &replacementPresenter,
+        &replacementHostView,
+        &replacementDetails,
+        &replacementError
+    );
+    if (!created) {
+        MFSceneSessionSendVoidExact(previousPresenter, @"activate", NULL);
+        self.hostView = previousHostView;
+        if (completion != nil) {
+            completion(nil, replacementError);
+        }
+        return;
+    }
+
+    MFSceneSessionSendVoidExact(previousPresenter, @"invalidate", NULL);
+    self.presentationManager = replacementManager;
+    self.scenePresenter = replacementPresenter;
+    self.hostView = replacementHostView;
+    NSMutableDictionary<NSString *, id> *updatedDetails =
+        [self.hostDetails mutableCopy] ?: [NSMutableDictionary dictionary];
+    updatedDetails[@"lastPresentationRebind"] = @{
+        @"sceneTokenBefore": sceneTokenBefore,
+        @"sceneTokenAfter": MFSceneSessionObjectToken(self.scene),
+        @"handleTokenBefore": handleTokenBefore,
+        @"handleTokenAfter": MFSceneSessionObjectToken(self.sceneHandle),
+        @"sameScene": @([sceneTokenBefore isEqual:
+            MFSceneSessionObjectToken(self.scene)]),
+        @"sameHandle": @([handleTokenBefore isEqual:
+            MFSceneSessionObjectToken(self.sceneHandle)]),
+        @"replacement": replacementDetails ?: @{}
+    };
+    self.hostDetails = [updatedDetails copy];
+    [self captureLifecycleSnapshotWithStage:@"same-scene-presentation-rebound"];
+    if (completion != nil) {
+        completion(replacementHostView, nil);
+    }
 }
 
 - (void)closeWithCompletion:(MFHostedSceneSessionCloseCompletion)completion {
@@ -987,6 +1084,151 @@ static void MFSceneSessionDestroyPresenter(id presenter) {
         MFHostedSceneSessionPhaseClosed : MFHostedSceneSessionPhaseFailed;
     if (completion != nil) {
         dispatch_async(dispatch_get_main_queue(), ^{ completion(closeError); });
+    }
+}
+
+- (void)preserveApplicationTaskWithCompletion:
+        (MFHostedSceneSessionCloseCompletion)completion {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self preserveApplicationTaskWithCompletion:completion];
+        });
+        return;
+    }
+    if (self.phase != MFHostedSceneSessionPhaseReady || self.scene == nil ||
+        self.sceneHandle == nil || self.scenePresenter == nil) {
+        NSError *error = MFSceneSessionError(
+            MFSceneSessionProviderErrorBusy,
+            @"The Scene owner is not ready for a keep-alive close."
+        );
+        if (completion != nil) {
+            completion(error);
+        }
+        return;
+    }
+    [self captureLifecycleSnapshotWithStage:
+        @"keepalive-before-presenter-close"];
+    NSError *deactivateError = nil;
+    if (!MFSceneSessionSendVoidExact(
+            self.scenePresenter, @"deactivate", &deactivateError)) {
+        [self captureLifecycleSnapshotWithStage:
+            @"keepalive-deactivate-failed-owner-retained"];
+        if (completion != nil) {
+            completion(deactivateError);
+        }
+        return;
+    }
+    NSError *invalidateError = nil;
+    if (!MFSceneSessionSendVoidExact(
+            self.scenePresenter, @"invalidate", &invalidateError)) {
+        NSError *reactivateError = nil;
+        BOOL reactivated = MFSceneSessionSendVoidExact(
+            self.scenePresenter, @"activate", &reactivateError);
+        self.phase = reactivated ? MFHostedSceneSessionPhaseReady :
+            MFHostedSceneSessionPhaseFailed;
+        [self captureLifecycleSnapshotWithStage:(reactivated
+            ? @"keepalive-invalidate-failed-presenter-reactivated"
+            : @"keepalive-invalidate-failed-reactivation-failed")];
+        if (completion != nil) {
+            completion(invalidateError ?: reactivateError);
+        }
+        return;
+    }
+    self.hostView = nil;
+    self.scenePresenter = nil;
+    self.presentationManager = nil;
+    self.phase = MFHostedSceneSessionPhaseBackgrounded;
+    [self captureLifecycleSnapshotWithStage:@"keepalive-owner-retained"];
+    if (completion != nil) {
+        completion(nil);
+    }
+}
+
+- (void)relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:
+        (MFHostedSceneSessionCloseCompletion)completion {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self
+                relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:
+                    completion];
+        });
+        return;
+    }
+    if (self.phase == MFHostedSceneSessionPhaseBackgrounded &&
+        self.scenePresenter == nil && self.hostView == nil) {
+        if (completion != nil) {
+            completion(nil);
+        }
+        return;
+    }
+
+    self.phase = MFHostedSceneSessionPhaseClosing;
+    [self captureLifecycleSnapshotWithStage:
+        @"workspace-commit-cleanup-before-detach"];
+    UIView *hostView = self.hostView;
+    id presenter = self.scenePresenter;
+    NSError *cleanupError = nil;
+    BOOL detachSucceeded = YES;
+    @try {
+        [hostView removeFromSuperview];
+    } @catch (NSException *exception) {
+        detachSucceeded = NO;
+        cleanupError = MFSceneSessionErrorWithContext(
+            MFSceneSessionProviderErrorCloseFailed,
+            @"The committed Workspace cleanup could not detach the floating host view.",
+            @{
+                @"exceptionName": exception.name ?: @"",
+                @"exceptionReason": exception.reason ?: @""
+            }
+        );
+    }
+
+    NSError *deactivateError = nil;
+    BOOL deactivateSucceeded = MFSceneSessionSendVoidExact(
+        presenter, @"deactivate", &deactivateError
+    );
+    if (!deactivateSucceeded && cleanupError == nil) {
+        cleanupError = deactivateError;
+    }
+    NSError *invalidateError = nil;
+    BOOL invalidateSucceeded = MFSceneSessionSendVoidExact(
+        presenter, @"invalidate", &invalidateError
+    );
+    if (!invalidateSucceeded && cleanupError == nil) {
+        cleanupError = invalidateError;
+    }
+
+    NSMutableDictionary<NSString *, id> *updatedDetails =
+        [self.hostDetails mutableCopy] ?: [NSMutableDictionary dictionary];
+    updatedDetails[@"workspaceCommitPresenterCleanup"] = @{
+        @"irreversible": @YES,
+        @"hostDetachAttempted": @(hostView != nil),
+        @"hostDetachSucceeded": @(detachSucceeded),
+        @"presenterDeactivateAttempted": @(presenter != nil),
+        @"presenterDeactivateSucceeded": @(deactivateSucceeded),
+        @"presenterInvalidateAttempted": @(presenter != nil),
+        @"presenterInvalidateSucceeded": @(invalidateSucceeded),
+        @"presenterReactivateAttempted": @NO,
+        @"retainsApplication": @(self.application != nil),
+        @"retainsScene": @(self.scene != nil),
+        @"retainsSceneHandle": @(self.sceneHandle != nil),
+        @"callsSceneEntityInitializer": @NO,
+        @"callsProcessLaunch": @NO,
+        @"callsFBUpdateSceneTransaction": @NO,
+        @"callsFrontBoardSceneFactory": @NO
+    };
+    self.hostDetails = [updatedDetails copy];
+    self.hostView = nil;
+    self.scenePresenter = nil;
+    self.presentationManager = nil;
+    // Workspace is authoritative now. Even a private cleanup failure must
+    // fail closed: never recreate or reactivate the floating presenter.
+    self.phase = MFHostedSceneSessionPhaseBackgrounded;
+    [self captureLifecycleSnapshotWithStage:(cleanupError == nil ?
+        @"workspace-commit-cleanup-complete-owner-retained" :
+        @"workspace-commit-cleanup-partial-owner-retained-no-reactivation")];
+    if (completion != nil) {
+        completion(cleanupError);
     }
 }
 
@@ -1433,27 +1675,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
     return definition != nil && mutableParameters != nil;
 }
 
-@interface MFSceneSessionOwnerLease : NSObject
-
-@property (nonatomic, copy) NSString *sceneIdentifier;
-@property (nonatomic, strong) id application;
-@property (nonatomic, strong) id mainDisplaySceneManager;
-@property (nonatomic, strong) id displayIdentity;
-@property (nonatomic, strong) id sceneEntity;
-@property (nonatomic, strong) id sceneHandle;
-
-@end
-
-@implementation MFSceneSessionOwnerLease
-@end
-
 @interface MFSceneSessionProviderIOS17 ()
 
 @property (nonatomic, copy, nullable) NSString *activeToken;
 @property (nonatomic, strong, nullable) MFSmallWindowRequest *activeRequest;
 @property (nonatomic, copy, nullable) MFSceneSessionPreparationCompletion completion;
-@property (nonatomic, strong, nullable) id sourceScene;
-@property (nonatomic, copy, nullable) NSString *sourceSceneIdentifier;
 @property (nonatomic, strong, nullable) id application;
 @property (nonatomic, strong, nullable) id mainDisplaySceneManager;
 @property (nonatomic, strong, nullable) id displayIdentity;
@@ -1482,7 +1708,12 @@ static BOOL MFSceneSessionBuildSceneInputs(
 @property (nonatomic, strong)
     NSMutableArray<NSDictionary<NSString *, id> *> *targetLifecycleSnapshots;
 @property (nonatomic, strong, nullable) NSDate *startedAt;
-@property (nonatomic, strong, nullable) MFSceneSessionOwnerLease *ownerLease;
+@property (nonatomic, strong) MFApplicationLifecycleStore *lifecycleStore;
+@property (nonatomic, assign) NSUInteger ownerHandleEnumerationAttempt;
+@property (nonatomic, assign) BOOL exactExistingPreparationActive;
+@property (nonatomic, strong, nullable) id exactExpectedScene;
+@property (nonatomic, strong, nullable) id exactExpectedHandle;
+@property (nonatomic, strong, nullable) id exactExpectedClientProcess;
 
 - (void)beginVerifiedLaunchChainWithToken:(NSString *)token;
 - (void)beginUpdateSceneTransactionWithToken:(NSString *)token;
@@ -1493,11 +1724,31 @@ static BOOL MFSceneSessionBuildSceneInputs(
 - (void)pollHotReuseScene:(id)scene
                     token:(NSString *)token
                 pollIndex:(NSUInteger)pollIndex;
+- (void)beginSystemExistingSceneResume:(id)scene
+                                 token:(NSString *)token;
+- (BOOL)reconcileOwnerRecordForExistingScene:(id)scene
+                               existingHandle:(id)existingHandle
+                               sceneIdentifier:(NSString *)sceneIdentifier
+                                         error:(NSError **)error;
+- (void)pollColdPresenterReadinessWithToken:(NSString *)token
+                                   pollIndex:(NSUInteger)pollIndex;
 - (void)finishReadyScene:(id)scene token:(NSString *)token;
+- (void)finishExactExistingWithSession:
+    (id<MFHostedSceneSession> _Nullable)session
+                                  error:(NSError * _Nullable)error;
 
 @end
 
 @implementation MFSceneSessionProviderIOS17
+
+- (instancetype)init {
+    self = [super init];
+    if (self != nil) {
+        _lifecycleStore = [[MFApplicationLifecycleStore alloc]
+            initWithCapacity:6];
+    }
+    return self;
+}
 
 - (void)appendEvent:(NSString *)stage details:(NSDictionary *)details {
     if (self.events == nil) {
@@ -1508,9 +1759,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
         @"offsetSeconds": self.startedAt == nil ? @0 :
             @(-[self.startedAt timeIntervalSinceNow]),
         @"stage": stage ?: @"unknown",
-        @"sourceState": MFSceneSessionSourceStateSnapshot(
-            self.sourceSceneIdentifier
-        )
+        @"targetBundleIdentifier":
+            self.activeRequest.bundleIdentifier ?: @""
     } mutableCopy];
     [event addEntriesFromDictionary:details ?: @{}];
     [self.events addObject:[event copy]];
@@ -1523,8 +1773,6 @@ static BOOL MFSceneSessionBuildSceneInputs(
     self.completion = nil;
     self.activeToken = nil;
     self.activeRequest = nil;
-    self.sourceScene = nil;
-    self.sourceSceneIdentifier = nil;
     self.application = nil;
     self.mainDisplaySceneManager = nil;
     self.displayIdentity = nil;
@@ -1549,6 +1797,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
     self.processLaunchIssued = NO;
     self.launchCompletionReceived = NO;
     self.updateCompletionReceived = NO;
+    self.ownerHandleEnumerationAttempt = 0;
+    self.exactExistingPreparationActive = NO;
+    self.exactExpectedScene = nil;
+    self.exactExpectedHandle = nil;
+    self.exactExpectedClientProcess = nil;
     self.events = nil;
     self.targetLifecycleSnapshots = nil;
     self.startedAt = nil;
@@ -1558,13 +1811,462 @@ static BOOL MFSceneSessionBuildSceneInputs(
                      error:(NSError *)error {
     MFSceneSessionPreparationCompletion completion = self.completion;
     NSArray<NSDictionary<NSString *, id> *> *events = [self.events copy];
-    NSDictionary<NSString *, id> *contracts = MFSceneSessionRuntimeContracts();
-    NSError *diagnosticError = error == nil ? nil :
-        MFSceneSessionErrorByAddingDiagnostics(error, events, contracts);
+    NSString *bundleIdentifier = self.activeRequest.bundleIdentifier ?: @"";
+    BOOL exactExisting = self.exactExistingPreparationActive;
+    NSError *resultError = error;
+    if (resultError == nil && exactExisting && session != nil) {
+        id sessionScene = [session respondsToSelector:@selector(sceneObject)] ?
+            session.sceneObject : nil;
+        id sessionHandle =
+            [session respondsToSelector:@selector(sceneHandleObject)] ?
+                session.sceneHandleObject : nil;
+        id sessionProcess = MFSceneSessionExactObjectGetter(
+            sessionScene, @"clientProcess", @"@16@0:8"
+        );
+        id handleScene = MFSceneSessionExactObjectGetter(
+            sessionHandle, @"sceneIfExists", @"@16@0:8"
+        );
+        BOOL exactIdentity = sessionScene == self.exactExpectedScene &&
+            sessionHandle == self.exactExpectedHandle &&
+            sessionProcess == self.exactExpectedClientProcess &&
+            handleScene == self.exactExpectedScene;
+        if (!exactIdentity) {
+            resultError = MFSceneSessionErrorWithContext(
+                MFSceneSessionProviderErrorTargetSceneMismatch,
+                @"The resumed floating session no longer matched the exact pre-Home App task identity.",
+                @{
+                    @"sameScene": @(sessionScene == self.exactExpectedScene),
+                    @"sameHandle": @(sessionHandle == self.exactExpectedHandle),
+                    @"sameClientProcess": @(
+                        sessionProcess == self.exactExpectedClientProcess
+                    ),
+                    @"handleStillResolvesExpectedScene": @(
+                        handleScene == self.exactExpectedScene
+                    )
+                }
+            );
+            [session closeWithCompletion:^(__unused NSError *closeError) {}];
+            session = nil;
+        }
+    }
+    NSDictionary<NSString *, id> *contracts = exactExisting ?
+        MFSceneSessionExactExistingAdoptionContracts(bundleIdentifier) :
+        MFSceneSessionRuntimeContracts(bundleIdentifier);
+    NSError *diagnosticError = resultError == nil ? nil :
+        MFSceneSessionErrorByAddingDiagnostics(resultError, events, contracts);
     [self clearPreparationState];
     if (completion != nil) {
         completion(session, diagnosticError);
     }
+}
+
+- (void)finishExactExistingWithSession:
+        (id<MFHostedSceneSession>)session
+                                  error:(NSError *)error {
+    [self finishWithSession:session error:error];
+}
+
+- (void)prepareExactExistingSessionForRequest:(MFSmallWindowRequest *)request
+                                expectedScene:(id)expectedScene
+                               expectedHandle:(id)expectedHandle
+                        expectedClientProcess:(id)expectedClientProcess
+                                   completion:
+        (MFSceneSessionPreparationCompletion)completion {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self prepareExactExistingSessionForRequest:request
+                                           expectedScene:expectedScene
+                                          expectedHandle:expectedHandle
+                                   expectedClientProcess:expectedClientProcess
+                                              completion:completion];
+        });
+        return;
+    }
+
+    NSString *bundleIdentifier = request.bundleIdentifier ?: @"";
+    NSDictionary<NSString *, id> *contracts =
+        MFSceneSessionExactExistingAdoptionContracts(bundleIdentifier);
+    if (self.activeToken != nil) {
+        NSError *error = MFSceneSessionErrorByAddingDiagnostics(
+            MFSceneSessionError(
+                MFSceneSessionProviderErrorBusy,
+                @"A system-owner Scene session preparation is already active."
+            ),
+            @[],
+            contracts
+        );
+        if (completion != nil) {
+            completion(nil, error);
+        }
+        return;
+    }
+    if (![request isValid] || bundleIdentifier.length == 0 ||
+        expectedScene == nil || expectedHandle == nil ||
+        expectedClientProcess == nil) {
+        NSError *error = MFSceneSessionErrorByAddingDiagnostics(
+            MFSceneSessionErrorWithContext(
+                MFSceneSessionProviderErrorUnsupportedRequest,
+                @"Exact-existing adoption requires a valid request and a complete expected Scene identity.",
+                @{
+                    @"requestValid": @([request isValid]),
+                    @"bundleIdentifier": bundleIdentifier,
+                    @"hasExpectedScene": @(expectedScene != nil),
+                    @"hasExpectedHandle": @(expectedHandle != nil),
+                    @"hasExpectedClientProcess":
+                        @(expectedClientProcess != nil)
+                }
+            ),
+            @[],
+            contracts
+        );
+        if (completion != nil) {
+            completion(nil, error);
+        }
+        return;
+    }
+
+    self.activeToken = NSUUID.UUID.UUIDString;
+    self.activeRequest = request;
+    self.completion = completion;
+    self.events = [NSMutableArray array];
+    self.targetLifecycleSnapshots = [NSMutableArray array];
+    self.startedAt = [NSDate date];
+    self.exactExistingPreparationActive = YES;
+    self.exactExpectedScene = expectedScene;
+    self.exactExpectedHandle = expectedHandle;
+    self.exactExpectedClientProcess = expectedClientProcess;
+    NSString *token = self.activeToken;
+    [self appendEvent:@"exact-existing-adoption-started" details:@{
+        @"source": MFSmallWindowRequestSourceName(request.source),
+        @"expectedSceneToken": MFSceneSessionObjectToken(expectedScene),
+        @"expectedHandleToken": MFSceneSessionObjectToken(expectedHandle),
+        @"expectedClientProcessToken":
+            MFSceneSessionObjectToken(expectedClientProcess),
+        @"callsSceneEntityInitializer": @YES,
+        @"sceneEntityInitializerIsConditional": @YES,
+        @"callsProcessLaunch": @NO,
+        @"callsWorkspaceRequest": @YES,
+        @"callsOwnerDefinitionTransaction": @YES,
+        @"callsFBUpdateSceneTransaction": @YES,
+        @"callsFrontBoardSceneFactory": @NO,
+        @"callsDirectSceneActivation": @NO
+    }];
+
+    NSError *error = nil;
+    id application = nil;
+    id mainDisplaySceneManager = nil;
+    id matchedScene = nil;
+    id matchedHandle = nil;
+    id matchedClientProcess = nil;
+    NSString *matchedSceneIdentifier = nil;
+    NSUInteger targetSceneCount = 0;
+    NSUInteger externalHandleCount = 0;
+    @try {
+        Class applicationControllerClass = NSClassFromString(
+            @"SBApplicationController"
+        );
+        id applicationController = MFSceneSessionExactClassObjectGetter(
+            applicationControllerClass, @"sharedInstance", @"@16@0:8"
+        );
+        if (applicationController == nil || !MFSceneSessionHasExactMethod(
+                [applicationController class], NO,
+                @"applicationWithBundleIdentifier:", @"@24@0:8@16")) {
+            error = MFSceneSessionError(
+                MFSceneSessionProviderErrorApplicationUnavailable,
+                @"SBApplicationController did not expose the verified App lookup contract."
+            );
+        }
+        if (error == nil) {
+            id (*sendObjectWithObject)(id, SEL, id) =
+                (void *)objc_msgSend;
+            application = sendObjectWithObject(
+                applicationController,
+                NSSelectorFromString(@"applicationWithBundleIdentifier:"),
+                bundleIdentifier
+            );
+            id applicationBundleIdentifier = MFSceneSessionExactObjectGetter(
+                application, @"bundleIdentifier", @"@16@0:8"
+            );
+            if (application == nil ||
+                ![applicationBundleIdentifier isKindOfClass:NSString.class] ||
+                ![applicationBundleIdentifier isEqualToString:
+                    bundleIdentifier]) {
+                error = MFSceneSessionErrorWithContext(
+                    MFSceneSessionProviderErrorApplicationUnavailable,
+                    @"SpringBoard did not return the exact requested system application.",
+                    @{
+                        @"applicationClass":
+                            MFSceneSessionClassName(application),
+                        @"expectedBundleIdentifier": bundleIdentifier,
+                        @"actualBundleIdentifier":
+                            [applicationBundleIdentifier
+                                isKindOfClass:NSString.class] ?
+                                applicationBundleIdentifier : @""
+                    }
+                );
+            }
+        }
+        if (error == nil) {
+            mainDisplaySceneManager = MFSceneSessionExactClassObjectGetter(
+                NSClassFromString(@"SBSceneManagerCoordinator"),
+                @"mainDisplaySceneManager",
+                @"@16@0:8"
+            );
+            if (mainDisplaySceneManager == nil ||
+                ![mainDisplaySceneManager isKindOfClass:
+                    NSClassFromString(@"SBMainDisplaySceneManager")]) {
+                error = MFSceneSessionErrorWithContext(
+                    MFSceneSessionProviderErrorOwnerObjectUnavailable,
+                    @"The exact-existing path could not resolve the verified main-display Scene manager.",
+                    @{
+                        @"managerClass":
+                            MFSceneSessionClassName(mainDisplaySceneManager)
+                    }
+                );
+            }
+        }
+        if (error == nil) {
+            id externalHandles = MFSceneSessionExactObjectGetter(
+                mainDisplaySceneManager,
+                @"externalApplicationSceneHandles",
+                @"@16@0:8"
+            );
+            if (![externalHandles conformsToProtocol:
+                    @protocol(NSFastEnumeration)]) {
+                error = MFSceneSessionErrorWithContext(
+                    MFSceneSessionProviderErrorOwnerObjectUnavailable,
+                    @"The exact-existing path could not enumerate the verified external Scene handles.",
+                    @{
+                        @"externalHandlesClass":
+                            MFSceneSessionClassName(externalHandles)
+                    }
+                );
+            } else {
+                NSString *requiredPrefix = [NSString stringWithFormat:
+                    @"sceneID:%@-", bundleIdentifier
+                ];
+                for (id candidateHandle in externalHandles) {
+                    externalHandleCount += 1;
+                    id candidateScene = MFSceneSessionExactObjectGetter(
+                        candidateHandle, @"sceneIfExists", @"@16@0:8"
+                    );
+                    id identifierValue = MFSceneSessionExactObjectGetter(
+                        candidateScene, @"identifier", @"@16@0:8"
+                    );
+                    if (![identifierValue isKindOfClass:NSString.class] ||
+                        ![identifierValue hasPrefix:requiredPrefix]) {
+                        continue;
+                    }
+                    targetSceneCount += 1;
+                    matchedHandle = candidateHandle;
+                    matchedScene = candidateScene;
+                    matchedSceneIdentifier = identifierValue;
+                    matchedClientProcess = MFSceneSessionExactObjectGetter(
+                        candidateScene, @"clientProcess", @"@16@0:8"
+                    );
+                }
+            }
+        }
+        if (error == nil) {
+            BOOL handleClassMatches = matchedHandle != nil &&
+                [matchedHandle isKindOfClass:NSClassFromString(
+                    @"SBDeviceApplicationSceneHandle"
+                )];
+            id expectedHandleScene = MFSceneSessionExactObjectGetter(
+                expectedHandle, @"sceneIfExists", @"@16@0:8"
+            );
+            id resolvedScene = MFSceneSessionResolveIdentifier(
+                matchedSceneIdentifier
+            );
+            BOOL identityMatches = targetSceneCount == 1 &&
+                handleClassMatches && matchedHandle == expectedHandle &&
+                matchedScene == expectedScene &&
+                expectedHandleScene == expectedScene &&
+                resolvedScene == expectedScene &&
+                matchedClientProcess == expectedClientProcess;
+            [self appendEvent:@"exact-existing-identity-revalidated"
+                       details:@{
+                @"externalHandleCount": @(externalHandleCount),
+                @"targetSceneCount": @(targetSceneCount),
+                @"sceneIdentifier": matchedSceneIdentifier ?: @"",
+                @"matchedSceneToken":
+                    MFSceneSessionObjectToken(matchedScene),
+                @"matchedHandleToken":
+                    MFSceneSessionObjectToken(matchedHandle),
+                @"matchedClientProcessToken":
+                    MFSceneSessionObjectToken(matchedClientProcess),
+                @"sameScene": @(matchedScene == expectedScene),
+                @"sameHandle": @(matchedHandle == expectedHandle),
+                @"sameClientProcess":
+                    @(matchedClientProcess == expectedClientProcess),
+                @"expectedHandleStillResolvesExpectedScene":
+                    @(expectedHandleScene == expectedScene),
+                @"identifierResolvesExpectedScene":
+                    @(resolvedScene == expectedScene),
+                @"systemApplicationBundleMatches": @YES,
+                @"callsSceneEntityInitializer": @NO,
+                @"callsProcessLaunch": @NO,
+                @"callsWorkspaceRequest": @NO,
+                @"callsOwnerDefinitionTransaction": @NO,
+                @"callsFBUpdateSceneTransaction": @NO,
+                @"callsFrontBoardSceneFactory": @NO,
+                @"callsDirectSceneActivation": @NO
+            }];
+            if (!identityMatches) {
+                error = MFSceneSessionErrorWithContext(
+                    MFSceneSessionProviderErrorTargetSceneMismatch,
+                    @"The system no longer exposes exactly the caller's expected App Scene identity.",
+                    @{
+                        @"externalHandleCount": @(externalHandleCount),
+                        @"targetSceneCount": @(targetSceneCount),
+                        @"sceneIdentifier":
+                            matchedSceneIdentifier ?: @"",
+                        @"sameScene": @(matchedScene == expectedScene),
+                        @"sameHandle": @(matchedHandle == expectedHandle),
+                        @"sameClientProcess":
+                            @(matchedClientProcess == expectedClientProcess),
+                        @"expectedHandleStillResolvesExpectedScene":
+                            @(expectedHandleScene == expectedScene),
+                        @"identifierResolvesExpectedScene":
+                            @(resolvedScene == expectedScene),
+                        @"handleClassMatches": @(handleClassMatches)
+                    }
+                );
+            }
+        }
+    } @catch (NSException *exception) {
+        error = MFSceneSessionErrorWithContext(
+            MFSceneSessionProviderErrorTargetSceneMismatch,
+            @"Exact-existing Scene identity revalidation raised an Objective-C exception.",
+            @{
+                @"exceptionName": exception.name ?: @"",
+                @"exceptionReason": exception.reason ?: @""
+            }
+        );
+    }
+
+    if (error != nil || ![self.activeToken isEqualToString:token]) {
+        [self appendEvent:@"exact-existing-adoption-rejected" details:@{
+            @"errorDescription": error.localizedDescription ?: @"",
+            @"callsSceneEntityInitializer": @NO,
+            @"callsProcessLaunch": @NO,
+            @"callsFBUpdateSceneTransaction": @NO,
+            @"callsFrontBoardSceneFactory": @NO
+        }];
+        [self finishExactExistingWithSession:nil error:error ?:
+            MFSceneSessionError(
+                MFSceneSessionProviderErrorBusy,
+                @"The exact-existing adoption was superseded."
+            )];
+        return;
+    }
+
+    self.application = application;
+    self.mainDisplaySceneManager = mainDisplaySceneManager;
+    self.sceneHandle = matchedHandle;
+    self.displayIdentity = MFSceneSessionExactObjectGetter(
+        mainDisplaySceneManager, @"displayIdentity", @"@16@0:8"
+    );
+    NSDictionary<NSString *, id> *readiness =
+        MFSceneSessionPresentationReadiness(matchedScene);
+    BOOL verifiedRunningBackground =
+        [readiness[@"foregroundReadable"] boolValue] &&
+        ![readiness[@"foreground"] boolValue] &&
+        [readiness[@"backgroundedReadable"] boolValue] &&
+        [readiness[@"backgrounded"] boolValue] &&
+        [readiness[@"processRunningReadable"] boolValue] &&
+        [readiness[@"processRunning"] boolValue] &&
+        [readiness[@"processForegroundReadable"] boolValue] &&
+        ![readiness[@"processForeground"] boolValue] &&
+        [readiness[@"processVisibilityReadable"] boolValue] &&
+        [readiness[@"processVisibility"] integerValue] != 2;
+    if (!verifiedRunningBackground) {
+        [self appendEvent:@"exact-existing-background-contract-rejected"
+                   details:@{
+            @"readiness": readiness,
+            @"sameScene": @(matchedScene == expectedScene),
+            @"sameHandle": @(matchedHandle == expectedHandle),
+            @"sameClientProcess": @(
+                matchedClientProcess == expectedClientProcess
+            ),
+            @"floatingPresenterCreated": @NO
+        }];
+        [self finishExactExistingWithSession:nil error:
+            MFSceneSessionErrorWithContext(
+                MFSceneSessionProviderErrorSceneTransactionFailed,
+                @"The exact existing App task was not in a fully released running-background lifecycle immediately before floating-owner resume.",
+                @{@"readiness": readiness}
+            )];
+        return;
+    }
+
+    MFApplicationLifecycleRecord *record =
+        [self.lifecycleStore recordForBundleIdentifier:bundleIdentifier];
+    id recordHandle = MFSceneSessionExactObjectGetter(
+        record.sceneEntity, @"sceneHandle", @"@16@0:8"
+    );
+    BOOL exactOwnerRecord = record != nil &&
+        [record.sceneIdentifier isEqualToString:matchedSceneIdentifier] &&
+        record.application == application &&
+        record.mainDisplaySceneManager == mainDisplaySceneManager &&
+        record.sceneHandle == matchedHandle && recordHandle == matchedHandle;
+    BOOL ownerRecordReconciled = NO;
+    NSError *reconciliationError = nil;
+    if (!exactOwnerRecord) {
+        exactOwnerRecord = [self reconcileOwnerRecordForExistingScene:
+            matchedScene
+                                                     existingHandle:
+            matchedHandle
+                                                     sceneIdentifier:
+            matchedSceneIdentifier
+                                                               error:
+            &reconciliationError];
+        ownerRecordReconciled = exactOwnerRecord;
+        record = [self.lifecycleStore recordForBundleIdentifier:
+            bundleIdentifier];
+    }
+    if (!exactOwnerRecord || record.sceneEntity == nil ||
+        self.displayIdentity == nil) {
+        [self appendEvent:@"exact-existing-owner-record-rejected" details:@{
+            @"errorDescription":
+                reconciliationError.localizedDescription ?: @"",
+            @"sameScene": @(matchedScene == expectedScene),
+            @"sameHandle": @(matchedHandle == expectedHandle),
+            @"sameClientProcess": @(
+                matchedClientProcess == expectedClientProcess
+            ),
+            @"floatingPresenterCreated": @NO
+        }];
+        [self finishExactExistingWithSession:nil error:
+            reconciliationError ?: MFSceneSessionError(
+                MFSceneSessionProviderErrorOwnerContractUnavailable,
+                @"The exact existing Scene owner record could not be reconstructed without changing task identity."
+            )];
+        return;
+    }
+
+    self.sceneEntity = record.sceneEntity;
+    self.displayIdentity = record.displayIdentity;
+    self.sceneAcquisitionMode = @"exact-hot-reuse-owner-transaction";
+    [self.targetLifecycleSnapshots addObject:
+        MFSceneSessionTargetLifecycleSnapshot(
+            @"exact-existing-before-owner-resume",
+            matchedScene,
+            matchedHandle,
+            application,
+            self.startedAt
+        )];
+    [self appendEvent:@"exact-existing-owner-resume-started" details:@{
+        @"readiness": readiness,
+        @"sameScene": @YES,
+        @"sameHandle": @YES,
+        @"sameClientProcess": @YES,
+        @"ownerRecordReconciled": @(ownerRecordReconciled),
+        @"callsProcessLaunch": @NO,
+        @"callsFrontBoardSceneFactory": @NO,
+        @"callsFBUpdateSceneTransaction": @YES
+    }];
+    [self beginHotReuseExistingProcessResumeForScene:matchedScene token:token];
 }
 
 - (void)prepareSessionForRequest:(MFSmallWindowRequest *)request
@@ -1582,79 +2284,29 @@ static BOOL MFSceneSessionBuildSceneInputs(
         ));
         return;
     }
-    if (![request.bundleIdentifier
-            isEqualToString:MFSceneSessionProviderTargetBundleIdentifier]) {
+    if (![request isValid] || request.bundleIdentifier.length == 0) {
         completion(nil, MFSceneSessionError(
             MFSceneSessionProviderErrorUnsupportedRequest,
-            @"The 0.7.49 system-owner adapter only accepts the WeChat functional test."
+            @"The system Scene adapter requires a valid App bundle identifier."
         ));
-        return;
-    }
-
-    id sourceScene = [MFSmallWindowSceneDiscovery
-        sceneForBundleIdentifier:MFSceneSessionProviderSourceBundleIdentifier
-                 requiringLayers:NO];
-    if (sourceScene == nil) {
-        completion(nil, MFSceneSessionError(
-            MFSceneSessionProviderErrorSceneUnavailable,
-            @"The Settings Scene required by the background safety gate is unavailable."
-        ));
-        return;
-    }
-    NSString *sourceIdentifier = nil;
-    NSError *validationError = nil;
-    if (!MFSceneSessionValidateSourceScene(
-            sourceScene, &sourceIdentifier, &validationError)) {
-        completion(nil, validationError);
         return;
     }
 
     self.activeToken = NSUUID.UUID.UUIDString;
     self.activeRequest = request;
     self.completion = completion;
-    self.sourceScene = sourceScene;
-    self.sourceSceneIdentifier = sourceIdentifier;
     self.events = [NSMutableArray array];
     self.targetLifecycleSnapshots = [NSMutableArray array];
     self.startedAt = [NSDate date];
-    [self appendEvent:@"waiting-for-settings-background" details:@{}];
-    [self waitForBackgroundWithToken:self.activeToken pollIndex:0];
-}
-
-- (void)waitForBackgroundWithToken:(NSString *)token
-                         pollIndex:(NSUInteger)pollIndex {
-    if (![self.activeToken isEqualToString:token]) {
-        return;
-    }
-    id sourceScene = MFSceneSessionResolveIdentifier(
-        self.sourceSceneIdentifier
-    );
-    id settings = MFSceneSessionObjectGetter(sourceScene, @"settings");
-    BOOL legacy = NO;
-    BOOL foreground = YES;
-    BOOL valid = sourceScene == self.sourceScene &&
-        MFSceneSessionBoolGetter(sourceScene, @"_isLegacy", &legacy) && legacy &&
-        MFSceneSessionBoolGetter(settings, @"isForeground", &foreground);
-    if (valid && !foreground) {
-        [self appendEvent:@"background-gate-passed" details:@{
-            @"pollIndex": @(pollIndex)
-        }];
-        [self beginOwnerChainWithToken:token];
-        return;
-    }
-    if (pollIndex + 1 >= MFSceneSessionMaximumBackgroundPolls) {
-        [self finishWithSession:nil error:MFSceneSessionError(
-            MFSceneSessionProviderErrorBackgroundTimeout,
-            @"Return to the Home Screen before the five-second background gate expires."
-        )];
-        return;
-    }
-    dispatch_after(dispatch_time(
-        DISPATCH_TIME_NOW,
-        (int64_t)(MFSceneSessionPollInterval * NSEC_PER_SEC)
-    ), dispatch_get_main_queue(), ^{
-        [self waitForBackgroundWithToken:token pollIndex:pollIndex + 1];
-    });
+    self.ownerHandleEnumerationAttempt = 0;
+    [self appendEvent:@"system-target-resolution-started" details:@{
+        @"source": MFSmallWindowRequestSourceName(request.source),
+        @"lifecycleRecordCount":
+            @([self.lifecycleStore diagnosticSnapshot].count),
+        @"requiresSettingsScene": @NO,
+        @"requiresRetainedOwnerLeaseForForegroundScene": @NO
+    }];
+    [self beginOwnerChainWithToken:self.activeToken];
 }
 
 - (void)beginOwnerChainWithToken:(NSString *)token {
@@ -1674,6 +2326,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
     __block id existingTargetScene = nil;
     __block NSString *existingTargetIdentifier = nil;
     __block NSUInteger existingTargetCount = 0;
+    BOOL sceneEntityInitializerCalled = NO;
     @try {
         id applicationController = MFSceneSessionExactClassObjectGetter(
             applicationControllerClass, @"sharedInstance", @"@16@0:8");
@@ -1682,7 +2335,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 @"applicationWithBundleIdentifier:", @"@24@0:8@16")) {
             error = MFSceneSessionError(
                 MFSceneSessionProviderErrorApplicationUnavailable,
-                @"SBApplicationController did not expose the verified WeChat lookup contract."
+                @"SBApplicationController did not expose the verified App lookup contract."
             );
         }
         if (error == nil) {
@@ -1690,17 +2343,17 @@ static BOOL MFSceneSessionBuildSceneInputs(
             self.application = sendObjectWithObject(
                 applicationController,
                 NSSelectorFromString(@"applicationWithBundleIdentifier:"),
-                MFSceneSessionProviderTargetBundleIdentifier
+                self.activeRequest.bundleIdentifier
             );
             id applicationBundleIdentifier =
                 MFSceneSessionExactObjectGetter(
                     self.application, @"bundleIdentifier", @"@16@0:8");
             if (self.application == nil ||
                 ![applicationBundleIdentifier isEqualToString:
-                    MFSceneSessionProviderTargetBundleIdentifier]) {
+                    self.activeRequest.bundleIdentifier]) {
                 error = MFSceneSessionErrorWithContext(
                     MFSceneSessionProviderErrorApplicationUnavailable,
-                    @"SpringBoard did not return the verified WeChat SBApplication.",
+                    @"SpringBoard did not return the requested SBApplication.",
                     @{
                         @"applicationClass": MFSceneSessionClassName(
                             self.application),
@@ -1734,96 +2387,190 @@ static BOOL MFSceneSessionBuildSceneInputs(
             }
         }
         if (error == nil) {
-            id externalHandles = MFSceneSessionExactObjectGetter(
-                self.mainDisplaySceneManager,
-                @"externalApplicationSceneHandles",
-                @"@16@0:8"
+            NSString *handlesGetterTypes = MFSceneSessionMethodTypes(
+                [self.mainDisplaySceneManager class], NO,
+                @"externalApplicationSceneHandles"
             );
-            if (![externalHandles conformsToProtocol:
-                    @protocol(NSFastEnumeration)]) {
+            BOOL handlesGetterContractComplete =
+                [handlesGetterTypes isEqualToString:@"@16@0:8"];
+            BOOL handlesGetterInvoked = NO;
+            id externalHandles = nil;
+            if (!handlesGetterContractComplete) {
                 error = MFSceneSessionErrorWithContext(
-                    MFSceneSessionProviderErrorOwnerObjectUnavailable,
-                    @"The main-display manager did not expose the verified external handle set.",
+                    MFSceneSessionProviderErrorOwnerContractUnavailable,
+                    @"The external Scene handle getter ABI is unavailable.",
                     @{
-                        @"externalHandlesClass":
-                            MFSceneSessionClassName(externalHandles),
-                        @"actualTypes": MFSceneSessionMethodTypes(
-                            [self.mainDisplaySceneManager class], NO,
-                            @"externalApplicationSceneHandles")
+                        @"handlesResolutionState": @"unavailable",
+                        @"handlesGetterTypes": handlesGetterTypes ?: @"",
+                        @"handlesGetterInvoked": @NO,
+                        @"handlesReturnedNil": @NO,
+                        @"enumerationCompleted": @NO,
+                        @"callsSceneEntityInitializer": @NO
                     }
                 );
             } else {
+                handlesGetterInvoked = YES;
+                id (*sendObject)(id, SEL) = (void *)objc_msgSend;
+                externalHandles = sendObject(
+                    self.mainDisplaySceneManager,
+                    NSSelectorFromString(@"externalApplicationSceneHandles")
+                );
+            }
+
+            if (error == nil && externalHandles == nil) {
+                if (self.ownerHandleEnumerationAttempt < 5) {
+                    self.ownerHandleEnumerationAttempt += 1;
+                    [self appendEvent:@"external-handles-nil-retry-scheduled"
+                              details:@{
+                        @"attempt": @(self.ownerHandleEnumerationAttempt),
+                        @"maximumRetries": @5,
+                        @"handlesResolutionState": @"getter-succeeded-nil",
+                        @"handlesGetterTypes": handlesGetterTypes,
+                        @"handlesGetterInvoked": @(handlesGetterInvoked),
+                        @"handlesReturnedNil": @YES,
+                        @"enumerationCompleted": @NO,
+                        @"callsSceneEntityInitializer": @NO
+                    }];
+                    dispatch_after(dispatch_time(
+                        DISPATCH_TIME_NOW,
+                        (int64_t)(0.04 * NSEC_PER_SEC)
+                    ), dispatch_get_main_queue(), ^{
+                        [self beginOwnerChainWithToken:token];
+                    });
+                    return;
+                }
+                self.sceneAcquisitionMode =
+                    @"cold-or-existing-owner-provider-resolution";
+                [self appendEvent:@"external-handles-nil-provider-arbitration"
+                          details:@{
+                    @"attempt": @(self.ownerHandleEnumerationAttempt),
+                    @"handlesResolutionState": @"getter-succeeded-nil",
+                    @"handlesGetterTypes": handlesGetterTypes,
+                    @"handlesGetterInvoked": @(handlesGetterInvoked),
+                    @"handlesReturnedNil": @YES,
+                    @"enumerationCompleted": @NO,
+                    @"providerRoute":
+                        @"entity-handle-will-arbitrate-cold-or-existing",
+                    @"callsSceneEntityInitializer": @NO,
+                    @"createsSecondScene": @NO
+                }];
+            } else if (error == nil && ![externalHandles conformsToProtocol:
+                    @protocol(NSFastEnumeration)]) {
+                error = MFSceneSessionErrorWithContext(
+                    MFSceneSessionProviderErrorOwnerObjectUnavailable,
+                    @"The external Scene handle getter returned a non-enumerable object.",
+                    @{
+                        @"handlesResolutionState": @"unavailable",
+                        @"handlesGetterTypes": handlesGetterTypes,
+                        @"handlesGetterInvoked": @(handlesGetterInvoked),
+                        @"handlesReturnedNil": @NO,
+                        @"externalHandlesClass":
+                            MFSceneSessionClassName(externalHandles),
+                        @"enumerationCompleted": @NO,
+                        @"callsSceneEntityInitializer": @NO
+                    }
+                );
+            } else if (error == nil) {
                 NSString *targetPrefix = [NSString stringWithFormat:
                     @"sceneID:%@-",
-                    MFSceneSessionProviderTargetBundleIdentifier];
+                    self.activeRequest.bundleIdentifier];
                 NSUInteger handleCount = 0;
+                NSUInteger handleContractFailureCount = 0;
                 for (id handle in externalHandles) {
                     handleCount += 1;
-                    id existingScene = MFSceneSessionExactObjectGetter(
+                    BOOL handleContractComplete =
+                        [handle isKindOfClass:NSClassFromString(
+                            @"SBDeviceApplicationSceneHandle")] &&
+                        MFSceneSessionHasExactMethod(
+                            [handle class], NO,
+                            @"sceneIdentifier", @"@16@0:8") &&
+                        MFSceneSessionHasExactMethod(
+                            [handle class], NO,
+                            @"sceneIfExists", @"@16@0:8");
+                    if (!handleContractComplete) {
+                        handleContractFailureCount += 1;
+                        continue;
+                    }
+                    id handleIdentifier = MFSceneSessionExactObjectGetter(
+                        handle, @"sceneIdentifier", @"@16@0:8");
+                    if (![handleIdentifier isKindOfClass:NSString.class]) {
+                        handleContractFailureCount += 1;
+                        continue;
+                    }
+                    if (![handleIdentifier hasPrefix:targetPrefix]) {
+                        continue;
+                    }
+                    existingTargetCount += 1;
+                    if (existingTargetHandle == nil) {
+                        existingTargetHandle = handle;
+                        existingTargetIdentifier = handleIdentifier;
+                    }
+                    id candidateScene = MFSceneSessionExactObjectGetter(
                         handle, @"sceneIfExists", @"@16@0:8");
-                    id existingIdentifier = MFSceneSessionObjectGetter(
-                        existingScene, @"identifier");
-                    if ([existingIdentifier isKindOfClass:NSString.class] &&
-                        [existingIdentifier hasPrefix:targetPrefix]) {
-                        existingTargetCount += 1;
-                        if (existingTargetScene == nil) {
-                            existingTargetHandle = handle;
-                            existingTargetScene = existingScene;
-                        }
-                        existingTargetIdentifier = existingIdentifier;
+                    if (candidateScene == nil) {
+                        continue;
+                    }
+                    id sceneIdentifier = MFSceneSessionExactObjectGetter(
+                        candidateScene, @"identifier", @"@16@0:8");
+                    id clientProcess = MFSceneSessionExactObjectGetter(
+                        candidateScene, @"clientProcess", @"@16@0:8");
+                    if (![sceneIdentifier isEqual:handleIdentifier] ||
+                        clientProcess == nil) {
+                        handleContractFailureCount += 1;
+                        continue;
+                    }
+                    if (existingTargetScene == nil) {
+                        existingTargetScene = candidateScene;
                     }
                 }
                 [self appendEvent:@"external-handles-checked" details:@{
+                    @"handlesResolutionState":
+                        handleContractFailureCount == 0 ?
+                            @"enumerable" : @"unavailable",
+                    @"handlesGetterTypes": handlesGetterTypes,
+                    @"handlesGetterInvoked": @(handlesGetterInvoked),
+                    @"handlesReturnedNil": @NO,
                     @"externalHandlesClass":
                         MFSceneSessionClassName(externalHandles),
                     @"externalHandleCount": @(handleCount),
-                    @"existingTargetSceneCount": @(existingTargetCount),
+                    @"existingTargetHandleCount": @(existingTargetCount),
+                    @"existingTargetSceneCount":
+                        @(existingTargetScene == nil ? 0 : 1),
                     @"existingTargetSceneIdentifier":
-                        existingTargetIdentifier ?: @""
+                        existingTargetIdentifier ?: @"",
+                    @"handleContractFailureCount":
+                        @(handleContractFailureCount),
+                    @"enumerationCompleted": @YES,
+                    @"callsSceneEntityInitializer": @NO
                 }];
-                if (existingTargetCount > 1) {
+                if (handleContractFailureCount > 0) {
                     error = MFSceneSessionErrorWithContext(
                         MFSceneSessionProviderErrorOwnerContractUnavailable,
-                        @"More than one existing WeChat Scene matched the main-display owner; hot reuse is ambiguous.",
+                        @"The external Scene handle enumeration was incomplete.",
                         @{
-                            @"existingTargetSceneCount":
-                                @(existingTargetCount),
-                            @"existingTargetSceneIdentifier":
-                                existingTargetIdentifier
+                            @"handlesResolutionState": @"unavailable",
+                            @"externalHandleCount": @(handleCount),
+                            @"handleContractFailureCount":
+                                @(handleContractFailureCount),
+                            @"enumerationCompleted": @YES
                         }
                     );
-                } else if (existingTargetCount == 1) {
-                    BOOL handleMatches = existingTargetHandle != nil &&
-                        [existingTargetHandle isKindOfClass:
-                            NSClassFromString(
-                                @"SBDeviceApplicationSceneHandle")];
-                    BOOL handleContractComplete = handleMatches &&
-                        MFSceneSessionHasExactMethod(
-                            [existingTargetHandle class], NO,
-                            @"sceneIfExists", @"@16@0:8");
-                    if (!handleContractComplete ||
-                        existingTargetScene == nil ||
-                        existingTargetIdentifier.length == 0) {
-                        error = MFSceneSessionErrorWithContext(
-                            MFSceneSessionProviderErrorSceneHandleUnavailable,
-                            @"The existing WeChat Scene did not have the verified hot-reuse handle contract.",
-                            @{
-                                @"handleClass": MFSceneSessionClassName(
-                                    existingTargetHandle),
-                                @"sceneClass": MFSceneSessionClassName(
-                                    existingTargetScene),
-                                @"sceneIdentifier":
-                                    existingTargetIdentifier ?: @"",
-                                @"sceneIfExistsTypes":
-                                    existingTargetHandle == nil ? @"" :
-                                        MFSceneSessionMethodTypes(
-                                            [existingTargetHandle class], NO,
-                                            @"sceneIfExists")
-                            }
-                        );
-                    } else {
-                        self.sceneAcquisitionMode = @"hot-reuse";
-                    }
+                } else if (existingTargetCount > 1) {
+                    error = MFSceneSessionErrorWithContext(
+                        MFSceneSessionProviderErrorOwnerContractUnavailable,
+                        @"More than one target Scene handle matched the main-display owner.",
+                        @{
+                            @"existingTargetHandleCount":
+                                @(existingTargetCount),
+                            @"existingTargetSceneIdentifier":
+                                existingTargetIdentifier ?: @""
+                        }
+                    );
+                } else if (existingTargetScene != nil) {
+                    self.sceneAcquisitionMode = @"existing-system-scene";
+                } else if (existingTargetHandle != nil) {
+                    self.sceneAcquisitionMode =
+                        @"existing-handle-owner-provider-resolution";
                 } else {
                     self.sceneAcquisitionMode = @"cold-create";
                 }
@@ -1865,6 +2612,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             id allocatedEntity = [entityClass alloc];
             id (*sendInitializer)(id, SEL, id, BOOL, id, id) =
                 (void *)objc_msgSend;
+            sceneEntityInitializerCalled = YES;
             self.sceneEntity = sendInitializer(
                 allocatedEntity,
                 NSSelectorFromString(initializerName),
@@ -1886,9 +2634,14 @@ static BOOL MFSceneSessionBuildSceneInputs(
             BOOL handleMatches = self.sceneHandle != nil &&
                 [self.sceneHandle isKindOfClass:
                     NSClassFromString(@"SBDeviceApplicationSceneHandle")];
-            if (!handleMatches || !MFSceneSessionHasExactMethod(
+            BOOL handleContractComplete = handleMatches &&
+                MFSceneSessionHasExactMethod(
                     [self.sceneHandle class], NO,
-                    @"sceneIfExists", @"@16@0:8")) {
+                    @"sceneIdentifier", @"@16@0:8") &&
+                MFSceneSessionHasExactMethod(
+                    [self.sceneHandle class], NO,
+                    @"sceneIfExists", @"@16@0:8");
+            if (!handleContractComplete) {
                 error = MFSceneSessionErrorWithContext(
                     MFSceneSessionProviderErrorSceneHandleUnavailable,
                     @"The system-owner entity did not return the verified Scene handle.",
@@ -1897,12 +2650,116 @@ static BOOL MFSceneSessionBuildSceneInputs(
                             self.sceneEntity),
                         @"handleClass": MFSceneSessionClassName(
                             self.sceneHandle),
+                        @"sceneIdentifierTypes": self.sceneHandle == nil ? @"" :
+                            MFSceneSessionMethodTypes(
+                                [self.sceneHandle class], NO,
+                                @"sceneIdentifier"),
                         @"sceneIfExistsTypes": self.sceneHandle == nil ? @"" :
                             MFSceneSessionMethodTypes(
                                 [self.sceneHandle class], NO,
                                 @"sceneIfExists")
                     }
                 );
+            } else if (existingTargetHandle != nil &&
+                       self.sceneHandle != existingTargetHandle) {
+                error = MFSceneSessionErrorWithContext(
+                    MFSceneSessionProviderErrorSceneHandleUnavailable,
+                    @"The provider returned a different handle for an already observed target owner.",
+                    @{
+                        @"observedHandleToken":
+                            MFSceneSessionObjectToken(existingTargetHandle),
+                        @"providerHandleToken":
+                            MFSceneSessionObjectToken(self.sceneHandle),
+                        @"createsSecondScene": @NO
+                    }
+                );
+            } else {
+                id returnedIdentifier = MFSceneSessionExactObjectGetter(
+                    self.sceneHandle, @"sceneIdentifier", @"@16@0:8");
+                NSString *requiredPrefix = [NSString stringWithFormat:
+                    @"sceneID:%@-", self.activeRequest.bundleIdentifier];
+                if (![returnedIdentifier isKindOfClass:NSString.class] ||
+                    ![returnedIdentifier hasPrefix:requiredPrefix]) {
+                    error = MFSceneSessionErrorWithContext(
+                        MFSceneSessionProviderErrorSceneHandleUnavailable,
+                        @"The provider handle identity did not match the requested application.",
+                        @{
+                            @"returnedSceneIdentifier":
+                                [returnedIdentifier
+                                    isKindOfClass:NSString.class] ?
+                                    returnedIdentifier : @"",
+                            @"requiredPrefix": requiredPrefix
+                        }
+                    );
+                } else {
+                    id returnedScene = MFSceneSessionExactObjectGetter(
+                        self.sceneHandle, @"sceneIfExists", @"@16@0:8");
+                    NSString *providerRoute = @"cold";
+                    if (returnedScene != nil) {
+                        id returnedSceneIdentifier =
+                            MFSceneSessionExactObjectGetter(
+                                returnedScene, @"identifier", @"@16@0:8");
+                        id returnedClientProcess =
+                            MFSceneSessionExactObjectGetter(
+                                returnedScene, @"clientProcess", @"@16@0:8");
+                        if (![returnedSceneIdentifier
+                                isEqual:returnedIdentifier] ||
+                            returnedClientProcess == nil) {
+                            error = MFSceneSessionErrorWithContext(
+                                MFSceneSessionProviderErrorSceneHandleUnavailable,
+                                @"The provider handle resolved an incomplete existing Scene identity.",
+                                @{
+                                    @"handleSceneIdentifier":
+                                        returnedIdentifier,
+                                    @"sceneIdentifier":
+                                        [returnedSceneIdentifier
+                                            isKindOfClass:NSString.class] ?
+                                            returnedSceneIdentifier : @"",
+                                    @"hasClientProcess":
+                                        @(returnedClientProcess != nil)
+                                }
+                            );
+                        } else {
+                            providerRoute = @"existing";
+                            existingTargetHandle = self.sceneHandle;
+                            existingTargetScene = returnedScene;
+                            existingTargetIdentifier = returnedIdentifier;
+                            existingTargetCount = 1;
+                            MFApplicationLifecycleRecord *record =
+                                [[MFApplicationLifecycleRecord alloc]
+                                    initWithBundleIdentifier:
+                                        self.activeRequest.bundleIdentifier];
+                            record.sceneIdentifier = returnedIdentifier;
+                            record.application = self.application;
+                            record.mainDisplaySceneManager =
+                                self.mainDisplaySceneManager;
+                            record.displayIdentity = self.displayIdentity;
+                            record.sceneEntity = self.sceneEntity;
+                            record.sceneHandle = self.sceneHandle;
+                            [self.lifecycleStore setRecord:record];
+                            self.sceneAcquisitionMode =
+                                @"provider-arbitrated-existing-owner";
+                        }
+                    }
+                    if (error == nil) {
+                        [self appendEvent:
+                            @"post-initializer-owner-arbitrated"
+                                  details:@{
+                            @"providerRoute": providerRoute,
+                            @"sceneAcquisitionMode":
+                                self.sceneAcquisitionMode ?: @"",
+                            @"sceneIdentifier": returnedIdentifier,
+                            @"handleToken": MFSceneSessionObjectToken(
+                                self.sceneHandle),
+                            @"sceneToken": MFSceneSessionObjectToken(
+                                returnedScene),
+                            @"callsSceneEntityInitializer":
+                                @(sceneEntityInitializerCalled),
+                            @"callsFrontBoardSceneFactory": @NO,
+                            @"createsSecondScene": @NO
+                        }];
+                    }
+                }
             }
         }
     } @catch (NSException *exception) {
@@ -1926,55 +2783,77 @@ static BOOL MFSceneSessionBuildSceneInputs(
 
     if (existingTargetScene != nil) {
         self.sceneHandle = existingTargetHandle;
-        MFSceneSessionOwnerLease *lease = self.ownerLease;
-        id leasedHandle = MFSceneSessionExactObjectGetter(
-            lease.sceneEntity, @"sceneHandle", @"@16@0:8"
+        self.displayIdentity = MFSceneSessionExactObjectGetter(
+            self.mainDisplaySceneManager,
+            @"displayIdentity",
+            @"@16@0:8"
         );
-        BOOL leaseComplete = lease != nil &&
-            [lease.sceneIdentifier isEqualToString:existingTargetIdentifier] &&
-            lease.application == self.application &&
-            lease.mainDisplaySceneManager == self.mainDisplaySceneManager &&
-            lease.sceneHandle == existingTargetHandle &&
+        MFApplicationLifecycleRecord *record =
+            [self.lifecycleStore recordForBundleIdentifier:
+                self.activeRequest.bundleIdentifier];
+        id leasedHandle = MFSceneSessionExactObjectGetter(
+            record.sceneEntity, @"sceneHandle", @"@16@0:8"
+        );
+        BOOL leaseComplete = record != nil &&
+            [record.sceneIdentifier isEqualToString:existingTargetIdentifier] &&
+            record.application == self.application &&
+            record.mainDisplaySceneManager == self.mainDisplaySceneManager &&
+            record.sceneHandle == existingTargetHandle &&
             leasedHandle == existingTargetHandle;
+        NSDictionary<NSString *, id> *readiness =
+            MFSceneSessionPresentationReadiness(existingTargetScene);
         if (!leaseComplete) {
-            [self appendEvent:@"hot-owner-lease-rejected" details:@{
+            NSError *reconciliationError = nil;
+            BOOL ownerReconciled =
+                [self reconcileOwnerRecordForExistingScene:
+                    existingTargetScene
+                                             existingHandle:
+                    existingTargetHandle
+                                             sceneIdentifier:
+                    existingTargetIdentifier
+                                                       error:
+                    &reconciliationError];
+            self.sceneAcquisitionMode = ownerReconciled ?
+                ([readiness[@"presenterReady"] boolValue]
+                    ? @"adopt-existing-foreground-owner-reconciled"
+                    : @"hot-reuse-owner-reconciled") :
+                ([readiness[@"presenterReady"] boolValue]
+                    ? @"adopt-existing-foreground"
+                    : @"existing-background-owner-record-missing");
+            [self appendEvent:@"system-existing-scene-selected" details:@{
+                @"sceneAcquisitionMode": self.sceneAcquisitionMode,
                 @"sceneIdentifier": existingTargetIdentifier ?: @"",
-                @"leaseSceneIdentifier": lease.sceneIdentifier ?: @"",
-                @"leaseApplicationMatches": @(
-                    lease.application == self.application
+                @"sceneToken": MFSceneSessionObjectToken(
+                    existingTargetScene
                 ),
-                @"leaseManagerMatches": @(
-                    lease.mainDisplaySceneManager ==
-                        self.mainDisplaySceneManager
+                @"handleToken": MFSceneSessionObjectToken(
+                    existingTargetHandle
                 ),
-                @"leaseHandleMatches": @(
-                    lease.sceneHandle == existingTargetHandle
-                ),
-                @"leaseEntityHandleMatches": @(
-                    leasedHandle == existingTargetHandle
-                )
+                @"readiness": readiness,
+                @"retainedOwnerLeaseAvailable": @(ownerReconciled),
+                @"ownerReconciliationError":
+                    reconciliationError.localizedDescription ?: @"",
+                @"requiresSettingsScene": @NO,
+                @"attemptsExactOwnerReconciliation": @YES,
+                @"callsProcessLaunch": @NO,
+                @"callsOwnerDefinitionTransaction": @(ownerReconciled)
             }];
-            [self finishWithSession:nil error:MFSceneSessionErrorWithContext(
-                MFSceneSessionProviderErrorOwnerContractUnavailable,
-                @"The existing WeChat Scene did not match a retained cold owner lease.",
-                @{
-                    @"sceneIdentifier": existingTargetIdentifier ?: @"",
-                    @"leaseSceneIdentifier": lease.sceneIdentifier ?: @"",
-                    @"handleToken": MFSceneSessionObjectToken(
-                        existingTargetHandle
-                    ),
-                    @"leaseHandleToken": MFSceneSessionObjectToken(
-                        lease.sceneHandle
-                    ),
-                    @"entityToken": MFSceneSessionObjectToken(
-                        lease.sceneEntity
-                    )
-                }
-            )];
+            if (ownerReconciled &&
+                ![readiness[@"presenterReady"] boolValue]) {
+                [self beginHotReuseExistingProcessResumeForScene:
+                    existingTargetScene token:token];
+            } else if ([readiness[@"presenterReady"] boolValue]) {
+                [self finishReadyScene:existingTargetScene token:token];
+            } else {
+                self.sceneEntity = nil;
+                [self beginSystemExistingSceneResume:existingTargetScene
+                                               token:token];
+            }
             return;
         }
-        self.sceneEntity = lease.sceneEntity;
-        self.displayIdentity = lease.displayIdentity;
+        self.sceneEntity = record.sceneEntity;
+        self.displayIdentity = record.displayIdentity;
+        self.sceneAcquisitionMode = @"hot-reuse-owner-lease";
         [self appendEvent:@"hot-owner-scene-selected" details:@{
             @"sceneAcquisitionMode": self.sceneAcquisitionMode ?: @"",
             @"sceneIdentifier": existingTargetIdentifier ?: @"",
@@ -2011,7 +2890,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
         @"entityClass": MFSceneSessionClassName(self.sceneEntity),
         @"entityToken": MFSceneSessionObjectToken(self.sceneEntity),
         @"handleClass": MFSceneSessionClassName(self.sceneHandle),
-        @"handleToken": MFSceneSessionObjectToken(self.sceneHandle)
+        @"handleToken": MFSceneSessionObjectToken(self.sceneHandle),
+        @"callsSceneEntityInitializer": @(sceneEntityInitializerCalled),
+        @"callsFrontBoardSceneFactory": @NO,
+        @"createsSecondScene": @NO
     }];
     [self beginVerifiedLaunchChainWithToken:token];
 }
@@ -2168,13 +3050,13 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 NSSelectorFromString(
                     @"identityForEmbeddedApplicationIdentifier:"
                 ),
-                MFSceneSessionProviderTargetBundleIdentifier
+                self.activeRequest.bundleIdentifier
             );
             if (self.processIdentity == nil ||
                 ![self.processIdentity isKindOfClass:processIdentityClass]) {
                 error = MFSceneSessionError(
                     MFSceneSessionProviderErrorProcessIdentityUnavailable,
-                    @"The WeChat process identity factory returned an unexpected object."
+                    @"The App process identity factory returned an unexpected object."
                 );
             }
         }
@@ -2217,7 +3099,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 existingProcess != nil) {
                 error = MFSceneSessionErrorWithContext(
                     MFSceneSessionProviderErrorProcessLaunchFailed,
-                    @"The process manager did not satisfy the verified cold WeChat gate.",
+                    @"The process manager did not satisfy the verified cold App gate.",
                     @{
                         @"singletonMatches": @(
                             self.processManager == processManagerIfExists
@@ -2482,6 +3364,184 @@ static BOOL MFSceneSessionBuildSceneInputs(
     }
 }
 
+- (BOOL)reconcileOwnerRecordForExistingScene:(id)scene
+                               existingHandle:(id)existingHandle
+                               sceneIdentifier:(NSString *)sceneIdentifier
+                                         error:(NSError **)error {
+    Class entityClass = NSClassFromString(@"SBDeviceApplicationSceneEntity");
+    NSString *initializerName =
+        @"initWithApplication:generatingNewPrimarySceneIfRequired:sceneHandleProvider:displayIdentity:";
+    BOOL contractsComplete = scene != nil && existingHandle != nil &&
+        sceneIdentifier.length > 0 && self.application != nil &&
+        self.mainDisplaySceneManager != nil && self.displayIdentity != nil &&
+        [self.displayIdentity isKindOfClass:
+            NSClassFromString(@"FBSDisplayIdentity")] &&
+        MFSceneSessionHasExactMethod(
+            entityClass, NO, initializerName, @"@44@0:8@16B24@28@36"
+        );
+    if (!contractsComplete) {
+        if (error != NULL) {
+            *error = MFSceneSessionErrorWithContext(
+                MFSceneSessionProviderErrorOwnerContractUnavailable,
+                @"The existing Scene owner-reconciliation ABI was incomplete.",
+                @{
+                    @"entityInitializerTypes": MFSceneSessionMethodTypes(
+                        entityClass, NO, initializerName
+                    ),
+                    @"displayIdentityClass":
+                        MFSceneSessionClassName(self.displayIdentity)
+                }
+            );
+        }
+        [self appendEvent:@"existing-owner-reconciliation-unavailable"
+                   details:@{
+            @"callsEntityInitializer": @NO,
+            @"callsSceneFactory": @NO,
+            @"callsProcessLaunch": @NO,
+            @"callsDirectSceneActivation": @NO
+        }];
+        return NO;
+    }
+
+    id reconciledEntity = nil;
+    id reconciledHandle = nil;
+    id reconciledScene = nil;
+    id reconciledIdentifier = nil;
+    NSException *caughtException = nil;
+    @try {
+        id (*sendInitializer)(id, SEL, id, BOOL, id, id) =
+            (void *)objc_msgSend;
+        reconciledEntity = sendInitializer(
+            [entityClass alloc],
+            NSSelectorFromString(initializerName),
+            self.application,
+            NO,
+            self.mainDisplaySceneManager,
+            self.displayIdentity
+        );
+        reconciledHandle = MFSceneSessionExactObjectGetter(
+            reconciledEntity, @"sceneHandle", @"@16@0:8"
+        );
+        reconciledScene = MFSceneSessionExactObjectGetter(
+            reconciledHandle, @"sceneIfExists", @"@16@0:8"
+        );
+        reconciledIdentifier = MFSceneSessionExactObjectGetter(
+            reconciledHandle, @"sceneIdentifier", @"@16@0:8"
+        );
+    } @catch (NSException *exception) {
+        caughtException = exception;
+    }
+
+    BOOL entityClassMatches = reconciledEntity != nil &&
+        [reconciledEntity isKindOfClass:entityClass];
+    BOOL exactOwnerIdentity = caughtException == nil &&
+        entityClassMatches && reconciledHandle == existingHandle &&
+        reconciledScene == scene &&
+        [reconciledIdentifier isKindOfClass:NSString.class] &&
+        [reconciledIdentifier isEqualToString:sceneIdentifier];
+    [self appendEvent:@"existing-owner-reconciliation-observed"
+               details:@{
+        @"callsEntityInitializer": @YES,
+        @"generatingNewPrimarySceneIfRequired": @NO,
+        @"callsSceneFactory": @NO,
+        @"callsProcessLaunch": @NO,
+        @"callsSceneTransaction": @NO,
+        @"callsDirectSceneActivation": @NO,
+        @"entityClass": MFSceneSessionClassName(reconciledEntity),
+        @"entityToken": MFSceneSessionObjectToken(reconciledEntity),
+        @"existingHandleToken": MFSceneSessionObjectToken(existingHandle),
+        @"reconciledHandleToken": MFSceneSessionObjectToken(reconciledHandle),
+        @"handleIdentityMatches": @(reconciledHandle == existingHandle),
+        @"sceneIdentityMatches": @(reconciledScene == scene),
+        @"identifierMatches": @(
+            [reconciledIdentifier isKindOfClass:NSString.class] &&
+            [reconciledIdentifier isEqualToString:sceneIdentifier]
+        ),
+        @"exceptionName": caughtException.name ?: @"",
+        @"exceptionReason": caughtException.reason ?: @""
+    }];
+    if (!exactOwnerIdentity) {
+        if (error != NULL) {
+            *error = MFSceneSessionErrorWithContext(
+                MFSceneSessionProviderErrorOwnerContractUnavailable,
+                @"The reconstructed owner did not preserve the exact existing Scene handle.",
+                @{
+                    @"entityClass": MFSceneSessionClassName(reconciledEntity),
+                    @"handleIdentityMatches": @(
+                        reconciledHandle == existingHandle
+                    ),
+                    @"sceneIdentityMatches": @(reconciledScene == scene),
+                    @"sceneIdentifier": sceneIdentifier,
+                    @"reconciledIdentifier":
+                        [reconciledIdentifier isKindOfClass:NSString.class] ?
+                            reconciledIdentifier : @"",
+                    @"exceptionName": caughtException.name ?: @"",
+                    @"exceptionReason": caughtException.reason ?: @""
+                }
+            );
+        }
+        return NO;
+    }
+
+    self.sceneEntity = reconciledEntity;
+    self.sceneHandle = reconciledHandle;
+    MFApplicationLifecycleRecord *record =
+        [[MFApplicationLifecycleRecord alloc]
+            initWithBundleIdentifier:self.activeRequest.bundleIdentifier];
+    record.sceneIdentifier = sceneIdentifier;
+    record.application = self.application;
+    record.mainDisplaySceneManager = self.mainDisplaySceneManager;
+    record.displayIdentity = self.displayIdentity;
+    record.sceneEntity = reconciledEntity;
+    record.sceneHandle = reconciledHandle;
+    [self.lifecycleStore setRecord:record];
+    [self appendEvent:@"existing-owner-reconciliation-accepted"
+               details:@{
+        @"sceneIdentifier": sceneIdentifier,
+        @"entityToken": MFSceneSessionObjectToken(reconciledEntity),
+        @"handleToken": MFSceneSessionObjectToken(reconciledHandle),
+        @"sameExistingScene": @YES,
+        @"lifecycleRecordCapacity": @(self.lifecycleStore.capacity)
+    }];
+    return YES;
+}
+
+- (void)beginSystemExistingSceneResume:(id)scene
+                                 token:(NSString *)token {
+    if (![self.activeToken isEqualToString:token] || scene == nil) {
+        return;
+    }
+    NSDictionary<NSString *, id> *readiness =
+        MFSceneSessionPresentationReadiness(scene);
+    id handleScene = MFSceneSessionExactObjectGetter(
+        self.sceneHandle, @"sceneIfExists", @"@16@0:8"
+    );
+    [self appendEvent:@"existing-background-owner-contract-required"
+               details:@{
+        @"readiness": readiness,
+        @"sceneToken": MFSceneSessionObjectToken(scene),
+        @"handleToken": MFSceneSessionObjectToken(self.sceneHandle),
+        @"sameSceneFromHandle": @(handleScene == scene),
+        @"lifecycleStore": [self.lifecycleStore diagnosticSnapshot],
+        @"callsSystemWorkspaceOpen": @NO,
+        @"callsDirectSceneActivation": @NO,
+        @"callsEntityInitializer": @NO,
+        @"callsOwnerDefinitionTransaction": @NO
+    }];
+    [self finishWithSession:nil error:MFSceneSessionErrorWithContext(
+        MFSceneSessionProviderErrorOwnerContractUnavailable,
+        @"The existing background App Scene has no retained per-bundle Owner record; a verified SpringBoard Owner transition is required.",
+        @{
+            @"bundleIdentifier": self.activeRequest.bundleIdentifier ?: @"",
+            @"sceneToken": MFSceneSessionObjectToken(scene),
+            @"handleToken": MFSceneSessionObjectToken(self.sceneHandle),
+            @"sameSceneFromHandle": @(handleScene == scene),
+            @"readiness": readiness,
+            @"legacyWorkspaceOpenFallbackRemoved": @YES
+        }
+    )];
+}
+
 - (void)beginHotReuseExistingProcessResumeForScene:(id)scene
                                              token:(NSString *)token {
     if (![self.activeToken isEqualToString:token] || scene == nil) {
@@ -2510,13 +3570,13 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 NSSelectorFromString(
                     @"identityForEmbeddedApplicationIdentifier:"
                 ),
-                MFSceneSessionProviderTargetBundleIdentifier
+                self.activeRequest.bundleIdentifier
             );
             if (self.processIdentity == nil ||
                 ![self.processIdentity isKindOfClass:processIdentityClass]) {
                 error = MFSceneSessionError(
                     MFSceneSessionProviderErrorProcessIdentityUnavailable,
-                    @"The hot-reuse WeChat process identity factory returned an unexpected object."
+                    @"The hot-reuse App process identity factory returned an unexpected object."
                 );
             }
         }
@@ -2565,7 +3625,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             if (!processComplete) {
                 error = MFSceneSessionErrorWithContext(
                     MFSceneSessionProviderErrorProcessLaunchFailed,
-                    @"The existing WeChat process did not match the retained Scene owner chain.",
+                    @"The existing App process did not match the retained Scene owner chain.",
                     @{
                         @"singletonMatches": @(
                             self.processManager == processManagerIfExists
@@ -2634,7 +3694,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
         scene, @"identifier"
     );
     NSString *requiredPrefix = [NSString stringWithFormat:
-        @"sceneID:%@-", MFSceneSessionProviderTargetBundleIdentifier
+        @"sceneID:%@-", self.activeRequest.bundleIdentifier
     ];
     id resolvedScene = MFSceneSessionResolveIdentifier(sceneIdentifier);
     BOOL legacy = NO;
@@ -2694,7 +3754,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
     if (!validBackgroundState) {
         [self finishWithSession:nil error:MFSceneSessionErrorWithContext(
             MFSceneSessionProviderErrorSceneTransactionFailed,
-            @"The existing WeChat Scene was neither presentation-ready nor in the verified running background state.",
+            @"The existing App Scene was neither presentation-ready nor in the verified running background state.",
             @{
                 @"readiness": beforeReadiness
             }
@@ -2985,7 +4045,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
         if (handleScene != scene || resolvedScene != scene) {
             [self finishWithSession:nil error:MFSceneSessionErrorWithContext(
                 MFSceneSessionProviderErrorTargetSceneMismatch,
-                @"The owner-definition transaction did not preserve the exact existing WeChat Scene.",
+                @"The owner-definition transaction did not preserve the exact existing App Scene.",
                 @{
                     @"sceneIdentifier": sceneIdentifier,
                     @"expectedSceneToken": MFSceneSessionObjectToken(scene),
@@ -3098,7 +4158,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
         }];
         [self finishWithSession:nil error:MFSceneSessionErrorWithContext(
             MFSceneSessionProviderErrorTargetSceneTimeout,
-            @"The existing WeChat Scene did not restore its foreground client lifecycle within five seconds.",
+            @"The existing App Scene did not restore its foreground client lifecycle within five seconds.",
             @{
                 @"readiness": readiness
             }
@@ -3112,6 +4172,54 @@ static BOOL MFSceneSessionBuildSceneInputs(
         [self pollHotReuseScene:scene
                          token:token
                      pollIndex:pollIndex + 1];
+    });
+}
+
+- (void)pollColdPresenterReadinessWithToken:(NSString *)token
+                                   pollIndex:(NSUInteger)pollIndex {
+    if (![self.activeToken isEqualToString:token] ||
+        self.updateCompletionReceived) {
+        return;
+    }
+    id scene = MFSceneSessionExactObjectGetter(
+        self.sceneHandle, @"sceneIfExists", @"@16@0:8"
+    );
+    id manager = scene == nil ? nil : MFSceneSessionExactObjectGetter(
+        scene, @"uiPresentationManager", @"@16@0:8"
+    );
+    BOOL managerReady = manager != nil && MFSceneSessionHasExactMethod(
+        [manager class], NO,
+        @"createPresenterWithIdentifier:", @"@24@0:8@16"
+    );
+    if (managerReady) {
+        [self appendEvent:@"cold-presentation-manager-ready-before-update-completion"
+                   details:@{
+            @"pollIndex": @(pollIndex),
+            @"sceneClass": MFSceneSessionClassName(scene),
+            @"sceneToken": MFSceneSessionObjectToken(scene),
+            @"managerClass": MFSceneSessionClassName(manager),
+            @"callsPresenterBeforeUpdateCompletion": @YES,
+            @"callsDirectSceneActivation": @NO
+        }];
+        [self finishReadyScene:scene token:token];
+        return;
+    }
+    if (pollIndex + 1 >= MFSceneSessionMaximumColdPresenterPolls) {
+        [self appendEvent:@"cold-presentation-manager-early-window-ended"
+                   details:@{
+            @"pollIndex": @(pollIndex),
+            @"sceneClass": MFSceneSessionClassName(scene),
+            @"managerClass": MFSceneSessionClassName(manager),
+            @"fallsBackToUpdateCompletion": @YES
+        }];
+        return;
+    }
+    dispatch_after(dispatch_time(
+        DISPATCH_TIME_NOW,
+        (int64_t)(MFSceneSessionColdPresenterPollInterval * NSEC_PER_SEC)
+    ), dispatch_get_main_queue(), ^{
+        [self pollColdPresenterReadinessWithToken:token
+                                        pollIndex:pollIndex + 1];
     });
 }
 
@@ -3233,6 +4341,9 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 @"immediateSceneClass":
                     MFSceneSessionClassName(immediateScene)
             }];
+            if (immediateScene != nil) {
+                [self pollColdPresenterReadinessWithToken:token pollIndex:0];
+            }
         }
     } @catch (NSException *exception) {
         if ([self.activeToken isEqualToString:token]) {
@@ -3256,7 +4367,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
     NSString *sceneIdentifier =
         [identifierValue isKindOfClass:NSString.class] ? identifierValue : nil;
     NSString *requiredPrefix = [NSString stringWithFormat:
-        @"sceneID:%@-", MFSceneSessionProviderTargetBundleIdentifier
+        @"sceneID:%@-", self.activeRequest.bundleIdentifier
     ];
     id resolvedScene = MFSceneSessionResolveIdentifier(sceneIdentifier);
     BOOL legacy = NO;
@@ -3267,7 +4378,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
     if (!identityComplete) {
         [self finishWithSession:nil error:MFSceneSessionErrorWithContext(
             MFSceneSessionProviderErrorTargetSceneMismatch,
-            @"The target Scene did not match its verified WeChat identity contract.",
+            @"The target Scene did not match the requested App identity contract.",
             @{
                 @"sceneClass": MFSceneSessionClassName(scene),
                 @"sceneToken": MFSceneSessionObjectToken(scene),
@@ -3278,6 +4389,38 @@ static BOOL MFSceneSessionBuildSceneInputs(
             }
         )];
         return;
+    }
+
+    if (self.exactExistingPreparationActive) {
+        id clientProcess = MFSceneSessionExactObjectGetter(
+            scene, @"clientProcess", @"@16@0:8"
+        );
+        id handleScene = MFSceneSessionExactObjectGetter(
+            self.sceneHandle, @"sceneIfExists", @"@16@0:8"
+        );
+        BOOL exactIdentity = scene == self.exactExpectedScene &&
+            self.sceneHandle == self.exactExpectedHandle &&
+            clientProcess == self.exactExpectedClientProcess &&
+            handleScene == self.exactExpectedScene;
+        if (!exactIdentity) {
+            [self finishWithSession:nil error:MFSceneSessionErrorWithContext(
+                MFSceneSessionProviderErrorTargetSceneMismatch,
+                @"The existing-Scene owner transaction changed the exact App task identity before presenter creation.",
+                @{
+                    @"sameScene": @(scene == self.exactExpectedScene),
+                    @"sameHandle": @(
+                        self.sceneHandle == self.exactExpectedHandle
+                    ),
+                    @"sameClientProcess": @(
+                        clientProcess == self.exactExpectedClientProcess
+                    ),
+                    @"handleStillResolvesExpectedScene": @(
+                        handleScene == self.exactExpectedScene
+                    )
+                }
+            )];
+            return;
+        }
     }
 
     [self.targetLifecycleSnapshots addObject:
@@ -3325,32 +4468,39 @@ static BOOL MFSceneSessionBuildSceneInputs(
         self.sceneAcquisitionMode ?: @"unknown";
     hostDetails = [sessionHostDetails copy];
     if ([self.sceneAcquisitionMode isEqualToString:@"cold-create"]) {
-        MFSceneSessionOwnerLease *lease = [MFSceneSessionOwnerLease new];
-        lease.sceneIdentifier = sceneIdentifier;
-        lease.application = self.application;
-        lease.mainDisplaySceneManager = self.mainDisplaySceneManager;
-        lease.displayIdentity = self.displayIdentity;
-        lease.sceneEntity = self.sceneEntity;
-        lease.sceneHandle = self.sceneHandle;
-        self.ownerLease = lease;
+        MFApplicationLifecycleRecord *record =
+            [[MFApplicationLifecycleRecord alloc]
+                initWithBundleIdentifier:self.activeRequest.bundleIdentifier];
+        record.sceneIdentifier = sceneIdentifier;
+        record.application = self.application;
+        record.mainDisplaySceneManager = self.mainDisplaySceneManager;
+        record.displayIdentity = self.displayIdentity;
+        record.sceneEntity = self.sceneEntity;
+        record.sceneHandle = self.sceneHandle;
+        [self.lifecycleStore setRecord:record];
         [self appendEvent:@"cold-owner-lease-retained" details:@{
             @"sceneIdentifier": sceneIdentifier,
             @"entityToken": MFSceneSessionObjectToken(
-                lease.sceneEntity
+                record.sceneEntity
             ),
             @"handleToken": MFSceneSessionObjectToken(
-                lease.sceneHandle
+                record.sceneHandle
             ),
-            @"leaseLifetime": @"persistent-functional-controller-provider"
+            @"leaseLifetime": @"bounded-per-bundle-lifecycle-record",
+            @"lifecycleRecordCapacity": @(self.lifecycleStore.capacity)
         }];
-    } else if ([self.sceneAcquisitionMode isEqualToString:@"hot-reuse"]) {
+    } else if ([self.sceneAcquisitionMode
+            isEqualToString:@"hot-reuse-owner-lease"]) {
+        MFApplicationLifecycleRecord *record =
+            [self.lifecycleStore recordForBundleIdentifier:
+                self.activeRequest.bundleIdentifier];
         [self appendEvent:@"hot-owner-lease-active" details:@{
-            @"sceneIdentifier": self.ownerLease.sceneIdentifier ?: @"",
+            @"sceneIdentifier": record.sceneIdentifier ?: @"",
             @"entityToken": MFSceneSessionObjectToken(
-                self.ownerLease.sceneEntity
+                record.sceneEntity
             ),
             @"handleToken": MFSceneSessionObjectToken(
-                self.ownerLease.sceneHandle
+                record.sceneHandle
             )
         }];
     }
@@ -3400,7 +4550,12 @@ static BOOL MFSceneSessionBuildSceneInputs(
     session.sceneIdentifier = sceneIdentifier;
     session.hostDetails = hostDetails ?: @{};
     session.events = [self.events copy];
-    session.runtimeContracts = MFSceneSessionRuntimeContracts();
+    NSMutableDictionary<NSString *, id> *runtimeContracts =
+        [MFSceneSessionRuntimeContracts(self.activeRequest.bundleIdentifier)
+            mutableCopy];
+    runtimeContracts[@"lifecycleStore"] =
+        [self.lifecycleStore diagnosticSnapshot];
+    session.runtimeContracts = [runtimeContracts copy];
     session.ownerObjects = [ownerObjects copy];
     session.application = self.application;
     session.lifecycleStartedAt = self.startedAt;

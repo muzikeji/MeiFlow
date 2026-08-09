@@ -18,6 +18,18 @@ NS_ASSUME_NONNULL_BEGIN
 // revealing the Flyme shell.
 - (BOOL)revealHostViewForRequest:(MFSmallWindowRequest *)request
                            error:(NSError **)error;
+- (BOOL)replaceHostView:(UIView *)hostView
+             forRequest:(MFSmallWindowRequest *)request
+                  error:(NSError **)error;
+- (BOOL)minimizeHostViewForRequest:(MFSmallWindowRequest *)request
+                             error:(NSError **)error;
+- (BOOL)restoreLightweightHostViewForRequest:(MFSmallWindowRequest *)request
+                                       error:(NSError **)error;
+- (BOOL)restoreMinimizedHostViewForRequest:(MFSmallWindowRequest *)request
+                                     error:(NSError **)error;
+- (BOOL)hideHostViewAtEdgeForRequest:(MFSmallWindowRequest *)request
+                               error:(NSError **)error;
+- (BOOL)bringPresentationToFrontWithError:(NSError **)error;
 
 @end
 

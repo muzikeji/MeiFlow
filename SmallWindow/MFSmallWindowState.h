@@ -6,9 +6,9 @@
 typedef enum {
     MFSmallWindowStateClosed = 0,
     MFSmallWindowStateOpening,
-    MFSmallWindowStateInteractive,
-    MFSmallWindowStateMinimized,
-    MFSmallWindowStateFullscreen,
+    MFSmallWindowStateLightweight,
+    MFSmallWindowStateMini,
+    MFSmallWindowStateEdgeHidden,
     MFSmallWindowStateClosing
 } MFSmallWindowState;
 

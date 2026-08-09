@@ -8,12 +8,213 @@ MeiFlow 是面向越狱 iPhone 的 Flyme 风格通知弹幕与真 App 小窗项�
 
 - [项目架构](docs/ARCHITECTURE.md)
 - [实施方案](docs/IMPLEMENTATION_PLAN.md)
+- [Flyme 小窗唯一交互合同](docs/FLYME_INTERACTION_CONTRACT.md)
 - [魅族小窗需求基线](docs/SMALL_WINDOW_REQUIREMENTS.md)
 - [小窗真实架构](docs/SMALL_WINDOW_ARCHITECTURE.md)
 - [小窗踩坑与永久护栏](docs/SMALL_WINDOW_PITFALLS.md)
 - [小窗模块说明](SmallWindow/README.md)
+- [Flyme / TrollOpen / MeiFlow 对齐规范](docs/TROLLOPEN_FLYME_MEIFLOW_ALIGNMENT.md)
+- [弹幕模块说明](Barrage/README.md)
+- [0.7.58 Bug 审计状态](docs/BUG_AUDIT_STATUS.md)
 
-## 当前范围（0.7.49）
+## 当前范围（0.8.3 / schema 68，待真机验证）
+
+当前交互只服从
+[`FLYME_INTERACTION_CONTRACT.md`](docs/FLYME_INTERACTION_CONTRACT.md)。系统模型固定为：
+
+```text
+Base(Home 或一个系统全屏 App)
+  + Interactive(最多一个可操作主小窗)
+  + Mounted(最多一个 Mini/EdgeHidden)
+```
+
+独立 `Freeform` 状态已删除。主小窗顶部整条移动、左右底角对角等比缩放，底部中央
+白条向上按左/右落点进入对应 Mini、向下把同一 Scene/页面交给 Workspace 全屏；窗外
+第一次点击只关闭 floating presentation并保留 App 后台任务。
+
+Mini 始终锚定左上或右上，保持实时画面但完全屏蔽 App 输入。单击成为主小窗；横拖
+越过中线切换上角；向锚定侧外推进入 EdgeHidden；上推只关闭 presentation并保留后台。
+Mini 不再双击全屏，也不能自由停放。EdgeHidden 完全隐藏 App 内容，点击或向内拖只恢复 Mini。
+
+0.8.3 新增不可放宽的硬边界：Coordinator、Presenter、Registry 和
+SurfaceLease 在每个可见稳定点必须对齐同一 typed 状态，不得用尺寸或坐标猜状态。
+Lightweight 可见缩放下限为 `0.70`，Mini 固定为 `0.34`。Mini 使用独立 SpringBoard
+输入盾接管 tap/pan，同时显式禁用托管 App 内容触摸；恢复 Lightweight 后才恢复内容输入。
+白条和 Mini 手势采用 sticky intent；迟到动画回调必须通过 generation/mode 门。任一层不匹配就
+回滚，不能证明回滚成功时 fail-closed，不对用户呈现伪 Mini 或半交换。
+
+`Interactive=A + Mounted=B` 时，点击 B 或 A 白条上推执行 A/B 原子交换。新 App D 在
+Mounted 为空时先把旧主降为 Mini；两槽已满时只 keepalive close 旧主、D 成为主窗，
+Mounted 保持。该规则取代第三 App 泛化 LRU。主小窗下拉全屏时 Mounted 继续显示，
+不再使用旧 `FrozenHidden` 兄弟冻结/隐藏。
+
+系统层仍保证每 App 唯一 process/Scene/handle/任务卡与唯一实时 Surface owner。
+竖屏入口使用左右镜像的 Flyme 3.0 真实圆弧并严格一笔选择，设置和 SpringBoard 共用
+App Catalog。通知下拉合同保留但暂不开发；横屏 0.8.3 仍不在本轮。
+
+`FullscreenShrinkGestureEnabled` 位于开发诊断区且默认关闭。它只用于验证系统全屏
+底部缩 Mini 的四格占位矩阵和 Home 回归；未接完生产手势/owner 事务前不能宣称可用。
+
+schema 68 必须通过真机报告、统一日志和同步录屏，不能从本地构建推断交互已经完成。
+
+## 历史实现与诊断记录
+
+### 0.8.2 / schema 67：主窗/挂载双角色基线
+
+0.8.2 确立 `Base + Interactive + Mounted` 产品模型，删除独立 Freeform、Mini
+双击全屏/自由停放、第三 App LRU 和全屏兄弟 `FrozenHidden`，并引入 A/B 原子交换。
+schema 67 只定义了角色与 owner 取证面，尚未强制四层 typed 稳定态、独立 Mini 输入盾、
+`0.70/0.34` 形态尺寸硬边界与 sticky intent。这些缺口由 0.8.3 / schema 68 接管。
+
+### 0.7.65 / schema 63：OwnerResume、LiveSurfaceBinding 与关闭 owner 闭环
+
+0.7.65 针对 0.7.64 录屏和统一日志已经闭合的两个根因重构生产链：真正处于后台的同一
+Scene 不能只靠 `_UIScenePresenter.activate` 恢复实时内容，而必须先使用保留的 owner
+对象和 `FBUpdateSceneTransaction` 恢复原 Scene 生命周期；浮窗也不能再仅凭
+`contentState/layerCount` 显示，必须同时验证 presenter 返回的 presentationView、Shell host
+以及可见 client surface 属于同一绑定。任一门失败都撤除壳并恢复原微信全屏，不显示黑窗。
+
+打开过程由 `MFSmallWindowOpenTransaction` 独占。重复底角手势只会合并到同一 token，不能
+替换 Home/owner/presenter generation；转场期间入口仍可见但不再接受第二次提交。小窗关闭也
+不再以 AppLayout move-front 代替后台交接：先冻结最后一帧，恢复原 A 或 Home，确认 B 的同一
+Scene/handle 已连续进入后台，再 snapshot-only 保存任务卡并关闭 floating presenter。因此
+“Home 可见、B 仍 Foreground/Focal、presenter=nil”的 headless foreground 状态不再是成功态。
+
+`small -> full` 在 Workspace 接管期间显示最后一帧，owner 证据成立后立即拆除 floating shell；
+Switcher AppLayout 的存在、排序、snapshot 和实时 surface owner 始终是四个不同合同。生产报告
+升级 schema 63，并写入稳定的 `/var/mobile/Library/Preferences/com.xcode.meiflow.production-*.plist`
+路径；日志显式记录 enqueue、current/history 写入成功或失败。本节是源码与 arm64e 构建目标，
+真机尚待 0.7.65 固定流程验收。
+
+### 0.7.64 / schema 62 历史基线
+
+0.7.64 把“同一 App 任务”和“当前画面由谁呈现”彻底拆开：目标 B 始终只允许一个
+process、一个 Scene、一个 SceneHandle；同一时刻只允许 `WorkspaceFull` 或
+`MeiFlowFloating` 一个实时 `SurfaceOwner`。`Home` 只是小窗下层显示桌面的 underlay 策略，
+不是 owner 退场或交接成功的证据。
+
+Flyme 产品合同确认为非对称三段：
+
+1. A 全屏时打开 B 小窗：A 保留在小窗下层，B 由 `MeiFlowFloating` 呈现。
+2. B 小窗下滑切全屏：同一 B Scene 交给 `WorkspaceFull`，A 进入系统后台，不自动终止。
+3. B 全屏再收回 B 小窗：同一 B Scene 改由 `MeiFlowFloating` 呈现，小窗下层是
+   Home，不自动把 A 拉回前台；A 仍可作为后台/最近任务存在。
+
+`full -> small` 必须先确认唯一 B Scene/handle/process，再请求 Home underlay。Home 完成回调
+不能自证 owner 退场；只有目标已离开 frontmost、同一 Scene/handle/process 后台生命周期连续两次成立，
+才能进入 presentation-only 浮窗链。该链禁止 cold-create、entity/process launch、Scene update 或第二个
+presenter 并存；若真实首帧未就绪，就留在 Home 且不显示黑壳。
+
+`small -> full` 的 LaunchServices open 离开 SpringBoard 主线程。只有精确 route、frontmost、唯一且
+同一 Scene/handle/process 及前台生命周期连续两次成立，才 commit `WorkspaceFull`；成功后
+仅执行不可逆的 floating cleanup，绝不重新 activate 已经退场的 presenter。精确 demotion 证据就绪时，
+TaskBridge 也不得以 AppLayout move-front 抢回系统前台。
+
+生产报告改为专用串行队列上的有界、原子 plist 文件；current 每轮刷新，terminal 再进入
+有界 history，并清理旧 CFPreferences 大报告键。以上是 schema 62 源码目标，仍须经真机第 7/9 步、
+录屏与报告三方对时；离线测试、编译、字段或 plist 存在都不等于双向交接已完成。
+
+### 0.7.58 启动动画与 Surface 对比取证
+
+0.7.58 是纯诊断包，正式小窗调用顺序保持 0.7.57 不变。它把正常点击 App 与魅流小窗启动放到同一套
+50ms 只读时间线上：记录 SpringBoard window/view 的 frame、transform、presentation layer，目标 App 的
+process/Scene/layer，以及小窗 host/presenter 的浅层 CALayer 树。小窗首个 host 建立后另采样 6 秒，用录屏
+时间点核对“微信内容闪现后白屏”前后是否发生 client layer、presentation layer 或外壳可见性替换。
+
+本版不改变 process launch、Scene transaction、presenter 创建、首层 reveal、全屏 handoff 或手势逻辑；
+在视频与两轮报告闭合前，不把白屏定性为已修复，也不提前替换启动路径。
+
+### 0.7.57 sbreload 后现存 Scene Owner 重建
+
+0.7.56 schema 54 已确认状态球和底角请求均正常到达 service。失败发生在 provider：sbreload 后
+`MFApplicationLifecycleStore` 必然为空，但系统仍保留同一后台微信 Scene/handle 和运行中 process，旧安全门
+因此立即返回 `existing-background-owner-contract-required`。这不是 launcher 或 0.7.56 命中区回归。
+
+0.7.57 只在该精确分支调用已验证 ABI 的 `SBDeviceApplicationSceneEntity` initializer，参数仍是目标
+`SBApplication`、`generatingNewPrimarySceneIfRequired=NO`、`SBMainDisplaySceneManager` 和当前
+`FBSDisplayIdentity`。只有 initializer 返回的 handle 与系统现存 handle 是同一对象、`sceneIfExists` 仍是
+同一个 Scene、identifier 也一致，才重建内存 Owner record 并进入 0.7.49 已验证的 owner-definition 热恢复。
+任一身份门失败均安全停止；不调用普通全屏 open、Scene factory、process launch 或 direct activation。
+
+schema 55 将保存重建 entity/handle/Scene token、每项对象同一性和后续 transaction readiness。本节为受控
+真机实验，不能在设备结果回来前写成已闭合。
+
+### 0.7.56 首帧呈现与物理边缘交互修复
+
+0.7.55 schema 53 已证明微信、抖音冷态都创建了真实 App process、handle、Scene 与 system presentation
+manager；问题不在于“App 被伪造”，而在魅流过早把尚无客户端 layer 的 host 外壳显示出来。抖音第二次所谓
+热态也因第一轮底边关闭没有成功而命中 `open-skipped-active`，不能作为热复用结论。0.7.56 因此不重写
+Owner/Scene 协议，只修复已有证据指向的 presentation 与输入边界。
+
+Owner 对象现在存入容量为 6 的 `MFApplicationLifecycleStore`，每个 bundle 独立保存 application、manager、
+display identity、entity、handle 和 Scene ID；淘汰记录只释放 MeiFlow 引用，不销毁系统 Scene。设置页可选择
+微信、抖音或 QQ，三者进入同一个 adapter，日常状态球/底角在应用目录完成前仍默认微信。
+
+`MFFlymeWindowShellPresenter` 现在先附着但保持透明；只有实时 readiness 同时满足 presenter 可用且
+`layerCount>0`，service 才授权显示真实 host。`contentState=2` 继续作为完整 interactive-ready 证据，但不再
+阻止真实启动阶段自然出现。系统 App 图标可读取时仍可作为短暂过渡；读不到图标时不再创建空白深色卡片。
+
+上边、下边中段和左右下角从缩放 shell 内移到 SpringBoard 根坐标系，命中深度固定为物理屏幕点数：整条
+可见上边负责移动，两个下角分别按对角上角为锚点缩放，下边中段上滑关闭、下滑全屏。它们不再随小窗比例
+一起缩小，也不与真实 App 内部滚动/点击 recognizer 竞争。schema 54 记录首次 layer、host reveal 以及每次
+边缘动作的方向、位移和最终 action，真机失败时可以直接依据报告定位，不再猜阈值。
+
+0.7.56 仍保留后台 Scene 缺少 Owner record 时的安全失败，不会先把 App 偷切全屏，也不会恢复 direct
+`FBScene activate/deactivate`。该报告成为 0.7.57 精确 Owner 重建实验的输入证据。
+
+### 0.7.54 观察与 0.7.53 功能链历史
+
+0.7.54 不把微信专用 provider 直接改成“支持所有 App”。它新增 `MFNormalAppLaunchObserver`，由用户在设置中
+武装后只读观察正常点击微信、抖音或 QQ 图标时的冷启动与热恢复：记录系统 App、process、handle/Scene、
+layer、presentation manager 和 SpringBoard 窗口拓扑的状态变化，不调用 App open、process launch、Scene
+factory/update/activation，也不安装启动 Hook。报告 schema 52 位于
+`NormalApplicationLaunchObservationReport`，最近四轮位于
+`NormalApplicationLaunchObservationReportHistory`。
+
+本轮把 TrollOpen 的 `usesLaunchImage:`、snapshot、`UIScenePresentationManager`、
+`pendingFullscreenLaunchBundleID` 和 `preserveSceneForResume` 静态链作为次级实现证据；系统正常点击 App 的
+冷/热启动轨迹才是通用核心的主合同。0.7.54 不复制 TrollOpen 控制器，也不依赖它运行。正式小窗行为仍是
+0.7.53 功能链，待 schema 52 闭合后再讨论通用 App 生命周期 adapter 的具体改法。
+
+0.7.52 真机报告纠正了此前的判断：成功操作都来自设置入口，底角和状态球在同一轮里均立即失败。生产链把
+“设置 Scene 存在并退到后台”这一早期安全探针错误保留成了启动门；同时又把仅存在于 SpringBoard 进程内存的
+Owner lease 当成采用系统现有微信 Scene 的必要资格。它们导致 sbreload 后必须先打开设置，也让正常全屏、后台
+微信无法直接切换为小窗。0.7.53 按最终产品合同拆开 App 生命周期与呈现状态：
+
+- `SBMainDisplaySceneManager` 中的微信 Scene 是生命周期事实来源，设置不再参与生产解析；
+- 没有微信 Scene 时走已真机闭合的 Owner 冷启动链；已有前台 Scene 时直接采用同一 Scene；已有后台 Scene
+  时先请求系统恢复，再采用同一个 handle/Scene，不自行 direct activate；
+- Owner lease 只优化由魅流自身创建的热态更新，不再决定系统 Scene 是否可用；
+- 小窗与全屏是同一微信进程、同一 Scene 上的两种呈现。小窗转全屏先由系统 workspace 接管再拆 presenter；
+  全屏转小窗由任一魅流入口重新解析并采用现有 Scene；
+- 冷态请求立即显示仅含系统微信图标的过渡封面，真实 presentation view 就绪后替换；它不伪造聊天内容；
+- schema 51 保存 `cold-create`、`adopt-existing-foreground`、`resume-existing-system-scene` 分支、Scene token、
+  系统恢复/全屏交接耗时和 provider 原始错误链。
+
+以上是 0.7.53 的源码和离线验证状态，仍需本轮真机确认；不把编译通过写成设备行为通过。
+
+### 0.7.52 之前的交互基线
+
+0.7.49 是已经真机闭合的 Owner/Scene 冷热态重复复用基线。0.7.50 的真机结果进一步确认：
+设置头像、状态球、设置入口、左右底角入口、真实内容、拖动、全屏与普通触摸均成立且无 Safe Mode；
+但通知下滑仍进入系统快捷回复，旧外壳的按钮/双指模型也不符合用户确认的魅族区域手势。0.7.51
+真机已通过上边移动、上角最小化/恢复、两个下角对角锚点缩放及下边上下动作；同时暴露出通知 recognizer
+只完成附着却未进入方向门、全屏先回桌面约 10 至 11 秒，以及冷态等待后直接出现微信主页三个时序问题。
+0.7.52 当时保持 0.7.49 Owner/Scene 合同不变，并尝试收敛这些问题：
+
+- 长驻 `MFSmallWindowService` 统一设置、左右底角、MeiFlow 状态球和微信通知下滑四类入口；
+- 长驻 `MFSceneSessionProviderIOS17` 继续复用同一 Owner/handle，不依赖 TrollOpen 运行；
+- Flyme 外壳移除全部可见手势标记，以整条上边、下边中点和两个可见下角作为透明命中区；
+- 上角最小化形成一级挂载，继续向同侧边缘拖动形成只露边缘把手的二级挂载；点击按二级→一级→小窗逐级恢复；
+- 微信通知 recognizer 改绑 controller 根 view，并显式让系统快捷回复 pan 等待精确微信下滑判定失败；
+- 小窗转全屏先向系统 workspace 交接仍存活的同一 Scene，再拆 presenter/session，不再先暴露桌面；
+- 冷态在 Scene 已生成且真实 presentation manager 就绪时立即挂载，目标是显示微信自身启动阶段而非伪造启动页；
+- 外壳与 launcher 使用非 key 的 `MFPassThroughWindow`，窗口背景不吞桌面或前台 App 触摸；
+- 关闭、锁屏和全屏 handoff 收敛到同一 coordinator 生命周期，阻止重复 detach/close；
+- PreferenceLoader 头像改为高对比 `MF` 品牌图；弹幕源码集中到 `Barrage/`，小窗继续位于 `SmallWindow/`；
+- 生产编译链不再包含 TrollOpen initializer observer，也不会自动执行诊断采集。
+
+以下 0.7.49 及更早内容保留为验证历史：
 
 - 在 `SpringBoard` 的 `BBServer -publishBulletin:destinations:` 捕获 iOS 已投递通知；原始实现 `%orig` 始终优先。
 - 观察微信、抖音、抖音极速版和 QQ；QQ 的当前版本 section ID 样本仍待真机验证。
@@ -235,6 +436,12 @@ MeiFlow 是面向越狱 iPhone 的 Flyme 风格通知弹幕与真 App 小窗项�
 | 滚动速度 | 正常 | 极慢、慢、正常、快、超快 |
 | 内容颜色 | 纯白色 | 纯白色、彩虹渐变 |
 | 弹幕高度 | 16% | 屏幕高度的 5% 至 70% |
+| 小窗总开关 | 开 | 关闭后同时关闭所有小窗入口 |
+| 横屏小熊猫入口 | 开 | 合同保留；0.8.3 本轮仍不处理横屏问题 |
+| 竖屏左右底角入口 | 开 | 严格一笔沿圆弧选择快捷 App 或蓝色 `…`；横屏自动停用 |
+| 小窗应用管理 | 微信、抖音、QQ | 临时设置入口；与 SpringBoard AppPicker 使用同一目录 |
+| 微信通知下滑（保留合同） | 未接通 | 本轮不安装新手势 Hook；普通通知点击继续走 iOS 原生全屏逻辑 |
+| 全屏缩 Mini 诊断 | 关 | 开发诊断；仅验证四格占位矩阵与 Home 回归，普通用户保持关闭 |
 
 彩虹模式会为每条消息随机选择起始色相，并按组合字符从左到右铺开一轮色相渐变。多弹道靠近底部安全区时会整体上移。
 
@@ -260,23 +467,19 @@ MeiFlow 是面向越狱 iPhone 的 Flyme 风格通知弹幕与真 App 小窗项�
 brew install ldid-procursus
 ```
 
-0.7.49 真机功能包安装命令：
+0.8.3 schema 68 真机包安装命令：
 
 ```sh
-sudo dpkg -r com.xcode.notificationbridge 2>/dev/null || true
-sudo dpkg -i /var/mobile/MeiFlow-0.7.49.deb && sudo sbreload
+sudo dpkg -i /var/mobile/MeiFlow-0.8.3.deb && sudo sbreload
 ```
 
-安装后等待SpringBoard稳定，在多任务界面彻底划掉微信。进入“设置 → 魅流 MeiFlow”，点击
-“测试 0.7.49 微信 Owner definition 热态恢复（8 秒）”并立即返回桌面；等待首次小窗自动关闭。随后不要划掉微信，
-重新进入设置点击同一按钮并再次返回桌面。第一次建立冷态Owner租约；第二次只有在同一Scene/handle/entity
-租约与同一运行中process完整匹配后，才以新workspace context执行完整owner-definition update和Presenter。
-
-功能结果写入偏好键`SmallWindowFunctionalSessionReport`，终态同时尝试镜像到
-`/var/mobile/MeiFlow-0.7.49-schema45-report.plist`；最近6轮终态另存偏好键
-`SmallWindowFunctionalSessionReportHistory`并尝试镜像至
-`/var/mobile/MeiFlow-0.7.49-schema45-history.plist`。任一ABI、对象身份、唯一性或presenter合同不匹配时立即
-`open-failed`并保留错误链；禁止无owner Scene factory、direct Scene activation或destroy fallback。
+安装并 sbreload 后不需要先打开 MeiFlow 设置：竖屏直接测试左右底角。正式入口目标来自
+App Catalog，开发诊断目标不参与 Launcher。`FullscreenShrinkGestureEnabled` 默认关闭；只有
+单独诊断四格矩阵时临时开启，测试后重新关闭。生产报告使用 schema 68，权威
+current/history 写入稳定 Preferences 路径；报告只记录入口、bundle、状态、
+owner、动作、错误和终态，不记录通知正文或聊天内容。任一 ABI、任务身份、owner 或
+LiveSurfaceBinding 门不匹配时必须安全失败，仍禁止 owner-less Scene factory、direct Scene
+activation 和 destroy fallback。
 
 ## 日志与验收
 
@@ -293,11 +496,16 @@ idevicesyslog -u <UDID> | grep --line-buffered '\[MeiFlow\]'
 - 普通 App 的 `UNUserNotificationCenter` 权限不能读取微信或抖音通知；MeiFlow 读取的是系统已经交给 BulletinBoard 的对象。
 - 用户关闭通知预览时，系统对象可能只包含脱敏文本。
 - `BulletinBoard`、Scene hosting 和 RunningBoard 都属于私有边界，小版本变化可能改变运行时类和方法。
-- 当前弹幕不可点击；0.7.42已真机验证微信冷态真实小窗画面与约8秒自动关闭；0.7.46已证明Presenter不能
+- 当前弹幕仍不可点击。以下 0.7.42–0.7.54 结论是历史 Scene/owner 取证，不定义 0.8.3 UI：0.7.42已真机验证微信冷态真实小窗画面与约8秒自动关闭；0.7.46已证明Presenter不能
   独自维持热态进程与Scene。0.7.47确认Owner租约有效但launch transaction会对运行中process短路；0.7.48又
   确认identifier-only update在保留Owner后仍不会恢复客户端生命周期。0.7.49已真机闭合冷态及连续六次热态
-  的正常内容恢复与再次复用。关闭后的精确收敛耗时尚未量化，但不再阻塞下一阶段。触摸、键盘、
-  方向、手动关闭、联系人头像条和会话切换仍未进入
-  稳定运行链路。
+  的正常内容恢复与再次复用；用户已确认 0.7.49 小窗内真实点击、滚动和系统键盘可用。0.7.50 已真机确认
+  头像、状态球、四个打开入口、真实内容、拖动、全屏和背景触摸不回归；通知下滑和区域式缩放/最小化/贴边
+  未通过。0.7.51 已通过主要区域动作；0.7.52 报告证明设置依赖和 Owner lease 资格门仍是架构错误；0.7.53
+  已改为系统 Scene 解析与独立呈现状态，冷/后台/前台和双向切换尚待真机闭合。0.7.54 只采集正常
+  App 冷/热启动合同。0.7.66 已把微信、抖音、QQ 纳入统一 App Catalog 和同一小窗请求管线；
+  0.8.1 的 schema 66 双会话合同已经废止；0.8.2 建立 Interactive/Mounted 原子交换基线，0.8.3 继续验证
+  三 App 的圆弧一笔、owner 与关闭合同。联系人头像条、真实会话
+  切换和 iOS 14–16 适配仍未实现。
 - PreferenceBundle 已在 0.3.6 修复选择与保存；0.3.7 由 SpringBoard 读取配置快照并随既有 IPC 交给前台 renderer，避免沙盒 App 无法读取其他 preferences domain。
 - 0.3.7 已在 iOS 17.1.1 王者荣耀中真机确认 `3 条 / 超快 / 彩虹 / 30%` 生效，三条突发消息分配至有效弹道且游戏进程未重启。

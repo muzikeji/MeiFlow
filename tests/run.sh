@@ -4,18 +4,140 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_GEOMETRY_TEST_BINARY=$(mktemp /private/tmp/mf-barrage-geometry.XXXXXX)
+MF_BRIDGE_FOREGROUND_TEST_BINARY=$(mktemp /private/tmp/mf-bridge-foreground.XXXXXX)
 MF_SMALL_WINDOW_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-state.XXXXXX)
-trap 'rm -f "$MF_GEOMETRY_TEST_BINARY" "$MF_SMALL_WINDOW_TEST_BINARY"' EXIT HUP INT TERM
+MF_SMALL_WINDOW_SURFACE_LEASE_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-surface-lease.XXXXXX)
+MF_SMALL_WINDOW_INTERACTION_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-interaction.XXXXXX)
+MF_FULLSCREEN_SHRINK_GEOMETRY_TEST_BINARY=$(mktemp /private/tmp/mf-fullscreen-shrink-geometry.XXXXXX)
+MF_SMALL_WINDOW_OPEN_TRANSACTION_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-open-transaction.XXXXXX)
+MF_SMALL_WINDOW_APP_CATALOG_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-app-catalog.XXXXXX)
+MF_LIFECYCLE_STORE_TEST_BINARY=$(mktemp /private/tmp/mf-lifecycle-store.XXXXXX)
+MF_REPORT_STORE_TEST_BINARY=$(mktemp /private/tmp/mf-report-store.XXXXXX)
+MF_TASK_BRIDGE_POLICY_TEST_BINARY=$(mktemp /private/tmp/mf-task-bridge-policy.XXXXXX)
+MF_OWNER_RESOLUTION_TEST_BINARY=$(mktemp /private/tmp/mf-owner-resolution.XXXXXX)
+MF_SESSION_REGISTRY_TEST_BINARY=$(mktemp /private/tmp/mf-session-registry.XXXXXX)
+MF_LAUNCHER_WINDOW_LEVEL_TEST_BINARY=$(mktemp /private/tmp/mf-launcher-window-level.XXXXXX)
+MF_LAUNCHER_ORIENTATION_POLICY_TEST_BINARY=$(mktemp /private/tmp/mf-launcher-orientation-policy.XXXXXX)
+trap 'rm -f "$MF_GEOMETRY_TEST_BINARY" "$MF_BRIDGE_FOREGROUND_TEST_BINARY" "$MF_SMALL_WINDOW_TEST_BINARY" "$MF_SMALL_WINDOW_SURFACE_LEASE_TEST_BINARY" "$MF_SMALL_WINDOW_INTERACTION_TEST_BINARY" "$MF_FULLSCREEN_SHRINK_GEOMETRY_TEST_BINARY" "$MF_SMALL_WINDOW_OPEN_TRANSACTION_TEST_BINARY" "$MF_SMALL_WINDOW_APP_CATALOG_TEST_BINARY" "$MF_LIFECYCLE_STORE_TEST_BINARY" "$MF_REPORT_STORE_TEST_BINARY" "$MF_TASK_BRIDGE_POLICY_TEST_BINARY" "$MF_OWNER_RESOLUTION_TEST_BINARY" "$MF_SESSION_REGISTRY_TEST_BINARY" "$MF_LAUNCHER_WINDOW_LEVEL_TEST_BINARY" "$MF_LAUNCHER_ORIENTATION_POLICY_TEST_BINARY"' EXIT HUP INT TERM
+
+MF_SERVICE_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
+sh "$MF_TEST_DIR/MFSmallWindowHardBoundarySourceTests.sh"
+sh "$MF_TEST_DIR/run_scene_presenter_owner_observer.sh"
+if ! grep -Fq '__weak MFSmallWindowSessionContext *weakCallbackContext' \
+        "$MF_SERVICE_SOURCE" ||
+   ! grep -Fq '__weak MFSmallWindowCoordinator *weakCallbackCoordinator' \
+        "$MF_SERVICE_SOURCE"; then
+    echo "MFSmallWindowService callback handlers must weak-capture context and coordinator" >&2
+    exit 1
+fi
+if sed -n '/__weak MFSmallWindowSessionContext \*weakCallbackContext/,/- (BOOL)validateCallbackContext:/p' \
+        "$MF_SERVICE_SOURCE" |
+        grep -Eq 'validateCallbackContext:callbackContext|coordinator:coordinator'; then
+    echo "MFSmallWindowService callback region retains a legacy strong callback owner" >&2
+    exit 1
+fi
+if grep -Fq -- '- (void)restoreActiveWindow' "$MF_SERVICE_SOURCE" ||
+   ! grep -Fq '[self.router openBundleIdentifier:context.bundleIdentifier' \
+        "$MF_SERVICE_SOURCE"; then
+    echo "Mini restore must route through the root selection plan" >&2
+    exit 1
+fi
 
 cc -std=c11 -Wall -Wextra -Werror \
-    "$MF_PROJECT_DIR/MFBarrageGeometry.c" \
+    "$MF_PROJECT_DIR/Barrage/MFBarrageGeometry.c" \
     "$MF_TEST_DIR/MFBarrageGeometryTests.c" \
     -lm \
     -o "$MF_GEOMETRY_TEST_BINARY"
 "$MF_GEOMETRY_TEST_BINARY"
+
+cc -fobjc-arc -Wall -Wextra -Werror \
+    -framework Foundation \
+    "$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m" \
+    "$MF_TEST_DIR/MFBridgeForegroundStateTests.m" \
+    -o "$MF_BRIDGE_FOREGROUND_TEST_BINARY"
+"$MF_BRIDGE_FOREGROUND_TEST_BINARY"
 
 cc -std=c11 -Wall -Wextra -Werror \
     "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowState.c" \
     "$MF_TEST_DIR/MFSmallWindowStateTests.c" \
     -o "$MF_SMALL_WINDOW_TEST_BINARY"
 "$MF_SMALL_WINDOW_TEST_BINARY"
+
+cc -std=c11 -Wall -Wextra -Werror \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowSurfaceLease.c" \
+    "$MF_TEST_DIR/MFSmallWindowSurfaceLeaseTests.c" \
+    -o "$MF_SMALL_WINDOW_SURFACE_LEASE_TEST_BINARY"
+"$MF_SMALL_WINDOW_SURFACE_LEASE_TEST_BINARY"
+
+cc -std=c11 -Wall -Wextra -Werror \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInteractionGeometry.c" \
+    "$MF_TEST_DIR/MFSmallWindowInteractionGeometryTests.c" \
+    -lm \
+    -o "$MF_SMALL_WINDOW_INTERACTION_TEST_BINARY"
+"$MF_SMALL_WINDOW_INTERACTION_TEST_BINARY"
+
+cc -std=c11 -Wall -Wextra -Werror \
+    "$MF_PROJECT_DIR/SmallWindow/MFFullscreenShrinkGestureGeometry.c" \
+    "$MF_TEST_DIR/MFFullscreenShrinkGestureGeometryTests.c" \
+    -lm \
+    -o "$MF_FULLSCREEN_SHRINK_GEOMETRY_TEST_BINARY"
+"$MF_FULLSCREEN_SHRINK_GEOMETRY_TEST_BINARY"
+
+cc -fobjc-arc -Wall -Wextra -Werror \
+    -framework Foundation \
+    "$MF_TEST_DIR/MFSmallWindowLauncherWindowLevelPolicyTests.m" \
+    -o "$MF_LAUNCHER_WINDOW_LEVEL_TEST_BINARY"
+"$MF_LAUNCHER_WINDOW_LEVEL_TEST_BINARY"
+
+cc -fobjc-arc -Wall -Wextra -Werror \
+    -framework Foundation \
+    "$MF_TEST_DIR/MFSmallWindowLauncherOrientationPolicyTests.m" \
+    -o "$MF_LAUNCHER_ORIENTATION_POLICY_TEST_BINARY"
+"$MF_LAUNCHER_ORIENTATION_POLICY_TEST_BINARY"
+
+cc -fobjc-arc -Wall -Wextra -Werror \
+    -framework Foundation \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowOpenTransaction.m" \
+    "$MF_TEST_DIR/MFSmallWindowOpenTransactionTests.m" \
+    -o "$MF_SMALL_WINDOW_OPEN_TRANSACTION_TEST_BINARY"
+"$MF_SMALL_WINDOW_OPEN_TRANSACTION_TEST_BINARY"
+
+cc -fobjc-arc -Wall -Wextra -Werror \
+    -framework Foundation \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowSessionRegistry.m" \
+    "$MF_TEST_DIR/MFSmallWindowSessionRegistryTests.m" \
+    -o "$MF_SESSION_REGISTRY_TEST_BINARY"
+"$MF_SESSION_REGISTRY_TEST_BINARY"
+
+cc -fobjc-arc -Wall -Wextra -Werror \
+    -framework Foundation \
+    "$MF_TEST_DIR/MFSmallWindowOwnerResolutionTests.m" \
+    -o "$MF_OWNER_RESOLUTION_TEST_BINARY"
+"$MF_OWNER_RESOLUTION_TEST_BINARY"
+
+cc -fobjc-arc -Wall -Wextra -Werror \
+    -framework Foundation \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowAppCatalog.m" \
+    "$MF_TEST_DIR/MFSmallWindowAppCatalogTests.m" \
+    -o "$MF_SMALL_WINDOW_APP_CATALOG_TEST_BINARY"
+"$MF_SMALL_WINDOW_APP_CATALOG_TEST_BINARY"
+
+cc -fobjc-arc -Wall -Wextra -Werror \
+    -framework Foundation \
+    "$MF_PROJECT_DIR/SmallWindow/MFApplicationLifecycleStore.m" \
+    "$MF_TEST_DIR/MFApplicationLifecycleStoreTests.m" \
+    -o "$MF_LIFECYCLE_STORE_TEST_BINARY"
+"$MF_LIFECYCLE_STORE_TEST_BINARY"
+
+cc -fobjc-arc -Wall -Wextra -Werror \
+    -framework Foundation \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowReportStore.m" \
+    "$MF_TEST_DIR/MFSmallWindowReportStoreTests.m" \
+    -o "$MF_REPORT_STORE_TEST_BINARY"
+"$MF_REPORT_STORE_TEST_BINARY"
+
+cc -fobjc-arc -Wall -Wextra -Werror \
+    -framework Foundation \
+    "$MF_TEST_DIR/MFSmallWindowTaskBridgePolicyTests.m" \
+    -o "$MF_TASK_BRIDGE_POLICY_TEST_BINARY"
+"$MF_TASK_BRIDGE_POLICY_TEST_BINARY"

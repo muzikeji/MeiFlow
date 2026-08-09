@@ -2,12 +2,16 @@
 #import <UIKit/UIKit.h>
 #import <BulletinBoard/BBBulletin.h>
 #import <BulletinBoard/BBServer.h>
+#import <objc/message.h>
+#import <objc/runtime.h>
 
-#import "MFAppRegistry.h"
-#import "MFBridgeTransport.h"
-#import "MFForegroundBarrageClient.h"
-#import "MFNotificationEvent.h"
-#import "SmallWindow/MFSmallWindowRuntimeProbe.h"
+#import "Barrage/MFAppRegistry.h"
+#import "Barrage/MFBridgeTransport.h"
+#import "Barrage/MFForegroundBarrageClient.h"
+#import "Barrage/MFNotificationEvent.h"
+#import "SmallWindow/MFSmallWindowService.h"
+#import "SmallWindow/MFNotificationSmallWindowController.h"
+#import "SmallWindow/MFNormalAppLaunchObserver.h"
 
 static NSSet<NSString *> *MFTargetSectionIDs;
 static NSDate *MFLoadedAt;
@@ -58,6 +62,45 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
         return NO;
     }
     return NSClassFromString(@"UIApplication") != Nil;
+}
+
+static id MFNotificationObjectGetter(id object, NSString *selectorName) {
+    if (object == nil || selectorName.length == 0) {
+        return nil;
+    }
+    SEL selector = NSSelectorFromString(selectorName);
+    Method method = class_getInstanceMethod([object class], selector);
+    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
+    if (types == NULL || types[0] != '@' ||
+        method_getNumberOfArguments(method) != 2) {
+        return nil;
+    }
+    id (*sendObject)(id, SEL) = (id (*)(id, SEL))(void *)objc_msgSend;
+    return sendObject(object, selector);
+}
+
+static void MFAttachNotificationSmallWindowController(id controller) {
+    id request = MFNotificationObjectGetter(controller, @"notificationRequest");
+    NSString *sectionIdentifier = MFNotificationObjectGetter(
+        request,
+        @"sectionIdentifier"
+    );
+    UIView *lookView = MFNotificationObjectGetter(controller,
+                                                  @"_lookViewIfLoaded");
+    UIView *notificationView = MFNotificationObjectGetter(controller, @"view");
+    if (![notificationView isKindOfClass:UIView.class]) {
+        notificationView = lookView;
+    }
+    if (![sectionIdentifier isKindOfClass:NSString.class]) {
+        sectionIdentifier = nil;
+    }
+    if ([notificationView isKindOfClass:UIView.class]) {
+        [[MFNotificationSmallWindowController sharedController]
+            attachToNotificationView:notificationView
+                            lookView:[lookView isKindOfClass:UIView.class]
+                                ? lookView : nil
+                   sectionIdentifier:sectionIdentifier];
+    }
 }
 
 static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations) {
@@ -125,6 +168,15 @@ static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
 
 %end
 
+%hook NCNotificationViewController
+
+- (void)viewDidLayoutSubviews {
+    %orig;
+    MFAttachNotificationSmallWindowController(self);
+}
+
+%end
+
 %end
 
 %ctor {
@@ -140,8 +192,14 @@ static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
         MFLoadedAt = [NSDate date];
         MFTargetSectionIDs = MFMonitoredSectionIdentifiers();
         [MFBridgeTransport startServer];
-        [MFSmallWindowRuntimeProbe runOnce];
         %init(MFSpringBoardHooks);
+        [[MFNormalAppLaunchObserver sharedObserver] start];
+
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                     (int64_t)(2.0 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [[MFSmallWindowService sharedService] start];
+        });
 
         NSLog(@"[MeiFlow] loaded in %@; monitoring %@",
               NSProcessInfo.processInfo.processName,

@@ -8,8 +8,8 @@ NSString *MFSmallWindowRequestSourceName(MFSmallWindowRequestSource source) {
             return @"notification-action";
         case MFSmallWindowRequestSourceEdgeGesture:
             return @"edge-gesture";
-        case MFSmallWindowRequestSourceSettingsTest:
-            return @"settings-test";
+        case MFSmallWindowRequestSourceFloatingOrb:
+            return @"floating-orb";
     }
     return @"unknown";
 }

@@ -10,10 +10,15 @@ typedef NS_ENUM(NSUInteger, MFHostedSceneSessionPhase) {
     MFHostedSceneSessionPhaseReady,
     MFHostedSceneSessionPhaseClosing,
     MFHostedSceneSessionPhaseClosed,
-    MFHostedSceneSessionPhaseFailed
+    MFHostedSceneSessionPhaseFailed,
+    MFHostedSceneSessionPhaseBackgrounded
 };
 
 typedef void (^MFHostedSceneSessionCloseCompletion)(NSError * _Nullable error);
+typedef void (^MFHostedSceneSessionRebindCompletion)(
+    UIView * _Nullable hostView,
+    NSError * _Nullable error
+);
 
 @protocol MFHostedSceneSession <NSObject>
 
@@ -27,6 +32,31 @@ typedef void (^MFHostedSceneSessionCloseCompletion)(NSError * _Nullable error);
 // unified logging, which is not consistently available on RootHide devices.
 @optional
 @property (nonatomic, copy, readonly) NSDictionary<NSString *, id> *diagnosticSnapshot;
+@property (nonatomic, strong, readonly) id sceneObject;
+@property (nonatomic, strong, readonly) id sceneHandleObject;
+@property (nonatomic, strong, readonly) id sceneEntityObject;
+// The active _UIScenePresenter is a separate system owner from FBScene.
+// TrollOpen's suspend-snapshot chain sends newSnapshotContext/newSnapshot to
+// this object, so task persistence must never infer it from sceneObject.
+@property (nonatomic, strong, readonly) id scenePresenterObject;
+@property (nonatomic, strong, readonly) id applicationObject;
+@property (nonatomic, copy, readonly) NSString *sceneIdentifierValue;
+
+// Rebuilds only the system presentation lease for the same Scene. The App,
+// process, Scene identity and owner handle remain unchanged.
+- (void)rebindPresentationWithCompletion:
+    (MFHostedSceneSessionRebindCompletion)completion;
+
+// Closes only the floating presentation lease while retaining the App,
+// process, Scene and handle owner chain as a normal background task.
+- (void)preserveApplicationTaskWithCompletion:
+    (MFHostedSceneSessionCloseCompletion)completion;
+
+// Workspace has already adopted this exact Scene. This is an irreversible,
+// best-effort release of only MeiFlow's floating presenter: the App, process,
+// Scene and handle remain retained and no failure may reactivate the presenter.
+- (void)relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:
+    (MFHostedSceneSessionCloseCompletion)completion;
 
 @required
 

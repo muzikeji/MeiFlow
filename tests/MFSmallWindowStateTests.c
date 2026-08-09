@@ -1,31 +1,38 @@
 #include "../SmallWindow/MFSmallWindowState.h"
 
 #include <assert.h>
+#include <stdbool.h>
 #include <stdio.h>
 
 int main(void) {
-    assert(MFSmallWindowCanTransition(MFSmallWindowStateClosed,
-                                      MFSmallWindowStateOpening));
-    assert(MFSmallWindowCanTransition(MFSmallWindowStateOpening,
-                                      MFSmallWindowStateInteractive));
-    assert(MFSmallWindowCanTransition(MFSmallWindowStateInteractive,
-                                      MFSmallWindowStateMinimized));
-    assert(MFSmallWindowCanTransition(MFSmallWindowStateMinimized,
-                                      MFSmallWindowStateInteractive));
-    assert(MFSmallWindowCanTransition(MFSmallWindowStateInteractive,
-                                      MFSmallWindowStateFullscreen));
-    assert(MFSmallWindowCanTransition(MFSmallWindowStateFullscreen,
-                                      MFSmallWindowStateClosing));
-    assert(MFSmallWindowCanTransition(MFSmallWindowStateClosing,
-                                      MFSmallWindowStateClosed));
+    static const MFSmallWindowState states[] = {
+        MFSmallWindowStateClosed,
+        MFSmallWindowStateOpening,
+        MFSmallWindowStateLightweight,
+        MFSmallWindowStateMini,
+        MFSmallWindowStateEdgeHidden,
+        MFSmallWindowStateClosing
+    };
+    static const bool expected[6][6] = {
+        // Closed, Opening, Lightweight, Mini, EdgeHidden, Closing
+        {false, true,  false, false, false, false}, // Closed
+        {false, false, true,  false, false, true }, // Opening
+        {false, false, false, true,  false, true }, // Lightweight
+        {false, false, true,  false, true,  true }, // Mini
+        {false, false, false, true,  false, true }, // EdgeHidden
+        {true,  false, true,  true,  true,  false}  // Closing
+    };
 
+    for (size_t from = 0; from < 6; from += 1) {
+        for (size_t to = 0; to < 6; to += 1) {
+            assert(MFSmallWindowCanTransition(states[from], states[to]) ==
+                   expected[from][to]);
+        }
+    }
+    assert(!MFSmallWindowCanTransition((MFSmallWindowState)99,
+                                       MFSmallWindowStateClosed));
     assert(!MFSmallWindowCanTransition(MFSmallWindowStateClosed,
-                                       MFSmallWindowStateInteractive));
-    assert(!MFSmallWindowCanTransition(MFSmallWindowStateMinimized,
-                                       MFSmallWindowStateFullscreen));
-    assert(!MFSmallWindowCanTransition(MFSmallWindowStateClosing,
-                                       MFSmallWindowStateInteractive));
-
+                                       (MFSmallWindowState)99));
     puts("MFSmallWindowStateTests passed");
     return 0;
 }

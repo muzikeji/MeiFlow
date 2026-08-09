@@ -2,41 +2,41 @@
 
 #import <objc/message.h>
 #import <objc/runtime.h>
+#import <QuartzCore/QuartzCore.h>
+
+#import "MFHostedSceneSession.h"
+#import "MFPassThroughWindow.h"
+#import "MFSmallWindowEnvironment.h"
+#import "MFSmallWindowInteractionGeometry.h"
+#import "MFSmallWindowRequest.h"
+#import "MFSystemMiniGestureRecognizer.h"
 
 static NSErrorDomain const MFFlymeShellErrorDomain =
     @"com.xcode.meiflow.flyme-shell";
+static CGFloat const MFFlymeMinimumScale =
+    MF_SMALL_WINDOW_LIGHTWEIGHT_MINIMUM_SCALE;
+static CGFloat const MFFlymeMaximumScale = 1.12;
+static CGFloat const MFFlymeCompactScale = MF_SMALL_WINDOW_MINI_SCALE;
+static CGFloat const MFFlymeInteractionEdgeDepth = 52.0;
+static CGFloat const MFFlymeInteractionHorizontalInset = 46.0;
+static CGFloat const MFFlymeInteractionOutsideExpansion = 18.0;
+static CGFloat const MFFlymeBottomIndicatorWidth = 48.0;
+static CGFloat const MFFlymeBottomIndicatorHeight = 4.0;
+static CGFloat const MFFlymeBottomIndicatorTopSpacing = 8.0;
+static CGFloat const MFFlymeBottomIndicatorBottomSpacing = 8.0;
+static CGFloat const MFFlymeEdgeHandleHitWidth = 44.0;
+static CGFloat const MFFlymeEdgeHandleHitHeight = 80.0;
+static CGFloat const MFFlymeEdgeCapsuleWidth = 24.0;
+static CGFloat const MFFlymeEdgeCapsuleHeight = 60.0;
+static CGFloat const MFFlymeLightweightTransitionThreshold = 44.0;
+static NSString * const MFFlymeShellWindowAccessibilityIdentifier =
+    @"com.xcode.meiflow.flyme-small-window-shell";
 
-@interface MFFlymeWindowShellPresenter ()
-
-@property (nonatomic, strong, nullable) UIWindow *overlayWindow;
-@property (nonatomic, strong, nullable) UIView *shellView;
-@property (nonatomic, strong, nullable) UIView *contentCardView;
-@property (nonatomic, assign) NSUInteger sceneWindowCountBeforeAttach;
-
-@end
-
-
-static NSString *MFShellMethodTypes(Class candidate, NSString *selectorName) {
-    Method method = candidate == Nil ? NULL :
-        class_getInstanceMethod(candidate, NSSelectorFromString(selectorName));
-    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
-    return types == NULL ? @"" : [NSString stringWithUTF8String:types];
-}
-
-static UIWindowScene *MFMainSpringBoardWindowScene(void) {
-    Class workspaceClass = NSClassFromString(@"SBMainWorkspace");
-    Class workspaceMetaClass = object_getClass(workspaceClass);
-    if (![MFShellMethodTypes(workspaceMetaClass, @"sharedInstance")
-            isEqualToString:@"@16@0:8"] ||
-        ![MFShellMethodTypes(workspaceClass, @"mainWindowScene")
-            isEqualToString:@"@16@0:8"]) {
-        return nil;
-    }
-    id (*sendObject)(id, SEL) = (void *)objc_msgSend;
-    id workspace = sendObject(workspaceClass, NSSelectorFromString(@"sharedInstance"));
-    id scene = sendObject(workspace, NSSelectorFromString(@"mainWindowScene"));
-    return [scene isKindOfClass:UIWindowScene.class] ? scene : nil;
-}
+typedef NS_ENUM(NSUInteger, MFFlymeBottomThresholdState) {
+    MFFlymeBottomThresholdStateNone = 0,
+    MFFlymeBottomThresholdStateFullscreen,
+    MFFlymeBottomThresholdStateMini
+};
 
 static NSError *MFShellError(NSInteger code, NSString *description) {
     return [NSError errorWithDomain:MFFlymeShellErrorDomain
@@ -44,29 +44,33 @@ static NSError *MFShellError(NSInteger code, NSString *description) {
                            userInfo:@{NSLocalizedDescriptionKey: description}];
 }
 
-static NSArray<NSDictionary<NSString *, id> *> *MFWindowSummaries(
-    UIWindowScene *windowScene
-) {
-    NSMutableArray<NSDictionary<NSString *, id> *> *summaries =
-        [NSMutableArray array];
-    for (UIWindow *window in windowScene.windows) {
-        if (summaries.count >= 16) {
-            break;
-        }
-        [summaries addObject:@{
-            @"class": NSStringFromClass(window.class),
-            @"frame": NSStringFromCGRect(window.frame),
-            @"bounds": NSStringFromCGRect(window.bounds),
-            @"level": @(window.windowLevel),
-            @"hidden": @(window.hidden),
-            @"key": @(window.isKeyWindow),
-            @"interactive": @(window.userInteractionEnabled),
-            @"rootControllerClass": window.rootViewController == nil ? @"" :
-                NSStringFromClass(window.rootViewController.class)
-        }];
-    }
-    return [summaries copy];
+static CGFloat MFClamp(CGFloat value, CGFloat minimum, CGFloat maximum) {
+    return MIN(MAX(value, minimum), maximum);
 }
+
+@interface MFFlymeShellRootController : UIViewController
+
+@property (nonatomic, copy, nullable) void (^sizeTransitionHandler)(CGSize size);
+
+@end
+
+@implementation MFFlymeShellRootController
+
+- (void)viewWillTransitionToSize:(CGSize)size
+       withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
+    [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
+    void (^handler)(CGSize) = self.sizeTransitionHandler;
+    if (handler == nil) {
+        return;
+    }
+    [coordinator animateAlongsideTransition:
+        ^(__unused id<UIViewControllerTransitionCoordinatorContext> context) {
+            handler(size);
+        }
+                                completion:nil];
+}
+
+@end
 
 static NSArray<NSString *> *MFSubviewClassNames(UIView *view) {
     if (view == nil) {
@@ -82,19 +86,923 @@ static NSArray<NSString *> *MFSubviewClassNames(UIView *view) {
     return [classNames copy];
 }
 
+static NSString *MFShellObjectToken(id object) {
+    return object == nil ? @"" :
+        [NSString stringWithFormat:@"%p", (__bridge void *)object];
+}
+
+static NSDictionary<NSString *, id> *MFShellLayerSnapshot(CALayer *layer,
+                                                           NSUInteger depth) {
+    if (layer == nil) {
+        return @{};
+    }
+    CALayer *presentationLayer = layer.presentationLayer;
+    NSMutableDictionary<NSString *, id> *snapshot = [@{
+        @"class": NSStringFromClass(layer.class),
+        @"token": MFShellObjectToken(layer),
+        @"frame": NSStringFromCGRect(layer.frame),
+        @"bounds": NSStringFromCGRect(layer.bounds),
+        @"position": NSStringFromCGPoint(layer.position),
+        @"opacity": @(layer.opacity),
+        @"hidden": @(layer.hidden),
+        @"contentsAvailable": @(layer.contents != nil),
+        @"sublayerCount": @(layer.sublayers.count),
+        @"delegateClass": layer.delegate == nil ? @"" :
+            NSStringFromClass([layer.delegate class]),
+        @"presentationToken": MFShellObjectToken(presentationLayer),
+        @"presentationFrame": presentationLayer == nil ? @"" :
+            NSStringFromCGRect(presentationLayer.frame),
+        @"presentationOpacity": presentationLayer == nil ? @(-1) :
+            @(presentationLayer.opacity),
+        @"presentationHidden": presentationLayer == nil ? @NO :
+            @(presentationLayer.hidden),
+        @"presentationContentsAvailable": presentationLayer == nil ? @NO :
+            @(presentationLayer.contents != nil)
+    } mutableCopy];
+    if (depth > 0) {
+        NSMutableArray<NSDictionary<NSString *, id> *> *children =
+            [NSMutableArray array];
+        for (CALayer *child in layer.sublayers) {
+            if (children.count >= 6) {
+                break;
+            }
+            [children addObject:MFShellLayerSnapshot(child, depth - 1)];
+        }
+        snapshot[@"sublayers"] = [children copy];
+    }
+    return [snapshot copy];
+}
+
+static BOOL MFShellHasExactObjectGetter(id object, SEL selector) {
+    if (object == nil || selector == NULL) {
+        return NO;
+    }
+    Method method = class_getInstanceMethod([object class], selector);
+    if (method == NULL) {
+        return NO;
+    }
+    const char *types = method_getTypeEncoding(method);
+    return types != NULL && strcmp(types, "@16@0:8") == 0;
+}
+
+static UIView *MFShellReadPresentationView(id presenter,
+                                           BOOL *abiAvailable,
+                                           BOOL *readSucceeded,
+                                           NSString **exceptionName,
+                                           NSString **exceptionReason) {
+    SEL selector = NSSelectorFromString(@"presentationView");
+    BOOL abiMatches = MFShellHasExactObjectGetter(presenter, selector);
+    if (abiAvailable != NULL) {
+        *abiAvailable = abiMatches;
+    }
+    if (readSucceeded != NULL) {
+        *readSucceeded = NO;
+    }
+    if (!abiMatches) {
+        return nil;
+    }
+    @try {
+        id (*sendObject)(id, SEL) = (void *)objc_msgSend;
+        id value = sendObject(presenter, selector);
+        if (readSucceeded != NULL) {
+            *readSucceeded = [value isKindOfClass:UIView.class];
+        }
+        return [value isKindOfClass:UIView.class] ? value : nil;
+    } @catch (NSException *exception) {
+        if (exceptionName != NULL) {
+            *exceptionName = exception.name ?: @"";
+        }
+        if (exceptionReason != NULL) {
+            *exceptionReason = exception.reason ?: @"";
+        }
+        return nil;
+    }
+}
+
+static BOOL MFShellViewHasVisibleGeometry(UIView *view, UIWindow *window,
+                                          CGRect *frameInWindowOut) {
+    if (frameInWindowOut != NULL) {
+        *frameInWindowOut = CGRectNull;
+    }
+    if (view == nil || window == nil || view.window != window ||
+        CGRectIsEmpty(view.bounds) || CGRectIsNull(view.bounds) ||
+        CGRectIsInfinite(view.bounds)) {
+        return NO;
+    }
+    CGRect frameInWindow = [view convertRect:view.bounds toView:window];
+    if (frameInWindowOut != NULL) {
+        *frameInWindowOut = frameInWindow;
+    }
+    if (CGRectIsEmpty(frameInWindow) || CGRectIsNull(frameInWindow) ||
+        CGRectIsInfinite(frameInWindow)) {
+        return NO;
+    }
+    CGRect intersection = CGRectIntersection(frameInWindow, window.bounds);
+    return !CGRectIsEmpty(intersection) && !CGRectIsNull(intersection);
+}
+
+static BOOL MFShellClassDescribesClientSurface(Class candidateClass) {
+    if (candidateClass == Nil) {
+        return NO;
+    }
+    NSString *name = NSStringFromClass(candidateClass);
+    for (NSString *fragment in @[
+            @"Remote", @"Scene", @"LayerHost", @"Context", @"IOSurface"
+        ]) {
+        if ([name rangeOfString:fragment
+                        options:NSCaseInsensitiveSearch].location != NSNotFound) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
+    UIView *hostView
+) {
+    if (hostView == nil) {
+        return @{
+            @"available": @NO,
+            @"live": @NO,
+            @"reason": @"host-view-unavailable"
+        };
+    }
+
+    static NSUInteger const maximumViews = 64;
+    static NSUInteger const maximumLayers = 128;
+    NSMutableArray<UIView *> *pendingViews =
+        [NSMutableArray arrayWithArray:hostView.subviews ?: @[]];
+    NSMutableArray<CALayer *> *pendingLayers =
+        [NSMutableArray arrayWithArray:hostView.layer.sublayers ?: @[]];
+    NSMutableArray<NSString *> *candidateViewClasses = [NSMutableArray array];
+    NSMutableArray<NSString *> *candidateLayerClasses = [NSMutableArray array];
+    NSUInteger viewCount = 0;
+    NSUInteger visibleViewCount = 0;
+    NSUInteger layerCount = 0;
+    NSUInteger visibleLayerCount = 0;
+    NSUInteger visibleCandidateCount = 0;
+    NSUInteger visibleContentsLayerCount = 0;
+    BOOL viewTraversalTruncated = NO;
+    BOOL layerTraversalTruncated = NO;
+
+    while (pendingViews.count > 0) {
+        if (viewCount >= maximumViews) {
+            viewTraversalTruncated = YES;
+            break;
+        }
+        UIView *view = pendingViews.firstObject;
+        [pendingViews removeObjectAtIndex:0];
+        viewCount += 1;
+        BOOL visible = !view.hidden && view.alpha > 0.01 &&
+            !CGRectIsEmpty(view.bounds) && !CGRectIsNull(view.bounds) &&
+            !CGRectIsInfinite(view.bounds);
+        if (visible) {
+            visibleViewCount += 1;
+        }
+        if (MFShellClassDescribesClientSurface(view.class)) {
+            if (candidateViewClasses.count < 12) {
+                [candidateViewClasses addObject:NSStringFromClass(view.class)];
+            }
+            if (visible) {
+                visibleCandidateCount += 1;
+            }
+        }
+        [pendingViews addObjectsFromArray:view.subviews ?: @[]];
+    }
+
+    while (pendingLayers.count > 0) {
+        if (layerCount >= maximumLayers) {
+            layerTraversalTruncated = YES;
+            break;
+        }
+        CALayer *layer = pendingLayers.firstObject;
+        [pendingLayers removeObjectAtIndex:0];
+        layerCount += 1;
+        BOOL visible = !layer.hidden && layer.opacity > 0.01 &&
+            !CGRectIsEmpty(layer.bounds) && !CGRectIsNull(layer.bounds) &&
+            !CGRectIsInfinite(layer.bounds);
+        if (visible) {
+            visibleLayerCount += 1;
+        }
+        if (visible && layer.contents != nil) {
+            visibleContentsLayerCount += 1;
+        }
+        if (MFShellClassDescribesClientSurface(layer.class)) {
+            if (candidateLayerClasses.count < 12) {
+                [candidateLayerClasses addObject:NSStringFromClass(layer.class)];
+            }
+            if (visible) {
+                visibleCandidateCount += 1;
+            }
+        }
+        [pendingLayers addObjectsFromArray:layer.sublayers ?: @[]];
+    }
+
+    BOOL available = hostView.layer != nil &&
+        (viewCount > 0 || layerCount > 0);
+    BOOL live = available &&
+        (visibleCandidateCount > 0 || visibleContentsLayerCount > 0);
+    return @{
+        @"available": @(available),
+        @"live": @(live),
+        @"descendantViewCount": @(viewCount),
+        @"visibleDescendantViewCount": @(visibleViewCount),
+        @"descendantLayerCount": @(layerCount),
+        @"visibleDescendantLayerCount": @(visibleLayerCount),
+        @"visibleClientCandidateCount": @(visibleCandidateCount),
+        @"visibleContentsLayerCount": @(visibleContentsLayerCount),
+        @"candidateViewClasses": [candidateViewClasses copy],
+        @"candidateLayerClasses": [candidateLayerClasses copy],
+        @"viewTraversalTruncated": @(viewTraversalTruncated),
+        @"layerTraversalTruncated": @(layerTraversalTruncated),
+        @"evidenceSource":
+            @"public-view-layer-hierarchy-and-visible-nonempty-client-candidates"
+    };
+}
+
+@interface MFFlymeWindowShellPresenter () <UIGestureRecognizerDelegate>
+
+@property (nonatomic, strong, nullable) MFPassThroughWindow *overlayWindow;
+@property (nonatomic, strong, nullable) UIView *shellView;
+@property (nonatomic, strong, nullable) UIView *contentCardView;
+@property (nonatomic, strong, nullable) UIView *bottomIndicatorView;
+@property (nonatomic, strong, nullable) UIControl *backgroundDismissControl;
+@property (nonatomic, strong, nullable) UIView *topInteractionView;
+@property (nonatomic, strong, nullable) UIView *bottomInteractionView;
+@property (nonatomic, strong, nullable) UIView *bottomLeftResizeInteractionView;
+@property (nonatomic, strong, nullable) UIView *bottomRightResizeInteractionView;
+@property (nonatomic, strong, nullable) UIPanGestureRecognizer *topDragGesture;
+@property (nonatomic, strong, nullable) UIPanGestureRecognizer *bottomActionGesture;
+@property (nonatomic, strong, nullable) UIPanGestureRecognizer *bottomLeftResizeGesture;
+@property (nonatomic, strong, nullable) UIPanGestureRecognizer *bottomRightResizeGesture;
+@property (nonatomic, strong, nullable) UIControl *edgeHiddenControl;
+@property (nonatomic, strong, nullable) UIView *edgeHiddenCapsuleView;
+@property (nonatomic, strong, nullable) UIView *edgeHiddenBarView;
+@property (nonatomic, strong, nullable) UITapGestureRecognizer *edgeHiddenTapGesture;
+@property (nonatomic, strong, nullable) UIPanGestureRecognizer *edgeHiddenPanGesture;
+@property (nonatomic, weak, nullable) UIView *hostView;
+@property (nonatomic, strong, nullable) UIView *frozenSnapshotView;
+@property (nonatomic, assign) NSUInteger sceneWindowCountBeforeAttach;
+@property (nonatomic, assign) CGFloat currentScale;
+@property (nonatomic, assign) CGPoint dragStartCenter;
+@property (nonatomic, assign) CGPoint normalCenter;
+@property (nonatomic, assign) CGPoint compactCenter;
+@property (nonatomic, assign) CGPoint compactDragStartCenter;
+@property (nonatomic, assign) CGPoint edgeHiddenDragStartCenter;
+@property (nonatomic, assign) CGFloat resizeStartScale;
+@property (nonatomic, assign) CGPoint resizeStartCenter;
+@property (nonatomic, assign) CGPoint resizeAnchor;
+@property (nonatomic, assign) BOOL pendingCompactSideValid;
+@property (nonatomic, assign) BOOL pendingCompactOnLeft;
+@property (nonatomic, assign) MFFlymeBottomThresholdState
+    bottomThresholdState;
+@property (nonatomic, assign) BOOL edgeRestoreIntentLatched;
+@property (nonatomic, strong, nullable) UIImpactFeedbackGenerator
+    *bottomThresholdFeedback;
+@property (nonatomic, assign) BOOL edgeHidden;
+@property (nonatomic, assign) BOOL compact;
+@property (nonatomic, assign) BOOL compactOnLeft;
+@property (nonatomic, assign) BOOL clientLayerRevealAuthorized;
+@property (nonatomic, assign) BOOL hostRevealed;
+@property (nonatomic, assign) BOOL clientSurfaceFrozen;
+@property (nonatomic, assign) NSUInteger presentationTransitionGeneration;
+@property (nonatomic, copy) NSString *geometryBundleIdentifier;
+@property (nonatomic, copy) NSString *lastInteraction;
+@property (nonatomic, strong, nullable) MFSystemMiniGestureRecognizer
+    *miniSystemGestureRecognizer;
+@property (nonatomic, copy) NSString *miniSystemTargetIdentity;
+@property (nonatomic, assign) NSUInteger miniSystemTargetGeneration;
+@property (nonatomic, copy) NSDictionary<NSString *, id>
+    *miniSystemRegistrationDetails;
+@property (nonatomic, assign) BOOL miniSystemInputFailClosed;
+
+- (CGPoint)compactCenterForLeft:(BOOL)left;
+- (void)handleBottomCornerResize:(UIPanGestureRecognizer *)gesture;
+- (void)applyWindowLevelForCurrentPresentationRole;
+- (void)updateCompactInputControlFrame;
+- (void)updateInputOwnership;
+- (CGRect)currentMiniVisualFrame;
+- (void)updateMiniSystemInputPublication;
+- (void)handleSystemMiniGesture:
+            (MFSystemMiniGestureRecognizer *)gesture
+                     identity:(NSString *)identity
+                   generation:(NSUInteger)generation;
+- (void)handleMiniSystemInputContractFailureIdentity:(NSString *)identity
+                                           generation:(NSUInteger)generation
+                                               reason:(NSString *)reason;
+
+@end
+
 @implementation MFFlymeWindowShellPresenter
+
+static CGRect MFCGRectFromInteractionRect(MFSmallWindowInteractionRect rect) {
+    return CGRectMake((CGFloat)rect.x,
+                      (CGFloat)rect.y,
+                      (CGFloat)rect.width,
+                      (CGFloat)rect.height);
+}
+
+static NSString *MFFlymePresentationModeName(
+    MFFlymeWindowPresentationMode mode
+) {
+    switch (mode) {
+        case MFFlymeWindowPresentationModeDetached:
+            return @"detached";
+        case MFFlymeWindowPresentationModeStaged:
+            return @"staged";
+        case MFFlymeWindowPresentationModeLightweight:
+            return @"lightweight";
+        case MFFlymeWindowPresentationModeMini:
+            return @"mini";
+        case MFFlymeWindowPresentationModeEdgeHidden:
+            return @"edge-hidden";
+        case MFFlymeWindowPresentationModeTransition:
+            return @"transition";
+        case MFFlymeWindowPresentationModeFrozenHandoff:
+            return @"frozen-handoff";
+    }
+    return @"detached";
+}
+
+static NSString *MFFlymeInputContractName(
+    MFFlymeWindowInputContract contract
+) {
+    switch (contract) {
+        case MFFlymeWindowInputContractNone:
+            return @"none";
+        case MFFlymeWindowInputContractLightweightClientAndShell:
+            return @"lightweight-client-and-shell";
+        case MFFlymeWindowInputContractMiniShield:
+            return @"mini-system-global-owner";
+        case MFFlymeWindowInputContractEdgeCapsule:
+            return @"edge-capsule";
+        case MFFlymeWindowInputContractTransitionShield:
+            return @"transition-shield";
+        case MFFlymeWindowInputContractPassThrough:
+            return @"pass-through";
+    }
+    return @"none";
+}
+
+static NSString *MFFlymeGeometryPreferenceKey(
+    NSString *bundleIdentifier,
+    NSString *component
+) {
+    if (bundleIdentifier.length == 0 || component.length == 0) {
+        return @"";
+    }
+    return [NSString stringWithFormat:@"SmallWindowGeometry.%@.%@",
+                                      bundleIdentifier,
+                                      component];
+}
+
+- (MFFlymeWindowPresentationMode)presentationMode {
+    if (self.overlayWindow == nil || self.shellView == nil) {
+        return MFFlymeWindowPresentationModeDetached;
+    }
+    if (self.clientSurfaceFrozen) {
+        return MFFlymeWindowPresentationModeFrozenHandoff;
+    }
+    if (self.edgeHidden) {
+        return MFFlymeWindowPresentationModeEdgeHidden;
+    }
+    if (self.compact) {
+        return MFFlymeWindowPresentationModeMini;
+    }
+    if (!self.hostRevealed) {
+        return MFFlymeWindowPresentationModeStaged;
+    }
+    return MFFlymeWindowPresentationModeLightweight;
+}
+
+- (MFFlymeWindowInputContract)inputContract {
+    switch (self.presentationMode) {
+        case MFFlymeWindowPresentationModeLightweight:
+            return MFFlymeWindowInputContractLightweightClientAndShell;
+        case MFFlymeWindowPresentationModeMini:
+            return MFFlymeWindowInputContractMiniShield;
+        case MFFlymeWindowPresentationModeEdgeHidden:
+            return MFFlymeWindowInputContractEdgeCapsule;
+        case MFFlymeWindowPresentationModeTransition:
+            return MFFlymeWindowInputContractTransitionShield;
+        case MFFlymeWindowPresentationModeFrozenHandoff:
+            return MFFlymeWindowInputContractPassThrough;
+        case MFFlymeWindowPresentationModeDetached:
+        case MFFlymeWindowPresentationModeStaged:
+            return MFFlymeWindowInputContractNone;
+    }
+    return MFFlymeWindowInputContractNone;
+}
+
+- (BOOL)inputContractSatisfied {
+    MFFlymeWindowInputContract contract = self.inputContract;
+    BOOL hostInteractionEnabled = self.hostView != nil &&
+        self.hostView.userInteractionEnabled;
+    BOOL miniSystemOwnerArmed =
+        self.miniSystemGestureRecognizer != nil &&
+        [self.miniSystemGestureRecognizer
+            isArmedForTargetIdentity:self.miniSystemTargetIdentity ?: @""
+                           generation:self.miniSystemTargetGeneration];
+    BOOL edgeCapsuleOwnsCenterHit = NO;
+    if (self.edgeHiddenControl != nil &&
+        !self.edgeHiddenControl.hidden &&
+        self.edgeHiddenControl.userInteractionEnabled) {
+        UIView *root = self.overlayWindow.rootViewController.view;
+        CGPoint center = CGPointMake(
+            CGRectGetMidX(self.edgeHiddenControl.bounds),
+            CGRectGetMidY(self.edgeHiddenControl.bounds));
+        CGPoint point = [self.edgeHiddenControl convertPoint:center toView:root];
+        UIView *hitView = [self.overlayWindow hitTest:point withEvent:nil];
+        edgeCapsuleOwnsCenterHit = hitView == self.edgeHiddenControl ||
+            [hitView isDescendantOfView:self.edgeHiddenControl];
+    }
+    BOOL outsideDismissVisible = self.backgroundDismissControl != nil &&
+        !self.backgroundDismissControl.hidden &&
+        self.backgroundDismissControl.userInteractionEnabled;
+    BOOL outsideDismissOwnsHit = NO;
+    if (outsideDismissVisible && self.overlayWindow != nil &&
+        self.shellView != nil) {
+        CGRect bounds = self.overlayWindow.bounds;
+        CGFloat minX = CGRectGetMinX(bounds) + 2.0;
+        CGFloat midX = CGRectGetMidX(bounds);
+        CGFloat maxX = CGRectGetMaxX(bounds) - 2.0;
+        CGFloat minY = CGRectGetMinY(bounds) + 2.0;
+        CGFloat midY = CGRectGetMidY(bounds);
+        CGFloat maxY = CGRectGetMaxY(bounds) - 2.0;
+        NSArray<NSValue *> *candidates = @[
+            [NSValue valueWithCGPoint:CGPointMake(minX, minY)],
+            [NSValue valueWithCGPoint:CGPointMake(midX, minY)],
+            [NSValue valueWithCGPoint:CGPointMake(maxX, minY)],
+            [NSValue valueWithCGPoint:CGPointMake(minX, midY)],
+            [NSValue valueWithCGPoint:CGPointMake(maxX, midY)],
+            [NSValue valueWithCGPoint:CGPointMake(minX, maxY)],
+            [NSValue valueWithCGPoint:CGPointMake(midX, maxY)],
+            [NSValue valueWithCGPoint:CGPointMake(maxX, maxY)]
+        ];
+        for (NSValue *candidateValue in candidates) {
+            CGPoint candidate = candidateValue.CGPointValue;
+            if (CGRectContainsPoint(self.shellView.frame, candidate)) {
+                continue;
+            }
+            UIView *hitView = [self.overlayWindow hitTest:candidate
+                                                 withEvent:nil];
+            if (hitView == self.backgroundDismissControl ||
+                [hitView isDescendantOfView:
+                    self.backgroundDismissControl]) {
+                outsideDismissOwnsHit = YES;
+                break;
+            }
+        }
+    }
+    BOOL windowsNeverMadeKey = !self.overlayWindow.isKeyWindow;
+    switch (contract) {
+        case MFFlymeWindowInputContractNone:
+            return !hostInteractionEnabled &&
+                self.miniSystemTargetIdentity.length == 0 &&
+                windowsNeverMadeKey;
+        case MFFlymeWindowInputContractLightweightClientAndShell:
+            return self.hostRevealed && hostInteractionEnabled &&
+                self.shellView.userInteractionEnabled &&
+                self.miniSystemTargetIdentity.length == 0 &&
+                outsideDismissVisible && outsideDismissOwnsHit &&
+                windowsNeverMadeKey;
+        case MFFlymeWindowInputContractMiniShield:
+            return !hostInteractionEnabled &&
+                !self.shellView.userInteractionEnabled && self.hostRevealed &&
+                miniSystemOwnerArmed && windowsNeverMadeKey;
+        case MFFlymeWindowInputContractEdgeCapsule:
+            return !hostInteractionEnabled &&
+                !self.shellView.userInteractionEnabled &&
+                self.miniSystemTargetIdentity.length == 0 &&
+                self.hostRevealed &&
+                edgeCapsuleOwnsCenterHit && windowsNeverMadeKey;
+        case MFFlymeWindowInputContractTransitionShield:
+            // No stable transaction may commit a local transition shield.
+            return NO;
+        case MFFlymeWindowInputContractPassThrough:
+            return !hostInteractionEnabled &&
+                self.miniSystemTargetIdentity.length == 0 &&
+                !self.shellView.userInteractionEnabled &&
+                self.backgroundDismissControl.hidden && windowsNeverMadeKey;
+    }
+    return NO;
+}
+
+- (void)updateCompactInputControlFrame {
+    // Kept as the existing animation call-site helper. The system recognizer
+    // evaluates the current presentation-layer frame through this publication;
+    // no UIKit input window or shield exists anymore.
+    [self updateMiniSystemInputPublication];
+}
+
+- (void)updateInputOwnership {
+    MFFlymeWindowInputContract contract = self.inputContract;
+    BOOL lightweightInput = contract ==
+        MFFlymeWindowInputContractLightweightClientAndShell;
+
+    self.hostView.userInteractionEnabled = lightweightInput;
+    self.shellView.userInteractionEnabled = lightweightInput;
+    [self updateMiniSystemInputPublication];
+}
+
+- (CGRect)currentMiniVisualFrame {
+    if (self.shellView == nil || self.overlayWindow == nil ||
+        self.shellView.superview == nil) {
+        return CGRectZero;
+    }
+    UIView *visualRoot = self.shellView.superview;
+    CALayer *visibleLayer = self.shellView.layer.presentationLayer ?:
+        self.shellView.layer;
+    CGRect frameInVisualRoot = visibleLayer.frame;
+    if (CGRectIsEmpty(frameInVisualRoot) || CGRectIsNull(frameInVisualRoot) ||
+        CGRectIsInfinite(frameInVisualRoot)) {
+        return CGRectZero;
+    }
+    return [visualRoot convertRect:frameInVisualRoot
+                            toView:self.overlayWindow];
+}
+
+- (NSString *)currentMiniSystemTargetIdentity {
+    if (self.hostView == nil || self.geometryBundleIdentifier.length == 0) {
+        return @"";
+    }
+    return [NSString stringWithFormat:
+        @"presenter=%@;host=%@;bundle=%@",
+        MFShellObjectToken(self),
+        MFShellObjectToken(self.hostView),
+        self.geometryBundleIdentifier];
+}
+
+- (void)relinquishMiniSystemInputOwnership {
+    NSString *identity = self.miniSystemTargetIdentity ?: @"";
+    NSUInteger generation = self.miniSystemTargetGeneration;
+    if (identity.length > 0 && self.miniSystemGestureRecognizer != nil) {
+        [self.miniSystemGestureRecognizer
+            withdrawTargetIdentity:identity
+                        generation:generation];
+    }
+    self.miniSystemTargetIdentity = @"";
+    self.miniSystemTargetGeneration = 0;
+}
+
+- (void)updateMiniSystemInputPublication {
+    BOOL shouldPublish = self.compact && !self.edgeHidden &&
+        self.hostRevealed && !self.clientSurfaceFrozen &&
+        !self.miniSystemInputFailClosed &&
+        self.overlayWindow != nil && self.shellView != nil &&
+        self.hostView != nil;
+    if (!shouldPublish) {
+        [self relinquishMiniSystemInputOwnership];
+        return;
+    }
+
+    MFSystemMiniGestureRecognizer *recognizer =
+        [MFSystemMiniGestureRecognizer sharedRecognizer];
+    NSDictionary<NSString *, id> *registrationDetails = nil;
+    BOOL registrationAvailable = [recognizer
+        ensureSystemRegistrationWithDetails:&registrationDetails];
+    self.miniSystemGestureRecognizer = recognizer;
+    self.miniSystemRegistrationDetails = registrationDetails ?: @{};
+    if (!registrationAvailable) {
+        [self relinquishMiniSystemInputOwnership];
+        return;
+    }
+
+    NSString *identity = [self currentMiniSystemTargetIdentity];
+    NSUInteger generation = self.presentationTransitionGeneration;
+    if (identity.length == 0) {
+        [self relinquishMiniSystemInputOwnership];
+        return;
+    }
+
+    __weak typeof(self) weakSelf = self;
+    MFSystemMiniGestureTargetProvider provider =
+        ^MFSystemMiniGestureTarget *{
+        __strong typeof(weakSelf) self = weakSelf;
+        if (self == nil || !self.compact || self.edgeHidden ||
+            !self.hostRevealed || self.clientSurfaceFrozen ||
+            self.presentationTransitionGeneration != generation ||
+            ![[self currentMiniSystemTargetIdentity]
+                isEqualToString:identity]) {
+            return nil;
+        }
+        CGRect visualFrame = [self currentMiniVisualFrame];
+        CGRect displayBounds = self.overlayWindow.bounds;
+        return [[MFSystemMiniGestureTarget alloc]
+            initWithIdentity:identity
+                  generation:generation
+                 visualFrame:visualFrame
+               displayBounds:displayBounds
+                anchoredLeft:self.compactOnLeft];
+    };
+    MFSystemMiniGestureInteractionHandler interactionHandler =
+        ^(MFSystemMiniGestureRecognizer *gesture) {
+        [weakSelf handleSystemMiniGesture:gesture
+                                 identity:identity
+                               generation:generation];
+    };
+    BOOL published = [recognizer
+        publishTargetIdentity:identity
+                   generation:generation
+               targetProvider:provider
+           interactionHandler:interactionHandler];
+    if (!published) {
+        [self relinquishMiniSystemInputOwnership];
+        return;
+    }
+    recognizer.eventHandler = ^(
+        NSString *event,
+        NSDictionary<NSString *, id> *details
+    ) {
+        [weakSelf emitInteractionEvent:event details:details];
+        if ([event isEqualToString:@"mini-system-input-touch-rejected"] ||
+            [event isEqualToString:
+                @"mini-system-input-contract-invalidated"]) {
+            [weakSelf handleMiniSystemInputContractFailureIdentity:identity
+                                                         generation:generation
+                                                             reason:event];
+        }
+    };
+    self.miniSystemTargetIdentity = identity;
+    self.miniSystemTargetGeneration = generation;
+}
+
+- (void)handleMiniSystemInputContractFailureIdentity:(NSString *)identity
+                                           generation:(NSUInteger)generation
+                                               reason:(NSString *)reason {
+    BOOL exactOwner = self.compact && !self.edgeHidden &&
+        !self.clientSurfaceFrozen && !self.miniSystemInputFailClosed &&
+        identity.length > 0 &&
+        [identity isEqualToString:self.miniSystemTargetIdentity] &&
+        generation == self.miniSystemTargetGeneration &&
+        generation == self.presentationTransitionGeneration &&
+        [[self currentMiniSystemTargetIdentity] isEqualToString:identity];
+    if (!exactOwner) {
+        return;
+    }
+
+    // A visible Mini without its verified process-wide input owner is not a
+    // legal stable state. Revoke the exact publication synchronously so no
+    // geometry reconciliation can re-arm it, then route the visual close on
+    // the next main-loop turn to avoid re-entering a UIKit gesture callback.
+    self.miniSystemInputFailClosed = YES;
+    [self relinquishMiniSystemInputOwnership];
+    self.lastInteraction = @"mini-system-input-contract-fail-closed";
+    [self emitInteractionEvent:self.lastInteraction details:@{
+        @"reason": reason ?: @"unspecified",
+        @"targetIdentity": identity,
+        @"targetGeneration": @(generation)
+    }];
+
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) self = weakSelf;
+        BOOL stillExactFailedMini = self != nil && self.compact &&
+            !self.edgeHidden && !self.clientSurfaceFrozen &&
+            self.miniSystemInputFailClosed &&
+            [[self currentMiniSystemTargetIdentity]
+                isEqualToString:identity];
+        if (!stillExactFailedMini) {
+            return;
+        }
+        if (self.closeRequestHandler != nil) {
+            self.closeRequestHandler();
+        }
+    });
+}
+
+- (void)emitInteractionEvent:(NSString *)event
+                      details:(NSDictionary<NSString *, id> *)details {
+    if (event.length == 0) {
+        return;
+    }
+    NSLog(@"[MeiFlow] small-window interaction event=%@ details=%@",
+          event,
+          details ?: @{});
+    MFFlymeInteractionEventHandler handler = self.interactionEventHandler;
+    if (handler != nil) {
+        handler(event, details ?: @{});
+    }
+}
+
+- (NSString *)nameForBottomThresholdState:
+        (MFFlymeBottomThresholdState)state {
+    switch (state) {
+        case MFFlymeBottomThresholdStateFullscreen:
+            return @"fullscreen";
+        case MFFlymeBottomThresholdStateMini:
+            return @"mini";
+        case MFFlymeBottomThresholdStateNone:
+            return @"none";
+    }
+    return @"none";
+}
+
+- (MFFlymeBottomThresholdState)bottomThresholdStateForTranslation:
+        (CGPoint)translation {
+    return (MFFlymeBottomThresholdState)
+        MFSmallWindowStickyBottomIntentForTranslation(
+            (MFSmallWindowBottomAction)self.bottomThresholdState,
+            translation.x,
+            translation.y,
+            MFFlymeLightweightTransitionThreshold
+        );
+}
+
+- (void)updateBottomThresholdForTranslation:(CGPoint)translation {
+    MFFlymeBottomThresholdState previous = self.bottomThresholdState;
+    MFFlymeBottomThresholdState next =
+        [self bottomThresholdStateForTranslation:translation];
+    if (next == previous) {
+        return;
+    }
+    self.bottomThresholdState = next;
+    if (next == MFFlymeBottomThresholdStateNone) {
+        return;
+    }
+    [self.bottomThresholdFeedback impactOccurred];
+    [self.bottomThresholdFeedback prepare];
+    [self emitInteractionEvent:@"bottom-intent-latched"
+                       details:@{
+        @"action": [self nameForBottomThresholdState:next],
+        @"translation": NSStringFromCGPoint(translation)
+    }];
+}
+
+- (void)setPrimaryInteractionRegionsHidden:(BOOL)hidden {
+    // The main interactive shell always owns the full top move edge, the
+    // central mode-transition bar, and two independent diagonal resize corners.
+    self.topInteractionView.hidden = YES;
+    // The bottom view is geometry-only. Keeping the pan on the root view lets
+    // controls beneath this region still receive taps and scrolling.
+    self.bottomInteractionView.hidden = YES;
+    self.bottomLeftResizeInteractionView.hidden = YES;
+    self.bottomRightResizeInteractionView.hidden = YES;
+    self.bottomActionGesture.enabled = !hidden;
+    self.topDragGesture.enabled = !hidden;
+    self.bottomLeftResizeGesture.enabled = !hidden;
+    self.bottomRightResizeGesture.enabled = !hidden;
+    self.bottomIndicatorView.hidden = hidden;
+}
+
+- (void)updateEdgeHiddenControlFrame {
+    if (self.edgeHiddenControl == nil || self.overlayWindow == nil) {
+        return;
+    }
+    CGRect bounds = self.overlayWindow.bounds;
+    UIEdgeInsets safeInsets = self.overlayWindow.safeAreaInsets;
+    CGFloat halfHeight = MFFlymeEdgeHandleHitHeight * 0.5;
+    CGFloat minimumY = CGRectGetMinY(bounds) + safeInsets.top + halfHeight;
+    CGFloat maximumY = CGRectGetMaxY(bounds) - safeInsets.bottom - halfHeight;
+    CGFloat requestedY = self.compactCenter.y > 0.0
+        ? self.compactCenter.y : CGRectGetMidY(bounds);
+    CGFloat centerY = MFClamp(requestedY, minimumY, MAX(minimumY, maximumY));
+    CGFloat originX = self.compactOnLeft
+        ? CGRectGetMinX(bounds)
+        : CGRectGetMaxX(bounds) - MFFlymeEdgeHandleHitWidth;
+    self.edgeHiddenControl.frame = CGRectMake(
+        originX,
+        centerY - halfHeight,
+        MFFlymeEdgeHandleHitWidth,
+        MFFlymeEdgeHandleHitHeight
+    );
+
+    // The hit target remains 44 points wide while the visual is partly tucked
+    // beyond the physical edge, matching Flyme's independent edge affordance.
+    CGFloat capsuleX = self.compactOnLeft
+        ? -6.0 : MFFlymeEdgeHandleHitWidth - MFFlymeEdgeCapsuleWidth + 6.0;
+    self.edgeHiddenCapsuleView.frame = CGRectMake(
+        capsuleX,
+        (MFFlymeEdgeHandleHitHeight - MFFlymeEdgeCapsuleHeight) * 0.5,
+        MFFlymeEdgeCapsuleWidth,
+        MFFlymeEdgeCapsuleHeight
+    );
+    self.edgeHiddenBarView.frame = CGRectMake(
+        (MFFlymeEdgeCapsuleWidth - 3.0) * 0.5,
+        (MFFlymeEdgeCapsuleHeight - 28.0) * 0.5,
+        3.0,
+        28.0
+    );
+}
+
+- (void)updateOutsideDismissAvailability {
+    self.backgroundDismissControl.hidden = !self.hostRevealed ||
+        self.compact || self.edgeHidden ||
+        self.clientSurfaceFrozen;
+}
+
+- (void)updateInteractionRegions {
+    if (self.overlayWindow == nil || self.shellView == nil) {
+        [self setPrimaryInteractionRegionsHidden:YES];
+        [self updateOutsideDismissAvailability];
+        [self updateInputOwnership];
+        return;
+    }
+    BOOL hidden = !self.hostRevealed || self.compact || self.edgeHidden ||
+        self.clientSurfaceFrozen;
+    [self setPrimaryInteractionRegionsHidden:hidden];
+    self.edgeHiddenControl.hidden = !self.edgeHidden || !self.hostRevealed ||
+        self.clientSurfaceFrozen;
+    self.edgeHiddenControl.userInteractionEnabled = !self.edgeHiddenControl.hidden;
+    if (self.edgeHidden) {
+        [self updateEdgeHiddenControlFrame];
+    }
+    [self updateOutsideDismissAvailability];
+    [self updateInputOwnership];
+    if (hidden) {
+        return;
+    }
+    CGRect visualFrame = self.shellView.frame;
+    CGRect bounds = self.overlayWindow.bounds;
+    MFSmallWindowInteractionRect visual = {
+        visualFrame.origin.x,
+        visualFrame.origin.y,
+        visualFrame.size.width,
+        visualFrame.size.height
+    };
+    MFSmallWindowInteractionRect screen = {
+        bounds.origin.x,
+        bounds.origin.y,
+        bounds.size.width,
+        bounds.size.height
+    };
+    MFSmallWindowInteractionRegions regions =
+        MFSmallWindowInteractionRegionsForVisualFrame(
+            visual,
+            screen,
+            MFFlymeInteractionEdgeDepth,
+            MIN(MFFlymeInteractionHorizontalInset,
+                visualFrame.size.width * 0.25),
+            MFFlymeInteractionOutsideExpansion
+        );
+    self.topInteractionView.frame = MFCGRectFromInteractionRect(regions.top);
+    self.bottomInteractionView.frame =
+        MFCGRectFromInteractionRect(regions.bottom);
+    self.bottomLeftResizeInteractionView.frame =
+        MFCGRectFromInteractionRect(regions.bottomLeftResize);
+    self.bottomRightResizeInteractionView.frame =
+        MFCGRectFromInteractionRect(regions.bottomRightResize);
+}
+
+- (void)reconcileInteractionOwnership {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self reconcileInteractionOwnership];
+        });
+        return;
+    }
+    [self updateInteractionRegions];
+}
+
+- (CGPoint)clampedCenter:(CGPoint)center scale:(CGFloat)scale {
+    CGRect bounds = self.overlayWindow.bounds;
+    CGSize shellSize = self.shellView.bounds.size;
+    CGFloat halfWidth = shellSize.width * scale * 0.5;
+    CGFloat halfHeight = shellSize.height * scale * 0.5;
+    UIEdgeInsets safeInsets = self.overlayWindow.safeAreaInsets;
+    CGFloat minimumX = MAX(18.0, halfWidth * 0.72);
+    CGFloat maximumX = MAX(minimumX, bounds.size.width - minimumX);
+    CGFloat minimumY = MAX(safeInsets.top + 8.0, halfHeight * 0.72);
+    CGFloat maximumY = MIN(bounds.size.height - safeInsets.bottom - 8.0,
+                           bounds.size.height - halfHeight * 0.72);
+    return CGPointMake(MFClamp(center.x, minimumX, maximumX),
+                       MFClamp(center.y, minimumY, maximumY));
+}
+
+- (void)persistGeometry {
+    CGSize boundsSize = self.overlayWindow.bounds.size;
+    if (boundsSize.width <= 0.0 || boundsSize.height <= 0.0 ||
+        self.geometryBundleIdentifier.length == 0) {
+        return;
+    }
+    CGPoint center = (self.edgeHidden || self.compact)
+        ? self.normalCenter
+        : self.shellView.center;
+    MFSetSmallWindowPreferenceCGFloat(MFFlymeGeometryPreferenceKey(
+                                          self.geometryBundleIdentifier,
+                                          @"CenterXRatio"),
+                                      center.x / boundsSize.width);
+    MFSetSmallWindowPreferenceCGFloat(MFFlymeGeometryPreferenceKey(
+                                          self.geometryBundleIdentifier,
+                                          @"CenterYRatio"),
+                                      center.y / boundsSize.height);
+    MFSetSmallWindowPreferenceCGFloat(MFFlymeGeometryPreferenceKey(
+                                          self.geometryBundleIdentifier,
+                                          @"Scale"),
+                                      MFClamp(self.currentScale,
+                                              MFFlymeMinimumScale,
+                                              MFFlymeMaximumScale));
+}
 
 - (BOOL)attachHostView:(UIView *)hostView
             forRequest:(MFSmallWindowRequest *)request
                  error:(NSError **)error {
-    (void)request;
     if (self.overlayWindow != nil || hostView == nil) {
         if (error != NULL) {
-            *error = MFShellError(1, @"The prototype shell is busy or has no host view.");
+            *error = MFShellError(1, @"The Flyme shell is busy or has no host view.");
         }
         return NO;
     }
-
     UIWindowScene *windowScene = MFMainSpringBoardWindowScene();
     if (windowScene == nil) {
         if (error != NULL) {
@@ -102,68 +1010,66 @@ static NSArray<NSString *> *MFSubviewClassNames(UIView *view) {
         }
         return NO;
     }
-
     CGRect sceneBounds = windowScene.coordinateSpace.bounds;
-    if (CGRectIsEmpty(sceneBounds) || sceneBounds.size.width >= sceneBounds.size.height) {
+    CGSize nativeHostSize = hostView.bounds.size;
+    if (CGRectIsEmpty(sceneBounds) ||
+        nativeHostSize.width <= 0.0 || nativeHostSize.height <= 0.0) {
         if (error != NULL) {
-            *error = MFShellError(3,
-                @"The 0.5.4 prototype only permits a portrait Settings Scene.");
+            *error = MFShellError(3, @"The Scene or native host geometry is invalid.");
         }
         return NO;
     }
 
     self.sceneWindowCountBeforeAttach = windowScene.windows.count;
-
-    UIWindow *window = [[UIWindow alloc] initWithWindowScene:windowScene];
+    MFPassThroughWindow *window = [[MFPassThroughWindow alloc]
+        initWithWindowScene:windowScene];
     window.frame = sceneBounds;
     window.backgroundColor = UIColor.clearColor;
     window.windowLevel = UIWindowLevelAlert - 1.0;
-    window.userInteractionEnabled = YES;
+    window.accessibilityIdentifier = MFFlymeShellWindowAccessibilityIdentifier;
 
-    UIViewController *rootController = [UIViewController new];
+    MFFlymeShellRootController *rootController = [MFFlymeShellRootController new];
     rootController.view.backgroundColor = UIColor.clearColor;
-    rootController.view.userInteractionEnabled = YES;
     window.rootViewController = rootController;
+    window.passThroughBackgroundView = rootController.view;
 
-    CGFloat contentWidth = floor(sceneBounds.size.width * 0.64);
-    CGFloat contentHeight = MIN(floor(contentWidth * 2.16),
-                                floor(sceneBounds.size.height * 0.68));
-    CGFloat controlHeight = 22.0;
-    CGRect shellFrame = CGRectMake(
-        floor((sceneBounds.size.width - contentWidth) / 2.0),
-        floor((sceneBounds.size.height - contentHeight - controlHeight) / 2.0),
-        contentWidth,
-        contentHeight + controlHeight
-    );
+    UIControl *backgroundDismissControl = [[UIControl alloc]
+        initWithFrame:rootController.view.bounds];
+    backgroundDismissControl.autoresizingMask =
+        UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    backgroundDismissControl.backgroundColor = UIColor.clearColor;
+    backgroundDismissControl.hidden = YES;
+    [backgroundDismissControl addTarget:self
+                                 action:@selector(backgroundDismissTapped:)
+                       forControlEvents:UIControlEventTouchUpInside];
+    [rootController.view addSubview:backgroundDismissControl];
 
-    UIView *shell = [[UIView alloc] initWithFrame:shellFrame];
+    CGFloat nativeAspect = nativeHostSize.width / nativeHostSize.height;
+    CGFloat contentWidth = floor(sceneBounds.size.width *
+        (sceneBounds.size.width < sceneBounds.size.height ? 0.66 : 0.44));
+    CGFloat contentHeight = contentWidth / nativeAspect;
+    CGFloat maximumContentHeight = sceneBounds.size.height * 0.70;
+    if (contentHeight > maximumContentHeight) {
+        contentHeight = floor(maximumContentHeight);
+        contentWidth = floor(contentHeight * nativeAspect);
+    }
+    CGFloat shellHeight = contentHeight + MFFlymeBottomIndicatorTopSpacing +
+        MFFlymeBottomIndicatorHeight + MFFlymeBottomIndicatorBottomSpacing;
+    UIView *shell = [[UIView alloc]
+        initWithFrame:CGRectMake(0.0, 0.0, contentWidth, shellHeight)];
     shell.backgroundColor = UIColor.clearColor;
-    shell.userInteractionEnabled = YES;
     shell.layer.shadowColor = UIColor.blackColor.CGColor;
-    shell.layer.shadowOpacity = 0.28;
+    shell.layer.shadowOpacity = 0.30;
     shell.layer.shadowRadius = 18.0;
     shell.layer.shadowOffset = CGSizeMake(0.0, 8.0);
 
     UIView *contentCard = [[UIView alloc]
         initWithFrame:CGRectMake(0.0, 0.0, contentWidth, contentHeight)];
     contentCard.backgroundColor = UIColor.systemBackgroundColor;
-    contentCard.userInteractionEnabled = YES;
     contentCard.layer.cornerRadius = 18.0;
     contentCard.layer.cornerCurve = kCACornerCurveContinuous;
     contentCard.clipsToBounds = YES;
 
-    // Keep the private Scene host at its native Scene geometry. Assigning the
-    // card bounds to this view feeds a second, smaller layout size into the
-    // same foreground Scene and can make the source Scene oscillate between
-    // full-screen and card-sized composition. Scale only the presentation;
-    // never resize the host container or its context layer views.
-    CGSize nativeHostSize = hostView.bounds.size;
-    if (nativeHostSize.width <= 0.0 || nativeHostSize.height <= 0.0) {
-        if (error != NULL) {
-            *error = MFShellError(4, @"The Scene host has no native geometry.");
-        }
-        return NO;
-    }
     CGFloat presentationScale = MIN(contentWidth / nativeHostSize.width,
                                     contentHeight / nativeHostSize.height);
     hostView.autoresizingMask = UIViewAutoresizingNone;
@@ -174,123 +1080,1627 @@ static NSArray<NSString *> *MFSubviewClassNames(UIView *view) {
     [contentCard addSubview:hostView];
     [shell addSubview:contentCard];
 
-    UIView *grabber = [[UIView alloc] initWithFrame:CGRectMake(
-        floor((contentWidth - 34.0) / 2.0),
-        contentHeight + 10.0,
-        34.0,
-        5.0
-    )];
-    grabber.backgroundColor = [UIColor.whiteColor colorWithAlphaComponent:0.92];
-    grabber.layer.cornerRadius = 2.5;
-    [shell addSubview:grabber];
-    [rootController.view addSubview:shell];
+    UIView *bottomIndicator = [UIView new];
+    bottomIndicator.frame = CGRectMake(
+        floor((contentWidth - MFFlymeBottomIndicatorWidth) * 0.5),
+        contentHeight + MFFlymeBottomIndicatorTopSpacing,
+        MFFlymeBottomIndicatorWidth,
+        MFFlymeBottomIndicatorHeight
+    );
+    bottomIndicator.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin |
+        UIViewAutoresizingFlexibleRightMargin |
+        UIViewAutoresizingFlexibleTopMargin;
+    bottomIndicator.backgroundColor = UIColor.whiteColor;
+    bottomIndicator.layer.cornerRadius = MFFlymeBottomIndicatorHeight * 0.5;
+    bottomIndicator.layer.shadowColor = UIColor.blackColor.CGColor;
+    bottomIndicator.layer.shadowOpacity = 0.32;
+    bottomIndicator.layer.shadowRadius = 2.0;
+    bottomIndicator.layer.shadowOffset = CGSizeZero;
+    bottomIndicator.userInteractionEnabled = NO;
+    bottomIndicator.hidden = YES;
+    [shell addSubview:bottomIndicator];
 
-    // The provider has already activated the system presenter. Stage its native
-    // presentation view before the coordinator reveals the Flyme shell.
-    shell.alpha = 0.0;
-    window.hidden = NO;
+    UIPanGestureRecognizer *topPan = [[UIPanGestureRecognizer alloc]
+        initWithTarget:self action:@selector(handleTopDrag:)];
+    topPan.delegate = self;
+    topPan.cancelsTouchesInView = YES;
+    topPan.enabled = NO;
+
+    UIPanGestureRecognizer *bottomPan = [[UIPanGestureRecognizer alloc]
+        initWithTarget:self action:@selector(handleBottomActionDrag:)];
+    bottomPan.delegate = self;
+    bottomPan.cancelsTouchesInView = YES;
+
+    UIPanGestureRecognizer *bottomLeftResizePan =
+        [[UIPanGestureRecognizer alloc]
+            initWithTarget:self action:@selector(handleBottomCornerResize:)];
+    bottomLeftResizePan.delegate = self;
+    bottomLeftResizePan.cancelsTouchesInView = YES;
+    UIPanGestureRecognizer *bottomRightResizePan =
+        [[UIPanGestureRecognizer alloc]
+            initWithTarget:self action:@selector(handleBottomCornerResize:)];
+    bottomRightResizePan.delegate = self;
+    bottomRightResizePan.cancelsTouchesInView = YES;
+
+    UIView *topInteractionView = [UIView new];
+    UIView *bottomInteractionView = [UIView new];
+    UIView *bottomLeftResizeInteractionView = [UIView new];
+    UIView *bottomRightResizeInteractionView = [UIView new];
+    for (UIView *interactionView in @[
+            topInteractionView,
+            bottomInteractionView,
+            bottomLeftResizeInteractionView,
+            bottomRightResizeInteractionView
+        ]) {
+        interactionView.backgroundColor = UIColor.clearColor;
+        interactionView.hidden = YES;
+        interactionView.userInteractionEnabled = YES;
+    }
+    topInteractionView.userInteractionEnabled = NO;
+    bottomInteractionView.userInteractionEnabled = NO;
+    [rootController.view addGestureRecognizer:topPan];
+    [rootController.view addGestureRecognizer:bottomPan];
+    [rootController.view addGestureRecognizer:bottomLeftResizePan];
+    [rootController.view addGestureRecognizer:bottomRightResizePan];
+
+    UIControl *edgeHiddenControl = [[UIControl alloc] initWithFrame:CGRectZero];
+    edgeHiddenControl.backgroundColor = UIColor.clearColor;
+    edgeHiddenControl.hidden = YES;
+    edgeHiddenControl.userInteractionEnabled = NO;
+    edgeHiddenControl.accessibilityLabel = @"恢复迷你小窗";
+    edgeHiddenControl.accessibilityTraits = UIAccessibilityTraitButton;
+
+    UIView *edgeHiddenCapsule = [UIView new];
+    edgeHiddenCapsule.backgroundColor =
+        [UIColor colorWithWhite:0.18 alpha:0.50];
+    edgeHiddenCapsule.layer.cornerRadius = MFFlymeEdgeCapsuleWidth * 0.5;
+    edgeHiddenCapsule.layer.cornerCurve = kCACornerCurveContinuous;
+    edgeHiddenCapsule.userInteractionEnabled = NO;
+    [edgeHiddenControl addSubview:edgeHiddenCapsule];
+
+    UIView *edgeHiddenBar = [UIView new];
+    edgeHiddenBar.backgroundColor =
+        [UIColor.whiteColor colorWithAlphaComponent:0.78];
+    edgeHiddenBar.layer.cornerRadius = 1.5;
+    edgeHiddenBar.userInteractionEnabled = NO;
+    [edgeHiddenCapsule addSubview:edgeHiddenBar];
+
+    UITapGestureRecognizer *edgeHiddenTap = [[UITapGestureRecognizer alloc]
+        initWithTarget:self action:@selector(handleEdgeHiddenTap:)];
+    edgeHiddenTap.cancelsTouchesInView = YES;
+    [edgeHiddenControl addGestureRecognizer:edgeHiddenTap];
+    UIPanGestureRecognizer *edgeHiddenPan = [[UIPanGestureRecognizer alloc]
+        initWithTarget:self action:@selector(handleEdgeHiddenDrag:)];
+    edgeHiddenPan.delegate = self;
+    edgeHiddenPan.cancelsTouchesInView = YES;
+    [edgeHiddenControl addGestureRecognizer:edgeHiddenPan];
+
+    __weak typeof(self) weakSelf = self;
+    [rootController.view addSubview:shell];
+    [rootController.view addSubview:topInteractionView];
+    [rootController.view addSubview:bottomInteractionView];
+    [rootController.view addSubview:bottomLeftResizeInteractionView];
+    [rootController.view addSubview:bottomRightResizeInteractionView];
+    [rootController.view addSubview:edgeHiddenControl];
 
     self.overlayWindow = window;
     self.shellView = shell;
     self.contentCardView = contentCard;
-    NSDictionary<NSString *, id> *snapshot = [self diagnosticSnapshot];
-    NSLog(@"[MeiFlow] small-window shell stage=attached windowCountBefore=%lu windowCountNow=%@ overlayKey=%@ overlayLevel=%@ sceneBounds=%@ statusBarFrame=%@ hostBounds=%@ hostFrame=%@ hostTransform=%@",
-          (unsigned long)self.sceneWindowCountBeforeAttach,
-          snapshot[@"sceneWindowCount"],
-          snapshot[@"overlayKey"],
-          snapshot[@"overlayLevel"],
-          snapshot[@"sceneBounds"],
-          snapshot[@"statusBarFrame"],
-          snapshot[@"hostBounds"],
-          snapshot[@"hostFrame"],
-          snapshot[@"hostTransform"]);
+    self.bottomIndicatorView = bottomIndicator;
+    self.backgroundDismissControl = backgroundDismissControl;
+    self.topInteractionView = topInteractionView;
+    self.bottomInteractionView = bottomInteractionView;
+    self.bottomLeftResizeInteractionView = bottomLeftResizeInteractionView;
+    self.bottomRightResizeInteractionView = bottomRightResizeInteractionView;
+    self.topDragGesture = topPan;
+    self.bottomActionGesture = bottomPan;
+    self.bottomLeftResizeGesture = bottomLeftResizePan;
+    self.bottomRightResizeGesture = bottomRightResizePan;
+    self.edgeHiddenControl = edgeHiddenControl;
+    self.edgeHiddenCapsuleView = edgeHiddenCapsule;
+    self.edgeHiddenBarView = edgeHiddenBar;
+    self.edgeHiddenTapGesture = edgeHiddenTap;
+    self.edgeHiddenPanGesture = edgeHiddenPan;
+    self.hostView = hostView;
+    self.geometryBundleIdentifier = request.bundleIdentifier ?: @"";
+    NSString *scaleKey = MFFlymeGeometryPreferenceKey(
+        self.geometryBundleIdentifier, @"Scale");
+    NSString *centerXKey = MFFlymeGeometryPreferenceKey(
+        self.geometryBundleIdentifier, @"CenterXRatio");
+    NSString *centerYKey = MFFlymeGeometryPreferenceKey(
+        self.geometryBundleIdentifier, @"CenterYRatio");
+    self.currentScale = MFClamp(
+        MFSmallWindowPreferenceCGFloat(scaleKey, 1.0),
+        MFFlymeMinimumScale,
+        MFFlymeMaximumScale
+    );
+    CGFloat centerXRatio = MFClamp(
+        MFSmallWindowPreferenceCGFloat(centerXKey, 0.50),
+        0.0,
+        1.0
+    );
+    CGFloat centerYRatio = MFClamp(
+        MFSmallWindowPreferenceCGFloat(centerYKey, 0.50),
+        0.0,
+        1.0
+    );
+    CGPoint requestedCenter = CGPointMake(sceneBounds.size.width * centerXRatio,
+                                           sceneBounds.size.height * centerYRatio);
+    shell.center = [self clampedCenter:requestedCenter scale:self.currentScale];
+    self.normalCenter = shell.center;
+    shell.transform = CGAffineTransformMakeScale(self.currentScale,
+                                                 self.currentScale);
+    shell.alpha = 0.0;
+    self.clientLayerRevealAuthorized = NO;
+    self.hostRevealed = NO;
+    self.pendingCompactSideValid = NO;
+    self.bottomThresholdState = MFFlymeBottomThresholdStateNone;
+    self.edgeRestoreIntentLatched = NO;
+    self.bottomThresholdFeedback = [[UIImpactFeedbackGenerator alloc]
+        initWithStyle:UIImpactFeedbackStyleMedium];
+    self.lastInteraction = @"attached";
+    self.miniSystemTargetIdentity = @"";
+    self.miniSystemTargetGeneration = 0;
+    self.miniSystemRegistrationDetails = @{};
+    self.miniSystemInputFailClosed = NO;
+    [self applyWindowLevelForCurrentPresentationRole];
+    window.hidden = NO;
+    [self updateInputOwnership];
+
+    rootController.sizeTransitionHandler = ^(CGSize size) {
+        [weakSelf updateForSceneSize:size];
+    };
+
+    NSLog(@"[MeiFlow] small-window shell stage=attached frame=%@ scale=%.3f center=%@ interactionModel=flyme-aios2-small-window-5",
+          NSStringFromCGRect(shell.frame),
+          self.currentScale,
+          NSStringFromCGPoint(shell.center));
     return YES;
+}
+
+- (void)updateForSceneSize:(CGSize)size {
+    if (self.shellView == nil || size.width <= 0.0 || size.height <= 0.0) {
+        return;
+    }
+    self.presentationTransitionGeneration += 1;
+    self.overlayWindow.frame = CGRectMake(0.0, 0.0, size.width, size.height);
+    CGFloat fitScale = MIN((size.width * 0.88) / self.shellView.bounds.size.width,
+                           (size.height * 0.82) / self.shellView.bounds.size.height);
+    self.currentScale = MFClamp(MIN(self.currentScale, fitScale),
+                                MFFlymeMinimumScale,
+                                MFFlymeMaximumScale);
+    self.normalCenter = [self clampedCenter:CGPointMake(size.width * 0.5,
+                                                        size.height * 0.5)
+                                       scale:self.currentScale];
+    if (self.compact) {
+        self.compactCenter = [self compactCenterForLeft:self.compactOnLeft];
+        self.shellView.center = self.compactCenter;
+        self.shellView.hidden = NO;
+        self.shellView.alpha = self.hostRevealed ? 1.0 : 0.0;
+        self.shellView.transform = CGAffineTransformMakeScale(
+            MFFlymeCompactScale,
+            MFFlymeCompactScale
+        );
+    } else if (self.edgeHidden) {
+        self.compactCenter = [self compactCenterForLeft:self.compactOnLeft];
+        self.shellView.center = self.compactCenter;
+        self.shellView.transform = CGAffineTransformMakeScale(
+            MFFlymeCompactScale,
+            MFFlymeCompactScale
+        );
+        self.shellView.alpha = 0.0;
+        self.shellView.hidden = YES;
+    } else {
+        self.shellView.hidden = NO;
+        self.shellView.alpha = self.hostRevealed ? 1.0 : 0.0;
+        self.shellView.center = self.normalCenter;
+        self.shellView.transform = CGAffineTransformMakeScale(self.currentScale,
+                                                             self.currentScale);
+    }
+    self.lastInteraction = @"orientation-clamped";
+    [self updateInteractionRegions];
+    [self persistGeometry];
 }
 
 - (BOOL)revealHostViewForRequest:(MFSmallWindowRequest *)request
                            error:(NSError **)error {
     (void)request;
-    if (self.overlayWindow == nil || self.shellView == nil ||
-        self.contentCardView == nil) {
+    if (self.overlayWindow == nil || self.shellView == nil) {
+        if (error != NULL) {
+            *error = MFShellError(4, @"The staged Flyme shell is no longer attached.");
+        }
+        return NO;
+    }
+    if (self.defersInitialRevealUntilClientLayer &&
+        !self.clientLayerRevealAuthorized) {
+        self.lastInteraction = @"reveal-deferred-client-layer";
+        [self emitInteractionEvent:@"shell-reveal-deferred"
+                           details:@{
+            @"reason": @"waiting-for-first-client-layer"
+        }];
+        return YES;
+    }
+    if (self.hostRevealed) {
+        return YES;
+    }
+    self.hostRevealed = YES;
+    if (self.edgeHidden) {
+        self.shellView.hidden = YES;
+        self.shellView.alpha = 0.0;
+        self.edgeHiddenControl.hidden = NO;
+        self.edgeHiddenControl.alpha = 1.0;
+        self.edgeHiddenControl.userInteractionEnabled = YES;
+        [self updateEdgeHiddenControlFrame];
+        [self updateInteractionRegions];
+        self.lastInteraction = @"client-layer-revealed-edge-hidden";
+        [self emitInteractionEvent:@"shell-revealed"
+                           details:@{
+            @"presentationMode": @"edge-hidden",
+            @"shellFrame": NSStringFromCGRect(self.shellView.frame),
+            @"presentationScale": @(MFFlymeCompactScale)
+        }];
+        return YES;
+    }
+    CGFloat targetScale = self.compact ? MFFlymeCompactScale : self.currentScale;
+    if (self.compact) {
+        self.compactCenter = [self compactCenterForLeft:self.compactOnLeft];
+        self.shellView.center = self.compactCenter;
+    } else {
+        self.shellView.center = self.normalCenter;
+    }
+    self.shellView.hidden = NO;
+    self.shellView.transform = CGAffineTransformMakeScale(
+        targetScale * 0.92,
+        targetScale * 0.92
+    );
+    [UIView animateWithDuration:0.24
+                          delay:0.0
+         usingSpringWithDamping:0.82
+          initialSpringVelocity:0.25
+                        options:UIViewAnimationOptionBeginFromCurrentState
+                     animations:^{
+        self.shellView.alpha = 1.0;
+        self.shellView.transform = CGAffineTransformMakeScale(targetScale,
+                                                              targetScale);
+        [self updateCompactInputControlFrame];
+    } completion:nil];
+    [self updateInteractionRegions];
+    self.lastInteraction = @"client-layer-revealed";
+    [self emitInteractionEvent:@"shell-revealed"
+                       details:@{
+        @"shellFrame": NSStringFromCGRect(self.shellView.frame),
+        @"presentationMode": self.compact ? @"mini" : @"lightweight",
+        @"presentationScale": @(targetScale)
+    }];
+    return YES;
+}
+
+- (BOOL)revealClientLayerForRequest:(MFSmallWindowRequest *)request
+                              error:(NSError **)error {
+    self.clientLayerRevealAuthorized = YES;
+    return [self revealHostViewForRequest:request error:error];
+}
+
+- (BOOL)replaceHostView:(UIView *)hostView
+             forRequest:(MFSmallWindowRequest *)request
+                  error:(NSError **)error {
+    (void)request;
+    if (hostView == nil || self.contentCardView == nil ||
+        self.overlayWindow == nil) {
         if (error != NULL) {
             *error = MFShellError(
-                5,
-                @"The staged small-window shell is no longer attached."
+                10,
+                @"The Flyme shell cannot replace an unavailable client surface."
             );
         }
         return NO;
     }
-    [self.overlayWindow layoutIfNeeded];
-    [self.shellView layoutIfNeeded];
-    [UIView animateWithDuration:0.22 animations:^{
-        self.shellView.alpha = 1.0;
+    CGSize nativeSize = hostView.bounds.size;
+    if (nativeSize.width <= 0.0 || nativeSize.height <= 0.0) {
+        if (error != NULL) {
+            *error = MFShellError(
+                11,
+                @"The replacement client surface has invalid geometry."
+            );
+        }
+        return NO;
+    }
+
+    CGFloat presentationScale = MIN(
+        self.contentCardView.bounds.size.width / nativeSize.width,
+        self.contentCardView.bounds.size.height / nativeSize.height
+    );
+    [self.hostView removeFromSuperview];
+    hostView.autoresizingMask = UIViewAutoresizingNone;
+    hostView.center = CGPointMake(
+        CGRectGetMidX(self.contentCardView.bounds),
+        CGRectGetMidY(self.contentCardView.bounds)
+    );
+    hostView.transform = CGAffineTransformMakeScale(presentationScale,
+                                                    presentationScale);
+    hostView.hidden = self.clientSurfaceFrozen;
+    [self.contentCardView insertSubview:hostView atIndex:0];
+    self.hostView = hostView;
+    [self updateInputOwnership];
+    self.lastInteraction = @"client-surface-rebound";
+    [self emitInteractionEvent:@"client-surface-rebound"
+                       details:@{
+        @"hostClass": NSStringFromClass(hostView.class),
+        @"hostBounds": NSStringFromCGRect(hostView.bounds)
     }];
-    NSLog(@"[MeiFlow] small-window shell stage=revealed");
+    return YES;
+}
+
+- (BOOL)captureClientSnapshotWithReason:(NSString *)reason
+                                  error:(NSError **)error {
+    if (self.contentCardView == nil || self.hostView == nil ||
+        !self.hostRevealed) {
+        if (error != NULL) {
+            *error = MFShellError(
+                12,
+                @"No revealed client surface is available for a freeze frame."
+            );
+        }
+        return NO;
+    }
+    [self.frozenSnapshotView removeFromSuperview];
+    self.frozenSnapshotView = nil;
+    UIView *snapshot = [self.contentCardView
+        snapshotViewAfterScreenUpdates:NO];
+    if (snapshot == nil) {
+        if (error != NULL) {
+            *error = MFShellError(
+                13,
+                @"UIKit did not return a snapshot for the client surface."
+            );
+        }
+        return NO;
+    }
+    snapshot.frame = self.contentCardView.bounds;
+    snapshot.autoresizingMask = UIViewAutoresizingFlexibleWidth |
+        UIViewAutoresizingFlexibleHeight;
+    snapshot.userInteractionEnabled = NO;
+    snapshot.hidden = YES;
+    [self.contentCardView addSubview:snapshot];
+    self.frozenSnapshotView = snapshot;
+    self.lastInteraction = @"client-snapshot-captured";
+    [self emitInteractionEvent:@"client-snapshot-captured"
+                       details:@{ @"reason": reason ?: @"unspecified" }];
+    return YES;
+}
+
+- (BOOL)freezeClientSurfaceWithReason:(NSString *)reason
+                                error:(NSError **)error {
+    if (self.clientSurfaceFrozen) {
+        return YES;
+    }
+    if (![self captureClientSnapshotWithReason:reason error:error]) {
+        return NO;
+    }
+    self.frozenSnapshotView.hidden = NO;
+    self.hostView.hidden = YES;
+    self.shellView.userInteractionEnabled = NO;
+    self.clientSurfaceFrozen = YES;
+    [self updateInteractionRegions];
+    self.lastInteraction = @"client-surface-frozen";
+    [self emitInteractionEvent:@"client-surface-frozen"
+                       details:@{ @"reason": reason ?: @"unspecified" }];
+    return YES;
+}
+
+- (BOOL)resumeClientSurfaceWithReason:(NSString *)reason
+                                error:(NSError **)error {
+    if (!self.clientSurfaceFrozen) {
+        return YES;
+    }
+    if (self.hostView == nil || self.shellView == nil) {
+        if (error != NULL) {
+            *error = MFShellError(
+                14,
+                @"The client surface cannot resume after its shell was detached."
+            );
+        }
+        return NO;
+    }
+    self.hostView.hidden = NO;
+    self.shellView.userInteractionEnabled = YES;
+    [self.frozenSnapshotView removeFromSuperview];
+    self.frozenSnapshotView = nil;
+    self.clientSurfaceFrozen = NO;
+    [self updateInteractionRegions];
+    self.lastInteraction = @"client-surface-resumed";
+    [self emitInteractionEvent:@"client-surface-resumed"
+                       details:@{ @"reason": reason ?: @"unspecified" }];
+    return YES;
+}
+
+- (void)applyWindowLevelForCurrentPresentationRole {
+    if (self.overlayWindow == nil) {
+        return;
+    }
+    CGFloat baseLevel = UIWindowLevelAlert - 1.0;
+    // The mounted affordance must remain above the Interactive window's
+    // full-screen outside-dismiss control. Otherwise a tap intended for Mini
+    // closes the main window before the Mini shield can receive it.
+    self.overlayWindow.windowLevel = baseLevel +
+        ((self.compact || self.edgeHidden) ? 0.02 : 0.01);
+}
+
+- (BOOL)bringPresentationToFrontWithError:(NSError **)error {
+    if (self.overlayWindow == nil || self.overlayWindow.hidden) {
+        if (error != NULL) {
+            *error = MFShellError(
+                17,
+                @"A detached or intentionally hidden presentation cannot become visual focus."
+            );
+        }
+        return NO;
+    }
+    UIWindowScene *scene = self.overlayWindow.windowScene;
+    if (scene == nil) {
+        if (error != NULL) {
+            *error = MFShellError(18, @"The presentation has no WindowScene.");
+        }
+        return NO;
+    }
+    NSUInteger siblingCount = 0;
+    for (UIWindow *window in scene.windows) {
+        if (![window.accessibilityIdentifier isEqualToString:
+                MFFlymeShellWindowAccessibilityIdentifier]) {
+            continue;
+        }
+        siblingCount += 1;
+    }
+    // Role-based non-key levels make Mounted input reachable while preserving
+    // normal app focus and Launcher/AppPicker's higher temporary level.
+    [self applyWindowLevelForCurrentPresentationRole];
+    self.lastInteraction = @"presentation-role-z-order-reconciled";
+    [self emitInteractionEvent:self.lastInteraction details:@{
+        @"overlayToken": MFShellObjectToken(self.overlayWindow),
+        @"overlayLevel": @(self.overlayWindow.windowLevel),
+        @"presentationRole": (self.compact || self.edgeHidden) ?
+            @"mounted" : @"interactive",
+        @"siblingShellWindowCount": @(siblingCount),
+        @"madeKeyWindow": @NO
+    }];
+    return YES;
+}
+
+- (BOOL)minimizeHostViewForRequest:(MFSmallWindowRequest *)request
+                             error:(NSError **)error {
+    (void)request;
+    if (self.shellView == nil) {
+        if (error != NULL) {
+            *error = MFShellError(5, @"No shell is available to minimize.");
+        }
+        return NO;
+    }
+    BOOL minimizeLeft = self.pendingCompactSideValid
+        ? self.pendingCompactOnLeft
+        : self.shellView.center.x < CGRectGetMidX(self.overlayWindow.bounds);
+    self.pendingCompactSideValid = NO;
+    self.presentationTransitionGeneration += 1;
+    self.miniSystemInputFailClosed = NO;
+    self.normalCenter = [self clampedCenter:self.shellView.center
+                                      scale:self.currentScale];
+    self.edgeHidden = NO;
+    self.compact = YES;
+    self.compactOnLeft = minimizeLeft;
+    self.compactCenter = [self compactCenterForLeft:minimizeLeft];
+    [self applyWindowLevelForCurrentPresentationRole];
+    self.shellView.hidden = NO;
+    self.shellView.alpha = self.hostRevealed ? 1.0 : 0.0;
+    if (self.hostRevealed) {
+        [UIView animateWithDuration:0.25
+                              delay:0.0
+             usingSpringWithDamping:0.84
+              initialSpringVelocity:0.2
+                            options:UIViewAnimationOptionBeginFromCurrentState
+                         animations:^{
+            self.shellView.center = self.compactCenter;
+            self.shellView.transform = CGAffineTransformMakeScale(
+                MFFlymeCompactScale, MFFlymeCompactScale);
+            [self updateCompactInputControlFrame];
+        } completion:nil];
+    } else {
+        // Initial Mini is staged before the first live client layer. Keep the
+        // shell invisible and place it at its final anchor without animating;
+        // revealHostViewForRequest: will reveal this exact Mini geometry.
+        self.shellView.center = self.compactCenter;
+        self.shellView.transform = CGAffineTransformMakeScale(
+            MFFlymeCompactScale, MFFlymeCompactScale);
+        [self updateCompactInputControlFrame];
+    }
+    // Publish only after the model layer has its legal fixed Mini anchor. The
+    // provider reads the presentation layer while the visual spring settles.
+    [self updateInteractionRegions];
+    self.lastInteraction = minimizeLeft ? @"minimized-left" : @"minimized-right";
+    [self persistGeometry];
+    return YES;
+}
+
+- (void)setNextMiniAnchorOnLeft:(BOOL)onLeft {
+    self.pendingCompactOnLeft = onLeft;
+    self.pendingCompactSideValid = YES;
+}
+
+- (void)clearPendingMiniAnchorOverride {
+    self.pendingCompactSideValid = NO;
+}
+
+- (BOOL)isMiniAnchoredLeft {
+    return self.compactOnLeft;
+}
+
+- (BOOL)restoreMinimizedHostViewForRequest:(MFSmallWindowRequest *)request
+                                     error:(NSError **)error {
+    (void)request;
+    if (self.shellView == nil || !self.edgeHidden) {
+        if (error != NULL) {
+            *error = MFShellError(9, @"No edge-hidden shell is available to restore to its mounted state.");
+        }
+        return NO;
+    }
+    self.presentationTransitionGeneration += 1;
+    NSUInteger generation = self.presentationTransitionGeneration;
+    self.miniSystemInputFailClosed = NO;
+    self.edgeHidden = NO;
+    self.compact = YES;
+    [self applyWindowLevelForCurrentPresentationRole];
+    self.shellView.hidden = NO;
+    self.shellView.alpha = 0.0;
+    self.shellView.center = self.compactCenter;
+    self.shellView.transform = CGAffineTransformMakeScale(
+        MFFlymeCompactScale,
+        MFFlymeCompactScale
+    );
+    self.edgeHiddenControl.userInteractionEnabled = NO;
+    [self setPrimaryInteractionRegionsHidden:YES];
+    [self updateOutsideDismissAvailability];
+    [self updateInputOwnership];
+    [UIView animateWithDuration:0.22
+                          delay:0.0
+         usingSpringWithDamping:0.86
+          initialSpringVelocity:0.18
+                        options:UIViewAnimationOptionBeginFromCurrentState
+                     animations:^{
+        self.edgeHiddenControl.alpha = 0.0;
+        self.shellView.alpha = 1.0;
+        self.shellView.center = self.compactCenter;
+        self.shellView.transform = CGAffineTransformMakeScale(MFFlymeCompactScale,
+                                                              MFFlymeCompactScale);
+        [self updateCompactInputControlFrame];
+    } completion:^(__unused BOOL finished) {
+        if (self.presentationTransitionGeneration != generation) {
+            return;
+        }
+        self.edgeHiddenControl.hidden = YES;
+        self.edgeHiddenControl.alpha = 1.0;
+        [self updateInteractionRegions];
+    }];
+    self.lastInteraction = self.compactOnLeft
+        ? @"edge-restored-to-minimized-left"
+        : @"edge-restored-to-minimized-right";
+    return YES;
+}
+
+- (BOOL)restoreLightweightHostViewForRequest:(MFSmallWindowRequest *)request
+                                       error:(NSError **)error {
+    (void)request;
+    if (self.shellView == nil) {
+        if (error != NULL) {
+            *error = MFShellError(6, @"No shell is available to restore.");
+        }
+        return NO;
+    }
+    self.presentationTransitionGeneration += 1;
+    NSUInteger generation = self.presentationTransitionGeneration;
+    self.edgeHidden = NO;
+    self.compact = NO;
+    [self applyWindowLevelForCurrentPresentationRole];
+    self.shellView.hidden = NO;
+    self.shellView.alpha = 1.0;
+    CGPoint restoredCenter = [self clampedCenter:self.normalCenter
+                                            scale:self.currentScale];
+    // The synchronous API must return with the target input contract already
+    // active. Switch ownership before starting the visual expansion: the Mini
+    // input window disappears and the hosted client becomes interactive now,
+    // not from a later animation completion.
+    [self updateInteractionRegions];
+    [UIView animateWithDuration:0.27
+                          delay:0.0
+         usingSpringWithDamping:0.82
+          initialSpringVelocity:0.2
+                        options:UIViewAnimationOptionBeginFromCurrentState
+                     animations:^{
+        self.shellView.center = restoredCenter;
+        self.shellView.transform = CGAffineTransformMakeScale(self.currentScale,
+                                                              self.currentScale);
+        [self updateInteractionRegions];
+    } completion:^(__unused BOOL finished) {
+        if (self.presentationTransitionGeneration != generation) {
+            return;
+        }
+        [self updateInteractionRegions];
+    }];
+    self.lastInteraction = @"restored";
+    return YES;
+}
+
+- (BOOL)hideHostViewAtEdgeForRequest:(MFSmallWindowRequest *)request
+                               error:(NSError **)error {
+    (void)request;
+    if (self.shellView == nil) {
+        if (error != NULL) {
+            *error = MFShellError(7, @"No shell is available to hide at the edge.");
+        }
+        return NO;
+    }
+    self.presentationTransitionGeneration += 1;
+    NSUInteger generation = self.presentationTransitionGeneration;
+    self.edgeRestoreIntentLatched = NO;
+    CGRect bounds = self.overlayWindow.bounds;
+    BOOL hideLeft = self.compact
+        ? self.compactOnLeft
+        : self.shellView.center.x < CGRectGetMidX(bounds);
+    CGFloat hiddenScale = self.compact ? MFFlymeCompactScale :
+        MIN(self.currentScale, 0.48);
+    self.compactOnLeft = hideLeft;
+    self.compactCenter = [self compactCenterForLeft:hideLeft];
+    self.edgeHidden = YES;
+    self.compact = NO;
+    [self applyWindowLevelForCurrentPresentationRole];
+    [self updateInteractionRegions];
+    self.edgeHiddenControl.hidden = NO;
+    self.edgeHiddenControl.userInteractionEnabled = YES;
+    self.edgeHiddenControl.alpha = 0.0;
+    [self updateEdgeHiddenControlFrame];
+    [UIView animateWithDuration:0.24 animations:^{
+        self.shellView.alpha = 0.0;
+        self.shellView.transform = CGAffineTransformMakeScale(hiddenScale,
+                                                              hiddenScale);
+        self.edgeHiddenControl.alpha = 1.0;
+    } completion:^(__unused BOOL finished) {
+        if (self.presentationTransitionGeneration == generation &&
+            self.edgeHidden) {
+            self.shellView.hidden = YES;
+        }
+    }];
+    self.lastInteraction = hideLeft ? @"edge-hidden-left" : @"edge-hidden-right";
+    [self persistGeometry];
     return YES;
 }
 
 - (void)detachHostViewForRequest:(MFSmallWindowRequest *)request {
     (void)request;
-    NSDictionary<NSString *, id> *beforeSnapshot = [self diagnosticSnapshot];
-    NSLog(@"[MeiFlow] small-window shell stage=detaching sceneWindowCount=%@ overlayKey=%@ statusBarFrame=%@",
-          beforeSnapshot[@"sceneWindowCount"],
-          beforeSnapshot[@"overlayKey"],
-          beforeSnapshot[@"statusBarFrame"]);
+    self.presentationTransitionGeneration += 1;
+    [self relinquishMiniSystemInputOwnership];
+    [self persistGeometry];
+    [self.frozenSnapshotView removeFromSuperview];
+    self.frozenSnapshotView = nil;
+    self.hostView.userInteractionEnabled = NO;
+    [self.hostView removeFromSuperview];
+    [self.bottomIndicatorView removeFromSuperview];
     [self.shellView removeFromSuperview];
+    [self.backgroundDismissControl removeFromSuperview];
+    [self.edgeHiddenControl removeFromSuperview];
     self.overlayWindow.hidden = YES;
     self.overlayWindow.rootViewController = nil;
+    self.hostView = nil;
+    [self.topInteractionView removeFromSuperview];
+    [self.bottomInteractionView removeFromSuperview];
+    [self.bottomLeftResizeInteractionView removeFromSuperview];
+    [self.bottomRightResizeInteractionView removeFromSuperview];
+    self.topInteractionView = nil;
+    self.bottomInteractionView = nil;
+    self.bottomLeftResizeInteractionView = nil;
+    self.bottomRightResizeInteractionView = nil;
+    self.edgeHiddenTapGesture = nil;
+    self.edgeHiddenPanGesture = nil;
+    self.edgeHiddenBarView = nil;
+    self.edgeHiddenCapsuleView = nil;
+    self.edgeHiddenControl = nil;
+    self.backgroundDismissControl = nil;
+    self.bottomIndicatorView = nil;
+    self.bottomActionGesture = nil;
+    self.bottomLeftResizeGesture = nil;
+    self.bottomRightResizeGesture = nil;
+    self.bottomThresholdFeedback = nil;
+    self.bottomThresholdState = MFFlymeBottomThresholdStateNone;
+    self.edgeRestoreIntentLatched = NO;
+    self.topDragGesture = nil;
     self.contentCardView = nil;
     self.shellView = nil;
     self.overlayWindow = nil;
-    NSDictionary<NSString *, id> *afterSnapshot = [self diagnosticSnapshot];
-    NSLog(@"[MeiFlow] small-window shell stage=detached sceneWindowCount=%@ statusBarFrame=%@",
-          afterSnapshot[@"sceneWindowCount"],
-          afterSnapshot[@"statusBarFrame"]);
+    self.edgeHidden = NO;
+    self.compact = NO;
+    self.pendingCompactSideValid = NO;
+    self.clientLayerRevealAuthorized = NO;
+    self.hostRevealed = NO;
+    self.clientSurfaceFrozen = NO;
+    self.miniSystemGestureRecognizer = nil;
+    self.miniSystemRegistrationDetails = @{};
+    self.miniSystemInputFailClosed = NO;
+    self.geometryBundleIdentifier = @"";
+    NSLog(@"[MeiFlow] small-window shell stage=detached");
+}
+
+- (void)backgroundDismissTapped:(__unused UIControl *)sender {
+    if (!self.hostRevealed || self.compact || self.edgeHidden ||
+        self.clientSurfaceFrozen) {
+        return;
+    }
+    self.lastInteraction = @"outside-tap-close-requested";
+    [self emitInteractionEvent:self.lastInteraction details:@{}];
+    if (self.closeRequestHandler != nil) {
+        // Consume subsequent outside taps while the close transaction owns
+        // the shell.  A terminal rollback will refresh interaction regions.
+        self.backgroundDismissControl.hidden = YES;
+        self.closeRequestHandler();
+    }
+}
+
+- (void)handleEdgeHiddenTap:(UITapGestureRecognizer *)gesture {
+    if (gesture.state != UIGestureRecognizerStateRecognized ||
+        !self.edgeHidden || self.clientSurfaceFrozen ||
+        self.restoreMinimizedRequestHandler == nil) {
+        return;
+    }
+    self.lastInteraction = @"edge-hidden-tap-restore-mini";
+    [self emitInteractionEvent:self.lastInteraction details:@{}];
+    self.restoreMinimizedRequestHandler();
+}
+
+- (void)handleEdgeHiddenDrag:(UIPanGestureRecognizer *)gesture {
+    if (!self.edgeHidden || self.edgeHiddenControl == nil ||
+        self.clientSurfaceFrozen) {
+        return;
+    }
+    if (gesture.state == UIGestureRecognizerStateBegan) {
+        self.edgeHiddenDragStartCenter = self.edgeHiddenControl.center;
+        self.edgeRestoreIntentLatched = NO;
+        self.lastInteraction = @"edge-hidden-inward-drag-began";
+        return;
+    }
+    CGPoint translation = [gesture translationInView:self.overlayWindow];
+    CGFloat inwardDistance = self.compactOnLeft
+        ? MAX(0.0, translation.x) : MAX(0.0, -translation.x);
+    if (gesture.state == UIGestureRecognizerStateChanged) {
+        self.edgeRestoreIntentLatched =
+            MFSmallWindowStickyIntentAfterCrossing(
+                self.edgeRestoreIntentLatched,
+                inwardDistance,
+                24.0
+            );
+        CGFloat visualDistance = MIN(inwardDistance, 32.0);
+        self.edgeHiddenControl.center = CGPointMake(
+            self.edgeHiddenDragStartCenter.x +
+                (self.compactOnLeft ? visualDistance : -visualDistance),
+            self.edgeHiddenDragStartCenter.y
+        );
+        return;
+    }
+    if (gesture.state != UIGestureRecognizerStateEnded &&
+        gesture.state != UIGestureRecognizerStateCancelled) {
+        return;
+    }
+    CGPoint velocity = [gesture velocityInView:self.overlayWindow];
+    CGFloat inwardVelocity = self.compactOnLeft ? velocity.x : -velocity.x;
+    BOOL committed = gesture.state == UIGestureRecognizerStateEnded &&
+        (self.edgeRestoreIntentLatched || inwardDistance >= 24.0 ||
+         inwardVelocity >= 180.0);
+    self.edgeRestoreIntentLatched = NO;
+    if (committed && self.restoreMinimizedRequestHandler != nil) {
+        // The callback is intentionally void and may be rejected by the
+        // generation/Registry gate.  Restore the only valid EdgeHidden
+        // geometry before yielding ownership so rejection cannot strand the
+        // capsule at an arbitrary inward drag position.
+        self.edgeHiddenControl.center = self.edgeHiddenDragStartCenter;
+        self.lastInteraction = @"edge-hidden-inward-drag-restore-mini";
+        [self emitInteractionEvent:self.lastInteraction
+                           details:@{
+            @"translation": NSStringFromCGPoint(translation),
+            @"velocity": NSStringFromCGPoint(velocity)
+        }];
+        self.restoreMinimizedRequestHandler();
+        return;
+    }
+    [UIView animateWithDuration:0.16 animations:^{
+        self.edgeHiddenControl.center = self.edgeHiddenDragStartCenter;
+    }];
+    self.lastInteraction = @"edge-hidden-inward-drag-cancelled";
+}
+
+- (CGPoint)compactCenterForLeft:(BOOL)left {
+    CGRect bounds = self.overlayWindow.bounds;
+    UIEdgeInsets safeInsets = self.overlayWindow.safeAreaInsets;
+    CGFloat halfWidth = self.shellView.bounds.size.width *
+        MFFlymeCompactScale * 0.5;
+    CGFloat halfHeight = self.shellView.bounds.size.height *
+        MFFlymeCompactScale * 0.5;
+    CGFloat leftX = CGRectGetMinX(bounds) + halfWidth + 10.0;
+    CGFloat rightX = CGRectGetMaxX(bounds) - halfWidth - 10.0;
+    CGFloat topY = CGRectGetMinY(bounds) + safeInsets.top + halfHeight + 12.0;
+    return CGPointMake(left ? leftX : MAX(leftX, rightX), topY);
+}
+
+- (void)handleSystemMiniGesture:
+            (MFSystemMiniGestureRecognizer *)gesture
+                     identity:(NSString *)identity
+                   generation:(NSUInteger)generation {
+    BOOL exactOwner = gesture == self.miniSystemGestureRecognizer &&
+        self.compact && !self.edgeHidden && !self.clientSurfaceFrozen &&
+        [identity isEqualToString:self.miniSystemTargetIdentity] &&
+        generation == self.miniSystemTargetGeneration &&
+        [gesture.latchedTargetIdentity isEqualToString:identity] &&
+        gesture.latchedTargetGeneration == generation;
+    if (!exactOwner || self.shellView == nil) {
+        return;
+    }
+
+    CGPoint translation = gesture.displayTranslation;
+    CGPoint velocity = gesture.displayVelocity;
+    if (gesture.state == UIGestureRecognizerStateBegan) {
+        self.compactDragStartCenter = self.shellView.center;
+        self.lastInteraction = @"mini-system-owner-began";
+        [self emitInteractionEvent:self.lastInteraction details:@{
+            @"targetIdentity": identity,
+            @"targetGeneration": @(generation),
+            @"latchedVisualFrame":
+                NSStringFromCGRect(gesture.latchedVisualFrame),
+            @"assertionActive": @(gesture.assertionActive)
+        }];
+        return;
+    }
+    if (gesture.state == UIGestureRecognizerStateChanged) {
+        self.shellView.center = CGPointMake(
+            self.compactDragStartCenter.x + translation.x,
+            self.compactDragStartCenter.y + MIN(0.0, translation.y * 0.28)
+        );
+        self.lastInteraction = @"mini-system-owner-changed";
+        return;
+    }
+    if (gesture.state == UIGestureRecognizerStateCancelled ||
+        gesture.state == UIGestureRecognizerStateFailed) {
+        CGPoint anchor = [self compactCenterForLeft:self.compactOnLeft];
+        self.compactCenter = anchor;
+        [UIView animateWithDuration:0.18 animations:^{
+            self.shellView.center = anchor;
+        }];
+        self.lastInteraction = @"mini-system-owner-cancelled";
+        [self emitInteractionEvent:self.lastInteraction details:@{
+            @"targetIdentity": identity,
+            @"targetGeneration": @(generation),
+            @"translation": NSStringFromCGPoint(translation)
+        }];
+        return;
+    }
+    if (gesture.state != UIGestureRecognizerStateEnded) {
+        return;
+    }
+
+    CGPoint releasedCenter = self.shellView.center;
+    MFSystemMiniGestureIntent intent = gesture.terminalIntent;
+    if (intent == MFSystemMiniGestureIntentRestoreLightweight) {
+        self.shellView.center = [self compactCenterForLeft:self.compactOnLeft];
+        self.lastInteraction = @"mini-single-tap-restore-lightweight";
+        [self emitInteractionEvent:self.lastInteraction details:@{
+            @"targetIdentity": identity,
+            @"targetGeneration": @(generation)
+        }];
+        if (self.restoreRequestHandler != nil) {
+            self.restoreRequestHandler();
+        }
+        return;
+    }
+    if (intent == MFSystemMiniGestureIntentClose) {
+        self.shellView.center = self.compactDragStartCenter;
+        self.lastInteraction = @"mini-up-close-keepalive-requested";
+        [self emitInteractionEvent:self.lastInteraction details:@{
+            @"releasedCenter": NSStringFromCGPoint(releasedCenter),
+            @"translation": NSStringFromCGPoint(translation),
+            @"velocity": NSStringFromCGPoint(velocity)
+        }];
+        if (self.closeRequestHandler != nil) {
+            self.closeRequestHandler();
+        }
+        return;
+    }
+
+    BOOL hideLeft = intent == MFSystemMiniGestureIntentHideLeft;
+    BOOL hideRight = intent == MFSystemMiniGestureIntentHideRight;
+    if ((hideLeft || hideRight) && self.hideAtEdgeRequestHandler != nil) {
+        self.compactOnLeft = hideLeft;
+        self.compactCenter = [self compactCenterForLeft:hideLeft];
+        // A void transaction callback may reject. Commit the only legal Mini
+        // anchor first so an unsuccessful EdgeHidden request cannot strand a
+        // freely-positioned pseudo state.
+        self.shellView.center = self.compactCenter;
+        self.lastInteraction = hideLeft
+            ? @"mini-drag-edge-hidden-left-requested"
+            : @"mini-drag-edge-hidden-right-requested";
+        [self emitInteractionEvent:self.lastInteraction details:@{
+            @"releasedCenter": NSStringFromCGPoint(releasedCenter),
+            @"restoreCenter": NSStringFromCGPoint(self.compactCenter),
+            @"targetGeneration": @(generation)
+        }];
+        self.hideAtEdgeRequestHandler();
+        return;
+    }
+
+    BOOL targetLeft = intent == MFSystemMiniGestureIntentSettleLeft
+        ? YES : (intent == MFSystemMiniGestureIntentSettleRight
+            ? NO : self.compactOnLeft);
+    CGPoint anchor = [self compactCenterForLeft:targetLeft];
+    self.compactOnLeft = targetLeft;
+    self.compactCenter = anchor;
+    [UIView animateWithDuration:0.18 animations:^{
+        self.shellView.center = anchor;
+    }];
+    self.lastInteraction = targetLeft
+        ? @"mini-settled-left" : @"mini-settled-right";
+    [self emitInteractionEvent:self.lastInteraction details:@{
+        @"releasedCenter": NSStringFromCGPoint(releasedCenter),
+        @"settledCenter": NSStringFromCGPoint(anchor),
+        @"velocity": NSStringFromCGPoint(velocity),
+        @"targetGeneration": @(generation)
+    }];
+}
+
+- (void)handleTopDrag:(UIPanGestureRecognizer *)gesture {
+    if (self.shellView == nil || self.compact ||
+        self.edgeHidden || self.clientSurfaceFrozen) {
+        return;
+    }
+    if (gesture.state == UIGestureRecognizerStateBegan) {
+        self.dragStartCenter = self.shellView.center;
+        self.lastInteraction = @"lightweight-top-drag-began";
+        [self emitInteractionEvent:self.lastInteraction
+                           details:@{
+            @"shellFrame": NSStringFromCGRect(self.shellView.frame)
+        }];
+        return;
+    }
+    CGPoint translation = [gesture translationInView:self.overlayWindow];
+    if (gesture.state == UIGestureRecognizerStateChanged) {
+        self.shellView.center = CGPointMake(self.dragStartCenter.x + translation.x,
+                                            self.dragStartCenter.y + translation.y);
+        [self updateInteractionRegions];
+        return;
+    }
+    if (gesture.state != UIGestureRecognizerStateEnded &&
+        gesture.state != UIGestureRecognizerStateCancelled) {
+        return;
+    }
+    if (gesture.state == UIGestureRecognizerStateCancelled) {
+        [UIView animateWithDuration:0.18 animations:^{
+            self.shellView.center = self.normalCenter;
+        }];
+        self.lastInteraction = @"lightweight-top-drag-cancelled";
+        [self updateInteractionRegions];
+        [self emitInteractionEvent:self.lastInteraction details:@{}];
+        return;
+    }
+    CGPoint clamped = [self clampedCenter:self.shellView.center
+                                     scale:self.currentScale];
+    [UIView animateWithDuration:0.18 animations:^{
+        self.shellView.center = clamped;
+    }];
+    self.normalCenter = clamped;
+    self.lastInteraction = @"lightweight-top-drag-moved";
+    [self updateInteractionRegions];
+    [self emitInteractionEvent:@"lightweight-top-drag-ended"
+                       details:@{
+        @"translation": NSStringFromCGPoint(translation),
+        @"shellFrame": NSStringFromCGRect(self.shellView.frame)
+    }];
+    [self persistGeometry];
+}
+
+- (void)handleBottomCornerResize:(UIPanGestureRecognizer *)gesture {
+    if (self.shellView == nil || self.compact || self.edgeHidden ||
+        self.clientSurfaceFrozen) {
+        return;
+    }
+    BOOL fromLeft = gesture == self.bottomLeftResizeGesture;
+    CGPoint translation = [gesture translationInView:self.overlayWindow];
+    CGSize shellSize = self.shellView.bounds.size;
+    if (gesture.state == UIGestureRecognizerStateBegan) {
+        self.resizeStartScale = self.currentScale;
+        self.resizeStartCenter = self.shellView.center;
+        CGFloat halfWidth = shellSize.width * self.currentScale * 0.5;
+        CGFloat halfHeight = shellSize.height * self.currentScale * 0.5;
+        self.resizeAnchor = CGPointMake(
+            self.shellView.center.x + (fromLeft ? halfWidth : -halfWidth),
+            self.shellView.center.y - halfHeight
+        );
+        self.lastInteraction = fromLeft
+            ? @"lightweight-bottom-left-resize-began"
+            : @"lightweight-bottom-right-resize-began";
+        [self emitInteractionEvent:self.lastInteraction details:@{
+            @"startScale": @(self.currentScale),
+            @"anchor": NSStringFromCGPoint(self.resizeAnchor)
+        }];
+        return;
+    }
+    if (gesture.state == UIGestureRecognizerStateChanged) {
+        CGRect bounds = self.overlayWindow.bounds;
+        UIEdgeInsets safeInsets = self.overlayWindow.safeAreaInsets;
+        CGFloat widthFit = (bounds.size.width - 16.0) / shellSize.width;
+        CGFloat heightFit = (bounds.size.height - safeInsets.top -
+            safeInsets.bottom - 16.0) / shellSize.height;
+        CGFloat maximumScale = MAX(MFFlymeMinimumScale,
+            MIN(MFFlymeMaximumScale, MIN(widthFit, heightFit)));
+        CGFloat scale = (CGFloat)MFSmallWindowScaleForDiagonalResize(
+            fromLeft,
+            (MFSmallWindowInteractionPoint){translation.x, translation.y},
+            shellSize.width,
+            shellSize.height,
+            self.resizeStartScale,
+            MFFlymeMinimumScale,
+            maximumScale
+        );
+        CGFloat halfWidth = shellSize.width * scale * 0.5;
+        CGFloat halfHeight = shellSize.height * scale * 0.5;
+        self.currentScale = scale;
+        self.shellView.center = CGPointMake(
+            self.resizeAnchor.x + (fromLeft ? -halfWidth : halfWidth),
+            self.resizeAnchor.y + halfHeight
+        );
+        self.shellView.transform = CGAffineTransformMakeScale(scale, scale);
+        [self updateInteractionRegions];
+        return;
+    }
+    if (gesture.state != UIGestureRecognizerStateEnded &&
+        gesture.state != UIGestureRecognizerStateCancelled) {
+        return;
+    }
+    if (gesture.state == UIGestureRecognizerStateCancelled) {
+        self.currentScale = self.resizeStartScale;
+        self.shellView.center = self.resizeStartCenter;
+        self.shellView.transform = CGAffineTransformMakeScale(
+            self.resizeStartScale,
+            self.resizeStartScale
+        );
+        self.lastInteraction = @"lightweight-corner-resize-cancelled";
+    } else {
+        CGPoint clamped = [self clampedCenter:self.shellView.center
+                                         scale:self.currentScale];
+        self.shellView.center = clamped;
+        self.normalCenter = clamped;
+        self.lastInteraction = fromLeft
+            ? @"lightweight-bottom-left-resize-ended"
+            : @"lightweight-bottom-right-resize-ended";
+        [self persistGeometry];
+    }
+    [self updateInteractionRegions];
+    [self emitInteractionEvent:self.lastInteraction details:@{
+        @"translation": NSStringFromCGPoint(translation),
+        @"scale": @(self.currentScale),
+        @"shellFrame": NSStringFromCGRect(self.shellView.frame)
+    }];
+}
+
+- (void)handleBottomActionDrag:(UIPanGestureRecognizer *)gesture {
+    if (self.shellView == nil) {
+        return;
+    }
+    CGPoint translation = [gesture translationInView:self.overlayWindow];
+    if (gesture.state == UIGestureRecognizerStateBegan) {
+        self.bottomThresholdState = MFFlymeBottomThresholdStateNone;
+        [self.bottomThresholdFeedback prepare];
+        self.lastInteraction = @"lightweight-bottom-transition-began";
+        [self emitInteractionEvent:self.lastInteraction
+                           details:@{
+            @"regionFrame": NSStringFromCGRect(
+                self.bottomInteractionView.frame
+            ),
+            @"startScale": @(self.currentScale)
+        }];
+        return;
+    }
+    if (gesture.state == UIGestureRecognizerStateChanged) {
+        [self updateBottomThresholdForTranslation:translation];
+        CGFloat fullscreenProgress = MFClamp(translation.y / 64.0, 0.0, 1.0);
+        CGFloat miniProgress = MFClamp(-translation.y / 64.0, 0.0, 1.0);
+        CGFloat committedProgress = MFFlymeLightweightTransitionThreshold /
+            64.0;
+        if (self.bottomThresholdState ==
+                MFFlymeBottomThresholdStateFullscreen) {
+            fullscreenProgress = MAX(fullscreenProgress, committedProgress);
+        } else if (self.bottomThresholdState ==
+                MFFlymeBottomThresholdStateMini) {
+            miniProgress = MAX(miniProgress, committedProgress);
+        }
+        CGFloat previewScale = self.currentScale *
+            (1.0 + fullscreenProgress * 0.05 - miniProgress * 0.04);
+        self.shellView.transform = CGAffineTransformMakeScale(previewScale,
+                                                             previewScale);
+        return;
+    }
+    if (gesture.state != UIGestureRecognizerStateEnded &&
+        gesture.state != UIGestureRecognizerStateCancelled) {
+        return;
+    }
+    CGPoint velocity = [gesture velocityInView:self.overlayWindow];
+    if (gesture.state == UIGestureRecognizerStateEnded) {
+        [self updateBottomThresholdForTranslation:translation];
+    }
+    MFSmallWindowBottomAction action = gesture.state ==
+        UIGestureRecognizerStateEnded
+        ? (MFSmallWindowBottomAction)self.bottomThresholdState
+        : MFSmallWindowBottomActionNone;
+    BOOL intentLatched = action != MFSmallWindowBottomActionNone;
+    self.bottomThresholdState = MFFlymeBottomThresholdStateNone;
+    NSString *actionName = action == MFSmallWindowBottomActionFullscreen ?
+        @"fullscreen" : (action == MFSmallWindowBottomActionMini ?
+        @"mini" : @"none");
+    [self emitInteractionEvent:@"bottom-action-released"
+                       details:@{
+        @"action": actionName,
+        @"intentLatched": @(intentLatched),
+        @"translation": NSStringFromCGPoint(translation),
+        @"velocity": NSStringFromCGPoint(velocity)
+    }];
+    if (action == MFSmallWindowBottomActionFullscreen &&
+        self.fullscreenRequestHandler != nil) {
+        self.shellView.transform = CGAffineTransformMakeScale(self.currentScale,
+                                                              self.currentScale);
+        self.shellView.alpha = 1.0;
+        self.lastInteraction = @"bottom-down-fullscreen-requested";
+        self.fullscreenRequestHandler();
+        return;
+    }
+    if (action == MFSmallWindowBottomActionMini &&
+        self.minimizeRequestHandler != nil) {
+        self.shellView.transform = CGAffineTransformMakeScale(self.currentScale,
+                                                              self.currentScale);
+        self.shellView.alpha = 1.0;
+        CGPoint releaseLocation = [gesture locationInView:self.overlayWindow];
+        self.pendingCompactOnLeft = releaseLocation.x <
+            CGRectGetMidX(self.overlayWindow.bounds);
+        self.pendingCompactSideValid = YES;
+        self.lastInteraction = self.pendingCompactOnLeft
+            ? @"lightweight-bottom-up-mini-left-requested"
+            : @"lightweight-bottom-up-mini-right-requested";
+        [self emitInteractionEvent:self.lastInteraction details:@{
+            @"releaseLocation": NSStringFromCGPoint(releaseLocation)
+        }];
+        self.minimizeRequestHandler();
+        return;
+    }
+    [UIView animateWithDuration:0.16 animations:^{
+        self.shellView.transform = CGAffineTransformMakeScale(self.currentScale,
+                                                              self.currentScale);
+        self.shellView.alpha = 1.0;
+    }];
+    self.lastInteraction = @"bottom-action-cancelled";
+    [self updateInteractionRegions];
+}
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
+    if (gestureRecognizer == self.topDragGesture) {
+        return !self.compact && !self.edgeHidden &&
+            !self.clientSurfaceFrozen;
+    }
+    if (gestureRecognizer == self.edgeHiddenPanGesture) {
+        return self.edgeHidden && !self.clientSurfaceFrozen;
+    }
+    if (self.compact || self.edgeHidden) {
+        return NO;
+    }
+    if (gestureRecognizer == self.bottomLeftResizeGesture ||
+        gestureRecognizer == self.bottomRightResizeGesture) {
+        // UIPanGestureRecognizer already owns the movement hysteresis. An
+        // additional instantaneous speed gate made deliberate slow diagonal
+        // resizing impossible.
+        return YES;
+    }
+    if (gestureRecognizer == self.bottomActionGesture) {
+        // Direction and threshold are decided from the full sticky gesture
+        // trajectory. Do not reject a slow white-bar drag from its first
+        // velocity sample.
+        return YES;
+    }
+    return YES;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+        shouldReceiveTouch:(UITouch *)touch {
+    if (gestureRecognizer == self.edgeHiddenPanGesture ||
+        gestureRecognizer == self.edgeHiddenTapGesture) {
+        return self.edgeHidden && !self.clientSurfaceFrozen;
+    }
+    if (self.shellView == nil || !self.hostRevealed ||
+        self.compact || self.edgeHidden || self.clientSurfaceFrozen) {
+        return NO;
+    }
+    CGPoint location = [touch locationInView:self.overlayWindow];
+    if (gestureRecognizer == self.topDragGesture) {
+        return CGRectContainsPoint(self.topInteractionView.frame, location);
+    }
+    if (gestureRecognizer == self.bottomActionGesture) {
+        return CGRectContainsPoint(self.bottomInteractionView.frame, location);
+    }
+    if (gestureRecognizer == self.bottomLeftResizeGesture) {
+        return CGRectContainsPoint(
+            self.bottomLeftResizeInteractionView.frame,
+            location
+        );
+    }
+    if (gestureRecognizer == self.bottomRightResizeGesture) {
+        return CGRectContainsPoint(
+            self.bottomRightResizeInteractionView.frame,
+            location
+        );
+    }
+    return NO;
+}
+
+- (BOOL)gestureRecognizer:(__unused UIGestureRecognizer *)gestureRecognizer
+        shouldRecognizeSimultaneouslyWithGestureRecognizer:
+            (__unused UIGestureRecognizer *)otherGestureRecognizer {
+    return NO;
+}
+
+- (NSDictionary<NSString *, id> *)surfaceBindingSnapshotForSession:
+        (id<MFHostedSceneSession>)session {
+    if (![NSThread isMainThread]) {
+        return @{
+            @"available": @NO,
+            @"evaluatedOnMainThread": @NO,
+            @"structuralBindingValid": @NO,
+            @"clientSurfaceEvidenceAvailable": @NO,
+            @"clientSurfaceLive": @NO,
+            @"prioritizedPresenterEvidenceAvailable": @NO,
+            @"prioritizedPresenterMatches": @NO,
+            @"degradedEvidence": @YES,
+            @"liveSurfaceBindingValid": @NO,
+            @"failureReasons": @[@"off-main-thread-evaluation-refused"]
+        };
+    }
+
+    id expectedPresenter = nil;
+    if ([session respondsToSelector:@selector(scenePresenterObject)]) {
+        expectedPresenter = session.scenePresenterObject;
+    }
+    UIView *expectedHost = session == nil ? nil : session.hostView;
+    BOOL presentationViewABIAvailable = NO;
+    BOOL presentationViewReadSucceeded = NO;
+    NSString *presentationViewExceptionName = @"";
+    NSString *presentationViewExceptionReason = @"";
+    UIView *presenterPresentationView = MFShellReadPresentationView(
+        expectedPresenter,
+        &presentationViewABIAvailable,
+        &presentationViewReadSucceeded,
+        &presentationViewExceptionName,
+        &presentationViewExceptionReason
+    );
+
+    UIView *shellHost = self.hostView;
+    UIWindow *overlayWindow = self.overlayWindow;
+    UIView *expectedSuperview = self.contentCardView;
+    UIWindow *hostWindow = shellHost.window;
+    UIView *hostSuperview = shellHost.superview;
+    CGRect hostFrameInWindow = CGRectNull;
+    BOOL hostVisibleGeometry = MFShellViewHasVisibleGeometry(
+        shellHost,
+        overlayWindow,
+        &hostFrameInWindow
+    );
+    CALayer *hostLayer = shellHost.layer;
+    CALayer *hostPresentationLayer = hostLayer.presentationLayer;
+    BOOL hostLayerVisible = hostLayer != nil && !hostLayer.hidden &&
+        hostLayer.opacity > 0.01 && !CGRectIsEmpty(hostLayer.bounds) &&
+        !CGRectIsNull(hostLayer.bounds) &&
+        !CGRectIsInfinite(hostLayer.bounds);
+    BOOL expectedHostMatchesPresentationView = expectedHost != nil &&
+        expectedHost == presenterPresentationView;
+    BOOL shellHostMatchesExpectedHost = shellHost != nil &&
+        shellHost == expectedHost;
+    BOOL hostAttachedToShell = shellHost != nil &&
+        hostSuperview == expectedSuperview &&
+        expectedSuperview.superview == self.shellView;
+    BOOL hostWindowMatchesOverlay = hostWindow != nil &&
+        hostWindow == overlayWindow;
+    BOOL overlaySceneMatchesHostScene = overlayWindow != nil &&
+        hostWindow.windowScene != nil &&
+        hostWindow.windowScene == overlayWindow.windowScene;
+    BOOL sessionPhaseReady = session != nil &&
+        session.phase == MFHostedSceneSessionPhaseReady;
+    BOOL structuralBindingValid = sessionPhaseReady &&
+        expectedPresenter != nil && presentationViewABIAvailable &&
+        presentationViewReadSucceeded &&
+        expectedHostMatchesPresentationView &&
+        shellHostMatchesExpectedHost && hostAttachedToShell &&
+        hostWindowMatchesOverlay && overlaySceneMatchesHostScene &&
+        hostVisibleGeometry && hostLayerVisible;
+
+    NSDictionary<NSString *, id> *clientSurfaceEvidence =
+        MFShellClientSurfaceEvidence(shellHost);
+    BOOL clientSurfaceEvidenceAvailable =
+        [clientSurfaceEvidence[@"available"] boolValue];
+    BOOL clientSurfaceLive = structuralBindingValid &&
+        [clientSurfaceEvidence[@"live"] boolValue];
+
+    // UIKit exposes the expected presenter's presentationView contract, but
+    // it does not expose a safe, verified read-only API that says which
+    // presenter the Workspace currently prioritizes.  Record that gap rather
+    // than inferring priority from Scene foreground state or layerCount.
+    BOOL prioritizedPresenterEvidenceAvailable = NO;
+    BOOL prioritizedPresenterMatches = NO;
+    BOOL degradedEvidence = !prioritizedPresenterEvidenceAvailable;
+    BOOL liveSurfaceBindingValid = structuralBindingValid &&
+        clientSurfaceEvidenceAvailable && clientSurfaceLive &&
+        (!prioritizedPresenterEvidenceAvailable ||
+         prioritizedPresenterMatches);
+
+    NSMutableArray<NSString *> *failureReasons = [NSMutableArray array];
+    if (session == nil) {
+        [failureReasons addObject:@"session-unavailable"];
+    } else if (!sessionPhaseReady) {
+        [failureReasons addObject:@"session-phase-not-ready"];
+    }
+    if (expectedPresenter == nil) {
+        [failureReasons addObject:@"expected-presenter-unavailable"];
+    }
+    if (!presentationViewABIAvailable) {
+        [failureReasons addObject:@"presentation-view-getter-abi-unavailable"];
+    } else if (!presentationViewReadSucceeded) {
+        [failureReasons addObject:@"presentation-view-read-failed"];
+    }
+    if (!expectedHostMatchesPresentationView) {
+        [failureReasons addObject:@"presenter-presentation-view-mismatch"];
+    }
+    if (!shellHostMatchesExpectedHost) {
+        [failureReasons addObject:@"shell-host-mismatch"];
+    }
+    if (!hostAttachedToShell) {
+        [failureReasons addObject:@"host-detached-from-shell"];
+    }
+    if (!hostWindowMatchesOverlay) {
+        [failureReasons addObject:@"host-window-mismatch"];
+    }
+    if (!overlaySceneMatchesHostScene) {
+        [failureReasons addObject:@"host-window-scene-mismatch"];
+    }
+    if (!hostVisibleGeometry) {
+        [failureReasons addObject:@"host-visible-geometry-unavailable"];
+    }
+    if (!hostLayerVisible) {
+        [failureReasons addObject:@"host-layer-not-visible"];
+    }
+    if (!clientSurfaceEvidenceAvailable) {
+        [failureReasons addObject:@"client-surface-evidence-unavailable"];
+    } else if (!clientSurfaceLive) {
+        [failureReasons addObject:@"client-surface-not-live"];
+    }
+
+    NSDictionary<NSString *, id> *sessionDiagnostics = @{};
+    if ([session respondsToSelector:@selector(diagnosticSnapshot)] &&
+        [session.diagnosticSnapshot isKindOfClass:NSDictionary.class]) {
+        sessionDiagnostics = session.diagnosticSnapshot;
+    }
+    return @{
+        @"available": @(session != nil && overlayWindow != nil &&
+            shellHost != nil),
+        @"evaluatedOnMainThread": @YES,
+        @"sessionIdentifier": session.sessionIdentifier ?: @"",
+        @"sessionPhase": session == nil ? @(-1) : @(session.phase),
+        @"sessionPhaseReady": @(sessionPhaseReady),
+        @"expectedPresenterClass": expectedPresenter == nil ? @"" :
+            NSStringFromClass([expectedPresenter class]),
+        @"expectedPresenterToken": MFShellObjectToken(expectedPresenter),
+        @"expectedHostToken": MFShellObjectToken(expectedHost),
+        @"presenterPresentationViewToken":
+            MFShellObjectToken(presenterPresentationView),
+        @"shellHostToken": MFShellObjectToken(shellHost),
+        @"expectedWindowToken": MFShellObjectToken(overlayWindow),
+        @"hostWindowToken": MFShellObjectToken(hostWindow),
+        @"expectedSuperviewToken": MFShellObjectToken(expectedSuperview),
+        @"hostSuperviewToken": MFShellObjectToken(hostSuperview),
+        @"shellToken": MFShellObjectToken(self.shellView),
+        @"presentationViewGetterABIAvailable":
+            @(presentationViewABIAvailable),
+        @"presentationViewReadSucceeded":
+            @(presentationViewReadSucceeded),
+        @"presentationViewReadExceptionName":
+            presentationViewExceptionName ?: @"",
+        @"presentationViewReadExceptionReason":
+            presentationViewExceptionReason ?: @"",
+        @"expectedHostMatchesPresentationView":
+            @(expectedHostMatchesPresentationView),
+        @"shellHostMatchesExpectedHost": @(shellHostMatchesExpectedHost),
+        @"hostAttachedToShell": @(hostAttachedToShell),
+        @"hostWindowMatchesOverlay": @(hostWindowMatchesOverlay),
+        @"hostWindowSceneMatchesOverlay": @(overlaySceneMatchesHostScene),
+        @"hostVisibleGeometry": @(hostVisibleGeometry),
+        @"hostFrame": shellHost == nil ? @"" :
+            NSStringFromCGRect(shellHost.frame),
+        @"hostBounds": shellHost == nil ? @"" :
+            NSStringFromCGRect(shellHost.bounds),
+        @"hostFrameInOverlayWindow": CGRectIsNull(hostFrameInWindow) ? @"" :
+            NSStringFromCGRect(hostFrameInWindow),
+        @"hostHidden": @(shellHost == nil ? YES : shellHost.hidden),
+        @"hostAlpha": @(shellHost == nil ? -1.0 : shellHost.alpha),
+        @"hostLayerVisible": @(hostLayerVisible),
+        @"hostLayerToken": MFShellObjectToken(hostLayer),
+        @"hostLayerClass": hostLayer == nil ? @"" :
+            NSStringFromClass(hostLayer.class),
+        @"hostLayerSublayerCount": @(hostLayer.sublayers.count),
+        @"hostLayerContentsAvailable": @(hostLayer.contents != nil),
+        @"hostPresentationLayerToken":
+            MFShellObjectToken(hostPresentationLayer),
+        @"hostPresentationLayerAvailable": @(hostPresentationLayer != nil),
+        @"hostPresentationLayerFrame": hostPresentationLayer == nil ? @"" :
+            NSStringFromCGRect(hostPresentationLayer.frame),
+        @"hostPresentationLayerOpacity": hostPresentationLayer == nil ?
+            @(-1) : @(hostPresentationLayer.opacity),
+        @"hostLayerTree": hostLayer == nil ? @{} :
+            MFShellLayerSnapshot(hostLayer, 3),
+        @"clientSurfaceEvidence": clientSurfaceEvidence,
+        @"structuralBindingValid": @(structuralBindingValid),
+        @"clientSurfaceEvidenceAvailable":
+            @(clientSurfaceEvidenceAvailable),
+        @"clientSurfaceLive": @(clientSurfaceLive),
+        @"prioritizedPresenterEvidenceAvailable":
+            @(prioritizedPresenterEvidenceAvailable),
+        @"prioritizedPresenterMatches": @(prioritizedPresenterMatches),
+        @"degradedEvidence": @(degradedEvidence),
+        @"liveSurfaceBindingValid": @(liveSurfaceBindingValid),
+        @"failureReasons": [failureReasons copy],
+        @"sessionSceneToken": sessionDiagnostics[@"sceneToken"] ?: @"",
+        @"sessionHandleToken": sessionDiagnostics[@"handleToken"] ?: @""
+    };
+}
+
+- (BOOL)hasLiveSurfaceBindingForSession:
+            (id<MFHostedSceneSession>)session
+                              diagnostics:
+            (NSDictionary<NSString *, id> * _Nullable * _Nullable)diagnostics {
+    NSDictionary<NSString *, id> *snapshot =
+        [self surfaceBindingSnapshotForSession:session];
+    if (diagnostics != NULL) {
+        *diagnostics = snapshot;
+    }
+    return [snapshot[@"liveSurfaceBindingValid"] boolValue];
 }
 
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot {
     UIWindowScene *windowScene = self.overlayWindow.windowScene ?:
         MFMainSpringBoardWindowScene();
+    UIView *hostView = self.hostView;
+    MFFlymeWindowPresentationMode mode = self.presentationMode;
+    MFFlymeWindowInputContract contract = self.inputContract;
     if (windowScene == nil) {
         return @{
             @"available": @NO,
+            @"presentationMode": MFFlymePresentationModeName(mode),
+            @"presentationModeValue": @(mode),
+            @"inputContract": MFFlymeInputContractName(contract),
+            @"inputContractValue": @(contract),
             @"sceneWindowCountBeforeAttach": @(self.sceneWindowCountBeforeAttach)
         };
     }
-
-    UIViewController *rootController = self.overlayWindow.rootViewController;
-    UIView *hostView = self.contentCardView.subviews.firstObject;
-    CGRect statusBarFrame = windowScene.statusBarManager == nil ? CGRectZero :
-        windowScene.statusBarManager.statusBarFrame;
+    NSDictionary<NSString *, id> *miniSystemInput =
+        self.miniSystemGestureRecognizer == nil ? @{} :
+        [self.miniSystemGestureRecognizer diagnosticSnapshot];
+    BOOL miniSystemOwnerArmed =
+        self.miniSystemGestureRecognizer != nil &&
+        [self.miniSystemGestureRecognizer
+            isArmedForTargetIdentity:self.miniSystemTargetIdentity ?: @""
+                           generation:self.miniSystemTargetGeneration];
+    BOOL hostInteractionEnabled = hostView != nil &&
+        hostView.userInteractionEnabled;
+    BOOL inputContractSatisfied = self.inputContractSatisfied;
     return @{
         @"available": @YES,
         @"sceneClass": NSStringFromClass(windowScene.class),
         @"sceneBounds": NSStringFromCGRect(windowScene.coordinateSpace.bounds),
-        @"screenBounds": NSStringFromCGRect(UIScreen.mainScreen.bounds),
-        @"statusBarFrame": NSStringFromCGRect(statusBarFrame),
         @"sceneWindowCountBeforeAttach": @(self.sceneWindowCountBeforeAttach),
         @"sceneWindowCount": @(windowScene.windows.count),
-        @"windows": MFWindowSummaries(windowScene),
         @"overlayAttached": @(self.overlayWindow != nil),
-        @"overlayClass": self.overlayWindow == nil ? @"" :
-            NSStringFromClass(self.overlayWindow.class),
-        @"overlayFrame": self.overlayWindow == nil ? @"" :
-            NSStringFromCGRect(self.overlayWindow.frame),
-        @"overlayBounds": self.overlayWindow == nil ? @"" :
-            NSStringFromCGRect(self.overlayWindow.bounds),
-        @"overlayLevel": @(self.overlayWindow == nil ? 0.0 :
-            self.overlayWindow.windowLevel),
+        @"overlayToken": MFShellObjectToken(self.overlayWindow),
         @"overlayHidden": @(self.overlayWindow == nil ? YES :
             self.overlayWindow.hidden),
-        @"overlayKey": @(self.overlayWindow == nil ? NO :
-            self.overlayWindow.isKeyWindow),
-        @"rootViewFrame": rootController == nil ? @"" :
-            NSStringFromCGRect(rootController.view.frame),
-        @"rootSafeAreaInsets": rootController == nil ? @"" :
-            NSStringFromUIEdgeInsets(rootController.view.safeAreaInsets),
+        @"overlayFrame": self.overlayWindow == nil ? @"" :
+            NSStringFromCGRect(self.overlayWindow.frame),
+        @"overlayLevel": @(self.overlayWindow.windowLevel),
+        @"overlayKey": @(self.overlayWindow.isKeyWindow),
+        @"presentationMode": MFFlymePresentationModeName(mode),
+        @"presentationModeValue": @(mode),
+        @"inputContract": MFFlymeInputContractName(contract),
+        @"inputContractValue": @(contract),
+        @"inputContractSatisfied": @(inputContractSatisfied),
+        @"outsideTouchPassthrough": @(
+            self.backgroundDismissControl.hidden
+        ),
+        @"outsideTapClosesLightweight": @YES,
+        @"interactionModel": @"flyme-main-window/top-edge-move/bottom-corner-proportional-resize/white-indicator-up-mini-left-or-right/down-fullscreen/mini-system-global-single-owner/single-tap-main/cross-midline-switch-side/outward-edge-hide/up-close-keepalive/edge-capsule-restore-mini",
+        @"lastInteraction": self.lastInteraction ?: @"",
         @"shellFrame": self.shellView == nil ? @"" :
             NSStringFromCGRect(self.shellView.frame),
-        @"shellAlpha": @(self.shellView == nil ? 0.0 : self.shellView.alpha),
+        @"shellCenter": self.shellView == nil ? @"" :
+            NSStringFromCGPoint(self.shellView.center),
+        @"presentationScale": @(self.currentScale),
+        @"effectivePresentationScale": @(
+            (self.compact || self.edgeHidden)
+                ? MFFlymeCompactScale : self.currentScale),
+        @"lightweightMinimumScale": @(MFFlymeMinimumScale),
+        @"miniScale": @(MFFlymeCompactScale),
+        @"lightweightMiniScaleGap": @(
+            MFFlymeMinimumScale - MFFlymeCompactScale),
+        @"geometryStorageScope": @"per-bundle",
+        @"geometryBundleIdentifier": self.geometryBundleIdentifier ?: @"",
+        @"edgeHidden": @(self.edgeHidden),
+        @"compact": @(self.compact),
+        @"visibleGestureChrome": @(
+            self.bottomIndicatorView != nil &&
+            !self.bottomIndicatorView.hidden
+        ),
+        @"bottomIndicatorVisible": @(
+            self.bottomIndicatorView != nil &&
+            !self.bottomIndicatorView.hidden
+        ),
+        @"bottomIndicatorFrame": self.bottomIndicatorView == nil ? @"" :
+            NSStringFromCGRect(self.bottomIndicatorView.frame),
+        @"edgeHiddenUsesIndependentControl": @YES,
+        @"edgeHiddenControlVisible": @(
+            self.edgeHiddenControl != nil &&
+            !self.edgeHiddenControl.hidden
+        ),
+        @"edgeHiddenControlFrame": self.edgeHiddenControl == nil ? @"" :
+            NSStringFromCGRect(self.edgeHiddenControl.frame),
+        @"edgeHiddenCapsuleAlpha": self.edgeHiddenCapsuleView == nil ?
+            @(-1.0) : @(CGColorGetAlpha(
+                self.edgeHiddenCapsuleView.backgroundColor.CGColor
+            )),
+        @"lightweightTopMoveEnabled": @(!self.compact &&
+            !self.edgeHidden && !self.clientSurfaceFrozen),
+        @"lightweightCornerResizeEnabled": @(!self.compact &&
+            !self.edgeHidden && !self.clientSurfaceFrozen),
+        @"miniUsesIndependentInputWindow": @NO,
+        @"miniInputWindowAttached": @NO,
+        @"miniInputWindowVisible": @NO,
+        @"miniInputWindowLevel": @0,
+        @"miniInputWindowKey": @NO,
+        @"miniInputWindowAboveVisualShell": @NO,
+        @"miniShieldVisible": @NO,
+        @"miniShieldInteractive": @NO,
+        @"miniShieldTopmost": @NO,
+        @"miniShieldOwnsCenterHit": @NO,
+        @"miniShieldFrame": @"",
+        @"miniUsesSystemGlobalInputOwner": @YES,
+        @"miniSystemInputOwnerArmed": @(miniSystemOwnerArmed),
+        @"miniSystemTargetIdentity":
+            self.miniSystemTargetIdentity ?: @"",
+        @"miniSystemTargetGeneration":
+            @(self.miniSystemTargetGeneration),
+        @"miniSystemVisualFrame": NSStringFromCGRect(
+            [self currentMiniVisualFrame]),
+        @"miniSystemRegistration":
+            self.miniSystemRegistrationDetails ?: @{},
+        @"miniSystemRecognizer": miniSystemInput,
+        @"miniContentInteractionBlocked": @(
+            contract == MFFlymeWindowInputContractMiniShield &&
+            inputContractSatisfied),
+        @"miniDockSide": self.compactOnLeft ? @"left" : @"right",
+        @"hostRevealed": @(self.hostRevealed),
+        @"clientSurfaceFrozen": @(self.clientSurfaceFrozen),
+        @"frozenSnapshotAttached": @(self.frozenSnapshotView.superview != nil),
+        @"defersInitialRevealUntilClientLayer": @(
+            self.defersInitialRevealUntilClientLayer
+        ),
+        @"topInteractionFrame": self.topInteractionView == nil ? @"" :
+            NSStringFromCGRect(self.topInteractionView.frame),
+        @"bottomInteractionFrame": self.bottomInteractionView == nil ? @"" :
+            NSStringFromCGRect(self.bottomInteractionView.frame),
+        @"bottomLeftResizeInteractionFrame":
+            self.bottomLeftResizeInteractionView == nil ? @"" :
+            NSStringFromCGRect(self.bottomLeftResizeInteractionView.frame),
+        @"bottomRightResizeInteractionFrame":
+            self.bottomRightResizeInteractionView == nil ? @"" :
+            NSStringFromCGRect(self.bottomRightResizeInteractionView.frame),
         @"contentCardFrame": self.contentCardView == nil ? @"" :
             NSStringFromCGRect(self.contentCardView.frame),
         @"hostClass": hostView == nil ? @"" : NSStringFromClass(hostView.class),
@@ -299,7 +2709,16 @@ static NSArray<NSString *> *MFSubviewClassNames(UIView *view) {
         @"hostBounds": hostView == nil ? @"" : NSStringFromCGRect(hostView.bounds),
         @"hostWindowAttached": @(hostView.window != nil),
         @"hostTransform": hostView == nil ? @"" :
-            NSStringFromCGAffineTransform(hostView.transform)
+            NSStringFromCGAffineTransform(hostView.transform),
+        @"hostAlpha": @(hostView == nil ? -1.0 : hostView.alpha),
+        @"hostHidden": @(hostView == nil ? YES : hostView.hidden),
+        @"hostUserInteractionEnabled": @(hostInteractionEnabled),
+        @"hostLayerTree": hostView == nil ? @{} :
+            MFShellLayerSnapshot(hostView.layer, 2),
+        @"contentCardLayerTree": self.contentCardView == nil ? @{} :
+            MFShellLayerSnapshot(self.contentCardView.layer, 1),
+        @"shellLayerTree": self.shellView == nil ? @{} :
+            MFShellLayerSnapshot(self.shellView.layer, 1)
     };
 }
 

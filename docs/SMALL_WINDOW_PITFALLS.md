@@ -1,7 +1,7 @@
 # MeiFlow 真 App 小窗踩坑记录与永久护栏
 
-更新时间：2026-08-07
-适用基线：0.7.49 / iOS 17.1.1 / arm64e / Relaxin RootHide
+更新时间：2026-08-09
+适用基线：0.8.3 / schema 68 / iOS 17.1.1 / arm64e / Relaxin RootHide
 
 本文把历史实验中的错误假设、真机证据和永久护栏集中记录。它不是“失败版本列表”，而是后续
 修改私有 Scene 合同时必须逐项检查的回归清单。历史 selector 只描述对应系统版本，不构成可调用承诺。
@@ -17,6 +17,59 @@
 | E4 | 打开、交互、关闭、异常和重复测试 | 当前版本功能可进入稳定链 | 仍需按iOS/App版本做adapter回归 |
 
 任何Scene写入至少需要E2闭合其owner合同；会触发SpringBoard的路径必须从E3最小实验开始。
+
+### 0.7.54 通用 App 架构新增永久护栏
+
+1. **微信 Owner 链不等于系统通用启动链。** 删除 bundle ID 校验只能扩大风险，不能证明其他 App 能正确
+   冷启动、热恢复或保留 Scene。先用正常点击 App 的只读轨迹提取公共阶段，再讨论 adapter。
+2. **TrollOpen 是次级证据，不是原生基线。** 它的 LaunchImage/snapshot、presenter、resume 和 full handoff
+   可帮助解释机制，但其中控制器状态也可能是兼容层。MeiFlow 不复制、不链接、不要求它运行。
+3. **观察启动不能再次 Hook 启动写链。** 0.7.11 已证明替换 process transaction 会触发 SpringBoard 崩溃。
+   schema 52 只在用户武装后轮询系统 getter，并显式记录所有写调用为 false。
+4. **消息连接器不得污染生命周期核心。** 所有 App 都走 bundle ID + Scene 身份 + presentation；微信、QQ、
+   抖音的会话 ID、头像和导航只在 session ready 后由独立 connector 附加。
+5. **冷态启动反馈必须来自真实系统表示。** LaunchScreen、snapshot 或 client surface 的采用要以真机正常启动
+   时序为准；自绘 App 图标只能是明确的超时/过渡 UI，不能冒充 App 已开始绘制。
+
+### 0.7.55 新增永久护栏
+
+1. **presentation manager ready 不等于 client surface ready。** manager 可在 `contentState=1/layerCount=0`
+   时存在；启动表示只能在 `contentState=2 && layerCount>0` 后淡出。
+2. **Owner lease 必须按 bundle 隔离且有界。** 单槽会让后打开的 App 覆盖前一个 App；无限字典又会在
+   SpringBoard 长期持有私有对象。当前容量为 6，LRU 淘汰只释放引用。
+3. **普通 App open 不是后台 Scene 的小窗 Owner transition。** 无 retained record 时禁止同步 LS open
+   掩盖缺口；必须落日志并闭合真实系统 owner 链。
+4. **通用化先改数据流，再扩大入口。** provider/service 必须完全消费 request bundle；launcher 在应用目录
+   未完成前可以只显示微信，但不得让微信常量继续进入生命周期和 handoff 核心。
+
+### 0.7.56 新增永久护栏
+
+1. **readiness 必须控制真实 host reveal，而不只是 cover 删除。** 旧实现虽然等 `contentState=2 &&
+   layerCount>0` 才删封面，但 shell 自己早已显示；图标不可用时用户仍会看到 layer=0 的黑 host。presenter
+   必须先透明附着，第一 client layer 到达后再显式 reveal。
+2. **过渡层的层级和空值都必须闭合。** cover 必须在 staged shell 之上；系统 icon 不可读时直接不创建
+   cover，禁止返回只有 `systemBackground` 的空卡片制造“中间黑屏”。
+3. **交互命中区不得位于 transformed App host 内。** 命中区若随 shell 缩放，52pt 会按比例缩水；若和
+   App host 共用层级，还会与列表滚动、WebView、游戏输入竞争。Flyme 边缘操作统一放到 overlay root，使用
+   shell 的最终视觉 frame 生成固定屏幕坐标区域。
+4. **不可见手势必须有可审计事件。** 每个区域至少记录 began/rejected/released/action 和当时物理 frame；
+   用户说“滑不动”时先区分未命中、方向门失败和 coordinator 未执行，禁止直接猜阈值。
+5. **视觉呈现 Bug 不授权改 Owner 私有协议。** schema 53 已证明真实 App/Scene 链成立；没有新 Owner 证据
+   时，本轮只改 shell/cover/input，后台无 record transition 继续安全失败。
+
+### 0.7.57 新增永久护栏
+
+1. **进程内 lease 不能成为跨 sbreload 的功能前提。** SpringBoard 重启后 store 必空，系统 Scene 却可能
+   继续以后台对象出现。若产品要求重载后直接使用，就必须重建执行凭证或明确销毁系统 Scene，不能同时
+   要求无 record 安全失败。
+2. **Owner 重建必须证明对象同一性。** entity initializer 只允许 `generatingNewPrimarySceneIfRequired=NO`；
+   返回 handle 必须与 main-display 外部 handle 是同一对象，且 `sceneIfExists` 与 identifier 均保持。逻辑等价
+   或最终可见都不能替代指针身份门。
+3. **重建与恢复分两段记录。** initializer 阶段禁止 Scene factory、process launch 和 transaction；身份通过
+   后才复用已验证 owner-definition transaction。schema 必须能区分两段，避免把后续成功倒推成 initializer
+   本身创建或激活了 Scene。
+4. **测试说明必须与安全门一致。** 如果版本仍会在无 record 分支停止，就不能要求用户 sbreload 后直接验收
+   launcher 功能；应先明确这是采集包还是功能包。
 
 ## 二、历史问题、根因与护栏
 
@@ -79,6 +132,38 @@
 | 0.7.47 | 冷态正常；热态Owner租约全部匹配但无小窗，launch transaction直接completion且provider 0次 | 公共process launch transaction在冷态和已运行进程上会执行相同provider路径 | 已运行process会短路transaction；不能把completion当成provider已执行，必须记录provider/manager实际事件 |
 | 0.7.48 | 冷态正常；热态Owner租约、handle、Scene和running process全部相同，但identifier-only transaction completion前后仍为background/contentState 0/layers 0，五秒后process停止 | 只要Owner被持续持有，修改现存Scene settings的foreground位就等于恢复完整客户端生命周期 | completion只证明事务结束；identifier-only update在此链上是无效更新。热态需重建Owner绑定的definition/parameters，不能继续加等待、调Presenter或强制manager launch |
 | 0.7.49 | 冷态及连续六次热态均显示正常内容、无Safe Mode并约8秒关闭；六轮热态在158–241ms内将同一Scene/PID从background/contentState 0/layers 0恢复到foreground/contentState 2/layers 2 | 完整definition initializer可在不核对对象身份时安全替换Scene，或视觉成功可代替Owner证据 | completion后handle、identifier、Scene、entity和PID均保持同一；报告同时确认factory/process launch/identifier-only update/direct activation均未调用。每轮开始前均已自然回落后台/0层，连续复用基线通过；关闭的精确收敛耗时可后续只读量化 |
+| 0.7.50 | 头像/状态球/设置与左右底角入口/真实内容/拖动/全屏/背景穿透通过且无Safe Mode；通知下滑进入系统快捷回复，缩放/最小化/贴边不符合需求 | 给 short-look 子 view 加一个不取消触摸的 pan 就能赢得系统快捷回复；按钮和 pinch 可等价替代魅族空间手势 | 通知 gesture 必须在持有真实 request 的 controller 层绑定 section 并声明失败优先级；产品交互必须按明确区域与方向建模，不能用功能按钮代替 |
+| 0.7.51 | 区域动作大部通过且无Safe Mode；通知仍快捷回复；全屏先露桌面并耗时10–11秒；冷态漏启动页 | recognizer 已附着就等于拿到触摸；最终全屏可见就等于 Scene 交接正确；update completion 才能创建 presenter | schema 47只有attached，必须看should-begin/triggered；先close再open破坏热交接；冷态应在manager出现时尽早接入 |
+| 0.7.52 | 两级挂载、通知宿主和同Scene交接待真机 | 最小化、贴边隐藏可由同一次interactive拖动混为一个状态；隐藏视觉控件就必须牺牲手势；LaunchServices open 必然等于冷启动 | 状态分为minimized/edgeHidden并逐级恢复；透明命中区直接挂shell且互斥；workspace open必须发生在presenter关闭前并记录同一Scene token |
+| 0.7.53 | schema 50 证明只有设置入口成功，底角/状态球立即失败 | 早期为了避免误写的 Settings 后台门可以永久留在生产；进程内 Owner lease 是系统现有 Scene 的资格凭证 | 安全探针和生产解析分离；main-display handle/Scene 是系统事实来源；无/前台/后台三分支显式建模，lease 只能优化自身冷创建链 |
+
+### 0.7.50–0.7.53 新增永久护栏
+
+1. launcher 和 shell 的透明根 view 不能按普通 `UIWindow` 命中；任何全屏命中都可能让桌面、游戏和系统通知失去触摸。
+2. 左右底角只拥有最小捕获条，并同时验证向内、向上、速度和滑中图标；不能用全屏 pan 识别边缘手势。
+3. 通知下滑不得通过标题、联系人或显示文字猜应用，只接受真实 section identifier 精确等于 `com.tencent.xin`。
+4. 普通通知点击必须继续走系统链；MeiFlow pan 只在精确微信且初始速度明确向下时 begin，并让系统 pan
+   等待它失败。识别后必须取消原 view 的快捷回复触摸；不能再用 `cancelsTouchesInView=NO` 同时要求抢占系统 pan。
+5. minimize/restore/edge/fullscreen 必须先证明状态转移合法，再执行 presenter 动画；否则状态机与可见 UI 会分裂。
+6. close、锁屏和全屏 handoff 必须按同一个 coordinator 身份去重；迟到 completion 不得清理新会话。
+7. preferences 只在启动或变更通知时同步磁盘，手势热路径只读；位置/比例等用户动作结束后才写盘。
+8. 生产路径不得启动 TrollOpen observer。TrollOpen 可用于历史证据，不得成为运行依赖或入口提供者。
+9. 私有全屏 API、应用图标 API和SpringBoard window-scene API都必须精确校验 ABI；不匹配时安全失败。
+10. 上边、下边中点、左右下角必须是互不重叠的区域：上边移动/上角最小化，下边下滑全屏/上滑关闭，
+    左右下角固定对侧上角缩放。外壳不得重新加入关闭、全屏或最小化按钮。
+11. `attached` 只证明 recognizer 被加入 view，不证明触摸进入 delegate；通知报告必须保留方向门和终态历史，不能让后续 layout 的 attached 覆盖唯一证据。
+12. 小窗到全屏不得先 `deactivate/invalidate` 当前 presenter；系统 workspace 接管期间必须保持同一 Scene 可见，并记录交接前后 Scene token 和调用耗时。
+13. 冷态不得等主页完成后才显示，也不得伪造聊天主页。只允许在 update begin 已生成真实 Scene、精确 presentation manager ABI 成立后提前进入既有 presenter 链。
+14. 0.7.52 修正仍需真机确认；arm64e 编译通过不等于二级挂载、通知优先级、冷启动首帧、全屏秒切或 Safe Mode 通过。
+15. 诊断阶段的“Settings 退后台”安全门不得成为生产启动依赖；所有日常入口在 sbreload 后必须独立解析目标 App。
+16. Owner lease 是 SpringBoard 当前进程里的辅助对象，重载后必然消失。系统 handle/Scene 同一性成立时，不能因
+    lease 缺失拒绝；也不能因 lease 存在而跳过系统对象校验。
+17. App Scene 生命周期和小窗 presentation 必须分开记录。关闭 presenter 不等于销毁 App；小窗/全屏转换不得
+    重建聊天状态，也不得把“最终出现微信”误记为同 Scene 秒切通过。
+18. 后台已有 Scene 只能先走精确系统 workspace 恢复并验证 handle 仍指向同一对象；如出现全屏闪帧，先读取
+    schema 51 时序，不能用 direct FrontBoard activate 掩盖。
+19. 冷态过渡封面只能使用系统 App 图标或真实系统素材，不得绘制伪造聊天内容；失败、关闭、host ready 和保护
+    超时都必须清理，且透明背景不能夺取普通触摸。
 
 ## 三、当前仍未闭合的合同
 
@@ -316,3 +401,130 @@ transaction如何保存provider返回值；schema 25已确认其类型为`FBProc
 确认manager x0满足该类型合同。schema 27又确认公共launch transaction只能注册process，不能创建Scene。
 静态调用点随后闭合了TrollOpen的新definition构造、Scene factory返回事务以及process completion block的
 分层顺序。0.7.32因此只开放正确参数的单次factory返回验证；返回事务的completion/pending/begin仍禁止。
+# 0.7.59 新增永久护栏：系统手势与 Workspace 交接
+
+- `FBSystemGestureView` 是实现细节，不是稳定的全局手势注册 API。把 edge pan 直接加到某次遍历得到的 view，
+  只能偶然覆盖桌面或某一窗口拓扑；正确边界是系统 gesture manager + main display identity，并保留精确 ABI 门。
+- `openApplicationWithBundleID:` 的同步返回值只表示系统接受请求，不表示 Workspace 已接管 Scene。固定等待
+  0.24 秒后关闭 presenter 会暴露桌面、造成几秒无响应，并可能让同一 Scene 丢 surface。完成条件必须来自
+  与目标 bundle 匹配的 `SBMainWorkspace` open route，并再次核对 Scene/handle identity。
+- 全屏 App 再开同 App 小窗不能再次 launch。必须 adopt 已有前台 Scene，再让主 Workspace 退出；退出过程中
+  用最后一帧做不可交互桥，之后只重建 presentation lease。截图不能成为长期或可交互内容。
+- presentation rebind 不是 Scene recreate。旧 presenter 在替代 presenter 成功激活前不能 invalidate；失败要
+  恢复旧 presenter，Scene/handle 任一变化都必须停止。
+- 系统 Workspace hook 只观察已在真机核对过 ABI 的 trusted/untrusted open route，不修改参数、不吞 `%orig`、
+  不替换 transaction begin。它只给当前待交接请求产生回执，普通 App 打开路由不进入 MeiFlow 业务。
+
+## 十九、0.7.60 真机结果到 0.7.61 系统任务语义纠偏
+
+1. **能显示真实 App 不等于已成为系统任务。** `_UIScenePresenter` 可呈现真实微信 IOSurface，但没有
+   Workspace/Switcher AppLayout 与 Scene lifecycle 协议时，关闭浮窗后系统多任务没有该任务；进入多任务时
+   Scene 也会被普通 background transaction 撤层而黑屏。
+2. **关闭浮窗不等于关闭 App。** 旧 coordinator 无条件执行 `detach -> presenter deactivate -> invalidate ->
+   释放 entity/handle/Scene owner`，产品语义错误。普通底边上滑必须是 keep-alive close：先同步 Switcher
+   layout，再仅撤 presentation，并有界保留 owner；错误恢复才允许完整销毁。
+3. **物理边缘 recognizer 不等于 20% 弧区。** 0.7.60 使用 `UIScreenEdgePanGestureRecognizer`，即使注册进
+   system manager，也仍会与 iOS 物理边缘/返回手势竞争，所以桌面偶尔可用、全屏 App 内不可用。参考实现实际
+   用普通 Pan；0.7.61 在 delegate 中只接受左右下角宽高各20%的四分之一椭圆和向内上方速度。
+4. **UIKit snapshot 不能冻结远程 Scene surface。** `_UIScenePresentationView` 的内容由 IOSurface/Scene
+   layer 提供，`snapshotViewAfterScreenUpdates:` 可能得到黑或白占位。旧全屏和 Workspace demotion 在交接前
+   主动隐藏 live host，等于自己制造黑屏。0.7.61 保留 live presenter 到系统 route 返回。
+5. **瞬态 owner getter 不能直接判永久失败。** 0.7.60 曾有一次
+   `externalApplicationSceneHandles` 返回空对象，约下一次请求即恢复。现在只允许5次、每次40ms的有界重读；
+   超限仍失败，绝不因此创建第二 Scene。
+6. **诊断本身不能阻塞主线程。** 旧50ms timeline 每帧保存递归 CALayer 树，preferences 一度超过4MB；这会
+   污染“切全屏卡顿”测量。0.7.61 timeline 仅保留 Scene/handle/readiness 和浅层 shell 状态，完整层树只在关键
+   事件保留一次。
+7. **Switcher 条目和 suspend snapshot 是两个合同。** 只调用 `addAppLayoutForDisplayItem` 可能产生任务条目，
+   但不保证卡片内容有效；TrollOpen 还会标记真实 Scene handle 已前台展示，并使用同一 `FBScene`、handle、
+   `SBApplication` 保存 suspend snapshot。三者必须来自当前浮窗 owner 链，不能重新按 bundle 猜对象。
+
+## 二十、0.7.63 新增永久护栏：方法返回、Workspace owner 与 SceneHandle AppLayout
+
+1. **open 方法返回不是 owner adoption。** returned 只能描述 ObjC 调用边界；随后普通 close 会与系统接管竞争。
+   完成必须来自独立 owner 证据，普通 `closeWithCompletion:` 永久禁止进入 handoff 成功路径。
+2. **等待 owner 时不得先制造全屏 overlay。** 先放大 shell、隐藏交互区再等回调，必然产生不可触摸整屏。
+   小窗→全屏必须保留原尺寸可交互 shell，系统 surface ready 后才 detach；失败无需视觉回滚。
+3. **同一个 session token 自比不是系统同 Scene 证明。** 必须重新枚举 main-display external handles，检查唯一
+   匹配、handle.sceneIfExists、clientProcess 与 front-display/Workspace route。
+4. **Home 单独不是 full→small owner transfer。** `_returnToHomeScreenWithCompletion:` 会确定性暴露桌面；
+   schema 61 在没有主 Workspace surface 退场证据时以 unresolved 失败关闭。schema 62 允许 Home 作为经确认的
+   underlay，但仍必须依靠独立 exact identity/frontmost/lifecycle 证据才能继续 owner transfer。
+5. **AppLayout 的第二对象不是 FBScene。** 必须从 SceneHandle 取 `_windowScene`，display item 也优先使用
+   `displayItemRepresentation`。传 FBScene 或无条件新造 item 会造成卡片不稳定、重复或身份不一致。
+6. **Switcher controller 存在不等于多任务界面可见。** 在真机四路径建立状态边沿前只能记录 token，不能
+   据此隐藏/freeze shell。
+7. **LaunchScreen 静态图只解决 representation 空窗。** XB launch interface 不触发图标 zoom、不拥有 process
+   或 Scene，也不能修复 Workspace handoff；启动表示、App lifecycle、Scene owner、Flyme animation必须分层。
+
+## 二十一、0.7.64 新增永久护栏：唯一 SurfaceOwner 与 Home underlay
+
+1. **同一 App task 不等于同时有两个 presenter。** process/Scene/handle 只定义任务身份；Workspace 与
+   MeiFlow 不得同时消费该 Scene 的实时 surface。target 必须等 source release 后才 commit。
+2. **Home 是产品 underlay，不是 owner 证据。** B 全屏收回 B 小窗应以 Home 为下层；但 Home API
+   返回/回调不能代替 exact Scene/handle/process、frontmost 和后台 lifecycle 证据。
+3. **full→small 不得偷渡到 cold/resume owner 链。** Home 后只能从已捕获的同一三对象重建
+   presentation；entity initializer、process launch、Scene update 或第二个 Scene 都是合同违反。
+4. **没有真实首帧就不显示壳。** Workspace 已释放但 floating client layer 未就绪时，应停在 Home、
+   owner 失败关闭；不能用黑色 shell 表示“正在加载”。
+5. **LaunchServices open 不得占用 SpringBoard main queue。** 调用阻塞会同时延迟 Workspace route、
+   frontmost 和 UI 响应；必须移出主线程并从 issued 时开始观察。
+6. **不可逆 cleanup 后绝不恢复旧 presenter。** source 释放前可 cancel 并保留小窗；释放后如果
+   target 失败，必须 fail closed，不得凭一个迟到 completion reactivate 已无 owner 的壳。
+7. **AppLayout 是 Switcher 表示，不是 owner 修复工具。** exact demotion/transfer ready 期间调用 move-front
+   会与 owner transaction 争抢系统前台，必须抑制。
+8. **生产时间线不得继续膨胀 CFPreferences。** current/history 用有界原子文件，I/O 离开调用线程，
+   写入错误可观测；升级时删除旧大键，不允许两套信息源并存。
+
+## 二十二、0.7.65 新增永久护栏：OwnerResume、真实 Surface 与关闭闭环
+
+1. **Presenter activate 不等于后台 App 生命周期已恢复。** 真正 Background 的 existing Scene 若没有 owner/update
+   transaction，只会得到 presentationView 壳而没有 client context。热态复用必须保持同一 Scene/handle/process，
+   同时恢复其 lifecycle owner；不能因“对象都存在”跳过这一层。
+2. **Scene layerCount 不等于 expected presenter 拥有实时 surface。** readiness 必须把 presenter、
+   presentationView、Shell host、window 和可见 client descendant 绑成同一证据链。Workspace 抢回 owner 后，
+   旧 Scene 仍可能报告 layer；此时 reveal 必须 fail closed。
+3. **Switcher 卡片与关闭 owner 交接是两个合同。** snapshot/AppLayout 只能保存系统任务表示；
+   `_addAppLayoutToFront:` 会改变最近任务排序，绝不能代替目标 Scene 进入 Background/Released。
+4. **重复手势不得替换进行中的 Home/owner generation。** 一轮打开只有一个 OpenTransaction；同目标重试合并，
+   异目标拒绝，terminal/timeout/Scene destroy 都必须从 finally 路径恢复入口输入。
+5. **WaitingSurface 时必须监听 Workspace 反向采用。** 用户点 Dock、任务卡或系统路由重新把目标拉全屏后，
+   pending floating presenter 已失去竞争资格；应立即撤壳并保留/恢复全屏，不能随后依据旧 readiness 放行黑窗。
+6. **最后一帧只是一段有 owner 的视觉桥。** 它只能在 live source 到 target adoption 的短转场内冻结并禁止交互；
+   不能长期替代 Scene surface，也不能在目标失败后遮住未知 owner 状态。
+7. **关闭成功必须以 owner release 为前置。** 小窗上滑关闭后，先恢复 underlay、确认 exact target 已后台，再
+   snapshot-only 和撤 presenter；否则会留下 Home 可见、Scene Foreground/Focal、presenter=nil 的 headless 前台。
+8. **报告落盘本身也要有完成证据。** enqueue 不是写成功；current/history 原子写必须分别记录成功或可操作错误，
+   真机找不到文件时不能继续用“已采集”描述该轮证据。
+
+## 二十三、0.8.1 / schema 66 新增永久护栏：会话身份与路由串行化
+
+1. 每个 bundle 必须绑定不可换绑的 worker/context；长期回调在执行前核对 exact context、generation、
+   coordinator、Registry 与 worker map。
+2. Registry 必须硬拒绝第三个 floating；existing 与 WorkspaceFull retained 重入也不能绕过容量/LRU。
+3. 异步 close 必须经 root router 串行化并携带 generation；仅按 bundle 解锁无法抵御 ABA。
+4. 单一 current report 无法证明双会话；root 聚合 `activeReportsByBundle`，terminal 独立写入有界 history。
+5. Mounted window 高于 Interactive，Launcher 只在可见交互期间临时升层且永不 makeKey。
+6. 多个 ForegroundActive Scene 不得共享最后一条方向样本；先确定 Workspace 前台 bundle，再取其新鲜几何。
+
+## 二十四、0.8.2 / schema 67 新增永久护栏：真实 Mini 与稳定态合同
+
+1. 小尺寸 Lightweight 不是 Mini；白条上推 sticky commit，Lightweight 最小 `0.70`，Mini 固定 `0.34`。
+2. Mini 用单一 system-global custom recognizer 持有全矩形输入；remote host 与视觉 shell 禁止内容输入。
+3. Mini/Edge 不加绝对速度 `shouldBegin` 门，最终动作按距离、方向和 sticky intent。
+4. 稳定态同时核对 Coordinator、Presenter/input、Registry、SurfaceLease、exact Scene identity 与 surface binding。
+5. void intent 前先回合法角/胶囊；Service 拒绝或 generation 陈旧时不得残留屏外伪态。
+6. keepalive 依据 exact owner/lease 状态，不依据 reason 白名单；失败报告不能封死下一次 terminal。
+
+## 二十五、0.8.3 / schema 68 新增永久护栏：外部接管、黑壳与竖屏入口
+
+1. Dock/桌面打开同 App 全屏会替换同 Scene prioritized presenter；旧 overlay 必须同步撤 Mini 输入并 detach，
+   否则全屏期间黑壳、Home 后旧 Mini 复活。
+2. 当前设备缺 `_activePrioritizedPresenter` getter，禁止伪造 read-back；`setter-shadow-v1` 只用一次性 capability
+   授权撤销旧 Floating，不分类新 owner。
+3. 权威 owner-loss 后旧 live surface 消失是预期结果；只在 exact shadow 两次复验路径允许 structural binding，
+   普通稳定态仍强制 live surface。
+4. 外部接管先 claim exact context/router generation，再调用可重入对象；迟到 completion 不得误解锁新事务。
+5. 12:08 微信 core 已证明 WeChatOrbit 调用 `xxuegaoMiYou_viewDidAppear:` 空 IMP；不能误归因 MeiFlow。
+6. inactive Bridge 不能永久关闭 Home 入口；front-display commit 与物理底角 touch-down 都要刷新主显示方向。
+7. Home=portrait；有效 system evidence 优先；多源冲突 fail closed；Bridge 仅作已知前台 App 的严格补充。

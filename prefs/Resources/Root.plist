@@ -140,65 +140,105 @@
             <key>cell</key>
             <string>PSGroupCell</string>
             <key>label</key>
-            <string>魅族小窗功能实现</string>
+            <string>魅族风格真 App 小窗</string>
             <key>footerText</key>
-            <string>0.7.48 已证明 Owner 租约和同一运行中 process 均成立，但 identifier-only foreground transaction 完成后 Scene 仍为后台、contentState 0、layers 0，属于无效更新。0.7.49 改为用同一 entity/handle 和新 workspace context 重建完整 owner-bound definition/parameters transaction；不重复 launch、不创建第二个 Scene、不直接 activate。</string>
+            <string>0.8.3 / schema 68：只允许唯一主小窗 Interactive + 唯一挂载 Mounted（Mini/EdgeHidden）。Coordinator、Presenter、Registry 与 SurfaceLease 必须在每个稳定点对齐同一 typed 态，不能用尺寸或位置反推状态。Lightweight 最小比例 0.70，Mini 固定 0.34；Mini 由独立输入盾接管 tap/pan 并禁用 App 内容触摸。白条与 Mini 手势使用 sticky intent，迟到回调不得改写新一代状态；任一层不匹配就回滚，无法证明回滚则 fail-closed。A/B 原子交换、满槽替换主窗与 Mounted 保持规则不变。通知下拉保留但未接通，横屏仍不属于本轮。以上均待真机验证。</string>
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSButtonCell</string>
+            <string>PSSwitchCell</string>
             <key>label</key>
-            <string>测试 0.7.49 微信 Owner definition 热态恢复（8 秒）</string>
-            <key>action</key>
-            <string>testManagedSettingsSmallWindow</string>
+            <string>启用真 App 小窗</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>SmallWindowEnabled</string>
+            <key>default</key>
+            <true/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSButtonCell</string>
+            <string>PSSwitchCell</string>
             <key>label</key>
-            <string>采集 0.7.3 系统 Owner 合同</string>
-            <key>action</key>
-            <string>captureModernSceneWorkspaceOwnership</string>
+            <string>横屏显示小熊猫入口</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>FloatingOrbEnabled</string>
+            <key>default</key>
+            <true/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSButtonCell</string>
+            <string>PSSwitchCell</string>
             <key>label</key>
-            <string>采集 TrollOpen Scene 事务 ABI</string>
-            <key>action</key>
-            <string>captureSceneTransactionSurface</string>
+            <string>竖屏左右下角入口</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>EdgeGestureEnabled</string>
+            <key>default</key>
+            <true/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSButtonCell</string>
+            <string>PSSwitchCell</string>
             <key>label</key>
-            <string>只读重放 0.5.9 后台条件（8 秒）</string>
-            <key>action</key>
-            <string>captureSmallWindowLifecycle</string>
+            <string>微信通知下拉（保留合同，未接通）</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>NotificationDownSwipeEnabled</string>
+            <key>default</key>
+            <false/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSButtonCell</string>
+            <string>PSLinkCell</string>
             <key>label</key>
-            <string>重新采集小窗运行时</string>
-            <key>action</key>
-            <string>captureSmallWindowRuntimeReport</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSButtonCell</string>
-            <key>label</key>
-            <string>运行不可见图层宿主测试</string>
-            <key>action</key>
-            <string>testSmallWindowHostConstruction</string>
+            <string>管理小窗应用（临时入口）</string>
+            <key>detail</key>
+            <string>MFSmallWindowAppListController</string>
         </dict>
         <dict>
             <key>cell</key>
             <string>PSGroupCell</string>
             <key>label</key>
-            <string>历史可见诊断</string>
+            <string>开发诊断</string>
             <key>footerText</key>
-            <string>0.5.3/0.5.4 的空壳和设置 Scene 源码保留作对照，但已从设置页移除，避免再次触发已知黑条和后台白屏路径。</string>
+            <string>以下入口仅用于 schema 68 真机诊断，不参与正式 App Catalog。全屏缩 Mini 开关默认关闭，仅在单独验证四格占位矩阵与 Home 手势回归时临时开启；普通用户请勿开启，测试后请重新关闭。</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>实验：全屏斜滑直达 Mini</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>FullscreenShrinkGestureEnabled</string>
+            <key>default</key>
+            <false/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
+            <key>footerText</key>
+            <string>默认关闭。仅用于验证底部斜滑延迟接管系统 Home 手势；普通竖直上滑必须继续正常返回桌面。成功率与 Home 回归通过前不得作为正式功能开启。</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>采集 0.8.3 schema 68 交接报告（只读）</string>
+            <key>action</key>
+            <string>captureNormalApplicationLaunchObservation</string>
         </dict>
     </array>
 </dict>

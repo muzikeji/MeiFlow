@@ -1,12 +1,293 @@
 # MeiFlow（魅流）项目架构
 
-更新日期：2026-08-07
+更新日期：2026-08-09
 
 最低部署版本：iOS 14.0
 
 当前真机基线：iPhone 15 Pro、iOS 17.1.1、Relaxin RootHide、Sileo
 
 ## 一、项目整体结论
+
+### 0.8.3 当前架构：typed 四层稳定态 + Base/Interactive/Mounted
+
+当前产品层以 [`FLYME_INTERACTION_CONTRACT.md`](./FLYME_INTERACTION_CONTRACT.md) 为唯一
+真源。系统只维护 `Base`（Home 或一个 Workspace 全屏 App）、唯一 `Interactive` 主小窗和
+唯一 `Mounted` 槽（Mini 或 EdgeHidden）。独立 `Freeform` 已删除；打开后的主小窗本身就是
+Flyme 5.0 的可操作形态。
+
+主小窗顶部整条移动、左右底角对角等比缩放、底部白条上推进入左右 Mini、下拉把同一
+Scene 交给 Workspace 全屏。Mini 保持实时画面但完全屏蔽 App 输入，只支持单击成为主窗、
+跨中线换边、向外 EdgeHidden 和上推 keepalive close；没有双击全屏和自由停放。
+EdgeHidden 只恢复 Mini。
+
+Registry 从泛化“两 record + LRU”收敛为两个有名角色。`Interactive=A + Mounted=B` 时，
+点击 B 或 A 白条上推执行 A/B 原子交换。新 App 在 Mounted 为空时先把旧主降为 Mini；
+两槽满时只替换旧主并保留 Mounted。主小窗下拉全屏时 Mounted 继续显示，不再执行旧
+`FrozenHidden` 兄弟冻结/隐藏策略。
+
+底层继续按 bundle 使用不可换绑的 session context、`OpenTransaction`、`AppTaskIdentity`、
+`SurfaceLease` 和 Workspace/Presenter 交接，保证同一 process、Scene、handle、系统任务卡
+与唯一实时 owner。AppLayout/snapshot 只是任务表示。角色 UI 成功后才原子 commit Registry；
+失败必须恢复交换前状态。
+
+0.8.3 将“稳定态”收紧为唯一 typed 四层合同：Coordinator state、Presenter
+mode/input contract、Registry role 与 SurfaceLease owner/phase 必须在同一稳定点一致。
+几何不得反推状态；Lightweight scale 不小于 `0.70`，Mini 为 `0.34`。Mini 使用
+独立输入盾接管 Shell 手势并显式禁用 App host 内容触摸。白条、Mini 和 Edge 手势采用
+sticky intent；迟到回调受 generation/mode 门保护。任一层失配就回滚，不能证明回滚则
+fail-closed，禁止伪 Mini、半交换和提前释放输入。
+
+竖屏 Launcher 保持左右镜像的真实圆弧一笔选择并与 App Catalog 共用数据源。通知下拉
+合同保留但暂不开发；横屏 0.8.3 仍不处理。`MFFullscreenShrinkGestureGeometry` 只是默认关闭
+的诊断几何，尚未接生产系统手势与完整 owner 事务，不能宣称全屏缩 Mini 已闭合。
+
+以上是 0.8.3 / schema 68 源码目标，必须以真机报告、统一日志和同步录屏验收。
+
+### 历史：0.8.2 / schema 67 主挂载双角色架构
+
+0.8.2 建立 `Base + Interactive + Mounted`、A/B 原子交换、满槽仅替换主窗与
+主窗全屏时 Mounted 保持可见的架构。schema 67 对角色与 owner 做取证，但尚未
+强制四层 typed 稳定态、Mini 独立输入盾、`0.70/0.34` 尺寸分界和 sticky intent。
+
+### 历史：0.8.1 / schema 66 旧双会话方案
+
+0.8.1 使用独立 Freeform、Mini 双击/自由移动、第三 App LRU 与全屏兄弟 FrozenHidden。
+这些结论已被 0.8.2 产品合同废止，并由 0.8.3 硬边界继续约束；后续历史章节只作 ABI 与问题取证，不定义当前交互。
+
+### 0.7.65 历史架构：唯一事务、OwnerResume 与 LiveSurfaceBinding
+
+0.7.64 真机证据表明，`AppTaskIdentity`、Scene lifecycle owner、Workspace presentation owner、
+floating presenter 和 Switcher snapshot 不能合并成一个“Scene 已存在”状态。0.7.65 将生产路径拆为：
+
+```text
+OpenTransaction(token/generation)
+  -> Underlay owner release
+  -> exact AppTaskIdentity validation
+  -> existing Scene OwnerResume(FBUpdateSceneTransaction)
+  -> floating presenter activation
+  -> LiveSurfaceBinding validation
+  -> SurfaceLease commit + reveal
+
+CloseTransaction
+  -> freeze last live frame
+  -> restore A or Home
+  -> exact target lifecycle Background/Released
+  -> snapshot-only
+  -> floating presenter close + task retained
+```
+
+`FBUpdateSceneTransaction` 在这里不是创建第二 Scene，而是让仍在运行的同一 process/Scene/handle 从真实
+Background 恢复 client foreground lifecycle；省略它会得到 presenter 壳但没有实时 Surface。显示门不再把
+Scene 的 layerCount 当作 presentation owner 证明，而是检查 expected presenter、presentationView、Shell host
+和 client surface 的对象/层级绑定，同时用 Workspace route/front-display 观测排除系统重新抢占。
+
+Switcher 的“任务存在”“排序到前面”“保存 suspend snapshot”被拆成策略。普通浮窗提交最多确保任务存在；
+关闭只允许 snapshot-only；只有明确的用户 Switcher 排序动作才允许 `_addAppLayoutToFront:`。报告写入也有
+稳定路径和成功/失败确认。该 schema 63 基线已由 0.7.66 取代。
+
+### 0.7.64 主体架构：唯一任务身份、单 SurfaceOwner 与独立 underlay
+
+0.7.64 不再把“B 是否是同一 App 任务”、“B 当前由谁呈现”和“B 小窗下面显示什么”
+压进一个状态。三个正交状态面为：
+
+```text
+AppTaskIdentity       = process + FBScene + SceneHandle
+SurfaceOwner          = WorkspaceFull | MeiFlowFloating | None
+UnderlayPolicy        = PreserveCurrentApp | Home
+SwitcherRepresentation = AppLayout + suspend snapshot（派生表示，不是任务身份）
+```
+
+同一 bundle 在一轮转换中必须继续指向同一 process、Scene 和 handle，并且同时只能有一个
+实时 surface owner。`targetOwner` 只是 transfer intent；在确认 source 释放前不能 commit。
+generation 门使迟到回调不能破坏新会话。如果 source 释放之后 target 又失败，状态必须
+fail closed 到 `None`，不得宣称未观察到的旧 surface 已复活。
+
+Flyme 非对称产品合同是：
+
+```text
+A WorkspaceFull + B MeiFlowFloating
+  -> B 小窗下层保留 A
+
+B MeiFlowFloating -> B WorkspaceFull
+  -> A 进入后台，B 仍是同一 process/Scene/handle
+
+B WorkspaceFull -> B MeiFlowFloating
+  -> underlay = Home，不自动拉回 A
+```
+
+Home 因此是被确认的产品 underlay 转换，但 `_returnToHomeScreenWithCompletion:` 的方法返回/回调
+不是 Workspace owner 退场证据。`full -> small` 要先唯一解析目标 Scene/handle/process，请求
+Home，再等目标离开 frontmost 且原身份的后台生命周期连续两次成立，才能释放
+`WorkspaceFull` 并进入 presentation-only。该路径不得触发 cold create、entity/process launch、
+Scene update 或第二个 B Scene；新 presenter 还要重新比较三对象同一性。首个 client layer 未就绪
+时保留 Home，不 reveal 黑壳。
+
+`small -> full` 的 LaunchServices open 移出 SpringBoard main queue，避免 0.7.63 证据中约 10 秒的
+主线程阻塞。只有 exact Workspace route/frontmost、唯一且同一 Scene/handle/process 和完整前台
+生命周期连续两次成立，才 release floating source 并 commit `WorkspaceFull`。成功后仅做
+keep-alive detach 的不可逆 cleanup，绝不 reactivate 退场 presenter。exact demotion 就绪时，
+TaskBridge 禁止 AppLayout move-front，避免 Switcher 表示反过来抢占实时 owner。
+
+报告存储也从旧 CFPreferences 大字典拆出：专用串行队列保证顺序，原子替换 current plist，
+只把 terminal 请求追加到有条数/字节上限的 history，同时记录截断与写入错误；升级清理旧
+CFPreferences 大键。schema 62 是待真机验证的实现目标，不是已完成声明。
+
+### 0.7.63 历史架构：Flyme presentation 与 TrollOpen 系统 owner 机制分层
+
+当前生产链固定为：Flyme 决定视觉状态、手势和动画；TrollOpen 的静态/真机证据决定 iOS App process、Scene
+handle、`_UIScenePresenter`、Switcher AppLayout/snapshot 与 Workspace route 的底层合同。两层通过
+`MFSmallWindowRequest`、`MFHostedSceneSession` 和显式 handoff transaction 相连，不再用视觉状态反推
+FrontBoard 写操作。
+
+```text
+System Pan / 状态球 / 通知入口
+  -> MFSmallWindowService
+  -> MFSceneSessionProviderIOS17
+  -> App + process + SceneHandle + FBScene
+  -> _UIScenePresenter.presentationView
+  -> MFFlymeWindowShellPresenter
+
+系统任务侧：SceneHandle.displayItemRepresentation + _windowScene
+  -> SBMainSwitcherControllerCoordinator AppLayout
+  -> _UIScenePresenter snapshot -> SBApplication persistence
+
+全屏交接：MFWorkspaceRouteObserver
+  -> MFWorkspaceHandoffTransaction
+  -> owner evidence complete
+  -> detach Flyme shell + floating presenter only
+```
+
+0.7.63 的启动表示由系统 `XBApplicationDataStore` 的 launch compatibility/interface 模型读取目标 App
+LaunchScreen，并在主线程离屏渲染；这只是冷态 representation 层，不触发 App open、process launch 或 Scene
+factory。系统 App 图标只作为失败 fallback。
+
+小窗转全屏不再先把 shell 放大全屏，也不再把 Workspace 方法同步返回当完成。transaction 必须观察到匹配
+route、front-display 变化、唯一 external handle、同一 Scene/handle/clientProcess 与完整前台状态，连续两次
+满足才执行 keep-alive detach；超时恢复 TaskBridge protection 并保持小窗。反方向“目标 App 已全屏再切同
+App 小窗”已删除 Home request，但系统 full surface 的无 Home 退场 selector 尚未闭合，因此当前明确
+fail-closed，不写伪成功日志。
+
+Switcher 目前只闭合 SceneHandle 原生 display item/windowScene、已有 layout move-front、新 layout add、
+presenter snapshot owner，以及 `frontDisplayDidChange:` / `_didDestroyScene:` 只读边沿。进入/取消/点任务/强杀
+四路径的状态识别仍需 schema 61 真机时间线，尚未接入 UI freeze/rebind。
+
+### 0.7.57 主体架构：可重建的进程内 Owner lease
+
+sbreload 会清空任何 Objective-C 强引用 store，但不会保证系统 App Scene 同时销毁。schema 54 已确认现存
+后台微信 Scene、handle 和 process 都有效，而状态球/底角请求在 provider 的无 record 门被拒绝。因此
+`MFApplicationLifecycleStore` 不能继续被当作“Scene 是否属于系统”的事实来源，它只是可重建的执行凭证。
+
+0.7.57 的恢复顺序是：系统外部 handle/Scene 作为事实 → 四实参 entity initializer 重建 Owner 包装 →
+handle/Scene/identifier 三重对象同一性 → 写入有界 store → 执行既有 owner-definition resume。验证失败不会
+降级到 LS 全屏 open、Scene factory、process launch 或 direct activation。schema 55 记录每个门。
+
+### 0.7.56 主体架构：Owner 生命周期不动，首帧呈现与边缘输入解耦
+
+schema 53 的当前事实是：微信和抖音冷态请求都进入真实系统 App/Scene/presentation 链；黑屏发生在 host
+外壳已经显示而客户端 layer 尚未出现的窗口。0.7.56 没有以普通 `LSApplicationWorkspace` open 替换
+Owner adapter，也没有为某个 App 拼冷启动页，而是在现有链上增加两个明确边界：
+
+1. coordinator 可以完成 session/presenter 附着，但 shell 保持透明；readiness 出现第一个 client layer 后
+   由 service 单独授权 reveal；
+2. Flyme 边缘手势由 SpringBoard overlay 根坐标系的固定物理区域拥有，真实 App host 只负责 App 自身输入。
+
+该拆分使 App 的冷启动、热态和页面状态继续归 App/Scene 所有，魅流只决定同一真实 host 何时可见及如何
+改变 presentation。schema 54 是这一边界的真机证据面。
+
+### 0.7.55 主体架构：bundle 生命周期与 presentation 分离
+
+0.7.54 真机已经闭合微信和抖音的正常冷/热启动公共规律。0.7.55 因此不再保留微信专用生命周期核心：
+
+```text
+入口 -> MFSmallWindowRequest(bundleID)
+     -> MFSceneSessionProviderIOS17
+     -> MFApplicationLifecycleStore[bundleID]
+     -> App/process/handle/Scene/presentation manager
+     -> MFHostedSceneSession
+     -> MFFlymeWindowShellPresenter
+```
+
+`MFApplicationLifecycleStore` 是容量 6 的每 bundle LRU，只保存 MeiFlow 需要的 Owner 引用；淘汰不会销毁系统
+Scene。冷态、前台采用和 retained-owner 热恢复全部从 request bundle 解析。微信、QQ、抖音会话 connector
+继续是 presentation 之上的可选能力，不参与 App 启动。
+
+启动表示由独立 `MFLaunchRepresentationProvider` 提供。当前使用系统 App 图标 fallback；service 在 presenter
+建立后继续实时读取 session 的 `presentationReadiness`，只有 `contentState=2 && layerCount>0` 才淡出表示，
+避免 manager 已存在而客户端 surface 尚未到达时暴露黑屏。
+
+此前无 retained Owner 时同步 `LSApplicationWorkspace openApplicationWithBundleID:` 恢复后台 Scene 的路径
+已删除。0.7.55 在该状态只落 schema 53 并安全失败，因为普通 App open 不是小窗 Owner transition。此缺口是
+下一轮唯一优先补齐的系统所有权合同；direct FrontBoard Scene 激活/工厂仍禁止。
+
+### 0.7.54 架构核对历史：先取得正常 App 启动合同，再抽象全 App 核心
+
+最终产品边界已经明确：所有已安装 App 都应能以正常系统启动语义进入小窗；微信、QQ、抖音只在通用小窗
+之上增加会话头像/快捷导航连接器。冷态小窗不是另一套“造 Scene”产品，热态也不应重启进程；小窗与全屏
+是同一 App 生命周期上的两种 presentation。
+
+当前 `MFSmallWindowRequest`、coordinator、hosted session 和 presenter 协议具备通用形状，但
+`MFSceneSessionProviderIOS17`、service、launcher 与通知入口仍写死微信。直接删除 bundle ID 门禁会把一个
+只在微信上验证过的私有 Owner 链误当成系统通用启动合同，因此 0.7.54 只新增只读观察面：
+
+```text
+设置武装一次
+  -> 立即回桌面
+  -> 用户正常点击 App 图标冷启动 / 返回桌面 / 再点击热恢复
+  -> MFNormalAppLaunchObserver 轮询系统只读状态
+  -> schema 52 记录 App -> process -> handle/Scene -> layer/presentation 的状态变化
+```
+
+TrollOpen 的 LaunchImage/snapshot、presentation manager、resume 与 fullscreen handoff 静态链用于解释系统
+轨迹，不能替代系统轨迹，更不能成为运行依赖。0.7.54 不调用 App open、process launch、Scene factory、
+update 或 activate，也不安装私有方法 Hook；0.7.53 正式链保持不变。
+
+### 0.7.53 当前源码事实：生命周期与呈现解耦
+
+0.7.52 schema 50 真机历史显示，设置入口成功而底角/状态球立即失败。原因不是入口 UI，而是 provider
+仍要求一个 Settings Scene 存在并进入后台；sbreload 后又把进程内 Owner lease 当作系统现有微信 Scene 的
+采用门。0.7.53 删除了这两个生产依赖，当前调用链为：
+
+```text
+设置测试 / 左底角 / 右底角 / 状态球 / 微信通知
+  -> MFSmallWindowService
+  -> MFSceneSessionProviderIOS17 解析 SBMainDisplaySceneManager 的微信 Scene
+     -> 0 个：cold-create（已验证的系统 Owner 冷启动）
+     -> 1 个且前台：adopt-existing-foreground
+     -> 1 个且后台：system workspace resume -> 校验仍为同一 Scene -> adopt
+  -> system UIScenePresentationManager presenter
+  -> MFFlymeWindowShellPresenter
+```
+
+微信进程、handle 和 `FBScene` 构成 App 生命周期；`interactive/minimized/edgeHidden/fullscreen` 只描述
+魅流 presentation。小窗转全屏先让系统 workspace 接管同一 Scene，再关闭 presenter；全屏转小窗重新解析
+并采用系统现有 Scene。Settings 不在链路中，Owner lease 只优化魅流自己创建的 Scene，不是资格证明。
+schema 51 记录解析分支、对象 token、系统恢复/全屏耗时和完整 provider 错误。该设计已通过离线编译，
+冷/后台/前台和双向转换仍需 0.7.53 真机闭合。
+
+### 0.7.52 源码事实与真机纠正
+
+0.7.49 的 Owner/Scene 冷热态合同保持不变。0.7.50 把它包进长驻生产服务；真机确认设置、状态球、
+左右底角入口、真实内容、拖动和 pass-through 成立。0.7.51 真机进一步通过上角最小化/恢复、两个下角
+锚点缩放和底边上下动作，但通知仍被系统快捷回复抢占；全屏虽最终成功，却先暴露桌面并等待约
+10–11 秒；冷态则等待后直接显示微信主页，漏掉启动阶段。0.7.52 不改变 Owner 创建合同，只修正 shell、
+通知触摸宿主和 Scene 展示/交接时序：
+
+```text
+设置按钮 / 左右底角 / MeiFlow 状态球 / 微信通知下滑
+  -> MFSmallWindowService
+  -> MFSmallWindowRequest
+  -> MFSmallWindowCoordinator
+  -> 长驻 MFSceneSessionProviderIOS17
+  -> MFFlymeWindowShellPresenter
+  -> MFPassThroughWindow
+```
+
+`MFFlymeWindowShellPresenter` 的 bounds 现在就是内容 bounds；整条上边、底边中点和两下角使用互斥透明
+命中区，不再绘制横条、箭头或斜线。窗口状态按 `interactive -> minimized -> edgeHidden` 两级挂载，
+点击逐级返回。通知 recognizer 绑定 `NCNotificationViewController.view`，并显式让关联系统 pan 等待
+MeiFlow pan 失败。冷态 update begin 后尽早取得同一 Scene 的 presentation manager；全屏则保持现有
+Scene/presenter 可见，先交给系统 workspace open route，再对称关闭小窗 presenter。仍禁止 direct
+`FBScene activate/deactivate`；旧 `MFTrollOpenEntityInitializerObserver` 已在 0.7.62 从源码、设置与启动链删除。
 
 MeiFlow 是一个运行在越狱设备上的跨进程插件。通知捕获入口仍只在 SpringBoard 的 `BBServer -publishBulletin:destinations:`；最小弹幕渲染客户端注入前台 UIKit App，并把透明 `UIView` 添加到该 App 已有的横屏 host window。消息采集逻辑不会复制到应用进程，renderer 也不会创建第二个前台 `UIWindow`。
 
@@ -25,12 +306,11 @@ UI、动效和用户交互以 Flyme 7/8 的气泡通知、头像条以及 Flyme 
 | --- | --- |
 | `Tweak.xm` | Logos 入口；SpringBoard Hook `BBServer`，其他 UIKit 进程只启动弹幕客户端 |
 | `MeiFlow.plist` | MobileSubstrate 过滤器；注入 SpringBoard 与当前 UIKit App |
-| `MFBridgeTransport` | SpringBoard 内存事件服务、Darwin 唤醒和前台客户端只读 Mach 请求 |
-| `MFForegroundBarrageClient` | 验证 App/Scene 前台状态，将标准事件交给弹幕控制器 |
-| `MFBarrageController` | 选择前台 App 已有 host window，添加不可交互透明 `UIView` 并执行动画 |
+| `Barrage/` | 弹幕应用注册、事件模型、内存传输、前台客户端、渲染和纯几何算法 |
 | `layout/Library/libSandy/MeiFlow.plist` | 当前开发包以 `AllowedProcesses=*` 放行 Mach lookup；发布前必须收敛为明确调用方 |
 | `prefs/` | PreferenceLoader 原生设置 Bundle；保存弹道、速度、颜色和高度 |
-| `SmallWindow/` | 真 App 小窗请求、状态协调、iOS 17受管Scene session、Flyme外壳、Scene发现和诊断 |
+| `SmallWindow/` | 真 App 小窗请求、长驻服务、四入口、状态协调、iOS 17受管Scene session、Flyme外壳和诊断 |
+| `SmallWindow/MFNormalAppLaunchObserver.*` | 用户武装的45秒只读正常App冷/热启动状态观察；0.7.64/schema 62，不参与生产启动 |
 | `Makefile` | iOS 14.0 最低部署版本、arm64e、RootHide 构建配置 |
 | `build.sh` | 将项目复制到无空格临时目录后调用 Theos 构建 |
 | `control` | Debian 包元数据 |
@@ -47,31 +327,26 @@ UI、动效和用户交互以 Flyme 7/8 的气泡通知、头像条以及 Flyme 
 | `MFForegroundBarrageClient` | 前台 UIKit App | 只在 `foregroundActive` Scene 中接收并显示事件 | 第一阶段 |
 | `MFBarrageController` | 前台 UIKit App | 选择现有 host window、系统字体、1 至 3 弹道调度、颜色/速度/高度偏好、去重和显示生命周期 | 第一阶段 |
 | `MFBarrageGeometry` | 前台 UIKit App | 无 UIKit 依赖的同轨安全起点与最早 lane 选择算法 | 第一阶段 |
-| `MFSmallWindowState` | 纯逻辑模块 | 定义 opening、interactive、minimized、fullscreen、closing 的合法状态转移 | 第二阶段骨架 |
-| `MFSmallWindowRequest` | 公共模型 | 统一弹幕、通知按钮、边缘手势和设置测试入口 | 第二阶段基础 |
+| `MFSmallWindowState` | 纯逻辑模块 | 定义 Lightweight/Mini/EdgeHidden 与 Workspace owner 边界的合法转移 | schema 68 typed 硬门 |
+| `MFSmallWindowRequest` | 公共模型 | 统一系统 Launcher/App Catalog 提交的 bundle 请求与来源元数据 | 第二阶段基础 |
 | `MFSmallWindowCoordinator` | SpringBoard | 串行化 ready session 的展示、取消、失败回收和异步关闭 | 0.5.7 session 架构 |
 | `MFSceneSessionProviding` | SpringBoard | 建立系统 Scene presenter，返回已激活的 presentation view | 0.7.0 协议实现 |
 | `MFHostedSceneSession` | SpringBoard | 持有 presenter/host view，按 deactivate -> invalidate 对称关闭 | 0.7.0 presenter session |
 | `MFSceneSessionProviderIOS17` | SpringBoard | 冷态执行request/process/update owner链并保留entity/handle租约；热态严格匹配同一运行中process后，以同一Owner重建完整definition/parameters update再进入presenter | 0.7.49冷态及连续六次热态正常内容通过 |
-| `MFSmallWindowFunctionalTestController` | SpringBoard | 长期持有同一provider，驱动微信冷/热8秒小窗、自动关闭和最近6轮报告 | 0.7.49 schema 45连续复用通过 |
-| `MFTrollOpenEntityInitializerObserver` | SpringBoard | 保留schema 37最终只读证据，不再承载功能入口 | 0.7.41真机完成 |
 | `MFSmallWindowPresenting` | SpringBoard | 缩放系统presentation view并显示Flyme外壳 | 0.7.0外壳 |
-| `MFSmallWindowRuntimeCapabilities` | SpringBoard | 采集 Scene host/RunningBoard 类、selector 和 ABI | 0.4.5 验证 |
-| `MFSmallWindowSceneDiscovery` | SpringBoard | 从 `FBSceneWorkspace` 选择完整动态 Scene ID，并检查当前 layer | 0.4.7 验证 |
-| `MFSmallWindowHostConstructionProbe` | SpringBoard | 对设置 Scene 构造 container 与两个 layer host view，不 attach 并立即释放 | 0.4.7 验证 |
-| `MFSmallWindowLifecycleProbe` | SpringBoard | 有界采样 Settings Scene 前台到挂起过程、真实 settings/selector ABI 和 layer/context | 0.5.6 真机完成 |
-| `MFSceneTransactionRuntimeProbe` | SpringBoard | 只读采集 TrollOpen 对应 Scene/workspace transaction ABI 和具体对象类型 | 0.5.7 真机完成 |
-| `MFSceneLifecycleTransactionExperiment` | 诊断历史 | 0.5.9 initializer 断言崩溃；真实前置条件仍在复查 | 0.5.10 已退出编译链 |
-| `MFSceneWorkspaceOwnershipProbe` | SpringBoard | 只读定位 Scene workspace/client、main-display manager、display identity及进程句柄边界 | 0.7.3 schema 2已完成 |
-| `MFSmallWindowLifecycleProbe` | SpringBoard | 重放返回桌面条件，逐点采集 legacy、对象身份、PID 与 layer | 0.5.12 真机完成 |
-| `MFFrontBoardCodeProbe` | 诊断历史 | 只读快照关键IMP并解析initializer对象链selector | 0.5.15 真机完成，0.6.0退出编译链 |
-| `MFSceneHostAdapterIOS17` | 诊断历史 | direct level 0 context host 对照 | 0.5.7 已退出主编译链 |
-| `MFFlymeWindowShellPresenter` | SpringBoard | 当前功能测试的非key透明窗口、卡片缩放与对称detach | 0.6.0重新进入主编译链，完整Flyme交互待实现 |
-| `MFSceneHosting` | 诊断历史 | 旧同步 prepare/host/activate/release 合同 | 0.5.7 被 session 合同替代 |
+| `MFSmallWindowService` | SpringBoard | 根路由；按 bundle worker/context 编排 Interactive/Mounted、原子交换、关闭与全屏交接 | schema 68 四层稳定态验证 |
+| `MFSmallWindowSessionRegistry` | SpringBoard | 每 bundle 唯一、唯一 Interactive、唯一 Mounted 与原子角色 commit | schema 68 typed 角色硬门 |
+| `MFSmallWindowLauncherController` | SpringBoard | 竖屏真实圆弧一笔 Launcher、更多面板与默认关闭的全屏缩回诊断门 | schema 68 待真机；横屏非本轮 |
+| `MFNotificationSmallWindowController` | SpringBoard | 历史通知手势取证；通知下拉合同保留但本轮不接通 | 延后独立取证 |
+| `MFPassThroughWindow` | SpringBoard | 仅命中真实交互子视图，透明背景触摸穿透 | 0.7.50真机无普通触摸异常 |
+| `MFSmallWindowInteractionGeometry` | 纯 C | Shell 白条/底角阈值与诊断几何；Launcher 使用其独立圆弧几何 | schema 68 sticky intent 离线测试 |
+| `MFFlymeWindowShellPresenter` | SpringBoard | Lightweight/Mini/EdgeHidden typed mode、主窗控制区与独立 Mini 输入盾 | schema 68 硬边界 |
 | `MFConversationConnector` | 消息 App 适配器 | 为微信、QQ、抖音提供版本化会话查询与打开协议 | 第三阶段协议 |
 | `MFConversationStore` | SpringBoard | 最近联系人、未读数、头像缓存和显示顺序 | 第四阶段计划 |
 
 依赖方向必须保持为：系统通知入口 -> 内部事件 -> UI/窗口协调器。消息应用连接器只能通过明确的 IPC 协议提供会话能力，不能直接控制 SpringBoard UI。
+
+0.7.62 已删除 0.4.x–0.7.49 的历史 Runtime/Scene/Host/Owner 探针、独立 Functional Controller 和旧同步 Host adapter 源码；它们不再出现在设置页、SpringBoard 启动链或 Makefile。历史结论只保留在实施记录中，不能重新作为生产入口接回。
 
 ## 三、核心调用链路
 
@@ -337,15 +612,18 @@ QQ 等后续应用通过注册新描述和独立连接器扩展，不能在公�
 
 ### 小窗状态
 
-第二阶段使用明确状态机：
+当前不把产品角色与 owner/transaction 压进同一个状态机：
 
 ```text
-closed -> opening -> interactive -> minimized -> interactive
-interactive -> fullscreen
-interactive/fullscreen -> closing -> closed
+Base         = Home | WorkspaceFull(App)
+Interactive  = 0..1
+Mounted      = 0..1 (Mini | EdgeHidden)
+Owner        = None | WorkspaceFull | MeiFlowFloating | Transferring
+Transaction  = Idle | Opening | Closing
 ```
 
-同一时刻首版只允许一个交互小窗，避免多个 App 同时争夺键盘和前台资源。
+同一时刻只有 Interactive 可以把输入交给 App；Mini 实时但输入由 Shell 屏蔽。A/B 在
+Interactive 与 Mounted 间的交换必须原子提交，不能由两个独立枚举写入拼成结果。
 
 ### 跨进程状态
 
