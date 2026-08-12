@@ -5,10 +5,6 @@ NSErrorDomain const MFInProcessConversationRegistryErrorDomain =
 
 NSString * const MFConversationPlatformWeChatIdentifier =
     @"com.tencent.xin";
-NSString * const MFConversationPlatformQQIdentifier =
-    @"com.tencent.mqq";
-NSString * const MFConversationPlatformDouyinIdentifier =
-    @"com.ss.iphone.ugc.Aweme";
 
 NSUInteger const MFQuickReplyMaximumRecordCount = 32;
 
@@ -22,6 +18,34 @@ static NSError *MFQuickReplyRegistryError(
         NSLocalizedDescriptionKey: description ?:
             @"Quick Reply registry failure."
     }];
+}
+
+// Lower classes are safer eviction candidates because they cannot currently
+// enter the Dock projection. The registry remains conservative when evidence
+// is incomplete: only a fully verified eligible record reaches the final
+// class.
+static NSUInteger MFQuickReplyEvictionClass(
+    MFQuickReplySessionRecord *record
+) {
+    if (record.dockEligibilityEvidenceState ==
+            MFQuickReplyEvidenceStateUnsupported ||
+        record.conversationKindEvidenceState ==
+            MFQuickReplyEvidenceStateUnsupported) {
+        return 0;
+    }
+    if (record.dockEligibilityEvidenceState ==
+            MFQuickReplyEvidenceStateVerified) {
+        if (record.dockEligibility == MFQuickReplyDockEligibilityIneligible) {
+            return 2;
+        }
+        if (record.dockEligibility == MFQuickReplyDockEligibilityEligible) {
+            return 3;
+        }
+        return 1;
+    }
+    // When Dock admission is not yet verified, all remaining incomplete
+    // states are equivalent unknown candidates.
+    return 1;
 }
 
 @interface MFQuickReplySessionKey ()
@@ -325,14 +349,27 @@ static NSError *MFQuickReplyRegistryError(
         if ([protected containsObject:record.key]) {
             continue;
         }
-        if (candidate == nil ||
-            record.lastObservedSequence < candidate.lastObservedSequence ||
-            (record.lastObservedSequence == candidate.lastObservedSequence &&
+        NSUInteger recordClass = MFQuickReplyEvictionClass(record);
+        NSUInteger candidateClass = candidate == nil ? NSUIntegerMax :
+            MFQuickReplyEvictionClass(candidate);
+        BOOL recordPrecedesCandidate = candidate == nil ||
+            recordClass < candidateClass ||
+            (recordClass == candidateClass &&
+             record.activationCount < candidate.activationCount) ||
+            (recordClass == candidateClass &&
+             record.activationCount == candidate.activationCount &&
+             record.lastObservedSequence < candidate.lastObservedSequence) ||
+            (recordClass == candidateClass &&
+             record.activationCount == candidate.activationCount &&
+             record.lastObservedSequence == candidate.lastObservedSequence &&
              record.firstObservedSequence < candidate.firstObservedSequence) ||
-            (record.lastObservedSequence == candidate.lastObservedSequence &&
+            (recordClass == candidateClass &&
+             record.activationCount == candidate.activationCount &&
+             record.lastObservedSequence == candidate.lastObservedSequence &&
              record.firstObservedSequence == candidate.firstObservedSequence &&
              [record.key.opaqueSessionToken compare:
-                  candidate.key.opaqueSessionToken] == NSOrderedAscending)) {
+                  candidate.key.opaqueSessionToken] == NSOrderedAscending);
+        if (recordPrecedesCandidate) {
             candidate = record;
         }
     }

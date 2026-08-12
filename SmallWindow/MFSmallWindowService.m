@@ -1568,7 +1568,6 @@ static void MFSmallWindowServiceLockStateCallback(
         @"startedAt": [NSDate date],
         @"status": @"opening",
         @"containsNotificationContent": @NO,
-        @"dependsOnTrollOpen": @NO,
         @"diagnosticOnlyBuild": @NO,
         @"surfaceTimelineIntervalSeconds": @0.05,
         @"surfaceTimelineDurationSeconds": @6.0,
@@ -5641,8 +5640,8 @@ static void MFSmallWindowServiceLockStateCallback(
                                                      reason:event];
             return;
         }
-        // Failed initial opens and failed LRU closes are not allowed to leave
-        // a half-admitted record or repeatedly retry a destructive transition.
+        // Failed initial opens and failed interactive replacements must not
+        // leave a half-admitted record or retry a destructive transition.
         if (record.presentation == MFSmallWindowSessionPresentationNone &&
             worker.context.coordinator == nil &&
             !record.workspaceFullRetained) {

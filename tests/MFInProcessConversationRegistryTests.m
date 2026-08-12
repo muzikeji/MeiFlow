@@ -51,11 +51,6 @@ static MFQuickReplyApplyResult *MFApply(
 static void MFTestPlatformAndKeyContracts(void) {
     MFAssert([MFConversationPlatformWeChatIdentifier
         isEqualToString:@"com.tencent.xin"], @"WeChat platform identifier");
-    MFAssert([MFConversationPlatformQQIdentifier
-        isEqualToString:@"com.tencent.mqq"], @"QQ platform identifier");
-    MFAssert([MFConversationPlatformDouyinIdentifier
-        isEqualToString:@"com.ss.iphone.ugc.Aweme"],
-        @"Douyin platform identifier");
     MFAssert(MFQuickReplyMaximumRecordCount == 32,
         @"candidate pool must be 32");
     MFAssert(MFQuickReplyDockVisibleSlotCount == 5,
@@ -74,8 +69,8 @@ static void MFTestPlatformAndKeyContracts(void) {
         MFConversationPlatformWeChatIdentifier,
         @"wechat-test-adapter", @"generation-b", @"opaque-a");
     MFQuickReplySessionKey *otherPlatform = MFKey(
-        MFConversationPlatformQQIdentifier,
-        @"qq-test-adapter", @"generation-a", @"opaque-a");
+        @"com.example.other",
+        @"other-test-adapter", @"generation-a", @"opaque-a");
     MFAssert([left isEqual:same] && left.hash == same.hash,
         @"equal value keys must compare equal");
     MFAssert(![left isEqual:otherGeneration],
@@ -345,50 +340,214 @@ static void MFTestDockEligibilityEvidence(void) {
 }
 
 static void MFTestCapacityUsesDeterministicProtectedEviction(void) {
-    MFInProcessConversationRegistry *registry = MFRegistry(2);
-    MFQuickReplySessionKey *a = MFKey(
+    MFInProcessConversationRegistry *registry = MFRegistry(3);
+    MFQuickReplySessionKey *callerProtected = MFKey(
         registry.platformIdentifier, registry.adapterIdentifier,
-        registry.processGenerationIdentifier, @"a");
-    MFQuickReplySessionKey *b = MFKey(
+        registry.processGenerationIdentifier, @"caller-protected");
+    MFQuickReplySessionKey *candidate = MFKey(
         registry.platformIdentifier, registry.adapterIdentifier,
-        registry.processGenerationIdentifier, @"b");
-    MFQuickReplySessionKey *c = MFKey(
+        registry.processGenerationIdentifier, @"candidate");
+    MFQuickReplySessionKey *registryActive = MFKey(
         registry.platformIdentifier, registry.adapterIdentifier,
-        registry.processGenerationIdentifier, @"c");
-    MFApply(registry, a, 1, YES,
+        registry.processGenerationIdentifier, @"registry-active");
+    MFQuickReplySessionKey *replacement = MFKey(
+        registry.platformIdentifier, registry.adapterIdentifier,
+        registry.processGenerationIdentifier, @"replacement");
+    MFApply(registry, callerProtected, 1, NO,
         MFQuickReplySessionCapabilityObserved, NULL);
-    MFApply(registry, b, 2, YES,
+    MFApply(registry, candidate, 2, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+    MFApply(registry, registryActive, 3, YES,
         MFQuickReplySessionCapabilityObserved, NULL);
 
+    uint64_t revisionBeforeEviction = registry.snapshot.revision;
     MFQuickReplySessionKey *evicted =
         [registry evictLeastRecentlyObservedSessionKeyProtectingKeys:
-            [NSSet setWithObject:b]];
-    MFAssert(evicted == a,
-        @"least recently observed unprotected record must be evicted");
-    MFAssert(registry.snapshot.records.count == 1 &&
-        [registry.snapshot.activeKey isEqual:b],
-        @"eviction must retain the active protected record");
+            [NSSet setWithObject:callerProtected]];
+    MFQuickReplyRegistrySnapshot *postEviction = registry.snapshot;
+    MFAssert([evicted isEqual:candidate],
+        @"caller and registry protection must leave only the candidate");
+    MFAssert(postEviction.revision == revisionBeforeEviction + 1 &&
+        postEviction.records.count == 2 &&
+        MFRecord(postEviction, candidate) == nil,
+        @"successful eviction must remove one key and increment revision once");
+    MFAssert(MFRecord(postEviction, callerProtected) != nil &&
+        MFRecord(postEviction, registryActive) != nil &&
+        [postEviction.activeKey isEqual:registryActive],
+        @"caller-protected and distinct registry-active keys must survive");
     MFQuickReplyApplyResult *accepted = MFApply(
-        registry, c, 4, YES,
+        registry, replacement, 4, NO,
         MFQuickReplySessionCapabilityObserved, NULL);
-    MFAssert(accepted.wasCreated && registry.snapshot.records.count == 2,
-        @"new record may enter after explicit invalidation");
-    MFAssert([registry.snapshot.records[0].key isEqual:b] &&
-        [registry.snapshot.records[1].key isEqual:c],
+    MFAssert(accepted.wasCreated && registry.snapshot.records.count == 3,
+        @"new record may enter after explicit eviction");
+    MFAssert([registry.snapshot.records[0].key isEqual:callerProtected] &&
+        [registry.snapshot.records[1].key isEqual:registryActive] &&
+        [registry.snapshot.records[2].key isEqual:replacement],
         @"surviving candidate order must stay stable");
 
-    MFQuickReplySessionKey *d = MFKey(
+    MFQuickReplySessionKey *blocked = MFKey(
         registry.platformIdentifier, registry.adapterIdentifier,
-        registry.processGenerationIdentifier, @"d");
+        registry.processGenerationIdentifier, @"blocked");
+    uint64_t revisionBeforeProtectedFailure = registry.snapshot.revision;
     MFAssert([registry
         evictLeastRecentlyObservedSessionKeyProtectingKeys:
-            [NSSet setWithObjects:b, c, nil]] == nil,
+            [NSSet setWithObjects:callerProtected, replacement, nil]] == nil,
         @"when every record is protected, eviction must fail closed");
+    MFAssert(registry.snapshot.revision == revisionBeforeProtectedFailure &&
+        registry.snapshot.records.count == 3 &&
+        [registry.snapshot.activeKey isEqual:registryActive],
+        @"failed protected eviction must not mutate state or revision");
     NSError *capacityError = nil;
-    MFAssert(MFApply(registry, d, 5, NO,
+    MFAssert(MFApply(registry, blocked, 5, NO,
         MFQuickReplySessionCapabilityObserved, &capacityError) == nil &&
         capacityError.code == MFInProcessConversationRegistryErrorCapacity,
         @"admission must fail closed when every full-pool record is protected");
+}
+
+static void MFTestCapacityPrefersNonProjectableRecords(void) {
+    MFInProcessConversationRegistry *registry = MFRegistry(6);
+    MFQuickReplySessionKey *eligible = MFKey(
+        registry.platformIdentifier, registry.adapterIdentifier,
+        registry.processGenerationIdentifier, @"eligible");
+    MFQuickReplySessionKey *unknown = MFKey(
+        registry.platformIdentifier, registry.adapterIdentifier,
+        registry.processGenerationIdentifier, @"unknown");
+    MFQuickReplySessionKey *ineligible = MFKey(
+        registry.platformIdentifier, registry.adapterIdentifier,
+        registry.processGenerationIdentifier, @"ineligible");
+    MFQuickReplySessionKey *kindUnsupported = MFKey(
+        registry.platformIdentifier, registry.adapterIdentifier,
+        registry.processGenerationIdentifier, @"kind-unsupported");
+    MFQuickReplySessionKey *dockUnsupported = MFKey(
+        registry.platformIdentifier, registry.adapterIdentifier,
+        registry.processGenerationIdentifier, @"dock-unsupported");
+    MFQuickReplySessionKey *active = MFKey(
+        registry.platformIdentifier, registry.adapterIdentifier,
+        registry.processGenerationIdentifier, @"active");
+
+    MFApply(registry, eligible, 1, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+    MFApply(registry, ineligible, 2, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+    MFApply(registry, ineligible, 3, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+    MFApply(registry, unknown, 4, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+    MFApply(registry, unknown, 5, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+    MFApply(registry, unknown, 6, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+    MFApply(registry, kindUnsupported, 7, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+    MFApply(registry, kindUnsupported, 8, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+    MFApply(registry, kindUnsupported, 9, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+    MFApply(registry, kindUnsupported, 10, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+    MFApply(registry, dockUnsupported, 11, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+    MFApply(registry, active, 12, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+
+    NSError *error = nil;
+    uint64_t revision = registry.snapshot.revision;
+    MFAssert([registry
+        commitDockEligibility:MFQuickReplyDockEligibilityEligible
+        evidenceState:MFQuickReplyEvidenceStateVerified
+        forSessionKey:eligible
+        expectedRevision:revision
+        error:&error],
+        @"eligible candidate evidence must commit");
+    revision = registry.snapshot.revision;
+    MFAssert([registry
+        commitDockEligibility:MFQuickReplyDockEligibilityIneligible
+        evidenceState:MFQuickReplyEvidenceStateVerified
+        forSessionKey:ineligible
+        expectedRevision:revision
+        error:&error],
+        @"ineligible candidate evidence must commit");
+    revision = registry.snapshot.revision;
+    MFAssert([registry
+        commitConversationKind:MFQuickReplyConversationKindUnknown
+        evidenceState:MFQuickReplyEvidenceStateUnsupported
+        forSessionKey:kindUnsupported
+        expectedRevision:revision
+        error:&error],
+        @"unsupported conversation-kind evidence must commit");
+    revision = registry.snapshot.revision;
+    MFAssert([registry
+        commitDockEligibility:MFQuickReplyDockEligibilityUnknown
+        evidenceState:MFQuickReplyEvidenceStateUnsupported
+        forSessionKey:dockUnsupported
+        expectedRevision:revision
+        error:&error],
+        @"unsupported Dock evidence must commit");
+
+    MFQuickReplySessionKey *evicted =
+        [registry evictLeastRecentlyObservedSessionKeyProtectingKeys:nil];
+    MFAssert([evicted isEqual:dockUnsupported],
+        @"Dock-unsupported evidence must enter the first eviction class");
+    evicted = [registry
+        evictLeastRecentlyObservedSessionKeyProtectingKeys:nil];
+    MFAssert([evicted isEqual:kindUnsupported],
+        @"kind-unsupported evidence must precede a less-used unknown record");
+    evicted = [registry
+        evictLeastRecentlyObservedSessionKeyProtectingKeys:nil];
+    MFAssert([evicted isEqual:unknown],
+        @"unknown evidence must precede an older, less-used ineligible record");
+    evicted = [registry
+        evictLeastRecentlyObservedSessionKeyProtectingKeys:nil];
+    MFAssert([evicted isEqual:ineligible],
+        @"verified ineligible evidence must precede eligible evidence");
+    MFAssert([registry.snapshot.activeKey isEqual:active] &&
+        MFRecord(registry.snapshot, eligible) != nil,
+        @"active and eligible records must survive non-projectable eviction");
+}
+
+static void MFTestCapacityUsesActivationCountTieBreak(void) {
+    MFInProcessConversationRegistry *registry = MFRegistry(3);
+    MFQuickReplySessionKey *low = MFKey(
+        registry.platformIdentifier, registry.adapterIdentifier,
+        registry.processGenerationIdentifier, @"low");
+    MFQuickReplySessionKey *high = MFKey(
+        registry.platformIdentifier, registry.adapterIdentifier,
+        registry.processGenerationIdentifier, @"high");
+    MFQuickReplySessionKey *active = MFKey(
+        registry.platformIdentifier, registry.adapterIdentifier,
+        registry.processGenerationIdentifier, @"active");
+    MFApply(registry, high, 1, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+    MFApply(registry, high, 2, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+    MFApply(registry, low, 3, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+    MFApply(registry, active, 4, YES,
+        MFQuickReplySessionCapabilityObserved, NULL);
+
+    NSError *error = nil;
+    uint64_t revision = registry.snapshot.revision;
+    MFAssert([registry
+        commitDockEligibility:MFQuickReplyDockEligibilityEligible
+        evidenceState:MFQuickReplyEvidenceStateVerified
+        forSessionKey:low
+        expectedRevision:revision
+        error:&error], @"low eligible evidence must commit");
+    revision = registry.snapshot.revision;
+    MFAssert([registry
+        commitDockEligibility:MFQuickReplyDockEligibilityEligible
+        evidenceState:MFQuickReplyEvidenceStateVerified
+        forSessionKey:high
+        expectedRevision:revision
+        error:&error], @"high eligible evidence must commit");
+
+    MFQuickReplySessionKey *evicted =
+        [registry evictLeastRecentlyObservedSessionKeyProtectingKeys:nil];
+    MFAssert([evicted isEqual:low],
+        @"lower activation count must win even when it was observed later");
+    MFAssert(MFRecord(registry.snapshot, high) != nil &&
+        [registry.snapshot.activeKey isEqual:active],
+        @"higher-activation and active records must survive");
 }
 
 static void MFTestRevisionAndGenerationGates(void) {
@@ -451,6 +610,8 @@ int main(void) {
         MFTestConversationKindEvidence();
         MFTestDockEligibilityEvidence();
         MFTestCapacityUsesDeterministicProtectedEviction();
+        MFTestCapacityPrefersNonProjectableRecords();
+        MFTestCapacityUsesActivationCountTieBreak();
         MFTestRevisionAndGenerationGates();
         MFTestBoundsAndInvalidation();
         NSLog(@"MFInProcessConversationRegistryTests passed");

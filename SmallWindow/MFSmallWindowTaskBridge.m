@@ -508,8 +508,8 @@ static BOOL MFTaskSnapshotSaveMethod(Method method) {
     return valid;
 }
 
-// TrollOpen 1.3.7's CloseKeepAlive path performs this exact owner sequence:
-// mark the real Scene handle foregrounded once, ask the active
+// Preserve the verified owner sequence: mark the real Scene handle
+// foregrounded once, ask the active
 // _UIScenePresenter for its snapshot context/snapshot, then persist through
 // the real SBApplication.
 // Every message remains disabled unless the live receiver exposes the observed

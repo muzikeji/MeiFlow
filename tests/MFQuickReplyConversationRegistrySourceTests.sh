@@ -81,10 +81,10 @@ excludes "$MF_HEADER" 'MFQuickReplyDockVisibleSlotCount' \
     "candidate registry must not own Dock presentation rules"
 contains "$MF_SOURCE" 'MFConversationPlatformWeChatIdentifier' \
     "core must namespace WeChat"
-contains "$MF_SOURCE" 'MFConversationPlatformQQIdentifier' \
-    "core must reserve QQ namespace"
-contains "$MF_SOURCE" 'MFConversationPlatformDouyinIdentifier' \
-    "core must reserve Douyin namespace"
+excludes "$MF_HEADER" 'MFConversationPlatformQQIdentifier' \
+    "current core must not advertise an unwired QQ adapter"
+excludes "$MF_HEADER" 'MFConversationPlatformDouyinIdentifier' \
+    "current core must not advertise an unwired Douyin adapter"
 contains "$MF_SOURCE" 'processGenerationIdentifier' \
     "identity must include process generation"
 contains "$MF_SOURCE" 'opaqueSessionToken' \

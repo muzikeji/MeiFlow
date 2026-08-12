@@ -1,11 +1,11 @@
 # MeiFlow × Flyme 小窗交互合同
 
-更新时间：2026-08-09
-当前目标：**0.8.3 / schema 68（待真机验证）**
+更新时间：2026-08-12
+当前源码发行版：**0.8.8 / build 808 / schema 68（产品合同，待真机验证）**
 
 本文件是当前产品交互的唯一裁决源。用户在 2026-08-09 冻结的合同优先于旧文档、
-旧枚举名和已存在的诊断代码。Flyme 决定外观和动作；TrollOpen 只提供 iOS
-Scene、Presenter、系统手势、任务表示及 Workspace 交接的机制参考。
+旧枚举名和已存在的诊断代码。Flyme 只决定外观和动作；iOS Scene、Presenter、
+系统手势、任务表示及 Workspace 交接必须由当前源码和目标环境证据独立证明。
 
 ## 1. 核心模型
 
@@ -37,7 +37,7 @@ Scene、Presenter、系统手势、任务表示及 Workspace 交接的机制参�
   证明实时 owner 已完成交接；
 - 任何 owner、身份或 live-surface 证据不完整的状态都不得 reveal 黑壳。
 
-### 2.1 0.8.3 typed 稳定态硬边界
+### 2.1 0.8.8 typed 稳定态硬边界（schema 68）
 
 - 可见稳定态只能由 Coordinator、Presenter、Registry 和 SurfaceLease 四层
   typed 状态共同证明；尺寸、frame、alpha 与窗口位置不是状态真源；
@@ -55,13 +55,20 @@ Scene、Presenter、系统手势、任务表示及 Workspace 交接的机制参�
 - 桌面和普通全屏 App 内均启用左右下角系统级手势；安全系统界面 fail-closed；
 - 采用 Flyme 3.0 底角真实弧形菜单，左右严格镜像，系统真实 App 图标与蓝色 `…`
   的视觉 frame、磁吸 frame 和提交 frame 必须同源；
-- 右底角触发时，蓝色 `…` 位于近左低位，快捷 App 沿弧线向右上展开；左底角为精确
-  镜像，`…` 位于近右低位，快捷 App 向左上展开；
+- 左底角触发时，蓝色 `…` 固定在近左低位，快捷项在独立圆弧上按“已添加”顺序
+  从上到下排列；右底角为精确水平镜像；
 - 交互严格一笔：底角按下、沿弧选择、在目标上松手提交；未命中立即取消，
   不保留二次点击菜单；
-- `…` 打开“更多应用”面板；当前临时目录至少含微信、抖音和 QQ，并与设置页共用
-  `MFSmallWindowAppCatalog`；
-- 旧固定 20% 热区、单射线图标链、桌面专用按钮和 TrollOpen 绿色图标底均不属于合同。
+- `…` 打开“更多应用”面板：顶部“已添加”是底角扇形快捷项的唯一有序来源，管理态
+  可用红色减号移除、绿色加号添加，并长按拖动排序；App 与 Function 共用最多 5 个
+  typed 快捷槽位，但执行边界严格分离；
+- “应用”页每次打开都异步刷新当前设备所有可见、已安装且系统允许启动的 App，按
+  A–Z/# 分组并提供右侧 `★/A–Z/#` 索引；LaunchServices 原始内部服务必须再经过
+  SpringBoard 图标模型门禁，枚举失败只保留上次易失快照，不得清空已添加顺序；
+- “功能”页与 App 使用同一添加/移除/排序语义；首个功能是经当前目标微信二进制验证的
+  `weixin://scanqrcode/`，只通过独立 typed Function dispatcher 调用，禁止伪装成 bundle ID
+  进入 SessionRegistry/Scene Router；
+- 旧固定 20% 热区、单射线图标链、桌面专用按钮和第三方绿色图标底均不属于合同。
 
 ## 4. Interactive 主小窗
 
@@ -167,16 +174,18 @@ Scene、Presenter、系统手势、任务表示及 Workspace 交接的机制参�
 - 仅点任务卡导致系统权威接管同一 Scene，或系统真正销毁任务时，才走已有全屏接管或 terminal
   合同。普通进入/退出 Switcher 不得改变 floating 角色；
 - NC、CC、Lock 与 AppSwitcher 都只允许改变视觉遮挡和输入归属，绝不写 Registry、Coordinator、
-  SurfaceLease 或几何。Switcher 的 ZStack band 不能当成 `UIWindowLevel`；其窗口可见时读取
-  `SBMainSwitcherWindow.windowLevel` 并临时下压稳定小窗层级，隐藏后恢复默认层级；
+  SurfaceLease 或几何。Switcher 透明区域会透出较低窗口，不能只靠 `windowLevel`；确证的
+  `SBMainSwitcherWindow` 可见时临时关闭最终 overlay window 的 alpha/input，隐藏后恢复捕获值，
+  且不得撤销 Mini system-global owner；
 - 每个 App 只能有一张与当前页面一致的系统任务卡。
 
 ## 11. 通知与横屏
 
-- 用户明确保留“通知向下拖动打开对应 App 小窗”，不改为通知按钮；本轮可暂不开发，
+- 用户明确保留“通知向下拖动打开对应 App 小窗”，不改为通知按钮；当前生产入口 hard-off，
   普通通知点击继续走 iOS 原生全屏；
-- 横屏小熊猫合同保留，但 **0.8.3 本轮仍不处理横屏问题**，不得将其列为本轮完成门；
-  既有横屏代码如继续存在，必须 fail-closed 且不能污染竖屏状态机。
+- 横屏 panda orb 已进入生产编译链：只有前台方向路由得到确定证据时才显示，并替代竖屏
+  底角入口；支持展开/半隐藏、拖动贴边、位置持久化和打开同一 More 面板。路由不确定时
+  fail-closed；源码和离线策略测试已覆盖，真机视觉、触摸、旋转切换与游戏冲突仍待验证。
 
 ## 12. 默认关闭的诊断实验
 
@@ -186,7 +195,7 @@ Scene、Presenter、系统手势、任务表示及 Workspace 交接的机制参�
 事务。只有完成系统手势冲突、四格占位矩阵、
 失败回滚及真机连续验证后，才能作为正式入口启用。
 
-## 13. 0.8.3 / schema 68 真机完成门
+## 13. 0.8.8 / schema 68 真机完成门
 
 1. 无 Safe Mode；竖屏桌面及微信/抖音/QQ 全屏内左右底角均可严格一笔打开；
 2. 主小窗顶边移动、双底角等比缩放、白条左右上推 Mini、白条下拉同页全屏和白条双击关闭
@@ -205,12 +214,15 @@ Scene、Presenter、系统手势、任务表示及 Workspace 交接的机制参�
     输入盾的单击、换边、Edge 和上推可稳定识别；
 12. 阈值后小幅反向回撤仍执行 sticky intent；故障注入不会留下半交换、
     伪 Mini 或提前恢复 App 输入。
-13. NC/CC/Lock/AppSwitcher 覆盖前后形态与几何不变；AppSwitcher 可见时稳定小窗严格低于
-    当次真实 `SBMainSwitcherWindow.windowLevel`；右底角菜单向右上、左底角菜单向左上且精确镜像。
+13. NC/CC/Lock/AppSwitcher 覆盖前后形态与几何不变；AppSwitcher 可见时三种小窗均零像素、
+    零输入，退出后 exact Presenter/Scene/frame/anchor/generation 不变；左底角 More/有序 App
+    圆弧与右底角保持精确水平镜像。
+14. 横屏 panda orb 只在确定的横屏前台路由显示；展开、拖动换边、贴边、More 面板及横竖屏
+    往返不残留错误入口或输入 owner。
 
 ## 14. 已废止的旧合同
 
-以下内容仅可作为带版本号的历史记录，不能出现在当前状态机、设置测试说明或验收门中：
+以下内容不属于当前状态机、设置测试说明或验收门；历史解释只保留在同级踩坑汇总中：
 
 - 独立 `Freeform` 状态和 Lightweight → Freeform → Mini 链；
 - Mini 双击全屏、自由拖动、纵向回弹；
@@ -218,9 +230,3 @@ Scene、Presenter、系统手势、任务表示及 Workspace 交接的机制参�
 - 主小窗转全屏时 `FrozenHidden` 全部兄弟浮窗；
 - 彩色诊断手势条、顶部 `…` 三动作菜单、旧竖屏状态球；
 - 把全屏缩 Mini 的候选几何写成已经生产闭合。
-
-### 历史基线：0.8.2 / schema 67
-
-0.8.2 / schema 67 冻结了 `Base + Interactive + Mounted`、A/B 原子交换和
-关闭仅撤 presentation 的产品语义。schema 68 保留这些规则，但取代其对稳定态与
-输入边界证明不足的部分；上一轮报告不能代替 schema 68 验收。

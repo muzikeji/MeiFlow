@@ -1,7 +1,7 @@
 # MeiFlow 魅族小窗需求基线
 
-更新时间：2026-08-09
-当前目标：**0.8.3 / schema 68（待真机验证）**
+更新时间：2026-08-12
+当前源码发行版：**0.8.8 / build 808 / schema 68（产品合同，待真机验证）**
 真机基线：iPhone 15 Pro / iOS 17.1.1 / Relaxin RootHide / arm64e
 
 交互细节以 [`FLYME_INTERACTION_CONTRACT.md`](./FLYME_INTERACTION_CONTRACT.md) 为唯一
@@ -43,8 +43,8 @@ App task。内容不是截图、镜像页面或第二个 App 实例。通用核�
 
 - 在桌面及任意普通全屏 App 内均可从左右下角呼出；
 - 采用左右镜像的真实弧形一笔菜单；视觉、高亮、磁吸和提交使用同一 geometry；
-- 右底角蓝色 `…` 位于近左低位，其余图标沿同一弧线向右上展开；左底角是精确镜像，
-  即 `…` 位于近右低位、图标向左上展开；`…` 用于打开 AppPicker，设置页与 AppPicker
+- 左底角蓝色 `…` 固定在近左低位，其余图标在独立圆弧上按已添加顺序从上到下排列；
+  右底角是精确水平镜像；`…` 用于打开 AppPicker，设置页与 AppPicker
   共用 App Catalog；
 - 未命中松手立即取消，不能留菜单后二次点击；
 - 通知中心、控制中心、系统多任务、锁屏可见时，Launcher 输入 fail-closed；已有小窗只被
@@ -120,17 +120,20 @@ App task。内容不是截图、镜像页面或第二个 App 实例。通用核�
 - 只有系统明确接管同一 Scene 为全屏，或任务被系统真正销毁时，才进入相应 owner / terminal
   事务；仅进入或退出 Switcher 不得改变 floating 状态。
 - NC、CC、Lock 与 AppSwitcher 的处理都只能改变视觉遮挡/输入归属，绝不写
-  Registry、Coordinator、SurfaceLease 或窗口几何；Switcher 的系统 ZStack band 不是
-  `UIWindowLevel`。`SBMainSwitcherWindow` 可见时必须读取其当次真实 `windowLevel`，只临时
-  将稳定小窗层级下压到它之下，隐藏后恢复默认稳定层级。
+  Registry、Coordinator、SurfaceLease 或窗口几何；AppSwitcher 透明区域会透出更低层窗口，
+  因而不能以 `windowLevel` 排序作为不可见证明。`SBMainSwitcherWindow` 可见时必须临时关闭
+  最终 overlay window 的像素和输入，隐藏后恢复进入前捕获值；Lightweight、Mini、EdgeHidden
+  的对象、角色、Mini owner、generation 与几何必须逐项保持一致。
 
 ## 10. App Catalog、通知与横屏
 
 - 设置与 SpringBoard 共用 `MFSmallWindowAppCatalog`，当前至少有微信、抖音、QQ；
 - 旧 `SmallWindowTestBundleIdentifier` 与“设置页直接打开测试 App”入口已从设置 UI 删除；
   正式目标只来自 App Catalog 与系统 Launcher；
-- 通知向下拖动打开小窗的合同保留，本轮可以未接通；普通点击继续原生全屏；
-- 横屏小熊猫方向保留，但 0.8.3 仍不处理横屏问题，不进入本轮完成门。
+- 通知向下拖动打开小窗的合同保留，当前生产入口 hard-off；普通点击继续原生全屏；
+- 横屏 panda orb 已进入生产编译链；方向路由确定时替代竖屏底角入口，支持展开/半隐藏、
+  拖动贴边、位置持久化和同一 More 面板。路由不确定时 fail-closed；离线覆盖不能替代
+  真机视觉、触摸、旋转切换与游戏内手势竞争验证。
 
 ## 11. schema 68 验收清单
 
@@ -151,17 +154,14 @@ App task。内容不是截图、镜像页面或第二个 App 实例。通用核�
     但独立输入盾的单击与拖动动作完整可用；
 12. 白条和 Mini/Edge 越过阈值后的小幅回撤不取消 sticky intent；失败注入
     只能恢复原稳定态或 fail-closed，不留半状态。
-13. NC、CC、Lock 与 AppSwitcher 遮挡/恢复均保留原形态和几何；Switcher 可见期间小窗位于
-    真实 `SBMainSwitcherWindow.windowLevel` 下方，退出后恢复原层级；左右底角菜单方向符合
-    “右侧向右上、左侧向左上”的精确镜像。
+13. NC、CC、Lock 与 AppSwitcher 遮挡/恢复均保留原形态和几何；Switcher 可见期间小窗零像素、
+    零输入，退出后同一 Presenter/host/Mini generation 原样恢复；左右底角菜单的固定 More
+    锚点、App 圆弧与上到下顺序符合精确水平镜像。
+14. 横屏 panda orb 的展开、拖动换边、贴边、More 面板和横竖屏往返不残留错误入口、
+    错误位置或输入 owner。
 
 ## 12. 已废止需求
 
 独立 Freeform、Lightweight → Freeform 中间态、Mini 双击全屏、Mini 自由移动、Mini
-纵向回弹、泛化 LRU、全屏兄弟 FrozenHidden、旧彩色手势条均只属于历史，不再验收。
-
-### 历史：0.8.2 / schema 67
-
-0.8.2 / schema 67 首次冻结唯一 Interactive、唯一 Mounted 与 A/B 交换规则。
-它是产品语义基线，但不证明 schema 68 新增的 typed 四层稳定态、Mini 独立输入盾、
-`0.70/0.34` 尺寸分界、sticky intent 和失败回滚/fail-closed 硬边界。
+纵向回弹、泛化 LRU、全屏兄弟 FrozenHidden、旧彩色手势条均只属于历史，不再验收；
+历史解释统一见同级 `MeiFlow_真机踩坑与技术优化.md`。

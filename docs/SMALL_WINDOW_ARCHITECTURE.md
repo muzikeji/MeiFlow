@@ -1,12 +1,12 @@
 # MeiFlow 真 App 小窗架构
 
-更新时间：2026-08-09
-当前目标：**0.8.3 / schema 68（待真机验证）**
+更新时间：2026-08-12
+当前源码发行版：**0.8.8 / build 808 / schema 68（源码接线，待真机验证）**
 真机基线：iPhone 15 Pro / iOS 17.1.1 / Relaxin RootHide / arm64e
 
-本文描述当前架构目标与真实模块边界。逐版本 ABI 取证和已废止实验统一保存在
-[`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md) 与
-[`SMALL_WINDOW_PITFALLS.md`](./SMALL_WINDOW_PITFALLS.md)。
+本文描述当前架构目标与真实模块边界。逐版本 ABI 取证和已废止实验统一保存在项目同级
+`MeiFlow_真机踩坑与技术优化.md`；[`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md)
+只安排后续开发。
 
 ## 1. 架构结论
 
@@ -53,7 +53,7 @@ SpringBoard / Tweak.xm
 
 | 模块 | 唯一职责 | 禁止承担 |
 | --- | --- | --- |
-| LauncherController | 竖屏入口、圆弧菜单、AppPicker | Scene 创建、owner 判定 |
+| LauncherController | 竖屏底角、横屏 panda、方向路由、圆弧菜单、AppPicker | Scene 创建、owner 判定 |
 | AppCatalog | 快捷 App 配置与同步 | 生命周期策略 |
 | Service | 根路由、角色事务、跨 bundle owner 写入串行化 | Shell 局部几何 |
 | SessionRegistry | Interactive/Mounted 唯一性与原子 commit | 先于实际 UI/owner 写入 |
@@ -183,10 +183,13 @@ generation/mode 门，迟到回调不能更改后续状态。
 
 - 竖屏底角使用 `_UISystemGestureManager` + main-display identity 注册一个全局 recognizer；
 - touch-down 锁存主显示坐标和左右侧；显示/磁吸/提交共用圆弧 geometry；
-- 右底角 geometry 从近左低位的 More 向右上展开；左底角由同一函数精确镜像，
-  从近右低位向左上展开；
+- App geometry 以物理底角为圆心，More 为弧内独立节点；快捷项按持久顺序从
+  圆弧上端向下排列，左右由同一函数精确水平镜像；扇形层仅在展开期间高于
+  实时 FloatingDock，允许节点覆盖 Dock 而不抬高 More 面板；
 - Launcher 只在底角起点取得竞争权，取消/结束/reset/dealloc 对称释放 assertion；
 - AppPicker 与遮罩打开时由其独占输入；
+- 横屏 panda orb 与竖屏底角入口互斥；方向证据不完整时两者都 fail-closed。panda 支持
+  展开/半隐藏、拖动贴边、归一化位置持久化和共享 More 面板；
 - Shell 的移动/缩放/白条/Mini 盾按局部区域仲裁，不能靠透明全屏窗口吞 App 输入；
 - 通知中心、控制中心、Switcher 与 LockScreen 可见时，Launcher/Mini 输入 fail-closed；已有
   floating presentation 只被系统层遮挡并保持原状态。
@@ -195,12 +198,12 @@ generation/mode 门，迟到回调不能更改后续状态。
 
 通知中心、控制中心、Switcher 与 LockScreen 出现时由系统遮挡并接管输入，不写
 Coordinator/Registry/SurfaceLease/几何，也不 detach、freeze 或重建 hosted Scene。NC/CC/Lock
-使用已验证的系统遮挡门；Switcher 不允许把 SpringBoard 的 ZStack band 数值当成
-`UIWindowLevel`。Service 只识别可见的 `SBMainSwitcherWindow`，读取其当次真实 `windowLevel`，
-临时把稳定小窗基线下压并重算 Presenter 层级，Switcher 隐藏后恢复默认基线。整个过程只改
-视觉 z-order，不创建 presentation 或“恢复”事务。系统层消失后，同一 floating shell 在原状态
-原位置直接显现。点击任务卡造成 Workspace 权威接管、或系统真正销毁任务，才进入已有
-owner/terminal 事务。
+使用已验证的系统遮挡门。Switcher 的承载窗有透明区域，较低 `windowLevel` 仍可能显示下层像素；
+Service 只识别确证的 `SBMainSwitcherWindow` 可见/隐藏边沿，并通过 Presenter 正交标志把最终
+overlay window 的 alpha/input 临时置为 0/禁用，隐藏后恢复捕获值。不得改 `hidden`、shell/host、
+Mini system-global owner、presentation generation 或业务状态。系统层消失后，同一 floating shell
+在原状态原位置直接显现。点击任务卡造成 Workspace 权威接管、或系统真正销毁任务，才进入
+已有 owner/terminal 事务。
 
 ## 9. 诊断与验收边界
 
@@ -221,9 +224,4 @@ LiveSurfaceBinding、四层 typed 稳定态、Presenter input contract、sticky 
 - 把 AppLayout、snapshot 或 presenter activate 当 owner success；
 - 把默认关闭的全屏缩回几何当成生产全局入口。
 
-历史证据仍可在实施计划中查阅，但不能反向改变本架构。
-
-### 历史：0.8.2 / schema 67
-
-0.8.2 / schema 67 是两个有名角色和 A/B 原子交换的上一轮架构基线。
-当前保留其产品规则，但稳定态、输入和失败语义必须按 schema 68 的四层硬门重新验收。
+历史解释统一见同级 `MeiFlow_真机踩坑与技术优化.md`，不能反向改变本架构。

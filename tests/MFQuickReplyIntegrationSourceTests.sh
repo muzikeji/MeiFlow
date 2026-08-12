@@ -426,6 +426,37 @@ assert_sequence_five "$MF_ADAPTER" \
     '[self attemptAvatarForKey:key' \
     "only a final Verified+Eligible record missing avatar data may begin capture"
 assert_sequence_five "$MF_ADAPTER" \
+    '- (NSSet<NSString *> *)projectedOpaqueHandles {' \
+    'NSDictionary<NSString *, id> *snapshot = [self quickReplyTransportSnapshot];' \
+    'NSArray<NSDictionary<NSString *, id> *> *items = snapshot[@"items"];' \
+    'NSString *handle = [item[@"opaqueHandle"] isKindOfClass:NSString.class]' \
+    'return [handles copy];' \
+    "cleanup decisions must compare the exact externally projected handle set"
+assert_sequence_five "$MF_ADAPTER" \
+    'NSSet<NSString *> *projectedHandlesBeforeCleanup =' \
+    '[self pruneUnavailableAnchors];' \
+    'BOOL cleanupChanged = ![projectedHandlesBeforeCleanup' \
+    '[self prepareRegistryCapacityForNewSession:&evicted]' \
+    'if (evicted)' \
+    "weak-anchor pruning and capacity eviction must share one projection delta"
+assert_sequence_five "$MF_ADAPTER" \
+    '- (BOOL)prepareRegistryCapacityForNewSession:(BOOL *)evicted {' \
+    'MFQuickReplySessionKey *evictedKey =' \
+    '[self removeAdapterAnchorForKey:evictedKey];' \
+    '*evicted = YES;' \
+    'return self.conversationRegistry.snapshot.records.count <' \
+    "capacity preparation must report eviction without publishing an intermediate snapshot"
+assert_sequence_five "$MF_ADAPTER" \
+    '- (void)pruneUnavailableAnchors {' \
+    '[self removeAdapterAnchorForKey:key];' \
+    '[self.conversationRegistry invalidateSessionKey:key];' \
+    'BOOL cleanupChanged = ![projectedHandlesBeforeCleanup' \
+    'if (cleanupChanged || (finalRecordEligible && !deferSnapshotPublication))' \
+    "weak-anchor pruning must withdraw stale handles through the unified final publish"
+contains "$MF_ADAPTER" \
+    'cleanupChanged || (finalRecordEligible && !deferSnapshotPublication)' \
+    "deferred target selection must not suppress a stale-handle withdrawal snapshot"
+assert_sequence_five "$MF_ADAPTER" \
     'BOOL targetAnchorsMatch = targetRecordEligible &&' \
     'self.avatarDataByKey[targetKey].length > 0' \
     'targetContact != nil && navigationController != nil && manager != nil;' \

@@ -1,69 +1,73 @@
-# MeiFlow 原始需求追踪矩阵
+# MeiFlow 产品需求追踪矩阵
 
-更新时间：2026-08-09
-产品名称：魅流 MeiFlow
-开发者：张小生
+更新时间：2026-08-12<br>
+代码发行版：`0.8.8`（build `808`）<br>
+报告/产品合同：schema `68`<br>
+设备基线：iPhone 15 Pro / iOS 17.1.1 / Relaxin RootHide / arm64e
 
-本文把用户最初提交的旧版需求与当前源码逐项对应，防止技术验证过程中把产品做成普通
-悬浮通知、假聊天卡片或多个微信窗口。旧版文档只作为功能来源；当前实现状态以源码和
-真机报告为准。当前交互以 `FLYME_INTERACTION_CONTRACT.md` 的 0.8.3 / schema 68
-`Base + Interactive + Mounted` 合同为唯一裁决；下方 0.7.x 阶段号只保留为历史追踪。
+本表回答“需求在当前源码的哪个边界、达到什么证据等级”。`源码接线`、`离线通过`
+和`真机通过`不可互换；schema 68 是报告字段版本，不是设备验收结果。跨模块的症状、
+根因和优化护栏见项目同级目录的 [真机踩坑与技术优化汇总](../../MeiFlow_真机踩坑与技术优化.md)。
 
-## 一、不可改变的产品目标
+## 1. 当前需求矩阵
 
-| 原始需求 | 当前确定方案 | 当前状态 | 负责边界 |
-| --- | --- | --- | --- |
-| 魅族式横屏消息弹幕 | 在前台 App 现有 window 内从右向左渲染，不创建第二个前台 App window | 0.3.7 真机通过 | `MFBarrageController` |
-| 魅族真 App 小窗 | SpringBoard 以受管理 Scene session 托管真实 App；系统生命周期与小窗呈现分层 | 0.7.59全局路由与双向 owner 交接源码完成，待真机 | `MFSmallWindowService` + session provider |
-| 小窗与全屏互补 | 正常点击与魅流入口使用同一 App Scene；只改变 Workspace/small presentation并保持页面状态 | 0.7.59以 Workspace open route 回执和同 Scene rebind 代替固定延时，待真机 | system workspace + provider + presenter |
-| UI、动效、交互借鉴魅族 | floating 形态只有 Interactive / Mini / EdgeHidden；独立 Freeform 已删除 | 0.8.3 强制 typed 四层稳定态、Mini 独立输入盾、Lightweight>=0.70/Mini=0.34 和 sticky intent，schema 68 待真机 | service + coordinator + shell presenter + session registry + surface lease |
-| 左右底角全局入口 | 由系统手势管理器按主显示器注册，桌面及任意普通前台 App 均可唤起 Launcher | 0.7.59已移除 FBSystemGestureView 直接附着，待真机左右侧验收 | `_UISystemGestureManager` + launcher |
-| 小窗中真实点击、滚动和回复 | 系统 presentation view 转发目标 Scene 触摸并支持系统键盘 | 用户已确认0.7.49可用；0.7.50普通触摸无回归 | system presentation view + pass-through shell |
-| 底部头像快速切换聊天 | 始终只有一个微信 Scene；点击头像后由微信 connector 在同一 Scene 内导航 | 协议已定义，未采集微信类名 | `MFConversationStore` + `MFWeChatConnector` |
-| 后续支持 QQ、抖音 | 公共模块不包含 App 私有类名，每个应用独立 connector 和能力声明 | bundle ID 已预留 | connector registry |
-| 参考电话助手、灵动通知的通知权限边界 | 只参考注入边界、libSandy 与 IPC 结构，不复制专有或破解代码 | 通知 IPC 已验证，小窗 IPC 待拆分 | filter/profile/transport |
-| 参考 TrollOpen 的真分屏技术路线 | 研究其 SpringBoard-only 注入、系统owner Scene、窗口调度、生命周期与键盘边界；不复制混淆或专有代码 | initializer四实参、冷启动异步handle与热复用均已核对；关闭/键盘仍待验证 | Scene adapter / lifecycle / keyboard |
-| 最低 iOS 14 | 构建与安装下限为 iOS 14；每个系统版本使用运行时能力 adapter | 构建已满足，真机仅验证 17.1.1 | adapter registry |
+| 需求/合同 | 当前实现与代码边界 | 当前状态与证据 |
+| --- | --- | --- |
+| Flyme 风格通知弹幕 | `Tweak.xm` 的 `BBServer` hook 捕获已投递通知；`MFBridgeTransport` 用有界 sequence 队列和独立 Barrage profile；`MFForegroundBarrageClient` 在前台 App 现有 host window 内绘制 | 源码接线；几何、生命周期和旧横屏路径有离线测试，历史目标设备已验证部分突发消息；不同 App/瞬时前台资格仍待本轮真机 |
+| 不破坏宿主 App 窗口 | `MFBarrageController` 只添加透明、不可交互子视图，不创建第二个前台 `UIWindow`，不改宿主方向或 frame | 源码/历史真机证据；游戏和多 Scene 组合仍需设备回归 |
+| 真 App 小窗 | `MFSmallWindowService` 是根路由；每 bundle 独立 worker/context；`MFSceneSessionProviderIOS17`、Coordinator、Presenter、SurfaceLease 和 Registry 共同提交 | 源码接线；离线状态/owner 测试通过；0.8.8 全链设备报告、录屏和连续交接待验证 |
+| typed floating 角色 | 唯一 `Interactive` + 唯一 `Mounted`（`Mini`/`EdgeHidden`）；Registry 不采用通用 LRU；满槽新 App 只替换主窗 | 产品合同与源码一致；Mini 输入盾、A/B 原子交换、第三 App 场景待真机 |
+| 小窗/全屏同一 Scene 交接 | `MFWorkspaceHandoffTransaction`、`MFWorkspaceRouteObserver`、`prepareTargetForFullscreenWorker:` 和 live-surface/readiness 门 | 源码接线、离线边界覆盖；iOS 版本差异、键盘、连续全屏交接待真机 |
+| 窗外触摸穿透 | `MFPassThroughWindow`/Shell 命中真实交互子视图；窗外触摸不关闭主小窗；白条双击是 keepalive close | 当前合同和源码规则；设备触摸路由待复验 |
+| 方向化全局入口 | `MFSystemCornerPanGestureRecognizer`、`MFSmallWindowLauncherController`、`MFSmallWindowAppCatalog`；竖屏底角与横屏 panda 互斥，应用与 Function typed dispatcher 分离 | 源码接线、离线策略覆盖；左右镜像、更多面板、系统遮挡、横屏触摸和旋转待真机 |
+| Quick Session Dock 头像条 | SpringBoard 启动 `MFQuickReplyTransport`/`MFQuickSessionDockCoordinator`；微信进程启动 probe；Presenter 提供 Dock 投影 | 已编译、离线边界/源代码测试通过；视觉、点击、连续压力和头像时序待真机 |
+| 微信候选发现 | `MFWeChatConversationAdapter` 观察 native 导航，进程内 Registry 上限 32；Dock 线性投影最多五个可见槽位 | 源码接线；候选完整性和跨微信重启 rebind 待真机 |
+| 微信快速切换 | `MFWeChatExistingSurfaceConnector` 精确锁定微信 `8.0.75 / 8.0.75.33` 的 list-root -> native push；settled 后才 ACK | 当前故意受限；listPush 入口有源码门；chat-to-chat/pop+push fail-closed，不能标为已支持 |
+| 会话隐私边界 | QuickReply IPC 只传 opaque handle、有限 avatar bytes、activation/sequence/selected；generation、nonce、revision、ACK/TTL 校验 | 源码接线、离线边界通过；这不是 audit-token/签名认证，真实 profile/重握手待真机 |
+| 稳定联系人身份 | `MFWeChatStableIdentityProbe` 存在但未进入生产；opaque handle 只在一次 process generation 内有效 | 未接线；禁止持久化、日志化或宣称跨重启稳定 ID |
+| 最新消息/未读/正文/发送 | `message activity`、消息正文同步和发送能力未接入；QuickReply 不传正文 | 未接线；不得由 activationCount 或 native observation recency 冒充消息活动 |
+| QQ/抖音会话适配器 | 当前只有微信 QuickReply adapter；平台枚举常量不等于生产适配器 | 未实现；Barrage 受监控列表不能作为会话切换承诺 |
+| iOS 14 最低目标 | `Makefile TARGET ...:14.0`、`control Depends firmware (>= 14.0)` | 编译/包门满足；当前端到端基线只有 iOS 17.1.1，14-16 私有 ABI 未验收 |
 
-## 二、明确不做的错误方向
+## 2. 入口与证据对照
 
-- 不把原生通知重复绘制成“大卡片”冒充魅族弹幕。
-- 不在 SpringBoard 中用通知标题和正文仿制微信聊天页面。
-- 不为 5 个联系人创建 5 个微信实例、5 个进程或 5 个 Scene。
-- 不修改横屏游戏现有 window 的 frame、root controller、方向或画面比例。
-- 不靠手工旋转 SpringBoard 固定竖屏坐标来渲染弹幕或小窗。
-- 不根据联系人显示名称猜微信数据库主键或会话 ID。
-- 不因最低部署目标是 iOS 14，就假定 iOS 14 到 iOS 17 的私有 ABI 相同。
-- 不把无许可证参考项目或破解插件代码复制进 MeiFlow。
+`Tweak.xm:%ctor` 是运行拓扑真源：
 
-## 三、历史阶段与当前顺序
+| 进程 | 启动模块 | 边界 |
+| --- | --- | --- |
+| SpringBoard | `MFBridgeTransport`、`MFQuickReplyTransport`、`MFQuickSessionDockCoordinator`、`MFSmallWindowService`、诊断 observer | 捕获通知、管理小窗/QuickReply 控制面；不绘制前台弹幕内容 |
+| 普通受监控 UIKit App | `MFForegroundBarrageClient` | 仅在 active Scene/host window 合格时拉取并绘制弹幕 |
+| `com.tencent.xin` / WeChat | `MFWeChatQuickReplyProbe`、`MFWeChatConversationAdapter` | 只读观察 native 会话并处理 opaque activation；不把私有对象送出进程 |
 
-1. 保持已经通过的弹幕链路不回归。
-2. 0.7.8已闭合冷/热owner获取、initializer四实参与同handle异步Scene时序。
-3. 0.7.49已验证同一Owner的完整definition/parameters update能稳定恢复连续六次热态正常内容，用户确认点击、滚动和键盘可用。
-4. 0.7.50已验证长驻service、左右底角、状态球和设置入口；同时暴露通知 pan 与区域手势偏差。
-5. 0.7.51真机闭合上边移动/上角最小化、下边下滑全屏/上滑关闭和下角锚点缩放，但通知未闭合。
-6. 0.7.52尝试闭合无可见控件、一级/二级挂载、通知真实宿主、冷启动首帧和同Scene全屏交接；真机未完全验收。
-7. 0.7.53–0.7.58闭合重载后无设置依赖、冷/前台/后台统一解析与启动/Surface证据。
-8. 0.7.59闭合系统全局手势路由与同Scene双向Workspace交接，并以真机日志验证回执和回滚。
-9. 0.8.2删除独立 Freeform 与 Mini 双击全屏，落实唯一 Interactive、唯一 Mounted
-   （Mini/EdgeHidden）、A/B 原子交换、满槽只替换主窗及关闭仅撤 presentation 的合同。
-10. 0.8.3 在不改变上述角色语义的前提下，强制 Coordinator/Presenter/Registry/
-    SurfaceLease typed 对齐，并收紧 Mini 输入、尺寸、sticky intent 与失败语义。
-11. 只托管微信当前页面，不做会话猜测。
-12. 下一阶段采集微信 8.0.75 的真实会话 ID、头像与导航对象，建立版本化 connector。
-13. 再实现 Flyme 8 风格联系人头像条，首屏最多 5 个，更多进入展开列表。
-14. 横屏弹幕点击通过受控IPC接入同一service。
-15. QQ、抖音分别验证，不能直接复用微信私有实现。
+### 证据等级定义
 
-## 四、最终验收定义
+- **源码接线**：文件在 `Makefile` 编译链中，入口和失败边界可从实际调用路径追溯。
+- **离线通过**：`./tests/run.sh` 的单元、静态源代码或协议边界测试通过。
+- **历史真机**：旧版本/旧轮次在目标设备观察过，不能自动继承给 0.8.8。
+- **待真机**：需要同一轮目标设备日志、报告和录屏/操作步骤相互对齐。
+- **故意受限**：代码主动拒绝无法证明的 ABI、身份、surface 或业务状态；这是一项
+  安全合同，不是“稍微放宽就能用”的实现缺口。
 
-产品完成不是“能看到一个小窗口”，而是同时满足：
+## 3. 当前验收顺序
 
-- 横屏游戏保持原比例、帧率和触摸；
-- 小窗展示官方 App 的实时画面；
-- 小窗内点击、滚动、文本输入和键盘可用；
-- 支持拖动、悬浮、恢复、全屏、贴边和关闭；
-- 微信头像条能够在同一个微信 Scene 内切换真实会话；
-- 关闭后 Scene 状态、host view、窗口、焦点和 assertion 全部释放；
-- 微信、QQ、抖音升级导致 connector 不兼容时安全降级为普通 App 小窗，不猜私有调用。
+1. 先验证包版本、profile、SpringBoard server-ready 和各进程启动日志。
+2. 再验证 Barrage 的前台资格、sequence 完整性、失活清理和宿主窗口不变。
+3. 再按 cold create、existing foreground、existing background、exact hot reuse 分支验证
+   SmallWindow 的 process/Scene/handle/presenter/live surface/Workspace owner。
+4. 单独验证 QuickReply 的 generation/nonce/snapshot、头像边界、listPush settled、ACK、
+   超时、旧进程和重启重绑；不要用 SmallWindow 成功代替 QuickReply 成功。
+5. 最后验证触摸、键盘、系统遮挡、左右镜像、连续压力和 iOS 版本差异，并把每项标为
+   `源码`、`离线`、`历史真机`或`本轮真机`。
+
+## 4. 相关文档与历史边界
+
+- [当前架构总览](ARCHITECTURE.md)：进程拓扑、SmallWindow/QuickReply/Barrage 调用链。
+- [Quick Session Dock 专题](QUICK_SESSION_DOCK_ARCHITECTURE.md)：头像条、transport、
+  connector 和证据等级。
+- [Flyme 交互合同](FLYME_INTERACTION_CONTRACT.md)：typed 角色与手势唯一裁决源。
+- [同级真机踩坑汇总](../../MeiFlow_真机踩坑与技术优化.md)：跨模块设备症状、根因和后续优化。
+- [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)：当前后续开发顺序和完成定义。
+
+维护时优先以当前源码和有效配置为准，其次是本轮真机证据，再其次是离线测试；注释、
+README 和历史实验仅作辅助说明。发现文档出现 `MFConversationStore`、已支持
+`chatReplace`、窗外点击关闭或把旧版本号写成当前包等说法，应按当前代码立即修正。

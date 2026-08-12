@@ -269,7 +269,7 @@ static BOOL MFSystemCornerVoidNoArgumentMethod(Method method) {
 }
 
 - (void)acquireSystemGestureDisableAssertion {
-    // TrollOpen keeps a single assertion for the active gesture.  Never
+    // Keep a single assertion for the active gesture. Never
     // overwrite an existing lease: doing so would orphan the old assertion
     // and its watchdog could no longer release it.
     if (self.systemGestureDisableAssertion != nil) {
@@ -456,7 +456,6 @@ static BOOL MFSystemCornerVoidNoArgumentMethod(Method method) {
         @"triggerRadiusMode": self.triggerRadius > 0.0
             ? @"fixed-caller-value" : @"device-relative",
         @"referenceSource": @"Flyme-product-interaction-contract",
-        @"dependsOnTrollOpenAtRuntime": @NO,
         @"assertionRoute": self.assertionRoute ?: @""
     }];
     return YES;
@@ -554,7 +553,6 @@ static BOOL MFSystemCornerVoidNoArgumentMethod(Method method) {
         @"triggerRadiusMode": self.triggerRadius > 0.0
             ? @"fixed-caller-value" : @"device-relative",
         @"referenceSource": @"Flyme-product-interaction-contract",
-        @"dependsOnTrollOpenAtRuntime": @NO,
         @"displayBounds": NSStringFromCGRect(self.displayBounds),
         @"latchedSide": @(self.latchedSide),
         @"displayStartPoint": NSStringFromCGPoint(self.displayStartPoint),

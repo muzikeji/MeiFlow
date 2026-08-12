@@ -1,8 +1,8 @@
 # MeiFlow 真 App 小窗模块
 
-当前目标：**0.8.3 / schema 68（待真机验证）**。产品动作只以
+当前发行版：**0.8.8 / build 808 / schema 68（源码接线，待真机验证）**。产品动作只以
 [`FLYME_INTERACTION_CONTRACT.md`](../docs/FLYME_INTERACTION_CONTRACT.md) 为准；
-0.7.x–0.8.2 的探针、ABI 取证和旧实现只保留为标明版本的历史。
+历史探针、ABI 取证和失败方向只保留在同级踩坑汇总中，不参与当前开发裁决。
 
 ## 1. 当前运行模型
 
@@ -89,11 +89,11 @@ EdgeHidden 点击或向内拖只恢复 Mini。
 - Mini：实时画面 + 全面输入屏蔽；tap/pan 由唯一 system-global input owner 接管；
 - EdgeHidden：App 内容完全隐藏，只保留独立边缘胶囊；
 - 通知中心、控制中心、Switcher 与 LockScreen 只由系统层遮挡并接管输入，不产生新的
-  presentation 或 surface freeze，也不写 Registry/Coordinator/几何。Switcher 可见时读取
-  `SBMainSwitcherWindow.windowLevel` 并只临时下压稳定窗层级；系统的 ZStack band 不是
-  `UIWindowLevel`，不得混用。
+  presentation 或 surface freeze，也不写 Registry/Coordinator/几何。Switcher 的系统窗含透明区域，
+  因而不能只靠更低 `windowLevel` 保证不可见；其可见期间仅把最终小窗 `UIWindow` 的 alpha/input
+  临时关闭，隐藏后精确恢复，原 shell、host、形态、几何和 Mini generation 全程不变。
 
-### 4.1 0.8.3 硬边界
+### 4.1 0.8.8 硬边界（沿用 schema 68 产品合同）
 
 - Coordinator、Presenter、Registry 和 SurfaceLease 在每个稳定点必须对齐同一
   typed 状态；几何尺寸和位置只是呈现，不得反推业务状态；
@@ -105,11 +105,18 @@ EdgeHidden 点击或向内拖只恢复 Mini。
 
 ## 5. 入口边界
 
-- 本轮只验收竖屏左右底角真实圆弧一笔 Launcher；右底角的 `…` 位于近左低位，
-  图标沿弧线向右上展开，左底角为精确镜像；
-- `…` 和设置页共用 App Catalog，当前至少支持微信、抖音和 QQ；
-- 通知下拉产品方向保留，但本轮未接通；
-- 横屏小熊猫合同保留，0.8.3 本轮仍不处理，不能列为本轮已完成。
+- 竖屏使用左右底角真实圆弧一笔 Launcher；App 圆弧以物理底角为圆心，
+  `…` 是弧内独立节点，快捷项按“已添加”顺序从圆弧上端向下排列，左右严格镜像；
+  扇形展开层仅比实时 FloatingDock 高 `0.01`，允许图标覆盖 Dock，但仍远低于
+  CoverSheet、Control Center 与 LockScreen；
+- `…` 打开最终 More 面板：顶部“已添加”统一控制最多 5 个底角快捷项，管理态支持
+  App/Function 加减与长按拖动排序；App 页每次打开动态刷新当前设备可见可启动应用，
+  按 A–Z/# 分组，Function 页当前提供需真机烟测的微信“扫一扫”；设置页仍保留三 App
+  兼容开关；
+- 通知下拉产品方向保留，但当前生产入口 hard-off；
+- 横屏 panda orb 已进入生产编译链：前台方向解析成功后替代竖屏底角入口，支持
+  展开/半隐藏、拖动贴边、位置持久化和打开同一 More 面板；源码与离线策略测试已覆盖，
+  真机视觉、触摸、横竖屏切换和游戏内手势竞争仍待验证。
 
 ## 6. 永久 owner 护栏
 
@@ -133,18 +140,11 @@ EdgeHidden 点击或向内拖只恢复 Mini。
 8. 真机证明 Mini 内容不可操作但输入盾的单击/拖动可用，Lightweight 与 Mini 尺寸不混淆；
 9. 阈值后小幅回撤仍执行 sticky intent，失败路径只能回滚或 fail-closed，不出现半稳定态。
 
-## 8. 历史资料
+## 8. 历史证据
 
-- [`IMPLEMENTATION_PLAN.md`](../docs/IMPLEMENTATION_PLAN.md)：版本化实现与真机结论；
-- [`SMALL_WINDOW_PITFALLS.md`](../docs/SMALL_WINDOW_PITFALLS.md)：私有 API 与 owner 禁区；
-- [`TROLLOPEN_TECHNICAL_REFERENCE.md`](../docs/TROLLOPEN_TECHNICAL_REFERENCE.md)：
-  TrollOpen 机制证据。
+- [`IMPLEMENTATION_PLAN.md`](../docs/IMPLEMENTATION_PLAN.md)：当前后续开发顺序；
+- [`MeiFlow_真机踩坑与技术优化.md`](../../MeiFlow_真机踩坑与技术优化.md)：历史症状、
+  错误方向、验证证据和永久护栏的唯一汇总。
 
 历史中的独立 Freeform、Mini 双击全屏/自由移动、第三 App LRU 和全屏兄弟
-FrozenHidden 均已废止，不得反向影响 0.8.3。
-
-### 8.1 上一轮：0.8.2 / schema 67
-
-0.8.2 / schema 67 是 `Base + Interactive + Mounted` 和 A/B 原子交换的历史基线。
-它不包含本轮四层 typed 稳定态、Mini 独立输入盾、`0.70/0.34` 尺寸分界和
-sticky intent 硬门；其 schema 67 验收结论不能代替 schema 68 真机证据。
+FrozenHidden 均已废止，不得反向影响当前发行版。

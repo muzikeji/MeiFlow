@@ -68,7 +68,9 @@ static _Atomic(uint64_t) MFWeChatListVisibilityDiagnosticCount = 0;
         *brandProbeResultByKey;
 
 - (void)publishQuickReplySnapshotIfConfigured;
-- (BOOL)prepareRegistryCapacityForNewSession;
+- (NSSet<NSString *> *)projectedOpaqueHandles;
+- (BOOL)prepareRegistryCapacityForNewSession:(BOOL *)evicted;
+- (void)pruneUnavailableAnchors;
 - (void)armListVisibilityObservationForActiveKey:
             (MFQuickReplySessionKey *)activeKey
                              navigationController:(id)navigationController;
@@ -285,8 +287,11 @@ static UIWindow *MFWeChatAdapterWindow(
     }
 }
 
-- (BOOL)prepareRegistryCapacityForNewSession {
+- (BOOL)prepareRegistryCapacityForNewSession:(BOOL *)evicted {
     NSParameterAssert(NSThread.isMainThread);
+    if (evicted != NULL) {
+        *evicted = NO;
+    }
     MFQuickReplyRegistrySnapshot *snapshot = self.conversationRegistry.snapshot;
     if (snapshot.records.count < self.conversationRegistry.maximumRecordCount) {
         return YES;
@@ -300,6 +305,9 @@ static UIWindow *MFWeChatAdapterWindow(
             evictLeastRecentlyObservedSessionKeyProtectingKeys:protectedKeys];
     if (evictedKey != nil) {
         [self removeAdapterAnchorForKey:evictedKey];
+        if (evicted != NULL) {
+            *evicted = YES;
+        }
     }
     return self.conversationRegistry.snapshot.records.count <
         self.conversationRegistry.maximumRecordCount;
@@ -422,6 +430,21 @@ static UIWindow *MFWeChatAdapterWindow(
         handler(snapshot);
     } @catch (__unused NSException *exception) {
     }
+}
+
+- (NSSet<NSString *> *)projectedOpaqueHandles {
+    NSParameterAssert(NSThread.isMainThread);
+    NSDictionary<NSString *, id> *snapshot = [self quickReplyTransportSnapshot];
+    NSArray<NSDictionary<NSString *, id> *> *items = snapshot[@"items"];
+    NSMutableSet<NSString *> *handles = [NSMutableSet setWithCapacity:items.count];
+    for (NSDictionary<NSString *, id> *item in items) {
+        NSString *handle = [item[@"opaqueHandle"] isKindOfClass:NSString.class]
+            ? item[@"opaqueHandle"] : nil;
+        if (handle.length > 0) {
+            [handles addObject:handle];
+        }
+    }
+    return [handles copy];
 }
 
 - (void)pruneUnavailableAnchors {
@@ -582,11 +605,15 @@ static UIWindow *MFWeChatAdapterWindow(
                 deferSnapshotPublication:(BOOL)deferSnapshotPublication
                                   atDate:(NSDate *)date {
     NSParameterAssert(NSThread.isMainThread);
+    NSSet<NSString *> *projectedHandlesBeforeCleanup =
+        [self projectedOpaqueHandles];
     [self pruneUnavailableAnchors];
 
     MFQuickReplySessionKey *key =
         [self.objectToKey objectForKey:conversationObject];
     BOOL keyCreated = key == nil;
+    BOOL cleanupChanged = ![projectedHandlesBeforeCleanup
+        isEqualToSet:[self projectedOpaqueHandles]];
     if (key == nil) {
         key = [[MFQuickReplySessionKey alloc]
             initWithPlatformIdentifier:self.platformIdentifier
@@ -594,13 +621,28 @@ static UIWindow *MFWeChatAdapterWindow(
              processGenerationIdentifier:self.processGenerationIdentifier
                      opaqueSessionToken:NSUUID.UUID.UUIDString];
         if (key == nil) {
+            if (cleanupChanged) {
+                [self publishQuickReplySnapshotIfConfigured];
+            }
             return;
         }
-        if (![self prepareRegistryCapacityForNewSession]) {
+        BOOL evicted = NO;
+        if (![self prepareRegistryCapacityForNewSession:&evicted]) {
+            if (evicted) {
+                cleanupChanged = ![projectedHandlesBeforeCleanup
+                    isEqualToSet:[self projectedOpaqueHandles]];
+            }
+            if (cleanupChanged) {
+                [self publishQuickReplySnapshotIfConfigured];
+            }
             return;
         }
         [self.objectToKey setObject:key forKey:conversationObject];
         self.keyByHandle[key.opaqueSessionToken] = key;
+        if (evicted) {
+            cleanupChanged = ![projectedHandlesBeforeCleanup
+                isEqualToSet:[self projectedOpaqueHandles]];
+        }
     }
     [self.keyToObject setObject:conversationObject forKey:key];
     self.keyByHandle[key.opaqueSessionToken] = key;
@@ -745,7 +787,7 @@ static UIWindow *MFWeChatAdapterWindow(
                              brandProbeAttempted:brandProbeAttempted
                                   brandProbeResult:brandProbeResult
                                          error:error];
-    if (finalRecordEligible && !deferSnapshotPublication) {
+    if (cleanupChanged || (finalRecordEligible && !deferSnapshotPublication)) {
         [self publishQuickReplySnapshotIfConfigured];
     }
 }

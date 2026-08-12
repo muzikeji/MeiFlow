@@ -6,8 +6,6 @@ FOUNDATION_EXPORT NSErrorDomain const
     MFInProcessConversationRegistryErrorDomain;
 
 FOUNDATION_EXPORT NSString * const MFConversationPlatformWeChatIdentifier;
-FOUNDATION_EXPORT NSString * const MFConversationPlatformQQIdentifier;
-FOUNDATION_EXPORT NSString * const MFConversationPlatformDouyinIdentifier;
 
 // Candidate-pool bound only. Dock page and home-role rules belong to the
 // separate projection policy.
@@ -49,16 +47,8 @@ typedef NS_OPTIONS(NSUInteger, MFQuickReplySessionCapability) {
     MFQuickReplySessionCapabilityNone = 0,
     // Proven by observing the host App's native conversation navigation.
     MFQuickReplySessionCapabilityObserved = 1 << 0,
-    // Reserved capability bits. Adapters must not set one until its own
-    // versioned, read-only or behavioral probe has verified the contract.
     MFQuickReplySessionCapabilityConversationKind = 1 << 1,
-    MFQuickReplySessionCapabilityDockEligibility = 1 << 2,
-    MFQuickReplySessionCapabilityDisplayName = 1 << 3,
-    MFQuickReplySessionCapabilityAvatar = 1 << 4,
-    MFQuickReplySessionCapabilityLatestMessageSignal = 1 << 5,
-    MFQuickReplySessionCapabilityExistingSurfaceActivation = 1 << 6,
-    MFQuickReplySessionCapabilityMessages = 1 << 7,
-    MFQuickReplySessionCapabilitySend = 1 << 8
+    MFQuickReplySessionCapabilityDockEligibility = 1 << 2
 };
 
 // Value-only identity. The opaque token is valid only inside one adapter
@@ -176,8 +166,10 @@ typedef NS_OPTIONS(NSUInteger, MFQuickReplySessionCapability) {
 
 // Explicit bounded-pool policy for an adapter that can account for native
 // anchors. The registry always protects its own active key and additionally
-// protects the caller-supplied keys. The least recently observed remaining
-// record is removed, with admission order as the deterministic tie-breaker.
+// protects the caller-supplied keys. Eviction prefers Unsupported evidence,
+// then Unknown evidence, then verified ineligible records, and finally
+// verified eligible records. Activation count, observation recency, admission
+// order, and the opaque value key are deterministic tie-breakers.
 // The returned key is no longer present in the registry; the adapter must
 // release every platform-local map/cache entry for it before reusing it.
 - (nullable MFQuickReplySessionKey *)

@@ -36,8 +36,8 @@ typedef void (^MFHostedSceneSessionRebindCompletion)(
 @property (nonatomic, strong, readonly) id sceneHandleObject;
 @property (nonatomic, strong, readonly) id sceneEntityObject;
 // The active _UIScenePresenter is a separate system owner from FBScene.
-// TrollOpen's suspend-snapshot chain sends newSnapshotContext/newSnapshot to
-// this object, so task persistence must never infer it from sceneObject.
+// Snapshot context/snapshot messages belong to this object, so task
+// persistence must never infer it from sceneObject.
 @property (nonatomic, strong, readonly) id scenePresenterObject;
 @property (nonatomic, strong, readonly) id applicationObject;
 @property (nonatomic, copy, readonly) NSString *sceneIdentifierValue;

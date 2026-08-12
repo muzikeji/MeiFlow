@@ -19,8 +19,8 @@ typedef void (^MFSystemCornerPanInteractionHandler)(
 FOUNDATION_EXPORT CGFloat const MFSystemCornerPanReferenceRadius;
 FOUNDATION_EXPORT CGFloat MFFlymeCornerTriggerRadiusForBounds(CGRect bounds);
 
-// A SpringBoard-owned, system-registered recognizer modeled on TrollOpen's
-// proven global-input contract.  It latches the side and display-space start
+// A SpringBoard-owned, system-registered recognizer for the global input
+// contract. It latches the side and display-space start
 // point at touch-down before UIKit begins recognizer competition.
 @interface MFSystemCornerPanGestureRecognizer
     : UIPanGestureRecognizer <UIGestureRecognizerDelegate>
