@@ -1,4 +1,5 @@
 #import "MFSmallWindowTaskBridge.h"
+#import "MFSmallWindowEnvironment.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -26,6 +27,28 @@ static NSString *MFTaskPersistencePolicyName(
 static Method MFTaskInstanceMethod(Class candidate, NSString *selectorName) {
     return candidate == Nil ? NULL : class_getInstanceMethod(
         candidate, NSSelectorFromString(selectorName));
+}
+
+// class_getInstanceMethod walks superclasses. Private hook contracts must not
+// accidentally replace NSObject's inherited -description when the expected
+// SpringBoard event implementation is absent.
+static Method MFTaskExactInstanceMethod(Class candidate,
+                                        NSString *selectorName) {
+    if (candidate == Nil || selectorName.length == 0) {
+        return NULL;
+    }
+    SEL selector = NSSelectorFromString(selectorName);
+    unsigned int count = 0;
+    Method *methods = class_copyMethodList(candidate, &count);
+    Method match = NULL;
+    for (unsigned int index = 0; index < count; index += 1) {
+        if (method_getName(methods[index]) == selector) {
+            match = methods[index];
+            break;
+        }
+    }
+    free(methods);
+    return match;
 }
 
 static Method MFTaskClassMethod(Class candidate, NSString *selectorName) {
@@ -319,6 +342,25 @@ static void MFTaskDidDestroyScene(id self, SEL selector, id scene) {
         MFTaskOriginalDidDestroyScene(self, selector, scene);
     }
     MFTaskDeliverDestroyedSceneObservation(self, scene);
+}
+
+static id (*MFTaskOriginalSwitcherEventDescription)(id, SEL);
+static __thread BOOL MFTaskObservingSwitcherEventDescription = NO;
+
+static id MFTaskSwitcherEventDescription(id self, SEL selector) {
+    id description = MFTaskOriginalSwitcherEventDescription == NULL ? nil :
+        MFTaskOriginalSwitcherEventDescription(self, selector);
+    if (MFTaskObservingSwitcherEventDescription ||
+        ![description isKindOfClass:NSString.class]) {
+        return description;
+    }
+    MFTaskObservingSwitcherEventDescription = YES;
+    @try {
+        MFSystemAppSwitcherObserveTransitionDescription(description);
+    } @finally {
+        MFTaskObservingSwitcherEventDescription = NO;
+    }
+    return description;
 }
 
 static BOOL MFTaskVoidNoArgumentMethod(Method method) {
@@ -641,6 +683,40 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
         return;
     }
     NSMutableDictionary *contracts = [NSMutableDictionary dictionary];
+    Class switcherEventClass = NSClassFromString(
+        @"SBTransitionSwitcherModifierEvent");
+    Method switcherDescription = MFTaskExactInstanceMethod(
+        switcherEventClass, @"description");
+    NSString *switcherDescriptionTypes =
+        MFTaskMethodTypes(switcherDescription);
+    BOOL switcherDescriptionSafe = switcherDescription != NULL &&
+        method_getNumberOfArguments(switcherDescription) == 2 &&
+        [switcherDescriptionTypes isEqualToString:@"@16@0:8"];
+    contracts[@"switcherTransitionDescription"] = @{
+        @"class": @"SBTransitionSwitcherModifierEvent",
+        @"selector": @"description",
+        @"types": switcherDescriptionTypes,
+        @"expectedTypes": @"@16@0:8",
+        @"exactClassImplementation": @(switcherDescription != NULL),
+        @"installed": @(switcherDescriptionSafe),
+        @"authority":
+            @"MainTransition-Prepare-toEnvironmentMode"
+    };
+    MFSystemAppSwitcherSetTransitionObserverContract(
+        switcherDescriptionSafe,
+        switcherDescriptionTypes,
+        switcherDescriptionSafe
+            ? @"exact-description-abi-installed"
+            : @"exact-description-abi-unavailable-diagnostic"
+    );
+    if (switcherDescriptionSafe) {
+        MSHookMessageEx(
+            switcherEventClass,
+            @selector(description),
+            (IMP)MFTaskSwitcherEventDescription,
+            (IMP *)&MFTaskOriginalSwitcherEventDescription
+        );
+    }
     Class transactionClass = NSClassFromString(
         @"SBSceneLayoutWorkspaceTransaction");
     Method prepare = MFTaskInstanceMethod(
@@ -731,8 +807,9 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
         );
     }
     self.hookContracts = [contracts copy];
-    self.hooksInstalled = prepareSafe || completionSafe || deactivationSafe ||
-        frontDisplaySafe || didDestroySceneSafe;
+    self.hooksInstalled = switcherDescriptionSafe || prepareSafe ||
+        completionSafe || deactivationSafe || frontDisplaySafe ||
+        didDestroySceneSafe;
     NSLog(@"[MeiFlow] task-bridge stage=hooks-installed contracts=%@",
           self.hookContracts);
 }

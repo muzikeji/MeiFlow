@@ -9,6 +9,9 @@ NS_ASSUME_NONNULL_BEGIN
 + (instancetype)sharedController;
 - (void)enqueueNotificationEvent:(MFNotificationEvent *)event
                     configuration:(nullable NSDictionary<NSString *, id> *)configuration;
+// Removes queued and currently animated labels when the host App loses its
+// foreground surface. The next event starts from a clean overlay generation.
+- (void)cancelAndClear;
 
 @end
 

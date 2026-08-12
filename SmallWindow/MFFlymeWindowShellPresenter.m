@@ -11,6 +11,7 @@
 #import "MFSmallWindowLightweightGeometry.h"
 #import "MFSmallWindowRequest.h"
 #import "MFSystemMiniGestureRecognizer.h"
+#import "QuickReply/MFQuickSessionDockView.h"
 
 static NSErrorDomain const MFFlymeShellErrorDomain =
     @"com.xcode.meiflow.flyme-shell";
@@ -20,8 +21,11 @@ static CGFloat const MFFlymeMaximumScale =
     MF_SMALL_WINDOW_LIGHTWEIGHT_MAXIMUM_SCALE;
 static CGFloat const MFFlymeCompactScale = MF_SMALL_WINDOW_MINI_SCALE;
 static CGFloat const MFFlymeInteractionEdgeDepth = 52.0;
-static CGFloat const MFFlymeInteractionHorizontalInset = 46.0;
-static CGFloat const MFFlymeInteractionOutsideExpansion = 18.0;
+// The overlay window intentionally passes through outside the shell. Keep
+// most of each 52-point move/resize band inside the visible shell so a slow
+// deliberate drag has a real hit target instead of landing in pass-through.
+static CGFloat const MFFlymeInteractionHorizontalInset = 56.0;
+static CGFloat const MFFlymeInteractionOutsideExpansion = 8.0;
 static CGFloat const MFFlymeBottomIndicatorWidth = 48.0;
 static CGFloat const MFFlymeBottomIndicatorHeight =
     MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_HEIGHT;
@@ -340,6 +344,10 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 @property (nonatomic, strong, nullable) UIView *shellView;
 @property (nonatomic, strong, nullable) UIView *contentCardView;
 @property (nonatomic, strong, nullable) UIView *bottomIndicatorView;
+@property (nonatomic, strong, nullable) MFQuickSessionDockView
+    *quickSessionDockView;
+@property (nonatomic, copy, nullable) MFQuickSessionDockSnapshot
+    *quickSessionDockSnapshot;
 @property (nonatomic, strong, nullable) UITapGestureRecognizer
     *bottomIndicatorDoubleTapGesture;
 @property (nonatomic, strong, nullable) UIView *topInteractionView;
@@ -390,6 +398,12 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 @property (nonatomic, copy) NSDictionary<NSString *, id>
     *miniSystemRegistrationDetails;
 @property (nonatomic, assign) BOOL miniSystemInputFailClosed;
+@property (nonatomic, assign, readwrite) BOOL
+    systemSwitcherVisuallyOccluded;
+@property (nonatomic, assign) BOOL switcherOcclusionWindowStateCaptured;
+@property (nonatomic, assign) CGFloat switcherOcclusionSavedWindowAlpha;
+@property (nonatomic, assign) BOOL
+    switcherOcclusionSavedWindowInteractionEnabled;
 
 - (CGPoint)compactCenterForLeft:(BOOL)left;
 - (CGRect)bottomIndicatorDoubleTapHitFrame;
@@ -401,6 +415,7 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 - (void)updateInputOwnership;
 - (CGRect)currentMiniVisualFrame;
 - (void)updateMiniSystemInputPublication;
+- (void)applySystemSwitcherVisualOcclusion;
 - (void)handleSystemMiniGesture:
             (MFSystemMiniGestureRecognizer *)gesture
                      identity:(NSString *)identity
@@ -408,10 +423,18 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 - (void)handleMiniSystemInputContractFailureIdentity:(NSString *)identity
                                            generation:(NSUInteger)generation
                                                reason:(NSString *)reason;
+- (BOOL)shouldShowQuickSessionDock;
+- (void)updateQuickSessionDockVisibilityAndLayout;
+- (CGRect)quickSessionDockHitFrame;
+- (BOOL)quickSessionDockOwnsPointInOverlay:(CGPoint)point;
+- (void)reconcileQuickSessionDockJointEnvelopeAnimated:(BOOL)animated;
 
 @end
 
 @implementation MFFlymeWindowShellPresenter
+
+@synthesize quickSessionDockTransitionActive =
+    _quickSessionDockTransitionActive;
 
 static CGRect MFCGRectFromInteractionRect(MFSmallWindowInteractionRect rect) {
     return CGRectMake((CGFloat)rect.x,
@@ -521,10 +544,11 @@ static NSString *MFFlymeGeometryPreferenceKey(
         [self.miniSystemGestureRecognizer
             isArmedForTargetIdentity:self.miniSystemTargetIdentity ?: @""
                            generation:self.miniSystemTargetGeneration];
-    BOOL edgeCapsuleOwnsCenterHit = NO;
-    if (self.edgeHiddenControl != nil &&
+    BOOL edgeCapsuleReady = self.edgeHiddenControl != nil &&
         !self.edgeHiddenControl.hidden &&
-        self.edgeHiddenControl.userInteractionEnabled) {
+        self.edgeHiddenControl.userInteractionEnabled;
+    BOOL edgeCapsuleOwnsCenterHit = NO;
+    if (edgeCapsuleReady) {
         UIView *root = self.overlayWindow.rootViewController.view;
         CGPoint center = CGPointMake(
             CGRectGetMidX(self.edgeHiddenControl.bounds),
@@ -575,7 +599,8 @@ static NSString *MFFlymeGeometryPreferenceKey(
         outsideTouchPassesThrough = YES;
         for (NSValue *candidateValue in candidates) {
             CGPoint candidate = candidateValue.CGPointValue;
-            if (CGRectContainsPoint(self.shellView.frame, candidate)) {
+            if (CGRectContainsPoint(self.shellView.frame, candidate) ||
+                [self quickSessionDockOwnsPointInOverlay:candidate]) {
                 continue;
             }
             outsideCandidateCount += 1;
@@ -590,11 +615,22 @@ static NSString *MFFlymeGeometryPreferenceKey(
             outsideCandidateCount > 0;
     }
     BOOL windowsNeverMadeKey = !self.overlayWindow.isKeyWindow;
+    BOOL switcherOcclusionApplied =
+        self.systemSwitcherVisuallyOccluded &&
+        self.overlayWindow != nil && !self.overlayWindow.hidden &&
+        self.overlayWindow.alpha <= 0.01 &&
+        !self.overlayWindow.userInteractionEnabled;
+    BOOL normalWindowDeliveryReady = self.overlayWindow != nil &&
+        !self.overlayWindow.hidden && self.overlayWindow.alpha > 0.01 &&
+        self.overlayWindow.userInteractionEnabled;
+    BOOL windowVisualContractSatisfied = self.overlayWindow == nil ? YES :
+        (self.systemSwitcherVisuallyOccluded ?
+            switcherOcclusionApplied : normalWindowDeliveryReady);
     switch (contract) {
         case MFFlymeWindowInputContractNone:
             return !hostInteractionEnabled &&
                 self.miniSystemTargetIdentity.length == 0 &&
-                windowsNeverMadeKey;
+                windowsNeverMadeKey && windowVisualContractSatisfied;
         case MFFlymeWindowInputContractLightweightClientAndShell:
             return self.hostRevealed && hostInteractionEnabled &&
                 self.shellView.userInteractionEnabled &&
@@ -602,17 +638,21 @@ static NSString *MFFlymeGeometryPreferenceKey(
                 bottomIndicatorDoubleTapArmed &&
                 bottomIndicatorDoubleTapStaysBelowContent &&
                 outsideTouchPassesThrough &&
-                windowsNeverMadeKey;
+                windowsNeverMadeKey && windowVisualContractSatisfied;
         case MFFlymeWindowInputContractMiniShield:
             return !hostInteractionEnabled &&
                 !self.shellView.userInteractionEnabled && self.hostRevealed &&
-                miniSystemOwnerArmed && windowsNeverMadeKey;
+                miniSystemOwnerArmed && windowsNeverMadeKey &&
+                windowVisualContractSatisfied;
         case MFFlymeWindowInputContractEdgeCapsule:
             return !hostInteractionEnabled &&
                 !self.shellView.userInteractionEnabled &&
                 self.miniSystemTargetIdentity.length == 0 &&
                 self.hostRevealed &&
-                edgeCapsuleOwnsCenterHit && windowsNeverMadeKey;
+                edgeCapsuleReady &&
+                (self.systemSwitcherVisuallyOccluded ||
+                    edgeCapsuleOwnsCenterHit) &&
+                windowsNeverMadeKey && windowVisualContractSatisfied;
         case MFFlymeWindowInputContractTransitionShield:
             // No stable transaction may commit a local transition shield.
             return NO;
@@ -620,9 +660,67 @@ static NSString *MFFlymeGeometryPreferenceKey(
             return !hostInteractionEnabled &&
                 self.miniSystemTargetIdentity.length == 0 &&
                 !self.shellView.userInteractionEnabled &&
-                outsideTouchPassesThrough && windowsNeverMadeKey;
+                outsideTouchPassesThrough && windowsNeverMadeKey &&
+                windowVisualContractSatisfied;
     }
     return NO;
+}
+
+- (void)applySystemSwitcherVisualOcclusion {
+    if (self.overlayWindow == nil) {
+        return;
+    }
+    if (self.systemSwitcherVisuallyOccluded) {
+        if (!self.switcherOcclusionWindowStateCaptured) {
+            self.switcherOcclusionSavedWindowAlpha = self.overlayWindow.alpha;
+            self.switcherOcclusionSavedWindowInteractionEnabled =
+                self.overlayWindow.userInteractionEnabled;
+            self.switcherOcclusionWindowStateCaptured = YES;
+        }
+        self.overlayWindow.alpha = 0.0;
+        self.overlayWindow.userInteractionEnabled = NO;
+        return;
+    }
+    if (!self.switcherOcclusionWindowStateCaptured) {
+        return;
+    }
+    self.overlayWindow.alpha = self.switcherOcclusionSavedWindowAlpha;
+    self.overlayWindow.userInteractionEnabled =
+        self.switcherOcclusionSavedWindowInteractionEnabled;
+    self.switcherOcclusionWindowStateCaptured = NO;
+}
+
+- (void)setSystemSwitcherVisuallyOccluded:(BOOL)occluded
+                                   reason:(NSString *)reason {
+    NSAssert([NSThread isMainThread],
+             @"AppSwitcher visual occlusion must run on the main thread.");
+    BOOL changed = self.systemSwitcherVisuallyOccluded != occluded;
+    self.systemSwitcherVisuallyOccluded = occluded;
+    [self applySystemSwitcherVisualOcclusion];
+    [self updateQuickSessionDockVisibilityAndLayout];
+    if (self.overlayWindow == nil) {
+        return;
+    }
+    [self emitInteractionEvent:(occluded ?
+        @"switcher-visual-occlusion-applied" :
+        @"switcher-visual-occlusion-cleared")
+                       details:@{
+        @"reason": reason ?: @"unspecified",
+        @"changed": @(changed),
+        @"overlayToken": MFShellObjectToken(self.overlayWindow),
+        @"overlayHidden": @(self.overlayWindow.hidden),
+        @"overlayAlpha": @(self.overlayWindow.alpha),
+        @"overlayInteractionEnabled": @(
+            self.overlayWindow.userInteractionEnabled),
+        @"presentationMode": MFFlymePresentationModeName(
+            self.presentationMode),
+        @"presentationTransitionGeneration": @(
+            self.presentationTransitionGeneration),
+        @"shellFrame": self.shellView == nil ? @"" :
+            NSStringFromCGRect(self.shellView.frame),
+        @"miniTargetIdentity": self.miniSystemTargetIdentity ?: @"",
+        @"miniTargetGeneration": @(self.miniSystemTargetGeneration)
+    }];
 }
 
 - (void)updateCompactInputControlFrame {
@@ -640,6 +738,135 @@ static NSString *MFFlymeGeometryPreferenceKey(
     self.hostView.userInteractionEnabled = lightweightInput;
     self.shellView.userInteractionEnabled = lightweightInput;
     [self updateMiniSystemInputPublication];
+}
+
+- (void)setQuickSessionDockTransitionActive:(BOOL)transitionActive {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.quickSessionDockTransitionActive = transitionActive;
+        });
+        return;
+    }
+    if (_quickSessionDockTransitionActive == transitionActive) {
+        return;
+    }
+    _quickSessionDockTransitionActive = transitionActive;
+    [self updateQuickSessionDockVisibilityAndLayout];
+}
+
+- (void)applyQuickSessionDockSnapshot:
+            (MFQuickSessionDockSnapshot *)snapshot
+                               animated:(BOOL)animated {
+    if (![NSThread isMainThread]) {
+        MFQuickSessionDockSnapshot *snapshotCopy = [snapshot copy];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self applyQuickSessionDockSnapshot:snapshotCopy
+                                       animated:animated];
+        });
+        return;
+    }
+    self.quickSessionDockSnapshot = [snapshot copy];
+    [self.quickSessionDockView applySnapshot:self.quickSessionDockSnapshot
+                                    animated:animated];
+    [self reconcileQuickSessionDockJointEnvelopeAnimated:animated];
+    [self updateQuickSessionDockVisibilityAndLayout];
+}
+
+- (BOOL)shouldShowQuickSessionDock {
+    return self.quickSessionDockView != nil &&
+        self.quickSessionDockView.hasRenderableItems &&
+        self.overlayWindow != nil && self.shellView != nil &&
+        self.hostRevealed && !self.compact && !self.edgeHidden &&
+        !self.clientSurfaceFrozen &&
+        !self.quickSessionDockTransitionActive &&
+        !MFGestureRecognizerIsInActiveTransition(self.bottomActionGesture) &&
+        !self.systemSwitcherVisuallyOccluded &&
+        !self.shellView.hidden;
+}
+
+- (void)updateQuickSessionDockVisibilityAndLayout {
+    MFQuickSessionDockView *dockView = self.quickSessionDockView;
+    if (dockView == nil) {
+        return;
+    }
+    BOOL visible = [self shouldShowQuickSessionDock];
+    dockView.hidden = !visible;
+    dockView.userInteractionEnabled = visible;
+    if (!visible) {
+        return;
+    }
+    CGRect shellVisualFrame = self.shellView.frame;
+    CGFloat dockWidth = CGRectGetWidth(shellVisualFrame);
+    CGFloat pitch = MFQuickSessionDockSlotPitch(dockWidth);
+    CGFloat avatarDiameter = MFQuickSessionDockAvatarDiameter(dockWidth);
+    if (dockWidth <= 0.0 || pitch <= 0.0 ||
+        CGRectIsEmpty(shellVisualFrame) || CGRectIsNull(shellVisualFrame) ||
+        CGRectIsInfinite(shellVisualFrame)) {
+        dockView.hidden = YES;
+        dockView.userInteractionEnabled = NO;
+        return;
+    }
+    // The shell already contains white-bar top spacing + 4pt bar + 8pt bottom
+    // spacing. Offset the slot envelope upward only by its avatar inset, so the
+    // avatar's visual top (not the hit envelope) equals shellVisualFrame.maxY.
+    CGFloat avatarInset = (pitch - avatarDiameter) * 0.5;
+    dockView.frame = CGRectMake(
+        CGRectGetMinX(shellVisualFrame),
+        CGRectGetMaxY(shellVisualFrame) - avatarInset,
+        dockWidth,
+        pitch
+    );
+    [dockView setNeedsLayout];
+    [dockView layoutIfNeeded];
+}
+
+- (CGRect)quickSessionDockHitFrame {
+    if (self.quickSessionDockView == nil ||
+        self.quickSessionDockView.hidden ||
+        !self.quickSessionDockView.userInteractionEnabled ||
+        self.quickSessionDockView.superview == nil) {
+        return CGRectNull;
+    }
+    return [self.quickSessionDockView
+        convertRect:self.quickSessionDockView.bounds
+             toView:self.overlayWindow];
+}
+
+- (BOOL)quickSessionDockOwnsPointInOverlay:(CGPoint)point {
+    CGRect hitFrame = [self quickSessionDockHitFrame];
+    if (CGRectIsNull(hitFrame) || !CGRectContainsPoint(hitFrame, point)) {
+        return NO;
+    }
+    CGPoint localPoint = [self.quickSessionDockView
+        convertPoint:point fromView:self.overlayWindow];
+    return [self.quickSessionDockView pointInside:localPoint withEvent:nil];
+}
+
+- (void)reconcileQuickSessionDockJointEnvelopeAnimated:(BOOL)animated {
+    if (self.overlayWindow == nil || self.shellView == nil ||
+        !self.quickSessionDockView.hasRenderableItems) {
+        return;
+    }
+    CGPoint sourceCenter = (self.compact || self.edgeHidden)
+        ? self.normalCenter : self.shellView.center;
+    CGPoint clamped = [self clampedCenter:sourceCenter
+                                    scale:self.currentScale];
+    self.normalCenter = clamped;
+    if (self.compact || self.edgeHidden ||
+        CGPointEqualToPoint(self.shellView.center, clamped)) {
+        return;
+    }
+    void (^changes)(void) = ^{
+        self.shellView.center = clamped;
+        [self updateQuickSessionDockVisibilityAndLayout];
+    };
+    if (animated && self.hostRevealed) {
+        [UIView animateWithDuration:0.18
+                         animations:changes];
+    } else {
+        changes();
+    }
+    [self persistGeometry];
 }
 
 - (CGRect)currentMiniVisualFrame {
@@ -926,6 +1153,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
 - (void)updateInteractionRegions {
     if (self.overlayWindow == nil || self.shellView == nil) {
         [self setPrimaryInteractionRegionsHidden:YES];
+        [self updateQuickSessionDockVisibilityAndLayout];
         [self updateInputOwnership];
         return;
     }
@@ -938,6 +1166,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
     if (self.edgeHidden) {
         [self updateEdgeHiddenControlFrame];
     }
+    [self updateQuickSessionDockVisibilityAndLayout];
     [self updateInputOwnership];
     if (hidden) {
         return;
@@ -995,6 +1224,15 @@ static NSString *MFFlymeGeometryPreferenceKey(
     CGFloat minimumY = MAX(safeInsets.top + 8.0, halfHeight * 0.72);
     CGFloat maximumY = MIN(bounds.size.height - safeInsets.bottom - 8.0,
                            bounds.size.height - halfHeight * 0.72);
+    if (self.quickSessionDockView.hasRenderableItems) {
+        CGFloat dockWidth = shellSize.width * scale;
+        CGFloat belowShellExtent =
+            MFQuickSessionDockBelowShellExtent(dockWidth);
+        maximumY = MIN(bounds.size.height - safeInsets.bottom - 8.0,
+                       bounds.size.height -
+                           (halfHeight + belowShellExtent) * 0.72);
+        maximumY = MAX(minimumY, maximumY);
+    }
     return CGPointMake(MFClamp(center.x, minimumX, maximumX),
                        MFClamp(center.y, minimumY, maximumY));
 }
@@ -1238,17 +1476,34 @@ static NSString *MFFlymeGeometryPreferenceKey(
     [edgeHiddenControl addGestureRecognizer:edgeHiddenPan];
 
     __weak typeof(self) weakSelf = self;
+    MFQuickSessionDockView *quickSessionDock =
+        [[MFQuickSessionDockView alloc] initWithFrame:CGRectZero];
+    quickSessionDock.hidden = YES;
+    quickSessionDock.userInteractionEnabled = NO;
+    quickSessionDock.selectionRequestHandler = ^(NSString *opaqueHandle) {
+        void (^handler)(NSString *) =
+            weakSelf.quickSessionSelectionRequestHandler;
+        if (handler != nil) {
+            handler(opaqueHandle);
+        }
+    };
+    quickSessionDock.pinRequestHandler = ^BOOL(NSString *opaqueHandle) {
+        BOOL (^handler)(NSString *) = weakSelf.quickSessionPinRequestHandler;
+        return handler != nil && handler(opaqueHandle);
+    };
     [rootController.view addSubview:shell];
     [rootController.view addSubview:topInteractionView];
     [rootController.view addSubview:bottomInteractionView];
     [rootController.view addSubview:bottomLeftResizeInteractionView];
     [rootController.view addSubview:bottomRightResizeInteractionView];
     [rootController.view addSubview:edgeHiddenControl];
+    [rootController.view addSubview:quickSessionDock];
 
     self.overlayWindow = window;
     self.shellView = shell;
     self.contentCardView = contentCard;
     self.bottomIndicatorView = bottomIndicator;
+    self.quickSessionDockView = quickSessionDock;
     self.bottomIndicatorDoubleTapGesture = bottomIndicatorDoubleTap;
     self.topInteractionView = topInteractionView;
     self.bottomInteractionView = bottomInteractionView;
@@ -1284,9 +1539,12 @@ static NSString *MFFlymeGeometryPreferenceKey(
     self.miniSystemTargetGeneration = 0;
     self.miniSystemRegistrationDetails = @{};
     self.miniSystemInputFailClosed = NO;
+    [quickSessionDock applySnapshot:self.quickSessionDockSnapshot animated:NO];
+    [self reconcileQuickSessionDockJointEnvelopeAnimated:NO];
     [self applyWindowLevelForCurrentPresentationRole];
     window.hidden = NO;
     [self updateInputOwnership];
+    [self applySystemSwitcherVisualOcclusion];
 
     rootController.sizeTransitionHandler = ^(CGSize size) {
         [weakSelf updateForSceneSize:size];
@@ -1403,6 +1661,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
         self.shellView.alpha = 1.0;
         self.shellView.transform = CGAffineTransformMakeScale(targetScale,
                                                               targetScale);
+        [self updateQuickSessionDockVisibilityAndLayout];
         [self updateCompactInputControlFrame];
     } completion:nil];
     [self updateInteractionRegions];
@@ -1562,9 +1821,9 @@ static NSString *MFFlymeGeometryPreferenceKey(
     UIWindowLevel baseLevel =
         MFSmallWindowStablePresentationBaseWindowLevel();
     // Mounted remains above Interactive so its system-global input target and
-    // edge capsule stay visually aligned with the mounted role. The shared
-    // base is lowered while AppSwitcher is visible, and otherwise leaves both
-    // roles below system overlays without hiding or rebuilding either shell.
+    // edge capsule stay visually aligned with the mounted role. AppSwitcher
+    // uses a separate reversible alpha/input gate because its transparent
+    // regions can reveal windows even when their numeric level is lower.
     self.overlayWindow.windowLevel = baseLevel +
         ((self.compact || self.edgeHidden)
             ? MFFlymeMountedShellLevelOffset : 0.0);
@@ -1824,6 +2083,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
     self.hostView.userInteractionEnabled = NO;
     [self.hostView removeFromSuperview];
     [self.bottomIndicatorView removeFromSuperview];
+    [self.quickSessionDockView removeFromSuperview];
     [self.shellView removeFromSuperview];
     self.bottomIndicatorDoubleTapGesture.enabled = NO;
     [self.bottomIndicatorDoubleTapGesture.view
@@ -1847,6 +2107,8 @@ static NSString *MFFlymeGeometryPreferenceKey(
     self.edgeHiddenControl = nil;
     self.bottomIndicatorDoubleTapGesture = nil;
     self.bottomIndicatorView = nil;
+    self.quickSessionDockView = nil;
+    self.quickSessionDockSnapshot = nil;
     self.bottomActionGesture = nil;
     self.bottomLeftResizeGesture = nil;
     self.bottomRightResizeGesture = nil;
@@ -1857,6 +2119,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
     self.contentCardView = nil;
     self.shellView = nil;
     self.overlayWindow = nil;
+    self.switcherOcclusionWindowStateCaptured = NO;
     self.edgeHidden = NO;
     self.compact = NO;
     self.pendingCompactSideValid = NO;
@@ -2171,6 +2434,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
     if (gesture.state == UIGestureRecognizerStateCancelled) {
         [UIView animateWithDuration:0.18 animations:^{
             self.shellView.center = self.normalCenter;
+            [self updateQuickSessionDockVisibilityAndLayout];
         }];
         self.lastInteraction = @"lightweight-top-drag-cancelled";
         [self updateInteractionRegions];
@@ -2181,6 +2445,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
                                      scale:self.currentScale];
     [UIView animateWithDuration:0.18 animations:^{
         self.shellView.center = clamped;
+        [self updateQuickSessionDockVisibilityAndLayout];
     }];
     self.normalCenter = clamped;
     self.lastInteraction = @"lightweight-top-drag-moved";
@@ -2284,6 +2549,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
     CGPoint translation = [gesture translationInView:self.overlayWindow];
     if (gesture.state == UIGestureRecognizerStateBegan) {
         self.bottomThresholdState = MFFlymeBottomThresholdStateNone;
+        [self updateQuickSessionDockVisibilityAndLayout];
         [self.bottomThresholdFeedback prepare];
         self.lastInteraction = @"lightweight-bottom-transition-began";
         [self emitInteractionEvent:self.lastInteraction
@@ -2345,6 +2611,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
         self.shellView.alpha = 1.0;
         self.lastInteraction = @"bottom-down-fullscreen-requested";
         self.fullscreenRequestHandler();
+        [self updateQuickSessionDockVisibilityAndLayout];
         return;
     }
     if (action == MFSmallWindowBottomActionMini &&
@@ -2363,6 +2630,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
             @"releaseLocation": NSStringFromCGPoint(releaseLocation)
         }];
         self.minimizeRequestHandler();
+        [self updateQuickSessionDockVisibilityAndLayout];
         return;
     }
     [UIView animateWithDuration:0.16 animations:^{
@@ -2417,6 +2685,9 @@ static NSString *MFFlymeGeometryPreferenceKey(
         return NO;
     }
     CGPoint location = [touch locationInView:self.overlayWindow];
+    if ([self quickSessionDockOwnsPointInOverlay:location]) {
+        return NO;
+    }
     if (gestureRecognizer == self.bottomIndicatorDoubleTapGesture) {
         return self.presentationMode ==
                 MFFlymeWindowPresentationModeLightweight &&
@@ -2711,6 +2982,18 @@ static NSString *MFFlymeGeometryPreferenceKey(
         @"overlayToken": MFShellObjectToken(self.overlayWindow),
         @"overlayHidden": @(self.overlayWindow == nil ? YES :
             self.overlayWindow.hidden),
+        @"overlayAlpha": @(self.overlayWindow == nil ? -1.0 :
+            self.overlayWindow.alpha),
+        @"overlayInteractionEnabled": @(
+            self.overlayWindow != nil &&
+            self.overlayWindow.userInteractionEnabled),
+        @"systemSwitcherVisuallyOccluded": @(
+            self.systemSwitcherVisuallyOccluded),
+        @"systemSwitcherOcclusionApplied": @(
+            self.systemSwitcherVisuallyOccluded &&
+            self.overlayWindow != nil && !self.overlayWindow.hidden &&
+            self.overlayWindow.alpha <= 0.01 &&
+            !self.overlayWindow.userInteractionEnabled),
         @"overlayFrame": self.overlayWindow == nil ? @"" :
             NSStringFromCGRect(self.overlayWindow.frame),
         @"overlayLevel": @(self.overlayWindow.windowLevel),
@@ -2757,6 +3040,18 @@ static NSString *MFFlymeGeometryPreferenceKey(
         ),
         @"bottomIndicatorFrame": self.bottomIndicatorView == nil ? @"" :
             NSStringFromCGRect(self.bottomIndicatorView.frame),
+        @"quickSessionDockAttached": @(self.quickSessionDockView != nil),
+        @"quickSessionDockVisible": @(
+            self.quickSessionDockView != nil &&
+            !self.quickSessionDockView.hidden),
+        @"quickSessionDockFrame": self.quickSessionDockView == nil ? @"" :
+            NSStringFromCGRect(self.quickSessionDockView.frame),
+        @"quickSessionDockRenderableItemCount": @(
+            self.quickSessionDockView.renderableItemCount),
+        @"quickSessionDockSelectionPending": @(
+            self.quickSessionDockView.selectionRequestPending),
+        @"quickSessionDockTransitionActive": @(
+            self.quickSessionDockTransitionActive),
         @"edgeHiddenUsesIndependentControl": @YES,
         @"edgeHiddenControlVisible": @(
             self.edgeHiddenControl != nil &&

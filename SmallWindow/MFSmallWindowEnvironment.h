@@ -36,6 +36,13 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowOwnerResolutionDisposition) {
     MFSmallWindowOwnerResolutionDispositionExistingNotForeground
 };
 
+typedef NS_ENUM(NSUInteger, MFSystemSwitcherTargetEnvironmentMode) {
+    MFSystemSwitcherTargetEnvironmentModeUnrecognized = 0,
+    MFSystemSwitcherTargetEnvironmentModeAppSwitcher,
+    MFSystemSwitcherTargetEnvironmentModeApplication,
+    MFSystemSwitcherTargetEnvironmentModeHomeScreen
+};
+
 // Pure admission policy shared by Service and the macOS regression test. It
 // never treats a non-nil/unavailable handle set as absence, and the only nil
 // route admitted to Provider is an exact getter success after bounded stable
@@ -106,26 +113,36 @@ NS_INLINE BOOL MFSmallWindowClassifySystemOverlayOcclusion(
         windowLevel > stablePresentationBaseWindowLevel;
 }
 
-// AppSwitcher has both a SpringBoard stack band and a UIKit window level;
-// those values are not interchangeable.  While its real window is visible,
-// derive the temporary MeiFlow base from that exact UIWindow level.  The
-// largest MeiFlow role offset is 0.04, and the extra 0.01 keeps even that tier
-// strictly below the Switcher window.  Outside AppSwitcher, retain the normal
-// stable base used by fullscreen Apps, NC, CC, and LockScreen.
-NS_INLINE CGFloat MFSmallWindowStablePresentationBaseForVisibleSwitcher(
-    CGFloat defaultStableBaseWindowLevel,
-    BOOL switcherVisible,
-    CGFloat liveSwitcherWindowLevel
+// A visible/key SBMainSwitcherWindow is not evidence that AppSwitcher is
+// active: SpringBoard keeps that window alive during ordinary App launches.
+// Only an exact MainTransition Prepare target is authoritative. Unknown input
+// preserves the prior state so a malformed/private-ABI event cannot invent a
+// transition.
+NS_INLINE BOOL MFSystemSwitcherActiveAfterPrepare(
+    BOOL currentActive,
+    BOOL exactEventClass,
+    BOOL mainTransition,
+    BOOL preparePhase,
+    BOOL transitionIdentifierPresent,
+    MFSystemSwitcherTargetEnvironmentMode targetMode,
+    BOOL * _Nullable classified
 ) {
-    if (!switcherVisible) {
-        return defaultStableBaseWindowLevel;
+    BOOL validTarget = targetMode ==
+            MFSystemSwitcherTargetEnvironmentModeAppSwitcher ||
+        targetMode == MFSystemSwitcherTargetEnvironmentModeApplication ||
+        targetMode == MFSystemSwitcherTargetEnvironmentModeHomeScreen;
+    BOOL valid = exactEventClass && mainTransition && preparePhase &&
+        transitionIdentifierPresent && validTarget;
+    if (classified != NULL) {
+        *classified = valid;
     }
-    const CGFloat maximumMeiFlowRoleOffset = 0.04;
-    const CGFloat strictSystemShellClearance = 0.01;
-    CGFloat switcherSafeBase = liveSwitcherWindowLevel -
-        maximumMeiFlowRoleOffset - strictSystemShellClearance;
-    return MIN(defaultStableBaseWindowLevel, switcherSafeBase);
+    return valid ?
+        targetMode == MFSystemSwitcherTargetEnvironmentModeAppSwitcher :
+        currentActive;
 }
+
+FOUNDATION_EXPORT NSNotificationName const
+    MFSystemAppSwitcherActiveStateDidChangeNotification;
 
 FOUNDATION_EXPORT NSString *MFFrontmostApplicationResolutionStateName(
     MFFrontmostApplicationResolutionState state
@@ -139,20 +156,35 @@ FOUNDATION_EXPORT NSString *MFApplicationSceneHandlesResolutionStateName(
 
 FOUNDATION_EXPORT UIWindowScene * _Nullable MFMainSpringBoardWindowScene(void);
 // Stable MeiFlow presentation windows remain above fullscreen Apps and below
-// Switcher, CoverSheet, Control Center, and LockScreen system shells.
+// CoverSheet, Control Center, and LockScreen system shells. AppSwitcher uses
+// an orthogonal visual-occlusion gate because its transparent regions can
+// reveal a lower-level window.
 FOUNDATION_EXPORT CGFloat MFSmallWindowStablePresentationBaseWindowLevel(void);
-// Service drives this transient z-order ceiling directly from the visible
-// SBMainSwitcherWindow. It changes only UIWindow ordering; presentation,
-// Registry, Scene, surface, and geometry state remain untouched.
-FOUNDATION_EXPORT void MFSmallWindowSetVisibleSwitcherWindowLevel(
-    CGFloat windowLevel
-);
-FOUNDATION_EXPORT void MFSmallWindowClearVisibleSwitcherWindowLevel(void);
 // Cold-start artwork sits immediately above its Interactive shell during the
 // crossfade, while remaining below Mounted and system overlay windows.
 FOUNDATION_EXPORT CGFloat MFSmallWindowStartupRepresentationWindowLevel(void);
-// Read-only live probe for the Switcher, CoverSheet, and Control Center window
-// classes verified on the target SpringBoard. It does not mutate Coordinator,
+// TaskBridge installs the exact SBTransitionSwitcherModifierEvent description
+// observer and publishes its ABI contract here. Only a classified
+// app-switcher Prepare is positive occlusion evidence; an unavailable observer
+// remains diagnostic and must not permanently block every portrait gesture.
+FOUNDATION_EXPORT void MFSystemAppSwitcherSetTransitionObserverContract(
+    BOOL installed,
+    NSString *methodTypes,
+    NSString *route
+);
+FOUNDATION_EXPORT void MFSystemAppSwitcherObserveTransitionDescription(
+    NSString *description
+);
+// Called only after Service has verified that the exact
+// SBMainSwitcherWindow became hidden. Hidden is valid negative evidence; a
+// visible/key window is diagnostic identity only.
+FOUNDATION_EXPORT void MFSystemAppSwitcherObserveSwitcherWindowHidden(void);
+FOUNDATION_EXPORT BOOL MFSystemAppSwitcherIsActive(
+    BOOL * _Nullable resolved,
+    NSDictionary<NSString *, id> * _Nullable * _Nullable details
+);
+// Read-only live probe for authoritative Switcher state plus the verified
+// CoverSheet and Control Center windows. It does not mutate Coordinator,
 // Registry, geometry, or input publication state.
 FOUNDATION_EXPORT BOOL MFSystemOverlayOccludesStablePresentations(
     NSDictionary<NSString *, id> * _Nullable * _Nullable details

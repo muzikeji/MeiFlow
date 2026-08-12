@@ -1,0 +1,235 @@
+#import "MFWeChatQuickReplyProbe.h"
+#import "MFQuickReplyTransport.h"
+#import "MFWeChatConversationAdapter.h"
+#import "MFWeChatQuickReplyPassiveNavigationProbe.h"
+
+#import <dlfcn.h>
+#import <objc/runtime.h>
+#import <stdlib.h>
+
+static NSString * const MFWeChatBundleIdentifier = @"com.tencent.xin";
+
+@interface MFWeChatQuickReplyProbe ()
+
+@property (nonatomic, assign) BOOL started;
+@property (nonatomic, assign) NSUInteger capabilityScanSequence;
+
+@end
+
+@implementation MFWeChatQuickReplyProbe
+
++ (instancetype)sharedProbe {
+    static MFWeChatQuickReplyProbe *probe;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        probe = [MFWeChatQuickReplyProbe new];
+    });
+    return probe;
+}
+
+static Class MFWeChatProbeDirectMethodOwner(Class candidateClass,
+                                             SEL selector) {
+    for (Class current = candidateClass;
+         current != Nil;
+         current = class_getSuperclass(current)) {
+        unsigned int methodCount = 0;
+        Method *methods = class_copyMethodList(current, &methodCount);
+        BOOL found = NO;
+        for (unsigned int index = 0; index < methodCount; index += 1) {
+            if (method_getName(methods[index]) == selector) {
+                found = YES;
+                break;
+            }
+        }
+        free(methods);
+        if (found) {
+            return current;
+        }
+    }
+    return Nil;
+}
+
+static NSString *MFWeChatProbeIMPImage(Method method) {
+    if (method == NULL) {
+        return @"";
+    }
+    IMP implementation = method_getImplementation(method);
+    Dl_info imageInfo = {0};
+    if (implementation == NULL ||
+        dladdr((const void *)implementation, &imageInfo) == 0 ||
+        imageInfo.dli_fname == NULL) {
+        return @"";
+    }
+    NSString *path = [NSString stringWithUTF8String:imageInfo.dli_fname];
+    return path.lastPathComponent ?: @"";
+}
+
+static NSDictionary<NSString *, id> *MFWeChatProbeMethodSnapshot(
+    Class candidateClass,
+    SEL selector,
+    BOOL classMethod
+) {
+    Class lookupClass = classMethod ? object_getClass(candidateClass) :
+        candidateClass;
+    Method method = classMethod ? class_getClassMethod(candidateClass, selector) :
+        class_getInstanceMethod(candidateClass, selector);
+    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
+    Class owner = method == NULL ? Nil :
+        MFWeChatProbeDirectMethodOwner(lookupClass, selector);
+    return @{
+        @"available": @(method != NULL),
+        @"types": types == NULL ? @"" :
+            [NSString stringWithUTF8String:types],
+        @"argumentCount": @(method == NULL ? 0 :
+            method_getNumberOfArguments(method)),
+        @"ownerRuntimeClass": owner == Nil ? @"" :
+            NSStringFromClass(owner),
+        @"implementationImage": MFWeChatProbeIMPImage(method)
+    };
+}
+
+static NSArray<NSDictionary<NSString *, NSString *> *> *
+MFWeChatProbeCandidateContracts(void) {
+    return @[
+        @{@"class": @"MMServiceCenter", @"selector": @"defaultCenter"},
+        @{@"class": @"MMNewSessionMgr", @"selector": @"GetSessionAtIndex:"},
+        @{@"class": @"MMNewSessionMgr", @"selector": @"GetSessionByUserName:"},
+        @{@"class": @"MMNewSessionMgr", @"selector": @"GetSessionIndexByUserName:"},
+        @{@"class": @"MMNewSessionMgr", @"selector": @"getUnreadCountInSession:"},
+        @{@"class": @"MMNewSessionMgr", @"selector": @"SetActiveSession:"},
+        @{@"class": @"CContactMgr", @"selector": @"getContactByName:"},
+        @{
+            @"class": @"MMMsgLogicManager",
+            @"selector": @"PushLogicControllerByContact:navigationController:animated:jumpToLocationNode:"
+        },
+        @{
+            @"class": @"MMMsgLogicManager",
+            @"selector": @"PushLogicControllerByContact:navigationController:animated:jumpToLocationNode:reuse:extraInfo:"
+        },
+        @{
+            @"class": @"MMMsgLogicManager",
+            @"selector": @"PushLogicControllerByContact:navigationController:animated:jumpToLocationNode:reuse:extraInfo:completion:"
+        },
+        @{
+            @"class": @"MMMsgLogicManager",
+            @"selector": @"PushSpecLogicControllerByContact:navigationController:"
+        },
+        @{
+            @"class": @"MMMsgLogicManager",
+            @"selector": @"OpenMsgWindowByContact:jumpToLocationNode:reuse:extraInfo:completion:"
+        },
+        @{@"class": @"BaseMsgContentViewController", @"selector": @"viewDidAppear:"},
+        @{@"class": @"NewMainFrameViewController", @"selector": @"viewDidAppear:"}
+    ];
+}
+
+- (void)emitCapabilitySnapshot {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self emitCapabilitySnapshot];
+        });
+        return;
+    }
+    self.capabilityScanSequence += 1;
+    NSUInteger scanSequence = self.capabilityScanSequence;
+    for (NSDictionary<NSString *, NSString *> *candidate in
+            MFWeChatProbeCandidateContracts()) {
+        NSString *className = candidate[@"class"] ?: @"";
+        NSString *selectorName = candidate[@"selector"] ?: @"";
+        Class candidateClass = NSClassFromString(className);
+        SEL selector = NSSelectorFromString(selectorName);
+        NSDictionary<NSString *, id> *instanceSnapshot =
+            candidateClass == Nil ? @{} :
+                MFWeChatProbeMethodSnapshot(candidateClass, selector, NO);
+        NSDictionary<NSString *, id> *classSnapshot =
+            candidateClass == Nil ? @{} :
+                MFWeChatProbeMethodSnapshot(candidateClass, selector, YES);
+        NSLog(@"[MeiFlow] quick-reply-probe event=contract scan=%lu class=%@ classAvailable=%@ selector=%@ instanceAvailable=%@ instanceTypes=%@ instanceArgs=%@ instanceOwner=%@ instanceImage=%@ classMethodAvailable=%@ classMethodTypes=%@ classMethodArgs=%@ classMethodOwner=%@ classMethodImage=%@ observerOnly=1 privateInvocation=0",
+              (unsigned long)scanSequence,
+              className,
+              candidateClass == Nil ? @NO : @YES,
+              selectorName,
+              instanceSnapshot[@"available"] ?: @NO,
+              instanceSnapshot[@"types"] ?: @"",
+              instanceSnapshot[@"argumentCount"] ?: @0,
+              instanceSnapshot[@"ownerRuntimeClass"] ?: @"",
+              instanceSnapshot[@"implementationImage"] ?: @"",
+              classSnapshot[@"available"] ?: @NO,
+              classSnapshot[@"types"] ?: @"",
+              classSnapshot[@"argumentCount"] ?: @0,
+              classSnapshot[@"ownerRuntimeClass"] ?: @"",
+              classSnapshot[@"implementationImage"] ?: @"");
+    }
+}
+
+
+- (void)start {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self start];
+        });
+        return;
+    }
+    if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:
+            MFWeChatBundleIdentifier]) {
+        return;
+    }
+    @synchronized (self) {
+        if (self.started) {
+            return;
+        }
+        self.started = YES;
+    }
+    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
+    NSLog(@"[MeiFlow] quick-reply-probe event=started bundle=%@ version=%@ build=%@ stage=capability-only observerOnly=1 privateInvocation=0 contentCaptured=0",
+          NSBundle.mainBundle.bundleIdentifier ?: @"",
+          info[@"CFBundleShortVersionString"] ?: @"",
+          info[@"CFBundleVersion"] ?: @"");
+
+    __weak typeof(self) weakSelf = self;
+    MFWeChatConversationAdapter *conversationAdapter =
+        [MFWeChatConversationAdapter sharedAdapter];
+    BOOL transportStarted = [MFQuickReplyTransport
+        startWeChatClientWithProcessGeneration:
+            conversationAdapter.processGenerationIdentifier
+        commandHandler:^(NSString *opaqueSessionHandle,
+                         MFQuickReplyClientActivationAcknowledgement ack) {
+        [conversationAdapter
+            activateOpaqueSessionHandle:opaqueSessionHandle
+            completion:^(BOOL accepted, NSString *reason) {
+            NSString *reasonCode = accepted ?
+                MFQuickReplyActivationReasonCompleted :
+                ([reason isEqualToString:@"request-in-flight"] ?
+                    MFQuickReplyActivationReasonRejected :
+                    ([reason hasPrefix:@"settled"] ?
+                        MFQuickReplyActivationReasonSettleFailed :
+                        MFQuickReplyActivationReasonNativeFailed));
+            ack(accepted, reasonCode);
+        }];
+    }];
+    if (transportStarted) {
+        [conversationAdapter setQuickReplySnapshotUpdateHandler:^(
+            NSDictionary<NSString *, id> *snapshot
+        ) {
+            NSArray<NSDictionary<NSString *, id> *> *items =
+                [snapshot[@"items"] isKindOfClass:NSArray.class] ?
+                snapshot[@"items"] : @[];
+            uint64_t revision =
+                [snapshot[@"revision"] unsignedLongLongValue];
+            [MFQuickReplyTransport publishClientSnapshotItems:items
+                                                     revision:revision];
+        }];
+    }
+    [self emitCapabilitySnapshot];
+    [[MFWeChatQuickReplyPassiveNavigationProbe sharedProbe] start];
+    for (NSNumber *delay in @[@1.0, @4.0]) {
+        dispatch_after(dispatch_time(
+            DISPATCH_TIME_NOW,
+            (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
+            dispatch_get_main_queue(), ^{
+            [weakSelf emitCapabilitySnapshot];
+        });
+    }
+}
+
+@end

@@ -45,6 +45,7 @@ ln -s "$MF_THEOS_SOURCE" "$MF_BUILD_ROOT/theos"
 ln -s "$MF_LDID_SOURCE" "$MF_BUILD_ROOT/bin/ldid"
 
 rsync -a \
+    --exclude .git \
     --exclude .theos \
     --exclude packages \
     "$MF_PROJECT_DIR/" "$MF_BUILD_ROOT/project/"

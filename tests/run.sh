@@ -19,10 +19,26 @@ MF_OWNER_RESOLUTION_TEST_BINARY=$(mktemp /private/tmp/mf-owner-resolution.XXXXXX
 MF_SESSION_REGISTRY_TEST_BINARY=$(mktemp /private/tmp/mf-session-registry.XXXXXX)
 MF_LAUNCHER_WINDOW_LEVEL_TEST_BINARY=$(mktemp /private/tmp/mf-launcher-window-level.XXXXXX)
 MF_LAUNCHER_ORIENTATION_POLICY_TEST_BINARY=$(mktemp /private/tmp/mf-launcher-orientation-policy.XXXXXX)
-trap 'rm -f "$MF_GEOMETRY_TEST_BINARY" "$MF_BRIDGE_FOREGROUND_TEST_BINARY" "$MF_SMALL_WINDOW_TEST_BINARY" "$MF_SMALL_WINDOW_SURFACE_LEASE_TEST_BINARY" "$MF_SMALL_WINDOW_INTERACTION_TEST_BINARY" "$MF_SMALL_WINDOW_LIGHTWEIGHT_GEOMETRY_TEST_BINARY" "$MF_FULLSCREEN_SHRINK_GEOMETRY_TEST_BINARY" "$MF_SMALL_WINDOW_OPEN_TRANSACTION_TEST_BINARY" "$MF_SMALL_WINDOW_APP_CATALOG_TEST_BINARY" "$MF_LIFECYCLE_STORE_TEST_BINARY" "$MF_REPORT_STORE_TEST_BINARY" "$MF_TASK_BRIDGE_POLICY_TEST_BINARY" "$MF_OWNER_RESOLUTION_TEST_BINARY" "$MF_SESSION_REGISTRY_TEST_BINARY" "$MF_LAUNCHER_WINDOW_LEVEL_TEST_BINARY" "$MF_LAUNCHER_ORIENTATION_POLICY_TEST_BINARY"' EXIT HUP INT TERM
+MF_QUICK_REPLY_REGISTRY_TEST_BINARY=$(mktemp /private/tmp/mf-quick-reply-registry.XXXXXX)
+MF_QUICK_REPLY_PROJECTION_TEST_BINARY=$(mktemp /private/tmp/mf-quick-reply-projection.XXXXXX)
+MF_QUICK_REPLY_TRANSPORT_BOUNDARY_TEST_BINARY=$(mktemp /private/tmp/mf-quick-reply-transport.XXXXXX)
+MF_WECHAT_KVO_CONTROLLER_TEST_BINARY=$(mktemp /private/tmp/mf-wechat-kvo-controller.XXXXXX)
+trap 'rm -f "$MF_GEOMETRY_TEST_BINARY" "$MF_BRIDGE_FOREGROUND_TEST_BINARY" "$MF_SMALL_WINDOW_TEST_BINARY" "$MF_SMALL_WINDOW_SURFACE_LEASE_TEST_BINARY" "$MF_SMALL_WINDOW_INTERACTION_TEST_BINARY" "$MF_SMALL_WINDOW_LIGHTWEIGHT_GEOMETRY_TEST_BINARY" "$MF_FULLSCREEN_SHRINK_GEOMETRY_TEST_BINARY" "$MF_SMALL_WINDOW_OPEN_TRANSACTION_TEST_BINARY" "$MF_SMALL_WINDOW_APP_CATALOG_TEST_BINARY" "$MF_LIFECYCLE_STORE_TEST_BINARY" "$MF_REPORT_STORE_TEST_BINARY" "$MF_TASK_BRIDGE_POLICY_TEST_BINARY" "$MF_OWNER_RESOLUTION_TEST_BINARY" "$MF_SESSION_REGISTRY_TEST_BINARY" "$MF_LAUNCHER_WINDOW_LEVEL_TEST_BINARY" "$MF_LAUNCHER_ORIENTATION_POLICY_TEST_BINARY" "$MF_QUICK_REPLY_REGISTRY_TEST_BINARY" "$MF_QUICK_REPLY_PROJECTION_TEST_BINARY" "$MF_QUICK_REPLY_TRANSPORT_BOUNDARY_TEST_BINARY" "$MF_WECHAT_KVO_CONTROLLER_TEST_BINARY"' EXIT HUP INT TERM
 
 MF_SERVICE_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
 sh "$MF_TEST_DIR/MFSmallWindowHardBoundarySourceTests.sh"
+sh "$MF_TEST_DIR/MFSmallWindowMorePanelSourceTests.sh"
+sh "$MF_TEST_DIR/MFBarrageLifecycleSourceTests.sh"
+sh "$MF_TEST_DIR/MFWeChatQuickReplyProbeSourceTests.sh"
+sh "$MF_TEST_DIR/MFWeChatQuickReplyPassiveNavigationProbeSourceTests.sh"
+sh "$MF_TEST_DIR/MFWeChatActivationPreflightSourceTests.sh"
+sh "$MF_TEST_DIR/MFWeChatOneShotActivationProbeSourceTests.sh"
+sh "$MF_TEST_DIR/MFQuickReplyConversationRegistrySourceTests.sh"
+sh "$MF_TEST_DIR/MFQuickSessionDockSourceTests.sh"
+sh "$MF_TEST_DIR/MFQuickReplyIntegrationSourceTests.sh"
+sh "$MF_TEST_DIR/MFWeChatConversationKindProbeSourceTests.sh"
+sh "$MF_TEST_DIR/MFWeChatDockEligibilityProbeSourceTests.sh"
+sh "$MF_TEST_DIR/MFWeChatStableIdentityProbeSourceTests.sh"
 sh "$MF_TEST_DIR/run_scene_presenter_owner_observer.sh"
 if ! grep -Fq '__weak MFSmallWindowSessionContext *weakCallbackContext' \
         "$MF_SERVICE_SOURCE" ||
@@ -116,6 +132,35 @@ cc -fobjc-arc -Wall -Wextra -Werror \
     "$MF_TEST_DIR/MFSmallWindowSessionRegistryTests.m" \
     -o "$MF_SESSION_REGISTRY_TEST_BINARY"
 "$MF_SESSION_REGISTRY_TEST_BINARY"
+
+cc -fobjc-arc -Wall -Wextra -Werror \
+    -framework Foundation \
+    "$MF_PROJECT_DIR/QuickReply/MFInProcessConversationRegistry.m" \
+    "$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockProjectionPolicy.m" \
+    "$MF_TEST_DIR/MFInProcessConversationRegistryTests.m" \
+    -o "$MF_QUICK_REPLY_REGISTRY_TEST_BINARY"
+"$MF_QUICK_REPLY_REGISTRY_TEST_BINARY"
+
+cc -fobjc-arc -Wall -Wextra -Werror \
+    -framework Foundation \
+    "$MF_PROJECT_DIR/QuickReply/MFInProcessConversationRegistry.m" \
+    "$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockProjectionPolicy.m" \
+    "$MF_TEST_DIR/MFQuickReplyDockProjectionTests.m" \
+    -o "$MF_QUICK_REPLY_PROJECTION_TEST_BINARY"
+"$MF_QUICK_REPLY_PROJECTION_TEST_BINARY"
+
+cc -fobjc-arc -Wall -Wextra -Werror \
+    -framework Foundation \
+    "$MF_PROJECT_DIR/QuickReply/MFQuickReplyTransport.m" \
+    "$MF_TEST_DIR/MFQuickReplyTransportBoundaryTests.m" \
+    -o "$MF_QUICK_REPLY_TRANSPORT_BOUNDARY_TEST_BINARY"
+"$MF_QUICK_REPLY_TRANSPORT_BOUNDARY_TEST_BINARY"
+
+cc -fobjc-arc -Wall -Wextra -Werror \
+    -framework Foundation \
+    "$MF_TEST_DIR/MFWeChatKVOControllerAdmissionTests.m" \
+    -o "$MF_WECHAT_KVO_CONTROLLER_TEST_BINARY"
+"$MF_WECHAT_KVO_CONTROLLER_TEST_BINARY"
 
 cc -fobjc-arc -Wall -Wextra -Werror \
     -framework Foundation \

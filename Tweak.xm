@@ -9,6 +9,9 @@
 #import "Barrage/MFBridgeTransport.h"
 #import "Barrage/MFForegroundBarrageClient.h"
 #import "Barrage/MFNotificationEvent.h"
+#import "QuickReply/MFQuickReplyTransport.h"
+#import "QuickReply/MFQuickSessionDockCoordinator.h"
+#import "QuickReply/MFWeChatQuickReplyProbe.h"
 #import "SmallWindow/MFSmallWindowService.h"
 #import "SmallWindow/MFNotificationSmallWindowController.h"
 #import "SmallWindow/MFNormalAppLaunchObserver.h"
@@ -186,12 +189,17 @@ static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
             if (MFShouldStartForegroundClient(bundleIdentifier)) {
                 [MFForegroundBarrageClient start];
             }
+            if ([bundleIdentifier isEqualToString:@"com.tencent.xin"]) {
+                [[MFWeChatQuickReplyProbe sharedProbe] start];
+            }
             return;
         }
 
         MFLoadedAt = [NSDate date];
         MFTargetSectionIDs = MFMonitoredSectionIdentifiers();
         [MFBridgeTransport startServer];
+        [MFQuickReplyTransport startSpringBoardServer];
+        [[MFQuickSessionDockCoordinator sharedCoordinator] start];
         %init(MFSpringBoardHooks);
         [[MFNormalAppLaunchObserver sharedObserver] start];
 

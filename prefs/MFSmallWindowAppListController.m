@@ -29,9 +29,9 @@ static NSString * const MFSmallWindowAppListBundleIdentifierProperty =
     [self.appCatalog reload];
     NSMutableArray<PSSpecifier *> *specifiers = [NSMutableArray array];
     PSSpecifier *group = [PSSpecifier groupSpecifierWithName:
-        @"小窗快捷应用（临时入口）"];
+        @"小窗快捷项（兼容入口）"];
     [group setProperty:
-        @"当前先开放微信、抖音和 QQ。这里与底角启动器读取同一份有序目录；关闭全部开关会保留空列表，不会自动恢复默认。"
+        @"完整应用与功能管理请在底角菜单的“更多应用”中完成。这里保留微信、抖音和 QQ 的兼容开关；修改 App 不会删除已添加的功能项，底角快捷项总数最多 5 个。"
               forKey:PSFooterTextGroupKey];
     [specifiers addObject:group];
 

@@ -1,0 +1,92 @@
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+/// Posted on SpringBoard's main thread after a strictly validated WeChat
+/// snapshot is accepted, and when a new client generation clears the previous
+/// snapshot. `userInfo[MFQuickReplySnapshotUserInfoKey]` is an immutable
+/// dictionary containing only `processGeneration`, `revision`, and `items`.
+FOUNDATION_EXPORT NSNotificationName const
+    MFQuickReplySnapshotDidChangeNotification;
+FOUNDATION_EXPORT NSString * const MFQuickReplySnapshotUserInfoKey;
+
+FOUNDATION_EXPORT NSString * const MFQuickReplyActivationReasonCompleted;
+FOUNDATION_EXPORT NSString * const MFQuickReplyActivationReasonRejected;
+FOUNDATION_EXPORT NSString * const MFQuickReplyActivationReasonNotReady;
+FOUNDATION_EXPORT NSString * const MFQuickReplyActivationReasonNativeFailed;
+FOUNDATION_EXPORT NSString * const MFQuickReplyActivationReasonSettleFailed;
+FOUNDATION_EXPORT NSString * const MFQuickReplyActivationReasonTimedOut;
+FOUNDATION_EXPORT NSString * const MFQuickReplyActivationReasonSuperseded;
+
+// Effective production limit for one avatar across provider, adapter,
+// transport validation, and Dock decoding. Keep all layers aligned.
+FOUNDATION_EXPORT NSUInteger const MFQuickReplyMaximumAvatarBytes;
+
+/// The client must call this block exactly once after the native conversation
+/// switch settles. A successful acknowledgement is the only transport event
+/// that may be treated as a successful selection by SpringBoard.
+typedef void (^MFQuickReplyClientActivationAcknowledgement)(
+    BOOL success,
+    NSString * _Nullable reasonCode
+);
+
+typedef void (^MFQuickReplyClientActivationCommandHandler)(
+    NSString *opaqueSessionHandle,
+    MFQuickReplyClientActivationAcknowledgement acknowledgement
+);
+
+/// Accepted requests complete exactly once on SpringBoard's main thread.
+/// `acknowledged` distinguishes a client ACK (including a negative ACK) from
+/// timeout or process-generation replacement.
+typedef void (^MFQuickReplyServerActivationCompletion)(
+    NSString *requestIdentifier,
+    BOOL acknowledged,
+    BOOL success,
+    NSString *reasonCode
+);
+
+/// Dedicated QuickReply transport. It deliberately does not share the legacy
+/// barrage port, buffers, schema, or libSandy profile. SpringBoard owns the
+/// only CFMessagePort server; the exact supported WeChat build is a
+/// request-only client.
+@interface MFQuickReplyTransport : NSObject
+
+/// SpringBoard only. Starts `com.xcode.meiflow.quickreply.ipc` on the main
+/// run loop. Returns NO outside SpringBoard or if the local port cannot start.
++ (BOOL)startSpringBoardServer;
+
+/// Exact supported WeChat build only (`com.tencent.xin`, 8.0.75,
+/// 8.0.75.33, process `WeChat`). The generation must be a fresh UUID for the
+/// lifetime of the in-process conversation registry.
++ (BOOL)startWeChatClientWithProcessGeneration:
+    (NSString *)processGeneration
+                              commandHandler:
+    (MFQuickReplyClientActivationCommandHandler)commandHandler;
+
+/// WeChat client only. Each item must contain exactly these keys:
+/// `opaqueHandle` NSString, `avatarData` NSData, `activationCount` NSNumber,
+/// `firstObservedSequence` NSNumber, and `selected` CFBoolean. At most 32
+/// items are accepted. Names, usernames, message content, URLs, and arbitrary
+/// metadata are not part of the protocol.
++ (BOOL)publishClientSnapshotItems:
+    (NSArray<NSDictionary<NSString *, id> *> *)items
+                              revision:(uint64_t)revision;
+
+/// SpringBoard only. Returns nil unless a client generation has completed the
+/// nonce handshake, the handle exists in its latest accepted snapshot, and no
+/// other activation is pending. TTL is clamped by rejection, not silently
+/// changed. A nonnil return means queued, not successful.
++ (nullable NSString *)enqueueActivationForOpaqueSessionHandle:
+    (NSString *)opaqueSessionHandle
+                                                       timeToLive:
+    (NSTimeInterval)timeToLive
+                                                        completion:
+    (MFQuickReplyServerActivationCompletion)completion;
+
+/// SpringBoard-side immutable value snapshot, or nil before a client hello.
++ (nullable NSDictionary<NSString *, id> *)
+    latestSpringBoardSnapshotDictionary;
+
+@end
+
+NS_ASSUME_NONNULL_END

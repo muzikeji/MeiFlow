@@ -40,6 +40,7 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
 @property (nonatomic, weak, nullable) UIWindow *foregroundHostWindow;
 @property (nonatomic, strong, nullable) UIView *foregroundOverlayView;
 @property (nonatomic, copy) NSDictionary<NSString *, id> *configuration;
+@property (nonatomic, assign) NSUInteger animationGeneration;
 
 @end
 
@@ -233,6 +234,28 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
     [self displayNextEventIfPossible];
 }
 
+- (void)cancelAndClear {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self cancelAndClear];
+        });
+        return;
+    }
+    self.animationGeneration += 1;
+    [self.queuedEvents removeAllObjects];
+    for (MFActiveBarrageItem *item in self.activeBarrageItems.copy) {
+        [item.label.layer removeAllAnimations];
+        [item.label removeFromSuperview];
+    }
+    [self.activeBarrageItems removeAllObjects];
+    [self.foregroundOverlayView.layer removeAllAnimations];
+    [self.foregroundOverlayView removeFromSuperview];
+    self.foregroundOverlayView = nil;
+    self.foregroundHostWindow = nil;
+    NSLog(@"[MeiFlow] barrage event=cancel-clear generation=%lu",
+          (unsigned long)self.animationGeneration);
+}
+
 - (UIWindow *)foregroundHostWindowCandidate {
     UIWindow *fallbackWindow = nil;
     UIApplication *application = UIApplication.sharedApplication;
@@ -421,6 +444,7 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
     activeItem.pointsPerSecond = pointsPerSecond;
     activeItem.startTime = CACurrentMediaTime();
     [self.activeBarrageItems addObject:activeItem];
+    NSUInteger animationGeneration = self.animationGeneration;
 
     NSTimeInterval duration = MAX(0.1,
         fabs(selectedStartX - endX) / pointsPerSecond);
@@ -448,6 +472,11 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
                          label.center = CGPointMake(endX, laneY);
                      }
                      completion:^(__unused BOOL finished) {
+                         if (self.animationGeneration != animationGeneration) {
+                             [label removeFromSuperview];
+                             [self.activeBarrageItems removeObject:activeItem];
+                             return;
+                         }
                          [label removeFromSuperview];
                          [self.activeBarrageItems removeObject:activeItem];
                          if (self.activeBarrageItems.count == 0 &&

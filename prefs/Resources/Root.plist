@@ -142,7 +142,7 @@
             <key>label</key>
             <string>魅族风格真 App 小窗</string>
             <key>footerText</key>
-            <string>0.8.3 / schema 68：只允许唯一主小窗 Interactive + 唯一挂载 Mounted（Mini/EdgeHidden）。Coordinator、Presenter、Registry 与 SurfaceLease 必须在每个稳定点对齐同一 typed 态，不能用尺寸或位置反推状态。Lightweight 最小比例 0.70，Mini 固定 0.34；Mini 由独立输入盾接管 tap/pan 并禁用 App 内容触摸。白条与 Mini 手势使用 sticky intent，迟到回调不得改写新一代状态；任一层不匹配就回滚，无法证明回滚则 fail-closed。A/B 原子交换、满槽替换主窗与 Mounted 保持规则不变。通知下拉保留但未接通，横屏仍不属于本轮。以上均待真机验证。</string>
+            <string>0.8.8 / schema 68：当前正式链路只允许唯一主小窗 Interactive 与唯一挂载 Mounted（Mini/EdgeHidden）。Coordinator、Presenter、Registry 与 SurfaceLease 在每个稳定点必须对齐同一 typed 状态；过渡回调按 generation 校验，无法证明一致性时 fail-closed。Lightweight 最小比例 0.70，Mini 固定 0.34；Mini 由独立输入盾接管 tap/pan 并禁用 App 内容触摸。离线测试已覆盖状态、几何、owner、SurfaceLease、切换器策略与 QuickReply 边界；横屏和真实设备生命周期仍需在目标设备验证。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -204,7 +204,7 @@
             <key>cell</key>
             <string>PSLinkCell</string>
             <key>label</key>
-            <string>管理小窗应用（临时入口）</string>
+            <string>管理小窗应用</string>
             <key>detail</key>
             <string>MFSmallWindowAppListController</string>
         </dict>
@@ -214,7 +214,7 @@
             <key>label</key>
             <string>开发诊断</string>
             <key>footerText</key>
-            <string>以下入口仅用于 schema 68 真机诊断，不参与正式 App Catalog。全屏缩 Mini 开关默认关闭，仅在单独验证四格占位矩阵与 Home 手势回归时临时开启；普通用户请勿开启，测试后请重新关闭。</string>
+            <string>以下入口用于设备诊断，不参与正式 App Catalog。实验开关默认关闭；只有在目标设备上采集证据时临时开启，验证结束后关闭。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -236,7 +236,7 @@
             <key>cell</key>
             <string>PSButtonCell</string>
             <key>label</key>
-            <string>采集 0.8.3 schema 68 交接报告（只读）</string>
+            <string>采集 0.8.8 schema 68 交接报告（只读）</string>
             <key>action</key>
             <string>captureNormalApplicationLaunchObservation</string>
         </dict>

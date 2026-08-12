@@ -5,6 +5,7 @@
 NS_ASSUME_NONNULL_BEGIN
 
 @protocol MFHostedSceneSession;
+@class MFQuickSessionDockSnapshot;
 
 typedef void (^MFFlymeInteractionEventHandler)(
     NSString *event,
@@ -50,6 +51,26 @@ typedef NS_ENUM(NSUInteger, MFFlymeWindowInputContract) {
     inputContract;
 @property (nonatomic, assign, readonly) BOOL inputContractSatisfied;
 @property (nonatomic, assign, readonly) BOOL hostRevealed;
+// Orthogonal to presentationMode: AppSwitcher temporarily suppresses only the
+// final window's pixels and input delivery. The hosted Scene, role, geometry,
+// Mini owner, and transition generation remain unchanged.
+@property (nonatomic, assign, readonly) BOOL systemSwitcherVisuallyOccluded;
+// The Dock is a sibling accessory in this Presenter's existing transparent
+// overlay window. Platform routing and acknowledgement remain outside the
+// Presenter; these callbacks carry opaque process-local handles only.
+@property (nonatomic, copy, nullable) void
+    (^quickSessionSelectionRequestHandler)(NSString *opaqueSessionHandle);
+@property (nonatomic, copy, nullable) BOOL
+    (^quickSessionPinRequestHandler)(NSString *opaqueSessionHandle);
+// presentationMode has no in-flight value during asynchronous role changes.
+// The owning Coordinator must drive this orthogonal input for the entire
+// transition interval so the Dock cannot flash in an unstable geometry.
+@property (nonatomic, assign, getter=isQuickSessionDockTransitionActive)
+    BOOL quickSessionDockTransitionActive;
+
+- (void)applyQuickSessionDockSnapshot:
+            (nullable MFQuickSessionDockSnapshot *)snapshot
+                               animated:(BOOL)animated;
 
 - (BOOL)revealClientLayerForRequest:(MFSmallWindowRequest *)request
                               error:(NSError **)error;
@@ -64,6 +85,8 @@ typedef NS_ENUM(NSUInteger, MFFlymeWindowInputContract) {
 // Synchronously withdraws this Presenter's exact Mini generation. External
 // Workspace takeover calls this before detaching the visual shell.
 - (void)relinquishMiniSystemInputOwnership;
+- (void)setSystemSwitcherVisuallyOccluded:(BOOL)occluded
+                                   reason:(NSString *)reason;
 - (BOOL)captureClientSnapshotWithReason:(NSString *)reason
                                   error:(NSError **)error;
 - (BOOL)freezeClientSurfaceWithReason:(NSString *)reason

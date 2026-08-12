@@ -6,6 +6,7 @@
 #import <stdlib.h>
 
 #import "MFSmallWindowEnvironment.h"
+#import "../MFVersion.h"
 
 CFStringRef const MFNormalAppLaunchObservationRequestNotification =
     CFSTR("com.xcode.meiflow.normal-app-launch-observation-request");
@@ -16,8 +17,11 @@ static CFStringRef const MFNormalLaunchReportKey =
     CFSTR("NormalApplicationLaunchObservationReport");
 static CFStringRef const MFNormalLaunchReportHistoryKey =
     CFSTR("NormalApplicationLaunchObservationReportHistory");
-static NSString *const MFNormalLaunchReportPath =
-    @"/var/mobile/MeiFlow-0.8.3-launch-contrast-report.plist";
+static NSString *MFNormalLaunchReportPath(void) {
+    return [NSString stringWithFormat:
+        @"/var/mobile/MeiFlow-%@-launch-contrast-report.plist",
+        MFMeiFlowVersion];
+}
 static NSTimeInterval const MFNormalLaunchObservationDuration = 60.0;
 static NSTimeInterval const MFNormalLaunchSampleInterval = 0.05;
 static NSUInteger const MFNormalLaunchMaximumEvents = 360;
@@ -491,9 +495,9 @@ static void MFNormalLaunchObservationCallback(
 
 - (void)persistReportWithStatus:(NSString *)status terminal:(BOOL)terminal {
     NSMutableDictionary<NSString *, id> *report = [@{
-        @"schemaVersion": @68,
-        @"packageVersion": @"0.8.3",
-        @"businessLogicBaseline": @"trollopen-system-global-input-presenter-task-and-same-scene-workspace-handoff",
+        @"schemaVersion": MFMeiFlowReportSchema,
+        @"packageVersion": MFMeiFlowVersion,
+        @"businessLogicBaseline": @"system-owner-scene-provider-and-same-scene-surface-handoff",
         @"observationIdentifier": self.activeGeneration ?: @"",
         @"status": status,
         @"startedAt": self.startedAt ?: [NSDate date],
@@ -558,7 +562,7 @@ static void MFNormalLaunchObservationCallback(
         );
     }
     CFPreferencesAppSynchronize(MFNormalLaunchPreferencesDomain);
-    if (terminal && ![snapshot writeToFile:MFNormalLaunchReportPath
+    if (terminal && ![snapshot writeToFile:MFNormalLaunchReportPath()
                                  atomically:YES]) {
         NSLog(@"[MeiFlow] normal-launch-observer stage=mirror-failed");
     }

@@ -1,0 +1,85 @@
+#import <UIKit/UIKit.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+FOUNDATION_EXPORT NSUInteger const MFQuickSessionDockVisibleSlotCount;
+FOUNDATION_EXPORT CGFloat const MFQuickSessionDockAvatarDiameterRatio;
+FOUNDATION_EXPORT CGFloat const MFQuickSessionDockSelectedRingWidth;
+FOUNDATION_EXPORT NSTimeInterval const
+    MFQuickSessionDockPinMinimumPressDuration;
+
+FOUNDATION_EXPORT CGFloat MFQuickSessionDockSlotPitch(CGFloat dockWidth);
+FOUNDATION_EXPORT CGFloat MFQuickSessionDockAvatarDiameter(CGFloat dockWidth);
+FOUNDATION_EXPORT CGFloat MFQuickSessionDockBelowShellExtent(
+    CGFloat dockWidth
+);
+FOUNDATION_EXPORT CGFloat MFQuickSessionDockLeadingInset(
+    CGFloat dockWidth,
+    NSUInteger renderableItemCount
+);
+FOUNDATION_EXPORT CGFloat MFQuickSessionDockSnappedContentOffsetX(
+    CGFloat proposedOffsetX,
+    CGFloat dockWidth,
+    NSUInteger renderableItemCount
+);
+
+// UI-only immutable value. The handle is opaque to the Dock and must never be
+// rendered or exposed through accessibility. A nil avatar is retained in the
+// input snapshot but is deliberately omitted from the rendered projection.
+@interface MFQuickSessionDockItem : NSObject <NSCopying>
+
+@property (nonatomic, copy, readonly) NSString *opaqueSessionHandle;
+@property (nonatomic, strong, readonly, nullable) UIImage *avatarImage;
+@property (nonatomic, assign, readonly, getter=isSelected) BOOL selected;
+
+- (instancetype)init NS_UNAVAILABLE;
+- (nullable instancetype)initWithOpaqueSessionHandle:
+    (NSString *)opaqueSessionHandle
+                                         avatarImage:
+    (nullable UIImage *)avatarImage
+                                            selected:
+    (BOOL)selected NS_DESIGNATED_INITIALIZER;
+
+@end
+
+@interface MFQuickSessionDockSnapshot : NSObject <NSCopying>
+
+@property (nonatomic, assign, readonly) uint64_t revision;
+@property (nonatomic, copy, readonly) NSArray<MFQuickSessionDockItem *> *items;
+@property (nonatomic, copy, readonly, nullable) NSString
+    *pendingOpaqueSessionHandle;
+
+- (instancetype)init NS_UNAVAILABLE;
+- (instancetype)initWithRevision:(uint64_t)revision
+                            items:(NSArray<MFQuickSessionDockItem *> *)items
+       pendingOpaqueSessionHandle:
+            (nullable NSString *)pendingOpaqueSessionHandle
+    NS_DESIGNATED_INITIALIZER;
+
+@end
+
+typedef void (^MFQuickSessionDockSelectionRequestHandler)(
+    NSString *opaqueSessionHandle
+);
+typedef BOOL (^MFQuickSessionDockPinRequestHandler)(
+    NSString *opaqueSessionHandle
+);
+
+// Pure avatar accessory. Ranking, transport, platform activation and avatar
+// acquisition remain Coordinator/Adapter responsibilities.
+@interface MFQuickSessionDockView : UIView
+
+@property (nonatomic, copy, nullable) MFQuickSessionDockSelectionRequestHandler
+    selectionRequestHandler;
+@property (nonatomic, copy, nullable) MFQuickSessionDockPinRequestHandler
+    pinRequestHandler;
+@property (nonatomic, assign, readonly) NSUInteger renderableItemCount;
+@property (nonatomic, assign, readonly) BOOL hasRenderableItems;
+@property (nonatomic, assign, readonly) BOOL selectionRequestPending;
+
+- (void)applySnapshot:(nullable MFQuickSessionDockSnapshot *)snapshot
+             animated:(BOOL)animated;
+
+@end
+
+NS_ASSUME_NONNULL_END

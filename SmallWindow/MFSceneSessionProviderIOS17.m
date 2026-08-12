@@ -3,6 +3,7 @@
 #import "MFApplicationLifecycleStore.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowRequest.h"
+#import "../MFVersion.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -717,9 +718,8 @@ static NSDictionary<NSString *, id> *MFSceneSessionRuntimeContracts(
     Class applicationControllerClass = NSClassFromString(@"SBApplicationController");
     return @{
         @"implementation": @"system-scene-resolver-plus-owner-cold-launch",
-        @"packageVersion": @"0.8.3",
-        @"runtimeEvidence": @"MeiFlow-0.7.40-schema36-and-0.7.41-schema37",
-        @"referencePackage": @"TrollOpenJB-1.3.7",
+        @"packageVersion": MFMeiFlowVersion,
+        @"runtimeEvidence": @"0.8.8-offline-contracts-device-runtime-pending",
         @"ownerInputContractComplete": @YES,
         @"targetBundleIdentifier": bundleIdentifier ?: @"",
         @"sourceBackgroundGate": @"none-production-requests-resolve-target-system-state",
@@ -2378,7 +2378,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             if (!managerMatches) {
                 error = MFSceneSessionErrorWithContext(
                     MFSceneSessionProviderErrorOwnerObjectUnavailable,
-                    @"The main-display Scene manager did not match the 0.7.8 contract.",
+                    @"The main-display Scene manager did not match the supported contract.",
                     @{
                         @"managerClass": MFSceneSessionClassName(
                             self.mainDisplaySceneManager)
@@ -2587,7 +2587,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     NSClassFromString(@"FBSDisplayIdentity")]) {
                 error = MFSceneSessionErrorWithContext(
                     MFSceneSessionProviderErrorOwnerObjectUnavailable,
-                    @"The main-display identity did not match the 0.7.8 contract.",
+                    @"The main-display identity did not match the supported contract.",
                     @{
                         @"displayIdentityClass": MFSceneSessionClassName(
                             self.displayIdentity)
@@ -3165,7 +3165,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             if (returnedTransaction != nil || scene != nil) {
                 error = MFSceneSessionErrorWithContext(
                     MFSceneSessionProviderErrorSceneTransactionFailed,
-                    @"The Scene factory left the schema 37 owner-handoff branch.",
+                    @"The Scene factory returned an unexpected owner-handoff result.",
                     @{
                         @"returnedTransactionClass":
                             MFSceneSessionClassName(returnedTransaction),

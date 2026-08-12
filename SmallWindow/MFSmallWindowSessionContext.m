@@ -1,6 +1,36 @@
 #import "MFSmallWindowSessionContext.h"
+#import "MFFlymeWindowShellPresenter.h"
+#import "QuickReply/MFQuickSessionDockCoordinator.h"
+
+static NSString * const MFQuickReplyWeChatBundleIdentifier =
+    @"com.tencent.xin";
 
 @implementation MFSmallWindowSessionContext
+
+@synthesize presenter = _presenter;
+@synthesize transitionInFlight = _transitionInFlight;
+
+- (void)setPresenter:(MFFlymeWindowShellPresenter *)presenter {
+    MFFlymeWindowShellPresenter *previousPresenter = _presenter;
+    BOOL ownsQuickSessionDock = [self.bundleIdentifier
+        isEqualToString:MFQuickReplyWeChatBundleIdentifier];
+    if (ownsQuickSessionDock && previousPresenter != presenter &&
+        previousPresenter != nil) {
+        [[MFQuickSessionDockCoordinator sharedCoordinator]
+            detachPresenterIfCurrent:previousPresenter];
+    }
+    _presenter = presenter;
+    _presenter.quickSessionDockTransitionActive = _transitionInFlight;
+    if (ownsQuickSessionDock && presenter != nil) {
+        [[MFQuickSessionDockCoordinator sharedCoordinator]
+            attachPresenter:presenter];
+    }
+}
+
+- (void)setTransitionInFlight:(BOOL)transitionInFlight {
+    _transitionInFlight = transitionInFlight;
+    _presenter.quickSessionDockTransitionActive = transitionInFlight;
+}
 
 - (instancetype)initWithBundleIdentifier:(NSString *)bundleIdentifier
                           openTransaction:(MFSmallWindowOpenTransaction *)openTransaction {

@@ -31,7 +31,7 @@ static double centerY(MFSmallWindowInteractionRect rect) {
     return rect.y + rect.height * 0.5;
 }
 
-static void assertFramesShareCircle(
+static double assertFramesShareCircle(
     const MFSmallWindowInteractionRect *frames,
     unsigned long count
 ) {
@@ -68,6 +68,7 @@ static void assertFramesShareCircle(
                          centerY(frames[index]) - circleCenterY),
                    radius);
     }
+    return radius;
 }
 
 static void assertFrameInset(MFSmallWindowInteractionRect frame,
@@ -79,6 +80,30 @@ static void assertFrameInset(MFSmallWindowInteractionRect frame,
            bounds.x + bounds.width - minimumInset + 0.0001);
     assert(frame.y + frame.height <=
            bounds.y + bounds.height - minimumInset + 0.0001);
+}
+
+static void assertExpandedHitFrame(
+    MFFlymeLauncherItemLayout layout,
+    MFSmallWindowInteractionRect bounds,
+    double expansion
+) {
+    double minimumX = fmax(bounds.x, layout.visualFrame.x - expansion);
+    double minimumY = fmax(bounds.y, layout.visualFrame.y - expansion);
+    double maximumX = fmin(
+        bounds.x + bounds.width,
+        layout.visualFrame.x + layout.visualFrame.width + expansion
+    );
+    double maximumY = fmin(
+        bounds.y + bounds.height,
+        layout.visualFrame.y + layout.visualFrame.height + expansion
+    );
+    assertRect(layout.hitFrame,
+               minimumX,
+               minimumY,
+               maximumX - minimumX,
+               maximumY - minimumY);
+    assert(layout.hitFrame.width > 0.0);
+    assert(layout.hitFrame.height > 0.0);
 }
 
 int main(void) {
@@ -257,158 +282,228 @@ int main(void) {
     MFSmallWindowInteractionRect screenBounds = {0.0, 0.0, 393.0, 852.0};
     MFSmallWindowInteractionRegions regions =
         MFSmallWindowInteractionRegionsForVisualFrame(
-            visualFrame, screenBounds, 52.0, 46.0, 18.0
+            visualFrame, screenBounds, 52.0, 56.0, 8.0
         );
-    assertRect(regions.top, 97.0, 182.0, 199.0, 52.0);
-    assertRect(regions.bottom, 143.0, 596.0, 107.0, 52.0);
-    assertRect(regions.bottomLeftResize, 79.0, 596.0, 64.0, 52.0);
-    assertRect(regions.bottomRightResize, 250.0, 596.0, 64.0, 52.0);
+    assertRect(regions.top, 97.0, 192.0, 199.0, 52.0);
+    assertRect(regions.bottom, 153.0, 586.0, 87.0, 52.0);
+    assertRect(regions.bottomLeftResize, 89.0, 586.0, 64.0, 52.0);
+    assertRect(regions.bottomRightResize, 240.0, 586.0, 64.0, 52.0);
 
     MFSmallWindowInteractionRect edgeVisualFrame = {2.0, 4.0, 199.0, 430.0};
     regions = MFSmallWindowInteractionRegionsForVisualFrame(
-        edgeVisualFrame, screenBounds, 52.0, 46.0, 18.0
+        edgeVisualFrame, screenBounds, 52.0, 56.0, 8.0
     );
-    assertRect(regions.top, 2.0, 0.0, 199.0, 38.0);
-    assertRect(regions.bottom, 48.0, 400.0, 107.0, 52.0);
-    assertRect(regions.bottomLeftResize, 0.0, 400.0, 48.0, 52.0);
-    assertRect(regions.bottomRightResize, 155.0, 400.0, 64.0, 52.0);
+    assertRect(regions.top, 2.0, 0.0, 199.0, 48.0);
+    assertRect(regions.bottom, 58.0, 390.0, 87.0, 52.0);
+    assertRect(regions.bottomLeftResize, 0.0, 390.0, 58.0, 52.0);
+    assertRect(regions.bottomRightResize, 145.0, 390.0, 64.0, 52.0);
 
     MFSmallWindowInteractionRect invalidFrame = {0.0, 0.0, 0.0, 10.0};
     regions = MFSmallWindowInteractionRegionsForVisualFrame(
-        invalidFrame, screenBounds, 52.0, 46.0, 18.0
+        invalidFrame, screenBounds, 52.0, 56.0, 8.0
     );
     assertNear(regions.top.width, 0.0);
 
-    // More is the lowest endpoint of the same continuous Flyme curve as every
-    // quick app. The visuals stay compact, magnetic hit frames keep a physical
-    // safe-edge margin, and right-side results are exact mirrors.
+    // More is a fixed corner pivot. Up to five Apps follow one physical-corner
+    // Flyme arc anchored to equal side/bottom margins. Persisted App order is
+    // visual top-to-bottom and the opposite corner is an exact mirror.
     MFSmallWindowInteractionRect safeBounds = {0.0, 0.0, 393.0, 818.0};
     const double launcherItemExtent = 40.0;
     const double launcherHitExpansion = 12.0;
-    MFSmallWindowInteractionRect previousLeft = {0};
-    MFSmallWindowInteractionRect sevenItemFrames[7] = {{0}};
-    double priorSpacing = 0.0;
-    for (unsigned long itemIndex = 0; itemIndex < 7; itemIndex += 1) {
-        MFFlymeLauncherItemLayout leftLayout =
-            MFFlymeLauncherItemLayoutForIndex(
-                screenBounds, safeBounds, true, itemIndex, 7,
-                launcherItemExtent, launcherHitExpansion
-            );
-        MFFlymeLauncherItemLayout rightLayout =
-            MFFlymeLauncherItemLayoutForIndex(
-                screenBounds, safeBounds, false, itemIndex, 7,
-                launcherItemExtent, launcherHitExpansion
-            );
-        MFSmallWindowInteractionRect left = leftLayout.visualFrame;
-        MFSmallWindowInteractionRect right = rightLayout.visualFrame;
-        assertFrameInset(left, safeBounds, 12.0);
-        assertFrameInset(right, safeBounds, 12.0);
-        assertFrameInset(leftLayout.hitFrame, safeBounds, 12.0);
-        assertFrameInset(rightLayout.hitFrame, safeBounds, 12.0);
-        assertNear(right.x, 393.0 - left.x - left.width);
-        assertNear(right.y, left.y);
-        assertNear(rightLayout.hitFrame.x,
-            393.0 - leftLayout.hitFrame.x - leftLayout.hitFrame.width);
-        assertNear(rightLayout.hitFrame.y, leftLayout.hitFrame.y);
-        sevenItemFrames[itemIndex] = left;
-        if (itemIndex == 0) {
-            // More follows the measured Flyme inset instead of sitting at the
-            // physical safe-area corner.
-            assertRect(left, 255.1, 726.352, 40.0, 40.0);
-        } else {
-            assert(centerX(left) < centerX(previousLeft));
-            assert(centerY(left) < centerY(previousLeft));
-            double spacing = hypot(centerX(left) - centerX(previousLeft),
-                                   centerY(left) - centerY(previousLeft));
-            assert(spacing >= launcherItemExtent - 0.0001);
-            assert(spacing <= launcherItemExtent + 28.0001);
-            if (itemIndex == 1) {
-                priorSpacing = spacing;
-            } else {
-                assertNear(spacing, priorSpacing);
-            }
-        }
-        previousLeft = left;
-    }
-    assertFramesShareCircle(sevenItemFrames, 7);
-
-    // The user's current More + three-app menu must no longer collapse into
-    // the near-vertical 62...111pt x-range. These centers are the direct
-    // 393x852 projection of the measured Flyme reference circle.
-    const double expectedLeftFourItemCenters[4][2] = {
-        {275.100000, 746.352000},
-        {240.051889, 689.473129},
-        {192.873859, 642.167636},
-        {136.089759, 606.966187}
-    };
-    MFSmallWindowInteractionRect fourItemFrames[4] = {{0}};
-    for (unsigned long itemIndex = 0; itemIndex < 4; itemIndex += 1) {
-        MFFlymeLauncherItemLayout layout =
-            MFFlymeLauncherItemLayoutForIndex(
-                screenBounds, safeBounds, true, itemIndex, 4,
-                launcherItemExtent, launcherHitExpansion
-            );
-        fourItemFrames[itemIndex] = layout.visualFrame;
-        assertNear(centerX(layout.visualFrame),
-                   expectedLeftFourItemCenters[itemIndex][0]);
-        assertNear(centerY(layout.visualFrame),
-                   expectedLeftFourItemCenters[itemIndex][1]);
-    }
-    assertFramesShareCircle(fourItemFrames, 4);
-
-    // The five-slot Flyme sample preserves the extracted 0.30W / 0.876H More
-    // center, 0.735W circle radius and 0.17W center chord.
-    MFSmallWindowInteractionRect fiveItemFrames[5] = {{0}};
-    for (unsigned long itemIndex = 0; itemIndex < 5; itemIndex += 1) {
-        fiveItemFrames[itemIndex] = MFFlymeLauncherItemLayoutForIndex(
-            screenBounds, safeBounds, false, itemIndex, 5,
+    MFFlymeLauncherItemLayout referenceMore =
+        MFFlymeLauncherItemLayoutForIndex(
+            screenBounds, safeBounds, true, 0, 1,
             launcherItemExtent, launcherHitExpansion
-        ).visualFrame;
-    }
-    assertNear(centerX(fiveItemFrames[0]) / screenBounds.width, 0.30);
-    assertNear(centerY(fiveItemFrames[0]) / screenBounds.height, 0.876);
-    assertNear(hypot(centerX(fiveItemFrames[1]) -
-                         centerX(fiveItemFrames[0]),
-                     centerY(fiveItemFrames[1]) -
-                         centerY(fiveItemFrames[0])) /
-                   screenBounds.width,
-               0.17);
-    assertFramesShareCircle(fiveItemFrames, 5);
+        );
+    assertRect(referenceMore.visualFrame,
+               12.5, 796.5, 40.0, 40.0);
+    assertFrameInset(referenceMore.visualFrame, screenBounds, 0.0);
+    assertFrameInset(referenceMore.hitFrame, screenBounds, 0.0);
+    assertExpandedHitFrame(referenceMore, screenBounds,
+                           launcherHitExpansion);
+    // The fan is allowed to overlap the Dock/safe-area region; only the
+    // physical display clips visuals and expanded magnetic hit targets.
+    assert(referenceMore.visualFrame.y + referenceMore.visualFrame.height >
+           safeBounds.y + safeBounds.height);
 
-    // Every catalog size from More-only through the six-app maximum keeps the
-    // same ordered endpoint/curve contract; geometry must not only work for
-    // the maximum-count special case.
-    for (unsigned long itemCount = 1; itemCount <= 7; itemCount += 1) {
-        MFSmallWindowInteractionRect prior = {0};
-        for (unsigned long itemIndex = 0;
-             itemIndex < itemCount;
-             itemIndex += 1) {
-            MFFlymeLauncherItemLayout layout =
+    MFSmallWindowInteractionRect fiveAppFrames[5] = {{0}};
+    for (unsigned long appCount = 0; appCount <= 5; appCount += 1) {
+        unsigned long itemCount = appCount + 1;
+        MFFlymeLauncherItemLayout leftMore =
+            MFFlymeLauncherItemLayoutForIndex(
+                screenBounds, safeBounds, true, 0, itemCount,
+                launcherItemExtent, launcherHitExpansion
+            );
+        MFFlymeLauncherItemLayout rightMore =
+            MFFlymeLauncherItemLayoutForIndex(
+                screenBounds, safeBounds, false, 0, itemCount,
+                launcherItemExtent, launcherHitExpansion
+            );
+        assertRect(leftMore.visualFrame,
+                   referenceMore.visualFrame.x,
+                   referenceMore.visualFrame.y,
+                   referenceMore.visualFrame.width,
+                   referenceMore.visualFrame.height);
+        assertNear(rightMore.visualFrame.x,
+                   screenBounds.width - leftMore.visualFrame.x -
+                       leftMore.visualFrame.width);
+        assertNear(rightMore.visualFrame.y, leftMore.visualFrame.y);
+        assertExpandedHitFrame(leftMore, screenBounds,
+                               launcherHitExpansion);
+        assertExpandedHitFrame(rightMore, screenBounds,
+                               launcherHitExpansion);
+        assertNear(rightMore.hitFrame.x,
+                   screenBounds.width - leftMore.hitFrame.x -
+                       leftMore.hitFrame.width);
+        assertNear(rightMore.hitFrame.y, leftMore.hitFrame.y);
+        assertNear(rightMore.hitFrame.width, leftMore.hitFrame.width);
+        assertNear(rightMore.hitFrame.height, leftMore.hitFrame.height);
+        assert(centerX(leftMore.visualFrame) < screenBounds.width * 0.5);
+        assert(centerX(rightMore.visualFrame) > screenBounds.width * 0.5);
+        double previousAppCenterY = -INFINITY;
+        for (unsigned long appOrdinal = 0;
+             appOrdinal < appCount;
+             appOrdinal += 1) {
+            unsigned long itemIndex = appOrdinal + 1;
+            MFFlymeLauncherItemLayout left =
                 MFFlymeLauncherItemLayoutForIndex(
                     screenBounds, safeBounds, true, itemIndex, itemCount,
                     launcherItemExtent, launcherHitExpansion
                 );
-            assertNear(layout.visualFrame.width, launcherItemExtent);
-            assertFrameInset(layout.visualFrame, safeBounds, 12.0);
-            assertFrameInset(layout.hitFrame, safeBounds, 12.0);
-            if (itemIndex > 0) {
-                assert(centerX(layout.visualFrame) < centerX(prior));
-                assert(centerY(layout.visualFrame) < centerY(prior));
-                assert(hypot(centerX(layout.visualFrame) - centerX(prior),
-                             centerY(layout.visualFrame) - centerY(prior)) >=
-                       launcherItemExtent - 0.0001);
+            MFFlymeLauncherItemLayout right =
+                MFFlymeLauncherItemLayoutForIndex(
+                    screenBounds, safeBounds, false, itemIndex, itemCount,
+                    launcherItemExtent, launcherHitExpansion
+                );
+            assertNear(left.visualFrame.width, launcherItemExtent);
+            assertNear(left.visualFrame.height, launcherItemExtent);
+            assertFrameInset(left.visualFrame, screenBounds, 0.0);
+            assertFrameInset(right.visualFrame, screenBounds, 0.0);
+            assertFrameInset(left.hitFrame, screenBounds, 0.0);
+            assertFrameInset(right.hitFrame, screenBounds, 0.0);
+            assertExpandedHitFrame(left, screenBounds,
+                                   launcherHitExpansion);
+            assertExpandedHitFrame(right, screenBounds,
+                                   launcherHitExpansion);
+            assertNear(right.visualFrame.x,
+                       screenBounds.width - left.visualFrame.x -
+                           left.visualFrame.width);
+            assertNear(right.visualFrame.y, left.visualFrame.y);
+            assertNear(right.hitFrame.x,
+                       screenBounds.width - left.hitFrame.x -
+                           left.hitFrame.width);
+            assertNear(right.hitFrame.y, left.hitFrame.y);
+            assertNear(right.hitFrame.width, left.hitFrame.width);
+            assertNear(right.hitFrame.height, left.hitFrame.height);
+            assert(centerY(left.visualFrame) > previousAppCenterY);
+            previousAppCenterY = centerY(left.visualFrame);
+            if (appCount == 5) {
+                fiveAppFrames[appOrdinal] = left.visualFrame;
             }
-            prior = layout.visualFrame;
+        }
+    }
+    double appOneCenterInset = launcherItemExtent * 3.4 *
+        sin(14.0 * M_PI / 180.0);
+    assertNear(assertFramesShareCircle(fiveAppFrames, 5),
+               hypot(launcherItemExtent * 4.5, appOneCenterInset));
+
+    // Golden samples lock the measured one/three/five-App progression without
+    // hard-coding five unrelated layouts. App 1 is always the upper endpoint.
+    const double expectedOneAppCenter[2] = {
+        32.901377802, 672.000000000
+    };
+    MFFlymeLauncherItemLayout oneApp =
+        MFFlymeLauncherItemLayoutForIndex(
+            screenBounds, safeBounds, true, 1, 2,
+            launcherItemExtent, launcherHitExpansion
+        );
+    assertNear(centerX(oneApp.visualFrame), expectedOneAppCenter[0]);
+    assertNear(centerY(oneApp.visualFrame), expectedOneAppCenter[1]);
+
+    const double expectedThreeAppCenters[3][2] = {
+        {32.901377802, 672.000000000},
+        {129.387983718, 722.612016282},
+        {180.000000000, 819.098622198}
+    };
+    for (unsigned long appOrdinal = 0; appOrdinal < 3; appOrdinal += 1) {
+        MFFlymeLauncherItemLayout layout =
+            MFFlymeLauncherItemLayoutForIndex(
+                screenBounds, safeBounds, true, appOrdinal + 1, 4,
+                launcherItemExtent, launcherHitExpansion
+            );
+        assertNear(centerX(layout.visualFrame),
+                   expectedThreeAppCenters[appOrdinal][0]);
+        assertNear(centerY(layout.visualFrame),
+                   expectedThreeAppCenters[appOrdinal][1]);
+    }
+
+    const double expectedFiveAppCenters[5][2] = {
+        {32.901377802, 672.000000000},
+        {84.999136841, 689.957883877},
+        {129.387983718, 722.612016282},
+        {162.042116123, 767.000863159},
+        {180.000000000, 819.098622198}
+    };
+    for (unsigned long appOrdinal = 0; appOrdinal < 5; appOrdinal += 1) {
+        assertNear(centerX(fiveAppFrames[appOrdinal]),
+                   expectedFiveAppCenters[appOrdinal][0]);
+        assertNear(centerY(fiveAppFrames[appOrdinal]),
+                   expectedFiveAppCenters[appOrdinal][1]);
+    }
+    double appOneSideVisualMargin = fiveAppFrames[0].x - screenBounds.x;
+    double appFiveBottomVisualMargin =
+        screenBounds.y + screenBounds.height -
+        (fiveAppFrames[4].y + fiveAppFrames[4].height);
+    assertNear(appFiveBottomVisualMargin, appOneSideVisualMargin);
+    assert(appFiveBottomVisualMargin > 0.0);
+
+    // Forty-point visuals may touch neither each other nor the physical edge.
+    // Every current count dynamically spans the same symmetric endpoints.
+    for (unsigned long appCount = 2; appCount <= 5; appCount += 1) {
+        unsigned long itemCount = appCount + 1;
+        MFFlymeLauncherItemLayout first =
+            MFFlymeLauncherItemLayoutForIndex(
+                screenBounds, safeBounds, true, 1, itemCount,
+                launcherItemExtent, launcherHitExpansion
+            );
+        MFFlymeLauncherItemLayout last =
+            MFFlymeLauncherItemLayoutForIndex(
+                screenBounds, safeBounds, true, appCount, itemCount,
+                launcherItemExtent, launcherHitExpansion
+            );
+        double firstSideMargin = first.visualFrame.x - screenBounds.x;
+        double lastBottomMargin =
+            screenBounds.y + screenBounds.height -
+            (last.visualFrame.y + last.visualFrame.height);
+        assertNear(lastBottomMargin, firstSideMargin);
+        assert(firstSideMargin > 0.0);
+        MFFlymeLauncherItemLayout previous = first;
+        for (unsigned long appOrdinal = 1;
+             appOrdinal < appCount;
+             appOrdinal += 1) {
+            MFFlymeLauncherItemLayout current =
+                MFFlymeLauncherItemLayoutForIndex(
+                    screenBounds, safeBounds, true, appOrdinal + 1,
+                    itemCount, launcherItemExtent, launcherHitExpansion
+                );
+            double centerDistance = hypot(
+                centerX(current.visualFrame) -
+                    centerX(previous.visualFrame),
+                centerY(current.visualFrame) -
+                    centerY(previous.visualFrame)
+            );
+            assert(centerDistance >= launcherItemExtent - 0.0001);
+            previous = current;
         }
     }
 
     MFSmallWindowInteractionRect compatibilityFrame =
         MFFlymeLauncherItemFrame(
-            screenBounds, safeBounds, true, 2, 5, launcherItemExtent
+            screenBounds, safeBounds, true, 2, 6, launcherItemExtent
         );
     MFFlymeLauncherItemLayout compatibilityLayout =
         MFFlymeLauncherItemLayoutForIndex(
-            screenBounds, safeBounds, true, 2, 5,
+            screenBounds, safeBounds, true, 2, 6,
             launcherItemExtent, 0.0
         );
     assertRect(compatibilityFrame,
@@ -417,55 +512,63 @@ int main(void) {
                compatibilityLayout.visualFrame.width,
                compatibilityLayout.visualFrame.height);
 
-    // A supported compact portrait display keeps all seven centers on one
-    // non-overlapping curve without growing an unbounded fan radius.
+    // Compact portraits apply one capacity-bound group translation, preserving
+    // the same More frame across counts while keeping all visuals on-screen.
     MFSmallWindowInteractionRect compactScreen = {0.0, 0.0, 320.0, 568.0};
     MFSmallWindowInteractionRect compactSafe = {8.0, 20.0, 304.0, 514.0};
-    previousLeft = (MFSmallWindowInteractionRect){0};
-    MFSmallWindowInteractionRect compactFrames[7] = {{0}};
-    for (unsigned long itemIndex = 0; itemIndex < 7; itemIndex += 1) {
-        MFFlymeLauncherItemLayout layout =
-            MFFlymeLauncherItemLayoutForIndex(
-                compactScreen, compactSafe, true, itemIndex, 7,
-                launcherItemExtent, launcherHitExpansion
-            );
-        MFFlymeLauncherItemLayout mirrored =
-            MFFlymeLauncherItemLayoutForIndex(
-                compactScreen, compactSafe, false, itemIndex, 7,
-                launcherItemExtent, launcherHitExpansion
-            );
-        assertFrameInset(layout.visualFrame, compactSafe, 12.0);
-        assertFrameInset(layout.hitFrame, compactSafe, 12.0);
-        assertFrameInset(mirrored.visualFrame, compactSafe, 12.0);
-        assertFrameInset(mirrored.hitFrame, compactSafe, 12.0);
-        assertNear(mirrored.visualFrame.x,
-            compactSafe.x + compactSafe.width -
-                (layout.visualFrame.x - compactSafe.x) -
-                layout.visualFrame.width);
-        assertNear(mirrored.visualFrame.y, layout.visualFrame.y);
-        compactFrames[itemIndex] = layout.visualFrame;
-        if (itemIndex > 0) {
-            double spacing = hypot(
-                centerX(layout.visualFrame) - centerX(previousLeft),
-                centerY(layout.visualFrame) - centerY(previousLeft)
-            );
-            assert(spacing >= launcherItemExtent - 0.0001);
-            assert(centerX(layout.visualFrame) < centerX(previousLeft));
-            assert(centerY(layout.visualFrame) < centerY(previousLeft));
-        }
-        previousLeft = layout.visualFrame;
-    }
-    assertFramesShareCircle(compactFrames, 7);
-
-    // A single More item uses the same safely inset curve endpoint.
-    MFFlymeLauncherItemLayout singleMoreLayout =
+    MFFlymeLauncherItemLayout compactReferenceMore =
         MFFlymeLauncherItemLayoutForIndex(
-            screenBounds, safeBounds, true, 0, 1,
+            compactScreen, compactSafe, true, 0, 1,
             launcherItemExtent, launcherHitExpansion
         );
-    assertRect(singleMoreLayout.visualFrame,
-               255.1, 726.352, 40.0, 40.0);
-    assertFrameInset(singleMoreLayout.hitFrame, safeBounds, 12.0);
+    for (unsigned long appCount = 0; appCount <= 5; appCount += 1) {
+        unsigned long itemCount = appCount + 1;
+        MFFlymeLauncherItemLayout compactMore =
+            MFFlymeLauncherItemLayoutForIndex(
+                compactScreen, compactSafe, true, 0, itemCount,
+                launcherItemExtent, launcherHitExpansion
+            );
+        assertRect(compactMore.visualFrame,
+                   compactReferenceMore.visualFrame.x,
+                   compactReferenceMore.visualFrame.y,
+                   compactReferenceMore.visualFrame.width,
+                   compactReferenceMore.visualFrame.height);
+        double compactPreviousAppY = -INFINITY;
+        for (unsigned long itemIndex = 0;
+             itemIndex < itemCount;
+             itemIndex += 1) {
+            MFFlymeLauncherItemLayout layout =
+                MFFlymeLauncherItemLayoutForIndex(
+                    compactScreen, compactSafe, true, itemIndex, itemCount,
+                    launcherItemExtent, launcherHitExpansion
+                );
+            MFFlymeLauncherItemLayout mirrored =
+                MFFlymeLauncherItemLayoutForIndex(
+                    compactScreen, compactSafe, false, itemIndex, itemCount,
+                    launcherItemExtent, launcherHitExpansion
+                );
+            assertFrameInset(layout.visualFrame, compactScreen, 0.0);
+            assertFrameInset(layout.hitFrame, compactScreen, 0.0);
+            assertFrameInset(mirrored.visualFrame, compactScreen, 0.0);
+            assertFrameInset(mirrored.hitFrame, compactScreen, 0.0);
+            assertExpandedHitFrame(layout, compactScreen,
+                                   launcherHitExpansion);
+            assertExpandedHitFrame(mirrored, compactScreen,
+                                   launcherHitExpansion);
+            assertNear(mirrored.visualFrame.x,
+                compactScreen.width - layout.visualFrame.x -
+                    layout.visualFrame.width);
+            assertNear(mirrored.visualFrame.y, layout.visualFrame.y);
+            assertNear(mirrored.hitFrame.x,
+                compactScreen.width - layout.hitFrame.x -
+                    layout.hitFrame.width);
+            assertNear(mirrored.hitFrame.y, layout.hitFrame.y);
+            if (itemIndex > 0) {
+                assert(centerY(layout.visualFrame) > compactPreviousAppY);
+                compactPreviousAppY = centerY(layout.visualFrame);
+            }
+        }
+    }
 
     MFSmallWindowInteractionRect invalidLauncherFrame =
         MFFlymeLauncherItemFrame(
@@ -478,6 +581,13 @@ int main(void) {
             launcherItemExtent, -1.0
         );
     assertRect(invalidLauncherLayout.visualFrame,
+               0.0, 0.0, 0.0, 0.0);
+    MFFlymeLauncherItemLayout overCapacityLauncherLayout =
+        MFFlymeLauncherItemLayoutForIndex(
+            screenBounds, safeBounds, true, 0, 7,
+            launcherItemExtent, launcherHitExpansion
+        );
+    assertRect(overCapacityLauncherLayout.visualFrame,
                0.0, 0.0, 0.0, 0.0);
 
     puts("MFSmallWindowInteractionGeometryTests passed");

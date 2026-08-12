@@ -146,6 +146,7 @@ static void MFPublishForegroundState(BOOL forceInactive) {
                             object:nil
                              queue:NSOperationQueue.mainQueue
                         usingBlock:^(__unused NSNotification *notification) {
+        [[MFBarrageController sharedController] cancelAndClear];
         MFPublishForegroundState(YES);
     }];
     [MFForegroundBarrageObserverTokens addObject:didBecomeActiveToken];

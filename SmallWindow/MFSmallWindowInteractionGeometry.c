@@ -260,12 +260,6 @@ static bool MFInteractionRectIsFiniteAndPositive(
         rect.width > 0.0 && rect.height > 0.0;
 }
 
-static double MFInteractionClamp(double value,
-                                 double minimum,
-                                 double maximum) {
-    return fmin(fmax(value, minimum), maximum);
-}
-
 MFFlymeLauncherItemLayout MFFlymeLauncherItemLayoutForIndex(
     MFSmallWindowInteractionRect screenBounds,
     MFSmallWindowInteractionRect safeBounds,
@@ -284,157 +278,80 @@ MFFlymeLauncherItemLayout MFFlymeLauncherItemLayoutForIndex(
         return empty;
     }
 
-    MFSmallWindowInteractionRect usableBounds =
-        MFInteractionRectIntersection(screenBounds, safeBounds);
-    if (usableBounds.width < itemExtent ||
-        usableBounds.height < itemExtent) {
-        usableBounds = screenBounds;
-    }
-    if (usableBounds.width < itemExtent ||
-        usableBounds.height < itemExtent) {
+    const unsigned long maximumQuickAppCount = 5;
+    const unsigned long maximumItemCount = maximumQuickAppCount + 1;
+    if (itemCount > maximumItemCount ||
+        screenBounds.width < itemExtent ||
+        screenBounds.height < itemExtent) {
         return empty;
     }
 
     const double halfExtent = itemExtent * 0.5;
-    const double physicalSafeMargin = 12.0;
-    const double centerInset = halfExtent + hitExpansion +
-        physicalSafeMargin;
-    const double minimumCenterX = usableBounds.x + centerInset;
-    const double maximumCenterX = usableBounds.x + usableBounds.width -
-        centerInset;
-    const double minimumCenterY = usableBounds.y + centerInset;
-    const double maximumCenterY = usableBounds.y + usableBounds.height -
-        centerInset;
+    const double minimumCenterX = screenBounds.x + halfExtent;
+    const double maximumCenterX = screenBounds.x + screenBounds.width -
+        halfExtent;
+    const double minimumCenterY = screenBounds.y + halfExtent;
+    const double maximumCenterY = screenBounds.y + screenBounds.height -
+        halfExtent;
     if (minimumCenterX > maximumCenterX ||
         minimumCenterY > maximumCenterY) {
         return empty;
     }
 
-    // The Flyme 9 reference crop provides four unobscured quick-app centers.
-    // Their fitted circle is 0.735 display-widths in radius, the centers are
-    // 0.17 display-widths apart, and extrapolating one equal interval places
-    // More at (0.30 W, 0.876 H) with a 25-degree starting angle. Preserve
-    // those measured proportions instead of starting a near-vertical curve
-    // at the iOS safe-area corner.
-    const double referenceMoreXRatio = 0.30;
-    const double referenceMoreYRatio = 0.876;
-    const double referenceRadiusWidthRatio = 0.735;
-    const double referenceChordWidthRatio = 0.17;
-    const double referenceStartAngle = 25.0 * M_PI / 180.0;
-    const double nearLeftMoreCenterX = MFInteractionClamp(
-        screenBounds.x + screenBounds.width * referenceMoreXRatio,
-        minimumCenterX,
-        maximumCenterX
+    // The Flyme reference exposes the App arc itself, so use that curve rather
+    // than fitting a circle through three nearly-collinear icon centers.
+    // Keep the physical bottom corner as the circle center. App 1 preserves
+    // its measured side inset while the requested lower endpoint is 4.5 icon
+    // extents inward with the same physical bottom margin. Those two inset
+    // components derive one radius; the current Added count then dynamically
+    // divides the short arc. More remains a separate corner pivot and may
+    // overlap the Dock region; z-order keeps it visible above the Dock.
+    const double measuredArcRadius = itemExtent * 3.4;
+    const double measuredStartDeviation = 14.0 * M_PI / 180.0;
+    const double appOneSideCenterInset =
+        measuredArcRadius * sin(measuredStartDeviation);
+    const double lowerAppCenterHorizontalInset = itemExtent * 4.5;
+    const double appArcRadius = hypot(
+        lowerAppCenterHorizontalInset,
+        appOneSideCenterInset
     );
-    const double moreCenterY = MFInteractionClamp(
-        screenBounds.y + screenBounds.height * referenceMoreYRatio,
-        minimumCenterY,
-        maximumCenterY
+    const double appArcStartAngle = -M_PI * 0.5 - asin(
+        appOneSideCenterInset / appArcRadius
     );
-    const double desiredRadius = fmax(
-        itemExtent * 4.0,
-        screenBounds.width * referenceRadiusWidthRatio
+    const double appArcEndAngle = -M_PI + asin(
+        appOneSideCenterInset / appArcRadius
     );
-    const double maximumRadius = fmax(
-        desiredRadius,
-        screenBounds.width * 1.25
-    );
-    const double desiredChord = fmax(
-        itemExtent + 6.0,
-        fmin(itemExtent + 28.0,
-             screenBounds.width * referenceChordWidthRatio)
-    );
-    const double minimumChord = itemExtent;
-    const unsigned long intervalCount = itemCount - 1;
+    const double moreHorizontalInset = itemExtent * 0.8125;
+    const double moreBottomInset = itemExtent * 0.8875;
+    const unsigned long quickAppCount = itemCount - 1;
 
-    double selectedRadius = desiredRadius;
-    double selectedAngleStep = 0.0;
-    bool foundCurve = intervalCount == 0;
-    if (!foundCurve) {
-        // Prefer the measured radius and spacing. Higher item counts first
-        // tighten the chord, then increase the radius only when a compact
-        // display cannot contain non-overlapping 40pt visuals. Every accepted
-        // item remains on one circle and before its 90-degree apex.
-        unsigned int maximumRadiusSteps = (unsigned int)ceil(
-            fmax(0.0, maximumRadius - desiredRadius)
-        );
-        unsigned int maximumChordSteps = (unsigned int)ceil(
-            fmax(0.0, (desiredChord - minimumChord) / 0.5)
-        );
-        for (unsigned int radiusStep = 0;
-             radiusStep <= maximumRadiusSteps && !foundCurve;
-             radiusStep += 1) {
-            double radius = fmin(
-                maximumRadius,
-                desiredRadius + (double)radiusStep
-            );
-            for (unsigned int chordStep = 0;
-                 chordStep <= maximumChordSteps;
-                 chordStep += 1) {
-                double chord = fmax(
-                    minimumChord,
-                    desiredChord - (double)chordStep * 0.5
-                );
-                if (chord > radius * 2.0) {
-                    continue;
-                }
-                double angleStep = 2.0 * asin(chord / (radius * 2.0));
-                double finalAngle = referenceStartAngle +
-                    angleStep * (double)intervalCount;
-                if (finalAngle > M_PI * 0.5 + 0.000001) {
-                    continue;
-                }
-                double circleCenterX = nearLeftMoreCenterX +
-                    radius * cos(referenceStartAngle);
-                double circleCenterY = moreCenterY +
-                    radius * sin(referenceStartAngle);
-                bool allItemsFit = true;
-                for (unsigned long candidateIndex = 0;
-                     candidateIndex < itemCount;
-                     candidateIndex += 1) {
-                    double candidateAngle = referenceStartAngle +
-                        angleStep * (double)candidateIndex;
-                    double candidateX = circleCenterX -
-                        radius * cos(candidateAngle);
-                    double candidateY = circleCenterY -
-                        radius * sin(candidateAngle);
-                    if (candidateX < minimumCenterX - 0.000001 ||
-                        candidateX > maximumCenterX + 0.000001 ||
-                        candidateY < minimumCenterY - 0.000001 ||
-                        candidateY > maximumCenterY + 0.000001) {
-                        allItemsFit = false;
-                        break;
-                    }
-                }
-                if (allItemsFit) {
-                    selectedRadius = radius;
-                    selectedAngleStep = angleStep;
-                    foundCurve = true;
-                    break;
-                }
-            }
-        }
+    double referenceLeftCenterX = screenBounds.x + moreHorizontalInset;
+    double centerY = screenBounds.y + screenBounds.height - moreBottomInset;
+    if (itemIndex > 0) {
+        unsigned long appOrdinal = itemIndex - 1;
+        double progress = quickAppCount > 1
+            ? (double)appOrdinal / (double)(quickAppCount - 1)
+            : 0.0;
+        double angle = appArcStartAngle +
+            (appArcEndAngle - appArcStartAngle) * progress;
+        referenceLeftCenterX = screenBounds.x -
+            appArcRadius * cos(angle);
+        centerY = screenBounds.y + screenBounds.height +
+            appArcRadius * sin(angle);
     }
-    if (!foundCurve) {
+
+    if (referenceLeftCenterX < minimumCenterX ||
+        referenceLeftCenterX > maximumCenterX ||
+        centerY < minimumCenterY || centerY > maximumCenterY) {
         return empty;
     }
 
-    double circleCenterX = nearLeftMoreCenterX +
-        selectedRadius * cos(referenceStartAngle);
-    double circleCenterY = moreCenterY +
-        selectedRadius * sin(referenceStartAngle);
-    double angle = referenceStartAngle +
-        selectedAngleStep * (double)itemIndex;
-    double nearLeftCenterX = circleCenterX -
-        selectedRadius * cos(angle);
-    // Flyme expands across the display rather than away from the triggering
-    // corner: a right-bottom gesture starts with More near the left and bends
-    // toward the upper-right; a left-bottom gesture is its exact mirror.
+    // The left-bottom layout follows the measured reference; right-bottom is
+    // its exact horizontal mirror, including More and every ordered App slot.
     double centerX = leftSide
-        ? usableBounds.x + usableBounds.width -
-            (nearLeftCenterX - usableBounds.x)
-        : nearLeftCenterX;
-    double centerY = circleCenterY - selectedRadius * sin(angle);
+        ? referenceLeftCenterX
+        : screenBounds.x + screenBounds.width -
+            (referenceLeftCenterX - screenBounds.x);
     MFSmallWindowInteractionRect visualFrame = {
         centerX - halfExtent,
         centerY - halfExtent,
@@ -449,7 +366,7 @@ MFFlymeLauncherItemLayout MFFlymeLauncherItemLayoutForIndex(
     };
     MFFlymeLauncherItemLayout layout = {
         visualFrame,
-        MFInteractionRectIntersection(expandedHitFrame, usableBounds)
+        MFInteractionRectIntersection(expandedHitFrame, screenBounds)
     };
     return layout;
 }

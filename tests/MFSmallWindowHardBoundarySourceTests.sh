@@ -278,6 +278,18 @@ assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
 assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
     "outsideTouchPassesThrough" \
     "Lightweight must prove that every sampled outside hit passes through"
+assert_file_contains "$MF_PRESENTER_SOURCE" \
+    "MFFlymeInteractionHorizontalInset = 56.0;" \
+    "Lightweight resize corners must keep a 56-point in-shell horizontal hit reach"
+assert_file_contains "$MF_PRESENTER_SOURCE" \
+    "MFFlymeInteractionOutsideExpansion = 8.0;" \
+    "Lightweight move and resize regions must not waste most of their depth outside the pass-through shell"
+assert_method_sequence "$MF_PRESENTER_SOURCE" "updateInteractionRegions" \
+    "MFFlymeInteractionEdgeDepth," \
+    "MFFlymeInteractionHorizontalInset," \
+    "visualFrame.size.width * 0.25" \
+    "MFFlymeInteractionOutsideExpansion" \
+    "Lightweight interaction geometry must consume the expanded in-shell move and resize reach"
 assert_method_sequence "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
     "outsideTouchPassesThrough = YES;" \
     "UIView *hitView = [self.overlayWindow hitTest:candidate" \
@@ -361,42 +373,84 @@ assert_method_contains "$MF_PRESENTER_SOURCE" \
     "applyWindowLevelForCurrentPresentationRole" \
     "MFFlymeMountedShellLevelOffset" \
     "Mounted must remain above Interactive without crossing the system overlay floor"
-assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
-    "MFSmallWindowStablePresentationBaseForVisibleSwitcher" \
-    "Stable-window policy must distinguish the live Switcher UIWindow level from its stack band"
-assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+assert_file_excludes "$MF_ENVIRONMENT_SOURCE" \
     "MFSmallWindowVisibleSwitcherLevelValid" \
-    "Stable-window policy must retain an explicit transient Switcher ceiling"
+    "Transparent AppSwitcher occlusion must not depend on a numeric level override"
+assert_file_contains "$MF_PRESENTER_HEADER" \
+    '@property (nonatomic, assign, readonly) BOOL systemSwitcherVisuallyOccluded;' \
+    "Presenter must expose the orthogonal AppSwitcher visual state"
+assert_file_contains "$MF_PRESENTER_HEADER" \
+    'setSystemSwitcherVisuallyOccluded:' \
+    "Presenter must expose the reversible AppSwitcher visual gate"
+assert_method_sequence "$MF_PRESENTER_SOURCE" \
+    "applySystemSwitcherVisualOcclusion" \
+    "switcherOcclusionWindowStateCaptured" \
+    "self.overlayWindow.alpha = 0.0;" \
+    "self.overlayWindow.userInteractionEnabled = NO;" \
+    "return;" \
+    "AppSwitcher entry must atomically capture then suppress final-window pixels and input"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "applySystemSwitcherVisualOcclusion" \
+    "self.switcherOcclusionSavedWindowAlpha" \
+    "AppSwitcher exit must restore the exact captured window alpha"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "applySystemSwitcherVisualOcclusion" \
+    "self.switcherOcclusionSavedWindowInteractionEnabled" \
+    "AppSwitcher exit must restore the exact captured window input flag"
+assert_method_excludes "$MF_PRESENTER_SOURCE" \
+    "setSystemSwitcherVisuallyOccluded:" \
+    "presentationTransitionGeneration +=" \
+    "Visual occlusion must not create a presentation transition"
+assert_method_excludes "$MF_PRESENTER_SOURCE" \
+    "setSystemSwitcherVisuallyOccluded:" \
+    "relinquishMiniSystemInputOwnership" \
+    "Visual occlusion must preserve the exact Mini system owner"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "inputContractSatisfied" \
+    "switcherOcclusionApplied" \
+    "Stable input validation must explicitly recognize temporary AppSwitcher suppression"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "inputContractSatisfied" \
+    "self.systemSwitcherVisuallyOccluded ||" \
+    "EdgeHidden validation must not require a local center hit while the whole window is suppressed"
 assert_method_sequence "$MF_SERVICE_SOURCE" \
     "handleSwitcherWindowVisibilityNotification:" \
-    "MFSmallWindowSetVisibleSwitcherWindowLevel(window.windowLevel);" \
-    "reconcileStableWindowLevelsForSwitcherReason:" \
-    "@\"switcher-window-visible\"" \
-    "level:window.windowLevel" \
-    "A visible SBMainSwitcherWindow must apply its real UIWindow level before reconciling stable shells"
+    "MFSystemAppSwitcherIsActive(&resolved, &details);" \
+    "BOOL occluded = resolved && active;" \
+    "reconcileSwitcherVisualOcclusionForReason:" \
+    "@\"switcher-window-identity-visible-transition-authority\"" \
+    "A visible/key SBMainSwitcherWindow must consume transition authority instead of claiming AppSwitcher is active"
 assert_method_sequence "$MF_SERVICE_SOURCE" \
     "handleSwitcherWindowVisibilityNotification:" \
-    "MFSmallWindowClearVisibleSwitcherWindowLevel();" \
-    "reconcileStableWindowLevelsForSwitcherReason:" \
-    "@\"switcher-window-hidden\"" \
-    "level:priorLevel" \
-    "A hidden SBMainSwitcherWindow must restore the steady-state shell level"
+    "MFSystemAppSwitcherObserveSwitcherWindowHidden();" \
+    "MFSystemAppSwitcherIsActive(&resolved, NULL);" \
+    "reconcileSwitcherVisualOcclusionForReason:" \
+    "@\"switcher-window-hidden-negative-evidence\"" \
+    "Only the exact hidden SBMainSwitcherWindow may publish negative AppSwitcher evidence"
+assert_method_excludes "$MF_SERVICE_SOURCE" \
+    "handleSwitcherWindowVisibilityNotification:" \
+    "self.switcherVisualOcclusionActive = YES;" \
+    "A visible/key SBMainSwitcherWindow must never be positive AppSwitcher authority"
 assert_method_contains "$MF_SERVICE_SOURCE" \
-    "reconcileStableWindowLevelsForSwitcherReason:" \
-    "bringPresentationToFrontWithError:&error" \
-    "Switcher occlusion must reuse the existing visual-only role-level reconciliation"
+    "handleSystemAppSwitcherStateDidChangeNotification:" \
+    "MFSystemAppSwitcherIsActive(&resolved, &details);" \
+    "Service visual suppression must consume the same authoritative state as the Environment gesture gate"
 assert_method_contains "$MF_SERVICE_SOURCE" \
-    "reconcileStableWindowLevelsForSwitcherReason:" \
-    "MFSmallWindowStartupRepresentationWindowLevel()" \
-    "An in-flight startup cover must follow the same live Switcher ceiling"
+    "handleSystemAppSwitcherStateDidChangeNotification:" \
+    "BOOL occluded = resolved && active;" \
+    "Only a classified app-switcher Prepare may positively suppress Service visuals"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "reconcileSwitcherVisualOcclusionForReason:" \
+    "setSystemSwitcherVisuallyOccluded:occluded" \
+    "Switcher occlusion must use the Presenter final-window gate for every worker"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "reconcileSwitcherVisualOcclusionForReason:" \
+    "startupCover.alpha = occluded ? 0.0 : 1.0;" \
+    "An in-flight startup cover must obey the same visual suppression"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "start" \
     "UIWindowDidBecomeKeyNotification" \
     "Switcher occlusion must refresh when the evidenced system window becomes key even if it was already visible"
-assert_method_contains "$MF_SERVICE_SOURCE" \
-    "reconcileStableWindowLevelsForSwitcherReason:" \
-    "[self.launcherController reloadPreferences];" \
-    "The existing launcher window must recompute its level from the same live base"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "start" \
     "MFSmallWindowIsMainSwitcherWindow(window)" \
@@ -409,6 +463,28 @@ assert_method_excludes "$MF_SERVICE_SOURCE" \
     "handleSwitcherWindowVisibilityNotification:" \
     "freezeClientSurface" \
     "Switcher visibility must not freeze or replace the hosted surface"
+assert_method_excludes "$MF_SERVICE_SOURCE" \
+    "reconcileSwitcherVisualOcclusionForReason:" \
+    "bringPresentationToFrontWithError" \
+    "Transparent AppSwitcher handling must not fall back to the disproven level-only path"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "showStartupCoverForBundleIdentifier:" \
+    "switcherVisualOcclusionActive" \
+    "A startup representation created during AppSwitcher must begin suppressed"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "rootActiveSessionIndexSnapshot" \
+    '"switcherVisualOcclusionActive"' \
+    "Persistent root diagnostics must expose AppSwitcher visual suppression"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "sampleSurfaceTimelineForCoordinator:" \
+    '"windowAlpha"' \
+    "Startup-cover diagnostics must distinguish visual suppression from removal"
+assert_file_sequence "$MF_SERVICE_SOURCE" \
+    "MFFlymeWindowShellPresenter *presenter = [MFFlymeWindowShellPresenter new];" \
+    "setSystemSwitcherVisuallyOccluded:" \
+    "MFSmallWindowCoordinator *coordinator" \
+    "self.context.presenter = presenter;" \
+    "A Presenter created while AppSwitcher is already visible must inherit suppression before attach"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "showStartupCoverForBundleIdentifier:" \
     "MFSmallWindowStartupRepresentationWindowLevel()" \
@@ -442,8 +518,52 @@ assert_file_contains "$MF_ENVIRONMENT_SOURCE" 'SBCoverSheetWindow' \
     "System occlusion probe must include the verified CoverSheet window"
 assert_file_contains "$MF_ENVIRONMENT_SOURCE" 'SBControlCenterWindow' \
     "System occlusion probe must include the verified Control Center window"
-assert_file_contains "$MF_ENVIRONMENT_SOURCE" 'SBMainSwitcherWindow' \
-    "System occlusion probe must include the verified AppSwitcher window"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+    'SBTransitionSwitcherModifierEvent' \
+    "System occlusion probe must consume authoritative Switcher transition events"
+assert_file_excludes "$MF_ENVIRONMENT_SOURCE" \
+    '@"SBMainSwitcherWindow",' \
+    "A persistent SBMainSwitcherWindow must not remain in the positive overlay-window class list"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+    '@"authoritative-app-switcher-active"' \
+    "Environment must reject gestures from authoritative active state even before the window becomes visible"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+    'BOOL switcherOccluding = switcherResolved && switcherActive;' \
+    "An unavailable observer must remain diagnostic instead of permanently blocking portrait gestures"
+assert_file_excludes "$MF_ENVIRONMENT_SOURCE" \
+    '!switcherResolved || switcherActive' \
+    "Environment must never promote unresolved transition authority to positive AppSwitcher occlusion"
+assert_file_excludes "$MF_SERVICE_SOURCE" \
+    '!resolved || active' \
+    "Service must never suppress all floating windows merely because transition authority is unresolved"
+assert_file_contains "$MF_TASK_BRIDGE_SOURCE" \
+    'MFTaskExactInstanceMethod' \
+    "Switcher observer must reject inherited NSObject description implementations"
+assert_file_contains "$MF_TASK_BRIDGE_SOURCE" \
+    '@"@16@0:8"' \
+    "Switcher description observer must require the exact verified getter ABI"
+assert_method_sequence "$MF_TASK_BRIDGE_SOURCE" \
+    "installLifecycleHooks" \
+    'MFTaskExactInstanceMethod(' \
+    'MFSystemAppSwitcherSetTransitionObserverContract(' \
+    'MSHookMessageEx(' \
+    '(IMP)MFTaskSwitcherEventDescription' \
+    "TaskBridge must publish the exact contract before installing the read-only description observer"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+    '@"MainTransition"' \
+    "Switcher authority must require MainTransition"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+    '@"Prepare"' \
+    "Switcher authority must publish at Prepare before window visibility"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+    '@"app-switcher"' \
+    "Switcher authority must recognize the exact active target mode"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+    '@"application"' \
+    "Ordinary App launches must authoritatively clear stale Switcher windows"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+    '@"home-screen"' \
+    "Home transitions must authoritatively clear AppSwitcher state"
 assert_file_excludes "$MF_SERVICE_SOURCE" 'springboard.lockcomplete' \
     "Lock completion must not close a stable floating presentation"
 assert_file_excludes "$MF_SERVICE_SOURCE" 'MFSmallWindowServiceLockCallback' \
@@ -1139,6 +1259,31 @@ do
         "ensureGlobalGestureRecognizersInstalled" "$launcher_gate" \
         "Live orientation refresh must retain launcher gate: $launcher_gate"
 done
+assert_method_contains "$MF_LAUNCHER_SOURCE" \
+    "ensureGlobalGestureRecognizersInstalled" \
+    '@"global-corner-touch-rejected-summary"' \
+    "Corner rejection must emit a bounded summary that survives unified-log truncation"
+for rejection_summary_field in \
+    '@"rejectGate"' \
+    '@"frontmostBundleIdentifier"' \
+    '@"bridgeBundleIdentifier"' \
+    '@"bridgeFresh"' \
+    '@"overlayRoute"' \
+    '@"overlayClass"' \
+    '@"inputSuppressedForTransition"'
+do
+    assert_method_contains "$MF_LAUNCHER_SOURCE" \
+        "ensureGlobalGestureRecognizersInstalled" \
+        "$rejection_summary_field" \
+        "Corner rejection summary is missing scalar evidence: $rejection_summary_field"
+done
+assert_method_sequence "$MF_LAUNCHER_SOURCE" \
+    "ensureGlobalGestureRecognizersInstalled" \
+    'NSString *rejectGate = @"unknown";' \
+    '@"global-corner-touch-rejected-summary"' \
+    'eventDetails = [augmented copy];' \
+    '[self emitInteractionEvent:event details:eventDetails];' \
+    "Compact rejection evidence must be emitted before the full diagnostic event"
 assert_method_sequence "$MF_SERVICE_SOURCE" "start" \
     'taskBridge.frontDisplayDidChangeObserver = ^(id frontDisplay)' \
     'refreshOrientationForReason:' \
@@ -1207,9 +1352,9 @@ assert_file_contains "$MF_LIGHTWEIGHT_GEOMETRY_SOURCE" \
     'MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_TOP_SPACING +' \
     "Shared shell height must own the Lightweight chrome components"
 
-# FLYME-FAN-01: More is the lowest item on one continuous safe-area curve.
-# App artwork is circular while the independent magnetic hit target remains
-# larger than the visible icon.
+# FLYME-FAN-01: More is a fixed inner pivot. Up to five Apps occupy the
+# physical-corner-centered reference arc in the same top-to-bottom order as
+# Added. App artwork is circular while the magnetic hit target stays separate.
 assert_file_contains "$MF_LAUNCHER_SOURCE" \
     'MFLauncherAppIconSize = 40.0;' \
     "Flyme quick-app visuals must use the compact 40-point size"
@@ -1230,8 +1375,42 @@ assert_method_contains "$MF_LAUNCHER_SOURCE" "moreButtonWithSize:" \
 assert_file_excludes "$MF_LAUNCHER_SOURCE" 'size * 0.225' \
     "Flyme fan must not retain the old square app-icon corner radius"
 assert_file_contains "$MF_GEOMETRY_HEADER" \
-    'Item zero is the lowest "more" endpoint' \
-    "More must be documented as the shared curve endpoint"
+    'Item zero is the fixed same-side More pivot' \
+    "More must be documented as the independent fixed pivot"
+assert_file_contains "$MF_GEOMETRY_HEADER" \
+    'persisted App 1 is always' \
+    "Fan geometry must preserve Added order from the upper endpoint"
+assert_file_contains "$MF_GEOMETRY_HEADER" \
+    'Visuals may overlap the Dock' \
+    "Fan geometry must not reintroduce safe-area Dock avoidance"
+assert_file_contains "$MF_GEOMETRY_HEADER" \
+    'same physical' \
+    "Fan lower endpoint must preserve the App-1 side-margin symmetry"
+assert_file_contains "$MF_LAUNCHER_SOURCE" \
+    'physical-corner-reference-arc-fixed-inner-more-added-order-top-to-bottom' \
+    "Launcher diagnostics must publish the measured arc and Added-order contract"
+assert_file_contains "$MF_LAUNCHER_HEADER" \
+    'MFSmallWindowLauncherWindowLevelForState' \
+    "Launcher window-level policy must expose the Dock-overlap tier"
+assert_file_contains "$MF_LAUNCHER_HEADER" \
+    'dockLevel + 0.01' \
+    "Portrait fan must remain strictly above the verified Dock tier"
+assert_file_contains "$MF_LAUNCHER_SOURCE" \
+    '@"SBFloatingDockWindow"' \
+    "Portrait fan must probe the verified live FloatingDock window"
+assert_method_sequence "$MF_LAUNCHER_SOURCE" \
+    "reconcileLauncherWindowLevelForReason:" \
+    'MFLauncherVisibleFloatingDockWindowLevel(&visibleDockLevel)' \
+    'MFSmallWindowLauncherWindowLevelForState(' \
+    'self.window.windowLevel = targetLevel;' \
+    '@"visibleFloatingDockWindowLevel"' \
+    "Fan level must resolve live Dock evidence before applying and reporting it"
+assert_method_sequence "$MF_LAUNCHER_SOURCE" "showFanMenuForLeftSide:" \
+    'NSMutableArray<NSString *> *identifiers' \
+    '[identifiers addObjectsFromArray:[self quickItemIdentifiers]];' \
+    '[identifiers enumerateObjectsUsingBlock:^(' \
+    '(unsigned long)index,' \
+    "Launcher must map persisted Added order directly to App1...App5 geometry indexes"
 assert_method_sequence "$MF_LAUNCHER_SOURCE" "fanButtonAtPoint:" \
     'CGRectContainsPoint(hitFrame, point)' \
     'CGFloat deltaX = point.x - CGRectGetMidX(button.frame);' \

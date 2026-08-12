@@ -93,12 +93,11 @@ typedef void (^MFSmallWindowFullscreenShrinkHandler)(
     MFSmallWindowLauncherMiniAnchorSide side
 );
 
-// Offsets are relative to the shared stable-presentation base, not Alert.
-// Launcher normally stays behind every MeiFlow shell. It is promoted only
-// while one of its own visible controls is accepting input, and even then
-// remains below Switcher/CoverSheet/Control Center/LockScreen. Keeping this
-// pure policy in the Foundation-only header makes the z-order contract
-// executable without constructing UIKit windows in the host-side test suite.
+// Launcher normally stays behind every MeiFlow shell. App-panel and landscape
+// controls use the shared temporary tier. The portrait fan is different: its
+// icons intentionally overlap the Dock, so it must sit just above the verified
+// FloatingDock tier while remaining far below CoverSheet/Control Center/Lock.
+// Keeping this policy pure makes the z-order contract host-testable.
 typedef NS_OPTIONS(NSUInteger, MFSmallWindowLauncherWindowLevelState) {
     MFSmallWindowLauncherWindowLevelStateNone = 0,
     MFSmallWindowLauncherWindowLevelStatePortraitFan = 1 << 0,
@@ -124,6 +123,36 @@ static inline double MFSmallWindowLauncherWindowLevelOffsetForState(
     return !blocked && interactionVisible ? 0.04 : -1.0;
 }
 
+static inline double MFSmallWindowLauncherWindowLevelForState(
+    MFSmallWindowLauncherWindowLevelState state,
+    double stablePresentationBaseWindowLevel,
+    BOOL visibleDockLevelAvailable,
+    double visibleDockWindowLevel
+) {
+    BOOL blocked = (state &
+        MFSmallWindowLauncherWindowLevelStateInteractionBlocked) != 0;
+    if (blocked) {
+        return stablePresentationBaseWindowLevel - 1.0;
+    }
+    if ((state & MFSmallWindowLauncherWindowLevelStatePortraitFan) != 0) {
+        // 25 is the verified active SBFloatingDockWindow tier on the target.
+        // Keep the floor even if the Dock raises its assertion after fan-open;
+        // a live higher value, when present, remains authoritative.
+        double dockLevel = visibleDockLevelAvailable
+            ? visibleDockWindowLevel : 25.0;
+        if (dockLevel < 25.0) {
+            dockLevel = 25.0;
+        }
+        double sharedTemporaryLevel =
+            stablePresentationBaseWindowLevel + 0.04;
+        double aboveDockLevel = dockLevel + 0.01;
+        return sharedTemporaryLevel > aboveDockLevel
+            ? sharedTemporaryLevel : aboveDockLevel;
+    }
+    return stablePresentationBaseWindowLevel +
+        MFSmallWindowLauncherWindowLevelOffsetForState(state);
+}
+
 @interface MFSmallWindowLauncherController : NSObject
 
 @property (nonatomic, copy, nullable) MFSmallWindowLaunchHandler launchHandler;
@@ -141,6 +170,10 @@ static inline double MFSmallWindowLauncherWindowLevelOffsetForState(
 // Keeps the launcher visible while an owner-transfer transaction is running,
 // but prevents a second gesture/orb commit from replacing that transaction.
 - (void)setInputSuppressedForTransition:(BOOL)suppressed;
+/// Orthogonal visual/input occlusion for AppSwitcher. This never dismisses the
+/// More page or changes its catalog/edit/scroll state.
+- (void)setSystemSwitcherVisuallyOccluded:(BOOL)occluded
+                                   reason:(NSString *)reason;
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot;
 
 @end

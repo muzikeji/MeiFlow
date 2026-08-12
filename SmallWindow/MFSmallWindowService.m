@@ -1,4 +1,5 @@
 #import "MFSmallWindowService.h"
+#import "../MFVersion.h"
 
 #import <UIKit/UIKit.h>
 #include <math.h>
@@ -365,7 +366,10 @@ static NSDictionary<NSString *, id> *MFCompactShellDiagnostics(
         [NSMutableDictionary dictionary];
     for (NSString *key in @[
             @"available", @"overlayAttached", @"overlayToken",
-            @"overlayHidden", @"overlayLevel",
+            @"overlayHidden", @"overlayAlpha",
+            @"overlayInteractionEnabled", @"overlayLevel",
+            @"systemSwitcherVisuallyOccluded",
+            @"systemSwitcherOcclusionApplied",
             @"shellFrame", @"shellCenter",
             @"presentationScale", @"hostRevealed", @"clientSurfaceFrozen",
             @"hostClass", @"hostWindowAttached", @"hostHidden", @"hostAlpha",
@@ -547,6 +551,7 @@ static NSDictionary<NSString *, id> *MFSmallWindowSessionDiagnostics(
 @property (nonatomic, copy, nullable) NSString
     *pendingOpeningDemotedBundleIdentifier;
 @property (nonatomic, weak, nullable) UIWindow *visibleSwitcherWindow;
+@property (nonatomic, assign) BOOL switcherVisualOcclusionActive;
 
 - (void)closeActiveWindowWithReason:(NSString *)reason;
 - (void)performOpenBundleIdentifier:(NSString *)bundleIdentifier
@@ -574,8 +579,11 @@ static NSDictionary<NSString *, id> *MFSmallWindowSessionDiagnostics(
         (NSDictionary<NSString *, id> *)observation;
 - (void)handleSwitcherWindowVisibilityNotification:
     (NSNotification *)notification;
-- (void)reconcileStableWindowLevelsForSwitcherReason:(NSString *)reason
-                                                level:(CGFloat)level;
+- (void)handleSystemAppSwitcherStateDidChangeNotification:
+    (NSNotification *)notification;
+- (void)reconcileSwitcherVisualOcclusionForReason:(NSString *)reason
+                                          occluded:(BOOL)occluded
+                                             level:(CGFloat)level;
 - (void)finishRouterTransitionForBundleIdentifier:(NSString *)bundleIdentifier
                                            reason:(NSString *)reason;
 - (void)finishRouterTransitionForBundleIdentifier:(NSString *)bundleIdentifier
@@ -779,6 +787,10 @@ static void MFSmallWindowServiceLockStateCallback(
     window.frame = bounds;
     window.backgroundColor = UIColor.clearColor;
     window.windowLevel = MFSmallWindowStartupRepresentationWindowLevel();
+    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    BOOL switcherOccluded = root.switcherVisualOcclusionActive;
+    window.alpha = switcherOccluded ? 0.0 : 1.0;
+    window.userInteractionEnabled = !switcherOccluded;
     UIViewController *rootController = [UIViewController new];
     rootController.view.backgroundColor = UIColor.clearColor;
     window.rootViewController = rootController;
@@ -1472,8 +1484,8 @@ static void MFSmallWindowServiceLockStateCallback(
     NSDictionary<NSString *, id> *registrySnapshot =
         self.sessionRegistry.diagnosticSnapshot ?: @{};
     return @{
-        @"schemaVersion": @68,
-        @"packageVersion": @"0.8.3",
+        @"schemaVersion": MFMeiFlowReportSchema,
+        @"packageVersion": MFMeiFlowVersion,
         @"reportKind": @"root-active-session-index",
         @"generatedAt": [NSDate date],
         @"status": self.routerTransitionInFlight ?
@@ -1491,6 +1503,13 @@ static void MFSmallWindowServiceLockStateCallback(
             @"pendingCloseCount": @(self.pendingCloseRequests.count),
             @"pendingLauncherInteractionEventCount":
                 @(self.pendingLauncherInteractionEvents.count),
+            @"switcherVisualOcclusionActive": @(
+                self.switcherVisualOcclusionActive),
+            @"visibleSwitcherWindowToken":
+                MFSmallWindowObjectToken(self.visibleSwitcherWindow),
+            @"visibleSwitcherWindowLevel": @(
+                self.visibleSwitcherWindow == nil ? -1.0 :
+                self.visibleSwitcherWindow.windowLevel),
             @"pendingInteractiveReplacementBundleIdentifier":
                 self.pendingInteractiveReplacementBundleIdentifier ?: @"",
             @"fullscreenTargetBundleIdentifier":
@@ -1540,8 +1559,8 @@ static void MFSmallWindowServiceLockStateCallback(
     self.context.activeReportEvents = [NSMutableArray array];
     self.context.activeReportTerminal = NO;
     self.context.activeReport = [@{
-        @"schemaVersion": @68,
-        @"packageVersion": @"0.8.3",
+        @"schemaVersion": MFMeiFlowReportSchema,
+        @"packageVersion": MFMeiFlowVersion,
         @"businessLogicBaseline": @"bundle-context-registry-two-floating-one-large-same-scene-owner-handoff",
         @"requestIdentifier": NSUUID.UUID.UUIDString,
         @"source": MFSmallWindowRequestSourceName(source),
@@ -1720,6 +1739,11 @@ static void MFSmallWindowServiceLockStateCallback(
             @"available": @(self.context.startupCoverWindow != nil),
             @"hidden": @(self.context.startupCoverWindow == nil ? YES :
                 self.context.startupCoverWindow.hidden),
+            @"windowAlpha": @(self.context.startupCoverWindow == nil ? -1.0 :
+                self.context.startupCoverWindow.alpha),
+            @"windowInteractionEnabled": @(
+                self.context.startupCoverWindow != nil &&
+                self.context.startupCoverWindow.userInteractionEnabled),
             @"contentAlpha": @(self.context.startupCoverContentView == nil ? -1.0 :
                 self.context.startupCoverContentView.alpha)
         }
@@ -1786,30 +1810,32 @@ static void MFSmallWindowServiceLockStateCallback(
     return self;
 }
 
-- (void)reconcileStableWindowLevelsForSwitcherReason:(NSString *)reason
-                                                level:(CGFloat)level {
+- (void)reconcileSwitcherVisualOcclusionForReason:(NSString *)reason
+                                          occluded:(BOOL)occluded
+                                             level:(CGFloat)level {
     NSAssert([NSThread isMainThread],
-             @"Switcher z-order reconciliation must run on the main thread.");
+             @"Switcher visual occlusion must run on the main thread.");
     if (!self.routerMode) {
         return;
     }
+    BOOL authorityResolved = NO;
+    NSDictionary<NSString *, id> *authorityDetails = nil;
+    BOOL authorityActive = MFSystemAppSwitcherIsActive(
+        &authorityResolved, &authorityDetails);
+    [self.launcherController setSystemSwitcherVisuallyOccluded:occluded
+                                                        reason:reason ?: @""];
     NSUInteger presenterCount = 0;
     NSUInteger appliedCount = 0;
     NSUInteger startupCoverCount = 0;
     NSMutableArray<NSDictionary<NSString *, id> *> *presenters =
         [NSMutableArray array];
-    NSDictionary<NSString *, id> *launcherBefore =
-        [self.launcherController diagnosticSnapshot];
-    [self.launcherController reloadPreferences];
-    NSDictionary<NSString *, id> *launcherAfter =
-        [self.launcherController diagnosticSnapshot];
     for (MFSmallWindowService *worker in
             [self.workersByBundle.allValues copy]) {
         MFPassThroughWindow *startupCover =
             worker.context.startupCoverWindow;
         if (startupCover != nil && !startupCover.hidden) {
-            startupCover.windowLevel =
-                MFSmallWindowStartupRepresentationWindowLevel();
+            startupCover.alpha = occluded ? 0.0 : 1.0;
+            startupCover.userInteractionEnabled = !occluded;
             startupCoverCount += 1;
         }
         MFFlymeWindowShellPresenter *presenter = worker.context.presenter;
@@ -1819,10 +1845,15 @@ static void MFSmallWindowServiceLockStateCallback(
         presenterCount += 1;
         NSDictionary<NSString *, id> *before =
             [presenter diagnosticSnapshot];
-        NSError *error = nil;
-        BOOL applied = [presenter bringPresentationToFrontWithError:&error];
+        [presenter setSystemSwitcherVisuallyOccluded:occluded
+                                              reason:reason ?: @"unspecified"];
         NSDictionary<NSString *, id> *after =
             [presenter diagnosticSnapshot];
+        BOOL applied =
+            [after[@"systemSwitcherVisuallyOccluded"] boolValue] ==
+                occluded &&
+            [after[@"systemSwitcherOcclusionApplied"] boolValue] ==
+                occluded;
         if (applied) {
             appliedCount += 1;
         }
@@ -1832,30 +1863,71 @@ static void MFSmallWindowServiceLockStateCallback(
                 @"presenterToken": MFSmallWindowObjectToken(presenter),
                 @"presentationMode":
                     before[@"presentationMode"] ?: @"",
-                @"beforeWindowLevel": before[@"overlayLevel"] ?: @0,
-                @"afterWindowLevel": after[@"overlayLevel"] ?: @0,
+                @"beforeOverlayAlpha": before[@"overlayAlpha"] ?: @(-1),
+                @"afterOverlayAlpha": after[@"overlayAlpha"] ?: @(-1),
+                @"beforeOverlayInteraction":
+                    before[@"overlayInteractionEnabled"] ?: @NO,
+                @"afterOverlayInteraction":
+                    after[@"overlayInteractionEnabled"] ?: @NO,
+                @"shellFrameBefore": before[@"shellFrame"] ?: @"",
+                @"shellFrameAfter": after[@"shellFrame"] ?: @"",
+                @"miniTargetIdentityBefore":
+                    before[@"miniSystemTargetIdentity"] ?: @"",
+                @"miniTargetIdentityAfter":
+                    after[@"miniSystemTargetIdentity"] ?: @"",
+                @"miniTargetGenerationBefore":
+                    before[@"miniSystemTargetGeneration"] ?: @0,
+                @"miniTargetGenerationAfter":
+                    after[@"miniSystemTargetGeneration"] ?: @0,
                 @"applied": @(applied),
-                @"error": error.localizedDescription ?: @""
+                @"inputContractSatisfied":
+                    after[@"inputContractSatisfied"] ?: @NO
             }];
         }
     }
-    NSLog(@"[MeiFlow] small-window system-shell-z-order reason=%@ "
+    NSLog(@"[MeiFlow] small-window switcher-visual-occlusion reason=%@ "
+          "occluded=%d "
           "switcherWindow=%@ switcherWindowLevel=%.3f "
-          "stableBase=%.3f presenters=%lu applied=%lu details=%@",
+          "presenters=%lu applied=%lu details=%@",
           reason ?: @"",
+          occluded,
           MFSmallWindowObjectToken(self.visibleSwitcherWindow),
           level,
-          MFSmallWindowStablePresentationBaseWindowLevel(),
           (unsigned long)presenterCount,
           (unsigned long)appliedCount,
           @{
               @"presenters": [presenters copy],
               @"startupCoverCount": @(startupCoverCount),
-              @"launcherBeforeWindowLevel":
-                  launcherBefore[@"launcherWindowLevel"] ?: @0,
-              @"launcherAfterWindowLevel":
-                  launcherAfter[@"launcherWindowLevel"] ?: @0
+              @"authorityResolved": @(authorityResolved),
+              @"authorityActive": @(authorityActive),
+              @"authority": authorityDetails ?: @{}
           });
+}
+
+- (void)handleSystemAppSwitcherStateDidChangeNotification:
+    (NSNotification *)notification {
+    if (!NSThread.isMainThread) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf handleSystemAppSwitcherStateDidChangeNotification:
+                notification];
+        });
+        return;
+    }
+    BOOL resolved = NO;
+    NSDictionary<NSString *, id> *details = nil;
+    BOOL active = MFSystemAppSwitcherIsActive(&resolved, &details);
+    BOOL occluded = resolved && active;
+    self.switcherVisualOcclusionActive = occluded;
+    CGFloat level = self.visibleSwitcherWindow == nil ? -1.0 :
+        self.visibleSwitcherWindow.windowLevel;
+    NSString *route = [details[@"route"] isKindOfClass:NSString.class] ?
+        details[@"route"] : @"unknown";
+    [self reconcileSwitcherVisualOcclusionForReason:
+              [NSString stringWithFormat:
+                  @"switcher-authority-%@", route]
+                                             occluded:occluded
+                                                level:level];
 }
 
 - (void)handleSwitcherWindowVisibilityNotification:
@@ -1878,9 +1950,14 @@ static void MFSmallWindowServiceLockStateCallback(
         UIWindowDidBecomeKeyNotification];
     if (becameVisible || becameKey) {
         self.visibleSwitcherWindow = window;
-        MFSmallWindowSetVisibleSwitcherWindowLevel(window.windowLevel);
-        [self reconcileStableWindowLevelsForSwitcherReason:
-                  @"switcher-window-visible"
+        BOOL resolved = NO;
+        NSDictionary<NSString *, id> *details = nil;
+        BOOL active = MFSystemAppSwitcherIsActive(&resolved, &details);
+        BOOL occluded = resolved && active;
+        self.switcherVisualOcclusionActive = occluded;
+        [self reconcileSwitcherVisualOcclusionForReason:
+                  @"switcher-window-identity-visible-transition-authority"
+                                                 occluded:occluded
                                                      level:window.windowLevel];
         return;
     }
@@ -1892,9 +1969,14 @@ static void MFSmallWindowServiceLockStateCallback(
     }
     CGFloat priorLevel = window.windowLevel;
     self.visibleSwitcherWindow = nil;
-    MFSmallWindowClearVisibleSwitcherWindowLevel();
-    [self reconcileStableWindowLevelsForSwitcherReason:
-              @"switcher-window-hidden"
+    MFSystemAppSwitcherObserveSwitcherWindowHidden();
+    BOOL resolved = NO;
+    BOOL active = MFSystemAppSwitcherIsActive(&resolved, NULL);
+    BOOL occluded = resolved && active;
+    self.switcherVisualOcclusionActive = occluded;
+    [self reconcileSwitcherVisualOcclusionForReason:
+              @"switcher-window-hidden-negative-evidence"
+                                             occluded:occluded
                                                  level:priorLevel];
 }
 
@@ -1926,9 +2008,15 @@ static void MFSmallWindowServiceLockStateCallback(
                                handleSwitcherWindowVisibilityNotification:)
                                name:UIWindowDidBecomeHiddenNotification
                              object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(
+                               handleSystemAppSwitcherStateDidChangeNotification:)
+                               name:
+                    MFSystemAppSwitcherActiveStateDidChangeNotification
+                             object:nil];
     MFSmallWindowSynchronizePreferences();
-    // 0.7.63 stored megabytes of diagnostics in CFPreferences.  Remove only
-    // those two obsolete report keys; normal user preferences are untouched.
+    // Remove obsolete report keys from older releases; normal preferences are
+    // intentionally left untouched.
     CFPreferencesSetAppValue(
         MFSmallWindowProductionReportKey,
         NULL,
@@ -2074,18 +2162,23 @@ static void MFSmallWindowServiceLockStateCallback(
         }];
         [self persistRootActiveSessionIndex];
     };
-    [self.launcherController start];
+    BOOL foundVisibleSwitcherWindow = NO;
     for (UIWindow *window in MFMainSpringBoardWindowScene().windows ?: @[]) {
         if (!MFSmallWindowIsMainSwitcherWindow(window) || window.hidden ||
             window.alpha <= 0.01) {
             continue;
         }
+        foundVisibleSwitcherWindow = YES;
         [self handleSwitcherWindowVisibilityNotification:
             [NSNotification notificationWithName:
                 UIWindowDidBecomeVisibleNotification
                                         object:window]];
         break;
     }
+    if (!foundVisibleSwitcherWindow) {
+        MFSystemAppSwitcherObserveSwitcherWindowHidden();
+    }
+    [self.launcherController start];
 
     CFNotificationCenterRef center = CFNotificationCenterGetDarwinNotifyCenter();
     CFNotificationCenterAddObserver(center,
@@ -6277,6 +6370,9 @@ static void MFSmallWindowServiceLockStateCallback(
     }
 
     MFFlymeWindowShellPresenter *presenter = [MFFlymeWindowShellPresenter new];
+    [presenter setSystemSwitcherVisuallyOccluded:
+        self.router.switcherVisualOcclusionActive
+                                          reason:@"presenter-created"];
     presenter.defersInitialRevealUntilClientLayer = YES;
     id<MFSceneSessionProviding> openingProvider = self.sessionProvider;
     if (exactSceneOnly) {

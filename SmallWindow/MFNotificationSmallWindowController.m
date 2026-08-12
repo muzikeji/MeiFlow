@@ -6,6 +6,7 @@
 
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowService.h"
+#import "../MFVersion.h"
 
 static const void *MFNotificationPanAssociationKey =
     &MFNotificationPanAssociationKey;
@@ -104,8 +105,8 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
                    translation:(CGPoint)translation
                      viewClass:(Class)viewClass {
     NSMutableDictionary<NSString *, id> *report = [@{
-        @"schemaVersion": @68,
-        @"packageVersion": @"0.8.3",
+        @"schemaVersion": MFMeiFlowReportSchema,
+        @"packageVersion": MFMeiFlowVersion,
         @"stage": stage ?: @"",
         @"sectionIdentifier": sectionIdentifier ?: @"",
         @"velocity": NSStringFromCGPoint(velocity),

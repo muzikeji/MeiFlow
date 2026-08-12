@@ -1,7 +1,7 @@
 #import "MFSmallWindowLauncherController.h"
 
 #import <QuartzCore/QuartzCore.h>
-#import <rootless.h>
+#import <roothide.h>
 #include <float.h>
 #include <math.h>
 #include <string.h>
@@ -12,6 +12,9 @@
 #import "MFSmallWindowAppCatalog.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInteractionGeometry.h"
+#import "MFSmallWindowMorePanelController.h"
+#import "MFSmallWindowQuickItem.h"
+#import "MFSmallWindowQuickItemProvider.h"
 #import "MFSystemCornerPanGestureRecognizer.h"
 
 static CGFloat const MFLauncherAppIconSize = 40.0;
@@ -19,13 +22,10 @@ static CGFloat const MFLauncherFanHitExpansion = 12.0;
 static CGFloat const MFLauncherPandaOrbSize = 58.0;
 static CGFloat const MFLauncherPandaHiddenAlpha = 0.50;
 static CGFloat const MFLauncherPandaRevealedInset = 6.0;
-static CGFloat const MFLauncherPanelHorizontalInset = 16.0;
-static CGFloat const MFLauncherPanelButtonWidth = 76.0;
-static CGFloat const MFLauncherPanelButtonHeight = 90.0;
 static NSString * const MFLauncherMoreItemIdentifier = @"__meiflow_more__";
 
 static UIImage *MFLauncherPandaImage(void) {
-    NSString *installedPath = ROOT_PATH_NS(
+    NSString *installedPath = jbroot(
         @"/Library/Application Support/MeiFlow/MeiFlowPandaOrb.png"
     );
     for (NSString *path in @[
@@ -48,6 +48,37 @@ static CGFloat MFLauncherClamp(CGFloat value,
                                CGFloat minimum,
                                CGFloat maximum) {
     return MIN(MAX(value, minimum), maximum);
+}
+
+static BOOL MFLauncherVisibleFloatingDockWindowLevel(CGFloat *levelOut) {
+    if (![NSThread isMainThread]) {
+        return NO;
+    }
+    UIWindowScene *scene = MFMainSpringBoardWindowScene();
+    if (scene == nil) {
+        return NO;
+    }
+    Class dockWindowClass = NSClassFromString(@"SBFloatingDockWindow");
+    BOOL found = NO;
+    CGFloat highestLevel = -CGFLOAT_MAX;
+    for (UIWindow *window in scene.windows ?: @[]) {
+        NSString *className = NSStringFromClass(window.class) ?: @"";
+        BOOL recognized = [className isEqualToString:
+            @"SBFloatingDockWindow"];
+        if (!recognized && dockWindowClass != Nil) {
+            recognized = [window isKindOfClass:dockWindowClass];
+        }
+        if (!recognized || window.hidden || window.alpha <= 0.01 ||
+            !isfinite(window.windowLevel)) {
+            continue;
+        }
+        highestLevel = MAX(highestLevel, window.windowLevel);
+        found = YES;
+    }
+    if (found && levelOut != NULL) {
+        *levelOut = highestLevel;
+    }
+    return found;
 }
 
 static BOOL MFLauncherForegroundIsLandscape(
@@ -221,14 +252,16 @@ static BOOL MFLauncherForegroundIsLandscape(
 @property (nonatomic, weak, nullable) UIButton *selectedFanButton;
 @property (nonatomic, assign) BOOL fanMenuVisible;
 
-@property (nonatomic, strong, nullable) UIControl *appPanelBackdrop;
-@property (nonatomic, strong, nullable) UIView *appPanel;
-@property (nonatomic, strong, nullable) UILabel *appPanelTitleLabel;
-@property (nonatomic, strong, nullable) UIButton *appPanelManageButton;
-@property (nonatomic, copy) NSArray<UIButton *> *appPanelButtons;
-@property (nonatomic, assign) BOOL appPanelManageMode;
+@property (nonatomic, strong, nullable)
+    MFSmallWindowMorePanelController *morePanelController;
 @property (nonatomic, assign) MFSmallWindowRequestSource appPanelLaunchSource;
-@property (nonatomic, assign) NSUInteger appPanelVisibilityGeneration;
+@property (nonatomic, assign) MFSmallWindowLauncherMiniAnchorSide
+    appPanelAnchorSide;
+@property (nonatomic, assign) BOOL appPanelAnchorSideValid;
+@property (nonatomic, assign) BOOL systemSwitcherVisuallyOccluded;
+@property (nonatomic, assign) CGFloat launcherWindowAlphaBeforeSwitcher;
+@property (nonatomic, assign) BOOL
+    launcherWindowInteractionBeforeSwitcher;
 
 @property (nonatomic, assign) BOOL windowElevatedForInteraction;
 @property (nonatomic, copy) NSString *windowLevelRoute;
@@ -256,7 +289,7 @@ static BOOL MFLauncherForegroundIsLandscape(
     if (self.fanMenuVisible && !self.landscapeMode) {
         state |= MFSmallWindowLauncherWindowLevelStatePortraitFan;
     }
-    if (self.appPanelBackdrop != nil && !self.appPanelBackdrop.hidden) {
+    if (self.morePanelController.isVisible) {
         state |= MFSmallWindowLauncherWindowLevelStateAppPanel;
     }
     if (self.landscapeMode && self.pandaOrbRevealed &&
@@ -264,6 +297,7 @@ static BOOL MFLauncherForegroundIsLandscape(
         state |= MFSmallWindowLauncherWindowLevelStateLandscapePanda;
     }
     if (self.inputSuppressedForTransition || self.hiddenForActiveWindow ||
+        self.systemSwitcherVisuallyOccluded ||
         !self.orientationRouteResolved || [self isSpringBoardLocked]) {
         state |=
             MFSmallWindowLauncherWindowLevelStateInteractionBlocked;
@@ -277,14 +311,28 @@ static BOOL MFLauncherForegroundIsLandscape(
     }
     MFSmallWindowLauncherWindowLevelState state =
         [self launcherWindowLevelState];
-    double offset = MFSmallWindowLauncherWindowLevelOffsetForState(state);
     CGFloat stableBase =
         MFSmallWindowStablePresentationBaseWindowLevel();
-    CGFloat targetLevel = stableBase + (CGFloat)offset;
-    BOOL elevated = offset > 0.0;
-    NSString *route = elevated
-        ? @"temporary-interaction-above-meiflow-shells"
-        : @"baseline-below-meiflow-shells-passthrough";
+    CGFloat visibleDockLevel = 0.0;
+    BOOL visibleDockLevelAvailable =
+        MFLauncherVisibleFloatingDockWindowLevel(&visibleDockLevel);
+    CGFloat targetLevel = (CGFloat)
+        MFSmallWindowLauncherWindowLevelForState(
+            state,
+            stableBase,
+            visibleDockLevelAvailable,
+            visibleDockLevel
+        );
+    double offset = targetLevel - stableBase;
+    BOOL fanAboveDock =
+        (state & MFSmallWindowLauncherWindowLevelStatePortraitFan) != 0 &&
+        (state & MFSmallWindowLauncherWindowLevelStateInteractionBlocked) == 0;
+    BOOL elevated = targetLevel > stableBase;
+    NSString *route = fanAboveDock
+        ? @"portrait-fan-above-floating-dock"
+        : (elevated
+            ? @"temporary-interaction-above-meiflow-shells"
+            : @"baseline-below-meiflow-shells-passthrough");
     BOOL changed = self.window.windowLevel != targetLevel ||
         self.windowElevatedForInteraction != elevated ||
         ![self.windowLevelRoute isEqualToString:route];
@@ -301,6 +349,10 @@ static BOOL MFLauncherForegroundIsLandscape(
         @"windowLevel": @(targetLevel),
         @"stablePresentationBaseWindowLevel": @(stableBase),
         @"windowLevelOffsetFromStableBase": @(offset),
+        @"visibleFloatingDockLevelAvailable": @(
+            visibleDockLevelAvailable),
+        @"visibleFloatingDockWindowLevel": visibleDockLevelAvailable
+            ? @(visibleDockLevel) : @(-1.0),
         @"elevatedForInteraction": @(elevated),
         @"route": route,
         @"madeKeyWindow": @NO
@@ -345,14 +397,11 @@ static BOOL MFLauncherForegroundIsLandscape(
     }
 }
 
-- (NSArray<NSString *> *)quickBundleIdentifiers {
+- (NSArray<NSString *> *)quickItemIdentifiers {
     MFSmallWindowAppCatalog *catalog =
         [MFSmallWindowAppCatalog sharedCatalog];
     [catalog reload];
-    NSUInteger count = MIN(catalog.quickBundleIdentifiers.count,
-                           (NSUInteger)6);
-    return [catalog.quickBundleIdentifiers subarrayWithRange:
-        NSMakeRange(0, count)];
+    return catalog.quickItemIdentifiers;
 }
 
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot {
@@ -412,9 +461,10 @@ static BOOL MFLauncherForegroundIsLandscape(
         @"pandaOrbRevealed": @(self.pandaOrbRevealed),
         @"pandaOrbSide": self.pandaOrbOnLeftSide ? @"left" : @"right",
         @"fanMenuVisible": @(self.fanMenuVisible),
-        @"appPanelVisible": @(
-            self.appPanelBackdrop != nil && !self.appPanelBackdrop.hidden),
-        @"appPanelManageMode": @(self.appPanelManageMode),
+        @"appPanelVisible": @(self.morePanelController.isVisible),
+        @"appPanelManageMode": @(self.morePanelController.isManaging),
+        @"morePanel": self.morePanelController == nil ? @{} :
+            [self.morePanelController diagnosticSnapshot],
         @"launcherWindowLevel": self.window == nil ? @0 :
             @(self.window.windowLevel),
         @"launcherWindowLevelOffsetFromStableBase":
@@ -425,6 +475,9 @@ static BOOL MFLauncherForegroundIsLandscape(
             self.windowElevatedForInteraction),
         @"launcherWindowLevelRoute": self.windowLevelRoute ?: @"",
         @"launcherMadeKeyWindow": @NO,
+        @"systemSwitcherVisuallyOccluded": @(
+            self.systemSwitcherVisuallyOccluded),
+        @"quickItemIdentifiers": catalog.quickItemIdentifiers ?: @[],
         @"quickBundleIdentifiers": catalog.quickBundleIdentifiers ?: @[],
         @"catalogRevision": @(catalog.revision),
         @"inputContract":
@@ -438,8 +491,7 @@ static BOOL MFLauncherForegroundIsLandscape(
         !self.orientationRouteResolved || self.landscapeMode ||
         self.inputSuppressedForTransition || self.hiddenForActiveWindow ||
         self.fullscreenShrinkHandler == nil ||
-        self.fanMenuVisible ||
-        (self.appPanelBackdrop != nil && !self.appPanelBackdrop.hidden) ||
+        self.fanMenuVisible || self.morePanelController.isVisible ||
         [self isSpringBoardLocked]) {
         return nil;
     }
@@ -557,8 +609,7 @@ static BOOL MFLauncherForegroundIsLandscape(
                 self.hiddenForActiveWindow,
                 self.inputSuppressedForTransition,
                 self.fanMenuVisible,
-                self.appPanelBackdrop != nil &&
-                    !self.appPanelBackdrop.hidden,
+                self.morePanelController.isVisible,
                 [self isSpringBoardLocked]
             );
         };
@@ -572,6 +623,81 @@ static BOOL MFLauncherForegroundIsLandscape(
             }
             NSDictionary<NSString *, id> *eventDetails = details ?: @{};
             if ([event isEqualToString:@"global-corner-touch-rejected"]) {
+                BOOL smallWindowEnabled = MFSmallWindowPreferenceBool(
+                    @"SmallWindowEnabled", YES);
+                BOOL edgeGestureEnabled = MFSmallWindowPreferenceBool(
+                    @"EdgeGestureEnabled", YES);
+                BOOL locked = [self isSpringBoardLocked];
+                BOOL overlayOccluding = [
+                    self.systemOverlayOcclusionDetails[@"occluding"]
+                        boolValue];
+                NSString *rejectGate = @"unknown";
+                if (locked) {
+                    rejectGate = @"springboard-locked";
+                } else if (overlayOccluding) {
+                    rejectGate = @"system-overlay";
+                } else if (!self.orientationRouteResolved) {
+                    rejectGate = @"orientation-unresolved";
+                } else if (self.landscapeMode) {
+                    rejectGate = @"landscape";
+                } else if (!smallWindowEnabled) {
+                    rejectGate = @"small-window-disabled";
+                } else if (!edgeGestureEnabled) {
+                    rejectGate = @"edge-gesture-disabled";
+                } else if (self.hiddenForActiveWindow) {
+                    rejectGate = @"hidden-for-active-window";
+                } else if (self.inputSuppressedForTransition) {
+                    rejectGate = @"input-suppressed";
+                } else if (self.fanMenuVisible) {
+                    rejectGate = @"fan-visible";
+                } else if (self.morePanelController.isVisible) {
+                    rejectGate = @"more-panel-visible";
+                }
+                NSDictionary<NSString *, id> *orientationEvidence =
+                    self.orientationEvidenceDetails ?: @{};
+                NSDictionary<NSString *, id> *bridge =
+                    [orientationEvidence[@"bridge"]
+                        isKindOfClass:NSDictionary.class]
+                        ? orientationEvidence[@"bridge"] : @{};
+                NSArray<NSDictionary<NSString *, id> *> *overlayCandidates =
+                    [self.systemOverlayOcclusionDetails[@"candidates"]
+                        isKindOfClass:NSArray.class]
+                        ? self.systemOverlayOcclusionDetails[@"candidates"]
+                        : @[];
+                NSString *overlayClass = @"";
+                for (NSDictionary<NSString *, id> *candidate
+                        in overlayCandidates) {
+                    if ([candidate[@"occluding"] boolValue]) {
+                        overlayClass = [candidate[@"class"]
+                            isKindOfClass:NSString.class]
+                            ? candidate[@"class"] : @"";
+                        break;
+                    }
+                }
+                [self emitInteractionEvent:
+                    @"global-corner-touch-rejected-summary"
+                                   details:@{
+                    @"rejectGate": rejectGate,
+                    @"candidateSide": eventDetails[@"candidateSide"] ?: @"",
+                    @"frontmostState":
+                        orientationEvidence[@"frontmostState"] ?: @"",
+                    @"frontmostBundleIdentifier":
+                        orientationEvidence[@"frontmostBundleIdentifier"] ?: @"",
+                    @"systemOrientationState":
+                        orientationEvidence[@"systemOrientationState"] ?: @"",
+                    @"bridgeBundleIdentifier":
+                        bridge[@"bundleIdentifier"] ?: @"",
+                    @"bridgeFresh": bridge[@"fresh"] ?: @NO,
+                    @"bridgeBundleMatches":
+                        bridge[@"bundleMatches"] ?: @NO,
+                    @"overlayRoute":
+                        self.systemOverlayOcclusionDetails[@"route"] ?: @"",
+                    @"overlayClass": overlayClass,
+                    @"inputSuppressedForTransition":
+                        @(self.inputSuppressedForTransition),
+                    @"orientationRefreshGeneration":
+                        @(self.orientationRefreshGeneration)
+                }];
                 NSMutableDictionary<NSString *, id> *augmented =
                     [eventDetails mutableCopy];
                 augmented[@"orientationRouteResolved"] = @(
@@ -587,22 +713,16 @@ static BOOL MFLauncherForegroundIsLandscape(
                     self.orientationEvidenceDetails ?: @{};
                 augmented[@"systemOverlayOcclusion"] =
                     self.systemOverlayOcclusionDetails ?: @{};
-                augmented[@"smallWindowEnabled"] = @(
-                    MFSmallWindowPreferenceBool(
-                        @"SmallWindowEnabled", YES));
-                augmented[@"edgeGestureEnabled"] = @(
-                    MFSmallWindowPreferenceBool(
-                        @"EdgeGestureEnabled", YES));
+                augmented[@"smallWindowEnabled"] = @(smallWindowEnabled);
+                augmented[@"edgeGestureEnabled"] = @(edgeGestureEnabled);
                 augmented[@"hiddenForActiveWindow"] = @(
                     self.hiddenForActiveWindow);
                 augmented[@"inputSuppressedForTransition"] = @(
                     self.inputSuppressedForTransition);
                 augmented[@"fanMenuVisible"] = @(self.fanMenuVisible);
                 augmented[@"appPanelVisible"] = @(
-                    self.appPanelBackdrop != nil &&
-                    !self.appPanelBackdrop.hidden);
-                augmented[@"springBoardLocked"] = @(
-                    [self isSpringBoardLocked]);
+                    self.morePanelController.isVisible);
+                augmented[@"springBoardLocked"] = @(locked);
                 eventDetails = [augmented copy];
             }
             [self emitInteractionEvent:event details:eventDetails];
@@ -670,6 +790,40 @@ static BOOL MFLauncherForegroundIsLandscape(
                                                   size * 0.20,
                                                   size * 0.20);
     }
+    return button;
+}
+
+- (UIButton *)quickItemButtonForIdentifier:(NSString *)identifier
+                                       size:(CGFloat)size {
+    MFSmallWindowQuickItem *item =
+        [MFSmallWindowQuickItemProvider.sharedProvider
+            itemForIdentifier:identifier];
+    NSString *bundleIdentifier = item.bundleIdentifier ?:
+        MFSmallWindowBundleIdentifierFromQuickItemIdentifier(identifier);
+    UIButton *button = nil;
+    if (bundleIdentifier.length > 0) {
+        button = [self applicationButtonForBundleIdentifier:bundleIdentifier
+                                                       size:size];
+    } else {
+        button = [UIButton buttonWithType:UIButtonTypeCustom];
+        button.bounds = CGRectMake(0.0, 0.0, size, size);
+        button.backgroundColor = UIColor.systemBlueColor;
+        button.layer.cornerRadius = size * 0.5;
+        button.layer.shadowColor = UIColor.blackColor.CGColor;
+        button.layer.shadowOpacity = 0.22;
+        button.layer.shadowRadius = 7.0;
+        button.layer.shadowOffset = CGSizeMake(0.0, 3.0);
+        UIImage *image = [UIImage systemImageNamed:
+            item.systemImageName ?: @"sparkles"];
+        [button setImage:image forState:UIControlStateNormal];
+        button.tintColor = UIColor.whiteColor;
+        button.imageEdgeInsets = UIEdgeInsetsMake(size * 0.21,
+                                                  size * 0.21,
+                                                  size * 0.21,
+                                                  size * 0.21);
+    }
+    button.accessibilityIdentifier = identifier;
+    button.accessibilityLabel = item.displayName ?: identifier;
     return button;
 }
 
@@ -760,9 +914,34 @@ static BOOL MFLauncherForegroundIsLandscape(
     self.window = window;
     self.rootView = rootController.view;
     self.pandaOrbButton = pandaOrb;
+    MFSmallWindowMorePanelController *morePanel =
+        [[MFSmallWindowMorePanelController alloc]
+            initWithHostView:rootController.view];
+    __weak typeof(self) weakSelf = self;
+    morePanel.selectionHandler = ^(NSString *quickItemIdentifier) {
+        __strong typeof(weakSelf) self = weakSelf;
+        [self handleMorePanelSelection:quickItemIdentifier];
+    };
+    morePanel.eventHandler = ^(
+        NSString *event,
+        NSDictionary<NSString *, id> *details
+    ) {
+        __strong typeof(weakSelf) self = weakSelf;
+        [self emitInteractionEvent:event details:details];
+    };
+    morePanel.visibilityHandler = ^(BOOL visible) {
+        __strong typeof(weakSelf) self = weakSelf;
+        [self reconcileLauncherWindowLevelForReason:visible
+            ? @"more-panel-opened" : @"more-panel-dismissed"];
+        if (!visible && self.landscapeMode && self.pandaOrbRevealed) {
+            [self setPandaOrbRevealed:NO
+                             animated:YES
+                               reason:@"assistant-panel-dismissed"];
+        }
+    };
+    self.morePanelController = morePanel;
     self.fanButtons = @[];
     self.fanHitFrames = @[];
-    self.appPanelButtons = @[];
     self.windowElevatedForInteraction = NO;
     self.windowLevelRoute =
         @"baseline-below-meiflow-shells-passthrough";
@@ -853,7 +1032,7 @@ static BOOL MFLauncherForegroundIsLandscape(
     self.landscapeMode = landscape;
     if (routeChanged) {
         [self hideFanMenuAnimated:NO];
-        [self dismissAppPanelAnimated:NO];
+        [self.morePanelController dismissAnimated:NO];
         self.pandaOrbRevealed = NO;
     }
     if (self.window != nil && !CGRectIsEmpty(bounds)) {
@@ -922,7 +1101,10 @@ static BOOL MFLauncherForegroundIsLandscape(
     );
     self.pandaOrbButton.alpha = self.pandaOrbRevealed
         ? 1.0 : MFLauncherPandaHiddenAlpha;
-    [self layoutAppPanel];
+    [self.morePanelController layoutInBounds:bounds
+                                   safeInsets:safe
+                                    landscape:self.landscapeMode
+                             preferredLeftSide:self.pandaOrbOnLeftSide];
 }
 
 - (void)reloadPreferences {
@@ -953,7 +1135,7 @@ static BOOL MFLauncherForegroundIsLandscape(
         self.inputSuppressedForTransition || locked ||
         (self.landscapeMode ? !orbEnabled : !edgeEnabled);
     if (launcherInteractionUnavailable) {
-        [self dismissAppPanelAnimated:NO];
+        [self.morePanelController dismissAnimated:NO];
         if (self.pandaOrbRevealed) {
             self.pandaOrbRevealed = NO;
             [self layoutLauncherViews];
@@ -971,6 +1153,50 @@ static BOOL MFLauncherForegroundIsLandscape(
 - (void)setInputSuppressedForTransition:(BOOL)suppressed {
     _inputSuppressedForTransition = suppressed;
     [self reloadPreferences];
+}
+
+- (void)setSystemSwitcherVisuallyOccluded:(BOOL)occluded
+                                   reason:(NSString *)reason {
+    if (![NSThread isMainThread]) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf setSystemSwitcherVisuallyOccluded:occluded
+                                                  reason:reason];
+        });
+        return;
+    }
+    if (self.systemSwitcherVisuallyOccluded == occluded) {
+        return;
+    }
+    self.systemSwitcherVisuallyOccluded = occluded;
+    if (self.window != nil) {
+        if (occluded) {
+            self.launcherWindowAlphaBeforeSwitcher = self.window.alpha;
+            self.launcherWindowInteractionBeforeSwitcher =
+                self.window.userInteractionEnabled;
+            self.window.alpha = 0.0;
+            self.window.userInteractionEnabled = NO;
+        } else {
+            self.window.alpha = self.launcherWindowAlphaBeforeSwitcher;
+            self.window.userInteractionEnabled =
+                self.launcherWindowInteractionBeforeSwitcher;
+        }
+    }
+    [self reconcileLauncherWindowLevelForReason:occluded
+        ? @"switcher-visual-occlusion-applied"
+        : @"switcher-visual-occlusion-cleared"];
+    [self emitInteractionEvent:@"launcher-switcher-visual-occlusion"
+                       details:@{
+        @"occluded": @(occluded),
+        @"reason": reason ?: @"",
+        @"windowAlpha": self.window == nil ? @(-1.0) :
+            @(self.window.alpha),
+        @"windowInteractionEnabled": @(
+            self.window != nil && self.window.userInteractionEnabled),
+        @"morePanelStatePreserved": @YES,
+        @"fanStatePreserved": @YES,
+        @"madeKeyWindow": @NO
+    }];
 }
 
 #pragma mark - Landscape panda orb
@@ -1019,7 +1245,9 @@ static BOOL MFLauncherForegroundIsLandscape(
                            reason:@"first-tap"];
         return;
     }
-    [self showAppPanelForSource:MFSmallWindowRequestSourceFloatingOrb];
+    [self showAppPanelForSource:MFSmallWindowRequestSourceFloatingOrb
+              preferredMiniSide:MFSmallWindowLauncherMiniAnchorSideRight
+                anchorSideValid:NO];
 }
 
 - (void)handlePandaOrbPan:(UIPanGestureRecognizer *)gesture {
@@ -1032,7 +1260,7 @@ static BOOL MFLauncherForegroundIsLandscape(
         self.pandaOrbRevealed = YES;
         self.pandaOrbButton.alpha = 1.0;
         self.pandaOrbDragStartCenter = self.pandaOrbButton.center;
-        [self dismissAppPanelAnimated:NO];
+        [self.morePanelController dismissAnimated:NO];
         [self reconcileLauncherWindowLevelForReason:
             @"landscape-panda-drag-began"];
         return;
@@ -1097,333 +1325,129 @@ static BOOL MFLauncherForegroundIsLandscape(
     }];
 }
 
-#pragma mark - Flyme app panel
+#pragma mark - Flyme More panel
 
-- (void)ensureAppPanel {
-    if (self.appPanelBackdrop != nil) {
-        return;
-    }
-    UIControl *backdrop = [[UIControl alloc] initWithFrame:self.rootView.bounds];
-    backdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth |
-        UIViewAutoresizingFlexibleHeight;
-    backdrop.backgroundColor = [UIColor.blackColor colorWithAlphaComponent:0.22];
-    backdrop.hidden = YES;
-    backdrop.alpha = 0.0;
-    [backdrop addTarget:self
-                 action:@selector(appPanelBackdropTapped:)
-       forControlEvents:UIControlEventTouchUpInside];
-
-    UIView *panel = [UIView new];
-    panel.backgroundColor = UIColor.whiteColor;
-    panel.layer.cornerRadius = 24.0;
-    panel.layer.cornerCurve = kCACornerCurveContinuous;
-    panel.layer.shadowColor = UIColor.blackColor.CGColor;
-    panel.layer.shadowOpacity = 0.20;
-    panel.layer.shadowRadius = 22.0;
-    panel.layer.shadowOffset = CGSizeMake(0.0, 9.0);
-    [backdrop addSubview:panel];
-
-    UILabel *title = [UILabel new];
-    title.text = @"更多应用";
-    title.textColor = UIColor.blackColor;
-    title.font = [UIFont systemFontOfSize:20.0 weight:UIFontWeightSemibold];
-    [panel addSubview:title];
-
-    UIButton *manage = [UIButton buttonWithType:UIButtonTypeSystem];
-    [manage setTitle:@"管理" forState:UIControlStateNormal];
-    manage.titleLabel.font = [UIFont systemFontOfSize:16.0
-                                               weight:UIFontWeightMedium];
-    [manage addTarget:self
-               action:@selector(appPanelManageTapped:)
-     forControlEvents:UIControlEventTouchUpInside];
-    [panel addSubview:manage];
-
-    self.appPanelBackdrop = backdrop;
-    self.appPanel = panel;
-    self.appPanelTitleLabel = title;
-    self.appPanelManageButton = manage;
-    [self.rootView addSubview:backdrop];
-    [self rebuildAppPanelButtons];
-    [self layoutAppPanel];
-}
-
-- (void)rebuildAppPanelButtons {
-    for (UIButton *button in self.appPanelButtons) {
-        [button removeFromSuperview];
-    }
-    NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
-    NSArray<NSDictionary<NSString *, NSString *> *> *applications =
-        [MFSmallWindowAppCatalog sharedCatalog].knownApplications;
-    for (NSDictionary<NSString *, NSString *> *application in applications) {
-        NSString *bundleIdentifier =
-            application[MFSmallWindowAppCatalogBundleIdentifierKey];
-        NSString *displayName =
-            application[MFSmallWindowAppCatalogDisplayNameKey];
-        if (bundleIdentifier.length == 0) {
-            continue;
-        }
-        UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
-        button.accessibilityIdentifier = bundleIdentifier;
-        button.accessibilityLabel = displayName;
-        [button addTarget:self
-                   action:@selector(appPanelApplicationTapped:)
-         forControlEvents:UIControlEventTouchUpInside];
-
-        UIImageView *iconView = [[UIImageView alloc]
-            initWithImage:MFApplicationIconImage(bundleIdentifier)];
-        iconView.tag = 7001;
-        iconView.contentMode = UIViewContentModeScaleAspectFill;
-        iconView.clipsToBounds = YES;
-        iconView.layer.cornerRadius = 11.0;
-        iconView.layer.cornerCurve = kCACornerCurveContinuous;
-        if (iconView.image == nil) {
-            iconView.image = [UIImage systemImageNamed:@"app.fill"];
-            iconView.tintColor = UIColor.systemGrayColor;
-            iconView.contentMode = UIViewContentModeScaleAspectFit;
-        }
-        iconView.userInteractionEnabled = NO;
-        [button addSubview:iconView];
-
-        UILabel *label = [UILabel new];
-        label.tag = 7002;
-        label.text = displayName.length > 0 ? displayName : bundleIdentifier;
-        label.textColor = UIColor.blackColor;
-        label.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
-        label.textAlignment = NSTextAlignmentCenter;
-        label.lineBreakMode = NSLineBreakByTruncatingTail;
-        label.userInteractionEnabled = NO;
-        [button addSubview:label];
-
-        UIView *selection = [UIView new];
-        selection.tag = 7003;
-        selection.backgroundColor = UIColor.systemBlueColor;
-        selection.layer.cornerRadius = 10.0;
-        selection.layer.borderColor = UIColor.whiteColor.CGColor;
-        selection.layer.borderWidth = 1.5;
-        selection.userInteractionEnabled = NO;
-        UIImageView *check = [[UIImageView alloc]
-            initWithImage:[UIImage systemImageNamed:@"checkmark"]];
-        check.tintColor = UIColor.whiteColor;
-        check.contentMode = UIViewContentModeScaleAspectFit;
-        check.frame = CGRectMake(4.0, 4.0, 12.0, 12.0);
-        [selection addSubview:check];
-        [button addSubview:selection];
-
-        [self.appPanel addSubview:button];
-        [buttons addObject:button];
-    }
-    self.appPanelButtons = [buttons copy];
-    [self updateAppPanelSelectionAppearance];
-}
-
-- (void)layoutAppPanel {
-    if (self.appPanelBackdrop == nil) {
-        return;
-    }
-    CGRect bounds = self.rootView.bounds;
-    self.appPanelBackdrop.frame = bounds;
-    self.appPanelBackdrop.backgroundColor = self.landscapeMode
-        ? UIColor.clearColor
-        : [UIColor.blackColor colorWithAlphaComponent:0.22];
-    self.appPanel.backgroundColor = self.landscapeMode
-        ? [UIColor colorWithWhite:0.08 alpha:0.94]
-        : UIColor.whiteColor;
-    self.appPanelTitleLabel.textColor = self.landscapeMode
-        ? UIColor.whiteColor : UIColor.blackColor;
-    // systemCyanColor is iOS 15+. Keep the launcher deployment-target safe;
-    // systemTealColor preserves the landscape assistant accent on iOS 13/14.
-    self.appPanelManageButton.tintColor = self.landscapeMode
-        ? UIColor.systemTealColor : UIColor.systemBlueColor;
-    NSUInteger count = MAX(self.appPanelButtons.count, (NSUInteger)1);
-    CGFloat naturalWidth = 36.0 + count * MFLauncherPanelButtonWidth;
-    CGFloat panelWidth = MIN(MAX(naturalWidth, 276.0),
-                             CGRectGetWidth(bounds) -
-                                2.0 * MFLauncherPanelHorizontalInset);
-    CGFloat panelHeight = 168.0;
-    CGFloat panelX = (CGRectGetWidth(bounds) - panelWidth) * 0.5;
-    CGFloat panelY = (CGRectGetHeight(bounds) - panelHeight) * 0.5;
-    if (self.landscapeMode) {
-        UIEdgeInsets safe = self.window.safeAreaInsets;
-        panelX = self.pandaOrbOnLeftSide
-            ? safe.left + 12.0
-            : CGRectGetWidth(bounds) - safe.right - panelWidth - 12.0;
-        panelY = MFLauncherClamp(
-            self.pandaOrbButton.center.y - panelHeight * 0.5,
-            safe.top + 8.0,
-            CGRectGetHeight(bounds) - safe.bottom - panelHeight - 8.0
-        );
-    }
-    self.appPanel.frame = CGRectMake(panelX, panelY,
-                                     panelWidth, panelHeight);
-    self.appPanelTitleLabel.frame = CGRectMake(22.0, 15.0,
-                                                panelWidth - 120.0, 30.0);
-    self.appPanelManageButton.frame = CGRectMake(panelWidth - 80.0,
-                                                  13.0, 62.0, 34.0);
-    CGFloat availableWidth = panelWidth - 28.0;
-    CGFloat itemWidth = MIN(MFLauncherPanelButtonWidth,
-                            availableWidth / count);
-    CGFloat rowWidth = itemWidth * self.appPanelButtons.count;
-    CGFloat startX = (panelWidth - rowWidth) * 0.5;
-    [self.appPanelButtons enumerateObjectsUsingBlock:^(
-        UIButton *button,
-        NSUInteger index,
-        __unused BOOL *stop
-    ) {
-        button.frame = CGRectMake(startX + itemWidth * index,
-                                  59.0,
-                                  itemWidth,
-                                  MFLauncherPanelButtonHeight);
-        CGFloat iconSize = 48.0;
-        UIView *icon = [button viewWithTag:7001];
-        icon.frame = CGRectMake((itemWidth - iconSize) * 0.5,
-                                0.0,
-                                iconSize,
-                                iconSize);
-        UIView *label = [button viewWithTag:7002];
-        label.frame = CGRectMake(2.0, 55.0, itemWidth - 4.0, 20.0);
-        ((UILabel *)label).textColor = self.landscapeMode
-            ? UIColor.whiteColor : UIColor.blackColor;
-        UIView *selection = [button viewWithTag:7003];
-        selection.frame = CGRectMake(CGRectGetMaxX(icon.frame) - 15.0,
-                                     CGRectGetMinY(icon.frame) - 5.0,
-                                     20.0,
-                                     20.0);
-    }];
-}
-
-- (void)showAppPanelForSource:(MFSmallWindowRequestSource)source {
+- (void)showAppPanelForSource:(MFSmallWindowRequestSource)source
+            preferredMiniSide:
+                (MFSmallWindowLauncherMiniAnchorSide)anchorSide
+              anchorSideValid:(BOOL)anchorSideValid {
     if (self.inputSuppressedForTransition || self.hiddenForActiveWindow ||
-        [self isSpringBoardLocked]) {
+        self.systemSwitcherVisuallyOccluded || [self isSpringBoardLocked] ||
+        self.morePanelController == nil) {
         return;
     }
     [self hideFanMenuAnimated:NO];
-    [[MFSmallWindowAppCatalog sharedCatalog] reload];
-    [self ensureAppPanel];
-    [self rebuildAppPanelButtons];
-    [self layoutAppPanel];
     self.appPanelLaunchSource = source;
-    self.appPanelManageMode = NO;
-    self.appPanelVisibilityGeneration += 1;
-    [self.appPanelManageButton setTitle:@"管理"
-                               forState:UIControlStateNormal];
-    [self updateAppPanelSelectionAppearance];
-    self.appPanelBackdrop.hidden = NO;
-    self.appPanelBackdrop.alpha = 0.0;
-    self.appPanel.transform = CGAffineTransformMakeScale(0.94, 0.94);
-    [self.rootView bringSubviewToFront:self.appPanelBackdrop];
-    [self reconcileLauncherWindowLevelForReason:@"app-panel-opened"];
-    [UIView animateWithDuration:0.20
-                          delay:0.0
-                        options:UIViewAnimationOptionCurveEaseOut
-                     animations:^{
-        self.appPanelBackdrop.alpha = 1.0;
-        self.appPanel.transform = CGAffineTransformIdentity;
-    } completion:nil];
-    [self emitInteractionEvent:@"flyme-more-apps-panel-opened"
+    self.appPanelAnchorSide = anchorSide;
+    self.appPanelAnchorSideValid = anchorSideValid;
+    [self.morePanelController layoutInBounds:self.rootView.bounds
+                                   safeInsets:self.window.safeAreaInsets
+                                    landscape:self.landscapeMode
+                             preferredLeftSide:self.pandaOrbOnLeftSide];
+    [self.morePanelController showAnimated:YES];
+    [self emitInteractionEvent:@"flyme-more-panel-opened"
                        details:@{
         @"source": MFSmallWindowRequestSourceName(source),
-        @"knownApplicationCount":
-            @([MFSmallWindowAppCatalog sharedCatalog].knownApplications.count)
+        @"preferredMiniSide": anchorSide ==
+            MFSmallWindowLauncherMiniAnchorSideLeft ? @"left" : @"right",
+        @"anchorSideValid": @(anchorSideValid),
+        @"catalog": [self.morePanelController diagnosticSnapshot]
     }];
 }
 
 - (void)dismissAppPanelAnimated:(BOOL)animated {
-    if (self.appPanelBackdrop == nil || self.appPanelBackdrop.hidden) {
-        [self reconcileLauncherWindowLevelForReason:
-            @"app-panel-already-dismissed"];
-        return;
-    }
-    self.appPanelVisibilityGeneration += 1;
-    NSUInteger generation = self.appPanelVisibilityGeneration;
-    self.appPanelManageMode = NO;
-    void (^changes)(void) = ^{
-        self.appPanelBackdrop.alpha = 0.0;
-        self.appPanel.transform = CGAffineTransformMakeScale(0.96, 0.96);
-    };
-    void (^finish)(BOOL) = ^(__unused BOOL completed) {
-        if (self.appPanelVisibilityGeneration != generation) {
-            return;
-        }
-        self.appPanelBackdrop.hidden = YES;
-        self.appPanel.transform = CGAffineTransformIdentity;
-        [self reconcileLauncherWindowLevelForReason:@"app-panel-dismissed"];
-        if (self.landscapeMode && self.pandaOrbRevealed) {
-            [self setPandaOrbRevealed:NO
-                             animated:YES
-                               reason:@"assistant-panel-dismissed"];
-        }
-    };
-    if (animated) {
-        [UIView animateWithDuration:0.16
-                         animations:changes
-                         completion:finish];
-    } else {
-        changes();
-        finish(YES);
-    }
+    [self.morePanelController dismissAnimated:animated];
 }
 
-- (void)appPanelBackdropTapped:(UIControl *)sender {
-    (void)sender;
-    [self dismissAppPanelAnimated:YES];
-}
-
-- (void)appPanelManageTapped:(__unused UIButton *)sender {
-    self.appPanelManageMode = !self.appPanelManageMode;
-    [self.appPanelManageButton setTitle:self.appPanelManageMode
-        ? @"完成" : @"管理" forState:UIControlStateNormal];
-    [self updateAppPanelSelectionAppearance];
-    [self emitInteractionEvent:@"flyme-more-apps-manage-mode"
-                       details:@{@"enabled": @(self.appPanelManageMode)}];
-}
-
-- (void)updateAppPanelSelectionAppearance {
-    MFSmallWindowAppCatalog *catalog =
-        [MFSmallWindowAppCatalog sharedCatalog];
-    for (UIButton *button in self.appPanelButtons) {
-        BOOL enabled = [catalog isBundleIdentifierEnabled:
-            button.accessibilityIdentifier ?: @""];
-        UIView *selection = [button viewWithTag:7003];
-        selection.hidden = !self.appPanelManageMode || !enabled;
-        button.alpha = self.appPanelManageMode && !enabled ? 0.58 : 1.0;
-    }
-}
-
-- (void)appPanelApplicationTapped:(UIButton *)sender {
-    NSString *bundleIdentifier = sender.accessibilityIdentifier;
-    if (bundleIdentifier.length == 0) {
-        return;
-    }
-    if (self.appPanelManageMode) {
-        MFSmallWindowAppCatalog *catalog =
-            [MFSmallWindowAppCatalog sharedCatalog];
-        BOOL currentlyEnabled =
-            [catalog isBundleIdentifierEnabled:bundleIdentifier];
-        if (!currentlyEnabled && catalog.quickBundleIdentifiers.count >= 6) {
-            UINotificationFeedbackGenerator *feedback =
-                [[UINotificationFeedbackGenerator alloc] init];
-            [feedback notificationOccurred:UINotificationFeedbackTypeWarning];
-            [self emitInteractionEvent:@"flyme-quick-app-limit-reached"
-                               details:@{@"maximum": @6}];
-            return;
-        }
-        NSError *error = nil;
-        BOOL updated = [catalog setBundleIdentifier:bundleIdentifier
-                                            enabled:!currentlyEnabled
-                                              error:&error];
-        [self updateAppPanelSelectionAppearance];
-        [self emitInteractionEvent:@"flyme-quick-app-toggled"
-                           details:@{
-            @"bundleIdentifier": bundleIdentifier,
-            @"enabled": @(!currentlyEnabled),
-            @"updated": @(updated),
-            @"error": error.localizedDescription ?: @""
-        }];
+- (void)handleMorePanelSelection:(NSString *)quickItemIdentifier {
+    if (quickItemIdentifier.length == 0 ||
+        self.inputSuppressedForTransition ||
+        self.hiddenForActiveWindow || self.systemSwitcherVisuallyOccluded ||
+        [self isSpringBoardLocked]) {
         return;
     }
     MFSmallWindowRequestSource source = self.appPanelLaunchSource;
-    [self dismissAppPanelAnimated:YES];
-    [self commitLaunchBundleIdentifier:bundleIdentifier source:source];
+    MFSmallWindowLauncherMiniAnchorSide anchorSide = self.appPanelAnchorSide;
+    BOOL anchorSideValid = self.appPanelAnchorSideValid;
+    [self.morePanelController dismissAnimated:YES];
+    [self commitQuickItemIdentifier:quickItemIdentifier
+                             source:source
+                  preferredMiniSide:anchorSide
+                    anchorSideValid:anchorSideValid];
+}
+
+- (void)commitQuickItemIdentifier:(NSString *)quickItemIdentifier
+                            source:(MFSmallWindowRequestSource)source
+                 preferredMiniSide:
+                     (MFSmallWindowLauncherMiniAnchorSide)anchorSide
+                   anchorSideValid:(BOOL)anchorSideValid {
+    NSString *bundleIdentifier =
+        MFSmallWindowBundleIdentifierFromQuickItemIdentifier(
+            quickItemIdentifier);
+    if (bundleIdentifier.length > 0) {
+        [self commitLaunchBundleIdentifier:bundleIdentifier
+                                    source:source
+                         preferredMiniSide:anchorSide
+                           anchorSideValid:anchorSideValid];
+        return;
+    }
+    NSString *functionIdentifier =
+        MFSmallWindowFunctionIdentifierFromQuickItemIdentifier(
+            quickItemIdentifier);
+    [self commitFunctionIdentifier:functionIdentifier ?: @""
+                             source:source];
+}
+
+- (void)commitFunctionIdentifier:(NSString *)functionIdentifier
+                           source:(MFSmallWindowRequestSource)source {
+    if (functionIdentifier.length == 0 ||
+        self.inputSuppressedForTransition ||
+        self.hiddenForActiveWindow || self.systemSwitcherVisuallyOccluded ||
+        [self isSpringBoardLocked]) {
+        return;
+    }
+    if (![functionIdentifier isEqualToString:
+            MFSmallWindowFunctionWeChatScan]) {
+        [self emitInteractionEvent:@"launcher-function-unavailable"
+                           details:@{
+            @"functionIdentifier": functionIdentifier,
+            @"source": MFSmallWindowRequestSourceName(source),
+            @"reason": @"unknown-function"
+        }];
+        return;
+    }
+    NSURL *URL = [NSURL URLWithString:@"weixin://scanqrcode/"];
+    if (URL == nil) {
+        return;
+    }
+    [self emitInteractionEvent:@"launcher-function-committed"
+                       details:@{
+        @"functionIdentifier": functionIdentifier,
+        @"source": MFSmallWindowRequestSourceName(source),
+        @"executionBoundary": @"typed-function-open-url",
+        @"targetBundleIdentifier": @"com.tencent.xin",
+        @"targetURLScheme": @"weixin",
+        @"knownVerifiedVersion": @"8.0.75"
+    }];
+    __weak typeof(self) weakSelf = self;
+    [UIApplication.sharedApplication openURL:URL
+                                     options:@{}
+                           completionHandler:^(BOOL accepted) {
+        __strong typeof(weakSelf) self = weakSelf;
+        [self emitInteractionEvent:@"launcher-function-open-url-completed"
+                           details:@{
+            @"functionIdentifier": functionIdentifier,
+            @"acceptedBySystem": @(accepted),
+            @"postcondition":
+                @"accepted-does-not-prove-wechat-scan-screen-visible"
+        }];
+        if (!accepted) {
+            UINotificationFeedbackGenerator *feedback =
+                [UINotificationFeedbackGenerator new];
+            [feedback notificationOccurred:
+                UINotificationFeedbackTypeError];
+        }
+    }];
 }
 
 #pragma mark - Portrait corner fan
@@ -1517,7 +1541,7 @@ static BOOL MFLauncherForegroundIsLandscape(
     [self hideFanMenuAnimated:NO];
     NSMutableArray<NSString *> *identifiers = [NSMutableArray arrayWithObject:
         MFLauncherMoreItemIdentifier];
-    [identifiers addObjectsFromArray:[self quickBundleIdentifiers]];
+    [identifiers addObjectsFromArray:[self quickItemIdentifiers]];
     CGRect bounds = self.rootView.bounds;
     CGRect safeBounds = UIEdgeInsetsInsetRect(
         bounds, self.rootView.safeAreaInsets);
@@ -1534,8 +1558,8 @@ static BOOL MFLauncherForegroundIsLandscape(
         UIButton *button = [identifier isEqualToString:
             MFLauncherMoreItemIdentifier]
             ? [self moreButtonWithSize:MFLauncherAppIconSize]
-            : [self applicationButtonForBundleIdentifier:identifier
-                                                    size:MFLauncherAppIconSize];
+            : [self quickItemButtonForIdentifier:identifier
+                                            size:MFLauncherAppIconSize];
         MFFlymeLauncherItemLayout layout =
             MFFlymeLauncherItemLayoutForIndex(
             (MFSmallWindowInteractionRect){
@@ -1581,7 +1605,7 @@ static BOOL MFLauncherForegroundIsLandscape(
             @"itemIdentifier": identifier,
             @"itemIndex": @(index),
             @"layoutContract":
-                @"single-continuous-curve-more-lowest-endpoint",
+                @"physical-corner-reference-arc-fixed-inner-more-added-order-top-to-bottom",
             @"visualShape": @"circle",
             @"visualDiameter": @(MFLauncherAppIconSize),
             @"hitExpansion": @(MFLauncherFanHitExpansion),
@@ -1741,14 +1765,18 @@ static BOOL MFLauncherForegroundIsLandscape(
     }
     [self hideFanMenuAnimated:YES];
     if ([identifier isEqualToString:MFLauncherMoreItemIdentifier]) {
-        [self showAppPanelForSource:MFSmallWindowRequestSourceEdgeGesture];
+        [self showAppPanelForSource:MFSmallWindowRequestSourceEdgeGesture
+                  preferredMiniSide:(left ?
+                    MFSmallWindowLauncherMiniAnchorSideLeft :
+                    MFSmallWindowLauncherMiniAnchorSideRight)
+                    anchorSideValid:YES];
     } else if (commit) {
-        [self commitLaunchBundleIdentifier:identifier
-                                    source:MFSmallWindowRequestSourceEdgeGesture
-                         preferredMiniSide:(left ?
-                            MFSmallWindowLauncherMiniAnchorSideLeft :
-                            MFSmallWindowLauncherMiniAnchorSideRight)
-                           anchorSideValid:YES];
+        [self commitQuickItemIdentifier:identifier
+                                 source:MFSmallWindowRequestSourceEdgeGesture
+                      preferredMiniSide:(left ?
+                        MFSmallWindowLauncherMiniAnchorSideLeft :
+                        MFSmallWindowLauncherMiniAnchorSideRight)
+                        anchorSideValid:YES];
     }
 }
 

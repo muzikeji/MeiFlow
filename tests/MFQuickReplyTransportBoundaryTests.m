@@ -1,0 +1,70 @@
+#import <Foundation/Foundation.h>
+
+#import "../QuickReply/MFQuickReplyTransport.h"
+
+static void MFAssert(BOOL condition, NSString *message) {
+    if (!condition) {
+        NSLog(@"MFQuickReplyTransportBoundaryTests failed: %@", message);
+        exit(1);
+    }
+}
+
+int main(void) {
+    @autoreleasepool {
+        MFAssert([MFQuickReplyActivationReasonCompleted
+                     isEqualToString:@"completed"] &&
+                     [MFQuickReplyActivationReasonRejected
+                         isEqualToString:@"rejected"] &&
+                     [MFQuickReplyActivationReasonTimedOut
+                         isEqualToString:@"timed-out"] &&
+                     [MFQuickReplyActivationReasonSuperseded
+                         isEqualToString:@"superseded"],
+                 @"activation reasons must be bounded protocol values");
+
+        NSString *generation = NSUUID.UUID.UUIDString;
+        __block BOOL clientHandlerCalled = NO;
+        BOOL clientStarted = [MFQuickReplyTransport
+            startWeChatClientWithProcessGeneration:generation
+            commandHandler:^(__unused NSString *opaqueHandle,
+                             __unused MFQuickReplyClientActivationAcknowledgement
+                                 acknowledgement) {
+                clientHandlerCalled = YES;
+            }];
+        MFAssert(!clientStarted && !clientHandlerCalled,
+                 @"a non-WeChat test process must not start the client");
+
+        NSData *avatar = [@"not-an-avatar" dataUsingEncoding:
+            NSUTF8StringEncoding];
+        NSArray<NSDictionary<NSString *, id> *> *items = @[@{
+            @"opaqueHandle": @"opaque-test-handle",
+            @"avatarData": avatar,
+            @"activationCount": @1,
+            @"firstObservedSequence": @1,
+            @"selected": @NO
+        }];
+        MFAssert(![MFQuickReplyTransport publishClientSnapshotItems:items
+                                                        revision:1],
+                 @"a non-WeChat test process must not publish snapshots");
+        MFAssert(![MFQuickReplyTransport startSpringBoardServer],
+                 @"a non-SpringBoard test process must not own the server");
+
+        __block BOOL completionCalled = NO;
+        NSString *requestIdentifier = [MFQuickReplyTransport
+            enqueueActivationForOpaqueSessionHandle:@"opaque-test-handle"
+            timeToLive:4.0
+            completion:^(__unused NSString *completedRequestIdentifier,
+                         __unused BOOL acknowledged,
+                         __unused BOOL success,
+                         __unused NSString *reasonCode) {
+                completionCalled = YES;
+            }];
+        MFAssert(requestIdentifier == nil && !completionCalled,
+                 @"a non-SpringBoard process must not enqueue activation");
+        MFAssert([MFQuickReplyTransport
+                     latestSpringBoardSnapshotDictionary] == nil,
+                 @"rejected wrong-host calls must not create server state");
+
+        NSLog(@"MFQuickReplyTransportBoundaryTests passed");
+    }
+    return 0;
+}
