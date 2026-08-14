@@ -3,7 +3,7 @@
 更新日期：2026-08-14
 源码版本：`0.8.8` / runtime build `808` / report schema `68`
 当前目标设备安装：`0.8.8-36`；已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`、B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`
-当前开发入口：B-003 的跨 Scene 合成层级仍待隔离取证；B-007 约 `200ms` 解锁过渡闪烁为用户当前接受的已知残余。下一候选从 `0.8.8-37` 递增
+当前开发入口：B-003 已完成隔离取证，`0.8.8-37` 的统一 above-Dock 层级与 semantic AppSwitcher 门待目标设备验收；B-007 约 `200ms` 解锁过渡闪烁为用户当前接受的已知残余
 最低目标：iOS 14.0、arm64e、Theos/RootHide 注入
 
 > 本文是当前源码的事实基线。结论优先来自可执行入口、调用链、状态机、配置和持久化实现；注释、README 与历史实验只作为辅助。本文中的“已接线”不等于“真机 E2E 已通过”。只有确定性功能完成实机复现、日志/报告/录屏（按需）对时后，才把结果从 `docs/DEVELOPMENT.md` 移入本文。
@@ -104,6 +104,8 @@ prepare session
 
 `MFSmallWindowLauncherController` 创建非 key 的 `MFPassThroughWindow`、panda orb 和 transient More panel（约 `851-987`）。横屏 orb 首次点击 reveal、再次点击打开 More；竖屏底角全局 pan 展开 fan menu。More 每次打开都会 reload typed catalog，App/Function 两页支持最多 5 个快捷项、动态应用可见性、A–Z/# 索引、管理态拖拽排序（`MFSmallWindowMorePanelController.m:333-500,592-728,1018-1145`）。Function“微信扫一扫”仅向 `weixin://scanqrcode/` 发起系统 URL 打开；system accepted 不等于目标页面已可见。
 
+当前源码把持久小窗与可见 Launcher 控件放在同一个 Dock 之上的窄层级带：目标设备已观测全屏 App level `1`、FloatingDock level `25`；shell base 为 `25.01`，startup 为 `25.02`，Mounted/Edge 为 `25.03`，fan/More/orb 为 `25.05` 或运行时 `dock+0.01` 的更高者。数值不完全相同是为了让 fan/More 控件不被小窗自身遮挡；这些窗口仍不抢 key。真正 AppSwitcher 不是靠继续升高 level 处理，而是必须同时满足 semantic authority active 与精确 switcher application-key 证据后，统一关闭 Launcher/Shell 的 alpha 和输入。该 `0.8.8-37` 源码合同尚待目标设备验收。
+
 `MFFlymeWindowShellPresenter` 内的 `MFQuickSessionDock` 只在 host revealed、非 Mini/EdgeHidden、非 transition/switcher 时显示。Dock 五槽、3 秒长按固定和横向滚动均为 UI 行为；`MFQuickSessionDockCoordinator` 以 generation/rebind gate 保留旧视觉但禁点，点击只发送 opaque handle activation，4 秒 TTL 内收到精确 ACK success 才更新 selected。当前源码的单一线性顺序是：可选的一个持久固定会话、排除固定后的两个最高 activationCount 常用会话、再按微信本轮完整主列表原生顺序补齐；同一 opaque handle 通过一个 `seen` 集合全局只出现一次。固定会话始终使用彩虹圈，处于当前会话时也不降级成蓝圈；未固定时从两个常用会话开始。该排序、视觉、跨微信 generation 固定保留与全局去重已在 36 的目标设备验收中通过。
 
 通知下拉设置仍存在，但 runtime 当前 hard-off：`MFNotificationDownSwipeRuntimeEnabled=NO`，旧 recognizer 会被移除（`MFNotificationSmallWindowController.m`）。实验 `FullscreenShrinkGestureEnabled` 默认关闭，不得在没有设备证据时写成生产可用。
@@ -184,7 +186,7 @@ PreferenceLoader 入口为 `layout/Library/PreferenceLoader/Preferences/MeiFlowP
 - Barrage 在前台瞬时切换和突发通知下是否漏取事件；
 - QQ、抖音头像 Dock 尚未实现，不能从微信链路外推。
 
-B-003 的跨 Scene 合成层级仍未完成隔离验收。B-007 的 existing-Scene owner-resume 已通过本阶段验收，约 `200ms` 解锁过渡闪烁作为已知残余保留；B-005/B-006 与 36 的 Dock 产品合同均已通过。B-004 仅完成第一阶段临时可视化和现有手势验收，触控区域精细位置仍留在 `DEVELOPMENT.md`，不得扩大为其他交互能力已验证。
+B-003 已在 `0.8.8-36` 的 `18:23:40–18:24:10` 完成隔离取证：普通 Home→Aweme application transition 中 retained `SBMainSwitcherWindow` 虽成为 key，semantic authority 明确 `active=0`；旧 key-only 门仍把已 reveal 的 shell 与已识别/震动的 fan 同时隐藏。它不是已证实的跨 Scene compositor 失败。`0.8.8-37` 已按“统一 above-Dock 层级带 + semantic AppSwitcher 与 exact key 双证据门”完成源码改动，但尚未真机验收。B-007 的 existing-Scene owner-resume 已通过本阶段验收，约 `200ms` 解锁过渡闪烁作为已知残余保留；B-005/B-006 与 36 的 Dock 产品合同均已通过。B-004 仅完成第一阶段临时可视化和现有手势验收，触控区域精细位置仍留在 `DEVELOPMENT.md`，不得扩大为其他交互能力已验证。
 
 目标设备上的 `0.8.8-18` 已在两次杀微信后，无需进入任何会话便自动生成头像并建立当前 generation `CContact` 锚点；navigation/manager 仍为 0，因此禁点符合安全合同。`0.8.8-19` 取消固定 32 条时把 `isInChatBox` 语义方向写反，并允许零集合替换，真机已确认会清空持久头像。`0.8.8-20` 的四层空集合保护已由 `10:06:50–10:07:30` 日志确认生效，但单条 nickname 缺失和聊天/品牌准入仍使 Dock 保持为空，因此 20 也不能写成 B-006 已通过。
 

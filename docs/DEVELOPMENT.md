@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-14
-当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`，B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`；当前设备已安装并核对 `0.8.8-36`。B-003 仍待隔离取证，B-007 保留用户已接受的约 `200ms` 解锁过渡闪烁；runtime `0.8.8` / build `808` / schema `68`
+当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`，B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`；当前设备已安装并核对 `0.8.8-36`。B-003 已完成 `18:23:40–18:24:10` 隔离取证，`0.8.8-37` 窄修复待实机；B-007 保留用户已接受的约 `200ms` 解锁过渡闪烁；runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -116,12 +116,23 @@
 | **B-004** | 可视化改动后，用户在 `12:02:00–12:03:30` 反馈顶部拖动、左下角缩放、右下角缩放均正常；日志各有 `began/ended`。 | 暂不调整触控区域位置；后续如有体验问题，只做 geometry 参数精调。 | **第一阶段已通过**。不再继续扩大改动范围。 |
 | **B-002** | `0.8.8-5` 在 `14:03:30–14:04:10` 完成目标设备验收：精确 AppSwitcher window 成为 application key 后，presenter `overlayAlpha/input=0/0`；resign/hidden 后恢复 `1/1`，用户确认多任务中隐藏、回桌面恢复。 | 已结案；保留精确 application-key visual gate 与语义 authority 的边界，不再扩大层级或 transition 改动。 | **目标设备已通过**。最小证据保留于 `/private/tmp/meiflow-evidence-b002-0885.3bzUKs`。 |
 | **B-001** | `0.8.8-7` 已在同一微信 Scene 上完成 `A→B→立即 AppSwitcher`：context-save 异常被独立隔离，`newSnapshot` 与 `SBApplication saveSuspendSnapshot:forSceneHandle:` 成功，系统从 XB cache 加载 B；退出后 B 继续可交互。 | 已结案；保留 snapshot-only、精确 AppSwitcher window 触发、私有调用逐步 ABI gate/异常隔离，以及不增删/重排 AppLayout 的边界。 | **目标设备已通过**。最小证据保留于 `/private/tmp/meiflow-evidence-b001-0887.LBtgpF`。 |
-| **B-003** | MeiFlow 自身完成 `shell-revealed`、`presentation-role-z-order-reconciled`，但现有日志不能证明系统合成结果位于全屏 A 之上。 | 记录 frontmost app、两侧 Scene/host、SurfaceLease、presenter z-order 和录屏时间线，隔离“底角唤醒 B”单变量。 | **不允许直接修复**。需要先确定是 owner/surface、Scene 合成还是层级时序问题。 |
+| **B-003** | `18:23:40–18:24:10` 已证明 shell 与 fan 都创建成功；普通 Home→Aweme 全屏 transition 中，保留的 `SBMainSwitcherWindow` 虽为 key，但 authority 明确是 `resolved=1/active=0/target=application`。旧 B-002 key-only 门仍把 Launcher/Shell 设为 `alpha=0/input=0`；底角手势、五项布局和震动继续执行但视觉被隐藏。 | `0.8.8-37` 只做两项窄改动：遮挡必须同时满足 semantic AppSwitcher + exact key window；小窗与可见 Launcher 统一放入 Dock 之上的 MeiFlow 窄层级带。 | **正在开发/待实机**。不是跨 Scene 抢合成，也不改 Scene、owner、SurfaceLease 或 key window。 |
 | **B-005** | 36 在两个微信 generation 中完成 24 次 activation，全部 `settled accepted=1`、ACK success；A/B/chat→chat 视觉切换正确，重复 interaction 全部复用原 key。 | 已结案；保留 root-reset、same Scene/window/root、stable identity、sequence、target observation 与 ACK 门。 | **目标设备已通过**。24 次 observation 均 `created=0/recordCount=259`。 |
 | **B-006** | 36 两次完整重绑均为 `requested/mapped/persisted=259/259/259`；用户确认无重复头像、固定首位彩虹圈、常用/原生顺序正常，杀微信重开后固定与点击均保留。 | 已结案；不得退回 pointer-only 会话身份或按 handle 局部去重。 | **目标设备已通过**。关键证据保留于 `/private/tmp/meiflow-evidence-08836-20260814.gOqqg8`。 |
 | **B-007** | `0.8.8-33` 在 `16:07:00–16:08:00` 执行 existing-Scene owner-resume：`success=1/sameSceneObject=1/sameHandleObject=1/ownerResumeUsed=1`，恢复后 `backgrounded=0/contentState=2/foreground=1/layerCount=1`，无 UIKit assertion；用户确认最终内容正常且可交互。 | 当前不再调整。保留解锁过程约 `200ms` 黑屏/闪烁作为已知残余；若以后重新打开，只针对过渡视觉取证，不回退 owner-resume。 | **本阶段目标设备通过**。不重启 App、不创建第二 Scene、不改变 Registry/SurfaceLease。 |
 
-**下一波执行顺序**：B-005/B-006 与 36 的 Dock 产品合同已结案，B-007 本阶段停止调整。下一项进入 B-003：“全屏 A 上通过底角手势唤醒 B 小窗，B 必须位于 A 上层”的单变量取证；先记录 frontmost app、两侧 Scene/host、SurfaceLease、presenter z-order 和录屏时间线，再决定 owner/surface、Scene 合成或层级时序方案。所有行为修复以真机为验收，不增加大规模回测，不自动推送 Git。
+**下一波执行顺序**：B-005/B-006 与 36 的 Dock 产品合同已结案，B-007 本阶段停止调整。B-003 进入 `0.8.8-37` 待实机：验证全屏 App 上小窗、底角 fan/More 均可见可用；真正 AppSwitcher 中两者隐藏且退出恢复；控制中心/通知中心各做一次相邻安全检查。所有行为修复以真机为验收，不增加大规模回测，不自动推送 Git。
+
+### D0.7 B-003 全屏层级隔离证据与 0.8.8-37 合同（2026-08-14）
+
+- **用户合同**：轻量、Mini、挂载小窗与底角扇形菜单统一归入 Dock 之上的 MeiFlow 层级；全屏 App 位于它们下方。这里的“同一层级”是同一窄层级带，不是完全相同的数值：小窗必须稳定在 Dock 之上，可见 fan/More 再高一个极小偏移，避免被小窗自身盖住。真正 AppSwitcher、通知中心、控制中心和锁屏仍是独立遮挡边界。
+- **隔离复现**：目标设备 `iPhone16,1 / iOS 17.1.1`、已安装 `0.8.8-36`，用户窗口 `18:23:40–18:24:10`。`18:23:52.208` 是精确 `SBTransitionSwitcherModifierEvent`，目标为 `application`、authority=`resolved=1/active=0`；系统布局同时显示全屏 Aweme level `1`、FloatingDock level `25`。
+- **共同断点**：`18:23:52.229` 保留的 `SBMainSwitcherWindow` 成为 application key，旧 key-only 视觉门把 Launcher 与 shell 同时降为 `alpha=0/input=0`，直到 `18:24:03.950` window resign/hidden。`18:23:59` 底角全局触摸已经 latch，系统手势 assertion、五项布局、selection/haptic 都发生，但 Launcher 仍因同一错误遮挡状态不可见。因此“小窗在全屏下层”和“能震动但 fan 看不见”是同一视觉门断点，不是手势未识别，也不是已证明的跨 Scene compositor 失败。
+- **证据保留与清理**：最小关键片段 `/private/tmp/meiflow-evidence-b003-08836-20260814.3a96yi/b003-182340-182410-key.txt`，`68971` bytes，SHA-256 `1bf95a78ef07985ef16873129eb3d7078c944a6027e57ccb210fc9b66f13b009`；同目录保留 manifest。原始 `163469815` bytes relay 的 SHA-256 为 `f37e490f07ee4215e61f99161af7921d9165db86985a93e0d64105026fe4722c`，核对后已删除；重复宽时间窗和宽筛选也已删除。
+- **`0.8.8-37` 实现边界**：稳定 shell base=`25.01`，startup=`25.02`，Mounted/Edge=`25.03`，可见 fan/More/orb=`25.05`（若实测 Dock 临时高于 25，则 Launcher 取 `dock+0.01`）；透明 Launcher baseline 仍低一档且不抢 key。AppSwitcher 视觉遮挡必须同时满足 `authorityResolved && authorityActive && exactApplicationKeyVisualEvidence`；普通 application/home transition 的 retained key window 必须忽略。实际 AppSwitcher 遮挡时底角手势直接拒绝，不能再只产生隐藏震动。
+- **禁止扩大**：不创建第二 Scene、不改变 owner/provider、Registry、SurfaceLease、host surface、B-001 snapshot、B-005/B-006 Dock 或微信导航。不能把数值层级当作 Scene/surface 成功证据；本改动只处理已经确认存在且 reveal 成功的 SpringBoard 窗口视觉顺序。
+- **离线/构建结果**：相关 pure policy、source guard、完整本地测试与 `git diff --check` 已通过。候选包 `packages/com.xcode.meiflow_0.8.8-37_iphoneos-arm64e.deb`，Version=`0.8.8-37`、Architecture=`iphoneos-arm64e`、`547142` bytes、SHA-256 `06407273705d04c9fbfebb031f8c7a62d2f08f771a0b98088cd345af177facdf`、payload UUID=`77719EE7-BAFE-3CB7-A890-A25B853E43E4`；包内含 37 的 semantic+key 路由字符串。当前未上传、未安装；这些结果只证明合同被编码和打包，不等于真机通过。
+- **最小实机验收**：①全屏 B 中底角展开 fan，五项可见可选；②从 fan 打开 A 小窗，轻量小窗位于 B 全屏之上并可交互；③切 Mini、挂载各一次，仍在全屏之上；④进入真正 AppSwitcher，小窗/fan/Dock 视觉与输入一起隐藏，退出后恢复；⑤通知中心、控制中心各一次确认仍遮挡。记录精确开始/结束时间即可。
 
 ### D0.8 B-002 authority 取证结果与修复准入（0.8.8-2）
 

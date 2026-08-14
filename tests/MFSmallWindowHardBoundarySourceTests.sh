@@ -417,13 +417,14 @@ assert_method_sequence "$MF_SERVICE_SOURCE" \
     "handleSwitcherWindowVisibilityNotification:" \
     "BOOL exactApplicationKeyVisualEvidence" \
     "window.isKeyWindow" \
-    "@\"switcher-window-exact-application-key-visual-evidence\"" \
+    "MFSmallWindowSwitcherVisualOcclusionAllowed(" \
+    "@\"switcher-window-semantic-app-switcher-and-application-key\"" \
     "reconcileSwitcherVisualOcclusionForReason:visualReason" \
-    "Only the exact application-key SBMainSwitcherWindow may suppress MeiFlow visuals without publishing semantic authority"
+    "Only semantic AppSwitcher plus the exact application-key window may suppress MeiFlow visuals"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "handleSwitcherWindowVisibilityNotification:" \
-    "BOOL occluded = exactApplicationKeyVisualEvidence;" \
-    "Switcher window visibility must not fall back to intermittent description authority for visual suppression"
+    "resolved, semanticActive, exactApplicationKeyVisualEvidence" \
+    "Ordinary App transitions must not be hidden by a retained application-key Switcher window"
 assert_method_sequence "$MF_SERVICE_SOURCE" \
     "handleSwitcherWindowVisibilityNotification:" \
     "MFSystemAppSwitcherObserveSwitcherWindowHidden();" \
@@ -441,8 +442,15 @@ assert_method_contains "$MF_SERVICE_SOURCE" \
     "Service visual suppression must consume the same authoritative state as the Environment gesture gate"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "handleSystemAppSwitcherStateDidChangeNotification:" \
-    "BOOL occluded = exactApplicationKeyVisualEvidence;" \
-    "A semantic state callback must not clear visual suppression while the exact Switcher window remains application key"
+    "MFSmallWindowSwitcherVisualOcclusionAllowed(" \
+    "A semantic state callback must require authority and exact key-window evidence together"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+    "return 25.01;" \
+    "Persistent MeiFlow shells must share the verified above-FloatingDock tier"
+assert_method_contains "$MF_LAUNCHER_SOURCE" \
+    "ensureGlobalGestureRecognizersInstalled" \
+    "self.systemSwitcherVisuallyOccluded" \
+    "A real AppSwitcher visual gate must reject corner gesture ownership instead of producing hidden haptics"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "reconcileSwitcherVisualOcclusionForReason:" \
     "setSystemSwitcherVisuallyOccluded:occluded" \

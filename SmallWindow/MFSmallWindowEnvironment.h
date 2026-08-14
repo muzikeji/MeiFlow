@@ -116,10 +116,10 @@ NS_INLINE BOOL MFSmallWindowClassifySystemOverlayOcclusion(
 // A retained/visible SBMainSwitcherWindow is not semantic evidence that
 // AppSwitcher is active: SpringBoard keeps that window alive during ordinary
 // App launches. Only an exact MainTransition Prepare target updates this
-// semantic authority. Service may independently use the exact window's
-// application-key state as visual-only suppression evidence; that does not
-// enter this classifier. Unknown input preserves the prior state so a
-// malformed/private-ABI event cannot invent a transition.
+// semantic authority. Service combines that authority with the exact
+// window's application-key state before visual suppression; neither input is
+// sufficient alone. Unknown input preserves the prior state so a malformed
+// private-ABI event cannot invent a transition.
 NS_INLINE BOOL MFSystemSwitcherActiveAfterPrepare(
     BOOL currentActive,
     BOOL exactEventClass,
@@ -143,6 +143,20 @@ NS_INLINE BOOL MFSystemSwitcherActiveAfterPrepare(
         currentActive;
 }
 
+// SBMainSwitcherWindow also becomes application key during ordinary
+// Home/App and App/App workspace transitions. It may suppress MeiFlow only
+// when the exact transition authority simultaneously proves AppSwitcher is
+// the semantic destination. This prevents the B-002 visual gate from hiding
+// shells and Launcher controls behind an ordinary fullscreen App.
+NS_INLINE BOOL MFSmallWindowSwitcherVisualOcclusionAllowed(
+    BOOL authorityResolved,
+    BOOL authorityActive,
+    BOOL exactApplicationKeyVisualEvidence
+) {
+    return authorityResolved && authorityActive &&
+        exactApplicationKeyVisualEvidence;
+}
+
 FOUNDATION_EXPORT NSNotificationName const
     MFSystemAppSwitcherActiveStateDidChangeNotification;
 
@@ -157,10 +171,10 @@ FOUNDATION_EXPORT NSString *MFApplicationSceneHandlesResolutionStateName(
 );
 
 FOUNDATION_EXPORT UIWindowScene * _Nullable MFMainSpringBoardWindowScene(void);
-// Stable MeiFlow presentation windows remain above fullscreen Apps and below
-// CoverSheet, Control Center, and LockScreen system shells. AppSwitcher uses
-// an orthogonal visual-occlusion gate because its transparent regions can
-// reveal a lower-level window.
+// Stable MeiFlow presentation windows occupy a narrow tier above fullscreen
+// Apps and FloatingDock, and below CoverSheet, Control Center, and LockScreen
+// system shells. AppSwitcher uses an orthogonal visual-occlusion gate because
+// its transparent regions can reveal a lower-level window.
 FOUNDATION_EXPORT CGFloat MFSmallWindowStablePresentationBaseWindowLevel(void);
 // Cold-start artwork sits immediately above its Interactive shell during the
 // crossfade, while remaining below Mounted and system overlay windows.

@@ -125,8 +125,17 @@
 - **版本/设备**：`0.8.8-4`，iPhone16,1 / iOS 17.1.1 (21B91)，2026-08-13。
 - **直接证据**：启动时继承 owner 的子类局部 override 通过 post-check，`observerInstalled=1`；`13:45:12` 曾偶发分类并输出 `occluded=1`。但正式复现 `13:45:28` 的 AppSwitcher window 已成为 application key，系统没有调用对应 description，最终 `occluded=0`，截图中小窗仍可见。证据目录 `/private/tmp/meiflow-evidence-b002-0884.9mEwSy`。
 - **坑**：把系统日志为了格式化对象而偶发调用的 `description` 当成每次 transition 都必达的业务回调。ABI/override 安装成功只证明可以拦截该方法，不证明系统会在所需时序调用它。
-- **规则**：私有 description/builder 只能做诊断旁证；视觉生命周期必须使用每次真实 UI 状态变化都出现、能严格区分类别并有清除事件的信号。B-002 视觉门控改用精确 `SBMainSwitcherWindow` application-key/resign/hidden；该信号不得发布成手势/transition 语义 authority。
-- **状态**：`0.8.8-4` 行为失败；`0.8.8-5` 改用精确 AppSwitcher application-key/resign 的可逆视觉门控后，已在 `14:03:30–14:04:10` 通过目标设备隐藏/恢复验收。该结果不把 `description` 恢复为可靠生命周期入口。
+- **规则**：私有 description/builder 只能做诊断旁证；视觉生命周期必须使用每次真实 UI 状态变化都出现、能严格区分类别并有清除事件的信号。`SBMainSwitcherWindow` identity/key 是必要视觉证据，但 B-003 后续证明它不是充分条件；它必须与 semantic AppSwitcher active 同时成立，且不得单独发布成手势/transition 语义 authority。
+- **状态**：`0.8.8-4` 行为失败；`0.8.8-5` 的 exact application-key/resign 门在纯 AppSwitcher 样本中通过，但 `0.8.8-36` 的普通全屏 App transition 证明 key-only 合同过宽。历史通过不阻止新证据修正合同，后续由 3.14 接续。
+
+### 3.14 Retained `SBMainSwitcherWindow` 成为 key 不等于目标仍是 AppSwitcher
+
+- **版本/设备**：B-003 `0.8.8-36`，iPhone16,1 / iOS 17.1.1，`18:23:40–18:24:10`。
+- **直接证据**：`18:23:52.208` 精确 transition 目标为 `application`，authority=`resolved=1/active=0`；`18:23:52.229` retained `SBMainSwitcherWindow` 仍成为 application key，旧 key-only 门随即把 Launcher/Shell 设为 `alpha=0/input=0`，直到 `18:24:03.950` resign/hidden。`18:23:59` 底角触摸、系统手势 assertion、五项布局与震动全部发生，但 Launcher 仍不可见。关键片段 `/private/tmp/meiflow-evidence-b003-08836-20260814.3a96yi/b003-182340-182410-key.txt`，SHA-256 `1bf95a78ef07985ef16873129eb3d7078c944a6027e57ccb210fc9b66f13b009`。
+- **错误假设**：把“精确 window class + application key”当成 AppSwitcher 正向语义；或者看到全屏 App 覆盖小窗就直接归因于跨 Scene compositor/windowLevel 无效。这里 window 实际存在且代码主动把 alpha/input 清零，手势也已经成功。
+- **当前规则/护栏**：AppSwitcher 视觉门必须是 `authorityResolved && authorityActive && exactApplicationKeyVisualEvidence`。普通 `application/home-screen` transition 即使 retained switcher window 为 key，也不得隐藏 MeiFlow。真正 AppSwitcher 遮挡时，底角手势必须在 eligibility 阶段拒绝，不能只震动但隐藏 UI。
+- **层级规则**：全屏 App 与 FloatingDock 是不同层级；产品合同要求小窗与可见 fan/More 同属 Dock 之上的 MeiFlow 窄层级带。内部使用小偏移保持 fan 控件高于 shell，不把“同一层级”实现成完全相同且依赖插入顺序的数值。CoverSheet、Control Center、LockScreen 和真正 AppSwitcher 继续走独立遮挡合同。
+- **状态**：根因和方案已闭合，`0.8.8-37` 源码/离线护栏已完成，等待目标设备验收；没有修改 Scene、owner、SurfaceLease、host 或 key-window 所有权。
 
 ## 4. Barrage
 

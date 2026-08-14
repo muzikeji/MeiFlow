@@ -93,10 +93,10 @@ typedef void (^MFSmallWindowFullscreenShrinkHandler)(
     MFSmallWindowLauncherMiniAnchorSide side
 );
 
-// Launcher normally stays behind every MeiFlow shell. App-panel and landscape
-// controls use the shared temporary tier. The portrait fan is different: its
-// icons intentionally overlap the Dock, so it must sit just above the verified
-// FloatingDock tier while remaining far below CoverSheet/Control Center/Lock.
+// The persistent shells and visible Launcher controls share one narrow
+// MeiFlow tier above the verified FloatingDock level. Launcher baseline stays
+// below that tier because its window is transparent; visible controls receive
+// a small in-tier offset so an existing shell cannot cover their buttons.
 // Keeping this policy pure makes the z-order contract host-testable.
 typedef NS_OPTIONS(NSUInteger, MFSmallWindowLauncherWindowLevelState) {
     MFSmallWindowLauncherWindowLevelStateNone = 0,
@@ -116,10 +116,10 @@ static inline double MFSmallWindowLauncherWindowLevelOffsetForState(
     BOOL blocked = (state &
         MFSmallWindowLauncherWindowLevelStateInteractionBlocked) != 0;
     BOOL interactionVisible = (state & interactiveStates) != 0;
-    // Relative topology: baseline -1.0 < Interactive 0.0 < startup 0.01 <
-    // Mounted 0.02 < temporary launcher interaction 0.04. While AppSwitcher
-    // is visible, the shared base is derived from its live UIWindow level so
-    // even the temporary launcher tier remains strictly below that window.
+    // Relative topology inside the shared above-Dock tier: transparent
+    // baseline -1.0 < Interactive 0.0 < startup 0.01 < Mounted 0.02 < visible
+    // Launcher interaction 0.04. AppSwitcher is handled by an orthogonal
+    // semantic alpha/input gate rather than numeric ordering.
     return !blocked && interactionVisible ? 0.04 : -1.0;
 }
 

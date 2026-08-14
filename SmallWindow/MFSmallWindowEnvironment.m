@@ -23,11 +23,12 @@ static NSString *MFSystemAppSwitcherTransitionIdentifier = @"";
 static NSString *MFSystemAppSwitcherTargetMode = @"";
 
 CGFloat MFSmallWindowStablePresentationBaseWindowLevel(void) {
-    // This steady-state level is verified for fullscreen Apps, CoverSheet,
-    // Control Center, and LockScreen. AppSwitcher is intentionally not solved
-    // by numeric ordering: its transparent regions expose lower windows, so
-    // Service applies a reversible visual gate while it is visible.
-    return 4.90;
+    // The target display contract places fullscreen App content at level 1
+    // and the floating Dock at level 25. Keep every persistent MeiFlow shell
+    // in one narrow tier immediately above that Dock. CoverSheet, Control
+    // Center and LockScreen remain protected by the system-overlay gate;
+    // AppSwitcher remains protected by its semantic visual gate.
+    return 25.01;
 }
 
 CGFloat MFSmallWindowStartupRepresentationWindowLevel(void) {

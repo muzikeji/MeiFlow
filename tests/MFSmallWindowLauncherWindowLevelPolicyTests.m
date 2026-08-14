@@ -21,7 +21,7 @@ static void MFAssertLevel(
     double expected
 ) {
     double actual = MFSmallWindowLauncherWindowLevelForState(
-        state, 4.90, dockAvailable, dockLevel
+        state, 25.01, dockAvailable, dockLevel
     );
     assert(fabs(actual - expected) < 0.0001);
 }
@@ -59,39 +59,39 @@ int main(void) {
         );
 
         MFAssertLevel(MFSmallWindowLauncherWindowLevelStateNone,
-                      NO, 0.0, 3.90);
+                      NO, 0.0, 24.01);
         MFAssertLevel(MFSmallWindowLauncherWindowLevelStatePortraitFan,
-                      NO, 0.0, 25.01);
+                      NO, 0.0, 25.05);
         MFAssertLevel(MFSmallWindowLauncherWindowLevelStatePortraitFan,
-                      YES, 25.0, 25.01);
+                      YES, 25.0, 25.05);
         MFAssertLevel(MFSmallWindowLauncherWindowLevelStatePortraitFan,
                       YES, 28.0, 28.01);
         MFAssertLevel(MFSmallWindowLauncherWindowLevelStateAppPanel,
-                      YES, 25.0, 4.94);
+                      YES, 25.0, 25.05);
         MFAssertLevel(MFSmallWindowLauncherWindowLevelStateLandscapePanda,
-                      YES, 25.0, 4.94);
+                      YES, 25.0, 25.05);
         MFAssertLevel(
             MFSmallWindowLauncherWindowLevelStatePortraitFan |
                 MFSmallWindowLauncherWindowLevelStateInteractionBlocked,
-            YES, 25.0, 3.90
+            YES, 25.0, 24.01
         );
         assert(MFSmallWindowLauncherWindowLevelForState(
             MFSmallWindowLauncherWindowLevelStatePortraitFan,
-            4.90, YES, 25.0) < 1050.0);
+            25.01, YES, 25.0) < 1050.0);
 
         double elevated = MFSmallWindowLauncherWindowLevelOffsetForState(
             MFSmallWindowLauncherWindowLevelStateAppPanel
         );
         assert(elevated > 0.02); // Above Mounted/Edge.
         assert(elevated > 0.01); // Above the short-lived startup cover.
-        double stableBase = 4.90;
-        assert(fabs(stableBase - 4.90) < 0.0001);
-        assert(stableBase > 1.0); // Above verified fullscreen App.
+        double stableBase = 25.01;
+        assert(fabs(stableBase - 25.01) < 0.0001);
+        assert(stableBase > 25.0); // Above fullscreen App and FloatingDock.
         // AppSwitcher is transparent in places. Its exact window level is
         // still useful input-occlusion evidence, but visual correctness is a
         // reversible alpha/input gate rather than another numeric base.
 
-        assert(MFSmallWindowClassifySystemOverlayOcclusion(
+        assert(!MFSmallWindowClassifySystemOverlayOcclusion(
             YES, NO, 1.0, 5.0, stableBase));
         assert(MFSmallWindowClassifySystemOverlayOcclusion(
             YES, NO, 1.0, 1050.0, stableBase));
@@ -102,9 +102,18 @@ int main(void) {
         assert(!MFSmallWindowClassifySystemOverlayOcclusion(
             YES, NO, 0.0, 1050.0, stableBase));
         assert(!MFSmallWindowClassifySystemOverlayOcclusion(
-            YES, NO, 1.0, 4.89, stableBase));
+            YES, NO, 1.0, 25.0, stableBase));
         assert(!MFSmallWindowClassifySystemOverlayOcclusion(
             NO, NO, 1.0, 1080.0, stableBase));
+
+        assert(MFSmallWindowSwitcherVisualOcclusionAllowed(
+            YES, YES, YES));
+        assert(!MFSmallWindowSwitcherVisualOcclusionAllowed(
+            YES, NO, YES));
+        assert(!MFSmallWindowSwitcherVisualOcclusionAllowed(
+            NO, YES, YES));
+        assert(!MFSmallWindowSwitcherVisualOcclusionAllowed(
+            YES, YES, NO));
 
         BOOL classified = NO;
         assert(MFSystemSwitcherActiveAfterPrepare(

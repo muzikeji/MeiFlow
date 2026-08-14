@@ -2398,11 +2398,11 @@ static void MFSmallWindowServiceLockStateCallback(
         !self.visibleSwitcherWindow.hidden &&
         self.visibleSwitcherWindow.alpha > 0.01 &&
         self.visibleSwitcherWindow.isKeyWindow;
-    // Semantic transition state remains available to gesture policy, but the
-    // visual gate is driven only by the exact window's live key state. This
-    // prevents an intermittently formatted description from hiding or
-    // restoring overlays at the wrong time.
-    BOOL occluded = exactApplicationKeyVisualEvidence;
+    // Window identity/key state is necessary but not sufficient: the same
+    // retained SBMainSwitcherWindow becomes key during ordinary App launches.
+    // Only a classified AppSwitcher destination may arm the visual gate.
+    BOOL occluded = MFSmallWindowSwitcherVisualOcclusionAllowed(
+        resolved, semanticActive, exactApplicationKeyVisualEvidence);
     self.switcherVisualOcclusionActive = occluded;
     CGFloat level = self.visibleSwitcherWindow == nil ? -1.0 :
         self.visibleSwitcherWindow.windowLevel;
@@ -2453,11 +2453,14 @@ static void MFSmallWindowServiceLockStateCallback(
         (void)semanticActive;
         BOOL exactApplicationKeyVisualEvidence =
             window.isKeyWindow && !window.hidden && window.alpha > 0.01;
-        BOOL occluded = exactApplicationKeyVisualEvidence;
+        BOOL occluded = MFSmallWindowSwitcherVisualOcclusionAllowed(
+            resolved, semanticActive, exactApplicationKeyVisualEvidence);
         self.switcherVisualOcclusionActive = occluded;
-        NSString *visualReason = exactApplicationKeyVisualEvidence ?
-            @"switcher-window-exact-application-key-visual-evidence" :
-            @"switcher-window-visible-without-application-key";
+        NSString *visualReason = occluded ?
+            @"switcher-window-semantic-app-switcher-and-application-key" :
+            (exactApplicationKeyVisualEvidence ?
+                @"switcher-window-key-non-switcher-transition-ignored" :
+                @"switcher-window-visible-without-application-key");
         [self reconcileSwitcherVisualOcclusionForReason:visualReason
                                                  occluded:occluded
                                                      level:window.windowLevel];

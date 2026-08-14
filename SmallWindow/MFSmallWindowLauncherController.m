@@ -595,7 +595,8 @@ static BOOL MFLauncherForegroundIsLandscape(
                     &systemOverlayDetails);
             self.systemOverlayOcclusionDetails =
                 systemOverlayDetails ?: @{};
-            if (systemOverlayOccluding) {
+            if (systemOverlayOccluding ||
+                self.systemSwitcherVisuallyOccluded) {
                 return NO;
             }
             MFSmallWindowLauncherOrientationDecision decision = {
@@ -634,6 +635,8 @@ static BOOL MFLauncherForegroundIsLandscape(
                 NSString *rejectGate = @"unknown";
                 if (locked) {
                     rejectGate = @"springboard-locked";
+                } else if (self.systemSwitcherVisuallyOccluded) {
+                    rejectGate = @"app-switcher-visual-occlusion";
                 } else if (overlayOccluding) {
                     rejectGate = @"system-overlay";
                 } else if (!self.orientationRouteResolved) {
