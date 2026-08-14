@@ -43,7 +43,8 @@ int main(void) {
             @"selected": @NO
         }];
         MFAssert(![MFQuickReplyTransport publishClientSnapshotItems:items
-                                                        revision:1],
+                                                        revision:1
+                                                 rebindComplete:NO],
                  @"a non-WeChat test process must not publish snapshots");
         MFAssert(![MFQuickReplyTransport startSpringBoardServer],
                  @"a non-SpringBoard test process must not own the server");

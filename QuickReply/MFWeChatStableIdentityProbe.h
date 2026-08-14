@@ -34,9 +34,11 @@ typedef NS_ENUM(NSUInteger, MFWeChatStableIdentityProbeReason) {
     MFWeChatStableIdentityProbeReasonEncodingUnavailable
 };
 
-// Diagnostic-only result. The host identifier never leaves the probe call;
-// only its device-local-keyed HMAC is exposed. This result is deliberately not
-// a registry identity, capability, persisted contact record, or IPC payload.
+// Value-only result. The host identifier never leaves the probe call; only its
+// device-local-keyed HMAC is exposed. The HMAC may be used by the WeChat
+// adapter as an opaque session handle and persistence key after this exact
+// version/ABI contract succeeds. It is never a display value, message field,
+// native pointer, or general-purpose caller identity.
 @interface MFWeChatStableIdentityProbeResult : NSObject
 
 @property (nonatomic, assign, readonly) BOOL contractMatched;
@@ -47,6 +49,8 @@ typedef NS_ENUM(NSUInteger, MFWeChatStableIdentityProbeReason) {
 @property (nonatomic, assign, readonly)
     MFWeChatStableIdentityLengthBucket lengthBucket;
 @property (nonatomic, copy, readonly, nullable)
+    // Historical property name retained for ABI/source compatibility. This
+    // value is the stable opaque session identifier, not a raw username.
     NSString *diagnosticHMACToken;
 @property (nonatomic, copy, readonly) NSString *diagnosticKeySource;
 @property (nonatomic, assign, readonly) BOOL diagnosticKeyAvailable;
@@ -56,7 +60,10 @@ typedef NS_ENUM(NSUInteger, MFWeChatStableIdentityProbeReason) {
 @end
 
 // Version-pinned, main-thread-only, read-only probe for the exact CContact
-// delivered by WeChat's returned native chat-navigation route.
+// delivered by WeChat's returned native chat-navigation route. A successful
+// result provides a keyed value suitable for adapter-local rebind; any
+// contract mismatch fails closed and must fall back to a generation-local
+// UUID.
 FOUNDATION_EXPORT MFWeChatStableIdentityProbeResult *
 MFWeChatProbeStableIdentity(id _Nullable conversationObject);
 

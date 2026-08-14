@@ -4,6 +4,8 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import <substrate.h>
+#include <float.h>
+#include <stdatomic.h>
 
 static NSString *MFTaskObjectToken(id object) {
     return object == nil ? @"" :
@@ -51,6 +53,29 @@ static Method MFTaskExactInstanceMethod(Class candidate,
     return match;
 }
 
+// Resolve the class that actually owns an inherited implementation. Hooking
+// that owner would affect sibling classes, so callers may only use this as
+// evidence for a subclass-local override on the requested candidate.
+static Class MFTaskInstanceMethodOwner(Class candidate,
+                                       NSString *selectorName,
+                                       Method *resolvedMethod) {
+    if (resolvedMethod != NULL) {
+        *resolvedMethod = NULL;
+    }
+    for (Class current = candidate;
+         current != Nil;
+         current = class_getSuperclass(current)) {
+        Method exactMethod = MFTaskExactInstanceMethod(current, selectorName);
+        if (exactMethod != NULL) {
+            if (resolvedMethod != NULL) {
+                *resolvedMethod = exactMethod;
+            }
+            return current;
+        }
+    }
+    return Nil;
+}
+
 static Method MFTaskClassMethod(Class candidate, NSString *selectorName) {
     return candidate == Nil ? NULL : class_getClassMethod(
         candidate, NSSelectorFromString(selectorName));
@@ -59,6 +84,48 @@ static Method MFTaskClassMethod(Class candidate, NSString *selectorName) {
 static NSString *MFTaskMethodTypes(Method method) {
     const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
     return types == NULL ? @"" : [NSString stringWithUTF8String:types];
+}
+
+static NSArray<NSDictionary<NSString *, id> *> *
+MFTaskDescriptionMethodInventory(Class candidate) {
+    if (candidate == Nil) {
+        return @[];
+    }
+    NSMutableArray<NSDictionary<NSString *, id> *> *items =
+        [NSMutableArray array];
+    for (Class current = candidate;
+         current != Nil && items.count < 24;
+         current = class_getSuperclass(current)) {
+        unsigned int count = 0;
+        Method *methods = class_copyMethodList(current, &count);
+        for (unsigned int index = 0;
+             index < count && items.count < 24;
+             index += 1) {
+            SEL selector = method_getName(methods[index]);
+            const char *selectorName = selector == NULL ? NULL :
+                sel_getName(selector);
+            NSString *name = selectorName == NULL ? @"" :
+                [NSString stringWithUTF8String:selectorName];
+            if ([name rangeOfString:@"description"
+                            options:NSCaseInsensitiveSearch].location ==
+                    NSNotFound) {
+                continue;
+            }
+            [items addObject:@{
+                @"ownerClass": NSStringFromClass(current) ?: @"",
+                @"selector": name,
+                @"types": MFTaskMethodTypes(methods[index]),
+                @"implementationAvailable":
+                    @(method_getImplementation(methods[index]) != NULL),
+                @"directOnTarget": @(current == candidate)
+            }];
+        }
+        free(methods);
+        if (current == NSObject.class) {
+            break;
+        }
+    }
+    return [items copy];
 }
 
 static BOOL MFTaskObjectGetterMethod(Method method) {
@@ -125,17 +192,54 @@ static NSString *MFTaskSceneIdentifier(id candidate) {
 @interface MFSmallWindowTaskBridge ()
 
 @property (nonatomic, strong) NSHashTable *protectedObjects;
+@property (nonatomic, strong) NSHashTable *protectedSessions;
 @property (nonatomic, strong) NSMutableSet<NSString *> *protectedSceneIdentifiers;
 @property (nonatomic, assign) BOOL hooksInstalled;
+@property (nonatomic, assign) BOOL stableLifecycleHooksInstalled;
+// Hook installation is main-thread serialized.  The aggregate flag above is
+// diagnostic only; it must not prevent a late-loaded private selector from
+// being checked independently.
+@property (nonatomic, assign) BOOL switcherHookInstalled;
+@property (nonatomic, assign) BOOL switcherHookMSHookCalled;
+@property (nonatomic, assign) BOOL switcherHookClassAddMethodCalled;
+@property (nonatomic, assign) BOOL switcherHookQuarantined;
+@property (nonatomic, assign) BOOL switcherHookABIRejected;
+@property (nonatomic, assign) BOOL switcherHookRetryScheduled;
+@property (nonatomic, assign) BOOL switcherHookRetryExhausted;
+@property (nonatomic, assign) NSUInteger switcherHookAttemptCount;
+@property (nonatomic, assign) NSUInteger switcherHookStartupAttemptCount;
+@property (nonatomic, assign) NSUInteger switcherHookEventProbeCount;
+@property (nonatomic, assign) BOOL switcherHookStartupRetryExhausted;
+@property (nonatomic, assign) NSTimeInterval switcherHookLastEventProbeTime;
+@property (nonatomic, copy) NSString *switcherHookLastFailureReason;
+@property (nonatomic, assign) BOOL workspacePrepareHookInstalled;
+@property (nonatomic, assign) BOOL workspaceCompletionHookInstalled;
+@property (nonatomic, assign) BOOL sceneDeactivationHookInstalled;
+@property (nonatomic, assign) BOOL frontDisplayHookInstalled;
+@property (nonatomic, assign) BOOL sceneDidDestroyHookInstalled;
 @property (nonatomic, copy) NSDictionary<NSString *, id> *hookContracts;
 @property (nonatomic, copy) NSDictionary<NSString *, id> *lastSwitcherSync;
+@property (nonatomic, copy) NSDictionary<NSString *, id> *lastProtectedSnapshotRefresh;
+@property (nonatomic, assign) NSUInteger protectedSnapshotRefreshGeneration;
+@property (nonatomic, assign) NSTimeInterval protectedSnapshotRefreshTime;
+@property (nonatomic, assign) BOOL protectedSnapshotRefreshInProgress;
 @property (nonatomic, copy) NSDictionary<NSString *, id> *lastLifecycleObservation;
 @property (nonatomic, assign) NSUInteger prunedObjectCount;
 @property (nonatomic, assign) NSUInteger clearedDeactivationCount;
 @property (nonatomic, assign) NSUInteger frontDisplayChangeCount;
 @property (nonatomic, assign) NSUInteger destroyedSceneCount;
 
+- (void)installStableLifecycleHooks;
+- (void)attemptSwitcherDescriptionHookForTrigger:(NSString *)trigger;
+- (void)scheduleSwitcherHookRetryWithTrigger:(NSString *)trigger
+                                       reason:(NSString *)reason;
+- (void)updateSwitcherHookContract:(NSDictionary<NSString *, id> *)contract;
+- (NSString *)switcherHookStateName;
+
 @end
+
+static NSUInteger const MFTaskSwitcherHookStartupMaximumAttempts = 6;
+static NSUInteger const MFTaskSwitcherHookEventMaximumAttempts = 6;
 
 static __weak MFSmallWindowTaskBridge *MFTaskBridgeInstance;
 
@@ -243,6 +347,13 @@ static void MFTaskPruneWorkspaceTransaction(id transaction, NSString *stage) {
 
 static void (*MFTaskOriginalPrepare)(id, SEL);
 static void MFTaskPrepare(id self, SEL selector) {
+    // This is only a late-class probe.  It does not publish AppSwitcher state
+    // and it does not infer authority from a workspace transaction.
+    if (NSClassFromString(@"SBTransitionSwitcherModifierEvent") != Nil) {
+        [MFTaskBridgeInstance
+            ensureSwitcherDescriptionHookForTrigger:
+                @"workspace-prepare-class-available"];
+    }
     MFTaskPruneWorkspaceTransaction(self, @"prepare-before");
     MFTaskOriginalPrepare(self, selector);
     MFTaskPruneWorkspaceTransaction(self, @"prepare-after");
@@ -344,12 +455,18 @@ static void MFTaskDidDestroyScene(id self, SEL selector, id scene) {
     MFTaskDeliverDestroyedSceneObservation(self, scene);
 }
 
-static id (*MFTaskOriginalSwitcherEventDescription)(id, SEL);
+static _Atomic(IMP) MFTaskOriginalSwitcherEventDescription = NULL;
 static __thread BOOL MFTaskObservingSwitcherEventDescription = NO;
 
 static id MFTaskSwitcherEventDescription(id self, SEL selector) {
-    id description = MFTaskOriginalSwitcherEventDescription == NULL ? nil :
-        MFTaskOriginalSwitcherEventDescription(self, selector);
+    IMP originalIMP = atomic_load_explicit(
+        &MFTaskOriginalSwitcherEventDescription,
+        memory_order_acquire
+    );
+    id (*originalDescription)(id, SEL) =
+        (id (*)(id, SEL))originalIMP;
+    id description = originalDescription == NULL ? nil :
+        originalDescription(self, selector);
     if (MFTaskObservingSwitcherEventDescription ||
         ![description isKindOfClass:NSString.class]) {
         return description;
@@ -539,23 +656,49 @@ static NSDictionary<NSString *, id> *MFTaskPersistSuspendSnapshot(
     BOOL handleSaveSuspendSafe =
         MFTaskOneObjectVoidMethod(handleSaveSuspendMethod);
     NSString *route = @"unavailable";
-    NSString *exceptionName = @"";
+    NSString *foregroundExceptionName = @"";
+    NSString *contextExceptionName = @"";
+    NSString *contextSaveExceptionName = @"";
+    NSString *snapshotExceptionName = @"";
+    NSString *applicationSuspendSaveExceptionName = @"";
+    NSString *handleSuspendSaveExceptionName = @"";
+    BOOL foregroundFlagWritten = NO;
+    BOOL contextSaveAttempted = NO;
+    BOOL contextSaveSucceeded = NO;
+    BOOL applicationSuspendSaveAttempted = NO;
+    BOOL applicationSuspendSaveSucceeded = NO;
+    BOOL handleSuspendSaveAttempted = NO;
+    BOOL handleSuspendSaveSucceeded = NO;
     id context = nil;
     id snapshot = nil;
-    @try {
-        if (foregroundSafe) {
+
+    // Each private call is an independent, ABI-gated evidence boundary. A
+    // rejected context-save call must not suppress newSnapshot or either
+    // suspend-save fallback.
+    if (foregroundSafe) {
+        @try {
             void (*sendBool)(id, SEL, BOOL) = (void *)objc_msgSend;
             sendBool(sceneHandle,
                      NSSelectorFromString(
                          @"setHasMainSceneBeenForegroundAtLeastOnce:"),
                      YES);
+            foregroundFlagWritten = YES;
+        } @catch (NSException *exception) {
+            foregroundExceptionName = exception.name ?: @"";
         }
-        if (contextSafe) {
+    }
+    if (contextSafe) {
+        @try {
             id (*sendObject)(id, SEL) = (void *)objc_msgSend;
             context = sendObject(scenePresenter,
                                  NSSelectorFromString(@"newSnapshotContext"));
+        } @catch (NSException *exception) {
+            contextExceptionName = exception.name ?: @"";
         }
-        if (saveSafe && sceneHandle != nil && context != nil) {
+    }
+    if (saveSafe && sceneHandle != nil && context != nil) {
+        contextSaveAttempted = YES;
+        @try {
             void (*sendSave)(id, SEL, id, id, id) = (void *)objc_msgSend;
             sendSave(application,
                      NSSelectorFromString(
@@ -563,34 +706,75 @@ static NSDictionary<NSString *, id> *MFTaskPersistSuspendSnapshot(
                      sceneHandle,
                      context,
                      nil);
+            contextSaveSucceeded = YES;
+        } @catch (NSException *exception) {
+            contextSaveExceptionName = exception.name ?: @"";
         }
-        if (snapshotSafe) {
+    }
+    if (snapshotSafe) {
+        @try {
             id (*sendObject)(id, SEL) = (void *)objc_msgSend;
             snapshot = sendObject(scenePresenter,
                                   NSSelectorFromString(@"newSnapshot"));
+        } @catch (NSException *exception) {
+            snapshotExceptionName = exception.name ?: @"";
         }
-        if (snapshot != nil && saveSuspendSafe && sceneHandle != nil) {
+    }
+    if (snapshot != nil && saveSuspendSafe && sceneHandle != nil) {
+        applicationSuspendSaveAttempted = YES;
+        @try {
             void (*sendTwoObjects)(id, SEL, id, id) = (void *)objc_msgSend;
             sendTwoObjects(application,
                            NSSelectorFromString(
                                @"saveSuspendSnapshot:forSceneHandle:"),
                            snapshot,
                            sceneHandle);
-            route = @"SBApplication-saveSuspendSnapshot-forSceneHandle";
-        } else if (snapshot != nil && handleSaveSuspendSafe) {
+            applicationSuspendSaveSucceeded = YES;
+        } @catch (NSException *exception) {
+            applicationSuspendSaveExceptionName = exception.name ?: @"";
+        }
+    }
+    if (snapshot != nil && !applicationSuspendSaveSucceeded &&
+        handleSaveSuspendSafe) {
+        handleSuspendSaveAttempted = YES;
+        @try {
             void (*sendObjectVoid)(id, SEL, id) = (void *)objc_msgSend;
             sendObjectVoid(sceneHandle,
                            NSSelectorFromString(@"saveSuspendSnapshot:"),
                            snapshot);
-            route = @"sceneHandle-saveSuspendSnapshot";
-        } else if (saveSafe && context != nil) {
-            route = @"saveSnapshot-context-only";
-        } else if (foregroundSafe) {
-            route = @"foreground-flag-only";
+            handleSuspendSaveSucceeded = YES;
+        } @catch (NSException *exception) {
+            handleSuspendSaveExceptionName = exception.name ?: @"";
         }
-    } @catch (NSException *exception) {
-        route = @"exception";
-        exceptionName = exception.name ?: @"";
+    }
+
+    if (applicationSuspendSaveSucceeded) {
+        route = @"SBApplication-saveSuspendSnapshot-forSceneHandle";
+    } else if (handleSuspendSaveSucceeded) {
+        route = @"sceneHandle-saveSuspendSnapshot";
+    } else if (contextSaveSucceeded) {
+        route = @"saveSnapshot-context-only";
+    } else if (snapshot != nil) {
+        route = @"snapshot-created-no-save-route";
+    } else if (context != nil) {
+        route = @"context-created-no-save-route";
+    } else if (foregroundFlagWritten) {
+        route = @"foreground-flag-only";
+    }
+    NSArray<NSString *> *exceptionNames = @[
+        foregroundExceptionName,
+        contextExceptionName,
+        contextSaveExceptionName,
+        snapshotExceptionName,
+        applicationSuspendSaveExceptionName,
+        handleSuspendSaveExceptionName
+    ];
+    NSString *exceptionName = @"";
+    for (NSString *candidate in exceptionNames) {
+        if (candidate.length > 0) {
+            exceptionName = candidate;
+            break;
+        }
     }
     return @{
         @"route": route,
@@ -606,9 +790,26 @@ static NSDictionary<NSString *, id> *MFTaskPersistSuspendSnapshot(
         @"saveSuspendMethodTypes": MFTaskMethodTypes(saveSuspendMethod),
         @"handleSaveSuspendMethodTypes":
             MFTaskMethodTypes(handleSaveSuspendMethod),
-        @"foregroundFlagWritten": @(foregroundSafe),
+        @"foregroundFlagWritten": @(foregroundFlagWritten),
         @"contextCreated": @(context != nil),
-        @"snapshotCreated": @(snapshot != nil)
+        @"snapshotCreated": @(snapshot != nil),
+        @"contextSaveAttempted": @(contextSaveAttempted),
+        @"contextSaveSucceeded": @(contextSaveSucceeded),
+        @"applicationSuspendSaveAttempted":
+            @(applicationSuspendSaveAttempted),
+        @"applicationSuspendSaveSucceeded":
+            @(applicationSuspendSaveSucceeded),
+        @"handleSuspendSaveAttempted": @(handleSuspendSaveAttempted),
+        @"handleSuspendSaveSucceeded": @(handleSuspendSaveSucceeded),
+        @"foregroundExceptionName": foregroundExceptionName,
+        @"contextExceptionName": contextExceptionName,
+        @"contextSaveExceptionName": contextSaveExceptionName,
+        @"snapshotExceptionName": snapshotExceptionName,
+        @"applicationSuspendSaveExceptionName":
+            applicationSuspendSaveExceptionName,
+        @"handleSuspendSaveExceptionName":
+            handleSuspendSaveExceptionName,
+        @"exceptionIsolationEnabled": @YES
     };
 }
 
@@ -669,9 +870,13 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
         bridge.protectedObjects = [NSHashTable hashTableWithOptions:
             NSPointerFunctionsObjectPointerPersonality |
             NSPointerFunctionsWeakMemory];
+        bridge.protectedSessions = [NSHashTable hashTableWithOptions:
+            NSPointerFunctionsObjectPointerPersonality |
+            NSPointerFunctionsWeakMemory];
         bridge.protectedSceneIdentifiers = [NSMutableSet set];
         bridge.hookContracts = @{};
         bridge.lastSwitcherSync = @{};
+        bridge.lastProtectedSnapshotRefresh = @{};
         bridge.lastLifecycleObservation = @{};
         MFTaskBridgeInstance = bridge;
     });
@@ -679,44 +884,30 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
 }
 
 - (void)installLifecycleHooks {
-    if (self.hooksInstalled) {
+    if (![NSThread isMainThread]) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf installLifecycleHooks];
+        });
         return;
     }
-    NSMutableDictionary *contracts = [NSMutableDictionary dictionary];
-    Class switcherEventClass = NSClassFromString(
-        @"SBTransitionSwitcherModifierEvent");
-    Method switcherDescription = MFTaskExactInstanceMethod(
-        switcherEventClass, @"description");
-    NSString *switcherDescriptionTypes =
-        MFTaskMethodTypes(switcherDescription);
-    BOOL switcherDescriptionSafe = switcherDescription != NULL &&
-        method_getNumberOfArguments(switcherDescription) == 2 &&
-        [switcherDescriptionTypes isEqualToString:@"@16@0:8"];
-    contracts[@"switcherTransitionDescription"] = @{
-        @"class": @"SBTransitionSwitcherModifierEvent",
-        @"selector": @"description",
-        @"types": switcherDescriptionTypes,
-        @"expectedTypes": @"@16@0:8",
-        @"exactClassImplementation": @(switcherDescription != NULL),
-        @"installed": @(switcherDescriptionSafe),
-        @"authority":
-            @"MainTransition-Prepare-toEnvironmentMode"
-    };
-    MFSystemAppSwitcherSetTransitionObserverContract(
-        switcherDescriptionSafe,
-        switcherDescriptionTypes,
-        switcherDescriptionSafe
-            ? @"exact-description-abi-installed"
-            : @"exact-description-abi-unavailable-diagnostic"
-    );
-    if (switcherDescriptionSafe) {
-        MSHookMessageEx(
-            switcherEventClass,
-            @selector(description),
-            (IMP)MFTaskSwitcherEventDescription,
-            (IMP *)&MFTaskOriginalSwitcherEventDescription
-        );
+    [self installStableLifecycleHooks];
+    [self ensureSwitcherDescriptionHookForTrigger:@"service-start"];
+    NSLog(@"[MeiFlow] task-bridge stage=hooks-installed contracts=%@ "
+          "switcherState=%@ stableAttemptCompleted=%d",
+          self.hookContracts,
+          [self switcherHookStateName],
+          self.stableLifecycleHooksInstalled);
+}
+
+- (void)installStableLifecycleHooks {
+    NSAssert([NSThread isMainThread],
+             @"Task hook installation must run on the main thread.");
+    if (self.stableLifecycleHooksInstalled) {
+        return;
     }
+    NSMutableDictionary *contracts =
+        [self.hookContracts mutableCopy] ?: [NSMutableDictionary dictionary];
     Class transactionClass = NSClassFromString(
         @"SBSceneLayoutWorkspaceTransaction");
     Method prepare = MFTaskInstanceMethod(
@@ -737,6 +928,7 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
                         NSSelectorFromString(@"_prepareScenesForTransition"),
                         (IMP)MFTaskPrepare,
                         (IMP *)&MFTaskOriginalPrepare);
+        self.workspacePrepareHookInstalled = YES;
     }
     if (completionSafe) {
         MSHookMessageEx(
@@ -745,6 +937,7 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
             (IMP)MFTaskCompletion,
             (IMP *)&MFTaskOriginalCompletion
         );
+        self.workspaceCompletionHookInstalled = YES;
     }
 
     Class deactivationClass = NSClassFromString(
@@ -767,6 +960,7 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
             (IMP)MFTaskSetDeactivation,
             (IMP *)&MFTaskOriginalSetDeactivation
         );
+        self.sceneDeactivationHookInstalled = YES;
     }
 
     Class springBoardClass = NSClassFromString(@"SpringBoard");
@@ -786,6 +980,7 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
             (IMP)MFTaskFrontDisplayDidChange,
             (IMP *)&MFTaskOriginalFrontDisplayDidChange
         );
+        self.frontDisplayHookInstalled = YES;
     }
 
     Class sceneHandleClass = NSClassFromString(
@@ -805,13 +1000,460 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
             (IMP)MFTaskDidDestroyScene,
             (IMP *)&MFTaskOriginalDidDestroyScene
         );
+        self.sceneDidDestroyHookInstalled = YES;
     }
+    self.stableLifecycleHooksInstalled = YES;
     self.hookContracts = [contracts copy];
-    self.hooksInstalled = switcherDescriptionSafe || prepareSafe ||
-        completionSafe || deactivationSafe || frontDisplaySafe ||
-        didDestroySceneSafe;
-    NSLog(@"[MeiFlow] task-bridge stage=hooks-installed contracts=%@",
-          self.hookContracts);
+    self.hooksInstalled = self.switcherHookInstalled ||
+        self.workspacePrepareHookInstalled ||
+        self.workspaceCompletionHookInstalled ||
+        self.sceneDeactivationHookInstalled ||
+        self.frontDisplayHookInstalled ||
+        self.sceneDidDestroyHookInstalled;
+}
+
+- (NSString *)switcherHookStateName {
+    if (self.switcherHookInstalled) {
+        return @"installed";
+    }
+    if (self.switcherHookQuarantined) {
+        return @"quarantined";
+    }
+    if (self.switcherHookABIRejected) {
+        return @"abi-rejected";
+    }
+    if (self.switcherHookRetryExhausted) {
+        return @"retry-exhausted";
+    }
+    if (self.switcherHookRetryScheduled) {
+        return @"startup-retry-scheduled";
+    }
+    if (self.switcherHookStartupRetryExhausted) {
+        return @"startup-retry-exhausted-event-probe-armed";
+    }
+    return @"pending";
+}
+
+- (void)updateSwitcherHookContract:
+    (NSDictionary<NSString *, id> *)contract {
+    NSAssert([NSThread isMainThread],
+             @"Switcher hook contract must update on the main thread.");
+    NSMutableDictionary *contracts =
+        [self.hookContracts mutableCopy] ?: [NSMutableDictionary dictionary];
+    contracts[@"switcherTransitionDescription"] = contract ?: @{};
+    self.hookContracts = [contracts copy];
+    self.hooksInstalled = self.switcherHookInstalled ||
+        self.workspacePrepareHookInstalled ||
+        self.workspaceCompletionHookInstalled ||
+        self.sceneDeactivationHookInstalled ||
+        self.frontDisplayHookInstalled ||
+        self.sceneDidDestroyHookInstalled;
+}
+
+- (void)ensureSwitcherDescriptionHookForTrigger:(NSString *)trigger {
+    NSString *capturedTrigger = trigger.length > 0 ?
+        [trigger copy] : @"unspecified";
+    if (![NSThread isMainThread]) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf ensureSwitcherDescriptionHookForTrigger:capturedTrigger];
+        });
+        return;
+    }
+    if (self.switcherHookInstalled || self.switcherHookABIRejected ||
+        self.switcherHookQuarantined || self.switcherHookRetryExhausted) {
+        return;
+    }
+    BOOL startupTrigger = [capturedTrigger isEqualToString:@"service-start"] ||
+        [capturedTrigger hasPrefix:@"startup-retry-"];
+    if (startupTrigger && self.switcherHookStartupRetryExhausted) {
+        return;
+    }
+    if (!startupTrigger) {
+        NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+        if (self.switcherHookLastEventProbeTime > 0.0 &&
+            now - self.switcherHookLastEventProbeTime < 0.25) {
+            return;
+        }
+        self.switcherHookLastEventProbeTime = now;
+        if (self.switcherHookEventProbeCount >=
+                MFTaskSwitcherHookEventMaximumAttempts) {
+            self.switcherHookRetryExhausted = YES;
+            self.switcherHookLastFailureReason =
+                @"late-event-probe-budget-exhausted";
+            MFSystemAppSwitcherSetTransitionObserverContract(
+                NO, @"", @"exact-description-abi-retry-exhausted");
+            NSLog(@"[MeiFlow] task-bridge "
+                  "stage=switcher-hook-retry-exhausted "
+                  "trigger=%@ eventAttempts=%lu totalAttempts=%lu state=%@",
+                  capturedTrigger,
+                  (unsigned long)self.switcherHookEventProbeCount,
+                  (unsigned long)self.switcherHookAttemptCount,
+                  [self switcherHookStateName]);
+            return;
+        }
+    }
+    [self attemptSwitcherDescriptionHookForTrigger:capturedTrigger];
+}
+
+- (void)attemptSwitcherDescriptionHookForTrigger:(NSString *)trigger {
+    NSAssert([NSThread isMainThread],
+             @"Switcher hook attempts must run on the main thread.");
+    BOOL startupTrigger = [trigger isEqualToString:@"service-start"] ||
+        [trigger hasPrefix:@"startup-retry-"];
+    self.switcherHookAttemptCount += 1;
+    if (startupTrigger) {
+        self.switcherHookStartupAttemptCount += 1;
+    } else {
+        self.switcherHookEventProbeCount += 1;
+    }
+
+    Class eventClass = NSClassFromString(
+        @"SBTransitionSwitcherModifierEvent");
+    Method exactDescriptionMethod = MFTaskExactInstanceMethod(
+        eventClass, @"description");
+    Method resolvedDescriptionMethod = NULL;
+    Class descriptionOwner = MFTaskInstanceMethodOwner(
+        eventClass, @"description", &resolvedDescriptionMethod);
+    Method descriptionMethod = exactDescriptionMethod != NULL ?
+        exactDescriptionMethod : resolvedDescriptionMethod;
+    NSString *types = MFTaskMethodTypes(descriptionMethod);
+    unsigned int argumentCount = descriptionMethod == NULL ? 0 :
+        method_getNumberOfArguments(descriptionMethod);
+    IMP candidateIMP = descriptionMethod == NULL ? NULL :
+        method_getImplementation(descriptionMethod);
+    BOOL exactClassImplementation = exactDescriptionMethod != NULL;
+    BOOL inheritedImplementation = exactDescriptionMethod == NULL &&
+        resolvedDescriptionMethod != NULL;
+    BOOL inheritedOwnerIsNSObject = inheritedImplementation &&
+        descriptionOwner == NSObject.class;
+    NSString *descriptionOwnerName = descriptionOwner == Nil ? @"" :
+        NSStringFromClass(descriptionOwner);
+    BOOL exactABI = descriptionMethod != NULL && argumentCount == 2 &&
+        [types isEqualToString:@"@16@0:8"];
+    NSMutableDictionary<NSString *, id> *contract =
+        [@{
+            @"class": @"SBTransitionSwitcherModifierEvent",
+            @"selector": @"description",
+            @"classAvailable": @(eventClass != Nil),
+            @"types": types,
+            @"expectedTypes": @"@16@0:8",
+            @"argumentCount": @(argumentCount),
+            @"exactClassImplementation": @(exactClassImplementation),
+            @"inheritedImplementation": @(inheritedImplementation),
+            @"implementationOwnerClass": descriptionOwnerName,
+            @"inheritedOwnerIsNSObject": @(inheritedOwnerIsNSObject),
+            @"descriptionMethodInventory":
+                MFTaskDescriptionMethodInventory(eventClass),
+            @"implementationAvailable": @(candidateIMP != NULL),
+            @"installed": @NO,
+            @"authority": @"MainTransition-Prepare-toEnvironmentMode",
+            @"attempt": @(self.switcherHookAttemptCount),
+            @"startupAttempt": @(self.switcherHookStartupAttemptCount),
+            @"eventAttempt": @(self.switcherHookEventProbeCount),
+            @"startupMaximum":
+                @(MFTaskSwitcherHookStartupMaximumAttempts),
+            @"eventMaximum": @(MFTaskSwitcherHookEventMaximumAttempts),
+            @"trigger": trigger ?: @"",
+            @"mSHookCalled": @(self.switcherHookMSHookCalled),
+            @"classAddMethodCalled":
+                @(self.switcherHookClassAddMethodCalled),
+            @"state": [self switcherHookStateName]
+        } mutableCopy];
+    NSLog(@"[MeiFlow] task-bridge stage=switcher-hook-attempt "
+          "details=%@", contract);
+
+    if (descriptionMethod == NULL || candidateIMP == NULL) {
+        NSString *reason = eventClass == Nil ? @"class-unavailable" :
+            (descriptionMethod == NULL ? @"resolved-method-unavailable" :
+             @"implementation-unavailable");
+        self.switcherHookLastFailureReason = reason;
+        contract[@"failureReason"] = reason;
+        if (startupTrigger && self.switcherHookStartupAttemptCount <
+                MFTaskSwitcherHookStartupMaximumAttempts) {
+            MFSystemAppSwitcherSetTransitionObserverContract(
+                NO, types, @"exact-description-abi-unavailable-retry");
+            [self scheduleSwitcherHookRetryWithTrigger:trigger reason:reason];
+        } else if (startupTrigger) {
+            self.switcherHookStartupRetryExhausted = YES;
+            MFSystemAppSwitcherSetTransitionObserverContract(
+                NO,
+                types,
+                @"exact-description-abi-startup-retry-exhausted-"
+                 "event-probe-armed"
+            );
+            NSLog(@"[MeiFlow] task-bridge "
+                  "stage=switcher-hook-startup-retry-exhausted "
+                  "details=%@", contract);
+        } else if (self.switcherHookEventProbeCount >=
+                       MFTaskSwitcherHookEventMaximumAttempts) {
+            self.switcherHookRetryExhausted = YES;
+            MFSystemAppSwitcherSetTransitionObserverContract(
+                NO, types, @"exact-description-abi-retry-exhausted");
+            NSLog(@"[MeiFlow] task-bridge "
+                  "stage=switcher-hook-retry-exhausted details=%@",
+                  contract);
+        } else {
+            MFSystemAppSwitcherSetTransitionObserverContract(
+                NO, types, @"exact-description-abi-unavailable-event-probe");
+        }
+        contract[@"state"] = [self switcherHookStateName];
+        [self updateSwitcherHookContract:contract];
+        return;
+    }
+
+    if (inheritedOwnerIsNSObject) {
+        self.switcherHookABIRejected = YES;
+        self.switcherHookLastFailureReason =
+            @"inherited-description-owner-is-NSObject";
+        contract[@"failureReason"] = self.switcherHookLastFailureReason;
+        contract[@"state"] = [self switcherHookStateName];
+        MFSystemAppSwitcherSetTransitionObserverContract(
+            NO, types, @"description-owner-rejected-NSObject");
+        [self updateSwitcherHookContract:contract];
+        NSLog(@"[MeiFlow] task-bridge "
+              "stage=switcher-hook-owner-rejected details=%@",
+              contract);
+        return;
+    }
+
+    if (!exactABI) {
+        self.switcherHookABIRejected = YES;
+        self.switcherHookLastFailureReason = @"exact-abi-mismatch";
+        contract[@"failureReason"] = self.switcherHookLastFailureReason;
+        contract[@"state"] = [self switcherHookStateName];
+        MFSystemAppSwitcherSetTransitionObserverContract(
+            NO, types, @"exact-description-abi-rejected");
+        [self updateSwitcherHookContract:contract];
+        NSLog(@"[MeiFlow] task-bridge stage=switcher-hook-abi-rejected "
+              "details=%@", contract);
+        return;
+    }
+
+    IMP wrapperIMP = (IMP)MFTaskSwitcherEventDescription;
+    if (candidateIMP == wrapperIMP) {
+        IMP forwardingIMP = atomic_load_explicit(
+            &MFTaskOriginalSwitcherEventDescription,
+            memory_order_acquire
+        );
+        if (forwardingIMP == NULL || forwardingIMP == wrapperIMP) {
+            self.switcherHookQuarantined = YES;
+            self.switcherHookLastFailureReason =
+                @"existing-wrapper-forwarding-target-invalid";
+            contract[@"failureReason"] =
+                self.switcherHookLastFailureReason;
+            contract[@"state"] = [self switcherHookStateName];
+            MFSystemAppSwitcherSetTransitionObserverContract(
+                NO, types, @"exact-description-hook-quarantined");
+            [self updateSwitcherHookContract:contract];
+            return;
+        }
+        self.switcherHookInstalled = YES;
+        contract[@"installed"] = @YES;
+        contract[@"state"] = [self switcherHookStateName];
+        contract[@"forwardingTargetAvailable"] =
+            @(forwardingIMP != NULL && forwardingIMP != wrapperIMP);
+        MFSystemAppSwitcherSetTransitionObserverContract(
+            YES, types, @"exact-description-abi-installed-existing-wrapper");
+        [self updateSwitcherHookContract:contract];
+        return;
+    }
+
+    if (inheritedImplementation) {
+        if (self.switcherHookClassAddMethodCalled) {
+            self.switcherHookQuarantined = YES;
+            self.switcherHookLastFailureReason =
+                @"class-add-method-already-consumed-without-verified-install";
+            contract[@"failureReason"] =
+                self.switcherHookLastFailureReason;
+            contract[@"state"] = [self switcherHookStateName];
+            MFSystemAppSwitcherSetTransitionObserverContract(
+                NO, types, @"subclass-description-override-quarantined");
+            [self updateSwitcherHookContract:contract];
+            return;
+        }
+
+        // Apple runtime guarantees class_addMethod adds a subclass override
+        // when the selector is inherited. The owning superclass is never
+        // modified, and NSObject ownership was rejected above.
+        IMP wrapperIMP = (IMP)MFTaskSwitcherEventDescription;
+        atomic_store_explicit(
+            &MFTaskOriginalSwitcherEventDescription,
+            candidateIMP,
+            memory_order_release
+        );
+        self.switcherHookClassAddMethodCalled = YES;
+        BOOL methodAdded = class_addMethod(
+            eventClass,
+            @selector(description),
+            wrapperIMP,
+            method_getTypeEncoding(descriptionMethod)
+        );
+        Method postInstallMethod = MFTaskExactInstanceMethod(
+            eventClass, @"description");
+        IMP postInstallIMP = postInstallMethod == NULL ? NULL :
+            method_getImplementation(postInstallMethod);
+        IMP forwardingIMP = atomic_load_explicit(
+            &MFTaskOriginalSwitcherEventDescription,
+            memory_order_acquire
+        );
+        BOOL postInstallVerified = methodAdded &&
+            postInstallIMP == wrapperIMP && forwardingIMP != NULL &&
+            forwardingIMP != wrapperIMP;
+        contract[@"classAddMethodCalled"] = @YES;
+        contract[@"classAddMethodSucceeded"] = @(methodAdded);
+        contract[@"publicationRoute"] = @"subclass-local-override";
+        contract[@"postInstallWrapperPublished"] =
+            @(postInstallIMP == wrapperIMP);
+        contract[@"forwardingTargetAvailable"] =
+            @(forwardingIMP != NULL && forwardingIMP != wrapperIMP);
+        contract[@"postInstallVerified"] = @(postInstallVerified);
+        if (postInstallVerified) {
+            self.switcherHookInstalled = YES;
+            self.switcherHookRetryScheduled = NO;
+            self.switcherHookLastFailureReason = @"";
+            contract[@"installed"] = @YES;
+            contract[@"state"] = [self switcherHookStateName];
+            MFSystemAppSwitcherSetTransitionObserverContract(
+                YES,
+                types,
+                @"inherited-description-subclass-override-installed"
+            );
+        } else {
+            self.switcherHookQuarantined = YES;
+            self.switcherHookRetryScheduled = NO;
+            self.switcherHookLastFailureReason =
+                @"subclass-description-publication-postcheck-failed";
+            contract[@"failureReason"] =
+                self.switcherHookLastFailureReason;
+            contract[@"state"] = [self switcherHookStateName];
+            MFSystemAppSwitcherSetTransitionObserverContract(
+                NO, types, @"subclass-description-override-quarantined");
+        }
+        [self updateSwitcherHookContract:contract];
+        NSLog(@"[MeiFlow] task-bridge "
+              "stage=switcher-hook-install-finished details=%@",
+              contract);
+        return;
+    }
+
+    if (self.switcherHookMSHookCalled) {
+        self.switcherHookQuarantined = YES;
+        self.switcherHookLastFailureReason =
+            @"hook-call-already-consumed-without-verified-install";
+        contract[@"failureReason"] = self.switcherHookLastFailureReason;
+        contract[@"state"] = [self switcherHookStateName];
+        MFSystemAppSwitcherSetTransitionObserverContract(
+            NO, types, @"exact-description-hook-quarantined");
+        [self updateSwitcherHookContract:contract];
+        return;
+    }
+
+    // Seed a safe forwarding target before publishing the replacement.  A
+    // returned Substrate original supersedes it after the one allowed call.
+    atomic_store_explicit(
+        &MFTaskOriginalSwitcherEventDescription,
+        candidateIMP,
+        memory_order_release
+    );
+    self.switcherHookMSHookCalled = YES;
+    IMP returnedOriginal = NULL;
+    MSHookMessageEx(
+        eventClass,
+        @selector(description),
+        wrapperIMP,
+        &returnedOriginal
+    );
+    if (returnedOriginal != NULL && returnedOriginal != wrapperIMP) {
+        atomic_store_explicit(
+            &MFTaskOriginalSwitcherEventDescription,
+            returnedOriginal,
+            memory_order_release
+        );
+    }
+    Method postInstallMethod = MFTaskExactInstanceMethod(
+        eventClass, @"description");
+    IMP postInstallIMP = postInstallMethod == NULL ? NULL :
+        method_getImplementation(postInstallMethod);
+    IMP forwardingIMP = atomic_load_explicit(
+        &MFTaskOriginalSwitcherEventDescription,
+        memory_order_acquire
+    );
+    BOOL postInstallVerified = returnedOriginal != NULL &&
+        returnedOriginal != wrapperIMP && postInstallIMP == wrapperIMP &&
+        forwardingIMP != NULL && forwardingIMP != wrapperIMP;
+    contract[@"mSHookCalled"] = @YES;
+    contract[@"returnedOriginalAvailable"] =
+        @(returnedOriginal != NULL && returnedOriginal != wrapperIMP);
+    contract[@"postInstallWrapperPublished"] =
+        @(postInstallIMP == wrapperIMP);
+    contract[@"forwardingTargetAvailable"] =
+        @(forwardingIMP != NULL && forwardingIMP != wrapperIMP);
+    contract[@"postInstallVerified"] = @(postInstallVerified);
+    if (postInstallVerified) {
+        self.switcherHookInstalled = YES;
+        self.switcherHookRetryScheduled = NO;
+        self.switcherHookLastFailureReason = @"";
+        contract[@"installed"] = @YES;
+        contract[@"state"] = [self switcherHookStateName];
+        MFSystemAppSwitcherSetTransitionObserverContract(
+            YES, types, @"exact-description-abi-installed");
+    } else {
+        self.switcherHookQuarantined = YES;
+        self.switcherHookRetryScheduled = NO;
+        self.switcherHookLastFailureReason =
+            @"hook-publication-postcheck-failed";
+        contract[@"failureReason"] = self.switcherHookLastFailureReason;
+        contract[@"state"] = [self switcherHookStateName];
+        MFSystemAppSwitcherSetTransitionObserverContract(
+            NO, types, @"exact-description-hook-quarantined");
+    }
+    [self updateSwitcherHookContract:contract];
+    NSLog(@"[MeiFlow] task-bridge "
+          "stage=switcher-hook-install-finished details=%@", contract);
+}
+
+- (void)scheduleSwitcherHookRetryWithTrigger:(NSString *)trigger
+                                       reason:(NSString *)reason {
+    NSAssert([NSThread isMainThread],
+             @"Switcher hook retry scheduling must run on the main thread.");
+    if (self.switcherHookRetryScheduled || self.switcherHookInstalled ||
+        self.switcherHookABIRejected || self.switcherHookQuarantined ||
+        self.switcherHookStartupRetryExhausted ||
+        self.switcherHookStartupAttemptCount >=
+            MFTaskSwitcherHookStartupMaximumAttempts) {
+        return;
+    }
+    static NSTimeInterval const delays[] = {0.25, 0.50, 1.0, 2.0, 4.0};
+    NSUInteger delayIndex = self.switcherHookStartupAttemptCount == 0 ? 0 :
+        MIN(self.switcherHookStartupAttemptCount - 1,
+            (sizeof(delays) / sizeof(delays[0])) - 1);
+    NSTimeInterval delay = delays[delayIndex];
+    NSUInteger nextAttempt = self.switcherHookStartupAttemptCount + 1;
+    NSString *nextTrigger = [NSString stringWithFormat:
+        @"startup-retry-%lu", (unsigned long)nextAttempt];
+    self.switcherHookRetryScheduled = YES;
+    NSLog(@"[MeiFlow] task-bridge "
+          "stage=switcher-hook-retry-scheduled "
+          "trigger=%@ nextTrigger=%@ delay=%.2f reason=%@ "
+          "startupAttempt=%lu startupMaximum=%lu",
+          trigger ?: @"", nextTrigger, delay, reason ?: @"",
+          (unsigned long)self.switcherHookStartupAttemptCount,
+          (unsigned long)MFTaskSwitcherHookStartupMaximumAttempts);
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(
+        dispatch_time(DISPATCH_TIME_NOW,
+                      (int64_t)(delay * (NSTimeInterval)NSEC_PER_SEC)),
+        dispatch_get_main_queue(),
+        ^{
+            __strong typeof(weakSelf) self = weakSelf;
+            if (self == nil) {
+                return;
+            }
+            self.switcherHookRetryScheduled = NO;
+            [self ensureSwitcherDescriptionHookForTrigger:nextTrigger];
+        }
+    );
 }
 
 - (void)beginProtectingSession:(id<MFHostedSceneSession>)session {
@@ -837,6 +1479,7 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
     if (identifier.length > 0) {
         [self.protectedSceneIdentifiers addObject:identifier];
     }
+    [self.protectedSessions addObject:session];
 }
 
 - (void)stopProtectingSession:(id<MFHostedSceneSession>)session {
@@ -862,6 +1505,139 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
     if (identifier.length > 0) {
         [self.protectedSceneIdentifiers removeObject:identifier];
     }
+    [self.protectedSessions removeObject:session];
+}
+
+- (NSDictionary<NSString *, id> *)refreshProtectedSessionSnapshotsForTrigger:
+        (NSString *)trigger {
+    if (![NSThread isMainThread]) {
+        __weak typeof(self) weakSelf = self;
+        NSString *copiedTrigger = [trigger copy] ?: @"off-main";
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf refreshProtectedSessionSnapshotsForTrigger:copiedTrigger];
+        });
+        return @{
+            @"trigger": copiedTrigger,
+            @"route": @"scheduled-on-main",
+            @"snapshotOnly": @YES
+        };
+    }
+
+    NSArray<id<MFHostedSceneSession>> *sessions =
+        self.protectedSessions.allObjects ?: @[];
+    if (sessions.count == 0) {
+        return @{
+            @"trigger": trigger ?: @"",
+            @"route": @"no-protected-session",
+            @"snapshotOnly": @YES
+        };
+    }
+
+    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+    NSTimeInterval elapsed = self.protectedSnapshotRefreshTime <= 0.0 ?
+        DBL_MAX : now - self.protectedSnapshotRefreshTime;
+    if (self.protectedSnapshotRefreshInProgress || elapsed < 0.25) {
+        NSDictionary<NSString *, id> *coalesced = @{
+            @"trigger": trigger ?: @"",
+            @"route": self.protectedSnapshotRefreshInProgress ?
+                @"refresh-in-progress" : @"coalesced-close-trigger",
+            @"elapsed": @(elapsed == DBL_MAX ? -1.0 : elapsed),
+            @"generation": @(self.protectedSnapshotRefreshGeneration),
+            @"protectedSessionCount": @(sessions.count),
+            @"snapshotOnly": @YES
+        };
+        NSLog(@"[MeiFlow] task-bridge stage=protected-snapshot-refresh-coalesced details=%@",
+              coalesced);
+        return coalesced;
+    }
+
+    self.protectedSnapshotRefreshTime = now;
+    self.protectedSnapshotRefreshGeneration += 1;
+    NSUInteger generation = self.protectedSnapshotRefreshGeneration;
+    self.protectedSnapshotRefreshInProgress = YES;
+    NSMutableArray<NSDictionary<NSString *, id> *> *results =
+        [NSMutableArray arrayWithCapacity:sessions.count];
+    @try {
+        for (id<MFHostedSceneSession> session in sessions) {
+            id scene = [session respondsToSelector:@selector(sceneObject)] ?
+                session.sceneObject : nil;
+            id sceneHandle =
+                [session respondsToSelector:@selector(sceneHandleObject)] ?
+                    session.sceneHandleObject : nil;
+            id scenePresenter =
+                [session respondsToSelector:@selector(scenePresenterObject)] ?
+                    session.scenePresenterObject : nil;
+            id application =
+                [session respondsToSelector:@selector(applicationObject)] ?
+                    session.applicationObject : nil;
+            NSString *sceneIdentifier =
+                [session respondsToSelector:@selector(sceneIdentifierValue)] ?
+                    session.sceneIdentifierValue :
+                    MFTaskSceneIdentifier(scene);
+            NSString *bundleIdentifier =
+                [session respondsToSelector:@selector(bundleIdentifier)] ?
+                    session.bundleIdentifier : @"";
+            NSDictionary<NSString *, id> *snapshot =
+                MFTaskPersistSuspendSnapshot(
+                    scenePresenter, sceneHandle, application);
+            [results addObject:@{
+                @"bundleIdentifier": bundleIdentifier ?: @"",
+                @"sceneIdentifier": sceneIdentifier ?: @"",
+                @"route": snapshot[@"route"] ?: @"",
+                @"exceptionName": snapshot[@"exceptionName"] ?: @"",
+                @"presenterAvailable":
+                    snapshot[@"presenterAvailable"] ?: @NO,
+                @"foregroundFlagWritten":
+                    snapshot[@"foregroundFlagWritten"] ?: @NO,
+                @"contextCreated": snapshot[@"contextCreated"] ?: @NO,
+                @"snapshotCreated": snapshot[@"snapshotCreated"] ?: @NO,
+                @"contextSaveAttempted":
+                    snapshot[@"contextSaveAttempted"] ?: @NO,
+                @"contextSaveSucceeded":
+                    snapshot[@"contextSaveSucceeded"] ?: @NO,
+                @"applicationSuspendSaveAttempted":
+                    snapshot[@"applicationSuspendSaveAttempted"] ?: @NO,
+                @"applicationSuspendSaveSucceeded":
+                    snapshot[@"applicationSuspendSaveSucceeded"] ?: @NO,
+                @"handleSuspendSaveAttempted":
+                    snapshot[@"handleSuspendSaveAttempted"] ?: @NO,
+                @"handleSuspendSaveSucceeded":
+                    snapshot[@"handleSuspendSaveSucceeded"] ?: @NO,
+                @"contextSaveExceptionName":
+                    snapshot[@"contextSaveExceptionName"] ?: @"",
+                @"snapshotExceptionName":
+                    snapshot[@"snapshotExceptionName"] ?: @"",
+                @"applicationSuspendSaveExceptionName":
+                    snapshot[@"applicationSuspendSaveExceptionName"] ?: @"",
+                @"handleSuspendSaveExceptionName":
+                    snapshot[@"handleSuspendSaveExceptionName"] ?: @"",
+                @"exceptionIsolationEnabled":
+                    snapshot[@"exceptionIsolationEnabled"] ?: @NO,
+                @"saveMethodTypes": snapshot[@"saveMethodTypes"] ?: @"",
+                @"saveSuspendMethodTypes":
+                    snapshot[@"saveSuspendMethodTypes"] ?: @"",
+                // The runtime method encoding only proves an object argument;
+                // it does not prove the private completion block's signature.
+                // Keep nil rather than guessing a callable block ABI.
+                @"completionOmittedByContract": @YES
+            }];
+        }
+    } @finally {
+        self.protectedSnapshotRefreshInProgress = NO;
+    }
+    self.lastProtectedSnapshotRefresh = @{
+        @"trigger": trigger ?: @"",
+        @"route": @"snapshot-only-refresh-attempted",
+        @"generation": @(generation),
+        @"protectedSessionCount": @(sessions.count),
+        @"snapshotOnly": @YES,
+        @"taskExistenceMutationPerformed": @NO,
+        @"switcherOrderMutationPerformed": @NO,
+        @"results": [results copy]
+    };
+    NSLog(@"[MeiFlow] task-bridge stage=protected-snapshot-refresh details=%@",
+          self.lastProtectedSnapshotRefresh);
+    return self.lastProtectedSnapshotRefresh;
 }
 
 - (NSDictionary<NSString *, id> *)persistSwitcherTaskForSession:
@@ -1328,10 +2104,33 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot {
     return @{
         @"hooksInstalled": @(self.hooksInstalled),
+        @"stableLifecycleHooksInstalled":
+            @(self.stableLifecycleHooksInstalled),
+        @"switcherHookState": [self switcherHookStateName],
+        @"switcherHookInstalled": @(self.switcherHookInstalled),
+        @"switcherHookMSHookCalled": @(self.switcherHookMSHookCalled),
+        @"switcherHookClassAddMethodCalled":
+            @(self.switcherHookClassAddMethodCalled),
+        @"switcherHookQuarantined": @(self.switcherHookQuarantined),
+        @"switcherHookABIRejected": @(self.switcherHookABIRejected),
+        @"switcherHookRetryScheduled":
+            @(self.switcherHookRetryScheduled),
+        @"switcherHookStartupRetryExhausted":
+            @(self.switcherHookStartupRetryExhausted),
+        @"switcherHookRetryExhausted":
+            @(self.switcherHookRetryExhausted),
+        @"switcherHookAttemptCount": @(self.switcherHookAttemptCount),
+        @"switcherHookStartupAttemptCount":
+            @(self.switcherHookStartupAttemptCount),
+        @"switcherHookEventProbeCount":
+            @(self.switcherHookEventProbeCount),
+        @"switcherHookLastFailureReason":
+            self.switcherHookLastFailureReason ?: @"",
         @"hookContracts": self.hookContracts ?: @{},
         @"protectedSceneIdentifiers":
             self.protectedSceneIdentifiers.allObjects ?: @[],
         @"protectedObjectCount": @(self.protectedObjects.count),
+        @"protectedSessionCount": @(self.protectedSessions.count),
         @"prunedObjectCount": @(self.prunedObjectCount),
         @"clearedDeactivationCount": @(self.clearedDeactivationCount),
         @"frontDisplayChangeCount": @(self.frontDisplayChangeCount),
@@ -1340,7 +2139,9 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
             self.lastLifecycleObservation ?: @{},
         @"currentSwitcherObservation":
             MFTaskCurrentSwitcherObservation(),
-        @"lastSwitcherSync": self.lastSwitcherSync ?: @{}
+        @"lastSwitcherSync": self.lastSwitcherSync ?: @{},
+        @"lastProtectedSnapshotRefresh":
+            self.lastProtectedSnapshotRefresh ?: @{}
     };
 }
 

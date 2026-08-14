@@ -51,8 +51,9 @@ static MFQuickReplyApplyResult *MFApply(
 static void MFTestPlatformAndKeyContracts(void) {
     MFAssert([MFConversationPlatformWeChatIdentifier
         isEqualToString:@"com.tencent.xin"], @"WeChat platform identifier");
-    MFAssert(MFQuickReplyMaximumRecordCount == 32,
-        @"candidate pool must be 32");
+    MFAssert(MFQuickReplyMaximumRecordCount ==
+            MFQuickReplySessionCountSafetyLimit,
+        @"candidate pool must follow the complete-session safety ceiling");
     MFAssert(MFQuickReplyDockVisibleSlotCount == 5,
         @"linear Dock must expose five visible slots");
     MFAssert(MFQuickReplyDockMaximumPinnedSlotCount == 1 &&
@@ -586,11 +587,13 @@ static void MFTestRevisionAndGenerationGates(void) {
 
 static void MFTestBoundsAndInvalidation(void) {
     MFInProcessConversationRegistry *minimum = MFRegistry(0);
-    MFInProcessConversationRegistry *maximum = MFRegistry(1000);
+    MFInProcessConversationRegistry *maximum =
+        MFRegistry(MFQuickReplySessionCountSafetyLimit + 1);
     MFAssert(minimum.maximumRecordCount == 1,
         @"record minimum clamps to one");
-    MFAssert(maximum.maximumRecordCount == 32,
-        @"record maximum clamps to 32");
+    MFAssert(maximum.maximumRecordCount ==
+            MFQuickReplySessionCountSafetyLimit,
+        @"record maximum clamps only at the corrupt-count safety ceiling");
 
     MFQuickReplySessionKey *key = MFKey(
         maximum.platformIdentifier, maximum.adapterIdentifier,

@@ -98,8 +98,46 @@ assert_sequence_five "$MF_TRANSPORT" \
     'MFQuickReplyWeChatVersion = @"8.0.75"' \
     'MFQuickReplyWeChatBuild = @"8.0.75.33"' \
     'MFQuickReplyWeChatProcessName = @"WeChat"' \
-    'MFQuickReplyMaximumSnapshotItemCount = 32' \
+    'MFQuickReplyMaximumSnapshotItemCount =' \
     "transport must pin the inspected host before bounded snapshot state"
+contains "$MF_TRANSPORT" 'MFQuickReplySessionCountSafetyLimit' \
+    "transport item validation must not retain the old 32-session cap"
+contains "$MF_TRANSPORT" 'MFQuickReplyAggregateAvatarByteLimit' \
+    "complete-session transport must retain an aggregate avatar byte ceiling"
+contains "$MF_TRANSPORT" '@"persistedInventoryComplete": @YES' \
+    "complete persisted inventories must be distinguishable from hello reset"
+contains "$MF_TRANSPORT" 'mappings.count == normalized.count' \
+    "nonempty complete inventory rebind must map every submitted record"
+contains "$MF_TRANSPORT" \
+    'static NSDictionary<NSString *, id> *MFQuickReplyClientSendRequestWithLimits(' \
+    "transport must distinguish request and reply wire limits"
+contains "$MF_TRANSPORT" \
+    'MFQuickReplyDecodePropertyList(' \
+    "transport replies must remain property-list decoded"
+contains "$MF_TRANSPORT" \
+    'maximumReplyBytes' \
+    "transport reply decoding must use the operation-specific limit"
+count_exactly "$MF_TRANSPORT" \
+    'MFQuickReplyClientSendRequestWithLimits(' 4 \
+    "only the helper, default wrapper and two rebind paths may use explicit reply limits"
+count_exactly "$MF_TRANSPORT" \
+    'MFQuickReplyMaximumWireBytes,' 2 \
+    "only rebind request and retry may pair the large request and reply limits"
+contains "$MF_TRANSPORT" \
+    'static CFDataRef MFQuickReplyCreateReplyWithLimit(' \
+    "server replies must distinguish control and operation-specific limits"
+count_exactly "$MF_TRANSPORT" \
+    'MFQuickReplyCreateReplyWithLimit(' 3 \
+    "only the helper, control wrapper and successful rebind response may set reply limits"
+assert_sequence_five "$MF_TRANSPORT" \
+    'event=rebind-accepted requested=%lu mapped=%lu persisted=%lu' \
+    'return MFQuickReplyCreateReplyWithLimit(' \
+    'MFQuickReplyAuthenticatedResponse(@"ok", @{' \
+    '@"mappings": [mappings copy]' \
+    'MFQuickReplyMaximumWireBytes' \
+    "successful rebind mappings must use the authenticated large reply limit"
+contains "$MF_TRANSPORT" '[(NSArray *)candidate count] == 0' \
+    "empty rebind must fail closed before it can erase the persisted inventory"
 assert_sequence_five "$MF_TRANSPORT" \
     'MFQuickReplyDictionaryHasExactlyKeys(item, @[' \
     '@"opaqueHandle", @"avatarData", @"activationCount",' \
@@ -113,11 +151,34 @@ contains "$MF_TRANSPORT" \
 contains "$MF_TRANSPORT" \
     'MFQuickReplyMaximumSnapshotAvatarBytes - totalAvatarBytes' \
     "aggregate avatar bytes must be bounded before addition"
-for forbidden in displayName userName username nickname messageContent \
-                 messageText m_nsUsrName databasePath
+contains "$MF_TRANSPORT" 'rebindComplete' \
+    "snapshot protocol must carry an explicit rebind completion marker"
+assert_sequence_five "$MF_TRANSPORT" \
+    'id rebindComplete = request[@"rebindComplete"];' \
+    'BOOL rebindCompleteValid =' \
+    'MFQuickReplyIsBoolean(rebindComplete)' \
+    'acceptedSnapshot = @{' \
+    '@"rebindComplete": rebindComplete' \
+    "server must validate and copy the rebind completion marker"
+assert_sequence_five "$MF_TRANSPORT" \
+    'acceptedSnapshot = @{' \
+    '@"rebindComplete": rebindComplete' \
+    '@"items": items' \
+    'MFQuickReplyServerLatestRevision = revision;' \
+    'MFQuickReplyServerLatestSnapshot = acceptedSnapshot;' \
+    "server must retain the validated marker in the accepted snapshot"
+assert_sequence_five "$MF_TRANSPORT" \
+    'MFQuickReplyDictionaryHasExactlyKeys(record, @[' \
+    '@"clientRecordID", @"internalUsername", @"nickname",' \
+    '@"avatarData", @"activationCount"' \
+    'MFQuickReplyServerValidateAuthenticatedEnvelope(' \
+    '@"rebind"' \
+    "identity values must exist only in the exact authenticated rebind schema"
+for forbidden in displayName userName messageContent messageText \
+                 m_nsUsrName databasePath publicAlias wechatAlias
 do
     excludes "$MF_TRANSPORT" "$forbidden" \
-        "transport schema must not contain identity or message field: $forbidden"
+        "transport must not contain public-alias or message field: $forbidden"
 done
 
 # Hello binds exact host/build + generation + client nonce and creates a server
@@ -208,20 +269,26 @@ assert_sequence_five "$MF_COORDINATOR" \
     "Coordinator must reject missing, oversized, duplicate or undecodable avatars"
 assert_sequence_five "$MF_COORDINATOR" \
     'BOOL generationChanged =' \
-    'self.pinnedHandle = nil;' \
+    'self.rebindingGeneration = YES;' \
     'self.pendingHandle = nil;' \
     'self.pendingRequestIdentifier = nil;' \
-    'self.selectedHandle = nil;' \
-    "a new client generation must clear every process-local Dock role"
-contains "$MF_COORDINATOR" 'self.latestRemoteSelectedHandle = nil;' \
-    "a new client generation must clear stale authoritative selection"
+    'self.processGeneration = generation;' \
+    "a new client generation must retain visual roles while entering rebind"
 assert_sequence_five "$MF_COORDINATOR" \
-    'NSString *remoteSelected = [self selectedHandleInItems:self.rawItems];' \
+    'BOOL incomingRebindComplete =' \
+    'BOOL hasCompletedObservationSnapshot = incomingRevision > 0 &&' \
+    'incomingRebindComplete;' \
+    'BOOL shouldApplyPersistedVisuals = incomingRevision == 0 &&' \
+    'persistedInventoryComplete;' \
+    'self.rawItems = [accepted copy];' \
+    "persisted visuals may bootstrap once while only completed rebind state enables interaction"
+assert_sequence_five "$MF_COORDINATOR" \
+    'NSString *remoteSelected = hasCompletedObservationSnapshot' \
     'self.latestRemoteSelectedHandle = remoteSelected;' \
     'if (self.pendingHandle.length == 0)' \
     'self.selectedHandle = remoteSelected;' \
     '[self publishPresentationAnimated:' \
-    "every snapshot must retain latest remote selection while pending freezes only the ring"
+    "completed-observation snapshots update selection while a rebind snapshot freezes the ring"
 assert_sequence_five "$MF_COORDINATOR" \
     'self.pendingHandle.length > 0 ||' \
     '[handle isEqualToString:self.selectedHandle]' \
@@ -295,9 +362,9 @@ do
         "avatar provider must not read identity, database or messages: $forbidden"
 done
 
-# Existing-surface activation admits one exact short call (YES, nil), while
-# six-argument/full routes are verification-only. Chat-to-chat is fail-closed
-# because UIKit stack restoration cannot prove WeChat's internal session state.
+# Existing-surface activation keeps the proven list short call and reuses that
+# exact proxy route only after an evidence-backed, animation-suppressed root
+# reset for chat-to-chat replacement.
 contains "$MF_CONNECTOR" 'MFQRConnectorShortTypes = "v44@0:8@16@24B32@36"' \
     "connector short selector ABI must remain exact"
 contains "$MF_CONNECTOR" \
@@ -307,8 +374,14 @@ contains "$MF_CONNECTOR" 'MFQRConnectorShortOffset = 0x3d68c58' \
     "connector short IMP offset must remain pinned"
 contains "$MF_CONNECTOR" 'MFQRConnectorSixOffset = 0x3d69744' \
     "connector full IMP offset must remain pinned"
-count_exactly "$MF_CONNECTOR" '((MFQRConnectorShortIMP)(void *)' 1 \
-    "connector must have exactly one private call site"
+count_exactly "$MF_CONNECTOR" '((MFQRConnectorShortIMP)(void *)' 3 \
+    "direct list, proxy list and chat replacement must have bounded short calls"
+count_exactly "$MF_CONNECTOR" \
+    '((MFQRConnectorShortIMP)(void *)objc_msgSend)(' 2 \
+    "list and chat replacement may each enter the proven proxy once"
+count_exactly "$MF_CONNECTOR" \
+    '((MFQRConnectorShortIMP)(void *)shortImplementation)(' 1 \
+    "the existing direct list route must retain one short call"
 assert_sequence_five "$MF_CONNECTOR" \
     'BOOL fullHookMatches =' \
     'isD1FullNavigationHookCurrentlyAdmitted' \
@@ -320,25 +393,101 @@ contains "$MF_CONNECTOR" 'MFQRConnectorListStackCount = 1' \
     "list-to-chat activation must require the verified list stack depth"
 contains "$MF_CONNECTOR" 'MFQRConnectorChatStackCount = 2' \
     "chat replacement must retain the verified chat stack depth"
+contains "$MF_CONNECTOR" \
+    'MFQRConnectorTopContactSelectorName = @"GetContact"' \
+    "B-005 must pin the current chat contact getter"
+contains "$MF_CONNECTOR" 'MFQRConnectorTopContactOffset = 0x30f4d8' \
+    "B-005 getter IMP offset must remain pinned to 0.8.8-27 evidence"
+contains "$MF_CONNECTOR" \
+    '"v52@0:8@16@24B32@36@?44"' \
+    "B-005 OpenMsgWindow ABI must remain exact"
+contains "$MF_CONNECTOR" 'MFQRConnectorOpenOffset = 0x3d6a308' \
+    "B-005 OpenMsgWindow IMP offset must remain pinned"
+assert_sequence_five "$MF_CONNECTOR" \
+    'if (sourceMode == MFQRConnectorSourceModeChatPush)' \
+    'topContactContract = MFQRConnectorTopContactMethodMatches(' \
+    'currentTopContactRead = YES;' \
+    'currentTopContactMatches =' \
+    'currentTopContactEquivalent = currentTopContactMatches ||' \
+    'event=top-contact-contract' \
+    "B-005 must verify the current chat by pointer or exact stable identity"
+count_exactly "$MF_CONNECTOR" \
+    '((MFQRConnectorTopContactIMP)(void *)' 2 \
+    "B-005 may read only the current and settled exact chat contact"
+assert_sequence_five "$MF_CONNECTOR" \
+    'BOOL settledTopContactContract = sourceMode ==' \
+    'settledTopContactRead = YES;' \
+    'settledTopContactMatches = settledContact == weakTarget;' \
+    'settledTopContactEquivalent = settledTopContactMatches ||' \
+    'BOOL modePostcondition = sourceMode ==' \
+    'settledTopContactEquivalent && !settledTopContactException' \
+    "B-005 success must require pointer or exact stable target identity"
 assert_sequence_five "$MF_CONNECTOR" \
     'BOOL listPushMatches = commonIdentityMatches &&' \
-    'stackCount == MFQRConnectorListStackCount && root == top && topIsList;' \
+    '(directManagerIdentity || proxyManagerIdentity) &&' \
     'MFQRConnectorSourceModeListPush :' \
     'if (!preflightAccepted)' \
-    '((MFQRConnectorShortIMP)(void *)shortImplementation)(' \
-    "list mode must prove the real list root/top before the sole native call"
-contains "$MF_CONNECTOR" \
-    'Chat-to-chat requires a private pop followed by a private push.' \
-    "chat switching must fail closed without device rollback evidence"
-excludes "$MF_CONNECTOR" '[navigation popToRootViewControllerAnimated:NO];' \
-    "production connector must not mutate the chat stack before native Push"
+    'if (managerRoute == MFQRConnectorManagerRouteProxy)' \
+    "list mode must prove the real list root/top before choosing a manager route"
 assert_sequence_five "$MF_CONNECTOR" \
-    'targetContact,' \
-    'navigation,' \
-    'YES,' \
-    'nil' \
-    '} @catch (__unused NSException *exception)' \
-    "the one call must use only the short six-argument route with animated YES and nil jump"
+    'BOOL proxyListRouteContract = sourceMode ==' \
+    'MFQRConnectorSourceModeListPush && managerRoute ==' \
+    'proxyShortSignatureMatches && proxyFullSignatureMatches;' \
+    'if (!preflightAccepted)' \
+    '((MFQRConnectorShortIMP)(void *)objc_msgSend)(' \
+    "only list mode with both proxy signatures may use normal forwarding"
+contains "$MF_CONNECTOR" \
+    'MFQRConnectorMethodSignatureOffset = 0x15910728' \
+    "proxy signature lookup must remain pinned to the proven wrapper IMP"
+assert_sequence_five "$MF_CONNECTOR" \
+    'BOOL chatPushMatches = commonIdentityMatches &&' \
+    'stackCount == MFQRConnectorChatStackCount && root != top &&' \
+    'topIsChat && currentContact != nil &&' \
+    'object_getClass(currentContact) == contactClass &&' \
+    'currentContact != targetContact;' \
+    "chat mode must require the existing chat surface and distinct native contacts"
+assert_sequence "$MF_CONNECTOR" \
+    'uint64_t beforeSequence = passiveProbe.latestFullNavigationSequence;' \
+    'BOOL currentContactObserved = currentContact == nil ||' \
+    'BOOL preflightAccepted = sourceMode != MFQRConnectorSourceModeInvalid &&' \
+    'currentObservationAffectsAdmission=0' \
+    "released historical passive contact pointers must remain diagnostic-only"
+assert_sequence_five "$MF_CONNECTOR" \
+    'uint64_t expectedSequence = beforeSequence + 1;' \
+    'BOOL returnedTargetObserved =' \
+    'isContact:targetContact' \
+    'returnedTargetObserved' \
+    'targetObserved' \
+    "returned and settled boundaries must prove the requested target contact"
+contains "$MF_CONNECTOR" \
+    'rootResetAttempted=%d rootResetMatched=%d chatProxyCallAttempted=%d returned=%d threwException=%d beforeSequence=%llu expectedSequence=%llu returnedSequence=%llu sequenceMatched=%d targetObserved=%d' \
+    "failed replacement diagnostics must distinguish reset, call and navigation observation"
+contains "$MF_CONNECTOR" 'exceptionDetailsLogged=0 contentCaptured=0 identityLogged=0' \
+    "failed replacement diagnostics must not log exception text, contact identity or content"
+count_exactly "$MF_CONNECTOR" \
+    '[navigation popToRootViewControllerAnimated:NO];' 1 \
+    "chat replacement must perform one evidence-backed root reset"
+count_exactly "$MF_CONNECTOR" '[UIView performWithoutAnimation:^{' 1 \
+    "the root reset and target Push must share one suppressed-animation block"
+assert_sequence_five "$MF_CONNECTOR" \
+    'rootResetAttempted = YES;' \
+    '[UIView performWithoutAnimation:^{' \
+    '[navigation popToRootViewControllerAnimated:NO];' \
+    'if (rootResetMatched)' \
+    'listManagerProxy, shortSelector, targetContact,' \
+    "chat replacement must reset to the proven list root before proxy Push"
+count_exactly "$MF_CONNECTOR" \
+    'manager, shortSelector, targetContact, navigation, YES, nil);' 2 \
+    "both existing list manager routes must keep the short call"
+excludes "$MF_CONNECTOR" '((MFQRConnectorOpenIMP)(void *)' \
+    "the rejected OpenMsgWindow route must never be invoked"
+assert_sequence_five "$MF_CONNECTOR" \
+    'if (sourceMode == MFQRConnectorSourceModeChatPush)' \
+    '[navigation popToRootViewControllerAnimated:NO];' \
+    'listManagerProxy, shortSelector, targetContact,' \
+    '} else if (managerRoute == MFQRConnectorManagerRouteProxy)' \
+    'manager, shortSelector, targetContact, navigation, YES, nil);' \
+    "chat replacement must remain isolated from both existing list routes"
 assert_sequence_five "$MF_CONNECTOR" \
     'uint64_t expectedSequence = beforeSequence + 1;' \
     'returnedSequence != expectedSequence' \
@@ -351,6 +500,9 @@ excludes "$MF_CONNECTOR" 'MFQRConnectorRestoreControllers' \
 contains "$MF_PASSIVE" \
     '[MFWeChatExistingSurfaceConnector isInvocationInProgress]' \
     "passive navigation must tag connector-originated Pushes"
+contains "$MF_PASSIVE" \
+    'noteFullNavigationContact:contact' \
+    "passive navigation must retain only the exact sequence contact anchor"
 contains "$MF_PASSIVE" '!settledExistingSurfaceActivation' \
     "connector-originated Pushes must not recursively become D1 candidates"
 contains "$MF_ADAPTER" 'MFWeChatListVisibilityObservationInterval = 0.50' \
@@ -388,6 +540,108 @@ assert_sequence_five "$MF_PROBE" \
     'ack(accepted, reasonCode);' \
     'publishClientSnapshotItems:items' \
     "WeChat probe must bridge snapshots and ACKs through the dedicated transport"
+contains "$MF_PROBE" 'rebindComplete:' \
+    "WeChat probe must forward the rebind completion marker"
+contains "$MF_PROBE" '@{@"class": @"MMServiceCenter", @"selector": @"getService:"}' \
+    "B-006 must inventory the exact service lookup ABI before private invocation"
+contains "$MF_PROBE" '@{@"class": @"MMContext", @"selector": @"getService:"}' \
+    "B-006 must inventory the proven defaultCenter receiver before invocation"
+contains "$MF_PROBE" '@{@"class": @"MMServiceWrapper", @"selector": @"GetSessionCount"}' \
+    "B-006 must inventory the proven service-wrapper count surface"
+contains "$MF_PROBE" '@{@"class": @"MMServiceWrapper", @"selector": @"GetSessionAtIndex:"}' \
+    "B-006 must inventory the proven service-wrapper index surface"
+contains "$MF_PROBE" '@{@"class": @"MMServiceWrapper", @"selector": @"methodSignatureForSelector:"}' \
+    "B-006 must inventory the wrapper method-signature forwarding surface"
+contains "$MF_PROBE" '@{@"class": @"MMServiceWrapper", @"selector": @"forwardInvocation:"}' \
+    "B-006 must inventory the wrapper invocation-forwarding surface"
+contains "$MF_PROBE" '@{@"class": @"MMNewSessionMgr", @"selector": @"GetSessionCount"}' \
+    "B-006 must inventory the exact bounded session-count ABI before enumeration"
+contains "$MF_PROBE" 'implementationOffset' \
+    "B-006 runtime contracts must include a current-image implementation offset"
+contains "$MF_PROBE" 'observerOnly=1 privateInvocation=0 contentCaptured=0' \
+    "B-006 ABI candidate must remain read-only and content-free"
+contains "$MF_ADAPTER" \
+    '@"rebindComplete": @(self.firstNativeObservationComplete ||' \
+    "adapter must enable interaction only for a complete native or inventory context"
+contains "$MF_ADAPTER" \
+    '@property (nonatomic, weak, nullable) id enumeratedManagerProxy;' \
+    "the inventory manager proxy must remain a weak generation-local anchor"
+contains "$MF_ADAPTER" \
+    '@property (nonatomic, weak, nullable) id enumeratedSessionManagerProxy;' \
+    "the contact resolver must keep its distinct session-manager proxy weak"
+contains "$MF_ADAPTER" \
+    '*enumeratedNavigationContext;' \
+    "the inventory navigation must remain a weak generation-local anchor"
+contains "$MF_ADAPTER" 'BOOL completePrimaryListProjection = YES;' \
+    "complete primary-list inventory must not commit an indeterminate projection"
+contains "$MF_ADAPTER" 'candidates.count == 0 ||' \
+    "adapter must reject an unexpectedly empty complete inventory"
+contains "$MF_ADAPTER" 'event=projection-incomplete' \
+    "invalid identity or placeholder generation must preserve the old set"
+contains "$MF_ADAPTER" 'placeholderAvatars=%lu placeholderFailures=%lu nicknameUnavailable=%lu' \
+    "full-set projection must report bounded optional-field and placeholder counts"
+contains "$MF_ADAPTER" 'MFWeChatDefaultConversationAvatarData' \
+    "unavailable source avatars must use one bounded visual placeholder"
+contains "$MF_ADAPTER" 'NSString *nickname = nicknameUnavailable ? @"" :' \
+    "unavailable undisplayed nicknames must not reject the complete set"
+contains "$MF_ADAPTER" 'primaryListStructuralAdmission=1 kindAdmission=0 brandAdmission=0' \
+    "enumerated Dock admission must follow only the primary-list structure contract"
+if sed -n '/- (void)rebindEnumeratedConversationCandidates:/,/- (void)ingestNativeConversationObject:/p' \
+        "$MF_ADAPTER" | grep -Eq 'MFWeChatProbeConversationKind|MFWeChatProbeDockEligibility'; then
+    fail "enumerated primary-list projection must not apply kind or brand admission"
+fi
+contains "$MF_ADAPTER" \
+    'record.capabilities & MFQuickReplySessionCapabilityEnumerated' \
+    "value-only enumerated visuals must survive unavailable native anchors"
+contains "$MF_ADAPTER" 'contactResolutionResultApplied=0' \
+    "candidate 32 contact resolution evidence must not mutate native anchors"
+excludes "$MF_ADAPTER" 'self.rebindComplete = YES;' \
+    "wire rebind marker must not be backed by an ambiguously named full-enumeration state"
+contains "$MF_ADAPTER" 'self.firstNativeObservationComplete = YES;' \
+    "adapter must use the first-native-observation completion state"
+contains "$MF_ADAPTER" \
+    'It never means that all WeChat conversations were enumerated.' \
+    "adapter comments must keep rebind semantics narrower than full enumeration"
+assert_sequence_five "$MF_ADAPTER" \
+    'BOOL observationChecksCompleted = result != nil && finalRecord != nil &&' \
+    'finalRecord.dockEligibilityEvidenceState !=' \
+    'MFQuickReplyEvidenceStateUnknown;' \
+    'BOOL rebindCompletedNow = observationChecksCompleted &&' \
+    'if (observationChecksCompleted)' \
+    "adapter must not complete rebind on capacity failure or unknown evidence"
+assert_sequence "$MF_ADAPTER" \
+    'self.snapshotUpdateHandlerBlock = [handler copy];' \
+    'dispatch_async(dispatch_get_main_queue(), ^{' \
+    'strongSelf.snapshotUpdateHandlerBlock != nil' \
+    '[strongSelf publishQuickReplySnapshotIfConfigured];' \
+    "initial snapshot publication must be deferred outside startup call stack"
+assert_sequence_five "$MF_ADAPTER" \
+    'BOOL activationContextComplete = activationContextInputMatches &&' \
+    'mappings.count == wireRecords.count &&' \
+    'reboundCount == wireRecords.count &&' \
+    'targetContactAnchorCount == wireRecords.count &&' \
+    'MFWeChatAdapterListSurfaceMatches(strongEnumeratedNavigation)' \
+    "inventory context must complete only after every mapping and native contact anchor"
+assert_sequence_five "$MF_ADAPTER" \
+    '[self.keyToNavigationContext objectForKey:targetKey];' \
+    'self.enumeratedNavigationContext;' \
+    '[self.keyToManager objectForKey:targetKey];' \
+    'self.enumeratedManagerProxy;' \
+    'BOOL targetAnchorsMatch = targetRecordEligible &&' \
+    "manual chat anchors must remain preferred before inventory-level fallback"
+
+# The libSandy profile loader must not hold the transport state lock while
+# entering dyld or injected profile code; this is a watchdog/deadlock guard.
+assert_sequence_five "$MF_TRANSPORT" \
+    'MFQuickReplyClientProfileApplying' \
+    'MFQuickReplyClientProfileApplying = YES;' \
+    'dlopen(' \
+    'applyProfile("MeiFlowQuickReply")' \
+    'MFQuickReplyClientProfileApplying = NO;' \
+    "profile loading must be serialized without running dlopen/apply under the transport lock"
+excludes "$MF_TRANSPORT" \
+    '@synchronized (MFQuickReplyTransport.class) {\n        if (MFQuickReplyClientProfileApplied' \
+    "profile loader must not keep the transport lock around dynamic loading"
 contains "$MF_ADAPTER" 'MFWeChatAvatarMaximumAttemptCount = 3' \
     "avatar capture must stop after three bounded attempts"
 assert_sequence_five "$MF_ADAPTER" \
@@ -451,18 +705,50 @@ assert_sequence_five "$MF_ADAPTER" \
     '[self removeAdapterAnchorForKey:key];' \
     '[self.conversationRegistry invalidateSessionKey:key];' \
     'BOOL cleanupChanged = ![projectedHandlesBeforeCleanup' \
-    'if (cleanupChanged || (finalRecordEligible && !deferSnapshotPublication))' \
+    'if (rebindCompletedNow || cleanupChanged ||' \
+    '(finalRecordEligible && !deferSnapshotPublication))' \
     "weak-anchor pruning must withdraw stale handles through the unified final publish"
 contains "$MF_ADAPTER" \
-    'cleanupChanged || (finalRecordEligible && !deferSnapshotPublication)' \
+    'rebindCompletedNow || cleanupChanged ||' \
     "deferred target selection must not suppress a stale-handle withdrawal snapshot"
 assert_sequence_five "$MF_ADAPTER" \
     'BOOL targetAnchorsMatch = targetRecordEligible &&' \
     'self.avatarDataByKey[targetKey].length > 0' \
-    'targetContact != nil && navigationController != nil && manager != nil;' \
+    'targetContact != nil && navigationController != nil && manager != nil &&' \
     'BOOL currentAnchorVerified = currentKey == nil ||' \
     'if (!targetAnchorsMatch || !currentAnchorVerified)' \
     "activation must resolve verified weak target anchors and conditionally verify a chat current anchor"
+assert_sequence_five "$MF_ADAPTER" \
+    'id resolvedTargetContact = targetReresolution[@"resolvedContact"];' \
+    'targetContact = resolvedTargetContact;' \
+    'id resolvedCurrentContact = currentReresolution[@"resolvedContact"];' \
+    'currentContact = resolvedCurrentContact;' \
+    'BOOL targetAnchorsMatch = targetRecordEligible &&' \
+    "exact target and current re-resolution must feed the same activation before admission"
+assert_sequence_five "$MF_ADAPTER" \
+    'id activationTargetContact = targetContact;' \
+    'id activationCurrentContact = currentContact;' \
+    'completion:^(BOOL accepted, NSString *reason)' \
+    'activationTargetContact != nil,' \
+    'currentKey == nil || activationCurrentContact != nil' \
+    "ephemeral target and current contacts must remain locally retained through completion"
+contains "$MF_ADAPTER" \
+    'targetResultApplied=%d currentResultApplied=%d resultApplied=%d targetLocalRetention=%d currentLocalRetention=%d anchorMutated=0' \
+    "symmetric re-resolution must disclose local application without persistent mutation"
+excludes "$MF_ADAPTER" \
+    '[self.keyToObject setObject:targetContact' \
+    "activation re-resolution must not write the ephemeral target into the weak anchor map"
+excludes "$MF_ADAPTER" \
+    '[self.keyToObject setObject:currentContact' \
+    "activation re-resolution must not write the ephemeral current into the weak anchor map"
+contains "$MF_CONNECTOR" 'identityAffectsAcceptance=1' \
+    "settled exact stable identity must be an acceptance fallback"
+contains "$MF_CONNECTOR" 'identityAffectsAdmission=1' \
+    "current exact stable identity must be an admission fallback"
+contains "$MF_ADAPTER" 'self.enumeratedNavigationContext == navigationController &&' \
+    "chat replacement must use the same navigation retained by the list proxy context"
+contains "$MF_ADAPTER" 'listManagerProxy:listManagerProxy' \
+    "adapter must pass the proven list proxy separately from current direct manager evidence"
 
 # SpringBoard owns the server/Core. Presenter attachment belongs to the session
 # context setter so every Service create, replacement and clear path shares one

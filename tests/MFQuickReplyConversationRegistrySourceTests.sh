@@ -62,8 +62,8 @@ count_exactly "$MF_MAKEFILE" \
     "QuickReply/MFQuickReplyDockProjectionPolicy.m" 1 \
     "Makefile must link the Dock projection policy exactly once"
 
-contains "$MF_SOURCE" 'MFQuickReplyMaximumRecordCount = 32' \
-    "candidate pool must be bounded at 32"
+contains "$MF_SOURCE" 'MFQuickReplySessionCountSafetyLimit' \
+    "candidate pool must follow the complete-session safety ceiling"
 contains "$MF_PROJECTION_SOURCE" \
     'MFQuickReplyDockVisibleSlotCount = 5' \
     "linear Dock must expose five visible slots"

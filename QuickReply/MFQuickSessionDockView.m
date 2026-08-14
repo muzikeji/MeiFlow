@@ -58,6 +58,7 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
 @property (nonatomic, copy, readwrite) NSString *opaqueSessionHandle;
 @property (nonatomic, strong, readwrite, nullable) UIImage *avatarImage;
 @property (nonatomic, assign, readwrite, getter=isSelected) BOOL selected;
+@property (nonatomic, assign, readwrite, getter=isPinned) BOOL pinned;
 @end
 
 @implementation MFQuickSessionDockItem
@@ -67,7 +68,9 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
                                              avatarImage:
         (UIImage *)avatarImage
                                                 selected:
-        (BOOL)selected {
+        (BOOL)selected
+                                                  pinned:
+        (BOOL)pinned {
     if (opaqueSessionHandle.length == 0) {
         return nil;
     }
@@ -76,6 +79,7 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
         _opaqueSessionHandle = [opaqueSessionHandle copy];
         _avatarImage = avatarImage;
         _selected = selected;
+        _pinned = pinned;
     }
     return self;
 }
@@ -92,6 +96,7 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
 @property (nonatomic, copy, readwrite) NSArray<MFQuickSessionDockItem *> *items;
 @property (nonatomic, copy, readwrite, nullable) NSString
     *pendingOpaqueSessionHandle;
+@property (nonatomic, assign, readwrite) BOOL interactionEnabled;
 @end
 
 @implementation MFQuickSessionDockSnapshot
@@ -99,7 +104,8 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
 - (instancetype)initWithRevision:(uint64_t)revision
                             items:(NSArray<MFQuickSessionDockItem *> *)items
        pendingOpaqueSessionHandle:
-            (NSString *)pendingOpaqueSessionHandle {
+            (NSString *)pendingOpaqueSessionHandle
+                 interactionEnabled:(BOOL)interactionEnabled {
     self = [super init];
     if (self != nil) {
         _revision = revision;
@@ -114,8 +120,20 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
         _pendingOpaqueSessionHandle =
             pendingOpaqueSessionHandle.length > 0
                 ? [pendingOpaqueSessionHandle copy] : nil;
+        _interactionEnabled = interactionEnabled;
     }
     return self;
+}
+
+// Source compatibility for callers that predate the rebind gate. Existing
+// snapshots remain interactive unless the coordinator explicitly opts out.
+- (instancetype)initWithRevision:(uint64_t)revision
+                            items:(NSArray<MFQuickSessionDockItem *> *)items
+       pendingOpaqueSessionHandle:(NSString *)pendingOpaqueSessionHandle {
+    return [self initWithRevision:revision
+                             items:items
+        pendingOpaqueSessionHandle:pendingOpaqueSessionHandle
+                 interactionEnabled:YES];
 }
 
 - (id)copyWithZone:(NSZone *)zone {
@@ -144,10 +162,15 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
 @property (nonatomic, copy) NSString *opaqueSessionHandle;
 @property (nonatomic, strong) UIImageView *avatarImageView;
 @property (nonatomic, strong) UIView *selectionRingView;
+@property (nonatomic, strong) UIView *pinnedRingView;
+@property (nonatomic, strong) CAGradientLayer *pinnedGradientLayer;
+@property (nonatomic, strong) CAShapeLayer *pinnedMaskLayer;
 @property (nonatomic, strong) UILongPressGestureRecognizer *pinGesture;
 
 - (instancetype)initWithOpaqueSessionHandle:(NSString *)opaqueSessionHandle;
-- (void)applyAvatarImage:(UIImage *)avatarImage selected:(BOOL)selected;
+- (void)applyAvatarImage:(UIImage *)avatarImage
+                selected:(BOOL)selected
+                  pinned:(BOOL)pinned;
 - (void)layoutForPitch:(CGFloat)pitch avatarDiameter:(CGFloat)avatarDiameter;
 
 @end
@@ -175,13 +198,39 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
             MFQuickSessionDockSelectedRingWidth;
         _selectionRingView.layer.borderColor = UIColor.systemBlueColor.CGColor;
         [self addSubview:_selectionRingView];
+
+        _pinnedRingView = [UIView new];
+        _pinnedRingView.backgroundColor = UIColor.clearColor;
+        _pinnedRingView.userInteractionEnabled = NO;
+        _pinnedGradientLayer = [CAGradientLayer layer];
+        _pinnedGradientLayer.startPoint = CGPointMake(0.0, 0.5);
+        _pinnedGradientLayer.endPoint = CGPointMake(1.0, 0.5);
+        _pinnedGradientLayer.colors = @[
+            (__bridge id)UIColor.systemRedColor.CGColor,
+            (__bridge id)UIColor.systemOrangeColor.CGColor,
+            (__bridge id)UIColor.systemYellowColor.CGColor,
+            (__bridge id)UIColor.systemGreenColor.CGColor,
+            (__bridge id)UIColor.systemTealColor.CGColor,
+            (__bridge id)UIColor.systemBlueColor.CGColor,
+            (__bridge id)UIColor.systemPurpleColor.CGColor
+        ];
+        _pinnedMaskLayer = [CAShapeLayer layer];
+        _pinnedMaskLayer.fillColor = UIColor.clearColor.CGColor;
+        _pinnedMaskLayer.strokeColor = UIColor.whiteColor.CGColor;
+        _pinnedMaskLayer.lineWidth = MFQuickSessionDockSelectedRingWidth;
+        _pinnedGradientLayer.mask = _pinnedMaskLayer;
+        [_pinnedRingView.layer addSublayer:_pinnedGradientLayer];
+        [self addSubview:_pinnedRingView];
     }
     return self;
 }
 
-- (void)applyAvatarImage:(UIImage *)avatarImage selected:(BOOL)selected {
+- (void)applyAvatarImage:(UIImage *)avatarImage
+                selected:(BOOL)selected
+                  pinned:(BOOL)pinned {
     self.avatarImageView.image = avatarImage;
-    self.selectionRingView.hidden = !selected;
+    self.selectionRingView.hidden = !selected || pinned;
+    self.pinnedRingView.hidden = !pinned;
     self.accessibilityTraits = UIAccessibilityTraitButton |
         (selected ? UIAccessibilityTraitSelected : 0);
 }
@@ -193,9 +242,20 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
                                     avatarDiameter, avatarDiameter);
     self.avatarImageView.frame = avatarFrame;
     self.selectionRingView.frame = avatarFrame;
+    self.pinnedRingView.frame = avatarFrame;
     CGFloat radius = avatarDiameter * 0.5;
     self.avatarImageView.layer.cornerRadius = radius;
     self.selectionRingView.layer.cornerRadius = radius;
+    self.pinnedRingView.layer.cornerRadius = radius;
+    self.pinnedGradientLayer.frame = self.pinnedRingView.bounds;
+    self.pinnedMaskLayer.frame = self.pinnedRingView.bounds;
+    CGFloat ringInset = MFQuickSessionDockSelectedRingWidth * 0.5;
+    self.pinnedMaskLayer.path = [UIBezierPath
+        bezierPathWithOvalInRect:CGRectInset(
+            self.pinnedRingView.bounds,
+            ringInset,
+            ringInset
+        )].CGPath;
 }
 
 @end
@@ -212,6 +272,11 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
     *deferredSnapshot;
 @property (nonatomic, assign) BOOL hasDeferredSnapshot;
 @property (nonatomic, assign) BOOL deferredSnapshotAnimated;
+@property (nonatomic, assign) BOOL interactionEnabled;
+
+- (MFQuickSessionAvatarControl *)newControlForItem:
+        (MFQuickSessionDockItem *)item;
+- (void)reconcileControlsAnimated:(BOOL)animated;
 
 @end
 
@@ -243,6 +308,7 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
 
         _displayItems = @[];
         _controls = @[];
+        _interactionEnabled = YES;
     }
     return self;
 }
@@ -328,7 +394,8 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
     }
     self.displayItems = [renderable copy];
     self.locallyPendingHandle = snapshot.pendingOpaqueSessionHandle;
-    [self rebuildControlsAnimated:animated];
+    self.interactionEnabled = snapshot.interactionEnabled;
+    [self reconcileControlsAnimated:animated];
 }
 
 - (void)applyDeferredSnapshotIfReady {
@@ -344,39 +411,105 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
     [self applySnapshot:snapshot animated:animated];
 }
 
-- (void)rebuildControlsAnimated:(BOOL)animated {
+- (MFQuickSessionAvatarControl *)newControlForItem:
+        (MFQuickSessionDockItem *)item {
+    MFQuickSessionAvatarControl *control =
+        [[MFQuickSessionAvatarControl alloc]
+            initWithOpaqueSessionHandle:item.opaqueSessionHandle];
+    [control addTarget:self
+                action:@selector(handleAvatarTap:)
+      forControlEvents:UIControlEventTouchUpInside];
+    UILongPressGestureRecognizer *pinGesture =
+        [[UILongPressGestureRecognizer alloc]
+            initWithTarget:self action:@selector(handlePinGesture:)];
+    pinGesture.minimumPressDuration =
+        MFQuickSessionDockPinMinimumPressDuration;
+    pinGesture.cancelsTouchesInView = YES;
+    [control addGestureRecognizer:pinGesture];
+    control.pinGesture = pinGesture;
+    [control applyAvatarImage:item.avatarImage
+                     selected:item.isSelected
+                       pinned:item.isPinned];
+    return control;
+}
+
+- (void)reconcileControlsAnimated:(BOOL)animated {
+    // Selection ACKs publish a new snapshot even when the ordered handle list
+    // is unchanged. Reconcile by opaque handle so those state-only snapshots
+    // never remove/re-add an existing control (which caused the Dock flash).
+    NSArray<MFQuickSessionDockItem *> *items = self.displayItems ?: @[];
+    NSMutableDictionary<NSString *, MFQuickSessionAvatarControl *> *available =
+        [NSMutableDictionary dictionaryWithCapacity:self.controls.count];
     for (MFQuickSessionAvatarControl *control in self.controls) {
-        [control removeFromSuperview];
+        if (control.opaqueSessionHandle.length > 0) {
+            available[control.opaqueSessionHandle] = control;
+        }
     }
-    NSMutableArray<MFQuickSessionAvatarControl *> *controls =
-        [NSMutableArray arrayWithCapacity:self.displayItems.count];
-    for (MFQuickSessionDockItem *item in self.displayItems) {
-        MFQuickSessionAvatarControl *control =
-            [[MFQuickSessionAvatarControl alloc]
-                initWithOpaqueSessionHandle:item.opaqueSessionHandle];
-        [control applyAvatarImage:item.avatarImage selected:item.isSelected];
-        [control addTarget:self
-                    action:@selector(handleAvatarTap:)
-          forControlEvents:UIControlEventTouchUpInside];
-        UILongPressGestureRecognizer *pinGesture =
-            [[UILongPressGestureRecognizer alloc]
-                initWithTarget:self action:@selector(handlePinGesture:)];
-        pinGesture.minimumPressDuration =
-            MFQuickSessionDockPinMinimumPressDuration;
-        pinGesture.cancelsTouchesInView = YES;
-        [control addGestureRecognizer:pinGesture];
-        control.pinGesture = pinGesture;
-        control.alpha = animated ? 0.0 : 1.0;
-        [self.scrollView addSubview:control];
-        [controls addObject:control];
+
+    NSMutableArray<MFQuickSessionAvatarControl *> *nextControls =
+        [NSMutableArray arrayWithCapacity:items.count];
+    NSMutableSet<NSString *> *retainedHandles = [NSMutableSet set];
+    NSMutableArray<MFQuickSessionAvatarControl *> *newControls =
+        [NSMutableArray array];
+    BOOL orderChanged = self.controls.count != items.count;
+    for (NSUInteger index = 0; index < items.count; index += 1) {
+        MFQuickSessionDockItem *item = items[index];
+        MFQuickSessionAvatarControl *control = available[item.opaqueSessionHandle];
+        if (control == nil) {
+            control = [self newControlForItem:item];
+            // Attach a new slot hidden only when the caller explicitly asks
+            // for an insertion animation. Existing controls never change
+            // alpha during a state-only snapshot.
+            control.alpha = animated ? 0.0 : 1.0;
+            [self.scrollView addSubview:control];
+            [newControls addObject:control];
+            orderChanged = YES;
+        } else if (index >= self.controls.count ||
+                   self.controls[index] != control) {
+            orderChanged = YES;
+            if (!animated) {
+                // A non-animated replacement (for example, after a process
+                // generation reset) must not inherit an interrupted fade.
+                control.alpha = 1.0;
+            }
+        }
+        if (available[item.opaqueSessionHandle] == control &&
+            ![newControls containsObject:control]) {
+            // A prior insertion animation may still be running when an ACK
+            // snapshot arrives. Reused controls are always made visible;
+            // this does not detach or recreate their layers.
+            control.alpha = 1.0;
+        }
+        [control applyAvatarImage:item.avatarImage
+                         selected:item.isSelected
+                           pinned:item.isPinned];
+        if (!animated) {
+            // A non-animated authoritative snapshot also settles any prior
+            // insertion fade that may have been interrupted by a transition.
+            control.alpha = 1.0;
+        }
+        [nextControls addObject:control];
+        [retainedHandles addObject:item.opaqueSessionHandle];
     }
-    self.controls = [controls copy];
+
+    // Only sessions absent from the new projection are removed. Existing
+    // controls stay mounted, preserving their layer, image, and gestures.
+    for (MFQuickSessionAvatarControl *control in self.controls) {
+        if (control.opaqueSessionHandle.length == 0 ||
+            ![retainedHandles containsObject:control.opaqueSessionHandle]) {
+            [control removeFromSuperview];
+        }
+    }
+    self.controls = [nextControls copy];
     [self updateControlEnabledStates];
     [self setNeedsLayout];
     [self layoutIfNeeded];
-    if (animated) {
+
+    // A state-only snapshot must be completely in-place. For a genuine list
+    // change, keep existing controls at full opacity and reveal only new ones.
+    if (animated && orderChanged && newControls.count > 0) {
         [UIView animateWithDuration:0.18 animations:^{
-            for (MFQuickSessionAvatarControl *control in self.controls) {
+            for (MFQuickSessionAvatarControl *control in newControls) {
                 control.alpha = 1.0;
             }
         }];
@@ -423,7 +556,7 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
 }
 
 - (void)updateControlEnabledStates {
-    BOOL pending = self.selectionRequestPending;
+    BOOL pending = self.selectionRequestPending || !self.interactionEnabled;
     for (NSUInteger index = 0; index < self.controls.count; index += 1) {
         MFQuickSessionAvatarControl *control = self.controls[index];
         MFQuickSessionDockItem *item = index < self.displayItems.count
@@ -441,6 +574,9 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
     if (self.selectionRequestPending) {
         return;
     }
+    if (!self.interactionEnabled) {
+        return;
+    }
     MFQuickSessionDockItem *item =
         [self itemForHandle:control.opaqueSessionHandle];
     if (item == nil || item.isSelected ||
@@ -454,7 +590,8 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
 
 - (void)handlePinGesture:(UILongPressGestureRecognizer *)gesture {
     if (gesture.state != UIGestureRecognizerStateBegan ||
-        self.selectionRequestPending || self.pinRequestHandler == nil) {
+        self.selectionRequestPending || !self.interactionEnabled ||
+        self.pinRequestHandler == nil) {
         return;
     }
     MFQuickSessionAvatarControl *control =
@@ -514,7 +651,8 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
     for (MFQuickSessionAvatarControl *control in self.controls) {
         if (control.pinGesture.state == UIGestureRecognizerStatePossible) {
             control.pinGesture.enabled = NO;
-            control.pinGesture.enabled = !self.selectionRequestPending;
+            control.pinGesture.enabled = !self.selectionRequestPending &&
+                self.interactionEnabled;
         }
     }
 }

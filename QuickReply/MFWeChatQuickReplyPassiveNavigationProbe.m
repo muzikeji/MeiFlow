@@ -68,6 +68,10 @@ static NSUInteger MFQRNextObjectToken = 1;
 @property (nonatomic, assign) BOOL started;
 @property (nonatomic, assign) BOOL hookInstalled;
 @property (nonatomic, assign) BOOL hookInstallAttempted;
+// Main-thread-only weak identity evidence for the most recent outer native
+// navigation. It is never serialized or field-inspected.
+@property (nonatomic, weak) id latestFullNavigationContact;
+@property (nonatomic, assign) uint64_t latestFullNavigationContactSequence;
 
 @end
 
@@ -417,6 +421,11 @@ static __attribute__((noinline)) void MFQRHookPushLogicController(
                                   1,
                                   memory_order_relaxed) + 1 : 0;
     if (outermost) {
+        MFWeChatQuickReplyPassiveNavigationProbe *probe =
+            [MFWeChatQuickReplyPassiveNavigationProbe sharedProbe];
+        [probe
+            noteFullNavigationContact:contact
+            sequence:sequence];
         [[MFWeChatOneShotActivationProbe sharedProbe]
             noteFullNavigationSequence:sequence
             diagnosticActivation:diagnosticActivation];
@@ -645,6 +654,31 @@ static __attribute__((noinline)) void MFQRHookPushLogicController(
 - (uint64_t)latestFullNavigationSequence {
     return atomic_load_explicit(&MFQRNavigationSequence,
                                 memory_order_acquire);
+}
+
+- (void)noteFullNavigationContact:(id)contact
+                          sequence:(uint64_t)sequence {
+    if (!NSThread.isMainThread) {
+        // The connector is main-thread-only. Dropping off-main identity
+        // evidence avoids queue reordering that could associate a later
+        // sequence with the wrong contact; the resulting activation fails
+        // closed until a main-thread observation arrives.
+        return;
+    }
+    self.latestFullNavigationContact = contact;
+    self.latestFullNavigationContactSequence = sequence;
+}
+
+- (BOOL)isContact:(id)contact
+    observedForFullNavigationSequence:(uint64_t)sequence {
+    if (!NSThread.isMainThread) {
+        return NO;
+    }
+    if (contact == nil || sequence == 0) {
+        return NO;
+    }
+    return self.latestFullNavigationContactSequence == sequence &&
+        self.latestFullNavigationContact == contact;
 }
 
 - (void)start {

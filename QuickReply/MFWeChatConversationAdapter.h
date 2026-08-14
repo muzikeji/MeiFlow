@@ -25,10 +25,39 @@ NS_ASSUME_NONNULL_BEGIN
 
 // Value-only app-process snapshot. It contains no display name, username,
 // URL, message, or native pointer. Avatar bytes are bounded and handles are
-// valid only for this process generation.
+// valid only for this process generation. The wire field `rebindComplete`
+// becomes true only after this generation has a complete activation context:
+// either one exact native observation, or a complete inventory mapping plus
+// the unique settled list navigation and exact manager proxy.
 - (NSDictionary<NSString *, id> *)quickReplyTransportSnapshot;
 - (void)setQuickReplySnapshotUpdateHandler:
     (nullable void (^)(NSDictionary<NSString *, id> *snapshot))handler;
+
+// Exact inventory handoff. Each candidate contains only an exact current-
+// generation CContact plus its internal username. The adapter reruns
+// kind/brand/avatar/nickname contracts, obtains SpringBoard's stable handle,
+// and retains the native contact only as a weak generation-local anchor.
+- (void)rebindEnumeratedConversationCandidates:
+    (NSArray<NSDictionary<NSString *, id> *> *)candidates;
+
+// B-006-B inventory handoff. The navigation and manager proxy are accepted
+// only as weak generation-local anchors and are revalidated after every
+// record has mapped. A missing or ambiguous context still permits value-only
+// visuals, but leaves Dock interaction disabled.
+- (void)rebindEnumeratedConversationCandidates:
+            (NSArray<NSDictionary<NSString *, id> *> *)candidates
+                     navigationController:(nullable id)navigationController
+                              managerProxy:(nullable id)managerProxy;
+
+// Candidate 32 diagnostic-only extension. Session lookup is deliberately
+// separated from the logic manager used for Push. Lookup results are not
+// installed as anchors and cannot affect navigation or ACK acceptance.
+- (void)rebindEnumeratedConversationCandidates:
+            (NSArray<NSDictionary<NSString *, id> *> *)candidates
+                     navigationController:(nullable id)navigationController
+                              managerProxy:(nullable id)managerProxy
+             contactResolutionManagerProxy:
+                (nullable id)contactResolutionManagerProxy;
 
 // Existing-surface activation for a handle from this exact generation. The
 // completion becomes YES only after the native navigation settles without a

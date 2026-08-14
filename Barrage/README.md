@@ -1,5 +1,8 @@
 # MeiFlow 弹幕模块
 
+长期工作规则见 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，当前事实以
+[`PROJECT.md`](../docs/PROJECT.md) 为准；本文只保留 Barrage 模块边界和文件职责。
+
 `Barrage/` 只负责“系统通知 -> 前台 App 单行弹幕”，不负责真 App 小窗、Scene 生命周期或
 SpringBoard 小窗入口。
 

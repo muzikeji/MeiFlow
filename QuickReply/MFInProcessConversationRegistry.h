@@ -1,5 +1,7 @@
 #import <Foundation/Foundation.h>
 
+#import "MFQuickReplyLimits.h"
+
 NS_ASSUME_NONNULL_BEGIN
 
 FOUNDATION_EXPORT NSErrorDomain const
@@ -48,7 +50,10 @@ typedef NS_OPTIONS(NSUInteger, MFQuickReplySessionCapability) {
     // Proven by observing the host App's native conversation navigation.
     MFQuickReplySessionCapabilityObserved = 1 << 0,
     MFQuickReplySessionCapabilityConversationKind = 1 << 1,
-    MFQuickReplySessionCapabilityDockEligibility = 1 << 2
+    MFQuickReplySessionCapabilityDockEligibility = 1 << 2,
+    // Proven by the exact version-pinned session inventory. This is a
+    // current-generation CContact anchor, not navigation evidence.
+    MFQuickReplySessionCapabilityEnumerated = 1 << 3
 };
 
 // Value-only identity. The opaque token is valid only inside one adapter
@@ -162,6 +167,18 @@ typedef NS_OPTIONS(NSUInteger, MFQuickReplySessionCapability) {
     (MFQuickReplySessionObservation *)observation
                                                     error:
     (NSError * _Nullable * _Nullable)error;
+
+// Rehydrates value-only statistics after a new host process generation starts.
+// This method never accepts a native anchor, never selects an active session,
+// and never upgrades persisted values to platform evidence. The adapter must
+// rerun the current generation's kind/eligibility probes before projection.
+- (nullable MFQuickReplyApplyResult *)restoreSessionWithKey:
+    (MFQuickReplySessionKey *)key
+    firstObservedSequence:(uint64_t)firstObservedSequence
+     lastObservedSequence:(uint64_t)lastObservedSequence
+          activationCount:(uint64_t)activationCount
+             capabilities:(MFQuickReplySessionCapability)capabilities
+                    error:(NSError * _Nullable * _Nullable)error;
 - (MFQuickReplyRegistrySnapshot *)snapshot;
 
 // Explicit bounded-pool policy for an adapter that can account for native

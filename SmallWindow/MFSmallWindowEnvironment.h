@@ -113,11 +113,13 @@ NS_INLINE BOOL MFSmallWindowClassifySystemOverlayOcclusion(
         windowLevel > stablePresentationBaseWindowLevel;
 }
 
-// A visible/key SBMainSwitcherWindow is not evidence that AppSwitcher is
-// active: SpringBoard keeps that window alive during ordinary App launches.
-// Only an exact MainTransition Prepare target is authoritative. Unknown input
-// preserves the prior state so a malformed/private-ABI event cannot invent a
-// transition.
+// A retained/visible SBMainSwitcherWindow is not semantic evidence that
+// AppSwitcher is active: SpringBoard keeps that window alive during ordinary
+// App launches. Only an exact MainTransition Prepare target updates this
+// semantic authority. Service may independently use the exact window's
+// application-key state as visual-only suppression evidence; that does not
+// enter this classifier. Unknown input preserves the prior state so a
+// malformed/private-ABI event cannot invent a transition.
 NS_INLINE BOOL MFSystemSwitcherActiveAfterPrepare(
     BOOL currentActive,
     BOOL exactEventClass,

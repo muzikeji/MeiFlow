@@ -2,10 +2,14 @@
 #import "MFQuickReplyTransport.h"
 #import "MFWeChatConversationAdapter.h"
 #import "MFWeChatQuickReplyPassiveNavigationProbe.h"
+#import "MFWeChatSessionInventoryProbe.h"
 
 #import <dlfcn.h>
 #import <objc/runtime.h>
 #import <stdlib.h>
+#if __has_feature(ptrauth_calls)
+#import <ptrauth.h>
+#endif
 
 static NSString * const MFWeChatBundleIdentifier = @"com.tencent.xin";
 
@@ -64,6 +68,35 @@ static NSString *MFWeChatProbeIMPImage(Method method) {
     return path.lastPathComponent ?: @"";
 }
 
+static const void *MFWeChatProbeNormalizedIMP(IMP implementation) {
+#if __has_feature(ptrauth_calls)
+    return ptrauth_strip((const void *)implementation,
+                         ptrauth_key_function_pointer);
+#else
+    return (const void *)implementation;
+#endif
+}
+
+static NSDictionary<NSString *, id> *MFWeChatProbeIMPLocation(
+    Method method
+) {
+    IMP implementation = method == NULL ? NULL :
+        method_getImplementation(method);
+    const void *normalized = implementation == NULL ? NULL :
+        MFWeChatProbeNormalizedIMP(implementation);
+    Dl_info imageInfo = {0};
+    if (normalized == NULL || dladdr(normalized, &imageInfo) == 0 ||
+        imageInfo.dli_fname == NULL || imageInfo.dli_fbase == NULL ||
+        (uintptr_t)normalized < (uintptr_t)imageInfo.dli_fbase) {
+        return @{@"known": @NO, @"offset": @0};
+    }
+    return @{
+        @"known": @YES,
+        @"offset": @((uint64_t)((uintptr_t)normalized -
+            (uintptr_t)imageInfo.dli_fbase))
+    };
+}
+
 static NSDictionary<NSString *, id> *MFWeChatProbeMethodSnapshot(
     Class candidateClass,
     SEL selector,
@@ -76,6 +109,8 @@ static NSDictionary<NSString *, id> *MFWeChatProbeMethodSnapshot(
     const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
     Class owner = method == NULL ? Nil :
         MFWeChatProbeDirectMethodOwner(lookupClass, selector);
+    NSDictionary<NSString *, id> *location =
+        MFWeChatProbeIMPLocation(method);
     return @{
         @"available": @(method != NULL),
         @"types": types == NULL ? @"" :
@@ -84,7 +119,9 @@ static NSDictionary<NSString *, id> *MFWeChatProbeMethodSnapshot(
             method_getNumberOfArguments(method)),
         @"ownerRuntimeClass": owner == Nil ? @"" :
             NSStringFromClass(owner),
-        @"implementationImage": MFWeChatProbeIMPImage(method)
+        @"implementationImage": MFWeChatProbeIMPImage(method),
+        @"implementationOffsetKnown": location[@"known"],
+        @"implementationOffset": location[@"offset"]
     };
 }
 
@@ -92,6 +129,13 @@ static NSArray<NSDictionary<NSString *, NSString *> *> *
 MFWeChatProbeCandidateContracts(void) {
     return @[
         @{@"class": @"MMServiceCenter", @"selector": @"defaultCenter"},
+        @{@"class": @"MMServiceCenter", @"selector": @"getService:"},
+        @{@"class": @"MMContext", @"selector": @"getService:"},
+        @{@"class": @"MMServiceWrapper", @"selector": @"GetSessionCount"},
+        @{@"class": @"MMServiceWrapper", @"selector": @"GetSessionAtIndex:"},
+        @{@"class": @"MMServiceWrapper", @"selector": @"methodSignatureForSelector:"},
+        @{@"class": @"MMServiceWrapper", @"selector": @"forwardInvocation:"},
+        @{@"class": @"MMNewSessionMgr", @"selector": @"GetSessionCount"},
         @{@"class": @"MMNewSessionMgr", @"selector": @"GetSessionAtIndex:"},
         @{@"class": @"MMNewSessionMgr", @"selector": @"GetSessionByUserName:"},
         @{@"class": @"MMNewSessionMgr", @"selector": @"GetSessionIndexByUserName:"},
@@ -144,7 +188,7 @@ MFWeChatProbeCandidateContracts(void) {
         NSDictionary<NSString *, id> *classSnapshot =
             candidateClass == Nil ? @{} :
                 MFWeChatProbeMethodSnapshot(candidateClass, selector, YES);
-        NSLog(@"[MeiFlow] quick-reply-probe event=contract scan=%lu class=%@ classAvailable=%@ selector=%@ instanceAvailable=%@ instanceTypes=%@ instanceArgs=%@ instanceOwner=%@ instanceImage=%@ classMethodAvailable=%@ classMethodTypes=%@ classMethodArgs=%@ classMethodOwner=%@ classMethodImage=%@ observerOnly=1 privateInvocation=0",
+        NSLog(@"[MeiFlow] quick-reply-probe event=contract scan=%lu class=%@ classAvailable=%@ selector=%@ instanceAvailable=%@ instanceTypes=%@ instanceArgs=%@ instanceOwner=%@ instanceImage=%@ instanceOffsetKnown=%@ instanceOffset=%@ classMethodAvailable=%@ classMethodTypes=%@ classMethodArgs=%@ classMethodOwner=%@ classMethodImage=%@ classMethodOffsetKnown=%@ classMethodOffset=%@ observerOnly=1 privateInvocation=0 contentCaptured=0",
               (unsigned long)scanSequence,
               className,
               candidateClass == Nil ? @NO : @YES,
@@ -154,11 +198,15 @@ MFWeChatProbeCandidateContracts(void) {
               instanceSnapshot[@"argumentCount"] ?: @0,
               instanceSnapshot[@"ownerRuntimeClass"] ?: @"",
               instanceSnapshot[@"implementationImage"] ?: @"",
+              instanceSnapshot[@"implementationOffsetKnown"] ?: @NO,
+              instanceSnapshot[@"implementationOffset"] ?: @0,
               classSnapshot[@"available"] ?: @NO,
               classSnapshot[@"types"] ?: @"",
               classSnapshot[@"argumentCount"] ?: @0,
               classSnapshot[@"ownerRuntimeClass"] ?: @"",
-              classSnapshot[@"implementationImage"] ?: @"");
+              classSnapshot[@"implementationImage"] ?: @"",
+              classSnapshot[@"implementationOffsetKnown"] ?: @NO,
+              classSnapshot[@"implementationOffset"] ?: @0);
     }
 }
 
@@ -217,11 +265,15 @@ MFWeChatProbeCandidateContracts(void) {
             uint64_t revision =
                 [snapshot[@"revision"] unsignedLongLongValue];
             [MFQuickReplyTransport publishClientSnapshotItems:items
-                                                     revision:revision];
+                                                     revision:revision
+                                              rebindComplete:
+                                                  [snapshot[@"rebindComplete"]
+                                                      boolValue]];
         }];
     }
     [self emitCapabilitySnapshot];
     [[MFWeChatQuickReplyPassiveNavigationProbe sharedProbe] start];
+    [[MFWeChatSessionInventoryProbe sharedProbe] start];
     for (NSNumber *delay in @[@1.0, @4.0]) {
         dispatch_after(dispatch_time(
             DISPATCH_TIME_NOW,

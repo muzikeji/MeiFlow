@@ -415,11 +415,15 @@ assert_method_contains "$MF_PRESENTER_SOURCE" \
     "EdgeHidden validation must not require a local center hit while the whole window is suppressed"
 assert_method_sequence "$MF_SERVICE_SOURCE" \
     "handleSwitcherWindowVisibilityNotification:" \
-    "MFSystemAppSwitcherIsActive(&resolved, &details);" \
-    "BOOL occluded = resolved && active;" \
-    "reconcileSwitcherVisualOcclusionForReason:" \
-    "@\"switcher-window-identity-visible-transition-authority\"" \
-    "A visible/key SBMainSwitcherWindow must consume transition authority instead of claiming AppSwitcher is active"
+    "BOOL exactApplicationKeyVisualEvidence" \
+    "window.isKeyWindow" \
+    "@\"switcher-window-exact-application-key-visual-evidence\"" \
+    "reconcileSwitcherVisualOcclusionForReason:visualReason" \
+    "Only the exact application-key SBMainSwitcherWindow may suppress MeiFlow visuals without publishing semantic authority"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "handleSwitcherWindowVisibilityNotification:" \
+    "BOOL occluded = exactApplicationKeyVisualEvidence;" \
+    "Switcher window visibility must not fall back to intermittent description authority for visual suppression"
 assert_method_sequence "$MF_SERVICE_SOURCE" \
     "handleSwitcherWindowVisibilityNotification:" \
     "MFSystemAppSwitcherObserveSwitcherWindowHidden();" \
@@ -429,16 +433,16 @@ assert_method_sequence "$MF_SERVICE_SOURCE" \
     "Only the exact hidden SBMainSwitcherWindow may publish negative AppSwitcher evidence"
 assert_method_excludes "$MF_SERVICE_SOURCE" \
     "handleSwitcherWindowVisibilityNotification:" \
-    "self.switcherVisualOcclusionActive = YES;" \
-    "A visible/key SBMainSwitcherWindow must never be positive AppSwitcher authority"
+    "MFSystemAppSwitcherPublishState" \
+    "Exact Switcher window visual evidence must never publish semantic AppSwitcher authority"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "handleSystemAppSwitcherStateDidChangeNotification:" \
-    "MFSystemAppSwitcherIsActive(&resolved, &details);" \
+    "MFSystemAppSwitcherIsActive(&resolved, &details)" \
     "Service visual suppression must consume the same authoritative state as the Environment gesture gate"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "handleSystemAppSwitcherStateDidChangeNotification:" \
-    "BOOL occluded = resolved && active;" \
-    "Only a classified app-switcher Prepare may positively suppress Service visuals"
+    "BOOL occluded = exactApplicationKeyVisualEvidence;" \
+    "A semantic state callback must not clear visual suppression while the exact Switcher window remains application key"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "reconcileSwitcherVisualOcclusionForReason:" \
     "setSystemSwitcherVisuallyOccluded:occluded" \
@@ -451,6 +455,17 @@ assert_method_contains "$MF_SERVICE_SOURCE" \
     "start" \
     "UIWindowDidBecomeKeyNotification" \
     "Switcher occlusion must refresh when the evidenced system window becomes key even if it was already visible"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "start" \
+    "UIWindowDidResignKeyNotification" \
+    "Switcher visual suppression must clear if the exact system window resigns key before it becomes hidden"
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    "handleSwitcherWindowVisibilityNotification:" \
+    "UIWindowDidResignKeyNotification" \
+    "reconcileSwitcherVisualOcclusionForReason:" \
+    "@\"switcher-window-resigned-application-key-visual-evidence\"" \
+    "occluded:NO" \
+    "The exact Switcher window resign-key path must restore MeiFlow visuals without mutating semantic authority"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "start" \
     "MFSmallWindowIsMainSwitcherWindow(window)" \
@@ -540,15 +555,97 @@ assert_file_contains "$MF_TASK_BRIDGE_SOURCE" \
     'MFTaskExactInstanceMethod' \
     "Switcher observer must reject inherited NSObject description implementations"
 assert_file_contains "$MF_TASK_BRIDGE_SOURCE" \
+    'MFTaskInstanceMethodOwner' \
+    "Switcher observer must identify the real owner of an inherited description implementation"
+assert_file_contains "$MF_TASK_BRIDGE_SOURCE" \
+    'inheritedOwnerIsNSObject' \
+    "Switcher observer must reject a description inherited directly from NSObject"
+assert_file_contains "$MF_TASK_BRIDGE_SOURCE" \
+    'class_addMethod(' \
+    "An inherited implementation may only be published as a subclass-local override"
+assert_file_excludes "$MF_TASK_BRIDGE_SOURCE" \
+    'method_setImplementation(' \
+    "Switcher observation must not replace a shared superclass implementation"
+assert_file_contains "$MF_TASK_BRIDGE_SOURCE" \
     '@"@16@0:8"' \
     "Switcher description observer must require the exact verified getter ABI"
 assert_method_sequence "$MF_TASK_BRIDGE_SOURCE" \
-    "installLifecycleHooks" \
+    "attemptSwitcherDescriptionHookForTrigger:" \
     'MFTaskExactInstanceMethod(' \
-    'MFSystemAppSwitcherSetTransitionObserverContract(' \
+    'atomic_store_explicit(' \
     'MSHookMessageEx(' \
-    '(IMP)MFTaskSwitcherEventDescription' \
-    "TaskBridge must publish the exact contract before installing the read-only description observer"
+    'BOOL postInstallVerified' \
+    "TaskBridge must seed forwarding before its one replacement call and verify publication afterward"
+assert_method_sequence "$MF_TASK_BRIDGE_SOURCE" \
+    "attemptSwitcherDescriptionHookForTrigger:" \
+    'MSHookMessageEx(' \
+    'BOOL postInstallVerified' \
+    'if (postInstallVerified)' \
+    'MFSystemAppSwitcherSetTransitionObserverContract(' \
+    "TaskBridge must publish positive authority only after replacement verification"
+assert_method_sequence "$MF_TASK_BRIDGE_SOURCE" \
+    "installLifecycleHooks" \
+    '[self installStableLifecycleHooks];' \
+    '[self ensureSwitcherDescriptionHookForTrigger:@"service-start"]' \
+    'stage=hooks-installed' \
+    'self.hookContracts' \
+    "TaskBridge must keep stable hook installation separate from the late Switcher probe"
+assert_method_contains "$MF_TASK_BRIDGE_SOURCE" \
+    "scheduleSwitcherHookRetryWithTrigger:" \
+    'MFTaskSwitcherHookStartupMaximumAttempts' \
+    "Switcher startup retries must have a fixed per-process budget"
+assert_method_contains "$MF_TASK_BRIDGE_SOURCE" \
+    "attemptSwitcherDescriptionHookForTrigger:" \
+    'self.switcherHookMSHookCalled = YES;' \
+    "Switcher replacement publication must consume its one MSHook call"
+assert_method_contains "$MF_TASK_BRIDGE_SOURCE" \
+    "attemptSwitcherDescriptionHookForTrigger:" \
+    'postInstallVerified' \
+    "Switcher authority must remain unavailable until the replacement is verified"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "handleSwitcherWindowVisibilityNotification:" \
+    '@"switcher-window-notification"' \
+    "A real Switcher window event may trigger the bounded late-class probe"
+assert_file_excludes "$MF_TASK_BRIDGE_SOURCE" \
+    '@"workspace-prepare-before"' \
+    "Unrelated workspace transitions must not refresh protected task snapshots"
+assert_file_contains "$MF_TASK_BRIDGE_SOURCE" \
+    'bridge.protectedSessions = [NSHashTable hashTableWithOptions:' \
+    "Task snapshot refresh must track protected sessions without creating another owner"
+assert_file_contains "$MF_TASK_BRIDGE_SOURCE" \
+    'NSPointerFunctionsWeakMemory' \
+    "Protected task snapshot session tracking must not retain the Scene session"
+assert_method_contains "$MF_TASK_BRIDGE_SOURCE" \
+    "refreshProtectedSessionSnapshotsForTrigger:" \
+    'MFTaskPersistSuspendSnapshot(' \
+    "Switcher refresh must reuse the ABI-gated snapshot persistence contract"
+assert_file_contains "$MF_TASK_BRIDGE_SOURCE" \
+    '@"exceptionIsolationEnabled": @YES' \
+    "Each snapshot persistence call must expose an isolated exception boundary"
+assert_file_sequence "$MF_TASK_BRIDGE_SOURCE" \
+    '@"saveSnapshotForSceneHandle:context:completion:"' \
+    'contextSaveExceptionName = exception.name' \
+    'NSSelectorFromString(@"newSnapshot")' \
+    'snapshotExceptionName = exception.name' \
+    "A rejected context save must not prevent the snapshot fallback from running"
+assert_file_sequence "$MF_TASK_BRIDGE_SOURCE" \
+    '@"saveSuspendSnapshot:forSceneHandle:"' \
+    'applicationSuspendSaveExceptionName = exception.name' \
+    'NSSelectorFromString(@"saveSuspendSnapshot:")' \
+    'handleSuspendSaveExceptionName = exception.name' \
+    "A rejected application save must not prevent the handle fallback from running"
+assert_method_contains "$MF_TASK_BRIDGE_SOURCE" \
+    "refreshProtectedSessionSnapshotsForTrigger:" \
+    '@"taskExistenceMutationPerformed": @NO' \
+    "A refresh must not create or admit an AppSwitcher task"
+assert_method_contains "$MF_TASK_BRIDGE_SOURCE" \
+    "refreshProtectedSessionSnapshotsForTrigger:" \
+    '@"switcherOrderMutationPerformed": @NO' \
+    "A refresh must not reorder AppSwitcher tasks"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "handleSwitcherWindowVisibilityNotification:" \
+    '@"switcher-window-became-visible"' \
+    "The exact Switcher window must provide a coalesced late snapshot fallback"
 assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
     '@"MainTransition"' \
     "Switcher authority must require MainTransition"

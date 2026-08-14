@@ -53,8 +53,15 @@ typedef void (^MFSmallWindowSceneDidDestroyObserver)(
 
 + (instancetype)sharedBridge;
 - (void)installLifecycleHooks;
+- (void)ensureSwitcherDescriptionHookForTrigger:(NSString *)trigger;
 - (void)beginProtectingSession:(id<MFHostedSceneSession>)session;
 - (void)stopProtectingSession:(id<MFHostedSceneSession>)session;
+// Refreshes only the system task snapshot for sessions already protected by
+// this bridge. It never creates a Scene, admits a task, or changes switcher
+// ordering. Calls are main-thread serialized and close duplicate triggers are
+// coalesced.
+- (NSDictionary<NSString *, id> *)refreshProtectedSessionSnapshotsForTrigger:
+    (NSString *)trigger;
 // Legacy compatibility: this preserves the original behavior, including an
 // explicit switcher-order mutation. New callers must select a policy below.
 - (NSDictionary<NSString *, id> *)persistSwitcherTaskForSession:

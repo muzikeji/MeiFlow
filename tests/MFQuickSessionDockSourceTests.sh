@@ -5,12 +5,14 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_DOCK_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockView.h"
 MF_DOCK_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockView.m"
+MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockCoordinator.m"
 MF_PROJECTION_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockProjectionPolicy.h"
 MF_PROJECTION_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockProjectionPolicy.m"
 MF_PRESENTER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.h"
 MF_PRESENTER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
 MF_LIGHTWEIGHT_GEOMETRY_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLightweightGeometry.h"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
+MF_LIMITS="$MF_PROJECT_DIR/QuickReply/MFQuickReplyLimits.h"
 
 fail() {
     echo "MFQuickSessionDock source test failed: $1" >&2
@@ -42,6 +44,11 @@ count_exactly() {
     [ "$actual" -eq "$expected" ] ||
         fail "$label (expected $expected, found $actual)"
 }
+
+contains "$MF_LIMITS" 'MFQuickReplySessionCountSafetyLimit 4096U' \
+    "Dock data count may only clamp at the shared corruption safety ceiling"
+contains "$MF_COORDINATOR" 'MFQuickReplySessionCountSafetyLimit' \
+    "Dock coordinator must not retain the legacy 32-item projection cap"
 
 assert_sequence() {
     file=$1
@@ -208,12 +215,81 @@ assert_sequence "$MF_DOCK_SOURCE" \
 contains "$MF_DOCK_SOURCE" \
     'self.locallyPendingHandle = snapshot.pendingOpaqueSessionHandle;' \
     "only the next authoritative snapshot may clear or retain pending state"
+
+# Applying a selection/ACK snapshot must keep existing controls mounted. The
+# Dock reconciles by opaque handle and only removes handles absent from the
+# incoming projection, preventing a state-only refresh from flashing.
+contains "$MF_DOCK_SOURCE" \
+    '- (void)reconcileControlsAnimated:(BOOL)animated {' \
+    "Dock snapshots must reconcile controls in place"
+contains "$MF_DOCK_SOURCE" \
+    'available[control.opaqueSessionHandle] = control;' \
+    "existing controls must be indexed by opaque handle"
+contains "$MF_DOCK_SOURCE" \
+    'MFQuickSessionAvatarControl *control = available[item.opaqueSessionHandle];' \
+    "incoming items must reuse their matching controls"
+contains "$MF_DOCK_SOURCE" \
+    'if (animated && orderChanged && newControls.count > 0) {' \
+    "only genuinely new controls may animate"
+contains "$MF_DOCK_SOURCE" \
+    'self.interactionEnabled = snapshot.interactionEnabled;' \
+    "Dock must carry the generation rebind interaction gate"
+contains "$MF_DOCK_SOURCE" \
+    'BOOL pending = self.selectionRequestPending || !self.interactionEnabled;' \
+    "retained avatars must be disabled while native anchors rebind"
+contains "$MF_COORDINATOR" \
+    'self.rebindingGeneration = YES;' \
+    "generation replacement must enter a retained-visual rebind state"
+contains "$MF_COORDINATOR" \
+    'BOOL hasCompletedObservationSnapshot = incomingRevision > 0 &&' \
+    "only a completed-observation revision may replace retained avatars"
+contains "$MF_COORDINATOR" 'incomingRebindComplete' \
+    "generation rebind must require the explicit completion marker"
+contains "$MF_COORDINATOR" \
+    'interactionEnabled:!self.rebindingGeneration' \
+    "coordinator must publish the rebind gate without clearing the Dock"
+excludes "$MF_DOCK_SOURCE" \
+    '- (void)rebuildControlsAnimated:' \
+    "Dock must not use the old full teardown/rebuild path"
 assert_sequence "$MF_DOCK_SOURCE" \
     '_selectionRingView.layer.borderWidth =' \
     'MFQuickSessionDockSelectedRingWidth;' \
     '- (void)applyAvatarImage:' \
-    'self.selectionRingView.hidden = !selected;' \
-    "the selected control must consume the two-point ring constant"
+    'self.selectionRingView.hidden = !selected || pinned;' \
+    "the selected ring must yield to the pinned visual"
+contains "$MF_DOCK_HEADER" \
+    '@property (nonatomic, assign, readonly, getter=isPinned) BOOL pinned;' \
+    "the immutable Dock item must carry pin presentation state"
+assert_sequence_five "$MF_DOCK_SOURCE" \
+    '_pinnedGradientLayer.colors = @[' \
+    'UIColor.systemRedColor.CGColor' \
+    'UIColor.systemGreenColor.CGColor' \
+    'UIColor.systemBlueColor.CGColor' \
+    'UIColor.systemPurpleColor.CGColor' \
+    "the pinned avatar must render a rainbow ring"
+assert_sequence "$MF_DOCK_SOURCE" \
+    'self.selectionRingView.hidden = !selected || pinned;' \
+    'self.pinnedRingView.hidden = !pinned;' \
+    'selected ? UIAccessibilityTraitSelected : 0' \
+    '}' \
+    "pin presentation must override blue without changing selection semantics"
+
+# Runtime ordering is owned by the SpringBoard coordinator: optional persisted
+# pin, exactly two frequent sessions, then current native list order. One seen
+# set deduplicates all roles, so a promoted session cannot appear again later.
+contains "$MF_COORDINATOR" 'QuickReplyPinnedOpaqueHandle' \
+    "the single pin must persist across SpringBoard and client generations"
+contains "$MF_COORDINATOR" 'MFQuickSessionLoadPinnedHandle' \
+    "the coordinator must restore the persisted pin"
+contains "$MF_COORDINATOR" 'MFQuickSessionSavePinnedHandle(handle);' \
+    "a successful three-second pin must be persisted"
+assert_sequence_five "$MF_COORDINATOR" \
+    'if (pinned != nil) {' \
+    '[result addObject:pinned];' \
+    'if (frequentAdded == 2) {' \
+    'for (NSDictionary<NSString *, id> *item in base) {' \
+    'if ([seen containsObject:item[@"opaqueHandle"]]) {' \
+    "pin and two frequent roles must precede a globally deduplicated native-order tail"
 
 # Presenter integration is one sibling accessory in the existing full-screen
 # transparent overlay. It must not resize the shell or add a second window.

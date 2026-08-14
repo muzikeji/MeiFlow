@@ -1096,12 +1096,12 @@ static NSString *MFFlymeGeometryPreferenceKey(
 - (void)setPrimaryInteractionRegionsHidden:(BOOL)hidden {
     // The main interactive shell always owns the full top move edge, the
     // central mode-transition bar, and two independent diagonal resize corners.
-    self.topInteractionView.hidden = YES;
+    self.topInteractionView.hidden = hidden;
     // The bottom view is geometry-only. Keeping the pan on the root view lets
     // controls beneath this region still receive taps and scrolling.
     self.bottomInteractionView.hidden = YES;
-    self.bottomLeftResizeInteractionView.hidden = YES;
-    self.bottomRightResizeInteractionView.hidden = YES;
+    self.bottomLeftResizeInteractionView.hidden = hidden;
+    self.bottomRightResizeInteractionView.hidden = hidden;
     self.bottomActionGesture.enabled = !hidden;
     self.bottomIndicatorDoubleTapGesture.enabled = !hidden;
     self.topDragGesture.enabled = !hidden;
@@ -1434,6 +1434,27 @@ static NSString *MFFlymeGeometryPreferenceKey(
         interactionView.backgroundColor = UIColor.clearColor;
         interactionView.hidden = YES;
         interactionView.userInteractionEnabled = YES;
+    }
+    // These views remain non-interactive overlays; the recognizers attached to
+    // the shell root still own the touch routing. The visible treatment is
+    // intentionally diagnostic and provisional so the real hit frames can be
+    // tuned after a device pass without changing gesture ownership.
+    topInteractionView.backgroundColor =
+        [[UIColor systemBlueColor] colorWithAlphaComponent:0.28];
+    topInteractionView.layer.cornerRadius = 7.0;
+    topInteractionView.layer.borderWidth = 1.0;
+    topInteractionView.layer.borderColor =
+        [[UIColor systemBlueColor] colorWithAlphaComponent:0.90].CGColor;
+    for (UIView *resizeInteractionView in @[
+            bottomLeftResizeInteractionView,
+            bottomRightResizeInteractionView
+        ]) {
+        resizeInteractionView.backgroundColor =
+            [[UIColor systemOrangeColor] colorWithAlphaComponent:0.36];
+        resizeInteractionView.layer.cornerRadius = 7.0;
+        resizeInteractionView.layer.borderWidth = 1.0;
+        resizeInteractionView.layer.borderColor =
+            [[UIColor systemOrangeColor] colorWithAlphaComponent:0.95].CGColor;
     }
     topInteractionView.userInteractionEnabled = NO;
     bottomInteractionView.userInteractionEnabled = NO;

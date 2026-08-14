@@ -7,7 +7,40 @@
 #import <UIKit/UIKit.h>
 
 static NSTimeInterval const MFQuickSessionActivationTimeToLive = 4.0;
-static NSUInteger const MFQuickSessionMaximumItemCount = 32;
+static NSUInteger const MFQuickSessionMaximumItemCount =
+    MFQuickReplySessionCountSafetyLimit;
+static NSString * const MFQuickSessionPinnedHandlePreferenceKey =
+    @"QuickReplyPinnedOpaqueHandle";
+static NSString * const MFQuickSessionPreferenceDomain =
+    @"com.xcode.meiflow";
+
+static BOOL MFQuickSessionPersistentHandleIsValid(id value) {
+    return [value isKindOfClass:NSString.class] &&
+        [(NSString *)value length] == 36 &&
+        [[NSUUID alloc] initWithUUIDString:value] != nil;
+}
+
+static NSString *MFQuickSessionLoadPinnedHandle(void) {
+    CFPropertyListRef value = CFPreferencesCopyAppValue(
+        (__bridge CFStringRef)MFQuickSessionPinnedHandlePreferenceKey,
+        (__bridge CFStringRef)MFQuickSessionPreferenceDomain
+    );
+    id object = CFBridgingRelease(value);
+    return MFQuickSessionPersistentHandleIsValid(object) ?
+        [object copy] : nil;
+}
+
+static void MFQuickSessionSavePinnedHandle(NSString *handle) {
+    CFPreferencesSetAppValue(
+        (__bridge CFStringRef)MFQuickSessionPinnedHandlePreferenceKey,
+        MFQuickSessionPersistentHandleIsValid(handle) ?
+            (__bridge CFPropertyListRef)handle : NULL,
+        (__bridge CFStringRef)MFQuickSessionPreferenceDomain
+    );
+    CFPreferencesAppSynchronize(
+        (__bridge CFStringRef)MFQuickSessionPreferenceDomain
+    );
+}
 
 @interface MFQuickSessionDockCoordinator ()
 
@@ -15,6 +48,7 @@ static NSUInteger const MFQuickSessionMaximumItemCount = 32;
 @property (nonatomic, weak, nullable) MFFlymeWindowShellPresenter *presenter;
 @property (nonatomic, copy) NSString *processGeneration;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *> *rawItems;
+@property (nonatomic, assign) BOOL rebindingGeneration;
 @property (nonatomic, copy, nullable) NSString *selectedHandle;
 @property (nonatomic, copy, nullable) NSString *latestRemoteSelectedHandle;
 @property (nonatomic, copy, nullable) NSString *pinnedHandle;
@@ -40,6 +74,8 @@ static NSUInteger const MFQuickSessionMaximumItemCount = 32;
     if (self != nil) {
         _processGeneration = @"";
         _rawItems = @[];
+        _rebindingGeneration = NO;
+        _pinnedHandle = MFQuickSessionLoadPinnedHandle();
     }
     return self;
 }
@@ -146,14 +182,21 @@ static NSUInteger const MFQuickSessionMaximumItemCount = 32;
     NSArray *incomingItems =
         [snapshot[@"items"] isKindOfClass:NSArray.class] ?
         snapshot[@"items"] : @[];
+    uint64_t incomingRevision = [snapshot[@"revision"] unsignedLongLongValue];
+    BOOL incomingRebindComplete =
+        [snapshot[@"rebindComplete"] boolValue];
+    BOOL persistedInventoryComplete =
+        [snapshot[@"persistedInventoryComplete"] boolValue];
     BOOL generationChanged = self.processGeneration.length > 0 &&
         ![self.processGeneration isEqualToString:generation];
-    if (generationChanged) {
-        self.pinnedHandle = nil;
+    if (generationChanged || !incomingRebindComplete) {
+        // Keep the last decoded avatar values mounted while the new client
+        // process performs its first native enumeration. Old handles are
+        // intentionally non-interactive until a matching new-generation
+        // snapshot arrives; no stale native pointer crosses this boundary.
+        self.rebindingGeneration = YES;
         self.pendingHandle = nil;
         self.pendingRequestIdentifier = nil;
-        self.selectedHandle = nil;
-        self.latestRemoteSelectedHandle = nil;
     }
     self.processGeneration = generation;
     NSMutableArray<NSDictionary<NSString *, id> *> *accepted =
@@ -191,26 +234,47 @@ static NSUInteger const MFQuickSessionMaximumItemCount = 32;
             @"selected": @([item[@"selected"] boolValue])
         }];
     }
-    self.rawItems = [accepted copy];
-    if (self.pinnedHandle.length > 0 &&
+    // Transport hello emits revision=0/items=[] as a generation reset. The
+    // The first client publication may have a positive revision while only a
+    // single native conversation has been observed. The explicit completion
+    // marker is a rebind interaction gate, not proof of full conversation
+    // enumeration; the adapter owns that narrower evidence contract.
+    BOOL hasCompletedObservationSnapshot = incomingRevision > 0 &&
+        incomingRebindComplete;
+    BOOL shouldApplyPersistedVisuals = incomingRevision == 0 &&
+        !incomingRebindComplete && persistedInventoryComplete;
+    if (!self.rebindingGeneration || hasCompletedObservationSnapshot ||
+        shouldApplyPersistedVisuals) {
+        self.rawItems = [accepted copy];
+    }
+    if (hasCompletedObservationSnapshot) {
+        self.rebindingGeneration = NO;
+    }
+    // The generation-reset hello intentionally carries no items. Retained
+    // visual state must survive that empty handshake. Only the explicit
+    // complete persisted inventory may remove a pin that is no longer
+    // present; a partial native observation must never erase it.
+    if (persistedInventoryComplete && self.pinnedHandle.length > 0 &&
         ![seen containsObject:self.pinnedHandle]) {
         self.pinnedHandle = nil;
+        MFQuickSessionSavePinnedHandle(nil);
     }
-    NSString *remoteSelected = [self selectedHandleInItems:self.rawItems];
-    self.latestRemoteSelectedHandle = remoteSelected;
+    NSString *remoteSelected = hasCompletedObservationSnapshot
+        ? [self selectedHandleInItems:accepted] : self.latestRemoteSelectedHandle;
+    if (hasCompletedObservationSnapshot) {
+        self.latestRemoteSelectedHandle = remoteSelected;
+    }
     // A snapshot produced during a pending command must not move the blue
     // ring before that exact request receives a successful ACK.
     if (self.pendingHandle.length == 0) {
         self.selectedHandle = remoteSelected;
     }
-    [self publishPresentationAnimated:generationChanged ? NO : YES];
+    [self publishPresentationAnimated:generationChanged ||
+        self.rebindingGeneration ? NO : YES];
 }
 
 - (NSArray<NSDictionary<NSString *, id> *> *)projectedItems {
     NSArray<NSDictionary<NSString *, id> *> *base = self.rawItems ?: @[];
-    if (self.pinnedHandle.length == 0) {
-        return base;
-    }
     NSDictionary<NSString *, id> *pinned = nil;
     NSMutableArray<NSDictionary<NSString *, id> *> *remaining =
         [NSMutableArray arrayWithCapacity:base.count];
@@ -220,9 +284,6 @@ static NSUInteger const MFQuickSessionMaximumItemCount = 32;
         } else {
             [remaining addObject:item];
         }
-    }
-    if (pinned == nil) {
-        return base;
     }
     NSArray<NSDictionary<NSString *, id> *> *frequent =
         [remaining sortedArrayUsingComparator:^NSComparisonResult(
@@ -252,9 +313,12 @@ static NSUInteger const MFQuickSessionMaximumItemCount = 32;
             return [left[@"opaqueHandle"] compare:right[@"opaqueHandle"]];
         }];
     NSMutableArray<NSDictionary<NSString *, id> *> *result =
-        [NSMutableArray arrayWithObject:pinned];
-    NSMutableSet<NSString *> *seen = [NSMutableSet setWithObject:
-        self.pinnedHandle];
+        [NSMutableArray arrayWithCapacity:base.count];
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    if (pinned != nil) {
+        [result addObject:pinned];
+        [seen addObject:self.pinnedHandle];
+    }
     NSUInteger frequentAdded = 0;
     for (NSDictionary<NSString *, id> *item in frequent) {
         if (frequentAdded == 2) {
@@ -285,7 +349,9 @@ static NSUInteger const MFQuickSessionMaximumItemCount = 32;
             initWithOpaqueSessionHandle:value[@"opaqueHandle"]
             avatarImage:value[@"avatarImage"]
             selected:[value[@"opaqueHandle"]
-                isEqualToString:self.selectedHandle]];
+                isEqualToString:self.selectedHandle]
+            pinned:[value[@"opaqueHandle"]
+                isEqualToString:self.pinnedHandle]];
         if (item != nil) {
             [items addObject:item];
         }
@@ -295,7 +361,8 @@ static NSUInteger const MFQuickSessionMaximumItemCount = 32;
         [[MFQuickSessionDockSnapshot alloc]
             initWithRevision:self.presentationRevision
             items:items
-            pendingOpaqueSessionHandle:self.pendingHandle];
+            pendingOpaqueSessionHandle:self.pendingHandle
+                 interactionEnabled:!self.rebindingGeneration];
     [presenter applyQuickSessionDockSnapshot:snapshot animated:animated];
 }
 
@@ -318,6 +385,7 @@ static NSUInteger const MFQuickSessionMaximumItemCount = 32;
         return YES;
     }
     self.pinnedHandle = handle;
+    MFQuickSessionSavePinnedHandle(handle);
     [self publishPresentationAnimated:YES];
     return YES;
 }

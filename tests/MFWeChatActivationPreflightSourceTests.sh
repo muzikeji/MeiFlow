@@ -5,7 +5,7 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_STAGE_A_SOURCE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyProbe.m"
 MF_PASSIVE_SOURCE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyPassiveNavigationProbe.m"
-MF_ARCHITECTURE="$MF_PROJECT_DIR/docs/QUICK_SESSION_DOCK_ARCHITECTURE.md"
+MF_ARCHITECTURE="$MF_PROJECT_DIR/docs/PROJECT.md"
 
 fail() {
     echo "MFWeChat activation-preflight source test failed: $1" >&2
@@ -80,14 +80,14 @@ assert_preflight_log_keys_are_allowlisted() {
 
 [ -f "$MF_STAGE_A_SOURCE" ] || fail "Stage-A source is missing"
 [ -f "$MF_PASSIVE_SOURCE" ] || fail "passive-navigation source is missing"
-[ -f "$MF_ARCHITECTURE" ] || fail "Quick Session Dock architecture is missing"
+[ -f "$MF_ARCHITECTURE" ] || fail "project architecture document is missing"
 
-# The architecture contract is the source of truth: username/display-name and
-# message paths are stopped, while the real avatar Dock uses the separately
-# bounded command/ACK + existing-surface connector rather than historical D1.
+# The architecture contract is the source of truth: exact internal identity
+# may remain in the protected data layer, but UI and message-content paths stay
+# stopped. Real Dock activation uses bounded command/ACK + connector behavior.
 contains "$MF_ARCHITECTURE" \
-    '显示名、username 与正文路径已经停止' \
-    "architecture must keep identity and message paths stopped"
+    'nickname/internalUsername 只进入受保护数据层，当前 UI 不展示；正文路径不接入' \
+    "architecture must keep protected identity out of UI and message paths"
 contains "$MF_ARCHITECTURE" \
     '实际 Dock 不使用它，改走独立 command/ACK 与 ExistingSurfaceConnector' \
     "architecture must route real Dock activation through the bounded connector"

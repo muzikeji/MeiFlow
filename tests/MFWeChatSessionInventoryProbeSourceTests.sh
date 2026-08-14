@@ -1,0 +1,275 @@
+#!/bin/sh
+set -eu
+
+MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
+MF_SOURCE="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventoryProbe.m"
+MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
+
+fail() {
+    echo "MFWeChat session-inventory source test failed: $1" >&2
+    exit 1
+}
+
+contains() {
+    grep -Fq -- "$2" "$1" || fail "$3"
+}
+
+excludes() {
+    if grep -Fq -- "$2" "$1"; then
+        fail "$3"
+    fi
+}
+
+[ -f "$MF_SOURCE" ] || fail "probe source is missing"
+contains "$MF_MAKEFILE" 'QuickReply/MFWeChatSessionInventoryProbe.m' \
+    "probe must be linked"
+contains "$MF_SOURCE" 'MFQuickReplySessionCountSafetyLimit' \
+    "reported count must retain an ABI corruption safety ceiling"
+excludes "$MF_SOURCE" 'MFInventoryMaximumSampleCount' \
+    "visible session enumeration must not retain the old 32-item sample cap"
+contains "$MF_SOURCE" 'index < (NSUInteger)reportedCount' \
+    "the exact session manager reported set must be enumerated in full"
+contains "$MF_SOURCE" 'enumeratedCount += 1' \
+    "completion evidence must count every attempted reported session"
+contains "$MF_SOURCE" 'MFInventorySessionInfoIsChatSessionOffset = 66321620' \
+    "session-type diagnostics must use the device-proven isChatSession getter"
+contains "$MF_SOURCE" 'MFInventorySessionInfoIsHiddenOffset = 66321240' \
+    "visible chat admission must use the device-proven isHidden getter"
+contains "$MF_SOURCE" 'MFInventorySessionInfoIsInChatBoxOffset = 66320888' \
+    "visible chat admission must use the device-proven isInChatBox getter"
+contains "$MF_SOURCE" 'if (isHidden)' \
+    "hidden session records must be rejected before identity reads"
+excludes "$MF_SOURCE" 'if (!isChatSession)' \
+    "session type must not exclude public or service entries from the primary list"
+contains "$MF_SOURCE" 'if (isInChatBox)' \
+    "sessions folded into ChatBox must be excluded from the primary list"
+contains "$MF_SOURCE" 'visiblePrimarySessionCount += 1' \
+    "every structurally visible primary-list record must be counted"
+contains "$MF_SOURCE" 'chatSessionCount += 1' \
+    "chat-session type must remain bounded diagnostic evidence"
+contains "$MF_SOURCE" 'nonChatSessionCount += 1' \
+    "non-chat primary-list records must remain visible and counted"
+contains "$MF_SOURCE" 'enumeratedCount == (NSUInteger)reportedCount' \
+    "partial enumeration must not replace the last complete visible set"
+contains "$MF_SOURCE" 'exactSessionInfoCount == (NSUInteger)reportedCount' \
+    "every reported item must remain the exact proven session-info class"
+contains "$MF_SOURCE" 'rebindCandidates.count == visiblePrimarySessionCount' \
+    "identity mapping must cover every admitted primary-list entry before handoff"
+contains "$MF_SOURCE" '@"contact": exactContactValue ?: NSNull.null' \
+    "missing native contact anchors must remain representable without dropping identity"
+contains "$MF_SOURCE" 'isChatSessionDiagnosticOnly=1' \
+    "completion evidence must declare that session type is not an admission gate"
+contains "$MF_SOURCE" 'BOOL nonemptyVisibleInventory = reportedCount > 0 &&' \
+    "an unexpected zero projection must preserve the previous complete store"
+contains "$MF_SOURCE" 'nonemptyVisibleInventory &&' \
+    "empty projection must not be admitted as complete identity mapping"
+contains "$MF_SOURCE" 'MFInventoryMaximumClassChainDepth = 8' \
+    "runtime class-chain evidence must be bounded"
+contains "$MF_SOURCE" 'MFInventoryMaximumSessionInfoMethodCount = 64' \
+    "MMSessionInfo method metadata must be bounded"
+contains "$MF_SOURCE" 'MFInventoryMaximumSessionInfoPropertyCount = 64' \
+    "MMSessionInfo property metadata must be bounded"
+contains "$MF_SOURCE" 'MFInventoryMaximumContactMetadataClassCount = 2' \
+    "contact metadata must be limited to CContact and CBaseContact"
+contains "$MF_SOURCE" 'MFInventoryMaximumContactMethodScanCount = 1024' \
+    "contact method metadata scanning must be bounded"
+contains "$MF_SOURCE" 'MFInventoryMaximumContactPropertyScanCount = 256' \
+    "contact property metadata scanning must be bounded"
+contains "$MF_SOURCE" 'MFInventoryMaximumNicknameCandidateCount = 32' \
+    "nickname ABI candidates must be bounded"
+contains "$MF_SOURCE" 'MFInventoryStartupDelay = 6.0' \
+    "one-shot invocation must wait for service startup"
+contains "$MF_SOURCE" 'strcmp(types, expectedTypes) == 0' \
+    "every private call must require exact ABI"
+contains "$MF_SOURCE" '[image isEqualToString:expectedImage] && offset == expectedOffset' \
+    "every private call must require exact image and offset"
+contains "$MF_SOURCE" 'MFInventoryClassBelongsToFamily' \
+    "private receiver calls must require a proven runtime class family"
+contains "$MF_SOURCE" 'MFInventoryContextGetServiceOffset = 361882672' \
+    "MMContext service lookup must use the device-proven implementation"
+contains "$MF_SOURCE" 'MFInventoryWrapperMethodSignatureOffset = 361826088' \
+    "wrapper signature lookup must use the device-proven implementation"
+contains "$MF_SOURCE" 'MFInventoryGetSessionByUsernameOffset = 64873332' \
+    "on-demand contact lookup must use the device-proven session-manager implementation"
+contains "$MF_SOURCE" 'MFInventorySessionInfoContactOffset = 66321956' \
+    "MMSessionInfo contact getter must use the device-proven implementation"
+contains "$MF_SOURCE" 'MFInventorySessionInfoUsernameOffset = 66321860' \
+    "MMSessionInfo username getter must use the device-proven implementation"
+contains "$MF_SOURCE" 'contextClass, getServiceSelector, NO, "@24@0:8#16", 3' \
+    "service lookup must require the exact MMContext receiver ABI"
+contains "$MF_SOURCE" 'sessionInfoClass, sessionInfoContactSelector, NO, "@16@0:8", 2' \
+    "MMSessionInfo contact getter must require the exact receiver ABI"
+contains "$MF_SOURCE" 'sessionInfoClass, @"WeChat", MFInventorySessionInfoContactOffset' \
+    "MMSessionInfo contact getter must require the proven owner/image/offset"
+contains "$MF_SOURCE" 'sessionInfoClass, sessionInfoUsernameSelector, NO, "@16@0:8", 2' \
+    "MMSessionInfo username getter must require the exact receiver ABI"
+contains "$MF_SOURCE" 'sessionInfoClass, @"WeChat", MFInventorySessionInfoUsernameOffset' \
+    "MMSessionInfo username getter must require the proven owner/image/offset"
+contains "$MF_SOURCE" 'sessionManagerClass, lookupSelector, NO, "@24@0:8@16", 3' \
+    "on-demand contact lookup must require the exact MMNewSessionMgr ABI"
+contains "$MF_SOURCE" 'sessionManagerClass, @"WeChat", MFInventoryGetSessionByUsernameOffset' \
+    "on-demand contact lookup must require the proven owner/image/offset"
+contains "$MF_SOURCE" 'if (contextExactClass)' \
+    "service lookup must be gated by the exact proven MMContext receiver"
+contains "$MF_SOURCE" 'if (sessionManagerClassFamily)' \
+    "session reads must be gated by the session-manager family"
+contains "$MF_SOURCE" 'if (serviceWrapperExactClass)' \
+    "signature lookup must require the exact proven wrapper"
+contains "$MF_SOURCE" 'methodSignatureImplementation)(sessionManager' \
+    "signature lookup must call only the verified wrapper implementation"
+contains "$MF_SOURCE" 'countSignatureReturned=%d countSignatureMatches=%d countSignature=%@' \
+    "count signature evidence must be logged"
+contains "$MF_SOURCE" 'indexSignatureReturned=%d indexSignatureMatches=%d indexSignature=%@' \
+    "index signature evidence must be logged"
+contains "$MF_SOURCE" 'quick-reply-contact-resolution-context event=session-manager-service' \
+    "the correct session-manager forwarding contract must be logged separately"
+contains "$MF_SOURCE" 'lookupSignatureReturned=%d lookupSignatureMatches=%d lookupSignature=%@' \
+    "the session-manager proxy lookup signature must be explicit evidence"
+contains "$MF_SOURCE" 'resultApplied=0 anchorMutated=0 navigationMutated=0 managerMessageInvoked=0' \
+    "candidate 32 session lookup context must remain diagnostic-only"
+if sed -n '/BOOL allContracts =/,/sessionInfoIsInChatBoxContract;/p' \
+        "$MF_SOURCE" | grep -Fq 'lookupContract'; then
+    fail "diagnostic lookup ABI must not gate the established inventory path"
+fi
+contains "$MF_SOURCE" 'signatureRead=1 visibilityValueRead=1 contactObjectRead=1 usernameValueRead=1 contentCaptured=0' \
+    "completion log must declare the exact value-read boundary"
+contains "$MF_SOURCE" 'MFInventoryMethodSignatureMatches' \
+    "proxy forwarding must require exact runtime method signatures"
+contains "$MF_SOURCE" 'BOOL forwardingSignaturesMatch = serviceWrapperExactClass &&' \
+    "proxy forwarding must require the exact proven wrapper"
+contains "$MF_SOURCE" 'countSignatureMatches && indexSignatureMatches;' \
+    "both proxy signatures must match before invocation"
+contains "$MF_SOURCE" 'else if (forwardingSignaturesMatch)' \
+    "proxy invocation must be isolated from the direct-manager route"
+contains "$MF_SOURCE" 'reportedCount = ((MFInventoryCountIMP)(void *)objc_msgSend)(' \
+    "proxy count must use normal Objective-C forwarding"
+contains "$MF_SOURCE" 'objc_msgSend)(' \
+    "proxy calls must use message dispatch instead of the real-manager IMP"
+contains "$MF_SOURCE" 'invocationRoute = @"proxy-forwarding"' \
+    "proxy invocation route must be explicit in evidence"
+contains "$MF_SOURCE" 'contextClassChain=%@' \
+    "MMContext runtime class evidence must be logged"
+contains "$MF_SOURCE" 'sessionManagerClassChain=%@' \
+    "session-manager runtime class evidence must be logged"
+contains "$MF_SOURCE" 'object_getClass(object)' \
+    "sampled values may expose only runtime class evidence"
+contains "$MF_SOURCE" 'class_copyMethodList(runtimeClass, &methodCount)' \
+    "MMSessionInfo ABI evidence must use runtime method metadata"
+contains "$MF_SOURCE" 'class_copyPropertyList(runtimeClass, &propertyCount)' \
+    "MMSessionInfo ABI evidence must use runtime property metadata"
+contains "$MF_SOURCE" 'quick-reply-session-info-abi event=completed' \
+    "MMSessionInfo metadata completion must be explicit"
+contains "$MF_SOURCE" 'if (sessionInfoContactContract)' \
+    "MMSessionInfo contact getter must fail closed when its contract changes"
+contains "$MF_SOURCE" 'sessionInfoContactImplementation)(' \
+    "MMSessionInfo contact getter must use only the exact verified IMP"
+contains "$MF_SOURCE" 'sessionInfoContactExactClassCount=%lu' \
+    "MMSessionInfo contact result must expose only bounded class evidence"
+contains "$MF_SOURCE" 'visibilityValueRead=1 contactObjectRead=1 usernameValueRead=1 contentCaptured=0' \
+    "MMSessionInfo value probe must declare its narrow read boundary"
+contains "$MF_SOURCE" 'if (sessionInfoUsernameContract)' \
+    "MMSessionInfo username getter must fail closed when its contract changes"
+contains "$MF_SOURCE" 'sessionInfoUsernameImplementation)(' \
+    "MMSessionInfo username getter must use only the exact verified IMP"
+contains "$MF_SOURCE" 'usernameValueLogged=0 usernameDisplayed=0 usernamePersisted=0 usernameTransmitted=0' \
+    "username values must not leave the WeChat process in this diagnostic"
+contains "$MF_SOURCE" 'usernameValueRead=1 contentCaptured=0 snapshotPublished=0 navigationMutated=0' \
+    "username diagnostics must declare the bounded value-read boundary"
+contains "$MF_SOURCE" 'metadataOnly=1 newSelectorInvocation=0 ivarValueRead=0 identityRead=0 contentCaptured=0 snapshotPublished=0 navigationMutated=0' \
+    "MMSessionInfo metadata log must declare the no-value boundary"
+contains "$MF_SOURCE" 'MFInventoryEmitContactNicknameABIMetadata(observedExactContactClass)' \
+    "nickname ABI metadata must require an observed exact CContact"
+contains "$MF_SOURCE" 'current != contactClass && current != baseContactClass' \
+    "nickname ABI metadata must stop outside CContact and CBaseContact"
+contains "$MF_SOURCE" 'candidateBasis=runtime-name-contains-nick metadataOnly=1 getterInvoked=0 valueRead=0 valueLogged=0 aliasTargeted=0' \
+    "nickname candidates must remain metadata-only and exclude alias targeting"
+contains "$MF_SOURCE" 'quick-reply-contact-nickname-abi event=completed' \
+    "nickname ABI metadata completion must be explicit"
+contains "$MF_SOURCE" 'newSelectorInvocation=0 ivarValueRead=0 nicknameValueRead=0 usernameValueRead=0 aliasTargeted=0' \
+    "nickname ABI metadata completion must declare the no-value boundary"
+contains "$MF_SOURCE" 'privateInvocation=1 objectClassRead=1 signatureRead=1 visibilityValueRead=1 contactObjectRead=1 usernameValueRead=1 contentCaptured=0 snapshotPublished=0 navigationMutated=0' \
+    "completion log must declare its narrow data and mutation boundary"
+contains "$MF_SOURCE" '#import <UIKit/UIKit.h>' \
+    "activation-context diagnostics must use the existing UIKit surface"
+contains "$MF_SOURCE" 'MFInventoryMaximumActivationWindowCount = 16' \
+    "activation surface inspection must have a fixed window bound"
+contains "$MF_SOURCE" 'MFInventoryMaximumActivationControllerCount = 32' \
+    "activation containment inspection must have a fixed node bound"
+contains "$MF_SOURCE" 'MFInventoryMaximumActivationControllerDepth = 8' \
+    "activation containment inspection must have a fixed depth bound"
+contains "$MF_SOURCE" \
+    'UINavigationController *activationNavigationController =' \
+    "the one-shot inventory must retain only the proven activation navigation"
+contains "$MF_SOURCE" 'for (UIScene *scene in application.connectedScenes)' \
+    "surface diagnostics must inspect only existing connected scenes"
+contains "$MF_SOURCE" 'for (UIWindow *window in windowScene.windows)' \
+    "surface diagnostics must inspect only existing scene windows"
+contains "$MF_SOURCE" 'stack.count == 1 && first == top && firstIsList && topIsList' \
+    "the list-root candidate must require the settled one-controller stack"
+contains "$MF_SOURCE" 'NSPointerFunctionsObjectPointerPersonality' \
+    "containment traversal must deduplicate controller identity"
+contains "$MF_SOURCE" 'controller.presentedViewController' \
+    "containment traversal must inspect an existing presented controller"
+contains "$MF_SOURCE" 'tab.selectedViewController' \
+    "containment traversal must inspect the selected tab controller"
+contains "$MF_SOURCE" 'navigation.visibleViewController' \
+    "containment traversal must inspect the visible navigation controller"
+contains "$MF_SOURCE" 'controller.childViewControllers ?: @[]' \
+    "containment traversal must inspect existing UIKit children"
+contains "$MF_SOURCE" 'controller.viewIfLoaded.window == window' \
+    "a navigation candidate must belong to the inspected visible window"
+contains "$MF_SOURCE" \
+    'return listRootCandidateCount == 1 && !truncated &&' \
+    "activation navigation must require exactly one untruncated candidate"
+contains "$MF_SOURCE" 'quick-reply-activation-context event=container-controller' \
+    "each bounded containment node must have a diagnostic event"
+contains "$MF_SOURCE" 'quick-reply-activation-context event=container-completed' \
+    "containment diagnostics must publish a bounded completion event"
+contains "$MF_SOURCE" 'publicUIKitContainmentOnly=1 privateInvocation=0' \
+    "containment diagnostics must explicitly remain public and read-only"
+contains "$MF_SOURCE" 'quick-reply-activation-context event=surface-window' \
+    "each bounded surface row must have a dedicated diagnostic event"
+contains "$MF_SOURCE" 'quick-reply-activation-context event=surface-completed' \
+    "surface diagnostics must publish an aggregate completion row"
+contains "$MF_SOURCE" 'logicManagerClass = NSClassFromString(@"MMMsgLogicManager")' \
+    "the manager service lookup must target the exact observed manager class"
+contains "$MF_SOURCE" 'getServiceImplementation)(context,' \
+    "the manager lookup must reuse the exact verified MMContext service path"
+contains "$MF_SOURCE" 'logicManagerServiceWrapperExactClass' \
+    "manager evidence must distinguish the exact service wrapper"
+contains "$MF_SOURCE" 'logicManagerExactClass' \
+    "manager evidence must distinguish the exact native manager"
+contains "$MF_SOURCE" 'logicShortSignatureMatches = MFInventoryMethodSignatureMatches' \
+    "the wrapper short Push signature must be compared without invocation"
+contains "$MF_SOURCE" 'logicFullSignatureMatches = MFInventoryMethodSignatureMatches' \
+    "the wrapper full Push signature must be compared without invocation"
+contains "$MF_SOURCE" 'quick-reply-activation-context event=manager-service' \
+    "manager acquisition must have a dedicated diagnostic event"
+contains "$MF_SOURCE" 'serviceLookupOnly=1 signatureRead=1 managerMessageInvoked=0' \
+    "manager diagnostics must explicitly prohibit manager behavior calls"
+contains "$MF_SOURCE" 'BOOL activationContextContract =' \
+    "behavior handoff must have one explicit activation-context gate"
+contains "$MF_SOURCE" \
+    'logicShortSignatureMatches && logicFullSignatureMatches &&' \
+    "behavior handoff must require both proven proxy Push signatures"
+contains "$MF_SOURCE" \
+    'navigationController:activationContextContract ?' \
+    "only an admitted unique navigation may enter the adapter"
+contains "$MF_SOURCE" \
+    'managerProxy:activationContextContract ?' \
+    "only an admitted exact manager proxy may enter the adapter"
+contains "$MF_SOURCE" 'objectAddressLogged=0 identityLogged=0 contentCaptured=0 navigationMutated=0 dockInteractionMutated=0 rebindCompleteMutated=0' \
+    "activation-context diagnostics must preserve privacy and behavior"
+
+for forbidden in \
+    object_getIvar valueForKey: displayName m_nsNickName \
+    messageContent m_nsContent sqlite3_ WCDB FMDatabase NSManagedObjectContext \
+    publishClientSnapshotItems activateOpaqueSessionHandle pushViewController \
+    popViewController openURL CFPreferences writeToFile:
+do
+    excludes "$MF_SOURCE" "$forbidden" \
+        "probe crossed its read-only class-inventory boundary: $forbidden"
+done
+
+echo "MFWeChat session-inventory source tests passed"

@@ -1,8 +1,9 @@
 # MeiFlow 真 App 小窗模块
 
-当前发行版：**0.8.8 / build 808 / schema 68（源码接线，待真机验证）**。产品动作只以
-[`FLYME_INTERACTION_CONTRACT.md`](../docs/FLYME_INTERACTION_CONTRACT.md) 为准；
-历史探针、ABI 取证和失败方向只保留在同级踩坑汇总中，不参与当前开发裁决。
+当前发行版：**0.8.8 / build 808 / schema 68（源码接线，待真机验证）**。产品动作和当前
+状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
+[`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
+失败方向见 [`PITFALLS.md`](../docs/PITFALLS.md)。
 
 ## 1. 当前运行模型
 
@@ -140,11 +141,11 @@ EdgeHidden 点击或向内拖只恢复 Mini。
 8. 真机证明 Mini 内容不可操作但输入盾的单击/拖动可用，Lightweight 与 Mini 尺寸不混淆；
 9. 阈值后小幅回撤仍执行 sticky intent，失败路径只能回滚或 fail-closed，不出现半稳定态。
 
-## 8. 历史证据
+## 8. 文档边界
 
-- [`IMPLEMENTATION_PLAN.md`](../docs/IMPLEMENTATION_PLAN.md)：当前后续开发顺序；
-- [`MeiFlow_真机踩坑与技术优化.md`](../../MeiFlow_真机踩坑与技术优化.md)：历史症状、
-  错误方向、验证证据和永久护栏的唯一汇总。
+模块细节以源码为准；项目事实、任务状态、长期约束和已证实坑分别维护在
+[`PROJECT.md`](../docs/PROJECT.md)、[`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)、
+[`CONSTRAINTS.md`](../docs/CONSTRAINTS.md) 和 [`PITFALLS.md`](../docs/PITFALLS.md)。
 
 历史中的独立 Freeform、Mini 双击全屏/自由移动、第三 App LRU 和全屏兄弟
 FrozenHidden 均已废止，不得反向影响当前发行版。

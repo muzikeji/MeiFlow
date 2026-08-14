@@ -6,14 +6,25 @@ typedef void (^MFWeChatExistingSurfaceActivationCompletion)(
     BOOL accepted,
     NSString *reason
 );
+typedef BOOL (^MFWeChatExistingSurfaceContactIdentityMatcher)(
+    id leftContact,
+    id rightContact,
+    BOOL *contractMatched
+);
 
 // WeChat 8.0.75.33 adapter-local connector. It changes only the official
 // conversation controller in the already-existing navigation/Scene surface.
-// The production path currently admits only a list-root -> native push. A
-// chat-to-chat request is rejected because UIKit stack checks cannot prove
-// WeChat's internal active-session lifecycle or a safe rollback. It never
-// opens an App, creates a Scene/controller, rebuilds the MeiFlow shell, or
-// reads message data.
+// The production path admits the inspected list-root -> native push and the
+// same-surface chat-root -> root-reset -> native list Push route. List mode may enter the
+// exact MMServiceWrapper through normal NSProxy forwarding after revalidating
+// its runtime signatures; chat mode requires both the exact native manager as
+// current-page evidence and the independently retained exact list proxy. Chat
+// mode additionally requires the exact current/settled BaseMsgContentViewController
+// GetContact contract. Contact equivalence uses pointer identity as a fast path
+// and the exact-build internal identity matcher as a fail-closed fallback.
+// Both require the passive full-navigation hook plus a
+// settled stack/surface check. It never opens an App or allocates its own Scene/controller,
+// rebuilds the MeiFlow shell, or reads message data.
 @interface MFWeChatExistingSurfaceConnector : NSObject
 
 + (instancetype)sharedConnector;
@@ -22,7 +33,10 @@ typedef void (^MFWeChatExistingSurfaceActivationCompletion)(
 - (void)activateTargetContact:(id)targetContact
                currentContact:(nullable id)currentContact
                        manager:(id)manager
+              listManagerProxy:(id)listManagerProxy
           navigationController:(id)navigationController
+                identityMatcher:
+    (nullable MFWeChatExistingSurfaceContactIdentityMatcher)identityMatcher
                     completion:
     (MFWeChatExistingSurfaceActivationCompletion)completion;
 

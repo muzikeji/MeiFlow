@@ -319,7 +319,7 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
         self.state == MFSmallWindowStateEdgeHidden;
     if (!presentationStateAllowsRebind || session == nil || request == nil ||
         ![session respondsToSelector:
-            @selector(rebindPresentationWithCompletion:)] ||
+            @selector(preserveApplicationTaskWithCompletion:)] ||
         ![self.presenter respondsToSelector:
             @selector(replaceHostView:forRequest:error:)]) {
         if (completion != nil) {
@@ -330,9 +330,33 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
         return;
     }
     NSUInteger generation = self.operationGeneration;
+    id expectedScene = [session respondsToSelector:@selector(sceneObject)] ?
+        session.sceneObject : nil;
+    id expectedHandle =
+        [session respondsToSelector:@selector(sceneHandleObject)] ?
+            session.sceneHandleObject : nil;
+    id expectedApplication =
+        [session respondsToSelector:@selector(applicationObject)] ?
+            session.applicationObject : nil;
+    NSDictionary<NSString *, id> *expectedSnapshot =
+        [session respondsToSelector:@selector(diagnosticSnapshot)] ?
+            session.diagnosticSnapshot : @{};
+    NSString *expectedClientProcessToken =
+        [expectedSnapshot[@"presentationReadiness"]
+            isKindOfClass:NSDictionary.class] ?
+            expectedSnapshot[@"presentationReadiness"][@"clientProcessToken"] :
+            @"";
+    if (expectedScene == nil || expectedHandle == nil ||
+        expectedApplication == nil || expectedClientProcessToken.length == 0) {
+        if (completion != nil) {
+            completion([self errorWithCode:MFSmallWindowErrorPresentationFailed
+                               description:@"The active Scene identity was incomplete before owner recovery."
+                            underlyingError:nil]);
+        }
+        return;
+    }
     __weak typeof(self) weakSelf = self;
-    [session rebindPresentationWithCompletion:^(UIView *hostView,
-                                                 NSError *sessionError) {
+    [session preserveApplicationTaskWithCompletion:^(NSError *preserveError) {
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) self = weakSelf;
             if (self == nil || generation != self.operationGeneration ||
@@ -344,30 +368,98 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
                 }
                 return;
             }
-            if (sessionError != nil || hostView == nil) {
+            if (preserveError != nil) {
                 if (completion != nil) {
                     completion([self errorWithCode:MFSmallWindowErrorPresentationFailed
-                                       description:@"The same Scene did not return a replacement presentation view."
-                                    underlyingError:sessionError]);
+                                       description:@"The old floating presenter could not be released while preserving the App task."
+                                    underlyingError:preserveError]);
                 }
                 return;
             }
-            NSError *replacementError = nil;
-            if (![self.presenter replaceHostView:hostView
-                                      forRequest:request
-                                           error:&replacementError]) {
-                if (completion != nil) {
-                    completion([self errorWithCode:MFSmallWindowErrorPresentationFailed
-                                       description:@"The Flyme shell rejected the replacement presentation view."
-                                    underlyingError:replacementError]);
-                }
-                return;
-            }
-            self.hostView = hostView;
-            self.hostViewPresented = YES;
-            if (completion != nil) {
-                completion(nil);
-            }
+            [self.sessionProvider prepareSessionForRequest:request
+                                               completion:^(id<MFHostedSceneSession> replacementSession,
+                                                            NSError *sessionError) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    __strong typeof(weakSelf) self = weakSelf;
+                    if (self == nil || generation != self.operationGeneration ||
+                        self.activeSession != session ||
+                        self.activeRequest != request) {
+                        if (replacementSession != nil) {
+                            [replacementSession closeWithCompletion:
+                                ^(__unused NSError *closeError) {}];
+                        }
+                        if (completion != nil) {
+                            completion([self errorWithCode:
+                                MFSmallWindowErrorCancelled
+                                               description:@"The same-Scene owner recovery was superseded by another small-window operation."
+                                            underlyingError:nil]);
+                        }
+                        return;
+                    }
+                    UIView *hostView = replacementSession.hostView;
+                    NSDictionary<NSString *, id> *replacementSnapshot =
+                        [replacementSession respondsToSelector:
+                            @selector(diagnosticSnapshot)] ?
+                            replacementSession.diagnosticSnapshot : @{};
+                    NSDictionary<NSString *, id> *replacementReadiness =
+                        [replacementSnapshot[@"presentationReadiness"]
+                            isKindOfClass:NSDictionary.class] ?
+                            replacementSnapshot[@"presentationReadiness"] : @{};
+                    NSString *replacementClientProcessToken =
+                        [replacementReadiness[@"clientProcessToken"]
+                            isKindOfClass:NSString.class] ?
+                            replacementReadiness[@"clientProcessToken"] : @"";
+                    BOOL exactTaskIdentity = replacementSession != nil &&
+                        [replacementSession respondsToSelector:
+                            @selector(sceneObject)] &&
+                        replacementSession.sceneObject == expectedScene &&
+                        [replacementSession respondsToSelector:
+                            @selector(sceneHandleObject)] &&
+                        replacementSession.sceneHandleObject == expectedHandle &&
+                        [replacementSession respondsToSelector:
+                            @selector(applicationObject)] &&
+                        replacementSession.applicationObject ==
+                            expectedApplication &&
+                        [replacementClientProcessToken isEqualToString:
+                            expectedClientProcessToken];
+                    if (sessionError != nil || hostView == nil ||
+                        !exactTaskIdentity) {
+                        if (replacementSession != nil) {
+                            [replacementSession closeWithCompletion:
+                                ^(__unused NSError *closeError) {}];
+                        }
+                        if (completion != nil) {
+                            completion([self errorWithCode:
+                                MFSmallWindowErrorPresentationFailed
+                                               description:exactTaskIdentity ?
+                                @"The same Scene owner recovery did not return a replacement presentation view." :
+                                @"The owner recovery did not preserve the exact App Scene, handle, and process."
+                                            underlyingError:sessionError]);
+                        }
+                        return;
+                    }
+                    NSError *replacementError = nil;
+                    if (![self.presenter replaceHostView:hostView
+                                              forRequest:request
+                                                   error:&replacementError]) {
+                        [replacementSession closeWithCompletion:
+                            ^(__unused NSError *closeError) {}];
+                        if (completion != nil) {
+                            completion([self errorWithCode:
+                                MFSmallWindowErrorPresentationFailed
+                                               description:@"The Flyme shell rejected the recovered Scene presentation view."
+                                            underlyingError:replacementError]);
+                        }
+                        return;
+                    }
+                    self.activeSession = replacementSession;
+                    self.hostView = hostView;
+                    self.hostViewPresented = YES;
+                    if (completion != nil) {
+                        completion(nil);
+                    }
+                });
+            }];
         });
     }];
 }

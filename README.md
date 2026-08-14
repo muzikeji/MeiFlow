@@ -3,9 +3,9 @@
 作者：张小生
 
 MeiFlow 是面向越狱 iPhone 的 Flyme 风格通知弹幕、真 App 小窗和受限微信会话
-快速切换插件。当前源码发行版为 `0.8.8`（build `808`），报告/产品合同 schema
-为 `68`。schema 与包版本是两个独立字段；schema 68 的设备验收不能由本地构建
-自动推断。
+快速切换插件。当前源码产品版本为 `0.8.8`（runtime build `808`），当前包序号为
+`0.8.8-1`，报告/产品合同 schema 为 `68`。schema、runtime 版本与包序号是独立字段；
+schema 68 的设备验收不能由本地构建自动推断。
 
 最低编译/安装目标是 iOS 14.0。现有端到端设备基线为 iPhone 15 Pro、iOS 17.1.1、
 arm64e、Relaxin RootHide、Sileo。除特别标注外，本文的“已接线”表示代码和离线
@@ -13,20 +13,15 @@ arm64e、Relaxin RootHide、Sileo。除特别标注外，本文的“已接线�
 
 ## 文档入口
 
-- [当前项目架构](docs/ARCHITECTURE.md)
-- [SmallWindow 专题架构](docs/SMALL_WINDOW_ARCHITECTURE.md)
-- [Flyme 小窗交互合同](docs/FLYME_INTERACTION_CONTRACT.md)
-- [SmallWindow 产品验收清单](docs/SMALL_WINDOW_REQUIREMENTS.md)
-- [Quick Session Dock 架构](docs/QUICK_SESSION_DOCK_ARCHITECTURE.md)
-- [需求追踪矩阵](docs/PRODUCT_REQUIREMENTS_TRACEABILITY.md)
-- [同级真机踩坑与技术优化汇总](../MeiFlow_真机踩坑与技术优化.md)
+- [长期开发约束](docs/CONSTRAINTS.md)
+- [当前项目事实与架构](docs/PROJECT.md)
+- [待开发与正在开发](docs/DEVELOPMENT.md)
+- [踩坑与证据档案](docs/PITFALLS.md)
 - [Barrage 模块说明](Barrage/README.md)
 - [SmallWindow 模块说明](SmallWindow/README.md)
-- [后续实施顺序](docs/IMPLEMENTATION_PLAN.md)
-- [Flyme 交互证据边界](docs/FLYME_SMALL_WINDOW_REFERENCE.md)
 
-`ARCHITECTURE.md` 是当前总览；历史真机流水账只在同级踩坑汇总中追溯，
-不是当前运行依赖或功能承诺。
+后续开发先遵守 `CONSTRAINTS.md`，再以 `PROJECT.md`、`DEVELOPMENT.md`、
+`PITFALLS.md` 三份动态文档为准。上级目录的历史文件只作为取证来源，不是当前开发入口。
 
 ## 当前源码拓扑
 
@@ -47,7 +42,7 @@ SpringBoard
 精确微信进程 com.tencent.xin
   -> MFWeChatQuickReplyProbe            native 观察、候选 registry、ACK 回调
   -> MFWeChatConversationAdapter        进程内 value snapshot/弱引用锚点
-  -> MFWeChatExistingSurfaceConnector  已有导航 surface 的受限 listPush
+  -> MFWeChatExistingSurfaceConnector  已有导航 surface 的受限 listPush/chatPush
 ```
 
 SpringBoard 同时启动普通 Barrage transport、QuickReply transport、Dock 和
@@ -113,16 +108,20 @@ process WeChat
 ```
 
 微信进程生成新的 `processGeneration`，通过独立 CFMessagePort 和
-`MeiFlowQuickReply` profile 完成 client/server nonce 握手。SpringBoard 接收的每项
-snapshot 只包含：
+`MeiFlowQuickReply` profile 完成 client/server nonce 握手。SpringBoard 接收的快照包含
+`processGeneration`、`revision`、`rebindComplete`，以及每项：
 
 ```text
 opaqueHandle, avatarData, activationCount,
 firstObservedSequence, selected
 ```
 
-候选 registry 上限 32；Dock 投影最多显示五个可见槽位。opaque handle 只在当前
-adapter process generation 内有效，不是用户名、稳定联系人 ID，也不能跨重启持久化。
+候选 registry 上限 32；Dock 投影最多显示五个可见槽位。精确 StableIdentityProbe 命中时，
+opaque token 使用设备本地 HMAC；探针失败时回退 generation-local UUID。native anchor、
+navigation、manager、selected 和平台证据仍只在当前 process generation 有效；新代际在
+`rebindComplete=false` 或 `revision=0` 时保留旧 Dock 视觉但禁点，只有
+`revision>0 && rebindComplete=true` 才恢复交互。持久化只保存
+HMAC、头像 bytes 和排序统计，不保存联系人对象或私有指针。
 头像 bytes 有界（当前上限 32 KiB）；不跨进程传姓名、用户名、消息正文、URL、草稿或
 发送内容。
 
@@ -131,25 +130,31 @@ adapter process generation 内有效，不是用户名、稳定联系人 ID，�
 ```text
 微信 native 导航观察
   -> 进程内 registry/value snapshot
-  -> 独立 transport（generation + nonce + revision）
+  -> 独立 transport（generation + nonce + revision + rebindComplete）
   -> Dock 点击 opaque handle
   -> 微信 connector preflight
-  -> exact list-root -> native push
+  -> exact list-root -> native push / guarded chat-push
   -> settled surface 检查
   -> 一次性 ACK / 负 ACK / TTL
 ```
 
-生产 connector 目前只接受 `list-root -> native push`。聊天 A 到聊天 B 所需的私有
-pop + push 无法由现有 UIKit 栈证明微信内部 active-session 回滚，因此该路径明确
-fail-closed；不要把 `chatReplace` 写成已支持生产模式。跨微信重启 rebind、私聊/群聊
-形态、连续压力和真实设备 ACK 仍待验收。
+启动时序护栏：QuickReply/Barrage 的 `dlopen`、`dlsym` 和 `libSandy_applyProfile` 均在独立
+loader gate 下执行，不持有 transport 状态锁；WeChat 首次快照注册延后到下一次主队列循环，
+避免注入构造阶段与 profile loader 互相阻塞。该修复已编译进当前包，设备启动稳定性仍需实机确认。
+
+生产 connector 支持 `list-root -> native push`，并有严格门控的同 surface `chat-push`：
+只有当前/目标精确且不同的 `CContact`、当前联系人与最近 native sequence/弱身份一致、
+ABI/IMP/full-hook/settled surface 全部满足时才调用一次原生 Push；不执行 UIKit pop/回滚，
+任何失败负 ACK。chat-push 接线不等于微信业务状态已由真机证明。跨微信重启 value-only
+rebind、私聊/群聊形态、连续压力和真实设备 ACK 仍待验收。
 
 ## 当前未接线或故意受限
 
 - 不存在生产 `MFConversationStore`；会话切换只使用 `QuickReply/` 中的微信专用 adapter
   和 connector。
-- `MFWeChatStableIdentityProbe` 尚未接入稳定身份或跨进程 rebind；opaque handle
-  不能升级成持久联系人身份。
+- `MFWeChatStableIdentityProbe` 已由 Adapter 严格消费，`MFQuickReplyPersistentStore` 只恢复
+  HMAC 对应的头像/排序值；新 generation 必须重新绑定 native object/nav/manager 和 Dock
+  eligibility，并在完成首个 native observation 后发布 `rebindComplete=true`。这不是全会话枚举或无条件持久联系人身份。
 - message activity/latest-message source、未读数、正文同步、消息发送均未接入。
 - QQ、抖音及其他平台没有独立 QuickReply adapter；Barrage 的受监控前台列表不等于
   会话切换支持列表。

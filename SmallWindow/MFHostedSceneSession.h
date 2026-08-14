@@ -15,10 +15,6 @@ typedef NS_ENUM(NSUInteger, MFHostedSceneSessionPhase) {
 };
 
 typedef void (^MFHostedSceneSessionCloseCompletion)(NSError * _Nullable error);
-typedef void (^MFHostedSceneSessionRebindCompletion)(
-    UIView * _Nullable hostView,
-    NSError * _Nullable error
-);
 
 @protocol MFHostedSceneSession <NSObject>
 
@@ -41,11 +37,6 @@ typedef void (^MFHostedSceneSessionRebindCompletion)(
 @property (nonatomic, strong, readonly) id scenePresenterObject;
 @property (nonatomic, strong, readonly) id applicationObject;
 @property (nonatomic, copy, readonly) NSString *sceneIdentifierValue;
-
-// Rebuilds only the system presentation lease for the same Scene. The App,
-// process, Scene identity and owner handle remain unchanged.
-- (void)rebindPresentationWithCompletion:
-    (MFHostedSceneSessionRebindCompletion)completion;
 
 // Closes only the floating presentation lease while retaining the App,
 // process, Scene and handle owner chain as a normal background task.

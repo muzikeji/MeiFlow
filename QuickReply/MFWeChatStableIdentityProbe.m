@@ -221,10 +221,10 @@ static NSData * _Nullable
 MFWeChatStableIdentityLoadOrCreateDiagnosticKey(
     NSString * __autoreleasing _Nullable * _Nullable keySource
 ) {
-    // This is deliberately a host-sandbox diagnostic secret rather than a
-    // shared preference or MeiFlow system file: it survives WeChat process
-    // restarts for A/B comparison, while remaining unavailable to
-    // SpringBoard/UI/IPC and never persisting the contact identifier or token.
+    // This is a device-local secret rather than a shared preference or
+    // transport value. It survives WeChat process restarts so the adapter can
+    // derive the same opaque value, while the raw contact identifier never
+    // leaves this function or enters persistence/IPC/UI.
     static NSData * _Nullable cachedKey = nil;
     static NSString * _Nullable cachedKeySource = nil;
     static dispatch_once_t onceToken;

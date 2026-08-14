@@ -1,4 +1,5 @@
 #import "MFQuickReplyTransport.h"
+#import "MFQuickReplySpringBoardStore.h"
 
 #import <CoreFoundation/CoreFoundation.h>
 #import <dlfcn.h>
@@ -32,11 +33,12 @@ static NSString * const MFQuickReplySpringBoardBundleIdentifier =
     @"com.apple.springboard";
 static NSString * const MFQuickReplySpringBoardProcessName = @"SpringBoard";
 
-static const NSUInteger MFQuickReplyMaximumSnapshotItemCount = 32;
-NSUInteger const MFQuickReplyMaximumAvatarBytes = 32 * 1024;
+static const NSUInteger MFQuickReplyMaximumSnapshotItemCount =
+    MFQuickReplySessionCountSafetyLimit;
+NSUInteger const MFQuickReplyMaximumAvatarBytes = MFQuickReplyAvatarByteLimit;
 static const NSUInteger MFQuickReplyMaximumSnapshotAvatarBytes =
-    1536 * 1024;
-static const CFIndex MFQuickReplyMaximumWireBytes = 2 * 1024 * 1024;
+    MFQuickReplyAggregateAvatarByteLimit;
+static const CFIndex MFQuickReplyMaximumWireBytes = 18 * 1024 * 1024;
 static const CFIndex MFQuickReplyMaximumControlWireBytes = 16 * 1024;
 static const NSTimeInterval MFQuickReplyMinimumActivationTTL = 0.50;
 static const NSTimeInterval MFQuickReplyMaximumActivationTTL = 8.0;
@@ -74,6 +76,11 @@ static NSString *MFQuickReplyClientTerminalReasonCode;
 static NSDate *MFQuickReplyClientTerminalExpiration;
 static void *MFQuickReplyLibSandyHandle;
 static BOOL MFQuickReplyClientProfileApplied;
+// Profile application is deliberately tracked separately from the transport
+// state lock. Dynamic loader/profile code may execute constructors or call
+// back into injected code; it must never run while MFQuickReplyTransport.class
+// is synchronized.
+static BOOL MFQuickReplyClientProfileApplying;
 static NSUInteger MFQuickReplyClientTransportFailureCount;
 
 typedef int (*MFQuickReplyLibSandyApplyProfileFunction)(const char *profileName);
@@ -249,6 +256,96 @@ MFQuickReplyNormalizedSnapshotItems(id candidate) {
     return [items copy];
 }
 
+static BOOL MFQuickReplyIsBoundedText(
+    id value,
+    BOOL allowEmpty,
+    NSUInteger maximumCharacters,
+    NSUInteger maximumBytes
+) {
+    return [value isKindOfClass:NSString.class] &&
+        (allowEmpty || [(NSString *)value length] > 0) &&
+        [(NSString *)value length] <= maximumCharacters &&
+        [(NSString *)value lengthOfBytesUsingEncoding:NSUTF8StringEncoding] <=
+            maximumBytes &&
+        [(NSString *)value rangeOfCharacterFromSet:
+            NSCharacterSet.controlCharacterSet].location == NSNotFound;
+}
+
+static NSArray<NSDictionary<NSString *, id> *> *
+MFQuickReplyNormalizedRebindRecords(id candidate) {
+    if (![candidate isKindOfClass:NSArray.class] ||
+        [(NSArray *)candidate count] == 0 ||
+        [(NSArray *)candidate count] > MFQuickReplyMaximumSnapshotItemCount) {
+        return nil;
+    }
+    NSMutableArray<NSDictionary<NSString *, id> *> *records =
+        [NSMutableArray arrayWithCapacity:[(NSArray *)candidate count]];
+    NSMutableSet<NSString *> *recordIDs = [NSMutableSet set];
+    NSMutableSet<NSString *> *usernames = [NSMutableSet set];
+    NSUInteger totalAvatarBytes = 0;
+    for (id object in (NSArray *)candidate) {
+        if (![object isKindOfClass:NSDictionary.class]) {
+            return nil;
+        }
+        NSDictionary<NSString *, id> *record = object;
+        if (!MFQuickReplyDictionaryHasExactlyKeys(record, @[
+                @"clientRecordID", @"internalUsername", @"nickname",
+                @"avatarData", @"activationCount"
+            ])) {
+            return nil;
+        }
+        NSString *recordID = record[@"clientRecordID"];
+        NSString *username = record[@"internalUsername"];
+        NSString *nickname = record[@"nickname"];
+        NSData *avatarData = record[@"avatarData"];
+        uint64_t activationCount = 0;
+        if (!MFQuickReplyIsUUIDString(recordID) ||
+            [recordIDs containsObject:recordID] ||
+            !MFQuickReplyIsBoundedText(username, NO, 256, 512) ||
+            [usernames containsObject:username] ||
+            !MFQuickReplyIsBoundedText(nickname, YES, 256, 1024) ||
+            ![avatarData isKindOfClass:NSData.class] ||
+            avatarData.length == 0 ||
+            avatarData.length > MFQuickReplyMaximumAvatarBytes ||
+            !MFQuickReplyReadNonnegativeInteger(
+                record[@"activationCount"],
+                &activationCount
+            ) || avatarData.length >
+                MFQuickReplyMaximumSnapshotAvatarBytes - totalAvatarBytes) {
+            return nil;
+        }
+        totalAvatarBytes += avatarData.length;
+        [recordIDs addObject:recordID];
+        [usernames addObject:username];
+        [records addObject:@{
+            @"clientRecordID": [recordID copy],
+            @"internalUsername": [username copy],
+            @"nickname": [nickname copy],
+            @"avatarData": [avatarData copy],
+            @"activationCount": @(activationCount)
+        }];
+    }
+    return [records copy];
+}
+
+static NSArray<NSDictionary<NSString *, id> *> *
+MFQuickReplySnapshotItemsForSpringBoardRecords(
+    NSArray<MFQuickReplySpringBoardRecord *> *records
+) {
+    NSMutableArray<NSDictionary<NSString *, id> *> *items =
+        [NSMutableArray arrayWithCapacity:records.count];
+    for (MFQuickReplySpringBoardRecord *record in records) {
+        [items addObject:@{
+            @"opaqueHandle": record.opaqueHandle,
+            @"avatarData": record.avatarData,
+            @"activationCount": @(record.activationCount),
+            @"firstObservedSequence": @(record.createdOrder),
+            @"selected": @NO
+        }];
+    }
+    return [items copy];
+}
+
 static NSData *MFQuickReplyEncodePropertyList(NSDictionary<NSString *, id> *value,
                                                CFIndex maximumBytes) {
     NSError *error = nil;
@@ -283,14 +380,24 @@ static NSDictionary<NSString *, id> *MFQuickReplyDecodePropertyList(
     return value;
 }
 
-static CFDataRef MFQuickReplyCreateReply(
-    NSDictionary<NSString *, id> *dictionary
+static CFDataRef MFQuickReplyCreateReplyWithLimit(
+    NSDictionary<NSString *, id> *dictionary,
+    CFIndex maximumBytes
 ) {
     NSData *data = MFQuickReplyEncodePropertyList(
         dictionary,
-        MFQuickReplyMaximumControlWireBytes
+        maximumBytes
     );
     return data == nil ? NULL : CFBridgingRetain(data);
+}
+
+static CFDataRef MFQuickReplyCreateReply(
+    NSDictionary<NSString *, id> *dictionary
+) {
+    return MFQuickReplyCreateReplyWithLimit(
+        dictionary,
+        MFQuickReplyMaximumControlWireBytes
+    );
 }
 
 static NSDictionary<NSString *, id> *MFQuickReplyBasicResponse(
@@ -461,6 +568,8 @@ static CFDataRef MFQuickReplyHandleHello(
             clearedSnapshot = @{
                 @"processGeneration": MFQuickReplyServerClientGeneration,
                 @"revision": @0,
+                @"rebindComplete": @NO,
+                @"persistedInventoryComplete": @NO,
                 @"items": @[]
             };
             MFQuickReplyServerLatestSnapshot = clearedSnapshot;
@@ -497,7 +606,8 @@ static CFDataRef MFQuickReplyHandleSnapshot(
 ) {
     NSArray<NSString *> *keys = @[
         @"protocolVersion", @"operation", @"processGeneration",
-        @"clientNonce", @"serverNonce", @"revision", @"items"
+        @"clientNonce", @"serverNonce", @"revision", @"rebindComplete",
+        @"items"
     ];
     if (wireLength > MFQuickReplyMaximumWireBytes ||
         !MFQuickReplyServerValidateAuthenticatedEnvelope(
@@ -508,10 +618,13 @@ static CFDataRef MFQuickReplyHandleSnapshot(
         return MFQuickReplyCreateReply(MFQuickReplyBasicResponse(@"session"));
     }
     uint64_t revision = 0;
+    id rebindComplete = request[@"rebindComplete"];
+    BOOL rebindCompleteValid =
+        MFQuickReplyIsBoolean(rebindComplete);
     NSArray<NSDictionary<NSString *, id> *> *items =
         MFQuickReplyNormalizedSnapshotItems(request[@"items"]);
     if (!MFQuickReplyReadNonnegativeInteger(request[@"revision"], &revision) ||
-        revision == 0 || items == nil) {
+        revision == 0 || items == nil || !rebindCompleteValid) {
         return MFQuickReplyCreateReply(MFQuickReplyBasicResponse(@"invalid"));
     }
 
@@ -525,6 +638,7 @@ static CFDataRef MFQuickReplyHandleSnapshot(
         acceptedSnapshot = @{
             @"processGeneration": MFQuickReplyServerClientGeneration,
             @"revision": @(revision),
+            @"rebindComplete": rebindComplete,
             @"items": items
         };
         MFQuickReplyServerLatestRevision = revision;
@@ -540,6 +654,94 @@ static CFDataRef MFQuickReplyHandleSnapshot(
             MFQuickReplyAuthenticatedResponse(@"ok", @{
                 @"acceptedRevision": @(revision)
             })
+        );
+    }
+}
+
+static CFDataRef MFQuickReplyHandleRebind(
+    NSDictionary<NSString *, id> *request,
+    CFIndex wireLength
+) {
+    NSArray<NSString *> *keys = @[
+        @"protocolVersion", @"operation", @"processGeneration",
+        @"clientNonce", @"serverNonce", @"records"
+    ];
+    if (wireLength > MFQuickReplyMaximumWireBytes ||
+        !MFQuickReplyServerValidateAuthenticatedEnvelope(
+            request,
+            keys,
+            @"rebind"
+        )) {
+        return MFQuickReplyCreateReply(MFQuickReplyBasicResponse(@"session"));
+    }
+    NSArray<NSDictionary<NSString *, id> *> *records =
+        MFQuickReplyNormalizedRebindRecords(request[@"records"]);
+    if (records == nil) {
+        return MFQuickReplyCreateReply(MFQuickReplyBasicResponse(@"invalid"));
+    }
+    NSMutableArray<NSDictionary<NSString *, id> *> *storeValues =
+        [NSMutableArray arrayWithCapacity:records.count];
+    NSMutableDictionary<NSString *, NSString *> *recordIDByUsername =
+        [NSMutableDictionary dictionaryWithCapacity:records.count];
+    for (NSDictionary<NSString *, id> *record in records) {
+        NSString *username = record[@"internalUsername"];
+        recordIDByUsername[username] = record[@"clientRecordID"];
+        [storeValues addObject:@{
+            @"internalUsername": username,
+            @"nickname": record[@"nickname"],
+            @"avatarData": record[@"avatarData"],
+            @"activationCount": record[@"activationCount"]
+        }];
+    }
+    NSError *storeError = nil;
+    MFQuickReplySpringBoardStore *store =
+        [MFQuickReplySpringBoardStore sharedStore];
+    NSArray<MFQuickReplySpringBoardRecord *> *accepted =
+        [store replaceValues:storeValues error:&storeError];
+    if (accepted == nil || storeError != nil) {
+        NSLog(@"[MeiFlow] quick-reply-transport event=rebind-store-rejected count=%lu reason=%ld identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+              (unsigned long)records.count, (long)storeError.code);
+        return MFQuickReplyCreateReply(
+            MFQuickReplyAuthenticatedResponse(@"rejected", @{})
+        );
+    }
+    NSMutableArray<NSDictionary<NSString *, id> *> *mappings =
+        [NSMutableArray arrayWithCapacity:accepted.count];
+    for (MFQuickReplySpringBoardRecord *record in accepted) {
+        NSString *recordID = recordIDByUsername[record.internalUsername];
+        if (recordID.length == 0) {
+            continue;
+        }
+        [mappings addObject:@{
+            @"clientRecordID": recordID,
+            @"opaqueHandle": record.opaqueHandle,
+            @"activationCount": @(record.activationCount),
+            @"firstObservedSequence": @(record.createdOrder)
+        }];
+    }
+    NSDictionary<NSString *, id> *persistedSnapshot = nil;
+    @synchronized (MFQuickReplyTransport.class) {
+        persistedSnapshot = @{
+            @"processGeneration": MFQuickReplyServerClientGeneration ?: @"",
+            @"revision": @0,
+            @"rebindComplete": @NO,
+            @"persistedInventoryComplete": @YES,
+            @"items": MFQuickReplySnapshotItemsForSpringBoardRecords(
+                store.records
+            )
+        };
+        MFQuickReplyServerLatestSnapshot = persistedSnapshot;
+    }
+    MFQuickReplyPostSnapshot(persistedSnapshot);
+    NSLog(@"[MeiFlow] quick-reply-transport event=rebind-accepted requested=%lu mapped=%lu persisted=%lu identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+          (unsigned long)records.count, (unsigned long)mappings.count,
+          (unsigned long)store.records.count);
+    @synchronized (MFQuickReplyTransport.class) {
+        return MFQuickReplyCreateReplyWithLimit(
+            MFQuickReplyAuthenticatedResponse(@"ok", @{
+                @"mappings": [mappings copy]
+            }),
+            MFQuickReplyMaximumWireBytes
         );
     }
 }
@@ -699,6 +901,9 @@ static CFDataRef MFQuickReplyServerCallback(
     if ([operation isEqualToString:@"snapshot"]) {
         return MFQuickReplyHandleSnapshot(request, CFDataGetLength(data));
     }
+    if ([operation isEqualToString:@"rebind"]) {
+        return MFQuickReplyHandleRebind(request, CFDataGetLength(data));
+    }
     if (CFDataGetLength(data) > MFQuickReplyMaximumControlWireBytes) {
         return MFQuickReplyCreateReply(MFQuickReplyBasicResponse(@"invalid"));
     }
@@ -748,15 +953,40 @@ static void MFQuickReplyRecordClientFailure(NSString *stage,
 }
 
 static BOOL MFQuickReplyEnsureClientProfileApplied(void) {
+    BOOL shouldApply = NO;
     @synchronized (MFQuickReplyTransport.class) {
         if (MFQuickReplyClientProfileApplied) {
             return YES;
         }
+        if (MFQuickReplyClientProfileApplying) {
+            // The client queue is serial in normal operation. A concurrent
+            // retry must fail open to its caller and try again on a later
+            // queued operation rather than wait while the loader is active.
+            return NO;
+        }
         if (!MFQuickReplyIsExactWeChatProcess()) {
             return NO;
         }
+        MFQuickReplyClientProfileApplying = YES;
+        shouldApply = YES;
+    }
 
-        NSMutableArray<NSString *> *candidatePaths = [NSMutableArray array];
+    if (!shouldApply) {
+        return NO;
+    }
+
+    // Do not move this block under the transport lock. dlopen/dlsym and the
+    // profile entrypoint can acquire dyld/libSandy locks and re-enter tweak
+    // code, which previously allowed a loader-lock -> transport-lock cycle.
+    void *loadedHandle = NULL;
+    MFQuickReplyLibSandyApplyProfileFunction applyProfile = NULL;
+    int result = -1;
+    @synchronized (MFQuickReplyTransport.class) {
+        loadedHandle = MFQuickReplyLibSandyHandle;
+    }
+
+    NSMutableArray<NSString *> *candidatePaths = [NSMutableArray array];
+    if (loadedHandle == NULL) {
         Dl_info imageInfo = {0};
         if (dladdr((const void *)&MFQuickReplyEnsureClientProfileApplied,
                    &imageInfo) != 0 &&
@@ -772,41 +1002,47 @@ static BOOL MFQuickReplyEnsureClientProfileApplied(void) {
         [candidatePaths addObject:@"/usr/lib/libsandy.dylib"];
 
         for (NSString *path in candidatePaths) {
-            MFQuickReplyLibSandyHandle = dlopen(
+            loadedHandle = dlopen(
                 path.fileSystemRepresentation,
                 RTLD_NOW | RTLD_LOCAL
             );
-            if (MFQuickReplyLibSandyHandle != NULL) {
+            if (loadedHandle != NULL) {
                 break;
             }
         }
-        if (MFQuickReplyLibSandyHandle == NULL) {
-            MFQuickReplyRecordClientFailure(@"libsandy-load", -1);
-            return NO;
-        }
-        MFQuickReplyLibSandyApplyProfileFunction applyProfile =
-            (MFQuickReplyLibSandyApplyProfileFunction)dlsym(
-                MFQuickReplyLibSandyHandle,
-                "libSandy_applyProfile"
-            );
-        if (applyProfile == NULL) {
-            MFQuickReplyRecordClientFailure(@"libsandy-symbol", -1);
-            return NO;
-        }
-        int result = applyProfile("MeiFlowQuickReply");
-        MFQuickReplyClientProfileApplied = result == 0;
-        if (!MFQuickReplyClientProfileApplied) {
-            MFQuickReplyRecordClientFailure(@"libsandy-profile", result);
-        } else {
-            NSLog(@"[MeiFlow] quick-reply-transport event=client-profile-applied");
-        }
-        return MFQuickReplyClientProfileApplied;
     }
+    applyProfile = loadedHandle == NULL ? NULL :
+        (MFQuickReplyLibSandyApplyProfileFunction)dlsym(
+            loadedHandle,
+            "libSandy_applyProfile"
+        );
+    result = applyProfile == NULL ? -1 :
+        applyProfile("MeiFlowQuickReply");
+    BOOL applied = applyProfile != NULL && result == 0;
+
+    @synchronized (MFQuickReplyTransport.class) {
+        if (loadedHandle != NULL) {
+            MFQuickReplyLibSandyHandle = loadedHandle;
+        }
+        MFQuickReplyClientProfileApplied = applied;
+        MFQuickReplyClientProfileApplying = NO;
+    }
+    if (loadedHandle == NULL) {
+        MFQuickReplyRecordClientFailure(@"libsandy-load", -1);
+    } else if (applyProfile == NULL) {
+        MFQuickReplyRecordClientFailure(@"libsandy-symbol", -1);
+    } else if (!applied) {
+        MFQuickReplyRecordClientFailure(@"libsandy-profile", result);
+    } else {
+        NSLog(@"[MeiFlow] quick-reply-transport event=client-profile-applied");
+    }
+    return applied;
 }
 
-static NSDictionary<NSString *, id> *MFQuickReplyClientSendRequest(
+static NSDictionary<NSString *, id> *MFQuickReplyClientSendRequestWithLimits(
     NSDictionary<NSString *, id> *request,
-    CFIndex maximumRequestBytes
+    CFIndex maximumRequestBytes,
+    CFIndex maximumReplyBytes
 ) {
     NSData *payload = MFQuickReplyEncodePropertyList(request,
                                                       maximumRequestBytes);
@@ -842,13 +1078,24 @@ static NSDictionary<NSString *, id> *MFQuickReplyClientSendRequest(
     }
     NSDictionary<NSString *, id> *reply = MFQuickReplyDecodePropertyList(
         replyData,
-        MFQuickReplyMaximumControlWireBytes
+        maximumReplyBytes
     );
     CFRelease(replyData);
     if (reply == nil) {
         MFQuickReplyRecordClientFailure(@"decode", -1);
     }
     return reply;
+}
+
+static NSDictionary<NSString *, id> *MFQuickReplyClientSendRequest(
+    NSDictionary<NSString *, id> *request,
+    CFIndex maximumRequestBytes
+) {
+    return MFQuickReplyClientSendRequestWithLimits(
+        request,
+        maximumRequestBytes,
+        MFQuickReplyMaximumControlWireBytes
+    );
 }
 
 static BOOL MFQuickReplyClientResponseIsAuthenticated(
@@ -983,6 +1230,7 @@ static void MFQuickReplyClientPublishLatestSnapshot(void) {
     NSDictionary<NSString *, id> *(^makeRequest)(void) = ^{
         return MFQuickReplyClientAuthenticatedRequest(@"snapshot", @{
             @"revision": snapshot[@"revision"],
+            @"rebindComplete": snapshot[@"rebindComplete"],
             @"items": snapshot[@"items"]
         });
     };
@@ -1354,9 +1602,121 @@ static void MFQuickReplyDarwinCommandCallback(
             MFQuickReplyServerSource,
             kCFRunLoopCommonModes
         );
+        MFQuickReplySpringBoardStore *store =
+            [MFQuickReplySpringBoardStore sharedStore];
+        MFQuickReplyServerLatestSnapshot = @{
+            @"processGeneration": @"",
+            @"revision": @0,
+            @"rebindComplete": @NO,
+            @"persistedInventoryComplete": @YES,
+            @"items": MFQuickReplySnapshotItemsForSpringBoardRecords(
+                store.records
+            )
+        };
         MFQuickReplyServerStarted = YES;
     }
     NSLog(@"[MeiFlow] quick-reply-transport event=server-started protocol=1");
+    return YES;
+}
+
++ (BOOL)rebindClientRecords:
+    (NSArray<NSDictionary<NSString *, id> *> *)records
+                 completion:(MFQuickReplyClientRebindCompletion)completion {
+    if (!MFQuickReplyIsExactWeChatProcess() || completion == nil) {
+        return NO;
+    }
+    NSArray<NSDictionary<NSString *, id> *> *normalized =
+        MFQuickReplyNormalizedRebindRecords(records);
+    dispatch_queue_t queue = nil;
+    @synchronized (self) {
+        if (normalized == nil || !MFQuickReplyClientStarted ||
+            MFQuickReplyClientQueue == nil) {
+            return NO;
+        }
+        queue = MFQuickReplyClientQueue;
+    }
+    MFQuickReplyClientRebindCompletion completionCopy = [completion copy];
+    dispatch_async(queue, ^{
+        NSArray<NSDictionary<NSString *, id> *> *acceptedMappings = @[];
+        if (MFQuickReplyClientEnsureHandshake()) {
+            NSDictionary<NSString *, id> *(^makeRequest)(void) = ^{
+                return MFQuickReplyClientAuthenticatedRequest(@"rebind", @{
+                    @"records": normalized
+                });
+            };
+            NSDictionary<NSString *, id> *reply =
+                MFQuickReplyClientSendRequestWithLimits(
+                    makeRequest(),
+                    MFQuickReplyMaximumWireBytes,
+                    MFQuickReplyMaximumWireBytes
+                );
+            if (MFQuickReplyResponseIndicatesSessionFailure(reply)) {
+                MFQuickReplyClientInvalidateHandshake();
+                if (MFQuickReplyClientEnsureHandshake()) {
+                    reply = MFQuickReplyClientSendRequestWithLimits(
+                        makeRequest(),
+                        MFQuickReplyMaximumWireBytes,
+                        MFQuickReplyMaximumWireBytes
+                    );
+                }
+            }
+            NSArray<NSString *> *replyKeys = @[
+                @"protocolVersion", @"status", @"processGeneration",
+                @"clientNonce", @"serverNonce", @"mappings"
+            ];
+            NSArray *mappings = reply[@"mappings"];
+            NSMutableArray *validated = [NSMutableArray array];
+            NSMutableSet<NSString *> *seenRecordIDs = [NSMutableSet set];
+            NSMutableSet<NSString *> *seenHandles = [NSMutableSet set];
+            BOOL valid = MFQuickReplyClientResponseIsAuthenticated(
+                reply,
+                replyKeys,
+                @"ok"
+            ) && [mappings isKindOfClass:NSArray.class] &&
+                mappings.count == normalized.count;
+            for (id object in valid ? mappings : @[]) {
+                NSDictionary *mapping = [object isKindOfClass:NSDictionary.class]
+                    ? object : nil;
+                uint64_t activationCount = 0;
+                uint64_t firstObservedSequence = 0;
+                NSString *recordID = mapping[@"clientRecordID"];
+                NSString *handle = mapping[@"opaqueHandle"];
+                if (!MFQuickReplyDictionaryHasExactlyKeys(mapping, @[
+                        @"clientRecordID", @"opaqueHandle",
+                        @"activationCount", @"firstObservedSequence"
+                    ]) || !MFQuickReplyIsUUIDString(recordID) ||
+                    !MFQuickReplyIsOpaqueHandle(handle) ||
+                    [seenRecordIDs containsObject:recordID] ||
+                    [seenHandles containsObject:handle] ||
+                    !MFQuickReplyReadNonnegativeInteger(
+                        mapping[@"activationCount"],
+                        &activationCount
+                    ) || !MFQuickReplyReadNonnegativeInteger(
+                        mapping[@"firstObservedSequence"],
+                        &firstObservedSequence
+                    ) || firstObservedSequence == 0) {
+                    valid = NO;
+                    break;
+                }
+                [seenRecordIDs addObject:recordID];
+                [seenHandles addObject:handle];
+                [validated addObject:@{
+                    @"clientRecordID": recordID,
+                    @"opaqueHandle": handle,
+                    @"activationCount": @(activationCount),
+                    @"firstObservedSequence": @(firstObservedSequence)
+                }];
+            }
+            if (valid) {
+                acceptedMappings = [validated copy];
+            } else {
+                MFQuickReplyRecordClientFailure(@"rebind", -1);
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completionCopy(acceptedMappings);
+        });
+    });
     return YES;
 }
 
@@ -1407,7 +1767,8 @@ static void MFQuickReplyDarwinCommandCallback(
 
 + (BOOL)publishClientSnapshotItems:
         (NSArray<NSDictionary<NSString *,id> *> *)items
-                              revision:(uint64_t)revision {
+                              revision:(uint64_t)revision
+                       rebindComplete:(BOOL)rebindComplete {
     if (!MFQuickReplyIsExactWeChatProcess() || revision == 0 ||
         revision > (uint64_t)INT64_MAX) {
         return NO;
@@ -1419,6 +1780,7 @@ static void MFQuickReplyDarwinCommandCallback(
     }
     NSDictionary<NSString *, id> *snapshot = @{
         @"revision": @(revision),
+        @"rebindComplete": @(rebindComplete),
         @"items": normalizedItems
     };
     @synchronized (self) {

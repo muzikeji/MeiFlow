@@ -1,11 +1,14 @@
 #import <Foundation/Foundation.h>
 
+#import "MFQuickReplyLimits.h"
+
 NS_ASSUME_NONNULL_BEGIN
 
 /// Posted on SpringBoard's main thread after a strictly validated WeChat
 /// snapshot is accepted, and when a new client generation clears the previous
 /// snapshot. `userInfo[MFQuickReplySnapshotUserInfoKey]` is an immutable
-/// dictionary containing only `processGeneration`, `revision`, and `items`.
+/// dictionary containing `processGeneration`, `revision`, `rebindComplete`,
+/// optional `persistedInventoryComplete`, and `items`.
 FOUNDATION_EXPORT NSNotificationName const
     MFQuickReplySnapshotDidChangeNotification;
 FOUNDATION_EXPORT NSString * const MFQuickReplySnapshotUserInfoKey;
@@ -45,6 +48,10 @@ typedef void (^MFQuickReplyServerActivationCompletion)(
     NSString *reasonCode
 );
 
+typedef void (^MFQuickReplyClientRebindCompletion)(
+    NSArray<NSDictionary<NSString *, id> *> *mappings
+);
+
 /// Dedicated QuickReply transport. It deliberately does not share the legacy
 /// barrage port, buffers, schema, or libSandy profile. SpringBoard owns the
 /// only CFMessagePort server; the exact supported WeChat build is a
@@ -65,12 +72,31 @@ typedef void (^MFQuickReplyServerActivationCompletion)(
 
 /// WeChat client only. Each item must contain exactly these keys:
 /// `opaqueHandle` NSString, `avatarData` NSData, `activationCount` NSNumber,
-/// `firstObservedSequence` NSNumber, and `selected` CFBoolean. At most 32
-/// items are accepted. Names, usernames, message content, URLs, and arbitrary
-/// metadata are not part of the protocol.
+/// `firstObservedSequence` NSNumber, and `selected` CFBoolean. The enclosing
+/// snapshot also requires `rebindComplete` CFBoolean. The item count follows
+/// the complete structurally visible primary-list set; per-avatar,
+/// aggregate-byte and corrupt-count safety ceilings remain enforced. Names,
+/// usernames, message content, URLs, and arbitrary metadata are not part of
+/// the snapshot.
 + (BOOL)publishClientSnapshotItems:
     (NSArray<NSDictionary<NSString *, id> *> *)items
-                              revision:(uint64_t)revision;
+                              revision:(uint64_t)revision
+                       rebindComplete:(BOOL)rebindComplete;
+
+/// Exact WeChat client only. Registers the complete current-generation
+/// structurally visible primary-list value set through the authenticated nonce
+/// envelope. Input keys are
+/// exactly
+/// `clientRecordID`, `internalUsername`, `nickname`, `avatarData`, and
+/// `activationCount`. The completion is delivered on the main thread with
+/// value mappings containing `clientRecordID`, stable `opaqueHandle`,
+/// `activationCount`, and `firstObservedSequence`. Empty inventories are
+/// rejected fail-closed so a bad private-ABI filter cannot erase the last
+/// complete SpringBoard inventory. Every accepted request requires an exact
+/// one-to-one mapping. Source identity values are never logged.
++ (BOOL)rebindClientRecords:
+    (NSArray<NSDictionary<NSString *, id> *> *)records
+                 completion:(MFQuickReplyClientRebindCompletion)completion;
 
 /// SpringBoard only. Returns nil unless a client generation has completed the
 /// nonce handshake, the handle exists in its latest accepted snapshot, and no

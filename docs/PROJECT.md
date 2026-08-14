@@ -1,0 +1,198 @@
+# MeiFlow 项目文档（当前事实）
+
+更新日期：2026-08-14
+源码版本：`0.8.8` / runtime build `808` / report schema `68`
+当前目标设备安装：`0.8.8-36`；已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`、B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`
+当前开发入口：B-003 的跨 Scene 合成层级仍待隔离取证；B-007 约 `200ms` 解锁过渡闪烁为用户当前接受的已知残余。下一候选从 `0.8.8-37` 递增
+最低目标：iOS 14.0、arm64e、Theos/RootHide 注入
+
+> 本文是当前源码的事实基线。结论优先来自可执行入口、调用链、状态机、配置和持久化实现；注释、README 与历史实验只作为辅助。本文中的“已接线”不等于“真机 E2E 已通过”。只有确定性功能完成实机复现、日志/报告/录屏（按需）对时后，才把结果从 `docs/DEVELOPMENT.md` 移入本文。
+
+## 1. 产品边界与构建形态
+
+MeiFlow 不是独立 App、Web 前端、后端或网络服务，而是注入 SpringBoard、UIKit 普通 App 和精确微信进程的 Theos tweak。`MeiFlow.plist:1-8` 只声明 `com.apple.springboard` 与 `com.apple.UIKit` 注入；`Makefile:1-20` 将 Barrage、QuickReply、SmallWindow 和 PreferenceLoader 资源编译/打包到同一产品中。
+
+真实进程入口在 `Tweak.xm:%ctor`（约 `185-215`）：
+
+```text
+SpringBoard
+  -> MFBridgeTransport server          通知弹幕 IPC
+  -> MFQuickReplyTransport server      独立 QuickReply IPC
+  -> MFQuickSessionDockCoordinator     Dock 投影与 ACK 选择
+  -> MFNormalAppLaunchObserver         普通 App 启动只读诊断
+  -> MFSmallWindowService              延迟启动的小窗根路由
+  -> BBServer / 通知相关 hooks
+
+普通前台 UIKit App
+  -> MFForegroundBarrageClient
+  -> MFBarrageController
+
+精确微信进程 com.tencent.xin
+  -> MFWeChatQuickReplyProbe
+  -> MFQuickReplyTransport client
+  -> MFWeChatConversationAdapter
+  -> MFWeChatExistingSurfaceConnector
+```
+
+三条产品链共享注入入口，但不共享传输端口、profile、队列或协议：
+
+| 链路 | 输入 | 跨进程边界 | 输出 |
+| --- | --- | --- | --- |
+| Barrage | BulletinBoard 通知 | `com.xcode.meiflow.ipc` + Darwin 唤醒 | 前台 App 既有 host window 内的不可交互弹幕 |
+| SmallWindow | Launcher、通知动作、手势、设置 | SpringBoard 私有 Scene/Workspace ABI | 同一透明 overlay shell 中的实时 App surface |
+| QuickReply | 微信 native 被动观察 | `com.xcode.meiflow.quickreply.ipc` + Darwin 命令通知 | Dock 头像点击，严格 native push 与 ACK |
+
+仓库代码没有 HTTP、URLSession、socket、数据库、CoreData、NSXPC 或独立后端调用；跨进程只使用 CFMessagePort/mach name 与 Darwin notification。权限依赖包内 libSandy profile 和 RootHide 路径，不能把文件存在误判为进程已获权。
+
+## 2. Barrage：通知到前台弹道
+
+真实调用链：
+
+```text
+BBServer publishBulletin:destinations:（Tweak.xm:109-170）
+  -> 过滤 MFAppRegistry 中的 section
+  -> MFNotificationEvent（去除系统对象引用）
+  -> SpringBoard 有界队列（约 3 秒、最多 40 条、bridgeSequence）
+  -> Darwin notification（仅唤醒）
+  -> 客户端按 lastSequence 拉取后续事件
+  -> MFForegroundBarrageClient（active scene/方向/host window 门）
+  -> MFBarrageController
+  -> 既有 host window 内透明、不可交互 UIView
+```
+
+- `MFBridgeTransport.m` 的服务端按 sequence 提供二进制 plist 事件，过期事件自动清除，不把通知正文落盘；客户端串行拉取队列并回主线程交付。
+- 前台客户端只在 active foreground scene、可接受的横屏几何和已有宿主 window 条件满足时绘制；失活调用 `cancelAndClear`。
+- `MFBarrageController` 的队列上限为 40，最近 ID 去重上限为 128；`animationGeneration` 使失活后的迟到 completion 不能复活旧动画。
+- renderer 复用已有宿主 window，不创建第二个 App `UIWindow`，不旋转宿主、不改变 root controller。
+- SpringBoard 侧 profile apply 使用 loader gate，动态加载不应在 transport 状态锁内执行。
+
+## 3. SmallWindow：真 App 小窗
+
+### 3.1 根路由、角色与资源
+
+`MFSmallWindowService` 只在 SpringBoard 运行（初始化和 `start` 约 `1768-2185`）。它维护：
+
+- 每个 bundle 一个不可换绑 worker、SceneProvider、LaunchRepresentationProvider、SessionContext 和 OpenTransaction；
+- bounded report store（current 512 KiB、history 2 MiB、最多 8 条）；
+- `MFSmallWindowSessionRegistry` 的硬约束：最多一个 `Interactive`、最多一个 `Mounted`（`Mini`/`EdgeHidden`）；`WorkspaceFull` 是正交的系统 owner 状态，不是第三个 floating role；
+- 多请求 transition 队列最多 8 个；拒绝、身份不一致、owner/surface 不完整均 fail-closed。
+
+路由选择（`MFSmallWindowService.m:3133-3473`）先生成 selection plan，再做 victim 关闭、interactive demote、role exchange 或新 worker admission。异步 completion 必须校验 bundle、record、operationGeneration；迟到回调直接丢弃。
+
+### 3.2 Scene、surface 和 presentation
+
+worker open 从 `SmallWindowEnabled` 和 owner-resolution 单飞门开始，严格解析 `SBSceneManagerCoordinator.mainDisplaySceneManager -> externalApplicationSceneHandles`，要求唯一 `sceneID:<bundle>-`、Scene/handle/clientProcess 对象和可用 ABI（`MFSmallWindowService.m:5664-5888`、`MFSmallWindowEnvironment.m:833-1007`）。
+
+`MFSceneSessionProviderIOS17` 是适配私有 SpringBoard ABI 的边界层：调用前检查 class、selector、类型编码、参数数量和实现镜像；优先复用唯一现有 handle/Scene，必要时才使用已核对的 conditional entity initializer，禁止创建第二 Scene（约 `1869-2027`、`2474-2760`）。
+
+open 顺序为：
+
+```text
+prepare session
+  -> attach host
+  -> 等待 client layer/live surface readiness
+  -> reveal shell
+  -> Coordinator 状态提交
+  -> Registry/SurfaceLease commit
+```
+
+`MFSmallWindowCoordinator` 状态为 `Closed -> Opening -> Lightweight -> Mini/EdgeHidden -> Closing`；`MFFlymeWindowShellPresenter` 将真实 host view 放入已有透明 overlay window 的 shell/contentCard，不另造 App Scene。`MFSmallWindowSurfaceLease` 只允许 `None/Floating/WorkspaceFull` owner，generation 从 Prepared 到 SourceReleased 再 commit/cancel。
+
+`frame`、`transform`、`windowLevel`、AppSwitcher 卡片、`presentationView` 或单次 Home completion 都不是成功证据。只有 process/Scene/handle、presenter、client live surface、input contract、SurfaceLease 和 Workspace route 在同一 generation 对齐，才允许 reveal/commit。
+
+### 3.3 Launcher、More 与 Dock
+
+`MFSmallWindowLauncherController` 创建非 key 的 `MFPassThroughWindow`、panda orb 和 transient More panel（约 `851-987`）。横屏 orb 首次点击 reveal、再次点击打开 More；竖屏底角全局 pan 展开 fan menu。More 每次打开都会 reload typed catalog，App/Function 两页支持最多 5 个快捷项、动态应用可见性、A–Z/# 索引、管理态拖拽排序（`MFSmallWindowMorePanelController.m:333-500,592-728,1018-1145`）。Function“微信扫一扫”仅向 `weixin://scanqrcode/` 发起系统 URL 打开；system accepted 不等于目标页面已可见。
+
+`MFFlymeWindowShellPresenter` 内的 `MFQuickSessionDock` 只在 host revealed、非 Mini/EdgeHidden、非 transition/switcher 时显示。Dock 五槽、3 秒长按固定和横向滚动均为 UI 行为；`MFQuickSessionDockCoordinator` 以 generation/rebind gate 保留旧视觉但禁点，点击只发送 opaque handle activation，4 秒 TTL 内收到精确 ACK success 才更新 selected。当前源码的单一线性顺序是：可选的一个持久固定会话、排除固定后的两个最高 activationCount 常用会话、再按微信本轮完整主列表原生顺序补齐；同一 opaque handle 通过一个 `seen` 集合全局只出现一次。固定会话始终使用彩虹圈，处于当前会话时也不降级成蓝圈；未固定时从两个常用会话开始。该排序、视觉、跨微信 generation 固定保留与全局去重已在 36 的目标设备验收中通过。
+
+通知下拉设置仍存在，但 runtime 当前 hard-off：`MFNotificationDownSwipeRuntimeEnabled=NO`，旧 recognizer 会被移除（`MFNotificationSmallWindowController.m`）。实验 `FullscreenShrinkGestureEnabled` 默认关闭，不得在没有设备证据时写成生产可用。
+
+## 4. QuickReply：微信受限会话切换
+
+### 4.1 接入白名单与快照
+
+Transport 只接受精确：`com.tencent.xin`、进程 `WeChat`、version `8.0.75`、build `8.0.75.33`（`MFQuickReplyTransport.m:26-39,727-743`）。其他版本必须被拒绝，不能因“看起来相近”放宽。
+
+`MFWeChatConversationAdapter` 启动时生成 `processGeneration`，进程内 registry 保存当前代 weak native anchors；首次 snapshot 延后到下一主队列循环，避免注入构造/dyld 重入。长期记录由 SpringBoard-owned schema v2 持有，以内部 `internalUsername` 去重并保存 stable opaque handle、内部 nickname、头像 bytes、计数和顺序；UI 当前不展示 username/nickname，也不采集微信号、正文、URL、草稿或 native pointer。目标设备已按 `exact MMSessionInfo && !isHidden && !isInChatBox` 完整枚举并持久化 259 个主列表条目，`isChatSession`、kind、brand 只作诊断。`0.8.8-23` 在两个新微信 generation 完成 259 项 server/client mapping、adapter rebound、target `CContact` anchor 和 snapshot 对齐；`0.8.8-26` 又闭合 list-root navigation、manager proxy 与 `rebindComplete=1`。35 暴露的重复条目不是持久 store 重复，而是 Adapter 将同一身份的新 `CContact` 实例分配了第二个 generation-local key；36 在 UUID 分配前用 exact stable identity 复用现有 key。`4096` 是异常 ABI/count 的 fail-closed 安全门，不是产品展示上限。
+
+### 4.2 Transport 与 ACK
+
+QuickReply 使用独立 CFMessagePort `com.xcode.meiflow.quickreply.ipc`。hello 必须校验 bundle/version/build、UUID generation、clientNonce；snapshot 必须 authenticated envelope、revision 单调、单头像不超过 32 KiB，并带 `serverNonce/clientNonce/processGeneration/rebindComplete`。会话项使用共享 `4096` 异常安全门，聚合头像/wire/file 另有字节保护；activation 有 0.5–8 秒 TTL、单飞约束和 opaque handle 存在性检查。旧 generation、未知 handle、超时和负 ACK 不得改变 selected。
+
+`libSandy` profile `MeiFlowQuickReply` 仅允许精确微信进程访问 quickreply mach name；动态加载/profile apply 在 transport 锁外并受 in-flight guard 保护。Barrage 不得复用该端口或 profile。
+
+### 4.3 Native activation
+
+`MFWeChatQuickReplyProbe` 只做 capability inventory 和 passive navigation observer，不主动调用候选私有 selector。`MFWeChatExistingSurfaceConnector` 仅在既有 list-root/chat-root navigation、ABI、full-hook、IMP image/offset、stack/root/chat identity 和 settled 约 0.45 秒全部满足时调用一次 native Push；失败返回负 ACK，不做 UIKit pop、猜测式回滚或伪造页面。
+
+新微信 generation 的自动会话枚举、bounded UIKit containment inventory 和 exact manager proxy 共同建立 target `CContact`、唯一 list-root navigation 与 manager context；只有三者完整才发布 `rebindComplete=1`。未完成时 Coordinator 保留头像但发布 `interactionEnabled=NO`，Dock View 禁止 tap/pin；完成后 list→chat 走已验证的 NSProxy forwarding，chat→chat 走无动画 root-reset 后同一路径。target/current weak contact 缺失时只在本次 activation 内 exact 重解析并局部保活，不写回 weak map或持久化 native object。
+
+当前合同明确：
+
+- nickname/internalUsername 只进入受保护数据层，当前 UI 不展示；正文路径不接入；
+- 实际 Dock 不使用它，改走独立 command/ACK 与 ExistingSurfaceConnector；
+- `completion 当前实证为` 只表示观测到的调用栈信息，不能授权复用；
+- `parameterReuseAuthorized=0`，未取得新的业务证据前不得改为 1。
+
+## 5. 配置与持久化
+
+PreferenceLoader 入口为 `layout/Library/PreferenceLoader/Preferences/MeiFlowPrefs.plist`，Root controller 读取 `prefs/Resources/Root.plist`。设置域统一为 `com.xcode.meiflow` CFPreferences：
+
+- 弹幕 lane、speed、color、height；
+- `SmallWindowEnabled`、`FloatingOrbEnabled`、`EdgeGestureEnabled`；
+- `NotificationDownSwipeEnabled`（界面保留、runtime hard-off）；
+- `FullscreenShrinkGestureEnabled`（默认 `false`）；
+- typed app/function catalog（schema 2、最多 5 项、revision + Darwin notify）；
+- 按 bundle 保存小窗 geometry。
+
+诊断报告写入 `/var/mobile/Library/Preferences/com.xcode.meiflow.production-report.plist` 及 bounded history；普通 App 启动对照报告另写 `/var/mobile/MeiFlow-0.8.8-launch-contrast-report.plist`。QuickReply 长期 store 位于 `/private/var/mobile/Library/Application Support/MeiFlowQuickReplySpringBoard/sessions-v2.plist`，由 SpringBoard 独占，目录 0700、文件 0600、atomic write/no-backup；旧微信容器 HMAC/v1 不迁移、不读取、不双写。
+
+## 6. 当前证据状态
+
+### 已由源码/离线检查支持
+
+- 注入分流、三条链路和端口/profile 隔离；
+- Barrage 有界 sequence 拉取、失活清理和动画 generation；
+- SmallWindow typed role、SurfaceLease、owner/surface/reveal 门；
+- QuickReply exact build allowlist、nonce/generation/revision/TTL/ACK、value-only 边界；
+- More 空白长按判空、Dock opaque handle 原地 reconcile、rebind 禁点门。
+- 轻量小窗顶部移动区、左下角和右下角缩放区的临时可视化；其现有手势链路已在目标设备完成第一阶段验收。
+
+### 当前设备证据（iPhone16,1 / iOS 17.1.1，2026-08-13 至 2026-08-14）
+
+- USB/SSH 连接、SpringBoard 注入、微信 `8.0.75.33` 精确白名单、QuickReply hello/profile apply 已在 iPhone16,1 / iOS 17.1.1 上观察到。
+- B-002 已在 `0.8.8-5`、`14:03:30–14:04:10` 完成目标设备验收：精确 `SBMainSwitcherWindow` 成为 application key 后，小窗 presenter 的 overlay 进入 `alpha=0/input=0`；该 window resign/hidden 后恢复 `alpha=1/input=1`，用户确认多任务中隐藏、回桌面恢复。此处只是可逆的视觉门控；window identity 不发布成 transition 语义 authority，也不改变 Scene、Registry、surface、任务卡或 `windowLevel`。
+- B-001 已在 `0.8.8-7`、`14:48:00–14:48:45` 完成目标设备验收：同一微信 Scene 从会话列表 A settled 到聊天 B 后，精确 AppSwitcher window 触发 snapshot-only refresh；私有 context-save 异常被独立隔离，`newSnapshot` 与 `SBApplication saveSuspendSnapshot:forSceneHandle:` 成功，任务卡首次显示 B；退出后小窗恢复且 B 可交互。该路径不创建第二 Scene、不增删/重排 AppLayout，也不改变 B-002 视觉门控。
+- B-006 已在 `0.8.8-26`、`12:44:25–12:45:00` 完成目标设备验收：新微信 generation 自动投影 259 项并建立 `navigationAnchor=1/managerAnchor=1/rebindComplete=1`；从列表点击 A、返回列表再点击 B，两次均在同一 list-root navigation 通过 `MMServiceWrapper` 的 normal NSProxy forwarding，得到 exact target sequence、stack 1→2、top changed、same root/window/scene 和成功 ACK。用户确认头像自动出现、两次进入正确会话且蓝环正常。该已验证能力不包含 chat→chat。
+- B-005 已在 `0.8.8-30`、`13:42:40–13:43:30` 完成目标设备验收：首次 list→chat 成功，随后连续 4 次 chat→chat 均在同一无动画事务中完成 `stack 2→root list 1→new chat 2`；每次都保持 same root/window/scene，产生新 chat top，settled `GetContact` 与目标匹配、sequence 匹配并收到成功 ACK。用户确认视觉上为当前会话直接切到目标会话，无中间列表闪烁。该实现没有伪造微信通知路线中的 `CMessageWrap`、extraInfo 或 completion。
+- B-005 的上述短程路线在 `0.8.8-30` 曾暴露 pointer-only 耐久性回归；35 已以 target/current 对称重解析和 Connector stable identity 闭合该断点，36 又关闭了更上游 replacement `CContact` 生成重复 key/handle 的问题。该段现作为历史证据保留，不再是当前打开项。
+- `14:24:12–14:25:55` 的补充循环历史上证明失效不在 Dock 触摸或 pending timeout，而在 generation-local weak contact 生命周期；35/36 已依次关闭 activation 重解析与 session-key 唯一性断点。
+- B-007 在 `0.8.8-33`、`16:07:00–16:08:00` 完成本阶段目标设备验收：existing-Scene owner-resume 在同一 Scene/handle/process 上成功，新 session lease 替换旧 lease，恢复结果为 `success=1/sameSceneObject=1/sameHandleObject=1/ownerResumeUsed=1`，readiness 回到 foreground/contentState=2/layerCount=1且无 UIKit assertion。用户确认解锁过程约有 `200ms` 黑屏/闪烁，随后自动恢复正常内容并可交互，并决定当前不再调整该过渡视觉。实现不重启 App、不创建第二 Scene、不改变 Registry/SurfaceLease。
+- `0.8.8-31` 在 `15:01:00–15:02:05` 的 B-005/B-006 联合证据显示：17 次点击均到达 transport 并收到 ACK；12 次失败都保留 record/handle/avatar/navigation/logic manager/current contact/context，唯独目标 generation-local weak `CContact` 已释放，另外 5 次目标 contact 仍在时 Connector 全部成功。当前源码因此把 `MMNewSessionMgr` 的 contact-resolution proxy 与 `MMMsgLogicManager` 的 Push proxy 分开；`0.8.8-32` 仅通过 exact `GetSessionByUserName:`/`MMSessionInfo.m_contact` 做只读对照，结果不写回、不改变导航、ACK 或 active key。该项仍是待设备证据的诊断能力，不是耐久性修复。
+- `0.8.8-33` 在 `16:14:25–16:15:25` 闭合了上述只读对照：完整 `259` 项 current-generation inventory 正常，5 次 live weak target 进入 Connector；4 次成功 chat replacement 后旧 current contact 立即变为 nil。随后 12 个 missing target 均由正确 SessionManager 精确重新取得 `MMSessionInfo.m_contact -> CContact`，但 Adapter 明确 `resultApplied=0`，仍以旧 nil target 在 Connector 前拒绝并负 ACK。根因是 weak native anchor 生命周期与“重解析只记布尔、丢弃对象”的代码组合；不是 Dock、IPC、完整列表、generation 或全局 navigation/manager 失效。下一候选只允许把 exact 重解析目标作为单次 activation 的局部强引用并重算准入，不把 native 对象写回 weak map或持久化。
+- `0.8.8-34` 的 `16:56:40–16:57:30` 真机结果证明 target 侧修复有效：一个 missing target 经 exact SessionManager 重解析后实际进入 Connector，并完成 root-reset、new chat、settled 与成功 ACK。随后 15 次失败并非 Dock/IPC/全列表失效，而是成功切换后旧 current weak contact 已释放；34 虽能把 target/current 都精确查回，却固定丢弃 current 结果，导致 `currentAnchorVerified=0`、Connector 未进入。34 因此是有效的中间证据版本，不是联合修复完成版本。
+- `0.8.8-35` 已在目标设备证明 missing target/current 对称重解析与 Connector stable identity fallback 能持续完成真实切换和成功 ACK；same root/window/scene、stack、top changed、sequence 和 native target observation 门均保留。`17:26:00–17:27:30` 的后续窗口另行证明 Adapter 的 object-instance→key 仍会分叉：完整 259 项重绑后出现 7 个新 registry record、同一业务头像重复且副本不可点。36 只处理这一更上游的 session-key 唯一性与 Dock 投影，不回改 35 的 Connector。
+- `0.8.8-36` 在 `18:05:00–18:07:00` 完成最终联合验收：两次微信 generation 均重绑 `259/259`；24 次 activation 全部 settled/ACK success；24 次 conversation observation 全部 `created=0/recordCount=259`，无重复 key、无失败 ACK。用户同时确认唯一头像、固定首位彩虹圈、常用/原生顺序、连续会话切换和杀微信重开后的固定/点击均正常。因此 B-005、B-006 与 Dock 排序/固定产品合同结案。
+- B-004 在 `12:02:00–12:03:30` 通过目标设备验收：顶部拖动、左下角缩放和右下角缩放均有用户成功反馈，日志分别出现 `began/ended`；当前暂不调整触控区域位置。
+
+### 当前仍未由目标设备完整覆盖的边界
+
+- iOS 17.1.1 / WeChat 8.0.75.33 之外的系统和应用版本私有 ABI；
+- 固定会话与完整 Dock 在整机重启后的长期持久性；当前已验证的是杀微信后的新 generation；
+- 小窗键盘、Mini/EdgeHidden、Workspace handoff 的完整状态矩阵；
+- Barrage 在前台瞬时切换和突发通知下是否漏取事件；
+- QQ、抖音头像 Dock 尚未实现，不能从微信链路外推。
+
+B-003 的跨 Scene 合成层级仍未完成隔离验收。B-007 的 existing-Scene owner-resume 已通过本阶段验收，约 `200ms` 解锁过渡闪烁作为已知残余保留；B-005/B-006 与 36 的 Dock 产品合同均已通过。B-004 仅完成第一阶段临时可视化和现有手势验收，触控区域精细位置仍留在 `DEVELOPMENT.md`，不得扩大为其他交互能力已验证。
+
+目标设备上的 `0.8.8-18` 已在两次杀微信后，无需进入任何会话便自动生成头像并建立当前 generation `CContact` 锚点；navigation/manager 仍为 0，因此禁点符合安全合同。`0.8.8-19` 取消固定 32 条时把 `isInChatBox` 语义方向写反，并允许零集合替换，真机已确认会清空持久头像。`0.8.8-20` 的四层空集合保护已由 `10:06:50–10:07:30` 日志确认生效，但单条 nickname 缺失和聊天/品牌准入仍使 Dock 保持为空，因此 20 也不能写成 B-006 已通过。
+
+`0.8.8-21` 已确认 259 条完整主列表准入和 SpringBoard 持久视觉；22/23 依次闭合 rebind 大响应的 client/server 边界，23 在两次新 generation 完成 259 项 mapping/rebound/target anchor。24/25 取得 exact wrapper 与唯一 list navigation；26 最终闭合 navigation/manager、Dock 点击、两次 list→chat 和 ACK。因此 B-006 的当前实现是目标设备已验证事实；整机重启后的更长期耐久性仍可作为独立回归，不阻塞 B-006 功能结案。
+
+## 7. 文档流转规则
+
+1. 新需求、假设、待验证项只进入 [`DEVELOPMENT.md`](DEVELOPMENT.md)。
+2. 有明确症状和日志证据的错误方向进入 [`PITFALLS.md`](PITFALLS.md)，并注明版本、设备、证据路径和验证状态。
+3. 功能在目标设备上稳定复现并通过最小验收后，才把“当前行为”和“已验证”更新到本文。
+4. 三份文档冲突时，以实际源码和最新设备证据为准；先修文档冲突，再继续开发。历史同级文件不再作为开发入口。

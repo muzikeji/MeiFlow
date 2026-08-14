@@ -1,0 +1,134 @@
+# MeiFlow 长期开发约束
+
+版本：`1.0`
+生效日期：2026-08-12
+适用范围：MeiFlow 源码、构建、实机取证、文档、发布和 Git 操作
+
+> 本文承载用户确认的长期约束，除非用户明确修改，否则后续任务默认持续适用。它与动态文档分工如下：`PROJECT.md` 写已确认的当前项目事实，`DEVELOPMENT.md` 写待开发/正在开发，`PITFALLS.md` 写有证据的失败方向和踩坑；三者都不得违反本文。
+
+## 1. 真机连接、SSH 与日志证据
+
+1. 用户通过 USB 连接真机后，才开始设备取证。SSH 客户端在 Mac 侧使用私钥；真机只保存匹配的公钥（通常在 `authorized_keys`）。私钥不得复制到真机、仓库、日志、报告或聊天内容。
+2. 设备接通前不猜 host、端口、用户名、UDID、越狱路径或 key 路径。连接时以本机已有 SSH 配置、设备枚举和实际握手结果为准。
+3. 每次取证先记录设备型号、iOS、越狱环境、目标 App/微信精确版本、已安装包文件名与 SHA-256、SpringBoard 重启时间和测试动作时间线。
+4. 开发判断必须建立在确切证据上：统一日志、SSH 输出、crash `.ips`、持久诊断报告、截图/录屏或可复现步骤至少形成可对时的证据链。没有证据只能写“假设/待取证”，不能写成“根因/已修复”。
+
+### 1.1 当前已核实的连接方式（2026-08-13）
+
+- 本机已确认使用 USB 配对，不走手机局域网 IP：`idevice_id` 能发现设备，`idevicepair validate` 返回成功。
+- 当前实际转发方式：`iproxy -u <设备 UDID> 2222:22`，然后使用 Mac 侧私钥通过 `ssh -i ~/.ssh/meiflow_ed25519 -p 2222 root@127.0.0.1` 连接；设备端只保存匹配公钥。
+- 当前核实设备基线：iPhone16,1，iOS 17.1.1，Build 21B91；RootHide 的 `/var/jb`、`/usr/lib/libsandy.dylib` 和 `/usr/lib/TweakInject/MeiFlow.dylib` 存在。
+- `2222` 已有同一 UDID 的 `iproxy` 监听时，先用 `lsof -nP -iTCP:2222 -sTCP:LISTEN` 核对并复用；不得杀掉未知监听进程或另起端口造成证据混淆。
+- 2026-08-13 首轮基线日志和旧 MeiFlow 日志归档已按“确认无后续用途后及时删除”规则清理；后续必须等用户给出精确复现时间，再建立新的限时证据目录和采集窗口。
+- 当前设备侧可用的 `idevicesyslog` 是 USB 实时 relay，不是历史日志查询接口。精确时间只能筛选“当时已启动并保存”的采集文件；事后才提供时间、而采集文件已不存在时，不能恢复普通运行日志，也不得用截图或猜测补齐日志证据。
+
+### 1.2 已核实的候选包上传、安装与重载流程
+
+- **电脑端上传**：通过已存在的 USB `iproxy` 转发，将候选包上传至设备 `/var/mobile/`。已核实的实际包为 `0.8.8-2`，目标路径 `/var/mobile/meiflow-0.8.8-2.deb`，设备端确认文件大小 `809162 bytes`。
+- **手机端执行**：用户在手机终端执行安装和 SpringBoard 重载：
+
+  ```sh
+  sudo dpkg -i /var/mobile/meiflow-0.8.8-2.deb && sudo sbreload
+  ```
+
+- **安装后强制核对**：用户报告“已重载”只证明 SpringBoard 已恢复，不能单独证明 `dpkg -i` 成功或装入了目标包。每次重载后、启动功能测试前，必须由 Mac 通过 SSH 核对 `dpkg-query -W -f='${Version}\n' com.xcode.meiflow`；再比较设备实际 `/usr/lib/TweakInject/MeiFlow.dylib` 与目标 deb 内 dylib 的 Mach-O UUID或该版唯一日志合同。版本、二进制身份和候选包三者任一不一致时，本轮不得计为候选版实机结果。
+- **结果记录**：历史 `0.8.8-2` 流程中用户确认 SpringBoard 已重载；该记录只说明重载完成，不再把它表述为安装成功证据，更不等价于任何功能已通过真机验收。
+- **操作边界**：上传动作由 Mac Terminal 完成；安装与 `sbreload` 由用户在手机终端完成。后续版本只替换包名、目标路径和 SHA-256，不能把安装成功当作功能证据。
+- **当前目标设备基线**：设备当前安装并完成动态库 UUID 与功能核对的是 `0.8.8-36`；B-005/B-006 activation、stable identity 唯一 key、固定/常用/原生顺序和全局去重均已通过。B-007 的 33 existing-Scene owner-resume 已通过，约 `200ms` 解锁闪烁作为当前接受的残余，本轮不动。前端仍不展示 internal username 或 nickname，不涉及用户微信号；安装与二进制身份核对成功仍不自动等于其他未测功能通过。
+- **`0.8.8-24` 上传/安装/真机状态**：包 `packages/com.xcode.meiflow_0.8.8-24_iphoneos-arm64e.deb` 已通过既有 USB `iproxy` 上传为 `/var/mobile/meiflow-0.8.8-24.deb`；Mac 与设备端均为 `527704` bytes、SHA-256 `f897211868e7878379b8829f5b9484189805b48d67805985a58aba85537c670d`，设备端 control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-24`、Architecture=`iphoneos-arm64e`，包内及设备实际 dylib UUID 均为 `EEC8C4E3-F4E8-3FD1-B2FA-9991AF6549ED`。`12:00:00–12:00:30` 证明 key window root=`MainTabBarViewController`、浅层 navigation 缺失，同时 exact manager wrapper 与 short/full Push 签名均成立；本包未调用 manager/Push、未改变 navigation/Dock/rebindComplete。最小证据保留，73 MB raw 已删除；B-006-B 仍未通过。
+- **`0.8.8-25` 上传/安装/真机状态**：包 `packages/com.xcode.meiflow_0.8.8-25_iphoneos-arm64e.deb` 已通过 USB 上传为 `/var/mobile/meiflow-0.8.8-25.deb`；Mac 与设备端均为 `529138` bytes、SHA-256 `4c4789fda6b4437c59e39f4acbcd82e7b5b9b7f3dc9576ad551c6566ff922fcf`，control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-25`、Architecture=`iphoneos-arm64e`，payload/设备实际 UUID=`3CA652A6-B076-3271-8737-FFDB60C6465A`。`12:12:40–12:13:10` 在 7 个 controller/未截断遍历中得到唯一 list-root candidate；manager wrapper/签名也再次成立，全程无 Push/navigation/Dock/rebindComplete 修改。最小证据保留，66 MB raw 已删除；25 完成行为准入但不是功能修复。
+- **`0.8.8-26` 构建/安装/真机状态**：本包只接通 B-006-B list→chat：Inventory/Adapter 建立 generation-level weak navigation + wrapper manager，上下文完整后才发布 `rebindComplete=1`；Connector 仅允许列表态通过 normal `objc_msgSend` 进入 NSProxy forwarding。包 `/var/mobile/meiflow-0.8.8-26.deb` 为 `530718` bytes、SHA-256 `01d7cf180dad1eea041582659478368755f276c5663d91ceb96b88c97ae544b8`，payload/设备实际 UUID=`F3571A12-C40C-3D78-81AB-34EFDAEC3679`。`12:44:25–12:45:00` 同一微信 generation 得到 `candidates/mapped/rebound/target anchors=259`、`navigationAnchors=1/managerAnchors=1/rebindComplete=1`；list→A 和返回列表后的 list→B 均为 `stack 1->2/topChanged=1/sequenceMatched=1/targetObserved=1`，两次 ACK 成功，用户确认头像自动出现、进入正确会话和蓝环正常。B-006 结案并冻结；该结论不包含 B-005 chat→chat。
+- **`0.8.8-27` 安装/真机状态**：本包只增加 B-005 chat top `GetContact` 的 metadata-only ABI 日志；包 `/var/mobile/meiflow-0.8.8-27.deb` 的 Mac/设备大小均为 `531376` bytes、SHA-256 `addffda13b88ab0992d9169d05ed08b13f1ab77f8e791953bdba7df12e3eeed8`，control Version=`0.8.8-27`、Architecture=`iphoneos-arm64e`，payload/设备实际 UUID=`1255192D-6FE2-3FDC-870E-3BA106C6EC9C`。`13:00:40–13:01:10` 中 B-006 的 259 项重绑与 list→B 保持健康；B→A 点击已到达 connector，旧短 Push 的 full forwarding 明确带 `reuse=1`，但 top/contact 未切换并负 ACK。由此直接否定“改六参数并传 reuse=YES”。同轮钉死 `GetContact` 与 `OpenMsgWindow...` 的当前微信 exact ABI，准入 28 的高层 open 候选。focused/key 证据已保留，约 255 MB raw 核对后删除。
+- **`0.8.8-28` 安装/真机状态**：本包只修改 B-005 chat→chat，exact Open 调用和 B-006 隔离边界同构建记录。包为 `532060` bytes、SHA-256 `afb59c6b5e4e8f5e637ecd84ddd44d698eae72f08442c334951ade95c74c89a5`，payload/设备 UUID=`ABF48AEC-8F35-39D1-A2D0-0A71E312CB60`。`13:13:30–13:13:55` 先完成 list→B 成功链，随后两次 B→A 均通过 current `GetContact`、Open ABI 与 full-hook preflight，却立即 `invoke-failed targetObserved=0`、负 ACK且页面未切换；没有 full navigation sequence。28 因日志字段不足尚不能区分正常 no-op 与 caught exception。focused/key 与 manifest 已保留，约 435.8 MB raw 已删除。
+- **`0.8.8-29` 安装/真机状态**：本包只补 28 Open 结果位；包为 `531870` bytes、SHA-256 `7b85d0030062d25817983e40ddf0abbc9d83bbb8f0ea0fd9716627c9a402509f`，payload/设备 UUID=`58F52F6F-302A-3EBC-A4A4-C3761C6E0A22`。`13:24:00–13:24:25` 得到决定性结果：`openCallAttempted=1/returned=1/threwException=0/before=1/expected=2/returned=1/sequenceMatched=0/targetObserved=0`，用户确认 B 未切到 A。exact Open(reuse=YES) 因此是正常 navigation no-op；该路线关闭。focused/key/manifest 已保留，约 239.6 MB raw 已删除。下一步必须采集微信原生 chat→chat 路线，不得猜 `reuse=NO` 或放宽判真。
+- **B-005 原生视觉/栈合同**：`13:29:02` 微信快捷回复原生样本在 full Push 前已将同一 navigation 恢复为 `stack=1/top=list`，Push 后为 `stack=2/new chat top`；参数带通知专属 `CMessageWrap/NSDictionary/completion`。用户确认前端呈现为旧聊天直接打开目标聊天，中间 list 不可见。后续只可复用“同 main-loop、无动画 root-reset→已验证 list Push”的语义，不得伪造通知专属对象。
+- **`0.8.8-30` 安装/真机状态**：包身份、短程通过证据和 route 合同保持不变；但 B-005 不再写成完全结案。`13:52:30–13:52:47` 的 sequence 13 已产生 new chat top，随后仅因 settled `CContact` 对象指针不同而 `topContactMatches=0/settle-failed`，并引发 active key 未推进、后续点击 `native-failed`。B-007 在 `13:50:00–13:52:00` 同包上确认 PID/Scene 未销毁，解锁后同一 Scene content=`notReady/Background` 而 shell 未 rebind，截图黑屏。两项最小证据与 manifest 保留于 `/private/tmp/meiflow-evidence-b007-baseline-08830-20260814.qJpe8q`，263822485-byte raw 核对哈希后已删除。
+- **`0.8.8-31` 安装/取证状态**：只增加 B-007 lockstate/surface 三点采样、B-005 stable identity 布尔对照和 B-005/B-006 activation-anchor 布尔门日志；weak contact 缺失时旧诊断会尝试 `GetSessionByUserName:`/exact `MMSessionInfo.m_contact`，但结果不写回、不参与导航。包已由 Mac 经 USB `iproxy` 上传为 `/var/mobile/meiflow-0.8.8-31.deb`；Mac 与设备端均为 `539576` bytes、SHA-256 `22311a4d5de56479fba7be6b1455ad6dd0039b54ddedfc4074718623960a5164`。安装后 `dpkg-query` 为 `0.8.8-31`，新 SpringBoard PID 8233 于 `14:46:32.964` 启动，设备实际 dylib 与包内 payload UUID 均为 `13B4D777-5264-32CC-B46F-8EB3246357B0`。`14:51:00–14:52:00` 已确认 B-007：锁定 `rawState=1` 时同一 Scene ready，稳定解锁 `rawState=0` 后同一 session/Scene/handle 变为 Background/contentState=0/layer=0但 shell/coordinator 留存，截图黑屏；微信进程未死。`15:01:00–15:02:05` 又确认 17 次 Dock 点击全部到达 transport/ACK，12 次失败均为目标 weak contact 已释放；旧重解析因误用 `MMMsgLogicManager` proxy 而 12 次全部 signature=0，不能据此判定目标确实无法重新取得。32 才改为正确 `MMNewSessionMgr` 只读取证。
+- **`0.8.8-32` 安装与否定证据**：包只增加 B-007 presenter-only same-Scene rebind 与 B-005/B-006 正确 SessionManager 只读取证；包为 `873442` bytes、SHA-256 `124980b3f7333c9ff585c331e1ada57c9f3c2e6c472d236862f74df4e071ed9c`、payload UUID=`9930B8FB-1348-412B-8635-B365D2563661`，用户已安装/重载且设备实际 UUID 一致。`15:40:00–15:40:50` 确认 admission 和同一 Scene/handle/process 均成立，但旧 presenter deactive 后以相同 identifier 创建 replacement 时触发 UIKit assertion，恢复失败并黑屏；该路线关闭。B-005/B-006 的新诊断尚未单独实机取证。
+- **`0.8.8-33` 安装与真机状态**：包为 `545226` bytes、SHA-256 `aeacfa177047a90f74a4907885b503270595768b9a35065b008bb012d7b5f362`、payload UUID=`985420EE-E0D4-3EC7-9A28-F74584E9BCD0`；设备 `dpkg-query=0.8.8-33` 且实际 dylib UUID 与 payload 一致。B-007 在 `16:07:00–16:08:00` 的 owner-resume 为 `success=1/sameSceneObject=1/sameHandleObject=1/ownerResumeUsed=1`，恢复 foreground/contentState=2/layer=1、无 UIKit assertion，用户确认最终内容正常可交互并接受约 `200ms` 解锁闪烁。B-005/B-006 的正确 SessionManager 只读取证保持不变，尚需独立取证。
+- **`0.8.8-33` B-005/B-006 独立取证**：`16:14:25–16:15:25` 中 5 次 live target 进入 Connector，4 次成功替换后 completion 均证明旧 current weak contact 已释放；12 次 missing target 的 `GetSessionByUserName:`、`MMSessionInfo.m_contact` 与 exact `CContact` 返回全部成功、无异常，但 Adapter 固定记录 `resultApplied=0`，下一行仍是 `targetContactPresent=0/connectorInvoked=0`。因此允许 34 使用本次 activation 内的 ephemeral resolved target，不允许把 NSMapTable value 改 strong、写回长期 anchor、持久化 native object或显示/记录 raw username。保留目录 `/private/tmp/meiflow-evidence-b005b006-08833-20260814.z1H1nY` 的 focused/chain/manifest；`118273578`-byte raw 已删除。
+- **`0.8.8-34` 安装/真机状态**：包 `packages/com.xcode.meiflow_0.8.8-34_iphoneos-arm64e.deb` 已通过既有 USB `iproxy` 上传为 `/var/mobile/meiflow-0.8.8-34.deb`；Mac/设备均为 `545622` bytes、SHA-256 `3f80102371d681a4db63665eb309ee84ddd0b6298797895bf194dcd63f1977ba`，payload/设备实际 UUID=`64F094C1-BD7B-3732-BBD9-EF08166AE9F0`，设备安装版本已核对为 34。`16:56:40–16:57:30` 的 19 次 activation 中，missing target 在 `targetResultApplied=1` 后成功进入 Connector 并完成一次切换；此后 target/current exact 重解析继续成功，但 34 固定 `currentResultApplied=0`，15 次失败均在 `currentAnchorVerified=0` 处、Connector 未进入。故 34 只关闭 target 子断点，不是 005/006 联合结案。
+- **`0.8.8-35` 安装/真机状态**：包 `packages/com.xcode.meiflow_0.8.8-35_iphoneos-arm64e.deb` 已通过既有 USB `iproxy` 上传为 `/var/mobile/meiflow-0.8.8-35.deb`；两端均为 `545996` bytes、SHA-256 `b153b330c285a07250444725e175aab2c285be296e89a52e3a22bb430ddb8f30`，payload/设备 UUID=`AB44AB7F-471D-3445-8F3F-F7A790FB6A40`。target/current 对称重解析与 stable-identity Connector 路线已由用户连续切换确认可用；但 `17:26:00–17:27:30` 暴露另一个身份层 bug：完整重绑后 registry 本应为 259 项，重复交互却出现多次 `created=1` 并增长到 263，同一业务会话产生了不同 handle，后续副本出现 `pre-invocation-contract` 失败。
+- **`0.8.8-36` 安装与验收状态**：候选包 `packages/com.xcode.meiflow_0.8.8-36_iphoneos-arm64e.deb`，Version=`0.8.8-36`、Architecture=`iphoneos-arm64e`、`546962` bytes、SHA-256 `c61b727b2c10507b26718be935a378aa02dc5b249e7fae83be682b1174381231`、payload UUID=`521A7D80-3BA1-3594-BD5A-50B9B085FF66`。本地完整测试、final 编译、包 control/UUID/独有字符串核对通过；设备 `dpkg-query` 与实际 dylib UUID 一致。`18:05:00–18:07:00` 的两代 259 项重绑、24 次切换和用户视觉验收已关闭 B-005/B-006 与 Dock 唯一身份/排序/固定合同。
+- **Dock 固定/常用/原生顺序长期合同**：一个 stable identity 在同一 generation 只能对应一个 session key/opaque handle，即使微信返回新的 `CContact` 实例也必须复用；线性 Dock 顺序固定为“可选的一个持久固定会话 → 排除固定后的两个 activationCount 最高常用会话 → 微信当前完整主列表原生顺序”，全链只能出现一次。没有固定会话时直接从两个常用会话开始。长按头像 3 秒设为唯一固定会话；固定状态跨 SpringBoard/微信 generation 持久，只有完整持久 inventory 明确不再包含该 handle 时才清除。固定头像始终显示彩虹圈，当前 selected 的蓝圈不得覆盖彩虹圈。排序不读取、不展示消息正文、username、nickname 或微信号。
+- **`0.8.8-17` 上传状态**：候选包已上传至 `/var/mobile/meiflow-0.8.8-17.deb`，电脑端与设备端均为 `521050` bytes、SHA-256 `d7caa4f8289e399a3e82fc8d9d7a9593302527b980caa9236bfbd00b05a0136b`；设备尚未安装，当前仍为 `0.8.8-16`。手机端仍由用户执行 `sudo dpkg -i /var/mobile/meiflow-0.8.8-17.deb && sudo sbreload`。
+- **B-006 旧数据边界**：用户明确不要求继承 `0.8.8-17` 以前的头像或 handle。`0.8.8-18` 必须从空的 SpringBoard-owned store 建立新记录，不读取、不迁移、不兼容微信容器中的旧 HMAC key/sessions plist，也不增加双写回退；后续常驻合同以 18 首次自动枚举生成的数据为起点。
+- **`0.8.8-18` 上传/安装状态**：Mac 已通过现有 USB `iproxy` 上传 `/var/mobile/meiflow-0.8.8-18.deb`；电脑端与设备端均为 `525642` bytes、SHA-256 `72bd26d10f6e0fe81160d4668108d5ee9dfeec8b7498713a0948f57142fbad2e`。手机端由用户执行 `sudo dpkg -i /var/mobile/meiflow-0.8.8-18.deb && sudo sbreload`，并于 `18:33:20` 确认重载；`18:36:50–18:38:00` 两次杀微信后无需进入会话即可自动出现头像，第一阶段通过，但 navigation/manager、点击和关机重启仍未验收，B-006 未关闭。
+- **B-006 全主列表镜像合同（用户确认，19/20 实机校正）**：Dock 数据源不得固定截断为 32 条；应完整遍历微信会话管理器报告的集合，只用 `exact MMSessionInfo && isHidden=NO && isInChatBox=NO` 三项结构条件准入。`isChatSession`、conversation kind 和 brand 只允许作为诊断元数据，不得排除公众号、服务号或其他真实存在于主会话列表的条目。exact `internalUsername` 是每条记录必须具备的稳定内部身份；nickname 是不展示的可选内部字段，缺失时写空且不得阻断全集合；exact avatar 不可用时使用统一占位头像，不得删除该会话。缺少 exact `CContact` 的条目可以显示但不得伪造可点击 native anchor。`4096` 仅作为 ABI 损坏/异常返回的 fail-closed 安全门，不是产品展示上限；单头像、聚合 IPC 和持久文件仍保留字节上限。任何 `reportedCount>0` 却得到零候选、身份映射不完整或重复身份的结果必须保留旧 store，adapter/transport 也必须拒绝空 rebind。Dock 仍为 5 个可见槽位，通过横向滚动访问完整集合。
+- **`0.8.8-19` 上传状态**：用户明确授权后，Mac 已通过现有 USB `iproxy` 上传 `/var/mobile/meiflow-0.8.8-19.deb`；电脑端与设备端均为 `525678` bytes、SHA-256 `0ddbcd0b943f3cfad5b64d0b0b27a6fc091a47bde1d88c52c927ba11c512cd79`。本次只上传并校验，未代替用户执行安装或 `sbreload`，不得把上传成功当作实机通过。
+- **`0.8.8-20` 上传/安装状态**：用户于 2026-08-14 明确要求重新连接 USB 并上传；重新枚举确认 UDID `<device-udid>`、既有 `iproxy 2222:22`、SSH 目标 `iPhone16,1` 和设备已安装版本 `0.8.8-19` 一致。Mac 已上传 `/var/mobile/meiflow-0.8.8-20.deb`，电脑端与设备端均为 `528236` bytes、SHA-256 `cd4388c9b46722178a49d0420b79f782d6dceb202a00274833dee1d8eb9c1232`；用户于 `10:05:50` 完成重载。`10:06:50–10:07:30` 的真机结果证明空 replace 保护生效，但 nickname/聊天类型资格门仍阻断全量投影，不能把 20 写成 B-006 已通过。
+- **`0.8.8-21` 安装/真机状态**：用户于 2026-08-14 明确要求上传；Mac 将候选包上传为 `/var/mobile/meiflow-0.8.8-21.deb`，两端均为 `526332` bytes、SHA-256 `a42ab2a58fb24ced81cde054f2073de65f917a18735c5643828e7f2c5a77ce1e`。首次 `10:27:40` 只重载、实际仍是 20，已判无效；重新安装后由 dpkg `0.8.8-21`、dylib UUID `C9ED1C53-F252-377D-9735-DB761EFF3801` 和 21 独有日志合同三方确认。`10:37:20–10:37:50` 视觉头像出现，inventory/server 完整处理 259 条，但客户端用 16 KiB 控制响应上限解码 rebind mappings，产生 `decode=-1`、`mapped/rebound/targetContactAnchors=0`。因此 21 只通过全主列表视觉持久化，不通过当前代可点击重绑；22/23 分别处理 client 解码与 server 编码，B-005 当前顺延至 24。
+- **`0.8.8-22` 安装/真机状态**：本包只修改 QuickReply client 对 rebind mappings 响应的解码上限；rebind 使用现有 `18 MiB` 上限，其他控制响应继续 `16 KiB`。包 `/var/mobile/meiflow-0.8.8-22.deb` 两端均为 `526292` bytes、SHA-256 `54238fe89ab99d7523f18ef2fbd41a2a6d785d71b37a3d5a993ed74a55be9915`，payload UUID `CCEA59A2-4A65-32F3-AD0C-4BB1C5F3650B`。安装后 `10:56:30–10:57:00` 用户确认头像持续显示，但日志仍重复 `rebind-accepted requested=259 mapped=259 persisted=259 -> client decode=-1 -> mapped/rebound/targetContactAnchors=0`。代码复核确认 server 的 `MFQuickReplyCreateReply` 仍以 `16 KiB` 编码成功 mappings 响应，故 22 只修了解码端、未修编码端，B-006 未通过。
+- **`0.8.8-23` 构建/安装/真机状态**：只为 server 成功 rebind mappings 响应新增显式 `18 MiB` 编码上限；错误响应和 hello/snapshot/fetch/ack 等控制响应继续 `16 KiB`，22 的 client reply 上限修复保留。包 `/var/mobile/meiflow-0.8.8-23.deb` 两端均为 `526556` bytes、SHA-256 `e8c44ea2c827519e473a992a5320abd7c059fa080b0f708a7ac1559695a702a2`，payload UUID `7D1C42FD-0F38-3F30-9EAF-60DC5ED84282`；dpkg 与实际注入 UUID 已确认 23 生效。`11:11:05–11:12:00` 两次杀微信后，PID 7178/7185 均完成 `inventory=259 -> server mapped=259 -> client mapped=259 -> rebound=259 -> targetContactAnchors=259 -> snapshot items=259`，用户确认头像持续显示且无 decode/rebind/snapshot failure。该结果通过“持久视觉 + 当代 contact 自动重绑”，不把 `navigationAnchors=0/managerAnchors=0/rebindComplete=0` 扩大为点击已通过。
+
+5. 日志只记录必要的时间、进程、bundle、generation、revision、request/operation ID、状态和 reason code；不得记录通知正文、联系人姓名、username、私有指针、凭据或私钥。
+6. 分析期间产生的大体量中间文件按“用途—保留期限—哈希”管理：
+   - 已确认重复、失败下载、临时解码文件、无新信息的导出和无后续用途的中间日志，及时删除；
+   - 能改变结论的原始 crash、完整首轮日志、报告 plist、录屏和实机候选包，暂时保留；
+   - 暂不确定是否有用的文件不直接删除，写入 manifest 说明用途、负责人和最晚复核时间；
+   - 不删除唯一原始证据、用户文件或尚未完成的报告；问题关闭后再复核是否清理。
+7. 设备不可用期间（例如当前 USB 无法连接）不伪造实机结果，不把本地编译或静态测试写成 E2E 通过。
+
+## 2. Git 与外部上传
+
+1. 默认只做本地修改和只读检查；不自动上传、push、创建 PR、发布 GitHub release 或把设备日志/包发送到远端。
+2. 只有用户明确要求“上传/推送/提交/创建 PR”等外部操作时，才执行对应 Git 操作；执行前列出待上传文件、版本、包哈希和敏感信息检查结果。
+3. SSH 私钥、原始真机日志、含个人数据的报告和未脱敏录屏永不上传。`.deb` 只有在用户明确授权且确认是目标候选包时才可上传。
+
+## 3. 测试规模与实机标准
+
+1. 不主动增加过大回测、长时间压力测试或与当前改动无关的全量回归。
+2. 默认只运行与改动直接相关的静态检查、源码守卫、纯逻辑单测、文档链接检查和必要的包结构核对。
+3. 功能验收以用户真机测试为标准。离线测试只能证明源码结构/协议合同，不能替代私有 ABI、触摸、Scene、surface、RootHide 权限或真实 App 行为。
+4. 每个问题使用最小测试面：一个最小复现，加一个相邻安全检查；除非用户另行要求，不扩大测试矩阵。
+5. 报告必须分开写“源码/离线结果”“设备日志结果”“录屏/视觉结果”“仍未验证项”。
+
+## 4. 文档体系与状态流转
+
+仓库只保留四份开发权威文档：
+
+- [`PROJECT.md`](PROJECT.md)：当前源码架构、配置、调用链和已确认产品事实；
+- [`DEVELOPMENT.md`](DEVELOPMENT.md)：待开发、正在开发、实机待验收和任务记录；
+- [`PITFALLS.md`](PITFALLS.md)：有证据的历史/当前踩坑、错误方向和永久护栏；
+- [`CONSTRAINTS.md`](CONSTRAINTS.md)：本文，长期不变的工作约束。
+
+状态流转固定为：
+
+```text
+新想法/症状 -> DEVELOPMENT
+有确切失败证据 -> PITFALLS
+方案确定后窄改动 -> DEVELOPMENT（正在开发）
+目标设备确定性通过 -> PROJECT
+```
+
+1. 新功能不得先写成 `PROJECT.md` 的已完成能力。
+2. 只有确定性功能完成实机测试，并能由日志/报告/录屏对时，才更新 `PROJECT.md`。
+3. 方向被证据否定后，及时写入 `PITFALLS.md` 并切换方向；不为维护旧假设继续追加补丁。
+4. 同级旧历史文档可作为取证来源，但不是后续开发入口；已被四份权威文档覆盖且无独立用途的文档应删除或改为明确的专题附录。
+
+## 5. 不猜测与多方案核对
+
+1. 先查实际代码入口、调用顺序、状态和外部边界，再看文档和注释；文档与源码冲突时先记录冲突。
+2. 对任何 bug 先写观察事实、证据路径和至少两个候选解释；每个解释都列支持证据、反证和最小验证动作。
+3. 需要外部资料时，可以检索 GitHub、官方文档或其他一手资料，但必须核对目标 iOS、App 精确版本和 ABI；第三方实现只能作为候选线索，不能直接当作运行合同。
+4. 选择方案时优先行为保持、fail-closed、可回滚和可观测性；不要因为一个方向“看起来合理”就跳过证据。
+5. 如果新证据否定当前方向，立即停止该方向，保留否定证据，改走经过交叉核对的候选方案。
+
+## 6. 版本序号规则
+
+1. 当前目标设备安装并核对的包为 `0.8.8-36`；功能基线按任务分别记录，不能用一个包号覆盖未测试功能。`0.8.8-3`、`0.8.8-4` 与 `0.8.8-6` 是已被设备证据否定的历史候选，其中 runtime 产品版本仍是 `0.8.8`，现有 build/schema 以源码实际值为准。
+2. `0.8.8-8` 至 `0.8.8-26` 完成 B-006 基础链；`0.8.8-27` 至 `0.8.8-35` 完成 B-005 chat→chat、weak contact 重解析与 Connector stable identity 耐久性；36 完成 session-key 唯一性、Dock 固定/常用/原生顺序和全局去重。后续新候选从 `0.8.8-37` 递增。
+3. 版本序号递增不自动意味着可以改变产品版本、runtime build、report schema 或协议；这些字段如需变化必须先在 `DEVELOPMENT.md` 讨论并取得用户确认。
+4. 每个候选包都要记录实际 `.deb` 文件名、control metadata、架构、构建时间和 SHA-256；不能只凭文件名或旧文档中的哈希判断当前包。
+
+## 7. 约束优先级
+
+发生冲突时按以下顺序处理：
+
+1. 用户对本文件的最新明确修改；
+2. 当前设备的可对时证据；
+3. 当前实际源码；
+4. `PROJECT.md` 的已确认事实；
+5. `DEVELOPMENT.md` 的方案和假设；
+6. `PITFALLS.md` 的历史解释；
+7. 注释、README、旧包和第三方资料。

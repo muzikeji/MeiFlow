@@ -4,11 +4,15 @@
 #import "MFWeChatConversationKindProbe.h"
 #import "MFWeChatDockEligibilityProbe.h"
 #import "MFWeChatExistingSurfaceConnector.h"
+#import "MFWeChatNicknameProvider.h"
+#import "MFWeChatStableIdentityProbe.h"
 #import "MFQuickReplyTransport.h"
 
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <stdatomic.h>
+#import <stdlib.h>
+#import <string.h>
 
 static NSString * const MFWeChatConversationAdapterIdentifier =
     @"wechat-8.0.75.33-observed-contact-v1";
@@ -26,6 +30,144 @@ static _Atomic(BOOL) MFWeChatRegistryDiagnosticSuppressionLogged = NO;
 static _Atomic(uint64_t) MFWeChatAvatarDiagnosticCount = 0;
 static _Atomic(BOOL) MFWeChatAvatarDiagnosticSuppressionLogged = NO;
 static _Atomic(uint64_t) MFWeChatListVisibilityDiagnosticCount = 0;
+static _Atomic(uint64_t) MFWeChatIdentityComparisonDiagnosticCount = 0;
+static _Atomic(uint64_t) MFWeChatActivationAnchorDiagnosticCount = 0;
+
+static Method MFWeChatAdapterExactInstanceMethod(Class cls, SEL selector) {
+    if (cls == Nil || selector == NULL) {
+        return NULL;
+    }
+    unsigned int count = 0;
+    Method *methods = class_copyMethodList(cls, &count);
+    Method exact = NULL;
+    for (unsigned int index = 0; index < count; index += 1) {
+        if (method_getName(methods[index]) == selector) {
+            exact = methods[index];
+            break;
+        }
+    }
+    free(methods);
+    return exact;
+}
+
+static NSDictionary<NSString *, id> *
+MFWeChatAdapterProbeContactReresolution(
+    id managerProxy,
+    NSString *internalUsername
+) {
+    BOOL attempted = managerProxy != nil && internalUsername.length > 0;
+    BOOL signatureContract = NO;
+    BOOL invoked = NO;
+    BOOL sessionInfoExact = NO;
+    BOOL contactContract = NO;
+    BOOL contactExact = NO;
+    BOOL exceptionCaught = NO;
+    id resolvedContact = nil;
+    if (attempted) {
+        @try {
+            SEL lookupSelector = NSSelectorFromString(@"GetSessionByUserName:");
+            NSMethodSignature *signature =
+                [managerProxy methodSignatureForSelector:lookupSelector];
+            signatureContract = signature != nil &&
+                signature.numberOfArguments == 3 &&
+                strcmp(signature.methodReturnType, "@") == 0 &&
+                strcmp([signature getArgumentTypeAtIndex:2], "@") == 0;
+            if (signatureContract) {
+                NSInvocation *invocation =
+                    [NSInvocation invocationWithMethodSignature:signature];
+                invocation.target = managerProxy;
+                invocation.selector = lookupSelector;
+                id argument = internalUsername;
+                [invocation setArgument:&argument atIndex:2];
+                [invocation invoke];
+                __unsafe_unretained id sessionInfo = nil;
+                [invocation getReturnValue:&sessionInfo];
+                invoked = YES;
+                Class sessionInfoClass = NSClassFromString(@"MMSessionInfo");
+                sessionInfoExact = sessionInfo != nil &&
+                    sessionInfoClass != Nil &&
+                    object_getClass(sessionInfo) == sessionInfoClass;
+                SEL contactSelector = NSSelectorFromString(@"m_contact");
+                Method contactMethod = MFWeChatAdapterExactInstanceMethod(
+                    sessionInfoClass, contactSelector);
+                const char *contactTypes = contactMethod == NULL ? NULL :
+                    method_getTypeEncoding(contactMethod);
+                contactContract = sessionInfoExact && contactMethod != NULL &&
+                    contactTypes != NULL &&
+                    strcmp(contactTypes, "@16@0:8") == 0 &&
+                    method_getNumberOfArguments(contactMethod) == 2 &&
+                    method_getImplementation(contactMethod) != NULL;
+                if (contactContract) {
+                    id contact = ((id (*)(id, SEL))
+                        method_getImplementation(contactMethod))(
+                            sessionInfo, contactSelector);
+                    Class contactClass =
+                        NSClassFromString(MFWeChatConversationClassName);
+                    contactExact = contact != nil && contactClass != Nil &&
+                        object_getClass(contact) == contactClass;
+                    if (contactExact) {
+                        resolvedContact = contact;
+                    }
+                }
+            }
+        } @catch (__unused NSException *exception) {
+            exceptionCaught = YES;
+        }
+    }
+    return @{
+        @"attempted": @(attempted),
+        @"signatureContract": @(signatureContract),
+        @"invoked": @(invoked),
+        @"sessionInfoExact": @(sessionInfoExact),
+        @"contactContract": @(contactContract),
+        @"contactExact": @(contactExact),
+        @"exceptionCaught": @(exceptionCaught),
+        @"resolvedContact": resolvedContact ?: NSNull.null
+    };
+}
+
+static BOOL MFWeChatAdapterStableIdentityMatches(
+    id leftContact,
+    id rightContact,
+    BOOL *contractMatched
+) {
+    if (contractMatched != NULL) {
+        *contractMatched = NO;
+    }
+    MFWeChatStableIdentityProbeResult *left =
+        MFWeChatProbeStableIdentity(leftContact);
+    MFWeChatStableIdentityProbeResult *right =
+        MFWeChatProbeStableIdentity(rightContact);
+    BOOL contract = left.contractMatched && right.contractMatched &&
+        left.identifierAccepted && right.identifierAccepted &&
+        left.diagnosticHMACToken.length == 64 &&
+        right.diagnosticHMACToken.length == 64;
+    BOOL matched = contract &&
+        [left.diagnosticHMACToken isEqualToString:
+            right.diagnosticHMACToken];
+    if (contractMatched != NULL) {
+        *contractMatched = contract;
+    }
+    uint64_t sequence = atomic_fetch_add_explicit(
+        &MFWeChatIdentityComparisonDiagnosticCount,
+        1,
+        memory_order_relaxed) + 1;
+    if (sequence <= 64) {
+        NSLog(@"[MeiFlow] quick-reply-contact-identity event=compared sequence=%llu leftContract=%d leftInvocation=%d leftAccepted=%d leftReason=%lu rightContract=%d rightInvocation=%d rightAccepted=%d rightReason=%lu comparisonContract=%d matched=%d affectsAdmission=1 affectsAcceptance=1 anchorMutated=0 activeKeyMutated=0 identityLogged=0 usernameLogged=0 nicknameLogged=0",
+              sequence,
+              left.contractMatched,
+              left.privateInvocationPerformed,
+              left.identifierAccepted,
+              (unsigned long)left.reason,
+              right.contractMatched,
+              right.privateInvocationPerformed,
+              right.identifierAccepted,
+              (unsigned long)right.reason,
+              contract,
+              matched);
+    }
+    return matched;
+}
 
 @interface MFWeChatConversationAdapter ()
 
@@ -44,18 +186,38 @@ static _Atomic(uint64_t) MFWeChatListVisibilityDiagnosticCount = 0;
     NSMapTable<MFQuickReplySessionKey *, id> *keyToNavigationContext;
 @property (nonatomic, strong)
     NSMapTable<MFQuickReplySessionKey *, id> *keyToManager;
+@property (nonatomic, weak, nullable) UINavigationController
+    *enumeratedNavigationContext;
+@property (nonatomic, weak, nullable) id enumeratedManagerProxy;
+@property (nonatomic, weak, nullable) id enumeratedSessionManagerProxy;
+@property (nonatomic, assign) BOOL enumeratedActivationContextComplete;
 @property (nonatomic, strong)
     NSMutableDictionary<NSString *, MFQuickReplySessionKey *> *keyByHandle;
+@property (nonatomic, strong)
+    NSMutableDictionary<NSString *, MFQuickReplySessionKey *>
+        *keyByStableIdentityToken;
+@property (nonatomic, strong)
+    NSMutableDictionary<MFQuickReplySessionKey *, NSString *>
+        *stableIdentityTokenByKey;
 @property (nonatomic, strong)
     NSMutableDictionary<MFQuickReplySessionKey *, NSData *> *avatarDataByKey;
 @property (nonatomic, strong)
     NSMutableDictionary<MFQuickReplySessionKey *, NSNumber *>
         *avatarAttemptCountByKey;
 @property (nonatomic, strong)
+    NSMutableDictionary<MFQuickReplySessionKey *, NSString *>
+        *internalUsernameByKey;
+@property (nonatomic, strong)
     NSMutableSet<MFQuickReplySessionKey *> *avatarRetryPendingKeys;
 @property (nonatomic, copy, nullable) MFQuickReplySessionKey
     *publishedActiveKey;
 @property (nonatomic, assign) uint64_t transportRevision;
+// A new WeChat generation starts with value-only state but no native evidence.
+// This internal name is intentional: the wire field is still named
+// `rebindComplete` for protocol compatibility, but it means only that the
+// first current-generation native observation finished its kind/eligibility
+// checks. It never means that all WeChat conversations were enumerated.
+@property (nonatomic, assign) BOOL firstNativeObservationComplete;
 @property (nonatomic, copy, nullable) void
     (^snapshotUpdateHandlerBlock)(NSDictionary<NSString *, id> *snapshot);
 @property (nonatomic, assign) uint64_t listVisibilityObservationGeneration;
@@ -99,6 +261,50 @@ static UIWindow *MFWeChatAdapterWindow(
     }
 }
 
+static BOOL MFWeChatAdapterListSurfaceMatches(
+    UINavigationController *navigation
+) {
+    if (!MFWeChatAdapterHostMatches() || navigation == nil) {
+        return NO;
+    }
+    NSArray<UIViewController *> *stack = navigation.viewControllers;
+    UIViewController *root = stack.firstObject;
+    UIViewController *top = navigation.topViewController;
+    UIWindow *window = MFWeChatAdapterWindow(navigation);
+    Class listClass = NSClassFromString(MFWeChatListControllerClassName);
+    return listClass != Nil && stack.count == 1 && root != nil &&
+        root == top && [root isKindOfClass:listClass] &&
+        navigation.isViewLoaded && navigation.viewIfLoaded.window == window &&
+        window != nil && window.windowScene != nil;
+}
+
+static NSData *MFWeChatDefaultConversationAvatarData(void) {
+    NSCAssert(NSThread.isMainThread,
+              @"Placeholder avatar requires main thread.");
+    static NSData *placeholderData;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        CGSize size = CGSizeMake(96.0, 96.0);
+        UIGraphicsBeginImageContextWithOptions(size, YES, 1.0);
+        [[UIColor colorWithRed:0.89 green:0.91 blue:0.94 alpha:1.0] setFill];
+        UIRectFill((CGRect){CGPointZero, size});
+        [[UIColor colorWithRed:0.62 green:0.66 blue:0.72 alpha:1.0] setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(32.0, 19.0,
+                                                           32.0, 32.0)] fill];
+        [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(20.0, 56.0,
+                                                            56.0, 31.0)
+                                    cornerRadius:15.5] fill];
+        UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
+        UIGraphicsEndImageContext();
+        NSData *encoded = image == nil ? nil : UIImagePNGRepresentation(image);
+        if (encoded.length > 0 &&
+            encoded.length <= MFQuickReplyMaximumAvatarBytes) {
+            placeholderData = [encoded copy];
+        }
+    });
+    return placeholderData;
+}
+
 @implementation MFWeChatConversationAdapter
 
 + (instancetype)sharedAdapter {
@@ -121,7 +327,6 @@ static UIWindow *MFWeChatAdapterWindow(
                       adapterIdentifier:_adapterIdentifier
              processGenerationIdentifier:_processGenerationIdentifier
                   maximumRecordCount:MFQuickReplyMaximumRecordCount];
-
         NSPointerFunctionsOptions objectKeyOptions =
             NSPointerFunctionsWeakMemory |
             NSPointerFunctionsObjectPointerPersonality;
@@ -142,8 +347,11 @@ static UIWindow *MFWeChatAdapterWindow(
                   valueOptions:NSPointerFunctionsWeakMemory
                       capacity:MFQuickReplyMaximumRecordCount];
         _keyByHandle = [NSMutableDictionary dictionary];
+        _keyByStableIdentityToken = [NSMutableDictionary dictionary];
+        _stableIdentityTokenByKey = [NSMutableDictionary dictionary];
         _avatarDataByKey = [NSMutableDictionary dictionary];
         _avatarAttemptCountByKey = [NSMutableDictionary dictionary];
+        _internalUsernameByKey = [NSMutableDictionary dictionary];
         _avatarRetryPendingKeys = [NSMutableSet set];
         _brandProbeResultByKey = [NSMutableDictionary dictionary];
     }
@@ -277,8 +485,15 @@ static UIWindow *MFWeChatAdapterWindow(
     [self.keyToNavigationContext removeObjectForKey:key];
     [self.keyToManager removeObjectForKey:key];
     [self.keyByHandle removeObjectForKey:key.opaqueSessionToken];
+    NSString *stableIdentityToken = self.stableIdentityTokenByKey[key];
+    if (stableIdentityToken.length > 0 &&
+        [self.keyByStableIdentityToken[stableIdentityToken] isEqual:key]) {
+        [self.keyByStableIdentityToken removeObjectForKey:stableIdentityToken];
+    }
+    [self.stableIdentityTokenByKey removeObjectForKey:key];
     [self.avatarDataByKey removeObjectForKey:key];
     [self.avatarAttemptCountByKey removeObjectForKey:key];
+    [self.internalUsernameByKey removeObjectForKey:key];
     [self.avatarRetryPendingKeys removeObject:key];
     [self.brandProbeResultByKey removeObjectForKey:key];
     if ([self.publishedActiveKey isEqual:key]) {
@@ -456,6 +671,13 @@ static UIWindow *MFWeChatAdapterWindow(
         if ([self.keyToObject objectForKey:key] != nil) {
             continue;
         }
+        // Complete primary-list projections are value records first. Missing
+        // or later-released CContact anchors disable activation but must not
+        // erase their persisted visual entry.
+        if ((record.capabilities & MFQuickReplySessionCapabilityEnumerated) !=
+                0) {
+            continue;
+        }
         [self removeAdapterAnchorForKey:key];
         [self.conversationRegistry invalidateSessionKey:key];
     }
@@ -539,19 +761,15 @@ static UIWindow *MFWeChatAdapterWindow(
     }
     MFQuickReplyRegistrySnapshot *registrySnapshot =
         self.conversationRegistry.snapshot;
-    NSArray<MFQuickReplySessionKey *> *orderedKeys =
-        MFQuickReplyProjectLinearDockKeys(
-            registrySnapshot.records,
-            @[],
-            nil
-        );
     NSMutableArray<NSDictionary<NSString *, id> *> *items =
-        [NSMutableArray arrayWithCapacity:orderedKeys.count];
+        [NSMutableArray arrayWithCapacity:registrySnapshot.records.count];
     NSMutableSet<NSString *> *seenHandles = [NSMutableSet set];
-    for (MFQuickReplySessionKey *key in orderedKeys) {
+    for (MFQuickReplySessionRecord *record in registrySnapshot.records) {
+        if (!MFQuickReplyRecordIsEligibleForDockProjection(record)) {
+            continue;
+        }
+        MFQuickReplySessionKey *key = record.key;
         NSData *avatarData = self.avatarDataByKey[key];
-        MFQuickReplySessionRecord *record = [self recordForKey:key
-                                                      snapshot:registrySnapshot];
         NSString *handle = key.opaqueSessionToken;
         if (avatarData.length == 0 ||
             avatarData.length > MFQuickReplyMaximumAvatarBytes ||
@@ -574,10 +792,16 @@ static UIWindow *MFWeChatAdapterWindow(
         ![seenHandles containsObject:selectedHandle]) {
         selectedHandle = @"";
     }
+    BOOL enumeratedActivationContextAvailable =
+        self.enumeratedActivationContextComplete &&
+        self.enumeratedNavigationContext != nil &&
+        self.enumeratedManagerProxy != nil;
     return @{
         @"platform": @"wechat",
         @"processGeneration": self.processGenerationIdentifier,
         @"revision": @(self.transportRevision),
+        @"rebindComplete": @(self.firstNativeObservationComplete ||
+            enumeratedActivationContextAvailable),
         @"selectedOpaqueHandle": selectedHandle,
         @"items": [items copy],
         @"containsNames": @NO,
@@ -596,7 +820,341 @@ static UIWindow *MFWeChatAdapterWindow(
         return;
     }
     self.snapshotUpdateHandlerBlock = [handler copy];
-    [self publishQuickReplySnapshotIfConfigured];
+    // Registration runs during WeChat tweak startup. Defer the first value
+    // snapshot to the next main-queue turn so transport/profile setup cannot
+    // synchronously re-enter the startup call stack or dyld loader path.
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf != nil && strongSelf.snapshotUpdateHandlerBlock != nil) {
+            [strongSelf publishQuickReplySnapshotIfConfigured];
+        }
+    });
+}
+
+- (void)rebindEnumeratedConversationCandidates:
+        (NSArray<NSDictionary<NSString *, id> *> *)candidates {
+    [self rebindEnumeratedConversationCandidates:candidates
+                            navigationController:nil
+                                     managerProxy:nil
+                    contactResolutionManagerProxy:nil];
+}
+
+- (void)rebindEnumeratedConversationCandidates:
+            (NSArray<NSDictionary<NSString *, id> *> *)candidates
+                     navigationController:(id)navigationController
+                              managerProxy:(id)managerProxy {
+    [self rebindEnumeratedConversationCandidates:candidates
+                            navigationController:navigationController
+                                     managerProxy:managerProxy
+                    contactResolutionManagerProxy:nil];
+}
+
+- (void)rebindEnumeratedConversationCandidates:
+            (NSArray<NSDictionary<NSString *, id> *> *)candidates
+                     navigationController:(id)navigationController
+                              managerProxy:(id)managerProxy
+             contactResolutionManagerProxy:(id)contactResolutionManagerProxy {
+    if (!NSThread.isMainThread) {
+        NSArray *candidateCopy = [candidates copy];
+        __weak id weakNavigationController = navigationController;
+        __weak id weakManagerProxy = managerProxy;
+        __weak id weakContactResolutionManagerProxy =
+            contactResolutionManagerProxy;
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf rebindEnumeratedConversationCandidates:candidateCopy
+                navigationController:weakNavigationController
+                managerProxy:weakManagerProxy
+                contactResolutionManagerProxy:
+                    weakContactResolutionManagerProxy];
+        });
+        return;
+    }
+    if (!MFWeChatAdapterHostMatches() ||
+        ![candidates isKindOfClass:NSArray.class] ||
+        candidates.count == 0 ||
+        candidates.count > MFQuickReplyMaximumRecordCount) {
+        return;
+    }
+    Class contactClass = NSClassFromString(MFWeChatConversationClassName);
+    Class wrapperClass = NSClassFromString(@"MMServiceWrapper");
+    UINavigationController *enumeratedNavigation =
+        MFWeChatAdapterNavigation(navigationController);
+    BOOL activationContextInputMatches =
+        MFWeChatAdapterListSurfaceMatches(enumeratedNavigation) &&
+        wrapperClass != Nil && managerProxy != nil &&
+        object_getClass(managerProxy) == wrapperClass;
+    BOOL contactResolutionContextInputMatches = wrapperClass != Nil &&
+        contactResolutionManagerProxy != nil &&
+        object_getClass(contactResolutionManagerProxy) == wrapperClass;
+    self.enumeratedActivationContextComplete = NO;
+    self.enumeratedNavigationContext = nil;
+    self.enumeratedManagerProxy = nil;
+    self.enumeratedSessionManagerProxy = nil;
+    NSMutableArray<NSDictionary<NSString *, id> *> *wireRecords =
+        [NSMutableArray arrayWithCapacity:candidates.count];
+    NSMutableDictionary<NSString *, NSDictionary<NSString *, id> *>
+        *candidateByRecordID = [NSMutableDictionary dictionary];
+    NSMutableSet<NSString *> *seenUsernames = [NSMutableSet set];
+    NSUInteger rejectedCount = 0;
+    NSUInteger duplicateCount = 0;
+    NSUInteger indeterminateCount = 0;
+    NSUInteger invalidCandidateCount = 0;
+    NSUInteger contactAnchorUnavailableCount = 0;
+    NSUInteger avatarUnavailableCount = 0;
+    NSUInteger placeholderAvatarCount = 0;
+    NSUInteger placeholderAvatarFailureCount = 0;
+    NSUInteger nicknameUnavailableCount = 0;
+    BOOL completePrimaryListProjection = YES;
+    for (id object in candidates) {
+        NSDictionary<NSString *, id> *candidate =
+            [object isKindOfClass:NSDictionary.class] ? object : nil;
+        id contact = candidate[@"contact"];
+        NSString *internalUsername =
+            [candidate[@"internalUsername"] isKindOfClass:NSString.class] ?
+            candidate[@"internalUsername"] : @"";
+        BOOL contactIsExact = contactClass != Nil && contact != nil &&
+            contact != NSNull.null && object_getClass(contact) == contactClass;
+        BOOL contactIsUnavailable = contact == NSNull.null;
+        if (candidate.count != 2 ||
+            (!contactIsExact && !contactIsUnavailable) ||
+            internalUsername.length == 0 || internalUsername.length > 256 ||
+            [internalUsername lengthOfBytesUsingEncoding:NSUTF8StringEncoding] >
+                512 || [internalUsername rangeOfCharacterFromSet:
+                    NSCharacterSet.controlCharacterSet].location !=
+                        NSNotFound) {
+            rejectedCount += 1;
+            indeterminateCount += 1;
+            invalidCandidateCount += 1;
+            completePrimaryListProjection = NO;
+            continue;
+        }
+        if ([seenUsernames containsObject:internalUsername]) {
+            duplicateCount += 1;
+            indeterminateCount += 1;
+            completePrimaryListProjection = NO;
+            continue;
+        }
+        [seenUsernames addObject:internalUsername];
+
+        if (!contactIsExact) {
+            contactAnchorUnavailableCount += 1;
+        }
+        MFWeChatAvatarProviderResult *avatarResult = contactIsExact ?
+            MFWeChatCopyConversationAvatar(contact) : nil;
+        BOOL avatarUnavailable = avatarResult == nil ||
+            !avatarResult.avatarAccepted || avatarResult.avatarData.length == 0;
+        NSData *avatarData = avatarUnavailable ?
+            MFWeChatDefaultConversationAvatarData() : avatarResult.avatarData;
+        if (avatarUnavailable) {
+            avatarUnavailableCount += 1;
+            placeholderAvatarCount += 1;
+        }
+        if (avatarData.length == 0 ||
+            avatarData.length > MFQuickReplyMaximumAvatarBytes) {
+            rejectedCount += 1;
+            indeterminateCount += 1;
+            placeholderAvatarFailureCount += 1;
+            completePrimaryListProjection = NO;
+            continue;
+        }
+        MFWeChatNicknameProviderResult *nicknameResult = contactIsExact ?
+            MFWeChatCopyConversationNickname(contact) : nil;
+        BOOL nicknameUnavailable = nicknameResult == nil ||
+            !nicknameResult.nicknameAccepted;
+        nicknameUnavailableCount += nicknameUnavailable ? 1 : 0;
+        NSString *nickname = nicknameUnavailable ? @"" :
+            nicknameResult.nickname;
+        NSString *recordID = NSUUID.UUID.UUIDString;
+        MFWeChatStableIdentityProbeResult *stableIdentityResult =
+            contactIsExact ? MFWeChatProbeStableIdentity(contact) : nil;
+        NSString *stableIdentityToken =
+            stableIdentityResult.identifierAccepted &&
+            stableIdentityResult.diagnosticHMACToken.length == 64 ?
+                stableIdentityResult.diagnosticHMACToken : @"";
+        NSMutableDictionary<NSString *, id> *retainedCandidate = [@{
+            @"contact": contact,
+            @"avatarData": avatarData,
+            @"internalUsername": internalUsername,
+            @"listOrder": @(wireRecords.count + 1)
+        } mutableCopy];
+        if (stableIdentityToken.length == 64) {
+            retainedCandidate[@"stableIdentityToken"] = stableIdentityToken;
+        }
+        candidateByRecordID[recordID] = [retainedCandidate copy];
+        [wireRecords addObject:@{
+            @"clientRecordID": recordID,
+            @"internalUsername": internalUsername,
+            @"nickname": nickname,
+            @"avatarData": avatarData,
+            @"activationCount": @0
+        }];
+    }
+    if (!completePrimaryListProjection) {
+        NSLog(@"[MeiFlow] quick-reply-auto-rebind event=projection-incomplete received=%lu projected=%lu duplicates=%lu indeterminate=%lu invalidCandidates=%lu contactAnchorUnavailable=%lu avatarUnavailable=%lu placeholderAvatars=%lu placeholderFailures=%lu nicknameUnavailable=%lu primaryListStructuralAdmission=1 kindAdmission=0 brandAdmission=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+              (unsigned long)candidates.count,
+              (unsigned long)wireRecords.count,
+              (unsigned long)duplicateCount,
+              (unsigned long)indeterminateCount,
+              (unsigned long)invalidCandidateCount,
+              (unsigned long)contactAnchorUnavailableCount,
+              (unsigned long)avatarUnavailableCount,
+              (unsigned long)placeholderAvatarCount,
+              (unsigned long)placeholderAvatarFailureCount,
+              (unsigned long)nicknameUnavailableCount);
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    __weak UINavigationController *weakEnumeratedNavigation =
+        activationContextInputMatches ? enumeratedNavigation : nil;
+    __weak id weakEnumeratedManager =
+        activationContextInputMatches ? managerProxy : nil;
+    __weak id weakEnumeratedSessionManager =
+        contactResolutionContextInputMatches ?
+            contactResolutionManagerProxy : nil;
+    BOOL submitted = [MFQuickReplyTransport
+        rebindClientRecords:wireRecords
+        completion:^(NSArray<NSDictionary<NSString *, id> *> *mappings) {
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil || !NSThread.isMainThread ||
+            !MFWeChatAdapterHostMatches()) {
+            return;
+        }
+        NSUInteger reboundCount = 0;
+        NSUInteger targetContactAnchorCount = 0;
+        for (NSDictionary<NSString *, id> *mapping in mappings) {
+            NSString *recordID = mapping[@"clientRecordID"];
+            NSString *handle = mapping[@"opaqueHandle"];
+            NSDictionary<NSString *, id> *candidate =
+                candidateByRecordID[recordID];
+            id contact = candidate[@"contact"];
+            NSData *avatarData = candidate[@"avatarData"];
+            NSString *stableIdentityToken =
+                [candidate[@"stableIdentityToken"]
+                    isKindOfClass:NSString.class] ?
+                candidate[@"stableIdentityToken"] : @"";
+            uint64_t listOrder =
+                [candidate[@"listOrder"] unsignedLongLongValue];
+            BOOL contactIsExact = contactClass != Nil && contact != nil &&
+                contact != NSNull.null &&
+                object_getClass(contact) == contactClass;
+            if (candidate == nil || handle.length == 0 ||
+                avatarData.length == 0) {
+                continue;
+            }
+            MFQuickReplySessionKey *key = strongSelf.keyByHandle[handle];
+            if (key == nil) {
+                BOOL evicted = NO;
+                if (![strongSelf prepareRegistryCapacityForNewSession:&evicted]) {
+                    continue;
+                }
+                key = [[MFQuickReplySessionKey alloc]
+                    initWithPlatformIdentifier:strongSelf.platformIdentifier
+                    adapterIdentifier:strongSelf.adapterIdentifier
+                    processGenerationIdentifier:
+                        strongSelf.processGenerationIdentifier
+                    opaqueSessionToken:handle];
+            }
+            if (key == nil) {
+                continue;
+            }
+            if (contactIsExact) {
+                [strongSelf.objectToKey setObject:key forKey:contact];
+                [strongSelf.keyToObject setObject:contact forKey:key];
+                targetContactAnchorCount += 1;
+            }
+            strongSelf.keyByHandle[handle] = key;
+            if (stableIdentityToken.length == 64) {
+                MFQuickReplySessionKey *priorStableKey =
+                    strongSelf.keyByStableIdentityToken[stableIdentityToken];
+                if (priorStableKey != nil && ![priorStableKey isEqual:key]) {
+                    [strongSelf removeAdapterAnchorForKey:priorStableKey];
+                    [strongSelf.conversationRegistry
+                        invalidateSessionKey:priorStableKey];
+                }
+                strongSelf.keyByStableIdentityToken[stableIdentityToken] = key;
+                strongSelf.stableIdentityTokenByKey[key] =
+                    stableIdentityToken;
+            }
+            strongSelf.avatarDataByKey[key] = avatarData;
+            NSString *internalUsername = candidate[@"internalUsername"];
+            if (internalUsername.length > 0) {
+                strongSelf.internalUsernameByKey[key] = internalUsername;
+            }
+            NSError *restoreError = nil;
+            MFQuickReplyApplyResult *result =
+                [strongSelf.conversationRegistry
+                    restoreSessionWithKey:key
+                    firstObservedSequence:listOrder
+                    lastObservedSequence:listOrder
+                    activationCount:
+                        [mapping[@"activationCount"] unsignedLongLongValue]
+                    capabilities:MFQuickReplySessionCapabilityEnumerated
+                    error:&restoreError];
+            if (result == nil) {
+                [strongSelf removeAdapterAnchorForKey:key];
+                continue;
+            }
+            if (![strongSelf.conversationRegistry
+                    commitDockEligibility:MFQuickReplyDockEligibilityEligible
+                    evidenceState:MFQuickReplyEvidenceStateVerified
+                    forSessionKey:key
+                    expectedRevision:result.snapshot.revision
+                    error:&restoreError]) {
+                [strongSelf removeAdapterAnchorForKey:key];
+                [strongSelf.conversationRegistry invalidateSessionKey:key];
+                continue;
+            }
+            reboundCount += 1;
+        }
+        UINavigationController *strongEnumeratedNavigation =
+            weakEnumeratedNavigation;
+        id strongEnumeratedManager = weakEnumeratedManager;
+        id strongEnumeratedSessionManager = weakEnumeratedSessionManager;
+        BOOL activationContextComplete = activationContextInputMatches &&
+            mappings.count == wireRecords.count &&
+            reboundCount == wireRecords.count &&
+            targetContactAnchorCount == wireRecords.count &&
+            MFWeChatAdapterListSurfaceMatches(strongEnumeratedNavigation) &&
+            wrapperClass != Nil && strongEnumeratedManager != nil &&
+            object_getClass(strongEnumeratedManager) == wrapperClass;
+        strongSelf.enumeratedNavigationContext = activationContextComplete ?
+            strongEnumeratedNavigation : nil;
+        strongSelf.enumeratedManagerProxy = activationContextComplete ?
+            strongEnumeratedManager : nil;
+        BOOL contactResolutionContextComplete =
+            contactResolutionContextInputMatches &&
+            wrapperClass != Nil && strongEnumeratedSessionManager != nil &&
+            object_getClass(strongEnumeratedSessionManager) == wrapperClass;
+        strongSelf.enumeratedSessionManagerProxy =
+            contactResolutionContextComplete ?
+                strongEnumeratedSessionManager : nil;
+        strongSelf.enumeratedActivationContextComplete =
+            activationContextComplete;
+        [strongSelf publishQuickReplySnapshotIfConfigured];
+        NSLog(@"[MeiFlow] quick-reply-auto-rebind event=completed requested=%lu mapped=%lu rebound=%lu duplicates=%lu rejected=%lu contactAnchorUnavailable=%lu avatarUnavailable=%lu placeholderAvatars=%lu nicknameUnavailable=%lu rebindComplete=%d targetContactAnchors=%lu navigationAnchors=%d managerAnchors=%d activationContextInput=%d contactResolutionManagerPresent=%d contactResolutionContextInput=%d contactResolutionResultApplied=0 primaryListStructuralAdmission=1 kindAdmission=0 brandAdmission=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+              (unsigned long)wireRecords.count,
+              (unsigned long)mappings.count,
+              (unsigned long)reboundCount,
+              (unsigned long)duplicateCount,
+              (unsigned long)rejectedCount,
+              (unsigned long)contactAnchorUnavailableCount,
+              (unsigned long)avatarUnavailableCount,
+              (unsigned long)placeholderAvatarCount,
+              (unsigned long)nicknameUnavailableCount,
+              activationContextComplete,
+              (unsigned long)targetContactAnchorCount,
+              strongEnumeratedNavigation != nil,
+              strongEnumeratedManager != nil,
+              activationContextInputMatches,
+              strongSelf.enumeratedSessionManagerProxy != nil,
+              contactResolutionContextInputMatches);
+    }];
+    if (!submitted) {
+        NSLog(@"[MeiFlow] quick-reply-auto-rebind event=submit-rejected requested=%lu identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+              (unsigned long)wireRecords.count);
+    }
 }
 
 - (void)ingestNativeConversationObject:(id)conversationObject
@@ -611,15 +1169,29 @@ static UIWindow *MFWeChatAdapterWindow(
 
     MFQuickReplySessionKey *key =
         [self.objectToKey objectForKey:conversationObject];
+    NSString *stableIdentityToken = key == nil ? nil :
+        self.stableIdentityTokenByKey[key];
+    if (key == nil) {
+        MFWeChatStableIdentityProbeResult *stableIdentityResult =
+            MFWeChatProbeStableIdentity(conversationObject);
+        stableIdentityToken =
+            stableIdentityResult.identifierAccepted &&
+            stableIdentityResult.diagnosticHMACToken.length == 64 ?
+                stableIdentityResult.diagnosticHMACToken : nil;
+        if (stableIdentityToken.length == 64) {
+            key = self.keyByStableIdentityToken[stableIdentityToken];
+        }
+    }
     BOOL keyCreated = key == nil;
     BOOL cleanupChanged = ![projectedHandlesBeforeCleanup
         isEqualToSet:[self projectedOpaqueHandles]];
     if (key == nil) {
+        NSString *opaqueToken = NSUUID.UUID.UUIDString;
         key = [[MFQuickReplySessionKey alloc]
             initWithPlatformIdentifier:self.platformIdentifier
                       adapterIdentifier:self.adapterIdentifier
              processGenerationIdentifier:self.processGenerationIdentifier
-                     opaqueSessionToken:NSUUID.UUID.UUIDString];
+                     opaqueSessionToken:opaqueToken];
         if (key == nil) {
             if (cleanupChanged) {
                 [self publishQuickReplySnapshotIfConfigured];
@@ -639,13 +1211,22 @@ static UIWindow *MFWeChatAdapterWindow(
         }
         [self.objectToKey setObject:key forKey:conversationObject];
         self.keyByHandle[key.opaqueSessionToken] = key;
+        if (stableIdentityToken.length == 64) {
+            self.keyByStableIdentityToken[stableIdentityToken] = key;
+            self.stableIdentityTokenByKey[key] = stableIdentityToken;
+        }
         if (evicted) {
             cleanupChanged = ![projectedHandlesBeforeCleanup
                 isEqualToSet:[self projectedOpaqueHandles]];
         }
     }
     [self.keyToObject setObject:conversationObject forKey:key];
+    [self.objectToKey setObject:key forKey:conversationObject];
     self.keyByHandle[key.opaqueSessionToken] = key;
+    if (stableIdentityToken.length == 64) {
+        self.keyByStableIdentityToken[stableIdentityToken] = key;
+        self.stableIdentityTokenByKey[key] = stableIdentityToken;
+    }
     [self.keyToNavigationContext setObject:navigationContextObject forKey:key];
     if (managerObject != nil) {
         [self.keyToManager setObject:managerObject forKey:key];
@@ -773,6 +1354,20 @@ static UIWindow *MFWeChatAdapterWindow(
                conversationObject:conversationObject
                   publishOnSuccess:NO];
     }
+    // A failed capacity admission or an unresolved kind/eligibility probe is
+    // not a completed-observation signal. The protocol gate is intentionally
+    // per-observation, not a claim that WeChat's complete conversation list
+    // has been enumerated. Keep the previous Dock generation retained until
+    // this process has produced one native observation whose current evidence
+    // is either verified or explicitly unsupported.
+    BOOL observationChecksCompleted = result != nil && finalRecord != nil &&
+        finalRecord.dockEligibilityEvidenceState !=
+            MFQuickReplyEvidenceStateUnknown;
+    BOOL rebindCompletedNow = observationChecksCompleted &&
+        !self.firstNativeObservationComplete;
+    if (observationChecksCompleted) {
+        self.firstNativeObservationComplete = YES;
+    }
     if (finalRecordEligible && !deferSnapshotPublication) {
         self.publishedActiveKey = key;
         [self armListVisibilityObservationForActiveKey:key
@@ -787,7 +1382,8 @@ static UIWindow *MFWeChatAdapterWindow(
                              brandProbeAttempted:brandProbeAttempted
                                   brandProbeResult:brandProbeResult
                                          error:error];
-    if (cleanupChanged || (finalRecordEligible && !deferSnapshotPublication)) {
+    if (rebindCompletedNow || cleanupChanged ||
+        (finalRecordEligible && !deferSnapshotPublication)) {
         [self publishQuickReplySnapshotIfConfigured];
     }
 }
@@ -869,6 +1465,18 @@ static UIWindow *MFWeChatAdapterWindow(
     MFQuickReplySessionKey *targetKey = self.keyByHandle[opaqueSessionHandle];
     MFQuickReplySessionKey *currentKey = self.publishedActiveKey;
     if (targetKey == nil) {
+        uint64_t sequence = atomic_fetch_add_explicit(
+            &MFWeChatActivationAnchorDiagnosticCount,
+            1,
+            memory_order_relaxed) + 1;
+        if (sequence <= 128) {
+            NSLog(@"[MeiFlow] quick-reply-activation-anchor event=preflight sequence=%llu targetKeyPresent=0 currentKeyPresent=%d targetEqualsCurrent=0 targetRecordPresent=0 targetRecordEligible=0 currentRecordPresent=0 currentRecordEligible=0 targetContactPresent=0 currentContactPresent=0 targetReverseKeyMatches=0 currentReverseKeyMatches=0 targetNavigationPresent=0 currentNavigationPresent=0 enumeratedNavigationPresent=%d selectedNavigationPresent=0 targetManagerPresent=0 currentManagerPresent=0 enumeratedManagerPresent=%d selectedManagerPresent=0 avatarPresent=0 activationContextComplete=%d listActivationContextMatches=0 targetAnchorsMatch=0 currentAnchorVerified=0 connectorInvoked=0 reason=unknown-handle behaviorMutated=0 identityLogged=0 usernameLogged=0 nicknameLogged=0",
+                  sequence,
+                  currentKey != nil,
+                  self.enumeratedNavigationContext != nil,
+                  self.enumeratedManagerProxy != nil,
+                  self.enumeratedActivationContextComplete);
+        }
         if (completion != nil) {
             completion(NO, @"unknown-handle");
         }
@@ -891,32 +1499,166 @@ static UIWindow *MFWeChatAdapterWindow(
     id targetContact = [self.keyToObject objectForKey:targetKey];
     id currentContact = currentKey == nil ? nil :
         [self.keyToObject objectForKey:currentKey];
-    id navigationController = currentKey == nil ? nil :
+    id currentNavigationController = currentKey == nil ? nil :
         [self.keyToNavigationContext objectForKey:currentKey];
-    navigationController = navigationController ?:
+    id targetNavigationController =
         [self.keyToNavigationContext objectForKey:targetKey];
-    id manager = currentKey == nil ? nil :
+    id navigationController = currentNavigationController;
+    navigationController = navigationController ?:
+        targetNavigationController;
+    navigationController = navigationController ?:
+        self.enumeratedNavigationContext;
+    id currentManager = currentKey == nil ? nil :
         [self.keyToManager objectForKey:currentKey];
+    id targetManager = [self.keyToManager objectForKey:targetKey];
+    id manager = currentManager;
     manager = manager ?:
-        [self.keyToManager objectForKey:targetKey];
+        targetManager;
+    manager = manager ?: self.enumeratedManagerProxy;
+    id listManagerProxy = self.enumeratedManagerProxy;
+    id contactResolutionManagerProxy =
+        self.enumeratedSessionManagerProxy;
+    BOOL listActivationContextMatches =
+        self.enumeratedActivationContextComplete &&
+        self.enumeratedNavigationContext == navigationController &&
+        listManagerProxy != nil;
+    NSString *targetInternalUsername =
+        self.internalUsernameByKey[targetKey];
+    NSString *currentInternalUsername = currentKey == nil ? nil :
+        self.internalUsernameByKey[currentKey];
+    BOOL targetContactWasMissing = targetContact == nil;
+    BOOL currentContactWasMissing = currentKey != nil && currentContact == nil;
+    BOOL targetResolutionApplied = NO;
+    BOOL currentResolutionApplied = NO;
+    if (targetContactWasMissing || currentContactWasMissing) {
+        NSDictionary<NSString *, id> *targetReresolution =
+            targetContactWasMissing ?
+                MFWeChatAdapterProbeContactReresolution(
+                    contactResolutionManagerProxy,
+                    targetInternalUsername) : @{};
+        NSDictionary<NSString *, id> *currentReresolution =
+            currentContactWasMissing ?
+                MFWeChatAdapterProbeContactReresolution(
+                    contactResolutionManagerProxy,
+                    currentInternalUsername) : @{};
+        id resolvedTargetContact = targetReresolution[@"resolvedContact"];
+        if (resolvedTargetContact == NSNull.null) {
+            resolvedTargetContact = nil;
+        }
+        if (targetContactWasMissing &&
+            [targetReresolution[@"contactExact"] boolValue] &&
+            resolvedTargetContact != nil) {
+            targetContact = resolvedTargetContact;
+            targetResolutionApplied = YES;
+        }
+        id resolvedCurrentContact = currentReresolution[@"resolvedContact"];
+        if (resolvedCurrentContact == NSNull.null) {
+            resolvedCurrentContact = nil;
+        }
+        if (currentContactWasMissing &&
+            [currentReresolution[@"contactExact"] boolValue] &&
+            resolvedCurrentContact != nil) {
+            currentContact = resolvedCurrentContact;
+            currentResolutionApplied = YES;
+        }
+        NSLog(@"[MeiFlow] quick-reply-activation-anchor event=reresolution contactResolutionManagerPresent=%d logicManagerUsedForResolution=0 targetMissing=%d targetUsernamePresent=%d targetAttempted=%d targetSignatureContract=%d targetInvoked=%d targetSessionInfoExact=%d targetContactContract=%d targetContactExact=%d targetException=%d currentMissing=%d currentUsernamePresent=%d currentAttempted=%d currentSignatureContract=%d currentInvoked=%d currentSessionInfoExact=%d currentContactContract=%d currentContactExact=%d currentException=%d targetResultApplied=%d currentResultApplied=%d resultApplied=%d targetLocalRetention=%d currentLocalRetention=%d anchorMutated=0 navigationMutated=0 identityLogged=0 usernameLogged=0 nicknameLogged=0",
+              contactResolutionManagerProxy != nil,
+              targetContactWasMissing,
+              targetInternalUsername.length > 0,
+              [targetReresolution[@"attempted"] boolValue],
+              [targetReresolution[@"signatureContract"] boolValue],
+              [targetReresolution[@"invoked"] boolValue],
+              [targetReresolution[@"sessionInfoExact"] boolValue],
+              [targetReresolution[@"contactContract"] boolValue],
+              [targetReresolution[@"contactExact"] boolValue],
+              [targetReresolution[@"exceptionCaught"] boolValue],
+              currentContactWasMissing,
+              currentInternalUsername.length > 0,
+              [currentReresolution[@"attempted"] boolValue],
+              [currentReresolution[@"signatureContract"] boolValue],
+              [currentReresolution[@"invoked"] boolValue],
+              [currentReresolution[@"sessionInfoExact"] boolValue],
+              [currentReresolution[@"contactContract"] boolValue],
+              [currentReresolution[@"contactExact"] boolValue],
+              [currentReresolution[@"exceptionCaught"] boolValue],
+              targetResolutionApplied,
+              currentResolutionApplied,
+              targetResolutionApplied || currentResolutionApplied,
+              targetResolutionApplied,
+              currentResolutionApplied);
+    }
     BOOL targetAnchorsMatch = targetRecordEligible &&
         opaqueSessionHandle.length > 0 &&
         self.avatarDataByKey[targetKey].length > 0 &&
-        targetContact != nil && navigationController != nil && manager != nil;
+        targetContact != nil && navigationController != nil && manager != nil &&
+        listActivationContextMatches;
     BOOL currentAnchorVerified = currentKey == nil ||
         (currentRecordEligible && currentContact != nil);
+    uint64_t activationAnchorSequence = atomic_fetch_add_explicit(
+        &MFWeChatActivationAnchorDiagnosticCount,
+        1,
+        memory_order_relaxed) + 1;
+    if (activationAnchorSequence <= 128) {
+        NSLog(@"[MeiFlow] quick-reply-activation-anchor event=preflight sequence=%llu targetKeyPresent=1 currentKeyPresent=%d targetEqualsCurrent=%d targetRecordPresent=%d targetRecordEligible=%d currentRecordPresent=%d currentRecordEligible=%d targetContactPresent=%d currentContactPresent=%d targetReverseKeyMatches=%d currentReverseKeyMatches=%d targetResolutionApplied=%d currentResolutionApplied=%d targetLocalRetention=%d currentLocalRetention=%d targetNavigationPresent=%d currentNavigationPresent=%d enumeratedNavigationPresent=%d selectedNavigationPresent=%d targetManagerPresent=%d currentManagerPresent=%d enumeratedManagerPresent=%d selectedManagerPresent=%d contactResolutionManagerPresent=%d avatarPresent=%d activationContextComplete=%d listActivationContextMatches=%d targetAnchorsMatch=%d currentAnchorVerified=%d connectorInvoked=%d reason=%@ behaviorMutated=%d identityLogged=0 usernameLogged=0 nicknameLogged=0",
+              activationAnchorSequence,
+              currentKey != nil,
+              currentKey != nil && [targetKey isEqual:currentKey],
+              targetRecord != nil,
+              targetRecordEligible,
+              currentRecord != nil,
+              currentRecordEligible,
+              targetContact != nil,
+              currentContact != nil,
+              targetContact != nil &&
+                  [[self.objectToKey objectForKey:targetContact]
+                      isEqual:targetKey],
+              currentContact != nil && currentKey != nil &&
+                  [[self.objectToKey objectForKey:currentContact]
+                      isEqual:currentKey],
+              targetResolutionApplied,
+              currentResolutionApplied,
+              targetResolutionApplied,
+              currentResolutionApplied,
+              targetNavigationController != nil,
+              currentNavigationController != nil,
+              self.enumeratedNavigationContext != nil,
+              navigationController != nil,
+              targetManager != nil,
+              currentManager != nil,
+              self.enumeratedManagerProxy != nil,
+              manager != nil,
+              contactResolutionManagerProxy != nil,
+              self.avatarDataByKey[targetKey].length > 0,
+              self.enumeratedActivationContextComplete,
+              listActivationContextMatches,
+              targetAnchorsMatch,
+              currentAnchorVerified,
+              targetAnchorsMatch && currentAnchorVerified,
+              targetAnchorsMatch && currentAnchorVerified ?
+                  @"connector" : @"adapter-anchor-contract",
+              targetResolutionApplied || currentResolutionApplied);
+    }
     if (!targetAnchorsMatch || !currentAnchorVerified) {
         if (completion != nil) {
             completion(NO, @"adapter-anchor-contract");
         }
         return;
     }
+    id activationTargetContact = targetContact;
+    id activationCurrentContact = currentContact;
     __weak typeof(self) weakSelf = self;
     [[MFWeChatExistingSurfaceConnector sharedConnector]
         activateTargetContact:targetContact
         currentContact:currentContact
         manager:manager
+        listManagerProxy:listManagerProxy
         navigationController:navigationController
+        identityMatcher:^BOOL(id leftContact,
+                              id rightContact,
+                              BOOL *contractMatched) {
+            return MFWeChatAdapterStableIdentityMatches(
+                leftContact, rightContact, contractMatched);
+        }
         completion:^(BOOL accepted, NSString *reason) {
         typeof(self) strongSelf = weakSelf;
         if (strongSelf == nil) {
@@ -931,6 +1673,27 @@ static UIWindow *MFWeChatAdapterWindow(
                                             navigationController:
                                                 navigationController];
             [strongSelf publishQuickReplySnapshotIfConfigured];
+        }
+        uint64_t completionSequence = atomic_fetch_add_explicit(
+            &MFWeChatActivationAnchorDiagnosticCount,
+            1,
+            memory_order_relaxed) + 1;
+        if (completionSequence <= 128) {
+            NSLog(@"[MeiFlow] quick-reply-activation-anchor event=completion sequence=%llu accepted=%d reason=%@ targetKeyStillPresent=%d publishedActiveKeyPresent=%d publishedActiveKeyIsTarget=%d targetContactStillPresent=%d currentContactStillPresent=%d targetResolutionApplied=%d currentResolutionApplied=%d activationTargetRetained=%d activationCurrentRetained=%d persistentAnchorMutated=0 activeKeyMutationIsExistingSuccessPath=1 diagnosticBehaviorMutation=%d identityLogged=0 usernameLogged=0 nicknameLogged=0",
+                  completionSequence,
+                  accepted,
+                  reason ?: @"",
+                  strongSelf.keyByHandle[opaqueSessionHandle] != nil,
+                  strongSelf.publishedActiveKey != nil,
+                  [strongSelf.publishedActiveKey isEqual:targetKey],
+                  [strongSelf.keyToObject objectForKey:targetKey] != nil,
+                  currentKey == nil ||
+                      [strongSelf.keyToObject objectForKey:currentKey] != nil,
+                  targetResolutionApplied,
+                  currentResolutionApplied,
+                  activationTargetContact != nil,
+                  currentKey == nil || activationCurrentContact != nil,
+                  targetResolutionApplied || currentResolutionApplied);
         }
         if (completion != nil) {
             completion(accepted, reason);

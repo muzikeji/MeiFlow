@@ -20,6 +20,9 @@ static MFBridgeEventHandler MFBridgeClientEventHandler;
 static MFBridgeClientEligibilityHandler MFBridgeClientEligibilityHandlerBlock;
 static void *MFBridgeLibSandyHandle;
 static BOOL MFBridgeClientProfileApplied;
+// Dynamic loading/profile application must not run while the bridge state
+// lock is held. It can enter dyld/libSandy and re-enter injected code.
+static BOOL MFBridgeClientProfileApplying;
 static BOOL MFBridgeClientStarted;
 static dispatch_queue_t MFBridgeClientFetchQueue;
 static uint64_t MFBridgeClientLastSequence;
@@ -151,52 +154,78 @@ static NSUInteger MFBridgeRemoveExpiredEventsLocked(void) {
 }
 
 static BOOL MFBridgeEnsureClientProfileApplied(void) {
+    BOOL shouldApply = NO;
     @synchronized (MFBridgeTransport.class) {
         if (MFBridgeClientProfileApplied) {
             return YES;
         }
+        if (MFBridgeClientProfileApplying) {
+            return NO;
+        }
+        MFBridgeClientProfileApplying = YES;
+        shouldApply = YES;
+    }
+    if (!shouldApply) {
+        return NO;
+    }
 
-        NSMutableArray<NSString *> *candidatePaths = [NSMutableArray array];
+    // Keep dynamic loading and profile application outside the bridge state
+    // lock. dyld/libSandy may execute constructors or re-enter injected code.
+    void *loadedHandle = NULL;
+    MFLibSandyApplyProfileFunction applyProfile = NULL;
+    int result = -1;
+    @synchronized (MFBridgeTransport.class) {
+        loadedHandle = MFBridgeLibSandyHandle;
+    }
+    NSMutableArray<NSString *> *candidatePaths = [NSMutableArray array];
+    if (loadedHandle == NULL) {
         Dl_info imageInfo = {0};
-        if (dladdr((const void *)&MFBridgeEnsureClientProfileApplied, &imageInfo) != 0 &&
+        if (dladdr((const void *)&MFBridgeEnsureClientProfileApplied,
+                   &imageInfo) != 0 &&
             imageInfo.dli_fname != NULL) {
-            NSString *imagePath = [NSString stringWithUTF8String:imageInfo.dli_fname];
-            NSString *usrLibDirectory = [[imagePath stringByDeletingLastPathComponent]
-                stringByDeletingLastPathComponent];
+            NSString *imagePath = [NSString stringWithUTF8String:
+                imageInfo.dli_fname];
+            NSString *usrLibDirectory =
+                [[imagePath stringByDeletingLastPathComponent]
+                    stringByDeletingLastPathComponent];
             [candidatePaths addObject:[usrLibDirectory
                 stringByAppendingPathComponent:@"libsandy.dylib"]];
         }
         [candidatePaths addObject:@"/usr/lib/libsandy.dylib"];
 
         for (NSString *candidatePath in candidatePaths) {
-            MFBridgeLibSandyHandle = dlopen(candidatePath.fileSystemRepresentation,
-                                            RTLD_NOW | RTLD_LOCAL);
-            if (MFBridgeLibSandyHandle != NULL) {
+            loadedHandle = dlopen(candidatePath.fileSystemRepresentation,
+                                   RTLD_NOW | RTLD_LOCAL);
+            if (loadedHandle != NULL) {
                 break;
             }
         }
-        if (MFBridgeLibSandyHandle == NULL) {
-            NSLog(@"[MeiFlow] bridge event=libsandy-load-failed error=%s",
-                  dlerror());
-            return NO;
-        }
+    }
+    applyProfile = loadedHandle == NULL ? NULL :
+        (MFLibSandyApplyProfileFunction)dlsym(
+            loadedHandle, "libSandy_applyProfile");
+    result = applyProfile == NULL ? -1 : applyProfile("MeiFlow");
+    BOOL applied = applyProfile != NULL && result == 0;
 
-        MFLibSandyApplyProfileFunction applyProfile =
-            (MFLibSandyApplyProfileFunction)dlsym(MFBridgeLibSandyHandle,
-                                                   "libSandy_applyProfile");
-        if (applyProfile == NULL) {
-            NSLog(@"[MeiFlow] bridge event=libsandy-symbol-missing error=%s",
-                  dlerror());
-            return NO;
+    @synchronized (MFBridgeTransport.class) {
+        if (loadedHandle != NULL) {
+            MFBridgeLibSandyHandle = loadedHandle;
         }
-
-        int result = applyProfile("MeiFlow");
-        MFBridgeClientProfileApplied = result == 0;
+        MFBridgeClientProfileApplied = applied;
+        MFBridgeClientProfileApplying = NO;
+    }
+    if (loadedHandle == NULL) {
+        NSLog(@"[MeiFlow] bridge event=libsandy-load-failed error=%s",
+              dlerror());
+    } else if (applyProfile == NULL) {
+        NSLog(@"[MeiFlow] bridge event=libsandy-symbol-missing error=%s",
+              dlerror());
+    } else {
         NSLog(@"[MeiFlow] bridge event=libsandy-profile result=%d process=%@",
               result,
               NSProcessInfo.processInfo.processName);
-        return MFBridgeClientProfileApplied;
     }
+    return applied;
 }
 
 static CFDataRef MFBridgeServerCallback(__unused CFMessagePortRef local,

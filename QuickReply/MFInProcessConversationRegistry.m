@@ -6,7 +6,8 @@ NSErrorDomain const MFInProcessConversationRegistryErrorDomain =
 NSString * const MFConversationPlatformWeChatIdentifier =
     @"com.tencent.xin";
 
-NSUInteger const MFQuickReplyMaximumRecordCount = 32;
+NSUInteger const MFQuickReplyMaximumRecordCount =
+    MFQuickReplySessionCountSafetyLimit;
 
 static NSError *MFQuickReplyRegistryError(
     MFInProcessConversationRegistryErrorCode code,
@@ -431,6 +432,71 @@ static NSUInteger MFQuickReplyEvictionClass(
     }
     record.recordRevision = self.revisionStorage;
     self.recordsByKey[observation.key] = record;
+
+    MFQuickReplyApplyResult *result = [MFQuickReplyApplyResult new];
+    result.record = [record copy];
+    result.created = created;
+    result.snapshot = [self snapshotWithoutThreadCheck];
+    return result;
+}
+
+- (nullable MFQuickReplyApplyResult *)restoreSessionWithKey:
+        (MFQuickReplySessionKey *)key
+    firstObservedSequence:(uint64_t)firstObservedSequence
+     lastObservedSequence:(uint64_t)lastObservedSequence
+          activationCount:(uint64_t)activationCount
+          capabilities:(MFQuickReplySessionCapability)capabilities
+                    error:(NSError * _Nullable * _Nullable)error {
+    if (![self isMainThreadOrSetError:error]) {
+        return nil;
+    }
+    if (![self keyBelongsToRegistry:key] || firstObservedSequence == 0 ||
+        lastObservedSequence < firstObservedSequence) {
+        if (error != NULL) {
+            *error = MFQuickReplyRegistryError(
+                MFInProcessConversationRegistryErrorInvalidArgument,
+                @"Persisted session value state is invalid."
+            );
+        }
+        return nil;
+    }
+    MFQuickReplySessionRecord *record = self.recordsByKey[key];
+    BOOL created = record == nil;
+    if (created && self.recordsByKey.count >= self.maximumRecordCount) {
+        if (error != NULL) {
+            *error = MFQuickReplyRegistryError(
+                MFInProcessConversationRegistryErrorCapacity,
+                @"Candidate pool is full; projection policy must evict explicitly."
+            );
+        }
+        return nil;
+    }
+    self.revisionStorage += 1;
+    if (record == nil) {
+        record = [MFQuickReplySessionRecord new];
+        record.key = key;
+        record.firstObservedAt = [NSDate date];
+    }
+    record.firstObservedSequence = firstObservedSequence;
+    record.lastObservedSequence = lastObservedSequence;
+    record.activationCount = activationCount;
+    record.lastActivatedSequence = 0;
+    record.lastActivatedAt = nil;
+    record.lastObservedAt = [NSDate date];
+    // Persistence restores ordering/activation values only. Current-process
+    // native observation is the sole evidence that may be carried into the
+    // registry before the adapter reruns version-pinned probes.
+    record.capabilities = capabilities &
+        (MFQuickReplySessionCapabilityObserved |
+         MFQuickReplySessionCapabilityEnumerated);
+    record.conversationKindEvidenceState = MFQuickReplyEvidenceStateUnknown;
+    record.conversationKind = MFQuickReplyConversationKindUnknown;
+    record.dockEligibilityEvidenceState = MFQuickReplyEvidenceStateUnknown;
+    record.dockEligibility = MFQuickReplyDockEligibilityUnknown;
+    record.recordRevision = self.revisionStorage;
+    self.recordsByKey[key] = record;
+    self.observationSequence = MAX(self.observationSequence,
+                                   lastObservedSequence);
 
     MFQuickReplyApplyResult *result = [MFQuickReplyApplyResult new];
     result.record = [record copy];
