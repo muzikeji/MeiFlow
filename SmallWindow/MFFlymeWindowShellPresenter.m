@@ -3155,6 +3155,35 @@ static NSString *MFFlymeGeometryPreferenceKey(
     return [snapshot[@"liveSurfaceBindingValid"] boolValue];
 }
 
+- (BOOL)hasRecoverableFrozenSurfaceBindingForSession:
+            (id<MFHostedSceneSession>)session
+                              diagnostics:
+            (NSDictionary<NSString *, id> * _Nullable * _Nullable)diagnostics {
+    NSDictionary<NSString *, id> *snapshot =
+        [self surfaceBindingSnapshotForSession:session];
+    NSDictionary<NSString *, id> *clientEvidence =
+        [snapshot[@"clientSurfaceEvidence"] isKindOfClass:NSDictionary.class] ?
+            snapshot[@"clientSurfaceEvidence"] : @{};
+    BOOL valid = self.clientSurfaceFrozen &&
+        [snapshot[@"sessionPhaseReady"] boolValue] &&
+        [snapshot[@"expectedHostMatchesPresentationView"] boolValue] &&
+        [snapshot[@"shellHostMatchesExpectedHost"] boolValue] &&
+        [snapshot[@"hostAttachedToShell"] boolValue] &&
+        [snapshot[@"hostWindowMatchesOverlay"] boolValue] &&
+        [snapshot[@"hostWindowSceneMatchesOverlay"] boolValue] &&
+        [snapshot[@"clientSurfaceEvidenceAvailable"] boolValue] &&
+        [clientEvidence[@"live"] boolValue];
+    NSMutableDictionary<NSString *, id> *annotated =
+        [snapshot mutableCopy] ?: [NSMutableDictionary dictionary];
+    annotated[@"recoverableFrozenSurfaceBindingValid"] = @(valid);
+    annotated[@"intentionallyHiddenBehindSnapshot"] = @(
+        self.clientSurfaceFrozen);
+    if (diagnostics != NULL) {
+        *diagnostics = [annotated copy];
+    }
+    return valid;
+}
+
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot {
     UIWindowScene *windowScene = self.overlayWindow.windowScene ?:
         MFMainSpringBoardWindowScene();

@@ -187,7 +187,8 @@
 - **对照**：最后一轮全屏 App 锁屏/解锁时没有 MeiFlow record/worker/recovery，用户确认解锁后立即可点击。Apple 公开 UIKit 文档允许普通 App 在后台/回前台时使用 UI snapshot，但当前私有日志没有 full-screen layer/readiness 证据，不能断言本轮究竟保持 live layer、快速重建还是短暂使用 snapshot；只能把“用户可交互前已恢复 live foreground”作为产品时延目标。
 - **坑**：把“same Scene identity 保持”误等同于“同一个 remote layer 始终有内容”。锁屏可以在不销毁 Scene/handle/process 的前提下清空 layer；只等 rebind 成功会在中间暴露黑 host。反过来直接提前 rebind 会削弱已经验证的稳定解锁/身份门。
 - **建议合同**：锁定时在 live layer 尚健康的 exact generation 内冻结最后一帧；快照仅驻内存、不可交互、仍低于 LockScreen。一收到 raw unlocked 且共享锁状态也明确 unlocked，使用 exact witness/generation/lease/readiness-loss 立即 same-Scene rebind，不再把 750ms sample 与 500ms debounce 放在用户可见路径。快照只覆盖目标设备实测约 75–128ms 的 rebind 空档；replacement identity/readiness/live binding 成立后原子恢复 host 与输入。无恢复必要时立即 thaw；身份变化/Scene destroy 清理快照；捕获失败仍立即 rebind；重新锁定不得 reveal；bounded retry 失败不能永久保留可交互静态图。
-- **状态**：日志和截图已闭环，现有 Presenter 已有 snapshot/freeze/resume 原语可复用；尚未实施，需先确认上述视觉恢复合同。
+- **62 源码合同**：锁定 exact witness 成立后先 in-memory freeze；raw/shared unlock 后第一个 authoritative background/content-loss 样本立即 rebind，删除旧 500ms debounce。replacement host 在 snapshot 后保持 hidden，以专用 frozen structural/live binding 验证；ready/contentState 2/layerCount 和 same Scene/handle/process 成立后才 thaw、恢复输入并走原稳定合同。后续样本只在 readiness 尚未切换时 fallback；重锁不 reveal，bounded 失败关闭小窗而不保留可交互假图。
+- **状态**：62 源码、更新后的 lock-state guard、43 个离线阶段与 RootHide arm64e 预构建通过；待最终冻结/验包和目标设备连续三轮验证黑帧消失且首次触摸可用。
 
 ## 4. Barrage
 

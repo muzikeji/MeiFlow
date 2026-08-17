@@ -73,6 +73,12 @@ pending Launcher intent 只对永久无效/10 秒过期取消，锁屏恢复和�
 `locked -> unlocked` 后的 outgoing CoverSheet 有 3 秒窄输入例外，hidden 后立即撤销，真实
 锁屏、通知中心、Control Center 与 AppSwitcher 仍 fail-closed。
 
+已有小窗锁屏时，62 在 exact live layer 尚在的锁定边沿只在内存冻结最后一帧；raw 与
+共享锁状态一旦明确 unlocked 且 readiness 已转 background/contentState 0，就立即执行
+same-Scene rebind，不再等待旧 500ms debounce。Snapshot 仅遮住目标设备实测约百毫秒的
+owner 恢复空档且不可交互；replacement 的 Scene/handle/process、readiness、frozen live
+binding 全部通过后才原子显示新 host 并恢复触摸，再用原严格 floating contract 复核。
+
 ## 三条真实调用链
 
 ### 1. Barrage

@@ -41,6 +41,38 @@ BOOL MFSmallWindowLockRecoveryReadinessIsAuthoritativelyLost(
         [readiness[@"layerCount"] unsignedIntegerValue] == 0;
 }
 
+BOOL MFSmallWindowLockRecoveryReadinessRequiresImmediateRebind(
+    NSDictionary<NSString *, id> *readiness
+) {
+    if (![readiness isKindOfClass:NSDictionary.class]) {
+        return NO;
+    }
+    for (NSString *key in @[
+            @"foregroundReadable", @"foreground",
+            @"backgroundedReadable", @"backgrounded",
+            @"processRunningReadable", @"processRunning",
+            @"processForegroundReadable", @"processForeground",
+            @"contentStateReadable", @"contentState",
+            @"processVisibilityReadable", @"processVisibility"
+        ]) {
+        if (![readiness[key] isKindOfClass:NSNumber.class]) {
+            return NO;
+        }
+    }
+    return [readiness[@"foregroundReadable"] boolValue] &&
+        ![readiness[@"foreground"] boolValue] &&
+        [readiness[@"backgroundedReadable"] boolValue] &&
+        [readiness[@"backgrounded"] boolValue] &&
+        [readiness[@"processRunningReadable"] boolValue] &&
+        [readiness[@"processRunning"] boolValue] &&
+        [readiness[@"processForegroundReadable"] boolValue] &&
+        ![readiness[@"processForeground"] boolValue] &&
+        [readiness[@"contentStateReadable"] boolValue] &&
+        [readiness[@"contentState"] integerValue] == 0 &&
+        [readiness[@"processVisibilityReadable"] boolValue] &&
+        [readiness[@"processVisibility"] integerValue] != 2;
+}
+
 BOOL MFSmallWindowIsMainSwitcherWindow(UIWindow *window) {
     if (![window isKindOfClass:UIWindow.class]) {
         return NO;

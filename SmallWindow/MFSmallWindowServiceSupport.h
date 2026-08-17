@@ -13,6 +13,10 @@ FOUNDATION_EXPORT NSString *MFSmallWindowObjectToken(id _Nullable object);
 FOUNDATION_EXPORT BOOL MFSmallWindowLockRecoveryReadinessIsAuthoritativelyLost(
     NSDictionary<NSString *, id> *readiness
 );
+FOUNDATION_EXPORT BOOL
+MFSmallWindowLockRecoveryReadinessRequiresImmediateRebind(
+    NSDictionary<NSString *, id> *readiness
+);
 FOUNDATION_EXPORT BOOL MFSmallWindowIsMainSwitcherWindow(
     UIWindow * _Nullable window
 );

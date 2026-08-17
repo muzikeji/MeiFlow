@@ -27,6 +27,9 @@ printf '%s\n' "$LOCK_REGION" | grep -Fq \
     'MFSmallWindowLockRecoveryReadinessIsAuthoritativelyLost(readiness)' ||
     fail 'unlock recovery must require authoritative background/zero-layer evidence'
 printf '%s\n' "$LOCK_REGION" | grep -Fq \
+    'MFSmallWindowLockRecoveryReadinessRequiresImmediateRebind(readiness)' ||
+    fail 'sample-zero recovery must accept authoritative background/content loss before layer removal'
+printf '%s\n' "$LOCK_REGION" | grep -Fq \
     'coordinator.activeSession == session' ||
     fail 'lock witness must bind the exact active session'
 printf '%s\n' "$LOCK_REGION" | grep -Fq \
@@ -38,6 +41,28 @@ printf '%s\n' "$LOCK_REGION" | grep -Fq \
 printf '%s\n' "$LOCK_REGION" | grep -Fq \
     '[coordinator rebindActiveSurfaceWithCompletion:' ||
     fail 'verified unlock loss must use the coordinator same-Scene recovery chain'
+printf '%s\n' "$LOCK_REGION" | grep -Fq \
+    'freezeClientSurfaceWithReason:@"lock-state-witness-armed"' ||
+    fail 'lock witness must freeze the last exact live frame before layer loss'
+printf '%s\n' "$LOCK_REGION" | grep -Fq \
+    'sampleIndex == 0' ||
+    fail 'raw unlock sample zero must own the immediate recovery attempt'
+printf '%s\n' "$LOCK_REGION" | grep -Fq \
+    'resumeClientSurfaceWithReason:@"lock-recovery-live-ready"' ||
+    fail 'snapshot must thaw only after replacement live readiness'
+printf '%s\n' "$LOCK_REGION" | grep -Fq \
+    'hasLiveSurfaceBindingForSession:' ||
+    fail 'snapshot thaw must require exact replacement live binding'
+printf '%s\n' "$LOCK_REGION" | grep -Fq \
+    'hasRecoverableFrozenSurfaceBindingForSession:' ||
+    fail 'intentionally hidden replacement host needs a frozen structural/live contract'
+printf '%s\n' "$LOCK_REGION" | grep -Fq \
+    'MFSystemLockStateResolutionUnlocked' ||
+    fail 'immediate rebind and thaw must require the shared explicit unlock state'
+if printf '%s\n' "$LOCK_REGION" | grep -Eq \
+        'delayMs=500|0\.50 \* NSEC_PER_SEC'; then
+    fail 'verified raw unlock must not retain the old 500ms visible debounce'
+fi
 printf '%s\n' "$LOCK_REGION" | grep -Fq \
     'sameSceneOnly=1 restartApp=0 createScene=0 behaviorMutated=1' ||
     fail 'rebind diagnostics must state the narrow mutation boundary'

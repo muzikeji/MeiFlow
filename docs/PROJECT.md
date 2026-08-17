@@ -104,6 +104,8 @@ prepare session
 
 `MFSmallWindowCoordinator` 状态为 `Closed -> Opening -> Lightweight -> Mini/EdgeHidden -> Closing`；`MFFlymeWindowShellPresenter` 将真实 host view 放入已有透明 overlay window 的 shell/contentCard，不另造 App Scene。`MFSmallWindowSurfaceLease` 只允许 `None/Floating/WorkspaceFull` owner，generation 从 Prepared 到 SourceReleased 再 commit/cancel。
 
+锁屏不会保证 remote layer 与 Scene identity 同寿命：61 真机中 Scene/handle/process 不变，但解锁时 contentState 先变 0、layerCount 随后归零，旧 host alpha 仍为 1，形成约 1.3 秒黑帧。62 在锁定 exact live generation 内用 Presenter 已有 in-memory snapshot 进入 FrozenHandoff；raw/shared lock 明确 unlocked 且 background/content loss 出现的第一个样本立即 same-Scene rebind。replacement host 隐藏在 snapshot 后，只有 exact structural frozen binding、live descendants、ready/contentState 2/layerCount、Scene/handle/process 全成立才 thaw 并恢复输入，再走原 floating contract。Snapshot 不是长期 UI 或输入替代；重新锁定、Scene destroy、身份漂移和有界失败均禁止 reveal。
+
 `frame`、`transform`、`windowLevel`、AppSwitcher 卡片、`presentationView` 或单次 Home completion 都不是成功证据。只有 process/Scene/handle、presenter、client live surface、input contract、SurfaceLease 和 Workspace route 在同一 generation 对齐，才允许 reveal/commit。
 
 ### 3.3 Launcher、More 与 Dock

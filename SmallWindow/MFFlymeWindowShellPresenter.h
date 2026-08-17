@@ -115,6 +115,13 @@ typedef NS_ENUM(NSUInteger, MFFlymeWindowInputContract) {
             (nullable id<MFHostedSceneSession>)session
                               diagnostics:
             (NSDictionary<NSString *, id> * _Nullable * _Nullable)diagnostics;
+// Lock recovery keeps the replacement host hidden behind an in-memory last
+// frame until it is ready. This verifies exact structural identity and live
+// client descendants without requiring the intentionally hidden host layer.
+- (BOOL)hasRecoverableFrozenSurfaceBindingForSession:
+            (nullable id<MFHostedSceneSession>)session
+                              diagnostics:
+            (NSDictionary<NSString *, id> * _Nullable * _Nullable)diagnostics;
 
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot;
 

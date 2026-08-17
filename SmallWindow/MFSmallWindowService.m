@@ -270,6 +270,8 @@ static NSDictionary<NSString *, id> *MFSmallWindowStartupGeometryMetadata(
 @property (nonatomic, assign) NSUInteger lockStateRecoveryDebounceGeneration;
 @property (nonatomic, assign) BOOL lockStateRecoveryWitnessArmed;
 @property (nonatomic, assign) BOOL lockStateRecoveryInFlight;
+@property (nonatomic, assign) BOOL lockStateRecoveryVisualFreezeActive;
+@property (nonatomic, assign) NSUInteger lockStateRecoveryVisualFreezeSequence;
 @property (nonatomic, assign) NSUInteger lockStateRecoveryWitnessSequence;
 @property (nonatomic, weak, nullable) MFSmallWindowSessionRecord
     *lockStateRecoveryWitnessRecord;
@@ -279,7 +281,7 @@ static NSDictionary<NSString *, id> *MFSmallWindowStartupGeometryMetadata(
     *lockStateRecoveryWitnessContext;
 @property (nonatomic, weak, nullable) MFSmallWindowCoordinator
     *lockStateRecoveryWitnessCoordinator;
-@property (nonatomic, weak, nullable) id<MFHostedSceneSession>
+@property (nonatomic, strong, nullable) id<MFHostedSceneSession>
     lockStateRecoveryWitnessSession;
 @property (nonatomic, assign) NSUInteger
     lockStateRecoveryWitnessRecordGeneration;
@@ -361,9 +363,15 @@ static NSDictionary<NSString *, id> *MFSmallWindowStartupGeometryMetadata(
                                     coordinator:(MFSmallWindowCoordinator *)coordinator
                                         session:(id<MFHostedSceneSession>)session
                                 sessionSnapshot:(NSDictionary<NSString *, id> *)sessionSnapshot;
-- (void)scheduleLockStateRecoveryForSequence:(NSUInteger)sequence;
 - (void)attemptLockStateRecoveryForSequence:(NSUInteger)sequence
-                         debounceGeneration:(NSUInteger)debounceGeneration;
+                         debounceGeneration:(NSUInteger)debounceGeneration
+                               finalAttempt:(BOOL)finalAttempt;
+- (void)finishLockStateRecoveryForSequence:(NSUInteger)sequence
+                                rebindError:(nullable NSError *)rebindError
+                                    attempt:(NSUInteger)attempt;
+- (BOOL)thawLockStateRecoveryVisualForWorker:
+            (nullable MFSmallWindowService *)worker
+                                         reason:(NSString *)reason;
 - (void)clearLockStateRecoveryWitness;
 - (void)reconcileSwitcherVisualOcclusionForReason:(NSString *)reason
                                           occluded:(BOOL)occluded
@@ -639,8 +647,11 @@ static void MFSmallWindowServiceLockStateCallback(
                                              session:session
                                      sessionSnapshot:sessionSnapshot];
     } else if (stateStatus == NOTIFY_STATUS_OK && rawState == 0 &&
-               sampleIndex == 2) {
-        [self scheduleLockStateRecoveryForSequence:sequence];
+               !self.lockStateRecoveryInFlight) {
+        [self attemptLockStateRecoveryForSequence:sequence
+                               debounceGeneration:
+            self.lockStateRecoveryDebounceGeneration
+                                     finalAttempt:sampleIndex == 2];
     }
 }
 
@@ -655,7 +666,8 @@ static void MFSmallWindowServiceLockStateCallback(
              @"Lock-state recovery witnesses must be armed on the main thread.");
     if (self.lockStateRecoveryInFlight ||
         (self.lockStateRecoveryWitnessArmed &&
-         self.lockStateRecoveryWitnessSequence == sequence)) {
+         (self.lockStateRecoveryWitnessSequence == sequence ||
+          self.lockStateRecoveryVisualFreezeActive))) {
         return;
     }
     BOOL replacedExistingWitness = self.lockStateRecoveryWitnessArmed;
@@ -737,44 +749,41 @@ static void MFSmallWindowServiceLockStateCallback(
         sessionSnapshot[@"handleToken"] ?: @"";
     self.lockStateRecoveryWitnessProcessToken =
         MFSmallWindowSessionProcessToken(session);
-    NSLog(@"[MeiFlow] small-window lock-state stage=recovery-armed sequence=%lu recordGeneration=%lu callbackGeneration=%lu sessionToken=%@ sceneToken=%@ handleToken=%@ processToken=%@ stateSemanticsApplied=1 behaviorMutated=0",
+    NSError *freezeError = nil;
+    BOOL alreadyFrozen = self.lockStateRecoveryVisualFreezeActive;
+    BOOL visualFrozen = alreadyFrozen;
+    if (!visualFrozen) {
+        visualFrozen = [context.presenter
+            freezeClientSurfaceWithReason:@"lock-state-witness-armed"
+                                    error:&freezeError];
+        self.lockStateRecoveryVisualFreezeActive = visualFrozen;
+    }
+    if (visualFrozen) {
+        self.lockStateRecoveryVisualFreezeSequence = sequence;
+    }
+    NSLog(@"[MeiFlow] small-window lock-state stage=visual-freeze-captured sequence=%lu success=%d alreadyFrozen=%d sceneToken=%@ handleToken=%@ processToken=%@ error=%@ inMemoryOnly=1 interactiveSnapshot=0",
+          (unsigned long)sequence,
+          visualFrozen,
+          alreadyFrozen,
+          self.lockStateRecoveryWitnessSceneToken,
+          self.lockStateRecoveryWitnessHandleToken,
+          self.lockStateRecoveryWitnessProcessToken,
+          freezeError.localizedDescription ?: @"");
+    NSLog(@"[MeiFlow] small-window lock-state stage=recovery-armed sequence=%lu recordGeneration=%lu callbackGeneration=%lu sessionToken=%@ sceneToken=%@ handleToken=%@ processToken=%@ stateSemanticsApplied=1 behaviorMutated=%d visualFreezeActive=%d",
           (unsigned long)sequence,
           (unsigned long)self.lockStateRecoveryWitnessRecordGeneration,
           (unsigned long)self.lockStateRecoveryWitnessCallbackGeneration,
           MFSmallWindowObjectToken(session),
           self.lockStateRecoveryWitnessSceneToken,
           self.lockStateRecoveryWitnessHandleToken,
-          self.lockStateRecoveryWitnessProcessToken);
-}
-
-- (void)scheduleLockStateRecoveryForSequence:(NSUInteger)sequence {
-    NSAssert(NSThread.isMainThread,
-             @"Lock-state recovery debounce must be scheduled on the main thread.");
-    if (!self.lockStateRecoveryWitnessArmed ||
-        self.lockStateRecoveryInFlight) {
-        NSLog(@"[MeiFlow] small-window lock-state stage=recovery-not-scheduled sequence=%lu witnessArmed=%d recoveryInFlight=%d reason=no-eligible-lock-witness behaviorMutated=0",
-              (unsigned long)sequence,
-              self.lockStateRecoveryWitnessArmed,
-              self.lockStateRecoveryInFlight);
-        return;
-    }
-    NSUInteger debounceGeneration =
-        self.lockStateRecoveryDebounceGeneration;
-    NSLog(@"[MeiFlow] small-window lock-state stage=recovery-scheduled sequence=%lu lockSequence=%lu debounceGeneration=%lu delayMs=500 sameSceneOnly=1 behaviorMutated=0",
-          (unsigned long)sequence,
-          (unsigned long)self.lockStateRecoveryWitnessSequence,
-          (unsigned long)debounceGeneration);
-    __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-                                 (int64_t)(0.50 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
-        [weakSelf attemptLockStateRecoveryForSequence:sequence
-                                   debounceGeneration:debounceGeneration];
-    });
+          self.lockStateRecoveryWitnessProcessToken,
+          visualFrozen,
+          self.lockStateRecoveryVisualFreezeActive);
 }
 
 - (void)attemptLockStateRecoveryForSequence:(NSUInteger)sequence
-                         debounceGeneration:(NSUInteger)debounceGeneration {
+                         debounceGeneration:(NSUInteger)debounceGeneration
+                               finalAttempt:(BOOL)finalAttempt {
     NSAssert(NSThread.isMainThread,
              @"Lock-state recovery must run on the main thread.");
     uint64_t rawState = UINT64_MAX;
@@ -797,6 +806,11 @@ static void MFSmallWindowServiceLockStateCallback(
         self.lockStateRecoveryDebounceGeneration &&
         sequence == self.lockStateDiagnosticSequence;
     BOOL rawUnlockStable = stateStatus == NOTIFY_STATUS_OK && rawState == 0;
+    NSString *sharedLockRoute = nil;
+    MFSystemLockStateResolution sharedLockState =
+        MFResolveSystemLockState(&sharedLockRoute);
+    BOOL explicitlyUnlocked = sharedLockState ==
+        MFSystemLockStateResolutionUnlocked;
     BOOL exactObjectIdentity = self.lockStateRecoveryWitnessArmed &&
         record == self.lockStateRecoveryWitnessRecord &&
         worker == self.lockStateRecoveryWitnessWorker &&
@@ -840,29 +854,39 @@ static void MFSmallWindowServiceLockStateCallback(
         coordinator.activeRequest != nil &&
         [coordinator.activeRequest.bundleIdentifier isEqualToString:
             record.bundleIdentifier] && stableFloatingOwner;
-    BOOL readinessLost =
+    BOOL readinessAuthoritativelyLost =
         MFSmallWindowLockRecoveryReadinessIsAuthoritativelyLost(readiness);
+    BOOL readinessRequiresImmediateRebind =
+        MFSmallWindowLockRecoveryReadinessRequiresImmediateRebind(readiness);
+    BOOL readinessLost = readinessAuthoritativelyLost ||
+        readinessRequiresImmediateRebind;
     BOOL admitted = !self.lockStateRecoveryInFlight && debounceStable &&
-        rawUnlockStable && exactValueIdentity && generationMatches &&
+        rawUnlockStable && explicitlyUnlocked && exactValueIdentity &&
+        generationMatches &&
         stateAllowsRebind && readinessLost;
     NSString *reason = admitted ? @"same-scene-rebind" :
         (!debounceStable ? @"debounce-superseded" :
         (!rawUnlockStable ? @"not-stably-unlocked" :
+        (!explicitlyUnlocked ? @"shared-lock-not-unlocked" :
         (!exactValueIdentity ? @"identity-changed" :
         (!generationMatches ? @"generation-changed" :
         (!stateAllowsRebind ? @"state-or-owner-ineligible" :
         (!readinessLost ? @"surface-not-authoritatively-lost" :
-         @"recovery-already-in-flight"))))));
-    NSLog(@"[MeiFlow] small-window lock-state stage=recovery-evaluated sequence=%lu lockSequence=%lu debounceStable=%d rawUnlockStable=%d exactObjectIdentity=%d exactValueIdentity=%d generationMatches=%d stateAllowsRebind=%d readinessLost=%d recoveryInFlight=%d admitted=%d reason=%@ recordGeneration=%lu callbackGeneration=%lu coordinatorState=%@ presentation=%@ readiness=%@ sameSceneOnly=1 behaviorMutated=0",
+         @"recovery-already-in-flight")))))));
+    NSLog(@"[MeiFlow] small-window lock-state stage=recovery-evaluated sequence=%lu lockSequence=%lu sampleZeroImmediate=1 finalAttempt=%d debounceStable=%d rawUnlockStable=%d explicitlyUnlocked=%d sharedLockRoute=%@ exactObjectIdentity=%d exactValueIdentity=%d generationMatches=%d stateAllowsRebind=%d readinessAuthoritativelyLost=%d readinessRequiresImmediateRebind=%d recoveryInFlight=%d admitted=%d reason=%@ recordGeneration=%lu callbackGeneration=%lu coordinatorState=%@ presentation=%@ readiness=%@ sameSceneOnly=1 behaviorMutated=0",
           (unsigned long)sequence,
           (unsigned long)self.lockStateRecoveryWitnessSequence,
+          finalAttempt,
           debounceStable,
           rawUnlockStable,
+          explicitlyUnlocked,
+          sharedLockRoute ?: @"",
           exactObjectIdentity,
           exactValueIdentity,
           generationMatches,
           stateAllowsRebind,
-          readinessLost,
+          readinessAuthoritativelyLost,
+          readinessRequiresImmediateRebind,
           self.lockStateRecoveryInFlight,
           admitted,
           reason,
@@ -874,8 +898,84 @@ static void MFSmallWindowServiceLockStateCallback(
               MFSmallWindowPresentationName(record.presentation),
           readiness);
     if (!admitted) {
-        if (debounceStable) {
+        BOOL stableIdentityState = exactValueIdentity && generationMatches &&
+            stateAllowsRebind;
+        NSDictionary<NSString *, id> *existingFrozenBinding = nil;
+        BOOL existingReadinessLive = [readiness[@"ready"] boolValue] &&
+            [readiness[@"presenterReady"] boolValue] &&
+            [readiness[@"contentStateReadable"] boolValue] &&
+            [readiness[@"contentState"] integerValue] == 2 &&
+            [readiness[@"layerCount"] unsignedIntegerValue] > 0;
+        BOOL existingBindingLive =
+            !self.lockStateRecoveryVisualFreezeActive ||
+            [context.presenter
+                hasRecoverableFrozenSurfaceBindingForSession:session
+                                                 diagnostics:
+                    &existingFrozenBinding];
+        BOOL canThawWithoutRebind = debounceStable && rawUnlockStable &&
+            explicitlyUnlocked && stableIdentityState &&
+            !readinessLost && existingReadinessLive && existingBindingLive &&
+            finalAttempt;
+        if (canThawWithoutRebind) {
+            BOOL thawed = [self thawLockStateRecoveryVisualForWorker:worker
+                                                              reason:
+                @"surface-remained-live"];
+            NSDictionary<NSString *, id> *contract = nil;
+            NSError *contractError = nil;
+            BOOL stable = thawed && [self validateFloatingContractForWorker:
+                worker
+                expectedPresentation:record.presentation
+                requireSettled:YES
+                diagnostics:&contract
+                error:&contractError];
+            NSLog(@"[MeiFlow] small-window lock-state stage=recovery-not-needed-live success=%d sequence=%lu thawed=%d binding=%@ contract=%@ error=%@",
+                  stable,
+                  (unsigned long)sequence,
+                  thawed,
+                  existingFrozenBinding ?: @{},
+                  contract ?: @{},
+                  contractError.localizedDescription ?: @"");
             [self clearLockStateRecoveryWitness];
+            if (!stable) {
+                self.lockStateRecoveryVisualFreezeActive = NO;
+                self.lockStateRecoveryVisualFreezeSequence = 0;
+                [self requestCloseWorker:worker
+                                  reason:@"lock-recovery-live-thaw-failed"];
+                return;
+            }
+            [self drainPendingLauncherIntentForReason:
+                @"lock-recovery-not-needed-live"];
+            return;
+        }
+        BOOL awaitNextSample = debounceStable && rawUnlockStable &&
+            stableIdentityState && !finalAttempt &&
+            (!explicitlyUnlocked || !readinessLost);
+        if (awaitNextSample) {
+            NSLog(@"[MeiFlow] small-window lock-state stage=recovery-awaiting-readiness sequence=%lu finalAttempt=0 visualFreezeActive=%d",
+                  (unsigned long)sequence,
+                  self.lockStateRecoveryVisualFreezeActive);
+            return;
+        }
+        if (debounceStable) {
+            BOOL noRecoveryNeeded = rawUnlockStable &&
+                explicitlyUnlocked && stableIdentityState &&
+                !readinessLost;
+            BOOL thawed = noRecoveryNeeded &&
+                [self thawLockStateRecoveryVisualForWorker:worker
+                                                    reason:
+                    @"lock-recovery-not-needed"];
+            BOOL mustCloseFrozenVisual =
+                self.lockStateRecoveryVisualFreezeActive && !thawed;
+            if (mustCloseFrozenVisual) {
+                self.lockStateRecoveryVisualFreezeActive = NO;
+                self.lockStateRecoveryVisualFreezeSequence = 0;
+            }
+            [self clearLockStateRecoveryWitness];
+            if (mustCloseFrozenVisual && worker != nil) {
+                [self requestCloseWorker:worker
+                                  reason:@"lock-recovery-no-safe-thaw"];
+                return;
+            }
             [self drainPendingLauncherIntentForReason:
                 @"lock-recovery-not-needed"];
         }
@@ -892,62 +992,212 @@ static void MFSmallWindowServiceLockStateCallback(
         [self.lockStateRecoveryWitnessHandleToken copy];
     NSString *expectedProcessToken =
         [self.lockStateRecoveryWitnessProcessToken copy];
-    NSLog(@"[MeiFlow] small-window lock-state stage=recovery-started sequence=%lu sessionIdentifier=%@ sceneToken=%@ handleToken=%@ processToken=%@ sameSceneOnly=1 restartApp=0 createScene=0 behaviorMutated=1",
+    NSLog(@"[MeiFlow] small-window lock-state stage=recovery-started sequence=%lu sessionIdentifier=%@ sceneToken=%@ handleToken=%@ processToken=%@ immediateFromRawUnlock=1 oldVisibleDebounceMs=0 visualFreezeActive=%d sameSceneOnly=1 restartApp=0 createScene=0 behaviorMutated=1",
           (unsigned long)sequence,
           expectedSessionIdentifier,
           expectedSceneToken,
           expectedHandleToken,
-          expectedProcessToken);
+          expectedProcessToken,
+          self.lockStateRecoveryVisualFreezeActive);
     __weak typeof(self) weakSelf = self;
     [coordinator rebindActiveSurfaceWithCompletion:^(NSError *error) {
         __strong typeof(weakSelf) self = weakSelf;
         if (self == nil) {
             return;
         }
-        MFSmallWindowSessionRecord *liveRecord =
-            self.sessionRegistry.focusedRecord;
-        MFSmallWindowService *liveWorker = liveRecord == nil ? nil :
-            self.workersByBundle[liveRecord.bundleIdentifier ?: @""];
-        MFSmallWindowSessionContext *liveContext = liveWorker.context;
-        MFSmallWindowCoordinator *liveCoordinator = liveContext.coordinator;
-        id<MFHostedSceneSession> liveSession = liveCoordinator.activeSession;
-        NSDictionary<NSString *, id> *liveSnapshot =
-            MFSmallWindowSessionDiagnostics(liveSession);
-        BOOL sameSceneObjectAfter =
-            [liveSession respondsToSelector:@selector(sceneObject)] &&
-            [session respondsToSelector:@selector(sceneObject)] &&
-            liveSession.sceneObject == session.sceneObject;
-        BOOL sameHandleObjectAfter =
-            [liveSession respondsToSelector:@selector(sceneHandleObject)] &&
-            [session respondsToSelector:@selector(sceneHandleObject)] &&
-            liveSession.sceneHandleObject == session.sceneHandleObject;
-        BOOL sameIdentityAfter = liveRecord == record &&
-            liveWorker == worker && liveContext == context &&
-            liveCoordinator == coordinator && liveSession != nil &&
-            sameSceneObjectAfter && sameHandleObjectAfter &&
-            [liveSnapshot[@"sceneToken"] isEqualToString:expectedSceneToken] &&
-            [liveSnapshot[@"handleToken"] isEqualToString:expectedHandleToken] &&
-            [MFSmallWindowSessionProcessToken(liveSession) isEqualToString:
-                expectedProcessToken];
-        NSLog(@"[MeiFlow] small-window lock-state stage=recovery-completed sequence=%lu success=%d sameIdentityAfter=%d sameSessionLease=%d sameSceneObject=%d sameHandleObject=%d previousSessionIdentifier=%@ sessionIdentifier=%@ sceneToken=%@ handleToken=%@ processToken=%@ readiness=%@ error=%@ ownerResumeUsed=1 sameSceneOnly=1 restartApp=0 createScene=0 behaviorMutated=1",
+        [self finishLockStateRecoveryForSequence:sequence
+                                     rebindError:error
+                                         attempt:0];
+    }];
+}
+
+- (BOOL)thawLockStateRecoveryVisualForWorker:
+            (MFSmallWindowService *)worker
+                                         reason:(NSString *)reason {
+    if (!self.lockStateRecoveryVisualFreezeActive) {
+        return YES;
+    }
+    MFFlymeWindowShellPresenter *presenter = worker.context.presenter;
+    NSError *resumeError = nil;
+    BOOL resumed = presenter != nil &&
+        [presenter resumeClientSurfaceWithReason:@"lock-recovery-live-ready"
+                                           error:&resumeError];
+    NSLog(@"[MeiFlow] small-window lock-state stage=visual-freeze-thawed success=%d reason=%@ freezeSequence=%lu bundle=%@ error=%@ liveInputRestored=%d",
+          resumed,
+          reason ?: @"",
+          (unsigned long)self.lockStateRecoveryVisualFreezeSequence,
+          worker.context.bundleIdentifier ?: @"",
+          resumeError.localizedDescription ?: @"",
+          resumed);
+    if (resumed) {
+        self.lockStateRecoveryVisualFreezeActive = NO;
+        self.lockStateRecoveryVisualFreezeSequence = 0;
+    }
+    return resumed;
+}
+
+- (void)finishLockStateRecoveryForSequence:(NSUInteger)sequence
+                                rebindError:(NSError *)rebindError
+                                    attempt:(NSUInteger)attempt {
+    NSAssert(NSThread.isMainThread,
+             @"Lock recovery visual completion must run on main.");
+    MFSmallWindowSessionRecord *record =
+        self.lockStateRecoveryWitnessRecord;
+    MFSmallWindowService *worker = self.lockStateRecoveryWitnessWorker;
+    MFSmallWindowSessionContext *context =
+        self.lockStateRecoveryWitnessContext;
+    MFSmallWindowCoordinator *coordinator =
+        self.lockStateRecoveryWitnessCoordinator;
+    id<MFHostedSceneSession> oldSession =
+        self.lockStateRecoveryWitnessSession;
+    if (record == nil || worker == nil || context == nil ||
+        coordinator == nil || oldSession == nil) {
+        self.lockStateRecoveryInFlight = NO;
+        return;
+    }
+    MFSmallWindowSessionRecord *liveRecord =
+        self.sessionRegistry.focusedRecord;
+    MFSmallWindowService *liveWorker = liveRecord == nil ? nil :
+        self.workersByBundle[liveRecord.bundleIdentifier ?: @""];
+    MFSmallWindowSessionContext *liveContext = liveWorker.context;
+    MFSmallWindowCoordinator *liveCoordinator = liveContext.coordinator;
+    id<MFHostedSceneSession> liveSession = liveCoordinator.activeSession;
+    NSDictionary<NSString *, id> *liveSnapshot =
+        MFSmallWindowSessionDiagnostics(liveSession);
+    NSDictionary<NSString *, id> *readiness =
+        [liveSnapshot[@"presentationReadiness"]
+            isKindOfClass:NSDictionary.class] ?
+            liveSnapshot[@"presentationReadiness"] : @{};
+    BOOL sameSceneObjectAfter =
+        [liveSession respondsToSelector:@selector(sceneObject)] &&
+        [oldSession respondsToSelector:@selector(sceneObject)] &&
+        liveSession.sceneObject == oldSession.sceneObject;
+    BOOL sameHandleObjectAfter =
+        [liveSession respondsToSelector:@selector(sceneHandleObject)] &&
+        [oldSession respondsToSelector:@selector(sceneHandleObject)] &&
+        liveSession.sceneHandleObject == oldSession.sceneHandleObject;
+    BOOL sameIdentityAfter = liveRecord == record &&
+        liveWorker == worker && liveContext == context &&
+        liveCoordinator == coordinator && liveSession != nil &&
+        sameSceneObjectAfter && sameHandleObjectAfter &&
+        [liveSnapshot[@"sceneToken"] isEqualToString:
+            self.lockStateRecoveryWitnessSceneToken] &&
+        [liveSnapshot[@"handleToken"] isEqualToString:
+            self.lockStateRecoveryWitnessHandleToken] &&
+        [MFSmallWindowSessionProcessToken(liveSession) isEqualToString:
+            self.lockStateRecoveryWitnessProcessToken];
+    NSString *lockRoute = nil;
+    MFSystemLockStateResolution lockState =
+        MFResolveSystemLockState(&lockRoute);
+    BOOL explicitlyUnlocked = lockState ==
+        MFSystemLockStateResolutionUnlocked;
+    BOOL replacementReady = [readiness[@"ready"] boolValue] &&
+        [readiness[@"presenterReady"] boolValue] &&
+        [readiness[@"contentStateReadable"] boolValue] &&
+        [readiness[@"contentState"] integerValue] == 2 &&
+        [readiness[@"layerCount"] unsignedIntegerValue] > 0;
+    NSDictionary<NSString *, id> *binding = nil;
+    BOOL liveBinding = sameIdentityAfter &&
+        (self.lockStateRecoveryVisualFreezeActive ?
+            [liveContext.presenter
+                hasRecoverableFrozenSurfaceBindingForSession:liveSession
+                                                 diagnostics:&binding] :
+            [liveContext.presenter hasLiveSurfaceBindingForSession:liveSession
+                                                       diagnostics:&binding]);
+    BOOL readyToThaw = rebindError == nil && sameIdentityAfter &&
+        explicitlyUnlocked && replacementReady && liveBinding;
+    if (readyToThaw) {
+        BOOL visualFreezeCoveredGap =
+            self.lockStateRecoveryVisualFreezeActive;
+        BOOL thawed = [self thawLockStateRecoveryVisualForWorker:liveWorker
+                                                          reason:
+            @"replacement-live-ready"];
+        NSDictionary<NSString *, id> *contract = nil;
+        NSError *contractError = nil;
+        BOOL stable = thawed && [self validateFloatingContractForWorker:
+            liveWorker
+            expectedPresentation:liveRecord.presentation
+            requireSettled:YES
+            diagnostics:&contract
+            error:&contractError];
+        NSLog(@"[MeiFlow] small-window lock-state stage=recovery-completed sequence=%lu success=%d sameIdentityAfter=%d sameSessionLease=%d sameSceneObject=%d sameHandleObject=%d previousSessionIdentifier=%@ sessionIdentifier=%@ sceneToken=%@ handleToken=%@ processToken=%@ readiness=%@ liveBinding=%d binding=%@ thawed=%d stableAfterThaw=%d contract=%@ error=%@ contractError=%@ ownerResumeUsed=1 immediateFromRawUnlock=1 visualFreezeCoveredGap=%d sameSceneOnly=1 restartApp=0 createScene=0 behaviorMutated=1",
               (unsigned long)sequence,
-              error == nil && sameIdentityAfter,
+              stable,
               sameIdentityAfter,
-              liveSession == session,
+              liveSession == oldSession,
               sameSceneObjectAfter,
               sameHandleObjectAfter,
-              expectedSessionIdentifier,
+              self.lockStateRecoveryWitnessSessionIdentifier ?: @"",
               liveSession.sessionIdentifier ?: @"",
               liveSnapshot[@"sceneToken"] ?: @"",
               liveSnapshot[@"handleToken"] ?: @"",
               MFSmallWindowSessionProcessToken(liveSession),
-              liveSnapshot[@"presentationReadiness"] ?: @{},
-              error.localizedDescription ?: @"");
+              readiness,
+              liveBinding,
+              binding ?: @{},
+              thawed,
+              stable,
+              contract ?: @{},
+              rebindError.localizedDescription ?: @"",
+              contractError.localizedDescription ?: @"",
+              visualFreezeCoveredGap);
         self.lockStateRecoveryInFlight = NO;
+        if (!stable) {
+            self.lockStateRecoveryVisualFreezeActive = NO;
+            self.lockStateRecoveryVisualFreezeSequence = 0;
+            [self clearLockStateRecoveryWitness];
+            [self requestCloseWorker:liveWorker
+                              reason:@"lock-recovery-thaw-contract-failed"];
+            return;
+        }
         [self clearLockStateRecoveryWitness];
         [self drainPendingLauncherIntentForReason:
             @"lock-recovery-completed"];
-    }];
+        return;
+    }
+
+    if (!explicitlyUnlocked) {
+        NSLog(@"[MeiFlow] small-window lock-state stage=recovery-relocked sequence=%lu attempt=%lu lockState=%@ lockRoute=%@ visualFreezeActive=%d revealIssued=0",
+              (unsigned long)sequence,
+              (unsigned long)attempt,
+              MFSystemLockStateResolutionName(lockState),
+              lockRoute ?: @"",
+              self.lockStateRecoveryVisualFreezeActive);
+        self.lockStateRecoveryInFlight = NO;
+        [self clearLockStateRecoveryWitness];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self handleLockStateDiagnosticNotification];
+        });
+        return;
+    }
+
+    if (rebindError == nil && sameIdentityAfter && attempt < 6) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+            (int64_t)(0.05 * NSEC_PER_SEC)),
+            dispatch_get_main_queue(), ^{
+            [self finishLockStateRecoveryForSequence:sequence
+                                         rebindError:nil
+                                             attempt:attempt + 1];
+        });
+        return;
+    }
+
+    NSLog(@"[MeiFlow] small-window lock-state stage=recovery-live-timeout sequence=%lu attempts=%lu sameIdentityAfter=%d replacementReady=%d liveBinding=%d visualFreezeActive=%d error=%@ staticSnapshotInteractive=0 failClosedClose=1",
+          (unsigned long)sequence,
+          (unsigned long)(attempt + 1),
+          sameIdentityAfter,
+          replacementReady,
+          liveBinding,
+          self.lockStateRecoveryVisualFreezeActive,
+          rebindError.localizedDescription ?: @"");
+    self.lockStateRecoveryInFlight = NO;
+    self.lockStateRecoveryVisualFreezeActive = NO;
+    self.lockStateRecoveryVisualFreezeSequence = 0;
+    [self clearLockStateRecoveryWitness];
+    if (liveWorker != nil) {
+        [self requestCloseWorker:liveWorker
+                          reason:@"lock-recovery-live-timeout"];
+    }
 }
 
 - (void)clearLockStateRecoveryWitness {
@@ -1723,6 +1973,10 @@ static void MFSmallWindowServiceLockStateCallback(
                 self.lockStateRecoveryWitnessArmed),
             @"lockStateRecoveryInFlight": @(
                 self.lockStateRecoveryInFlight),
+            @"lockStateRecoveryVisualFreezeActive": @(
+                self.lockStateRecoveryVisualFreezeActive),
+            @"lockStateRecoveryVisualFreezeSequence": @(
+                self.lockStateRecoveryVisualFreezeSequence),
             @"pendingLauncherInteractionEventCount":
                 @(self.pendingLauncherInteractionEvents.count),
             @"switcherVisualOcclusionActive": @(
@@ -5721,6 +5975,12 @@ static void MFSmallWindowServiceLockStateCallback(
     if (record == nil || record.sessionContext != context ||
         self.workersByBundle[bundleIdentifier] != worker) {
         return;
+    }
+    if (self.lockStateRecoveryWitnessWorker == worker) {
+        self.lockStateRecoveryInFlight = NO;
+        self.lockStateRecoveryVisualFreezeActive = NO;
+        self.lockStateRecoveryVisualFreezeSequence = 0;
+        [self clearLockStateRecoveryWitness];
     }
 
     record.transitionInFlight = YES;

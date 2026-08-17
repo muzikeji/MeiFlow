@@ -99,6 +99,11 @@ Home-indicator 中间带斜向上滑，明确进入左/右顶部目标区后，
   5 秒可逆 `manualCloseParked`，同 bundle 选择恢复原 Scene，异 bundle/超时/失败才执行
   keepalive hard-close。白条仍为 `48×4pt`，与上方内容、下方头像的本地间距均为 `10pt`；
 - Interactive 窗外：触摸穿透给下层 Home/App，不关闭主小窗；
+- 锁屏恢复：锁定 exact live generation 时只在内存冻结 content card 最后一帧并撤销输入；
+  raw/shared lock 明确 unlocked 且 Scene 已 background/contentState 0 的第一个样本立即
+  same-Scene rebind。Replacement 在 snapshot 后保持 hidden，只有同 Scene/handle/process、
+  ready/contentState 2/layerCount、frozen structural/live binding 全部成立才原子 thaw 并
+  恢复输入；重锁、Scene destroy、身份漂移与有界失败都禁止 reveal；
 - Lightweight 键盘：“下沉键盘”默认关闭，关闭时保持 App 原有的小窗内键盘；开启后
   UIKit 只对根路由发布的 exact bundle/Scene/generation 应用物理屏幕键盘参考尺寸，
   并以 `UIWindowScene._scene.identifier` 做精确 Scene 匹配。44 的 SpringBoard hook 仅在

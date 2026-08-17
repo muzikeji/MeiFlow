@@ -98,6 +98,17 @@
 - **61 本轮证据文件**：原始日志 `/private/tmp/meiflow-evidence-08861-20260817.vE986K/idevicesyslog-live.txt` 为 `591074419` bytes、SHA-256=`148c15d9994ba7ed18100b138779d619edb4302eb36598645bd8009343cc1bd4`；聚焦文件 `park-lock-fullscreen-focused.txt` 为 `177691` bytes、SHA-256=`b537213739e1f2349674b81f9603dfe16d67c65ceef01c4da863ebe0091d50e6`。采集已停止并保留。
 - **最小真机验收**：A）微信 Lightweight 双击关闭后 0–1 秒底角选择微信，必须在 5 秒 Parked 窗口内原地恢复且无 `closed-keepalive-owner-indeterminate/prepareSession`；B）同动作选择其他 App，意图不得因 CoverSheet/Switcher 永久取消；C）连续两轮锁屏/解锁，明确 unlocked 后第一次底角触摸必须 latched；D）真实锁屏、稳定通知中心、Control Center 和真实 AppSwitcher 仍不得穿透。
 
+### D0.P `0.8.8-62` 锁屏最后一帧 / raw-unlock 即时 live 恢复
+
+- **状态**：用户授权直接按方案修正；源码实现、更新后的 lock-state source guard、43 个离线阶段、`git diff --check` 与 RootHide arm64e 预构建通过，待最终代码冻结、干净构建、验包、上传与目标设备连续锁屏验收。当前不得写成真机通过。
+- **产品目标**：不是只隐藏黑色，而是在 outgoing CoverSheet 结束、用户能够触摸前恢复真实 live host/input。普通全屏的私有实现仍未知，只把用户确认的“解锁后立即可点击”作为时延目标，不假定其一定使用 snapshot。
+- **锁定边沿 freeze**：稳定 lock witness 在 exact Scene/handle/process、ready layer 与 idle Floating lease 已成立时，复用 Presenter 现有 `freezeClientSurfaceWithReason:`；snapshot 只驻内存、不可交互、只覆盖 content card，host/Scene/Presenter/Registry/SurfaceLease 不变且仍低于 LockScreen。Mini 系统输入、host/shell 输入和 Dock 由既有 FrozenHandoff 合同同步撤销。重复 lock 通知在 freeze 活跃时保留首个 exact witness，不重复截图。
+- **sample 0 即时恢复**：新增纯 readiness 分类，不要求已经等到 `layerCount=0`；一旦 raw state 与共享三态锁屏都明确 unlocked，且同一 process 仍运行但 Scene 已 `backgrounded/foreground=0/contentState=0`，立即进入现有 exact same-Scene rebind。旧 `sample 2 -> 500ms debounce` 从业务路径删除；0/250/750ms 后续样本仅用于 readiness 尚未切换时的有界 fallback/诊断。
+- **frozen binding 与原子 thaw**：replacement host 在 snapshot 后面保持 hidden；新 `hasRecoverableFrozenSurfaceBindingForSession:` 仍要求 session ready、Presenter 返回 exact host、host attached 到同 shell/window/windowScene，并有 live client descendants，只豁免“因 snapshot 保险而暂时隐藏 host layer”这一项。随后 `ready=1/presenterReady=1/contentState=2/layerCount>0`、同 Scene/handle/process、共享锁状态 unlocked 全部成立，才 `resumeClientSurfaceWithReason:lock-recovery-live-ready`，删除 snapshot、显示新 host、恢复 input，并再次用原严格 floating contract 验证。
+- **竞态/失败**：若 raw unlock 到达时旧 surface 尚未转后台，不在 sample 0 提前 thaw，等待后续样本避免刚移除 snapshot 就被系统清 layer；若旧 surface 到 sample 2 仍健康，则验证 frozen binding 后直接 thaw、无需 rebind。rebind 后 readiness 最多每 50ms 检查 6 次；期间重新 locked 不 reveal，保留不可交互 snapshot 并重新取 witness；Scene destroyed 清空 recovery generation。捕获失败仍执行即时 rebind；身份/live binding/thaw contract 或 bounded readiness 最终失败时关闭小窗 UI、保留 App task，不永久显示可交互静态图。
+- **保持不变**：61 Parked close/reopen、latest-wins intent、CoverSheet 输入窄例外、QuickReply/Dock、通知精确会话、双小窗 role、Scene Provider ABI、Registry 和 SurfaceLease owner 模型均不改。
+- **最小真机验收**：连续执行至少三轮“微信 Lightweight 可交互 -> 锁屏 -> 解锁后立即点击小窗”。每轮锁定日志必须 `visual-freeze-captured success=1`；解锁第一份出现 background/content loss 的样本立即 `recovery-started oldVisibleDebounceMs=0`；随后同 Scene/handle/process 下 `recoverableFrozenSurfaceBindingValid=1 -> visual-freeze-thawed -> recovery-completed success=1/stableAfterThaw=1`。视觉不得出现黑帧，CoverSheet 消失后的第一次触摸必须进入真实微信内容；不得出现第二 Scene、App restart 或永久 snapshot。
+
 ### D0.N 通知下拉小窗与屏幕级键盘
 
 - **状态**：39 通知下拉通过；40 排除 state/Scene/frame；41 证明 UIKit 逻辑几何已全屏；42 的同步 Presenter 重挂载已被真机否定；43 安全回退完成；44 独立键盘承载经用户真机确认可以下沉显示；45/46 依次暴露默认尺寸、角区基准和二次缩放；47 的单次缩放/顶部输入进入真机后暴露临时 frame 与截屏收回生命周期；48 已完成对应窄修复，待实机。
