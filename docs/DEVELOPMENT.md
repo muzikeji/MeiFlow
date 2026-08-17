@@ -128,11 +128,13 @@
 
 ### D0.R `0.8.8-64` 全局键盘与三态小窗几何
 
-- **状态**：源码实现、更新后的全局几何/键盘命中 source guard、完整 43 阶段 `./tests/run.sh`、`git diff --check` 和 RootHide arm64e 预构建通过；当前正在冻结最终候选，尚未上传、安装或形成 64 真机结果。
+- **状态**：源码已冻结；更新后的全局几何/键盘命中 source guard、完整 43 阶段 `./tests/run.sh`、`git diff --check`、6 份 payload plist lint、RootHide arm64e 干净 final 构建和独立验包通过。当前为 **待设备上传/安装/重载、待目标设备功能验收**，尚无 64 真机结果。
 - **设备/截图证据**：用户确认 63 的锁屏、Mini、侧边、圆角、设置等其余项均无问题，只剩键盘跨 App/再次弹出和小窗跨 App 位置不一致。截图 `06fba61adf7c80a07c3e917b648d0167.jpg` 中抖音键盘 carrier 约为旧默认 `bottomInset=91pt`、reported-height 约 `195pt`；`ae51b40675b2e59154fcc9a9133b9d05.jpg` 中微信为用户期望的更低位置和完整高度。深浅色来自设备主题，用户明确排除为问题，本轮禁止增加 `keyboardAppearance` 或 App 特判。
 - **直接源码根因**：63 每次 keyboard host mount 都重新设 `currentScale=1/carrierGeometryUserAdjusted=NO`，drag/resize 结束不写偏好；默认 carrier 又用 `min(reportedKeyboardFrame.height,231)`，不同 App 的逻辑 intersection 会生成不同高度。设备当前 preferences 同时证明小窗仍按 bundle 分离，例如微信 scale=`0.9121377`、抖音=`0.8974896`、QQ=`0.9390120`，中心也不同；所以“功能开关全局”并不等于“几何全局”。键盘顶边 pan 还独占挂在透明 `topInteractionView`，底角 pan 才挂 root，透明子视图命中会受下层窗口组合影响。
 - **全局键盘合同**：App reported frame 只用于正式键盘/贴底 admission，不再决定 carrier 可视高度；参考屏统一为 `359×231pt`、`bottomInset=12pt`，按屏幕比例缩放。全局键 `KeyboardCarrierGeometry.Global.{Valid,CenterXRatio,CenterYRatio,Scale}` 由 SpringBoard carrier 持有；drag/resize ended 原子写入，后续任何 App、任何重新弹出、system-reclaimed remount 都先恢复再显示。顶边和双底角三个 pan 全部挂在 carrier root，仍由原 interaction regions 精确准入；透明 guide 只保留诊断 frame。未修改系统键盘主题、输入法、按键内容或 App traits。
 - **全局三态小窗合同**：正式写入统一改为 `SmallWindowGeometry.Global.{CenterXRatio,CenterYRatio,Scale,MiniCenterYRatio,MiniOnLeft}`。全局 component 不存在时，首次 attach 允许从该 App 的旧 `SmallWindowGeometry.<bundle>.*` 读取一次并立即迁移；一旦全局值存在，所有 App 只读同一来源。Lightweight drag/resize、Mini 二维吸边、侧边隐藏/恢复和关闭 detach 都写全局；`Mini/侧边 -> Lightweight` 角色交换前重读最新主 center/scale，`Lightweight -> Mini` 前重读最新 Mini Y/side，避免双窗 Presenter 使用 attach 时缓存。
+- **冻结代码提交**：`99b844020abfbd5e1c36260aa26521295567bd1b`，tag=`meiflow-0.8.8-64-code`。最终包从该干净提交以 `FINALPACKAGE=1 PACKAGE_VERSION=0.8.8-64` 重建；后续只追加候选/设备 metadata 文档，不改变 payload 源码。
+- **`0.8.8-64` 候选身份**：`packages/com.xcode.meiflow_0.8.8-64_iphoneos-arm64e.deb`，`593444` bytes，构建时间 `2026-08-17 20:04:51 +0800`，SHA-256=`753c271ea091d7fb6d8a028cf85d74cae653a5acb991c56269b1109dafaf8b82`。主 payload UUID=`0EABCB9F-9DF1-32B6-A60A-1DD7361B505E`，Prefs UUID=`3B7212B5-C6FB-32E6-A477-941D3141939B`；两者均为 `arm64e / minos 17.1 / SDK 26.2`。control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-64`、Architecture=`iphoneos-arm64e`、Installed-Size=`1896`，固件依赖 `>=17.1.1 && <17.1.2`。独立展开目录 `/private/tmp/meiflow-64-verify.ErYs1L` 已核对全局键盘/小窗 key、`geometry-persisted/globalGeometryRestored`、legacy fallback 与 6 份 plist；包内不存在强制键盘主题字符串。
 - **64 最小真机验收**：A）首次微信键盘必须使用完整固定大小和 12pt 底部基线，调整一次后收起/再次弹出保持；B）不再调整，切抖音、QQ及其他可下沉 App，键盘 center/scale/大小与微信一致；C）键盘顶边窗外 20pt 区域在下层有/无小窗、不同层级组合下都能开始移动，键盘内容外仍穿透；D）移动/缩放 A Lightweight，关闭后打开 B，B 使用同一 center/scale；E）Mini 移动高度/左右侧后换 App以及进入侧边再恢复，Y/side 一致；F）普通全屏键盘外观和未开启下沉键盘路径保持系统原行为。
 
 ### D0.N 通知下拉小窗与屏幕级键盘
