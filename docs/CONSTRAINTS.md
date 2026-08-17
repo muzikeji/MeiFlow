@@ -13,28 +13,25 @@
 3. 每次取证先记录设备型号、iOS、越狱环境、目标 App/微信精确版本、已安装包文件名与 SHA-256、SpringBoard 重启时间和测试动作时间线。
 4. 开发判断必须建立在确切证据上：统一日志、SSH 输出、crash `.ips`、持久诊断报告、截图/录屏或可复现步骤至少形成可对时的证据链。没有证据只能写“假设/待取证”，不能写成“根因/已修复”。
 
-### 1.1 当前已核实的连接方式（2026-08-13）
+### 1.1 当前已核实的连接方式（2026-08-17）
 
 - 本机已确认使用 USB 配对，不走手机局域网 IP：`idevice_id` 能发现设备，`idevicepair validate` 返回成功。
-- 当前实际转发方式：`iproxy -u <设备 UDID> 2222:22`，然后使用 Mac 侧私钥通过 `ssh -i ~/.ssh/meiflow_ed25519 -p 2222 root@127.0.0.1` 连接；设备端只保存匹配公钥。
+- 当前实际转发方式：`iproxy -u <device-udid> 2222:22`。Mac 默认通过 SSH alias `meiflow-iphone` 连接；alias 固定为 `root@localhost:2222`、`IdentityFile ~/.ssh/meiflow_device_ed25519`、`IdentitiesOnly yes`、`StrictHostKeyChecking yes`。
+- 当前专用 ED25519 公钥指纹为 `SHA256:2DyanQ8ZRRa1ceX3znR5TEi0x66SVndjKzH/XE/Yly0`，注释 `meiflow-device-2026-08-17`。私钥权限必须为 `0600`，只保留在 Mac 的 `~/.ssh/meiflow_device_ed25519`；手机 root/mobile 仅保存公钥。不得把私钥正文写入仓库、设备、文档、日志或聊天。
 - 当前核实设备基线：iPhone16,1，iOS 17.1.1，Build 21B91；RootHide 的 `/var/jb`、`/usr/lib/libsandy.dylib` 和 `/usr/lib/TweakInject/MeiFlow.dylib` 存在。
 - `2222` 已有同一 UDID 的 `iproxy` 监听时，先用 `lsof -nP -iTCP:2222 -sTCP:LISTEN` 核对并复用；不得杀掉未知监听进程或另起端口造成证据混淆。
 - 2026-08-13 首轮基线日志和旧 MeiFlow 日志归档已按“确认无后续用途后及时删除”规则清理；后续必须等用户给出精确复现时间，再建立新的限时证据目录和采集窗口。
 - 当前设备侧可用的 `idevicesyslog` 是 USB 实时 relay，不是历史日志查询接口。精确时间只能筛选“当时已启动并保存”的采集文件；事后才提供时间、而采集文件已不存在时，不能恢复普通运行日志，也不得用截图或猜测补齐日志证据。
 
-### 1.2 已核实的候选包上传、安装与重载流程
+### 1.2 默认候选包上传、安装与重载流程
 
-- **电脑端上传**：通过已存在的 USB `iproxy` 转发，将候选包上传至设备 `/var/mobile/`。已核实的实际包为 `0.8.8-2`，目标路径 `/var/mobile/meiflow-0.8.8-2.deb`，设备端确认文件大小 `809162 bytes`。
-- **手机端执行**：用户在手机终端执行安装和 SpringBoard 重载：
-
-  ```sh
-  sudo dpkg -i /var/mobile/meiflow-0.8.8-2.deb && sudo sbreload
-  ```
-
-- **安装后强制核对**：用户报告“已重载”只证明 SpringBoard 已恢复，不能单独证明 `dpkg -i` 成功或装入了目标包。每次重载后、启动功能测试前，必须由 Mac 通过 SSH 核对 `dpkg-query -W -f='${Version}\n' com.xcode.meiflow`；再比较设备实际 `/usr/lib/TweakInject/MeiFlow.dylib` 与目标 deb 内 dylib 的 Mach-O UUID或该版唯一日志合同。版本、二进制身份和候选包三者任一不一致时，本轮不得计为候选版实机结果。
-- **结果记录**：历史 `0.8.8-2` 流程中用户确认 SpringBoard 已重载；该记录只说明重载完成，不再把它表述为安装成功证据，更不等价于任何功能已通过真机验收。
-- **操作边界**：上传动作由 Mac Terminal 完成；安装与 `sbreload` 由用户在手机终端完成。后续版本只替换包名、目标路径和 SHA-256，不能把安装成功当作功能证据。
-- **当前目标设备基线**：设备当前安装并完成动态库 UUID 核对的是 `0.8.8-62`；B-005/B-006 activation、stable identity 唯一 key、固定/常用/原生顺序和全局去重沿用 36 已验证合同，61 Parked close/reopen 与 62 Interactive Lightweight 锁屏无黑帧已由用户确认。Mounted Mini/侧边锁屏、63 Mini 拖动和键盘即时重获仍待同包验收。前端仍不展示 internal username 或 nickname，不涉及用户微信号；安装与二进制身份核对成功仍不自动等于其他未测功能通过。
+- **适用授权**：用户已明确要求后续 MeiFlow 候选采用本次验证通过的全流程。当任务包含“执行、上传、安装或重载”时，Mac agent 默认负责上传、设备端验包、`dpkg -i`、`sbreload` 和重载后身份核对，不再要求用户在手机终端重复执行。纯源码分析/开发且未要求部署时，仍不得自动改设备。
+- **上传前**：只允许上传从已冻结代码提交构建并已记录大小、SHA-256、control、主 dylib UUID 和 Prefs UUID 的唯一候选。先用 `idevice_id -l` 核对 UDID；复用已知 `2222:22` 的 `iproxy`，没有监听时才为同一 UDID 启动新的转发。用 `ssh meiflow-iphone -o BatchMode=yes` 验证公钥认证，禁止猜口令。
+- **上传与设备验包**：使用显式专用身份或 alias 把包传到 `/var/mobile/meiflow-<版本>.deb`。设备端在安装前必须重新读取文件大小、SHA-256、`dpkg-deb -f` 的 Package/Version/Architecture/Depends/Installed-Size；任一字段与本地不一致即停止，不执行安装。
+- **安装与重载**：设备端验包一致后，先单独执行 `dpkg -i` 并核对 `dpkg-query -W com.xcode.meiflow` 已切到目标版本；再单独执行 `/usr/bin/sbreload`。两步不得用一个无法区分失败阶段的命令串联。
+- **重载后强制核对**：重新 SSH 连接，要求 `launchctl print system/com.apple.SpringBoard` 为 `state=running` 并记录新 PID；只读复制设备实际 `/usr/lib/TweakInject/MeiFlow.dylib` 和 `/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs` 到 Mac 临时目录，用 `dwarfdump --uuid`、`vtool -show-build` 与候选 payload 比较。随后检查重载时间后的 SpringBoard/MeiFlow crash。dpkg 版本、实际 UUID、候选身份三者任一不一致时不得进入功能验收。
+- **证据边界**：上传、安装、重载、UUID 一致和 SpringBoard running 只证明候选正确生效，不等于 Mini、侧边小窗、键盘、通知或 QuickReply 业务功能已通过；功能仍需用户动作与对应日志/视觉证据。
+- **当前目标设备基线**：`0.8.8-63` 已于 2026-08-17 通过上述流程安装并重载；SpringBoard PID=`18706`。设备实际主 dylib UUID=`A291942E-A8E2-31DF-8759-8F6C03589E68`、Prefs UUID=`E0BBBD0D-CC82-3896-926A-FD0D5BBC1098`，均为 `arm64e / minos 17.1 / SDK 26.2`，与最终候选一致；重载后未发现即时 SpringBoard/MeiFlow crash。63 的功能验收仍待用户执行。
 - **`0.8.8-24` 上传/安装/真机状态**：包 `packages/com.xcode.meiflow_0.8.8-24_iphoneos-arm64e.deb` 已通过既有 USB `iproxy` 上传为 `/var/mobile/meiflow-0.8.8-24.deb`；Mac 与设备端均为 `527704` bytes、SHA-256 `f897211868e7878379b8829f5b9484189805b48d67805985a58aba85537c670d`，设备端 control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-24`、Architecture=`iphoneos-arm64e`，包内及设备实际 dylib UUID 均为 `EEC8C4E3-F4E8-3FD1-B2FA-9991AF6549ED`。`12:00:00–12:00:30` 证明 key window root=`MainTabBarViewController`、浅层 navigation 缺失，同时 exact manager wrapper 与 short/full Push 签名均成立；本包未调用 manager/Push、未改变 navigation/Dock/rebindComplete。最小证据保留，73 MB raw 已删除；B-006-B 仍未通过。
 - **`0.8.8-25` 上传/安装/真机状态**：包 `packages/com.xcode.meiflow_0.8.8-25_iphoneos-arm64e.deb` 已通过 USB 上传为 `/var/mobile/meiflow-0.8.8-25.deb`；Mac 与设备端均为 `529138` bytes、SHA-256 `4c4789fda6b4437c59e39f4acbcd82e7b5b9b7f3dc9576ad551c6566ff922fcf`，control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-25`、Architecture=`iphoneos-arm64e`，payload/设备实际 UUID=`3CA652A6-B076-3271-8737-FFDB60C6465A`。`12:12:40–12:13:10` 在 7 个 controller/未截断遍历中得到唯一 list-root candidate；manager wrapper/签名也再次成立，全程无 Push/navigation/Dock/rebindComplete 修改。最小证据保留，66 MB raw 已删除；25 完成行为准入但不是功能修复。
 - **`0.8.8-26` 构建/安装/真机状态**：本包只接通 B-006-B list→chat：Inventory/Adapter 建立 generation-level weak navigation + wrapper manager，上下文完整后才发布 `rebindComplete=1`；Connector 仅允许列表态通过 normal `objc_msgSend` 进入 NSProxy forwarding。包 `/var/mobile/meiflow-0.8.8-26.deb` 为 `530718` bytes、SHA-256 `01d7cf180dad1eea041582659478368755f276c5663d91ceb96b88c97ae544b8`，payload/设备实际 UUID=`F3571A12-C40C-3D78-81AB-34EFDAEC3679`。`12:44:25–12:45:00` 同一微信 generation 得到 `candidates/mapped/rebound/target anchors=259`、`navigationAnchors=1/managerAnchors=1/rebindComplete=1`；list→A 和返回列表后的 list→B 均为 `stack 1->2/topChanged=1/sequenceMatched=1/targetObserved=1`，两次 ACK 成功，用户确认头像自动出现、进入正确会话和蓝环正常。B-006 结案并冻结；该结论不包含 B-005 chat→chat。

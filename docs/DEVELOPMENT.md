@@ -115,7 +115,7 @@
 
 ### D0.Q `0.8.8-63` 双角色锁屏恢复 / Mini 二维吸边 / 键盘与设置收敛
 
-- **状态**：源码已冻结；新增/更新的锁屏、Mini、键盘、透明触控层和平台黑名单源码护栏均通过，完整 `./tests/run.sh` 43 阶段、`git diff --check`、6 份实际 plist lint、RootHide arm64e 干净 final 构建和最终 `.deb` 独立验包通过。当前为 **待 USB 上传、待用户安装/重载、待目标设备验收**，尚无 63 真机结果。
+- **状态**：源码已冻结；新增/更新的锁屏、Mini、键盘、透明触控层和平台黑名单源码护栏均通过，完整 `./tests/run.sh` 43 阶段、`git diff --check`、6 份实际 plist lint、RootHide arm64e 干净 final 构建和最终 `.deb` 独立验包通过。63 已由 Mac 使用新专用 SSH 身份完成上传、设备端验包、安装、`sbreload` 和实际二进制 UUID 核对；当前为 **已正确安装并重载、待目标设备功能验收**。
 - **双角色锁屏根因与合同**：62 的 Presenter/Coordinator 本来能验证 Lightweight/Mini/EdgeHidden，但 Root 锁屏入口只从 `sessionRegistry.focusedRecord` 建立一个 witness；双小窗时 Interactive 被恢复，Mounted Mini/EdgeHidden 没有 freeze/rebind。63 在锁定 sample 0 明确枚举唯一 `interactiveRecord` 与唯一 `mountedRecord`，分别保存 record/worker/context/coordinator/session、presentation、generation、Scene/handle/process 和独立 frozen 状态。解锁按 Interactive → Mounted 有序执行既有 same-Scene rebind；每个角色只有 replacement live、原 presentation input contract 与严格 floating contract 都成立才单独 thaw。一个角色失败只关闭其自身 UI并继续处理另一个，不创建第二 Scene、不重启 App、不改变 Registry 角色数或 SurfaceLease owner。
 - **术语**：后续产品文档将 `EdgeHidden` 称为“侧边小窗”；源码枚举和日志仍保留 `edge-hidden`，避免破坏现有 ABI/诊断字段。
 - **Mini 二维拖动**：系统全局 Mini recognizer 与 Presenter 都移除旧 `MIN(0,y*0.28)` 限制，Mini 在安全区内跟随 X/Y；普通松手按中心 X 距离吸附最近左/右边并保留、持久化当前 Y。只有手势开始时 Mini 已精确位于左上/右上锚点，上滑 `52pt`（或既有上滑速度门）才关闭；位于中部/底部时上滑只移动。向当前侧横向越出仍进入侧边小窗，侧边恢复回同一高度。按用户最终确认，Mounted Mini/侧边仍保持在 Interactive Lightweight 上层，window-level 逻辑不改。
@@ -123,7 +123,7 @@
 - **设置层级**：移除根页“管理小窗应用”及其 Prefs controller/catalog 链接；“会话黑名单”先进入微信、QQ、抖音平台页。微信继续复用现有 opaque-handle 恢复实现；QQ/抖音目前显示独立空状态页，仅建立下一阶段数据源接线位置，不宣称已实现头像 Dock 或通知精确会话。
 - **冻结代码提交**：`72f9fada2e6506fddf8647b84728715f6450ac21`，tag=`meiflow-0.8.8-63-code`。最终候选从该干净提交以 `FINALPACKAGE=1 PACKAGE_VERSION=0.8.8-63` 重新构建；后续只追加候选 metadata 文档，不改变 payload 源码。
 - **`0.8.8-63` 候选身份**：`packages/com.xcode.meiflow_0.8.8-63_iphoneos-arm64e.deb`，`591624` bytes，构建时间 `2026-08-17 19:01:11 +0800`，SHA-256=`bb88799e11f5dbe65e024deb58403f647bd82f1d235e26c746a81f24aa4388c6`。主 payload UUID=`A291942E-A8E2-31DF-8759-8F6C03589E68`，Prefs UUID=`E0BBBD0D-CC82-3896-926A-FD0D5BBC1098`；两者均为 `arm64e / minos 17.1 / SDK 26.2`。control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-63`、Architecture=`iphoneos-arm64e`、Installed-Size=`1896`，固件依赖 `>=17.1.1 && <17.1.2`。独立展开目录 `/private/tmp/meiflow-63-verify.JJ1gKi` 已核对 6 份 payload plist、双角色 `recovery-batch-armed/recovery-role-activated`、键盘 `immediate-next-main`、Mini `anchoredAtTop/MiniCenterYRatio` 与新平台 controller 字符串；Prefs payload 不含已删除的 `MFSmallWindowAppListController`。
-- **上传状态**：UDID `<device-udid>` 与既有 `iproxy 2222:22` 在线，但 2026-08-17 本轮设备拒绝 Mac 当前 SSH 公钥，root/mobile 默认口令也均被拒绝。为避免猜测口令或修改设备认证，63 **尚未上传、安装或重载**；本地包身份不受影响。恢复既有临时公钥或由用户手动传输后，必须在设备端重新读取大小/SHA/control，不能把 USB 可见写成上传成功。
+- **上传/安装/重载核对**：旧 helper 公钥指纹 `SHA256:N1B82...` 对应私钥已不在 Mac，且现有 `meiflow_ed25519` 指纹不匹配；未尝试反推私钥或继续猜口令。Mac 新建专用 `~/.ssh/meiflow_device_ed25519`（0600），公钥指纹=`SHA256:2DyanQ8ZRRa1ceX3znR5TEi0x66SVndjKzH/XE/Yly0`，用户在手机端幂等写入 root/mobile authorized_keys 后，两账户 BatchMode 验证成功。包上传为 `/var/mobile/meiflow-0.8.8-63.deb`；设备端为同一 `591624` bytes、SHA-256=`bb88799e11f5dbe65e024deb58403f647bd82f1d235e26c746a81f24aa4388c6`，control 五项一致。`dpkg -i` 明确从 62 升到 63，`/usr/bin/sbreload` exit 0；重连后 `dpkg=0.8.8-63`、SpringBoard PID=`18706/state=running`。设备实际主 dylib UUID=`A291942E-A8E2-31DF-8759-8F6C03589E68`、Prefs UUID=`E0BBBD0D-CC82-3896-926A-FD0D5BBC1098`，均与候选一致；只读回收目录 `/private/tmp/meiflow-63-installed.ntbBO0`，主/Prefs SHA-256 分别为 `580e1ad0ba4c0359c25d42da540f2e33e4885b016ea6be7f4cc86ef11dd6d172`、`42b80f6eb5b4e811baed540ff2d95eff325f3246e69a56b9dfa88d91ecce7221`。重载后即时检查覆盖最近 10 分钟的 crash 目录，未发现新 SpringBoard/MeiFlow 报告；这些只证明正确生效，不是功能验收。
 - **63 最小真机验收**：A）双小窗保持 Interactive + Mini，锁屏/解锁后两者都不黑、各自日志出现 `role=interactive/mounted` freeze→rebind/thaw success；B）把 Mounted 隐藏为侧边小窗再锁屏，解锁后白条可立即恢复到原高度 Mini 且内容 live；C）Mini 从上角拖至中部/底部后松手吸附最近左右侧并保持 Y，非上角上滑不关闭，再拖回上角后上滑超过 52pt 关闭；D）键盘被系统收回时首轮 `mode=immediate-next-main delayMs=0`，视觉不闪回小窗内；E）四个键盘角均圆、蓝橙引导不可见、设置三级入口正确。Mini/侧边验证不得只看最终恢复，必须确认没有第二 Scene/App restart/watchdog。
 
 ### D0.N 通知下拉小窗与屏幕级键盘
@@ -172,7 +172,7 @@
 - **SSH 约束**：Mac SSH 客户端使用私钥；手机端只保存匹配的公钥（通常在 `authorized_keys`）。私钥不得复制到手机、仓库、日志或聊天内容；key path、host、port 只有设备接通后以本机实际配置为准，禁止猜测。
 - **首轮记录**：设备 UDID/型号/iOS、越狱环境、安装包文件名与 SHA-256、安装时间、SpringBoard 重启时间、微信 bundle/version/build、测试动作时间线。
 - **最小证据**：一次 server-ready/hello、一次 snapshot/revision/rebind、一次 Barrage 事件拉取、一次 SmallWindow open/reveal/owner 结果、一次 QuickReply click/ACK（按待测功能取子集）。
-- **当前实机连接**：USB UDID `<device-udid>` 已配对；本机 `iproxy -u <device-udid> 2222:22` 转发到设备 SSH 22 端口，再以 `root@127.0.0.1:2222` 和 `~/.ssh/meiflow_ed25519` 连接。设备为 iPhone16,1 / iOS 17.1.1 / 21B91。
+- **当前实机连接**：USB UDID `<device-udid>` 已配对；本机 `iproxy -u <device-udid> 2222:22` 转发到设备 SSH 22 端口，默认使用 `ssh meiflow-iphone`。该 alias 为 `root@localhost:2222`、专用 `~/.ssh/meiflow_device_ed25519`、`IdentitiesOnly=yes`；设备为 iPhone16,1 / iOS 17.1.1 / 21B91。
 - **首轮清理结果**：旧的 MeiFlow `.logarchive`、`.tar`、过滤日志、crash 目录和本轮临时证据已删除；构建缓存、dylib、deb 和项目源码未删除。当前不保留任何未经用户指定时间范围的业务日志。
 - **等待条件**：后续仍按问题编号和精确时间取证；抓取完成后只保留能改变判断的原始证据、提取片段、报告和 manifest。
 
@@ -465,25 +465,24 @@ iproxy -u <device-udid> 2222:22
 ```bash
 # Terminal 窗口 2：从 Mac 上传候选包到手机
 scp -P 2222 \
-  -i /Users/<user>/.ssh/meiflow_ed25519 \
   "/Users/<user>/Library/Mobile Documents/com~apple~CloudDocs/Documents/X_Code/MeiFlow/packages/com.xcode.meiflow_0.8.8-2_iphoneos-arm64e.deb" \
-  root@127.0.0.1:/var/mobile/meiflow-0.8.8-2.deb
+  meiflow-iphone:/var/mobile/meiflow-0.8.8-2.deb
 
 # 设备端安装；这条命令仍在 Mac 执行，但 dpkg 在手机端运行
-ssh -i /Users/<user>/.ssh/meiflow_ed25519 -p 2222 root@127.0.0.1 \
+ssh meiflow-iphone \
   'dpkg -i /var/mobile/meiflow-0.8.8-2.deb'
 
 # 设备端重载 SpringBoard；执行后等待桌面和小窗服务恢复
-ssh -i /Users/<user>/.ssh/meiflow_ed25519 -p 2222 root@127.0.0.1 \
-  'sbreload'
+ssh meiflow-iphone '/usr/bin/sbreload'
 
 # 重载完成后核对安装版本和 dylib 是否存在
-ssh -i /Users/<user>/.ssh/meiflow_ed25519 -p 2222 root@127.0.0.1 \
-  'dpkg-query -W -f="${Package} ${Version} ${Architecture}\\n" com.xcode.meiflow; \
+ssh meiflow-iphone \
+  'dpkg-query -W com.xcode.meiflow; \
    test -f /usr/lib/TweakInject/MeiFlow.dylib && echo "MeiFlow.dylib: present"'
 ```
 
-上面重载命令中的私钥文件名必须是 `meiflow_ed25519`；如果复制命令时出现 `No such file`，先不要改成公钥，先核对 Mac 上的私钥路径。安装完成并核对输出后，再通知开始 B-004 测试和日志采集。
+上述命令默认读取 `~/.ssh/config` 中的 `meiflow-iphone`；它必须指向私钥
+`~/.ssh/meiflow_device_ed25519`，不能把 `.pub` 公钥文件当作 `IdentityFile`。完整部署还必须执行设备端包 hash/control 与重载后实际 UUID 核对，当前规则以 `CONSTRAINTS.md` 1.2 为准。
 
 #### D0.7.2 本次实际安装记录
 

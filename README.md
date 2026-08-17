@@ -311,6 +311,13 @@ sudo sbreload
 对应 `tar` 检查 control/data 成员；这只能验证包结构，不能证明设备安装、签名、
 SpringBoard 重载或业务 E2E。
 
+当前目标机的默认 USB 部署通道是同一 UDID 的 `iproxy 2222:22` 与 SSH alias
+`meiflow-iphone`；专用私钥只位于 Mac 的 `~/.ssh/meiflow_device_ed25519`。候选部署按
+“本地冻结/验包 → SCP 到 `/var/mobile` → 设备端重算大小/SHA/control → `dpkg -i` →
+核对 dpkg 版本 → `/usr/bin/sbreload` → 新 SpringBoard state/PID → 回收实际 dylib/Prefs
+UUID”顺序执行。完整、长期有效的操作约束见 [`docs/CONSTRAINTS.md`](docs/CONSTRAINTS.md)
+第 1.1–1.2 节；不得只凭上传成功或重载完成宣称功能通过。
+
 ## 维护规则
 
 更新文档时按以下优先级核对：当前源码与有效配置 > 本轮真机报告/录屏 > 离线测试 >
