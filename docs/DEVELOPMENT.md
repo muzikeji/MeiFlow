@@ -150,9 +150,11 @@
 
 ### D0.T `0.8.8-66` 非目标 App 键盘避让隔离
 
-- **状态**：源码修订完成；完整 43 阶段 `./tests/run.sh`、通知/键盘 source guard 和 `git diff --check` 通过，待冻结提交、final 构建与独立验包。
+- **状态**：源码与唯一候选已冻结。完整 43 阶段 `./tests/run.sh`、通知/键盘 source guard、`git diff --check`、RootHide arm64e final 构建、control/架构/minos/UUID、6 份 payload plist、禁止主题字符串及禁止 `endEditing` 符号核对均通过；待用户安装与真机验收。
 - **实际根因**：输入身份没有串线。QQ 为 active Lightweight 时，SpringBoard 发布的 exact bundle/Scene 指向 QQ，按键也确实进入 QQ；但微信 Mini 进程同样观察到全局系统键盘生命周期。现有 `_UIRemoteKeyboards intersectionHeightForWindowScene:` 在 `sceneMatched=NO` 时无条件返回 `%orig`，微信若仍保留旧第一响应者，原始 intersection 就会触发聊天列表的无效键盘避让。反向 QQ Mini 不复现，是两个 App 对旧第一响应者/keyboard frame 的内部处理不同，不代表路由方向不同。
 - **隔离合同**：新增全局 `MFKeyboardExternalizationTargetsAnotherContext`。当 MeiFlow keyboard state 明确 `active=YES` 时，目标 exact bundle+Scene 正常计算外置高度；任何其他 bundle，或同 bundle 下精确确认不同的 Scene，intersection 返回 `0` 并记录 `route=intersection-non-target-suppressed`。inactive、身份不完整或 Scene 无法确认时保留系统原值。不得调用 `endEditing`、清空草稿、篡改第一响应者或增加微信/QQ/抖音特判。
+- **冻结代码提交**：`593d59574be7cc39cb45fd2ea623cd0d0c5fd3ef`，tag=`meiflow-0.8.8-66-code`。最终候选从该干净提交以 `./build.sh FINALPACKAGE=1 PACKAGE_VERSION=0.8.8-66` 重建；后续只追加候选/设备 metadata 文档，不改变 payload 源码。
+- **`0.8.8-66` 候选身份**：`packages/com.xcode.meiflow_0.8.8-66_iphoneos-arm64e.deb`，`594036` bytes，构建时间 `2026-08-17 22:08:09 +0800`，SHA-256=`4289a4a3c2bce64ecd07d017b1c14c1dc953191b90c3abe07ef5915829642091`。主 payload UUID=`E7CA73AE-F271-3504-A606-3BE89C387658`，Prefs UUID=`A24527AE-4ED7-3CDE-A406-6B10766CBC55`；两者均为 `arm64e / minos 17.1 / SDK 26.2`。control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-66`、Architecture=`iphoneos-arm64e`、Installed-Size=`1896`，固件依赖 `>=17.1.1 && <17.1.2`。独立展开目录 `/private/tmp/meiflow-66-verify.wA3Zfd` 已核对 `intersection-non-target-suppressed`、继承的 raw/normalized source 日志、全局几何 key 与 6 份 plist；包内不存在强制键盘主题或 `endEditing` 符号。
 - **66 最小真机验收**：继承 65 的透明顶边与抖音完整键盘验收；通用矩阵为 A Lightweight + B Mini，A 唤醒/收起/再次唤醒键盘时 B 的消息列表和输入栏都不移动，A 输入保持有效，交换 A/B 角色后合同相同。当前用 QQ/微信做第一组复现回归；日志只应在非目标 bundle/Scene 出现 `intersection-non-target-suppressed`，目标 context 仍出现 `intersection-portrait sceneMatched=1`。
 
 ### D0.N 通知下拉小窗与屏幕级键盘
