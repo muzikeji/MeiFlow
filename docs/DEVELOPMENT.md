@@ -63,7 +63,7 @@
 
 ### D0.L `0.8.8-60` Launcher 意图即时捕获 / 业务安全排队
 
-- **状态**：方案 B 已由用户确认并完成源码实现；代码已冻结，42 个离线阶段、`git diff --check`、全部实际 plist lint、RootHide arm64e final 构建、最终 `.deb` 独立验包和 USB 上传复核均通过。当前为 **待用户安装/重载、待目标设备 close/unlock 最小复现**。
+- **状态**：方案 B 已由用户确认并完成源码实现；代码已冻结，42 个离线阶段、`git diff --check`、全部实际 plist lint、RootHide arm64e final 构建、最终 `.deb` 独立验包和 USB 上传复核均通过。用户已安装并重载，Mac 只读复核 `dpkg=0.8.8-60`、设备实际 dylib UUID 与 payload 一致、新 SpringBoard 正常运行且无本次即时 crash 文件；当前为 **待目标设备 close/unlock 最小复现**。
 - **产品合同**：设备明确 unlocked、没有 CoverSheet/Control Center/AppSwitcher 系统遮挡、方向和设置允许时，底角、Panda、More 和 App 选择必须立即响应；任何 MeiFlow Router/open/close/owner/recovery 事务不得丢弃 App 意图。真实 locked、system overlay、方向 unresolved 和功能关闭仍 fail-closed。
 - **两层状态**：`inputSuppressedForTransition` 继续表示 backend owner transaction，并保留在固定 Fullscreen→Mini 与直接 URL Function 等不可延迟路径；它不再参与普通 Launcher App-intent 的 recognizer eligibility、window level、fan/More/Panda 可见性或 App commit。
 - **latest-wins 意图**：Root Router 新增一个 `pendingLauncherIntent`，保存 bundle/source/anchorSide/capturedAt/generation；Router transition、lock recovery witness 或 lock recovery in-flight 时，新选择覆盖旧选择且只记录 `sceneMutation=0`。标准 pending close/open 队列优先，全部完成后才 drain 最新用户意图。
@@ -72,6 +72,7 @@
 - **冻结代码提交**：`1ed4d99f36d7d069a1e23469cc3be75906da5dbe`。最终候选从该干净提交以 `FINALPACKAGE=1 PACKAGE_VERSION=0.8.8-60` 构建；构建后工作树保持干净，后续只追加候选 metadata 文档，不改变 payload 源码。
 - **`0.8.8-60` 候选身份**：`packages/com.xcode.meiflow_0.8.8-60_iphoneos-arm64e.deb`，`584208` bytes，构建时间 `2026-08-17 16:45:59 +0800`，SHA-256=`baa5f692483b1e1b1ced4e6d7a4e149369d29d371397c39a656ef169ad7a0af1`。主 payload UUID=`37050951-7545-3C21-8104-93D72ACB8639`，Prefs UUID=`F8E1CCE3-A973-3650-8AFF-DB10F43F5BB8`；两者均为 `arm64e / minos 17.1 / SDK 26.2`。control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-60`、Architecture=`iphoneos-arm64e`、Installed-Size=`1864`，固件依赖 `>=17.1.1 && <17.1.2`。包内确认 `launcher-intent captured/drained`、`latestWins=1 sceneMutation=0`、`contract-unavailable-reject`、`lock-recovery-witness-replaced` 与 runtime gate 合同字符串存在；六个 payload plist 全部 lint 通过。
 - **上传核对**：Mac 已通过既有 `iproxy 2222:22` 上传为 `/var/mobile/meiflow-0.8.8-60.deb`。设备端重新读取为 `584208` bytes、同一 SHA-256，control 的 Package/Version/Architecture/Depends/Installed-Size 与本地完全一致；上传后 `dpkg-query` 仍为 `0.8.8-59`，因此尚无任何 60 运行结果。
+- **安装/注入核对**：用户于 `2026-08-17 16:50` 完成手机端安装和 SpringBoard 重载。随后 Mac 复核 `dpkg-query=0.8.8-60`；RootHide 实际注入文件 `/usr/lib/TweakInject/MeiFlow.dylib` 为 `1642544` bytes、SHA-256=`908cf386c99b5aaed30541089a091219dee4476ec12cdd170c3730d78d3d2f00`、UUID=`37050951-7545-3C21-8104-93D72ACB8639`、`arm64e / minos 17.1 / SDK 26.2`，与最终 payload 身份一致。新 SpringBoard PID=`18053` 且 launchd state=`running`；`16:50:59` 后日志出现 `server-started`、`loaded in SpringBoard`、presenter-owner observer 和 Launcher router 安装链，设备近十分钟未出现 SpringBoard/MeiFlow crash 文件。以上只证明正确安装和注入，不等于 close/unlock 体验已通过。
 - **最小真机验收**：A）打开任意 Lightweight 后双击关闭，在 shell 消失后 0–1 秒内立即做底角手势，必须马上出现 fan/触觉反馈；选中 App 后日志应为 `launcher-intent captured -> closed-keepalive -> drained -> normal open`，旧 owner 未释放前不得出现第二 Scene。B）有小窗时锁屏/解锁，回到可交互界面立即底角操作，必须立即响应；若 recovery 未完成则 intent 等待，完成后只执行最后一次选择。C）实际锁屏、Control Center、通知中心和真正 AppSwitcher 仍不得穿透。
 - **安装边界**：Mac 只负责 USB 上传与安装前/后的只读核对；手机端安装和 `sbreload` 仍由用户执行。没有取得设备实际 `dpkg` 版本、dylib UUID 以及上述最小复现日志前，60 不得写成真机通过，也不重复测试用户已确认正常的微信路径。
 
