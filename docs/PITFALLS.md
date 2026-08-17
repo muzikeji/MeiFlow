@@ -175,7 +175,9 @@
 - **直接证据**：close 请求后约 31ms shell 已 detach；之后三次底角触摸均被已安装的全局 recognizer 收到，锁屏、方向、overlay、开关都通过，却因 `inputSuppressedForTransition=1/rejectGate=input-suppressed` 被丢弃。keepalive owner 在约 2.71s 后提交，下一次触摸立即 latched。聚焦日志 SHA-256=`a5e8cb3e79d64b2c455b9b258895bd7ef4f3faefffd3e01de6fdf0110b419f6f`。
 - **坑**：用一个 Boolean 同时表达“不能并行变更 Scene owner”和“不能识别用户意图”。Router 已有安全串行队列，但 Launcher 在请求到达 Router 前就丢弃触摸，使入口响应时间被系统 owner 收敛时间绑定，最坏可接近 keepalive 的 5 秒 timeout。锁屏恢复的 0/250/750ms 采样与额外 500ms debounce 也会产生同类体验。
 - **规则**：真实锁屏和系统 overlay 继续拒绝；MeiFlow 内部 transaction/recovery 不得阻塞普通 App Launcher 意图。手势/UI 即时反馈，业务提交使用单一 latest-wins intent，完成标准队列和 owner/recovery 后再重验并执行。不得为了“立即打开”并行创建 Scene 或跳过 Registry/SurfaceLease。
-- **状态**：60 方案 B 源码、source guard、方向策略测试和 RootHide final 构建通过；待目标设备验证 close/recovery 中 `captured -> drained` 且无第二 Scene。
+- **60 真机修正**：60 已证明手势可在 close 后约 `685ms` latched，且 Launcher 选择能以 `sceneMutation=0` captured；但当前 drain 把 transient CoverSheet/Switcher 直接当永久取消，微信和抖音轮次都没有进入 reopen。另一方面，manual keepalive close 在用户可能反悔前就不可逆地 `deactivate/invalidate` presenter，随后 owner-indeterminate 最长等待 5 秒；即便仅把 cancel 改成 defer，也不能满足同 bundle 立即呈现。
+- **解锁修正**：`rawState=0` 后 `0.788s/1.472s` 的手势仍因 outgoing `SBCoverSheetWindow` 被拒，到约 `2.276s` 才 latched。只凭 class/hidden/alpha/windowLevel 不能把“已认证但动画壳仍在”当作真实锁屏。输入准入、视觉遮罩和 Scene mutation 必须是三个状态，不得再次合并成一个 `overlayOccluding` Boolean。
+- **状态**：60 未通过 close→reopen 与 unlock 最终体验；下一版必须先确定“manual close 可逆停车 + transient defer/event-driven replay + permanent cancel”合同，再改代码。
 
 ## 4. Barrage
 
