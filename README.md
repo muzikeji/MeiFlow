@@ -8,9 +8,10 @@ schema 为 `68`。README 不固定写死 deb 包序号；包序号以实际构�
 metadata 为准。schema、runtime 版本与包序号是独立字段，schema 68 的设备验收不能
 由本地构建自动推断。
 
-最低编译/安装目标是 iOS 14.0。现有端到端设备基线为 iPhone 15 Pro、iOS 17.1.1、
-arm64e、Relaxin RootHide、Sileo。除特别标注外，本文的“已接线”表示代码和离线
-测试已形成合同，不表示本轮真机已经通过。
+当前正式运行基线收窄为 **iOS 17.1.1（21B91）**、arm64e、Relaxin RootHide、
+Sileo；部署目标为 iOS 17.1，包依赖和 `%ctor` 运行时门共同拒绝其他系统版本。
+当前目标设备为 iPhone 15 Pro（iPhone16,1）。除特别标注外，本文的“已接线”表示
+代码和离线测试已形成合同，不表示本轮候选包已经完成真机验收。
 
 ## 文档入口
 
@@ -26,7 +27,8 @@ arm64e、Relaxin RootHide、Sileo。除特别标注外，本文的“已接线�
 
 ## 当前源码拓扑
 
-真实入口在 `Tweak.xm:%ctor`，不是 README 中的旧阶段图：
+真实入口在 `Tweak.xm:%ctor`，所有进程先经过 `MFRuntimeSupport` 的精确
+iOS 17.1.1 门，再进入以下分支：
 
 ```text
 SpringBoard
@@ -35,6 +37,7 @@ SpringBoard
   -> MFQuickSessionDockCoordinator     五槽 Dock 投影与点击请求
   -> MFNormalAppLaunchObserver         只读启动诊断
   -> MFSmallWindowService              延迟启动的 SmallWindow 根路由
+  -> MFSmallWindowServiceSupport       无实例状态的名称/lease/诊断支持
   -> MFKeyboardCarrierController       开关开启时承载独立键盘小窗
   -> BBServer                           通知弹幕捕获
   -> SBNotificationBannerDestination   通知下拉到对应 App 小窗
@@ -54,7 +57,8 @@ SpringBoard 同时启动普通 Barrage transport、QuickReply transport、Dock �
 SmallWindow service；普通非 Apple UIKit App 启动弹幕客户端及受 bundle/Scene/generation
 约束的键盘状态客户端。“下沉键盘”默认关闭，关闭时仍使用 App 原有的小窗内键盘；
 只有开启后 SpringBoard 才发布 active externalization state。QuickReply 和 Barrage 不共用
-端口、profile、缓冲区或 schema。
+端口、profile、缓冲区或 schema。非 17.1.1 进程只记录一次 fail-closed 运行门日志，
+不会启动 transport、hook、Launcher 或 SmallWindow service。
 
 ## 三条真实调用链
 
@@ -249,7 +253,8 @@ native sequence 一致，才返回成功 ACK。任何一步失败都返回负 AC
   会话切换支持列表。
 - 通知下拉按通知所属 bundle 打开对应 App Lightweight；微信额外支持唯一身份命中后的
   精确会话路由。QQ、抖音尚未接入通知精确会话，且任何 App 都不会先执行系统
-  notification action。
+  notification action。锁屏读取采用 `unresolved/unlocked/locked` 三态；只有明确
+  `unlocked` 才允许消费系统 banner transition，ABI 缺失或异常完整回原实现。
 - 历史第三方机制证据只保留在同级踩坑汇总；当前运行时不依赖第三方小窗实现。
 
 ## 证据等级
@@ -273,7 +278,7 @@ git diff --check
 ```
 
 `build.sh` 要求同级 `theos-roothide`（或 `THEOS_ROOTHIDE`）和现代 `ldid-procursus`
-（或 `LDID_BINARY`）。构建目标是 `arm64e`、iOS 14.0，Theos package scheme 为
+（或 `LDID_BINARY`）。构建目标是 `arm64e`、iOS 17.1，Theos package scheme 为
 `roothide`。产品版本由 `control`/`MFVersion.h` 共同定义为 `0.8.8`；安装时使用与
 当前源码构建对应的实际 deb 文件名：
 
@@ -291,5 +296,8 @@ SpringBoard 重载或业务 E2E。
 更新文档时按以下优先级核对：当前源码与有效配置 > 本轮真机报告/录屏 > 离线测试 >
 注释与 README > 历史实验假设。任何文档若把“源码接线”写成“真机通过”，或把
 `MFConversationStore`、`chatReplace`、窗外点击关闭等旧叙事写成当前事实，都应立即修正。
+生产 Dock 排序只允许由 `MFQuickReplyProjectTransportDockItems` 实现；Coordinator
+不得保留第二套 comparator/排序循环。`MFSmallWindowService` 后续继续按已冻结的
+Support/Router/owner-transaction 边界分阶段拆分，每阶段必须保持行为和真机基线。
 跨模块的真机症状、根因和后续护栏统一汇总到同级
 [`MeiFlow_真机踩坑与技术优化.md`](../MeiFlow_真机踩坑与技术优化.md)。

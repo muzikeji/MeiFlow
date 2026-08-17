@@ -207,6 +207,63 @@ static void MFTestUnknownMessageActivityFallsBackWithoutGuessing(void) {
                    @"only latest Verified message activity may outrank fallback");
 }
 
+static NSDictionary<NSString *, id> *MFTransportItem(
+    NSString *handle,
+    uint64_t activationCount,
+    uint64_t firstObservedSequence
+) {
+    return @{
+        @"opaqueHandle": handle,
+        @"activationCount": @(activationCount),
+        @"firstObservedSequence": @(firstObservedSequence)
+    };
+}
+
+static NSArray<NSString *> *MFTransportHandles(
+    NSArray<NSDictionary<NSString *, id> *> *items
+) {
+    NSMutableArray<NSString *> *handles =
+        [NSMutableArray arrayWithCapacity:items.count];
+    for (NSDictionary<NSString *, id> *item in items) {
+        [handles addObject:item[@"opaqueHandle"]];
+    }
+    return [handles copy];
+}
+
+static void MFTestProductionTransportProjection(void) {
+    NSArray<NSDictionary<NSString *, id> *> *items = @[
+        MFTransportItem(@"native-a", 1, 1),
+        MFTransportItem(@"native-b", 8, 2),
+        MFTransportItem(@"native-c", 6, 3),
+        MFTransportItem(@"native-d", 4, 4),
+        MFTransportItem(@"native-e", 2, 5),
+        MFTransportItem(@"native-b", 99, 6)
+    ];
+    NSArray<NSString *> *projected = MFTransportHandles(
+        MFQuickReplyProjectTransportDockItems(
+            items,
+            @"native-d",
+            [NSSet setWithObject:@"native-e"],
+            YES
+        )
+    );
+    MFAssert([projected isEqualToArray:@[
+        @"native-d", @"native-b", @"native-c", @"native-a"
+    ]], @"production projection must apply blacklist, pin, frequent, native order and deduplication once");
+
+    projected = MFTransportHandles(
+        MFQuickReplyProjectTransportDockItems(
+            items,
+            nil,
+            [NSSet setWithObject:@"native-e"],
+            NO
+        )
+    );
+    MFAssert([projected isEqualToArray:@[
+        @"native-a", @"native-b", @"native-c", @"native-d"
+    ]], @"disabling frequent ranking must preserve filtered native order");
+}
+
 int main(void) {
     @autoreleasepool {
         MFAssert(MFQuickReplyDockVisibleSlotCount == 5,
@@ -217,6 +274,7 @@ int main(void) {
         MFTestPinReplacementDeduplicationAndSelectedIsolation();
         MFTestDeterministicTieBreak();
         MFTestUnknownMessageActivityFallsBackWithoutGuessing();
+        MFTestProductionTransportProjection();
         NSLog(@"MFQuickReplyDockProjectionTests passed");
     }
     return 0;

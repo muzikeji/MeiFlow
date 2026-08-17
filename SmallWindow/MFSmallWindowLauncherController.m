@@ -755,6 +755,9 @@ static BOOL MFLauncherForegroundIsLandscape(
     });
 }
 
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+
 - (UIButton *)applicationButtonForBundleIdentifier:(NSString *)bundleIdentifier
                                                size:(CGFloat)size {
     UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -840,6 +843,8 @@ static BOOL MFLauncherForegroundIsLandscape(
     button.accessibilityIdentifier = MFLauncherMoreItemIdentifier;
     return button;
 }
+
+#pragma clang diagnostic pop
 
 - (void)start {
     if (self.window != nil) {

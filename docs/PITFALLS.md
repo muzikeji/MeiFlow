@@ -162,6 +162,13 @@
 - **层级规则**：全屏 App 与 FloatingDock 是不同层级；产品合同要求小窗与可见 fan/More 同属 Dock 之上的 MeiFlow 窄层级带。内部使用小偏移保持 fan 控件高于 shell，不把“同一层级”实现成完全相同且依赖插入顺序的数值。CoverSheet、Control Center、LockScreen 和真正 AppSwitcher 继续走独立遮挡合同。
 - **状态**：根因和方案已闭合，`0.8.8-37` 源码/离线护栏已完成，等待目标设备验收；没有修改 Scene、owner、SurfaceLease、host 或 key-window 所有权。
 
+### 3.15 锁屏 BOOL 读取失败不等于“明确未锁定”
+
+- **直接证据**：源码复核发现旧通知入口在 `isLocked` selector 缺失、签名不符或调用异常时返回 `NO`，随后把它当作 unlocked 继续尝试消费 banner transition；这与其他 owner/ABI 路径的 fail-closed 约束不一致。
+- **坑**：用一个 BOOL 同时表示 locked/unlocked/unresolved，把“读不到”静默折叠成业务允许。
+- **规则**：系统安全/所有权类读取使用三态；通知下拉只有明确 `unlocked` 才进入 SmallWindow admission，`unresolved` 和 `locked` 都完整回系统原实现。日志只记录 reason/contract，不记录通知内容。
+- **状态**：59 源码已加入 `unresolved/unlocked/locked` 和 source guard；目标设备 locked/unlocked 负路径仍纳入同包验收矩阵。
+
 ## 4. Barrage
 
 ### 4.1 Darwin notification 不是消息队列
@@ -377,6 +384,13 @@
 - **规则**：exact stable identity 必须先在 Adapter 内合并 replacement object，再分配/复用 session key。StableIdentityProbe 读取的原值不得离开 probe；完整 inventory 的 internalUsername/nickname 只允许经 authenticated rebind 进入 SpringBoard 受保护 store，不得进入 UI 或日志，微信号不采集。全量 rebind 与增量 observation 必须共享稳定映射。Coordinator 仍需在“固定、常用、原生顺序”所有角色上用一个 seen 集合全局去重，避免晋升项在尾部二次出现。
 - **状态**：35 根因已闭合；36 在两个微信 generation、24 次 activation 中验证 `created=0/recordCount=259`、settled/ACK 全成功，并由用户确认唯一头像、固定彩虹圈、排序及重开持久性。该坑已关闭，禁止退回对象实例分配 key 或分角色局部去重。
 
+### 5.21 单测通过不代表生产正在调用被测策略
+
+- **直接证据**：59 前 `MFQuickReplyDockProjectionPolicy` 有完整 pin/frequent/activity 单测，但 `MFQuickReplyProjectLinearDockKeys` 没有生产调用者；SpringBoard `MFQuickSessionDockCoordinator` 自己维护另一套 blacklist/pin/frequent/native-order comparator。
+- **坑**：看到策略文件和测试均为绿色，就把生产排序当作已由该测试覆盖。两套实现当前相近，不代表后续不会漂移。
+- **规则**：生产 Coordinator 只负责把已验证 transport item 交给纯策略并渲染；排序/过滤/去重只能在 `MFQuickReplyProjectTransportDockItems` 中实现。源码守卫禁止 Coordinator 再出现 `sortedArrayUsingComparator:`。
+- **状态**：59 已接线生产纯策略并新增 transport-item 排序单测；待同包真机确认 51 的既有视觉顺序保持。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物
@@ -400,6 +414,13 @@
 - **坑**：把第三方反汇编或 GitHub 代码当作当前 iOS 的通用可调用合同。
 - **规则**：外部资料只能形成候选假设；必须用当前设备 ABI、日志和最小复现交叉核对；生产 provider 不依赖 TrollOpen 或未经确认的第三方 runtime。
 - **状态**：运行依赖已移除；跨 iOS 版本 owner 合同待真机。
+
+### 6.4 Deployment target 不是私有 ABI 运行支持声明
+
+- **直接证据**：旧工程声明 `TARGET=...:14.0`、`firmware >=14.0`，但生产只有 `MFSceneSessionProviderIOS17`，没有 iOS 14/15/16 Provider、版本分派或相应设备证据。把 target 提升到 17.1 后，编译器还立即暴露三个 iOS 15 deprecation-as-error，证明构建上下文本身会改变可见诊断。
+- **坑**：能以较低 deployment target 编译或安装，就宣称系统版本受支持；或者在没有目标 ABI 证据时临时拼兼容 Provider。
+- **规则**：当前正式基线固定为 iOS 17.1.1（21B91），包依赖和 `%ctor` 双门 fail-closed。恢复其他系统支持必须有独立 Provider/ABI、负路径和真机矩阵。旧 UIButton inset 语义本轮只做最窄 warning suppression，不借机重写视觉行为。
+- **状态**：59 本地运行门单测与 RootHide arm64e final 构建通过；非 17.1.1 真机负路径不作为安装测试范围。
 
 ## 7. 不得恢复的方向
 

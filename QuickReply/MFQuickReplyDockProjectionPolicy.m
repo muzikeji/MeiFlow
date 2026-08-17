@@ -223,3 +223,95 @@ NSArray<MFQuickReplySessionKey *> *MFQuickReplyProjectLinearDockKeys(
     }
     return [keys copy];
 }
+
+NSArray<NSDictionary<NSString *, id> *> *
+MFQuickReplyProjectTransportDockItems(
+    NSArray<NSDictionary<NSString *, id> *> *items,
+    NSString *pinnedOpaqueHandle,
+    NSSet<NSString *> *blacklistedOpaqueHandles,
+    BOOL frequentSessionsEnabled
+) {
+    NSArray<NSDictionary<NSString *, id> *> *input =
+        [items isKindOfClass:NSArray.class] ? items : @[];
+    NSSet<NSString *> *blacklist =
+        [blacklistedOpaqueHandles isKindOfClass:NSSet.class] ?
+            blacklistedOpaqueHandles : [NSSet set];
+    NSMutableArray<NSDictionary<NSString *, id> *> *nativeOrder =
+        [NSMutableArray arrayWithCapacity:input.count];
+    NSMutableSet<NSString *> *acceptedHandles = [NSMutableSet set];
+    NSDictionary<NSString *, id> *pinnedItem = nil;
+    for (id candidate in input) {
+        NSDictionary<NSString *, id> *item =
+            [candidate isKindOfClass:NSDictionary.class] ? candidate : nil;
+        NSString *handle = [item[@"opaqueHandle"]
+            isKindOfClass:NSString.class] ? item[@"opaqueHandle"] : @"";
+        if (handle.length == 0 || [blacklist containsObject:handle] ||
+            [acceptedHandles containsObject:handle]) {
+            continue;
+        }
+        [acceptedHandles addObject:handle];
+        [nativeOrder addObject:item];
+        if ([handle isEqualToString:pinnedOpaqueHandle]) {
+            pinnedItem = item;
+        }
+    }
+
+    NSArray<NSDictionary<NSString *, id> *> *frequent =
+        [nativeOrder sortedArrayUsingComparator:^NSComparisonResult(
+            NSDictionary<NSString *, id> *left,
+            NSDictionary<NSString *, id> *right
+        ) {
+            uint64_t leftCount =
+                [left[@"activationCount"] unsignedLongLongValue];
+            uint64_t rightCount =
+                [right[@"activationCount"] unsignedLongLongValue];
+            if (leftCount > rightCount) {
+                return NSOrderedAscending;
+            }
+            if (leftCount < rightCount) {
+                return NSOrderedDescending;
+            }
+            uint64_t leftFirst =
+                [left[@"firstObservedSequence"] unsignedLongLongValue];
+            uint64_t rightFirst =
+                [right[@"firstObservedSequence"] unsignedLongLongValue];
+            if (leftFirst < rightFirst) {
+                return NSOrderedAscending;
+            }
+            if (leftFirst > rightFirst) {
+                return NSOrderedDescending;
+            }
+            return [left[@"opaqueHandle"] compare:right[@"opaqueHandle"]];
+        }];
+    NSMutableArray<NSDictionary<NSString *, id> *> *result =
+        [NSMutableArray arrayWithCapacity:nativeOrder.count];
+    NSMutableSet<NSString *> *emittedHandles = [NSMutableSet set];
+    if (pinnedItem != nil) {
+        [result addObject:pinnedItem];
+        [emittedHandles addObject:pinnedOpaqueHandle];
+    }
+    if (frequentSessionsEnabled) {
+        NSUInteger frequentCount = 0;
+        for (NSDictionary<NSString *, id> *item in frequent) {
+            NSString *handle = item[@"opaqueHandle"];
+            if ([emittedHandles containsObject:handle]) {
+                continue;
+            }
+            [result addObject:item];
+            [emittedHandles addObject:handle];
+            frequentCount += 1;
+            if (frequentCount == MFQuickReplyDockFrequentSlotCount) {
+                break;
+            }
+        }
+    }
+    for (NSDictionary<NSString *, id> *item in nativeOrder) {
+        NSString *handle = item[@"opaqueHandle"];
+        if ([emittedHandles containsObject:handle]) {
+            continue;
+        }
+        [result addObject:item];
+        [emittedHandles addObject:handle];
+    }
+    return [result copy];
+}

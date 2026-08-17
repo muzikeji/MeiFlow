@@ -1,6 +1,7 @@
 #import "MFQuickSessionDockCoordinator.h"
 
 #import "MFQuickReplyDockPreferences.h"
+#import "MFQuickReplyDockProjectionPolicy.h"
 #import "MFQuickReplyTransport.h"
 #import "MFQuickSessionDockView.h"
 #import "SmallWindow/MFFlymeWindowShellPresenter.h"
@@ -319,74 +320,12 @@ static void MFQuickSessionDockPreferencesDidChange(
 }
 
 - (NSArray<NSDictionary<NSString *, id> *> *)projectedItems {
-    NSArray<NSDictionary<NSString *, id> *> *base = self.rawItems ?: @[];
-    NSDictionary<NSString *, id> *pinned = nil;
-    NSMutableArray<NSDictionary<NSString *, id> *> *remaining =
-        [NSMutableArray arrayWithCapacity:base.count];
-    for (NSDictionary<NSString *, id> *item in base) {
-        if ([self.blacklistedHandles containsObject:item[@"opaqueHandle"]]) {
-            continue;
-        }
-        if ([item[@"opaqueHandle"] isEqualToString:self.pinnedHandle]) {
-            pinned = item;
-        } else {
-            [remaining addObject:item];
-        }
-    }
-    NSArray<NSDictionary<NSString *, id> *> *frequent =
-        [remaining sortedArrayUsingComparator:^NSComparisonResult(
-            NSDictionary<NSString *, id> *left,
-            NSDictionary<NSString *, id> *right
-        ) {
-            uint64_t leftCount =
-                [left[@"activationCount"] unsignedLongLongValue];
-            uint64_t rightCount =
-                [right[@"activationCount"] unsignedLongLongValue];
-            if (leftCount > rightCount) {
-                return NSOrderedAscending;
-            }
-            if (leftCount < rightCount) {
-                return NSOrderedDescending;
-            }
-            uint64_t leftFirst =
-                [left[@"firstObservedSequence"] unsignedLongLongValue];
-            uint64_t rightFirst =
-                [right[@"firstObservedSequence"] unsignedLongLongValue];
-            if (leftFirst < rightFirst) {
-                return NSOrderedAscending;
-            }
-            if (leftFirst > rightFirst) {
-                return NSOrderedDescending;
-            }
-            return [left[@"opaqueHandle"] compare:right[@"opaqueHandle"]];
-        }];
-    NSMutableArray<NSDictionary<NSString *, id> *> *result =
-        [NSMutableArray arrayWithCapacity:base.count];
-    NSMutableSet<NSString *> *seen = [NSMutableSet set];
-    if (pinned != nil) {
-        [result addObject:pinned];
-        [seen addObject:self.pinnedHandle];
-    }
-    NSUInteger frequentAdded = 0;
-    if (self.frequentSessionsEnabled) {
-        for (NSDictionary<NSString *, id> *item in frequent) {
-            if (frequentAdded == 2) {
-                break;
-            }
-            [result addObject:item];
-            [seen addObject:item[@"opaqueHandle"]];
-            frequentAdded += 1;
-        }
-    }
-    for (NSDictionary<NSString *, id> *item in base) {
-        if ([seen containsObject:item[@"opaqueHandle"]] ||
-            [self.blacklistedHandles containsObject:item[@"opaqueHandle"]]) {
-            continue;
-        }
-        [seen addObject:item[@"opaqueHandle"]];
-        [result addObject:item];
-    }
-    return [result copy];
+    return MFQuickReplyProjectTransportDockItems(
+        self.rawItems ?: @[],
+        self.pinnedHandle,
+        self.blacklistedHandles ?: [NSSet set],
+        self.frequentSessionsEnabled
+    );
 }
 
 - (void)publishPresentationAnimated:(BOOL)animated {

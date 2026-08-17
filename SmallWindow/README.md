@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前发行版：**0.8.8 / build 808 / schema 68（44 键盘主链真机通过，47 生命周期失败，48 待实机）**。产品动作和当前
+当前发行版：**0.8.8 / build 808 / schema 68 / iOS 17.1.1 精确运行基线**（44 键盘主链真机通过，47 生命周期失败，48 待实机）。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 失败方向见 [`PITFALLS.md`](../docs/PITFALLS.md)。
@@ -25,6 +25,7 @@ EdgeHidden 点击或向内拖只恢复 Mini。
   -> MFSmallWindowLauncherController
   -> MFSmallWindowAppCatalog
   -> MFSmallWindowService（根路由/角色事务）
+  -> MFSmallWindowServiceSupport（无实例状态名称、lease 与诊断支持）
   -> MFSmallWindowSessionRegistry（Interactive + Mounted）
   -> per-bundle MFSmallWindowSessionContext / worker
   -> MFSmallWindowOpenTransaction
@@ -39,6 +40,8 @@ EdgeHidden 点击或向内拖只恢复 Mini。
 职责：
 
 - `MFSmallWindowService` 串行执行跨 bundle 的选中、替换、交换和 Workspace owner 交接；
+- `MFSmallWindowServiceSupport` 承接无实例状态的名称映射、锁屏恢复判定、owner/lease
+  快照和诊断压缩；不得持有 Router/Worker/Scene/Presenter 可变状态；
 - `MFSmallWindowSessionRegistry` 每 bundle 唯一，只保存一个 Interactive 与一个 Mounted；
 - `MFFlymeWindowShellPresenter` 管理可见几何和输入屏蔽，不证明 Scene owner 成功；
 - `MFSmallWindowCoordinator` 只接受合法 presentation 转换；
@@ -134,8 +137,10 @@ Home-indicator 中间带斜向上滑，明确进入左/右顶部目标区后，
   按 A–Z/# 分组，Function 页当前提供需真机烟测的微信“扫一扫”；设置页仍保留三 App
   兼容开关；
 - 通知横幅下拉由 `SBNotificationBannerDestination` 系统 stage transition 入口处理：只在
-  对应 `sectionIdentifier` 能解析为已安装 App 且 SmallWindow 根路由同步准入后，打开
+  锁屏状态明确解析为 `unlocked`、对应 `sectionIdentifier` 能解析为已安装 App 且
+  SmallWindow 根路由同步准入后，打开
   该 App Lightweight 并消费系统 transition；不执行 notification action、不传正文。
+  `isLocked` ABI 缺失、签名不符或调用异常均为 `unresolved`，完整回原系统行为；
   微信会在通知对象值图中以候选字符串 exact lookup SpringBoard QuickReply Store；仅
   唯一命中才携带稳定 `opaqueHandle`，并在 Lightweight owner/Registry/SurfaceLease
   稳定提交且 current-generation rebind 完成后请求切到对应会话。失败保持普通微信

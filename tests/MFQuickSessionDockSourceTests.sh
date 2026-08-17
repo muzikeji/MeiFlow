@@ -311,9 +311,10 @@ contains "$MF_COORDINATOR" \
     'hasUnread:[value[@"hasUnread"] boolValue]' \
     "the coordinator must project unread state into immutable Dock items"
 
-# Runtime ordering is owned by the SpringBoard coordinator: blacklist first,
-# optional persisted pin, optional two frequent sessions, then native order.
-# Turning frequent off never clears its monotonic Store counter.
+# Runtime ordering is owned by the pure production policy and consumed by the
+# SpringBoard coordinator: blacklist first, optional persisted pin, optional two
+# frequent sessions, then native order. Turning frequent off never clears its
+# monotonic Store counter.
 contains "$MF_DOCK_PREFERENCES" 'QuickReplyPinnedOpaqueHandle' \
     "the single pin must persist across SpringBoard and client generations"
 contains "$MF_COORDINATOR" 'MFQuickReplyDockLoadPinnedHandle' \
@@ -324,12 +325,12 @@ contains "$MF_DOCK_PREFERENCES" 'QuickReplyFrequentSessionsEnabled' \
     "the frequent projection switch must have one shared preference key"
 contains "$MF_DOCK_PREFERENCES" 'QuickReplyDockBlacklistedOpaqueHandles' \
     "the blacklist must persist opaque handles only"
-assert_sequence_five "$MF_COORDINATOR" \
-    '[self.blacklistedHandles containsObject:item[@"opaqueHandle"]]' \
-    'if (pinned != nil) {' \
-    'if (self.frequentSessionsEnabled) {' \
-    'if (frequentAdded == 2) {' \
-    'for (NSDictionary<NSString *, id> *item in base) {' \
+assert_sequence_five "$MF_PROJECTION_SOURCE" \
+    '[blacklist containsObject:handle]' \
+    'if (pinnedItem != nil) {' \
+    'if (frequentSessionsEnabled) {' \
+    'frequentCount == MFQuickReplyDockFrequentSlotCount' \
+    'for (NSDictionary<NSString *, id> *item in nativeOrder) {' \
     "blacklist, pin, optional frequent and native tail must stay in priority order"
 
 # A direction-locked downward avatar pan owns the blacklist intent. Horizontal
@@ -455,6 +456,12 @@ assert_sequence_five "$MF_PRESENTER_SOURCE" \
 # every tie falls back to first-observed sequence then the full value key.
 contains "$MF_PROJECTION_HEADER" 'MFQuickReplyProjectLinearDockKeys(' \
     "projection must expose one linear key list"
+contains "$MF_PROJECTION_HEADER" 'MFQuickReplyProjectTransportDockItems(' \
+    "production transport projection must be a pure tested policy"
+contains "$MF_COORDINATOR" 'MFQuickReplyProjectTransportDockItems(' \
+    "SpringBoard Coordinator must call the production projection policy"
+excludes "$MF_COORDINATOR" 'sortedArrayUsingComparator:' \
+    "SpringBoard Coordinator must not duplicate production ranking"
 for forbidden in pageIndex currentPage UIPageControl numberOfPages
 do
     excludes "$MF_PROJECTION_HEADER" "$forbidden" \

@@ -150,6 +150,11 @@ fi
 
 for required in \
     'NotificationDownSwipeEnabledV2", YES' \
+    'MFNotificationLockStateResolutionUnresolved' \
+    'MFNotificationSpringBoardLockState()' \
+    'lockState != MFNotificationLockStateResolutionUnlocked' \
+    'reason=lock-state-unresolved' \
+    'failClosed=1' \
     'openNotificationBundleIdentifierIfAdmissible:sectionIdentifier' \
     'conversationIdentifier:conversationIdentifier' \
     'systemActionExecuted=0' \
@@ -163,6 +168,14 @@ for required in \
         exit 1
     fi
 done
+
+MF_LOCK_STATE_REGION=$(sed -n \
+    '/MFNotificationSpringBoardLockState(void)/,/^}/p' "$MF_NOTIFICATION")
+if printf '%s\n' "$MF_LOCK_STATE_REGION" |
+        grep -Eq 'return (NO|MFNotificationLockStateResolutionUnlocked);'; then
+    echo "unknown or exceptional lock state must not fail open" >&2
+    exit 1
+fi
 
 if grep -Fq 'enqueueActivationForOpaqueSessionHandle' "$MF_NOTIFICATION"; then
     echo "notification hook must not activate WeChat before stable owner commit" >&2

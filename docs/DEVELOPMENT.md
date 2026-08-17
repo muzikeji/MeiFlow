@@ -32,6 +32,32 @@
 
 ## 2. 当前待开发项
 
+### D0.S `0.8.8-59` 架构收敛与同包回归
+
+- **状态**：源码与完整离线矩阵通过，RootHide arm64e final 中间构建通过；待从最终干净代码提交生成唯一 `0.8.8-59` 候选、验包、上传，并由用户在手机终端安装/`sbreload` 后执行同包真机矩阵。当前设备只读前检已确认 iPhone16,1、iOS 17.1.1（21B91）、已安装 `0.8.8-58`、微信 `8.0.75/8.0.75.33`、MeiFlow dylib 与 libSandy 存在。
+- **冻结基线**：用户原 68 个工作树改动已在 `codex/meiflow-stabilization-08859` 分支提交为 `b669c85e5808e9dddf6105cf66b3fc763253f3d4`；后续 59 代码与文档不再依赖未提交的隐含状态。
+- **正式兼容范围**：产品选择 iOS 17.1.1 精确基线，不临时实现无设备 ABI 证据的 iOS 14–16 Provider。主/prefs deployment target 改为 17.1，control 使用 `firmware >=17.1.1 && <<17.1.2`，`MFRuntimeSupport` 在 `%ctor` 最前拒绝其他系统版本。该门的离线单测覆盖 17.1.0、17.1.2、16.x、18.x 负例。
+- **通知锁屏边界**：`MFNotificationSmallWindowController` 将锁屏解析改为 `unresolved/unlocked/locked` 三态；只有明确 unlocked 才允许同步 admission。selector/签名缺失或异常均不消费系统 transition，并记录不含通知内容的 `lock-state-unresolved/failClosed=1`。
+- **Dock 唯一策略**：生产 `MFQuickSessionDockCoordinator` 删除自身 comparator/排序循环，直接调用已加入单元测试的 `MFQuickReplyProjectTransportDockItems`；合同保持黑名单 → 固定 → 可选两个常用 → 原生顺序尾部 → 全局去重，selected/unread 不参与排序。
+- **Service 第一阶段拆分**：新增 `MFSmallWindowServiceSupport`，迁移 17 个无实例状态的名称映射、锁屏恢复 readiness、object/process token、owner/underlay/SurfaceLease 快照和诊断压缩；Service 从 8712 行降至 8315 行。Support 不持有 Router/Worker/Scene/Presenter/Transaction 状态，本轮不改变 owner、路由或 UI commit 顺序。
+- **离线证据**：`./tests/run.sh` 全部通过；新增 `MFRuntimeSupportTests` 和生产 transport Dock projection 用例；SmallWindow、QuickReply、通知/键盘源码守卫均通过；`git diff --check` 通过。将 deployment target 提升到 17.1 后，Launcher 三个旧 inset API 触发 deprecation-as-error；为保持现有视觉语义，只在三个已知调用的最窄方法区间抑制该诊断，没有切换 `UIButtonConfiguration`。
+- **同包真机矩阵**：所有项目必须使用最终唯一 `0.8.8-59`，每项记录动作时间和结果，不允许混用历史包：
+
+  | 序号 | 验收项 | 最小成功证据 |
+  | --- | --- | --- |
+  | 1 | SpringBoard 启动与运行门 | dpkg 版本、包内/设备 dylib UUID 一致；17.1.1 未出现 `process-skipped`；SpringBoard 无 watchdog/Safe Mode |
+  | 2 | 双小窗与角色交换 | A Interactive + B Mounted；A/B 交换后 Coordinator/Presenter/Registry/SurfaceLease 同 generation 稳定 |
+  | 3 | 全屏 handoff | floating → WorkspaceFull → exact-existing floating；同 Scene/handle/process，无第二 Scene |
+  | 4 | AppSwitcher | semantic active + exact application-key 时 shell/Launcher/键盘隐藏，退出后恢复；普通 App transition 不误隐藏 |
+  | 5 | 锁屏 | 锁定时通知下拉不被 MeiFlow 消费；解锁后 existing-Scene owner resume 成功，已知约 200ms 过渡不扩大 |
+  | 6 | 键盘 | 正式 frame 准入/rebase、收起恢复、截屏收回后有界重获取，无透明键盘、输入阻断或 watchdog |
+  | 7 | 微信重启/rebind | 杀微信后完整 inventory mapping/rebound，Dock 只在 current generation 完整后出现并可点 |
+  | 8 | Dock 排序/切换 | 黑名单、固定、两个常用、原生尾部和去重保持；点击成功 ACK 后才更新 selected |
+  | 9 | 通知精确会话 | unlocked 时唯一身份通知进入对应微信 Lightweight/聊天；`systemActionExecuted=0`；负路径保持普通系统/普通小窗行为 |
+  | 10 | Barrage | 前台横屏目标 App 正常显示；前台切换/失活不复活旧事件 |
+
+- **安装边界**：Mac 只负责上传和安装前/后的只读核对。长期约束要求用户在手机终端执行 `sudo dpkg -i /var/mobile/meiflow-0.8.8-59.deb && sudo sbreload`；在该动作完成前，59 只能标记为“待实机”，不得写入 `PROJECT.md` 的已验证功能。
+
 ### D0.N 通知下拉小窗与屏幕级键盘
 
 - **状态**：39 通知下拉通过；40 排除 state/Scene/frame；41 证明 UIKit 逻辑几何已全屏；42 的同步 Presenter 重挂载已被真机否定；43 安全回退完成；44 独立键盘承载经用户真机确认可以下沉显示；45/46 依次暴露默认尺寸、角区基准和二次缩放；47 的单次缩放/顶部输入进入真机后暴露临时 frame 与截屏收回生命周期；48 已完成对应窄修复，待实机。

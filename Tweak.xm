@@ -5,6 +5,7 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
+#import "MFRuntimeSupport.h"
 #import "Barrage/MFAppRegistry.h"
 #import "Barrage/MFBridgeTransport.h"
 #import "Barrage/MFForegroundBarrageClient.h"
@@ -419,6 +420,18 @@ static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
 
 %ctor {
     @autoreleasepool {
+        if (!MFMeiFlowCurrentOperatingSystemIsSupported()) {
+            NSOperatingSystemVersion version =
+                NSProcessInfo.processInfo.operatingSystemVersion;
+            NSLog(@"[MeiFlow] runtime-support event=process-skipped process=%@ bundle=%@ actual=%ld.%ld.%ld required=%@ failClosed=1",
+                  NSProcessInfo.processInfo.processName,
+                  NSBundle.mainBundle.bundleIdentifier ?: @"",
+                  (long)version.majorVersion,
+                  (long)version.minorVersion,
+                  (long)version.patchVersion,
+                  MFMeiFlowSupportedOperatingSystemVersion);
+            return;
+        }
         NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier;
         if (![bundleIdentifier isEqualToString:@"com.apple.springboard"]) {
             if (MFShouldStartForegroundClient(bundleIdentifier)) {

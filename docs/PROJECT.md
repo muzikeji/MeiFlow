@@ -4,13 +4,13 @@
 源码版本：`0.8.8` / runtime build `808` / report schema `68`
 `0.8.8-44` 已由用户确认独立键盘可下沉显示；45–47 的几何、临时 frame 和系统收回问题由 48 的正式 frame/rebase/重获取边界收窄，仍保留键盘专项真机状态。`0.8.8-42` 已被透明键盘、输入阻断及两次 SpringBoard watchdog 否定。`0.8.8-50` 已由用户确认微信通知下拉直接进入对应会话小窗；`0.8.8-51` 的固定/常用/黑名单与原排序由用户确认无问题。52 的未读实参崩溃由 53 改为已校验内部 username；54 的 Dock 空态由 55 的 CFBoolean 装箱修复；56 的 handle-only delta 由 57 锁定微信事件 ABI，58 改为 MMNewSessionMgr 事件驱动并统一蓝/绿 `2pt`，用户按 A→B 流程确认功能无问题。已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`、B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`
 当前开发入口：固定全屏缩 Mini 保持无设置开关；旧微信容器 store/test 已退出生产。39 的所有通知横幅下拉到对应 App Lightweight 已通过；50 在微信上额外完成通知对应会话的精确路由，仍不执行 notification action。40/41 证明下沉键盘 state/Scene/frame 与 UIKit 逻辑几何链正常；42 的同步重挂载已否定；44 的独立非 key carrier 已确认可下沉。48 保留裁剪 viewport、独立单次缩放、App 内容底边角锚点和本地上/下各 `20pt` 的真实独占交互面，只新增正式 frame 准入/动态 rebase 与系统收回后的有界异步重获取。QQ、抖音通知精确会话与头像 Dock 仍是后续边界。B-007 约 `200ms` 解锁过渡闪烁为用户当前接受的已知残余
-最低目标：iOS 14.0、arm64e、Theos/RootHide 注入
+正式运行基线：iPhone16,1 / iOS 17.1.1（21B91）、arm64e、Theos/RootHide 注入；部署目标为 iOS 17.1，包依赖与 `%ctor` 精确门共同拒绝其他系统版本
 
 > 本文是当前源码的事实基线。结论优先来自可执行入口、调用链、状态机、配置和持久化实现；注释、README 与历史实验只作为辅助。本文中的“已接线”不等于“真机 E2E 已通过”。只有确定性功能完成实机复现、日志/报告/录屏（按需）对时后，才把结果从 `docs/DEVELOPMENT.md` 移入本文。
 
 ## 1. 产品边界与构建形态
 
-MeiFlow 不是独立 App、Web 前端、后端或网络服务，而是注入 SpringBoard、UIKit 普通 App 和精确微信进程的 Theos tweak。`MeiFlow.plist:1-8` 只声明 `com.apple.springboard` 与 `com.apple.UIKit` 注入；`Makefile:1-20` 将 Barrage、QuickReply、SmallWindow 和 PreferenceLoader 资源编译/打包到同一产品中。
+MeiFlow 不是独立 App、Web 前端、后端或网络服务，而是注入 SpringBoard、UIKit 普通 App 和精确微信进程的 Theos tweak。`MeiFlow.plist:1-8` 只声明 `com.apple.springboard` 与 `com.apple.UIKit` 注入；`Makefile:1-20` 将 Barrage、QuickReply、SmallWindow 和 PreferenceLoader 资源编译/打包到同一产品中。`MFRuntimeSupport` 在任何 hook、transport 或 service 启动前精确要求 iOS 17.1.1；不匹配的注入进程记录 `runtime-support/process-skipped` 后直接返回。
 
 真实进程入口在 `Tweak.xm:%ctor`（约 `185-215`）：
 
@@ -81,6 +81,8 @@ BBServer publishBulletin:destinations:（Tweak.xm:109-170）
 - `MFSmallWindowSessionRegistry` 的硬约束：最多一个 `Interactive`、最多一个 `Mounted`（`Mini`/`EdgeHidden`）；`WorkspaceFull` 是正交的系统 owner 状态，不是第三个 floating role；
 - 多请求 transition 队列最多 8 个；拒绝、身份不一致、owner/surface 不完整均 fail-closed。
 
+第一阶段行为保持拆分已将无实例状态的 state/presentation 名称映射、锁屏恢复 readiness 判定、process/object token、owner/underlay/SurfaceLease 快照和诊断压缩迁移到 `MFSmallWindowServiceSupport`。该模块不持有 Router、Worker、Scene、Presenter 或事务状态；业务顺序、回调和 commit 仍由原 Service 控制。
+
 路由选择（`MFSmallWindowService.m:3133-3473`）先生成 selection plan，再做 victim 关闭、interactive demote、role exchange 或新 worker admission。异步 completion 必须校验 bundle、record、operationGeneration；迟到回调直接丢弃。
 
 ### 3.2 Scene、surface 和 presentation
@@ -110,9 +112,9 @@ prepare session
 
 当前源码把持久小窗与可见 Launcher 控件放在同一个 Dock 之上的窄层级带：目标设备已观测全屏 App level `1`、FloatingDock level `25`；shell base 为 `25.01`，startup 为 `25.02`，Mounted/Edge 为 `25.03`，fan/More/orb 为 `25.05` 或运行时 `dock+0.01` 的更高者。数值不完全相同是为了让 fan/More 控件不被小窗自身遮挡；这些窗口仍不抢 key。真正 AppSwitcher 不是靠继续升高 level 处理，而是必须同时满足 semantic authority active 与精确 switcher application-key 证据后，统一关闭 Launcher/Shell 的 alpha 和输入。该 `0.8.8-37` 源码合同尚待目标设备验收。
 
-`MFFlymeWindowShellPresenter` 内的 `MFQuickSessionDock` 只在 host revealed、非 Mini/EdgeHidden、非 transition/switcher 时显示。Dock 五槽、3 秒长按固定、头像下滑确认拉黑和横向滚动均为 UI 行为；`MFQuickSessionDockCoordinator` 不再从持久 Store 投影头像：新 generation、空/不完整/部分解码快照直接显示空 Dock，只有当前微信进程的非空完整快照才显示并允许交互。点击只发送 opaque handle activation，4 秒 TTL 内收到精确 ACK success 才更新 selected。当前源码的单一线性顺序是：先过滤黑名单，可选的一个持久固定会话、排除固定后的两个最高 activationCount 常用会话、再按微信本轮完整主列表原生顺序补齐；同一 opaque handle 通过一个 `seen` 集合全局只出现一次。固定会话始终且只使用彩虹圈，selected 或 unread 都不改变它；未固定未读头像显示与蓝圈同宽的 `2pt` 绿圈，未读状态不参与排序。后台 bulletin 唯一身份命中仍即时更新；58 使用两个 contract-gated MMNewSessionMgr hook 触发 180ms debounce getter scan，删除 1 秒轮询并覆盖“会话 A 中 B 来消息”，用户已按指定流程确认无问题。排序、固定、黑名单与全局去重均保持原合同。
+`MFFlymeWindowShellPresenter` 内的 `MFQuickSessionDock` 只在 host revealed、非 Mini/EdgeHidden、非 transition/switcher 时显示。Dock 五槽、3 秒长按固定、头像下滑确认拉黑和横向滚动均为 UI 行为；`MFQuickSessionDockCoordinator` 不再从持久 Store 投影头像：新 generation、空/不完整/部分解码快照直接显示空 Dock，只有当前微信进程的非空完整快照才显示并允许交互。点击只发送 opaque handle activation，4 秒 TTL 内收到精确 ACK success 才更新 selected。生产 Coordinator 直接调用纯函数 `MFQuickReplyProjectTransportDockItems`；单一线性顺序仍为：先过滤黑名单，可选的一个持久固定会话、排除固定后的两个最高 activationCount 常用会话、再按微信本轮完整主列表原生顺序补齐；同一 opaque handle 通过一个 `seen` 集合全局只出现一次。Coordinator 不再保留第二套 comparator/排序循环。固定会话始终且只使用彩虹圈，selected 或 unread 都不改变它；未固定未读头像显示与蓝圈同宽的 `2pt` 绿圈，未读状态不参与排序。后台 bulletin 唯一身份命中仍即时更新；58 使用两个 contract-gated MMNewSessionMgr hook 触发 180ms debounce getter scan，删除 1 秒轮询并覆盖“会话 A 中 B 来消息”，用户已按指定流程确认无问题。排序、固定、黑名单与全局去重均保持原合同。
 
-通知下拉不再向 `NCNotificationViewController` 附加自定义 recognizer。`SBNotificationBannerDestination` 的系统 stage transition hook 从 request presenter 有界解析 `sectionIdentifier`；仅当它对应已安装 App、设备未锁定、开关开启且根路由能同步准入时，路由对应 bundle 的 Lightweight 并以 `completion(NO)` 消费系统 transition，其他情况完整调用原实现。任何 App 都不执行 notification action、不传正文。微信额外在有限深度/节点/容器规模的通知对象值图中，以候选字符串 exact lookup SpringBoard QuickReply Store；唯一命中才转换为稳定 `opaqueHandle`。路由只在 Lightweight owner、Registry、SurfaceLease 稳定提交且 current-generation rebind 完成后发起；零命中、歧义、超时或负 ACK 都保持普通微信小窗。QQ、抖音尚未接入精确会话。
+通知下拉不再向 `NCNotificationViewController` 附加自定义 recognizer。`SBNotificationBannerDestination` 的系统 stage transition hook 从 request presenter 有界解析 `sectionIdentifier`；锁屏状态采用 `unresolved/unlocked/locked` 三态，只有明确 `unlocked`、对应已安装 App、开关开启且根路由能同步准入时，才路由对应 bundle 的 Lightweight 并以 `completion(NO)` 消费系统 transition。`isLocked` selector/签名缺失或调用异常均视为 unresolved 并完整调用原实现。任何 App 都不执行 notification action、不传正文。微信额外在有限深度/节点/容器规模的通知对象值图中，以候选字符串 exact lookup SpringBoard QuickReply Store；唯一命中才转换为稳定 `opaqueHandle`。路由只在 Lightweight owner、Registry、SurfaceLease 稳定提交且 current-generation rebind 完成后发起；零命中、歧义、超时或负 ACK 都保持普通微信小窗。QQ、抖音尚未接入精确会话。
 
 “下沉键盘”默认关闭；关闭时根路由发布 inactive，UIKit hook 返回原结果，保持原有小窗内键盘。开启且稳定 Lightweight commit 后，根路由才通过 Barrage transport 的独立 keyboard state 消息发布 `bundleIdentifier + sceneIdentifier + active + generation + SpringBoard epoch`。普通第三方 UIKit 进程必须让当前 bundle 与 `UIWindowScene._scene.identifier` 同时精确匹配，才调整 `keyboardScreenReferenceSize`、`_referenceBounds` 和 `_UIRemoteKeyboards` intersection：竖屏计算屏幕级 external height，横屏返回零 intersection。41 的日志证明这些逻辑尺寸已为 393pt 屏宽。42 在 `_UIKeyboardLayerHostView.layoutSubviews` 内同步重挂载到 Presenter，造成透明内容、命中阻断和布局反馈环；43 已完整撤销。44 的 `MFKeyboardCarrierController` 改为独立事务：hook 先执行 `%orig`，只弱登记候选；下一主队列循环才创建绑定该键盘宿主自身 `UIWindowScene` 的透明非 key 窗口并移动真实宿主。state/frame identity、宿主 Scene、约束、锁屏或 Switcher 任一不满足即不挂载或恢复原层级。Presenter 不持有任何键盘状态，App shell 始终保持原位；用户已确认 44 键盘可独立下沉。48 的当前源码继续使用参考屏比例标定的裁剪 viewport 和单次 carrier 缩放：首次挂载拒绝约 37pt 的 UIKit 临时底部条，正式 frame 到达或变化时重算 reported/native frame、viewport 与 fit scale；系统收回宿主时先 teardown，再以同一 exact identity/Scene/frame 有界延迟重获取。顶边拖动和双底角缩放只修改 viewport，恢复时仍还原 host 的原父层级/bounds/center/transform。
 
@@ -167,6 +169,7 @@ PreferenceLoader 入口为 `layout/Library/PreferenceLoader/Preferences/MeiFlowP
 - 通知 bundle 同步 admission、无 system action 边界、keyboard state whitelist/epoch/generation 与 exact Scene 源码守卫；
 - QuickReply exact build allowlist、nonce/generation/revision/TTL/ACK、UI snapshot 与 authenticated rebind 的分层字段边界；
 - More 空白长按判空、Dock opaque handle 原地 reconcile、rebind 禁点门。
+- iOS 17.1.1 精确运行门、通知锁屏三态 fail-closed、生产 Dock 唯一纯策略接线和 `MFSmallWindowServiceSupport` 第一阶段无状态拆分。
 - 轻量小窗与键盘 carrier 共用交互几何：顶边本地总高 `40pt`，边线上方、下方各 `20pt`，并由蓝色交互面直接取得窗口命中；左右底角为本地 `64pt × 20pt` 竖/横双臂 L 形区，所有 authored 尺寸乘各自当前 scale。主小窗角臂以 App 内容底边为准，键盘以裁剪 viewport 为准；48 另有正式 frame 准入/rebase 和有界 ownership 重获取守卫，完整离线测试与 RootHide arm64e 构建已通过。
 
 ### 当前设备证据（iPhone16,1 / iOS 17.1.1，2026-08-13 至 2026-08-17）
@@ -190,7 +193,7 @@ PreferenceLoader 入口为 `layout/Library/PreferenceLoader/Preferences/MeiFlowP
 
 ### 当前仍未由目标设备完整覆盖的边界
 
-- iOS 17.1.1 / WeChat 8.0.75.33 之外的系统和应用版本私有 ABI；
+- iOS 17.1.1 之外的系统版本属于正式不支持范围并由运行门拒绝；微信 8.0.75.33 之外的应用版本仍由 QuickReply exact-build 门拒绝；
 - 固定会话与完整 Dock 在整机重启后的长期持久性；当前已验证的是杀微信后的新 generation；
 - 44 独立键盘下沉已由用户确认；48 的正式 frame rebase、截屏后重获取、长期反复收起/恢复、Switcher 与无 watchdog 仍需回归；
 - 主小窗/键盘 viewport 的 scale-relative 顶边移动、L 形双底角缩放、默认键盘框与白条 `10pt` 间距；

@@ -10,6 +10,8 @@ MF_MINI_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSystemMiniGestureRecogn
 MF_PRESENTER_OWNER_OBSERVER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFScenePresenterOwnerObserver.h"
 MF_PRESENTER_OWNER_OBSERVER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFScenePresenterOwnerObserver.m"
 MF_SERVICE_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
+MF_SERVICE_SUPPORT_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowServiceSupport.m"
+MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_COORDINATOR_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowCoordinator.m"
 MF_LAUNCHER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.h"
 MF_LAUNCHER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
@@ -42,6 +44,22 @@ assert_file_excludes() {
         fail "$label"
     fi
 }
+
+assert_file_contains "$MF_SERVICE_SOURCE" \
+    '#import "MFSmallWindowServiceSupport.h"' \
+    "Service must consume the extracted stateless support boundary"
+assert_file_contains "$MF_MAKEFILE" \
+    'SmallWindow/MFSmallWindowServiceSupport.m' \
+    "build must link the extracted Service support implementation"
+assert_file_contains "$MF_SERVICE_SUPPORT_SOURCE" \
+    'MFSmallWindowSurfaceLeaseSnapshot(' \
+    "Service support must own lease diagnostics"
+assert_file_contains "$MF_SERVICE_SUPPORT_SOURCE" \
+    'MFSmallWindowLockRecoveryReadinessIsAuthoritativelyLost(' \
+    "Service support must own lock-recovery readiness classification"
+assert_file_excludes "$MF_SERVICE_SOURCE" \
+    'static NSString *MFSmallWindowStateName' \
+    "Service must not retain the extracted state-name implementation"
 
 assert_file_sequence() {
     file=$1

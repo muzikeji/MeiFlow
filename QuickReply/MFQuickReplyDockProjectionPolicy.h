@@ -48,4 +48,17 @@ MFQuickReplyProjectLinearDockKeys(
     MFQuickReplySessionKey * _Nullable pinnedKey
 );
 
+// Production SpringBoard value projection. Input order is the current complete
+// native inventory order. The policy filters blacklisted handles first, emits
+// one optional pin, then up to two highest activation counts, then appends the
+// remaining native order with global handle deduplication. Selection and unread
+// state are payload-only and never affect ordering.
+FOUNDATION_EXPORT NSArray<NSDictionary<NSString *, id> *> *
+MFQuickReplyProjectTransportDockItems(
+    NSArray<NSDictionary<NSString *, id> *> *items,
+    NSString * _Nullable pinnedOpaqueHandle,
+    NSSet<NSString *> *blacklistedOpaqueHandles,
+    BOOL frequentSessionsEnabled
+);
+
 NS_ASSUME_NONNULL_END

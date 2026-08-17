@@ -6,7 +6,7 @@ Description: Flyme-inspired notification barrage and interactive real app small 
 Maintainer: 张小生
 Author: 张小生
 Section: Tweaks
-Depends: firmware (>= 14.0), mobilesubstrate, com.opa334.libsandy, preferenceloader
+Depends: firmware (>= 17.1.1), firmware (<< 17.1.2), mobilesubstrate, com.opa334.libsandy, preferenceloader
 Provides: com.xcode.notificationbridge
 Conflicts: com.xcode.notificationbridge
 Replaces: com.xcode.notificationbridge
