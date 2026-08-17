@@ -229,6 +229,21 @@ FOUNDATION_EXPORT NSString *MFSmallWindowPreferenceString(
 );
 FOUNDATION_EXPORT void MFSetSmallWindowPreferenceCGFloat(NSString *key,
                                                          CGFloat value);
+// All floating Apps share one geometry source. When the global component has
+// not been written yet, the first attached App may seed it from its legacy
+// per-bundle component so upgrades do not jump before the user's next edit.
+FOUNDATION_EXPORT NSString *MFSmallWindowGlobalGeometryPreferenceKey(
+    NSString *component
+);
+FOUNDATION_EXPORT CGFloat MFSmallWindowGlobalGeometryPreferenceCGFloat(
+    NSString *component,
+    NSString *legacyBundleIdentifier,
+    CGFloat defaultValue
+);
+FOUNDATION_EXPORT void MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
+    NSString *component,
+    CGFloat value
+);
 FOUNDATION_EXPORT UIImage * _Nullable MFMeiFlowBrandImage(void);
 FOUNDATION_EXPORT UIImage * _Nullable MFApplicationIconImage(
     NSString *bundleIdentifier

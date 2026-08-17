@@ -6,6 +6,7 @@
 #import <objc/runtime.h>
 
 #import "Barrage/MFBridgeTransport.h"
+#import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInteractionGeometry.h"
 
 static CGFloat const MFKeyboardCarrierWindowLevel = 45.0;
@@ -16,6 +17,14 @@ static NSUInteger const MFKeyboardCarrierMaximumReacquireAttempts = 3;
 static NSTimeInterval const MFKeyboardCarrierFallbackReacquireDelay = 0.35;
 static NSTimeInterval const MFKeyboardCarrierReclaimStabilityInterval = 3.0;
 static CGFloat const MFKeyboardCarrierCornerRadius = 18.0;
+static NSString * const MFKeyboardCarrierGeometryValidPreference =
+    @"KeyboardCarrierGeometry.Global.Valid";
+static NSString * const MFKeyboardCarrierCenterXRatioPreference =
+    @"KeyboardCarrierGeometry.Global.CenterXRatio";
+static NSString * const MFKeyboardCarrierCenterYRatioPreference =
+    @"KeyboardCarrierGeometry.Global.CenterYRatio";
+static NSString * const MFKeyboardCarrierScalePreference =
+    @"KeyboardCarrierGeometry.Global.Scale";
 static NSString * const MFKeyboardCarrierWindowAccessibilityIdentifier =
     @"com.xcode.meiflow.keyboard-carrier";
 static NSString * const MFKeyboardCarrierLockStateNotification =
@@ -24,6 +33,12 @@ static NSString * const MFKeyboardCarrierLockStateNotification =
 static NSString *MFKeyboardCarrierObjectToken(id object) {
     return object == nil ? @"" :
         [NSString stringWithFormat:@"%p", (__bridge void *)object];
+}
+
+static CGFloat MFKeyboardCarrierClamp(CGFloat value,
+                                      CGFloat minimum,
+                                      CGFloat maximum) {
+    return MIN(MAX(value, minimum), maximum);
 }
 
 static BOOL MFKeyboardCarrierRectApproximatelyEqual(CGRect lhs, CGRect rhs) {
@@ -152,7 +167,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     }
     UIView *hitView = [super hitTest:point withEvent:event];
     UIView *backgroundView = self.rootViewController.view;
-    if (hitView == self || hitView == backgroundView) {
+    if (hitView == nil || hitView == self || hitView == backgroundView) {
         return insideGestureChrome ? backgroundView : nil;
     }
     return hitView;
@@ -231,6 +246,9 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     *bottomLeftResizeGesture;
 @property (nonatomic, strong, nullable) UIPanGestureRecognizer
     *bottomRightResizeGesture;
+
+- (void)applyPersistedCarrierGeometryToViewport:(UIView *)viewportView;
+- (void)persistCarrierGeometry;
 
 @end
 
@@ -737,6 +755,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
             viewportView.transform =
                 [self viewportTransformForScale:self.currentScale];
             viewportView.center = [self clampedCarrierViewportCenter];
+            [self persistCarrierGeometry];
         }
         NSLog(@"[MeiFlow] keyboard-carrier stage=frame-rebased reason=%@ reportedFrame=%@ targetFrame=%@ nativeKeyboardFrame=%@ hostFitScale=%.4f userAdjusted=%d sequence=%lu",
               reason ?: @"reconcile",
@@ -754,6 +773,63 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
 
 - (CGAffineTransform)viewportTransformForScale:(CGFloat)scale {
     return CGAffineTransformMakeScale(scale, scale);
+}
+
+- (void)applyPersistedCarrierGeometryToViewport:(UIView *)viewportView {
+    MFKeyboardCarrierWindow *window = self.carrierWindow;
+    if (viewportView == nil || window == nil) {
+        return;
+    }
+    BOOL valid = MFSmallWindowPreferenceBool(
+        MFKeyboardCarrierGeometryValidPreference, NO);
+    self.currentScale = valid ? MFKeyboardCarrierClamp(
+        MFSmallWindowPreferenceCGFloat(
+            MFKeyboardCarrierScalePreference, 1.0),
+        MFKeyboardCarrierMinimumScale,
+        MFKeyboardCarrierMaximumScale) : 1.0;
+    self.carrierGeometryUserAdjusted = valid;
+    viewportView.transform = [self viewportTransformForScale:self.currentScale];
+    if (!valid) {
+        return;
+    }
+    CGRect bounds = window.bounds;
+    CGFloat xRatio = MFKeyboardCarrierClamp(MFSmallWindowPreferenceCGFloat(
+        MFKeyboardCarrierCenterXRatioPreference, 0.5), 0.0, 1.0);
+    CGFloat yRatio = MFKeyboardCarrierClamp(MFSmallWindowPreferenceCGFloat(
+        MFKeyboardCarrierCenterYRatioPreference, 0.5), 0.0, 1.0);
+    viewportView.center = CGPointMake(
+        CGRectGetMinX(bounds) + CGRectGetWidth(bounds) * xRatio,
+        CGRectGetMinY(bounds) + CGRectGetHeight(bounds) * yRatio);
+    viewportView.center = [self clampedCarrierViewportCenter];
+}
+
+- (void)persistCarrierGeometry {
+    MFKeyboardCarrierWindow *window = self.carrierWindow;
+    UIView *viewportView = self.carrierViewportView;
+    if (window == nil || viewportView == nil || CGRectIsEmpty(window.bounds)) {
+        return;
+    }
+    CGRect bounds = window.bounds;
+    CGFloat xRatio = (viewportView.center.x - CGRectGetMinX(bounds)) /
+        CGRectGetWidth(bounds);
+    CGFloat yRatio = (viewportView.center.y - CGRectGetMinY(bounds)) /
+        CGRectGetHeight(bounds);
+    MFSetSmallWindowPreferenceCGFloat(
+        MFKeyboardCarrierCenterXRatioPreference,
+        MFKeyboardCarrierClamp(xRatio, 0.0, 1.0));
+    MFSetSmallWindowPreferenceCGFloat(
+        MFKeyboardCarrierCenterYRatioPreference,
+        MFKeyboardCarrierClamp(yRatio, 0.0, 1.0));
+    MFSetSmallWindowPreferenceCGFloat(
+        MFKeyboardCarrierScalePreference,
+        MFKeyboardCarrierClamp(self.currentScale,
+                               MFKeyboardCarrierMinimumScale,
+                               MFKeyboardCarrierMaximumScale));
+    MFSetSmallWindowPreferenceCGFloat(
+        MFKeyboardCarrierGeometryValidPreference, 1.0);
+    NSLog(@"[MeiFlow] keyboard-carrier stage=geometry-persisted scope=global center=%@ scale=%.3f",
+          NSStringFromCGPoint(viewportView.center),
+          self.currentScale);
 }
 
 - (void)updateCarrierInteractionGeometry {
@@ -866,7 +942,6 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         return;
     }
     self.topInteractionView = [self newTransparentInteractionGuide];
-    self.topInteractionView.userInteractionEnabled = YES;
     self.bottomLeftResizeVerticalView =
         [self newTransparentInteractionGuide];
     self.bottomLeftResizeHorizontalView =
@@ -898,9 +973,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         ]) {
         gesture.delegate = self;
         gesture.cancelsTouchesInView = YES;
-        UIView *inputView = gesture == topDrag
-            ? self.topInteractionView : rootView;
-        [inputView addGestureRecognizer:gesture];
+        [rootView addGestureRecognizer:gesture];
     }
     self.topDragGesture = topDrag;
     self.bottomLeftResizeGesture = bottomLeftResize;
@@ -990,6 +1063,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         viewportView.center = self.dragStartCenter;
     } else if (gesture.state == UIGestureRecognizerStateEnded) {
         viewportView.center = [self clampedCarrierViewportCenter];
+        [self persistCarrierGeometry];
         NSLog(@"[MeiFlow] keyboard-carrier stage=top-drag-ended center=%@ scale=%.3f appShellMoved=0",
               NSStringFromCGPoint(viewportView.center),
               self.currentScale);
@@ -1051,6 +1125,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         viewportView.center = self.resizeStartCenter;
     } else if (gesture.state == UIGestureRecognizerStateEnded) {
         viewportView.center = [self clampedCarrierViewportCenter];
+        [self persistCarrierGeometry];
         NSLog(@"[MeiFlow] keyboard-carrier stage=corner-resize-ended side=%@ center=%@ scale=%.3f appShellMoved=0",
               fromLeft ? @"left" : @"right",
               NSStringFromCGPoint(viewportView.center),
@@ -1281,6 +1356,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     hostView.translatesAutoresizingMaskIntoConstraints = YES;
     hostView.autoresizingMask = UIViewAutoresizingNone;
     [rootController.view addSubview:viewportView];
+    [self applyPersistedCarrierGeometryToViewport:viewportView];
     [viewportView addSubview:hostView];
     [self alignMountedHostInViewport];
     window.keyboardHostView = hostView;
@@ -1289,7 +1365,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     self.hierarchyMutationInProgress = NO;
     [self scheduleSystemReclaimStabilityResetForHost:hostView];
 
-    NSLog(@"[MeiFlow] keyboard-carrier stage=mounted bundle=%@ scene=%@ generation=%llu host=%@ originalSuperview=%@ originalWindow=%@ keyboardWindowScene=%@ sceneBounds=%@ reportedFrame=%@ targetFrame=%@ sourceKeyboardFrame=%@ keyboardFrameInHost=%@ nativeKeyboardFrame=%@ sourceHostFrame=%@ discardedOriginalTransform=%@ hostFitScale=%.4f hostBounds=%@ hostCenter=%@ interactiveFrame=%@ windowLevel=%.2f appShellMoved=0 inlineLayoutMutation=0",
+    NSLog(@"[MeiFlow] keyboard-carrier stage=mounted bundle=%@ scene=%@ generation=%llu host=%@ originalSuperview=%@ originalWindow=%@ keyboardWindowScene=%@ sceneBounds=%@ reportedFrame=%@ targetFrame=%@ sourceKeyboardFrame=%@ keyboardFrameInHost=%@ nativeKeyboardFrame=%@ sourceHostFrame=%@ discardedOriginalTransform=%@ hostFitScale=%.4f hostBounds=%@ hostCenter=%@ interactiveFrame=%@ windowLevel=%.2f globalGeometryRestored=%d currentScale=%.3f appShellMoved=0 inlineLayoutMutation=0",
           self.mountedBundleIdentifier,
           self.mountedSceneIdentifier,
           self.mountedGeneration,
@@ -1309,7 +1385,9 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
           NSStringFromCGRect(hostView.bounds),
           NSStringFromCGPoint(hostView.center),
           NSStringFromCGRect(window.interactiveKeyboardFrame),
-          window.windowLevel);
+          window.windowLevel,
+          self.carrierGeometryUserAdjusted,
+          self.currentScale);
 }
 
 - (void)restoreMountedHostForReason:(NSString *)reason {
@@ -1417,6 +1495,10 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         @"interactiveFrame": NSStringFromCGRect(
             self.carrierWindow.interactiveKeyboardFrame),
         @"interactionScale": @(self.currentScale),
+        @"geometryStorageScope": @"global",
+        @"geometryPreferenceValid": @(
+            MFSmallWindowPreferenceBool(
+                MFKeyboardCarrierGeometryValidPreference, NO)),
         @"topInteractionFrame": self.topInteractionView == nil ? @"" :
             NSStringFromCGRect(self.topInteractionView.frame),
         @"bottomLeftResizeInteractionFrame":

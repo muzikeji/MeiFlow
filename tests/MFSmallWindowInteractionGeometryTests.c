@@ -358,7 +358,7 @@ int main(void) {
         MFKeyboardCarrierDefaultVisualFrame(
             screenBounds, reportedKeyboardFrame
         );
-    assertRect(keyboardTarget, 17.0, 530.0, 359.0, 231.0);
+    assertRect(keyboardTarget, 17.0, 609.0, 359.0, 231.0);
     MFSmallWindowInteractionRect nativeKeyboardFrame =
         MFKeyboardCarrierNativeKeyboardFrame(
             screenBounds,
@@ -381,7 +381,7 @@ int main(void) {
     keyboardTarget = MFKeyboardCarrierDefaultVisualFrame(
         screenBounds, reportedKeyboardFrame
     );
-    assertRect(keyboardTarget, 17.0, 561.0, 359.0, 200.0);
+    assertRect(keyboardTarget, 17.0, 609.0, 359.0, 231.0);
     keyboardTarget = MFKeyboardCarrierDefaultVisualFrame(
         screenBounds,
         (MFSmallWindowInteractionRect){0.0, 0.0, 0.0, 0.0}

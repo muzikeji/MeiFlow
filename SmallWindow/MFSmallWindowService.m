@@ -103,18 +103,6 @@ static id MFSmallWindowInstalledApplicationForBundleIdentifier(
     }
 }
 
-static NSString *MFSmallWindowGeometryPreferenceKey(
-    NSString *bundleIdentifier,
-    NSString *component
-) {
-    if (bundleIdentifier.length == 0 || component.length == 0) {
-        return @"";
-    }
-    return [NSString stringWithFormat:@"SmallWindowGeometry.%@.%@",
-                                      bundleIdentifier,
-                                      component];
-}
-
 static MFSmallWindowGeometryRect MFSmallWindowGeometryRectFromCGRect(
     CGRect rect
 ) {
@@ -135,12 +123,6 @@ static MFSmallWindowLightweightGeometry MFSmallWindowStartupGeometry(
     UIEdgeInsets safeInsets,
     CGSize nativeHostSize
 ) {
-    NSString *scaleKey = MFSmallWindowGeometryPreferenceKey(
-        bundleIdentifier, @"Scale");
-    NSString *centerXKey = MFSmallWindowGeometryPreferenceKey(
-        bundleIdentifier, @"CenterXRatio");
-    NSString *centerYKey = MFSmallWindowGeometryPreferenceKey(
-        bundleIdentifier, @"CenterYRatio");
     return MFSmallWindowCalculateLightweightGeometry(
         MFSmallWindowGeometryRectFromCGRect(sceneBounds),
         (MFSmallWindowGeometryInsets){
@@ -151,9 +133,12 @@ static MFSmallWindowLightweightGeometry MFSmallWindowStartupGeometry(
         },
         (MFSmallWindowGeometrySize){nativeHostSize.width,
                                     nativeHostSize.height},
-        MFSmallWindowPreferenceCGFloat(scaleKey, 1.0),
-        MFSmallWindowPreferenceCGFloat(centerXKey, 0.50),
-        MFSmallWindowPreferenceCGFloat(centerYKey, 0.50)
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"Scale", bundleIdentifier, 1.0),
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"CenterXRatio", bundleIdentifier, 0.50),
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"CenterYRatio", bundleIdentifier, 0.50)
     );
 }
 
@@ -184,7 +169,7 @@ static NSDictionary<NSString *, id> *MFSmallWindowStartupGeometryMetadata(
             MFSmallWindowCGRectFromGeometryRect(geometry.shellVisualFrame)),
         @"contentVisualFrame": NSStringFromCGRect(
             MFSmallWindowCGRectFromGeometryRect(geometry.contentVisualFrame)),
-        @"geometryStorageScope": @"per-bundle"
+        @"geometryStorageScope": @"global"
     };
 }
 
@@ -1561,14 +1546,14 @@ static void MFSmallWindowServiceLockStateCallback(
         MFSmallWindowStartupGeometryMetadata(
             geometry, estimatedNativeHostSize, @"estimated");
     representationMetadata[@"geometryPreferenceKeys"] = @{
-        @"scale": MFSmallWindowGeometryPreferenceKey(
-            bundleIdentifier, @"Scale"),
-        @"centerXRatio": MFSmallWindowGeometryPreferenceKey(
-            bundleIdentifier, @"CenterXRatio"),
-        @"centerYRatio": MFSmallWindowGeometryPreferenceKey(
-            bundleIdentifier, @"CenterYRatio")
+        @"scale": MFSmallWindowGlobalGeometryPreferenceKey(@"Scale"),
+        @"centerXRatio":
+            MFSmallWindowGlobalGeometryPreferenceKey(@"CenterXRatio"),
+        @"centerYRatio":
+            MFSmallWindowGlobalGeometryPreferenceKey(@"CenterYRatio")
     };
-    representationMetadata[@"legacyGlobalCenterPreferencesRead"] = @NO;
+    representationMetadata[@"geometryStorageScope"] = @"global";
+    representationMetadata[@"legacyPerBundleGeometryFallbackEnabled"] = @YES;
     self.context.startupRepresentationMetadata =
         [representationMetadata copy];
     if (card == nil) {

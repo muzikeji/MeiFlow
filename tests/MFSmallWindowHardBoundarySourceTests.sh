@@ -1505,7 +1505,7 @@ assert_file_contains "$MF_LAUNCHER_SOURCE" \
     "System getter conflict must reach the launcher policy"
 
 # STARTUP-GEOMETRY-01: cold artwork and the final Interactive shell share the
-# exact per-bundle geometry contract. The existing representation is aligned
+# exact global geometry contract. The existing representation is aligned
 # after the real native host arrives and only then crossfaded away.
 assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
     'MFSmallWindowCalculateLightweightGeometry(' \
@@ -1516,7 +1516,39 @@ assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "showStartupCoverForBundleIdentifier:" \
     'MFSmallWindowStartupGeometry(' \
-    "Cold-start artwork must use the shared per-bundle geometry"
+    "Cold-start artwork must use the shared global geometry"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+    'MFSmallWindowGlobalGeometryPreferenceCGFloat(' \
+    "global geometry must own one legacy-aware read boundary"
+assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
+    '@"SmallWindowGeometry.Global.%@"' \
+    "all Apps must share one explicit global geometry namespace"
+assert_method_contains "$MF_PRESENTER_SOURCE" "persistGeometry" \
+    'MFSetSmallWindowGlobalGeometryPreferenceCGFloat(' \
+    "Presenter edits must persist into the global geometry source"
+assert_method_contains "$MF_PRESENTER_SOURCE" "persistGeometry" \
+    '@"MiniCenterYRatio"' \
+    "Mini and Edge must persist their shared global height"
+assert_method_contains "$MF_PRESENTER_SOURCE" "persistGeometry" \
+    '@"MiniOnLeft"' \
+    "Mini and Edge must persist their shared global side"
+assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
+    'MFSmallWindowGlobalGeometryPreferenceCGFloat(' \
+    "every App attach must consume the global geometry source"
+assert_method_sequence "$MF_PRESENTER_SOURCE" \
+    "restoreLightweightHostViewForRequest:" \
+    "self.compact = NO;" \
+    "[self reloadGlobalLightweightGeometry];" \
+    "CGPoint restoredCenter =" \
+    "self.shellView.center = restoredCenter;" \
+    "Mounted to Interactive role exchange must reload the latest global geometry"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "showStartupCoverForBundleIdentifier:" \
+    'MFSmallWindowGlobalGeometryPreferenceKey(@"CenterXRatio")' \
+    "startup metadata must report the same global keys as Presenter"
+assert_file_contains "$MF_PRESENTER_SOURCE" \
+    '@"geometryStorageScope": @"global"' \
+    "Presenter diagnostics must identify global geometry ownership"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "reconcileStartupCoverForBundleIdentifier:" \
     '[contentView.layer removeAllAnimations];' \

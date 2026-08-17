@@ -166,6 +166,13 @@ viewport：393×852 参考屏默认约为 `{17,530,359,231}`，移动和缩放�
 scale 缩放。左右底角仍由
 `64pt × 20pt` 的竖/横双臂组成 L 形热区，App shell 不因键盘移动。
 
+64 将键盘与小窗的位置从“调用方/宿主生命周期”统一为产品级全局状态。键盘不再用 App
+上报的逻辑 intersection 改写 carrier 大小，固定采用参考 `359×231pt`、底部 `12pt`，移动/
+缩放后保存全局 center/scale，任意 App 和再次弹出都恢复；顶边和双底角 pan 统一由 carrier
+root 持有并按原热区准入，不修改系统深浅色或输入法。小窗正式写入改为
+`SmallWindowGeometry.Global.*`：所有 App 共用 Lightweight center/scale，Mini 与侧边小窗
+共用 Y/side；旧 per-bundle 值只在首次没有 global component 时迁移一次。
+
 ### 3. Quick Session Dock
 
 当前接入的微信版本和进程是：

@@ -10,6 +10,8 @@ MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
 MF_BRIDGE="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m"
 MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
 MF_CARRIER="$MF_PROJECT_DIR/SmallWindow/MFKeyboardCarrierController.m"
+MF_INTERACTION_GEOMETRY="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInteractionGeometry.h"
+MF_INTERACTION_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInteractionGeometry.c"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_PREFS="$MF_PROJECT_DIR/prefs/Resources/Root.plist"
 
@@ -33,6 +35,14 @@ for required in \
         exit 1
     fi
 done
+
+if ! grep -Fq 'double height = fmin(maximumHeight,' \
+        "$MF_INTERACTION_GEOMETRY_SOURCE" ||
+   grep -Fq 'fmin(reportedKeyboardFrame.height, maximumHeight)' \
+        "$MF_INTERACTION_GEOMETRY_SOURCE"; then
+    echo "all Apps must share the fixed keyboard carrier visual height" >&2
+    exit 1
+fi
 
 for forbidden in \
     'registerKeyboardLayerHostViewForExternalization' \
@@ -63,6 +73,7 @@ for required in \
     'dispatch_async(dispatch_get_main_queue()' \
     'hostView.bounds = self.originalBounds' \
     'MFKeyboardCarrierDefaultVisualFrame(' \
+    'MF_KEYBOARD_CARRIER_REFERENCE_BOTTOM_INSET 12.0' \
     'carrierViewportView' \
     'viewportView.clipsToBounds = YES' \
     'keyboardFrameInHost' \
@@ -98,11 +109,19 @@ for required in \
     'viewportView.layer.cornerRadius = MFKeyboardCarrierCornerRadius' \
     'viewportView.layer.cornerCurve = kCACornerCurveContinuous' \
     'newTransparentInteractionGuide' \
+    'KeyboardCarrierGeometry.Global.Valid' \
+    'KeyboardCarrierGeometry.Global.CenterXRatio' \
+    'KeyboardCarrierGeometry.Global.CenterYRatio' \
+    'KeyboardCarrierGeometry.Global.Scale' \
+    'applyPersistedCarrierGeometryToViewport:' \
+    'persistCarrierGeometry' \
+    'globalGeometryRestored=' \
     'notify_register_dispatch' \
     'appShellMoved=0' \
     'inlineLayoutMutation=0'; do
     if ! grep -Fq -- "$required" "$MF_CARRIER" &&
-       ! grep -Fq -- "$required" "$MF_MAKEFILE"; then
+       ! grep -Fq -- "$required" "$MF_MAKEFILE" &&
+       ! grep -Fq -- "$required" "$MF_INTERACTION_GEOMETRY"; then
         echo "missing independent keyboard carrier boundary: $required" >&2
         exit 1
     fi
@@ -130,11 +149,26 @@ if ! printf '%s\n' "$MF_REACQUIRE_SCHEDULER" |
     exit 1
 fi
 
-if ! grep -Fq 'self.topInteractionView.userInteractionEnabled = YES;' \
-        "$MF_CARRIER" ||
-   ! sed -n '/installCarrierInteractionChrome/,/teardownCarrierInteractionChrome/p' \
-        "$MF_CARRIER" | grep -Fq '? self.topInteractionView : rootView'; then
-    echo "keyboard top movement must own its full 20+20 guide" >&2
+MF_CARRIER_CHROME_INSTALL=$(sed -n \
+    '/installCarrierInteractionChrome/,/teardownCarrierInteractionChrome/p' \
+    "$MF_CARRIER")
+if ! printf '%s\n' "$MF_CARRIER_CHROME_INSTALL" |
+        grep -Fq '[rootView addGestureRecognizer:gesture];' ||
+   printf '%s\n' "$MF_CARRIER_CHROME_INSTALL" |
+        grep -Fq '? self.topInteractionView : rootView'; then
+    echo "all keyboard gestures must be root-owned and region-gated independently of lower windows" >&2
+    exit 1
+fi
+
+MF_CARRIER_TOP_DRAG=$(sed -n \
+    '/handleCarrierTopDrag:/,/handleCarrierCornerResize:/p' "$MF_CARRIER")
+MF_CARRIER_RESIZE=$(sed -n \
+    '/handleCarrierCornerResize:/,/gestureRecognizerShouldBegin:/p' "$MF_CARRIER")
+if ! printf '%s\n' "$MF_CARRIER_TOP_DRAG" |
+        grep -Fq '[self persistCarrierGeometry];' ||
+   ! printf '%s\n' "$MF_CARRIER_RESIZE" |
+        grep -Fq '[self persistCarrierGeometry];'; then
+    echo "keyboard move and resize must commit one global geometry" >&2
     exit 1
 fi
 
@@ -164,8 +198,11 @@ for forbidden in \
     'makeKeyWindow' \
     'hostView.frame = screenKeyboardFrame' \
     'hostView.frame = keyboardFrame' \
+    'keyboardAppearance' \
+    'UIKeyboardAppearanceDark' \
     'MFFlymeWindowShellPresenter'; do
-    if grep -Fq "$forbidden" "$MF_CARRIER"; then
+    if grep -Fq "$forbidden" "$MF_CARRIER" ||
+       grep -Fq "$forbidden" "$MF_TWEAK"; then
         echo "keyboard carrier must remain non-key and independent: $forbidden" >&2
         exit 1
     fi

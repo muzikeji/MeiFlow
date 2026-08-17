@@ -540,8 +540,12 @@ MFSmallWindowInteractionRect MFKeyboardCarrierDefaultVisualFrame(
         (MF_KEYBOARD_CARRIER_REFERENCE_BOTTOM_INSET /
          MF_KEYBOARD_CARRIER_REFERENCE_SCREEN_HEIGHT);
     double width = fmax(0.0, screenBounds.width - horizontalInset * 2.0);
-    double height = fmin(reportedKeyboardFrame.height, maximumHeight);
-    height = fmin(height, fmax(0.0, screenBounds.height - bottomInset));
+    // The App-reported frame is an admission signal only. Different clients
+    // report different logical intersection heights for the same system
+    // keyboard; letting that value size the carrier made each App appear to
+    // have its own keyboard. MeiFlow owns one fixed visual baseline instead.
+    double height = fmin(maximumHeight,
+        fmax(0.0, screenBounds.height - bottomInset));
     MFSmallWindowInteractionRect target = {
         screenBounds.x + horizontalInset,
         screenBounds.y + screenBounds.height - bottomInset - height,

@@ -429,6 +429,21 @@
 - **规则**：首轮只排到下一个主线程周期并立即重验 exact state/Scene/frame；成立就重新挂载。只有首轮不成立才进入 350ms、700ms 有界 fallback；连续收回预算、3 秒稳定重置和 fail-closed 约束不变。
 - **状态**：63 源码已实现 `mode=immediate-next-main/delayMs=0` 与后续 bounded fallback，待真机确认不再闪回。
 
+### 5.24 功能开关全局不等于几何状态全局
+
+- **版本/设备**：`0.8.8-63`，iPhone16,1 / iOS 17.1.1，2026-08-17 19:36 截图与设备 preferences。
+- **直接证据**：下沉键盘 state/Scene/host 路径对微信和抖音都可进入，但每次 mount 固定重置 `currentScale=1/carrierGeometryUserAdjusted=NO`，用户调整从未写盘。小窗则明确保存 `SmallWindowGeometry.<bundle>.*`；设备值中微信/抖音/QQ 的 center/scale 各不相同。由此出现微信调整后再次弹键盘重置，以及 A 小窗调整后 B 继续使用自己的旧位置。
+- **坑**：把一个全局开关、一个 SpringBoard singleton 或一个通用 hook 误写成“所有调用方共享同一产品状态”。如果 center/scale 仍按 host lifetime 或 bundle 保存，体验仍然是分裂的。
+- **规则**：键盘 geometry 只能由 SpringBoard carrier 的单一全局 key 持有；任何 App 的 move/resize 都更新同一份。小窗正式写入只能使用 `SmallWindowGeometry.Global.*`，旧 per-bundle 只允许在 global component 缺失时做一次迁移回退。Lightweight、Mini、侧边和双窗角色交换都必须在进入目标状态前消费最新对应 component。
+- **状态**：64 源码与 source guard 已实现，待目标设备跨微信/抖音/QQ和重复触发验证。
+
+### 5.25 App 上报键盘 frame 不应拥有 MeiFlow carrier 大小，透明 guide 也不应拥有手势生命周期
+
+- **直接证据**：第一张抖音截图的 carrier 高度约 `195pt`，对应 63 的 `min(reportedKeyboardFrame.height,231)`；微信正式 frame 大于 231，因而显示完整参考高度。63 顶边 pan 还挂在透明 `topInteractionView`，而双底角 pan 挂在 root，导致同一窗口的手势能否开始依赖不同 hit-test 路径。用户明确问题是大小/位置/命中，与深浅色无关。
+- **坑**：把 App 的逻辑 intersection 当成产品视觉尺寸，或者认为透明 view 有 frame 就一定能在不同上下层组合中稳定取得触摸。
+- **规则**：reported frame 只负责正式键盘、贴底、identity admission；carrier 视觉使用单一参考尺寸及全局 scale。三个 pan 统一挂在全屏 carrier root，delegate 再以同一 interaction regions 判定 top/L 形准入；window 只在键盘或 chrome 内返回命中，其他区域继续穿透。不得为此强制 `keyboardAppearance` 或修改输入法 traits。
+- **状态**：64 已实现固定 `359×231pt`、12pt 底部基线、root-owned gestures 与无主题 hook source guard，待真机。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物

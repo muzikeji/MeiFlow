@@ -761,6 +761,41 @@ void MFSetSmallWindowPreferenceCGFloat(NSString *key, CGFloat value) {
     CFPreferencesAppSynchronize(MFSmallWindowEnvironmentPreferencesDomain);
 }
 
+NSString *MFSmallWindowGlobalGeometryPreferenceKey(NSString *component) {
+    if (component.length == 0) {
+        return @"";
+    }
+    return [NSString stringWithFormat:@"SmallWindowGeometry.Global.%@",
+                                      component];
+}
+
+CGFloat MFSmallWindowGlobalGeometryPreferenceCGFloat(
+    NSString *component,
+    NSString *legacyBundleIdentifier,
+    CGFloat defaultValue
+) {
+    NSString *globalKey =
+        MFSmallWindowGlobalGeometryPreferenceKey(component);
+    id globalValue = MFSmallWindowPreferenceValue(globalKey);
+    if ([globalValue respondsToSelector:@selector(doubleValue)]) {
+        return (CGFloat)[globalValue doubleValue];
+    }
+    if (legacyBundleIdentifier.length == 0 || component.length == 0) {
+        return defaultValue;
+    }
+    NSString *legacyKey = [NSString stringWithFormat:
+        @"SmallWindowGeometry.%@.%@",
+        legacyBundleIdentifier,
+        component];
+    return MFSmallWindowPreferenceCGFloat(legacyKey, defaultValue);
+}
+
+void MFSetSmallWindowGlobalGeometryPreferenceCGFloat(NSString *component,
+                                                       CGFloat value) {
+    MFSetSmallWindowPreferenceCGFloat(
+        MFSmallWindowGlobalGeometryPreferenceKey(component), value);
+}
+
 UIImage *MFMeiFlowBrandImage(void) {
     NSArray<NSString *> *paths = @[
         @"/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowBrand.png",

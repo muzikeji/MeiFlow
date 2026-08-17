@@ -374,6 +374,7 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 @property (nonatomic, assign) CGPoint resizeAnchor;
 @property (nonatomic, assign) BOOL pendingCompactSideValid;
 @property (nonatomic, assign) BOOL pendingCompactOnLeft;
+@property (nonatomic, assign) BOOL persistedCompactSideValid;
 @property (nonatomic, assign) MFFlymeBottomThresholdState
     bottomThresholdState;
 @property (nonatomic, assign) BOOL edgeRestoreIntentLatched;
@@ -410,6 +411,7 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 - (CGPoint)compactCenterForLeft:(BOOL)left preferredY:(CGFloat)preferredY;
 - (CGPoint)clampedCompactDragCenter:(CGPoint)center;
 - (CGFloat)defaultCompactCenterY;
+- (void)reloadGlobalLightweightGeometry;
 - (CGRect)bottomIndicatorDoubleTapHitFrame;
 - (BOOL)lightweightPanTransitionActive;
 - (void)handleBottomIndicatorDoubleTap:(UITapGestureRecognizer *)gesture;
@@ -487,18 +489,6 @@ static NSString *MFFlymeInputContractName(
             return @"pass-through";
     }
     return @"none";
-}
-
-static NSString *MFFlymeGeometryPreferenceKey(
-    NSString *bundleIdentifier,
-    NSString *component
-) {
-    if (bundleIdentifier.length == 0 || component.length == 0) {
-        return @"";
-    }
-    return [NSString stringWithFormat:@"SmallWindowGeometry.%@.%@",
-                                      bundleIdentifier,
-                                      component];
 }
 
 - (MFFlymeWindowPresentationMode)presentationMode {
@@ -1334,27 +1324,51 @@ static NSString *MFFlymeGeometryPreferenceKey(
     CGPoint center = (self.edgeHidden || self.compact)
         ? self.normalCenter
         : self.shellView.center;
-    MFSetSmallWindowPreferenceCGFloat(MFFlymeGeometryPreferenceKey(
-                                          self.geometryBundleIdentifier,
-                                          @"CenterXRatio"),
-                                      center.x / boundsSize.width);
-    MFSetSmallWindowPreferenceCGFloat(MFFlymeGeometryPreferenceKey(
-                                          self.geometryBundleIdentifier,
-                                          @"CenterYRatio"),
-                                      center.y / boundsSize.height);
-    MFSetSmallWindowPreferenceCGFloat(MFFlymeGeometryPreferenceKey(
-                                          self.geometryBundleIdentifier,
-                                          @"Scale"),
-                                      MFClamp(self.currentScale,
-                                              MFFlymeMinimumScale,
-                                              MFFlymeMaximumScale));
+    MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
+        @"CenterXRatio", center.x / boundsSize.width);
+    MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
+        @"CenterYRatio", center.y / boundsSize.height);
+    MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
+        @"Scale", MFClamp(self.currentScale,
+                           MFFlymeMinimumScale,
+                           MFFlymeMaximumScale));
     if (self.compactCenter.y > 0.0) {
-        MFSetSmallWindowPreferenceCGFloat(MFFlymeGeometryPreferenceKey(
-                                              self.geometryBundleIdentifier,
-                                              @"MiniCenterYRatio"),
-                                          self.compactCenter.y /
-                                              boundsSize.height);
+        MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"MiniCenterYRatio",
+            self.compactCenter.y / boundsSize.height);
     }
+    if (self.persistedCompactSideValid) {
+        MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"MiniOnLeft", self.compactOnLeft ? 1.0 : 0.0);
+    }
+}
+
+- (void)reloadGlobalLightweightGeometry {
+    if (self.overlayWindow == nil || self.shellView == nil ||
+        self.geometryBundleIdentifier.length == 0) {
+        return;
+    }
+    CGRect bounds = self.overlayWindow.bounds;
+    self.currentScale = MFClamp(
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"Scale", self.geometryBundleIdentifier, self.currentScale),
+        MFFlymeMinimumScale,
+        MFFlymeMaximumScale);
+    CGFloat centerXRatio = MFClamp(
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"CenterXRatio", self.geometryBundleIdentifier, 0.5),
+        0.0,
+        1.0);
+    CGFloat centerYRatio = MFClamp(
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"CenterYRatio", self.geometryBundleIdentifier, 0.5),
+        0.0,
+        1.0);
+    CGPoint requestedCenter = CGPointMake(
+        CGRectGetMinX(bounds) + CGRectGetWidth(bounds) * centerXRatio,
+        CGRectGetMinY(bounds) + CGRectGetHeight(bounds) * centerYRatio);
+    self.normalCenter = [self clampedCenter:requestedCenter
+                                      scale:self.currentScale];
 }
 
 - (BOOL)attachHostView:(UIView *)hostView
@@ -1397,12 +1411,6 @@ static NSString *MFFlymeGeometryPreferenceKey(
     window.passThroughBackgroundView = rootController.view;
 
     NSString *geometryBundleIdentifier = request.bundleIdentifier ?: @"";
-    NSString *scaleKey = MFFlymeGeometryPreferenceKey(
-        geometryBundleIdentifier, @"Scale");
-    NSString *centerXKey = MFFlymeGeometryPreferenceKey(
-        geometryBundleIdentifier, @"CenterXRatio");
-    NSString *centerYKey = MFFlymeGeometryPreferenceKey(
-        geometryBundleIdentifier, @"CenterYRatio");
     MFSmallWindowLightweightGeometry lightweightGeometry =
         MFSmallWindowCalculateLightweightGeometry(
             (MFSmallWindowGeometryRect){
@@ -1421,9 +1429,12 @@ static NSString *MFFlymeGeometryPreferenceKey(
                 nativeHostSize.width,
                 nativeHostSize.height
             },
-            MFSmallWindowPreferenceCGFloat(scaleKey, 1.0),
-            MFSmallWindowPreferenceCGFloat(centerXKey, 0.50),
-            MFSmallWindowPreferenceCGFloat(centerYKey, 0.50)
+            MFSmallWindowGlobalGeometryPreferenceCGFloat(
+                @"Scale", geometryBundleIdentifier, 1.0),
+            MFSmallWindowGlobalGeometryPreferenceCGFloat(
+                @"CenterXRatio", geometryBundleIdentifier, 0.50),
+            MFSmallWindowGlobalGeometryPreferenceCGFloat(
+                @"CenterYRatio", geometryBundleIdentifier, 0.50)
         );
     if (!lightweightGeometry.valid) {
         if (error != NULL) {
@@ -1647,13 +1658,18 @@ static NSString *MFFlymeGeometryPreferenceKey(
     shell.center = CGPointMake(lightweightGeometry.shellCenterX,
                                lightweightGeometry.shellCenterY);
     self.normalCenter = shell.center;
-    CGFloat miniCenterYRatio = MFSmallWindowPreferenceCGFloat(
-        MFFlymeGeometryPreferenceKey(geometryBundleIdentifier,
-                                     @"MiniCenterYRatio"),
-        -1.0);
+    CGFloat miniCenterYRatio =
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"MiniCenterYRatio", geometryBundleIdentifier, -1.0);
     if (miniCenterYRatio >= 0.0 && miniCenterYRatio <= 1.0) {
         self.compactCenter = CGPointMake(0.0,
             miniCenterYRatio * sceneBounds.size.height);
+    }
+    CGFloat miniOnLeft = MFSmallWindowGlobalGeometryPreferenceCGFloat(
+        @"MiniOnLeft", geometryBundleIdentifier, -1.0);
+    self.persistedCompactSideValid = miniOnLeft >= 0.0 && miniOnLeft <= 1.0;
+    if (self.persistedCompactSideValid) {
+        self.compactOnLeft = miniOnLeft >= 0.5;
     }
     shell.transform = CGAffineTransformMakeScale(self.currentScale,
                                                  self.currentScale);
@@ -1673,6 +1689,9 @@ static NSString *MFFlymeGeometryPreferenceKey(
     [quickSessionDock applySnapshot:self.quickSessionDockSnapshot animated:NO];
     [self reconcileQuickSessionDockJointEnvelopeAnimated:NO];
     [self applyWindowLevelForCurrentPresentationRole];
+    // This is also the one-time per-bundle -> global migration commit. Once
+    // seeded, every subsequent App reads the exact same geometry components.
+    [self persistGeometry];
     window.hidden = NO;
     [self updateInputOwnership];
     [self applySystemSwitcherVisualOcclusion];
@@ -2087,10 +2106,27 @@ static NSString *MFFlymeGeometryPreferenceKey(
         }
         return NO;
     }
+    CGFloat persistedMiniY = MFSmallWindowGlobalGeometryPreferenceCGFloat(
+        @"MiniCenterYRatio", self.geometryBundleIdentifier, -1.0);
+    if (persistedMiniY >= 0.0 && persistedMiniY <= 1.0) {
+        self.compactCenter = CGPointMake(
+            self.compactCenter.x,
+            persistedMiniY * CGRectGetHeight(self.overlayWindow.bounds));
+    }
+    CGFloat persistedMiniSide = MFSmallWindowGlobalGeometryPreferenceCGFloat(
+        @"MiniOnLeft", self.geometryBundleIdentifier, -1.0);
+    if (persistedMiniSide >= 0.0 && persistedMiniSide <= 1.0) {
+        self.compactOnLeft = persistedMiniSide >= 0.5;
+        self.persistedCompactSideValid = YES;
+    }
     BOOL minimizeLeft = self.pendingCompactSideValid
         ? self.pendingCompactOnLeft
-        : self.shellView.center.x < CGRectGetMidX(self.overlayWindow.bounds);
+        : (self.persistedCompactSideValid
+            ? self.compactOnLeft
+            : self.shellView.center.x <
+                CGRectGetMidX(self.overlayWindow.bounds));
     self.pendingCompactSideValid = NO;
+    self.persistedCompactSideValid = YES;
     self.presentationTransitionGeneration += 1;
     self.miniSystemInputFailClosed = NO;
     self.normalCenter = [self clampedCenter:self.shellView.center
@@ -2208,6 +2244,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
     NSUInteger generation = self.presentationTransitionGeneration;
     self.edgeHidden = NO;
     self.compact = NO;
+    [self reloadGlobalLightweightGeometry];
     [self applyWindowLevelForCurrentPresentationRole];
     self.shellView.hidden = NO;
     self.shellView.alpha = 1.0;
@@ -2257,6 +2294,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
     CGFloat hiddenScale = self.compact ? MFFlymeCompactScale :
         MIN(self.currentScale, 0.48);
     self.compactOnLeft = hideLeft;
+    self.persistedCompactSideValid = YES;
     self.compactCenter = [self compactCenterForLeft:hideLeft];
     self.edgeHidden = YES;
     self.compact = NO;
@@ -2618,6 +2656,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
     BOOL hideRight = intent == MFSystemMiniGestureIntentHideRight;
     if ((hideLeft || hideRight) && self.hideAtEdgeRequestHandler != nil) {
         self.compactOnLeft = hideLeft;
+        self.persistedCompactSideValid = YES;
         self.compactCenter = [self compactCenterForLeft:hideLeft
                                              preferredY:releasedCenter.y];
         // A void transaction callback may reject. Commit the only legal Mini
@@ -2642,6 +2681,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
     CGPoint anchor = [self compactCenterForLeft:targetLeft
                                      preferredY:releasedCenter.y];
     self.compactOnLeft = targetLeft;
+    self.persistedCompactSideValid = YES;
     self.compactCenter = anchor;
     [UIView animateWithDuration:0.18 animations:^{
         self.shellView.center = anchor;
@@ -3314,7 +3354,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
         @"miniScale": @(MFFlymeCompactScale),
         @"lightweightMiniScaleGap": @(
             MFFlymeMinimumScale - MFFlymeCompactScale),
-        @"geometryStorageScope": @"per-bundle",
+        @"geometryStorageScope": @"global",
         @"geometryBundleIdentifier": self.geometryBundleIdentifier ?: @"",
         @"edgeHidden": @(self.edgeHidden),
         @"compact": @(self.compact),
