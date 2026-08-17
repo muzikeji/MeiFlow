@@ -27,6 +27,7 @@
 #import "MFSmallWindowServiceSupport.h"
 #import "MFSmallWindowSurfaceLease.h"
 #import "MFSmallWindowTaskBridge.h"
+#import "MFSystemLockState.h"
 #import "MFWorkspaceHandoffTransaction.h"
 #import "MFWorkspaceRouteObserver.h"
 
@@ -228,6 +229,11 @@ static NSDictionary<NSString *, id> *MFSmallWindowStartupGeometryMetadata(
     NSMutableArray<NSDictionary<NSString *, id> *> *pendingOpenRequests;
 @property (nonatomic, strong)
     NSMutableArray<NSDictionary<NSString *, NSString *> *> *pendingCloseRequests;
+// Latest user-owned Launcher selection only. Backend owner transactions remain
+// serialized; a newer gesture intentionally replaces an older pending intent.
+@property (nonatomic, copy, nullable) NSDictionary<NSString *, id>
+    *pendingLauncherIntent;
+@property (nonatomic, assign) NSUInteger pendingLauncherIntentGeneration;
 @property (nonatomic, assign) BOOL routerTransitionInFlight;
 @property (nonatomic, copy, nullable) NSString *routerTransitionBundleIdentifier;
 @property (nonatomic, assign) NSUInteger routerTransitionGeneration;
@@ -292,6 +298,18 @@ static NSDictionary<NSString *, id> *MFSmallWindowStartupGeometryMetadata(
                                   miniAnchorSide:(MFSmallWindowMiniAnchorSide)side
                                  anchorSideValid:(BOOL)anchorSideValid
                                          attempt:(NSUInteger)attempt;
+- (NSString *)launcherIntentDeferralReason;
+- (void)capturePendingLauncherIntentForBundleIdentifier:
+            (NSString *)bundleIdentifier
+                                              fromSource:
+            (MFSmallWindowRequestSource)source
+                                          miniAnchorSide:
+            (MFSmallWindowMiniAnchorSide)side
+                                         anchorSideValid:
+            (BOOL)anchorSideValid
+                                                  reason:
+            (NSString *)reason;
+- (void)drainPendingLauncherIntentForReason:(NSString *)reason;
 - (void)routeFullscreenShrinkBundleIdentifier:(NSString *)bundleIdentifier
                                    anchorSide:(MFSmallWindowMiniAnchorSide)side;
 - (void)rollbackPendingOpeningDemotionWithReason:(NSString *)reason;
@@ -614,7 +632,8 @@ static void MFSmallWindowServiceLockStateCallback(
          self.lockStateRecoveryWitnessSequence == sequence)) {
         return;
     }
-    if (self.lockStateRecoveryWitnessArmed) {
+    BOOL replacedExistingWitness = self.lockStateRecoveryWitnessArmed;
+    if (replacedExistingWitness) {
         [self clearLockStateRecoveryWitness];
     }
     NSDictionary<NSString *, id> *readiness =
@@ -665,6 +684,10 @@ static void MFSmallWindowServiceLockStateCallback(
           stableFloatingOwner,
           identityAvailable);
     if (!admitted) {
+        if (replacedExistingWitness) {
+            [self drainPendingLauncherIntentForReason:
+                @"lock-recovery-witness-replaced"];
+        }
         return;
     }
     self.lockStateRecoveryWitnessArmed = YES;
@@ -827,6 +850,8 @@ static void MFSmallWindowServiceLockStateCallback(
     if (!admitted) {
         if (debounceStable) {
             [self clearLockStateRecoveryWitness];
+            [self drainPendingLauncherIntentForReason:
+                @"lock-recovery-not-needed"];
         }
         return;
     }
@@ -894,6 +919,8 @@ static void MFSmallWindowServiceLockStateCallback(
               error.localizedDescription ?: @"");
         self.lockStateRecoveryInFlight = NO;
         [self clearLockStateRecoveryWitness];
+        [self drainPendingLauncherIntentForReason:
+            @"lock-recovery-completed"];
     }];
 }
 
@@ -1644,6 +1671,18 @@ static void MFSmallWindowServiceLockStateCallback(
                 @(self.routerTransitionRequiresGeneration),
             @"pendingOpenCount": @(self.pendingOpenRequests.count),
             @"pendingCloseCount": @(self.pendingCloseRequests.count),
+            @"pendingLauncherIntentPresent": @(
+                self.pendingLauncherIntent != nil),
+            @"pendingLauncherIntentGeneration":
+                self.pendingLauncherIntent[@"intentGeneration"] ?: @0,
+            @"pendingLauncherIntentBundleIdentifier":
+                self.pendingLauncherIntent[@"bundleIdentifier"] ?: @"",
+            @"pendingLauncherIntentSource":
+                self.pendingLauncherIntent[@"source"] ?: @0,
+            @"lockStateRecoveryWitnessArmed": @(
+                self.lockStateRecoveryWitnessArmed),
+            @"lockStateRecoveryInFlight": @(
+                self.lockStateRecoveryInFlight),
             @"pendingLauncherInteractionEventCount":
                 @(self.pendingLauncherInteractionEvents.count),
             @"switcherVisualOcclusionActive": @(
@@ -2931,6 +2970,152 @@ static void MFSmallWindowServiceLockStateCallback(
     return YES;
 }
 
+- (NSString *)launcherIntentDeferralReason {
+    NSAssert(NSThread.isMainThread,
+             @"Launcher intent state must be read on the main thread.");
+    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    if (root == nil) {
+        return @"router-unavailable";
+    }
+    if (root.routerTransitionInFlight) {
+        return @"router-transition";
+    }
+    if (root.lockStateRecoveryInFlight) {
+        return @"lock-recovery-in-flight";
+    }
+    if (root.lockStateRecoveryWitnessArmed) {
+        return @"lock-recovery-witness";
+    }
+    return @"";
+}
+
+- (void)capturePendingLauncherIntentForBundleIdentifier:
+            (NSString *)bundleIdentifier
+                                              fromSource:
+            (MFSmallWindowRequestSource)source
+                                          miniAnchorSide:
+            (MFSmallWindowMiniAnchorSide)side
+                                         anchorSideValid:
+            (BOOL)anchorSideValid
+                                                  reason:
+            (NSString *)reason {
+    NSAssert(NSThread.isMainThread,
+             @"Launcher intent capture must run on the main thread.");
+    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    if (root == nil || bundleIdentifier.length == 0) {
+        return;
+    }
+    root.pendingLauncherIntentGeneration += 1;
+    root.pendingLauncherIntent = @{
+        @"bundleIdentifier": bundleIdentifier,
+        @"source": @(source),
+        @"anchorSide": @(side),
+        @"anchorSideValid": @(anchorSideValid),
+        @"capturedAt": [NSDate date],
+        @"intentGeneration": @(root.pendingLauncherIntentGeneration)
+    };
+    NSLog(@"[MeiFlow] small-window launcher-intent event=captured generation=%lu bundle=%@ source=%@ anchorSide=%@ anchorSideValid=%d reason=%@ latestWins=1 sceneMutation=0",
+          (unsigned long)root.pendingLauncherIntentGeneration,
+          bundleIdentifier,
+          MFSmallWindowRequestSourceName(source),
+          side == MFSmallWindowMiniAnchorSideLeft ? @"left" : @"right",
+          anchorSideValid,
+          reason ?: @"");
+}
+
+- (void)drainPendingLauncherIntentForReason:(NSString *)reason {
+    NSAssert(NSThread.isMainThread,
+             @"Launcher intent drain must run on the main thread.");
+    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    NSDictionary<NSString *, id> *intent = root.pendingLauncherIntent;
+    if (root == nil || intent == nil) {
+        return;
+    }
+    NSString *deferralReason = [root launcherIntentDeferralReason];
+    if (deferralReason.length > 0) {
+        NSLog(@"[MeiFlow] small-window launcher-intent event=drain-deferred generation=%@ reason=%@ trigger=%@ latestWins=1 sceneMutation=0",
+              intent[@"intentGeneration"] ?: @0,
+              deferralReason,
+              reason ?: @"");
+        return;
+    }
+
+    NSString *bundleIdentifier =
+        [intent[@"bundleIdentifier"] isKindOfClass:NSString.class] ?
+            intent[@"bundleIdentifier"] : @"";
+    NSNumber *sourceValue =
+        [intent[@"source"] isKindOfClass:NSNumber.class] ?
+            intent[@"source"] : nil;
+    NSNumber *sideValue =
+        [intent[@"anchorSide"] isKindOfClass:NSNumber.class] ?
+            intent[@"anchorSide"] : nil;
+    NSNumber *anchorValidValue =
+        [intent[@"anchorSideValid"] isKindOfClass:NSNumber.class] ?
+            intent[@"anchorSideValid"] : nil;
+    MFSmallWindowRequestSource source =
+        (MFSmallWindowRequestSource)sourceValue.unsignedIntegerValue;
+    MFSmallWindowMiniAnchorSide side =
+        (MFSmallWindowMiniAnchorSide)sideValue.integerValue;
+    BOOL anchorSideValid = anchorValidValue.boolValue;
+    BOOL shapeValid = bundleIdentifier.length > 0 && sourceValue != nil &&
+        sideValue != nil && anchorValidValue != nil &&
+        (side == MFSmallWindowMiniAnchorSideLeft ||
+         side == MFSmallWindowMiniAnchorSideRight) &&
+        source <= MFSmallWindowRequestSourceFloatingOrb;
+    NSString *lockRoute = nil;
+    MFSystemLockStateResolution lockState =
+        MFResolveSystemLockState(&lockRoute);
+    NSDictionary<NSString *, id> *overlayDetails = nil;
+    BOOL overlayOccluding = MFSystemOverlayOccludesStablePresentations(
+        &overlayDetails);
+    BOOL sourceEnabled = source == MFSmallWindowRequestSourceFloatingOrb ?
+        MFSmallWindowPreferenceBool(@"FloatingOrbEnabled", YES) :
+        (source == MFSmallWindowRequestSourceEdgeGesture ?
+            MFSmallWindowPreferenceBool(@"EdgeGestureEnabled", YES) : YES);
+    BOOL environmentValid = shapeValid &&
+        MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES) &&
+        sourceEnabled &&
+        lockState == MFSystemLockStateResolutionUnlocked &&
+        !root.switcherVisualOcclusionActive && !overlayOccluding;
+    if (!environmentValid) {
+        root.pendingLauncherIntent = nil;
+        NSLog(@"[MeiFlow] small-window launcher-intent event=cancelled generation=%@ bundle=%@ source=%@ trigger=%@ shapeValid=%d sourceEnabled=%d lockState=%@ lockRoute=%@ switcherOccluded=%d overlayOccluding=%d latestWins=1 sceneMutation=0",
+              intent[@"intentGeneration"] ?: @0,
+              bundleIdentifier,
+              sourceValue == nil ? @"invalid" :
+                  MFSmallWindowRequestSourceName(source),
+              reason ?: @"",
+              shapeValid,
+              sourceEnabled,
+              MFSystemLockStateResolutionName(lockState),
+              lockRoute ?: @"",
+              root.switcherVisualOcclusionActive,
+              overlayOccluding);
+        return;
+    }
+
+    MFMainDisplayOrientationResolutionState orientation =
+        MFResolveMainDisplayOrientation(NULL);
+    if (source == MFSmallWindowRequestSourceEdgeGesture &&
+        orientation != MFMainDisplayOrientationResolutionStatePortrait) {
+        anchorSideValid = NO;
+    }
+    root.pendingLauncherIntent = nil;
+    NSLog(@"[MeiFlow] small-window launcher-intent event=drained generation=%@ bundle=%@ source=%@ trigger=%@ anchorSide=%@ anchorSideValid=%d orientation=%@ latestWins=1 sceneMutation=0",
+          intent[@"intentGeneration"] ?: @0,
+          bundleIdentifier,
+          MFSmallWindowRequestSourceName(source),
+          reason ?: @"",
+          side == MFSmallWindowMiniAnchorSideLeft ? @"left" : @"right",
+          anchorSideValid,
+          MFMainDisplayOrientationResolutionStateName(orientation));
+    [root routeLauncherSelectionBundleIdentifier:bundleIdentifier
+                                      fromSource:source
+                                  miniAnchorSide:side
+                                 anchorSideValid:anchorSideValid
+                                         attempt:0];
+}
+
 - (void)routeLauncherSelectionBundleIdentifier:(NSString *)bundleIdentifier
                                       fromSource:(MFSmallWindowRequestSource)source
                                   miniAnchorSide:(MFSmallWindowMiniAnchorSide)side
@@ -2948,6 +3133,15 @@ static void MFSmallWindowServiceLockStateCallback(
     }
     MFSmallWindowService *root = self.routerMode ? self : self.router;
     if (root == nil || bundleIdentifier.length == 0) {
+        return;
+    }
+    NSString *deferralReason = [root launcherIntentDeferralReason];
+    if (deferralReason.length > 0) {
+        [root capturePendingLauncherIntentForBundleIdentifier:bundleIdentifier
+                                                   fromSource:source
+                                               miniAnchorSide:side
+                                              anchorSideValid:anchorSideValid
+                                                       reason:deferralReason];
         return;
     }
     if (!anchorSideValid ||
@@ -4169,6 +4363,7 @@ static void MFSmallWindowServiceLockStateCallback(
         return;
     }
     if (self.pendingOpenRequests.count == 0) {
+        [self drainPendingLauncherIntentForReason:@"router-queue-empty"];
         return;
     }
     NSDictionary<NSString *, id> *request = self.pendingOpenRequests.firstObject;
@@ -6966,8 +7161,8 @@ static void MFSmallWindowServiceLockStateCallback(
     self.context.coordinator = coordinator;
     self.context.activeHostRevealed = NO;
     // The launcher is a system-global entry and remains available while a
-    // stable floating session exists. Input is suppressed only for the short
-    // owner transition coordinated by the root router.
+    // stable floating session exists. Backend owner transitions never suppress
+    // Launcher App-intent capture; the root router queues the latest selection.
     [self.launcherController setHiddenForActiveWindow:NO];
 
     MFSmallWindowSessionContext *callbackContext = self.context;

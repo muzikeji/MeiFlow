@@ -16,6 +16,7 @@
 #import "MFSmallWindowQuickItem.h"
 #import "MFSmallWindowQuickItemProvider.h"
 #import "MFSystemCornerPanGestureRecognizer.h"
+#import "MFSystemLockState.h"
 
 static CGFloat const MFLauncherAppIconSize = 40.0;
 static CGFloat const MFLauncherFanHitExpansion = 12.0;
@@ -296,8 +297,7 @@ static BOOL MFLauncherForegroundIsLandscape(
         !self.pandaOrbButton.hidden) {
         state |= MFSmallWindowLauncherWindowLevelStateLandscapePanda;
     }
-    if (self.inputSuppressedForTransition || self.hiddenForActiveWindow ||
-        self.systemSwitcherVisuallyOccluded ||
+    if (self.hiddenForActiveWindow || self.systemSwitcherVisuallyOccluded ||
         !self.orientationRouteResolved || [self isSpringBoardLocked]) {
         state |=
             MFSmallWindowLauncherWindowLevelStateInteractionBlocked;
@@ -360,26 +360,8 @@ static BOOL MFLauncherForegroundIsLandscape(
 }
 
 - (BOOL)isSpringBoardLocked {
-    UIApplication *application = UIApplication.sharedApplication;
-    SEL selector = NSSelectorFromString(@"isLocked");
-    NSMethodSignature *signature = [application methodSignatureForSelector:
-        selector];
-    if (signature == nil || signature.numberOfArguments != 2 ||
-        strchr("BcC", signature.methodReturnType[0]) == NULL) {
-        return NO;
-    }
-    @try {
-        NSInvocation *invocation = [NSInvocation
-            invocationWithMethodSignature:signature];
-        invocation.target = application;
-        invocation.selector = selector;
-        [invocation invoke];
-        BOOL locked = NO;
-        [invocation getReturnValue:&locked];
-        return locked;
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
+    return MFResolveSystemLockState(NULL) !=
+        MFSystemLockStateResolutionUnlocked;
 }
 
 - (void)emitInteractionEvent:(NSString *)event
@@ -598,7 +580,6 @@ static BOOL MFLauncherForegroundIsLandscape(
                 MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES),
                 MFSmallWindowPreferenceBool(@"EdgeGestureEnabled", YES),
                 self.hiddenForActiveWindow,
-                self.inputSuppressedForTransition,
                 self.fanMenuVisible,
                 self.morePanelController.isVisible,
                 [self isSpringBoardLocked]
@@ -639,8 +620,6 @@ static BOOL MFLauncherForegroundIsLandscape(
                     rejectGate = @"edge-gesture-disabled";
                 } else if (self.hiddenForActiveWindow) {
                     rejectGate = @"hidden-for-active-window";
-                } else if (self.inputSuppressedForTransition) {
-                    rejectGate = @"input-suppressed";
                 } else if (self.fanMenuVisible) {
                     rejectGate = @"fan-visible";
                 } else if (self.morePanelController.isVisible) {
@@ -1115,22 +1094,18 @@ static BOOL MFLauncherForegroundIsLandscape(
         self.orientationRouteResolved &&
         !self.hiddenForActiveWindow && !locked;
     self.pandaOrbButton.hidden = !showPanda;
-    self.pandaOrbButton.userInteractionEnabled = showPanda &&
-        !self.inputSuppressedForTransition;
-    self.pandaOrbButton.alpha = self.inputSuppressedForTransition
-        ? 0.34 : (self.pandaOrbRevealed
-            ? 1.0 : MFLauncherPandaHiddenAlpha);
+    self.pandaOrbButton.userInteractionEnabled = showPanda;
+    self.pandaOrbButton.alpha = self.pandaOrbRevealed
+        ? 1.0 : MFLauncherPandaHiddenAlpha;
 
     BOOL portraitRouteUnavailable = !enabled || !edgeEnabled ||
         !self.orientationRouteResolved || self.landscapeMode ||
-        self.hiddenForActiveWindow ||
-        self.inputSuppressedForTransition || locked;
+        self.hiddenForActiveWindow || locked;
     if (portraitRouteUnavailable) {
         [self hideFanMenuAnimated:NO];
     }
     BOOL launcherInteractionUnavailable = !enabled ||
-        !self.orientationRouteResolved || self.hiddenForActiveWindow ||
-        self.inputSuppressedForTransition || locked ||
+        !self.orientationRouteResolved || self.hiddenForActiveWindow || locked ||
         (self.landscapeMode ? !orbEnabled : !edgeEnabled);
     if (launcherInteractionUnavailable) {
         [self.morePanelController dismissAnimated:NO];
@@ -1233,7 +1208,6 @@ static BOOL MFLauncherForegroundIsLandscape(
 
 - (void)pandaOrbTapped:(__unused UIButton *)sender {
     if (!self.orientationRouteResolved || !self.landscapeMode ||
-        self.inputSuppressedForTransition ||
         [self isSpringBoardLocked]) {
         return;
     }
@@ -1250,7 +1224,6 @@ static BOOL MFLauncherForegroundIsLandscape(
 
 - (void)handlePandaOrbPan:(UIPanGestureRecognizer *)gesture {
     if (!self.orientationRouteResolved || !self.landscapeMode ||
-        self.inputSuppressedForTransition ||
         [self isSpringBoardLocked]) {
         return;
     }
@@ -1329,8 +1302,8 @@ static BOOL MFLauncherForegroundIsLandscape(
             preferredMiniSide:
                 (MFSmallWindowLauncherMiniAnchorSide)anchorSide
               anchorSideValid:(BOOL)anchorSideValid {
-    if (self.inputSuppressedForTransition || self.hiddenForActiveWindow ||
-        self.systemSwitcherVisuallyOccluded || [self isSpringBoardLocked] ||
+    if (self.hiddenForActiveWindow || self.systemSwitcherVisuallyOccluded ||
+        [self isSpringBoardLocked] ||
         self.morePanelController == nil) {
         return;
     }
@@ -1359,7 +1332,6 @@ static BOOL MFLauncherForegroundIsLandscape(
 
 - (void)handleMorePanelSelection:(NSString *)quickItemIdentifier {
     if (quickItemIdentifier.length == 0 ||
-        self.inputSuppressedForTransition ||
         self.hiddenForActiveWindow || self.systemSwitcherVisuallyOccluded ||
         [self isSpringBoardLocked]) {
         return;
@@ -1822,7 +1794,6 @@ static BOOL MFLauncherForegroundIsLandscape(
                         (MFSmallWindowLauncherMiniAnchorSide)anchorSide
                       anchorSideValid:(BOOL)anchorSideValid {
     if (bundleIdentifier.length == 0 ||
-        self.inputSuppressedForTransition ||
         self.hiddenForActiveWindow || [self isSpringBoardLocked]) {
         return;
     }

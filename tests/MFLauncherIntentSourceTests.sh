@@ -1,0 +1,117 @@
+#!/bin/sh
+set -eu
+
+MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
+MF_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.h"
+MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
+MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
+MF_LOCK="$MF_PROJECT_DIR/SmallWindow/MFSystemLockState.m"
+MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/MFNotificationSmallWindowController.m"
+MF_CORNER="$MF_PROJECT_DIR/SmallWindow/MFSystemCornerPanGestureRecognizer.m"
+MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
+
+fail() {
+    echo "MFLauncherIntentSourceTests failed: $1" >&2
+    exit 1
+}
+
+contains() {
+    file=$1
+    needle=$2
+    label=$3
+    grep -Fq -- "$needle" "$file" || fail "$label"
+}
+
+method_occurrence_region() {
+    file=$1
+    selector=$2
+    occurrence=$3
+    awk -v selector="$selector" -v occurrence="$occurrence" '
+        index($0, selector) > 0 {
+            count += 1
+            if (count == occurrence) {
+                capture = 1
+            }
+        }
+        capture { print }
+        capture && /^}/ { exit }
+    ' "$file"
+}
+
+policy_region=$(sed -n \
+    '/MFSmallWindowLauncherPortraitCornerGestureAllowed(/,/^}/p' "$MF_HEADER")
+if printf '%s\n' "$policy_region" |
+        grep -Fq 'inputSuppressedForTransition'; then
+    fail "backend transition state must not be a portrait intent-capture gate"
+fi
+
+for method_spec in \
+    'launcherWindowLevelState|1' \
+    'showAppPanelForSource:|1' \
+    'handleMorePanelSelection:|1' \
+    'commitLaunchBundleIdentifier:|2'; do
+    selector=${method_spec%|*}
+    occurrence=${method_spec#*|}
+    region=$(method_occurrence_region "$MF_LAUNCHER" "$selector" "$occurrence")
+    if printf '%s\n' "$region" |
+            grep -Fq 'inputSuppressedForTransition'; then
+        fail "Launcher App intent method still rejects backend transition: $selector"
+    fi
+done
+
+contains "$MF_LAUNCHER" 'self.pandaOrbButton.userInteractionEnabled = showPanda;' \
+    "landscape Launcher intent must remain interactive during backend transactions"
+contains "$MF_SERVICE" '*pendingLauncherIntent;' \
+    "root Router must own one pending Launcher intent"
+contains "$MF_SERVICE" 'root.pendingLauncherIntent = @{' \
+    "a newer Launcher selection must replace the prior pending intent"
+contains "$MF_SERVICE" 'latestWins=1 sceneMutation=0' \
+    "intent diagnostics must distinguish capture from Scene mutation"
+contains "$MF_SERVICE" '@"router-transition"' \
+    "Router transition must defer business commit without dropping intent"
+contains "$MF_SERVICE" '@"lock-recovery-witness"' \
+    "lock recovery witness must defer business commit without dropping intent"
+contains "$MF_SERVICE" '@"lock-recovery-in-flight"' \
+    "lock recovery execution must defer business commit without dropping intent"
+contains "$MF_SERVICE" \
+    '[self drainPendingLauncherIntentForReason:@"router-queue-empty"]' \
+    "Router queue completion must drain the latest Launcher intent"
+contains "$MF_SERVICE" \
+    '@"lock-recovery-not-needed"' \
+    "a rejected recovery must release a pending Launcher intent"
+contains "$MF_SERVICE" \
+    '@"lock-recovery-completed"' \
+    "a completed recovery must release a pending Launcher intent"
+contains "$MF_SERVICE" \
+    '@"lock-recovery-witness-replaced"' \
+    "a discarded recovery witness must not strand a pending Launcher intent"
+contains "$MF_SERVICE" 'MFResolveSystemLockState(&lockRoute)' \
+    "pending intent execution must revalidate the shared lock state"
+contains "$MF_SERVICE" 'MFSystemOverlayOccludesStablePresentations(' \
+    "pending intent execution must revalidate system overlays"
+
+capture_region=$(method_occurrence_region "$MF_SERVICE" \
+    'capturePendingLauncherIntentForBundleIdentifier:' 2)
+for forbidden in 'openBundleIdentifier:' 'prepareSession' 'SurfaceLeaseBegin' \
+    'routeFullscreenShrinkBundleIdentifier:'; do
+    if printf '%s\n' "$capture_region" | grep -Fq "$forbidden"; then
+        fail "intent capture must not mutate Scene/owner state: $forbidden"
+    fi
+done
+
+contains "$MF_MAKEFILE" 'SmallWindow/MFSystemLockState.m' \
+    "build must link the shared lock-state boundary"
+for consumer in "$MF_NOTIFICATION" "$MF_LAUNCHER" "$MF_CORNER"; do
+    contains "$consumer" '#import "MFSystemLockState.h"' \
+        "lock-state consumer must use the shared tri-state boundary: $consumer"
+done
+for forbidden in 'selector-unavailable-allow' 'contract-unavailable-allow' \
+    'exception-allow' 'invocation-exception-allow'; do
+    if grep -Fq "$forbidden" "$MF_LOCK" "$MF_NOTIFICATION" \
+            "$MF_LAUNCHER" "$MF_CORNER"; then
+        fail "unknown lock state must fail closed: $forbidden"
+    fi
+done
+
+echo "MFLauncherIntentSourceTests passed"

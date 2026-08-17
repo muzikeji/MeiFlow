@@ -1431,7 +1431,6 @@ for launcher_gate in \
     'MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)' \
     'MFSmallWindowPreferenceBool(@"EdgeGestureEnabled", YES)' \
     'self.hiddenForActiveWindow' \
-    'self.inputSuppressedForTransition' \
     'self.fanMenuVisible' \
     '[self isSpringBoardLocked]'
 do

@@ -24,7 +24,6 @@ static BOOL MFAllowsPortraitGesture(
         YES,  // SmallWindowEnabled
         YES,  // EdgeGestureEnabled
         NO,   // hiddenForActiveWindow
-        NO,   // inputSuppressedForTransition
         NO,   // fanMenuVisible
         NO,   // appPanelVisible
         NO    // locked
@@ -219,21 +218,23 @@ int main(void) {
         MF_ASSERT_FALSE(unresolvedFrontmost.resolved);
         MF_ASSERT_FALSE(MFAllowsPortraitGesture(unresolvedFrontmost));
 
-        // Live orientation refresh must not bypass any existing safety gate.
+        // Live orientation refresh must not bypass system/product gates. A
+        // MeiFlow backend transition is deliberately not an input-capture gate;
+        // the Router queues the selected App intent instead.
         MF_ASSERT_FALSE(MFSmallWindowLauncherPortraitCornerGestureAllowed(
-            homeCommit, YES, YES, NO, NO, NO, NO, YES));
+            homeCommit, YES, YES, NO, NO, NO, YES));
+        MF_ASSERT_TRUE(MFSmallWindowLauncherPortraitCornerGestureAllowed(
+            homeCommit, YES, YES, NO, NO, NO, NO));
         MF_ASSERT_FALSE(MFSmallWindowLauncherPortraitCornerGestureAllowed(
-            homeCommit, YES, YES, NO, YES, NO, NO, NO));
+            homeCommit, YES, YES, YES, NO, NO, NO));
         MF_ASSERT_FALSE(MFSmallWindowLauncherPortraitCornerGestureAllowed(
-            homeCommit, YES, YES, YES, NO, NO, NO, NO));
+            homeCommit, NO, YES, NO, NO, NO, NO));
         MF_ASSERT_FALSE(MFSmallWindowLauncherPortraitCornerGestureAllowed(
-            homeCommit, NO, YES, NO, NO, NO, NO, NO));
+            homeCommit, YES, NO, NO, NO, NO, NO));
         MF_ASSERT_FALSE(MFSmallWindowLauncherPortraitCornerGestureAllowed(
-            homeCommit, YES, NO, NO, NO, NO, NO, NO));
+            homeCommit, YES, YES, NO, YES, NO, NO));
         MF_ASSERT_FALSE(MFSmallWindowLauncherPortraitCornerGestureAllowed(
-            homeCommit, YES, YES, NO, NO, YES, NO, NO));
-        MF_ASSERT_FALSE(MFSmallWindowLauncherPortraitCornerGestureAllowed(
-            homeCommit, YES, YES, NO, NO, NO, YES, NO));
+            homeCommit, YES, YES, NO, NO, YES, NO));
     }
 
     if (failures != 0) {

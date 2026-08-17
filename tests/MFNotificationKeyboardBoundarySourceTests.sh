@@ -5,6 +5,7 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/MFNotificationSmallWindowController.m"
+MF_LOCK_STATE="$MF_PROJECT_DIR/SmallWindow/MFSystemLockState.m"
 MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
 MF_BRIDGE="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m"
 MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
@@ -150,9 +151,9 @@ fi
 
 for required in \
     'NotificationDownSwipeEnabledV2", YES' \
-    'MFNotificationLockStateResolutionUnresolved' \
-    'MFNotificationSpringBoardLockState()' \
-    'lockState != MFNotificationLockStateResolutionUnlocked' \
+    'MFSystemLockStateResolutionUnresolved' \
+    'MFResolveSystemLockState(NULL)' \
+    'lockState != MFSystemLockStateResolutionUnlocked' \
     'reason=lock-state-unresolved' \
     'failClosed=1' \
     'openNotificationBundleIdentifierIfAdmissible:sectionIdentifier' \
@@ -169,11 +170,17 @@ for required in \
     fi
 done
 
-MF_LOCK_STATE_REGION=$(sed -n \
-    '/MFNotificationSpringBoardLockState(void)/,/^}/p' "$MF_NOTIFICATION")
-if printf '%s\n' "$MF_LOCK_STATE_REGION" |
-        grep -Eq 'return (NO|MFNotificationLockStateResolutionUnlocked);'; then
-    echo "unknown or exceptional lock state must not fail open" >&2
+for required in \
+    'MFSystemLockStateResolutionUnresolved' \
+    'contract-unavailable-reject' \
+    'invocation-exception-reject'; do
+    if ! grep -Fq "$required" "$MF_LOCK_STATE"; then
+        echo "shared lock-state boundary is missing fail-closed contract: $required" >&2
+        exit 1
+    fi
+done
+if grep -Eq '(unavailable|exception)-allow' "$MF_LOCK_STATE"; then
+    echo "shared unknown or exceptional lock state must not fail open" >&2
     exit 1
 fi
 

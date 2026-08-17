@@ -3,10 +3,10 @@
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
-#include <string.h>
 
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowService.h"
+#import "MFSystemLockState.h"
 #import "MFWeChatNotificationIdentityProbe.h"
 #import "../QuickReply/MFQuickReplySpringBoardStore.h"
 #import "../QuickReply/MFQuickReplyTransport.h"
@@ -76,37 +76,6 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
     return nil;
 }
 
-typedef NS_ENUM(NSUInteger, MFNotificationLockStateResolution) {
-    MFNotificationLockStateResolutionUnresolved = 0,
-    MFNotificationLockStateResolutionUnlocked,
-    MFNotificationLockStateResolutionLocked
-};
-
-static MFNotificationLockStateResolution
-MFNotificationSpringBoardLockState(void) {
-    UIApplication *application = UIApplication.sharedApplication;
-    SEL selector = NSSelectorFromString(@"isLocked");
-    NSMethodSignature *signature = [application methodSignatureForSelector:
-        selector];
-    if (signature == nil || signature.numberOfArguments != 2 ||
-        strchr("BcC", signature.methodReturnType[0]) == NULL) {
-        return MFNotificationLockStateResolutionUnresolved;
-    }
-    @try {
-        NSInvocation *invocation = [NSInvocation
-            invocationWithMethodSignature:signature];
-        invocation.target = application;
-        invocation.selector = selector;
-        [invocation invoke];
-        BOOL locked = NO;
-        [invocation getReturnValue:&locked];
-        return locked ? MFNotificationLockStateResolutionLocked :
-            MFNotificationLockStateResolutionUnlocked;
-    } @catch (__unused NSException *exception) {
-        return MFNotificationLockStateResolutionUnresolved;
-    }
-}
-
 @interface MFNotificationSmallWindowController ()
 
 @property (nonatomic, strong, nullable) NSDate *lastAdmissionDate;
@@ -163,10 +132,9 @@ MFNotificationSpringBoardLockState(void) {
         !MFSmallWindowPreferenceBool(@"NotificationDownSwipeEnabledV2", YES)) {
         return NO;
     }
-    MFNotificationLockStateResolution lockState =
-        MFNotificationSpringBoardLockState();
-    if (lockState != MFNotificationLockStateResolutionUnlocked) {
-        if (lockState == MFNotificationLockStateResolutionUnresolved) {
+    MFSystemLockStateResolution lockState = MFResolveSystemLockState(NULL);
+    if (lockState != MFSystemLockStateResolutionUnlocked) {
+        if (lockState == MFSystemLockStateResolutionUnresolved) {
             NSLog(@"[MeiFlow] notification-small-window stage=admission-rejected reason=lock-state-unresolved systemActionExecuted=0 failClosed=1");
         }
         return NO;

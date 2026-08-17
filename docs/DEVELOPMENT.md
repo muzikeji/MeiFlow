@@ -34,7 +34,7 @@
 
 ### D0.S `0.8.8-59` 架构收敛与同包回归
 
-- **状态**：最终干净代码提交、完整离线矩阵、RootHide arm64e final 构建、验包和 USB 上传均已完成；当前为 **待用户安装/重载、待同包真机矩阵**。设备只读前检确认 iPhone16,1、iOS 17.1.1（21B91）、当前仍安装 `0.8.8-58`、微信 `8.0.75/8.0.75.33`、MeiFlow dylib 与 libSandy 存在。
+- **状态**：设备已安装并重载 59；`dpkg=0.8.8-59`，设备实际 dylib UUID=`DE5936B1-15F3-3531-A1BA-86EB32D717B0` 与 payload 一致，SpringBoard PID 17842 正常且近 20 分钟无 crash 报告。用户确认微信当前无问题并要求停止继续测试微信；该反馈不扩写为原十项矩阵全部通过。随后关闭小窗立即使用底角手势时暴露全局 Launcher admission 延迟，进入 60。
 - **冻结基线**：用户原 68 个工作树改动已在 `codex/meiflow-stabilization-08859` 分支提交为 `b669c85e5808e9dddf6105cf66b3fc763253f3d4`；后续 59 代码与文档不再依赖未提交的隐含状态。
 - **正式兼容范围**：产品选择 iOS 17.1.1 精确基线，不临时实现无设备 ABI 证据的 iOS 14–16 Provider。主/prefs deployment target 改为 17.1，control 使用 `firmware >=17.1.1 && <<17.1.2`，`MFRuntimeSupport` 在 `%ctor` 最前拒绝其他系统版本。该门的离线单测覆盖 17.1.0、17.1.2、16.x、18.x 负例。
 - **通知锁屏边界**：`MFNotificationSmallWindowController` 将锁屏解析改为 `unresolved/unlocked/locked` 三态；只有明确 unlocked 才允许同步 admission。selector/签名缺失或异常均不消费系统 transition，并记录不含通知内容的 `lock-state-unresolved/failClosed=1`。
@@ -43,7 +43,7 @@
 - **离线证据**：`./tests/run.sh` 全部通过；新增 `MFRuntimeSupportTests` 和生产 transport Dock projection 用例；SmallWindow、QuickReply、通知/键盘源码守卫均通过；`git diff --check` 通过。将 deployment target 提升到 17.1 后，Launcher 三个旧 inset API 触发 deprecation-as-error；为保持现有视觉语义，只在三个已知调用的最窄方法区间抑制该诊断，没有切换 `UIButtonConfiguration`。
 - **冻结代码提交**：`1e0b6e0199ed9c76ba155f708e7f15d43851ed5b`。候选包从该干净提交以 `FINALPACKAGE=1 PACKAGE_VERSION=0.8.8-59` 构建；后续仅追加候选 metadata 文档，不改变 payload 源码。
 - **`0.8.8-59` 候选身份**：`packages/com.xcode.meiflow_0.8.8-59_iphoneos-arm64e.deb`，`582612` bytes，SHA-256=`dae771330e8ed90fd320422f8788d3118e3e8e1edf515b3960dae5bd3dc7a826`，payload UUID=`DE5936B1-15F3-3531-A1BA-86EB32D717B0`，Mach-O=`arm64e / minos 17.1 / SDK 26.2`；control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-59`、Architecture=`iphoneos-arm64e`，固件依赖 `>=17.1.1 && <17.1.2`。包内确认 runtime-support、lock-state-unresolved、17.1.1 和 SurfaceLease 合同字符串存在，全部实际 plist lint 通过。
-- **上传核对**：Mac 已通过现有 USB `iproxy 2222:22` 上传为 `/var/mobile/meiflow-0.8.8-59.deb`；设备端大小、SHA-256、Package/Version/Architecture/Depends 与 Mac 完全一致。上传后设备 `dpkg-query` 仍为 `0.8.8-58`，因此尚无任何 59 运行结果。
+- **上传/安装核对**：Mac 已通过现有 USB `iproxy 2222:22` 上传为 `/var/mobile/meiflow-0.8.8-59.deb`；设备端大小、SHA-256、Package/Version/Architecture/Depends 与 Mac 完全一致。用户安装/重载后，Mac 复核 `dpkg=0.8.8-59`、设备实际 dylib 为 `arm64e/minos 17.1` 且 UUID 与 payload 一致。
 - **同包真机矩阵**：所有项目必须使用最终唯一 `0.8.8-59`，每项记录动作时间和结果，不允许混用历史包：
 
   | 序号 | 验收项 | 最小成功证据 |
@@ -59,7 +59,17 @@
   | 9 | 通知精确会话 | unlocked 时唯一身份通知进入对应微信 Lightweight/聊天；`systemActionExecuted=0`；负路径保持普通系统/普通小窗行为 |
   | 10 | Barrage | 前台横屏目标 App 正常显示；前台切换/失活不复活旧事件 |
 
-- **安装边界**：Mac 只负责上传和安装前/后的只读核对。长期约束要求用户在手机终端执行 `sudo dpkg -i /var/mobile/meiflow-0.8.8-59.deb && sudo sbreload`；在该动作完成前，59 只能标记为“待实机”，不得写入 `PROJECT.md` 的已验证功能。
+- **59 新证据**：`16:14:42.700` 请求 keepalive close，`.731` shell 已 detach；`16:14:43.615`、`44.526`、`45.237` 三次底角触摸均到达全局 recognizer，却明确以 `rejectGate=input-suppressed` 拒绝；`16:14:45.414` closed-keepalive 后才解除 Router transition，`16:14:46.144` 下一次触摸立即 latched。聚焦证据 `/private/tmp/meiflow-evidence-08859-20260817.9BrOO0/focused/close-launcher-input-suppression.txt` 为 `7255` bytes、SHA-256=`a5e8cb3e79d64b2c455b9b258895bd7ef4f3faefffd3e01de6fdf0110b419f6f`。这排除手势未注册和 2 秒 registration retry，根因是 backend owner transaction 被错误复用成全局 input-capture gate。
+
+### D0.L `0.8.8-60` Launcher 意图即时捕获 / 业务安全排队
+
+- **状态**：方案 B 已由用户确认并完成源码实现；完整 `tests/run.sh`、新增 Launcher intent source guard、方向纯策略测试、`git diff --check` 与 RootHide arm64e final 构建通过，待最终干净提交、验包和目标设备最小复现。
+- **产品合同**：设备明确 unlocked、没有 CoverSheet/Control Center/AppSwitcher 系统遮挡、方向和设置允许时，底角、Panda、More 和 App 选择必须立即响应；任何 MeiFlow Router/open/close/owner/recovery 事务不得丢弃 App 意图。真实 locked、system overlay、方向 unresolved 和功能关闭仍 fail-closed。
+- **两层状态**：`inputSuppressedForTransition` 继续表示 backend owner transaction，并保留在固定 Fullscreen→Mini 与直接 URL Function 等不可延迟路径；它不再参与普通 Launcher App-intent 的 recognizer eligibility、window level、fan/More/Panda 可见性或 App commit。
+- **latest-wins 意图**：Root Router 新增一个 `pendingLauncherIntent`，保存 bundle/source/anchorSide/capturedAt/generation；Router transition、lock recovery witness 或 lock recovery in-flight 时，新选择覆盖旧选择且只记录 `sceneMutation=0`。标准 pending close/open 队列优先，全部完成后才 drain 最新用户意图。
+- **执行前重验**：drain 必须重新检查字典 shape、SmallWindow/Edge/Panda 开关、共享三态锁屏、AppSwitcher、系统 overlay 和主屏方向；安全状态变化时取消旧意图，不并行创建 Scene，不绕过 Registry/SurfaceLease。Edge 意图若方向不再是已证明 portrait，则清除 stale mini anchor，仅按普通 App open 处理。
+- **锁屏统一**：新增 `MFSystemLockState`，通知入口、Launcher 和底角 recognizer 共用 `unresolved/unlocked/locked`；selector/签名缺失和异常统一为 unresolved/reject。实际锁屏/系统 overlay 仍不显示 Launcher；解锁后若旧小窗 surface recovery 尚未完成，手势立即响应，业务选择等待 recovery completion/not-needed 后 drain。
+- **最小真机验收**：A）打开任意 Lightweight 后双击关闭，在 shell 消失后 0–1 秒内立即做底角手势，必须马上出现 fan/触觉反馈；选中 App 后日志应为 `launcher-intent captured -> closed-keepalive -> drained -> normal open`，旧 owner 未释放前不得出现第二 Scene。B）有小窗时锁屏/解锁，回到可交互界面立即底角操作，必须立即响应；若 recovery 未完成则 intent 等待，完成后只执行最后一次选择。C）实际锁屏、Control Center、通知中心和真正 AppSwitcher 仍不得穿透。
 
 ### D0.N 通知下拉小窗与屏幕级键盘
 

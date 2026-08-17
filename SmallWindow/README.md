@@ -40,6 +40,8 @@ EdgeHidden 点击或向内拖只恢复 Mini。
 职责：
 
 - `MFSmallWindowService` 串行执行跨 bundle 的选中、替换、交换和 Workspace owner 交接；
+- `MFSmallWindowService` 另持有单一 latest-wins Launcher App 意图：backend busy 时只
+  捕获/覆盖用户选择，不修改 Scene；标准队列或锁屏恢复结束后重验安全边界再执行；
 - `MFSmallWindowServiceSupport` 承接无实例状态的名称映射、锁屏恢复判定、owner/lease
   快照和诊断压缩；不得持有 Router/Worker/Scene/Presenter 可变状态；
 - `MFSmallWindowSessionRegistry` 每 bundle 唯一，只保存一个 Interactive 与一个 Mounted；
@@ -131,13 +133,15 @@ Home-indicator 中间带斜向上滑，明确进入左/右顶部目标区后，
 - 竖屏使用左右底角真实圆弧一笔 Launcher；App 圆弧以物理底角为圆心，
   `…` 是弧内独立节点，快捷项按“已添加”顺序从圆弧上端向下排列，左右严格镜像；
   扇形展开层仅比实时 FloatingDock 高 `0.01`，允许图标覆盖 Dock，但仍远低于
-  CoverSheet、Control Center 与 LockScreen；
+  CoverSheet、Control Center 与 LockScreen；MeiFlow 内部 transition/recovery 不阻止
+  手势和菜单即时反馈，只有真实锁屏、系统 overlay、方向/设置门会拒绝；
 - `…` 打开最终 More 面板：顶部“已添加”统一控制最多 5 个底角快捷项，管理态支持
   App/Function 加减与长按拖动排序；App 页每次打开动态刷新当前设备可见可启动应用，
   按 A–Z/# 分组，Function 页当前提供需真机烟测的微信“扫一扫”；设置页仍保留三 App
   兼容开关；
 - 通知横幅下拉由 `SBNotificationBannerDestination` 系统 stage transition 入口处理：只在
-  锁屏状态明确解析为 `unlocked`、对应 `sectionIdentifier` 能解析为已安装 App 且
+  锁屏状态通过共享 `MFSystemLockState` 明确解析为 `unlocked`、对应
+  `sectionIdentifier` 能解析为已安装 App 且
   SmallWindow 根路由同步准入后，打开
   该 App Lightweight 并消费系统 transition；不执行 notification action、不传正文。
   `isLocked` ABI 缺失、签名不符或调用异常均为 `unresolved`，完整回原系统行为；

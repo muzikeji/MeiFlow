@@ -6,6 +6,7 @@
 
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInteractionGeometry.h"
+#import "MFSystemLockState.h"
 
 CGFloat const MFSystemCornerPanReferenceRadius = 68.0;
 static NSTimeInterval const MFSystemCornerPanAssertionSoftWatchdogSeconds = 2.5;
@@ -330,30 +331,11 @@ static BOOL MFSystemCornerVoidNoArgumentMethod(Method method) {
 }
 
 - (BOOL)isSpringBoardLocked {
-    UIApplication *application = UIApplication.sharedApplication;
-    SEL selector = NSSelectorFromString(@"isLocked");
-    if (![application respondsToSelector:selector]) {
-        self.lockCheckRoute = @"selector-unavailable-allow";
-        return NO;
-    }
-    Method method = class_getInstanceMethod(application.class, selector);
-    NSMethodSignature *signature = method == NULL ? nil :
-        [NSMethodSignature signatureWithObjCTypes:method_getTypeEncoding(method)];
-    if (signature == nil || signature.numberOfArguments != 2 ||
-        !strchr("BcC", signature.methodReturnType[0])) {
-        self.lockCheckRoute = @"contract-unavailable-allow";
-        return NO;
-    }
-    @try {
-        BOOL (*sendBool)(id, SEL) = (void *)objc_msgSend;
-        BOOL locked = sendBool(application, selector);
-        self.lockCheckRoute = locked ? @"locked-reject" : @"unlocked-allow";
-        return locked;
-    } @catch (NSException *exception) {
-        self.lockCheckRoute = @"exception-allow";
-        self.assertionExceptionName = exception.name ?: @"";
-        return NO;
-    }
+    NSString *route = nil;
+    MFSystemLockStateResolution resolution =
+        MFResolveSystemLockState(&route);
+    self.lockCheckRoute = route ?: @"unresolved-reject";
+    return resolution != MFSystemLockStateResolutionUnlocked;
 }
 
 - (void)invalidateSystemGestureDisableAssertion {

@@ -60,6 +60,12 @@ SmallWindow service；普通非 Apple UIKit App 启动弹幕客户端及受 bund
 端口、profile、缓冲区或 schema。非 17.1.1 进程只记录一次 fail-closed 运行门日志，
 不会启动 transport、hook、Launcher 或 SmallWindow service。
 
+Launcher 的 App 意图与 Scene/owner 事务分层：实际 unlocked 且没有系统 overlay 时，
+MeiFlow 内部 open/close/handoff/lock recovery 不再阻止底角、Panda、More 或 App 选择；
+Router busy 时只保留最新一个用户意图，标准事务完成后重新验证再执行。这样手势立即
+反馈，但不会并行创建 Scene 或绕过 Registry/SurfaceLease。固定 Fullscreen→Mini 与直接
+URL Function 仍保留不可延迟的 backend transaction gate。
+
 ## 三条真实调用链
 
 ### 1. Barrage

@@ -68,15 +68,14 @@ static inline BOOL MFSmallWindowLauncherPortraitCornerGestureAllowed(
     BOOL smallWindowEnabled,
     BOOL edgeGestureEnabled,
     BOOL hiddenForActiveWindow,
-    BOOL inputSuppressedForTransition,
     BOOL fanMenuVisible,
     BOOL appPanelVisible,
     BOOL locked
 ) {
     return decision.resolved && !decision.landscape &&
         smallWindowEnabled && edgeGestureEnabled &&
-        !hiddenForActiveWindow && !inputSuppressedForTransition &&
-        !fanMenuVisible && !appPanelVisible && !locked;
+        !hiddenForActiveWindow && !fanMenuVisible && !appPanelVisible &&
+        !locked;
 }
 typedef void (^MFSmallWindowLaunchHandler)(
     NSString *bundleIdentifier,
@@ -167,8 +166,9 @@ static inline double MFSmallWindowLauncherWindowLevelForState(
 - (void)reloadPreferences;
 - (void)refreshOrientationForReason:(NSString *)reason;
 - (void)setHiddenForActiveWindow:(BOOL)hidden;
-// Keeps the launcher visible while an owner-transfer transaction is running,
-// but prevents a second gesture/orb commit from replacing that transaction.
+// Tracks a backend owner transaction for diagnostics and non-launch actions.
+// App-launch gestures remain responsive and submit a latest-wins intent to the
+// root router, which defers Scene mutation until the transaction is safe.
 - (void)setInputSuppressedForTransition:(BOOL)suppressed;
 /// Orthogonal visual/input occlusion for AppSwitcher. This never dismisses the
 /// More page or changes its catalog/edit/scroll state.
