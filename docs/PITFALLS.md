@@ -178,7 +178,16 @@
 - **60 真机修正**：60 已证明手势可在 close 后约 `685ms` latched，且 Launcher 选择能以 `sceneMutation=0` captured；但当前 drain 把 transient CoverSheet/Switcher 直接当永久取消，微信和抖音轮次都没有进入 reopen。另一方面，manual keepalive close 在用户可能反悔前就不可逆地 `deactivate/invalidate` presenter，随后 owner-indeterminate 最长等待 5 秒；即便仅把 cancel 改成 defer，也不能满足同 bundle 立即呈现。
 - **解锁修正**：`rawState=0` 后 `0.788s/1.472s` 的手势仍因 outgoing `SBCoverSheetWindow` 被拒，到约 `2.276s` 才 latched。只凭 class/hidden/alpha/windowLevel 不能把“已认证但动画壳仍在”当作真实锁屏。输入准入、视觉遮罩和 Scene mutation 必须是三个状态，不得再次合并成一个 `overlayOccluding` Boolean。
 - **61 源码合同**：只对稳定 Lightweight 白条双击增加 5 秒 `manualCloseParked`；同 bundle 精确恢复不调用 Scene Provider，异 bundle/超时/失败仍使用旧 hard-close。pending 只有数据/开关无效或 10 秒 TTL 到期才永久取消，系统瞬态以 generation-bound 100ms 重验。CoverSheet 例外必须同时满足已观测 `locked -> unlocked`、3 秒窗口、无 Switcher/Control Center 且 CoverSheet 尚未 hidden；初始 unlocked 与稳定通知中心不放行。
-- **状态**：61 源码、source guard、43 个离线阶段和 RootHide arm64e 预构建通过；仍待同一设备证明 `manual-close-parked -> manual-close-parked-restored` 且 Scene/handle/process 不变，以及连续解锁第一次手势即可 latched。
+- **状态**：61 已安装并由三轮目标设备日志证明 `manual-close-parked -> manual-close-parked-restored`，用户确认此前其他问题均消失；该分支通过。新增唯一缺口转入 3.17。
+
+### 3.17 锁屏撤销 remote layer 时不能直接暴露空 host
+
+- **版本/设备**：`0.8.8-61`，iPhone16,1 / iOS 17.1.1，2026-08-17 两轮锁屏/解锁。
+- **直接证据**：锁定边沿 exact Scene/handle/process 仍稳定且 `contentState=2/layerCount=1`；解锁后同一身份先变 `contentState=0/foreground=0`，约 750ms 后为 `layerCount=0/presenterReady=0`，但 Presenter 仍 `clientSurfaceFrozen=0/hostAlpha=1`。现行保守流程再等 500ms 才 rebind，约 75–128ms 后 replacement host 恢复 `contentState=2/layerCount=1`。两轮黑帧分别约 1.36s/1.38s，用户截图显示 shell 正常、内容区全黑。
+- **对照**：最后一轮全屏 App 锁屏/解锁时没有 MeiFlow record/worker/recovery，用户确认解锁后立即可点击。Apple 公开 UIKit 文档允许普通 App 在后台/回前台时使用 UI snapshot，但当前私有日志没有 full-screen layer/readiness 证据，不能断言本轮究竟保持 live layer、快速重建还是短暂使用 snapshot；只能把“用户可交互前已恢复 live foreground”作为产品时延目标。
+- **坑**：把“same Scene identity 保持”误等同于“同一个 remote layer 始终有内容”。锁屏可以在不销毁 Scene/handle/process 的前提下清空 layer；只等 rebind 成功会在中间暴露黑 host。反过来直接提前 rebind 会削弱已经验证的稳定解锁/身份门。
+- **建议合同**：锁定时在 live layer 尚健康的 exact generation 内冻结最后一帧；快照仅驻内存、不可交互、仍低于 LockScreen。一收到 raw unlocked 且共享锁状态也明确 unlocked，使用 exact witness/generation/lease/readiness-loss 立即 same-Scene rebind，不再把 750ms sample 与 500ms debounce 放在用户可见路径。快照只覆盖目标设备实测约 75–128ms 的 rebind 空档；replacement identity/readiness/live binding 成立后原子恢复 host 与输入。无恢复必要时立即 thaw；身份变化/Scene destroy 清理快照；捕获失败仍立即 rebind；重新锁定不得 reveal；bounded retry 失败不能永久保留可交互静态图。
+- **状态**：日志和截图已闭环，现有 Presenter 已有 snapshot/freeze/resume 原语可复用；尚未实施，需先确认上述视觉恢复合同。
 
 ## 4. Barrage
 
