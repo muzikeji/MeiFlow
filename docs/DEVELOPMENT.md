@@ -100,7 +100,7 @@
 
 ### D0.P `0.8.8-62` 锁屏最后一帧 / raw-unlock 即时 live 恢复
 
-- **状态**：用户授权直接按方案修正；源码已冻结，更新后的 lock-state source guard、43 个离线阶段、`git diff --check`、全部实际 plist lint、RootHide arm64e 干净 final 构建与最终 `.deb` 独立验包通过。当前为 **待 USB 上传、待用户安装/重载、待目标设备连续锁屏验收**，不得写成真机通过。
+- **状态**：用户授权直接按方案修正；源码已冻结，更新后的 lock-state source guard、43 个离线阶段、`git diff --check`、全部实际 plist lint、RootHide arm64e 干净 final 构建、最终 `.deb` 独立验包与 USB 上传复核通过。当前为 **待用户安装/重载、待目标设备连续锁屏验收**，不得写成真机通过。
 - **产品目标**：不是只隐藏黑色，而是在 outgoing CoverSheet 结束、用户能够触摸前恢复真实 live host/input。普通全屏的私有实现仍未知，只把用户确认的“解锁后立即可点击”作为时延目标，不假定其一定使用 snapshot。
 - **锁定边沿 freeze**：稳定 lock witness 在 exact Scene/handle/process、ready layer 与 idle Floating lease 已成立时，复用 Presenter 现有 `freezeClientSurfaceWithReason:`；snapshot 只驻内存、不可交互、只覆盖 content card，host/Scene/Presenter/Registry/SurfaceLease 不变且仍低于 LockScreen。Mini 系统输入、host/shell 输入和 Dock 由既有 FrozenHandoff 合同同步撤销。重复 lock 通知在 freeze 活跃时保留首个 exact witness，不重复截图。
 - **sample 0 即时恢复**：新增纯 readiness 分类，不要求已经等到 `layerCount=0`；一旦 raw state 与共享三态锁屏都明确 unlocked，且同一 process 仍运行但 Scene 已 `backgrounded/foreground=0/contentState=0`，立即进入现有 exact same-Scene rebind。旧 `sample 2 -> 500ms debounce` 从业务路径删除；0/250/750ms 后续样本仅用于 readiness 尚未切换时的有界 fallback/诊断。
@@ -109,6 +109,7 @@
 - **保持不变**：61 Parked close/reopen、latest-wins intent、CoverSheet 输入窄例外、QuickReply/Dock、通知精确会话、双小窗 role、Scene Provider ABI、Registry 和 SurfaceLease owner 模型均不改。
 - **冻结代码提交**：`de7bcacda22f5495b0767765753f3618ed9cacf9`。最终候选从该干净提交以 `FINALPACKAGE=1 PACKAGE_VERSION=0.8.8-62` 构建；后续只追加候选 metadata 文档，不改变 payload 源码。
 - **`0.8.8-62` 候选身份**：`packages/com.xcode.meiflow_0.8.8-62_iphoneos-arm64e.deb`，`592858` bytes，构建时间 `2026-08-17 18:10:09 +0800`，SHA-256=`058b9ddbec4434a2f0ad7a9517bc2d96b43c317a9856e31660e5ce5e1e7b71a3`。主 payload UUID=`E78216F4-A396-3325-A6F7-A0E507360622`，Prefs UUID=`C68DF505-9575-3160-B64C-48610D27A997`；两者均为 `arm64e / minos 17.1 / SDK 26.2`。control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-62`、Architecture=`iphoneos-arm64e`、Installed-Size=`1880`，固件依赖 `>=17.1.1 && <17.1.2`。包内确认 `visual-freeze-captured`、`immediateFromRawUnlock=1/oldVisibleDebounceMs=0`、`recoverableFrozenSurfaceBindingValid`、`lock-recovery-live-ready`、`recovery-live-timeout` 与原 61 Parked 合同字符串存在；六个 payload plist 全部 lint 通过。
+- **上传核对**：Mac 已通过既有 `iproxy 2222:22` 上传为 `/var/mobile/meiflow-0.8.8-62.deb`。设备端重新读取为 `592858` bytes、同一 SHA-256，control 的 Package/Version/Architecture/Depends/Installed-Size 与本地完全一致；上传后 `dpkg-query` 仍为 `0.8.8-61`，因此尚无任何 62 运行结果。
 - **最小真机验收**：连续执行至少三轮“微信 Lightweight 可交互 -> 锁屏 -> 解锁后立即点击小窗”。每轮锁定日志必须 `visual-freeze-captured success=1`；解锁第一份出现 background/content loss 的样本立即 `recovery-started oldVisibleDebounceMs=0`；随后同 Scene/handle/process 下 `recoverableFrozenSurfaceBindingValid=1 -> visual-freeze-thawed -> recovery-completed success=1/stableAfterThaw=1`。视觉不得出现黑帧，CoverSheet 消失后的第一次触摸必须进入真实微信内容；不得出现第二 Scene、App restart 或永久 snapshot。
 
 ### D0.N 通知下拉小窗与屏幕级键盘
