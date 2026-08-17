@@ -32,6 +32,7 @@ FOUNDATION_EXPORT CGFloat MFQuickSessionDockSnappedContentOffsetX(
 @property (nonatomic, strong, readonly, nullable) UIImage *avatarImage;
 @property (nonatomic, assign, readonly, getter=isSelected) BOOL selected;
 @property (nonatomic, assign, readonly, getter=isPinned) BOOL pinned;
+@property (nonatomic, assign, readonly) BOOL hasUnread;
 
 - (instancetype)init NS_UNAVAILABLE;
 - (nullable instancetype)initWithOpaqueSessionHandle:
@@ -41,7 +42,9 @@ FOUNDATION_EXPORT CGFloat MFQuickSessionDockSnappedContentOffsetX(
                                             selected:
     (BOOL)selected
                                               pinned:
-    (BOOL)pinned NS_DESIGNATED_INITIALIZER;
+    (BOOL)pinned
+                                           hasUnread:
+    (BOOL)hasUnread NS_DESIGNATED_INITIALIZER;
 
 @end
 
@@ -79,6 +82,9 @@ typedef void (^MFQuickSessionDockSelectionRequestHandler)(
 typedef BOOL (^MFQuickSessionDockPinRequestHandler)(
     NSString *opaqueSessionHandle
 );
+typedef void (^MFQuickSessionDockBlacklistRequestHandler)(
+    NSString *opaqueSessionHandle
+);
 
 // Pure avatar accessory. Ranking, transport, platform activation and avatar
 // acquisition remain Coordinator/Adapter responsibilities.
@@ -88,6 +94,8 @@ typedef BOOL (^MFQuickSessionDockPinRequestHandler)(
     selectionRequestHandler;
 @property (nonatomic, copy, nullable) MFQuickSessionDockPinRequestHandler
     pinRequestHandler;
+@property (nonatomic, copy, nullable) MFQuickSessionDockBlacklistRequestHandler
+    blacklistRequestHandler;
 @property (nonatomic, assign, readonly) NSUInteger renderableItemCount;
 @property (nonatomic, assign, readonly) BOOL hasRenderableItems;
 @property (nonatomic, assign, readonly) BOOL selectionRequestPending;

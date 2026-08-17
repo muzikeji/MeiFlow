@@ -62,6 +62,9 @@ typedef NS_ENUM(NSUInteger, MFFlymeWindowInputContract) {
     (^quickSessionSelectionRequestHandler)(NSString *opaqueSessionHandle);
 @property (nonatomic, copy, nullable) BOOL
     (^quickSessionPinRequestHandler)(NSString *opaqueSessionHandle);
+// Emitted only after the Presenter-owned confirmation alert is accepted.
+@property (nonatomic, copy, nullable) void
+    (^quickSessionBlacklistRequestHandler)(NSString *opaqueSessionHandle);
 // presentationMode has no in-flight value during asynchronous role changes.
 // The owning Coordinator must drive this orthogonal input for the entire
 // transition interval so the Dock cannot flash in an unstable geometry.

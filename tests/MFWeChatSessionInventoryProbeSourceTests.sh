@@ -78,8 +78,22 @@ contains "$MF_SOURCE" 'MFInventoryMaximumContactPropertyScanCount = 256' \
     "contact property metadata scanning must be bounded"
 contains "$MF_SOURCE" 'MFInventoryMaximumNicknameCandidateCount = 32' \
     "nickname ABI candidates must be bounded"
-contains "$MF_SOURCE" 'MFInventoryStartupDelay = 6.0' \
-    "one-shot invocation must wait for service startup"
+contains "$MF_SOURCE" 'MFInventoryInitialDelay = 0.35' \
+    "live inventory must begin promptly after WeChat process startup"
+contains "$MF_SOURCE" 'MFInventoryRetryDelay = 0.40' \
+    "an early unavailable runtime must retry on one short bounded cadence"
+contains "$MF_SOURCE" 'MFInventoryMaximumStartupAttempts = 6' \
+    "startup readiness retries must remain bounded"
+contains "$MF_SOURCE" 'reason:@"private-contract-not-ready"' \
+    "private ABI readiness failure must defer without invoking unmatched methods"
+contains "$MF_SOURCE" '@"identity-inventory-not-ready"' \
+    "incomplete identity enumeration must retry instead of becoming authoritative"
+contains "$MF_SOURCE" '@"activation-context-not-ready"' \
+    "a live Dock must wait for the exact activation context before enabling interaction"
+contains "$MF_SOURCE" 'self.invocationFinished = YES;' \
+    "the probe must settle after success or bounded retry exhaustion"
+excludes "$MF_SOURCE" 'delayMs=6000' \
+    "Dock startup must not retain the obsolete fixed six-second delay"
 contains "$MF_SOURCE" 'strcmp(types, expectedTypes) == 0' \
     "every private call must require exact ABI"
 contains "$MF_SOURCE" '[image isEqualToString:expectedImage] && offset == expectedOffset' \
@@ -140,6 +154,41 @@ contains "$MF_SOURCE" 'BOOL forwardingSignaturesMatch = serviceWrapperExactClass
     "proxy forwarding must require the exact proven wrapper"
 contains "$MF_SOURCE" 'countSignatureMatches && indexSignatureMatches;' \
     "both proxy signatures must match before invocation"
+contains "$MF_SOURCE" \
+    'SEL unreadCountSelector =' \
+    "inventory unread must use the device-observed session-manager selector"
+contains "$MF_SOURCE" \
+    'unreadCountSignature, "q", 3, unreadCountArgumentTypes' \
+    "unread invocation must require the logged 64-bit one-object ABI"
+contains "$MF_SOURCE" \
+    '((MFInventoryUnreadCountIMP)(void *)objc_msgSend)(' \
+    "unread must be read through the exact service-wrapper forwarding route"
+contains "$MF_SOURCE" \
+    'sessionManager,' \
+    "unread forwarding must target the authenticated session-manager proxy"
+contains "$MF_SOURCE" \
+    'exactInternalUsername);' \
+    "unread forwarding must receive only the validated internal username string"
+if sed -n \
+        '/((MFInventoryUnreadCountIMP)(void *)objc_msgSend)(/,/);/p' \
+        "$MF_SOURCE" | grep -Fq 'object);'; then
+    fail "unread forwarding must never pass the native MMSessionInfo object"
+fi
+awk '
+    /exactInternalUsername = username;/ { identity = NR }
+    /unreadInvocationAttemptCount \+= 1;/ { unread = NR }
+    END { if (identity == 0 || unread == 0 || identity >= unread) exit 1 }
+' "$MF_SOURCE" ||
+    fail "validated internal identity must be established before unread invocation"
+contains "$MF_SOURCE" \
+    'exactInternalUsername.length > 0 &&' \
+    "unread forwarding must fail closed without a validated internal username"
+contains "$MF_SOURCE" \
+    '@"unreadStateKnown": @(unreadStateKnown)' \
+    "inventory must transmit whether the unread value is authoritative"
+contains "$MF_SOURCE" \
+    'unreadCountsLogged=0 identityLogged=0 contentCaptured=0' \
+    "unread evidence must not expose counts, identities or message content"
 contains "$MF_SOURCE" 'else if (forwardingSignaturesMatch)' \
     "proxy invocation must be isolated from the direct-manager route"
 contains "$MF_SOURCE" 'reportedCount = ((MFInventoryCountIMP)(void *)objc_msgSend)(' \

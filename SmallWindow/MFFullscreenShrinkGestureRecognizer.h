@@ -16,11 +16,11 @@ typedef void (^MFFullscreenShrinkInteractionHandler)(
     NSDictionary<NSString *, id> *details
 );
 
-// Experimental direct Fullscreen -> Mini recognizer. Unlike the bottom-corner
-// launcher recognizer, this object deliberately remains Possible without a
-// system-gesture assertion while the path could still be an ordinary Home
-// swipe. It takes ownership only after a conservative diagonal classifier has
-// selected an unambiguous top-left or top-right target.
+// Fixed direct Fullscreen -> Mini recognizer. Unlike the bottom-corner launcher
+// recognizer, this object deliberately remains Possible without a system-
+// gesture assertion while the path could still be an ordinary Home swipe. It
+// takes ownership only after a conservative diagonal classifier has selected
+// an unambiguous top-left or top-right target.
 @interface MFFullscreenShrinkGestureRecognizer
     : UIGestureRecognizer <UIGestureRecognizerDelegate>
 

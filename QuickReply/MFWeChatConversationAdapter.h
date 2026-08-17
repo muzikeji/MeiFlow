@@ -66,6 +66,11 @@ NS_ASSUME_NONNULL_BEGIN
                          completion:(void (^)(BOOL accepted,
                                               NSString *reason))completion;
 
+// Exact WeChat unread-event hooks call this after the original implementation.
+// Hook arguments are not consumed; the adapter debounces and re-reads only the
+// already verified session-manager unread getter.
+- (void)noteForegroundUnreadStateMayHaveChanged;
+
 @end
 
 

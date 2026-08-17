@@ -46,8 +46,24 @@ int main(void) {
                                                         revision:1
                                                  rebindComplete:NO],
                  @"a non-WeChat test process must not publish snapshots");
+        __block BOOL unreadCompletionCalled = NO;
+        MFAssert(![MFQuickReplyTransport publishClientUnreadStateChanges:@[@{
+                    @"opaqueHandle": NSUUID.UUID.UUIDString,
+                    @"hasUnread": @YES
+                }]
+                completion:^(__unused BOOL accepted) {
+                    unreadCompletionCalled = YES;
+                }] &&
+            !unreadCompletionCalled,
+            @"a non-WeChat process must not publish unread deltas");
         MFAssert(![MFQuickReplyTransport startSpringBoardServer],
                  @"a non-SpringBoard test process must not own the server");
+
+        BOOL typedUnread = items.count > 0 && avatar.length > 0;
+        NSNumber *boxedUnread = @(typedUnread);
+        MFAssert(CFGetTypeID((__bridge CFTypeRef)boxedUnread) ==
+                     CFBooleanGetTypeID(),
+                 @"a typed BOOL overlay must serialize as CFBoolean");
 
         __block BOOL completionCalled = NO;
         NSString *requestIdentifier = [MFQuickReplyTransport

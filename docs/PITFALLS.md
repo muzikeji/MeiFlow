@@ -1,7 +1,7 @@
 # MeiFlow 踩坑与证据档案
 
-更新日期：2026-08-14
-当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`，B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`。当前设备已安装并核对 36；runtime `0.8.8` / build `808`
+更新日期：2026-08-17
+当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`，B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`。44 已由用户确认独立键盘下沉显示；45/46 的新增几何和宿主对齐未通过；47 的真机日志又证明临时 frame 抢先挂载及截屏后宿主收回未恢复，48 已构建待实机。`0.8.8-42` 已被透明键盘、输入阻断及两次 SpringBoard watchdog 否定。runtime `0.8.8` / build `808`
 
 > 本文从同级历史文件 `../MeiFlow_真机踩坑与技术优化.md` 提取已经有明确症状、日志、源码修复或重复观察支持的坑。它不是功能承诺，也不是私有 API 使用清单。每条都要区分“历史已验证”“当前源码护栏”“仍待当前版本真机复核”。没有证据的新猜测只能进入 `DEVELOPMENT.md`。
 
@@ -90,8 +90,33 @@
 
 - **证据**：历史通知下拉 recognizer 已 attach，但系统快捷回复仍抢到手势；旧报告只有 `attached`。
 - **坑**：把 recognizer 加到 view 就写成“手势可用”。
-- **规则**：区分 attachment、宿主、方向门、should-begin、triggered、终态和取消原因；当前通知下拉 runtime hard-off，不以降低阈值猜测优先级。
-- **状态**：错误接线已撤回；真实通知下拉仍待设备。
+- **规则**：旧 `NCNotificationViewController + UIPanGestureRecognizer` 路线永久移除，不以降低阈值猜测优先级。当前只在 `SBNotificationBannerDestination` 的系统 stage transition 中解析通知 bundle；根路由同步准入成功才消费，失败调用原实现。
+- **状态**：39 已由用户确认通知下拉可正常打开对应 App Lightweight；微信精确会话仍不在本合同内。
+
+### 3.9.1 不能先执行 notification action 再转小窗
+
+- **风险**：系统 action 可能先把目标 App 交给 Workspace 全屏 owner，随后再开 floating 会形成 owner 竞争；微信还需要独立的通知 action/内部身份才能定位精确聊天。
+- **规则**：当前通用通知下拉只传 `sectionIdentifier` 并打开对应 Lightweight，不调用 action、不传正文。微信精确聊天必须在下一阶段先扩展可验证身份合同，再由既有 Scene 内部路由，不能把系统 action 当快捷入口。
+- **状态**：39 通知下拉视觉结果已通过，未出现先执行系统 action 导致的全屏抢回；精确 action/身份合同仍待下一阶段。
+
+### 3.9.2 键盘不能继承小窗 surface 的整体缩放
+
+- **证据**：39 的 13:17 真机截图中 App 与键盘仍一起限制在 shell 宽度内。设备上保持禁用的 TrollOpenKeyboard arm64e 二进制实际使用 `UIWindowScene._scene.identifier` 做 exact Scene 匹配，并在竖屏返回 external height；39 只检查 `scene.identifier/keyWindow.identifier`，还把竖横屏分支写反。
+- **规则**：“下沉键盘”默认关闭，关闭态必须完整返回旧小窗内键盘。开启后外置键盘状态只能由 SpringBoard 的稳定 Lightweight exact bundle/Scene/generation 发布；UIKit 用 `_scene.identifier` 精确匹配并只在竖屏计算 external height。App shell 不因键盘临时上移；独立键盘承载的进入与退出必须由单一事务处理。进入 Mini、全屏、关闭、owner transition 或关闭开关先撤销。
+- **新增证据**：40 的 13:37 实时日志显示 SpringBoard active state、微信 exact Scene 接收和 393pt 宽 keyboard frame 回传全部成功，排除偏好、IPC、注入和 Scene 身份。41 重载后的 13:48 日志又显示 `keyboardScreenReferenceSize` 的物理 keyWindow 为 393×852、竖屏 intersection route 命中且结果为 241pt；用户视觉仍为窄键盘，因此“原调用建立旧逻辑尺寸缓存”已被否定。
+- **根因边界**：MeiFlow Presenter 会缩放并裁剪整个 Workspace host；只迁移 TrollOpenKeyboard 的 App/UIKit 三处几何 hook，真实键盘 layer host 仍和 surface 一起缩放。保持禁用的 TrollOpenJB 静态二进制还包含 SpringBoard `_UIKeyboardLayerHostView` 的 scene-update/layout 路径及键盘宿主重挂载，之前迁移不完整。
+- **42 否定证据**：开启后键盘区域透明、画面无法命中；SpringBoard 于 14:18:32 与 14:19:52 两次 watchdog。第二份 stackshot 精确落在 `+[MFFlymeWindowShellPresenter registerKeyboardLayerHostViewForExternalization:]`。把 `_UIKeyboardLayerHostView` 的 parent/bounds/center 变更放在其 `layoutSubviews` 同步链中会重新触发 layout，最终形成主线程反馈环；“保存后再恢复”不能消除挂载时的递归风险。
+- **44 护栏**：不得在 `_UIKeyboardLayerHostView.layoutSubviews` 中重挂载，也不得把键盘直接塞入 App shell。44 的 hook 只在 `%orig` 后弱登记候选，真正 add/restore 在下一主队列循环；carrier 与 App shell 平级，绑定真实键盘宿主的 `UIWindowScene`，保持非 key，只有键盘矩形参与命中。exact state/frame、约束、Scene、锁屏或 Switcher 不满足即 fail-closed。App shell 不上移。只出现 carrier、frame 正确或透明占位都不算成功，必须同时验证画面、输入、恢复和无 watchdog。
+- **44 真机结果**：用户重载后确认键盘已经独立下沉显示，后续截图也显示 carrier 内有真实键盘内容；这闭合了 42 的透明占位主症状，但不自动覆盖长期反复恢复、Switcher 和 watchdog 回归。
+- **47 生命周期证据**：UIKit 键盘出现时不是只发一个稳定 frame。10:18:01 先到 `{0,814.667,393,37.333}` 临时底部条，carrier 随即以 37pt 高挂载；约 364ms 后 `{0,573.667,393,278.333}` 正式 frame 到达，但 mounted 分支只重对齐旧几何，没有 rebase。截屏又会触发系统 ownership 复核，`_UIKeyboardLayerHostView` 被移回原窗口；47 检测到 `system-reclaimed-host` 后只 teardown，不会异步重新获取。两者是独立缺口，不能用改默认 viewport 掩盖。
+- **48 护栏**：首次挂载必须先证明 frame bottom-anchored、宽度和高度足以承载真实按键；临时条只等待，不能创建 carrier。mounted 分支必须消费后续正式 frame 并重算 viewport/native frame/fit scale。系统收回宿主时，先停止旧 carrier，再按同一 exact identity、同一 Scene 和稳定 frame 有界延迟重获取；不得在系统回收回调中同步抢回，也不得无限重试。连续收回最多三轮，挂载稳定 3 秒后才恢复预算。
+
+### 3.9.3 手势热区不能固定在主屏幕坐标
+
+- **规则**：主小窗和键盘的交互热区都从各自可视承载 frame 与当前 scale 计算。顶边本地总高 `40pt`，边线上方、下方各 `20pt`；蓝色顶边视图必须自身取得窗口命中并直接持有 pan，不能只画出来后依赖透明根视图。双底角只接收沿侧边、底边的 L 形双臂。缩放后 authored 尺寸同步乘 scale，最后才裁剪到承载屏幕。
+- **45 新证据**：键盘沿用原父视图中心且以完整 host bounds 当可视 frame，截图中默认键盘宽高过大、右侧越屏，顶部蓝区落到不可见容器上边；主小窗角臂以包含白条间距的 shell maxY 为锚点，横臂随白条而不是 App 内容底角。说明“使用 visual frame”仍必须明确 visual 的产品语义，不能拿透明宿主或 chrome 外框代替。
+- **46 护栏**：键盘由独立裁剪 viewport 定义可视 frame，393×852 参考默认约 `{17,530,359,231}`；host 只在 viewport 内按宽度等比适配，pan/scale 不再直接改 host。主小窗角臂单独使用 `contentCardView` 的屏幕 frame，底部白条 action 继续使用 shell frame。共享纯 C 几何同时覆盖双 frame、scale=`1.00/0.70` 和屏幕裁剪。
+- **46 新证据与 47 护栏**：46 日志证明 target viewport 正确，但 host 原 transform 已含 App 小窗缩放，继续 `Concat(originalTransform, fitScale)` 会二次缩放；把已经缩放的 window frame 反算成 host 局部坐标后再应用原 transform，也会得到错误中心。47 因此把原 transform 仅用于恢复，外置时按 source window bounds 映射到未变换 host bounds，只施加一次 carrier scale，并在 `%orig layoutSubviews` 后的异步 reconcile 中幂等对齐。App/键盘顶部蓝区均改为真正交互面，关闭透明穿透和内部 pan 竞争。
 
 ### 3.10 启动封面不能早于 client layer reveal
 
@@ -183,26 +208,40 @@
 - **规则**：ACK 只授权本次 request 的 selected 更新；全局状态必须另核对 generation/lease/owner；超时、负 ACK、旧 generation、晚到 ACK 不改变 selected。
 - **状态**：协议边界已护栏；设备联合时序待验证。
 
-### 5.5 generation rebinding 空快照不应立刻清空 Dock
+### 5.5 generation rebinding 不能把早期空快照当完成，也不能用 Store 伪装成功
 
-- **证据**：旧实现收到微信新 process generation 的空 snapshot 后清空旧头像，且全量重建导致闪烁。
-- **坑**：把 `revision=0` 或 `rebindComplete=false` 当成权威“无会话”，或每次 snapshot 删除全部控件。
-- **规则**：按 opaque handle 原地复用控件；新 generation/rebind 未完成时保留旧视觉但禁点；仅 `revision>0 && rebindComplete=true` 才替换 value snapshot 并恢复交互；不跨代复用 native pointer。
-- **状态**：源码守卫已覆盖；杀后台/恢复和连续切换待录屏。
+- **证据**：53 真机中 shell 于 `13:33:34.377` reveal，`13:33:35.427` 收到 `revision=1/items=0` 后 Dock 从持久视觉闪现转为空；真正的 261 项完整 inventory/rebind 到 `13:33:40.484` 才到。transport 的 261 项链路成功，闪烁发生在 Coordinator 对“完成”的解释和旧视觉引导层。
+- **坑**：`rebindComplete` 只代表一次观察可判定，却被当成完整主列表；或者为了掩盖失败继续显示 SpringBoard Store 头像，让 UI 看起来正常但当前进程没有真实锚点。
+- **规则**：新 generation、revision 0、空集合、`rebindComplete=false` 或任一项目校验失败都清空 Dock；只有当前进程 `revision>0 && rebindComplete=true && incoming.count>0 && accepted.count==incoming.count` 才发布。控件仅在同一权威投影内按 opaque handle 原地复用，native pointer 永不跨代。
+- **状态**：54 的日志证明真实 inventory/rebind 和 Presenter 门均通过，但 live snapshot 的 unread overlay 把 C `&&` 的 `int` 结果直接装箱为 CFNumber，导致 Coordinator 的精确 CFBoolean 门拒绝 261/261 项；55 改为显式 BOOL 后装箱，真机已得到 `incoming/accepted=261/261`、`authoritative=1`、`visible=1`，该断点关闭。
 
-### 5.6 HMAC value-only rebind 不是固定联系人恢复
+### 5.6 历史 HMAC value-only rebind 不能冒充当前 schema v3
 
-- **证据**：当前持久化只保存 stable HMAC、头像、计数/顺序（最多 32）；新 generation 必须重新观察 CContact、kind/brand/eligibility/native anchor。
-- **坑**：有 probe、离线测试或 HMAC 就宣称微信重启后自动恢复全部联系人。
-- **规则**：文档只能写“value-only rebind 已接线，命中率/冲突/设备行为待真机”；不保存 username、正文、native pointer 或 selected。
-- **状态**：源码已接线；跨进程重启和无新点击恢复待真机。
+- **历史证据**：早期实现只持久化 stable HMAC、头像和计数/顺序，并固定截断 32 条；它不能恢复新 generation 的 `CContact`、navigation 或 manager。
+- **坑**：把早期 HMAC probe 的边界继续写成当前生产 transport/store 合同，便会错误声称 username 不跨进程，或反过来把 HMAC 当作可逆联系人身份。
+- **当前规则**：StableIdentityProbe 的原值不离开 probe，只向 Adapter 返回设备本地 keyed HMAC；完整 inventory 的 authenticated rebind 则明确传输内部 `internalUsername/nickname` 和布尔 `hasUnread/unreadStateKnown` 到 SpringBoard-owned schema v3。微信 client snapshot 仍不含身份或 unread 字段，SpringBoard 只在 Dock 投影叠加自身布尔 unread；任何身份原值、具体未读数都不得展示或写日志，native pointer 永不持久化。
+- **状态**：旧微信容器 store 已删除；当前 4096 只作异常安全门，正常路径完整枚举主列表。
 
 ### 5.7 绿色未读圈不能用打开次数冒充
 
-- **证据**：`MFQuickReplyMessageActivitySignal` 当前无 producer，transport schema 没有 unread 字段。
+- **证据**：`0.8.8-51` 真机日志只把 `getUnreadCountInSession:` 钉为返回 `q`、参数 `@,:,@` 的 wrapper forwarding ABI，并没有证明对象实参类型。52 逐项传入 `MMSessionInfo` 后，三个微信 PID 都以 unrecognized selector `length` 在 inventory 内崩溃，证明实现按字符串消费参数。53 因此只在 `m_nsUserName` 得到有界、无控制字符的 exact `NSString` 后调用；SpringBoard bulletin 快路径仍只有唯一身份命中才按 opaque handle 标记。
 - **坑**：把 activationCount/最近打开时间解释为最新消息。
-- **规则**：当前 Dock 只显示蓝色 selected ring；绿色未读必须另有精确版本、只读 producer、状态迁移定义和设备证据。
-- **状态**：未接线，保持禁止伪造。
+- **规则**：`hasUnread` 只来自权威 inventory、唯一通知身份或前台唯一列表根中的同一 exact getter；未知读取不得清除已有状态。前台增量只传当前 generation 的 `opaqueHandle + CFBoolean`，整批认证后一次写盘/刷新；切入新的 selected 会话或精确激活 success ACK 才清除。未固定头像显示与蓝圈同宽的 `2pt` 绿圈；固定头像永久只显示彩虹圈。未读不进入固定/常用/原生排序。
+- **状态**：55 真机已证明完整 inventory `261/261`、positiveSessions=38、Dock `accepted=261/visible=1`；56 又证明 handle-only delta 多次 `detected/accepted/completed`，但列表可见门在“会话 A 中 B 来消息”时暂停。57 三轮确认 `p_notifyNewMsg:withNotifyFlag:` 为 `v32@0:8@16q24`/offset 64870864、`OnUnReadCountChange:` 为 `v24@0:8@16`/offset 64941972，owner/image 均为 MMNewSessionMgr/WeChat。58 删除轮询并以两个 contract-gated hook 触发 180ms debounce scan，用户按 A→B、绿圈显示/清除流程确认无问题，本阶段结案。
+
+### 5.7.1 常用计数增长必须回写 SpringBoard Store
+
+- **证据**：微信进程 registry 的 native 激活会增加 `activationCount`，但旧 snapshot 接收路径只更新 SpringBoard 内存快照，没有把增长值写回当时的 schema v2；微信进程重建后 rebind 因而只能恢复旧计数。当前 schema v3 延续单调合并合同。
+- **坑**：看到 transport snapshot 中计数增长，就误认为“常用会话”已经跨后台、杀进程或重启持久化。
+- **规则**：authenticated snapshot 按 opaque handle 单调合并计数；未知 handle 整批拒绝，旧值不能覆盖新值，无增长不写盘。常用开关只控制投影，不删除计数。
+- **状态**：源码、Foundation Store 测试与 arm64e 构建已通过，目标设备的后台/杀微信/整机重启排序仍待验证。
+
+### 5.7.2 Dock 黑名单必须先于所有排序并保留稳定身份
+
+- **证据**：普通 complete inventory replace 会删除暂时不在主列表的记录；若黑名单只保存 opaque handle 而 Store 又删除对应记录，会话再次出现时可能获得新 handle，从而绕过过滤。
+- **坑**：只在 UI 数组里移除头像，或把内部 username 复制到普通偏好和日志里做黑名单。
+- **规则**：黑名单只持久化 opaque handle，过滤优先于固定、常用和后续未读；complete replace 额外保留黑名单 handle 的 value 记录。Dock 下滑必须纵向锁定并先确认，设置页恢复只删除 opaque handle。固定会话加入黑名单时同步清除固定状态。
+- **状态**：源码合同、设置 Bundle 编译与 Store 身份保留测试已通过，真实横向滚动/下滑冲突和设置恢复动画待设备验证。
 
 ### 5.8 微信启动 watchdog 与 profile loader 锁竞争
 
@@ -253,7 +292,7 @@
 - **值合同与昵称候选证据**：`0.8.8-17` 在 `17:52:21` 对 32 个样本得到 32 个 exact `CContact` 与 32 个非空 internal username `NSString`，零异常；同时完整 metadata scan 定位 `CBaseContact.m_nsNickName` types=`@16@0:8`、WeChat offset=`13279536` 及 `NSString` property。本轮未调用昵称 getter，故只准入下一候选的窄值验证，不能把 selector 名称本身当作产品昵称已验证。数据入口已经足够开始 SpringBoard-owned 实际功能，不再继续纯枚举包。
 - **实际开发仍需分层**：自动 enumeration 能建立 target `CContact`，却不会天然产生 `navigationController/MMMsgLogicManager`。现有激活入口三者缺一即拒绝，而 navigation/manager 只在原生 Push hook 中被动捕获；因此“历史头像恢复”“当前代 contact 已重绑”“列表态可点击”必须三段验收。只迁移 plist、只显示旧头像或把 `rebindComplete` 提前置真，都不能关闭 B-006。
 - **不迁移旧头像**：用户明确允许 `0.8.8-18` 首次安装时旧头像一次性丢弃。不得为旧微信容器 store/key 增加迁移或兼容分支；从空的 SpringBoard-owned schema 开始，能减少 key 失配、重复 handle 和双写竞争。只有 18 以后重新建立的数据进入关机/杀进程常驻验收。
-- **`0.8.8-18` 当前实现状态**：旧 HMAC/store 已从 adapter 和生产编译列表移除；schema v2 由 SpringBoard 独占，authenticated rebind 负责 `internalUsername -> stable opaqueHandle`，昵称只在内部存储，UI 不展示且不采集微信号。持久快照只能在 SpringBoard 内存为空时引导头像，仍以 `rebindComplete=NO` 禁止点击。`18:36:50–18:38:00` 两次杀微信后的自动头像/CContact 重绑已通过真机；这只关闭第一阶段，不等于 B-006 点击或整机重启合同已解决。
+- **`0.8.8-18` 当时实现状态**：当时旧 HMAC/store 已从 adapter 和生产编译列表移除；schema v2 由 SpringBoard 独占，authenticated rebind 负责 `internalUsername -> stable opaqueHandle`，昵称只在内部存储，UI 不展示且不采集微信号。后来 StableIdentityProbe 以“probe 内原值、Adapter 仅见 keyed HMAC”的窄边界重新接入，用于 replacement `CContact` 去重，不改变 schema v2 rebind。`18:36:50–18:38:00` 两次杀微信后的自动头像/CContact 重绑已通过真机；这只关闭当时第一阶段，不等于 B-006 点击或整机重启合同已解决。
 - **固定 32 条不是“微信全部可见会话”**：`0.8.8-18` 真机第一代 `reportedCount=258/sampledCount=32`，只证明前 32 条中有 26 个合格对象；它无法证明列表后面的可见会话，也无法清理离开列表的历史记录。必须遍历 reported set；19/20 曾继续套用 `isChatSession` 与 kind/brand 资格门，20 的 259 条实机分布证明这仍不是产品要求的完整主列表。最终准入合同已改为 `exact MMSessionInfo && !isHidden && !isInChatBox`，之后读取必需 internalUsername、可选 contact/nickname/avatar。取消的是产品条数截断，不取消 `4096` 异常 count、单头像、聚合 wire/file 字节保护。
 - **完整集合必须是 replace，不是 append**：只把 store 上限调大并继续 upsert，会让已隐藏/移出列表的旧头像永久残留。每代成功枚举必须原子替换持久集合；相同 internalUsername 保留 handle/count，不在本代完整集合中的记录删除。枚举/传输失败时保持旧集合并继续禁点，不提交半集合。
 - **方法名不能代替产品语义，空集合不能清库**：`0.8.8-19` 把 `isInChatBox=YES` 猜成“在主列表”，两代真实数据却一致为 `258=87 non-chat + 171 isInChatBox=NO`，正向条件得到零候选。更严重的是 inventory、transport 和 store 把零候选当有效完整集合，导致持久头像约 6 秒后被清空。规则：私有布尔 selector 必须以值分布/界面对时校准；`reportedCount>0` 的零覆盖必须 fail-closed，adapter/transport 不接受空 rebind，禁止空 replace 擦除最后完整 store。
@@ -335,7 +374,7 @@
 - **版本/设备**：`0.8.8-35`，exact WeChat 8.0.75.33，iPhone16,1 / iOS 17.1.1，`17:26:00–17:27:30`。
 - **直接证据**：完整重绑后 registry 为 259 项；重复操作 A/B 时出现 7 次 `created=1`，同一进程最高增长至 263。38 次 activation 中 33 次成功、5 次失败，用户确认重复出现的后部头像无法再次点击；失败副本进入 `pre-invocation-contract`。focused 与 manifest 保留于 `/private/tmp/meiflow-evidence-b005b006-08835-20260814.6mlRrL`。
 - **坑**：`NSMapTable<CContact*, key>` 只能证明当前对象实例见过；微信可为同一联系人返回新的 `CContact`。而 UI 按 opaque handle 去重也只能合并同一个 key，不能合并两个不同 UUID handle 对应的同一业务身份。排序层去重无法补救身份层分叉。
-- **规则**：exact stable identity 必须先在 Adapter 内合并 replacement object，再分配/复用 session key；原始 internal username、nickname、微信号不得越过 Adapter或写入日志。全量 rebind 与增量 observation 必须共享稳定映射。Coordinator 仍需在“固定、常用、原生顺序”所有角色上用一个 seen 集合全局去重，避免晋升项在尾部二次出现。
+- **规则**：exact stable identity 必须先在 Adapter 内合并 replacement object，再分配/复用 session key。StableIdentityProbe 读取的原值不得离开 probe；完整 inventory 的 internalUsername/nickname 只允许经 authenticated rebind 进入 SpringBoard 受保护 store，不得进入 UI 或日志，微信号不采集。全量 rebind 与增量 observation 必须共享稳定映射。Coordinator 仍需在“固定、常用、原生顺序”所有角色上用一个 seen 集合全局去重，避免晋升项在尾部二次出现。
 - **状态**：35 根因已闭合；36 在两个微信 generation、24 次 activation 中验证 `created=0/recordCount=259`、settled/ACK 全成功，并由用户确认唯一头像、固定彩虹圈、排序及重开持久性。该坑已关闭，禁止退回对象实例分配 key 或分角色局部去重。
 
 ## 6. 构建与发布
@@ -369,7 +408,7 @@
 - owner-less Scene factory、direct `FBScene activate/deactivate`、固定延时 handoff；
 - 仅靠 class 存在、frame、transform、windowLevel、AppSwitcher 卡片或单个 Home 回执宣称 owner/可见；
 - chat-to-chat 没有业务证据时恢复 pop + UIKit rollback；
-- 把 HMAC value-only rebind 扩大为无条件联系人/会话恢复；
+- 把 Adapter-local keyed HMAC 当作可逆身份或无条件联系人/会话恢复；
 - 把 transport ACK 写成 SmallWindow 全局稳定；
 - 把打开次数伪造成绿色未读；
 - 在没有新证据时把旧包、旧版本或同级历史文档当作当前发布基线。

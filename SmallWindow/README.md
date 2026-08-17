@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前发行版：**0.8.8 / build 808 / schema 68（源码接线，待真机验证）**。产品动作和当前
+当前发行版：**0.8.8 / build 808 / schema 68（44 键盘主链真机通过，47 生命周期失败，48 待实机）**。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 失败方向见 [`PITFALLS.md`](../docs/PITFALLS.md)。
@@ -76,17 +76,36 @@ EdgeHidden 点击或向内拖只恢复 Mini。
 | 仅 Mounted=A | A 不变；X → Interactive；Base=Home |
 | Interactive=A + Mounted=B | X 不加入；普通返回 Home；A/B 不变 |
 
-`MFFullscreenShrinkGestureGeometry` 当前仅是诊断几何；开发开关
-`FullscreenShrinkGestureEnabled` 默认 `NO`，只允许在四格矩阵与 Home 回归的独立诊断轮次
-临时开启。上述表是产品裁决，不代表该专用手势已经生产可用。
+该矩阵由固定的全屏缩 Mini 输入直接调用，不依赖设置开关：竖屏全屏 App 从底部
+Home-indicator 中间带斜向上滑，明确进入左/右顶部目标区后，
+`MFFullscreenShrinkGestureRecognizer` 才接管系统手势并将当前 App 路由到对应侧 Mini。
+普通竖直 Home 上滑保持 `Possible`、不申请 assertion，并继续交给系统；底部左右物理角
+仍归独立 Flyme Launcher 所有。`MFFullscreenShrinkGestureGeometry` 及其聚焦单测是这条
+固定功能的输入合同，不是可删除的旧诊断入口。
 
 ## 4. Shell 输入合同
 
-- Interactive 顶边：移动；
-- Interactive 左/右底角：以对侧上角为锚点等比缩放；
+- Interactive 顶边：本地总高 `40pt`，边线上方、下方各 `20pt`，再乘当前小窗 scale；
+  蓝色区域本身取得窗口命中并独占拖动，不再由透明根视图或 App 内容手势仲裁；
+- Interactive 左/右底角：各由本地 `64pt` 长、`20pt` 厚的竖臂与横臂组成 L 形圆角热区，
+  整体随小窗 scale 缩放，并以对侧上角为锚点等比缩放；主小窗角臂锚定 App 内容底边，
+  不再锚定白条下方的 shell 底边；
 - Interactive 白条：上推按落点决定左/右 Mini，下拉全屏；中央白条双击执行
-  keepalive close；
+  keepalive close。白条仍为 `48×4pt`，与上方内容、下方头像的本地间距均为 `10pt`；
 - Interactive 窗外：触摸穿透给下层 Home/App，不关闭主小窗；
+- Lightweight 键盘：“下沉键盘”默认关闭，关闭时保持 App 原有的小窗内键盘；开启后
+  UIKit 只对根路由发布的 exact bundle/Scene/generation 应用物理屏幕键盘参考尺寸，
+  并以 `UIWindowScene._scene.identifier` 做精确 Scene 匹配。44 的 SpringBoard hook 仅在
+  系统 `layoutSubviews` 完成后登记 `_UIKeyboardLayerHostView`，由下一主队列循环中的独立
+  carrier 事务把真实宿主移到其自身 `UIWindowScene` 的非 key 透明窗口；键盘矩形内直接
+  命中真实宿主，矩形外穿透。identity、可见帧、锁屏或 Switcher 任一不稳定即恢复原层级；
+  App shell 不临时上移。44 已由用户真机确认键盘可独立下沉显示；46 使用屏幕比例标定
+  的裁剪 viewport，但真机日志证明它错误继承并再次叠加了 App 小窗 transform。47 改为
+  独立、单次 carrier 缩放，原 transform 只供恢复；每次宿主布局后的异步 reconcile 重新
+  校正。真机又证明 UIKit 会先给出约 `37pt` 临时 frame，再给出约 `278pt` 正式 frame；
+  截屏服务还会把宿主收回系统窗口。48 拒绝用临时条首次挂载、在正式 frame 到达时动态
+  重排，并对系统收回执行最多三轮的延迟重获取，稳定 3 秒后才重置预算。键盘顶部同样
+  使用上、下各 `20pt` 的真实独占交互面，移动与缩放仍只作用于 viewport；48 待真机；
 - Mini：实时画面 + 全面输入屏蔽；tap/pan 由唯一 system-global input owner 接管；
 - EdgeHidden：App 内容完全隐藏，只保留独立边缘胶囊；
 - 通知中心、控制中心、Switcher 与 LockScreen 只由系统层遮挡并接管输入，不产生新的
@@ -114,7 +133,13 @@ EdgeHidden 点击或向内拖只恢复 Mini。
   App/Function 加减与长按拖动排序；App 页每次打开动态刷新当前设备可见可启动应用，
   按 A–Z/# 分组，Function 页当前提供需真机烟测的微信“扫一扫”；设置页仍保留三 App
   兼容开关；
-- 通知下拉产品方向保留，但当前生产入口 hard-off；
+- 通知横幅下拉由 `SBNotificationBannerDestination` 系统 stage transition 入口处理：只在
+  对应 `sectionIdentifier` 能解析为已安装 App 且 SmallWindow 根路由同步准入后，打开
+  该 App Lightweight 并消费系统 transition；不执行 notification action、不传正文。
+  微信会在通知对象值图中以候选字符串 exact lookup SpringBoard QuickReply Store；仅
+  唯一命中才携带稳定 `opaqueHandle`，并在 Lightweight owner/Registry/SurfaceLease
+  稳定提交且 current-generation rebind 完成后请求切到对应会话。失败保持普通微信
+  小窗；QQ、抖音精确会话仍未接入；
 - 横屏 panda orb 已进入生产编译链：前台方向解析成功后替代竖屏底角入口，支持
   展开/半隐藏、拖动贴边、位置持久化和打开同一 More 面板；源码与离线策略测试已覆盖，
   真机视觉、触摸、横竖屏切换和游戏内手势竞争仍待验证。
@@ -140,6 +165,10 @@ EdgeHidden 点击或向内拖只恢复 Mini。
 7. schema 68 日志与同步录屏能够证明四层 typed 稳定态、角色 commit 与 owner commit 对齐；
 8. 真机证明 Mini 内容不可操作但输入盾的单击/拖动可用，Lightweight 与 Mini 尺寸不混淆；
 9. 阈值后小幅回撤仍执行 sticky intent，失败路径只能回滚或 fail-closed，不出现半稳定态。
+10. 任意可启动 App 的通知下拉只产生对应 Lightweight，不先拉起全屏 App；44 独立键盘
+    下沉主链已通过，46 的键盘 viewport 移动/缩放与新版主小窗热区另行验收，且不得移动
+    App shell。
+    微信精确聊天另行验收。
 
 ## 8. 文档边界
 

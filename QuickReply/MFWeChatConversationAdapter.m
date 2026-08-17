@@ -9,8 +9,10 @@
 #import "MFQuickReplyTransport.h"
 
 #import <UIKit/UIKit.h>
+#import <objc/message.h>
 #import <objc/runtime.h>
 #import <stdatomic.h>
+#import <stdint.h>
 #import <stdlib.h>
 #import <string.h>
 
@@ -24,6 +26,7 @@ static NSString * const MFWeChatExpectedBuild = @"8.0.75.33";
 static NSUInteger const MFWeChatRegistryDiagnosticMaximum = 32;
 static NSUInteger const MFWeChatAvatarMaximumAttemptCount = 3;
 static NSTimeInterval const MFWeChatListVisibilityObservationInterval = 0.50;
+static NSTimeInterval const MFWeChatUnreadEventDebounceInterval = 0.18;
 
 static _Atomic(uint64_t) MFWeChatRegistryDiagnosticSequence = 0;
 static _Atomic(BOOL) MFWeChatRegistryDiagnosticSuppressionLogged = NO;
@@ -32,6 +35,9 @@ static _Atomic(BOOL) MFWeChatAvatarDiagnosticSuppressionLogged = NO;
 static _Atomic(uint64_t) MFWeChatListVisibilityDiagnosticCount = 0;
 static _Atomic(uint64_t) MFWeChatIdentityComparisonDiagnosticCount = 0;
 static _Atomic(uint64_t) MFWeChatActivationAnchorDiagnosticCount = 0;
+static _Atomic(uint64_t) MFWeChatUnreadRefreshDiagnosticCount = 0;
+
+typedef int64_t (*MFWeChatUnreadCountIMP)(id, SEL, id);
 
 static Method MFWeChatAdapterExactInstanceMethod(Class cls, SEL selector) {
     if (cls == Nil || selector == NULL) {
@@ -169,6 +175,27 @@ static BOOL MFWeChatAdapterStableIdentityMatches(
     return matched;
 }
 
+static BOOL MFWeChatAdapterUnreadManagerContract(id managerProxy) {
+    if (managerProxy == nil) {
+        return NO;
+    }
+    Class wrapperClass = NSClassFromString(@"MMServiceWrapper");
+    if (wrapperClass == Nil || object_getClass(managerProxy) != wrapperClass) {
+        return NO;
+    }
+    @try {
+        SEL selector = NSSelectorFromString(@"getUnreadCountInSession:");
+        NSMethodSignature *signature =
+            [managerProxy methodSignatureForSelector:selector];
+        return signature != nil &&
+            signature.numberOfArguments == 3 &&
+            strcmp(signature.methodReturnType, "q") == 0 &&
+            strcmp([signature getArgumentTypeAtIndex:2], "@") == 0;
+    } @catch (__unused NSException *exception) {
+        return NO;
+    }
+}
+
 @interface MFWeChatConversationAdapter ()
 
 @property (nonatomic, copy, readwrite) NSString *platformIdentifier;
@@ -208,6 +235,9 @@ static BOOL MFWeChatAdapterStableIdentityMatches(
     NSMutableDictionary<MFQuickReplySessionKey *, NSString *>
         *internalUsernameByKey;
 @property (nonatomic, strong)
+    NSMutableDictionary<MFQuickReplySessionKey *, NSNumber *>
+        *unreadStateByKey;
+@property (nonatomic, strong)
     NSMutableSet<MFQuickReplySessionKey *> *avatarRetryPendingKeys;
 @property (nonatomic, copy, nullable) MFQuickReplySessionKey
     *publishedActiveKey;
@@ -221,6 +251,9 @@ static BOOL MFWeChatAdapterStableIdentityMatches(
 @property (nonatomic, copy, nullable) void
     (^snapshotUpdateHandlerBlock)(NSDictionary<NSString *, id> *snapshot);
 @property (nonatomic, assign) uint64_t listVisibilityObservationGeneration;
+@property (nonatomic, assign) uint64_t unreadRefreshGeneration;
+@property (nonatomic, assign) uint64_t unreadEventDebounceGeneration;
+@property (nonatomic, assign) BOOL unreadUpdateInFlight;
 // Platform-private staged evidence. A verified non-brand result is cached so
 // the private getter is not repeated. In this adapter, the exact native chat
 // navigation observation plus verified NonGroup and verified NonBrand evidence
@@ -236,6 +269,8 @@ static BOOL MFWeChatAdapterStableIdentityMatches(
 - (void)armListVisibilityObservationForActiveKey:
             (MFQuickReplySessionKey *)activeKey
                              navigationController:(id)navigationController;
+- (void)armForegroundUnreadRefresh;
+- (void)refreshForegroundUnreadForGeneration:(uint64_t)generation;
 @end
 
 static BOOL MFWeChatAdapterHostMatches(void) {
@@ -352,6 +387,7 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
         _avatarDataByKey = [NSMutableDictionary dictionary];
         _avatarAttemptCountByKey = [NSMutableDictionary dictionary];
         _internalUsernameByKey = [NSMutableDictionary dictionary];
+        _unreadStateByKey = [NSMutableDictionary dictionary];
         _avatarRetryPendingKeys = [NSMutableSet set];
         _brandProbeResultByKey = [NSMutableDictionary dictionary];
     }
@@ -461,6 +497,177 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
                                              generation:generation];
 }
 
+- (void)armForegroundUnreadRefresh {
+    NSParameterAssert(NSThread.isMainThread);
+    self.unreadRefreshGeneration += 1;
+    self.unreadEventDebounceGeneration += 1;
+    self.unreadUpdateInFlight = NO;
+    NSLog(@"[MeiFlow] quick-reply-unread-refresh event=armed mode=wechat-event debounceMs=180 baselines=%lu currentGeneration=1 listOnly=0 identityLogged=0 unreadCountsLogged=0 contentCaptured=0",
+          (unsigned long)self.unreadStateByKey.count);
+}
+
+- (void)refreshForegroundUnreadForGeneration:(uint64_t)generation {
+    NSParameterAssert(NSThread.isMainThread);
+    if (self.unreadRefreshGeneration != generation ||
+        self.unreadUpdateInFlight ||
+        UIApplication.sharedApplication.applicationState !=
+            UIApplicationStateActive) {
+        return;
+    }
+    id sessionManager = self.enumeratedSessionManagerProxy;
+    if (!self.enumeratedActivationContextComplete ||
+        !MFWeChatAdapterUnreadManagerContract(sessionManager)) {
+        return;
+    }
+
+    NSArray<MFQuickReplySessionRecord *> *records =
+        self.conversationRegistry.snapshot.records;
+    if (records.count == 0 ||
+        records.count > MFQuickReplyMaximumRecordCount) {
+        return;
+    }
+    SEL unreadSelector =
+        NSSelectorFromString(@"getUnreadCountInSession:");
+    NSMutableDictionary<MFQuickReplySessionKey *, NSNumber *> *observed =
+        [NSMutableDictionary dictionaryWithCapacity:records.count];
+    BOOL scanComplete = YES;
+    NSUInteger exceptionCount = 0;
+    for (MFQuickReplySessionRecord *record in records) {
+        MFQuickReplySessionKey *key = record.key;
+        NSString *username = self.internalUsernameByKey[key];
+        NSString *handle = key.opaqueSessionToken;
+        if (key == nil || username.length == 0 ||
+            handle.length != 36 ||
+            [[NSUUID alloc] initWithUUIDString:handle] == nil) {
+            scanComplete = NO;
+            break;
+        }
+        int64_t unreadCount = -1;
+        @try {
+            unreadCount =
+                ((MFWeChatUnreadCountIMP)(void *)objc_msgSend)(
+                    sessionManager,
+                    unreadSelector,
+                    username);
+        } @catch (__unused NSException *exception) {
+            exceptionCount += 1;
+            scanComplete = NO;
+            break;
+        }
+        if (unreadCount < 0) {
+            scanComplete = NO;
+            break;
+        }
+        BOOL hasUnread = unreadCount > 0;
+        observed[key] = @(hasUnread);
+    }
+    if (!scanComplete || observed.count != records.count) {
+        uint64_t sequence = atomic_fetch_add_explicit(
+            &MFWeChatUnreadRefreshDiagnosticCount,
+            1,
+            memory_order_relaxed) + 1;
+        if (sequence <= 32) {
+            NSLog(@"[MeiFlow] quick-reply-unread-refresh event=scan-rejected records=%lu observed=%lu exceptions=%lu signatureMatched=1 listVisible=1 deltaSubmitted=0 identityLogged=0 unreadCountsLogged=0 contentCaptured=0",
+                  (unsigned long)records.count,
+                  (unsigned long)observed.count,
+                  (unsigned long)exceptionCount);
+        }
+        return;
+    }
+
+    NSMutableArray<NSDictionary<NSString *, id> *> *wireChanges =
+        [NSMutableArray array];
+    NSMutableDictionary<MFQuickReplySessionKey *, NSNumber *> *changedStates =
+        [NSMutableDictionary dictionary];
+    for (MFQuickReplySessionKey *key in observed) {
+        NSNumber *previous = self.unreadStateByKey[key];
+        NSNumber *current = observed[key];
+        if (previous == nil) {
+            self.unreadStateByKey[key] = current;
+            continue;
+        }
+        if (previous.boolValue == current.boolValue) {
+            continue;
+        }
+        NSString *handle = key.opaqueSessionToken;
+        BOOL hasUnread = current.boolValue;
+        [wireChanges addObject:@{
+            @"opaqueHandle": handle,
+            @"hasUnread": @(hasUnread)
+        }];
+        changedStates[key] = @(hasUnread);
+    }
+    if (wireChanges.count == 0) {
+        return;
+    }
+
+    NSArray<NSDictionary<NSString *, id> *> *changes = [wireChanges copy];
+    NSDictionary<MFQuickReplySessionKey *, NSNumber *> *states =
+        [changedStates copy];
+    self.unreadUpdateInFlight = YES;
+    __weak typeof(self) weakSelf = self;
+    BOOL submitted = [MFQuickReplyTransport
+        publishClientUnreadStateChanges:changes
+        completion:^(BOOL accepted) {
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil ||
+            strongSelf.unreadRefreshGeneration != generation) {
+            return;
+        }
+        strongSelf.unreadUpdateInFlight = NO;
+        if (accepted) {
+            for (MFQuickReplySessionKey *key in states) {
+                if ([strongSelf.keyByHandle[
+                        key.opaqueSessionToken] isEqual:key]) {
+                    strongSelf.unreadStateByKey[key] = states[key];
+                }
+            }
+        }
+        NSLog(@"[MeiFlow] quick-reply-unread-refresh event=delta-completed changes=%lu accepted=%d identityLogged=0 unreadCountsLogged=0 contentCaptured=0",
+              (unsigned long)changes.count,
+              accepted);
+    }];
+    if (!submitted) {
+        self.unreadUpdateInFlight = NO;
+    }
+    NSLog(@"[MeiFlow] quick-reply-unread-refresh event=delta-detected records=%lu changes=%lu submitted=%d identityLogged=0 unreadCountsLogged=0 contentCaptured=0",
+          (unsigned long)records.count,
+          (unsigned long)changes.count,
+          submitted);
+}
+
+- (void)noteForegroundUnreadStateMayHaveChanged {
+    if (!NSThread.isMainThread) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf noteForegroundUnreadStateMayHaveChanged];
+        });
+        return;
+    }
+    if (!MFWeChatAdapterHostMatches() ||
+        self.unreadRefreshGeneration == 0 ||
+        !self.enumeratedActivationContextComplete ||
+        self.enumeratedSessionManagerProxy == nil) {
+        return;
+    }
+    uint64_t refreshGeneration = self.unreadRefreshGeneration;
+    self.unreadEventDebounceGeneration += 1;
+    uint64_t debounceGeneration = self.unreadEventDebounceGeneration;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(
+        DISPATCH_TIME_NOW,
+        (int64_t)(MFWeChatUnreadEventDebounceInterval * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil ||
+            strongSelf.unreadRefreshGeneration != refreshGeneration ||
+            strongSelf.unreadEventDebounceGeneration != debounceGeneration) {
+            return;
+        }
+        [strongSelf refreshForegroundUnreadForGeneration:refreshGeneration];
+    });
+}
+
 - (void)removeAdapterAnchorForKey:(MFQuickReplySessionKey *)key {
     if (key == nil) {
         return;
@@ -494,6 +701,7 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
     [self.avatarDataByKey removeObjectForKey:key];
     [self.avatarAttemptCountByKey removeObjectForKey:key];
     [self.internalUsernameByKey removeObjectForKey:key];
+    [self.unreadStateByKey removeObjectForKey:key];
     [self.avatarRetryPendingKeys removeObject:key];
     [self.brandProbeResultByKey removeObjectForKey:key];
     if ([self.publishedActiveKey isEqual:key]) {
@@ -888,6 +1096,10 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
     BOOL contactResolutionContextInputMatches = wrapperClass != Nil &&
         contactResolutionManagerProxy != nil &&
         object_getClass(contactResolutionManagerProxy) == wrapperClass;
+    self.unreadRefreshGeneration += 1;
+    self.unreadEventDebounceGeneration += 1;
+    self.unreadUpdateInFlight = NO;
+    [self.unreadStateByKey removeAllObjects];
     self.enumeratedActivationContextComplete = NO;
     self.enumeratedNavigationContext = nil;
     self.enumeratedManagerProxy = nil;
@@ -917,8 +1129,17 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
         BOOL contactIsExact = contactClass != Nil && contact != nil &&
             contact != NSNull.null && object_getClass(contact) == contactClass;
         BOOL contactIsUnavailable = contact == NSNull.null;
-        if (candidate.count != 2 ||
+        id hasUnreadValue = candidate[@"hasUnread"];
+        id unreadStateKnownValue = candidate[@"unreadStateKnown"];
+        BOOL unreadValuesValid = hasUnreadValue != nil &&
+            unreadStateKnownValue != nil &&
+            CFGetTypeID((__bridge CFTypeRef)hasUnreadValue) ==
+                CFBooleanGetTypeID() &&
+            CFGetTypeID((__bridge CFTypeRef)unreadStateKnownValue) ==
+                CFBooleanGetTypeID();
+        if (candidate.count != 4 ||
             (!contactIsExact && !contactIsUnavailable) ||
+            !unreadValuesValid ||
             internalUsername.length == 0 || internalUsername.length > 256 ||
             [internalUsername lengthOfBytesUsingEncoding:NSUTF8StringEncoding] >
                 512 || [internalUsername rangeOfCharacterFromSet:
@@ -977,7 +1198,9 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
             @"contact": contact,
             @"avatarData": avatarData,
             @"internalUsername": internalUsername,
-            @"listOrder": @(wireRecords.count + 1)
+            @"listOrder": @(wireRecords.count + 1),
+            @"hasUnread": hasUnreadValue,
+            @"unreadStateKnown": unreadStateKnownValue
         } mutableCopy];
         if (stableIdentityToken.length == 64) {
             retainedCandidate[@"stableIdentityToken"] = stableIdentityToken;
@@ -988,7 +1211,9 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
             @"internalUsername": internalUsername,
             @"nickname": nickname,
             @"avatarData": avatarData,
-            @"activationCount": @0
+            @"activationCount": @0,
+            @"hasUnread": hasUnreadValue,
+            @"unreadStateKnown": unreadStateKnownValue
         }];
     }
     if (!completePrimaryListProjection) {
@@ -1082,6 +1307,12 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
             if (internalUsername.length > 0) {
                 strongSelf.internalUsernameByKey[key] = internalUsername;
             }
+            id hasUnreadValue = candidate[@"hasUnread"];
+            id unreadStateKnownValue = candidate[@"unreadStateKnown"];
+            if ([unreadStateKnownValue boolValue]) {
+                BOOL hasUnread = [hasUnreadValue boolValue];
+                strongSelf.unreadStateByKey[key] = @(hasUnread);
+            }
             NSError *restoreError = nil;
             MFQuickReplyApplyResult *result =
                 [strongSelf.conversationRegistry
@@ -1133,6 +1364,10 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
         strongSelf.enumeratedActivationContextComplete =
             activationContextComplete;
         [strongSelf publishQuickReplySnapshotIfConfigured];
+        if (activationContextComplete &&
+            contactResolutionContextComplete) {
+            [strongSelf armForegroundUnreadRefresh];
+        }
         NSLog(@"[MeiFlow] quick-reply-auto-rebind event=completed requested=%lu mapped=%lu rebound=%lu duplicates=%lu rejected=%lu contactAnchorUnavailable=%lu avatarUnavailable=%lu placeholderAvatars=%lu nicknameUnavailable=%lu rebindComplete=%d targetContactAnchors=%lu navigationAnchors=%d managerAnchors=%d activationContextInput=%d contactResolutionManagerPresent=%d contactResolutionContextInput=%d contactResolutionResultApplied=0 primaryListStructuralAdmission=1 kindAdmission=0 brandAdmission=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
               (unsigned long)wireRecords.count,
               (unsigned long)mappings.count,

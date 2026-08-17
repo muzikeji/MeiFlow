@@ -6,6 +6,7 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_DOCK_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockView.h"
 MF_DOCK_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockView.m"
 MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockCoordinator.m"
+MF_DOCK_PREFERENCES="$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockPreferences.m"
 MF_PROJECTION_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockProjectionPolicy.h"
 MF_PROJECTION_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockProjectionPolicy.m"
 MF_PRESENTER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.h"
@@ -13,6 +14,8 @@ MF_PRESENTER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
 MF_LIGHTWEIGHT_GEOMETRY_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLightweightGeometry.h"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_LIMITS="$MF_PROJECT_DIR/QuickReply/MFQuickReplyLimits.h"
+MF_PREFS_ROOT="$MF_PROJECT_DIR/prefs/Resources/Root.plist"
+MF_BLACKLIST_CONTROLLER="$MF_PROJECT_DIR/prefs/MFQuickReplyBlacklistController.m"
 
 fail() {
     echo "MFQuickSessionDock source test failed: $1" >&2
@@ -104,8 +107,9 @@ assert_method_excludes() {
 
 for file in "$MF_DOCK_HEADER" "$MF_DOCK_SOURCE" \
             "$MF_PROJECTION_HEADER" "$MF_PROJECTION_SOURCE" \
+            "$MF_DOCK_PREFERENCES" "$MF_BLACKLIST_CONTROLLER" \
             "$MF_PRESENTER_HEADER" "$MF_PRESENTER_SOURCE" \
-            "$MF_LIGHTWEIGHT_GEOMETRY_HEADER"
+            "$MF_LIGHTWEIGHT_GEOMETRY_HEADER" "$MF_PREFS_ROOT"
 do
     [ -f "$file" ] || fail "required production file is missing: $file"
 done
@@ -236,18 +240,26 @@ contains "$MF_DOCK_SOURCE" \
     "Dock must carry the generation rebind interaction gate"
 contains "$MF_DOCK_SOURCE" \
     'BOOL pending = self.selectionRequestPending || !self.interactionEnabled;' \
-    "retained avatars must be disabled while native anchors rebind"
+    "Dock interaction must remain disabled until the live snapshot is authoritative"
 contains "$MF_COORDINATOR" \
     'self.rebindingGeneration = YES;' \
-    "generation replacement must enter a retained-visual rebind state"
+    "generation replacement must enter a fail-visible rebind state"
 contains "$MF_COORDINATOR" \
     'BOOL hasCompletedObservationSnapshot = incomingRevision > 0 &&' \
-    "only a completed-observation revision may replace retained avatars"
+    "only a completed-observation revision may publish live avatars"
 contains "$MF_COORDINATOR" 'incomingRebindComplete' \
     "generation rebind must require the explicit completion marker"
+contains "$MF_COORDINATOR" 'incomingItems.count > 0 &&' \
+    "an empty early observation must not become an authoritative Dock snapshot"
+contains "$MF_COORDINATOR" 'accepted.count == incomingItems.count;' \
+    "every live Dock item must pass local decoding before publication"
+contains "$MF_COORDINATOR" 'self.rawItems = @[];' \
+    "non-authoritative snapshots must clear stale visuals instead of projecting Store state"
+excludes "$MF_COORDINATOR" 'shouldApplyPersistedVisuals' \
+    "persisted Store records must not be rendered as a live Dock"
 contains "$MF_COORDINATOR" \
     'interactionEnabled:!self.rebindingGeneration' \
-    "coordinator must publish the rebind gate without clearing the Dock"
+    "coordinator must publish the live-snapshot interaction gate"
 excludes "$MF_DOCK_SOURCE" \
     '- (void)rebuildControlsAnimated:' \
     "Dock must not use the old full teardown/rebuild path"
@@ -255,11 +267,26 @@ assert_sequence "$MF_DOCK_SOURCE" \
     '_selectionRingView.layer.borderWidth =' \
     'MFQuickSessionDockSelectedRingWidth;' \
     '- (void)applyAvatarImage:' \
-    'self.selectionRingView.hidden = !selected || pinned;' \
-    "the selected ring must yield to the pinned visual"
+    'self.selectionRingView.hidden = !selected || pinned || hasUnread;' \
+    "the selected ring must yield to pin and unread visuals"
 contains "$MF_DOCK_HEADER" \
     '@property (nonatomic, assign, readonly, getter=isPinned) BOOL pinned;' \
     "the immutable Dock item must carry pin presentation state"
+contains "$MF_DOCK_HEADER" \
+    '@property (nonatomic, assign, readonly) BOOL hasUnread;' \
+    "the immutable Dock item must carry value-only unread state"
+assert_sequence "$MF_DOCK_SOURCE" \
+    '_unreadRingView.layer.borderWidth =' \
+    'MFQuickSessionDockSelectedRingWidth;' \
+    '_unreadRingView.layer.borderColor = UIColor.systemGreenColor.CGColor;' \
+    '- (void)applyAvatarImage:' \
+    "the unread and selected avatar rings must share the exact border width"
+excludes "$MF_DOCK_SOURCE" \
+    'MFQuickSessionDockUnreadRingWidth' \
+    "the unread ring must not maintain a second geometry constant"
+contains "$MF_DOCK_SOURCE" \
+    '_unreadRingView.layer.borderColor = UIColor.systemGreenColor.CGColor;' \
+    "non-pinned unread sessions must render a green ring"
 assert_sequence_five "$MF_DOCK_SOURCE" \
     '_pinnedGradientLayer.colors = @[' \
     'UIColor.systemRedColor.CGColor' \
@@ -267,29 +294,68 @@ assert_sequence_five "$MF_DOCK_SOURCE" \
     'UIColor.systemBlueColor.CGColor' \
     'UIColor.systemPurpleColor.CGColor' \
     "the pinned avatar must render a rainbow ring"
-assert_sequence "$MF_DOCK_SOURCE" \
-    'self.selectionRingView.hidden = !selected || pinned;' \
+assert_sequence_five "$MF_DOCK_SOURCE" \
+    'self.unreadRingView.hidden = !hasUnread || pinned;' \
+    'self.selectionRingView.hidden = !selected || pinned || hasUnread;' \
     'self.pinnedRingView.hidden = !pinned;' \
+    'self.accessibilityValue = hasUnread ? @"有新消息" : nil;' \
     'selected ? UIAccessibilityTraitSelected : 0' \
-    '}' \
-    "pin presentation must override blue without changing selection semantics"
+    "pin must stay rainbow-only while non-pinned unread overrides blue"
+excludes "$MF_DOCK_SOURCE" \
+    'self.pinnedRingView.hidden = !pinned || hasUnread;' \
+    "unread state must never hide the persistent pin rainbow"
+contains "$MF_COORDINATOR" \
+    '@"hasUnread": @([unreadValue boolValue])' \
+    "the coordinator must retain authenticated unread state"
+contains "$MF_COORDINATOR" \
+    'hasUnread:[value[@"hasUnread"] boolValue]' \
+    "the coordinator must project unread state into immutable Dock items"
 
-# Runtime ordering is owned by the SpringBoard coordinator: optional persisted
-# pin, exactly two frequent sessions, then current native list order. One seen
-# set deduplicates all roles, so a promoted session cannot appear again later.
-contains "$MF_COORDINATOR" 'QuickReplyPinnedOpaqueHandle' \
+# Runtime ordering is owned by the SpringBoard coordinator: blacklist first,
+# optional persisted pin, optional two frequent sessions, then native order.
+# Turning frequent off never clears its monotonic Store counter.
+contains "$MF_DOCK_PREFERENCES" 'QuickReplyPinnedOpaqueHandle' \
     "the single pin must persist across SpringBoard and client generations"
-contains "$MF_COORDINATOR" 'MFQuickSessionLoadPinnedHandle' \
+contains "$MF_COORDINATOR" 'MFQuickReplyDockLoadPinnedHandle' \
     "the coordinator must restore the persisted pin"
-contains "$MF_COORDINATOR" 'MFQuickSessionSavePinnedHandle(handle);' \
+contains "$MF_COORDINATOR" 'MFQuickReplyDockSavePinnedHandle(handle);' \
     "a successful three-second pin must be persisted"
+contains "$MF_DOCK_PREFERENCES" 'QuickReplyFrequentSessionsEnabled' \
+    "the frequent projection switch must have one shared preference key"
+contains "$MF_DOCK_PREFERENCES" 'QuickReplyDockBlacklistedOpaqueHandles' \
+    "the blacklist must persist opaque handles only"
 assert_sequence_five "$MF_COORDINATOR" \
+    '[self.blacklistedHandles containsObject:item[@"opaqueHandle"]]' \
     'if (pinned != nil) {' \
-    '[result addObject:pinned];' \
+    'if (self.frequentSessionsEnabled) {' \
     'if (frequentAdded == 2) {' \
     'for (NSDictionary<NSString *, id> *item in base) {' \
-    'if ([seen containsObject:item[@"opaqueHandle"]]) {' \
-    "pin and two frequent roles must precede a globally deduplicated native-order tail"
+    "blacklist, pin, optional frequent and native tail must stay in priority order"
+
+# A direction-locked downward avatar pan owns the blacklist intent. Horizontal
+# movement must fail that recognizer so the existing linear scroll remains
+# available, and the Presenter confirms before mutating persistence.
+contains "$MF_DOCK_HEADER" 'MFQuickSessionDockBlacklistRequestHandler' \
+    "Dock must expose an opaque blacklist intent"
+assert_sequence_five "$MF_DOCK_SOURCE" \
+    'UIPanGestureRecognizer *blacklistGesture =' \
+    'blacklistGesture.delegate = self;' \
+    'requireGestureRecognizerToFail:blacklistGesture' \
+    'translation.y < MFQuickSessionDockBlacklistMinimumTranslation' \
+    'self.blacklistRequestHandler(item.opaqueSessionHandle);' \
+    "downward blacklist must be direction locked and preserve horizontal scroll"
+assert_sequence "$MF_PRESENTER_SOURCE" \
+    'alertControllerWithTitle:@"隐藏这个会话头像？"' \
+    'actionWithTitle:@"加入黑名单"' \
+    'weakSelf.quickSessionBlacklistRequestHandler' \
+    'handler(handle);' \
+    "Presenter must confirm before emitting the blacklist mutation"
+contains "$MF_PREFS_ROOT" '<string>QuickReplyFrequentSessionsEnabled</string>' \
+    "settings must expose the default-on frequent-session switch"
+contains "$MF_PREFS_ROOT" '<string>MFQuickReplyBlacklistController</string>' \
+    "settings must expose blacklist recovery"
+contains "$MF_BLACKLIST_CONTROLLER" 'MFQuickReplyDockRemoveBlacklistedHandle' \
+    "blacklist settings must restore by opaque handle"
 
 # Presenter integration is one sibling accessory in the existing full-screen
 # transparent overlay. It must not resize the shell or add a second window.
@@ -316,11 +382,14 @@ assert_method_excludes "$MF_PRESENTER_SOURCE" \
     'self.shellView.frame =' \
     "Dock layout must not mutate shell geometry"
 
-# The shell already owns 8pt + 4pt + 8pt indicator chrome. Dock layout uses
-# shell maxY as the avatar visual top and must not append another 8pt gap.
+# The shell already owns 10pt + 4pt + 10pt indicator chrome. Dock layout uses
+# shell maxY as the avatar visual top and must not append another gap.
 contains "$MF_LIGHTWEIGHT_GEOMETRY_HEADER" \
-    'MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_BOTTOM_SPACING 8.0' \
-    "white-bar chrome must retain its existing eight-point bottom spacing"
+    'MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_TOP_SPACING 10.0' \
+    "white-bar chrome must use the confirmed ten-point top spacing"
+contains "$MF_LIGHTWEIGHT_GEOMETRY_HEADER" \
+    'MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_BOTTOM_SPACING 10.0' \
+    "white-bar chrome must use the confirmed ten-point avatar spacing"
 assert_sequence_five "$MF_PRESENTER_SOURCE" \
     'CGFloat avatarInset = (pitch - avatarDiameter) * 0.5;' \
     'dockView.frame = CGRectMake(' \

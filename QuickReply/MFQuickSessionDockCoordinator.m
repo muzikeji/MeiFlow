@@ -1,5 +1,6 @@
 #import "MFQuickSessionDockCoordinator.h"
 
+#import "MFQuickReplyDockPreferences.h"
 #import "MFQuickReplyTransport.h"
 #import "MFQuickSessionDockView.h"
 #import "SmallWindow/MFFlymeWindowShellPresenter.h"
@@ -9,37 +10,27 @@
 static NSTimeInterval const MFQuickSessionActivationTimeToLive = 4.0;
 static NSUInteger const MFQuickSessionMaximumItemCount =
     MFQuickReplySessionCountSafetyLimit;
-static NSString * const MFQuickSessionPinnedHandlePreferenceKey =
-    @"QuickReplyPinnedOpaqueHandle";
-static NSString * const MFQuickSessionPreferenceDomain =
-    @"com.xcode.meiflow";
 
-static BOOL MFQuickSessionPersistentHandleIsValid(id value) {
-    return [value isKindOfClass:NSString.class] &&
-        [(NSString *)value length] == 36 &&
-        [[NSUUID alloc] initWithUUIDString:value] != nil;
-}
+@interface MFQuickSessionDockCoordinator (DockPreferences)
+- (void)reloadDockPreferences;
+@end
 
-static NSString *MFQuickSessionLoadPinnedHandle(void) {
-    CFPropertyListRef value = CFPreferencesCopyAppValue(
-        (__bridge CFStringRef)MFQuickSessionPinnedHandlePreferenceKey,
-        (__bridge CFStringRef)MFQuickSessionPreferenceDomain
-    );
-    id object = CFBridgingRelease(value);
-    return MFQuickSessionPersistentHandleIsValid(object) ?
-        [object copy] : nil;
-}
-
-static void MFQuickSessionSavePinnedHandle(NSString *handle) {
-    CFPreferencesSetAppValue(
-        (__bridge CFStringRef)MFQuickSessionPinnedHandlePreferenceKey,
-        MFQuickSessionPersistentHandleIsValid(handle) ?
-            (__bridge CFPropertyListRef)handle : NULL,
-        (__bridge CFStringRef)MFQuickSessionPreferenceDomain
-    );
-    CFPreferencesAppSynchronize(
-        (__bridge CFStringRef)MFQuickSessionPreferenceDomain
-    );
+static void MFQuickSessionDockPreferencesDidChange(
+    CFNotificationCenterRef center,
+    void *observer,
+    CFStringRef name,
+    const void *object,
+    CFDictionaryRef userInfo
+) {
+    (void)center;
+    (void)observer;
+    (void)name;
+    (void)object;
+    (void)userInfo;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[MFQuickSessionDockCoordinator sharedCoordinator]
+            reloadDockPreferences];
+    });
 }
 
 @interface MFQuickSessionDockCoordinator ()
@@ -52,9 +43,13 @@ static void MFQuickSessionSavePinnedHandle(NSString *handle) {
 @property (nonatomic, copy, nullable) NSString *selectedHandle;
 @property (nonatomic, copy, nullable) NSString *latestRemoteSelectedHandle;
 @property (nonatomic, copy, nullable) NSString *pinnedHandle;
+@property (nonatomic, assign) BOOL frequentSessionsEnabled;
+@property (nonatomic, copy) NSSet<NSString *> *blacklistedHandles;
 @property (nonatomic, copy, nullable) NSString *pendingHandle;
 @property (nonatomic, copy, nullable) NSString *pendingRequestIdentifier;
 @property (nonatomic, assign) uint64_t presentationRevision;
+
+- (NSArray<NSDictionary<NSString *, id> *> *)projectedItems;
 
 @end
 
@@ -75,7 +70,13 @@ static void MFQuickSessionSavePinnedHandle(NSString *handle) {
         _processGeneration = @"";
         _rawItems = @[];
         _rebindingGeneration = NO;
-        _pinnedHandle = MFQuickSessionLoadPinnedHandle();
+        _pinnedHandle = MFQuickReplyDockLoadPinnedHandle();
+        _frequentSessionsEnabled = MFQuickReplyDockLoadFrequentEnabled();
+        _blacklistedHandles = MFQuickReplyDockLoadBlacklistedHandles();
+        if ([_blacklistedHandles containsObject:_pinnedHandle]) {
+            _pinnedHandle = nil;
+            MFQuickReplyDockSavePinnedHandle(nil);
+        }
     }
     return self;
 }
@@ -96,6 +97,14 @@ static void MFQuickSessionSavePinnedHandle(NSString *handle) {
            selector:@selector(handleTransportSnapshot:)
                name:MFQuickReplySnapshotDidChangeNotification
              object:MFQuickReplyTransport.class];
+    CFNotificationCenterAddObserver(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        NULL,
+        MFQuickSessionDockPreferencesDidChange,
+        (__bridge CFStringRef)MFQuickReplyDockPreferencesChangedNotification,
+        NULL,
+        CFNotificationSuspensionBehaviorDeliverImmediately
+    );
     NSDictionary<NSString *, id> *snapshot =
         [MFQuickReplyTransport latestSpringBoardSnapshotDictionary];
     if (snapshot != nil) {
@@ -117,6 +126,7 @@ static void MFQuickSessionSavePinnedHandle(NSString *handle) {
     }
     self.presenter.quickSessionSelectionRequestHandler = nil;
     self.presenter.quickSessionPinRequestHandler = nil;
+    self.presenter.quickSessionBlacklistRequestHandler = nil;
     self.presenter = presenter;
     if (presenter == nil) {
         return;
@@ -127,6 +137,9 @@ static void MFQuickSessionSavePinnedHandle(NSString *handle) {
     };
     presenter.quickSessionPinRequestHandler = ^BOOL(NSString *handle) {
         return [weakSelf pinHandle:handle];
+    };
+    presenter.quickSessionBlacklistRequestHandler = ^(NSString *handle) {
+        [weakSelf blacklistHandle:handle];
     };
     [self publishPresentationAnimated:NO];
 }
@@ -147,7 +160,27 @@ static void MFQuickSessionSavePinnedHandle(NSString *handle) {
     }
     presenter.quickSessionSelectionRequestHandler = nil;
     presenter.quickSessionPinRequestHandler = nil;
+    presenter.quickSessionBlacklistRequestHandler = nil;
     self.presenter = nil;
+}
+
+- (void)reloadDockPreferences {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self reloadDockPreferences];
+        });
+        return;
+    }
+    self.frequentSessionsEnabled =
+        MFQuickReplyDockLoadFrequentEnabled();
+    self.blacklistedHandles =
+        MFQuickReplyDockLoadBlacklistedHandles();
+    self.pinnedHandle = MFQuickReplyDockLoadPinnedHandle();
+    if ([self.blacklistedHandles containsObject:self.pinnedHandle]) {
+        self.pinnedHandle = nil;
+        MFQuickReplyDockSavePinnedHandle(nil);
+    }
+    [self publishPresentationAnimated:YES];
 }
 
 - (void)handleTransportSnapshot:(NSNotification *)notification {
@@ -189,15 +222,6 @@ static void MFQuickSessionSavePinnedHandle(NSString *handle) {
         [snapshot[@"persistedInventoryComplete"] boolValue];
     BOOL generationChanged = self.processGeneration.length > 0 &&
         ![self.processGeneration isEqualToString:generation];
-    if (generationChanged || !incomingRebindComplete) {
-        // Keep the last decoded avatar values mounted while the new client
-        // process performs its first native enumeration. Old handles are
-        // intentionally non-interactive until a matching new-generation
-        // snapshot arrives; no stale native pointer crosses this boundary.
-        self.rebindingGeneration = YES;
-        self.pendingHandle = nil;
-        self.pendingRequestIdentifier = nil;
-    }
     self.processGeneration = generation;
     NSMutableArray<NSDictionary<NSString *, id> *> *accepted =
         [NSMutableArray arrayWithCapacity:MIN(
@@ -214,9 +238,13 @@ static void MFQuickSessionSavePinnedHandle(NSString *handle) {
             isKindOfClass:NSString.class] ? item[@"opaqueHandle"] : @"";
         NSData *avatarData = [item[@"avatarData"]
             isKindOfClass:NSData.class] ? item[@"avatarData"] : nil;
+        id unreadValue = item[@"hasUnread"];
         if (handle.length == 0 || handle.length > 128 ||
             avatarData.length == 0 ||
             avatarData.length > MFQuickReplyMaximumAvatarBytes ||
+            unreadValue == nil ||
+            CFGetTypeID((__bridge CFTypeRef)unreadValue) !=
+                CFBooleanGetTypeID() ||
             [seen containsObject:handle]) {
             continue;
         }
@@ -231,33 +259,38 @@ static void MFQuickSessionSavePinnedHandle(NSString *handle) {
             @"activationCount": item[@"activationCount"] ?: @0,
             @"firstObservedSequence":
                 item[@"firstObservedSequence"] ?: @0,
-            @"selected": @([item[@"selected"] boolValue])
+            @"selected": @([item[@"selected"] boolValue]),
+            @"hasUnread": @([unreadValue boolValue])
         }];
     }
     // Transport hello emits revision=0/items=[] as a generation reset. The
-    // The first client publication may have a positive revision while only a
-    // single native conversation has been observed. The explicit completion
-    // marker is a rebind interaction gate, not proof of full conversation
-    // enumeration; the adapter owns that narrower evidence contract.
+    // first client publication may also have a positive revision while only
+    // one native observation has completed. `rebindComplete` is therefore
+    // necessary but not sufficient for a Dock projection. This UI boundary
+    // accepts only a nonempty, fully decoded snapshot from the current client
+    // process; persisted Store values never stand in for a live projection.
     BOOL hasCompletedObservationSnapshot = incomingRevision > 0 &&
-        incomingRebindComplete;
-    BOOL shouldApplyPersistedVisuals = incomingRevision == 0 &&
-        !incomingRebindComplete && persistedInventoryComplete;
-    if (!self.rebindingGeneration || hasCompletedObservationSnapshot ||
-        shouldApplyPersistedVisuals) {
-        self.rawItems = [accepted copy];
-    }
+        incomingRebindComplete && incomingItems.count > 0 &&
+        accepted.count == incomingItems.count;
     if (hasCompletedObservationSnapshot) {
+        self.rawItems = [accepted copy];
         self.rebindingGeneration = NO;
+    } else {
+        // Fail visibly while the client is absent, rebinding, empty, or
+        // malformed. Do not retain or bootstrap Store-backed avatar visuals.
+        self.rawItems = @[];
+        self.rebindingGeneration = YES;
+        self.pendingHandle = nil;
+        self.pendingRequestIdentifier = nil;
+        self.latestRemoteSelectedHandle = nil;
+        self.selectedHandle = nil;
     }
-    // The generation-reset hello intentionally carries no items. Retained
-    // visual state must survive that empty handshake. Only the explicit
-    // complete persisted inventory may remove a pin that is no longer
-    // present; a partial native observation must never erase it.
+    // The complete persisted inventory may retire a pin that no longer exists,
+    // but it is metadata evidence only and is never rendered by this class.
     if (persistedInventoryComplete && self.pinnedHandle.length > 0 &&
         ![seen containsObject:self.pinnedHandle]) {
         self.pinnedHandle = nil;
-        MFQuickSessionSavePinnedHandle(nil);
+        MFQuickReplyDockSavePinnedHandle(nil);
     }
     NSString *remoteSelected = hasCompletedObservationSnapshot
         ? [self selectedHandleInItems:accepted] : self.latestRemoteSelectedHandle;
@@ -269,6 +302,18 @@ static void MFQuickSessionSavePinnedHandle(NSString *handle) {
     if (self.pendingHandle.length == 0) {
         self.selectedHandle = remoteSelected;
     }
+    NSLog(@"[MeiFlow] quick-session-dock event=snapshot-consumed revision=%llu incoming=%lu accepted=%lu authoritative=%d generationChanged=%d rebindComplete=%d persistedInventoryComplete=%d raw=%lu projected=%lu rebinding=%d presenterAttached=%d identityLogged=0 avatarBytesLogged=0",
+          (unsigned long long)incomingRevision,
+          (unsigned long)incomingItems.count,
+          (unsigned long)accepted.count,
+          hasCompletedObservationSnapshot,
+          generationChanged,
+          incomingRebindComplete,
+          persistedInventoryComplete,
+          (unsigned long)self.rawItems.count,
+          (unsigned long)self.projectedItems.count,
+          self.rebindingGeneration,
+          self.presenter != nil);
     [self publishPresentationAnimated:generationChanged ||
         self.rebindingGeneration ? NO : YES];
 }
@@ -279,6 +324,9 @@ static void MFQuickSessionSavePinnedHandle(NSString *handle) {
     NSMutableArray<NSDictionary<NSString *, id> *> *remaining =
         [NSMutableArray arrayWithCapacity:base.count];
     for (NSDictionary<NSString *, id> *item in base) {
+        if ([self.blacklistedHandles containsObject:item[@"opaqueHandle"]]) {
+            continue;
+        }
         if ([item[@"opaqueHandle"] isEqualToString:self.pinnedHandle]) {
             pinned = item;
         } else {
@@ -320,16 +368,19 @@ static void MFQuickSessionSavePinnedHandle(NSString *handle) {
         [seen addObject:self.pinnedHandle];
     }
     NSUInteger frequentAdded = 0;
-    for (NSDictionary<NSString *, id> *item in frequent) {
-        if (frequentAdded == 2) {
-            break;
+    if (self.frequentSessionsEnabled) {
+        for (NSDictionary<NSString *, id> *item in frequent) {
+            if (frequentAdded == 2) {
+                break;
+            }
+            [result addObject:item];
+            [seen addObject:item[@"opaqueHandle"]];
+            frequentAdded += 1;
         }
-        [result addObject:item];
-        [seen addObject:item[@"opaqueHandle"]];
-        frequentAdded += 1;
     }
     for (NSDictionary<NSString *, id> *item in base) {
-        if ([seen containsObject:item[@"opaqueHandle"]]) {
+        if ([seen containsObject:item[@"opaqueHandle"]] ||
+            [self.blacklistedHandles containsObject:item[@"opaqueHandle"]]) {
             continue;
         }
         [seen addObject:item[@"opaqueHandle"]];
@@ -351,7 +402,8 @@ static void MFQuickSessionSavePinnedHandle(NSString *handle) {
             selected:[value[@"opaqueHandle"]
                 isEqualToString:self.selectedHandle]
             pinned:[value[@"opaqueHandle"]
-                isEqualToString:self.pinnedHandle]];
+                isEqualToString:self.pinnedHandle]
+            hasUnread:[value[@"hasUnread"] boolValue]];
         if (item != nil) {
             [items addObject:item];
         }
@@ -368,7 +420,8 @@ static void MFQuickSessionSavePinnedHandle(NSString *handle) {
 
 - (BOOL)pinHandle:(NSString *)handle {
     if (!NSThread.isMainThread || handle.length == 0 ||
-        self.pendingHandle.length > 0) {
+        self.pendingHandle.length > 0 ||
+        [self.blacklistedHandles containsObject:handle]) {
         return NO;
     }
     BOOL found = NO;
@@ -385,14 +438,43 @@ static void MFQuickSessionSavePinnedHandle(NSString *handle) {
         return YES;
     }
     self.pinnedHandle = handle;
-    MFQuickSessionSavePinnedHandle(handle);
+    MFQuickReplyDockSavePinnedHandle(handle);
     [self publishPresentationAnimated:YES];
     return YES;
+}
+
+- (void)blacklistHandle:(NSString *)handle {
+    if (!NSThread.isMainThread ||
+        !MFQuickReplyDockPersistentHandleIsValid(handle) ||
+        self.pendingHandle.length > 0 ||
+        [self.blacklistedHandles containsObject:handle]) {
+        return;
+    }
+    BOOL found = NO;
+    for (NSDictionary<NSString *, id> *item in self.rawItems) {
+        if ([item[@"opaqueHandle"] isEqualToString:handle]) {
+            found = YES;
+            break;
+        }
+    }
+    if (!found || !MFQuickReplyDockAddBlacklistedHandle(handle)) {
+        return;
+    }
+    NSMutableSet<NSString *> *blacklisted =
+        [self.blacklistedHandles mutableCopy];
+    [blacklisted addObject:handle];
+    self.blacklistedHandles = [blacklisted copy];
+    if ([self.pinnedHandle isEqualToString:handle]) {
+        self.pinnedHandle = nil;
+        MFQuickReplyDockSavePinnedHandle(nil);
+    }
+    [self publishPresentationAnimated:YES];
 }
 
 - (void)requestSelectionForHandle:(NSString *)handle {
     if (!NSThread.isMainThread || handle.length == 0 ||
         self.pendingHandle.length > 0 ||
+        [self.blacklistedHandles containsObject:handle] ||
         [handle isEqualToString:self.selectedHandle]) {
         return;
     }

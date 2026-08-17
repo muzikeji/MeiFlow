@@ -4,6 +4,7 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFQuickReplyTransport.m"
+MF_TRANSPORT_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickReplyTransport.h"
 MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockCoordinator.m"
 MF_AVATAR="$MF_PROJECT_DIR/QuickReply/MFWeChatAvatarProvider.m"
 MF_CONNECTOR="$MF_PROJECT_DIR/QuickReply/MFWeChatExistingSurfaceConnector.m"
@@ -12,6 +13,8 @@ MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyProbe.m"
 MF_PASSIVE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyPassiveNavigationProbe.m"
 MF_SESSION_CONTEXT="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowSessionContext.m"
 MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
+MF_NOTIFICATION_CONTROLLER="$MF_PROJECT_DIR/SmallWindow/MFNotificationSmallWindowController.m"
+MF_SPRINGBOARD_STORE="$MF_PROJECT_DIR/QuickReply/MFQuickReplySpringBoardStore.m"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReply.plist"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
@@ -73,9 +76,12 @@ assert_sequence_five() {
     ' "$file" || fail "$label"
 }
 
-for file in "$MF_TRANSPORT" "$MF_COORDINATOR" "$MF_AVATAR" \
+for file in "$MF_TRANSPORT" "$MF_TRANSPORT_HEADER" \
+            "$MF_COORDINATOR" "$MF_AVATAR" \
             "$MF_CONNECTOR" "$MF_ADAPTER" "$MF_PROBE" "$MF_PASSIVE" \
-            "$MF_SESSION_CONTEXT" "$MF_SERVICE" "$MF_TWEAK" \
+            "$MF_SESSION_CONTEXT" "$MF_SERVICE" \
+            "$MF_NOTIFICATION_CONTROLLER" "$MF_SPRINGBOARD_STORE" \
+            "$MF_TWEAK" \
             "$MF_PROFILE" "$MF_MAKEFILE"
 do
     [ -f "$file" ] || fail "required production file is missing: $file"
@@ -163,7 +169,7 @@ assert_sequence_five "$MF_TRANSPORT" \
 assert_sequence_five "$MF_TRANSPORT" \
     'acceptedSnapshot = @{' \
     '@"rebindComplete": rebindComplete' \
-    '@"items": items' \
+    '@"items": serverItems' \
     'MFQuickReplyServerLatestRevision = revision;' \
     'MFQuickReplyServerLatestSnapshot = acceptedSnapshot;' \
     "server must retain the validated marker in the accepted snapshot"
@@ -174,6 +180,12 @@ assert_sequence_five "$MF_TRANSPORT" \
     'MFQuickReplyServerValidateAuthenticatedEnvelope(' \
     '@"rebind"' \
     "identity values must exist only in the exact authenticated rebind schema"
+contains "$MF_TRANSPORT" \
+    '@"hasUnread",' \
+    "authenticated rebind records must carry value-only unread state"
+contains "$MF_TRANSPORT" \
+    '@"unreadStateKnown"' \
+    "authenticated rebind must distinguish unread false from unknown"
 for forbidden in displayName userName messageContent messageText \
                  m_nsUsrName databasePath publicAlias wechatAlias
 do
@@ -254,6 +266,103 @@ assert_sequence_five "$MF_TRANSPORT" \
     'MFQuickReplyClientAttemptTerminalAcknowledgement(' \
     "native completion must cache terminal ACK state before the first send"
 
+# New-message indication has two bounded authoritative sources: current native
+# inventory state and a unique WeChat bulletin identity match. Bulletin
+# observation cannot execute the notification action, change ordering, or
+# expose identity/content. A successful exact activation clears by opaque
+# handle; repeated stale selected snapshots cannot clear a notification mark.
+assert_sequence "$MF_TWEAK" \
+    '- (void)publishBulletin:' \
+    '%orig;' \
+    'observePublishedBulletin:bulletin' \
+    'MFLogBulletin(bulletin, destinations);' \
+    "notification observation must remain after the original publish call"
+contains "$MF_NOTIFICATION_CONTROLLER" \
+    'MFWeChatNotificationIdentityDiagnostic(' \
+    "bulletin unread must reuse the bounded exact-identity probe"
+contains "$MF_NOTIFICATION_CONTROLLER" \
+    'setSpringBoardUnreadState:YES' \
+    "a uniquely matched WeChat bulletin must mark its opaque session unread"
+contains "$MF_NOTIFICATION_CONTROLLER" \
+    'systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 nicknameLogged=0 bodyLogged=0' \
+    "bulletin unread observation must remain action-free and content-free"
+contains "$MF_SPRINGBOARD_STORE" \
+    'BOOL hasUnread = unreadStateKnown ?' \
+    "authoritative native unread must replace persisted state"
+contains "$MF_SPRINGBOARD_STORE" \
+    '[value[@"hasUnread"] boolValue] : existing.hasUnread;' \
+    "unknown native unread must preserve a notification fast-path mark"
+contains "$MF_TRANSPORT" \
+    'selectedHandleChanged = selectedHandle.length > 0 &&' \
+    "only a genuine selected-session transition may clear unread from snapshots"
+contains "$MF_TRANSPORT" \
+    'setSpringBoardUnreadState:NO' \
+    "a successful exact session activation must clear unread by opaque handle"
+contains "$MF_TRANSPORT" \
+    'MFQuickReplySnapshotItemsOverlayingStoredUnread' \
+    "server-owned unread state must overlay untrusted client snapshots"
+assert_sequence "$MF_TRANSPORT" \
+    'BOOL hasUnread = record != nil && record.hasUnread;' \
+    'value[@"hasUnread"] = @(hasUnread);' \
+    '[values addObject:[value copy]];' \
+    'return [values copy];' \
+    "unread overlay must box an explicit BOOL so Coordinator receives CFBoolean"
+excludes "$MF_TRANSPORT" \
+    'value[@"hasUnread"] = @(record != nil && record.hasUnread);' \
+    "C logical-int results must never be boxed directly into authenticated snapshots"
+contains "$MF_TRANSPORT" \
+    'MFQuickReplyNormalizedUnreadStateChanges' \
+    "foreground unread deltas must use a dedicated strict value schema"
+assert_sequence_five "$MF_TRANSPORT" \
+    '@"opaqueHandle", @"hasUnread"' \
+    '!MFQuickReplyIsUUIDString(handle)' \
+    '[handles containsObject:handle]' \
+    '!MFQuickReplyIsBoolean(unreadValue)' \
+    '@"hasUnread": @(hasUnread)' \
+    "unread deltas must contain unique UUID handles and exact CFBooleans"
+assert_sequence_five "$MF_TRANSPORT" \
+    'MFQuickReplyHandleUnreadStateUpdate(' \
+    '@"unread-update"' \
+    '[current[@"rebindComplete"] boolValue]' \
+    '[currentHandles containsObject:handle]' \
+    'setUnreadStatesByOpaqueHandle:unreadStates' \
+    "SpringBoard must authenticate and fully validate unread deltas"
+assert_sequence "$MF_TRANSPORT" \
+    'MFQuickReplySnapshotItemsOverlayingStoredUnread(items, store)' \
+    'MFQuickReplyServerLatestSnapshot = updatedSnapshot;' \
+    'MFQuickReplyPostSnapshot(updatedSnapshot);' \
+    'event=accepted requested=%lu snapshotRepublished=1' \
+    "an accepted unread batch must republish one overlaid snapshot"
+contains "$MF_TRANSPORT_HEADER" \
+    'publishClientUnreadStateChanges:' \
+    "the exact WeChat client must expose the handle-only unread delta API"
+contains "$MF_ADAPTER" \
+    'MFWeChatUnreadEventDebounceInterval = 0.18' \
+    "foreground unread refresh must debounce verified WeChat events"
+assert_sequence_five "$MF_ADAPTER" \
+    'self.unreadRefreshGeneration != generation' \
+    'UIApplicationStateActive' \
+    'MFWeChatAdapterUnreadManagerContract(sessionManager)' \
+    'getUnreadCountInSession:' \
+    '((MFWeChatUnreadCountIMP)(void *)objc_msgSend)' \
+    "unread reads must run only after an active current-generation event and proven manager"
+assert_sequence_five "$MF_ADAPTER" \
+    'NSNumber *previous = self.unreadStateByKey[key];' \
+    'previous.boolValue == current.boolValue' \
+    '@"opaqueHandle": handle' \
+    '@"hasUnread": @(hasUnread)' \
+    'publishClientUnreadStateChanges:changes' \
+    "the client must transmit only changed handle and boolean pairs"
+assert_sequence "$MF_ADAPTER" \
+    'self.unreadUpdateInFlight = YES;' \
+    'completion:^(BOOL accepted)' \
+    'strongSelf.unreadUpdateInFlight = NO;' \
+    'if (accepted)' \
+    "only one unread delta may be in flight and only ACKed values advance the baseline"
+contains "$MF_ADAPTER" \
+    'identityLogged=0 unreadCountsLogged=0 contentCaptured=0' \
+    "foreground unread diagnostics must not expose identity, counts or content"
+
 # Coordinator is platform-neutral value/UI glue: weak Presenter, no native
 # contact object, no names, bounded avatar decode, and ACK-driven selection.
 contains "$MF_COORDINATOR" \
@@ -267,21 +376,28 @@ assert_sequence_five "$MF_COORDINATOR" \
     'UIImage *image = [UIImage imageWithData:avatarData scale:1.0];' \
     'image == nil || image.CGImage == NULL' \
     "Coordinator must reject missing, oversized, duplicate or undecodable avatars"
-assert_sequence_five "$MF_COORDINATOR" \
+assert_sequence "$MF_COORDINATOR" \
     'BOOL generationChanged =' \
-    'self.rebindingGeneration = YES;' \
-    'self.pendingHandle = nil;' \
-    'self.pendingRequestIdentifier = nil;' \
     'self.processGeneration = generation;' \
-    "a new client generation must retain visual roles while entering rebind"
+    'BOOL hasCompletedObservationSnapshot = incomingRevision > 0 &&' \
+    'accepted.count == incomingItems.count;' \
+    "a new client generation must reach a fully decoded live snapshot"
 assert_sequence_five "$MF_COORDINATOR" \
     'BOOL incomingRebindComplete =' \
     'BOOL hasCompletedObservationSnapshot = incomingRevision > 0 &&' \
-    'incomingRebindComplete;' \
-    'BOOL shouldApplyPersistedVisuals = incomingRevision == 0 &&' \
-    'persistedInventoryComplete;' \
+    'incomingItems.count > 0 &&' \
+    'accepted.count == incomingItems.count;' \
     'self.rawItems = [accepted copy];' \
-    "persisted visuals may bootstrap once while only completed rebind state enables interaction"
+    "only a nonempty fully decoded client snapshot may project Dock visuals"
+assert_sequence_five "$MF_COORDINATOR" \
+    '} else {' \
+    'self.rawItems = @[];' \
+    'self.rebindingGeneration = YES;' \
+    'self.pendingHandle = nil;' \
+    'self.pendingRequestIdentifier = nil;' \
+    "incomplete and persisted snapshots must expose an empty noninteractive Dock"
+excludes "$MF_COORDINATOR" 'shouldApplyPersistedVisuals' \
+    "SpringBoard Store values must never impersonate a current-process Dock projection"
 assert_sequence_five "$MF_COORDINATOR" \
     'NSString *remoteSelected = hasCompletedObservationSnapshot' \
     'self.latestRemoteSelectedHandle = remoteSelected;' \

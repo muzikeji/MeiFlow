@@ -190,15 +190,41 @@
             <key>cell</key>
             <string>PSSwitchCell</string>
             <key>label</key>
-            <string>微信通知下拉（保留合同，未接通）</string>
+            <string>下沉键盘</string>
             <key>defaults</key>
             <string>com.xcode.meiflow</string>
             <key>key</key>
-            <string>NotificationDownSwipeEnabled</string>
+            <string>KeyboardExternalizationEnabled</string>
             <key>default</key>
             <false/>
             <key>PostNotification</key>
             <string>com.xcode.meiflow/preferences.changed</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>footerText</key>
+            <string>默认关闭并保留原有的小窗内键盘。开启后键盘由独立屏幕级小窗承载，不再移动 App 小窗。</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>通知下拉打开对应 App 小窗</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>NotificationDownSwipeEnabledV2</string>
+            <key>default</key>
+            <true/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>footerText</key>
+            <string>下拉通知横幅时直接打开该通知所属 App 的轻量小窗，不先执行系统通知 action。微信通知会在身份合同验证通过后精确进入对应聊天。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -212,25 +238,39 @@
             <key>cell</key>
             <string>PSGroupCell</string>
             <key>label</key>
-            <string>开发诊断</string>
+            <string>头像 Dock</string>
             <key>footerText</key>
-            <string>以下入口用于设备诊断，不参与正式 App Catalog。实验开关默认关闭；只有在目标设备上采集证据时临时开启，验证结束后关闭。</string>
+            <string>固定会话始终排在最前。开启常用会话后，持久累计的活跃度会选出最多 2 个常用头像；关闭只隐藏常用排序，不清空记录。头像向下滑并确认可加入黑名单。</string>
         </dict>
         <dict>
             <key>cell</key>
             <string>PSSwitchCell</string>
             <key>label</key>
-            <string>实验：全屏斜滑直达 Mini</string>
+            <string>显示常用会话</string>
             <key>defaults</key>
             <string>com.xcode.meiflow</string>
             <key>key</key>
-            <string>FullscreenShrinkGestureEnabled</string>
+            <string>QuickReplyFrequentSessionsEnabled</string>
             <key>default</key>
-            <false/>
+            <true/>
             <key>PostNotification</key>
             <string>com.xcode.meiflow/preferences.changed</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSLinkCell</string>
+            <key>label</key>
+            <string>会话黑名单</string>
+            <key>detail</key>
+            <string>MFQuickReplyBlacklistController</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>label</key>
+            <string>开发诊断</string>
             <key>footerText</key>
-            <string>默认关闭。仅用于验证底部斜滑延迟接管系统 Home 手势；普通竖直上滑必须继续正常返回桌面。成功率与 Home 回归通过前不得作为正式功能开启。</string>
+            <string>以下入口用于采集只读设备报告，不参与正式 App Catalog。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -239,6 +279,12 @@
             <string>采集 0.8.8 schema 68 交接报告（只读）</string>
             <key>action</key>
             <string>captureNormalApplicationLaunchObservation</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>footerText</key>
+            <string>开发者：张小生&#10;版本：0.8.8</string>
         </dict>
     </array>
 </dict>

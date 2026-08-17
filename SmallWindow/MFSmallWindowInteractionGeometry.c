@@ -2,6 +2,14 @@
 
 #include <math.h>
 
+static bool MFInteractionRectHasPositiveFiniteSize(
+    MFSmallWindowInteractionRect rect
+) {
+    return isfinite(rect.x) && isfinite(rect.y) &&
+        isfinite(rect.width) && isfinite(rect.height) &&
+        rect.width > 0.0 && rect.height > 0.0;
+}
+
 bool MFSmallWindowPointIsInBottomCornerRadius(
     MFSmallWindowInteractionPoint point,
     double screenWidth,
@@ -390,59 +398,204 @@ MFSmallWindowInteractionRect MFFlymeLauncherItemFrame(
     ).visualFrame;
 }
 
-MFSmallWindowInteractionRegions MFSmallWindowInteractionRegionsForVisualFrame(
+MFSmallWindowInteractionRegions MFSmallWindowInteractionRegionsForVisualFrames(
     MFSmallWindowInteractionRect visualFrame,
+    MFSmallWindowInteractionRect cornerFrame,
     MFSmallWindowInteractionRect screenBounds,
-    double edgeDepth,
-    double horizontalInset,
-    double outsideExpansion
+    double presentationScale
 ) {
     MFSmallWindowInteractionRegions empty = {0};
     if (!isfinite(visualFrame.x) || !isfinite(visualFrame.y) ||
         !isfinite(visualFrame.width) || !isfinite(visualFrame.height) ||
         visualFrame.width <= 0.0 || visualFrame.height <= 0.0 ||
+        !isfinite(cornerFrame.x) || !isfinite(cornerFrame.y) ||
+        !isfinite(cornerFrame.width) || !isfinite(cornerFrame.height) ||
+        cornerFrame.width <= 0.0 || cornerFrame.height <= 0.0 ||
         !isfinite(screenBounds.x) || !isfinite(screenBounds.y) ||
         !isfinite(screenBounds.width) || !isfinite(screenBounds.height) ||
         screenBounds.width <= 0.0 || screenBounds.height <= 0.0 ||
-        !isfinite(edgeDepth) || edgeDepth <= 0.0 ||
-        !isfinite(horizontalInset) || horizontalInset < 0.0 ||
-        !isfinite(outsideExpansion) || outsideExpansion < 0.0 ||
-        outsideExpansion >= edgeDepth) {
+        !isfinite(presentationScale) || presentationScale <= 0.0) {
         return empty;
     }
 
+    double topDepth = MF_SMALL_WINDOW_TOP_MOVE_DEPTH * presentationScale;
+    double topOutsideDepth =
+        MF_SMALL_WINDOW_TOP_MOVE_OUTSIDE_DEPTH * presentationScale;
+    double bottomDepth =
+        MF_SMALL_WINDOW_BOTTOM_ACTION_DEPTH * presentationScale;
+    double bottomOutsideDepth =
+        MF_SMALL_WINDOW_BOTTOM_ACTION_OUTSIDE_DEPTH * presentationScale;
+    double cornerExtent =
+        MF_SMALL_WINDOW_CORNER_RESIZE_EXTENT * presentationScale;
+    double cornerArmThickness =
+        MF_SMALL_WINDOW_CORNER_RESIZE_ARM_THICKNESS * presentationScale;
+    double cornerHalfThickness = cornerArmThickness * 0.5;
     double visualMaximumY = visualFrame.y + visualFrame.height;
-    double edgeInsideDepth = edgeDepth - outsideExpansion;
-    double bottomInset = fmin(horizontalInset, visualFrame.width * 0.5);
+    double cornerMaximumY = cornerFrame.y + cornerFrame.height;
+    double bottomInsideDepth = bottomDepth - bottomOutsideDepth;
+    double cornerInsideExtent = cornerExtent - cornerHalfThickness;
     MFSmallWindowInteractionRect top = {
         visualFrame.x,
-        visualFrame.y - outsideExpansion,
+        visualFrame.y - topOutsideDepth,
         visualFrame.width,
-        edgeDepth
+        topDepth
     };
+    double cornerCenterInset = fmin(cornerInsideExtent,
+                                    visualFrame.width * 0.5);
     MFSmallWindowInteractionRect bottom = {
-        visualFrame.x + bottomInset,
-        visualMaximumY - edgeInsideDepth,
-        fmax(0.0, visualFrame.width - bottomInset * 2.0),
-        edgeDepth
+        visualFrame.x + cornerCenterInset,
+        visualMaximumY - bottomInsideDepth,
+        fmax(0.0, visualFrame.width - cornerCenterInset * 2.0),
+        bottomDepth
+    };
+    MFSmallWindowInteractionRect bottomLeftResizeVertical = {
+        cornerFrame.x - cornerHalfThickness,
+        cornerMaximumY - cornerInsideExtent,
+        cornerArmThickness,
+        cornerExtent
+    };
+    MFSmallWindowInteractionRect bottomLeftResizeHorizontal = {
+        cornerFrame.x - cornerHalfThickness,
+        cornerMaximumY - cornerHalfThickness,
+        cornerExtent,
+        cornerArmThickness
+    };
+    MFSmallWindowInteractionRect bottomRightResizeVertical = {
+        cornerFrame.x + cornerFrame.width - cornerHalfThickness,
+        cornerMaximumY - cornerInsideExtent,
+        cornerArmThickness,
+        cornerExtent
+    };
+    MFSmallWindowInteractionRect bottomRightResizeHorizontal = {
+        cornerFrame.x + cornerFrame.width - cornerInsideExtent,
+        cornerMaximumY - cornerHalfThickness,
+        cornerExtent,
+        cornerArmThickness
     };
     MFSmallWindowInteractionRect bottomLeftResize = {
-        visualFrame.x - outsideExpansion,
-        visualMaximumY - edgeInsideDepth,
-        bottomInset + outsideExpansion,
-        edgeDepth
+        cornerFrame.x - cornerHalfThickness,
+        cornerMaximumY - cornerInsideExtent,
+        cornerExtent,
+        cornerExtent
     };
     MFSmallWindowInteractionRect bottomRightResize = {
-        visualFrame.x + visualFrame.width - bottomInset,
-        visualMaximumY - edgeInsideDepth,
-        bottomInset + outsideExpansion,
-        edgeDepth
+        cornerFrame.x + cornerFrame.width - cornerInsideExtent,
+        cornerMaximumY - cornerInsideExtent,
+        cornerExtent,
+        cornerExtent
     };
     MFSmallWindowInteractionRegions regions = {
         MFInteractionRectIntersection(top, screenBounds),
         MFInteractionRectIntersection(bottom, screenBounds),
         MFInteractionRectIntersection(bottomLeftResize, screenBounds),
-        MFInteractionRectIntersection(bottomRightResize, screenBounds)
+        MFInteractionRectIntersection(bottomRightResize, screenBounds),
+        MFInteractionRectIntersection(bottomLeftResizeVertical, screenBounds),
+        MFInteractionRectIntersection(bottomLeftResizeHorizontal, screenBounds),
+        MFInteractionRectIntersection(bottomRightResizeVertical, screenBounds),
+        MFInteractionRectIntersection(bottomRightResizeHorizontal, screenBounds)
     };
     return regions;
+}
+
+MFSmallWindowInteractionRegions MFSmallWindowInteractionRegionsForVisualFrame(
+    MFSmallWindowInteractionRect visualFrame,
+    MFSmallWindowInteractionRect screenBounds,
+    double presentationScale
+) {
+    return MFSmallWindowInteractionRegionsForVisualFrames(
+        visualFrame,
+        visualFrame,
+        screenBounds,
+        presentationScale
+    );
+}
+
+MFSmallWindowInteractionRect MFKeyboardCarrierDefaultVisualFrame(
+    MFSmallWindowInteractionRect screenBounds,
+    MFSmallWindowInteractionRect reportedKeyboardFrame
+) {
+    MFSmallWindowInteractionRect empty = {0};
+    if (!isfinite(screenBounds.x) || !isfinite(screenBounds.y) ||
+        !isfinite(screenBounds.width) || !isfinite(screenBounds.height) ||
+        screenBounds.width <= 0.0 || screenBounds.height <= 0.0 ||
+        !isfinite(reportedKeyboardFrame.x) ||
+        !isfinite(reportedKeyboardFrame.y) ||
+        !isfinite(reportedKeyboardFrame.width) ||
+        !isfinite(reportedKeyboardFrame.height) ||
+        reportedKeyboardFrame.width <= 0.0 ||
+        reportedKeyboardFrame.height <= 0.0) {
+        return empty;
+    }
+
+    double horizontalInset = screenBounds.width *
+        (MF_KEYBOARD_CARRIER_REFERENCE_HORIZONTAL_INSET /
+         MF_KEYBOARD_CARRIER_REFERENCE_SCREEN_WIDTH);
+    double maximumHeight = screenBounds.height *
+        (MF_KEYBOARD_CARRIER_REFERENCE_HEIGHT /
+         MF_KEYBOARD_CARRIER_REFERENCE_SCREEN_HEIGHT);
+    double bottomInset = screenBounds.height *
+        (MF_KEYBOARD_CARRIER_REFERENCE_BOTTOM_INSET /
+         MF_KEYBOARD_CARRIER_REFERENCE_SCREEN_HEIGHT);
+    double width = fmax(0.0, screenBounds.width - horizontalInset * 2.0);
+    double height = fmin(reportedKeyboardFrame.height, maximumHeight);
+    height = fmin(height, fmax(0.0, screenBounds.height - bottomInset));
+    MFSmallWindowInteractionRect target = {
+        screenBounds.x + horizontalInset,
+        screenBounds.y + screenBounds.height - bottomInset - height,
+        width,
+        height
+    };
+    return MFInteractionRectIntersection(target, screenBounds);
+}
+
+bool MFKeyboardCarrierFrameIsPresentationReady(
+    MFSmallWindowInteractionRect screenBounds,
+    MFSmallWindowInteractionRect reportedKeyboardFrame
+) {
+    if (!MFInteractionRectHasPositiveFiniteSize(screenBounds) ||
+        !MFInteractionRectHasPositiveFiniteSize(reportedKeyboardFrame)) {
+        return false;
+    }
+    MFSmallWindowInteractionRect visibleFrame =
+        MFInteractionRectIntersection(reportedKeyboardFrame, screenBounds);
+    if (!MFInteractionRectHasPositiveFiniteSize(visibleFrame)) {
+        return false;
+    }
+    double minimumHeight = fmin(
+        MF_KEYBOARD_CARRIER_MINIMUM_PRESENTATION_HEIGHT,
+        screenBounds.height * 0.25
+    );
+    double minimumWidth = screenBounds.width *
+        MF_KEYBOARD_CARRIER_MINIMUM_PRESENTATION_WIDTH_RATIO;
+    double screenMaximumY = screenBounds.y + screenBounds.height;
+    double frameMaximumY = visibleFrame.y + visibleFrame.height;
+    double bottomGap = screenMaximumY - frameMaximumY;
+    return visibleFrame.height >= minimumHeight &&
+        visibleFrame.width >= minimumWidth &&
+        bottomGap >= 0.0 &&
+        bottomGap <= MF_KEYBOARD_CARRIER_MAXIMUM_BOTTOM_GAP;
+}
+
+MFSmallWindowInteractionRect MFKeyboardCarrierNativeKeyboardFrame(
+    MFSmallWindowInteractionRect sourceWindowBounds,
+    MFSmallWindowInteractionRect sourceKeyboardFrame,
+    MFSmallWindowInteractionRect hostBounds
+) {
+    MFSmallWindowInteractionRect empty = {0};
+    if (!MFInteractionRectHasPositiveFiniteSize(sourceWindowBounds) ||
+        !MFInteractionRectHasPositiveFiniteSize(sourceKeyboardFrame) ||
+        !MFInteractionRectHasPositiveFiniteSize(hostBounds)) {
+        return empty;
+    }
+    double scaleX = hostBounds.width / sourceWindowBounds.width;
+    double scaleY = hostBounds.height / sourceWindowBounds.height;
+    MFSmallWindowInteractionRect nativeFrame = {
+        hostBounds.x +
+            (sourceKeyboardFrame.x - sourceWindowBounds.x) * scaleX,
+        hostBounds.y +
+            (sourceKeyboardFrame.y - sourceWindowBounds.y) * scaleY,
+        sourceKeyboardFrame.width * scaleX,
+        sourceKeyboardFrame.height * scaleY
+    };
+    return MFInteractionRectIntersection(nativeFrame, hostBounds);
 }

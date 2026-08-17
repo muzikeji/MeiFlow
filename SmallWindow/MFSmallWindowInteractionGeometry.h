@@ -9,6 +9,30 @@
 #define MF_SMALL_WINDOW_LIGHTWEIGHT_MINIMUM_SCALE 0.70
 #define MF_SMALL_WINDOW_MINI_SCALE 0.34
 
+// Interaction chrome is authored in the surface's local coordinate space and
+// multiplied by the current presentation scale. The top move band keeps 20pt
+// above the visual edge and 20pt below it at scale 1.0. Each resize corner is
+// an L made from two arms that follow the side and content-bottom edges instead
+// of consuming a full rectangle.
+#define MF_SMALL_WINDOW_TOP_MOVE_DEPTH 40.0
+#define MF_SMALL_WINDOW_TOP_MOVE_OUTSIDE_DEPTH 20.0
+#define MF_SMALL_WINDOW_BOTTOM_ACTION_DEPTH 52.0
+#define MF_SMALL_WINDOW_BOTTOM_ACTION_OUTSIDE_DEPTH 8.0
+#define MF_SMALL_WINDOW_CORNER_RESIZE_EXTENT 64.0
+#define MF_SMALL_WINDOW_CORNER_RESIZE_ARM_THICKNESS 20.0
+
+// The keyboard carrier's initial viewport is calibrated from the confirmed
+// 393x852 portrait reference image. Values scale with the physical screen so
+// the keyboard remains fully on-screen on other portrait devices.
+#define MF_KEYBOARD_CARRIER_REFERENCE_SCREEN_WIDTH 393.0
+#define MF_KEYBOARD_CARRIER_REFERENCE_SCREEN_HEIGHT 852.0
+#define MF_KEYBOARD_CARRIER_REFERENCE_HORIZONTAL_INSET 17.0
+#define MF_KEYBOARD_CARRIER_REFERENCE_HEIGHT 231.0
+#define MF_KEYBOARD_CARRIER_REFERENCE_BOTTOM_INSET 91.0
+#define MF_KEYBOARD_CARRIER_MINIMUM_PRESENTATION_HEIGHT 96.0
+#define MF_KEYBOARD_CARRIER_MINIMUM_PRESENTATION_WIDTH_RATIO 0.50
+#define MF_KEYBOARD_CARRIER_MAXIMUM_BOTTOM_GAP 2.0
+
 typedef struct {
     double x;
     double y;
@@ -26,6 +50,10 @@ typedef struct {
     MFSmallWindowInteractionRect bottom;
     MFSmallWindowInteractionRect bottomLeftResize;
     MFSmallWindowInteractionRect bottomRightResize;
+    MFSmallWindowInteractionRect bottomLeftResizeVertical;
+    MFSmallWindowInteractionRect bottomLeftResizeHorizontal;
+    MFSmallWindowInteractionRect bottomRightResizeVertical;
+    MFSmallWindowInteractionRect bottomRightResizeHorizontal;
 } MFSmallWindowInteractionRegions;
 
 typedef struct {
@@ -136,9 +164,38 @@ MFSmallWindowMiniReleaseAction MFSmallWindowMiniReleaseActionForGesture(
 MFSmallWindowInteractionRegions MFSmallWindowInteractionRegionsForVisualFrame(
     MFSmallWindowInteractionRect visualFrame,
     MFSmallWindowInteractionRect screenBounds,
-    double edgeDepth,
-    double horizontalInset,
-    double outsideExpansion
+    double presentationScale
+);
+
+// The shell may contain chrome below App content. Keep the top and bottom-bar
+// contracts on visualFrame, but anchor both corner L regions to cornerFrame.
+MFSmallWindowInteractionRegions MFSmallWindowInteractionRegionsForVisualFrames(
+    MFSmallWindowInteractionRect visualFrame,
+    MFSmallWindowInteractionRect cornerFrame,
+    MFSmallWindowInteractionRect screenBounds,
+    double presentationScale
+);
+
+MFSmallWindowInteractionRect MFKeyboardCarrierDefaultVisualFrame(
+    MFSmallWindowInteractionRect screenBounds,
+    MFSmallWindowInteractionRect reportedKeyboardFrame
+);
+
+// UIKit first publishes a bottom accessory/safe-area strip while InputUI is
+// still creating the real keyboard. Do not externalize that transient strip;
+// wait for a bottom-anchored presentation frame large enough to carry keys.
+bool MFKeyboardCarrierFrameIsPresentationReady(
+    MFSmallWindowInteractionRect screenBounds,
+    MFSmallWindowInteractionRect reportedKeyboardFrame
+);
+
+// Maps a keyboard rectangle from its source window into the untransformed
+// keyboard-host bounds. The carrier must not inherit an App small-window
+// transform when it externalizes the system keyboard host.
+MFSmallWindowInteractionRect MFKeyboardCarrierNativeKeyboardFrame(
+    MFSmallWindowInteractionRect sourceWindowBounds,
+    MFSmallWindowInteractionRect sourceKeyboardFrame,
+    MFSmallWindowInteractionRect hostBounds
 );
 
 // Returns the visual and hit-test frames for one item in the portrait Flyme

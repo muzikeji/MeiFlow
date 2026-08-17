@@ -3,9 +3,10 @@
 作者：张小生
 
 MeiFlow 是面向越狱 iPhone 的 Flyme 风格通知弹幕、真 App 小窗和受限微信会话
-快速切换插件。当前源码产品版本为 `0.8.8`（runtime build `808`），当前包序号为
-`0.8.8-1`，报告/产品合同 schema 为 `68`。schema、runtime 版本与包序号是独立字段；
-schema 68 的设备验收不能由本地构建自动推断。
+快速切换插件。当前源码产品版本为 `0.8.8`（runtime build `808`），报告/产品合同
+schema 为 `68`。README 不固定写死 deb 包序号；包序号以实际构建产物的 control
+metadata 为准。schema、runtime 版本与包序号是独立字段，schema 68 的设备验收不能
+由本地构建自动推断。
 
 最低编译/安装目标是 iOS 14.0。现有端到端设备基线为 iPhone 15 Pro、iOS 17.1.1、
 arm64e、Relaxin RootHide、Sileo。除特别标注外，本文的“已接线”表示代码和离线
@@ -34,10 +35,14 @@ SpringBoard
   -> MFQuickSessionDockCoordinator     五槽 Dock 投影与点击请求
   -> MFNormalAppLaunchObserver         只读启动诊断
   -> MFSmallWindowService              延迟启动的 SmallWindow 根路由
-  -> BBServer / NCNotification hooks   通知捕获与通知小窗入口
+  -> MFKeyboardCarrierController       开关开启时承载独立键盘小窗
+  -> BBServer                           通知弹幕捕获
+  -> SBNotificationBannerDestination   通知下拉到对应 App 小窗
 
-普通受监控 UIKit App
+非 Apple、非 appex 的第三方 UIKit App
   -> MFForegroundBarrageClient          前台资格、已有 host window 绘制
+  -> MFBridgeTransport keyboard client  开关开启时接收精确 Lightweight Scene 键盘状态
+  -> UIKit keyboard hooks               开关开启时提供屏幕级键盘逻辑几何
 
 精确微信进程 com.tencent.xin
   -> MFWeChatQuickReplyProbe            native 观察、候选 registry、ACK 回调
@@ -46,8 +51,10 @@ SpringBoard
 ```
 
 SpringBoard 同时启动普通 Barrage transport、QuickReply transport、Dock 和
-SmallWindow service；普通非 Apple UIKit App 只启动弹幕客户端。QuickReply
-和 Barrage 不共用端口、profile、缓冲区或 schema。
+SmallWindow service；普通非 Apple UIKit App 启动弹幕客户端及受 bundle/Scene/generation
+约束的键盘状态客户端。“下沉键盘”默认关闭，关闭时仍使用 App 原有的小窗内键盘；
+只有开启后 SpringBoard 才发布 active externalization state。QuickReply 和 Barrage 不共用
+端口、profile、缓冲区或 schema。
 
 ## 三条真实调用链
 
@@ -85,6 +92,17 @@ Launcher / 设置 / 状态球 / 通知入口
   -> Registry/lease stable commit
 ```
 
+通知下拉不再向通知视图附加自定义 pan。SpringBoard 在系统 banner stage transition
+入口读取通知 `sectionIdentifier`，确认对应已安装 App 且根路由可同步准入后，直接路由
+Lightweight 并以 `completion(NO)` 消费本次系统 transition；失败则完整回到系统原实现。
+这一步不会先执行 notification action，也不传通知正文。微信通知会在有限深度的
+`NCNotificationRequest.context.userInfo` 值图中，仅以候选字符串对 SpringBoard
+QuickReply Store 做 exact lookup；唯一命中才转换为现有头像 Dock 使用的稳定
+`opaqueHandle`。小窗 owner、Registry、SurfaceLease 稳定提交且微信 current-generation
+rebind 完成后，才通过既有 QuickReply transport 请求切到通知对应会话。零命中、歧义、
+超时或负 ACK 都保持普通微信 Lightweight，不猜测身份，也不执行系统 notification
+action。
+
 稳定 floating 角色只有一个 `Interactive`（可操作主小窗）和一个 `Mounted`（`Mini`
 或 `EdgeHidden`）。同一 App 只允许一个 process、Scene、handle、presenter 和实时
 surface owner；`WorkspaceFull` 是正交的系统 owner，不是第三个 floating 槽。
@@ -93,8 +111,37 @@ Coordinator、Presenter、SessionRegistry 和 SurfaceLease 必须在每个稳定
 
 当前产品合同还明确：窗外触摸穿透给下层，**不关闭主 floating presentation**；白条
 双击才是 keepalive close。Mini 内容实时但由独立 SpringBoard 输入盾接管触摸，不能
-把 Mini 当成缩小的 Lightweight。全屏 handoff、横屏入口、通知下拉小窗、全屏缩 Mini、
-键盘和连续多 App 交接仍需目标设备报告、日志和录屏闭合。
+把 Mini 当成缩小的 Lightweight。竖屏全屏 App 的底部斜向上滑是固定输入：识别器先
+保持 `Possible` 让普通 Home 上滑继续透传，只有轨迹明确进入左/右顶部目标区后才接管，
+并把同一前台 App 路由为对应侧 Mini。通知下拉已在 39 的目标设备视觉测试中通过；
+39 的键盘仍缩在小窗内。40 修正 exact `_scene.identifier` 与竖屏 intersection，并新增
+默认关闭的“下沉键盘”开关；40 实时日志证明状态/Scene/frame 链完整。41 又证明 UIKit
+逻辑几何已经是物理屏幕宽度，但真实键盘 layer host 仍随 Workspace surface 一起缩放，
+因此只改 App/UIKit 三处几何 hook 不足以改变视觉。42 随后尝试在
+`_UIKeyboardLayerHostView.layoutSubviews` 内把真实键盘宿主移入 Presenter overlay，真机出现
+透明键盘、输入阻断，并在 14:18:32 与 14:19:52 两次触发 SpringBoard watchdog；该路线已
+否定。43 安全回退同时移除宿主重挂载和小窗临时上移，只保留默认关闭的设置、精确
+Scene 状态及 App 侧几何 hook。44 新增与 App shell 平级的
+`MFKeyboardCarrierController`：`_UIKeyboardLayerHostView` 的 hook 只在 `%orig` 后登记
+候选，真正挂载延后到下一主队列循环；承载窗使用键盘宿主自己的 `UIWindowScene`，保持
+非 key，窗外穿透且只有 App 回传的键盘矩形参与命中。隐藏键盘、bundle/Scene/generation
+变化、Mini/Edge/全屏、锁屏、Switcher 或关闭设置都会恢复原父层级并销毁承载窗；App
+shell 始终不移动。44 已由用户真机确认键盘可独立下沉显示。45 为主小窗和键盘增加了
+按各自 scale 计算的顶边/L 形底角交互区，并把白条上下间距改为 `10pt`；真机随后证明
+45 的键盘仍沿用原宿主中心和完整透明外框，导致默认承载过大、右侧越屏且顶部移动区
+不可见，主小窗横向角臂也误跟随 shell 白条底边。46 把键盘真实宿主放进独立裁剪
+viewport：393×852 参考屏默认约为 `{17,530,359,231}`，移动和缩放只作用于 viewport。
+46 真机日志证明目标 viewport 正确，但键盘 host 已带 App 小窗 transform，代码再次拼接
+缩放后造成内容二次缩小并右移。47 外置期间丢弃该 transform，仅保存供收起恢复，并在
+异步布局 reconcile 中重新校正宿主；真机随后暴露两段生命周期：UIKit 先发布约
+`393×37pt` 的底部临时条，再发布约 `393×278pt` 的正式键盘 frame，而 47 在第一段就挂载
+且未消费第二段；截屏时系统又会收回 `_UIKeyboardLayerHostView`，47 恢复 carrier 后没有
+重新获取。48 因此只在 bottom-anchored 且达到最小展示高度的 frame 上首次挂载，已挂载
+期间消费正式 frame 并重算 viewport/host；系统收回宿主后采用有界异步重获取，最多三轮，
+连续稳定 3 秒才重置预算。主小窗角臂仍以 App 内容底边为锚点；两类窗口的
+顶部区均为本地总高 `40pt`（边线上方、下方各 `20pt`）并由真实交互面独占拖动，随当前
+scale 缩放。左右底角仍由
+`64pt × 20pt` 的竖/横双臂组成 L 形热区，App shell 不因键盘移动。
 
 ### 3. Quick Session Dock
 
@@ -116,14 +163,49 @@ opaqueHandle, avatarData, activationCount,
 firstObservedSequence, selected
 ```
 
-候选 registry 上限 32；Dock 投影最多显示五个可见槽位。精确 StableIdentityProbe 命中时，
-opaque token 使用设备本地 HMAC；探针失败时回退 generation-local UUID。native anchor、
-navigation、manager、selected 和平台证据仍只在当前 process generation 有效；新代际在
-`rebindComplete=false` 或 `revision=0` 时保留旧 Dock 视觉但禁点，只有
-`revision>0 && rebindComplete=true` 才恢复交互。持久化只保存
-HMAC、头像 bytes 和排序统计，不保存联系人对象或私有指针。
-头像 bytes 有界（当前上限 32 KiB）；不跨进程传姓名、用户名、消息正文、URL、草稿或
-发送内容。
+会话管理器按实际 reported count 完整枚举主列表；`4096` 是损坏 ABI/count 的
+fail-closed 安全上限，不是候选池或 UI 展示上限。Dock 同时显示五个槽位，并通过横向
+滚动访问完整投影。单头像上限为 32 KiB，聚合头像、IPC 与持久文件另有独立字节保护。
+
+身份数据分成两条边界：精确 `MFWeChatStableIdentityProbe` 在微信进程内读取版本锁定的
+`m_nsUsrName`，只向 Adapter 返回设备本地 keyed HMAC，用于合并 replacement `CContact`
+实例；该探针取得的原值不离开调用。完整 inventory 的 authenticated `rebind` 则明确把
+`clientRecordID/internalUsername/nickname/avatarData/activationCount/hasUnread/unreadStateKnown`
+传给 SpringBoard，由 schema v3 store 以 `internalUsername` 去重并分配稳定 opaque handle。
+微信 client snapshot 仍只有
+`opaqueHandle/avatarData/activationCount/firstObservedSequence/selected`；SpringBoard 在交给
+Dock 前只叠加自身持久化的布尔 `hasUnread`，不含姓名、username、未读数值、正文、URL、
+草稿或发送内容；原始身份也不得写日志或展示。
+
+native anchor、navigation、manager、selected 和平台证据仍只在当前 process generation
+有效。新代际、`rebindComplete=false`、`revision=0`、空集合或任一头像解码失败都会立即
+清空 Dock 并保持禁点；SpringBoard 长期 store 不直接投影旧头像。只有当前微信进程产生
+`revision>0 && rebindComplete=true` 的非空完整快照，且全部项目通过本地校验，Dock 才
+一次性显示并恢复交互。SpringBoard 长期 store 不保存联系人对象或私有指针。
+
+微信完整 inventory 不再固定等待 6 秒：进程启动后约 `350ms` 开始，私有合同、身份集合
+或唯一 list-root activation context 尚未就绪时每 `400ms` 重试，最多 6 次。该机制只提前
+当前进程的真实枚举；重试耗尽时 Dock 保持空白，不回退到持久 Store 视觉。
+
+authenticated snapshot 中增大的 `activationCount` 会按 opaque handle 单调回写 schema v3；
+计数不随微信进程重建而回退。当前 Dock 投影顺序为：黑名单过滤、单个固定会话、可选的
+最多 2 个常用会话、原生列表剩余顺序，并做全局去重。“显示常用会话”默认开启；关闭只
+停用常用排序，不清空计数。头像向下滑采用纵向方向锁，确认后只把 opaque handle 写入
+黑名单；设置中的“会话黑名单”可以恢复。完整 inventory replace 会保留被拉黑 handle 的
+值记录，避免会话暂时离开列表后以新 handle 绕过黑名单。内部 username 不进入黑名单
+偏好、界面或日志。
+
+未读状态有三个受限 producer：微信完整 inventory 仅在
+`getUnreadCountInSession:` 的已验证代理签名精确匹配时，以已校验内部 username 读取非负
+计数并只传布尔 `hasUnread`；SpringBoard 收到微信 bulletin 时复用有限对象图 identity
+probe，只有唯一映射到现有 opaque handle 才立即标记；微信前台由版本锁定、ABI/owner/
+image/offset 全匹配的 `MMNewSessionMgr p_notifyNewMsg:withNotifyFlag:` 与
+`OnUnReadCountChange:` 在原实现返回后只触发 180ms debounce，再复用同一精确 getter。
+相对本轮 rebind 基线发生变化的 `opaqueHandle + CFBoolean` 通过 authenticated
+`unread-update` 发送。SpringBoard 整批验证当前 generation/nonce/handle 后一次写 Store、
+一次 republish。未知读取保留原状态；真正
+切入另一个 selected 会话或精确激活成功 ACK 后清除。未固定头像用与蓝圈同宽的 `2pt`
+绿色圈表示未读；固定头像任何状态都只显示彩虹圈。未读不参与固定/常用/原生顺序计算。
 
 真实快速切换链为：
 
@@ -142,23 +224,32 @@ HMAC、头像 bytes 和排序统计，不保存联系人对象或私有指针。
 loader gate 下执行，不持有 transport 状态锁；WeChat 首次快照注册延后到下一次主队列循环，
 避免注入构造阶段与 profile loader 互相阻塞。该修复已编译进当前包，设备启动稳定性仍需实机确认。
 
-生产 connector 支持 `list-root -> native push`，并有严格门控的同 surface `chat-push`：
-只有当前/目标精确且不同的 `CContact`、当前联系人与最近 native sequence/弱身份一致、
-ABI/IMP/full-hook/settled surface 全部满足时才调用一次原生 Push；不执行 UIKit pop/回滚，
-任何失败负 ACK。chat-push 接线不等于微信业务状态已由真机证明。跨微信重启 value-only
-rebind、私聊/群聊形态、连续压力和真实设备 ACK 仍待验收。
+生产 connector 的 list→chat 走已验证的短参数 native Push。chat→chat 在同一主线程无
+动画事务中先执行 `popToRootViewControllerAnimated:NO`，并严格验证只弹出当前 chat、栈
+回到同一 list root、window 与 scene 不变；随后通过同一个 list manager proxy 执行短
+Push。约 0.45 秒后还必须验证栈为 2、top 为新 chat、同 root/window/scene、目标身份与
+native sequence 一致，才返回成功 ACK。任何一步失败都返回负 ACK，且不做猜测式 UIKit
+回滚。
 
 ## 当前未接线或故意受限
 
 - 不存在生产 `MFConversationStore`；会话切换只使用 `QuickReply/` 中的微信专用 adapter
   和 connector。
-- `MFWeChatStableIdentityProbe` 已由 Adapter 严格消费，`MFQuickReplyPersistentStore` 只恢复
-  HMAC 对应的头像/排序值；新 generation 必须重新绑定 native object/nav/manager 和 Dock
-  eligibility，并在完成首个 native observation 后发布 `rebindComplete=true`。这不是全会话枚举或无条件持久联系人身份。
-- message activity/latest-message source、未读数、正文同步、消息发送均未接入。
+- 旧微信容器 `MFQuickReplyPersistentStore` 已删除；生产持久化只使用 SpringBoard-owned
+  `MFQuickReplySpringBoardStore` schema v3（可读取 schema v2 并将未读迁移为 false）。新
+  generation 仍必须重新绑定 native
+  object/navigation/manager，不能从磁盘恢复 native object 或 pointer。
+- message activity/latest-message source、正文同步、消息发送均未接入。当前只把微信原生
+  未读计数折叠为布尔状态；具体未读数量不传输、不持久化、不显示。`0.8.8-52` 因把
+  `MMSessionInfo` 误传给 `getUnreadCountInSession:` 已被真机连续崩溃否定；53 改为只在
+  内部 `username` 通过字符串边界校验后调用该 selector，真机已完成 261 项读取和 rebind、
+  未再出现该崩溃；55 已确认 Dock 和启动绿圈。58 的微信事件驱动 handle-only 增量未读
+  与 `2pt` 绿圈已由用户按 A→B 流程确认可用。
 - QQ、抖音及其他平台没有独立 QuickReply adapter；Barrage 的受监控前台列表不等于
   会话切换支持列表。
-- `FullscreenShrinkGestureEnabled` 是默认关闭的诊断门，不是已发布的生产入口。
+- 通知下拉按通知所属 bundle 打开对应 App Lightweight；微信额外支持唯一身份命中后的
+  精确会话路由。QQ、抖音尚未接入通知精确会话，且任何 App 都不会先执行系统
+  notification action。
 - 历史第三方机制证据只保留在同级踩坑汇总；当前运行时不依赖第三方小窗实现。
 
 ## 证据等级
@@ -183,10 +274,11 @@ git diff --check
 
 `build.sh` 要求同级 `theos-roothide`（或 `THEOS_ROOTHIDE`）和现代 `ldid-procursus`
 （或 `LDID_BINARY`）。构建目标是 `arm64e`、iOS 14.0，Theos package scheme 为
-`roothide`。安装包版本由 `control`/`MFVersion.h` 共同定义为 `0.8.8`；示例：
+`roothide`。产品版本由 `control`/`MFVersion.h` 共同定义为 `0.8.8`；安装时使用与
+当前源码构建对应的实际 deb 文件名：
 
 ```sh
-sudo dpkg -i /var/mobile/com.xcode.meiflow_0.8.8-1+debug_iphoneos-arm64e.deb
+sudo dpkg -i /var/mobile/meiflow-current.deb
 sudo sbreload
 ```
 

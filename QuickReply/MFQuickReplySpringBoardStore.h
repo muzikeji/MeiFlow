@@ -17,6 +17,9 @@ FOUNDATION_EXPORT NSUInteger const MFQuickReplySpringBoardMaximumRecordCount;
 @property (nonatomic, copy, readonly) NSData *avatarData;
 @property (nonatomic, assign, readonly) uint64_t activationCount;
 @property (nonatomic, assign, readonly) uint64_t createdOrder;
+// Value-only unread presentation state. The Store never persists a message,
+// notification payload, username-derived unread key, or native session object.
+@property (nonatomic, assign, readonly) BOOL hasUnread;
 
 - (instancetype)init NS_UNAVAILABLE;
 
@@ -53,9 +56,11 @@ FOUNDATION_EXPORT NSUInteger const MFQuickReplySpringBoardMaximumRecordCount;
     activationCount:(uint64_t)activationCount
     error:(NSError * _Nullable * _Nullable)error;
 
-// Atomic bounded batch form used by the authenticated rebind request. Every
-// value dictionary must contain exactly internalUsername, nickname,
-// avatarData, and activationCount. Duplicate usernames reject the whole batch.
+// Atomic bounded batch form used by the authenticated rebind request. A value
+// dictionary contains internalUsername, nickname, avatarData, and
+// activationCount. A current WeChat inventory additionally supplies the paired
+// CFBooleans hasUnread/unreadStateKnown. Unknown unread state preserves the
+// existing value; duplicate usernames reject the whole batch.
 - (nullable NSArray<MFQuickReplySpringBoardRecord *> *)upsertValues:
     (NSArray<NSDictionary<NSString *, id> *> *)values
     error:(NSError * _Nullable * _Nullable)error;
@@ -66,6 +71,35 @@ FOUNDATION_EXPORT NSUInteger const MFQuickReplySpringBoardMaximumRecordCount;
 // rejected so a private-ABI/filter failure cannot erase the last complete set.
 - (nullable NSArray<MFQuickReplySpringBoardRecord *> *)replaceValues:
     (NSArray<NSDictionary<NSString *, id> *> *)values
+    error:(NSError * _Nullable * _Nullable)error;
+
+// Blacklisted opaque handles retain their value record even when absent from
+// the current native inventory. This preserves the stable handle boundary so
+// a temporarily absent conversation cannot return under a new handle and
+// bypass the Dock blacklist.
+- (nullable NSArray<MFQuickReplySpringBoardRecord *> *)replaceValues:
+    (NSArray<NSDictionary<NSString *, id> *> *)values
+    preservingOpaqueHandles:(NSSet<NSString *> *)preservingOpaqueHandles
+    error:(NSError * _Nullable * _Nullable)error;
+
+// Monotonically merges process-local activity counters from an authenticated
+// client snapshot. Every key must identify an existing opaque record. The
+// store writes at most once and performs no disk write when nothing increased.
+- (BOOL)mergeActivationCountsByOpaqueHandle:
+    (NSDictionary<NSString *, NSNumber *> *)activationCounts
+    error:(NSError * _Nullable * _Nullable)error;
+
+// SpringBoard-owned notification/activation fast path. The opaque handle must
+// already exist; changing unread state rewrites the bounded value file once.
+- (BOOL)setUnreadState:(BOOL)hasUnread
+       forOpaqueHandle:(NSString *)opaqueHandle
+                 error:(NSError * _Nullable * _Nullable)error;
+
+// Atomic handle-only form used by current-generation foreground unread
+// deltas. Every value must be CFBoolean and every handle must already exist.
+// The Store validates the complete batch before writing at most once.
+- (BOOL)setUnreadStatesByOpaqueHandle:
+    (NSDictionary<NSString *, NSNumber *> *)unreadStates
     error:(NSError * _Nullable * _Nullable)error;
 
 @end

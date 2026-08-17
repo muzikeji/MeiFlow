@@ -20,12 +20,6 @@ static CGFloat const MFFlymeMinimumScale =
 static CGFloat const MFFlymeMaximumScale =
     MF_SMALL_WINDOW_LIGHTWEIGHT_MAXIMUM_SCALE;
 static CGFloat const MFFlymeCompactScale = MF_SMALL_WINDOW_MINI_SCALE;
-static CGFloat const MFFlymeInteractionEdgeDepth = 52.0;
-// The overlay window intentionally passes through outside the shell. Keep
-// most of each 52-point move/resize band inside the visible shell so a slow
-// deliberate drag has a real hit target instead of landing in pass-through.
-static CGFloat const MFFlymeInteractionHorizontalInset = 56.0;
-static CGFloat const MFFlymeInteractionOutsideExpansion = 8.0;
 static CGFloat const MFFlymeBottomIndicatorWidth = 48.0;
 static CGFloat const MFFlymeBottomIndicatorHeight =
     MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_HEIGHT;
@@ -42,7 +36,6 @@ static CGFloat const MFFlymeLightweightTransitionThreshold = 44.0;
 static CGFloat const MFFlymeMountedShellLevelOffset = 0.02;
 static NSString * const MFFlymeShellWindowAccessibilityIdentifier =
     @"com.xcode.meiflow.flyme-small-window-shell";
-
 typedef NS_ENUM(NSUInteger, MFFlymeBottomThresholdState) {
     MFFlymeBottomThresholdStateNone = 0,
     MFFlymeBottomThresholdStateFullscreen,
@@ -353,7 +346,11 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 @property (nonatomic, strong, nullable) UIView *topInteractionView;
 @property (nonatomic, strong, nullable) UIView *bottomInteractionView;
 @property (nonatomic, strong, nullable) UIView *bottomLeftResizeInteractionView;
+@property (nonatomic, strong, nullable) UIView
+    *bottomLeftResizeHorizontalInteractionView;
 @property (nonatomic, strong, nullable) UIView *bottomRightResizeInteractionView;
+@property (nonatomic, strong, nullable) UIView
+    *bottomRightResizeHorizontalInteractionView;
 @property (nonatomic, strong, nullable) UIPanGestureRecognizer *topDragGesture;
 @property (nonatomic, strong, nullable) UIPanGestureRecognizer *bottomActionGesture;
 @property (nonatomic, strong, nullable) UIPanGestureRecognizer *bottomLeftResizeGesture;
@@ -770,6 +767,51 @@ static NSString *MFFlymeGeometryPreferenceKey(
                                     animated:animated];
     [self reconcileQuickSessionDockJointEnvelopeAnimated:animated];
     [self updateQuickSessionDockVisibilityAndLayout];
+    NSLog(@"[MeiFlow] quick-session-dock event=presentation-applied revision=%llu items=%lu renderable=%lu visible=%d hostRevealed=%d compact=%d edgeHidden=%d clientSurfaceFrozen=%d transitionActive=%d bottomGestureActive=%d switcherOccluded=%d shellHidden=%d identityLogged=0 avatarBytesLogged=0",
+          (unsigned long long)self.quickSessionDockSnapshot.revision,
+          (unsigned long)self.quickSessionDockSnapshot.items.count,
+          (unsigned long)self.quickSessionDockView.renderableItemCount,
+          self.quickSessionDockView != nil &&
+              !self.quickSessionDockView.hidden,
+          self.hostRevealed,
+          self.compact,
+          self.edgeHidden,
+          self.clientSurfaceFrozen,
+          self.quickSessionDockTransitionActive,
+          MFGestureRecognizerIsInActiveTransition(self.bottomActionGesture),
+          self.systemSwitcherVisuallyOccluded,
+          self.shellView.hidden);
+}
+
+- (void)presentQuickSessionBlacklistConfirmationForHandle:
+            (NSString *)opaqueHandle {
+    if (!NSThread.isMainThread || opaqueHandle.length == 0) {
+        return;
+    }
+    UIViewController *rootController = self.overlayWindow.rootViewController;
+    if (rootController == nil || rootController.presentedViewController != nil ||
+        self.quickSessionBlacklistRequestHandler == nil) {
+        return;
+    }
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:@"隐藏这个会话头像？"
+                         message:@"确认后该会话不会再出现在头像 Dock；可在魅流设置的“会话黑名单”中恢复。"
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消"
+                                             style:UIAlertActionStyleCancel
+                                           handler:nil]];
+    __weak typeof(self) weakSelf = self;
+    NSString *handle = [opaqueHandle copy];
+    [alert addAction:[UIAlertAction actionWithTitle:@"加入黑名单"
+                                             style:UIAlertActionStyleDestructive
+                                           handler:^(__unused UIAlertAction *action) {
+        void (^handler)(NSString *) =
+            weakSelf.quickSessionBlacklistRequestHandler;
+        if (handler != nil) {
+            handler(handle);
+        }
+    }]];
+    [rootController presentViewController:alert animated:YES completion:nil];
 }
 
 - (BOOL)shouldShowQuickSessionDock {
@@ -806,9 +848,9 @@ static NSString *MFFlymeGeometryPreferenceKey(
         dockView.userInteractionEnabled = NO;
         return;
     }
-    // The shell already contains white-bar top spacing + 4pt bar + 8pt bottom
-    // spacing. Offset the slot envelope upward only by its avatar inset, so the
-    // avatar's visual top (not the hit envelope) equals shellVisualFrame.maxY.
+    // The shell already contains 10pt top spacing + 4pt white bar + 10pt
+    // bottom spacing. Offset the slot envelope upward only by its avatar inset,
+    // so the avatar's visual top (not the hit envelope) equals shellVisualFrame.maxY.
     CGFloat avatarInset = (pitch - avatarDiameter) * 0.5;
     dockView.frame = CGRectMake(
         CGRectGetMinX(shellVisualFrame),
@@ -1101,7 +1143,9 @@ static NSString *MFFlymeGeometryPreferenceKey(
     // controls beneath this region still receive taps and scrolling.
     self.bottomInteractionView.hidden = YES;
     self.bottomLeftResizeInteractionView.hidden = hidden;
+    self.bottomLeftResizeHorizontalInteractionView.hidden = hidden;
     self.bottomRightResizeInteractionView.hidden = hidden;
+    self.bottomRightResizeHorizontalInteractionView.hidden = hidden;
     self.bottomActionGesture.enabled = !hidden;
     self.bottomIndicatorDoubleTapGesture.enabled = !hidden;
     self.topDragGesture.enabled = !hidden;
@@ -1151,7 +1195,8 @@ static NSString *MFFlymeGeometryPreferenceKey(
 }
 
 - (void)updateInteractionRegions {
-    if (self.overlayWindow == nil || self.shellView == nil) {
+    if (self.overlayWindow == nil || self.shellView == nil ||
+        self.contentCardView == nil) {
         [self setPrimaryInteractionRegionsHidden:YES];
         [self updateQuickSessionDockVisibilityAndLayout];
         [self updateInputOwnership];
@@ -1172,6 +1217,8 @@ static NSString *MFFlymeGeometryPreferenceKey(
         return;
     }
     CGRect visualFrame = self.shellView.frame;
+    CGRect contentVisualFrame = [self.contentCardView
+        convertRect:self.contentCardView.bounds toView:self.overlayWindow];
     CGRect bounds = self.overlayWindow.bounds;
     MFSmallWindowInteractionRect visual = {
         visualFrame.origin.x,
@@ -1185,22 +1232,41 @@ static NSString *MFFlymeGeometryPreferenceKey(
         bounds.size.width,
         bounds.size.height
     };
+    MFSmallWindowInteractionRect cornerVisual = {
+        contentVisualFrame.origin.x,
+        contentVisualFrame.origin.y,
+        contentVisualFrame.size.width,
+        contentVisualFrame.size.height
+    };
     MFSmallWindowInteractionRegions regions =
-        MFSmallWindowInteractionRegionsForVisualFrame(
+        MFSmallWindowInteractionRegionsForVisualFrames(
             visual,
+            cornerVisual,
             screen,
-            MFFlymeInteractionEdgeDepth,
-            MIN(MFFlymeInteractionHorizontalInset,
-                visualFrame.size.width * 0.25),
-            MFFlymeInteractionOutsideExpansion
+            self.currentScale
         );
     self.topInteractionView.frame = MFCGRectFromInteractionRect(regions.top);
     self.bottomInteractionView.frame =
         MFCGRectFromInteractionRect(regions.bottom);
     self.bottomLeftResizeInteractionView.frame =
-        MFCGRectFromInteractionRect(regions.bottomLeftResize);
+        MFCGRectFromInteractionRect(regions.bottomLeftResizeVertical);
+    self.bottomLeftResizeHorizontalInteractionView.frame =
+        MFCGRectFromInteractionRect(regions.bottomLeftResizeHorizontal);
     self.bottomRightResizeInteractionView.frame =
-        MFCGRectFromInteractionRect(regions.bottomRightResize);
+        MFCGRectFromInteractionRect(regions.bottomRightResizeVertical);
+    self.bottomRightResizeHorizontalInteractionView.frame =
+        MFCGRectFromInteractionRect(regions.bottomRightResizeHorizontal);
+    self.topInteractionView.layer.cornerRadius = 7.0 * self.currentScale;
+    self.bottomLeftResizeInteractionView.layer.cornerRadius =
+        CGRectGetWidth(self.bottomLeftResizeInteractionView.bounds) * 0.5;
+    self.bottomLeftResizeHorizontalInteractionView.layer.cornerRadius =
+        CGRectGetHeight(
+            self.bottomLeftResizeHorizontalInteractionView.bounds) * 0.5;
+    self.bottomRightResizeInteractionView.layer.cornerRadius =
+        CGRectGetWidth(self.bottomRightResizeInteractionView.bounds) * 0.5;
+    self.bottomRightResizeHorizontalInteractionView.layer.cornerRadius =
+        CGRectGetHeight(
+            self.bottomRightResizeHorizontalInteractionView.bounds) * 0.5;
 }
 
 - (void)reconcileInteractionOwnership {
@@ -1424,21 +1490,24 @@ static NSString *MFFlymeGeometryPreferenceKey(
     UIView *topInteractionView = [UIView new];
     UIView *bottomInteractionView = [UIView new];
     UIView *bottomLeftResizeInteractionView = [UIView new];
+    UIView *bottomLeftResizeHorizontalInteractionView = [UIView new];
     UIView *bottomRightResizeInteractionView = [UIView new];
+    UIView *bottomRightResizeHorizontalInteractionView = [UIView new];
     for (UIView *interactionView in @[
             topInteractionView,
             bottomInteractionView,
             bottomLeftResizeInteractionView,
-            bottomRightResizeInteractionView
+            bottomLeftResizeHorizontalInteractionView,
+            bottomRightResizeInteractionView,
+            bottomRightResizeHorizontalInteractionView
         ]) {
         interactionView.backgroundColor = UIColor.clearColor;
         interactionView.hidden = YES;
         interactionView.userInteractionEnabled = YES;
     }
-    // These views remain non-interactive overlays; the recognizers attached to
-    // the shell root still own the touch routing. The visible treatment is
-    // intentionally diagnostic and provisional so the real hit frames can be
-    // tuned after a device pass without changing gesture ownership.
+    // The top guide is also the exclusive input surface for moving the shell.
+    // This keeps the outside half from passing through the transparent window
+    // and prevents the inside half from racing App-owned pan recognizers.
     topInteractionView.backgroundColor =
         [[UIColor systemBlueColor] colorWithAlphaComponent:0.28];
     topInteractionView.layer.cornerRadius = 7.0;
@@ -1447,18 +1516,20 @@ static NSString *MFFlymeGeometryPreferenceKey(
         [[UIColor systemBlueColor] colorWithAlphaComponent:0.90].CGColor;
     for (UIView *resizeInteractionView in @[
             bottomLeftResizeInteractionView,
-            bottomRightResizeInteractionView
+            bottomLeftResizeHorizontalInteractionView,
+            bottomRightResizeInteractionView,
+            bottomRightResizeHorizontalInteractionView
         ]) {
         resizeInteractionView.backgroundColor =
             [[UIColor systemOrangeColor] colorWithAlphaComponent:0.36];
-        resizeInteractionView.layer.cornerRadius = 7.0;
+        resizeInteractionView.layer.cornerCurve = kCACornerCurveContinuous;
         resizeInteractionView.layer.borderWidth = 1.0;
         resizeInteractionView.layer.borderColor =
             [[UIColor systemOrangeColor] colorWithAlphaComponent:0.95].CGColor;
     }
-    topInteractionView.userInteractionEnabled = NO;
+    topInteractionView.userInteractionEnabled = YES;
     bottomInteractionView.userInteractionEnabled = NO;
-    [rootController.view addGestureRecognizer:topPan];
+    [topInteractionView addGestureRecognizer:topPan];
     [rootController.view addGestureRecognizer:bottomPan];
     [rootController.view addGestureRecognizer:bottomIndicatorDoubleTap];
     [rootController.view addGestureRecognizer:bottomLeftResizePan];
@@ -1512,11 +1583,17 @@ static NSString *MFFlymeGeometryPreferenceKey(
         BOOL (^handler)(NSString *) = weakSelf.quickSessionPinRequestHandler;
         return handler != nil && handler(opaqueHandle);
     };
+    quickSessionDock.blacklistRequestHandler = ^(NSString *opaqueHandle) {
+        [weakSelf presentQuickSessionBlacklistConfirmationForHandle:
+            opaqueHandle];
+    };
     [rootController.view addSubview:shell];
     [rootController.view addSubview:topInteractionView];
     [rootController.view addSubview:bottomInteractionView];
     [rootController.view addSubview:bottomLeftResizeInteractionView];
+    [rootController.view addSubview:bottomLeftResizeHorizontalInteractionView];
     [rootController.view addSubview:bottomRightResizeInteractionView];
+    [rootController.view addSubview:bottomRightResizeHorizontalInteractionView];
     [rootController.view addSubview:edgeHiddenControl];
     [rootController.view addSubview:quickSessionDock];
 
@@ -1529,7 +1606,11 @@ static NSString *MFFlymeGeometryPreferenceKey(
     self.topInteractionView = topInteractionView;
     self.bottomInteractionView = bottomInteractionView;
     self.bottomLeftResizeInteractionView = bottomLeftResizeInteractionView;
+    self.bottomLeftResizeHorizontalInteractionView =
+        bottomLeftResizeHorizontalInteractionView;
     self.bottomRightResizeInteractionView = bottomRightResizeInteractionView;
+    self.bottomRightResizeHorizontalInteractionView =
+        bottomRightResizeHorizontalInteractionView;
     self.topDragGesture = topPan;
     self.bottomActionGesture = bottomPan;
     self.bottomLeftResizeGesture = bottomLeftResizePan;
@@ -2116,11 +2197,15 @@ static NSString *MFFlymeGeometryPreferenceKey(
     [self.topInteractionView removeFromSuperview];
     [self.bottomInteractionView removeFromSuperview];
     [self.bottomLeftResizeInteractionView removeFromSuperview];
+    [self.bottomLeftResizeHorizontalInteractionView removeFromSuperview];
     [self.bottomRightResizeInteractionView removeFromSuperview];
+    [self.bottomRightResizeHorizontalInteractionView removeFromSuperview];
     self.topInteractionView = nil;
     self.bottomInteractionView = nil;
     self.bottomLeftResizeInteractionView = nil;
+    self.bottomLeftResizeHorizontalInteractionView = nil;
     self.bottomRightResizeInteractionView = nil;
+    self.bottomRightResizeHorizontalInteractionView = nil;
     self.edgeHiddenTapGesture = nil;
     self.edgeHiddenPanGesture = nil;
     self.edgeHiddenBarView = nil;
@@ -2723,16 +2808,18 @@ static NSString *MFFlymeGeometryPreferenceKey(
         return CGRectContainsPoint(self.bottomInteractionView.frame, location);
     }
     if (gestureRecognizer == self.bottomLeftResizeGesture) {
-        return CGRectContainsPoint(
-            self.bottomLeftResizeInteractionView.frame,
-            location
-        );
+        return CGRectContainsPoint(self.bottomLeftResizeInteractionView.frame,
+                                   location) ||
+            CGRectContainsPoint(
+                self.bottomLeftResizeHorizontalInteractionView.frame,
+                location);
     }
     if (gestureRecognizer == self.bottomRightResizeGesture) {
-        return CGRectContainsPoint(
-            self.bottomRightResizeInteractionView.frame,
-            location
-        );
+        return CGRectContainsPoint(self.bottomRightResizeInteractionView.frame,
+                                   location) ||
+            CGRectContainsPoint(
+                self.bottomRightResizeHorizontalInteractionView.frame,
+                location);
     }
     return NO;
 }
@@ -3126,10 +3213,28 @@ static NSString *MFFlymeGeometryPreferenceKey(
             NSStringFromCGRect(self.bottomInteractionView.frame),
         @"bottomLeftResizeInteractionFrame":
             self.bottomLeftResizeInteractionView == nil ? @"" :
+            NSStringFromCGRect(CGRectUnion(
+                self.bottomLeftResizeInteractionView.frame,
+                self.bottomLeftResizeHorizontalInteractionView.frame)),
+        @"bottomLeftResizeVerticalFrame":
+            self.bottomLeftResizeInteractionView == nil ? @"" :
             NSStringFromCGRect(self.bottomLeftResizeInteractionView.frame),
+        @"bottomLeftResizeHorizontalFrame":
+            self.bottomLeftResizeHorizontalInteractionView == nil ? @"" :
+            NSStringFromCGRect(
+                self.bottomLeftResizeHorizontalInteractionView.frame),
         @"bottomRightResizeInteractionFrame":
             self.bottomRightResizeInteractionView == nil ? @"" :
+            NSStringFromCGRect(CGRectUnion(
+                self.bottomRightResizeInteractionView.frame,
+                self.bottomRightResizeHorizontalInteractionView.frame)),
+        @"bottomRightResizeVerticalFrame":
+            self.bottomRightResizeInteractionView == nil ? @"" :
             NSStringFromCGRect(self.bottomRightResizeInteractionView.frame),
+        @"bottomRightResizeHorizontalFrame":
+            self.bottomRightResizeHorizontalInteractionView == nil ? @"" :
+            NSStringFromCGRect(
+                self.bottomRightResizeHorizontalInteractionView.frame),
         @"contentCardFrame": self.contentCardView == nil ? @"" :
             NSStringFromCGRect(self.contentCardView.frame),
         @"hostClass": hostView == nil ? @"" : NSStringFromClass(hostView.class),

@@ -3,6 +3,7 @@
 #import "MFWeChatConversationAdapter.h"
 #import "MFWeChatQuickReplyPassiveNavigationProbe.h"
 #import "MFWeChatSessionInventoryProbe.h"
+#import "MFWeChatUnreadEventProbe.h"
 
 #import <dlfcn.h>
 #import <objc/runtime.h>
@@ -141,6 +142,35 @@ MFWeChatProbeCandidateContracts(void) {
         @{@"class": @"MMNewSessionMgr", @"selector": @"GetSessionIndexByUserName:"},
         @{@"class": @"MMNewSessionMgr", @"selector": @"getUnreadCountInSession:"},
         @{@"class": @"MMNewSessionMgr", @"selector": @"SetActiveSession:"},
+        @{
+            @"class": @"MMNewSessionMgr",
+            @"selector": @"p_notifyNewMsg:withNotifyFlag:"
+        },
+        @{
+            @"class": @"MMNewSessionMgr",
+            @"selector": @"OnAddMsgListForSession:NotifyUsrName:"
+        },
+        @{
+            @"class": @"MMNewSessionMgr",
+            @"selector": @"ChangeSessionUnReadCount:to:"
+        },
+        @{@"class": @"MMNewSessionMgr", @"selector": @"OnUnReadCountChange:"},
+        @{
+            @"class": @"MMNewSessionMgr",
+            @"selector": @"AddOrModifySession:targetContactUserName:withNotifyFlag:immediateRefresh:"
+        },
+        @{
+            @"class": @"MainFrameLogicController",
+            @"selector": @"onSessionChanged:"
+        },
+        @{
+            @"class": @"MainPluginReporter",
+            @"selector": @"onNewMsgArriving:NotifyFlag:"
+        },
+        @{
+            @"class": @"QuickReplyMsgMgr",
+            @"selector": @"onNewMsgArriving:NotifyFlag:"
+        },
         @{@"class": @"CContactMgr", @"selector": @"getContactByName:"},
         @{
             @"class": @"MMMsgLogicManager",
@@ -274,6 +304,7 @@ MFWeChatProbeCandidateContracts(void) {
     [self emitCapabilitySnapshot];
     [[MFWeChatQuickReplyPassiveNavigationProbe sharedProbe] start];
     [[MFWeChatSessionInventoryProbe sharedProbe] start];
+    [[MFWeChatUnreadEventProbe sharedProbe] start];
     for (NSNumber *delay in @[@1.0, @4.0]) {
         dispatch_after(dispatch_time(
             DISPATCH_TIME_NOW,

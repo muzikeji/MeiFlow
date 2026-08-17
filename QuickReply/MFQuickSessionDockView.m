@@ -6,6 +6,8 @@ NSUInteger const MFQuickSessionDockVisibleSlotCount = 5;
 CGFloat const MFQuickSessionDockAvatarDiameterRatio = 0.8;
 CGFloat const MFQuickSessionDockSelectedRingWidth = 2.0;
 NSTimeInterval const MFQuickSessionDockPinMinimumPressDuration = 3.0;
+static CGFloat const MFQuickSessionDockBlacklistMinimumTranslation = 18.0;
+static CGFloat const MFQuickSessionDockBlacklistDirectionRatio = 1.25;
 
 CGFloat MFQuickSessionDockSlotPitch(CGFloat dockWidth) {
     return dockWidth > 0.0
@@ -59,6 +61,7 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
 @property (nonatomic, strong, readwrite, nullable) UIImage *avatarImage;
 @property (nonatomic, assign, readwrite, getter=isSelected) BOOL selected;
 @property (nonatomic, assign, readwrite, getter=isPinned) BOOL pinned;
+@property (nonatomic, assign, readwrite) BOOL hasUnread;
 @end
 
 @implementation MFQuickSessionDockItem
@@ -70,7 +73,9 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
                                                 selected:
         (BOOL)selected
                                                   pinned:
-        (BOOL)pinned {
+        (BOOL)pinned
+                                               hasUnread:
+        (BOOL)hasUnread {
     if (opaqueSessionHandle.length == 0) {
         return nil;
     }
@@ -80,6 +85,7 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
         _avatarImage = avatarImage;
         _selected = selected;
         _pinned = pinned;
+        _hasUnread = hasUnread;
     }
     return self;
 }
@@ -163,14 +169,17 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
 @property (nonatomic, strong) UIImageView *avatarImageView;
 @property (nonatomic, strong) UIView *selectionRingView;
 @property (nonatomic, strong) UIView *pinnedRingView;
+@property (nonatomic, strong) UIView *unreadRingView;
 @property (nonatomic, strong) CAGradientLayer *pinnedGradientLayer;
 @property (nonatomic, strong) CAShapeLayer *pinnedMaskLayer;
 @property (nonatomic, strong) UILongPressGestureRecognizer *pinGesture;
+@property (nonatomic, strong) UIPanGestureRecognizer *blacklistGesture;
 
 - (instancetype)initWithOpaqueSessionHandle:(NSString *)opaqueSessionHandle;
 - (void)applyAvatarImage:(UIImage *)avatarImage
                 selected:(BOOL)selected
-                  pinned:(BOOL)pinned;
+                  pinned:(BOOL)pinned
+               hasUnread:(BOOL)hasUnread;
 - (void)layoutForPitch:(CGFloat)pitch avatarDiameter:(CGFloat)avatarDiameter;
 
 @end
@@ -183,6 +192,7 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
         _opaqueSessionHandle = [opaqueSessionHandle copy];
         self.backgroundColor = UIColor.clearColor;
         self.accessibilityLabel = @"快捷会话";
+        self.accessibilityHint = @"轻点进入，长按固定，下滑可隐藏";
         self.accessibilityTraits = UIAccessibilityTraitButton;
 
         _avatarImageView = [UIImageView new];
@@ -221,16 +231,29 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
         _pinnedGradientLayer.mask = _pinnedMaskLayer;
         [_pinnedRingView.layer addSublayer:_pinnedGradientLayer];
         [self addSubview:_pinnedRingView];
+
+        _unreadRingView = [UIView new];
+        _unreadRingView.backgroundColor = UIColor.clearColor;
+        _unreadRingView.userInteractionEnabled = NO;
+        _unreadRingView.layer.borderWidth =
+            MFQuickSessionDockSelectedRingWidth;
+        _unreadRingView.layer.borderColor = UIColor.systemGreenColor.CGColor;
+        [self addSubview:_unreadRingView];
     }
     return self;
 }
 
 - (void)applyAvatarImage:(UIImage *)avatarImage
                 selected:(BOOL)selected
-                  pinned:(BOOL)pinned {
+                  pinned:(BOOL)pinned
+               hasUnread:(BOOL)hasUnread {
     self.avatarImageView.image = avatarImage;
-    self.selectionRingView.hidden = !selected || pinned;
+    // Pin is a durable visual state and does not participate in unread-ring
+    // presentation. A pinned avatar always shows only its rainbow ring.
+    self.unreadRingView.hidden = !hasUnread || pinned;
+    self.selectionRingView.hidden = !selected || pinned || hasUnread;
     self.pinnedRingView.hidden = !pinned;
+    self.accessibilityValue = hasUnread ? @"有新消息" : nil;
     self.accessibilityTraits = UIAccessibilityTraitButton |
         (selected ? UIAccessibilityTraitSelected : 0);
 }
@@ -243,10 +266,12 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
     self.avatarImageView.frame = avatarFrame;
     self.selectionRingView.frame = avatarFrame;
     self.pinnedRingView.frame = avatarFrame;
+    self.unreadRingView.frame = avatarFrame;
     CGFloat radius = avatarDiameter * 0.5;
     self.avatarImageView.layer.cornerRadius = radius;
     self.selectionRingView.layer.cornerRadius = radius;
     self.pinnedRingView.layer.cornerRadius = radius;
+    self.unreadRingView.layer.cornerRadius = radius;
     self.pinnedGradientLayer.frame = self.pinnedRingView.bounds;
     self.pinnedMaskLayer.frame = self.pinnedRingView.bounds;
     CGFloat ringInset = MFQuickSessionDockSelectedRingWidth * 0.5;
@@ -260,7 +285,8 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
 
 @end
 
-@interface MFQuickSessionDockView () <UIScrollViewDelegate>
+@interface MFQuickSessionDockView ()
+    <UIScrollViewDelegate, UIGestureRecognizerDelegate>
 
 @property (nonatomic, strong) UIScrollView *scrollView;
 @property (nonatomic, copy) NSArray<MFQuickSessionDockItem *> *displayItems;
@@ -427,9 +453,20 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
     pinGesture.cancelsTouchesInView = YES;
     [control addGestureRecognizer:pinGesture];
     control.pinGesture = pinGesture;
+    UIPanGestureRecognizer *blacklistGesture =
+        [[UIPanGestureRecognizer alloc]
+            initWithTarget:self action:@selector(handleBlacklistGesture:)];
+    blacklistGesture.delegate = self;
+    blacklistGesture.maximumNumberOfTouches = 1;
+    blacklistGesture.cancelsTouchesInView = YES;
+    [control addGestureRecognizer:blacklistGesture];
+    control.blacklistGesture = blacklistGesture;
+    [self.scrollView.panGestureRecognizer
+        requireGestureRecognizerToFail:blacklistGesture];
     [control applyAvatarImage:item.avatarImage
                      selected:item.isSelected
-                       pinned:item.isPinned];
+                       pinned:item.isPinned
+                    hasUnread:item.hasUnread];
     return control;
 }
 
@@ -482,7 +519,8 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
         }
         [control applyAvatarImage:item.avatarImage
                          selected:item.isSelected
-                           pinned:item.isPinned];
+                           pinned:item.isPinned
+                        hasUnread:item.hasUnread];
         if (!animated) {
             // A non-animated authoritative snapshot also settles any prior
             // insertion fade that may have been interrupted by a transition.
@@ -564,10 +602,53 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
         BOOL enabled = !pending;
         control.enabled = enabled;
         control.pinGesture.enabled = enabled;
+        control.blacklistGesture.enabled = enabled;
         control.accessibilityTraits = UIAccessibilityTraitButton |
             (item.isSelected ? UIAccessibilityTraitSelected : 0) |
             (enabled ? 0 : UIAccessibilityTraitNotEnabled);
     }
+}
+
+- (void)handleBlacklistGesture:(UIPanGestureRecognizer *)gesture {
+    if (gesture.state != UIGestureRecognizerStateEnded ||
+        self.selectionRequestPending || !self.interactionEnabled ||
+        self.blacklistRequestHandler == nil) {
+        return;
+    }
+    CGPoint translation = [gesture translationInView:self];
+    if (translation.y < MFQuickSessionDockBlacklistMinimumTranslation ||
+        translation.y <= fabs(translation.x) *
+            MFQuickSessionDockBlacklistDirectionRatio) {
+        return;
+    }
+    MFQuickSessionAvatarControl *control =
+        [gesture.view isKindOfClass:MFQuickSessionAvatarControl.class]
+            ? (MFQuickSessionAvatarControl *)gesture.view : nil;
+    MFQuickSessionDockItem *item = control == nil ? nil :
+        [self itemForHandle:control.opaqueSessionHandle];
+    if (item != nil) {
+        self.blacklistRequestHandler(item.opaqueSessionHandle);
+    }
+}
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
+    MFQuickSessionAvatarControl *control =
+        [gestureRecognizer.view
+            isKindOfClass:MFQuickSessionAvatarControl.class]
+            ? (MFQuickSessionAvatarControl *)gestureRecognizer.view : nil;
+    if (control == nil ||
+        gestureRecognizer != control.blacklistGesture) {
+        return YES;
+    }
+    if (self.selectionRequestPending || !self.interactionEnabled ||
+        self.blacklistRequestHandler == nil) {
+        return NO;
+    }
+    CGPoint velocity = [(UIPanGestureRecognizer *)gestureRecognizer
+        velocityInView:self];
+    return velocity.y > 0.0 &&
+        velocity.y > fabs(velocity.x) *
+            MFQuickSessionDockBlacklistDirectionRatio;
 }
 
 - (void)handleAvatarTap:(MFQuickSessionAvatarControl *)control {

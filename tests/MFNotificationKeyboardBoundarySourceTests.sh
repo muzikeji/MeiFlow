@@ -1,0 +1,254 @@
+#!/bin/sh
+set -eu
+
+MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
+MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
+MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/MFNotificationSmallWindowController.m"
+MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
+MF_BRIDGE="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m"
+MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
+MF_CARRIER="$MF_PROJECT_DIR/SmallWindow/MFKeyboardCarrierController.m"
+MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
+MF_PREFS="$MF_PROJECT_DIR/prefs/Resources/Root.plist"
+
+for required in \
+    '%hook SBNotificationBannerDestination' \
+    'shouldTransitionToStage:(NSInteger)stage' \
+    'completionBlock(NO)' \
+    '%hook UITextEffectsWindow' \
+    '%hook UIWindowScene' \
+    '%hook _UIRemoteKeyboards' \
+    'MFKeyboardObjectGetter(scene, @"_scene")' \
+    'UIInterfaceOrientationIsLandscape(windowScene.interfaceOrientation)' \
+    'route=screen-reference-physical callOriginal=0' \
+    'route=intersection-portrait sceneMatched=1' \
+    'intersectionHeightForWindowScene:(UIWindowScene *)windowScene' \
+    '%hook _UIKeyboardLayerHostView' \
+    'registerKeyboardLayerHostViewCandidate:(UIView *)self' \
+    '%init(MFSpringBoardKeyboardCarrierHooks)'; do
+    if ! grep -Fq "$required" "$MF_TWEAK"; then
+        echo "missing notification/keyboard hook contract: $required" >&2
+        exit 1
+    fi
+done
+
+for forbidden in \
+    'registerKeyboardLayerHostViewForExternalization' \
+    'externalizeRegisteredKeyboardLayerHostWithFrame:' \
+    'keyboardLayerHostOriginalSuperview'; do
+    if grep -Fq "$forbidden" "$MF_TWEAK" ||
+       grep -Fq "$forbidden" "$MF_PRESENTER"; then
+        echo "legacy Presenter-owned keyboard host path must remain removed: $forbidden" >&2
+        exit 1
+    fi
+done
+
+MF_HOST_LAYOUT_HOOK=$(sed -n \
+    '/- (void)layoutSubviews {/,/^}/p' "$MF_TWEAK")
+if printf '%s\n' "$MF_HOST_LAYOUT_HOOK" |
+        grep -Eq 'addSubview:|insertSubview:|removeFromSuperview|\.frame[[:space:]]*=|\.bounds[[:space:]]*=|\.center[[:space:]]*='; then
+    echo "keyboard host layout hook must only register after %orig" >&2
+    exit 1
+fi
+
+for required in \
+    'MFKeyboardCarrierController.m' \
+    'initWithWindowScene:windowScene' \
+    'MFKeyboardCarrierWindowLevel = 45.0' \
+    '- (BOOL)canBecomeKeyWindow' \
+    '- (UIView *)hitTest:' \
+    'interactiveKeyboardFrame' \
+    'dispatch_async(dispatch_get_main_queue()' \
+    'hostView.bounds = self.originalBounds' \
+    'MFKeyboardCarrierDefaultVisualFrame(' \
+    'carrierViewportView' \
+    'viewportView.clipsToBounds = YES' \
+    'keyboardFrameInHost' \
+    'MFKeyboardCarrierNativeKeyboardFrame(' \
+    'mountedNativeKeyboardFrame' \
+    'alignMountedHostInViewport' \
+    'MFKeyboardCarrierFrameIsPresentationReady(' \
+    'keyboard-frame-transient' \
+    'rebaseMountedGeometryForScreenKeyboardFrame:' \
+    'hostFitScale' \
+    'MFSmallWindowInteractionRegionsForVisualFrame(' \
+    'self.currentScale' \
+    'handleCarrierTopDrag:' \
+    'handleCarrierCornerResize:' \
+    'bottomLeftResizeHorizontal' \
+    'bottomRightResizeHorizontal' \
+    'viewportTransformForScale:' \
+    'MFKeyboardCarrierMinimumScale' \
+    'MFKeyboardCarrierMaximumScale' \
+    'restoreMountedHostForReason:' \
+    'state-frame-not-exact' \
+    'host-superview-constraints-present' \
+    'system-reclaimed-host' \
+    'scheduleSystemReclaimedHostReacquire:' \
+    'system-reclaimed-reacquire' \
+    'consecutiveSystemReclaimCount' \
+    'reacquire-suppressed reason=consecutive-system-reclaim-limit' \
+    'scheduleSystemReclaimStabilityResetForHost:' \
+    'notify_register_dispatch' \
+    'appShellMoved=0' \
+    'inlineLayoutMutation=0'; do
+    if ! grep -Fq -- "$required" "$MF_CARRIER" &&
+       ! grep -Fq -- "$required" "$MF_MAKEFILE"; then
+        echo "missing independent keyboard carrier boundary: $required" >&2
+        exit 1
+    fi
+done
+
+MF_MOUNTED_RECONCILE=$(sed -n \
+    '/if (self.mountedHostView != nil) {/,/UIView \*hostView = self.candidateHostView;/p' \
+    "$MF_CARRIER")
+if ! printf '%s\n' "$MF_MOUNTED_RECONCILE" |
+        grep -Fq 'rebaseMountedGeometryForScreenKeyboardFrame:' ||
+   ! printf '%s\n' "$MF_MOUNTED_RECONCILE" |
+        grep -Fq 'scheduleSystemReclaimedHostReacquire:'; then
+    echo "mounted keyboard carrier must rebase frames and asynchronously reacquire a system-reclaimed host" >&2
+    exit 1
+fi
+
+if ! grep -Fq 'self.topInteractionView.userInteractionEnabled = YES;' \
+        "$MF_CARRIER" ||
+   ! sed -n '/installCarrierInteractionChrome/,/teardownCarrierInteractionChrome/p' \
+        "$MF_CARRIER" | grep -Fq '? self.topInteractionView : rootView'; then
+    echo "keyboard top movement must own its full 20+20 guide" >&2
+    exit 1
+fi
+
+for forbidden in \
+    'makeKeyAndVisible' \
+    'makeKeyWindow' \
+    'hostView.frame = screenKeyboardFrame' \
+    'hostView.frame = keyboardFrame' \
+    'MFFlymeWindowShellPresenter'; do
+    if grep -Fq "$forbidden" "$MF_CARRIER"; then
+        echo "keyboard carrier must remain non-key and independent: $forbidden" >&2
+        exit 1
+    fi
+done
+
+for forbidden in \
+    'handleKeyboardFrameNotification:' \
+    'keyboardAvoidanceOffset' \
+    'small-window keyboard-avoidance'; do
+    if grep -Fq "$forbidden" "$MF_PRESENTER"; then
+        echo "App small-window keyboard avoidance must remain removed: $forbidden" >&2
+        exit 1
+    fi
+done
+
+if grep -Fq '%hook NCNotificationViewController' "$MF_TWEAK" ||
+   grep -Fq 'UIPanGestureRecognizer' "$MF_NOTIFICATION" ||
+   grep -Fq 'MFNotificationDownSwipeRuntimeEnabled' "$MF_NOTIFICATION"; then
+    echo "legacy notification-view gesture path must remain removed" >&2
+    exit 1
+fi
+
+for required in \
+    'NotificationDownSwipeEnabledV2", YES' \
+    'openNotificationBundleIdentifierIfAdmissible:sectionIdentifier' \
+    'conversationIdentifier:conversationIdentifier' \
+    'systemActionExecuted=0' \
+    'MFWeChatNotificationIdentityDiagnostic(' \
+    'recordForInternalUsername:candidate' \
+    'diagnostic[@"matchedOpaqueHandle"]' \
+    'candidateValuesLogged=0' \
+    'exactConversationRouted=0'; do
+    if ! grep -Fq "$required" "$MF_NOTIFICATION"; then
+        echo "missing notification admission boundary: $required" >&2
+        exit 1
+    fi
+done
+
+if grep -Fq 'enqueueActivationForOpaqueSessionHandle' "$MF_NOTIFICATION"; then
+    echo "notification hook must not activate WeChat before stable owner commit" >&2
+    exit 1
+fi
+
+for required in \
+    'openNotificationBundleIdentifierIfAdmissible:' \
+    'recordForOpaqueHandle:conversationIdentifier' \
+    'conversationIdentifier:admittedConversationIdentifier' \
+    'MFSmallWindowRequestSourceNotificationAction' \
+    'MFSmallWindowInstalledApplicationForBundleIdentifier' \
+    'pendingNotificationConversationIdentifier' \
+    'latestSpringBoardSnapshotDictionary' \
+    'snapshot[@"rebindComplete"]' \
+    'enqueueActivationForOpaqueSessionHandle:opaqueHandle' \
+    'wechat-notification-conversation event=activation-enqueued' \
+    'exactConversationRouted=1' \
+    'systemActionExecuted=0' \
+    'reconcileKeyboardExternalizationStateForReason:' \
+    '@"KeyboardExternalizationEnabled", NO' \
+    'MFSmallWindowSessionPresentationLightweight' \
+    'sceneIdentifierValue' \
+    'publishKeyboardExternalizationStateDictionary'; do
+    if ! grep -Fq "$required" "$MF_SERVICE"; then
+        echo "missing service notification/keyboard boundary: $required" >&2
+        exit 1
+    fi
+done
+
+
+MF_NEW_COMMIT_REGION=$(sed -n \
+    '/floating-stable-contract-committed/,/worker.context.workspaceFullRetainedSession/p' \
+    "$MF_SERVICE")
+if ! printf '%s\n' "$MF_NEW_COMMIT_REGION" |
+        grep -Fq 'attemptNotificationConversationActivationForWorker:'; then
+    echo "new WeChat notification activation must follow the settled floating contract" >&2
+    exit 1
+fi
+
+MF_EXISTING_COMMIT_REGION=$(sed -n \
+    '/session-registry-focused-existing/,/reason:@"focused-existing"/p' \
+    "$MF_SERVICE")
+if ! printf '%s\n' "$MF_EXISTING_COMMIT_REGION" |
+        grep -Fq 'stageNotificationConversationIdentifier:'; then
+    echo "existing WeChat notification activation must follow the stable focus commit" >&2
+    exit 1
+fi
+
+for required in \
+    'MFBridgeAcceptedKeyboardExternalizationStateCandidate' \
+    'MFBridgeFetchKeyboardStateMessageID' \
+    'MFBridgePublishKeyboardFrameMessageID' \
+    'serverIdentifier' \
+    'startKeyboardExternalizationClientForBundleIdentifier'; do
+    if ! grep -Fq "$required" "$MF_BRIDGE"; then
+        echo "missing keyboard bridge identity contract: $required" >&2
+        exit 1
+    fi
+done
+
+if ! grep -Fq 'postNotificationName:' "$MF_BRIDGE" ||
+   ! grep -Fq 'MFBridgeKeyboardExternalizationStateDidChangeNotification' \
+        "$MF_BRIDGE"; then
+    echo "SpringBoard keyboard state must wake the independent carrier locally" >&2
+    exit 1
+fi
+
+if ! grep -Fq 'setSystemSwitcherVisuallyOccluded:occluded' "$MF_SERVICE" ||
+   ! grep -Fq 'MFKeyboardCarrierController sharedController' "$MF_SERVICE"; then
+    echo "keyboard carrier must fail closed behind AppSwitcher" >&2
+    exit 1
+fi
+
+if ! grep -Fq '<string>通知下拉打开对应 App 小窗</string>' "$MF_PREFS" ||
+   ! sed -n '/<string>NotificationDownSwipeEnabledV2<\/string>/,+4p' "$MF_PREFS" |
+        grep -Fq '<true/>'; then
+    echo "notification down-swipe preference must be generic and default-on" >&2
+    exit 1
+fi
+
+if ! grep -Fq '<string>下沉键盘</string>' "$MF_PREFS" ||
+   ! sed -n '/<string>KeyboardExternalizationEnabled<\/string>/,+4p' "$MF_PREFS" |
+        grep -Fq '<false/>'; then
+    echo "keyboard externalization preference must be visible and default-off" >&2
+    exit 1
+fi
+
+echo "MFNotificationKeyboardBoundarySourceTests passed"

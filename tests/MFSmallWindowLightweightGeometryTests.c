@@ -33,7 +33,7 @@ static void testPortraitGeometryMatchesShellContract(void) {
     assert(geometry.valid);
     assertNear(geometry.contentSize.width, 259.0);
     assertNear(geometry.contentSize.height, 561.496);
-    assertNear(geometry.shellSize.height, 581.496);
+    assertNear(geometry.shellSize.height, 585.496);
     assertNear(geometry.scale, 0.82);
     assertNear(geometry.shellCenterX, 247.59);
     assertNear(geometry.shellCenterY, 349.32);
@@ -42,7 +42,7 @@ static void testPortraitGeometryMatchesShellContract(void) {
     assertNear(geometry.contentVisualFrame.y,
                geometry.shellVisualFrame.y);
     assertNear(geometry.contentVisualFrame.width, 212.38);
-    assertNear(geometry.shellVisualFrame.height, 476.827);
+    assertNear(geometry.shellVisualFrame.height, 480.107);
 }
 
 static void testSafeAreaAndScaleClamps(void) {
@@ -75,7 +75,7 @@ static void testLandscapeAndNonScreenAspect(void) {
     assert(geometry.valid);
     assertNear(geometry.contentSize.width, 366.0);
     assertNear(geometry.contentSize.height, 275.0);
-    assertNear(geometry.shellSize.height, 295.0);
+    assertNear(geometry.shellSize.height, 299.0);
     assertNear(geometry.shellCenterX, 426.0);
     assertNear(geometry.shellCenterY, 196.5);
 }
@@ -105,7 +105,7 @@ int main(void) {
     assertNear(MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_TOP_SPACING +
                    MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_HEIGHT +
                    MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_BOTTOM_SPACING,
-               20.0);
+               24.0);
     testPortraitGeometryMatchesShellContract();
     testSafeAreaAndScaleClamps();
     testLandscapeAndNonScreenAspect();

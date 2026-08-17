@@ -25,6 +25,24 @@ static NSDictionary<NSString *, id> *MFSample(NSString *bundleIdentifier,
     };
 }
 
+static NSDictionary<NSString *, id> *MFKeyboardSample(
+    NSString *bundleIdentifier,
+    NSString *sceneIdentifier,
+    BOOL active,
+    unsigned long long generation,
+    NSString *serverIdentifier,
+    NSDate *publishedAt
+) {
+    return @{
+        @"bundleIdentifier": bundleIdentifier,
+        @"sceneIdentifier": sceneIdentifier,
+        @"active": @(active),
+        @"generation": @(generation),
+        @"serverIdentifier": serverIdentifier,
+        @"publishedAt": publishedAt
+    };
+}
+
 int main(void) {
     @autoreleasepool {
         NSDate *now = [NSDate dateWithTimeIntervalSince1970:1000.0];
@@ -106,6 +124,76 @@ int main(void) {
         MFRequire(MFBridgeAcceptedForegroundStateCandidate(
             olderActiveA, acceptedB, now) == nil,
             @"out-of-order active sample must not replace a newer state");
+
+        NSMutableDictionary<NSString *, id> *keyboardActive =
+            [MFKeyboardSample(@"com.tencent.xin",
+                              @"sceneID:com.tencent.xin-test",
+                              YES,
+                              1,
+                              @"springboard-a",
+                              fresh) mutableCopy];
+        keyboardActive[@"notificationContent"] = @"must-not-cross";
+        NSDictionary<NSString *, id> *acceptedKeyboard =
+            MFBridgeAcceptedKeyboardExternalizationStateCandidate(
+                keyboardActive, nil, now);
+        MFRequire(acceptedKeyboard != nil,
+                  @"exact active bundle/scene state must be accepted");
+        MFRequire(acceptedKeyboard[@"notificationContent"] == nil,
+                  @"keyboard state must retain only whitelisted identity fields");
+        NSMutableDictionary<NSString *, id> *keyboardFrame = [@{
+            @"bundleIdentifier": @"com.tencent.xin",
+            @"sceneIdentifier": @"sceneID:com.tencent.xin-test",
+            @"serverIdentifier": @"springboard-a",
+            @"visible": @YES,
+            @"x": @0.0,
+            @"y": @510.0,
+            @"width": @393.0,
+            @"height": @342.0,
+            @"duration": @0.25,
+            @"curve": @7,
+            @"generation": @1,
+            @"capturedAt": fresh,
+            @"notificationContent": @"must-not-cross"
+        } mutableCopy];
+        NSDictionary<NSString *, id> *acceptedFrame =
+            MFBridgeAcceptedKeyboardFrameCandidate(
+                keyboardFrame, acceptedKeyboard, now);
+        MFRequire(acceptedFrame != nil,
+                  @"exact current Scene keyboard frame must be accepted");
+        MFRequire(acceptedFrame[@"notificationContent"] == nil,
+                  @"keyboard frame must retain only geometry and identity");
+        keyboardFrame[@"sceneIdentifier"] = @"sceneID:other";
+        MFRequire(MFBridgeAcceptedKeyboardFrameCandidate(
+            keyboardFrame, acceptedKeyboard, now) == nil,
+            @"keyboard frame for another Scene must fail closed");
+        keyboardFrame[@"sceneIdentifier"] =
+            @"sceneID:com.tencent.xin-test";
+        keyboardFrame[@"generation"] = @0;
+        MFRequire(MFBridgeAcceptedKeyboardFrameCandidate(
+            keyboardFrame, acceptedKeyboard, now) == nil,
+            @"stale keyboard frame generation must fail closed");
+        MFRequire(MFBridgeAcceptedKeyboardExternalizationStateCandidate(
+            keyboardActive, acceptedKeyboard, now) == nil,
+            @"same-server generation replay must be rejected");
+        NSDictionary<NSString *, id> *invalidKeyboardActive =
+            MFKeyboardSample(@"com.tencent.xin", @"", YES, 2,
+                             @"springboard-a", fresh);
+        MFRequire(MFBridgeAcceptedKeyboardExternalizationStateCandidate(
+            invalidKeyboardActive, acceptedKeyboard, now) == nil,
+            @"active keyboard state requires an exact scene identity");
+        NSDictionary<NSString *, id> *keyboardInactive =
+            MFKeyboardSample(@"", @"", NO, 2, @"springboard-a", fresh);
+        NSDictionary<NSString *, id> *acceptedKeyboardInactive =
+            MFBridgeAcceptedKeyboardExternalizationStateCandidate(
+                keyboardInactive, acceptedKeyboard, now);
+        MFRequire(acceptedKeyboardInactive != nil,
+                  @"newer inactive state must revoke externalization");
+        NSDictionary<NSString *, id> *newServerKeyboardActive =
+            MFKeyboardSample(@"com.example.b", @"sceneID:com.example.b-test",
+                             YES, 0, @"springboard-b", fresh);
+        MFRequire(MFBridgeAcceptedKeyboardExternalizationStateCandidate(
+            newServerKeyboardActive, acceptedKeyboardInactive, now) != nil,
+            @"new SpringBoard epoch may restart its generation counter");
 
         NSLog(@"MFBridgeForegroundStateTests passed");
     }

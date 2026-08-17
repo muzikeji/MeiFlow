@@ -52,6 +52,8 @@ typedef void (^MFQuickReplyClientRebindCompletion)(
     NSArray<NSDictionary<NSString *, id> *> *mappings
 );
 
+typedef void (^MFQuickReplyClientUnreadUpdateCompletion)(BOOL accepted);
+
 /// Dedicated QuickReply transport. It deliberately does not share the legacy
 /// barrage port, buffers, schema, or libSandy profile. SpringBoard owns the
 /// only CFMessagePort server; the exact supported WeChat build is a
@@ -87,8 +89,9 @@ typedef void (^MFQuickReplyClientRebindCompletion)(
 /// structurally visible primary-list value set through the authenticated nonce
 /// envelope. Input keys are
 /// exactly
-/// `clientRecordID`, `internalUsername`, `nickname`, `avatarData`, and
-/// `activationCount`. The completion is delivered on the main thread with
+/// `clientRecordID`, `internalUsername`, `nickname`, `avatarData`,
+/// `activationCount`, `hasUnread`, and `unreadStateKnown`. The completion is
+/// delivered on the main thread with
 /// value mappings containing `clientRecordID`, stable `opaqueHandle`,
 /// `activationCount`, and `firstObservedSequence`. Empty inventories are
 /// rejected fail-closed so a bad private-ABI filter cannot erase the last
@@ -97,6 +100,14 @@ typedef void (^MFQuickReplyClientRebindCompletion)(
 + (BOOL)rebindClientRecords:
     (NSArray<NSDictionary<NSString *, id> *> *)records
                  completion:(MFQuickReplyClientRebindCompletion)completion;
+
+/// Exact WeChat client only. Publishes a nonempty current-generation delta
+/// containing only opaqueHandle UUID and hasUnread CFBoolean. Submission is
+/// asynchronous; completion returns on the main thread after SpringBoard
+/// atomically accepts or rejects the complete batch.
++ (BOOL)publishClientUnreadStateChanges:
+    (NSArray<NSDictionary<NSString *, id> *> *)changes
+    completion:(MFQuickReplyClientUnreadUpdateCompletion)completion;
 
 /// SpringBoard only. Returns nil unless a client generation has completed the
 /// nonce handshake, the handle exists in its latest accepted snapshot, and no
@@ -108,6 +119,12 @@ typedef void (^MFQuickReplyClientRebindCompletion)(
     (NSTimeInterval)timeToLive
                                                         completion:
     (MFQuickReplyServerActivationCompletion)completion;
+
+/// SpringBoard only. Applies a notification-derived unread transition to an
+/// already registered opaque handle and republishes the current value snapshot.
+/// No notification payload or source identity is retained by this boundary.
++ (BOOL)setSpringBoardUnreadState:(BOOL)hasUnread
+           forOpaqueSessionHandle:(NSString *)opaqueSessionHandle;
 
 /// SpringBoard-side immutable value snapshot, or nil before a client hello.
 + (nullable NSDictionary<NSString *, id> *)

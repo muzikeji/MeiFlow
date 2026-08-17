@@ -54,6 +54,8 @@ static void MFTestEmptyV2StableHandleAndNoV1Migration(void) {
         error:&error];
     MFAssert(first != nil && error == nil && first.opaqueHandle.length == 36,
         @"first observation must allocate a UUID opaque handle");
+    MFAssert(!first.hasUnread,
+        @"legacy callers without unread evidence must default to read");
     NSString *firstHandle = first.opaqueHandle;
 
     NSData *avatarB = [NSData dataWithBytes:"avatar-b" length:8];
@@ -69,6 +71,39 @@ static void MFTestEmptyV2StableHandleAndNoV1Migration(void) {
         [updated.nickname isEqualToString:@"nickname B"] &&
         [updated.avatarData isEqualToData:avatarB],
         @"same internal username must preserve handle and monotonic count");
+
+    NSArray<MFQuickReplySpringBoardRecord *> *knownUnread = [store
+        upsertValues:@[@{
+            @"internalUsername": @"wxid_internal_a",
+            @"nickname": @"nickname B",
+            @"avatarData": avatarB,
+            @"activationCount": @2,
+            @"hasUnread": @YES,
+            @"unreadStateKnown": @YES
+        }]
+        error:&error];
+    MFAssert(knownUnread.count == 1 && knownUnread.firstObject.hasUnread,
+        @"authoritative inventory unread state must be stored");
+    NSArray<MFQuickReplySpringBoardRecord *> *unknownUnread = [store
+        upsertValues:@[@{
+            @"internalUsername": @"wxid_internal_a",
+            @"nickname": @"nickname B",
+            @"avatarData": avatarB,
+            @"activationCount": @2,
+            @"hasUnread": @NO,
+            @"unreadStateKnown": @NO
+        }]
+        error:&error];
+    MFAssert(unknownUnread.count == 1 && unknownUnread.firstObject.hasUnread,
+        @"unknown inventory state must preserve a notification unread mark");
+    MFAssert([store setUnreadState:NO forOpaqueHandle:firstHandle
+                              error:&error] &&
+        ![store recordForOpaqueHandle:firstHandle].hasUnread,
+        @"a successful entry must clear unread by opaque handle");
+    MFAssert([store setUnreadState:YES forOpaqueHandle:firstHandle
+                               error:&error] &&
+        [store recordForOpaqueHandle:firstHandle].hasUnread,
+        @"a notification must mark unread by opaque handle");
 
     struct stat directoryStatus = {0};
     struct stat fileStatus = {0};
@@ -90,8 +125,9 @@ static void MFTestEmptyV2StableHandleAndNoV1Migration(void) {
     MFAssert(roundTrip != nil &&
         [roundTrip.opaqueHandle isEqualToString:firstHandle] &&
         [roundTrip.nickname isEqualToString:@"nickname B"] &&
-        [roundTrip.avatarData isEqualToData:avatarB],
-        @"v2 record must survive a process-style reload");
+        [roundTrip.avatarData isEqualToData:avatarB] &&
+        roundTrip.hasUnread,
+        @"current record including unread must survive a process-style reload");
     MFAssert([reloaded recordForOpaqueHandle:firstHandle] != nil,
         @"opaque handle lookup must return the same value record");
 
@@ -147,6 +183,76 @@ static void MFTestEmptyV2StableHandleAndNoV1Migration(void) {
         [replacementRecords.firstObject.opaqueHandle
             isEqualToString:preservedHandle],
         @"complete inventory must remove stale records and preserve handles");
+    MFAssert([store setUnreadState:YES forOpaqueHandle:preservedHandle
+                               error:&error],
+        @"notification unread must apply to a retained complete-inventory handle");
+    NSString *secondHandle = replacementRecords.lastObject.opaqueHandle;
+    MFAssert([store setUnreadStatesByOpaqueHandle:@{
+            preservedHandle: @NO,
+            secondHandle: @YES
+        } error:&error] &&
+        ![store recordForOpaqueHandle:preservedHandle].hasUnread &&
+        [store recordForOpaqueHandle:secondHandle].hasUnread,
+        @"authenticated unread deltas must atomically update multiple handles");
+    MFAssert(![store setUnreadStatesByOpaqueHandle:@{
+            preservedHandle: @YES,
+            NSUUID.UUID.UUIDString: @YES
+        } error:nil] &&
+        ![store recordForOpaqueHandle:preservedHandle].hasUnread,
+        @"an unknown handle must reject the entire unread delta");
+    MFAssert(![store setUnreadStatesByOpaqueHandle:@{
+            preservedHandle: @1
+        } error:nil] &&
+        ![store recordForOpaqueHandle:preservedHandle].hasUnread,
+        @"a non-CFBoolean unread value must reject the entire delta");
+    MFAssert([store setUnreadState:YES forOpaqueHandle:preservedHandle
+                              error:&error],
+        @"notification unread fixture must be restored after delta rejection");
+    NSDictionary *unknownUnreadReplacement = @{
+        @"internalUsername": moreThanLegacyLimit.firstObject[@"internalUsername"],
+        @"nickname": @"visible session",
+        @"avatarData": avatarA,
+        @"activationCount": @0,
+        @"hasUnread": @NO,
+        @"unreadStateKnown": @NO
+    };
+    MFAssert([store upsertValues:@[unknownUnreadReplacement] error:&error]
+            .firstObject.hasUnread,
+        @"a later unknown rebind must not erase a fast-path unread mark");
+
+    MFAssert([store mergeActivationCountsByOpaqueHandle:@{
+            preservedHandle: @9
+        } error:&error] && error == nil &&
+        [store recordForOpaqueHandle:preservedHandle].activationCount == 9,
+        @"authenticated snapshot activity must merge monotonically by handle");
+    MFAssert([store mergeActivationCountsByOpaqueHandle:@{
+            preservedHandle: @3
+        } error:&error] &&
+        [store recordForOpaqueHandle:preservedHandle].activationCount == 9,
+        @"a stale process count must never reduce persisted activity");
+    NSString *unknownHandle = NSUUID.UUID.UUIDString;
+    MFAssert(![store mergeActivationCountsByOpaqueHandle:@{
+            unknownHandle: @10
+        } error:nil] &&
+        [store recordForOpaqueHandle:preservedHandle].activationCount == 9,
+        @"an unknown activity handle must reject the whole merge");
+
+    NSArray<MFQuickReplySpringBoardRecord *> *blacklistPreserved =
+        [store replaceValues:@[moreThanLegacyLimit.lastObject]
+     preservingOpaqueHandles:[NSSet setWithObject:preservedHandle]
+                       error:&error];
+    MFAssert(blacklistPreserved.count == 1 && store.records.count == 2 &&
+        [store recordForOpaqueHandle:preservedHandle] != nil &&
+        [store recordForOpaqueHandle:preservedHandle].activationCount == 9,
+        @"an absent blacklisted handle must retain its value identity record");
+    MFQuickReplySpringBoardStore *activityReloaded =
+        [[MFQuickReplySpringBoardStore alloc]
+            initWithDirectoryURL:directoryURL
+                         fileName:@"sessions-v2.plist"];
+    MFAssert([activityReloaded
+            recordForOpaqueHandle:preservedHandle].activationCount == 9 &&
+        [activityReloaded recordForOpaqueHandle:preservedHandle].hasUnread,
+        @"activity, unread and blacklist identity must survive reload");
     NSArray<MFQuickReplySpringBoardRecord *> *beforeEmptyReplace = store.records;
     MFAssert([store replaceValues:@[] error:nil] == nil &&
         store.records.count == beforeEmptyReplace.count &&
@@ -172,9 +278,67 @@ static void MFTestEmptyV2StableHandleAndNoV1Migration(void) {
     [NSFileManager.defaultManager removeItemAtURL:directoryURL error:nil];
 }
 
+static void MFTestSchema2MigratesUnreadToFalse(void) {
+    NSString *directoryName = [NSString stringWithFormat:
+        @"meiflow-springboard-store-v2-%@", NSUUID.UUID.UUIDString];
+    NSURL *directoryURL = [NSURL fileURLWithPath:
+        [NSTemporaryDirectory() stringByAppendingPathComponent:directoryName]
+                                      isDirectory:YES];
+    NSError *error = nil;
+    MFAssert([NSFileManager.defaultManager
+        createDirectoryAtURL:directoryURL
+        withIntermediateDirectories:YES
+        attributes:@{NSFilePosixPermissions: @0700}
+        error:&error], @"v2 migration directory must be created");
+    NSString *handle = NSUUID.UUID.UUIDString;
+    NSDictionary *v2 = @{
+        @"schema": @2,
+        @"nextCreatedOrder": @2,
+        @"entries": @[@{
+            @"opaqueHandle": handle,
+            @"internalUsername": @"wxid_schema2",
+            @"nickname": @"schema 2",
+            @"avatarData": [NSData dataWithBytes:"v2" length:2],
+            @"activationCount": @1,
+            @"createdOrder": @1
+        }]
+    };
+    NSData *data = [NSPropertyListSerialization
+        dataWithPropertyList:v2
+                      format:NSPropertyListBinaryFormat_v1_0
+                     options:0
+                       error:&error];
+    NSURL *fileURL = [directoryURL
+        URLByAppendingPathComponent:@"sessions-v2.plist"];
+    MFAssert([data writeToURL:fileURL options:NSDataWritingAtomic error:&error],
+        @"v2 migration fixture must write");
+    MFAssert([NSFileManager.defaultManager setAttributes:
+        @{NSFilePosixPermissions: @0600}
+        ofItemAtPath:fileURL.path
+        error:&error], @"v2 migration fixture must satisfy file permissions");
+    MFQuickReplySpringBoardStore *store =
+        [[MFQuickReplySpringBoardStore alloc]
+            initWithDirectoryURL:directoryURL
+                         fileName:@"sessions-v2.plist"];
+    MFQuickReplySpringBoardRecord *record =
+        [store recordForOpaqueHandle:handle];
+    MFAssert(record != nil && !record.hasUnread,
+        @"schema 2 records must migrate unread to false without data loss");
+    MFAssert([store setUnreadState:YES forOpaqueHandle:handle error:&error],
+        @"migrated records must accept current unread persistence");
+    MFQuickReplySpringBoardStore *reloaded =
+        [[MFQuickReplySpringBoardStore alloc]
+            initWithDirectoryURL:directoryURL
+                         fileName:@"sessions-v2.plist"];
+    MFAssert([reloaded recordForOpaqueHandle:handle].hasUnread,
+        @"the first migrated write must persist current schema unread state");
+    [NSFileManager.defaultManager removeItemAtURL:directoryURL error:nil];
+}
+
 int main(void) {
     @autoreleasepool {
         MFTestEmptyV2StableHandleAndNoV1Migration();
+        MFTestSchema2MigratesUnreadToFalse();
         NSLog(@"MFQuickReplySpringBoardStoreTests passed");
     }
     return 0;

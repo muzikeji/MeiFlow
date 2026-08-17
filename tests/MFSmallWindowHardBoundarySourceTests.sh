@@ -13,6 +13,8 @@ MF_SERVICE_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
 MF_COORDINATOR_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowCoordinator.m"
 MF_LAUNCHER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.h"
 MF_LAUNCHER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
+MF_FULLSCREEN_SHRINK_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFFullscreenShrinkGestureRecognizer.m"
+MF_PREFERENCES_ROOT="$MF_PROJECT_DIR/prefs/Resources/Root.plist"
 MF_GEOMETRY_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInteractionGeometry.h"
 MF_LIGHTWEIGHT_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLightweightGeometry.c"
 MF_LAUNCH_REPRESENTATION_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFLaunchRepresentationProvider.m"
@@ -278,18 +280,40 @@ assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
 assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
     "outsideTouchPassesThrough" \
     "Lightweight must prove that every sampled outside hit passes through"
-assert_file_contains "$MF_PRESENTER_SOURCE" \
-    "MFFlymeInteractionHorizontalInset = 56.0;" \
-    "Lightweight resize corners must keep a 56-point in-shell horizontal hit reach"
-assert_file_contains "$MF_PRESENTER_SOURCE" \
-    "MFFlymeInteractionOutsideExpansion = 8.0;" \
-    "Lightweight move and resize regions must not waste most of their depth outside the pass-through shell"
+assert_file_contains "$MF_GEOMETRY_HEADER" \
+    "MF_SMALL_WINDOW_TOP_MOVE_DEPTH 40.0" \
+    "Lightweight top movement must retain the confirmed 40-point local depth"
+assert_file_contains "$MF_GEOMETRY_HEADER" \
+    "MF_SMALL_WINDOW_TOP_MOVE_OUTSIDE_DEPTH 20.0" \
+    "Lightweight top movement must keep 20 local points above the visual edge"
+assert_method_sequence "$MF_PRESENTER_SOURCE" "attachHostView:" \
+    "UIView *topInteractionView = [UIView new];" \
+    "topInteractionView.backgroundColor" \
+    "topInteractionView.userInteractionEnabled = YES;" \
+    "[topInteractionView addGestureRecognizer:topPan];" \
+    "App top movement must own the full visible guide without root-window pass-through"
+assert_file_contains "$MF_GEOMETRY_HEADER" \
+    "MF_SMALL_WINDOW_CORNER_RESIZE_EXTENT 64.0" \
+    "Lightweight resize corners must retain the confirmed local extent"
+assert_file_contains "$MF_GEOMETRY_HEADER" \
+    "MF_SMALL_WINDOW_CORNER_RESIZE_ARM_THICKNESS 20.0" \
+    "Lightweight resize corners must use two scale-relative L-shaped arms"
 assert_method_sequence "$MF_PRESENTER_SOURCE" "updateInteractionRegions" \
-    "MFFlymeInteractionEdgeDepth," \
-    "MFFlymeInteractionHorizontalInset," \
-    "visualFrame.size.width * 0.25" \
-    "MFFlymeInteractionOutsideExpansion" \
-    "Lightweight interaction geometry must consume the expanded in-shell move and resize reach"
+    "contentVisualFrame" \
+    "MFSmallWindowInteractionRegionsForVisualFrames(" \
+    "visual," \
+    "cornerVisual," \
+    "screen," \
+    "self.currentScale" \
+    "Lightweight geometry must scale locally and anchor corner arms to App content"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "gestureRecognizer:" \
+    "bottomLeftResizeHorizontalInteractionView.frame" \
+    "Left resize admission must consume both arms of its L-shaped hot region"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "gestureRecognizer:" \
+    "bottomRightResizeHorizontalInteractionView.frame" \
+    "Right resize admission must consume both arms of its L-shaped hot region"
 assert_method_sequence "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
     "outsideTouchPassesThrough = YES;" \
     "UIView *hitView = [self.overlayWindow hitTest:candidate" \
@@ -1338,6 +1362,39 @@ assert_method_sequence "$MF_LAUNCHER_SOURCE" \
     'MFSystemOverlayOccludesStablePresentations(' \
     'MFSmallWindowLauncherPortraitCornerGestureAllowed(' \
     "Corner touch-down must self-heal then reject system occlusion before policy gates"
+
+# FULLSCREEN-MINI-01: this is a fixed product input, not a diagnostic
+# preference. Keep its conservative Home pass-through classifier and route
+# installed while removing every settings gate that could silently disable it.
+assert_file_excludes "$MF_LAUNCHER_SOURCE" \
+    'FullscreenShrinkGestureEnabled' \
+    "Fixed Fullscreen -> Mini must not depend on a preference"
+assert_file_excludes "$MF_PREFERENCES_ROOT" \
+    'FullscreenShrinkGestureEnabled' \
+    "Preferences must not expose a switch for the fixed Fullscreen -> Mini input"
+assert_method_contains "$MF_LAUNCHER_SOURCE" \
+    "start" '[self ensureFullscreenShrinkGestureRecognizerInstalled];' \
+    "Launcher startup must install the fixed Fullscreen -> Mini recognizer"
+assert_method_contains "$MF_LAUNCHER_SOURCE" \
+    "eligibleFullscreenShrinkBundleIdentifier" \
+    'MFResolveFrontmostApplication(&bundleIdentifier, NULL);' \
+    "Fixed Fullscreen -> Mini must still resolve the live frontmost App"
+assert_method_contains "$MF_LAUNCHER_SOURCE" \
+    "handleFullscreenShrinkGesture:" \
+    'self.fullscreenShrinkHandler(latchedBundleIdentifier, side);' \
+    "Committed Fullscreen -> Mini input must retain the production route"
+assert_file_contains "$MF_FULLSCREEN_SHRINK_RECOGNIZER_SOURCE" \
+    '@"featureMode": @"fixed"' \
+    "Fullscreen -> Mini diagnostics must publish the fixed-feature contract"
+assert_file_contains "$MF_FULLSCREEN_SHRINK_RECOGNIZER_SOURCE" \
+    '@"ordinaryHomePassThroughCount"' \
+    "Fixed recognizer must retain ordinary Home pass-through evidence"
+assert_file_contains "$MF_PREFERENCES_ROOT" \
+    '开发者：张小生' \
+    "Preferences footer must identify the developer"
+assert_file_contains "$MF_PREFERENCES_ROOT" \
+    '版本：0.8.8' \
+    "Preferences footer must show the product version"
 assert_method_sequence "$MF_CORNER_RECOGNIZER_SOURCE" \
     "gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer" \
     'CGPoint point = [self displayPointForTouch:touch];' \

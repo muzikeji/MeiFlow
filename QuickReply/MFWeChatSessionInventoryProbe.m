@@ -6,6 +6,7 @@
 #import <dlfcn.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #if __has_feature(ptrauth_calls)
@@ -27,7 +28,9 @@ static NSUInteger const MFInventoryMaximumNicknameCandidateCount = 32;
 static NSUInteger const MFInventoryMaximumActivationWindowCount = 16;
 static NSUInteger const MFInventoryMaximumActivationControllerCount = 32;
 static NSUInteger const MFInventoryMaximumActivationControllerDepth = 8;
-static NSTimeInterval const MFInventoryStartupDelay = 6.0;
+static NSTimeInterval const MFInventoryInitialDelay = 0.35;
+static NSTimeInterval const MFInventoryRetryDelay = 0.40;
+static NSUInteger const MFInventoryMaximumStartupAttempts = 6;
 
 static uintptr_t const MFInventoryDefaultCenterOffset = 3483668;
 static uintptr_t const MFInventoryContextGetServiceOffset = 361882672;
@@ -47,10 +50,15 @@ typedef NSMethodSignature * _Nullable (*MFInventorySignatureIMP)(id, SEL, SEL);
 typedef uint32_t (*MFInventoryCountIMP)(id, SEL);
 typedef id _Nullable (*MFInventoryIndexIMP)(id, SEL, uint32_t);
 typedef BOOL (*MFInventoryBooleanIMP)(id, SEL);
+typedef int64_t (*MFInventoryUnreadCountIMP)(id, SEL, id);
 
 @interface MFWeChatSessionInventoryProbe ()
 @property (nonatomic, assign) BOOL started;
 @property (nonatomic, assign) BOOL invocationFinished;
+- (void)runInventoryAttempt:(NSUInteger)attempt;
+- (void)scheduleInventoryAttempt:(NSUInteger)attempt
+                            delay:(NSTimeInterval)delay
+                           reason:(NSString *)reason;
 @end
 
 @implementation MFWeChatSessionInventoryProbe
@@ -693,12 +701,11 @@ static BOOL MFInventoryMethodContract(
     return accepted;
 }
 
-- (void)runInventory {
+- (void)runInventoryAttempt:(NSUInteger)attempt {
     NSParameterAssert(NSThread.isMainThread);
     if (self.invocationFinished || !MFInventoryHostMatches()) {
         return;
     }
-    self.invocationFinished = YES;
 
     UINavigationController *activationNavigationController =
         MFInventoryEmitActivationSurfaceSnapshot();
@@ -714,6 +721,8 @@ static BOOL MFInventoryMethodContract(
     SEL countSelector = NSSelectorFromString(@"GetSessionCount");
     SEL indexSelector = NSSelectorFromString(@"GetSessionAtIndex:");
     SEL lookupSelector = NSSelectorFromString(@"GetSessionByUserName:");
+    SEL unreadCountSelector =
+        NSSelectorFromString(@"getUnreadCountInSession:");
     SEL sessionInfoContactSelector = NSSelectorFromString(@"m_contact");
     SEL sessionInfoUsernameSelector = NSSelectorFromString(@"m_nsUserName");
     SEL sessionInfoIsChatSessionSelector =
@@ -799,6 +808,9 @@ static BOOL MFInventoryMethodContract(
               sessionInfoIsChatSessionContract, sessionInfoIsHiddenContract,
               sessionInfoIsInChatBoxContract,
               MFQuickReplySessionCountSafetyLimit);
+        [self scheduleInventoryAttempt:attempt + 1
+                                 delay:MFInventoryRetryDelay
+                                reason:@"private-contract-not-ready"];
         return;
     }
 
@@ -812,9 +824,11 @@ static BOOL MFInventoryMethodContract(
     BOOL countSignatureReturned = NO;
     BOOL indexSignatureReturned = NO;
     BOOL lookupSignatureReturned = NO;
+    BOOL unreadCountSignatureReturned = NO;
     BOOL countSignatureMatches = NO;
     BOOL indexSignatureMatches = NO;
     BOOL lookupSignatureMatches = NO;
+    BOOL unreadCountSignatureMatches = NO;
     BOOL sessionManagerExactClass = NO;
     BOOL sessionManagerClassFamily = NO;
     BOOL logicManagerClassAvailable = logicManagerClass != Nil;
@@ -855,6 +869,11 @@ static BOOL MFInventoryMethodContract(
     NSUInteger sessionInfoUsernameLength33To64Count = 0;
     NSUInteger sessionInfoUsernameLength65To128Count = 0;
     NSUInteger sessionInfoUsernameLength129OrMoreCount = 0;
+    NSUInteger unreadInvocationAttemptCount = 0;
+    NSUInteger unreadValueReadCount = 0;
+    NSUInteger unreadPositiveCount = 0;
+    NSUInteger unreadNegativeValueCount = 0;
+    NSUInteger unreadExceptionCount = 0;
     NSUInteger exceptionCount = 0;
     Class observedSessionInfoClass = Nil;
     Class observedExactContactClass = Nil;
@@ -921,6 +940,7 @@ static BOOL MFInventoryMethodContract(
     NSString *countSignatureSummary = @"none";
     NSString *indexSignatureSummary = @"none";
     NSString *lookupSignatureSummary = @"none";
+    NSString *unreadCountSignatureSummary = @"none";
     if (serviceWrapperExactClass) {
         @try {
             NSMethodSignature *countSignature =
@@ -935,9 +955,14 @@ static BOOL MFInventoryMethodContract(
                 ((MFInventorySignatureIMP)(void *)
                     methodSignatureImplementation)(sessionManager,
                         methodSignatureSelector, lookupSelector);
+            NSMethodSignature *unreadCountSignature =
+                ((MFInventorySignatureIMP)(void *)
+                    methodSignatureImplementation)(sessionManager,
+                        methodSignatureSelector, unreadCountSelector);
             countSignatureReturned = countSignature != nil;
             indexSignatureReturned = indexSignature != nil;
             lookupSignatureReturned = lookupSignature != nil;
+            unreadCountSignatureReturned = unreadCountSignature != nil;
             const char *countArgumentTypes[] = {"@", ":"};
             const char *indexArgumentTypes[] = {"@", ":", "I"};
             const char *lookupArgumentTypes[] = {"@", ":", "@"};
@@ -947,12 +972,17 @@ static BOOL MFInventoryMethodContract(
                 indexSignature, "@", 3, indexArgumentTypes);
             lookupSignatureMatches = MFInventoryMethodSignatureMatches(
                 lookupSignature, "@", 3, lookupArgumentTypes);
+            const char *unreadCountArgumentTypes[] = {"@", ":", "@"};
+            unreadCountSignatureMatches = MFInventoryMethodSignatureMatches(
+                unreadCountSignature, "q", 3, unreadCountArgumentTypes);
             countSignatureSummary =
                 MFInventoryMethodSignatureSummary(countSignature);
             indexSignatureSummary =
                 MFInventoryMethodSignatureSummary(indexSignature);
             lookupSignatureSummary =
                 MFInventoryMethodSignatureSummary(lookupSignature);
+            unreadCountSignatureSummary =
+                MFInventoryMethodSignatureSummary(unreadCountSignature);
         } @catch (__unused NSException *exception) {
             exceptionCount += 1;
         }
@@ -964,6 +994,12 @@ static BOOL MFInventoryMethodContract(
           sessionManagerClassFamily, lookupContract,
           lookupSignatureReturned, lookupSignatureMatches,
           lookupSignatureSummary);
+    NSLog(@"[MeiFlow] quick-reply-unread-probe event=forward-signature serviceReturned=%d serviceWrapperExactClass=%d signatureReturned=%d signatureMatches=%d signature=%@ expectedReturn=q expectedArguments=3 signatureOnly=1 unreadMethodInvoked=0 sessionObjectPassed=0 unreadValueRead=0 identityLogged=0 contentCaptured=0",
+          getServiceReturned,
+          serviceWrapperExactClass,
+          unreadCountSignatureReturned,
+          unreadCountSignatureMatches,
+          unreadCountSignatureSummary);
     NSString *logicManagerClassChain =
         MFInventoryClassChainSummary(logicManagerService);
     NSString *logicShortSignatureSummary = @"none";
@@ -1101,6 +1137,8 @@ static BOOL MFInventoryMethodContract(
                 } else {
                     nonChatSessionCount += 1;
                 }
+                BOOL unreadStateKnown = NO;
+                BOOL hasUnread = NO;
                 id exactContactValue = nil;
                 NSString *exactInternalUsername = nil;
                 if (sessionInfoContactContract) {
@@ -1181,10 +1219,34 @@ static BOOL MFInventoryMethodContract(
                         }
                     }
                 }
+                if (exactInternalUsername.length > 0 &&
+                    serviceWrapperExactClass &&
+                    unreadCountSignatureMatches) {
+                    unreadInvocationAttemptCount += 1;
+                    @try {
+                        int64_t unreadCount =
+                            ((MFInventoryUnreadCountIMP)(void *)objc_msgSend)(
+                                sessionManager,
+                                unreadCountSelector,
+                                exactInternalUsername);
+                        if (unreadCount >= 0) {
+                            unreadStateKnown = YES;
+                            hasUnread = unreadCount > 0;
+                            unreadValueReadCount += 1;
+                            unreadPositiveCount += hasUnread ? 1 : 0;
+                        } else {
+                            unreadNegativeValueCount += 1;
+                        }
+                    } @catch (__unused NSException *exception) {
+                        unreadExceptionCount += 1;
+                    }
+                }
                 if (exactInternalUsername.length > 0) {
                     [rebindCandidates addObject:@{
                         @"contact": exactContactValue ?: NSNull.null,
-                        @"internalUsername": exactInternalUsername
+                        @"internalUsername": exactInternalUsername,
+                        @"hasUnread": @(hasUnread),
+                        @"unreadStateKnown": @(unreadStateKnown)
                     }];
                 }
             }
@@ -1273,6 +1335,15 @@ static BOOL MFInventoryMethodContract(
           (unsigned long)exceptionCount,
           MFQuickReplySessionCountSafetyLimit,
           nonemptyVisibleInventory);
+    NSLog(@"[MeiFlow] quick-reply-unread-probe event=inventory-completed signatureMatches=%d visibleSessions=%lu invocationAttempts=%lu valuesRead=%lu positiveSessions=%lu negativeValues=%lu exceptions=%lu stateTransmitted=%d unreadCountsLogged=0 identityLogged=0 contentCaptured=0",
+          unreadCountSignatureMatches,
+          (unsigned long)visiblePrimarySessionCount,
+          (unsigned long)unreadInvocationAttemptCount,
+          (unsigned long)unreadValueReadCount,
+          (unsigned long)unreadPositiveCount,
+          (unsigned long)unreadNegativeValueCount,
+          (unsigned long)unreadExceptionCount,
+          identityMappingComplete);
     NSLog(@"[MeiFlow] quick-reply-session-inventory event=rebind-handoff candidates=%lu enumerationComplete=%d nonemptyVisibleInventory=%d identityMappingComplete=%d activationContextContract=%d navigationAnchor=%d managerProxyAnchor=%d shortSignature=%d fullSignature=%d identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 contentCaptured=0",
           (unsigned long)rebindCandidates.count, enumerationComplete,
           nonemptyVisibleInventory, identityMappingComplete,
@@ -1281,6 +1352,46 @@ static BOOL MFInventoryMethodContract(
           logicManagerService != nil,
           logicShortSignatureMatches,
           logicFullSignatureMatches);
+    if (identityMappingComplete && activationContextContract) {
+        self.invocationFinished = YES;
+    } else {
+        [self scheduleInventoryAttempt:attempt + 1
+                                 delay:MFInventoryRetryDelay
+                                reason:identityMappingComplete ?
+            @"activation-context-not-ready" :
+            @"identity-inventory-not-ready"];
+    }
+}
+
+- (void)scheduleInventoryAttempt:(NSUInteger)attempt
+                            delay:(NSTimeInterval)delay
+                           reason:(NSString *)reason {
+    NSParameterAssert(NSThread.isMainThread);
+    if (self.invocationFinished || !self.started ||
+        !MFInventoryHostMatches()) {
+        return;
+    }
+    if (attempt >= MFInventoryMaximumStartupAttempts) {
+        self.invocationFinished = YES;
+        NSLog(@"[MeiFlow] quick-reply-session-inventory event=startup-retry-exhausted attempts=%lu reason=%@ maximumAttempts=%lu main=1 privateInvocation=0 identityLogged=0 contentCaptured=0",
+              (unsigned long)attempt,
+              reason ?: @"unknown",
+              (unsigned long)MFInventoryMaximumStartupAttempts);
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(
+        DISPATCH_TIME_NOW,
+        (int64_t)(MAX(0.0, delay) * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+        [weakSelf runInventoryAttempt:attempt];
+    });
+    NSLog(@"[MeiFlow] quick-reply-session-inventory event=attempt-scheduled attempt=%lu delayMs=%lu reason=%@ maximumAttempts=%lu enumerateReportedCount=1 primaryListStructuralFilter=1 isChatSessionDiagnosticOnly=1 sessionCountSafetyLimit=%u main=1 privateInvocation=0 objectClassRead=0 identityRead=0 contentCaptured=0",
+          (unsigned long)attempt,
+          (unsigned long)llround(MAX(0.0, delay) * 1000.0),
+          reason ?: @"unknown",
+          (unsigned long)MFInventoryMaximumStartupAttempts,
+          MFQuickReplySessionCountSafetyLimit);
 }
 
 - (void)start {
@@ -1294,15 +1405,9 @@ static BOOL MFInventoryMethodContract(
         return;
     }
     self.started = YES;
-    __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(
-        DISPATCH_TIME_NOW,
-        (int64_t)(MFInventoryStartupDelay * NSEC_PER_SEC)),
-        dispatch_get_main_queue(), ^{
-        [weakSelf runInventory];
-    });
-    NSLog(@"[MeiFlow] quick-reply-session-inventory event=scheduled delayMs=6000 enumerateReportedCount=1 primaryListStructuralFilter=1 isChatSessionDiagnosticOnly=1 sessionCountSafetyLimit=%u main=1 privateInvocation=0 objectClassRead=0 identityRead=0 contentCaptured=0",
-          MFQuickReplySessionCountSafetyLimit);
+    [self scheduleInventoryAttempt:0
+                             delay:MFInventoryInitialDelay
+                            reason:@"wechat-process-started"];
 }
 
 @end

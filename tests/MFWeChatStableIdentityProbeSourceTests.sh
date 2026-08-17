@@ -25,7 +25,7 @@ excludes() {
 }
 
 contains "$MF_MAKEFILE" 'QuickReply/MFWeChatStableIdentityProbe.m' \
-    'the exact stable-identity probe must be linked for candidate diagnostics'
+    'the exact stable-identity probe must remain linked for adapter-local identity matching'
 excludes "$MF_MAKEFILE" 'QuickReply/MFQuickReplyPersistentStore.m' \
     'the retired WeChat-owned session store must not be restored'
 contains "$MF_ADAPTER" '#import "MFWeChatStableIdentityProbe.h"' \
@@ -90,4 +90,4 @@ contains "$MF_PROBE" 'CCHmac(kCCHmacAlgSHA256' \
 contains "$MF_ADAPTER" 'identityLogged=0 usernameLogged=0 nicknameLogged=0' \
     'diagnostics must not log contact identity values'
 
-echo "MFWeChat stable-identity diagnostic source tests passed"
+echo "MFWeChat stable-identity source boundary tests passed"

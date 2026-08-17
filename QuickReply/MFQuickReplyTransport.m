@@ -1,4 +1,5 @@
 #import "MFQuickReplyTransport.h"
+#import "MFQuickReplyDockPreferences.h"
 #import "MFQuickReplySpringBoardStore.h"
 
 #import <CoreFoundation/CoreFoundation.h>
@@ -256,6 +257,41 @@ MFQuickReplyNormalizedSnapshotItems(id candidate) {
     return [items copy];
 }
 
+static NSArray<NSDictionary<NSString *, id> *> *
+MFQuickReplyNormalizedUnreadStateChanges(id candidate) {
+    if (![candidate isKindOfClass:NSArray.class] ||
+        [(NSArray *)candidate count] == 0 ||
+        [(NSArray *)candidate count] > MFQuickReplyMaximumSnapshotItemCount) {
+        return nil;
+    }
+    NSMutableArray<NSDictionary<NSString *, id> *> *changes =
+        [NSMutableArray arrayWithCapacity:[(NSArray *)candidate count]];
+    NSMutableSet<NSString *> *handles = [NSMutableSet set];
+    for (id object in (NSArray *)candidate) {
+        if (![object isKindOfClass:NSDictionary.class] ||
+            !MFQuickReplyDictionaryHasExactlyKeys(object, @[
+                @"opaqueHandle", @"hasUnread"
+            ])) {
+            return nil;
+        }
+        NSDictionary<NSString *, id> *change = object;
+        NSString *handle = change[@"opaqueHandle"];
+        id unreadValue = change[@"hasUnread"];
+        if (!MFQuickReplyIsUUIDString(handle) ||
+            [handles containsObject:handle] ||
+            !MFQuickReplyIsBoolean(unreadValue)) {
+            return nil;
+        }
+        [handles addObject:handle];
+        BOOL hasUnread = [unreadValue boolValue];
+        [changes addObject:@{
+            @"opaqueHandle": [handle copy],
+            @"hasUnread": @(hasUnread)
+        }];
+    }
+    return [changes copy];
+}
+
 static BOOL MFQuickReplyIsBoundedText(
     id value,
     BOOL allowEmpty,
@@ -290,7 +326,8 @@ MFQuickReplyNormalizedRebindRecords(id candidate) {
         NSDictionary<NSString *, id> *record = object;
         if (!MFQuickReplyDictionaryHasExactlyKeys(record, @[
                 @"clientRecordID", @"internalUsername", @"nickname",
-                @"avatarData", @"activationCount"
+                @"avatarData", @"activationCount", @"hasUnread",
+                @"unreadStateKnown"
             ])) {
             return nil;
         }
@@ -310,7 +347,9 @@ MFQuickReplyNormalizedRebindRecords(id candidate) {
             !MFQuickReplyReadNonnegativeInteger(
                 record[@"activationCount"],
                 &activationCount
-            ) || avatarData.length >
+            ) || !MFQuickReplyIsBoolean(record[@"hasUnread"]) ||
+            !MFQuickReplyIsBoolean(record[@"unreadStateKnown"]) ||
+            avatarData.length >
                 MFQuickReplyMaximumSnapshotAvatarBytes - totalAvatarBytes) {
             return nil;
         }
@@ -322,7 +361,9 @@ MFQuickReplyNormalizedRebindRecords(id candidate) {
             @"internalUsername": [username copy],
             @"nickname": [nickname copy],
             @"avatarData": [avatarData copy],
-            @"activationCount": @(activationCount)
+            @"activationCount": @(activationCount),
+            @"hasUnread": @([record[@"hasUnread"] boolValue]),
+            @"unreadStateKnown": @([record[@"unreadStateKnown"] boolValue])
         }];
     }
     return [records copy];
@@ -340,10 +381,33 @@ MFQuickReplySnapshotItemsForSpringBoardRecords(
             @"avatarData": record.avatarData,
             @"activationCount": @(record.activationCount),
             @"firstObservedSequence": @(record.createdOrder),
-            @"selected": @NO
+            @"selected": @NO,
+            @"hasUnread": @(record.hasUnread)
         }];
     }
     return [items copy];
+}
+
+static NSArray<NSDictionary<NSString *, id> *> *
+MFQuickReplySnapshotItemsOverlayingStoredUnread(
+    NSArray<NSDictionary<NSString *, id> *> *items,
+    MFQuickReplySpringBoardStore *store
+) {
+    NSMutableArray<NSDictionary<NSString *, id> *> *values =
+        [NSMutableArray arrayWithCapacity:items.count];
+    for (NSDictionary<NSString *, id> *item in items ?: @[]) {
+        NSString *handle = [item[@"opaqueHandle"]
+            isKindOfClass:NSString.class] ? item[@"opaqueHandle"] : @"";
+        MFQuickReplySpringBoardRecord *record =
+            [store recordForOpaqueHandle:handle];
+        NSMutableDictionary<NSString *, id> *value = [item mutableCopy];
+        // C logical operators yield `int`. Box a typed BOOL explicitly so the
+        // authenticated UI boundary receives CFBoolean, not CFNumber.
+        BOOL hasUnread = record != nil && record.hasUnread;
+        value[@"hasUnread"] = @(hasUnread);
+        [values addObject:[value copy]];
+    }
+    return [values copy];
 }
 
 static NSData *MFQuickReplyEncodePropertyList(NSDictionary<NSString *, id> *value,
@@ -628,27 +692,90 @@ static CFDataRef MFQuickReplyHandleSnapshot(
         return MFQuickReplyCreateReply(MFQuickReplyBasicResponse(@"invalid"));
     }
 
+    NSString *selectedHandle = nil;
+    for (NSDictionary<NSString *, id> *item in items) {
+        if ([item[@"selected"] boolValue]) {
+            selectedHandle = item[@"opaqueHandle"];
+            break;
+        }
+    }
+
+    MFQuickReplySpringBoardStore *store =
+        [MFQuickReplySpringBoardStore sharedStore];
+    NSArray<NSDictionary<NSString *, id> *> *serverItems =
+        MFQuickReplySnapshotItemsOverlayingStoredUnread(items, store);
     NSDictionary<NSString *, id> *acceptedSnapshot = nil;
+    BOOL selectedHandleChanged = NO;
     @synchronized (MFQuickReplyTransport.class) {
         if (revision <= MFQuickReplyServerLatestRevision) {
             return MFQuickReplyCreateReply(
                 MFQuickReplyAuthenticatedResponse(@"stale", @{})
             );
         }
+        NSString *previousSelectedHandle = nil;
+        NSArray *previousItems =
+            [MFQuickReplyServerLatestSnapshot[@"items"]
+                isKindOfClass:NSArray.class] ?
+                MFQuickReplyServerLatestSnapshot[@"items"] : @[];
+        for (NSDictionary<NSString *, id> *item in previousItems) {
+            if ([item[@"selected"] boolValue]) {
+                previousSelectedHandle = item[@"opaqueHandle"];
+                break;
+            }
+        }
+        selectedHandleChanged = selectedHandle.length > 0 &&
+            ![selectedHandle isEqualToString:previousSelectedHandle];
         acceptedSnapshot = @{
             @"processGeneration": MFQuickReplyServerClientGeneration,
             @"revision": @(revision),
             @"rebindComplete": rebindComplete,
-            @"items": items
+            @"items": serverItems
         };
         MFQuickReplyServerLatestRevision = revision;
         MFQuickReplyServerLatestSnapshot = acceptedSnapshot;
     }
+    NSMutableDictionary<NSString *, NSNumber *> *activationCounts =
+        [NSMutableDictionary dictionaryWithCapacity:items.count];
+    for (NSDictionary<NSString *, id> *item in items) {
+        activationCounts[item[@"opaqueHandle"]] = item[@"activationCount"];
+    }
+    NSError *activityStoreError = nil;
+    BOOL activityPersisted = [store
+        mergeActivationCountsByOpaqueHandle:activationCounts
+        error:&activityStoreError];
+    NSError *unreadStoreError = nil;
+    BOOL unreadCleared = !selectedHandleChanged ||
+        [store setUnreadState:NO
+             forOpaqueHandle:selectedHandle
+                       error:&unreadStoreError];
+    if (selectedHandleChanged && unreadCleared) {
+        serverItems = MFQuickReplySnapshotItemsOverlayingStoredUnread(
+            items,
+            store
+        );
+        acceptedSnapshot = @{
+            @"processGeneration": request[@"processGeneration"],
+            @"revision": @(revision),
+            @"rebindComplete": rebindComplete,
+            @"items": serverItems
+        };
+        @synchronized (MFQuickReplyTransport.class) {
+            if (revision == MFQuickReplyServerLatestRevision &&
+                [request[@"processGeneration"] isEqualToString:
+                    MFQuickReplyServerClientGeneration]) {
+                MFQuickReplyServerLatestSnapshot = acceptedSnapshot;
+            }
+        }
+    }
     MFQuickReplyPostSnapshot(acceptedSnapshot);
-    NSLog(@"[MeiFlow] quick-reply-transport event=snapshot-accepted revision=%llu items=%lu bytes=%ld",
+    NSLog(@"[MeiFlow] quick-reply-transport event=snapshot-accepted revision=%llu items=%lu bytes=%ld activityPersisted=%d activityStoreReason=%ld selectedUnreadCleared=%d unreadStoreReason=%ld",
           (unsigned long long)revision,
           (unsigned long)items.count,
-          (long)wireLength);
+          (long)wireLength,
+          activityPersisted,
+          (long)activityStoreError.code,
+          selectedHandleChanged && unreadCleared,
+          (long)unreadStoreError.code);
     @synchronized (MFQuickReplyTransport.class) {
         return MFQuickReplyCreateReply(
             MFQuickReplyAuthenticatedResponse(@"ok", @{
@@ -690,14 +817,20 @@ static CFDataRef MFQuickReplyHandleRebind(
             @"internalUsername": username,
             @"nickname": record[@"nickname"],
             @"avatarData": record[@"avatarData"],
-            @"activationCount": record[@"activationCount"]
+            @"activationCount": record[@"activationCount"],
+            @"hasUnread": record[@"hasUnread"],
+            @"unreadStateKnown": record[@"unreadStateKnown"]
         }];
     }
     NSError *storeError = nil;
     MFQuickReplySpringBoardStore *store =
         [MFQuickReplySpringBoardStore sharedStore];
+    NSSet<NSString *> *blacklistedHandles =
+        MFQuickReplyDockLoadBlacklistedHandles();
     NSArray<MFQuickReplySpringBoardRecord *> *accepted =
-        [store replaceValues:storeValues error:&storeError];
+        [store replaceValues:storeValues
+     preservingOpaqueHandles:blacklistedHandles
+                       error:&storeError];
     if (accepted == nil || storeError != nil) {
         NSLog(@"[MeiFlow] quick-reply-transport event=rebind-store-rejected count=%lu reason=%ld identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
               (unsigned long)records.count, (long)storeError.code);
@@ -742,6 +875,110 @@ static CFDataRef MFQuickReplyHandleRebind(
                 @"mappings": [mappings copy]
             }),
             MFQuickReplyMaximumWireBytes
+        );
+    }
+}
+
+static CFDataRef MFQuickReplyHandleUnreadStateUpdate(
+    NSDictionary<NSString *, id> *request,
+    CFIndex wireLength
+) {
+    NSArray<NSString *> *keys = @[
+        @"protocolVersion", @"operation", @"processGeneration",
+        @"clientNonce", @"serverNonce", @"changes"
+    ];
+    if (wireLength > MFQuickReplyMaximumWireBytes ||
+        !MFQuickReplyServerValidateAuthenticatedEnvelope(
+            request,
+            keys,
+            @"unread-update"
+        )) {
+        return MFQuickReplyCreateReply(MFQuickReplyBasicResponse(@"session"));
+    }
+    NSArray<NSDictionary<NSString *, id> *> *changes =
+        MFQuickReplyNormalizedUnreadStateChanges(request[@"changes"]);
+    if (changes == nil) {
+        return MFQuickReplyCreateReply(
+            MFQuickReplyAuthenticatedResponse(@"rejected", @{})
+        );
+    }
+
+    NSMutableSet<NSString *> *currentHandles = [NSMutableSet set];
+    @synchronized (MFQuickReplyTransport.class) {
+        NSDictionary<NSString *, id> *current =
+            MFQuickReplyServerLatestSnapshot;
+        NSArray *items = [current[@"items"] isKindOfClass:NSArray.class] ?
+            current[@"items"] : nil;
+        if (![current[@"rebindComplete"] boolValue] || items == nil) {
+            return MFQuickReplyCreateReply(
+                MFQuickReplyAuthenticatedResponse(@"rejected", @{})
+            );
+        }
+        for (NSDictionary<NSString *, id> *item in items) {
+            NSString *handle = [item[@"opaqueHandle"]
+                isKindOfClass:NSString.class] ?
+                    item[@"opaqueHandle"] : @"";
+            if (handle.length > 0) {
+                [currentHandles addObject:handle];
+            }
+        }
+    }
+
+    NSMutableDictionary<NSString *, NSNumber *> *unreadStates =
+        [NSMutableDictionary dictionaryWithCapacity:changes.count];
+    for (NSDictionary<NSString *, id> *change in changes) {
+        NSString *handle = change[@"opaqueHandle"];
+        if (![currentHandles containsObject:handle]) {
+            return MFQuickReplyCreateReply(
+                MFQuickReplyAuthenticatedResponse(@"rejected", @{})
+            );
+        }
+        unreadStates[handle] = change[@"hasUnread"];
+    }
+
+    MFQuickReplySpringBoardStore *store =
+        [MFQuickReplySpringBoardStore sharedStore];
+    NSError *storeError = nil;
+    if (![store setUnreadStatesByOpaqueHandle:unreadStates
+                                         error:&storeError]) {
+        NSLog(@"[MeiFlow] quick-reply-unread-delta event=store-rejected requested=%lu reason=%ld identityLogged=0 contentCaptured=0",
+              (unsigned long)changes.count,
+              (long)storeError.code);
+        return MFQuickReplyCreateReply(
+            MFQuickReplyAuthenticatedResponse(@"rejected", @{})
+        );
+    }
+
+    NSDictionary<NSString *, id> *updatedSnapshot = nil;
+    @synchronized (MFQuickReplyTransport.class) {
+        NSDictionary<NSString *, id> *current =
+            MFQuickReplyServerLatestSnapshot;
+        NSArray<NSDictionary<NSString *, id> *> *items =
+            [current[@"items"] isKindOfClass:NSArray.class] ?
+                current[@"items"] : nil;
+        if (current != nil && items != nil &&
+            [current[@"rebindComplete"] boolValue]) {
+            NSMutableDictionary<NSString *, id> *value =
+                [current mutableCopy];
+            value[@"items"] =
+                MFQuickReplySnapshotItemsOverlayingStoredUnread(items, store);
+            updatedSnapshot = [value copy];
+            MFQuickReplyServerLatestSnapshot = updatedSnapshot;
+        }
+    }
+    if (updatedSnapshot == nil) {
+        return MFQuickReplyCreateReply(
+            MFQuickReplyAuthenticatedResponse(@"rejected", @{})
+        );
+    }
+    MFQuickReplyPostSnapshot(updatedSnapshot);
+    NSLog(@"[MeiFlow] quick-reply-unread-delta event=accepted requested=%lu snapshotRepublished=1 identityLogged=0 contentCaptured=0",
+          (unsigned long)changes.count);
+    @synchronized (MFQuickReplyTransport.class) {
+        return MFQuickReplyCreateReply(
+            MFQuickReplyAuthenticatedResponse(@"ok", @{
+                @"acceptedCount": @(changes.count)
+            })
         );
     }
 }
@@ -810,6 +1047,7 @@ static CFDataRef MFQuickReplyHandleAcknowledgement(
     MFQuickReplyExpirePendingActivationIfNeeded();
     MFQuickReplyServerActivationCompletion completion = nil;
     NSString *requestIdentifier = nil;
+    NSString *acknowledgedOpaqueHandle = nil;
     BOOL duplicateTerminalAcknowledgement = NO;
     @synchronized (MFQuickReplyTransport.class) {
         BOOL terminalFresh =
@@ -838,6 +1076,7 @@ static CFDataRef MFQuickReplyHandleAcknowledgement(
         }
         completion = MFQuickReplyServerPendingCompletion;
         requestIdentifier = MFQuickReplyServerPendingRequestIdentifier;
+        acknowledgedOpaqueHandle = MFQuickReplyServerPendingOpaqueHandle;
         NSDate *terminalExpiration =
             [MFQuickReplyServerPendingExpiration
                 dateByAddingTimeInterval:1.0];
@@ -858,6 +1097,11 @@ static CFDataRef MFQuickReplyHandleAcknowledgement(
         success,
         reasonCode
     );
+    if (success && acknowledgedOpaqueHandle.length > 0) {
+        [MFQuickReplyTransport
+            setSpringBoardUnreadState:NO
+            forOpaqueSessionHandle:acknowledgedOpaqueHandle];
+    }
     NSLog(@"[MeiFlow] quick-reply-transport event=ack-accepted success=%@ reason=%@",
           success ? @"yes" : @"no",
           reasonCode);
@@ -903,6 +1147,12 @@ static CFDataRef MFQuickReplyServerCallback(
     }
     if ([operation isEqualToString:@"rebind"]) {
         return MFQuickReplyHandleRebind(request, CFDataGetLength(data));
+    }
+    if ([operation isEqualToString:@"unread-update"]) {
+        return MFQuickReplyHandleUnreadStateUpdate(
+            request,
+            CFDataGetLength(data)
+        );
     }
     if (CFDataGetLength(data) > MFQuickReplyMaximumControlWireBytes) {
         return MFQuickReplyCreateReply(MFQuickReplyBasicResponse(@"invalid"));
@@ -1267,6 +1517,56 @@ static void MFQuickReplyClientPublishLatestSnapshot(void) {
             MFQuickReplyRecordClientFailure(@"snapshot", -1);
         }
     }
+}
+
+static void MFQuickReplyClientPublishUnreadStateChanges(
+    NSArray<NSDictionary<NSString *, id> *> *changes,
+    MFQuickReplyClientUnreadUpdateCompletion completion
+) {
+    BOOL accepted = NO;
+    if (MFQuickReplyClientEnsureHandshake()) {
+        NSDictionary<NSString *, id> *(^makeRequest)(void) = ^{
+            return MFQuickReplyClientAuthenticatedRequest(
+                @"unread-update",
+                @{@"changes": changes}
+            );
+        };
+        NSDictionary<NSString *, id> *reply =
+            MFQuickReplyClientSendRequest(
+                makeRequest(),
+                MFQuickReplyMaximumWireBytes
+            );
+        if (MFQuickReplyResponseIndicatesSessionFailure(reply)) {
+            MFQuickReplyClientInvalidateHandshake();
+            if (MFQuickReplyClientEnsureHandshake()) {
+                reply = MFQuickReplyClientSendRequest(
+                    makeRequest(),
+                    MFQuickReplyMaximumWireBytes
+                );
+            }
+        }
+        NSArray<NSString *> *replyKeys = @[
+            @"protocolVersion", @"status", @"processGeneration",
+            @"clientNonce", @"serverNonce", @"acceptedCount"
+        ];
+        uint64_t acceptedCount = 0;
+        accepted = MFQuickReplyClientResponseIsAuthenticated(
+                reply,
+                replyKeys,
+                @"ok"
+            ) &&
+            MFQuickReplyReadNonnegativeInteger(
+                reply[@"acceptedCount"],
+                &acceptedCount
+            ) &&
+            acceptedCount == changes.count;
+        if (!accepted && ![reply[@"status"] isEqualToString:@"rejected"]) {
+            MFQuickReplyRecordClientFailure(@"unread-update", -1);
+        }
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        completion(accepted);
+    });
 }
 
 static NSString *MFQuickReplyNormalizedClientReason(BOOL success,
@@ -1801,6 +2101,34 @@ static void MFQuickReplyDarwinCommandCallback(
     return YES;
 }
 
++ (BOOL)publishClientUnreadStateChanges:
+        (NSArray<NSDictionary<NSString *, id> *> *)changes
+                                  completion:
+        (MFQuickReplyClientUnreadUpdateCompletion)completion {
+    if (!MFQuickReplyIsExactWeChatProcess() || completion == nil) {
+        return NO;
+    }
+    NSArray<NSDictionary<NSString *, id> *> *normalizedChanges =
+        MFQuickReplyNormalizedUnreadStateChanges(changes);
+    if (normalizedChanges == nil) {
+        return NO;
+    }
+    MFQuickReplyClientUnreadUpdateCompletion completionCopy =
+        [completion copy];
+    @synchronized (self) {
+        if (!MFQuickReplyClientStarted || MFQuickReplyClientQueue == nil) {
+            return NO;
+        }
+    }
+    dispatch_async(MFQuickReplyClientQueue, ^{
+        MFQuickReplyClientPublishUnreadStateChanges(
+            normalizedChanges,
+            completionCopy
+        );
+    });
+    return YES;
+}
+
 + (NSString *)enqueueActivationForOpaqueSessionHandle:
         (NSString *)opaqueSessionHandle
                                                        timeToLive:
@@ -1870,6 +2198,49 @@ static void MFQuickReplyDarwinCommandCallback(
     NSLog(@"[MeiFlow] quick-reply-transport event=activation-enqueued ttlMs=%ld",
           (long)llround(timeToLive * 1000.0));
     return requestIdentifier;
+}
+
++ (BOOL)setSpringBoardUnreadState:(BOOL)hasUnread
+           forOpaqueSessionHandle:(NSString *)opaqueSessionHandle {
+    if (!MFQuickReplyIsSpringBoardProcess() ||
+        !MFQuickReplyIsUUIDString(opaqueSessionHandle)) {
+        return NO;
+    }
+    MFQuickReplySpringBoardStore *store =
+        [MFQuickReplySpringBoardStore sharedStore];
+    NSError *error = nil;
+    BOOL stored = [store setUnreadState:hasUnread
+                        forOpaqueHandle:opaqueSessionHandle
+                                  error:&error];
+    if (!stored) {
+        NSLog(@"[MeiFlow] quick-reply-unread-state event=store-rejected hasUnread=%d reason=%ld identityLogged=0 contentCaptured=0",
+              hasUnread,
+              (long)error.code);
+        return NO;
+    }
+    NSDictionary<NSString *, id> *updatedSnapshot = nil;
+    @synchronized (self) {
+        NSDictionary<NSString *, id> *current =
+            MFQuickReplyServerLatestSnapshot;
+        NSArray<NSDictionary<NSString *, id> *> *items =
+            [current[@"items"] isKindOfClass:NSArray.class] ?
+                current[@"items"] : nil;
+        if (current != nil && items != nil) {
+            NSMutableDictionary<NSString *, id> *value =
+                [current mutableCopy];
+            value[@"items"] =
+                MFQuickReplySnapshotItemsOverlayingStoredUnread(items, store);
+            updatedSnapshot = [value copy];
+            MFQuickReplyServerLatestSnapshot = updatedSnapshot;
+        }
+    }
+    if (updatedSnapshot != nil) {
+        MFQuickReplyPostSnapshot(updatedSnapshot);
+    }
+    NSLog(@"[MeiFlow] quick-reply-unread-state event=updated hasUnread=%d snapshotRepublished=%d identityLogged=0 contentCaptured=0",
+          hasUnread,
+          updatedSnapshot != nil);
+    return YES;
 }
 
 + (NSDictionary<NSString *, id> *)latestSpringBoardSnapshotDictionary {

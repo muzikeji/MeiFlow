@@ -86,10 +86,10 @@ assert_preflight_log_keys_are_allowlisted() {
 # may remain in the protected data layer, but UI and message-content paths stay
 # stopped. Real Dock activation uses bounded command/ACK + connector behavior.
 contains "$MF_ARCHITECTURE" \
-    'nickname/internalUsername 只进入受保护数据层，当前 UI 不展示；正文路径不接入' \
+    'nickname/internalUsername 只通过 authenticated rebind 进入 SpringBoard 受保护数据层，当前 UI snapshot 不包含也不展示这些字段；正文路径不接入' \
     "architecture must keep protected identity out of UI and message paths"
 contains "$MF_ARCHITECTURE" \
-    '实际 Dock 不使用它，改走独立 command/ACK 与 ExistingSurfaceConnector' \
+    'Dock 点击只发送 opaque handle，激活走独立 command/ACK 与 ExistingSurfaceConnector' \
     "architecture must route real Dock activation through the bounded connector"
 contains "$MF_ARCHITECTURE" \
     'completion 当前实证为' \

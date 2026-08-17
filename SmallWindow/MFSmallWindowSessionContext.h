@@ -91,6 +91,12 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
     pendingInitialPresentation;
 @property (nonatomic, assign) MFSmallWindowMiniAnchorSide pendingMiniAnchorSide;
 @property (nonatomic, assign) BOOL pendingMiniAnchorSideValid;
+// Per-notification opaque QuickReply handle. Raw WeChat identities never enter
+// the SmallWindow request/context contract.
+@property (nonatomic, copy, nullable) NSString
+    *pendingNotificationConversationIdentifier;
+@property (nonatomic, assign) NSUInteger
+    notificationConversationActivationGeneration;
 
 - (instancetype)init NS_UNAVAILABLE;
 - (instancetype)initWithBundleIdentifier:(NSString *)bundleIdentifier

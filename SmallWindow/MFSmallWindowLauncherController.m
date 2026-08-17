@@ -409,8 +409,6 @@ static BOOL MFLauncherForegroundIsLandscape(
         ? @{} : [self.globalCornerPan diagnosticSnapshot];
     MFSmallWindowAppCatalog *catalog =
         [MFSmallWindowAppCatalog sharedCatalog];
-    BOOL fullscreenShrinkPreferenceEnabled = MFSmallWindowPreferenceBool(
-        @"FullscreenShrinkGestureEnabled", NO);
     return @{
         @"started": @(self.window != nil),
         @"systemGlobalGestureRouterInstalled": @(
@@ -427,17 +425,14 @@ static BOOL MFLauncherForegroundIsLandscape(
         @"cornerShape": @"flyme-adaptive-bottom-corner-quarter-circle",
         @"recognizer": recognizer,
         @"fullscreenShrinkGesture": @{
-            @"preferenceEnabled": @(fullscreenShrinkPreferenceEnabled),
-            @"runtimeDefaultEnabled": @NO,
+            @"featureMode": @"fixed",
+            @"runtimeEnabled": @YES,
             @"registered": @(self.fullscreenShrinkGestureRouterInstalled),
             @"registrationDetails":
                 self.fullscreenShrinkGestureRegistrationDetails ?: @{},
             @"recognizer": self.fullscreenShrinkPan == nil ? @{} :
                 [self.fullscreenShrinkPan diagnosticSnapshot],
-            @"handlerConnected": @(self.fullscreenShrinkHandler != nil),
-            @"productionContractComplete": @NO,
-            @"remainingGate":
-                @"device-success-rate-and-native-home-regression"
+            @"handlerConnected": @(self.fullscreenShrinkHandler != nil)
         },
         @"routerObservedTouch": @(
             [recognizer[@"acceptedTouchCount"] unsignedIntegerValue] > 0),
@@ -481,14 +476,12 @@ static BOOL MFLauncherForegroundIsLandscape(
         @"quickBundleIdentifiers": catalog.quickBundleIdentifiers ?: @[],
         @"catalogRevision": @(catalog.revision),
         @"inputContract":
-            @"portrait-single-stroke-arc-landscape-two-stage-panda;experimental-fullscreen-shrink-default-off"
+            @"portrait-single-stroke-arc-landscape-two-stage-panda;fixed-fullscreen-shrink"
     };
 }
 
 - (NSString *)eligibleFullscreenShrinkBundleIdentifier {
-    if (!MFSmallWindowPreferenceBool(
-            @"FullscreenShrinkGestureEnabled", NO) ||
-        !self.orientationRouteResolved || self.landscapeMode ||
+    if (!self.orientationRouteResolved || self.landscapeMode ||
         self.inputSuppressedForTransition || self.hiddenForActiveWindow ||
         self.fullscreenShrinkHandler == nil ||
         self.fanMenuVisible || self.morePanelController.isVisible ||
@@ -506,10 +499,7 @@ static BOOL MFLauncherForegroundIsLandscape(
 }
 
 - (void)ensureFullscreenShrinkGestureRecognizerInstalled {
-    BOOL enabled = MFSmallWindowPreferenceBool(
-        @"FullscreenShrinkGestureEnabled", NO);
-    if (!enabled || self.window == nil ||
-        self.fullscreenShrinkGestureRouterInstalled) {
+    if (self.window == nil || self.fullscreenShrinkGestureRouterInstalled) {
         return;
     }
     CGFloat excludedRadius = self.globalCornerPan == nil
@@ -537,8 +527,8 @@ static BOOL MFLauncherForegroundIsLandscape(
     self.fullscreenShrinkGestureRegistrationDetails = @{
         @"registered": @(registered),
         @"registration": registrationDetails ?: @{},
-        @"featureGate": @"FullscreenShrinkGestureEnabled",
-        @"defaultEnabled": @NO,
+        @"featureMode": @"fixed",
+        @"runtimeEnabled": @YES,
         @"ownershipModel":
             @"delayed-intent-before-system-gesture-assertion",
         @"ordinaryHomeModel":
@@ -1485,9 +1475,8 @@ static BOOL MFLauncherForegroundIsLandscape(
     NSString *frontmostBundleIdentifier = @"";
     MFFrontmostApplicationResolutionState frontmostState =
         MFResolveFrontmostApplication(&frontmostBundleIdentifier, NULL);
-    BOOL routeAvailable = MFSmallWindowPreferenceBool(
-            @"FullscreenShrinkGestureEnabled", NO) &&
-        self.orientationRouteResolved && !self.landscapeMode &&
+    BOOL routeAvailable = self.orientationRouteResolved &&
+        !self.landscapeMode &&
         !self.inputSuppressedForTransition && !self.hiddenForActiveWindow &&
         ![self isSpringBoardLocked];
     BOOL sameFrontmostApp = frontmostState ==

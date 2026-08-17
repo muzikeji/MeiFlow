@@ -279,30 +279,105 @@ int main(void) {
     ) == MFSmallWindowMiniGestureIntentHideLeft);
 
     MFSmallWindowInteractionRect visualFrame = {97.0, 200.0, 199.0, 430.0};
+    MFSmallWindowInteractionRect contentFrame = {97.0, 200.0, 199.0, 406.0};
     MFSmallWindowInteractionRect screenBounds = {0.0, 0.0, 393.0, 852.0};
     MFSmallWindowInteractionRegions regions =
-        MFSmallWindowInteractionRegionsForVisualFrame(
-            visualFrame, screenBounds, 52.0, 56.0, 8.0
+        MFSmallWindowInteractionRegionsForVisualFrames(
+            visualFrame, contentFrame, screenBounds, 1.0
         );
-    assertRect(regions.top, 97.0, 192.0, 199.0, 52.0);
-    assertRect(regions.bottom, 153.0, 586.0, 87.0, 52.0);
-    assertRect(regions.bottomLeftResize, 89.0, 586.0, 64.0, 52.0);
-    assertRect(regions.bottomRightResize, 240.0, 586.0, 64.0, 52.0);
+    assertRect(regions.top, 97.0, 180.0, 199.0, 40.0);
+    assertRect(regions.bottom, 151.0, 586.0, 91.0, 52.0);
+    assertRect(regions.bottomLeftResize, 87.0, 552.0, 64.0, 64.0);
+    assertRect(regions.bottomRightResize, 242.0, 552.0, 64.0, 64.0);
+    assertRect(regions.bottomLeftResizeVertical,
+               87.0, 552.0, 20.0, 64.0);
+    assertRect(regions.bottomLeftResizeHorizontal,
+               87.0, 596.0, 64.0, 20.0);
+    assertRect(regions.bottomRightResizeVertical,
+               286.0, 552.0, 20.0, 64.0);
+    assertRect(regions.bottomRightResizeHorizontal,
+               242.0, 596.0, 64.0, 20.0);
+
+    regions = MFSmallWindowInteractionRegionsForVisualFrames(
+        visualFrame, contentFrame, screenBounds, 0.70
+    );
+    assertRect(regions.top, 97.0, 186.0, 199.0, 28.0);
+    assertRect(regions.bottom, 134.8, 599.2, 123.4, 36.4);
+    assertRect(regions.bottomLeftResize,
+               90.0, 568.2, 44.8, 44.8);
+    assertRect(regions.bottomLeftResizeVertical,
+               90.0, 568.2, 14.0, 44.8);
+    assertRect(regions.bottomLeftResizeHorizontal,
+               90.0, 599.0, 44.8, 14.0);
 
     MFSmallWindowInteractionRect edgeVisualFrame = {2.0, 4.0, 199.0, 430.0};
     regions = MFSmallWindowInteractionRegionsForVisualFrame(
-        edgeVisualFrame, screenBounds, 52.0, 56.0, 8.0
+        edgeVisualFrame, screenBounds, 1.0
     );
-    assertRect(regions.top, 2.0, 0.0, 199.0, 48.0);
-    assertRect(regions.bottom, 58.0, 390.0, 87.0, 52.0);
-    assertRect(regions.bottomLeftResize, 0.0, 390.0, 58.0, 52.0);
-    assertRect(regions.bottomRightResize, 145.0, 390.0, 64.0, 52.0);
+    assertRect(regions.top, 2.0, 0.0, 199.0, 24.0);
+    assertRect(regions.bottom, 56.0, 390.0, 91.0, 52.0);
+    assertRect(regions.bottomLeftResize, 0.0, 380.0, 56.0, 64.0);
+    assertRect(regions.bottomRightResize, 147.0, 380.0, 64.0, 64.0);
+    assertRect(regions.bottomLeftResizeVertical,
+               0.0, 380.0, 12.0, 64.0);
+    assertRect(regions.bottomLeftResizeHorizontal,
+               0.0, 424.0, 56.0, 20.0);
 
     MFSmallWindowInteractionRect invalidFrame = {0.0, 0.0, 0.0, 10.0};
     regions = MFSmallWindowInteractionRegionsForVisualFrame(
-        invalidFrame, screenBounds, 52.0, 56.0, 8.0
+        invalidFrame, screenBounds, 1.0
     );
     assertNear(regions.top.width, 0.0);
+
+    MFSmallWindowInteractionRect reportedKeyboardFrame =
+        {0.0, 611.0, 393.0, 241.0};
+    assert(!MFKeyboardCarrierFrameIsPresentationReady(
+        screenBounds,
+        (MFSmallWindowInteractionRect){0.0, 814.6666667, 393.0,
+                                        37.3333333}
+    ));
+    assert(MFKeyboardCarrierFrameIsPresentationReady(
+        screenBounds,
+        (MFSmallWindowInteractionRect){0.0, 573.6666667, 393.0,
+                                        278.3333333}
+    ));
+    assert(!MFKeyboardCarrierFrameIsPresentationReady(
+        screenBounds,
+        (MFSmallWindowInteractionRect){0.0, 420.0, 393.0, 278.0}
+    ));
+    MFSmallWindowInteractionRect keyboardTarget =
+        MFKeyboardCarrierDefaultVisualFrame(
+            screenBounds, reportedKeyboardFrame
+        );
+    assertRect(keyboardTarget, 17.0, 530.0, 359.0, 231.0);
+    MFSmallWindowInteractionRect nativeKeyboardFrame =
+        MFKeyboardCarrierNativeKeyboardFrame(
+            screenBounds,
+            (MFSmallWindowInteractionRect){0.0, 573.6666667, 393.0,
+                                            278.3333333},
+            (MFSmallWindowInteractionRect){0.0, 0.0, 393.0, 852.0}
+        );
+    assertRect(nativeKeyboardFrame, 0.0, 573.6666667, 393.0,
+               278.3333333);
+    nativeKeyboardFrame = MFKeyboardCarrierNativeKeyboardFrame(
+        (MFSmallWindowInteractionRect){0.0, 0.0, 786.0, 1704.0},
+        (MFSmallWindowInteractionRect){0.0, 1147.3333334, 786.0,
+                                       556.6666666},
+        (MFSmallWindowInteractionRect){0.0, 0.0, 393.0, 852.0}
+    );
+    assertRect(nativeKeyboardFrame, 0.0, 573.6666667, 393.0,
+               278.3333333);
+    reportedKeyboardFrame =
+        (MFSmallWindowInteractionRect){0.0, 652.0, 393.0, 200.0};
+    keyboardTarget = MFKeyboardCarrierDefaultVisualFrame(
+        screenBounds, reportedKeyboardFrame
+    );
+    assertRect(keyboardTarget, 17.0, 561.0, 359.0, 200.0);
+    keyboardTarget = MFKeyboardCarrierDefaultVisualFrame(
+        screenBounds,
+        (MFSmallWindowInteractionRect){0.0, 0.0, 0.0, 0.0}
+    );
+    assertNear(keyboardTarget.width, 0.0);
 
     // More is a fixed corner pivot. Up to five Apps follow one physical-corner
     // Flyme arc anchored to equal side/bottom margins. Persisted App order is

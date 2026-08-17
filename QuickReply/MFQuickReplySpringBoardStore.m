@@ -11,7 +11,7 @@ NSUInteger const MFQuickReplySpringBoardMaximumRecordCount =
 static NSString * const MFQuickReplySpringBoardDirectoryPath =
     @"/private/var/mobile/Library/Application Support/MeiFlowQuickReplySpringBoard";
 static NSString * const MFQuickReplySpringBoardFileName = @"sessions-v2.plist";
-static NSUInteger const MFQuickReplySpringBoardSchemaVersion = 2;
+static NSUInteger const MFQuickReplySpringBoardSchemaVersion = 3;
 static NSUInteger const MFQuickReplySpringBoardMaximumFileBytes =
     18 * 1024 * 1024;
 static NSUInteger const MFQuickReplyMaximumInternalUsernameCharacters = 256;
@@ -57,6 +57,11 @@ static BOOL MFQuickReplySpringBoardReadInteger(id value, uint64_t *result) {
         *result = (uint64_t)signedValue;
     }
     return YES;
+}
+
+static BOOL MFQuickReplySpringBoardIsBoolean(id value) {
+    return value != nil &&
+        CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID();
 }
 
 static BOOL MFQuickReplySpringBoardUUID(id value) {
@@ -151,12 +156,14 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
 @property (nonatomic, copy, readwrite) NSData *avatarData;
 @property (nonatomic, assign, readwrite) uint64_t activationCount;
 @property (nonatomic, assign, readwrite) uint64_t createdOrder;
+@property (nonatomic, assign, readwrite) BOOL hasUnread;
 - (nullable instancetype)initWithOpaqueHandle:(NSString *)opaqueHandle
                              internalUsername:(NSString *)internalUsername
                                      nickname:(NSString *)nickname
                                    avatarData:(NSData *)avatarData
                               activationCount:(uint64_t)activationCount
-                                 createdOrder:(uint64_t)createdOrder;
+                                 createdOrder:(uint64_t)createdOrder
+                                    hasUnread:(BOOL)hasUnread;
 @end
 
 @implementation MFQuickReplySpringBoardRecord
@@ -166,7 +173,8 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
                                      nickname:(NSString *)nickname
                                    avatarData:(NSData *)avatarData
                               activationCount:(uint64_t)activationCount
-                                 createdOrder:(uint64_t)createdOrder {
+                                 createdOrder:(uint64_t)createdOrder
+                                    hasUnread:(BOOL)hasUnread {
     if (!MFQuickReplySpringBoardUUID(opaqueHandle) ||
         !MFQuickReplySpringBoardInternalUsername(internalUsername) ||
         !MFQuickReplySpringBoardNickname(nickname) ||
@@ -184,6 +192,7 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
         _avatarData = [avatarData copy];
         _activationCount = activationCount;
         _createdOrder = createdOrder;
+        _hasUnread = hasUnread;
     }
     return self;
 }
@@ -204,6 +213,7 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
 - (nullable NSArray<MFQuickReplySpringBoardRecord *> *)applyValues:
     (NSArray<NSDictionary<NSString *, id> *> *)values
     replacingAll:(BOOL)replacingAll
+    preservingOpaqueHandles:(NSSet<NSString *> *)preservingOpaqueHandles
     error:(NSError * _Nullable * _Nullable)error;
 @end
 
@@ -273,7 +283,7 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
     NSArray *entries = root[@"entries"];
     if (root.count != 3 ||
         !MFQuickReplySpringBoardReadInteger(root[@"schema"], &schema) ||
-        schema != MFQuickReplySpringBoardSchemaVersion ||
+        (schema != 2 && schema != MFQuickReplySpringBoardSchemaVersion) ||
         !MFQuickReplySpringBoardReadInteger(
             root[@"nextCreatedOrder"],
             &nextCreatedOrder
@@ -291,10 +301,14 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
             return;
         }
         NSDictionary *entry = object;
-        if (entry.count != 6 || entry[@"opaqueHandle"] == nil ||
+        BOOL currentSchema = schema == MFQuickReplySpringBoardSchemaVersion;
+        if (entry.count != (currentSchema ? 7 : 6) ||
+            entry[@"opaqueHandle"] == nil ||
             entry[@"internalUsername"] == nil || entry[@"nickname"] == nil ||
             entry[@"avatarData"] == nil || entry[@"activationCount"] == nil ||
-            entry[@"createdOrder"] == nil) {
+            entry[@"createdOrder"] == nil ||
+            (currentSchema &&
+                !MFQuickReplySpringBoardIsBoolean(entry[@"hasUnread"]))) {
             return;
         }
         uint64_t activationCount = 0;
@@ -316,7 +330,9 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
                 nickname:entry[@"nickname"]
                 avatarData:entry[@"avatarData"]
                 activationCount:activationCount
-                createdOrder:createdOrder];
+                createdOrder:createdOrder
+                hasUnread:currentSchema ?
+                    [entry[@"hasUnread"] boolValue] : NO];
         if (record == nil || loaded[record.internalUsername] != nil ||
             [handles containsObject:record.opaqueHandle]) {
             return;
@@ -440,7 +456,8 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
             @"nickname": record.nickname,
             @"avatarData": record.avatarData,
             @"activationCount": @(record.activationCount),
-            @"createdOrder": @(record.createdOrder)
+            @"createdOrder": @(record.createdOrder),
+            @"hasUnread": @(record.hasUnread)
         }];
     }
     NSDictionary *root = @{
@@ -507,22 +524,41 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
 - (nullable NSArray<MFQuickReplySpringBoardRecord *> *)upsertValues:
     (NSArray<NSDictionary<NSString *, id> *> *)values
     error:(NSError **)error {
-    return [self applyValues:values replacingAll:NO error:error];
+    return [self applyValues:values
+                replacingAll:NO
+     preservingOpaqueHandles:[NSSet set]
+                       error:error];
 }
 
 - (nullable NSArray<MFQuickReplySpringBoardRecord *> *)replaceValues:
     (NSArray<NSDictionary<NSString *, id> *> *)values
     error:(NSError **)error {
-    return [self applyValues:values replacingAll:YES error:error];
+    return [self replaceValues:values
+       preservingOpaqueHandles:[NSSet set]
+                         error:error];
+}
+
+- (nullable NSArray<MFQuickReplySpringBoardRecord *> *)replaceValues:
+    (NSArray<NSDictionary<NSString *, id> *> *)values
+    preservingOpaqueHandles:(NSSet<NSString *> *)preservingOpaqueHandles
+    error:(NSError **)error {
+    return [self applyValues:values
+                replacingAll:YES
+     preservingOpaqueHandles:preservingOpaqueHandles
+                       error:error];
 }
 
 - (nullable NSArray<MFQuickReplySpringBoardRecord *> *)applyValues:
     (NSArray<NSDictionary<NSString *, id> *> *)values
     replacingAll:(BOOL)replacingAll
+    preservingOpaqueHandles:(NSSet<NSString *> *)preservingOpaqueHandles
     error:(NSError **)error {
     if (![values isKindOfClass:NSArray.class] ||
         values.count == 0 ||
-        values.count > MFQuickReplySpringBoardMaximumRecordCount) {
+        values.count > MFQuickReplySpringBoardMaximumRecordCount ||
+        ![preservingOpaqueHandles isKindOfClass:NSSet.class] ||
+        preservingOpaqueHandles.count >
+            MFQuickReplySpringBoardMaximumRecordCount) {
         if (error != NULL) {
             *error = MFQuickReplySpringBoardError(
                 MFQuickReplySpringBoardStoreErrorInvalidArgument,
@@ -530,6 +566,18 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
             );
         }
         return nil;
+    }
+
+    for (id handle in preservingOpaqueHandles) {
+        if (!MFQuickReplySpringBoardUUID(handle)) {
+            if (error != NULL) {
+                *error = MFQuickReplySpringBoardError(
+                    MFQuickReplySpringBoardStoreErrorInvalidArgument,
+                    @"SpringBoard preserved handle set is invalid."
+                );
+            }
+            return nil;
+        }
     }
 
     NSMutableSet<NSString *> *incomingUsernames = [NSMutableSet set];
@@ -547,7 +595,9 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
         uint64_t ignoredActivationCount = 0;
         NSString *username = value[@"internalUsername"];
         NSData *avatar = value[@"avatarData"];
-        if (value.count != 4 ||
+        BOOL carriesUnreadState = value[@"hasUnread"] != nil ||
+            value[@"unreadStateKnown"] != nil;
+        if (value.count != (carriesUnreadState ? 6 : 4) ||
             !MFQuickReplySpringBoardInternalUsername(username) ||
             !MFQuickReplySpringBoardNickname(value[@"nickname"]) ||
             ![avatar isKindOfClass:NSData.class] || avatar.length == 0 ||
@@ -555,7 +605,12 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
             !MFQuickReplySpringBoardReadInteger(
                 value[@"activationCount"],
                 &ignoredActivationCount
-            ) || [incomingUsernames containsObject:username]) {
+            ) ||
+            (carriesUnreadState &&
+                (!MFQuickReplySpringBoardIsBoolean(value[@"hasUnread"]) ||
+                 !MFQuickReplySpringBoardIsBoolean(
+                    value[@"unreadStateKnown"]))) ||
+            [incomingUsernames containsObject:username]) {
             if (error != NULL) {
                 *error = MFQuickReplySpringBoardError(
                     MFQuickReplySpringBoardStoreErrorInvalidArgument,
@@ -568,9 +623,19 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
     }
 
     @synchronized (self) {
-        NSMutableDictionary *candidate = replacingAll ?
-            [NSMutableDictionary dictionary] :
-            [self.recordsByUsername mutableCopy];
+        NSMutableDictionary *candidate = nil;
+        if (!replacingAll) {
+            candidate = [self.recordsByUsername mutableCopy];
+        } else {
+            candidate = [NSMutableDictionary dictionary];
+            for (MFQuickReplySpringBoardRecord *record in
+                    self.recordsByUsername.allValues) {
+                if ([preservingOpaqueHandles
+                        containsObject:record.opaqueHandle]) {
+                    candidate[record.internalUsername] = record;
+                }
+            }
+        }
         uint64_t nextCreatedOrder = self.nextCreatedOrder;
         NSMutableArray<NSString *> *requestedOrder =
             [NSMutableArray arrayWithCapacity:values.count];
@@ -586,6 +651,12 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
                 value[@"activationCount"],
                 &activationCount
             );
+            BOOL carriesUnreadState = value[@"hasUnread"] != nil &&
+                value[@"unreadStateKnown"] != nil;
+            BOOL unreadStateKnown = carriesUnreadState &&
+                [value[@"unreadStateKnown"] boolValue];
+            BOOL hasUnread = unreadStateKnown ?
+                [value[@"hasUnread"] boolValue] : existing.hasUnread;
             MFQuickReplySpringBoardRecord *record =
                 [[MFQuickReplySpringBoardRecord alloc]
                     initWithOpaqueHandle:handle
@@ -594,7 +665,8 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
                     avatarData:value[@"avatarData"]
                     activationCount:MAX(existing.activationCount,
                                         activationCount)
-                    createdOrder:createdOrder];
+                    createdOrder:createdOrder
+                    hasUnread:hasUnread];
             if (record == nil) {
                 if (error != NULL) {
                     *error = MFQuickReplySpringBoardError(
@@ -607,7 +679,18 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
             candidate[internalUsername] = record;
             [requestedOrder addObject:internalUsername];
         }
-        if (candidate.count > MFQuickReplySpringBoardMaximumRecordCount) {
+        if (replacingAll && candidate.count >
+                MFQuickReplySpringBoardMaximumRecordCount) {
+            if (error != NULL) {
+                *error = MFQuickReplySpringBoardError(
+                    MFQuickReplySpringBoardStoreErrorInvalidArgument,
+                    @"Preserved records exceed the complete inventory bound."
+                );
+            }
+            return nil;
+        }
+        if (!replacingAll && candidate.count >
+                MFQuickReplySpringBoardMaximumRecordCount) {
             NSArray *evictionOrder = [candidate.allValues
                 sortedArrayUsingComparator:^NSComparisonResult(
                     MFQuickReplySpringBoardRecord *left,
@@ -652,6 +735,209 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
             }
         }
         return [accepted copy];
+    }
+}
+
+- (BOOL)mergeActivationCountsByOpaqueHandle:
+    (NSDictionary<NSString *, NSNumber *> *)activationCounts
+    error:(NSError **)error {
+    if (![activationCounts isKindOfClass:NSDictionary.class] ||
+        activationCounts.count > MFQuickReplySpringBoardMaximumRecordCount) {
+        if (error != NULL) {
+            *error = MFQuickReplySpringBoardError(
+                MFQuickReplySpringBoardStoreErrorInvalidArgument,
+                @"SpringBoard activity counter batch is invalid."
+            );
+        }
+        return NO;
+    }
+    for (id handle in activationCounts) {
+        uint64_t ignoredCount = 0;
+        if (!MFQuickReplySpringBoardUUID(handle) ||
+            !MFQuickReplySpringBoardReadInteger(
+                activationCounts[handle],
+                &ignoredCount
+            )) {
+            if (error != NULL) {
+                *error = MFQuickReplySpringBoardError(
+                    MFQuickReplySpringBoardStoreErrorInvalidArgument,
+                    @"SpringBoard activity counter value is invalid."
+                );
+            }
+            return NO;
+        }
+    }
+
+    @synchronized (self) {
+        NSMutableDictionary<NSString *, MFQuickReplySpringBoardRecord *>
+            *recordsByHandle = [NSMutableDictionary dictionaryWithCapacity:
+                self.recordsByUsername.count];
+        for (MFQuickReplySpringBoardRecord *record in
+                self.recordsByUsername.allValues) {
+            recordsByHandle[record.opaqueHandle] = record;
+        }
+        for (NSString *handle in activationCounts) {
+            if (recordsByHandle[handle] == nil) {
+                if (error != NULL) {
+                    *error = MFQuickReplySpringBoardError(
+                        MFQuickReplySpringBoardStoreErrorInvalidArgument,
+                        @"SpringBoard activity counter handle is unknown."
+                    );
+                }
+                return NO;
+            }
+        }
+
+        NSMutableDictionary *candidate = [self.recordsByUsername mutableCopy];
+        BOOL changed = NO;
+        for (NSString *handle in activationCounts) {
+            MFQuickReplySpringBoardRecord *existing = recordsByHandle[handle];
+            uint64_t incomingCount = 0;
+            MFQuickReplySpringBoardReadInteger(
+                activationCounts[handle],
+                &incomingCount
+            );
+            if (incomingCount <= existing.activationCount) {
+                continue;
+            }
+            MFQuickReplySpringBoardRecord *updated =
+                [[MFQuickReplySpringBoardRecord alloc]
+                    initWithOpaqueHandle:existing.opaqueHandle
+                    internalUsername:existing.internalUsername
+                    nickname:existing.nickname
+                    avatarData:existing.avatarData
+                    activationCount:incomingCount
+                    createdOrder:existing.createdOrder
+                    hasUnread:existing.hasUnread];
+            if (updated == nil) {
+                if (error != NULL) {
+                    *error = MFQuickReplySpringBoardError(
+                        MFQuickReplySpringBoardStoreErrorInvalidArgument,
+                        @"SpringBoard activity record construction failed."
+                    );
+                }
+                return NO;
+            }
+            candidate[updated.internalUsername] = updated;
+            changed = YES;
+        }
+        if (!changed) {
+            return YES;
+        }
+        if (![self writeRecords:candidate
+                nextCreatedOrder:self.nextCreatedOrder
+                error:error]) {
+            return NO;
+        }
+        self.recordsByUsername = candidate;
+        return YES;
+    }
+}
+
+- (BOOL)setUnreadState:(BOOL)hasUnread
+       forOpaqueHandle:(NSString *)opaqueHandle
+                 error:(NSError **)error {
+    if (!MFQuickReplySpringBoardUUID(opaqueHandle)) {
+        if (error != NULL) {
+            *error = MFQuickReplySpringBoardError(
+                MFQuickReplySpringBoardStoreErrorInvalidArgument,
+                @"SpringBoard unread handle is invalid."
+            );
+        }
+        return NO;
+    }
+    return [self setUnreadStatesByOpaqueHandle:@{
+        opaqueHandle: @(hasUnread)
+    } error:error];
+}
+
+- (BOOL)setUnreadStatesByOpaqueHandle:
+        (NSDictionary<NSString *, NSNumber *> *)unreadStates
+                                      error:(NSError **)error {
+    if (![unreadStates isKindOfClass:NSDictionary.class] ||
+        unreadStates.count == 0 ||
+        unreadStates.count > MFQuickReplySpringBoardMaximumRecordCount) {
+        if (error != NULL) {
+            *error = MFQuickReplySpringBoardError(
+                MFQuickReplySpringBoardStoreErrorInvalidArgument,
+                @"SpringBoard unread batch is invalid."
+            );
+        }
+        return NO;
+    }
+    for (id handle in unreadStates) {
+        id unreadValue = unreadStates[handle];
+        if (!MFQuickReplySpringBoardUUID(handle) ||
+            !MFQuickReplySpringBoardIsBoolean(unreadValue)) {
+            if (error != NULL) {
+                *error = MFQuickReplySpringBoardError(
+                    MFQuickReplySpringBoardStoreErrorInvalidArgument,
+                    @"SpringBoard unread batch entry is invalid."
+                );
+            }
+            return NO;
+        }
+    }
+    @synchronized (self) {
+        NSMutableDictionary<NSString *, MFQuickReplySpringBoardRecord *>
+            *recordsByHandle = [NSMutableDictionary dictionaryWithCapacity:
+                self.recordsByUsername.count];
+        for (MFQuickReplySpringBoardRecord *record in
+                self.recordsByUsername.allValues) {
+            recordsByHandle[record.opaqueHandle] = record;
+        }
+        for (NSString *handle in unreadStates) {
+            if (recordsByHandle[handle] == nil) {
+                if (error != NULL) {
+                    *error = MFQuickReplySpringBoardError(
+                        MFQuickReplySpringBoardStoreErrorInvalidArgument,
+                        @"SpringBoard unread batch handle is unknown."
+                    );
+                }
+                return NO;
+            }
+        }
+
+        NSMutableDictionary *candidate = [self.recordsByUsername mutableCopy];
+        BOOL changed = NO;
+        for (NSString *handle in unreadStates) {
+            MFQuickReplySpringBoardRecord *existing =
+                recordsByHandle[handle];
+            BOOL hasUnread = [unreadStates[handle] boolValue];
+            if (existing.hasUnread == hasUnread) {
+                continue;
+            }
+            MFQuickReplySpringBoardRecord *updated =
+                [[MFQuickReplySpringBoardRecord alloc]
+                    initWithOpaqueHandle:existing.opaqueHandle
+                    internalUsername:existing.internalUsername
+                    nickname:existing.nickname
+                    avatarData:existing.avatarData
+                    activationCount:existing.activationCount
+                    createdOrder:existing.createdOrder
+                    hasUnread:hasUnread];
+            if (updated == nil) {
+                if (error != NULL) {
+                    *error = MFQuickReplySpringBoardError(
+                        MFQuickReplySpringBoardStoreErrorInvalidArgument,
+                        @"SpringBoard unread record construction failed."
+                    );
+                }
+                return NO;
+            }
+            candidate[updated.internalUsername] = updated;
+            changed = YES;
+        }
+        if (!changed) {
+            return YES;
+        }
+        if (![self writeRecords:candidate
+                nextCreatedOrder:self.nextCreatedOrder
+                error:error]) {
+            return NO;
+        }
+        self.recordsByUsername = candidate;
+        return YES;
     }
 }
 

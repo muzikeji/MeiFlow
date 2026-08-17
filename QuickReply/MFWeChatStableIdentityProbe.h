@@ -36,9 +36,10 @@ typedef NS_ENUM(NSUInteger, MFWeChatStableIdentityProbeReason) {
 
 // Value-only result. The host identifier never leaves the probe call; only its
 // device-local-keyed HMAC is exposed. The HMAC may be used by the WeChat
-// adapter as an opaque session handle and persistence key after this exact
-// version/ABI contract succeeds. It is never a display value, message field,
-// native pointer, or general-purpose caller identity.
+// adapter to merge replacement CContact instances after this exact version/ABI
+// contract succeeds. It is not the SpringBoard opaque handle or schema-v2
+// persistence identity, and is never a display value, message field, native
+// pointer, or general-purpose caller identity.
 @interface MFWeChatStableIdentityProbeResult : NSObject
 
 @property (nonatomic, assign, readonly) BOOL contractMatched;

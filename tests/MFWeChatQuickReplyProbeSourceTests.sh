@@ -168,11 +168,23 @@ for forbidden in \
     sendMessage \
     SendMessage \
     SendMsg \
-    AddMsg \
-    addMsg
+    addMessage
 do
     excludes "$MF_PROBE_SOURCE" "$forbidden" \
         "observer-only probe contains a navigation/message mutation API: $forbidden"
+done
+
+for selector in \
+    'p_notifyNewMsg:withNotifyFlag:' \
+    'OnAddMsgListForSession:NotifyUsrName:' \
+    'ChangeSessionUnReadCount:to:' \
+    'OnUnReadCountChange:' \
+    'AddOrModifySession:targetContactUserName:withNotifyFlag:immediateRefresh:' \
+    'onSessionChanged:' \
+    'onNewMsgArriving:NotifyFlag:'
+do
+    contains "$MF_PROBE_SOURCE" "$selector" \
+        "foreground unread event candidate must be inventoried: $selector"
 done
 
 # The probe must not read a database, object ivars/KVC, or message-body getters.

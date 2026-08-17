@@ -158,8 +158,8 @@ static inline double MFSmallWindowLauncherWindowLevelForState(
 @property (nonatomic, copy, nullable) MFSmallWindowLaunchHandler launchHandler;
 @property (nonatomic, copy, nullable) MFSmallWindowLauncherInteractionHandler
     interactionEventHandler;
-// Experimental and preference-gated off by default until delayed ownership of
-// the native Home gesture has passed the explicit on-device regression gate.
+// Fixed portrait Fullscreen -> Mini route. Gesture ownership remains delayed
+// until the diagonal classifier commits so an ordinary Home swipe can pass.
 @property (nonatomic, copy, nullable) MFSmallWindowFullscreenShrinkHandler
     fullscreenShrinkHandler;
 

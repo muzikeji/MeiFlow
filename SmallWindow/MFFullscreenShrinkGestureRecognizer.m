@@ -520,11 +520,10 @@ static BOOL MFFullscreenShrinkVoidNoArgumentMethod(Method method) {
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot {
     return @{
         @"recognizerClass": NSStringFromClass(self.class),
-        @"runtimeDefaultEnabled": @NO,
-        @"requiresExplicitDiagnosticPreference": @YES,
-        @"productionContractComplete": @NO,
-        @"remainingGate":
-            @"device-proof-that-delayed-began-can-take-home-ownership",
+        @"featureMode": @"fixed",
+        @"runtimeEnabled": @YES,
+        @"ownershipModel":
+            @"delayed-intent-before-system-gesture-assertion",
         @"latchedBundleIdentifier":
             self.latchedBundleIdentifier ?: @"",
         @"targetSide": @(self.targetSide),

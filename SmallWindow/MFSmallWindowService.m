@@ -1,11 +1,17 @@
 #import "MFSmallWindowService.h"
 #import "../MFVersion.h"
+#import "../Barrage/MFBridgeTransport.h"
+#import "../QuickReply/MFQuickReplySpringBoardStore.h"
+#import "../QuickReply/MFQuickReplyTransport.h"
 
 #import <UIKit/UIKit.h>
+#import <objc/message.h>
+#import <objc/runtime.h>
 #include <math.h>
 #include <notify.h>
 
 #import "MFFlymeWindowShellPresenter.h"
+#import "MFKeyboardCarrierController.h"
 #import "MFLaunchRepresentationProvider.h"
 #import "MFSceneSessionProviderIOS17.h"
 #import "MFScenePresenterOwnerObserver.h"
@@ -39,9 +45,50 @@ static NSString * const MFSmallWindowProductionReportHistoryPath =
     @"/var/mobile/Library/Preferences/com.xcode.meiflow.production-history.plist";
 static NSUInteger const MFSmallWindowMaximumOwnerResolutionRetries = 5;
 static NSTimeInterval const MFSmallWindowOwnerResolutionRetryInterval = 0.04;
+static NSString * const MFSmallWindowWeChatBundleIdentifier = @"com.tencent.xin";
+static NSTimeInterval const
+    MFSmallWindowNotificationConversationActivationRetryInterval = 0.25;
+static NSUInteger const
+    MFSmallWindowNotificationConversationActivationMaximumAttempts = 48;
+static NSTimeInterval const
+    MFSmallWindowNotificationConversationActivationTimeToLive = 4.0;
 static CGFloat const MFSmallWindowStartupFrameAlignmentTolerance = 1.0;
 static int MFSmallWindowLockStateNotifyToken = -1;
 static uint32_t MFSmallWindowLockStateRegistrationStatus = UINT32_MAX;
+
+static id MFSmallWindowInstalledApplicationForBundleIdentifier(
+    NSString *bundleIdentifier
+) {
+    Class controllerClass = NSClassFromString(@"SBApplicationController");
+    Method sharedMethod = class_getClassMethod(
+        controllerClass, NSSelectorFromString(@"sharedInstance"));
+    Method lookupMethod = class_getInstanceMethod(
+        controllerClass,
+        NSSelectorFromString(@"applicationWithBundleIdentifier:"));
+    const char *sharedTypes = sharedMethod == NULL ? NULL :
+        method_getTypeEncoding(sharedMethod);
+    const char *lookupTypes = lookupMethod == NULL ? NULL :
+        method_getTypeEncoding(lookupMethod);
+    if (sharedTypes == NULL || lookupTypes == NULL ||
+        sharedTypes[0] != '@' || lookupTypes[0] != '@' ||
+        method_getNumberOfArguments(sharedMethod) != 2 ||
+        method_getNumberOfArguments(lookupMethod) != 3) {
+        return nil;
+    }
+    @try {
+        id (*sendObject)(id, SEL) = (void *)objc_msgSend;
+        id controller = sendObject(
+            controllerClass, NSSelectorFromString(@"sharedInstance"));
+        id (*sendObjectArgument)(id, SEL, id) = (void *)objc_msgSend;
+        return sendObjectArgument(
+            controller,
+            NSSelectorFromString(@"applicationWithBundleIdentifier:"),
+            bundleIdentifier
+        );
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
 
 static NSString *MFSmallWindowGeometryPreferenceKey(
     NSString *bundleIdentifier,
@@ -582,6 +629,9 @@ static NSDictionary<NSString *, id> *MFSmallWindowSessionDiagnostics(
 @property (nonatomic, copy, nullable) NSString *routerTransitionBundleIdentifier;
 @property (nonatomic, assign) NSUInteger routerTransitionGeneration;
 @property (nonatomic, assign) BOOL routerTransitionRequiresGeneration;
+@property (nonatomic, assign) unsigned long long
+    keyboardExternalizationGeneration;
+@property (nonatomic, copy) NSString *keyboardExternalizationFingerprint;
 @property (nonatomic, copy, nullable) NSString
     *pendingInteractiveReplacementBundleIdentifier;
 @property (nonatomic, copy, nullable) NSString *fullscreenTargetBundleIdentifier;
@@ -623,6 +673,17 @@ static NSDictionary<NSString *, id> *MFSmallWindowSessionDiagnostics(
                          fromSource:(MFSmallWindowRequestSource)source;
 - (void)routeOpenBundleIdentifier:(NSString *)bundleIdentifier
                         fromSource:(MFSmallWindowRequestSource)source;
+- (void)routeOpenBundleIdentifier:(NSString *)bundleIdentifier
+                        fromSource:(MFSmallWindowRequestSource)source
+            conversationIdentifier:(nullable NSString *)conversationIdentifier;
+- (void)stageNotificationConversationIdentifier:
+    (nullable NSString *)conversationIdentifier
+                                         forWorker:(MFSmallWindowService *)worker;
+- (void)attemptNotificationConversationActivationForWorker:
+    (MFSmallWindowService *)worker
+                                           opaqueHandle:(NSString *)opaqueHandle
+                                              generation:(NSUInteger)generation
+                                                 attempt:(NSUInteger)attempt;
 - (void)routeLauncherSelectionBundleIdentifier:(NSString *)bundleIdentifier
                                       fromSource:(MFSmallWindowRequestSource)source
                                   miniAnchorSide:(MFSmallWindowMiniAnchorSide)side
@@ -750,6 +811,7 @@ static NSDictionary<NSString *, id> *MFSmallWindowSessionDiagnostics(
 - (void)persistActiveReportTerminal:(BOOL)terminal;
 - (void)requestRootActiveSessionIndexPersist;
 - (void)persistRootActiveSessionIndex;
+- (void)reconcileKeyboardExternalizationStateForReason:(NSString *)reason;
 - (NSDictionary<NSString *, id> *)rootActiveSessionIndexSnapshot;
 - (NSDictionary<NSString *, id> *)compactActiveSessionEntryForRecord:
     (MFSmallWindowSessionRecord *)record;
@@ -829,6 +891,8 @@ static void MFSmallWindowServicePreferencesCallback(
         MFSmallWindowService *service = [MFSmallWindowService sharedService];
         MFSmallWindowSynchronizePreferences();
         [service.launcherController reloadPreferences];
+        [service reconcileKeyboardExternalizationStateForReason:
+            @"preference-changed"];
         if (!MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)) {
             [service closeActiveWindowWithReason:@"preference-disabled"];
         }
@@ -2004,6 +2068,9 @@ static void MFSmallWindowServiceLockStateCallback(
         @"scenePresenterOwnerObserver":
             [[MFScenePresenterOwnerObserver sharedObserver]
                 diagnosticSnapshot],
+        @"keyboardCarrier":
+            [[MFKeyboardCarrierController sharedController]
+                diagnosticSnapshot],
         @"globalLauncher":
             [self.launcherController diagnosticSnapshot],
         @"entryLimit": @8,
@@ -2018,11 +2085,79 @@ static void MFSmallWindowServiceLockStateCallback(
     };
 }
 
+- (void)reconcileKeyboardExternalizationStateForReason:(NSString *)reason {
+    if (!self.routerMode || ![NSThread isMainThread]) {
+        return;
+    }
+    MFSmallWindowSessionRecord *record = self.sessionRegistry.interactiveRecord;
+    MFSmallWindowService *worker =
+        self.workersByBundle[record.bundleIdentifier ?: @""];
+    MFSmallWindowSessionContext *context = worker.context;
+    MFSmallWindowCoordinator *coordinator = context.coordinator;
+    MFFlymeWindowShellPresenter *presenter = context.presenter;
+    id<MFHostedSceneSession> session = coordinator.activeSession;
+    NSString *sceneIdentifier =
+        [session respondsToSelector:@selector(sceneIdentifierValue)]
+            ? session.sceneIdentifierValue : @"";
+    BOOL stableFloatingOwner = context != nil &&
+        MFSmallWindowSurfaceLeaseIsValid([context surfaceLeasePointer]) &&
+        context.surfaceLease.owner ==
+            MFSmallWindowSurfaceOwnerMeiFlowFloating &&
+        context.surfaceLease.transferPhase ==
+            MFSmallWindowSurfaceTransferPhaseIdle;
+    BOOL externalizationEnabled = MFSmallWindowPreferenceBool(
+        @"KeyboardExternalizationEnabled", NO);
+    BOOL active = externalizationEnabled &&
+        !self.routerTransitionInFlight && record != nil &&
+        worker != nil && context != nil && coordinator != nil &&
+        presenter != nil && session != nil &&
+        record.presentation ==
+            MFSmallWindowSessionPresentationLightweight &&
+        !record.isTransitionInFlight && !context.isTransitionInFlight &&
+        record.sessionContext == context && record.coordinator == coordinator &&
+        record.presenter == presenter &&
+        coordinator.state == MFSmallWindowStateLightweight &&
+        presenter.presentationMode ==
+            MFFlymeWindowPresentationModeLightweight &&
+        coordinator.activeSession == session &&
+        session.phase == MFHostedSceneSessionPhaseReady &&
+        sceneIdentifier.length > 0 && stableFloatingOwner;
+    NSString *bundleIdentifier = active ? record.bundleIdentifier : @"";
+    if (!active) {
+        sceneIdentifier = @"";
+    }
+    NSString *fingerprint = [NSString stringWithFormat:@"%d|%@|%@",
+        active,
+        bundleIdentifier ?: @"",
+        sceneIdentifier ?: @""];
+    if ([self.keyboardExternalizationFingerprint isEqualToString:fingerprint]) {
+        return;
+    }
+    self.keyboardExternalizationFingerprint = fingerprint;
+    self.keyboardExternalizationGeneration += 1;
+    [MFBridgeTransport publishKeyboardExternalizationStateDictionary:@{
+        @"bundleIdentifier": bundleIdentifier ?: @"",
+        @"sceneIdentifier": sceneIdentifier ?: @"",
+        @"active": @(active),
+        @"generation": @(self.keyboardExternalizationGeneration),
+        @"publishedAt": [NSDate date]
+    }];
+    NSLog(@"[MeiFlow] small-window keyboard-externalization stage=reconciled enabled=%d active=%d bundle=%@ scene=%@ generation=%llu reason=%@",
+          externalizationEnabled,
+          active,
+          bundleIdentifier ?: @"",
+          sceneIdentifier ?: @"",
+          self.keyboardExternalizationGeneration,
+          reason ?: @"");
+}
+
 - (void)persistRootActiveSessionIndex {
     if (!self.routerMode) {
         [self.router persistRootActiveSessionIndex];
         return;
     }
+    [self reconcileKeyboardExternalizationStateForReason:
+        @"active-session-index-persist"];
     NSDictionary<NSString *, id> *snapshot =
         [self rootActiveSessionIndexSnapshot];
     if (snapshot.count > 0) {
@@ -2297,6 +2432,9 @@ static void MFSmallWindowServiceLockStateCallback(
     NSDictionary<NSString *, id> *authorityDetails = nil;
     BOOL authorityActive = MFSystemAppSwitcherIsActive(
         &authorityResolved, &authorityDetails);
+    [[MFKeyboardCarrierController sharedController]
+        setSystemSwitcherVisuallyOccluded:occluded
+                                    reason:reason ?: @""];
     [self.launcherController setSystemSwitcherVisuallyOccluded:occluded
                                                         reason:reason ?: @""];
     NSUInteger presenterCount = 0;
@@ -3132,6 +3270,64 @@ static void MFSmallWindowServiceLockStateCallback(
     }
 }
 
+- (BOOL)openNotificationBundleIdentifierIfAdmissible:
+        (NSString *)bundleIdentifier {
+    return [self openNotificationBundleIdentifierIfAdmissible:bundleIdentifier
+                                       conversationIdentifier:nil];
+}
+
+- (BOOL)openNotificationBundleIdentifierIfAdmissible:
+        (NSString *)bundleIdentifier
+                             conversationIdentifier:
+        (NSString *)conversationIdentifier {
+    if (![NSThread isMainThread]) {
+        return NO;
+    }
+    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    NSString *normalized = [bundleIdentifier
+        stringByTrimmingCharactersInSet:
+            NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (root == nil || !root.started || normalized.length == 0 ||
+        normalized.length > 255 ||
+        ![normalized isEqualToString:bundleIdentifier] ||
+        !MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES) ||
+        MFSmallWindowInstalledApplicationForBundleIdentifier(normalized) == nil) {
+        return NO;
+    }
+    BOOL WeChatConversationRequest = conversationIdentifier.length > 0 &&
+        [normalized isEqualToString:MFSmallWindowWeChatBundleIdentifier] &&
+        [[MFQuickReplySpringBoardStore sharedStore]
+            recordForOpaqueHandle:conversationIdentifier] != nil;
+    NSString *admittedConversationIdentifier = WeChatConversationRequest ?
+        conversationIdentifier : nil;
+
+    if (root.routerTransitionInFlight) {
+        // Notification transitions are never allowed to evict an older queued
+        // user request merely to report admission to SpringBoard.
+        if (root.pendingOpenRequests.count >= 8) {
+            return NO;
+        }
+        [root routeOpenBundleIdentifier:normalized
+                             fromSource:MFSmallWindowRequestSourceNotificationAction
+                 conversationIdentifier:admittedConversationIdentifier];
+        return YES;
+    }
+
+    MFSmallWindowSessionSelectionPlan *plan =
+        [root.sessionRegistry selectionPlanForBundleIdentifier:normalized
+                                                        atDate:[NSDate date]];
+    if (plan.kind == MFSmallWindowSessionSelectionRejected) {
+        NSLog(@"[MeiFlow] notification-small-window stage=preflight-rejected section=%@ reason=%@",
+              normalized,
+              plan.rejectionReason ?: @"");
+        return NO;
+    }
+    [root routeOpenBundleIdentifier:normalized
+                         fromSource:MFSmallWindowRequestSourceNotificationAction
+             conversationIdentifier:admittedConversationIdentifier];
+    return YES;
+}
+
 - (void)routeLauncherSelectionBundleIdentifier:(NSString *)bundleIdentifier
                                       fromSource:(MFSmallWindowRequestSource)source
                                   miniAnchorSide:(MFSmallWindowMiniAnchorSide)side
@@ -3662,8 +3858,215 @@ static void MFSmallWindowServiceLockStateCallback(
     return NO;
 }
 
+- (void)stageNotificationConversationIdentifier:
+        (NSString *)conversationIdentifier
+                                         forWorker:
+        (MFSmallWindowService *)worker {
+    if (!self.routerMode || worker == nil ||
+        conversationIdentifier.length == 0 ||
+        ![worker.context.bundleIdentifier isEqualToString:
+            MFSmallWindowWeChatBundleIdentifier] ||
+        [[MFQuickReplySpringBoardStore sharedStore]
+            recordForOpaqueHandle:conversationIdentifier] == nil) {
+        return;
+    }
+    MFSmallWindowSessionContext *context = worker.context;
+    context.pendingNotificationConversationIdentifier = conversationIdentifier;
+    context.notificationConversationActivationGeneration += 1;
+    NSUInteger generation =
+        context.notificationConversationActivationGeneration;
+    MFSmallWindowCoordinator *coordinator = context.coordinator;
+    NSError *contractError = nil;
+    BOOL stableLightweight = coordinator != nil &&
+        coordinator.state == MFSmallWindowStateLightweight &&
+        !context.isTransitionInFlight &&
+        [self validateFloatingContractForWorker:worker
+            expectedPresentation:MFSmallWindowSessionPresentationLightweight
+                 requireSettled:YES
+                     diagnostics:NULL
+                            error:&contractError];
+    NSLog(@"[MeiFlow] wechat-notification-conversation event=intent-staged generation=%lu stableLightweight=%d deferred=%d identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+          (unsigned long)generation,
+          stableLightweight,
+          !stableLightweight);
+    if (stableLightweight) {
+        [self attemptNotificationConversationActivationForWorker:worker
+                                                     opaqueHandle:
+                conversationIdentifier
+                                                        generation:generation
+                                                           attempt:0];
+    }
+}
+
+- (void)attemptNotificationConversationActivationForWorker:
+        (MFSmallWindowService *)worker
+                                               opaqueHandle:
+        (NSString *)opaqueHandle
+                                                  generation:
+        (NSUInteger)generation
+                                                     attempt:
+        (NSUInteger)attempt {
+    if (!NSThread.isMainThread) {
+        __weak typeof(self) weakSelf = self;
+        __weak MFSmallWindowService *weakWorker = worker;
+        NSString *handleCopy = [opaqueHandle copy];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf attemptNotificationConversationActivationForWorker:
+                    weakWorker
+                                                         opaqueHandle:handleCopy
+                                                            generation:generation
+                                                               attempt:attempt];
+        });
+        return;
+    }
+    MFSmallWindowSessionContext *context = worker.context;
+    MFSmallWindowSessionRecord *record =
+        [self.sessionRegistry recordForBundleIdentifier:
+            MFSmallWindowWeChatBundleIdentifier];
+    NSError *contractError = nil;
+    BOOL sameIntent = self.routerMode && worker != nil &&
+        self.workersByBundle[MFSmallWindowWeChatBundleIdentifier] == worker &&
+        record.sessionContext == context &&
+        context.notificationConversationActivationGeneration == generation &&
+        [context.pendingNotificationConversationIdentifier
+            isEqualToString:opaqueHandle];
+    BOOL stableLightweight = sameIntent &&
+        context.coordinator.state == MFSmallWindowStateLightweight &&
+        !context.isTransitionInFlight && !record.isTransitionInFlight &&
+        [self validateFloatingContractForWorker:worker
+            expectedPresentation:MFSmallWindowSessionPresentationLightweight
+                 requireSettled:YES
+                     diagnostics:NULL
+                            error:&contractError];
+    if (!stableLightweight) {
+        if (sameIntent) {
+            context.pendingNotificationConversationIdentifier = nil;
+        }
+        NSLog(@"[MeiFlow] wechat-notification-conversation event=activation-cancelled generation=%lu attempt=%lu sameIntent=%d stableLightweight=0 reason=owner-contract-changed identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+              (unsigned long)generation,
+              (unsigned long)attempt,
+              sameIntent);
+        return;
+    }
+
+    NSDictionary<NSString *, id> *snapshot =
+        [MFQuickReplyTransport latestSpringBoardSnapshotDictionary];
+    NSArray *items = [snapshot[@"items"] isKindOfClass:NSArray.class] ?
+        snapshot[@"items"] : @[];
+    BOOL rebindComplete = [snapshot[@"rebindComplete"] boolValue];
+    BOOL generationReady =
+        [snapshot[@"processGeneration"] isKindOfClass:NSString.class] &&
+        [snapshot[@"processGeneration"] length] == 36;
+    BOOL handlePresent = NO;
+    BOOL selected = NO;
+    for (id candidate in items) {
+        NSDictionary *item = [candidate isKindOfClass:NSDictionary.class] ?
+            candidate : nil;
+        if ([item[@"opaqueHandle"] isEqualToString:opaqueHandle]) {
+            handlePresent = YES;
+            selected = [item[@"selected"] boolValue];
+            break;
+        }
+    }
+    if (rebindComplete && generationReady && handlePresent && selected) {
+        context.pendingNotificationConversationIdentifier = nil;
+        NSLog(@"[MeiFlow] wechat-notification-conversation event=activation-completed generation=%lu attempt=%lu disposition=already-selected acknowledged=1 success=1 identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=1",
+              (unsigned long)generation,
+              (unsigned long)attempt);
+        return;
+    }
+
+    if (rebindComplete && generationReady && handlePresent) {
+        __weak typeof(self) weakSelf = self;
+        __weak MFSmallWindowService *weakWorker = worker;
+        __weak MFSmallWindowSessionContext *weakContext = context;
+        NSString *requestIdentifier = [MFQuickReplyTransport
+            enqueueActivationForOpaqueSessionHandle:opaqueHandle
+            timeToLive:
+                MFSmallWindowNotificationConversationActivationTimeToLive
+            completion:^(NSString *completedRequestIdentifier,
+                         BOOL acknowledged,
+                         BOOL success,
+                         NSString *reasonCode) {
+                __strong typeof(weakSelf) self = weakSelf;
+                MFSmallWindowService *callbackWorker = weakWorker;
+                MFSmallWindowSessionContext *callbackContext = weakContext;
+                BOOL current = self != nil && callbackWorker != nil &&
+                    callbackContext != nil &&
+                    self.workersByBundle[
+                        MFSmallWindowWeChatBundleIdentifier] == callbackWorker &&
+                    callbackContext.notificationConversationActivationGeneration ==
+                        generation &&
+                    [callbackContext.pendingNotificationConversationIdentifier
+                        isEqualToString:opaqueHandle];
+                if (current) {
+                    callbackContext.pendingNotificationConversationIdentifier = nil;
+                }
+                NSLog(@"[MeiFlow] wechat-notification-conversation event=activation-completed generation=%lu requestPresent=%d current=%d acknowledged=%d success=%d reason=%@ identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=%d",
+                      (unsigned long)generation,
+                      completedRequestIdentifier.length > 0,
+                      current,
+                      acknowledged,
+                      success,
+                      reasonCode ?: @"",
+                      current && acknowledged && success);
+            }];
+        if (requestIdentifier.length > 0) {
+            NSLog(@"[MeiFlow] wechat-notification-conversation event=activation-enqueued generation=%lu attempt=%lu rebindComplete=1 generationReady=1 handlePresent=1 selected=0 identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+                  (unsigned long)generation,
+                  (unsigned long)attempt);
+            return;
+        }
+    }
+
+    if (attempt >=
+            MFSmallWindowNotificationConversationActivationMaximumAttempts) {
+        context.pendingNotificationConversationIdentifier = nil;
+        NSLog(@"[MeiFlow] wechat-notification-conversation event=activation-timeout generation=%lu attempts=%lu rebindComplete=%d generationReady=%d handlePresent=%d selected=%d identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+              (unsigned long)generation,
+              (unsigned long)(attempt + 1),
+              rebindComplete,
+              generationReady,
+              handlePresent,
+              selected);
+        return;
+    }
+    if (attempt == 0) {
+        NSLog(@"[MeiFlow] wechat-notification-conversation event=activation-waiting generation=%lu rebindComplete=%d generationReady=%d handlePresent=%d selected=%d maxWaitMs=%ld identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+              (unsigned long)generation,
+              rebindComplete,
+              generationReady,
+              handlePresent,
+              selected,
+              (long)llround(
+                MFSmallWindowNotificationConversationActivationRetryInterval *
+                MFSmallWindowNotificationConversationActivationMaximumAttempts *
+                1000.0));
+    }
+    __weak typeof(self) weakSelf = self;
+    __weak MFSmallWindowService *weakWorker = worker;
+    NSString *handleCopy = [opaqueHandle copy];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(
+            MFSmallWindowNotificationConversationActivationRetryInterval *
+            NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [weakSelf attemptNotificationConversationActivationForWorker:weakWorker
+                                                         opaqueHandle:handleCopy
+                                                            generation:generation
+                                                               attempt:attempt + 1];
+    });
+}
+
 - (void)routeOpenBundleIdentifier:(NSString *)bundleIdentifier
                         fromSource:(MFSmallWindowRequestSource)source {
+    [self routeOpenBundleIdentifier:bundleIdentifier
+                         fromSource:source
+             conversationIdentifier:nil];
+}
+
+- (void)routeOpenBundleIdentifier:(NSString *)bundleIdentifier
+                        fromSource:(MFSmallWindowRequestSource)source
+            conversationIdentifier:(NSString *)conversationIdentifier {
     if (bundleIdentifier.length == 0) {
         return;
     }
@@ -3673,7 +4076,8 @@ static void MFSmallWindowServiceLockStateCallback(
         }
         [self.pendingOpenRequests addObject:@{
             @"bundleIdentifier": bundleIdentifier,
-            @"source": @(source)
+            @"source": @(source),
+            @"conversationIdentifier": conversationIdentifier ?: @""
         }];
         NSLog(@"[MeiFlow] small-window router stage=request-queued bundle=%@ active=%@",
               bundleIdentifier, self.routerTransitionBundleIdentifier ?: @"");
@@ -3708,6 +4112,8 @@ static void MFSmallWindowServiceLockStateCallback(
     self.routerTransitionBundleIdentifier = bundleIdentifier;
     self.routerTransitionGeneration += 1;
     self.routerTransitionRequiresGeneration = NO;
+    [self reconcileKeyboardExternalizationStateForReason:
+        @"router-open-transition-started"];
     [self.launcherController setInputSuppressedForTransition:YES];
 
     if (plan.interactiveRecordToReplace != nil) {
@@ -3723,7 +4129,8 @@ static void MFSmallWindowServiceLockStateCallback(
             plan.interactiveRecordToReplace.bundleIdentifier;
         [self.pendingOpenRequests insertObject:@{
             @"bundleIdentifier": bundleIdentifier,
-            @"source": @(source)
+            @"source": @(source),
+            @"conversationIdentifier": conversationIdentifier ?: @""
         } atIndex:0];
         victim.context.transitionInFlight = YES;
         plan.interactiveRecordToReplace.transitionInFlight = YES;
@@ -3743,6 +4150,10 @@ static void MFSmallWindowServiceLockStateCallback(
                                                      reason:@"role-exchange-failed"];
             return;
         }
+        MFSmallWindowService *targetWorker =
+            self.workersByBundle[bundleIdentifier];
+        [self stageNotificationConversationIdentifier:conversationIdentifier
+                                             forWorker:targetWorker];
         [self finishRouterTransitionForBundleIdentifier:bundleIdentifier
                                                  reason:@"roles-exchanged"];
         return;
@@ -3784,6 +4195,8 @@ static void MFSmallWindowServiceLockStateCallback(
             record.underlayBundleIdentifier = @"com.apple.springboard";
             worker.context.activeRequestWorkspaceSourceBundleIdentifier =
                 record.underlayBundleIdentifier;
+            [self stageNotificationConversationIdentifier:conversationIdentifier
+                                                 forWorker:worker];
             [worker performOpenBundleIdentifier:bundleIdentifier fromSource:source];
             if (worker.context.activeReport != nil) {
                 [worker recordReportEvent:
@@ -3963,6 +4376,8 @@ static void MFSmallWindowServiceLockStateCallback(
             @"shell": [worker.context.presenter diagnosticSnapshot]
         }
                          terminal:NO];
+        [self stageNotificationConversationIdentifier:conversationIdentifier
+                                             forWorker:worker];
         [self finishRouterTransitionForBundleIdentifier:bundleIdentifier
                                                  reason:@"focused-existing"];
         return;
@@ -4001,6 +4416,8 @@ static void MFSmallWindowServiceLockStateCallback(
         self.pendingInitialMiniBundleIdentifier = nil;
     }
     self.workersByBundle[bundleIdentifier] = worker;
+    [self stageNotificationConversationIdentifier:conversationIdentifier
+                                         forWorker:worker];
     [worker performOpenBundleIdentifier:bundleIdentifier fromSource:source];
 }
 
@@ -4158,13 +4575,18 @@ static void MFSmallWindowServiceLockStateCallback(
             request[@"bundleIdentifier"] : @"";
     MFSmallWindowRequestSource source =
         (MFSmallWindowRequestSource)[request[@"source"] unsignedIntegerValue];
+    NSString *conversationIdentifier =
+        [request[@"conversationIdentifier"] isKindOfClass:NSString.class] ?
+            request[@"conversationIdentifier"] : nil;
     if ([request[@"routeKind"] isEqualToString:@"fullscreen-shrink"]) {
         [self routeFullscreenShrinkBundleIdentifier:bundleIdentifier
                                          anchorSide:
             (MFSmallWindowMiniAnchorSide)[request[@"anchorSide"] integerValue]];
         return;
     }
-    [self routeOpenBundleIdentifier:bundleIdentifier fromSource:source];
+    [self routeOpenBundleIdentifier:bundleIdentifier
+                         fromSource:source
+             conversationIdentifier:conversationIdentifier];
 }
 
 - (BOOL)beginNextPendingRouterClose {
@@ -4185,6 +4607,8 @@ static void MFSmallWindowServiceLockStateCallback(
         self.routerTransitionRequiresGeneration = NO;
         record.transitionInFlight = YES;
         worker.context.transitionInFlight = YES;
+        [self reconcileKeyboardExternalizationStateForReason:
+            @"router-close-transition-started"];
         [self.launcherController setInputSuppressedForTransition:YES];
         [worker closeActiveWindowWithReason:request[@"reason"] ?: @"external-request"];
         return YES;
@@ -4235,6 +4659,8 @@ static void MFSmallWindowServiceLockStateCallback(
     self.routerTransitionRequiresGeneration = NO;
     record.transitionInFlight = YES;
     worker.context.transitionInFlight = YES;
+    [self reconcileKeyboardExternalizationStateForReason:
+        @"worker-close-transition-started"];
     [self.launcherController setInputSuppressedForTransition:YES];
     [worker closeActiveWindowWithReason:reason ?: @"external-request"];
 }
@@ -4806,6 +5232,8 @@ static void MFSmallWindowServiceLockStateCallback(
         self.routerTransitionGeneration += 1;
         self.routerTransitionRequiresGeneration = YES;
         ownedRouterGeneration = self.routerTransitionGeneration;
+        [self reconcileKeyboardExternalizationStateForReason:
+            @"external-presenter-transition-started"];
     }
     context.callbackGeneration += 1;
     context.surfaceLeaseGeneration += 1;
@@ -5799,6 +6227,8 @@ static void MFSmallWindowServiceLockStateCallback(
     self.fullscreenTargetBundleIdentifier = target.bundleIdentifier;
     target.transitionInFlight = YES;
     worker.context.transitionInFlight = YES;
+    [self reconcileKeyboardExternalizationStateForReason:
+        @"fullscreen-transition-started"];
     [self.launcherController setInputSuppressedForTransition:YES];
     return YES;
 }
@@ -5937,6 +6367,18 @@ static void MFSmallWindowServiceLockStateCallback(
         @"contract": stableContract ?: @{}
     }
                      terminal:NO];
+    NSString *conversationIdentifier =
+        worker.context.pendingNotificationConversationIdentifier;
+    if (committedPresentation ==
+            MFSmallWindowSessionPresentationLightweight &&
+        conversationIdentifier.length > 0) {
+        [self attemptNotificationConversationActivationForWorker:worker
+                                                     opaqueHandle:
+                conversationIdentifier
+                                                        generation:
+                worker.context.notificationConversationActivationGeneration
+                                                           attempt:0];
+    }
     worker.context.workspaceFullRetainedSession = nil;
     worker.context.pendingInitialPresentation =
         MFSmallWindowInitialPresentationLightweight;
@@ -7015,7 +7457,8 @@ static void MFSmallWindowServiceLockStateCallback(
     MFSmallWindowRequest *request = [[MFSmallWindowRequest alloc]
         initWithRequestIdentifier:NSUUID.UUID.UUIDString
                  bundleIdentifier:bundleIdentifier
-           conversationIdentifier:nil
+           conversationIdentifier:
+            self.context.pendingNotificationConversationIdentifier
                            source:source
                         createdAt:[NSDate date]];
     [coordinator openRequest:request completion:^(UIView *hostView,
@@ -7174,6 +7617,8 @@ static void MFSmallWindowServiceLockStateCallback(
             self.context.bundleIdentifier;
         self.router.routerTransitionGeneration += 1;
         self.router.routerTransitionRequiresGeneration = NO;
+        [self.router reconcileKeyboardExternalizationStateForReason:
+            @"minimize-role-exchange-started"];
         [self.router.launcherController setInputSuppressedForTransition:YES];
         NSError *exchangeError = nil;
         BOOL exchanged = [self.router
