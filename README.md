@@ -171,6 +171,9 @@ scale 缩放。左右底角仍由
 pan 改挂透明 root 后丢失蓝色 guide 版本可用的窗外命中。65 保持外层与全局几何不变，
 把短 source crop 扩展到 iOS 17.1.1 已验证的 `278.333pt@393×852` 原生高度；顶部 guide
 继续完全透明、无描边，但恢复 interactive 并直接持有 pan。QQ/微信 exact 输入路由不改。
+66 再按全局 bundle+Scene context 隔离系统键盘占位：active keyboard state 的唯一目标
+正常计算，所有其他 bundle 及同 bundle 的其他已确认 Scene 返回零 intersection；当前
+QQ/微信只是首个复现矩阵，生产逻辑没有 App 特判，也不调用 `endEditing` 或清空输入状态。
 
 64 将键盘与小窗的位置从“调用方/宿主生命周期”统一为产品级全局状态。键盘不再用 App
 上报的逻辑 intersection 改写 carrier 大小，固定采用参考 `359×231pt`、底部 `12pt`，移动/

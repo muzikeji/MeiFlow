@@ -444,6 +444,13 @@
 - **规则**：reported frame 继续负责正式键盘、贴底和 identity admission；短 source crop 必须扩展到已验证的系统原生高度，更高模式不得缩短。可视化和命中拓扑分离：guide 可以完全透明，但经真机证明需要命中时必须保持 interactive，并直接持有对应 recognizer。不得强制 `keyboardAppearance`、修改输入法 traits 或用 App bundle 特判尺寸。
 - **状态**：64 真机失败；65 恢复透明 interactive guide，并增加 `278.333pt@393×852` 最小原生 source crop，待真机。
 
+### 5.26 输入目标正确不代表非目标 Scene 不会做键盘避让
+
+- **直接证据**：QQ Lightweight + 微信 Mini 时，外置键盘输入正确进入 QQ，但微信会话同时上移；交换为微信 Lightweight + QQ Mini 不复现。代码中目标 Scene 才进入外置高度分支，但所有 `sceneMatched=NO` 都返回 `%orig`，因此保留旧第一响应者的微信仍会消费全局系统键盘 intersection。
+- **坑**：只验证字符进入哪个 App，就宣称双窗键盘隔离完整；或者用 `endEditing` 修视觉，顺带破坏 Mini 的输入状态、草稿和后续角色恢复。
+- **规则**：外置状态 active 时，任何非目标 bundle 或同 bundle 的其他已确认 Scene 都必须返回零 intersection，抑制外来键盘布局占位；这是全局 context policy，只改变 avoidance，不改变 responder。inactive、身份不完整或 Scene 无法确认时继续调用原系统实现，目标 context 仍要求 exact bundle+Scene。
+- **状态**：66 源码实现 `intersection-non-target-suppressed` 并由 source guard 禁止 `endEditing:YES`，待双向角色真机验证。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物

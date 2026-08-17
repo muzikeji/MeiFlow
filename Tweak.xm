@@ -104,6 +104,37 @@ static BOOL MFKeyboardExternalizationActiveForCurrentProcess(void) {
             NSBundle.mainBundle.bundleIdentifier];
 }
 
+static BOOL MFKeyboardExternalizationTargetsAnotherContext(
+    UIWindowScene *windowScene
+) {
+    NSDictionary<NSString *, id> *state = [MFBridgeTransport
+        latestKeyboardExternalizationStateDictionary];
+    NSString *targetBundleIdentifier =
+        [state[@"bundleIdentifier"] isKindOfClass:NSString.class]
+            ? state[@"bundleIdentifier"] : @"";
+    NSString *targetSceneIdentifier =
+        [state[@"sceneIdentifier"] isKindOfClass:NSString.class]
+            ? state[@"sceneIdentifier"] : @"";
+    if (![state[@"active"] boolValue] ||
+        targetBundleIdentifier.length == 0 ||
+        targetSceneIdentifier.length == 0) {
+        return NO;
+    }
+    if (![targetBundleIdentifier isEqualToString:
+            NSBundle.mainBundle.bundleIdentifier]) {
+        return YES;
+    }
+    if (windowScene == nil) {
+        return NO;
+    }
+    id workspaceScene = MFKeyboardObjectGetter(windowScene, @"_scene");
+    id currentIdentifier = MFKeyboardObjectGetter(workspaceScene,
+                                                   @"identifier");
+    return [currentIdentifier isKindOfClass:NSString.class] &&
+        [currentIdentifier length] > 0 &&
+        ![currentIdentifier isEqualToString:targetSceneIdentifier];
+}
+
 static BOOL MFKeyboardExternalizationMatchesWindowScene(UIWindowScene *scene) {
     NSDictionary<NSString *, id> *state = [MFBridgeTransport
         latestKeyboardExternalizationStateDictionary];
@@ -306,6 +337,15 @@ static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
     CGFloat original = %orig;
     BOOL sceneMatched = MFKeyboardExternalizationMatchesWindowScene(windowScene);
     if (!sceneMatched) {
+        if (MFKeyboardExternalizationTargetsAnotherContext(windowScene)) {
+            if (MFKeyboardIntersectionLogCount < 12) {
+                MFKeyboardIntersectionLogCount += 1;
+                NSLog(@"[MeiFlow] keyboard-hook route=intersection-non-target-suppressed sceneMatched=0 original=%.3f result=0 sample=%lu",
+                      original,
+                      (unsigned long)MFKeyboardIntersectionLogCount);
+            }
+            return 0.0;
+        }
         if (MFKeyboardIntersectionLogCount < 12) {
             MFKeyboardIntersectionLogCount += 1;
             NSLog(@"[MeiFlow] keyboard-hook route=intersection-original sceneMatched=0 original=%.3f sample=%lu",

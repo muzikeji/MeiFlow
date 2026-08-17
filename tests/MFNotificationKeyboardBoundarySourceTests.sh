@@ -26,6 +26,8 @@ for required in \
     'UIInterfaceOrientationIsLandscape(windowScene.interfaceOrientation)' \
     'route=screen-reference-physical callOriginal=0' \
     'route=intersection-portrait sceneMatched=1' \
+    'MFKeyboardExternalizationTargetsAnotherContext' \
+    'route=intersection-non-target-suppressed' \
     'intersectionHeightForWindowScene:(UIWindowScene *)windowScene' \
     '%hook _UIKeyboardLayerHostView' \
     'registerKeyboardLayerHostViewCandidate:(UIView *)self' \
@@ -35,6 +37,29 @@ for required in \
         exit 1
     fi
 done
+
+MF_INTERSECTION_HOOK=$(sed -n \
+    '/intersectionHeightForWindowScene:/,/^}/p' "$MF_TWEAK")
+if ! printf '%s\n' "$MF_INTERSECTION_HOOK" |
+        grep -Fq 'if (MFKeyboardExternalizationTargetsAnotherContext(windowScene))' ||
+   ! printf '%s\n' "$MF_INTERSECTION_HOOK" |
+        grep -Fq 'return 0.0;' ||
+   printf '%s\n' "$MF_TWEAK" | grep -Fq 'endEditing:YES'; then
+    echo "non-target Apps must suppress foreign keyboard avoidance without resigning their responder" >&2
+    exit 1
+fi
+
+MF_NON_TARGET_HELPER=$(sed -n \
+    '/MFKeyboardExternalizationTargetsAnotherContext(/,/^}/p' "$MF_TWEAK")
+if ! printf '%s\n' "$MF_NON_TARGET_HELPER" |
+        grep -Fq 'targetBundleIdentifier' ||
+   ! printf '%s\n' "$MF_NON_TARGET_HELPER" |
+        grep -Fq 'targetSceneIdentifier' ||
+   printf '%s\n' "$MF_NON_TARGET_HELPER" |
+        grep -Eq 'com\.tencent|com\.ss\.|Aweme|mqq'; then
+    echo "foreign keyboard avoidance suppression must be global bundle/Scene policy without App special cases" >&2
+    exit 1
+fi
 
 if ! grep -Fq 'double height = fmin(maximumHeight,' \
         "$MF_INTERACTION_GEOMETRY_SOURCE" ||
