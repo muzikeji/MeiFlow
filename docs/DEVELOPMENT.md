@@ -81,12 +81,14 @@
 
 ### D0.M `0.8.8-61` 可逆 manual close / 瞬态状态重放
 
-- **状态**：用户已确认 B2 方向；源码实现、43 个离线阶段、`git diff --check` 和 RootHide arm64e 预构建通过，待最终代码冻结、干净重建、验包、上传与目标设备同动作复现。当前结果不得写成真机通过。
+- **状态**：用户已确认 B2 方向；源码已冻结，43 个离线阶段、`git diff --check`、全部实际 plist lint、RootHide arm64e 干净 final 构建和最终 `.deb` 独立验包通过。当前为 **待 USB 上传、待用户安装/重载、待目标设备同动作复现**，不得写成真机通过。
 - **可逆边界**：只对有 60 真机证据的稳定 Lightweight 白条双击 `manual-control` 生效。Coordinator 增加 `manualCloseParked` 子状态，但不改变原 Lightweight Registry presentation；Presenter 同步把 overlay alpha 置零、撤销 Window/host/shell/Mini 全部输入并隐藏 Dock，保留原 request/session/host/presenter/SurfaceLease，不调用 `preserveApplicationTask`、`deactivate`、`invalidate`、detach 或 Scene Provider。
 - **5 秒停车窗口**：旧实现本来会在 presenter 已失效后轮询 owner 最多 5 秒；61 将同一时间预算前移为可逆窗口。相同 bundle 在窗口内重新选择时，必须校验 record/context transition、Scene/handle/process token、active request 和 idle Floating lease，随后原地恢复同一 Presenter 并完成稳定合同；日志明确 `sameScene/sameHandle/sameProcess=1`、`presenterRecreated=0`、`sceneMutation=0`。异 bundle、停车超时、额外关闭请求或恢复合同失败才进入原唯一 hard-close 路径。Mini/EdgeHidden 关闭语义不在本轮扩写。
 - **意图生命周期**：shape/功能开关/入口开关无效或 `capturedAt` 超过 10 秒才 `cancelled-permanent`；locked/unresolved、Control Center、AppSwitcher 和短暂 overlay 改为 `deferred-transient`，单一 scheduled recheck 最多每 100ms 运行且 generation 变化时追随最新 intent。重试同一 parked intent 不重写 `capturedAt`，避免通过循环刷新绕过 TTL。
 - **解锁 CoverSheet**：输入门与视觉遮罩继续分离。只有实际观测到 `locked -> unlocked` 后的 3 秒窄窗口，且所有正遮挡候选都只是 `SBCoverSheetWindow`、无 Switcher authority 时，才允许 outgoing CoverSheet 下的 Launcher 输入；Window 层级保持在 CoverSheet 以下。CoverSheet hidden 通知会提前撤销该例外，初始 unlocked、通知中心重新下拉、Control Center、AppSwitcher、真实 locked/unresolved 均不放行。
 - **失败回退**：同 Scene 恢复任一身份、z-order、Presenter input、live surface、Registry 或 SurfaceLease 验证失败，保留 latest intent 并转入现有 hard-close；不会在旧 Presenter 仍存活时创建第二 Scene。hard-close presenter release 失败时，Coordinator 先恢复 parked UI 再沿既有 `close-failed-presentation-retained` 路径结束 Router，保持可重试。
+- **冻结代码提交**：`eddf05d5aaae51d43205f2bc7fc338e38da26fec`。最终候选从该干净提交以 `FINALPACKAGE=1 PACKAGE_VERSION=0.8.8-61` 构建；后续只追加候选 metadata 文档，不改变 payload 源码。
+- **`0.8.8-61` 候选身份**：`packages/com.xcode.meiflow_0.8.8-61_iphoneos-arm64e.deb`，`589658` bytes，构建时间 `2026-08-17 17:32:45 +0800`，SHA-256=`c50168906d72958adaaf1fa6f1b4bb6bed01d8da90aaa1f5d0a2d8ab3d4d87dc`。主 payload UUID=`C8C8DF42-EBC7-304A-96F5-40367A37E479`，Prefs UUID=`9038C0DD-7E91-3159-87A4-11C2ECC0C3BE`；两者均为 `arm64e / minos 17.1 / SDK 26.2`。control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-61`、Architecture=`iphoneos-arm64e`、Installed-Size=`1880`，固件依赖 `>=17.1.1 && <17.1.2`。包内确认 `manual-close-parked/restored`、`sameSceneOnly=1 sceneMutation=0`、`deferred-transient`、`cancelled-permanent`、`authenticated-outgoing-coversheet-allow` 和 grace fallback 合同字符串存在；六个 payload plist 全部 lint 通过。
 - **最小真机验收**：A）微信 Lightweight 双击关闭后 0–1 秒底角选择微信，必须在 5 秒 Parked 窗口内原地恢复且无 `closed-keepalive-owner-indeterminate/prepareSession`；B）同动作选择其他 App，意图不得因 CoverSheet/Switcher 永久取消；C）连续两轮锁屏/解锁，明确 unlocked 后第一次底角触摸必须 latched；D）真实锁屏、稳定通知中心、Control Center 和真实 AppSwitcher 仍不得穿透。
 
 ### D0.N 通知下拉小窗与屏幕级键盘
