@@ -79,6 +79,16 @@
 - **最小真机验收**：A）打开任意 Lightweight 后双击关闭，在 shell 消失后 0–1 秒内立即做底角手势，必须马上出现 fan/触觉反馈；选中 App 后日志应为 `launcher-intent captured -> closed-keepalive -> drained -> normal open`，旧 owner 未释放前不得出现第二 Scene。B）有小窗时锁屏/解锁，回到可交互界面立即底角操作，必须立即响应；若 recovery 未完成则 intent 等待，完成后只执行最后一次选择。C）实际锁屏、Control Center、通知中心和真正 AppSwitcher 仍不得穿透。
 - **安装边界**：Mac 只负责 USB 上传与安装前/后的只读核对；手机端安装和 `sbreload` 仍由用户执行。没有取得设备实际 `dpkg` 版本、dylib UUID 以及上述最小复现日志前，60 不得写成真机通过，也不重复测试用户已确认正常的微信路径。
 
+### D0.M `0.8.8-61` 可逆 manual close / 瞬态状态重放
+
+- **状态**：用户已确认 B2 方向；源码实现、43 个离线阶段、`git diff --check` 和 RootHide arm64e 预构建通过，待最终代码冻结、干净重建、验包、上传与目标设备同动作复现。当前结果不得写成真机通过。
+- **可逆边界**：只对有 60 真机证据的稳定 Lightweight 白条双击 `manual-control` 生效。Coordinator 增加 `manualCloseParked` 子状态，但不改变原 Lightweight Registry presentation；Presenter 同步把 overlay alpha 置零、撤销 Window/host/shell/Mini 全部输入并隐藏 Dock，保留原 request/session/host/presenter/SurfaceLease，不调用 `preserveApplicationTask`、`deactivate`、`invalidate`、detach 或 Scene Provider。
+- **5 秒停车窗口**：旧实现本来会在 presenter 已失效后轮询 owner 最多 5 秒；61 将同一时间预算前移为可逆窗口。相同 bundle 在窗口内重新选择时，必须校验 record/context transition、Scene/handle/process token、active request 和 idle Floating lease，随后原地恢复同一 Presenter 并完成稳定合同；日志明确 `sameScene/sameHandle/sameProcess=1`、`presenterRecreated=0`、`sceneMutation=0`。异 bundle、停车超时、额外关闭请求或恢复合同失败才进入原唯一 hard-close 路径。Mini/EdgeHidden 关闭语义不在本轮扩写。
+- **意图生命周期**：shape/功能开关/入口开关无效或 `capturedAt` 超过 10 秒才 `cancelled-permanent`；locked/unresolved、Control Center、AppSwitcher 和短暂 overlay 改为 `deferred-transient`，单一 scheduled recheck 最多每 100ms 运行且 generation 变化时追随最新 intent。重试同一 parked intent 不重写 `capturedAt`，避免通过循环刷新绕过 TTL。
+- **解锁 CoverSheet**：输入门与视觉遮罩继续分离。只有实际观测到 `locked -> unlocked` 后的 3 秒窄窗口，且所有正遮挡候选都只是 `SBCoverSheetWindow`、无 Switcher authority 时，才允许 outgoing CoverSheet 下的 Launcher 输入；Window 层级保持在 CoverSheet 以下。CoverSheet hidden 通知会提前撤销该例外，初始 unlocked、通知中心重新下拉、Control Center、AppSwitcher、真实 locked/unresolved 均不放行。
+- **失败回退**：同 Scene 恢复任一身份、z-order、Presenter input、live surface、Registry 或 SurfaceLease 验证失败，保留 latest intent 并转入现有 hard-close；不会在旧 Presenter 仍存活时创建第二 Scene。hard-close presenter release 失败时，Coordinator 先恢复 parked UI 再沿既有 `close-failed-presentation-retained` 路径结束 Router，保持可重试。
+- **最小真机验收**：A）微信 Lightweight 双击关闭后 0–1 秒底角选择微信，必须在 5 秒 Parked 窗口内原地恢复且无 `closed-keepalive-owner-indeterminate/prepareSession`；B）同动作选择其他 App，意图不得因 CoverSheet/Switcher 永久取消；C）连续两轮锁屏/解锁，明确 unlocked 后第一次底角触摸必须 latched；D）真实锁屏、稳定通知中心、Control Center 和真实 AppSwitcher 仍不得穿透。
+
 ### D0.N 通知下拉小窗与屏幕级键盘
 
 - **状态**：39 通知下拉通过；40 排除 state/Scene/frame；41 证明 UIKit 逻辑几何已全屏；42 的同步 Presenter 重挂载已被真机否定；43 安全回退完成；44 独立键盘承载经用户真机确认可以下沉显示；45/46 依次暴露默认尺寸、角区基准和二次缩放；47 的单次缩放/顶部输入进入真机后暴露临时 frame 与截屏收回生命周期；48 已完成对应窄修复，待实机。

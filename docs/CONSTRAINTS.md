@@ -137,8 +137,8 @@
 
 ## 6. 版本序号规则
 
-1. `0.8.8-44` 已由用户确认独立键盘下沉显示；45/46 的新增几何与宿主对齐先后被真机否定；47 的生命周期失败由 48 收窄；50 的微信通知精确会话、51 的 Dock 产品逻辑、58 的事件驱动未读已由用户确认。59 已安装且用户确认微信当前无问题，但同包日志证明 backend transition 会丢弃底角意图；60 只修“意图即时捕获/业务安全排队”和共享三态锁屏，不改变 Scene owner、QuickReply 或 SurfaceLease 协议。60 未完成目标设备 close/unlock 最小复现前，不得覆盖上述已验证基线。runtime 产品版本仍是 `0.8.8`，现有 build/schema 以源码实际值为准。
-2. `0.8.8-8` 至 `0.8.8-26` 完成 B-006 基础链；`0.8.8-27` 至 `0.8.8-35` 完成 B-005 chat→chat、weak contact 重解析与 Connector stable identity 耐久性；36 完成 session-key 唯一性、Dock 固定/常用/原生顺序和全局去重；37–48 收敛层级、通知入口和独立键盘；49–50 完成微信通知身份与精确会话；51–58 完成 Dock 固定/常用/黑名单和事件驱动未读；59 收敛运行门/策略/Service 边界；60 收敛全局 Launcher admission，不增加新的产品功能。
+1. `0.8.8-44` 已由用户确认独立键盘下沉显示；45/46 的新增几何与宿主对齐先后被真机否定；47 的生命周期失败由 48 收窄；50 的微信通知精确会话、51 的 Dock 产品逻辑、58 的事件驱动未读已由用户确认。59 的 backend input gate 与 60 的 transient overlay cancel 均已有同机日志反证；61 只为稳定 Lightweight manual close 增加 5 秒可逆 Parked，并把 pending intent 分成 transient defer/permanent cancel，不改变 QuickReply、通知内容、Scene Provider ABI、Registry role 数或 SurfaceLease owner 模型。61 未完成目标设备 close/unlock 最小复现前，不得覆盖上述已验证基线。runtime 产品版本仍是 `0.8.8`，现有 build/schema 以源码实际值为准。
+2. `0.8.8-8` 至 `0.8.8-26` 完成 B-006 基础链；`0.8.8-27` 至 `0.8.8-35` 完成 B-005 chat→chat、weak contact 重解析与 Connector stable identity 耐久性；36 完成 session-key 唯一性、Dock 固定/常用/原生顺序和全局去重；37–48 收敛层级、通知入口和独立键盘；49–50 完成微信通知身份与精确会话；51–58 完成 Dock 固定/常用/黑名单和事件驱动未读；59 收敛运行门/策略/Service 边界；60 分离 Launcher input capture；61 收敛可逆 manual close 与瞬态 intent 生命周期，不增加新的产品功能。
 3. 版本序号递增不自动意味着可以改变产品版本、runtime build、report schema 或协议；这些字段如需变化必须先在 `DEVELOPMENT.md` 讨论并取得用户确认。
 4. 每个候选包都要记录实际 `.deb` 文件名、control metadata、架构、构建时间和 SHA-256；不能只凭文件名或旧文档中的哈希判断当前包。
 

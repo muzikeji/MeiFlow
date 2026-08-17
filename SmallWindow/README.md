@@ -95,8 +95,9 @@ Home-indicator 中间带斜向上滑，明确进入左/右顶部目标区后，
 - Interactive 左/右底角：各由本地 `64pt` 长、`20pt` 厚的竖臂与横臂组成 L 形圆角热区，
   整体随小窗 scale 缩放，并以对侧上角为锚点等比缩放；主小窗角臂锚定 App 内容底边，
   不再锚定白条下方的 shell 底边；
-- Interactive 白条：上推按落点决定左/右 Mini，下拉全屏；中央白条双击执行
-  keepalive close。白条仍为 `48×4pt`，与上方内容、下方头像的本地间距均为 `10pt`；
+- Interactive 白条：上推按落点决定左/右 Mini，下拉全屏；中央白条双击先进入
+  5 秒可逆 `manualCloseParked`，同 bundle 选择恢复原 Scene，异 bundle/超时/失败才执行
+  keepalive hard-close。白条仍为 `48×4pt`，与上方内容、下方头像的本地间距均为 `10pt`；
 - Interactive 窗外：触摸穿透给下层 Home/App，不关闭主小窗；
 - Lightweight 键盘：“下沉键盘”默认关闭，关闭时保持 App 原有的小窗内键盘；开启后
   UIKit 只对根路由发布的 exact bundle/Scene/generation 应用物理屏幕键盘参考尺寸，
@@ -134,7 +135,9 @@ Home-indicator 中间带斜向上滑，明确进入左/右顶部目标区后，
   `…` 是弧内独立节点，快捷项按“已添加”顺序从圆弧上端向下排列，左右严格镜像；
   扇形展开层仅比实时 FloatingDock 高 `0.01`，允许图标覆盖 Dock，但仍远低于
   CoverSheet、Control Center 与 LockScreen；MeiFlow 内部 transition/recovery 不阻止
-  手势和菜单即时反馈，只有真实锁屏、系统 overlay、方向/设置门会拒绝；
+  手势和菜单即时反馈；明确的 `locked -> unlocked` 后只对仍在退场的 CoverSheet 提供
+  3 秒窄输入例外，CoverSheet hidden 后立即撤销，真实锁屏、稳定通知中心、Control
+  Center、AppSwitcher、方向/设置门仍拒绝；
 - `…` 打开最终 More 面板：顶部“已添加”统一控制最多 5 个底角快捷项，管理态支持
   App/Function 加减与长按拖动排序；App 页每次打开动态刷新当前设备可见可启动应用，
   按 A–Z/# 分组，Function 页当前提供需真机烟测的微信“扫一扫”；设置页仍保留三 App

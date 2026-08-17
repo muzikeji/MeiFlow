@@ -561,9 +561,15 @@ static BOOL MFLauncherForegroundIsLandscape(
                 return NO;
             }
             [self refreshOrientationForReason:@"global-corner-touch-down"];
+            NSString *lockRoute = nil;
+            MFSystemLockStateResolution lockState =
+                MFResolveSystemLockState(&lockRoute);
+            BOOL locked = lockState !=
+                MFSystemLockStateResolutionUnlocked;
             NSDictionary<NSString *, id> *systemOverlayDetails = nil;
             BOOL systemOverlayOccluding =
-                MFSystemOverlayOccludesStablePresentations(
+                MFSystemOverlayBlocksLauncherInput(
+                    lockState == MFSystemLockStateResolutionUnlocked,
                     &systemOverlayDetails);
             self.systemOverlayOcclusionDetails =
                 systemOverlayDetails ?: @{};
@@ -582,7 +588,7 @@ static BOOL MFLauncherForegroundIsLandscape(
                 self.hiddenForActiveWindow,
                 self.fanMenuVisible,
                 self.morePanelController.isVisible,
-                [self isSpringBoardLocked]
+                locked
             );
         };
         pan.interactionEventHandler = ^(
@@ -601,7 +607,8 @@ static BOOL MFLauncherForegroundIsLandscape(
                     @"EdgeGestureEnabled", YES);
                 BOOL locked = [self isSpringBoardLocked];
                 BOOL overlayOccluding = [
-                    self.systemOverlayOcclusionDetails[@"occluding"]
+                    self.systemOverlayOcclusionDetails[
+                        @"blocksLauncherInput"]
                         boolValue];
                 NSString *rejectGate = @"unknown";
                 if (locked) {

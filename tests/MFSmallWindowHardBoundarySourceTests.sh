@@ -1377,7 +1377,7 @@ assert_method_sequence "$MF_LAUNCHER_SOURCE" \
     "ensureGlobalGestureRecognizersInstalled" \
     'pan.eligibilityHandler = ^BOOL{' \
     'refreshOrientationForReason:@"global-corner-touch-down"' \
-    'MFSystemOverlayOccludesStablePresentations(' \
+    'MFSystemOverlayBlocksLauncherInput(' \
     'MFSmallWindowLauncherPortraitCornerGestureAllowed(' \
     "Corner touch-down must self-heal then reject system occlusion before policy gates"
 

@@ -51,6 +51,7 @@ typedef NS_ENUM(NSUInteger, MFFlymeWindowInputContract) {
     inputContract;
 @property (nonatomic, assign, readonly) BOOL inputContractSatisfied;
 @property (nonatomic, assign, readonly) BOOL hostRevealed;
+@property (nonatomic, assign, readonly) BOOL manualCloseParked;
 // Orthogonal to presentationMode: AppSwitcher temporarily suppresses only the
 // final window's pixels and input delivery. The hosted Scene, role, geometry,
 // Mini owner, and transition generation remain unchanged.

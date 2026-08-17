@@ -177,7 +177,8 @@
 - **规则**：真实锁屏和系统 overlay 继续拒绝；MeiFlow 内部 transaction/recovery 不得阻塞普通 App Launcher 意图。手势/UI 即时反馈，业务提交使用单一 latest-wins intent，完成标准队列和 owner/recovery 后再重验并执行。不得为了“立即打开”并行创建 Scene 或跳过 Registry/SurfaceLease。
 - **60 真机修正**：60 已证明手势可在 close 后约 `685ms` latched，且 Launcher 选择能以 `sceneMutation=0` captured；但当前 drain 把 transient CoverSheet/Switcher 直接当永久取消，微信和抖音轮次都没有进入 reopen。另一方面，manual keepalive close 在用户可能反悔前就不可逆地 `deactivate/invalidate` presenter，随后 owner-indeterminate 最长等待 5 秒；即便仅把 cancel 改成 defer，也不能满足同 bundle 立即呈现。
 - **解锁修正**：`rawState=0` 后 `0.788s/1.472s` 的手势仍因 outgoing `SBCoverSheetWindow` 被拒，到约 `2.276s` 才 latched。只凭 class/hidden/alpha/windowLevel 不能把“已认证但动画壳仍在”当作真实锁屏。输入准入、视觉遮罩和 Scene mutation 必须是三个状态，不得再次合并成一个 `overlayOccluding` Boolean。
-- **状态**：60 未通过 close→reopen 与 unlock 最终体验；下一版必须先确定“manual close 可逆停车 + transient defer/event-driven replay + permanent cancel”合同，再改代码。
+- **61 源码合同**：只对稳定 Lightweight 白条双击增加 5 秒 `manualCloseParked`；同 bundle 精确恢复不调用 Scene Provider，异 bundle/超时/失败仍使用旧 hard-close。pending 只有数据/开关无效或 10 秒 TTL 到期才永久取消，系统瞬态以 generation-bound 100ms 重验。CoverSheet 例外必须同时满足已观测 `locked -> unlocked`、3 秒窗口、无 Switcher/Control Center 且 CoverSheet 尚未 hidden；初始 unlocked 与稳定通知中心不放行。
+- **状态**：61 源码、source guard、43 个离线阶段和 RootHide arm64e 预构建通过；仍待同一设备证明 `manual-close-parked -> manual-close-parked-restored` 且 Scene/handle/process 不变，以及连续解锁第一次手势即可 latched。
 
 ## 4. Barrage
 

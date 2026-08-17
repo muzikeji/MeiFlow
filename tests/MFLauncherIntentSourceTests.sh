@@ -88,8 +88,8 @@ contains "$MF_SERVICE" \
     "a discarded recovery witness must not strand a pending Launcher intent"
 contains "$MF_SERVICE" 'MFResolveSystemLockState(&lockRoute)' \
     "pending intent execution must revalidate the shared lock state"
-contains "$MF_SERVICE" 'MFSystemOverlayOccludesStablePresentations(' \
-    "pending intent execution must revalidate system overlays"
+contains "$MF_SERVICE" 'MFSystemOverlayBlocksLauncherInput(' \
+    "pending intent execution must revalidate Launcher-specific overlays"
 
 capture_region=$(method_occurrence_region "$MF_SERVICE" \
     'capturePendingLauncherIntentForBundleIdentifier:' 2)

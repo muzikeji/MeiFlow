@@ -13,6 +13,7 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
 @property (nonatomic, copy, nullable) MFSmallWindowOpenCompletion pendingOpenCompletion;
 @property (nonatomic, assign) NSUInteger operationGeneration;
 @property (nonatomic, assign) BOOL hostViewPresented;
+@property (nonatomic, assign, readwrite) BOOL manualCloseParked;
 
 @end
 
@@ -303,6 +304,62 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
     return [self transitionToState:MFSmallWindowStateEdgeHidden error:error];
 }
 
+- (BOOL)parkForManualCloseWithError:(NSError **)error {
+    BOOL floatingState = self.state == MFSmallWindowStateLightweight;
+    MFSmallWindowRequest *request = self.activeRequest;
+    if (!floatingState || self.manualCloseParked || request == nil ||
+        self.activeSession == nil || !self.hostViewPresented ||
+        ![self.presenter respondsToSelector:
+            @selector(parkHostViewForManualCloseForRequest:error:)]) {
+        if (error != NULL) {
+            *error = [self errorWithCode:
+                MFSmallWindowErrorInvalidStateTransition
+                               description:
+                @"Only an exact visible Lightweight presentation can enter the reversible manual-close park."
+                            underlyingError:nil];
+        }
+        return NO;
+    }
+    NSError *presentationError = nil;
+    if (![self.presenter parkHostViewForManualCloseForRequest:request
+                                                       error:&presentationError]) {
+        if (error != NULL) {
+            *error = presentationError;
+        }
+        return NO;
+    }
+    self.manualCloseParked = YES;
+    return YES;
+}
+
+- (BOOL)restoreFromManualCloseParkWithError:(NSError **)error {
+    MFSmallWindowRequest *request = self.activeRequest;
+    if (!self.manualCloseParked || request == nil ||
+        self.activeSession == nil || !self.hostViewPresented ||
+        ![self.presenter respondsToSelector:
+            @selector(restoreHostViewFromManualCloseParkForRequest:error:)]) {
+        if (error != NULL) {
+            *error = [self errorWithCode:
+                MFSmallWindowErrorInvalidStateTransition
+                               description:
+                @"The exact manual-close parked presentation is unavailable."
+                            underlyingError:nil];
+        }
+        return NO;
+    }
+    NSError *presentationError = nil;
+    if (![self.presenter
+            restoreHostViewFromManualCloseParkForRequest:request
+                                                   error:&presentationError]) {
+        if (error != NULL) {
+            *error = presentationError;
+        }
+        return NO;
+    }
+    self.manualCloseParked = NO;
+    return YES;
+}
+
 - (void)rebindActiveSurfaceWithCompletion:
         (MFSmallWindowSurfaceRebindCompletion)completion {
     if (![NSThread isMainThread]) {
@@ -317,7 +374,8 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
         self.state == MFSmallWindowStateLightweight ||
         self.state == MFSmallWindowStateMini ||
         self.state == MFSmallWindowStateEdgeHidden;
-    if (!presentationStateAllowsRebind || session == nil || request == nil ||
+    if (!presentationStateAllowsRebind || self.manualCloseParked ||
+        session == nil || request == nil ||
         ![session respondsToSelector:
             @selector(preserveApplicationTaskWithCompletion:)] ||
         ![self.presenter respondsToSelector:
@@ -500,6 +558,7 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
         [self.presenter detachHostViewForRequest:request];
     }
     self.hostViewPresented = NO;
+    self.manualCloseParked = NO;
     self.hostView = nil;
     self.activeRequest = nil;
 
@@ -566,9 +625,22 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
     [session preserveApplicationTaskWithCompletion:^(NSError *sessionError) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (sessionError != nil) {
+                NSError *restoreError = nil;
+                if (self.manualCloseParked &&
+                    [self.presenter respondsToSelector:@selector(
+                        restoreHostViewFromManualCloseParkForRequest:error:)]) {
+                    BOOL restored = [self.presenter
+                        restoreHostViewFromManualCloseParkForRequest:
+                            self.activeRequest
+                                                               error:
+                            &restoreError];
+                    if (restored) {
+                        self.manualCloseParked = NO;
+                    }
+                }
                 [self transitionToState:originState error:NULL];
                 if (completion != nil) {
-                    completion(nil, sessionError);
+                    completion(nil, restoreError ?: sessionError);
                 }
                 return;
             }
@@ -577,6 +649,7 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
                 [self.presenter detachHostViewForRequest:request];
             }
             self.hostViewPresented = NO;
+            self.manualCloseParked = NO;
             self.hostView = nil;
             self.activeRequest = nil;
             self.pendingOpenCompletion = nil;

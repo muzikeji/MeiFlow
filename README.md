@@ -66,6 +66,13 @@ Router busy 时只保留最新一个用户意图，标准事务完成后重新�
 反馈，但不会并行创建 Scene 或绕过 Registry/SurfaceLease。固定 Fullscreen→Mini 与直接
 URL Function 仍保留不可延迟的 backend transaction gate。
 
+稳定 Lightweight 的白条双击关闭先进入 5 秒可逆 Parked：shell 像素、输入、键盘和 Dock
+同步撤下，但 exact Scene/handle/process、Presenter 与 Floating lease 不变；窗口内重新选择
+同一 App 原地恢复，不经过 Scene Provider。其他 App、超时或合同失败才进入既有 hard-close。
+pending Launcher intent 只对永久无效/10 秒过期取消，锁屏恢复和系统瞬态改为 defer；
+`locked -> unlocked` 后的 outgoing CoverSheet 有 3 秒窄输入例外，hidden 后立即撤销，真实
+锁屏、通知中心、Control Center 与 AppSwitcher 仍 fail-closed。
+
 ## 三条真实调用链
 
 ### 1. Barrage

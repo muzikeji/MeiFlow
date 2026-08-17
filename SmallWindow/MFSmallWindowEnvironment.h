@@ -205,6 +205,19 @@ FOUNDATION_EXPORT BOOL MFSystemAppSwitcherIsActive(
 FOUNDATION_EXPORT BOOL MFSystemOverlayOccludesStablePresentations(
     NSDictionary<NSString *, id> * _Nullable * _Nullable details
 );
+// Launcher input is stricter than ordinary App input while the device is
+// locked, but an explicitly authenticated unlock must not wait for the
+// outgoing SBCoverSheetWindow animation shell to become hidden. Control
+// Center, AppSwitcher, unresolved lock state, and every unknown overlay remain
+// fail-closed. The visual window-level contract is unchanged.
+FOUNDATION_EXPORT BOOL MFSystemOverlayBlocksLauncherInput(
+    BOOL explicitlyUnlocked,
+    NSDictionary<NSString *, id> * _Nullable * _Nullable details
+);
+// An initial unlocked sample does not arm the outgoing-CoverSheet exception;
+// only an observed locked -> unlocked edge does.
+FOUNDATION_EXPORT void MFSystemOverlayObserveLockState(BOOL unlocked);
+FOUNDATION_EXPORT void MFSystemOverlayObserveCoverSheetHidden(void);
 FOUNDATION_EXPORT void MFSmallWindowSynchronizePreferences(void);
 FOUNDATION_EXPORT BOOL MFSmallWindowPreferenceBool(NSString *key,
                                                    BOOL defaultValue);

@@ -401,6 +401,10 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 @property (nonatomic, assign) CGFloat switcherOcclusionSavedWindowAlpha;
 @property (nonatomic, assign) BOOL
     switcherOcclusionSavedWindowInteractionEnabled;
+@property (nonatomic, assign, readwrite) BOOL manualCloseParked;
+@property (nonatomic, assign) CGFloat manualCloseSavedWindowAlpha;
+@property (nonatomic, assign) BOOL
+    manualCloseSavedWindowInteractionEnabled;
 
 - (CGPoint)compactCenterForLeft:(BOOL)left;
 - (CGRect)bottomIndicatorDoubleTapHitFrame;
@@ -500,6 +504,9 @@ static NSString *MFFlymeGeometryPreferenceKey(
     }
     if (self.clientSurfaceFrozen) {
         return MFFlymeWindowPresentationModeFrozenHandoff;
+    }
+    if (self.manualCloseParked) {
+        return MFFlymeWindowPresentationModeTransition;
     }
     if (self.edgeHidden) {
         return MFFlymeWindowPresentationModeEdgeHidden;
@@ -668,6 +675,11 @@ static NSString *MFFlymeGeometryPreferenceKey(
         return;
     }
     if (self.systemSwitcherVisuallyOccluded) {
+        if (self.manualCloseParked) {
+            self.overlayWindow.alpha = 0.0;
+            self.overlayWindow.userInteractionEnabled = NO;
+            return;
+        }
         if (!self.switcherOcclusionWindowStateCaptured) {
             self.switcherOcclusionSavedWindowAlpha = self.overlayWindow.alpha;
             self.switcherOcclusionSavedWindowInteractionEnabled =
@@ -819,7 +831,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
         self.quickSessionDockView.hasRenderableItems &&
         self.overlayWindow != nil && self.shellView != nil &&
         self.hostRevealed && !self.compact && !self.edgeHidden &&
-        !self.clientSurfaceFrozen &&
+        !self.clientSurfaceFrozen && !self.manualCloseParked &&
         !self.quickSessionDockTransitionActive &&
         !MFGestureRecognizerIsInActiveTransition(self.bottomActionGesture) &&
         !self.systemSwitcherVisuallyOccluded &&
@@ -954,6 +966,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
 - (void)updateMiniSystemInputPublication {
     BOOL shouldPublish = self.compact && !self.edgeHidden &&
         self.hostRevealed && !self.clientSurfaceFrozen &&
+        !self.manualCloseParked &&
         !self.miniSystemInputFailClosed &&
         self.overlayWindow != nil && self.shellView != nil &&
         self.hostView != nil;
@@ -987,6 +1000,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
         __strong typeof(weakSelf) self = weakSelf;
         if (self == nil || !self.compact || self.edgeHidden ||
             !self.hostRevealed || self.clientSurfaceFrozen ||
+            self.manualCloseParked ||
             self.presentationTransitionGeneration != generation ||
             ![[self currentMiniSystemTargetIdentity]
                 isEqualToString:identity]) {
@@ -1037,7 +1051,8 @@ static NSString *MFFlymeGeometryPreferenceKey(
                                            generation:(NSUInteger)generation
                                                reason:(NSString *)reason {
     BOOL exactOwner = self.compact && !self.edgeHidden &&
-        !self.clientSurfaceFrozen && !self.miniSystemInputFailClosed &&
+        !self.clientSurfaceFrozen && !self.manualCloseParked &&
+        !self.miniSystemInputFailClosed &&
         identity.length > 0 &&
         [identity isEqualToString:self.miniSystemTargetIdentity] &&
         generation == self.miniSystemTargetGeneration &&
@@ -1065,6 +1080,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
         __strong typeof(weakSelf) self = weakSelf;
         BOOL stillExactFailedMini = self != nil && self.compact &&
             !self.edgeHidden && !self.clientSurfaceFrozen &&
+            !self.manualCloseParked &&
             self.miniSystemInputFailClosed &&
             [[self currentMiniSystemTargetIdentity]
                 isEqualToString:identity];
@@ -1203,10 +1219,10 @@ static NSString *MFFlymeGeometryPreferenceKey(
         return;
     }
     BOOL hidden = !self.hostRevealed || self.compact || self.edgeHidden ||
-        self.clientSurfaceFrozen;
+        self.clientSurfaceFrozen || self.manualCloseParked;
     [self setPrimaryInteractionRegionsHidden:hidden];
     self.edgeHiddenControl.hidden = !self.edgeHidden || !self.hostRevealed ||
-        self.clientSurfaceFrozen;
+        self.clientSurfaceFrozen || self.manualCloseParked;
     self.edgeHiddenControl.userInteractionEnabled = !self.edgeHiddenControl.hidden;
     if (self.edgeHidden) {
         [self updateEdgeHiddenControlFrame];
@@ -1971,6 +1987,84 @@ static NSString *MFFlymeGeometryPreferenceKey(
     return YES;
 }
 
+- (BOOL)parkHostViewForManualCloseForRequest:(MFSmallWindowRequest *)request
+                                       error:(NSError **)error {
+    if (self.manualCloseParked || self.overlayWindow == nil ||
+        self.shellView == nil || self.hostView == nil ||
+        !self.hostRevealed || request.bundleIdentifier.length == 0 ||
+        ![request.bundleIdentifier isEqualToString:
+            self.geometryBundleIdentifier]) {
+        if (error != NULL) {
+            *error = MFShellError(
+                19,
+                @"The exact visible Flyme shell cannot enter manual-close parking."
+            );
+        }
+        return NO;
+    }
+    self.presentationTransitionGeneration += 1;
+    self.manualCloseSavedWindowAlpha = self.overlayWindow.alpha;
+    self.manualCloseSavedWindowInteractionEnabled =
+        self.overlayWindow.userInteractionEnabled;
+    self.manualCloseParked = YES;
+    [self updateInteractionRegions];
+    self.overlayWindow.alpha = 0.0;
+    self.overlayWindow.userInteractionEnabled = NO;
+    self.lastInteraction = @"manual-close-parked";
+    [self emitInteractionEvent:self.lastInteraction details:@{
+        @"bundleIdentifier": request.bundleIdentifier,
+        @"sameSceneRetained": @YES,
+        @"presenterInvalidated": @NO,
+        @"hostDetached": @NO
+    }];
+    return YES;
+}
+
+- (BOOL)restoreHostViewFromManualCloseParkForRequest:
+            (MFSmallWindowRequest *)request
+                                                error:(NSError **)error {
+    if (!self.manualCloseParked || self.overlayWindow == nil ||
+        self.shellView == nil || self.hostView == nil ||
+        request.bundleIdentifier.length == 0 ||
+        ![request.bundleIdentifier isEqualToString:
+            self.geometryBundleIdentifier]) {
+        if (error != NULL) {
+            *error = MFShellError(
+                20,
+                @"The exact parked Flyme shell is unavailable for restoration."
+            );
+        }
+        return NO;
+    }
+    self.presentationTransitionGeneration += 1;
+    CGFloat restoredAlpha = self.manualCloseSavedWindowAlpha;
+    BOOL restoredInteraction =
+        self.manualCloseSavedWindowInteractionEnabled;
+    self.manualCloseParked = NO;
+    self.switcherOcclusionWindowStateCaptured = NO;
+    self.overlayWindow.alpha = restoredAlpha;
+    self.overlayWindow.userInteractionEnabled = restoredInteraction;
+    [self updateInteractionRegions];
+    if (self.systemSwitcherVisuallyOccluded) {
+        self.switcherOcclusionSavedWindowAlpha = restoredAlpha;
+        self.switcherOcclusionSavedWindowInteractionEnabled =
+            restoredInteraction;
+        self.switcherOcclusionWindowStateCaptured = YES;
+        self.overlayWindow.alpha = 0.0;
+        self.overlayWindow.userInteractionEnabled = NO;
+    }
+    [self applyWindowLevelForCurrentPresentationRole];
+    self.lastInteraction = @"manual-close-parked-restored";
+    [self emitInteractionEvent:self.lastInteraction details:@{
+        @"bundleIdentifier": request.bundleIdentifier,
+        @"sameSceneRetained": @YES,
+        @"presenterRecreated": @NO,
+        @"hostReattached": @NO,
+        @"switcherOccluded": @(self.systemSwitcherVisuallyOccluded)
+    }];
+    return YES;
+}
+
 - (BOOL)minimizeHostViewForRequest:(MFSmallWindowRequest *)request
                              error:(NSError **)error {
     (void)request;
@@ -2232,6 +2326,9 @@ static NSString *MFFlymeGeometryPreferenceKey(
     self.clientLayerRevealAuthorized = NO;
     self.hostRevealed = NO;
     self.clientSurfaceFrozen = NO;
+    self.manualCloseParked = NO;
+    self.manualCloseSavedWindowAlpha = 0.0;
+    self.manualCloseSavedWindowInteractionEnabled = NO;
     self.miniSystemGestureRecognizer = nil;
     self.miniSystemRegistrationDetails = @{};
     self.miniSystemInputFailClosed = NO;
@@ -2749,6 +2846,9 @@ static NSString *MFFlymeGeometryPreferenceKey(
 }
 
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
+    if (self.manualCloseParked) {
+        return NO;
+    }
     if (gestureRecognizer == self.bottomIndicatorDoubleTapGesture) {
         return self.presentationMode ==
                 MFFlymeWindowPresentationModeLightweight &&
@@ -2784,10 +2884,12 @@ static NSString *MFFlymeGeometryPreferenceKey(
         shouldReceiveTouch:(UITouch *)touch {
     if (gestureRecognizer == self.edgeHiddenPanGesture ||
         gestureRecognizer == self.edgeHiddenTapGesture) {
-        return self.edgeHidden && !self.clientSurfaceFrozen;
+        return self.edgeHidden && !self.clientSurfaceFrozen &&
+            !self.manualCloseParked;
     }
     if (self.shellView == nil || !self.hostRevealed ||
-        self.compact || self.edgeHidden || self.clientSurfaceFrozen) {
+        self.compact || self.edgeHidden || self.clientSurfaceFrozen ||
+        self.manualCloseParked) {
         return NO;
     }
     CGPoint location = [touch locationInView:self.overlayWindow];
@@ -3097,6 +3199,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
             self.overlayWindow.userInteractionEnabled),
         @"systemSwitcherVisuallyOccluded": @(
             self.systemSwitcherVisuallyOccluded),
+        @"manualCloseParked": @(self.manualCloseParked),
         @"systemSwitcherOcclusionApplied": @(
             self.systemSwitcherVisuallyOccluded &&
             self.overlayWindow != nil && !self.overlayWindow.hidden &&
@@ -3172,9 +3275,11 @@ static NSString *MFFlymeGeometryPreferenceKey(
                 self.edgeHiddenCapsuleView.backgroundColor.CGColor
             )),
         @"lightweightTopMoveEnabled": @(!self.compact &&
-            !self.edgeHidden && !self.clientSurfaceFrozen),
+            !self.edgeHidden && !self.clientSurfaceFrozen &&
+            !self.manualCloseParked),
         @"lightweightCornerResizeEnabled": @(!self.compact &&
-            !self.edgeHidden && !self.clientSurfaceFrozen),
+            !self.edgeHidden && !self.clientSurfaceFrozen &&
+            !self.manualCloseParked),
         @"miniUsesIndependentInputWindow": @NO,
         @"miniInputWindowAttached": @NO,
         @"miniInputWindowVisible": @NO,

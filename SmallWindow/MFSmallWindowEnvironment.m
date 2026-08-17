@@ -21,6 +21,10 @@ static NSString *MFSystemAppSwitcherStateRoute =
     @"transition-observer-not-installed";
 static NSString *MFSystemAppSwitcherTransitionIdentifier = @"";
 static NSString *MFSystemAppSwitcherTargetMode = @"";
+static BOOL MFSystemOverlayLockStateObserved = NO;
+static BOOL MFSystemOverlayLastUnlocked = NO;
+static NSTimeInterval MFSystemOverlayUnlockGraceDeadlineUptime = 0.0;
+static NSTimeInterval const MFSystemOverlayUnlockGraceSeconds = 3.0;
 
 CGFloat MFSmallWindowStablePresentationBaseWindowLevel(void) {
     // The target display contract places fullscreen App content at level 1
@@ -329,8 +333,17 @@ BOOL MFSystemOverlayOccludesStablePresentations(
             occludingCount += 1;
         }
         if (candidates.count < 8) {
+            Class coverSheetClass = NSClassFromString(@"SBCoverSheetWindow");
+            Class controlCenterClass = NSClassFromString(
+                @"SBControlCenterWindow");
+            NSString *kind = (coverSheetClass != Nil &&
+                [window isKindOfClass:coverSheetClass]) ? @"cover-sheet" :
+                ((controlCenterClass != Nil &&
+                  [window isKindOfClass:controlCenterClass]) ?
+                    @"control-center" : @"unknown");
             [candidates addObject:@{
                 @"class": className,
+                @"kind": kind,
                 @"token": [NSString stringWithFormat:@"%p", window],
                 @"hidden": @(window.hidden),
                 @"alpha": @(window.alpha),
@@ -378,6 +391,79 @@ BOOL MFSystemOverlayOccludesStablePresentations(
         };
     }
     return occluding;
+}
+
+BOOL MFSystemOverlayBlocksLauncherInput(
+    BOOL explicitlyUnlocked,
+    NSDictionary<NSString *, id> **details
+) {
+    NSDictionary<NSString *, id> *visualDetails = nil;
+    BOOL visuallyOccluding = MFSystemOverlayOccludesStablePresentations(
+        &visualDetails);
+    NSArray<NSDictionary<NSString *, id> *> *candidates =
+        [visualDetails[@"candidates"] isKindOfClass:NSArray.class] ?
+            visualDetails[@"candidates"] : @[];
+    BOOL sawOccludingCandidate = NO;
+    BOOL onlyOutgoingCoverSheet = YES;
+    for (NSDictionary<NSString *, id> *candidate in candidates) {
+        if (![candidate isKindOfClass:NSDictionary.class] ||
+            ![candidate[@"occluding"] boolValue]) {
+            continue;
+        }
+        sawOccludingCandidate = YES;
+        if (![candidate[@"kind"] isEqualToString:@"cover-sheet"]) {
+            onlyOutgoingCoverSheet = NO;
+            break;
+        }
+    }
+    NSTimeInterval uptime = NSProcessInfo.processInfo.systemUptime;
+    BOOL unlockGraceActive = MFSystemOverlayLockStateObserved &&
+        MFSystemOverlayLastUnlocked &&
+        uptime <= MFSystemOverlayUnlockGraceDeadlineUptime;
+    BOOL authenticatedOutgoingCoverSheet = visuallyOccluding &&
+        explicitlyUnlocked && sawOccludingCandidate &&
+        onlyOutgoingCoverSheet && unlockGraceActive &&
+        ![visualDetails[@"switcherActive"] boolValue];
+    BOOL blocksLauncherInput = visuallyOccluding &&
+        !authenticatedOutgoingCoverSheet;
+    if (details != NULL) {
+        NSMutableDictionary<NSString *, id> *launcherDetails =
+            [visualDetails mutableCopy] ?: [NSMutableDictionary dictionary];
+        launcherDetails[@"visualOccluding"] = @(visuallyOccluding);
+        launcherDetails[@"explicitlyUnlocked"] = @(explicitlyUnlocked);
+        launcherDetails[@"onlyOutgoingCoverSheet"] = @(
+            onlyOutgoingCoverSheet && sawOccludingCandidate);
+        launcherDetails[@"authenticatedUnlockGraceActive"] = @(
+            unlockGraceActive);
+        launcherDetails[@"blocksLauncherInput"] = @(blocksLauncherInput);
+        launcherDetails[@"route"] = authenticatedOutgoingCoverSheet ?
+            @"authenticated-outgoing-coversheet-allow" :
+            (blocksLauncherInput ? @"system-overlay-reject" :
+                @"launcher-overlays-clear");
+        *details = [launcherDetails copy];
+    }
+    return blocksLauncherInput;
+}
+
+void MFSystemOverlayObserveLockState(BOOL unlocked) {
+    NSCAssert(NSThread.isMainThread,
+              @"System overlay lock-state evidence must be observed on main.");
+    NSTimeInterval uptime = NSProcessInfo.processInfo.systemUptime;
+    if (MFSystemOverlayLockStateObserved &&
+        !MFSystemOverlayLastUnlocked && unlocked) {
+        MFSystemOverlayUnlockGraceDeadlineUptime =
+            uptime + MFSystemOverlayUnlockGraceSeconds;
+    } else if (!unlocked) {
+        MFSystemOverlayUnlockGraceDeadlineUptime = 0.0;
+    }
+    MFSystemOverlayLastUnlocked = unlocked;
+    MFSystemOverlayLockStateObserved = YES;
+}
+
+void MFSystemOverlayObserveCoverSheetHidden(void) {
+    NSCAssert(NSThread.isMainThread,
+              @"CoverSheet hidden evidence must be observed on main.");
+    MFSystemOverlayUnlockGraceDeadlineUptime = 0.0;
 }
 
 NSString *MFFrontmostApplicationResolutionStateName(
