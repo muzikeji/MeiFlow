@@ -115,12 +115,14 @@
 
 ### D0.Q `0.8.8-63` 双角色锁屏恢复 / Mini 二维吸边 / 键盘与设置收敛
 
-- **状态**：正在冻结源码。新增/更新的锁屏、Mini、键盘、透明触控层和平台黑名单源码护栏均通过；现有完整 `./tests/run.sh` 43 阶段、`git diff --check`、RootHide arm64e 主 tweak 与 Prefs 编译已通过。最终候选仍需从干净代码提交重建并独立记录 hash/UUID；尚无 63 真机结果。
+- **状态**：源码已冻结；新增/更新的锁屏、Mini、键盘、透明触控层和平台黑名单源码护栏均通过，完整 `./tests/run.sh` 43 阶段、`git diff --check`、6 份实际 plist lint、RootHide arm64e 干净 final 构建和最终 `.deb` 独立验包通过。当前为 **待 USB 上传、待用户安装/重载、待目标设备验收**，尚无 63 真机结果。
 - **双角色锁屏根因与合同**：62 的 Presenter/Coordinator 本来能验证 Lightweight/Mini/EdgeHidden，但 Root 锁屏入口只从 `sessionRegistry.focusedRecord` 建立一个 witness；双小窗时 Interactive 被恢复，Mounted Mini/EdgeHidden 没有 freeze/rebind。63 在锁定 sample 0 明确枚举唯一 `interactiveRecord` 与唯一 `mountedRecord`，分别保存 record/worker/context/coordinator/session、presentation、generation、Scene/handle/process 和独立 frozen 状态。解锁按 Interactive → Mounted 有序执行既有 same-Scene rebind；每个角色只有 replacement live、原 presentation input contract 与严格 floating contract 都成立才单独 thaw。一个角色失败只关闭其自身 UI并继续处理另一个，不创建第二 Scene、不重启 App、不改变 Registry 角色数或 SurfaceLease owner。
 - **术语**：后续产品文档将 `EdgeHidden` 称为“侧边小窗”；源码枚举和日志仍保留 `edge-hidden`，避免破坏现有 ABI/诊断字段。
 - **Mini 二维拖动**：系统全局 Mini recognizer 与 Presenter 都移除旧 `MIN(0,y*0.28)` 限制，Mini 在安全区内跟随 X/Y；普通松手按中心 X 距离吸附最近左/右边并保留、持久化当前 Y。只有手势开始时 Mini 已精确位于左上/右上锚点，上滑 `52pt`（或既有上滑速度门）才关闭；位于中部/底部时上滑只移动。向当前侧横向越出仍进入侧边小窗，侧边恢复回同一高度。按用户最终确认，Mounted Mini/侧边仍保持在 Interactive Lightweight 上层，window-level 逻辑不改。
 - **键盘收敛**：62 日志两次证明 `system-reclaimed-host` 到重新 mounted 的约 `363ms/372ms` 空档等于首轮固定 `0.35s` 延迟。63 改为下一主线程周期立即重获，只有首轮不满足 exact identity/Scene/frame 时才使用 `350ms/700ms` 有界 fallback；无常驻轮询。键盘裁剪 viewport 使用四边统一 `18pt continuous` 圆角。小窗/键盘蓝色顶区和橙色底角调试填充/描边全部移除，但原 40pt 顶边、L 形底角命中区域与手势不缩小。
 - **设置层级**：移除根页“管理小窗应用”及其 Prefs controller/catalog 链接；“会话黑名单”先进入微信、QQ、抖音平台页。微信继续复用现有 opaque-handle 恢复实现；QQ/抖音目前显示独立空状态页，仅建立下一阶段数据源接线位置，不宣称已实现头像 Dock 或通知精确会话。
+- **冻结代码提交**：`72f9fada2e6506fddf8647b84728715f6450ac21`，tag=`meiflow-0.8.8-63-code`。最终候选从该干净提交以 `FINALPACKAGE=1 PACKAGE_VERSION=0.8.8-63` 重新构建；后续只追加候选 metadata 文档，不改变 payload 源码。
+- **`0.8.8-63` 候选身份**：`packages/com.xcode.meiflow_0.8.8-63_iphoneos-arm64e.deb`，`591624` bytes，构建时间 `2026-08-17 19:01:11 +0800`，SHA-256=`bb88799e11f5dbe65e024deb58403f647bd82f1d235e26c746a81f24aa4388c6`。主 payload UUID=`A291942E-A8E2-31DF-8759-8F6C03589E68`，Prefs UUID=`E0BBBD0D-CC82-3896-926A-FD0D5BBC1098`；两者均为 `arm64e / minos 17.1 / SDK 26.2`。control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-63`、Architecture=`iphoneos-arm64e`、Installed-Size=`1896`，固件依赖 `>=17.1.1 && <17.1.2`。独立展开目录 `/private/tmp/meiflow-63-verify.JJ1gKi` 已核对 6 份 payload plist、双角色 `recovery-batch-armed/recovery-role-activated`、键盘 `immediate-next-main`、Mini `anchoredAtTop/MiniCenterYRatio` 与新平台 controller 字符串；Prefs payload 不含已删除的 `MFSmallWindowAppListController`。
 - **63 最小真机验收**：A）双小窗保持 Interactive + Mini，锁屏/解锁后两者都不黑、各自日志出现 `role=interactive/mounted` freeze→rebind/thaw success；B）把 Mounted 隐藏为侧边小窗再锁屏，解锁后白条可立即恢复到原高度 Mini 且内容 live；C）Mini 从上角拖至中部/底部后松手吸附最近左右侧并保持 Y，非上角上滑不关闭，再拖回上角后上滑超过 52pt 关闭；D）键盘被系统收回时首轮 `mode=immediate-next-main delayMs=0`，视觉不闪回小窗内；E）四个键盘角均圆、蓝橙引导不可见、设置三级入口正确。Mini/侧边验证不得只看最终恢复，必须确认没有第二 Scene/App restart/watchdog。
 
 ### D0.N 通知下拉小窗与屏幕级键盘
