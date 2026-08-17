@@ -73,6 +73,9 @@ for required in \
     'dispatch_async(dispatch_get_main_queue()' \
     'hostView.bounds = self.originalBounds' \
     'MFKeyboardCarrierDefaultVisualFrame(' \
+    'MFKeyboardCarrierNormalizedSourceFrame(' \
+    'rawSourceKeyboardFrame' \
+    'normalizedSourceKeyboardFrame' \
     'MF_KEYBOARD_CARRIER_REFERENCE_BOTTOM_INSET 12.0' \
     'carrierViewportView' \
     'viewportView.clipsToBounds = YES' \
@@ -153,10 +156,12 @@ MF_CARRIER_CHROME_INSTALL=$(sed -n \
     '/installCarrierInteractionChrome/,/teardownCarrierInteractionChrome/p' \
     "$MF_CARRIER")
 if ! printf '%s\n' "$MF_CARRIER_CHROME_INSTALL" |
-        grep -Fq '[rootView addGestureRecognizer:gesture];' ||
-   printf '%s\n' "$MF_CARRIER_CHROME_INSTALL" |
-        grep -Fq '? self.topInteractionView : rootView'; then
-    echo "all keyboard gestures must be root-owned and region-gated independently of lower windows" >&2
+        grep -Fq 'self.topInteractionView.userInteractionEnabled = YES;' ||
+   ! printf '%s\n' "$MF_CARRIER_CHROME_INSTALL" |
+        grep -Fq '? self.topInteractionView : rootView' ||
+   ! printf '%s\n' "$MF_CARRIER_CHROME_INSTALL" |
+        grep -Fq '[inputView addGestureRecognizer:gesture];'; then
+    echo "transparent top keyboard guide must retain the confirmed interactive hit surface" >&2
     exit 1
 fi
 

@@ -583,6 +583,38 @@ bool MFKeyboardCarrierFrameIsPresentationReady(
         bottomGap <= MF_KEYBOARD_CARRIER_MAXIMUM_BOTTOM_GAP;
 }
 
+MFSmallWindowInteractionRect MFKeyboardCarrierNormalizedSourceFrame(
+    MFSmallWindowInteractionRect sourceWindowBounds,
+    MFSmallWindowInteractionRect reportedSourceKeyboardFrame
+) {
+    MFSmallWindowInteractionRect empty = {0};
+    if (!MFInteractionRectHasPositiveFiniteSize(sourceWindowBounds) ||
+        !MFInteractionRectHasPositiveFiniteSize(
+            reportedSourceKeyboardFrame)) {
+        return empty;
+    }
+    MFSmallWindowInteractionRect visibleFrame = MFInteractionRectIntersection(
+        reportedSourceKeyboardFrame, sourceWindowBounds
+    );
+    if (!MFInteractionRectHasPositiveFiniteSize(visibleFrame)) {
+        return empty;
+    }
+    double referenceHeight = sourceWindowBounds.height *
+        (MF_KEYBOARD_CARRIER_REFERENCE_NATIVE_HEIGHT /
+         MF_KEYBOARD_CARRIER_REFERENCE_SCREEN_HEIGHT);
+    double normalizedHeight = fmin(
+        sourceWindowBounds.height,
+        fmax(visibleFrame.height, referenceHeight)
+    );
+    double sourceMaximumY = sourceWindowBounds.y + sourceWindowBounds.height;
+    return (MFSmallWindowInteractionRect){
+        visibleFrame.x,
+        sourceMaximumY - normalizedHeight,
+        visibleFrame.width,
+        normalizedHeight
+    };
+}
+
 MFSmallWindowInteractionRect MFKeyboardCarrierNativeKeyboardFrame(
     MFSmallWindowInteractionRect sourceWindowBounds,
     MFSmallWindowInteractionRect sourceKeyboardFrame,

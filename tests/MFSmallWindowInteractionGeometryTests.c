@@ -382,6 +382,23 @@ int main(void) {
         screenBounds, reportedKeyboardFrame
     );
     assertRect(keyboardTarget, 17.0, 609.0, 359.0, 231.0);
+    MFSmallWindowInteractionRect normalizedSourceFrame =
+        MFKeyboardCarrierNormalizedSourceFrame(
+            screenBounds, reportedKeyboardFrame
+        );
+    assertRect(normalizedSourceFrame, 0.0, 573.6666667, 393.0,
+               278.3333333);
+    normalizedSourceFrame = MFKeyboardCarrierNormalizedSourceFrame(
+        screenBounds,
+        (MFSmallWindowInteractionRect){0.0, 552.0, 393.0, 300.0}
+    );
+    assertRect(normalizedSourceFrame, 0.0, 552.0, 393.0, 300.0);
+    normalizedSourceFrame = MFKeyboardCarrierNormalizedSourceFrame(
+        (MFSmallWindowInteractionRect){0.0, 0.0, 786.0, 1704.0},
+        (MFSmallWindowInteractionRect){0.0, 1304.0, 786.0, 400.0}
+    );
+    assertRect(normalizedSourceFrame, 0.0, 1147.3333334, 786.0,
+               556.6666666);
     keyboardTarget = MFKeyboardCarrierDefaultVisualFrame(
         screenBounds,
         (MFSmallWindowInteractionRect){0.0, 0.0, 0.0, 0.0}

@@ -437,12 +437,12 @@
 - **规则**：键盘 geometry 只能由 SpringBoard carrier 的单一全局 key 持有；任何 App 的 move/resize 都更新同一份。小窗正式写入只能使用 `SmallWindowGeometry.Global.*`，旧 per-bundle 只允许在 global component 缺失时做一次迁移回退。Lightweight、Mini、侧边和双窗角色交换都必须在进入目标状态前消费最新对应 component。
 - **状态**：64 源码与 source guard 已实现，待目标设备跨微信/抖音/QQ和重复触发验证。
 
-### 5.25 App 上报键盘 frame 不应拥有 MeiFlow carrier 大小，透明 guide 也不应拥有手势生命周期
+### 5.25 固定 carrier 外框不等于固定内部键盘，移除可视化不能移除命中面
 
-- **直接证据**：第一张抖音截图的 carrier 高度约 `195pt`，对应 63 的 `min(reportedKeyboardFrame.height,231)`；微信正式 frame 大于 231，因而显示完整参考高度。63 顶边 pan 还挂在透明 `topInteractionView`，而双底角 pan 挂在 root，导致同一窗口的手势能否开始依赖不同 hit-test 路径。用户明确问题是大小/位置/命中，与深浅色无关。
-- **坑**：把 App 的逻辑 intersection 当成产品视觉尺寸，或者认为透明 view 有 frame 就一定能在不同上下层组合中稳定取得触摸。
-- **规则**：reported frame 只负责正式键盘、贴底、identity admission；carrier 视觉使用单一参考尺寸及全局 scale。三个 pan 统一挂在全屏 carrier root，delegate 再以同一 interaction regions 判定 top/L 形准入；window 只在键盘或 chrome 内返回命中，其他区域继续穿透。不得为此强制 `keyboardAppearance` 或修改输入法 traits。
-- **状态**：64 已实现固定 `359×231pt`、12pt 底部基线、root-owned gestures 与无主题 hook source guard，待真机。
+- **直接证据**：用户确认 21:08 视频来自已安装重载的 64。抖音外置键盘仍只显示候选栏和三排，说明固定 `231pt` 透明 viewport 并没有改变内部 host 的短 source crop。红线区域在蓝色 guide 可见时能移动，删除可视化并把 guide 设为不可交互、将 pan 挪到透明 non-key root 后不能移动，说明真机 window event selection 需要真实可命中的顶边子视图。
+- **坑**：只固定外层 frame，却继续用 App-specific source frame 对齐真实 keyboard host；或者为了隐藏调试色同时改变 `userInteractionEnabled` 与 recognizer owner，再以静态 hit-test 推理替代真机结果。
+- **规则**：reported frame 继续负责正式键盘、贴底和 identity admission；短 source crop 必须扩展到已验证的系统原生高度，更高模式不得缩短。可视化和命中拓扑分离：guide 可以完全透明，但经真机证明需要命中时必须保持 interactive，并直接持有对应 recognizer。不得强制 `keyboardAppearance`、修改输入法 traits 或用 App bundle 特判尺寸。
+- **状态**：64 真机失败；65 恢复透明 interactive guide，并增加 `278.333pt@393×852` 最小原生 source crop，待真机。
 
 ## 6. 构建与发布
 

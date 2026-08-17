@@ -29,6 +29,7 @@
 #define MF_KEYBOARD_CARRIER_REFERENCE_HORIZONTAL_INSET 17.0
 #define MF_KEYBOARD_CARRIER_REFERENCE_HEIGHT 231.0
 #define MF_KEYBOARD_CARRIER_REFERENCE_BOTTOM_INSET 12.0
+#define MF_KEYBOARD_CARRIER_REFERENCE_NATIVE_HEIGHT 278.3333333
 #define MF_KEYBOARD_CARRIER_MINIMUM_PRESENTATION_HEIGHT 96.0
 #define MF_KEYBOARD_CARRIER_MINIMUM_PRESENTATION_WIDTH_RATIO 0.50
 #define MF_KEYBOARD_CARRIER_MAXIMUM_BOTTOM_GAP 2.0
@@ -189,6 +190,16 @@ MFSmallWindowInteractionRect MFKeyboardCarrierDefaultVisualFrame(
 bool MFKeyboardCarrierFrameIsPresentationReady(
     MFSmallWindowInteractionRect screenBounds,
     MFSmallWindowInteractionRect reportedKeyboardFrame
+);
+
+// Some Apps publish only their logical intersection while the shared system
+// keyboard host still renders the full portrait keyboard. Expand short source
+// crops to the confirmed iOS 17.1.1 system-keyboard baseline, anchored to the
+// physical bottom, so every App exposes the same host content to the carrier.
+// Taller keyboard modes remain untouched.
+MFSmallWindowInteractionRect MFKeyboardCarrierNormalizedSourceFrame(
+    MFSmallWindowInteractionRect sourceWindowBounds,
+    MFSmallWindowInteractionRect reportedSourceKeyboardFrame
 );
 
 // Maps a keyboard rectangle from its source window into the untransformed

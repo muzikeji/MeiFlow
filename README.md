@@ -166,6 +166,12 @@ viewport：393×852 参考屏默认约为 `{17,530,359,231}`，移动和缩放�
 scale 缩放。左右底角仍由
 `64pt × 20pt` 的竖/横双臂组成 L 形热区，App shell 不因键盘移动。
 
+64 将键盘外层固定为 `359×231pt`、底距 `12pt` 并增加全局 center/scale，
+但用户手动安装后的真机视频证明：抖音内部 host 仍按短 source frame 裁成三排，且顶部
+pan 改挂透明 root 后丢失蓝色 guide 版本可用的窗外命中。65 保持外层与全局几何不变，
+把短 source crop 扩展到 iOS 17.1.1 已验证的 `278.333pt@393×852` 原生高度；顶部 guide
+继续完全透明、无描边，但恢复 interactive 并直接持有 pan。QQ/微信 exact 输入路由不改。
+
 64 将键盘与小窗的位置从“调用方/宿主生命周期”统一为产品级全局状态。键盘不再用 App
 上报的逻辑 intersection 改写 carrier 大小，固定采用参考 `359×231pt`、底部 `12pt`，移动/
 缩放后保存全局 center/scale，任意 App 和再次弹出都恢复；顶边和双底角 pan 统一由 carrier

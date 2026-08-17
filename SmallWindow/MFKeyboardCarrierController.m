@@ -70,6 +70,7 @@ static MFSmallWindowInteractionRect MFKeyboardCarrierInteractionRect(
 
 typedef struct {
     CGRect reportedKeyboardFrame;
+    CGRect rawSourceKeyboardFrame;
     CGRect sourceKeyboardFrame;
     CGRect targetFrame;
     CGRect nativeKeyboardFrame;
@@ -658,7 +659,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     CGRect reportedKeyboardFrame =
         [self keyboardFrame:screenKeyboardFrame
             inCarrierWindow:carrierWindow];
-    CGRect sourceKeyboardFrame =
+    CGRect rawSourceKeyboardFrame =
         [self keyboardFrame:screenKeyboardFrame
             inCarrierWindow:sourceWindow];
     CGRect windowBounds = carrierWindow.bounds;
@@ -667,6 +668,13 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
             MFKeyboardCarrierInteractionRect(windowBounds),
             MFKeyboardCarrierInteractionRect(reportedKeyboardFrame)
         );
+    MFSmallWindowInteractionRect normalizedSourceKeyboard =
+        MFKeyboardCarrierNormalizedSourceFrame(
+            MFKeyboardCarrierInteractionRect(sourceWindow.bounds),
+            MFKeyboardCarrierInteractionRect(rawSourceKeyboardFrame)
+        );
+    CGRect sourceKeyboardFrame =
+        MFKeyboardCarrierCGRect(normalizedSourceKeyboard);
     MFSmallWindowInteractionRect nativeKeyboard =
         MFKeyboardCarrierNativeKeyboardFrame(
             MFKeyboardCarrierInteractionRect(sourceWindow.bounds),
@@ -686,6 +694,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     if (geometryOut != NULL) {
         *geometryOut = (MFKeyboardCarrierResolvedGeometry){
             reportedKeyboardFrame,
+            rawSourceKeyboardFrame,
             sourceKeyboardFrame,
             targetFrame,
             nativeKeyboardFrame,
@@ -942,6 +951,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         return;
     }
     self.topInteractionView = [self newTransparentInteractionGuide];
+    self.topInteractionView.userInteractionEnabled = YES;
     self.bottomLeftResizeVerticalView =
         [self newTransparentInteractionGuide];
     self.bottomLeftResizeHorizontalView =
@@ -973,7 +983,9 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         ]) {
         gesture.delegate = self;
         gesture.cancelsTouchesInView = YES;
-        [rootView addGestureRecognizer:gesture];
+        UIView *inputView = gesture == topDrag
+            ? self.topInteractionView : rootView;
+        [inputView addGestureRecognizer:gesture];
     }
     self.topDragGesture = topDrag;
     self.bottomLeftResizeGesture = bottomLeftResize;
@@ -1365,7 +1377,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     self.hierarchyMutationInProgress = NO;
     [self scheduleSystemReclaimStabilityResetForHost:hostView];
 
-    NSLog(@"[MeiFlow] keyboard-carrier stage=mounted bundle=%@ scene=%@ generation=%llu host=%@ originalSuperview=%@ originalWindow=%@ keyboardWindowScene=%@ sceneBounds=%@ reportedFrame=%@ targetFrame=%@ sourceKeyboardFrame=%@ keyboardFrameInHost=%@ nativeKeyboardFrame=%@ sourceHostFrame=%@ discardedOriginalTransform=%@ hostFitScale=%.4f hostBounds=%@ hostCenter=%@ interactiveFrame=%@ windowLevel=%.2f globalGeometryRestored=%d currentScale=%.3f appShellMoved=0 inlineLayoutMutation=0",
+    NSLog(@"[MeiFlow] keyboard-carrier stage=mounted bundle=%@ scene=%@ generation=%llu host=%@ originalSuperview=%@ originalWindow=%@ keyboardWindowScene=%@ sceneBounds=%@ reportedFrame=%@ targetFrame=%@ rawSourceKeyboardFrame=%@ normalizedSourceKeyboardFrame=%@ keyboardFrameInHost=%@ nativeKeyboardFrame=%@ sourceHostFrame=%@ discardedOriginalTransform=%@ hostFitScale=%.4f hostBounds=%@ hostCenter=%@ interactiveFrame=%@ windowLevel=%.2f globalGeometryRestored=%d currentScale=%.3f appShellMoved=0 inlineLayoutMutation=0",
           self.mountedBundleIdentifier,
           self.mountedSceneIdentifier,
           self.mountedGeneration,
@@ -1376,6 +1388,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
           NSStringFromCGRect(sceneBounds),
           NSStringFromCGRect(geometry.reportedKeyboardFrame),
           NSStringFromCGRect(geometry.targetFrame),
+          NSStringFromCGRect(geometry.rawSourceKeyboardFrame),
           NSStringFromCGRect(geometry.sourceKeyboardFrame),
           NSStringFromCGRect(keyboardFrameInHost),
           NSStringFromCGRect(geometry.nativeKeyboardFrame),
