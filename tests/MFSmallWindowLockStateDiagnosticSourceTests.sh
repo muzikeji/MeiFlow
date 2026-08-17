@@ -45,6 +45,24 @@ printf '%s\n' "$LOCK_REGION" | grep -Fq \
     'freezeClientSurfaceWithReason:@"lock-state-witness-armed"' ||
     fail 'lock witness must freeze the last exact live frame before layer loss'
 printf '%s\n' "$LOCK_REGION" | grep -Fq \
+    'self.sessionRegistry.interactiveRecord' ||
+    fail 'lock recovery must enumerate the Interactive role explicitly'
+printf '%s\n' "$LOCK_REGION" | grep -Fq \
+    'self.sessionRegistry.mountedRecord' ||
+    fail 'lock recovery must enumerate the Mounted Mini or Edge role explicitly'
+printf '%s\n' "$LOCK_REGION" | grep -Fq \
+    'capturePendingLockStateRecoveryWitnessForSequence:' ||
+    fail 'Mounted lock recovery must capture its own frozen exact witness'
+printf '%s\n' "$LOCK_REGION" | grep -Fq \
+    'advanceToNextLockStateRecoveryWitnessForSequence:' ||
+    fail 'Interactive and Mounted recoveries must execute as one ordered batch'
+printf '%s\n' "$LOCK_REGION" | grep -Fq \
+    'allFloatingRolesEnumerated=1' ||
+    fail 'lock diagnostics must identify the dual-role recovery contract'
+printf '%s\n' "$LOCK_REGION" | grep -Fq \
+    'role=%@ presentation=%@' ||
+    fail 'freeze, rebind and thaw logs must preserve the exact presentation role'
+printf '%s\n' "$LOCK_REGION" | grep -Fq \
     'sampleIndex == 0' ||
     fail 'raw unlock sample zero must own the immediate recovery attempt'
 printf '%s\n' "$LOCK_REGION" | grep -Fq \

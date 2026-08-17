@@ -89,6 +89,7 @@ bool MFSmallWindowStickyIntentAfterCrossing(
 MFSmallWindowMiniGestureIntent MFSmallWindowStickyMiniIntentForGesture(
     MFSmallWindowMiniGestureIntent currentIntent,
     bool startedOnLeft,
+    bool startedAtTopAnchor,
     MFSmallWindowInteractionPoint translation,
     MFSmallWindowInteractionPoint currentCenter,
     MFSmallWindowInteractionRect screenBounds,
@@ -107,7 +108,7 @@ MFSmallWindowMiniGestureIntent MFSmallWindowStickyMiniIntentForGesture(
     }
 
     double verticalDistance = -translation.y;
-    if (verticalDistance >= 52.0 &&
+    if (startedAtTopAnchor && verticalDistance >= 52.0 &&
         verticalDistance > fabs(translation.x) * 0.85) {
         return MFSmallWindowMiniGestureIntentClose;
     }
@@ -186,6 +187,7 @@ double MFSmallWindowScaleForDiagonalResize(
 
 MFSmallWindowMiniReleaseAction MFSmallWindowMiniReleaseActionForGesture(
     bool startedOnLeft,
+    bool startedAtTopAnchor,
     MFSmallWindowInteractionPoint translation,
     MFSmallWindowInteractionPoint velocity,
     MFSmallWindowInteractionPoint releasedCenter,
@@ -209,7 +211,8 @@ MFSmallWindowMiniReleaseAction MFSmallWindowMiniReleaseActionForGesture(
     double midpointX = screenBounds.x + screenBounds.width * 0.5;
     double verticalDistance = -translation.y;
     double upwardVelocity = -velocity.y;
-    if ((verticalDistance >= 52.0 || upwardVelocity >= 420.0) &&
+    if (startedAtTopAnchor &&
+        (verticalDistance >= 52.0 || upwardVelocity >= 420.0) &&
         verticalDistance > fabs(translation.x) * 0.85) {
         return MFSmallWindowMiniReleaseActionClose;
     }

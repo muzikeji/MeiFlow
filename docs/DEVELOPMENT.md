@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-17
-当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`，B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`；44 已由用户确认独立键盘可下沉显示。`0.8.8-42` 已被真机透明键盘、输入阻断和两次 SpringBoard watchdog 否定，`0.8.8-43` 安全回退未安装。39 的所有通知下拉到对应 App Lightweight 已由用户确认可用；45/46 的几何与宿主对齐先后被真机否定；47 的单次缩放和顶部输入已进入真机，但日志证明临时 frame 抢先挂载、正式 frame 未重排，截屏后系统收回宿主且 carrier 不重获取。48 已完成键盘生命周期窄修复；49 的真机日志已证明微信通知身份可从 `NCNotificationRequest.context.userInfo` 唯一映射至现有 QuickReply Store；50 已由用户确认通知下拉直接进入对应微信会话小窗，日志闭合成功 ACK。固定全屏缩 Mini 保持无设置开关；B-007 保留用户已接受的约 `200ms` 解锁过渡闪烁；runtime `0.8.8` / build `808` / schema `68`
+当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`；44 已由用户确认独立键盘可下沉显示，50 已由用户确认通知下拉直接进入对应微信会话。61 的 Parked close/reopen 已通过三轮同机日志。62 已由用户确认 Lightweight 锁屏解锁无黑帧，日志两轮闭合 last-frame freeze、raw-unlock 即时 same-Scene rebind 和 live thaw；但同一版本的双小窗截图证明 Mounted Mini 未被该单 witness 覆盖，故 B-007 只完成 Interactive 子项。63 正在把锁屏恢复扩展到 Interactive + Mounted（Mini/侧边小窗），并收敛键盘、触控视觉、Mini 拖动和设置层级。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -98,9 +98,9 @@
 - **61 本轮证据文件**：原始日志 `/private/tmp/meiflow-evidence-08861-20260817.vE986K/idevicesyslog-live.txt` 为 `591074419` bytes、SHA-256=`148c15d9994ba7ed18100b138779d619edb4302eb36598645bd8009343cc1bd4`；聚焦文件 `park-lock-fullscreen-focused.txt` 为 `177691` bytes、SHA-256=`b537213739e1f2349674b81f9603dfe16d67c65ceef01c4da863ebe0091d50e6`。采集已停止并保留。
 - **最小真机验收**：A）微信 Lightweight 双击关闭后 0–1 秒底角选择微信，必须在 5 秒 Parked 窗口内原地恢复且无 `closed-keepalive-owner-indeterminate/prepareSession`；B）同动作选择其他 App，意图不得因 CoverSheet/Switcher 永久取消；C）连续两轮锁屏/解锁，明确 unlocked 后第一次底角触摸必须 latched；D）真实锁屏、稳定通知中心、Control Center 和真实 AppSwitcher 仍不得穿透。
 
-### D0.P `0.8.8-62` 锁屏最后一帧 / raw-unlock 即时 live 恢复
+### D0.P `0.8.8-62` Lightweight 锁屏最后一帧 / raw-unlock 即时 live 恢复
 
-- **状态**：用户授权直接按方案修正；源码已冻结，更新后的 lock-state source guard、43 个离线阶段、`git diff --check`、全部实际 plist lint、RootHide arm64e 干净 final 构建、最终 `.deb` 独立验包与 USB 上传复核通过。当前为 **待用户安装/重载、待目标设备连续锁屏验收**，不得写成真机通过。
+- **状态**：用户已安装并重载 62；设备 `dpkg=0.8.8-62`，实际主 dylib UUID=`E78216F4-A396-3325-A6F7-A0E507360622` 与候选一致。用户确认 Lightweight 锁屏解锁黑帧已消失、内容与输入恢复正常。该结果只关闭 Interactive Lightweight 子项；随后双小窗截图显示 Mounted Mini 解锁后仍为黑色，不能扩大为 Mini/侧边小窗已通过。
 - **产品目标**：不是只隐藏黑色，而是在 outgoing CoverSheet 结束、用户能够触摸前恢复真实 live host/input。普通全屏的私有实现仍未知，只把用户确认的“解锁后立即可点击”作为时延目标，不假定其一定使用 snapshot。
 - **锁定边沿 freeze**：稳定 lock witness 在 exact Scene/handle/process、ready layer 与 idle Floating lease 已成立时，复用 Presenter 现有 `freezeClientSurfaceWithReason:`；snapshot 只驻内存、不可交互、只覆盖 content card，host/Scene/Presenter/Registry/SurfaceLease 不变且仍低于 LockScreen。Mini 系统输入、host/shell 输入和 Dock 由既有 FrozenHandoff 合同同步撤销。重复 lock 通知在 freeze 活跃时保留首个 exact witness，不重复截图。
 - **sample 0 即时恢复**：新增纯 readiness 分类，不要求已经等到 `layerCount=0`；一旦 raw state 与共享三态锁屏都明确 unlocked，且同一 process 仍运行但 Scene 已 `backgrounded/foreground=0/contentState=0`，立即进入现有 exact same-Scene rebind。旧 `sample 2 -> 500ms debounce` 从业务路径删除；0/250/750ms 后续样本仅用于 readiness 尚未切换时的有界 fallback/诊断。
@@ -110,7 +110,18 @@
 - **冻结代码提交**：`de7bcacda22f5495b0767765753f3618ed9cacf9`。最终候选从该干净提交以 `FINALPACKAGE=1 PACKAGE_VERSION=0.8.8-62` 构建；后续只追加候选 metadata 文档，不改变 payload 源码。
 - **`0.8.8-62` 候选身份**：`packages/com.xcode.meiflow_0.8.8-62_iphoneos-arm64e.deb`，`592858` bytes，构建时间 `2026-08-17 18:10:09 +0800`，SHA-256=`058b9ddbec4434a2f0ad7a9517bc2d96b43c317a9856e31660e5ce5e1e7b71a3`。主 payload UUID=`E78216F4-A396-3325-A6F7-A0E507360622`，Prefs UUID=`C68DF505-9575-3160-B64C-48610D27A997`；两者均为 `arm64e / minos 17.1 / SDK 26.2`。control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-62`、Architecture=`iphoneos-arm64e`、Installed-Size=`1880`，固件依赖 `>=17.1.1 && <17.1.2`。包内确认 `visual-freeze-captured`、`immediateFromRawUnlock=1/oldVisibleDebounceMs=0`、`recoverableFrozenSurfaceBindingValid`、`lock-recovery-live-ready`、`recovery-live-timeout` 与原 61 Parked 合同字符串存在；六个 payload plist 全部 lint 通过。
 - **上传核对**：Mac 已通过既有 `iproxy 2222:22` 上传为 `/var/mobile/meiflow-0.8.8-62.deb`。设备端重新读取为 `592858` bytes、同一 SHA-256，control 的 Package/Version/Architecture/Depends/Installed-Size 与本地完全一致；上传后 `dpkg-query` 仍为 `0.8.8-61`，因此尚无任何 62 运行结果。
-- **最小真机验收**：连续执行至少三轮“微信 Lightweight 可交互 -> 锁屏 -> 解锁后立即点击小窗”。每轮锁定日志必须 `visual-freeze-captured success=1`；解锁第一份出现 background/content loss 的样本立即 `recovery-started oldVisibleDebounceMs=0`；随后同 Scene/handle/process 下 `recoverableFrozenSurfaceBindingValid=1 -> visual-freeze-thawed -> recovery-completed success=1/stableAfterThaw=1`。视觉不得出现黑帧，CoverSheet 消失后的第一次触摸必须进入真实微信内容；不得出现第二 Scene、App restart 或永久 snapshot。
+- **62 Lightweight 真机证据**：第一轮 `18:16:08.120939` 锁定，`.122880` `visual-freeze-captured success=1`；`18:16:10.046157` raw unlock sample 0，`.046498` 立即 `recovery-started immediateFromRawUnlock=1/oldVisibleDebounceMs=0`，`.325390` replacement host rebound，`.325585/.325619` thaw 与 recovery success。第二轮 `18:17:51.380413` 锁定并于 `.386221` freeze；`18:19:34.532463/.532570` raw unlock/即时 rebind，`.857083/.857174` thaw/recovery success。同轮 Scene/handle/process 保持，用户确认视觉与点击无问题。
+- **62 证据文件**：raw `/private/tmp/meiflow-evidence-08862-20260817.5evLpX/idevicesyslog-live.txt`，`579635666` bytes，SHA-256=`072d1cecd62e7c7000f5a6a51c188ebe2acd8cf1def0bc0373fab85a065cf520`，采集结束时间 `2026-08-17 18:24:09 +0800`。该 raw 不含用户 `18:31` Mini 截图时段；Mini 结论来自截图、用户复现陈述与源码中只读取 `focusedRecord` 的直接边界，不伪造同时间日志。
+
+### D0.Q `0.8.8-63` 双角色锁屏恢复 / Mini 二维吸边 / 键盘与设置收敛
+
+- **状态**：正在冻结源码。新增/更新的锁屏、Mini、键盘、透明触控层和平台黑名单源码护栏均通过；现有完整 `./tests/run.sh` 43 阶段、`git diff --check`、RootHide arm64e 主 tweak 与 Prefs 编译已通过。最终候选仍需从干净代码提交重建并独立记录 hash/UUID；尚无 63 真机结果。
+- **双角色锁屏根因与合同**：62 的 Presenter/Coordinator 本来能验证 Lightweight/Mini/EdgeHidden，但 Root 锁屏入口只从 `sessionRegistry.focusedRecord` 建立一个 witness；双小窗时 Interactive 被恢复，Mounted Mini/EdgeHidden 没有 freeze/rebind。63 在锁定 sample 0 明确枚举唯一 `interactiveRecord` 与唯一 `mountedRecord`，分别保存 record/worker/context/coordinator/session、presentation、generation、Scene/handle/process 和独立 frozen 状态。解锁按 Interactive → Mounted 有序执行既有 same-Scene rebind；每个角色只有 replacement live、原 presentation input contract 与严格 floating contract 都成立才单独 thaw。一个角色失败只关闭其自身 UI并继续处理另一个，不创建第二 Scene、不重启 App、不改变 Registry 角色数或 SurfaceLease owner。
+- **术语**：后续产品文档将 `EdgeHidden` 称为“侧边小窗”；源码枚举和日志仍保留 `edge-hidden`，避免破坏现有 ABI/诊断字段。
+- **Mini 二维拖动**：系统全局 Mini recognizer 与 Presenter 都移除旧 `MIN(0,y*0.28)` 限制，Mini 在安全区内跟随 X/Y；普通松手按中心 X 距离吸附最近左/右边并保留、持久化当前 Y。只有手势开始时 Mini 已精确位于左上/右上锚点，上滑 `52pt`（或既有上滑速度门）才关闭；位于中部/底部时上滑只移动。向当前侧横向越出仍进入侧边小窗，侧边恢复回同一高度。按用户最终确认，Mounted Mini/侧边仍保持在 Interactive Lightweight 上层，window-level 逻辑不改。
+- **键盘收敛**：62 日志两次证明 `system-reclaimed-host` 到重新 mounted 的约 `363ms/372ms` 空档等于首轮固定 `0.35s` 延迟。63 改为下一主线程周期立即重获，只有首轮不满足 exact identity/Scene/frame 时才使用 `350ms/700ms` 有界 fallback；无常驻轮询。键盘裁剪 viewport 使用四边统一 `18pt continuous` 圆角。小窗/键盘蓝色顶区和橙色底角调试填充/描边全部移除，但原 40pt 顶边、L 形底角命中区域与手势不缩小。
+- **设置层级**：移除根页“管理小窗应用”及其 Prefs controller/catalog 链接；“会话黑名单”先进入微信、QQ、抖音平台页。微信继续复用现有 opaque-handle 恢复实现；QQ/抖音目前显示独立空状态页，仅建立下一阶段数据源接线位置，不宣称已实现头像 Dock 或通知精确会话。
+- **63 最小真机验收**：A）双小窗保持 Interactive + Mini，锁屏/解锁后两者都不黑、各自日志出现 `role=interactive/mounted` freeze→rebind/thaw success；B）把 Mounted 隐藏为侧边小窗再锁屏，解锁后白条可立即恢复到原高度 Mini 且内容 live；C）Mini 从上角拖至中部/底部后松手吸附最近左右侧并保持 Y，非上角上滑不关闭，再拖回上角后上滑超过 52pt 关闭；D）键盘被系统收回时首轮 `mode=immediate-next-main delayMs=0`，视觉不闪回小窗内；E）四个键盘角均圆、蓝橙引导不可见、设置三级入口正确。Mini/侧边验证不得只看最终恢复，必须确认没有第二 Scene/App restart/watchdog。
 
 ### D0.N 通知下拉小窗与屏幕级键盘
 
@@ -238,9 +249,9 @@
 | **B-003** | `18:23:40–18:24:10` 已证明 shell 与 fan 都创建成功；普通 Home→Aweme 全屏 transition 中，保留的 `SBMainSwitcherWindow` 虽为 key，但 authority 明确是 `resolved=1/active=0/target=application`。旧 B-002 key-only 门仍把 Launcher/Shell 设为 `alpha=0/input=0`；底角手势、五项布局和震动继续执行但视觉被隐藏。 | `0.8.8-37` 只做两项窄改动：遮挡必须同时满足 semantic AppSwitcher + exact key window；小窗与可见 Launcher 统一放入 Dock 之上的 MeiFlow 窄层级带。 | **正在开发/待实机**。不是跨 Scene 抢合成，也不改 Scene、owner、SurfaceLease 或 key window。 |
 | **B-005** | 36 在两个微信 generation 中完成 24 次 activation，全部 `settled accepted=1`、ACK success；A/B/chat→chat 视觉切换正确，重复 interaction 全部复用原 key。 | 已结案；保留 root-reset、same Scene/window/root、stable identity、sequence、target observation 与 ACK 门。 | **目标设备已通过**。24 次 observation 均 `created=0/recordCount=259`。 |
 | **B-006** | 36 两次完整重绑均为 `requested/mapped/persisted=259/259/259`；用户确认无重复头像、固定首位彩虹圈、常用/原生顺序正常，杀微信重开后固定与点击均保留。 | 已结案；不得退回 pointer-only 会话身份或按 handle 局部去重。 | **目标设备已通过**。关键证据保留于 `/private/tmp/meiflow-evidence-08836-20260814.gOqqg8`。 |
-| **B-007** | `0.8.8-33` 在 `16:07:00–16:08:00` 执行 existing-Scene owner-resume：`success=1/sameSceneObject=1/sameHandleObject=1/ownerResumeUsed=1`，恢复后 `backgrounded=0/contentState=2/foreground=1/layerCount=1`，无 UIKit assertion；用户确认最终内容正常且可交互。 | 当前不再调整。保留解锁过程约 `200ms` 黑屏/闪烁作为已知残余；若以后重新打开，只针对过渡视觉取证，不回退 owner-resume。 | **本阶段目标设备通过**。不重启 App、不创建第二 Scene、不改变 Registry/SurfaceLease。 |
+| **B-007** | 33 证明 existing-Scene owner-resume；62 两轮日志与用户确认又证明 Interactive Lightweight 的 freeze/raw-unlock/rebind/thaw 已无黑帧。双小窗截图同时证明 Mounted Mini 未被 singular witness 覆盖。 | 63 枚举 Interactive + Mounted 并逐角色恢复；真机分别验证 Lightweight、Mini、侧边小窗，不回退 owner-resume。 | **Interactive 已通过，Mounted 待实机**。不重启 App、不创建第二 Scene、不改变 Registry/SurfaceLease。 |
 
-**下一波执行顺序**：B-005/B-006 与 36 的 Dock 产品合同已结案，B-007 本阶段停止调整。B-003 进入 `0.8.8-37` 待实机：验证全屏 App 上小窗、底角 fan/More 均可见可用；真正 AppSwitcher 中两者隐藏且退出恢复；控制中心/通知中心各做一次相邻安全检查。所有行为修复以真机为验收，不增加大规模回测，不自动推送 Git。
+**当前执行顺序**：B-005/B-006 与 36 的 Dock 产品合同已结案；B-007 的 Interactive 子项在 62 通过，63 只补 Mounted Mini/侧边与本轮明确 UI/键盘边界。所有行为修复以同一 63 包真机验收，不把离线通过写成设备通过，不自动推送 Git。
 
 **`0.8.8-38` 构建/上传状态**：固定全屏缩 Mini 已移除设置门并保留延迟接管/Home 透传保护，旧 `MFQuickReplyPersistentStore` 源码与对应旧测试已删除，设置页底部加入开发者和产品版本。完整 `tests/run.sh`、plist lint、`git diff --check` 与 RootHide arm64e final 构建通过。包 `packages/com.xcode.meiflow_0.8.8-38_iphoneos-arm64e.deb` 为 `546522` bytes，SHA-256 `d673e00d51ec3f997b9e4f871727838af3a6c6c046610f78c113f408f337934f`，control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-38`、Architecture=`iphoneos-arm64e`。Mac 已通过既有 USB `iproxy` 上传为 `/var/mobile/meiflow-0.8.8-38.deb`，设备端大小、SHA-256 与 control 三项一致；当时上传后 `dpkg-query` 仍为 37，2026-08-16 重新连接时已核对实际安装为 38，但尚无 38 新功能的独立真机验收。
 

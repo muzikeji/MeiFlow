@@ -15,7 +15,11 @@ MF_LIGHTWEIGHT_GEOMETRY_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLightwe
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_LIMITS="$MF_PROJECT_DIR/QuickReply/MFQuickReplyLimits.h"
 MF_PREFS_ROOT="$MF_PROJECT_DIR/prefs/Resources/Root.plist"
+MF_PREFS_MAKEFILE="$MF_PROJECT_DIR/prefs/Makefile"
+MF_BLACKLIST_PLATFORMS_CONTROLLER="$MF_PROJECT_DIR/prefs/MFConversationBlacklistPlatformsController.m"
 MF_BLACKLIST_CONTROLLER="$MF_PROJECT_DIR/prefs/MFQuickReplyBlacklistController.m"
+MF_REMOVED_APP_LIST_HEADER="$MF_PROJECT_DIR/prefs/MFSmallWindowAppListController.h"
+MF_REMOVED_APP_LIST_SOURCE="$MF_PROJECT_DIR/prefs/MFSmallWindowAppListController.m"
 
 fail() {
     echo "MFQuickSessionDock source test failed: $1" >&2
@@ -353,10 +357,42 @@ assert_sequence "$MF_PRESENTER_SOURCE" \
     "Presenter must confirm before emitting the blacklist mutation"
 contains "$MF_PREFS_ROOT" '<string>QuickReplyFrequentSessionsEnabled</string>' \
     "settings must expose the default-on frequent-session switch"
-contains "$MF_PREFS_ROOT" '<string>MFQuickReplyBlacklistController</string>' \
-    "settings must expose blacklist recovery"
+contains "$MF_PREFS_ROOT" '<string>MFConversationBlacklistPlatformsController</string>' \
+    "settings must route blacklist management through the platform list"
+excludes "$MF_PREFS_ROOT" '<string>MFQuickReplyBlacklistController</string>' \
+    "root settings must not bypass platform selection"
+excludes "$MF_PREFS_ROOT" '<string>管理小窗应用</string>' \
+    "the obsolete small-window application management entry must be removed"
+contains "$MF_BLACKLIST_PLATFORMS_CONTROLLER" \
+    '[self platformSpecifierNamed:@"微信"' \
+    "platform blacklist settings must include WeChat"
+contains "$MF_BLACKLIST_PLATFORMS_CONTROLLER" \
+    '[self platformSpecifierNamed:@"QQ"' \
+    "platform blacklist settings must include QQ"
+contains "$MF_BLACKLIST_PLATFORMS_CONTROLLER" \
+    '[self platformSpecifierNamed:@"抖音"' \
+    "platform blacklist settings must include Douyin"
+contains "$MF_BLACKLIST_PLATFORMS_CONTROLLER" \
+    'detail:MFQuickReplyBlacklistController.class' \
+    "WeChat must retain its tested blacklist recovery controller"
+count_exactly "$MF_BLACKLIST_PLATFORMS_CONTROLLER" \
+    'detail:MFPlatformConversationBlacklistController.class' 2 \
+    "QQ and Douyin must each open an independent platform blacklist page"
 contains "$MF_BLACKLIST_CONTROLLER" 'MFQuickReplyDockRemoveBlacklistedHandle' \
-    "blacklist settings must restore by opaque handle"
+    "WeChat blacklist settings must restore by opaque handle"
+contains "$MF_BLACKLIST_CONTROLLER" '@"微信会话黑名单"' \
+    "WeChat blacklist page must identify its platform"
+contains "$MF_PREFS_MAKEFILE" 'MFConversationBlacklistPlatformsController.m' \
+    "preferences bundle must compile the platform blacklist hierarchy"
+excludes "$MF_PREFS_MAKEFILE" 'MFSmallWindowAppListController.m' \
+    "preferences bundle must not compile the removed application list"
+excludes "$MF_PREFS_MAKEFILE" '../SmallWindow/MFSmallWindowAppCatalog.m' \
+    "preferences bundle must not retain the removed application-list dependency"
+if [ -e "$MF_REMOVED_APP_LIST_HEADER" ] ||
+   [ -e "$MF_REMOVED_APP_LIST_SOURCE" ]; then
+    echo "removed small-window application settings sources must not remain in the tree" >&2
+    exit 1
+fi
 
 # Presenter integration is one sibling accessory in the existing full-screen
 # transparent overlay. It must not resize the shell or add a second window.

@@ -75,7 +75,8 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
                        generation:(NSUInteger)generation
                       visualFrame:(CGRect)visualFrame
                     displayBounds:(CGRect)displayBounds
-                     anchoredLeft:(BOOL)anchoredLeft {
+                     anchoredLeft:(BOOL)anchoredLeft
+                    anchoredAtTop:(BOOL)anchoredAtTop {
     self = [super init];
     if (self == nil) {
         return nil;
@@ -85,6 +86,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
     _visualFrame = visualFrame;
     _displayBounds = displayBounds;
     _anchoredLeft = anchoredLeft;
+    _anchoredAtTop = anchoredAtTop;
     return self;
 }
 
@@ -98,6 +100,8 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
 @property (nonatomic, assign, readwrite) CGRect latchedDisplayBounds;
 @property (nonatomic, assign, readwrite, getter=isLatchedAnchoredLeft)
     BOOL latchedAnchoredLeft;
+@property (nonatomic, assign, readwrite, getter=isLatchedAnchoredAtTop)
+    BOOL latchedAnchoredAtTop;
 @property (nonatomic, assign, readwrite) CGPoint displayStartPoint;
 @property (nonatomic, assign, readwrite) CGPoint displayPoint;
 @property (nonatomic, assign, readwrite) CGPoint displayTranslation;
@@ -673,6 +677,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
     self.latchedVisualFrame = target.visualFrame;
     self.latchedDisplayBounds = target.displayBounds;
     self.latchedAnchoredLeft = target.isAnchoredLeft;
+    self.latchedAnchoredAtTop = target.isAnchoredAtTop;
     self.displayStartPoint = point;
     self.displayPoint = point;
     self.displayTranslation = CGPointZero;
@@ -693,6 +698,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
         @"displayBounds": NSStringFromCGRect(target.displayBounds),
         @"displayPoint": NSStringFromCGPoint(point),
         @"anchoredSide": target.isAnchoredLeft ? @"left" : @"right",
+        @"anchoredAtTop": @(target.isAnchoredAtTop),
         @"assertionRoute": self.assertionRoute ?: @""
     }];
     return YES;
@@ -738,12 +744,12 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
     self.lastSampleTimestamp = timestamp;
     CGPoint releasedCenter = CGPointMake(
         CGRectGetMidX(self.latchedVisualFrame) + self.displayTranslation.x,
-        CGRectGetMidY(self.latchedVisualFrame) +
-            MIN(0.0, self.displayTranslation.y * 0.28)
+        CGRectGetMidY(self.latchedVisualFrame) + self.displayTranslation.y
     );
     self.stickyIntent = MFSmallWindowStickyMiniIntentForGesture(
         self.stickyIntent,
         self.latchedAnchoredLeft,
+        self.latchedAnchoredAtTop,
         (MFSmallWindowInteractionPoint){
             self.displayTranslation.x, self.displayTranslation.y
         },
@@ -769,8 +775,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
     }
     CGPoint releasedCenter = CGPointMake(
         CGRectGetMidX(self.latchedVisualFrame) + self.displayTranslation.x,
-        CGRectGetMidY(self.latchedVisualFrame) +
-            MIN(0.0, self.displayTranslation.y * 0.28)
+        CGRectGetMidY(self.latchedVisualFrame) + self.displayTranslation.y
     );
     MFSmallWindowMiniReleaseAction action =
         self.stickyIntent != MFSmallWindowMiniGestureIntentNone
@@ -778,6 +783,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
             self.stickyIntent, self.latchedAnchoredLeft)
         : MFSmallWindowMiniReleaseActionForGesture(
             self.latchedAnchoredLeft,
+            self.latchedAnchoredAtTop,
             (MFSmallWindowInteractionPoint){
                 self.displayTranslation.x, self.displayTranslation.y
             },
@@ -932,6 +938,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
     self.latchedVisualFrame = CGRectZero;
     self.latchedDisplayBounds = CGRectZero;
     self.latchedAnchoredLeft = NO;
+    self.latchedAnchoredAtTop = NO;
     self.displayStartPoint = CGPointZero;
     self.displayPoint = CGPointZero;
     self.displayTranslation = CGPointZero;
@@ -976,6 +983,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
         @"latchedVisualFrame": NSStringFromCGRect(self.latchedVisualFrame),
         @"latchedDisplayBounds": NSStringFromCGRect(self.latchedDisplayBounds),
         @"latchedAnchoredLeft": @(self.latchedAnchoredLeft),
+        @"latchedAnchoredAtTop": @(self.latchedAnchoredAtTop),
         @"displayStartPoint": NSStringFromCGPoint(self.displayStartPoint),
         @"displayPoint": NSStringFromCGPoint(self.displayPoint),
         @"displayTranslation": NSStringFromCGPoint(self.displayTranslation),

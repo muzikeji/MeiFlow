@@ -214,7 +214,8 @@ authenticated snapshot 中增大的 `activationCount` 会按 opaque handle 单�
 计数不随微信进程重建而回退。当前 Dock 投影顺序为：黑名单过滤、单个固定会话、可选的
 最多 2 个常用会话、原生列表剩余顺序，并做全局去重。“显示常用会话”默认开启；关闭只
 停用常用排序，不清空计数。头像向下滑采用纵向方向锁，确认后只把 opaque handle 写入
-黑名单；设置中的“会话黑名单”可以恢复。完整 inventory replace 会保留被拉黑 handle 的
+黑名单；设置中的“会话黑名单”先选择微信/QQ/抖音，微信页可恢复现有 handle，QQ/抖音
+目前只有后续接线用的独立空状态。完整 inventory replace 会保留被拉黑 handle 的
 值记录，避免会话暂时离开列表后以新 handle 绕过黑名单。内部 username 不进入黑名单
 偏好、界面或日志。
 

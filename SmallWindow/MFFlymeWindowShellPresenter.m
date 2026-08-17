@@ -407,6 +407,9 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
     manualCloseSavedWindowInteractionEnabled;
 
 - (CGPoint)compactCenterForLeft:(BOOL)left;
+- (CGPoint)compactCenterForLeft:(BOOL)left preferredY:(CGFloat)preferredY;
+- (CGPoint)clampedCompactDragCenter:(CGPoint)center;
+- (CGFloat)defaultCompactCenterY;
 - (CGRect)bottomIndicatorDoubleTapHitFrame;
 - (BOOL)lightweightPanTransitionActive;
 - (void)handleBottomIndicatorDoubleTap:(UITapGestureRecognizer *)gesture;
@@ -1008,12 +1011,15 @@ static NSString *MFFlymeGeometryPreferenceKey(
         }
         CGRect visualFrame = [self currentMiniVisualFrame];
         CGRect displayBounds = self.overlayWindow.bounds;
+        BOOL anchoredAtTop = fabs(CGRectGetMidY(visualFrame) -
+            [self defaultCompactCenterY]) <= 2.0;
         return [[MFSystemMiniGestureTarget alloc]
             initWithIdentity:identity
                   generation:generation
                  visualFrame:visualFrame
                displayBounds:displayBounds
-                anchoredLeft:self.compactOnLeft];
+                anchoredLeft:self.compactOnLeft
+               anchoredAtTop:anchoredAtTop];
     };
     MFSystemMiniGestureInteractionHandler interactionHandler =
         ^(MFSystemMiniGestureRecognizer *gesture) {
@@ -1342,6 +1348,13 @@ static NSString *MFFlymeGeometryPreferenceKey(
                                       MFClamp(self.currentScale,
                                               MFFlymeMinimumScale,
                                               MFFlymeMaximumScale));
+    if (self.compactCenter.y > 0.0) {
+        MFSetSmallWindowPreferenceCGFloat(MFFlymeGeometryPreferenceKey(
+                                              self.geometryBundleIdentifier,
+                                              @"MiniCenterYRatio"),
+                                          self.compactCenter.y /
+                                              boundsSize.height);
+    }
 }
 
 - (BOOL)attachHostView:(UIView *)hostView
@@ -1518,30 +1531,22 @@ static NSString *MFFlymeGeometryPreferenceKey(
             bottomRightResizeHorizontalInteractionView
         ]) {
         interactionView.backgroundColor = UIColor.clearColor;
+        interactionView.opaque = NO;
+        interactionView.layer.borderWidth = 0.0;
         interactionView.hidden = YES;
         interactionView.userInteractionEnabled = YES;
     }
-    // The top guide is also the exclusive input surface for moving the shell.
-    // This keeps the outside half from passing through the transparent window
-    // and prevents the inside half from racing App-owned pan recognizers.
-    topInteractionView.backgroundColor =
-        [[UIColor systemBlueColor] colorWithAlphaComponent:0.28];
+    // The transparent top surface exclusively owns shell movement.  Keeping
+    // the complete hit region prevents its outside half from passing through
+    // and its inside half from racing App-owned pan recognizers.
     topInteractionView.layer.cornerRadius = 7.0;
-    topInteractionView.layer.borderWidth = 1.0;
-    topInteractionView.layer.borderColor =
-        [[UIColor systemBlueColor] colorWithAlphaComponent:0.90].CGColor;
     for (UIView *resizeInteractionView in @[
             bottomLeftResizeInteractionView,
             bottomLeftResizeHorizontalInteractionView,
             bottomRightResizeInteractionView,
             bottomRightResizeHorizontalInteractionView
         ]) {
-        resizeInteractionView.backgroundColor =
-            [[UIColor systemOrangeColor] colorWithAlphaComponent:0.36];
         resizeInteractionView.layer.cornerCurve = kCACornerCurveContinuous;
-        resizeInteractionView.layer.borderWidth = 1.0;
-        resizeInteractionView.layer.borderColor =
-            [[UIColor systemOrangeColor] colorWithAlphaComponent:0.95].CGColor;
     }
     topInteractionView.userInteractionEnabled = YES;
     bottomInteractionView.userInteractionEnabled = NO;
@@ -1642,6 +1647,14 @@ static NSString *MFFlymeGeometryPreferenceKey(
     shell.center = CGPointMake(lightweightGeometry.shellCenterX,
                                lightweightGeometry.shellCenterY);
     self.normalCenter = shell.center;
+    CGFloat miniCenterYRatio = MFSmallWindowPreferenceCGFloat(
+        MFFlymeGeometryPreferenceKey(geometryBundleIdentifier,
+                                     @"MiniCenterYRatio"),
+        -1.0);
+    if (miniCenterYRatio >= 0.0 && miniCenterYRatio <= 1.0) {
+        self.compactCenter = CGPointMake(0.0,
+            miniCenterYRatio * sceneBounds.size.height);
+    }
     shell.transform = CGAffineTransformMakeScale(self.currentScale,
                                                  self.currentScale);
     shell.alpha = 0.0;
@@ -2473,7 +2486,15 @@ static NSString *MFFlymeGeometryPreferenceKey(
     self.lastInteraction = @"edge-hidden-inward-drag-cancelled";
 }
 
-- (CGPoint)compactCenterForLeft:(BOOL)left {
+- (CGFloat)defaultCompactCenterY {
+    CGRect bounds = self.overlayWindow.bounds;
+    UIEdgeInsets safeInsets = self.overlayWindow.safeAreaInsets;
+    CGFloat halfHeight = self.shellView.bounds.size.height *
+        MFFlymeCompactScale * 0.5;
+    return CGRectGetMinY(bounds) + safeInsets.top + halfHeight + 12.0;
+}
+
+- (CGPoint)compactCenterForLeft:(BOOL)left preferredY:(CGFloat)preferredY {
     CGRect bounds = self.overlayWindow.bounds;
     UIEdgeInsets safeInsets = self.overlayWindow.safeAreaInsets;
     CGFloat halfWidth = self.shellView.bounds.size.width *
@@ -2482,8 +2503,30 @@ static NSString *MFFlymeGeometryPreferenceKey(
         MFFlymeCompactScale * 0.5;
     CGFloat leftX = CGRectGetMinX(bounds) + halfWidth + 10.0;
     CGFloat rightX = CGRectGetMaxX(bounds) - halfWidth - 10.0;
-    CGFloat topY = CGRectGetMinY(bounds) + safeInsets.top + halfHeight + 12.0;
-    return CGPointMake(left ? leftX : MAX(leftX, rightX), topY);
+    CGFloat minimumY = [self defaultCompactCenterY];
+    CGFloat maximumY = CGRectGetMaxY(bounds) - safeInsets.bottom -
+        halfHeight - 12.0;
+    CGFloat resolvedY = MFClamp(preferredY,
+                               minimumY,
+                               MAX(minimumY, maximumY));
+    return CGPointMake(left ? leftX : MAX(leftX, rightX), resolvedY);
+}
+
+- (CGPoint)compactCenterForLeft:(BOOL)left {
+    CGFloat preferredY = self.compactCenter.y > 0.0 ?
+        self.compactCenter.y : [self defaultCompactCenterY];
+    return [self compactCenterForLeft:left preferredY:preferredY];
+}
+
+- (CGPoint)clampedCompactDragCenter:(CGPoint)center {
+    CGPoint leftAnchor = [self compactCenterForLeft:YES
+                                         preferredY:center.y];
+    CGPoint rightAnchor = [self compactCenterForLeft:NO
+                                          preferredY:center.y];
+    return CGPointMake(MFClamp(center.x,
+                               leftAnchor.x,
+                               rightAnchor.x),
+                       leftAnchor.y);
 }
 
 - (void)handleSystemMiniGesture:
@@ -2515,16 +2558,16 @@ static NSString *MFFlymeGeometryPreferenceKey(
         return;
     }
     if (gesture.state == UIGestureRecognizerStateChanged) {
-        self.shellView.center = CGPointMake(
+        self.shellView.center = [self clampedCompactDragCenter:CGPointMake(
             self.compactDragStartCenter.x + translation.x,
-            self.compactDragStartCenter.y + MIN(0.0, translation.y * 0.28)
-        );
+            self.compactDragStartCenter.y + translation.y
+        )];
         self.lastInteraction = @"mini-system-owner-changed";
         return;
     }
     if (gesture.state == UIGestureRecognizerStateCancelled ||
         gesture.state == UIGestureRecognizerStateFailed) {
-        CGPoint anchor = [self compactCenterForLeft:self.compactOnLeft];
+        CGPoint anchor = self.compactDragStartCenter;
         self.compactCenter = anchor;
         [UIView animateWithDuration:0.18 animations:^{
             self.shellView.center = anchor;
@@ -2544,7 +2587,9 @@ static NSString *MFFlymeGeometryPreferenceKey(
     CGPoint releasedCenter = self.shellView.center;
     MFSystemMiniGestureIntent intent = gesture.terminalIntent;
     if (intent == MFSystemMiniGestureIntentRestoreLightweight) {
-        self.shellView.center = [self compactCenterForLeft:self.compactOnLeft];
+        self.compactCenter = [self compactCenterForLeft:self.compactOnLeft
+                                             preferredY:releasedCenter.y];
+        self.shellView.center = self.compactCenter;
         self.lastInteraction = @"mini-single-tap-restore-lightweight";
         [self emitInteractionEvent:self.lastInteraction details:@{
             @"targetIdentity": identity,
@@ -2573,7 +2618,8 @@ static NSString *MFFlymeGeometryPreferenceKey(
     BOOL hideRight = intent == MFSystemMiniGestureIntentHideRight;
     if ((hideLeft || hideRight) && self.hideAtEdgeRequestHandler != nil) {
         self.compactOnLeft = hideLeft;
-        self.compactCenter = [self compactCenterForLeft:hideLeft];
+        self.compactCenter = [self compactCenterForLeft:hideLeft
+                                             preferredY:releasedCenter.y];
         // A void transaction callback may reject. Commit the only legal Mini
         // anchor first so an unsuccessful EdgeHidden request cannot strand a
         // freely-positioned pseudo state.
@@ -2593,7 +2639,8 @@ static NSString *MFFlymeGeometryPreferenceKey(
     BOOL targetLeft = intent == MFSystemMiniGestureIntentSettleLeft
         ? YES : (intent == MFSystemMiniGestureIntentSettleRight
             ? NO : self.compactOnLeft);
-    CGPoint anchor = [self compactCenterForLeft:targetLeft];
+    CGPoint anchor = [self compactCenterForLeft:targetLeft
+                                     preferredY:releasedCenter.y];
     self.compactOnLeft = targetLeft;
     self.compactCenter = anchor;
     [UIView animateWithDuration:0.18 animations:^{
@@ -2607,6 +2654,7 @@ static NSString *MFFlymeGeometryPreferenceKey(
         @"velocity": NSStringFromCGPoint(velocity),
         @"targetGeneration": @(generation)
     }];
+    [self persistGeometry];
 }
 
 - (void)handleTopDrag:(UIPanGestureRecognizer *)gesture {

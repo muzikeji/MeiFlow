@@ -306,10 +306,10 @@ assert_file_contains "$MF_GEOMETRY_HEADER" \
     "Lightweight top movement must keep 20 local points above the visual edge"
 assert_method_sequence "$MF_PRESENTER_SOURCE" "attachHostView:" \
     "UIView *topInteractionView = [UIView new];" \
-    "topInteractionView.backgroundColor" \
+    "interactionView.backgroundColor = UIColor.clearColor;" \
     "topInteractionView.userInteractionEnabled = YES;" \
     "[topInteractionView addGestureRecognizer:topPan];" \
-    "App top movement must own the full visible guide without root-window pass-through"
+    "App top movement must own the full transparent hit surface without root-window pass-through"
 assert_file_contains "$MF_GEOMETRY_HEADER" \
     "MF_SMALL_WINDOW_CORNER_RESIZE_EXTENT 64.0" \
     "Lightweight resize corners must retain the confirmed local extent"
@@ -1286,16 +1286,26 @@ assert_method_sequence "$MF_PRESENTER_SOURCE" "handleSystemMiniGesture:" \
     "Mini close must snap to its valid anchor before the void callback"
 assert_method_sequence "$MF_PRESENTER_SOURCE" "handleSystemMiniGesture:" \
     "if ((hideLeft || hideRight)" \
-    "self.compactCenter = [self compactCenterForLeft:hideLeft];" \
+    "self.compactCenter = [self compactCenterForLeft:hideLeft" \
     "self.shellView.center = self.compactCenter;" \
     "self.hideAtEdgeRequestHandler();" \
     "Mini edge-hide must snap to its valid anchor before the void callback"
 assert_method_sequence "$MF_PRESENTER_SOURCE" "handleSystemMiniGesture:" \
     "if (intent == MFSystemMiniGestureIntentRestoreLightweight)" \
-    "self.shellView.center = [self compactCenterForLeft:self.compactOnLeft];" \
-    "[self emitInteractionEvent:self.lastInteraction details:@{" \
+    "self.compactCenter = [self compactCenterForLeft:self.compactOnLeft" \
+    "self.shellView.center = self.compactCenter;" \
     "self.restoreRequestHandler();" \
     "Mini tap must restore Lightweight only after the legal Mini snap"
+
+assert_method_sequence "$MF_PRESENTER_SOURCE" "handleSystemMiniGesture:" \
+    "self.compactDragStartCenter.x + translation.x" \
+    "self.compactDragStartCenter.y + translation.y" \
+    "preferredY:releasedCenter.y" \
+    "[self persistGeometry];" \
+    "Mini drag must follow both axes and persist the snapped vertical position"
+assert_file_excludes "$MF_MINI_RECOGNIZER_SOURCE" \
+    "MIN(0.0, self.displayTranslation.y * 0.28)" \
+    "Mini recognizer must not compress or reject downward movement"
 assert_method_sequence "$MF_PRESENTER_SOURCE" "handleEdgeHiddenDrag:" \
     "if (committed && self.restoreMinimizedRequestHandler != nil)" \
     "self.edgeHiddenControl.center = self.edgeHiddenDragStartCenter;" \

@@ -13,8 +13,9 @@ static CGFloat const MFKeyboardCarrierMinimumScale =
     MF_SMALL_WINDOW_LIGHTWEIGHT_MINIMUM_SCALE;
 static CGFloat const MFKeyboardCarrierMaximumScale = 1.0;
 static NSUInteger const MFKeyboardCarrierMaximumReacquireAttempts = 3;
-static NSTimeInterval const MFKeyboardCarrierInitialReacquireDelay = 0.35;
+static NSTimeInterval const MFKeyboardCarrierFallbackReacquireDelay = 0.35;
 static NSTimeInterval const MFKeyboardCarrierReclaimStabilityInterval = 3.0;
+static CGFloat const MFKeyboardCarrierCornerRadius = 18.0;
 static NSString * const MFKeyboardCarrierWindowAccessibilityIdentifier =
     @"com.xcode.meiflow.keyboard-carrier";
 static NSString * const MFKeyboardCarrierLockStateNotification =
@@ -323,15 +324,16 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     if (attempt >= MFKeyboardCarrierMaximumReacquireAttempts) {
         return;
     }
-    NSTimeInterval delay = MFKeyboardCarrierInitialReacquireDelay *
-        (NSTimeInterval)(1UL << attempt);
+    NSTimeInterval delay = attempt == 0 ? 0.0 :
+        MFKeyboardCarrierFallbackReacquireDelay *
+            (NSTimeInterval)(1UL << (attempt - 1));
+    NSString *mode = attempt == 0 ?
+        @"immediate-next-main" : @"bounded-backoff";
     __weak typeof(self) weakSelf = self;
     __weak UIView *weakHostView = self.pendingSystemReclaimedHostView;
     __weak UIWindowScene *weakWindowScene =
         self.pendingSystemReclaimedWindowScene;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-                                 (int64_t)(delay * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
+    void (^attemptBlock)(void) = ^{
         typeof(self) strongSelf = weakSelf;
         UIView *hostView = weakHostView;
         UIWindowScene *expectedWindowScene = weakWindowScene;
@@ -374,8 +376,10 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
             strongSelf.candidateHostView = hostView;
             [strongSelf scheduleReconcileForReason:
                 @"system-reclaimed-reacquire"];
-            NSLog(@"[MeiFlow] keyboard-carrier stage=reacquire-scheduled attempt=%lu host=%@ scene=%@ reason=system-reclaimed-reacquire",
+            NSLog(@"[MeiFlow] keyboard-carrier stage=reacquire-scheduled attempt=%lu mode=%@ delayMs=%.0f host=%@ scene=%@ reason=system-reclaimed-reacquire",
                   (unsigned long)(attempt + 1),
+                  mode,
+                  delay * 1000.0,
                   MFKeyboardCarrierObjectToken(hostView),
                   MFKeyboardCarrierObjectToken(expectedWindowScene));
             return;
@@ -398,7 +402,14 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
               frameReady,
               (unsigned long)MFKeyboardCarrierMaximumReacquireAttempts);
         [strongSelf invalidateSystemReclaimedHostReacquire];
-    });
+    };
+    if (attempt == 0) {
+        dispatch_async(dispatch_get_main_queue(), attemptBlock);
+    } else {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                     (int64_t)(delay * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), attemptBlock);
+    }
 }
 
 - (void)scheduleSystemReclaimedHostReacquire:(UIView *)hostView
@@ -839,14 +850,12 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     }
 }
 
-- (UIView *)newInteractionGuideWithColor:(UIColor *)color
-                                   alpha:(CGFloat)alpha {
+- (UIView *)newTransparentInteractionGuide {
     UIView *view = [UIView new];
-    view.backgroundColor = [color colorWithAlphaComponent:alpha];
+    view.backgroundColor = UIColor.clearColor;
+    view.opaque = NO;
     view.layer.cornerCurve = kCACornerCurveContinuous;
-    view.layer.borderWidth = 1.0;
-    view.layer.borderColor =
-        [color colorWithAlphaComponent:0.95].CGColor;
+    view.layer.borderWidth = 0.0;
     view.userInteractionEnabled = NO;
     return view;
 }
@@ -856,17 +865,16 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     if (rootView == nil) {
         return;
     }
-    self.topInteractionView = [self newInteractionGuideWithColor:
-        UIColor.systemBlueColor alpha:0.28];
+    self.topInteractionView = [self newTransparentInteractionGuide];
     self.topInteractionView.userInteractionEnabled = YES;
-    self.bottomLeftResizeVerticalView = [self newInteractionGuideWithColor:
-        UIColor.systemOrangeColor alpha:0.36];
-    self.bottomLeftResizeHorizontalView = [self newInteractionGuideWithColor:
-        UIColor.systemOrangeColor alpha:0.36];
-    self.bottomRightResizeVerticalView = [self newInteractionGuideWithColor:
-        UIColor.systemOrangeColor alpha:0.36];
-    self.bottomRightResizeHorizontalView = [self newInteractionGuideWithColor:
-        UIColor.systemOrangeColor alpha:0.36];
+    self.bottomLeftResizeVerticalView =
+        [self newTransparentInteractionGuide];
+    self.bottomLeftResizeHorizontalView =
+        [self newTransparentInteractionGuide];
+    self.bottomRightResizeVerticalView =
+        [self newTransparentInteractionGuide];
+    self.bottomRightResizeHorizontalView =
+        [self newTransparentInteractionGuide];
     for (UIView *guide in @[
             self.topInteractionView,
             self.bottomLeftResizeVerticalView,
@@ -1238,6 +1246,8 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         initWithFrame:geometry.targetFrame];
     viewportView.backgroundColor = UIColor.clearColor;
     viewportView.opaque = NO;
+    viewportView.layer.cornerRadius = MFKeyboardCarrierCornerRadius;
+    viewportView.layer.cornerCurve = kCACornerCurveContinuous;
     viewportView.clipsToBounds = YES;
     viewportView.userInteractionEnabled = YES;
     self.originalSuperview = originalSuperview;

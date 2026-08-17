@@ -28,10 +28,12 @@ static NSString * const MFQuickReplyStoreDirectoryPath =
     NSSet<NSString *> *blacklistedHandles =
         MFQuickReplyDockLoadBlacklistedHandles();
     NSMutableArray<PSSpecifier *> *specifiers = [NSMutableArray array];
-    PSSpecifier *group = [PSSpecifier groupSpecifierWithName:@"会话黑名单"];
+    self.title = @"微信";
+    PSSpecifier *group = [PSSpecifier groupSpecifierWithName:
+        @"微信会话黑名单"];
     [group setProperty:blacklistedHandles.count == 0 ?
-        @"当前没有被隐藏的会话。头像 Dock 中向下滑动头像并确认，即可将会话加入这里。" :
-        @"点击会话即可恢复到头像 Dock。固定、常用和后续新消息排序都不会绕过黑名单。"
+        @"当前没有被隐藏的微信会话。在微信头像 Dock 中向下滑动头像并确认，即可将会话加入这里。" :
+        @"点击会话即可恢复到微信头像 Dock。固定、常用和后续新消息排序都不会绕过黑名单。"
               forKey:PSFooterTextGroupKey];
     [specifiers addObject:group];
 

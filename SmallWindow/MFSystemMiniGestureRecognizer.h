@@ -22,12 +22,15 @@ typedef NS_ENUM(NSUInteger, MFSystemMiniGestureIntent) {
 @property (nonatomic, assign, readonly) CGRect visualFrame;
 @property (nonatomic, assign, readonly) CGRect displayBounds;
 @property (nonatomic, assign, readonly, getter=isAnchoredLeft) BOOL anchoredLeft;
+@property (nonatomic, assign, readonly, getter=isAnchoredAtTop)
+    BOOL anchoredAtTop;
 
 - (instancetype)initWithIdentity:(NSString *)identity
                        generation:(NSUInteger)generation
                       visualFrame:(CGRect)visualFrame
                     displayBounds:(CGRect)displayBounds
-                     anchoredLeft:(BOOL)anchoredLeft NS_DESIGNATED_INITIALIZER;
+                     anchoredLeft:(BOOL)anchoredLeft
+                     anchoredAtTop:(BOOL)anchoredAtTop NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
 
 @end
@@ -56,6 +59,8 @@ typedef void (^MFSystemMiniGestureEventHandler)(
 @property (nonatomic, assign, readonly) CGRect latchedDisplayBounds;
 @property (nonatomic, assign, readonly, getter=isLatchedAnchoredLeft)
     BOOL latchedAnchoredLeft;
+@property (nonatomic, assign, readonly, getter=isLatchedAnchoredAtTop)
+    BOOL latchedAnchoredAtTop;
 @property (nonatomic, assign, readonly) CGPoint displayStartPoint;
 @property (nonatomic, assign, readonly) CGPoint displayPoint;
 @property (nonatomic, assign, readonly) CGPoint displayTranslation;

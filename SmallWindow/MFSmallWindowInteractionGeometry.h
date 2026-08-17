@@ -126,6 +126,7 @@ typedef enum {
 MFSmallWindowMiniGestureIntent MFSmallWindowStickyMiniIntentForGesture(
     MFSmallWindowMiniGestureIntent currentIntent,
     bool startedOnLeft,
+    bool startedAtTopAnchor,
     MFSmallWindowInteractionPoint translation,
     MFSmallWindowInteractionPoint currentCenter,
     MFSmallWindowInteractionRect screenBounds,
@@ -149,11 +150,12 @@ double MFSmallWindowScaleForDiagonalResize(
     double maximumScale
 );
 
-// Mini may follow the finger during a gesture but has no free resting
-// position. A release either closes upward, hides outward, switches across
-// the display midpoint, or returns to its original top corner.
+// Mini follows the finger in both axes and settles on the nearest horizontal
+// edge while retaining its clamped height. Upward close remains available only
+// when the gesture began from the exact top anchor; outward hide stays sticky.
 MFSmallWindowMiniReleaseAction MFSmallWindowMiniReleaseActionForGesture(
     bool startedOnLeft,
+    bool startedAtTopAnchor,
     MFSmallWindowInteractionPoint translation,
     MFSmallWindowInteractionPoint velocity,
     MFSmallWindowInteractionPoint releasedCenter,

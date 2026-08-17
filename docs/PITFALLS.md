@@ -113,7 +113,7 @@
 
 ### 3.9.3 手势热区不能固定在主屏幕坐标
 
-- **规则**：主小窗和键盘的交互热区都从各自可视承载 frame 与当前 scale 计算。顶边本地总高 `40pt`，边线上方、下方各 `20pt`；蓝色顶边视图必须自身取得窗口命中并直接持有 pan，不能只画出来后依赖透明根视图。双底角只接收沿侧边、底边的 L 形双臂。缩放后 authored 尺寸同步乘 scale，最后才裁剪到承载屏幕。
+- **规则**：主小窗和键盘的交互热区都从各自可视承载 frame 与当前 scale 计算。顶边本地总高 `40pt`，边线上方、下方各 `20pt`；顶边交互视图即使不再显示蓝色，也必须自身取得窗口命中并直接持有 pan，不能依赖透明根视图。双底角透明命中面只接收沿侧边、底边的 L 形双臂。缩放后 authored 尺寸同步乘 scale，最后才裁剪到承载屏幕。
 - **45 新证据**：键盘沿用原父视图中心且以完整 host bounds 当可视 frame，截图中默认键盘宽高过大、右侧越屏，顶部蓝区落到不可见容器上边；主小窗角臂以包含白条间距的 shell maxY 为锚点，横臂随白条而不是 App 内容底角。说明“使用 visual frame”仍必须明确 visual 的产品语义，不能拿透明宿主或 chrome 外框代替。
 - **46 护栏**：键盘由独立裁剪 viewport 定义可视 frame，393×852 参考默认约 `{17,530,359,231}`；host 只在 viewport 内按宽度等比适配，pan/scale 不再直接改 host。主小窗角臂单独使用 `contentCardView` 的屏幕 frame，底部白条 action 继续使用 shell frame。共享纯 C 几何同时覆盖双 frame、scale=`1.00/0.70` 和屏幕裁剪。
 - **46 新证据与 47 护栏**：46 日志证明 target viewport 正确，但 host 原 transform 已含 App 小窗缩放，继续 `Concat(originalTransform, fitScale)` 会二次缩放；把已经缩放的 window frame 反算成 host 局部坐标后再应用原 transform，也会得到错误中心。47 因此把原 transform 仅用于恢复，外置时按 source window bounds 映射到未变换 host bounds，只施加一次 carrier scale，并在 `%orig layoutSubviews` 后的异步 reconcile 中幂等对齐。App/键盘顶部蓝区均改为真正交互面，关闭透明穿透和内部 pan 竞争。
@@ -285,7 +285,7 @@
 - **直接证据**：用户在 `12:02:00–12:03:30` 反馈顶部拖动、左下角缩放、右下角缩放均无问题；日志 `/private/tmp/meiflow-evidence-b004-KSDjfL/extracted/b004-meiflow-120200-120330.txt`，SHA-256 `dd634610a43dd0922ba23af1d377afd0eee4fc9fa18121676ff6f7180f33c092`，出现各路径 `began/ended`。
 - **错误假设**：不能因为可视化和当前动作通过，就认为触控区域的最终位置、尺寸或所有方向的交互体验已经冻结。
 - **当前规则/护栏**：保留现有 frame、gesture delegate 和输入 ownership；当前不调整位置。后续精调必须以用户体验和新的最小真机证据为准，不扩展为状态机改动。
-- **状态**：第一阶段实机通过；位置精调待定。
+- **状态**：第一阶段实机通过；63 按用户确认移除蓝/橙临时填充与描边，保留原 frame、gesture delegate 和输入 ownership，透明视觉待同包确认。
 - **后续**：精调需求回到 [`DEVELOPMENT.md`](DEVELOPMENT.md)；不影响 B-002 等独立问题取证。
 
 ### 5.10 任务卡存在不等于任务快照内容已刷新
@@ -411,6 +411,23 @@
 - **坑**：看到策略文件和测试均为绿色，就把生产排序当作已由该测试覆盖。两套实现当前相近，不代表后续不会漂移。
 - **规则**：生产 Coordinator 只负责把已验证 transport item 交给纯策略并渲染；排序/过滤/去重只能在 `MFQuickReplyProjectTransportDockItems` 中实现。源码守卫禁止 Coordinator 再出现 `sortedArrayUsingComparator:`。
 - **状态**：59 已接线生产纯策略并新增 transport-item 排序单测；待同包真机确认 51 的既有视觉顺序保持。
+
+### 5.22 单个 `focusedRecord` 恢复成功不代表双小窗全部恢复
+
+- **版本/设备**：`0.8.8-62`，iPhone16,1 / iOS 17.1.1，2026-08-17。
+- **直接证据**：两轮 Lightweight 锁屏日志均闭合 `visual-freeze-captured -> immediateFromRawUnlock=1 -> client-surface-rebound -> visual-freeze-thawed -> recovery-completed success=1`，用户确认主轻量窗无黑帧、立即可点击。随后用户在双小窗状态复现 Mounted Mini 解锁后纯黑，截图 `c0723c69ce64a6a2e14c3dc7226089d6.jpg` 显示主 Lightweight 内容正常、右上 Mini 内容区全黑。源码同时证明 62 的锁屏入口只从 `sessionRegistry.focusedRecord` 取一个 record，并把全局 singular witness 绑定给它；Presenter/Coordinator 虽接受 Mini/EdgeHidden 状态，但第二个 Mounted record 从未进入 freeze/rebind 事务。
+- **证据边界**：62 raw `/private/tmp/meiflow-evidence-08862-20260817.5evLpX/idevicesyslog-live.txt` 在 `18:24:09` 结束，大小 `579635666` bytes、SHA-256=`072d1cecd62e7c7000f5a6a51c188ebe2acd8cf1def0bc0373fab85a065cf520`，不含 `18:31` 截图时段。因此 Mini 的同时间行为不能伪造成日志结论；根因由用户可复现现象与当前 singular source path 共同定界，63 仍需用角色日志验证。
+- **坑**：看到状态枚举、Presenter 和 contract validator 都包含 Lightweight/Mini/EdgeHidden，就认为入口会自动覆盖三态；或者只验证 focused 主窗成功便关闭整个锁屏任务。
+- **规则**：最多一个 Interactive 与最多一个 Mounted 必须分别取得 exact record/worker/context/coordinator/session/generation/Scene/handle/process witness。锁定时二者各自 freeze；解锁时可有序复用同一 same-Scene rebind，但每个角色必须独立记录原 presentation、live binding、thaw 与稳定合同。一个角色失败只能 fail-close 自身，不能把另一个角色的成功当作替代证据。
+- **状态**：63 已加入 Interactive + Mounted 有序 witness 源码和 source guard；Mini/侧边小窗目标设备验证待完成。
+
+### 5.23 有界重获不应把首轮可恢复空档固定成 350ms
+
+- **版本/设备**：`0.8.8-62`，同一份 `18:16` 真机 raw。
+- **直接证据**：第一次键盘宿主被系统收回于 `18:16:38.370069`，现有代码到 `18:16:38.730563` 才记录 reacquire scheduled，`.733667` mounted，空档约 `363ms`；第二次为 `18:16:41.376296 -> .742628 -> .747854`，约 `372ms`。两次均与 `MFKeyboardCarrierInitialReacquireDelay=0.35` 精确一致，而 identity/Scene/frame 在首轮检查时可继续成立。用户视觉观察为下沉键盘瞬间回到小窗内、随后再次下沉。
+- **坑**：把“有界、非轮询”误写成“第一轮也必须延迟”。退避适合首轮条件尚未恢复，不适合已经具备 exact mountability 的正常系统 reclaim。
+- **规则**：首轮只排到下一个主线程周期并立即重验 exact state/Scene/frame；成立就重新挂载。只有首轮不成立才进入 350ms、700ms 有界 fallback；连续收回预算、3 秒稳定重置和 fail-closed 约束不变。
+- **状态**：63 源码已实现 `mode=immediate-next-main/delayMs=0` 与后续 bounded fallback，待真机确认不再闪回。
 
 ## 6. 构建与发布
 

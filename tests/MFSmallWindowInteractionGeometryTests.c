@@ -205,37 +205,42 @@ int main(void) {
         0.0, 0.0, 393.0, 852.0
     };
     assert(MFSmallWindowMiniReleaseActionForGesture(
-        true, (MFSmallWindowInteractionPoint){8.0, 3.0},
+        true, false, (MFSmallWindowInteractionPoint){8.0, 3.0},
         (MFSmallWindowInteractionPoint){0.0, 0.0},
         (MFSmallWindowInteractionPoint){70.0, 130.0}, physicalScreen, 42.0
     ) == MFSmallWindowMiniReleaseActionSettleLeft);
     assert(MFSmallWindowMiniReleaseActionForGesture(
-        true, (MFSmallWindowInteractionPoint){-34.0, 2.0},
+        true, false, (MFSmallWindowInteractionPoint){-34.0, 2.0},
         (MFSmallWindowInteractionPoint){0.0, 0.0},
         (MFSmallWindowInteractionPoint){18.0, 130.0}, physicalScreen, 42.0
     ) == MFSmallWindowMiniReleaseActionHideLeft);
     assert(MFSmallWindowMiniReleaseActionForGesture(
-        false, (MFSmallWindowInteractionPoint){34.0, 2.0},
+        false, false, (MFSmallWindowInteractionPoint){34.0, 2.0},
         (MFSmallWindowInteractionPoint){0.0, 0.0},
         (MFSmallWindowInteractionPoint){375.0, 130.0}, physicalScreen, 42.0
     ) == MFSmallWindowMiniReleaseActionHideRight);
     assert(MFSmallWindowMiniReleaseActionForGesture(
-        true, (MFSmallWindowInteractionPoint){190.0, 4.0},
+        true, false, (MFSmallWindowInteractionPoint){190.0, 4.0},
         (MFSmallWindowInteractionPoint){0.0, 0.0},
         (MFSmallWindowInteractionPoint){220.0, 130.0}, physicalScreen, 42.0
     ) == MFSmallWindowMiniReleaseActionDockRight);
     assert(MFSmallWindowMiniReleaseActionForGesture(
-        false, (MFSmallWindowInteractionPoint){-190.0, 4.0},
+        false, false, (MFSmallWindowInteractionPoint){-190.0, 4.0},
         (MFSmallWindowInteractionPoint){0.0, 0.0},
         (MFSmallWindowInteractionPoint){170.0, 130.0}, physicalScreen, 42.0
     ) == MFSmallWindowMiniReleaseActionDockLeft);
     assert(MFSmallWindowMiniReleaseActionForGesture(
-        false, (MFSmallWindowInteractionPoint){4.0, -54.0},
+        false, true, (MFSmallWindowInteractionPoint){4.0, -54.0},
         (MFSmallWindowInteractionPoint){0.0, -200.0},
         (MFSmallWindowInteractionPoint){340.0, 76.0}, physicalScreen, 42.0
     ) == MFSmallWindowMiniReleaseActionClose);
     assert(MFSmallWindowMiniReleaseActionForGesture(
-        false, (MFSmallWindowInteractionPoint){NAN, 0.0},
+        false, false, (MFSmallWindowInteractionPoint){4.0, -54.0},
+        (MFSmallWindowInteractionPoint){0.0, -200.0},
+        (MFSmallWindowInteractionPoint){340.0, 420.0}, physicalScreen, 42.0
+    ) == MFSmallWindowMiniReleaseActionSettleRight);
+    assert(MFSmallWindowMiniReleaseActionForGesture(
+        false, false, (MFSmallWindowInteractionPoint){NAN, 0.0},
         (MFSmallWindowInteractionPoint){0.0, 0.0},
         (MFSmallWindowInteractionPoint){340.0, 130.0}, physicalScreen, 42.0
     ) == MFSmallWindowMiniReleaseActionSettleRight);
@@ -244,6 +249,7 @@ int main(void) {
         MFSmallWindowStickyMiniIntentForGesture(
             MFSmallWindowMiniGestureIntentNone,
             false,
+            true,
             (MFSmallWindowInteractionPoint){4.0, -54.0},
             (MFSmallWindowInteractionPoint){340.0, 76.0},
             physicalScreen,
@@ -253,6 +259,7 @@ int main(void) {
     assert(MFSmallWindowStickyMiniIntentForGesture(
         stickyMiniIntent,
         false,
+        true,
         (MFSmallWindowInteractionPoint){1.0, -4.0},
         (MFSmallWindowInteractionPoint){340.0, 126.0},
         physicalScreen,
@@ -264,6 +271,7 @@ int main(void) {
     assert(MFSmallWindowStickyMiniIntentForGesture(
         MFSmallWindowMiniGestureIntentNone,
         true,
+        false,
         (MFSmallWindowInteractionPoint){190.0, 3.0},
         (MFSmallWindowInteractionPoint){220.0, 130.0},
         physicalScreen,
@@ -272,6 +280,7 @@ int main(void) {
     assert(MFSmallWindowStickyMiniIntentForGesture(
         MFSmallWindowMiniGestureIntentNone,
         true,
+        false,
         (MFSmallWindowInteractionPoint){-34.0, 2.0},
         (MFSmallWindowInteractionPoint){18.0, 130.0},
         physicalScreen,

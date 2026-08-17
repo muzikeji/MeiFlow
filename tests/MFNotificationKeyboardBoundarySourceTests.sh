@@ -88,9 +88,16 @@ for required in \
     'system-reclaimed-host' \
     'scheduleSystemReclaimedHostReacquire:' \
     'system-reclaimed-reacquire' \
+    'MFKeyboardCarrierFallbackReacquireDelay = 0.35' \
+    'attempt == 0 ? 0.0' \
+    '@"immediate-next-main"' \
     'consecutiveSystemReclaimCount' \
     'reacquire-suppressed reason=consecutive-system-reclaim-limit' \
     'scheduleSystemReclaimStabilityResetForHost:' \
+    'MFKeyboardCarrierCornerRadius = 18.0' \
+    'viewportView.layer.cornerRadius = MFKeyboardCarrierCornerRadius' \
+    'viewportView.layer.cornerCurve = kCACornerCurveContinuous' \
+    'newTransparentInteractionGuide' \
     'notify_register_dispatch' \
     'appShellMoved=0' \
     'inlineLayoutMutation=0'; do
@@ -108,7 +115,18 @@ if ! printf '%s\n' "$MF_MOUNTED_RECONCILE" |
         grep -Fq 'rebaseMountedGeometryForScreenKeyboardFrame:' ||
    ! printf '%s\n' "$MF_MOUNTED_RECONCILE" |
         grep -Fq 'scheduleSystemReclaimedHostReacquire:'; then
-    echo "mounted keyboard carrier must rebase frames and asynchronously reacquire a system-reclaimed host" >&2
+    echo "mounted keyboard carrier must rebase frames and immediately reacquire a system-reclaimed host with bounded fallback" >&2
+    exit 1
+fi
+
+MF_REACQUIRE_SCHEDULER=$(sed -n \
+    '/scheduleSystemReclaimedHostReacquireAttempt:/,/scheduleSystemReclaimedHostReacquire:(UIView \*)hostView/p' \
+    "$MF_CARRIER")
+if ! printf '%s\n' "$MF_REACQUIRE_SCHEDULER" |
+        grep -Fq 'dispatch_async(dispatch_get_main_queue(), attemptBlock);' ||
+   ! printf '%s\n' "$MF_REACQUIRE_SCHEDULER" |
+        grep -Fq 'dispatch_after(dispatch_time(DISPATCH_TIME_NOW,'; then
+    echo "keyboard host reacquire must use next-main first and delayed fallback only after it fails" >&2
     exit 1
 fi
 
@@ -117,6 +135,27 @@ if ! grep -Fq 'self.topInteractionView.userInteractionEnabled = YES;' \
    ! sed -n '/installCarrierInteractionChrome/,/teardownCarrierInteractionChrome/p' \
         "$MF_CARRIER" | grep -Fq '? self.topInteractionView : rootView'; then
     echo "keyboard top movement must own its full 20+20 guide" >&2
+    exit 1
+fi
+
+
+MF_CARRIER_INTERACTION_CHROME=$(sed -n \
+    '/newTransparentInteractionGuide/,/teardownCarrierInteractionChrome/p' \
+    "$MF_CARRIER")
+if printf '%s\n' "$MF_CARRIER_INTERACTION_CHROME" |
+        grep -Eq 'systemBlueColor|systemOrangeColor|borderWidth = 1\.0'; then
+    echo "keyboard interaction chrome must remain touchable but visually transparent" >&2
+    exit 1
+fi
+
+MF_SHELL_INTERACTION_CHROME=$(sed -n \
+    '/UIView \*topInteractionView = \[UIView new\];/,/topInteractionView.userInteractionEnabled = YES;/p' \
+    "$MF_PRESENTER")
+if ! printf '%s\n' "$MF_SHELL_INTERACTION_CHROME" |
+        grep -Fq 'interactionView.backgroundColor = UIColor.clearColor;' ||
+   printf '%s\n' "$MF_SHELL_INTERACTION_CHROME" |
+        grep -Eq 'systemBlueColor|systemOrangeColor|borderWidth = 1\.0'; then
+    echo "small-window interaction chrome must preserve transparent hit surfaces without debug colors" >&2
     exit 1
 fi
 
