@@ -34,13 +34,16 @@
 
 ### D0.S `0.8.8-59` 架构收敛与同包回归
 
-- **状态**：源码与完整离线矩阵通过，RootHide arm64e final 中间构建通过；待从最终干净代码提交生成唯一 `0.8.8-59` 候选、验包、上传，并由用户在手机终端安装/`sbreload` 后执行同包真机矩阵。当前设备只读前检已确认 iPhone16,1、iOS 17.1.1（21B91）、已安装 `0.8.8-58`、微信 `8.0.75/8.0.75.33`、MeiFlow dylib 与 libSandy 存在。
+- **状态**：最终干净代码提交、完整离线矩阵、RootHide arm64e final 构建、验包和 USB 上传均已完成；当前为 **待用户安装/重载、待同包真机矩阵**。设备只读前检确认 iPhone16,1、iOS 17.1.1（21B91）、当前仍安装 `0.8.8-58`、微信 `8.0.75/8.0.75.33`、MeiFlow dylib 与 libSandy 存在。
 - **冻结基线**：用户原 68 个工作树改动已在 `codex/meiflow-stabilization-08859` 分支提交为 `b669c85e5808e9dddf6105cf66b3fc763253f3d4`；后续 59 代码与文档不再依赖未提交的隐含状态。
 - **正式兼容范围**：产品选择 iOS 17.1.1 精确基线，不临时实现无设备 ABI 证据的 iOS 14–16 Provider。主/prefs deployment target 改为 17.1，control 使用 `firmware >=17.1.1 && <<17.1.2`，`MFRuntimeSupport` 在 `%ctor` 最前拒绝其他系统版本。该门的离线单测覆盖 17.1.0、17.1.2、16.x、18.x 负例。
 - **通知锁屏边界**：`MFNotificationSmallWindowController` 将锁屏解析改为 `unresolved/unlocked/locked` 三态；只有明确 unlocked 才允许同步 admission。selector/签名缺失或异常均不消费系统 transition，并记录不含通知内容的 `lock-state-unresolved/failClosed=1`。
 - **Dock 唯一策略**：生产 `MFQuickSessionDockCoordinator` 删除自身 comparator/排序循环，直接调用已加入单元测试的 `MFQuickReplyProjectTransportDockItems`；合同保持黑名单 → 固定 → 可选两个常用 → 原生顺序尾部 → 全局去重，selected/unread 不参与排序。
 - **Service 第一阶段拆分**：新增 `MFSmallWindowServiceSupport`，迁移 17 个无实例状态的名称映射、锁屏恢复 readiness、object/process token、owner/underlay/SurfaceLease 快照和诊断压缩；Service 从 8712 行降至 8315 行。Support 不持有 Router/Worker/Scene/Presenter/Transaction 状态，本轮不改变 owner、路由或 UI commit 顺序。
 - **离线证据**：`./tests/run.sh` 全部通过；新增 `MFRuntimeSupportTests` 和生产 transport Dock projection 用例；SmallWindow、QuickReply、通知/键盘源码守卫均通过；`git diff --check` 通过。将 deployment target 提升到 17.1 后，Launcher 三个旧 inset API 触发 deprecation-as-error；为保持现有视觉语义，只在三个已知调用的最窄方法区间抑制该诊断，没有切换 `UIButtonConfiguration`。
+- **冻结代码提交**：`1e0b6e0199ed9c76ba155f708e7f15d43851ed5b`。候选包从该干净提交以 `FINALPACKAGE=1 PACKAGE_VERSION=0.8.8-59` 构建；后续仅追加候选 metadata 文档，不改变 payload 源码。
+- **`0.8.8-59` 候选身份**：`packages/com.xcode.meiflow_0.8.8-59_iphoneos-arm64e.deb`，`582612` bytes，SHA-256=`dae771330e8ed90fd320422f8788d3118e3e8e1edf515b3960dae5bd3dc7a826`，payload UUID=`DE5936B1-15F3-3531-A1BA-86EB32D717B0`，Mach-O=`arm64e / minos 17.1 / SDK 26.2`；control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-59`、Architecture=`iphoneos-arm64e`，固件依赖 `>=17.1.1 && <17.1.2`。包内确认 runtime-support、lock-state-unresolved、17.1.1 和 SurfaceLease 合同字符串存在，全部实际 plist lint 通过。
+- **上传核对**：Mac 已通过现有 USB `iproxy 2222:22` 上传为 `/var/mobile/meiflow-0.8.8-59.deb`；设备端大小、SHA-256、Package/Version/Architecture/Depends 与 Mac 完全一致。上传后设备 `dpkg-query` 仍为 `0.8.8-58`，因此尚无任何 59 运行结果。
 - **同包真机矩阵**：所有项目必须使用最终唯一 `0.8.8-59`，每项记录动作时间和结果，不允许混用历史包：
 
   | 序号 | 验收项 | 最小成功证据 |
