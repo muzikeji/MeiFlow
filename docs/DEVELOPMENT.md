@@ -140,10 +140,12 @@
 
 ### D0.S `0.8.8-65` 键盘真实命中面与跨 App 原生裁剪
 
-- **状态**：源码修订完成；完整 43 阶段 `./tests/run.sh`、聚焦通知/键盘 source guard、纯 C geometry test 与 `git diff --check` 已通过，待冻结提交、final 构建、独立验包和真机安装。
+- **状态**：源码与唯一候选已冻结。完整 43 阶段 `./tests/run.sh`、聚焦通知/键盘 source guard、纯 C geometry test、`git diff --check`、RootHide arm64e final 构建、control/架构/minos/UUID、6 份 payload plist 和禁止主题字符串核对均通过；待目标设备安装与真机验收。
 - **透明命中合同**：恢复已经被蓝色版本真机证明可用的命中拓扑，但不恢复任何颜色或描边。`topInteractionView` 保持透明，同时设为 `userInteractionEnabled=YES`，顶部 pan 直接挂在该 guide；双底角 pan 继续由 root 持有。这样删除的只是可视化，不再删除窗外顶边的真实 hit surface。
 - **跨 App host 裁剪合同**：64 的固定 `359×231pt / bottomInset=12pt` viewport 与全局 center/scale 不变。新增 `MFKeyboardCarrierNormalizedSourceFrame`：App 上报不足时，source crop 按源窗口比例向上扩展到 iOS 17.1.1 已验证的原生 `278.333pt@393×852` 高度并固定贴物理底边；更高的键盘模式保持原高度。之后再进入既有 native-frame 映射与等比宽度适配，避免抖音只有三排。mounted 日志同时记录 `rawSourceKeyboardFrame` 与 `normalizedSourceKeyboardFrame`，真机可直接确认是否命中。
 - **QQ/微信边界**：不改 IPC、bundle/Scene/generation、角色交换和输入第一响应者。逐帧证据只证明微信 Mini 保留其原页面，不能据此引入会破坏 App 状态的强制 `endEditing`。
+- **冻结代码提交**：`54d14dbcd6beba78b71c424675b09d12e464d255`，tag=`meiflow-0.8.8-65-code`。最终候选从该干净提交以 `./build.sh FINALPACKAGE=1 PACKAGE_VERSION=0.8.8-65` 重建；后续只追加候选/设备 metadata 文档，不改变 payload 源码。
+- **`0.8.8-65` 候选身份**：`packages/com.xcode.meiflow_0.8.8-65_iphoneos-arm64e.deb`，`593422` bytes，构建时间 `2026-08-17 21:50:22 +0800`，SHA-256=`2c776b40bc254326f6fde7c773d488d8e20cce2ec3cb41b158064484cba85786`。主 payload UUID=`22A10A00-2332-3400-AB1F-19080CABC5B7`，Prefs UUID=`A78B9A0A-D5A1-3179-908F-7A19784DF185`；两者均为 `arm64e / minos 17.1 / SDK 26.2`。control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-65`、Architecture=`iphoneos-arm64e`、Installed-Size=`1896`，固件依赖 `>=17.1.1 && <17.1.2`。独立展开目录 `/private/tmp/meiflow-65-verify.Vecsex` 已核对 `rawSourceKeyboardFrame/normalizedSourceKeyboardFrame`、全局几何 key、6 份 plist，且包内不存在强制键盘主题字符串。
 - **65 最小真机验收**：A）微信下沉键盘顶外沿透明区域在下层有/无小窗时都可连续移动，且无蓝橙可视化；B）QQ 键盘输入仍只进入 QQ，微信 Mini 页面不因键入而变化；C）抖音出现完整底排，外框、中心、scale、12pt 基线与微信/QQ一致；D）收起重开和跨 App 仍恢复全局几何；E）日志中抖音 raw source 小于基线时 normalized source 为按屏比例的 `278.333pt`，QQ/微信原本更高的 source 不被缩短。
 
 ### D0.N 通知下拉小窗与屏幕级键盘
