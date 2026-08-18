@@ -26,6 +26,7 @@ static CFIndex const MFPlatformQuickReplyMaximumControlBytes = 32 * 1024;
 static CFIndex const MFPlatformQuickReplyMaximumWireBytes = 18 * 1024 * 1024;
 static NSTimeInterval const MFPlatformQuickReplyMinimumTTL = 0.50;
 static NSTimeInterval const MFPlatformQuickReplyMaximumTTL = 8.0;
+static NSUInteger const MFPlatformQuickReplyMaximumClientAttempts = 4;
 
 static NSString * const MFPlatformQQBundle = @"com.tencent.mqq";
 static NSString * const MFPlatformQQProcess = @"QQ";
@@ -73,6 +74,17 @@ static NSString *MFPlatformClientActiveRequestIdentifier;
 static BOOL MFPlatformClientProfileApplied;
 static BOOL MFPlatformClientProfileApplying;
 static void *MFPlatformLibSandyHandle;
+
+static void MFPlatformClientPrepareHandshakeAttempt(NSUInteger attempt);
+static void MFPlatformClientPublishRecordsAttempt(
+    NSArray<NSDictionary<NSString *, id> *> *records,
+    MFPlatformQuickReplyPublishCompletion completion,
+    NSUInteger attempt
+);
+static NSDictionary *MFPlatformClientAuthenticatedRequest(
+    NSString *operation,
+    NSDictionary *extra
+);
 
 static BOOL MFPlatformIsUUID(id value) {
     return [value isKindOfClass:NSString.class] &&
@@ -368,6 +380,7 @@ static void MFPlatformExpirePending(MFPlatformQuickReplyServerState *state) {
 }
 
 static BOOL MFPlatformEnsureClientProfile(void) {
+    BOOL shouldApply = NO;
     @synchronized (MFPlatformQuickReplyTransport.class) {
         if (MFPlatformClientProfileApplied) {
             return YES;
@@ -375,25 +388,62 @@ static BOOL MFPlatformEnsureClientProfile(void) {
         if (MFPlatformClientProfileApplying) {
             return NO;
         }
+        if (MFPlatformConfigurationForCurrentProcess() == nil) {
+            return NO;
+        }
         MFPlatformClientProfileApplying = YES;
+        shouldApply = YES;
     }
-    void *handle = dlopen("/usr/lib/libSandy.dylib", RTLD_NOW | RTLD_LOCAL);
+    if (!shouldApply) {
+        return NO;
+    }
+
+    // Use the same RootHide-aware loader and exported symbol as the tested
+    // WeChat QuickReply transport. 78 incorrectly looked up the nonexistent
+    // `SandyApplyProfile`, so neither QQ nor Douyin could send hello.
+    void *handle = NULL;
+    @synchronized (MFPlatformQuickReplyTransport.class) {
+        handle = MFPlatformLibSandyHandle;
+    }
+    NSMutableArray<NSString *> *candidatePaths = [NSMutableArray array];
+    if (handle == NULL) {
+        Dl_info imageInfo = {0};
+        if (dladdr((const void *)&MFPlatformEnsureClientProfile,
+                   &imageInfo) != 0 && imageInfo.dli_fname != NULL) {
+            NSString *imagePath = [NSString
+                stringWithUTF8String:imageInfo.dli_fname];
+            NSString *usrLibDirectory =
+                [[imagePath stringByDeletingLastPathComponent]
+                    stringByDeletingLastPathComponent];
+            [candidatePaths addObject:[usrLibDirectory
+                stringByAppendingPathComponent:@"libsandy.dylib"]];
+        }
+        [candidatePaths addObject:@"/usr/lib/libsandy.dylib"];
+        for (NSString *path in candidatePaths) {
+            handle = dlopen(path.fileSystemRepresentation,
+                            RTLD_NOW | RTLD_LOCAL);
+            if (handle != NULL) {
+                break;
+            }
+        }
+    }
     MFPlatformLibSandyApplyProfileFunction apply = handle == NULL ? NULL :
         (MFPlatformLibSandyApplyProfileFunction)dlsym(
-            handle, "SandyApplyProfile");
+            handle, "libSandy_applyProfile");
     int result = apply == NULL ? -1 : apply("MeiFlowQuickReply");
-    BOOL success = result == 0;
+    BOOL success = apply != NULL && result == 0;
     @synchronized (MFPlatformQuickReplyTransport.class) {
-        if (success) {
+        if (handle != NULL) {
             MFPlatformLibSandyHandle = handle;
+        }
+        if (success) {
             MFPlatformClientProfileApplied = YES;
-        } else if (handle != NULL) {
-            dlclose(handle);
         }
         MFPlatformClientProfileApplying = NO;
     }
-    NSLog(@"[MeiFlow] platform-quick-reply event=libsandy-profile platform=%@ result=%d",
-          MFPlatformClientIdentifier ?: @"", result);
+    NSLog(@"[MeiFlow] platform-quick-reply event=libsandy-profile platform=%@ result=%d loaded=%d symbolPresent=%d",
+          MFPlatformClientIdentifier ?: @"", result, handle != NULL,
+          apply != NULL);
     return success;
 }
 
@@ -474,6 +524,80 @@ static BOOL MFPlatformClientHandshake(void) {
         }
     }
     return valid;
+}
+
+static NSTimeInterval MFPlatformClientRetryDelay(NSUInteger attempt) {
+    switch (attempt) {
+        case 0: return 0.15;
+        case 1: return 0.35;
+        case 2: return 0.70;
+        default: return 1.20;
+    }
+}
+
+static void MFPlatformClientPrepareHandshakeAttempt(NSUInteger attempt) {
+    if (MFPlatformClientHandshake()) {
+        NSLog(@"[MeiFlow] platform-quick-reply event=handshake-ready platform=%@ attempt=%lu",
+              MFPlatformClientIdentifier ?: @"", (unsigned long)attempt);
+        return;
+    }
+    if (attempt + 1 >= MFPlatformQuickReplyMaximumClientAttempts) {
+        NSLog(@"[MeiFlow] platform-quick-reply event=handshake-failed platform=%@ attempts=%lu failClosed=1",
+              MFPlatformClientIdentifier ?: @"",
+              (unsigned long)(attempt + 1));
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(MFPlatformClientRetryDelay(attempt) * NSEC_PER_SEC)),
+        MFPlatformClientQueue, ^{
+        MFPlatformClientPrepareHandshakeAttempt(attempt + 1);
+    });
+}
+
+static void MFPlatformClientPublishRecordsAttempt(
+    NSArray<NSDictionary<NSString *, id> *> *records,
+    MFPlatformQuickReplyPublishCompletion completion,
+    NSUInteger attempt
+) {
+    NSArray *acceptedMappings = nil;
+    if (MFPlatformClientHandshake()) {
+        NSDictionary *reply = MFPlatformClientSend(
+            MFPlatformQuickReplyPublishMessageID,
+            MFPlatformClientAuthenticatedRequest(@"publish", @{
+                @"records": records
+            }),
+            MFPlatformQuickReplyMaximumWireBytes,
+            MFPlatformQuickReplyMaximumWireBytes);
+        NSArray *mappings = reply[@"mappings"];
+        if ([reply[@"status"] isEqualToString:@"ok"] &&
+            [mappings isKindOfClass:NSArray.class] &&
+            mappings.count == records.count) {
+            acceptedMappings = mappings;
+        } else if ([reply[@"status"]
+                isEqualToString:@"session-invalid"]) {
+            @synchronized (MFPlatformQuickReplyTransport.class) {
+                MFPlatformClientServerNonce = nil;
+            }
+        }
+    }
+    if (acceptedMappings != nil) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completion(acceptedMappings);
+        });
+        return;
+    }
+    if (attempt + 1 >= MFPlatformQuickReplyMaximumClientAttempts) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completion(@[]);
+        });
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(MFPlatformClientRetryDelay(attempt) * NSEC_PER_SEC)),
+        MFPlatformClientQueue, ^{
+        MFPlatformClientPublishRecordsAttempt(records, completion,
+                                              attempt + 1);
+    });
 }
 
 static NSDictionary *MFPlatformClientAuthenticatedRequest(NSString *op,
@@ -823,7 +947,7 @@ static void MFPlatformCommandDarwinCallback(
         MFPlatformQuickReplyCommandNotificationName, NULL,
         CFNotificationSuspensionBehaviorDeliverImmediately);
     dispatch_async(MFPlatformClientQueue, ^{
-        MFPlatformClientHandshake();
+        MFPlatformClientPrepareHandshakeAttempt(0);
     });
     NSLog(@"[MeiFlow] platform-quick-reply event=client-started platform=%@ protocol=1",
           MFPlatformClientIdentifier);
@@ -841,25 +965,7 @@ static void MFPlatformCommandDarwinCallback(
     }
     MFPlatformQuickReplyPublishCompletion completionCopy = [completion copy];
     dispatch_async(MFPlatformClientQueue, ^{
-        NSArray *acceptedMappings = @[];
-        if (MFPlatformClientHandshake()) {
-            NSDictionary *reply = MFPlatformClientSend(
-                MFPlatformQuickReplyPublishMessageID,
-                MFPlatformClientAuthenticatedRequest(@"publish", @{
-                    @"records": normalized
-                }),
-                MFPlatformQuickReplyMaximumWireBytes,
-                MFPlatformQuickReplyMaximumWireBytes);
-            NSArray *mappings = reply[@"mappings"];
-            if ([reply[@"status"] isEqualToString:@"ok"] &&
-                [mappings isKindOfClass:NSArray.class] &&
-                mappings.count == normalized.count) {
-                acceptedMappings = mappings;
-            }
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{
-            completionCopy(acceptedMappings);
-        });
+        MFPlatformClientPublishRecordsAttempt(normalized, completionCopy, 0);
     });
     return YES;
 }

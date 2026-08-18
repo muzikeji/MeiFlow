@@ -53,6 +53,18 @@ require "$MF_TRANSPORT" 'state.pendingRequestIdentifier.length > 0' \
     'single-flight activation gate is missing'
 require "$MF_TRANSPORT" '@"timed-out"' \
     'activation timeout terminal state is missing'
+require "$MF_TRANSPORT" '"libSandy_applyProfile"' \
+    'platform transport must use the device-proven libSandy symbol'
+if grep -Fq '"SandyApplyProfile"' "$MF_TRANSPORT"; then
+    echo 'MFPlatform QuickReply production source test failed: 78 nonexistent libSandy symbol returned' >&2
+    exit 1
+fi
+require "$MF_TRANSPORT" 'MFPlatformQuickReplyMaximumClientAttempts = 4' \
+    'startup profile/hello retry must remain bounded'
+require "$MF_TRANSPORT" 'MFPlatformClientPrepareHandshakeAttempt(attempt + 1)' \
+    'hello must retry after a startup profile race'
+require "$MF_TRANSPORT" 'MFPlatformClientPublishRecordsAttempt(records, completion,' \
+    'publish must retry rather than permanently drop the first inventory'
 
 require "$MF_ADAPTER" 'MFObservedQQJumpOffset = 146393052' \
     'QQ connector is not pinned to the observed ABI'
@@ -60,8 +72,22 @@ require "$MF_ADAPTER" 'MFObservedDouyinSelectOffset = 524069020' \
     'Douyin connector is not pinned to the observed ABI'
 require "$MF_ADAPTER" 'MFObservedQQContextOffset = 134031840' \
     'QQ completion getter is not pinned'
+require "$MF_ADAPTER" 'MFObservedQQRecentPushOffset = 226670668' \
+    'QQ actual list navigation candidate is not pinned'
+require "$MF_ADAPTER" 'event=qq-native-route-observed' \
+    'QQ actual route lacks value-free observation'
+require "$MF_ADAPTER" 'destinationRetainedByProbe=0 navigationMutatedByProbe=0' \
+    'QQ route diagnostics must not retain or invoke the destination'
 require "$MF_ADAPTER" 'MFObservedDouyinConversationIDOffset = 513169468' \
     'Douyin completion getter is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinViewModelOffset = 524087800' \
+    'Douyin list view-model getter is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinCellViewModelsOffset = 523856752' \
+    'Douyin cell view-model getter is not pinned'
+require "$MF_ADAPTER" 'event=douyin-model-topology' \
+    'Douyin rejected-list topology diagnostic is missing'
+require "$MF_ADAPTER" 'metadataOnly=1 identityLogged=0 nicknameLogged=0 contentCaptured=0' \
+    'Douyin model diagnostics must remain value-free'
 require "$MF_ADAPTER" 'matched=%d identityLogged=0' \
     'completion ACK does not log its value-free match result'
 
