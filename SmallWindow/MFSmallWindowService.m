@@ -58,6 +58,8 @@ static NSTimeInterval const
 static CGFloat const MFSmallWindowStartupFrameAlignmentTolerance = 1.0;
 static NSTimeInterval const MFLauncherIntentMaximumAgeSeconds = 10.0;
 static NSTimeInterval const MFLauncherIntentRecheckInterval = 0.10;
+static NSTimeInterval const
+    MFRootActiveSessionIndexPersistCoalescingInterval = 0.05;
 static int MFSmallWindowLockStateNotifyToken = -1;
 static uint32_t MFSmallWindowLockStateRegistrationStatus = UINT32_MAX;
 
@@ -253,6 +255,9 @@ static NSDictionary<NSString *, id> *MFSmallWindowStartupGeometryMetadata(
 @property (nonatomic, copy, nullable) NSString *routerTransitionBundleIdentifier;
 @property (nonatomic, assign) NSUInteger routerTransitionGeneration;
 @property (nonatomic, assign) BOOL routerTransitionRequiresGeneration;
+@property (nonatomic, assign) BOOL rootActiveSessionIndexPersistScheduled;
+@property (nonatomic, assign) NSUInteger
+    rootActiveSessionIndexPersistGeneration;
 @property (nonatomic, assign) unsigned long long
     keyboardExternalizationGeneration;
 @property (nonatomic, copy) NSString *keyboardExternalizationFingerprint;
@@ -2013,11 +2018,29 @@ static void MFSmallWindowServiceLockStateCallback(
     if (![NSThread isMainThread]) {
         __weak MFSmallWindowService *weakRoot = root;
         dispatch_async(dispatch_get_main_queue(), ^{
-            [weakRoot persistRootActiveSessionIndex];
+            [weakRoot requestRootActiveSessionIndexPersist];
         });
         return;
     }
-    [root persistRootActiveSessionIndex];
+    if (root.rootActiveSessionIndexPersistScheduled) {
+        return;
+    }
+    root.rootActiveSessionIndexPersistScheduled = YES;
+    root.rootActiveSessionIndexPersistGeneration += 1;
+    NSUInteger generation =
+        root.rootActiveSessionIndexPersistGeneration;
+    dispatch_after(dispatch_time(
+        DISPATCH_TIME_NOW,
+        (int64_t)(MFRootActiveSessionIndexPersistCoalescingInterval *
+                  NSEC_PER_SEC)
+    ), dispatch_get_main_queue(), ^{
+        if (!root.rootActiveSessionIndexPersistScheduled ||
+            root.rootActiveSessionIndexPersistGeneration != generation) {
+            return;
+        }
+        root.rootActiveSessionIndexPersistScheduled = NO;
+        [root persistRootActiveSessionIndex];
+    });
 }
 
 - (NSDictionary<NSString *, id> *)compactActiveSessionEntryForRecord:
@@ -2332,6 +2355,11 @@ static void MFSmallWindowServiceLockStateCallback(
         [self.router persistRootActiveSessionIndex];
         return;
     }
+    // Explicit stable/terminal state writes supersede any pending diagnostic
+    // coalescing window. The delayed block observes the new generation and
+    // cannot overwrite this newer state.
+    self.rootActiveSessionIndexPersistGeneration += 1;
+    self.rootActiveSessionIndexPersistScheduled = NO;
     [self reconcileKeyboardExternalizationStateForReason:
         @"active-session-index-persist"];
     NSDictionary<NSString *, id> *snapshot =
@@ -2358,6 +2386,7 @@ static void MFSmallWindowServiceLockStateCallback(
         @"diagnosticOnlyBuild": @NO,
         @"surfaceTimelineIntervalSeconds": @0.05,
         @"surfaceTimelineDurationSeconds": @6.0,
+        @"surfaceTimelineStopsAtOpenCommit": @YES,
         @"globalLauncher": [self.launcherController diagnosticSnapshot],
         @"scenePresenterOwnerObserver":
             [[MFScenePresenterOwnerObserver sharedObserver]
@@ -2493,6 +2522,8 @@ static void MFSmallWindowServiceLockStateCallback(
         coordinator.activeSession == nil) {
         return;
     }
+    BOOL openCommitted = self.context.openTransaction.state ==
+        MFSmallWindowOpenTransactionStateCommitted;
     NSDictionary<NSString *, id> *session =
         coordinator.activeSession.diagnosticSnapshot;
     NSDictionary<NSString *, id> *readiness =
@@ -2512,6 +2543,8 @@ static void MFSmallWindowServiceLockStateCallback(
         @"bundleIdentifier": bundleIdentifier ?: @"",
         @"coordinatorState": MFSmallWindowStateName(coordinator.state),
         @"hostRevealed": @(self.context.activeHostRevealed),
+        @"openTransactionState": MFSmallWindowOpenTransactionStateName(
+            self.context.openTransaction.state),
         @"sceneToken": session[@"sceneToken"] ?: @"",
         @"handleToken": session[@"handleToken"] ?: @"",
         @"hostClass": session[@"hostClass"] ?: @"",
@@ -2534,6 +2567,14 @@ static void MFSmallWindowServiceLockStateCallback(
                 self.context.startupCoverContentView.alpha)
         }
     }];
+    if (openCommitted) {
+        // Preserve one final committed sample, then stop the production
+        // 50ms diagnostic loop. Stable owners are covered by lifecycle events
+        // and explicit root-index writes; continuing to 120 samples only
+        // repeats private Scene/Surface/Shell traversal on SpringBoard main.
+        [self persistActiveReport];
+        return;
+    }
     if (sampleIndex % 20 == 0) {
         [self persistActiveReport];
     }

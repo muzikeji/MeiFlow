@@ -5,8 +5,9 @@ NS_ASSUME_NONNULL_BEGIN
 typedef void (^MFBridgeEventHandler)(NSDictionary<NSString *, id> *eventDictionary);
 typedef BOOL (^MFBridgeClientEligibilityHandler)(void);
 
-/// Posted only inside SpringBoard after the active foreground App reports a
-/// new window-scene orientation sample through the existing libSandy bridge.
+/// Posted only inside SpringBoard when the accepted foreground bundle,
+/// activity, orientation, or bounds change. Freshness-only heartbeats update
+/// the stored sample without waking Launcher observers.
 FOUNDATION_EXPORT NSNotificationName const
     MFBridgeForegroundStateDidChangeNotification;
 /// Posted in SpringBoard when it commits an authoritative Lightweight-scene
@@ -33,6 +34,13 @@ MFBridgeAcceptedForegroundStateCandidate(
     NSDictionary<NSString *, id> *candidate,
     NSDictionary<NSString *, id> * _Nullable previousState,
     NSDate *receivedAt
+);
+
+/// Compares only the foreground state consumed by Launcher. Capture/receive
+/// timestamps deliberately do not make a freshness heartbeat a UI change.
+FOUNDATION_EXPORT BOOL MFBridgeForegroundStateSemanticallyEqual(
+    NSDictionary<NSString *, id> * _Nullable first,
+    NSDictionary<NSString *, id> * _Nullable second
 );
 
 /// Validates the SpringBoard-owned keyboard externalization state. Active

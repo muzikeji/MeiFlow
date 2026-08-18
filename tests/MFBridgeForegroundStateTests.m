@@ -65,6 +65,18 @@ int main(void) {
         MFRequire(acceptedA[@"secret"] == nil &&
                   acceptedA[@"windowClass"] == nil,
                   @"extra client fields must not be retained");
+        NSDictionary<NSString *, id> *freshnessHeartbeat =
+            MFBridgeAcceptedForegroundStateCandidate(
+                MFSample(@"com.example.a", YES, YES, 844.0, 390.0,
+                    [NSDate dateWithTimeIntervalSince1970:999.9]),
+                acceptedA,
+                now
+            );
+        MFRequire(freshnessHeartbeat != nil,
+                  @"newer freshness heartbeat must update stored state");
+        MFRequire(MFBridgeForegroundStateSemanticallyEqual(
+                    acceptedA, freshnessHeartbeat),
+                  @"timestamps alone must not create a Launcher UI change");
 
         NSDictionary<NSString *, id> *stale = MFSample(
             @"com.example.a", YES, NO, 390.0, 844.0,
@@ -98,6 +110,9 @@ int main(void) {
         NSDictionary<NSString *, id> *acceptedB =
             MFBridgeAcceptedForegroundStateCandidate(activeB, acceptedA, now);
         MFRequire(acceptedB != nil, @"new active bundle must replace the old one");
+        MFRequire(!MFBridgeForegroundStateSemanticallyEqual(
+                    acceptedA, acceptedB),
+                  @"bundle and geometry changes must wake Launcher observers");
 
         NSDictionary<NSString *, id> *inactiveA = MFSample(
             @"com.example.a", NO, NO, 0.0, 0.0,

@@ -1,0 +1,87 @@
+#!/bin/sh
+set -eu
+
+MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
+MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
+MF_BRIDGE="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m"
+MF_FOREGROUND="$MF_PROJECT_DIR/Barrage/MFForegroundBarrageClient.m"
+
+fail() {
+    echo "MFPerformanceSourceTests failed: $1" >&2
+    exit 1
+}
+
+contains() {
+    file=$1
+    needle=$2
+    label=$3
+    grep -Fq -- "$needle" "$file" || fail "$label"
+}
+
+method_region() {
+    file=$1
+    selector=$2
+    awk -v selector="$selector" '
+        /@implementation MFSmallWindowService/ { implementation = 1 }
+        implementation && /^- \(/ && index($0, selector) > 0 {
+            capture = 1
+        }
+        capture && /^- \(/ && index($0, selector) == 0 { exit }
+        capture { print }
+    ' "$file"
+}
+
+timeline_region=$(method_region "$MF_SERVICE" \
+    'sampleSurfaceTimelineForCoordinator:')
+for required in \
+    'MFSmallWindowOpenTransactionStateCommitted' \
+    '[self.context.surfaceTimelineSamples addObject:@{' \
+    'if (openCommitted) {' \
+    '[self persistActiveReport];' \
+    'return;' \
+    '[self sampleSurfaceTimelineForCoordinator:coordinator'; do
+    if ! printf '%s\n' "$timeline_region" | grep -Fq "$required"; then
+        fail "surface timeline must stop after one committed sample: $required"
+    fi
+done
+commit_line=$(printf '%s\n' "$timeline_region" |
+    grep -n 'if (openCommitted) {' | head -1 | cut -d: -f1)
+reschedule_line=$(printf '%s\n' "$timeline_region" |
+    grep -n '\[self sampleSurfaceTimelineForCoordinator:coordinator' |
+    tail -1 | cut -d: -f1)
+if [ -z "$commit_line" ] || [ -z "$reschedule_line" ] ||
+   [ "$commit_line" -ge "$reschedule_line" ]; then
+    fail "committed timeline stop must precede the recurring reschedule"
+fi
+
+request_region=$(method_region "$MF_SERVICE" \
+    'requestRootActiveSessionIndexPersist')
+for required in \
+    'rootActiveSessionIndexPersistScheduled' \
+    'rootActiveSessionIndexPersistGeneration' \
+    'MFRootActiveSessionIndexPersistCoalescingInterval' \
+    'dispatch_after' \
+    '[root persistRootActiveSessionIndex];'; do
+    if ! printf '%s\n' "$request_region" | grep -Fq "$required"; then
+        fail "nonterminal root reports must coalesce: $required"
+    fi
+done
+contains "$MF_SERVICE" \
+    'self.rootActiveSessionIndexPersistGeneration += 1;' \
+    "explicit root writes must invalidate delayed diagnostic writes"
+contains "$MF_SERVICE" '@"surfaceTimelineStopsAtOpenCommit": @YES' \
+    "reports must publish the bounded timeline contract"
+
+for required in \
+    'MFBridgeForegroundStateSemanticallyEqual(' \
+    'semanticStateChanged =' \
+    'MFBridgeLatestForegroundState = publishedState;' \
+    'publishedState != nil && semanticStateChanged'; do
+    contains "$MF_BRIDGE" "$required" \
+        "fresh heartbeat must update storage without waking Launcher: $required"
+done
+contains "$MF_FOREGROUND" 'timerWithTimeInterval:1.0' \
+    "foreground freshness heartbeat interval must remain one second"
+
+echo "MFPerformanceSourceTests passed"

@@ -157,6 +157,30 @@ NSDictionary<NSString *, id> *MFBridgeAcceptedForegroundStateCandidate(
     };
 }
 
+BOOL MFBridgeForegroundStateSemanticallyEqual(
+    NSDictionary<NSString *, id> *first,
+    NSDictionary<NSString *, id> *second
+) {
+    if (![first isKindOfClass:NSDictionary.class] ||
+        ![second isKindOfClass:NSDictionary.class]) {
+        return NO;
+    }
+    NSString *firstBundle =
+        [first[@"bundleIdentifier"] isKindOfClass:NSString.class] ?
+            first[@"bundleIdentifier"] : @"";
+    NSString *secondBundle =
+        [second[@"bundleIdentifier"] isKindOfClass:NSString.class] ?
+            second[@"bundleIdentifier"] : @"";
+    return [firstBundle isEqualToString:secondBundle] &&
+        [first[@"active"] boolValue] == [second[@"active"] boolValue] &&
+        [first[@"landscape"] boolValue] ==
+            [second[@"landscape"] boolValue] &&
+        [first[@"width"] doubleValue] ==
+            [second[@"width"] doubleValue] &&
+        [first[@"height"] doubleValue] ==
+            [second[@"height"] doubleValue];
+}
+
 NSDictionary<NSString *, id> *
 MFBridgeAcceptedKeyboardExternalizationStateCandidate(
     NSDictionary<NSString *, id> *candidate,
@@ -477,6 +501,7 @@ static CFDataRef MFBridgeServerCallback(__unused CFMessagePortRef local,
         }
         NSDictionary<NSString *, id> *candidate = decoded;
         NSDictionary<NSString *, id> *publishedState = nil;
+        BOOL semanticStateChanged = NO;
         @synchronized (MFBridgeTransport.class) {
             publishedState = MFBridgeAcceptedForegroundStateCandidate(
                 candidate,
@@ -484,10 +509,15 @@ static CFDataRef MFBridgeServerCallback(__unused CFMessagePortRef local,
                 [NSDate date]
             );
             if (publishedState != nil) {
+                semanticStateChanged =
+                    !MFBridgeForegroundStateSemanticallyEqual(
+                        MFBridgeLatestForegroundState,
+                        publishedState
+                    );
                 MFBridgeLatestForegroundState = publishedState;
             }
         }
-        if (publishedState != nil) {
+        if (publishedState != nil && semanticStateChanged) {
             [[NSNotificationCenter defaultCenter]
                 postNotificationName:
                     MFBridgeForegroundStateDidChangeNotification
