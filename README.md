@@ -174,20 +174,20 @@ pan 改挂透明 root 后丢失蓝色 guide 版本可用的窗外命中。65 保
 66 再按全局 bundle+Scene context 隔离系统键盘占位：active keyboard state 的唯一目标
 正常计算，所有其他 bundle 及同 bundle 的其他已确认 Scene 返回零 intersection；当前
 QQ/微信只是首个复现矩阵，生产逻辑没有 App 特判，也不调用 `endEditing` 或清空输入状态。
-67/68 的真机结果依次否定了 pass-through window hit-test 和“Presenter 已释放即可把 App
-当作后台 retained task”两个假设。当前 69 仍固定键盘 source crop 为物理底部统一原生
-高度；中央重叠拖动改由实际 shell root 最上层的透明命中 view接管。该 view 每次用屏幕
-坐标查询 carrier 唯一 top region，只有精确命中才接收 pan并转入 carrier 单一事务；区域外
-不参与 hit-test，也不再让小窗手势等待全局 proxy 失败。键盘 top region之外移动三态任一
-小窗，仍只向 exact active bundle+Scene请求关闭键盘。
+67–69 的真机结果依次否定 pass-through window、shell root recognizer和shell顶层 UIView
+三种中央重叠触摸方案。70将键盘 source crop和全局几何保持不变，但顶边移动改为项目既有
+`_UISystemGestureManager`主显示 recognizer：它从真实触摸窗口转换物理屏坐标，只在 Carrier
+唯一 top region准入并直接执行 Carrier单一 move/clamp/persist事务。Carrier window不再有
+本地 top pan，shell也不再有 keyboard proxy；Mini与普通 shell手势在该区域明确 yield。
+top region之外移动三态任一小窗，仍只向 exact active bundle+Scene请求关闭键盘。
 
-Lightweight、Mini、EdgeHidden 的 keepalive close 也统一为同一生命周期合同：先请求恢复
-桌面或原下层 App，再释放 Floating Presenter；只有 exact Scene/handle/process 连续两个
-样本证明已经后台，才发布 retained provenance并 drain当前或其他 App的 latest intent。
-Presenter detach 或 launcher supersede 单独都不是 terminal 证据。5 秒内仍未知时清除
-retained provenance并以 failed-closed 结束，后续请求重新读取真实 Workspace/Scene；只有
-成功后台确认后的 exact retained Scene才可 hot restore，外部真实全屏启动仍会撤销该身份。
-69 已通过源码守卫、完整离线回归和 arm64e 验包，触摸与系统 Scene 时序仍待目标设备验收。
+Lightweight、Mini、EdgeHidden 的关闭也从手势提交开始统一。旧 Lightweight
+`manualCloseParked`会隐藏UI却把App Scene留在前台五秒，现已连同Presenter park/restore、
+Coordinator子状态和Router parked replay全部删除。三种形态现在立即执行解除保护、恢复真实
+underlay、释放Floating Presenter并确认exact Scene/handle/process后台；只有连续后台正证据
+成立才发布 retained并drain下一意图，未知状态仍fail-closed。同App重开走真实后台后的exact
+hot restore，不再靠透明前台停车。70已通过完整离线回归和arm64e验包，真机音频与中央拖动
+矩阵待安装后确认。
 
 64 将键盘与小窗的位置从“调用方/宿主生命周期”统一为产品级全局状态。键盘不再用 App
 上报的逻辑 intersection 改写 carrier 大小，固定采用参考 `359×231pt`、底部 `12pt`，移动/

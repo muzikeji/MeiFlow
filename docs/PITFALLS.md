@@ -469,8 +469,22 @@
 
 - **68 真机证据**：抖音小窗双击关闭后，shell 已于 `11:26:59.286` detach且微信 intent 于 `.299` drain，但抖音 foreground heartbeat 继续到 `11:27:04.214`，用户同时听到声音；进程约 `04.725` 才 inactive。微信这次 open 又在 `04.705` 以 `home-underlay-owner-release-timeout` 结束并呈现全屏。键盘中央重叠测试则没有任何 `shell-overlap-proxy`，只有非重叠位置的 carrier drag；root proxy 被其他 pan依赖后还降低了小窗手势响应。
 - **坑**：把 Floating Presenter 的 `deactivate/invalidate/detach` 当成系统 App Scene 的 foreground/background transition；或者在 shell root 增加 recognizer后，只凭代码存在就认为 Hosted Scene 中央区域一定把 hit-test交给 root。前者会保留音频、污染 retained provenance并误导下一次 owner classification，后者会在未命中的 recognizer上制造 failure dependency延迟。
-- **规则**：视觉 ownership 与 App lifecycle必须分层。关闭先请求恢复真实 underlay，只有 exact Scene/handle/process 的完整 lifecycle连续证明后台，才允许 retained hot restore和 Router unlock；未知状态不得发布 retained provenance。重叠键盘触摸必须由实际获胜的 shell输入树中、位于 Hosted surface之上的本地 hit-test sibling取得；它动态复用 carrier 唯一 top region，区域外返回 NO，不能复制几何、扩大窗口或建立全局 failure dependency。
-- **状态**：69 源码增加 underlay restoration、连续 background owner gate、indeterminate timeout retained 清理和 `MFKeyboardPriorityInteractionView`；完整离线测试与 arm64e 验包通过，目标设备验证待完成。
+- **规则**：视觉 ownership 与 App lifecycle必须分层。关闭先请求恢复真实 underlay，只有 exact Scene/handle/process 的完整 lifecycle连续证明后台，才允许 retained hot restore和 Router unlock；未知状态不得发布 retained provenance。跨 Scene触摸不能从本地 UIView层级推断，必须先证明 recognizer所属的系统事件域。
+- **状态**：69 的 background gate保留，但真机证明本地顶层 sibling仍拿不到中央触摸；同时 Lightweight根本先进入旧 Parked而没有即时启动该 gate。69 被70取代。
+
+### 5.30 隐藏五秒不是“可逆关闭”，而是保留前台 App
+
+- **直接证据**：69 安装后 Lightweight双击视觉立即消失，但声音仍持续数秒。实际源码在 `manual-control` 时优先进入 `manualCloseParked`：overlay alpha/input被撤销，App/Scene/Presenter/Floating lease保持不变，五秒后才 `beginKeepAliveClose`。Mini和EdgeHidden不走该分支，所以三种形态关闭语义不同。
+- **坑**：用“同 Scene秒恢复”掩盖关闭事务尚未开始，再把残留声音归因给系统后台过慢；或者保留 Parked同时继续调 owner poll、Home request和launcher timeout。
+- **规则**：产品的关闭手势必须当场提交唯一关闭事务。保活含义是 Scene进入系统后台后仍可 exact hot restore，不是把透明前台 Scene停放几秒。Lightweight、Mini、EdgeHidden不得按形态或 reason分叉。
+- **状态**：70 删除 Parked常量、状态、Presenter协议、Router恢复/重放及全部业务分支；源码守卫反向禁止这些字符串恢复，待设备验证音频停止时序。
+
+### 5.31 更高 window level或顶层 UIView不能夺取另一 Hosted Scene的事件
+
+- **直接证据**：67 pass-through window、68 shell root recognizer、69 shell最上层动态 hit-test sibling在中央重叠区依次没有触发。TrollOpen二进制存在独立 `KeyboardForwardingBridge/keyboardFocus/_keyboardScene/_keyboardPreferredHostIdentity`；LiveContainer公开研究则显示 iOS 17键盘由 SpringBoard keyboard-focus visibility graph、Scene hosting event-deferring和RunningBoard visibility endowment仲裁。
+- **坑**：继续在不同 UIWindow/UIView之间调整 level、subview顺序、`pointInside:`或failure dependency，并把代码存在误当成跨 Scene事件所有权已经改变。
+- **规则**：业务只需要顶边移动时，使用已验证的 `_UISystemGestureManager`主显示 recognizer作为唯一 owner，比复制完整键盘 forwarding ABI更窄。它必须按屏幕坐标精确准入 Carrier既有 top region；Carrier window、本地 shell和Mini不得保留第二个顶边 pan。若主显示 recognizer仍收不到触摸，才升级为完整 Scene event-deferring/forwarding方案。
+- **状态**：70 已改为 `MFKeyboardCarrierSystemPanGestureRecognizer`，并删除 Carrier本地 top pan和shell proxy；待设备验证中央触点的 accepted count与移动结果。
 
 ## 6. 构建与发布
 
