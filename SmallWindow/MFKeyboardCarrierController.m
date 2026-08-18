@@ -488,6 +488,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         controller.systemTopDragGesture =
             [[MFKeyboardCarrierSystemPanGestureRecognizer alloc]
                 initWithCarrierController:controller];
+        controller.systemTopDragGesture.enabled = NO;
     });
     return controller;
 }
@@ -503,7 +504,6 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         return;
     }
     self.started = YES;
-    [self ensureSystemTopDragRegistration];
 
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self

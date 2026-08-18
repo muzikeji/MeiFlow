@@ -61,6 +61,21 @@ for required in 'ownsPriorityInteractionAtScreenPoint:' \
     fi
 done
 
+MF_CARRIER_START=$(sed -n '/- (void)start {/,/- (BOOL)ensureSystemTopDragRegistration/p' \
+    "$MF_CARRIER")
+if printf '%s\n' "$MF_CARRIER_START" |
+        grep -Fq '[self ensureSystemTopDragRegistration]'; then
+    echo "dylib initialization must not resolve the main-display Scene manager" >&2
+    exit 1
+fi
+MF_CARRIER_RECONCILE=$(sed -n '/- (void)reconcileForReason:/,/CGRect screenKeyboardFrame/p' \
+    "$MF_CARRIER")
+if ! printf '%s\n' "$MF_CARRIER_RECONCILE" |
+        grep -Fq '[self ensureSystemTopDragRegistration]'; then
+    echo "system keyboard gesture registration must be deferred to carrier reconcile" >&2
+    exit 1
+fi
+
 for forbidden in 'MFKeyboardPriorityInteractionView' \
     'keyboardPriorityDragGesture' 'handleKeyboardPriorityDrag:' \
     'shell-overlap-proxy' 'handleCarrierTopDrag:' \
