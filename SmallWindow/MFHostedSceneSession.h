@@ -38,8 +38,10 @@ typedef void (^MFHostedSceneSessionCloseCompletion)(NSError * _Nullable error);
 @property (nonatomic, strong, readonly) id applicationObject;
 @property (nonatomic, copy, readonly) NSString *sceneIdentifierValue;
 
-// Closes only the floating presentation lease while retaining the App,
-// process, Scene and handle owner chain as a normal background task.
+// Commits the exact system Scene to running-background, closes only the
+// floating presentation lease, and retains the App/process/Scene/handle owner
+// chain. Success means the system settings read back foreground=NO and
+// backgrounded=YES; callers must not add a recurring owner poll afterward.
 - (void)preserveApplicationTaskWithCompletion:
     (MFHostedSceneSessionCloseCompletion)completion;
 

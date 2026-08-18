@@ -1243,15 +1243,19 @@ assert_method_excludes "$MF_SERVICE_SOURCE" \
     "self.routerTransitionBundleIdentifier ?: bundleIdentifier" \
     "External takeover must not fall back to another bundle's router owner"
 
-# Close polling binds Scene, Handle and process once before private presenter
-# release; a process rebind during the poll may never rewrite the expectation.
+# Close binds Scene, Handle and process once before the private system
+# background transaction; completion may never rewrite the expectation.
 assert_method_sequence "$MF_SERVICE_SOURCE" \
     "beginKeepAliveCloseForCoordinator:" \
     "NSString *expectedProcessToken =" \
     "[coordinator closePreservingApplicationTaskWithCompletion:" \
-    "expectedProcessToken:expectedProcessToken" \
-    "pollIndex:0" \
-    "Keepalive close must carry one immutable process identity through polling"
+    "BOOL exactIdentity = unique && scene == expectedScene" \
+    "if (exactIdentity && systemBackgroundCommitted)" \
+    "Keepalive close must carry one immutable process identity through the system background commit"
+assert_method_excludes "$MF_SERVICE_SOURCE" \
+    "beginKeepAliveCloseForCoordinator:" \
+    "pollKeepAliveCloseForSession:" \
+    "Keepalive close must not delegate completion to a recurring owner poll"
 assert_method_region_excludes "$MF_SERVICE_SOURCE" \
     "closeActiveWindowWithReason:" \
     "self.context.ownerResolutionInFlight = NO;" \

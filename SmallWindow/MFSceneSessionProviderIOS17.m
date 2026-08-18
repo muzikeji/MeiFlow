@@ -689,6 +689,224 @@ static NSDictionary<NSString *, id> *MFSceneSessionPresentationReadiness(
     };
 }
 
+static BOOL MFSceneSessionObjectArgumentsVoidMethod(
+    id target,
+    NSString *selectorName,
+    NSUInteger objectArgumentCount
+) {
+    Method method = MFSceneSessionMethod(target, selectorName);
+    if (method == NULL ||
+        method_getNumberOfArguments(method) != objectArgumentCount + 2) {
+        return NO;
+    }
+    char *returnType = method_copyReturnType(method);
+    BOOL valid = returnType != NULL && returnType[0] == 'v';
+    free(returnType);
+    for (NSUInteger index = 0; valid && index < objectArgumentCount;
+            index += 1) {
+        char *argumentType = method_copyArgumentType(method, index + 2);
+        valid = argumentType != NULL && argumentType[0] == '@';
+        free(argumentType);
+    }
+    return valid;
+}
+
+// Commit the exact FBScene to the system's running-background lifecycle.
+// This is a Scene settings transaction, not a local wrapper-state mutation.
+// The preferred ABI mirrors the system's mutable-settings transaction; the
+// block API is used only when its object/block contract is verified exactly.
+static BOOL MFSceneSessionCommitSystemBackground(
+    id scene,
+    NSDictionary<NSString *, id> **detailsOut,
+    NSError **error
+) {
+    NSDictionary<NSString *, id> *before =
+        MFSceneSessionPresentationReadiness(scene);
+    id expectedClientProcess = MFSceneSessionObjectGetter(
+        scene, @"clientProcess"
+    );
+    NSString *sceneIdentifier = MFSceneSessionObjectGetter(
+        scene, @"identifier"
+    );
+    id resolvedBefore = [sceneIdentifier isKindOfClass:NSString.class] ?
+        MFSceneSessionResolveIdentifier(sceneIdentifier) : nil;
+    id mainScreen = MFSceneSessionExactClassObjectGetter(
+        UIScreen.class, @"mainScreen", @"@16@0:8"
+    );
+    id displayConfiguration = MFSceneSessionExactObjectGetter(
+        mainScreen, @"displayConfiguration", @"@16@0:8"
+    );
+    __block NSUInteger settingsInvocationCount = 0;
+    __block BOOL displayConfigurationSetterSucceeded = NO;
+    __block BOOL displayConfigurationPreserved = NO;
+    __block BOOL foregroundSetterSucceeded = NO;
+    __block BOOL backgroundedSetterSucceeded = NO;
+    __block BOOL mutableForegroundReadable = NO;
+    __block BOOL mutableForeground = YES;
+    __block BOOL mutableBackgroundedReadable = NO;
+    __block BOOL mutableBackgrounded = NO;
+    NSString *route = @"unavailable";
+    NSString *exceptionName = @"";
+    NSString *exceptionReason = @"";
+
+    void (^applyBackgroundSettings)(id) = ^(id mutableSettings) {
+        settingsInvocationCount += 1;
+        if (settingsInvocationCount != 1 || mutableSettings == nil) {
+            return;
+        }
+        if (displayConfiguration != nil &&
+            MFSceneSessionObjectArgumentsVoidMethod(
+                mutableSettings, @"setDisplayConfiguration:", 1)) {
+            void (*setObject)(id, SEL, id) = (void *)objc_msgSend;
+            setObject(
+                mutableSettings,
+                NSSelectorFromString(@"setDisplayConfiguration:"),
+                displayConfiguration
+            );
+            displayConfigurationSetterSucceeded = YES;
+            displayConfigurationPreserved = MFSceneSessionObjectGetter(
+                mutableSettings, @"displayConfiguration"
+            ) == displayConfiguration;
+        }
+        foregroundSetterSucceeded = MFSceneSessionSetInteger(
+            mutableSettings, @"setForeground:", 0
+        );
+        backgroundedSetterSucceeded = MFSceneSessionSetInteger(
+            mutableSettings, @"setBackgrounded:", 1
+        );
+        mutableForegroundReadable = MFSceneSessionBoolGetter(
+            mutableSettings, @"isForeground", &mutableForeground
+        );
+        mutableBackgroundedReadable = MFSceneSessionBoolGetter(
+            mutableSettings, @"isBackgrounded", &mutableBackgrounded
+        );
+    };
+
+    @try {
+        if (scene != nil &&
+            MFSceneSessionObjectArgumentsVoidMethod(
+                scene, @"updateSettings:withTransitionContext:", 2)) {
+            id mutableSettings = MFSceneSessionObjectGetter(
+                scene, @"mutableSettings"
+            );
+            if (mutableSettings != nil) {
+                applyBackgroundSettings(mutableSettings);
+                if (settingsInvocationCount == 1 &&
+                    displayConfigurationSetterSucceeded &&
+                    displayConfigurationPreserved &&
+                    foregroundSetterSucceeded &&
+                    backgroundedSetterSucceeded &&
+                    mutableForegroundReadable && !mutableForeground &&
+                    mutableBackgroundedReadable && mutableBackgrounded) {
+                    void (*updateSettings)(id, SEL, id, id) =
+                        (void *)objc_msgSend;
+                    updateSettings(
+                        scene,
+                        NSSelectorFromString(
+                            @"updateSettings:withTransitionContext:"
+                        ),
+                        mutableSettings,
+                        nil
+                    );
+                    route = @"scene-update-settings-transition";
+                }
+            }
+        }
+        if ([route isEqualToString:@"unavailable"] &&
+            scene != nil && MFSceneSessionObjectArgumentsVoidMethod(
+                scene, @"updateSettingsWithBlock:", 1)) {
+            settingsInvocationCount = 0;
+            displayConfigurationSetterSucceeded = NO;
+            displayConfigurationPreserved = NO;
+            foregroundSetterSucceeded = NO;
+            backgroundedSetterSucceeded = NO;
+            mutableForegroundReadable = NO;
+            mutableForeground = YES;
+            mutableBackgroundedReadable = NO;
+            mutableBackgrounded = NO;
+            void (*updateWithBlock)(id, SEL, id) = (void *)objc_msgSend;
+            updateWithBlock(
+                scene,
+                NSSelectorFromString(@"updateSettingsWithBlock:"),
+                applyBackgroundSettings
+            );
+            if (settingsInvocationCount == 1 &&
+                displayConfigurationSetterSucceeded &&
+                displayConfigurationPreserved &&
+                foregroundSetterSucceeded &&
+                backgroundedSetterSucceeded &&
+                mutableForegroundReadable && !mutableForeground &&
+                mutableBackgroundedReadable && mutableBackgrounded) {
+                route = @"scene-update-settings-block";
+            }
+        }
+    } @catch (NSException *exception) {
+        exceptionName = exception.name ?: @"";
+        exceptionReason = exception.reason ?: @"";
+    }
+
+    NSDictionary<NSString *, id> *after =
+        MFSceneSessionPresentationReadiness(scene);
+    id observedClientProcess = MFSceneSessionObjectGetter(
+        scene, @"clientProcess"
+    );
+    id resolvedAfter = [sceneIdentifier isKindOfClass:NSString.class] ?
+        MFSceneSessionResolveIdentifier(sceneIdentifier) : nil;
+    BOOL exactIdentityPreserved = scene != nil &&
+        expectedClientProcess != nil &&
+        observedClientProcess == expectedClientProcess &&
+        resolvedBefore == scene && resolvedAfter == scene;
+    BOOL systemBackgroundReadback =
+        [after[@"foregroundReadable"] boolValue] &&
+        ![after[@"foreground"] boolValue] &&
+        [after[@"backgroundedReadable"] boolValue] &&
+        [after[@"backgrounded"] boolValue];
+    BOOL committed = ![route isEqualToString:@"unavailable"] &&
+        exceptionName.length == 0 && exactIdentityPreserved &&
+        systemBackgroundReadback;
+    NSDictionary<NSString *, id> *details = @{
+        @"route": route,
+        @"sceneIdentifier": [sceneIdentifier isKindOfClass:NSString.class] ?
+            sceneIdentifier : @"",
+        @"sceneToken": MFSceneSessionObjectToken(scene),
+        @"expectedClientProcessToken":
+            MFSceneSessionObjectToken(expectedClientProcess),
+        @"observedClientProcessToken":
+            MFSceneSessionObjectToken(observedClientProcess),
+        @"settingsInvocationCount": @(settingsInvocationCount),
+        @"displayConfigurationClass":
+            MFSceneSessionClassName(displayConfiguration),
+        @"displayConfigurationSetterSucceeded":
+            @(displayConfigurationSetterSucceeded),
+        @"displayConfigurationPreserved":
+            @(displayConfigurationPreserved),
+        @"foregroundSetterSucceeded": @(foregroundSetterSucceeded),
+        @"backgroundedSetterSucceeded": @(backgroundedSetterSucceeded),
+        @"mutableForegroundReadable": @(mutableForegroundReadable),
+        @"mutableForeground": @(mutableForeground),
+        @"mutableBackgroundedReadable": @(mutableBackgroundedReadable),
+        @"mutableBackgrounded": @(mutableBackgrounded),
+        @"exactIdentityPreserved": @(exactIdentityPreserved),
+        @"systemBackgroundReadback": @(systemBackgroundReadback),
+        @"before": before ?: @{},
+        @"after": after ?: @{},
+        @"exceptionName": exceptionName,
+        @"exceptionReason": exceptionReason,
+        @"recurringOwnerPollUsed": @NO
+    };
+    if (detailsOut != NULL) {
+        *detailsOut = details;
+    }
+    if (!committed && error != NULL) {
+        *error = MFSceneSessionErrorWithContext(
+            MFSceneSessionProviderErrorSceneTransactionFailed,
+            @"The exact App Scene did not commit the verified system background lifecycle.",
+            details
+        );
+    }
+    return committed;
+}
+
 static NSDictionary<NSString *, id> *MFSceneSessionMethodContract(
     Class candidate,
     BOOL classMethod,
@@ -1054,11 +1272,41 @@ static BOOL MFSceneSessionCreatePresenterHostView(
         }
         return;
     }
+    NSDictionary<NSString *, id> *systemBackground = nil;
+    NSError *systemBackgroundError = nil;
+    BOOL systemBackgroundCommitted = MFSceneSessionCommitSystemBackground(
+        self.scene, &systemBackground, &systemBackgroundError
+    );
+    NSMutableDictionary<NSString *, id> *updatedDetails =
+        [self.hostDetails mutableCopy] ?: [NSMutableDictionary dictionary];
+    updatedDetails[@"keepAliveSystemBackground"] =
+        systemBackground ?: @{};
+    self.hostDetails = [updatedDetails copy];
+    if (!systemBackgroundCommitted) {
+        self.phase = MFHostedSceneSessionPhaseFailed;
+        [self captureLifecycleSnapshotWithStage:
+            @"keepalive-system-background-rejected"];
+        NSLog(@"[MeiFlow] small-window scene-background stage=rejected bundle=%@ details=%@ error=%@",
+              self.bundleIdentifier ?: @"",
+              systemBackground ?: @{},
+              systemBackgroundError.localizedDescription ?: @"");
+        if (completion != nil) {
+            completion(systemBackgroundError ?: MFSceneSessionError(
+                MFSceneSessionProviderErrorSceneTransactionFailed,
+                @"The exact App Scene background transaction was rejected."
+            ));
+        }
+        return;
+    }
     self.hostView = nil;
     self.scenePresenter = nil;
     self.presentationManager = nil;
     self.phase = MFHostedSceneSessionPhaseBackgrounded;
-    [self captureLifecycleSnapshotWithStage:@"keepalive-owner-retained"];
+    [self captureLifecycleSnapshotWithStage:
+        @"keepalive-system-background-committed-owner-retained"];
+    NSLog(@"[MeiFlow] small-window scene-background stage=committed bundle=%@ route=%@",
+          self.bundleIdentifier ?: @"",
+          systemBackground[@"route"] ?: @"");
     if (completion != nil) {
         completion(nil);
     }

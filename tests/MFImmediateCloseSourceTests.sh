@@ -13,6 +13,7 @@ MF_ENVIRONMENT_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.h"
 MF_ENVIRONMENT="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.m"
 MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
 MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
+MF_SCENE_PROVIDER="$MF_PROJECT_DIR/SmallWindow/MFSceneSessionProviderIOS17.m"
 
 fail() {
     echo "MFImmediateCloseSourceTests failed: $1" >&2
@@ -122,34 +123,58 @@ contains "$MF_SERVICE" \
 if grep -Fq 'transitionWorker.keepAliveCloseInFlight &&' "$MF_SERVICE"; then
     fail "keepalive acceleration must not remain gated to a different bundle"
 fi
-poll_region=$(method_occurrence_region "$MF_SERVICE" \
-    'pollKeepAliveCloseForSession:' 3)
-supersede_line=$(printf '%s\n' "$poll_region" |
+supersede_line=$(printf '%s\n' "$begin_region" |
     grep -n 'BOOL supersededByLauncher =' |
     head -1 | cut -d: -f1)
-release_line=$(printf '%s\n' "$poll_region" |
-    grep -n 'if (nextConsecutive >= 2)' |
+release_line=$(printf '%s\n' "$begin_region" |
+    grep -n 'if (exactIdentity && systemBackgroundCommitted)' |
     head -1 | cut -d: -f1)
 if [ -z "$supersede_line" ] || [ -z "$release_line" ] ||
    [ "$supersede_line" -le "$release_line" ]; then
-    fail "launcher supersede may unlock only after exact background confirmation"
+    fail "launcher supersede may unlock only after exact system background commit"
 fi
-if printf '%s\n' "$poll_region" |
+if printf '%s\n' "$begin_region" |
         grep -Fq 'if (self.keepAliveCloseSupersededByLauncher)'; then
     fail "launcher supersede must not bypass exact background confirmation"
 fi
+if grep -Fq 'pollKeepAliveCloseForSession:' "$MF_SERVICE"; then
+    fail "keepalive close must not retain the recurring owner poll"
+fi
 for required in \
-    '@"closed-keepalive-owner-indeterminate-failed-closed"' \
+    '@"closed-keepalive-system-background-rejected-failed-closed"' \
     '[root.retainedBackgroundTasks removeObjectForKey:bundleIdentifier]' \
     '@"exactSessionRetained": @NO' \
     '@"applicationTaskRetentionClaimed": @NO' \
     '@"retainedProvenancePublished": @NO'; do
-    if ! printf '%s\n' "$poll_region" | grep -Fq "$required"; then
-        fail "indeterminate owner timeout must not publish hot-retain provenance: $required"
+    if ! printf '%s\n' "$begin_region" | grep -Fq "$required"; then
+        fail "rejected system background commit must not publish hot-retain provenance: $required"
     fi
 done
 if grep -Fq '@"closed-keepalive-owner-indeterminate"' "$MF_SERVICE"; then
     fail "legacy indeterminate timeout must not be treated as retained keepalive"
+fi
+
+for required in 'MFSceneSessionCommitSystemBackground(' \
+    '@"updateSettings:withTransitionContext:"' \
+    '@"updateSettingsWithBlock:"' \
+    '@"setForeground:", 0' \
+    '@"setBackgrounded:", 1' \
+    '@"systemBackgroundReadback"' \
+    '@"exactIdentityPreserved"' \
+    '@"recurringOwnerPollUsed": @NO'; do
+    contains "$MF_SCENE_PROVIDER" "$required" \
+        "Scene provider must commit and verify the exact system background transaction: $required"
+done
+
+for required in 'enqueueLatestPendingOpenRequest:' \
+    'removeObjectsAtIndexes:replaceableIndexes' \
+    '@"internalReplacementReplay": @YES' \
+    'latestWins=1 pending=%lu'; do
+    contains "$MF_SERVICE" "$required" \
+        "router open requests must use one latest-wins user intent: $required"
+done
+if grep -Fq 'self.pendingOpenRequests.count >= 8' "$MF_SERVICE"; then
+    fail "router must not preserve the legacy eight-request activation backlog"
 fi
 
 contains "$MF_ENVIRONMENT_HEADER" 'MFSystemOverlayBlocksLauncherInput' \
