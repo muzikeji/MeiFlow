@@ -126,6 +126,14 @@ rebind 完成后，才通过既有 QuickReply transport 请求切到通知对应
 超时或负 ACK 都保持普通微信 Lightweight，不猜测身份，也不执行系统 notification
 action。
 
+QQ/抖音的源码候选沿用同一顺序，但不复用微信状态：banner 的
+`threadIdentifier` 只在对应平台 Store 中做唯一匹配；先提交 Lightweight，再等待该 App
+当前 generation 的会话 value/native anchor 重绑定，之后调用版本锁定的原生 connector，
+并用页面 getter 验证目标后 ACK。零匹配、多匹配、锚点缺失、connector 异常或 settled
+身份不一致都只保留普通对应 App Lightweight。正常点击通知仍由系统/App 处理，魅流不会
+执行或模拟 notification action。该 QQ/抖音路径已进入 `0.8.8-78` 源码候选，尚需目标
+设备验证，不能按微信 `0.8.8-50` 的已验证等级描述。
+
 稳定 floating 角色只有一个 `Interactive`（可操作主小窗）和一个 `Mounted`（`Mini`
 或 `EdgeHidden`）。同一 App 只允许一个 process、Scene、handle、presenter 和实时
 surface owner；`WorkspaceFull` 是正交的系统 owner，不是第三个 floating 槽。
@@ -234,7 +242,7 @@ Dock 前只叠加自身持久化的布尔 `hasUnread`，不含姓名、username�
 
 native anchor、navigation、manager、selected 和平台证据仍只在当前 process generation
 有效。新代际、`rebindComplete=false`、`revision=0`、空集合或任一头像解码失败都会立即
-清空 Dock 并保持禁点；SpringBoard 长期 store 不直接投影旧头像。只有当前微信进程产生
+清空 Dock 并保持禁点；SpringBoard 长期 store 不直接投影旧头像。只有当前目标平台进程产生
 `revision>0 && rebindComplete=true` 的非空完整快照，且全部项目通过本地校验，Dock 才
 一次性显示并恢复交互。SpringBoard 长期 store 不保存联系人对象或私有指针。
 
@@ -246,8 +254,8 @@ authenticated snapshot 中增大的 `activationCount` 会按 opaque handle 单�
 计数不随微信进程重建而回退。当前 Dock 投影顺序为：黑名单过滤、单个固定会话、可选的
 最多 2 个常用会话、原生列表剩余顺序，并做全局去重。“显示常用会话”默认开启；关闭只
 停用常用排序，不清空计数。头像向下滑采用纵向方向锁，确认后只把 opaque handle 写入
-黑名单；设置中的“会话黑名单”先选择微信/QQ/抖音，微信页可恢复现有 handle，QQ/抖音
-目前只有后续接线用的独立空状态。完整 inventory replace 会保留被拉黑 handle 的
+黑名单；设置中的“会话黑名单”先选择微信/QQ/抖音，三个页面均按自己的 Store/偏好键
+恢复 handle。完整 inventory replace 会保留被拉黑 handle 的
 值记录，避免会话暂时离开列表后以新 handle 绕过黑名单。内部 username 不进入黑名单
 偏好、界面或日志。
 
@@ -289,8 +297,10 @@ native sequence 一致，才返回成功 ACK。任何一步失败都返回负 AC
 
 ## 当前未接线或故意受限
 
-- 不存在生产 `MFConversationStore`；会话切换只使用 `QuickReply/` 中的微信专用 adapter
-  和 connector。
+- 微信继续使用原 `MFQuickReplyTransport`/`sessions-v2.plist`；QQ 与抖音使用新的
+  `MFPlatformQuickReplyTransport`，分别落到 `sessions-qq-v1.plist` 和
+  `sessions-douyin-v1.plist`。三者不共享 generation、nonce、pending activation、native
+  anchor、固定项或黑名单；只共用 Dock View 和纯排序策略。
 - 旧微信容器 `MFQuickReplyPersistentStore` 已删除；生产持久化只使用 SpringBoard-owned
   `MFQuickReplySpringBoardStore` schema v3（可读取 schema v2 并将未读迁移为 false）。新
   generation 仍必须重新绑定 native
@@ -301,11 +311,13 @@ native sequence 一致，才返回成功 ACK。任何一步失败都返回负 AC
   内部 `username` 通过字符串边界校验后调用该 selector，真机已完成 261 项读取和 rebind、
   未再出现该崩溃；55 已确认 Dock 和启动绿圈。58 的微信事件驱动 handle-only 增量未读
   与 `2pt` 绿圈已由用户按 A→B 流程确认可用。
-- QQ、抖音及其他平台没有独立 QuickReply adapter；Barrage 的受监控前台列表不等于
-  会话切换支持列表。
-- 通知下拉按通知所属 bundle 打开对应 App Lightweight；微信额外支持唯一身份命中后的
-  精确会话路由。QQ、抖音尚未接入通知精确会话，且任何 App 都不会先执行系统
-  notification action。锁屏读取采用 `unresolved/unlocked/locked` 三态；只有明确
+- QQ/抖音 adapter 当前按精确 App build 锁定，使用已取证的页面 getter、QQ
+  `RecentContactService` connector 与抖音列表原生选择 connector；代码和离线测试已接线，
+  但 `0.8.8-78` 尚未安装，头像完整率、冷启动重绑定和 connector settled 仍是待实机项。
+- 通知下拉按通知所属 bundle 打开对应 App Lightweight；微信是已验证精确会话基线，
+  QQ/抖音在 78 源码候选中增加唯一 thread→Store handle→current generation connector
+  路由。任何平台都不会先执行系统 notification action。锁屏读取采用
+  `unresolved/unlocked/locked` 三态；只有明确
   `unlocked` 才允许消费系统 banner transition，ABI 缺失或异常完整回原实现。
 - 历史第三方机制证据只保留在同级踩坑汇总；当前运行时不依赖第三方小窗实现。
 

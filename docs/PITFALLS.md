@@ -528,6 +528,13 @@
 - **规则**：共享profile状态为app进程级资源，诊断准备遇到applying必须在profile完成后有界重试；不能永久记失败。通知identity测试必须明确区分publish bulletin与用户banner transition：thread只在后者取证。测试文档必须与实际字段owner一致。
 - **状态**：76锁定了getter/返回类型与QQ context入口但identity equality未完成；77只补profile有界重试、NSNumber ShortID、QQ context/peer getter与banner thread内存关系比较，不重复完整页面矩阵。当前待真机。
 
+### 5.38 原生通知点击偶尔精确不等于插件可以依赖系统 action
+
+- **直接证据**：77 的同一轮新日志中，抖音 banner `threadIdentifier` 固定 22 字符，页面 `conversationID` 为 33 字符、`conversationShortID` 为 19 字符；QQ thread 固定 19 字符，页面 `peerUid` 为 24/9 字符、`peerUin` 为 10/9 字符。同一 HMAC 域的 thread 与聚合页面 ID 指纹不相等。用户又确认另一台设备上 QQ 普通通知点击并不总能进入对应会话。
+- **坑**：把某台设备上原生点击成功当成跨设备产品合同，或在 floating owner 提交前/后模拟系统 notification action。前者依赖 App/系统版本的偶然行为，后者可能重新取得 Workspace 全屏 owner。
+- **规则**：QQ/抖音必须复制微信的分层业务合同，而不是复制系统点击：通知只解析并唯一绑定本平台 Store opaque handle；先提交 Lightweight，再等 current-generation native anchors；最后调用 App 内版本锁定 connector，并由页面 getter settled ACK。thread 只允许使用 77 已证明的长度和紧凑身份组成：QQ 19→9/10 `peerUin`、抖音 22→19 `conversationShortID`；零/多匹配 fail-closed 为普通 App 小窗。
+- **状态**：78 已把该合同接入源码并关闭 74–77 诊断探针的生产启动；完整离线测试通过，真机 connector、冷启动重绑定、头像完整率和通知 ACK 待验证。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物
