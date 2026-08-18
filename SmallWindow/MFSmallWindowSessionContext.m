@@ -2,8 +2,12 @@
 #import "MFFlymeWindowShellPresenter.h"
 #import "QuickReply/MFQuickSessionDockCoordinator.h"
 
-static NSString * const MFQuickReplyWeChatBundleIdentifier =
-    @"com.tencent.xin";
+static BOOL MFQuickReplyBundleOwnsDock(NSString *bundleIdentifier) {
+    return [bundleIdentifier isEqualToString:@"com.tencent.xin"] ||
+        [bundleIdentifier isEqualToString:@"com.tencent.mqq"] ||
+        [bundleIdentifier isEqualToString:
+            @"com.ss.iphone.ugc.Aweme"];
+}
 
 @implementation MFSmallWindowSessionContext
 
@@ -12,18 +16,22 @@ static NSString * const MFQuickReplyWeChatBundleIdentifier =
 
 - (void)setPresenter:(MFFlymeWindowShellPresenter *)presenter {
     MFFlymeWindowShellPresenter *previousPresenter = _presenter;
-    BOOL ownsQuickSessionDock = [self.bundleIdentifier
-        isEqualToString:MFQuickReplyWeChatBundleIdentifier];
+    BOOL ownsQuickSessionDock =
+        MFQuickReplyBundleOwnsDock(self.bundleIdentifier);
+    MFQuickSessionDockCoordinator *dockCoordinator =
+        [MFQuickSessionDockCoordinator coordinatorForBundleIdentifier:
+            self.bundleIdentifier];
+    if (ownsQuickSessionDock) {
+        [dockCoordinator start];
+    }
     if (ownsQuickSessionDock && previousPresenter != presenter &&
         previousPresenter != nil) {
-        [[MFQuickSessionDockCoordinator sharedCoordinator]
-            detachPresenterIfCurrent:previousPresenter];
+        [dockCoordinator detachPresenterIfCurrent:previousPresenter];
     }
     _presenter = presenter;
     _presenter.quickSessionDockTransitionActive = _transitionInFlight;
     if (ownsQuickSessionDock && presenter != nil) {
-        [[MFQuickSessionDockCoordinator sharedCoordinator]
-            attachPresenter:presenter];
+        [dockCoordinator attachPresenter:presenter];
     }
 }
 

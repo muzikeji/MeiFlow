@@ -16,9 +16,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// consume the notification transition without executing its system action.
 - (BOOL)openNotificationBundleIdentifierIfAdmissible:
     (NSString *)bundleIdentifier;
-/// WeChat-only extension of the synchronous notification admission boundary.
-/// `conversationIdentifier` is a SpringBoard-owned opaque QuickReply handle,
-/// never a raw internal username. Nil preserves generic per-App routing.
+/// Platform-isolated extension of the synchronous notification admission
+/// boundary for WeChat/QQ/Douyin. `conversationIdentifier` is always a
+/// SpringBoard-owned opaque handle, never a raw App identity. Nil preserves
+/// generic per-App routing.
 - (BOOL)openNotificationBundleIdentifierIfAdmissible:
     (NSString *)bundleIdentifier
                          conversationIdentifier:

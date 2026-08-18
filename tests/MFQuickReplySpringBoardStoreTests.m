@@ -335,10 +335,51 @@ static void MFTestSchema2MigratesUnreadToFalse(void) {
     [NSFileManager.defaultManager removeItemAtURL:directoryURL error:nil];
 }
 
+static void MFTestPlatformFilesAreIsolated(void) {
+    NSString *directoryName = [NSString stringWithFormat:
+        @"meiflow-platform-store-%@", NSUUID.UUID.UUIDString];
+    NSURL *directoryURL = [NSURL fileURLWithPath:
+        [NSTemporaryDirectory() stringByAppendingPathComponent:directoryName]
+                                      isDirectory:YES];
+    MFQuickReplySpringBoardStore *qq = [[MFQuickReplySpringBoardStore alloc]
+        initWithDirectoryURL:directoryURL fileName:@"sessions-qq-v1.plist"];
+    MFQuickReplySpringBoardStore *douyin =
+        [[MFQuickReplySpringBoardStore alloc]
+            initWithDirectoryURL:directoryURL
+                         fileName:@"sessions-douyin-v1.plist"];
+    MFAssert(qq != nil && douyin != nil &&
+        ![qq.fileURL isEqual:douyin.fileURL],
+        @"QQ and Douyin must own different Store files");
+    NSData *avatar = [NSData dataWithBytes:"avatar" length:6];
+    NSError *error = nil;
+    MFQuickReplySpringBoardRecord *qqRecord = [qq
+        upsertInternalUsername:@"qq|1|uid12345678|123456789"
+        nickname:@"QQ session" avatarData:avatar activationCount:1
+        error:&error];
+    MFQuickReplySpringBoardRecord *douyinRecord = [douyin
+        upsertInternalUsername:
+            @"douyin|0:1:1234567890123456789|1234567890123456789"
+        nickname:@"Douyin session" avatarData:avatar activationCount:1
+        error:&error];
+    MFAssert(qqRecord != nil && douyinRecord != nil &&
+        ![qqRecord.opaqueHandle isEqualToString:douyinRecord.opaqueHandle],
+        @"equal-purpose platform records must never share an opaque handle");
+    MFAssert(qq.records.count == 1 && douyin.records.count == 1 &&
+        [qq recordForOpaqueHandle:douyinRecord.opaqueHandle] == nil &&
+        [douyin recordForOpaqueHandle:qqRecord.opaqueHandle] == nil,
+        @"platform Store lookups must remain isolated");
+    MFAssert([[MFQuickReplySpringBoardStore alloc]
+        initWithDirectoryURL:directoryURL
+                     fileName:@"sessions-untrusted.plist"] == nil,
+        @"arbitrary Store filenames must remain rejected");
+    [NSFileManager.defaultManager removeItemAtURL:directoryURL error:nil];
+}
+
 int main(void) {
     @autoreleasepool {
         MFTestEmptyV2StableHandleAndNoV1Migration();
         MFTestSchema2MigratesUnreadToFalse();
+        MFTestPlatformFilesAreIsolated();
         NSLog(@"MFQuickReplySpringBoardStoreTests passed");
     }
     return 0;

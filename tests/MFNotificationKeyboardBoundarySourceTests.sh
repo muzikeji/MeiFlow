@@ -390,7 +390,7 @@ fi
 
 for required in \
     'openNotificationBundleIdentifierIfAdmissible:' \
-    'recordForOpaqueHandle:conversationIdentifier' \
+    'MFSmallWindowConversationHandleExists(normalized,' \
     'conversationIdentifier:admittedConversationIdentifier' \
     'MFSmallWindowRequestSourceNotificationAction' \
     'MFSmallWindowInstalledApplicationForBundleIdentifier' \
@@ -398,7 +398,7 @@ for required in \
     'latestSpringBoardSnapshotDictionary' \
     'snapshot[@"rebindComplete"]' \
     'enqueueActivationForOpaqueSessionHandle:opaqueHandle' \
-    'wechat-notification-conversation event=activation-enqueued' \
+    'notification-conversation event=activation-enqueued' \
     'exactConversationRouted=1' \
     'systemActionExecuted=0' \
     'reconcileKeyboardExternalizationStateForReason:' \

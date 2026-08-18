@@ -4,62 +4,18 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
-#import "../Barrage/MFBridgeTransport.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowService.h"
 #import "MFSystemLockState.h"
 #import "MFWeChatNotificationIdentityProbe.h"
 #import "../QuickReply/MFQuickReplySpringBoardStore.h"
 #import "../QuickReply/MFQuickReplyTransport.h"
+#import "../QuickReply/MFPlatformQuickReplyTransport.h"
 
 static NSString *const MFNotificationWeChatBundleIdentifier = @"com.tencent.xin";
 static NSString *const MFNotificationQQBundleIdentifier = @"com.tencent.mqq";
 static NSString *const MFNotificationDouyinBundleIdentifier =
     @"com.ss.iphone.ugc.Aweme";
-
-static NSString *MFNotificationDiagnosticPlatformForBundleIdentifier(
-    NSString *bundleIdentifier
-) {
-    if ([bundleIdentifier isEqualToString:MFNotificationQQBundleIdentifier]) {
-        return @"qq";
-    }
-    if ([bundleIdentifier isEqualToString:
-            MFNotificationDouyinBundleIdentifier]) {
-        return @"douyin";
-    }
-    return nil;
-}
-
-static void MFNotificationLogPlatformSchema(
-    id rootObject,
-    NSString *bundleIdentifier,
-    NSString *source
-) {
-    NSString *platform =
-        MFNotificationDiagnosticPlatformForBundleIdentifier(bundleIdentifier);
-    if (rootObject == nil || platform.length == 0) {
-        return;
-    }
-    NSDictionary<NSString *, id> *diagnostic =
-        MFWeChatNotificationIdentityDiagnosticWithFingerprintProvider(
-            rootObject,
-            nil,
-            ^NSString *(NSString *candidate) {
-                return [MFBridgeTransport
-                    conversationDiagnosticFingerprintForCandidate:candidate];
-            }
-        );
-    NSLog(@"[MeiFlow] conversation-notification-abi event=schema platform=%@ source=%@ visitedNodes=%@ stringCandidates=%@ urlComponentCandidates=%@ matchedPaths=%@ candidateFingerprints=%@ fingerprintScope=%@ schema=%@ metadataOnly=1 appPrivateInvocation=0 identityLogged=0 nicknameLogged=0 bodyLogged=0 contentCaptured=0 systemActionExecuted=0 storeMutated=0",
-          platform,
-          source ?: @"",
-          diagnostic[@"visitedNodeCount"],
-          diagnostic[@"stringCandidateCount"],
-          diagnostic[@"URLComponentCandidateCount"],
-          diagnostic[@"matchedPaths"],
-          diagnostic[@"candidateFingerprints"],
-          @"springboard-process-ephemeral-hmac",
-          diagnostic[@"schema"]);
-}
 
 static id MFNotificationObjectByCallingSelector(id object,
                                                 NSString *selectorName) {
@@ -169,9 +125,6 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
     }
     if (![sectionIdentifier isEqualToString:
             MFNotificationWeChatBundleIdentifier]) {
-        MFNotificationLogPlatformSchema(
-            bulletin, sectionIdentifier, @"bulletin"
-        );
         return;
     }
     MFQuickReplySpringBoardStore *store =
@@ -218,21 +171,6 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
     if (sectionIdentifier.length == 0) {
         return NO;
     }
-    if (MFNotificationDiagnosticPlatformForBundleIdentifier(
-            sectionIdentifier).length > 0) {
-        NSString *threadIdentifier =
-            MFNotificationThreadIdentifierFromRequestPresenter(
-                requestPresenter);
-        if (threadIdentifier.length > 0) {
-            [MFBridgeTransport
-                recordConversationDiagnosticNotificationThread:
-                    threadIdentifier
-                bundleIdentifier:sectionIdentifier];
-        }
-    }
-    MFNotificationLogPlatformSchema(
-        requestPresenter, sectionIdentifier, @"banner"
-    );
     if ([self.lastAdmittedBundleIdentifier isEqualToString:sectionIdentifier] &&
         self.lastAdmissionDate != nil &&
         -[self.lastAdmissionDate timeIntervalSinceNow] < 1.0) {
@@ -262,10 +200,27 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
         conversationIdentifier = [diagnostic[@"matchedOpaqueHandle"]
             isKindOfClass:NSString.class] ?
                 diagnostic[@"matchedOpaqueHandle"] : nil;
+    } else if ([sectionIdentifier isEqualToString:
+                    MFNotificationQQBundleIdentifier] ||
+               [sectionIdentifier isEqualToString:
+                    MFNotificationDouyinBundleIdentifier]) {
+        NSString *threadIdentifier =
+            MFNotificationThreadIdentifierFromRequestPresenter(
+                requestPresenter);
+        conversationIdentifier = threadIdentifier.length > 0 ?
+            [MFPlatformQuickReplyTransport
+                opaqueHandleForNotificationThreadIdentifier:
+                    threadIdentifier
+                bundleIdentifier:sectionIdentifier] : nil;
+        NSLog(@"[MeiFlow] platform-notification-identity event=resolved platform=%@ threadPresent=%d uniqueHandle=%d exactConversationRouted=0 systemActionExecuted=0 identityLogged=0 nicknameLogged=0 bodyLogged=0",
+              [sectionIdentifier isEqualToString:
+                    MFNotificationQQBundleIdentifier] ? @"qq" : @"douyin",
+              threadIdentifier.length > 0,
+              conversationIdentifier.length > 0);
     }
 
     // Never invoke a notification action here. Exact notification identity
-    // routing is carried as an opaque handle (WeChat first); doing the system
+    // routing is carried as a platform-isolated opaque handle; doing the system
     // action before the floating owner commits can return Workspace ownership
     // to a fullscreen App.
     BOOL admitted = [[MFSmallWindowService sharedService]

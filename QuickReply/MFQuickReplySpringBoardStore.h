@@ -28,12 +28,15 @@ FOUNDATION_EXPORT NSUInteger const MFQuickReplySpringBoardMaximumRecordCount;
 @interface MFQuickReplySpringBoardStore : NSObject
 
 + (instancetype)sharedStore;
++ (nullable instancetype)storeForPlatformBundleIdentifier:
+    (NSString *)bundleIdentifier;
 
 - (instancetype)init NS_UNAVAILABLE;
 
-// The injectable initializer exists only for bounded Foundation tests.
-// Production uses sessions-v2.plist in a SpringBoard-owned mobile directory
-// and never reads or migrates the WeChat-container sessions-v1 store.
+// The injectable initializer is also the single production constructor for
+// the three explicitly whitelisted, platform-isolated files. WeChat keeps its
+// existing sessions-v2.plist unchanged; QQ and Douyin use independent v1
+// files in the same protected SpringBoard-owned directory.
 - (nullable instancetype)initWithDirectoryURL:(NSURL *)directoryURL
                                       fileName:(NSString *)fileName
     NS_DESIGNATED_INITIALIZER;

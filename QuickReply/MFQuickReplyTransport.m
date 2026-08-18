@@ -1,5 +1,6 @@
 #import "MFQuickReplyTransport.h"
 #import "MFQuickReplyDockPreferences.h"
+#import "MFPlatformQuickReplyTransport.h"
 #import "MFQuickReplySpringBoardStore.h"
 
 #import <CoreFoundation/CoreFoundation.h>
@@ -1120,6 +1121,11 @@ static CFDataRef MFQuickReplyServerCallback(
     CFDataRef data,
     __unused void *info
 ) {
+    if (messageID >= 100 && messageID <= 103) {
+        return [MFPlatformQuickReplyTransport
+            handleSpringBoardMessageID:messageID
+                                 data:data];
+    }
     if (messageID != MFQuickReplyProtocolMessageID || data == NULL ||
         CFDataGetLength(data) <= 0 ||
         CFDataGetLength(data) > MFQuickReplyMaximumWireBytes) {
@@ -1904,6 +1910,7 @@ static void MFQuickReplyDarwinCommandCallback(
         );
         MFQuickReplySpringBoardStore *store =
             [MFQuickReplySpringBoardStore sharedStore];
+        [MFPlatformQuickReplyTransport startSpringBoardServerState];
         MFQuickReplyServerLatestSnapshot = @{
             @"processGeneration": @"",
             @"revision": @0,

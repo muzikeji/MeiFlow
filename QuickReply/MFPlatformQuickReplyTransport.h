@@ -1,0 +1,83 @@
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+FOUNDATION_EXPORT NSNotificationName const
+    MFPlatformQuickReplySnapshotDidChangeNotification;
+FOUNDATION_EXPORT NSString * const
+    MFPlatformQuickReplySnapshotUserInfoKey;
+FOUNDATION_EXPORT NSString * const
+    MFPlatformQuickReplyBundleIdentifierUserInfoKey;
+
+FOUNDATION_EXPORT BOOL MFPlatformQuickReplyNotificationThreadMatchesIdentity(
+    NSString *threadIdentifier,
+    NSString *storedIdentity,
+    NSString *bundleIdentifier
+);
+
+typedef void (^MFPlatformQuickReplyClientAcknowledgement)(
+    BOOL success,
+    NSString *reasonCode
+);
+typedef void (^MFPlatformQuickReplyClientCommandHandler)(
+    NSString *opaqueHandle,
+    MFPlatformQuickReplyClientAcknowledgement acknowledgement
+);
+typedef void (^MFPlatformQuickReplyPublishCompletion)(
+    NSArray<NSDictionary<NSString *, id> *> *mappings
+);
+typedef void (^MFPlatformQuickReplyActivationCompletion)(
+    NSString *requestIdentifier,
+    BOOL acknowledged,
+    BOOL success,
+    NSString *reasonCode
+);
+
+// QQ/Douyin-only companion channel. It intentionally shares neither the
+// WeChat client state nor the WeChat Store file. The existing QuickReply Mach
+// port only dispatches its reserved message-ID range into this module.
+@interface MFPlatformQuickReplyTransport : NSObject
+
++ (void)startSpringBoardServerState;
++ (nullable CFDataRef)handleSpringBoardMessageID:(SInt32)messageID
+                                             data:(nullable CFDataRef)data
+    CF_RETURNS_RETAINED;
+
++ (BOOL)startClientWithProcessGeneration:(NSString *)processGeneration
+                           commandHandler:
+    (MFPlatformQuickReplyClientCommandHandler)commandHandler;
+
+// A record contains exactly clientRecordID, identity, nickname, avatarData,
+// activationCount, selected and hasUnread. Identity is private to the exact
+// platform channel and never appears in SpringBoard snapshots or logs.
++ (BOOL)publishClientRecords:
+    (NSArray<NSDictionary<NSString *, id> *> *)records
+                    completion:
+    (MFPlatformQuickReplyPublishCompletion)completion;
+
++ (nullable NSDictionary<NSString *, id> *)
+    latestSpringBoardSnapshotForBundleIdentifier:
+        (NSString *)bundleIdentifier;
+
++ (nullable NSString *)enqueueActivationForBundleIdentifier:
+    (NSString *)bundleIdentifier
+                                           opaqueHandle:
+    (NSString *)opaqueHandle
+                                             timeToLive:
+    (NSTimeInterval)timeToLive
+                                              completion:
+    (MFPlatformQuickReplyActivationCompletion)completion;
+
+// Notification identity admission. Accepts only a unique record-level match;
+// exact zero/multiple matches fail closed and return nil.
++ (nullable NSString *)opaqueHandleForNotificationThreadIdentifier:
+    (NSString *)threadIdentifier
+                                                   bundleIdentifier:
+    (NSString *)bundleIdentifier;
+
++ (BOOL)recordExistsForOpaqueHandle:(NSString *)opaqueHandle
+                   bundleIdentifier:(NSString *)bundleIdentifier;
+
+@end
+
+NS_ASSUME_NONNULL_END

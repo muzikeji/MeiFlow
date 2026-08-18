@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 
 #import "../QuickReply/MFQuickReplyTransport.h"
+#import "../QuickReply/MFPlatformQuickReplyTransport.h"
 
 static void MFAssert(BOOL condition, NSString *message) {
     if (!condition) {
@@ -80,6 +81,26 @@ int main(void) {
         MFAssert([MFQuickReplyTransport
                      latestSpringBoardSnapshotDictionary] == nil,
                  @"rejected wrong-host calls must not create server state");
+
+        MFAssert(MFPlatformQuickReplyNotificationThreadMatchesIdentity(
+                @"qq-123456789-tail-x",
+                @"qq|1|uid123456789012345678901|123456789",
+                @"com.tencent.mqq"),
+            @"QQ thread must match a bounded native peer component");
+        MFAssert(MFPlatformQuickReplyNotificationThreadMatchesIdentity(
+                @"im:1234567890123456789",
+                @"douyin|0:1:1234567890123456789|1234567890123456789",
+                @"com.ss.iphone.ugc.Aweme"),
+            @"Douyin thread must match the verified short identity component");
+        MFAssert(!MFPlatformQuickReplyNotificationThreadMatchesIdentity(
+                @"unrelated-thread",
+                @"qq|1|uid123456789012345678901|123456789",
+                @"com.tencent.mqq") &&
+            !MFPlatformQuickReplyNotificationThreadMatchesIdentity(
+                @"qq-123456789-tail-x",
+                @"qq|1|uid123456789012345678901|123456789",
+                @"com.ss.iphone.ugc.Aweme"),
+            @"notification identity matching must reject unrelated and cross-platform values");
 
         NSLog(@"MFQuickReplyTransportBoundaryTests passed");
     }

@@ -25,4 +25,31 @@ FOUNDATION_EXPORT BOOL MFQuickReplyDockRemoveBlacklistedHandle(
     NSString *handle
 );
 
+FOUNDATION_EXPORT NSString * _Nullable
+MFQuickReplyDockLoadPinnedHandleForBundleIdentifier(
+    NSString *bundleIdentifier
+);
+FOUNDATION_EXPORT void MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
+    NSString * _Nullable handle,
+    NSString *bundleIdentifier
+);
+FOUNDATION_EXPORT BOOL
+MFQuickReplyDockLoadFrequentEnabledForBundleIdentifier(
+    NSString *bundleIdentifier
+);
+FOUNDATION_EXPORT NSSet<NSString *> *
+MFQuickReplyDockLoadBlacklistedHandlesForBundleIdentifier(
+    NSString *bundleIdentifier
+);
+FOUNDATION_EXPORT BOOL
+MFQuickReplyDockAddBlacklistedHandleForBundleIdentifier(
+    NSString *handle,
+    NSString *bundleIdentifier
+);
+FOUNDATION_EXPORT BOOL
+MFQuickReplyDockRemoveBlacklistedHandleForBundleIdentifier(
+    NSString *handle,
+    NSString *bundleIdentifier
+);
+
 NS_ASSUME_NONNULL_END

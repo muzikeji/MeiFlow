@@ -11,6 +11,10 @@ NSUInteger const MFQuickReplySpringBoardMaximumRecordCount =
 static NSString * const MFQuickReplySpringBoardDirectoryPath =
     @"/private/var/mobile/Library/Application Support/MeiFlowQuickReplySpringBoard";
 static NSString * const MFQuickReplySpringBoardFileName = @"sessions-v2.plist";
+static NSString * const MFQuickReplyQQSpringBoardFileName =
+    @"sessions-qq-v1.plist";
+static NSString * const MFQuickReplyDouyinSpringBoardFileName =
+    @"sessions-douyin-v1.plist";
 static NSUInteger const MFQuickReplySpringBoardSchemaVersion = 3;
 static NSUInteger const MFQuickReplySpringBoardMaximumFileBytes =
     18 * 1024 * 1024;
@@ -219,6 +223,21 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
 
 @implementation MFQuickReplySpringBoardStore
 
++ (nullable NSString *)fileNameForPlatformBundleIdentifier:
+        (NSString *)bundleIdentifier {
+    if ([bundleIdentifier isEqualToString:@"com.tencent.xin"]) {
+        return MFQuickReplySpringBoardFileName;
+    }
+    if ([bundleIdentifier isEqualToString:@"com.tencent.mqq"]) {
+        return MFQuickReplyQQSpringBoardFileName;
+    }
+    if ([bundleIdentifier isEqualToString:
+            @"com.ss.iphone.ugc.Aweme"]) {
+        return MFQuickReplyDouyinSpringBoardFileName;
+    }
+    return nil;
+}
+
 + (instancetype)sharedStore {
     static MFQuickReplySpringBoardStore *store;
     static dispatch_once_t onceToken;
@@ -231,10 +250,46 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
     return store;
 }
 
++ (nullable instancetype)storeForPlatformBundleIdentifier:
+        (NSString *)bundleIdentifier {
+    NSString *fileName = [self fileNameForPlatformBundleIdentifier:
+        bundleIdentifier];
+    if (fileName.length == 0) {
+        return nil;
+    }
+    if ([bundleIdentifier isEqualToString:@"com.tencent.xin"]) {
+        return [self sharedStore];
+    }
+    static NSMutableDictionary<NSString *, MFQuickReplySpringBoardStore *>
+        *stores;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        stores = [NSMutableDictionary dictionary];
+    });
+    @synchronized (stores) {
+        MFQuickReplySpringBoardStore *store = stores[bundleIdentifier];
+        if (store == nil) {
+            NSURL *directoryURL = [NSURL fileURLWithPath:
+                MFQuickReplySpringBoardDirectoryPath isDirectory:YES];
+            store = [[self alloc] initWithDirectoryURL:directoryURL
+                                               fileName:fileName];
+            if (store != nil) {
+                stores[bundleIdentifier] = store;
+            }
+        }
+        return store;
+    }
+}
+
 - (nullable instancetype)initWithDirectoryURL:(NSURL *)directoryURL
                                       fileName:(NSString *)fileName {
+    NSSet<NSString *> *allowedFileNames = [NSSet setWithObjects:
+        MFQuickReplySpringBoardFileName,
+        MFQuickReplyQQSpringBoardFileName,
+        MFQuickReplyDouyinSpringBoardFileName,
+        nil];
     if (![directoryURL isFileURL] ||
-        ![fileName isEqualToString:MFQuickReplySpringBoardFileName]) {
+        ![allowedFileNames containsObject:fileName]) {
         return nil;
     }
     self = [super init];

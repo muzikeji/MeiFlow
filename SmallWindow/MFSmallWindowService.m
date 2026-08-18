@@ -3,6 +3,7 @@
 #import "../Barrage/MFBridgeTransport.h"
 #import "../QuickReply/MFQuickReplySpringBoardStore.h"
 #import "../QuickReply/MFQuickReplyTransport.h"
+#import "../QuickReply/MFPlatformQuickReplyTransport.h"
 
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
@@ -49,6 +50,9 @@ static NSString * const MFSmallWindowProductionReportHistoryPath =
 static NSUInteger const MFSmallWindowMaximumOwnerResolutionRetries = 5;
 static NSTimeInterval const MFSmallWindowOwnerResolutionRetryInterval = 0.04;
 static NSString * const MFSmallWindowWeChatBundleIdentifier = @"com.tencent.xin";
+static NSString * const MFSmallWindowQQBundleIdentifier = @"com.tencent.mqq";
+static NSString * const MFSmallWindowDouyinBundleIdentifier =
+    @"com.ss.iphone.ugc.Aweme";
 static NSTimeInterval const
     MFSmallWindowNotificationConversationActivationRetryInterval = 0.25;
 static NSUInteger const
@@ -62,6 +66,45 @@ static NSTimeInterval const
     MFRootActiveSessionIndexPersistCoalescingInterval = 0.05;
 static int MFSmallWindowLockStateNotifyToken = -1;
 static uint32_t MFSmallWindowLockStateRegistrationStatus = UINT32_MAX;
+
+static BOOL MFSmallWindowBundleSupportsConversation(
+    NSString *bundleIdentifier
+) {
+    return [bundleIdentifier isEqualToString:
+                MFSmallWindowWeChatBundleIdentifier] ||
+        [bundleIdentifier isEqualToString:MFSmallWindowQQBundleIdentifier] ||
+        [bundleIdentifier isEqualToString:
+            MFSmallWindowDouyinBundleIdentifier];
+}
+
+static BOOL MFSmallWindowConversationHandleExists(
+    NSString *bundleIdentifier,
+    NSString *opaqueHandle
+) {
+    if (opaqueHandle.length == 0 ||
+        !MFSmallWindowBundleSupportsConversation(bundleIdentifier)) {
+        return NO;
+    }
+    if ([bundleIdentifier isEqualToString:
+            MFSmallWindowWeChatBundleIdentifier]) {
+        return [[MFQuickReplySpringBoardStore sharedStore]
+            recordForOpaqueHandle:opaqueHandle] != nil;
+    }
+    return [MFPlatformQuickReplyTransport
+        recordExistsForOpaqueHandle:opaqueHandle
+        bundleIdentifier:bundleIdentifier];
+}
+
+static NSDictionary<NSString *, id> *MFSmallWindowConversationSnapshot(
+    NSString *bundleIdentifier
+) {
+    if ([bundleIdentifier isEqualToString:
+            MFSmallWindowWeChatBundleIdentifier]) {
+        return [MFQuickReplyTransport latestSpringBoardSnapshotDictionary];
+    }
+    return [MFPlatformQuickReplyTransport
+        latestSpringBoardSnapshotForBundleIdentifier:bundleIdentifier];
+}
 
 static id MFSmallWindowInstalledApplicationForBundleIdentifier(
     NSString *bundleIdentifier
@@ -3541,11 +3584,10 @@ static void MFSmallWindowServiceLockStateCallback(
         MFSmallWindowInstalledApplicationForBundleIdentifier(normalized) == nil) {
         return NO;
     }
-    BOOL WeChatConversationRequest = conversationIdentifier.length > 0 &&
-        [normalized isEqualToString:MFSmallWindowWeChatBundleIdentifier] &&
-        [[MFQuickReplySpringBoardStore sharedStore]
-            recordForOpaqueHandle:conversationIdentifier] != nil;
-    NSString *admittedConversationIdentifier = WeChatConversationRequest ?
+    BOOL exactConversationRequest = conversationIdentifier.length > 0 &&
+        MFSmallWindowConversationHandleExists(normalized,
+                                               conversationIdentifier);
+    NSString *admittedConversationIdentifier = exactConversationRequest ?
         conversationIdentifier : nil;
 
     if (root.routerTransitionInFlight) {
@@ -4345,10 +4387,8 @@ static void MFSmallWindowServiceLockStateCallback(
         (MFSmallWindowService *)worker {
     if (!self.routerMode || worker == nil ||
         conversationIdentifier.length == 0 ||
-        ![worker.context.bundleIdentifier isEqualToString:
-            MFSmallWindowWeChatBundleIdentifier] ||
-        [[MFQuickReplySpringBoardStore sharedStore]
-            recordForOpaqueHandle:conversationIdentifier] == nil) {
+        !MFSmallWindowConversationHandleExists(
+            worker.context.bundleIdentifier, conversationIdentifier)) {
         return;
     }
     MFSmallWindowSessionContext *context = worker.context;
@@ -4366,7 +4406,8 @@ static void MFSmallWindowServiceLockStateCallback(
                  requireSettled:YES
                      diagnostics:NULL
                             error:&contractError];
-    NSLog(@"[MeiFlow] wechat-notification-conversation event=intent-staged generation=%lu stableLightweight=%d deferred=%d identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+    NSLog(@"[MeiFlow] notification-conversation event=intent-staged bundle=%@ generation=%lu stableLightweight=%d deferred=%d identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+          context.bundleIdentifier,
           (unsigned long)generation,
           stableLightweight,
           !stableLightweight);
@@ -4401,12 +4442,13 @@ static void MFSmallWindowServiceLockStateCallback(
         return;
     }
     MFSmallWindowSessionContext *context = worker.context;
+    NSString *bundleIdentifier = context.bundleIdentifier;
     MFSmallWindowSessionRecord *record =
         [self.sessionRegistry recordForBundleIdentifier:
-            MFSmallWindowWeChatBundleIdentifier];
+            bundleIdentifier];
     NSError *contractError = nil;
     BOOL sameIntent = self.routerMode && worker != nil &&
-        self.workersByBundle[MFSmallWindowWeChatBundleIdentifier] == worker &&
+        self.workersByBundle[bundleIdentifier] == worker &&
         record.sessionContext == context &&
         context.notificationConversationActivationGeneration == generation &&
         [context.pendingNotificationConversationIdentifier
@@ -4423,7 +4465,8 @@ static void MFSmallWindowServiceLockStateCallback(
         if (sameIntent) {
             context.pendingNotificationConversationIdentifier = nil;
         }
-        NSLog(@"[MeiFlow] wechat-notification-conversation event=activation-cancelled generation=%lu attempt=%lu sameIntent=%d stableLightweight=0 reason=owner-contract-changed identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+        NSLog(@"[MeiFlow] notification-conversation event=activation-cancelled bundle=%@ generation=%lu attempt=%lu sameIntent=%d stableLightweight=0 reason=owner-contract-changed identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+              bundleIdentifier,
               (unsigned long)generation,
               (unsigned long)attempt,
               sameIntent);
@@ -4431,7 +4474,7 @@ static void MFSmallWindowServiceLockStateCallback(
     }
 
     NSDictionary<NSString *, id> *snapshot =
-        [MFQuickReplyTransport latestSpringBoardSnapshotDictionary];
+        MFSmallWindowConversationSnapshot(bundleIdentifier);
     NSArray *items = [snapshot[@"items"] isKindOfClass:NSArray.class] ?
         snapshot[@"items"] : @[];
     BOOL rebindComplete = [snapshot[@"rebindComplete"] boolValue];
@@ -4451,7 +4494,8 @@ static void MFSmallWindowServiceLockStateCallback(
     }
     if (rebindComplete && generationReady && handlePresent && selected) {
         context.pendingNotificationConversationIdentifier = nil;
-        NSLog(@"[MeiFlow] wechat-notification-conversation event=activation-completed generation=%lu attempt=%lu disposition=already-selected acknowledged=1 success=1 identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=1",
+        NSLog(@"[MeiFlow] notification-conversation event=activation-completed bundle=%@ generation=%lu attempt=%lu disposition=already-selected acknowledged=1 success=1 identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=1",
+              bundleIdentifier,
               (unsigned long)generation,
               (unsigned long)attempt);
         return;
@@ -4461,11 +4505,8 @@ static void MFSmallWindowServiceLockStateCallback(
         __weak typeof(self) weakSelf = self;
         __weak MFSmallWindowService *weakWorker = worker;
         __weak MFSmallWindowSessionContext *weakContext = context;
-        NSString *requestIdentifier = [MFQuickReplyTransport
-            enqueueActivationForOpaqueSessionHandle:opaqueHandle
-            timeToLive:
-                MFSmallWindowNotificationConversationActivationTimeToLive
-            completion:^(NSString *completedRequestIdentifier,
+        MFPlatformQuickReplyActivationCompletion completion =
+            ^(NSString *completedRequestIdentifier,
                          BOOL acknowledged,
                          BOOL success,
                          NSString *reasonCode) {
@@ -4474,8 +4515,7 @@ static void MFSmallWindowServiceLockStateCallback(
                 MFSmallWindowSessionContext *callbackContext = weakContext;
                 BOOL current = self != nil && callbackWorker != nil &&
                     callbackContext != nil &&
-                    self.workersByBundle[
-                        MFSmallWindowWeChatBundleIdentifier] == callbackWorker &&
+                    self.workersByBundle[bundleIdentifier] == callbackWorker &&
                     callbackContext.notificationConversationActivationGeneration ==
                         generation &&
                     [callbackContext.pendingNotificationConversationIdentifier
@@ -4483,7 +4523,8 @@ static void MFSmallWindowServiceLockStateCallback(
                 if (current) {
                     callbackContext.pendingNotificationConversationIdentifier = nil;
                 }
-                NSLog(@"[MeiFlow] wechat-notification-conversation event=activation-completed generation=%lu requestPresent=%d current=%d acknowledged=%d success=%d reason=%@ identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=%d",
+                NSLog(@"[MeiFlow] notification-conversation event=activation-completed bundle=%@ generation=%lu requestPresent=%d current=%d acknowledged=%d success=%d reason=%@ identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=%d",
+                      bundleIdentifier,
                       (unsigned long)generation,
                       completedRequestIdentifier.length > 0,
                       current,
@@ -4491,9 +4532,26 @@ static void MFSmallWindowServiceLockStateCallback(
                       success,
                       reasonCode ?: @"",
                       current && acknowledged && success);
-            }];
+            };
+        NSString *requestIdentifier = nil;
+        if ([bundleIdentifier isEqualToString:
+                MFSmallWindowWeChatBundleIdentifier]) {
+            requestIdentifier = [MFQuickReplyTransport
+                enqueueActivationForOpaqueSessionHandle:opaqueHandle
+                timeToLive:
+                    MFSmallWindowNotificationConversationActivationTimeToLive
+                completion:completion];
+        } else {
+            requestIdentifier = [MFPlatformQuickReplyTransport
+                enqueueActivationForBundleIdentifier:bundleIdentifier
+                opaqueHandle:opaqueHandle
+                timeToLive:
+                    MFSmallWindowNotificationConversationActivationTimeToLive
+                completion:completion];
+        }
         if (requestIdentifier.length > 0) {
-            NSLog(@"[MeiFlow] wechat-notification-conversation event=activation-enqueued generation=%lu attempt=%lu rebindComplete=1 generationReady=1 handlePresent=1 selected=0 identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+            NSLog(@"[MeiFlow] notification-conversation event=activation-enqueued bundle=%@ generation=%lu attempt=%lu rebindComplete=1 generationReady=1 handlePresent=1 selected=0 identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+                  bundleIdentifier,
                   (unsigned long)generation,
                   (unsigned long)attempt);
             return;
@@ -4503,7 +4561,8 @@ static void MFSmallWindowServiceLockStateCallback(
     if (attempt >=
             MFSmallWindowNotificationConversationActivationMaximumAttempts) {
         context.pendingNotificationConversationIdentifier = nil;
-        NSLog(@"[MeiFlow] wechat-notification-conversation event=activation-timeout generation=%lu attempts=%lu rebindComplete=%d generationReady=%d handlePresent=%d selected=%d identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+        NSLog(@"[MeiFlow] notification-conversation event=activation-timeout bundle=%@ generation=%lu attempts=%lu rebindComplete=%d generationReady=%d handlePresent=%d selected=%d identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+              bundleIdentifier,
               (unsigned long)generation,
               (unsigned long)(attempt + 1),
               rebindComplete,
@@ -4513,7 +4572,8 @@ static void MFSmallWindowServiceLockStateCallback(
         return;
     }
     if (attempt == 0) {
-        NSLog(@"[MeiFlow] wechat-notification-conversation event=activation-waiting generation=%lu rebindComplete=%d generationReady=%d handlePresent=%d selected=%d maxWaitMs=%ld identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+        NSLog(@"[MeiFlow] notification-conversation event=activation-waiting bundle=%@ generation=%lu rebindComplete=%d generationReady=%d handlePresent=%d selected=%d maxWaitMs=%ld identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+              bundleIdentifier,
               (unsigned long)generation,
               rebindComplete,
               generationReady,

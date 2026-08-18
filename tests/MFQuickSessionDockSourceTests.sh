@@ -323,8 +323,8 @@ contains "$MF_DOCK_PREFERENCES" 'QuickReplyPinnedOpaqueHandle' \
     "the single pin must persist across SpringBoard and client generations"
 contains "$MF_COORDINATOR" 'MFQuickReplyDockLoadPinnedHandle' \
     "the coordinator must restore the persisted pin"
-contains "$MF_COORDINATOR" 'MFQuickReplyDockSavePinnedHandle(handle);' \
-    "a successful three-second pin must be persisted"
+contains "$MF_COORDINATOR" 'MFQuickReplyDockSavePinnedHandleForBundleIdentifier(' \
+    "a successful three-second pin must be persisted per platform"
 contains "$MF_DOCK_PREFERENCES" 'QuickReplyFrequentSessionsEnabled' \
     "the frequent projection switch must have one shared preference key"
 contains "$MF_DOCK_PREFERENCES" 'QuickReplyDockBlacklistedOpaqueHandles' \

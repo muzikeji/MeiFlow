@@ -33,8 +33,7 @@ sh "$MF_TEST_DIR/MFSmallWindowHardBoundarySourceTests.sh"
 sh "$MF_TEST_DIR/MFSmallWindowMorePanelSourceTests.sh"
 sh "$MF_TEST_DIR/MFBarrageLifecycleSourceTests.sh"
 sh "$MF_TEST_DIR/MFWeChatQuickReplyProbeSourceTests.sh"
-sh "$MF_TEST_DIR/MFPlatformConversationABIDiagnosticSourceTests.sh"
-sh "$MF_TEST_DIR/MFPlatformConversationGetterDiagnosticSourceTests.sh"
+sh "$MF_TEST_DIR/MFPlatformQuickReplyProductionSourceTests.sh"
 sh "$MF_TEST_DIR/MFWeChatSessionInventoryProbeSourceTests.sh"
 sh "$MF_TEST_DIR/MFWeChatUnreadEventProbeSourceTests.sh"
 sh "$MF_TEST_DIR/MFWeChatStableIdentityProbeSourceTests.sh"
@@ -171,6 +170,7 @@ cc -fobjc-arc -Wall -Wextra -Werror \
 cc -fobjc-arc -Wall -Wextra -Werror \
     -framework Foundation \
     "$MF_PROJECT_DIR/QuickReply/MFQuickReplyTransport.m" \
+    "$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m" \
     "$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockPreferences.m" \
     "$MF_PROJECT_DIR/QuickReply/MFQuickReplySpringBoardStore.m" \
     "$MF_TEST_DIR/MFQuickReplyTransportBoundaryTests.m" \

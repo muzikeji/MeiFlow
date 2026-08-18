@@ -1,0 +1,957 @@
+#import "MFPlatformQuickReplyTransport.h"
+
+#import "MFQuickReplyLimits.h"
+#import "MFQuickReplySpringBoardStore.h"
+
+#import <CoreFoundation/CoreFoundation.h>
+#import <dlfcn.h>
+#include <math.h>
+
+NSNotificationName const MFPlatformQuickReplySnapshotDidChangeNotification =
+    @"com.xcode.meiflow.platform-quick-reply.snapshot.changed";
+NSString * const MFPlatformQuickReplySnapshotUserInfoKey = @"snapshot";
+NSString * const MFPlatformQuickReplyBundleIdentifierUserInfoKey =
+    @"bundleIdentifier";
+
+static CFStringRef const MFPlatformQuickReplyPortName =
+    CFSTR("com.xcode.meiflow.quickreply.ipc");
+static CFStringRef const MFPlatformQuickReplyCommandNotificationName =
+    CFSTR("com.xcode.meiflow.platformquickreply.command");
+static SInt32 const MFPlatformQuickReplyHelloMessageID = 100;
+static SInt32 const MFPlatformQuickReplyPublishMessageID = 101;
+static SInt32 const MFPlatformQuickReplyFetchMessageID = 102;
+static SInt32 const MFPlatformQuickReplyAckMessageID = 103;
+static NSInteger const MFPlatformQuickReplyProtocolVersion = 1;
+static CFIndex const MFPlatformQuickReplyMaximumControlBytes = 32 * 1024;
+static CFIndex const MFPlatformQuickReplyMaximumWireBytes = 18 * 1024 * 1024;
+static NSTimeInterval const MFPlatformQuickReplyMinimumTTL = 0.50;
+static NSTimeInterval const MFPlatformQuickReplyMaximumTTL = 8.0;
+
+static NSString * const MFPlatformQQBundle = @"com.tencent.mqq";
+static NSString * const MFPlatformQQProcess = @"QQ";
+static NSString * const MFPlatformQQVersion = @"9.3.35";
+static NSString * const MFPlatformQQBuild = @"9.3.35.609";
+static NSString * const MFPlatformDouyinBundle =
+    @"com.ss.iphone.ugc.Aweme";
+static NSString * const MFPlatformDouyinProcess = @"Aweme";
+static NSString * const MFPlatformDouyinVersion = @"39.9.0";
+static NSString * const MFPlatformDouyinBuild = @"399017";
+
+typedef int (*MFPlatformLibSandyApplyProfileFunction)(const char *profileName);
+
+@interface MFPlatformQuickReplyServerState : NSObject
+@property (nonatomic, copy) NSString *bundleIdentifier;
+@property (nonatomic, copy) NSString *platformIdentifier;
+@property (nonatomic, strong) MFQuickReplySpringBoardStore *store;
+@property (nonatomic, copy) NSString *generation;
+@property (nonatomic, copy) NSString *clientNonce;
+@property (nonatomic, copy) NSString *serverNonce;
+@property (nonatomic, copy) NSDictionary<NSString *, id> *latestSnapshot;
+@property (nonatomic, copy, nullable) NSString *pendingRequestIdentifier;
+@property (nonatomic, copy, nullable) NSString *pendingOpaqueHandle;
+@property (nonatomic, copy, nullable) NSDate *pendingExpiration;
+@property (nonatomic, copy, nullable)
+    MFPlatformQuickReplyActivationCompletion pendingCompletion;
+@end
+
+@implementation MFPlatformQuickReplyServerState
+@end
+
+static NSMutableDictionary<NSString *, MFPlatformQuickReplyServerState *>
+    *MFPlatformServerStates;
+
+static BOOL MFPlatformClientStarted;
+static NSString *MFPlatformClientBundleIdentifier;
+static NSString *MFPlatformClientIdentifier;
+static NSString *MFPlatformClientGeneration;
+static NSString *MFPlatformClientNonce;
+static NSString *MFPlatformClientServerNonce;
+static dispatch_queue_t MFPlatformClientQueue;
+static MFPlatformQuickReplyClientCommandHandler
+    MFPlatformClientCommandHandlerBlock;
+static NSString *MFPlatformClientActiveRequestIdentifier;
+static BOOL MFPlatformClientProfileApplied;
+static BOOL MFPlatformClientProfileApplying;
+static void *MFPlatformLibSandyHandle;
+
+static BOOL MFPlatformIsUUID(id value) {
+    return [value isKindOfClass:NSString.class] &&
+        [(NSString *)value length] == 36 &&
+        [[NSUUID alloc] initWithUUIDString:value] != nil;
+}
+
+static BOOL MFPlatformIsBoolean(id value) {
+    return value != nil &&
+        CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID();
+}
+
+static BOOL MFPlatformReadInteger(id value, uint64_t *result) {
+    if (![value isKindOfClass:NSNumber.class] ||
+        MFPlatformIsBoolean(value) ||
+        CFNumberIsFloatType((__bridge CFNumberRef)value)) {
+        return NO;
+    }
+    int64_t integer = 0;
+    if (!CFNumberGetValue((__bridge CFNumberRef)value,
+                          kCFNumberSInt64Type,
+                          &integer) || integer < 0) {
+        return NO;
+    }
+    if (result != NULL) {
+        *result = (uint64_t)integer;
+    }
+    return YES;
+}
+
+static BOOL MFPlatformBoundedString(id value,
+                                    BOOL allowEmpty,
+                                    NSUInteger maximumCharacters,
+                                    NSUInteger maximumBytes) {
+    if (![value isKindOfClass:NSString.class]) {
+        return NO;
+    }
+    NSString *string = value;
+    return (allowEmpty || string.length > 0) &&
+        string.length <= maximumCharacters &&
+        [string lengthOfBytesUsingEncoding:NSUTF8StringEncoding] <=
+            maximumBytes &&
+        [string rangeOfCharacterFromSet:
+            NSCharacterSet.controlCharacterSet].location == NSNotFound;
+}
+
+BOOL MFPlatformQuickReplyNotificationThreadMatchesIdentity(
+    NSString *threadIdentifier,
+    NSString *storedIdentity,
+    NSString *bundleIdentifier
+) {
+    if (!MFPlatformBoundedString(threadIdentifier, NO, 512, 1024) ||
+        !MFPlatformBoundedString(storedIdentity, NO, 256, 512)) {
+        return NO;
+    }
+    NSArray<NSString *> *parts = [storedIdentity
+        componentsSeparatedByString:@"|"];
+    BOOL qq = [bundleIdentifier isEqualToString:MFPlatformQQBundle] &&
+        parts.count == 4 && [parts[0] isEqualToString:@"qq"];
+    BOOL douyin = [bundleIdentifier isEqualToString:MFPlatformDouyinBundle] &&
+        parts.count == 3 && [parts[0] isEqualToString:@"douyin"];
+    if (!qq && !douyin) {
+        return NO;
+    }
+    if ([threadIdentifier isEqualToString:storedIdentity]) {
+        return YES;
+    }
+    // 77 established stable thread lengths and ruled out equality with the
+    // aggregate business IDs. Match only the canonical compact ID observed on
+    // the exact page: QQ peerUin (9/10 chars) inside a 19-char thread, or
+    // Douyin conversationShortID (19 chars) inside a 22-char thread.
+    NSString *canonicalComponent = qq ? parts[3] : parts[2];
+    BOOL threadShape = qq ? threadIdentifier.length == 19 :
+        threadIdentifier.length == 22;
+    BOOL componentShape = qq ?
+        (canonicalComponent.length == 9 ||
+         canonicalComponent.length == 10) :
+        canonicalComponent.length == 19;
+    return threadShape && componentShape &&
+        [threadIdentifier containsString:canonicalComponent];
+}
+
+static NSDictionary<NSString *, NSString *> *MFPlatformConfigurationForBundle(
+    NSString *bundleIdentifier
+) {
+    if ([bundleIdentifier isEqualToString:MFPlatformQQBundle]) {
+        return @{
+            @"bundle": MFPlatformQQBundle,
+            @"platform": @"qq",
+            @"process": MFPlatformQQProcess,
+            @"version": MFPlatformQQVersion,
+            @"build": MFPlatformQQBuild
+        };
+    }
+    if ([bundleIdentifier isEqualToString:MFPlatformDouyinBundle]) {
+        return @{
+            @"bundle": MFPlatformDouyinBundle,
+            @"platform": @"douyin",
+            @"process": MFPlatformDouyinProcess,
+            @"version": MFPlatformDouyinVersion,
+            @"build": MFPlatformDouyinBuild
+        };
+    }
+    return nil;
+}
+
+static NSDictionary<NSString *, NSString *> *
+MFPlatformConfigurationForCurrentProcess(void) {
+    NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier ?: @"";
+    NSDictionary<NSString *, NSString *> *configuration =
+        MFPlatformConfigurationForBundle(bundleIdentifier);
+    NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+    if (configuration == nil ||
+        ![NSProcessInfo.processInfo.processName
+            isEqualToString:configuration[@"process"]] ||
+        ![info[@"CFBundleShortVersionString"]
+            isEqual:configuration[@"version"]] ||
+        ![info[@"CFBundleVersion"] isEqual:configuration[@"build"]]) {
+        return nil;
+    }
+    return configuration;
+}
+
+static BOOL MFPlatformDictionaryHasExactlyKeys(NSDictionary *dictionary,
+                                                NSArray<NSString *> *keys) {
+    if (![dictionary isKindOfClass:NSDictionary.class] ||
+        dictionary.count != keys.count) {
+        return NO;
+    }
+    for (NSString *key in keys) {
+        if (dictionary[key] == nil) {
+            return NO;
+        }
+    }
+    return YES;
+}
+
+static NSArray<NSDictionary<NSString *, id> *> *MFPlatformNormalizeRecords(
+    id candidate
+) {
+    if (![candidate isKindOfClass:NSArray.class] ||
+        [(NSArray *)candidate count] == 0 ||
+        [(NSArray *)candidate count] > MFQuickReplySessionCountSafetyLimit) {
+        return nil;
+    }
+    NSMutableArray *records = [NSMutableArray array];
+    NSMutableSet *recordIDs = [NSMutableSet set];
+    NSMutableSet *identities = [NSMutableSet set];
+    NSUInteger selectedCount = 0;
+    NSUInteger totalAvatarBytes = 0;
+    for (id object in (NSArray *)candidate) {
+        NSDictionary *record = [object isKindOfClass:NSDictionary.class] ?
+            object : nil;
+        if (!MFPlatformDictionaryHasExactlyKeys(record, @[
+                @"clientRecordID", @"identity", @"nickname",
+                @"avatarData", @"activationCount", @"selected",
+                @"hasUnread"
+            ])) {
+            return nil;
+        }
+        NSString *recordID = record[@"clientRecordID"];
+        NSString *identity = record[@"identity"];
+        NSString *nickname = record[@"nickname"];
+        NSData *avatarData = record[@"avatarData"];
+        uint64_t activationCount = 0;
+        if (!MFPlatformIsUUID(recordID) ||
+            !MFPlatformBoundedString(identity, NO, 256, 512) ||
+            !MFPlatformBoundedString(nickname, YES, 256, 1024) ||
+            ![avatarData isKindOfClass:NSData.class] ||
+            avatarData.length == 0 ||
+            avatarData.length > MFQuickReplyAvatarByteLimit ||
+            avatarData.length > MFQuickReplyAggregateAvatarByteLimit -
+                totalAvatarBytes ||
+            !MFPlatformReadInteger(record[@"activationCount"],
+                                   &activationCount) ||
+            !MFPlatformIsBoolean(record[@"selected"]) ||
+            !MFPlatformIsBoolean(record[@"hasUnread"]) ||
+            [recordIDs containsObject:recordID] ||
+            [identities containsObject:identity]) {
+            return nil;
+        }
+        totalAvatarBytes += avatarData.length;
+        selectedCount += [record[@"selected"] boolValue] ? 1 : 0;
+        if (selectedCount > 1) {
+            return nil;
+        }
+        [recordIDs addObject:recordID];
+        [identities addObject:identity];
+        [records addObject:@{
+            @"clientRecordID": [recordID copy],
+            @"identity": [identity copy],
+            @"nickname": [nickname copy],
+            @"avatarData": [avatarData copy],
+            @"activationCount": @(activationCount),
+            @"selected": @([record[@"selected"] boolValue]),
+            @"hasUnread": @([record[@"hasUnread"] boolValue])
+        }];
+    }
+    return [records copy];
+}
+
+static NSData *MFPlatformEncode(id propertyList, CFIndex limit) {
+    NSData *data = [NSPropertyListSerialization
+        dataWithPropertyList:propertyList
+                      format:NSPropertyListBinaryFormat_v1_0
+                     options:0
+                       error:NULL];
+    return data.length > 0 && data.length <= (NSUInteger)limit ? data : nil;
+}
+
+static NSDictionary *MFPlatformDecode(CFDataRef data, CFIndex limit) {
+    if (data == NULL || CFDataGetLength(data) <= 0 ||
+        CFDataGetLength(data) > limit) {
+        return nil;
+    }
+    id decoded = [NSPropertyListSerialization
+        propertyListWithData:(__bridge NSData *)data
+                     options:NSPropertyListImmutable
+                      format:NULL
+                       error:NULL];
+    return [decoded isKindOfClass:NSDictionary.class] ? decoded : nil;
+}
+
+static CFDataRef MFPlatformRetainedReply(id propertyList, CFIndex limit) {
+    NSData *data = MFPlatformEncode(propertyList, limit);
+    return data.length == 0 ? NULL : CFBridgingRetain(data);
+}
+
+static NSDictionary *MFPlatformResponse(NSString *status,
+                                        MFPlatformQuickReplyServerState *state,
+                                        NSDictionary *extra) {
+    NSMutableDictionary *response = [@{
+        @"protocolVersion": @(MFPlatformQuickReplyProtocolVersion),
+        @"status": status ?: @"rejected",
+        @"platform": state.platformIdentifier ?: @"",
+        @"processGeneration": state.generation ?: @"",
+        @"clientNonce": state.clientNonce ?: @"",
+        @"serverNonce": state.serverNonce ?: @""
+    } mutableCopy];
+    [response addEntriesFromDictionary:extra ?: @{}];
+    return response;
+}
+
+static BOOL MFPlatformAuthenticatedRequest(
+    NSDictionary *request,
+    MFPlatformQuickReplyServerState *state,
+    NSString *operation
+) {
+    return state != nil &&
+        [request[@"op"] isEqualToString:operation] &&
+        [request[@"bundleIdentifier"]
+            isEqualToString:state.bundleIdentifier] &&
+        [request[@"platform"] isEqualToString:state.platformIdentifier] &&
+        [request[@"processGeneration"] isEqualToString:state.generation] &&
+        [request[@"clientNonce"] isEqualToString:state.clientNonce] &&
+        [request[@"serverNonce"] isEqualToString:state.serverNonce] &&
+        MFPlatformIsUUID(state.generation) &&
+        MFPlatformIsUUID(state.clientNonce) &&
+        MFPlatformIsUUID(state.serverNonce);
+}
+
+static void MFPlatformPostSnapshot(MFPlatformQuickReplyServerState *state) {
+    if (state.bundleIdentifier.length == 0 || state.latestSnapshot == nil) {
+        return;
+    }
+    [[NSNotificationCenter defaultCenter]
+        postNotificationName:MFPlatformQuickReplySnapshotDidChangeNotification
+                      object:MFPlatformQuickReplyTransport.class
+                    userInfo:@{
+        MFPlatformQuickReplyBundleIdentifierUserInfoKey:
+            state.bundleIdentifier,
+        MFPlatformQuickReplySnapshotUserInfoKey: state.latestSnapshot
+    }];
+}
+
+static void MFPlatformExpirePending(MFPlatformQuickReplyServerState *state) {
+    if (state.pendingRequestIdentifier.length == 0 ||
+        [state.pendingExpiration timeIntervalSinceNow] > 0.0) {
+        return;
+    }
+    NSString *requestID = state.pendingRequestIdentifier;
+    MFPlatformQuickReplyActivationCompletion completion =
+        state.pendingCompletion;
+    state.pendingRequestIdentifier = nil;
+    state.pendingOpaqueHandle = nil;
+    state.pendingExpiration = nil;
+    state.pendingCompletion = nil;
+    if (completion != nil) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completion(requestID, NO, NO, @"timed-out");
+        });
+    }
+}
+
+static BOOL MFPlatformEnsureClientProfile(void) {
+    @synchronized (MFPlatformQuickReplyTransport.class) {
+        if (MFPlatformClientProfileApplied) {
+            return YES;
+        }
+        if (MFPlatformClientProfileApplying) {
+            return NO;
+        }
+        MFPlatformClientProfileApplying = YES;
+    }
+    void *handle = dlopen("/usr/lib/libSandy.dylib", RTLD_NOW | RTLD_LOCAL);
+    MFPlatformLibSandyApplyProfileFunction apply = handle == NULL ? NULL :
+        (MFPlatformLibSandyApplyProfileFunction)dlsym(
+            handle, "SandyApplyProfile");
+    int result = apply == NULL ? -1 : apply("MeiFlowQuickReply");
+    BOOL success = result == 0;
+    @synchronized (MFPlatformQuickReplyTransport.class) {
+        if (success) {
+            MFPlatformLibSandyHandle = handle;
+            MFPlatformClientProfileApplied = YES;
+        } else if (handle != NULL) {
+            dlclose(handle);
+        }
+        MFPlatformClientProfileApplying = NO;
+    }
+    NSLog(@"[MeiFlow] platform-quick-reply event=libsandy-profile platform=%@ result=%d",
+          MFPlatformClientIdentifier ?: @"", result);
+    return success;
+}
+
+static NSDictionary *MFPlatformClientSend(SInt32 messageID,
+                                           NSDictionary *request,
+                                           CFIndex requestLimit,
+                                           CFIndex responseLimit) {
+    NSData *data = MFPlatformEncode(request, requestLimit);
+    if (data.length == 0 || !MFPlatformEnsureClientProfile()) {
+        return nil;
+    }
+    CFMessagePortRef remote = CFMessagePortCreateRemote(
+        kCFAllocatorDefault, MFPlatformQuickReplyPortName);
+    if (remote == NULL) {
+        return nil;
+    }
+    CFDataRef replyData = NULL;
+    CFTimeInterval sendTimeout = requestLimit >
+        MFPlatformQuickReplyMaximumControlBytes ? 2.0 : 0.50;
+    CFTimeInterval receiveTimeout = responseLimit >
+        MFPlatformQuickReplyMaximumControlBytes ? 2.0 : 0.50;
+    SInt32 status = CFMessagePortSendRequest(
+        remote, messageID, (__bridge CFDataRef)data,
+        sendTimeout, receiveTimeout, kCFRunLoopDefaultMode, &replyData);
+    CFRelease(remote);
+    if (status != kCFMessagePortSuccess || replyData == NULL ||
+        CFDataGetLength(replyData) <= 0 ||
+        CFDataGetLength(replyData) > responseLimit) {
+        if (replyData != NULL) {
+            CFRelease(replyData);
+        }
+        return nil;
+    }
+    NSData *reply = CFBridgingRelease(replyData);
+    id decoded = [NSPropertyListSerialization
+        propertyListWithData:reply
+                     options:NSPropertyListImmutable
+                      format:NULL
+                       error:NULL];
+    return [decoded isKindOfClass:NSDictionary.class] ? decoded : nil;
+}
+
+static BOOL MFPlatformClientHandshake(void) {
+    @synchronized (MFPlatformQuickReplyTransport.class) {
+        if (MFPlatformIsUUID(MFPlatformClientServerNonce)) {
+            return YES;
+        }
+    }
+    NSDictionary *configuration = MFPlatformConfigurationForCurrentProcess();
+    if (configuration == nil) {
+        return NO;
+    }
+    NSDictionary *request = @{
+        @"protocolVersion": @(MFPlatformQuickReplyProtocolVersion),
+        @"op": @"hello",
+        @"platform": configuration[@"platform"],
+        @"bundleIdentifier": configuration[@"bundle"],
+        @"processName": configuration[@"process"],
+        @"bundleVersion": configuration[@"version"],
+        @"bundleBuild": configuration[@"build"],
+        @"processGeneration": MFPlatformClientGeneration ?: @"",
+        @"clientNonce": MFPlatformClientNonce ?: @""
+    };
+    NSDictionary *reply = MFPlatformClientSend(
+        MFPlatformQuickReplyHelloMessageID, request,
+        MFPlatformQuickReplyMaximumControlBytes,
+        MFPlatformQuickReplyMaximumControlBytes);
+    NSString *serverNonce = reply[@"serverNonce"];
+    BOOL valid = [reply[@"status"] isEqualToString:@"ok"] &&
+        [reply[@"platform"] isEqualToString:configuration[@"platform"]] &&
+        [reply[@"processGeneration"]
+            isEqualToString:MFPlatformClientGeneration] &&
+        [reply[@"clientNonce"] isEqualToString:MFPlatformClientNonce] &&
+        MFPlatformIsUUID(serverNonce);
+    if (valid) {
+        @synchronized (MFPlatformQuickReplyTransport.class) {
+            MFPlatformClientServerNonce = [serverNonce copy];
+        }
+    }
+    return valid;
+}
+
+static NSDictionary *MFPlatformClientAuthenticatedRequest(NSString *op,
+                                                           NSDictionary *extra) {
+    NSMutableDictionary *request = [@{
+        @"protocolVersion": @(MFPlatformQuickReplyProtocolVersion),
+        @"op": op,
+        @"platform": MFPlatformClientIdentifier ?: @"",
+        @"bundleIdentifier": MFPlatformClientBundleIdentifier ?: @"",
+        @"processGeneration": MFPlatformClientGeneration ?: @"",
+        @"clientNonce": MFPlatformClientNonce ?: @"",
+        @"serverNonce": MFPlatformClientServerNonce ?: @""
+    } mutableCopy];
+    [request addEntriesFromDictionary:extra ?: @{}];
+    return request;
+}
+
+static void MFPlatformClientFetchCommand(void) {
+    if (!MFPlatformClientHandshake()) {
+        return;
+    }
+    NSDictionary *reply = MFPlatformClientSend(
+        MFPlatformQuickReplyFetchMessageID,
+        MFPlatformClientAuthenticatedRequest(@"fetch", @{}),
+        MFPlatformQuickReplyMaximumControlBytes,
+        MFPlatformQuickReplyMaximumControlBytes);
+    if (![reply[@"status"] isEqualToString:@"ok"] ||
+        ![reply[@"hasCommand"] boolValue]) {
+        return;
+    }
+    NSString *requestID = reply[@"requestID"];
+    NSString *handle = reply[@"opaqueHandle"];
+    NSDate *expiresAt = reply[@"expiresAt"];
+    if (!MFPlatformIsUUID(requestID) || !MFPlatformIsUUID(handle) ||
+        ![expiresAt isKindOfClass:NSDate.class] ||
+        [expiresAt timeIntervalSinceNow] <= 0.0 ||
+        MFPlatformClientActiveRequestIdentifier.length > 0) {
+        return;
+    }
+    MFPlatformClientActiveRequestIdentifier = requestID;
+    MFPlatformQuickReplyClientCommandHandler handler =
+        MFPlatformClientCommandHandlerBlock;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (handler == nil || [expiresAt timeIntervalSinceNow] <= 0.0) {
+            MFPlatformClientActiveRequestIdentifier = nil;
+            return;
+        }
+        NSObject *lock = [NSObject new];
+        __block BOOL consumed = NO;
+        handler(handle, ^(BOOL success, NSString *reasonCode) {
+            @synchronized (lock) {
+                if (consumed) {
+                    return;
+                }
+                consumed = YES;
+            }
+            NSString *normalized = success ? @"completed" :
+                (MFPlatformBoundedString(reasonCode, NO, 64, 128) ?
+                    reasonCode : @"native-failed");
+            dispatch_async(MFPlatformClientQueue, ^{
+                NSDictionary *ackReply = MFPlatformClientSend(
+                    MFPlatformQuickReplyAckMessageID,
+                    MFPlatformClientAuthenticatedRequest(@"ack", @{
+                        @"requestID": requestID,
+                        @"success": @(success),
+                        @"reasonCode": normalized
+                    }),
+                    MFPlatformQuickReplyMaximumControlBytes,
+                    MFPlatformQuickReplyMaximumControlBytes);
+                BOOL accepted = [ackReply[@"status"]
+                    isEqualToString:@"ok"];
+                NSLog(@"[MeiFlow] platform-quick-reply event=client-ack platform=%@ accepted=%d success=%d reason=%@ identityLogged=0",
+                      MFPlatformClientIdentifier ?: @"", accepted, success,
+                      normalized);
+                if ([MFPlatformClientActiveRequestIdentifier
+                        isEqualToString:requestID]) {
+                    MFPlatformClientActiveRequestIdentifier = nil;
+                }
+            });
+        });
+    });
+}
+
+static void MFPlatformCommandDarwinCallback(
+    __unused CFNotificationCenterRef center,
+    __unused void *observer,
+    __unused CFStringRef name,
+    __unused const void *object,
+    __unused CFDictionaryRef userInfo
+) {
+    if (MFPlatformClientQueue != nil) {
+        dispatch_async(MFPlatformClientQueue, ^{
+            MFPlatformClientFetchCommand();
+        });
+    }
+}
+
+@implementation MFPlatformQuickReplyTransport
+
++ (void)startSpringBoardServerState {
+    if (MFPlatformServerStates != nil) {
+        return;
+    }
+    MFPlatformServerStates = [NSMutableDictionary dictionary];
+    for (NSString *bundleIdentifier in @[
+            MFPlatformQQBundle, MFPlatformDouyinBundle
+        ]) {
+        NSDictionary *configuration =
+            MFPlatformConfigurationForBundle(bundleIdentifier);
+        MFPlatformQuickReplyServerState *state =
+            [MFPlatformQuickReplyServerState new];
+        state.bundleIdentifier = bundleIdentifier;
+        state.platformIdentifier = configuration[@"platform"];
+        state.store = [MFQuickReplySpringBoardStore
+            storeForPlatformBundleIdentifier:bundleIdentifier];
+        state.generation = @"";
+        state.clientNonce = @"";
+        state.serverNonce = @"";
+        state.latestSnapshot = @{
+            @"processGeneration": @"",
+            @"revision": @0,
+            @"rebindComplete": @NO,
+            @"persistedInventoryComplete": @YES,
+            @"items": @[]
+        };
+        if (state.store != nil) {
+            MFPlatformServerStates[bundleIdentifier] = state;
+        }
+    }
+}
+
++ (CFDataRef)handleSpringBoardMessageID:(SInt32)messageID
+                                     data:(CFDataRef)data {
+    if (messageID < MFPlatformQuickReplyHelloMessageID ||
+        messageID > MFPlatformQuickReplyAckMessageID) {
+        return NULL;
+    }
+    [self startSpringBoardServerState];
+    CFIndex limit = messageID == MFPlatformQuickReplyPublishMessageID ?
+        MFPlatformQuickReplyMaximumWireBytes :
+        MFPlatformQuickReplyMaximumControlBytes;
+    NSDictionary *request = MFPlatformDecode(data, limit);
+    NSString *bundleIdentifier = request[@"bundleIdentifier"];
+    NSDictionary *configuration =
+        MFPlatformConfigurationForBundle(bundleIdentifier);
+    MFPlatformQuickReplyServerState *state =
+        MFPlatformServerStates[bundleIdentifier];
+    if (request == nil || configuration == nil || state == nil ||
+        ![request[@"platform"] isEqualToString:configuration[@"platform"]] ||
+        [request[@"protocolVersion"] integerValue] !=
+            MFPlatformQuickReplyProtocolVersion) {
+        return NULL;
+    }
+
+    if (messageID == MFPlatformQuickReplyHelloMessageID) {
+        BOOL valid = [request[@"op"] isEqualToString:@"hello"] &&
+            [request[@"processName"]
+                isEqualToString:configuration[@"process"]] &&
+            [request[@"bundleVersion"]
+                isEqualToString:configuration[@"version"]] &&
+            [request[@"bundleBuild"]
+                isEqualToString:configuration[@"build"]] &&
+            MFPlatformIsUUID(request[@"processGeneration"]) &&
+            MFPlatformIsUUID(request[@"clientNonce"]);
+        if (!valid) {
+            return NULL;
+        }
+        MFPlatformQuickReplyActivationCompletion superseded =
+            state.pendingCompletion;
+        NSString *supersededID = state.pendingRequestIdentifier;
+        state.generation = [request[@"processGeneration"] copy];
+        state.clientNonce = [request[@"clientNonce"] copy];
+        state.serverNonce = NSUUID.UUID.UUIDString;
+        state.pendingRequestIdentifier = nil;
+        state.pendingOpaqueHandle = nil;
+        state.pendingExpiration = nil;
+        state.pendingCompletion = nil;
+        state.latestSnapshot = @{
+            @"processGeneration": state.generation,
+            @"revision": @0,
+            @"rebindComplete": @NO,
+            @"persistedInventoryComplete": @YES,
+            @"items": @[]
+        };
+        MFPlatformPostSnapshot(state);
+        if (superseded != nil) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                superseded(supersededID ?: @"", NO, NO, @"superseded");
+            });
+        }
+        NSLog(@"[MeiFlow] platform-quick-reply event=hello-accepted platform=%@ generationReady=1 storeRecords=%lu identityLogged=0",
+              state.platformIdentifier,
+              (unsigned long)state.store.records.count);
+        return MFPlatformRetainedReply(
+            MFPlatformResponse(@"ok", state, @{}),
+            MFPlatformQuickReplyMaximumControlBytes);
+    }
+
+    NSString *operation = messageID == MFPlatformQuickReplyPublishMessageID ?
+        @"publish" : (messageID == MFPlatformQuickReplyFetchMessageID ?
+            @"fetch" : @"ack");
+    if (!MFPlatformAuthenticatedRequest(request, state, operation)) {
+        return MFPlatformRetainedReply(
+            MFPlatformResponse(@"session-invalid", state, @{}),
+            MFPlatformQuickReplyMaximumControlBytes);
+    }
+
+    if (messageID == MFPlatformQuickReplyPublishMessageID) {
+        NSArray<NSDictionary<NSString *, id> *> *records =
+            MFPlatformNormalizeRecords(request[@"records"]);
+        if (records == nil) {
+            return MFPlatformRetainedReply(
+                MFPlatformResponse(@"rejected", state, @{}),
+                MFPlatformQuickReplyMaximumControlBytes);
+        }
+        NSMutableArray *storeValues = [NSMutableArray array];
+        for (NSDictionary *record in records) {
+            [storeValues addObject:@{
+                @"internalUsername": record[@"identity"],
+                @"nickname": record[@"nickname"],
+                @"avatarData": record[@"avatarData"],
+                @"activationCount": record[@"activationCount"],
+                @"hasUnread": record[@"hasUnread"],
+                @"unreadStateKnown": @YES
+            }];
+        }
+        NSError *storeError = nil;
+        NSArray<MFQuickReplySpringBoardRecord *> *stored =
+            [state.store upsertValues:storeValues error:&storeError];
+        if (stored.count != records.count) {
+            NSLog(@"[MeiFlow] platform-quick-reply event=publish-rejected platform=%@ reason=%ld incoming=%lu identityLogged=0",
+                  state.platformIdentifier, (long)storeError.code,
+                  (unsigned long)records.count);
+            return MFPlatformRetainedReply(
+                MFPlatformResponse(@"rejected", state, @{}),
+                MFPlatformQuickReplyMaximumControlBytes);
+        }
+        NSMutableArray *items = [NSMutableArray array];
+        NSMutableArray *mappings = [NSMutableArray array];
+        for (NSUInteger index = 0; index < records.count; index += 1) {
+            NSDictionary *record = records[index];
+            MFQuickReplySpringBoardRecord *persisted = stored[index];
+            [items addObject:@{
+                @"opaqueHandle": persisted.opaqueHandle,
+                @"avatarData": persisted.avatarData,
+                @"activationCount": @(persisted.activationCount),
+                @"firstObservedSequence": @(persisted.createdOrder),
+                @"selected": record[@"selected"],
+                @"hasUnread": @(persisted.hasUnread)
+            }];
+            [mappings addObject:@{
+                @"clientRecordID": record[@"clientRecordID"],
+                @"opaqueHandle": persisted.opaqueHandle,
+                @"activationCount": @(persisted.activationCount),
+                @"firstObservedSequence": @(persisted.createdOrder)
+            }];
+        }
+        uint64_t revision =
+            [state.latestSnapshot[@"revision"] unsignedLongLongValue] + 1;
+        state.latestSnapshot = @{
+            @"processGeneration": state.generation,
+            @"revision": @(revision),
+            @"rebindComplete": @YES,
+            @"persistedInventoryComplete": @NO,
+            @"items": items
+        };
+        MFPlatformPostSnapshot(state);
+        NSLog(@"[MeiFlow] platform-quick-reply event=publish-accepted platform=%@ revision=%llu records=%lu mapped=%lu identityLogged=0 avatarBytesLogged=0",
+              state.platformIdentifier, revision,
+              (unsigned long)records.count,
+              (unsigned long)mappings.count);
+        return MFPlatformRetainedReply(
+            MFPlatformResponse(@"ok", state, @{@"mappings": mappings}),
+            MFPlatformQuickReplyMaximumWireBytes);
+    }
+
+    MFPlatformExpirePending(state);
+    if (messageID == MFPlatformQuickReplyFetchMessageID) {
+        BOOL hasCommand = state.pendingRequestIdentifier.length > 0 &&
+            [state.pendingExpiration timeIntervalSinceNow] > 0.0;
+        NSDictionary *extra = hasCommand ? @{
+            @"hasCommand": @YES,
+            @"requestID": state.pendingRequestIdentifier,
+            @"opaqueHandle": state.pendingOpaqueHandle,
+            @"expiresAt": state.pendingExpiration
+        } : @{@"hasCommand": @NO};
+        return MFPlatformRetainedReply(
+            MFPlatformResponse(@"ok", state, extra),
+            MFPlatformQuickReplyMaximumControlBytes);
+    }
+
+    NSString *requestID = request[@"requestID"];
+    BOOL success = [request[@"success"] boolValue];
+    NSString *reasonCode = request[@"reasonCode"];
+    BOOL validAck = MFPlatformIsUUID(requestID) &&
+        MFPlatformIsBoolean(request[@"success"]) &&
+        MFPlatformBoundedString(reasonCode, NO, 64, 128) &&
+        [requestID isEqualToString:state.pendingRequestIdentifier] &&
+        [state.pendingExpiration timeIntervalSinceNow] > 0.0;
+    if (!validAck) {
+        return MFPlatformRetainedReply(
+            MFPlatformResponse(@"rejected", state, @{}),
+            MFPlatformQuickReplyMaximumControlBytes);
+    }
+    MFPlatformQuickReplyActivationCompletion completion =
+        state.pendingCompletion;
+    state.pendingRequestIdentifier = nil;
+    state.pendingOpaqueHandle = nil;
+    state.pendingExpiration = nil;
+    state.pendingCompletion = nil;
+    if (completion != nil) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completion(requestID, YES, success, reasonCode);
+        });
+    }
+    return MFPlatformRetainedReply(
+        MFPlatformResponse(@"ok", state, @{}),
+        MFPlatformQuickReplyMaximumControlBytes);
+}
+
++ (BOOL)startClientWithProcessGeneration:(NSString *)processGeneration
+                           commandHandler:
+        (MFPlatformQuickReplyClientCommandHandler)commandHandler {
+    NSDictionary *configuration = MFPlatformConfigurationForCurrentProcess();
+    if (configuration == nil || !MFPlatformIsUUID(processGeneration) ||
+        commandHandler == nil) {
+        return NO;
+    }
+    @synchronized (self) {
+        if (MFPlatformClientStarted) {
+            return [MFPlatformClientGeneration
+                isEqualToString:processGeneration];
+        }
+        MFPlatformClientStarted = YES;
+        MFPlatformClientBundleIdentifier = configuration[@"bundle"];
+        MFPlatformClientIdentifier = configuration[@"platform"];
+        MFPlatformClientGeneration = [processGeneration copy];
+        MFPlatformClientNonce = NSUUID.UUID.UUIDString;
+        MFPlatformClientCommandHandlerBlock = [commandHandler copy];
+        MFPlatformClientQueue = dispatch_queue_create(
+            "com.xcode.meiflow.platform-quick-reply.client",
+            DISPATCH_QUEUE_SERIAL);
+    }
+    CFNotificationCenterAddObserver(
+        CFNotificationCenterGetDarwinNotifyCenter(), NULL,
+        MFPlatformCommandDarwinCallback,
+        MFPlatformQuickReplyCommandNotificationName, NULL,
+        CFNotificationSuspensionBehaviorDeliverImmediately);
+    dispatch_async(MFPlatformClientQueue, ^{
+        MFPlatformClientHandshake();
+    });
+    NSLog(@"[MeiFlow] platform-quick-reply event=client-started platform=%@ protocol=1",
+          MFPlatformClientIdentifier);
+    return YES;
+}
+
++ (BOOL)publishClientRecords:
+        (NSArray<NSDictionary<NSString *, id> *> *)records
+                    completion:
+        (MFPlatformQuickReplyPublishCompletion)completion {
+    NSArray *normalized = MFPlatformNormalizeRecords(records);
+    if (normalized == nil || completion == nil ||
+        !MFPlatformClientStarted || MFPlatformClientQueue == nil) {
+        return NO;
+    }
+    MFPlatformQuickReplyPublishCompletion completionCopy = [completion copy];
+    dispatch_async(MFPlatformClientQueue, ^{
+        NSArray *acceptedMappings = @[];
+        if (MFPlatformClientHandshake()) {
+            NSDictionary *reply = MFPlatformClientSend(
+                MFPlatformQuickReplyPublishMessageID,
+                MFPlatformClientAuthenticatedRequest(@"publish", @{
+                    @"records": normalized
+                }),
+                MFPlatformQuickReplyMaximumWireBytes,
+                MFPlatformQuickReplyMaximumWireBytes);
+            NSArray *mappings = reply[@"mappings"];
+            if ([reply[@"status"] isEqualToString:@"ok"] &&
+                [mappings isKindOfClass:NSArray.class] &&
+                mappings.count == normalized.count) {
+                acceptedMappings = mappings;
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completionCopy(acceptedMappings);
+        });
+    });
+    return YES;
+}
+
++ (NSDictionary<NSString *, id> *)
+        latestSpringBoardSnapshotForBundleIdentifier:
+        (NSString *)bundleIdentifier {
+    [self startSpringBoardServerState];
+    return [MFPlatformServerStates[bundleIdentifier].latestSnapshot copy];
+}
+
++ (NSString *)enqueueActivationForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                           opaqueHandle:
+        (NSString *)opaqueHandle
+                                             timeToLive:
+        (NSTimeInterval)timeToLive
+                                              completion:
+        (MFPlatformQuickReplyActivationCompletion)completion {
+    if (!NSThread.isMainThread || !MFPlatformIsUUID(opaqueHandle) ||
+        !isfinite(timeToLive) ||
+        timeToLive < MFPlatformQuickReplyMinimumTTL ||
+        timeToLive > MFPlatformQuickReplyMaximumTTL || completion == nil) {
+        return nil;
+    }
+    [self startSpringBoardServerState];
+    MFPlatformQuickReplyServerState *state =
+        MFPlatformServerStates[bundleIdentifier];
+    MFPlatformExpirePending(state);
+    if (state == nil || !MFPlatformIsUUID(state.generation) ||
+        state.pendingRequestIdentifier.length > 0) {
+        return nil;
+    }
+    BOOL found = NO;
+    BOOL selected = NO;
+    for (NSDictionary *item in state.latestSnapshot[@"items"]) {
+        if ([item[@"opaqueHandle"] isEqualToString:opaqueHandle]) {
+            found = YES;
+            selected = [item[@"selected"] boolValue];
+            break;
+        }
+    }
+    if (!found || selected) {
+        return nil;
+    }
+    NSString *requestID = NSUUID.UUID.UUIDString;
+    state.pendingRequestIdentifier = requestID;
+    state.pendingOpaqueHandle = opaqueHandle;
+    state.pendingExpiration = [NSDate dateWithTimeIntervalSinceNow:timeToLive];
+    state.pendingCompletion = [completion copy];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(timeToLive * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        MFPlatformExpirePending(state);
+    });
+    CFNotificationCenterPostNotification(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        MFPlatformQuickReplyCommandNotificationName,
+        NULL, NULL, true);
+    NSLog(@"[MeiFlow] platform-quick-reply event=activation-enqueued platform=%@ ttlMs=%ld identityLogged=0",
+          state.platformIdentifier, (long)llround(timeToLive * 1000.0));
+    return requestID;
+}
+
++ (NSString *)opaqueHandleForNotificationThreadIdentifier:
+        (NSString *)threadIdentifier
+                                                   bundleIdentifier:
+        (NSString *)bundleIdentifier {
+    if (!MFPlatformBoundedString(threadIdentifier, NO, 512, 1024)) {
+        return nil;
+    }
+    MFQuickReplySpringBoardStore *store = [MFQuickReplySpringBoardStore
+        storeForPlatformBundleIdentifier:bundleIdentifier];
+    NSMutableArray<MFQuickReplySpringBoardRecord *> *matches =
+        [NSMutableArray array];
+    for (MFQuickReplySpringBoardRecord *record in store.records) {
+        if (MFPlatformQuickReplyNotificationThreadMatchesIdentity(
+                threadIdentifier, record.internalUsername,
+                bundleIdentifier)) {
+            [matches addObject:record];
+            if (matches.count > 1) {
+                return nil;
+            }
+        }
+    }
+    return matches.count == 1 ? matches.firstObject.opaqueHandle : nil;
+}
+
++ (BOOL)recordExistsForOpaqueHandle:(NSString *)opaqueHandle
+                   bundleIdentifier:(NSString *)bundleIdentifier {
+    MFQuickReplySpringBoardStore *store = [MFQuickReplySpringBoardStore
+        storeForPlatformBundleIdentifier:bundleIdentifier];
+    return [store recordForOpaqueHandle:opaqueHandle] != nil;
+}
+
+@end

@@ -2,6 +2,7 @@
 
 #import "MFQuickReplyDockPreferences.h"
 #import "MFQuickReplyDockProjectionPolicy.h"
+#import "MFPlatformQuickReplyTransport.h"
 #import "MFQuickReplyTransport.h"
 #import "MFQuickSessionDockView.h"
 #import "SmallWindow/MFFlymeWindowShellPresenter.h"
@@ -37,6 +38,7 @@ static void MFQuickSessionDockPreferencesDidChange(
 @interface MFQuickSessionDockCoordinator ()
 
 @property (nonatomic, assign) BOOL started;
+@property (nonatomic, copy) NSString *bundleIdentifier;
 @property (nonatomic, weak, nullable) MFFlymeWindowShellPresenter *presenter;
 @property (nonatomic, copy) NSString *processGeneration;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *> *rawItems;
@@ -57,26 +59,55 @@ static void MFQuickSessionDockPreferencesDidChange(
 @implementation MFQuickSessionDockCoordinator
 
 + (instancetype)sharedCoordinator {
-    static MFQuickSessionDockCoordinator *coordinator;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        coordinator = [MFQuickSessionDockCoordinator new];
-    });
-    return coordinator;
+    return [self coordinatorForBundleIdentifier:@"com.tencent.xin"];
 }
 
-- (instancetype)init {
++ (instancetype)coordinatorForBundleIdentifier:
+        (NSString *)bundleIdentifier {
+    if (![bundleIdentifier isEqualToString:@"com.tencent.xin"] &&
+        ![bundleIdentifier isEqualToString:@"com.tencent.mqq"] &&
+        ![bundleIdentifier isEqualToString:
+            @"com.ss.iphone.ugc.Aweme"]) {
+        return nil;
+    }
+    static NSMutableDictionary<NSString *, MFQuickSessionDockCoordinator *>
+        *coordinators;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        coordinators = [NSMutableDictionary dictionary];
+    });
+    @synchronized (coordinators) {
+        MFQuickSessionDockCoordinator *coordinator =
+            coordinators[bundleIdentifier];
+        if (coordinator == nil) {
+            coordinator = [[MFQuickSessionDockCoordinator alloc]
+                initWithBundleIdentifier:bundleIdentifier];
+            coordinators[bundleIdentifier] = coordinator;
+        }
+        return coordinator;
+    }
+}
+
+- (instancetype)initWithBundleIdentifier:(NSString *)bundleIdentifier {
     self = [super init];
     if (self != nil) {
+        _bundleIdentifier = [bundleIdentifier copy];
         _processGeneration = @"";
         _rawItems = @[];
         _rebindingGeneration = NO;
-        _pinnedHandle = MFQuickReplyDockLoadPinnedHandle();
-        _frequentSessionsEnabled = MFQuickReplyDockLoadFrequentEnabled();
-        _blacklistedHandles = MFQuickReplyDockLoadBlacklistedHandles();
+        _pinnedHandle =
+            MFQuickReplyDockLoadPinnedHandleForBundleIdentifier(
+                bundleIdentifier);
+        _frequentSessionsEnabled =
+            MFQuickReplyDockLoadFrequentEnabledForBundleIdentifier(
+                bundleIdentifier);
+        _blacklistedHandles =
+            MFQuickReplyDockLoadBlacklistedHandlesForBundleIdentifier(
+                bundleIdentifier);
         if ([_blacklistedHandles containsObject:_pinnedHandle]) {
             _pinnedHandle = nil;
-            MFQuickReplyDockSavePinnedHandle(nil);
+            MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
+                nil, bundleIdentifier);
         }
     }
     return self;
@@ -98,6 +129,11 @@ static void MFQuickSessionDockPreferencesDidChange(
            selector:@selector(handleTransportSnapshot:)
                name:MFQuickReplySnapshotDidChangeNotification
              object:MFQuickReplyTransport.class];
+    [NSNotificationCenter.defaultCenter
+        addObserver:self
+           selector:@selector(handlePlatformTransportSnapshot:)
+               name:MFPlatformQuickReplySnapshotDidChangeNotification
+             object:MFPlatformQuickReplyTransport.class];
     CFNotificationCenterAddObserver(
         CFNotificationCenterGetDarwinNotifyCenter(),
         NULL,
@@ -107,7 +143,11 @@ static void MFQuickSessionDockPreferencesDidChange(
         CFNotificationSuspensionBehaviorDeliverImmediately
     );
     NSDictionary<NSString *, id> *snapshot =
-        [MFQuickReplyTransport latestSpringBoardSnapshotDictionary];
+        [self.bundleIdentifier isEqualToString:@"com.tencent.xin"] ?
+            [MFQuickReplyTransport latestSpringBoardSnapshotDictionary] :
+            [MFPlatformQuickReplyTransport
+                latestSpringBoardSnapshotForBundleIdentifier:
+                    self.bundleIdentifier];
     if (snapshot != nil) {
         [self consumeTransportSnapshot:snapshot];
     }
@@ -173,22 +213,45 @@ static void MFQuickSessionDockPreferencesDidChange(
         return;
     }
     self.frequentSessionsEnabled =
-        MFQuickReplyDockLoadFrequentEnabled();
+        MFQuickReplyDockLoadFrequentEnabledForBundleIdentifier(
+            self.bundleIdentifier);
     self.blacklistedHandles =
-        MFQuickReplyDockLoadBlacklistedHandles();
-    self.pinnedHandle = MFQuickReplyDockLoadPinnedHandle();
+        MFQuickReplyDockLoadBlacklistedHandlesForBundleIdentifier(
+            self.bundleIdentifier);
+    self.pinnedHandle =
+        MFQuickReplyDockLoadPinnedHandleForBundleIdentifier(
+            self.bundleIdentifier);
     if ([self.blacklistedHandles containsObject:self.pinnedHandle]) {
         self.pinnedHandle = nil;
-        MFQuickReplyDockSavePinnedHandle(nil);
+        MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
+            nil, self.bundleIdentifier);
     }
     [self publishPresentationAnimated:YES];
 }
 
 - (void)handleTransportSnapshot:(NSNotification *)notification {
+    if (![self.bundleIdentifier isEqualToString:@"com.tencent.xin"]) {
+        return;
+    }
     NSDictionary<NSString *, id> *snapshot =
         [notification.userInfo[MFQuickReplySnapshotUserInfoKey]
             isKindOfClass:NSDictionary.class] ?
         notification.userInfo[MFQuickReplySnapshotUserInfoKey] : nil;
+    if (snapshot != nil) {
+        [self consumeTransportSnapshot:snapshot];
+    }
+}
+
+- (void)handlePlatformTransportSnapshot:(NSNotification *)notification {
+    NSString *bundleIdentifier = notification.userInfo[
+        MFPlatformQuickReplyBundleIdentifierUserInfoKey];
+    if (![bundleIdentifier isEqualToString:self.bundleIdentifier]) {
+        return;
+    }
+    NSDictionary<NSString *, id> *snapshot =
+        [notification.userInfo[MFPlatformQuickReplySnapshotUserInfoKey]
+            isKindOfClass:NSDictionary.class] ?
+        notification.userInfo[MFPlatformQuickReplySnapshotUserInfoKey] : nil;
     if (snapshot != nil) {
         [self consumeTransportSnapshot:snapshot];
     }
@@ -291,7 +354,8 @@ static void MFQuickSessionDockPreferencesDidChange(
     if (persistedInventoryComplete && self.pinnedHandle.length > 0 &&
         ![seen containsObject:self.pinnedHandle]) {
         self.pinnedHandle = nil;
-        MFQuickReplyDockSavePinnedHandle(nil);
+        MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
+            nil, self.bundleIdentifier);
     }
     NSString *remoteSelected = hasCompletedObservationSnapshot
         ? [self selectedHandleInItems:accepted] : self.latestRemoteSelectedHandle;
@@ -303,7 +367,8 @@ static void MFQuickSessionDockPreferencesDidChange(
     if (self.pendingHandle.length == 0) {
         self.selectedHandle = remoteSelected;
     }
-    NSLog(@"[MeiFlow] quick-session-dock event=snapshot-consumed revision=%llu incoming=%lu accepted=%lu authoritative=%d generationChanged=%d rebindComplete=%d persistedInventoryComplete=%d raw=%lu projected=%lu rebinding=%d presenterAttached=%d identityLogged=0 avatarBytesLogged=0",
+    NSLog(@"[MeiFlow] quick-session-dock event=snapshot-consumed bundle=%@ revision=%llu incoming=%lu accepted=%lu authoritative=%d generationChanged=%d rebindComplete=%d persistedInventoryComplete=%d raw=%lu projected=%lu rebinding=%d presenterAttached=%d identityLogged=0 avatarBytesLogged=0",
+          self.bundleIdentifier,
           (unsigned long long)incomingRevision,
           (unsigned long)incomingItems.count,
           (unsigned long)accepted.count,
@@ -377,7 +442,8 @@ static void MFQuickSessionDockPreferencesDidChange(
         return YES;
     }
     self.pinnedHandle = handle;
-    MFQuickReplyDockSavePinnedHandle(handle);
+    MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
+        handle, self.bundleIdentifier);
     [self publishPresentationAnimated:YES];
     return YES;
 }
@@ -396,7 +462,9 @@ static void MFQuickSessionDockPreferencesDidChange(
             break;
         }
     }
-    if (!found || !MFQuickReplyDockAddBlacklistedHandle(handle)) {
+    if (!found ||
+        !MFQuickReplyDockAddBlacklistedHandleForBundleIdentifier(
+            handle, self.bundleIdentifier)) {
         return;
     }
     NSMutableSet<NSString *> *blacklisted =
@@ -405,7 +473,8 @@ static void MFQuickSessionDockPreferencesDidChange(
     self.blacklistedHandles = [blacklisted copy];
     if ([self.pinnedHandle isEqualToString:handle]) {
         self.pinnedHandle = nil;
-        MFQuickReplyDockSavePinnedHandle(nil);
+        MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
+            nil, self.bundleIdentifier);
     }
     [self publishPresentationAnimated:YES];
 }
@@ -430,10 +499,8 @@ static void MFQuickSessionDockPreferencesDidChange(
     self.pendingHandle = handle;
     [self publishPresentationAnimated:NO];
     __weak typeof(self) weakSelf = self;
-    NSString *requestID = [MFQuickReplyTransport
-        enqueueActivationForOpaqueSessionHandle:handle
-        timeToLive:MFQuickSessionActivationTimeToLive
-        completion:^(NSString *completedRequestID,
+    MFPlatformQuickReplyActivationCompletion platformCompletion =
+        ^(NSString *completedRequestID,
                      BOOL acknowledged,
                      BOOL success,
                      NSString *reasonCode) {
@@ -454,7 +521,20 @@ static void MFQuickSessionDockPreferencesDidChange(
                 strongSelf.latestRemoteSelectedHandle;
         }
         [strongSelf publishPresentationAnimated:YES];
-    }];
+    };
+    NSString *requestID = nil;
+    if ([self.bundleIdentifier isEqualToString:@"com.tencent.xin"]) {
+        requestID = [MFQuickReplyTransport
+            enqueueActivationForOpaqueSessionHandle:handle
+            timeToLive:MFQuickSessionActivationTimeToLive
+            completion:platformCompletion];
+    } else {
+        requestID = [MFPlatformQuickReplyTransport
+            enqueueActivationForBundleIdentifier:self.bundleIdentifier
+            opaqueHandle:handle
+            timeToLive:MFQuickSessionActivationTimeToLive
+            completion:platformCompletion];
+    }
     if (requestID.length == 0) {
         self.pendingHandle = nil;
         [self publishPresentationAnimated:NO];

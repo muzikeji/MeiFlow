@@ -12,7 +12,7 @@
 #import "Barrage/MFNotificationEvent.h"
 #import "QuickReply/MFQuickReplyTransport.h"
 #import "QuickReply/MFQuickSessionDockCoordinator.h"
-#import "QuickReply/MFPlatformConversationGetterDiagnosticProbe.h"
+#import "QuickReply/MFObservedPlatformQuickReplyProbe.h"
 #import "QuickReply/MFWeChatQuickReplyProbe.h"
 #import "SmallWindow/MFKeyboardCarrierController.h"
 #import "SmallWindow/MFSmallWindowService.h"
@@ -564,7 +564,7 @@ static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
             if ([bundleIdentifier isEqualToString:@"com.tencent.mqq"] ||
                 [bundleIdentifier isEqualToString:
                     @"com.ss.iphone.ugc.Aweme"]) {
-                [[MFPlatformConversationGetterDiagnosticProbe sharedProbe]
+                [[MFObservedPlatformQuickReplyProbe sharedProbe]
                     start];
             }
             return;

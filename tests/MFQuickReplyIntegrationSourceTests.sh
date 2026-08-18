@@ -868,7 +868,7 @@ contains "$MF_ADAPTER" 'listManagerProxy:listManagerProxy' \
 
 # SpringBoard owns the server/Core. Presenter attachment belongs to the session
 # context setter so every Service create, replacement and clear path shares one
-# lifecycle gate; only a WeChat session may own the Dock.
+# lifecycle gate; only the three supported conversation platforms may own it.
 assert_sequence_five "$MF_TWEAK" \
     'if (![bundleIdentifier isEqualToString:@"com.apple.springboard"])' \
     '[bundleIdentifier isEqualToString:@"com.tencent.xin"]' \
@@ -878,11 +878,11 @@ assert_sequence_five "$MF_TWEAK" \
     "WeChat must start only its client while SpringBoard starts server and shared Core"
 assert_sequence_five "$MF_SESSION_CONTEXT" \
     '- (void)setPresenter:(MFFlymeWindowShellPresenter *)presenter {' \
-    'MFQuickReplyWeChatBundleIdentifier' \
+    'MFQuickReplyBundleOwnsDock(self.bundleIdentifier)' \
     'detachPresenterIfCurrent:previousPresenter' \
     '_presenter = presenter;' \
     'attachPresenter:presenter' \
-    "the session setter must detach old then attach new only for WeChat"
+    "the session setter must detach old then attach new only for supported conversation platforms"
 contains "$MF_SESSION_CONTEXT" \
     '_presenter.quickSessionDockTransitionActive = _transitionInFlight;' \
     "new Presenter must inherit the current transition suppression state"

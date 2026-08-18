@@ -11,6 +11,8 @@ NS_ASSUME_NONNULL_BEGIN
 @interface MFQuickSessionDockCoordinator : NSObject
 
 + (instancetype)sharedCoordinator;
++ (nullable instancetype)coordinatorForBundleIdentifier:
+    (NSString *)bundleIdentifier;
 - (void)start;
 - (void)attachPresenter:
     (nullable MFFlymeWindowShellPresenter *)presenter;

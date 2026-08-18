@@ -5,6 +5,8 @@
     <key>AllowedProcesses</key>
     <array>
         <string>com.tencent.xin</string>
+        <string>com.tencent.mqq</string>
+        <string>com.ss.iphone.ugc.Aweme</string>
     </array>
     <key>Extensions</key>
     <array>
