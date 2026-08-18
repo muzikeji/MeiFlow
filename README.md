@@ -174,17 +174,20 @@ pan 改挂透明 root 后丢失蓝色 guide 版本可用的窗外命中。65 保
 66 再按全局 bundle+Scene context 隔离系统键盘占位：active keyboard state 的唯一目标
 正常计算，所有其他 bundle 及同 bundle 的其他已确认 Scene 返回零 intersection；当前
 QQ/微信只是首个复现矩阵，生产逻辑没有 App 特判，也不调用 `endEditing` 或清空输入状态。
-67 进一步消费 `UIKeyboardDidShow/UIKeyboardDidChangeFrame` 的最终 frame，保留正式高度门；
-carrier mounted 时，所有 MeiFlow pass-through 窗口仅在同一精确顶边区域让出 hit-test，
-解决与小窗重叠的中央顶边不能拖动。不同 App 的 Launcher intent supersede 则在旧
-Presenter/input 已释放后立即结束前台 close transition，不再等待后台 owner poll 的 5 秒
-超时；同 bundle park restore、普通关闭与其他 owner 证据路径保持原样。
-68 用真机结果替换 67 的两个不完整假设：键盘 source crop 固定为物理底部统一原生高度，
-不再只设最小值；中央重叠拖动由实际 shell 输入树的优先 pan 代理到 carrier 单一事务，
-不再依赖未被调用的 window hit-test。键盘 top region之外移动三态任一小窗会向 exact
-active bundle+Scene请求关闭键盘。所有 in-flight keepalive close 均能被当前或其他 App
-intent加速，Presenter release后立即 drain；root-retained exact Scene则直接 hot restore，
-外部真实全屏启动会撤销 retained provenance。
+67/68 的真机结果依次否定了 pass-through window hit-test 和“Presenter 已释放即可把 App
+当作后台 retained task”两个假设。当前 69 仍固定键盘 source crop 为物理底部统一原生
+高度；中央重叠拖动改由实际 shell root 最上层的透明命中 view接管。该 view 每次用屏幕
+坐标查询 carrier 唯一 top region，只有精确命中才接收 pan并转入 carrier 单一事务；区域外
+不参与 hit-test，也不再让小窗手势等待全局 proxy 失败。键盘 top region之外移动三态任一
+小窗，仍只向 exact active bundle+Scene请求关闭键盘。
+
+Lightweight、Mini、EdgeHidden 的 keepalive close 也统一为同一生命周期合同：先请求恢复
+桌面或原下层 App，再释放 Floating Presenter；只有 exact Scene/handle/process 连续两个
+样本证明已经后台，才发布 retained provenance并 drain当前或其他 App的 latest intent。
+Presenter detach 或 launcher supersede 单独都不是 terminal 证据。5 秒内仍未知时清除
+retained provenance并以 failed-closed 结束，后续请求重新读取真实 Workspace/Scene；只有
+成功后台确认后的 exact retained Scene才可 hot restore，外部真实全屏启动仍会撤销该身份。
+69 已通过源码守卫、完整离线回归和 arm64e 验包，触摸与系统 Scene 时序仍待目标设备验收。
 
 64 将键盘与小窗的位置从“调用方/宿主生命周期”统一为产品级全局状态。键盘不再用 App
 上报的逻辑 intersection 改写 carrier 大小，固定采用参考 `359×231pt`、底部 `12pt`，移动/

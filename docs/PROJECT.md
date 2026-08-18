@@ -122,9 +122,9 @@ prepare session
 
 “下沉键盘”默认关闭；关闭时根路由发布 inactive，UIKit hook 返回原结果，保持原有小窗内键盘。开启且稳定 Lightweight commit 后，根路由才通过 Barrage transport 的独立 keyboard state 消息发布 `bundleIdentifier + sceneIdentifier + active + generation + SpringBoard epoch`。普通第三方 UIKit 进程必须让当前 bundle 与 `UIWindowScene._scene.identifier` 同时精确匹配，才调整 `keyboardScreenReferenceSize`、`_referenceBounds` 和 `_UIRemoteKeyboards` intersection：竖屏计算屏幕级 external height，横屏返回零 intersection。41 的日志证明这些逻辑尺寸已为 393pt 屏宽。42 在 `_UIKeyboardLayerHostView.layoutSubviews` 内同步重挂载到 Presenter，造成透明内容、命中阻断和布局反馈环；43 已完整撤销。44 的 `MFKeyboardCarrierController` 改为独立事务：hook 先执行 `%orig`，只弱登记候选；下一主队列循环才创建绑定该键盘宿主自身 `UIWindowScene` 的透明非 key 窗口并移动真实宿主。state/frame identity、宿主 Scene、约束、锁屏或 Switcher 任一不满足即不挂载或恢复原层级。Presenter 不持有任何键盘状态，App shell 始终保持原位；用户已确认 44 键盘可独立下沉。63 增加正式 frame/rebase、system reclaim 首轮 next-main 重获、四边 18pt 圆角和透明交互 guide。64 增加全局 center/scale 和固定 `359×231pt/bottomInset=12pt` viewport，但真机证明抖音内部 host 仍按短 source frame 裁剪，且顶边 pan 搬到透明 root 后失去已有窗外命中。65 对短 source crop 使用 `278.333pt@393×852` 最小原生基线，并恢复透明 interactive guide。66 进一步按全局 bundle+Scene context 隔离外置键盘：唯一目标 context 正常计算，所有其他 bundle 及同 bundle 的其他已确认 Scene 返回零 intersection，只抑制无效布局避让且不调用 `endEditing`；当前 QQ/微信只是复现矩阵，生产代码没有 App 特判，主题、输入法和 App traits 不改，待真机验证。
 
-67 基于同机实时日志补齐三个正交边界：different-App Launcher supersede 在旧 Presenter/input 已释放且 preserved session 精确相同时立即以既有 `closed-keepalive` 终态释放 router，不再让后台 owner poll 阻塞新 App；App 侧除 WillChange/WillHide 外同时发布 DidShow/DidChangeFrame 的 exact 最终 frame，让抖音类早期短 frame 时序进入既有 admission/normalization；carrier 将唯一 top interaction region 暴露为屏幕坐标优先区，重叠的 `MFPassThroughWindow` 仅在该区域、仅在 carrier mounted 时先返回 nil。普通关闭/owner 验证、96pt 正式门、bundle+Scene identity、窗口视觉级别和区域外小窗输入不变。
+67/68 的设备日志分别否定了 pass-through window hit-test 和“Presenter 释放即等于 App 已后台”两个假设。当前 69 源码仍把 system keyboard 原生 crop 固定为物理底部 `278.333pt@393×852`，但中央重叠输入改由每个实际 shell root 最上层的透明 `MFKeyboardPriorityInteractionView` 接管：它只在 carrier 已 mounted 且屏幕触点命中唯一 top region 时参与 hit-test，并把 pan 转入 carrier 的同一个 drag transaction；区域外不命中，也不再让其他 shell gesture等待一个全局 proxy 失败。在键盘 top region外移动 Lightweight、Mini 或 EdgeHidden，仍通过已有 exact keyboard state 只向唯一目标 Scene请求 `endEditing`，非目标 context不变。
 
-68 根据 67 真机校正将这些边界统一为架构合同：system keyboard 的原生 crop 固定为物理底部 `278.333pt@393×852`，不再保留 App-specific accessory 高度；失败的 pass-through hit-test 路径删除，实际 shell root 的 keyboard-priority proxy 与 carrier 自身入口共用一个 drag transaction。键盘 top region拥有手势优先级；在该区域外移动 Lightweight、Mini 或 EdgeHidden 时，通过已有 exact keyboard state 向唯一目标 Scene请求 `endEditing`，非目标 context不变。所有 keepalive close以正交 `inFlight/supersededByLauncher` 状态覆盖三种形态和同/异 bundle，Presenter release 是唯一快速解锁门。root-retained session 与 fresh scene/handle/process 全等时直接 exact hot restore；外部真正 front-display/Workspace activation 会撤销 retained provenance，避免绕过真实全屏 owner。
+三种 floating 形态的关闭统一由同一 keepalive 状态机处理。Presenter detach 只代表 MeiFlow 浮层所有权结束，不能发布 retained task或解锁下一 App；Service 先按 SessionRecord 请求恢复桌面/原下层 App，再要求 exact Scene、handle、client process 的 `workspaceFullReleased` 连续两个样本。只有该正证据成立，才以 `closed-keepalive` 发布 retained provenance并 drain latest Launcher intent；`supersededByLauncher` 只是等待期间的意图标记，不再是终态捷径。owner 在 5 秒内仍未知时使用 failed-closed 终态并清除所有 retained provenance，后续按真实 Workspace/Scene 重新分类。只有成功后台确认后的 root-retained session 与 fresh scene/handle/process 全等时才允许 `retained-background-exact` hot restore；外部真实 front-display/Workspace activation仍会撤销它。该架构已通过源码、全量离线测试与构建验包，69 的触摸和 Scene 时序仍需目标设备确认。
 
 全屏缩 Mini 是无设置开关的固定竖屏输入：`MFFullscreenShrinkGestureRecognizer` 只在底部 Home-indicator 中间带建立候选，普通竖直 Home 上滑保持 `Possible` 并透传；只有斜向轨迹明确进入左/右顶部目标区后才申请系统手势 assertion，并调用 `shrinkFullscreenBundleIdentifier:toMiniAnchorSide:` 进入四格角色矩阵。Mini 仍是高于 Lightweight 的 Mounted 角色。63 源码允许 Mini 在安全区内二维跟手，释放后吸附最近左/右边并保留、持久化 Y；只有手势从精确左右上角开始时，上滑 52pt 才关闭，其他高度的上滑用于移动。向外越过当前侧仍切到 EdgeHidden（产品文案称“侧边小窗”），恢复时沿用同一高度；该交互待真机验证。
 
@@ -180,8 +180,9 @@ PreferenceLoader 入口为 `layout/Library/PreferenceLoader/Preferences/MeiFlowP
 - iOS 17.1.1 精确运行门、通知锁屏三态 fail-closed、生产 Dock 唯一纯策略接线和 `MFSmallWindowServiceSupport` 第一阶段无状态拆分。
 - Launcher App 意图即时捕获、latest-wins pending intent、Router/lock-recovery 后安全 drain，以及 `MFSystemLockState` 共享三态边界。
 - 轻量小窗与键盘 carrier 共用交互几何：顶边本地总高 `40pt`，边线上方、下方各 `20pt`；左右底角为本地 `64pt × 20pt` 竖/横双臂 L 形区，所有 authored 尺寸乘各自当前 scale。63 只移除蓝/橙填充和描边，透明视图仍直接取得窗口命中并持有原 gesture。主小窗角臂以 App 内容底边为准，键盘以裁剪 viewport 为准；正式 frame 准入/rebase、首轮即时 ownership 重获取和有界 fallback 由源码守卫覆盖，真机仍待验收。
+- 69 的三态统一 close 状态机：underlay restoration与 Floating Presenter release分离，exact Scene/handle/process连续后台证据成立后才发布 retained task和 drain；owner未知超时清除 retained provenance。键盘中央重叠使用 shell最上层动态 hit-test view并复用 carrier唯一 top region/drag transaction；区域外无全局 gesture failure dependency。
 
-### 当前设备证据（iPhone16,1 / iOS 17.1.1，2026-08-13 至 2026-08-17）
+### 当前设备证据（iPhone16,1 / iOS 17.1.1，2026-08-13 至 2026-08-18）
 
 - USB/SSH 连接、SpringBoard 注入、微信 `8.0.75.33` 精确白名单、QuickReply hello/profile apply 已在 iPhone16,1 / iOS 17.1.1 上观察到。
 - B-002 已在 `0.8.8-5`、`14:03:30–14:04:10` 完成目标设备验收：精确 `SBMainSwitcherWindow` 成为 application key 后，小窗 presenter 的 overlay 进入 `alpha=0/input=0`；该 window resign/hidden 后恢复 `alpha=1/input=1`，用户确认多任务中隐藏、回桌面恢复。此处只是可逆的视觉门控；window identity 不发布成 transition 语义 authority，也不改变 Scene、Registry、surface、任务卡或 `windowLevel`。
@@ -199,6 +200,7 @@ PreferenceLoader 入口为 `layout/Library/PreferenceLoader/Preferences/MeiFlowP
 - `0.8.8-50` 在 2026-08-17 `11:24:44–11:25:00` 完成微信通知精确会话验收：current-generation 自动重绑 `261/261`，通知对象有界探针得到 `uniqueMatches=1`，SmallWindow admission 记录 `exactConversationRequested=1/systemActionExecuted=0`；稳定小窗提交后首次尝试即以 4 秒 TTL 入队，目标 contact 被 exact 重解析，Connector settled，SpringBoard 收到 `acknowledged=1/success=1/reason=completed/exactConversationRouted=1`。用户确认通知下拉直接进入对应会话的小窗；全链路未记录内部身份、opaque handle、昵称或正文，且没有先执行系统 notification action。
 - B-004 在 `12:02:00–12:03:30` 通过旧区域的第一阶段目标设备验收：顶部拖动、左下角缩放和右下角缩放均有用户成功反馈。45 的新区域经截图证明底角锚点偏下；46 虽改为 App 内容底边，但上方蓝区因透明窗口穿透、下方蓝区与 App pan 竞争而偶发拖动失败。47 把 App/键盘顶部统一改为上、下各 `20pt` 的独占交互面，必须重新真机验收。
 - `0.8.8-47` 已在 2026-08-17 完成键盘生命周期日志取证：37pt 临时 frame 抢先挂载，278pt 正式 frame 未触发 rebase；截屏服务收回 `_UIKeyboardLayerHostView` 后 carrier 只恢复、不重新挂载。本轮未出现 SpringBoard watchdog。48 已在源码与离线测试中覆盖这两个断点，尚未形成目标设备结果。
+- `0.8.8-68` 在 2026-08-18 证明固定原生键盘 crop与抖音外置视觉已进入正确路径，但中央重叠区从未产生 `shell-overlap-proxy`；抖音小窗视觉关闭后 App Scene仍保持 foreground heartbeat并继续播放声音，随后微信被错误 retained/owner分类并以全屏结束。该证据确认 Presenter lifecycle、App Scene lifecycle和输入 hit-test必须分别建模；69 对应源码与离线验证已完成，尚无目标设备结果。
 
 ### 当前仍未由目标设备完整覆盖的边界
 
@@ -206,6 +208,7 @@ PreferenceLoader 入口为 `layout/Library/PreferenceLoader/Preferences/MeiFlowP
 - 固定会话与完整 Dock 在整机重启后的长期持久性；当前已验证的是杀微信后的新 generation；
 - 44 独立键盘下沉已由用户确认；63 的正式 frame rebase、system-reclaimed-host 首轮即时重获、长期反复收起/恢复、Switcher 与无 watchdog 仍需回归；
 - 主小窗/键盘 viewport 的透明顶边移动与 L 形双底角命中、键盘四边 18pt 圆角、默认键盘框与白条 `10pt` 间距；
+- 69 的中央重叠 keyboard top hit-test，以及三态关闭后的 underlay/background-confirmed/drain 时序、无残留音频和无误回全屏；
 - Mini/侧边小窗（源码 `EdgeHidden`）的 63 锁屏双角色恢复、Mini 二维吸边和 Workspace handoff 完整状态矩阵；
 - Barrage 在前台瞬时切换和突发通知下是否漏取事件；
 - QQ、抖音头像 Dock 尚未实现，不能从微信链路外推。

@@ -465,6 +465,13 @@
 - **规则**：正式 system keyboard 使用唯一物理底部 native slice；重叠触摸必须由实际获胜输入树中的 proxy recognizer转入 carrier 单一事务；keepalive supersede 是与 presentation state 正交的 close 状态并对同异 bundle一致；retained exact task 是独立 hot-owner disposition，同时必须有外部 Workspace invalidation。
 - **状态**：68 源码落实固定 crop、shell proxy precedence、exact dismissal、generic keepalive supersede 与 retained hot restore，待同机矩阵验收。
 
+### 5.29 Presenter 消失不等于 App 已后台，根 recognizer 存在不等于 Hosted Scene 会把触摸交给它
+
+- **68 真机证据**：抖音小窗双击关闭后，shell 已于 `11:26:59.286` detach且微信 intent 于 `.299` drain，但抖音 foreground heartbeat 继续到 `11:27:04.214`，用户同时听到声音；进程约 `04.725` 才 inactive。微信这次 open 又在 `04.705` 以 `home-underlay-owner-release-timeout` 结束并呈现全屏。键盘中央重叠测试则没有任何 `shell-overlap-proxy`，只有非重叠位置的 carrier drag；root proxy 被其他 pan依赖后还降低了小窗手势响应。
+- **坑**：把 Floating Presenter 的 `deactivate/invalidate/detach` 当成系统 App Scene 的 foreground/background transition；或者在 shell root 增加 recognizer后，只凭代码存在就认为 Hosted Scene 中央区域一定把 hit-test交给 root。前者会保留音频、污染 retained provenance并误导下一次 owner classification，后者会在未命中的 recognizer上制造 failure dependency延迟。
+- **规则**：视觉 ownership 与 App lifecycle必须分层。关闭先请求恢复真实 underlay，只有 exact Scene/handle/process 的完整 lifecycle连续证明后台，才允许 retained hot restore和 Router unlock；未知状态不得发布 retained provenance。重叠键盘触摸必须由实际获胜的 shell输入树中、位于 Hosted surface之上的本地 hit-test sibling取得；它动态复用 carrier 唯一 top region，区域外返回 NO，不能复制几何、扩大窗口或建立全局 failure dependency。
+- **状态**：69 源码增加 underlay restoration、连续 background owner gate、indeterminate timeout retained 清理和 `MFKeyboardPriorityInteractionView`；完整离线测试与 arm64e 验包通过，目标设备验证待完成。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物
