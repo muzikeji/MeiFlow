@@ -3,7 +3,7 @@
 更新日期：2026-08-18
 源码版本：`0.8.8` / runtime build `808` / report schema `68`
 `0.8.8-44` 已由用户确认独立键盘可下沉显示；45–47 的几何、临时 frame 和系统收回问题由 48 的正式 frame/rebase/重获取边界收窄，仍保留键盘专项真机状态。`0.8.8-42` 已被透明键盘、输入阻断及两次 SpringBoard watchdog 否定。`0.8.8-50` 已由用户确认微信通知下拉直接进入对应会话小窗；`0.8.8-51` 的固定/常用/黑名单与原排序由用户确认无问题。52 的未读实参崩溃由 53 改为已校验内部 username；54 的 Dock 空态由 55 的 CFBoolean 装箱修复；56 的 handle-only delta 由 57 锁定微信事件 ABI，58 改为 MMNewSessionMgr 事件驱动并统一蓝/绿 `2pt`，用户按 A→B 流程确认功能无问题。已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`、B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`
-当前开发入口：62 已通过 Interactive Lightweight 无黑帧锁屏恢复，但 singular `focusedRecord` witness 未覆盖 Mounted Mini/侧边小窗。63 当前源码增加 Interactive + Mounted 有序 freeze/rebind/thaw、Mini 二维吸边且只在上角保留 52pt 上滑关闭、键盘首轮即时重获与四边圆角、透明手势热区，以及微信/QQ/抖音平台黑名单设置层级；Mounted 继续位于 Interactive 上层。78 真机已否定：错误 libSandy symbol 使两个平台没有 hello/publish/snapshot，QQ真实connector与抖音列表模型也未闭合。79修复IPC并加入最小value-free取证，已完成离线构建但尚未安装，不能外推为QQ/抖音已支持
+当前开发入口：79真机已确认IPC/Store/Dock发布恢复，但QQ当前只有占位头像且没有真实connector，QQ thread匹配被否定；抖音真实头像/通知身份通过，但AWEIMChatModel稳定row未接线。80已实现抖音已访问sessionId安全绑定、QQ真实collection cell头像观察和微信式QQ通知对象图exact lookup，完成离线构建但尚未安装，不能外推为QQ/抖音已支持
 正式运行基线：iPhone16,1 / iOS 17.1.1（21B91）、arm64e、Theos/RootHide 注入；部署目标为 iOS 17.1，包依赖与 `%ctor` 精确门共同拒绝其他系统版本
 
 > 本文是当前源码的事实基线。结论优先来自可执行入口、调用链、状态机、配置和持久化实现；注释、README 与历史实验只作为辅助。本文中的“已接线”不等于“真机 E2E 已通过”。只有确定性功能完成实机复现、日志/报告/录屏（按需）对时后，才把结果从 `docs/DEVELOPMENT.md` 移入本文。
@@ -218,7 +218,7 @@ PreferenceLoader 入口为 `layout/Library/PreferenceLoader/Preferences/MeiFlowP
 - 72 的三态系统 Scene 后台提交/即时二次启动，以及 73 的 CPU、报告 generation、timeline 样本数下降，仍需用当前设备量化，不能只由离线测试外推；
 - Lightweight、Mini、侧边小窗（源码 `EdgeHidden`）在锁屏、双角色交换和 Workspace handoff 下的同包联合回归；
 - Barrage 在前台瞬时切换和突发通知下是否漏取事件；
-- QQ、抖音头像 Dock 与通知精确会话的 78 平台隔离代码保留，但 78 真机因 IPC symbol 错误完全未发布 snapshot；QQ connector anchor 和抖音列表模型还存在独立缺口。`0.8.8-79` 只修 IPC 并收集真实路径，仍不能写成产品已支持。
+- QQ、抖音头像 Dock 与通知精确会话的隔离主链已由79证明能发布snapshot；QQ真实connector与冷启动全量模型仍缺，抖音只新增已访问会话的sessionId row路径。`0.8.8-80` 为待实机候选，仍不能写成产品已支持。
 
 B-003 已在 `0.8.8-36` 的 `18:23:40–18:24:10` 完成隔离取证：普通 Home→Aweme application transition 中 retained `SBMainSwitcherWindow` 虽成为 key，semantic authority 明确 `active=0`；旧 key-only 门仍把已 reveal 的 shell/fan 同时隐藏。它不是已证实的跨 Scene compositor 失败。`0.8.8-37` 已按“统一 above-Dock 层级带 + semantic+key 双证据门”完成源码改动但尚未真机验收。B-007 的 same-Scene owner-resume 与 62 Lightweight 无黑帧恢复已经通过；Mini/侧边双角色覆盖仍在 63 待验收。B-005/B-006 与 36 的 Dock 产品合同均已通过。B-004 的蓝/橙调试触控可视化已在 63 源码移除，命中几何保持；该视觉清理与 Mini 新拖动仍不得在真机前写成已验证。
 

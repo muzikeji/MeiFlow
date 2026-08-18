@@ -542,6 +542,13 @@
 - **规则**：libSandy loader必须复用已经设备验证的 RootHide路径和真实符号，并对启动并发做有界重试；验收要求 hello/publish/mapping/snapshot 四层同时出现。私有 connector 还必须证明 App 自身真实调用、receiver/argument/current generation anchor、导航后 settled identity 和 ACK，不能由 metadata 直接升级。
 - **状态**：79修复真实symbol并加入最多4次hello/publish重试；QQ只观察实际`QQRecentController pushViewController:animated:`，抖音只观察`viewModel/cellViewModels`模型拓扑，均不提前改变导航。待真机。
 
+### 5.40 Dock点击到达不等于connector可用，列表模型存在不等于身份getter命名一致
+
+- **直接证据**：79中QQ/抖音IPC、Store、snapshot和Dock均恢复；QQ 8次、抖音7次点击全部`activation-enqueued -> client-ack accepted=1`，但15次均`success=0/not-ready`。QQ没有list-service或RecentController push事件，页面记录始终`nativeAnchor=0/connectorAnchor=0`；蓝色Q是代码placeholder。抖音手动页面为`nativeAnchor=1/connectorAnchor=1`，通知`uniqueHandle=1`，但chatList 20项全部identity解析失败。
+- **坑**：把“头像控件点了没换页”归因于UI hit-test，或为了让抖音立即可点直接重放旧indexPath。前者会在正确的Dock/IPC层浪费修改，后者在列表重排时可能打开错误会话。另一个坑是由19字符QQ thread长度猜它包含peerUin；79在Store已有记录时仍`uniqueHandle=0`，该规则已被否定。
+- **规则**：点击问题必须分为UI/transport/preflight/native/settled/ACK六层；已有负ACK说明UI和transport正常。抖音只能把用户实际选择的exact AWEIMChatModel.sessionId与settled页面identity验证关联后，按sessionId唯一重查当前row。QQ必须从当前NTMsgList UICollectionView实际delegate selection取头像/model/route；通知身份复用微信对象图exact lookup，不再猜thread编码。
+- **状态**：80实现上述边界：抖音已访问会话的sessionId关系门和row重解析；QQ collection selection只观察真实cell头像；QQ通知只对request/context/userInfo候选exact匹配peerUid/peerUin。待真机。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物
