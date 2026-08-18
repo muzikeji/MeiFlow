@@ -1,0 +1,511 @@
+#import "MFPlatformConversationABIDiagnosticProbe.h"
+
+#import <UIKit/UIKit.h>
+#import <dlfcn.h>
+#import <objc/runtime.h>
+#import <stdlib.h>
+#if __has_feature(ptrauth_calls)
+#import <ptrauth.h>
+#endif
+
+static NSString * const MFPlatformProbeQQBundle = @"com.tencent.mqq";
+static NSString * const MFPlatformProbeQQProcess = @"QQ";
+static NSString * const MFPlatformProbeQQVersion = @"9.3.35";
+static NSString * const MFPlatformProbeQQBuild = @"9.3.35.609";
+static NSString * const MFPlatformProbeDouyinBundle =
+    @"com.ss.iphone.ugc.Aweme";
+static NSString * const MFPlatformProbeDouyinProcess = @"Aweme";
+static NSString * const MFPlatformProbeDouyinVersion = @"39.9.0";
+static NSString * const MFPlatformProbeDouyinBuild = @"399017";
+static NSUInteger const MFPlatformProbeMaximumObservedPages = 160;
+static NSUInteger const MFPlatformProbeMaximumNavigationDepth = 12;
+static NSUInteger const MFPlatformProbeMaximumViewNodes = 128;
+static NSUInteger const MFPlatformProbeMaximumViewDepth = 6;
+static NSUInteger const MFPlatformProbeMaximumMethodsPerClass = 80;
+
+static IMP MFPlatformProbeOriginalViewDidAppear;
+
+@interface MFPlatformConversationABIDiagnosticProbe ()
+
+@property (nonatomic, assign) BOOL started;
+@property (nonatomic, copy) NSString *platformIdentifier;
+@property (nonatomic, assign) NSUInteger pageSequence;
+@property (nonatomic, assign) NSUInteger candidateScanSequence;
+@property (nonatomic, strong) NSMutableSet<NSString *> *scannedRuntimeClasses;
+
+- (void)observeViewControllerDidAppear:(UIViewController *)controller;
+
+@end
+
+
+static const void *MFPlatformProbeNormalizedIMP(IMP implementation) {
+#if __has_feature(ptrauth_calls)
+    return ptrauth_strip((const void *)implementation,
+                         ptrauth_key_function_pointer);
+#else
+    return (const void *)implementation;
+#endif
+}
+
+static NSDictionary<NSString *, id> *MFPlatformProbeIMPLocation(
+    Method method
+) {
+    IMP implementation = method == NULL ? NULL :
+        method_getImplementation(method);
+    const void *normalized = implementation == NULL ? NULL :
+        MFPlatformProbeNormalizedIMP(implementation);
+    Dl_info info = {0};
+    if (normalized == NULL || dladdr(normalized, &info) == 0 ||
+        info.dli_fname == NULL || info.dli_fbase == NULL ||
+        (uintptr_t)normalized < (uintptr_t)info.dli_fbase) {
+        return @{
+            @"image": @"",
+            @"offsetKnown": @NO,
+            @"offset": @0
+        };
+    }
+    NSString *path = [NSString stringWithUTF8String:info.dli_fname];
+    return @{
+        @"image": path.lastPathComponent ?: @"",
+        @"offsetKnown": @YES,
+        @"offset": @((uint64_t)((uintptr_t)normalized -
+            (uintptr_t)info.dli_fbase))
+    };
+}
+
+static BOOL MFPlatformProbeSelectorIsRelevant(NSString *selectorName) {
+    if (selectorName.length == 0 || selectorName.length > 160) {
+        return NO;
+    }
+    NSString *lower = selectorName.lowercaseString;
+    for (NSString *token in @[
+            @"conversation", @"chat", @"session", @"recent",
+            @"contact", @"avatar", @"head", @"unread", @"message",
+            @"list", @"current", @"context", @"parameter", @"model",
+            @"open", @"enter", @"push", @"route", @"jump",
+            @"select", @"profile", @"count", @"datasource"
+        ]) {
+        if ([lower containsString:token]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static BOOL MFPlatformProbeRuntimeClassIsRelevant(
+    NSString *platformIdentifier,
+    NSString *className
+) {
+    if (className.length == 0) {
+        return NO;
+    }
+    if ([platformIdentifier isEqualToString:@"qq"]) {
+        return [className containsString:@"AIO"] ||
+            [className localizedCaseInsensitiveContainsString:@"Recent"] ||
+            [className localizedCaseInsensitiveContainsString:@"Chat"] ||
+            [className localizedCaseInsensitiveContainsString:@"Session"];
+    }
+    return [className hasPrefix:@"AWEIM"] &&
+        ([className localizedCaseInsensitiveContainsString:@"Conversation"] ||
+         [className localizedCaseInsensitiveContainsString:@"Chat"] ||
+         [className localizedCaseInsensitiveContainsString:@"Message"] ||
+         [className localizedCaseInsensitiveContainsString:@"Avatar"] ||
+         [className localizedCaseInsensitiveContainsString:@"Unread"]);
+}
+
+static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
+    NSMutableArray<NSString *> *classes = [NSMutableArray array];
+    for (Class current = candidate;
+         current != Nil && classes.count < 8;
+         current = class_getSuperclass(current)) {
+        [classes addObject:NSStringFromClass(current) ?: @""];
+    }
+    return [classes copy];
+}
+
+static BOOL MFPlatformProbeViewDidAppearContract(Method method) {
+    if (method == NULL || method_getNumberOfArguments(method) != 3) {
+        return NO;
+    }
+    char *returnType = method_copyReturnType(method);
+    char *argumentType = method_copyArgumentType(method, 2);
+    BOOL valid = returnType != NULL && returnType[0] == 'v' &&
+        argumentType != NULL &&
+        (argumentType[0] == 'B' || argumentType[0] == 'c' ||
+         argumentType[0] == 'C');
+    free(returnType);
+    free(argumentType);
+    return valid;
+}
+
+static void MFPlatformProbeViewDidAppearHook(
+    UIViewController *controller,
+    SEL selector,
+    BOOL animated
+) {
+    if (MFPlatformProbeOriginalViewDidAppear != NULL) {
+        ((void (*)(id, SEL, BOOL))(void *)
+            MFPlatformProbeOriginalViewDidAppear)(
+                controller, selector, animated
+            );
+    }
+    [[MFPlatformConversationABIDiagnosticProbe sharedProbe]
+        observeViewControllerDidAppear:controller];
+}
+
+@implementation MFPlatformConversationABIDiagnosticProbe
+
++ (instancetype)sharedProbe {
+    static MFPlatformConversationABIDiagnosticProbe *probe;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        probe = [MFPlatformConversationABIDiagnosticProbe new];
+    });
+    return probe;
+}
+
+- (NSArray<NSString *> *)candidateClassNames {
+    if ([self.platformIdentifier isEqualToString:@"qq"]) {
+        return @[
+            @"QQRecentSession", @"QQRecentContactInfo",
+            @"AIOChatParameter.AIOChatContext",
+            @"AIOChatParameter.AIOChatFrom",
+            @"AIOBaseChatViewController", @"AIOC2CChatViewController",
+            @"C2CAIOChatViewController",
+            @"C2CAIOChat.C2CAIOChatViewController",
+            @"AIOChatVewController",
+            @"NTKernelAdapter.RecentContactService",
+            @"RecentContactService", @"KernelMsgService",
+            @"AIOChatServiceModule.AIOChatService",
+            @"QQRecentViewController", @"NTMsgListViewController"
+        ];
+    }
+    return @[
+        @"AWEIMMessageTabViewController",
+        @"AWEIMMessageTabRootViewController",
+        @"AWEIMChatListViewController",
+        @"AWEIMCommonChatListViewController",
+        @"AWEIMChatListComponentViewController",
+        @"AWEIMConversationViewController",
+        @"AWEIMConversationContext", @"AWEIMConversation",
+        @"AWEIMConversationInfoModel",
+        @"AWEIMChatListDataControllerManager",
+        @"AWEIMChatListControllerViewModel",
+        @"AWEIMMessageListEnterChatInterface",
+        @"AWEIMMessageTabUnreadCountService",
+        @"AWEIMAvatarCacheManager", @"AWEIMAvatarUtility"
+    ];
+}
+
+- (void)emitMethodsForLookupClass:(Class)lookupClass
+                     displayClass:(NSString *)displayClass
+                       classMethod:(BOOL)classMethod
+                            reason:(NSString *)reason {
+    if (lookupClass == Nil || displayClass.length == 0) {
+        return;
+    }
+    unsigned int methodCount = 0;
+    Method *methods = class_copyMethodList(lookupClass, &methodCount);
+    NSUInteger relevantCount = 0;
+    NSUInteger emittedCount = 0;
+    for (unsigned int index = 0; index < methodCount; index += 1) {
+        Method method = methods[index];
+        NSString *selectorName = NSStringFromSelector(
+            method_getName(method)
+        );
+        if (!MFPlatformProbeSelectorIsRelevant(selectorName)) {
+            continue;
+        }
+        relevantCount += 1;
+        if (emittedCount >= MFPlatformProbeMaximumMethodsPerClass) {
+            continue;
+        }
+        const char *types = method_getTypeEncoding(method);
+        NSDictionary<NSString *, id> *location =
+            MFPlatformProbeIMPLocation(method);
+        NSLog(@"[MeiFlow] conversation-abi event=method platform=%@ class=%@ classMethod=%d selector=%@ types=%@ arguments=%u image=%@ offsetKnown=%@ offset=%@ reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+              self.platformIdentifier,
+              displayClass,
+              classMethod,
+              selectorName ?: @"",
+              types == NULL ? @"" :
+                [NSString stringWithUTF8String:types],
+              method_getNumberOfArguments(method),
+              location[@"image"],
+              location[@"offsetKnown"],
+              location[@"offset"],
+              reason ?: @"");
+        emittedCount += 1;
+    }
+    free(methods);
+    NSLog(@"[MeiFlow] conversation-abi event=method-summary platform=%@ class=%@ classMethod=%d total=%u relevant=%lu emitted=%lu truncated=%d reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 contentCaptured=0",
+          self.platformIdentifier,
+          displayClass,
+          classMethod,
+          methodCount,
+          (unsigned long)relevantCount,
+          (unsigned long)emittedCount,
+          relevantCount > emittedCount,
+          reason ?: @"");
+}
+
+- (void)scanRuntimeClass:(Class)candidate reason:(NSString *)reason {
+    if (candidate == Nil) {
+        return;
+    }
+    NSString *className = NSStringFromClass(candidate) ?: @"";
+    if (className.length == 0 ||
+        [self.scannedRuntimeClasses containsObject:className]) {
+        return;
+    }
+    [self.scannedRuntimeClasses addObject:className];
+    NSLog(@"[MeiFlow] conversation-abi event=class platform=%@ class=%@ chain=%@ reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+          self.platformIdentifier,
+          className,
+          MFPlatformProbeClassChain(candidate),
+          reason ?: @"");
+    [self emitMethodsForLookupClass:candidate
+                       displayClass:className
+                         classMethod:NO
+                              reason:reason];
+    Class metaclass = object_getClass(candidate);
+    [self emitMethodsForLookupClass:metaclass
+                       displayClass:className
+                         classMethod:YES
+                              reason:reason];
+}
+
+- (void)emitCandidateClassesForReason:(NSString *)reason {
+    self.candidateScanSequence += 1;
+    for (NSString *className in self.candidateClassNames) {
+        Class candidate = NSClassFromString(className);
+        NSLog(@"[MeiFlow] conversation-abi event=candidate platform=%@ scan=%lu class=%@ available=%d reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+              self.platformIdentifier,
+              (unsigned long)self.candidateScanSequence,
+              className,
+              candidate != Nil,
+              reason ?: @"");
+        if (candidate != Nil) {
+            [self scanRuntimeClass:candidate reason:reason];
+        }
+    }
+}
+
+- (NSArray<NSDictionary<NSString *, id> *> *)visibleListSnapshotsInView:
+        (UIView *)rootView {
+    if (rootView == nil) {
+        return @[];
+    }
+    NSMutableArray<NSDictionary<NSString *, id> *> *results =
+        [NSMutableArray array];
+    NSMutableArray<NSDictionary<NSString *, id> *> *queue =
+        [NSMutableArray arrayWithObject:@{
+            @"view": rootView,
+            @"depth": @0
+        }];
+    NSHashTable<UIView *> *visited = [NSHashTable
+        hashTableWithOptions:NSHashTableObjectPointerPersonality];
+    for (NSUInteger index = 0;
+         index < queue.count && index < MFPlatformProbeMaximumViewNodes;
+         index += 1) {
+        UIView *view = queue[index][@"view"];
+        NSUInteger depth = [queue[index][@"depth"] unsignedIntegerValue];
+        if (![view isKindOfClass:UIView.class] ||
+            [visited containsObject:view]) {
+            continue;
+        }
+        [visited addObject:view];
+        NSArray<UIView *> *visibleCells = nil;
+        id dataSource = nil;
+        id delegate = nil;
+        if ([view isKindOfClass:UITableView.class]) {
+            UITableView *tableView = (UITableView *)view;
+            visibleCells = tableView.visibleCells;
+            dataSource = tableView.dataSource;
+            delegate = tableView.delegate;
+        } else if ([view isKindOfClass:UICollectionView.class]) {
+            UICollectionView *collectionView = (UICollectionView *)view;
+            visibleCells = collectionView.visibleCells;
+            dataSource = collectionView.dataSource;
+            delegate = collectionView.delegate;
+        }
+        if (visibleCells != nil && results.count < 8) {
+            NSMutableOrderedSet<NSString *> *cellClasses =
+                [NSMutableOrderedSet orderedSet];
+            for (UIView *cell in visibleCells) {
+                NSString *cellClass = NSStringFromClass(cell.class) ?: @"";
+                if (cellClass.length > 0) {
+                    [cellClasses addObject:cellClass];
+                    if (MFPlatformProbeRuntimeClassIsRelevant(
+                            self.platformIdentifier, cellClass)) {
+                        [self scanRuntimeClass:cell.class
+                                       reason:@"visible-cell"];
+                    }
+                }
+            }
+            NSString *dataSourceClass = dataSource == nil ? @"" :
+                NSStringFromClass([dataSource class]);
+            NSString *delegateClass = delegate == nil ? @"" :
+                NSStringFromClass([delegate class]);
+            [results addObject:@{
+                @"viewClass": NSStringFromClass(view.class) ?: @"",
+                @"visibleCellCount": @(visibleCells.count),
+                @"visibleCellClasses": cellClasses.array ?: @[],
+                @"dataSourceClass": dataSourceClass ?: @"",
+                @"delegateClass": delegateClass ?: @""
+            }];
+            if (MFPlatformProbeRuntimeClassIsRelevant(
+                    self.platformIdentifier, dataSourceClass)) {
+                [self scanRuntimeClass:[dataSource class]
+                               reason:@"visible-list-data-source"];
+            }
+            if (delegate != dataSource &&
+                MFPlatformProbeRuntimeClassIsRelevant(
+                    self.platformIdentifier, delegateClass)) {
+                [self scanRuntimeClass:[delegate class]
+                               reason:@"visible-list-delegate"];
+            }
+        }
+        if (depth >= MFPlatformProbeMaximumViewDepth) {
+            continue;
+        }
+        for (UIView *subview in view.subviews) {
+            if (queue.count >= MFPlatformProbeMaximumViewNodes) {
+                break;
+            }
+            [queue addObject:@{
+                @"view": subview,
+                @"depth": @(depth + 1)
+            }];
+        }
+    }
+    return [results copy];
+}
+
+- (void)emitSettledPageForController:(UIViewController *)controller
+                            sequence:(NSUInteger)sequence {
+    if (!NSThread.isMainThread || controller == nil ||
+        controller.viewIfLoaded.window == nil) {
+        return;
+    }
+    NSString *className = NSStringFromClass(controller.class) ?: @"";
+    UINavigationController *navigation = controller.navigationController;
+    NSMutableArray<NSString *> *stack = [NSMutableArray array];
+    for (UIViewController *entry in navigation.viewControllers ?: @[]) {
+        if (stack.count >= MFPlatformProbeMaximumNavigationDepth) {
+            break;
+        }
+        [stack addObject:NSStringFromClass(entry.class) ?: @""];
+    }
+    NSArray *lists = [self visibleListSnapshotsInView:
+        controller.viewIfLoaded];
+    NSLog(@"[MeiFlow] conversation-abi event=page platform=%@ sequence=%lu controller=%@ chain=%@ navigation=%@ stack=%@ stackCount=%lu tab=%@ windowAttached=1 sceneClass=%@ lists=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+          self.platformIdentifier,
+          (unsigned long)sequence,
+          className,
+          MFPlatformProbeClassChain(controller.class),
+          navigation == nil ? @"" : NSStringFromClass(navigation.class),
+          stack,
+          (unsigned long)navigation.viewControllers.count,
+          controller.tabBarController == nil ? @"" :
+            NSStringFromClass(controller.tabBarController.class),
+          controller.viewIfLoaded.window.windowScene == nil ? @"" :
+            NSStringFromClass(
+                controller.viewIfLoaded.window.windowScene.class),
+          lists);
+    if (MFPlatformProbeRuntimeClassIsRelevant(
+            self.platformIdentifier, className)) {
+        [self scanRuntimeClass:controller.class
+                       reason:@"visible-controller"];
+    }
+}
+
+- (void)observeViewControllerDidAppear:(UIViewController *)controller {
+    if (!self.started || controller == nil || !NSThread.isMainThread ||
+        self.pageSequence >= MFPlatformProbeMaximumObservedPages) {
+        return;
+    }
+    self.pageSequence += 1;
+    NSUInteger sequence = self.pageSequence;
+    __weak typeof(self) weakSelf = self;
+    __weak UIViewController *weakController = controller;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                 (int64_t)(0.12 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        [weakSelf emitSettledPageForController:weakController
+                                      sequence:sequence];
+    });
+}
+
+- (void)start {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self start];
+        });
+        return;
+    }
+    if (self.started) {
+        return;
+    }
+    NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier ?: @"";
+    NSString *processName = NSProcessInfo.processInfo.processName ?: @"";
+    NSDictionary *info = NSBundle.mainBundle.infoDictionary ?: @{};
+    NSString *version = [info[@"CFBundleShortVersionString"]
+        isKindOfClass:NSString.class] ?
+        info[@"CFBundleShortVersionString"] : @"";
+    NSString *build = [info[@"CFBundleVersion"]
+        isKindOfClass:NSString.class] ? info[@"CFBundleVersion"] : @"";
+    BOOL exactQQ = [bundleIdentifier isEqualToString:MFPlatformProbeQQBundle] &&
+        [processName isEqualToString:MFPlatformProbeQQProcess] &&
+        [version isEqualToString:MFPlatformProbeQQVersion] &&
+        [build isEqualToString:MFPlatformProbeQQBuild];
+    BOOL exactDouyin = [bundleIdentifier
+            isEqualToString:MFPlatformProbeDouyinBundle] &&
+        [processName isEqualToString:MFPlatformProbeDouyinProcess] &&
+        [version isEqualToString:MFPlatformProbeDouyinVersion] &&
+        [build isEqualToString:MFPlatformProbeDouyinBuild];
+    if (!exactQQ && !exactDouyin) {
+        NSLog(@"[MeiFlow] conversation-abi event=host-rejected bundle=%@ process=%@ version=%@ build=%@ exactQQ=0 exactDouyin=0 failClosed=1 metadataOnly=1 privateInvocation=0 identityRead=0 contentCaptured=0",
+              bundleIdentifier, processName, version, build);
+        return;
+    }
+    self.platformIdentifier = exactQQ ? @"qq" : @"douyin";
+    self.scannedRuntimeClasses = [NSMutableSet set];
+    Method viewDidAppearMethod = class_getInstanceMethod(
+        UIViewController.class, @selector(viewDidAppear:)
+    );
+    if (!MFPlatformProbeViewDidAppearContract(viewDidAppearMethod)) {
+        NSLog(@"[MeiFlow] conversation-abi event=hook-rejected platform=%@ selector=viewDidAppear: failClosed=1 metadataOnly=1 privateInvocation=0 identityRead=0 contentCaptured=0",
+              self.platformIdentifier);
+        return;
+    }
+    MFPlatformProbeOriginalViewDidAppear = method_setImplementation(
+        viewDidAppearMethod,
+        (IMP)(void *)MFPlatformProbeViewDidAppearHook
+    );
+    if (MFPlatformProbeOriginalViewDidAppear == NULL) {
+        NSLog(@"[MeiFlow] conversation-abi event=hook-rejected platform=%@ selector=viewDidAppear: reason=no-original failClosed=1 metadataOnly=1 privateInvocation=0 identityRead=0 contentCaptured=0",
+              self.platformIdentifier);
+        return;
+    }
+    self.started = YES;
+    NSLog(@"[MeiFlow] conversation-abi event=started platform=%@ bundle=%@ process=%@ version=%@ build=%@ observerOnly=1 metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 contentCaptured=0 navigationMutated=0",
+          self.platformIdentifier,
+          bundleIdentifier,
+          processName,
+          version,
+          build);
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                 (int64_t)(0.6 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        [weakSelf emitCandidateClassesForReason:@"startup-600ms"];
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                 (int64_t)(4.0 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        [weakSelf emitCandidateClassesForReason:@"startup-4000ms"];
+    });
+}
+
+@end

@@ -45,7 +45,8 @@ static NSString *MFWeChatNotificationSafeDictionaryKey(
             @"session", @"sessionID", @"sessionId", @"conversation",
             @"conversationID", @"conversationId", @"chat", @"chatID",
             @"chatId", @"identifier", @"recordID", @"publisherBulletinID",
-            @"categoryID"
+            @"categoryID", @"categoryIdentifier", @"threadIdentifier",
+            @"threadID", @"targetContentIdentifier"
         ]];
     });
     if ([key isKindOfClass:NSString.class] &&
@@ -100,7 +101,7 @@ static void MFWeChatNotificationAppendSchema(
 
 NSDictionary<NSString *, id> *MFWeChatNotificationIdentityDiagnostic(
     id rootObject,
-    MFWeChatNotificationIdentityMatcher matcher
+    MFWeChatNotificationIdentityMatcher _Nullable matcher
 ) {
     if (rootObject == nil) {
         return @{
@@ -120,7 +121,9 @@ NSDictionary<NSString *, id> *MFWeChatNotificationIdentityDiagnostic(
     ];
     NSArray<NSString *> *valueSelectors = @[
         @"publisherBulletinID", @"recordID", @"bulletinID", @"categoryID",
-        @"identifier", @"launchURL", @"launchBundleID"
+        @"categoryIdentifier", @"threadIdentifier", @"threadID",
+        @"targetContentIdentifier", @"identifier", @"launchURL",
+        @"launchBundleID"
     ];
     NSMutableArray<NSDictionary<NSString *, id> *> *queue =
         [NSMutableArray arrayWithObject:@{

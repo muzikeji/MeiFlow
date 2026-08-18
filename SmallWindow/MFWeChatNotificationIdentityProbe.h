@@ -12,7 +12,7 @@ typedef NSString * _Nullable (^MFWeChatNotificationIdentityMatcher)(
 FOUNDATION_EXPORT NSDictionary<NSString *, id> *
 MFWeChatNotificationIdentityDiagnostic(
     id rootObject,
-    MFWeChatNotificationIdentityMatcher matcher
+    MFWeChatNotificationIdentityMatcher _Nullable matcher
 );
 
 NS_ASSUME_NONNULL_END

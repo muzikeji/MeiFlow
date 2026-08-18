@@ -12,6 +12,44 @@
 #import "../QuickReply/MFQuickReplyTransport.h"
 
 static NSString *const MFNotificationWeChatBundleIdentifier = @"com.tencent.xin";
+static NSString *const MFNotificationQQBundleIdentifier = @"com.tencent.mqq";
+static NSString *const MFNotificationDouyinBundleIdentifier =
+    @"com.ss.iphone.ugc.Aweme";
+
+static NSString *MFNotificationDiagnosticPlatformForBundleIdentifier(
+    NSString *bundleIdentifier
+) {
+    if ([bundleIdentifier isEqualToString:MFNotificationQQBundleIdentifier]) {
+        return @"qq";
+    }
+    if ([bundleIdentifier isEqualToString:
+            MFNotificationDouyinBundleIdentifier]) {
+        return @"douyin";
+    }
+    return nil;
+}
+
+static void MFNotificationLogPlatformSchema(
+    id rootObject,
+    NSString *bundleIdentifier,
+    NSString *source
+) {
+    NSString *platform =
+        MFNotificationDiagnosticPlatformForBundleIdentifier(bundleIdentifier);
+    if (rootObject == nil || platform.length == 0) {
+        return;
+    }
+    NSDictionary<NSString *, id> *diagnostic =
+        MFWeChatNotificationIdentityDiagnostic(rootObject, nil);
+    NSLog(@"[MeiFlow] conversation-notification-abi event=schema platform=%@ source=%@ visitedNodes=%@ stringCandidates=%@ urlComponentCandidates=%@ matchedPaths=%@ schema=%@ metadataOnly=1 appPrivateInvocation=0 identityLogged=0 nicknameLogged=0 bodyLogged=0 contentCaptured=0 systemActionExecuted=0 storeMutated=0",
+          platform,
+          source ?: @"",
+          diagnostic[@"visitedNodeCount"],
+          diagnostic[@"stringCandidateCount"],
+          diagnostic[@"URLComponentCandidateCount"],
+          diagnostic[@"matchedPaths"],
+          diagnostic[@"schema"]);
+}
 
 static id MFNotificationObjectByCallingSelector(id object,
                                                 NSString *selectorName) {
@@ -97,8 +135,14 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
 
 - (void)observePublishedBulletin:(id)bulletin
                sectionIdentifier:(NSString *)sectionIdentifier {
-    if (bulletin == nil || ![sectionIdentifier isEqualToString:
+    if (bulletin == nil) {
+        return;
+    }
+    if (![sectionIdentifier isEqualToString:
             MFNotificationWeChatBundleIdentifier]) {
+        MFNotificationLogPlatformSchema(
+            bulletin, sectionIdentifier, @"bulletin"
+        );
         return;
     }
     MFQuickReplySpringBoardStore *store =
@@ -145,6 +189,9 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
     if (sectionIdentifier.length == 0) {
         return NO;
     }
+    MFNotificationLogPlatformSchema(
+        requestPresenter, sectionIdentifier, @"banner"
+    );
     if ([self.lastAdmittedBundleIdentifier isEqualToString:sectionIdentifier] &&
         self.lastAdmissionDate != nil &&
         -[self.lastAdmissionDate timeIntervalSinceNow] < 1.0) {
