@@ -493,6 +493,13 @@
 - **规则**：constructor/start只能创建本地对象、监听通知，不能主动解析或创建SB主显示SceneManager。显示identity、system gesture manager等只能在真实业务state/host到达后的main-queue reconcile中延迟获取；源码测试必须检查调用位置而不只检查selector存在。
 - **状态**：71将recognizer初始化为disabled，注册唯一移到Carrier reconcile，并加入反向源码守卫；待重载验证Safe Mode消失。
 
+### 5.33 Presenter 后台枚举不能替代系统 Scene 后台提交，也不能为提速删除首帧门禁
+
+- **直接证据**：71真机中shell从关闭手势到detach只有`19–63ms`，但五个轮次的Router都因exact owner没有自行变成`workspaceFullReleased`而等待`5.21–5.37s`；新App intent在中途已经captured。相反，已真实后台的retained Scene二次打开只需约`335–388ms`。同一轮双窗测试还在旧关闭结束后约100ms内回放了7次重复`focused-existing`，证明慢路径由被动owner等待与请求积压共同放大。
+- **坑**：把wrapper `MFHostedSceneSessionPhaseBackgrounded`当作FBScene系统状态；或者为了消除5秒等待直接提前释放Router、缩短timeout乃至删除启动首帧/Surface门禁。前者仍会让音频和process visibility停在前台，后者会重新引入黑屏、错误全屏、双owner或不可交互空壳。
+- **规则**：关闭必须主动提交exact系统Scene settings transaction，并在completion后只做一次身份与生命周期核对；不得用递归poll推动本来没有发生的状态变化。关闭期间用户激活意图采用latest-wins，不能把每次重复触摸都作为独立业务事务。首帧live binding、全屏handoff和Workspace owner检查属于不同安全边界，除非取得等价系统事件证据，否则不得随关闭poll一起删除。
+- **状态**：72在Provider内ABI-gated写入并回读`foreground=NO/backgrounded=YES`，删除keepalive recurring poll和8项用户backlog；静态、全量离线测试与arm64e验包通过，尚未上传/安装/真机验证。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物
