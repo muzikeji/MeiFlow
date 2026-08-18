@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
-更新日期：2026-08-17
-当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`；44 已由用户确认独立键盘可下沉显示，50 已由用户确认通知下拉直接进入对应微信会话。61 的 Parked close/reopen 已通过三轮同机日志。62 已由用户确认 Lightweight 锁屏解锁无黑帧，日志两轮闭合 last-frame freeze、raw-unlock 即时 same-Scene rebind 和 live thaw；但同一版本的双小窗截图证明 Mounted Mini 未被该单 witness 覆盖，故 B-007 只完成 Interactive 子项。63 正在把锁屏恢复扩展到 Interactive + Mounted（Mini/侧边小窗），并收敛键盘、触控视觉、Mini 拖动和设置层级。runtime `0.8.8` / build `808` / schema `68`
+更新日期：2026-08-18
+当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-005/B-006 与微信 Dock 唯一身份/排序/固定合同=`0.8.8-36`；44 已由用户确认独立键盘可下沉显示，50 已由用户确认通知下拉直接进入对应微信会话，58 已由用户确认微信事件驱动未读。71 已消除 Safe Mode 且键盘顶边中央/左右拖动通过，键盘阶段冻结；72/73 收敛关闭事务和稳定态开销。当前唯一待安装候选为 QQ/抖音 metadata-only 诊断包 `0.8.8-74`，不包含 QQ/抖音 Dock 或精确会话生产实现。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -229,6 +229,20 @@
 - **冻结代码与验证**：提交=`98d6b678553da07427585f274ca887ea9fd0bbe4`，tag=`meiflow-0.8.8-73-code`。新增`MFPerformanceSourceTests`并加入全量入口；冻结提交上的`./tests/run.sh`、foreground纯函数测试、`git diff --check`和RootHide arm64e final编译全部通过。72 exact系统Scene后台、latest-wins打开、键盘、QuickReply、锁屏、三态手势、首帧与全屏owner门禁均未改。
 - **`0.8.8-73` 候选身份**：`packages/com.xcode.meiflow_0.8.8-73_iphoneos-arm64e.deb`，`597752` bytes，构建时间`2026-08-18 13:48:38 +0800`，SHA-256=`509bfa7a57663f7b5a93e2a0175330f7c4bba536ecea4db226d409b5d1522bca`。主/Prefs UUID=`2FF54DB7-F7DA-3F88-89E1-4C1DC35E5E78`、`A32D706B-1DD4-36C9-8A2C-6374EBF77E7D`；均为`arm64e / minos 17.1 / SDK 26.2`。control为Version=`0.8.8-73`、Architecture=`iphoneos-arm64e`、Installed-Size=`1912`、firmware`>=17.1.1 && <17.1.2`。只读展开目录`/private/tmp/meiflow-73-verify.SAzmuC`确认adhoc签名、`surfaceTimelineStopsAtOpenCommit/rootActiveSessionIndexPersistScheduled`和72关闭合同存在，旧keepalive poll不存在。按用户当前流程未上传、安装或重载。
 - **73 真机验收**：在72关闭/二次启动矩阵基础上，稳定小窗停留30秒时`bridge event=foreground-state`应只在bundle/activity/方向/尺寸变化时出现，而非每秒出现；一次hot open的production report应以最后一个`openTransactionState=committed`样本结束，样本数明显小于120；连续角色切换时ReportStore generation增长应明显低于71，同一稳定/终态仍能立即从设置页报告读取。性能下降只能以新日志/报告判断，不从静态结果外推。
+
+### D0.AB `0.8.8-74` QQ/抖音会话 ABI 与通知结构诊断
+
+- **状态**：第一阶段 metadata-only 诊断源码已冻结，完整离线测试、RootHide arm64e final 构建和独立验包通过；候选尚未上传、安装、重载或执行真机会话矩阵。74 不是 QQ/抖音头像 Dock 或通知精确会话功能包，不能把安装成功写成功能完成。
+- **目标设备与 App 精确基线**：iPhone16,1 / iOS 17.1.1（21B91）；QQ=`com.tencent.mqq / QQ / 9.3.35 / 9.3.35.609`，抖音=`com.ss.iphone.ugc.Aweme / Aweme / 39.9.0 / 399017`。App 内探针同时核对 bundle、process、short version 和 build，任一不符即 `host-rejected/failClosed=1`，不猜测相邻版本 ABI。
+- **74 前真机基线**：`2026-08-18 14:03:42–14:08:52` 原始 syslog 位于 `/private/tmp/meiflow-qq-aweme-baseline.6kSFVW/idevicesyslog-raw.txt`，`378998227` bytes、SHA-256=`05941d2a48969ea82fe6a723725e9454d115b3aa47882e5222ad9fb8a2884846`；脱敏聚焦文件 `/private/tmp/meiflow-qq-aweme-baseline.6kSFVW/focused/qq-aweme-baseline-key.txt` 为 `13217` bytes、SHA-256=`81f2e6206dbd32b84e596eb951e10fe5d5cd50c60a218802ae9a1a3b173c2068`。原始文件只保留本机用于下一轮 ABI 对时，不上传、不写入会话值。
+- **已确认入口事实**：QQ 通知于 `14:06:03.023` 打开正确 QQ Lightweight，但 `exactConversationRequested=0/exactConversationRouted=0`；抖音通知于 `14:08:13.015` 同样打开正确抖音 Lightweight，但两项仍为 0。QQ 通知 category=`reply`，抖音 DND type=`Direct-Message`、category=`check_detail`；同一会话的系统 thread identifier 稳定，但当前聚焦日志已脱敏，不能据此直接实现 App 内会话激活。
+- **当前源码架构断点**：生产只在微信启动 `MFWeChatQuickReplyProbe`；`MFQuickReplyTransport` 是单 generation/nonce/snapshot/pending activation 状态；`MFQuickReplySpringBoardStore` 是单 `sessions-v2.plist` 且记录键仍为 `internalUsername`；`MFSmallWindowSessionContext` 只给微信挂 Dock；固定/黑名单偏好键未按平台命名；通知 exact activation 与 `MFSmallWindowService` 路径仍硬编码微信。因此下一步必须平台化描述符/transport/store/Dock/偏好与 activation connector，不能把 QQ/抖音强塞进微信单例状态。
+- **第一阶段 App 诊断边界**：`MFPlatformConversationABIDiagnosticProbe` 只替换公共 `UIViewController viewDidAppear:` 的基类实现并先调用原实现；随后有界记录 controller class chain、navigation stack、tab/window/scene class，以及最多 `128` 个 view node/深度 `6` 内可见 `UITableView/UICollectionView`、dataSource/delegate/cell class。候选类和实际可见相关类只枚举 selector、type encoding、argument count、实现 image/offset；每类最多 `80` 个相关方法、最多 `160` 次 page observation。不得调用 App 私有 selector，不读取 identity/nickname/avatar/message，不改 navigation、Dock、store 或 transport。
+- **第一阶段通知诊断边界**：SpringBoard 对 QQ/抖音 bulletin 与 banner 复用既有有界对象图遍历器，但 matcher 固定为 nil；只记录路径、类型、字符串长度、URL 组成计数，并补充 `threadIdentifier/targetContentIdentifier/categoryIdentifier` 的结构存在性。不得记录字段值、昵称、正文，不产生 opaque handle，不写 store，不执行系统 notification action，也不把结构存在写成精确会话已路由。
+- **静态候选范围**：QQ 首轮关注 `AIOBaseChatViewController/AIOC2CChatViewController/C2CAIOChatViewController`、`QQRecentSession/QQRecentContactInfo`、`NTKernelAdapter.RecentContactService/KernelMsgService` 与头像候选；抖音关注 `AWEIMMessageTab*`、`AWEIMChatList*`、`AWEIMConversation*`、`AWEIMMessageListEnterChat*`、`AWEIMAvatar*` 与 unread service。它们来自目标二进制静态元数据，只是待真机确认的候选名，不是可调用合同。
+- **冻结代码与验证**：提交=`16f0a8c97d47909f965ce618c75cab03431371e5`，tag=`meiflow-0.8.8-74-code`。新增 `MFPlatformConversationABIDiagnosticSourceTests` 并纳入 `tests/run.sh`；完整测试、`git diff --check`、arm64e final 编译通过。源码守卫反向禁止 App 探针中的 `objc_msgSend/performSelector/KVC/ivar`、QuickReply transport/store/Dock、导航动作和内容字段读取；微信、键盘、小窗关闭与 73 性能路径不改。
+- **`0.8.8-74` 候选身份**：`packages/com.xcode.meiflow_0.8.8-74_iphoneos-arm64e.deb`，`603414` bytes，构建时间=`2026-08-18 14:34:05 +0800`，SHA-256=`1e301816b16fb81dcc15951e85b4b09439c6632fffb7d7747155181697a94212`。主/Prefs UUID=`A66D3D8F-9D0A-31E0-A9A8-7238F9678193`、`DD5FEDC7-75CD-376E-87FF-2020CDE8733F`；均为 `arm64e / minos 17.1 / SDK 26.2`。control 为 Package=`com.xcode.meiflow`、Version=`0.8.8-74`、Architecture=`iphoneos-arm64e`、Installed-Size=`1944`、firmware `>=17.1.1 && <17.1.2`。展开目录 `/private/tmp/meiflow-08874-inspect.3ww59R` 已确认两个精确 App build、`conversation-abi` 与 `conversation-notification-abi` 独有字符串。
+- **74 最小真机矩阵**：QQ 与抖音分别执行：A）全屏从会话列表进入 A、返回列表、进入 B；B）Lightweight 重复同一序列；C）保持 App 进程存活，从两条不同会话通知各下滑一次；D）至少一条同会话重复通知用于比对 thread 结构稳定性。每个动作记录时间，不发送测试文本给探针、不导出通知正文。成功标准只是得到可对时的页面/list class 与方法 ABI、bulletin/banner schema；若仍不足，下一包才允许增加一个经过 74 证据锁定的只读 getter，不能在 74 上直接实现生产激活。
 
 ### D0.N 通知下拉小窗与屏幕级键盘
 
@@ -620,7 +634,7 @@ ssh meiflow-iphone \
 ### D4. 版本与包序号治理
 
 - **状态**：规则已确定，发布前执行。
-- **规则**：已验证功能基线为 B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`、B-005/B-006 与 Dock 合同=`0.8.8-36`；44 已由用户确认独立键盘可下沉，设备当前为已重载并完成日志取证的 47，48 仅完成本地构建。42 已被 watchdog 否定，39 的通用通知下拉已通过，43 安全回退未安装。没有功能/版本讨论结论前，不擅自改产品版本、build 或 report schema；安装、上传或取证完成不自动升级无关功能基线。
+- **规则**：已验证功能基线为 B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 existing-Scene恢复链=`0.8.8-33`/Lightweight无黑帧=`0.8.8-62`、B-005/B-006 与微信 Dock 合同=`0.8.8-36`、微信通知精确会话=`0.8.8-50`、事件驱动未读=`0.8.8-58`。设备当前已运行73基线；74只完成本地诊断构建。71键盘由用户确认后冻结，72/73分别收敛系统Scene关闭和稳定态开销；安装、上传或取证完成不自动升级无关功能基线，也不得把74诊断写成QQ/抖音功能支持。
 - **核对**：发布前从 `control`、Theos 产物 control metadata、`MFVersion.h` 和实际 `.deb` 文件名四处读取，不凭文件名猜版本；记录 SHA-256。
 - **清理**：`packages/` 只保留当前明确候选包，旧包移出前先确认无后续比对用途并在记录中留下文件名/哈希。
 

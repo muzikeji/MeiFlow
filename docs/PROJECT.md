@@ -203,17 +203,18 @@ PreferenceLoader 入口为 `layout/Library/PreferenceLoader/Preferences/MeiFlowP
 - B-004 在 `12:02:00–12:03:30` 通过旧区域的第一阶段目标设备验收：顶部拖动、左下角缩放和右下角缩放均有用户成功反馈。45 的新区域经截图证明底角锚点偏下；46 虽改为 App 内容底边，但上方蓝区因透明窗口穿透、下方蓝区与 App pan 竞争而偶发拖动失败。47 把 App/键盘顶部统一改为上、下各 `20pt` 的独占交互面，必须重新真机验收。
 - `0.8.8-47` 已在 2026-08-17 完成键盘生命周期日志取证：37pt 临时 frame 抢先挂载，278pt 正式 frame 未触发 rebase；截屏服务收回 `_UIKeyboardLayerHostView` 后 carrier 只恢复、不重新挂载。本轮未出现 SpringBoard watchdog。48 已在源码与离线测试中覆盖这两个断点，尚未形成目标设备结果。
 - `0.8.8-68` 在 2026-08-18 证明固定原生键盘crop与抖音外置视觉已进入正确路径，但中央重叠区从未产生`shell-overlap-proxy`；抖音小窗视觉关闭后App Scene仍保持foreground heartbeat并继续播放声音，随后微信被错误retained/owner分类并以全屏结束。69增加background gate后，用户仍观察到Lightweight关闭后声音持续数秒且中央顶边不动；代码核对确认旧五秒Parked才是关闭未开始的直接原因，本地shell sibling也不具备跨Scene事件owner。70已完成对应源码、全量离线测试与验包，尚无目标设备结果。
+- `0.8.8-73` 设备基线在 `2026-08-18 14:03:42–14:08:52` 确认 QQ `9.3.35.609` 与抖音 `399017` 的通知下滑都能进入正确 App Lightweight，但两者均为 `exactConversationRequested=0/exactConversationRouted=0`。这证明通用通知→App 小窗入口已覆盖两个 bundle，不证明会话身份提取、头像 Dock 或 App 内精确激活；这些能力仍未进入生产链。
 
 ### 当前仍未由目标设备完整覆盖的边界
 
 - iOS 17.1.1 之外的系统版本属于正式不支持范围并由运行门拒绝；微信 8.0.75.33 之外的应用版本仍由 QuickReply exact-build 门拒绝；
 - 固定会话与完整 Dock 在整机重启后的长期持久性；当前已验证的是杀微信后的新 generation；
-- 44 独立键盘下沉已由用户确认；63 的正式 frame rebase、system-reclaimed-host 首轮即时重获、长期反复收起/恢复、Switcher 与无 watchdog 仍需回归；
-- 主小窗/键盘 viewport 的透明顶边移动与 L 形双底角命中、键盘四边 18pt 圆角、默认键盘框与白条 `10pt` 间距；
-- 69 的中央重叠 keyboard top hit-test，以及三态关闭后的 underlay/background-confirmed/drain 时序、无残留音频和无误回全屏；
-- Mini/侧边小窗（源码 `EdgeHidden`）的 63 锁屏双角色恢复、Mini 二维吸边和 Workspace handoff 完整状态矩阵；
+- 71 的系统显示级键盘顶边中央/左右拖动已经用户确认并冻结；长期反复收起/恢复、Switcher 和跨后续候选无 watchdog 仍作为联合回归，不再作为当前开发项；
+- 主小窗透明顶边与 L 形双底角、全局几何、键盘圆角/间距已由用户阶段性确认无问题，但尚未在同一最终候选上形成完整自动化真机矩阵；
+- 72 的三态系统 Scene 后台提交/即时二次启动，以及 73 的 CPU、报告 generation、timeline 样本数下降，仍需用当前设备量化，不能只由离线测试外推；
+- Lightweight、Mini、侧边小窗（源码 `EdgeHidden`）在锁屏、双角色交换和 Workspace handoff 下的同包联合回归；
 - Barrage 在前台瞬时切换和突发通知下是否漏取事件；
-- QQ、抖音头像 Dock 尚未实现，不能从微信链路外推。
+- QQ、抖音头像 Dock 与通知精确会话尚未实现；`0.8.8-74` 仅为 exact-build、metadata-only 诊断候选，未安装/未真机，不得从微信链路或静态类名外推生产能力。
 
 B-003 已在 `0.8.8-36` 的 `18:23:40–18:24:10` 完成隔离取证：普通 Home→Aweme application transition 中 retained `SBMainSwitcherWindow` 虽成为 key，semantic authority 明确 `active=0`；旧 key-only 门仍把已 reveal 的 shell/fan 同时隐藏。它不是已证实的跨 Scene compositor 失败。`0.8.8-37` 已按“统一 above-Dock 层级带 + semantic+key 双证据门”完成源码改动但尚未真机验收。B-007 的 same-Scene owner-resume 与 62 Lightweight 无黑帧恢复已经通过；Mini/侧边双角色覆盖仍在 63 待验收。B-005/B-006 与 36 的 Dock 产品合同均已通过。B-004 的蓝/橙调试触控可视化已在 63 源码移除，命中几何保持；该视觉清理与 Mini 新拖动仍不得在真机前写成已验证。
 

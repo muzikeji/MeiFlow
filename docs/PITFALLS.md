@@ -507,6 +507,13 @@
 - **规则**：heartbeat transport与时间戳继续更新，只把时间戳变化从UI语义变化中分离；非终态root index在主线程生成前合并，explicit stable/terminal必须能取消旧块并立即持久化；timeline以真实OpenTransaction committed为停止事件，未提交路径保留原6秒上限和采样频率。
 - **状态**：73实现三项行为保持型收窄并新增源码/纯函数守卫；本地全量测试与验包通过，实际SpringBoard CPU、写入generation和timeline样本数待真机对照。
 
+### 5.35 通知打开正确 App 不等于取得精确会话，静态类名不等于可调用 ABI
+
+- **直接证据**：`0.8.8-73` 的 `14:06:03.023` QQ 与 `14:08:13.015` 抖音通知下滑均进入正确 Lightweight，但日志都明确 `exactConversationRequested=0/exactConversationRouted=0`。系统通知可观察到稳定 thread/category 结构；目标 App 二进制也能静态找到 AIO/AWEIM 列表、聊天、头像、未读相关类和 selector 名，但尚无运行时 receiver、type encoding、调用时机、返回对象或导航完成证据。
+- **坑**：把 bundle 级小窗打开写成“通知精确会话已支持”；或者看到 `jump/open/enterConversation` 等 selector 字符串后直接 `objc_msgSend`、复用微信单例 transport/store、将系统 thread identifier 当作 App 内业务身份。这会把三个独立问题——通知身份、App 当前代会话模型、导航 connector——混成一次未经验证的私有调用。
+- **规则**：先按精确 App version/build fail-closed，第一包只观察公共 UIKit 页面/列表类和 Objective-C 方法元数据，以及 value-free 通知 schema；拿到稳定 receiver/ABI 后，第二包最多增加一个只读 getter。只有身份、头像、未读、当前代 native anchor、导航完成和 ACK 均有独立证据后，才平台化 transport/store/Dock 并实现 connector。每个平台必须命名隔离 generation、nonce、持久文件和偏好键，不能共用微信单全局状态。
+- **状态**：74 已冻结并本地验包，未上传/安装/重载；当前只能称为诊断候选，QQ/抖音生产能力仍未实现。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物
