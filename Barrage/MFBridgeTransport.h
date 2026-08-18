@@ -91,6 +91,13 @@ MFBridgeAcceptedKeyboardFrameCandidate(
 + (nullable NSDictionary<NSString *, id> *)
     latestKeyboardExternalizationStateDictionary;
 
+/// Diagnostic-only, process-ephemeral HMAC scope shared by SpringBoard and
+/// exact QQ/Douyin builds. The key never enters logs or persistent storage.
++ (BOOL)prepareConversationDiagnosticFingerprintForBundleIdentifier:
+    (NSString *)bundleIdentifier;
++ (nullable NSString *)conversationDiagnosticFingerprintForCandidate:
+    (NSString *)candidate;
+
 @end
 
 NS_ASSUME_NONNULL_END

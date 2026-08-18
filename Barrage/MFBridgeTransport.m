@@ -1,7 +1,10 @@
 #import "MFBridgeTransport.h"
 
+#import <CommonCrypto/CommonDigest.h>
+#import <CommonCrypto/CommonHMAC.h>
 #import <dlfcn.h>
 #include <math.h>
+#include <stdlib.h>
 
 static CFStringRef const MFBridgePortName = CFSTR("com.xcode.meiflow.ipc");
 static CFStringRef const MFBridgeEventNotificationName =
@@ -12,6 +15,7 @@ static const CFIndex MFBridgeFetchEventsMessageID = 1;
 static const CFIndex MFBridgePublishForegroundStateMessageID = 2;
 static const CFIndex MFBridgeFetchKeyboardStateMessageID = 3;
 static const CFIndex MFBridgePublishKeyboardFrameMessageID = 4;
+static const CFIndex MFBridgeFetchConversationDiagnosticKeyMessageID = 5;
 static const CFIndex MFBridgeMaximumForegroundStatePayloadBytes = 4096;
 static const NSTimeInterval MFBridgePayloadLifetime = 3.0;
 static const NSUInteger MFBridgeMaximumBufferedEvents = 40;
@@ -41,6 +45,9 @@ static NSDictionary<NSString *, id> *MFBridgeClientLatestKeyboardState;
 static dispatch_queue_t MFBridgeKeyboardClientFetchQueue;
 static NSString *MFBridgeKeyboardClientBundleIdentifier;
 static BOOL MFBridgeKeyboardClientStarted;
+static NSData *MFBridgeConversationDiagnosticFingerprintKey;
+static NSString *MFBridgeConversationDiagnosticServerIdentifier;
+static NSString *MFBridgeConversationDiagnosticClientPlatform;
 
 NSNotificationName const MFBridgeForegroundStateDidChangeNotification =
     @"com.xcode.meiflow.foreground-state.changed";
@@ -58,6 +65,27 @@ static const NSTimeInterval MFBridgeForegroundMaximumCaptureAge = 2.0;
 static const NSTimeInterval MFBridgeForegroundMaximumFutureSkew = 0.5;
 static const double MFBridgeForegroundMaximumDimension = 10000.0;
 static const NSTimeInterval MFBridgeKeyboardMaximumFutureSkew = 0.5;
+
+static NSString *MFBridgeConversationDiagnosticPlatform(
+    NSString *bundleIdentifier,
+    NSString *processName,
+    NSString *version,
+    NSString *build
+) {
+    if ([bundleIdentifier isEqualToString:@"com.tencent.mqq"] &&
+        [processName isEqualToString:@"QQ"] &&
+        [version isEqualToString:@"9.3.35"] &&
+        [build isEqualToString:@"9.3.35.609"]) {
+        return @"qq";
+    }
+    if ([bundleIdentifier isEqualToString:@"com.ss.iphone.ugc.Aweme"] &&
+        [processName isEqualToString:@"Aweme"] &&
+        [version isEqualToString:@"39.9.0"] &&
+        [build isEqualToString:@"399017"]) {
+        return @"douyin";
+    }
+    return nil;
+}
 
 typedef int (*MFLibSandyApplyProfileFunction)(const char *profileName);
 
@@ -443,6 +471,49 @@ static CFDataRef MFBridgeServerCallback(__unused CFMessagePortRef local,
                                         SInt32 messageID,
                                         CFDataRef data,
                                         __unused void *info) {
+    if (messageID == MFBridgeFetchConversationDiagnosticKeyMessageID) {
+        if (data == NULL ||
+            CFDataGetLength(data) >
+                MFBridgeMaximumForegroundStatePayloadBytes) {
+            return NULL;
+        }
+        id decoded = [NSPropertyListSerialization
+            propertyListWithData:(__bridge NSData *)data
+                         options:NSPropertyListImmutable
+                          format:NULL
+                           error:NULL];
+        if (![decoded isKindOfClass:NSDictionary.class] ||
+            [(NSDictionary *)decoded count] != 4) {
+            return NULL;
+        }
+        NSDictionary<NSString *, id> *request = decoded;
+        NSString *bundleIdentifier = request[@"bundleIdentifier"];
+        NSString *processName = request[@"processName"];
+        NSString *version = request[@"bundleVersion"];
+        NSString *build = request[@"bundleBuild"];
+        NSString *platform = MFBridgeConversationDiagnosticPlatform(
+            bundleIdentifier, processName, version, build
+        );
+        if (platform.length == 0 ||
+            MFBridgeConversationDiagnosticFingerprintKey.length != 32 ||
+            MFBridgeConversationDiagnosticServerIdentifier.length != 36) {
+            return NULL;
+        }
+        NSData *reply = [NSPropertyListSerialization
+            dataWithPropertyList:@{
+                @"platform": platform,
+                @"serverIdentifier":
+                    MFBridgeConversationDiagnosticServerIdentifier,
+                @"fingerprintKey":
+                    MFBridgeConversationDiagnosticFingerprintKey
+            }
+                          format:NSPropertyListBinaryFormat_v1_0
+                         options:0
+                           error:NULL];
+        NSLog(@"[MeiFlow] conversation-diagnostic event=key-issued platform=%@ keyLogged=0 identityLogged=0 contentCaptured=0",
+              platform);
+        return reply.length == 0 ? NULL : CFBridgingRetain(reply);
+    }
     if (messageID == MFBridgePublishKeyboardFrameMessageID) {
         if (data == NULL ||
             CFDataGetLength(data) > MFBridgeMaximumForegroundStatePayloadBytes) {
@@ -770,6 +841,10 @@ static void MFBridgeDarwinNotificationCallback(__unused CFNotificationCenterRef 
         return YES;
     }
     MFBridgeBufferedEvents = [NSMutableArray array];
+    NSMutableData *fingerprintKey = [NSMutableData dataWithLength:32];
+    arc4random_buf(fingerprintKey.mutableBytes, fingerprintKey.length);
+    MFBridgeConversationDiagnosticFingerprintKey = [fingerprintKey copy];
+    MFBridgeConversationDiagnosticServerIdentifier = NSUUID.UUID.UUIDString;
     MFBridgeKeyboardServerIdentifier = NSUUID.UUID.UUIDString;
     MFBridgeLatestKeyboardState = @{
         @"bundleIdentifier": @"",
@@ -1161,6 +1236,124 @@ static void MFBridgeDarwinNotificationCallback(__unused CFNotificationCenterRef 
     @synchronized (self) {
         return [MFBridgeClientLatestKeyboardState copy];
     }
+}
+
++ (BOOL)prepareConversationDiagnosticFingerprintForBundleIdentifier:
+        (NSString *)bundleIdentifier {
+    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
+    NSString *actualBundleIdentifier = NSBundle.mainBundle.bundleIdentifier;
+    NSString *processName = NSProcessInfo.processInfo.processName;
+    NSString *version = [info[@"CFBundleShortVersionString"]
+        isKindOfClass:NSString.class] ?
+            info[@"CFBundleShortVersionString"] : @"";
+    NSString *build = [info[@"CFBundleVersion"]
+        isKindOfClass:NSString.class] ? info[@"CFBundleVersion"] : @"";
+    NSString *expectedPlatform = MFBridgeConversationDiagnosticPlatform(
+        actualBundleIdentifier, processName, version, build
+    );
+    if (expectedPlatform.length == 0 ||
+        ![actualBundleIdentifier isEqualToString:bundleIdentifier]) {
+        return NO;
+    }
+    @synchronized (self) {
+        if (MFBridgeConversationDiagnosticFingerprintKey.length == 32 &&
+            [MFBridgeConversationDiagnosticClientPlatform
+                isEqualToString:expectedPlatform]) {
+            return YES;
+        }
+    }
+    if (!MFBridgeEnsureClientProfileApplied()) {
+        return NO;
+    }
+    NSData *request = [NSPropertyListSerialization dataWithPropertyList:@{
+        @"bundleIdentifier": actualBundleIdentifier,
+        @"processName": processName,
+        @"bundleVersion": version,
+        @"bundleBuild": build
+    } format:NSPropertyListBinaryFormat_v1_0 options:0 error:NULL];
+    if (request.length == 0 ||
+        request.length > MFBridgeMaximumForegroundStatePayloadBytes) {
+        return NO;
+    }
+    CFMessagePortRef remote = CFMessagePortCreateRemote(
+        kCFAllocatorDefault, MFBridgePortName);
+    if (remote == NULL) {
+        return NO;
+    }
+    CFDataRef replyData = NULL;
+    SInt32 status = CFMessagePortSendRequest(
+        remote,
+        MFBridgeFetchConversationDiagnosticKeyMessageID,
+        (__bridge CFDataRef)request,
+        0.20,
+        0.20,
+        kCFRunLoopDefaultMode,
+        &replyData
+    );
+    CFRelease(remote);
+    if (status != kCFMessagePortSuccess || replyData == NULL) {
+        if (replyData != NULL) {
+            CFRelease(replyData);
+        }
+        return NO;
+    }
+    NSData *reply = CFBridgingRelease(replyData);
+    id decoded = [NSPropertyListSerialization
+        propertyListWithData:reply
+                     options:NSPropertyListImmutable
+                      format:NULL
+                       error:NULL];
+    if (![decoded isKindOfClass:NSDictionary.class] ||
+        [(NSDictionary *)decoded count] != 3) {
+        return NO;
+    }
+    NSDictionary<NSString *, id> *response = decoded;
+    NSData *key = response[@"fingerprintKey"];
+    NSString *serverIdentifier = response[@"serverIdentifier"];
+    NSString *platform = response[@"platform"];
+    if (![key isKindOfClass:NSData.class] || key.length != 32 ||
+        ![serverIdentifier isKindOfClass:NSString.class] ||
+        [[NSUUID alloc] initWithUUIDString:serverIdentifier] == nil ||
+        ![platform isEqualToString:expectedPlatform]) {
+        return NO;
+    }
+    @synchronized (self) {
+        MFBridgeConversationDiagnosticFingerprintKey = [key copy];
+        MFBridgeConversationDiagnosticServerIdentifier =
+            [serverIdentifier copy];
+        MFBridgeConversationDiagnosticClientPlatform = [platform copy];
+    }
+    NSLog(@"[MeiFlow] conversation-diagnostic event=key-ready platform=%@ keyLogged=0 identityLogged=0 contentCaptured=0",
+          platform);
+    return YES;
+}
+
++ (NSString *)conversationDiagnosticFingerprintForCandidate:
+        (NSString *)candidate {
+    if (![candidate isKindOfClass:NSString.class] || candidate.length == 0 ||
+        candidate.length > 2048) {
+        return nil;
+    }
+    NSData *value = [candidate dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *key = nil;
+    @synchronized (self) {
+        key = [MFBridgeConversationDiagnosticFingerprintKey copy];
+    }
+    if (key.length != 32 || value.length == 0 || value.length > 4096) {
+        return nil;
+    }
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH] = {0};
+    CCHmac(kCCHmacAlgSHA256,
+           key.bytes,
+           key.length,
+           value.bytes,
+           value.length,
+           digest);
+    NSMutableString *token = [NSMutableString stringWithCapacity:24];
+    for (NSUInteger index = 0; index < 12; index += 1) {
+        [token appendFormat:@"%02x", digest[index]];
+    }
+    return [token copy];
 }
 
 @end
