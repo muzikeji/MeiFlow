@@ -535,6 +535,13 @@
 - **规则**：QQ/抖音必须复制微信的分层业务合同，而不是复制系统点击：通知只解析并唯一绑定本平台 Store opaque handle；先提交 Lightweight，再等 current-generation native anchors；最后调用 App 内版本锁定 connector，并由页面 getter settled ACK。thread 只允许使用 77 已证明的长度和紧凑身份组成：QQ 19→9/10 `peerUin`、抖音 22→19 `conversationShortID`；零/多匹配 fail-closed 为普通 App 小窗。
 - **状态**：78 已把该合同接入源码并关闭 74–77 诊断探针的生产启动；完整离线测试通过，真机 connector、冷启动重绑定、头像完整率和通知 ACK 待验证。
 
+### 5.39 profile 文件正确不等于 dlsym 符号正确，selector 存在不等于 App 真走该路径
+
+- **直接证据**：78 真机中 QQ/抖音 exact version 与 hook 均 `complete=1`，页面会话也能识别；两边却固定 `libsandy-profile result=-1/mappings=0`，SpringBoard 没有 hello/publish/snapshot。源码中平台 transport 使用 `dlsym(..., "SandyApplyProfile")`，而已长期运行的 Bridge/微信 QuickReply 均使用设备真实导出 `libSandy_applyProfile`。同轮 QQ `nativeAnchor=0/connectorAnchor=0` 且没有 list-service hook，抖音 `chatList=20/40` 但 `accepted=0`。
+- **坑**：只检查 profile plist allowlist、Mach name 和 App exact gate，就认为 IPC 已获权；或只凭类/selector/types/offset 存在，把未被 App 当前业务调用的私有方法当成生产 connector。前者会让所有上层功能同时表现为空，后者修完 IPC 后仍只能显示不可点击会话。
+- **规则**：libSandy loader必须复用已经设备验证的 RootHide路径和真实符号，并对启动并发做有界重试；验收要求 hello/publish/mapping/snapshot 四层同时出现。私有 connector 还必须证明 App 自身真实调用、receiver/argument/current generation anchor、导航后 settled identity 和 ACK，不能由 metadata 直接升级。
+- **状态**：79修复真实symbol并加入最多4次hello/publish重试；QQ只观察实际`QQRecentController pushViewController:animated:`，抖音只观察`viewModel/cellViewModels`模型拓扑，均不提前改变导航。待真机。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物

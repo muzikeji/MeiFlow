@@ -131,8 +131,9 @@ QQ/抖音的源码候选沿用同一顺序，但不复用微信状态：banner �
 当前 generation 的会话 value/native anchor 重绑定，之后调用版本锁定的原生 connector，
 并用页面 getter 验证目标后 ACK。零匹配、多匹配、锚点缺失、connector 异常或 settled
 身份不一致都只保留普通对应 App Lightweight。正常点击通知仍由系统/App 处理，魅流不会
-执行或模拟 notification action。该 QQ/抖音路径已进入 `0.8.8-78` 源码候选，尚需目标
-设备验证，不能按微信 `0.8.8-50` 的已验证等级描述。
+执行或模拟 notification action。78 真机证明平台 IPC 因错误 libSandy symbol 未建立；79
+已修该确定性错误并补 QQ 实际 push、抖音列表模型取证，仍不能按微信 `0.8.8-50` 的已
+验证等级描述。
 
 稳定 floating 角色只有一个 `Interactive`（可操作主小窗）和一个 `Mounted`（`Mini`
 或 `EdgeHidden`）。同一 App 只允许一个 process、Scene、handle、presenter 和实时
@@ -313,9 +314,10 @@ native sequence 一致，才返回成功 ACK。任何一步失败都返回负 AC
   与 `2pt` 绿圈已由用户按 A→B 流程确认可用。
 - QQ/抖音 adapter 当前按精确 App build 锁定，使用已取证的页面 getter、QQ
   `RecentContactService` connector 与抖音列表原生选择 connector；代码和离线测试已接线，
-  但 `0.8.8-78` 尚未安装，头像完整率、冷启动重绑定和 connector settled 仍是待实机项。
+  78 已真机否定；`0.8.8-79` 尚未安装，头像完整率、冷启动重绑定和 connector settled
+  仍是待实机项。
 - 通知下拉按通知所属 bundle 打开对应 App Lightweight；微信是已验证精确会话基线，
-  QQ/抖音在 78 源码候选中增加唯一 thread→Store handle→current generation connector
+  QQ/抖音在 78/79 源码候选中增加唯一 thread→Store handle→current generation connector
   路由。任何平台都不会先执行系统 notification action。锁屏读取采用
   `unresolved/unlocked/locked` 三态；只有明确
   `unlocked` 才允许消费系统 banner transition，ABI 缺失或异常完整回原实现。

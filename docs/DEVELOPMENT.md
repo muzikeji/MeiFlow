@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-18
-当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-005/B-006与微信Dock=`0.8.8-36`、微信通知精确会话=`0.8.8-50`、事件驱动未读=`0.8.8-58`；71后键盘阶段冻结，72/73收敛关闭和稳定态开销。74因诊断SIGSEGV被否定；75确认抖音thread稳定；76/77锁定抖音/QQ getter、banner thread形状和跨进程关系。78已完成QQ/抖音独立QuickReply源码与候选包，尚未安装/真机验收，不升级产品已验证基线。runtime `0.8.8` / build `808` / schema `68`
+当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-005/B-006与微信Dock=`0.8.8-36`、微信通知精确会话=`0.8.8-50`、事件驱动未读=`0.8.8-58`；71后键盘阶段冻结，72/73收敛关闭和稳定态开销。74因诊断SIGSEGV被否定；75确认抖音thread稳定；76/77锁定抖音/QQ getter、banner thread形状和跨进程关系。78真机因IPC symbol错误未通过；79已修IPC并补QQ/抖音最小取证，尚未安装，不升级产品已验证基线。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,9 +32,9 @@
 
 ## 2. 当前待开发项
 
-### D0.Q `0.8.8-78` QQ/抖音头像 Dock 与通知下滑精确会话
+### D0.Q `0.8.8-78/79` QQ/抖音头像 Dock 与通知下滑精确会话
 
-- **状态**：正式源码、全量离线测试、RootHide arm64e release 构建和独立验包已完成；未上传、未安装、未重载、未做真机功能验收。微信原 transport/store/adapter 与键盘代码未改协议或业务行为。
+- **状态**：78 已由用户自行安装并完成首轮真机；确认平台 adapter/hook/page getter 正常，但 IPC 授权、QQ native connector 和抖音列表身份三层失败，故 78 未通过。79 已修复确定性 IPC 根因并补齐两平台的最小 value-free 取证，完成全量离线测试、release 构建和验包；未上传、未安装、未重载。微信原 transport/store/adapter、通知 thread 规则与键盘代码未改。
 - **77 唯一证据源**：最终实时日志 `/private/tmp/meiflow-08877-live.VKq5uH/springboard-qq-aweme-meiflow.txt` 为 `215044` bytes、SHA-256=`89e0cf5fa7d288ad4296fdebdcca123ffb1f2b9f22ee1f83a9ea7fa0a4f487b7`；同次 current logarchive tar 为 `252825600` bytes、SHA-256=`0ac78e74664abe9c1c1b36920f7d89efbef014d15856ff3445d91291b8ae233d`。SpringBoard 全程 PID 25794、无 77 新 crash。
 - **身份结论**：抖音 `notificationRequest.threadIdentifier` 稳定 22 字符，页面 `conversationID` 为 33 字符、`conversationShortID` 为 19 字符；QQ thread 稳定 19 字符，C2C `peerUid/peerUin` 为 24/10 字符，Group 为 9/9 字符。同一进程 HMAC 指纹证明 thread 不是聚合页面 ID 的原值。78 只接受形状锁定且 Store 中唯一的紧凑身份包含关系：QQ `19-char thread -> 9/10-char peerUin`，抖音 `22-char thread -> 19-char conversationShortID`；零匹配或多匹配返回 nil。
 - **与微信一致的业务顺序**：不执行、不模拟系统 notification action。banner 只产生本平台 opaque handle；SmallWindow 先完成 Lightweight owner、Registry、SurfaceLease 稳定提交，再等待 current-generation rebind；随后发平台 connector；页面 getter settled 一致才 ACK success。超时、旧 generation、未知 handle、native anchor 缺失、connector 异常或 settled 不一致都保留普通对应 App Lightweight。
@@ -47,6 +47,14 @@
 - **冻结代码**：commit=`3b92b01020fa6e0277374e8648ab5325c25b0ab3`，tag=`meiflow-0.8.8-78-code`。
 - **候选身份**：`packages/com.xcode.meiflow_0.8.8-78_iphoneos-arm64e.deb`，`623102` bytes，构建时间=`2026-08-18 17:07:27 +0800`，SHA-256=`dee973d6ce2ee92e741b1df2fe1b6d2df448ffaa1e43417737b9e96f365b2b87`。主/Prefs UUID=`BB885C1D-A81C-3CE5-A761-207B18D7C136` / `DFC45DB8-6838-3C2A-9FD8-3CB0C574562F`；主 Mach-O=`arm64e / minos 17.1 / SDK 26.2`。control=`Package com.xcode.meiflow / Version 0.8.8-78 / Architecture iphoneos-arm64e / Installed-Size 1996 / firmware >=17.1.1 && <17.1.2`。包内 QuickReply Sandy profile 只新增 QQ/抖音到原微信 allowlist；存在两个平台 Store/生产事件字符串，不存在 getter diagnostic `event=started`。
 - **最小真机验收**：安装后先核对 dpkg/实际 dylib UUID/78 独有 `platform-quick-reply-adapter event=started`。QQ、抖音各做：① 冷启动列表等待 Dock；② A/B 手动进入后回列表，检查头像/去重/当前环；③ Dock A↔B 连续切换，要求每次 `activation-enqueued -> activation-settled matched=1 -> client-ack accepted=1`；④ 杀 App 后重新打开小窗，检查 current-generation rebind；⑤ A/B/A 通知下滑，要求 `uniqueHandle=1`、先稳定 Lightweight、最终 `exactConversationRouted=1`；⑥ 未建档/歧义负例只打开普通 App Lightweight。任何 Safe Mode、App crash、错误会话或全屏 owner 抢占立即停止测试并回退 77。
+- **78 首轮证据**：实时日志 `/private/tmp/meiflow-08878-live.OkGatc/qq-douyin-quickreply-live.txt` 为 `49161` bytes、240 行、SHA-256=`6d38686b226311690be762eea6bb2c9430edcebfe54a53e109ff3c1183edb482`；focused 为 `5773` bytes/26 行。设备 `dpkg=0.8.8-78`、实际主 UUID=`BB885C1D-A81C-3CE5-A761-207B18D7C136`。QQ/抖音均 `hook-install complete=1` 且手动会话页面识别成功；但两边反复 `libsandy-profile result=-1 -> mappings=0`，没有 hello/publish/snapshot。代码对照锁定 78 错误查找不存在的 `SandyApplyProfile`，而已验证实现均使用 `libSandy_applyProfile`。因此 Store 为空，两个通知虽 `threadPresent=1` 仍为 `uniqueHandle=0/exactConversationRequested=0`；不能据此否定 thread 规则。
+- **78 次级断点**：QQ 页面记录为 `nativeAnchor=0/connectorAnchor=0`，证明 `RecentContactService jump...` 存在但不是当前列表点击实际路径；同轮没有 QQ list-service hook/list enumeration。抖音 `chatList` 两次报告 `20/40` 项但 `accepted=0`，说明列表 getter 正确而元素身份模型假设错误；手动进入会话后抖音 `nativeAnchor=1/connectorAnchor=1`，所以其选择 connector 方向保留。
+- **79 IPC 修复**：平台 transport 改为与微信完全一致的 RootHide-aware libsandy 路径和真实导出 `libSandy_applyProfile`；禁止旧 `"SandyApplyProfile"` 字符串。hello 和 publish 各自最多 4 次，延迟 `150/350/700ms` 有界重试；`session-invalid` 只清 server nonce 后重握手，最终失败仍返回空映射，不放宽身份或 Store 门。
+- **79 QQ 取证**：新增 exact `QQRecentController -pushViewController:animated:` types=`v28@0:8@16B24`、offset=`226670668` 的 predecessor/post-install 双验证 hook。只记录 destination class、push 前后 stack 数、top 是否为 destination、destination 是否能取得完整 AIO context；明确 `destinationRetainedByProbe=0/navigationMutatedByProbe=0`。同时补 `getRecentContactListWithCb:` 是否实际进入的独立日志。79 不缓存/强推旧 controller，不把该诊断入口提前写成生产 connector；返回 QQ 列表时清 selected 并发布真实列表态。
+- **79 抖音取证**：在 `chatList reported>0/accepted=0` 时只执行一次 bounded topology：exact list `viewModel` offset=`524087800`、exact `AWEIMChatListControllerViewModel -cellViewModels` offset=`523856752`，记录 chatList/cellViewModels 的数组数量、首元素 class 和可解析数量；每个首元素最多输出 24 个含 conversation/short/chat/session/identifier/avatar/unread/model token 的 direct method 元数据。日志不含任何 ID、昵称、消息或指针，不改变 navigation/Dock/Store。
+- **79 冻结代码**：commit=`15379e3e85545f8bb67b0ae15ae98d18f397d49e`，tag=`meiflow-0.8.8-79-code`。
+- **79 候选身份**：`packages/com.xcode.meiflow_0.8.8-79_iphoneos-arm64e.deb`，`625298` bytes，构建时间=`2026-08-18 17:37:08 +0800`，SHA-256=`b4a1e9a70fcd81c2b43110081db84d06c56f5f58453634d46ed371ca38ce4d00`。主/Prefs UUID=`FFC6158A-AF69-3581-9E87-CD939E401C55` / `C4DF9F9F-98E2-3937-8EE3-DFABFADA9AF3`；主 Mach-O=`arm64e / minos 17.1 / SDK 26.2`。control=`0.8.8-79 / iphoneos-arm64e / Installed-Size 1996 / firmware >=17.1.1 && <17.1.2`。六个 payload plist lint 通过，包内存在真实 libSandy symbol、bounded handshake、QQ native route 与抖音 topology 字符串。
+- **79 最小真机**：QQ/抖音各自冷启动列表→会话 A→返回列表。首先必须得到 `libsandy result=0/symbolPresent=1 -> hello-accepted -> handshake-ready -> publish-accepted -> mappings>0 -> snapshot items>0`。QQ 还必须出现 `qq-native-route-observed` 与 destination/context 布尔；抖音必须出现一组 `douyin-model-topology/method`。随后只对已经建档的同一会话通知下滑一次，验证 `uniqueHandle` 是否从 0 变 1；QQ Dock 点击和抖音冷列表全量头像暂不作为 79 通过条件，待新 ABI 证据进入下一生产包。
 
 ### D0.S `0.8.8-59` 架构收敛与同包回归
 
@@ -685,7 +693,7 @@ ssh meiflow-iphone \
 ### D4. 版本与包序号治理
 
 - **状态**：规则已确定，发布前执行。
-- **规则**：已验证功能基线为 B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004第一阶段=`0.8.8-2`、B-007恢复链=`0.8.8-33/62`、微信Dock=`0.8.8-36`、微信通知精确会话=`0.8.8-50`、事件驱动未读=`0.8.8-58`。74因SIGSEGV被否定；75闭合安全thread；76/77完成getter与thread关系取证；78完成QQ/抖音正式源码候选但尚未部署。构建完成不升级已验证基线，不得把78写成QQ/抖音Dock或通知激活已经真机支持。
+- **规则**：已验证功能基线为 B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004第一阶段=`0.8.8-2`、B-007恢复链=`0.8.8-33/62`、微信Dock=`0.8.8-36`、微信通知精确会话=`0.8.8-50`、事件驱动未读=`0.8.8-58`。74因SIGSEGV被否定；75闭合安全thread；76/77完成getter与thread关系取证；78因IPC symbol错误未通过；79只修IPC并取真实connector/model证据。构建完成不升级已验证基线，不得把79写成QQ/抖音Dock或通知激活已经真机支持。
 - **核对**：发布前从 `control`、Theos 产物 control metadata、`MFVersion.h` 和实际 `.deb` 文件名四处读取，不凭文件名猜版本；记录 SHA-256。
 - **清理**：`packages/` 只保留当前明确候选包，旧包移出前先确认无后续比对用途并在记录中留下文件名/哈希。
 
