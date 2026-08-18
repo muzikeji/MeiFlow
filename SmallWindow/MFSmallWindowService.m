@@ -56,18 +56,10 @@ static NSUInteger const
 static NSTimeInterval const
     MFSmallWindowNotificationConversationActivationTimeToLive = 4.0;
 static CGFloat const MFSmallWindowStartupFrameAlignmentTolerance = 1.0;
-static NSTimeInterval const MFManualCloseParkGraceSeconds = 5.0;
 static NSTimeInterval const MFLauncherIntentMaximumAgeSeconds = 10.0;
 static NSTimeInterval const MFLauncherIntentRecheckInterval = 0.10;
 static int MFSmallWindowLockStateNotifyToken = -1;
 static uint32_t MFSmallWindowLockStateRegistrationStatus = UINT32_MAX;
-
-typedef NS_ENUM(NSUInteger, MFManualCloseParkRestoreDisposition) {
-    MFManualCloseParkRestoreDispositionNotApplicable = 0,
-    MFManualCloseParkRestoreDispositionRestored,
-    MFManualCloseParkRestoreDispositionDeferred,
-    MFManualCloseParkRestoreDispositionFallbackClose
-};
 
 static id MFSmallWindowInstalledApplicationForBundleIdentifier(
     NSString *bundleIdentifier
@@ -255,8 +247,6 @@ static NSDictionary<NSString *, id> *MFSmallWindowStartupGeometryMetadata(
     *pendingLauncherIntent;
 @property (nonatomic, assign) NSUInteger pendingLauncherIntentGeneration;
 @property (nonatomic, assign) BOOL pendingLauncherIntentDrainScheduled;
-@property (nonatomic, assign) NSUInteger manualCloseParkGeneration;
-@property (nonatomic, strong, nullable) NSDate *manualCloseParkedAt;
 @property (nonatomic, assign) BOOL keepAliveCloseInFlight;
 @property (nonatomic, assign) BOOL keepAliveCloseSupersededByLauncher;
 @property (nonatomic, assign) BOOL routerTransitionInFlight;
@@ -342,14 +332,6 @@ static NSDictionary<NSString *, id> *MFSmallWindowStartupGeometryMetadata(
             (NSString *)reason;
 - (void)drainPendingLauncherIntentForReason:(NSString *)reason;
 - (void)schedulePendingLauncherIntentDrainForReason:(NSString *)reason;
-- (MFManualCloseParkRestoreDisposition)
-    restoreParkedManualCloseForBundleIdentifier:(NSString *)bundleIdentifier
-                                      fromSource:
-        (MFSmallWindowRequestSource)source;
-- (BOOL)parkManualCloseForCoordinator:
-        (MFSmallWindowCoordinator *)coordinator
-                                  reason:(NSString *)reason;
-- (void)commitParkedManualCloseForReason:(NSString *)reason;
 - (void)routeFullscreenShrinkBundleIdentifier:(NSString *)bundleIdentifier
                                    anchorSide:(MFSmallWindowMiniAnchorSide)side;
 - (void)rollbackPendingOpeningDemotionWithReason:(NSString *)reason;
@@ -2206,11 +2188,6 @@ static void MFSmallWindowServiceLockStateCallback(
     }
     NSDictionary<NSString *, id> *registrySnapshot =
         self.sessionRegistry.diagnosticSnapshot ?: @{};
-    MFSmallWindowService *transitionWorker = self.workersByBundle[
-        self.routerTransitionBundleIdentifier ?: @""];
-    MFSmallWindowCoordinator *transitionCoordinator =
-        transitionWorker.context.coordinator;
-    NSDate *manualCloseParkedAt = transitionWorker.manualCloseParkedAt;
     return @{
         @"schemaVersion": MFMeiFlowReportSchema,
         @"packageVersion": MFMeiFlowVersion,
@@ -2239,13 +2216,7 @@ static void MFSmallWindowServiceLockStateCallback(
                 self.pendingLauncherIntent[@"source"] ?: @0,
             @"pendingLauncherIntentDrainScheduled": @(
                 self.pendingLauncherIntentDrainScheduled),
-            @"manualCloseParked": @(
-                transitionCoordinator.manualCloseParked),
-            @"manualCloseParkGeneration": @(
-                transitionWorker.manualCloseParkGeneration),
-            @"manualCloseParkAgeMs": @(
-                manualCloseParkedAt == nil ? 0.0 :
-                    -[manualCloseParkedAt timeIntervalSinceNow] * 1000.0),
+            @"manualClosePolicy": @"immediate-scene-background",
             @"lockStateRecoveryWitnessArmed": @(
                 self.lockStateRecoveryWitnessArmed),
             @"lockStateRecoveryInFlight": @(
@@ -3688,20 +3659,6 @@ static void MFSmallWindowServiceLockStateCallback(
         return;
     }
 
-    MFSmallWindowService *transitionWorker =
-        root.workersByBundle[root.routerTransitionBundleIdentifier ?: @""];
-    if (root.routerTransitionInFlight &&
-        transitionWorker.context.coordinator.manualCloseParked &&
-        [root.routerTransitionBundleIdentifier isEqualToString:
-            bundleIdentifier]) {
-        [root routeLauncherSelectionBundleIdentifier:bundleIdentifier
-                                          fromSource:source
-                                      miniAnchorSide:side
-                                     anchorSideValid:anchorSideValid
-                                             attempt:0];
-        return;
-    }
-
     NSString *deferralReason = [root launcherIntentDeferralReason];
     if (deferralReason.length > 0) {
         NSLog(@"[MeiFlow] small-window launcher-intent event=drain-deferred generation=%@ reason=%@ trigger=%@ ageMs=%.0f latestWins=1 sceneMutation=0",
@@ -3788,148 +3745,6 @@ static void MFSmallWindowServiceLockStateCallback(
     });
 }
 
-- (MFManualCloseParkRestoreDisposition)
-    restoreParkedManualCloseForBundleIdentifier:(NSString *)bundleIdentifier
-                                      fromSource:
-        (MFSmallWindowRequestSource)source {
-    NSAssert(NSThread.isMainThread,
-             @"Manual-close park restore must run on the main thread.");
-    MFSmallWindowService *root = self.routerMode ? self : self.router;
-    if (root == nil || !root.routerTransitionInFlight ||
-        ![root.routerTransitionBundleIdentifier isEqualToString:
-            bundleIdentifier]) {
-        return MFManualCloseParkRestoreDispositionNotApplicable;
-    }
-    MFSmallWindowService *worker = root.workersByBundle[bundleIdentifier];
-    MFSmallWindowSessionRecord *record =
-        [root.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
-    MFSmallWindowSessionContext *context = worker.context;
-    MFSmallWindowCoordinator *coordinator = context.coordinator;
-    if (worker == nil || record == nil || record.sessionContext != context ||
-        root.workersByBundle[bundleIdentifier] != worker ||
-        coordinator == nil || !coordinator.manualCloseParked) {
-        return MFManualCloseParkRestoreDispositionNotApplicable;
-    }
-
-    NSString *lockRoute = nil;
-    MFSystemLockStateResolution lockState =
-        MFResolveSystemLockState(&lockRoute);
-    NSDictionary<NSString *, id> *overlayDetails = nil;
-    BOOL overlayBlocksLauncher = MFSystemOverlayBlocksLauncherInput(
-        lockState == MFSystemLockStateResolutionUnlocked,
-        &overlayDetails);
-    if (lockState != MFSystemLockStateResolutionUnlocked ||
-        root.switcherVisualOcclusionActive || overlayBlocksLauncher) {
-        NSLog(@"[MeiFlow] small-window manual-close-park event=restore-deferred bundle=%@ source=%@ lockState=%@ lockRoute=%@ switcherOccluded=%d overlayBlocksLauncher=%d overlayRoute=%@ sameSceneOnly=1 sceneMutation=0",
-              bundleIdentifier,
-              MFSmallWindowRequestSourceName(source),
-              MFSystemLockStateResolutionName(lockState),
-              lockRoute ?: @"",
-              root.switcherVisualOcclusionActive,
-              overlayBlocksLauncher,
-              overlayDetails[@"route"] ?: @"");
-        return MFManualCloseParkRestoreDispositionDeferred;
-    }
-
-    id<MFHostedSceneSession> session = coordinator.activeSession;
-    NSString *sceneToken = MFSmallWindowObjectToken(
-        [session respondsToSelector:@selector(sceneObject)] ?
-            session.sceneObject : nil);
-    NSString *handleToken = MFSmallWindowObjectToken(
-        [session respondsToSelector:@selector(sceneHandleObject)] ?
-            session.sceneHandleObject : nil);
-    NSString *processToken = MFSmallWindowSessionProcessToken(session);
-    BOOL exactIdentity = session != nil &&
-        [coordinator.activeRequest.bundleIdentifier isEqualToString:
-            bundleIdentifier] &&
-        record.transitionInFlight && context.transitionInFlight &&
-        record.sceneToken.length > 0 && record.handleToken.length > 0 &&
-        record.processToken.length > 0 &&
-        [record.sceneToken isEqualToString:sceneToken] &&
-        [record.handleToken isEqualToString:handleToken] &&
-        [record.processToken isEqualToString:processToken] &&
-        MFSmallWindowSurfaceLeaseIsValid([context surfaceLeasePointer]) &&
-        context.surfaceLease.owner ==
-            MFSmallWindowSurfaceOwnerMeiFlowFloating &&
-        context.surfaceLease.transferPhase ==
-            MFSmallWindowSurfaceTransferPhaseIdle;
-    if (!exactIdentity) {
-        [worker recordReportEvent:@"manual-close-park-restore-rejected"
-                          details:@{
-            @"bundleIdentifier": bundleIdentifier,
-            @"reason": @"exact-identity-or-lease-mismatch",
-            @"sceneTokenMatches": @(
-                [record.sceneToken isEqualToString:sceneToken]),
-            @"handleTokenMatches": @(
-                [record.handleToken isEqualToString:handleToken]),
-            @"processTokenMatches": @(
-                [record.processToken isEqualToString:processToken]),
-            @"recordTransition": @(record.transitionInFlight),
-            @"contextTransition": @(context.transitionInFlight),
-            @"sameSceneOnly": @YES,
-            @"sceneMutation": @NO
-        }
-                         terminal:NO];
-        return MFManualCloseParkRestoreDispositionFallbackClose;
-    }
-
-    NSError *restoreError = nil;
-    BOOL restored = [coordinator
-        restoreFromManualCloseParkWithError:&restoreError];
-    record.transitionInFlight = NO;
-    context.transitionInFlight = NO;
-    NSError *zOrderError = nil;
-    BOOL broughtToFront = restored &&
-        [context.presenter bringPresentationToFrontWithError:&zOrderError];
-    NSDictionary<NSString *, id> *contract = nil;
-    NSError *contractError = nil;
-    BOOL stable = broughtToFront && [root validateFloatingContractForWorker:
-        worker
-        expectedPresentation:record.presentation
-        requireSettled:YES
-        diagnostics:&contract
-        error:&contractError];
-    if (!stable) {
-        record.transitionInFlight = YES;
-        context.transitionInFlight = YES;
-        [worker recordReportEvent:@"manual-close-park-restore-failed"
-                          details:@{
-            @"bundleIdentifier": bundleIdentifier,
-            @"restoreError": restoreError.localizedDescription ?: @"",
-            @"zOrderError": zOrderError.localizedDescription ?: @"",
-            @"contractError": contractError.localizedDescription ?: @"",
-            @"contract": contract ?: @{},
-            @"sameSceneOnly": @YES,
-            @"sceneMutation": @NO
-        }
-                         terminal:NO];
-        return MFManualCloseParkRestoreDispositionFallbackClose;
-    }
-
-    worker.manualCloseParkGeneration += 1;
-    worker.manualCloseParkedAt = nil;
-    root.pendingLauncherIntent = nil;
-    [worker recordReportEvent:@"manual-close-parked-restored"
-                      details:@{
-        @"bundleIdentifier": bundleIdentifier,
-        @"source": MFSmallWindowRequestSourceName(source),
-        @"sceneToken": sceneToken,
-        @"handleToken": handleToken,
-        @"processToken": processToken,
-        @"sameScene": @YES,
-        @"sameHandle": @YES,
-        @"sameProcess": @YES,
-        @"presenterRecreated": @NO,
-        @"sceneMutation": @NO,
-        @"contract": contract ?: @{}
-    }
-                     terminal:NO];
-    [root finishRouterTransitionForBundleIdentifier:bundleIdentifier
-                                             reason:
-        @"manual-close-parked-restored"];
-    return MFManualCloseParkRestoreDispositionRestored;
-}
-
 - (void)routeLauncherSelectionBundleIdentifier:(NSString *)bundleIdentifier
                                       fromSource:(MFSmallWindowRequestSource)source
                                   miniAnchorSide:(MFSmallWindowMiniAnchorSide)side
@@ -3949,61 +3764,6 @@ static void MFSmallWindowServiceLockStateCallback(
     if (root == nil || bundleIdentifier.length == 0) {
         return;
     }
-    NSDictionary<NSString *, id> *queuedIntent = root.pendingLauncherIntent;
-    BOOL queuedIntentMatchesSelection =
-        [queuedIntent[@"bundleIdentifier"] isEqualToString:bundleIdentifier] &&
-        [queuedIntent[@"source"] isKindOfClass:NSNumber.class] &&
-        [queuedIntent[@"source"] unsignedIntegerValue] == source &&
-        [queuedIntent[@"anchorSide"] isKindOfClass:NSNumber.class] &&
-        [queuedIntent[@"anchorSide"] integerValue] == side &&
-        [queuedIntent[@"anchorSideValid"] isKindOfClass:NSNumber.class] &&
-        [queuedIntent[@"anchorSideValid"] boolValue] == anchorSideValid;
-    MFManualCloseParkRestoreDisposition parkDisposition =
-        [root restoreParkedManualCloseForBundleIdentifier:bundleIdentifier
-                                               fromSource:source];
-    if (parkDisposition ==
-            MFManualCloseParkRestoreDispositionRestored) {
-        return;
-    }
-    if (parkDisposition ==
-            MFManualCloseParkRestoreDispositionDeferred) {
-        if (!queuedIntentMatchesSelection) {
-            [root capturePendingLauncherIntentForBundleIdentifier:
-                        bundleIdentifier
-                                                       fromSource:source
-                                                   miniAnchorSide:side
-                                                  anchorSideValid:
-                        anchorSideValid
-                                                           reason:
-                @"manual-close-parked-transient"];
-        }
-        [root schedulePendingLauncherIntentDrainForReason:
-            @"manual-close-parked-transient"];
-        return;
-    }
-    if (parkDisposition ==
-            MFManualCloseParkRestoreDispositionFallbackClose) {
-        if (!queuedIntentMatchesSelection) {
-            [root capturePendingLauncherIntentForBundleIdentifier:
-                        bundleIdentifier
-                                                       fromSource:source
-                                                   miniAnchorSide:side
-                                                  anchorSideValid:
-                        anchorSideValid
-                                                           reason:
-                @"manual-close-parked-restore-failed"];
-        }
-        MFSmallWindowService *worker =
-            root.workersByBundle[bundleIdentifier];
-        if (worker.context.coordinator.manualCloseParked) {
-            [worker commitParkedManualCloseForReason:
-                @"manual-close-park-restore-failed"];
-        } else {
-            [worker closeActiveWindowWithReason:
-                @"manual-close-park-restore-failed"];
-        }
-        return;
-    }
     NSString *deferralReason = [root launcherIntentDeferralReason];
     if (deferralReason.length > 0) {
         [root capturePendingLauncherIntentForBundleIdentifier:bundleIdentifier
@@ -4014,12 +3774,7 @@ static void MFSmallWindowServiceLockStateCallback(
         MFSmallWindowService *transitionWorker =
             root.workersByBundle[
                 root.routerTransitionBundleIdentifier ?: @""];
-        if (transitionWorker.context.coordinator.manualCloseParked &&
-            ![root.routerTransitionBundleIdentifier isEqualToString:
-                bundleIdentifier]) {
-            [transitionWorker commitParkedManualCloseForReason:
-                @"manual-close-superseded-by-launcher"];
-        } else if (transitionWorker.keepAliveCloseInFlight) {
+        if (transitionWorker.keepAliveCloseInFlight) {
             transitionWorker.keepAliveCloseSupersededByLauncher = YES;
             [transitionWorker recordReportEvent:
                 @"keepalive-close-superseded-by-launcher"
@@ -5318,14 +5073,6 @@ static void MFSmallWindowServiceLockStateCallback(
     if (bundleIdentifier.length == 0 || record == nil ||
         record.sessionContext != worker.context ||
         self.workersByBundle[bundleIdentifier] != worker) {
-        return;
-    }
-    if (self.routerTransitionInFlight &&
-        [self.routerTransitionBundleIdentifier isEqualToString:
-            bundleIdentifier] &&
-        worker.context.coordinator.manualCloseParked) {
-        [worker commitParkedManualCloseForReason:
-            reason.length > 0 ? reason : @"parked-close-requested"];
         return;
     }
     if (self.routerTransitionInFlight) {
@@ -8951,102 +8698,6 @@ static void MFSmallWindowServiceLockStateCallback(
     });
 }
 
-- (BOOL)parkManualCloseForCoordinator:
-        (MFSmallWindowCoordinator *)coordinator
-                                  reason:(NSString *)reason {
-    if (coordinator == nil || self.context.coordinator != coordinator ||
-        coordinator.manualCloseParked || coordinator.activeSession == nil ||
-        coordinator.activeRequest == nil) {
-        return NO;
-    }
-    NSError *parkError = nil;
-    if (![coordinator parkForManualCloseWithError:&parkError]) {
-        [self recordReportEvent:@"manual-close-park-rejected"
-                        details:@{
-            @"reason": reason ?: @"unknown",
-            @"error": parkError.localizedDescription ?: @"",
-            @"coordinatorState": MFSmallWindowStateName(coordinator.state),
-            @"sceneMutation": @NO
-        }
-                       terminal:NO];
-        return NO;
-    }
-    self.manualCloseParkGeneration += 1;
-    NSUInteger generation = self.manualCloseParkGeneration;
-    self.manualCloseParkedAt = [NSDate date];
-    id<MFHostedSceneSession> session = coordinator.activeSession;
-    [self recordReportEvent:@"manual-close-parked"
-                    details:@{
-        @"reason": reason ?: @"unknown",
-        @"bundleIdentifier": self.context.bundleIdentifier ?: @"",
-        @"graceSeconds": @(MFManualCloseParkGraceSeconds),
-        @"parkGeneration": @(generation),
-        @"sceneToken": MFSmallWindowObjectToken(
-            [session respondsToSelector:@selector(sceneObject)] ?
-                session.sceneObject : nil),
-        @"handleToken": MFSmallWindowObjectToken(
-            [session respondsToSelector:@selector(sceneHandleObject)] ?
-                session.sceneHandleObject : nil),
-        @"processToken": MFSmallWindowSessionProcessToken(session),
-        @"presenterInvalidated": @NO,
-        @"hostDetached": @NO,
-        @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
-            [self.context surfaceLeasePointer],
-            self.context.surfaceLeaseBundleIdentifier),
-        @"sceneMutation": @NO
-    }
-                   terminal:NO];
-    __weak typeof(self) weakSelf = self;
-    __weak MFSmallWindowCoordinator *weakCoordinator = coordinator;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-        (int64_t)(MFManualCloseParkGraceSeconds * NSEC_PER_SEC)),
-        dispatch_get_main_queue(), ^{
-        __strong typeof(weakSelf) self = weakSelf;
-        MFSmallWindowCoordinator *liveCoordinator = weakCoordinator;
-        if (self == nil || liveCoordinator == nil ||
-            self.manualCloseParkGeneration != generation ||
-            self.context.coordinator != liveCoordinator ||
-            !liveCoordinator.manualCloseParked) {
-            return;
-        }
-        [self recordReportEvent:@"manual-close-grace-expired"
-                        details:@{
-            @"bundleIdentifier": self.context.bundleIdentifier ?: @"",
-            @"graceSeconds": @(MFManualCloseParkGraceSeconds),
-            @"parkGeneration": @(generation),
-            @"hardCloseFallback": @YES
-        }
-                       terminal:NO];
-        [self commitParkedManualCloseForReason:
-            @"manual-close-grace-expired"];
-    });
-    return YES;
-}
-
-- (void)commitParkedManualCloseForReason:(NSString *)reason {
-    if (![NSThread isMainThread]) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self commitParkedManualCloseForReason:reason];
-        });
-        return;
-    }
-    MFSmallWindowCoordinator *coordinator = self.context.coordinator;
-    if (coordinator == nil || !coordinator.manualCloseParked) {
-        return;
-    }
-    self.manualCloseParkGeneration += 1;
-    self.manualCloseParkedAt = nil;
-    [self recordReportEvent:@"manual-close-hard-close-committed"
-                    details:@{
-        @"reason": reason ?: @"unknown",
-        @"bundleIdentifier": self.context.bundleIdentifier ?: @"",
-        @"sameSceneRestoreWindowClosed": @YES
-    }
-                   terminal:NO];
-    [self closeActiveWindowWithReason:
-        reason.length > 0 ? reason : @"manual-close-hard-close"];
-}
-
 - (void)requestUnderlayRestorationForKeepAliveCloseBundleIdentifier:
         (NSString *)bundleIdentifier
                                                             record:
@@ -9059,15 +8710,32 @@ static void MFSmallWindowServiceLockStateCallback(
         [underlayBundleIdentifier isEqualToString:bundleIdentifier];
     if (homeUnderlay) {
         NSDictionary<NSString *, id> *underlayDetails = nil;
-        BOOL issued = MFReturnToHomeScreenWithCompletion(nil,
-                                                         &underlayDetails);
+        __weak typeof(self) weakSelf = self;
+        BOOL issued = MFReturnToHomeScreenWithCompletion(^{
+            dispatch_async(dispatch_get_main_queue(), ^{
+                __strong typeof(weakSelf) self = weakSelf;
+                if (self == nil || !self.keepAliveCloseInFlight) {
+                    return;
+                }
+                [self recordReportEvent:
+                    @"close-underlay-restoration-completed"
+                                  details:@{
+                    @"route": @"home",
+                    @"frontmostBundleIdentifier":
+                        MFFrontmostApplicationBundleIdentifier() ?: @"",
+                    @"completionIsOwnerEvidence": @NO
+                }
+                                 terminal:NO];
+            });
+        }, &underlayDetails);
         [self recordReportEvent:@"close-underlay-restoration-requested"
                         details:@{
             @"route": @"home",
             @"issued": @(issued),
             @"underlayBundleIdentifier": underlayBundleIdentifier,
             @"details": underlayDetails ?: @{},
-            @"requestIsOwnerEvidence": @NO
+            @"requestIsOwnerEvidence": @NO,
+            @"requestedBeforePresenterRelease": @YES
         }
                        terminal:NO];
         return;
@@ -9084,7 +8752,8 @@ static void MFSmallWindowServiceLockStateCallback(
                 @"route": @"application",
                 @"issued": @(issued),
                 @"underlayBundleIdentifier": underlayBundleIdentifier,
-                @"requestIsOwnerEvidence": @NO
+                @"requestIsOwnerEvidence": @NO,
+                @"requestedBeforePresenterRelease": @YES
             }
                              terminal:NO];
         });
@@ -9109,6 +8778,18 @@ static void MFSmallWindowServiceLockStateCallback(
             session.sceneHandleObject : nil;
     NSString *expectedProcessToken =
         MFSmallWindowSessionProcessToken(session);
+    [self recordReportEvent:@"close-immediate-transaction-started"
+                    details:@{
+        @"reason": reason ?: @"unknown",
+        @"bundleIdentifier": bundleIdentifier,
+        @"originPresentationState":
+            MFSmallWindowStateName(originPresentationState),
+        @"manualClosePolicy": @"immediate-scene-background",
+        @"legacyParkDelaySeconds": @0,
+        @"lifecycleBeforeClose":
+            MFApplicationSceneLifecycleSnapshot(expectedScene) ?: @{}
+    }
+                   terminal:NO];
     BOOL supersededByLauncher = [reason isEqualToString:
         @"manual-close-superseded-by-launcher"];
     self.keepAliveCloseInFlight = YES;
@@ -9360,7 +9041,7 @@ static void MFSmallWindowServiceLockStateCallback(
         @"releaseCandidate": @(releaseCandidate),
         @"consecutiveSamples": @(nextConsecutive)
     };
-    if (pollIndex == 0 || pollIndex % 10 == 0 || releaseCandidate) {
+    if (pollIndex == 0 || pollIndex % 5 == 0 || releaseCandidate) {
         [self recordReportEvent:@"close-owner-release-observation"
                         details:sample
                        terminal:NO];
@@ -9584,8 +9265,6 @@ static void MFSmallWindowServiceLockStateCallback(
     [self recordReportEvent:@"closing"
                     details:@{@"reason": reason ?: @"unknown"}
                    terminal:NO];
-    BOOL manualCloseParkRequested =
-        [reason isEqualToString:@"manual-control"];
     BOOL floatingPresentationState =
         coordinator.state == MFSmallWindowStateLightweight ||
         coordinator.state == MFSmallWindowStateMini ||
@@ -9604,11 +9283,6 @@ static void MFSmallWindowServiceLockStateCallback(
             MFSmallWindowSurfaceTransferPhaseIdle &&
         self.context.surfaceLease.owner ==
             MFSmallWindowSurfaceOwnerMeiFlowFloating;
-    if (keepApplicationTask && manualCloseParkRequested &&
-        !coordinator.manualCloseParked &&
-        [self parkManualCloseForCoordinator:coordinator reason:reason]) {
-        return;
-    }
     if (keepApplicationTask) {
         id<MFHostedSceneSession> session = coordinator.activeSession;
         [self beginKeepAliveCloseForCoordinator:coordinator

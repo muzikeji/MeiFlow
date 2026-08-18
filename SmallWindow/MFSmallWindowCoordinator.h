@@ -32,7 +32,6 @@ typedef void (^MFSmallWindowSurfaceRebindCompletion)(NSError * _Nullable error);
 @property (nonatomic, strong, readonly, nullable) MFSmallWindowRequest *activeRequest;
 @property (nonatomic, strong, readonly, nullable) UIView *hostView;
 @property (nonatomic, strong, readonly, nullable) id<MFHostedSceneSession> activeSession;
-@property (nonatomic, assign, readonly) BOOL manualCloseParked;
 
 - (instancetype)init NS_UNAVAILABLE;
 - (instancetype)initWithSessionProvider:(id<MFSceneSessionProviding>)sessionProvider
@@ -45,8 +44,6 @@ typedef void (^MFSmallWindowSurfaceRebindCompletion)(NSError * _Nullable error);
 - (BOOL)restoreLightweightWithError:(NSError **)error;
 - (BOOL)restoreMinimizedWithError:(NSError **)error;
 - (BOOL)hideAtEdgeWithError:(NSError **)error;
-- (BOOL)parkForManualCloseWithError:(NSError **)error;
-- (BOOL)restoreFromManualCloseParkWithError:(NSError **)error;
 - (void)rebindActiveSurfaceWithCompletion:
     (MFSmallWindowSurfaceRebindCompletion)completion;
 - (void)closeWithCompletion:(nullable MFSmallWindowCloseCompletion)completion;

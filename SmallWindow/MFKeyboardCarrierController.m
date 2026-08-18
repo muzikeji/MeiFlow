@@ -130,6 +130,218 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     return NO;
 }
 
+@interface MFKeyboardCarrierSystemPanGestureRecognizer : UIGestureRecognizer
+    <UIGestureRecognizerDelegate>
+
+@property (nonatomic, weak) MFKeyboardCarrierController *carrierController;
+@property (nonatomic, assign) CGPoint displayStartPoint;
+@property (nonatomic, assign) CGPoint displayPoint;
+@property (nonatomic, assign) CGPoint displayTranslation;
+@property (nonatomic, assign) BOOL trackingPriorityRegion;
+@property (nonatomic, assign) NSUInteger acceptedTouchCount;
+@property (nonatomic, assign) NSUInteger rejectedTouchCount;
+@property (nonatomic, copy) NSString *lastTouchWindowClass;
+@property (nonatomic, copy) NSString *lastCoordinateRoute;
+
+- (instancetype)initWithCarrierController:
+    (MFKeyboardCarrierController *)carrierController;
+- (NSDictionary<NSString *, id> *)diagnosticSnapshot;
+
+@end
+
+@implementation MFKeyboardCarrierSystemPanGestureRecognizer
+
+- (instancetype)initWithCarrierController:
+        (MFKeyboardCarrierController *)carrierController {
+    self = [super initWithTarget:nil action:NULL];
+    if (self == nil) {
+        return nil;
+    }
+    _carrierController = carrierController;
+    _lastTouchWindowClass = @"";
+    _lastCoordinateRoute = @"not-observed";
+    self.delegate = self;
+    self.cancelsTouchesInView = YES;
+    self.delaysTouchesBegan = NO;
+    self.delaysTouchesEnded = NO;
+    return self;
+}
+
+- (CGPoint)screenPointForTouch:(UITouch *)touch {
+    UIWindow *window = touch.window;
+    self.lastTouchWindowClass = window == nil ? @"" :
+        NSStringFromClass(window.class);
+    if (window == nil) {
+        self.lastCoordinateRoute = @"touch-window-missing";
+        return CGPointMake(NAN, NAN);
+    }
+    CGPoint point = [touch locationInView:window];
+    UIScreen *screen = window.screen ?: UIScreen.mainScreen;
+    @try {
+        point = [window convertPoint:point
+                   toCoordinateSpace:screen.coordinateSpace];
+        self.lastCoordinateRoute =
+            @"touch-window-to-physical-screen-coordinate-space";
+    } @catch (__unused NSException *exception) {
+        self.lastCoordinateRoute = @"coordinate-conversion-failed";
+        return CGPointMake(NAN, NAN);
+    }
+    return point;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+       shouldReceiveTouch:(UITouch *)touch {
+    if (gestureRecognizer != self || touch == nil ||
+        self.trackingPriorityRegion || self.carrierController == nil) {
+        return NO;
+    }
+    CGPoint point = [self screenPointForTouch:touch];
+    BOOL finitePoint = isfinite(point.x) && isfinite(point.y);
+    BOOL ownsPoint = finitePoint &&
+        [self.carrierController
+            ownsPriorityInteractionAtScreenPoint:point];
+    if (!ownsPoint) {
+        self.rejectedTouchCount += 1;
+        return NO;
+    }
+    self.displayStartPoint = point;
+    self.displayPoint = point;
+    self.displayTranslation = CGPointZero;
+    self.trackingPriorityRegion = YES;
+    self.acceptedTouchCount += 1;
+    NSLog(@"[MeiFlow] keyboard-carrier stage=system-top-touch-latched point=%@ windowClass=%@ coordinateRoute=%@",
+          NSStringFromCGPoint(point),
+          self.lastTouchWindowClass,
+          self.lastCoordinateRoute);
+    return YES;
+}
+
+- (void)updateForTouch:(UITouch *)touch {
+    if (touch == nil || !self.trackingPriorityRegion) {
+        return;
+    }
+    CGPoint point = [self screenPointForTouch:touch];
+    if (!isfinite(point.x) || !isfinite(point.y)) {
+        return;
+    }
+    self.displayPoint = point;
+    self.displayTranslation = CGPointMake(
+        point.x - self.displayStartPoint.x,
+        point.y - self.displayStartPoint.y
+    );
+}
+
+- (void)notifyCarrierForState:(UIGestureRecognizerState)state {
+    [self.carrierController handleSystemTopDragState:state
+                                         translation:
+        self.displayTranslation];
+}
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches
+            withEvent:(__unused UIEvent *)event {
+    [self updateForTouch:touches.anyObject];
+    if (!self.trackingPriorityRegion) {
+        self.state = UIGestureRecognizerStateFailed;
+        return;
+    }
+    self.state = UIGestureRecognizerStateBegan;
+    [self notifyCarrierForState:self.state];
+}
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches
+            withEvent:(__unused UIEvent *)event {
+    [self updateForTouch:touches.anyObject];
+    if (!self.trackingPriorityRegion) {
+        return;
+    }
+    self.state = UIGestureRecognizerStateChanged;
+    [self notifyCarrierForState:self.state];
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches
+            withEvent:(__unused UIEvent *)event {
+    [self updateForTouch:touches.anyObject];
+    if (!self.trackingPriorityRegion) {
+        self.state = UIGestureRecognizerStateFailed;
+        return;
+    }
+    self.state = UIGestureRecognizerStateEnded;
+    [self notifyCarrierForState:self.state];
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches
+                withEvent:(__unused UIEvent *)event {
+    [self updateForTouch:touches.anyObject];
+    if (self.trackingPriorityRegion) {
+        self.state = UIGestureRecognizerStateCancelled;
+        [self notifyCarrierForState:self.state];
+    } else {
+        self.state = UIGestureRecognizerStateFailed;
+    }
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+        shouldRecognizeSimultaneouslyWithGestureRecognizer:
+            (__unused UIGestureRecognizer *)otherGestureRecognizer {
+    (void)gestureRecognizer;
+    return NO;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+        shouldRequireFailureOfGestureRecognizer:
+            (__unused UIGestureRecognizer *)otherGestureRecognizer {
+    (void)gestureRecognizer;
+    return NO;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+        shouldBeRequiredToFailByGestureRecognizer:
+            (__unused UIGestureRecognizer *)otherGestureRecognizer {
+    (void)gestureRecognizer;
+    return NO;
+}
+
+- (BOOL)canBePreventedByGestureRecognizer:
+        (UIGestureRecognizer *)preventingGestureRecognizer {
+    if (self.trackingPriorityRegion) {
+        return NO;
+    }
+    return [super canBePreventedByGestureRecognizer:
+        preventingGestureRecognizer];
+}
+
+- (BOOL)canPreventGestureRecognizer:
+        (UIGestureRecognizer *)preventedGestureRecognizer {
+    if (self.trackingPriorityRegion) {
+        return YES;
+    }
+    return [super canPreventGestureRecognizer:preventedGestureRecognizer];
+}
+
+- (void)reset {
+    [super reset];
+    self.trackingPriorityRegion = NO;
+    self.displayStartPoint = CGPointZero;
+    self.displayPoint = CGPointZero;
+    self.displayTranslation = CGPointZero;
+}
+
+- (NSDictionary<NSString *, id> *)diagnosticSnapshot {
+    return @{
+        @"trackingPriorityRegion": @(self.trackingPriorityRegion),
+        @"acceptedTouchCount": @(self.acceptedTouchCount),
+        @"rejectedTouchCount": @(self.rejectedTouchCount),
+        @"lastTouchWindowClass": self.lastTouchWindowClass ?: @"",
+        @"lastCoordinateRoute": self.lastCoordinateRoute ?: @"",
+        @"displayStartPoint": NSStringFromCGPoint(self.displayStartPoint),
+        @"displayPoint": NSStringFromCGPoint(self.displayPoint),
+        @"displayTranslation": NSStringFromCGPoint(
+            self.displayTranslation)
+    };
+}
+
+@end
+
 @interface MFKeyboardCarrierWindow : UIWindow
 
 @property (nonatomic, assign) CGRect interactiveKeyboardFrame;
@@ -152,8 +364,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
                                        -0.5),
                             point);
     MFSmallWindowInteractionRegions regions = self.interactionRegions;
-    BOOL insideGestureChrome =
-        MFKeyboardCarrierPointInRect(point, regions.top) ||
+    BOOL insideResizeChrome =
         MFKeyboardCarrierPointInRect(
             point, regions.bottomLeftResizeVertical) ||
         MFKeyboardCarrierPointInRect(
@@ -163,13 +374,13 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         MFKeyboardCarrierPointInRect(
             point, regions.bottomRightResizeHorizontal);
     if (self.hidden || self.alpha <= 0.01 ||
-        (!insideKeyboard && !insideGestureChrome)) {
+        (!insideKeyboard && !insideResizeChrome)) {
         return nil;
     }
     UIView *hitView = [super hitTest:point withEvent:event];
     UIView *backgroundView = self.rootViewController.view;
     if (hitView == nil || hitView == self || hitView == backgroundView) {
-        return insideGestureChrome ? backgroundView : nil;
+        return insideResizeChrome ? backgroundView : nil;
     }
     return hitView;
 }
@@ -242,17 +453,21 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
 @property (nonatomic, strong, nullable) UIView
     *bottomRightResizeHorizontalView;
 @property (nonatomic, strong, nullable) UIPanGestureRecognizer
-    *topDragGesture;
-@property (nonatomic, strong, nullable) UIPanGestureRecognizer
     *bottomLeftResizeGesture;
 @property (nonatomic, strong, nullable) UIPanGestureRecognizer
     *bottomRightResizeGesture;
+@property (nonatomic, strong) MFKeyboardCarrierSystemPanGestureRecognizer
+    *systemTopDragGesture;
+@property (nonatomic, copy) NSDictionary<NSString *, id>
+    *systemTopDragRegistrationDetails;
+@property (nonatomic, assign) BOOL systemTopDragRegistered;
 
 - (void)applyPersistedCarrierGeometryToViewport:(UIView *)viewportView;
 - (void)persistCarrierGeometry;
 - (void)applyCarrierTopDragState:(UIGestureRecognizerState)state
                      translation:(CGPoint)translation
                       inputRoute:(NSString *)inputRoute;
+- (BOOL)ensureSystemTopDragRegistration;
 
 @end
 
@@ -269,6 +484,10 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         controller.keyboardFrameState = @{};
         controller.mountedBundleIdentifier = @"";
         controller.mountedSceneIdentifier = @"";
+        controller.systemTopDragRegistrationDetails = @{};
+        controller.systemTopDragGesture =
+            [[MFKeyboardCarrierSystemPanGestureRecognizer alloc]
+                initWithCarrierController:controller];
     });
     return controller;
 }
@@ -284,6 +503,8 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         return;
     }
     self.started = YES;
+    [self ensureSystemTopDragRegistration];
+
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self
                selector:@selector(handleExternalizationStateNotification:)
@@ -312,10 +533,28 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     } else {
         self.systemLocked = YES;
     }
-    NSLog(@"[MeiFlow] keyboard-carrier stage=started windowLevel=%.2f lockRegistrationStatus=%u lockTokenAvailable=%d",
+    NSLog(@"[MeiFlow] keyboard-carrier stage=started windowLevel=%.2f lockRegistrationStatus=%u lockTokenAvailable=%d systemTopDragRegistered=%d systemTopDragDetails=%@",
           MFKeyboardCarrierWindowLevel,
           lockStatus,
-          self.lockStateNotifyToken >= 0);
+          self.lockStateNotifyToken >= 0,
+          self.systemTopDragRegistered,
+          self.systemTopDragRegistrationDetails);
+}
+
+- (BOOL)ensureSystemTopDragRegistration {
+    if (self.systemTopDragRegistered) {
+        return YES;
+    }
+    NSDictionary<NSString *, id> *systemGestureDetails = nil;
+    self.systemTopDragRegistered = MFRegisterSystemGlobalGestureRecognizer(
+        self.systemTopDragGesture, &systemGestureDetails
+    );
+    self.systemTopDragRegistrationDetails = systemGestureDetails ?: @{};
+    self.systemTopDragGesture.enabled = self.systemTopDragRegistered;
+    NSLog(@"[MeiFlow] keyboard-carrier stage=system-top-registration registered=%d details=%@",
+          self.systemTopDragRegistered,
+          self.systemTopDragRegistrationDetails);
+    return self.systemTopDragRegistered;
 }
 
 - (void)invalidateSystemReclaimedHostReacquire {
@@ -969,7 +1208,6 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         return;
     }
     self.topInteractionView = [self newTransparentInteractionGuide];
-    self.topInteractionView.userInteractionEnabled = YES;
     self.bottomLeftResizeVerticalView =
         [self newTransparentInteractionGuide];
     self.bottomLeftResizeHorizontalView =
@@ -988,33 +1226,24 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         [rootView addSubview:guide];
     }
 
-    UIPanGestureRecognizer *topDrag = [[UIPanGestureRecognizer alloc]
-        initWithTarget:self action:@selector(handleCarrierTopDrag:)];
     UIPanGestureRecognizer *bottomLeftResize = [[UIPanGestureRecognizer alloc]
         initWithTarget:self action:@selector(handleCarrierCornerResize:)];
     UIPanGestureRecognizer *bottomRightResize = [[UIPanGestureRecognizer alloc]
         initWithTarget:self action:@selector(handleCarrierCornerResize:)];
     for (UIPanGestureRecognizer *gesture in @[
-            topDrag,
             bottomLeftResize,
             bottomRightResize
         ]) {
         gesture.delegate = self;
         gesture.cancelsTouchesInView = YES;
-        UIView *inputView = gesture == topDrag
-            ? self.topInteractionView : rootView;
-        [inputView addGestureRecognizer:gesture];
+        [rootView addGestureRecognizer:gesture];
     }
-    self.topDragGesture = topDrag;
     self.bottomLeftResizeGesture = bottomLeftResize;
     self.bottomRightResizeGesture = bottomRightResize;
 }
 
 - (void)teardownCarrierInteractionChrome {
     UIView *rootView = self.carrierRootController.view;
-    if (self.topDragGesture.view != nil) {
-        [self.topDragGesture.view removeGestureRecognizer:self.topDragGesture];
-    }
     if (self.bottomLeftResizeGesture.view == rootView) {
         [rootView removeGestureRecognizer:self.bottomLeftResizeGesture];
     }
@@ -1031,7 +1260,6 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     self.bottomLeftResizeHorizontalView = nil;
     self.bottomRightResizeVerticalView = nil;
     self.bottomRightResizeHorizontalView = nil;
-    self.topDragGesture = nil;
     self.bottomLeftResizeGesture = nil;
     self.bottomRightResizeGesture = nil;
 }
@@ -1069,21 +1297,11 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
                        viewportView.center.y + deltaY);
 }
 
-- (void)handleCarrierTopDrag:(UIPanGestureRecognizer *)gesture {
-    if (gesture != self.topDragGesture) {
-        return;
-    }
-    [self applyCarrierTopDragState:gesture.state
-                       translation:[gesture translationInView:
-                           self.carrierWindow]
-                        inputRoute:@"carrier-window"];
-}
-
-- (void)handlePriorityTopDragState:(UIGestureRecognizerState)state
-                        translation:(CGPoint)translation {
+- (void)handleSystemTopDragState:(UIGestureRecognizerState)state
+                      translation:(CGPoint)translation {
     [self applyCarrierTopDragState:state
                        translation:translation
-                        inputRoute:@"shell-overlap-proxy"];
+                        inputRoute:@"system-display-keyboard-top"];
 }
 
 - (void)applyCarrierTopDragState:(UIGestureRecognizerState)state
@@ -1189,8 +1407,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
 
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
     return self.mountedHostView != nil && self.carrierViewportView != nil &&
-        (gestureRecognizer == self.topDragGesture ||
-         gestureRecognizer == self.bottomLeftResizeGesture ||
+        (gestureRecognizer == self.bottomLeftResizeGesture ||
          gestureRecognizer == self.bottomRightResizeGesture);
 }
 
@@ -1202,9 +1419,6 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     CGPoint point = [touch locationInView:self.carrierWindow];
     MFSmallWindowInteractionRegions regions =
         self.carrierWindow.interactionRegions;
-    if (gestureRecognizer == self.topDragGesture) {
-        return MFKeyboardCarrierPointInRect(point, regions.top);
-    }
     if (gestureRecognizer == self.bottomLeftResizeGesture) {
         return MFKeyboardCarrierPointInRect(
                    point, regions.bottomLeftResizeVertical) ||
@@ -1229,6 +1443,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
 - (void)reconcileForReason:(NSString *)reason {
     NSAssert(NSThread.isMainThread,
              @"Keyboard carrier reconciliation must run on main.");
+    [self ensureSystemTopDragRegistration];
     CGRect screenKeyboardFrame = CGRectZero;
     NSString *eligibilityReason = nil;
     if (![self currentContractEligibleWithFrame:&screenKeyboardFrame
@@ -1555,6 +1770,12 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
                 MFKeyboardCarrierGeometryValidPreference, NO)),
         @"topInteractionFrame": self.topInteractionView == nil ? @"" :
             NSStringFromCGRect(self.topInteractionView.frame),
+        @"topInteractionOwner": @"_UISystemGestureManager-main-display",
+        @"systemTopDragRegistered": @(self.systemTopDragRegistered),
+        @"systemTopDragRegistration":
+            self.systemTopDragRegistrationDetails ?: @{},
+        @"systemTopDrag":
+            [self.systemTopDragGesture diagnosticSnapshot] ?: @{},
         @"bottomLeftResizeInteractionFrame":
             self.bottomLeftResizeVerticalView == nil ? @"" :
             NSStringFromCGRect(CGRectUnion(

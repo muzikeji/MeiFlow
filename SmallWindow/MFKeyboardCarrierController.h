@@ -21,15 +21,14 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setSystemSwitcherVisuallyOccluded:(BOOL)occluded
                                     reason:(NSString *)reason;
 
-/// Screen-space priority region used by sibling MeiFlow windows. While the
-/// carrier is mounted, overlapping pass-through windows must yield only this
-/// exact top interaction band so the keyboard drag keeps one input owner.
+/// Screen-space top band owned by the main-display system recognizer while the
+/// carrier is mounted. Shell and Mini gestures only use this query to yield.
 - (BOOL)ownsPriorityInteractionAtScreenPoint:(CGPoint)screenPoint;
 
-/// Proxy entry used only by an overlapping MeiFlow shell that won the UIKit
-/// touch route. Geometry, clamping, persistence, and logs remain carrier-owned.
-- (void)handlePriorityTopDragState:(UIGestureRecognizerState)state
-                        translation:(CGPoint)translation;
+/// The display-level recognizer is the sole keyboard move entry. Geometry,
+/// clamping, persistence, and logs remain carrier-owned.
+- (void)handleSystemTopDragState:(UIGestureRecognizerState)state
+                      translation:(CGPoint)translation;
 
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot;
 

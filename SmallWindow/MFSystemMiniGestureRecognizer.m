@@ -7,6 +7,7 @@
 
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInteractionGeometry.h"
+#import "MFKeyboardCarrierController.h"
 
 static CGFloat const MFSystemMiniTapMovementTolerance = 12.0;
 static NSTimeInterval const MFSystemMiniTapMaximumDuration = 0.65;
@@ -636,6 +637,18 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
         return NO;
     }
     CGPoint point = [self displayPointForTouch:touch];
+    if ([[MFKeyboardCarrierController sharedController]
+            ownsPriorityInteractionAtScreenPoint:point]) {
+        self.rejectedOutsideTouchCount += 1;
+        [self emitEvent:@"mini-system-input-touch-yielded"
+                 details:@{
+            @"reason": @"keyboard-system-top-priority",
+            @"displayPoint": NSStringFromCGPoint(point),
+            @"targetIdentity": target.identity,
+            @"targetGeneration": @(target.generation)
+        }];
+        return NO;
+    }
     if (!CGRectContainsPoint(target.visualFrame, point)) {
         self.rejectedOutsideTouchCount += 1;
         return NO;

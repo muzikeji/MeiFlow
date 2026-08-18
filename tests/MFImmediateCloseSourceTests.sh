@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 
+# Immediate-close regression contract for all three floating forms.
+
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_PRESENTING="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowPresenting.h"
@@ -13,7 +15,7 @@ MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
 MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
 
 fail() {
-    echo "MFManualCloseParkSourceTests failed: $1" >&2
+    echo "MFImmediateCloseSourceTests failed: $1" >&2
     exit 1
 }
 
@@ -40,62 +42,65 @@ method_occurrence_region() {
     ' "$file"
 }
 
-contains "$MF_PRESENTING" 'parkHostViewForManualCloseForRequest:' \
-    "Presenter protocol must expose reversible manual-close parking"
-contains "$MF_PRESENTING" 'restoreHostViewFromManualCloseParkForRequest:' \
-    "Presenter protocol must expose exact parked restoration"
-contains "$MF_COORDINATOR_HEADER" 'manualCloseParked' \
-    "Coordinator must own an explicit manual-close parked substate"
-contains "$MF_COORDINATOR_HEADER" 'parkForManualCloseWithError:' \
-    "Coordinator must enter parking without closing the Scene"
-contains "$MF_COORDINATOR_HEADER" 'restoreFromManualCloseParkWithError:' \
-    "Coordinator must restore the exact parked presentation"
-contains "$MF_COORDINATOR" \
-    'BOOL floatingState = self.state == MFSmallWindowStateLightweight;' \
-    "reversible parking must stay scoped to the proven double-tap Lightweight path"
-contains "$MF_PRESENTER" 'manualCloseParked' \
-    "Presenter diagnostics/input must distinguish a parked shell"
-contains "$MF_PRESENTER" \
-    '!self.manualCloseParked &&' \
-    "parking a Mini must withdraw its system-global input publication"
+method_definition_region() {
+    file=$1
+    selector=$2
+    awk -v selector="$selector" '
+        /@implementation MFSmallWindowService/ {
+            implementation = 1
+        }
+        implementation && /^- \(/ && index($0, selector) > 0 {
+            capture = 1
+        }
+        capture && /^- \(/ && index($0, selector) == 0 {
+            exit
+        }
+        capture { print }
+    ' "$file"
+}
 
-park_region=$(sed -n \
-    '/parkForManualCloseWithError:/,/^}/p' "$MF_COORDINATOR")
-for forbidden in 'preserveApplicationTaskWithCompletion:' \
-    'closeWithCompletion:' 'detachHostViewForRequest:'; do
-    if printf '%s\n' "$park_region" | grep -Fq "$forbidden"; then
-        fail "parking must not perform irreversible owner/presenter close: $forbidden"
+for file in "$MF_PRESENTING" "$MF_COORDINATOR_HEADER" "$MF_COORDINATOR" \
+        "$MF_PRESENTER" "$MF_SERVICE"; do
+    if grep -Eiq 'manualClosePark|ManualClosePark|manual-close-park|parkForManual' \
+            "$file"; then
+        fail "legacy reversible parking must be removed: $file"
     fi
 done
 
-restore_region=$(method_occurrence_region "$MF_SERVICE" \
-    'restoreParkedManualCloseForBundleIdentifier:' 2)
-for required in 'record.sceneToken isEqualToString:sceneToken' \
-    'record.handleToken isEqualToString:handleToken' \
-    'record.processToken isEqualToString:processToken' \
-    '@"presenterRecreated": @NO' \
-    '@"sceneMutation": @NO'; do
-    if ! printf '%s\n' "$restore_region" | grep -Fq "$required"; then
-        fail "park restore is missing exact same-Scene contract: $required"
-    fi
-done
-for forbidden in 'prepareSessionForRequest:' 'openBundleIdentifier:' \
-    'routeOpenBundleIdentifier:'; do
-    if printf '%s\n' "$restore_region" | grep -Fq "$forbidden"; then
-        fail "same-bundle park restore must not create or acquire a Scene: $forbidden"
-    fi
-done
+contains "$MF_SERVICE" '@"manualClosePolicy": @"immediate-scene-background"' \
+    "root diagnostics must publish the immediate close policy"
+contains "$MF_PRESENTER" '@"manualClosePolicy": @"immediate-scene-background"' \
+    "Presenter diagnostics must publish the immediate close policy"
 
-contains "$MF_SERVICE" '@"manual-close-parked"' \
-    "manual close must report the reversible boundary"
-contains "$MF_SERVICE" '@"manual-close-grace-expired"' \
-    "parked close must have a bounded hard-close fallback"
-contains "$MF_SERVICE" '@"manual-close-parked-restored"' \
-    "same-bundle selection must report exact parked restoration"
-contains "$MF_SERVICE" 'MFManualCloseParkGraceSeconds' \
-    "manual-close grace must be a single named policy"
-contains "$MF_SERVICE" 'restoreParkedManualCloseForBundleIdentifier:' \
-    "Router must attempt same-bundle restore before generic deferral"
+close_region=$(method_definition_region "$MF_SERVICE" \
+    'closeActiveWindowWithReason:')
+for required in 'coordinator.state == MFSmallWindowStateLightweight' \
+    'coordinator.state == MFSmallWindowStateMini' \
+    'coordinator.state == MFSmallWindowStateEdgeHidden' \
+    '[self beginKeepAliveCloseForCoordinator:coordinator'; do
+    if ! printf '%s\n' "$close_region" | grep -Fq "$required"; then
+        fail "all three forms must enter immediate keepalive close: $required"
+    fi
+done
+if printf '%s\n' "$close_region" | grep -Fq 'manual-control'; then
+    fail "manual close must not retain a reason-specific delay branch"
+fi
+
+begin_region=$(method_definition_region "$MF_SERVICE" \
+    'beginKeepAliveCloseForCoordinator:')
+stop_line=$(printf '%s\n' "$begin_region" |
+    grep -n 'stopProtectingSession:session' | head -1 | cut -d: -f1)
+underlay_line=$(printf '%s\n' "$begin_region" |
+    grep -n 'requestUnderlayRestorationForKeepAliveCloseBundleIdentifier:' |
+    head -1 | cut -d: -f1)
+release_line=$(printf '%s\n' "$begin_region" |
+    grep -n 'closePreservingApplicationTaskWithCompletion:' |
+    head -1 | cut -d: -f1)
+if [ -z "$stop_line" ] || [ -z "$underlay_line" ] ||
+   [ -z "$release_line" ] || [ "$stop_line" -ge "$underlay_line" ] ||
+   [ "$underlay_line" -ge "$release_line" ]; then
+    fail "close must unprotect, issue Workspace underlay, then release Presenter"
+fi
 
 for required in 'keepAliveCloseInFlight' \
     'keepAliveCloseSupersededByLauncher' \
@@ -112,7 +117,7 @@ for required in 'keepAliveCloseInFlight' \
     fi
 done
 contains "$MF_SERVICE" \
-    '} else if (transitionWorker.keepAliveCloseInFlight) {' \
+    'if (transitionWorker.keepAliveCloseInFlight) {' \
     "same-bundle and different-bundle intents must share keepalive acceleration"
 if grep -Fq 'transitionWorker.keepAliveCloseInFlight &&' "$MF_SERVICE"; then
     fail "keepalive acceleration must not remain gated to a different bundle"
@@ -176,7 +181,8 @@ contains "$MF_SERVICE" 'schedulePendingLauncherIntentDrainForReason:' \
     "transient intent state must receive a bounded recheck"
 contains "$MF_SERVICE" 'MFLauncherIntentMaximumAgeSeconds' \
     "pending intents must expire instead of replaying indefinitely"
-contains "$MF_SERVICE" 'queuedIntentMatchesSelection' \
-    "scheduled parked retries must not refresh capturedAt and defeat TTL"
+if grep -Fq 'queuedIntentMatchesSelection' "$MF_SERVICE"; then
+    fail "legacy parked-intent replay must remain removed"
+fi
 
-echo "MFManualCloseParkSourceTests passed"
+echo "MFImmediateCloseSourceTests passed"

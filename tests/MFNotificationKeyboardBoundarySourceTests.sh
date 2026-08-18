@@ -11,6 +11,7 @@ MF_BRIDGE="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m"
 MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
 MF_CARRIER="$MF_PROJECT_DIR/SmallWindow/MFKeyboardCarrierController.m"
 MF_CARRIER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFKeyboardCarrierController.h"
+MF_MINI_GESTURE="$MF_PROJECT_DIR/SmallWindow/MFSystemMiniGestureRecognizer.m"
 MF_INTERACTION_GEOMETRY="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInteractionGeometry.h"
 MF_INTERACTION_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInteractionGeometry.c"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
@@ -45,10 +46,14 @@ for required in \
 done
 
 for required in 'ownsPriorityInteractionAtScreenPoint:' \
-    'handlePriorityTopDragState:' \
+    'handleSystemTopDragState:' \
     'MFKeyboardCarrierPointInRect(' \
     'window.interactionRegions.top' \
-    'shell-overlap-proxy'; do
+    'MFKeyboardCarrierSystemPanGestureRecognizer' \
+    'MFRegisterSystemGlobalGestureRecognizer(' \
+    'system-display-keyboard-top' \
+    '@"topInteractionOwner": @"_UISystemGestureManager-main-display"' \
+    '@"systemTopDragRegistered"'; do
     if ! grep -Fq "$required" "$MF_CARRIER" &&
        ! grep -Fq "$required" "$MF_CARRIER_HEADER"; then
         echo "missing keyboard priority interaction contract: $required" >&2
@@ -56,28 +61,36 @@ for required in 'ownsPriorityInteractionAtScreenPoint:' \
     fi
 done
 
-for required in 'MFKeyboardPriorityInteractionView' \
-    '- (BOOL)pointInside:' \
-    'keyboardPriorityInteractionView' \
-    '[keyboardPriorityInteractionView addGestureRecognizer:' \
-    '[rootController.view addSubview:keyboardPriorityInteractionView]' \
-    'keyboardPriorityDragGesture' \
-    'handleKeyboardPriorityDrag:' \
-    'handlePriorityTopDragState:gesture.state' \
-    'ownsPriorityInteractionAtScreenPoint:screenPoint'; do
-    if ! grep -Fq -- "$required" "$MF_PRESENTER"; then
-        echo "overlapping shell input tree must proxy the exact carrier top drag: $required" >&2
+for forbidden in 'MFKeyboardPriorityInteractionView' \
+    'keyboardPriorityDragGesture' 'handleKeyboardPriorityDrag:' \
+    'shell-overlap-proxy' 'handleCarrierTopDrag:' \
+    'keyboardPriorityInteractionView'; do
+    if grep -Fq -- "$forbidden" "$MF_PRESENTER" ||
+       grep -Fq -- "$forbidden" "$MF_CARRIER"; then
+        echo "keyboard top drag must have one display-level owner, not shell/carrier window proxies: $forbidden" >&2
         exit 1
     fi
 done
 
-if grep -Fq '[rootController.view addGestureRecognizer:keyboardPriorityPan]' \
-        "$MF_PRESENTER" ||
-   grep -Fq 'requireGestureRecognizerToFail:keyboardPriorityPan' \
-        "$MF_PRESENTER"; then
-    echo "keyboard priority must use a topmost exact hit-test view without global gesture delay" >&2
+if grep -Fq 'topDragGesture' "$MF_CARRIER"; then
+    echo "carrier-window top pan must be removed in favor of the display recognizer" >&2
     exit 1
 fi
+
+if ! grep -Fq 'ownsPriorityInteractionAtScreenPoint:screenPoint' \
+        "$MF_PRESENTER"; then
+    echo "ordinary shell gestures must still yield the exact keyboard top region" >&2
+    exit 1
+fi
+
+for required in 'keyboard-system-top-priority' \
+    'ownsPriorityInteractionAtScreenPoint:point' \
+    'mini-system-input-touch-yielded'; do
+    if ! grep -Fq "$required" "$MF_MINI_GESTURE"; then
+        echo "Mini global input must yield to the keyboard display recognizer: $required" >&2
+        exit 1
+    fi
+done
 
 if grep -Fq 'ownsPriorityInteractionAtScreenPoint:' \
         "$MF_PROJECT_DIR/SmallWindow/MFPassThroughWindow.m"; then
@@ -183,7 +196,7 @@ for required in \
     'hostFitScale' \
     'MFSmallWindowInteractionRegionsForVisualFrame(' \
     'self.currentScale' \
-    'handleCarrierTopDrag:' \
+    'MFKeyboardCarrierSystemPanGestureRecognizer' \
     'handleCarrierCornerResize:' \
     'bottomLeftResizeHorizontal' \
     'bottomRightResizeHorizontal' \
@@ -249,18 +262,14 @@ fi
 MF_CARRIER_CHROME_INSTALL=$(sed -n \
     '/installCarrierInteractionChrome/,/teardownCarrierInteractionChrome/p' \
     "$MF_CARRIER")
-if ! printf '%s\n' "$MF_CARRIER_CHROME_INSTALL" |
-        grep -Fq 'self.topInteractionView.userInteractionEnabled = YES;' ||
-   ! printf '%s\n' "$MF_CARRIER_CHROME_INSTALL" |
-        grep -Fq '? self.topInteractionView : rootView' ||
-   ! printf '%s\n' "$MF_CARRIER_CHROME_INSTALL" |
-        grep -Fq '[inputView addGestureRecognizer:gesture];'; then
-    echo "transparent top keyboard guide must retain the confirmed interactive hit surface" >&2
+if printf '%s\n' "$MF_CARRIER_CHROME_INSTALL" |
+        grep -Eq 'topInteractionView\.userInteractionEnabled = YES|topInteractionView addGestureRecognizer'; then
+    echo "carrier-window top guide must be diagnostic only; display recognizer owns movement" >&2
     exit 1
 fi
 
 MF_CARRIER_TOP_DRAG=$(sed -n \
-    '/handleCarrierTopDrag:/,/handleCarrierCornerResize:/p' "$MF_CARRIER")
+    '/applyCarrierTopDragState:/,/handleCarrierCornerResize:/p' "$MF_CARRIER")
 MF_CARRIER_RESIZE=$(sed -n \
     '/handleCarrierCornerResize:/,/gestureRecognizerShouldBegin:/p' "$MF_CARRIER")
 if ! printf '%s\n' "$MF_CARRIER_TOP_DRAG" |

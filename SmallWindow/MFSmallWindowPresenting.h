@@ -30,12 +30,6 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)hideHostViewAtEdgeForRequest:(MFSmallWindowRequest *)request
                                error:(NSError **)error;
 - (BOOL)bringPresentationToFrontWithError:(NSError **)error;
-- (BOOL)parkHostViewForManualCloseForRequest:(MFSmallWindowRequest *)request
-                                       error:(NSError **)error;
-- (BOOL)restoreHostViewFromManualCloseParkForRequest:
-            (MFSmallWindowRequest *)request
-                                                error:(NSError **)error;
-
 @end
 
 NS_ASSUME_NONNULL_END
