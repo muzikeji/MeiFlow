@@ -204,6 +204,7 @@ PreferenceLoader 入口为 `layout/Library/PreferenceLoader/Preferences/MeiFlowP
 - `0.8.8-47` 已在 2026-08-17 完成键盘生命周期日志取证：37pt 临时 frame 抢先挂载，278pt 正式 frame 未触发 rebase；截屏服务收回 `_UIKeyboardLayerHostView` 后 carrier 只恢复、不重新挂载。本轮未出现 SpringBoard watchdog。48 已在源码与离线测试中覆盖这两个断点，尚未形成目标设备结果。
 - `0.8.8-68` 在 2026-08-18 证明固定原生键盘crop与抖音外置视觉已进入正确路径，但中央重叠区从未产生`shell-overlap-proxy`；抖音小窗视觉关闭后App Scene仍保持foreground heartbeat并继续播放声音，随后微信被错误retained/owner分类并以全屏结束。69增加background gate后，用户仍观察到Lightweight关闭后声音持续数秒且中央顶边不动；代码核对确认旧五秒Parked才是关闭未开始的直接原因，本地shell sibling也不具备跨Scene事件owner。70已完成对应源码、全量离线测试与验包，尚无目标设备结果。
 - `0.8.8-73` 设备基线在 `2026-08-18 14:03:42–14:08:52` 确认 QQ `9.3.35.609` 与抖音 `399017` 的通知下滑都能进入正确 App Lightweight，但两者均为 `exactConversationRequested=0/exactConversationRouted=0`。这证明通用通知→App 小窗入口已覆盖两个 bundle，不证明会话身份提取、头像 Dock 或 App 内精确激活；这些能力仍未进入生产链。
+- `0.8.8-74` 真机完成 QQ/抖音全屏与 Lightweight 的列表→A→列表→B。QQ稳定使用 `QQRecentController` 与 C2C/Group AIO chat controller；抖音稳定使用 AWEIM MessageTab/ChatList 与 MessageBase/MessageList controller，关键会话 getter ABI 已取得。QQ三次通知结构诊断成功；抖音首条通知因诊断 nil matcher 的percent-decode分支空调用导致SpringBoard SIGSEGV，74已否定。页面ABI已足够，后续包不再运行页面observer；这仍不等于生产Dock/激活已实现。
 
 ### 当前仍未由目标设备完整覆盖的边界
 
@@ -214,7 +215,7 @@ PreferenceLoader 入口为 `layout/Library/PreferenceLoader/Preferences/MeiFlowP
 - 72 的三态系统 Scene 后台提交/即时二次启动，以及 73 的 CPU、报告 generation、timeline 样本数下降，仍需用当前设备量化，不能只由离线测试外推；
 - Lightweight、Mini、侧边小窗（源码 `EdgeHidden`）在锁屏、双角色交换和 Workspace handoff 下的同包联合回归；
 - Barrage 在前台瞬时切换和突发通知下是否漏取事件；
-- QQ、抖音头像 Dock 与通知精确会话尚未实现；`0.8.8-74` 仅为 exact-build、metadata-only 诊断候选，未安装/未真机，不得从微信链路或静态类名外推生产能力。
+- QQ、抖音头像 Dock 与通知精确会话尚未实现；74页面ABI已真机取证但抖音通知诊断崩溃，75仅修复该崩溃并输出抖音通知进程内匿名会话指纹。不得把诊断证据外推为生产能力。
 
 B-003 已在 `0.8.8-36` 的 `18:23:40–18:24:10` 完成隔离取证：普通 Home→Aweme application transition 中 retained `SBMainSwitcherWindow` 虽成为 key，semantic authority 明确 `active=0`；旧 key-only 门仍把已 reveal 的 shell/fan 同时隐藏。它不是已证实的跨 Scene compositor 失败。`0.8.8-37` 已按“统一 above-Dock 层级带 + semantic+key 双证据门”完成源码改动但尚未真机验收。B-007 的 same-Scene owner-resume 与 62 Lightweight 无黑帧恢复已经通过；Mini/侧边双角色覆盖仍在 63 待验收。B-005/B-006 与 36 的 Dock 产品合同均已通过。B-004 的蓝/橙调试触控可视化已在 63 源码移除，命中几何保持；该视觉清理与 Mini 新拖动仍不得在真机前写成已验证。
 
