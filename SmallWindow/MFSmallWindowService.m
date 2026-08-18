@@ -542,14 +542,10 @@ static NSDictionary<NSString *, id> *MFSmallWindowStartupGeometryMetadata(
                                   session:
         (id<MFHostedSceneSession>)session
                                    reason:(NSString *)reason;
-- (void)finishLauncherSupersededKeepAliveCloseForSession:
-            (id<MFHostedSceneSession>)session
-                                                bundleIdentifier:
-            (NSString *)bundleIdentifier
-                                        switcherSnapshot:
-            (NSDictionary<NSString *, id> *)switcherSnapshot
-                                                   reason:
-            (NSString *)reason;
+- (void)requestUnderlayRestorationForKeepAliveCloseBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                                            record:
+        (nullable MFSmallWindowSessionRecord *)record;
 - (void)pollKeepAliveCloseForSession:
         (id<MFHostedSceneSession>)session
                          bundleIdentifier:(NSString *)bundleIdentifier
@@ -7157,9 +7153,10 @@ static void MFSmallWindowServiceLockStateCallback(
         [self persistRootActiveSessionIndex];
         return;
     }
-    BOOL keepaliveClosed = [event isEqualToString:@"closed-keepalive"] ||
-        [event isEqualToString:@"closed-keepalive-owner-indeterminate"];
+    BOOL keepaliveClosed = [event isEqualToString:@"closed-keepalive"];
     BOOL presentationClosed = keepaliveClosed ||
+        [event isEqualToString:
+            @"closed-keepalive-owner-indeterminate-failed-closed"] ||
         [event isEqualToString:@"closed"] ||
         [event isEqualToString:@"close-failed"] ||
         [event isEqualToString:
@@ -9050,6 +9047,50 @@ static void MFSmallWindowServiceLockStateCallback(
         reason.length > 0 ? reason : @"manual-close-hard-close"];
 }
 
+- (void)requestUnderlayRestorationForKeepAliveCloseBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                                            record:
+        (MFSmallWindowSessionRecord *)record {
+    NSString *underlayBundleIdentifier =
+        record.underlayBundleIdentifier ?: @"";
+    BOOL homeUnderlay = underlayBundleIdentifier.length == 0 ||
+        [underlayBundleIdentifier isEqualToString:
+            @"com.apple.springboard"] ||
+        [underlayBundleIdentifier isEqualToString:bundleIdentifier];
+    if (homeUnderlay) {
+        NSDictionary<NSString *, id> *underlayDetails = nil;
+        BOOL issued = MFReturnToHomeScreenWithCompletion(nil,
+                                                         &underlayDetails);
+        [self recordReportEvent:@"close-underlay-restoration-requested"
+                        details:@{
+            @"route": @"home",
+            @"issued": @(issued),
+            @"underlayBundleIdentifier": underlayBundleIdentifier,
+            @"details": underlayDetails ?: @{},
+            @"requestIsOwnerEvidence": @NO
+        }
+                       terminal:NO];
+        return;
+    }
+
+    dispatch_async(self.context.workspaceOpenQueue, ^{
+        BOOL issued = MFOpenApplicationWithSystemWorkspace(
+            underlayBundleIdentifier
+        );
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self recordReportEvent:
+                @"close-underlay-restoration-requested"
+                              details:@{
+                @"route": @"application",
+                @"issued": @(issued),
+                @"underlayBundleIdentifier": underlayBundleIdentifier,
+                @"requestIsOwnerEvidence": @NO
+            }
+                             terminal:NO];
+        });
+    });
+}
+
 - (void)beginKeepAliveCloseForCoordinator:
         (MFSmallWindowCoordinator *)coordinator
                                   session:
@@ -9082,6 +9123,11 @@ static void MFSmallWindowServiceLockStateCallback(
                 MFSmallWindowTaskPersistencePolicySnapshotOnly];
     [[MFSmallWindowTaskBridge sharedBridge]
         stopProtectingSession:session];
+    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    MFSmallWindowSessionRecord *record =
+        [root.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
+    [self requestUnderlayRestorationForKeepAliveCloseBundleIdentifier:
+        bundleIdentifier record:record];
     [self recordReportEvent:@"close-owner-transition-started"
                     details:@{
         @"reason": reason ?: @"unknown",
@@ -9257,17 +9303,6 @@ static void MFSmallWindowServiceLockStateCallback(
         }
                        terminal:NO];
 
-        if (self.keepAliveCloseSupersededByLauncher) {
-            [self finishLauncherSupersededKeepAliveCloseForSession:
-                retainedSession
-                                                   bundleIdentifier:
-                bundleIdentifier
-                                           switcherSnapshot:
-                switcherSnapshot ?: @{}
-                                                      reason:reason];
-            return;
-        }
-
         [self pollKeepAliveCloseForSession:retainedSession
                          bundleIdentifier:bundleIdentifier
                                generation:generation
@@ -9279,59 +9314,6 @@ static void MFSmallWindowServiceLockStateCallback(
                          switcherSnapshot:switcherSnapshot ?: @{}
                                    reason:reason];
     }];
-}
-
-- (void)finishLauncherSupersededKeepAliveCloseForSession:
-            (id<MFHostedSceneSession>)session
-                                                bundleIdentifier:
-            (NSString *)bundleIdentifier
-                                        switcherSnapshot:
-            (NSDictionary<NSString *, id> *)switcherSnapshot
-                                                   reason:
-            (NSString *)reason {
-    if (!self.keepAliveCloseInFlight || session == nil ||
-        self.context.coordinator != nil) {
-        return;
-    }
-    if (bundleIdentifier.length > 0) {
-        self.retainedBackgroundTasks[bundleIdentifier] = session;
-    }
-    self.context.surfaceLeaseGeneration += 1;
-    BOOL surfaceClosed = MFSmallWindowSurfaceLeaseClose(
-        [self.context surfaceLeasePointer],
-        MFSmallWindowSurfaceOwnerMeiFlowFloating,
-        self.context.surfaceLeaseGeneration
-    );
-    BOOL surfaceModelRepaired = NO;
-    if (!surfaceClosed) {
-        self.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
-            MFSmallWindowSurfaceOwnerNone,
-            MFSmallWindowUnderlayPolicyHome
-        );
-        surfaceModelRepaired = YES;
-    }
-    self.context.activeOpenUsesExactExistingScene = NO;
-    self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
-    self.context.closeOwnerGeneration += 1;
-    self.keepAliveCloseInFlight = NO;
-    self.keepAliveCloseSupersededByLauncher = NO;
-    [self recordReportEvent:@"closed-keepalive"
-                    details:@{
-        @"reason": reason ?: @"unknown",
-        @"bundleIdentifier": bundleIdentifier ?: @"",
-        @"snapshot": switcherSnapshot ?: @{},
-        @"ownerRetained": @YES,
-        @"presenterReleasedBeforeRouterUnlock": @YES,
-        @"sceneBackgroundAuthoritativelyObserved": @NO,
-        @"ownerObservationBlockingRouter": @NO,
-        @"supersededByLauncher": @YES,
-        @"surfaceClosed": @(surfaceClosed),
-        @"surfaceModelRepaired": @(surfaceModelRepaired),
-        @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
-            [self.context surfaceLeasePointer],
-            self.context.surfaceLeaseBundleIdentifier)
-    }
-                   terminal:YES];
 }
 
 - (void)pollKeepAliveCloseForSession:
@@ -9347,14 +9329,6 @@ static void MFSmallWindowServiceLockStateCallback(
         (NSDictionary<NSString *, id> *)switcherSnapshot
                                    reason:(NSString *)reason {
     if (self.context.closeOwnerGeneration != generation || self.context.coordinator != nil) {
-        return;
-    }
-    if (self.keepAliveCloseSupersededByLauncher) {
-        [self finishLauncherSupersededKeepAliveCloseForSession:session
-                                             bundleIdentifier:bundleIdentifier
-                                             switcherSnapshot:
-            switcherSnapshot ?: @{}
-                                                        reason:reason];
         return;
     }
     id scene = nil;
@@ -9412,6 +9386,8 @@ static void MFSmallWindowServiceLockStateCallback(
         self.context.activeOpenUsesExactExistingScene = NO;
         self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
         self.context.closeOwnerGeneration += 1;
+        BOOL supersededByLauncher =
+            self.keepAliveCloseSupersededByLauncher;
         self.keepAliveCloseInFlight = NO;
         self.keepAliveCloseSupersededByLauncher = NO;
         [self recordReportEvent:@"closed-keepalive"
@@ -9424,6 +9400,9 @@ static void MFSmallWindowServiceLockStateCallback(
             @"sceneBackgroundAuthoritativelyObserved": @YES,
             @"ownerEvidence": sample,
             @"ownerRetained": @YES,
+            @"supersededByLauncher": @(supersededByLauncher),
+            @"ownerObservationCompletedBeforeRouterUnlock": @YES,
+            @"ownerObservationBlockingRouter": @NO,
             @"surfaceClosed": @(surfaceClosed),
             @"surfaceModelRepaired": @(surfaceModelRepaired),
             @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
@@ -9433,9 +9412,10 @@ static void MFSmallWindowServiceLockStateCallback(
         return;
     }
     if (pollIndex + 1 >= 100) {
-        if (bundleIdentifier.length > 0) {
-            self.retainedBackgroundTasks[bundleIdentifier] = session;
-        }
+        MFSmallWindowService *root = self.routerMode ? self : self.router;
+        [self.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+        [root.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+        self.context.workspaceFullRetainedSession = nil;
         self.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
             MFSmallWindowSurfaceOwnerNone,
             MFSmallWindowUnderlayPolicyHome
@@ -9445,15 +9425,19 @@ static void MFSmallWindowServiceLockStateCallback(
         self.context.closeOwnerGeneration += 1;
         self.keepAliveCloseInFlight = NO;
         self.keepAliveCloseSupersededByLauncher = NO;
-        [self recordReportEvent:@"closed-keepalive-owner-indeterminate"
+        [self recordReportEvent:
+            @"closed-keepalive-owner-indeterminate-failed-closed"
                         details:@{
             @"reason": reason ?: @"unknown",
             @"bundleIdentifier": bundleIdentifier,
             @"timeoutSeconds": @5.0,
             @"lastSample": sample,
             @"snapshot": switcherSnapshot ?: @{},
-            @"exactSessionRetained": @YES,
+            @"exactSessionRetained": @NO,
+            @"applicationTaskRetentionClaimed": @NO,
+            @"retainedProvenancePublished": @NO,
             @"floatingPresenterPresent": @NO,
+            @"failClosed": @YES,
             @"fullscreenFallbackAllowed": @NO,
             @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
                 [self.context surfaceLeasePointer], self.context.surfaceLeaseBundleIdentifier)

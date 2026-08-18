@@ -345,6 +345,8 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 @property (nonatomic, strong, nullable) UITapGestureRecognizer
     *bottomIndicatorDoubleTapGesture;
 @property (nonatomic, strong, nullable) UIView *topInteractionView;
+@property (nonatomic, strong, nullable) UIView
+    *keyboardPriorityInteractionView;
 @property (nonatomic, strong, nullable) UIView *bottomInteractionView;
 @property (nonatomic, strong, nullable) UIView *bottomLeftResizeInteractionView;
 @property (nonatomic, strong, nullable) UIView
@@ -437,6 +439,27 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 - (CGRect)quickSessionDockHitFrame;
 - (BOOL)quickSessionDockOwnsPointInOverlay:(CGPoint)point;
 - (void)reconcileQuickSessionDockJointEnvelopeAnimated:(BOOL)animated;
+
+@end
+
+@interface MFKeyboardPriorityInteractionView : UIView
+@end
+
+@implementation MFKeyboardPriorityInteractionView
+
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    (void)event;
+    UIWindow *window = self.window;
+    if (window == nil || self.hidden || self.alpha <= 0.01) {
+        return NO;
+    }
+    UIScreen *screen = window.screen ?: UIScreen.mainScreen;
+    CGPoint windowPoint = [self convertPoint:point toView:window];
+    CGPoint screenPoint = [window convertPoint:windowPoint
+                             toCoordinateSpace:screen.coordinateSpace];
+    return [[MFKeyboardCarrierController sharedController]
+        ownsPriorityInteractionAtScreenPoint:screenPoint];
+}
 
 @end
 
@@ -1500,6 +1523,13 @@ static NSString *MFFlymeInputContractName(
     topPan.cancelsTouchesInView = YES;
     topPan.enabled = NO;
 
+    MFKeyboardPriorityInteractionView *keyboardPriorityInteractionView =
+        [[MFKeyboardPriorityInteractionView alloc]
+            initWithFrame:rootController.view.bounds];
+    keyboardPriorityInteractionView.backgroundColor = UIColor.clearColor;
+    keyboardPriorityInteractionView.opaque = NO;
+    keyboardPriorityInteractionView.autoresizingMask =
+        UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     UIPanGestureRecognizer *keyboardPriorityPan =
         [[UIPanGestureRecognizer alloc]
             initWithTarget:self
@@ -1572,16 +1602,11 @@ static NSString *MFFlymeInputContractName(
     topInteractionView.userInteractionEnabled = YES;
     bottomInteractionView.userInteractionEnabled = NO;
     [topInteractionView addGestureRecognizer:topPan];
-    [rootController.view addGestureRecognizer:keyboardPriorityPan];
     [rootController.view addGestureRecognizer:bottomPan];
     [rootController.view addGestureRecognizer:bottomIndicatorDoubleTap];
     [rootController.view addGestureRecognizer:bottomLeftResizePan];
     [rootController.view addGestureRecognizer:bottomRightResizePan];
-    [topPan requireGestureRecognizerToFail:keyboardPriorityPan];
-    [bottomPan requireGestureRecognizerToFail:keyboardPriorityPan];
-    [bottomLeftResizePan requireGestureRecognizerToFail:
-        keyboardPriorityPan];
-    [bottomRightResizePan requireGestureRecognizerToFail:
+    [keyboardPriorityInteractionView addGestureRecognizer:
         keyboardPriorityPan];
 
     UIControl *edgeHiddenControl = [[UIControl alloc] initWithFrame:CGRectZero];
@@ -1645,6 +1670,7 @@ static NSString *MFFlymeInputContractName(
     [rootController.view addSubview:bottomRightResizeHorizontalInteractionView];
     [rootController.view addSubview:edgeHiddenControl];
     [rootController.view addSubview:quickSessionDock];
+    [rootController.view addSubview:keyboardPriorityInteractionView];
 
     self.overlayWindow = window;
     self.shellView = shell;
@@ -1653,6 +1679,8 @@ static NSString *MFFlymeInputContractName(
     self.quickSessionDockView = quickSessionDock;
     self.bottomIndicatorDoubleTapGesture = bottomIndicatorDoubleTap;
     self.topInteractionView = topInteractionView;
+    self.keyboardPriorityInteractionView =
+        keyboardPriorityInteractionView;
     self.bottomInteractionView = bottomInteractionView;
     self.bottomLeftResizeInteractionView = bottomLeftResizeInteractionView;
     self.bottomLeftResizeHorizontalInteractionView =
@@ -2358,12 +2386,14 @@ static NSString *MFFlymeInputContractName(
     self.overlayWindow.rootViewController = nil;
     self.hostView = nil;
     [self.topInteractionView removeFromSuperview];
+    [self.keyboardPriorityInteractionView removeFromSuperview];
     [self.bottomInteractionView removeFromSuperview];
     [self.bottomLeftResizeInteractionView removeFromSuperview];
     [self.bottomLeftResizeHorizontalInteractionView removeFromSuperview];
     [self.bottomRightResizeInteractionView removeFromSuperview];
     [self.bottomRightResizeHorizontalInteractionView removeFromSuperview];
     self.topInteractionView = nil;
+    self.keyboardPriorityInteractionView = nil;
     self.bottomInteractionView = nil;
     self.bottomLeftResizeInteractionView = nil;
     self.bottomLeftResizeHorizontalInteractionView = nil;
@@ -3037,6 +3067,13 @@ static NSString *MFFlymeInputContractName(
         return NO;
     }
     CGPoint location = [touch locationInView:self.overlayWindow];
+    UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
+    CGPoint screenPoint = [self.overlayWindow convertPoint:location
+        toCoordinateSpace:screen.coordinateSpace];
+    if ([[MFKeyboardCarrierController sharedController]
+            ownsPriorityInteractionAtScreenPoint:screenPoint]) {
+        return NO;
+    }
     if ([self quickSessionDockOwnsPointInOverlay:location]) {
         return NO;
     }

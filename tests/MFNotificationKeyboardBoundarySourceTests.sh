@@ -56,16 +56,28 @@ for required in 'ownsPriorityInteractionAtScreenPoint:' \
     fi
 done
 
-for required in 'keyboardPriorityDragGesture' \
+for required in 'MFKeyboardPriorityInteractionView' \
+    '- (BOOL)pointInside:' \
+    'keyboardPriorityInteractionView' \
+    '[keyboardPriorityInteractionView addGestureRecognizer:' \
+    '[rootController.view addSubview:keyboardPriorityInteractionView]' \
+    'keyboardPriorityDragGesture' \
     'handleKeyboardPriorityDrag:' \
     'handlePriorityTopDragState:gesture.state' \
-    'requireGestureRecognizerToFail:keyboardPriorityPan' \
     'ownsPriorityInteractionAtScreenPoint:screenPoint'; do
-    if ! grep -Fq "$required" "$MF_PRESENTER"; then
+    if ! grep -Fq -- "$required" "$MF_PRESENTER"; then
         echo "overlapping shell input tree must proxy the exact carrier top drag: $required" >&2
         exit 1
     fi
 done
+
+if grep -Fq '[rootController.view addGestureRecognizer:keyboardPriorityPan]' \
+        "$MF_PRESENTER" ||
+   grep -Fq 'requireGestureRecognizerToFail:keyboardPriorityPan' \
+        "$MF_PRESENTER"; then
+    echo "keyboard priority must use a topmost exact hit-test view without global gesture delay" >&2
+    exit 1
+fi
 
 if grep -Fq 'ownsPriorityInteractionAtScreenPoint:' \
         "$MF_PROJECT_DIR/SmallWindow/MFPassThroughWindow.m"; then

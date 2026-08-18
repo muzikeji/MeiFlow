@@ -100,8 +100,11 @@ contains "$MF_SERVICE" 'restoreParkedManualCloseForBundleIdentifier:' \
 for required in 'keepAliveCloseInFlight' \
     'keepAliveCloseSupersededByLauncher' \
     '@"keepalive-close-superseded-by-launcher"' \
-    'finishLauncherSupersededKeepAliveCloseForSession:' \
-    '@"presenterReleasedBeforeRouterUnlock": @YES' \
+    'requestUnderlayRestorationForKeepAliveCloseBundleIdentifier:' \
+    '@"close-underlay-restoration-requested"' \
+    'MFReturnToHomeScreenWithCompletion' \
+    'MFOpenApplicationWithSystemWorkspace' \
+    '@"ownerObservationCompletedBeforeRouterUnlock": @YES' \
     '@"ownerObservationBlockingRouter": @NO' \
     '[self recordReportEvent:@"closed-keepalive"'; do
     if ! grep -Fq "$required" "$MF_SERVICE"; then
@@ -117,14 +120,31 @@ fi
 poll_region=$(method_occurrence_region "$MF_SERVICE" \
     'pollKeepAliveCloseForSession:' 3)
 supersede_line=$(printf '%s\n' "$poll_region" |
-    grep -n 'if (self.keepAliveCloseSupersededByLauncher)' |
+    grep -n 'BOOL supersededByLauncher =' |
     head -1 | cut -d: -f1)
-owner_resolution_line=$(printf '%s\n' "$poll_region" |
-    grep -n 'MFResolveUniqueApplicationSceneIdentity(' |
+release_line=$(printf '%s\n' "$poll_region" |
+    grep -n 'if (nextConsecutive >= 2)' |
     head -1 | cut -d: -f1)
-if [ -z "$supersede_line" ] || [ -z "$owner_resolution_line" ] ||
-   [ "$supersede_line" -ge "$owner_resolution_line" ]; then
-    fail "launcher supersede must bypass owner polling after presenter release"
+if [ -z "$supersede_line" ] || [ -z "$release_line" ] ||
+   [ "$supersede_line" -le "$release_line" ]; then
+    fail "launcher supersede may unlock only after exact background confirmation"
+fi
+if printf '%s\n' "$poll_region" |
+        grep -Fq 'if (self.keepAliveCloseSupersededByLauncher)'; then
+    fail "launcher supersede must not bypass exact background confirmation"
+fi
+for required in \
+    '@"closed-keepalive-owner-indeterminate-failed-closed"' \
+    '[root.retainedBackgroundTasks removeObjectForKey:bundleIdentifier]' \
+    '@"exactSessionRetained": @NO' \
+    '@"applicationTaskRetentionClaimed": @NO' \
+    '@"retainedProvenancePublished": @NO'; do
+    if ! printf '%s\n' "$poll_region" | grep -Fq "$required"; then
+        fail "indeterminate owner timeout must not publish hot-retain provenance: $required"
+    fi
+done
+if grep -Fq '@"closed-keepalive-owner-indeterminate"' "$MF_SERVICE"; then
+    fail "legacy indeterminate timeout must not be treated as retained keepalive"
 fi
 
 contains "$MF_ENVIRONMENT_HEADER" 'MFSystemOverlayBlocksLauncherInput' \
