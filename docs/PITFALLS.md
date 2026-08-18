@@ -486,6 +486,13 @@
 - **规则**：业务只需要顶边移动时，使用已验证的 `_UISystemGestureManager`主显示 recognizer作为唯一 owner，比复制完整键盘 forwarding ABI更窄。它必须按屏幕坐标精确准入 Carrier既有 top region；Carrier window、本地 shell和Mini不得保留第二个顶边 pan。若主显示 recognizer仍收不到触摸，才升级为完整 Scene event-deferring/forwarding方案。
 - **状态**：70 已改为 `MFKeyboardCarrierSystemPanGestureRecognizer`，并删除 Carrier本地 top pan和shell proxy；待设备验证中央触点的 accepted count与移动结果。
 
+### 5.32 系统显示手势可用不等于能在 dylib initializer 中解析主显示 manager
+
+- **直接证据**：70重载后两次SpringBoard crash均在启动约2秒内发生，主线程为`MFRegisterSystemGlobalGestureRecognizer -> MFMainDisplayIdentity -> mainDisplaySceneManager -> SBMainDisplaySceneManager init -> SBFaceContactExpectationManager`，以`EXC_BREAKPOINT/SIGTRAP`终止。Mini同一注册API历史可用，因为它在Presenter出现后才调用，而不是initializer。
+- **坑**：看到注册helper已有真机基线，就在新的singleton `start`里立即调用；这会把“API合同正确”和“SpringBoard依赖图已完成初始化”混为一谈。
+- **规则**：constructor/start只能创建本地对象、监听通知，不能主动解析或创建SB主显示SceneManager。显示identity、system gesture manager等只能在真实业务state/host到达后的main-queue reconcile中延迟获取；源码测试必须检查调用位置而不只检查selector存在。
+- **状态**：71将recognizer初始化为disabled，注册唯一移到Carrier reconcile，并加入反向源码守卫；待重载验证Safe Mode消失。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物

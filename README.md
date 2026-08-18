@@ -175,18 +175,20 @@ pan 改挂透明 root 后丢失蓝色 guide 版本可用的窗外命中。65 保
 正常计算，所有其他 bundle 及同 bundle 的其他已确认 Scene 返回零 intersection；当前
 QQ/微信只是首个复现矩阵，生产逻辑没有 App 特判，也不调用 `endEditing` 或清空输入状态。
 67–69 的真机结果依次否定 pass-through window、shell root recognizer和shell顶层 UIView
-三种中央重叠触摸方案。70将键盘 source crop和全局几何保持不变，但顶边移动改为项目既有
+三种中央重叠触摸方案。71继承70并保持键盘 source crop和全局几何不变，顶边移动改为项目既有
 `_UISystemGestureManager`主显示 recognizer：它从真实触摸窗口转换物理屏坐标，只在 Carrier
 唯一 top region准入并直接执行 Carrier单一 move/clamp/persist事务。Carrier window不再有
 本地 top pan，shell也不再有 keyboard proxy；Mini与普通 shell手势在该区域明确 yield。
-top region之外移动三态任一小窗，仍只向 exact active bundle+Scene请求关闭键盘。
+top region之外移动三态任一小窗，仍只向 exact active bundle+Scene请求关闭键盘。70曾因
+initializer过早创建mainDisplaySceneManager进入Safe Mode；71只在真实键盘host的Carrier
+reconcile阶段延迟注册，启动期不访问主显示manager。
 
 Lightweight、Mini、EdgeHidden 的关闭也从手势提交开始统一。旧 Lightweight
 `manualCloseParked`会隐藏UI却把App Scene留在前台五秒，现已连同Presenter park/restore、
 Coordinator子状态和Router parked replay全部删除。三种形态现在立即执行解除保护、恢复真实
 underlay、释放Floating Presenter并确认exact Scene/handle/process后台；只有连续后台正证据
 成立才发布 retained并drain下一意图，未知状态仍fail-closed。同App重开走真实后台后的exact
-hot restore，不再靠透明前台停车。70已通过完整离线回归和arm64e验包，真机音频与中央拖动
+hot restore，不再靠透明前台停车。71已通过完整离线回归和arm64e验包，真机音频与中央拖动
 矩阵待安装后确认。
 
 64 将键盘与小窗的位置从“调用方/宿主生命周期”统一为产品级全局状态。键盘不再用 App

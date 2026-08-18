@@ -203,6 +203,12 @@
 - **`0.8.8-70` 候选身份**：`packages/com.xcode.meiflow_0.8.8-70_iphoneos-arm64e.deb`，`595008` bytes，构建时间 `2026-08-18 12:46:05 +0800`，SHA-256=`cc4acdc48ea0eea1c73cbf708ecf8947719af81890141608b4a0d1f43f4f6255`。主/Prefs UUID分别为 `1E36D884-EB33-33AB-BA90-406FD48E7BA7`、`50576A4E-1299-3C68-842C-BA57C3847E13`；两者均为 `arm64e / minos 17.1 / SDK 26.2`。control Version=`0.8.8-70`、Installed-Size=`1896`、固件依赖 `>=17.1.1 && <17.1.2`。独立展开目录 `/private/tmp/meiflow-70-verify.GQwyhm` 已核对6份 plist、所需新合同存在，旧 parked/shell proxy合同不存在。
 - **70 最小真机验收**：A）抖音 Lightweight有声播放时双击关闭，UI消失后声音必须立即停止；日志不得出现任何 park/grace事件，必须直接出现 `close-immediate-transaction-started -> close-underlay-restoration-requested/completed -> owner samples`。B）Lightweight、Mini、侧边分别关闭，三种形态均按同一链进入后台；立即打开原 App或其他 App不得误回全屏。C）键盘顶边左/中/右、与任意小窗重叠/不重叠六个触点都必须出现 `system-top-touch-latched`和 `top-drag-ended inputRoute=system-display-keyboard-top`；`acceptedTouchCount`增长，shell与Mini不移动。D）键盘 top region外拖动小窗仍执行 exact keyboard dismiss并继续移动。E）锁屏双角色、全屏 handoff、AppSwitcher和通知精确会话不回归。
 
+### D0.Y `0.8.8-71` 主显示手势延迟注册 / Safe Mode 修复
+
+- **70 启动崩溃证据**：用户手动安装并重载后立即进入 Safe Mode，未进入任何小窗业务操作。两份 crash `/private/tmp/meiflow-70-crash.B5Ho2W/SpringBoard-2026-08-18-125534.ips` 与 `...125553.ips` 均为 `EXC_BREAKPOINT/SIGTRAP`；后者 PID=`21503`、主线程栈精确闭合 `MeiFlow MFRegisterSystemGlobalGestureRecognizer -> MFMainDisplayIdentity -> +[SBSceneManagerCoordinator mainDisplaySceneManager] -> -[SBMainDisplaySceneManager init...] -> SBFaceContactExpectationManager assertion`，payload UUID=`1E36D884-EB33-33AB-BA90-406FD48E7BA7`与70一致。根因是Carrier `start`在dylib initializer期间主动创建主显示SceneManager，不是立即关闭重构或用户操作。
+- **71 窄修复**：保留70全部三态立即关闭和系统显示键盘方案；`start`只建立本地 recognizer对象且保持disabled，不再读取main display identity。只有键盘state、正式frame和host到达并进入Carrier `reconcileForReason:`后，才调用`ensureSystemTopDragRegistration`；此时SpringBoard主显示manager已完成启动。源码守卫明确禁止`start`调用注册，并要求reconcile持有唯一调用点。
+- **冻结代码与候选**：提交=`4a6ab96`、tag=`meiflow-0.8.8-71-code`。包`packages/com.xcode.meiflow_0.8.8-71_iphoneos-arm64e.deb`为`595016` bytes，构建时间`2026-08-18 12:58:17 +0800`，SHA-256=`22b6c511f1612185723016e05e48e82859ea2a1bd9ecdb3b758c737304513dc1`；主/Prefs UUID=`901666EC-5ACB-3488-AC31-BEDFD8194F5D`、`CAB16ABF-8238-3154-A1B3-38461363E784`，control Version=`0.8.8-71`、Installed-Size=`1896`，6份plist通过。完整测试、diff check和final build通过；尚未安装/重载/真机验收。
+
 ### D0.N 通知下拉小窗与屏幕级键盘
 
 - **状态**：39 通知下拉通过；40 排除 state/Scene/frame；41 证明 UIKit 逻辑几何已全屏；42 的同步 Presenter 重挂载已被真机否定；43 安全回退完成；44 独立键盘承载经用户真机确认可以下沉显示；45/46 依次暴露默认尺寸、角区基准和二次缩放；47 的单次缩放/顶部输入进入真机后暴露临时 frame 与截屏收回生命周期；48 已完成对应窄修复，待实机。
