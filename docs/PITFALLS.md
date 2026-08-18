@@ -500,6 +500,13 @@
 - **规则**：关闭必须主动提交exact系统Scene settings transaction，并在completion后只做一次身份与生命周期核对；不得用递归poll推动本来没有发生的状态变化。关闭期间用户激活意图采用latest-wins，不能把每次重复触摸都作为独立业务事务。首帧live binding、全屏handoff和Workspace owner检查属于不同安全边界，除非取得等价系统事件证据，否则不得随关闭poll一起删除。
 - **状态**：72在Provider内ABI-gated写入并回读`foreground=NO/backgrounded=YES`，删除keepalive recurring poll和8项用户backlog；静态、全量离线测试与arm64e验包通过，尚未上传/安装/真机验证。
 
+### 5.34 Freshness heartbeat、打开诊断和持久报告不应在稳定后继续制造UI工作
+
+- **直接证据**：71约325秒日志中foreground state有589次，绝大多数是相同bundle的`active=yes/portrait/393×852`；每次都导致SpringBoard notification和Launcher frontmost/orientation refresh。ReportStore generation同期达到1060。每个open另启动最多120次、每50ms一次的完整session diagnostic、surface binding和shell snapshot；hot restore约400ms已提交后仍继续到6秒。
+- **坑**：为减少日志直接停止heartbeat会让两秒freshness失效；只在ReportStore后台队列丢写可能破坏terminal顺序；按固定时间砍timeline会丢失真正慢启动的失败证据。性能优化不能靠删除判真依据。
+- **规则**：heartbeat transport与时间戳继续更新，只把时间戳变化从UI语义变化中分离；非终态root index在主线程生成前合并，explicit stable/terminal必须能取消旧块并立即持久化；timeline以真实OpenTransaction committed为停止事件，未提交路径保留原6秒上限和采样频率。
+- **状态**：73实现三项行为保持型收窄并新增源码/纯函数守卫；本地全量测试与验包通过，实际SpringBoard CPU、写入generation和timeline样本数待真机对照。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物
