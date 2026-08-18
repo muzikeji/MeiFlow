@@ -101,6 +101,24 @@ int main(void) {
                 @"qq|1|uid123456789012345678901|123456789",
                 @"com.ss.iphone.ugc.Aweme"),
             @"notification identity matching must reject unrelated and cross-platform values");
+        NSString *qqStoredIdentity =
+            @"qq|1|uid123456789012345678901|123456789";
+        MFAssert(
+            MFPlatformQuickReplyNotificationCandidateMatchesStoredIdentity(
+                @"uid123456789012345678901", qqStoredIdentity,
+                @"com.tencent.mqq") &&
+            MFPlatformQuickReplyNotificationCandidateMatchesStoredIdentity(
+                @"123456789", qqStoredIdentity,
+                @"com.tencent.mqq"),
+            @"QQ notification object graph must exact-match either stable peer component");
+        MFAssert(
+            !MFPlatformQuickReplyNotificationCandidateMatchesStoredIdentity(
+                @"prefix-123456789", qqStoredIdentity,
+                @"com.tencent.mqq") &&
+            !MFPlatformQuickReplyNotificationCandidateMatchesStoredIdentity(
+                @"123456789", qqStoredIdentity,
+                @"com.ss.iphone.ugc.Aweme"),
+            @"QQ object-graph candidates must reject partial and cross-platform matches");
 
         NSLog(@"MFQuickReplyTransportBoundaryTests passed");
     }

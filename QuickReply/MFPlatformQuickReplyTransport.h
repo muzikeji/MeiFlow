@@ -14,6 +14,12 @@ FOUNDATION_EXPORT BOOL MFPlatformQuickReplyNotificationThreadMatchesIdentity(
     NSString *storedIdentity,
     NSString *bundleIdentifier
 );
+FOUNDATION_EXPORT BOOL
+MFPlatformQuickReplyNotificationCandidateMatchesStoredIdentity(
+    NSString *candidate,
+    NSString *storedIdentity,
+    NSString *bundleIdentifier
+);
 
 typedef void (^MFPlatformQuickReplyClientAcknowledgement)(
     BOOL success,
@@ -72,6 +78,14 @@ typedef void (^MFPlatformQuickReplyActivationCompletion)(
 // exact zero/multiple matches fail closed and return nil.
 + (nullable NSString *)opaqueHandleForNotificationThreadIdentifier:
     (NSString *)threadIdentifier
+                                                   bundleIdentifier:
+    (NSString *)bundleIdentifier;
+
+// QQ notification request/context candidate lookup, matching only exact
+// peerUid/peerUin components from this platform's protected Store. Multiple
+// records or a cross-platform candidate fail closed.
++ (nullable NSString *)opaqueHandleForNotificationIdentityCandidate:
+    (NSString *)candidate
                                                    bundleIdentifier:
     (NSString *)bundleIdentifier;
 

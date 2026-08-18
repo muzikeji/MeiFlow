@@ -53,6 +53,10 @@ static uint64_t const MFObservedDouyinViewModelOffset = 524087800;
 static NSString * const MFObservedDouyinListViewModelClass =
     @"AWEIMChatListControllerViewModel";
 static uint64_t const MFObservedDouyinCellViewModelsOffset = 523856752;
+static NSString * const MFObservedDouyinChatModelClass =
+    @"AWEIMChatModel";
+static uint64_t const MFObservedDouyinSessionIDOffset = 524127672;
+static uint64_t const MFObservedDouyinAvatarImageOffset = 524115272;
 static NSString * const MFObservedDouyinMessageController =
     @"AWEIMMessageListViewController";
 static uint64_t const MFObservedDouyinConversationIDOffset = 513169468;
@@ -63,16 +67,19 @@ typedef void (*MFObservedViewDidAppearIMP)(id, SEL, BOOL);
 typedef void (*MFObservedQQJumpIMP)(id, SEL, id, int, id);
 typedef void (*MFObservedQQListIMP)(id, SEL, id);
 typedef void (*MFObservedQQRecentPushIMP)(id, SEL, id, BOOL);
+typedef void (*MFObservedQQCollectionSelectIMP)(id, SEL, id, id);
 typedef void (*MFObservedDouyinSelectIMP)(id, SEL, id, id, BOOL);
 
 static MFObservedViewDidAppearIMP MFObservedOriginalViewDidAppear;
 static MFObservedQQJumpIMP MFObservedOriginalQQJump;
 static MFObservedQQListIMP MFObservedOriginalQQList;
 static MFObservedQQRecentPushIMP MFObservedOriginalQQRecentPush;
+static MFObservedQQCollectionSelectIMP MFObservedOriginalQQCollectionSelect;
 static MFObservedDouyinSelectIMP MFObservedOriginalDouyinSelect;
 static BOOL MFObservedQQJumpAdmission;
 static BOOL MFObservedQQListAdmission;
 static BOOL MFObservedQQRecentPushAdmission;
+static BOOL MFObservedQQCollectionSelectAdmission;
 static BOOL MFObservedDouyinSelectAdmission;
 
 static void MFObservedViewDidAppearHook(UIViewController *controller,
@@ -88,6 +95,10 @@ static void MFObservedQQRecentPushHook(id controller,
                                        SEL selector,
                                        id destinationController,
                                        BOOL animated);
+static void MFObservedQQCollectionSelectHook(id delegate,
+                                              SEL selector,
+                                              id collectionView,
+                                              id indexPath);
 static void MFObservedDouyinSelectHook(id controller,
                                        SEL selector,
                                        id tableView,
@@ -105,6 +116,7 @@ static void MFObservedDouyinSelectHook(id controller,
 @property (nonatomic, weak, nullable) id connectorAnchor;
 @property (nonatomic, weak, nullable) id listController;
 @property (nonatomic, strong, nullable) NSIndexPath *listIndexPath;
+@property (nonatomic, copy, nullable) NSString *nativeListIdentity;
 @property (nonatomic, assign) int jumpType;
 @end
 @implementation MFObservedPlatformSession
@@ -131,14 +143,20 @@ static void MFObservedDouyinSelectHook(id controller,
 @property (nonatomic, weak, nullable) id pendingQQService;
 @property (nonatomic, assign) int pendingQQJumpType;
 @property (nonatomic, assign) BOOL qqInventoryRequested;
+@property (nonatomic, assign) BOOL qqListTopologyEmitted;
 @property (nonatomic, copy, nullable) NSData *pendingAvatarData;
 @property (nonatomic, weak, nullable) id latestDouyinListController;
 @property (nonatomic, strong, nullable) NSIndexPath *pendingDouyinIndexPath;
+@property (nonatomic, copy, nullable) NSString *pendingDouyinListIdentity;
 @property (nonatomic, assign) BOOL douyinModelDiagnosticEmitted;
 
 - (void)observeQQRecentPushController:(UIViewController *)controller
                     destinationController:(UIViewController *)destination
                            beforeStackCount:(NSUInteger)beforeStackCount;
+- (void)emitQQListTopologyForController:(UIViewController *)controller;
+- (void)observeQQCollectionSelection:
+            (UICollectionView *)collectionView
+                                  indexPath:(NSIndexPath *)indexPath;
 - (void)emitDouyinListModelDiagnosticForController:
             (UIViewController *)controller
                                            chatList:(NSArray *)chatList;
@@ -175,6 +193,16 @@ static Method MFObservedDirectMethod(Class cls, SEL selector) {
     }
     free(methods);
     return result;
+}
+
+static Class MFObservedMethodOwner(Class cls, SEL selector) {
+    for (Class current = cls; current != Nil;
+         current = class_getSuperclass(current)) {
+        if (MFObservedDirectMethod(current, selector) != NULL) {
+            return current;
+        }
+    }
+    return Nil;
 }
 
 static BOOL MFObservedMethodContract(Class owner,
@@ -223,6 +251,73 @@ static BOOL MFObservedDouyinModelMethodIsRelevant(NSString *selectorName) {
         }
     }
     return NO;
+}
+
+static BOOL MFObservedQQListMethodIsRelevant(NSString *selectorName) {
+    NSString *lower = selectorName.lowercaseString;
+    if (lower.length == 0 || lower.length > 180) {
+        return NO;
+    }
+    for (NSString *token in @[
+            @"select", @"item", @"model", @"viewmodel", @"contact",
+            @"recent", @"session", @"chat", @"aio", @"avatar",
+            @"unread", @"datasource"
+        ]) {
+        if ([lower containsString:token]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static void MFObservedEmitQQListMetadata(id object, NSString *role) {
+    if (object == nil || role.length == 0) {
+        return;
+    }
+    Class cls = object_getClass(object);
+    unsigned int count = 0;
+    Method *methods = class_copyMethodList(cls, &count);
+    NSUInteger emitted = 0;
+    for (unsigned int index = 0; index < count && emitted < 32;
+         index += 1) {
+        NSString *selectorName = NSStringFromSelector(
+            method_getName(methods[index]));
+        if (!MFObservedQQListMethodIsRelevant(selectorName)) {
+            continue;
+        }
+        const char *types = method_getTypeEncoding(methods[index]);
+        IMP implementation = method_getImplementation(methods[index]);
+        const void *normalized = implementation == NULL ? NULL :
+            MFObservedNormalizedIMP(implementation);
+        Dl_info info = {0};
+        BOOL located = normalized != NULL && dladdr(normalized, &info) != 0 &&
+            info.dli_fname != NULL && info.dli_fbase != NULL &&
+            (uintptr_t)normalized >= (uintptr_t)info.dli_fbase;
+        NSString *image = located ?
+            [[NSString stringWithUTF8String:info.dli_fname]
+                lastPathComponent] : @"";
+        uint64_t offset = located ?
+            (uint64_t)((uintptr_t)normalized -
+                (uintptr_t)info.dli_fbase) : 0;
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-method role=%@ class=%@ selector=%@ types=%@ arguments=%u image=%@ offsetKnown=%d offset=%llu metadataOnly=1 privateInvocation=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+              role,
+              NSStringFromClass(cls),
+              selectorName,
+              types == NULL ? @"" :
+                [NSString stringWithUTF8String:types],
+              method_getNumberOfArguments(methods[index]),
+              image,
+              located,
+              (unsigned long long)offset);
+        emitted += 1;
+    }
+    free(methods);
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-method-summary role=%@ class=%@ total=%u emitted=%lu truncated=%d metadataOnly=1 identityLogged=0 contentCaptured=0",
+          role,
+          NSStringFromClass(cls),
+          count,
+          (unsigned long)emitted,
+          emitted == 32);
 }
 
 static void MFObservedEmitDouyinModelMetadata(id object, NSString *role) {
@@ -524,6 +619,15 @@ static NSString *MFObservedDouyinIdentityFromController(id controller) {
         @"douyin|%@|%@", values[@"conversationID"], values[@"shortID"]];
 }
 
+static NSString *MFObservedDouyinSessionIDFromModel(id model) {
+    Class modelClass = NSClassFromString(MFObservedDouyinChatModelClass);
+    NSString *sessionID = MFObservedStringFromValue(
+        MFObservedInvokeObjectGetter(
+            model, modelClass, @"sessionId", @"AwemeCore",
+            MFObservedDouyinSessionIDOffset));
+    return MFObservedIdentityComponent(sessionID, 1) ? sessionID : nil;
+}
+
 static NSData *MFObservedPlaceholderAvatarData(NSString *platform) {
     CGSize size = CGSizeMake(96.0, 96.0);
     UIGraphicsBeginImageContextWithOptions(size, YES, 1.0);
@@ -644,6 +748,35 @@ static UITableView *MFObservedTableViewInView(UIView *rootView) {
         }
     }
     return nil;
+}
+
+static UICollectionView *MFObservedQQSessionCollectionViewInView(
+    UIView *rootView
+) {
+    if (![rootView isKindOfClass:UIView.class]) {
+        return nil;
+    }
+    NSMutableArray<UIView *> *queue =
+        [NSMutableArray arrayWithObject:rootView];
+    UICollectionView *fallback = nil;
+    for (NSUInteger index = 0; index < queue.count && index < 256;
+         index += 1) {
+        UIView *view = queue[index];
+        if ([view isKindOfClass:UICollectionView.class]) {
+            UICollectionView *collection = (UICollectionView *)view;
+            fallback = fallback ?: collection;
+            for (UICollectionViewCell *cell in collection.visibleCells) {
+                if ([NSStringFromClass(cell.class) containsString:
+                        @"NTMsgList"]) {
+                    return collection;
+                }
+            }
+        }
+        if (queue.count < 256) {
+            [queue addObjectsFromArray:view.subviews ?: @[]];
+        }
+    }
+    return fallback;
 }
 
 static NSArray<UIViewController *> *MFObservedContainedControllers(void) {
@@ -945,6 +1078,103 @@ static NSArray<UIViewController *> *MFObservedContainedControllers(void) {
     });
 }
 
+- (void)emitQQListTopologyForController:(UIViewController *)controller {
+    if (self.qqListTopologyEmitted ||
+        ![controller isKindOfClass:UIViewController.class]) {
+        return;
+    }
+    UICollectionView *collection =
+        MFObservedQQSessionCollectionViewInView(controller.viewIfLoaded);
+    if (collection == nil) {
+        return;
+    }
+    self.qqListTopologyEmitted = YES;
+    id delegate = collection.delegate;
+    id dataSource = collection.dataSource;
+    NSMutableSet<NSString *> *cellClasses = [NSMutableSet set];
+    for (UICollectionViewCell *cell in collection.visibleCells) {
+        [cellClasses addObject:NSStringFromClass(cell.class)];
+    }
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-topology collectionClass=%@ delegateClass=%@ dataSourceClass=%@ sections=%ld visibleCells=%lu visibleCellClasses=%@ metadataOnly=1 privateInvocation=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+          NSStringFromClass(collection.class),
+          delegate == nil ? @"" : NSStringFromClass([delegate class]),
+          dataSource == nil ? @"" : NSStringFromClass([dataSource class]),
+          (long)collection.numberOfSections,
+          (unsigned long)collection.visibleCells.count,
+          [cellClasses.allObjects sortedArrayUsingSelector:@selector(compare:)]);
+    MFObservedEmitQQListMetadata(delegate, @"delegate");
+    if (dataSource != delegate) {
+        MFObservedEmitQQListMetadata(dataSource, @"data-source");
+    }
+    if (collection.visibleCells.firstObject != nil) {
+        MFObservedEmitQQListMetadata(collection.visibleCells.firstObject,
+                                     @"visible-cell-first");
+    }
+
+    SEL selectionSelector = NSSelectorFromString(
+        @"collectionView:didSelectItemAtIndexPath:");
+    Class owner = MFObservedMethodOwner(
+        object_getClass(delegate), selectionSelector);
+    Method method = owner == Nil ? NULL :
+        MFObservedDirectMethod(owner, selectionSelector);
+    const char *types = method == NULL ? NULL :
+        method_getTypeEncoding(method);
+    IMP implementation = method == NULL ? NULL :
+        method_getImplementation(method);
+    const void *normalized = implementation == NULL ? NULL :
+        MFObservedNormalizedIMP(implementation);
+    Dl_info info = {0};
+    BOOL located = normalized != NULL && dladdr(normalized, &info) != 0 &&
+        info.dli_fname != NULL && info.dli_fbase != NULL &&
+        (uintptr_t)normalized >= (uintptr_t)info.dli_fbase;
+    NSString *image = located ?
+        [[NSString stringWithUTF8String:info.dli_fname]
+            lastPathComponent] : @"";
+    uint64_t offset = located ?
+        (uint64_t)((uintptr_t)normalized -
+            (uintptr_t)info.dli_fbase) : 0;
+    BOOL contract = delegate != nil && owner != Nil && method != NULL &&
+        types != NULL && strcmp(types, "v32@0:8@16@24") == 0 &&
+        method_getNumberOfArguments(method) == 4 && located &&
+        [image isEqualToString:@"QQ"];
+    if (contract && MFObservedOriginalQQCollectionSelect == NULL) {
+        MSHookMessageEx(owner, selectionSelector,
+            (IMP)MFObservedQQCollectionSelectHook,
+            (IMP *)&MFObservedOriginalQQCollectionSelect);
+        Method installed = class_getInstanceMethod(owner, selectionSelector);
+        MFObservedQQCollectionSelectAdmission = MFObservedIMPMatches(
+                (IMP)MFObservedOriginalQQCollectionSelect,
+                implementation) && installed != NULL &&
+            MFObservedIMPMatches(method_getImplementation(installed),
+                (IMP)MFObservedQQCollectionSelectHook);
+    }
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-selection-hook owner=%@ types=%@ image=%@ offsetKnown=%d offset=%llu contract=%d admitted=%d observerOnly=1 navigationMutated=0 identityLogged=0 contentCaptured=0",
+          owner == Nil ? @"" : NSStringFromClass(owner),
+          types == NULL ? @"" : [NSString stringWithUTF8String:types],
+          image,
+          located,
+          (unsigned long long)offset,
+          contract,
+          MFObservedQQCollectionSelectAdmission);
+}
+
+- (void)observeQQCollectionSelection:
+        (UICollectionView *)collectionView
+                                  indexPath:(NSIndexPath *)indexPath {
+    if (![collectionView isKindOfClass:UICollectionView.class] ||
+        ![indexPath isKindOfClass:NSIndexPath.class]) {
+        return;
+    }
+    UICollectionViewCell *cell =
+        [collectionView cellForItemAtIndexPath:indexPath];
+    self.pendingAvatarData = MFObservedAvatarDataFromView(cell, @"qq");
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-selection-observed section=%ld row=%ld cellClass=%@ avatarDataPresent=%d observerOnly=1 navigationMutated=0 identityLogged=0 avatarBytesLogged=0",
+          (long)indexPath.section,
+          (long)indexPath.item,
+          cell == nil ? @"" : NSStringFromClass(cell.class),
+          self.pendingAvatarData.length > 0);
+}
+
 - (void)observeQQRecentContactResult:(id)result service:(id)service {
     NSArray *contacts = [result isKindOfClass:NSArray.class] ? result : nil;
     if (contacts.count == 0 || contacts.count > MFObservedMaximumSessions) {
@@ -998,6 +1228,36 @@ static NSArray<UIViewController *> *MFObservedContainedControllers(void) {
     UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
     self.pendingAvatarData = MFObservedAvatarDataFromView(
         cell, @"douyin");
+    self.pendingDouyinListIdentity = nil;
+    if (indexPath.section == 0) {
+        Class listClass = NSClassFromString(MFObservedDouyinListController);
+        NSArray *chatList = MFObservedInvokeObjectGetter(
+            controller, listClass, @"chatList", @"AwemeCore",
+            MFObservedDouyinChatListOffset);
+        if ([chatList isKindOfClass:NSArray.class] &&
+            indexPath.row >= 0 &&
+            (NSUInteger)indexPath.row < chatList.count) {
+            id model = chatList[(NSUInteger)indexPath.row];
+            self.pendingDouyinListIdentity =
+                MFObservedDouyinSessionIDFromModel(model);
+            Class modelClass = NSClassFromString(
+                MFObservedDouyinChatModelClass);
+            id avatarImage = MFObservedInvokeObjectGetter(
+                model, modelClass, @"avatarImage", @"AwemeCore",
+                MFObservedDouyinAvatarImageOffset);
+            if ([avatarImage isKindOfClass:UIImage.class]) {
+                NSData *encoded = UIImageJPEGRepresentation(avatarImage, 0.82);
+                if (encoded.length > 0 &&
+                    encoded.length <= MFQuickReplyAvatarByteLimit) {
+                    self.pendingAvatarData = encoded;
+                }
+            }
+        }
+    }
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-selection-bound rowValid=%d sessionIDPresent=%d modelAvatarPresent=%d identityLogged=0 avatarBytesLogged=0",
+          indexPath.section == 0,
+          self.pendingDouyinListIdentity.length > 0,
+          self.pendingAvatarData.length > 0);
 }
 
 - (MFObservedPlatformSession *)upsertIdentity:(NSString *)identity
@@ -1040,6 +1300,7 @@ static NSArray<UIViewController *> *MFObservedContainedControllers(void) {
     if ([self.platformIdentifier isEqualToString:@"qq"] &&
         [className isEqualToString:MFObservedQQRecentControllerClass]) {
         self.latestQQRecentController = controller;
+        [self emitQQListTopologyForController:controller];
         self.selectedIdentity = nil;
         [self publishSessions];
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-visible sessionCount=%lu selectedCleared=1 identityLogged=0",
@@ -1067,8 +1328,27 @@ static NSArray<UIViewController *> *MFObservedContainedControllers(void) {
     } else if ([self.platformIdentifier isEqualToString:@"douyin"] &&
                [className isEqualToString:
                     MFObservedDouyinMessageController]) {
-        identity = MFObservedDouyinIdentityFromController(controller);
+        NSDictionary<NSString *, NSString *> *pageValues =
+            MFObservedDouyinIdentityValuesFromController(controller);
+        identity = pageValues == nil ? nil : [NSString stringWithFormat:
+            @"douyin|%@|%@", pageValues[@"conversationID"],
+            pageValues[@"shortID"]];
         if (identity.length > 0) {
+            NSString *nativeListIdentity =
+                self.pendingDouyinListIdentity;
+            BOOL exactConversationID = [nativeListIdentity
+                isEqualToString:pageValues[@"conversationID"]];
+            BOOL exactShortID = [nativeListIdentity
+                isEqualToString:pageValues[@"shortID"]];
+            BOOL nativeContainsShortID = nativeListIdentity.length > 0 &&
+                [nativeListIdentity containsString:pageValues[@"shortID"]];
+            BOOL conversationContainsNative =
+                nativeListIdentity.length >= 8 &&
+                [pageValues[@"conversationID"]
+                    containsString:nativeListIdentity];
+            BOOL nativeListIdentityValidated = exactConversationID ||
+                exactShortID || nativeContainsShortID ||
+                conversationContainsNative;
             MFObservedPlatformSession *session = [self
                 upsertIdentity:identity
                 nickname:controller.title ?: @""
@@ -1076,8 +1356,21 @@ static NSArray<UIViewController *> *MFObservedContainedControllers(void) {
                     MFObservedPlaceholderAvatarData(@"douyin")];
             session.listController = self.latestDouyinListController;
             session.listIndexPath = self.pendingDouyinIndexPath;
+            session.nativeListIdentity = nativeListIdentityValidated ?
+                nativeListIdentity : nil;
             session.activationCount += 1;
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-selection-identity-validated nativePresent=%d nativeLength=%lu conversationLength=%lu shortLength=%lu exactConversationID=%d exactShortID=%d nativeContainsShortID=%d conversationContainsNative=%d accepted=%d identityLogged=0",
+                  nativeListIdentity.length > 0,
+                  (unsigned long)nativeListIdentity.length,
+                  (unsigned long)[pageValues[@"conversationID"] length],
+                  (unsigned long)[pageValues[@"shortID"] length],
+                  exactConversationID,
+                  exactShortID,
+                  nativeContainsShortID,
+                  conversationContainsNative,
+                  nativeListIdentityValidated);
             self.pendingDouyinIndexPath = nil;
+            self.pendingDouyinListIdentity = nil;
             self.pendingAvatarData = nil;
         }
     } else if ([self.platformIdentifier isEqualToString:@"douyin"] &&
@@ -1373,11 +1666,23 @@ static NSArray<UIViewController *> *MFObservedContainedControllers(void) {
         return NO;
     }
     NSUInteger foundIndex = NSNotFound;
+    BOOL usesNativeListIdentity = session.nativeListIdentity.length > 0;
     for (NSUInteger index = 0; index < [(NSArray *)list count]; index += 1) {
-        NSDictionary *values = [self douyinIdentityValuesFromModel:list[index]];
-        NSString *identity = values == nil ? nil : [NSString stringWithFormat:
-            @"douyin|%@|%@", values[@"conversationID"], values[@"shortID"]];
-        if ([identity isEqualToString:session.identity]) {
+        BOOL matched = NO;
+        if (usesNativeListIdentity) {
+            NSString *candidateSessionID =
+                MFObservedDouyinSessionIDFromModel(list[index]);
+            matched = [candidateSessionID
+                isEqualToString:session.nativeListIdentity];
+        } else {
+            NSDictionary *values =
+                [self douyinIdentityValuesFromModel:list[index]];
+            NSString *identity = values == nil ? nil :
+                [NSString stringWithFormat:@"douyin|%@|%@",
+                    values[@"conversationID"], values[@"shortID"]];
+            matched = [identity isEqualToString:session.identity];
+        }
+        if (matched) {
             if (foundIndex != NSNotFound) {
                 return NO;
             }
@@ -1387,12 +1692,19 @@ static NSArray<UIViewController *> *MFObservedContainedControllers(void) {
     }
     if (foundIndex == NSNotFound || tableView.numberOfSections != 1 ||
         foundIndex >= (NSUInteger)[tableView numberOfRowsInSection:0]) {
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-row-resolved nativeListIdentity=%d listCount=%lu found=0 tableSections=%ld identityLogged=0",
+              usesNativeListIdentity,
+              (unsigned long)[(NSArray *)list count],
+              (long)tableView.numberOfSections);
         return NO;
     }
     if (indexPathOut != NULL) {
         *indexPathOut = [NSIndexPath indexPathForRow:(NSInteger)foundIndex
                                            inSection:0];
     }
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-row-resolved nativeListIdentity=%d listCount=%lu found=1 tableSections=1 identityLogged=0",
+          usesNativeListIdentity,
+          (unsigned long)[(NSArray *)list count]);
     return YES;
 }
 
@@ -1543,6 +1855,23 @@ static void MFObservedQQRecentPushHook(id controller,
             observeQQRecentPushController:controller
             destinationController:destinationController
             beforeStackCount:beforeStackCount];
+    }
+}
+
+static void MFObservedQQCollectionSelectHook(id delegate,
+                                              SEL selector,
+                                              id collectionView,
+                                              id indexPath) {
+    if (MFObservedQQCollectionSelectAdmission &&
+        [collectionView isKindOfClass:UICollectionView.class] &&
+        [indexPath isKindOfClass:NSIndexPath.class]) {
+        [[MFObservedPlatformQuickReplyProbe sharedProbe]
+            observeQQCollectionSelection:collectionView
+            indexPath:indexPath];
+    }
+    if (MFObservedOriginalQQCollectionSelect != NULL) {
+        MFObservedOriginalQQCollectionSelect(delegate, selector,
+                                              collectionView, indexPath);
     }
 }
 

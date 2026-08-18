@@ -167,6 +167,23 @@ BOOL MFPlatformQuickReplyNotificationThreadMatchesIdentity(
         [threadIdentifier containsString:canonicalComponent];
 }
 
+BOOL MFPlatformQuickReplyNotificationCandidateMatchesStoredIdentity(
+    NSString *candidate,
+    NSString *storedIdentity,
+    NSString *bundleIdentifier
+) {
+    if (![bundleIdentifier isEqualToString:MFPlatformQQBundle] ||
+        !MFPlatformBoundedString(candidate, NO, 512, 1024) ||
+        !MFPlatformBoundedString(storedIdentity, NO, 256, 512)) {
+        return NO;
+    }
+    NSArray<NSString *> *parts = [storedIdentity
+        componentsSeparatedByString:@"|"];
+    return parts.count == 4 && [parts[0] isEqualToString:@"qq"] &&
+        ([candidate isEqualToString:parts[2]] ||
+         [candidate isEqualToString:parts[3]]);
+}
+
 static NSDictionary<NSString *, NSString *> *MFPlatformConfigurationForBundle(
     NSString *bundleIdentifier
 ) {
@@ -1051,6 +1068,31 @@ static void MFPlatformCommandDarwinCallback(
         }
     }
     return matches.count == 1 ? matches.firstObject.opaqueHandle : nil;
+}
+
++ (NSString *)opaqueHandleForNotificationIdentityCandidate:
+        (NSString *)candidate
+                                                   bundleIdentifier:
+        (NSString *)bundleIdentifier {
+    if (![bundleIdentifier isEqualToString:MFPlatformQQBundle] ||
+        !MFPlatformBoundedString(candidate, NO, 512, 1024)) {
+        return nil;
+    }
+    MFQuickReplySpringBoardStore *store = [MFQuickReplySpringBoardStore
+        storeForPlatformBundleIdentifier:bundleIdentifier];
+    MFQuickReplySpringBoardRecord *match = nil;
+    for (MFQuickReplySpringBoardRecord *record in store.records) {
+        if (!MFPlatformQuickReplyNotificationCandidateMatchesStoredIdentity(
+                candidate, record.internalUsername, bundleIdentifier)) {
+            continue;
+        }
+        if (match != nil && ![match.opaqueHandle
+                isEqualToString:record.opaqueHandle]) {
+            return nil;
+        }
+        match = record;
+    }
+    return match.opaqueHandle;
 }
 
 + (BOOL)recordExistsForOpaqueHandle:(NSString *)opaqueHandle

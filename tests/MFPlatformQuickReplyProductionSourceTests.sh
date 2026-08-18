@@ -47,6 +47,8 @@ require "$MF_TRANSPORT" 'MFPlatformQuickReplyHelloMessageID = 100' \
     'isolated protocol range is missing'
 require "$MF_TRANSPORT" 'opaqueHandleForNotificationThreadIdentifier' \
     'unique notification identity resolver is missing'
+require "$MF_TRANSPORT" 'opaqueHandleForNotificationIdentityCandidate' \
+    'QQ object-graph identity candidate resolver is missing'
 require "$MF_TRANSPORT" 'if (matches.count > 1)' \
     'ambiguous notification identity is not fail-closed'
 require "$MF_TRANSPORT" 'state.pendingRequestIdentifier.length > 0' \
@@ -78,6 +80,12 @@ require "$MF_ADAPTER" 'event=qq-native-route-observed' \
     'QQ actual route lacks value-free observation'
 require "$MF_ADAPTER" 'destinationRetainedByProbe=0 navigationMutatedByProbe=0' \
     'QQ route diagnostics must not retain or invoke the destination'
+require "$MF_ADAPTER" 'collectionView:didSelectItemAtIndexPath:' \
+    'QQ actual collection selection observer is missing'
+require "$MF_ADAPTER" 'event=qq-list-selection-observed' \
+    'QQ selected cell avatar observation is missing'
+require "$MF_ADAPTER" 'observerOnly=1 navigationMutated=0 identityLogged=0 avatarBytesLogged=0' \
+    'QQ selection observer must remain value-free and non-navigating'
 require "$MF_ADAPTER" 'MFObservedDouyinConversationIDOffset = 513169468' \
     'Douyin completion getter is not pinned'
 require "$MF_ADAPTER" 'MFObservedDouyinViewModelOffset = 524087800' \
@@ -88,11 +96,23 @@ require "$MF_ADAPTER" 'event=douyin-model-topology' \
     'Douyin rejected-list topology diagnostic is missing'
 require "$MF_ADAPTER" 'metadataOnly=1 identityLogged=0 nicknameLogged=0 contentCaptured=0' \
     'Douyin model diagnostics must remain value-free'
+require "$MF_ADAPTER" 'MFObservedDouyinSessionIDOffset = 524127672' \
+    'Douyin sessionId getter is not pinned to 79 evidence'
+require "$MF_ADAPTER" 'MFObservedDouyinAvatarImageOffset = 524115272' \
+    'Douyin model avatar getter is not pinned to 79 evidence'
+require "$MF_ADAPTER" 'event=douyin-row-resolved' \
+    'Douyin activation must report current-row identity resolution'
+require "$MF_ADAPTER" 'event=douyin-selection-identity-validated' \
+    'Douyin selected model must be related to the settled page identity'
+require "$MF_ADAPTER" 'session.nativeListIdentity = nativeListIdentityValidated ?' \
+    'an unvalidated Douyin sessionId must never drive activation'
 require "$MF_ADAPTER" 'matched=%d identityLogged=0' \
     'completion ACK does not log its value-free match result'
 
 require "$MF_NOTIFICATION" 'platform-notification-identity event=resolved' \
     'QQ/Douyin notification resolver is not connected'
+require "$MF_NOTIFICATION" 'event=object-graph-resolved platform=qq' \
+    'QQ notification must use WeChat-style bounded object-graph lookup'
 require "$MF_NOTIFICATION" 'systemActionExecuted=0' \
     'notification path no longer declares the no-system-action contract'
 if grep -Fq 'recordConversationDiagnosticNotificationThread' \

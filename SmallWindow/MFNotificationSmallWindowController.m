@@ -201,8 +201,30 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
             isKindOfClass:NSString.class] ?
                 diagnostic[@"matchedOpaqueHandle"] : nil;
     } else if ([sectionIdentifier isEqualToString:
-                    MFNotificationQQBundleIdentifier] ||
-               [sectionIdentifier isEqualToString:
+                    MFNotificationQQBundleIdentifier]) {
+        MFQuickReplySpringBoardStore *store =
+            [MFQuickReplySpringBoardStore
+                storeForPlatformBundleIdentifier:sectionIdentifier];
+        NSDictionary<NSString *, id> *diagnostic =
+            MFWeChatNotificationIdentityDiagnostic(
+                requestPresenter,
+                ^NSString *(NSString *candidate) {
+                    return [MFPlatformQuickReplyTransport
+                        opaqueHandleForNotificationIdentityCandidate:candidate
+                        bundleIdentifier:sectionIdentifier];
+                });
+        conversationIdentifier = [diagnostic[@"matchedOpaqueHandle"]
+            isKindOfClass:NSString.class] ?
+                diagnostic[@"matchedOpaqueHandle"] : nil;
+        NSLog(@"[MeiFlow] platform-notification-identity event=object-graph-resolved platform=qq storeRecords=%lu visitedNodes=%@ stringCandidates=%@ urlComponentCandidates=%@ uniqueMatches=%@ matchedPaths=%@ uniqueHandle=%d exactConversationRouted=0 systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 nicknameLogged=0 bodyLogged=0",
+              (unsigned long)store.records.count,
+              diagnostic[@"visitedNodeCount"],
+              diagnostic[@"stringCandidateCount"],
+              diagnostic[@"URLComponentCandidateCount"],
+              diagnostic[@"uniqueMatchCount"],
+              diagnostic[@"matchedPaths"],
+              conversationIdentifier.length > 0);
+    } else if ([sectionIdentifier isEqualToString:
                     MFNotificationDouyinBundleIdentifier]) {
         NSString *threadIdentifier =
             MFNotificationThreadIdentifierFromRequestPresenter(
@@ -212,9 +234,7 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
                 opaqueHandleForNotificationThreadIdentifier:
                     threadIdentifier
                 bundleIdentifier:sectionIdentifier] : nil;
-        NSLog(@"[MeiFlow] platform-notification-identity event=resolved platform=%@ threadPresent=%d uniqueHandle=%d exactConversationRouted=0 systemActionExecuted=0 identityLogged=0 nicknameLogged=0 bodyLogged=0",
-              [sectionIdentifier isEqualToString:
-                    MFNotificationQQBundleIdentifier] ? @"qq" : @"douyin",
+        NSLog(@"[MeiFlow] platform-notification-identity event=resolved platform=douyin threadPresent=%d uniqueHandle=%d exactConversationRouted=0 systemActionExecuted=0 identityLogged=0 nicknameLogged=0 bodyLogged=0",
               threadIdentifier.length > 0,
               conversationIdentifier.length > 0);
     }
