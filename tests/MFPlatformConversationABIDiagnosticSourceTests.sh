@@ -31,16 +31,6 @@ excludes() {
     fi
 }
 
-count_exactly() {
-    file=$1
-    needle=$2
-    expected=$3
-    label=$4
-    actual=$(grep -Fc "$needle" "$file" || true)
-    [ "$actual" -eq "$expected" ] ||
-        fail "$label (expected $expected, found $actual)"
-}
-
 [ -f "$MF_HEADER" ] || fail "probe header is missing"
 [ -f "$MF_SOURCE" ] || fail "probe source is missing"
 
@@ -63,15 +53,12 @@ do
         "exact-build fail-closed contract is missing: $contract"
 done
 
-count_exactly "$MF_MAKEFILE" \
-    'QuickReply/MFPlatformConversationABIDiagnosticProbe.m' 1 \
-    "Makefile must link exactly one platform diagnostic probe"
-count_exactly "$MF_TWEAK" \
-    '#import "QuickReply/MFPlatformConversationABIDiagnosticProbe.h"' 1 \
-    "Tweak must import the platform probe exactly once"
-count_exactly "$MF_TWEAK" \
-    '[[MFPlatformConversationABIDiagnosticProbe sharedProbe] start];' 1 \
-    "Tweak must start the platform probe exactly once"
+excludes "$MF_MAKEFILE" \
+    'QuickReply/MFPlatformConversationABIDiagnosticProbe.m' \
+    "completed App ABI probe must leave the production build"
+excludes "$MF_TWEAK" \
+    'MFPlatformConversationABIDiagnosticProbe' \
+    "completed App ABI probe must not start in production"
 
 # Runtime observation is limited to public UIKit page/list state and Objective-C
 # metadata. Candidate names are inventory inputs, never behavior invocations.
@@ -147,9 +134,10 @@ excludes "$MF_SOURCE" '%p' \
 # matcher. They may report field paths/types/lengths, but cannot match, persist,
 # route, activate, or execute a notification action.
 for contract in \
-    'MFNotificationQQBundleIdentifier = @"com.tencent.mqq"' \
     'MFNotificationDouyinBundleIdentifier =' \
-    'MFWeChatNotificationIdentityDiagnostic(rootObject, nil)' \
+    'MFWeChatNotificationIdentityDiagnosticWithFingerprintProvider(' \
+    'springboard-process-ephemeral-hmac' \
+    'candidateFingerprints=%@' \
     'source ?: @""' \
     'metadataOnly=1 appPrivateInvocation=0 identityLogged=0 nicknameLogged=0 bodyLogged=0 contentCaptured=0 systemActionExecuted=0 storeMutated=0' \
     'bulletin, sectionIdentifier, @"bulletin"' \

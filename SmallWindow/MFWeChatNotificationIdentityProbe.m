@@ -8,6 +8,7 @@ static const NSUInteger MFWeChatNotificationMaximumDepth = 6;
 static const NSUInteger MFWeChatNotificationMaximumContainerChildren = 16;
 static const NSUInteger MFWeChatNotificationMaximumSchemaEntries = 48;
 static const NSUInteger MFWeChatNotificationMaximumMatchPaths = 8;
+static const NSUInteger MFNotificationMaximumFingerprintEntries = 24;
 
 static id MFWeChatNotificationObjectByCallingSelector(
     id object,
@@ -61,6 +62,21 @@ static NSString *MFWeChatNotificationSafeDictionaryKey(
             (unsigned long)length];
 }
 
+static BOOL MFNotificationPathMayIdentifyConversation(NSString *path) {
+    NSString *lower = path.lowercaseString;
+    for (NSString *token in @[
+            @"threadidentifier", @"targetcontentidentifier",
+            @"conversationid", @"sessionid", @"chatid", @"username",
+            @"fromuser", @"recordid", @"bulletinid", @"categoryid",
+            @"identifier", @"launchurl", @"defaultaction"
+        ]) {
+        if ([lower containsString:token]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
 static void MFWeChatNotificationAppendSchema(
     NSMutableArray<NSString *> *schema,
     NSString *path,
@@ -103,6 +119,17 @@ NSDictionary<NSString *, id> *MFWeChatNotificationIdentityDiagnostic(
     id rootObject,
     MFWeChatNotificationIdentityMatcher _Nullable matcher
 ) {
+    return MFWeChatNotificationIdentityDiagnosticWithFingerprintProvider(
+        rootObject, matcher, nil
+    );
+}
+
+NSDictionary<NSString *, id> *
+MFWeChatNotificationIdentityDiagnosticWithFingerprintProvider(
+    id rootObject,
+    MFWeChatNotificationIdentityMatcher _Nullable matcher,
+    MFNotificationIdentityFingerprintProvider _Nullable fingerprintProvider
+) {
     if (rootObject == nil) {
         return @{
             @"visitedNodeCount": @0,
@@ -110,7 +137,8 @@ NSDictionary<NSString *, id> *MFWeChatNotificationIdentityDiagnostic(
             @"URLComponentCandidateCount": @0,
             @"uniqueMatchCount": @0,
             @"matchedPaths": @[],
-            @"schema": @[]
+            @"schema": @[],
+            @"candidateFingerprints": @[]
         };
     }
 
@@ -136,6 +164,8 @@ NSDictionary<NSString *, id> *MFWeChatNotificationIdentityDiagnostic(
     NSMutableArray<NSString *> *schema = [NSMutableArray array];
     NSMutableArray<NSString *> *matchedPaths = [NSMutableArray array];
     NSMutableSet<NSString *> *matchedHandles = [NSMutableSet set];
+    NSMutableArray<NSDictionary<NSString *, id> *> *candidateFingerprints =
+        [NSMutableArray array];
     __block NSUInteger stringCandidateCount = 0;
     __block NSUInteger URLComponentCandidateCount = 0;
 
@@ -153,7 +183,25 @@ NSDictionary<NSString *, id> *MFWeChatNotificationIdentityDiagnostic(
         } else {
             stringCandidateCount += 1;
         }
-        NSString *handle = matcher == nil ? nil : matcher(candidate);
+        if (fingerprintProvider != nil &&
+            candidateFingerprints.count <
+                MFNotificationMaximumFingerprintEntries &&
+            MFNotificationPathMayIdentifyConversation(path)) {
+            NSString *fingerprint = fingerprintProvider(candidate);
+            if ([fingerprint isKindOfClass:NSString.class] &&
+                fingerprint.length > 0 && fingerprint.length <= 64) {
+                [candidateFingerprints addObject:@{
+                    @"path": path ?: @"",
+                    @"fingerprint": fingerprint,
+                    @"length": @(candidate.length),
+                    @"URLComponent": @(URLComponent)
+                }];
+            }
+        }
+        if (matcher == nil) {
+            return;
+        }
+        NSString *handle = matcher(candidate);
         if (handle.length == 0) {
             NSString *decoded = [candidate stringByRemovingPercentEncoding];
             if (decoded.length > 0 && ![decoded isEqualToString:candidate]) {
@@ -297,7 +345,8 @@ NSDictionary<NSString *, id> *MFWeChatNotificationIdentityDiagnostic(
         @"URLComponentCandidateCount": @(URLComponentCandidateCount),
         @"uniqueMatchCount": @(sortedHandles.count),
         @"matchedPaths": [matchedPaths copy],
-        @"schema": [schema copy]
+        @"schema": [schema copy],
+        @"candidateFingerprints": [candidateFingerprints copy]
     } mutableCopy];
     if (sortedHandles.count == 1) {
         result[@"matchedOpaqueHandle"] = sortedHandles.firstObject;

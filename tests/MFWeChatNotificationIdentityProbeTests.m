@@ -85,6 +85,51 @@ int main(void) {
         MFAssert([URLMatch.description rangeOfString:@"wxid_secret_alpha"].location ==
                     NSNotFound,
                  @"URL candidate values must remain private");
+
+        NSDictionary *metadataOnly =
+            MFWeChatNotificationIdentityDiagnostic(@{
+                @"context": @{
+                    @"url": @"aweme%3A%2F%2Fmessage%2Fconversation"
+                }
+            }, nil);
+        MFAssert([metadataOnly[@"stringCandidateCount"]
+                    unsignedIntegerValue] > 0,
+                 @"metadata-only inspection must still count candidates");
+        MFAssert([metadataOnly[@"uniqueMatchCount"] unsignedIntegerValue] == 0,
+                 @"nil matcher must never produce an identity match");
+        MFAssert(metadataOnly[@"matchedOpaqueHandle"] == nil,
+                 @"nil matcher must never produce an opaque handle");
+        MFAssert([metadataOnly.description
+                    rangeOfString:@"aweme%3A%2F%2F"].location == NSNotFound,
+                 @"metadata-only diagnostics must not expose encoded values");
+
+        NSDictionary *fingerprinted =
+            MFWeChatNotificationIdentityDiagnosticWithFingerprintProvider(@{
+                @"context": @{
+                    @"threadIdentifier": @"private-thread-value",
+                    @"payload": @"private-message-body"
+                }
+            }, nil, ^NSString *(NSString *candidate) {
+                (void)candidate;
+                return @"0123456789abcdef01234567";
+            });
+        NSArray *fingerprints = fingerprinted[@"candidateFingerprints"];
+        MFAssert(fingerprints.count == 1,
+                 @"only identity-shaped paths may emit fingerprints");
+        MFAssert([fingerprints.firstObject[@"path"]
+                    containsString:@"threadIdentifier"],
+                 @"fingerprint diagnostics must retain the value-free path");
+        MFAssert([fingerprints.firstObject[@"fingerprint"] isEqualToString:
+                    @"0123456789abcdef01234567"],
+                 @"fingerprint diagnostics must retain only provider tokens");
+        MFAssert([fingerprinted.description
+                    rangeOfString:@"private-thread-value"].location ==
+                    NSNotFound,
+                 @"fingerprint diagnostics must not expose identities");
+        MFAssert([fingerprinted.description
+                    rangeOfString:@"private-message-body"].location ==
+                    NSNotFound,
+                 @"fingerprint diagnostics must not expose message bodies");
     }
     NSLog(@"MFWeChatNotificationIdentityProbeTests passed");
     return 0;

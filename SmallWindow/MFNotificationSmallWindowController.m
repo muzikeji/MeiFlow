@@ -1,8 +1,11 @@
 #import "MFNotificationSmallWindowController.h"
 
+#import <CommonCrypto/CommonDigest.h>
+#import <CommonCrypto/CommonHMAC.h>
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
+#import <stdlib.h>
 
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowService.h"
@@ -12,16 +15,43 @@
 #import "../QuickReply/MFQuickReplyTransport.h"
 
 static NSString *const MFNotificationWeChatBundleIdentifier = @"com.tencent.xin";
-static NSString *const MFNotificationQQBundleIdentifier = @"com.tencent.mqq";
 static NSString *const MFNotificationDouyinBundleIdentifier =
     @"com.ss.iphone.ugc.Aweme";
+
+static NSString *MFNotificationProcessEphemeralFingerprint(
+    NSString *candidate
+) {
+    if (![candidate isKindOfClass:NSString.class] || candidate.length == 0) {
+        return nil;
+    }
+    static NSData *key;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSMutableData *randomKey = [NSMutableData dataWithLength:32];
+        arc4random_buf(randomKey.mutableBytes, randomKey.length);
+        key = [randomKey copy];
+    });
+    NSData *value = [candidate dataUsingEncoding:NSUTF8StringEncoding];
+    if (key.length != 32 || value.length == 0) {
+        return nil;
+    }
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH] = {0};
+    CCHmac(kCCHmacAlgSHA256,
+           key.bytes,
+           key.length,
+           value.bytes,
+           value.length,
+           digest);
+    NSMutableString *token = [NSMutableString stringWithCapacity:24];
+    for (NSUInteger index = 0; index < 12; index += 1) {
+        [token appendFormat:@"%02x", digest[index]];
+    }
+    return [token copy];
+}
 
 static NSString *MFNotificationDiagnosticPlatformForBundleIdentifier(
     NSString *bundleIdentifier
 ) {
-    if ([bundleIdentifier isEqualToString:MFNotificationQQBundleIdentifier]) {
-        return @"qq";
-    }
     if ([bundleIdentifier isEqualToString:
             MFNotificationDouyinBundleIdentifier]) {
         return @"douyin";
@@ -40,14 +70,22 @@ static void MFNotificationLogPlatformSchema(
         return;
     }
     NSDictionary<NSString *, id> *diagnostic =
-        MFWeChatNotificationIdentityDiagnostic(rootObject, nil);
-    NSLog(@"[MeiFlow] conversation-notification-abi event=schema platform=%@ source=%@ visitedNodes=%@ stringCandidates=%@ urlComponentCandidates=%@ matchedPaths=%@ schema=%@ metadataOnly=1 appPrivateInvocation=0 identityLogged=0 nicknameLogged=0 bodyLogged=0 contentCaptured=0 systemActionExecuted=0 storeMutated=0",
+        MFWeChatNotificationIdentityDiagnosticWithFingerprintProvider(
+            rootObject,
+            nil,
+            ^NSString *(NSString *candidate) {
+                return MFNotificationProcessEphemeralFingerprint(candidate);
+            }
+        );
+    NSLog(@"[MeiFlow] conversation-notification-abi event=schema platform=%@ source=%@ visitedNodes=%@ stringCandidates=%@ urlComponentCandidates=%@ matchedPaths=%@ candidateFingerprints=%@ fingerprintScope=%@ schema=%@ metadataOnly=1 appPrivateInvocation=0 identityLogged=0 nicknameLogged=0 bodyLogged=0 contentCaptured=0 systemActionExecuted=0 storeMutated=0",
           platform,
           source ?: @"",
           diagnostic[@"visitedNodeCount"],
           diagnostic[@"stringCandidateCount"],
           diagnostic[@"URLComponentCandidateCount"],
           diagnostic[@"matchedPaths"],
+          diagnostic[@"candidateFingerprints"],
+          @"springboard-process-ephemeral-hmac",
           diagnostic[@"schema"]);
 }
 
