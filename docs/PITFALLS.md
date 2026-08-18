@@ -519,7 +519,7 @@
 - **直接证据**：74对QQ三次schema成功；抖音首条通知使SpringBoard在`com.apple.bulletinboard.bbserverqueue`以`EXC_BAD_ACCESS 0x10/SIGSEGV`退出。Crash栈直接命中`MFWeChatNotificationIdentityDiagnostic +1256`。源码中raw candidate使用`matcher == nil ? nil : matcher(candidate)`，但percent-decoded candidate仍无条件执行`matcher(decoded)`；抖音编码值进入该分支，空block调用即为0x10访问。
 - **坑**：看到API参数已标`_Nullable`、入口已有一次nil判断或QQ样本成功，就认为整个深层遍历对nil安全；多分支字符串规范化很容易绕过入口保护。
 - **规则**：nullable callback必须在任何规范化/重试前建立一次支配所有调用点的早返回；测试必须使用会触发二次路径的percent-encoded值，不能只传普通字符串。诊断callback为空时只允许计数/schema，不进行decode、match或handle生成。
-- **状态**：75将nil matcher早返回移到decode之前并新增可执行崩溃回归；74不得继续安装或复现。75尚未真机确认抖音通知无crash。
+- **状态**：75将nil matcher早返回移到decode之前并新增可执行崩溃回归；三条真实抖音通知中SpringBoard始终为同一PID且无新crash，修复通过。74不得继续安装或复现。
 
 ## 6. 构建与发布
 

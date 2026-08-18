@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-18
-当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-005/B-006 与微信 Dock 唯一身份/排序/固定合同=`0.8.8-36`；44 已由用户确认独立键盘可下沉显示，50 已由用户确认通知下拉直接进入对应微信会话，58 已由用户确认微信事件驱动未读。71 已消除 Safe Mode 且键盘顶边中央/左右拖动通过，键盘阶段冻结；72/73 收敛关闭事务和稳定态开销。74 已取得 QQ/抖音页面 ABI 后因抖音通知诊断 SIGSEGV 被否定；当前唯一待安装候选为只补抖音通知匿名会话指纹的 `0.8.8-75`，不包含 QQ/抖音 Dock 或精确会话生产实现。runtime `0.8.8` / build `808` / schema `68`
+当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-005/B-006 与微信 Dock 唯一身份/排序/固定合同=`0.8.8-36`；44 已由用户确认独立键盘可下沉显示，50 已由用户确认通知下拉直接进入对应微信会话，58 已由用户确认微信事件驱动未读。71 已消除 Safe Mode 且键盘顶边中央/左右拖动通过，键盘阶段冻结；72/73 收敛关闭事务和稳定态开销。74 已取得 QQ/抖音页面 ABI 后因抖音通知诊断 SIGSEGV 被否定；75 已修复崩溃并用 A/B/A 证明抖音通知 `threadIdentifier` 是稳定会话键，但 QQ/抖音 Dock 与精确激活仍未实现。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -232,7 +232,7 @@
 
 ### D0.AB `0.8.8-74` QQ/抖音会话 ABI 与通知结构诊断
 
-- **状态**：74 已由用户手动安装、重载并完成 QQ/抖音全屏与 Lightweight 的列表→A→列表→B，以及 QQ 通知 A/B/A；页面 ABI 证据已经充分。抖音首条新通知在 schema 输出前触发 SpringBoard SIGSEGV/Safe Mode，74 已否定且不得继续复现。75 已冻结并完成本地验包，只保留抖音通知匿名会话指纹，待用户安装后补抖音通知 A/B/A。
+- **状态**：74 已由用户手动安装、重载并完成 QQ/抖音全屏与 Lightweight 的列表→A→列表→B，以及 QQ 通知 A/B/A；页面 ABI 证据已经充分。抖音首条新通知在 schema 输出前触发 SpringBoard SIGSEGV/Safe Mode，74 已否定。75 已安装并完成抖音通知 A/B/A：无新 crash、SpringBoard PID不变，`threadIdentifier` 指纹满足A=X/B=Y/A=X。系统侧精确会话键已关闭取证，下一步只剩App侧只读getter与平台化实现。
 - **目标设备与 App 精确基线**：iPhone16,1 / iOS 17.1.1（21B91）；QQ=`com.tencent.mqq / QQ / 9.3.35 / 9.3.35.609`，抖音=`com.ss.iphone.ugc.Aweme / Aweme / 39.9.0 / 399017`。App 内探针同时核对 bundle、process、short version 和 build，任一不符即 `host-rejected/failClosed=1`，不猜测相邻版本 ABI。
 - **74 前真机基线**：`2026-08-18 14:03:42–14:08:52` 原始 syslog 位于 `/private/tmp/meiflow-qq-aweme-baseline.6kSFVW/idevicesyslog-raw.txt`，`378998227` bytes、SHA-256=`05941d2a48969ea82fe6a723725e9454d115b3aa47882e5222ad9fb8a2884846`；脱敏聚焦文件 `/private/tmp/meiflow-qq-aweme-baseline.6kSFVW/focused/qq-aweme-baseline-key.txt` 为 `13217` bytes、SHA-256=`81f2e6206dbd32b84e596eb951e10fe5d5cd50c60a218802ae9a1a3b173c2068`。原始文件只保留本机用于下一轮 ABI 对时，不上传、不写入会话值。
 - **已确认入口事实**：QQ 通知于 `14:06:03.023` 打开正确 QQ Lightweight，但 `exactConversationRequested=0/exactConversationRouted=0`；抖音通知于 `14:08:13.015` 同样打开正确抖音 Lightweight，但两项仍为 0。QQ 通知 category=`reply`，抖音 DND type=`Direct-Message`、category=`check_detail`；同一会话的系统 thread identifier 稳定，但当前聚焦日志已脱敏，不能据此直接实现 App 内会话激活。
@@ -249,7 +249,8 @@
 - **75 窄修复与通知指纹**：candidate计数完成后，`matcher==nil` 立即返回，percent decode只允许在真实matcher存在时执行；新增“nil matcher + percent-encoded Aweme URL”可执行回归。抖音 schema 对 `threadIdentifier/targetContentIdentifier/conversationID/sessionID/chatID/username/fromUser/identifier/launchURL` 等身份形路径最多输出24条 `{path,length,URLComponent,fingerprint}`；fingerprint为SpringBoard进程启动时随机32-byte key的HMAC-SHA256前12 bytes，scope=`springboard-process-ephemeral-hmac`，不持久化key、不输出原值。它只用于同一SpringBoard进程内比较A/B/A，不是生产身份或opaque handle。
 - **75 运行面收窄**：74 的 `MFPlatformConversationABIDiagnosticProbe` 源码保留作审计，但已从 `Tweak.xm` 启动和 Makefile 编译列表移除；QQ schema也停止。75新增运行逻辑只在 `com.ss.iphone.ugc.Aweme` bulletin/banner执行有界schema+fingerprint，不写store/Dock、不执行notification action、不改变精确路由。
 - **`0.8.8-75` 候选身份**：冻结代码=`3f48ad06ec9ac8a1c4117f23d4ca0032ba815a97`、tag=`meiflow-0.8.8-75-code`。包 `packages/com.xcode.meiflow_0.8.8-75_iphoneos-arm64e.deb` 为 `598070` bytes，构建时间=`2026-08-18 15:01:10 +0800`，SHA-256=`91c381297bd6977968aacb0e3a09cdf224d5f7dccb3c7b9a93e04492a41a6ff9`。主/Prefs UUID=`D65F88B1-7BE7-3A6D-9881-B0C81889AD26`、`8A29B1A3-138D-30C9-AF9F-1087BBB3DAC0`；均为 `arm64e/minos 17.1/SDK 26.2`。control=`0.8.8-75/iphoneos-arm64e/Installed-Size 1912/firmware >=17.1.1 && <17.1.2`。完整测试、nil matcher/fingerprint单测、源码护栏、final build与验包通过；包内存在75指纹合同，不存在页面probe类/启动日志/QQ或抖音App版本门字符串。未上传、安装或重载。
-- **75 唯一真机动作**：安装重载后只产生抖音通知 A、B、A；每条只需等bulletin schema输出，不再重复打开QQ/抖音页面，也不需要下滑打开小窗。三条应满足同会话A的目标路径fingerprint相同、B不同，SpringBoard PID不变且无新crash。若路径与指纹已唯一稳定，下一步直接选择相应App只读getter并进入平台化方案。
+- **75 真机结案**：设备 `dpkg=0.8.8-75`、实际主dylib UUID=`D65F88B1-7BE7-3A6D-9881-B0C81889AD26`，SpringBoard从三条通知前到结束始终为PID=`25059/state=running`；crash终检最新仍为74的`14:47:53`报告，没有75新报告。第一轮日志 `/private/tmp/meiflow-08875-douyin-notification/springboard-meiflow-live.txt` 为 `83812` bytes、SHA-256=`3463f8200ebee4fb5bfafab91280ebf358bda1d277023ebab929540112d588a1`，捕获A/B的`notificationRequest.threadIdentifier`长度均为22、指纹分别为`19d9a2b7a2531e8a54ea97c7`与`68925760666ed16d37db2afb`。补充A日志 `/private/tmp/meiflow-08875-douyin-notification/springboard-meiflow-repeat-a.txt` 为 `14284` bytes、SHA-256=`2b1670d42e7105995224c498a798cfa4cf7c466acfe6e9dff8e284b69ccf790f`，第三条A重新得到`19d9a2b7a2531e8a54ea97c7`。三轮category/defaultAction指纹恒定，publisher/record/bulletin ID逐条变化；因此只有`NCNotificationRequest.threadIdentifier`同时满足会话稳定与跨会话区分，系统侧抖音通知身份取证结案。
+- **下一只读getter**：74 已证明 `AWEIMMessageListViewController -msg_conversationID` 为`@16@0:8`、AwemeCore offset=`513169468`，`-msg_conversationShortID`为`@16@0:8`、offset=`513169540`，同类还有`conversation/currentConversation/conversationContext`；优先只读调用前两项并比较类型/长度，不读取昵称或正文。若conversationID与系统thread均为22字符，下一阶段再通过受保护诊断通道在SpringBoard内做exact equality，不把原值写日志。QQ则先从已知`AIOChatContext`与RecentContact链确认当前chat context getter，不能直接调用导航selector。
 
 ### D0.N 通知下拉小窗与屏幕级键盘
 
@@ -641,7 +642,7 @@ ssh meiflow-iphone \
 ### D4. 版本与包序号治理
 
 - **状态**：规则已确定，发布前执行。
-- **规则**：已验证功能基线为 B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 existing-Scene恢复链=`0.8.8-33`/Lightweight无黑帧=`0.8.8-62`、B-005/B-006 与微信 Dock 合同=`0.8.8-36`、微信通知精确会话=`0.8.8-50`、事件驱动未读=`0.8.8-58`。设备当前安装74但已因抖音通知SIGSEGV进入Safe Mode，74被否定；75只完成本地安全诊断构建。71键盘由用户确认后冻结，72/73分别收敛系统Scene关闭和稳定态开销；安装、上传或取证完成不自动升级无关功能基线，也不得把74/75诊断写成QQ/抖音功能支持。
+- **规则**：已验证功能基线为 B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 existing-Scene恢复链=`0.8.8-33`/Lightweight无黑帧=`0.8.8-62`、B-005/B-006 与微信 Dock 合同=`0.8.8-36`、微信通知精确会话=`0.8.8-50`、事件驱动未读=`0.8.8-58`。74因抖音通知SIGSEGV被否定；设备当前为已完成无crash A/B/A指纹取证的75。71键盘由用户确认后冻结，72/73分别收敛系统Scene关闭和稳定态开销；安装或诊断完成不自动升级无关功能基线，也不得把75的thread身份事实写成QQ/抖音Dock或激活已支持。
 - **核对**：发布前从 `control`、Theos 产物 control metadata、`MFVersion.h` 和实际 `.deb` 文件名四处读取，不凭文件名猜版本；记录 SHA-256。
 - **清理**：`packages/` 只保留当前明确候选包，旧包移出前先确认无后续比对用途并在记录中留下文件名/哈希。
 
