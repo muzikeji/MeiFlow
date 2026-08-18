@@ -526,7 +526,7 @@
 - **直接证据**：76中QQ/Aweme先由keyboard client异步调用libSandy apply；getter probe同时调用时看到全局`profileApplying`便返回，之后虽然profile日志`result=0`，两App仍固定`fingerprint-scope ready=0`。同轮SpringBoard只有`source=bulletin`，没有`source=banner`；前者对象图不含`NCNotificationRequest.threadIdentifier`。因此App getter有类型/长度但无HMAC，通知有bulletin但无thread，两边不能比较。
 - **坑**：把“profile最终成功”当成所有并发client请求都已重试成功；或者认为BBBulletin与NCNotificationRequest暴露相同会话字段。禁止下滑虽然减少行为，却同时删除了唯一含threadIdentifier的banner入口。
 - **规则**：共享profile状态为app进程级资源，诊断准备遇到applying必须在profile完成后有界重试；不能永久记失败。通知identity测试必须明确区分publish bulletin与用户banner transition：thread只在后者取证。测试文档必须与实际字段owner一致。
-- **状态**：76锁定了getter/返回类型与QQ context入口，但identity equality未完成。后续只能补profile重试、NSNumber ShortID匿名化和一次桌面通知下滑，不重复完整页面矩阵。
+- **状态**：76锁定了getter/返回类型与QQ context入口但identity equality未完成；77只补profile有界重试、NSNumber ShortID、QQ context/peer getter与banner thread内存关系比较，不重复完整页面矩阵。当前待真机。
 
 ## 6. 构建与发布
 

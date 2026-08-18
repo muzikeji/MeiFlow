@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-18
-当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-005/B-006 与微信 Dock 唯一身份/排序/固定合同=`0.8.8-36`；44 已由用户确认独立键盘可下沉显示，50 已由用户确认通知下拉直接进入对应微信会话，58 已由用户确认微信事件驱动未读。71 已消除 Safe Mode且键盘阶段冻结；72/73收敛关闭事务和稳定态开销。74页面ABI完成后因通知诊断SIGSEGV被否定；75修复崩溃并确认抖音`threadIdentifier`稳定；76确认抖音getter类型和QQ current context getter，但共享HMAC一次性请求与banner测试时序未闭合。QQ/抖音Dock与精确激活仍未实现。runtime `0.8.8` / build `808` / schema `68`
+当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-005/B-006与微信Dock=`0.8.8-36`、微信通知精确会话=`0.8.8-50`、事件驱动未读=`0.8.8-58`；71后键盘阶段冻结，72/73收敛关闭和稳定态开销。74因诊断SIGSEGV被否定；75确认抖音thread稳定；76确认抖音getter类型和QQ current context，但HMAC/banner时序未闭合。用户卸载魅流后确认QQ/抖音通知正常点击仍可进入对应会话，故这是App/系统原生能力。77已构建作为最后thread↔App候选关系验证，QQ/抖音Dock与下滑精确激活仍未实现。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -266,6 +266,18 @@
 - **76 真机证据**：聚焦日志 `/private/tmp/meiflow-08876-getter-live/springboard-qq-aweme-meiflow.txt` 为 `193925` bytes、SHA-256=`7cb54e43a368c8de0ea269df77b10bf7399ca37f0e28aa8098daad0c46162bf6`。抖音 `msg_conversationID` exact合同成立并返回`__NSCFString`、长度33；`msg_conversationShortID` exact合同成立并返回`__NSCFNumber`，所以旧字符串-only处理将其标为bounded=0。QQ C2C/群聊共同父类`NTAIOChat.NTAIOChatViewController`直接提供`getAIOChatContext`，types=`@16@0:8`、args=2、image=`QQ`、offset=`134031840`；这已唯一锁定current context入口。无getter异常、无App/SpringBoard crash。
 - **76 诊断时序失败**：Tweak先启动keyboard client并异步进入`MFBridgeEnsureClientProfileApplied`；getter probe随即发起一次性key准备，看到`MFBridgeClientProfileApplying=YES`便返回NO，没有重试。随后libsandy实际`result=0`，但probe已固定`fingerprintReady=0`。此外`threadIdentifier`只在`handleBannerTransitionForRequestPresenter`的`NCNotificationRequest`图中；单纯BBServer bulletin没有该字段。75曾取得banner是因为真实发生了通知下滑，76按文档禁止下滑，所以无法产生thread fingerprint。这两点都是诊断设计问题，不归因于用户操作或App行为。
 - **最小后续边界**：若继续单独诊断，只需让fingerprint key准备在profile apply完成后有界重试，并把ShortID NSNumber转换为内存十进制字符串后HMAC；通知必须在桌面出现后执行下滑transition，再在已打开的Lightweight中手动进入对应会话。QQ无需再扫controller，只需exact调用`getAIOChatContext`并优先枚举返回的`AIOChatContext`直接peer/chatInfo getter。不得重复完整A/B/fullscreen矩阵。
+
+### D0.AD `0.8.8-77` 最终原生点击/下滑绑定验证
+
+- **状态**：源码已冻结，完整测试、RootHide arm64e final构建和独立验包通过；尚未上传、安装、重载或真机取证。77只验证关系，不显示头像Dock、不调用QQ jump或抖音导航。
+- **原生点击归因**：用户卸载魅流后再次确认QQ/抖音桌面通知正常点击仍能进入通知对应会话；结合源码没有普通tap/defaultAction hook、只有banner down-swipe hook，可确认正常点击路线属于App/系统原生能力，不依赖MeiFlow。77只利用第一次正常点击把App落到准确会话，生产下滑仍由MeiFlow自身connector实现，不能依赖外部插件。
+- **profile重试**：getter probe遇到共享`profileApplying`不再永久失败；按`0/150/350/700ms`最多4次在utility queue重试，任一成功即停止，最终仍失败则不读取/比较identity。无递归无限poll。
+- **抖音候选**：保留两个exact getter门；33字符conversationID按NSString处理，NSNumber ShortID必须非CFBoolean、非浮点、可安全转正int64且大于0，才在内存转换十进制字符串。两项只输出kind/长度/HMAC。App通过受限IPC把原值候选送到SpringBoard内存比较，原值不落盘/日志。
+- **QQ候选**：exact `NTAIOChat.NTAIOChatViewController -getAIOChatContext`仍要求`@16@0:8`、image=QQ、offset=`134031840`；返回必须exact `AIOChatParameter.AIOChatContext`。随后只尝试该exact类direct `peerUid/peerUin` object getter，要求`@16@0:8`、args=2、image=QQ并记录实际offset；值只转换为bounded string/positive integer并HMAC。C2C/Group controller每次出现均可比较，最多12次；context metadata只输出一次、最多80行。
+- **SpringBoard关系比较**：banner down-swipe从`notificationRequest.threadIdentifier`读取bounded字符串并按platform只存内存120秒。App最多提交8个bounded候选；SpringBoard只返回`exact/sameLength/threadHasPrefix/threadHasSuffix/threadContains/candidateContainsThread`与长度、thread HMAC，不返回thread/candidate原值。请求仍精确校验bundle/process/version/build且最大4KiB。
+- **冻结代码与验证**：提交=`c4243f32afe033b812aee436cd21d68e274657b9`，tag=`meiflow-0.8.8-77-code`。完整`./tests/run.sh`、source guards、`git diff --check`与arm64e final编译通过；禁止KVC/ivar/NSInvocation、UIKit navigation、QQ jump、store/Dock/action与原值日志。
+- **`0.8.8-77` 候选身份**：`packages/com.xcode.meiflow_0.8.8-77_iphoneos-arm64e.deb`，`606488` bytes，构建时间=`2026-08-18 16:07:40 +0800`，SHA-256=`ca432e2659ebec1205d7ad8fa5bbe59b5d7a4f22e675f1a3f5ad43f3744ad020`。主/Prefs UUID=`9FC8CE2A-2AEE-32FB-9B95-6B69568926C5`、`EBC8CF87-E5A7-3E21-8C7D-0B223FB03D80`；均为`arm64e/minos 17.1/SDK 26.2`。control=`0.8.8-77/iphoneos-arm64e/Installed-Size 1944/firmware >=17.1.1 && <17.1.2`。展开目录`/private/tmp/meiflow-08877-inspect.OgO7BF`确认thread record/relation、重试、ShortID、QQ三getter合同存在，旧page probe与QQ jump字符串不存在。
+- **77 最终测试**：安装重载后从Switcher关闭QQ/抖音并启动日志。抖音A：第一条桌面通知正常点击，原生进入A；回桌面，同A第二条通知向下滑，Lightweight出现后保持/手动进入A。QQ单聊A与群G分别重复“正常点击→回桌面→同会话第二条下滑”。所有第二条通知必须下滑才能产生banner thread；全程不`sbreload`。若SpringBoard PID稳定、fingerprint ready、抖音conversationID/ShortID及QQ peer候选得到明确relationship，即停止诊断并立即开发平台Store/Dock/connector。
 
 ### D0.N 通知下拉小窗与屏幕级键盘
 
@@ -657,7 +669,7 @@ ssh meiflow-iphone \
 ### D4. 版本与包序号治理
 
 - **状态**：规则已确定，发布前执行。
-- **规则**：已验证功能基线为 B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 existing-Scene恢复链=`0.8.8-33`/Lightweight无黑帧=`0.8.8-62`、B-005/B-006与微信Dock=`0.8.8-36`、微信通知精确会话=`0.8.8-50`、事件驱动未读=`0.8.8-58`。74因SIGSEGV被否定；75已闭合安全通知thread；设备当前76无crash并锁定QQ context/抖音getter类型，但fingerprint时序未闭合。安装或诊断完成不自动升级无关功能基线，也不得把76中间证据写成QQ/抖音Dock或激活已支持。
+- **规则**：已验证功能基线为 B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004第一阶段=`0.8.8-2`、B-007恢复链=`0.8.8-33/62`、微信Dock=`0.8.8-36`、微信通知精确会话=`0.8.8-50`、事件驱动未读=`0.8.8-58`。74因SIGSEGV被否定；75闭合安全thread；设备当前76无crash并锁定getter但fingerprint时序未闭合；77只完成本地最后关系包。安装或诊断完成不自动升级无关功能基线，不得把77写成QQ/抖音Dock或激活已支持。
 - **核对**：发布前从 `control`、Theos 产物 control metadata、`MFVersion.h` 和实际 `.deb` 文件名四处读取，不凭文件名猜版本；记录 SHA-256。
 - **清理**：`packages/` 只保留当前明确候选包，旧包移出前先确认无后续比对用途并在记录中留下文件名/哈希。
 
