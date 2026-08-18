@@ -124,6 +124,25 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
     return nil;
 }
 
+static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
+    id requestPresenter
+) {
+    id request = MFNotificationObjectByCallingSelector(
+        requestPresenter, @"notificationRequest");
+    id threadIdentifier = MFNotificationObjectByCallingSelector(
+        request ?: requestPresenter, @"threadIdentifier");
+    if (![threadIdentifier isKindOfClass:NSString.class] ||
+        [(NSString *)threadIdentifier length] == 0 ||
+        [(NSString *)threadIdentifier length] > 512 ||
+        [(NSString *)threadIdentifier lengthOfBytesUsingEncoding:
+            NSUTF8StringEncoding] > 1024 ||
+        [(NSString *)threadIdentifier rangeOfCharacterFromSet:
+            NSCharacterSet.controlCharacterSet].location != NSNotFound) {
+        return nil;
+    }
+    return threadIdentifier;
+}
+
 @interface MFNotificationSmallWindowController ()
 
 @property (nonatomic, strong, nullable) NSDate *lastAdmissionDate;
@@ -198,6 +217,18 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
         MFNotificationSectionIdentifierFromObject(requestPresenter);
     if (sectionIdentifier.length == 0) {
         return NO;
+    }
+    if (MFNotificationDiagnosticPlatformForBundleIdentifier(
+            sectionIdentifier).length > 0) {
+        NSString *threadIdentifier =
+            MFNotificationThreadIdentifierFromRequestPresenter(
+                requestPresenter);
+        if (threadIdentifier.length > 0) {
+            [MFBridgeTransport
+                recordConversationDiagnosticNotificationThread:
+                    threadIdentifier
+                bundleIdentifier:sectionIdentifier];
+        }
     }
     MFNotificationLogPlatformSchema(
         requestPresenter, sectionIdentifier, @"banner"

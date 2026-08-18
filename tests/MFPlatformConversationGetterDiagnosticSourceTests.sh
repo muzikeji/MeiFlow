@@ -84,15 +84,22 @@ done
 for contract in \
     'C2CAIOChatViewController' \
     'GroupAIOChat.GroupAIOChatViewController' \
-    'AIOChatParameter.AIOChatContext' \
+    'MFGetterProbeQQControllerOwner =' \
+    '@"NTAIOChat.NTAIOChatViewController"' \
+    'MFGetterProbeQQContextClass =' \
+    '@"AIOChatParameter.AIOChatContext"' \
+    'MFGetterProbeQQContextGetterOffset = 134031840' \
+    '@"getAIOChatContext"' \
+    '@"peerUid"' \
+    '@"peerUin"' \
     'class_copyMethodList' \
-    'class_copyPropertyList' \
-    'MFGetterProbeMaximumQQMetadataRows = 160' \
-    'privateInvocation=0 fieldRead=0' \
+    'MFGetterProbeMaximumQQMetadataRows = 80' \
+    'privateGetterInvocationBounded=1' \
+    'qqGetterCount=3' \
     'navigationMutated=0 storeMutated=0 dockMutated=0'
 do
     contains "$MF_SOURCE" "$contract" \
-        "QQ metadata-only boundary is missing: $contract"
+        "QQ bounded context getter boundary is missing: $contract"
 done
 
 for forbidden in \
@@ -119,12 +126,15 @@ excludes "$MF_SOURCE" '%p' \
 
 for contract in \
     'MFBridgeFetchConversationDiagnosticKeyMessageID = 5' \
+    'MFBridgeCompareConversationDiagnosticMessageID = 6' \
     'MFBridgeConversationDiagnosticFingerprintKey' \
     'arc4random_buf(fingerprintKey.mutableBytes' \
     'key.length != 32' \
     'CCHmac(kCCHmacAlgSHA256' \
     'prepareConversationDiagnosticFingerprintForBundleIdentifier' \
     'conversationDiagnosticFingerprintForCandidate' \
+    'recordConversationDiagnosticNotificationThread' \
+    'compareConversationDiagnosticCandidates' \
     'keyLogged=0 identityLogged=0 contentCaptured=0'
 do
     contains "$MF_BRIDGE_M" "$contract" \
@@ -136,11 +146,19 @@ contains "$MF_BRIDGE_H" \
 contains "$MF_BRIDGE_H" \
     'conversationDiagnosticFingerprintForCandidate' \
     "bridge header must expose value-free fingerprinting"
+contains "$MF_BRIDGE_H" \
+    'recordConversationDiagnosticNotificationThread' \
+    "bridge header must expose bounded thread recording"
+contains "$MF_BRIDGE_H" \
+    'compareConversationDiagnosticCandidates' \
+    "bridge header must expose relationship comparison"
 
 for contract in \
     'MFNotificationQQBundleIdentifier = @"com.tencent.mqq"' \
     'MFNotificationDouyinBundleIdentifier =' \
-    'conversationDiagnosticFingerprintForCandidate:candidate'
+    'conversationDiagnosticFingerprintForCandidate:candidate' \
+    'MFNotificationThreadIdentifierFromRequestPresenter' \
+    'recordConversationDiagnosticNotificationThread:'
 do
     contains "$MF_NOTIFICATION" "$contract" \
         "QQ/Douyin notification fingerprint wiring is missing: $contract"

@@ -16,6 +16,7 @@ static const CFIndex MFBridgePublishForegroundStateMessageID = 2;
 static const CFIndex MFBridgeFetchKeyboardStateMessageID = 3;
 static const CFIndex MFBridgePublishKeyboardFrameMessageID = 4;
 static const CFIndex MFBridgeFetchConversationDiagnosticKeyMessageID = 5;
+static const CFIndex MFBridgeCompareConversationDiagnosticMessageID = 6;
 static const CFIndex MFBridgeMaximumForegroundStatePayloadBytes = 4096;
 static const NSTimeInterval MFBridgePayloadLifetime = 3.0;
 static const NSUInteger MFBridgeMaximumBufferedEvents = 40;
@@ -48,6 +49,8 @@ static BOOL MFBridgeKeyboardClientStarted;
 static NSData *MFBridgeConversationDiagnosticFingerprintKey;
 static NSString *MFBridgeConversationDiagnosticServerIdentifier;
 static NSString *MFBridgeConversationDiagnosticClientPlatform;
+static NSMutableDictionary<NSString *, NSDictionary<NSString *, id> *> *
+    MFBridgeConversationDiagnosticThreads;
 
 NSNotificationName const MFBridgeForegroundStateDidChangeNotification =
     @"com.xcode.meiflow.foreground-state.changed";
@@ -65,6 +68,7 @@ static const NSTimeInterval MFBridgeForegroundMaximumCaptureAge = 2.0;
 static const NSTimeInterval MFBridgeForegroundMaximumFutureSkew = 0.5;
 static const double MFBridgeForegroundMaximumDimension = 10000.0;
 static const NSTimeInterval MFBridgeKeyboardMaximumFutureSkew = 0.5;
+static const NSTimeInterval MFBridgeConversationDiagnosticThreadTTL = 120.0;
 
 static NSString *MFBridgeConversationDiagnosticPlatform(
     NSString *bundleIdentifier,
@@ -85,6 +89,46 @@ static NSString *MFBridgeConversationDiagnosticPlatform(
         return @"douyin";
     }
     return nil;
+}
+
+static BOOL MFBridgeConversationDiagnosticCandidateString(
+    NSString *candidate
+) {
+    return [candidate isKindOfClass:NSString.class] &&
+        candidate.length > 0 && candidate.length <= 512 &&
+        [candidate lengthOfBytesUsingEncoding:NSUTF8StringEncoding] <= 1024 &&
+        [candidate rangeOfCharacterFromSet:
+            NSCharacterSet.controlCharacterSet].location == NSNotFound;
+}
+
+static NSDictionary<NSString *, id> *
+MFBridgeConversationDiagnosticRelationship(
+    NSString *threadIdentifier,
+    NSString *candidate
+) {
+    if (!MFBridgeConversationDiagnosticCandidateString(threadIdentifier) ||
+        !MFBridgeConversationDiagnosticCandidateString(candidate)) {
+        return nil;
+    }
+    BOOL exact = [threadIdentifier isEqualToString:candidate];
+    BOOL threadHasPrefix = candidate.length >= 4 &&
+        [threadIdentifier hasPrefix:candidate];
+    BOOL threadHasSuffix = candidate.length >= 4 &&
+        [threadIdentifier hasSuffix:candidate];
+    BOOL threadContains = candidate.length >= 4 &&
+        [threadIdentifier containsString:candidate];
+    BOOL candidateContainsThread = threadIdentifier.length >= 4 &&
+        [candidate containsString:threadIdentifier];
+    return @{
+        @"exact": @(exact),
+        @"sameLength": @(threadIdentifier.length == candidate.length),
+        @"threadHasPrefix": @(threadHasPrefix),
+        @"threadHasSuffix": @(threadHasSuffix),
+        @"threadContains": @(threadContains),
+        @"candidateContainsThread": @(candidateContainsThread),
+        @"candidateLength": @(candidate.length),
+        @"threadLength": @(threadIdentifier.length)
+    };
 }
 
 typedef int (*MFLibSandyApplyProfileFunction)(const char *profileName);
@@ -471,6 +515,87 @@ static CFDataRef MFBridgeServerCallback(__unused CFMessagePortRef local,
                                         SInt32 messageID,
                                         CFDataRef data,
                                         __unused void *info) {
+    if (messageID == MFBridgeCompareConversationDiagnosticMessageID) {
+        if (data == NULL ||
+            CFDataGetLength(data) >
+                MFBridgeMaximumForegroundStatePayloadBytes) {
+            return NULL;
+        }
+        id decoded = [NSPropertyListSerialization
+            propertyListWithData:(__bridge NSData *)data
+                         options:NSPropertyListImmutable
+                          format:NULL
+                           error:NULL];
+        if (![decoded isKindOfClass:NSDictionary.class] ||
+            [(NSDictionary *)decoded count] != 5) {
+            return NULL;
+        }
+        NSDictionary<NSString *, id> *request = decoded;
+        NSString *platform = MFBridgeConversationDiagnosticPlatform(
+            request[@"bundleIdentifier"], request[@"processName"],
+            request[@"bundleVersion"], request[@"bundleBuild"]);
+        NSDictionary<NSString *, NSString *> *candidates =
+            request[@"candidates"];
+        if (platform.length == 0 ||
+            ![candidates isKindOfClass:NSDictionary.class] ||
+            candidates.count == 0 || candidates.count > 8) {
+            return NULL;
+        }
+        for (id key in candidates) {
+            if (![key isKindOfClass:NSString.class] ||
+                [(NSString *)key length] == 0 ||
+                [(NSString *)key length] > 64 ||
+                !MFBridgeConversationDiagnosticCandidateString(
+                    candidates[key])) {
+                return NULL;
+            }
+        }
+        NSDictionary<NSString *, id> *threadRecord = nil;
+        @synchronized (MFBridgeTransport.class) {
+            threadRecord = [MFBridgeConversationDiagnosticThreads[platform]
+                copy];
+        }
+        NSString *threadIdentifier = threadRecord[@"threadIdentifier"];
+        NSDate *capturedAt = threadRecord[@"capturedAt"];
+        NSTimeInterval age = [capturedAt isKindOfClass:NSDate.class] ?
+            -[capturedAt timeIntervalSinceNow] : INFINITY;
+        BOOL threadAvailable =
+            MFBridgeConversationDiagnosticCandidateString(threadIdentifier) &&
+            isfinite(age) && age >= 0.0 &&
+            age <= MFBridgeConversationDiagnosticThreadTTL;
+        NSMutableDictionary<NSString *, id> *relationships =
+            [NSMutableDictionary dictionary];
+        if (threadAvailable) {
+            for (NSString *key in candidates) {
+                NSDictionary *relationship =
+                    MFBridgeConversationDiagnosticRelationship(
+                        threadIdentifier, candidates[key]);
+                if (relationship != nil) {
+                    relationships[key] = relationship;
+                }
+            }
+        }
+        NSString *threadFingerprint = threadAvailable ?
+            [MFBridgeTransport
+                conversationDiagnosticFingerprintForCandidate:
+                    threadIdentifier] : nil;
+        NSDictionary *response = @{
+            @"platform": platform,
+            @"threadAvailable": @(threadAvailable),
+            @"threadFingerprint": threadFingerprint ?: @"",
+            @"relationships": relationships
+        };
+        NSData *reply = [NSPropertyListSerialization
+            dataWithPropertyList:response
+                          format:NSPropertyListBinaryFormat_v1_0
+                         options:0
+                           error:NULL];
+        NSLog(@"[MeiFlow] conversation-diagnostic event=candidates-compared platform=%@ threadAvailable=%d candidateCount=%lu rawValueLogged=0 identityLogged=0 contentCaptured=0",
+              platform,
+              threadAvailable,
+              (unsigned long)candidates.count);
+        return reply.length == 0 ? NULL : CFBridgingRetain(reply);
+    }
     if (messageID == MFBridgeFetchConversationDiagnosticKeyMessageID) {
         if (data == NULL ||
             CFDataGetLength(data) >
@@ -845,6 +970,7 @@ static void MFBridgeDarwinNotificationCallback(__unused CFNotificationCenterRef 
     arc4random_buf(fingerprintKey.mutableBytes, fingerprintKey.length);
     MFBridgeConversationDiagnosticFingerprintKey = [fingerprintKey copy];
     MFBridgeConversationDiagnosticServerIdentifier = NSUUID.UUID.UUIDString;
+    MFBridgeConversationDiagnosticThreads = [NSMutableDictionary dictionary];
     MFBridgeKeyboardServerIdentifier = NSUUID.UUID.UUIDString;
     MFBridgeLatestKeyboardState = @{
         @"bundleIdentifier": @"",
@@ -1354,6 +1480,100 @@ static void MFBridgeDarwinNotificationCallback(__unused CFNotificationCenterRef 
         [token appendFormat:@"%02x", digest[index]];
     }
     return [token copy];
+}
+
++ (void)recordConversationDiagnosticNotificationThread:
+        (NSString *)threadIdentifier
+        bundleIdentifier:(NSString *)bundleIdentifier {
+    NSString *platform = nil;
+    if ([bundleIdentifier isEqualToString:@"com.tencent.mqq"]) {
+        platform = @"qq";
+    } else if ([bundleIdentifier isEqualToString:
+            @"com.ss.iphone.ugc.Aweme"]) {
+        platform = @"douyin";
+    }
+    if (platform.length == 0 ||
+        !MFBridgeConversationDiagnosticCandidateString(threadIdentifier)) {
+        return;
+    }
+    @synchronized (self) {
+        MFBridgeConversationDiagnosticThreads[platform] = @{
+            @"threadIdentifier": [threadIdentifier copy],
+            @"capturedAt": [NSDate date]
+        };
+    }
+    NSLog(@"[MeiFlow] conversation-diagnostic event=notification-thread-recorded platform=%@ length=%lu ttl=120 rawValueLogged=0 identityLogged=0 contentCaptured=0",
+          platform,
+          (unsigned long)threadIdentifier.length);
+}
+
++ (NSDictionary<NSString *, id> *)compareConversationDiagnosticCandidates:
+        (NSDictionary<NSString *, NSString *> *)candidates
+        bundleIdentifier:(NSString *)bundleIdentifier {
+    if (![candidates isKindOfClass:NSDictionary.class] ||
+        candidates.count == 0 || candidates.count > 8) {
+        return nil;
+    }
+    for (id key in candidates) {
+        if (![key isKindOfClass:NSString.class] ||
+            [(NSString *)key length] == 0 ||
+            [(NSString *)key length] > 64 ||
+            !MFBridgeConversationDiagnosticCandidateString(candidates[key])) {
+            return nil;
+        }
+    }
+    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
+    NSString *actualBundleIdentifier = NSBundle.mainBundle.bundleIdentifier;
+    NSString *processName = NSProcessInfo.processInfo.processName;
+    NSString *version = [info[@"CFBundleShortVersionString"]
+        isKindOfClass:NSString.class] ?
+            info[@"CFBundleShortVersionString"] : @"";
+    NSString *build = [info[@"CFBundleVersion"]
+        isKindOfClass:NSString.class] ? info[@"CFBundleVersion"] : @"";
+    if (MFBridgeConversationDiagnosticPlatform(
+            actualBundleIdentifier, processName, version, build).length == 0 ||
+        ![actualBundleIdentifier isEqualToString:bundleIdentifier]) {
+        return nil;
+    }
+    NSData *request = [NSPropertyListSerialization dataWithPropertyList:@{
+        @"bundleIdentifier": actualBundleIdentifier,
+        @"processName": processName,
+        @"bundleVersion": version,
+        @"bundleBuild": build,
+        @"candidates": candidates
+    } format:NSPropertyListBinaryFormat_v1_0 options:0 error:NULL];
+    if (request.length == 0 ||
+        request.length > MFBridgeMaximumForegroundStatePayloadBytes) {
+        return nil;
+    }
+    CFMessagePortRef remote = CFMessagePortCreateRemote(
+        kCFAllocatorDefault, MFBridgePortName);
+    if (remote == NULL) {
+        return nil;
+    }
+    CFDataRef replyData = NULL;
+    SInt32 status = CFMessagePortSendRequest(
+        remote,
+        MFBridgeCompareConversationDiagnosticMessageID,
+        (__bridge CFDataRef)request,
+        0.20,
+        0.20,
+        kCFRunLoopDefaultMode,
+        &replyData);
+    CFRelease(remote);
+    if (status != kCFMessagePortSuccess || replyData == NULL) {
+        if (replyData != NULL) {
+            CFRelease(replyData);
+        }
+        return nil;
+    }
+    NSData *reply = CFBridgingRelease(replyData);
+    id decoded = [NSPropertyListSerialization
+        propertyListWithData:reply
+                     options:NSPropertyListImmutable
+                      format:NULL
+                       error:NULL];
+    return [decoded isKindOfClass:NSDictionary.class] ? decoded : nil;
 }
 
 @end

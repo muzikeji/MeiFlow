@@ -25,9 +25,16 @@ static NSString * const MFGetterProbeDouyinController =
 static NSString * const MFGetterProbeDouyinImage = @"AwemeCore";
 static uint64_t const MFGetterProbeDouyinConversationIDOffset = 513169468;
 static uint64_t const MFGetterProbeDouyinConversationShortIDOffset = 513169540;
+static NSString * const MFGetterProbeQQControllerOwner =
+    @"NTAIOChat.NTAIOChatViewController";
+static NSString * const MFGetterProbeQQContextClass =
+    @"AIOChatParameter.AIOChatContext";
+static NSString * const MFGetterProbeQQImage = @"QQ";
+static uint64_t const MFGetterProbeQQContextGetterOffset = 134031840;
 static NSUInteger const MFGetterProbeMaximumDouyinObservations = 12;
-static NSUInteger const MFGetterProbeMaximumQQMetadataRows = 160;
-static NSUInteger const MFGetterProbeMaximumQQClassDepth = 10;
+static NSUInteger const MFGetterProbeMaximumQQObservations = 12;
+static NSUInteger const MFGetterProbeMaximumQQMetadataRows = 80;
+static NSUInteger const MFGetterProbeMaximumFingerprintAttempts = 4;
 
 static IMP MFGetterProbeOriginalViewDidAppear;
 
@@ -38,7 +45,8 @@ static IMP MFGetterProbeOriginalViewDidAppear;
 @property (nonatomic, copy) NSString *bundleIdentifier;
 @property (nonatomic, assign) BOOL fingerprintReady;
 @property (nonatomic, assign) NSUInteger douyinObservationSequence;
-@property (nonatomic, strong) NSMutableSet<NSString *> *qqMetadataControllers;
+@property (nonatomic, assign) NSUInteger qqObservationSequence;
+@property (nonatomic, assign) BOOL qqContextMetadataEmitted;
 
 - (void)observeViewControllerDidAppear:(UIViewController *)controller;
 
@@ -140,6 +148,97 @@ static BOOL MFGetterProbeMetadataNameIsRelevant(NSString *name) {
     return NO;
 }
 
+static NSString *MFGetterProbeIdentityCandidate(
+    id value,
+    NSString **kind
+) {
+    if ([value isKindOfClass:NSString.class]) {
+        NSString *string = value;
+        BOOL valid = string.length > 0 && string.length <= 256 &&
+            [string lengthOfBytesUsingEncoding:NSUTF8StringEncoding] <= 512 &&
+            [string rangeOfCharacterFromSet:
+                NSCharacterSet.controlCharacterSet].location == NSNotFound;
+        if (valid) {
+            if (kind != NULL) {
+                *kind = @"string";
+            }
+            return string;
+        }
+        return nil;
+    }
+    if ([value isKindOfClass:NSNumber.class] &&
+        CFGetTypeID((__bridge CFTypeRef)value) != CFBooleanGetTypeID() &&
+        !CFNumberIsFloatType((__bridge CFNumberRef)value)) {
+        int64_t integer = 0;
+        if (CFNumberGetValue((__bridge CFNumberRef)value,
+                             kCFNumberSInt64Type,
+                             &integer) && integer > 0) {
+            NSString *string = [NSString stringWithFormat:@"%lld",
+                (long long)integer];
+            if (kind != NULL) {
+                *kind = @"positive-integer";
+            }
+            return string;
+        }
+    }
+    return nil;
+}
+
+static NSDictionary<NSString *, id> *MFGetterProbeInvokeQQObjectGetter(
+    id receiver,
+    Class ownerClass,
+    NSString *selectorName,
+    uint64_t expectedOffset,
+    BOOL requireExpectedOffset,
+    id _Nullable * _Nullable returnedValue
+) {
+    SEL selector = NSSelectorFromString(selectorName);
+    Method method = MFGetterProbeDirectInstanceMethod(ownerClass, selector);
+    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
+    NSString *imageName = @"";
+    uint64_t offset = 0;
+    BOOL locationKnown = MFGetterProbeMethodLocation(
+        method, &imageName, &offset);
+    BOOL contract = receiver != nil && method != NULL && types != NULL &&
+        strcmp(types, "@16@0:8") == 0 &&
+        method_getNumberOfArguments(method) == 2 && locationKnown &&
+        [imageName isEqualToString:MFGetterProbeQQImage] &&
+        (!requireExpectedOffset || offset == expectedOffset);
+    id value = nil;
+    BOOL invoked = NO;
+    BOOL threwException = NO;
+    if (contract) {
+        IMP implementation = method_getImplementation(method);
+        @try {
+            id (*getter)(id, SEL) = (id (*)(id, SEL))(void *)implementation;
+            value = getter(receiver, selector);
+            invoked = YES;
+        } @catch (__unused NSException *exception) {
+            threwException = YES;
+        }
+    }
+    if (returnedValue != NULL) {
+        *returnedValue = value;
+    }
+    return @{
+        @"selector": selectorName,
+        @"owner": ownerClass == Nil ? @"" :
+            NSStringFromClass(ownerClass),
+        @"contract": @(contract),
+        @"types": types == NULL ? @"" :
+            [NSString stringWithUTF8String:types],
+        @"arguments": @(method == NULL ? 0 :
+            method_getNumberOfArguments(method)),
+        @"image": imageName,
+        @"offsetKnown": @(locationKnown),
+        @"offset": @(offset),
+        @"invoked": @(invoked),
+        @"threwException": @(threwException),
+        @"returnedClass": value == nil ? @"" :
+            NSStringFromClass([value class])
+    };
+}
+
 @implementation MFPlatformConversationGetterDiagnosticProbe
 
 + (instancetype)sharedProbe {
@@ -151,17 +250,33 @@ static BOOL MFGetterProbeMetadataNameIsRelevant(NSString *name) {
     return probe;
 }
 
-- (void)prepareFingerprintScope {
+- (void)prepareFingerprintScopeAttempt:(NSUInteger)attempt {
+    if (self.fingerprintReady ||
+        attempt >= MFGetterProbeMaximumFingerprintAttempts) {
+        return;
+    }
     NSString *bundleIdentifier = self.bundleIdentifier;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    NSTimeInterval delay = attempt == 0 ? 0.0 :
+        (attempt == 1 ? 0.15 : (attempt == 2 ? 0.35 : 0.70));
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                 (int64_t)(delay * NSEC_PER_SEC)),
+                   dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         BOOL ready = [MFBridgeTransport
             prepareConversationDiagnosticFingerprintForBundleIdentifier:
                 bundleIdentifier];
         dispatch_async(dispatch_get_main_queue(), ^{
-            self.fingerprintReady = ready;
-            NSLog(@"[MeiFlow] conversation-getter-diagnostic event=fingerprint-scope platform=%@ ready=%d keyLogged=0 identityLogged=0 contentCaptured=0",
+            if (ready) {
+                self.fingerprintReady = YES;
+            }
+            NSLog(@"[MeiFlow] conversation-getter-diagnostic event=fingerprint-scope platform=%@ attempt=%lu ready=%d final=%d keyLogged=0 identityLogged=0 contentCaptured=0",
                   self.platformIdentifier,
-                  ready);
+                  (unsigned long)(attempt + 1),
+                  ready,
+                  ready || attempt + 1 >=
+                    MFGetterProbeMaximumFingerprintAttempts);
+            if (!ready) {
+                [self prepareFingerprintScopeAttempt:attempt + 1];
+            }
         });
     });
 }
@@ -169,7 +284,8 @@ static BOOL MFGetterProbeMetadataNameIsRelevant(NSString *name) {
 - (NSDictionary<NSString *, id> *)invokeDouyinGetter:
         (NSString *)selectorName
         onController:(UIViewController *)controller
-        expectedOffset:(uint64_t)expectedOffset {
+        expectedOffset:(uint64_t)expectedOffset
+        candidate:(NSString * _Nullable * _Nullable)candidate {
     SEL selector = NSSelectorFromString(selectorName);
     Method method = MFGetterProbeDirectInstanceMethod(controller.class,
                                                        selector);
@@ -197,15 +313,15 @@ static BOOL MFGetterProbeMetadataNameIsRelevant(NSString *name) {
             value = nil;
         }
     }
-    BOOL stringValue = [value isKindOfClass:NSString.class];
-    NSString *string = stringValue ? value : nil;
-    BOOL bounded = string.length > 0 && string.length <= 256 &&
-        [string lengthOfBytesUsingEncoding:NSUTF8StringEncoding] <= 512 &&
-        [string rangeOfCharacterFromSet:
-            NSCharacterSet.controlCharacterSet].location == NSNotFound;
+    NSString *valueKind = @"";
+    NSString *normalized = MFGetterProbeIdentityCandidate(value, &valueKind);
+    BOOL bounded = normalized.length > 0;
+    if (candidate != NULL) {
+        *candidate = bounded ? normalized : nil;
+    }
     NSString *fingerprint = bounded && self.fingerprintReady ?
         [MFBridgeTransport
-            conversationDiagnosticFingerprintForCandidate:string] : nil;
+            conversationDiagnosticFingerprintForCandidate:normalized] : nil;
     return @{
         @"selector": selectorName,
         @"contract": @(contract),
@@ -219,9 +335,9 @@ static BOOL MFGetterProbeMetadataNameIsRelevant(NSString *name) {
         @"threwException": @(threwException),
         @"returnedClass": value == nil ? @"" :
             NSStringFromClass([value class]),
-        @"stringValue": @(stringValue),
+        @"valueKind": valueKind,
         @"bounded": @(bounded),
-        @"length": @(bounded ? string.length : 0),
+        @"length": @(bounded ? normalized.length : 0),
         @"fingerprint": fingerprint ?: @""
     };
 }
@@ -233,29 +349,45 @@ static BOOL MFGetterProbeMetadataNameIsRelevant(NSString *name) {
             isEqualToString:MFGetterProbeDouyinController]) {
         return;
     }
+    NSString *conversationIDCandidate = nil;
+    NSString *conversationShortIDCandidate = nil;
     NSDictionary<NSString *, id> *conversationID =
         [self invokeDouyinGetter:@"msg_conversationID"
                     onController:controller
                   expectedOffset:
-                    MFGetterProbeDouyinConversationIDOffset];
+                    MFGetterProbeDouyinConversationIDOffset
+                       candidate:&conversationIDCandidate];
     NSDictionary<NSString *, id> *conversationShortID =
         [self invokeDouyinGetter:@"msg_conversationShortID"
                     onController:controller
                   expectedOffset:
-                    MFGetterProbeDouyinConversationShortIDOffset];
+                    MFGetterProbeDouyinConversationShortIDOffset
+                       candidate:&conversationShortIDCandidate];
     NSString *firstFingerprint = conversationID[@"fingerprint"];
     NSString *secondFingerprint = conversationShortID[@"fingerprint"];
     BOOL fingerprintsAvailable = firstFingerprint.length == 24 &&
         secondFingerprint.length == 24;
     BOOL valuesEqual = fingerprintsAvailable &&
         [firstFingerprint isEqualToString:secondFingerprint];
-    NSLog(@"[MeiFlow] conversation-getter-diagnostic event=douyin-getters sequence=%lu controller=%@ fingerprintReady=%d conversationIDDiagnostic=%@ conversationShortIDDiagnostic=%@ valuesEqual=%d getterCount=2 navigationMutated=0 storeMutated=0 dockMutated=0 rawValueLogged=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+    NSMutableDictionary<NSString *, NSString *> *candidates =
+        [NSMutableDictionary dictionary];
+    if (conversationIDCandidate.length > 0) {
+        candidates[@"conversationID"] = conversationIDCandidate;
+    }
+    if (conversationShortIDCandidate.length > 0) {
+        candidates[@"conversationShortID"] = conversationShortIDCandidate;
+    }
+    NSDictionary *comparison = self.fingerprintReady && candidates.count > 0 ?
+        [MFBridgeTransport compareConversationDiagnosticCandidates:candidates
+            bundleIdentifier:self.bundleIdentifier] : nil;
+    NSLog(@"[MeiFlow] conversation-getter-diagnostic event=douyin-getters sequence=%lu controller=%@ fingerprintReady=%d conversationIDDiagnostic=%@ conversationShortIDDiagnostic=%@ valuesEqual=%d comparison=%@ getterCount=2 navigationMutated=0 storeMutated=0 dockMutated=0 rawValueLogged=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
           (unsigned long)sequence,
           MFGetterProbeDouyinController,
           self.fingerprintReady,
           conversationID,
           conversationShortID,
-          valuesEqual);
+          valuesEqual,
+          comparison ?: @{});
 }
 
 - (void)emitQQMetadataForController:(UIViewController *)controller {
@@ -265,28 +397,60 @@ static BOOL MFGetterProbeMetadataNameIsRelevant(NSString *name) {
             @"GroupAIOChat.GroupAIOChatViewController"]) {
         return;
     }
-    if ([self.qqMetadataControllers containsObject:controllerClass]) {
+    if (self.qqObservationSequence >= MFGetterProbeMaximumQQObservations) {
         return;
     }
-    [self.qqMetadataControllers addObject:controllerClass];
+    self.qqObservationSequence += 1;
+    Class ownerClass = NSClassFromString(MFGetterProbeQQControllerOwner);
+    Class contextClass = NSClassFromString(MFGetterProbeQQContextClass);
+    id context = nil;
+    NSDictionary *contextDiagnostic = MFGetterProbeInvokeQQObjectGetter(
+        controller,
+        ownerClass,
+        @"getAIOChatContext",
+        MFGetterProbeQQContextGetterOffset,
+        YES,
+        &context);
+    BOOL exactContext = context != nil && contextClass != Nil &&
+        [context isMemberOfClass:contextClass];
+    id peerUidValue = nil;
+    id peerUinValue = nil;
+    NSDictionary *peerUidDiagnostic = MFGetterProbeInvokeQQObjectGetter(
+        exactContext ? context : nil,
+        contextClass,
+        @"peerUid",
+        0,
+        NO,
+        &peerUidValue);
+    NSDictionary *peerUinDiagnostic = MFGetterProbeInvokeQQObjectGetter(
+        exactContext ? context : nil,
+        contextClass,
+        @"peerUin",
+        0,
+        NO,
+        &peerUinValue);
+    NSString *peerUidKind = @"";
+    NSString *peerUinKind = @"";
+    NSString *peerUidCandidate = MFGetterProbeIdentityCandidate(
+        peerUidValue, &peerUidKind);
+    NSString *peerUinCandidate = MFGetterProbeIdentityCandidate(
+        peerUinValue, &peerUinKind);
+    NSMutableDictionary<NSString *, NSString *> *candidates =
+        [NSMutableDictionary dictionary];
+    if (peerUidCandidate.length > 0) {
+        candidates[@"peerUid"] = peerUidCandidate;
+    }
+    if (peerUinCandidate.length > 0) {
+        candidates[@"peerUin"] = peerUinCandidate;
+    }
+    NSDictionary *comparison = self.fingerprintReady && candidates.count > 0 ?
+        [MFBridgeTransport compareConversationDiagnosticCandidates:candidates
+            bundleIdentifier:self.bundleIdentifier] : nil;
     NSUInteger emitted = 0;
-    NSMutableArray<Class> *classes = [NSMutableArray array];
-    for (Class current = controller.class;
-         current != Nil && classes.count < MFGetterProbeMaximumQQClassDepth;
-         current = class_getSuperclass(current)) {
-        [classes addObject:current];
-    }
-    Class contextClass = NSClassFromString(@"AIOChatParameter.AIOChatContext");
-    if (contextClass != Nil) {
-        [classes addObject:contextClass];
-    }
-    for (Class current in classes) {
-        if (emitted >= MFGetterProbeMaximumQQMetadataRows) {
-            break;
-        }
-        NSString *className = NSStringFromClass(current) ?: @"";
+    if (contextClass != Nil && !self.qqContextMetadataEmitted) {
+        self.qqContextMetadataEmitted = YES;
         unsigned int methodCount = 0;
-        Method *methods = class_copyMethodList(current, &methodCount);
+        Method *methods = class_copyMethodList(contextClass, &methodCount);
         for (unsigned int index = 0;
              index < methodCount &&
                 emitted < MFGetterProbeMaximumQQMetadataRows;
@@ -302,9 +466,9 @@ static BOOL MFGetterProbeMetadataNameIsRelevant(NSString *name) {
             BOOL locationKnown = MFGetterProbeMethodLocation(
                 method, &imageName, &offset);
             const char *types = method_getTypeEncoding(method);
-            NSLog(@"[MeiFlow] conversation-getter-diagnostic event=qq-method controller=%@ owner=%@ selector=%@ types=%@ arguments=%u image=%@ offsetKnown=%d offset=%llu privateInvocation=0 fieldRead=0 rawValueLogged=0 identityLogged=0 contentCaptured=0",
+            NSLog(@"[MeiFlow] conversation-getter-diagnostic event=qq-context-method controller=%@ owner=%@ selector=%@ types=%@ arguments=%u image=%@ offsetKnown=%d offset=%llu privateInvocation=0 fieldRead=0 rawValueLogged=0 identityLogged=0 contentCaptured=0",
                   controllerClass,
-                  className,
+                  MFGetterProbeQQContextClass,
                   selectorName ?: @"",
                   types == NULL ? @"" :
                     [NSString stringWithUTF8String:types],
@@ -315,35 +479,28 @@ static BOOL MFGetterProbeMetadataNameIsRelevant(NSString *name) {
             emitted += 1;
         }
         free(methods);
-
-        unsigned int propertyCount = 0;
-        objc_property_t *properties = class_copyPropertyList(
-            current, &propertyCount);
-        for (unsigned int index = 0;
-             index < propertyCount &&
-                emitted < MFGetterProbeMaximumQQMetadataRows;
-             index += 1) {
-            const char *name = property_getName(properties[index]);
-            NSString *propertyName = name == NULL ? @"" :
-                [NSString stringWithUTF8String:name];
-            if (!MFGetterProbeMetadataNameIsRelevant(propertyName)) {
-                continue;
-            }
-            const char *attributes = property_getAttributes(properties[index]);
-            NSLog(@"[MeiFlow] conversation-getter-diagnostic event=qq-property controller=%@ owner=%@ property=%@ attributes=%@ privateInvocation=0 fieldRead=0 rawValueLogged=0 identityLogged=0 contentCaptured=0",
-                  controllerClass,
-                  className,
-                  propertyName,
-                  attributes == NULL ? @"" :
-                    [NSString stringWithUTF8String:attributes]);
-            emitted += 1;
-        }
-        free(properties);
     }
-    NSLog(@"[MeiFlow] conversation-getter-diagnostic event=qq-summary controller=%@ emitted=%lu truncated=%d privateInvocation=0 fieldRead=0 navigationMutated=0 storeMutated=0 dockMutated=0 rawValueLogged=0 identityLogged=0 contentCaptured=0",
+    NSLog(@"[MeiFlow] conversation-getter-diagnostic event=qq-context controller=%@ fingerprintReady=%d contextDiagnostic=%@ exactContext=%d peerUidDiagnostic=%@ peerUidKind=%@ peerUidLength=%lu peerUidFingerprint=%@ peerUinDiagnostic=%@ peerUinKind=%@ peerUinLength=%lu peerUinFingerprint=%@ comparison=%@ metadataRows=%lu privateGetterInvocationBounded=1 navigationMutated=0 storeMutated=0 dockMutated=0 rawValueLogged=0 identityLogged=0 contentCaptured=0",
           controllerClass,
-          (unsigned long)emitted,
-          emitted >= MFGetterProbeMaximumQQMetadataRows);
+          self.fingerprintReady,
+          contextDiagnostic,
+          exactContext,
+          peerUidDiagnostic,
+          peerUidKind,
+          (unsigned long)peerUidCandidate.length,
+          self.fingerprintReady && peerUidCandidate.length > 0 ?
+            [MFBridgeTransport
+                conversationDiagnosticFingerprintForCandidate:
+                    peerUidCandidate] : @"",
+          peerUinDiagnostic,
+          peerUinKind,
+          (unsigned long)peerUinCandidate.length,
+          self.fingerprintReady && peerUinCandidate.length > 0 ?
+            [MFBridgeTransport
+                conversationDiagnosticFingerprintForCandidate:
+                    peerUinCandidate] : @"",
+          comparison ?: @{},
+          (unsigned long)emitted);
 }
 
 - (void)observeViewControllerDidAppear:(UIViewController *)controller {
@@ -419,10 +576,9 @@ static BOOL MFGetterProbeMetadataNameIsRelevant(NSString *name) {
     }
     self.platformIdentifier = exactQQ ? @"qq" : @"douyin";
     self.bundleIdentifier = bundleIdentifier;
-    self.qqMetadataControllers = [NSMutableSet set];
     self.started = YES;
-    [self prepareFingerprintScope];
-    NSLog(@"[MeiFlow] conversation-getter-diagnostic event=started platform=%@ bundle=%@ process=%@ version=%@ build=%@ douyinGetterCount=2 qqPrivateInvocation=0 navigationMutated=0 storeMutated=0 dockMutated=0 rawValueLogged=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+    [self prepareFingerprintScopeAttempt:0];
+    NSLog(@"[MeiFlow] conversation-getter-diagnostic event=started platform=%@ bundle=%@ process=%@ version=%@ build=%@ douyinGetterCount=2 qqGetterCount=3 navigationMutated=0 storeMutated=0 dockMutated=0 rawValueLogged=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
           self.platformIdentifier,
           bundleIdentifier,
           processName,

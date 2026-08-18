@@ -2,9 +2,9 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Exact-build second-stage diagnostics for QQ/Douyin. Douyin invokes only
-/// two device-proven read-only conversation ID getters; QQ emits only method
-/// and property metadata for the visible AIO controller hierarchy.
+/// Exact-build final diagnostics for QQ/Douyin. Douyin invokes two proven
+/// identity getters; QQ invokes only getAIOChatContext plus peerUid/peerUin.
+/// Values remain in memory and only relationship booleans/HMACs are logged.
 @interface MFPlatformConversationGetterDiagnosticProbe : NSObject
 
 + (instancetype)sharedProbe;

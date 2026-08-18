@@ -97,6 +97,13 @@ MFBridgeAcceptedKeyboardFrameCandidate(
     (NSString *)bundleIdentifier;
 + (nullable NSString *)conversationDiagnosticFingerprintForCandidate:
     (NSString *)candidate;
++ (void)recordConversationDiagnosticNotificationThread:
+    (NSString *)threadIdentifier
+    bundleIdentifier:(NSString *)bundleIdentifier;
++ (nullable NSDictionary<NSString *, id> *)
+    compareConversationDiagnosticCandidates:
+        (NSDictionary<NSString *, NSString *> *)candidates
+    bundleIdentifier:(NSString *)bundleIdentifier;
 
 @end
 
