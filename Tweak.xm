@@ -75,6 +75,7 @@ static id MFKeyboardFrameChangeObserver;
 static id MFKeyboardDidChangeFrameObserver;
 static id MFKeyboardDidShowObserver;
 static id MFKeyboardHideObserver;
+static id MFKeyboardDismissObserver;
 static NSUInteger MFKeyboardScreenReferenceLogCount;
 static NSUInteger MFKeyboardSceneReferenceLogCount;
 static NSUInteger MFKeyboardIntersectionLogCount;
@@ -214,6 +215,38 @@ static void MFPublishKeyboardFrameNotification(NSNotification *notification) {
         @"generation": state[@"generation"] ?: @0,
         @"capturedAt": [NSDate date]
     }];
+}
+
+static void MFHandleKeyboardDismissalRequest(void) {
+    NSDictionary<NSString *, id> *state = [MFBridgeTransport
+        latestKeyboardExternalizationStateDictionary];
+    NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier ?: @"";
+    NSString *targetSceneIdentifier =
+        [state[@"sceneIdentifier"] isKindOfClass:NSString.class] ?
+            state[@"sceneIdentifier"] : @"";
+    if (![state[@"active"] boolValue] || bundleIdentifier.length == 0 ||
+        targetSceneIdentifier.length == 0 ||
+        ![state[@"bundleIdentifier"] isEqualToString:bundleIdentifier]) {
+        return;
+    }
+    NSUInteger endedWindowCount = 0;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class] ||
+            !MFKeyboardExternalizationMatchesWindowScene(
+                (UIWindowScene *)scene)) {
+            continue;
+        }
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if ([window endEditing:YES]) {
+                endedWindowCount += 1;
+            }
+        }
+    }
+    NSLog(@"[MeiFlow] keyboard-hook route=dismiss-for-small-window-move bundle=%@ scene=%@ generation=%@ endedWindows=%lu exactTarget=1",
+          bundleIdentifier,
+          targetSceneIdentifier,
+          state[@"generation"] ?: @0,
+          (unsigned long)endedWindowCount);
 }
 
 static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations) {
@@ -513,6 +546,15 @@ static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
                                      queue:NSOperationQueue.mainQueue
                                 usingBlock:^(NSNotification *notification) {
                     MFPublishKeyboardFrameNotification(notification);
+                }];
+                MFKeyboardDismissObserver =
+                    [NSNotificationCenter.defaultCenter
+                        addObserverForName:
+                            MFBridgeKeyboardDismissalRequestedNotification
+                                    object:MFBridgeTransport.class
+                                     queue:NSOperationQueue.mainQueue
+                                usingBlock:^(__unused NSNotification *note) {
+                    MFHandleKeyboardDismissalRequest();
                 }];
             }
             if ([bundleIdentifier isEqualToString:@"com.tencent.xin"]) {

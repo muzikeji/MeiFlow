@@ -18,6 +18,10 @@ FOUNDATION_EXPORT NSNotificationName const
 /// a keyboard frame matching the current externalization generation.
 FOUNDATION_EXPORT NSNotificationName const
     MFBridgeKeyboardFrameDidChangeNotification;
+/// Posted only inside the exact active UIKit App after SpringBoard requests
+/// keyboard dismissal for an explicit small-window movement gesture.
+FOUNDATION_EXPORT NSNotificationName const
+    MFBridgeKeyboardDismissalRequestedNotification;
 
 /// Validates and normalizes one foreground-window sample at the SpringBoard
 /// trust boundary.  The returned dictionary contains only the seven transport
@@ -75,6 +79,7 @@ MFBridgeAcceptedKeyboardFrameCandidate(
     (NSString *)bundleIdentifier;
 + (void)publishKeyboardFrameDictionary:
     (NSDictionary<NSString *, id> *)frameDictionary;
++ (void)requestKeyboardDismissalForActiveTarget;
 + (nullable NSDictionary<NSString *, id> *)
     latestKeyboardExternalizationStateDictionary;
 

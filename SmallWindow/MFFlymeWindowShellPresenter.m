@@ -5,6 +5,7 @@
 #import <QuartzCore/QuartzCore.h>
 
 #import "MFHostedSceneSession.h"
+#import "MFKeyboardCarrierController.h"
 #import "MFPassThroughWindow.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInteractionGeometry.h"
@@ -352,6 +353,8 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 @property (nonatomic, strong, nullable) UIView
     *bottomRightResizeHorizontalInteractionView;
 @property (nonatomic, strong, nullable) UIPanGestureRecognizer *topDragGesture;
+@property (nonatomic, strong, nullable) UIPanGestureRecognizer
+    *keyboardPriorityDragGesture;
 @property (nonatomic, strong, nullable) UIPanGestureRecognizer *bottomActionGesture;
 @property (nonatomic, strong, nullable) UIPanGestureRecognizer *bottomLeftResizeGesture;
 @property (nonatomic, strong, nullable) UIPanGestureRecognizer *bottomRightResizeGesture;
@@ -1497,6 +1500,13 @@ static NSString *MFFlymeInputContractName(
     topPan.cancelsTouchesInView = YES;
     topPan.enabled = NO;
 
+    UIPanGestureRecognizer *keyboardPriorityPan =
+        [[UIPanGestureRecognizer alloc]
+            initWithTarget:self
+                    action:@selector(handleKeyboardPriorityDrag:)];
+    keyboardPriorityPan.delegate = self;
+    keyboardPriorityPan.cancelsTouchesInView = YES;
+
     UIPanGestureRecognizer *bottomPan = [[UIPanGestureRecognizer alloc]
         initWithTarget:self action:@selector(handleBottomActionDrag:)];
     bottomPan.delegate = self;
@@ -1562,10 +1572,17 @@ static NSString *MFFlymeInputContractName(
     topInteractionView.userInteractionEnabled = YES;
     bottomInteractionView.userInteractionEnabled = NO;
     [topInteractionView addGestureRecognizer:topPan];
+    [rootController.view addGestureRecognizer:keyboardPriorityPan];
     [rootController.view addGestureRecognizer:bottomPan];
     [rootController.view addGestureRecognizer:bottomIndicatorDoubleTap];
     [rootController.view addGestureRecognizer:bottomLeftResizePan];
     [rootController.view addGestureRecognizer:bottomRightResizePan];
+    [topPan requireGestureRecognizerToFail:keyboardPriorityPan];
+    [bottomPan requireGestureRecognizerToFail:keyboardPriorityPan];
+    [bottomLeftResizePan requireGestureRecognizerToFail:
+        keyboardPriorityPan];
+    [bottomRightResizePan requireGestureRecognizerToFail:
+        keyboardPriorityPan];
 
     UIControl *edgeHiddenControl = [[UIControl alloc] initWithFrame:CGRectZero];
     edgeHiddenControl.backgroundColor = UIColor.clearColor;
@@ -1644,6 +1661,7 @@ static NSString *MFFlymeInputContractName(
     self.bottomRightResizeHorizontalInteractionView =
         bottomRightResizeHorizontalInteractionView;
     self.topDragGesture = topPan;
+    self.keyboardPriorityDragGesture = keyboardPriorityPan;
     self.bottomActionGesture = bottomPan;
     self.bottomLeftResizeGesture = bottomLeftResizePan;
     self.bottomRightResizeGesture = bottomRightResizePan;
@@ -2367,6 +2385,7 @@ static NSString *MFFlymeInputContractName(
     self.bottomThresholdState = MFFlymeBottomThresholdStateNone;
     self.edgeRestoreIntentLatched = NO;
     self.topDragGesture = nil;
+    self.keyboardPriorityDragGesture = nil;
     self.contentCardView = nil;
     self.shellView = nil;
     self.overlayWindow = nil;
@@ -2470,6 +2489,9 @@ static NSString *MFFlymeInputContractName(
         return;
     }
     if (gesture.state == UIGestureRecognizerStateBegan) {
+        if (self.keyboardDismissRequestHandler != nil) {
+            self.keyboardDismissRequestHandler();
+        }
         self.edgeHiddenDragStartCenter = self.edgeHiddenControl.center;
         self.edgeRestoreIntentLatched = NO;
         self.lastInteraction = @"edge-hidden-inward-drag-began";
@@ -2584,6 +2606,9 @@ static NSString *MFFlymeInputContractName(
     CGPoint translation = gesture.displayTranslation;
     CGPoint velocity = gesture.displayVelocity;
     if (gesture.state == UIGestureRecognizerStateBegan) {
+        if (self.keyboardDismissRequestHandler != nil) {
+            self.keyboardDismissRequestHandler();
+        }
         self.compactDragStartCenter = self.shellView.center;
         self.lastInteraction = @"mini-system-owner-began";
         [self emitInteractionEvent:self.lastInteraction details:@{
@@ -2703,6 +2728,9 @@ static NSString *MFFlymeInputContractName(
         return;
     }
     if (gesture.state == UIGestureRecognizerStateBegan) {
+        if (self.keyboardDismissRequestHandler != nil) {
+            self.keyboardDismissRequestHandler();
+        }
         self.dragStartCenter = self.shellView.center;
         self.lastInteraction = @"lightweight-top-drag-began";
         [self emitInteractionEvent:self.lastInteraction
@@ -2747,6 +2775,13 @@ static NSString *MFFlymeInputContractName(
         @"shellFrame": NSStringFromCGRect(self.shellView.frame)
     }];
     [self persistGeometry];
+}
+
+- (void)handleKeyboardPriorityDrag:(UIPanGestureRecognizer *)gesture {
+    CGPoint translation = [gesture translationInView:self.overlayWindow];
+    [[MFKeyboardCarrierController sharedController]
+        handlePriorityTopDragState:gesture.state
+                        translation:translation];
 }
 
 - (void)handleBottomCornerResize:(UIPanGestureRecognizer *)gesture {
@@ -2937,6 +2972,15 @@ static NSString *MFFlymeInputContractName(
     if (self.manualCloseParked) {
         return NO;
     }
+    if (gestureRecognizer == self.keyboardPriorityDragGesture) {
+        CGPoint location = [gestureRecognizer locationInView:
+            self.overlayWindow];
+        UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
+        CGPoint screenPoint = [self.overlayWindow convertPoint:location
+            toCoordinateSpace:screen.coordinateSpace];
+        return [[MFKeyboardCarrierController sharedController]
+            ownsPriorityInteractionAtScreenPoint:screenPoint];
+    }
     if (gestureRecognizer == self.bottomIndicatorDoubleTapGesture) {
         return self.presentationMode ==
                 MFFlymeWindowPresentationModeLightweight &&
@@ -2970,6 +3014,18 @@ static NSString *MFFlymeInputContractName(
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
         shouldReceiveTouch:(UITouch *)touch {
+    if (gestureRecognizer == self.keyboardPriorityDragGesture) {
+        if (self.overlayWindow == nil || self.overlayWindow.hidden ||
+            self.overlayWindow.alpha <= 0.01 || self.manualCloseParked) {
+            return NO;
+        }
+        CGPoint location = [touch locationInView:self.overlayWindow];
+        UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
+        CGPoint screenPoint = [self.overlayWindow convertPoint:location
+            toCoordinateSpace:screen.coordinateSpace];
+        return [[MFKeyboardCarrierController sharedController]
+            ownsPriorityInteractionAtScreenPoint:screenPoint];
+    }
     if (gestureRecognizer == self.edgeHiddenPanGesture ||
         gestureRecognizer == self.edgeHiddenTapGesture) {
         return self.edgeHidden && !self.clientSurfaceFrozen &&

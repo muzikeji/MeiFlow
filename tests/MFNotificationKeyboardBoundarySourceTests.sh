@@ -11,7 +11,6 @@ MF_BRIDGE="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m"
 MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
 MF_CARRIER="$MF_PROJECT_DIR/SmallWindow/MFKeyboardCarrierController.m"
 MF_CARRIER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFKeyboardCarrierController.h"
-MF_PASS_THROUGH="$MF_PROJECT_DIR/SmallWindow/MFPassThroughWindow.m"
 MF_INTERACTION_GEOMETRY="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInteractionGeometry.h"
 MF_INTERACTION_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInteractionGeometry.c"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
@@ -32,6 +31,9 @@ for required in \
     'route=intersection-non-target-suppressed' \
     'UIKeyboardDidChangeFrameNotification' \
     'UIKeyboardDidShowNotification' \
+    'MFBridgeKeyboardDismissalRequestedNotification' \
+    'MFHandleKeyboardDismissalRequest' \
+    'route=dismiss-for-small-window-move' \
     'intersectionHeightForWindowScene:(UIWindowScene *)windowScene' \
     '%hook _UIKeyboardLayerHostView' \
     'registerKeyboardLayerHostViewCandidate:(UIView *)self' \
@@ -43,8 +45,10 @@ for required in \
 done
 
 for required in 'ownsPriorityInteractionAtScreenPoint:' \
+    'handlePriorityTopDragState:' \
     'MFKeyboardCarrierPointInRect(' \
-    'window.interactionRegions.top'; do
+    'window.interactionRegions.top' \
+    'shell-overlap-proxy'; do
     if ! grep -Fq "$required" "$MF_CARRIER" &&
        ! grep -Fq "$required" "$MF_CARRIER_HEADER"; then
         echo "missing keyboard priority interaction contract: $required" >&2
@@ -52,26 +56,20 @@ for required in 'ownsPriorityInteractionAtScreenPoint:' \
     fi
 done
 
-MF_PASS_THROUGH_HIT_TEST=$(sed -n '/- (UIView \*)hitTest:/,/^}/p' \
-    "$MF_PASS_THROUGH")
-if ! printf '%s\n' "$MF_PASS_THROUGH_HIT_TEST" |
-        grep -Fq 'ownsPriorityInteractionAtScreenPoint:screenPoint' ||
-   ! printf '%s\n' "$MF_PASS_THROUGH_HIT_TEST" |
-        grep -Fq 'return nil;' ||
-   ! printf '%s\n' "$MF_PASS_THROUGH_HIT_TEST" |
-        grep -Fq '[super hitTest:point withEvent:event]'; then
-    echo "overlapping MeiFlow windows must yield the exact keyboard top priority region" >&2
-    exit 1
-fi
-priority_line=$(printf '%s\n' "$MF_PASS_THROUGH_HIT_TEST" |
-    grep -n 'ownsPriorityInteractionAtScreenPoint:screenPoint' |
-    head -1 | cut -d: -f1)
-super_hit_line=$(printf '%s\n' "$MF_PASS_THROUGH_HIT_TEST" |
-    grep -n '\[super hitTest:point withEvent:event\]' |
-    head -1 | cut -d: -f1)
-if [ -z "$priority_line" ] || [ -z "$super_hit_line" ] ||
-   [ "$priority_line" -ge "$super_hit_line" ]; then
-    echo "keyboard top priority must be checked before small-window content hit testing" >&2
+for required in 'keyboardPriorityDragGesture' \
+    'handleKeyboardPriorityDrag:' \
+    'handlePriorityTopDragState:gesture.state' \
+    'requireGestureRecognizerToFail:keyboardPriorityPan' \
+    'ownsPriorityInteractionAtScreenPoint:screenPoint'; do
+    if ! grep -Fq "$required" "$MF_PRESENTER"; then
+        echo "overlapping shell input tree must proxy the exact carrier top drag: $required" >&2
+        exit 1
+    fi
+done
+
+if grep -Fq 'ownsPriorityInteractionAtScreenPoint:' \
+        "$MF_PROJECT_DIR/SmallWindow/MFPassThroughWindow.m"; then
+    echo "failed UIWindow hit-test priority path must remain removed" >&2
     exit 1
 fi
 
@@ -80,11 +78,22 @@ MF_INTERSECTION_HOOK=$(sed -n \
 if ! printf '%s\n' "$MF_INTERSECTION_HOOK" |
         grep -Fq 'if (MFKeyboardExternalizationTargetsAnotherContext(windowScene))' ||
    ! printf '%s\n' "$MF_INTERSECTION_HOOK" |
-        grep -Fq 'return 0.0;' ||
-   printf '%s\n' "$MF_TWEAK" | grep -Fq 'endEditing:YES'; then
-    echo "non-target Apps must suppress foreign keyboard avoidance without resigning their responder" >&2
+        grep -Fq 'return 0.0;'; then
+    echo "non-target Apps must suppress foreign keyboard avoidance" >&2
     exit 1
 fi
+
+MF_DISMISS_HANDLER=$(sed -n \
+    '/MFHandleKeyboardDismissalRequest(/,/^}/p' "$MF_TWEAK")
+for required in 'state[@"active"] boolValue' \
+    'MFKeyboardExternalizationMatchesWindowScene(' \
+    '[window endEditing:YES]' \
+    'exactTarget=1'; do
+    if ! printf '%s\n' "$MF_DISMISS_HANDLER" | grep -Fq "$required"; then
+        echo "keyboard dismissal must remain exact bundle/Scene and gesture-requested: $required" >&2
+        exit 1
+    fi
+done
 
 MF_NON_TARGET_HELPER=$(sed -n \
     '/MFKeyboardExternalizationTargetsAnotherContext(/,/^}/p' "$MF_TWEAK")
@@ -103,6 +112,17 @@ if ! grep -Fq 'double height = fmin(maximumHeight,' \
    grep -Fq 'fmin(reportedKeyboardFrame.height, maximumHeight)' \
         "$MF_INTERACTION_GEOMETRY_SOURCE"; then
     echo "all Apps must share the fixed keyboard carrier visual height" >&2
+    exit 1
+fi
+
+MF_NORMALIZED_SOURCE=$(sed -n \
+    '/MFKeyboardCarrierNormalizedSourceFrame(/,/^}/p' \
+    "$MF_INTERACTION_GEOMETRY_SOURCE")
+if ! printf '%s\n' "$MF_NORMALIZED_SOURCE" |
+        grep -Fq 'double normalizedHeight = fmin(sourceWindowBounds.height,' ||
+   printf '%s\n' "$MF_NORMALIZED_SOURCE" |
+        grep -Fq 'fmax(visibleFrame.height, referenceHeight)'; then
+    echo "all Apps must use one fixed native keyboard source crop" >&2
     exit 1
 fi
 

@@ -458,6 +458,13 @@
 - **规则**：被不同 Launcher intent supersede 的 manual close 可在 exact Presenter release 后释放前台 router，owner background observation 不得继续阻塞新 App；keyboard admission 继续拒绝临时条，但必须消费 DidShow/DidChange 的最终 frame；重叠窗口必须在同一已验证 top region 上显式让出输入，不能复制几何或扩大整窗穿透。
 - **状态**：67 源码分别实现 reason-gated fast close、最终系统通知补帧与 `MFPassThroughWindow` 精确 priority pass-through，待同机验收。
 
+### 5.28 最小 crop、窗口穿透和按入口加速都不是全局合同
+
+- **67 真机证据**：抖音正式 `320.333pt` frame 已 mounted，却因 normalization 只设最小值而把底排裁出固定 viewport；中央重叠触摸没有任何 `priority-pass-through`，说明本地 UIWindow hit-test 不在 Hosted Scene 获胜路径；Mini 上滑关闭仍等完整 owner timeout，说明只识别 manual-close reason 没覆盖统一 close 事务；fast close 后 retained task 又被旧 foreground/lifecycle 证据误判 WorkspaceFull。
+- **坑**：把“至少达到参考高度”误写成“所有 App 内容相同”；在没进入的窗口回调中继续调 level/alpha；按 Lightweight/Mini/侧边分别加速；只保存 session 却不把 retained provenance纳入 owner classification，也不在外部全屏启动时撤销。
+- **规则**：正式 system keyboard 使用唯一物理底部 native slice；重叠触摸必须由实际获胜输入树中的 proxy recognizer转入 carrier 单一事务；keepalive supersede 是与 presentation state 正交的 close 状态并对同异 bundle一致；retained exact task 是独立 hot-owner disposition，同时必须有外部 Workspace invalidation。
+- **状态**：68 源码落实固定 crop、shell proxy precedence、exact dismissal、generic keepalive supersede 与 retained hot restore，待同机矩阵验收。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物

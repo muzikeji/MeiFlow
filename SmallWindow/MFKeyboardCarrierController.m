@@ -250,6 +250,9 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
 
 - (void)applyPersistedCarrierGeometryToViewport:(UIView *)viewportView;
 - (void)persistCarrierGeometry;
+- (void)applyCarrierTopDragState:(UIGestureRecognizerState)state
+                     translation:(CGPoint)translation
+                      inputRoute:(NSString *)inputRoute;
 
 @end
 
@@ -1067,17 +1070,37 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
 }
 
 - (void)handleCarrierTopDrag:(UIPanGestureRecognizer *)gesture {
+    if (gesture != self.topDragGesture) {
+        return;
+    }
+    [self applyCarrierTopDragState:gesture.state
+                       translation:[gesture translationInView:
+                           self.carrierWindow]
+                        inputRoute:@"carrier-window"];
+}
+
+- (void)handlePriorityTopDragState:(UIGestureRecognizerState)state
+                        translation:(CGPoint)translation {
+    [self applyCarrierTopDragState:state
+                       translation:translation
+                        inputRoute:@"shell-overlap-proxy"];
+}
+
+- (void)applyCarrierTopDragState:(UIGestureRecognizerState)state
+                     translation:(CGPoint)translation
+                      inputRoute:(NSString *)inputRoute {
     UIView *viewportView = self.carrierViewportView;
-    if (self.mountedHostView == nil || viewportView == nil ||
-        gesture != self.topDragGesture) {
+    if (self.mountedHostView == nil || viewportView == nil) {
         return;
     }
-    if (gesture.state == UIGestureRecognizerStateBegan) {
+    if (state == UIGestureRecognizerStateBegan) {
         self.dragStartCenter = viewportView.center;
+        NSLog(@"[MeiFlow] keyboard-carrier stage=top-drag-began inputRoute=%@ center=%@",
+              inputRoute ?: @"unknown",
+              NSStringFromCGPoint(viewportView.center));
         return;
     }
-    CGPoint translation = [gesture translationInView:self.carrierWindow];
-    if (gesture.state == UIGestureRecognizerStateChanged) {
+    if (state == UIGestureRecognizerStateChanged) {
         self.carrierGeometryUserAdjusted = YES;
         viewportView.center = CGPointMake(
             self.dragStartCenter.x + translation.x,
@@ -1086,14 +1109,17 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         [self updateCarrierInteractionGeometry];
         return;
     }
-    if (gesture.state == UIGestureRecognizerStateCancelled) {
+    if (state == UIGestureRecognizerStateCancelled) {
         viewportView.center = self.dragStartCenter;
-    } else if (gesture.state == UIGestureRecognizerStateEnded) {
+    } else if (state == UIGestureRecognizerStateEnded) {
         viewportView.center = [self clampedCarrierViewportCenter];
         [self persistCarrierGeometry];
-        NSLog(@"[MeiFlow] keyboard-carrier stage=top-drag-ended center=%@ scale=%.3f appShellMoved=0",
+        NSLog(@"[MeiFlow] keyboard-carrier stage=top-drag-ended inputRoute=%@ center=%@ scale=%.3f appShellMoved=0",
+              inputRoute ?: @"unknown",
               NSStringFromCGPoint(viewportView.center),
               self.currentScale);
+    } else {
+        return;
     }
     [self updateCarrierInteractionGeometry];
 }

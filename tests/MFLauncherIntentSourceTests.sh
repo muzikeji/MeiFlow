@@ -90,6 +90,17 @@ contains "$MF_SERVICE" 'MFResolveSystemLockState(&lockRoute)' \
     "pending intent execution must revalidate the shared lock state"
 contains "$MF_SERVICE" 'MFSystemOverlayBlocksLauncherInput(' \
     "pending intent execution must revalidate Launcher-specific overlays"
+contains "$MF_SERVICE" 'exactRetainedBackgroundTask' \
+    "retained exact Scene must be a first-class owner disposition"
+contains "$MF_SERVICE" '@"retained-background-exact"' \
+    "retained task restore must remain explicit in diagnostics"
+contains "$MF_SERVICE" 'exactSceneOnly:YES' \
+    "retained task restore must reuse the exact Scene"
+contains "$MF_SERVICE" \
+    '@"router-retained-exact-session-will-restore-without-home-owner-poll"' \
+    "retained task restore must not enter Home owner polling"
+contains "$MF_SERVICE" 'reason=external-workspace-route' \
+    "an external Workspace launch must invalidate retained provenance"
 
 capture_region=$(method_occurrence_region "$MF_SERVICE" \
     'capturePendingLauncherIntentForBundleIdentifier:' 2)

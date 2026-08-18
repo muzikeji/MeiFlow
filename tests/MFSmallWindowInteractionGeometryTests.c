@@ -392,7 +392,15 @@ int main(void) {
         screenBounds,
         (MFSmallWindowInteractionRect){0.0, 552.0, 393.0, 300.0}
     );
-    assertRect(normalizedSourceFrame, 0.0, 552.0, 393.0, 300.0);
+    assertRect(normalizedSourceFrame, 0.0, 573.6666667, 393.0,
+               278.3333333);
+    normalizedSourceFrame = MFKeyboardCarrierNormalizedSourceFrame(
+        screenBounds,
+        (MFSmallWindowInteractionRect){0.0, 531.6666667, 393.0,
+                                        320.3333333}
+    );
+    assertRect(normalizedSourceFrame, 0.0, 573.6666667, 393.0,
+               278.3333333);
     normalizedSourceFrame = MFKeyboardCarrierNormalizedSourceFrame(
         (MFSmallWindowInteractionRect){0.0, 0.0, 786.0, 1704.0},
         (MFSmallWindowInteractionRect){0.0, 1304.0, 786.0, 400.0}

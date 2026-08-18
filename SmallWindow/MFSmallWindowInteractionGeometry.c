@@ -602,10 +602,8 @@ MFSmallWindowInteractionRect MFKeyboardCarrierNormalizedSourceFrame(
     double referenceHeight = sourceWindowBounds.height *
         (MF_KEYBOARD_CARRIER_REFERENCE_NATIVE_HEIGHT /
          MF_KEYBOARD_CARRIER_REFERENCE_SCREEN_HEIGHT);
-    double normalizedHeight = fmin(
-        sourceWindowBounds.height,
-        fmax(visibleFrame.height, referenceHeight)
-    );
+    double normalizedHeight = fmin(sourceWindowBounds.height,
+                                   referenceHeight);
     double sourceMaximumY = sourceWindowBounds.y + sourceWindowBounds.height;
     return (MFSmallWindowInteractionRect){
         visibleFrame.x,

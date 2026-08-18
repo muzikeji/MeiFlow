@@ -49,6 +49,10 @@ NSNotificationName const
         @"com.xcode.meiflow.keyboard-state.changed";
 NSNotificationName const MFBridgeKeyboardFrameDidChangeNotification =
     @"com.xcode.meiflow.keyboard-frame.changed";
+NSNotificationName const MFBridgeKeyboardDismissalRequestedNotification =
+    @"com.xcode.meiflow.keyboard-dismiss.requested";
+static CFStringRef const MFBridgeKeyboardDismissDarwinNotificationName =
+    CFSTR("com.xcode.meiflow.keyboard-dismiss");
 
 static const NSTimeInterval MFBridgeForegroundMaximumCaptureAge = 2.0;
 static const NSTimeInterval MFBridgeForegroundMaximumFutureSkew = 0.5;
@@ -671,6 +675,24 @@ static void MFBridgeKeyboardDarwinNotificationCallback(
     });
 }
 
+static void MFBridgeKeyboardDismissDarwinNotificationCallback(
+    __unused CFNotificationCenterRef center,
+    __unused void *observer,
+    __unused CFStringRef name,
+    __unused const void *object,
+    __unused CFDictionaryRef userInfo
+) {
+    dispatch_async(MFBridgeKeyboardClientFetchQueue, ^{
+        MFBridgeFetchKeyboardStateForClient();
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[NSNotificationCenter defaultCenter]
+                postNotificationName:
+                    MFBridgeKeyboardDismissalRequestedNotification
+                              object:MFBridgeTransport.class];
+        });
+    });
+}
+
 static void MFBridgeDarwinNotificationCallback(__unused CFNotificationCenterRef center,
                                                 __unused void *observer,
                                                 __unused CFStringRef name,
@@ -1004,6 +1026,14 @@ static void MFBridgeDarwinNotificationCallback(__unused CFNotificationCenterRef 
         NULL,
         CFNotificationSuspensionBehaviorDeliverImmediately
     );
+    CFNotificationCenterAddObserver(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        NULL,
+        MFBridgeKeyboardDismissDarwinNotificationCallback,
+        MFBridgeKeyboardDismissDarwinNotificationName,
+        NULL,
+        CFNotificationSuspensionBehaviorDeliverImmediately
+    );
     dispatch_async(MFBridgeKeyboardClientFetchQueue, ^{
         MFBridgeFetchKeyboardStateForClient();
     });
@@ -1071,6 +1101,29 @@ static void MFBridgeDarwinNotificationCallback(__unused CFNotificationCenterRef 
                   NSProcessInfo.processInfo.processName);
         }
     });
+}
+
++ (void)requestKeyboardDismissalForActiveTarget {
+    NSDictionary<NSString *, id> *state = nil;
+    @synchronized (self) {
+        state = [MFBridgeLatestKeyboardState copy];
+    }
+    if (![state[@"active"] boolValue] ||
+        [state[@"bundleIdentifier"] length] == 0 ||
+        [state[@"sceneIdentifier"] length] == 0) {
+        return;
+    }
+    CFNotificationCenterPostNotification(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        MFBridgeKeyboardDismissDarwinNotificationName,
+        NULL,
+        NULL,
+        true
+    );
+    NSLog(@"[MeiFlow] bridge event=keyboard-dismiss-requested bundle=%@ scene=%@ generation=%@",
+          state[@"bundleIdentifier"] ?: @"",
+          state[@"sceneIdentifier"] ?: @"",
+          state[@"generation"] ?: @0);
 }
 
 + (NSDictionary<NSString *, id> *)

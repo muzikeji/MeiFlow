@@ -26,6 +26,11 @@ NS_ASSUME_NONNULL_BEGIN
 /// exact top interaction band so the keyboard drag keeps one input owner.
 - (BOOL)ownsPriorityInteractionAtScreenPoint:(CGPoint)screenPoint;
 
+/// Proxy entry used only by an overlapping MeiFlow shell that won the UIKit
+/// touch route. Geometry, clamping, persistence, and logs remain carrier-owned.
+- (void)handlePriorityTopDragState:(UIGestureRecognizerState)state
+                        translation:(CGPoint)translation;
+
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot;
 
 @end

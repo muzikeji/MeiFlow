@@ -42,6 +42,8 @@ typedef NS_ENUM(NSUInteger, MFFlymeWindowInputContract) {
 @property (nonatomic, copy, nullable) dispatch_block_t hideAtEdgeRequestHandler;
 @property (nonatomic, copy, nullable) dispatch_block_t fullscreenRequestHandler;
 @property (nonatomic, copy, nullable) dispatch_block_t closeRequestHandler;
+@property (nonatomic, copy, nullable) dispatch_block_t
+    keyboardDismissRequestHandler;
 @property (nonatomic, copy, nullable) MFFlymeInteractionEventHandler
     interactionEventHandler;
 @property (nonatomic, assign) BOOL defersInitialRevealUntilClientLayer;

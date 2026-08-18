@@ -195,8 +195,8 @@ bool MFKeyboardCarrierFrameIsPresentationReady(
 // Some Apps publish only their logical intersection while the shared system
 // keyboard host still renders the full portrait keyboard. Expand short source
 // crops to the confirmed iOS 17.1.1 system-keyboard baseline, anchored to the
-// physical bottom, so every App exposes the same host content to the carrier.
-// Taller keyboard modes remain untouched.
+// physical bottom, so every App exposes the same native host slice to the
+// carrier. App-specific accessory height must not change the product keyboard.
 MFSmallWindowInteractionRect MFKeyboardCarrierNormalizedSourceFrame(
     MFSmallWindowInteractionRect sourceWindowBounds,
     MFSmallWindowInteractionRect reportedSourceKeyboardFrame

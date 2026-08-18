@@ -179,6 +179,12 @@ carrier mounted 时，所有 MeiFlow pass-through 窗口仅在同一精确顶边
 解决与小窗重叠的中央顶边不能拖动。不同 App 的 Launcher intent supersede 则在旧
 Presenter/input 已释放后立即结束前台 close transition，不再等待后台 owner poll 的 5 秒
 超时；同 bundle park restore、普通关闭与其他 owner 证据路径保持原样。
+68 用真机结果替换 67 的两个不完整假设：键盘 source crop 固定为物理底部统一原生高度，
+不再只设最小值；中央重叠拖动由实际 shell 输入树的优先 pan 代理到 carrier 单一事务，
+不再依赖未被调用的 window hit-test。键盘 top region之外移动三态任一小窗会向 exact
+active bundle+Scene请求关闭键盘。所有 in-flight keepalive close 均能被当前或其他 App
+intent加速，Presenter release后立即 drain；root-retained exact Scene则直接 hot restore，
+外部真实全屏启动会撤销 retained provenance。
 
 64 将键盘与小窗的位置从“调用方/宿主生命周期”统一为产品级全局状态。键盘不再用 App
 上报的逻辑 intersection 改写 carrier 大小，固定采用参考 `359×231pt`、底部 `12pt`，移动/

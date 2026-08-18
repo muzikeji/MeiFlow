@@ -97,26 +97,34 @@ contains "$MF_SERVICE" 'MFManualCloseParkGraceSeconds' \
 contains "$MF_SERVICE" 'restoreParkedManualCloseForBundleIdentifier:' \
     "Router must attempt same-bundle restore before generic deferral"
 
-fast_close_region=$(method_occurrence_region "$MF_SERVICE" \
-    'beginKeepAliveCloseForCoordinator:' 2)
-for required in '@"manual-close-superseded-by-launcher"' \
-    'if (supersededByLauncher)' \
+for required in 'keepAliveCloseInFlight' \
+    'keepAliveCloseSupersededByLauncher' \
+    '@"keepalive-close-superseded-by-launcher"' \
+    'finishLauncherSupersededKeepAliveCloseForSession:' \
     '@"presenterReleasedBeforeRouterUnlock": @YES' \
     '@"ownerObservationBlockingRouter": @NO' \
     '[self recordReportEvent:@"closed-keepalive"'; do
-    if ! printf '%s\n' "$fast_close_region" | grep -Fq "$required"; then
-        fail "launcher-superseded close must unlock only after presenter release: $required"
+    if ! grep -Fq "$required" "$MF_SERVICE"; then
+        fail "every keepalive close must support launcher supersede: $required"
     fi
 done
-fast_terminal_line=$(printf '%s\n' "$fast_close_region" |
-    grep -n '\[self recordReportEvent:@"closed-keepalive"' |
+contains "$MF_SERVICE" \
+    '} else if (transitionWorker.keepAliveCloseInFlight) {' \
+    "same-bundle and different-bundle intents must share keepalive acceleration"
+if grep -Fq 'transitionWorker.keepAliveCloseInFlight &&' "$MF_SERVICE"; then
+    fail "keepalive acceleration must not remain gated to a different bundle"
+fi
+poll_region=$(method_occurrence_region "$MF_SERVICE" \
+    'pollKeepAliveCloseForSession:' 3)
+supersede_line=$(printf '%s\n' "$poll_region" |
+    grep -n 'if (self.keepAliveCloseSupersededByLauncher)' |
     head -1 | cut -d: -f1)
-blocking_poll_line=$(printf '%s\n' "$fast_close_region" |
-    grep -n '\[self pollKeepAliveCloseForSession:' |
+owner_resolution_line=$(printf '%s\n' "$poll_region" |
+    grep -n 'MFResolveUniqueApplicationSceneIdentity(' |
     head -1 | cut -d: -f1)
-if [ -z "$fast_terminal_line" ] || [ -z "$blocking_poll_line" ] ||
-   [ "$fast_terminal_line" -ge "$blocking_poll_line" ]; then
-    fail "launcher-superseded terminal must precede the legacy five-second owner poll"
+if [ -z "$supersede_line" ] || [ -z "$owner_resolution_line" ] ||
+   [ "$supersede_line" -ge "$owner_resolution_line" ]; then
+    fail "launcher supersede must bypass owner polling after presenter release"
 fi
 
 contains "$MF_ENVIRONMENT_HEADER" 'MFSystemOverlayBlocksLauncherInput' \

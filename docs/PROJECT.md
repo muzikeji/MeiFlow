@@ -124,6 +124,8 @@ prepare session
 
 67 基于同机实时日志补齐三个正交边界：different-App Launcher supersede 在旧 Presenter/input 已释放且 preserved session 精确相同时立即以既有 `closed-keepalive` 终态释放 router，不再让后台 owner poll 阻塞新 App；App 侧除 WillChange/WillHide 外同时发布 DidShow/DidChangeFrame 的 exact 最终 frame，让抖音类早期短 frame 时序进入既有 admission/normalization；carrier 将唯一 top interaction region 暴露为屏幕坐标优先区，重叠的 `MFPassThroughWindow` 仅在该区域、仅在 carrier mounted 时先返回 nil。普通关闭/owner 验证、96pt 正式门、bundle+Scene identity、窗口视觉级别和区域外小窗输入不变。
 
+68 根据 67 真机校正将这些边界统一为架构合同：system keyboard 的原生 crop 固定为物理底部 `278.333pt@393×852`，不再保留 App-specific accessory 高度；失败的 pass-through hit-test 路径删除，实际 shell root 的 keyboard-priority proxy 与 carrier 自身入口共用一个 drag transaction。键盘 top region拥有手势优先级；在该区域外移动 Lightweight、Mini 或 EdgeHidden 时，通过已有 exact keyboard state 向唯一目标 Scene请求 `endEditing`，非目标 context不变。所有 keepalive close以正交 `inFlight/supersededByLauncher` 状态覆盖三种形态和同/异 bundle，Presenter release 是唯一快速解锁门。root-retained session 与 fresh scene/handle/process 全等时直接 exact hot restore；外部真正 front-display/Workspace activation 会撤销 retained provenance，避免绕过真实全屏 owner。
+
 全屏缩 Mini 是无设置开关的固定竖屏输入：`MFFullscreenShrinkGestureRecognizer` 只在底部 Home-indicator 中间带建立候选，普通竖直 Home 上滑保持 `Possible` 并透传；只有斜向轨迹明确进入左/右顶部目标区后才申请系统手势 assertion，并调用 `shrinkFullscreenBundleIdentifier:toMiniAnchorSide:` 进入四格角色矩阵。Mini 仍是高于 Lightweight 的 Mounted 角色。63 源码允许 Mini 在安全区内二维跟手，释放后吸附最近左/右边并保留、持久化 Y；只有手势从精确左右上角开始时，上滑 52pt 才关闭，其他高度的上滑用于移动。向外越过当前侧仍切到 EdgeHidden（产品文案称“侧边小窗”），恢复时沿用同一高度；该交互待真机验证。
 
 ## 4. QuickReply：微信受限会话切换
