@@ -206,6 +206,7 @@ PreferenceLoader 入口为 `layout/Library/PreferenceLoader/Preferences/MeiFlowP
 - `0.8.8-73` 设备基线在 `2026-08-18 14:03:42–14:08:52` 确认 QQ `9.3.35.609` 与抖音 `399017` 的通知下滑都能进入正确 App Lightweight，但两者均为 `exactConversationRequested=0/exactConversationRouted=0`。这证明通用通知→App 小窗入口已覆盖两个 bundle，不证明会话身份提取、头像 Dock 或 App 内精确激活；这些能力仍未进入生产链。
 - `0.8.8-74` 真机完成 QQ/抖音全屏与 Lightweight 的列表→A→列表→B。QQ稳定使用 `QQRecentController` 与 C2C/Group AIO chat controller；抖音稳定使用 AWEIM MessageTab/ChatList 与 MessageBase/MessageList controller，关键会话 getter ABI 已取得。QQ三次通知结构诊断成功；抖音首条通知因诊断 nil matcher 的percent-decode分支空调用导致SpringBoard SIGSEGV，74已否定。页面ABI已足够，后续包不再运行页面observer；这仍不等于生产Dock/激活已实现。
 - `0.8.8-75` 已在同一SpringBoard PID内完成抖音通知 A/B/A：`notificationRequest.threadIdentifier` 长度均为22，匿名指纹为A=`19d9…97c7`、B=`6892…2afb`、A=`19d9…97c7`；category/defaultAction恒定，publisher/record/bulletin ID逐条变化。由此确认系统侧抖音精确会话键为 `NCNotificationRequest.threadIdentifier`。75三轮无新SpringBoard crash，修复了74的nil matcher路径；App侧identity getter与生产映射仍未实现。
+- `0.8.8-76` 真机确认抖音`AWEIMMessageListViewController -msg_conversationID`返回33字符NSString，`-msg_conversationShortID`返回NSNumber；QQ单聊/群聊共享父类`NTAIOChat.NTAIOChatViewController -getAIOChatContext`，ABI=`@16@0:8`、QQ offset=`134031840`。三者调用/元数据均无异常，SpringBoard PID不变。76的一次性共享HMAC准备因与keyboard client的libSandy apply竞争而`ready=0`，且仅bulletin没有banner thread，因此没有完成跨进程identity equality；生产Dock/激活仍未接线。
 
 ### 当前仍未由目标设备完整覆盖的边界
 
