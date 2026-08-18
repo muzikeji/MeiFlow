@@ -72,6 +72,8 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
 static CGRect MFKeyboardPhysicalReferenceBounds;
 static BOOL MFKeyboardPhysicalReferenceBoundsAvailable;
 static id MFKeyboardFrameChangeObserver;
+static id MFKeyboardDidChangeFrameObserver;
+static id MFKeyboardDidShowObserver;
 static id MFKeyboardHideObserver;
 static NSUInteger MFKeyboardScreenReferenceLogCount;
 static NSUInteger MFKeyboardSceneReferenceLogCount;
@@ -483,6 +485,22 @@ static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
                 MFKeyboardFrameChangeObserver =
                     [NSNotificationCenter.defaultCenter
                         addObserverForName:UIKeyboardWillChangeFrameNotification
+                                    object:nil
+                                     queue:NSOperationQueue.mainQueue
+                                usingBlock:^(NSNotification *notification) {
+                    MFPublishKeyboardFrameNotification(notification);
+                }];
+                MFKeyboardDidChangeFrameObserver =
+                    [NSNotificationCenter.defaultCenter
+                        addObserverForName:UIKeyboardDidChangeFrameNotification
+                                    object:nil
+                                     queue:NSOperationQueue.mainQueue
+                                usingBlock:^(NSNotification *notification) {
+                    MFPublishKeyboardFrameNotification(notification);
+                }];
+                MFKeyboardDidShowObserver =
+                    [NSNotificationCenter.defaultCenter
+                        addObserverForName:UIKeyboardDidShowNotification
                                     object:nil
                                      queue:NSOperationQueue.mainQueue
                                 usingBlock:^(NSNotification *notification) {

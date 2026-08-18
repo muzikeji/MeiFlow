@@ -451,6 +451,13 @@
 - **规则**：外置状态 active 时，任何非目标 bundle 或同 bundle 的其他已确认 Scene 都必须返回零 intersection，抑制外来键盘布局占位；这是全局 context policy，只改变 avoidance，不改变 responder。inactive、身份不完整或 Scene 无法确认时继续调用原系统实现，目标 context 仍要求 exact bundle+Scene。
 - **状态**：66 源码实现 `intersection-non-target-suppressed` 并由 source guard 禁止 `endEditing:YES`，待双向角色真机验证。
 
+### 5.27 已捕获的 intent、最终键盘内容和透明输入优先必须分别证明
+
+- **实时证据**：66 日志中 QQ/抖音第一次 Launcher intent 都已 captured，却分别被旧窗口约 5 秒 owner poll 阻塞；抖音 exact keyboard state 正常，只发布 `77.333pt` 的早期 visible frame，完整 `318.667pt` 只在 hide 出现；carrier `45` 高于小窗 `25.01`，但重叠中央没有任何 top-drag 事件，未覆盖区才成功。
+- **坑**：把“手势捕获”当成“用户立即看到结果”；把固定 carrier 外框当成“最终 keyboard frame 一定到达”；把更高 window level 当成透明区域必然拥有 hit-test。
+- **规则**：被不同 Launcher intent supersede 的 manual close 可在 exact Presenter release 后释放前台 router，owner background observation 不得继续阻塞新 App；keyboard admission 继续拒绝临时条，但必须消费 DidShow/DidChange 的最终 frame；重叠窗口必须在同一已验证 top region 上显式让出输入，不能复制几何或扩大整窗穿透。
+- **状态**：67 源码分别实现 reason-gated fast close、最终系统通知补帧与 `MFPassThroughWindow` 精确 priority pass-through，待同机验收。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物

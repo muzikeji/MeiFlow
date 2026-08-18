@@ -8976,6 +8976,8 @@ static void MFSmallWindowServiceLockStateCallback(
             session.sceneHandleObject : nil;
     NSString *expectedProcessToken =
         MFSmallWindowSessionProcessToken(session);
+    BOOL supersededByLauncher = [reason isEqualToString:
+        @"manual-close-superseded-by-launcher"];
     self.context.closeOwnerGeneration += 1;
     NSUInteger generation = self.context.closeOwnerGeneration;
     NSDictionary<NSString *, id> *switcherSnapshot =
@@ -9154,6 +9156,48 @@ static void MFSmallWindowServiceLockStateCallback(
             @"ownerObservationStartsAfterPresenterRelease": @YES
         }
                        terminal:NO];
+
+        if (supersededByLauncher) {
+            if (bundleIdentifier.length > 0) {
+                self.retainedBackgroundTasks[bundleIdentifier] =
+                    retainedSession;
+            }
+            self.context.surfaceLeaseGeneration += 1;
+            BOOL surfaceClosed = MFSmallWindowSurfaceLeaseClose(
+                [self.context surfaceLeasePointer],
+                MFSmallWindowSurfaceOwnerMeiFlowFloating,
+                self.context.surfaceLeaseGeneration
+            );
+            BOOL surfaceModelRepaired = NO;
+            if (!surfaceClosed) {
+                self.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
+                    MFSmallWindowSurfaceOwnerNone,
+                    MFSmallWindowUnderlayPolicyHome
+                );
+                surfaceModelRepaired = YES;
+            }
+            self.context.activeOpenUsesExactExistingScene = NO;
+            self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
+            self.context.closeOwnerGeneration += 1;
+            [self recordReportEvent:@"closed-keepalive"
+                            details:@{
+                @"reason": reason ?: @"unknown",
+                @"bundleIdentifier": bundleIdentifier,
+                @"snapshot": switcherSnapshot ?: @{},
+                @"ownerRetained": @YES,
+                @"presenterReleasedBeforeRouterUnlock": @YES,
+                @"sceneBackgroundAuthoritativelyObserved": @NO,
+                @"ownerObservationBlockingRouter": @NO,
+                @"supersededByLauncher": @YES,
+                @"surfaceClosed": @(surfaceClosed),
+                @"surfaceModelRepaired": @(surfaceModelRepaired),
+                @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
+                    [self.context surfaceLeasePointer],
+                    self.context.surfaceLeaseBundleIdentifier)
+            }
+                           terminal:YES];
+            return;
+        }
 
         [self pollKeepAliveCloseForSession:retainedSession
                          bundleIdentifier:bundleIdentifier

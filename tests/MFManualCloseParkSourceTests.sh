@@ -97,6 +97,28 @@ contains "$MF_SERVICE" 'MFManualCloseParkGraceSeconds' \
 contains "$MF_SERVICE" 'restoreParkedManualCloseForBundleIdentifier:' \
     "Router must attempt same-bundle restore before generic deferral"
 
+fast_close_region=$(method_occurrence_region "$MF_SERVICE" \
+    'beginKeepAliveCloseForCoordinator:' 2)
+for required in '@"manual-close-superseded-by-launcher"' \
+    'if (supersededByLauncher)' \
+    '@"presenterReleasedBeforeRouterUnlock": @YES' \
+    '@"ownerObservationBlockingRouter": @NO' \
+    '[self recordReportEvent:@"closed-keepalive"'; do
+    if ! printf '%s\n' "$fast_close_region" | grep -Fq "$required"; then
+        fail "launcher-superseded close must unlock only after presenter release: $required"
+    fi
+done
+fast_terminal_line=$(printf '%s\n' "$fast_close_region" |
+    grep -n '\[self recordReportEvent:@"closed-keepalive"' |
+    head -1 | cut -d: -f1)
+blocking_poll_line=$(printf '%s\n' "$fast_close_region" |
+    grep -n '\[self pollKeepAliveCloseForSession:' |
+    head -1 | cut -d: -f1)
+if [ -z "$fast_terminal_line" ] || [ -z "$blocking_poll_line" ] ||
+   [ "$fast_terminal_line" -ge "$blocking_poll_line" ]; then
+    fail "launcher-superseded terminal must precede the legacy five-second owner poll"
+fi
+
 contains "$MF_ENVIRONMENT_HEADER" 'MFSystemOverlayBlocksLauncherInput' \
     "Launcher overlay admission must be distinct from visual occlusion"
 contains "$MF_ENVIRONMENT" '@"authenticated-outgoing-coversheet-allow"' \

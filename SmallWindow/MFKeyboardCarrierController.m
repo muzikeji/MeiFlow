@@ -899,6 +899,21 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         CGRectGetHeight(self.bottomRightResizeHorizontalView.bounds) * 0.5;
 }
 
+- (BOOL)ownsPriorityInteractionAtScreenPoint:(CGPoint)screenPoint {
+    MFKeyboardCarrierWindow *window = self.carrierWindow;
+    if (window == nil || window.hidden || window.alpha <= 0.01 ||
+        self.mountedHostView == nil ||
+        self.mountedHostView.superview != self.carrierViewportView) {
+        return NO;
+    }
+    UIScreen *screen = window.screen ?: UIScreen.mainScreen;
+    CGPoint localPoint = [window convertPoint:screenPoint
+                           fromCoordinateSpace:screen.coordinateSpace];
+    return MFKeyboardCarrierPointInRect(
+        localPoint, window.interactionRegions.top
+    );
+}
+
 - (void)alignMountedHostInViewport {
     UIView *hostView = self.mountedHostView;
     UIView *viewportView = self.carrierViewportView;

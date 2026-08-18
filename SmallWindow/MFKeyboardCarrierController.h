@@ -21,6 +21,11 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setSystemSwitcherVisuallyOccluded:(BOOL)occluded
                                     reason:(NSString *)reason;
 
+/// Screen-space priority region used by sibling MeiFlow windows. While the
+/// carrier is mounted, overlapping pass-through windows must yield only this
+/// exact top interaction band so the keyboard drag keeps one input owner.
+- (BOOL)ownsPriorityInteractionAtScreenPoint:(CGPoint)screenPoint;
+
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot;
 
 @end

@@ -10,6 +10,8 @@ MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
 MF_BRIDGE="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m"
 MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
 MF_CARRIER="$MF_PROJECT_DIR/SmallWindow/MFKeyboardCarrierController.m"
+MF_CARRIER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFKeyboardCarrierController.h"
+MF_PASS_THROUGH="$MF_PROJECT_DIR/SmallWindow/MFPassThroughWindow.m"
 MF_INTERACTION_GEOMETRY="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInteractionGeometry.h"
 MF_INTERACTION_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInteractionGeometry.c"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
@@ -28,6 +30,8 @@ for required in \
     'route=intersection-portrait sceneMatched=1' \
     'MFKeyboardExternalizationTargetsAnotherContext' \
     'route=intersection-non-target-suppressed' \
+    'UIKeyboardDidChangeFrameNotification' \
+    'UIKeyboardDidShowNotification' \
     'intersectionHeightForWindowScene:(UIWindowScene *)windowScene' \
     '%hook _UIKeyboardLayerHostView' \
     'registerKeyboardLayerHostViewCandidate:(UIView *)self' \
@@ -37,6 +41,39 @@ for required in \
         exit 1
     fi
 done
+
+for required in 'ownsPriorityInteractionAtScreenPoint:' \
+    'MFKeyboardCarrierPointInRect(' \
+    'window.interactionRegions.top'; do
+    if ! grep -Fq "$required" "$MF_CARRIER" &&
+       ! grep -Fq "$required" "$MF_CARRIER_HEADER"; then
+        echo "missing keyboard priority interaction contract: $required" >&2
+        exit 1
+    fi
+done
+
+MF_PASS_THROUGH_HIT_TEST=$(sed -n '/- (UIView \*)hitTest:/,/^}/p' \
+    "$MF_PASS_THROUGH")
+if ! printf '%s\n' "$MF_PASS_THROUGH_HIT_TEST" |
+        grep -Fq 'ownsPriorityInteractionAtScreenPoint:screenPoint' ||
+   ! printf '%s\n' "$MF_PASS_THROUGH_HIT_TEST" |
+        grep -Fq 'return nil;' ||
+   ! printf '%s\n' "$MF_PASS_THROUGH_HIT_TEST" |
+        grep -Fq '[super hitTest:point withEvent:event]'; then
+    echo "overlapping MeiFlow windows must yield the exact keyboard top priority region" >&2
+    exit 1
+fi
+priority_line=$(printf '%s\n' "$MF_PASS_THROUGH_HIT_TEST" |
+    grep -n 'ownsPriorityInteractionAtScreenPoint:screenPoint' |
+    head -1 | cut -d: -f1)
+super_hit_line=$(printf '%s\n' "$MF_PASS_THROUGH_HIT_TEST" |
+    grep -n '\[super hitTest:point withEvent:event\]' |
+    head -1 | cut -d: -f1)
+if [ -z "$priority_line" ] || [ -z "$super_hit_line" ] ||
+   [ "$priority_line" -ge "$super_hit_line" ]; then
+    echo "keyboard top priority must be checked before small-window content hit testing" >&2
+    exit 1
+fi
 
 MF_INTERSECTION_HOOK=$(sed -n \
     '/intersectionHeightForWindowScene:/,/^}/p' "$MF_TWEAK")

@@ -174,6 +174,11 @@ pan 改挂透明 root 后丢失蓝色 guide 版本可用的窗外命中。65 保
 66 再按全局 bundle+Scene context 隔离系统键盘占位：active keyboard state 的唯一目标
 正常计算，所有其他 bundle 及同 bundle 的其他已确认 Scene 返回零 intersection；当前
 QQ/微信只是首个复现矩阵，生产逻辑没有 App 特判，也不调用 `endEditing` 或清空输入状态。
+67 进一步消费 `UIKeyboardDidShow/UIKeyboardDidChangeFrame` 的最终 frame，保留正式高度门；
+carrier mounted 时，所有 MeiFlow pass-through 窗口仅在同一精确顶边区域让出 hit-test，
+解决与小窗重叠的中央顶边不能拖动。不同 App 的 Launcher intent supersede 则在旧
+Presenter/input 已释放后立即结束前台 close transition，不再等待后台 owner poll 的 5 秒
+超时；同 bundle park restore、普通关闭与其他 owner 证据路径保持原样。
 
 64 将键盘与小窗的位置从“调用方/宿主生命周期”统一为产品级全局状态。键盘不再用 App
 上报的逻辑 intersection 改写 carrier 大小，固定采用参考 `359×231pt`、底部 `12pt`，移动/
