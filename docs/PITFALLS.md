@@ -547,7 +547,14 @@
 - **直接证据**：79中QQ/抖音IPC、Store、snapshot和Dock均恢复；QQ 8次、抖音7次点击全部`activation-enqueued -> client-ack accepted=1`，但15次均`success=0/not-ready`。QQ没有list-service或RecentController push事件，页面记录始终`nativeAnchor=0/connectorAnchor=0`；蓝色Q是代码placeholder。抖音手动页面为`nativeAnchor=1/connectorAnchor=1`，通知`uniqueHandle=1`，但chatList 20项全部identity解析失败。
 - **坑**：把“头像控件点了没换页”归因于UI hit-test，或为了让抖音立即可点直接重放旧indexPath。前者会在正确的Dock/IPC层浪费修改，后者在列表重排时可能打开错误会话。另一个坑是由19字符QQ thread长度猜它包含peerUin；79在Store已有记录时仍`uniqueHandle=0`，该规则已被否定。
 - **规则**：点击问题必须分为UI/transport/preflight/native/settled/ACK六层；已有负ACK说明UI和transport正常。抖音只能把用户实际选择的exact AWEIMChatModel.sessionId与settled页面identity验证关联后，按sessionId唯一重查当前row。QQ必须从当前NTMsgList UICollectionView实际delegate selection取头像/model/route；通知身份复用微信对象图exact lookup，不再猜thread编码。
-- **状态**：80实现上述边界：抖音已访问会话的sessionId关系门和row重解析；QQ collection selection只观察真实cell头像；QQ通知只对request/context/userInfo候选exact匹配peerUid/peerUin。待真机。
+- **状态**：80真机已确认QQ真实cell头像、QQ通知对象图unique handle和抖音A/B sessionId关系门；所有点击均到达App并返回负ACK，因此Dock触控层被排除。QQ仍缺native connector；抖音的下一根因为5.41的容器层级门。
+
+### 5.41 容器子控制器不是navigation stack成员
+
+- **直接证据**：80中抖音A/B的selected `AWEIMChatModel.sessionId` 都与settled `conversationID` exact相等，但所有Dock/通知激活都在 `douyin-row-resolved` 之前 `not-ready`。74的同版本容器日志反复显示：列表态navigation stack只含 `AWEIMMessageTabRootViewController`，`AWEIMChatListViewController` 是该root的child；聊天态stack才是root + `AWEIMMessageBaseViewController`。当前80源码却要求 `[navigation.viewControllers containsObject:listController]` 并调用 `popToViewController:listController`。
+- **坑**：只因为页面在同一navigation的可见容器中，就把child controller当作stack成员。这会让身份、row和selection ABI全部正确时仍在前置门fail-closed，并容易被误判为Dock触控或row解析故障。
+- **规则**：分开验证“navigation stack路由”与“public child containment”。当App真实结构是container root + child list时，聊天页只允许pop到exact root；然后重新确认child list/table属于同一window/scene，再执行row唯一解析与App原selection。不允许pop到child，不允许用设置top controller或伪造stack弥补。
+- **状态**：81源码已用exact root、bounded public containment、same-window/scene、chat态无动画root-reset与settled ACK加入护栏；离线检查通过，抖音已访问会话的真机Dock/通知待验证。QQ是独立的原生列表模型/connector问题，不套用该修复。
 
 ## 6. 构建与发布
 
