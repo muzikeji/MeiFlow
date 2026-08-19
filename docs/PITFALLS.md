@@ -570,6 +570,13 @@
 - **规则**：每个平台必须区分进程级库存、页面级可见列表和原生路由。QQ在adapter与transport之间共享字符串/头像/布尔合同，并对同步拒绝只记录无值reason。抖音库存从App自然维护的global chat manager只读获取，不主动调用`loadSessions`；ChatList存在时优先使用已验证selection，不存在时使用App已锁定的conversation transfer。头像状态必须显式区分placeholder/real，只有真头像可以覆盖占位。完成判定由目标页面identity事件推进，超时只作为有界最终终态。
 - **状态**：83源码已按上述架构实现并通过全量离线测试、arm64e final构建和验包；QQ字段规范化是否闭合66条、抖音global chatDict是否在自然冷启动时完整、双路由及冷进程通知仍待同包真机。
 
+### 5.44 无序库存不能用点击次数补序，冷启动Hook不能晚于库存ready
+
+- **直接证据**：83真机中QQ已完整发布66条，抖音普通主页已完整发布20条，但两平台Dock均与App列表顺序不一致。源码直接显示平台session先来自`NSDictionary.allValues`，随后`publishSessions`按`activationCount`降序和随机`clientRecordID UUID`排序；因此点击、头像异步完成和进程重启都会改变相对顺序。抖音20条只有8条远端头像成功，源码只取`AWEURLModel.URLList`第一项且失败静默。微信冷进程通知则在inventory/rebind完成后先消费，约312ms后固定5秒导航Hook才`install-finished`，负ACK当时明确`fullHookAdmission=0`。
+- **坑**：用“最近点击/常用”替代App原生会话顺序；直接枚举Dictionary并给随机UUID作tie-break；每补一张头像就重建记录；只尝试头像URLList第一个CDN；或假设固定启动延迟一定早于另一个独立inventory重试链。这些做法会把排序策略、内容更新和冷启动ready三个不同维度互相污染。
+- **规则**：平台库存必须先取得App原生序号，再把有序数组交给唯一Dock投影；常用会话只允许由该投影占用既有可选槽，不得反向重排原生库存。头像补齐只能更新同一身份/record/handle/order，CDN候选有界串行回退且失败只记无值分类。冷启动原生connector必须在下一主线程周期安装，class/method尚未加载时只做有界准备；ABI不匹配继续fail-closed。notification-ready不得由固定时间猜测。
+- **状态**：84已按QQ index map row、抖音`TIMXOConversation.sortOrder`/真实ChatList row、最多4个头像候选及微信立即/有界Hook安装实现，源码commit=`ad436c549b18066ba754677c1eb01f44d70f282d`，待同包真机。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物
