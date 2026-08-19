@@ -9,17 +9,8 @@ FOUNDATION_EXPORT NSString * const MFQuickReplyDockFrequentEnabledPreferenceKey;
 FOUNDATION_EXPORT NSString * const MFQuickReplyDockBlacklistPreferenceKey;
 
 FOUNDATION_EXPORT BOOL MFQuickReplyDockPersistentHandleIsValid(id value);
-FOUNDATION_EXPORT NSString * _Nullable
-    MFQuickReplyDockLoadPinnedHandle(void);
-FOUNDATION_EXPORT void MFQuickReplyDockSavePinnedHandle(
-    NSString * _Nullable handle
-);
-FOUNDATION_EXPORT BOOL MFQuickReplyDockLoadFrequentEnabled(void);
 FOUNDATION_EXPORT NSSet<NSString *> *MFQuickReplyDockLoadBlacklistedHandles(
     void
-);
-FOUNDATION_EXPORT BOOL MFQuickReplyDockAddBlacklistedHandle(
-    NSString *handle
 );
 FOUNDATION_EXPORT BOOL MFQuickReplyDockRemoveBlacklistedHandle(
     NSString *handle

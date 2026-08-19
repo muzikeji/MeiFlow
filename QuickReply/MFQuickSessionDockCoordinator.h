@@ -1,13 +1,13 @@
 #import <Foundation/Foundation.h>
 
-NS_ASSUME_NONNULL_BEGIN
+#import "MFQuickSessionDockHosting.h"
 
-@class MFFlymeWindowShellPresenter;
+NS_ASSUME_NONNULL_BEGIN
 
 // SpringBoard-side value/UI coordinator. It knows opaque handles and bounded
 // avatar bytes only; platform-private contacts and navigation never cross this
-// boundary. The same coordinator contract is reusable by future QQ/Douyin
-// transports even though the first transport adapter is WeChat-only.
+// boundary. A protocol-owned host keeps this feature independent from the
+// concrete SmallWindow shell implementation.
 @interface MFQuickSessionDockCoordinator : NSObject
 
 + (instancetype)sharedCoordinator;
@@ -15,9 +15,9 @@ NS_ASSUME_NONNULL_BEGIN
     (NSString *)bundleIdentifier;
 - (void)start;
 - (void)attachPresenter:
-    (nullable MFFlymeWindowShellPresenter *)presenter;
+    (nullable id<MFQuickSessionDockHosting>)presenter;
 - (void)detachPresenterIfCurrent:
-    (MFFlymeWindowShellPresenter *)presenter;
+    (id<MFQuickSessionDockHosting>)presenter;
 
 @end
 

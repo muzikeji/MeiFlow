@@ -5,7 +5,6 @@
 #import "MFPlatformQuickReplyTransport.h"
 #import "MFQuickReplyTransport.h"
 #import "MFQuickSessionDockView.h"
-#import "SmallWindow/MFFlymeWindowShellPresenter.h"
 
 #import <UIKit/UIKit.h>
 
@@ -39,7 +38,7 @@ static void MFQuickSessionDockPreferencesDidChange(
 
 @property (nonatomic, assign) BOOL started;
 @property (nonatomic, copy) NSString *bundleIdentifier;
-@property (nonatomic, weak, nullable) MFFlymeWindowShellPresenter *presenter;
+@property (nonatomic, weak, nullable) id<MFQuickSessionDockHosting> presenter;
 @property (nonatomic, copy) NSString *processGeneration;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *> *rawItems;
 @property (nonatomic, assign) BOOL rebindingGeneration;
@@ -153,9 +152,9 @@ static void MFQuickSessionDockPreferencesDidChange(
     }
 }
 
-- (void)attachPresenter:(MFFlymeWindowShellPresenter *)presenter {
+- (void)attachPresenter:(id<MFQuickSessionDockHosting>)presenter {
     if (!NSThread.isMainThread) {
-        __weak MFFlymeWindowShellPresenter *weakPresenter = presenter;
+        __weak id<MFQuickSessionDockHosting> weakPresenter = presenter;
         dispatch_async(dispatch_get_main_queue(), ^{
             [self attachPresenter:weakPresenter];
         });
@@ -185,11 +184,11 @@ static void MFQuickSessionDockPreferencesDidChange(
     [self publishPresentationAnimated:NO];
 }
 
-- (void)detachPresenterIfCurrent:(MFFlymeWindowShellPresenter *)presenter {
+- (void)detachPresenterIfCurrent:(id<MFQuickSessionDockHosting>)presenter {
     if (!NSThread.isMainThread) {
-        __weak MFFlymeWindowShellPresenter *weakPresenter = presenter;
+        __weak id<MFQuickSessionDockHosting> weakPresenter = presenter;
         dispatch_async(dispatch_get_main_queue(), ^{
-            MFFlymeWindowShellPresenter *strongPresenter = weakPresenter;
+            id<MFQuickSessionDockHosting> strongPresenter = weakPresenter;
             if (strongPresenter != nil) {
                 [self detachPresenterIfCurrent:strongPresenter];
             }
@@ -394,7 +393,7 @@ static void MFQuickSessionDockPreferencesDidChange(
 }
 
 - (void)publishPresentationAnimated:(BOOL)animated {
-    MFFlymeWindowShellPresenter *presenter = self.presenter;
+    id<MFQuickSessionDockHosting> presenter = self.presenter;
     if (presenter == nil) {
         return;
     }

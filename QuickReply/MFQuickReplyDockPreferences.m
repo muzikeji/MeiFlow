@@ -67,11 +67,6 @@ static void MFQuickReplyDockPostPreferencesChanged(void) {
     );
 }
 
-NSString *MFQuickReplyDockLoadPinnedHandle(void) {
-    return MFQuickReplyDockLoadPinnedHandleForBundleIdentifier(
-        @"com.tencent.xin");
-}
-
 NSString *MFQuickReplyDockLoadPinnedHandleForBundleIdentifier(
         NSString *bundleIdentifier) {
     NSString *key = MFQuickReplyDockPlatformPreferenceKey(
@@ -84,11 +79,6 @@ NSString *MFQuickReplyDockLoadPinnedHandleForBundleIdentifier(
     );
     return MFQuickReplyDockPersistentHandleIsValid(object) ?
         [object copy] : nil;
-}
-
-void MFQuickReplyDockSavePinnedHandle(NSString *handle) {
-    MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
-        handle, @"com.tencent.xin");
 }
 
 void MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
@@ -106,11 +96,6 @@ void MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
         (__bridge CFStringRef)MFQuickReplyDockPreferenceDomain
     );
     MFQuickReplyDockSynchronizePreferences();
-}
-
-BOOL MFQuickReplyDockLoadFrequentEnabled(void) {
-    return MFQuickReplyDockLoadFrequentEnabledForBundleIdentifier(
-        @"com.tencent.xin");
 }
 
 BOOL MFQuickReplyDockLoadFrequentEnabledForBundleIdentifier(
@@ -193,11 +178,6 @@ static BOOL MFQuickReplyDockSaveBlacklistedHandles(
     }
     MFQuickReplyDockPostPreferencesChanged();
     return YES;
-}
-
-BOOL MFQuickReplyDockAddBlacklistedHandle(NSString *handle) {
-    return MFQuickReplyDockAddBlacklistedHandleForBundleIdentifier(
-        handle, @"com.tencent.xin");
 }
 
 BOOL MFQuickReplyDockAddBlacklistedHandleForBundleIdentifier(

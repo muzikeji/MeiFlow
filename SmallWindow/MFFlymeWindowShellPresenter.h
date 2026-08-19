@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 
 #import "MFSmallWindowPresenting.h"
+#import "QuickReply/MFQuickSessionDockHosting.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -34,7 +35,8 @@ typedef NS_ENUM(NSUInteger, MFFlymeWindowInputContract) {
     MFFlymeWindowInputContractPassThrough
 };
 
-@interface MFFlymeWindowShellPresenter : NSObject <MFSmallWindowPresenting>
+@interface MFFlymeWindowShellPresenter : NSObject
+    <MFSmallWindowPresenting, MFQuickSessionDockHosting>
 
 @property (nonatomic, copy, nullable) dispatch_block_t minimizeRequestHandler;
 @property (nonatomic, copy, nullable) dispatch_block_t restoreRequestHandler;

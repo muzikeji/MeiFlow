@@ -95,9 +95,9 @@ Home-indicator 中间带斜向上滑，明确进入左/右顶部目标区后，
 - Interactive 左/右底角：各由本地 `64pt` 长、`20pt` 厚的竖臂与横臂组成 L 形圆角热区，
   整体随小窗 scale 缩放，并以对侧上角为锚点等比缩放；主小窗角臂锚定 App 内容底边，
   不再锚定白条下方的 shell 底边；
-- Interactive 白条：上推按落点决定左/右 Mini，下拉全屏；中央白条双击先进入
-  5 秒可逆 `manualCloseParked`，同 bundle 选择恢复原 Scene，异 bundle/超时/失败才执行
-  keepalive hard-close。白条仍为 `48×4pt`，与上方内容、下方头像的本地间距均为 `10pt`；
+- Interactive 白条：上推按落点决定左/右 Mini，下拉全屏；中央白条双击与 Mini/EdgeHidden
+  关闭使用同一即时后台事务，不再隐藏一个仍处于前台的 Scene，也不存在
+  `manualCloseParked`。白条仍为 `48×4pt`，与上方内容、下方头像的本地间距均为 `10pt`；
 - Interactive 窗外：触摸穿透给下层 Home/App，不关闭主小窗；
 - 锁屏恢复：锁定 exact live generation 时只在内存冻结 content card 最后一帧并撤销输入；
   raw/shared lock 明确 unlocked 且 Scene 已 background/contentState 0 的第一个样本立即
@@ -156,7 +156,8 @@ Home-indicator 中间带斜向上滑，明确进入左/右顶部目标区后，
   微信会在通知对象值图中以候选字符串 exact lookup SpringBoard QuickReply Store；仅
   唯一命中才携带稳定 `opaqueHandle`，并在 Lightweight owner/Registry/SurfaceLease
   稳定提交且 current-generation rebind 完成后请求切到对应会话。失败保持普通微信
-  小窗；QQ、抖音精确会话仍未接入；
+  小窗；QQ、抖音精确会话的源码候选已进入当前生产编译链，但 QQ connector 尚未闭合，
+  抖音 80 候选仍待目标设备安装验收，均不得写成已验证能力；
 - 横屏 panda orb 已进入生产编译链：前台方向解析成功后替代竖屏底角入口，支持
   展开/半隐藏、拖动贴边、位置持久化和打开同一 More 面板；源码与离线策略测试已覆盖，
   真机视觉、触摸、横竖屏切换和游戏内手势竞争仍待验证。

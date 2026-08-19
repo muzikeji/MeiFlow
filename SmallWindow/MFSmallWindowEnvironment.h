@@ -223,10 +223,6 @@ FOUNDATION_EXPORT BOOL MFSmallWindowPreferenceBool(NSString *key,
                                                    BOOL defaultValue);
 FOUNDATION_EXPORT CGFloat MFSmallWindowPreferenceCGFloat(NSString *key,
                                                          CGFloat defaultValue);
-FOUNDATION_EXPORT NSString *MFSmallWindowPreferenceString(
-    NSString *key,
-    NSString *defaultValue
-);
 FOUNDATION_EXPORT void MFSetSmallWindowPreferenceCGFloat(NSString *key,
                                                          CGFloat value);
 // All floating Apps share one geometry source. When the global component has
@@ -244,7 +240,6 @@ FOUNDATION_EXPORT void MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
     NSString *component,
     CGFloat value
 );
-FOUNDATION_EXPORT UIImage * _Nullable MFMeiFlowBrandImage(void);
 FOUNDATION_EXPORT UIImage * _Nullable MFApplicationIconImage(
     NSString *bundleIdentifier
 );

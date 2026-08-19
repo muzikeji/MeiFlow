@@ -10,9 +10,9 @@
 
 ## 1. 产品边界与构建形态
 
-MeiFlow 不是独立 App、Web 前端、后端或网络服务，而是注入 SpringBoard、UIKit 普通 App 和精确微信进程的 Theos tweak。`MeiFlow.plist:1-8` 只声明 `com.apple.springboard` 与 `com.apple.UIKit` 注入；`Makefile:1-20` 将 Barrage、QuickReply、SmallWindow 和 PreferenceLoader 资源编译/打包到同一产品中。`MFRuntimeSupport` 在任何 hook、transport 或 service 启动前精确要求 iOS 17.1.1；不匹配的注入进程记录 `runtime-support/process-skipped` 后直接返回。
+MeiFlow 不是独立 App、Web 前端、后端或网络服务，而是注入 SpringBoard、UIKit 普通 App、微信、QQ 与抖音精确版本进程的 Theos tweak。`MeiFlow.plist` 只声明 `com.apple.springboard` 与 `com.apple.UIKit` 注入；`Makefile` 的生产清单将 Barrage、QuickReply、SmallWindow 和 PreferenceLoader 资源编译/打包到同一产品中。`MFRuntimeSupport` 在任何 hook、transport 或 service 启动前精确要求 iOS 17.1.1；不匹配的注入进程记录 `runtime-support/process-skipped` 后直接返回。
 
-真实进程入口在 `Tweak.xm:%ctor`（约 `185-215`）：
+真实进程入口在 `Tweak.xm:%ctor`：
 
 ```text
 SpringBoard
@@ -32,10 +32,16 @@ SpringBoard
   -> UITextEffectsWindow/UIWindowScene/_UIRemoteKeyboards hooks
 
 精确微信进程 com.tencent.xin
-  -> MFWeChatQuickReplyProbe
+  -> MFWeChatQuickReplyProbe（精确版本门与进程编排）
   -> MFQuickReplyTransport client
+  -> PassiveNavigation / SessionInventory / UnreadEvent probes
   -> MFWeChatConversationAdapter
   -> MFWeChatExistingSurfaceConnector
+
+精确 QQ / 抖音进程
+  -> MFObservedPlatformQuickReplyProbe
+  -> MFPlatformQuickReplyTransport client
+  -> 当前代列表观察、value rebind 与平台激活/ACK
 ```
 
 三条产品链共享注入入口，但不共享传输端口、profile、队列或协议：
@@ -74,22 +80,23 @@ BBServer publishBulletin:destinations:（Tweak.xm:109-170）
 
 ### 3.1 根路由、角色与资源
 
-`MFSmallWindowService` 只在 SpringBoard 运行（初始化和 `start` 约 `1768-2185`）。它维护：
+`MFSmallWindowService` 只在 SpringBoard 运行；`sharedService` 创建根路由，`start` 注册系统观察与 Launcher 输入。它维护：
 
 - 每个 bundle 一个不可换绑 worker、SceneProvider、LaunchRepresentationProvider、SessionContext 和 OpenTransaction；
 - bounded report store（current 512 KiB、history 2 MiB、最多 8 条）；
 - `MFSmallWindowSessionRegistry` 的硬约束：最多一个 `Interactive`、最多一个 `Mounted`（`Mini`/`EdgeHidden`）；`WorkspaceFull` 是正交的系统 owner 状态，不是第三个 floating role；
-- 多请求 transition 队列最多 8 个；拒绝、身份不一致、owner/surface 不完整均 fail-closed。
+- 普通用户 open 采用 latest-wins 合并，只额外保留内部 interactive-replacement replay；close
+  请求按 bundle 去重。拒绝、身份不一致、owner/surface 不完整均 fail-closed。
 
 第一阶段行为保持拆分已将无实例状态的 state/presentation 名称映射、锁屏恢复 readiness 判定、process/object token、owner/underlay/SurfaceLease 快照和诊断压缩迁移到 `MFSmallWindowServiceSupport`。该模块不持有 Router、Worker、Scene、Presenter 或事务状态；业务顺序、回调和 commit 仍由原 Service 控制。
 
-路由选择（`MFSmallWindowService.m:3133-3473`）先生成 selection plan，再做 victim 关闭、interactive demote、role exchange 或新 worker admission。异步 completion 必须校验 bundle、record、operationGeneration；迟到回调直接丢弃。
+路由选择先生成 selection plan，再做 victim 关闭、interactive demote、role exchange 或新 worker admission。异步 completion 必须校验 bundle、record、operationGeneration；迟到回调直接丢弃。
 
 ### 3.2 Scene、surface 和 presentation
 
-worker open 从 `SmallWindowEnabled` 和 owner-resolution 单飞门开始，严格解析 `SBSceneManagerCoordinator.mainDisplaySceneManager -> externalApplicationSceneHandles`，要求唯一 `sceneID:<bundle>-`、Scene/handle/clientProcess 对象和可用 ABI（`MFSmallWindowService.m:5664-5888`、`MFSmallWindowEnvironment.m:833-1007`）。
+worker open 从 `SmallWindowEnabled` 和 owner-resolution 单飞门开始，严格解析 `SBSceneManagerCoordinator.mainDisplaySceneManager -> externalApplicationSceneHandles`，要求唯一 `sceneID:<bundle>-`、Scene/handle/clientProcess 对象和可用 ABI。
 
-`MFSceneSessionProviderIOS17` 是适配私有 SpringBoard ABI 的边界层：调用前检查 class、selector、类型编码、参数数量和实现镜像；优先复用唯一现有 handle/Scene，必要时才使用已核对的 conditional entity initializer，禁止创建第二 Scene（约 `1869-2027`、`2474-2760`）。
+`MFSceneSessionProviderIOS17` 是适配私有 SpringBoard ABI 的边界层：调用前检查 class、selector、类型编码、参数数量和实现镜像；优先复用唯一现有 handle/Scene，必要时才使用已核对的 conditional entity initializer，禁止创建第二 Scene。
 
 open 顺序为：
 
@@ -110,7 +117,7 @@ prepare session
 
 ### 3.3 Launcher、More 与 Dock
 
-`MFSmallWindowLauncherController` 创建非 key 的 `MFPassThroughWindow`、panda orb 和 transient More panel（约 `851-987`）。横屏 orb 首次点击 reveal、再次点击打开 More；竖屏底角全局 pan 展开 fan menu。More 每次打开都会 reload typed catalog，App/Function 两页支持最多 5 个快捷项、动态应用可见性、A–Z/# 索引、管理态拖拽排序（`MFSmallWindowMorePanelController.m:333-500,592-728,1018-1145`）。Function“微信扫一扫”仅向 `weixin://scanqrcode/` 发起系统 URL 打开；system accepted 不等于目标页面已可见。
+`MFSmallWindowLauncherController` 创建非 key 的 `MFPassThroughWindow`、panda orb 和 transient More panel。横屏 orb 首次点击 reveal、再次点击打开 More；竖屏底角全局 pan 展开 fan menu。More 每次打开都会 reload typed catalog，App/Function 两页支持最多 5 个快捷项、动态应用可见性、A–Z/# 索引、管理态拖拽排序。Function“微信扫一扫”仅向 `weixin://scanqrcode/` 发起系统 URL 打开；system accepted 不等于目标页面已可见。
 
 普通 Launcher App意图与backend Scene事务已分层：Root Router只保存一个latest-wins `pendingLauncherIntent`。60已证明transition中手势/选择可立即captured，瞬态CoverSheet/Switcher改为generation-bound 100ms recheck；永久取消只用于数据/开关无效或10秒TTL到期。61曾用五秒`manualCloseParked`实现同bundle原Presenter秒恢复，但69真机证明这会隐藏UI同时保留App前台和声音，且Mini/EdgeHidden语义不同；70已完整删除该状态及重放分支。当前相同App重开与跨App打开一样，先等待旧Scene真实后台，再走exact retained hot restore/普通owner resolution。Launcher CoverSheet例外仍只在实际`locked -> unlocked`后3秒、无Control Center/Switcher且CoverSheet连续未hidden时成立；视觉层级不提高。锁屏FrozenHandoff属于独立恢复事务，不再与manual close共享“停车”概念。
 
@@ -134,7 +141,7 @@ prepare session
 
 ### 4.1 接入白名单与快照
 
-Transport 只接受精确：`com.tencent.xin`、进程 `WeChat`、version `8.0.75`、build `8.0.75.33`（`MFQuickReplyTransport.m:26-39,727-743`）。其他版本必须被拒绝，不能因“看起来相近”放宽。
+微信 Transport 只接受精确：`com.tencent.xin`、进程 `WeChat`、version `8.0.75`、build `8.0.75.33`。QQ/抖音由各自平台 adapter 的精确 bundle/process/version/build 门控制；其他版本必须被拒绝，不能因“看起来相近”放宽。
 
 `MFWeChatConversationAdapter` 启动时生成 `processGeneration`，进程内 registry 保存当前代 weak native anchors；首次 snapshot 延后到下一主队列循环，避免注入构造/dyld 重入。长期记录由 SpringBoard-owned schema v3 持有，以内部 `internalUsername` 去重并保存 stable opaque handle、内部 nickname、头像 bytes、计数、顺序和布尔 unread；旧 schema v2 可读取并把 unread 迁移为 false。UI 不展示 username/nickname，也不采集微信号、正文、URL、草稿、具体未读数或 native pointer。目标设备已按 `exact MMSessionInfo && !isHidden && !isInChatBox` 完整枚举主列表，`isChatSession`、kind、brand 只作诊断。authenticated rebind 输入明确包含 `clientRecordID/internalUsername/nickname/avatarData/activationCount/hasUnread/unreadStateKnown`；微信 client snapshot 则严格不带姓名、username 或 unread，SpringBoard 在 Dock 投影前叠加自身状态。精确 StableIdentityProbe 只向 Adapter 暴露设备本地 keyed HMAC，用于合并 replacement `CContact`，不等同于 rebind 的内部身份传输。`0.8.8-23` 在两个新微信 generation 完成 259 项 server/client mapping、adapter rebound、target `CContact` anchor 和 snapshot 对齐；`0.8.8-26` 又闭合 list-root navigation、manager proxy 与 `rebindComplete=1`。35 暴露的重复条目不是持久 store 重复，而是 Adapter 将同一身份的新 `CContact` 实例分配了第二个 generation-local key；36 在 UUID 分配前用 exact stable identity 复用现有 key。`4096` 是异常 ABI/count 的 fail-closed 安全门，不是产品展示上限。
 

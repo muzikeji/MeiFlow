@@ -741,14 +741,6 @@ CGFloat MFSmallWindowPreferenceCGFloat(NSString *key, CGFloat defaultValue) {
         : defaultValue;
 }
 
-NSString *MFSmallWindowPreferenceString(NSString *key,
-                                        NSString *defaultValue) {
-    id value = MFSmallWindowPreferenceValue(key);
-    return [value isKindOfClass:NSString.class] && [value length] > 0
-        ? value
-        : defaultValue;
-}
-
 void MFSetSmallWindowPreferenceCGFloat(NSString *key, CGFloat value) {
     if (key.length == 0 || !isfinite(value)) {
         return;
@@ -794,20 +786,6 @@ void MFSetSmallWindowGlobalGeometryPreferenceCGFloat(NSString *component,
                                                        CGFloat value) {
     MFSetSmallWindowPreferenceCGFloat(
         MFSmallWindowGlobalGeometryPreferenceKey(component), value);
-}
-
-UIImage *MFMeiFlowBrandImage(void) {
-    NSArray<NSString *> *paths = @[
-        @"/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowBrand.png",
-        @"/var/jb/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowBrand.png"
-    ];
-    for (NSString *path in paths) {
-        UIImage *image = [UIImage imageWithContentsOfFile:path];
-        if (image != nil) {
-            return image;
-        }
-    }
-    return nil;
 }
 
 UIImage *MFApplicationIconImage(NSString *bundleIdentifier) {

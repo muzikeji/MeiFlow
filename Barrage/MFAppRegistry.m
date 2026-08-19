@@ -26,16 +26,3 @@ NSString *MFDisplayNameForSectionIdentifier(NSString *sectionIdentifier) {
     NSString *displayName = MFApplicationNames()[sectionIdentifier];
     return displayName ?: sectionIdentifier;
 }
-
-BOOL MFSectionIdentifierHasVerifiedCapture(NSString *sectionIdentifier) {
-    static NSSet<NSString *> *verifiedSectionIdentifiers;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        verifiedSectionIdentifiers = [NSSet setWithArray:@[
-            @"com.tencent.xin",
-            @"com.ss.iphone.ugc.Aweme",
-            @"com.ss.iphone.ugc.aweme.lite"
-        ]];
-    });
-    return [verifiedSectionIdentifiers containsObject:sectionIdentifier];
-}

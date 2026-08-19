@@ -321,7 +321,7 @@ contains "$MF_COORDINATOR" \
 # monotonic Store counter.
 contains "$MF_DOCK_PREFERENCES" 'QuickReplyPinnedOpaqueHandle' \
     "the single pin must persist across SpringBoard and client generations"
-contains "$MF_COORDINATOR" 'MFQuickReplyDockLoadPinnedHandle' \
+contains "$MF_COORDINATOR" 'MFQuickReplyDockLoadPinnedHandleForBundleIdentifier' \
     "the coordinator must restore the persisted pin"
 contains "$MF_COORDINATOR" 'MFQuickReplyDockSavePinnedHandleForBundleIdentifier(' \
     "a successful three-second pin must be persisted per platform"

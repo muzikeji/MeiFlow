@@ -19,6 +19,7 @@ Sileo；部署目标为 iOS 17.1，包依赖和 `%ctor` 运行时门共同拒绝
 - [当前项目事实与架构](docs/PROJECT.md)
 - [待开发与正在开发](docs/DEVELOPMENT.md)
 - [踩坑与证据档案](docs/PITFALLS.md)
+- [架构审计与渐进式重构计划](docs/ARCHITECTURE_AUDIT.md)
 - [Barrage 模块说明](Barrage/README.md)
 - [SmallWindow 模块说明](SmallWindow/README.md)
 
@@ -48,9 +49,14 @@ SpringBoard
   -> UIKit keyboard hooks               开关开启时提供屏幕级键盘逻辑几何
 
 精确微信进程 com.tencent.xin
-  -> MFWeChatQuickReplyProbe            native 观察、候选 registry、ACK 回调
+  -> MFWeChatQuickReplyProbe            精确版本门与 QuickReply 进程编排
+  -> PassiveNavigation/Inventory/Unread 原生观察、完整重绑定与未读事件
   -> MFWeChatConversationAdapter        进程内 value snapshot/弱引用锚点
   -> MFWeChatExistingSurfaceConnector  已有导航 surface 的受限 listPush/chatPush
+
+精确 QQ / 抖音进程
+  -> MFObservedPlatformQuickReplyProbe  精确版本门、原生列表观察与平台激活
+  -> MFPlatformQuickReplyTransport      独立 generation/store/snapshot/ACK 状态
 ```
 
 SpringBoard 同时启动普通 Barrage transport、QuickReply transport、Dock 和
@@ -66,10 +72,11 @@ Router busy 时只保留最新一个用户意图，标准事务完成后重新�
 反馈，但不会并行创建 Scene 或绕过 Registry/SurfaceLease。固定 Fullscreen→Mini 与直接
 URL Function 仍保留不可延迟的 backend transaction gate。
 
-稳定 Lightweight 的白条双击关闭先进入 5 秒可逆 Parked：shell 像素、输入、键盘和 Dock
-同步撤下，但 exact Scene/handle/process、Presenter 与 Floating lease 不变；窗口内重新选择
-同一 App 原地恢复，不经过 Scene Provider。其他 App、超时或合同失败才进入既有 hard-close。
-pending Launcher intent 只对永久无效/10 秒过期取消，锁屏恢复和系统瞬态改为 defer；
+Lightweight、Mini 与 EdgeHidden 的关闭从手势提交起统一进入真实后台事务：停止 floating
+保护、恢复 underlay、释放 Presenter，并由 iOS 17 Provider 提交且读回 exact Scene 的
+`foreground=NO/backgrounded=YES`。只有 Scene/handle/process 和 lifecycle 核对同时成立才发布
+retained provenance；相同 App 重开也只能复用已经确认后台的 exact session。pending Launcher
+intent 只对永久无效/10 秒过期取消，锁屏恢复和系统瞬态改为 defer；
 `locked -> unlocked` 后的 outgoing CoverSheet 有 3 秒窄输入例外，hidden 后立即撤销，真实
 锁屏、通知中心、Control Center 与 AppSwitcher 仍 fail-closed。
 
@@ -126,9 +133,10 @@ rebind 完成后，才通过既有 QuickReply transport 请求切到通知对应
 超时或负 ACK 都保持普通微信 Lightweight，不猜测身份，也不执行系统 notification
 action。
 
-QQ/抖音的源码候选沿用同一顺序，但不复用微信状态：banner 的
-`threadIdentifier` 只在对应平台 Store 中做唯一匹配；先提交 Lightweight，再等待该 App
-当前 generation 的会话 value/native anchor 重绑定，之后调用版本锁定的原生 connector，
+QQ/抖音的源码候选沿用同一顺序，但不复用微信状态：QQ 对通知对象图中的候选值与本平台
+Store 的 `peerUid/peerUin` 做 exact 唯一匹配，抖音才使用 banner `threadIdentifier` 与本平台
+Store 做唯一匹配；随后先提交 Lightweight，再等待该 App 当前 generation 的会话
+value/native anchor 重绑定，之后调用版本锁定的原生 connector，
 并用页面 getter 验证目标后 ACK。零匹配、多匹配、锚点缺失、connector 异常或 settled
 身份不一致都只保留普通对应 App Lightweight。正常点击通知仍由系统/App 处理，魅流不会
 执行或模拟 notification action。79真机证明平台IPC/Store/Dock发布已恢复，同时否定QQ
@@ -374,5 +382,6 @@ UUID”顺序执行。完整、长期有效的操作约束见 [`docs/CONSTRAINTS
 生产 Dock 排序只允许由 `MFQuickReplyProjectTransportDockItems` 实现；Coordinator
 不得保留第二套 comparator/排序循环。`MFSmallWindowService` 后续继续按已冻结的
 Support/Router/owner-transaction 边界分阶段拆分，每阶段必须保持行为和真机基线。
-跨模块的真机症状、根因和后续护栏统一汇总到同级
-[`MeiFlow_真机踩坑与技术优化.md`](../MeiFlow_真机踩坑与技术优化.md)。
+跨模块的真机症状、根因和后续护栏统一汇总到
+[`docs/PITFALLS.md`](docs/PITFALLS.md)；当前治理结论和迁移边界见
+[`docs/ARCHITECTURE_AUDIT.md`](docs/ARCHITECTURE_AUDIT.md)。

@@ -366,8 +366,11 @@ contains "$MF_ADAPTER" \
 # Coordinator is platform-neutral value/UI glue: weak Presenter, no native
 # contact object, no names, bounded avatar decode, and ACK-driven selection.
 contains "$MF_COORDINATOR" \
-    '@property (nonatomic, weak, nullable) MFFlymeWindowShellPresenter *presenter;' \
+    '@property (nonatomic, weak, nullable) id<MFQuickSessionDockHosting> presenter;' \
     "Coordinator must not retain the Presenter"
+excludes "$MF_COORDINATOR" \
+    'SmallWindow/MFFlymeWindowShellPresenter.h' \
+    "QuickReply coordinator must depend on its host protocol, not SmallWindow"
 assert_sequence_five "$MF_COORDINATOR" \
     'handle.length == 0 || handle.length > 128' \
     'avatarData.length == 0 ||' \
