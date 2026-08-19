@@ -65,6 +65,8 @@ static NSString * const MFObservedDouyinConversationClass =
 static uint64_t const MFObservedDouyinConversationIdentifierOffset = 613281684;
 static uint64_t const MFObservedDouyinConversationShortIDOffset = 613281840;
 static uint64_t const MFObservedDouyinConversationTypeOffset = 613281712;
+static uint64_t const MFObservedDouyinConversationSortOrderOffset =
+    613282440;
 static uint64_t const MFObservedDouyinConversationNameOffset = 613282820;
 static uint64_t const MFObservedDouyinConversationIconOffset = 613282876;
 static NSString * const MFObservedDouyinCoreFactoryClass =
@@ -90,6 +92,7 @@ static uint64_t const MFObservedDouyinConversationIDOffset = 513169468;
 static uint64_t const MFObservedDouyinShortIDOffset = 513169540;
 static NSUInteger const MFObservedMaximumSessions = 512;
 static NSUInteger const MFObservedMaximumAvatarDownloadBytes = 1024 * 1024;
+static NSUInteger const MFObservedMaximumAvatarURLCandidates = 4;
 static NSUInteger const MFObservedDouyinBootstrapMaximumAttempts = 6;
 static NSTimeInterval const MFObservedActivationDeadlineSeconds = 2.0;
 
@@ -129,8 +132,12 @@ static void MFObservedDouyinSelectHook(id controller,
 @property (nonatomic, weak, nullable) id listController;
 @property (nonatomic, strong, nullable) NSIndexPath *listIndexPath;
 @property (nonatomic, copy, nullable) NSString *nativeListIdentity;
+@property (nonatomic, assign) NSUInteger nativeOrder;
+@property (nonatomic, assign) BOOL nativeOrderKnown;
 @property (nonatomic, assign) uint64_t conversationType;
-@property (nonatomic, copy, nullable) NSString *avatarURLString;
+@property (nonatomic, copy) NSArray<NSString *> *avatarURLStrings;
+@property (nonatomic, assign) NSUInteger avatarURLAttempt;
+@property (nonatomic, assign) BOOL avatarURLsExhausted;
 @end
 @implementation MFObservedPlatformSession
 @end
@@ -199,7 +206,9 @@ static void MFObservedDouyinSelectHook(id controller,
                                     avatarData:(nullable NSData *)avatarData
                                     realAvatar:(BOOL)realAvatar;
 - (void)scheduleAvatarLoadForSession:(MFObservedPlatformSession *)session
-                           URLString:(nullable NSString *)URLString;
+                          URLStrings:(nullable NSArray<NSString *> *)URLStrings;
+- (void)startAvatarLoadForSession:(MFObservedPlatformSession *)session
+                           attempt:(NSUInteger)attempt;
 - (void)scheduleAvatarRepublish;
 - (void)beginPendingActivationForSession:(MFObservedPlatformSession *)session
                               completion:(MFPlatformQuickReplyClientAcknowledgement)ack;
@@ -687,11 +696,11 @@ static NSData *MFObservedDouyinAvatarDataFromModel(id model) {
     return MFObservedNormalizedAvatarData(image);
 }
 
-static NSString *MFObservedDouyinAvatarURLFromValue(id value) {
+static NSArray<NSString *> *MFObservedDouyinAvatarURLsFromValue(id value) {
     Class URLModelClass = NSClassFromString(MFObservedAWEURLModelClass);
     NSString *direct = MFObservedHTTPSURLString(value);
     if (direct.length > 0) {
-        return direct;
+        return @[direct];
     }
     id URLModel = [value isKindOfClass:URLModelClass] ? value : nil;
     id URLList = MFObservedInvokeObjectGetter(
@@ -701,21 +710,24 @@ static NSString *MFObservedDouyinAvatarURLFromValue(id value) {
         [(NSArray *)URLList count] > 16) {
         return nil;
     }
+    NSMutableArray<NSString *> *URLs = [NSMutableArray array];
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
     for (id value in (NSArray *)URLList) {
         NSString *URLString = MFObservedHTTPSURLString(value);
-        if (URLString.length > 0) {
-            return URLString;
+        if (URLString.length > 0 && ![seen containsObject:URLString]) {
+            [seen addObject:URLString];
+            [URLs addObject:URLString];
         }
     }
-    return nil;
+    return URLs.count > 0 ? [URLs copy] : nil;
 }
 
-static NSString *MFObservedDouyinAvatarURLFromModel(id model) {
+static NSArray<NSString *> *MFObservedDouyinAvatarURLsFromModel(id model) {
     Class modelClass = NSClassFromString(MFObservedDouyinChatModelClass);
     id URLModel = MFObservedInvokeObjectGetter(
         model, modelClass, @"avatarURLModel", @"AwemeCore",
         MFObservedDouyinAvatarURLModelOffset);
-    return MFObservedDouyinAvatarURLFromValue(URLModel);
+    return MFObservedDouyinAvatarURLsFromValue(URLModel);
 }
 
 static NSData *MFObservedPlaceholderAvatarData(NSString *platform) {
@@ -1297,13 +1309,15 @@ static BOOL MFObservedControllerContainsDescendant(
         } else {
             localAvatarCount += 1;
         }
+        NSString *avatarURL =
+            MFObservedQQAvatarURLFromCurrentContact(contact);
         [candidates addObject:@{
             @"identity": identity,
             @"nickname": MFObservedQQNicknameFromCurrentContact(contact),
             @"avatarData": avatarData ?: NSNull.null,
             @"avatarIsReal": @(avatarIsReal),
-            @"avatarURL": MFObservedQQAvatarURLFromCurrentContact(contact) ?:
-                NSNull.null,
+            @"avatarURLs": avatarURL.length > 0 ?
+                @[avatarURL] : NSNull.null,
             @"contact": contact,
             @"indexPath": indexPath
         }];
@@ -1315,7 +1329,13 @@ static BOOL MFObservedControllerContainsDescendant(
         [self.sessionsByIdentity removeAllObjects];
         [self.sessionsByHandle removeAllObjects];
     } else {
-        for (NSDictionary *candidate in candidates) {
+        NSArray<NSDictionary *> *nativeCandidates =
+            [candidates sortedArrayUsingComparator:^NSComparisonResult(
+                NSDictionary *left, NSDictionary *right) {
+                return [left[@"indexPath"] compare:right[@"indexPath"]];
+            }];
+        NSUInteger nativeOrder = 0;
+        for (NSDictionary *candidate in nativeCandidates) {
             NSString *identity = candidate[@"identity"];
             MFObservedPlatformSession *session = [self
                 upsertIdentity:identity
@@ -1328,10 +1348,12 @@ static BOOL MFObservedControllerContainsDescendant(
             session.connectorAnchor = part;
             session.listController = controller;
             session.listIndexPath = candidate[@"indexPath"];
+            session.nativeOrder = nativeOrder++;
+            session.nativeOrderKnown = YES;
             [self scheduleAvatarLoadForSession:session
-                                     URLString:[candidate[@"avatarURL"]
-                                         isKindOfClass:NSString.class] ?
-                                             candidate[@"avatarURL"] : nil];
+                                    URLStrings:[candidate[@"avatarURLs"]
+                                         isKindOfClass:NSArray.class] ?
+                                             candidate[@"avatarURLs"] : nil];
         }
         for (NSString *identity in self.sessionsByIdentity.allKeys.copy) {
             if (![identities containsObject:identity]) {
@@ -1498,68 +1520,139 @@ static BOOL MFObservedControllerContainsDescendant(
 }
 
 - (void)scheduleAvatarLoadForSession:(MFObservedPlatformSession *)session
-                           URLString:(NSString *)URLString {
-    NSString *validatedURL = MFObservedHTTPSURLString(URLString);
-    if (session == nil || validatedURL.length == 0 ||
-        !session.avatarIsPlaceholder ||
+                          URLStrings:(NSArray<NSString *> *)URLStrings {
+    if (session == nil || !session.avatarIsPlaceholder ||
         self.sessionsByIdentity[session.identity] != session) {
         return;
     }
-    if ([session.avatarURLString isEqualToString:validatedURL] &&
-        self.avatarTasks[session.identity] != nil) {
+    NSMutableArray<NSString *> *validated = [NSMutableArray array];
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    for (id candidate in URLStrings) {
+        NSString *URLString = MFObservedHTTPSURLString(candidate);
+        if (URLString.length == 0 || [seen containsObject:URLString]) {
+            continue;
+        }
+        [seen addObject:URLString];
+        [validated addObject:URLString];
+        if (validated.count == MFObservedMaximumAvatarURLCandidates) {
+            break;
+        }
+    }
+    if (validated.count == 0) {
         return;
     }
-    NSURLSessionDataTask *previous = self.avatarTasks[session.identity];
-    [previous cancel];
-    session.avatarURLString = validatedURL;
+    NSArray<NSString *> *URLs = [validated copy];
+    BOOL sameCandidates = [session.avatarURLStrings isEqualToArray:URLs];
+    if (sameCandidates &&
+        (self.avatarTasks[session.identity] != nil ||
+         session.avatarURLsExhausted)) {
+        return;
+    }
+    [self.avatarTasks[session.identity] cancel];
+    session.avatarURLStrings = URLs;
+    session.avatarURLAttempt = 0;
+    session.avatarURLsExhausted = NO;
+    [self startAvatarLoadForSession:session attempt:0];
+}
+
+- (void)startAvatarLoadForSession:(MFObservedPlatformSession *)session
+                           attempt:(NSUInteger)attempt {
+    if (session == nil || !session.avatarIsPlaceholder ||
+        self.sessionsByIdentity[session.identity] != session ||
+        attempt >= session.avatarURLStrings.count) {
+        return;
+    }
+    session.avatarURLAttempt = attempt;
     NSString *identity = [session.identity copy];
+    NSArray<NSString *> *candidateSnapshot = session.avatarURLStrings;
+    NSString *URLString = candidateSnapshot[attempt];
     __weak typeof(self) weakSelf = self;
     NSURLSessionDataTask *task = [self.avatarSession
-        dataTaskWithURL:[NSURL URLWithString:validatedURL]
+        dataTaskWithURL:[NSURL URLWithString:URLString]
         completionHandler:^(NSData *data, NSURLResponse *response,
                             NSError *error) {
             NSHTTPURLResponse *HTTPResponse =
                 [response isKindOfClass:NSHTTPURLResponse.class] ?
                     (NSHTTPURLResponse *)response : nil;
             NSString *MIMEType = [HTTPResponse.MIMEType lowercaseString];
-            BOOL responseAccepted = error == nil &&
-                HTTPResponse.statusCode >= 200 &&
-                HTTPResponse.statusCode < 300 &&
-                MFObservedHTTPSURLString(
-                    HTTPResponse.URL.absoluteString).length > 0 &&
-                [MIMEType hasPrefix:@"image/"] &&
-                data.length > 0 &&
-                data.length <= MFObservedMaximumAvatarDownloadBytes;
+            NSString *failureReason = nil;
+            if (error != nil) {
+                failureReason = error.code == NSURLErrorCancelled ?
+                    @"cancelled" : @"transport";
+            } else if (HTTPResponse == nil) {
+                failureReason = @"response";
+            } else if (HTTPResponse.statusCode < 200 ||
+                       HTTPResponse.statusCode >= 300) {
+                failureReason = @"http-status";
+            } else if (MFObservedHTTPSURLString(
+                           HTTPResponse.URL.absoluteString).length == 0) {
+                failureReason = @"redirect-rejected";
+            } else if (![MIMEType hasPrefix:@"image/"]) {
+                failureReason = @"mime";
+            } else if (data.length == 0) {
+                failureReason = @"empty";
+            } else if (data.length >
+                       MFObservedMaximumAvatarDownloadBytes) {
+                failureReason = @"too-large";
+            }
             dispatch_async(dispatch_get_main_queue(), ^{
                 typeof(self) strongSelf = weakSelf;
-                MFObservedPlatformSession *current =
-                    strongSelf.sessionsByIdentity[identity];
                 if (strongSelf == nil) {
                     return;
                 }
+                MFObservedPlatformSession *current =
+                    strongSelf.sessionsByIdentity[identity];
                 if (current == nil) {
                     [strongSelf.avatarTasks removeObjectForKey:identity];
                     return;
                 }
-                if (![current.avatarURLString
-                        isEqualToString:validatedURL]) {
+                if (current.avatarURLAttempt != attempt ||
+                    ![current.avatarURLStrings
+                        isEqualToArray:candidateSnapshot]) {
                     return;
                 }
-                [strongSelf.avatarTasks removeObjectForKey:identity];
-                if (!responseAccepted || !current.avatarIsPlaceholder) {
+                if (!current.avatarIsPlaceholder) {
+                    [strongSelf.avatarTasks removeObjectForKey:identity];
                     return;
                 }
-                UIImage *image = [UIImage imageWithData:data];
-                NSData *normalized = MFObservedNormalizedAvatarData(image);
-                if (normalized.length == 0) {
+                NSString *resolvedFailureReason = failureReason;
+                NSData *normalized = nil;
+                if (resolvedFailureReason == nil) {
+                    UIImage *image = [UIImage imageWithData:data];
+                    normalized = MFObservedNormalizedAvatarData(image);
+                    if (normalized.length == 0) {
+                        resolvedFailureReason = @"decode";
+                    }
+                }
+                if (resolvedFailureReason == nil) {
+                    [strongSelf.avatarTasks removeObjectForKey:identity];
+                    current.avatarData = normalized;
+                    current.avatarIsPlaceholder = NO;
+                    current.avatarURLsExhausted = NO;
+                    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-updated platform=%@ sessionCount=%lu source=remote attempt=%lu candidateCount=%lu identityLogged=0 URLLogged=0 avatarBytesLogged=0",
+                          strongSelf.platformIdentifier,
+                          (unsigned long)strongSelf.sessionsByIdentity.count,
+                          (unsigned long)(attempt + 1),
+                          (unsigned long)candidateSnapshot.count);
+                    [strongSelf scheduleAvatarRepublish];
                     return;
                 }
-                current.avatarData = normalized;
-                current.avatarIsPlaceholder = NO;
-                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-updated platform=%@ sessionCount=%lu source=remote identityLogged=0 URLLogged=0 avatarBytesLogged=0",
+                NSUInteger nextAttempt = attempt + 1;
+                BOOL hasFallback = nextAttempt < candidateSnapshot.count &&
+                    ![resolvedFailureReason isEqualToString:@"cancelled"];
+                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-load-failed platform=%@ reason=%@ attempt=%lu candidateCount=%lu fallback=%d identityLogged=0 URLLogged=0 avatarBytesLogged=0",
                       strongSelf.platformIdentifier,
-                      (unsigned long)strongSelf.sessionsByIdentity.count);
-                [strongSelf scheduleAvatarRepublish];
+                      resolvedFailureReason,
+                      (unsigned long)(attempt + 1),
+                      (unsigned long)candidateSnapshot.count,
+                      hasFallback);
+                if (hasFallback) {
+                    [strongSelf startAvatarLoadForSession:current
+                                                  attempt:nextAttempt];
+                } else {
+                    [strongSelf.avatarTasks removeObjectForKey:identity];
+                    current.avatarURLsExhausted = YES;
+                }
             });
         }];
     self.avatarTasks[session.identity] = task;
@@ -1612,9 +1705,11 @@ static BOOL MFObservedControllerContainsDescendant(
                 realAvatar:self.pendingAvatarData.length > 0];
             if (self.pendingQQContact != nil) {
                 session.nativeAnchor = self.pendingQQContact;
+                NSString *avatarURL =
+                    MFObservedQQAvatarURLFromCurrentContact(
+                        self.pendingQQContact);
                 [self scheduleAvatarLoadForSession:session
-                    URLString:MFObservedQQAvatarURLFromCurrentContact(
-                        self.pendingQQContact)];
+                    URLStrings:avatarURL.length > 0 ? @[avatarURL] : nil];
             }
             if (self.latestQQListPart != nil) {
                 session.connectorAnchor = self.latestQQListPart;
@@ -1751,10 +1846,12 @@ static BOOL MFObservedControllerContainsDescendant(
         session.listController = controller;
         session.listIndexPath = indexPath;
         session.nativeListIdentity = values[@"sessionID"];
+        session.nativeOrder = index;
+        session.nativeOrderKnown = YES;
         session.conversationType = [values[@"conversationType"]
             unsignedLongLongValue];
         [self scheduleAvatarLoadForSession:session
-                                 URLString:values[@"avatarURL"]];
+                                URLStrings:values[@"avatarURLs"]];
         accepted += 1;
     }
     complete = complete && accepted > 0 &&
@@ -1786,9 +1883,10 @@ static BOOL MFObservedControllerContainsDescendant(
     }
     NSMutableDictionary<NSString *, id> *values =
         [conversationValues mutableCopy];
-    NSString *avatarURL = MFObservedDouyinAvatarURLFromModel(model);
-    if (avatarURL.length > 0) {
-        values[@"avatarURL"] = avatarURL;
+    NSArray<NSString *> *avatarURLs =
+        MFObservedDouyinAvatarURLsFromModel(model);
+    if (avatarURLs.count > 0) {
+        values[@"avatarURLs"] = avatarURLs;
     }
     return [values copy];
 }
@@ -1815,6 +1913,11 @@ static BOOL MFObservedControllerContainsDescendant(
     BOOL conversationTypeKnown = MFObservedInvokeUnsignedIntegerGetter(
         conversation, conversationClass, @"type", @"AwemeCore",
         MFObservedDouyinConversationTypeOffset, &conversationType);
+    int64_t sortOrder = 0;
+    BOOL sortOrderKnown = MFObservedInvokeSignedIntegerGetter(
+        conversation, conversationClass, @"sortOrder", "q16@0:8",
+        @"AwemeCore", MFObservedDouyinConversationSortOrderOffset,
+        &sortOrder);
     BOOL exactSessionIdentifier = sessionID.length == 0 ||
         [sessionID isEqualToString:conversationID];
     if (!exactSessionIdentifier ||
@@ -1822,6 +1925,7 @@ static BOOL MFObservedControllerContainsDescendant(
         shortID.length != 19 ||
         !MFObservedIdentityComponent(shortID, 19) ||
         !conversationTypeKnown || conversationType == 0 ||
+        !sortOrderKnown ||
         conversationType > UINT32_MAX) {
         return nil;
     }
@@ -1832,19 +1936,21 @@ static BOOL MFObservedControllerContainsDescendant(
     id icon = MFObservedInvokeObjectGetter(
         conversation, conversationClass, @"icon", @"AwemeCore",
         MFObservedDouyinConversationIconOffset);
-    NSString *avatarURL = MFObservedDouyinAvatarURLFromValue(icon);
+    NSArray<NSString *> *avatarURLs =
+        MFObservedDouyinAvatarURLsFromValue(icon);
     NSMutableDictionary<NSString *, id> *values = [@{
         @"conversationID": conversationID,
         @"shortID": shortID,
         @"sessionID": sessionID.length > 0 ? sessionID : conversationID,
         @"exactSessionIdentifier": @"1",
         @"conversationType": @(conversationType),
+        @"sortOrder": @(sortOrder),
         @"nickname": nickname.length <= 256 ? nickname : @"",
         @"conversationDepth": [NSString stringWithFormat:@"%lu",
             (unsigned long)conversationDepth]
     } mutableCopy];
-    if (avatarURL.length > 0) {
-        values[@"avatarURL"] = avatarURL;
+    if (avatarURLs.count > 0) {
+        values[@"avatarURLs"] = avatarURLs;
     }
     return [values copy];
 }
@@ -1920,6 +2026,8 @@ static BOOL MFObservedControllerContainsDescendant(
     NSUInteger directConversationCount = 0;
     NSUInteger modelCount = 0;
     NSUInteger rejected = 0;
+    NSMutableArray<NSDictionary<NSString *, id> *> *inventoryCandidates =
+        [NSMutableArray arrayWithCapacity:chatDictionary.count];
     for (id value in chatDictionary.allValues) {
         NSDictionary<NSString *, id> *values = nil;
         id nativeAnchor = value;
@@ -1945,6 +2053,38 @@ static BOOL MFObservedControllerContainsDescendant(
             continue;
         }
         [currentIdentities addObject:identity];
+        [inventoryCandidates addObject:@{
+            @"identity": identity,
+            @"values": values,
+            @"nativeAnchor": nativeAnchor,
+            @"avatarData": avatarData ?: NSNull.null
+        }];
+    }
+    NSArray<NSDictionary<NSString *, id> *> *nativeCandidates =
+        [inventoryCandidates sortedArrayUsingComparator:^NSComparisonResult(
+            NSDictionary<NSString *, id> *left,
+            NSDictionary<NSString *, id> *right) {
+            int64_t leftOrder =
+                [left[@"values"][@"sortOrder"] longLongValue];
+            int64_t rightOrder =
+                [right[@"values"][@"sortOrder"] longLongValue];
+            if (leftOrder > rightOrder) {
+                return NSOrderedAscending;
+            }
+            if (leftOrder < rightOrder) {
+                return NSOrderedDescending;
+            }
+            return [left[@"identity"] compare:right[@"identity"]];
+        }];
+    NSUInteger nativeOrder = 0;
+    for (NSDictionary<NSString *, id> *inventoryCandidate in
+            nativeCandidates) {
+        NSString *identity = inventoryCandidate[@"identity"];
+        NSDictionary<NSString *, id> *values =
+            inventoryCandidate[@"values"];
+        NSData *avatarData =
+            [inventoryCandidate[@"avatarData"] isKindOfClass:NSData.class] ?
+                inventoryCandidate[@"avatarData"] : nil;
         MFObservedPlatformSession *session = [self
             upsertIdentity:identity
             nickname:values[@"nickname"] ?: @""
@@ -1954,12 +2094,14 @@ static BOOL MFObservedControllerContainsDescendant(
             rejected += 1;
             continue;
         }
-        session.nativeAnchor = nativeAnchor;
+        session.nativeAnchor = inventoryCandidate[@"nativeAnchor"];
         session.nativeListIdentity = values[@"sessionID"];
+        session.nativeOrder = nativeOrder++;
+        session.nativeOrderKnown = YES;
         session.conversationType = [values[@"conversationType"]
             unsignedLongLongValue];
         [self scheduleAvatarLoadForSession:session
-                                 URLString:values[@"avatarURL"]];
+                                URLStrings:values[@"avatarURLs"]];
         accepted += 1;
     }
     BOOL complete = accepted > 0 && rejected == 0 &&
@@ -1998,10 +2140,16 @@ static BOOL MFObservedControllerContainsDescendant(
             sortedArrayUsingComparator:^NSComparisonResult(
                 MFObservedPlatformSession *left,
                 MFObservedPlatformSession *right) {
-            if (left.activationCount > right.activationCount) {
+            if (left.nativeOrderKnown && !right.nativeOrderKnown) {
                 return NSOrderedAscending;
             }
-            if (left.activationCount < right.activationCount) {
+            if (!left.nativeOrderKnown && right.nativeOrderKnown) {
+                return NSOrderedDescending;
+            }
+            if (left.nativeOrder < right.nativeOrder) {
+                return NSOrderedAscending;
+            }
+            if (left.nativeOrder > right.nativeOrder) {
                 return NSOrderedDescending;
             }
             return [left.clientRecordID compare:right.clientRecordID];
@@ -2481,13 +2629,21 @@ static BOOL MFObservedControllerContainsDescendant(
                 ack(NO, @"not-ready");
                 return;
             }
+            void (^routeCompletion)(id) = ^(id firstArgument) {
+                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-high-level-completion firstArgumentPresent=%d valueRead=0 identityLogged=0 contentCaptured=0",
+                      firstArgument != nil);
+            };
             @try {
                 ((void (*)(id, SEL, id, uint64_t, id, id, id))(void *)
                     transferImplementation)(
                         transferClass, transferSelector, conversationID,
-                        session.conversationType, fromController, nil, nil);
+                        session.conversationType, fromController, nil,
+                        routeCompletion);
                 routed = YES;
-                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-route-invoked route=high-level-transfer identityLogged=0");
+                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-route-invoked route=high-level-transfer nativeOrderKnown=%d nativeOrder=%lu avatarPlaceholder=%d completionAttached=1 identityLogged=0",
+                      session.nativeOrderKnown,
+                      (unsigned long)session.nativeOrder,
+                      session.avatarIsPlaceholder);
             } @catch (__unused NSException *exception) {
                 ack(NO, @"native-failed");
                 return;

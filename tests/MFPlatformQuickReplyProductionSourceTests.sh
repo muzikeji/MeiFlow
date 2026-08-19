@@ -120,6 +120,10 @@ require "$MF_ADAPTER" 'MFObservedDouyinConversationIdentifierOffset = 613281684'
     'Douyin conversation identifier getter is not pinned to the installed binary'
 require "$MF_ADAPTER" 'MFObservedDouyinConversationShortIDOffset = 613281840' \
     'Douyin conversation ShortID getter is not pinned to the installed binary'
+require "$MF_ADAPTER" 'MFObservedDouyinConversationSortOrderOffset =' \
+    'Douyin native conversation order getter is not pinned'
+require "$MF_ADAPTER" '613282440' \
+    'Douyin native conversation order offset does not match the installed binary'
 require "$MF_ADAPTER" 'MFObservedDouyinCoreFactorySharedOffset = 317802452' \
     'Douyin process bootstrap factory is not pinned'
 require "$MF_ADAPTER" 'MFObservedDouyinGlobalChatManagerOffset = 518151516' \
@@ -132,6 +136,10 @@ require "$MF_ADAPTER" 'MFObservedDouyinHighLevelTransferOffset = 522714060' \
     'Douyin high-level conversation route is not pinned'
 require "$MF_ADAPTER" 'route=high-level-transfer' \
     'Douyin has no route when ChatList is absent'
+require "$MF_ADAPTER" 'event=douyin-high-level-completion' \
+    'Douyin high-level route still discards native completion evidence'
+require "$MF_ADAPTER" 'completionAttached=1' \
+    'Douyin high-level route does not report its completion contract'
 require "$MF_ADAPTER" 'exactSessionIdentifier' \
     'Douyin full inventory does not bind sessionId to conversation identifier'
 require "$MF_ADAPTER" 'event=douyin-row-resolved' \
@@ -162,8 +170,24 @@ require "$MF_ADAPTER" 'MFObservedAWEURLModelURLListOffset = 310246684' \
     'Douyin avatar URL list getter is not pinned'
 require "$MF_ADAPTER" 'HTTPMaximumConnectionsPerHost = 4' \
     'platform avatar downloads are not concurrency bounded'
+require "$MF_ADAPTER" 'MFObservedMaximumAvatarURLCandidates = 4' \
+    'avatar CDN fallback fan-out is not bounded'
 require "$MF_ADAPTER" 'event=avatar-updated' \
     'asynchronous avatar completion does not trigger an audited update'
+require "$MF_ADAPTER" 'event=avatar-load-failed' \
+    'avatar fallback failures are not diagnosable without exposing values'
+require "$MF_ADAPTER" 'nextAttempt < candidateSnapshot.count' \
+    'avatar URLList candidates do not use bounded event-driven fallback'
+require "$MF_ADAPTER" 'session.nativeOrder = index;' \
+    'Douyin visible list order does not override bootstrap order'
+require "$MF_ADAPTER" 'session.nativeOrder = nativeOrder++;' \
+    'platform inventories do not assign stable native order'
+PUBLISH_SOURCE=$(sed -n '/- (void)publishSessions/,/- (void)beginPendingActivation/p' \
+    "$MF_ADAPTER")
+if printf '%s\n' "$PUBLISH_SOURCE" | grep -Fq 'left.activationCount'; then
+    echo 'MFPlatform QuickReply production source test failed: platform publication still sorts by activation count' >&2
+    exit 1
+fi
 require "$MF_ADAPTER" 'event=activation-pending' \
     'activation still lacks an event-driven pending state'
 require "$MF_ADAPTER" 'event=activation-deadline' \

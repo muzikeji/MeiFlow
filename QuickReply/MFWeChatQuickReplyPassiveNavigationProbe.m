@@ -35,7 +35,8 @@ static const char * const MFQRPushExpectedTypes =
     "v64@0:8@16@24B32@36B44@48@?56";
 static NSUInteger const MFQRPushExpectedArgumentCount = 9;
 static uintptr_t const MFQRPushExpectedImageOffset = 0x3d6976c;
-static NSTimeInterval const MFQRHookInstallationDelay = 5.0;
+static NSUInteger const MFQRHookInstallationMaximumAttempts = 12;
+static NSTimeInterval const MFQRHookInstallationRetryDelay = 0.2;
 static NSUInteger const MFQRMaximumNavigationEventCount = 32;
 static NSUInteger const MFQRMaximumCallerEvidenceCount = 3;
 static NSUInteger const MFQRMaximumActivationPreflightEventCount = 8;
@@ -72,6 +73,8 @@ static NSUInteger MFQRNextObjectToken = 1;
 // navigation. It is never serialized or field-inspected.
 @property (nonatomic, weak) id latestFullNavigationContact;
 @property (nonatomic, assign) uint64_t latestFullNavigationContactSequence;
+
+- (void)installHookIfContractMatchesAttempt:(NSUInteger)attempt;
 
 @end
 
@@ -704,19 +707,15 @@ static __attribute__((noinline)) void MFQRHookPushLogicController(
     }
 
     __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(
-        DISPATCH_TIME_NOW,
-        (int64_t)(MFQRHookInstallationDelay * NSEC_PER_SEC)),
-        dispatch_get_main_queue(), ^{
-        [weakSelf installHookIfContractMatches];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [weakSelf installHookIfContractMatchesAttempt:0];
     });
 }
 
-- (void)installHookIfContractMatches {
-    if (self.hookInstallAttempted) {
+- (void)installHookIfContractMatchesAttempt:(NSUInteger)attempt {
+    if (self.hookInstallAttempted || self.hookInstalled) {
         return;
     }
-    self.hookInstallAttempted = YES;
     Class targetClass = NSClassFromString(MFQRLogicManagerClassName);
     SEL selector = NSSelectorFromString(MFQRPushSelectorName);
     Method method = targetClass == Nil ? NULL :
@@ -726,6 +725,21 @@ static __attribute__((noinline)) void MFQRHookPushLogicController(
         MFQRDirectMethodOwner(targetClass, selector);
     IMP implementation = method == NULL ? NULL :
         method_getImplementation(method);
+    if ((targetClass == Nil || method == NULL) &&
+        attempt < MFQRHookInstallationMaximumAttempts) {
+        NSLog(@"[MeiFlow] quick-reply-navigation-probe event=install-waiting attempt=%lu classAvailable=%d methodAvailable=%d bounded=1 observerOnly=1",
+              (unsigned long)attempt,
+              targetClass != Nil,
+              method != NULL);
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+            (int64_t)(MFQRHookInstallationRetryDelay * NSEC_PER_SEC)),
+            dispatch_get_main_queue(), ^{
+            [weakSelf installHookIfContractMatchesAttempt:attempt + 1];
+        });
+        return;
+    }
+    self.hookInstallAttempted = YES;
     NSString *implementationImage =
         MFQRImplementationImage(implementation);
     uintptr_t implementationOffset =

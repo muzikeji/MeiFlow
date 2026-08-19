@@ -193,8 +193,16 @@ assert_sequence "$MF_PROBE_SOURCE" \
     'MFQRWeChatBuild]) {' \
     'event=install-rejected reason=host-version-mismatch' \
     'return;' \
-    '[weakSelf installHookIfContractMatches];' \
+    '[weakSelf installHookIfContractMatchesAttempt:0];' \
     "a host mismatch must return before hook installation is scheduled"
+contains "$MF_PROBE_SOURCE" \
+    'MFQRHookInstallationMaximumAttempts = 12' \
+    "cold-start hook readiness must use a bounded retry budget"
+contains "$MF_PROBE_SOURCE" \
+    'MFQRHookInstallationRetryDelay = 0.2' \
+    "cold-start hook readiness must use the audited short retry interval"
+excludes "$MF_PROBE_SOURCE" 'MFQRHookInstallationDelay = 5.0' \
+    "the obsolete fixed five-second hook delay must not return"
 
 # The sole private target is pinned by class, selector, complete ABI, direct
 # method owner, and implementation image.  Every check precedes MSHook.
