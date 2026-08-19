@@ -321,14 +321,15 @@ native sequence 一致，才返回成功 ACK。任何一步失败都返回负 AC
   内部 `username` 通过字符串边界校验后调用该 selector，真机已完成 261 项读取和 rebind、
   未再出现该崩溃；55 已确认 Dock 和启动绿圈。58 的微信事件驱动 handle-only 增量未读
   与 `2pt` 绿圈已由用户按 A→B 流程确认可用。
-- QQ/抖音 adapter 当前按精确 App build 锁定。80真机已确认QQ当前NT collection
-  selection能取得真实cell头像，通知对象图也能唯一定位Store handle；但native/connector
-  anchor仍为0，所以QQ connector与冷启全量Dock尚未启用。抖音A/B的
-  AWEIMChatModel.sessionId已与settled conversationID exact绑定；81修复了把child ChatList
-  误当navigation stack成员的容器激活门，但仍待真机settled/ACK，冷启全量还需锁定
-  conversation ShortID getter。
+- QQ/抖音 adapter 当前按精确 App build 锁定。82只使用设备实际安装包已锁定的ABI：QQ走
+  `QQRecentController.msgListViewPart -> sessionRawData/sessionIndexMap -> OCRecentContactInfo`，
+  由当前index map唯一重查row并调用真实collection selection；抖音走
+  `AWEIMChatModel.conversation -> TIMXOConversation.identifier/shortID`，由当前chatList唯一
+  重查row并调用真实table selection。两边聊天态都先回到已证明的列表root，最终以页面identity
+  settled ACK。旧QQ RecentContactService/list/jump/push hook与81大规模metadata扫描已删除；
+  82的冷启全量Dock、A/B切换和通知下滑仍待真机。
 - 通知下拉按通知所属 bundle 打开对应 App Lightweight；微信是已验证精确会话基线，
-  QQ/抖音在 78–81 源码候选中增加 Store handle→current generation connector
+  QQ/抖音在 78–82 源码候选中增加 Store handle→current generation connector
   路由。任何平台都不会先执行系统 notification action。锁屏读取采用
   `unresolved/unlocked/locked` 三态；只有明确
   `unlocked` 才允许消费系统 banner transition，ABI 缺失或异常完整回原实现。

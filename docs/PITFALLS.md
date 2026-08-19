@@ -554,7 +554,14 @@
 - **直接证据**：80中抖音A/B的selected `AWEIMChatModel.sessionId` 都与settled `conversationID` exact相等，但所有Dock/通知激活都在 `douyin-row-resolved` 之前 `not-ready`。74的同版本容器日志反复显示：列表态navigation stack只含 `AWEIMMessageTabRootViewController`，`AWEIMChatListViewController` 是该root的child；聊天态stack才是root + `AWEIMMessageBaseViewController`。当前80源码却要求 `[navigation.viewControllers containsObject:listController]` 并调用 `popToViewController:listController`。
 - **坑**：只因为页面在同一navigation的可见容器中，就把child controller当作stack成员。这会让身份、row和selection ABI全部正确时仍在前置门fail-closed，并容易被误判为Dock触控或row解析故障。
 - **规则**：分开验证“navigation stack路由”与“public child containment”。当App真实结构是container root + child list时，聊天页只允许pop到exact root；然后重新确认child list/table属于同一window/scene，再执行row唯一解析与App原selection。不允许pop到child，不允许用设置top controller或伪造stack弥补。
-- **状态**：81源码已用exact root、bounded public containment、same-window/scene、chat态无动画root-reset与settled ACK加入护栏；离线检查通过，抖音已访问会话的真机Dock/通知待验证。QQ是独立的原生列表模型/connector问题，不套用该修复。
+- **状态**：81真机证明child containment方向正确，但列表/聊天/通知三次都固定在更前面的 `object_getClass(root)==expected` 门失败，仍未进入row解析；82保留root/child/window/scene合同并改为最多3层runtime superclass回到exact base。
+
+### 5.42 包内selector存在仍不够，必须把当前数据源、身份与App真实selection闭合
+
+- **直接证据**：81中QQ的旧RecentContactService/list及RecentController push仍没有业务调用，手动点row14却稳定进入真实 `NTMsgListViewDeprecated collectionView:didSelectItemAtIndexPath:`。设备QQ包进一步证明 `QQRecentController.msgListViewPart` 可取得 `NTMsgListViewPartDeprecated.sessionRawData/sessionIndexMap/view`，raw元素为带 `chatType/peerUid/int64 peerUin/peerName/avatarPath` 的 `OCRecentContactInfo`。设备AwemeCore则证明 `AWEIMChatModel.conversation` 返回 `TIMXOConversation`，精确身份getter名为 `identifier/shortID`；81 generic selector列表漏掉 `identifier`，所以20条全部accepted=0。当前对象同时存在KVO/runtime subclass，业务 `-class` 与 `object_getClass` 不总相等。
+- **坑**：看到旧service selector存在就继续保留hook/activation依赖；只用可见cell构建Dock；把primitive `peerUin` 当对象getter；或要求 `object_getClass(x)==baseClass` 才承认当前对象。这些都会分别造成冷启空Dock、手动后单条、身份全拒绝或动态子类误拒绝。
+- **规则**：私有App适配必须闭合四件事：当前页面公开getter取得当前列表容器；当前容器的完整raw和index map；raw元素的版本锁定身份/头像ABI；App自身已观察到的真实selection入口。每次激活必须从当前raw/map唯一重查row，聊天态只允许回到已证明root，再调用原selection并settled ACK。动态子类只能在有界superclass链回到exact base时准入；未知map shape、重复身份/row或本地头像失败不得放宽identity/connector门。
+- **状态**：82已按该规则接线，并删除旧QQ service/list/jump/push常量、hook、pending状态和81两平台大规模metadata扫描；全量离线测试与final包审计通过，真机功能待验收。
 
 ## 6. 构建与发布
 
