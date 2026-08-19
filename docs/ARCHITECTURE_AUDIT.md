@@ -177,7 +177,7 @@ PreferenceLoader 从 `layout/Library/PreferenceLoader/Preferences/MeiFlowPrefs.p
 - SpringBoard/UIKit/BulletinBoard 私有类与 selector
 - 精确支持的微信、QQ、抖音版本 ABI
 
-仓库没有 HTTP、WebSocket、socket、数据库、Redis、MQ、CoreData 或后端服务调用。
+仓库没有独立后端、WebSocket、socket、数据库、Redis、MQ 或 CoreData。83新增的唯一HTTP边界位于QQ/抖音App进程：只下载App会话模型已经提供的HTTPS头像，限制为单host 4连接、单响应1MiB、2xx image MIME，并归一化到Store的32KiB头像上限；身份、通知正文和消息不经网络发送。
 
 ## 7. Current Architecture
 
@@ -391,7 +391,7 @@ SmallWindow 使用 QuickReply 提供的 Dock contract。
 
 ## 1. Performance Summary
 
-没有发现数据库、远程网络或无限缓存问题；也没有静态证据支持 P0。当前最高风险都在
+没有发现数据库、无限缓存或无界网络问题；也没有静态证据支持 P0。当前最高风险仍在
 SpringBoard 主线程边界和完整会话 snapshot。以下 `Likely` 表示代码路径成立，但尚未取得
 真机 wall-time/energy 数据。
 
@@ -481,13 +481,13 @@ SpringBoard 主线程边界和完整会话 snapshot。以下 `Likely` 表示代�
 
 ## 3. Network Risks
 
-没有远程网络。CFMessagePort 请求均有 0.20 秒级超时或 fire-and-forget 边界；QuickReply
-activation 有 4 秒 TTL 与一次 completion。需要关注的是本机 IPC/main-loop latency，不是网络重试。
+CFMessagePort 请求均有 0.20 秒级超时或 fire-and-forget 边界；QuickReply activation 有4秒TTL与一次completion。83的头像下载是唯一远程路径：请求10秒、资源15秒超时，单host最多4连接，响应大于1MiB或非HTTPS/2xx/image MIME即丢弃；失败不重试、不阻断会话发布或激活。真机仍需关注首轮多头像并发的流量和解码成本，但它不形成业务轮询或导航依赖。
 
 ## 4. Cache Risks
 
 - Barrage queue 40、recent IDs 128、TTL 3 秒，均有界。
 - QuickReply records、avatar bytes、wire payload、history entries 均有安全上限。
+- QQ/抖音头像任务数受会话上限约束，单host并发为4；完成后只保留归一化后的头像数据和App提供的URL字符串，失败任务从表中移除。
 - lifecycle store 与 session registry 有容量边界。
 - 没有发现无限增长缓存。
 

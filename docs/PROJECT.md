@@ -3,7 +3,7 @@
 更新日期：2026-08-19
 源码版本：`0.8.8` / runtime build `808` / report schema `68`
 `0.8.8-44` 已由用户确认独立键盘可下沉显示；45–47 的几何、临时 frame 和系统收回问题由 48 的正式 frame/rebase/重获取边界收窄，仍保留键盘专项真机状态。`0.8.8-42` 已被透明键盘、输入阻断及两次 SpringBoard watchdog 否定。`0.8.8-50` 已由用户确认微信通知下拉直接进入对应会话小窗；`0.8.8-51` 的固定/常用/黑名单与原排序由用户确认无问题。52 的未读实参崩溃由 53 改为已校验内部 username；54 的 Dock 空态由 55 的 CFBoolean 装箱修复；56 的 handle-only delta 由 57 锁定微信事件 ABI，58 改为 MMNewSessionMgr 事件驱动并统一蓝/绿 `2pt`，用户按 A→B 流程确认功能无问题。已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`、B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`
-当前开发入口：81真机确认QQ/抖音仍只在手动进入会话后发布单条，抖音通知identity已正确但App激活固定失败于runtime exact-class门，QQ没有当前connector。随后从设备实际QQ/Aweme包锁定抖音 `TIMXOConversation.identifier/shortID` 与QQ `QQRecentController.msgListViewPart -> sessionRawData/sessionIndexMap -> OCRecentContactInfo` 精确ABI。82已接通两平台冷启全量枚举、当前row重解析、聊天态root-reset、App原生selection与settled ACK，并删除旧QQ service/list/jump/push hook及81大规模metadata扫描；82尚未真机，不能写成QQ/抖音已正式支持
+当前开发入口：82真机确认QQ已有66条有效row但客户端归一化同步拒绝，抖音仍依赖进入私信列表才能发布39条、离屏头像会被占位覆盖，冷进程通知缺current-generation映射。83在既有精确App/ABI门内增加QQ值域规范化与拒绝原因、抖音进程级`chatDict`库存、table selection/高层transfer双原生路由、头像保真异步补齐和事件驱动settle；本地已冻结并验包，尚未真机，不能写成QQ/抖音已正式支持
 正式运行基线：iPhone16,1 / iOS 17.1.1（21B91）、arm64e、Theos/RootHide 注入；部署目标为 iOS 17.1，包依赖与 `%ctor` 精确门共同拒绝其他系统版本
 
 > 本文是当前源码的事实基线。结论优先来自可执行入口、调用链、状态机、配置和持久化实现；注释、README 与历史实验只作为辅助。本文中的“已接线”不等于“真机 E2E 已通过”。只有确定性功能完成实机复现、日志/报告/录屏（按需）对时后，才把结果从 `docs/DEVELOPMENT.md` 移入本文。
@@ -41,7 +41,7 @@ SpringBoard
 精确 QQ / 抖音进程
   -> MFObservedPlatformQuickReplyProbe
   -> MFPlatformQuickReplyTransport client
-  -> 当前代列表观察、value rebind 与平台激活/ACK
+  -> 当前代完整库存、value rebind、受限头像补齐与平台激活/ACK
 ```
 
 三条产品链共享注入入口，但不共享传输端口、profile、队列或协议：
@@ -52,7 +52,7 @@ SpringBoard
 | SmallWindow | Launcher、通知下拉、手势、设置 | SpringBoard 私有 Scene/Workspace ABI + exact Scene keyboard state | 实时 App shell；44 同级非 key 键盘 carrier；45 共用 scale-relative 交互几何 |
 | QuickReply | 微信完整 inventory；QQ/抖音当前代原生会话观察/重绑定；通知唯一身份 | 同一受限 Mach 端口的微信协议与 QQ/抖音保留消息段 + Darwin 命令通知 | 三个平台独立 Store/generation/nonce/anchor/connector；Dock 点击或通知精确会话必须 settled ACK |
 
-仓库代码没有 HTTP、URLSession、socket、数据库、CoreData、NSXPC 或独立后端调用；跨进程只使用 CFMessagePort/mach name 与 Darwin notification。权限依赖包内 libSandy profile 和 RootHide 路径，不能把文件存在误判为进程已获权。
+仓库没有独立后端、socket、数据库、CoreData 或 NSXPC 调用；跨进程只使用 CFMessagePort/mach name 与 Darwin notification。83仅在QQ/抖音App进程内为App模型已提供的HTTPS头像URL建立受限`NSURLSession`：单host最多4连接、单响应最多1MiB、只接受2xx image MIME，结果缩放到32KiB Store上限内；它不承载会话身份、通知正文或消息发送。权限依赖包内 libSandy profile 和 RootHide 路径，不能把文件存在误判为进程已获权。
 
 ## 2. Barrage：通知到前台弹道
 
@@ -225,7 +225,7 @@ PreferenceLoader 入口为 `layout/Library/PreferenceLoader/Preferences/MeiFlowP
 - 72 的三态系统 Scene 后台提交/即时二次启动，以及 73 的 CPU、报告 generation、timeline 样本数下降，仍需用当前设备量化，不能只由离线测试外推；
 - Lightweight、Mini、侧边小窗（源码 `EdgeHidden`）在锁屏、双角色交换和 Workspace handoff 下的同包联合回归；
 - Barrage 在前台瞬时切换和突发通知下是否漏取事件；
-- QQ、抖音头像 Dock 与通知精确会话的隔离主链已由79/80证明能发布snapshot、读取真实头像和唯一绑定通知handle；81又取得实际失败链与设备App包ABI。`0.8.8-82` 已在源码中接通QQ current NT raw/index map及抖音TIMXOConversation完整identity，两者都只调用App已观察到的原生selection并settled判真。82仍待同包真机冷启全量、A/B切换和通知下滑，不能写成产品已支持。
+- QQ、抖音头像 Dock 与通知精确会话的隔离主链已由79/80证明能发布snapshot、读取真实头像和唯一绑定通知handle；81取得实际App包ABI，82定位QQ同步归一化、抖音页面依赖/占位覆盖和冷进程缺映射。`0.8.8-83` 当前源码已使用QQ current NT raw/index map；抖音则从进程级chat manager读取完整TIMXOConversation库存，并在已验证table selection之外增加App原生高层conversation route。两平台完成判定统一为页面出现事件+2秒deadline。83仍待同包真机冷启全量、A/B切换和存活/冷进程通知下滑，不能写成产品已支持。
 
 B-003 已在 `0.8.8-36` 的 `18:23:40–18:24:10` 完成隔离取证：普通 Home→Aweme application transition 中 retained `SBMainSwitcherWindow` 虽成为 key，semantic authority 明确 `active=0`；旧 key-only 门仍把已 reveal 的 shell/fan 同时隐藏。它不是已证实的跨 Scene compositor 失败。`0.8.8-37` 已按“统一 above-Dock 层级带 + semantic+key 双证据门”完成源码改动但尚未真机验收。B-007 的 same-Scene owner-resume 与 62 Lightweight 无黑帧恢复已经通过；Mini/侧边双角色覆盖仍在 63 待验收。B-005/B-006 与 36 的 Dock 产品合同均已通过。B-004 的蓝/橙调试触控可视化已在 63 源码移除，命中几何保持；该视觉清理与 Mini 新拖动仍不得在真机前写成已验证。
 

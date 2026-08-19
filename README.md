@@ -321,15 +321,18 @@ native sequence 一致，才返回成功 ACK。任何一步失败都返回负 AC
   内部 `username` 通过字符串边界校验后调用该 selector，真机已完成 261 项读取和 rebind、
   未再出现该崩溃；55 已确认 Dock 和启动绿圈。58 的微信事件驱动 handle-only 增量未读
   与 `2pt` 绿圈已由用户按 A→B 流程确认可用。
-- QQ/抖音 adapter 当前按精确 App build 锁定。82只使用设备实际安装包已锁定的ABI：QQ走
+- QQ/抖音 adapter 当前按精确 App build 锁定。83继续使用设备实际安装包已锁定的ABI：QQ走
   `QQRecentController.msgListViewPart -> sessionRawData/sessionIndexMap -> OCRecentContactInfo`，
-  由当前index map唯一重查row并调用真实collection selection；抖音走
-  `AWEIMChatModel.conversation -> TIMXOConversation.identifier/shortID`，由当前chatList唯一
-  重查row并调用真实table selection。两边聊天态都先回到已证明的列表root，最终以页面identity
-  settled ACK。旧QQ RecentContactService/list/jump/push hook与81大规模metadata扫描已删除；
-  82的冷启全量Dock、A/B切换和通知下滑仍待真机。
+  由当前index map唯一重查row并调用真实collection selection；抖音启动时只读
+  `IESIMCoreServiceFactory.chatDataManager.chatDict` 中的
+  `TIMXOConversation.identifier/shortID/type/name/icon` 建立进程级库存。当前ChatList存在时优先走
+  真实table selection；列表不在屏幕上时走App自己的
+  `AWEIMTransferUtility` 高层conversation route。路由完成由目标页面`viewDidAppear`事件即时ACK，
+  2秒只作deadline，不再用固定0.75秒一次性判定。旧QQ
+  RecentContactService/list/jump/push hook与81大规模metadata扫描已删除；83不调用App
+  `loadSessions`，冷启全量Dock、A/B切换和通知下滑仍待真机。
 - 通知下拉按通知所属 bundle 打开对应 App Lightweight；微信是已验证精确会话基线，
-  QQ/抖音在 78–82 源码候选中增加 Store handle→current generation connector
+  QQ/抖音在 78–83 源码候选中增加 Store handle→current generation connector
   路由。任何平台都不会先执行系统 notification action。锁屏读取采用
   `unresolved/unlocked/locked` 三态；只有明确
   `unlocked` 才允许消费系统 banner transition，ABI 缺失或异常完整回原实现。

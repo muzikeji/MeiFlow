@@ -563,6 +563,13 @@
 - **规则**：私有App适配必须闭合四件事：当前页面公开getter取得当前列表容器；当前容器的完整raw和index map；raw元素的版本锁定身份/头像ABI；App自身已观察到的真实selection入口。每次激活必须从当前raw/map唯一重查row，聊天态只允许回到已证明root，再调用原selection并settled ACK。动态子类只能在有界superclass链回到exact base时准入；未知map shape、重复身份/row或本地头像失败不得放宽identity/connector门。
 - **状态**：82已按该规则接线，并删除旧QQ service/list/jump/push常量、hook、pending状态和81两平台大规模metadata扫描；全量离线测试与final包审计通过，真机功能待验收。
 
+### 5.43 UI列表成功不等于进程库存成功，固定settle时间也不等于原生路由失败
+
+- **直接证据**：82中QQ在当前列表得到`raw=76/accepted=66/uniqueRows=66`后没有任何server publish或completion，失败边界位于client同步`MFPlatformNormalizeRecords`；此前没有字段级reason，继续改QQ列表/connector不会触及断点。抖音首次私信列表`reported=20/accepted=0`，手动进入A返回后才变为`reported=40/accepted=39`并发布；冷进程通知只有hello，没有current-generation inventory/handle，最终落主页。39条model的同步头像数为0，离屏项使用占位；A的真头像又会在programmatic进入聊天页时被无条件占位upsert覆盖。抖音Dock前两次点击未成功，但相同row/selection路径后续成功，区别只是固定`0.75s`检查早于页面出现。
+- **坑**：把“列表已枚举”当成“transport已发布”；为了冷启动Dock要求用户先进入私信页；把高层App路由替换成模拟通知点击；允许占位图作为普通新值覆盖真头像；或用一个经验固定延迟决定原生navigation成功/失败。这些做法分别会掩盖值域拒绝、制造页面依赖、混淆系统action所有权、产生头像闪回和虚假负ACK。
+- **规则**：每个平台必须区分进程级库存、页面级可见列表和原生路由。QQ在adapter与transport之间共享字符串/头像/布尔合同，并对同步拒绝只记录无值reason。抖音库存从App自然维护的global chat manager只读获取，不主动调用`loadSessions`；ChatList存在时优先使用已验证selection，不存在时使用App已锁定的conversation transfer。头像状态必须显式区分placeholder/real，只有真头像可以覆盖占位。完成判定由目标页面identity事件推进，超时只作为有界最终终态。
+- **状态**：83源码已按上述架构实现并通过全量离线测试、arm64e final构建和验包；QQ字段规范化是否闭合66条、抖音global chatDict是否在自然冷启动时完整、双路由及冷进程通知仍待同包真机。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物
