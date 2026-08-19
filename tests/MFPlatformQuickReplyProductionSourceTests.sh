@@ -106,6 +106,26 @@ require "$MF_ADAPTER" 'event=douyin-selection-identity-validated' \
     'Douyin selected model must be related to the settled page identity'
 require "$MF_ADAPTER" 'session.nativeListIdentity = nativeListIdentityValidated ?' \
     'an unvalidated Douyin sessionId must never drive activation'
+require "$MF_ADAPTER" 'MFObservedDouyinRootController' \
+    'Douyin root container identity is missing'
+require "$MF_ADAPTER" 'popToRootViewControllerAnimated:NO' \
+    'Douyin chat-to-list activation must reset to the proven root container'
+require "$MF_ADAPTER" 'event=douyin-root-reset' \
+    'Douyin root reset lacks an explicit acceptance contract'
+require "$MF_ADAPTER" 'event=douyin-list-surface-ready' \
+    'Douyin connector must verify the contained list surface after root reset'
+require "$MF_ADAPTER" 'event=douyin-conversation-topology' \
+    'Douyin full inventory ShortID owner diagnostic is missing'
+if grep -Fq '[navigation.viewControllers containsObject:listController]' \
+        "$MF_ADAPTER" ||
+   grep -Fq 'popToViewController:listController' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: invalid Douyin child-as-navigation-controller gate returned' >&2
+    exit 1
+fi
+require "$MF_ADAPTER" 'classChain=%@ inspectedMethods=' \
+    'QQ list diagnostic must traverse the dynamic subclass hierarchy'
+require "$MF_ADAPTER" 'event=qq-list-property' \
+    'QQ list model property metadata is missing'
 require "$MF_ADAPTER" 'matched=%d identityLogged=0' \
     'completion ACK does not log its value-free match result'
 

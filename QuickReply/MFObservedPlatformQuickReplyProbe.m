@@ -57,6 +57,11 @@ static NSString * const MFObservedDouyinChatModelClass =
     @"AWEIMChatModel";
 static uint64_t const MFObservedDouyinSessionIDOffset = 524127672;
 static uint64_t const MFObservedDouyinAvatarImageOffset = 524115272;
+static uint64_t const MFObservedDouyinConversationOffset = 524127640;
+static NSString * const MFObservedDouyinRootController =
+    @"AWEIMMessageTabRootViewController";
+static NSString * const MFObservedDouyinChatController =
+    @"AWEIMMessageBaseViewController";
 static NSString * const MFObservedDouyinMessageController =
     @"AWEIMMessageListViewController";
 static uint64_t const MFObservedDouyinConversationIDOffset = 513169468;
@@ -149,6 +154,7 @@ static void MFObservedDouyinSelectHook(id controller,
 @property (nonatomic, strong, nullable) NSIndexPath *pendingDouyinIndexPath;
 @property (nonatomic, copy, nullable) NSString *pendingDouyinListIdentity;
 @property (nonatomic, assign) BOOL douyinModelDiagnosticEmitted;
+@property (nonatomic, assign) BOOL douyinConversationDiagnosticEmitted;
 
 - (void)observeQQRecentPushController:(UIViewController *)controller
                     destinationController:(UIViewController *)destination
@@ -275,49 +281,90 @@ static void MFObservedEmitQQListMetadata(id object, NSString *role) {
         return;
     }
     Class cls = object_getClass(object);
-    unsigned int count = 0;
-    Method *methods = class_copyMethodList(cls, &count);
     NSUInteger emitted = 0;
-    for (unsigned int index = 0; index < count && emitted < 32;
-         index += 1) {
-        NSString *selectorName = NSStringFromSelector(
-            method_getName(methods[index]));
-        if (!MFObservedQQListMethodIsRelevant(selectorName)) {
-            continue;
+    NSUInteger propertyEmitted = 0;
+    NSUInteger inspectedMethodCount = 0;
+    NSMutableArray<NSString *> *classChain = [NSMutableArray array];
+    Class current = cls;
+    for (NSUInteger depth = 0; current != Nil && depth < 6;
+         depth += 1, current = class_getSuperclass(current)) {
+        NSString *className = NSStringFromClass(current);
+        [classChain addObject:className];
+        unsigned int count = 0;
+        Method *methods = class_copyMethodList(current, &count);
+        inspectedMethodCount += count;
+        for (unsigned int index = 0; index < count && emitted < 64;
+             index += 1) {
+            NSString *selectorName = NSStringFromSelector(
+                method_getName(methods[index]));
+            if (!MFObservedQQListMethodIsRelevant(selectorName)) {
+                continue;
+            }
+            const char *types = method_getTypeEncoding(methods[index]);
+            IMP implementation = method_getImplementation(methods[index]);
+            const void *normalized = implementation == NULL ? NULL :
+                MFObservedNormalizedIMP(implementation);
+            Dl_info info = {0};
+            BOOL located = normalized != NULL &&
+                dladdr(normalized, &info) != 0 &&
+                info.dli_fname != NULL && info.dli_fbase != NULL &&
+                (uintptr_t)normalized >= (uintptr_t)info.dli_fbase;
+            NSString *image = located ?
+                [[NSString stringWithUTF8String:info.dli_fname]
+                    lastPathComponent] : @"";
+            uint64_t offset = located ?
+                (uint64_t)((uintptr_t)normalized -
+                    (uintptr_t)info.dli_fbase) : 0;
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-method role=%@ class=%@ depth=%lu selector=%@ types=%@ arguments=%u image=%@ offsetKnown=%d offset=%llu metadataOnly=1 privateInvocation=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+                  role,
+                  className,
+                  (unsigned long)depth,
+                  selectorName,
+                  types == NULL ? @"" :
+                    [NSString stringWithUTF8String:types],
+                  method_getNumberOfArguments(methods[index]),
+                  image,
+                  located,
+                  (unsigned long long)offset);
+            emitted += 1;
         }
-        const char *types = method_getTypeEncoding(methods[index]);
-        IMP implementation = method_getImplementation(methods[index]);
-        const void *normalized = implementation == NULL ? NULL :
-            MFObservedNormalizedIMP(implementation);
-        Dl_info info = {0};
-        BOOL located = normalized != NULL && dladdr(normalized, &info) != 0 &&
-            info.dli_fname != NULL && info.dli_fbase != NULL &&
-            (uintptr_t)normalized >= (uintptr_t)info.dli_fbase;
-        NSString *image = located ?
-            [[NSString stringWithUTF8String:info.dli_fname]
-                lastPathComponent] : @"";
-        uint64_t offset = located ?
-            (uint64_t)((uintptr_t)normalized -
-                (uintptr_t)info.dli_fbase) : 0;
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-method role=%@ class=%@ selector=%@ types=%@ arguments=%u image=%@ offsetKnown=%d offset=%llu metadataOnly=1 privateInvocation=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
-              role,
-              NSStringFromClass(cls),
-              selectorName,
-              types == NULL ? @"" :
-                [NSString stringWithUTF8String:types],
-              method_getNumberOfArguments(methods[index]),
-              image,
-              located,
-              (unsigned long long)offset);
-        emitted += 1;
+        free(methods);
+
+        unsigned int propertyCount = 0;
+        objc_property_t *properties = class_copyPropertyList(
+            current, &propertyCount);
+        for (unsigned int index = 0;
+             index < propertyCount && propertyEmitted < 32; index += 1) {
+            const char *name = property_getName(properties[index]);
+            NSString *propertyName = name == NULL ? @"" :
+                [NSString stringWithUTF8String:name];
+            if (!MFObservedQQListMethodIsRelevant(propertyName)) {
+                continue;
+            }
+            const char *attributes = property_getAttributes(properties[index]);
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-property role=%@ class=%@ depth=%lu property=%@ attributes=%@ metadataOnly=1 valueRead=0 identityLogged=0 contentCaptured=0",
+                  role,
+                  className,
+                  (unsigned long)depth,
+                  propertyName,
+                  attributes == NULL ? @"" :
+                    [NSString stringWithUTF8String:attributes]);
+            propertyEmitted += 1;
+        }
+        free(properties);
+        if (current == UICollectionView.class || current == UIView.class) {
+            break;
+        }
     }
-    free(methods);
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-method-summary role=%@ class=%@ total=%u emitted=%lu truncated=%d metadataOnly=1 identityLogged=0 contentCaptured=0",
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-method-summary role=%@ class=%@ classChain=%@ inspectedMethods=%lu emitted=%lu propertyEmitted=%lu methodTruncated=%d propertyTruncated=%d metadataOnly=1 identityLogged=0 contentCaptured=0",
           role,
           NSStringFromClass(cls),
-          count,
+          classChain,
+          (unsigned long)inspectedMethodCount,
           (unsigned long)emitted,
-          emitted == 32);
+          (unsigned long)propertyEmitted,
+          emitted == 64,
+          propertyEmitted == 32);
 }
 
 static void MFObservedEmitDouyinModelMetadata(id object, NSString *role) {
@@ -829,6 +876,37 @@ static NSArray<UIViewController *> *MFObservedContainedControllers(void) {
     return result;
 }
 
+static BOOL MFObservedControllerContainsDescendant(
+    UIViewController *root,
+    UIViewController *target
+) {
+    if (root == nil || target == nil) {
+        return NO;
+    }
+    NSMutableArray<UIViewController *> *queue =
+        [NSMutableArray arrayWithObject:root];
+    NSHashTable<UIViewController *> *visited = [NSHashTable
+        hashTableWithOptions:NSHashTableObjectPointerPersonality];
+    for (NSUInteger index = 0; index < queue.count && index < 64;
+         index += 1) {
+        UIViewController *controller = queue[index];
+        if ([visited containsObject:controller]) {
+            continue;
+        }
+        [visited addObject:controller];
+        if (controller == target) {
+            return YES;
+        }
+        for (UIViewController *child in controller.childViewControllers) {
+            if (queue.count >= 64) {
+                break;
+            }
+            [queue addObject:child];
+        }
+    }
+    return NO;
+}
+
 @implementation MFObservedPlatformQuickReplyProbe
 
 + (instancetype)sharedProbe {
@@ -1242,6 +1320,20 @@ static NSArray<UIViewController *> *MFObservedContainedControllers(void) {
                 MFObservedDouyinSessionIDFromModel(model);
             Class modelClass = NSClassFromString(
                 MFObservedDouyinChatModelClass);
+            id conversation = MFObservedInvokeObjectGetter(
+                model, modelClass, @"conversation", @"AwemeCore",
+                MFObservedDouyinConversationOffset);
+            if (!self.douyinConversationDiagnosticEmitted &&
+                conversation != nil) {
+                self.douyinConversationDiagnosticEmitted = YES;
+                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-conversation-topology conversationClass=%@ modelExact=%d sessionIDPresent=%d metadataOnly=1 identityLogged=0 contentCaptured=0",
+                      NSStringFromClass([conversation class]),
+                      modelClass != Nil &&
+                        object_getClass(model) == modelClass,
+                      self.pendingDouyinListIdentity.length > 0);
+                MFObservedEmitDouyinModelMetadata(
+                    conversation, @"conversation-object");
+            }
             id avatarImage = MFObservedInvokeObjectGetter(
                 model, modelClass, @"avatarImage", @"AwemeCore",
                 MFObservedDouyinAvatarImageOffset);
@@ -1739,24 +1831,81 @@ static NSArray<UIViewController *> *MFObservedContainedControllers(void) {
             return;
         }
     } else {
-        UIViewController *listController = session.listController ?:
+        UIViewController *latestListController =
             self.latestDouyinListController;
+        UIViewController *storedListController = session.listController;
         UINavigationController *navigation =
-            listController.navigationController;
-        if (listController == nil || navigation == nil ||
-            ![navigation.viewControllers containsObject:listController] ||
-            MFObservedOriginalDouyinSelect == NULL ||
-            !MFObservedDouyinSelectAdmission) {
+            latestListController.navigationController ?:
+            storedListController.navigationController;
+        NSArray<UIViewController *> *stack = navigation.viewControllers;
+        UIViewController *root = stack.firstObject;
+        Class rootClass = NSClassFromString(
+            MFObservedDouyinRootController);
+        Class chatClass = NSClassFromString(
+            MFObservedDouyinChatController);
+        BOOL rootExact = navigation != nil && rootClass != Nil &&
+            object_getClass(root) == rootClass;
+        UIViewController *listController = nil;
+        if (rootExact && MFObservedControllerContainsDescendant(
+                root, latestListController)) {
+            listController = latestListController;
+        } else if (rootExact && MFObservedControllerContainsDescendant(
+                root, storedListController)) {
+            listController = storedListController;
+        }
+        BOOL stackAtRoot = rootExact && stack.count == 1 &&
+            navigation.topViewController == root;
+        BOOL stackAtChat = rootExact && stack.count == 2 &&
+            chatClass != Nil &&
+            [navigation.topViewController isKindOfClass:chatClass];
+        BOOL connectorReady = MFObservedOriginalDouyinSelect != NULL &&
+            MFObservedDouyinSelectAdmission;
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-activation-preflight navigationPresent=%d rootExact=%d stackCount=%lu stackAtRoot=%d stackAtChat=%d listContained=%d connectorReady=%d identityLogged=0",
+              navigation != nil,
+              rootExact,
+              (unsigned long)stack.count,
+              stackAtRoot,
+              stackAtChat,
+              listController != nil,
+              connectorReady);
+        if (navigation == nil || !rootExact || listController == nil ||
+            (!stackAtRoot && !stackAtChat) || !connectorReady) {
             ack(NO, @"not-ready");
             return;
         }
-        [UIView performWithoutAnimation:^{
-            [navigation popToViewController:listController animated:NO];
-        }];
+        if (stackAtChat) {
+            UIViewController *previousTop = navigation.topViewController;
+            __block NSArray<UIViewController *> *popped = nil;
+            [UIView performWithoutAnimation:^{
+                popped = [navigation popToRootViewControllerAnimated:NO];
+                [navigation.view layoutIfNeeded];
+            }];
+            stack = navigation.viewControllers;
+            BOOL resetAccepted = stack.count == 1 &&
+                stack.firstObject == root &&
+                navigation.topViewController == root &&
+                [popped containsObject:previousTop] &&
+                MFObservedControllerContainsDescendant(root, listController);
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-root-reset attempted=1 poppedCount=%lu accepted=%d identityLogged=0",
+                  (unsigned long)popped.count,
+                  resetAccepted);
+            if (!resetAccepted) {
+                ack(NO, @"native-failed");
+                return;
+            }
+        }
         UITableView *tableView = MFObservedTableViewInView(
             listController.viewIfLoaded);
+        UIWindow *listWindow = listController.viewIfLoaded.window;
+        BOOL listSurfaceReady = listWindow != nil && tableView != nil &&
+            tableView.window == listWindow &&
+            listWindow.windowScene != nil;
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-list-surface-ready ready=%d tablePresent=%d sameWindow=%d identityLogged=0",
+              listSurfaceReady,
+              tableView != nil,
+              tableView != nil && tableView.window == listWindow);
         NSIndexPath *indexPath = nil;
-        if (tableView == nil || ![self douyinResolveCurrentIndexForSession:
+        if (!listSurfaceReady || ![self douyinResolveCurrentIndexForSession:
                 session tableView:tableView indexPath:&indexPath]) {
             ack(NO, @"not-ready");
             return;
