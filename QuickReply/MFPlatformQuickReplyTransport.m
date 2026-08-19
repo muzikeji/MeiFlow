@@ -240,11 +240,18 @@ static BOOL MFPlatformDictionaryHasExactlyKeys(NSDictionary *dictionary,
 }
 
 static NSArray<NSDictionary<NSString *, id> *> *MFPlatformNormalizeRecords(
-    id candidate
+    id candidate,
+    NSString **reasonOut
 ) {
+    if (reasonOut != NULL) {
+        *reasonOut = @"unknown";
+    }
     if (![candidate isKindOfClass:NSArray.class] ||
         [(NSArray *)candidate count] == 0 ||
         [(NSArray *)candidate count] > MFQuickReplySessionCountSafetyLimit) {
+        if (reasonOut != NULL) {
+            *reasonOut = @"record-count";
+        }
         return nil;
     }
     NSMutableArray *records = [NSMutableArray array];
@@ -260,6 +267,9 @@ static NSArray<NSDictionary<NSString *, id> *> *MFPlatformNormalizeRecords(
                 @"avatarData", @"activationCount", @"selected",
                 @"hasUnread"
             ])) {
+            if (reasonOut != NULL) {
+                *reasonOut = @"record-shape";
+            }
             return nil;
         }
         NSString *recordID = record[@"clientRecordID"];
@@ -267,25 +277,43 @@ static NSArray<NSDictionary<NSString *, id> *> *MFPlatformNormalizeRecords(
         NSString *nickname = record[@"nickname"];
         NSData *avatarData = record[@"avatarData"];
         uint64_t activationCount = 0;
-        if (!MFPlatformIsUUID(recordID) ||
-            !MFPlatformBoundedString(identity, NO, 256, 512) ||
-            !MFPlatformBoundedString(nickname, YES, 256, 1024) ||
-            ![avatarData isKindOfClass:NSData.class] ||
-            avatarData.length == 0 ||
-            avatarData.length > MFQuickReplyAvatarByteLimit ||
-            avatarData.length > MFQuickReplyAggregateAvatarByteLimit -
-                totalAvatarBytes ||
-            !MFPlatformReadInteger(record[@"activationCount"],
-                                   &activationCount) ||
-            !MFPlatformIsBoolean(record[@"selected"]) ||
-            !MFPlatformIsBoolean(record[@"hasUnread"]) ||
-            [recordIDs containsObject:recordID] ||
-            [identities containsObject:identity]) {
+        NSString *normalizationReason = nil;
+        if (!MFPlatformIsUUID(recordID)) {
+            normalizationReason = @"record-id";
+        } else if (!MFPlatformBoundedString(identity, NO, 256, 512)) {
+            normalizationReason = @"identity";
+        } else if (!MFPlatformBoundedString(nickname, YES, 256, 1024)) {
+            normalizationReason = @"nickname";
+        } else if (![avatarData isKindOfClass:NSData.class] ||
+                   avatarData.length == 0 ||
+                   avatarData.length > MFQuickReplyAvatarByteLimit) {
+            normalizationReason = @"avatar";
+        } else if (avatarData.length >
+                   MFQuickReplyAggregateAvatarByteLimit - totalAvatarBytes) {
+            normalizationReason = @"avatar-aggregate";
+        } else if (!MFPlatformReadInteger(record[@"activationCount"],
+                                          &activationCount)) {
+            normalizationReason = @"activation-count";
+        } else if (!MFPlatformIsBoolean(record[@"selected"]) ||
+                   !MFPlatformIsBoolean(record[@"hasUnread"])) {
+            normalizationReason = @"boolean";
+        } else if ([recordIDs containsObject:recordID]) {
+            normalizationReason = @"duplicate-record-id";
+        } else if ([identities containsObject:identity]) {
+            normalizationReason = @"duplicate-identity";
+        }
+        if (normalizationReason != nil) {
+            if (reasonOut != NULL) {
+                *reasonOut = normalizationReason;
+            }
             return nil;
         }
         totalAvatarBytes += avatarData.length;
         selectedCount += [record[@"selected"] boolValue] ? 1 : 0;
         if (selectedCount > 1) {
+            if (reasonOut != NULL) {
+                *reasonOut = @"multiple-selected";
+            }
             return nil;
         }
         [recordIDs addObject:recordID];
@@ -299,6 +327,9 @@ static NSArray<NSDictionary<NSString *, id> *> *MFPlatformNormalizeRecords(
             @"selected": @([record[@"selected"] boolValue]),
             @"hasUnread": @([record[@"hasUnread"] boolValue])
         }];
+    }
+    if (reasonOut != NULL) {
+        *reasonOut = @"accepted";
     }
     return [records copy];
 }
@@ -824,7 +855,7 @@ static void MFPlatformCommandDarwinCallback(
 
     if (messageID == MFPlatformQuickReplyPublishMessageID) {
         NSArray<NSDictionary<NSString *, id> *> *records =
-            MFPlatformNormalizeRecords(request[@"records"]);
+            MFPlatformNormalizeRecords(request[@"records"], NULL);
         if (records == nil) {
             return MFPlatformRetainedReply(
                 MFPlatformResponse(@"rejected", state, @{}),
@@ -975,9 +1006,18 @@ static void MFPlatformCommandDarwinCallback(
         (NSArray<NSDictionary<NSString *, id> *> *)records
                     completion:
         (MFPlatformQuickReplyPublishCompletion)completion {
-    NSArray *normalized = MFPlatformNormalizeRecords(records);
+    NSString *normalizationReason = nil;
+    NSArray *normalized = MFPlatformNormalizeRecords(
+        records, &normalizationReason);
     if (normalized == nil || completion == nil ||
         !MFPlatformClientStarted || MFPlatformClientQueue == nil) {
+        if (normalized == nil) {
+            NSLog(@"[MeiFlow] platform-quick-reply event=client-publish-normalize-rejected platform=%@ candidateCount=%lu reason=%@ valuesLogged=0",
+                  MFPlatformClientIdentifier ?: @"",
+                  (unsigned long)([records isKindOfClass:NSArray.class] ?
+                      records.count : 0),
+                  normalizationReason ?: @"unknown");
+        }
         return NO;
     }
     MFPlatformQuickReplyPublishCompletion completionCopy = [completion copy];

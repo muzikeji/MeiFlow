@@ -67,6 +67,10 @@ require "$MF_TRANSPORT" 'MFPlatformClientPrepareHandshakeAttempt(attempt + 1)' \
     'hello must retry after a startup profile race'
 require "$MF_TRANSPORT" 'MFPlatformClientPublishRecordsAttempt(records, completion,' \
     'publish must retry rather than permanently drop the first inventory'
+require "$MF_TRANSPORT" 'client-publish-normalize-rejected' \
+    'client record normalization failures are not diagnosable'
+require "$MF_TRANSPORT" 'normalizationReason' \
+    'client normalization does not return a value-free reason'
 
 require "$MF_ADAPTER" 'MFObservedDouyinSelectOffset = 524069020' \
     'Douyin connector is not pinned to the observed ABI'
@@ -88,6 +92,8 @@ require "$MF_ADAPTER" 'MFObservedQQCurrentPeerUINOffset = 103705312' \
     'QQ current integer peerUin getter is not pinned'
 require "$MF_ADAPTER" 'event=qq-inventory-bound' \
     'QQ full current-list inventory contract is missing'
+require "$MF_ADAPTER" 'MFObservedNormalizedNickname' \
+    'platform nicknames are not normalized to the transport contract'
 require "$MF_ADAPTER" 'event=qq-list-context' \
     'QQ current part/container shape is not logged value-free'
 require "$MF_ADAPTER" 'event=qq-row-resolved' \
@@ -114,6 +120,18 @@ require "$MF_ADAPTER" 'MFObservedDouyinConversationIdentifierOffset = 613281684'
     'Douyin conversation identifier getter is not pinned to the installed binary'
 require "$MF_ADAPTER" 'MFObservedDouyinConversationShortIDOffset = 613281840' \
     'Douyin conversation ShortID getter is not pinned to the installed binary'
+require "$MF_ADAPTER" 'MFObservedDouyinCoreFactorySharedOffset = 317802452' \
+    'Douyin process bootstrap factory is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinGlobalChatManagerOffset = 518151516' \
+    'Douyin global chat manager getter is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinGlobalChatDictionaryOffset = 518066020' \
+    'Douyin global chat dictionary getter is not pinned'
+require "$MF_ADAPTER" 'event=douyin-global-bootstrap' \
+    'Douyin inventory still depends only on the private-message page'
+require "$MF_ADAPTER" 'MFObservedDouyinHighLevelTransferOffset = 522714060' \
+    'Douyin high-level conversation route is not pinned'
+require "$MF_ADAPTER" 'route=high-level-transfer' \
+    'Douyin has no route when ChatList is absent'
 require "$MF_ADAPTER" 'exactSessionIdentifier' \
     'Douyin full inventory does not bind sessionId to conversation identifier'
 require "$MF_ADAPTER" 'event=douyin-row-resolved' \
@@ -132,6 +150,24 @@ require "$MF_ADAPTER" 'event=douyin-list-surface-ready' \
     'Douyin connector must verify the contained list surface after root reset'
 require "$MF_ADAPTER" 'MFObservedClassMatchesExpectedBase' \
     'Douyin dynamic subclasses are not bounded to the installed base class'
+require "$MF_ADAPTER" 'avatarIsPlaceholder' \
+    'platform sessions cannot preserve a previously valid avatar'
+require "$MF_ADAPTER" 'if (realAvatar || session.avatarData == nil)' \
+    'a placeholder can overwrite a previously valid avatar'
+require "$MF_ADAPTER" 'MFObservedQQCurrentAvatarURLOffset = 103705528' \
+    'QQ remote avatar source is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinAvatarURLModelOffset = 524127744' \
+    'Douyin avatar URL model is not pinned'
+require "$MF_ADAPTER" 'MFObservedAWEURLModelURLListOffset = 310246684' \
+    'Douyin avatar URL list getter is not pinned'
+require "$MF_ADAPTER" 'HTTPMaximumConnectionsPerHost = 4' \
+    'platform avatar downloads are not concurrency bounded'
+require "$MF_ADAPTER" 'event=avatar-updated' \
+    'asynchronous avatar completion does not trigger an audited update'
+require "$MF_ADAPTER" 'event=activation-pending' \
+    'activation still lacks an event-driven pending state'
+require "$MF_ADAPTER" 'event=activation-deadline' \
+    'event-driven activation lacks a bounded terminal deadline'
 if grep -Fq '[navigation.viewControllers containsObject:listController]' \
         "$MF_ADAPTER" ||
    grep -Fq 'popToViewController:listController' "$MF_ADAPTER" ||
@@ -144,6 +180,14 @@ ACTIVATION_SOURCE=$(sed -n '/- (void)activateOpaqueHandle:/,/^@end$/p' \
 if printf '%s\n' "$ACTIVATION_SOURCE" | \
         grep -Fq 'jumpToSpecifyRecentContactWithContact:'; then
     echo 'MFPlatform QuickReply production source test failed: obsolete QQ RecentContactService connector remains active' >&2
+    exit 1
+fi
+if grep -Fq '(int64_t)(0.75 * NSEC_PER_SEC)' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: fixed one-shot settle timer returned' >&2
+    exit 1
+fi
+if grep -Fq '@"loadSessions"' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: adapter must not force App session loading' >&2
     exit 1
 fi
 for obsolete in \
