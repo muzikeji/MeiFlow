@@ -68,38 +68,54 @@ require "$MF_TRANSPORT" 'MFPlatformClientPrepareHandshakeAttempt(attempt + 1)' \
 require "$MF_TRANSPORT" 'MFPlatformClientPublishRecordsAttempt(records, completion,' \
     'publish must retry rather than permanently drop the first inventory'
 
-require "$MF_ADAPTER" 'MFObservedQQJumpOffset = 146393052' \
-    'QQ connector is not pinned to the observed ABI'
 require "$MF_ADAPTER" 'MFObservedDouyinSelectOffset = 524069020' \
     'Douyin connector is not pinned to the observed ABI'
 require "$MF_ADAPTER" 'MFObservedQQContextOffset = 134031840' \
     'QQ completion getter is not pinned'
-require "$MF_ADAPTER" 'MFObservedQQRecentPushOffset = 226670668' \
-    'QQ actual list navigation candidate is not pinned'
-require "$MF_ADAPTER" 'event=qq-native-route-observed' \
-    'QQ actual route lacks value-free observation'
-require "$MF_ADAPTER" 'destinationRetainedByProbe=0 navigationMutatedByProbe=0' \
-    'QQ route diagnostics must not retain or invoke the destination'
 require "$MF_ADAPTER" 'collectionView:didSelectItemAtIndexPath:' \
     'QQ actual collection selection observer is missing'
+require "$MF_ADAPTER" 'MFObservedQQListPartOffset = 2114740' \
+    'QQ current msgListViewPart getter is not pinned to the installed binary'
+require "$MF_ADAPTER" 'MFObservedQQSessionRawDataOffset = 149965068' \
+    'QQ current sessionRawData getter is not pinned'
+require "$MF_ADAPTER" 'MFObservedQQSessionIndexMapOffset = 149965516' \
+    'QQ current sessionIndexMap getter is not pinned'
+require "$MF_ADAPTER" 'MFObservedQQCurrentContactClass' \
+    'QQ OCRecentContactInfo exact owner is missing'
+require "$MF_ADAPTER" 'MFObservedQQCurrentPeerUIDOffset = 103705292' \
+    'QQ current peerUid getter is not pinned'
+require "$MF_ADAPTER" 'MFObservedQQCurrentPeerUINOffset = 103705312' \
+    'QQ current integer peerUin getter is not pinned'
+require "$MF_ADAPTER" 'event=qq-inventory-bound' \
+    'QQ full current-list inventory contract is missing'
+require "$MF_ADAPTER" 'event=qq-list-context' \
+    'QQ current part/container shape is not logged value-free'
+require "$MF_ADAPTER" 'event=qq-row-resolved' \
+    'QQ activation does not uniquely re-resolve the current row'
+require "$MF_ADAPTER" 'event=qq-activation-preflight' \
+    'QQ current collection connector lacks a preflight contract'
+require "$MF_ADAPTER" 'event=qq-root-reset' \
+    'QQ chat-to-chat activation lacks the proven list-root reset'
+require "$MF_ADAPTER" 'MFObservedOriginalQQCollectionSelect(delegate' \
+    'QQ activation does not invoke the App-observed collection selection route'
 require "$MF_ADAPTER" 'event=qq-list-selection-observed' \
     'QQ selected cell avatar observation is missing'
 require "$MF_ADAPTER" 'observerOnly=1 navigationMutated=0 identityLogged=0 avatarBytesLogged=0' \
     'QQ selection observer must remain value-free and non-navigating'
 require "$MF_ADAPTER" 'MFObservedDouyinConversationIDOffset = 513169468' \
     'Douyin completion getter is not pinned'
-require "$MF_ADAPTER" 'MFObservedDouyinViewModelOffset = 524087800' \
-    'Douyin list view-model getter is not pinned'
-require "$MF_ADAPTER" 'MFObservedDouyinCellViewModelsOffset = 523856752' \
-    'Douyin cell view-model getter is not pinned'
-require "$MF_ADAPTER" 'event=douyin-model-topology' \
-    'Douyin rejected-list topology diagnostic is missing'
-require "$MF_ADAPTER" 'metadataOnly=1 identityLogged=0 nicknameLogged=0 contentCaptured=0' \
-    'Douyin model diagnostics must remain value-free'
 require "$MF_ADAPTER" 'MFObservedDouyinSessionIDOffset = 524127672' \
     'Douyin sessionId getter is not pinned to 79 evidence'
 require "$MF_ADAPTER" 'MFObservedDouyinAvatarImageOffset = 524115272' \
     'Douyin model avatar getter is not pinned to 79 evidence'
+require "$MF_ADAPTER" 'MFObservedDouyinConversationClass' \
+    'Douyin TIMXOConversation exact owner is missing'
+require "$MF_ADAPTER" 'MFObservedDouyinConversationIdentifierOffset = 613281684' \
+    'Douyin conversation identifier getter is not pinned to the installed binary'
+require "$MF_ADAPTER" 'MFObservedDouyinConversationShortIDOffset = 613281840' \
+    'Douyin conversation ShortID getter is not pinned to the installed binary'
+require "$MF_ADAPTER" 'exactSessionIdentifier' \
+    'Douyin full inventory does not bind sessionId to conversation identifier'
 require "$MF_ADAPTER" 'event=douyin-row-resolved' \
     'Douyin activation must report current-row identity resolution'
 require "$MF_ADAPTER" 'event=douyin-selection-identity-validated' \
@@ -114,18 +130,39 @@ require "$MF_ADAPTER" 'event=douyin-root-reset' \
     'Douyin root reset lacks an explicit acceptance contract'
 require "$MF_ADAPTER" 'event=douyin-list-surface-ready' \
     'Douyin connector must verify the contained list surface after root reset'
-require "$MF_ADAPTER" 'event=douyin-conversation-topology' \
-    'Douyin full inventory ShortID owner diagnostic is missing'
+require "$MF_ADAPTER" 'MFObservedClassMatchesExpectedBase' \
+    'Douyin dynamic subclasses are not bounded to the installed base class'
 if grep -Fq '[navigation.viewControllers containsObject:listController]' \
         "$MF_ADAPTER" ||
-   grep -Fq 'popToViewController:listController' "$MF_ADAPTER"; then
+   grep -Fq 'popToViewController:listController' "$MF_ADAPTER" ||
+   grep -Fq 'object_getClass(root) == rootClass' "$MF_ADAPTER"; then
     echo 'MFPlatform QuickReply production source test failed: invalid Douyin child-as-navigation-controller gate returned' >&2
     exit 1
 fi
-require "$MF_ADAPTER" 'classChain=%@ inspectedMethods=' \
-    'QQ list diagnostic must traverse the dynamic subclass hierarchy'
-require "$MF_ADAPTER" 'event=qq-list-property' \
-    'QQ list model property metadata is missing'
+ACTIVATION_SOURCE=$(sed -n '/- (void)activateOpaqueHandle:/,/^@end$/p' \
+    "$MF_ADAPTER")
+if printf '%s\n' "$ACTIVATION_SOURCE" | \
+        grep -Fq 'jumpToSpecifyRecentContactWithContact:'; then
+    echo 'MFPlatform QuickReply production source test failed: obsolete QQ RecentContactService connector remains active' >&2
+    exit 1
+fi
+for obsolete in \
+    MFObservedQQJumpOffset \
+    MFObservedQQListOffset \
+    MFObservedQQRecentPushOffset \
+    MFObservedQQJumpHook \
+    MFObservedQQListHook \
+    MFObservedQQRecentPushHook \
+    MFObservedQQServiceClass \
+    MFObservedEmitQQListMetadata \
+    MFObservedEmitDouyinModelMetadata \
+    douyin-model-topology \
+    douyin-conversation-topology; do
+    if grep -Fq "$obsolete" "$MF_ADAPTER"; then
+        echo "MFPlatform QuickReply production source test failed: obsolete QQ route returned: $obsolete" >&2
+        exit 1
+    fi
+done
 require "$MF_ADAPTER" 'matched=%d identityLogged=0' \
     'completion ACK does not log its value-free match result'
 
