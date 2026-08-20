@@ -84,10 +84,6 @@ require "$MF_ADAPTER" 'MFObservedQQSessionRawDataOffset = 149965068' \
     'QQ current sessionRawData getter is not pinned'
 require "$MF_ADAPTER" 'MFObservedQQSessionIndexMapOffset = 149965516' \
     'QQ current sessionIndexMap getter is not pinned'
-require "$MF_ADAPTER" 'MFObservedQQSessionRawDataMapOffset = 149965284' \
-    'QQ diagnostic sessionRawDataMap getter is not pinned'
-require "$MF_ADAPTER" 'MFObservedQQCommonViewModelOffset = 149962284' \
-    'QQ diagnostic commonViewModel getter is not pinned'
 require "$MF_ADAPTER" 'MFObservedQQCurrentContactClass' \
     'QQ OCRecentContactInfo exact owner is missing'
 require "$MF_ADAPTER" 'MFObservedQQCurrentPeerUIDOffset = 103705292' \
@@ -100,28 +96,23 @@ require "$MF_ADAPTER" 'unsupportedClassCount=' \
     'QQ skipped native rows cannot be classified value-free'
 require "$MF_ADAPTER" 'remoteAvatarCandidateCount=' \
     'QQ placeholder sources cannot be distinguished value-free'
-require "$MF_ADAPTER" 'event=qq-native-session-shape' \
-    'QQ native special-session diagnostic is missing'
-require "$MF_ADAPTER" 'invalidIdentityRows=' \
-    'QQ omitted native row positions are not diagnosable value-free'
-require "$MF_ADAPTER" 'event=qq-native-avatar-cache' \
-    'QQ native avatar cache diagnostic is missing'
-require "$MF_ADAPTER" 'MFObservedQQCurrentWrapperSessionOffset = 122818208' \
-    'QQ Kernel wrapper-session diagnostic ABI is not pinned'
-require "$MF_ADAPTER" 'MFObservedQQAvatarServiceOffset = 102945424' \
-    'QQ Kernel avatar-service diagnostic ABI is not pinned'
-require "$MF_ADAPTER" 'MFObservedQQAvatarPathOffset = 101702284' \
-    'QQ Kernel cache-only avatar-path ABI is not pinned'
-require "$MF_ADAPTER" 'MFObservedQQGroupAvatarPathOffset = 101702736' \
-    'QQ Kernel group-avatar cache ABI is not pinned'
-require "$MF_ADAPTER" 'MFObservedQQConfGroupAvatarPathOffset = 101702856' \
-    'QQ Kernel conf-group cache ABI is not pinned'
-require "$MF_ADAPTER" 'MFObservedQQAvatarPathByUINOffset = 101703944' \
-    'QQ Kernel UIN-avatar cache ABI is not pinned'
-require "$MF_ADAPTER" 'cacheOnly=1 forceDownloadInvoked=0' \
-    'QQ avatar diagnostic does not explicitly remain cache-only'
-require "$MF_ADAPTER" 'event=qq-controller-class' \
-    'QQ special-session controller class cannot be diagnosed value-free'
+require "$MF_ADAPTER" 'MFObservedQQDataLineController' \
+    'QQ DataLine settled surface is missing'
+require "$MF_ADAPTER" '@"qq-special|dataline|%llu|%llu|%@"' \
+    'QQ DataLine lacks a stable special-session identity'
+require "$MF_ADAPTER" 'sessionType == 10' \
+    'QQ DataLine identity is not gated by the observed session type'
+require "$MF_ADAPTER" 'chatType == 8' \
+    'QQ DataLine identity is not gated by the observed chat type'
+require "$MF_ADAPTER" '@"contactId", "Q16@0:8"' \
+    'QQ DataLine identity does not consume the exact contactId ABI'
+require "$MF_ADAPTER" '[keys addObject:nativeIdentifier]' \
+    'QQ special session cannot resolve through the current native index map'
+if grep -Fq '[self emitQQNativeDiagnosticForPart:' "$MF_ADAPTER" ||
+   grep -Fq '[self emitQQControllerDiagnostic:' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: 86 QQ diagnostic traversal remains active' >&2
+    exit 1
+fi
 require "$MF_ADAPTER" 'MFObservedNormalizedNickname' \
     'platform nicknames are not normalized to the transport contract'
 require "$MF_ADAPTER" 'event=qq-list-context' \
@@ -201,25 +192,60 @@ require "$MF_ADAPTER" 'MFObservedQQCurrentAvatarURLOffset = 103705528' \
 require "$MF_ADAPTER" 'MFObservedDouyinAvatarURLModelOffset = 524127744' \
     'Douyin avatar URL model is not pinned'
 require "$MF_ADAPTER" 'MFObservedDouyinIsFromIMSDKOffset = 524098428' \
-    'Douyin eligibility diagnostic is not pinned to isFromIMSDK'
+    'Douyin native eligibility is not pinned to isFromIMSDK'
 require "$MF_ADAPTER" 'MFObservedDouyinDSAvatarImageOffset = 524138148' \
     'Douyin native dsAvatarImage diagnostic ABI is not pinned'
 require "$MF_ADAPTER" 'MFObservedDouyinModelTypeOffset = 524127680' \
     'Douyin model type diagnostic ABI is not pinned'
 require "$MF_ADAPTER" 'MFObservedDouyinServiceTypeOffset = 524127688' \
     'Douyin service type diagnostic ABI is not pinned'
-require "$MF_ADAPTER" 'MFObservedDouyinAvatarCacheSharedOffset = 521444092' \
-    'Douyin native avatar-cache singleton ABI is not pinned'
-require "$MF_ADAPTER" 'MFObservedBDImageForKeyOffset = 101128800' \
-    'Douyin native image-cache getter ABI is not pinned'
-require "$MF_ADAPTER" 'event=douyin-native-session-shape' \
-    'Douyin native eligibility diagnostic is missing'
-require "$MF_ADAPTER" 'missingConversationRows=' \
-    'Douyin non-conversation row positions are not diagnosable value-free'
-require "$MF_ADAPTER" 'event=douyin-native-avatar-cache' \
-    'Douyin native avatar-cache diagnostic is missing'
-require "$MF_ADAPTER" 'cacheOnly=1 networkStarted=0' \
-    'Douyin avatar diagnostic does not explicitly remain cache-only'
+require "$MF_ADAPTER" 'nativeEligibility=isFromIMSDK' \
+    'Douyin list does not publish from App-native eligibility'
+require "$MF_ADAPTER" 'if (!fromIMSDK)' \
+    'Douyin non-conversation rows are not explicitly excluded'
+require "$MF_ADAPTER" 'candidates.count == eligibleCount' \
+    'Douyin eligible list is not committed atomically'
+require "$MF_ADAPTER" 'MFObservedDouyinAvatarOffset = 524117960' \
+    'Douyin native NSURL avatar getter is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinAvatarUtilitySharedOffset = 521445168' \
+    'Douyin App-native avatar utility singleton is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinAvatarUtilityLoadOffset = 521445284' \
+    'Douyin App-native avatar load ABI is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinAvatarCancelOffset = 521466820' \
+    'Douyin App-native avatar cancellation ABI is not pinned'
+require "$MF_ADAPTER" 'source=app-native-loader' \
+    'Douyin avatar completion does not use the App-native loader'
+require "$MF_ADAPTER" 'MFObservedCancelDouyinAvatarCaptureView(captureView)' \
+    'Douyin App-native avatar request is not cancelled at lifecycle boundaries'
+require "$MF_ADAPTER" 'if ([self.platformIdentifier isEqualToString:@"douyin"])' \
+    'Douyin avatar work is not separated from the generic URLSession path'
+require "$MF_ADAPTER" '[self startDouyinNativeAvatarLoadForSession:session' \
+    'Douyin placeholder avatars do not enter the App-native loader'
+require "$MF_ADAPTER" 'MFObservedDouyinListSetChatListOffset = 524033260' \
+    'Douyin authoritative ChatList update event is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinChatsUpdatedOffset = 518009592' \
+    'Douyin homepage chat readiness event is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinChatsUpdatedLegacyOffset = 518008152' \
+    'Douyin legacy homepage chat readiness event is not pinned'
+require "$MF_ADAPTER" 'source=native-chat-update' \
+    'Douyin homepage bootstrap cannot recover after initial exhaustion'
+if grep -Fq '[self emitDouyinNativeDiagnosticForController:' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: 86 Douyin cache traversal remains active' >&2
+    exit 1
+fi
+DOUYIN_NATIVE_AVATAR_SOURCE=$(awk '
+    /^- \(void\)startDouyinNativeAvatarLoadForSession:/ {
+        seen += 1
+        if (seen == 2) inside = 1
+    }
+    inside { print }
+    inside && /^- \(void\)cancelAvatarLoadsForBackground:/ { exit }
+' "$MF_ADAPTER")
+if printf '%s\n' "$DOUYIN_NATIVE_AVATAR_SOURCE" | \
+        grep -Fq 'dataTaskWithURL'; then
+    echo 'MFPlatform QuickReply production source test failed: Douyin native avatar loader starts a plugin URLSession request' >&2
+    exit 1
+fi
 require "$MF_ADAPTER" 'MFObservedAWEURLModelURLListOffset = 310246684' \
     'Douyin avatar URL list getter is not pinned'
 require "$MF_ADAPTER" 'MFObservedMaximumConcurrentAvatarLoads = 2' \
@@ -244,16 +270,22 @@ require "$MF_ADAPTER" 'session.nativeOrder = (NSUInteger)indexPath.row;' \
     'Douyin visible list order does not override bootstrap order'
 require "$MF_ADAPTER" 'session.nativeOrder = nativeOrder++;' \
     'platform inventories do not assign stable native order'
-require "$MF_ADAPTER" 'candidates.count == reported' \
-    'Douyin partial lists can still claim complete inventory'
 require "$MF_ADAPTER" 'twoPhaseCommit=1' \
     'Douyin list order is not committed atomically'
 require "$MF_ADAPTER" 'matchedFullIdentity' \
     'Douyin activation does not rebind the current full model identity'
 require "$MF_ADAPTER" 'event=douyin-list-route-admission' \
     'Douyin list route does not expose visible-row admission'
-require "$MF_ADAPTER" '[tableView cellForRowAtIndexPath:indexPath] != nil' \
-    'Douyin still invokes a user-selection route for an offscreen row'
+require "$MF_ADAPTER" 'invokeNativeSelection=1 fallbackToHighLevel=0' \
+    'Douyin exact offscreen row still falls through to the failing transfer route'
+if grep -Fq 'if (!rowMaterialized)' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: offscreen Douyin row is still rejected before native selection' >&2
+    exit 1
+fi
+require "$MF_ADAPTER" 'immediateNegativeAck=%d' \
+    'Douyin high-level completion errors are not terminal immediately'
+require "$MF_ADAPTER" 'reason:@"native-failed"' \
+    'Douyin high-level completion errors lack a bounded negative ACK'
 require "$MF_TRANSPORT" '@"avatarIsPlaceholder"' \
     'platform transport cannot distinguish placeholders from real avatars'
 require "$MF_TRANSPORT" '@"avatarCacheReal"' \
@@ -294,29 +326,6 @@ if grep -Fq '@"forceDownloadAvatar' "$MF_ADAPTER"; then
     echo 'MFPlatform QuickReply production source test failed: diagnostic package may force QQ avatar downloads' >&2
     exit 1
 fi
-QQ_DIAGNOSTIC_SOURCE=$(awk '
-    /^- \(void\)emitQQNativeDiagnosticForPart:/ {
-        seen += 1
-        if (seen == 2) inside = 1
-    }
-    inside { print }
-    inside && /^- \(BOOL\)qqListContextFromController:/ { exit }
-' "$MF_ADAPTER")
-DOUYIN_DIAGNOSTIC_SOURCE=$(awk '
-    /^- \(void\)emitDouyinNativeDiagnosticForController:/ {
-        seen += 1
-        if (seen == 2) inside = 1
-    }
-    inside { print }
-    inside && /^- \(void\)enumerateDouyinListController:/ { exit }
-' "$MF_ADAPTER")
-for mutation in publishSessions upsertIdentity scheduleAvatarLoad activateOpaqueHandle; do
-    if printf '%s\n%s\n' "$QQ_DIAGNOSTIC_SOURCE" \
-            "$DOUYIN_DIAGNOSTIC_SOURCE" | grep -Fq "$mutation"; then
-        echo "MFPlatform QuickReply production source test failed: read-only native diagnostic mutates production state: $mutation" >&2
-        exit 1
-    fi
-done
 for obsolete in \
     MFObservedQQJumpOffset \
     MFObservedQQListOffset \
