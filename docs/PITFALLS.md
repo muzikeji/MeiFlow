@@ -591,6 +591,13 @@
 - **当前规则/护栏**：无UI全库存必须由首页已存在的库存owner执行。当前Aweme 39.9.0使用同一个`IESIMChatDataManager`的`hasMore`与`loadRemainSessionsWithCompletion:`；首批20条不得在remaining终态前宣称完整或先发布成目标库存。QQ普通C2C/Group只使用91已观察的ProAvatar identity/type/size/shape与当前Mach-O精确方法；特殊会话必须等原生hook给出完整参数，不猜。抖音头像用App自身`defaultAvatarPlaceholder`作阶段图负门；不等已证明不回调的completion，不恢复插件批量URLSession。所有加载保持身份single-flight、全进程并发上限、后台取消和批量publication。
 - **状态**：93的retained ChatList分页、错误Kernel短类名和头像completion等待方向已否定并从94生产移除。94静态ABI、完整回归、final构建及验包通过；manager remaining是否在目标设备一次得到约161、QQ全局ProAvatar completion覆盖率和抖音占位过滤效果仍待真机。
 
+### 5.47 本地remaining不是远端全量，页面首屏也不是全局库存所有者
+
+- **直接证据**：94设备日志`/private/tmp/meiflow-08894-live.cMuV4n/idevicesyslog-full.txt`中，`IESIMChatDataManager.loadRemainSessionsWithCompletion:`从20到67后正常completion，但首页13次Dock均`routeModelPresent=0/routeEligibilityKnown=0/ready=0`。进入私信列表时首屏raw/eligible=`20/19`，当前代码随即把global records从67替换为19；滚动后才按`39→58→67→78→98→117→118→136→156→161`恢复。最终App列表raw166、真实会话161、verified155。QQ同轮已从verified30经36次memory/path/completion更新到66/67且三次激活成功，因此不能把抖音库存故障再泛化成公共Dock、头像或触控问题。
+- **坑**：把名字中的`loadRemainSessions`理解为“拉完所有远端”；用当前ChatList的`currentIdentities`删除全局manager库存；看到列表存在就禁止首屏外目标回退高层route；或为了让首页可点而手工new并填充`AWEIMChatModel`。这些做法分别造成67假全量、进列表回落19、任意页面首屏外不可点和未经App业务规则验证的伪model。
+- **当前规则/护栏**：库存分三层但只有manager全局层拥有存在性与顺序：`loadSessions`首批、`loadRemainSessions`本地缓存、`hasMoreRemote + continueFetchPullWithCompletion:`远端页。只有remote明确false才提交完整当代snapshot；中间页、异常、超时和有界页数耗尽均不发布。ChatList只给同identity补`AWEIMChatModel/indexPath/avatar`，不得删除或重排已有global session。点击优先当前唯一row；无row或无列表时把真实`TIMXOConversation`交给App exact `AWEIMCoreConversationUtil.awe_convertToChatModel:`，完整验证identity/type/isFromIMSDK后才走高层transfer。插件不预转换全量model、不周期轮询、不模拟滚动。
+- **状态**：95源码commit=`fd321c9eaebb9cef95caef83be9e5d379916b50e`和final包已实现上述合同，专项/完整测试、arm64e final构建与验包通过；manager远端completion实际页数、首页转换route及列表overlay仍待95真机。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物
