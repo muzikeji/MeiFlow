@@ -868,22 +868,28 @@ static void MFPlatformCommandDarwinCallback(
         NSMutableArray<NSNumber *> *avatarCacheRealFlags =
             [NSMutableArray arrayWithCapacity:records.count];
         NSUInteger avatarCacheRealCount = 0;
+        NSUInteger verifiedAvatarCount = 0;
         for (NSDictionary *record in records) {
             MFQuickReplySpringBoardRecord *existing = [state.store
                 recordForInternalUsername:record[@"identity"]];
+            BOOL incomingPlaceholder =
+                [record[@"avatarIsPlaceholder"] boolValue];
             BOOL avatarCacheReal =
-                [record[@"avatarIsPlaceholder"] boolValue] &&
+                incomingPlaceholder && existing.avatarVerified &&
                 existing.avatarData.length > 0 &&
                 ![existing.avatarData isEqualToData:record[@"avatarData"]];
             NSData *avatarData = avatarCacheReal ?
                 existing.avatarData : record[@"avatarData"];
+            BOOL avatarVerified = !incomingPlaceholder || avatarCacheReal;
             [avatarCacheRealFlags addObject:@(avatarCacheReal)];
             avatarCacheRealCount += avatarCacheReal;
+            verifiedAvatarCount += avatarVerified;
             [storeValues addObject:@{
                 @"internalUsername": record[@"identity"],
                 @"nickname": record[@"nickname"],
                 @"avatarData": avatarData,
                 @"activationCount": record[@"activationCount"],
+                @"avatarVerified": @(avatarVerified),
                 @"hasUnread": record[@"hasUnread"],
                 @"unreadStateKnown": @YES
             }];
@@ -930,11 +936,12 @@ static void MFPlatformCommandDarwinCallback(
             @"items": items
         };
         MFPlatformPostSnapshot(state);
-        NSLog(@"[MeiFlow] platform-quick-reply event=publish-accepted platform=%@ revision=%llu records=%lu mapped=%lu avatarCacheReal=%lu identityLogged=0 avatarBytesLogged=0",
+        NSLog(@"[MeiFlow] platform-quick-reply event=publish-accepted platform=%@ revision=%llu records=%lu mapped=%lu avatarCacheReal=%lu verifiedAvatarCount=%lu verificationLifetime=persistent-native-source identityLogged=0 avatarBytesLogged=0",
               state.platformIdentifier, revision,
               (unsigned long)records.count,
               (unsigned long)mappings.count,
-              (unsigned long)avatarCacheRealCount);
+              (unsigned long)avatarCacheRealCount,
+              (unsigned long)verifiedAvatarCount);
         return MFPlatformRetainedReply(
             MFPlatformResponse(@"ok", state, @{@"mappings": mappings}),
             MFPlatformQuickReplyMaximumWireBytes);

@@ -56,6 +56,8 @@ static void MFTestEmptyV2StableHandleAndNoV1Migration(void) {
         @"first observation must allocate a UUID opaque handle");
     MFAssert(!first.hasUnread,
         @"legacy callers without unread evidence must default to read");
+    MFAssert(first.avatarVerified,
+        @"the established WeChat provider must remain verified by default");
     NSString *firstHandle = first.opaqueHandle;
 
     NSData *avatarB = [NSData dataWithBytes:"avatar-b" length:8];
@@ -364,6 +366,26 @@ static void MFTestPlatformFilesAreIsolated(void) {
     MFAssert(qqRecord != nil && douyinRecord != nil &&
         ![qqRecord.opaqueHandle isEqualToString:douyinRecord.opaqueHandle],
         @"equal-purpose platform records must never share an opaque handle");
+    MFAssert(!qqRecord.avatarVerified && !douyinRecord.avatarVerified,
+        @"legacy platform writes without native provenance must fail closed");
+    NSArray<MFQuickReplySpringBoardRecord *> *verifiedQQ = [qq
+        upsertValues:@[@{
+            @"internalUsername": @"qq|1|uid12345678|123456789",
+            @"nickname": @"QQ session",
+            @"avatarData": avatar,
+            @"activationCount": @1,
+            @"avatarVerified": @YES
+        }] error:&error];
+    MFAssert(verifiedQQ.count == 1 &&
+        verifiedQQ.firstObject.avatarVerified,
+        @"an App-native platform avatar must persist its verification");
+    MFQuickReplySpringBoardStore *qqReloaded =
+        [[MFQuickReplySpringBoardStore alloc]
+            initWithDirectoryURL:directoryURL
+                         fileName:@"sessions-qq-v1.plist"];
+    MFAssert([qqReloaded recordForInternalUsername:
+            @"qq|1|uid12345678|123456789"].avatarVerified,
+        @"platform avatar verification must survive SpringBoard reload");
     MFAssert(qq.records.count == 1 && douyin.records.count == 1 &&
         [qq recordForOpaqueHandle:douyinRecord.opaqueHandle] == nil &&
         [douyin recordForOpaqueHandle:qqRecord.opaqueHandle] == nil,
@@ -375,11 +397,63 @@ static void MFTestPlatformFilesAreIsolated(void) {
     [NSFileManager.defaultManager removeItemAtURL:directoryURL error:nil];
 }
 
+static void MFTestLegacyPlatformAvatarMigratesUnverified(void) {
+    NSString *directoryName = [NSString stringWithFormat:
+        @"meiflow-platform-avatar-migration-%@", NSUUID.UUID.UUIDString];
+    NSURL *directoryURL = [NSURL fileURLWithPath:
+        [NSTemporaryDirectory() stringByAppendingPathComponent:directoryName]
+                                      isDirectory:YES];
+    NSError *error = nil;
+    MFAssert([NSFileManager.defaultManager
+        createDirectoryAtURL:directoryURL
+        withIntermediateDirectories:YES
+        attributes:@{NSFilePosixPermissions: @0700}
+        error:&error], @"platform migration directory must be created");
+    NSString *handle = NSUUID.UUID.UUIDString;
+    NSDictionary *legacy = @{
+        @"schema": @3,
+        @"nextCreatedOrder": @2,
+        @"entries": @[@{
+            @"opaqueHandle": handle,
+            @"internalUsername": @"qq|1|uid12345678|123456789",
+            @"nickname": @"legacy QQ",
+            @"avatarData": [NSData dataWithBytes:"legacy" length:6],
+            @"activationCount": @7,
+            @"createdOrder": @1,
+            @"hasUnread": @NO
+        }]
+    };
+    NSData *data = [NSPropertyListSerialization
+        dataWithPropertyList:legacy
+                      format:NSPropertyListBinaryFormat_v1_0
+                     options:0
+                       error:&error];
+    NSURL *fileURL = [directoryURL
+        URLByAppendingPathComponent:@"sessions-qq-v1.plist"];
+    MFAssert([data writeToURL:fileURL options:NSDataWritingAtomic error:&error],
+        @"legacy platform store fixture must write");
+    MFAssert([NSFileManager.defaultManager setAttributes:
+        @{NSFilePosixPermissions: @0600}
+        ofItemAtPath:fileURL.path error:&error],
+        @"legacy platform store fixture must satisfy permissions");
+    MFQuickReplySpringBoardStore *store =
+        [[MFQuickReplySpringBoardStore alloc]
+            initWithDirectoryURL:directoryURL
+                         fileName:@"sessions-qq-v1.plist"];
+    MFQuickReplySpringBoardRecord *record =
+        [store recordForOpaqueHandle:handle];
+    MFAssert(record != nil && !record.avatarVerified &&
+        record.activationCount == 7,
+        @"legacy platform avatars must become unverified without losing stable state");
+    [NSFileManager.defaultManager removeItemAtURL:directoryURL error:nil];
+}
+
 int main(void) {
     @autoreleasepool {
         MFTestEmptyV2StableHandleAndNoV1Migration();
         MFTestSchema2MigratesUnreadToFalse();
         MFTestPlatformFilesAreIsolated();
+        MFTestLegacyPlatformAvatarMigratesUnverified();
         NSLog(@"MFQuickReplySpringBoardStoreTests passed");
     }
     return 0;

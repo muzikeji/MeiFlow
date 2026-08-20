@@ -323,6 +323,10 @@ contains "$MF_DOCK_PREFERENCES" 'QuickReplyPinnedOpaqueHandle' \
     "the single pin must persist across SpringBoard and client generations"
 contains "$MF_COORDINATOR" 'MFQuickReplyDockLoadPinnedHandleForBundleIdentifier' \
     "the coordinator must restore the persisted pin"
+contains "$MF_COORDINATOR" 'pinRetirementEligible = persistedInventoryComplete &&' \
+    "an empty process hello must never retire the persistent pin"
+contains "$MF_COORDINATOR" 'incomingItems.count > 0 && accepted.count == incomingItems.count' \
+    "pin retirement must require a nonempty completely decoded inventory"
 contains "$MF_COORDINATOR" 'MFQuickReplyDockSavePinnedHandleForBundleIdentifier(' \
     "a successful three-second pin must be persisted per platform"
 contains "$MF_DOCK_PREFERENCES" 'QuickReplyFrequentSessionsEnabled' \
@@ -341,6 +345,10 @@ assert_sequence_five "$MF_PROJECTION_SOURCE" \
     'frequentCount == MFQuickReplyDockFrequentSlotCount' \
     'for (NSDictionary<NSString *, id> *item in nativeOrder) {' \
     "blacklist, pin, optional frequent and native tail must stay in priority order"
+contains "$MF_PROJECTION_SOURCE" '[item[@"activationCount"] unsignedLongLongValue] == 0' \
+    "zero-click sessions must not be promoted as frequent"
+contains "$MF_PROJECTION_SOURCE" 'nativeIndexByHandle' \
+    "equal frequent counts must use current native list order"
 
 # A direction-locked downward avatar pan owns the blacklist intent. Horizontal
 # movement must fail that recognizer so the existing linear scroll remains

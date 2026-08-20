@@ -50,8 +50,9 @@ MFQuickReplyProjectLinearDockKeys(
 
 // Production SpringBoard value projection. Input order is the current complete
 // native inventory order. The policy filters blacklisted handles first, emits
-// one optional pin, then up to two highest activation counts, then appends the
-// remaining native order with global handle deduplication. Selection and unread
+// one optional pin, then up to two positive highest activation counts, then
+// appends the remaining native order with global handle deduplication. Equal
+// positive counts use the current native input order. Selection and unread
 // state are payload-only and never affect ordering.
 FOUNDATION_EXPORT NSArray<NSDictionary<NSString *, id> *> *
 MFQuickReplyProjectTransportDockItems(

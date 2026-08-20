@@ -357,6 +357,10 @@ require "$MF_ADAPTER" 'listSelectionReady = listSurfaceReady || detachedListRead
     'Douyin detached list is not admitted through the exact row route'
 require "$MF_ADAPTER" 'MFObservedMaximumConcurrentAvatarLoads = 2' \
     'platform avatar downloads lack a process-wide concurrency bound'
+if grep -Fq 'MFObservedDouyinAutomaticAvatarLoadLimit' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: Douyin avatar work is still limited to a partial inventory' >&2
+    exit 1
+fi
 require "$MF_ADAPTER" 'MFObservedMaximumConcurrentAvatarLoads;' \
     'the URL session does not consume the process-wide concurrency bound'
 require "$MF_ADAPTER" 'MFObservedMaximumAvatarURLCandidates = 4' \
@@ -406,6 +410,36 @@ require "$MF_TRANSPORT" '@"avatarIsPlaceholder"' \
     'platform transport cannot distinguish placeholders from real avatars'
 require "$MF_TRANSPORT" '@"avatarCacheReal"' \
     'platform transport does not preserve a retained real avatar cache'
+require "$MF_TRANSPORT" 'existing.avatarVerified' \
+    'legacy avatar bytes can still be promoted to verified cache by inequality alone'
+require "$MF_TRANSPORT" '@"avatarVerified": @(avatarVerified)' \
+    'platform App-native avatar provenance is not persisted with the stable record'
+require "$MF_ADAPTER" 'MFObservedAvatarImageHasVisualDetail' \
+    'blank or near-uniform native images are not rejected before publication'
+require "$MF_ADAPTER" 'source=qq-native-provider' \
+    'QQ exact ProAvatar provider does not update the stable platform session'
+require "$MF_ADAPTER" 'startQQNativeAvatarLoadForSession:' \
+    'QQ placeholder sessions do not enter the exact native provider'
+require "$MF_ADAPTER" 'MFObservedDouyinListCellAvatarContainerOffset =' \
+    'Douyin exact chat-list avatar container contract is missing'
+require "$MF_ADAPTER" '523838148' \
+    'Douyin exact chat-list avatar container ABI is not pinned'
+require "$MF_ADAPTER" 'source=app-native-exact-cell' \
+    'Douyin no-candidate sessions do not use the exact App avatar container'
+require "$MF_ADAPTER" 'self.pendingAvatarData = MFObservedDouyinAvatarDataFromExactCell(cell);' \
+    'manual and Dock Douyin selection do not share the exact avatar container'
+if grep -Fq 'MFObservedAvatarDataFromView(cell, @"douyin")' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: generic Douyin cell image scanning still precedes the native provider' >&2
+    exit 1
+fi
+require "$MF_ADAPTER" '[self observeQQCollectionSelection:collection' \
+    'QQ Dock activation bypasses the manual-list avatar binding path'
+require "$MF_ADAPTER" '[self observeDouyinSelectionWithController:listController' \
+    'Douyin Dock activation bypasses the manual-list avatar binding path'
+if grep -Fq '(void)platform;' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: avatar cell capture still ignores platform ownership' >&2
+    exit 1
+fi
 PUBLISH_SOURCE=$(sed -n '/- (void)publishSessions/,/- (void)beginPendingActivation/p' \
     "$MF_ADAPTER")
 if printf '%s\n' "$PUBLISH_SOURCE" | grep -Fq 'left.activationCount'; then

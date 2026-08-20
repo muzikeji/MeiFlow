@@ -262,6 +262,18 @@ static void MFTestProductionTransportProjection(void) {
     MFAssert([projected isEqualToArray:@[
         @"native-a", @"native-b", @"native-c", @"native-d"
     ]], @"disabling frequent ranking must preserve filtered native order");
+
+    NSArray<NSDictionary<NSString *, id> *> *zeroAndTieItems = @[
+        MFTransportItem(@"native-z", 0, 99),
+        MFTransportItem(@"native-y", 3, 80),
+        MFTransportItem(@"native-x", 3, 1),
+        MFTransportItem(@"native-w", 0, 2)
+    ];
+    projected = MFTransportHandles(MFQuickReplyProjectTransportDockItems(
+        zeroAndTieItems, nil, [NSSet set], YES));
+    MFAssert([projected isEqualToArray:@[
+        @"native-y", @"native-x", @"native-z", @"native-w"
+    ]], @"frequent promotion must exclude zero counts and break equal counts by current native order");
 }
 
 int main(void) {

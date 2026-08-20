@@ -17,6 +17,10 @@ FOUNDATION_EXPORT NSUInteger const MFQuickReplySpringBoardMaximumRecordCount;
 @property (nonatomic, copy, readonly) NSData *avatarData;
 @property (nonatomic, assign, readonly) uint64_t activationCount;
 @property (nonatomic, assign, readonly) uint64_t createdOrder;
+// Platform-isolated stores persist whether avatarData came from a
+// version-locked App-native provider. Legacy QQ/Douyin records migrate to NO;
+// the established WeChat store remains verified by its synchronous provider.
+@property (nonatomic, assign, readonly) BOOL avatarVerified;
 // Value-only unread presentation state. The Store never persists a message,
 // notification payload, username-derived unread key, or native session object.
 @property (nonatomic, assign, readonly) BOOL hasUnread;
@@ -61,9 +65,10 @@ FOUNDATION_EXPORT NSUInteger const MFQuickReplySpringBoardMaximumRecordCount;
 
 // Atomic bounded batch form used by the authenticated rebind request. A value
 // dictionary contains internalUsername, nickname, avatarData, and
-// activationCount. A current WeChat inventory additionally supplies the paired
-// CFBooleans hasUnread/unreadStateKnown. Unknown unread state preserves the
-// existing value; duplicate usernames reject the whole batch.
+// activationCount. Platform adapters additionally supply avatarVerified. A
+// current WeChat inventory supplies the paired CFBooleans
+// hasUnread/unreadStateKnown. Unknown unread state preserves the existing
+// value; duplicate usernames reject the whole batch.
 - (nullable NSArray<MFQuickReplySpringBoardRecord *> *)upsertValues:
     (NSArray<NSDictionary<NSString *, id> *> *)values
     error:(NSError * _Nullable * _Nullable)error;

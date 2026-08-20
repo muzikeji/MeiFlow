@@ -239,6 +239,8 @@ MFQuickReplyProjectTransportDockItems(
     NSMutableArray<NSDictionary<NSString *, id> *> *nativeOrder =
         [NSMutableArray arrayWithCapacity:input.count];
     NSMutableSet<NSString *> *acceptedHandles = [NSMutableSet set];
+    NSMutableDictionary<NSString *, NSNumber *> *nativeIndexByHandle =
+        [NSMutableDictionary dictionaryWithCapacity:input.count];
     NSDictionary<NSString *, id> *pinnedItem = nil;
     for (id candidate in input) {
         NSDictionary<NSString *, id> *item =
@@ -250,6 +252,7 @@ MFQuickReplyProjectTransportDockItems(
             continue;
         }
         [acceptedHandles addObject:handle];
+        nativeIndexByHandle[handle] = @(nativeOrder.count);
         [nativeOrder addObject:item];
         if ([handle isEqualToString:pinnedOpaqueHandle]) {
             pinnedItem = item;
@@ -271,14 +274,16 @@ MFQuickReplyProjectTransportDockItems(
             if (leftCount < rightCount) {
                 return NSOrderedDescending;
             }
-            uint64_t leftFirst =
-                [left[@"firstObservedSequence"] unsignedLongLongValue];
-            uint64_t rightFirst =
-                [right[@"firstObservedSequence"] unsignedLongLongValue];
-            if (leftFirst < rightFirst) {
+            NSUInteger leftNativeIndex =
+                [nativeIndexByHandle[left[@"opaqueHandle"]]
+                    unsignedIntegerValue];
+            NSUInteger rightNativeIndex =
+                [nativeIndexByHandle[right[@"opaqueHandle"]]
+                    unsignedIntegerValue];
+            if (leftNativeIndex < rightNativeIndex) {
                 return NSOrderedAscending;
             }
-            if (leftFirst > rightFirst) {
+            if (leftNativeIndex > rightNativeIndex) {
                 return NSOrderedDescending;
             }
             return [left[@"opaqueHandle"] compare:right[@"opaqueHandle"]];
@@ -294,7 +299,8 @@ MFQuickReplyProjectTransportDockItems(
         NSUInteger frequentCount = 0;
         for (NSDictionary<NSString *, id> *item in frequent) {
             NSString *handle = item[@"opaqueHandle"];
-            if ([emittedHandles containsObject:handle]) {
+            if ([item[@"activationCount"] unsignedLongLongValue] == 0 ||
+                [emittedHandles containsObject:handle]) {
                 continue;
             }
             [result addObject:item];

@@ -57,7 +57,7 @@ typedef void (^MFPlatformQuickReplyActivationCompletion)(
 // activationCount, selected, hasUnread and avatarIsPlaceholder. Identity is
 // private to the exact platform channel and never appears in SpringBoard
 // snapshots or logs. Mapping responses include a value-free avatarCacheReal
-// boolean so the client can avoid reloading an already retained real image.
+// boolean so the client can avoid reloading only an App-native-verified image.
 + (BOOL)publishClientRecords:
     (NSArray<NSDictionary<NSString *, id> *> *)records
                     completion:

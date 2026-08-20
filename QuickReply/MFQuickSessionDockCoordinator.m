@@ -350,7 +350,9 @@ static void MFQuickSessionDockPreferencesDidChange(
     }
     // The complete persisted inventory may retire a pin that no longer exists,
     // but it is metadata evidence only and is never rendered by this class.
-    if (persistedInventoryComplete && self.pinnedHandle.length > 0 &&
+    BOOL pinRetirementEligible = persistedInventoryComplete &&
+        incomingItems.count > 0 && accepted.count == incomingItems.count;
+    if (pinRetirementEligible && self.pinnedHandle.length > 0 &&
         ![seen containsObject:self.pinnedHandle]) {
         self.pinnedHandle = nil;
         MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
@@ -366,7 +368,7 @@ static void MFQuickSessionDockPreferencesDidChange(
     if (self.pendingHandle.length == 0) {
         self.selectedHandle = remoteSelected;
     }
-    NSLog(@"[MeiFlow] quick-session-dock event=snapshot-consumed bundle=%@ revision=%llu incoming=%lu accepted=%lu authoritative=%d generationChanged=%d rebindComplete=%d persistedInventoryComplete=%d raw=%lu projected=%lu rebinding=%d presenterAttached=%d identityLogged=0 avatarBytesLogged=0",
+    NSLog(@"[MeiFlow] quick-session-dock event=snapshot-consumed bundle=%@ revision=%llu incoming=%lu accepted=%lu authoritative=%d generationChanged=%d rebindComplete=%d persistedInventoryComplete=%d pinRetirementEligible=%d raw=%lu projected=%lu rebinding=%d presenterAttached=%d identityLogged=0 avatarBytesLogged=0",
           self.bundleIdentifier,
           (unsigned long long)incomingRevision,
           (unsigned long)incomingItems.count,
@@ -375,6 +377,7 @@ static void MFQuickSessionDockPreferencesDidChange(
           generationChanged,
           incomingRebindComplete,
           persistedInventoryComplete,
+          pinRetirementEligible,
           (unsigned long)self.rawItems.count,
           (unsigned long)self.projectedItems.count,
           self.rebindingGeneration,

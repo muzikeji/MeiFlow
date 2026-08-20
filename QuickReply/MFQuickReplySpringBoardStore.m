@@ -15,7 +15,7 @@ static NSString * const MFQuickReplyQQSpringBoardFileName =
     @"sessions-qq-v1.plist";
 static NSString * const MFQuickReplyDouyinSpringBoardFileName =
     @"sessions-douyin-v1.plist";
-static NSUInteger const MFQuickReplySpringBoardSchemaVersion = 3;
+static NSUInteger const MFQuickReplySpringBoardSchemaVersion = 4;
 static NSUInteger const MFQuickReplySpringBoardMaximumFileBytes =
     18 * 1024 * 1024;
 static NSUInteger const MFQuickReplyMaximumInternalUsernameCharacters = 256;
@@ -153,6 +153,14 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
     return result && error == nil;
 }
 
+static BOOL MFQuickReplySpringBoardStoreRequiresAvatarVerification(
+    NSURL *fileURL
+) {
+    NSString *name = fileURL.lastPathComponent;
+    return [name isEqualToString:MFQuickReplyQQSpringBoardFileName] ||
+        [name isEqualToString:MFQuickReplyDouyinSpringBoardFileName];
+}
+
 @interface MFQuickReplySpringBoardRecord ()
 @property (nonatomic, copy, readwrite) NSString *opaqueHandle;
 @property (nonatomic, copy, readwrite) NSString *internalUsername;
@@ -160,6 +168,7 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
 @property (nonatomic, copy, readwrite) NSData *avatarData;
 @property (nonatomic, assign, readwrite) uint64_t activationCount;
 @property (nonatomic, assign, readwrite) uint64_t createdOrder;
+@property (nonatomic, assign, readwrite) BOOL avatarVerified;
 @property (nonatomic, assign, readwrite) BOOL hasUnread;
 - (nullable instancetype)initWithOpaqueHandle:(NSString *)opaqueHandle
                              internalUsername:(NSString *)internalUsername
@@ -167,6 +176,7 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
                                    avatarData:(NSData *)avatarData
                               activationCount:(uint64_t)activationCount
                                  createdOrder:(uint64_t)createdOrder
+                              avatarVerified:(BOOL)avatarVerified
                                     hasUnread:(BOOL)hasUnread;
 @end
 
@@ -178,6 +188,7 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
                                    avatarData:(NSData *)avatarData
                               activationCount:(uint64_t)activationCount
                                  createdOrder:(uint64_t)createdOrder
+                              avatarVerified:(BOOL)avatarVerified
                                     hasUnread:(BOOL)hasUnread {
     if (!MFQuickReplySpringBoardUUID(opaqueHandle) ||
         !MFQuickReplySpringBoardInternalUsername(internalUsername) ||
@@ -196,6 +207,7 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
         _avatarData = [avatarData copy];
         _activationCount = activationCount;
         _createdOrder = createdOrder;
+        _avatarVerified = avatarVerified;
         _hasUnread = hasUnread;
     }
     return self;
@@ -338,7 +350,8 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
     NSArray *entries = root[@"entries"];
     if (root.count != 3 ||
         !MFQuickReplySpringBoardReadInteger(root[@"schema"], &schema) ||
-        (schema != 2 && schema != MFQuickReplySpringBoardSchemaVersion) ||
+        (schema != 2 && schema != 3 &&
+         schema != MFQuickReplySpringBoardSchemaVersion) ||
         !MFQuickReplySpringBoardReadInteger(
             root[@"nextCreatedOrder"],
             &nextCreatedOrder
@@ -356,14 +369,22 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
             return;
         }
         NSDictionary *entry = object;
-        BOOL currentSchema = schema == MFQuickReplySpringBoardSchemaVersion;
-        if (entry.count != (currentSchema ? 7 : 6) ||
+        BOOL carriesUnreadState = schema >= 3;
+        BOOL carriesAvatarVerification =
+            schema == MFQuickReplySpringBoardSchemaVersion;
+        NSUInteger expectedEntryCount = 6 +
+            (carriesUnreadState ? 1 : 0) +
+            (carriesAvatarVerification ? 1 : 0);
+        if (entry.count != expectedEntryCount ||
             entry[@"opaqueHandle"] == nil ||
             entry[@"internalUsername"] == nil || entry[@"nickname"] == nil ||
             entry[@"avatarData"] == nil || entry[@"activationCount"] == nil ||
             entry[@"createdOrder"] == nil ||
-            (currentSchema &&
-                !MFQuickReplySpringBoardIsBoolean(entry[@"hasUnread"]))) {
+            (carriesUnreadState &&
+                !MFQuickReplySpringBoardIsBoolean(entry[@"hasUnread"])) ||
+            (carriesAvatarVerification &&
+                !MFQuickReplySpringBoardIsBoolean(
+                    entry[@"avatarVerified"]))) {
             return;
         }
         uint64_t activationCount = 0;
@@ -386,7 +407,11 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
                 avatarData:entry[@"avatarData"]
                 activationCount:activationCount
                 createdOrder:createdOrder
-                hasUnread:currentSchema ?
+                avatarVerified:carriesAvatarVerification ?
+                    [entry[@"avatarVerified"] boolValue] :
+                    !MFQuickReplySpringBoardStoreRequiresAvatarVerification(
+                        self.fileURL)
+                hasUnread:carriesUnreadState ?
                     [entry[@"hasUnread"] boolValue] : NO];
         if (record == nil || loaded[record.internalUsername] != nil ||
             [handles containsObject:record.opaqueHandle]) {
@@ -512,6 +537,7 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
             @"avatarData": record.avatarData,
             @"activationCount": @(record.activationCount),
             @"createdOrder": @(record.createdOrder),
+            @"avatarVerified": @(record.avatarVerified),
             @"hasUnread": @(record.hasUnread)
         }];
     }
@@ -652,7 +678,12 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
         NSData *avatar = value[@"avatarData"];
         BOOL carriesUnreadState = value[@"hasUnread"] != nil ||
             value[@"unreadStateKnown"] != nil;
-        if (value.count != (carriesUnreadState ? 6 : 4) ||
+        BOOL carriesAvatarVerification =
+            value[@"avatarVerified"] != nil;
+        NSUInteger expectedValueCount = 4 +
+            (carriesUnreadState ? 2 : 0) +
+            (carriesAvatarVerification ? 1 : 0);
+        if (value.count != expectedValueCount ||
             !MFQuickReplySpringBoardInternalUsername(username) ||
             !MFQuickReplySpringBoardNickname(value[@"nickname"]) ||
             ![avatar isKindOfClass:NSData.class] || avatar.length == 0 ||
@@ -665,6 +696,9 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
                 (!MFQuickReplySpringBoardIsBoolean(value[@"hasUnread"]) ||
                  !MFQuickReplySpringBoardIsBoolean(
                     value[@"unreadStateKnown"]))) ||
+            (carriesAvatarVerification &&
+                !MFQuickReplySpringBoardIsBoolean(
+                    value[@"avatarVerified"])) ||
             [incomingUsernames containsObject:username]) {
             if (error != NULL) {
                 *error = MFQuickReplySpringBoardError(
@@ -712,6 +746,11 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
                 [value[@"unreadStateKnown"] boolValue];
             BOOL hasUnread = unreadStateKnown ?
                 [value[@"hasUnread"] boolValue] : existing.hasUnread;
+            BOOL avatarVerified = value[@"avatarVerified"] != nil ?
+                [value[@"avatarVerified"] boolValue] :
+                (existing != nil ? existing.avatarVerified :
+                    !MFQuickReplySpringBoardStoreRequiresAvatarVerification(
+                        self.fileURL));
             MFQuickReplySpringBoardRecord *record =
                 [[MFQuickReplySpringBoardRecord alloc]
                     initWithOpaqueHandle:handle
@@ -721,6 +760,7 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
                     activationCount:MAX(existing.activationCount,
                                         activationCount)
                     createdOrder:createdOrder
+                    avatarVerified:avatarVerified
                     hasUnread:hasUnread];
             if (record == nil) {
                 if (error != NULL) {
@@ -863,6 +903,7 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
                     avatarData:existing.avatarData
                     activationCount:incomingCount
                     createdOrder:existing.createdOrder
+                    avatarVerified:existing.avatarVerified
                     hasUnread:existing.hasUnread];
             if (updated == nil) {
                 if (error != NULL) {
@@ -970,6 +1011,7 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
                     avatarData:existing.avatarData
                     activationCount:existing.activationCount
                     createdOrder:existing.createdOrder
+                    avatarVerified:existing.avatarVerified
                     hasUnread:hasUnread];
             if (updated == nil) {
                 if (error != NULL) {
