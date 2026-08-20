@@ -584,6 +584,13 @@
 - **规则**：视觉质量与current-generation native binding分离。ChatList必须两阶段`accepted==reported`后原子提交；激活优先重验完整identity，getter不可用时只复用current process唯一既有sessionId。selection只用于已实例化cell，离屏row走App高层route。wire携带placeholder质量，Store real优先；远端补缺在Store mapping之后、全进程最多2条，后台取消；头像更新批量publication并跳过相同快照。严格原生顺序为默认，常用槽只在用户显式开启时加入。
 - **状态**：85源码commit=`016f585d51a105dd77a888953c952ad271e1b452`已实现上述护栏，待目标设备验证抖音`existingSessionID`能否补齐84缺失的5条model，以及离屏高层route成功率。
 
+### 5.46 页面分页方法没有receiver时，selector/ABI正确也不会加载首页全库存
+
+- **直接证据**：93设备日志`/private/tmp/meiflow-08893-live.xNIjy8/idevicesyslog-full.txt`中，抖音首页先由`IESIMChatDataManager.loadSessions`得到20条；随后十次`douyin-headless-pagination-start`全部为`controllerCount=0/initialCount=0/loadMoreContract=0`，用户等待30秒且始终停首页，Dock仍约20条。`AWEIMChatListViewController -loadMoreDataIfNeedWithCompletion:`的selector/types/offset静态上均正确，但首页根本没有该controller实例，所以实际调用次数为0。相同日志的QQ诊断在调用前即为`wrapperClass=0`，对应源码短类名`KernelServiceWrapper`，而当前QQ Mach-O真实Swift类是`_TtC26KernelServiceWrapperModule20KernelServiceWrapper`。抖音单头像诊断又得到`setImageCount=3/completionCalled=0/timeout=1/finalDiffersFromFirst=0`。
+- **坑**：看到类和selector存在就假定运行时一定有receiver；为“无UI加载”反复扫描window/controller树；把Swift模块类名缩短成源码显示名；或把原生loader的第一次`setImage:`、最终completion分别无条件当真图/必达终态。这些错误分别造成零调用、无效重试、合同前置拒绝和占位图污染。
+- **当前规则/护栏**：无UI全库存必须由首页已存在的库存owner执行。当前Aweme 39.9.0使用同一个`IESIMChatDataManager`的`hasMore`与`loadRemainSessionsWithCompletion:`；首批20条不得在remaining终态前宣称完整或先发布成目标库存。QQ普通C2C/Group只使用91已观察的ProAvatar identity/type/size/shape与当前Mach-O精确方法；特殊会话必须等原生hook给出完整参数，不猜。抖音头像用App自身`defaultAvatarPlaceholder`作阶段图负门；不等已证明不回调的completion，不恢复插件批量URLSession。所有加载保持身份single-flight、全进程并发上限、后台取消和批量publication。
+- **状态**：93的retained ChatList分页、错误Kernel短类名和头像completion等待方向已否定并从94生产移除。94静态ABI、完整回归、final构建及验包通过；manager remaining是否在目标设备一次得到约161、QQ全局ProAvatar completion覆盖率和抖音占位过滤效果仍待真机。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物
