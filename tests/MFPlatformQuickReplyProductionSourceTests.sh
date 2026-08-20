@@ -256,8 +256,34 @@ if printf '%s\n' "$DOUYIN_NATIVE_AVATAR_SOURCE" | \
     echo 'MFPlatform QuickReply production source test failed: Douyin native avatar loader starts a plugin URLSession request' >&2
     exit 1
 fi
-require "$MF_ADAPTER" 'MFObservedAWEURLModelURLListOffset = 310246684' \
+require "$MF_ADAPTER" 'MFObservedIESIMURLModelClass = @"IESIMURLModel"' \
+    'Douyin avatar URL model class is not pinned to the current App model'
+require "$MF_ADAPTER" 'MFObservedIESIMURLModelURLListOffset = 523465648' \
     'Douyin avatar URL list getter is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinSecondaryAvatarURLModelOffset =' \
+    'Douyin secondary avatar URL model is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinAvatarIconURLModelOffset = 524127760' \
+    'Douyin icon avatar URL model is not pinned'
+require "$MF_ADAPTER" '@"secondaryAvatarURLModel"' \
+    'Douyin secondary avatar candidates are not consumed'
+require "$MF_ADAPTER" '@"avatarIconURLModel"' \
+    'Douyin icon avatar candidates are not consumed'
+require "$MF_ADAPTER" 'MFObservedQQProAvatarServiceClass' \
+    'QQ native ProAvatar provider is missing'
+require "$MF_ADAPTER" 'MFObservedQQProAvatarMemoryOffset = 157156384' \
+    'QQ ProAvatar memory getter is not pinned'
+require "$MF_ADAPTER" 'MFObservedQQProAvatarPathOffset = 157169508' \
+    'QQ ProAvatar cache-path getter is not pinned'
+require "$MF_ADAPTER" 'messageType2AvatarIdentityType:' \
+    'QQ avatar identity-type mapping is not delegated to the App'
+require "$MF_ADAPTER" '[nativeAvatarData isEqualToData:visibleAvatarData]' \
+    'QQ offscreen native avatars are not validated against visible App output'
+require "$MF_ADAPTER" 'validatedNativeAvatarChatTypes' \
+    'QQ native avatar validation is not applied by chat type'
+require "$MF_ADAPTER" 'detachedListReady' \
+    'Douyin retained ChatList cannot use exact native selection when detached'
+require "$MF_ADAPTER" 'listSelectionReady = listSurfaceReady || detachedListReady' \
+    'Douyin detached list is not admitted through the exact row route'
 require "$MF_ADAPTER" 'MFObservedMaximumConcurrentAvatarLoads = 2' \
     'platform avatar downloads lack a process-wide concurrency bound'
 require "$MF_ADAPTER" 'MFObservedMaximumConcurrentAvatarLoads;' \
