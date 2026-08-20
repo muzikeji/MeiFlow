@@ -288,6 +288,23 @@ require "$MF_ADAPTER" 'MFObservedOriginalQQAvatarLoad(view' \
     'QQ avatar load hook does not forward the App implementation'
 require "$MF_ADAPTER" 'MFObservedQQAvatarDiagnosticMaximumEvents = 128' \
     'QQ avatar diagnostic is not process bounded'
+require "$MF_ADAPTER" 'qqAvatarDiagnosticBindSignatures' \
+    'QQ avatar binding diagnostic is still exhausted by duplicate rows'
+require "$MF_ADAPTER" 'qqAvatarDiagnosticLoadSignatures' \
+    'QQ avatar load diagnostic is still exhausted by duplicate calls'
+require "$MF_ADAPTER" 'deduplicatedBySignature=1' \
+    'QQ avatar diagnostic does not report its unique-signature contract'
+require "$MF_ADAPTER" 'MFObservedQQAvatarIdentitySourcesForBinding' \
+    'QQ avatar identity is not correlated with the current contact'
+for match_field in \
+    matchesPeerUID \
+    matchesPeerUIN \
+    matchesNativeID \
+    matchesContactID \
+    matchesDiffIdentifier; do
+    require "$MF_ADAPTER" "$match_field=%d" \
+        "QQ avatar diagnostic omits identity source: $match_field"
+done
 require "$MF_ADAPTER" 'observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0' \
     'QQ avatar diagnostic can mutate or expose private values'
 if grep -Fq 'loadAvatarImageInMemoryWithIdentity:' "$MF_ADAPTER" ||
@@ -302,8 +319,14 @@ require "$MF_ADAPTER" '"@?16@0:8"' \
     'Douyin customized avatar getter types are not exact'
 require "$MF_ADAPTER" 'event=douyin-avatar-source-summary' \
     'Douyin avatar source coverage is not summarized'
+require "$MF_ADAPTER" 'conversationIcon=%lu' \
+    'Douyin inherited conversation icon source is not classified'
 require "$MF_ADAPTER" 'customizedOnly=%lu noCandidate=%lu URLLogged=0' \
     'Douyin missing avatar candidates are not value-free diagnosable'
+require "$MF_ADAPTER" 'event=douyin-avatar-no-candidate-shape' \
+    'Douyin no-candidate sessions lack a type-only diagnostic'
+require "$MF_ADAPTER" 'modelTypeHistogram=%@ serviceTypeHistogram=%@ conversationTypeHistogram=%@ numericOnly=1' \
+    'Douyin no-candidate diagnostic is not limited to numeric type histograms'
 require "$MF_ADAPTER" 'routeModel != nil &&' \
     'Douyin high-level transfer still accepts a missing route model'
 if grep -Fq 'routeModel == nil ||' "$MF_ADAPTER"; then

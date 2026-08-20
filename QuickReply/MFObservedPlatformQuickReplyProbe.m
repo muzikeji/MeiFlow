@@ -347,6 +347,10 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) BOOL qqListTopologyEmitted;
 @property (nonatomic, assign) NSUInteger qqAvatarDiagnosticBindCount;
 @property (nonatomic, assign) NSUInteger qqAvatarDiagnosticLoadCount;
+@property (nonatomic, strong) NSMutableSet<NSString *>
+    *qqAvatarDiagnosticBindSignatures;
+@property (nonatomic, strong) NSMutableSet<NSString *>
+    *qqAvatarDiagnosticLoadSignatures;
 @property (nonatomic, copy, nullable) NSData *pendingAvatarData;
 @property (nonatomic, weak, nullable) id latestDouyinListController;
 @property (nonatomic, strong, nullable) NSIndexPath *pendingDouyinIndexPath;
@@ -367,10 +371,10 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 - (void)observeQQCollectionSelection:
             (UICollectionView *)collectionView
                                   indexPath:(NSIndexPath *)indexPath;
-- (void)observeQQAvatarListBindForView:(id)view
+- (BOOL)observeQQAvatarListBindForView:(id)view
                                 peerUIN:(id)peerUIN
                                chatType:(int)chatType;
-- (void)observeQQAvatarLoadForView:(id)view
+- (BOOL)observeQQAvatarLoadForView:(id)view
                            identity:(id)identity
                                type:(int64_t)type
                             sceneID:(int64_t)sceneID
@@ -973,6 +977,92 @@ static id MFObservedQQDiffIdentifierFromCurrentContact(id contact) {
     return [value conformsToProtocol:@protocol(NSCopying)] ? value : nil;
 }
 
+static NSDictionary<NSString *, id> *
+MFObservedQQAvatarIdentitySourcesForBinding(
+    id recentController,
+    NSString *boundPeer,
+    int chatType,
+    NSUInteger *matchCountOut
+) {
+    Class controllerClass = NSClassFromString(
+        MFObservedQQRecentControllerClass);
+    Class partClass = NSClassFromString(MFObservedQQListPartClass);
+    Class contactClass = NSClassFromString(MFObservedQQCurrentContactClass);
+    id part = MFObservedInvokeObjectGetter(
+        recentController, controllerClass, @"msgListViewPart", @"QQ",
+        MFObservedQQListPartOffset);
+    NSArray *contacts = MFObservedInvokeObjectGetter(
+        part, partClass, @"sessionRawData", @"QQ",
+        MFObservedQQSessionRawDataOffset);
+    if (![contacts isKindOfClass:NSArray.class] ||
+        contacts.count > MFObservedMaximumSessions ||
+        boundPeer.length == 0) {
+        if (matchCountOut != NULL) {
+            *matchCountOut = 0;
+        }
+        return nil;
+    }
+    id matchedContact = nil;
+    NSUInteger matchCount = 0;
+    for (id contact in contacts) {
+        int64_t candidateChatType = 0;
+        uint64_t peerUIN = 0;
+        BOOL chatTypeKnown = MFObservedInvokeSignedIntegerGetter(
+            contact, contactClass, @"chatType", "i16@0:8", @"QQ",
+            MFObservedQQCurrentChatTypeOffset, &candidateChatType);
+        BOOL peerUINKnown = MFObservedInvokeUnsignedIntegerGetter(
+            contact, contactClass, @"peerUin", @"QQ",
+            MFObservedQQCurrentPeerUINOffset, &peerUIN);
+        NSString *candidatePeer = peerUINKnown ?
+            [NSString stringWithFormat:@"%llu",
+                (unsigned long long)peerUIN] : nil;
+        if (!chatTypeKnown || candidateChatType != chatType ||
+            ![candidatePeer isEqualToString:boundPeer]) {
+            continue;
+        }
+        matchCount += 1;
+        matchedContact = contact;
+    }
+    if (matchCountOut != NULL) {
+        *matchCountOut = matchCount;
+    }
+    if (matchCount != 1 || matchedContact == nil) {
+        return nil;
+    }
+
+    NSString *peerUID = MFObservedStringFromValue(
+        MFObservedInvokeObjectGetter(
+            matchedContact, contactClass, @"peerUid", @"QQ",
+            MFObservedQQCurrentPeerUIDOffset));
+    uint64_t peerUIN = 0;
+    BOOL peerUINKnown = MFObservedInvokeUnsignedIntegerGetter(
+        matchedContact, contactClass, @"peerUin", @"QQ",
+        MFObservedQQCurrentPeerUINOffset, &peerUIN);
+    NSString *peerUINString = peerUINKnown ?
+        [NSString stringWithFormat:@"%llu", (unsigned long long)peerUIN] :
+        nil;
+    NSString *nativeIdentifier = MFObservedStringFromValue(
+        MFObservedInvokeObjectGetter(
+            matchedContact, contactClass, @"id", @"QQ",
+            MFObservedQQCurrentIDOffset));
+    uint64_t contactID = 0;
+    BOOL contactIDKnown = MFObservedInvokeUnsignedIntegerGetterWithTypes(
+        matchedContact, contactClass, @"contactId", "Q16@0:8", @"QQ",
+        MFObservedQQCurrentContactIDOffset, &contactID);
+    NSString *contactIDString = contactIDKnown ?
+        [NSString stringWithFormat:@"%llu",
+            (unsigned long long)contactID] : nil;
+    NSString *diffIdentifier = MFObservedStringFromValue(
+        MFObservedQQDiffIdentifierFromCurrentContact(matchedContact));
+    return @{
+        @"peerUID": peerUID ?: NSNull.null,
+        @"peerUIN": peerUINString ?: NSNull.null,
+        @"nativeID": nativeIdentifier ?: NSNull.null,
+        @"contactID": contactIDString ?: NSNull.null,
+        @"diffIdentifier": diffIdentifier ?: NSNull.null
+    };
+}
+
 static NSDictionary<NSString *, NSString *> *
 MFObservedDouyinIdentityValuesFromController(id controller) {
     Class owner = NSClassFromString(MFObservedDouyinMessageController);
@@ -1067,6 +1157,29 @@ static void MFObservedAppendAvatarURLs(
             [URLs addObject:URLString];
         }
     }
+}
+
+static void MFObservedIncrementNumericHistogram(
+    NSMutableDictionary<NSString *, NSNumber *> *histogram,
+    BOOL known,
+    int64_t value
+) {
+    NSString *key = known ? [NSString stringWithFormat:@"%lld",
+        (long long)value] : @"unknown";
+    histogram[key] = @([histogram[key] unsignedIntegerValue] + 1);
+}
+
+static NSString *MFObservedNumericHistogramDescription(
+    NSDictionary<NSString *, NSNumber *> *histogram
+) {
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    NSArray<NSString *> *keys = [histogram.allKeys
+        sortedArrayUsingSelector:@selector(compare:)];
+    for (NSString *key in keys) {
+        [parts addObject:[NSString stringWithFormat:@"%@:%lu", key,
+            (unsigned long)[histogram[key] unsignedIntegerValue]]];
+    }
+    return parts.count > 0 ? [parts componentsJoinedByString:@","] : @"";
 }
 
 static NSArray<NSString *> *MFObservedDouyinAvatarURLsFromModel(
@@ -1342,6 +1455,8 @@ static BOOL MFObservedControllerContainsDescendant(
         _nativeAvatarCaptureViews = [NSMutableDictionary dictionary];
         _avatarLoadQueue = [NSMutableArray array];
         _queuedAvatarIdentities = [NSMutableSet set];
+        _qqAvatarDiagnosticBindSignatures = [NSMutableSet set];
+        _qqAvatarDiagnosticLoadSignatures = [NSMutableSet set];
         _lastCompletedPublicationRecords = @[];
         _lastDouyinInventoryStructure = @[];
         NSURLSessionConfiguration *configuration =
@@ -2047,41 +2162,59 @@ static BOOL MFObservedControllerContainsDescendant(
           self.pendingQQContact != nil);
 }
 
-- (void)observeQQAvatarListBindForView:(id)view
+- (BOOL)observeQQAvatarListBindForView:(id)view
                                 peerUIN:(id)peerUIN
                                chatType:(int)chatType {
-    if (self.qqAvatarDiagnosticBindCount >=
-            MFObservedQQAvatarDiagnosticMaximumEvents) {
-        return;
-    }
-    self.qqAvatarDiagnosticBindCount += 1;
     NSString *peerValue = MFObservedStringFromValue(peerUIN);
-    objc_setAssociatedObject(view, MFObservedQQAvatarBindingContextKey, @{
+    NSUInteger contactMatchCount = 0;
+    NSDictionary<NSString *, id> *identitySources =
+        MFObservedQQAvatarIdentitySourcesForBinding(
+            self.latestQQRecentController, peerValue, chatType,
+            &contactMatchCount);
+    NSMutableDictionary<NSString *, id> *context = [@{
         @"peerValue": peerValue ?: NSNull.null,
-        @"chatType": @(chatType)
-    }, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        @"chatType": @(chatType),
+        @"contactMatchCount": @(contactMatchCount)
+    } mutableCopy];
+    if (identitySources != nil) {
+        [context addEntriesFromDictionary:identitySources];
+    }
+    objc_setAssociatedObject(view, MFObservedQQAvatarBindingContextKey,
+        [context copy], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    NSString *peerClass = peerUIN == nil ? @"" :
+        NSStringFromClass([peerUIN class]);
+    NSString *signature = [NSString stringWithFormat:
+        @"%d|%@|%lu|%lu|%d", chatType, peerClass,
+        (unsigned long)peerValue.length,
+        (unsigned long)contactMatchCount,
+        identitySources != nil];
+    if ([self.qqAvatarDiagnosticBindSignatures containsObject:signature] ||
+        self.qqAvatarDiagnosticBindCount >=
+            MFObservedQQAvatarDiagnosticMaximumEvents) {
+        return NO;
+    }
+    [self.qqAvatarDiagnosticBindSignatures addObject:signature];
+    self.qqAvatarDiagnosticBindCount += 1;
     UIImage *shownImage = MFObservedQQShownImageForView(view);
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-bind sequence=%lu chatType=%d peerPresent=%d peerClass=%@ peerLength=%lu shownImageBefore=%d observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-bind uniqueSequence=%lu chatType=%d peerPresent=%d peerClass=%@ peerLength=%lu contactMatchCount=%lu contactResolved=%d shownImageBefore=%d deduplicatedBySignature=1 observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
           (unsigned long)self.qqAvatarDiagnosticBindCount,
           chatType,
           peerValue.length > 0,
-          peerUIN == nil ? @"" : NSStringFromClass([peerUIN class]),
+          peerClass,
           (unsigned long)peerValue.length,
+          (unsigned long)contactMatchCount,
+          identitySources != nil,
           shownImage.CGImage != NULL);
+    return YES;
 }
 
-- (void)observeQQAvatarLoadForView:(id)view
+- (BOOL)observeQQAvatarLoadForView:(id)view
                            identity:(id)identity
                                type:(int64_t)type
                             sceneID:(int64_t)sceneID
                                size:(int64_t)size
                               shape:(int64_t)shape
                           parameter:(id)parameter {
-    if (self.qqAvatarDiagnosticLoadCount >=
-            MFObservedQQAvatarDiagnosticMaximumEvents) {
-        return;
-    }
-    self.qqAvatarDiagnosticLoadCount += 1;
     NSDictionary *context = objc_getAssociatedObject(
         view, MFObservedQQAvatarBindingContextKey);
     NSString *boundPeer = [context[@"peerValue"]
@@ -2091,23 +2224,67 @@ static BOOL MFObservedControllerContainsDescendant(
         isKindOfClass:NSNumber.class] ? context[@"chatType"] : nil;
     BOOL identityMatchesBoundPeer = identityValue.length > 0 &&
         boundPeer.length > 0 && [identityValue isEqualToString:boundPeer];
+    NSString *peerUID = [context[@"peerUID"]
+        isKindOfClass:NSString.class] ? context[@"peerUID"] : nil;
+    NSString *peerUIN = [context[@"peerUIN"]
+        isKindOfClass:NSString.class] ? context[@"peerUIN"] : nil;
+    NSString *nativeID = [context[@"nativeID"]
+        isKindOfClass:NSString.class] ? context[@"nativeID"] : nil;
+    NSString *contactID = [context[@"contactID"]
+        isKindOfClass:NSString.class] ? context[@"contactID"] : nil;
+    NSString *diffIdentifier = [context[@"diffIdentifier"]
+        isKindOfClass:NSString.class] ? context[@"diffIdentifier"] : nil;
+    BOOL matchesPeerUID = identityValue.length > 0 &&
+        [identityValue isEqualToString:peerUID];
+    BOOL matchesPeerUIN = identityValue.length > 0 &&
+        [identityValue isEqualToString:peerUIN];
+    BOOL matchesNativeID = identityValue.length > 0 &&
+        [identityValue isEqualToString:nativeID];
+    BOOL matchesContactID = identityValue.length > 0 &&
+        [identityValue isEqualToString:contactID];
+    BOOL matchesDiffIdentifier = identityValue.length > 0 &&
+        [identityValue isEqualToString:diffIdentifier];
+    NSString *identityClass = identity == nil ? @"" :
+        NSStringFromClass([identity class]);
+    NSString *parameterClass = parameter == nil ? @"" :
+        NSStringFromClass([parameter class]);
+    NSString *signature = [NSString stringWithFormat:
+        @"%d|%d|%d|%@|%lu|%d|%d|%d|%d|%d|%d|%lld|%lld|%lld|%lld|%@",
+        context != nil, chatType != nil, chatType.intValue, identityClass,
+        (unsigned long)identityValue.length, identityMatchesBoundPeer,
+        matchesPeerUID, matchesPeerUIN, matchesNativeID, matchesContactID,
+        matchesDiffIdentifier, (long long)type, (long long)sceneID,
+        (long long)size, (long long)shape, parameterClass];
+    if ([self.qqAvatarDiagnosticLoadSignatures containsObject:signature] ||
+        self.qqAvatarDiagnosticLoadCount >=
+            MFObservedQQAvatarDiagnosticMaximumEvents) {
+        return NO;
+    }
+    [self.qqAvatarDiagnosticLoadSignatures addObject:signature];
+    self.qqAvatarDiagnosticLoadCount += 1;
     UIImage *shownImage = MFObservedQQShownImageForView(view);
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-load sequence=%lu bindingPresent=%d chatTypeKnown=%d chatType=%d identityPresent=%d identityClass=%@ identityLength=%lu identityMatchesBoundPeer=%d type=%lld sceneID=%lld size=%lld shape=%lld parameterPresent=%d parameterClass=%@ shownImageBefore=%d observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-load uniqueSequence=%lu bindingPresent=%d chatTypeKnown=%d chatType=%d identityPresent=%d identityClass=%@ identityLength=%lu identityMatchesBoundPeer=%d matchesPeerUID=%d matchesPeerUIN=%d matchesNativeID=%d matchesContactID=%d matchesDiffIdentifier=%d type=%lld sceneID=%lld size=%lld shape=%lld parameterPresent=%d parameterClass=%@ shownImageBefore=%d deduplicatedBySignature=1 observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
           (unsigned long)self.qqAvatarDiagnosticLoadCount,
           context != nil,
           chatType != nil,
           chatType.intValue,
           identityValue.length > 0,
-          identity == nil ? @"" : NSStringFromClass([identity class]),
+          identityClass,
           (unsigned long)identityValue.length,
           identityMatchesBoundPeer,
+          matchesPeerUID,
+          matchesPeerUIN,
+          matchesNativeID,
+          matchesContactID,
+          matchesDiffIdentifier,
           (long long)type,
           (long long)sceneID,
           (long long)size,
           (long long)shape,
           parameter != nil,
-          parameter == nil ? @"" : NSStringFromClass([parameter class]),
+          parameterClass,
           shownImage.CGImage != NULL);
+    return YES;
 }
 
 - (void)observeDouyinSelectionWithController:(id)controller
@@ -2805,8 +2982,15 @@ static BOOL MFObservedControllerContainsDescendant(
     NSUInteger avatarSecondarySourceCount = 0;
     NSUInteger avatarIconSourceCount = 0;
     NSUInteger avatarCustomizedBlockCount = 0;
+    NSUInteger avatarConversationIconCount = 0;
     NSUInteger avatarCustomizedOnlyCount = 0;
     NSUInteger avatarNoCandidateCount = 0;
+    NSMutableDictionary<NSString *, NSNumber *> *noCandidateModelTypes =
+        [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, NSNumber *> *noCandidateServiceTypes =
+        [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, NSNumber *> *
+        noCandidateConversationTypes = [NSMutableDictionary dictionary];
     NSMutableSet<NSString *> *currentIdentities = [NSMutableSet set];
     NSMutableArray<NSDictionary<NSString *, id> *> *candidates =
         [NSMutableArray arrayWithCapacity:reported];
@@ -2833,6 +3017,8 @@ static BOOL MFObservedControllerContainsDescendant(
         BOOL avatarIcon = [values[@"avatarSourceIcon"] boolValue];
         BOOL avatarCustomized =
             [values[@"avatarSourceCustomizedBlock"] boolValue];
+        BOOL avatarConversationIcon =
+            [values[@"avatarSourceConversationIcon"] boolValue];
         NSArray<NSString *> *avatarURLs = [values[@"avatarURLs"]
             isKindOfClass:NSArray.class] ? values[@"avatarURLs"] : @[];
         avatarDirectSourceCount += avatarDirect;
@@ -2840,9 +3026,31 @@ static BOOL MFObservedControllerContainsDescendant(
         avatarSecondarySourceCount += avatarSecondary;
         avatarIconSourceCount += avatarIcon;
         avatarCustomizedBlockCount += avatarCustomized;
+        avatarConversationIconCount += avatarConversationIcon;
         avatarCustomizedOnlyCount += avatarCustomized &&
             avatarURLs.count == 0;
         avatarNoCandidateCount += avatarURLs.count == 0;
+        if (avatarURLs.count == 0) {
+            int64_t modelType = 0;
+            BOOL modelTypeKnown = MFObservedInvokeSignedIntegerGetter(
+                model, modelClass, @"type", "q16@0:8", @"AwemeCore",
+                MFObservedDouyinModelTypeOffset, &modelType);
+            int64_t serviceType = 0;
+            BOOL serviceTypeKnown = MFObservedInvokeSignedIntegerGetter(
+                model, modelClass, @"serviceType", "q16@0:8",
+                @"AwemeCore", MFObservedDouyinServiceTypeOffset,
+                &serviceType);
+            NSNumber *conversationType = [values[@"conversationType"]
+                isKindOfClass:NSNumber.class] ?
+                    values[@"conversationType"] : nil;
+            MFObservedIncrementNumericHistogram(
+                noCandidateModelTypes, modelTypeKnown, modelType);
+            MFObservedIncrementNumericHistogram(
+                noCandidateServiceTypes, serviceTypeKnown, serviceType);
+            MFObservedIncrementNumericHistogram(
+                noCandidateConversationTypes, conversationType != nil,
+                conversationType.longLongValue);
+        }
         NSString *identity = values == nil ? nil :
             [NSString stringWithFormat:@"douyin|%@|%@",
                 values[@"conversationID"], values[@"shortID"]];
@@ -2898,16 +3106,23 @@ static BOOL MFObservedControllerContainsDescendant(
           (unsigned long)unresolvedCount,
           (unsigned long)duplicateCount,
           (unsigned long)localAvatarCount);
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-avatar-source-summary reported=%lu eligible=%lu direct=%lu primary=%lu secondary=%lu icon=%lu customizedBlock=%lu customizedOnly=%lu noCandidate=%lu URLLogged=0 identityLogged=0 avatarBytesLogged=0",
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-avatar-source-summary reported=%lu eligible=%lu direct=%lu primary=%lu secondary=%lu icon=%lu conversationIcon=%lu customizedBlock=%lu customizedOnly=%lu noCandidate=%lu URLLogged=0 identityLogged=0 avatarBytesLogged=0",
           (unsigned long)reported,
           (unsigned long)eligibleCount,
           (unsigned long)avatarDirectSourceCount,
           (unsigned long)avatarPrimarySourceCount,
           (unsigned long)avatarSecondarySourceCount,
           (unsigned long)avatarIconSourceCount,
+          (unsigned long)avatarConversationIconCount,
           (unsigned long)avatarCustomizedBlockCount,
           (unsigned long)avatarCustomizedOnlyCount,
           (unsigned long)avatarNoCandidateCount);
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-avatar-no-candidate-shape noCandidate=%lu modelTypeHistogram=%@ serviceTypeHistogram=%@ conversationTypeHistogram=%@ numericOnly=1 identityLogged=0 nicknameLogged=0 URLLogged=0 avatarBytesLogged=0",
+          (unsigned long)avatarNoCandidateCount,
+          MFObservedNumericHistogramDescription(noCandidateModelTypes),
+          MFObservedNumericHistogramDescription(noCandidateServiceTypes),
+          MFObservedNumericHistogramDescription(
+              noCandidateConversationTypes));
     if (!complete) {
         return;
     }
@@ -3002,6 +3217,9 @@ static BOOL MFObservedControllerContainsDescendant(
     }
     NSMutableDictionary<NSString *, id> *values =
         [conversationValues mutableCopy];
+    BOOL conversationIcon = [conversationValues[@"avatarURLs"]
+        isKindOfClass:NSArray.class] &&
+        [conversationValues[@"avatarURLs"] count] > 0;
     MFObservedDouyinAvatarSources avatarSources = {0};
     NSArray<NSString *> *avatarURLs =
         MFObservedDouyinAvatarURLsFromModel(model, &avatarSources);
@@ -3014,6 +3232,7 @@ static BOOL MFObservedControllerContainsDescendant(
     values[@"avatarSourceIcon"] = @(avatarSources.icon);
     values[@"avatarSourceCustomizedBlock"] = @(
         avatarSources.customizedBlock);
+    values[@"avatarSourceConversationIcon"] = @(conversationIcon);
     return [values copy];
 }
 
@@ -4124,20 +4343,16 @@ static void MFObservedQQAvatarListBindHook(id view,
                                            int chatType) {
     MFObservedPlatformQuickReplyProbe *probe =
         [MFObservedPlatformQuickReplyProbe sharedProbe];
-    BOOL diagnosticAdmitted = MFObservedQQAvatarListBindAdmission &&
-        probe.qqAvatarDiagnosticBindCount <
-            MFObservedQQAvatarDiagnosticMaximumEvents;
-    if (diagnosticAdmitted) {
+    BOOL diagnosticLogged = MFObservedQQAvatarListBindAdmission &&
         [probe
             observeQQAvatarListBindForView:view
             peerUIN:peerUIN
             chatType:chatType];
-    }
     if (MFObservedOriginalQQAvatarListBind != NULL) {
         MFObservedOriginalQQAvatarListBind(
             view, selector, peerUIN, chatType);
     }
-    if (diagnosticAdmitted) {
+    if (diagnosticLogged) {
         UIImage *shownImage = MFObservedQQShownImageForView(view);
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-bind-returned chatType=%d shownImageAfter=%d observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
               chatType,
@@ -4155,10 +4370,7 @@ static void MFObservedQQAvatarLoadHook(id view,
                                        id parameter) {
     MFObservedPlatformQuickReplyProbe *probe =
         [MFObservedPlatformQuickReplyProbe sharedProbe];
-    BOOL diagnosticAdmitted = MFObservedQQAvatarLoadAdmission &&
-        probe.qqAvatarDiagnosticLoadCount <
-            MFObservedQQAvatarDiagnosticMaximumEvents;
-    if (diagnosticAdmitted) {
+    BOOL diagnosticLogged = MFObservedQQAvatarLoadAdmission &&
         [probe
             observeQQAvatarLoadForView:view
             identity:identity
@@ -4167,12 +4379,11 @@ static void MFObservedQQAvatarLoadHook(id view,
             size:size
             shape:shape
             parameter:parameter];
-    }
     if (MFObservedOriginalQQAvatarLoad != NULL) {
         MFObservedOriginalQQAvatarLoad(view, selector, identity, type,
             sceneID, size, shape, parameter);
     }
-    if (diagnosticAdmitted) {
+    if (diagnosticLogged) {
         UIImage *shownImage = MFObservedQQShownImageForView(view);
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-load-returned shownImageAfter=%d observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
               shownImage.CGImage != NULL);
