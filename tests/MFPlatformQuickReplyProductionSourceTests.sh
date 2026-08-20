@@ -463,18 +463,42 @@ require "$MF_ADAPTER" 'event=douyin-global-remaining-start' \
     'Douyin manager-owned remaining inventory start is not observable'
 require "$MF_ADAPTER" 'event=douyin-global-remaining-completed' \
     'Douyin manager-owned remaining inventory has no bounded terminal event'
-require "$MF_ADAPTER" 'MFObservedDouyinHasMoreRemoteOffset = 518001276' \
-    'Douyin manager remote-availability ABI is not pinned'
-require "$MF_ADAPTER" 'MFObservedDouyinContinueFetchPullOffset = 518001380' \
-    'Douyin manager remote-fetch ABI is not pinned'
-require "$MF_ADAPTER" '@"continueFetchPullWithCompletion:"' \
-    'Douyin homepage cannot continue the manager-owned remote inventory'
-require "$MF_ADAPTER" 'MFObservedDouyinRemoteMaximumPages = 16' \
-    'Douyin manager remote pagination is not page bounded'
-require "$MF_ADAPTER" 'event=douyin-global-remote-page' \
-    'Douyin manager remote page progress is not observable'
-require "$MF_ADAPTER" 'event=douyin-global-remote-completed' \
-    'Douyin manager remote pagination has no terminal event'
+if grep -Fq 'continueFetchPullWithCompletion:' "$MF_ADAPTER" ||
+   grep -Fq 'event=douyin-global-remote-page' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: disproved 95 manager remote loop remains active' >&2
+    exit 1
+fi
+require "$MF_ADAPTER" 'MFObservedDouyinDataControllerManagerClass =' \
+    'Douyin shared list data-controller manager class is missing'
+require "$MF_ADAPTER" 'MFObservedDouyinDataControllerManagerSharedOffset =' \
+    'Douyin shared list data-controller manager ABI is not pinned'
+require "$MF_ADAPTER" '283840148;' \
+    'Douyin shared list data-controller manager offset is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinCreateBaseControllersOffset =' \
+    'Douyin base list data-controller factory ABI is not pinned'
+require "$MF_ADAPTER" '283840316;' \
+    'Douyin base list data-controller factory offset is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinRefactorDataControllerClass =' \
+    'Douyin main refactor list data-controller class is missing'
+for contract in \
+    'MFObservedDouyinRefactorLoadOffset = 524492500' \
+    'MFObservedDouyinRefactorHasMoreOffset = 524494032' \
+    'MFObservedDouyinRefactorChatCountOffset = 524494160'; do
+    require "$MF_ADAPTER" "$contract" \
+        "Douyin refactor data-controller ABI is missing: $contract"
+done
+require "$MF_ADAPTER" 'MFObservedDouyinRefactorHasMoreRemoteOffset =' \
+    'Douyin refactor remote-availability ABI is missing'
+require "$MF_ADAPTER" '524494096;' \
+    'Douyin refactor remote-availability offset is not pinned'
+require "$MF_ADAPTER" '@"loadRemainingChatListWithCompletion:"' \
+    'Douyin diagnostic does not call the App list data-controller once'
+require "$MF_ADAPTER" 'event=douyin-data-controller-diagnostic' \
+    'Douyin shared list data-controller diagnostic is not observable'
+require "$MF_ADAPTER" 'loadInvoked=%d pageLoop=0 storePublished=0 navigationInvoked=0' \
+    'Douyin data-controller diagnostic can loop, publish, or navigate'
+require "$MF_ADAPTER" 'douyinDataControllerDiagnosticStarted' \
+    'Douyin data-controller diagnostic is not process one-shot'
 require "$MF_ADAPTER" 'navigationMutationInvoked=0 viewPresentationInvoked=0 periodicTimer=0' \
     'Douyin full inventory load does not state its no-UI and no-polling contract'
 require "$MF_ADAPTER" 'MFObservedDouyinConversationUtilClass =' \
@@ -487,6 +511,10 @@ require "$MF_ADAPTER" 'douyinRouteModelForSession:' \
     'Douyin high-level activation does not validate a converted route model'
 require "$MF_ADAPTER" 'event=douyin-route-model-converted' \
     'Douyin route-model conversion is not value-free auditable'
+require "$MF_ADAPTER" 'event=douyin-route-model-diagnostic' \
+    'Douyin one-conversation conversion diagnostic is missing'
+require "$MF_ADAPTER" 'storePublished=0 navigationInvoked=0 transferInvoked=0' \
+    'Douyin route-model diagnostic can publish or navigate'
 require "$MF_ADAPTER" 'event=douyin-high-level-fallback' \
     'Douyin loaded-page misses cannot fall back to the global route'
 if grep -Fq 'if (!routed && authoritativeListAvailable)' "$MF_ADAPTER"; then
