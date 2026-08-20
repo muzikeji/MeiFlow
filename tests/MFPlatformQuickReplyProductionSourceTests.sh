@@ -358,7 +358,7 @@ require "$MF_ADAPTER" 'periodicTimer=0' \
     'Douyin list coalescing can be confused with polling'
 require "$MF_ADAPTER" 'lastDouyinInventoryStructure' \
     'Douyin list publication lacks a structural digest'
-require "$MF_ADAPTER" 'structuralDigestChanged=%d stableAvatarChanged=%d publishRequested=%d dynamicCellRecapture=0' \
+require "$MF_ADAPTER" 'structuralDigestChanged=%d stableAvatarChanged=%d publishRequested=%d globalInventoryPreserved=1 dynamicCellRecapture=0' \
     'Douyin structural/avatar publication decision is not explicit'
 require "$MF_ADAPTER" 'if (publishRequested)' \
     'Douyin unchanged list snapshots still publish'
@@ -390,12 +390,22 @@ require "$MF_ADAPTER" 'event=avatar-batch-publish' \
     'avatar completions are not consolidated before publication'
 require "$MF_ADAPTER" 'lastCompletedPublicationRecords' \
     'identical platform snapshots can still rewrite Store and Dock'
-require "$MF_ADAPTER" 'session.nativeOrder = (NSUInteger)indexPath.row;' \
-    'Douyin visible list order does not override bootstrap order'
+require "$MF_ADAPTER" 'if (!session.nativeOrderKnown)' \
+    'Douyin list binding can still overwrite global native order'
 require "$MF_ADAPTER" 'session.nativeOrder = nativeOrder++;' \
     'platform inventories do not assign stable native order'
 require "$MF_ADAPTER" 'twoPhaseCommit=1' \
     'Douyin list order is not committed atomically'
+DOUYIN_LIST_SOURCE=$(sed -n \
+    '/- (void)enumerateDouyinListController:/,/- (NSDictionary<NSString \*, id> \*)douyinIdentityValuesFromModel:/p' \
+    "$MF_ADAPTER")
+if printf '%s\n' "$DOUYIN_LIST_SOURCE" | \
+        grep -Fq 'removeObjectForKey:identity'; then
+    echo 'MFPlatform QuickReply production source test failed: page-local ChatList can still delete the global inventory' >&2
+    exit 1
+fi
+require "$MF_ADAPTER" 'globalInventoryPreserved=1' \
+    'Douyin page bindings do not report global-inventory preservation'
 require "$MF_ADAPTER" 'matchedFullIdentity' \
     'Douyin activation does not rebind the current full model identity'
 require "$MF_ADAPTER" 'event=douyin-list-route-admission' \
@@ -453,8 +463,36 @@ require "$MF_ADAPTER" 'event=douyin-global-remaining-start' \
     'Douyin manager-owned remaining inventory start is not observable'
 require "$MF_ADAPTER" 'event=douyin-global-remaining-completed' \
     'Douyin manager-owned remaining inventory has no bounded terminal event'
+require "$MF_ADAPTER" 'MFObservedDouyinHasMoreRemoteOffset = 518001276' \
+    'Douyin manager remote-availability ABI is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinContinueFetchPullOffset = 518001380' \
+    'Douyin manager remote-fetch ABI is not pinned'
+require "$MF_ADAPTER" '@"continueFetchPullWithCompletion:"' \
+    'Douyin homepage cannot continue the manager-owned remote inventory'
+require "$MF_ADAPTER" 'MFObservedDouyinRemoteMaximumPages = 16' \
+    'Douyin manager remote pagination is not page bounded'
+require "$MF_ADAPTER" 'event=douyin-global-remote-page' \
+    'Douyin manager remote page progress is not observable'
+require "$MF_ADAPTER" 'event=douyin-global-remote-completed' \
+    'Douyin manager remote pagination has no terminal event'
 require "$MF_ADAPTER" 'navigationMutationInvoked=0 viewPresentationInvoked=0 periodicTimer=0' \
     'Douyin full inventory load does not state its no-UI and no-polling contract'
+require "$MF_ADAPTER" 'MFObservedDouyinConversationUtilClass =' \
+    'Douyin native Conversation-to-ChatModel converter class is missing'
+require "$MF_ADAPTER" 'MFObservedDouyinConvertChatModelOffset = 521608152' \
+    'Douyin native Conversation-to-ChatModel converter ABI is not pinned'
+require "$MF_ADAPTER" '@"awe_convertToChatModel:"' \
+    'Douyin global sessions cannot obtain an App-native route model'
+require "$MF_ADAPTER" 'douyinRouteModelForSession:' \
+    'Douyin high-level activation does not validate a converted route model'
+require "$MF_ADAPTER" 'event=douyin-route-model-converted' \
+    'Douyin route-model conversion is not value-free auditable'
+require "$MF_ADAPTER" 'event=douyin-high-level-fallback' \
+    'Douyin loaded-page misses cannot fall back to the global route'
+if grep -Fq 'if (!routed && authoritativeListAvailable)' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: a loaded partial list still blocks global high-level routing' >&2
+    exit 1
+fi
 require "$MF_ADAPTER" 'MFObservedDouyinAvatarPlaceholderOffset = 521443972' \
     'Douyin App-native default avatar placeholder is not pinned'
 require "$MF_ADAPTER" '@"defaultAvatarPlaceholder"' \

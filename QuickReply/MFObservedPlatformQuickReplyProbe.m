@@ -127,7 +127,12 @@ static uint64_t const MFObservedDouyinLoadSessionsOffset = 517997384;
 static uint64_t const MFObservedDouyinLoadRemainingSessionsOffset =
     517997768;
 static uint64_t const MFObservedDouyinHasMoreOffset = 518065924;
+static uint64_t const MFObservedDouyinHasMoreRemoteOffset = 518001276;
+static uint64_t const MFObservedDouyinContinueFetchPullOffset = 518001380;
 static uint64_t const MFObservedDouyinDidLoadAllOffset = 518020480;
+static NSString * const MFObservedDouyinConversationUtilClass =
+    @"AWEIMCoreConversationUtil";
+static uint64_t const MFObservedDouyinConvertChatModelOffset = 521608152;
 static NSString * const MFObservedIESIMURLModelClass = @"IESIMURLModel";
 static uint64_t const MFObservedIESIMURLModelURLListOffset = 523465648;
 static NSString * const MFObservedDouyinRootController =
@@ -144,12 +149,14 @@ static NSUInteger const MFObservedMaximumAvatarURLCandidates = 4;
 static NSUInteger const MFObservedMaximumConcurrentAvatarLoads = 2;
 static NSUInteger const MFObservedQQAvatarDiagnosticMaximumEvents = 128;
 static NSUInteger const MFObservedDouyinBootstrapMaximumAttempts = 6;
+static NSUInteger const MFObservedDouyinRemoteMaximumPages = 16;
 static NSTimeInterval const MFObservedActivationDeadlineSeconds = 2.0;
 static NSTimeInterval const MFObservedAvatarRepublishDebounce = 0.75;
 static NSTimeInterval const MFObservedAvatarRepublishMaximumLatency = 2.0;
 static NSTimeInterval const MFObservedDouyinNativeAvatarTimeout = 12.0;
 static NSTimeInterval const MFObservedQQNativeAvatarTimeout = 6.0;
 static NSTimeInterval const MFObservedDouyinRemainingSessionsTimeout = 15.0;
+static NSTimeInterval const MFObservedDouyinRemotePageTimeout = 8.0;
 static NSTimeInterval const MFObservedDouyinListRefreshDebounce = 0.12;
 
 typedef void (*MFObservedViewDidAppearIMP)(id, SEL, BOOL);
@@ -396,6 +403,10 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) BOOL douyinRemainingSessionsFinished;
 @property (nonatomic, assign) uint64_t douyinRemainingSessionsSequence;
 @property (nonatomic, assign) NSUInteger douyinRemainingUpdateEventCount;
+@property (nonatomic, assign) BOOL douyinRemoteFetchStarted;
+@property (nonatomic, assign) BOOL douyinRemoteFetchFinished;
+@property (nonatomic, assign) uint64_t douyinRemoteFetchSequence;
+@property (nonatomic, assign) NSUInteger douyinRemoteUpdateEventCount;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *>
     *lastDouyinInventoryStructure;
 @property (nonatomic, copy, nullable) NSString *pendingActivationIdentity;
@@ -426,6 +437,13 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 - (BOOL)refreshDouyinGlobalInventory;
 - (BOOL)startDouyinRemainingSessionsIfPossible:(id)manager
                                    initialCount:(NSUInteger)initialCount;
+- (BOOL)startDouyinRemoteFetchIfPossible:(id)manager
+                              initialCount:(NSUInteger)initialCount;
+- (void)runDouyinRemoteFetchPage:(id)manager
+                            page:(NSUInteger)page;
+- (nullable id)douyinRouteModelForSession:
+            (MFObservedPlatformSession *)session
+                                      converted:(BOOL *)convertedOut;
 - (void)observeDouyinListDidUpdate:(id)controller;
 - (void)observeDouyinChatsDidUpdate:(id)manager;
 - (BOOL)refreshQQInventoryFromController:(UIViewController *)controller;
@@ -3604,6 +3622,7 @@ static BOOL MFObservedControllerContainsDescendant(
     BOOL structureChanged = ![structure isEqualToArray:
         self.lastDouyinInventoryStructure];
     BOOL avatarChanged = NO;
+    NSUInteger addedSessionCount = 0;
     for (NSDictionary<NSString *, id> *candidate in candidates) {
         NSString *identity = candidate[@"identity"];
         NSDictionary<NSString *, id> *values =
@@ -3619,6 +3638,7 @@ static BOOL MFObservedControllerContainsDescendant(
         NSData *previousAvatar = session.avatarData;
         BOOL previousPlaceholder = session == nil ||
             session.avatarIsPlaceholder;
+        BOOL sessionWasMissing = session == nil;
         session = [self upsertIdentity:identity
                               nickname:values[@"nickname"] ?: @""
                             avatarData:avatarData
@@ -3626,6 +3646,7 @@ static BOOL MFObservedControllerContainsDescendant(
         if (session == nil) {
             return;
         }
+        addedSessionCount += sessionWasMissing;
         avatarChanged = avatarChanged ||
             previousPlaceholder != session.avatarIsPlaceholder ||
             !((previousAvatar == nil && session.avatarData == nil) ||
@@ -3636,8 +3657,10 @@ static BOOL MFObservedControllerContainsDescendant(
         session.listIndexPath = indexPath;
         session.nativeListIdentity = values[@"sessionID"] ?:
             session.nativeListIdentity;
-        session.nativeOrder = (NSUInteger)indexPath.row;
-        session.nativeOrderKnown = YES;
+        if (!session.nativeOrderKnown) {
+            session.nativeOrder = (NSUInteger)indexPath.row;
+            session.nativeOrderKnown = YES;
+        }
         NSArray<NSString *> *sessionAvatarURLs =
             [candidate[@"avatarURLs"] isKindOfClass:NSArray.class] ?
                 candidate[@"avatarURLs"] : @[];
@@ -3650,15 +3673,12 @@ static BOOL MFObservedControllerContainsDescendant(
         [self scheduleAvatarLoadForSession:session
                                 URLStrings:sessionAvatarURLs];
     }
-    for (NSString *identity in self.sessionsByIdentity.allKeys.copy) {
-        if (![currentIdentities containsObject:identity]) {
-            [self.sessionsByIdentity removeObjectForKey:identity];
-        }
-    }
     self.lastDouyinInventoryStructure = [structure copy];
-    BOOL publishRequested = structureChanged || avatarChanged;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-inventory-commit records=%lu structuralDigestChanged=%d stableAvatarChanged=%d publishRequested=%d dynamicCellRecapture=0 identityLogged=0 avatarBytesLogged=0",
+    BOOL publishRequested = avatarChanged || addedSessionCount > 0;
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-inventory-commit pageBindings=%lu globalRecords=%lu addedSessions=%lu structuralDigestChanged=%d stableAvatarChanged=%d publishRequested=%d globalInventoryPreserved=1 dynamicCellRecapture=0 identityLogged=0 avatarBytesLogged=0",
           (unsigned long)structure.count,
+          (unsigned long)self.sessionsByIdentity.count,
+          (unsigned long)addedSessionCount,
           structureChanged,
           avatarChanged,
           publishRequested);
@@ -3768,6 +3788,85 @@ static BOOL MFObservedControllerContainsDescendant(
     return [values copy];
 }
 
+- (id)douyinRouteModelForSession:(MFObservedPlatformSession *)session
+                         converted:(BOOL *)convertedOut {
+    if (convertedOut != NULL) {
+        *convertedOut = NO;
+    }
+    if (session == nil) {
+        return nil;
+    }
+    Class modelClass = NSClassFromString(MFObservedDouyinChatModelClass);
+    Class conversationClass = NSClassFromString(
+        MFObservedDouyinConversationClass);
+    id routeModel = [session.nativeAnchor isKindOfClass:modelClass] ?
+        session.nativeAnchor : nil;
+    BOOL conversionInvoked = NO;
+    BOOL conversionContract = NO;
+    if (routeModel == nil && MFObservedClassMatchesExpectedBase(
+            session.nativeAnchor, conversationClass, 3, NULL)) {
+        Class utilityClass = NSClassFromString(
+            MFObservedDouyinConversationUtilClass);
+        Class utilityMetaClass = object_getClass(utilityClass);
+        SEL selector = NSSelectorFromString(@"awe_convertToChatModel:");
+        IMP implementation = NULL;
+        conversionContract = MFObservedMethodContract(
+            utilityMetaClass, selector, "@24@0:8@16", @"AwemeCore",
+            MFObservedDouyinConvertChatModelOffset, &implementation);
+        if (conversionContract) {
+            conversionInvoked = YES;
+            @try {
+                routeModel = ((id (*)(id, SEL, id))(void *)implementation)(
+                    utilityClass, selector, session.nativeAnchor);
+            } @catch (__unused NSException *exception) {
+                routeModel = nil;
+            }
+        }
+    }
+    NSDictionary<NSString *, id> *values =
+        [routeModel isKindOfClass:modelClass] ?
+            [self douyinIdentityValuesFromModel:routeModel] : nil;
+    NSString *candidateIdentity = values == nil ? nil :
+        [NSString stringWithFormat:@"douyin|%@|%@",
+            values[@"conversationID"], values[@"shortID"]];
+    BOOL identityMatched = [candidateIdentity
+        isEqualToString:session.identity];
+    BOOL fromIMSDK = NO;
+    BOOL fromIMSDKKnown = MFObservedInvokeBoolGetter(
+        routeModel, modelClass, @"isFromIMSDK", @"AwemeCore",
+        MFObservedDouyinIsFromIMSDKOffset, &fromIMSDK);
+    NSNumber *conversationType = [values[@"conversationType"]
+        isKindOfClass:NSNumber.class] ? values[@"conversationType"] : nil;
+    BOOL typeMatched = conversationType != nil &&
+        (session.conversationType == 0 ||
+         session.conversationType == conversationType.unsignedLongLongValue);
+    BOOL ready = routeModel != nil && identityMatched &&
+        fromIMSDKKnown && fromIMSDK && typeMatched;
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-route-model-converted ready=%d existingModel=%d conversionContract=%d conversionInvoked=%d modelReturned=%d identityMatched=%d fromIMKnown=%d fromIM=%d typeMatched=%d identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+          ready,
+          [session.nativeAnchor isKindOfClass:modelClass],
+          conversionContract,
+          conversionInvoked,
+          routeModel != nil,
+          identityMatched,
+          fromIMSDKKnown,
+          fromIMSDK,
+          typeMatched);
+    if (!ready) {
+        return nil;
+    }
+    session.nativeAnchor = routeModel;
+    session.nativeListIdentity = values[@"sessionID"] ?:
+        session.nativeListIdentity;
+    if (session.conversationType == 0) {
+        session.conversationType = conversationType.unsignedLongLongValue;
+    }
+    if (convertedOut != NULL) {
+        *convertedOut = conversionInvoked;
+    }
+    return routeModel;
+}
+
 - (void)observeDouyinListDidUpdate:(id)controller {
     if (!NSThread.isMainThread) {
         __weak typeof(self) weakSelf = self;
@@ -3832,6 +3931,10 @@ static BOOL MFObservedControllerContainsDescendant(
         self.douyinRemainingUpdateEventCount += 1;
         return;
     }
+    if (self.douyinRemoteFetchStarted) {
+        self.douyinRemoteUpdateEventCount += 1;
+        return;
+    }
     if (self.douyinGlobalBootstrapComplete) {
         return;
     }
@@ -3843,6 +3946,7 @@ static BOOL MFObservedControllerContainsDescendant(
             MFObservedDouyinGlobalChatManagerClass);
         if (strongSelf == nil || strongSelf.douyinGlobalBootstrapComplete ||
             strongSelf.douyinRemainingSessionsStarted ||
+            strongSelf.douyinRemoteFetchStarted ||
             ![weakManager isKindOfClass:managerClass]) {
             return;
         }
@@ -3895,7 +3999,7 @@ static BOOL MFObservedControllerContainsDescendant(
                 return;
             }
             strongSelf.douyinRemainingSessionsStarted = NO;
-            strongSelf.douyinRemainingSessionsFinished = YES;
+            strongSelf.douyinRemainingSessionsFinished = completionCalled;
             id chatDictionary = MFObservedInvokeObjectGetter(
                 strongManager, managerClass, @"chatDict", @"AwemeCore",
                 MFObservedDouyinGlobalChatDictionaryOffset);
@@ -3907,7 +4011,9 @@ static BOOL MFObservedControllerContainsDescendant(
                   (unsigned long)finalCount,
                   (unsigned long)strongSelf.douyinRemainingUpdateEventCount);
             strongSelf.douyinGlobalBootstrapComplete = NO;
-            [strongSelf refreshDouyinGlobalInventory];
+            if (completionCalled) {
+                [strongSelf refreshDouyinGlobalInventory];
+            }
         });
     };
     void (^completion)(void) = ^{ finish(YES, @"completion"); };
@@ -3932,11 +4038,158 @@ static BOOL MFObservedControllerContainsDescendant(
     return YES;
 }
 
+- (BOOL)startDouyinRemoteFetchIfPossible:(id)manager
+                              initialCount:(NSUInteger)initialCount {
+    if (self.douyinRemoteFetchStarted ||
+        self.douyinRemoteFetchFinished ||
+        ![self.platformIdentifier isEqualToString:@"douyin"] ||
+        !NSThread.isMainThread) {
+        return self.douyinRemoteFetchStarted;
+    }
+    Class managerClass = NSClassFromString(
+        MFObservedDouyinGlobalChatManagerClass);
+    BOOL hasMoreRemote = NO;
+    BOOL hasMoreRemoteKnown = MFObservedInvokeBoolGetter(
+        manager, managerClass, @"hasMoreRemote", @"AwemeCore",
+        MFObservedDouyinHasMoreRemoteOffset, &hasMoreRemote);
+    SEL selector = NSSelectorFromString(@"continueFetchPullWithCompletion:");
+    IMP implementation = NULL;
+    BOOL contract = [manager isKindOfClass:managerClass] &&
+        hasMoreRemoteKnown && hasMoreRemote && MFObservedMethodContract(
+            managerClass, selector, "v24@0:8@?16", @"AwemeCore",
+            MFObservedDouyinContinueFetchPullOffset, &implementation);
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-remote-start ready=%d initialCount=%lu hasMoreRemoteKnown=%d hasMoreRemote=%d continueOffset=%llu navigationMutationInvoked=0 viewPresentationInvoked=0 periodicTimer=0 identityLogged=0 avatarBytesLogged=0",
+          contract, (unsigned long)initialCount, hasMoreRemoteKnown,
+          hasMoreRemote,
+          (unsigned long long)MFObservedDouyinContinueFetchPullOffset);
+    if (!hasMoreRemoteKnown) {
+        return NO;
+    }
+    if (!hasMoreRemote) {
+        self.douyinRemoteFetchFinished = YES;
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-remote-completed finalCount=%lu pages=0 hasMoreRemote=0 boundedStop=0 failure=0 navigationMutationInvoked=0 viewPresentationInvoked=0 periodicTimer=0 identityLogged=0 avatarBytesLogged=0",
+              (unsigned long)initialCount);
+        return NO;
+    }
+    if (!contract) {
+        return NO;
+    }
+    self.douyinRemoteFetchStarted = YES;
+    self.douyinRemoteUpdateEventCount = 0;
+    self.douyinRemoteFetchSequence += 1;
+    [self runDouyinRemoteFetchPage:manager page:0];
+    return YES;
+}
+
+- (void)runDouyinRemoteFetchPage:(id)manager
+                            page:(NSUInteger)page {
+    if (!self.douyinRemoteFetchStarted ||
+        page >= MFObservedDouyinRemoteMaximumPages) {
+        return;
+    }
+    Class managerClass = NSClassFromString(
+        MFObservedDouyinGlobalChatManagerClass);
+    id beforeDictionary = MFObservedInvokeObjectGetter(
+        manager, managerClass, @"chatDict", @"AwemeCore",
+        MFObservedDouyinGlobalChatDictionaryOffset);
+    NSUInteger beforeCount =
+        [beforeDictionary isKindOfClass:NSDictionary.class] ?
+            [(NSDictionary *)beforeDictionary count] : 0;
+    SEL selector = NSSelectorFromString(@"continueFetchPullWithCompletion:");
+    IMP implementation = NULL;
+    BOOL contract = [manager isKindOfClass:managerClass] &&
+        MFObservedMethodContract(
+            managerClass, selector, "v24@0:8@?16", @"AwemeCore",
+            MFObservedDouyinContinueFetchPullOffset, &implementation);
+    if (!contract) {
+        self.douyinRemoteFetchStarted = NO;
+        self.douyinRemoteFetchSequence += 1;
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-remote-completed finalCount=%lu pages=%lu hasMoreRemote=1 boundedStop=0 failure=1 reason=contract navigationMutationInvoked=0 viewPresentationInvoked=0 periodicTimer=0 identityLogged=0 avatarBytesLogged=0",
+              (unsigned long)beforeCount, (unsigned long)page);
+        return;
+    }
+    uint64_t sequence = ++self.douyinRemoteFetchSequence;
+    __weak typeof(self) weakSelf = self;
+    __weak id weakManager = manager;
+    void (^completion)(void) = ^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            typeof(self) strongSelf = weakSelf;
+            id strongManager = weakManager;
+            if (strongSelf == nil || strongManager == nil ||
+                !strongSelf.douyinRemoteFetchStarted ||
+                strongSelf.douyinRemoteFetchSequence != sequence) {
+                return;
+            }
+            id afterDictionary = MFObservedInvokeObjectGetter(
+                strongManager, managerClass, @"chatDict", @"AwemeCore",
+                MFObservedDouyinGlobalChatDictionaryOffset);
+            NSUInteger afterCount =
+                [afterDictionary isKindOfClass:NSDictionary.class] ?
+                    [(NSDictionary *)afterDictionary count] : 0;
+            BOOL hasMoreRemote = NO;
+            BOOL hasMoreRemoteKnown = MFObservedInvokeBoolGetter(
+                strongManager, managerClass, @"hasMoreRemote",
+                @"AwemeCore", MFObservedDouyinHasMoreRemoteOffset,
+                &hasMoreRemote);
+            BOOL bounded = page + 1 <
+                MFObservedDouyinRemoteMaximumPages;
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-remote-page page=%lu completionCalled=1 countBefore=%lu countAfter=%lu grew=%d hasMoreRemoteKnown=%d hasMoreRemote=%d continue=%d sourceEvents=%lu navigationMutationInvoked=0 viewPresentationInvoked=0 periodicTimer=0 identityLogged=0 avatarBytesLogged=0",
+                  (unsigned long)page, (unsigned long)beforeCount,
+                  (unsigned long)afterCount, afterCount > beforeCount,
+                  hasMoreRemoteKnown, hasMoreRemote,
+                  hasMoreRemoteKnown && hasMoreRemote && bounded,
+                  (unsigned long)strongSelf.douyinRemoteUpdateEventCount);
+            if (hasMoreRemoteKnown && hasMoreRemote && bounded) {
+                [strongSelf runDouyinRemoteFetchPage:strongManager
+                                                page:page + 1];
+                return;
+            }
+            strongSelf.douyinRemoteFetchStarted = NO;
+            strongSelf.douyinRemoteFetchFinished =
+                hasMoreRemoteKnown && !hasMoreRemote;
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-remote-completed finalCount=%lu pages=%lu hasMoreRemote=%d boundedStop=%d failure=%d navigationMutationInvoked=0 viewPresentationInvoked=0 periodicTimer=0 identityLogged=0 avatarBytesLogged=0",
+                  (unsigned long)afterCount, (unsigned long)(page + 1),
+                  hasMoreRemote,
+                  hasMoreRemoteKnown && hasMoreRemote && !bounded,
+                  !hasMoreRemoteKnown);
+            if (strongSelf.douyinRemoteFetchFinished) {
+                strongSelf.douyinGlobalBootstrapComplete = NO;
+                [strongSelf refreshDouyinGlobalInventory];
+            }
+        });
+    };
+    @try {
+        ((void (*)(id, SEL, id))(void *)implementation)(
+            manager, selector, completion);
+    } @catch (__unused NSException *exception) {
+        self.douyinRemoteFetchStarted = NO;
+        self.douyinRemoteFetchSequence += 1;
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-remote-completed finalCount=%lu pages=%lu hasMoreRemote=1 boundedStop=0 failure=1 reason=exception navigationMutationInvoked=0 viewPresentationInvoked=0 periodicTimer=0 identityLogged=0 avatarBytesLogged=0",
+              (unsigned long)beforeCount, (unsigned long)page);
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(MFObservedDouyinRemotePageTimeout * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil ||
+            !strongSelf.douyinRemoteFetchStarted ||
+            strongSelf.douyinRemoteFetchSequence != sequence) {
+            return;
+        }
+        strongSelf.douyinRemoteFetchStarted = NO;
+        strongSelf.douyinRemoteFetchSequence += 1;
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-remote-completed finalCount=%lu pages=%lu hasMoreRemote=1 boundedStop=0 failure=1 reason=timeout navigationMutationInvoked=0 viewPresentationInvoked=0 periodicTimer=0 identityLogged=0 avatarBytesLogged=0",
+              (unsigned long)beforeCount, (unsigned long)(page + 1));
+    });
+}
+
 - (void)scheduleDouyinGlobalBootstrapAttempt:(NSUInteger)attempt {
     if (!self.started ||
         ![self.platformIdentifier isEqualToString:@"douyin"] ||
         self.douyinGlobalBootstrapComplete ||
-        self.douyinRemainingSessionsStarted) {
+        self.douyinRemainingSessionsStarted ||
+        self.douyinRemoteFetchStarted) {
         return;
     }
     if (attempt == 0) {
@@ -3963,7 +4216,8 @@ static BOOL MFObservedControllerContainsDescendant(
         [strongSelf refreshDouyinGlobalInventory];
         if (strongSelf.douyinGlobalBootstrapComplete) {
             strongSelf.douyinGlobalBootstrapScheduled = NO;
-        } else if (strongSelf.douyinRemainingSessionsStarted) {
+        } else if (strongSelf.douyinRemainingSessionsStarted ||
+                   strongSelf.douyinRemoteFetchStarted) {
             strongSelf.douyinGlobalBootstrapScheduled = NO;
         } else {
             [strongSelf scheduleDouyinGlobalBootstrapAttempt:attempt + 1];
@@ -4137,14 +4391,20 @@ static BOOL MFObservedControllerContainsDescendant(
     BOOL remainingStartedNow = complete &&
         [self startDouyinRemainingSessionsIfPossible:manager
                                          initialCount:chatDictionary.count];
-    BOOL terminalInventory = self.douyinRemainingSessionsFinished;
+    BOOL remoteStartedNow = complete &&
+        self.douyinRemainingSessionsFinished &&
+        [self startDouyinRemoteFetchIfPossible:manager
+                                   initialCount:chatDictionary.count];
+    BOOL terminalInventory = self.douyinRemainingSessionsFinished &&
+        self.douyinRemoteFetchFinished;
     self.douyinGlobalBootstrapComplete = complete && terminalInventory;
     BOOL deferInitialPublication = complete &&
-        (remainingStartedNow || self.douyinRemainingSessionsStarted);
+        (remainingStartedNow || self.douyinRemainingSessionsStarted ||
+         remoteStartedNow || self.douyinRemoteFetchStarted);
     if (accepted > 0 && !deferInitialPublication) {
         [self publishSessions];
     }
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-bootstrap ready=%d rawCount=%lu accepted=%lu directConversationCount=%lu modelCount=%lu routeEligibilityKnown=%lu routeEligible=%lu routeEligibilityUnknown=%lu rejected=%lu exactABI=1 remainingStarted=%d remainingFinished=%d publicationDeferred=%d identityLogged=0 nicknameLogged=0 avatarURLLogged=0",
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-bootstrap ready=%d rawCount=%lu accepted=%lu directConversationCount=%lu modelCount=%lu routeEligibilityKnown=%lu routeEligible=%lu routeEligibilityUnknown=%lu rejected=%lu exactABI=1 remainingStarted=%d remainingFinished=%d remoteStarted=%d remoteFinished=%d publicationDeferred=%d identityLogged=0 nicknameLogged=0 avatarURLLogged=0",
           self.douyinGlobalBootstrapComplete,
           (unsigned long)chatDictionary.count,
           (unsigned long)accepted,
@@ -4156,6 +4416,8 @@ static BOOL MFObservedControllerContainsDescendant(
           (unsigned long)rejected,
           self.douyinRemainingSessionsStarted,
           self.douyinRemainingSessionsFinished,
+          self.douyinRemoteFetchStarted,
+          self.douyinRemoteFetchFinished,
           deferInitialPublication);
     return self.douyinGlobalBootstrapComplete;
 }
@@ -4739,12 +5001,13 @@ static BOOL MFObservedControllerContainsDescendant(
                         rowMaterialized = NO;
                     }
                 }
-                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-list-route-admission rowMaterialized=%d materializationAttempted=%d materializationSucceeded=%d detachedList=%d exactRow=1 invokeNativeSelection=%d fallbackToHighLevel=0 identityLogged=0",
+                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-list-route-admission rowMaterialized=%d materializationAttempted=%d materializationSucceeded=%d detachedList=%d exactRow=1 invokeNativeSelection=%d fallbackToHighLevel=%d identityLogged=0",
                       rowMaterialized,
                       materializationAttempted,
                       materializationSucceeded,
                       detachedListReady,
-                      rowMaterialized);
+                      rowMaterialized,
+                      !rowMaterialized);
                 if (!rowMaterialized) {
                     indexPath = nil;
                 }
@@ -4788,11 +5051,9 @@ static BOOL MFObservedControllerContainsDescendant(
                 }
             }
         }
-        if (!routed && authoritativeListAvailable) {
-            ack(NO, @"not-ready");
-            return;
-        }
         if (!routed) {
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-high-level-fallback authoritativeListAvailable=%d listRouteReady=%d identityLogged=0",
+                  authoritativeListAvailable, listRouteReady);
             NSArray<NSString *> *identityParts =
                 [session.identity componentsSeparatedByString:@"|"];
             NSString *conversationID = identityParts.count == 3 ?
@@ -4817,8 +5078,10 @@ static BOOL MFObservedControllerContainsDescendant(
                     &transferImplementation);
             Class modelClass = NSClassFromString(
                 MFObservedDouyinChatModelClass);
-            id routeModel = [session.nativeAnchor
-                isKindOfClass:modelClass] ? session.nativeAnchor : nil;
+            BOOL routeModelConverted = NO;
+            id routeModel = [self douyinRouteModelForSession:session
+                                                  converted:
+                                                      &routeModelConverted];
             BOOL routeFromIM = NO;
             BOOL routeFromIMKnown = MFObservedInvokeBoolGetter(
                 routeModel, modelClass, @"isFromIMSDK", @"AwemeCore",
@@ -4837,10 +5100,11 @@ static BOOL MFObservedControllerContainsDescendant(
                 routeFromIMKnown;
             BOOL routeEligible = routeEligibilityKnown && routeFromIM;
             transferReady = transferReady && routeEligible;
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-high-level-preflight ready=%d conversationTypeKnown=%d fromControllerPresent=%d route=high-level-transfer routeModelPresent=%d routeEligibilityKnown=%d routeEligible=%d fromIMKnown=%d fromIM=%d modelTypeKnown=%d modelType=%lld serviceTypeKnown=%d serviceType=%lld identityLogged=0",
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-high-level-preflight ready=%d conversationTypeKnown=%d fromControllerPresent=%d route=high-level-transfer routeModelPresent=%d routeModelConverted=%d routeEligibilityKnown=%d routeEligible=%d fromIMKnown=%d fromIM=%d modelTypeKnown=%d modelType=%lld serviceTypeKnown=%d serviceType=%lld identityLogged=0",
                   transferReady, session.conversationType > 0,
                   fromController != nil,
                   routeModel != nil,
+                  routeModelConverted,
                   routeEligibilityKnown,
                   routeEligible,
                   routeFromIMKnown,
