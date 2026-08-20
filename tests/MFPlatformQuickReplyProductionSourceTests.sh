@@ -227,6 +227,16 @@ require "$MF_ADAPTER" 'MFObservedDouyinChatsUpdatedOffset = 518009592' \
     'Douyin homepage chat readiness event is not pinned'
 require "$MF_ADAPTER" 'MFObservedDouyinChatsUpdatedLegacyOffset = 518008152' \
     'Douyin legacy homepage chat readiness event is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinLoadSessionsOffset = 517997384' \
+    'Douyin one-shot native session load ABI is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinDidLoadAllOffset = 518020480' \
+    'Douyin native load completion event is not pinned'
+require "$MF_ADAPTER" '!self.douyinLoadSessionsInvoked' \
+    'Douyin native session load is not process-bounded to one invocation'
+require "$MF_ADAPTER" 'self.douyinLoadSessionsInvoked = YES;' \
+    'Douyin one-shot gate is not committed before native invocation'
+require "$MF_ADAPTER" 'event=douyin-native-load-completed' \
+    'Douyin native load completion cannot refresh the homepage seed'
 require "$MF_ADAPTER" 'source=native-chat-update' \
     'Douyin homepage bootstrap cannot recover after initial exhaustion'
 if grep -Fq '[self emitDouyinNativeDiagnosticForController:' "$MF_ADAPTER"; then
@@ -276,10 +286,19 @@ require "$MF_ADAPTER" 'matchedFullIdentity' \
     'Douyin activation does not rebind the current full model identity'
 require "$MF_ADAPTER" 'event=douyin-list-route-admission' \
     'Douyin list route does not expose visible-row admission'
-require "$MF_ADAPTER" 'invokeNativeSelection=1 fallbackToHighLevel=0' \
-    'Douyin exact offscreen row still falls through to the failing transfer route'
-if grep -Fq 'if (!rowMaterialized)' "$MF_ADAPTER"; then
-    echo 'MFPlatform QuickReply production source test failed: offscreen Douyin row is still rejected before native selection' >&2
+require "$MF_ADAPTER" 'scrollToRowAtIndexPath:indexPath' \
+    'Douyin offscreen row is not materialized through the App table'
+require "$MF_ADAPTER" 'atScrollPosition:UITableViewScrollPositionMiddle' \
+    'Douyin materialization does not use a deterministic row position'
+require "$MF_ADAPTER" 'materializationSucceeded=%d' \
+    'Douyin materialization result is not auditable'
+require "$MF_ADAPTER" 'event=douyin-list-offset-restored' \
+    'Douyin temporary row materialization does not restore list position'
+require "$MF_ADAPTER" '[strongTableView setContentOffset:' \
+    'Douyin materialization leaves the native list scrolled'
+if grep -Fq 'scrollToRowAtIndexPath:indexPath' "$MF_ADAPTER" &&
+   grep -Fq 'animated:YES' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: Douyin offscreen row materialization animates visible UI' >&2
     exit 1
 fi
 require "$MF_ADAPTER" 'immediateNegativeAck=%d' \
@@ -318,10 +337,8 @@ if grep -Fq '(int64_t)(0.75 * NSEC_PER_SEC)' "$MF_ADAPTER"; then
     echo 'MFPlatform QuickReply production source test failed: fixed one-shot settle timer returned' >&2
     exit 1
 fi
-if grep -Fq '@"loadSessions"' "$MF_ADAPTER"; then
-    echo 'MFPlatform QuickReply production source test failed: adapter must not force App session loading' >&2
-    exit 1
-fi
+require "$MF_ADAPTER" '@"loadSessions"' \
+    'Douyin homepage has no one-shot App-native session load after 87 evidence'
 if grep -Fq '@"forceDownloadAvatar' "$MF_ADAPTER"; then
     echo 'MFPlatform QuickReply production source test failed: diagnostic package may force QQ avatar downloads' >&2
     exit 1

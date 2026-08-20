@@ -100,6 +100,8 @@ static uint64_t const MFObservedDouyinAvatarCancelOffset = 521466820;
 static uint64_t const MFObservedDouyinListSetChatListOffset = 524033260;
 static uint64_t const MFObservedDouyinChatsUpdatedLegacyOffset = 518008152;
 static uint64_t const MFObservedDouyinChatsUpdatedOffset = 518009592;
+static uint64_t const MFObservedDouyinLoadSessionsOffset = 517997384;
+static uint64_t const MFObservedDouyinDidLoadAllOffset = 518020480;
 static NSString * const MFObservedAWEURLModelClass = @"AWEURLModel";
 static uint64_t const MFObservedAWEURLModelURLListOffset = 310246684;
 static NSString * const MFObservedDouyinRootController =
@@ -124,6 +126,7 @@ typedef void (*MFObservedViewDidAppearIMP)(id, SEL, BOOL);
 typedef void (*MFObservedQQCollectionSelectIMP)(id, SEL, id, id);
 typedef void (*MFObservedDouyinSelectIMP)(id, SEL, id, id, BOOL);
 typedef void (*MFObservedObjectEventIMP)(id, SEL, id);
+typedef void (*MFObservedTwoObjectEventIMP)(id, SEL, id, id);
 
 static MFObservedViewDidAppearIMP MFObservedOriginalViewDidAppear;
 static MFObservedQQCollectionSelectIMP MFObservedOriginalQQCollectionSelect;
@@ -131,11 +134,13 @@ static MFObservedDouyinSelectIMP MFObservedOriginalDouyinSelect;
 static MFObservedObjectEventIMP MFObservedOriginalDouyinListSetChatList;
 static MFObservedObjectEventIMP MFObservedOriginalDouyinChatsUpdatedLegacy;
 static MFObservedObjectEventIMP MFObservedOriginalDouyinChatsUpdated;
+static MFObservedTwoObjectEventIMP MFObservedOriginalDouyinDidLoadAll;
 static BOOL MFObservedQQCollectionSelectAdmission;
 static BOOL MFObservedDouyinSelectAdmission;
 static BOOL MFObservedDouyinListUpdateAdmission;
 static BOOL MFObservedDouyinChatsUpdatedLegacyAdmission;
 static BOOL MFObservedDouyinChatsUpdatedAdmission;
+static BOOL MFObservedDouyinDidLoadAllAdmission;
 
 static void MFObservedViewDidAppearHook(UIViewController *controller,
                                         SEL selector,
@@ -158,6 +163,10 @@ static void MFObservedDouyinChatsUpdatedHook(id manager,
 static void MFObservedDouyinChatsUpdatedLegacyHook(id manager,
                                                    SEL selector,
                                                    id chats);
+static void MFObservedDouyinDidLoadAllHook(id manager,
+                                           SEL selector,
+                                           id dataSource,
+                                           id conversations);
 static BOOL MFObservedMethodContract(Class owner,
                                      SEL selector,
                                      const char *types,
@@ -299,6 +308,7 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, copy, nullable) NSString *pendingDouyinListIdentity;
 @property (nonatomic, assign) BOOL douyinGlobalBootstrapComplete;
 @property (nonatomic, assign) BOOL douyinGlobalBootstrapScheduled;
+@property (nonatomic, assign) BOOL douyinLoadSessionsInvoked;
 @property (nonatomic, copy, nullable) NSString *pendingActivationIdentity;
 @property (nonatomic, copy, nullable)
     MFPlatformQuickReplyClientAcknowledgement pendingActivationAck;
@@ -1368,11 +1378,33 @@ static BOOL MFObservedControllerContainsDescendant(
                 MFObservedIMPMatches(method_getImplementation(installed),
                     (IMP)MFObservedDouyinChatsUpdatedHook);
         }
+        SEL didLoadAllSelector = NSSelectorFromString(
+            @"conversationDataSource:didLoadAllConversations:");
+        IMP didLoadAll = NULL;
+        BOOL didLoadAllContract = MFObservedDouyinDidLoadAllAdmission ||
+            MFObservedMethodContract(
+                managerClass, didLoadAllSelector, "v32@0:8@16@24",
+                @"AwemeCore", MFObservedDouyinDidLoadAllOffset,
+                &didLoadAll);
+        if (didLoadAllContract &&
+            MFObservedOriginalDouyinDidLoadAll == NULL) {
+            MSHookMessageEx(managerClass, didLoadAllSelector,
+                (IMP)MFObservedDouyinDidLoadAllHook,
+                (IMP *)&MFObservedOriginalDouyinDidLoadAll);
+            Method installed = class_getInstanceMethod(
+                managerClass, didLoadAllSelector);
+            MFObservedDouyinDidLoadAllAdmission = MFObservedIMPMatches(
+                    (IMP)MFObservedOriginalDouyinDidLoadAll, didLoadAll) &&
+                installed != NULL && MFObservedIMPMatches(
+                    method_getImplementation(installed),
+                    (IMP)MFObservedDouyinDidLoadAllHook);
+        }
         complete = contract && MFObservedDouyinSelectAdmission &&
             listUpdateContract && MFObservedDouyinListUpdateAdmission &&
             legacyChatsUpdatedContract &&
             MFObservedDouyinChatsUpdatedLegacyAdmission &&
-            chatsUpdatedContract && MFObservedDouyinChatsUpdatedAdmission;
+            chatsUpdatedContract && MFObservedDouyinChatsUpdatedAdmission &&
+            didLoadAllContract && MFObservedDouyinDidLoadAllAdmission;
     }
     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=hook-install platform=%@ attempt=%lu complete=%d identityLogged=0",
           self.platformIdentifier, (unsigned long)attempt, complete);
@@ -2826,9 +2858,32 @@ static BOOL MFObservedControllerContainsDescendant(
     }
     if (chatDictionary.count == 0 ||
         chatDictionary.count > MFObservedMaximumSessions) {
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-bootstrap ready=0 rawCount=%lu accepted=0 directConversationCount=0 modelCount=0 rejected=0 exactABI=%d identityLogged=0 nicknameLogged=0 avatarURLLogged=0",
+        BOOL loadSessionsReady = NO;
+        BOOL loadSessionsInvokedNow = NO;
+        IMP loadSessionsImplementation = NULL;
+        SEL loadSessionsSelector = NSSelectorFromString(@"loadSessions");
+        if (manager != nil && !self.douyinLoadSessionsInvoked) {
+            loadSessionsReady = MFObservedMethodContract(
+                managerClass, loadSessionsSelector, "v16@0:8",
+                @"AwemeCore", MFObservedDouyinLoadSessionsOffset,
+                &loadSessionsImplementation);
+            if (loadSessionsReady) {
+                self.douyinLoadSessionsInvoked = YES;
+                loadSessionsInvokedNow = YES;
+                @try {
+                    ((void (*)(id, SEL))(void *)loadSessionsImplementation)(
+                        manager, loadSessionsSelector);
+                } @catch (__unused NSException *exception) {
+                    loadSessionsInvokedNow = NO;
+                }
+            }
+        }
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-bootstrap ready=0 rawCount=%lu accepted=0 directConversationCount=0 modelCount=0 rejected=0 exactABI=%d loadSessionsReady=%d loadSessionsInvokedNow=%d loadSessionsInvokedProcess=%d identityLogged=0 nicknameLogged=0 avatarURLLogged=0",
               (unsigned long)chatDictionary.count,
-              factory != nil && manager != nil && chatDictionary != nil);
+              factory != nil && manager != nil && chatDictionary != nil,
+              loadSessionsReady,
+              loadSessionsInvokedNow,
+              self.douyinLoadSessionsInvoked);
         return NO;
     }
     NSMutableSet<NSString *> *currentIdentities = [NSMutableSet set];
@@ -3474,14 +3529,40 @@ static BOOL MFObservedControllerContainsDescendant(
                   tableView != nil,
                   tableView != nil && tableView.window == listWindow);
             NSIndexPath *indexPath = nil;
+            __block BOOL materializationAttempted = NO;
+            __block BOOL materializationSucceeded = NO;
+            __block CGPoint originalContentOffset = CGPointZero;
             if (listSurfaceReady &&
                 [self douyinResolveCurrentIndexForSession:session
                                                 tableView:tableView
                                                 indexPath:&indexPath]) {
                 BOOL rowMaterialized =
                     [tableView cellForRowAtIndexPath:indexPath] != nil;
-                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-list-route-admission rowMaterialized=%d exactRow=1 invokeNativeSelection=1 fallbackToHighLevel=0 identityLogged=0",
+                if (!rowMaterialized) {
+                    materializationAttempted = YES;
+                    originalContentOffset = tableView.contentOffset;
+                    @try {
+                        [UIView performWithoutAnimation:^{
+                            [tableView scrollToRowAtIndexPath:indexPath
+                                atScrollPosition:UITableViewScrollPositionMiddle
+                                animated:NO];
+                            [tableView layoutIfNeeded];
+                        }];
+                        rowMaterialized =
+                            [tableView cellForRowAtIndexPath:indexPath] != nil;
+                        materializationSucceeded = rowMaterialized;
+                    } @catch (__unused NSException *exception) {
+                        rowMaterialized = NO;
+                    }
+                }
+                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-list-route-admission rowMaterialized=%d materializationAttempted=%d materializationSucceeded=%d exactRow=1 invokeNativeSelection=%d fallbackToHighLevel=0 identityLogged=0",
+                      rowMaterialized,
+                      materializationAttempted,
+                      materializationSucceeded,
                       rowMaterialized);
+                if (!rowMaterialized) {
+                    indexPath = nil;
+                }
             }
             if (indexPath != nil) {
                 @try {
@@ -3491,7 +3572,29 @@ static BOOL MFObservedControllerContainsDescendant(
                         tableView, indexPath, NO);
                     routed = YES;
                     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-route-invoked route=list-selection identityLogged=0");
+                    if (materializationAttempted) {
+                        __weak UITableView *weakTableView = tableView;
+                        dispatch_async(dispatch_get_main_queue(), ^{
+                            UITableView *strongTableView = weakTableView;
+                            if (strongTableView == nil) {
+                                return;
+                            }
+                            [UIView performWithoutAnimation:^{
+                                [strongTableView setContentOffset:
+                                    originalContentOffset animated:NO];
+                                [strongTableView layoutIfNeeded];
+                            }];
+                            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-list-offset-restored materializationAttempted=1 restored=1 identityLogged=0");
+                        });
+                    }
                 } @catch (__unused NSException *exception) {
+                    if (materializationAttempted) {
+                        [UIView performWithoutAnimation:^{
+                            [tableView setContentOffset:originalContentOffset
+                                              animated:NO];
+                            [tableView layoutIfNeeded];
+                        }];
+                    }
                     ack(NO, @"native-failed");
                     return;
                 }
@@ -3687,6 +3790,22 @@ static void MFObservedDouyinChatsUpdatedLegacyHook(id manager,
             manager, selector, chats);
     }
     if (MFObservedDouyinChatsUpdatedLegacyAdmission) {
+        [[MFObservedPlatformQuickReplyProbe sharedProbe]
+            observeDouyinChatsDidUpdate:manager];
+    }
+}
+
+static void MFObservedDouyinDidLoadAllHook(id manager,
+                                           SEL selector,
+                                           id dataSource,
+                                           id conversations) {
+    if (MFObservedOriginalDouyinDidLoadAll != NULL) {
+        MFObservedOriginalDouyinDidLoadAll(
+            manager, selector, dataSource, conversations);
+    }
+    if (MFObservedDouyinDidLoadAllAdmission) {
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-native-load-completed managerPresent=%d dataSourcePresent=%d conversationsPresent=%d observerOnly=1 identityLogged=0 contentCaptured=0",
+              manager != nil, dataSource != nil, conversations != nil);
         [[MFObservedPlatformQuickReplyProbe sharedProbe]
             observeDouyinChatsDidUpdate:manager];
     }
