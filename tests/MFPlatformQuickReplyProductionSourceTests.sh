@@ -84,6 +84,10 @@ require "$MF_ADAPTER" 'MFObservedQQSessionRawDataOffset = 149965068' \
     'QQ current sessionRawData getter is not pinned'
 require "$MF_ADAPTER" 'MFObservedQQSessionIndexMapOffset = 149965516' \
     'QQ current sessionIndexMap getter is not pinned'
+require "$MF_ADAPTER" 'MFObservedQQSessionRawDataMapOffset = 149965284' \
+    'QQ diagnostic sessionRawDataMap getter is not pinned'
+require "$MF_ADAPTER" 'MFObservedQQCommonViewModelOffset = 149962284' \
+    'QQ diagnostic commonViewModel getter is not pinned'
 require "$MF_ADAPTER" 'MFObservedQQCurrentContactClass' \
     'QQ OCRecentContactInfo exact owner is missing'
 require "$MF_ADAPTER" 'MFObservedQQCurrentPeerUIDOffset = 103705292' \
@@ -96,6 +100,28 @@ require "$MF_ADAPTER" 'unsupportedClassCount=' \
     'QQ skipped native rows cannot be classified value-free'
 require "$MF_ADAPTER" 'remoteAvatarCandidateCount=' \
     'QQ placeholder sources cannot be distinguished value-free'
+require "$MF_ADAPTER" 'event=qq-native-session-shape' \
+    'QQ native special-session diagnostic is missing'
+require "$MF_ADAPTER" 'invalidIdentityRows=' \
+    'QQ omitted native row positions are not diagnosable value-free'
+require "$MF_ADAPTER" 'event=qq-native-avatar-cache' \
+    'QQ native avatar cache diagnostic is missing'
+require "$MF_ADAPTER" 'MFObservedQQCurrentWrapperSessionOffset = 122818208' \
+    'QQ Kernel wrapper-session diagnostic ABI is not pinned'
+require "$MF_ADAPTER" 'MFObservedQQAvatarServiceOffset = 102945424' \
+    'QQ Kernel avatar-service diagnostic ABI is not pinned'
+require "$MF_ADAPTER" 'MFObservedQQAvatarPathOffset = 101702284' \
+    'QQ Kernel cache-only avatar-path ABI is not pinned'
+require "$MF_ADAPTER" 'MFObservedQQGroupAvatarPathOffset = 101702736' \
+    'QQ Kernel group-avatar cache ABI is not pinned'
+require "$MF_ADAPTER" 'MFObservedQQConfGroupAvatarPathOffset = 101702856' \
+    'QQ Kernel conf-group cache ABI is not pinned'
+require "$MF_ADAPTER" 'MFObservedQQAvatarPathByUINOffset = 101703944' \
+    'QQ Kernel UIN-avatar cache ABI is not pinned'
+require "$MF_ADAPTER" 'cacheOnly=1 forceDownloadInvoked=0' \
+    'QQ avatar diagnostic does not explicitly remain cache-only'
+require "$MF_ADAPTER" 'event=qq-controller-class' \
+    'QQ special-session controller class cannot be diagnosed value-free'
 require "$MF_ADAPTER" 'MFObservedNormalizedNickname' \
     'platform nicknames are not normalized to the transport contract'
 require "$MF_ADAPTER" 'event=qq-list-context' \
@@ -142,6 +168,10 @@ require "$MF_ADAPTER" 'route=high-level-transfer' \
     'Douyin has no route when ChatList is absent'
 require "$MF_ADAPTER" 'event=douyin-high-level-completion' \
     'Douyin high-level route still discards native completion evidence'
+require "$MF_ADAPTER" 'firstArgumentClass=' \
+    'Douyin high-level completion does not classify its native result'
+require "$MF_ADAPTER" 'errorDescriptionLogged=0 errorDomainLogged=0' \
+    'Douyin high-level completion diagnostic can leak native error text'
 require "$MF_ADAPTER" 'completionAttached=1' \
     'Douyin high-level route does not report its completion contract'
 require "$MF_ADAPTER" 'exactSessionIdentifier' \
@@ -170,6 +200,26 @@ require "$MF_ADAPTER" 'MFObservedQQCurrentAvatarURLOffset = 103705528' \
     'QQ remote avatar source is not pinned'
 require "$MF_ADAPTER" 'MFObservedDouyinAvatarURLModelOffset = 524127744' \
     'Douyin avatar URL model is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinIsFromIMSDKOffset = 524098428' \
+    'Douyin eligibility diagnostic is not pinned to isFromIMSDK'
+require "$MF_ADAPTER" 'MFObservedDouyinDSAvatarImageOffset = 524138148' \
+    'Douyin native dsAvatarImage diagnostic ABI is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinModelTypeOffset = 524127680' \
+    'Douyin model type diagnostic ABI is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinServiceTypeOffset = 524127688' \
+    'Douyin service type diagnostic ABI is not pinned'
+require "$MF_ADAPTER" 'MFObservedDouyinAvatarCacheSharedOffset = 521444092' \
+    'Douyin native avatar-cache singleton ABI is not pinned'
+require "$MF_ADAPTER" 'MFObservedBDImageForKeyOffset = 101128800' \
+    'Douyin native image-cache getter ABI is not pinned'
+require "$MF_ADAPTER" 'event=douyin-native-session-shape' \
+    'Douyin native eligibility diagnostic is missing'
+require "$MF_ADAPTER" 'missingConversationRows=' \
+    'Douyin non-conversation row positions are not diagnosable value-free'
+require "$MF_ADAPTER" 'event=douyin-native-avatar-cache' \
+    'Douyin native avatar-cache diagnostic is missing'
+require "$MF_ADAPTER" 'cacheOnly=1 networkStarted=0' \
+    'Douyin avatar diagnostic does not explicitly remain cache-only'
 require "$MF_ADAPTER" 'MFObservedAWEURLModelURLListOffset = 310246684' \
     'Douyin avatar URL list getter is not pinned'
 require "$MF_ADAPTER" 'MFObservedMaximumConcurrentAvatarLoads = 2' \
@@ -240,6 +290,33 @@ if grep -Fq '@"loadSessions"' "$MF_ADAPTER"; then
     echo 'MFPlatform QuickReply production source test failed: adapter must not force App session loading' >&2
     exit 1
 fi
+if grep -Fq '@"forceDownloadAvatar' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: diagnostic package may force QQ avatar downloads' >&2
+    exit 1
+fi
+QQ_DIAGNOSTIC_SOURCE=$(awk '
+    /^- \(void\)emitQQNativeDiagnosticForPart:/ {
+        seen += 1
+        if (seen == 2) inside = 1
+    }
+    inside { print }
+    inside && /^- \(BOOL\)qqListContextFromController:/ { exit }
+' "$MF_ADAPTER")
+DOUYIN_DIAGNOSTIC_SOURCE=$(awk '
+    /^- \(void\)emitDouyinNativeDiagnosticForController:/ {
+        seen += 1
+        if (seen == 2) inside = 1
+    }
+    inside { print }
+    inside && /^- \(void\)enumerateDouyinListController:/ { exit }
+' "$MF_ADAPTER")
+for mutation in publishSessions upsertIdentity scheduleAvatarLoad activateOpaqueHandle; do
+    if printf '%s\n%s\n' "$QQ_DIAGNOSTIC_SOURCE" \
+            "$DOUYIN_DIAGNOSTIC_SOURCE" | grep -Fq "$mutation"; then
+        echo "MFPlatform QuickReply production source test failed: read-only native diagnostic mutates production state: $mutation" >&2
+        exit 1
+    fi
+done
 for obsolete in \
     MFObservedQQJumpOffset \
     MFObservedQQListOffset \

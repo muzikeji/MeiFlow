@@ -35,10 +35,16 @@ static NSString * const MFObservedQQListPartClass =
 static uint64_t const MFObservedQQListPartViewOffset = 149963280;
 static uint64_t const MFObservedQQSessionRawDataOffset = 149965068;
 static uint64_t const MFObservedQQSessionIndexMapOffset = 149965516;
+static uint64_t const MFObservedQQSessionRawDataMapOffset = 149965284;
+static uint64_t const MFObservedQQCommonViewModelOffset = 149962284;
 static NSString * const MFObservedQQCurrentContactClass =
     @"OCRecentContactInfo";
+static uint64_t const MFObservedQQCurrentIDOffset = 103705188;
+static uint64_t const MFObservedQQCurrentContactIDOffset = 103705208;
+static uint64_t const MFObservedQQCurrentSortFieldOffset = 103705224;
 static uint64_t const MFObservedQQCurrentDiffIdentifierOffset = 144557636;
 static uint64_t const MFObservedQQCurrentChatTypeOffset = 103705240;
+static uint64_t const MFObservedQQCurrentSessionTypeOffset = 103705684;
 static uint64_t const MFObservedQQCurrentPeerUIDOffset = 103705292;
 static uint64_t const MFObservedQQCurrentPeerUINOffset = 103705312;
 static uint64_t const MFObservedQQCurrentPeerNameOffset = 103705468;
@@ -52,6 +58,18 @@ static NSString * const MFObservedQQContextClass =
 static uint64_t const MFObservedQQChatTypeOffset = 40668300;
 static uint64_t const MFObservedQQPeerUIDOffset = 40668380;
 static uint64_t const MFObservedQQPeerUINOffset = 40668464;
+static NSString * const MFObservedQQKernelWrapperClass =
+    @"_TtC26KernelServiceWrapperModule20KernelServiceWrapper";
+static uint64_t const MFObservedQQCurrentWrapperSessionOffset = 122818208;
+static NSString * const MFObservedQQWrapperSessionClass =
+    @"OCIQQNTWrapperSession";
+static uint64_t const MFObservedQQAvatarServiceOffset = 102945424;
+static NSString * const MFObservedQQAvatarServiceClass =
+    @"OCIKernelAvatarService";
+static uint64_t const MFObservedQQAvatarPathOffset = 101702284;
+static uint64_t const MFObservedQQGroupAvatarPathOffset = 101702736;
+static uint64_t const MFObservedQQConfGroupAvatarPathOffset = 101702856;
+static uint64_t const MFObservedQQAvatarPathByUINOffset = 101703944;
 static NSString * const MFObservedDouyinListController =
     @"AWEIMChatListViewController";
 static uint64_t const MFObservedDouyinSelectOffset = 524069020;
@@ -60,6 +78,12 @@ static NSString * const MFObservedDouyinChatModelClass =
     @"AWEIMChatModel";
 static uint64_t const MFObservedDouyinSessionIDOffset = 524127672;
 static uint64_t const MFObservedDouyinAvatarImageOffset = 524115272;
+static uint64_t const MFObservedDouyinIsFromIMSDKOffset = 524098428;
+static uint64_t const MFObservedDouyinDSAvatarImageOffset = 524138148;
+static uint64_t const MFObservedDouyinModelTypeOffset = 524127680;
+static uint64_t const MFObservedDouyinServiceTypeOffset = 524127688;
+static uint64_t const MFObservedDouyinAvatarForKVOOffset = 524127736;
+static uint64_t const MFObservedDouyinPlaceholderKeyOffset = 524089572;
 static uint64_t const MFObservedDouyinConversationOffset = 524127640;
 static NSString * const MFObservedDouyinConversationClass =
     @"TIMXOConversation";
@@ -81,6 +105,13 @@ static NSString * const MFObservedDouyinHighLevelTransferClass =
     @"AWEIMTransferUtility";
 static uint64_t const MFObservedDouyinHighLevelTransferOffset = 522714060;
 static uint64_t const MFObservedDouyinAvatarURLModelOffset = 524127744;
+static NSString * const MFObservedDouyinAvatarCacheManagerClass =
+    @"AWEIMAvatarCacheManager";
+static uint64_t const MFObservedDouyinAvatarCacheSharedOffset = 521444092;
+static uint64_t const MFObservedDouyinAvatarCacheOffset = 521444840;
+static NSString * const MFObservedBDImageCacheClass = @"BDImageCache";
+static uint64_t const MFObservedBDImageForKeyOffset = 101128800;
+static uint64_t const MFObservedDouyinImageMemoryCacheOffset = 524088360;
 static NSString * const MFObservedAWEURLModelClass = @"AWEURLModel";
 static uint64_t const MFObservedAWEURLModelURLListOffset = 310246684;
 static NSString * const MFObservedDouyinRootController =
@@ -181,18 +212,28 @@ static void MFObservedDouyinSelectHook(id controller,
 @property (nonatomic, weak, nullable) id latestQQListPart;
 @property (nonatomic, weak, nullable) UICollectionView *latestQQCollection;
 @property (nonatomic, assign) BOOL qqListTopologyEmitted;
+@property (nonatomic, assign) BOOL qqNativeDiagnosticEmitted;
+@property (nonatomic, strong) NSMutableSet<NSString *>
+    *qqObservedControllerClasses;
 @property (nonatomic, copy, nullable) NSData *pendingAvatarData;
 @property (nonatomic, weak, nullable) id latestDouyinListController;
 @property (nonatomic, strong, nullable) NSIndexPath *pendingDouyinIndexPath;
 @property (nonatomic, copy, nullable) NSString *pendingDouyinListIdentity;
 @property (nonatomic, assign) BOOL douyinGlobalBootstrapComplete;
 @property (nonatomic, assign) BOOL douyinGlobalBootstrapScheduled;
+@property (nonatomic, assign) NSUInteger
+    douyinNativeDiagnosticLastReportedCount;
 @property (nonatomic, copy, nullable) NSString *pendingActivationIdentity;
 @property (nonatomic, copy, nullable)
     MFPlatformQuickReplyClientAcknowledgement pendingActivationAck;
 @property (nonatomic, assign) uint64_t pendingActivationSequence;
 
 - (void)emitQQListTopologyForController:(UIViewController *)controller;
+- (void)emitQQNativeDiagnosticForPart:(id)part contacts:(NSArray *)contacts;
+- (void)emitQQControllerDiagnostic:(UIViewController *)controller;
+- (void)emitDouyinNativeDiagnosticForController:
+            (UIViewController *)controller
+                                         chatList:(NSArray *)chatList;
 - (void)observeQQCollectionSelection:
             (UICollectionView *)collectionView
                                   indexPath:(NSIndexPath *)indexPath;
@@ -472,6 +513,222 @@ static BOOL MFObservedInvokeUnsignedIntegerGetter(id receiver,
     } @catch (__unused NSException *exception) {
         return NO;
     }
+}
+
+static BOOL MFObservedInvokeUnsignedIntegerGetterWithTypes(
+    id receiver,
+    Class owner,
+    NSString *selectorName,
+    const char *types,
+    NSString *image,
+    uint64_t offset,
+    uint64_t *valueOut
+) {
+    IMP implementation = NULL;
+    SEL selector = NSSelectorFromString(selectorName);
+    if (receiver == nil || owner == Nil || types == NULL ||
+        ![receiver isKindOfClass:owner] || !MFObservedMethodContract(
+            owner, selector, types, image, offset, &implementation)) {
+        return NO;
+    }
+    @try {
+        uint64_t value = 0;
+        if (strcmp(types, "I16@0:8") == 0) {
+            value = ((unsigned int (*)(id, SEL))(void *)implementation)(
+                receiver, selector);
+        } else if (strcmp(types, "Q16@0:8") == 0) {
+            value = ((uint64_t (*)(id, SEL))(void *)implementation)(
+                receiver, selector);
+        } else {
+            return NO;
+        }
+        if (valueOut != NULL) {
+            *valueOut = value;
+        }
+        return YES;
+    } @catch (__unused NSException *exception) {
+        return NO;
+    }
+}
+
+static BOOL MFObservedInvokeBoolGetter(id receiver,
+                                       Class owner,
+                                       NSString *selectorName,
+                                       NSString *image,
+                                       uint64_t offset,
+                                       BOOL *valueOut) {
+    IMP implementation = NULL;
+    SEL selector = NSSelectorFromString(selectorName);
+    if (receiver == nil || owner == Nil || ![receiver isKindOfClass:owner] ||
+        !MFObservedMethodContract(owner, selector, "B16@0:8", image,
+                                  offset, &implementation)) {
+        return NO;
+    }
+    @try {
+        BOOL value = ((BOOL (*)(id, SEL))(void *)implementation)(
+            receiver, selector);
+        if (valueOut != NULL) {
+            *valueOut = value;
+        }
+        return YES;
+    } @catch (__unused NSException *exception) {
+        return NO;
+    }
+}
+
+static id MFObservedInvokeObjectGetterWithObject(id receiver,
+                                                 Class owner,
+                                                 NSString *selectorName,
+                                                 NSString *image,
+                                                 uint64_t offset,
+                                                 id argument) {
+    IMP implementation = NULL;
+    SEL selector = NSSelectorFromString(selectorName);
+    if (receiver == nil || owner == Nil || argument == nil ||
+        ![receiver isKindOfClass:owner] || !MFObservedMethodContract(
+            owner, selector, "@24@0:8@16", image, offset,
+            &implementation)) {
+        return nil;
+    }
+    @try {
+        return ((id (*)(id, SEL, id))(void *)implementation)(
+            receiver, selector, argument);
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
+
+static id MFObservedInvokeObjectGetterWithObjectAndInteger(
+    id receiver,
+    Class owner,
+    NSString *selectorName,
+    NSString *image,
+    uint64_t offset,
+    id objectArgument,
+    int64_t integerArgument
+) {
+    IMP implementation = NULL;
+    SEL selector = NSSelectorFromString(selectorName);
+    if (receiver == nil || owner == Nil || objectArgument == nil ||
+        ![receiver isKindOfClass:owner] || !MFObservedMethodContract(
+            owner, selector, "@32@0:8@16q24", image, offset,
+            &implementation)) {
+        return nil;
+    }
+    @try {
+        return ((id (*)(id, SEL, id, int64_t))(void *)implementation)(
+            receiver, selector, objectArgument, integerArgument);
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
+
+static id MFObservedInvokeObjectGetterWithUnsignedAndInteger(
+    id receiver,
+    Class owner,
+    NSString *selectorName,
+    NSString *image,
+    uint64_t offset,
+    uint64_t unsignedArgument,
+    int64_t integerArgument
+) {
+    IMP implementation = NULL;
+    SEL selector = NSSelectorFromString(selectorName);
+    if (receiver == nil || owner == Nil ||
+        ![receiver isKindOfClass:owner] || !MFObservedMethodContract(
+            owner, selector, "@32@0:8Q16q24", image, offset,
+            &implementation)) {
+        return nil;
+    }
+    @try {
+        return ((id (*)(id, SEL, uint64_t, int64_t))(void *)implementation)(
+            receiver, selector, unsignedArgument, integerArgument);
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
+
+static id MFObservedInvokeObjectGetterWithUnsigned(
+    id receiver,
+    Class owner,
+    NSString *selectorName,
+    NSString *image,
+    uint64_t offset,
+    uint64_t unsignedArgument
+) {
+    IMP implementation = NULL;
+    SEL selector = NSSelectorFromString(selectorName);
+    if (receiver == nil || owner == Nil ||
+        ![receiver isKindOfClass:owner] || !MFObservedMethodContract(
+            owner, selector, "@24@0:8Q16", image, offset,
+            &implementation)) {
+        return nil;
+    }
+    @try {
+        return ((id (*)(id, SEL, uint64_t))(void *)implementation)(
+            receiver, selector, unsignedArgument);
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
+
+static NSString *MFObservedBoundedNumericHistogram(
+    NSDictionary<NSNumber *, NSNumber *> *histogram
+) {
+    if (histogram.count == 0) {
+        return @"";
+    }
+    NSArray<NSNumber *> *keys = [histogram.allKeys
+        sortedArrayUsingSelector:@selector(compare:)];
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    for (NSNumber *key in keys) {
+        if (parts.count == 24) {
+            break;
+        }
+        [parts addObject:[NSString stringWithFormat:@"%@:%@", key,
+            histogram[key]]];
+    }
+    return [parts componentsJoinedByString:@","];
+}
+
+static NSString *MFObservedBoundedClassHistogram(NSArray *values) {
+    if (![values isKindOfClass:NSArray.class] || values.count == 0) {
+        return @"";
+    }
+    NSMutableDictionary<NSString *, NSNumber *> *counts =
+        [NSMutableDictionary dictionary];
+    for (id value in values) {
+        NSString *className = value == nil ? @"nil" :
+            NSStringFromClass([value class]);
+        if (counts[className] == nil && counts.count >= 24) {
+            continue;
+        }
+        counts[className] = @([counts[className] unsignedIntegerValue] + 1);
+    }
+    NSArray<NSString *> *keys = [counts.allKeys
+        sortedArrayUsingSelector:@selector(compare:)];
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    for (NSString *key in keys) {
+        [parts addObject:[NSString stringWithFormat:@"%@:%@", key,
+            counts[key]]];
+    }
+    return [parts componentsJoinedByString:@","];
+}
+
+static void MFObservedRecordNumericHistogram(
+    NSMutableDictionary<NSNumber *, NSNumber *> *histogram,
+    int64_t value
+) {
+    NSNumber *key = @(value);
+    if (histogram[key] == nil && histogram.count >= 24) {
+        return;
+    }
+    histogram[key] = @([histogram[key] unsignedIntegerValue] + 1);
+}
+
+static BOOL MFObservedNonemptyAbsolutePath(id value) {
+    return [value isKindOfClass:NSString.class] && [value length] > 0 &&
+        [value length] <= 4096 && [value hasPrefix:@"/"];
 }
 
 static BOOL MFObservedClassMatchesExpectedBase(id object,
@@ -960,6 +1217,7 @@ static BOOL MFObservedControllerContainsDescendant(
         _avatarTasks = [NSMutableDictionary dictionary];
         _avatarLoadQueue = [NSMutableArray array];
         _queuedAvatarIdentities = [NSMutableSet set];
+        _qqObservedControllerClasses = [NSMutableSet set];
         _lastCompletedPublicationRecords = @[];
         NSURLSessionConfiguration *configuration =
             [NSURLSessionConfiguration defaultSessionConfiguration];
@@ -1142,6 +1400,255 @@ static BOOL MFObservedControllerContainsDescendant(
           MFObservedQQCollectionSelectAdmission);
 }
 
+- (void)emitQQControllerDiagnostic:(UIViewController *)controller {
+    if (controller == nil || self.qqObservedControllerClasses.count >= 24) {
+        return;
+    }
+    NSString *className = NSStringFromClass(controller.class);
+    NSRange relevant = [className rangeOfString:
+        @"AIO|Chat|Recent|Session|Msg"
+        options:NSRegularExpressionSearch | NSCaseInsensitiveSearch];
+    if (relevant.location == NSNotFound ||
+        [self.qqObservedControllerClasses containsObject:className]) {
+        return;
+    }
+    [self.qqObservedControllerClasses addObject:className];
+    NSMutableArray<NSString *> *superclasses = [NSMutableArray array];
+    for (Class cls = class_getSuperclass(controller.class);
+         cls != Nil && superclasses.count < 5;
+         cls = class_getSuperclass(cls)) {
+        [superclasses addObject:NSStringFromClass(cls)];
+    }
+    NSLog(@"[MeiFlow] platform-quick-reply-diagnostic event=qq-controller-class class=%@ superclasses=%@ uniqueCount=%lu observerOnly=1 navigationMutated=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+          className,
+          [superclasses componentsJoinedByString:@","],
+          (unsigned long)self.qqObservedControllerClasses.count);
+}
+
+- (void)emitQQNativeDiagnosticForPart:(id)part contacts:(NSArray *)contacts {
+    if (self.qqNativeDiagnosticEmitted || part == nil ||
+        ![contacts isKindOfClass:NSArray.class] || contacts.count == 0 ||
+        contacts.count > MFObservedMaximumSessions) {
+        return;
+    }
+    self.qqNativeDiagnosticEmitted = YES;
+    Class partClass = NSClassFromString(MFObservedQQListPartClass);
+    Class contactClass = NSClassFromString(MFObservedQQCurrentContactClass);
+    id rawMap = MFObservedInvokeObjectGetter(
+        part, partClass, @"sessionRawDataMap", @"QQ",
+        MFObservedQQSessionRawDataMapOffset);
+    id commonViewModel = MFObservedInvokeObjectGetter(
+        part, partClass, @"commonViewModel", @"QQ",
+        MFObservedQQCommonViewModelOffset);
+    NSArray *rawMapValues = nil;
+    @try {
+        if ([rawMap isKindOfClass:NSDictionary.class]) {
+            rawMapValues = [(NSDictionary *)rawMap allValues];
+        } else if ([rawMap isKindOfClass:NSArray.class]) {
+            rawMapValues = rawMap;
+        }
+    } @catch (__unused NSException *exception) {
+        rawMapValues = nil;
+    }
+
+    Class wrapperClass = NSClassFromString(MFObservedQQKernelWrapperClass);
+    id wrapperSession = MFObservedInvokeClassObjectGetter(
+        wrapperClass, @"currentActiveWrapperSession", @"QQ",
+        MFObservedQQCurrentWrapperSessionOffset);
+    Class wrapperSessionClass = NSClassFromString(
+        MFObservedQQWrapperSessionClass);
+    id avatarService = MFObservedInvokeObjectGetter(
+        wrapperSession, wrapperSessionClass, @"getAvatarService", @"QQ",
+        MFObservedQQAvatarServiceOffset);
+    Class avatarServiceClass = NSClassFromString(
+        MFObservedQQAvatarServiceClass);
+    BOOL avatarServiceReady = avatarService != nil &&
+        [avatarService isKindOfClass:avatarServiceClass];
+
+    NSUInteger contactKindCount = 0;
+    NSUInteger IDPresentCount = 0;
+    NSUInteger contactIDKnownCount = 0;
+    NSUInteger contactIDNonzeroCount = 0;
+    NSUInteger sortFieldKnownCount = 0;
+    NSUInteger sortFieldNonzeroCount = 0;
+    NSUInteger sessionTypeKnownCount = 0;
+    NSUInteger chatTypeKnownCount = 0;
+    NSUInteger peerUIDPresentCount = 0;
+    NSUInteger peerUINKnownCount = 0;
+    NSUInteger peerUINPositiveCount = 0;
+    NSUInteger productionIdentityCount = 0;
+    NSUInteger avatarPathObjectHitCount = 0;
+    NSUInteger avatarPathObjectReadableCount = 0;
+    NSUInteger avatarPathGroupHitCount = 0;
+    NSUInteger avatarPathGroupReadableCount = 0;
+    NSUInteger avatarPathConfHitCount = 0;
+    NSUInteger avatarPathConfReadableCount = 0;
+    NSUInteger avatarPathUINHitCount = 0;
+    NSUInteger avatarPathUINReadableCount = 0;
+    NSMutableDictionary<NSNumber *, NSNumber *> *sessionTypeHistogram =
+        [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSNumber *, NSNumber *> *chatTypeHistogram =
+        [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSNumber *, NSNumber *> *invalidSessionTypeHistogram =
+        [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSNumber *, NSNumber *> *invalidChatTypeHistogram =
+        [NSMutableDictionary dictionary];
+    NSMutableArray<NSString *> *invalidIdentityRows =
+        [NSMutableArray array];
+    NSFileManager *fileManager = NSFileManager.defaultManager;
+    for (NSUInteger contactIndex = 0; contactIndex < contacts.count;
+         contactIndex += 1) {
+        id contact = contacts[contactIndex];
+        if (![contact isKindOfClass:contactClass]) {
+            continue;
+        }
+        contactKindCount += 1;
+        id identifier = MFObservedInvokeObjectGetter(
+            contact, contactClass, @"id", @"QQ",
+            MFObservedQQCurrentIDOffset);
+        IDPresentCount += MFObservedStringFromValue(identifier).length > 0;
+        uint64_t contactID = 0;
+        BOOL contactIDKnown = MFObservedInvokeUnsignedIntegerGetterWithTypes(
+            contact, contactClass, @"contactId", "Q16@0:8", @"QQ",
+            MFObservedQQCurrentContactIDOffset, &contactID);
+        contactIDKnownCount += contactIDKnown;
+        contactIDNonzeroCount += contactIDKnown && contactID > 0;
+        uint64_t sortField = 0;
+        BOOL sortFieldKnown = MFObservedInvokeUnsignedIntegerGetterWithTypes(
+            contact, contactClass, @"sortField", "Q16@0:8", @"QQ",
+            MFObservedQQCurrentSortFieldOffset, &sortField);
+        sortFieldKnownCount += sortFieldKnown;
+        sortFieldNonzeroCount += sortFieldKnown && sortField > 0;
+        uint64_t sessionType = 0;
+        BOOL sessionTypeKnown =
+            MFObservedInvokeUnsignedIntegerGetterWithTypes(
+                contact, contactClass, @"sessionType", "I16@0:8", @"QQ",
+                MFObservedQQCurrentSessionTypeOffset, &sessionType);
+        sessionTypeKnownCount += sessionTypeKnown;
+        if (sessionTypeKnown) {
+            MFObservedRecordNumericHistogram(sessionTypeHistogram,
+                                              (int64_t)sessionType);
+        }
+        int64_t chatType = -1;
+        BOOL chatTypeKnown = MFObservedInvokeSignedIntegerGetter(
+            contact, contactClass, @"chatType", "i16@0:8", @"QQ",
+            MFObservedQQCurrentChatTypeOffset, &chatType);
+        chatTypeKnownCount += chatTypeKnown;
+        if (chatTypeKnown) {
+            MFObservedRecordNumericHistogram(chatTypeHistogram, chatType);
+        }
+        id peerUID = MFObservedInvokeObjectGetter(
+            contact, contactClass, @"peerUid", @"QQ",
+            MFObservedQQCurrentPeerUIDOffset);
+        BOOL peerUIDPresent = MFObservedStringFromValue(peerUID).length > 0;
+        peerUIDPresentCount += peerUIDPresent;
+        int64_t peerUIN = 0;
+        BOOL peerUINKnown = MFObservedInvokeSignedIntegerGetter(
+            contact, contactClass, @"peerUin", "q16@0:8", @"QQ",
+            MFObservedQQCurrentPeerUINOffset, &peerUIN);
+        peerUINKnownCount += peerUINKnown;
+        peerUINPositiveCount += peerUINKnown && peerUIN > 0;
+        BOOL productionIdentityValid =
+            MFObservedQQIdentityFromCurrentContact(contact).length > 0;
+        productionIdentityCount += productionIdentityValid;
+        if (!productionIdentityValid) {
+            if (invalidIdentityRows.count < 24) {
+                [invalidIdentityRows addObject:
+                    [NSString stringWithFormat:@"%lu",
+                        (unsigned long)contactIndex]];
+            }
+            if (sessionTypeKnown) {
+                MFObservedRecordNumericHistogram(
+                    invalidSessionTypeHistogram, (int64_t)sessionType);
+            }
+            if (chatTypeKnown) {
+                MFObservedRecordNumericHistogram(
+                    invalidChatTypeHistogram, chatType);
+            }
+        }
+        if (!avatarServiceReady) {
+            continue;
+        }
+        id objectPath = peerUIDPresent ?
+            MFObservedInvokeObjectGetterWithObjectAndInteger(
+                avatarService, avatarServiceClass, @"getAvatarPath:size:",
+                @"QQ", MFObservedQQAvatarPathOffset, peerUID, 100) : nil;
+        BOOL objectPathHit = MFObservedNonemptyAbsolutePath(objectPath);
+        avatarPathObjectHitCount += objectPathHit;
+        avatarPathObjectReadableCount += objectPathHit &&
+            [fileManager isReadableFileAtPath:objectPath];
+        uint64_t unsignedUIN = peerUIN > 0 ? (uint64_t)peerUIN : 0;
+        id groupPath = unsignedUIN > 0 ?
+            MFObservedInvokeObjectGetterWithUnsignedAndInteger(
+                avatarService, avatarServiceClass,
+                @"getGroupAvatarPath:size:", @"QQ",
+                MFObservedQQGroupAvatarPathOffset, unsignedUIN, 100) : nil;
+        BOOL groupPathHit = MFObservedNonemptyAbsolutePath(groupPath);
+        avatarPathGroupHitCount += groupPathHit;
+        avatarPathGroupReadableCount += groupPathHit &&
+            [fileManager isReadableFileAtPath:groupPath];
+        id confPath = unsignedUIN > 0 ?
+            MFObservedInvokeObjectGetterWithUnsigned(
+                avatarService, avatarServiceClass,
+                @"getConfGroupAvatarPath:", @"QQ",
+                MFObservedQQConfGroupAvatarPathOffset, unsignedUIN) : nil;
+        BOOL confPathHit = MFObservedNonemptyAbsolutePath(confPath);
+        avatarPathConfHitCount += confPathHit;
+        avatarPathConfReadableCount += confPathHit &&
+            [fileManager isReadableFileAtPath:confPath];
+        id UINPath = unsignedUIN > 0 ?
+            MFObservedInvokeObjectGetterWithUnsignedAndInteger(
+                avatarService, avatarServiceClass,
+                @"getAvatarPathByUin:size:", @"QQ",
+                MFObservedQQAvatarPathByUINOffset, unsignedUIN, 100) : nil;
+        BOOL UINPathHit = MFObservedNonemptyAbsolutePath(UINPath);
+        avatarPathUINHitCount += UINPathHit;
+        avatarPathUINReadableCount += UINPathHit &&
+            [fileManager isReadableFileAtPath:UINPath];
+    }
+    NSUInteger rawMapCount = 0;
+    if ([rawMap isKindOfClass:NSDictionary.class] ||
+        [rawMap isKindOfClass:NSArray.class]) {
+        rawMapCount = [rawMap count];
+    }
+    NSLog(@"[MeiFlow] platform-quick-reply-diagnostic event=qq-native-session-shape rawCount=%lu contactKind=%lu productionIdentity=%lu invalidIdentityRows=%@ idPresent=%lu contactIDKnown=%lu contactIDNonzero=%lu sortFieldKnown=%lu sortFieldNonzero=%lu sessionTypeKnown=%lu sessionTypeHistogram=%@ invalidSessionTypeHistogram=%@ chatTypeKnown=%lu chatTypeHistogram=%@ invalidChatTypeHistogram=%@ peerUIDPresent=%lu peerUINKnown=%lu peerUINPositive=%lu rawMapClass=%@ rawMapCount=%lu rawMapValueClasses=%@ commonViewModelClass=%@ observerOnly=1 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+          (unsigned long)contacts.count,
+          (unsigned long)contactKindCount,
+          (unsigned long)productionIdentityCount,
+          [invalidIdentityRows componentsJoinedByString:@","],
+          (unsigned long)IDPresentCount,
+          (unsigned long)contactIDKnownCount,
+          (unsigned long)contactIDNonzeroCount,
+          (unsigned long)sortFieldKnownCount,
+          (unsigned long)sortFieldNonzeroCount,
+          (unsigned long)sessionTypeKnownCount,
+          MFObservedBoundedNumericHistogram(sessionTypeHistogram),
+          MFObservedBoundedNumericHistogram(invalidSessionTypeHistogram),
+          (unsigned long)chatTypeKnownCount,
+          MFObservedBoundedNumericHistogram(chatTypeHistogram),
+          MFObservedBoundedNumericHistogram(invalidChatTypeHistogram),
+          (unsigned long)peerUIDPresentCount,
+          (unsigned long)peerUINKnownCount,
+          (unsigned long)peerUINPositiveCount,
+          rawMap == nil ? @"" : NSStringFromClass([rawMap class]),
+          (unsigned long)rawMapCount,
+          MFObservedBoundedClassHistogram(rawMapValues),
+          commonViewModel == nil ? @"" :
+              NSStringFromClass([commonViewModel class]));
+    NSLog(@"[MeiFlow] platform-quick-reply-diagnostic event=qq-native-avatar-cache wrapperSessionReady=%d avatarServiceReady=%d queried=%lu objectPathHit=%lu objectPathReadable=%lu groupPathHit=%lu groupPathReadable=%lu confPathHit=%lu confPathReadable=%lu uinPathHit=%lu uinPathReadable=%lu cacheOnly=1 forceDownloadInvoked=0 avatarSize=100 identityLogged=0 avatarPathLogged=0 avatarURLLogged=0 avatarBytesLogged=0",
+          wrapperSession != nil,
+          avatarServiceReady,
+          (unsigned long)contactKindCount,
+          (unsigned long)avatarPathObjectHitCount,
+          (unsigned long)avatarPathObjectReadableCount,
+          (unsigned long)avatarPathGroupHitCount,
+          (unsigned long)avatarPathGroupReadableCount,
+          (unsigned long)avatarPathConfHitCount,
+          (unsigned long)avatarPathConfReadableCount,
+          (unsigned long)avatarPathUINHitCount,
+          (unsigned long)avatarPathUINReadableCount);
+}
+
 - (BOOL)qqListContextFromController:(UIViewController *)controller
                                part:(id *)partOut
                            contacts:(NSArray **)contactsOut
@@ -1293,6 +1800,7 @@ static BOOL MFObservedControllerContainsDescendant(
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-inventory-bound ready=0 rawCount=0 accepted=0 uniqueRowCount=0 indexPathValues=0 numberValues=0 localAvatarCount=0 failClosed=1 identityLogged=0 avatarBytesLogged=0");
         return NO;
     }
+    [self emitQQNativeDiagnosticForPart:part contacts:contacts];
     Class contactClass = NSClassFromString(MFObservedQQCurrentContactClass);
     NSMutableArray<NSDictionary *> *candidates = [NSMutableArray array];
     NSMutableSet<NSString *> *identities = [NSMutableSet set];
@@ -1846,6 +2354,9 @@ static BOOL MFObservedControllerContainsDescendant(
         [self scheduleDouyinGlobalBootstrapAttempt:0];
     }
     NSString *className = NSStringFromClass(controller.class);
+    if ([self.platformIdentifier isEqualToString:@"qq"]) {
+        [self emitQQControllerDiagnostic:controller];
+    }
     NSString *identity = nil;
     if ([self.platformIdentifier isEqualToString:@"qq"] &&
         [className isEqualToString:MFObservedQQRecentControllerClass]) {
@@ -1952,6 +2463,222 @@ static BOOL MFObservedControllerContainsDescendant(
     }
 }
 
+- (void)emitDouyinNativeDiagnosticForController:
+            (UIViewController *)controller
+                                         chatList:(NSArray *)chatList {
+    NSUInteger reported = chatList.count;
+    if (reported == 0 || reported > MFObservedMaximumSessions ||
+        reported <= self.douyinNativeDiagnosticLastReportedCount) {
+        return;
+    }
+    self.douyinNativeDiagnosticLastReportedCount = reported;
+    Class modelClass = NSClassFromString(MFObservedDouyinChatModelClass);
+    Class controllerClass = NSClassFromString(MFObservedDouyinListController);
+    Class cacheManagerClass = NSClassFromString(
+        MFObservedDouyinAvatarCacheManagerClass);
+    id cacheManager = MFObservedInvokeClassObjectGetter(
+        cacheManagerClass, @"sharedInstance", @"AwemeCore",
+        MFObservedDouyinAvatarCacheSharedOffset);
+    id imageCache = MFObservedInvokeObjectGetter(
+        cacheManager, cacheManagerClass, @"imageCache", @"AwemeCore",
+        MFObservedDouyinAvatarCacheOffset);
+    Class imageCacheClass = NSClassFromString(MFObservedBDImageCacheClass);
+    BOOL imageCacheReady = imageCache != nil &&
+        [imageCache isKindOfClass:imageCacheClass];
+    id controllerMemoryCache = MFObservedInvokeObjectGetter(
+        controller, controllerClass, @"imageMemoryCache", @"AwemeCore",
+        MFObservedDouyinImageMemoryCacheOffset);
+    BOOL controllerMemoryCacheReady =
+        [controllerMemoryCache isKindOfClass:NSCache.class];
+
+    NSUInteger modelKindCount = 0;
+    NSUInteger fullConversationCount = 0;
+    NSUInteger missingConversationCount = 0;
+    NSUInteger fromIMKnownCount = 0;
+    NSUInteger fromIMTrueCount = 0;
+    NSUInteger fromIMFalseCount = 0;
+    NSUInteger fromIMTrueFullCount = 0;
+    NSUInteger fromIMTrueMissingCount = 0;
+    NSUInteger fromIMFalseFullCount = 0;
+    NSUInteger fromIMFalseMissingCount = 0;
+    NSUInteger fromIMUnknownFullCount = 0;
+    NSUInteger fromIMUnknownMissingCount = 0;
+    NSUInteger typeKnownCount = 0;
+    NSUInteger serviceTypeKnownCount = 0;
+    NSUInteger avatarImageCount = 0;
+    NSUInteger dsAvatarImageCount = 0;
+    NSUInteger avatarURLCandidateCount = 0;
+    NSUInteger avatarForKVOPresentCount = 0;
+    NSUInteger placeholderKeyPresentCount = 0;
+    NSUInteger cacheMissingModelCount = 0;
+    NSUInteger cacheQueryCount = 0;
+    NSUInteger nativeImageCacheHitCount = 0;
+    NSUInteger controllerMemoryCacheHitCount = 0;
+    NSMutableDictionary<NSNumber *, NSNumber *> *typeHistogram =
+        [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSNumber *, NSNumber *> *serviceTypeHistogram =
+        [NSMutableDictionary dictionary];
+    NSMutableArray<NSString *> *missingConversationRows =
+        [NSMutableArray array];
+    for (NSUInteger modelIndex = 0; modelIndex < chatList.count;
+         modelIndex += 1) {
+        id model = chatList[modelIndex];
+        if (![model isKindOfClass:modelClass]) {
+            continue;
+        }
+        modelKindCount += 1;
+        NSDictionary *values = [self douyinIdentityValuesFromModel:model];
+        BOOL fullConversation = values != nil;
+        fullConversationCount += fullConversation;
+        missingConversationCount += !fullConversation;
+        if (!fullConversation && missingConversationRows.count < 24) {
+            [missingConversationRows addObject:
+                [NSString stringWithFormat:@"%lu",
+                    (unsigned long)modelIndex]];
+        }
+        BOOL fromIM = NO;
+        BOOL fromIMKnown = MFObservedInvokeBoolGetter(
+            model, modelClass, @"isFromIMSDK", @"AwemeCore",
+            MFObservedDouyinIsFromIMSDKOffset, &fromIM);
+        fromIMKnownCount += fromIMKnown;
+        fromIMTrueCount += fromIMKnown && fromIM;
+        fromIMFalseCount += fromIMKnown && !fromIM;
+        fromIMTrueFullCount += fromIMKnown && fromIM && fullConversation;
+        fromIMTrueMissingCount += fromIMKnown && fromIM && !fullConversation;
+        fromIMFalseFullCount += fromIMKnown && !fromIM && fullConversation;
+        fromIMFalseMissingCount += fromIMKnown && !fromIM &&
+            !fullConversation;
+        fromIMUnknownFullCount += !fromIMKnown && fullConversation;
+        fromIMUnknownMissingCount += !fromIMKnown && !fullConversation;
+        int64_t modelType = 0;
+        BOOL modelTypeKnown = MFObservedInvokeSignedIntegerGetter(
+            model, modelClass, @"type", "q16@0:8", @"AwemeCore",
+            MFObservedDouyinModelTypeOffset, &modelType);
+        typeKnownCount += modelTypeKnown;
+        if (modelTypeKnown) {
+            MFObservedRecordNumericHistogram(typeHistogram, modelType);
+        }
+        int64_t serviceType = 0;
+        BOOL serviceTypeKnown = MFObservedInvokeSignedIntegerGetter(
+            model, modelClass, @"serviceType", "q16@0:8", @"AwemeCore",
+            MFObservedDouyinServiceTypeOffset, &serviceType);
+        serviceTypeKnownCount += serviceTypeKnown;
+        if (serviceTypeKnown) {
+            MFObservedRecordNumericHistogram(serviceTypeHistogram,
+                                              serviceType);
+        }
+        id avatarImage = MFObservedInvokeObjectGetter(
+            model, modelClass, @"avatarImage", @"AwemeCore",
+            MFObservedDouyinAvatarImageOffset);
+        id dsAvatarImage = MFObservedInvokeObjectGetter(
+            model, modelClass, @"dsAvatarImage", @"AwemeCore",
+            MFObservedDouyinDSAvatarImageOffset);
+        BOOL hasAvatarImage = [avatarImage isKindOfClass:UIImage.class];
+        BOOL hasDSAvatarImage = [dsAvatarImage isKindOfClass:UIImage.class];
+        avatarImageCount += hasAvatarImage;
+        dsAvatarImageCount += hasDSAvatarImage;
+        NSArray<NSString *> *URLStrings =
+            MFObservedDouyinAvatarURLsFromModel(model);
+        avatarURLCandidateCount += URLStrings.count > 0;
+        id avatarForKVO = MFObservedInvokeObjectGetter(
+            model, modelClass, @"avatarForKVO", @"AwemeCore",
+            MFObservedDouyinAvatarForKVOOffset);
+        avatarForKVOPresentCount += avatarForKVO != nil;
+        id placeholderKey = MFObservedInvokeObjectGetter(
+            model, modelClass, @"keyForPlaceholder", @"AwemeCore",
+            MFObservedDouyinPlaceholderKeyOffset);
+        BOOL placeholderKeyPresent =
+            [placeholderKey isKindOfClass:NSString.class] &&
+            [placeholderKey length] > 0 && [placeholderKey length] <= 2048;
+        placeholderKeyPresentCount += placeholderKeyPresent;
+        if (hasAvatarImage || hasDSAvatarImage) {
+            continue;
+        }
+        cacheMissingModelCount += 1;
+        NSMutableArray *candidateKeys = [NSMutableArray array];
+        if (placeholderKeyPresent) {
+            [candidateKeys addObject:placeholderKey];
+        }
+        NSString *KVOString = nil;
+        if ([avatarForKVO isKindOfClass:NSURL.class]) {
+            KVOString = [(NSURL *)avatarForKVO absoluteString];
+        } else if ([avatarForKVO isKindOfClass:NSString.class]) {
+            KVOString = avatarForKVO;
+        }
+        if (KVOString.length > 0 && KVOString.length <= 2048) {
+            [candidateKeys addObject:KVOString];
+        }
+        if (URLStrings.firstObject.length > 0) {
+            [candidateKeys addObject:URLStrings.firstObject];
+        }
+        NSString *sessionID = MFObservedDouyinSessionIDFromModel(model);
+        if (sessionID.length > 0) {
+            [candidateKeys addObject:sessionID];
+        }
+        NSMutableSet *seenKeys = [NSMutableSet set];
+        BOOL nativeCacheHit = NO;
+        BOOL controllerCacheHit = NO;
+        for (id key in candidateKeys) {
+            if (seenKeys.count == 4 || [seenKeys containsObject:key]) {
+                continue;
+            }
+            [seenKeys addObject:key];
+            cacheQueryCount += 1;
+            if (!nativeCacheHit && imageCacheReady) {
+                id cached = MFObservedInvokeObjectGetterWithObject(
+                    imageCache, imageCacheClass, @"imageForKey:",
+                    @"AwemeCore", MFObservedBDImageForKeyOffset, key);
+                nativeCacheHit = cached != nil;
+            }
+            if (!controllerCacheHit && controllerMemoryCacheReady) {
+                @try {
+                    controllerCacheHit =
+                        [controllerMemoryCache objectForKey:key] != nil;
+                } @catch (__unused NSException *exception) {
+                    controllerCacheHit = NO;
+                }
+            }
+            if (nativeCacheHit && controllerCacheHit) {
+                break;
+            }
+        }
+        nativeImageCacheHitCount += nativeCacheHit;
+        controllerMemoryCacheHitCount += controllerCacheHit;
+    }
+    NSLog(@"[MeiFlow] platform-quick-reply-diagnostic event=douyin-native-session-shape reported=%lu modelKind=%lu fullConversation=%lu missingConversation=%lu missingConversationRows=%@ fromIMKnown=%lu fromIMTrue=%lu fromIMFalse=%lu fromIMTrueFull=%lu fromIMTrueMissing=%lu fromIMFalseFull=%lu fromIMFalseMissing=%lu fromIMUnknownFull=%lu fromIMUnknownMissing=%lu typeKnown=%lu typeHistogram=%@ serviceTypeKnown=%lu serviceTypeHistogram=%@ observerOnly=1 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+          (unsigned long)reported,
+          (unsigned long)modelKindCount,
+          (unsigned long)fullConversationCount,
+          (unsigned long)missingConversationCount,
+          [missingConversationRows componentsJoinedByString:@","],
+          (unsigned long)fromIMKnownCount,
+          (unsigned long)fromIMTrueCount,
+          (unsigned long)fromIMFalseCount,
+          (unsigned long)fromIMTrueFullCount,
+          (unsigned long)fromIMTrueMissingCount,
+          (unsigned long)fromIMFalseFullCount,
+          (unsigned long)fromIMFalseMissingCount,
+          (unsigned long)fromIMUnknownFullCount,
+          (unsigned long)fromIMUnknownMissingCount,
+          (unsigned long)typeKnownCount,
+          MFObservedBoundedNumericHistogram(typeHistogram),
+          (unsigned long)serviceTypeKnownCount,
+          MFObservedBoundedNumericHistogram(serviceTypeHistogram));
+    NSLog(@"[MeiFlow] platform-quick-reply-diagnostic event=douyin-native-avatar-cache reported=%lu avatarImage=%lu dsAvatarImage=%lu URLCandidate=%lu avatarForKVOPresent=%lu placeholderKeyPresent=%lu missingModel=%lu nativeCacheReady=%d controllerCacheReady=%d cacheQueries=%lu nativeCacheHit=%lu controllerCacheHit=%lu cacheOnly=1 networkStarted=0 identityLogged=0 avatarPathLogged=0 avatarURLLogged=0 avatarBytesLogged=0",
+          (unsigned long)reported,
+          (unsigned long)avatarImageCount,
+          (unsigned long)dsAvatarImageCount,
+          (unsigned long)avatarURLCandidateCount,
+          (unsigned long)avatarForKVOPresentCount,
+          (unsigned long)placeholderKeyPresentCount,
+          (unsigned long)cacheMissingModelCount,
+          imageCacheReady,
+          controllerMemoryCacheReady,
+          (unsigned long)cacheQueryCount,
+          (unsigned long)nativeImageCacheHitCount,
+          (unsigned long)controllerMemoryCacheHitCount);
+}
+
 - (void)enumerateDouyinListController:(UIViewController *)controller {
     Class owner = NSClassFromString(MFObservedDouyinListController);
     id chatList = MFObservedInvokeObjectGetter(
@@ -1962,6 +2689,8 @@ static BOOL MFObservedControllerContainsDescendant(
         [(NSArray *)chatList count] > MFObservedMaximumSessions) {
         return;
     }
+    [self emitDouyinNativeDiagnosticForController:controller
+                                         chatList:chatList];
     UITableView *tableView = MFObservedTableViewInView(controller.viewIfLoaded);
     if (tableView == nil || tableView.numberOfSections != 1 ||
         [tableView numberOfRowsInSection:0] !=
@@ -2932,16 +3661,48 @@ static BOOL MFObservedControllerContainsDescendant(
                     "v56@0:8@16Q24@32@40@?48", @"AwemeCore",
                     MFObservedDouyinHighLevelTransferOffset,
                     &transferImplementation);
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-high-level-preflight ready=%d conversationTypeKnown=%d fromControllerPresent=%d route=high-level-transfer identityLogged=0",
+            Class modelClass = NSClassFromString(
+                MFObservedDouyinChatModelClass);
+            id routeModel = [session.nativeAnchor
+                isKindOfClass:modelClass] ? session.nativeAnchor : nil;
+            BOOL routeFromIM = NO;
+            BOOL routeFromIMKnown = MFObservedInvokeBoolGetter(
+                routeModel, modelClass, @"isFromIMSDK", @"AwemeCore",
+                MFObservedDouyinIsFromIMSDKOffset, &routeFromIM);
+            int64_t routeModelType = 0;
+            BOOL routeModelTypeKnown = MFObservedInvokeSignedIntegerGetter(
+                routeModel, modelClass, @"type", "q16@0:8", @"AwemeCore",
+                MFObservedDouyinModelTypeOffset, &routeModelType);
+            int64_t routeServiceType = 0;
+            BOOL routeServiceTypeKnown =
+                MFObservedInvokeSignedIntegerGetter(
+                    routeModel, modelClass, @"serviceType", "q16@0:8",
+                    @"AwemeCore", MFObservedDouyinServiceTypeOffset,
+                    &routeServiceType);
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-high-level-preflight ready=%d conversationTypeKnown=%d fromControllerPresent=%d route=high-level-transfer routeModelPresent=%d fromIMKnown=%d fromIM=%d modelTypeKnown=%d modelType=%lld serviceTypeKnown=%d serviceType=%lld identityLogged=0",
                   transferReady, session.conversationType > 0,
-                  fromController != nil);
+                  fromController != nil,
+                  routeModel != nil,
+                  routeFromIMKnown,
+                  routeFromIM,
+                  routeModelTypeKnown,
+                  (long long)routeModelType,
+                  routeServiceTypeKnown,
+                  (long long)routeServiceType);
             if (!transferReady) {
                 ack(NO, @"not-ready");
                 return;
             }
             void (^routeCompletion)(id) = ^(id firstArgument) {
-                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-high-level-completion firstArgumentPresent=%d valueRead=0 identityLogged=0 contentCaptured=0",
-                      firstArgument != nil);
+                BOOL errorObject = [firstArgument isKindOfClass:NSError.class];
+                NSError *error = errorObject ? firstArgument : nil;
+                NSLog(@"[MeiFlow] platform-quick-reply-diagnostic event=douyin-high-level-completion firstArgumentPresent=%d firstArgumentClass=%@ isNSError=%d errorCode=%lld errorDomainPresent=%d errorDescriptionLogged=0 errorDomainLogged=0 identityLogged=0 contentCaptured=0",
+                      firstArgument != nil,
+                      firstArgument == nil ? @"" :
+                          NSStringFromClass([firstArgument class]),
+                      errorObject,
+                      (long long)error.code,
+                      error.domain.length > 0);
             };
             @try {
                 ((void (*)(id, SEL, id, uint64_t, id, id, id))(void *)
