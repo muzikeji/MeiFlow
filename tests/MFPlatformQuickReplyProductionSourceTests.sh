@@ -268,18 +268,66 @@ require "$MF_ADAPTER" '@"secondaryAvatarURLModel"' \
     'Douyin secondary avatar candidates are not consumed'
 require "$MF_ADAPTER" '@"avatarIconURLModel"' \
     'Douyin icon avatar candidates are not consumed'
-require "$MF_ADAPTER" 'MFObservedQQProAvatarServiceClass' \
-    'QQ native ProAvatar provider is missing'
-require "$MF_ADAPTER" 'MFObservedQQProAvatarMemoryOffset = 157156384' \
-    'QQ ProAvatar memory getter is not pinned'
-require "$MF_ADAPTER" 'MFObservedQQProAvatarPathOffset = 157169508' \
-    'QQ ProAvatar cache-path getter is not pinned'
-require "$MF_ADAPTER" 'messageType2AvatarIdentityType:' \
-    'QQ avatar identity-type mapping is not delegated to the App'
-require "$MF_ADAPTER" '[nativeAvatarData isEqualToData:visibleAvatarData]' \
-    'QQ offscreen native avatars are not validated against visible App output'
-require "$MF_ADAPTER" 'validatedNativeAvatarChatTypes' \
-    'QQ native avatar validation is not applied by chat type'
+require "$MF_ADAPTER" 'MFObservedQQProAvatarViewClass =' \
+    'QQ native ProAvatarView diagnostic class is missing'
+require "$MF_ADAPTER" 'MFObservedQQProAvatarListBindOffset = 157191448' \
+    'QQ message-list avatar binding ABI is not pinned'
+require "$MF_ADAPTER" 'MFObservedQQProAvatarLoadOffset = 157186724' \
+    'QQ actual avatar-load ABI is not pinned'
+require "$MF_ADAPTER" 'MFObservedQQProAvatarGetImageOffset = 157187592' \
+    'QQ displayed-image getter ABI is not pinned'
+require "$MF_ADAPTER" '"v64@0:8@16q24q32q40q48@56"' \
+    'QQ avatar-load types are not exact'
+require "$MF_ADAPTER" 'event=qq-avatar-native-load' \
+    'QQ actual avatar parameters are not observable'
+require "$MF_ADAPTER" 'identityMatchesBoundPeer=%d' \
+    'QQ diagnostic cannot correlate load identity with the bound list row'
+require "$MF_ADAPTER" 'MFObservedOriginalQQAvatarListBind(' \
+    'QQ avatar binding hook does not forward the App implementation'
+require "$MF_ADAPTER" 'MFObservedOriginalQQAvatarLoad(view' \
+    'QQ avatar load hook does not forward the App implementation'
+require "$MF_ADAPTER" 'MFObservedQQAvatarDiagnosticMaximumEvents = 128' \
+    'QQ avatar diagnostic is not process bounded'
+require "$MF_ADAPTER" 'observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0' \
+    'QQ avatar diagnostic can mutate or expose private values'
+if grep -Fq 'loadAvatarImageInMemoryWithIdentity:' "$MF_ADAPTER" ||
+   grep -Fq 'getAvatarPathWithIdentity:' "$MF_ADAPTER" ||
+   grep -Fq 'messageType2AvatarIdentityType:' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: failed QQ guessed provider remains active' >&2
+    exit 1
+fi
+require "$MF_ADAPTER" 'MFObservedDouyinCustomizedAvatarBlockOffset =' \
+    'Douyin customized avatar getter is not pinned'
+require "$MF_ADAPTER" '"@?16@0:8"' \
+    'Douyin customized avatar getter types are not exact'
+require "$MF_ADAPTER" 'event=douyin-avatar-source-summary' \
+    'Douyin avatar source coverage is not summarized'
+require "$MF_ADAPTER" 'customizedOnly=%lu noCandidate=%lu URLLogged=0' \
+    'Douyin missing avatar candidates are not value-free diagnosable'
+require "$MF_ADAPTER" 'routeModel != nil &&' \
+    'Douyin high-level transfer still accepts a missing route model'
+if grep -Fq 'routeModel == nil ||' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: nil Douyin route model is still eligible' >&2
+    exit 1
+fi
+require "$MF_ADAPTER" 'routeEligibilityKnown=%d routeEligible=%d' \
+    'Douyin high-level eligibility is not auditable'
+require "$MF_ADAPTER" 'routeEligibilityUnknown=%lu' \
+    'Douyin global seed does not report unknown route eligibility'
+require "$MF_ADAPTER" 'MFObservedDouyinListRefreshDebounce = 0.12' \
+    'Douyin list updates are not event-coalesced'
+require "$MF_ADAPTER" 'event=douyin-list-refresh-drained' \
+    'Douyin list event batch is not auditable'
+require "$MF_ADAPTER" 'periodicTimer=0' \
+    'Douyin list coalescing can be confused with polling'
+require "$MF_ADAPTER" 'lastDouyinInventoryStructure' \
+    'Douyin list publication lacks a structural digest'
+require "$MF_ADAPTER" 'structuralDigestChanged=%d stableAvatarChanged=%d publishRequested=%d dynamicCellRecapture=0' \
+    'Douyin structural/avatar publication decision is not explicit'
+require "$MF_ADAPTER" 'if (publishRequested)' \
+    'Douyin unchanged list snapshots still publish'
+require "$MF_ADAPTER" '!existingSession.avatarCacheReal' \
+    'Douyin retained real avatars can still be recaptured from dynamic cells'
 require "$MF_ADAPTER" 'detachedListReady' \
     'Douyin retained ChatList cannot use exact native selection when detached'
 require "$MF_ADAPTER" 'listSelectionReady = listSurfaceReady || detachedListReady' \
