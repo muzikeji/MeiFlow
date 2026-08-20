@@ -598,6 +598,13 @@
 - **当前规则/护栏**：库存分三层但只有manager全局层拥有存在性与顺序：`loadSessions`首批、`loadRemainSessions`本地缓存、`hasMoreRemote + continueFetchPullWithCompletion:`远端页。只有remote明确false才提交完整当代snapshot；中间页、异常、超时和有界页数耗尽均不发布。ChatList只给同identity补`AWEIMChatModel/indexPath/avatar`，不得删除或重排已有global session。点击优先当前唯一row；无row或无列表时把真实`TIMXOConversation`交给App exact `AWEIMCoreConversationUtil.awe_convertToChatModel:`，完整验证identity/type/isFromIMSDK后才走高层transfer。插件不预转换全量model、不周期轮询、不模拟滚动。
 - **状态**：95源码commit=`fd321c9eaebb9cef95caef83be9e5d379916b50e`和final包已实现上述合同，专项/完整测试、arm64e final构建与验包通过；manager远端completion实际页数、首页转换route及列表overlay仍待95真机。
 
+### 5.48 `hasMoreRemote=1`不等于同一global pull方法可重复推进列表cursor
+
+- **直接证据**：95设备日志`/private/tmp/meiflow-08895-live.CfXO6y/idevicesyslog-full.txt`中，本地remaining本轮20→20；随后`continueFetchPullWithCompletion:` page0仍20、page1到67，page2–15全部`countBefore/After=67/67`、`grew=0`、`sourceEvents=0`、completion立即返回，`hasMoreRemote`始终1。终端`pages=16/boundedStop=1/finalCount=67`，atomic门未发布，用户45秒无Dock。无Aweme/SpringBoard crash或watchdog；这不是等待不足。
+- **坑**：把一个全局IM pull触发器当作列表分页cursor；看到completion就立即发下一次；把`hasMoreRemote`当作当前selector可重复调用的充分条件；或通过增加页数/固定sleep掩盖无进展。completion与列表数据更新不是同一个所有权事件，重复空调用只制造开销。
+- **当前规则/护栏**：真实列表页必须由消息列表data-controller同时拥有`chatCount/hasMore/hasMoreRemoteChat/loadRemainingChatListWithCompletion:`。在确认首页能取得同一receiver前，只允许单次诊断：共享factory返回有界controller数组、exact refactor controller唯一、读取前后计数/布尔并调用一次load；不循环、不Store、不navigation。全局Conversation转换同包只测一条且不transfer。固定延时、manager remote重试和partial publish均禁止。
+- **状态**：95 manager remote方向已否定并从96源码反向禁止。96诊断包commit=`c930a40620b4474ad5c99d35c5fe3a1d941eddb0`，待目标设备确认shared refactor receiver和单次load/转换结果。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物

@@ -112,7 +112,7 @@
 - 主 tweak 与 prefs 的 deployment target 为 iOS 17.1；包 control 要求 `firmware >= 17.1.1` 且 `< 17.1.2`；所有注入进程还必须在 `%ctor` 最前通过精确 17.1.1 运行门。其他系统版本 fail-closed，不启动 hook、transport、Launcher 或 SmallWindow service。
 - iOS 14–16 或其他 iOS 17/18 版本若要恢复支持，必须先增加独立 Provider/ABI 证据、负路径、设备验收和版本分派；不得仅删除运行门或复用 `MFSceneSessionProviderIOS17` 即宣称兼容。
 - 微信 QuickReply 继续维持独立 exact App 门：`com.tencent.xin / WeChat / 8.0.75 / 8.0.75.33`。系统版本门通过不代表其他微信版本可用。
-- QQ/抖音的当前95候选仍使用精确门：`com.tencent.mqq / QQ / 9.3.35 / 9.3.35.609` 与 `com.ss.iphone.ugc.Aweme / Aweme / 39.9.0 / 399017`。App更新后完整adapter/transport均fail-closed，不得只放宽版本字符串。94已真机闭合QQ 66/67头像与点击，但抖音远端全库存、页面overlay和Conversation转换route只在95完成当前包ABI交叉核对与离线构建；尚待同一95包真机，不能写成对应App版本已正式支持。
+- QQ/抖音的当前96诊断候选仍使用精确门：`com.tencent.mqq / QQ / 9.3.35 / 9.3.35.609` 与 `com.ss.iphone.ugc.Aweme / Aweme / 39.9.0 / 399017`。App更新后完整adapter/transport均fail-closed，不得只放宽版本字符串。94已真机闭合QQ 66/67头像与点击；95的抖音global manager remote循环已真机否定并从96删除。共享列表data-controller与单条Conversation转换只完成当前包ABI交叉核对和离线诊断构建，尚待同一96包真机，不能写成对应App版本已正式支持。
 
 ## 2. Git 与外部上传
 
