@@ -244,7 +244,7 @@
             <key>key</key>
             <string>QuickReplyFrequentSessionsEnabled</string>
             <key>default</key>
-            <true/>
+            <false/>
             <key>PostNotification</key>
             <string>com.xcode.meiflow/preferences.changed</string>
         </dict>

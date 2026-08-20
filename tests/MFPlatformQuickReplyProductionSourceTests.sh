@@ -92,6 +92,10 @@ require "$MF_ADAPTER" 'MFObservedQQCurrentPeerUINOffset = 103705312' \
     'QQ current integer peerUin getter is not pinned'
 require "$MF_ADAPTER" 'event=qq-inventory-bound' \
     'QQ full current-list inventory contract is missing'
+require "$MF_ADAPTER" 'unsupportedClassCount=' \
+    'QQ skipped native rows cannot be classified value-free'
+require "$MF_ADAPTER" 'remoteAvatarCandidateCount=' \
+    'QQ placeholder sources cannot be distinguished value-free'
 require "$MF_ADAPTER" 'MFObservedNormalizedNickname' \
     'platform nicknames are not normalized to the transport contract'
 require "$MF_ADAPTER" 'event=qq-list-context' \
@@ -168,8 +172,10 @@ require "$MF_ADAPTER" 'MFObservedDouyinAvatarURLModelOffset = 524127744' \
     'Douyin avatar URL model is not pinned'
 require "$MF_ADAPTER" 'MFObservedAWEURLModelURLListOffset = 310246684' \
     'Douyin avatar URL list getter is not pinned'
-require "$MF_ADAPTER" 'HTTPMaximumConnectionsPerHost = 4' \
-    'platform avatar downloads are not concurrency bounded'
+require "$MF_ADAPTER" 'MFObservedMaximumConcurrentAvatarLoads = 2' \
+    'platform avatar downloads lack a process-wide concurrency bound'
+require "$MF_ADAPTER" 'MFObservedMaximumConcurrentAvatarLoads;' \
+    'the URL session does not consume the process-wide concurrency bound'
 require "$MF_ADAPTER" 'MFObservedMaximumAvatarURLCandidates = 4' \
     'avatar CDN fallback fan-out is not bounded'
 require "$MF_ADAPTER" 'event=avatar-updated' \
@@ -178,10 +184,30 @@ require "$MF_ADAPTER" 'event=avatar-load-failed' \
     'avatar fallback failures are not diagnosable without exposing values'
 require "$MF_ADAPTER" 'nextAttempt < candidateSnapshot.count' \
     'avatar URLList candidates do not use bounded event-driven fallback'
-require "$MF_ADAPTER" 'session.nativeOrder = index;' \
+require "$MF_ADAPTER" 'event=avatar-loads-cancelled' \
+    'backgrounding does not terminate queued platform avatar work'
+require "$MF_ADAPTER" 'event=avatar-batch-publish' \
+    'avatar completions are not consolidated before publication'
+require "$MF_ADAPTER" 'lastCompletedPublicationRecords' \
+    'identical platform snapshots can still rewrite Store and Dock'
+require "$MF_ADAPTER" 'session.nativeOrder = (NSUInteger)indexPath.row;' \
     'Douyin visible list order does not override bootstrap order'
 require "$MF_ADAPTER" 'session.nativeOrder = nativeOrder++;' \
     'platform inventories do not assign stable native order'
+require "$MF_ADAPTER" 'candidates.count == reported' \
+    'Douyin partial lists can still claim complete inventory'
+require "$MF_ADAPTER" 'twoPhaseCommit=1' \
+    'Douyin list order is not committed atomically'
+require "$MF_ADAPTER" 'matchedFullIdentity' \
+    'Douyin activation does not rebind the current full model identity'
+require "$MF_ADAPTER" 'event=douyin-list-route-admission' \
+    'Douyin list route does not expose visible-row admission'
+require "$MF_ADAPTER" '[tableView cellForRowAtIndexPath:indexPath] != nil' \
+    'Douyin still invokes a user-selection route for an offscreen row'
+require "$MF_TRANSPORT" '@"avatarIsPlaceholder"' \
+    'platform transport cannot distinguish placeholders from real avatars'
+require "$MF_TRANSPORT" '@"avatarCacheReal"' \
+    'platform transport does not preserve a retained real avatar cache'
 PUBLISH_SOURCE=$(sed -n '/- (void)publishSessions/,/- (void)beginPendingActivation/p' \
     "$MF_ADAPTER")
 if printf '%s\n' "$PUBLISH_SOURCE" | grep -Fq 'left.activationCount'; then

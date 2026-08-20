@@ -103,17 +103,17 @@ BOOL MFQuickReplyDockLoadFrequentEnabledForBundleIdentifier(
     NSString *key = MFQuickReplyDockPlatformPreferenceKey(
         MFQuickReplyDockFrequentEnabledPreferenceKey, bundleIdentifier);
     if (key.length == 0) {
-        return YES;
+        return NO;
     }
     id object = MFQuickReplyDockCopyPreference(
         key
     );
     if (object == nil) {
-        return YES;
+        return NO;
     }
     if (![object isKindOfClass:NSNumber.class] ||
         CFGetTypeID((__bridge CFTypeRef)object) != CFBooleanGetTypeID()) {
-        return YES;
+        return NO;
     }
     return [object boolValue];
 }

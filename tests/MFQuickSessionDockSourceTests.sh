@@ -327,6 +327,11 @@ contains "$MF_COORDINATOR" 'MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
     "a successful three-second pin must be persisted per platform"
 contains "$MF_DOCK_PREFERENCES" 'QuickReplyFrequentSessionsEnabled' \
     "the frequent projection switch must have one shared preference key"
+FREQUENT_LOADER=$(sed -n \
+    '/BOOL MFQuickReplyDockLoadFrequentEnabledForBundleIdentifier/,/^}/p' \
+    "$MF_DOCK_PREFERENCES")
+[ "$(printf '%s\n' "$FREQUENT_LOADER" | grep -Fc 'return NO;')" -eq 3 ] ||
+    fail "missing or invalid frequent preference must preserve strict native order"
 contains "$MF_DOCK_PREFERENCES" 'QuickReplyDockBlacklistedOpaqueHandles' \
     "the blacklist must persist opaque handles only"
 assert_sequence_five "$MF_PROJECTION_SOURCE" \
@@ -356,7 +361,13 @@ assert_sequence "$MF_PRESENTER_SOURCE" \
     'handler(handle);' \
     "Presenter must confirm before emitting the blacklist mutation"
 contains "$MF_PREFS_ROOT" '<string>QuickReplyFrequentSessionsEnabled</string>' \
-    "settings must expose the default-on frequent-session switch"
+    "settings must expose the optional frequent-session switch"
+assert_sequence "$MF_PREFS_ROOT" \
+    '<string>QuickReplyFrequentSessionsEnabled</string>' \
+    '<key>default</key>' \
+    '<false/>' \
+    '<key>PostNotification</key>' \
+    "strict native order must be the default when frequent projection is unset"
 contains "$MF_PREFS_ROOT" '<string>MFConversationBlacklistPlatformsController</string>' \
     "settings must route blacklist management through the platform list"
 excludes "$MF_PREFS_ROOT" '<string>MFQuickReplyBlacklistController</string>' \

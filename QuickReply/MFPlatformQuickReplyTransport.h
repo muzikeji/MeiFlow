@@ -54,8 +54,10 @@ typedef void (^MFPlatformQuickReplyActivationCompletion)(
     (MFPlatformQuickReplyClientCommandHandler)commandHandler;
 
 // A record contains exactly clientRecordID, identity, nickname, avatarData,
-// activationCount, selected and hasUnread. Identity is private to the exact
-// platform channel and never appears in SpringBoard snapshots or logs.
+// activationCount, selected, hasUnread and avatarIsPlaceholder. Identity is
+// private to the exact platform channel and never appears in SpringBoard
+// snapshots or logs. Mapping responses include a value-free avatarCacheReal
+// boolean so the client can avoid reloading an already retained real image.
 + (BOOL)publishClientRecords:
     (NSArray<NSDictionary<NSString *, id> *> *)records
                     completion:
