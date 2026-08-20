@@ -308,11 +308,12 @@ done
 require "$MF_ADAPTER" 'observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0' \
     'QQ avatar diagnostic can mutate or expose private values'
 if grep -Fq 'loadAvatarImageInMemoryWithIdentity:' "$MF_ADAPTER" ||
-   grep -Fq 'getAvatarPathWithIdentity:' "$MF_ADAPTER" ||
    grep -Fq 'messageType2AvatarIdentityType:' "$MF_ADAPTER"; then
     echo 'MFPlatform QuickReply production source test failed: failed QQ guessed provider remains active' >&2
     exit 1
 fi
+require "$MF_ADAPTER" 'event=qq-kernel-avatar-method selector=%@ present=%d owner=%@ types=%@ args=%lu image=%@ offset=%llu invoked=0' \
+    'QQ global service candidates must remain metadata-only in the diagnostic package'
 require "$MF_ADAPTER" 'MFObservedDouyinCustomizedAvatarBlockOffset =' \
     'Douyin customized avatar getter is not pinned'
 require "$MF_ADAPTER" '"@?16@0:8"' \
@@ -418,6 +419,21 @@ require "$MF_ADAPTER" 'MFObservedAvatarImageHasVisualDetail' \
     'blank or near-uniform native images are not rejected before publication'
 require "$MF_ADAPTER" 'source=qq-native-provider' \
     'QQ exact ProAvatar provider does not update the stable platform session'
+require "$MF_ADAPTER" 'MFObservedQQKernelServiceWrapperClass =' \
+    'QQ global KernelServiceWrapper diagnostic class is missing'
+require "$MF_ADAPTER" 'event=qq-kernel-avatar-service' \
+    'QQ global wrapper/avatar service chain is not diagnosable'
+require "$MF_ADAPTER" 'if (qq || douyin) {' \
+    '93 must disable both disproven Store-mutating avatar queues'
+for selector in \
+    currentActiveWrapperSession \
+    getAvatarService \
+    getAvatarPathWithIdentity:type:size:shape: \
+    getAvatarImage:size:shape: \
+    asyncGetAvatar:callback:; do
+    require "$MF_ADAPTER" "$selector" \
+        "QQ global avatar service diagnostic omits $selector"
+done
 require "$MF_ADAPTER" 'startQQNativeAvatarLoadForSession:' \
     'QQ placeholder sessions do not enter the exact native provider'
 require "$MF_ADAPTER" 'MFObservedDouyinListCellAvatarContainerOffset =' \
@@ -426,6 +442,22 @@ require "$MF_ADAPTER" '523838148' \
     'Douyin exact chat-list avatar container ABI is not pinned'
 require "$MF_ADAPTER" 'source=app-native-exact-cell' \
     'Douyin no-candidate sessions do not use the exact App avatar container'
+require "$MF_ADAPTER" 'MFObservedDouyinLoadMoreOffset = 524007272' \
+    'Douyin headless load-more ABI is not pinned to the installed App'
+require "$MF_ADAPTER" '@"loadMoreDataIfNeedWithCompletion:"' \
+    'Douyin homepage cannot invoke the retained ChatList paginator'
+require "$MF_ADAPTER" 'event=douyin-headless-pagination-page' \
+    'Douyin headless page completion progress is not observable'
+require "$MF_ADAPTER" 'event=douyin-headless-pagination-completed' \
+    'Douyin headless paginator has no bounded terminal event'
+require "$MF_ADAPTER" 'MFObservedDouyinHeadlessMaximumPages = 16' \
+    'Douyin headless pagination is not page-bounded'
+require "$MF_ADAPTER" 'navigationMutationInvoked=0 viewPresentationInvoked=0' \
+    'Douyin headless pagination does not state its no-UI contract'
+require "$MF_ADAPTER" 'event=douyin-avatar-completion-diagnostic' \
+    'Douyin native avatar final completion cannot be compared with staged images'
+require "$MF_ADAPTER" 'setImageCount=%lu firstImagePresent=%d finalImagePresent=%d' \
+    'Douyin avatar diagnostic omits staged/final image shape'
 require "$MF_ADAPTER" 'self.pendingAvatarData = MFObservedDouyinAvatarDataFromExactCell(cell);' \
     'manual and Dock Douyin selection do not share the exact avatar container'
 if grep -Fq 'MFObservedAvatarDataFromView(cell, @"douyin")' "$MF_ADAPTER"; then

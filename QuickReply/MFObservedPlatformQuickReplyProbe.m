@@ -50,6 +50,12 @@ static uint64_t const MFObservedQQCurrentAvatarURLOffset = 103705528;
 static uint64_t const MFObservedQQCurrentAvatarPathOffset = 103705548;
 static NSString * const MFObservedQQProAvatarViewClass =
     @"_TtC9ProAvatar13ProAvatarView";
+static NSString * const MFObservedQQKernelServiceWrapperClass =
+    @"KernelServiceWrapper";
+static NSString * const MFObservedQQWrapperSessionClass =
+    @"OCIQQNTWrapperSession";
+static NSString * const MFObservedQQKernelAvatarServiceClass =
+    @"OCIKernelAvatarService";
 static uint64_t const MFObservedQQProAvatarListBindOffset = 157191448;
 static uint64_t const MFObservedQQProAvatarLoadOffset = 157186724;
 static uint64_t const MFObservedQQProAvatarGetImageOffset = 157187592;
@@ -71,6 +77,7 @@ static uint64_t const MFObservedDouyinListCellAvatarContainerOffset =
     523838148;
 static uint64_t const MFObservedDouyinSelectOffset = 524069020;
 static uint64_t const MFObservedDouyinChatListOffset = 524087788;
+static uint64_t const MFObservedDouyinLoadMoreOffset = 524007272;
 static NSString * const MFObservedDouyinChatModelClass =
     @"AWEIMChatModel";
 static uint64_t const MFObservedDouyinSessionIDOffset = 524127672;
@@ -133,6 +140,8 @@ static NSUInteger const MFObservedMaximumAvatarURLCandidates = 4;
 static NSUInteger const MFObservedMaximumConcurrentAvatarLoads = 2;
 static NSUInteger const MFObservedQQAvatarDiagnosticMaximumEvents = 128;
 static NSUInteger const MFObservedDouyinBootstrapMaximumAttempts = 6;
+static NSUInteger const MFObservedDouyinHeadlessMaximumAttempts = 10;
+static NSUInteger const MFObservedDouyinHeadlessMaximumPages = 16;
 static NSTimeInterval const MFObservedActivationDeadlineSeconds = 2.0;
 static NSTimeInterval const MFObservedAvatarRepublishDebounce = 0.75;
 static NSTimeInterval const MFObservedAvatarRepublishMaximumLatency = 2.0;
@@ -155,6 +164,7 @@ static MFObservedQQAvatarListBindIMP MFObservedOriginalQQAvatarListBind;
 static MFObservedQQAvatarLoadIMP MFObservedOriginalQQAvatarLoad;
 static IMP MFObservedQQAvatarGetImageImplementation;
 static MFObservedDouyinSelectIMP MFObservedOriginalDouyinSelect;
+static IMP MFObservedDouyinLoadMoreImplementation;
 static MFObservedObjectEventIMP MFObservedOriginalDouyinListSetChatList;
 static MFObservedObjectEventIMP MFObservedOriginalDouyinChatsUpdatedLegacy;
 static MFObservedObjectEventIMP MFObservedOriginalDouyinChatsUpdated;
@@ -216,6 +226,10 @@ static BOOL MFObservedMethodContract(Class owner,
 typedef void (^MFObservedAvatarCaptureHandler)(UIImage *image);
 static const void *MFObservedAvatarCaptureHandlerKey =
     &MFObservedAvatarCaptureHandlerKey;
+static const void *MFObservedAvatarCaptureSetCountKey =
+    &MFObservedAvatarCaptureSetCountKey;
+static const void *MFObservedAvatarCaptureFirstImageKey =
+    &MFObservedAvatarCaptureFirstImageKey;
 static const void *MFObservedQQAvatarBindingContextKey =
     &MFObservedQQAvatarBindingContextKey;
 static const void *MFObservedQQNativeAvatarIdentityKey =
@@ -238,6 +252,16 @@ static void MFObservedAvatarCaptureSetImage(id view,
     };
     ((void (*)(struct objc_super *, SEL, id))(void *)objc_msgSendSuper)(
         &superInfo, selector, image);
+    NSUInteger setCount = [objc_getAssociatedObject(
+        view, MFObservedAvatarCaptureSetCountKey) unsignedIntegerValue] + 1;
+    objc_setAssociatedObject(view, MFObservedAvatarCaptureSetCountKey,
+        @(setCount), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (objc_getAssociatedObject(
+            view, MFObservedAvatarCaptureFirstImageKey) == nil &&
+        [image isKindOfClass:UIImage.class] && image.CGImage != NULL) {
+        objc_setAssociatedObject(view, MFObservedAvatarCaptureFirstImageKey,
+            image, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     MFObservedAvatarCaptureHandler handler = objc_getAssociatedObject(
         view, MFObservedAvatarCaptureHandlerKey);
     if (handler != nil && [image isKindOfClass:UIImage.class] &&
@@ -363,6 +387,7 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
     *qqAvatarDiagnosticBindSignatures;
 @property (nonatomic, strong) NSMutableSet<NSString *>
     *qqAvatarDiagnosticLoadSignatures;
+@property (nonatomic, assign) BOOL qqKernelAvatarDiagnosticEmitted;
 @property (nonatomic, copy, nullable) NSData *pendingAvatarData;
 @property (nonatomic, weak, nullable) id latestDouyinListController;
 @property (nonatomic, strong, nullable) NSIndexPath *pendingDouyinIndexPath;
@@ -372,6 +397,13 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) BOOL douyinLoadSessionsInvoked;
 @property (nonatomic, assign) BOOL douyinListRefreshScheduled;
 @property (nonatomic, assign) NSUInteger douyinListRefreshEventCount;
+@property (nonatomic, assign) BOOL douyinHeadlessPaginationScheduled;
+@property (nonatomic, assign) BOOL douyinHeadlessPaginationStarted;
+@property (nonatomic, assign) BOOL douyinHeadlessPaginationFinished;
+@property (nonatomic, assign) uint64_t douyinHeadlessPaginationSequence;
+@property (nonatomic, assign) BOOL douyinAvatarCompletionDiagnosticStarted;
+@property (nonatomic, strong, nullable) UIImageView
+    *douyinAvatarCompletionDiagnosticView;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *>
     *lastDouyinInventoryStructure;
 @property (nonatomic, copy, nullable) NSString *pendingActivationIdentity;
@@ -400,6 +432,14 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
                         expectedSessionID:(nullable NSString *)sessionID;
 - (void)scheduleDouyinGlobalBootstrapAttempt:(NSUInteger)attempt;
 - (BOOL)refreshDouyinGlobalInventory;
+- (void)scheduleDouyinHeadlessPaginationAttempt:(NSUInteger)attempt;
+- (BOOL)startDouyinHeadlessPaginationIfPossible;
+- (void)runDouyinHeadlessPaginationPage:
+            (UIViewController *)controller
+                                  page:(NSUInteger)page;
+- (void)emitQQKernelAvatarServiceDiagnostic;
+- (void)runDouyinAvatarCompletionDiagnostic:
+            (NSArray<NSString *> *)URLStrings;
 - (void)observeDouyinListDidUpdate:(id)controller;
 - (void)observeDouyinChatsDidUpdate:(id)manager;
 - (BOOL)refreshQQInventoryFromController:(UIViewController *)controller;
@@ -1636,6 +1676,7 @@ static BOOL MFObservedControllerContainsDescendant(
     [self installHooksAttempt:0];
     if ([self.platformIdentifier isEqualToString:@"douyin"]) {
         [self scheduleDouyinGlobalBootstrapAttempt:0];
+        [self scheduleDouyinHeadlessPaginationAttempt:0];
     }
     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=started platform=%@ bundle=%@ generationReady=1 exactVersion=1 identityLogged=0",
           self.platformIdentifier, self.bundleIdentifier);
@@ -1847,6 +1888,134 @@ static BOOL MFObservedControllerContainsDescendant(
             (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [self installHooksAttempt:attempt + 1];
         });
+    }
+}
+
+- (void)emitQQKernelAvatarServiceDiagnostic {
+    if (self.qqKernelAvatarDiagnosticEmitted ||
+        ![self.platformIdentifier isEqualToString:@"qq"] ||
+        !NSThread.isMainThread) {
+        return;
+    }
+    Class wrapperClass = NSClassFromString(
+        MFObservedQQKernelServiceWrapperClass);
+    Class sessionClass = NSClassFromString(
+        MFObservedQQWrapperSessionClass);
+    Class serviceClass = NSClassFromString(
+        MFObservedQQKernelAvatarServiceClass);
+    if (wrapperClass == Nil || sessionClass == Nil || serviceClass == Nil) {
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-kernel-avatar-service ready=0 wrapperClass=%d sessionClass=%d serviceClass=%d privateInvocation=0 identityLogged=0 pathLogged=0 avatarBytesLogged=0",
+              wrapperClass != Nil, sessionClass != Nil, serviceClass != Nil);
+        return;
+    }
+    self.qqKernelAvatarDiagnosticEmitted = YES;
+
+    NSDictionary<NSString *, id> *(^methodShape)(Class, SEL, BOOL) =
+        ^NSDictionary<NSString *, id> *(Class lookupClass,
+                                         SEL selector,
+                                         BOOL classMethod) {
+        Class methodClass = classMethod ? object_getClass(lookupClass) :
+            lookupClass;
+        Class owner = MFObservedMethodOwner(methodClass, selector);
+        Method method = owner == Nil ? NULL :
+            MFObservedDirectMethod(owner, selector);
+        const char *types = method == NULL ? NULL :
+            method_getTypeEncoding(method);
+        IMP implementation = method == NULL ? NULL :
+            method_getImplementation(method);
+        const void *normalized = implementation == NULL ? NULL :
+            MFObservedNormalizedIMP(implementation);
+        Dl_info info = {0};
+        BOOL located = normalized != NULL &&
+            dladdr(normalized, &info) != 0 && info.dli_fname != NULL &&
+            info.dli_fbase != NULL &&
+            (uintptr_t)normalized >= (uintptr_t)info.dli_fbase;
+        NSString *image = located ?
+            [[NSString stringWithUTF8String:info.dli_fname]
+                lastPathComponent] : @"";
+        uint64_t offset = located ?
+            (uint64_t)((uintptr_t)normalized -
+                (uintptr_t)info.dli_fbase) : 0;
+        return @{
+            @"present": @(method != NULL),
+            @"owner": owner == Nil ? @"" : NSStringFromClass(owner),
+            @"types": types == NULL ? @"" :
+                [NSString stringWithUTF8String:types],
+            @"arguments": @(method == NULL ? 0 :
+                method_getNumberOfArguments(method)),
+            @"image": image ?: @"",
+            @"offset": @(offset),
+            @"implementation": implementation == NULL ? NSNull.null :
+                [NSValue valueWithPointer:implementation]
+        };
+    };
+
+    SEL currentSelector = NSSelectorFromString(
+        @"currentActiveWrapperSession");
+    NSDictionary<NSString *, id> *currentShape = methodShape(
+        wrapperClass, currentSelector, YES);
+    BOOL currentContract = [currentShape[@"types"] isEqualToString:
+            @"@16@0:8"] &&
+        [currentShape[@"arguments"] unsignedIntegerValue] == 2 &&
+        [currentShape[@"image"] isEqualToString:@"QQ"];
+    id wrapperSession = nil;
+    if (currentContract) {
+        IMP implementation = [currentShape[@"implementation"] pointerValue];
+        @try {
+            wrapperSession = ((id (*)(id, SEL))(void *)implementation)(
+                wrapperClass, currentSelector);
+        } @catch (__unused NSException *exception) {
+            wrapperSession = nil;
+        }
+    }
+
+    SEL serviceSelector = NSSelectorFromString(@"getAvatarService");
+    NSDictionary<NSString *, id> *serviceShape = methodShape(
+        sessionClass, serviceSelector, NO);
+    BOOL sessionExact = wrapperSession != nil &&
+        object_getClass(wrapperSession) == sessionClass;
+    BOOL serviceContract = sessionExact &&
+        [serviceShape[@"types"] isEqualToString:@"@16@0:8"] &&
+        [serviceShape[@"arguments"] unsignedIntegerValue] == 2 &&
+        [serviceShape[@"image"] isEqualToString:@"QQ"];
+    id avatarService = nil;
+    if (serviceContract) {
+        IMP implementation = [serviceShape[@"implementation"] pointerValue];
+        @try {
+            avatarService = ((id (*)(id, SEL))(void *)implementation)(
+                wrapperSession, serviceSelector);
+        } @catch (__unused NSException *exception) {
+            avatarService = nil;
+        }
+    }
+    BOOL serviceExact = avatarService != nil &&
+        object_getClass(avatarService) == serviceClass;
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-kernel-avatar-service ready=%d currentPresent=%d currentTypes=%@ currentArgs=%lu currentImage=%@ currentOffset=%llu currentContract=%d wrapperReturned=%d wrapperExact=%d servicePresent=%d serviceTypes=%@ serviceArgs=%lu serviceImage=%@ serviceOffset=%llu serviceContract=%d serviceReturned=%d serviceExact=%d privateInvocationCount=%d identityLogged=0 pathLogged=0 avatarBytesLogged=0",
+          currentContract && serviceContract && serviceExact,
+          [currentShape[@"present"] boolValue], currentShape[@"types"],
+          (unsigned long)[currentShape[@"arguments"] unsignedIntegerValue],
+          currentShape[@"image"],
+          [currentShape[@"offset"] unsignedLongLongValue], currentContract,
+          wrapperSession != nil, sessionExact,
+          [serviceShape[@"present"] boolValue], serviceShape[@"types"],
+          (unsigned long)[serviceShape[@"arguments"] unsignedIntegerValue],
+          serviceShape[@"image"],
+          [serviceShape[@"offset"] unsignedLongLongValue], serviceContract,
+          avatarService != nil, serviceExact,
+          currentContract + serviceContract);
+
+    for (NSString *selectorName in @[
+            @"getAvatarPathWithIdentity:type:size:shape:",
+            @"getAvatarImage:size:shape:",
+            @"asyncGetAvatar:callback:"
+        ]) {
+        NSDictionary<NSString *, id> *shape = methodShape(
+            serviceClass, NSSelectorFromString(selectorName), NO);
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-kernel-avatar-method selector=%@ present=%d owner=%@ types=%@ args=%lu image=%@ offset=%llu invoked=0 identityLogged=0 pathLogged=0 avatarBytesLogged=0",
+              selectorName, [shape[@"present"] boolValue], shape[@"owner"],
+              shape[@"types"],
+              (unsigned long)[shape[@"arguments"] unsignedIntegerValue],
+              shape[@"image"], [shape[@"offset"] unsignedLongLongValue]);
     }
 }
 
@@ -2211,6 +2380,9 @@ static BOOL MFObservedControllerContainsDescendant(
     }
     id firstKey = indexMap.allKeys.firstObject;
     id firstValue = indexMap.allValues.firstObject;
+    if (complete) {
+        [self emitQQKernelAvatarServiceDiagnostic];
+    }
     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-inventory-bound ready=%d rawCount=%lu accepted=%lu uniqueRowCount=%lu indexPathValues=%lu numberValues=%lu localAvatarCount=%lu visibleAvatarCount=%lu remoteAvatarCandidateCount=%lu nativeAvatarBindingCount=%lu avatarDiagnosticBindAdmitted=%d avatarDiagnosticLoadAdmitted=%d unsupportedClassCount=%lu invalidIdentityCount=%lu invalidRowCount=%lu duplicateCount=%lu mapKeyClass=%@ mapValueClass=%@ failClosed=%d identityLogged=0 avatarBytesLogged=0",
           complete,
           (unsigned long)contacts.count,
@@ -2571,6 +2743,13 @@ static BOOL MFObservedControllerContainsDescendant(
 - (void)enqueueAvatarLoadForSession:(MFObservedPlatformSession *)session {
     BOOL qq = [self.platformIdentifier isEqualToString:@"qq"];
     BOOL douyin = [self.platformIdentifier isEqualToString:@"douyin"];
+    if (qq || douyin) {
+        // 92 disproved detached QQ ProAvatar loading and proved that Douyin's
+        // first staged image is not a trustworthy final avatar. Keep both
+        // implementations for audit, but stop them from mutating Store while
+        // 93 closes the global service and final-completion contracts.
+        return;
+    }
     BOOL douyinNativeURL = douyin &&
         session.avatarURLAttempt < session.avatarURLStrings.count;
     BOOL douyinExactCell = douyin &&
@@ -2578,7 +2757,6 @@ static BOOL MFObservedControllerContainsDescendant(
         session.listController != nil && session.listIndexPath != nil;
     if (session == nil || !session.avatarIsPlaceholder ||
         session.avatarCacheReal || session.avatarURLsExhausted ||
-        (qq && !session.qqAvatarBindingKnown) ||
         (douyin && !douyinNativeURL && !douyinExactCell) ||
         (!qq && !douyin) ||
         self.sessionsByIdentity[session.identity] != session ||
@@ -2938,6 +3116,126 @@ static BOOL MFObservedControllerContainsDescendant(
     });
 }
 
+- (void)runDouyinAvatarCompletionDiagnostic:
+            (NSArray<NSString *> *)URLStrings {
+    if (self.douyinAvatarCompletionDiagnosticStarted ||
+        ![self.platformIdentifier isEqualToString:@"douyin"] ||
+        URLStrings.count == 0) {
+        return;
+    }
+    Class captureClass = MFObservedDouyinAvatarCaptureViewClass();
+    Class utilityClass = NSClassFromString(
+        MFObservedDouyinAvatarUtilityClass);
+    id utility = MFObservedInvokeClassObjectGetter(
+        utilityClass, @"sharedInstance", @"AwemeCore",
+        MFObservedDouyinAvatarUtilitySharedOffset);
+    SEL selector = NSSelectorFromString(
+        @"loadAvatarWithIMCacheWithImageView:URLArray:placeholder:shareModel:roundCornerRatio:trackScene:completion:");
+    IMP implementation = NULL;
+    BOOL contract = captureClass != Nil && utility != nil &&
+        MFObservedMethodContract(
+            utilityClass, selector,
+            "v72@0:8@16@24@32@40d48@56@?64", @"AwemeCore",
+            MFObservedDouyinAvatarUtilityLoadOffset, &implementation);
+    NSMutableArray<NSURL *> *URLs = [NSMutableArray array];
+    for (NSString *URLString in URLStrings) {
+        NSString *validated = MFObservedHTTPSURLString(URLString);
+        NSURL *URL = validated.length > 0 ?
+            [NSURL URLWithString:validated] : nil;
+        if (URL != nil) {
+            [URLs addObject:URL];
+        }
+    }
+    if (!contract || URLs.count == 0) {
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-avatar-completion-diagnostic ready=0 contract=%d candidateCount=%lu invoked=0 URLLogged=0 avatarBytesLogged=0 identityLogged=0",
+              contract, (unsigned long)URLs.count);
+        return;
+    }
+    UIImageView *captureView = [[captureClass alloc]
+        initWithFrame:CGRectMake(0.0, 0.0, 96.0, 96.0)];
+    if (captureView == nil) {
+        return;
+    }
+    self.douyinAvatarCompletionDiagnosticStarted = YES;
+    self.douyinAvatarCompletionDiagnosticView = captureView;
+    objc_setAssociatedObject(captureView,
+        MFObservedAvatarCaptureSetCountKey, @0,
+        OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    __weak typeof(self) weakSelf = self;
+    __weak UIImageView *weakCaptureView = captureView;
+    void (^completion)(void) = ^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            typeof(self) strongSelf = weakSelf;
+            UIImageView *strongCaptureView = weakCaptureView;
+            if (strongSelf == nil || strongCaptureView == nil ||
+                strongSelf.douyinAvatarCompletionDiagnosticView !=
+                    strongCaptureView) {
+                return;
+            }
+            NSUInteger setCount = [objc_getAssociatedObject(
+                strongCaptureView,
+                MFObservedAvatarCaptureSetCountKey) unsignedIntegerValue];
+            UIImage *firstImage = objc_getAssociatedObject(
+                strongCaptureView, MFObservedAvatarCaptureFirstImageKey);
+            UIImage *finalImage = strongCaptureView.image;
+            BOOL finalPresent = finalImage.CGImage != NULL;
+            BOOL detailAccepted =
+                MFObservedAvatarImageHasVisualDetail(finalImage);
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-avatar-completion-diagnostic ready=1 contract=1 invoked=1 completionCalled=1 setImageCount=%lu firstImagePresent=%d finalImagePresent=%d finalDiffersFromFirst=%d finalVisualDetailAccepted=%d candidateCount=%lu URLLogged=0 avatarBytesLogged=0 identityLogged=0",
+                  (unsigned long)setCount, firstImage.CGImage != NULL,
+                  finalPresent,
+                  firstImage != nil && finalImage != nil &&
+                    firstImage != finalImage,
+                  detailAccepted, (unsigned long)URLs.count);
+            MFObservedCancelDouyinAvatarCaptureView(strongCaptureView);
+            objc_setAssociatedObject(strongCaptureView,
+                MFObservedAvatarCaptureSetCountKey, nil,
+                OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(strongCaptureView,
+                MFObservedAvatarCaptureFirstImageKey, nil,
+                OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            strongSelf.douyinAvatarCompletionDiagnosticView = nil;
+        });
+    };
+    @try {
+        ((void (*)(id, SEL, id, id, id, id, double, id, id))(void *)
+            implementation)(
+                utility, selector, captureView, [URLs copy],
+                [UIImage new], nil, 0.5, nil, completion);
+    } @catch (__unused NSException *exception) {
+        self.douyinAvatarCompletionDiagnosticView = nil;
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-avatar-completion-diagnostic ready=1 contract=1 invoked=1 exception=1 completionCalled=0 candidateCount=%lu URLLogged=0 avatarBytesLogged=0 identityLogged=0",
+              (unsigned long)URLs.count);
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(MFObservedDouyinNativeAvatarTimeout * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+        typeof(self) strongSelf = weakSelf;
+        UIImageView *strongCaptureView = weakCaptureView;
+        if (strongSelf == nil || strongCaptureView == nil ||
+            strongSelf.douyinAvatarCompletionDiagnosticView !=
+                strongCaptureView) {
+            return;
+        }
+        NSUInteger setCount = [objc_getAssociatedObject(
+            strongCaptureView,
+            MFObservedAvatarCaptureSetCountKey) unsignedIntegerValue];
+        UIImage *firstImage = objc_getAssociatedObject(
+            strongCaptureView, MFObservedAvatarCaptureFirstImageKey);
+        UIImage *finalImage = strongCaptureView.image;
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-avatar-completion-diagnostic ready=1 contract=1 invoked=1 completionCalled=0 timeout=1 setImageCount=%lu firstImagePresent=%d finalImagePresent=%d finalDiffersFromFirst=%d finalVisualDetailAccepted=%d candidateCount=%lu URLLogged=0 avatarBytesLogged=0 identityLogged=0",
+              (unsigned long)setCount, firstImage.CGImage != NULL,
+              finalImage.CGImage != NULL,
+              firstImage != nil && finalImage != nil &&
+                firstImage != finalImage,
+              MFObservedAvatarImageHasVisualDetail(finalImage),
+              (unsigned long)URLs.count);
+        MFObservedCancelDouyinAvatarCaptureView(strongCaptureView);
+        strongSelf.douyinAvatarCompletionDiagnosticView = nil;
+    });
+}
+
 - (void)startDouyinNativeAvatarLoadForSession:
             (MFObservedPlatformSession *)session
                                          attempt:(NSUInteger)attempt {
@@ -3174,6 +3472,10 @@ static BOOL MFObservedControllerContainsDescendant(
         !self.douyinGlobalBootstrapComplete &&
         !self.douyinGlobalBootstrapScheduled) {
         [self scheduleDouyinGlobalBootstrapAttempt:0];
+    }
+    if ([self.platformIdentifier isEqualToString:@"douyin"] &&
+        !self.douyinHeadlessPaginationStarted) {
+        [self scheduleDouyinHeadlessPaginationAttempt:0];
     }
     NSString *className = NSStringFromClass(controller.class);
     NSString *identity = nil;
@@ -3726,6 +4028,164 @@ static BOOL MFObservedControllerContainsDescendant(
     });
 }
 
+- (void)scheduleDouyinHeadlessPaginationAttempt:(NSUInteger)attempt {
+    if (!self.started ||
+        ![self.platformIdentifier isEqualToString:@"douyin"] ||
+        self.douyinHeadlessPaginationStarted ||
+        self.douyinHeadlessPaginationFinished) {
+        return;
+    }
+    if (attempt == 0) {
+        if (self.douyinHeadlessPaginationScheduled) {
+            return;
+        }
+        self.douyinHeadlessPaginationScheduled = YES;
+    }
+    if (attempt >= MFObservedDouyinHeadlessMaximumAttempts) {
+        self.douyinHeadlessPaginationScheduled = NO;
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-headless-pagination-start attempt=%lu ready=0 exhausted=1 controllerPresent=0 loadMoreContract=0 navigationMutationInvoked=0 identityLogged=0 avatarBytesLogged=0",
+              (unsigned long)attempt);
+        return;
+    }
+    NSTimeInterval delay = attempt == 0 ? 0.0 : 0.25 * attempt;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil || strongSelf.douyinHeadlessPaginationStarted ||
+            strongSelf.douyinHeadlessPaginationFinished) {
+            return;
+        }
+        if ([strongSelf startDouyinHeadlessPaginationIfPossible]) {
+            strongSelf.douyinHeadlessPaginationScheduled = NO;
+        } else {
+            [strongSelf scheduleDouyinHeadlessPaginationAttempt:attempt + 1];
+        }
+    });
+}
+
+- (BOOL)startDouyinHeadlessPaginationIfPossible {
+    if (self.douyinHeadlessPaginationStarted ||
+        self.douyinHeadlessPaginationFinished ||
+        ![self.platformIdentifier isEqualToString:@"douyin"] ||
+        !NSThread.isMainThread) {
+        return self.douyinHeadlessPaginationStarted;
+    }
+    Class listClass = NSClassFromString(MFObservedDouyinListController);
+    UIViewController *listController = nil;
+    NSUInteger controllerCount = 0;
+    for (UIViewController *controller in MFObservedContainedControllers()) {
+        if (listClass != Nil && [controller isKindOfClass:listClass]) {
+            controllerCount += 1;
+            listController = controllerCount == 1 ? controller : nil;
+        }
+    }
+    id chatList = MFObservedInvokeObjectGetter(
+        listController, listClass, @"chatList", @"AwemeCore",
+        MFObservedDouyinChatListOffset);
+    NSUInteger count = [chatList isKindOfClass:NSArray.class] ?
+        [(NSArray *)chatList count] : 0;
+    SEL selector = NSSelectorFromString(@"loadMoreDataIfNeedWithCompletion:");
+    IMP implementation = NULL;
+    BOOL contract = controllerCount == 1 && count > 0 &&
+        MFObservedMethodContract(
+            listClass, selector, "v24@0:8@?16", @"AwemeCore",
+            MFObservedDouyinLoadMoreOffset, &implementation);
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-headless-pagination-start ready=%d controllerCount=%lu controllerWindowPresent=%d initialCount=%lu loadMoreContract=%d loadMoreOffset=%llu navigationMutationInvoked=0 viewPresentationInvoked=0 identityLogged=0 avatarBytesLogged=0",
+          contract, (unsigned long)controllerCount,
+          listController.viewIfLoaded.window != nil,
+          (unsigned long)count, contract,
+          (unsigned long long)MFObservedDouyinLoadMoreOffset);
+    if (!contract) {
+        return NO;
+    }
+    MFObservedDouyinLoadMoreImplementation = implementation;
+    self.latestDouyinListController = listController;
+    self.douyinHeadlessPaginationStarted = YES;
+    self.douyinHeadlessPaginationSequence += 1;
+    [self runDouyinHeadlessPaginationPage:listController page:0];
+    return YES;
+}
+
+- (void)runDouyinHeadlessPaginationPage:(UIViewController *)controller
+                                  page:(NSUInteger)page {
+    if (!self.douyinHeadlessPaginationStarted || controller == nil ||
+        page >= MFObservedDouyinHeadlessMaximumPages ||
+        MFObservedDouyinLoadMoreImplementation == NULL) {
+        return;
+    }
+    Class listClass = NSClassFromString(MFObservedDouyinListController);
+    id beforeList = MFObservedInvokeObjectGetter(
+        controller, listClass, @"chatList", @"AwemeCore",
+        MFObservedDouyinChatListOffset);
+    NSUInteger beforeCount = [beforeList isKindOfClass:NSArray.class] ?
+        [(NSArray *)beforeList count] : 0;
+    uint64_t sequence = ++self.douyinHeadlessPaginationSequence;
+    __weak typeof(self) weakSelf = self;
+    __weak UIViewController *weakController = controller;
+    void (^completion)(void) = ^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            typeof(self) strongSelf = weakSelf;
+            UIViewController *strongController = weakController;
+            if (strongSelf == nil || strongController == nil ||
+                !strongSelf.douyinHeadlessPaginationStarted ||
+                strongSelf.douyinHeadlessPaginationSequence != sequence) {
+                return;
+            }
+            id afterList = MFObservedInvokeObjectGetter(
+                strongController, listClass, @"chatList", @"AwemeCore",
+                MFObservedDouyinChatListOffset);
+            NSUInteger afterCount =
+                [afterList isKindOfClass:NSArray.class] ?
+                    [(NSArray *)afterList count] : 0;
+            BOOL grew = afterCount > beforeCount;
+            BOOL bounded = page + 1 <
+                MFObservedDouyinHeadlessMaximumPages;
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-headless-pagination-page page=%lu completionCalled=1 countBefore=%lu countAfter=%lu grew=%d continue=%d navigationMutationInvoked=0 viewPresentationInvoked=0 identityLogged=0 avatarBytesLogged=0",
+                  (unsigned long)page, (unsigned long)beforeCount,
+                  (unsigned long)afterCount, grew, grew && bounded);
+            if (grew && bounded) {
+                [strongSelf runDouyinHeadlessPaginationPage:
+                    strongController page:page + 1];
+                return;
+            }
+            strongSelf.douyinHeadlessPaginationStarted = NO;
+            strongSelf.douyinHeadlessPaginationFinished = YES;
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-headless-pagination-completed finalCount=%lu pages=%lu noGrowth=%d boundedStop=%d navigationMutationInvoked=0 viewPresentationInvoked=0 identityLogged=0 avatarBytesLogged=0",
+                  (unsigned long)afterCount, (unsigned long)(page + 1),
+                  !grew, grew && !bounded);
+        });
+    };
+    @try {
+        ((void (*)(id, SEL, id))(void *)
+            MFObservedDouyinLoadMoreImplementation)(
+                controller,
+                NSSelectorFromString(@"loadMoreDataIfNeedWithCompletion:"),
+                completion);
+    } @catch (__unused NSException *exception) {
+        self.douyinHeadlessPaginationStarted = NO;
+        self.douyinHeadlessPaginationFinished = YES;
+        self.douyinHeadlessPaginationSequence += 1;
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-headless-pagination-completed finalCount=%lu pages=%lu exception=1 navigationMutationInvoked=0 viewPresentationInvoked=0 identityLogged=0 avatarBytesLogged=0",
+              (unsigned long)beforeCount, (unsigned long)page);
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(8.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil ||
+            strongSelf.douyinHeadlessPaginationSequence != sequence ||
+            !strongSelf.douyinHeadlessPaginationStarted) {
+            return;
+        }
+        strongSelf.douyinHeadlessPaginationStarted = NO;
+        strongSelf.douyinHeadlessPaginationFinished = YES;
+        strongSelf.douyinHeadlessPaginationSequence += 1;
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-headless-pagination-completed finalCount=%lu pages=%lu completionTimeout=1 navigationMutationInvoked=0 viewPresentationInvoked=0 identityLogged=0 avatarBytesLogged=0",
+              (unsigned long)beforeCount, (unsigned long)(page + 1));
+    });
+}
+
 - (void)scheduleDouyinGlobalBootstrapAttempt:(NSUInteger)attempt {
     if (!self.started ||
         ![self.platformIdentifier isEqualToString:@"douyin"] ||
@@ -3823,6 +4283,7 @@ static BOOL MFObservedControllerContainsDescendant(
     NSUInteger routeEligibleCount = 0;
     NSUInteger routeEligibilityUnknownCount = 0;
     NSUInteger rejected = 0;
+    NSArray<NSString *> *avatarCompletionDiagnosticURLs = nil;
     NSMutableArray<NSDictionary<NSString *, id> *> *inventoryCandidates =
         [NSMutableArray arrayWithCapacity:chatDictionary.count];
     for (id value in chatDictionary.allValues) {
@@ -3854,6 +4315,13 @@ static BOOL MFObservedControllerContainsDescendant(
         NSString *identity = values == nil ? nil :
             [NSString stringWithFormat:@"douyin|%@|%@",
                 conversationID, shortID];
+        NSArray<NSString *> *avatarURLs =
+            [values[@"avatarURLs"] isKindOfClass:NSArray.class] ?
+                values[@"avatarURLs"] : @[];
+        if (avatarCompletionDiagnosticURLs == nil &&
+            avatarURLs.count > 0) {
+            avatarCompletionDiagnosticURLs = avatarURLs;
+        }
         if (identity.length == 0 ||
             [currentIdentities containsObject:identity]) {
             rejected += 1;
@@ -3928,6 +4396,9 @@ static BOOL MFObservedControllerContainsDescendant(
     self.douyinGlobalBootstrapComplete = complete;
     if (accepted > 0) {
         [self publishSessions];
+        [self scheduleDouyinHeadlessPaginationAttempt:0];
+        [self runDouyinAvatarCompletionDiagnostic:
+            avatarCompletionDiagnosticURLs ?: @[]];
     }
     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-bootstrap ready=%d rawCount=%lu accepted=%lu directConversationCount=%lu modelCount=%lu routeEligibilityKnown=%lu routeEligible=%lu routeEligibilityUnknown=%lu rejected=%lu exactABI=1 identityLogged=0 nicknameLogged=0 avatarURLLogged=0",
           complete,
