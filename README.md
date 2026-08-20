@@ -262,8 +262,9 @@ native anchor、navigation、manager、selected 和平台证据仍只在当前 p
 
 authenticated snapshot 中增大的 `activationCount` 会按 opaque handle 单调回写 schema v3；
 计数不随微信进程重建而回退。当前 Dock 投影顺序为：黑名单过滤、单个固定会话、可选的
-最多 2 个常用会话、原生列表剩余顺序，并做全局去重。“显示常用会话”默认开启；关闭只
-停用常用排序，不清空计数。头像向下滑采用纵向方向锁，确认后只把 opaque handle 写入
+最多 2 个常用会话、原生列表剩余顺序，并做全局去重。“显示常用会话”默认关闭，以原生
+列表作为默认顺序；用户显式开启后才插入最多两个常用头像。再次关闭只停用常用排序，
+不清空计数。头像向下滑采用纵向方向锁，确认后只把 opaque handle 写入
 黑名单；设置中的“会话黑名单”先选择微信/QQ/抖音，三个页面均按自己的 Store/偏好键
 恢复 handle。完整 inventory replace 会保留被拉黑 handle 的
 值记录，避免会话暂时离开列表后以新 handle 绕过黑名单。内部 username 不进入黑名单
@@ -321,18 +322,17 @@ native sequence 一致，才返回成功 ACK。任何一步失败都返回负 AC
   内部 `username` 通过字符串边界校验后调用该 selector，真机已完成 261 项读取和 rebind、
   未再出现该崩溃；55 已确认 Dock 和启动绿圈。58 的微信事件驱动 handle-only 增量未读
   与 `2pt` 绿圈已由用户按 A→B 流程确认可用。
-- QQ/抖音 adapter 当前按精确 App build 锁定。84继续使用设备实际安装包已锁定的ABI：QQ走
+- QQ/抖音 adapter 当前按精确 App build 锁定。85继续使用设备实际安装包已锁定的ABI：QQ走
   `QQRecentController.msgListViewPart -> sessionRawData/sessionIndexMap -> OCRecentContactInfo`，
   由当前index map唯一重查row、按原生`NSIndexPath`建序并调用真实collection selection；抖音启动时只读
   `IESIMCoreServiceFactory.chatDataManager.chatDict` 中的
   `TIMXOConversation.identifier/shortID/type/sortOrder/name/icon` 建立进程级库存并按原生
   `sortOrder`建序，ChatList出现后再用真实row校准并优先走
   真实table selection；列表不在屏幕上时走App自己的
-  `AWEIMTransferUtility` 高层conversation route并保留不含值的completion证据。路由完成仍由目标页面`viewDidAppear`事件即时ACK，
+  `AWEIMTransferUtility` 高层conversation route并保留不含值的completion证据。85只有当前row已实例化cell时才走App原selection，离屏row直接走高层route；激活前重验完整identity，getter不可用时只接受current process唯一existing sessionId。路由完成仍由目标页面`viewDidAppear`事件即时ACK，
   2秒只作deadline，不再用固定0.75秒一次性判定。旧QQ
-  RecentContactService/list/jump/push hook与81大规模metadata扫描已删除；84不调用App
-  `loadSessions`。83已真机接通两平台冷库存和QQ/抖音冷进程通知；84的原生顺序、最多4个头像CDN候选回退、
-  抖音部分高层路由证据及微信冷进程通知时序仍待同包真机验收。
+  RecentContactService/list/jump/push hook与81大规模metadata扫描已删除；85不调用App
+  `loadSessions`。抖音ChatList使用`accepted==reported`两阶段提交，部分列表不改变旧完整快照。平台placeholder不会覆盖Store已有不同头像；客户端先消费`avatarCacheReal`再以全进程最多2条补缺，后台取消，头像完成按批publication。83已接通两平台冷库存和冷进程通知；84已真机确认微信冷通知恢复，85的平台绑定、严格顺序与头像降载待真机。
 - 通知下拉按通知所属 bundle 打开对应 App Lightweight；微信是已验证精确会话基线，
   QQ/抖音在 78–83 中完成 Store handle→current generation connector 路由。84删除微信导航Hook
   固定5秒延迟，改为主线程下一周期立即安装、class/method未就绪时最多12次×200ms有界准备；exact ABI

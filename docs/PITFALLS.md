@@ -577,6 +577,13 @@
 - **规则**：平台库存必须先取得App原生序号，再把有序数组交给唯一Dock投影；常用会话只允许由该投影占用既有可选槽，不得反向重排原生库存。头像补齐只能更新同一身份/record/handle/order，CDN候选有界串行回退且失败只记无值分类。冷启动原生connector必须在下一主线程周期安装，class/method尚未加载时只做有界准备；ABI不匹配继续fail-closed。notification-ready不得由固定时间猜测。
 - **状态**：84已按QQ index map row、抖音`TIMXOConversation.sortOrder`/真实ChatList row、最多4个头像候选及微信立即/有界Hook安装实现，源码commit=`ad436c549b18066ba754677c1eb01f44d70f282d`，待同包真机。
 
+### 5.45 头像真假不是点击资格，per-host并发也不是全局资源上限
+
+- **直接证据**：84中QQ始终`raw=76/accepted=66/localAvatar=0`且无任何QQ avatar success/failure，但占位会话仍可通过current index-map进入，证明头像只属视觉数据。抖音所有点击都先`row-resolved found=1`并调用selection，却成功/失败并存，真头像和占位头像均可能落入任一结果；源码只按`sessionId`匹配并对离屏row直接调用本应来自已实例化cell的用户selection。抖音冷global为20，随后ChatList从20扩到166并错误以`accepted=161/complete=1`发布；整轮11个头像成功、2个`too-large`、14次全量publication。`HTTPMaximumConnectionsPerHost=4`无法约束多个CDN host，且`dataTaskWithURL`在响应完成后才按1MiB拒绝。
+- **坑**：把placeholder当成不可点击标志；看到`found=1`就认为完整身份和App route都成立；部分列表边枚举边写session，最后仍宣称完整；用per-host连接数冒充全进程并发；新进程placeholder覆盖Store旧真头像后每次启动重新下载；每完成一张头像就重发完整161条。
+- **规则**：视觉质量与current-generation native binding分离。ChatList必须两阶段`accepted==reported`后原子提交；激活优先重验完整identity，getter不可用时只复用current process唯一既有sessionId。selection只用于已实例化cell，离屏row走App高层route。wire携带placeholder质量，Store real优先；远端补缺在Store mapping之后、全进程最多2条，后台取消；头像更新批量publication并跳过相同快照。严格原生顺序为默认，常用槽只在用户显式开启时加入。
+- **状态**：85源码commit=`016f585d51a105dd77a888953c952ad271e1b452`已实现上述护栏，待目标设备验证抖音`existingSessionID`能否补齐84缺失的5条model，以及离屏高层route成功率。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物
