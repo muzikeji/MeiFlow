@@ -617,7 +617,14 @@
 - **直接证据**：99设备中抖音PID=`35873`完成20→67并真实进入私信列表，`douyin-list-refresh-drained ready=1`出现3轮；`setChatListDataController:`的exact types/image/offset、原IMP和hook后IMP均已进入`hook-install complete=1`，但setter事件始终0，getter fallback也未得到对象，所以binding/retention都为0。列表仍正常刷新，证明数据来自另一owner，不能把“类元数据存在属性”外推为运行时使用。
 - **坑**：看到getter/setter和ivar就假定页面通过该属性装配；在setter不调用后继续hook init/dealloc或强持有nil候选；把没有建立weak receiver误写成“receiver在8秒后释放”。这些都会把未启用的兼容属性当成当前架构。
 - **规则**：页面属性路径关闭。当前代码和元数据共同指向`AWEIMBaseDataController.sharedInstance`：它直接拥有主/子controller、chatArray/chatDict、`hasMoreChat`和`loadRemainingChatListWithCompletion:`，而ChatList load-more也显式检查`BaseDataContorller`。下一步只读单例对象图；不调用create/setup/load，不再观察ChatList属性。
-- **状态**：100源码commit=`84b8b7c`、tag=`meiflow-0.8.8-100-code`实现Base singleton首页one-shot诊断，99 hook/weak-retention和二进制字符串已删除；待目标设备只停首页验证，不是功能包。
+- **状态**：100真机已闭合Base singleton与exact Refactor receiver；99 hook/weak-retention和二进制字符串均已删除。Base array/dict=20而Refactor count=67，三层hasMore和依赖/load合同完整；下一步由101单次调用Base高层load。
+
+### 5.51 Base外层20与Refactor内层67是不同状态面，调用应走Base协调层
+
+- **直接证据**：100首页事件中Base exact singleton返回，`chatArray/chatDict=20/20`，其`chatDataController`却是exact Refactor且`chatCount=67`；Base `hasMoreChat=1/firstPageFinished=1`，Refactor `hasMore=1/hasMoreRemote=1/manager=1/config=1`。静态反汇编进一步证明Base `hasMoreChat`询问`mainChatDatasource`，Base load调用`mainChatDatasource acquireChatsWithReason:2 callback:`并向外回传BOOL hasMore。
+- **坑**：只看Base 20就认为receiver没同步；只看Refactor 67就绕过Base直接调用Refactor load；或把同名`loadRemaining...`当作同一语义。Base是高层协调器，Refactor是主数据层，数量面不同不等于对象错误。
+- **规则**：首次行为验证必须调用Base高层方法一次，完整前置同时验证Base首屏/hasMore、Refactor exact/依赖/hasMoreRemote及两层load合同。completion按BOOL接收；前后同时测Base array/dict、global manager和Refactor count。禁止page loop、Store、Dock和navigation。
+- **状态**：101源码commit=`26a3fa8`、tag=`meiflow-0.8.8-101-code`实现一次Base load与15秒terminal，待目标设备首页验证，不是正式全量发布。
 
 ## 6. 构建与发布
 
