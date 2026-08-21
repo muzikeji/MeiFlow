@@ -348,8 +348,8 @@ if grep -Fq 'routeModel == nil ||' "$MF_ADAPTER"; then
 fi
 require "$MF_ADAPTER" 'routeEligibilityKnown=%d routeEligible=%d' \
     'Douyin high-level eligibility is not auditable'
-require "$MF_ADAPTER" 'routeEligibilityUnknown=%lu' \
-    'Douyin global seed does not report unknown route eligibility'
+require "$MF_ADAPTER" 'eligibilityUnknown=%lu' \
+    'Douyin full Base-model inventory does not report unknown eligibility'
 require "$MF_ADAPTER" 'MFObservedDouyinListRefreshDebounce = 0.12' \
     'Douyin list updates are not event-coalesced'
 require "$MF_ADAPTER" 'event=douyin-list-refresh-drained' \
@@ -390,8 +390,8 @@ require "$MF_ADAPTER" 'event=avatar-batch-publish' \
     'avatar completions are not consolidated before publication'
 require "$MF_ADAPTER" 'lastCompletedPublicationRecords' \
     'identical platform snapshots can still rewrite Store and Dock'
-require "$MF_ADAPTER" 'if (!session.nativeOrderKnown)' \
-    'Douyin list binding can still overwrite global native order'
+require "$MF_ADAPTER" 'session.nativeOrder = (NSUInteger)indexPath.row;' \
+    'Douyin visible list does not refresh the homepage native order'
 require "$MF_ADAPTER" 'session.nativeOrder = nativeOrder++;' \
     'platform inventories do not assign stable native order'
 require "$MF_ADAPTER" 'twoPhaseCommit=1' \
@@ -453,19 +453,12 @@ require "$MF_ADAPTER" '523838148' \
     'Douyin exact chat-list avatar container ABI is not pinned'
 require "$MF_ADAPTER" 'source=app-native-exact-cell' \
     'Douyin no-candidate sessions do not use the exact App avatar container'
-require "$MF_ADAPTER" 'MFObservedDouyinLoadRemainingSessionsOffset =' \
-    'Douyin manager-owned remaining inventory ABI is missing'
-require "$MF_ADAPTER" '517997768;' \
-    'Douyin manager-owned remaining inventory offset is not pinned'
-require "$MF_ADAPTER" '@"loadRemainSessionsWithCompletion:"' \
-    'Douyin homepage cannot invoke the manager-owned remaining inventory load'
-require "$MF_ADAPTER" 'event=douyin-global-remaining-start' \
-    'Douyin manager-owned remaining inventory start is not observable'
-require "$MF_ADAPTER" 'event=douyin-global-remaining-completed' \
-    'Douyin manager-owned remaining inventory has no bounded terminal event'
-if grep -Fq 'continueFetchPullWithCompletion:' "$MF_ADAPTER" ||
+if grep -Fq 'loadRemainSessionsWithCompletion:' "$MF_ADAPTER" ||
+   grep -Fq 'MFObservedDouyinLoadRemainingSessionsOffset' "$MF_ADAPTER" ||
+   grep -Fq 'event=douyin-global-remaining-' "$MF_ADAPTER" ||
+   grep -Fq 'continueFetchPullWithCompletion:' "$MF_ADAPTER" ||
    grep -Fq 'event=douyin-global-remote-page' "$MF_ADAPTER"; then
-    echo 'MFPlatform QuickReply production source test failed: disproved 95 manager remote loop remains active' >&2
+    echo 'MFPlatform QuickReply production source test failed: disproved manager-owned partial inventory route remains active' >&2
     exit 1
 fi
 require "$MF_ADAPTER" 'MFObservedDouyinBaseDataControllerClass =' \
@@ -497,18 +490,27 @@ require "$MF_ADAPTER" 'MFObservedDouyinRefactorHasMoreRemoteOffset =' \
 require "$MF_ADAPTER" '524494096;' \
     'Douyin refactor remote-availability offset is not pinned'
 for pagination_guard in \
-    'MFObservedDouyinBasePaginationMaximumPages = 16' \
-    'MFObservedDouyinBasePaginationPageTimeout = 8.0' \
-    'MFObservedDouyinBasePaginationTotalTimeout = 60.0'; do
+    'MFObservedDouyinBootstrapMaximumAttempts = 10' \
+    'MFObservedDouyinFullInventoryMaximumPages = 16' \
+    'MFObservedDouyinFullInventoryPageTimeout = 8.0' \
+    'MFObservedDouyinFullInventoryTotalTimeout = 60.0'; do
     require "$MF_ADAPTER" "$pagination_guard" \
-        "Douyin Base pagination bound is missing: $pagination_guard"
+        "Douyin full inventory bound is missing: $pagination_guard"
 done
-require "$MF_ADAPTER" 'event=douyin-base-pagination-diagnostic stage=preflight' \
-    'Douyin Base bounded-pagination preflight is not observable'
-require "$MF_ADAPTER" 'event=douyin-base-pagination-diagnostic stage=page-completed' \
-    'Douyin Base bounded-pagination page result is not observable'
-require "$MF_ADAPTER" 'event=douyin-base-pagination-diagnostic stage=terminal' \
-    'Douyin Base bounded-pagination terminal is not observable'
+if grep -Fq 'MFObservedDouyinBaseDiagnosticFallbackDelay' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: fixed 10-second Douyin diagnostic fallback remains active' >&2
+    exit 1
+fi
+if grep -Eq '(^|[^0-9])161([^0-9]|$)' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: observed Douyin conversation count is hard-coded' >&2
+    exit 1
+fi
+require "$MF_ADAPTER" 'event=douyin-full-inventory-load stage=preflight' \
+    'Douyin full inventory preflight is not observable'
+require "$MF_ADAPTER" 'event=douyin-full-inventory-load stage=page-completed' \
+    'Douyin full inventory page result is not observable'
+require "$MF_ADAPTER" 'event=douyin-full-inventory-load stage=terminal' \
+    'Douyin full inventory terminal is not observable'
 require "$MF_ADAPTER" 'void (^completion)(BOOL)' \
     'Douyin Base load completion ABI does not preserve App hasMore result'
 require "$MF_ADAPTER" 'completionHasMore=%d progressed=%d' \
@@ -519,13 +521,31 @@ require "$MF_ADAPTER" 'maximumPages=%lu' \
     'Douyin Base pagination does not report its page bound'
 require "$MF_ADAPTER" 'oneInFlight=1 boundedPageLoop=1' \
     'Douyin Base pagination is not explicitly single-flight and bounded'
-require "$MF_ADAPTER" 'createChildrenInvoked=0 setupInvoked=0 identifyRead=0 storePublished=0 navigationInvoked=0 periodicTimer=0' \
-    'Douyin Base load diagnostic can construct, initialize, identify, publish, navigate, or poll'
-require "$MF_ADAPTER" 'douyinBasePaginationDiagnosticStarted' \
-    'Douyin Base bounded pagination is not process one-shot'
+require "$MF_ADAPTER" 'createChildrenInvoked=0 setupInvoked=0 navigationInvoked=0 periodicTimer=0' \
+    'Douyin full inventory load can construct, initialize, navigate, or poll'
+require "$MF_ADAPTER" 'douyinFullInventoryLoadStarted' \
+    'Douyin full inventory load is not process one-shot'
+require "$MF_ADAPTER" 'event=douyin-full-inventory-commit ready=%d' \
+    'Douyin full inventory has no atomic commit gate'
+require "$MF_ADAPTER" 'eligibleCount == expectedConversationCount' \
+    'Douyin full inventory does not require the Base-model projection to match global/refactor count'
+require "$MF_ADAPTER" 'nativeOrderSource=base-array' \
+    'Douyin homepage inventory does not preserve App-native Base array order'
+require "$MF_ADAPTER" 'session.nativeAnchor = candidate[@"model"]' \
+    'Douyin homepage records do not retain App-native route models'
+require "$MF_ADAPTER" 'pageIndependent=1 atomic=1 storePublishRequested=%d' \
+    'Douyin full inventory is not explicitly page-independent and atomic'
+require "$MF_ADAPTER" 'publicationAtomic=1 partialPublished=0 pageIndependent=1' \
+    'Douyin bootstrap can publish a partial homepage inventory'
+require "$MF_ADAPTER" 'structureChanged || avatarChanged ||' \
+    'Douyin native-list reorder does not republish the complete inventory'
+require "$MF_ADAPTER" 'session.nativeOrder = (NSUInteger)indexPath.row;' \
+    'Douyin visible native list cannot refresh the initial homepage order'
 if grep -Fq 'event=douyin-base-data-controller-diagnostic' "$MF_ADAPTER" ||
-   grep -Fq 'event=douyin-base-load-diagnostic' "$MF_ADAPTER"; then
-    echo 'MFPlatform QuickReply production source test failed: completed Douyin Base predecessor diagnostic remains active' >&2
+   grep -Fq 'event=douyin-base-load-diagnostic' "$MF_ADAPTER" ||
+   grep -Fq 'event=douyin-base-pagination-diagnostic' "$MF_ADAPTER" ||
+   grep -Fq 'diagnosticOnly=1' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: completed Douyin Base diagnostic remains active' >&2
     exit 1
 fi
 if grep -Fq 'event=douyin-list-data-controller-binding' "$MF_ADAPTER" ||
@@ -538,8 +558,8 @@ if grep -Fq 'valueForKey:' "$MF_ADAPTER"; then
     echo 'MFPlatform QuickReply production source test failed: Douyin diagnostic may traverse an unknown wrapper with KVC' >&2
     exit 1
 fi
-require "$MF_ADAPTER" 'navigationMutationInvoked=0 viewPresentationInvoked=0 periodicTimer=0' \
-    'Douyin full inventory load does not state its no-UI and no-polling contract'
+require "$MF_ADAPTER" 'navigationInvoked=0 periodicTimer=0' \
+    'Douyin full inventory load does not state its no-navigation and no-polling contract'
 require "$MF_ADAPTER" 'MFObservedDouyinConversationUtilClass =' \
     'Douyin native Conversation-to-ChatModel converter class is missing'
 require "$MF_ADAPTER" 'MFObservedDouyinConvertChatModelOffset = 521608152' \
