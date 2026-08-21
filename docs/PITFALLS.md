@@ -631,7 +631,14 @@
 - **直接证据**：101有效重采中Base高层调用约`18.18ms`完成并返回`hasMore=1`；Base array/dict从`20/20`增长到`40/40`，而global dictionary和Refactor count都保持`67/67`，Base/Refactor/remote三层hasMore仍为1。一次completion只证明本页App协调调用结束，不能证明全局库存同步或会话全集已加载。
 - **坑**：看到`hasMore=1`就无界递归；只监控Refactor 67而把Base 20→40误判为零进度；以固定sleep或目标161驱动下一页；并行发多个load；在诊断同时发布partial Dock。这些都会引入请求风暴、发热、乱序或把用户观察数量写成协议常量。
 - **规则**：分页只能走同一Base公开协调层，严格单飞；App completion后同时比较Base array/dict、global和Refactor四个计数，任一增长才允许下一页。零增长、明确hasMore false、页超时、总超时或安全页数上限任一满足即停止。只用有界`dispatch_after`做超时，不设周期timer，不创建/初始化controller，不读identity、不发布Store/Dock、不导航。
-- **状态**：102源码commit=`72fb58f`、tag=`meiflow-0.8.8-102-code`编码最多16页、单页8秒、总60秒和`no-progress`终止；离线测试与验包通过，待目标设备首页单变量验证。它是诊断候选，不是“首页已能加载所有会话”的正式修复。
+- **状态**：102源码commit=`72fb58f`、tag=`meiflow-0.8.8-102-code`和目标设备首页日志已闭合：8页约3994ms，Base 20→166、global/Refactor 20→161，第8页由App返回hasMore=0；没有超时、零进度、页上限或目标崩溃。103源码commit=`b61fe17`、tag=`meiflow-0.8.8-103-code`删除旧manager partial路线，把同一有界状态机升级为完整成功后一次性发布；待真机功能验收。
+
+### 5.53 Base最终166是页面聚合模型，不等于161条可发布会话
+
+- **直接证据**：102首页terminal得到Base array/dict=`166/166`、global/refactor=`161/161`。独立的92同版本真实ChatList日志又精确得到`reported=166/eligible=161/excluded=5/eligibilityUnknown=0/fullIdentity=161/duplicates=0`；剩余161均为`isFromIMSDK`模型，5项不是具体会话入口。两轮证据从不同路径得到同一166→161关系。
+- **坑**：直接发布Base 166会把互动/推荐等非会话聚合项混入Dock；只发布global dictionary虽数量为161，却丢失142条model层直接头像源和现成route model；硬编码161则会在会话增删后误判。
+- **规则**：Base仅是加载owner和最终原生有序模型源。正式提交必须动态要求`eligible Base models == global count == Refactor count > 0`，逐条闭合`isFromIMSDK/sessionId/conversation identity/conversationType/transfer ABI`后再原子publish。任一未知、重复、数量不齐或路由合同失败都保留旧Store；不发布partial，也不导航。页面变化只能补锚点、头像和顺序，不能以可见行替换完整库存。
+- **状态**：103已编码上述动态等式、失败保旧Store和页面无关route model，包内不存在数字161常量；待目标设备验证首页完整Dock和任意页面点击。
 
 ## 6. 构建与发布
 
