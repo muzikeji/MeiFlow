@@ -640,6 +640,13 @@
 - **规则**：Base仅是加载owner和最终原生有序模型源。正式提交必须动态要求`eligible Base models == global count == Refactor count > 0`，逐条闭合`isFromIMSDK/sessionId/conversation identity/conversationType/transfer ABI`后再原子publish。任一未知、重复、数量不齐或路由合同失败都保留旧Store；不发布partial，也不导航。页面变化只能补锚点、头像和顺序，不能以可见行替换完整库存。
 - **状态**：103已编码上述动态等式、失败保旧Store和页面无关route model，包内不存在数字161常量；待目标设备验证首页完整Dock和任意页面点击。
 
+### 5.54 App模型会话类型不等于高层transfer参数，weak model也不是跨页面路由合同
+
+- **直接证据**：103首页完整publish后74次激活只有9次成功。43次`modelType=100/serviceType=0`均通过route eligibility却立即completion `NSError/-1`；9次成功均为`modelType=0`。另22次routeModel为nil而not-ready，代码中`nativeAnchor`是weak。当前AwemeCore offset`0x1F27FBCC`又直接证明参数只分支0/1，0分支调用`oneToOneChatPeerIDOfSessionID:`；103却传TIM的1/2。用户同时确认离开A返回首页蓝圈不清，日志显示每次成功settled和conversation-observed各发布一次。
+- **坑**：把`TIMXOConversation.type`直接当transfer enum；为避免weak释放而强持有全部App model；把“首次验证过route model”丢弃后要求每次重新拿到对象；只在ChatList出现时清selected；在页面observer与settled两处都累计活跃度。前者导致群聊全失败，强持有会破坏App生命周期，后两项造成蓝圈陈旧、常用排序翻倍和整批IPC。
+- **规则**：当前精确版本只接受`model0/service0/TIM1→transfer0`与`model100/service0/TIM2→transfer1`，其他组合fail-closed；完整commit保存值级验证结果，不强留App对象。selected必须由当前可见聊天surface唯一决定，离开聊天即清、歧义不改；Dock成功仅settled累计一次，手动selection独立累计，observer不得重复。
+- **状态**：104源码commit=`c57760d`、tag=`meiflow-0.8.8-104-code`已实现并通过离线测试/验包，待设备验证type100、cached route、蓝圈清理和单次publish。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物
