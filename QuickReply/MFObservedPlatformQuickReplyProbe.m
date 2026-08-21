@@ -2,6 +2,7 @@
 
 #import "MFPlatformQuickReplyTransport.h"
 #import "MFQuickReplyLimits.h"
+#import "MFNativeGlobalTransferObserver.h"
 
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -193,6 +194,9 @@ static NSTimeInterval const MFObservedDouyinNativeAvatarTimeout = 12.0;
 static NSTimeInterval const MFObservedQQNativeAvatarTimeout = 6.0;
 static NSTimeInterval const MFObservedDouyinListRefreshDebounce = 0.12;
 static NSTimeInterval const MFObservedUnreadDiagnosticDebounce = 0.18;
+// Candidate 105 evidence is closed. Candidate 106 keeps the audited code but
+// does not register the high-frequency QQ listener or re-run the nil sync list.
+static BOOL const MFObservedQQUnreadDiagnosticEnabled = NO;
 static NSUInteger const MFObservedDouyinFullInventoryMaximumPages = 16;
 static NSTimeInterval const MFObservedDouyinFullInventoryPageTimeout = 8.0;
 static NSTimeInterval const MFObservedDouyinFullInventoryTotalTimeout = 60.0;
@@ -1861,6 +1865,9 @@ static BOOL MFObservedControllerContainsDescendant(
     self.bundleIdentifier = bundleIdentifier;
     self.platformIdentifier = platformIdentifier;
     self.started = YES;
+    if ([platformIdentifier isEqualToString:@"qq"]) {
+        [[MFNativeGlobalTransferObserver sharedObserver] start];
+    }
     __weak typeof(self) weakSelf = self;
     BOOL transportStarted = [MFPlatformQuickReplyTransport
         startClientWithProcessGeneration:self.processGeneration
@@ -2331,7 +2338,8 @@ static BOOL MFObservedControllerContainsDescendant(
     BOOL listenerRegistrationAttempted = NO;
     BOOL listenerRegistrationSucceeded =
         self.qqDiagnosticRecentListenerRegistered;
-    if (addListenerContract && listenerClassReady &&
+    if (MFObservedQQUnreadDiagnosticEnabled && addListenerContract &&
+        listenerClassReady &&
         !self.qqDiagnosticRecentListenerRegistered) {
         listenerRegistrationAttempted = YES;
         id listener = [MFObservedQQDiagnosticListenerClass() new];
@@ -2377,7 +2385,9 @@ static BOOL MFObservedControllerContainsDescendant(
     if (recentServiceExact) {
         self.qqDiagnosticRecentService = recentService;
     }
-    [self scheduleUnreadDiagnosticForSource:@"qq-service-read"];
+    if (MFObservedQQUnreadDiagnosticEnabled) {
+        [self scheduleUnreadDiagnosticForSource:@"qq-service-read"];
+    }
 }
 
 - (void)noteQQRecentContactDiagnosticEvent:(NSString *)source
@@ -3914,7 +3924,8 @@ static BOOL MFObservedControllerContainsDescendant(
         [self scheduleDouyinGlobalBootstrapAttempt:0];
     }
     NSString *className = NSStringFromClass(controller.class);
-    if ([self.platformIdentifier isEqualToString:@"qq"] &&
+    if (MFObservedQQUnreadDiagnosticEnabled &&
+        [self.platformIdentifier isEqualToString:@"qq"] &&
         !self.qqDiagnosticRecentListenerRegistered) {
         [self emitQQGlobalTopologyAndServiceForSession:nil
                                                source:@"view-appeared"];
@@ -5818,6 +5829,99 @@ static BOOL MFObservedControllerContainsDescendant(
           matchedFullIdentity,
           matchedExistingSessionID);
     return YES;
+}
+
+- (void)observeNativeGlobalTransferRouteKind:(NSString *)routeKind
+                               identityValue:(id)identityValue
+                                  originType:(uint64_t)originType {
+    NSString *identityComponent = MFObservedStringFromValue(identityValue);
+    NSString *route = [routeKind copy] ?: @"unknown";
+    NSString *argumentClass = identityValue == nil ? @"" :
+        NSStringFromClass([identityValue class]);
+    if (!NSThread.isMainThread) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf observeNativeGlobalTransferRouteKind:route
+                                              identityValue:identityComponent
+                                                 originType:originType];
+        });
+        return;
+    }
+    if (![self.platformIdentifier isEqualToString:@"qq"]) {
+        return;
+    }
+    NSMutableArray<MFObservedPlatformSession *> *matches =
+        [NSMutableArray array];
+    if (identityComponent.length > 0) {
+        for (MFObservedPlatformSession *session in
+                self.sessionsByIdentity.allValues) {
+            BOOL peerMatches = session.qqAvatarPeerUIN.length > 0 &&
+                [session.qqAvatarPeerUIN isEqualToString:identityComponent];
+            BOOL componentMatches = NO;
+            if (!peerMatches) {
+                for (NSString *component in
+                        [session.identity componentsSeparatedByString:@"|"]) {
+                    if ([component isEqualToString:identityComponent]) {
+                        componentMatches = YES;
+                        break;
+                    }
+                }
+            }
+            if (peerMatches || componentMatches) {
+                [matches addObject:session];
+            }
+        }
+    }
+    NSString *targetIdentity = matches.count == 1 ?
+        [matches.firstObject.identity copy] : nil;
+    UIViewController *visibleBefore = MFObservedCurrentVisibleController();
+    NSLog(@"[MeiFlow] native-global-transfer-observer event=qq-route-observed route=%@ originType=%llu argumentPresent=%d argumentClass=%@ argumentNormalized=%d targetMatchCount=%lu targetResolved=%d visibleBeforeClass=%@ nativeBehaviorMutated=0 dockBehaviorMutated=0 identityLogged=0 contentCaptured=0",
+          route,
+          (unsigned long long)originType,
+          identityValue != nil,
+          argumentClass,
+          identityComponent.length > 0,
+          (unsigned long)matches.count,
+          targetIdentity.length > 0,
+          visibleBefore == nil ? @"" :
+              NSStringFromClass(visibleBefore.class));
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(0.80 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil ||
+            ![strongSelf.platformIdentifier isEqualToString:@"qq"]) {
+            return;
+        }
+        NSString *settledIdentity = nil;
+        NSUInteger settledIdentityCount = 0;
+        for (UIViewController *controller in MFObservedContainedControllers()) {
+            NSString *candidate = MFObservedQQIdentityFromController(
+                controller);
+            if (candidate.length == 0) {
+                continue;
+            }
+            settledIdentityCount += 1;
+            if (settledIdentity == nil) {
+                settledIdentity = candidate;
+            } else if (![settledIdentity isEqualToString:candidate]) {
+                settledIdentity = nil;
+            }
+        }
+        UIViewController *visibleAfter = MFObservedCurrentVisibleController();
+        BOOL matched = targetIdentity.length > 0 &&
+            settledIdentityCount == 1 &&
+            [targetIdentity isEqualToString:settledIdentity];
+        NSLog(@"[MeiFlow] native-global-transfer-observer event=qq-route-settled route=%@ originType=%llu targetResolved=%d settledIdentityCount=%lu settledIdentityPresent=%d matched=%d visibleAfterClass=%@ observerDelayMilliseconds=800 nativeBehaviorMutated=0 dockBehaviorMutated=0 identityLogged=0 contentCaptured=0",
+              route,
+              (unsigned long long)originType,
+              targetIdentity.length > 0,
+              (unsigned long)settledIdentityCount,
+              settledIdentity.length > 0,
+              matched,
+              visibleAfter == nil ? @"" :
+                  NSStringFromClass(visibleAfter.class));
+    });
 }
 
 - (void)activateOpaqueHandle:(NSString *)opaqueHandle
