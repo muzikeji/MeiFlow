@@ -607,10 +607,10 @@
 
 ### 5.49 复数factory名称不证明返回NSArray，已闭合诊断不应重复运行
 
-- **直接证据**：96设备上`AWEIMChatListDataControllerManager.sharedIntance`成功，旧代码随后只接受≤32项NSArray，日志为`controllersArray=0/controllerCount=0/refactorCount=0/loadContract=0/loadInvoked=0`。97扩展形状后同一首页得到`candidatePresent=0/candidateClass=nil`，排除了直接controller、NSArray、NSDictionary与NSSet返回；但通用getter把合同失败、Objective-C异常和正常nil都压成nil，所以97仍不能证明factory真实返回nil。相同设备中单条Conversation转换已得到`conversionContract/conversionInvoked/modelReturned/identityMatched/fromIM/typeMatched=1`，这条ABI无需再次用one-shot诊断证明。
+- **直接证据**：96设备上`AWEIMChatListDataControllerManager.sharedIntance`成功，97扩展形状后同一首页得到`candidatePresent=0/candidateClass=nil`，但通用getter仍合并合同失败、异常和正常nil。98第二轮最终得到`factoryMethodPresent/ReceiverMatches/TypesMatch/ImageMatch/OffsetMatch/Contract/Invoked=1`、实际offset=`283840316`、`factoryThrew=0/factoryReturned=0`，直接证明当前首页exact调用正常返回nil。相同设备中单条Conversation转换已得到`conversionContract/invoked/returned/identity/fromIM/type=1`，这条ABI也无需再次诊断。
 - **坑**：根据`createBaseChildDataControllers`的复数命名直接强转NSArray；在没有返回形状证据时递归遍历任意wrapper、KVC字段或字典key；为了“多拿一点日志”重复运行已经闭合且可能有业务副作用的转换/导航诊断。方法名只描述意图，不构成Objective-C返回容器合同。
-- **规则**：诊断只接受nil、exact目标对象、≤32项NSArray、NSDictionary values或NSSet；字典只取`allValues`，集合只取`allObjects`，不读key、不KVC、不递归未知包装器。候选按对象指针去重，只有唯一exact `AWEIMRefactorChatDataController`且getter/load ABI全部成立才执行一次load；其余全部fail-closed。已经由真机闭合的Conversation转换保留生产验证函数，但移除独立one-shot运行入口。
-- **状态**：97真实返回形状仍被通用helper的nil折叠阻断。98源码commit=`ed91674`、tag=`meiflow-0.8.8-98-code`改为分别记录factory method/receiver/types/image/offset、contract/invoked/threw/returned，异常正文继续禁止；完整离线测试和final验包通过，尚待目标设备闭合nil来源，不能提前决定正式全量加载实现。
+- **规则**：无参数factory路线关闭；不得增加延时、attempt、容器类型、KVC或手工`alloc/init`来绕过正常nil。下一证据只能来自App自然装配：观察ChatList exact `set/getChatListDataController`、实际controller class、dependency和weak生命周期；manager的identity查询只核对ABI，不读取/调用identity，不调用load。已经闭合的Conversation转换和factory one-shot诊断都从运行路径删除。
+- **状态**：98已完成并否定无参数factory；99源码commit=`ab05fec`、tag=`meiflow-0.8.8-99-code`改为App原生binding/weak-retention metadata-only观察，旧factory实现和二进制日志字符串已删除。99待目标设备进入一次私信列表取得真实controller绑定，不是全量功能包。
 
 ## 6. 构建与发布
 

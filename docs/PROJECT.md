@@ -3,7 +3,7 @@
 更新日期：2026-08-20
 源码版本：`0.8.8` / runtime build `808` / report schema `68`
 `0.8.8-44` 已由用户确认独立键盘可下沉显示；45–47 的几何、临时 frame 和系统收回问题由 48 的正式 frame/rebase/重获取边界收窄，仍保留键盘专项真机状态。`0.8.8-42` 已被透明键盘、输入阻断及两次 SpringBoard watchdog 否定。`0.8.8-50` 已由用户确认微信通知下拉直接进入对应会话小窗；`0.8.8-51` 的固定/常用/黑名单与原排序由用户确认无问题。52 的未读实参崩溃由 53 改为已校验内部 username；54 的 Dock 空态由 55 的 CFBoolean 装箱修复；56 的 handle-only delta 由 57 锁定微信事件 ABI，58 改为 MMNewSessionMgr 事件驱动并统一蓝/绿 `2pt`，用户按 A→B 流程确认功能无问题。已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`、B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`
-当前开发入口：94真机已将QQ提升到66/67 verified且三次Dock激活成功，并证明抖音global local remaining、routeModel和页面覆盖三项断点。95的global manager remote completion真机只有20→67，随后14次立即空回调且`hasMoreRemote=1`，该入口已删除。96真机确认App原生Conversation→ChatModel转换完整通过；97在首页取得共享manager但通用getter只输出nil，不能区分ABI失败、调用异常或正常nil。98仅拆开factory合同、调用、异常与返回四态，不循环、不发布、不导航，不能写成抖音首页全量方案已确定
+当前开发入口：94真机已将QQ提升到66/67 verified且三次Dock激活成功，并证明抖音global local remaining、routeModel和页面覆盖三项断点。95的global manager remote completion真机只有20→67并重复空回调，该入口已删除。96闭合App原生Conversation转换；98又证明首页无参数factory exact调用、无异常但正常返回nil，该receiver方向正式关闭。99只观察App进入私信列表时通过exact setter/getter注入的真实data-controller、identity查询ABI及weak生命周期，不调用query/load、不发布、不导航
 正式运行基线：iPhone16,1 / iOS 17.1.1（21B91）、arm64e、Theos/RootHide 注入；部署目标为 iOS 17.1，包依赖与 `%ctor` 精确门共同拒绝其他系统版本
 
 > 本文是当前源码的事实基线。结论优先来自可执行入口、调用链、状态机、配置和持久化实现；注释、README 与历史实验只作为辅助。本文中的“已接线”不等于“真机 E2E 已通过”。只有确定性功能完成实机复现、日志/报告/录屏（按需）对时后，才把结果从 `docs/DEVELOPMENT.md` 移入本文。
@@ -225,7 +225,7 @@ PreferenceLoader 入口为 `layout/Library/PreferenceLoader/Preferences/MeiFlowP
 - 72 的三态系统 Scene 后台提交/即时二次启动，以及 73 的 CPU、报告 generation、timeline 样本数下降，仍需用当前设备量化，不能只由离线测试外推；
 - Lightweight、Mini、侧边小窗（源码 `EdgeHidden`）在锁屏、双角色交换和 Workspace handoff 下的同包联合回归；
 - Barrage 在前台瞬时切换和突发通知下是否漏取事件；
-- QQ、抖音头像Dock与通知精确会话的隔离主链已由83–97逐步取证：QQ使用current NT raw/index map、原collection selection和已观察ProAvatar参数，94设备达到66/67 verified且三次settled success。抖音稳定身份仍是`TIMXOConversation.identifier/shortID`，原生顺序仍是`sortOrder`；95已真机否定把global manager pull当列表分页cursor。96设备闭合了`TIMXOConversation -> AWEIMChatModel`的exact converter、identity/type/`isFromIMSDK`合同。97首页仍只有20→67，manager存在但factory通用getter输出nil且load未调用；由于helper合并合同失败、异常与正常nil，实际receiver来源仍未闭合。98只补该四态证据，不发布库存、不导航。抖音首页全量与任意页面切换仍未通过。
+- QQ、抖音头像Dock与通知精确会话的隔离主链已由83–98逐步取证：QQ使用current NT raw/index map、原collection selection和已观察ProAvatar参数，94设备达到66/67 verified且三次settled success。抖音稳定身份仍是`TIMXOConversation.identifier/shortID`，原生顺序仍是`sortOrder`；95已否定global manager pull分页，96闭合`TIMXOConversation -> AWEIMChatModel`转换。98设备最终证明`createBaseChildDataControllers`的method/receiver/types/image/offset/contract/invoked全部成立但`threw=0/returned=0`，首页无参数factory正常返回nil。99只观察ChatList自然注入的controller及离开页面后的App-owned弱生命周期，不调用identity query/load。抖音首页全量与任意页面切换仍未通过。
 
 B-003 已在 `0.8.8-36` 的 `18:23:40–18:24:10` 完成隔离取证：普通 Home→Aweme application transition 中 retained `SBMainSwitcherWindow` 虽成为 key，semantic authority 明确 `active=0`；旧 key-only 门仍把已 reveal 的 shell/fan 同时隐藏。它不是已证实的跨 Scene compositor 失败。`0.8.8-37` 已按“统一 above-Dock 层级带 + semantic+key 双证据门”完成源码改动但尚未真机验收。B-007 的 same-Scene owner-resume 与 62 Lightweight 无黑帧恢复已经通过；Mini/侧边双角色覆盖仍在 63 待验收。B-005/B-006 与 36 的 Dock 产品合同均已通过。B-004 的蓝/橙调试触控可视化已在 63 源码移除，命中几何保持；该视觉清理与 Mini 新拖动仍不得在真机前写成已验证。
 
