@@ -37,6 +37,16 @@ require "$MF_COORDINATOR" '@"unsafe-modal"' \
     'unsafe/system modal rejection is missing'
 require "$MF_COORDINATOR" 'event=surface-settled' \
     'surface preparation is not revalidated after the main-queue turn'
+require "$MF_COORDINATOR" 'event=return-origin-captured' \
+    'the original App tab is not captured for Dock return'
+require "$MF_COORDINATOR" 'returnActivationInFlight' \
+    'conversation replacement can restore the origin too early'
+require "$MF_COORDINATOR" 'stack.count == 1' \
+    'origin restoration is not gated by the exact native list root'
+require "$MF_COORDINATOR" '@"return-origin-restored"' \
+    'the committed Dock return transaction is never consumed'
+require "$MF_COORDINATOR" 'originChild == targetChild' \
+    'same-tab activations incorrectly create a return transaction'
 if grep -Fq 'objc_msgSend' "$MF_COORDINATOR" ||
    grep -Eq 'jumpToChat|jumpToAIO|transferToMessage' "$MF_COORDINATOR"; then
     echo 'MF global Dock production source test failed: coordinator owns a platform-private route' >&2
@@ -49,14 +59,26 @@ require "$MF_WECHAT" 'activateOpaqueSessionHandle:handleCopy' \
     'WeChat does not re-read anchors after reveal'
 require "$MF_WECHAT" 'MFWeChatExistingSurfaceConnector sharedConnector' \
     'WeChat no longer uses the established connector'
+require "$MF_WECHAT" 'beginNavigationActivationForSurface:' \
+    'WeChat does not suppress origin restoration during chat replacement'
+require "$MF_WECHAT" 'restoreOriginIfNavigationReturnedToRoot:' \
+    'WeChat list return does not restore the original App tab'
 require "$MF_PLATFORM" 'prepareNavigationSurface:navigation' \
     'QQ does not reveal the hidden message surface'
 require "$MF_PLATFORM" 'activateOpaqueHandle:handleCopy' \
     'QQ does not re-read the current list after reveal'
 require "$MF_PLATFORM" 'MFObservedOriginalQQCollectionSelect(delegate' \
     'QQ no longer uses the one established NTMsgList selection route'
+require "$MF_PLATFORM" 'restoreOriginIfNavigationReturnedToRoot:' \
+    'QQ list return does not restore the original App tab'
 require "$MF_PLATFORM" 'route=high-level-transfer' \
     'Douyin direct global transfer was removed'
+require "$MF_PLATFORM" 'event=douyin-return-before-transfer' \
+    'Douyin repeated-transfer source structure is not diagnosed'
+require "$MF_PLATFORM" 'event=douyin-return-after-settled' \
+    'Douyin repeated-transfer settled structure is not diagnosed'
+require "$MF_PLATFORM" 'returnStructureOnly=1 navigationMutated=0' \
+    'Douyin return diagnostics unexpectedly mutate navigation'
 
 require "$MF_TRANSPORT" 'MFPlatformQuickReplyUnreadMessageID = 104' \
     'platform unread delta message is missing'

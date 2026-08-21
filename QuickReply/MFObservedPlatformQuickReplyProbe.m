@@ -455,12 +455,31 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) uint64_t douyinFullInventoryLoadSequence;
 @property (nonatomic, assign) uint64_t douyinVisibleSelectionSequence;
 @property (nonatomic, assign) BOOL douyinDockSelectionInFlight;
+@property (nonatomic, weak, nullable)
+    UIViewController *douyinReturnOriginController;
+@property (nonatomic, weak, nullable)
+    UIViewController *douyinLastDockDestinationController;
+@property (nonatomic, weak, nullable)
+    UIViewController *douyinLastTransferSourceController;
+@property (nonatomic, weak, nullable)
+    UIViewController *pendingDouyinTransferSourceController;
+@property (nonatomic, weak, nullable)
+    UIViewController *pendingDouyinPreviousDestinationController;
+@property (nonatomic, weak, nullable)
+    UIViewController *pendingDouyinSettledController;
+@property (nonatomic, weak, nullable)
+    UINavigationController *pendingDouyinSourceNavigation;
+@property (nonatomic, assign) NSUInteger pendingDouyinSourceStackCount;
+@property (nonatomic, assign) BOOL pendingDouyinReturnDiagnostic;
+@property (nonatomic, assign) uint64_t douyinReturnDiagnosticSequence;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *>
     *lastDouyinInventoryStructure;
 @property (nonatomic, copy, nullable) NSString *pendingActivationIdentity;
 @property (nonatomic, copy, nullable)
     MFPlatformQuickReplyClientAcknowledgement pendingActivationAck;
 @property (nonatomic, assign) uint64_t pendingActivationSequence;
+@property (nonatomic, weak, nullable)
+    UINavigationController *pendingGlobalDockNavigation;
 
 - (void)emitQQListTopologyForController:(UIViewController *)controller;
 - (void)registerQQUnreadListenerIfPossible;
@@ -535,11 +554,17 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 - (void)cancelAvatarLoadsForBackground:(NSNotification *)notification;
 - (void)scheduleAvatarRepublish;
 - (void)beginPendingActivationForSession:(MFObservedPlatformSession *)session
-                              completion:(MFPlatformQuickReplyClientAcknowledgement)ack;
+                              completion:
+        (MFPlatformQuickReplyClientAcknowledgement)ack
+                       navigationSurface:
+        (nullable UINavigationController *)navigationSurface;
 - (void)completePendingActivationWithIdentity:(nullable NSString *)identity;
 - (void)finishPendingActivationSuccess:(BOOL)success
                                  reason:(NSString *)reason
                                sequence:(uint64_t)sequence;
+- (void)emitDouyinReturnSurfaceForController:
+    (UIViewController *)controller;
+- (void)finishDouyinReturnDiagnosticForSuccess:(BOOL)success;
 @end
 
 static const void *MFObservedNormalizedIMP(IMP implementation) {
@@ -3794,6 +3819,97 @@ static BOOL MFObservedControllerContainsDescendant(
     });
 }
 
+- (void)emitDouyinReturnSurfaceForController:
+        (UIViewController *)controller {
+    if (![self.platformIdentifier isEqualToString:@"douyin"] ||
+        controller == nil) {
+        return;
+    }
+    Class chatClass = NSClassFromString(MFObservedDouyinMessageController);
+    BOOL relevant = controller == self.douyinReturnOriginController ||
+        controller == self.douyinLastTransferSourceController ||
+        controller == self.douyinLastDockDestinationController ||
+        (chatClass != Nil && [controller isKindOfClass:chatClass]);
+    if (!relevant) {
+        return;
+    }
+    UINavigationController *navigation = controller.navigationController;
+    NSArray<UIViewController *> *stack = navigation.viewControllers;
+    UIViewController *origin = self.douyinReturnOriginController;
+    UIViewController *source = self.douyinLastTransferSourceController;
+    UIViewController *destination =
+        self.douyinLastDockDestinationController;
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-surface controllerClass=%@ navigationPresent=%d stackCount=%lu controllerIsTop=%d controllerIsOrigin=%d controllerIsLastSource=%d controllerIsLastDestination=%d originPresent=%d originInStack=%d lastSourcePresent=%d lastSourceInStack=%d lastDestinationPresent=%d lastDestinationInStack=%d presentingPresent=%d presentedPresent=%d returnStructureOnly=1 navigationMutated=0 identityLogged=0 contentCaptured=0",
+          NSStringFromClass(controller.class) ?: @"",
+          navigation != nil,
+          (unsigned long)stack.count,
+          navigation.topViewController == controller,
+          controller == origin,
+          controller == source,
+          controller == destination,
+          origin != nil,
+          origin != nil && [stack containsObject:origin],
+          source != nil,
+          source != nil && [stack containsObject:source],
+          destination != nil,
+          destination != nil && [stack containsObject:destination],
+          controller.presentingViewController != nil,
+          controller.presentedViewController != nil);
+}
+
+- (void)finishDouyinReturnDiagnosticForSuccess:(BOOL)success {
+    if (!self.pendingDouyinReturnDiagnostic) {
+        return;
+    }
+    UIViewController *source = self.pendingDouyinTransferSourceController;
+    UIViewController *previousDestination =
+        self.pendingDouyinPreviousDestinationController;
+    UIViewController *destination = self.pendingDouyinSettledController;
+    UINavigationController *sourceNavigation =
+        self.pendingDouyinSourceNavigation;
+    UINavigationController *destinationNavigation =
+        destination.navigationController;
+    NSArray<UIViewController *> *destinationStack =
+        destinationNavigation.viewControllers;
+    NSUInteger previousIndex = previousDestination == nil ? NSNotFound :
+        [destinationStack indexOfObjectIdenticalTo:previousDestination];
+    NSUInteger destinationIndex = destination == nil ? NSNotFound :
+        [destinationStack indexOfObjectIdenticalTo:destination];
+    BOOL previousDirectlyBelow = previousIndex != NSNotFound &&
+        destinationIndex != NSNotFound && previousIndex + 1 == destinationIndex;
+    UIViewController *origin = self.douyinReturnOriginController;
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-after-settled sequence=%llu success=%d sourcePresent=%d destinationPresent=%d previousDestinationPresent=%d sourceNavigationPresent=%d destinationNavigationPresent=%d sameNavigation=%d stackCountBefore=%lu stackCountAfter=%lu destinationIsTop=%d sourceStillInStack=%d previousDestinationStillInStack=%d previousDestinationDirectlyBelow=%d originPresent=%d originInStack=%d sourcePresentedDestination=%d destinationPresentedBySource=%d returnStructureOnly=1 navigationMutated=0 identityLogged=0 contentCaptured=0",
+          (unsigned long long)self.douyinReturnDiagnosticSequence,
+          success,
+          source != nil,
+          destination != nil,
+          previousDestination != nil,
+          sourceNavigation != nil,
+          destinationNavigation != nil,
+          sourceNavigation != nil &&
+              sourceNavigation == destinationNavigation,
+          (unsigned long)self.pendingDouyinSourceStackCount,
+          (unsigned long)destinationStack.count,
+          destinationNavigation.topViewController == destination,
+          source != nil && [destinationStack containsObject:source],
+          previousIndex != NSNotFound,
+          previousDirectlyBelow,
+          origin != nil,
+          origin != nil && [destinationStack containsObject:origin],
+          source.presentedViewController == destination,
+          destination.presentingViewController == source);
+    if (success && destination != nil) {
+        self.douyinLastTransferSourceController = source;
+        self.douyinLastDockDestinationController = destination;
+    }
+    self.pendingDouyinReturnDiagnostic = NO;
+    self.pendingDouyinTransferSourceController = nil;
+    self.pendingDouyinPreviousDestinationController = nil;
+    self.pendingDouyinSettledController = nil;
+    self.pendingDouyinSourceNavigation = nil;
+    self.pendingDouyinSourceStackCount = 0;
+}
+
 - (void)observeControllerDidAppear:(UIViewController *)controller {
     if (!self.started || controller == nil) {
         return;
@@ -3810,6 +3926,7 @@ static BOOL MFObservedControllerContainsDescendant(
     }
     if ([self.platformIdentifier isEqualToString:@"douyin"]) {
         [self scheduleDouyinVisibleSelectionReconcile];
+        [self emitDouyinReturnSurfaceForController:controller];
     }
     NSString *identity = nil;
     if ([self.platformIdentifier isEqualToString:@"qq"] &&
@@ -3820,6 +3937,9 @@ static BOOL MFObservedControllerContainsDescendant(
         [self refreshQQInventoryFromController:controller attempt:0];
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-visible sessionCount=%lu inventoryScheduled=1 selectedCleared=1 identityLogged=0",
               (unsigned long)self.sessionsByIdentity.count);
+        [[MFGlobalDockActivationCoordinator sharedCoordinator]
+            restoreOriginIfNavigationReturnedToRoot:
+                controller.navigationController];
         return;
     } else if ([self.platformIdentifier isEqualToString:@"qq"] &&
         ([className hasSuffix:@"C2CAIOChatViewController"] ||
@@ -3913,6 +4033,10 @@ static BOOL MFObservedControllerContainsDescendant(
             self.pendingDouyinIndexPath = nil;
             self.pendingDouyinListIdentity = nil;
             self.pendingAvatarData = nil;
+            if (self.pendingActivationAck != nil &&
+                [identity isEqualToString:self.pendingActivationIdentity]) {
+                self.pendingDouyinSettledController = controller;
+            }
         }
     } else if ([self.platformIdentifier isEqualToString:@"douyin"] &&
                [className isEqualToString:
@@ -5566,19 +5690,27 @@ static BOOL MFObservedControllerContainsDescendant(
 
 - (void)beginPendingActivationForSession:(MFObservedPlatformSession *)session
                               completion:
-        (MFPlatformQuickReplyClientAcknowledgement)ack {
+        (MFPlatformQuickReplyClientAcknowledgement)ack
+                       navigationSurface:
+        (nullable UINavigationController *)navigationSurface {
     if (session == nil || ack == nil) {
         return;
     }
     MFPlatformQuickReplyClientAcknowledgement superseded =
         self.pendingActivationAck;
+    UINavigationController *supersededNavigation =
+        self.pendingGlobalDockNavigation;
     self.pendingActivationSequence += 1;
     uint64_t sequence = self.pendingActivationSequence;
     self.pendingActivationIdentity = [session.identity copy];
     self.pendingActivationAck = [ack copy];
+    self.pendingGlobalDockNavigation = navigationSurface;
     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-pending platform=%@ deadlineMilliseconds=2000 identityLogged=0",
           self.platformIdentifier);
     if (superseded != nil) {
+        [[MFGlobalDockActivationCoordinator sharedCoordinator]
+            completeNavigationActivationForSurface:supersededNavigation
+                                          accepted:NO];
         superseded(NO, @"superseded");
     }
     __weak typeof(self) weakSelf = self;
@@ -5648,8 +5780,11 @@ static BOOL MFObservedControllerContainsDescendant(
     NSString *identity = self.pendingActivationIdentity;
     MFPlatformQuickReplyClientAcknowledgement ack =
         self.pendingActivationAck;
+    UINavigationController *globalDockNavigation =
+        self.pendingGlobalDockNavigation;
     self.pendingActivationIdentity = nil;
     self.pendingActivationAck = nil;
+    self.pendingGlobalDockNavigation = nil;
     if (success) {
         MFObservedPlatformSession *session =
             self.sessionsByIdentity[identity];
@@ -5667,6 +5802,12 @@ static BOOL MFObservedControllerContainsDescendant(
     }
     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-settled platform=%@ targetPresent=1 settledIdentityPresent=%d matched=%d identityLogged=0 reason=%@",
           self.platformIdentifier, success, success, reason);
+    if ([self.platformIdentifier isEqualToString:@"douyin"]) {
+        [self finishDouyinReturnDiagnosticForSuccess:success];
+    }
+    [[MFGlobalDockActivationCoordinator sharedCoordinator]
+        completeNavigationActivationForSurface:globalDockNavigation
+                                      accepted:success];
     ack(success, reason);
 }
 
@@ -5755,6 +5896,7 @@ static BOOL MFObservedControllerContainsDescendant(
         }
         return;
     }
+    UINavigationController *globalDockNavigation = nil;
     if ([self.platformIdentifier isEqualToString:@"qq"]) {
         UIViewController *listController =
             self.latestQQRecentController ?: session.listController;
@@ -5770,11 +5912,21 @@ static BOOL MFObservedControllerContainsDescendant(
                 completion:^(BOOL ready, NSString *reasonCode) {
                 typeof(self) strongSelf = weakSelf;
                 if (strongSelf == nil || !ready) {
+                    if (ready) {
+                        [globalCoordinator
+                            completeNavigationActivationForSurface:navigation
+                                                          accepted:NO];
+                    }
                     ackCopy(NO, ready ? @"adapter-deallocated" : reasonCode);
                     return;
                 }
                 [strongSelf activateOpaqueHandle:handleCopy
-                                      completion:ackCopy];
+                    completion:^(BOOL accepted, NSString *reason) {
+                    [globalCoordinator
+                        completeNavigationActivationForSurface:navigation
+                                                      accepted:accepted];
+                    ackCopy(accepted, reason);
+                }];
             }];
             return;
         }
@@ -5880,7 +6032,9 @@ static BOOL MFObservedControllerContainsDescendant(
         session.connectorAnchor = part;
         session.listController = listController;
         session.listIndexPath = targetIndexPath;
+        globalDockNavigation = navigation;
         id delegate = collection.delegate;
+        [globalCoordinator beginNavigationActivationForSurface:navigation];
         @try {
             [self observeQQCollectionSelection:collection
                                       indexPath:targetIndexPath];
@@ -5889,6 +6043,8 @@ static BOOL MFObservedControllerContainsDescendant(
                     @"collectionView:didSelectItemAtIndexPath:"),
                 collection, targetIndexPath);
         } @catch (__unused NSException *exception) {
+            [globalCoordinator completeNavigationActivationForSurface:
+                navigation accepted:NO];
             ack(NO, @"native-failed");
             return;
         }
@@ -6187,6 +6343,44 @@ static BOOL MFObservedControllerContainsDescendant(
                     });
                 }
             };
+            UIViewController *previousDockDestination =
+                self.douyinLastDockDestinationController;
+            BOOL continuingDockTransaction = previousDockDestination != nil &&
+                previousDockDestination == fromController &&
+                self.douyinReturnOriginController != nil;
+            if (!continuingDockTransaction) {
+                self.douyinReturnOriginController = fromController;
+            }
+            UINavigationController *sourceNavigation =
+                fromController.navigationController;
+            NSArray<UIViewController *> *sourceStack =
+                sourceNavigation.viewControllers;
+            self.douyinReturnDiagnosticSequence += 1;
+            self.pendingDouyinReturnDiagnostic = YES;
+            self.pendingDouyinTransferSourceController = fromController;
+            self.pendingDouyinPreviousDestinationController =
+                previousDockDestination;
+            self.pendingDouyinSettledController = nil;
+            self.pendingDouyinSourceNavigation = sourceNavigation;
+            self.pendingDouyinSourceStackCount = sourceStack.count;
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-before-transfer sequence=%llu sourceClass=%@ sourceNavigationPresent=%d stackCount=%lu sourceIsTop=%d previousDestinationPresent=%d previousDestinationIsSource=%d previousDestinationInStack=%d originPresent=%d originIsSource=%d originInStack=%d continuingDockTransaction=%d sourcePresentingPresent=%d sourcePresentedPresent=%d returnStructureOnly=1 navigationMutated=0 identityLogged=0 contentCaptured=0",
+                  (unsigned long long)self.douyinReturnDiagnosticSequence,
+                  NSStringFromClass(fromController.class) ?: @"",
+                  sourceNavigation != nil,
+                  (unsigned long)sourceStack.count,
+                  sourceNavigation.topViewController == fromController,
+                  previousDockDestination != nil,
+                  previousDockDestination == fromController,
+                  previousDockDestination != nil &&
+                      [sourceStack containsObject:previousDockDestination],
+                  self.douyinReturnOriginController != nil,
+                  self.douyinReturnOriginController == fromController,
+                  self.douyinReturnOriginController != nil &&
+                      [sourceStack containsObject:
+                          self.douyinReturnOriginController],
+                  continuingDockTransaction,
+                  fromController.presentingViewController != nil,
+                  fromController.presentedViewController != nil);
             @try {
                 ((void (*)(id, SEL, id, uint64_t, id, id, id))(void *)
                     transferImplementation)(
@@ -6199,12 +6393,15 @@ static BOOL MFObservedControllerContainsDescendant(
                       (unsigned long)session.nativeOrder,
                       session.avatarIsPlaceholder);
             } @catch (__unused NSException *exception) {
+                [self finishDouyinReturnDiagnosticForSuccess:NO];
                 ack(NO, @"native-failed");
                 return;
             }
         }
     }
-    [self beginPendingActivationForSession:session completion:ack];
+    [self beginPendingActivationForSession:session
+                                completion:ack
+                         navigationSurface:globalDockNavigation];
 }
 
 @end

@@ -549,6 +549,8 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
                 } @catch (__unused NSException *exception) {
                 }
             }
+            [[MFGlobalDockActivationCoordinator sharedCoordinator]
+                restoreOriginIfNavigationReturnedToRoot:strongNavigation];
             return;
         }
         if (!sameSurface || currentRoot == nil) {
@@ -2023,6 +2025,12 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
             completion:^(BOOL ready, NSString *reasonCode) {
             typeof(self) strongSelf = weakSelf;
             if (strongSelf == nil || !ready) {
+                if (ready) {
+                    [globalCoordinator
+                        completeNavigationActivationForSurface:
+                            navigationController
+                                                  accepted:NO];
+                }
                 if (completionCopy != nil) {
                     completionCopy(NO, ready ? @"adapter-deallocated" :
                         reasonCode);
@@ -2030,7 +2038,13 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
                 return;
             }
             [strongSelf activateOpaqueSessionHandle:handleCopy
-                                         completion:completionCopy];
+                completion:^(BOOL accepted, NSString *reason) {
+                [globalCoordinator completeNavigationActivationForSurface:
+                    navigationController accepted:accepted];
+                if (completionCopy != nil) {
+                    completionCopy(accepted, reason);
+                }
+            }];
         }];
         return;
     }
@@ -2094,6 +2108,8 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
     id activationTargetContact = targetContact;
     id activationCurrentContact = currentContact;
     __weak typeof(self) weakSelf = self;
+    [globalCoordinator beginNavigationActivationForSurface:
+        navigationController];
     [[MFWeChatExistingSurfaceConnector sharedConnector]
         activateTargetContact:targetContact
         currentContact:currentContact
@@ -2107,6 +2123,8 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
                 leftContact, rightContact, contractMatched);
         }
         completion:^(BOOL accepted, NSString *reason) {
+        [globalCoordinator completeNavigationActivationForSurface:
+            navigationController accepted:accepted];
         typeof(self) strongSelf = weakSelf;
         if (strongSelf == nil) {
             if (completion != nil) {

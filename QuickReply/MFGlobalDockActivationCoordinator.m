@@ -5,6 +5,16 @@
 @interface MFGlobalDockActivationCoordinator ()
 @property (nonatomic, assign) BOOL requestInFlight;
 @property (nonatomic, assign) uint64_t requestSequence;
+@property (nonatomic, weak, nullable) UITabBarController *returnTab;
+@property (nonatomic, weak, nullable) UIViewController *returnOriginChild;
+@property (nonatomic, weak, nullable) UIViewController *returnTargetChild;
+@property (nonatomic, weak, nullable)
+    UINavigationController *returnNavigation;
+@property (nonatomic, weak, nullable) UIWindow *returnWindow;
+@property (nonatomic, weak, nullable) UIWindowScene *returnScene;
+@property (nonatomic, assign) BOOL returnAwaitingCommit;
+@property (nonatomic, assign) BOOL returnActivationInFlight;
+@property (nonatomic, assign) uint64_t returnSequence;
 @end
 
 static BOOL MFGlobalDockContainsController(UIViewController *root,
@@ -147,6 +157,75 @@ static BOOL MFGlobalDockIsAppOwnedController(UIViewController *controller) {
     return coordinator;
 }
 
+- (void)clearReturnContext {
+    self.returnTab = nil;
+    self.returnOriginChild = nil;
+    self.returnTargetChild = nil;
+    self.returnNavigation = nil;
+    self.returnWindow = nil;
+    self.returnScene = nil;
+    self.returnAwaitingCommit = NO;
+    self.returnActivationInFlight = NO;
+}
+
+- (void)captureReturnContextForTab:(UITabBarController *)tab
+                       originChild:(UIViewController *)originChild
+                        targetChild:(UIViewController *)targetChild
+                        navigation:(UINavigationController *)navigation
+                            window:(UIWindow *)window {
+    if (tab == nil || originChild == nil || targetChild == nil ||
+        originChild == targetChild || navigation == nil || window == nil ||
+        window.windowScene == nil ||
+        ![tab.viewControllers containsObject:originChild] ||
+        ![tab.viewControllers containsObject:targetChild]) {
+        return;
+    }
+    [self clearReturnContext];
+    self.returnSequence += 1;
+    self.returnTab = tab;
+    self.returnOriginChild = originChild;
+    self.returnTargetChild = targetChild;
+    self.returnNavigation = navigation;
+    self.returnWindow = window;
+    self.returnScene = window.windowScene;
+    self.returnAwaitingCommit = YES;
+    NSLog(@"[MeiFlow] global-dock-activation event=return-origin-captured sequence=%llu originPresent=1 targetPresent=1 sameChild=0 sameWindow=1 sameScene=1 awaitingCommit=1 identityLogged=0 contentCaptured=0",
+          (unsigned long long)self.returnSequence);
+}
+
+- (BOOL)restoreCapturedOriginAndClearWithEvent:(NSString *)event {
+    UITabBarController *tab = self.returnTab;
+    UIViewController *originChild = self.returnOriginChild;
+    UIViewController *targetChild = self.returnTargetChild;
+    UIWindow *window = self.returnWindow;
+    UIWindowScene *scene = self.returnScene;
+    BOOL contract = tab != nil && originChild != nil &&
+        targetChild != nil && window != nil && scene != nil &&
+        [tab.viewControllers containsObject:originChild] &&
+        [tab.viewControllers containsObject:targetChild] &&
+        tab.selectedViewController == targetChild &&
+        tab.viewIfLoaded.window == window &&
+        window.windowScene == scene;
+    if (contract) {
+        [UIView performWithoutAnimation:^{
+            tab.selectedViewController = originChild;
+            [tab.view layoutIfNeeded];
+        }];
+    }
+    BOOL restored = contract && tab.selectedViewController == originChild;
+    NSLog(@"[MeiFlow] global-dock-activation event=%@ sequence=%llu contract=%d restored=%d originPresent=%d targetPresent=%d sameWindow=%d sameScene=%d identityLogged=0 contentCaptured=0",
+          event ?: @"return-origin-cleared",
+          (unsigned long long)self.returnSequence,
+          contract,
+          restored,
+          originChild != nil,
+          targetChild != nil,
+          tab.viewIfLoaded.window == window,
+          window.windowScene == scene);
+    [self clearReturnContext];
+    return restored;
+}
+
 - (BOOL)isNavigationSurfaceReady:(id)navigationController {
     if (!NSThread.isMainThread ||
         ![navigationController isKindOfClass:UINavigationController.class]) {
@@ -216,6 +295,13 @@ static BOOL MFGlobalDockIsAppOwnedController(UIViewController *controller) {
         completion(NO, @"unsafe-modal");
         return;
     }
+    if (tabSwitchNeeded) {
+        [self captureReturnContextForTab:tab
+                            originChild:tab.selectedViewController
+                             targetChild:targetChild
+                             navigation:navigation
+                                 window:window];
+    }
     __weak typeof(self) weakSelf = self;
     void (^reveal)(void) = ^{
         typeof(self) strongSelf = weakSelf;
@@ -236,6 +322,12 @@ static BOOL MFGlobalDockIsAppOwnedController(UIViewController *controller) {
             if (settledSelf != nil &&
                 settledSelf.requestSequence == sequence) {
                 settledSelf.requestInFlight = NO;
+                if (!ready && settledSelf.returnAwaitingCommit &&
+                    settledSelf.returnNavigation == navigation) {
+                    [settledSelf
+                        restoreCapturedOriginAndClearWithEvent:
+                            @"return-origin-prepare-rollback"];
+                }
             }
             NSLog(@"[MeiFlow] global-dock-activation event=surface-settled sequence=%llu tabSwitched=%d modalDismissed=%d ready=%d navigationWindowPresent=%d sameWindow=%d identityLogged=0 contentCaptured=0",
                   (unsigned long long)sequence,
@@ -252,6 +344,94 @@ static BOOL MFGlobalDockIsAppOwnedController(UIViewController *controller) {
     } else {
         reveal();
     }
+}
+
+- (void)beginNavigationActivationForSurface:(id)navigationController {
+    if (!NSThread.isMainThread) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf beginNavigationActivationForSurface:
+                navigationController];
+        });
+        return;
+    }
+    if (self.returnNavigation != navigationController ||
+        self.returnTab == nil) {
+        return;
+    }
+    self.returnActivationInFlight = YES;
+    NSLog(@"[MeiFlow] global-dock-activation event=return-activation-began sequence=%llu awaitingCommit=%d originPreserved=1 identityLogged=0 contentCaptured=0",
+          (unsigned long long)self.returnSequence,
+          self.returnAwaitingCommit);
+}
+
+- (void)completeNavigationActivationForSurface:(id)navigationController
+                                       accepted:(BOOL)accepted {
+    if (!NSThread.isMainThread) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf completeNavigationActivationForSurface:
+                navigationController accepted:accepted];
+        });
+        return;
+    }
+    if (self.returnNavigation != navigationController ||
+        self.returnTab == nil) {
+        return;
+    }
+    self.returnActivationInFlight = NO;
+    if (self.returnAwaitingCommit) {
+        if (accepted) {
+            self.returnAwaitingCommit = NO;
+            NSLog(@"[MeiFlow] global-dock-activation event=return-origin-committed sequence=%llu accepted=1 originPreserved=1 identityLogged=0 contentCaptured=0",
+                  (unsigned long long)self.returnSequence);
+        } else {
+            [self restoreCapturedOriginAndClearWithEvent:
+                @"return-origin-route-rollback"];
+        }
+        return;
+    }
+    NSLog(@"[MeiFlow] global-dock-activation event=return-activation-completed sequence=%llu accepted=%d originPreserved=1 identityLogged=0 contentCaptured=0",
+          (unsigned long long)self.returnSequence,
+          accepted);
+    if (!accepted) {
+        [self restoreOriginIfNavigationReturnedToRoot:navigationController];
+    }
+}
+
+- (BOOL)restoreOriginIfNavigationReturnedToRoot:
+        (id)navigationController {
+    if (!NSThread.isMainThread ||
+        ![navigationController isKindOfClass:UINavigationController.class]) {
+        return NO;
+    }
+    UINavigationController *navigation = navigationController;
+    if (self.returnNavigation != navigation || self.returnTab == nil ||
+        self.returnAwaitingCommit || self.returnActivationInFlight) {
+        return NO;
+    }
+    UITabBarController *tab = self.returnTab;
+    UIViewController *targetChild = self.returnTargetChild;
+    UIWindow *window = self.returnWindow;
+    UIWindowScene *scene = self.returnScene;
+    NSArray<UIViewController *> *stack = navigation.viewControllers;
+    BOOL exactRoot = stack.count == 1 && stack.firstObject != nil &&
+        stack.firstObject == navigation.topViewController;
+    BOOL contract = exactRoot && tab.selectedViewController == targetChild &&
+        navigation.viewIfLoaded.window == window &&
+        tab.viewIfLoaded.window == window && window.windowScene == scene;
+    NSLog(@"[MeiFlow] global-dock-activation event=return-root-observed sequence=%llu exactRoot=%d activationInFlight=0 awaitingCommit=0 targetSelected=%d sameWindow=%d sameScene=%d restoreAdmitted=%d identityLogged=0 contentCaptured=0",
+          (unsigned long long)self.returnSequence,
+          exactRoot,
+          tab.selectedViewController == targetChild,
+          navigation.viewIfLoaded.window == window,
+          window.windowScene == scene,
+          contract);
+    if (!contract) {
+        return NO;
+    }
+    return [self restoreCapturedOriginAndClearWithEvent:
+        @"return-origin-restored"];
 }
 
 @end
