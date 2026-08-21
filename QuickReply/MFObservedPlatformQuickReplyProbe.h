@@ -9,13 +9,6 @@ NS_ASSUME_NONNULL_BEGIN
 + (instancetype)sharedProbe;
 - (void)start;
 
-// Candidate 106 observer-only bridge. Native QQ routes pass only the local
-// App-process identity-shaped object; the adapter resolves it in memory and
-// logs a value-free settled comparison. It never publishes or navigates.
-- (void)observeNativeGlobalTransferRouteKind:(NSString *)routeKind
-                               identityValue:(nullable id)identityValue
-                                  originType:(uint64_t)originType;
-
 @end
 
 NS_ASSUME_NONNULL_END

@@ -2,7 +2,7 @@
 
 #import "MFPlatformQuickReplyTransport.h"
 #import "MFQuickReplyLimits.h"
-#import "MFNativeGlobalTransferObserver.h"
+#import "MFGlobalDockActivationCoordinator.h"
 
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -60,15 +60,10 @@ static NSString * const MFObservedQQWrapperSessionClass =
 static uint64_t const MFObservedQQRecentServiceOffset = 0x622D110;
 static NSString * const MFObservedQQRecentServiceClass =
     @"OCIKernelRecentContactService";
-static uint64_t const MFObservedQQRecentListSyncOffset = 0x619B64C;
-static uint64_t const MFObservedQQRecentJumpOffset = 0x619BFF8;
-static uint64_t const MFObservedQQRecentJumpV2Offset = 0x619C0AC;
 static uint64_t const MFObservedQQRecentAddListenerOffset = 0x619B438;
 static NSString * const MFObservedQQRecentListenerProtocol =
     @"OCIKernelRecentContactListener";
 static uint64_t const MFObservedQQUnreadCountOffset = 0x62E6CF0;
-static uint64_t const MFObservedQQUnreadChatCountOffset = 0x62E6D00;
-static uint64_t const MFObservedQQUnreadFlagOffset = 0x62E6D10;
 static NSString * const MFObservedQQProAvatarViewClass =
     @"_TtC9ProAvatar13ProAvatarView";
 static NSString * const MFObservedQQProAvatarServiceClass =
@@ -194,9 +189,6 @@ static NSTimeInterval const MFObservedDouyinNativeAvatarTimeout = 12.0;
 static NSTimeInterval const MFObservedQQNativeAvatarTimeout = 6.0;
 static NSTimeInterval const MFObservedDouyinListRefreshDebounce = 0.12;
 static NSTimeInterval const MFObservedUnreadDiagnosticDebounce = 0.18;
-// Candidate 105 evidence is closed. Candidate 106 keeps the audited code but
-// does not register the high-frequency QQ listener or re-run the nil sync list.
-static BOOL const MFObservedQQUnreadDiagnosticEnabled = NO;
 static NSUInteger const MFObservedDouyinFullInventoryMaximumPages = 16;
 static NSTimeInterval const MFObservedDouyinFullInventoryPageTimeout = 8.0;
 static NSTimeInterval const MFObservedDouyinFullInventoryTotalTimeout = 60.0;
@@ -385,6 +377,8 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) uint64_t douyinTransferType;
 @property (nonatomic, assign) int64_t douyinModelType;
 @property (nonatomic, assign) int64_t douyinServiceType;
+@property (nonatomic, assign) BOOL unreadStateKnown;
+@property (nonatomic, assign) BOOL hasUnread;
 @end
 @implementation MFObservedPlatformSession
 @end
@@ -444,6 +438,8 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) BOOL unreadDiagnosticScheduled;
 @property (nonatomic, assign) NSUInteger unreadDiagnosticSourceEventCount;
 @property (nonatomic, copy) NSString *unreadDiagnosticLastSource;
+@property (nonatomic, assign) BOOL unreadDeltaInFlight;
+@property (nonatomic, assign) BOOL unreadDeltaPending;
 @property (nonatomic, copy, nullable) NSData *pendingAvatarData;
 @property (nonatomic, weak, nullable) id latestDouyinListController;
 @property (nonatomic, strong, nullable) NSIndexPath *pendingDouyinIndexPath;
@@ -467,13 +463,15 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) uint64_t pendingActivationSequence;
 
 - (void)emitQQListTopologyForController:(UIViewController *)controller;
-- (void)emitQQGlobalTopologyAndServiceForSession:
-            (nullable MFObservedPlatformSession *)session
-                                           source:(NSString *)source;
+- (void)registerQQUnreadListenerIfPossible;
 - (void)noteQQRecentContactDiagnosticEvent:(NSString *)source
                             argumentPresent:(BOOL)argumentPresent;
 - (void)scheduleUnreadDiagnosticForSource:(NSString *)source;
 - (void)drainUnreadDiagnostic;
+- (void)publishUnreadChanges:
+    (NSArray<NSDictionary<NSString *, id> *> *)changes
+                    stateByIdentity:
+    (NSDictionary<NSString *, NSNumber *> *)stateByIdentity;
 - (void)observeQQCollectionSelection:
             (UICollectionView *)collectionView
                                   indexPath:(NSIndexPath *)indexPath;
@@ -1812,6 +1810,54 @@ static BOOL MFObservedControllerContainsDescendant(
 
 @implementation MFObservedPlatformQuickReplyProbe
 
+- (void)registerQQUnreadListenerIfPossible {
+    if (self.qqDiagnosticRecentListenerRegistered ||
+        ![self.platformIdentifier isEqualToString:@"qq"]) {
+        return;
+    }
+    Class wrapperClass = NSClassFromString(MFObservedQQKernelWrapperClass);
+    id wrapper = MFObservedInvokeClassObjectGetter(
+        wrapperClass, @"currentActiveWrapperSession", @"QQ",
+        MFObservedQQCurrentWrapperSessionOffset);
+    Class wrapperSessionClass = NSClassFromString(
+        MFObservedQQWrapperSessionClass);
+    id service = MFObservedInvokeObjectGetter(
+        wrapper, wrapperSessionClass, @"getRecentContactService", @"QQ",
+        MFObservedQQRecentServiceOffset);
+    Class serviceClass = NSClassFromString(MFObservedQQRecentServiceClass);
+    IMP addImplementation = NULL;
+    BOOL serviceExact = service != nil && serviceClass != Nil &&
+        object_getClass(service) == serviceClass;
+    BOOL addContract = serviceExact && MFObservedMethodContract(
+        serviceClass,
+        NSSelectorFromString(@"addKernelRecentContactListener:"),
+        "Q24@0:8@16", @"QQ", MFObservedQQRecentAddListenerOffset,
+        &addImplementation);
+    Class listenerClass = MFObservedQQDiagnosticListenerClass();
+    BOOL registered = NO;
+    if (addContract && listenerClass != Nil) {
+        id listener = [listenerClass new];
+        @try {
+            uint64_t token = ((uint64_t (*)(id, SEL, id))(void *)
+                addImplementation)(service,
+                    NSSelectorFromString(
+                        @"addKernelRecentContactListener:"), listener);
+            self.qqDiagnosticRecentService = service;
+            self.qqDiagnosticRecentListener = listener;
+            self.qqDiagnosticRecentListenerToken = token;
+            self.qqDiagnosticRecentListenerRegistered = YES;
+            registered = YES;
+        } @catch (__unused NSException *exception) {
+            registered = NO;
+        }
+    }
+    NSLog(@"[MeiFlow] platform-quick-reply-unread event=qq-listener-registration serviceExact=%d addContract=%d registered=%d tokenPresent=%d syncListInvoked=0 identityLogged=0 contentCaptured=0",
+          serviceExact,
+          addContract,
+          registered,
+          self.qqDiagnosticRecentListenerToken != 0);
+}
+
 + (instancetype)sharedProbe {
     static MFObservedPlatformQuickReplyProbe *probe;
     static dispatch_once_t onceToken;
@@ -1865,9 +1911,6 @@ static BOOL MFObservedControllerContainsDescendant(
     self.bundleIdentifier = bundleIdentifier;
     self.platformIdentifier = platformIdentifier;
     self.started = YES;
-    if ([platformIdentifier isEqualToString:@"qq"]) {
-        [[MFNativeGlobalTransferObserver sharedObserver] start];
-    }
     __weak typeof(self) weakSelf = self;
     BOOL transportStarted = [MFPlatformQuickReplyTransport
         startClientWithProcessGeneration:self.processGeneration
@@ -2172,229 +2215,9 @@ static BOOL MFObservedControllerContainsDescendant(
           MFObservedQQCollectionSelectAdmission);
 }
 
-- (void)emitQQGlobalTopologyAndServiceForSession:
-            (MFObservedPlatformSession *)session
-                                           source:(NSString *)source {
-    if (![self.platformIdentifier isEqualToString:@"qq"] ||
-        !NSThread.isMainThread) {
-        return;
-    }
-
-    UIViewController *listController = self.latestQQRecentController ?:
-        session.listController;
-    UINavigationController *targetNavigation =
-        listController.navigationController;
-    UITabBarController *targetTab = targetNavigation.tabBarController;
-    UIViewController *selectedController = targetTab.selectedViewController;
-    UIViewController *visibleController = MFObservedCurrentVisibleController();
-    UIWindow *targetWindow = targetNavigation.viewIfLoaded.window;
-    UIWindow *visibleWindow = visibleController.viewIfLoaded.window;
-    BOOL targetContained = targetTab != nil &&
-        MFObservedControllerContainsDescendant(targetTab, targetNavigation);
-    BOOL selectedContainsTarget = selectedController != nil &&
-        MFObservedControllerContainsDescendant(selectedController,
-                                                targetNavigation);
-    BOOL sameWindow = targetWindow != nil && visibleWindow != nil &&
-        targetWindow == visibleWindow;
-    BOOL sameScene = targetWindow.windowScene != nil &&
-        visibleWindow.windowScene != nil &&
-        targetWindow.windowScene == visibleWindow.windowScene;
-    NSArray<UIViewController *> *stack = targetNavigation.viewControllers;
-    UIViewController *root = stack.firstObject;
-    UIViewController *top = targetNavigation.topViewController;
-    Class listClass = NSClassFromString(MFObservedQQRecentControllerClass);
-    Class chatClass = NSClassFromString(MFObservedQQControllerOwner);
-    BOOL rootIsList = listClass != Nil &&
-        [root isKindOfClass:listClass];
-    BOOL topIsList = listClass != Nil && [top isKindOfClass:listClass];
-    BOOL topIsChat = chatClass != Nil && [top isKindOfClass:chatClass];
-    BOOL safeTabSwitchCandidate = targetTab != nil && targetContained &&
-        !selectedContainsTarget && targetWindow != nil && sameScene &&
-        visibleController.presentedViewController == nil;
-    BOOL existingConnectorAfterSwitch = rootIsList &&
-        ((stack.count == 1 && topIsList) ||
-         (stack.count == 2 && topIsChat));
-    NSLog(@"[MeiFlow] platform-global-dock-diagnostic event=qq-topology source=%@ visibleControllerClass=%@ selectedControllerClass=%@ listControllerPresent=%d targetNavigationPresent=%d targetTabPresent=%d targetContained=%d selectedContainsTarget=%d stackCount=%lu rootIsList=%d topIsList=%d topIsChat=%d targetWindowPresent=%d visibleWindowPresent=%d sameWindow=%d sameScene=%d modalPresented=%d safeTabSwitchCandidate=%d existingConnectorAfterSwitch=%d navigationMutated=0 tabSelectionMutated=0 identityLogged=0 contentCaptured=0",
-          source ?: @"unknown",
-          visibleController == nil ? @"" :
-              NSStringFromClass(visibleController.class),
-          selectedController == nil ? @"" :
-              NSStringFromClass(selectedController.class),
-          listController != nil,
-          targetNavigation != nil,
-          targetTab != nil,
-          targetContained,
-          selectedContainsTarget,
-          (unsigned long)stack.count,
-          rootIsList,
-          topIsList,
-          topIsChat,
-          targetWindow != nil,
-          visibleWindow != nil,
-          sameWindow,
-          sameScene,
-          visibleController.presentedViewController != nil,
-          safeTabSwitchCandidate,
-          existingConnectorAfterSwitch);
-
-    Class wrapperClass = NSClassFromString(MFObservedQQKernelWrapperClass);
-    Class wrapperMeta = object_getClass(wrapperClass);
-    IMP wrapperGetter = NULL;
-    BOOL wrapperContract = MFObservedMethodContract(
-        wrapperMeta,
-        NSSelectorFromString(@"currentActiveWrapperSession"),
-        "@16@0:8", @"QQ", MFObservedQQCurrentWrapperSessionOffset,
-        &wrapperGetter);
-    id wrapperSession = nil;
-    if (wrapperContract) {
-        @try {
-            wrapperSession = ((id (*)(id, SEL))(void *)wrapperGetter)(
-                wrapperClass,
-                NSSelectorFromString(@"currentActiveWrapperSession"));
-        } @catch (__unused NSException *exception) {
-            wrapperSession = nil;
-        }
-    }
-    Class wrapperSessionClass = NSClassFromString(
-        MFObservedQQWrapperSessionClass);
-    BOOL wrapperSessionExact = wrapperSession != nil &&
-        wrapperSessionClass != Nil &&
-        object_getClass(wrapperSession) == wrapperSessionClass;
-    IMP recentServiceGetter = NULL;
-    BOOL recentServiceContract = wrapperSessionExact &&
-        MFObservedMethodContract(
-            wrapperSessionClass,
-            NSSelectorFromString(@"getRecentContactService"),
-            "@16@0:8", @"QQ", MFObservedQQRecentServiceOffset,
-            &recentServiceGetter);
-    id recentService = nil;
-    if (recentServiceContract) {
-        @try {
-            recentService = ((id (*)(id, SEL))(void *)recentServiceGetter)(
-                wrapperSession,
-                NSSelectorFromString(@"getRecentContactService"));
-        } @catch (__unused NSException *exception) {
-            recentService = nil;
-        }
-    }
-    Class recentServiceClass = NSClassFromString(
-        MFObservedQQRecentServiceClass);
-    BOOL recentServiceExact = recentService != nil &&
-        recentServiceClass != Nil &&
-        object_getClass(recentService) == recentServiceClass;
-    IMP listGetter = NULL;
-    BOOL listContract = recentServiceExact && MFObservedMethodContract(
-        recentServiceClass,
-        NSSelectorFromString(@"getRecentContactListSync"),
-        "@16@0:8", @"QQ", MFObservedQQRecentListSyncOffset,
-        &listGetter);
-    NSArray *recentContacts = nil;
-    if (listContract) {
-        @try {
-            id value = ((id (*)(id, SEL))(void *)listGetter)(
-                recentService,
-                NSSelectorFromString(@"getRecentContactListSync"));
-            recentContacts = [value isKindOfClass:NSArray.class] ? value : nil;
-        } @catch (__unused NSException *exception) {
-            recentContacts = nil;
-        }
-    }
-    BOOL countWithinBound = recentContacts != nil &&
-        recentContacts.count <= MFObservedMaximumSessions;
-    NSUInteger identityKnownCount = 0;
-    NSUInteger targetMatchCount = 0;
-    if (countWithinBound) {
-        for (id contact in recentContacts) {
-            NSString *identity = MFObservedQQIdentityFromCurrentContact(
-                contact);
-            if (identity.length == 0) {
-                continue;
-            }
-            identityKnownCount += 1;
-            if (session != nil && [identity isEqualToString:session.identity]) {
-                targetMatchCount += 1;
-            }
-        }
-    }
-    BOOL jumpContract = recentServiceExact && MFObservedMethodContract(
-        recentServiceClass,
-        NSSelectorFromString(@"jumpToSpecifyRecentContact:callback:"),
-        "v32@0:8@16@24", @"QQ", MFObservedQQRecentJumpOffset,
-        NULL);
-    BOOL jumpV2Contract = recentServiceExact && MFObservedMethodContract(
-        recentServiceClass,
-        NSSelectorFromString(@"jumpToSpecifyRecentContactVer2:callback:"),
-        "v32@0:8@16@24", @"QQ", MFObservedQQRecentJumpV2Offset,
-        NULL);
-    IMP addListenerImplementation = NULL;
-    BOOL addListenerContract = recentServiceExact &&
-        MFObservedMethodContract(
-            recentServiceClass,
-            NSSelectorFromString(@"addKernelRecentContactListener:"),
-            "Q24@0:8@16", @"QQ",
-            MFObservedQQRecentAddListenerOffset,
-            &addListenerImplementation);
-    BOOL listenerClassReady = MFObservedQQDiagnosticListenerClass() != Nil;
-    BOOL listenerRegistrationAttempted = NO;
-    BOOL listenerRegistrationSucceeded =
-        self.qqDiagnosticRecentListenerRegistered;
-    if (MFObservedQQUnreadDiagnosticEnabled && addListenerContract &&
-        listenerClassReady &&
-        !self.qqDiagnosticRecentListenerRegistered) {
-        listenerRegistrationAttempted = YES;
-        id listener = [MFObservedQQDiagnosticListenerClass() new];
-        @try {
-            uint64_t token = ((uint64_t (*)(id, SEL, id))(void *)
-                addListenerImplementation)(recentService,
-                    NSSelectorFromString(
-                        @"addKernelRecentContactListener:"), listener);
-            self.qqDiagnosticRecentService = recentService;
-            self.qqDiagnosticRecentListener = listener;
-            self.qqDiagnosticRecentListenerToken = token;
-            self.qqDiagnosticRecentListenerRegistered = YES;
-            listenerRegistrationSucceeded = YES;
-        } @catch (__unused NSException *exception) {
-            listenerRegistrationSucceeded = NO;
-        }
-    }
-    BOOL globalRouteEvidenceReady = countWithinBound &&
-        targetMatchCount == 1 && (jumpContract || jumpV2Contract);
-    NSLog(@"[MeiFlow] platform-global-dock-diagnostic event=qq-service source=%@ wrapperContract=%d wrapperSessionPresent=%d wrapperSessionExact=%d recentServiceContract=%d recentServicePresent=%d recentServiceExact=%d listContract=%d listReturned=%d listCount=%lu countWithinBound=%d identityKnownCount=%lu targetProvided=%d targetMatchCount=%lu jumpContract=%d jumpV2Contract=%d jumpInvoked=0 listenerClassReady=%d addListenerContract=%d listenerRegistrationAttempted=%d listenerRegistered=%d listenerTokenPresent=%d globalRouteEvidenceReady=%d readOnly=1 navigationMutated=0 storeMutated=0 identityLogged=0 contentCaptured=0",
-          source ?: @"unknown",
-          wrapperContract,
-          wrapperSession != nil,
-          wrapperSessionExact,
-          recentServiceContract,
-          recentService != nil,
-          recentServiceExact,
-          listContract,
-          recentContacts != nil,
-          (unsigned long)recentContacts.count,
-          countWithinBound,
-          (unsigned long)identityKnownCount,
-          session != nil,
-          (unsigned long)targetMatchCount,
-          jumpContract,
-          jumpV2Contract,
-          listenerClassReady,
-          addListenerContract,
-          listenerRegistrationAttempted,
-          listenerRegistrationSucceeded,
-          self.qqDiagnosticRecentListenerToken != 0,
-          globalRouteEvidenceReady);
-    if (recentServiceExact) {
-        self.qqDiagnosticRecentService = recentService;
-    }
-    if (MFObservedQQUnreadDiagnosticEnabled) {
-        [self scheduleUnreadDiagnosticForSource:@"qq-service-read"];
-    }
-}
-
 - (void)noteQQRecentContactDiagnosticEvent:(NSString *)source
                             argumentPresent:(BOOL)argumentPresent {
-    BOOL callbackOnMain = NSThread.isMainThread;
-    NSLog(@"[MeiFlow] platform-unread-diagnostic event=qq-listener source=%@ callbackOnMain=%d argumentPresent=%d argumentRead=0 observerOnly=1 storeMutated=0 identityLogged=0 contentCaptured=0",
-          source ?: @"unknown", callbackOnMain, argumentPresent);
+    (void)argumentPresent;
     [self scheduleUnreadDiagnosticForSource:source ?: @"qq-listener"];
 }
 
@@ -2437,87 +2260,63 @@ static BOOL MFObservedControllerContainsDescendant(
     self.unreadDiagnosticLastSource = @"";
     self.unreadDiagnosticScheduled = NO;
 
+    NSMutableArray<NSDictionary<NSString *, id> *> *changes =
+        [NSMutableArray array];
+    NSMutableDictionary<NSString *, NSNumber *> *stateByIdentity =
+        [NSMutableDictionary dictionary];
     if ([self.platformIdentifier isEqualToString:@"qq"]) {
-        id service = self.qqDiagnosticRecentService;
-        Class serviceClass = NSClassFromString(
-            MFObservedQQRecentServiceClass);
-        IMP listGetter = NULL;
-        BOOL serviceExact = service != nil && serviceClass != Nil &&
-            object_getClass(service) == serviceClass;
-        BOOL listContract = serviceExact && MFObservedMethodContract(
-            serviceClass,
-            NSSelectorFromString(@"getRecentContactListSync"),
-            "@16@0:8", @"QQ", MFObservedQQRecentListSyncOffset,
-            &listGetter);
+        UIViewController *controller = self.latestQQRecentController;
+        id part = nil;
         NSArray *contacts = nil;
-        if (listContract) {
-            @try {
-                id value = ((id (*)(id, SEL))(void *)listGetter)(
-                    service,
-                    NSSelectorFromString(@"getRecentContactListSync"));
-                contacts = [value isKindOfClass:NSArray.class] ? value : nil;
-            } @catch (__unused NSException *exception) {
-                contacts = nil;
-            }
-        }
-        BOOL countWithinBound = contacts != nil &&
-            contacts.count <= MFObservedMaximumSessions;
+        NSDictionary *indexMap = nil;
+        UICollectionView *collection = nil;
+        BOOL listReady = [self qqListContextFromController:controller
+                                                      part:&part
+                                                  contacts:&contacts
+                                                  indexMap:&indexMap
+                                                collection:&collection];
         Class contactClass = NSClassFromString(
             MFObservedQQCurrentContactClass);
-        NSUInteger exactModelCount = 0;
         NSUInteger unreadKnownCount = 0;
         NSUInteger unreadPositiveCount = 0;
-        NSUInteger unreadChatKnownCount = 0;
-        NSUInteger unreadChatPositiveCount = 0;
-        NSUInteger unreadFlagKnownCount = 0;
-        NSUInteger unreadFlagPositiveCount = 0;
-        if (countWithinBound) {
+        if (listReady) {
             for (id contact in contacts) {
-                if (contactClass == Nil ||
-                    object_getClass(contact) != contactClass) {
+                NSString *identity =
+                    MFObservedQQIdentityFromCurrentContact(contact);
+                MFObservedPlatformSession *session =
+                    self.sessionsByIdentity[identity];
+                int64_t unread = 0;
+                BOOL known = identity.length > 0 && session != nil &&
+                    MFObservedInvokeSignedIntegerGetter(
+                        contact, contactClass, @"unreadCnt", "q16@0:8",
+                        @"QQ", MFObservedQQUnreadCountOffset, &unread);
+                if (!known) {
                     continue;
                 }
-                exactModelCount += 1;
-                int64_t unread = 0;
-                if (MFObservedInvokeSignedIntegerGetter(
-                        contact, contactClass, @"unreadCnt", "q16@0:8",
-                        @"QQ", MFObservedQQUnreadCountOffset, &unread)) {
-                    unreadKnownCount += 1;
-                    unreadPositiveCount += unread > 0;
-                }
-                int64_t unreadChat = 0;
-                if (MFObservedInvokeSignedIntegerGetter(
-                        contact, contactClass, @"unreadChatCnt", "i16@0:8",
-                        @"QQ", MFObservedQQUnreadChatCountOffset,
-                        &unreadChat)) {
-                    unreadChatKnownCount += 1;
-                    unreadChatPositiveCount += unreadChat > 0;
-                }
-                int64_t unreadFlag = 0;
-                if (MFObservedInvokeSignedIntegerGetter(
-                        contact, contactClass, @"unreadFlag", "q16@0:8",
-                        @"QQ", MFObservedQQUnreadFlagOffset,
-                        &unreadFlag)) {
-                    unreadFlagKnownCount += 1;
-                    unreadFlagPositiveCount += unreadFlag > 0;
+                BOOL hasUnread = unread > 0;
+                unreadKnownCount += 1;
+                unreadPositiveCount += hasUnread;
+                stateByIdentity[identity] = @(hasUnread);
+                if (session.opaqueHandle.length > 0 &&
+                    (!session.unreadStateKnown ||
+                     session.hasUnread != hasUnread)) {
+                    [changes addObject:@{
+                        @"opaqueHandle": session.opaqueHandle,
+                        @"hasUnread": @(hasUnread)
+                    }];
                 }
             }
         }
-        NSLog(@"[MeiFlow] platform-unread-diagnostic event=foreground-scan platform=qq source=%@ sourceEvents=%lu debounceMilliseconds=%ld serviceExact=%d listContract=%d listCount=%lu countWithinBound=%d exactModelCount=%lu unreadKnownCount=%lu unreadPositiveSessionCount=%lu unreadChatKnownCount=%lu unreadChatPositiveSessionCount=%lu unreadFlagKnownCount=%lu unreadFlagPositiveSessionCount=%lu unreadValuesLogged=0 readOnly=1 storeMutated=0 identityLogged=0 contentCaptured=0",
+        NSLog(@"[MeiFlow] platform-quick-reply-unread event=foreground-scan platform=qq source=%@ sourceEvents=%lu debounceMilliseconds=%ld listReady=%d listCount=%lu unreadKnownCount=%lu unreadPositiveSessionCount=%lu changedCount=%lu syncListInvoked=0 unreadValuesLogged=0 identityLogged=0 contentCaptured=0",
               source,
               (unsigned long)sourceEventCount,
               (long)llround(MFObservedUnreadDiagnosticDebounce * 1000.0),
-              serviceExact,
-              listContract,
+              listReady,
               (unsigned long)contacts.count,
-              countWithinBound,
-              (unsigned long)exactModelCount,
               (unsigned long)unreadKnownCount,
               (unsigned long)unreadPositiveCount,
-              (unsigned long)unreadChatKnownCount,
-              (unsigned long)unreadChatPositiveCount,
-              (unsigned long)unreadFlagKnownCount,
-              (unsigned long)unreadFlagPositiveCount);
+              (unsigned long)changes.count);
+        [self publishUnreadChanges:changes stateByIdentity:stateByIdentity];
         return;
     }
 
@@ -2532,16 +2331,14 @@ static BOOL MFObservedControllerContainsDescendant(
     BOOL countWithinBound = [models isKindOfClass:NSArray.class] &&
         models.count <= MFObservedMaximumSessions;
     Class modelClass = NSClassFromString(MFObservedDouyinChatModelClass);
-    NSUInteger exactModelCount = 0;
     NSUInteger eligibleModelCount = 0;
     NSUInteger unreadKnownCount = 0;
     NSUInteger unreadPositiveCount = 0;
     if (countWithinBound) {
         for (id model in models) {
-            if (modelClass == Nil || object_getClass(model) != modelClass) {
+            if (modelClass == Nil || ![model isKindOfClass:modelClass]) {
                 continue;
             }
-            exactModelCount += 1;
             BOOL fromIM = NO;
             BOOL fromIMKnown = MFObservedInvokeBoolGetter(
                 model, modelClass, @"isFromIMSDK", @"AwemeCore",
@@ -2550,27 +2347,98 @@ static BOOL MFObservedControllerContainsDescendant(
                 continue;
             }
             eligibleModelCount += 1;
+            NSDictionary *values = [self douyinIdentityValuesFromModel:model];
+            NSString *identity = values == nil ? nil :
+                [NSString stringWithFormat:@"douyin|%@|%@",
+                    values[@"conversationID"], values[@"shortID"]];
+            MFObservedPlatformSession *session =
+                self.sessionsByIdentity[identity];
             int64_t unread = 0;
-            if (MFObservedInvokeSignedIntegerGetter(
+            BOOL known = identity.length > 0 && session != nil &&
+                MFObservedInvokeSignedIntegerGetter(
                     model, modelClass, @"unreadCount", "q16@0:8",
                     @"AwemeCore", MFObservedDouyinUnreadCountOffset,
-                    &unread)) {
-                unreadKnownCount += 1;
-                unreadPositiveCount += unread > 0;
+                    &unread);
+            if (!known) {
+                continue;
+            }
+            BOOL hasUnread = unread > 0;
+            unreadKnownCount += 1;
+            unreadPositiveCount += hasUnread;
+            stateByIdentity[identity] = @(hasUnread);
+            if (session.opaqueHandle.length > 0 &&
+                (!session.unreadStateKnown || session.hasUnread != hasUnread)) {
+                [changes addObject:@{
+                    @"opaqueHandle": session.opaqueHandle,
+                    @"hasUnread": @(hasUnread)
+                }];
             }
         }
     }
-    NSLog(@"[MeiFlow] platform-unread-diagnostic event=foreground-scan platform=douyin source=%@ sourceEvents=%lu debounceMilliseconds=%ld baseControllerPresent=%d modelCount=%lu countWithinBound=%d exactModelCount=%lu eligibleModelCount=%lu unreadKnownCount=%lu unreadPositiveSessionCount=%lu unreadValuesLogged=0 readOnly=1 storeMutated=0 identityLogged=0 contentCaptured=0",
+    NSLog(@"[MeiFlow] platform-quick-reply-unread event=foreground-scan platform=douyin source=%@ sourceEvents=%lu debounceMilliseconds=%ld baseControllerPresent=%d modelCount=%lu countWithinBound=%d compatibleModel=1 eligibleModelCount=%lu unreadKnownCount=%lu unreadPositiveSessionCount=%lu changedCount=%lu unreadValuesLogged=0 identityLogged=0 contentCaptured=0",
           source,
           (unsigned long)sourceEventCount,
           (long)llround(MFObservedUnreadDiagnosticDebounce * 1000.0),
           baseController != nil,
           (unsigned long)models.count,
           countWithinBound,
-          (unsigned long)exactModelCount,
           (unsigned long)eligibleModelCount,
           (unsigned long)unreadKnownCount,
-          (unsigned long)unreadPositiveCount);
+          (unsigned long)unreadPositiveCount,
+          (unsigned long)changes.count);
+    [self publishUnreadChanges:changes stateByIdentity:stateByIdentity];
+}
+
+- (void)publishUnreadChanges:
+        (NSArray<NSDictionary<NSString *, id> *> *)changes
+                    stateByIdentity:
+        (NSDictionary<NSString *, NSNumber *> *)stateByIdentity {
+    if (changes.count == 0) {
+        for (NSString *identity in stateByIdentity) {
+            MFObservedPlatformSession *session =
+                self.sessionsByIdentity[identity];
+            session.unreadStateKnown = YES;
+            session.hasUnread = [stateByIdentity[identity] boolValue];
+        }
+        return;
+    }
+    if (self.unreadDeltaInFlight) {
+        self.unreadDeltaPending = YES;
+        return;
+    }
+    self.unreadDeltaInFlight = YES;
+    NSDictionary<NSString *, NSNumber *> *states = [stateByIdentity copy];
+    __weak typeof(self) weakSelf = self;
+    BOOL submitted = [MFPlatformQuickReplyTransport
+        publishClientUnreadStateChanges:changes
+        completion:^(BOOL accepted) {
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil) {
+            return;
+        }
+        strongSelf.unreadDeltaInFlight = NO;
+        if (accepted) {
+            for (NSString *identity in states) {
+                MFObservedPlatformSession *session =
+                    strongSelf.sessionsByIdentity[identity];
+                session.unreadStateKnown = YES;
+                session.hasUnread = [states[identity] boolValue];
+            }
+        }
+        NSLog(@"[MeiFlow] platform-quick-reply-unread event=client-completed platform=%@ requested=%lu accepted=%d pending=%d identityLogged=0 contentCaptured=0",
+              strongSelf.platformIdentifier,
+              (unsigned long)changes.count,
+              accepted,
+              strongSelf.unreadDeltaPending);
+        if (strongSelf.unreadDeltaPending) {
+            strongSelf.unreadDeltaPending = NO;
+            [strongSelf scheduleUnreadDiagnosticForSource:@"pending-event"];
+        }
+    }];
+    if (!submitted) {
+        self.unreadDeltaInFlight = NO;
+        self.unreadDeltaPending = YES;
+    }
 }
 
 - (BOOL)qqListContextFromController:(UIViewController *)controller
@@ -2800,6 +2668,10 @@ static BOOL MFObservedControllerContainsDescendant(
         }
         NSString *avatarURL =
             MFObservedQQAvatarURLFromCurrentContact(contact);
+        int64_t unreadCount = 0;
+        BOOL unreadKnown = MFObservedInvokeSignedIntegerGetter(
+            contact, contactClass, @"unreadCnt", "q16@0:8", @"QQ",
+            MFObservedQQUnreadCountOffset, &unreadCount);
         remoteAvatarCandidateCount += avatarURL.length > 0;
         [candidates addObject:@{
             @"identity": identity,
@@ -2809,7 +2681,9 @@ static BOOL MFObservedControllerContainsDescendant(
             @"avatarURLs": avatarURL.length > 0 ?
                 @[avatarURL] : NSNull.null,
             @"contact": contact,
-            @"indexPath": indexPath
+            @"indexPath": indexPath,
+            @"unreadKnown": @(unreadKnown),
+            @"hasUnread": @(unreadKnown && unreadCount > 0)
         }];
     }
     BOOL complete = !invalid && candidates.count > 0 &&
@@ -2840,6 +2714,12 @@ static BOOL MFObservedControllerContainsDescendant(
             session.listIndexPath = candidate[@"indexPath"];
             session.nativeOrder = nativeOrder++;
             session.nativeOrderKnown = YES;
+            if ([candidate[@"unreadKnown"] boolValue] &&
+                (!session.unreadStateKnown ||
+                 session.opaqueHandle.length == 0)) {
+                session.unreadStateKnown = YES;
+                session.hasUnread = [candidate[@"hasUnread"] boolValue];
+            }
             NSString *peerUIN = nil;
             int chatType = -1;
             session.qqAvatarBindingKnown =
@@ -3924,11 +3804,9 @@ static BOOL MFObservedControllerContainsDescendant(
         [self scheduleDouyinGlobalBootstrapAttempt:0];
     }
     NSString *className = NSStringFromClass(controller.class);
-    if (MFObservedQQUnreadDiagnosticEnabled &&
-        [self.platformIdentifier isEqualToString:@"qq"] &&
+    if ([self.platformIdentifier isEqualToString:@"qq"] &&
         !self.qqDiagnosticRecentListenerRegistered) {
-        [self emitQQGlobalTopologyAndServiceForSession:nil
-                                               source:@"view-appeared"];
+        [self registerQQUnreadListenerIfPossible];
     }
     if ([self.platformIdentifier isEqualToString:@"douyin"]) {
         [self scheduleDouyinVisibleSelectionReconcile];
@@ -4044,6 +3922,12 @@ static BOOL MFObservedControllerContainsDescendant(
         return;
     }
     if (identity.length > 0) {
+        MFObservedPlatformSession *observedSession =
+            self.sessionsByIdentity[identity];
+        if (observedSession != nil) {
+            observedSession.unreadStateKnown = YES;
+            observedSession.hasUnread = NO;
+        }
         if ([self.platformIdentifier isEqualToString:@"douyin"]) {
             [self completePendingActivationWithIdentity:identity];
             if (![self.selectedIdentity isEqualToString:identity]) {
@@ -4290,6 +4174,17 @@ static BOOL MFObservedControllerContainsDescendant(
             session.nativeListIdentity;
         session.nativeOrder = (NSUInteger)indexPath.row;
         session.nativeOrderKnown = YES;
+        int64_t unreadCount = 0;
+        BOOL unreadKnown = MFObservedInvokeSignedIntegerGetter(
+            candidate[@"model"],
+            NSClassFromString(MFObservedDouyinChatModelClass),
+            @"unreadCount", "q16@0:8", @"AwemeCore",
+            MFObservedDouyinUnreadCountOffset, &unreadCount);
+        if (unreadKnown && (!session.unreadStateKnown ||
+                            session.opaqueHandle.length == 0)) {
+            session.unreadStateKnown = YES;
+            session.hasUnread = unreadCount > 0;
+        }
         NSArray<NSString *> *sessionAvatarURLs =
             [candidate[@"avatarURLs"] isKindOfClass:NSArray.class] ?
                 candidate[@"avatarURLs"] : @[];
@@ -4705,6 +4600,17 @@ static BOOL MFObservedControllerContainsDescendant(
             longLongValue];
         session.douyinServiceType = [candidate[@"serviceType"]
             longLongValue];
+        int64_t unreadCount = 0;
+        BOOL unreadKnown = MFObservedInvokeSignedIntegerGetter(
+            candidate[@"model"],
+            NSClassFromString(MFObservedDouyinChatModelClass),
+            @"unreadCount", "q16@0:8", @"AwemeCore",
+            MFObservedDouyinUnreadCountOffset, &unreadCount);
+        if (unreadKnown && (!session.unreadStateKnown ||
+                            session.opaqueHandle.length == 0)) {
+            session.unreadStateKnown = YES;
+            session.hasUnread = unreadCount > 0;
+        }
         NSArray<NSString *> *avatarURLs =
             [candidate[@"avatarURLs"] isKindOfClass:NSArray.class] ?
                 candidate[@"avatarURLs"] : @[];
@@ -5534,7 +5440,8 @@ static BOOL MFObservedControllerContainsDescendant(
             @"activationCount": @(session.activationCount),
             @"selected": @([session.identity
                 isEqualToString:self.selectedIdentity]),
-            @"hasUnread": @NO,
+            @"hasUnread": @(session.unreadStateKnown &&
+                session.hasUnread),
             @"avatarIsPlaceholder": @(session.avatarIsPlaceholder)
         }];
     }
@@ -5747,9 +5654,16 @@ static BOOL MFObservedControllerContainsDescendant(
         MFObservedPlatformSession *session =
             self.sessionsByIdentity[identity];
         session.activationCount += 1;
+        session.unreadStateKnown = YES;
+        session.hasUnread = NO;
         self.selectedIdentity = identity;
         [self publishSessions];
-        [self scheduleUnreadDiagnosticForSource:@"activation-settled"];
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+            (int64_t)(0.80 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [weakSelf scheduleUnreadDiagnosticForSource:
+                @"activation-settled"];
+        });
     }
     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-settled platform=%@ targetPresent=1 settledIdentityPresent=%d matched=%d identityLogged=0 reason=%@",
           self.platformIdentifier, success, success, reason);
@@ -5831,99 +5745,6 @@ static BOOL MFObservedControllerContainsDescendant(
     return YES;
 }
 
-- (void)observeNativeGlobalTransferRouteKind:(NSString *)routeKind
-                               identityValue:(id)identityValue
-                                  originType:(uint64_t)originType {
-    NSString *identityComponent = MFObservedStringFromValue(identityValue);
-    NSString *route = [routeKind copy] ?: @"unknown";
-    NSString *argumentClass = identityValue == nil ? @"" :
-        NSStringFromClass([identityValue class]);
-    if (!NSThread.isMainThread) {
-        __weak typeof(self) weakSelf = self;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [weakSelf observeNativeGlobalTransferRouteKind:route
-                                              identityValue:identityComponent
-                                                 originType:originType];
-        });
-        return;
-    }
-    if (![self.platformIdentifier isEqualToString:@"qq"]) {
-        return;
-    }
-    NSMutableArray<MFObservedPlatformSession *> *matches =
-        [NSMutableArray array];
-    if (identityComponent.length > 0) {
-        for (MFObservedPlatformSession *session in
-                self.sessionsByIdentity.allValues) {
-            BOOL peerMatches = session.qqAvatarPeerUIN.length > 0 &&
-                [session.qqAvatarPeerUIN isEqualToString:identityComponent];
-            BOOL componentMatches = NO;
-            if (!peerMatches) {
-                for (NSString *component in
-                        [session.identity componentsSeparatedByString:@"|"]) {
-                    if ([component isEqualToString:identityComponent]) {
-                        componentMatches = YES;
-                        break;
-                    }
-                }
-            }
-            if (peerMatches || componentMatches) {
-                [matches addObject:session];
-            }
-        }
-    }
-    NSString *targetIdentity = matches.count == 1 ?
-        [matches.firstObject.identity copy] : nil;
-    UIViewController *visibleBefore = MFObservedCurrentVisibleController();
-    NSLog(@"[MeiFlow] native-global-transfer-observer event=qq-route-observed route=%@ originType=%llu argumentPresent=%d argumentClass=%@ argumentNormalized=%d targetMatchCount=%lu targetResolved=%d visibleBeforeClass=%@ nativeBehaviorMutated=0 dockBehaviorMutated=0 identityLogged=0 contentCaptured=0",
-          route,
-          (unsigned long long)originType,
-          identityValue != nil,
-          argumentClass,
-          identityComponent.length > 0,
-          (unsigned long)matches.count,
-          targetIdentity.length > 0,
-          visibleBefore == nil ? @"" :
-              NSStringFromClass(visibleBefore.class));
-    __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-        (int64_t)(0.80 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        typeof(self) strongSelf = weakSelf;
-        if (strongSelf == nil ||
-            ![strongSelf.platformIdentifier isEqualToString:@"qq"]) {
-            return;
-        }
-        NSString *settledIdentity = nil;
-        NSUInteger settledIdentityCount = 0;
-        for (UIViewController *controller in MFObservedContainedControllers()) {
-            NSString *candidate = MFObservedQQIdentityFromController(
-                controller);
-            if (candidate.length == 0) {
-                continue;
-            }
-            settledIdentityCount += 1;
-            if (settledIdentity == nil) {
-                settledIdentity = candidate;
-            } else if (![settledIdentity isEqualToString:candidate]) {
-                settledIdentity = nil;
-            }
-        }
-        UIViewController *visibleAfter = MFObservedCurrentVisibleController();
-        BOOL matched = targetIdentity.length > 0 &&
-            settledIdentityCount == 1 &&
-            [targetIdentity isEqualToString:settledIdentity];
-        NSLog(@"[MeiFlow] native-global-transfer-observer event=qq-route-settled route=%@ originType=%llu targetResolved=%d settledIdentityCount=%lu settledIdentityPresent=%d matched=%d visibleAfterClass=%@ observerDelayMilliseconds=800 nativeBehaviorMutated=0 dockBehaviorMutated=0 identityLogged=0 contentCaptured=0",
-              route,
-              (unsigned long long)originType,
-              targetIdentity.length > 0,
-              (unsigned long)settledIdentityCount,
-              settledIdentity.length > 0,
-              matched,
-              visibleAfter == nil ? @"" :
-                  NSStringFromClass(visibleAfter.class));
-    });
-}
-
 - (void)activateOpaqueHandle:(NSString *)opaqueHandle
                   completion:(MFPlatformQuickReplyClientAcknowledgement)ack {
     MFObservedPlatformSession *session =
@@ -5935,12 +5756,28 @@ static BOOL MFObservedControllerContainsDescendant(
         return;
     }
     if ([self.platformIdentifier isEqualToString:@"qq"]) {
-        [self emitQQGlobalTopologyAndServiceForSession:session
-                                               source:@"dock-activation"];
         UIViewController *listController =
             self.latestQQRecentController ?: session.listController;
         UINavigationController *navigation =
             listController.navigationController;
+        MFGlobalDockActivationCoordinator *globalCoordinator =
+            [MFGlobalDockActivationCoordinator sharedCoordinator];
+        if (![globalCoordinator isNavigationSurfaceReady:navigation]) {
+            NSString *handleCopy = [opaqueHandle copy];
+            MFPlatformQuickReplyClientAcknowledgement ackCopy = [ack copy];
+            __weak typeof(self) weakSelf = self;
+            [globalCoordinator prepareNavigationSurface:navigation
+                completion:^(BOOL ready, NSString *reasonCode) {
+                typeof(self) strongSelf = weakSelf;
+                if (strongSelf == nil || !ready) {
+                    ackCopy(NO, ready ? @"adapter-deallocated" : reasonCode);
+                    return;
+                }
+                [strongSelf activateOpaqueHandle:handleCopy
+                                      completion:ackCopy];
+            }];
+            return;
+        }
         NSArray<UIViewController *> *stack = navigation.viewControllers;
         UIViewController *root = stack.firstObject;
         Class listClass = NSClassFromString(

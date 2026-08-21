@@ -4,7 +4,6 @@
 #import "MFWeChatQuickReplyPassiveNavigationProbe.h"
 #import "MFWeChatSessionInventoryProbe.h"
 #import "MFWeChatUnreadEventProbe.h"
-#import "MFNativeGlobalTransferObserver.h"
 
 #import <dlfcn.h>
 #import <objc/runtime.h>
@@ -259,7 +258,6 @@ MFWeChatProbeCandidateContracts(void) {
         }
         self.started = YES;
     }
-    [[MFNativeGlobalTransferObserver sharedObserver] start];
     NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
     NSLog(@"[MeiFlow] quick-reply-probe event=started bundle=%@ version=%@ build=%@ stage=capability-only observerOnly=1 privateInvocation=0 contentCaptured=0",
           NSBundle.mainBundle.bundleIdentifier ?: @"",

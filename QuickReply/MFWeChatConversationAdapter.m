@@ -4,6 +4,7 @@
 #import "MFWeChatConversationKindProbe.h"
 #import "MFWeChatDockEligibilityProbe.h"
 #import "MFWeChatExistingSurfaceConnector.h"
+#import "MFGlobalDockActivationCoordinator.h"
 #import "MFWeChatNicknameProvider.h"
 #import "MFWeChatStableIdentityProbe.h"
 #import "MFQuickReplyTransport.h"
@@ -2011,6 +2012,27 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
               targetResolutionApplied || currentResolutionApplied,
               targetResolutionApplied,
               currentResolutionApplied);
+    }
+    MFGlobalDockActivationCoordinator *globalCoordinator =
+        [MFGlobalDockActivationCoordinator sharedCoordinator];
+    if (![globalCoordinator isNavigationSurfaceReady:navigationController]) {
+        NSString *handleCopy = [opaqueSessionHandle copy];
+        void (^completionCopy)(BOOL, NSString *) = [completion copy];
+        __weak typeof(self) weakSelf = self;
+        [globalCoordinator prepareNavigationSurface:navigationController
+            completion:^(BOOL ready, NSString *reasonCode) {
+            typeof(self) strongSelf = weakSelf;
+            if (strongSelf == nil || !ready) {
+                if (completionCopy != nil) {
+                    completionCopy(NO, ready ? @"adapter-deallocated" :
+                        reasonCode);
+                }
+                return;
+            }
+            [strongSelf activateOpaqueSessionHandle:handleCopy
+                                         completion:completionCopy];
+        }];
+        return;
     }
     BOOL targetAnchorsMatch = targetRecordEligible &&
         opaqueSessionHandle.length > 0 &&

@@ -138,13 +138,16 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
         NSString *handle = [diagnostic[@"matchedOpaqueHandle"]
             isKindOfClass:NSString.class] ?
                 diagnostic[@"matchedOpaqueHandle"] : nil;
-        NSLog(@"[MeiFlow] platform-unread-diagnostic event=background-bulletin platform=qq storeRecords=%lu visitedNodes=%@ stringCandidates=%@ uniqueMatches=%@ uniqueHandle=%d wouldMarkUnread=%d unreadStateWritten=0 systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 nicknameLogged=0 bodyLogged=0",
+        BOOL markedUnread = handle.length > 0 &&
+            [MFPlatformQuickReplyTransport setSpringBoardUnreadState:YES
+                forOpaqueHandle:handle bundleIdentifier:sectionIdentifier];
+        NSLog(@"[MeiFlow] platform-quick-reply-unread event=background-bulletin platform=qq storeRecords=%lu visitedNodes=%@ stringCandidates=%@ uniqueMatches=%@ uniqueHandle=%d markedUnread=%d systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 nicknameLogged=0 bodyLogged=0",
               (unsigned long)store.records.count,
               diagnostic[@"visitedNodeCount"],
               diagnostic[@"stringCandidateCount"],
               diagnostic[@"uniqueMatchCount"],
               handle.length > 0,
-              handle.length > 0);
+              markedUnread);
         return;
     }
     if ([sectionIdentifier isEqualToString:
@@ -155,10 +158,27 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
             [MFPlatformQuickReplyTransport
                 opaqueHandleForNotificationThreadIdentifier:threadIdentifier
                 bundleIdentifier:sectionIdentifier] : nil;
-        NSLog(@"[MeiFlow] platform-unread-diagnostic event=background-bulletin platform=douyin threadPresent=%d uniqueHandle=%d wouldMarkUnread=%d unreadStateWritten=0 systemActionExecuted=0 identityLogged=0 nicknameLogged=0 bodyLogged=0",
+        NSDictionary<NSString *, id> *diagnostic = handle.length > 0 ? @{} :
+            MFWeChatNotificationIdentityDiagnostic(
+                bulletin,
+                ^NSString *(NSString *candidate) {
+                    return [MFPlatformQuickReplyTransport
+                        opaqueHandleForNotificationIdentityCandidate:candidate
+                        bundleIdentifier:sectionIdentifier];
+                });
+        if (handle.length == 0 &&
+            [diagnostic[@"matchedOpaqueHandle"] isKindOfClass:NSString.class]) {
+            handle = diagnostic[@"matchedOpaqueHandle"];
+        }
+        BOOL markedUnread = handle.length > 0 &&
+            [MFPlatformQuickReplyTransport setSpringBoardUnreadState:YES
+                forOpaqueHandle:handle bundleIdentifier:sectionIdentifier];
+        NSLog(@"[MeiFlow] platform-quick-reply-unread event=background-bulletin platform=douyin threadPresent=%d fallbackVisitedNodes=%@ fallbackUniqueMatches=%@ uniqueHandle=%d markedUnread=%d systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 nicknameLogged=0 bodyLogged=0",
               threadIdentifier.length > 0,
+              diagnostic[@"visitedNodeCount"] ?: @0,
+              diagnostic[@"uniqueMatchCount"] ?: @0,
               handle.length > 0,
-              handle.length > 0);
+              markedUnread);
         return;
     }
     if (![sectionIdentifier isEqualToString:

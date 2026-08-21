@@ -32,6 +32,7 @@ typedef void (^MFPlatformQuickReplyClientCommandHandler)(
 typedef void (^MFPlatformQuickReplyPublishCompletion)(
     NSArray<NSDictionary<NSString *, id> *> *mappings
 );
+typedef void (^MFPlatformQuickReplyUnreadCompletion)(BOOL accepted);
 typedef void (^MFPlatformQuickReplyActivationCompletion)(
     NSString *requestIdentifier,
     BOOL acknowledged,
@@ -63,6 +64,14 @@ typedef void (^MFPlatformQuickReplyActivationCompletion)(
                     completion:
     (MFPlatformQuickReplyPublishCompletion)completion;
 
+// Current-generation QQ/Douyin client. Every entry contains exactly a stable
+// opaqueHandle UUID and hasUnread CFBoolean. SpringBoard validates the whole
+// nonempty batch before one Store write and one snapshot publication.
++ (BOOL)publishClientUnreadStateChanges:
+    (NSArray<NSDictionary<NSString *, id> *> *)changes
+                              completion:
+    (MFPlatformQuickReplyUnreadCompletion)completion;
+
 + (nullable NSDictionary<NSString *, id> *)
     latestSpringBoardSnapshotForBundleIdentifier:
         (NSString *)bundleIdentifier;
@@ -93,6 +102,12 @@ typedef void (^MFPlatformQuickReplyActivationCompletion)(
 
 + (BOOL)recordExistsForOpaqueHandle:(NSString *)opaqueHandle
                    bundleIdentifier:(NSString *)bundleIdentifier;
+
+// SpringBoard notification producer. The opaque handle must already belong to
+// the exact platform Store; no notification identity or payload is retained.
++ (BOOL)setSpringBoardUnreadState:(BOOL)hasUnread
+                  forOpaqueHandle:(NSString *)opaqueHandle
+                 bundleIdentifier:(NSString *)bundleIdentifier;
 
 @end
 

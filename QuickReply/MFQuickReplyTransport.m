@@ -1121,7 +1121,7 @@ static CFDataRef MFQuickReplyServerCallback(
     CFDataRef data,
     __unused void *info
 ) {
-    if (messageID >= 100 && messageID <= 103) {
+    if (messageID >= 100 && messageID <= 104) {
         return [MFPlatformQuickReplyTransport
             handleSpringBoardMessageID:messageID
                                  data:data];
