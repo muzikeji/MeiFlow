@@ -495,10 +495,24 @@ require "$MF_ADAPTER" '@"loadRemainingChatListWithCompletion:"' \
     'Douyin diagnostic does not call the App list data-controller once'
 require "$MF_ADAPTER" 'event=douyin-data-controller-diagnostic' \
     'Douyin shared list data-controller diagnostic is not observable'
+for shape_contract in \
+    'candidatePresent=%d candidateClass=%@' \
+    'isDirectRefactor=%d isArray=%d isDictionary=%d isSet=%d' \
+    'containerCount=%lu uniqueCandidateCount=%lu refactorCount=%lu' \
+    '[(NSDictionary *)candidateControllers allValues]' \
+    '[(NSSet *)candidateControllers allObjects]' \
+    'hashTableWithOptions:NSHashTableObjectPointerPersonality'; do
+    require "$MF_ADAPTER" "$shape_contract" \
+        "Douyin data-controller return-shape diagnostic is missing: $shape_contract"
+done
 require "$MF_ADAPTER" 'loadInvoked=%d pageLoop=0 storePublished=0 navigationInvoked=0' \
     'Douyin data-controller diagnostic can loop, publish, or navigate'
 require "$MF_ADAPTER" 'douyinDataControllerDiagnosticStarted' \
     'Douyin data-controller diagnostic is not process one-shot'
+if grep -Fq 'valueForKey:' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: Douyin diagnostic may traverse an unknown wrapper with KVC' >&2
+    exit 1
+fi
 require "$MF_ADAPTER" 'navigationMutationInvoked=0 viewPresentationInvoked=0 periodicTimer=0' \
     'Douyin full inventory load does not state its no-UI and no-polling contract'
 require "$MF_ADAPTER" 'MFObservedDouyinConversationUtilClass =' \
@@ -511,10 +525,11 @@ require "$MF_ADAPTER" 'douyinRouteModelForSession:' \
     'Douyin high-level activation does not validate a converted route model'
 require "$MF_ADAPTER" 'event=douyin-route-model-converted' \
     'Douyin route-model conversion is not value-free auditable'
-require "$MF_ADAPTER" 'event=douyin-route-model-diagnostic' \
-    'Douyin one-conversation conversion diagnostic is missing'
-require "$MF_ADAPTER" 'storePublished=0 navigationInvoked=0 transferInvoked=0' \
-    'Douyin route-model diagnostic can publish or navigate'
+if grep -Fq 'event=douyin-route-model-diagnostic' "$MF_ADAPTER" ||
+   grep -Fq 'runDouyinRouteModelDiagnosticIfPossible' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: completed Douyin route-model diagnostic is still active' >&2
+    exit 1
+fi
 require "$MF_ADAPTER" 'event=douyin-high-level-fallback' \
     'Douyin loaded-page misses cannot fall back to the global route'
 if grep -Fq 'if (!routed && authoritativeListAvailable)' "$MF_ADAPTER"; then

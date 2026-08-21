@@ -418,7 +418,6 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) uint64_t douyinDataControllerDiagnosticSequence;
 @property (nonatomic, strong, nullable) id
     douyinDataControllerDiagnosticReceiver;
-@property (nonatomic, assign) BOOL douyinRouteModelDiagnosticEmitted;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *>
     *lastDouyinInventoryStructure;
 @property (nonatomic, copy, nullable) NSString *pendingActivationIdentity;
@@ -451,7 +450,6 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
                                    initialCount:(NSUInteger)initialCount;
 - (BOOL)startDouyinDataControllerDiagnosticIfPossible:(id)manager
                                           initialCount:(NSUInteger)initialCount;
-- (void)runDouyinRouteModelDiagnosticIfPossible;
 - (nullable id)douyinRouteModelForSession:
             (MFObservedPlatformSession *)session
                                       converted:(BOOL *)convertedOut;
@@ -3878,46 +3876,6 @@ static BOOL MFObservedControllerContainsDescendant(
     return routeModel;
 }
 
-- (void)runDouyinRouteModelDiagnosticIfPossible {
-    if (self.douyinRouteModelDiagnosticEmitted ||
-        ![self.platformIdentifier isEqualToString:@"douyin"] ||
-        !NSThread.isMainThread) {
-        return;
-    }
-    Class conversationClass = NSClassFromString(
-        MFObservedDouyinConversationClass);
-    NSArray<MFObservedPlatformSession *> *sessions =
-        [self.sessionsByIdentity.allValues
-            sortedArrayUsingComparator:^NSComparisonResult(
-                MFObservedPlatformSession *left,
-                MFObservedPlatformSession *right) {
-            if (left.nativeOrder < right.nativeOrder) {
-                return NSOrderedAscending;
-            }
-            if (left.nativeOrder > right.nativeOrder) {
-                return NSOrderedDescending;
-            }
-            return [left.clientRecordID compare:right.clientRecordID];
-        }];
-    MFObservedPlatformSession *candidate = nil;
-    for (MFObservedPlatformSession *session in sessions) {
-        if (MFObservedClassMatchesExpectedBase(
-                session.nativeAnchor, conversationClass, 3, NULL)) {
-            candidate = session;
-            break;
-        }
-    }
-    if (candidate == nil) {
-        return;
-    }
-    self.douyinRouteModelDiagnosticEmitted = YES;
-    BOOL converted = NO;
-    id routeModel = [self douyinRouteModelForSession:candidate
-                                           converted:&converted];
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-route-model-diagnostic ready=%d candidatePresent=1 conversionInvoked=%d modelReturned=%d storePublished=0 navigationInvoked=0 transferInvoked=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
-          routeModel != nil, converted, routeModel != nil);
-}
-
 - (void)observeDouyinListDidUpdate:(id)controller {
     if (!NSThread.isMainThread) {
         __weak typeof(self) weakSelf = self;
@@ -4108,12 +4066,42 @@ static BOOL MFObservedControllerContainsDescendant(
     id candidateControllers = MFObservedInvokeObjectGetter(
         controllerManager, managerClass, @"createBaseChildDataControllers",
         @"AwemeCore", MFObservedDouyinCreateBaseControllersOffset);
-    NSArray *controllers = [candidateControllers isKindOfClass:NSArray.class] &&
-        [(NSArray *)candidateControllers count] <= 32 ?
-            candidateControllers : nil;
+    BOOL candidatePresent = candidateControllers != nil;
+    NSString *candidateClass = candidatePresent ?
+        NSStringFromClass(object_getClass(candidateControllers)) : @"nil";
+    BOOL isDirectRefactor = candidatePresent && refactorClass != Nil &&
+        object_getClass(candidateControllers) == refactorClass;
+    BOOL isArray = [candidateControllers isKindOfClass:NSArray.class];
+    BOOL isDictionary =
+        [candidateControllers isKindOfClass:NSDictionary.class];
+    BOOL isSet = [candidateControllers isKindOfClass:NSSet.class];
+    NSUInteger containerCount = isDirectRefactor ? 1 :
+        ((isArray || isDictionary || isSet) ?
+            [(id)candidateControllers count] : 0);
+    NSArray *controllers = nil;
+    if (isDirectRefactor) {
+        controllers = @[candidateControllers];
+    } else if (containerCount <= 32) {
+        if (isArray) {
+            controllers = candidateControllers;
+        } else if (isDictionary) {
+            controllers = [(NSDictionary *)candidateControllers allValues];
+        } else if (isSet) {
+            controllers = [(NSSet *)candidateControllers allObjects];
+        }
+    }
+    NSHashTable *visitedControllers = [NSHashTable
+        hashTableWithOptions:NSHashTableObjectPointerPersonality];
     id refactorController = nil;
     NSUInteger refactorCount = 0;
+    NSUInteger uniqueCandidateCount = 0;
     for (id controller in controllers) {
+        if (controller == nil ||
+            [visitedControllers containsObject:controller]) {
+            continue;
+        }
+        [visitedControllers addObject:controller];
+        uniqueCandidateCount += 1;
         if (object_getClass(controller) == refactorClass) {
             refactorCount += 1;
             refactorController = refactorCount == 1 ? controller : nil;
@@ -4142,9 +4130,12 @@ static BOOL MFObservedControllerContainsDescendant(
     BOOL ready = controllerManager != nil && controllers != nil &&
         refactorCount == 1 && chatCountKnown && hasMoreKnown &&
         hasMoreRemoteKnown && loadContract;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-data-controller-diagnostic stage=preflight ready=%d managerPresent=%d controllersArray=%d controllerCount=%lu refactorCount=%lu chatCountKnown=%d chatCount=%lld hasMoreKnown=%d hasMore=%d hasMoreRemoteKnown=%d hasMoreRemote=%d managerChatCount=%lu loadContract=%d loadInvoked=0 pageLoop=0 storePublished=0 navigationInvoked=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
-          ready, controllerManager != nil, controllers != nil,
-          (unsigned long)controllers.count, (unsigned long)refactorCount,
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-data-controller-diagnostic stage=preflight ready=%d managerPresent=%d candidatePresent=%d candidateClass=%@ isDirectRefactor=%d isArray=%d isDictionary=%d isSet=%d shapeSupported=%d containerCount=%lu uniqueCandidateCount=%lu refactorCount=%lu chatCountKnown=%d chatCount=%lld hasMoreKnown=%d hasMore=%d hasMoreRemoteKnown=%d hasMoreRemote=%d managerChatCount=%lu loadContract=%d loadInvoked=0 pageLoop=0 storePublished=0 navigationInvoked=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+          ready, controllerManager != nil, candidatePresent,
+          candidateClass, isDirectRefactor, isArray, isDictionary, isSet,
+          controllers != nil, (unsigned long)containerCount,
+          (unsigned long)uniqueCandidateCount,
+          (unsigned long)refactorCount,
           chatCountKnown, (long long)chatCount, hasMoreKnown, hasMore,
           hasMoreRemoteKnown, hasMoreRemote, (unsigned long)initialCount,
           loadContract);
@@ -4438,7 +4429,6 @@ static BOOL MFObservedControllerContainsDescendant(
                                          initialCount:chatDictionary.count];
     BOOL dataControllerDiagnosticStartedNow = NO;
     if (complete && self.douyinRemainingSessionsFinished) {
-        [self runDouyinRouteModelDiagnosticIfPossible];
         dataControllerDiagnosticStartedNow =
             [self startDouyinDataControllerDiagnosticIfPossible:manager
                 initialCount:chatDictionary.count];
