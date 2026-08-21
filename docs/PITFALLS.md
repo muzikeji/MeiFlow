@@ -623,8 +623,15 @@
 
 - **直接证据**：100首页事件中Base exact singleton返回，`chatArray/chatDict=20/20`，其`chatDataController`却是exact Refactor且`chatCount=67`；Base `hasMoreChat=1/firstPageFinished=1`，Refactor `hasMore=1/hasMoreRemote=1/manager=1/config=1`。静态反汇编进一步证明Base `hasMoreChat`询问`mainChatDatasource`，Base load调用`mainChatDatasource acquireChatsWithReason:2 callback:`并向外回传BOOL hasMore。
 - **坑**：只看Base 20就认为receiver没同步；只看Refactor 67就绕过Base直接调用Refactor load；或把同名`loadRemaining...`当作同一语义。Base是高层协调器，Refactor是主数据层，数量面不同不等于对象错误。
-- **规则**：首次行为验证必须调用Base高层方法一次，完整前置同时验证Base首屏/hasMore、Refactor exact/依赖/hasMoreRemote及两层load合同。completion按BOOL接收；前后同时测Base array/dict、global manager和Refactor count。禁止page loop、Store、Dock和navigation。
-- **状态**：101源码commit=`26a3fa8`、tag=`meiflow-0.8.8-101-code`实现一次Base load与15秒terminal，待目标设备首页验证，不是正式全量发布。
+- **规则**：首次行为验证必须调用Base高层方法一次，完整前置同时验证Base首屏/hasMore、Refactor exact/依赖/hasMoreRemote及两层load合同。completion按BOOL接收；前后同时测Base array/dict、global manager和Refactor count。首次单页结论闭合前禁止page loop、Store、Dock和navigation。
+- **状态**：101源码commit=`26a3fa8`、tag=`meiflow-0.8.8-101-code`及有效真机日志已完成单页验证：Base 20→40，Refactor/global保持67，completion hasMore=1。该方法和BOOL ABI闭合，但全量分页尚未闭合。
+
+### 5.52 completion hasMore不等于所有状态面已经增长，分页必须逐页以真实进度为门
+
+- **直接证据**：101有效重采中Base高层调用约`18.18ms`完成并返回`hasMore=1`；Base array/dict从`20/20`增长到`40/40`，而global dictionary和Refactor count都保持`67/67`，Base/Refactor/remote三层hasMore仍为1。一次completion只证明本页App协调调用结束，不能证明全局库存同步或会话全集已加载。
+- **坑**：看到`hasMore=1`就无界递归；只监控Refactor 67而把Base 20→40误判为零进度；以固定sleep或目标161驱动下一页；并行发多个load；在诊断同时发布partial Dock。这些都会引入请求风暴、发热、乱序或把用户观察数量写成协议常量。
+- **规则**：分页只能走同一Base公开协调层，严格单飞；App completion后同时比较Base array/dict、global和Refactor四个计数，任一增长才允许下一页。零增长、明确hasMore false、页超时、总超时或安全页数上限任一满足即停止。只用有界`dispatch_after`做超时，不设周期timer，不创建/初始化controller，不读identity、不发布Store/Dock、不导航。
+- **状态**：102源码commit=`72fb58f`、tag=`meiflow-0.8.8-102-code`编码最多16页、单页8秒、总60秒和`no-progress`终止；离线测试与验包通过，待目标设备首页单变量验证。它是诊断候选，不是“首页已能加载所有会话”的正式修复。
 
 ## 6. 构建与发布
 
