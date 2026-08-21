@@ -354,6 +354,11 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) int64_t qqAvatarProviderShape;
 @property (nonatomic, assign) BOOL qqAvatarProviderKnown;
 @property (nonatomic, assign) BOOL douyinExactCellAvatarRequired;
+@property (nonatomic, assign) BOOL douyinRouteEligibilityVerified;
+@property (nonatomic, assign) BOOL douyinTransferTypeKnown;
+@property (nonatomic, assign) uint64_t douyinTransferType;
+@property (nonatomic, assign) int64_t douyinModelType;
+@property (nonatomic, assign) int64_t douyinServiceType;
 @end
 @implementation MFObservedPlatformSession
 @end
@@ -419,6 +424,8 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) BOOL douyinFullInventoryLoadFinished;
 @property (nonatomic, assign) BOOL douyinFullInventoryLoadSucceeded;
 @property (nonatomic, assign) uint64_t douyinFullInventoryLoadSequence;
+@property (nonatomic, assign) uint64_t douyinVisibleSelectionSequence;
+@property (nonatomic, assign) BOOL douyinDockSelectionInFlight;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *>
     *lastDouyinInventoryStructure;
 @property (nonatomic, copy, nullable) NSString *pendingActivationIdentity;
@@ -456,6 +463,7 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
                                       converted:(BOOL *)convertedOut;
 - (void)observeDouyinListDidUpdate:(id)controller;
 - (void)observeDouyinChatsDidUpdate:(id)manager;
+- (void)scheduleDouyinVisibleSelectionReconcile;
 - (BOOL)refreshQQInventoryFromController:(UIViewController *)controller;
 - (void)refreshQQInventoryFromController:(UIViewController *)controller
                                  attempt:(NSUInteger)attempt;
@@ -1271,6 +1279,41 @@ static UIImage *MFObservedDouyinAvatarImageFromModel(id model) {
 static NSData *MFObservedDouyinAvatarDataFromModel(id model) {
     return MFObservedNormalizedAvatarData(
         MFObservedDouyinAvatarImageFromModel(model));
+}
+
+static BOOL MFObservedDouyinTransferTypeFromModel(
+    id model,
+    uint64_t conversationType,
+    uint64_t *transferTypeOut,
+    int64_t *modelTypeOut,
+    int64_t *serviceTypeOut
+) {
+    Class modelClass = NSClassFromString(MFObservedDouyinChatModelClass);
+    int64_t modelType = 0;
+    BOOL modelTypeKnown = MFObservedInvokeSignedIntegerGetter(
+        model, modelClass, @"type", "q16@0:8", @"AwemeCore",
+        MFObservedDouyinModelTypeOffset, &modelType);
+    int64_t serviceType = 0;
+    BOOL serviceTypeKnown = MFObservedInvokeSignedIntegerGetter(
+        model, modelClass, @"serviceType", "q16@0:8", @"AwemeCore",
+        MFObservedDouyinServiceTypeOffset, &serviceType);
+    BOOL oneToOne = modelTypeKnown && serviceTypeKnown &&
+        modelType == 0 && serviceType == 0 && conversationType == 1;
+    BOOL group = modelTypeKnown && serviceTypeKnown &&
+        modelType == 100 && serviceType == 0 && conversationType == 2;
+    if (modelTypeOut != NULL) {
+        *modelTypeOut = modelType;
+    }
+    if (serviceTypeOut != NULL) {
+        *serviceTypeOut = serviceType;
+    }
+    if (!oneToOne && !group) {
+        return NO;
+    }
+    if (transferTypeOut != NULL) {
+        *transferTypeOut = group ? 1 : 0;
+    }
+    return YES;
 }
 
 static NSArray<NSString *> *MFObservedDouyinAvatarURLsFromValue(id value) {
@@ -2570,6 +2613,19 @@ static BOOL MFObservedControllerContainsDescendant(
             id model = chatList[(NSUInteger)indexPath.row];
             self.pendingDouyinListIdentity =
                 MFObservedDouyinSessionIDFromModel(model);
+            if (self.pendingActivationAck == nil &&
+                !self.douyinDockSelectionInFlight) {
+                NSDictionary<NSString *, id> *values =
+                    [self douyinIdentityValuesFromModel:model];
+                NSString *identity = values == nil ? nil :
+                    [NSString stringWithFormat:@"douyin|%@|%@",
+                        values[@"conversationID"], values[@"shortID"]];
+                MFObservedPlatformSession *session =
+                    self.sessionsByIdentity[identity];
+                if (session != nil) {
+                    session.activationCount += 1;
+                }
+            }
             NSData *modelAvatar =
                 MFObservedDouyinAvatarDataFromModel(model);
             if (modelAvatar.length > 0) {
@@ -3314,6 +3370,9 @@ static BOOL MFObservedControllerContainsDescendant(
         [self scheduleDouyinGlobalBootstrapAttempt:0];
     }
     NSString *className = NSStringFromClass(controller.class);
+    if ([self.platformIdentifier isEqualToString:@"douyin"]) {
+        [self scheduleDouyinVisibleSelectionReconcile];
+    }
     NSString *identity = nil;
     if ([self.platformIdentifier isEqualToString:@"qq"] &&
         [className isEqualToString:MFObservedQQRecentControllerClass]) {
@@ -3403,7 +3462,6 @@ static BOOL MFObservedControllerContainsDescendant(
             session.listIndexPath = self.pendingDouyinIndexPath;
             session.nativeListIdentity = nativeListIdentityValidated ?
                 nativeListIdentity : nil;
-            session.activationCount += 1;
             NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-selection-identity-validated nativePresent=%d nativeLength=%lu conversationLength=%lu shortLength=%lu exactConversationID=%d exactShortID=%d nativeContainsShortID=%d conversationContainsNative=%d accepted=%d identityLogged=0",
                   nativeListIdentity.length > 0,
                   (unsigned long)nativeListIdentity.length,
@@ -3422,18 +3480,21 @@ static BOOL MFObservedControllerContainsDescendant(
                [className isEqualToString:
                     MFObservedDouyinListController]) {
         self.latestDouyinListController = controller;
-        BOOL selectedCleared = self.selectedIdentity.length > 0;
-        self.selectedIdentity = nil;
-        if (selectedCleared) {
-            [self publishSessions];
-        }
         [self observeDouyinListDidUpdate:controller];
         return;
     }
     if (identity.length > 0) {
-        self.selectedIdentity = identity;
-        [self publishSessions];
-        [self completePendingActivationWithIdentity:identity];
+        if ([self.platformIdentifier isEqualToString:@"douyin"]) {
+            [self completePendingActivationWithIdentity:identity];
+            if (![self.selectedIdentity isEqualToString:identity]) {
+                self.selectedIdentity = identity;
+                [self publishSessions];
+            }
+        } else {
+            self.selectedIdentity = identity;
+            [self publishSessions];
+            [self completePendingActivationWithIdentity:identity];
+        }
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=conversation-observed platform=%@ sessionCount=%lu selected=1 nativeAnchor=%d connectorAnchor=%d identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
               self.platformIdentifier,
               (unsigned long)self.sessionsByIdentity.count,
@@ -3678,6 +3739,19 @@ static BOOL MFObservedControllerContainsDescendant(
             session.conversationType = [values[@"conversationType"]
                 unsignedLongLongValue];
         }
+        uint64_t transferType = 0;
+        int64_t modelType = 0;
+        int64_t serviceType = 0;
+        BOOL transferTypeKnown = MFObservedDouyinTransferTypeFromModel(
+            candidate[@"model"], session.conversationType,
+            &transferType, &modelType, &serviceType);
+        if (transferTypeKnown) {
+            session.douyinRouteEligibilityVerified = YES;
+            session.douyinTransferTypeKnown = YES;
+            session.douyinTransferType = transferType;
+            session.douyinModelType = modelType;
+            session.douyinServiceType = serviceType;
+        }
         [self scheduleAvatarLoadForSession:session
                                 URLStrings:sessionAvatarURLs];
     }
@@ -3917,6 +3991,9 @@ static BOOL MFObservedControllerContainsDescendant(
     NSUInteger unresolvedCount = 0;
     NSUInteger duplicateCount = 0;
     NSUInteger invalidConversationTypeCount = 0;
+    NSUInteger invalidTransferBindingCount = 0;
+    NSUInteger oneToOneTransferCount = 0;
+    NSUInteger groupTransferCount = 0;
     NSUInteger modelAvatarCount = 0;
     NSUInteger avatarCandidateCount = 0;
     NSUInteger avatarNoCandidateCount = 0;
@@ -3964,6 +4041,18 @@ static BOOL MFObservedControllerContainsDescendant(
             invalidConversationTypeCount += 1;
             continue;
         }
+        uint64_t transferType = 0;
+        int64_t modelType = 0;
+        int64_t serviceType = 0;
+        BOOL transferTypeKnown = MFObservedDouyinTransferTypeFromModel(
+            model, conversationType.unsignedLongLongValue,
+            &transferType, &modelType, &serviceType);
+        if (!transferTypeKnown) {
+            invalidTransferBindingCount += 1;
+            continue;
+        }
+        oneToOneTransferCount += transferType == 0;
+        groupTransferCount += transferType == 1;
         [currentIdentities addObject:identity];
         NSArray<NSString *> *avatarURLs =
             [values[@"avatarURLs"] isKindOfClass:NSArray.class] ?
@@ -3980,6 +4069,9 @@ static BOOL MFObservedControllerContainsDescendant(
             @"values": values,
             @"model": model,
             @"nativeOrder": @(index),
+            @"transferType": @(transferType),
+            @"modelType": @(modelType),
+            @"serviceType": @(serviceType),
             @"avatarData": avatarData ?: NSNull.null,
             @"avatarURLs": avatarURLs
         }];
@@ -3989,8 +4081,9 @@ static BOOL MFObservedControllerContainsDescendant(
         candidates.count == expectedConversationCount &&
         currentIdentities.count == expectedConversationCount &&
         eligibilityUnknownCount == 0 && unresolvedCount == 0 &&
-        duplicateCount == 0 && invalidConversationTypeCount == 0;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-full-inventory-commit ready=%d reported=%lu expected=%lu eligible=%lu excluded=%lu eligibilityUnknown=%lu accepted=%lu unresolved=%lu duplicates=%lu invalidConversationType=%lu transferContract=%d modelAvatarCount=%lu avatarCandidateCount=%lu avatarNoCandidate=%lu nativeOrderSource=base-array stableIdentity=sessionId-conversation pageIndependent=1 atomic=1 storePublishRequested=%d identityLogged=0 nicknameLogged=0 URLLogged=0 avatarBytesLogged=0",
+        duplicateCount == 0 && invalidConversationTypeCount == 0 &&
+        invalidTransferBindingCount == 0;
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-full-inventory-commit ready=%d reported=%lu expected=%lu eligible=%lu excluded=%lu eligibilityUnknown=%lu accepted=%lu unresolved=%lu duplicates=%lu invalidConversationType=%lu invalidTransferBinding=%lu oneToOneTransfer=%lu groupTransfer=%lu transferMapping=tim-1-2_to_native-0-1 transferContract=%d modelAvatarCount=%lu avatarCandidateCount=%lu avatarNoCandidate=%lu nativeOrderSource=base-array stableIdentity=sessionId-conversation pageIndependent=1 atomic=1 storePublishRequested=%d identityLogged=0 nicknameLogged=0 URLLogged=0 avatarBytesLogged=0",
           complete,
           (unsigned long)baseArray.count,
           (unsigned long)expectedConversationCount,
@@ -4001,6 +4094,9 @@ static BOOL MFObservedControllerContainsDescendant(
           (unsigned long)unresolvedCount,
           (unsigned long)duplicateCount,
           (unsigned long)invalidConversationTypeCount,
+          (unsigned long)invalidTransferBindingCount,
+          (unsigned long)oneToOneTransferCount,
+          (unsigned long)groupTransferCount,
           transferContract,
           (unsigned long)modelAvatarCount,
           (unsigned long)avatarCandidateCount,
@@ -4041,6 +4137,14 @@ static BOOL MFObservedControllerContainsDescendant(
         session.nativeOrderKnown = YES;
         session.conversationType = [values[@"conversationType"]
             unsignedLongLongValue];
+        session.douyinRouteEligibilityVerified = YES;
+        session.douyinTransferTypeKnown = YES;
+        session.douyinTransferType = [candidate[@"transferType"]
+            unsignedLongLongValue];
+        session.douyinModelType = [candidate[@"modelType"]
+            longLongValue];
+        session.douyinServiceType = [candidate[@"serviceType"]
+            longLongValue];
         NSArray<NSString *> *avatarURLs =
             [candidate[@"avatarURLs"] isKindOfClass:NSArray.class] ?
                 candidate[@"avatarURLs"] : @[];
@@ -4545,6 +4649,99 @@ static BOOL MFObservedControllerContainsDescendant(
         finish(@"total-timeout", NO, NO);
     });
     return YES;
+}
+
+- (void)scheduleDouyinVisibleSelectionReconcile {
+    uint64_t sequence = ++self.douyinVisibleSelectionSequence;
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil ||
+            strongSelf.douyinVisibleSelectionSequence != sequence ||
+            ![strongSelf.platformIdentifier isEqualToString:@"douyin"]) {
+            return;
+        }
+        UIViewController *visible = MFObservedCurrentVisibleController();
+        NSMutableArray<UIViewController *> *queue = [NSMutableArray array];
+        if (visible != nil) {
+            [queue addObject:visible];
+        }
+        NSHashTable<UIViewController *> *visited = [NSHashTable
+            hashTableWithOptions:NSHashTableObjectPointerPersonality];
+        NSString *visibleIdentity = nil;
+        NSUInteger visibleIdentityCount = 0;
+        for (NSUInteger index = 0;
+             index < queue.count && index < 64; index += 1) {
+            UIViewController *controller = queue[index];
+            if ([visited containsObject:controller]) {
+                continue;
+            }
+            [visited addObject:controller];
+            UIView *view = controller.viewIfLoaded;
+            BOOL surfaceVisible = view.window != nil && !view.hidden &&
+                view.alpha > 0.01;
+            NSString *identity = surfaceVisible ?
+                MFObservedDouyinIdentityFromController(controller) : nil;
+            if (identity.length > 0) {
+                visibleIdentityCount += 1;
+                if (visibleIdentity == nil) {
+                    visibleIdentity = identity;
+                } else if (![visibleIdentity isEqualToString:identity]) {
+                    visibleIdentity = nil;
+                }
+            }
+            if (controller.presentedViewController != nil &&
+                queue.count < 64) {
+                [queue addObject:controller.presentedViewController];
+            }
+            if ([controller isKindOfClass:UINavigationController.class]) {
+                UIViewController *next =
+                    ((UINavigationController *)controller)
+                        .visibleViewController;
+                if (next != nil && queue.count < 64) {
+                    [queue addObject:next];
+                }
+                continue;
+            }
+            if ([controller isKindOfClass:UITabBarController.class]) {
+                UIViewController *next =
+                    ((UITabBarController *)controller)
+                        .selectedViewController;
+                if (next != nil && queue.count < 64) {
+                    [queue addObject:next];
+                }
+                continue;
+            }
+            for (UIViewController *child in
+                    controller.childViewControllers) {
+                UIView *childView = child.viewIfLoaded;
+                if (queue.count >= 64 || childView.window == nil ||
+                    childView.hidden || childView.alpha <= 0.01) {
+                    continue;
+                }
+                [queue addObject:child];
+            }
+        }
+        BOOL ambiguous = visibleIdentityCount > 1 &&
+            visibleIdentity == nil;
+        if (ambiguous) {
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-visible-selection-reconciled visibleIdentityCount=%lu ambiguous=1 selectedChanged=0 selectedPresent=%d pageIndependent=1 identityLogged=0",
+                  (unsigned long)visibleIdentityCount,
+                  strongSelf.selectedIdentity.length > 0);
+            return;
+        }
+        BOOL selectedChanged = !((strongSelf.selectedIdentity == nil &&
+                                  visibleIdentity == nil) ||
+            [strongSelf.selectedIdentity isEqualToString:visibleIdentity]);
+        if (selectedChanged) {
+            strongSelf.selectedIdentity = visibleIdentity;
+            [strongSelf publishSessions];
+        }
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-visible-selection-reconciled visibleIdentityCount=%lu ambiguous=0 selectedChanged=%d selectedPresent=%d pageIndependent=1 identityLogged=0",
+              (unsigned long)visibleIdentityCount,
+              selectedChanged,
+              visibleIdentity.length > 0);
+    });
 }
 
 - (void)observeDouyinListDidUpdate:(id)controller {
@@ -5324,6 +5521,7 @@ static BOOL MFObservedControllerContainsDescendant(
                 }
             }
             if (indexPath != nil) {
+                self.douyinDockSelectionInFlight = YES;
                 @try {
                     [self observeDouyinSelectionWithController:listController
                                                      tableView:tableView
@@ -5332,6 +5530,7 @@ static BOOL MFObservedControllerContainsDescendant(
                         NSSelectorFromString(
                             @"adapter_tableView:didSelectRowAtIndexPath:isFromAvatar:"),
                         tableView, indexPath, NO);
+                    self.douyinDockSelectionInFlight = NO;
                     routed = YES;
                     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-route-invoked route=list-selection identityLogged=0");
                     if (materializationAttempted) {
@@ -5350,6 +5549,7 @@ static BOOL MFObservedControllerContainsDescendant(
                         });
                     }
                 } @catch (__unused NSException *exception) {
+                    self.douyinDockSelectionInFlight = NO;
                     if (materializationAttempted) {
                         [UIView performWithoutAnimation:^{
                             [tableView setContentOffset:originalContentOffset
@@ -5377,16 +5577,6 @@ static BOOL MFObservedControllerContainsDescendant(
             SEL transferSelector = NSSelectorFromString(
                 @"transferToMessageVCWithConversationID:conversationType:fromVC:extension:completion:");
             IMP transferImplementation = NULL;
-            BOOL transferReady =
-                MFObservedIdentityComponent(conversationID, 12) &&
-                session.conversationType > 0 &&
-                session.conversationType <= UINT32_MAX &&
-                fromController != nil && transferClass != Nil &&
-                transferMetaClass != Nil && MFObservedMethodContract(
-                    transferMetaClass, transferSelector,
-                    "v56@0:8@16Q24@32@40@?48", @"AwemeCore",
-                    MFObservedDouyinHighLevelTransferOffset,
-                    &transferImplementation);
             Class modelClass = NSClassFromString(
                 MFObservedDouyinChatModelClass);
             BOOL routeModelConverted = NO;
@@ -5407,12 +5597,56 @@ static BOOL MFObservedControllerContainsDescendant(
                     routeModel, modelClass, @"serviceType", "q16@0:8",
                     @"AwemeCore", MFObservedDouyinServiceTypeOffset,
                     &routeServiceType);
-            BOOL routeEligibilityKnown = routeModel != nil &&
-                routeFromIMKnown;
-            BOOL routeEligible = routeEligibilityKnown && routeFromIM;
-            transferReady = transferReady && routeEligible;
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-high-level-preflight ready=%d conversationTypeKnown=%d fromControllerPresent=%d route=high-level-transfer routeModelPresent=%d routeModelConverted=%d routeEligibilityKnown=%d routeEligible=%d fromIMKnown=%d fromIM=%d modelTypeKnown=%d modelType=%lld serviceTypeKnown=%d serviceType=%lld identityLogged=0",
-                  transferReady, session.conversationType > 0,
+            if (routeModel != nil && routeFromIMKnown && routeFromIM) {
+                uint64_t transferType = 0;
+                int64_t verifiedModelType = 0;
+                int64_t verifiedServiceType = 0;
+                BOOL transferTypeKnown =
+                    MFObservedDouyinTransferTypeFromModel(
+                        routeModel, session.conversationType,
+                        &transferType, &verifiedModelType,
+                        &verifiedServiceType);
+                if (transferTypeKnown) {
+                    session.douyinRouteEligibilityVerified = YES;
+                    session.douyinTransferTypeKnown = YES;
+                    session.douyinTransferType = transferType;
+                    session.douyinModelType = verifiedModelType;
+                    session.douyinServiceType = verifiedServiceType;
+                }
+            }
+            BOOL cachedEvidenceUsed = routeModel == nil &&
+                session.douyinRouteEligibilityVerified &&
+                session.douyinTransferTypeKnown;
+            BOOL routeEligibilityKnown = routeModel != nil ?
+                routeFromIMKnown :
+                session.douyinRouteEligibilityVerified;
+            BOOL routeEligible = routeModel != nil ?
+                (routeFromIMKnown && routeFromIM &&
+                 session.douyinTransferTypeKnown) : cachedEvidenceUsed;
+            if (routeModel == nil && cachedEvidenceUsed) {
+                routeModelType = session.douyinModelType;
+                routeServiceType = session.douyinServiceType;
+                routeModelTypeKnown = YES;
+                routeServiceTypeKnown = YES;
+            }
+            uint64_t transferConversationType =
+                session.douyinTransferType;
+            BOOL transferReady =
+                MFObservedIdentityComponent(conversationID, 12) &&
+                session.douyinTransferTypeKnown &&
+                transferConversationType <= 1 && routeEligible &&
+                fromController != nil && transferClass != Nil &&
+                transferMetaClass != Nil && MFObservedMethodContract(
+                    transferMetaClass, transferSelector,
+                    "v56@0:8@16Q24@32@40@?48", @"AwemeCore",
+                    MFObservedDouyinHighLevelTransferOffset,
+                    &transferImplementation);
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-high-level-preflight ready=%d originalConversationType=%llu transferTypeKnown=%d transferType=%llu transferMapping=tim-1-2_to_native-0-1 cachedEvidenceUsed=%d fromControllerPresent=%d route=high-level-transfer routeModelPresent=%d routeModelConverted=%d routeEligibilityKnown=%d routeEligible=%d fromIMKnown=%d fromIM=%d modelTypeKnown=%d modelType=%lld serviceTypeKnown=%d serviceType=%lld identityLogged=0",
+                  transferReady,
+                  (unsigned long long)session.conversationType,
+                  session.douyinTransferTypeKnown,
+                  (unsigned long long)transferConversationType,
+                  cachedEvidenceUsed,
                   fromController != nil,
                   routeModel != nil,
                   routeModelConverted,
@@ -5460,7 +5694,7 @@ static BOOL MFObservedControllerContainsDescendant(
                 ((void (*)(id, SEL, id, uint64_t, id, id, id))(void *)
                     transferImplementation)(
                         transferClass, transferSelector, conversationID,
-                        session.conversationType, fromController, nil,
+                        transferConversationType, fromController, nil,
                         routeCompletion);
                 routed = YES;
                 NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-route-invoked route=high-level-transfer nativeOrderKnown=%d nativeOrder=%lu avatarPlaceholder=%d completionAttached=1 identityLogged=0",

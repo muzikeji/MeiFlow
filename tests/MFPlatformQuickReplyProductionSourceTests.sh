@@ -340,14 +340,22 @@ require "$MF_ADAPTER" 'event=douyin-avatar-no-candidate-shape' \
     'Douyin no-candidate sessions lack a type-only diagnostic'
 require "$MF_ADAPTER" 'modelTypeHistogram=%@ serviceTypeHistogram=%@ conversationTypeHistogram=%@ numericOnly=1' \
     'Douyin no-candidate diagnostic is not limited to numeric type histograms'
-require "$MF_ADAPTER" 'routeModel != nil &&' \
-    'Douyin high-level transfer still accepts a missing route model'
-if grep -Fq 'routeModel == nil ||' "$MF_ADAPTER"; then
-    echo 'MFPlatform QuickReply production source test failed: nil Douyin route model is still eligible' >&2
-    exit 1
-fi
 require "$MF_ADAPTER" 'routeEligibilityKnown=%d routeEligible=%d' \
     'Douyin high-level eligibility is not auditable'
+require "$MF_ADAPTER" 'modelType == 0 && serviceType == 0 && conversationType == 1' \
+    'Douyin one-to-one TIM-to-transfer type binding is not exact'
+require "$MF_ADAPTER" 'modelType == 100 && serviceType == 0 && conversationType == 2' \
+    'Douyin group TIM-to-transfer type binding is not exact'
+require "$MF_ADAPTER" '*transferTypeOut = group ? 1 : 0;' \
+    'Douyin native transfer type does not map TIM 1/2 to utility 0/1'
+require "$MF_ADAPTER" 'transferMapping=tim-1-2_to_native-0-1' \
+    'Douyin transfer type mapping is not observable'
+require "$MF_ADAPTER" 'cachedEvidenceUsed' \
+    'Douyin page-independent activation still requires a live weak route model'
+require "$MF_ADAPTER" 'session.douyinRouteEligibilityVerified' \
+    'Douyin verified route eligibility is not retained with the stable session'
+require "$MF_ADAPTER" 'transferConversationType, fromController, nil,' \
+    'Douyin high-level transfer still receives the TIM conversation type directly'
 require "$MF_ADAPTER" 'eligibilityUnknown=%lu' \
     'Douyin full Base-model inventory does not report unknown eligibility'
 require "$MF_ADAPTER" 'MFObservedDouyinListRefreshDebounce = 0.12' \
@@ -541,6 +549,20 @@ require "$MF_ADAPTER" 'structureChanged || avatarChanged ||' \
     'Douyin native-list reorder does not republish the complete inventory'
 require "$MF_ADAPTER" 'session.nativeOrder = (NSUInteger)indexPath.row;' \
     'Douyin visible native list cannot refresh the initial homepage order'
+require "$MF_ADAPTER" 'event=douyin-visible-selection-reconciled' \
+    'Douyin selected ring is not reconciled with the current visible surface'
+require "$MF_ADAPTER" 'strongSelf.selectedIdentity = visibleIdentity;' \
+    'Douyin selected ring cannot clear when the chat surface disappears'
+require "$MF_ADAPTER" 'if (self.pendingActivationAck == nil &&' \
+    'Douyin manual list selection is not separated from Dock activation accounting'
+require "$MF_ADAPTER" '!self.douyinDockSelectionInFlight' \
+    'Douyin programmatic list selection can still double-count activation'
+require "$MF_ADAPTER" 'if (![self.selectedIdentity isEqualToString:identity])' \
+    'Douyin conversation observation can still duplicate the settled activation publish'
+if grep -F 'selectedCleared' "$MF_ADAPTER" | grep -Fq 'douyin'; then
+    echo 'MFPlatform QuickReply production source test failed: Douyin blue ring is still cleared only by ChatList appearance' >&2
+    exit 1
+fi
 if grep -Fq 'event=douyin-base-data-controller-diagnostic' "$MF_ADAPTER" ||
    grep -Fq 'event=douyin-base-load-diagnostic' "$MF_ADAPTER" ||
    grep -Fq 'event=douyin-base-pagination-diagnostic' "$MF_ADAPTER" ||
