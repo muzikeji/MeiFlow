@@ -168,8 +168,6 @@ static NSString * const MFObservedDouyinConversationUtilClass =
 static uint64_t const MFObservedDouyinConvertChatModelOffset = 521608152;
 static NSString * const MFObservedIESIMURLModelClass = @"IESIMURLModel";
 static uint64_t const MFObservedIESIMURLModelURLListOffset = 523465648;
-static NSString * const MFObservedDouyinRootController =
-    @"AWEIMMessageTabRootViewController";
 static NSString * const MFObservedDouyinChatController =
     @"AWEIMMessageBaseViewController";
 static NSString * const MFObservedDouyinMessageController =
@@ -454,7 +452,7 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) BOOL douyinFullInventoryLoadSucceeded;
 @property (nonatomic, assign) uint64_t douyinFullInventoryLoadSequence;
 @property (nonatomic, assign) uint64_t douyinVisibleSelectionSequence;
-@property (nonatomic, assign) BOOL douyinDockSelectionInFlight;
+@property (nonatomic, assign) BOOL douyinGlobalRouteInvocationInFlight;
 @property (nonatomic, weak, nullable)
     UIViewController *douyinReturnOriginController;
 @property (nonatomic, weak, nullable)
@@ -3088,7 +3086,7 @@ static BOOL MFObservedControllerContainsDescendant(
             self.pendingDouyinListIdentity =
                 MFObservedDouyinSessionIDFromModel(model);
             if (self.pendingActivationAck == nil &&
-                !self.douyinDockSelectionInFlight) {
+                !self.douyinGlobalRouteInvocationInFlight) {
                 NSDictionary<NSString *, id> *values =
                     [self douyinIdentityValuesFromModel:model];
                 NSString *identity = values == nil ? nil :
@@ -3870,6 +3868,18 @@ static BOOL MFObservedControllerContainsDescendant(
           destination != nil && [stack containsObject:destination],
           controller.presentingViewController != nil,
           controller.presentedViewController != nil);
+    BOOL returnedToOrigin = origin != nil && controller == origin &&
+        navigation.topViewController == origin &&
+        (destination == nil || ![stack containsObject:destination]) &&
+        self.pendingActivationAck == nil &&
+        !self.pendingDouyinReturnDiagnostic &&
+        self.pendingDouyinCompactionDestination == nil;
+    if (returnedToOrigin) {
+        self.douyinReturnOriginController = nil;
+        self.douyinLastTransferSourceController = nil;
+        self.douyinLastDockDestinationController = nil;
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-transaction-cleared originVisible=1 originIsTop=1 destinationInStack=0 pendingActivation=0 pendingCompaction=0 identityLogged=0 contentCaptured=0");
+    }
 }
 
 - (void)finishDouyinReturnTransactionForSuccess:(BOOL)success {
@@ -6027,87 +6037,13 @@ static BOOL MFObservedControllerContainsDescendant(
     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-settled platform=%@ targetPresent=1 settledIdentityPresent=%d matched=%d identityLogged=0 reason=%@",
           self.platformIdentifier, success, success, reason);
     if ([self.platformIdentifier isEqualToString:@"douyin"]) {
+        self.douyinGlobalRouteInvocationInFlight = NO;
         [self finishDouyinReturnTransactionForSuccess:success];
     }
     [[MFGlobalDockActivationCoordinator sharedCoordinator]
         completeNavigationActivationForSurface:globalDockNavigation
                                       accepted:success];
     ack(success, reason);
-}
-
-- (BOOL)douyinResolveCurrentIndexForSession:
-        (MFObservedPlatformSession *)session
-                                  tableView:(UITableView *)tableView
-                                  indexPath:(NSIndexPath **)indexPathOut {
-    UIViewController *controller = session.listController ?:
-        self.latestDouyinListController;
-    Class owner = NSClassFromString(MFObservedDouyinListController);
-    id list = MFObservedInvokeObjectGetter(
-        controller, owner, @"chatList", @"AwemeCore",
-        MFObservedDouyinChatListOffset);
-    if (![list isKindOfClass:NSArray.class] ||
-        [(NSArray *)list count] > MFObservedMaximumSessions) {
-        return NO;
-    }
-    NSUInteger foundIndex = NSNotFound;
-    BOOL usesNativeListIdentity = session.nativeListIdentity.length > 0;
-    NSUInteger nativeListIdentityMatches = 0;
-    if (usesNativeListIdentity) {
-        for (MFObservedPlatformSession *candidate in
-                self.sessionsByIdentity.allValues) {
-            nativeListIdentityMatches += [candidate.nativeListIdentity
-                isEqualToString:session.nativeListIdentity];
-        }
-    }
-    BOOL matchedFullIdentity = NO;
-    BOOL matchedExistingSessionID = NO;
-    for (NSUInteger index = 0; index < [(NSArray *)list count]; index += 1) {
-        NSDictionary *values =
-            [self douyinIdentityValuesFromModel:list[index]];
-        NSString *candidateIdentity = values == nil ? nil :
-            [NSString stringWithFormat:@"douyin|%@|%@",
-                values[@"conversationID"], values[@"shortID"]];
-        BOOL fullIdentityMatched = [candidateIdentity
-            isEqualToString:session.identity];
-        BOOL existingSessionIDMatched = NO;
-        if (values == nil && usesNativeListIdentity &&
-            nativeListIdentityMatches == 1) {
-            NSString *candidateSessionID =
-                MFObservedDouyinSessionIDFromModel(list[index]);
-            existingSessionIDMatched = [candidateSessionID
-                isEqualToString:session.nativeListIdentity];
-        }
-        BOOL matched = fullIdentityMatched || existingSessionIDMatched;
-        if (matched) {
-            if (foundIndex != NSNotFound) {
-                return NO;
-            }
-            foundIndex = index;
-            session.nativeAnchor = list[index];
-            matchedFullIdentity = fullIdentityMatched;
-            matchedExistingSessionID = existingSessionIDMatched;
-        }
-    }
-    if (foundIndex == NSNotFound || tableView.numberOfSections != 1 ||
-        foundIndex >= (NSUInteger)[tableView numberOfRowsInSection:0]) {
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-row-resolved nativeListIdentity=%d nativeListIdentityUnique=%d listCount=%lu found=0 fullIdentity=0 existingSessionID=0 tableSections=%ld identityLogged=0",
-              usesNativeListIdentity,
-              nativeListIdentityMatches == 1,
-              (unsigned long)[(NSArray *)list count],
-              (long)tableView.numberOfSections);
-        return NO;
-    }
-    if (indexPathOut != NULL) {
-        *indexPathOut = [NSIndexPath indexPathForRow:(NSInteger)foundIndex
-                                           inSection:0];
-    }
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-row-resolved nativeListIdentity=%d nativeListIdentityUnique=%d listCount=%lu found=1 fullIdentity=%d existingSessionID=%d tableSections=1 identityLogged=0",
-          usesNativeListIdentity,
-          nativeListIdentityMatches == 1,
-          (unsigned long)[(NSArray *)list count],
-          matchedFullIdentity,
-          matchedExistingSessionID);
-    return YES;
 }
 
 - (void)activateOpaqueHandle:(NSString *)opaqueHandle
@@ -6273,180 +6209,30 @@ static BOOL MFObservedControllerContainsDescendant(
             return;
         }
     } else {
-        UIViewController *latestListController =
-            self.latestDouyinListController;
-        UIViewController *storedListController = session.listController;
-        UINavigationController *navigation =
-            latestListController.navigationController ?:
-            storedListController.navigationController;
-        NSArray<UIViewController *> *stack = navigation.viewControllers;
-        UIViewController *root = stack.firstObject;
-        Class rootClass = NSClassFromString(
-            MFObservedDouyinRootController);
-        Class chatClass = NSClassFromString(
-            MFObservedDouyinChatController);
-        NSUInteger rootRuntimeDepth = NSNotFound;
-        BOOL rootBaseMatched = navigation != nil &&
-            MFObservedClassMatchesExpectedBase(
-                root, rootClass, 3, &rootRuntimeDepth);
-        UIViewController *listController = nil;
-        if (rootBaseMatched && MFObservedControllerContainsDescendant(
-                root, latestListController)) {
-            listController = latestListController;
-        } else if (rootBaseMatched && MFObservedControllerContainsDescendant(
-                root, storedListController)) {
-            listController = storedListController;
+        if (self.pendingActivationAck != nil ||
+            self.douyinGlobalRouteInvocationInFlight) {
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-route-rejected reason=request-in-flight route=unique-high-level systemActionExecuted=0 identityLogged=0 contentCaptured=0");
+            ack(NO, @"request-in-flight");
+            return;
         }
-        BOOL stackAtRoot = rootBaseMatched && stack.count == 1 &&
-            navigation.topViewController == root;
-        BOOL stackAtChat = rootBaseMatched && stack.count == 2 &&
-            chatClass != Nil &&
-            [navigation.topViewController isKindOfClass:chatClass];
-        BOOL connectorReady = MFObservedOriginalDouyinSelect != NULL &&
-            MFObservedDouyinSelectAdmission;
-        BOOL listAttached = listController != nil &&
-            listController.viewIfLoaded.window != nil;
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-activation-preflight navigationPresent=%d rootBaseMatched=%d rootRuntimeDepth=%lu stackCount=%lu stackAtRoot=%d stackAtChat=%d listContained=%d listAttached=%d connectorReady=%d identityLogged=0",
-              navigation != nil,
-              rootBaseMatched,
-              (unsigned long)rootRuntimeDepth,
-              (unsigned long)stack.count,
-              stackAtRoot,
-              stackAtChat,
-              listController != nil,
-              listAttached,
-              connectorReady);
-        BOOL listRouteReady = navigation != nil && rootBaseMatched &&
-            listController != nil && (stackAtRoot || stackAtChat) &&
-            listAttached && connectorReady;
-        if (listRouteReady && stackAtChat) {
-            UIViewController *previousTop = navigation.topViewController;
-            __block NSArray<UIViewController *> *popped = nil;
-            [UIView performWithoutAnimation:^{
-                popped = [navigation popToRootViewControllerAnimated:NO];
-                [navigation.view layoutIfNeeded];
-            }];
-            stack = navigation.viewControllers;
-            BOOL resetAccepted = stack.count == 1 &&
-                stack.firstObject == root &&
-                navigation.topViewController == root &&
-                [popped containsObject:previousTop] &&
-                MFObservedControllerContainsDescendant(root, listController);
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-root-reset attempted=1 poppedCount=%lu accepted=%d identityLogged=0",
-                  (unsigned long)popped.count,
-                  resetAccepted);
-            if (!resetAccepted) {
-                listRouteReady = NO;
-            }
-        }
-        BOOL routed = NO;
-        BOOL authoritativeListAvailable = listController != nil &&
-            listController.viewIfLoaded.window != nil;
-        if (listRouteReady) {
-            UITableView *tableView = MFObservedTableViewInView(
-                listController.viewIfLoaded);
-            UIWindow *listWindow = listController.viewIfLoaded.window;
-            BOOL listSurfaceReady = listWindow != nil && tableView != nil &&
-                tableView.window == listWindow &&
-                listWindow.windowScene != nil;
-            BOOL listSelectionReady = listSurfaceReady;
-            authoritativeListAvailable = authoritativeListAvailable ||
-                listSurfaceReady;
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-list-surface-ready ready=%d detachedReady=0 detachedSelectionAllowed=0 tablePresent=%d listWindowPresent=%d tableWindowPresent=%d sameWindow=%d identityLogged=0",
-                  listSurfaceReady,
-                  tableView != nil,
-                  listWindow != nil,
-                  tableView.window != nil,
-                  tableView != nil && listWindow != nil &&
-                    tableView.window == listWindow);
-            NSIndexPath *indexPath = nil;
-            __block BOOL materializationAttempted = NO;
-            __block BOOL materializationSucceeded = NO;
-            __block CGPoint originalContentOffset = CGPointZero;
-            if (listSelectionReady &&
-                [self douyinResolveCurrentIndexForSession:session
-                                                tableView:tableView
-                                                indexPath:&indexPath]) {
-                BOOL rowMaterialized =
-                    [tableView cellForRowAtIndexPath:indexPath] != nil;
-                if (!rowMaterialized) {
-                    materializationAttempted = YES;
-                    originalContentOffset = tableView.contentOffset;
-                    @try {
-                        [UIView performWithoutAnimation:^{
-                            [tableView scrollToRowAtIndexPath:indexPath
-                                atScrollPosition:UITableViewScrollPositionMiddle
-                                animated:NO];
-                            [tableView layoutIfNeeded];
-                        }];
-                        rowMaterialized =
-                            [tableView cellForRowAtIndexPath:indexPath] != nil;
-                        materializationSucceeded = rowMaterialized;
-                    } @catch (__unused NSException *exception) {
-                        rowMaterialized = NO;
-                    }
-                }
-                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-list-route-admission rowMaterialized=%d materializationAttempted=%d materializationSucceeded=%d detachedList=0 exactRow=1 invokeNativeSelection=%d fallbackToHighLevel=%d identityLogged=0",
-                      rowMaterialized,
-                      materializationAttempted,
-                      materializationSucceeded,
-                      rowMaterialized,
-                      !rowMaterialized);
-                if (!rowMaterialized) {
-                    indexPath = nil;
-                }
-            }
-            if (indexPath != nil) {
-                self.douyinDockSelectionInFlight = YES;
-                @try {
-                    [self observeDouyinSelectionWithController:listController
-                                                     tableView:tableView
-                                                     indexPath:indexPath];
-                    MFObservedOriginalDouyinSelect(listController,
-                        NSSelectorFromString(
-                            @"adapter_tableView:didSelectRowAtIndexPath:isFromAvatar:"),
-                        tableView, indexPath, NO);
-                    self.douyinDockSelectionInFlight = NO;
-                    routed = YES;
-                    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-route-invoked route=list-selection identityLogged=0");
-                    if (materializationAttempted) {
-                        __weak UITableView *weakTableView = tableView;
-                        dispatch_async(dispatch_get_main_queue(), ^{
-                            UITableView *strongTableView = weakTableView;
-                            if (strongTableView == nil) {
-                                return;
-                            }
-                            [UIView performWithoutAnimation:^{
-                                [strongTableView setContentOffset:
-                                    originalContentOffset animated:NO];
-                                [strongTableView layoutIfNeeded];
-                            }];
-                            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-list-offset-restored materializationAttempted=1 restored=1 identityLogged=0");
-                        });
-                    }
-                } @catch (__unused NSException *exception) {
-                    self.douyinDockSelectionInFlight = NO;
-                    if (materializationAttempted) {
-                        [UIView performWithoutAnimation:^{
-                            [tableView setContentOffset:originalContentOffset
-                                              animated:NO];
-                            [tableView layoutIfNeeded];
-                        }];
-                    }
-                    ack(NO, @"native-failed");
-                    return;
-                }
-            }
-        }
-        if (!routed) {
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-high-level-fallback authoritativeListAvailable=%d listRouteReady=%d identityLogged=0",
-                  authoritativeListAvailable, listRouteReady);
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-route-selected route=unique-high-level listNavigationInvoked=0 rowMaterialized=0 rootResetInvoked=0 identityLogged=0 contentCaptured=0");
             NSArray<NSString *> *identityParts =
                 [session.identity componentsSeparatedByString:@"|"];
             NSString *conversationID = identityParts.count == 3 ?
                 identityParts[1] : nil;
-            UIViewController *fromController =
+            UIViewController *visibleController =
                 MFObservedCurrentVisibleController();
+            UINavigationController *visibleNavigation =
+                visibleController.navigationController;
+            UIViewController *visibleNavigationTop =
+                visibleNavigation.topViewController;
+            BOOL sourceNormalizedToNavigationTop =
+                visibleNavigationTop != nil &&
+                MFObservedControllerContainsDescendant(
+                    visibleNavigationTop, visibleController);
+            UIViewController *fromController =
+                sourceNormalizedToNavigationTop ?
+                    visibleNavigationTop : visibleController;
             Class transferClass = NSClassFromString(
                 MFObservedDouyinHighLevelTransferClass);
             Class transferMetaClass = object_getClass(transferClass);
@@ -6517,13 +6303,14 @@ static BOOL MFObservedControllerContainsDescendant(
                     "v56@0:8@16Q24@32@40@?48", @"AwemeCore",
                     MFObservedDouyinHighLevelTransferOffset,
                     &transferImplementation);
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-high-level-preflight ready=%d originalConversationType=%llu transferTypeKnown=%d transferType=%llu transferMapping=tim-1-2_to_native-0-1 cachedEvidenceUsed=%d fromControllerPresent=%d route=high-level-transfer routeModelPresent=%d routeModelConverted=%d routeEligibilityKnown=%d routeEligible=%d fromIMKnown=%d fromIM=%d modelTypeKnown=%d modelType=%lld serviceTypeKnown=%d serviceType=%lld identityLogged=0",
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-high-level-preflight ready=%d originalConversationType=%llu transferTypeKnown=%d transferType=%llu transferMapping=tim-1-2_to_native-0-1 cachedEvidenceUsed=%d fromControllerPresent=%d sourceNormalizedToNavigationTop=%d route=high-level-transfer routeModelPresent=%d routeModelConverted=%d routeEligibilityKnown=%d routeEligible=%d fromIMKnown=%d fromIM=%d modelTypeKnown=%d modelType=%lld serviceTypeKnown=%d serviceType=%lld identityLogged=0",
                   transferReady,
                   (unsigned long long)session.conversationType,
                   session.douyinTransferTypeKnown,
                   (unsigned long long)transferConversationType,
                   cachedEvidenceUsed,
                   fromController != nil,
+                  sourceNormalizedToNavigationTop,
                   routeModel != nil,
                   routeModelConverted,
                   routeEligibilityKnown,
@@ -6604,23 +6391,23 @@ static BOOL MFObservedControllerContainsDescendant(
                   continuingDockTransaction,
                   fromController.presentingViewController != nil,
                   fromController.presentedViewController != nil);
+            self.douyinGlobalRouteInvocationInFlight = YES;
             @try {
                 ((void (*)(id, SEL, id, uint64_t, id, id, id))(void *)
                     transferImplementation)(
                         transferClass, transferSelector, conversationID,
                         transferConversationType, fromController, nil,
                         routeCompletion);
-                routed = YES;
                 NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-route-invoked route=high-level-transfer nativeOrderKnown=%d nativeOrder=%lu avatarPlaceholder=%d completionAttached=1 identityLogged=0",
                       session.nativeOrderKnown,
                       (unsigned long)session.nativeOrder,
                       session.avatarIsPlaceholder);
             } @catch (__unused NSException *exception) {
+                self.douyinGlobalRouteInvocationInFlight = NO;
                 [self finishDouyinReturnTransactionForSuccess:NO];
                 ack(NO, @"native-failed");
                 return;
             }
-        }
     }
     [self beginPendingActivationForSession:session
                                 completion:ack

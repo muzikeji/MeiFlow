@@ -73,6 +73,12 @@ require "$MF_PLATFORM" 'restoreOriginIfNavigationReturnedToRoot:' \
     'QQ list return does not restore the original App tab'
 require "$MF_PLATFORM" 'route=high-level-transfer' \
     'Douyin direct global transfer was removed'
+require "$MF_PLATFORM" 'route=unique-high-level' \
+    'Douyin Dock still owns more than one production route'
+require "$MF_PLATFORM" 'event=douyin-global-route-rejected reason=request-in-flight' \
+    'Douyin can invoke a second global route before the first settles'
+require "$MF_PLATFORM" 'event=douyin-return-transaction-cleared' \
+    'Douyin retains a completed return transaction after the origin reappears'
 require "$MF_PLATFORM" 'event=douyin-return-before-transfer' \
     'Douyin repeated-transfer source structure is not diagnosed'
 require "$MF_PLATFORM" 'event=douyin-return-after-settled' \

@@ -167,20 +167,10 @@ require "$MF_ADAPTER" 'completionAttached=1' \
     'Douyin high-level route does not report its completion contract'
 require "$MF_ADAPTER" 'exactSessionIdentifier' \
     'Douyin full inventory does not bind sessionId to conversation identifier'
-require "$MF_ADAPTER" 'event=douyin-row-resolved' \
-    'Douyin activation must report current-row identity resolution'
 require "$MF_ADAPTER" 'event=douyin-selection-identity-validated' \
     'Douyin selected model must be related to the settled page identity'
 require "$MF_ADAPTER" 'session.nativeListIdentity = nativeListIdentityValidated ?' \
     'an unvalidated Douyin sessionId must never drive activation'
-require "$MF_ADAPTER" 'MFObservedDouyinRootController' \
-    'Douyin root container identity is missing'
-require "$MF_ADAPTER" 'popToRootViewControllerAnimated:NO' \
-    'Douyin chat-to-list activation must reset to the proven root container'
-require "$MF_ADAPTER" 'event=douyin-root-reset' \
-    'Douyin root reset lacks an explicit acceptance contract'
-require "$MF_ADAPTER" 'event=douyin-list-surface-ready' \
-    'Douyin connector must verify the contained list surface after root reset'
 require "$MF_ADAPTER" 'MFObservedClassMatchesExpectedBase' \
     'Douyin dynamic subclasses are not bounded to the installed base class'
 require "$MF_ADAPTER" 'avatarIsPlaceholder' \
@@ -372,16 +362,6 @@ require "$MF_ADAPTER" 'if (publishRequested)' \
     'Douyin unchanged list snapshots still publish'
 require "$MF_ADAPTER" '!existingSession.avatarCacheReal' \
     'Douyin retained real avatars can still be recaptured from dynamic cells'
-require "$MF_ADAPTER" 'listAttached && connectorReady' \
-    'Douyin list selection can run while the retained ChatList is detached'
-require "$MF_ADAPTER" 'listSelectionReady = listSurfaceReady' \
-    'Douyin list selection is not restricted to the visible native surface'
-require "$MF_ADAPTER" 'detachedSelectionAllowed=0' \
-    'Douyin detached ChatList can still drive a foreground push'
-if grep -Fq 'listSelectionReady = listSurfaceReady ||' "$MF_ADAPTER"; then
-    echo 'MFPlatform QuickReply production source test failed: detached Douyin list remains an activation route' >&2
-    exit 1
-fi
 require "$MF_ADAPTER" 'MFObservedMaximumConcurrentAvatarLoads = 2' \
     'platform avatar downloads lack a process-wide concurrency bound'
 if grep -Fq 'MFObservedDouyinAutomaticAvatarLoadLimit' "$MF_ADAPTER"; then
@@ -420,20 +400,18 @@ if printf '%s\n' "$DOUYIN_LIST_SOURCE" | \
 fi
 require "$MF_ADAPTER" 'globalInventoryPreserved=1' \
     'Douyin page bindings do not report global-inventory preservation'
-require "$MF_ADAPTER" 'matchedFullIdentity' \
-    'Douyin activation does not rebind the current full model identity'
-require "$MF_ADAPTER" 'event=douyin-list-route-admission' \
-    'Douyin list route does not expose visible-row admission'
+require "$MF_ADAPTER" 'event=douyin-global-route-selected' \
+    'Douyin Dock does not select the unique high-level route'
+require "$MF_ADAPTER" 'route=unique-high-level' \
+    'Douyin Dock route is not explicitly unique'
+require "$MF_ADAPTER" 'listNavigationInvoked=0 rowMaterialized=0 rootResetInvoked=0' \
+    'Douyin Dock still depends on ChatList navigation'
 require "$MF_ADAPTER" 'scrollToRowAtIndexPath:indexPath' \
-    'Douyin offscreen row is not materialized through the App table'
+    'Douyin exact-cell avatar recovery no longer materializes its App row'
 require "$MF_ADAPTER" 'atScrollPosition:UITableViewScrollPositionMiddle' \
-    'Douyin materialization does not use a deterministic row position'
-require "$MF_ADAPTER" 'materializationSucceeded=%d' \
-    'Douyin materialization result is not auditable'
-require "$MF_ADAPTER" 'event=douyin-list-offset-restored' \
-    'Douyin temporary row materialization does not restore list position'
-require "$MF_ADAPTER" '[strongTableView setContentOffset:' \
-    'Douyin materialization leaves the native list scrolled'
+    'Douyin exact-cell avatar materialization is not deterministic'
+require "$MF_ADAPTER" '[tableView setContentOffset:originalOffset animated:NO]' \
+    'Douyin exact-cell avatar recovery leaves the native list scrolled'
 if grep -Fq 'scrollToRowAtIndexPath:indexPath' "$MF_ADAPTER" &&
    grep -Fq 'animated:YES' "$MF_ADAPTER"; then
     echo 'MFPlatform QuickReply production source test failed: Douyin offscreen row materialization animates visible UI' >&2
@@ -561,10 +539,18 @@ require "$MF_ADAPTER" 'strongSelf.selectedIdentity = visibleIdentity;' \
     'Douyin selected ring cannot clear when the chat surface disappears'
 require "$MF_ADAPTER" 'if (self.pendingActivationAck == nil &&' \
     'Douyin manual list selection is not separated from Dock activation accounting'
-require "$MF_ADAPTER" '!self.douyinDockSelectionInFlight' \
-    'Douyin programmatic list selection can still double-count activation'
+require "$MF_ADAPTER" '!self.douyinGlobalRouteInvocationInFlight' \
+    'Douyin high-level Dock route can double-count a manual list selection'
 require "$MF_ADAPTER" 'if (![self.selectedIdentity isEqualToString:identity])' \
     'Douyin conversation observation can still duplicate the settled activation publish'
+if grep -Fq 'douyinResolveCurrentIndexForSession' "$MF_ADAPTER" ||
+   grep -Fq 'event=douyin-list-route-admission' "$MF_ADAPTER" ||
+   grep -Fq 'event=douyin-root-reset' "$MF_ADAPTER" ||
+   grep -Fq 'route=list-selection' "$MF_ADAPTER" ||
+   grep -Fq 'MFObservedOriginalDouyinSelect(listController' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: a second Douyin Dock route remains compiled' >&2
+    exit 1
+fi
 if grep -F 'selectedCleared' "$MF_ADAPTER" | grep -Fq 'douyin'; then
     echo 'MFPlatform QuickReply production source test failed: Douyin blue ring is still cleared only by ChatList appearance' >&2
     exit 1
@@ -603,12 +589,8 @@ if grep -Fq 'event=douyin-route-model-diagnostic' "$MF_ADAPTER" ||
     echo 'MFPlatform QuickReply production source test failed: completed Douyin route-model diagnostic is still active' >&2
     exit 1
 fi
-require "$MF_ADAPTER" 'event=douyin-high-level-fallback' \
-    'Douyin loaded-page misses cannot fall back to the global route'
-if grep -Fq 'if (!routed && authoritativeListAvailable)' "$MF_ADAPTER"; then
-    echo 'MFPlatform QuickReply production source test failed: a loaded partial list still blocks global high-level routing' >&2
-    exit 1
-fi
+require "$MF_ADAPTER" 'event=douyin-global-route-selected' \
+    'Douyin Dock does not always enter the global route'
 require "$MF_ADAPTER" 'MFObservedDouyinAvatarPlaceholderOffset = 521443972' \
     'Douyin App-native default avatar placeholder is not pinned'
 require "$MF_ADAPTER" '@"defaultAvatarPlaceholder"' \
@@ -621,15 +603,15 @@ if grep -Fq 'douyin-headless-pagination' "$MF_ADAPTER" ||
     exit 1
 fi
 require "$MF_ADAPTER" 'self.pendingAvatarData = MFObservedDouyinAvatarDataFromExactCell(cell);' \
-    'manual and Dock Douyin selection do not share the exact avatar container'
+    'manual Douyin list selection does not use the exact avatar container'
 if grep -Fq 'MFObservedAvatarDataFromView(cell, @"douyin")' "$MF_ADAPTER"; then
     echo 'MFPlatform QuickReply production source test failed: generic Douyin cell image scanning still precedes the native provider' >&2
     exit 1
 fi
 require "$MF_ADAPTER" '[self observeQQCollectionSelection:collection' \
     'QQ Dock activation bypasses the manual-list avatar binding path'
-require "$MF_ADAPTER" '[self observeDouyinSelectionWithController:listController' \
-    'Douyin Dock activation bypasses the manual-list avatar binding path'
+require "$MF_ADAPTER" 'observeDouyinSelectionWithController:controller' \
+    'Douyin manual-list avatar/identity observer is no longer connected'
 if grep -Fq '(void)platform;' "$MF_ADAPTER"; then
     echo 'MFPlatform QuickReply production source test failed: avatar cell capture still ignores platform ownership' >&2
     exit 1
