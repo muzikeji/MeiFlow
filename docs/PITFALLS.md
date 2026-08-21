@@ -612,6 +612,13 @@
 - **规则**：无参数factory路线关闭；不得增加延时、attempt、容器类型、KVC或手工`alloc/init`来绕过正常nil。下一证据只能来自App自然装配：观察ChatList exact `set/getChatListDataController`、实际controller class、dependency和weak生命周期；manager的identity查询只核对ABI，不读取/调用identity，不调用load。已经闭合的Conversation转换和factory one-shot诊断都从运行路径删除。
 - **状态**：98已完成并否定无参数factory；99源码commit=`ab05fec`、tag=`meiflow-0.8.8-99-code`改为App原生binding/weak-retention metadata-only观察，旧factory实现和二进制日志字符串已删除。99待目标设备进入一次私信列表取得真实controller绑定，不是全量功能包。
 
+### 5.50 类上存在controller属性不等于当前功能分支使用该属性
+
+- **直接证据**：99设备中抖音PID=`35873`完成20→67并真实进入私信列表，`douyin-list-refresh-drained ready=1`出现3轮；`setChatListDataController:`的exact types/image/offset、原IMP和hook后IMP均已进入`hook-install complete=1`，但setter事件始终0，getter fallback也未得到对象，所以binding/retention都为0。列表仍正常刷新，证明数据来自另一owner，不能把“类元数据存在属性”外推为运行时使用。
+- **坑**：看到getter/setter和ivar就假定页面通过该属性装配；在setter不调用后继续hook init/dealloc或强持有nil候选；把没有建立weak receiver误写成“receiver在8秒后释放”。这些都会把未启用的兼容属性当成当前架构。
+- **规则**：页面属性路径关闭。当前代码和元数据共同指向`AWEIMBaseDataController.sharedInstance`：它直接拥有主/子controller、chatArray/chatDict、`hasMoreChat`和`loadRemainingChatListWithCompletion:`，而ChatList load-more也显式检查`BaseDataContorller`。下一步只读单例对象图；不调用create/setup/load，不再观察ChatList属性。
+- **状态**：100源码commit=`84b8b7c`、tag=`meiflow-0.8.8-100-code`实现Base singleton首页one-shot诊断，99 hook/weak-retention和二进制字符串已删除；待目标设备只停首页验证，不是功能包。
+
 ## 6. 构建与发布
 
 ### 6.1 构建上下文会混入旧产物
