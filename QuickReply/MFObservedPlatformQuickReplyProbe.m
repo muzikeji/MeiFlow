@@ -139,7 +139,6 @@ static uint64_t const MFObservedDouyinBaseChatArrayOffset = 523512756;
 static uint64_t const MFObservedDouyinBaseChatDictionaryOffset = 523512828;
 static uint64_t const MFObservedDouyinBaseFinishedFirstPageOffset = 523513008;
 static uint64_t const MFObservedDouyinBaseChatDataControllerOffset = 523513056;
-static uint64_t const MFObservedDouyinBaseChildDataControllersOffset = 523513116;
 static NSString * const MFObservedDouyinRefactorDataControllerClass =
     @"AWEIMRefactorChatDataController";
 static uint64_t const MFObservedDouyinRefactorLoadOffset = 524492500;
@@ -178,6 +177,7 @@ static NSTimeInterval const MFObservedDouyinRemainingSessionsTimeout = 15.0;
 static NSTimeInterval const MFObservedDouyinListRefreshDebounce = 0.12;
 static NSTimeInterval const MFObservedDouyinBaseDiagnosticFallbackDelay =
     10.0;
+static NSTimeInterval const MFObservedDouyinBaseLoadDiagnosticTimeout = 15.0;
 
 typedef void (*MFObservedViewDidAppearIMP)(id, SEL, BOOL);
 typedef void (*MFObservedQQCollectionSelectIMP)(id, SEL, id, id);
@@ -423,8 +423,9 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) BOOL douyinRemainingSessionsFinished;
 @property (nonatomic, assign) uint64_t douyinRemainingSessionsSequence;
 @property (nonatomic, assign) NSUInteger douyinRemainingUpdateEventCount;
-@property (nonatomic, assign) BOOL
-    douyinBaseDataControllerDiagnosticFinished;
+@property (nonatomic, assign) BOOL douyinBaseLoadDiagnosticStarted;
+@property (nonatomic, assign) BOOL douyinBaseLoadDiagnosticFinished;
+@property (nonatomic, assign) uint64_t douyinBaseLoadDiagnosticSequence;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *>
     *lastDouyinInventoryStructure;
 @property (nonatomic, copy, nullable) NSString *pendingActivationIdentity;
@@ -458,7 +459,7 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 - (nullable id)douyinRouteModelForSession:
             (MFObservedPlatformSession *)session
                                       converted:(BOOL *)convertedOut;
-- (void)runDouyinBaseDataControllerDiagnostic;
+- (void)runDouyinBaseLoadDiagnostic;
 - (void)observeDouyinListDidUpdate:(id)controller;
 - (void)observeDouyinChatsDidUpdate:(id)manager;
 - (BOOL)refreshQQInventoryFromController:(UIViewController *)controller;
@@ -1699,7 +1700,7 @@ static BOOL MFObservedControllerContainsDescendant(
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
             (int64_t)(MFObservedDouyinBaseDiagnosticFallbackDelay *
                 NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            [weakSelf runDouyinBaseDataControllerDiagnostic];
+            [weakSelf runDouyinBaseLoadDiagnostic];
         });
     }
     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=started platform=%@ bundle=%@ generationReady=1 exactVersion=1 identityLogged=0",
@@ -3887,19 +3888,19 @@ static BOOL MFObservedControllerContainsDescendant(
     return routeModel;
 }
 
-- (void)runDouyinBaseDataControllerDiagnostic {
+- (void)runDouyinBaseLoadDiagnostic {
     if (!NSThread.isMainThread) {
         __weak typeof(self) weakSelf = self;
         dispatch_async(dispatch_get_main_queue(), ^{
-            [weakSelf runDouyinBaseDataControllerDiagnostic];
+            [weakSelf runDouyinBaseLoadDiagnostic];
         });
         return;
     }
-    if (self.douyinBaseDataControllerDiagnosticFinished ||
+    if (self.douyinBaseLoadDiagnosticStarted ||
+        self.douyinBaseLoadDiagnosticFinished ||
         ![self.platformIdentifier isEqualToString:@"douyin"]) {
         return;
     }
-    self.douyinBaseDataControllerDiagnosticFinished = YES;
     Class baseClass = NSClassFromString(
         MFObservedDouyinBaseDataControllerClass);
     Class baseMetaClass = object_getClass(baseClass);
@@ -3922,6 +3923,13 @@ static BOOL MFObservedControllerContainsDescendant(
             sharedThrew = YES;
         }
     }
+    IMP baseLoadImplementation = NULL;
+    BOOL baseLoadContract = MFObservedMethodContract(
+        baseClass,
+        NSSelectorFromString(@"loadRemainingChatListWithCompletion:"),
+        "v24@0:8@?16", @"AwemeCore",
+        MFObservedDouyinBaseLoadRemainingOffset,
+        &baseLoadImplementation);
     IMP unusedImplementation = NULL;
     BOOL createChildrenContract = MFObservedMethodContract(
         baseClass,
@@ -3933,113 +3941,219 @@ static BOOL MFObservedControllerContainsDescendant(
         baseClass, NSSelectorFromString(@"setupIMDataWithContext:"),
         "v24@0:8@16", @"AwemeCore",
         MFObservedDouyinBaseSetupIMDataOffset, &unusedImplementation);
-    BOOL baseLoadContract = MFObservedMethodContract(
-        baseClass,
-        NSSelectorFromString(@"loadRemainingChatListWithCompletion:"),
-        "v24@0:8@?16", @"AwemeCore",
-        MFObservedDouyinBaseLoadRemainingOffset, &unusedImplementation);
-    id chatDataController = MFObservedInvokeObjectGetter(
+    id refactorController = MFObservedInvokeObjectGetter(
         baseController, baseClass, @"chatDataController", @"AwemeCore",
         MFObservedDouyinBaseChatDataControllerOffset);
-    id childDataControllers = MFObservedInvokeObjectGetter(
-        baseController, baseClass, @"childDataControllers", @"AwemeCore",
-        MFObservedDouyinBaseChildDataControllersOffset);
-    id chatArray = MFObservedInvokeObjectGetter(
-        baseController, baseClass, @"chatArray", @"AwemeCore",
-        MFObservedDouyinBaseChatArrayOffset);
-    id chatDictionary = MFObservedInvokeObjectGetter(
-        baseController, baseClass, @"chatDict", @"AwemeCore",
-        MFObservedDouyinBaseChatDictionaryOffset);
-    BOOL hasMoreChat = NO;
-    BOOL hasMoreChatKnown = MFObservedInvokeBoolGetter(
-        baseController, baseClass, @"hasMoreChat", @"AwemeCore",
-        MFObservedDouyinBaseHasMoreChatOffset, &hasMoreChat);
-    BOOL finishedFirstPage = NO;
-    BOOL finishedFirstPageKnown = MFObservedInvokeBoolGetter(
-        baseController, baseClass, @"isFinishedLoadFirstPageData",
-        @"AwemeCore", MFObservedDouyinBaseFinishedFirstPageOffset,
-        &finishedFirstPage);
-    BOOL childContainerValid =
-        [childDataControllers isKindOfClass:NSArray.class] &&
-        [(NSArray *)childDataControllers count] <= 32;
-    NSArray *children = childContainerValid ? childDataControllers : @[];
-    NSMutableSet<NSString *> *childClasses = [NSMutableSet set];
     Class refactorClass = NSClassFromString(
         MFObservedDouyinRefactorDataControllerClass);
-    NSUInteger refactorChildCount = 0;
-    BOOL chatDataControllerInChildren = NO;
-    for (id child in children) {
-        if (child == nil) {
-            continue;
-        }
-        [childClasses addObject:NSStringFromClass(object_getClass(child))];
-        refactorChildCount += object_getClass(child) == refactorClass;
-        chatDataControllerInChildren = chatDataControllerInChildren ||
-            child == chatDataController;
-    }
-    BOOL refactorExact = chatDataController != nil &&
-        object_getClass(chatDataController) == refactorClass;
-    BOOL refactorFamily = chatDataController != nil &&
-        refactorClass != Nil &&
-        [chatDataController isKindOfClass:refactorClass];
-    int64_t refactorChatCount = 0;
-    BOOL refactorChatCountKnown = MFObservedInvokeSignedIntegerGetter(
-        chatDataController, refactorClass, @"chatCount", "q16@0:8",
-        @"AwemeCore", MFObservedDouyinRefactorChatCountOffset,
-        &refactorChatCount);
-    BOOL refactorHasMore = NO;
-    BOOL refactorHasMoreKnown = MFObservedInvokeBoolGetter(
-        chatDataController, refactorClass, @"hasMore", @"AwemeCore",
-        MFObservedDouyinRefactorHasMoreOffset, &refactorHasMore);
-    BOOL refactorHasMoreRemote = NO;
-    BOOL refactorHasMoreRemoteKnown = MFObservedInvokeBoolGetter(
-        chatDataController, refactorClass, @"hasMoreRemoteChat",
-        @"AwemeCore", MFObservedDouyinRefactorHasMoreRemoteOffset,
-        &refactorHasMoreRemote);
+    BOOL refactorExact = refactorController != nil &&
+        object_getClass(refactorController) == refactorClass;
     id refactorManager = MFObservedInvokeObjectGetter(
-        chatDataController, refactorClass, @"chatDataManager", @"AwemeCore",
+        refactorController, refactorClass, @"chatDataManager", @"AwemeCore",
         MFObservedDouyinRefactorChatDataManagerOffset);
     id refactorConfig = MFObservedInvokeObjectGetter(
-        chatDataController, refactorClass, @"config", @"AwemeCore",
+        refactorController, refactorClass, @"config", @"AwemeCore",
         MFObservedDouyinRefactorConfigOffset);
-    BOOL refactorLoadContract = refactorFamily && MFObservedMethodContract(
+    BOOL refactorLoadContract = refactorExact && MFObservedMethodContract(
         refactorClass,
         NSSelectorFromString(@"loadRemainingChatListWithCompletion:"),
         "v24@0:8@?16", @"AwemeCore",
         MFObservedDouyinRefactorLoadOffset, &unusedImplementation);
-    BOOL chatArrayCountKnown =
-        [chatArray isKindOfClass:NSArray.class] &&
-        [(NSArray *)chatArray count] <= MFObservedMaximumSessions;
-    BOOL chatDictionaryCountKnown =
-        [chatDictionary isKindOfClass:NSDictionary.class] &&
-        [(NSDictionary *)chatDictionary count] <= MFObservedMaximumSessions;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-base-data-controller-diagnostic classPresent=%d sharedContract=%d sharedInvoked=%d sharedThrew=%d sharedReturned=%d sharedClass=%@ createChildrenContract=%d setupContract=%d baseLoadContract=%d chatDataControllerPresent=%d chatDataControllerClass=%@ childContainerValid=%d childControllerCount=%lu childControllerClasses=%@ refactorChildCount=%lu chatDataControllerInChildren=%d chatArrayCountKnown=%d chatArrayCount=%lu chatDictionaryCountKnown=%d chatDictionaryCount=%lu hasMoreChatKnown=%d hasMoreChat=%d finishedFirstPageKnown=%d finishedFirstPage=%d refactorExact=%d refactorFamily=%d refactorChatCountKnown=%d refactorChatCount=%lld refactorHasMoreKnown=%d refactorHasMore=%d refactorHasMoreRemoteKnown=%d refactorHasMoreRemote=%d refactorManagerPresent=%d refactorConfigPresent=%d refactorLoadContract=%d createChildrenInvoked=0 setupInvoked=0 identifyRead=0 loadInvoked=0 storePublished=0 navigationInvoked=0 controllerRetainedByProbe=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
-          baseClass != Nil, sharedContract, sharedInvoked, sharedThrew,
-          baseController != nil,
-          baseController == nil ? @"" :
-            NSStringFromClass(object_getClass(baseController)),
-          createChildrenContract, setupContract, baseLoadContract,
-          chatDataController != nil,
-          chatDataController == nil ? @"" :
-            NSStringFromClass(object_getClass(chatDataController)),
-          childContainerValid, (unsigned long)children.count,
-          [childClasses.allObjects sortedArrayUsingSelector:@selector(compare:)],
-          (unsigned long)refactorChildCount,
-          chatDataControllerInChildren,
-          chatArrayCountKnown,
-          (unsigned long)(chatArrayCountKnown ?
-            [(NSArray *)chatArray count] : 0),
-          chatDictionaryCountKnown,
-          (unsigned long)(chatDictionaryCountKnown ?
-            [(NSDictionary *)chatDictionary count] : 0),
-          hasMoreChatKnown, hasMoreChat,
-          finishedFirstPageKnown, finishedFirstPage,
-          refactorExact, refactorFamily,
-          refactorChatCountKnown, (long long)refactorChatCount,
-          refactorHasMoreKnown, refactorHasMore,
-          refactorHasMoreRemoteKnown, refactorHasMoreRemote,
-          refactorManager != nil, refactorConfig != nil,
-          refactorLoadContract);
+    NSDictionary<NSString *, NSNumber *> *(^readState)(id, id) =
+        ^NSDictionary<NSString *, NSNumber *> *(id base, id refactor) {
+        id baseArray = MFObservedInvokeObjectGetter(
+            base, baseClass, @"chatArray", @"AwemeCore",
+            MFObservedDouyinBaseChatArrayOffset);
+        id baseDictionary = MFObservedInvokeObjectGetter(
+            base, baseClass, @"chatDict", @"AwemeCore",
+            MFObservedDouyinBaseChatDictionaryOffset);
+        BOOL baseArrayKnown = [baseArray isKindOfClass:NSArray.class] &&
+            [(NSArray *)baseArray count] <= MFObservedMaximumSessions;
+        BOOL baseDictionaryKnown =
+            [baseDictionary isKindOfClass:NSDictionary.class] &&
+            [(NSDictionary *)baseDictionary count] <=
+                MFObservedMaximumSessions;
+        BOOL baseHasMore = NO;
+        BOOL baseHasMoreKnown = MFObservedInvokeBoolGetter(
+            base, baseClass, @"hasMoreChat", @"AwemeCore",
+            MFObservedDouyinBaseHasMoreChatOffset, &baseHasMore);
+        BOOL firstPageFinished = NO;
+        BOOL firstPageKnown = MFObservedInvokeBoolGetter(
+            base, baseClass, @"isFinishedLoadFirstPageData", @"AwemeCore",
+            MFObservedDouyinBaseFinishedFirstPageOffset,
+            &firstPageFinished);
+        int64_t refactorCount = 0;
+        BOOL refactorCountKnown = MFObservedInvokeSignedIntegerGetter(
+            refactor, refactorClass, @"chatCount", "q16@0:8",
+            @"AwemeCore", MFObservedDouyinRefactorChatCountOffset,
+            &refactorCount);
+        BOOL refactorHasMore = NO;
+        BOOL refactorHasMoreKnown = MFObservedInvokeBoolGetter(
+            refactor, refactorClass, @"hasMore", @"AwemeCore",
+            MFObservedDouyinRefactorHasMoreOffset, &refactorHasMore);
+        BOOL refactorHasMoreRemote = NO;
+        BOOL refactorHasMoreRemoteKnown = MFObservedInvokeBoolGetter(
+            refactor, refactorClass, @"hasMoreRemoteChat", @"AwemeCore",
+            MFObservedDouyinRefactorHasMoreRemoteOffset,
+            &refactorHasMoreRemote);
+        Class coreFactoryClass = NSClassFromString(
+            MFObservedDouyinCoreFactoryClass);
+        id coreFactory = MFObservedInvokeClassObjectGetter(
+            coreFactoryClass, @"sharedInstance", @"AwemeCore",
+            MFObservedDouyinCoreFactorySharedOffset);
+        id globalManager = MFObservedInvokeObjectGetter(
+            coreFactory, coreFactoryClass, @"chatDataManager", @"AwemeCore",
+            MFObservedDouyinGlobalChatManagerOffset);
+        id globalDictionary = MFObservedInvokeObjectGetter(
+            globalManager,
+            NSClassFromString(MFObservedDouyinGlobalChatManagerClass),
+            @"chatDict", @"AwemeCore",
+            MFObservedDouyinGlobalChatDictionaryOffset);
+        BOOL globalCountKnown =
+            [globalDictionary isKindOfClass:NSDictionary.class] &&
+            [(NSDictionary *)globalDictionary count] <=
+                MFObservedMaximumSessions;
+        return @{
+            @"baseArrayKnown": @(baseArrayKnown),
+            @"baseArrayCount": @(baseArrayKnown ?
+                [(NSArray *)baseArray count] : 0),
+            @"baseDictionaryKnown": @(baseDictionaryKnown),
+            @"baseDictionaryCount": @(baseDictionaryKnown ?
+                [(NSDictionary *)baseDictionary count] : 0),
+            @"baseHasMoreKnown": @(baseHasMoreKnown),
+            @"baseHasMore": @(baseHasMore),
+            @"firstPageKnown": @(firstPageKnown),
+            @"firstPageFinished": @(firstPageFinished),
+            @"refactorCountKnown": @(refactorCountKnown),
+            @"refactorCount": @(refactorCount),
+            @"refactorHasMoreKnown": @(refactorHasMoreKnown),
+            @"refactorHasMore": @(refactorHasMore),
+            @"refactorHasMoreRemoteKnown": @(refactorHasMoreRemoteKnown),
+            @"refactorHasMoreRemote": @(refactorHasMoreRemote),
+            @"globalCountKnown": @(globalCountKnown),
+            @"globalCount": @(globalCountKnown ?
+                [(NSDictionary *)globalDictionary count] : 0)
+        };
+    };
+    NSDictionary<NSString *, NSNumber *> *initialState =
+        readState(baseController, refactorController);
+    BOOL ready = sharedContract && sharedInvoked && !sharedThrew &&
+        [baseController isKindOfClass:baseClass] && baseLoadContract &&
+        createChildrenContract && setupContract && refactorExact &&
+        refactorManager != nil && refactorConfig != nil &&
+        refactorLoadContract && [initialState[@"baseArrayKnown"] boolValue] &&
+        [initialState[@"baseDictionaryKnown"] boolValue] &&
+        [initialState[@"baseHasMoreKnown"] boolValue] &&
+        [initialState[@"baseHasMore"] boolValue] &&
+        [initialState[@"firstPageKnown"] boolValue] &&
+        [initialState[@"firstPageFinished"] boolValue] &&
+        [initialState[@"refactorCountKnown"] boolValue] &&
+        [initialState[@"refactorHasMoreKnown"] boolValue] &&
+        [initialState[@"refactorHasMore"] boolValue] &&
+        [initialState[@"refactorHasMoreRemoteKnown"] boolValue] &&
+        [initialState[@"refactorHasMoreRemote"] boolValue];
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-base-load-diagnostic stage=preflight ready=%d sharedContract=%d sharedInvoked=%d sharedThrew=%d sharedReturned=%d baseLoadContract=%d createChildrenContract=%d setupContract=%d refactorExact=%d refactorManagerPresent=%d refactorConfigPresent=%d refactorLoadContract=%d initialBaseArrayKnown=%d initialBaseArrayCount=%lu initialBaseDictionaryKnown=%d initialBaseDictionaryCount=%lu initialGlobalCountKnown=%d initialGlobalCount=%lu initialRefactorCountKnown=%d initialRefactorCount=%lld initialBaseHasMoreKnown=%d initialBaseHasMore=%d initialFirstPageKnown=%d initialFirstPageFinished=%d initialRefactorHasMoreKnown=%d initialRefactorHasMore=%d initialRefactorHasMoreRemoteKnown=%d initialRefactorHasMoreRemote=%d baseLoadInvoked=%d pageLoop=0 createChildrenInvoked=0 setupInvoked=0 identifyRead=0 storePublished=0 navigationInvoked=0 periodicTimer=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+          ready, sharedContract, sharedInvoked, sharedThrew,
+          baseController != nil, baseLoadContract, createChildrenContract,
+          setupContract, refactorExact, refactorManager != nil,
+          refactorConfig != nil, refactorLoadContract,
+          [initialState[@"baseArrayKnown"] boolValue],
+          (unsigned long)[initialState[@"baseArrayCount"] unsignedLongValue],
+          [initialState[@"baseDictionaryKnown"] boolValue],
+          (unsigned long)[initialState[@"baseDictionaryCount"]
+            unsignedLongValue],
+          [initialState[@"globalCountKnown"] boolValue],
+          (unsigned long)[initialState[@"globalCount"] unsignedLongValue],
+          [initialState[@"refactorCountKnown"] boolValue],
+          [initialState[@"refactorCount"] longLongValue],
+          [initialState[@"baseHasMoreKnown"] boolValue],
+          [initialState[@"baseHasMore"] boolValue],
+          [initialState[@"firstPageKnown"] boolValue],
+          [initialState[@"firstPageFinished"] boolValue],
+          [initialState[@"refactorHasMoreKnown"] boolValue],
+          [initialState[@"refactorHasMore"] boolValue],
+          [initialState[@"refactorHasMoreRemoteKnown"] boolValue],
+          [initialState[@"refactorHasMoreRemote"] boolValue], 0);
+    if (!ready) {
+        self.douyinBaseLoadDiagnosticFinished = YES;
+        return;
+    }
+    self.douyinBaseLoadDiagnosticStarted = YES;
+    uint64_t sequence = ++self.douyinBaseLoadDiagnosticSequence;
+    __weak typeof(self) weakSelf = self;
+    __weak id weakBaseController = baseController;
+    __weak id weakRefactorController = refactorController;
+    void (^finish)(BOOL, BOOL, BOOL, NSString *) =
+        ^(BOOL completionCalled, BOOL completionHasMoreKnown,
+          BOOL completionHasMore, NSString *reason) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            typeof(self) strongSelf = weakSelf;
+            if (strongSelf == nil ||
+                !strongSelf.douyinBaseLoadDiagnosticStarted ||
+                strongSelf.douyinBaseLoadDiagnosticSequence != sequence) {
+                return;
+            }
+            NSDictionary<NSString *, NSNumber *> *finalState =
+                readState(weakBaseController, weakRefactorController);
+            strongSelf.douyinBaseLoadDiagnosticStarted = NO;
+            strongSelf.douyinBaseLoadDiagnosticFinished = YES;
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-base-load-diagnostic stage=terminal ready=1 completionCalled=%d completionHasMoreKnown=%d completionHasMore=%d reason=%@ baseReceiverAlive=%d refactorReceiverAlive=%d finalBaseArrayKnown=%d finalBaseArrayCount=%lu baseArrayGrew=%d finalBaseDictionaryKnown=%d finalBaseDictionaryCount=%lu baseDictionaryGrew=%d finalGlobalCountKnown=%d finalGlobalCount=%lu globalCountGrew=%d finalRefactorCountKnown=%d finalRefactorCount=%lld refactorCountGrew=%d finalBaseHasMoreKnown=%d finalBaseHasMore=%d finalFirstPageKnown=%d finalFirstPageFinished=%d finalRefactorHasMoreKnown=%d finalRefactorHasMore=%d finalRefactorHasMoreRemoteKnown=%d finalRefactorHasMoreRemote=%d baseLoadInvoked=%d pageLoop=0 createChildrenInvoked=0 setupInvoked=0 identifyRead=0 storePublished=0 navigationInvoked=0 periodicTimer=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+                  completionCalled, completionHasMoreKnown,
+                  completionHasMore, reason,
+                  weakBaseController != nil, weakRefactorController != nil,
+                  [finalState[@"baseArrayKnown"] boolValue],
+                  (unsigned long)[finalState[@"baseArrayCount"]
+                    unsignedLongValue],
+                  [finalState[@"baseArrayCount"] unsignedLongValue] >
+                    [initialState[@"baseArrayCount"] unsignedLongValue],
+                  [finalState[@"baseDictionaryKnown"] boolValue],
+                  (unsigned long)[finalState[@"baseDictionaryCount"]
+                    unsignedLongValue],
+                  [finalState[@"baseDictionaryCount"] unsignedLongValue] >
+                    [initialState[@"baseDictionaryCount"]
+                        unsignedLongValue],
+                  [finalState[@"globalCountKnown"] boolValue],
+                  (unsigned long)[finalState[@"globalCount"]
+                    unsignedLongValue],
+                  [finalState[@"globalCount"] unsignedLongValue] >
+                    [initialState[@"globalCount"] unsignedLongValue],
+                  [finalState[@"refactorCountKnown"] boolValue],
+                  [finalState[@"refactorCount"] longLongValue],
+                  [finalState[@"refactorCount"] longLongValue] >
+                    [initialState[@"refactorCount"] longLongValue],
+                  [finalState[@"baseHasMoreKnown"] boolValue],
+                  [finalState[@"baseHasMore"] boolValue],
+                  [finalState[@"firstPageKnown"] boolValue],
+                  [finalState[@"firstPageFinished"] boolValue],
+                  [finalState[@"refactorHasMoreKnown"] boolValue],
+                  [finalState[@"refactorHasMore"] boolValue],
+                  [finalState[@"refactorHasMoreRemoteKnown"] boolValue],
+                  [finalState[@"refactorHasMoreRemote"] boolValue], 1);
+        });
+    };
+    void (^completion)(BOOL) = ^(BOOL hasMore) {
+        finish(YES, YES, hasMore, @"completion");
+    };
+    @try {
+        ((void (*)(id, SEL, id))(void *)baseLoadImplementation)(
+            baseController,
+            NSSelectorFromString(@"loadRemainingChatListWithCompletion:"),
+            completion);
+    } @catch (__unused NSException *exception) {
+        finish(NO, NO, NO, @"exception");
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(MFObservedDouyinBaseLoadDiagnosticTimeout *
+            NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil ||
+            !strongSelf.douyinBaseLoadDiagnosticStarted ||
+            strongSelf.douyinBaseLoadDiagnosticSequence != sequence) {
+            return;
+        }
+        finish(NO, NO, NO, @"timeout");
+    });
 }
 
 - (void)observeDouyinListDidUpdate:(id)controller {
@@ -4106,7 +4220,8 @@ static BOOL MFObservedControllerContainsDescendant(
         self.douyinRemainingUpdateEventCount += 1;
         return;
     }
-    if (self.douyinBaseDataControllerDiagnosticFinished) {
+    if (self.douyinBaseLoadDiagnosticStarted ||
+        self.douyinBaseLoadDiagnosticFinished) {
         return;
     }
     if (self.douyinGlobalBootstrapComplete) {
@@ -4120,7 +4235,8 @@ static BOOL MFObservedControllerContainsDescendant(
             MFObservedDouyinGlobalChatManagerClass);
         if (strongSelf == nil || strongSelf.douyinGlobalBootstrapComplete ||
             strongSelf.douyinRemainingSessionsStarted ||
-            strongSelf.douyinBaseDataControllerDiagnosticFinished ||
+            strongSelf.douyinBaseLoadDiagnosticStarted ||
+            strongSelf.douyinBaseLoadDiagnosticFinished ||
             ![weakManager isKindOfClass:managerClass]) {
             return;
         }
@@ -4217,7 +4333,8 @@ static BOOL MFObservedControllerContainsDescendant(
         ![self.platformIdentifier isEqualToString:@"douyin"] ||
         self.douyinGlobalBootstrapComplete ||
         self.douyinRemainingSessionsStarted ||
-        self.douyinBaseDataControllerDiagnosticFinished) {
+        self.douyinBaseLoadDiagnosticStarted ||
+        self.douyinBaseLoadDiagnosticFinished) {
         return;
     }
     if (attempt == 0) {
@@ -4245,7 +4362,8 @@ static BOOL MFObservedControllerContainsDescendant(
         if (strongSelf.douyinGlobalBootstrapComplete) {
             strongSelf.douyinGlobalBootstrapScheduled = NO;
         } else if (strongSelf.douyinRemainingSessionsStarted ||
-                   strongSelf.douyinBaseDataControllerDiagnosticFinished) {
+                   strongSelf.douyinBaseLoadDiagnosticStarted ||
+                   strongSelf.douyinBaseLoadDiagnosticFinished) {
             strongSelf.douyinGlobalBootstrapScheduled = NO;
         } else {
             [strongSelf scheduleDouyinGlobalBootstrapAttempt:attempt + 1];
@@ -4419,14 +4537,14 @@ static BOOL MFObservedControllerContainsDescendant(
     BOOL remainingStartedNow = complete &&
         [self startDouyinRemainingSessionsIfPossible:manager
                                          initialCount:chatDictionary.count];
-    BOOL baseDataControllerDiagnosticReady =
+    BOOL baseLoadDiagnosticReady =
         complete && self.douyinRemainingSessionsFinished;
-    if (baseDataControllerDiagnosticReady) {
-        [self runDouyinBaseDataControllerDiagnostic];
+    if (baseLoadDiagnosticReady) {
+        [self runDouyinBaseLoadDiagnostic];
     }
     self.douyinGlobalBootstrapComplete = NO;
     BOOL deferInitialPublication = complete;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-bootstrap ready=0 rawCount=%lu accepted=%lu directConversationCount=%lu modelCount=%lu routeEligibilityKnown=%lu routeEligible=%lu routeEligibilityUnknown=%lu rejected=%lu exactABI=1 remainingStartedNow=%d remainingStarted=%d remainingFinished=%d baseDataControllerDiagnosticReady=%d baseDataControllerDiagnosticFinished=%d publicationDeferred=%d diagnosticOnly=1 storePublished=0 identityLogged=0 nicknameLogged=0 avatarURLLogged=0",
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-bootstrap ready=0 rawCount=%lu accepted=%lu directConversationCount=%lu modelCount=%lu routeEligibilityKnown=%lu routeEligible=%lu routeEligibilityUnknown=%lu rejected=%lu exactABI=1 remainingStartedNow=%d remainingStarted=%d remainingFinished=%d baseLoadDiagnosticReady=%d baseLoadDiagnosticStarted=%d baseLoadDiagnosticFinished=%d publicationDeferred=%d diagnosticOnly=1 storePublished=0 identityLogged=0 nicknameLogged=0 avatarURLLogged=0",
           (unsigned long)chatDictionary.count,
           (unsigned long)accepted,
           (unsigned long)directConversationCount,
@@ -4438,8 +4556,9 @@ static BOOL MFObservedControllerContainsDescendant(
           remainingStartedNow,
           self.douyinRemainingSessionsStarted,
           self.douyinRemainingSessionsFinished,
-          baseDataControllerDiagnosticReady,
-          self.douyinBaseDataControllerDiagnosticFinished,
+          baseLoadDiagnosticReady,
+          self.douyinBaseLoadDiagnosticStarted,
+          self.douyinBaseLoadDiagnosticFinished,
           deferInitialPublication);
     return NO;
 }

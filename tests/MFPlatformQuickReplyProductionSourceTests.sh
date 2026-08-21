@@ -479,8 +479,7 @@ for base_contract in \
     'MFObservedDouyinBaseChatArrayOffset = 523512756' \
     'MFObservedDouyinBaseChatDictionaryOffset = 523512828' \
     'MFObservedDouyinBaseFinishedFirstPageOffset = 523513008' \
-    'MFObservedDouyinBaseChatDataControllerOffset = 523513056' \
-    'MFObservedDouyinBaseChildDataControllersOffset = 523513116'; do
+    'MFObservedDouyinBaseChatDataControllerOffset = 523513056'; do
     require "$MF_ADAPTER" "$base_contract" \
         "Douyin process-level base data-controller ABI is missing: $base_contract"
 done
@@ -497,12 +496,26 @@ require "$MF_ADAPTER" 'MFObservedDouyinRefactorHasMoreRemoteOffset =' \
     'Douyin refactor remote-availability ABI is missing'
 require "$MF_ADAPTER" '524494096;' \
     'Douyin refactor remote-availability offset is not pinned'
-require "$MF_ADAPTER" 'event=douyin-base-data-controller-diagnostic' \
-    'Douyin process-level base data-controller diagnostic is not observable'
-require "$MF_ADAPTER" 'childControllerClasses=%@' \
-    'Douyin base child controller classes are not value-free observable'
-require "$MF_ADAPTER" 'createChildrenInvoked=0 setupInvoked=0 identifyRead=0 loadInvoked=0 storePublished=0 navigationInvoked=0' \
-    'Douyin base diagnostic can construct, initialize, identify, load, publish, or navigate'
+require "$MF_ADAPTER" 'MFObservedDouyinBaseLoadDiagnosticTimeout = 15.0' \
+    'Douyin Base load diagnostic has no bounded terminal timeout'
+require "$MF_ADAPTER" 'event=douyin-base-load-diagnostic stage=preflight' \
+    'Douyin Base single-load preflight is not observable'
+require "$MF_ADAPTER" 'event=douyin-base-load-diagnostic stage=terminal' \
+    'Douyin Base single-load terminal is not observable'
+require "$MF_ADAPTER" 'void (^completion)(BOOL)' \
+    'Douyin Base load completion ABI does not preserve App hasMore result'
+require "$MF_ADAPTER" 'completionHasMoreKnown=%d completionHasMore=%d' \
+    'Douyin Base load completion result is not value-free observable'
+require "$MF_ADAPTER" 'baseLoadInvoked=%d pageLoop=0' \
+    'Douyin Base load diagnostic can invoke more than one page'
+require "$MF_ADAPTER" 'createChildrenInvoked=0 setupInvoked=0 identifyRead=0 storePublished=0 navigationInvoked=0 periodicTimer=0' \
+    'Douyin Base load diagnostic can construct, initialize, identify, publish, navigate, or poll'
+require "$MF_ADAPTER" 'douyinBaseLoadDiagnosticStarted' \
+    'Douyin Base load diagnostic is not process one-shot'
+if grep -Fq 'event=douyin-base-data-controller-diagnostic' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: completed Douyin Base metadata-only diagnostic remains active' >&2
+    exit 1
+fi
 if grep -Fq 'event=douyin-list-data-controller-binding' "$MF_ADAPTER" ||
    grep -Fq 'event=douyin-list-data-controller-retention' "$MF_ADAPTER" ||
    grep -Fq '@"setChatListDataController:"' "$MF_ADAPTER"; then
