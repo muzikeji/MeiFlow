@@ -151,7 +151,8 @@ Coordinator、Presenter、SessionRegistry 和 SurfaceLease 必须在每个稳定
 同一 typed 状态，不能用 frame、alpha、layer 数或任务卡单独猜成功。
 
 当前产品合同还明确：窗外触摸穿透给下层，**不关闭主 floating presentation**；白条
-双击才是 keepalive close。Mini 内容实时但由独立 SpringBoard 输入盾接管触摸，不能
+双击才是 keepalive close。Mini 内容实时但由 SpringBoard 主显示级单一全局 recognizer
+接管 tap/pan，不能
 把 Mini 当成缩小的 Lightweight。竖屏全屏 App 的底部斜向上滑是固定输入：识别器先
 保持 `Possible` 让普通 Home 上滑继续透传，只有轨迹明确进入左/右顶部目标区后才接管，
 并把同一前台 App 路由为对应侧 Mini。通知下拉已在 39 的目标设备视觉测试中通过；
@@ -244,7 +245,8 @@ fail-closed 安全上限，不是候选池或 UI 展示上限。Dock 同时显�
 `m_nsUsrName`，只向 Adapter 返回设备本地 keyed HMAC，用于合并 replacement `CContact`
 实例；该探针取得的原值不离开调用。完整 inventory 的 authenticated `rebind` 则明确把
 `clientRecordID/internalUsername/nickname/avatarData/activationCount/hasUnread/unreadStateKnown`
-传给 SpringBoard，由 schema v3 store 以 `internalUsername` 去重并分配稳定 opaque handle。
+传给 SpringBoard，由 schema v4 store 以 `internalUsername` 去重并分配稳定 opaque handle，
+同时持久化 App-native 头像是否已验证的 `avatarVerified`；旧 schema v2/v3 只用于受限迁移。
 微信 client snapshot 仍只有
 `opaqueHandle/avatarData/activationCount/firstObservedSequence/selected`；SpringBoard 在交给
 Dock 前只叠加自身持久化的布尔 `hasUnread`，不含姓名、username、未读数值、正文、URL、
@@ -260,7 +262,7 @@ native anchor、navigation、manager、selected 和平台证据仍只在当前 p
 或唯一 list-root activation context 尚未就绪时每 `400ms` 重试，最多 6 次。该机制只提前
 当前进程的真实枚举；重试耗尽时 Dock 保持空白，不回退到持久 Store 视觉。
 
-authenticated snapshot 中增大的 `activationCount` 会按 opaque handle 单调回写 schema v3；
+authenticated snapshot 中增大的 `activationCount` 会按 opaque handle 单调回写 schema v4；
 计数不随微信进程重建而回退。当前 Dock 投影顺序为：黑名单过滤、单个固定会话、可选的
 最多 2 个常用会话、原生列表剩余顺序，并做全局去重。“显示常用会话”默认关闭，以原生
 列表作为默认顺序；用户显式开启后才插入最多两个常用头像。再次关闭只停用常用排序，
@@ -313,26 +315,28 @@ native sequence 一致，才返回成功 ACK。任何一步失败都返回负 AC
   `sessions-douyin-v1.plist`。三者不共享 generation、nonce、pending activation、native
   anchor、固定项或黑名单；只共用 Dock View 和纯排序策略。
 - 旧微信容器 `MFQuickReplyPersistentStore` 已删除；生产持久化只使用 SpringBoard-owned
-  `MFQuickReplySpringBoardStore` schema v3（可读取 schema v2 并将未读迁移为 false）。新
+  `MFQuickReplySpringBoardStore` schema v4（可读取 schema v2/v3；旧微信头像按既有同步
+  provider 迁移为 verified，旧 QQ/抖音头像迁移为 unverified）。新
   generation 仍必须重新绑定 native
   object/navigation/manager，不能从磁盘恢复 native object 或 pointer。
-- message activity/latest-message source、正文同步、消息发送均未接入。当前只把微信原生
-  未读计数折叠为布尔状态；具体未读数量不传输、不持久化、不显示。`0.8.8-52` 因把
+- message activity/latest-message source、正文同步、消息发送均未接入。三平台都只把原生
+  未读状态折叠为布尔 `hasUnread`；具体未读数量不传输、不持久化、不显示。QQ/抖音通过
+  平台隔离的 handle-only delta、后台唯一通知身份和成功 ACK 清除接入同一 `2pt` 绿圈。
+  `0.8.8-52` 因把
   `MMSessionInfo` 误传给 `getUnreadCountInSession:` 已被真机连续崩溃否定；53 改为只在
   内部 `username` 通过字符串边界校验后调用该 selector，真机已完成 261 项读取和 rebind、
   未再出现该崩溃；55 已确认 Dock 和启动绿圈。58 的微信事件驱动 handle-only 增量未读
   与 `2pt` 绿圈已由用户按 A→B 流程确认可用。
-- QQ/抖音 adapter 当前按精确 App build 锁定。85继续使用设备实际安装包已锁定的ABI：QQ走
-  `QQRecentController.msgListViewPart -> sessionRawData/sessionIndexMap -> OCRecentContactInfo`，
-  由当前index map唯一重查row、按原生`NSIndexPath`建序并调用真实collection selection；抖音启动时只读
-  `IESIMCoreServiceFactory.chatDataManager.chatDict` 中的
-  `TIMXOConversation.identifier/shortID/type/sortOrder/name/icon` 建立进程级库存并按原生
-  `sortOrder`建序，ChatList出现后再用真实row校准并优先走
-  真实table selection；列表不在屏幕上时走App自己的
-  `AWEIMTransferUtility` 高层conversation route并保留不含值的completion证据。85只有当前row已实例化cell时才走App原selection，离屏row直接走高层route；激活前重验完整identity，getter不可用时只接受current process唯一existing sessionId。路由完成仍由目标页面`viewDidAppear`事件即时ACK，
-  2秒只作deadline，不再用固定0.75秒一次性判定。旧QQ
-  RecentContactService/list/jump/push hook与81大规模metadata扫描已删除；85不调用App
-  `loadSessions`。抖音ChatList使用`accepted==reported`两阶段提交，部分列表不改变旧完整快照。平台placeholder不会覆盖Store已有不同头像；客户端先消费`avatarCacheReal`再以全进程最多2条补缺，后台取消，头像完成按批publication。83已接通两平台冷库存和冷进程通知；84已真机确认微信冷通知恢复，85的平台绑定、严格顺序与头像降载待真机。
+- QQ/抖音 adapter 当前按精确 App build 锁定。QQ 继续从
+  `QQRecentController.msgListViewPart -> sessionRawData/sessionIndexMap -> OCRecentContactInfo`
+  建立当前代库存，以当前 index map 唯一重查原生 row，并在公共 UIKit surface 准备完成后调用
+  已验证的真实 collection selection。抖音库存来自 App 全局/完整会话 owner，头像只走 App 自身
+  ProAvatar/AWEIMAvatarUtility 或精确 cell provider；插件保留的通用 `NSURLSession` 分支不属于
+  当前 QQ/抖音生产调用链。113 已删除抖音 Dock 的程序化列表导航、row materialize、root-reset
+  和 fallback，所有 Dock 命令统一调用 App 的 high-level global transfer；ChatList 只负责库存、
+  头像、顺序和手动点击观察。来源 controller 先规范化为 navigation top，单飞门、目标页面
+  settled、连续会话栈压平和来源页返回清理共同决定 ACK。用户已确认 113 真机验收结束；该
+  结论不改变微信/QQ 现有 connector，也不授权复制抖音私有 ABI。
 - 通知下拉按通知所属 bundle 打开对应 App Lightweight；微信是已验证精确会话基线，
   QQ/抖音在 78–83 中完成 Store handle→current generation connector 路由。84删除微信导航Hook
   固定5秒延迟，改为主线程下一周期立即安装、class/method未就绪时最多12次×200ms有界准备；exact ABI
@@ -388,8 +392,11 @@ UUID”顺序执行。完整、长期有效的操作约束见 [`docs/CONSTRAINTS
 注释与 README > 历史实验假设。任何文档若把“源码接线”写成“真机通过”，或把
 `MFConversationStore`、`chatReplace`、窗外点击关闭等旧叙事写成当前事实，都应立即修正。
 生产 Dock 排序只允许由 `MFQuickReplyProjectTransportDockItems` 实现；Coordinator
-不得保留第二套 comparator/排序循环。`MFSmallWindowService` 后续继续按已冻结的
-Support/Router/owner-transaction 边界分阶段拆分，每阶段必须保持行为和真机基线。
+不得保留第二套 comparator/排序循环。当前 `MFObservedPlatformQuickReplyProbe` 已按
+QQ/抖音/头像/未读/激活拆为同编译单元内部职责分片；`MFSmallWindowService` 已按
+Router/OwnerResolution/LockRecovery/Handoff/Close/Reporting 拆为同编译单元内部职责分片。
+原 `.m` 保留私有状态与组合顺序，源码护栏先展开 `.inc` 再检查；后续若升级为独立 category/
+对象，仍必须逐阶段保持 selector、状态布局、调用顺序和真机基线。
 跨模块的真机症状、根因和后续护栏统一汇总到
 [`docs/PITFALLS.md`](docs/PITFALLS.md)；当前治理结论和迁移边界见
 [`docs/ARCHITECTURE_AUDIT.md`](docs/ARCHITECTURE_AUDIT.md)。

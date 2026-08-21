@@ -4,9 +4,15 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
-MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/MFObservedPlatformQuickReplyProbe.m"
+MF_ADAPTER=$(mktemp /private/tmp/mf-platform-production.XXXXXX)
+MF_SERVICE=$(mktemp /private/tmp/mf-platform-small-window.XXXXXX)
+trap 'rm -f "$MF_ADAPTER" "$MF_SERVICE"' EXIT HUP INT TERM
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_PROJECT_DIR/QuickReply/MFObservedPlatformQuickReplyProbe.m" \
+    > "$MF_ADAPTER"
 MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/MFNotificationSmallWindowController.m"
-MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" > "$MF_SERVICE"
 MF_SESSION="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowSessionContext.m"
 MF_STORE="$MF_PROJECT_DIR/QuickReply/MFQuickReplySpringBoardStore.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"

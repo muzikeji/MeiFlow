@@ -12,7 +12,10 @@ MF_COORDINATOR="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowCoordinator.m"
 MF_ENVIRONMENT_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.h"
 MF_ENVIRONMENT="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.m"
 MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
-MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
+MF_SERVICE=$(mktemp /private/tmp/mf-small-window-immediate-close.XXXXXX)
+trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" > "$MF_SERVICE"
 MF_SCENE_PROVIDER="$MF_PROJECT_DIR/SmallWindow/MFSceneSessionProviderIOS17.m"
 
 fail() {

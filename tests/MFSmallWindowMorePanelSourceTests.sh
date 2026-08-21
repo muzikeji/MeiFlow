@@ -8,7 +8,10 @@ MF_CATALOG="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowAppCatalog.m"
 MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowQuickItemProvider.m"
 MF_PANEL="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowMorePanelController.m"
 MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
-MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
+MF_SERVICE=$(mktemp /private/tmp/mf-small-window-more-panel.XXXXXX)
+trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" > "$MF_SERVICE"
 
 fail() {
     echo "MFSmallWindow More-panel source test failed: $1" >&2

@@ -44,7 +44,10 @@ SpringBoard
   -> 当前代完整库存、value rebind、受限头像补齐与平台激活/ACK
 ```
 
-三条产品链共享注入入口，但不共享传输端口、profile、队列或协议：
+三条产品链共享注入入口，但跨进程边界并非完全一一独占：Barrage 端口同时承载普通通知
+事件、前台状态和键盘 externalization 状态；QuickReply 使用另一受限端口/profile，微信协议
+占用 message ID 1，QQ/抖音平台协议占用 100–104。三平台的 generation、nonce、Store、
+pending activation 和 native anchor 仍相互隔离。
 
 | 链路 | 输入 | 跨进程边界 | 输出 |
 | --- | --- | --- | --- |
@@ -59,7 +62,7 @@ SpringBoard
 真实调用链：
 
 ```text
-BBServer publishBulletin:destinations:（Tweak.xm:109-170）
+BBServer publishBulletin:destinations:
   -> 过滤 MFAppRegistry 中的 section
   -> MFNotificationEvent（去除系统对象引用）
   -> SpringBoard 有界队列（约 3 秒、最多 40 条、bridgeSequence）
@@ -88,7 +91,9 @@ BBServer publishBulletin:destinations:（Tweak.xm:109-170）
 - 普通用户 open 采用 latest-wins 合并，只额外保留内部 interactive-replacement replay；close
   请求按 bundle 去重。拒绝、身份不一致、owner/surface 不完整均 fail-closed。
 
-第一阶段行为保持拆分已将无实例状态的 state/presentation 名称映射、锁屏恢复 readiness 判定、process/object token、owner/underlay/SurfaceLease 快照和诊断压缩迁移到 `MFSmallWindowServiceSupport`。该模块不持有 Router、Worker、Scene、Presenter 或事务状态；业务顺序、回调和 commit 仍由原 Service 控制。
+第一阶段行为保持拆分已将无实例状态的 state/presentation 名称映射、锁屏恢复 readiness 判定、process/object token、owner/underlay/SurfaceLease 快照和诊断压缩迁移到 `MFSmallWindowServiceSupport`。当前又把 `MFSmallWindowService` 的方法体按 Router、OwnerResolution、LockRecovery、Handoff、Close、Reporting 拆为同一编译单元的内部职责分片；原 `.m` 保留私有属性、forward declaration、callback 和 include 顺序，因此 class、selector、状态布局、generation gate 与执行顺序不变。源码护栏先展开 `.inc` 再检查完整方法。该阶段改善阅读/修改隔离，不声称已经形成可独立链接的子模块。
+
+`MFObservedPlatformQuickReplyProbe` 同样按 QQ topology/inventory、Douyin selection/adapter、Avatar、Unread、Activation 拆为同编译单元分片。所有 file-static offset、IMP、hook predecessor、App exact-build 门和原生调用仍属于原 translation unit；这一步不合并平台状态，也不改变 transport、Store、snapshot 或 ACK。
 
 路由选择先生成 selection plan，再做 victim 关闭、interactive demote、role exchange 或新 worker admission。异步 completion 必须校验 bundle、record、operationGeneration；迟到回调直接丢弃。
 
@@ -96,7 +101,7 @@ BBServer publishBulletin:destinations:（Tweak.xm:109-170）
 
 worker open 从 `SmallWindowEnabled` 和 owner-resolution 单飞门开始，严格解析 `SBSceneManagerCoordinator.mainDisplaySceneManager -> externalApplicationSceneHandles`，要求唯一 `sceneID:<bundle>-`、Scene/handle/clientProcess 对象和可用 ABI。
 
-`MFSceneSessionProviderIOS17` 是适配私有 SpringBoard ABI 的边界层：调用前检查 class、selector、类型编码、参数数量和实现镜像；优先复用唯一现有 handle/Scene，必要时才使用已核对的 conditional entity initializer，禁止创建第二 Scene。
+`MFSceneSessionProviderIOS17` 是适配私有 SpringBoard ABI 的边界层：调用前检查 class、selector、类型编码、参数数量和实现镜像；优先复用唯一现有 handle/Scene，必要时才使用已核对的 conditional entity initializer。目标 App 已有 Scene/handle 时禁止创建第二 Scene；目标 App 完全没有 Scene 时，cold-create 会建立其首个 system-owned Scene。
 
 open 顺序为：
 
@@ -109,7 +114,7 @@ prepare session
   -> Registry/SurfaceLease commit
 ```
 
-`MFSmallWindowCoordinator` 状态为 `Closed -> Opening -> Lightweight -> Mini/EdgeHidden -> Closing`；`MFFlymeWindowShellPresenter` 将真实 host view 放入已有透明 overlay window 的 shell/contentCard，不另造 App Scene。`MFSmallWindowSurfaceLease` 只允许 `None/Floating/WorkspaceFull` owner，generation 从 Prepared 到 SourceReleased 再 commit/cancel。64 当前源码把正式位置/比例来源统一为 `SmallWindowGeometry.Global.*`：Lightweight 共用 center/scale，Mini 与侧边小窗共用 Y/side；旧 per-bundle component 只在对应 global component 尚不存在时作为一次升级回退。三态转换与双窗角色交换会在 commit 前重读相应全局 component，该行为待 64 真机验证。
+`MFSmallWindowCoordinator` 状态为 `Closed -> Opening -> Lightweight -> Mini/EdgeHidden -> Closing`；`MFFlymeWindowShellPresenter` 在 SpringBoard 主 `UIWindowScene` 中创建透明、非 key 的 overlay window，并把真实 host view 放入 shell/contentCard；它不另造目标 App 的第二 Scene。`MFSmallWindowSurfaceLease` 只允许 `None/Floating/WorkspaceFull` owner，generation 从 Prepared 到 SourceReleased 再 commit/cancel。当前源码把正式位置/比例来源统一为 `SmallWindowGeometry.Global.*`：Lightweight 共用 center/scale，Mini 与侧边小窗共用 Y/side；旧 per-bundle component 只在对应 global component 尚不存在时作为一次升级回退。三态转换与双窗角色交换会在 commit 前重读相应全局 component。
 
 锁屏不会保证 remote layer 与 Scene identity 同寿命：61 真机中 Scene/handle/process 不变，但解锁时 contentState 先变 0、layerCount 随后归零，旧 host alpha 仍为 1，形成约 1.3 秒黑帧。62 在锁定 exact live generation 内用 Presenter 已有 in-memory snapshot 进入 FrozenHandoff；raw/shared lock 明确 unlocked 且 background/content loss 出现的第一个样本立即 same-Scene rebind。replacement host 隐藏在 snapshot 后，只有 exact structural frozen binding、live descendants、ready/contentState 2/layerCount、Scene/handle/process 全成立才 thaw 并恢复输入，再走原 floating contract；用户与两轮日志已确认该链对 Interactive Lightweight 生效。62 Root 当时只从 `focusedRecord` 建立一个 witness，因此双小窗的 Mounted Mini/EdgeHidden 未被覆盖。63 当前源码在 lock sample 0 分别冻结唯一 Interactive 与唯一 Mounted，并按角色有序执行同一 rebind/thaw 合同；该双角色扩展仍待目标设备验证。Snapshot 不是长期 UI 或输入替代；重新锁定、Scene destroy、身份漂移和有界失败均禁止 reveal。
 
@@ -123,7 +128,7 @@ prepare session
 
 当前源码把持久小窗与可见 Launcher 控件放在同一个 Dock 之上的窄层级带：目标设备已观测全屏 App level `1`、FloatingDock level `25`；shell base 为 `25.01`，startup 为 `25.02`，Mounted/Edge 为 `25.03`，fan/More/orb 为 `25.05` 或运行时 `dock+0.01` 的更高者。数值不完全相同是为了让 fan/More 控件不被小窗自身遮挡；这些窗口仍不抢 key。真正 AppSwitcher 不是靠继续升高 level 处理，而是必须同时满足 semantic authority active 与精确 switcher application-key 证据后，统一关闭 Launcher/Shell 的 alpha 和输入。该 `0.8.8-37` 源码合同尚待目标设备验收。
 
-`MFFlymeWindowShellPresenter` 内的 `MFQuickSessionDock` 只在 host revealed、非 Mini/EdgeHidden、非 transition/switcher 时显示。Dock 五槽、3 秒长按固定、头像下滑确认拉黑和横向滚动均为 UI 行为；`MFQuickSessionDockCoordinator` 不从持久 Store 直接投影头像：新 generation、空/不完整/部分解码快照直接显示空 Dock，只有当前目标平台进程的非空完整快照才显示并允许交互。点击只发送 opaque handle activation，4 秒 TTL 内收到精确 ACK success 才更新 selected。生产 Coordinator 直接调用纯函数 `MFQuickReplyProjectTransportDockItems`；单一线性顺序仍为：先过滤本平台黑名单，可选的一个本平台固定会话、排除固定后的两个最高 activationCount 常用会话、再按本轮原生顺序补齐，并全局去重。微信58的事件驱动未读保持原样；QQ/抖音未读仍不接绿圈。三个平台的固定、常用、黑名单、原生顺序和状态圈公共投影已由92用户验收；94只替换QQ/抖音库存和头像provider，不改该策略。“管理小窗应用”Prefs入口及controller已移除。
+`MFFlymeWindowShellPresenter` 内的 `MFQuickSessionDock` 只在 host revealed、非 Mini/EdgeHidden、非 transition/switcher 时显示。Dock 五槽、3 秒长按固定、头像下滑确认拉黑和横向滚动均为 UI 行为；`MFQuickSessionDockCoordinator` 不从持久 Store 直接投影头像：新 generation、空/不完整/部分解码快照直接显示空 Dock，只有当前目标平台进程的非空完整快照才显示并允许交互。点击只发送 opaque handle activation，4 秒 TTL 内收到精确 ACK success 才更新 selected。生产 Coordinator 直接调用纯函数 `MFQuickReplyProjectTransportDockItems`；单一线性顺序仍为：先过滤本平台黑名单，可选的一个本平台固定会话、排除固定后的两个最高 activationCount 常用会话、再按本轮原生顺序补齐，并全局去重。三平台均已接入布尔 `hasUnread`：微信使用版本锁定事件触发，QQ/抖音使用平台 handle-only delta、后台唯一通知身份和成功 ACK 清除；未固定未读头像显示 `2pt` 绿圈，固定头像始终只显示彩虹圈。头像/selected/unread 都不参与排序。“管理小窗应用”Prefs入口及 controller 已移除。
 
 通知下拉不再向`NCNotificationViewController`附加自定义recognizer。`SBNotificationBannerDestination`的系统stage transition hook从request presenter有界解析`sectionIdentifier`；通知、Launcher和底角recognizer共用`MFSystemLockState`的`unresolved/unlocked/locked`三态，只有明确`unlocked`、对应已安装App、开关开启且根路由能同步准入时，才路由对应bundle的Lightweight并以`completion(NO)`消费系统transition。任何平台都不执行notification action、不传正文。微信沿用通知对象值图exact lookup Store；QQ/抖音使用当前平台Store内唯一、已由App库存绑定的通知身份候选，零匹配和多匹配均fail-closed。得到opaque handle后，SmallWindow先提交Lightweight owner/Registry/SurfaceLease，再等待current-generation inventory/rebind和目标handle，最后进入版本锁定connector并以页面getter settled ACK。83已真机证明QQ/抖音存活与冷进程通知可进入对应会话；84修复微信冷进程hook安装时序。超时、旧generation、锚点缺失或负ACK仍退化为普通对应App小窗。
 
@@ -143,13 +148,13 @@ prepare session
 
 微信 Transport 只接受精确：`com.tencent.xin`、进程 `WeChat`、version `8.0.75`、build `8.0.75.33`。QQ/抖音由各自平台 adapter 的精确 bundle/process/version/build 门控制；其他版本必须被拒绝，不能因“看起来相近”放宽。
 
-`MFWeChatConversationAdapter` 启动时生成 `processGeneration`，进程内 registry 保存当前代 weak native anchors；首次 snapshot 延后到下一主队列循环，避免注入构造/dyld 重入。长期记录由 SpringBoard-owned schema v3 持有，以内部 `internalUsername` 去重并保存 stable opaque handle、内部 nickname、头像 bytes、计数、顺序和布尔 unread；旧 schema v2 可读取并把 unread 迁移为 false。UI 不展示 username/nickname，也不采集微信号、正文、URL、草稿、具体未读数或 native pointer。目标设备已按 `exact MMSessionInfo && !isHidden && !isInChatBox` 完整枚举主列表，`isChatSession`、kind、brand 只作诊断。authenticated rebind 输入明确包含 `clientRecordID/internalUsername/nickname/avatarData/activationCount/hasUnread/unreadStateKnown`；微信 client snapshot 则严格不带姓名、username 或 unread，SpringBoard 在 Dock 投影前叠加自身状态。精确 StableIdentityProbe 只向 Adapter 暴露设备本地 keyed HMAC，用于合并 replacement `CContact`，不等同于 rebind 的内部身份传输。`0.8.8-23` 在两个新微信 generation 完成 259 项 server/client mapping、adapter rebound、target `CContact` anchor 和 snapshot 对齐；`0.8.8-26` 又闭合 list-root navigation、manager proxy 与 `rebindComplete=1`。35 暴露的重复条目不是持久 store 重复，而是 Adapter 将同一身份的新 `CContact` 实例分配了第二个 generation-local key；36 在 UUID 分配前用 exact stable identity 复用现有 key。`4096` 是异常 ABI/count 的 fail-closed 安全门，不是产品展示上限。
+`MFWeChatConversationAdapter` 启动时生成 `processGeneration`，进程内 registry 保存当前代 weak native anchors；首次 snapshot 延后到下一主队列循环，避免注入构造/dyld 重入。长期记录由 SpringBoard-owned schema v4 持有，以内部 `internalUsername` 去重并保存 stable opaque handle、内部 nickname、头像 bytes、计数、顺序、布尔 unread 和 `avatarVerified`；schema v2/v3 可受限读取，旧微信头像按既有同步 provider 迁移为 verified，旧 QQ/抖音头像迁移为 unverified。UI 不展示 username/nickname，也不采集微信号、正文、URL、草稿、具体未读数或 native pointer。目标设备已按 `exact MMSessionInfo && !isHidden && !isInChatBox` 完整枚举主列表，`isChatSession`、kind、brand 只作诊断。authenticated rebind 输入明确包含 `clientRecordID/internalUsername/nickname/avatarData/activationCount/hasUnread/unreadStateKnown`；微信 client snapshot 则严格不带姓名、username 或 unread，SpringBoard 在 Dock 投影前叠加自身状态。精确 StableIdentityProbe 只向 Adapter 暴露设备本地 keyed HMAC，用于合并 replacement `CContact`，不等同于 rebind 的内部身份传输。`4096` 是异常 ABI/count 的 fail-closed 安全门，不是产品展示上限。
 
 ### 4.2 Transport 与 ACK
 
 QuickReply 使用独立 CFMessagePort `com.xcode.meiflow.quickreply.ipc`。hello 必须校验 bundle/version/build、UUID generation、clientNonce；snapshot 必须 authenticated envelope、revision 单调、单头像不超过 32 KiB，并带 `serverNonce/clientNonce/processGeneration/rebindComplete`。`unread-update` 只接受当前认证 generation 的非空、handle 唯一、精确 CFBoolean 增量；任一 handle 不在当前 authoritative snapshot 时整批拒绝，成功后 Store 最多写一次并只 republish 一次。会话项使用共享 `4096` 异常安全门，聚合头像/wire/file 另有字节保护；activation 有 0.5–8 秒 TTL、单飞约束和 opaque handle 存在性检查。旧 generation、未知 handle、超时和负 ACK 不得改变 selected。
 
-`libSandy` profile `MeiFlowQuickReply` 仅允许精确微信进程访问 quickreply mach name；动态加载/profile apply 在 transport 锁外并受 in-flight guard 保护。Barrage 不得复用该端口或 profile。
+`libSandy` profile `MeiFlowQuickReply` 允许精确 bundle `com.tencent.xin`、`com.tencent.mqq` 和 `com.ss.iphone.ugc.Aweme` 访问 quickreply mach name；Transport 再按精确 process/version/build 和独立 generation/nonce 分派微信与平台协议。动态加载/profile apply 在 transport 锁外并受 in-flight guard 保护。Barrage 不得复用该端口或 profile。
 
 ### 4.3 Native activation
 
@@ -172,24 +177,24 @@ PreferenceLoader 入口为 `layout/Library/PreferenceLoader/Preferences/MeiFlowP
 - `SmallWindowEnabled`、`FloatingOrbEnabled`、`EdgeGestureEnabled`；
 - `NotificationDownSwipeEnabledV2`（默认开启；不继承旧 hard-off 开关值，系统 banner transition 准入失败则回原实现）；
 - typed app/function catalog（schema 2、最多 5 项、revision + Darwin notify）；
-- 按 bundle 保存小窗 geometry。
+- `SmallWindowGeometry.Global.*` 保存全局小窗 geometry；旧 per-bundle component 只在对应全局值不存在时迁移一次。
 
-诊断报告写入 `/var/mobile/Library/Preferences/com.xcode.meiflow.production-report.plist` 及 bounded history；普通 App 启动对照报告另写 `/var/mobile/MeiFlow-0.8.8-launch-contrast-report.plist`。QuickReply 长期 store 位于 `/private/var/mobile/Library/Application Support/MeiFlowQuickReplySpringBoard/sessions-v2.plist`，由 SpringBoard 独占，目录 0700、文件 0600、atomic write/no-backup；旧微信容器 HMAC/v1 不迁移、不读取、不双写。
+诊断报告写入 `/var/mobile/Library/Preferences/com.xcode.meiflow.production-report.plist` 及 bounded history；普通 App 启动对照报告另写 `/var/mobile/MeiFlow-0.8.8-launch-contrast-report.plist`。QuickReply 长期 store 由 SpringBoard 独占，位于 `/private/var/mobile/Library/Application Support/MeiFlowQuickReplySpringBoard/`：微信使用 `sessions-v2.plist`，QQ 使用 `sessions-qq-v1.plist`，抖音使用 `sessions-douyin-v1.plist`。三者当前均写 schema v4，目录 0700、文件 0600、atomic write/file protection/no-backup；旧微信容器 HMAC/v1 不迁移、不读取、不双写。
 
 ## 6. 当前证据状态
 
 ### 已由源码/离线检查支持
 
-- 注入分流、三条链路和端口/profile 隔离；
+- 注入分流、Barrage/keyboard 共享 bridge 与独立 QuickReply 端口/profile 的真实边界；
 - Barrage 有界 sequence 拉取、失活清理和动画 generation；
 - SmallWindow typed role、SurfaceLease、owner/surface/reveal 门；
 - 通知 bundle 同步 admission、无 system action 边界、keyboard state whitelist/epoch/generation 与 exact Scene 源码守卫；
 - QuickReply exact build allowlist、nonce/generation/revision/TTL/ACK、UI snapshot 与 authenticated rebind 的分层字段边界；
 - More 空白长按判空、Dock opaque handle 原地 reconcile、rebind 禁点门。
-- iOS 17.1.1 精确运行门、通知锁屏三态 fail-closed、生产 Dock 唯一纯策略接线和 `MFSmallWindowServiceSupport` 第一阶段无状态拆分。
+- iOS 17.1.1 精确运行门、通知锁屏三态 fail-closed、生产 Dock 唯一纯策略接线、`MFSmallWindowServiceSupport` 无状态拆分，以及两个超大实现文件的同编译单元职责分片。
 - Launcher App 意图即时捕获、latest-wins pending intent、Router/lock-recovery 后安全 drain，以及 `MFSystemLockState` 共享三态边界。
-- 轻量小窗与键盘 carrier 共用交互几何：顶边本地总高 `40pt`，边线上方、下方各 `20pt`；左右底角为本地 `64pt × 20pt` 竖/横双臂 L 形区，所有 authored 尺寸乘各自当前 scale。63 只移除蓝/橙填充和描边，透明视图仍直接取得窗口命中并持有原 gesture。主小窗角臂以 App 内容底边为准，键盘以裁剪 viewport 为准；正式 frame 准入/rebase、首轮即时 ownership 重获取和有界 fallback 由源码守卫覆盖，真机仍待验收。
-- 69 的三态统一 close 状态机：underlay restoration与 Floating Presenter release分离，exact Scene/handle/process连续后台证据成立后才发布 retained task和 drain；owner未知超时清除 retained provenance。键盘中央重叠使用 shell最上层动态 hit-test view并复用 carrier唯一 top region/drag transaction；区域外无全局 gesture failure dependency。
+- 轻量小窗与键盘 carrier 共用 authored 几何边界：顶边本地总高 `40pt`，左右底角为本地 `64pt × 20pt` L 形区并乘当前 scale。主小窗继续使用自身 UIKit 交互面；键盘顶边只有一个 `_UISystemGestureManager` 主显示级 recognizer，Carrier window 不再持有本地 top pan，Shell 与 Mini 在该区域明确 yield。正式 frame 准入/rebase、首轮 ownership 重获取和有界 fallback 由源码守卫覆盖。
+- 72 之后的三态统一 close 状态机：underlay restoration 与 Floating Presenter release 分离，Provider 对 exact Scene mutable settings 提交并读回 `foreground=NO/backgrounded=YES`；Scene/handle/process 和 lifecycle 核对成立后才发布 retained task并 drain，不再使用五秒 parked 或 `100×50ms` 被动 owner poll。
 
 ### 当前设备证据（iPhone16,1 / iOS 17.1.1，2026-08-13 至 2026-08-18）
 
@@ -225,7 +230,7 @@ PreferenceLoader 入口为 `layout/Library/PreferenceLoader/Preferences/MeiFlowP
 - 72 的三态系统 Scene 后台提交/即时二次启动，以及 73 的 CPU、报告 generation、timeline 样本数下降，仍需用当前设备量化，不能只由离线测试外推；
 - Lightweight、Mini、侧边小窗（源码 `EdgeHidden`）在锁屏、双角色交换和 Workspace handoff 下的同包联合回归；
 - Barrage 在前台瞬时切换和突发通知下是否漏取事件；
-- QQ、抖音头像Dock与通知精确会话的隔离主链已由83–104逐步取证：QQ在94达到66/67 verified且列表/会话selection稳定；抖音102闭合Base 166、global/Refactor 161和App hasMore=0，103确认首页完整发布，104再以当前AwemeCore 0/1映射、缓存路由证据和可见surface选择态完成16次激活。当前剩余产品项是QQ/微信任意页面全局Dock，以及QQ/抖音事件驱动绿圈；105只采集它们的精确路径和未读生产证据，不改变生产行为。
+- QQ/抖音的独立 Store、完整库存、App-native 头像、handle-only 未读、后台唯一通知身份和成功 ACK 清除均已进入当前生产代码；108 已由用户确认两个平台 Dock/新消息通知恢复。微信/QQ 仍使用各自既有 reveal/selection connector；抖音 113 已把所有 Dock 命令统一为 App high-level global transfer，并由用户确认验收结束。该状态不代表 App 更新后兼容，三个 exact build 门仍必须 fail-closed。
 
 B-003 已在 `0.8.8-36` 的 `18:23:40–18:24:10` 完成隔离取证：普通 Home→Aweme application transition 中 retained `SBMainSwitcherWindow` 虽成为 key，semantic authority 明确 `active=0`；旧 key-only 门仍把已 reveal 的 shell/fan 同时隐藏。它不是已证实的跨 Scene compositor 失败。`0.8.8-37` 已按“统一 above-Dock 层级带 + semantic+key 双证据门”完成源码改动但尚未真机验收。B-007 的 same-Scene owner-resume 与 62 Lightweight 无黑帧恢复已经通过；Mini/侧边双角色覆盖仍在 63 待验收。B-005/B-006 与 36 的 Dock 产品合同均已通过。B-004 的蓝/橙调试触控可视化已在 63 源码移除，命中几何保持；该视觉清理与 Mini 新拖动仍不得在真机前写成已验证。
 

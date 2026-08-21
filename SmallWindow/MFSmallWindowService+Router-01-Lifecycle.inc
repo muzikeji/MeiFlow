@@ -1,0 +1,694 @@
++ (instancetype)sharedService {
+    static MFSmallWindowService *service;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        service = [self new];
+        service.routerMode = YES;
+        service.launcherController = [MFSmallWindowLauncherController new];
+        service.reportStore = [[MFSmallWindowReportStore alloc]
+            initWithCurrentReportPath:MFSmallWindowProductionReportPath
+                    historyReportPath:MFSmallWindowProductionReportHistoryPath
+                  maximumCurrentBytes:512 * 1024
+                  maximumHistoryBytes:2 * 1024 * 1024
+                maximumHistoryEntries:8];
+        service.sessionRegistry = [[MFSmallWindowSessionRegistry alloc]
+            initWithMaximumFloatingSessionCount:2];
+        service.workersByBundle = [NSMutableDictionary dictionary];
+        service.pendingOpenRequests = [NSMutableArray array];
+        service.pendingCloseRequests = [NSMutableArray array];
+        service.retainedBackgroundTasks = [NSMutableDictionary dictionary];
+        service.pendingLauncherInteractionEvents =
+            [NSMutableArray array];
+    });
+    return service;
+}
+
+- (instancetype)initWorkerWithBundleIdentifier:(NSString *)bundleIdentifier
+                                         router:(MFSmallWindowService *)router {
+    self = [super init];
+    if (self != nil) {
+        _routerMode = NO;
+        _router = router;
+        _sessionProvider = [MFSceneSessionProviderIOS17 new];
+        _launchRepresentationProvider = [MFLaunchRepresentationProvider new];
+        _launcherController = router.launcherController;
+        _reportStore = router.reportStore;
+        _context = [[MFSmallWindowSessionContext alloc]
+            initWithBundleIdentifier:bundleIdentifier
+                      openTransaction:[MFSmallWindowOpenTransaction new]];
+        _retainedBackgroundTasks = [NSMutableDictionary dictionary];
+        _pendingLauncherInteractionEvents = [NSMutableArray array];
+    }
+    return self;
+}
+
+- (void)reconcileSwitcherVisualOcclusionForReason:(NSString *)reason
+                                          occluded:(BOOL)occluded
+                                             level:(CGFloat)level {
+    NSAssert([NSThread isMainThread],
+             @"Switcher visual occlusion must run on the main thread.");
+    if (!self.routerMode) {
+        return;
+    }
+    BOOL authorityResolved = NO;
+    NSDictionary<NSString *, id> *authorityDetails = nil;
+    BOOL authorityActive = MFSystemAppSwitcherIsActive(
+        &authorityResolved, &authorityDetails);
+    [[MFKeyboardCarrierController sharedController]
+        setSystemSwitcherVisuallyOccluded:occluded
+                                    reason:reason ?: @""];
+    [self.launcherController setSystemSwitcherVisuallyOccluded:occluded
+                                                        reason:reason ?: @""];
+    NSUInteger presenterCount = 0;
+    NSUInteger appliedCount = 0;
+    NSUInteger startupCoverCount = 0;
+    NSMutableArray<NSDictionary<NSString *, id> *> *presenters =
+        [NSMutableArray array];
+    for (MFSmallWindowService *worker in
+            [self.workersByBundle.allValues copy]) {
+        MFPassThroughWindow *startupCover =
+            worker.context.startupCoverWindow;
+        if (startupCover != nil && !startupCover.hidden) {
+            startupCover.alpha = occluded ? 0.0 : 1.0;
+            startupCover.userInteractionEnabled = !occluded;
+            startupCoverCount += 1;
+        }
+        MFFlymeWindowShellPresenter *presenter = worker.context.presenter;
+        if (presenter == nil) {
+            continue;
+        }
+        presenterCount += 1;
+        NSDictionary<NSString *, id> *before =
+            [presenter diagnosticSnapshot];
+        [presenter setSystemSwitcherVisuallyOccluded:occluded
+                                              reason:reason ?: @"unspecified"];
+        NSDictionary<NSString *, id> *after =
+            [presenter diagnosticSnapshot];
+        BOOL applied =
+            [after[@"systemSwitcherVisuallyOccluded"] boolValue] ==
+                occluded &&
+            [after[@"systemSwitcherOcclusionApplied"] boolValue] ==
+                occluded;
+        if (applied) {
+            appliedCount += 1;
+        }
+        if (presenters.count < 2) {
+            [presenters addObject:@{
+                @"bundleIdentifier": worker.context.bundleIdentifier ?: @"",
+                @"presenterToken": MFSmallWindowObjectToken(presenter),
+                @"presentationMode":
+                    before[@"presentationMode"] ?: @"",
+                @"beforeOverlayAlpha": before[@"overlayAlpha"] ?: @(-1),
+                @"afterOverlayAlpha": after[@"overlayAlpha"] ?: @(-1),
+                @"beforeOverlayInteraction":
+                    before[@"overlayInteractionEnabled"] ?: @NO,
+                @"afterOverlayInteraction":
+                    after[@"overlayInteractionEnabled"] ?: @NO,
+                @"shellFrameBefore": before[@"shellFrame"] ?: @"",
+                @"shellFrameAfter": after[@"shellFrame"] ?: @"",
+                @"miniTargetIdentityBefore":
+                    before[@"miniSystemTargetIdentity"] ?: @"",
+                @"miniTargetIdentityAfter":
+                    after[@"miniSystemTargetIdentity"] ?: @"",
+                @"miniTargetGenerationBefore":
+                    before[@"miniSystemTargetGeneration"] ?: @0,
+                @"miniTargetGenerationAfter":
+                    after[@"miniSystemTargetGeneration"] ?: @0,
+                @"applied": @(applied),
+                @"inputContractSatisfied":
+                    after[@"inputContractSatisfied"] ?: @NO
+            }];
+        }
+    }
+    NSLog(@"[MeiFlow] small-window switcher-visual-occlusion reason=%@ "
+          "occluded=%d "
+          "switcherWindow=%@ switcherWindowLevel=%.3f "
+          "presenters=%lu applied=%lu details=%@",
+          reason ?: @"",
+          occluded,
+          MFSmallWindowObjectToken(self.visibleSwitcherWindow),
+          level,
+          (unsigned long)presenterCount,
+          (unsigned long)appliedCount,
+          @{
+              @"presenters": [presenters copy],
+              @"startupCoverCount": @(startupCoverCount),
+              @"authorityResolved": @(authorityResolved),
+              @"authorityActive": @(authorityActive),
+              @"authority": authorityDetails ?: @{}
+          });
+}
+
+- (void)handleSystemAppSwitcherStateDidChangeNotification:
+    (NSNotification *)notification {
+    if (!NSThread.isMainThread) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf handleSystemAppSwitcherStateDidChangeNotification:
+                notification];
+        });
+        return;
+    }
+    BOOL resolved = NO;
+    NSDictionary<NSString *, id> *details = nil;
+    BOOL semanticActive = MFSystemAppSwitcherIsActive(&resolved, &details);
+    (void)semanticActive;
+    BOOL exactApplicationKeyVisualEvidence =
+        self.visibleSwitcherWindow != nil &&
+        !self.visibleSwitcherWindow.hidden &&
+        self.visibleSwitcherWindow.alpha > 0.01 &&
+        self.visibleSwitcherWindow.isKeyWindow;
+    // Window identity/key state is necessary but not sufficient: the same
+    // retained SBMainSwitcherWindow becomes key during ordinary App launches.
+    // Only a classified AppSwitcher destination may arm the visual gate.
+    BOOL occluded = MFSmallWindowSwitcherVisualOcclusionAllowed(
+        resolved, semanticActive, exactApplicationKeyVisualEvidence);
+    self.switcherVisualOcclusionActive = occluded;
+    CGFloat level = self.visibleSwitcherWindow == nil ? -1.0 :
+        self.visibleSwitcherWindow.windowLevel;
+    NSString *route = [details[@"route"] isKindOfClass:NSString.class] ?
+        details[@"route"] : @"unknown";
+    [self reconcileSwitcherVisualOcclusionForReason:
+              [NSString stringWithFormat:
+                  @"switcher-authority-%@", route]
+                                             occluded:occluded
+                                                level:level];
+}
+
+- (void)handleSwitcherWindowVisibilityNotification:
+    (NSNotification *)notification {
+    if (![NSThread isMainThread]) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf handleSwitcherWindowVisibilityNotification:notification];
+        });
+        return;
+    }
+    UIWindow *window = [notification.object isKindOfClass:UIWindow.class] ?
+        notification.object : nil;
+    if ([notification.name isEqualToString:
+            UIWindowDidBecomeHiddenNotification]) {
+        Class coverSheetClass = NSClassFromString(@"SBCoverSheetWindow");
+        if (window != nil && coverSheetClass != Nil &&
+            [window isKindOfClass:coverSheetClass]) {
+            MFSystemOverlayObserveCoverSheetHidden();
+        }
+    }
+    if (!MFSmallWindowIsMainSwitcherWindow(window)) {
+        return;
+    }
+    // The transition observer remains the semantic authority used by gesture
+    // policy. Exact application-key state is a separate, narrower visual-only
+    // signal: it suppresses MeiFlow's overlay without publishing transition
+    // state or changing Environment gesture classification.
+    [[MFSmallWindowTaskBridge sharedBridge]
+        ensureSwitcherDescriptionHookForTrigger:
+            @"switcher-window-notification"];
+    BOOL becameVisible = [notification.name isEqualToString:
+        UIWindowDidBecomeVisibleNotification];
+    BOOL becameKey = [notification.name isEqualToString:
+        UIWindowDidBecomeKeyNotification];
+    if (becameVisible || becameKey) {
+        [[MFSmallWindowTaskBridge sharedBridge]
+            refreshProtectedSessionSnapshotsForTrigger:
+                (becameVisible ? @"switcher-window-became-visible" :
+                                 @"switcher-window-became-key")];
+        self.visibleSwitcherWindow = window;
+        BOOL resolved = NO;
+        NSDictionary<NSString *, id> *details = nil;
+        BOOL semanticActive = MFSystemAppSwitcherIsActive(
+            &resolved, &details);
+        (void)semanticActive;
+        BOOL exactApplicationKeyVisualEvidence =
+            window.isKeyWindow && !window.hidden && window.alpha > 0.01;
+        BOOL occluded = MFSmallWindowSwitcherVisualOcclusionAllowed(
+            resolved, semanticActive, exactApplicationKeyVisualEvidence);
+        self.switcherVisualOcclusionActive = occluded;
+        NSString *visualReason = occluded ?
+            @"switcher-window-semantic-app-switcher-and-application-key" :
+            (exactApplicationKeyVisualEvidence ?
+                @"switcher-window-key-non-switcher-transition-ignored" :
+                @"switcher-window-visible-without-application-key");
+        [self reconcileSwitcherVisualOcclusionForReason:visualReason
+                                                 occluded:occluded
+                                                     level:window.windowLevel];
+        return;
+    }
+    BOOL resignedKey = [notification.name isEqualToString:
+        UIWindowDidResignKeyNotification];
+    if (resignedKey && self.visibleSwitcherWindow == window) {
+        self.switcherVisualOcclusionActive = NO;
+        [self reconcileSwitcherVisualOcclusionForReason:
+                  @"switcher-window-resigned-application-key-visual-evidence"
+                                                 occluded:NO
+                                                     level:window.windowLevel];
+        return;
+    }
+    if (![notification.name isEqualToString:
+            UIWindowDidBecomeHiddenNotification] ||
+        (self.visibleSwitcherWindow != nil &&
+         self.visibleSwitcherWindow != window)) {
+        return;
+    }
+    CGFloat priorLevel = window.windowLevel;
+    self.visibleSwitcherWindow = nil;
+    MFSystemAppSwitcherObserveSwitcherWindowHidden();
+    BOOL resolved = NO;
+    BOOL active = MFSystemAppSwitcherIsActive(&resolved, NULL);
+    BOOL occluded = resolved && active;
+    self.switcherVisualOcclusionActive = occluded;
+    [self reconcileSwitcherVisualOcclusionForReason:
+              @"switcher-window-hidden-negative-evidence"
+                                             occluded:occluded
+                                                 level:priorLevel];
+}
+
+- (void)start {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self start];
+        });
+        return;
+    }
+    if (self.started) {
+        return;
+    }
+    self.started = YES;
+    NSNotificationCenter *notificationCenter =
+        NSNotificationCenter.defaultCenter;
+    [notificationCenter addObserver:self
+                           selector:@selector(
+                               handleSwitcherWindowVisibilityNotification:)
+                               name:UIWindowDidBecomeVisibleNotification
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(
+                               handleSwitcherWindowVisibilityNotification:)
+                               name:UIWindowDidBecomeKeyNotification
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(
+                               handleSwitcherWindowVisibilityNotification:)
+                               name:UIWindowDidResignKeyNotification
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(
+                               handleSwitcherWindowVisibilityNotification:)
+                               name:UIWindowDidBecomeHiddenNotification
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(
+                               handleSystemAppSwitcherStateDidChangeNotification:)
+                               name:
+                    MFSystemAppSwitcherActiveStateDidChangeNotification
+                             object:nil];
+    MFSmallWindowSynchronizePreferences();
+    // Remove obsolete report keys from older releases; normal preferences are
+    // intentionally left untouched.
+    CFPreferencesSetAppValue(
+        MFSmallWindowProductionReportKey,
+        NULL,
+        MFSmallWindowPreferencesDomain
+    );
+    CFPreferencesSetAppValue(
+        MFSmallWindowProductionReportHistoryKey,
+        NULL,
+        MFSmallWindowPreferencesDomain
+    );
+    BOOL legacyReportKeysRemoved =
+        CFPreferencesAppSynchronize(MFSmallWindowPreferencesDomain);
+    NSLog(@"[MeiFlow] small-window report-store stage=legacy-keys-cleared synchronized=%@",
+          legacyReportKeysRemoved ? @"yes" : @"no");
+    __weak typeof(self) weakSelf = self;
+    MFSmallWindowTaskBridge *taskBridge =
+        [MFSmallWindowTaskBridge sharedBridge];
+    taskBridge.frontDisplayDidChangeObserver = ^(id frontDisplay) {
+        __strong typeof(weakSelf) self = weakSelf;
+        if (self == nil) {
+            return;
+        }
+        [self.launcherController refreshOrientationForReason:
+            @"front-display-did-change"];
+        NSString *frontmostBundleIdentifier = @"";
+        MFFrontmostApplicationResolutionState frontmostState =
+            MFResolveFrontmostApplication(
+                &frontmostBundleIdentifier, NULL);
+        if (!self.routerTransitionInFlight &&
+            frontmostState ==
+                MFFrontmostApplicationResolutionStateApplication &&
+            frontmostBundleIdentifier.length > 0 &&
+            self.retainedBackgroundTasks[frontmostBundleIdentifier] != nil) {
+            [self.retainedBackgroundTasks removeObjectForKey:
+                frontmostBundleIdentifier];
+            NSLog(@"[MeiFlow] small-window retained-task stage=invalidated reason=external-front-display bundle=%@",
+                  frontmostBundleIdentifier);
+        }
+        [self reconcileWorkspaceFullRecordsForFrontmostBundleIdentifier:
+                    frontmostBundleIdentifier
+                                                   resolutionState:
+                    frontmostState
+                                                            reason:
+                    @"front-display-owner-changed"];
+        for (MFSmallWindowService *worker in
+                [self.workersByBundle.allValues copy]) {
+            [worker handleFrontDisplayDidChange:frontDisplay];
+        }
+    };
+    taskBridge.sceneDidDestroyObserver = ^(id sceneHandle, id scene) {
+        __strong typeof(weakSelf) self = weakSelf;
+        NSMutableArray<NSString *> *destroyedRetainedBundles =
+            [NSMutableArray array];
+        [self.retainedBackgroundTasks enumerateKeysAndObjectsUsingBlock:^(
+            NSString *bundleIdentifier,
+            id<MFHostedSceneSession> retainedSession,
+            __unused BOOL *stop
+        ) {
+            id retainedScene =
+                [retainedSession respondsToSelector:@selector(sceneObject)] ?
+                    retainedSession.sceneObject : nil;
+            id retainedHandle =
+                [retainedSession respondsToSelector:@selector(sceneHandleObject)] ?
+                    retainedSession.sceneHandleObject : nil;
+            if (scene != nil && sceneHandle != nil &&
+                retainedScene == scene && retainedHandle == sceneHandle) {
+                [destroyedRetainedBundles addObject:bundleIdentifier];
+            }
+        }];
+        [self.retainedBackgroundTasks removeObjectsForKeys:
+            destroyedRetainedBundles];
+        for (MFSmallWindowService *worker in
+                [self.workersByBundle.allValues copy]) {
+            [worker handleSceneHandle:sceneHandle didDestroyScene:scene];
+        }
+    };
+    [taskBridge installLifecycleHooks];
+    MFWorkspaceRouteObserver *routeObserver =
+        [MFWorkspaceRouteObserver sharedObserver];
+    routeObserver.observerBlock = ^(
+        NSDictionary<NSString *, id> *observation
+    ) {
+        __strong typeof(weakSelf) self = weakSelf;
+        NSString *routeTarget = [observation[@"targetBundleIdentifier"]
+            isKindOfClass:NSString.class] ?
+            observation[@"targetBundleIdentifier"] : @"";
+        NSString *routeStage = [observation[@"stage"]
+            isKindOfClass:NSString.class] ? observation[@"stage"] : @"";
+        if (!self.routerTransitionInFlight && routeTarget.length > 0 &&
+            [routeStage isEqualToString:@"will-handle"] &&
+            self.retainedBackgroundTasks[routeTarget] != nil) {
+            [self.retainedBackgroundTasks removeObjectForKey:routeTarget];
+            NSLog(@"[MeiFlow] small-window retained-task stage=invalidated reason=external-workspace-route bundle=%@",
+                  routeTarget);
+        }
+        for (MFSmallWindowService *worker in
+                [self.workersByBundle.allValues copy]) {
+            [worker handleWorkspaceRouteObservation:observation];
+        }
+    };
+    [routeObserver installHooks];
+    MFScenePresenterOwnerObserver *presenterOwnerObserver =
+        [MFScenePresenterOwnerObserver sharedObserver];
+    presenterOwnerObserver.observerBlock = ^(
+        NSDictionary<NSString *, id> *observation
+    ) {
+        __strong typeof(weakSelf) self = weakSelf;
+        [self handleScenePresenterOwnerObservation:observation];
+    };
+    [presenterOwnerObserver installHook];
+    NSLog(@"[MeiFlow] small-window presenter-owner-observer stage=installed diagnostics=%@",
+          [presenterOwnerObserver diagnosticSnapshot]);
+    self.launcherController.launchHandler = ^(
+        NSString *bundleIdentifier,
+        MFSmallWindowRequestSource source,
+        MFSmallWindowLauncherMiniAnchorSide side,
+        BOOL anchorSideValid
+    ) {
+        MFSmallWindowMiniAnchorSide contextSide =
+            side == MFSmallWindowLauncherMiniAnchorSideLeft ?
+                MFSmallWindowMiniAnchorSideLeft :
+                MFSmallWindowMiniAnchorSideRight;
+        [weakSelf routeLauncherSelectionBundleIdentifier:bundleIdentifier
+                                               fromSource:source
+                                           miniAnchorSide:contextSide
+                                          anchorSideValid:anchorSideValid
+                                                  attempt:0];
+    };
+    self.launcherController.fullscreenShrinkHandler = ^(
+        NSString *bundleIdentifier,
+        MFSmallWindowLauncherMiniAnchorSide side
+    ) {
+        MFSmallWindowMiniAnchorSide contextSide =
+            side == MFSmallWindowLauncherMiniAnchorSideLeft ?
+                MFSmallWindowMiniAnchorSideLeft :
+                MFSmallWindowMiniAnchorSideRight;
+        [weakSelf shrinkFullscreenBundleIdentifier:bundleIdentifier
+                                  toMiniAnchorSide:contextSide];
+    };
+    self.launcherController.interactionEventHandler = ^(
+        NSString *event,
+        NSDictionary<NSString *, id> *details
+    ) {
+        __strong typeof(weakSelf) self = weakSelf;
+        if (self == nil || event.length == 0) {
+            return;
+        }
+        MFSmallWindowSessionRecord *focused = self.sessionRegistry.focusedRecord;
+        MFSmallWindowService *worker =
+            self.workersByBundle[focused.bundleIdentifier ?: @""];
+        if (worker.context.activeReport != nil &&
+            worker.context.coordinator != nil &&
+            ((MFSmallWindowCoordinator *)worker.context.coordinator).state !=
+                MFSmallWindowStateClosed) {
+            [worker recordReportEvent:event details:details terminal:NO];
+            return;
+        }
+        if (self.pendingLauncherInteractionEvents.count >= 24) {
+            [self.pendingLauncherInteractionEvents removeObjectAtIndex:0];
+        }
+        [self.pendingLauncherInteractionEvents addObject:@{
+            @"event": event,
+            @"details": details ?: @{},
+            @"capturedAt": [NSDate date]
+        }];
+        [self persistRootActiveSessionIndex];
+    };
+    BOOL foundVisibleSwitcherWindow = NO;
+    for (UIWindow *window in MFMainSpringBoardWindowScene().windows ?: @[]) {
+        if (!MFSmallWindowIsMainSwitcherWindow(window) || window.hidden ||
+            window.alpha <= 0.01) {
+            continue;
+        }
+        foundVisibleSwitcherWindow = YES;
+        [self handleSwitcherWindowVisibilityNotification:
+            [NSNotification notificationWithName:
+                UIWindowDidBecomeVisibleNotification
+                                        object:window]];
+        break;
+    }
+    if (!foundVisibleSwitcherWindow) {
+        MFSystemAppSwitcherObserveSwitcherWindowHidden();
+    }
+    [self.launcherController start];
+
+    CFNotificationCenterRef center = CFNotificationCenterGetDarwinNotifyCenter();
+    if (MFSmallWindowLockStateNotifyToken < 0) {
+        int token = -1;
+        MFSmallWindowLockStateRegistrationStatus = notify_register_check(
+            "com.apple.springboard.lockstate", &token);
+        if (MFSmallWindowLockStateRegistrationStatus == NOTIFY_STATUS_OK) {
+            MFSmallWindowLockStateNotifyToken = token;
+        }
+        NSLog(@"[MeiFlow] small-window lock-state stage=registered registrationStatus=%u tokenAvailable=%d stateSemanticsApplied=0 behaviorMutated=0",
+              MFSmallWindowLockStateRegistrationStatus,
+              MFSmallWindowLockStateNotifyToken >= 0);
+    }
+    CFNotificationCenterAddObserver(center,
+                                    NULL,
+                                    MFSmallWindowServicePreferencesCallback,
+                                    MFSmallWindowPreferencesChangedNotification,
+                                    NULL,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
+    CFNotificationCenterAddObserver(center,
+                                    NULL,
+                                    MFSmallWindowServiceLockStateCallback,
+                                    MFSmallWindowLockStateNotification,
+                                    NULL,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
+    NSLog(@"[MeiFlow] small-window service stage=started fullscreenContract=%@",
+          MFSystemWorkspaceOpenContractAvailable() ? @"available" : @"unavailable");
+    [self persistRootActiveSessionIndex];
+}
+
+- (void)handleFrontDisplayDidChange:(id)frontDisplay {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self handleFrontDisplayDidChange:frontDisplay];
+        });
+        return;
+    }
+    if (self.context.activeReport == nil) {
+        return;
+    }
+    NSString *frontmostBundleIdentifier =
+        MFFrontmostApplicationBundleIdentifier();
+    NSString *activeTarget = self.context.coordinator.activeRequest.bundleIdentifier;
+    BOOL workspaceReacquiredDuringFloatingOpen =
+        self.context.activeOpenUsesExactExistingScene &&
+        self.context.openTransaction.state ==
+            MFSmallWindowOpenTransactionStateWaitingSurface &&
+        activeTarget.length > 0 &&
+        [frontmostBundleIdentifier isEqualToString:activeTarget];
+    if (workspaceReacquiredDuringFloatingOpen) {
+        self.context.workspaceRouteReacquiredDuringFloatingOpen = YES;
+    }
+    if (self.context.activeWorkspaceHandoff == nil && activeTarget.length > 0 &&
+        ![frontmostBundleIdentifier isEqualToString:activeTarget]) {
+        self.context.activeRequestWorkspaceSourceBundleIdentifier =
+            frontmostBundleIdentifier ?: @"";
+    }
+    BOOL matchedActiveHandoff = self.context.activeWorkspaceHandoff != nil &&
+        [self.context.activeWorkspaceHandoff
+            observeFrontmostBundleIdentifier:frontmostBundleIdentifier];
+    [self recordReportEvent:@"front-display-did-change-observed"
+                    details:@{
+        @"frontDisplayClass": frontDisplay == nil ? @"" :
+            NSStringFromClass([frontDisplay class]),
+        @"frontDisplayToken": MFSmallWindowObjectToken(frontDisplay),
+        @"frontmostBundleIdentifier": frontmostBundleIdentifier ?: @"",
+        @"capturedWorkspaceUnderlayBundleIdentifier":
+            self.context.activeRequestWorkspaceSourceBundleIdentifier ?: @"",
+        @"matchedActiveHandoff": @(matchedActiveHandoff),
+        @"workspaceReacquiredDuringFloatingOpen": @(
+            workspaceReacquiredDuringFloatingOpen),
+        @"observerOnly": @YES,
+        @"switcherStateInferred": @NO,
+        @"taskBridge": [[MFSmallWindowTaskBridge sharedBridge]
+            diagnosticSnapshot]
+    }
+                   terminal:NO];
+}
+
+- (void)handleSceneHandle:(id)sceneHandle didDestroyScene:(id)scene {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self handleSceneHandle:sceneHandle didDestroyScene:scene];
+        });
+        return;
+    }
+    id<MFHostedSceneSession> activeSession =
+        self.context.coordinator.activeSession ?:
+        self.context.workspaceFullRetainedSession ?:
+        self.retainedBackgroundTasks[self.context.bundleIdentifier];
+    id expectedHandle =
+        [activeSession respondsToSelector:@selector(sceneHandleObject)] ?
+            activeSession.sceneHandleObject : nil;
+    id expectedScene =
+        [activeSession respondsToSelector:@selector(sceneObject)] ?
+            activeSession.sceneObject : nil;
+    BOOL matchesActiveHandle = expectedHandle != nil &&
+        sceneHandle != nil && expectedHandle == sceneHandle;
+    BOOL matchesActiveScene = expectedScene != nil && scene != nil &&
+        expectedScene == scene;
+    MFSmallWindowSessionRecord *record =
+        [self.router.sessionRegistry recordForBundleIdentifier:
+            self.context.bundleIdentifier];
+    NSString *destroyedHandleToken = MFSmallWindowObjectToken(sceneHandle);
+    NSString *destroyedSceneToken = MFSmallWindowObjectToken(scene);
+    BOOL matchesRetainedHandle = record.handleToken.length > 0 &&
+        [record.handleToken isEqualToString:destroyedHandleToken];
+    BOOL matchesRetainedScene = record.sceneToken.length > 0 &&
+        [record.sceneToken isEqualToString:destroyedSceneToken];
+    NSString *expectedProcessToken =
+        MFSmallWindowSessionProcessToken(activeSession);
+    BOOL processIdentityStable = record.processToken.length > 0 &&
+        expectedProcessToken.length > 0 &&
+        [record.processToken isEqualToString:expectedProcessToken];
+    BOOL exactObjectPairDestroyed = matchesActiveHandle &&
+        matchesActiveScene;
+    BOOL exactTokenPairDestroyed = matchesRetainedHandle &&
+        matchesRetainedScene;
+    // The hook reports the exact handle receiver and destroyed Scene object
+    // as one pair.  That pair is authoritative even if original teardown has
+    // already cleared scene.clientProcess before our observer runs.
+    BOOL exactSessionDestroyed = exactObjectPairDestroyed ||
+        exactTokenPairDestroyed;
+    if (self.context.activeReport != nil) {
+        [self recordReportEvent:@"scene-did-destroy-observed"
+                        details:@{
+            @"sceneHandleClass": sceneHandle == nil ? @"" :
+                NSStringFromClass([sceneHandle class]),
+            @"sceneHandleToken": MFSmallWindowObjectToken(sceneHandle),
+            @"sceneClass": scene == nil ? @"" :
+                NSStringFromClass([scene class]),
+            @"sceneToken": MFSmallWindowObjectToken(scene),
+            @"expectedHandleToken": MFSmallWindowObjectToken(expectedHandle),
+            @"expectedSceneToken": MFSmallWindowObjectToken(expectedScene),
+            @"matchesActiveHandle": @(matchesActiveHandle),
+            @"matchesActiveScene": @(matchesActiveScene),
+            @"matchesRetainedHandle": @(matchesRetainedHandle),
+            @"matchesRetainedScene": @(matchesRetainedScene),
+            @"expectedProcessToken": expectedProcessToken ?: @"",
+            @"recordProcessToken": record.processToken ?: @"",
+            @"processIdentityStable": @(processIdentityStable),
+            @"exactObjectPairDestroyed": @(exactObjectPairDestroyed),
+            @"exactTokenPairDestroyed": @(exactTokenPairDestroyed),
+            @"observerOnly": @(!exactSessionDestroyed),
+            @"shellMutationIssued": @(exactSessionDestroyed),
+            @"taskBridge": [[MFSmallWindowTaskBridge sharedBridge]
+                diagnosticSnapshot]
+        }
+                       terminal:NO];
+    }
+    if (exactSessionDestroyed) {
+        [self.router invalidateWorkerForDestroyedScene:self
+                                           sceneHandle:sceneHandle
+                                                 scene:scene];
+    }
+}
+
+- (void)handleWorkspaceRouteObservation:
+        (NSDictionary<NSString *, id> *)observation {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self handleWorkspaceRouteObservation:observation];
+        });
+        return;
+    }
+    if (![observation isKindOfClass:NSDictionary.class]) {
+        return;
+    }
+    MFWorkspaceHandoffTransaction *transaction =
+        self.context.activeWorkspaceHandoff;
+    BOOL matchedActiveHandoff = transaction != nil &&
+        [transaction observeWorkspaceRoute:observation];
+    NSString *routeTarget = [observation[@"targetBundleIdentifier"]
+        isKindOfClass:NSString.class] ?
+        observation[@"targetBundleIdentifier"] : @"";
+    NSString *routeStage = [observation[@"stage"]
+        isKindOfClass:NSString.class] ? observation[@"stage"] : @"";
+    NSString *activeFloatingTarget =
+        self.context.coordinator.activeRequest.bundleIdentifier ?: @"";
+    BOOL workspaceReacquiredDuringFloatingOpen =
+        self.context.activeOpenUsesExactExistingScene &&
+        self.context.openTransaction.state ==
+            MFSmallWindowOpenTransactionStateWaitingSurface &&
+        activeFloatingTarget.length > 0 &&
+        [routeTarget isEqualToString:activeFloatingTarget] &&
+        [routeStage isEqualToString:@"will-handle"];
+    if (workspaceReacquiredDuringFloatingOpen) {
+        self.context.workspaceRouteReacquiredDuringFloatingOpen = YES;
+    }
+    if (self.context.activeReport != nil) {
+        [self recordReportEvent:@"workspace-open-route-observed"
+                        details:@{
+            @"route": observation,
+            @"matchedActiveHandoff": @(matchedActiveHandoff),
+            @"workspaceReacquiredDuringFloatingOpen": @(
+                workspaceReacquiredDuringFloatingOpen),
+            @"methodReturnIsCompletion": @NO,
+            @"handoff": transaction == nil ? @{} :
+                [transaction diagnosticSnapshot]
+        }
+                       terminal:NO];
+    }
+}

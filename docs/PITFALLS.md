@@ -243,11 +243,11 @@
 - **规则**：新 generation、revision 0、空集合、`rebindComplete=false` 或任一项目校验失败都清空 Dock；只有当前进程 `revision>0 && rebindComplete=true && incoming.count>0 && accepted.count==incoming.count` 才发布。控件仅在同一权威投影内按 opaque handle 原地复用，native pointer 永不跨代。
 - **状态**：54 的日志证明真实 inventory/rebind 和 Presenter 门均通过，但 live snapshot 的 unread overlay 把 C `&&` 的 `int` 结果直接装箱为 CFNumber，导致 Coordinator 的精确 CFBoolean 门拒绝 261/261 项；55 改为显式 BOOL 后装箱，真机已得到 `incoming/accepted=261/261`、`authoritative=1`、`visible=1`，该断点关闭。
 
-### 5.6 历史 HMAC value-only rebind 不能冒充当前 schema v3
+### 5.6 历史 HMAC value-only rebind 不能冒充当前 schema v4
 
 - **历史证据**：早期实现只持久化 stable HMAC、头像和计数/顺序，并固定截断 32 条；它不能恢复新 generation 的 `CContact`、navigation 或 manager。
 - **坑**：把早期 HMAC probe 的边界继续写成当前生产 transport/store 合同，便会错误声称 username 不跨进程，或反过来把 HMAC 当作可逆联系人身份。
-- **当前规则**：StableIdentityProbe 的原值不离开 probe，只向 Adapter 返回设备本地 keyed HMAC；完整 inventory 的 authenticated rebind 则明确传输内部 `internalUsername/nickname` 和布尔 `hasUnread/unreadStateKnown` 到 SpringBoard-owned schema v3。微信 client snapshot 仍不含身份或 unread 字段，SpringBoard 只在 Dock 投影叠加自身布尔 unread；任何身份原值、具体未读数都不得展示或写日志，native pointer 永不持久化。
+- **当前规则**：StableIdentityProbe 的原值不离开 probe，只向 Adapter 返回设备本地 keyed HMAC；完整 inventory 的 authenticated rebind 则明确传输内部 `internalUsername/nickname` 和布尔 `hasUnread/unreadStateKnown` 到 SpringBoard-owned schema v4。schema v4 还持久化 `avatarVerified`，旧微信 schema v2/v3 头像按既有同步 provider 迁移为 verified，旧 QQ/抖音头像迁移为 unverified。微信 client snapshot 仍不含身份或 unread 字段，SpringBoard 只在 Dock 投影叠加自身布尔 unread；任何身份原值、具体未读数都不得展示或写日志，native pointer 永不持久化。
 - **状态**：旧微信容器 store 已删除；当前 4096 只作异常安全门，正常路径完整枚举主列表。
 
 ### 5.7 绿色未读圈不能用打开次数冒充
@@ -259,7 +259,7 @@
 
 ### 5.7.1 常用计数增长必须回写 SpringBoard Store
 
-- **证据**：微信进程 registry 的 native 激活会增加 `activationCount`，但旧 snapshot 接收路径只更新 SpringBoard 内存快照，没有把增长值写回当时的 schema v2；微信进程重建后 rebind 因而只能恢复旧计数。当前 schema v3 延续单调合并合同。
+- **证据**：微信进程 registry 的 native 激活会增加 `activationCount`，但旧 snapshot 接收路径只更新 SpringBoard 内存快照，没有把增长值写回当时的 schema v2；微信进程重建后 rebind 因而只能恢复旧计数。当前 schema v4 延续单调合并合同。
 - **坑**：看到 transport snapshot 中计数增长，就误认为“常用会话”已经跨后台、杀进程或重启持久化。
 - **规则**：authenticated snapshot 按 opaque handle 单调合并计数；未知 handle 整批拒绝，旧值不能覆盖新值，无增长不写盘。常用开关只控制投影，不删除计数。
 - **状态**：源码、Foundation Store 测试与 arm64e 构建已通过，目标设备的后台/杀微信/整机重启排序仍待验证。

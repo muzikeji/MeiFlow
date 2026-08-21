@@ -12,7 +12,10 @@ MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/MFWeChatConversationAdapter.m"
 MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyProbe.m"
 MF_PASSIVE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyPassiveNavigationProbe.m"
 MF_SESSION_CONTEXT="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowSessionContext.m"
-MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
+MF_SERVICE=$(mktemp /private/tmp/mf-small-window-quick-reply.XXXXXX)
+trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" > "$MF_SERVICE"
 MF_NOTIFICATION_CONTROLLER="$MF_PROJECT_DIR/SmallWindow/MFNotificationSmallWindowController.m"
 MF_SPRINGBOARD_STORE="$MF_PROJECT_DIR/QuickReply/MFQuickReplySpringBoardStore.m"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"

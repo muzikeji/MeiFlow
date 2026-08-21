@@ -129,7 +129,7 @@
 - 主 tweak 与 prefs 的 deployment target 为 iOS 17.1；包 control 要求 `firmware >= 17.1.1` 且 `< 17.1.2`；所有注入进程还必须在 `%ctor` 最前通过精确 17.1.1 运行门。其他系统版本 fail-closed，不启动 hook、transport、Launcher 或 SmallWindow service。
 - iOS 14–16 或其他 iOS 17/18 版本若要恢复支持，必须先增加独立 Provider/ABI 证据、负路径、设备验收和版本分派；不得仅删除运行门或复用 `MFSceneSessionProviderIOS17` 即宣称兼容。
 - 微信 QuickReply 继续维持独立 exact App 门：`com.tencent.xin / WeChat / 8.0.75 / 8.0.75.33`。系统版本门通过不代表其他微信版本可用。
-- QQ/抖音的当前104候选仍使用精确门：`com.tencent.mqq / QQ / 9.3.35 / 9.3.35.609` 与 `com.ss.iphone.ugc.Aweme / Aweme / 39.9.0 / 399017`。App更新后完整adapter/transport均fail-closed。103只通过抖音首页161条库存，点击9/74；104的type100/cached route/蓝圈修复仍待真机，不能写成对应App版本已正式支持。
+- QQ/抖音当前 113 源码仍使用精确门：`com.tencent.mqq / QQ / 9.3.35 / 9.3.35.609` 与 `com.ss.iphone.ugc.Aweme / Aweme / 39.9.0 / 399017`。App 更新后完整 adapter/transport 均 fail-closed。108 已由用户确认两个平台 Dock/新消息通知恢复；抖音 113 的唯一 App high-level global transfer 已由用户确认验收结束。微信/QQ reveal 路线保持冻结，不能把抖音私有调用复制为通用 App 路由。
 
 ## 2. Git 与外部上传
 

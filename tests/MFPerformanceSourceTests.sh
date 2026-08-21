@@ -3,7 +3,10 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
+MF_SERVICE=$(mktemp /private/tmp/mf-small-window-performance.XXXXXX)
+trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" > "$MF_SERVICE"
 MF_BRIDGE="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m"
 MF_FOREGROUND="$MF_PROJECT_DIR/Barrage/MFForegroundBarrageClient.m"
 

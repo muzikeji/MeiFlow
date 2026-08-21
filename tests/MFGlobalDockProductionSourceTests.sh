@@ -5,7 +5,11 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFGlobalDockActivationCoordinator.m"
 MF_WECHAT="$MF_PROJECT_DIR/QuickReply/MFWeChatConversationAdapter.m"
-MF_PLATFORM="$MF_PROJECT_DIR/QuickReply/MFObservedPlatformQuickReplyProbe.m"
+MF_PLATFORM=$(mktemp /private/tmp/mf-platform-global-dock.XXXXXX)
+trap 'rm -f "$MF_PLATFORM"' EXIT HUP INT TERM
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_PROJECT_DIR/QuickReply/MFObservedPlatformQuickReplyProbe.m" \
+    > "$MF_PLATFORM"
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
 MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.h"
 MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/MFNotificationSmallWindowController.m"

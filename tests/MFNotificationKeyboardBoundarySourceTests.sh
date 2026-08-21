@@ -6,7 +6,11 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/MFNotificationSmallWindowController.m"
 MF_LOCK_STATE="$MF_PROJECT_DIR/SmallWindow/MFSystemLockState.m"
-MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
+MF_SERVICE=$(mktemp /private/tmp/mf-small-window-notification-keyboard.XXXXXX)
+MF_REACQUIRE_REGION=$(mktemp /private/tmp/mf-keyboard-reacquire-region.XXXXXX)
+trap 'rm -f "$MF_SERVICE" "$MF_REACQUIRE_REGION"' EXIT HUP INT TERM
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" > "$MF_SERVICE"
 MF_BRIDGE="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m"
 MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
 MF_CARRIER="$MF_PROJECT_DIR/SmallWindow/MFKeyboardCarrierController.m"
@@ -263,13 +267,13 @@ if ! printf '%s\n' "$MF_MOUNTED_RECONCILE" |
     exit 1
 fi
 
-MF_REACQUIRE_SCHEDULER=$(sed -n \
+sed -n \
     '/scheduleSystemReclaimedHostReacquireAttempt:/,/scheduleSystemReclaimedHostReacquire:(UIView \*)hostView/p' \
-    "$MF_CARRIER")
-if ! printf '%s\n' "$MF_REACQUIRE_SCHEDULER" |
-        grep -Fq 'dispatch_async(dispatch_get_main_queue(), attemptBlock);' ||
-   ! printf '%s\n' "$MF_REACQUIRE_SCHEDULER" |
-        grep -Fq 'dispatch_after(dispatch_time(DISPATCH_TIME_NOW,'; then
+    "$MF_CARRIER" > "$MF_REACQUIRE_REGION"
+if ! grep -Fq 'dispatch_async(dispatch_get_main_queue(), attemptBlock);' \
+        "$MF_REACQUIRE_REGION" ||
+   ! grep -Fq 'dispatch_after(dispatch_time(DISPATCH_TIME_NOW,' \
+        "$MF_REACQUIRE_REGION"; then
     echo "keyboard host reacquire must use next-main first and delayed fallback only after it fails" >&2
     exit 1
 fi

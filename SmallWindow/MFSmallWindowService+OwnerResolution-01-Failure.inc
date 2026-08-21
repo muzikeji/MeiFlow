@@ -1,0 +1,213 @@
+- (void)finishOpenTransactionWithFailureReason:(NSString *)reason {
+    if (self.context.openTransaction.isInFlight) {
+        [self.context.openTransaction markFailedWithReason:
+            (reason.length > 0 ? reason : @"unknown-open-failure")
+                                            atDate:[NSDate date]];
+    }
+}
+
+- (void)restoreFullscreenAfterFloatingOpenFailureForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                                        reason:
+        (NSString *)reason
+                                                    completion:
+        (void (^)(NSDictionary<NSString *, id> *result))completion {
+    if (bundleIdentifier.length == 0) {
+        if (completion != nil) {
+            completion(@{
+                @"issued": @NO,
+                @"reason": reason ?: @"",
+                @"failure": @"missing-bundle-identifier"
+            });
+        }
+        return;
+    }
+    [self recordReportEvent:@"floating-open-rollback-fullscreen-requested"
+                    details:@{
+        @"bundleIdentifier": bundleIdentifier,
+        @"reason": reason ?: @"",
+        @"policy": @"flyme-fail-safe-restore-original-fullscreen-task",
+        @"createsSecondScene": @NO
+    }
+                   terminal:NO];
+    self.context.workspaceOpenGeneration += 1;
+    NSUInteger rollbackGeneration =
+        self.context.workspaceOpenGeneration;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                 (int64_t)(2.0 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if (self.context.workspaceOpenGeneration != rollbackGeneration) {
+            return;
+        }
+        self.context.workspaceOpenGeneration += 1;
+        if (completion != nil) {
+            completion(@{
+                @"issued": @NO,
+                @"reportedReturnIsOwnerCompletion": @NO,
+                @"reason": reason ?: @"",
+                @"failure": @"workspace-open-call-deadline-exceeded",
+                @"deadlineSeconds": @2.0,
+                @"ownerState": @"indeterminate-fail-closed"
+            });
+        }
+    });
+    dispatch_async(self.context.workspaceOpenQueue, ^{
+        @autoreleasepool {
+            NSDate *startedAt = [NSDate date];
+            BOOL issued = NO;
+            NSException *caughtException = nil;
+            @try {
+                issued = MFOpenApplicationWithSystemWorkspace(bundleIdentifier);
+            } @catch (NSException *exception) {
+                caughtException = exception;
+            }
+            NSTimeInterval duration = -[startedAt timeIntervalSinceNow];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (self.context.workspaceOpenGeneration !=
+                        rollbackGeneration) {
+                    NSLog(@"[MeiFlow] small-window stage=late-rollback-workspace-open-return-ignored bundle=%@ duration=%.3f",
+                          bundleIdentifier, duration);
+                    return;
+                }
+                self.context.workspaceOpenGeneration += 1;
+                NSDictionary<NSString *, id> *result = @{
+                    @"issued": @(issued),
+                    @"reportedReturnIsOwnerCompletion": @NO,
+                    @"durationSeconds": @(duration),
+                    @"reason": reason ?: @"",
+                    @"exceptionName": caughtException.name ?: @"",
+                    @"exceptionReason": caughtException.reason ?: @""
+                };
+                if (completion != nil) {
+                    completion(result);
+                }
+            });
+        }
+    });
+}
+
+- (void)abortFloatingOpenForCoordinator:
+        (MFSmallWindowCoordinator *)coordinator
+                         bundleIdentifier:(NSString *)bundleIdentifier
+                                    reason:(NSString *)reason
+                                   details:(NSDictionary<NSString *, id> *)details
+                         restoreFullscreen:(BOOL)restoreFullscreen {
+    BOOL preserveExactApplicationTask =
+        self.context.activeOpenUsesExactExistingScene ||
+        self.context.workspaceRouteReacquiredDuringFloatingOpen;
+    [self hideStartupCover];
+    self.context.activeHostRevealed = NO;
+    self.context.surfaceReadinessGeneration += 1;
+    self.context.surfaceTimelineGeneration += 1;
+    if (self.context.surfaceLease.transferPhase !=
+            MFSmallWindowSurfaceTransferPhaseIdle) {
+        MFSmallWindowSurfaceLeaseCancelTransfer(
+            [self.context surfaceLeasePointer], self.context.surfaceLease.generation);
+    }
+    [self finishOpenTransactionWithFailureReason:reason];
+    id<MFHostedSceneSession> session = coordinator.activeSession ?:
+        self.context.workspaceFullRetainedSession ?:
+        self.retainedBackgroundTasks[bundleIdentifier];
+    if (session != nil) {
+        [[MFSmallWindowTaskBridge sharedBridge]
+            stopProtectingSession:session];
+    }
+    void (^finishAbort)(id<MFHostedSceneSession>, NSError *) = ^(
+        id<MFHostedSceneSession> preservedSession,
+        NSError *closeError
+    ) {
+        if (coordinator != nil && self.context.coordinator != coordinator) {
+            return;
+        }
+        BOOL exactSessionRetained = preserveExactApplicationTask &&
+            session != nil && preservedSession == session &&
+            [preservedSession.bundleIdentifier isEqualToString:
+                bundleIdentifier];
+        if (exactSessionRetained) {
+            self.retainedBackgroundTasks[bundleIdentifier] = preservedSession;
+            self.context.workspaceFullRetainedSession = preservedSession;
+        } else if (preserveExactApplicationTask) {
+            [self.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+            self.context.workspaceFullRetainedSession = nil;
+        }
+        self.context.coordinator = nil;
+        self.context.presenter = nil;
+        // Initial-Mini is a one-request presentation intent. A failed exact
+        // existing-Scene attempt may retain this worker/record for reuse, so
+        // never let a later ordinary Launcher request inherit the old role or
+        // anchor.
+        self.context.pendingInitialPresentation =
+            MFSmallWindowInitialPresentationLightweight;
+        self.context.pendingMiniAnchorSideValid = NO;
+        self.context.activeOpenUsesExactExistingScene = NO;
+        self.context.expectedDemotionScene = nil;
+        self.context.expectedDemotionHandle = nil;
+        self.context.expectedDemotionClientProcess = nil;
+        void (^persistTerminal)(NSDictionary<NSString *, id> *) =
+            ^(NSDictionary<NSString *, id> *rollback) {
+            NSMutableDictionary<NSString *, id> *terminalDetails =
+                [details mutableCopy] ?: [NSMutableDictionary dictionary];
+            terminalDetails[@"reason"] = reason ?: @"unknown";
+            terminalDetails[@"closeError"] =
+                closeError.localizedDescription ?: @"";
+            terminalDetails[@"rollbackFullscreen"] = rollback ?: @{};
+            if (preserveExactApplicationTask) {
+                // The synchronous Workspace open return is explicitly not an
+                // owner-completion signal.  Preserve the exact task object for
+                // later owner resolution, but drop this worker/record instead
+                // of fabricating a stable WorkspaceFull state.
+                self.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
+                    MFSmallWindowSurfaceOwnerNone,
+                    MFSmallWindowUnderlayPolicyHome
+                );
+            }
+            terminalDetails[@"exactSessionRetained"] =
+                @(exactSessionRetained);
+            terminalDetails[@"expectedSessionToken"] =
+                MFSmallWindowObjectToken(session);
+            terminalDetails[@"preservedSessionToken"] =
+                MFSmallWindowObjectToken(preservedSession);
+            terminalDetails[@"registryWorkerMustBeRemoved"] =
+                @(preserveExactApplicationTask);
+            terminalDetails[@"surfaceLease"] =
+                MFSmallWindowSurfaceLeaseSnapshot(
+                    [self.context surfaceLeasePointer], self.context.surfaceLeaseBundleIdentifier);
+            terminalDetails[@"openTransaction"] = [self.context.openTransaction
+                diagnosticSnapshotAtDate:[NSDate date]];
+            [self recordReportEvent:(preserveExactApplicationTask ?
+                @"floating-open-aborted-owner-indeterminate-failed-closed" :
+                @"floating-open-aborted")
+                            details:[terminalDetails copy]
+                           terminal:YES];
+            self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
+        };
+        if (restoreFullscreen) {
+            [self restoreFullscreenAfterFloatingOpenFailureForBundleIdentifier:
+                bundleIdentifier
+                                                                   reason:reason
+                                                               completion:
+                persistTerminal];
+        } else {
+            persistTerminal(@{
+                @"issued": @NO,
+                @"reason": @"workspace-already-authoritative-or-not-required"
+            });
+        }
+    };
+    if (coordinator == nil || coordinator.state == MFSmallWindowStateClosed) {
+        finishAbort(preserveExactApplicationTask ? session : nil, nil);
+        return;
+    }
+    if (preserveExactApplicationTask) {
+        [coordinator closeAfterWorkspaceCommitWithCompletion:^(
+            id<MFHostedSceneSession> preservedSession,
+            NSError *error
+        ) {
+            finishAbort(preservedSession, error);
+        }];
+    } else {
+        [coordinator closeWithCompletion:^(NSError *error) {
+            finishAbort(nil, error);
+        }];
+    }
+}

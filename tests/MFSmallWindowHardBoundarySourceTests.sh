@@ -9,7 +9,11 @@ MF_MINI_RECOGNIZER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSystemMiniGestureRecogn
 MF_MINI_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSystemMiniGestureRecognizer.m"
 MF_PRESENTER_OWNER_OBSERVER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFScenePresenterOwnerObserver.h"
 MF_PRESENTER_OWNER_OBSERVER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFScenePresenterOwnerObserver.m"
-MF_SERVICE_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
+MF_SERVICE_SOURCE=$(mktemp /private/tmp/mf-small-window-hard-boundary.XXXXXX)
+trap 'rm -f "$MF_SERVICE_SOURCE"' EXIT HUP INT TERM
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" \
+    > "$MF_SERVICE_SOURCE"
 MF_SERVICE_SUPPORT_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowServiceSupport.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_COORDINATOR_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowCoordinator.m"

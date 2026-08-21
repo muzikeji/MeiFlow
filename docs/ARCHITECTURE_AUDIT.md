@@ -1,6 +1,6 @@
 # MeiFlow 架构审计与渐进式重构计划
 
-审计日期：2026-08-18
+审计日期：2026-08-21
 
 审计分支：`codex/meiflow-stabilization-08859`
 
@@ -27,9 +27,12 @@ Tweak.xm:%ctor
 ```
 
 当前代码已经具有严格的私有 ABI 校验、generation 门、SurfaceLease、Registry、
-transaction 和 fail-closed 约束。主要问题不是“没有架构”，而是这些已经存在的边界仍被
-一个 9,448 行的 `MFSmallWindowService` 集中编排，导致阅读和修改扩散过大；同时 QuickReply
-曾反向依赖具体 SmallWindow Presenter，形成模块级编译环。
+transaction 和 fail-closed 约束。主要问题不是“没有架构”，而是这些已经存在的边界长期被
+两个超大实现文件集中编排。2026-08-21 已完成零行为的第一阶段职责分片：
+`MFSmallWindowService.m` 从 9,448 行主体收敛为 631 行组合根，方法按
+Router/OwnerResolution/LockRecovery/Handoff/Close/Reporting 留在同一 translation unit 的
+`.inc`；`MFObservedPlatformQuickReplyProbe.m` 从 6,571 行收敛为 2,513 行组合根，QQ、抖音、
+头像、未读、激活同样分片。该阶段改善阅读和变更隔离，但尚未形成独立链接模块。
 
 本轮采取 Hybrid 目标结构，不进行目录大搬迁：保留 `Barrage/`、`QuickReply/`、
 `SmallWindow/` 三个 feature 根，只先消除一个确定的反向依赖、删除 7 个无调用 API，并同步
@@ -41,6 +44,10 @@ transaction 和 fail-closed 约束。主要问题不是“没有架构”，而�
 - 删除 7 个无调用、无注册、无动态入口的旧 C API，以及其唯一孤儿图片资源。
 - 新增 `MFQuickSessionDockHosting`，QuickReply 不再 import 具体 SmallWindow Presenter。
 - 修正 README / PROJECT / SmallWindow README 中已失真的 Parked、QQ 通知身份和进程拓扑。
+- 按当前 schema v4、三平台未读、113 抖音 global transfer、首个 Scene 与系统级 Mini input
+  owner 再次修正文档；增加 Barrage global Mach port caller/notification-content 安全审计。
+- `MFObservedPlatformQuickReplyProbe` 与 `MFSmallWindowService` 完成同编译单元职责分片，展开
+  内容与拆分前 HEAD 原文件逐行一致；source guards 改为先 materialize include 再验证。
 - 本报告固化 Phase 1–6 的代码证据、问题分级、目标边界和后续迁移顺序。
 - 本地 `tests/run.sh` 与隔离 Theos arm64e package build 作为离线验收；真机行为不在本轮
   冒充已验证。
@@ -64,17 +71,17 @@ transaction 和 fail-closed 约束。主要问题不是“没有架构”，而�
 | DB / Migration | 无数据库、ORM、Migration |
 | Docker / 服务端 | 无 |
 
-审计基线共有 219 个 Git tracked 文件。代码规模扫描结果：
+当前工作树按 `.gitignore` 过滤后共有 242 个 source-visible 文件；新增 7 个 QuickReply 与
+11 个 SmallWindow 内部职责分片，以及 2 个分片测试支持文件。当前规模扫描结果：
 
 | 区域 | tracked files | 行数 |
 | --- | ---: | ---: |
-| `Barrage/` | 13 | 2,608 |
-| `QuickReply/` | 48 | 19,340 |
-| `SmallWindow/` | 76 | 40,643 |
-| `prefs/` | 13 | 965 |
-| `tests/` | 50 | 13,888 |
-| `docs/` | 4 | 1,806 |
-| 源码/头文件合计（含未编译诊断） | — | 63,313 |
+| `Barrage/` | 13 | 2,594 |
+| `QuickReply/` | 58 | 25,143 |
+| `SmallWindow/` | 87 | 40,693 |
+| `prefs/` | 12 | 752 |
+| `tests/` | 53 | 14,826 |
+| `docs/` | 5 | 3,185 |
 
 `.theos/`、`packages/`、`.DS_Store`、`device-access/` 均被 `.gitignore` 排除；它们不是
 架构事实或源码输入。
@@ -149,7 +156,7 @@ PreferenceLoader 从 `layout/Library/PreferenceLoader/Preferences/MeiFlowPrefs.p
 | 真 App 小窗 | Launcher/通知/全屏缩回/状态球 | `MFSmallWindowService`、Registry、Coordinator、Provider、Presenter | Interactive + Mounted 实时 App shell |
 | 通知下拉小窗 | `SBNotificationBannerDestination` stage transition | `MFNotificationSmallWindowController` | 对应 bundle 的 Lightweight；精确身份可附带 opaque handle |
 | 微信会话 Dock | 微信 native 观察与 inventory | WeChat Adapter/Transport/Store/Dock/Connector | 头像 Dock、稳定 handle、ACK 驱动切换 |
-| QQ/抖音 Dock 候选 | 平台 list/page hooks | ObservedPlatform probe + Platform transport/store | 平台隔离的快照与激活候选 |
+| QQ/抖音 Dock | 平台库存/page hooks | ObservedPlatform probe + Platform transport/store | 平台隔离快照、未读与 ACK 激活；抖音 113 统一 high-level global transfer |
 | 下沉键盘 | App keyboard hooks + SpringBoard host hook | `MFBridgeTransport` + `MFKeyboardCarrierController` | 与 App shell 平级的非 key carrier |
 | 设置 | PreferenceLoader | `prefs/` + CFPreferences | 功能、几何、Dock 偏好 |
 | 诊断 | lifecycle hooks / report events / 设置按钮 | `MFSmallWindowReportStore`、观察器、人工 probes | 有界 plist 报告与日志 |
@@ -177,7 +184,12 @@ PreferenceLoader 从 `layout/Library/PreferenceLoader/Preferences/MeiFlowPrefs.p
 - SpringBoard/UIKit/BulletinBoard 私有类与 selector
 - 精确支持的微信、QQ、抖音版本 ABI
 
-仓库没有独立后端、WebSocket、socket、数据库、Redis、MQ 或 CoreData。83新增的唯一HTTP边界位于QQ/抖音App进程：只下载App会话模型已经提供的HTTPS头像，限制为单host 4连接、单响应1MiB、2xx image MIME，并归一化到Store的32KiB头像上限；身份、通知正文和消息不经网络发送。
+仓库没有独立后端、WebSocket、socket、数据库、Redis、MQ 或 CoreData。当前 QQ 头像只调用
+App 的 ProAvatar memory/path/UIImage completion；抖音把模型提供的最多 4 个 HTTPS 候选交给
+App 自身 `AWEIMAvatarUtility`，插件侧限制全进程并发为 2、后台取消，并把结果归一化到
+Store 的 32 KiB 头像上限。`MFObservedPlatformQuickReplyProbe` 仍编译了一段通用
+`NSURLSession` 下载实现，但 QQ/抖音当前 dispatch 都在到达该分支前进入 App-native provider
+并返回；它是未接入的残留分支，不是当前生产网络路径。身份、通知正文和消息不经网络发送。
 
 ## 7. Current Architecture
 
@@ -263,7 +275,8 @@ banner stage transition
 
 ## 9. Areas Requiring Deeper Analysis
 
-- `MFSmallWindowService` 中 router 与 worker 职责仍共居一个实现文件。
+- `MFSmallWindowService` 的 router/worker 状态仍属于一个 Objective-C class/translation unit，
+  但方法体已经按责任分片；下一阶段如需独立 category/对象，必须先处理私有 state ownership。
 - QuickReply Store 的同步持久化是否阻塞 SpringBoard main run loop。
 - QQ 通知对象图对大 Store 的重复排序/扫描成本。
 - Dock 对完整 snapshot 逐项同步图片解码的峰值成本。
@@ -281,9 +294,9 @@ banner stage transition
 | Barrage | 通知短生命周期 pipeline | BBServer / App client | Foundation/UIKit/CFMessagePort | Tweak、键盘/诊断复用 Bridge | Bridge 同时承载键盘与诊断，名称已小于职责 |
 | QuickReply Core | value registry、store、preferences、projection | transport snapshots | Foundation/CFMessagePort/libSandy | WeChat/platform adapters、prefs、SmallWindow | feature 根目录较平，平台代码混排 |
 | WeChat Adapter | 精确 ABI 观察、rebind、activation | `MFWeChatQuickReplyProbe.start` | QuickReply Core、WeChat private ABI | Tweak | 多个阶段探针，认知成本高但边界严格 |
-| Platform Adapter | QQ/抖音精确 ABI 候选 | `MFObservedPlatformQuickReplyProbe.start` | Platform transport、UIKit/runtime | Tweak | 1,895 行单文件承载两平台 |
+| Platform Adapter | QQ/抖音精确 ABI | `MFObservedPlatformQuickReplyProbe.start` | Platform transport、UIKit/runtime | Tweak | 同一 translation unit；QQ/抖音/头像/未读/激活已分片 |
 | Dock UI | value projection 与头像 UI | Coordinator + DockView | QuickReply transport/preferences | SmallWindow Presenter host | 本轮前存在反向具体依赖 |
-| SmallWindow Router | 跨 bundle 串行事务 | `MFSmallWindowService.sharedService` | 26 个内部/跨 feature imports | 所有小窗入口 | 9,448 行、高耦合中心 |
+| SmallWindow Router | 跨 bundle 串行事务 | `MFSmallWindowService.sharedService` | 26 个内部/跨 feature imports | 所有小窗入口 | 631 行组合根 + 六类有序职责分片；state 仍共享 |
 | SmallWindow State | Registry/Context/OpenTransaction/Lease | Router | Foundation/C | Router/Coordinator | 边界明确、测试覆盖好 |
 | Scene Infrastructure | Provider/TaskBridge/Workspace observers | Router/Coordinator | private SpringBoard ABI | SmallWindow | ABI 风险高，不能泛化抽象 |
 | Presentation/Input | Presenter/Launcher/Carrier/Gestures | Router/Coordinator | UIKit/QuickReply host contract | SmallWindow | 文件较大、真机敏感 |
@@ -346,11 +359,13 @@ SmallWindow 使用 QuickReply 提供的 Dock contract。
 
 ## 5. High Coupling Areas
 
-1. `MFSmallWindowService.m`：9,448 行、26 个内部 imports，同时拥有 root router、worker、
-   lock recovery、report、workspace handoff、notification activation 和 close/open orchestration。
+1. `MFSmallWindowService` translation unit：仍有 26 个内部 imports，并共享 root router、worker、
+   lock recovery、report、workspace handoff、notification activation 和 close/open state；方法体
+   已分片，但 class/state ownership 仍是高耦合中心。
 2. `MFSmallWindowSessionContext`：聚合约 70 个 per-bundle mutable fields，是当前 worker state bag；
    合理集中身份，但后续应按事务 owner 形成只读 snapshots，而非继续加字段。
-3. `MFObservedPlatformQuickReplyProbe.m`：QQ 和抖音两套 runtime hook/identity/activation 共居。
+3. `MFObservedPlatformQuickReplyProbe` translation unit：QQ 和抖音 runtime static/hook/state 仍
+   共居以保持 ABI，但方法已按平台/头像/未读/激活分片。
 4. `MFBridgeTransport.m`：Barrage port 还承担 foreground、keyboard、conversation diagnostic。
 5. `MFNotificationSmallWindowController.m`：同时知道 lock、SmallWindow、WeChat Store、Platform
    transport 和通知对象图。
@@ -365,11 +380,10 @@ SmallWindow 使用 QuickReply 提供的 Dock contract。
 
 ## 7. Modules That Should Be Closer Together
 
-- QQ-specific observation、identity 和 activation 逻辑应在设备合同闭合后从
-  `MFObservedPlatformQuickReplyProbe.m` 收敛为一个 QQ 内部实现单元。
-- Douyin-specific list model、identity 和 activation 同理。
-- `MFSmallWindowService` 内的 root-only queue/selection methods 应最终形成一个 root router
-  实现文件；worker-only open/close methods形成 worker lifecycle 文件，但仍共享现有 class/API。
+- QQ-specific topology/inventory 与 Douyin-specific selection/adapter 已形成内部实现分片；头像、
+  未读和激活是独立横切分片。当前刻意保留同一 translation unit，避免改变 file-static ABI。
+- `MFSmallWindowService` 的 root queue/selection、owner resolution、lock recovery、handoff、close、
+  reporting 已形成内部实现分片；下一阶段才讨论 category/worker object 的真实 state ownership。
 
 ## 8. Modules That Should Be Separated
 
@@ -380,7 +394,7 @@ SmallWindow 使用 QuickReply 提供的 Dock contract。
 
 ## 9. Current Architectural Friction
 
-- 修改 SmallWindow 路由常需理解一个超大实现文件中的多套异步 generation。
+- SmallWindow 代码已能按责任阅读，但修改仍需理解同一 class 中跨分片共享的异步 generation。
 - feature 目录平铺大量平台/阶段文件，首次阅读不易识别 production、diagnostic、value core。
 - source-guard tests 对实现文本有较强耦合；能保护私有 ABI 方向，但会增加安全重构成本。
 - 文档同时承载“当前事实”和大量版本证据，容易出现历史段落与当前段落矛盾。
@@ -481,13 +495,18 @@ SpringBoard 主线程边界和完整会话 snapshot。以下 `Likely` 表示代�
 
 ## 3. Network Risks
 
-CFMessagePort 请求均有 0.20 秒级超时或 fire-and-forget 边界；QuickReply activation 有4秒TTL与一次completion。83的头像下载是唯一远程路径：请求10秒、资源15秒超时，单host最多4连接，响应大于1MiB或非HTTPS/2xx/image MIME即丢弃；失败不重试、不阻断会话发布或激活。真机仍需关注首轮多头像并发的流量和解码成本，但它不形成业务轮询或导航依赖。
+MeiFlow 没有自己的生产远程服务。CFMessagePort 请求使用 0.20–0.35 秒级 timeout 或
+fire-and-forget，QuickReply activation 有 4 秒 TTL 与一次 completion。当前 QQ/抖音头像的
+网络行为由目标 App 自身 provider 发起；插件只提交 App 已给出的候选、限制并发/超时、过滤
+占位并接收 UIImage。通用 `NSURLSession` 代码仍在文件中但对当前两个 exact platform dispatch
+不可达，后续拆分时应冻结为明确的未接入 residual，禁止无证据重新接入。
 
 ## 4. Cache Risks
 
 - Barrage queue 40、recent IDs 128、TTL 3 秒，均有界。
 - QuickReply records、avatar bytes、wire payload、history entries 均有安全上限。
-- QQ/抖音头像任务数受会话上限约束，单host并发为4；完成后只保留归一化后的头像数据和App提供的URL字符串，失败任务从表中移除。
+- QQ/抖音 App-native 头像任务使用全进程并发上限 2；完成后只保留归一化后的头像数据和
+  App 提供的 URL 字符串，失败/后台任务从表中移除。
 - lifecycle store 与 session registry 有容量边界。
 - 没有发现无限增长缓存。
 
@@ -515,6 +534,175 @@ container children 16；ReportStore current/history 分别限制 512 KiB/2 MiB/8
 
 本轮不修改上述路径。任何优化必须记录 before/after 同一设备、同一 inventory、同一入口的
 p50/p95/max 与行为合同；未测量前不得声称性能提升。
+
+---
+
+# Phase 3.5 — Barrage Global Mach Port Security Audit
+
+审计日期：2026-08-21。范围只覆盖当前生产入口
+`com.xcode.meiflow.ipc`、`MFBridgeTransport`、`MeiFlow` libSandy profile 和实际消费者；
+本节不修改运行协议。
+
+## 1. 结论
+
+当前 `MeiFlow` profile 的 `AllowedProcesses` 为 `*`，因此它是“广泛 Mach lookup 授权”，
+不是调用方身份认证。`CFMessagePort` server callback 也拿不到并校验 audit token；服务端只校验
+消息 ID、plist 形状、时间/generation 或调用方在 payload 中自报的 bundle/process/version。
+
+最高风险是 message ID 1：任何已经取得 `com.xcode.meiflow.ipc` lookup 权限的本地进程都可
+用一个 `lastSequence` 读取 3 秒窗口内最多 40 条完整 Barrage 事件。事件包含
+`appDisplayName/title/message/date/barrageConfiguration`；前台 App 的 eligibility 只在官方
+客户端发起 fetch 之前本地判断，不能约束另一个自行连接 Mach port 的进程。当前无远程网络
+入口，威胁边界是越狱设备上的本地进程、被注入进程或可调用 libSandy profile 的代码。
+
+## 2. Message-ID 信任矩阵
+
+| ID | 当前能力 | 服务端正验证 | 服务端无法证明 | 影响 |
+| --- | --- | --- | --- | --- |
+| 1 | 拉取 Barrage 事件 | `lastSequence` 可转成数字；队列 TTL/数量有界 | caller bundle/PID、是否真实前台、是否为官方 client | 可读取短时完整通知标题/正文；未限制 request/reply 总字节 |
+| 2 | 发布前台 App 状态 | bundle 字符串形状、active/landscape/bounds、2 秒 freshness、时间单调 | bundle 是否属于调用进程 | 可污染 Launcher 在系统方向证据缺失时使用的 bridge fallback；不会直接提交 Scene owner |
+| 3 | 拉取键盘 externalization 状态 | 无请求参数；返回服务端当前状态 | caller bundle/Scene | 暴露当前目标 bundle、Scene identifier、server epoch、generation |
+| 4 | 发布键盘 frame | payload <= 4096；必须匹配当前 bundle/Scene/server/generation；frame/freshness 有界 | 匹配值是否由真实目标 App 产生 | 先读取 ID 3 后可构造匹配 frame，干扰 Carrier geometry/reconcile |
+| 5 | 取得 conversation diagnostic HMAC key | 自报 QQ/抖音 exact metadata；响应 key/epoch 有界 | metadata 是否来自真实进程 | 可取得进程临时诊断 key；当前生产 Makefile 未编译对应 client probe，影响主要是残留诊断面 |
+| 6 | 比较诊断候选 | 自报 exact metadata、最多 8 个有界候选、thread TTL 120 秒 | caller provenance | 可探测内存中诊断 thread 与候选的关系；当前生产无 thread recorder 调用链时为空 |
+
+键盘 dismissal 另使用全局 Darwin name `com.xcode.meiflow.keyboard-dismiss`。Darwin notification
+同样没有发送者身份；官方 client 收到后会先刷新 ID 3 状态，再仅在 exact active
+bundle/Scene 中执行 `endEditing:`。这降低了跨 App 误动作，但不能把 Darwin name 视为认证通道。
+
+## 3. 已有保护
+
+- Barrage 事件只驻留内存约 3 秒，最多 40 条，不写磁盘，日志不输出 title/message。
+- 官方客户端只有 active foreground Scene 才发起 fetch，收到事件后仍再次检查前台资格。
+- Foreground sample 有 bundle/形状/freshness/单调时间保护，Launcher 还要求 SpringBoard
+  frontmost bundle 与 sample bundle 一致；伪造值只在系统方向证据 unresolved 时成为 fallback。
+- Keyboard frame 必须匹配 SpringBoard 发布的 bundle/Scene/server/generation，且 frame、时间有界。
+- ID 2、4、5、6 有 4096-byte 输入上限；关系比较有候选数/长度/TTL 上限。
+- libSandy `dlopen/dlsym/applyProfile` 在 transport 状态锁外，并有 in-flight gate，避免旧启动
+  watchdog 锁重入。
+
+这些保护限制生命周期、格式和误用后果，但不解决 caller authentication。
+
+## 4. 发现与优先级
+
+### BARRAGE-SEC-001 — 完整通知内容可被任意已授权本地 caller 拉取（High）
+
+- **证据**：profile `AllowedProcesses=*`；ID 1 callback 不校验 caller；buffer item 直接包含
+  `title/message`；eligibility 在官方 client 进程本地执行。
+- **边界**：不是互联网远程泄露；攻击者必须在设备本地取得 Mach lookup。
+- **当前合同冲突**：Barrage 产品需要向“任意当前第三方前台 App”显示通知，这正是广授权来源。
+
+### BARRAGE-SEC-002 — ID 1 没有请求/事件总字节上限（Medium-High）
+
+- fetch 请求对任意 CFData 执行 plist decode，没有复用 4096-byte 控制上限。
+- 单条 `MFNotificationEvent` 只清理换行，不限制 title/message bytes；UI 最终截断不等于 transport
+  buffer 已截断。
+- server source 位于 SpringBoard main run loop；大 payload 或高频请求可放大主线程内存/序列化成本。
+
+### BARRAGE-SEC-003 — Foreground/keyboard payload 认证的是值，不是来源（Medium）
+
+- ID 2 可自报当前 frontmost bundle 的 fresh state，影响 Launcher orientation fallback。
+- ID 3 无鉴权公开精确 keyboard state；ID 4 再以同值回传即可通过身份字段比较。
+- 当前 exact Scene/generation/freshness 门显著收窄影响，但没有证明真实 App caller。
+
+### BARRAGE-SEC-004 — 诊断 ID 5/6 仍留在生产 server（Low-Medium）
+
+- 当前 Makefile 不编译 QQ/抖音 getter diagnostic probe，但 server 仍生成 HMAC key并开放 5/6。
+- payload 中自报 exact metadata 不是 caller authentication；残留端点增加无业务收益的攻击面。
+
+### BARRAGE-SEC-005 — 全局 Darwin dismissal 只能做意图通知（Low-Medium）
+
+- 任意本地 caller 可 post 已知 Darwin name。
+- exact state refresh 和 App 侧 bundle/Scene 检查阻止普通跨 App dismissal，但当前目标 App 仍可能被
+  非官方 sender 请求 `endEditing:`。
+
+## 5. 修复选项与业务影响
+
+### 选项 A：仅补大小与生产面收敛（最低行为风险，建议先做）
+
+1. ID 1 request 复用 4096-byte 控制上限并要求 exact key set。
+2. 在 SpringBoard 入队前对 title/message 做明确字符/UTF-8 byte 上限；传输只保留实际 Barrage
+   最大展示所需的规范化文本。
+3. 为 40 条队列增加 aggregate encoded-byte ceiling。
+4. 从生产 server 删除或编译门控 ID 5/6，诊断需要时再用明确诊断候选恢复。
+5. 对 server callback 增加有界速率/失败计数，不记录内容。
+
+该选项能处理 DoS、数据最小化和残留面，但仍不能认证 caller。
+
+### 选项 B：拆分 metadata bridge 与 notification-content bridge（中等风险）
+
+- foreground/keyboard 保留在广覆盖、无正文的 metadata port；
+- Barrage title/message 使用独立 port/profile；
+- QuickReply 继续保持现有独立端口。
+
+这样可以让未来 caller 认证只影响 Barrage 内容，不触碰 Launcher/keyboard schema；但如果内容
+profile 仍是 `AllowedProcesses=*`，只是隔离故障域，不等于修复未授权读取。
+
+### 选项 C：真正 caller authentication（高风险、唯一完整修复）
+
+需要换成能取得 audit token/connection identity 的 IPC，或为每个实际目标进程建立系统可验证的
+per-process capability。仅在 CFMessagePort payload 里增加 bundle、PID、nonce 或共享 secret 不足：
+首次握手仍来自同一个广授权 Mach endpoint，恶意 caller 可以自报字段或取得共享值。
+
+该选项会改变 IPC 和注入/权限合同，必须与最后的 `com.apple.UIKit` 注入范围方案一起讨论，不能
+作为本轮无行为拆分的一部分实施。
+
+## 6. 当前裁决
+
+- 本轮只记录审计，不修改 Barrage 运行协议。
+- 后续若授权安全修复，先实施选项 A，并分别验证单条/突发/前后台切换/横竖屏。
+- 选项 B/C 与 UIKit 注入范围、产品是否必须支持任意第三方前台 App 是同一个产品决策；方案确认
+  前不收窄 profile、不删除普通 App Barrage。
+
+---
+
+# Phase 3.6 — `com.apple.UIKit` Injection Scope Discussion
+
+本节只讨论方案，不修改 `MeiFlow.plist`、Makefile 或进程入口。
+
+## 1. 当前广注入实际负责什么
+
+`MeiFlow.plist` 的 `com.apple.UIKit` 让主 dylib 进入所有 UIKit 进程；`Tweak.xm:%ctor` 再排除
+Apple bundle 与 appex，并为普通第三方 App 启动：
+
+- `MFForegroundBarrageClient`：接收通知弹幕、选择既有 host window、上报前台/方向 freshness；
+- `MFBridgeTransport` keyboard client：接收 SpringBoard 发布的目标 bundle/Scene/generation；
+- `UITextEffectsWindow/UIWindowScene/_UIRemoteKeyboards` hooks：为可选键盘 externalization 提供
+  逻辑屏幕/Scene/intersection；
+- 精确微信/QQ/抖音在上述通用能力之外，再启动各自 QuickReply adapter/transport。
+
+SmallWindow 的 Scene 创建、Presenter、Registry、SurfaceLease 和 Launcher 都在 SpringBoard；普通
+App 注入不是“显示 live Scene”的唯一前提，但会影响弹幕、前台方向 fallback 和键盘外置。
+
+## 2. 方案比较
+
+| 方案 | 做法 | 保留能力 | 损失/风险 | 判断 |
+| --- | --- | --- | --- | --- |
+| A 保持现状 | `com.apple.UIKit` + `%ctor` 窄启用 | 任意第三方前台 App Barrage；通用键盘/方向 bridge；三平台 QuickReply | 所有第三方 App 加载完整主 dylib；Mach profile 仍广 | 当前兼容基线 |
+| B 静态三平台 allowlist | plist 只注入微信/QQ/抖音 | 三平台 Barrage/键盘/QuickReply | 其他 App 无 Barrage、键盘 externalization、foreground bridge；动态 App Catalog 小窗能力不再完整 | 不建议直接改 |
+| C 用户 App allowlist | 只注入设置选择的 bundle | 可把覆盖收窄到实际使用 App | tweak filter/profile 通常在进程加载前决定；偏好变更需要安全刷新/重载策略，不能只在 `%ctor` 读取 | 需产品/部署设计 |
+| D 拆 dylib，保留广 client | SpringBoard owner、通用 UIKit client、三平台 conversation client 分成不同 dylib/filter | 产品覆盖基本不变；普通 App 只加载最小 Barrage/keyboard client | 构建、打包、profile 和 watchdog 初始化顺序变复杂；仍未减少广 client 进程数 | 推荐的下一架构阶段 |
+| E 拆 dylib + 内容 allowlist | 在 D 基础上，仅选定 App 获得 Barrage content port；metadata client 可另行保留 | 可同时缩小代码面与通知内容面 | 改变“任意第三方前台 App 显示弹幕”的产品合同；需要真正 caller identity 方案 | 与安全选项 B/C 联合决策 |
+
+## 3. 推荐顺序
+
+1. 不直接修改当前 `MeiFlow.plist`。
+2. 先定义三个可独立构建的进程角色：
+   - SpringBoard owner/server dylib；
+   - 最小 UIKit Barrage/foreground/keyboard client dylib；
+   - 精确微信/QQ/抖音 QuickReply client dylib。
+3. 先在保持 `com.apple.UIKit` 覆盖不变的条件下证明拆 dylib 不改变 watchdog、Barrage、键盘、
+   SmallWindow 和三平台 QuickReply。
+4. 再由产品决定 Barrage 是否必须支持“任意第三方前台 App”：
+   - 必须支持：保留最小 broad client，重点修 notification-content caller/size 边界；
+   - 只支持选定 App：设计静态/用户 allowlist、重载时机与故障回退，再缩窄 filter/profile。
+5. 真正 caller authentication 不能靠 `%ctor` bundle 判断代替，必须与 IPC/audit-token 方案一起验收。
+
+## 4. 当前裁决
+
+当前不收窄 `com.apple.UIKit`。优先把“完整主 dylib 广泛进入第三方 App”改造成“最小 client
+dylib 广泛进入”，再决定是否减少进程数量。这样可以先降低普通 App 中的私有 ABI/QuickReply/
+SmallWindow 代码暴露面，同时不提前破坏 Barrage 和键盘产品合同。
 
 ---
 
@@ -620,7 +808,7 @@ Makefile 与其余源码均无引用，但 Theos 会把它无条件复制进 Pre
 
 | ID | 位置 | 问题 | 类型 | 严重度 | 收益 | 成本/风险 | 决策 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| ARCH-001 | `MFSmallWindowService.m` | 9,448 行、root/worker/report/recovery 共居 | ARCH/COHESION | High | 高 | 高 | DO_LATER |
+| ARCH-001 | `MFSmallWindowService` | root/worker/report/recovery 共享 class/state | ARCH/COHESION | High | 高 | 高 | STAGE_1_SLICED |
 | COUPLING-001 | Dock Coordinator/Presenter | QuickReply 反向依赖具体 SmallWindow class | COUPLING | Medium | 中 | 低 | DO_NOW / done |
 | PERF-001 | QuickReply Store | SpringBoard 路径同步写盘且持 monitor | PERF | High | 可能高 | 高 | VERIFY_FIRST |
 | PERF-002 | QQ notification match | candidate 级重复 records sort/scan | PERF | High | 中高 | 中 | VERIFY_FIRST |
@@ -631,7 +819,7 @@ Makefile 与其余源码均无引用，但 Theos 会把它无条件复制进 Pre
 | DOC-001 | README/SmallWindow README | Parked 与当前源码冲突 | DOC | High | 高 | 低 | DO_NOW / done |
 | DOC-002 | README/PROJECT | QQ/抖音拓扑与身份入口漂移 | DOC | Medium | 中 | 低 | DO_NOW / done |
 | DOC-003 | DEVELOPMENT/PITFALLS | 当前状态和长历史混排 | DOC | Medium | 中 | 中 | DO_LATER |
-| COHESION-002 | ObservedPlatform probe | QQ/抖音 1,895 行共居 | COHESION | Medium | 中 | 中高/ABI | DO_LATER |
+| COHESION-002 | ObservedPlatform probe | QQ/抖音共享 translation-unit static ABI/state | COHESION | Medium | 中 | 中高/ABI | STAGE_1_SLICED |
 
 ## 2. Current vs Target
 
@@ -639,8 +827,8 @@ Makefile 与其余源码均无引用，但 Theos 会把它无条件复制进 Pre
 
 ```text
 feature roots
-  + SmallWindow mega-orchestrator
-  + QuickReply concrete Presenter back-reference
+  + SmallWindow shared-state composition root + responsibility slices
+  + QuickReply platform shared-static composition root + responsibility slices
   + production/frozen diagnostic files flat-mixed
 ```
 
@@ -715,19 +903,22 @@ Tweak composition root
 2. Presenter 实现该 contract。
 3. Coordinator 只持有 weak protocol host。
 
-### Phase C — Service Consolidation（后续、逐提交）
+### Phase C — Service Consolidation（Stage 1 done，Stage 2 待方案）
 
-1. 仅搬 root-only queue/selection private methods 到 `MFSmallWindowService+Router.m`；不改 selector、
-   property、调用顺序。
-2. 仅搬 worker open/close private methods 到 `MFSmallWindowService+WorkerLifecycle.m`。
-3. 将 report dictionary 构造提取为无状态 builder；ReportStore 不变。
-4. 每一步以完整 source guards、unit tests、arm64e build 和目标设备最小矩阵验收。
+1. 已按 Router、OwnerResolution、LockRecovery、Handoff、Close、Reporting 移动到同编译单元
+   `.inc`；不改 selector、property、调用顺序或 Makefile source entry。
+2. 已增加 materialized-source guard，既有 method-region 测试继续检查完整展开实现。
+3. Stage 2 如改为 category/worker object，必须先定义私有 state owner 和跨责任只读 snapshot；
+   不能仅搬成多个 `.m` 后通过隐式 property 继续共享全部 mutable state。
+4. report dictionary 无状态 builder 仍是后续候选；ReportStore 不变。
 
-### Phase D — Platform Adapter Cohesion（D0.Q 设备合同闭合后）
+### Phase D — Platform Adapter Cohesion（Stage 1 done，Stage 2 待方案）
 
-1. 将 QQ 与 Douyin private static/helper/method regions 拆成内部实现文件。
-2. 移走或删除冻结 diagnostics；Git tag/commit 保存历史证据。
-3. 不合并三个平台 Store/generation/connector 状态。
+1. QQ topology/inventory、Douyin selection/adapter、Avatar、Unread、Activation 已拆为同编译单元
+   内部实现分片，保持 private static/helper/IMP/offset 原对象。
+2. Stage 2 如改为独立 adapter 对象，必须先把共享 publication/session state 变成显式 contract；
+   不合并三个平台 Store/generation/connector 状态。
+3. 冻结 diagnostics 的移动/删除仍保留给后续独立清理。
 
 ### Phase E — Performance（仅测量确认后）
 
@@ -743,7 +934,8 @@ Tweak composition root
 | Dead API 删除 | 隐式外部 dlsym | 仅删 repo 内部 C API；无 exported integration 文档/调用/注册 |
 | Dock host protocol | Objective-C protocol typing/ARC weak 行为 | 方法签名和 callback 完全不变；source guard + full build |
 | 文档同步 | 把候选误写成已验证 | 明确“源码候选/离线/待真机” |
-| Service 拆文件 | private method/link/初始化顺序 | 后续逐 category/implementation batch，不改 class/API |
+| Service/Platform 分片 | include 遗漏、source guard 只看组合根 | 同 translation unit；materialize 后测试；完整 build |
+| 后续独立 category/对象 | private state ownership、link/初始化顺序 | 先定 state contract，再逐 batch，不改公开 class/API |
 | Store 异步化 | durable ACK/顺序改变 | VERIFY_FIRST，先定义协议语义 |
 
 ## 7. Verification Plan
