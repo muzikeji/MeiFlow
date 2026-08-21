@@ -123,6 +123,44 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
     if (bulletin == nil) {
         return;
     }
+    if ([sectionIdentifier isEqualToString:MFNotificationQQBundleIdentifier]) {
+        MFQuickReplySpringBoardStore *store =
+            [MFQuickReplySpringBoardStore
+                storeForPlatformBundleIdentifier:sectionIdentifier];
+        NSDictionary<NSString *, id> *diagnostic =
+            MFWeChatNotificationIdentityDiagnostic(
+                bulletin,
+                ^NSString *(NSString *candidate) {
+                    return [MFPlatformQuickReplyTransport
+                        opaqueHandleForNotificationIdentityCandidate:candidate
+                        bundleIdentifier:sectionIdentifier];
+                });
+        NSString *handle = [diagnostic[@"matchedOpaqueHandle"]
+            isKindOfClass:NSString.class] ?
+                diagnostic[@"matchedOpaqueHandle"] : nil;
+        NSLog(@"[MeiFlow] platform-unread-diagnostic event=background-bulletin platform=qq storeRecords=%lu visitedNodes=%@ stringCandidates=%@ uniqueMatches=%@ uniqueHandle=%d wouldMarkUnread=%d unreadStateWritten=0 systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 nicknameLogged=0 bodyLogged=0",
+              (unsigned long)store.records.count,
+              diagnostic[@"visitedNodeCount"],
+              diagnostic[@"stringCandidateCount"],
+              diagnostic[@"uniqueMatchCount"],
+              handle.length > 0,
+              handle.length > 0);
+        return;
+    }
+    if ([sectionIdentifier isEqualToString:
+            MFNotificationDouyinBundleIdentifier]) {
+        NSString *threadIdentifier =
+            MFNotificationThreadIdentifierFromRequestPresenter(bulletin);
+        NSString *handle = threadIdentifier.length > 0 ?
+            [MFPlatformQuickReplyTransport
+                opaqueHandleForNotificationThreadIdentifier:threadIdentifier
+                bundleIdentifier:sectionIdentifier] : nil;
+        NSLog(@"[MeiFlow] platform-unread-diagnostic event=background-bulletin platform=douyin threadPresent=%d uniqueHandle=%d wouldMarkUnread=%d unreadStateWritten=0 systemActionExecuted=0 identityLogged=0 nicknameLogged=0 bodyLogged=0",
+              threadIdentifier.length > 0,
+              handle.length > 0,
+              handle.length > 0);
+        return;
+    }
     if (![sectionIdentifier isEqualToString:
             MFNotificationWeChatBundleIdentifier]) {
         return;

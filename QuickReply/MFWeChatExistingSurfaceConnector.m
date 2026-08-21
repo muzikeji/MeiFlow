@@ -304,6 +304,83 @@ static NSString *MFQRConnectorManagerRouteName(
                                 memory_order_acquire);
 }
 
+- (NSDictionary<NSString *, NSNumber *> *)diagnosticContractSnapshotForManager:
+            (id)manager
+                                                      listManagerProxy:
+            (id)listManagerProxy {
+    Class managerClass = NSClassFromString(MFQRConnectorManagerClassName);
+    Class proxyClass = NSClassFromString(
+        MFQRConnectorManagerProxyClassName);
+    BOOL shortContract = MFQRConnectorMethodMatches(
+        managerClass, MFQRConnectorShortSelectorName,
+        MFQRConnectorShortTypes, MFQRConnectorShortArgumentCount,
+        MFQRConnectorShortOffset, NULL);
+    BOOL sixContract = MFQRConnectorMethodMatches(
+        managerClass, MFQRConnectorSixSelectorName,
+        MFQRConnectorSixTypes, MFQRConnectorSixArgumentCount,
+        MFQRConnectorSixOffset, NULL);
+    BOOL openContract = MFQRConnectorMethodMatches(
+        managerClass, MFQRConnectorOpenSelectorName,
+        MFQRConnectorOpenTypes, MFQRConnectorOpenArgumentCount,
+        MFQRConnectorOpenOffset, NULL);
+    Method methodSignatureMethod = NULL;
+    BOOL methodSignatureContract = MFQRConnectorMethodMatches(
+        proxyClass, MFQRConnectorMethodSignatureSelectorName,
+        MFQRConnectorMethodSignatureTypes,
+        MFQRConnectorMethodSignatureArgumentCount,
+        MFQRConnectorMethodSignatureOffset, &methodSignatureMethod);
+    id proxy = proxyClass != Nil && manager != nil &&
+        object_getClass(manager) == proxyClass ? manager :
+        (proxyClass != Nil && listManagerProxy != nil &&
+         object_getClass(listManagerProxy) == proxyClass ?
+            listManagerProxy : nil);
+    BOOL proxyShortSignature = NO;
+    BOOL proxyFullSignature = NO;
+    if (proxy != nil && methodSignatureContract) {
+        @try {
+            IMP implementation = method_getImplementation(
+                methodSignatureMethod);
+            SEL methodSignatureSelector = NSSelectorFromString(
+                MFQRConnectorMethodSignatureSelectorName);
+            NSMethodSignature *shortSignature =
+                ((MFQRConnectorMethodSignatureIMP)(void *)implementation)(
+                    proxy, methodSignatureSelector,
+                    NSSelectorFromString(MFQRConnectorShortSelectorName));
+            NSMethodSignature *fullSignature =
+                ((MFQRConnectorMethodSignatureIMP)(void *)implementation)(
+                    proxy, methodSignatureSelector,
+                    NSSelectorFromString(MFQRConnectorFullSelectorName));
+            const char *shortArguments[] = {"@", ":", "@", "@", "B", "@"};
+            const char *fullArguments[] = {
+                "@", ":", "@", "@", "B", "@", "B", "@", "@?"
+            };
+            proxyShortSignature = MFQRConnectorMethodSignatureMatches(
+                shortSignature, "v", 6, shortArguments);
+            proxyFullSignature = MFQRConnectorMethodSignatureMatches(
+                fullSignature, "v", 9, fullArguments);
+        } @catch (__unused NSException *exception) {
+            proxyShortSignature = NO;
+            proxyFullSignature = NO;
+        }
+    }
+    BOOL fullHookAdmission = [[MFWeChatQuickReplyPassiveNavigationProbe
+        sharedProbe] isD1FullNavigationHookCurrentlyAdmitted];
+    return @{
+        @"hostMatched": @(MFQRConnectorHostMatches()),
+        @"managerPresent": @(manager != nil),
+        @"listManagerPresent": @(listManagerProxy != nil),
+        @"proxyPresent": @(proxy != nil),
+        @"shortContract": @(shortContract),
+        @"sixContract": @(sixContract),
+        @"openContract": @(openContract),
+        @"methodSignatureContract": @(methodSignatureContract),
+        @"proxyShortSignature": @(proxyShortSignature),
+        @"proxyFullSignature": @(proxyFullSignature),
+        @"fullHookAdmission": @(fullHookAdmission),
+        @"navigationInvoked": @NO
+    };
+}
+
 - (void)finishCompletion:(MFWeChatExistingSurfaceActivationCompletion)completion
                  accepted:(BOOL)accepted
                    reason:(NSString *)reason {

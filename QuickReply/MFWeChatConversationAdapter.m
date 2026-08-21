@@ -271,6 +271,11 @@ static BOOL MFWeChatAdapterUnreadManagerContract(id managerProxy) {
                              navigationController:(id)navigationController;
 - (void)armForegroundUnreadRefresh;
 - (void)refreshForegroundUnreadForGeneration:(uint64_t)generation;
+- (void)emitGlobalDockDiagnosticForNavigationController:
+            (nullable id)navigationController
+                                                   manager:(nullable id)manager
+                                          listManagerProxy:
+            (nullable id)listManagerProxy;
 @end
 
 static BOOL MFWeChatAdapterHostMatches(void) {
@@ -294,6 +299,95 @@ static UIWindow *MFWeChatAdapterWindow(
     } @catch (__unused NSException *exception) {
         return nil;
     }
+}
+
+static UIWindow *MFWeChatAdapterForegroundWindow(void) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class] ||
+            scene.activationState != UISceneActivationStateForegroundActive) {
+            continue;
+        }
+        UIWindow *candidate = nil;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (window.hidden || window.alpha <= 0.01 ||
+                window.windowLevel != UIWindowLevelNormal) {
+                continue;
+            }
+            if (candidate == nil || window.isKeyWindow) {
+                candidate = window;
+            }
+        }
+        if (candidate != nil) {
+            return candidate;
+        }
+    }
+    return nil;
+}
+
+static UIViewController *MFWeChatAdapterVisibleController(
+    UIViewController *root
+) {
+    UIViewController *controller = root;
+    for (NSUInteger depth = 0; controller != nil && depth < 16;
+         depth += 1) {
+        UIViewController *next = controller.presentedViewController;
+        if (next == nil &&
+            [controller isKindOfClass:UINavigationController.class]) {
+            next = ((UINavigationController *)controller)
+                .visibleViewController;
+        }
+        if (next == nil &&
+            [controller isKindOfClass:UITabBarController.class]) {
+            next = ((UITabBarController *)controller)
+                .selectedViewController;
+        }
+        if (next == nil || next == controller) {
+            break;
+        }
+        controller = next;
+    }
+    return controller;
+}
+
+static BOOL MFWeChatAdapterContainsController(
+    UIViewController *root,
+    UIViewController *target
+) {
+    if (root == nil || target == nil) {
+        return NO;
+    }
+    NSMutableArray<UIViewController *> *queue = [NSMutableArray
+        arrayWithObject:root];
+    NSHashTable<UIViewController *> *visited = [NSHashTable
+        hashTableWithOptions:NSHashTableObjectPointerPersonality];
+    for (NSUInteger index = 0;
+         index < queue.count && index < 64; index += 1) {
+        UIViewController *controller = queue[index];
+        if (controller == target) {
+            return YES;
+        }
+        if ([visited containsObject:controller]) {
+            continue;
+        }
+        [visited addObject:controller];
+        NSMutableArray<UIViewController *> *children = [NSMutableArray
+            arrayWithArray:controller.childViewControllers ?: @[]];
+        if ([controller isKindOfClass:UINavigationController.class]) {
+            [children addObjectsFromArray:
+                ((UINavigationController *)controller).viewControllers ?: @[]];
+        }
+        if ([controller isKindOfClass:UITabBarController.class]) {
+            [children addObjectsFromArray:
+                ((UITabBarController *)controller).viewControllers ?: @[]];
+        }
+        for (UIViewController *child in children) {
+            if (child != nil && ![visited containsObject:child] &&
+                queue.count < 64) {
+                [queue addObject:child];
+            }
+        }
+    }
+    return NO;
 }
 
 static BOOL MFWeChatAdapterListSurfaceMatches(
@@ -1678,6 +1772,98 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
     });
 }
 
+- (void)emitGlobalDockDiagnosticForNavigationController:
+            (id)navigationController
+                                                   manager:(id)manager
+                                          listManagerProxy:
+            (id)listManagerProxy {
+    UINavigationController *targetNavigation =
+        MFWeChatAdapterNavigation(navigationController);
+    UIWindow *foregroundWindow = MFWeChatAdapterForegroundWindow();
+    UIViewController *foregroundRoot = foregroundWindow.rootViewController;
+    UIViewController *visibleController =
+        MFWeChatAdapterVisibleController(foregroundRoot);
+    UITabBarController *targetTab = targetNavigation.tabBarController;
+    UIViewController *selectedController = targetTab.selectedViewController;
+    UIWindow *targetWindow = MFWeChatAdapterWindow(targetNavigation);
+    UIWindow *tabWindow = targetTab.viewIfLoaded.window;
+    UIWindow *effectiveTargetWindow = targetWindow ?: tabWindow;
+    NSArray<UIViewController *> *stack = targetNavigation.viewControllers;
+    UIViewController *root = stack.firstObject;
+    UIViewController *top = targetNavigation.topViewController;
+    Class listClass = NSClassFromString(MFWeChatListControllerClassName);
+    Class chatClass = NSClassFromString(@"BaseMsgContentViewController");
+    BOOL rootIsList = listClass != Nil && [root isKindOfClass:listClass];
+    BOOL topIsList = listClass != Nil && [top isKindOfClass:listClass];
+    BOOL topIsChat = chatClass != Nil && [top isKindOfClass:chatClass];
+    BOOL targetReachable = MFWeChatAdapterContainsController(
+        foregroundRoot, targetNavigation);
+    BOOL targetContainedInTab = MFWeChatAdapterContainsController(
+        targetTab, targetNavigation);
+    BOOL selectedContainsTarget = MFWeChatAdapterContainsController(
+        selectedController, targetNavigation);
+    BOOL sameScene = effectiveTargetWindow.windowScene != nil &&
+        foregroundWindow.windowScene != nil &&
+        effectiveTargetWindow.windowScene == foregroundWindow.windowScene;
+    BOOL modalPresented = foregroundRoot.presentedViewController != nil ||
+        visibleController.presentedViewController != nil;
+    BOOL publicTabSwitchCandidate = targetTab != nil &&
+        targetContainedInTab && !selectedContainsTarget && sameScene &&
+        !modalPresented;
+    NSDictionary<NSString *, NSNumber *> *contracts =
+        [[MFWeChatExistingSurfaceConnector sharedConnector]
+            diagnosticContractSnapshotForManager:manager
+                                  listManagerProxy:listManagerProxy];
+    BOOL routeContractsReady = [contracts[@"hostMatched"] boolValue] &&
+        ([contracts[@"shortContract"] boolValue] ||
+         [contracts[@"proxyShortSignature"] boolValue]) &&
+        [contracts[@"fullHookAdmission"] boolValue];
+    BOOL existingConnectorAfterSwitch = rootIsList &&
+        ((stack.count == 1 && topIsList) ||
+         (stack.count == 2 && topIsChat)) && routeContractsReady;
+    UIView *rootView = root.viewIfLoaded;
+    NSLog(@"[MeiFlow] quick-reply-global-dock-diagnostic event=wechat-topology foregroundRootClass=%@ visibleControllerClass=%@ selectedControllerClass=%@ targetNavigationPresent=%d targetTabPresent=%d targetReachableFromForegroundRoot=%d targetContainedInTab=%d selectedContainsTarget=%d stackCount=%lu rootIsList=%d topIsList=%d topIsChat=%d foregroundWindowPresent=%d targetWindowPresent=%d tabWindowPresent=%d sameScene=%d rootSurfaceAttached=%d rootSurfaceHidden=%d rootSurfaceAlphaPositive=%d modalPresented=%d publicTabSwitchCandidate=%d customContainerCandidate=%d existingConnectorAfterSwitch=%d navigationMutated=0 tabSelectionMutated=0 identityLogged=0 contentCaptured=0",
+          foregroundRoot == nil ? @"" :
+              NSStringFromClass(foregroundRoot.class),
+          visibleController == nil ? @"" :
+              NSStringFromClass(visibleController.class),
+          selectedController == nil ? @"" :
+              NSStringFromClass(selectedController.class),
+          targetNavigation != nil,
+          targetTab != nil,
+          targetReachable,
+          targetContainedInTab,
+          selectedContainsTarget,
+          (unsigned long)stack.count,
+          rootIsList,
+          topIsList,
+          topIsChat,
+          foregroundWindow != nil,
+          targetWindow != nil,
+          tabWindow != nil,
+          sameScene,
+          rootView.window != nil,
+          rootView.hidden,
+          rootView.alpha > 0.01,
+          modalPresented,
+          publicTabSwitchCandidate,
+          targetReachable && targetTab == nil,
+          existingConnectorAfterSwitch);
+    NSLog(@"[MeiFlow] quick-reply-global-dock-diagnostic event=wechat-contracts hostMatched=%d managerPresent=%d listManagerPresent=%d proxyPresent=%d shortContract=%d sixContract=%d openContract=%d methodSignatureContract=%d proxyShortSignature=%d proxyFullSignature=%d fullHookAdmission=%d routeContractsReady=%d navigationInvoked=0 storeMutated=0 identityLogged=0 contentCaptured=0",
+          [contracts[@"hostMatched"] boolValue],
+          [contracts[@"managerPresent"] boolValue],
+          [contracts[@"listManagerPresent"] boolValue],
+          [contracts[@"proxyPresent"] boolValue],
+          [contracts[@"shortContract"] boolValue],
+          [contracts[@"sixContract"] boolValue],
+          [contracts[@"openContract"] boolValue],
+          [contracts[@"methodSignatureContract"] boolValue],
+          [contracts[@"proxyShortSignature"] boolValue],
+          [contracts[@"proxyFullSignature"] boolValue],
+          [contracts[@"fullHookAdmission"] boolValue],
+          routeContractsReady);
+}
+
 - (void)activateOpaqueSessionHandle:(NSString *)opaqueSessionHandle
                          completion:(void (^)(BOOL accepted,
                                               NSString *reason))completion {
@@ -1757,6 +1943,10 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
         self.enumeratedActivationContextComplete &&
         self.enumeratedNavigationContext == navigationController &&
         listManagerProxy != nil;
+    [self emitGlobalDockDiagnosticForNavigationController:
+            navigationController
+                                                   manager:manager
+                                          listManagerProxy:listManagerProxy];
     NSString *targetInternalUsername =
         self.internalUsernameByKey[targetKey];
     NSString *currentInternalUsername = currentKey == nil ? nil :

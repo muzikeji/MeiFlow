@@ -30,6 +30,13 @@ typedef BOOL (^MFWeChatExistingSurfaceContactIdentityMatcher)(
 + (instancetype)sharedConnector;
 + (BOOL)isInvocationInProgress;
 
+// Candidate 105 diagnostic-only contract snapshot. It verifies the already
+// used Push/Open and proxy-forwarding signatures without invoking navigation.
+- (NSDictionary<NSString *, NSNumber *> *)diagnosticContractSnapshotForManager:
+            (nullable id)manager
+                                                      listManagerProxy:
+            (nullable id)listManagerProxy;
+
 - (void)activateTargetContact:(id)targetContact
                currentContact:(nullable id)currentContact
                        manager:(id)manager
