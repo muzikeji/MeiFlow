@@ -602,8 +602,15 @@
 
 - **直接证据**：95设备日志`/private/tmp/meiflow-08895-live.CfXO6y/idevicesyslog-full.txt`中，本地remaining本轮20→20；随后`continueFetchPullWithCompletion:` page0仍20、page1到67，page2–15全部`countBefore/After=67/67`、`grew=0`、`sourceEvents=0`、completion立即返回，`hasMoreRemote`始终1。终端`pages=16/boundedStop=1/finalCount=67`，atomic门未发布，用户45秒无Dock。无Aweme/SpringBoard crash或watchdog；这不是等待不足。
 - **坑**：把一个全局IM pull触发器当作列表分页cursor；看到completion就立即发下一次；把`hasMoreRemote`当作当前selector可重复调用的充分条件；或通过增加页数/固定sleep掩盖无进展。completion与列表数据更新不是同一个所有权事件，重复空调用只制造开销。
-- **当前规则/护栏**：真实列表页必须由消息列表data-controller同时拥有`chatCount/hasMore/hasMoreRemoteChat/loadRemainingChatListWithCompletion:`。在确认首页能取得同一receiver前，只允许单次诊断：共享factory返回有界controller数组、exact refactor controller唯一、读取前后计数/布尔并调用一次load；不循环、不Store、不navigation。全局Conversation转换同包只测一条且不transfer。固定延时、manager remote重试和partial publish均禁止。
-- **状态**：95 manager remote方向已否定并从96源码反向禁止。96诊断包commit=`c930a40620b4474ad5c99d35c5fe3a1d941eddb0`，待目标设备确认shared refactor receiver和单次load/转换结果。
+- **当前规则/护栏**：真实列表页必须由消息列表data-controller同时拥有`chatCount/hasMore/hasMoreRemoteChat/loadRemainingChatListWithCompletion:`。在确认首页能取得同一receiver前，只允许单次诊断：exact refactor controller唯一、读取前后计数/布尔并调用一次load；不循环、不Store、不navigation。固定延时、manager remote重试和partial publish均禁止。
+- **状态**：95 manager remote方向已否定并从96源码反向禁止。96真机已经证明单条Conversation转换完整通过，但共享factory未满足旧NSArray准入，单次load没有执行；该返回形状断点由97继续。
+
+### 5.49 复数factory名称不证明返回NSArray，已闭合诊断不应重复运行
+
+- **直接证据**：96设备上`AWEIMChatListDataControllerManager.sharedIntance`成功，`createBaseChildDataControllers`的exact selector/types/image/offset也通过调用；旧代码随后只接受≤32项NSArray，日志却为`controllersArray=0/controllerCount=0/refactorCount=0/loadContract=0/loadInvoked=0`。该日志没有保留原返回值形状，因此既不能说一定为nil，也不能猜成NSDictionary、NSSet、直接controller或私有wrapper。相同设备中单条Conversation转换已同时得到`conversionContract/conversionInvoked/modelReturned/identityMatched/fromIM/typeMatched=1`，这条ABI无需再次用one-shot诊断证明。
+- **坑**：根据`createBaseChildDataControllers`的复数命名直接强转NSArray；在没有返回形状证据时递归遍历任意wrapper、KVC字段或字典key；为了“多拿一点日志”重复运行已经闭合且可能有业务副作用的转换/导航诊断。方法名只描述意图，不构成Objective-C返回容器合同。
+- **规则**：诊断只接受nil、exact目标对象、≤32项NSArray、NSDictionary values或NSSet；字典只取`allValues`，集合只取`allObjects`，不读key、不KVC、不递归未知包装器。候选按对象指针去重，只有唯一exact `AWEIMRefactorChatDataController`且getter/load ABI全部成立才执行一次load；其余全部fail-closed。已经由真机闭合的Conversation转换保留生产验证函数，但移除独立one-shot运行入口。
+- **状态**：97源码commit=`8da91e5`、tag=`meiflow-0.8.8-97-code`已实现上述单变量诊断；完整离线测试和final验包通过，尚待目标设备给出真实`candidateClass/shape/count`，不能提前决定正式全量加载实现。
 
 ## 6. 构建与发布
 
