@@ -87,8 +87,14 @@ require "$MF_PLATFORM" '@"unreadCount", "q16@0:8"' \
     'Douyin unreadCount getter is missing'
 require "$MF_PLATFORM" 'publishClientUnreadStateChanges:changes' \
     'foreground model changes do not reach the handle-only transport'
-require "$MF_PLATFORM" '@"hasUnread": @(session.unreadStateKnown &&' \
+require "$MF_PLATFORM" '@"hasUnread": (session.unreadStateKnown &&' \
     'full platform snapshots discard current unread state'
+require "$MF_PLATFORM" 'session.hasUnread) ? @YES : @NO' \
+    'full platform snapshots do not emit a strict CFBoolean unread value'
+if grep -Fq '@"hasUnread": @(session.unreadStateKnown &&' "$MF_PLATFORM"; then
+    echo 'MF global Dock production source test failed: logical AND is boxed as an integer instead of CFBoolean' >&2
+    exit 1
+fi
 
 require "$MF_NOTIFICATION" 'event=background-bulletin platform=qq' \
     'QQ background unread producer is missing'

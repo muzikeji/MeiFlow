@@ -5440,8 +5440,8 @@ static BOOL MFObservedControllerContainsDescendant(
             @"activationCount": @(session.activationCount),
             @"selected": @([session.identity
                 isEqualToString:self.selectedIdentity]),
-            @"hasUnread": @(session.unreadStateKnown &&
-                session.hasUnread),
+            @"hasUnread": (session.unreadStateKnown &&
+                session.hasUnread) ? @YES : @NO,
             @"avatarIsPlaceholder": @(session.avatarIsPlaceholder)
         }];
     }
