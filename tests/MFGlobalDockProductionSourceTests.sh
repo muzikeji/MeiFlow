@@ -79,6 +79,16 @@ require "$MF_PLATFORM" 'event=douyin-return-after-settled' \
     'Douyin repeated-transfer settled structure is not diagnosed'
 require "$MF_PLATFORM" 'returnStructureOnly=1 navigationMutated=0' \
     'Douyin return diagnostics unexpectedly mutate navigation'
+require "$MF_PLATFORM" 'event=douyin-return-destination-bound' \
+    'Douyin settled identity is not bound to the outer native chat top'
+require "$MF_PLATFORM" 'previousDestination == source' \
+    'Douyin compaction can remove a non-Dock intermediate controller'
+require "$MF_PLATFORM" 'destinationStack.count ==' \
+    'Douyin compaction does not require exact one-controller stack growth'
+require "$MF_PLATFORM" 'setViewControllers:compacted' \
+    'Douyin does not remove the previous Dock-created chat after settle'
+require "$MF_PLATFORM" 'compactionAccepted' \
+    'Douyin stack compaction has no post-mutation acceptance check'
 
 require "$MF_TRANSPORT" 'MFPlatformQuickReplyUnreadMessageID = 104' \
     'platform unread delta message is missing'
