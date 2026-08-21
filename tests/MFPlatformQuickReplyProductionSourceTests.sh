@@ -470,14 +470,14 @@ if grep -Fq 'continueFetchPullWithCompletion:' "$MF_ADAPTER" ||
 fi
 require "$MF_ADAPTER" 'MFObservedDouyinDataControllerManagerClass =' \
     'Douyin shared list data-controller manager class is missing'
-require "$MF_ADAPTER" 'MFObservedDouyinDataControllerManagerSharedOffset =' \
-    'Douyin shared list data-controller manager ABI is not pinned'
-require "$MF_ADAPTER" '283840148;' \
-    'Douyin shared list data-controller manager offset is not pinned'
-require "$MF_ADAPTER" 'MFObservedDouyinCreateBaseControllersOffset =' \
-    'Douyin base list data-controller factory ABI is not pinned'
-require "$MF_ADAPTER" '283840316;' \
-    'Douyin base list data-controller factory offset is not pinned'
+for binding_contract in \
+    'MFObservedDouyinListDataControllerGetterOffset = 524087896' \
+    'MFObservedDouyinListDataControllerSetterOffset = 524087908' \
+    'MFObservedDouyinDataControllerPrivateQueryOffset = 283840908' \
+    'MFObservedDouyinDataControllerPublicQueryOffset = 283841488'; do
+    require "$MF_ADAPTER" "$binding_contract" \
+        "Douyin list data-controller binding ABI is missing: $binding_contract"
+done
 require "$MF_ADAPTER" 'MFObservedDouyinRefactorDataControllerClass =' \
     'Douyin main refactor list data-controller class is missing'
 for contract in \
@@ -491,33 +491,20 @@ require "$MF_ADAPTER" 'MFObservedDouyinRefactorHasMoreRemoteOffset =' \
     'Douyin refactor remote-availability ABI is missing'
 require "$MF_ADAPTER" '524494096;' \
     'Douyin refactor remote-availability offset is not pinned'
-require "$MF_ADAPTER" '@"loadRemainingChatListWithCompletion:"' \
-    'Douyin diagnostic does not call the App list data-controller once'
-require "$MF_ADAPTER" 'event=douyin-data-controller-diagnostic' \
-    'Douyin shared list data-controller diagnostic is not observable'
-for shape_contract in \
-    'candidatePresent=%d candidateClass=%@' \
-    'factoryMethodPresent=%d factoryReceiverMatches=%d' \
-    'factoryTypesMatch=%d factoryImageMatch=%d factoryOffsetMatch=%d' \
-    'factoryActualOffset=%llu factoryContract=%d factoryInvoked=%d factoryThrew=%d factoryReturned=%d' \
-    'isDirectRefactor=%d isArray=%d isDictionary=%d isSet=%d' \
-    'containerCount=%lu uniqueCandidateCount=%lu refactorCount=%lu' \
-    '[(NSDictionary *)candidateControllers allValues]' \
-    '[(NSSet *)candidateControllers allObjects]' \
-    'hashTableWithOptions:NSHashTableObjectPointerPersonality'; do
-    require "$MF_ADAPTER" "$shape_contract" \
-        "Douyin data-controller return-shape diagnostic is missing: $shape_contract"
-done
-require "$MF_ADAPTER" 'factoryInvoked = YES;' \
-    'Douyin factory diagnostic never distinguishes a real invocation'
-require "$MF_ADAPTER" 'factoryThrew = YES;' \
-    'Douyin factory diagnostic does not separate an exception from nil return'
-require "$MF_ADAPTER" 'factoryExceptionLogged=0' \
-    'Douyin factory diagnostic does not explicitly suppress exception content'
-require "$MF_ADAPTER" 'loadInvoked=%d pageLoop=0 storePublished=0 navigationInvoked=0' \
-    'Douyin data-controller diagnostic can loop, publish, or navigate'
-require "$MF_ADAPTER" 'douyinDataControllerDiagnosticStarted' \
-    'Douyin data-controller diagnostic is not process one-shot'
+require "$MF_ADAPTER" '@"setChatListDataController:"' \
+    'Douyin App-owned list data-controller binding is not observed'
+require "$MF_ADAPTER" 'event=douyin-list-data-controller-binding' \
+    'Douyin list data-controller binding diagnostic is not observable'
+require "$MF_ADAPTER" 'event=douyin-list-data-controller-retention' \
+    'Douyin list data-controller weak lifetime is not observable'
+require "$MF_ADAPTER" 'douyinObservedListDataController' \
+    'Douyin list data-controller is not tracked weakly'
+require "$MF_ADAPTER" 'controllerRetainedByProbe=0 managerQueryInvoked=0 loadInvoked=0' \
+    'Douyin binding diagnostic can retain, query, or load the App controller'
+if grep -Fq '[self startDouyinDataControllerDiagnosticIfPossible:manager' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: disproved Douyin no-argument factory diagnostic remains on the active path' >&2
+    exit 1
+fi
 if grep -Fq 'valueForKey:' "$MF_ADAPTER"; then
     echo 'MFPlatform QuickReply production source test failed: Douyin diagnostic may traverse an unknown wrapper with KVC' >&2
     exit 1
