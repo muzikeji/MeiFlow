@@ -3,7 +3,7 @@
 更新日期：2026-08-21
 源码版本：`0.8.8` / runtime build `808` / report schema `68`
 `0.8.8-44` 已由用户确认独立键盘可下沉显示；45–47 的几何、临时 frame 和系统收回问题由 48 的正式 frame/rebase/重获取边界收窄，仍保留键盘专项真机状态。`0.8.8-42` 已被透明键盘、输入阻断及两次 SpringBoard watchdog 否定。`0.8.8-50` 已由用户确认微信通知下拉直接进入对应会话小窗；`0.8.8-51` 的固定/常用/黑名单与原排序由用户确认无问题。52 的未读实参崩溃由 53 改为已校验内部 username；54 的 Dock 空态由 55 的 CFBoolean 装箱修复；56 的 handle-only delta 由 57 锁定微信事件 ABI，58 改为 MMNewSessionMgr 事件驱动并统一蓝/绿 `2pt`，用户按 A→B 流程确认功能无问题。已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`、B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`
-当前开发入口：104已在目标设备保持抖音首页161条库存并完成16/16 Dock激活、选择态与单次活跃度回归，用户已结束抖音专项。105是下一阶段只读证据包：同时闭合QQ/微信任意页面全局Dock路径，以及QQ/抖音前台模型事件与后台通知的绿圈生产边界；105尚未部署，不代表全局点击或绿圈已经实现
+当前开发入口：105真机已证明QQ/微信非消息Tab失败都来自健康消息Navigation未被选中，而非target丢失；QQ后台唯一handle与抖音161条前台unread getter成立，QQ OCI sync list与抖音早期bulletin thread不可用。当前先用一个version-locked observer候选验证微信`CAppViewControllerManager`和QQ`RemoteNotificationJumpManager`是否为可生产的App原生global transfer；不通过即采用唯一Global Dock Coordinator下的微信/QQ reveal-then-native、抖音direct-transfer，不保留双路由
 正式运行基线：iPhone16,1 / iOS 17.1.1（21B91）、arm64e、Theos/RootHide 注入；部署目标为 iOS 17.1，包依赖与 `%ctor` 精确门共同拒绝其他系统版本
 
 > 本文是当前源码的事实基线。结论优先来自可执行入口、调用链、状态机、配置和持久化实现；注释、README 与历史实验只作为辅助。本文中的“已接线”不等于“真机 E2E 已通过”。只有确定性功能完成实机复现、日志/报告/录屏（按需）对时后，才把结果从 `docs/DEVELOPMENT.md` 移入本文。
