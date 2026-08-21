@@ -372,10 +372,16 @@ require "$MF_ADAPTER" 'if (publishRequested)' \
     'Douyin unchanged list snapshots still publish'
 require "$MF_ADAPTER" '!existingSession.avatarCacheReal' \
     'Douyin retained real avatars can still be recaptured from dynamic cells'
-require "$MF_ADAPTER" 'detachedListReady' \
-    'Douyin retained ChatList cannot use exact native selection when detached'
-require "$MF_ADAPTER" 'listSelectionReady = listSurfaceReady || detachedListReady' \
-    'Douyin detached list is not admitted through the exact row route'
+require "$MF_ADAPTER" 'listAttached && connectorReady' \
+    'Douyin list selection can run while the retained ChatList is detached'
+require "$MF_ADAPTER" 'listSelectionReady = listSurfaceReady' \
+    'Douyin list selection is not restricted to the visible native surface'
+require "$MF_ADAPTER" 'detachedSelectionAllowed=0' \
+    'Douyin detached ChatList can still drive a foreground push'
+if grep -Fq 'listSelectionReady = listSurfaceReady ||' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: detached Douyin list remains an activation route' >&2
+    exit 1
+fi
 require "$MF_ADAPTER" 'MFObservedMaximumConcurrentAvatarLoads = 2' \
     'platform avatar downloads lack a process-wide concurrency bound'
 if grep -Fq 'MFObservedDouyinAutomaticAvatarLoadLimit' "$MF_ADAPTER"; then

@@ -6304,7 +6304,9 @@ static BOOL MFObservedControllerContainsDescendant(
             [navigation.topViewController isKindOfClass:chatClass];
         BOOL connectorReady = MFObservedOriginalDouyinSelect != NULL &&
             MFObservedDouyinSelectAdmission;
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-activation-preflight navigationPresent=%d rootBaseMatched=%d rootRuntimeDepth=%lu stackCount=%lu stackAtRoot=%d stackAtChat=%d listContained=%d connectorReady=%d identityLogged=0",
+        BOOL listAttached = listController != nil &&
+            listController.viewIfLoaded.window != nil;
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-activation-preflight navigationPresent=%d rootBaseMatched=%d rootRuntimeDepth=%lu stackCount=%lu stackAtRoot=%d stackAtChat=%d listContained=%d listAttached=%d connectorReady=%d identityLogged=0",
               navigation != nil,
               rootBaseMatched,
               (unsigned long)rootRuntimeDepth,
@@ -6312,10 +6314,11 @@ static BOOL MFObservedControllerContainsDescendant(
               stackAtRoot,
               stackAtChat,
               listController != nil,
+              listAttached,
               connectorReady);
         BOOL listRouteReady = navigation != nil && rootBaseMatched &&
             listController != nil && (stackAtRoot || stackAtChat) &&
-            connectorReady;
+            listAttached && connectorReady;
         if (listRouteReady && stackAtChat) {
             UIViewController *previousTop = navigation.topViewController;
             __block NSArray<UIViewController *> *popped = nil;
@@ -6346,14 +6349,11 @@ static BOOL MFObservedControllerContainsDescendant(
             BOOL listSurfaceReady = listWindow != nil && tableView != nil &&
                 tableView.window == listWindow &&
                 listWindow.windowScene != nil;
-            BOOL detachedListReady = tableView != nil &&
-                listWindow == nil && tableView.window == nil;
-            BOOL listSelectionReady = listSurfaceReady || detachedListReady;
+            BOOL listSelectionReady = listSurfaceReady;
             authoritativeListAvailable = authoritativeListAvailable ||
                 listSurfaceReady;
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-list-surface-ready ready=%d detachedReady=%d tablePresent=%d listWindowPresent=%d tableWindowPresent=%d sameWindow=%d identityLogged=0",
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-list-surface-ready ready=%d detachedReady=0 detachedSelectionAllowed=0 tablePresent=%d listWindowPresent=%d tableWindowPresent=%d sameWindow=%d identityLogged=0",
                   listSurfaceReady,
-                  detachedListReady,
                   tableView != nil,
                   listWindow != nil,
                   tableView.window != nil,
@@ -6386,11 +6386,10 @@ static BOOL MFObservedControllerContainsDescendant(
                         rowMaterialized = NO;
                     }
                 }
-                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-list-route-admission rowMaterialized=%d materializationAttempted=%d materializationSucceeded=%d detachedList=%d exactRow=1 invokeNativeSelection=%d fallbackToHighLevel=%d identityLogged=0",
+                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-list-route-admission rowMaterialized=%d materializationAttempted=%d materializationSucceeded=%d detachedList=0 exactRow=1 invokeNativeSelection=%d fallbackToHighLevel=%d identityLogged=0",
                       rowMaterialized,
                       materializationAttempted,
                       materializationSucceeded,
-                      detachedListReady,
                       rowMaterialized,
                       !rowMaterialized);
                 if (!rowMaterialized) {
