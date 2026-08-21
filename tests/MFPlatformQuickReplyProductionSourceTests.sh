@@ -468,15 +468,21 @@ if grep -Fq 'continueFetchPullWithCompletion:' "$MF_ADAPTER" ||
     echo 'MFPlatform QuickReply production source test failed: disproved 95 manager remote loop remains active' >&2
     exit 1
 fi
-require "$MF_ADAPTER" 'MFObservedDouyinDataControllerManagerClass =' \
-    'Douyin shared list data-controller manager class is missing'
-for binding_contract in \
-    'MFObservedDouyinListDataControllerGetterOffset = 524087896' \
-    'MFObservedDouyinListDataControllerSetterOffset = 524087908' \
-    'MFObservedDouyinDataControllerPrivateQueryOffset = 283840908' \
-    'MFObservedDouyinDataControllerPublicQueryOffset = 283841488'; do
-    require "$MF_ADAPTER" "$binding_contract" \
-        "Douyin list data-controller binding ABI is missing: $binding_contract"
+require "$MF_ADAPTER" 'MFObservedDouyinBaseDataControllerClass =' \
+    'Douyin process-level base data-controller class is missing'
+for base_contract in \
+    'MFObservedDouyinBaseDataControllerSharedOffset = 523502468' \
+    'MFObservedDouyinBaseCreateChildrenOffset = 523504180' \
+    'MFObservedDouyinBaseSetupIMDataOffset = 523504856' \
+    'MFObservedDouyinBaseHasMoreChatOffset = 523508256' \
+    'MFObservedDouyinBaseLoadRemainingOffset = 523508328' \
+    'MFObservedDouyinBaseChatArrayOffset = 523512756' \
+    'MFObservedDouyinBaseChatDictionaryOffset = 523512828' \
+    'MFObservedDouyinBaseFinishedFirstPageOffset = 523513008' \
+    'MFObservedDouyinBaseChatDataControllerOffset = 523513056' \
+    'MFObservedDouyinBaseChildDataControllersOffset = 523513116'; do
+    require "$MF_ADAPTER" "$base_contract" \
+        "Douyin process-level base data-controller ABI is missing: $base_contract"
 done
 require "$MF_ADAPTER" 'MFObservedDouyinRefactorDataControllerClass =' \
     'Douyin main refactor list data-controller class is missing'
@@ -491,18 +497,16 @@ require "$MF_ADAPTER" 'MFObservedDouyinRefactorHasMoreRemoteOffset =' \
     'Douyin refactor remote-availability ABI is missing'
 require "$MF_ADAPTER" '524494096;' \
     'Douyin refactor remote-availability offset is not pinned'
-require "$MF_ADAPTER" '@"setChatListDataController:"' \
-    'Douyin App-owned list data-controller binding is not observed'
-require "$MF_ADAPTER" 'event=douyin-list-data-controller-binding' \
-    'Douyin list data-controller binding diagnostic is not observable'
-require "$MF_ADAPTER" 'event=douyin-list-data-controller-retention' \
-    'Douyin list data-controller weak lifetime is not observable'
-require "$MF_ADAPTER" 'douyinObservedListDataController' \
-    'Douyin list data-controller is not tracked weakly'
-require "$MF_ADAPTER" 'controllerRetainedByProbe=0 managerQueryInvoked=0 loadInvoked=0' \
-    'Douyin binding diagnostic can retain, query, or load the App controller'
-if grep -Fq '[self startDouyinDataControllerDiagnosticIfPossible:manager' "$MF_ADAPTER"; then
-    echo 'MFPlatform QuickReply production source test failed: disproved Douyin no-argument factory diagnostic remains on the active path' >&2
+require "$MF_ADAPTER" 'event=douyin-base-data-controller-diagnostic' \
+    'Douyin process-level base data-controller diagnostic is not observable'
+require "$MF_ADAPTER" 'childControllerClasses=%@' \
+    'Douyin base child controller classes are not value-free observable'
+require "$MF_ADAPTER" 'createChildrenInvoked=0 setupInvoked=0 identifyRead=0 loadInvoked=0 storePublished=0 navigationInvoked=0' \
+    'Douyin base diagnostic can construct, initialize, identify, load, publish, or navigate'
+if grep -Fq 'event=douyin-list-data-controller-binding' "$MF_ADAPTER" ||
+   grep -Fq 'event=douyin-list-data-controller-retention' "$MF_ADAPTER" ||
+   grep -Fq '@"setChatListDataController:"' "$MF_ADAPTER"; then
+    echo 'MFPlatform QuickReply production source test failed: disproved Douyin ChatList property binding diagnostic remains active' >&2
     exit 1
 fi
 if grep -Fq 'valueForKey:' "$MF_ADAPTER"; then
