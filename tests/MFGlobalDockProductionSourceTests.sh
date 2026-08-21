@@ -89,6 +89,14 @@ require "$MF_PLATFORM" 'setViewControllers:compacted' \
     'Douyin does not remove the previous Dock-created chat after settle'
 require "$MF_PLATFORM" 'compactionAccepted' \
     'Douyin stack compaction has no post-mutation acceptance check'
+require "$MF_PLATFORM" 'scheduleDouyinCompactionForAppearedController:' \
+    'Douyin compaction is not deferred until the outer chat appears'
+require "$MF_PLATFORM" 'animateAlongsideTransition:nil' \
+    'Douyin compaction can race the native push transition'
+require "$MF_PLATFORM" 'event=douyin-return-compaction' \
+    'post-transition Douyin compaction is not auditable'
+require "$MF_PLATFORM" 'viewDidAppear=1 nextMainTurn=1' \
+    'Douyin compaction is not delayed beyond viewDidAppear'
 
 require "$MF_TRANSPORT" 'MFPlatformQuickReplyUnreadMessageID = 104' \
     'platform unread delta message is missing'

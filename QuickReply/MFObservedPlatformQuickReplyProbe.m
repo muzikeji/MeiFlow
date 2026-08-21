@@ -472,6 +472,17 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) NSUInteger pendingDouyinSourceStackCount;
 @property (nonatomic, assign) BOOL pendingDouyinReturnDiagnostic;
 @property (nonatomic, assign) uint64_t douyinReturnDiagnosticSequence;
+@property (nonatomic, weak, nullable)
+    UINavigationController *pendingDouyinCompactionNavigation;
+@property (nonatomic, weak, nullable)
+    UIViewController *pendingDouyinCompactionOrigin;
+@property (nonatomic, weak, nullable)
+    UIViewController *pendingDouyinCompactionPreviousDestination;
+@property (nonatomic, weak, nullable)
+    UIViewController *pendingDouyinCompactionDestination;
+@property (nonatomic, assign) NSUInteger pendingDouyinCompactionStackCount;
+@property (nonatomic, assign) uint64_t pendingDouyinCompactionSequence;
+@property (nonatomic, assign) BOOL pendingDouyinCompactionEnqueued;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *>
     *lastDouyinInventoryStructure;
 @property (nonatomic, copy, nullable) NSString *pendingActivationIdentity;
@@ -567,6 +578,8 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 - (void)emitDouyinReturnSurfaceForController:
     (UIViewController *)controller;
 - (void)finishDouyinReturnTransactionForSuccess:(BOOL)success;
+- (void)scheduleDouyinCompactionForAppearedController:
+    (UIViewController *)controller;
 @end
 
 static const void *MFObservedNormalizedIMP(IMP implementation) {
@@ -3895,42 +3908,44 @@ static BOOL MFObservedControllerContainsDescendant(
         previousDestination == source && sourceStillInStack &&
         previousDirectlyBelow && originInStack &&
         origin != source && origin != destination;
-    BOOL compactionAttempted = NO;
-    BOOL compactionAccepted = NO;
-    BOOL rollbackAttempted = NO;
+    BOOL compactionScheduled = NO;
     if (compactionAdmitted) {
-        NSMutableArray<UIViewController *> *compacted =
-            [destinationStack mutableCopy];
-        [compacted removeObjectAtIndex:previousIndex];
-        compactionAttempted = YES;
-        @try {
-            [UIView performWithoutAnimation:^{
-                [destinationNavigation setViewControllers:compacted
-                                                   animated:NO];
-                [destinationNavigation.view layoutIfNeeded];
-            }];
-            NSArray<UIViewController *> *settledStack =
-                destinationNavigation.viewControllers;
-            compactionAccepted = settledStack.count == compacted.count &&
-                destinationNavigation.topViewController == destination &&
-                ![settledStack containsObject:previousDestination] &&
-                [settledStack containsObject:origin];
-            if (!compactionAccepted) {
-                rollbackAttempted = YES;
-                [destinationNavigation setViewControllers:destinationStack
-                                                   animated:NO];
+        self.pendingDouyinCompactionNavigation = destinationNavigation;
+        self.pendingDouyinCompactionOrigin = origin;
+        self.pendingDouyinCompactionPreviousDestination =
+            previousDestination;
+        self.pendingDouyinCompactionDestination = destination;
+        self.pendingDouyinCompactionStackCount = destinationStack.count;
+        self.pendingDouyinCompactionSequence =
+            self.douyinReturnDiagnosticSequence;
+        self.pendingDouyinCompactionEnqueued = NO;
+        compactionScheduled = YES;
+        uint64_t compactionSequence =
+            self.pendingDouyinCompactionSequence;
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+            (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            typeof(self) strongSelf = weakSelf;
+            if (strongSelf == nil ||
+                strongSelf.pendingDouyinCompactionSequence !=
+                    compactionSequence ||
+                strongSelf.pendingDouyinCompactionDestination == nil) {
+                return;
             }
-        } @catch (__unused NSException *exception) {
-            rollbackAttempted = YES;
-            @try {
-                [destinationNavigation setViewControllers:destinationStack
-                                                   animated:NO];
-            } @catch (__unused NSException *rollbackException) {
-            }
-        }
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-compaction-timeout sequence=%llu destinationPresent=1 enqueued=%d navigationMutated=0 identityLogged=0 contentCaptured=0",
+                  (unsigned long long)compactionSequence,
+                  strongSelf.pendingDouyinCompactionEnqueued);
+            strongSelf.pendingDouyinCompactionNavigation = nil;
+            strongSelf.pendingDouyinCompactionOrigin = nil;
+            strongSelf.pendingDouyinCompactionPreviousDestination = nil;
+            strongSelf.pendingDouyinCompactionDestination = nil;
+            strongSelf.pendingDouyinCompactionStackCount = 0;
+            strongSelf.pendingDouyinCompactionSequence = 0;
+            strongSelf.pendingDouyinCompactionEnqueued = NO;
+        });
     }
     NSUInteger finalStackCount = destinationNavigation.viewControllers.count;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-after-settled sequence=%llu success=%d sourcePresent=%d destinationPresent=%d previousDestinationPresent=%d sourceNavigationPresent=%d destinationNavigationPresent=%d sameNavigation=%d stackCountBefore=%lu stackCountAfter=%lu finalStackCount=%lu destinationIsTop=%d sourceStillInStack=%d previousDestinationStillInStack=%d previousDestinationDirectlyBelow=%d originPresent=%d originInStack=%d exactGrowth=%d compactionAdmitted=%d compactionAttempted=%d compactionAccepted=%d rollbackAttempted=%d sourcePresentedDestination=%d destinationPresentedBySource=%d navigationMutated=%d identityLogged=0 contentCaptured=0",
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-after-settled sequence=%llu success=%d sourcePresent=%d destinationPresent=%d previousDestinationPresent=%d sourceNavigationPresent=%d destinationNavigationPresent=%d sameNavigation=%d stackCountBefore=%lu stackCountAfter=%lu finalStackCount=%lu destinationIsTop=%d sourceStillInStack=%d previousDestinationStillInStack=%d previousDestinationDirectlyBelow=%d originPresent=%d originInStack=%d exactGrowth=%d compactionAdmitted=%d compactionScheduled=%d compactionAttempted=0 compactionAccepted=0 rollbackAttempted=0 sourcePresentedDestination=%d destinationPresentedBySource=%d navigationMutated=0 identityLogged=0 contentCaptured=0",
           (unsigned long long)self.douyinReturnDiagnosticSequence,
           success,
           source != nil,
@@ -3950,14 +3965,11 @@ static BOOL MFObservedControllerContainsDescendant(
           originInStack,
           exactGrowth,
           compactionAdmitted,
-          compactionAttempted,
-          compactionAccepted,
-          rollbackAttempted,
+          compactionScheduled,
           source != nil && destination != nil &&
               source.presentedViewController == destination,
           source != nil && destination != nil &&
-              destination.presentingViewController == source,
-          compactionAccepted);
+              destination.presentingViewController == source);
     if (success && destination != nil) {
         self.douyinLastTransferSourceController = source;
         self.douyinLastDockDestinationController = destination;
@@ -3968,6 +3980,132 @@ static BOOL MFObservedControllerContainsDescendant(
     self.pendingDouyinSettledController = nil;
     self.pendingDouyinSourceNavigation = nil;
     self.pendingDouyinSourceStackCount = 0;
+}
+
+- (void)scheduleDouyinCompactionForAppearedController:
+        (UIViewController *)controller {
+    if (![self.platformIdentifier isEqualToString:@"douyin"] ||
+        controller == nil || self.pendingDouyinCompactionEnqueued ||
+        controller != self.pendingDouyinCompactionDestination) {
+        return;
+    }
+    self.pendingDouyinCompactionEnqueued = YES;
+    uint64_t sequence = self.pendingDouyinCompactionSequence;
+    id<UIViewControllerTransitionCoordinator> transitionCoordinator =
+        controller.transitionCoordinator;
+    BOOL transitionAnimated = transitionCoordinator != nil &&
+        transitionCoordinator.isAnimated;
+    __weak typeof(self) weakSelf = self;
+    void (^performCompaction)(void) = ^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            typeof(self) strongSelf = weakSelf;
+            UINavigationController *navigation =
+                strongSelf.pendingDouyinCompactionNavigation;
+            UIViewController *origin =
+                strongSelf.pendingDouyinCompactionOrigin;
+            UIViewController *previousDestination =
+                strongSelf.pendingDouyinCompactionPreviousDestination;
+            UIViewController *destination =
+                strongSelf.pendingDouyinCompactionDestination;
+            if (strongSelf == nil ||
+                strongSelf.pendingDouyinCompactionSequence != sequence ||
+                navigation == nil || origin == nil ||
+                previousDestination == nil || destination == nil) {
+                return;
+            }
+            NSArray<UIViewController *> *originalStack =
+                navigation.viewControllers;
+            NSUInteger previousIndex = [originalStack
+                indexOfObjectIdenticalTo:previousDestination];
+            NSUInteger destinationIndex = [originalStack
+                indexOfObjectIdenticalTo:destination];
+            NSUInteger originIndex = [originalStack
+                indexOfObjectIdenticalTo:origin];
+            BOOL exactStack = originalStack.count ==
+                strongSelf.pendingDouyinCompactionStackCount;
+            BOOL destinationIsTop = navigation.topViewController ==
+                destination;
+            BOOL previousDirectlyBelow = previousIndex != NSNotFound &&
+                destinationIndex != NSNotFound &&
+                previousIndex + 1 == destinationIndex;
+            BOOL originPresent = originIndex != NSNotFound;
+            BOOL admitted = exactStack && destinationIsTop &&
+                previousDirectlyBelow && originPresent &&
+                origin != previousDestination && origin != destination;
+            BOOL attempted = NO;
+            BOOL accepted = NO;
+            BOOL rollbackAttempted = NO;
+            BOOL exceptionCaught = NO;
+            if (admitted) {
+                NSMutableArray<UIViewController *> *compacted =
+                    [originalStack mutableCopy];
+                [compacted removeObjectAtIndex:previousIndex];
+                attempted = YES;
+                @try {
+                    [UIView performWithoutAnimation:^{
+                        [navigation setViewControllers:compacted animated:NO];
+                        [navigation.view layoutIfNeeded];
+                    }];
+                    NSArray<UIViewController *> *settledStack =
+                        navigation.viewControllers;
+                    accepted = settledStack.count == compacted.count &&
+                        navigation.topViewController == destination &&
+                        [settledStack indexOfObjectIdenticalTo:
+                            previousDestination] == NSNotFound &&
+                        [settledStack indexOfObjectIdenticalTo:origin] !=
+                            NSNotFound;
+                    if (!accepted) {
+                        rollbackAttempted = YES;
+                        [navigation setViewControllers:originalStack
+                                              animated:NO];
+                    }
+                } @catch (__unused NSException *exception) {
+                    exceptionCaught = YES;
+                    rollbackAttempted = YES;
+                    @try {
+                        [navigation setViewControllers:originalStack
+                                              animated:NO];
+                    } @catch (__unused NSException *rollbackException) {
+                    }
+                }
+            }
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-compaction sequence=%llu viewDidAppear=1 nextMainTurn=1 transitionCoordinatorPresent=%d transitionAnimated=%d exactStack=%d destinationIsTop=%d previousDirectlyBelow=%d originPresent=%d admitted=%d attempted=%d accepted=%d rollbackAttempted=%d exceptionCaught=%d originalStackCount=%lu finalStackCount=%lu navigationMutated=%d identityLogged=0 contentCaptured=0",
+                  (unsigned long long)sequence,
+                  transitionCoordinator != nil,
+                  transitionAnimated,
+                  exactStack,
+                  destinationIsTop,
+                  previousDirectlyBelow,
+                  originPresent,
+                  admitted,
+                  attempted,
+                  accepted,
+                  rollbackAttempted,
+                  exceptionCaught,
+                  (unsigned long)originalStack.count,
+                  (unsigned long)navigation.viewControllers.count,
+                  accepted);
+            strongSelf.pendingDouyinCompactionNavigation = nil;
+            strongSelf.pendingDouyinCompactionOrigin = nil;
+            strongSelf.pendingDouyinCompactionPreviousDestination = nil;
+            strongSelf.pendingDouyinCompactionDestination = nil;
+            strongSelf.pendingDouyinCompactionStackCount = 0;
+            strongSelf.pendingDouyinCompactionSequence = 0;
+            strongSelf.pendingDouyinCompactionEnqueued = NO;
+        });
+    };
+    if (transitionAnimated) {
+        BOOL registered = [transitionCoordinator animateAlongsideTransition:nil
+            completion:^(__unused id<UIViewControllerTransitionCoordinatorContext>
+                context) {
+            performCompaction();
+        }];
+        if (!registered) {
+            performCompaction();
+        }
+    } else {
+        performCompaction();
+    }
 }
 
 - (void)observeControllerDidAppear:(UIViewController *)controller {
@@ -3986,6 +4124,7 @@ static BOOL MFObservedControllerContainsDescendant(
     }
     if ([self.platformIdentifier isEqualToString:@"douyin"]) {
         [self scheduleDouyinVisibleSelectionReconcile];
+        [self scheduleDouyinCompactionForAppearedController:controller];
         [self emitDouyinReturnSurfaceForController:controller];
     }
     NSString *identity = nil;
