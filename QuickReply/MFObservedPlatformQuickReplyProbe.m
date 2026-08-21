@@ -177,7 +177,9 @@ static NSTimeInterval const MFObservedDouyinRemainingSessionsTimeout = 15.0;
 static NSTimeInterval const MFObservedDouyinListRefreshDebounce = 0.12;
 static NSTimeInterval const MFObservedDouyinBaseDiagnosticFallbackDelay =
     10.0;
-static NSTimeInterval const MFObservedDouyinBaseLoadDiagnosticTimeout = 15.0;
+static NSUInteger const MFObservedDouyinBasePaginationMaximumPages = 16;
+static NSTimeInterval const MFObservedDouyinBasePaginationPageTimeout = 8.0;
+static NSTimeInterval const MFObservedDouyinBasePaginationTotalTimeout = 60.0;
 
 typedef void (*MFObservedViewDidAppearIMP)(id, SEL, BOOL);
 typedef void (*MFObservedQQCollectionSelectIMP)(id, SEL, id, id);
@@ -423,9 +425,9 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) BOOL douyinRemainingSessionsFinished;
 @property (nonatomic, assign) uint64_t douyinRemainingSessionsSequence;
 @property (nonatomic, assign) NSUInteger douyinRemainingUpdateEventCount;
-@property (nonatomic, assign) BOOL douyinBaseLoadDiagnosticStarted;
-@property (nonatomic, assign) BOOL douyinBaseLoadDiagnosticFinished;
-@property (nonatomic, assign) uint64_t douyinBaseLoadDiagnosticSequence;
+@property (nonatomic, assign) BOOL douyinBasePaginationDiagnosticStarted;
+@property (nonatomic, assign) BOOL douyinBasePaginationDiagnosticFinished;
+@property (nonatomic, assign) uint64_t douyinBasePaginationDiagnosticSequence;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *>
     *lastDouyinInventoryStructure;
 @property (nonatomic, copy, nullable) NSString *pendingActivationIdentity;
@@ -459,7 +461,7 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 - (nullable id)douyinRouteModelForSession:
             (MFObservedPlatformSession *)session
                                       converted:(BOOL *)convertedOut;
-- (void)runDouyinBaseLoadDiagnostic;
+- (void)runDouyinBasePaginationDiagnostic;
 - (void)observeDouyinListDidUpdate:(id)controller;
 - (void)observeDouyinChatsDidUpdate:(id)manager;
 - (BOOL)refreshQQInventoryFromController:(UIViewController *)controller;
@@ -1700,7 +1702,7 @@ static BOOL MFObservedControllerContainsDescendant(
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
             (int64_t)(MFObservedDouyinBaseDiagnosticFallbackDelay *
                 NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            [weakSelf runDouyinBaseLoadDiagnostic];
+            [weakSelf runDouyinBasePaginationDiagnostic];
         });
     }
     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=started platform=%@ bundle=%@ generationReady=1 exactVersion=1 identityLogged=0",
@@ -3888,16 +3890,16 @@ static BOOL MFObservedControllerContainsDescendant(
     return routeModel;
 }
 
-- (void)runDouyinBaseLoadDiagnostic {
+- (void)runDouyinBasePaginationDiagnostic {
     if (!NSThread.isMainThread) {
         __weak typeof(self) weakSelf = self;
         dispatch_async(dispatch_get_main_queue(), ^{
-            [weakSelf runDouyinBaseLoadDiagnostic];
+            [weakSelf runDouyinBasePaginationDiagnostic];
         });
         return;
     }
-    if (self.douyinBaseLoadDiagnosticStarted ||
-        self.douyinBaseLoadDiagnosticFinished ||
+    if (self.douyinBasePaginationDiagnosticStarted ||
+        self.douyinBasePaginationDiagnosticFinished ||
         ![self.platformIdentifier isEqualToString:@"douyin"]) {
         return;
     }
@@ -4052,7 +4054,7 @@ static BOOL MFObservedControllerContainsDescendant(
         [initialState[@"refactorHasMore"] boolValue] &&
         [initialState[@"refactorHasMoreRemoteKnown"] boolValue] &&
         [initialState[@"refactorHasMoreRemote"] boolValue];
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-base-load-diagnostic stage=preflight ready=%d sharedContract=%d sharedInvoked=%d sharedThrew=%d sharedReturned=%d baseLoadContract=%d createChildrenContract=%d setupContract=%d refactorExact=%d refactorManagerPresent=%d refactorConfigPresent=%d refactorLoadContract=%d initialBaseArrayKnown=%d initialBaseArrayCount=%lu initialBaseDictionaryKnown=%d initialBaseDictionaryCount=%lu initialGlobalCountKnown=%d initialGlobalCount=%lu initialRefactorCountKnown=%d initialRefactorCount=%lld initialBaseHasMoreKnown=%d initialBaseHasMore=%d initialFirstPageKnown=%d initialFirstPageFinished=%d initialRefactorHasMoreKnown=%d initialRefactorHasMore=%d initialRefactorHasMoreRemoteKnown=%d initialRefactorHasMoreRemote=%d baseLoadInvoked=%d pageLoop=0 createChildrenInvoked=0 setupInvoked=0 identifyRead=0 storePublished=0 navigationInvoked=0 periodicTimer=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-base-pagination-diagnostic stage=preflight ready=%d sharedContract=%d sharedInvoked=%d sharedThrew=%d sharedReturned=%d baseLoadContract=%d createChildrenContract=%d setupContract=%d refactorExact=%d refactorManagerPresent=%d refactorConfigPresent=%d refactorLoadContract=%d initialBaseArrayKnown=%d initialBaseArrayCount=%lu initialBaseDictionaryKnown=%d initialBaseDictionaryCount=%lu initialGlobalCountKnown=%d initialGlobalCount=%lu initialRefactorCountKnown=%d initialRefactorCount=%lld initialBaseHasMoreKnown=%d initialBaseHasMore=%d initialFirstPageKnown=%d initialFirstPageFinished=%d initialRefactorHasMoreKnown=%d initialRefactorHasMore=%d initialRefactorHasMoreRemoteKnown=%d initialRefactorHasMoreRemote=%d maximumPages=%lu pageTimeoutMilliseconds=%ld totalTimeoutMilliseconds=%ld oneInFlight=1 boundedPageLoop=1 zeroProgressStopReason=no-progress baseLoadInvoked=0 createChildrenInvoked=0 setupInvoked=0 identifyRead=0 storePublished=0 navigationInvoked=0 periodicTimer=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
           ready, sharedContract, sharedInvoked, sharedThrew,
           baseController != nil, baseLoadContract, createChildrenContract,
           setupContract, refactorExact, refactorManager != nil,
@@ -4073,34 +4075,55 @@ static BOOL MFObservedControllerContainsDescendant(
           [initialState[@"refactorHasMoreKnown"] boolValue],
           [initialState[@"refactorHasMore"] boolValue],
           [initialState[@"refactorHasMoreRemoteKnown"] boolValue],
-          [initialState[@"refactorHasMoreRemote"] boolValue], 0);
+          [initialState[@"refactorHasMoreRemote"] boolValue],
+          (unsigned long)MFObservedDouyinBasePaginationMaximumPages,
+          (long)llround(
+            MFObservedDouyinBasePaginationPageTimeout * 1000.0),
+          (long)llround(
+            MFObservedDouyinBasePaginationTotalTimeout * 1000.0));
     if (!ready) {
-        self.douyinBaseLoadDiagnosticFinished = YES;
+        self.douyinBasePaginationDiagnosticFinished = YES;
         return;
     }
-    self.douyinBaseLoadDiagnosticStarted = YES;
-    uint64_t sequence = ++self.douyinBaseLoadDiagnosticSequence;
+    self.douyinBasePaginationDiagnosticStarted = YES;
+    uint64_t sequence = ++self.douyinBasePaginationDiagnosticSequence;
     __weak typeof(self) weakSelf = self;
     __weak id weakBaseController = baseController;
     __weak id weakRefactorController = refactorController;
-    void (^finish)(BOOL, BOOL, BOOL, NSString *) =
-        ^(BOOL completionCalled, BOOL completionHasMoreKnown,
-          BOOL completionHasMore, NSString *reason) {
+    NSDate *diagnosticStartedAt = [NSDate date];
+    __block NSUInteger pagesInvoked = 0;
+    __block NSUInteger pagesCompleted = 0;
+    __block NSUInteger progressPages = 0;
+    __block uint64_t activePageToken = 0;
+    __block void (^runPage)(void) = nil;
+    __block __weak void (^weakRunPage)(void) = nil;
+    __block void (^finish)(NSString *, BOOL, BOOL) = nil;
+    finish = ^(NSString *stopReason, BOOL completionHasMoreKnown,
+               BOOL completionHasMore) {
         dispatch_async(dispatch_get_main_queue(), ^{
             typeof(self) strongSelf = weakSelf;
             if (strongSelf == nil ||
-                !strongSelf.douyinBaseLoadDiagnosticStarted ||
-                strongSelf.douyinBaseLoadDiagnosticSequence != sequence) {
+                !strongSelf.douyinBasePaginationDiagnosticStarted ||
+                strongSelf.douyinBasePaginationDiagnosticSequence !=
+                    sequence) {
                 return;
             }
             NSDictionary<NSString *, NSNumber *> *finalState =
                 readState(weakBaseController, weakRefactorController);
-            strongSelf.douyinBaseLoadDiagnosticStarted = NO;
-            strongSelf.douyinBaseLoadDiagnosticFinished = YES;
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-base-load-diagnostic stage=terminal ready=1 completionCalled=%d completionHasMoreKnown=%d completionHasMore=%d reason=%@ baseReceiverAlive=%d refactorReceiverAlive=%d finalBaseArrayKnown=%d finalBaseArrayCount=%lu baseArrayGrew=%d finalBaseDictionaryKnown=%d finalBaseDictionaryCount=%lu baseDictionaryGrew=%d finalGlobalCountKnown=%d finalGlobalCount=%lu globalCountGrew=%d finalRefactorCountKnown=%d finalRefactorCount=%lld refactorCountGrew=%d finalBaseHasMoreKnown=%d finalBaseHasMore=%d finalFirstPageKnown=%d finalFirstPageFinished=%d finalRefactorHasMoreKnown=%d finalRefactorHasMore=%d finalRefactorHasMoreRemoteKnown=%d finalRefactorHasMoreRemote=%d baseLoadInvoked=%d pageLoop=0 createChildrenInvoked=0 setupInvoked=0 identifyRead=0 storePublished=0 navigationInvoked=0 periodicTimer=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
-                  completionCalled, completionHasMoreKnown,
-                  completionHasMore, reason,
-                  weakBaseController != nil, weakRefactorController != nil,
+            NSTimeInterval elapsed = [[NSDate date]
+                timeIntervalSinceDate:diagnosticStartedAt];
+            strongSelf.douyinBasePaginationDiagnosticStarted = NO;
+            strongSelf.douyinBasePaginationDiagnosticFinished = YES;
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-base-pagination-diagnostic stage=terminal ready=1 stopReason=%@ completionHasMoreKnown=%d completionHasMore=%d pagesInvoked=%lu pagesCompleted=%lu progressPages=%lu maximumPages=%lu elapsedMilliseconds=%ld baseReceiverAlive=%d refactorReceiverAlive=%d finalBaseArrayKnown=%d finalBaseArrayCount=%lu baseArrayGrewFromInitial=%d finalBaseDictionaryKnown=%d finalBaseDictionaryCount=%lu baseDictionaryGrewFromInitial=%d finalGlobalCountKnown=%d finalGlobalCount=%lu globalCountGrewFromInitial=%d finalRefactorCountKnown=%d finalRefactorCount=%lld refactorCountGrewFromInitial=%d finalBaseHasMoreKnown=%d finalBaseHasMore=%d finalFirstPageKnown=%d finalFirstPageFinished=%d finalRefactorHasMoreKnown=%d finalRefactorHasMore=%d finalRefactorHasMoreRemoteKnown=%d finalRefactorHasMoreRemote=%d oneInFlight=1 boundedPageLoop=1 createChildrenInvoked=0 setupInvoked=0 identifyRead=0 storePublished=0 navigationInvoked=0 periodicTimer=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+                  stopReason, completionHasMoreKnown, completionHasMore,
+                  (unsigned long)pagesInvoked,
+                  (unsigned long)pagesCompleted,
+                  (unsigned long)progressPages,
+                  (unsigned long)
+                    MFObservedDouyinBasePaginationMaximumPages,
+                  (long)llround(elapsed * 1000.0),
+                  weakBaseController != nil,
+                  weakRefactorController != nil,
                   [finalState[@"baseArrayKnown"] boolValue],
                   (unsigned long)[finalState[@"baseArrayCount"]
                     unsignedLongValue],
@@ -4128,31 +4151,178 @@ static BOOL MFObservedControllerContainsDescendant(
                   [finalState[@"refactorHasMoreKnown"] boolValue],
                   [finalState[@"refactorHasMore"] boolValue],
                   [finalState[@"refactorHasMoreRemoteKnown"] boolValue],
-                  [finalState[@"refactorHasMoreRemote"] boolValue], 1);
+                  [finalState[@"refactorHasMoreRemote"] boolValue]);
+            runPage = nil;
+            weakRunPage = nil;
+            finish = nil;
         });
     };
-    void (^completion)(BOOL) = ^(BOOL hasMore) {
-        finish(YES, YES, hasMore, @"completion");
+    runPage = ^{
+        typeof(self) strongSelf = weakSelf;
+        id strongBaseController = weakBaseController;
+        id strongRefactorController = weakRefactorController;
+        if (strongSelf == nil ||
+            !strongSelf.douyinBasePaginationDiagnosticStarted ||
+            strongSelf.douyinBasePaginationDiagnosticSequence != sequence) {
+            return;
+        }
+        if (strongBaseController == nil ||
+            strongRefactorController == nil) {
+            finish(@"receiver-lost", NO, NO);
+            return;
+        }
+        if (pagesInvoked >=
+                MFObservedDouyinBasePaginationMaximumPages) {
+            finish(@"maximum-pages", NO, NO);
+            return;
+        }
+        NSDictionary<NSString *, NSNumber *> *beforeState =
+            readState(strongBaseController, strongRefactorController);
+        if (![beforeState[@"baseHasMoreKnown"] boolValue]) {
+            finish(@"base-has-more-unknown", NO, NO);
+            return;
+        }
+        if (![beforeState[@"baseHasMore"] boolValue]) {
+            finish(@"base-has-more-false", YES, NO);
+            return;
+        }
+        NSUInteger pageNumber = pagesInvoked + 1;
+        pagesInvoked = pageNumber;
+        uint64_t pageToken = ++activePageToken;
+        NSDate *pageStartedAt = [NSDate date];
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-base-pagination-diagnostic stage=page-start page=%lu initialBaseArrayCount=%lu initialBaseDictionaryCount=%lu initialGlobalCount=%lu initialRefactorCount=%lld oneInFlight=1 boundedPageLoop=1 identityLogged=0 contentCaptured=0",
+              (unsigned long)pageNumber,
+              (unsigned long)[beforeState[@"baseArrayCount"]
+                unsignedLongValue],
+              (unsigned long)[beforeState[@"baseDictionaryCount"]
+                unsignedLongValue],
+              (unsigned long)[beforeState[@"globalCount"]
+                unsignedLongValue],
+              [beforeState[@"refactorCount"] longLongValue]);
+        void (^completion)(BOOL) = ^(BOOL hasMore) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                typeof(self) completionSelf = weakSelf;
+                if (completionSelf == nil ||
+                    !completionSelf
+                        .douyinBasePaginationDiagnosticStarted ||
+                    completionSelf.douyinBasePaginationDiagnosticSequence !=
+                        sequence ||
+                    activePageToken != pageToken) {
+                    return;
+                }
+                activePageToken += 1;
+                NSDictionary<NSString *, NSNumber *> *afterState =
+                    readState(weakBaseController, weakRefactorController);
+                BOOL baseArrayGrew =
+                    [afterState[@"baseArrayKnown"] boolValue] &&
+                    [beforeState[@"baseArrayKnown"] boolValue] &&
+                    [afterState[@"baseArrayCount"] unsignedLongValue] >
+                        [beforeState[@"baseArrayCount"] unsignedLongValue];
+                BOOL baseDictionaryGrew =
+                    [afterState[@"baseDictionaryKnown"] boolValue] &&
+                    [beforeState[@"baseDictionaryKnown"] boolValue] &&
+                    [afterState[@"baseDictionaryCount"] unsignedLongValue] >
+                        [beforeState[@"baseDictionaryCount"]
+                            unsignedLongValue];
+                BOOL globalCountGrew =
+                    [afterState[@"globalCountKnown"] boolValue] &&
+                    [beforeState[@"globalCountKnown"] boolValue] &&
+                    [afterState[@"globalCount"] unsignedLongValue] >
+                        [beforeState[@"globalCount"] unsignedLongValue];
+                BOOL refactorCountGrew =
+                    [afterState[@"refactorCountKnown"] boolValue] &&
+                    [beforeState[@"refactorCountKnown"] boolValue] &&
+                    [afterState[@"refactorCount"] longLongValue] >
+                        [beforeState[@"refactorCount"] longLongValue];
+                BOOL progressed = baseArrayGrew || baseDictionaryGrew ||
+                    globalCountGrew || refactorCountGrew;
+                pagesCompleted += 1;
+                progressPages += progressed;
+                NSTimeInterval pageElapsed = [[NSDate date]
+                    timeIntervalSinceDate:pageStartedAt];
+                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-base-pagination-diagnostic stage=page-completed page=%lu completionHasMore=%d progressed=%d baseArrayGrew=%d baseDictionaryGrew=%d globalCountGrew=%d refactorCountGrew=%d finalBaseArrayCount=%lu finalBaseDictionaryCount=%lu finalGlobalCount=%lu finalRefactorCount=%lld finalBaseHasMoreKnown=%d finalBaseHasMore=%d finalRefactorHasMoreKnown=%d finalRefactorHasMore=%d finalRefactorHasMoreRemoteKnown=%d finalRefactorHasMoreRemote=%d elapsedMilliseconds=%ld oneInFlight=1 boundedPageLoop=1 identityLogged=0 contentCaptured=0",
+                      (unsigned long)pageNumber, hasMore, progressed,
+                      baseArrayGrew, baseDictionaryGrew,
+                      globalCountGrew, refactorCountGrew,
+                      (unsigned long)[afterState[@"baseArrayCount"]
+                        unsignedLongValue],
+                      (unsigned long)[afterState[@"baseDictionaryCount"]
+                        unsignedLongValue],
+                      (unsigned long)[afterState[@"globalCount"]
+                        unsignedLongValue],
+                      [afterState[@"refactorCount"] longLongValue],
+                      [afterState[@"baseHasMoreKnown"] boolValue],
+                      [afterState[@"baseHasMore"] boolValue],
+                      [afterState[@"refactorHasMoreKnown"] boolValue],
+                      [afterState[@"refactorHasMore"] boolValue],
+                      [afterState[@"refactorHasMoreRemoteKnown"] boolValue],
+                      [afterState[@"refactorHasMoreRemote"] boolValue],
+                      (long)llround(pageElapsed * 1000.0));
+                if (!progressed) {
+                    finish(@"no-progress", YES, hasMore);
+                    return;
+                }
+                if (!hasMore) {
+                    finish(@"completion-has-more-false", YES, NO);
+                    return;
+                }
+                if ([afterState[@"baseHasMoreKnown"] boolValue] &&
+                    ![afterState[@"baseHasMore"] boolValue]) {
+                    finish(@"base-has-more-false", YES, hasMore);
+                    return;
+                }
+                if (pagesInvoked >=
+                        MFObservedDouyinBasePaginationMaximumPages) {
+                    finish(@"maximum-pages", YES, hasMore);
+                    return;
+                }
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    void (^nextPage)(void) = weakRunPage;
+                    if (nextPage != nil) {
+                        nextPage();
+                    }
+                });
+            });
+        };
+        @try {
+            ((void (*)(id, SEL, id))(void *)baseLoadImplementation)(
+                strongBaseController,
+                NSSelectorFromString(
+                    @"loadRemainingChatListWithCompletion:"),
+                completion);
+        } @catch (__unused NSException *exception) {
+            activePageToken += 1;
+            finish(@"exception", NO, NO);
+            return;
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+            (int64_t)(MFObservedDouyinBasePaginationPageTimeout *
+                NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            typeof(self) timeoutSelf = weakSelf;
+            if (timeoutSelf == nil ||
+                !timeoutSelf.douyinBasePaginationDiagnosticStarted ||
+                timeoutSelf.douyinBasePaginationDiagnosticSequence !=
+                    sequence ||
+                activePageToken != pageToken) {
+                return;
+            }
+            activePageToken += 1;
+            finish(@"page-timeout", NO, NO);
+        });
     };
-    @try {
-        ((void (*)(id, SEL, id))(void *)baseLoadImplementation)(
-            baseController,
-            NSSelectorFromString(@"loadRemainingChatListWithCompletion:"),
-            completion);
-    } @catch (__unused NSException *exception) {
-        finish(NO, NO, NO, @"exception");
-        return;
-    }
+    weakRunPage = runPage;
+    runPage();
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-        (int64_t)(MFObservedDouyinBaseLoadDiagnosticTimeout *
+        (int64_t)(MFObservedDouyinBasePaginationTotalTimeout *
             NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         typeof(self) strongSelf = weakSelf;
         if (strongSelf == nil ||
-            !strongSelf.douyinBaseLoadDiagnosticStarted ||
-            strongSelf.douyinBaseLoadDiagnosticSequence != sequence) {
+            !strongSelf.douyinBasePaginationDiagnosticStarted ||
+            strongSelf.douyinBasePaginationDiagnosticSequence != sequence) {
             return;
         }
-        finish(NO, NO, NO, @"timeout");
+        activePageToken += 1;
+        finish(@"total-timeout", NO, NO);
     });
 }
 
@@ -4220,8 +4390,8 @@ static BOOL MFObservedControllerContainsDescendant(
         self.douyinRemainingUpdateEventCount += 1;
         return;
     }
-    if (self.douyinBaseLoadDiagnosticStarted ||
-        self.douyinBaseLoadDiagnosticFinished) {
+    if (self.douyinBasePaginationDiagnosticStarted ||
+        self.douyinBasePaginationDiagnosticFinished) {
         return;
     }
     if (self.douyinGlobalBootstrapComplete) {
@@ -4235,8 +4405,8 @@ static BOOL MFObservedControllerContainsDescendant(
             MFObservedDouyinGlobalChatManagerClass);
         if (strongSelf == nil || strongSelf.douyinGlobalBootstrapComplete ||
             strongSelf.douyinRemainingSessionsStarted ||
-            strongSelf.douyinBaseLoadDiagnosticStarted ||
-            strongSelf.douyinBaseLoadDiagnosticFinished ||
+            strongSelf.douyinBasePaginationDiagnosticStarted ||
+            strongSelf.douyinBasePaginationDiagnosticFinished ||
             ![weakManager isKindOfClass:managerClass]) {
             return;
         }
@@ -4333,8 +4503,8 @@ static BOOL MFObservedControllerContainsDescendant(
         ![self.platformIdentifier isEqualToString:@"douyin"] ||
         self.douyinGlobalBootstrapComplete ||
         self.douyinRemainingSessionsStarted ||
-        self.douyinBaseLoadDiagnosticStarted ||
-        self.douyinBaseLoadDiagnosticFinished) {
+        self.douyinBasePaginationDiagnosticStarted ||
+        self.douyinBasePaginationDiagnosticFinished) {
         return;
     }
     if (attempt == 0) {
@@ -4362,8 +4532,8 @@ static BOOL MFObservedControllerContainsDescendant(
         if (strongSelf.douyinGlobalBootstrapComplete) {
             strongSelf.douyinGlobalBootstrapScheduled = NO;
         } else if (strongSelf.douyinRemainingSessionsStarted ||
-                   strongSelf.douyinBaseLoadDiagnosticStarted ||
-                   strongSelf.douyinBaseLoadDiagnosticFinished) {
+                   strongSelf.douyinBasePaginationDiagnosticStarted ||
+                   strongSelf.douyinBasePaginationDiagnosticFinished) {
             strongSelf.douyinGlobalBootstrapScheduled = NO;
         } else {
             [strongSelf scheduleDouyinGlobalBootstrapAttempt:attempt + 1];
@@ -4537,14 +4707,14 @@ static BOOL MFObservedControllerContainsDescendant(
     BOOL remainingStartedNow = complete &&
         [self startDouyinRemainingSessionsIfPossible:manager
                                          initialCount:chatDictionary.count];
-    BOOL baseLoadDiagnosticReady =
+    BOOL basePaginationDiagnosticReady =
         complete && self.douyinRemainingSessionsFinished;
-    if (baseLoadDiagnosticReady) {
-        [self runDouyinBaseLoadDiagnostic];
+    if (basePaginationDiagnosticReady) {
+        [self runDouyinBasePaginationDiagnostic];
     }
     self.douyinGlobalBootstrapComplete = NO;
     BOOL deferInitialPublication = complete;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-bootstrap ready=0 rawCount=%lu accepted=%lu directConversationCount=%lu modelCount=%lu routeEligibilityKnown=%lu routeEligible=%lu routeEligibilityUnknown=%lu rejected=%lu exactABI=1 remainingStartedNow=%d remainingStarted=%d remainingFinished=%d baseLoadDiagnosticReady=%d baseLoadDiagnosticStarted=%d baseLoadDiagnosticFinished=%d publicationDeferred=%d diagnosticOnly=1 storePublished=0 identityLogged=0 nicknameLogged=0 avatarURLLogged=0",
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-bootstrap ready=0 rawCount=%lu accepted=%lu directConversationCount=%lu modelCount=%lu routeEligibilityKnown=%lu routeEligible=%lu routeEligibilityUnknown=%lu rejected=%lu exactABI=1 remainingStartedNow=%d remainingStarted=%d remainingFinished=%d basePaginationDiagnosticReady=%d basePaginationDiagnosticStarted=%d basePaginationDiagnosticFinished=%d publicationDeferred=%d diagnosticOnly=1 storePublished=0 identityLogged=0 nicknameLogged=0 avatarURLLogged=0",
           (unsigned long)chatDictionary.count,
           (unsigned long)accepted,
           (unsigned long)directConversationCount,
@@ -4556,9 +4726,9 @@ static BOOL MFObservedControllerContainsDescendant(
           remainingStartedNow,
           self.douyinRemainingSessionsStarted,
           self.douyinRemainingSessionsFinished,
-          baseLoadDiagnosticReady,
-          self.douyinBaseLoadDiagnosticStarted,
-          self.douyinBaseLoadDiagnosticFinished,
+          basePaginationDiagnosticReady,
+          self.douyinBasePaginationDiagnosticStarted,
+          self.douyinBasePaginationDiagnosticFinished,
           deferInitialPublication);
     return NO;
 }
