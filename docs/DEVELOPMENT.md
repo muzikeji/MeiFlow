@@ -319,6 +319,7 @@
 - **113 清理与验证**：相对112删除293行、增加68行，净删除225行；微信/QQ、库存、顺序、头像、圈、通知、键盘和小窗零修改。平台/Global Dock专项门禁明确禁止第二条抖音Dock route；`git diff --check`、完整`./tests/run.sh`、arm64e debug/final构建及六个payload plist lint通过。源码commit=`acda57b29f60361b97ba62f54990a97951c03a49`，tag=`meiflow-0.8.8-113-code`。
 - **113 final候选身份**：`packages/com.xcode.meiflow_0.8.8-113_iphoneos-arm64e.deb`，构建时间=`2026-08-21 18:21:14 +0800`，`614462` bytes，SHA-256=`8c2ca7dfd9ccfab6ceb8f057da0266264858dd249cfa2961f746702687175bd5`。主/Prefs UUID=`7362BF08-5585-32BC-84BC-B372E10BB33F` / `718FE451-6A7A-3E49-A2E3-0233BACEEB2B`；两者均为`arm64e/minos17.1/SDK26.2`。control=`0.8.8-113/iphoneos-arm64e/Installed-Size 2128/firmware >=17.1.1 && <17.1.2`；只读展开目录=`/private/tmp/meiflow-08913-audit.DXzRix`。本轮未上传、未安装、未重载。
 - **113 最小真机矩阵**：从首页、用户主页、真实私信列表各执行S→C1→C2→Back；每次Dock都必须先有`douyin-global-route-selected route=unique-high-level/listNavigationInvoked=0/rowMaterialized=0/rootResetInvoked=0`，不得存在任何`route=list-selection/root-reset/list-route-admission`。第一次保存origin、第二次`previousDestinationIsSource=1/compaction accepted=1/3→2`，Back回各自S并`douyin-return-transaction-cleared`。C2C与Group各覆盖一次；补一次极快双击，最多一条route invoked，另一条必须`request-in-flight/systemActionExecuted=0`。最后回归通知下滑和手动点击私信列表，手动点击仍成功且不会出现Dock route日志。
+- **113 最终真机验收**：用户已自行安装、重载并在真机完成测试，最终明确反馈“ok，已经测试验收，结束”，抖音唯一high-level global Dock专项据此结案并冻结113源码/包。该结论是用户视觉与功能验收；本次113验收没有另开USB日志、没有重新读取设备端dpkg/UUID，因此不扩写为新的日志级ABI证据。后续若继续微信/QQ global route，113只作为已验收的产品语义参考，不复制抖音私有selector或类型映射。
 
 ### D0.S `0.8.8-59` 架构收敛与同包回归
 
