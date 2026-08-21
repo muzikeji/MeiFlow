@@ -4063,9 +4063,55 @@ static BOOL MFObservedControllerContainsDescendant(
     id controllerManager = MFObservedInvokeClassObjectGetter(
         managerClass, @"sharedIntance", @"AwemeCore",
         MFObservedDouyinDataControllerManagerSharedOffset);
-    id candidateControllers = MFObservedInvokeObjectGetter(
-        controllerManager, managerClass, @"createBaseChildDataControllers",
-        @"AwemeCore", MFObservedDouyinCreateBaseControllersOffset);
+    SEL factorySelector =
+        NSSelectorFromString(@"createBaseChildDataControllers");
+    Method factoryMethod = MFObservedDirectMethod(
+        managerClass, factorySelector);
+    const char *factoryTypes = factoryMethod == NULL ? NULL :
+        method_getTypeEncoding(factoryMethod);
+    IMP factoryRawImplementation = factoryMethod == NULL ? NULL :
+        method_getImplementation(factoryMethod);
+    Dl_info factoryInfo = {0};
+    const void *factoryNormalized = factoryRawImplementation == NULL ? NULL :
+        MFObservedNormalizedIMP(factoryRawImplementation);
+    BOOL factoryLocated = factoryNormalized != NULL &&
+        dladdr(factoryNormalized, &factoryInfo) != 0 &&
+        factoryInfo.dli_fname != NULL && factoryInfo.dli_fbase != NULL &&
+        (uintptr_t)factoryNormalized >= (uintptr_t)factoryInfo.dli_fbase;
+    NSString *factoryImage = factoryLocated ?
+        [[NSString stringWithUTF8String:factoryInfo.dli_fname]
+            lastPathComponent] : @"";
+    uint64_t factoryActualOffset = factoryLocated ?
+        (uint64_t)((uintptr_t)factoryNormalized -
+            (uintptr_t)factoryInfo.dli_fbase) : 0;
+    BOOL factoryMethodPresent = factoryMethod != NULL;
+    BOOL factoryReceiverMatches = controllerManager != nil &&
+        managerClass != Nil &&
+        [controllerManager isKindOfClass:managerClass];
+    BOOL factoryTypesMatch = factoryTypes != NULL &&
+        strcmp(factoryTypes, "@16@0:8") == 0;
+    BOOL factoryImageMatch = factoryLocated &&
+        [factoryImage isEqualToString:@"AwemeCore"];
+    BOOL factoryOffsetMatch = factoryLocated &&
+        factoryActualOffset == MFObservedDouyinCreateBaseControllersOffset;
+    IMP factoryImplementation = NULL;
+    BOOL factoryContract = MFObservedMethodContract(
+        managerClass, factorySelector, "@16@0:8", @"AwemeCore",
+        MFObservedDouyinCreateBaseControllersOffset,
+        &factoryImplementation);
+    BOOL factoryInvoked = NO;
+    BOOL factoryThrew = NO;
+    id candidateControllers = nil;
+    if (factoryReceiverMatches && factoryContract &&
+        factoryImplementation != NULL) {
+        factoryInvoked = YES;
+        @try {
+            candidateControllers = ((id (*)(id, SEL))(void *)
+                factoryImplementation)(controllerManager, factorySelector);
+        } @catch (__unused NSException *exception) {
+            factoryThrew = YES;
+        }
+    }
     BOOL candidatePresent = candidateControllers != nil;
     NSString *candidateClass = candidatePresent ?
         NSStringFromClass(object_getClass(candidateControllers)) : @"nil";
@@ -4130,9 +4176,13 @@ static BOOL MFObservedControllerContainsDescendant(
     BOOL ready = controllerManager != nil && controllers != nil &&
         refactorCount == 1 && chatCountKnown && hasMoreKnown &&
         hasMoreRemoteKnown && loadContract;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-data-controller-diagnostic stage=preflight ready=%d managerPresent=%d candidatePresent=%d candidateClass=%@ isDirectRefactor=%d isArray=%d isDictionary=%d isSet=%d shapeSupported=%d containerCount=%lu uniqueCandidateCount=%lu refactorCount=%lu chatCountKnown=%d chatCount=%lld hasMoreKnown=%d hasMore=%d hasMoreRemoteKnown=%d hasMoreRemote=%d managerChatCount=%lu loadContract=%d loadInvoked=0 pageLoop=0 storePublished=0 navigationInvoked=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
-          ready, controllerManager != nil, candidatePresent,
-          candidateClass, isDirectRefactor, isArray, isDictionary, isSet,
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-data-controller-diagnostic stage=preflight ready=%d managerPresent=%d factoryMethodPresent=%d factoryReceiverMatches=%d factoryTypesMatch=%d factoryImageMatch=%d factoryOffsetMatch=%d factoryActualOffset=%llu factoryContract=%d factoryInvoked=%d factoryThrew=%d factoryReturned=%d candidatePresent=%d candidateClass=%@ isDirectRefactor=%d isArray=%d isDictionary=%d isSet=%d shapeSupported=%d containerCount=%lu uniqueCandidateCount=%lu refactorCount=%lu chatCountKnown=%d chatCount=%lld hasMoreKnown=%d hasMore=%d hasMoreRemoteKnown=%d hasMoreRemote=%d managerChatCount=%lu loadContract=%d loadInvoked=0 pageLoop=0 storePublished=0 navigationInvoked=0 factoryExceptionLogged=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+          ready, controllerManager != nil, factoryMethodPresent,
+          factoryReceiverMatches, factoryTypesMatch, factoryImageMatch,
+          factoryOffsetMatch, (unsigned long long)factoryActualOffset,
+          factoryContract, factoryInvoked, factoryThrew,
+          candidatePresent, candidatePresent, candidateClass,
+          isDirectRefactor, isArray, isDictionary, isSet,
           controllers != nil, (unsigned long)containerCount,
           (unsigned long)uniqueCandidateCount,
           (unsigned long)refactorCount,

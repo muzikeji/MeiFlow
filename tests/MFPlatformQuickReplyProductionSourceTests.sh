@@ -497,6 +497,9 @@ require "$MF_ADAPTER" 'event=douyin-data-controller-diagnostic' \
     'Douyin shared list data-controller diagnostic is not observable'
 for shape_contract in \
     'candidatePresent=%d candidateClass=%@' \
+    'factoryMethodPresent=%d factoryReceiverMatches=%d' \
+    'factoryTypesMatch=%d factoryImageMatch=%d factoryOffsetMatch=%d' \
+    'factoryActualOffset=%llu factoryContract=%d factoryInvoked=%d factoryThrew=%d factoryReturned=%d' \
     'isDirectRefactor=%d isArray=%d isDictionary=%d isSet=%d' \
     'containerCount=%lu uniqueCandidateCount=%lu refactorCount=%lu' \
     '[(NSDictionary *)candidateControllers allValues]' \
@@ -505,6 +508,12 @@ for shape_contract in \
     require "$MF_ADAPTER" "$shape_contract" \
         "Douyin data-controller return-shape diagnostic is missing: $shape_contract"
 done
+require "$MF_ADAPTER" 'factoryInvoked = YES;' \
+    'Douyin factory diagnostic never distinguishes a real invocation'
+require "$MF_ADAPTER" 'factoryThrew = YES;' \
+    'Douyin factory diagnostic does not separate an exception from nil return'
+require "$MF_ADAPTER" 'factoryExceptionLogged=0' \
+    'Douyin factory diagnostic does not explicitly suppress exception content'
 require "$MF_ADAPTER" 'loadInvoked=%d pageLoop=0 storePublished=0 navigationInvoked=0' \
     'Douyin data-controller diagnostic can loop, publish, or navigate'
 require "$MF_ADAPTER" 'douyinDataControllerDiagnosticStarted' \
