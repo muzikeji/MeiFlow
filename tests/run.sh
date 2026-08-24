@@ -10,13 +10,14 @@ MF_SMALL_WINDOW_SURFACE_LEASE_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-
 MF_SMALL_WINDOW_INTERACTION_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-interaction.XXXXXX)
 MF_SMALL_WINDOW_LIGHTWEIGHT_GEOMETRY_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-lightweight-geometry.XXXXXX)
 MF_SMALL_WINDOW_ORIENTATION_GEOMETRY_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-orientation-geometry.XXXXXX)
+MF_SMALL_WINDOW_NATIVE_SCENE_GEOMETRY_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-native-scene-geometry.XXXXXX)
+MF_SMALL_WINDOW_PRESENTATION_GEOMETRY_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-presentation-geometry.XXXXXX)
 MF_SMALL_WINDOW_NATIVE_LANDSCAPE_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-native-landscape.XXXXXX)
 MF_SMALL_WINDOW_DISPLAY_BASIS_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-display-basis.XXXXXX)
 MF_SMALL_WINDOW_NATIVE_SURFACE_READINESS_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-native-surface-readiness.XXXXXX)
 MF_SMALL_WINDOW_LANDSCAPE_WORKSPACE_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-landscape-workspace.XXXXXX)
 MF_FULLSCREEN_SHRINK_GEOMETRY_TEST_BINARY=$(mktemp /private/tmp/mf-fullscreen-shrink-geometry.XXXXXX)
 MF_SMALL_WINDOW_OPEN_TRANSACTION_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-open-transaction.XXXXXX)
-MF_SMALL_WINDOW_CROSS_ASPECT_BOOTSTRAP_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-cross-aspect-bootstrap.XXXXXX)
 MF_SMALL_WINDOW_APP_CATALOG_TEST_BINARY=$(mktemp /private/tmp/mf-small-window-app-catalog.XXXXXX)
 MF_LIFECYCLE_STORE_TEST_BINARY=$(mktemp /private/tmp/mf-lifecycle-store.XXXXXX)
 MF_REPORT_STORE_TEST_BINARY=$(mktemp /private/tmp/mf-report-store.XXXXXX)
@@ -33,7 +34,7 @@ MF_WECHAT_KVO_CONTROLLER_TEST_BINARY=$(mktemp /private/tmp/mf-wechat-kvo-control
 MF_WECHAT_NOTIFICATION_IDENTITY_TEST_BINARY=$(mktemp /private/tmp/mf-wechat-notification-identity.XXXXXX)
 MF_RUNTIME_SUPPORT_TEST_BINARY=$(mktemp /private/tmp/mf-runtime-support.XXXXXX)
 MF_SERVICE_SOURCE=$(mktemp /private/tmp/mf-small-window-run-source.XXXXXX)
-trap 'rm -f "$MF_GEOMETRY_TEST_BINARY" "$MF_BRIDGE_FOREGROUND_TEST_BINARY" "$MF_SMALL_WINDOW_TEST_BINARY" "$MF_SMALL_WINDOW_SURFACE_LEASE_TEST_BINARY" "$MF_SMALL_WINDOW_INTERACTION_TEST_BINARY" "$MF_SMALL_WINDOW_LIGHTWEIGHT_GEOMETRY_TEST_BINARY" "$MF_SMALL_WINDOW_ORIENTATION_GEOMETRY_TEST_BINARY" "$MF_SMALL_WINDOW_NATIVE_LANDSCAPE_TEST_BINARY" "$MF_SMALL_WINDOW_DISPLAY_BASIS_TEST_BINARY" "$MF_SMALL_WINDOW_NATIVE_SURFACE_READINESS_TEST_BINARY" "$MF_SMALL_WINDOW_LANDSCAPE_WORKSPACE_TEST_BINARY" "$MF_FULLSCREEN_SHRINK_GEOMETRY_TEST_BINARY" "$MF_SMALL_WINDOW_OPEN_TRANSACTION_TEST_BINARY" "$MF_SMALL_WINDOW_CROSS_ASPECT_BOOTSTRAP_TEST_BINARY" "$MF_SMALL_WINDOW_APP_CATALOG_TEST_BINARY" "$MF_LIFECYCLE_STORE_TEST_BINARY" "$MF_REPORT_STORE_TEST_BINARY" "$MF_TASK_BRIDGE_POLICY_TEST_BINARY" "$MF_OWNER_RESOLUTION_TEST_BINARY" "$MF_SESSION_REGISTRY_TEST_BINARY" "$MF_LAUNCHER_WINDOW_LEVEL_TEST_BINARY" "$MF_LAUNCHER_ORIENTATION_POLICY_TEST_BINARY" "$MF_QUICK_REPLY_REGISTRY_TEST_BINARY" "$MF_QUICK_REPLY_PROJECTION_TEST_BINARY" "$MF_QUICK_REPLY_TRANSPORT_BOUNDARY_TEST_BINARY" "$MF_QUICK_REPLY_SPRINGBOARD_STORE_TEST_BINARY" "$MF_WECHAT_KVO_CONTROLLER_TEST_BINARY" "$MF_WECHAT_NOTIFICATION_IDENTITY_TEST_BINARY" "$MF_RUNTIME_SUPPORT_TEST_BINARY" "$MF_SERVICE_SOURCE"' EXIT HUP INT TERM
+trap 'rm -f "$MF_GEOMETRY_TEST_BINARY" "$MF_BRIDGE_FOREGROUND_TEST_BINARY" "$MF_SMALL_WINDOW_TEST_BINARY" "$MF_SMALL_WINDOW_SURFACE_LEASE_TEST_BINARY" "$MF_SMALL_WINDOW_INTERACTION_TEST_BINARY" "$MF_SMALL_WINDOW_LIGHTWEIGHT_GEOMETRY_TEST_BINARY" "$MF_SMALL_WINDOW_ORIENTATION_GEOMETRY_TEST_BINARY" "$MF_SMALL_WINDOW_NATIVE_SCENE_GEOMETRY_TEST_BINARY" "$MF_SMALL_WINDOW_PRESENTATION_GEOMETRY_TEST_BINARY" "$MF_SMALL_WINDOW_NATIVE_LANDSCAPE_TEST_BINARY" "$MF_SMALL_WINDOW_DISPLAY_BASIS_TEST_BINARY" "$MF_SMALL_WINDOW_NATIVE_SURFACE_READINESS_TEST_BINARY" "$MF_SMALL_WINDOW_LANDSCAPE_WORKSPACE_TEST_BINARY" "$MF_FULLSCREEN_SHRINK_GEOMETRY_TEST_BINARY" "$MF_SMALL_WINDOW_OPEN_TRANSACTION_TEST_BINARY" "$MF_SMALL_WINDOW_APP_CATALOG_TEST_BINARY" "$MF_LIFECYCLE_STORE_TEST_BINARY" "$MF_REPORT_STORE_TEST_BINARY" "$MF_TASK_BRIDGE_POLICY_TEST_BINARY" "$MF_OWNER_RESOLUTION_TEST_BINARY" "$MF_SESSION_REGISTRY_TEST_BINARY" "$MF_LAUNCHER_WINDOW_LEVEL_TEST_BINARY" "$MF_LAUNCHER_ORIENTATION_POLICY_TEST_BINARY" "$MF_QUICK_REPLY_REGISTRY_TEST_BINARY" "$MF_QUICK_REPLY_PROJECTION_TEST_BINARY" "$MF_QUICK_REPLY_TRANSPORT_BOUNDARY_TEST_BINARY" "$MF_QUICK_REPLY_SPRINGBOARD_STORE_TEST_BINARY" "$MF_WECHAT_KVO_CONTROLLER_TEST_BINARY" "$MF_WECHAT_NOTIFICATION_IDENTITY_TEST_BINARY" "$MF_RUNTIME_SUPPORT_TEST_BINARY" "$MF_SERVICE_SOURCE"' EXIT HUP INT TERM
 
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" \
@@ -61,7 +62,7 @@ sh "$MF_TEST_DIR/MFImmediateCloseSourceTests.sh"
 sh "$MF_TEST_DIR/MFPerformanceSourceTests.sh"
 sh "$MF_TEST_DIR/MFSmallWindowOrientationSourceTests.sh"
 sh "$MF_TEST_DIR/MFSmallWindowLandscapeWorkspaceSourceTests.sh"
-sh "$MF_TEST_DIR/MFSmallWindowCrossAspectBootstrapSourceTests.sh"
+sh "$MF_TEST_DIR/MFSmallWindowUnifiedArchitectureSourceTests.sh"
 sh "$MF_TEST_DIR/MFWeChatConversationKindProbeSourceTests.sh"
 sh "$MF_TEST_DIR/MFWeChatDockEligibilityProbeSourceTests.sh"
 sh "$MF_TEST_DIR/run_scene_presenter_owner_observer.sh"
@@ -126,6 +127,7 @@ cc -std=c11 -Wall -Wextra -Werror \
 "$MF_SMALL_WINDOW_INTERACTION_TEST_BINARY"
 
 cc -std=c11 -Wall -Wextra -Werror \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowPresentationGeometry.c" \
     "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLightweightGeometry.c" \
     "$MF_TEST_DIR/MFSmallWindowLightweightGeometryTests.c" \
     -lm \
@@ -140,6 +142,22 @@ cc -std=c11 -Wall -Wextra -Werror \
 "$MF_SMALL_WINDOW_ORIENTATION_GEOMETRY_TEST_BINARY"
 
 cc -std=c11 -Wall -Wextra -Werror \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowOrientationGeometry.c" \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowNativeSceneGeometry.c" \
+    "$MF_TEST_DIR/MFSmallWindowNativeSceneGeometryTests.c" \
+    -lm \
+    -o "$MF_SMALL_WINDOW_NATIVE_SCENE_GEOMETRY_TEST_BINARY"
+"$MF_SMALL_WINDOW_NATIVE_SCENE_GEOMETRY_TEST_BINARY"
+
+cc -std=c11 -Wall -Wextra -Werror \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowPresentationGeometry.c" \
+    "$MF_TEST_DIR/MFSmallWindowPresentationGeometryTests.c" \
+    -lm \
+    -o "$MF_SMALL_WINDOW_PRESENTATION_GEOMETRY_TEST_BINARY"
+"$MF_SMALL_WINDOW_PRESENTATION_GEOMETRY_TEST_BINARY"
+
+cc -std=c11 -Wall -Wextra -Werror \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowPresentationGeometry.c" \
     "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLightweightGeometry.c" \
     "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowNativeLandscapeGeometry.c" \
     "$MF_TEST_DIR/MFSmallWindowNativeLandscapeGeometryTests.c" \
@@ -161,6 +179,7 @@ cc -std=c11 -Wall -Wextra -Werror \
 "$MF_SMALL_WINDOW_NATIVE_SURFACE_READINESS_TEST_BINARY"
 
 cc -std=c11 -Wall -Wextra -Werror \
+    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowPresentationGeometry.c" \
     "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLandscapeWorkspaceGeometry.c" \
     "$MF_TEST_DIR/MFSmallWindowLandscapeWorkspaceGeometryTests.c" \
     -lm \
@@ -192,13 +211,6 @@ cc -fobjc-arc -Wall -Wextra -Werror \
     "$MF_TEST_DIR/MFSmallWindowOpenTransactionTests.m" \
     -o "$MF_SMALL_WINDOW_OPEN_TRANSACTION_TEST_BINARY"
 "$MF_SMALL_WINDOW_OPEN_TRANSACTION_TEST_BINARY"
-
-cc -fobjc-arc -Wall -Wextra -Werror \
-    -framework Foundation \
-    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowCrossAspectBootstrapTransaction.m" \
-    "$MF_TEST_DIR/MFSmallWindowCrossAspectBootstrapTransactionTests.m" \
-    -o "$MF_SMALL_WINDOW_CROSS_ASPECT_BOOTSTRAP_TEST_BINARY"
-"$MF_SMALL_WINDOW_CROSS_ASPECT_BOOTSTRAP_TEST_BINARY"
 
 cc -fobjc-arc -Wall -Wextra -Werror \
     -framework Foundation \

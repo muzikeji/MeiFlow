@@ -1,4 +1,5 @@
 #include "MFSmallWindowNativeLandscapeGeometry.h"
+#include "MFSmallWindowPresentationGeometry.h"
 
 #include <math.h>
 
@@ -15,53 +16,31 @@ MFSmallWindowCalculatePortraitLandscapeCardGeometry(
         return result;
     }
 
-    double xScale = sceneBounds.width / 393.0;
-    double yScale = sceneBounds.height / 852.0;
-    double uniformScale = fmin(xScale, yScale);
-    double shellWidth = fmin(380.0 * xScale,
-        sceneBounds.width - 12.0 * xScale);
-    double shellHeight = 215.0 * uniformScale;
-    double chromeHeight =
-        (MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_TOP_SPACING +
-         MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_HEIGHT +
-         MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_BOTTOM_SPACING) *
-        uniformScale;
-    double contentHeight = shellHeight - chromeHeight;
-    double centerX = sceneBounds.x + sceneBounds.width * 0.5;
-    double requestedCenterY = sceneBounds.y + 380.0 * yScale;
-    double minimumCenterY = sceneBounds.y + safeInsets.top +
-        shellHeight * 0.5 + 8.0 * uniformScale;
-    double maximumCenterY = sceneBounds.y + sceneBounds.height -
-        safeInsets.bottom - shellHeight * 0.5 - 8.0 * uniformScale;
-    double centerY = fmin(fmax(requestedCenterY, minimumCenterY),
-                          maximumCenterY);
-    if (!isfinite(shellWidth) || !isfinite(shellHeight) ||
-        !isfinite(contentHeight) || shellWidth < 2.0 ||
-        contentHeight < 2.0 || maximumCenterY < minimumCenterY) {
+    MFSmallWindowGeometryRect safeBounds = {
+        sceneBounds.x + safeInsets.left,
+        sceneBounds.y + safeInsets.top,
+        sceneBounds.width - safeInsets.left - safeInsets.right,
+        sceneBounds.height - safeInsets.top - safeInsets.bottom
+    };
+    MFSmallWindowPresentationGeometry geometry =
+        MFSmallWindowCalculatePresentationGeometry(
+            sceneBounds,
+            safeBounds,
+            (MFSmallWindowGeometrySize){852.0, 393.0},
+            1.0,
+            0.5,
+            0.5,
+            -1.0);
+    if (!geometry.valid) {
         return result;
     }
-
     result.valid = true;
-    result.scale = 1.0;
-    result.shellCenterX = centerX;
-    result.shellCenterY = centerY;
-    result.contentSize = (MFSmallWindowGeometrySize){
-        shellWidth, contentHeight
-    };
-    result.shellSize = (MFSmallWindowGeometrySize){
-        shellWidth, shellHeight
-    };
-    result.shellVisualFrame = (MFSmallWindowGeometryRect){
-        centerX - shellWidth * 0.5,
-        centerY - shellHeight * 0.5,
-        shellWidth,
-        shellHeight
-    };
-    result.contentVisualFrame = (MFSmallWindowGeometryRect){
-        result.shellVisualFrame.x,
-        result.shellVisualFrame.y,
-        shellWidth,
-        contentHeight
-    };
+    result.scale = geometry.lightweightRoleScale;
+    result.shellCenterX = geometry.lightweightCenter.x;
+    result.shellCenterY = geometry.lightweightCenter.y;
+    result.contentSize = geometry.contentSize;
+    result.shellSize = geometry.shellSize;
+    result.shellVisualFrame = geometry.shellVisualFrame;
+    result.contentVisualFrame = geometry.contentVisualFrame;
     return result;
 }

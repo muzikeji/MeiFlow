@@ -475,19 +475,19 @@ SpringBoard 主线程边界和完整会话 snapshot。以下 `Likely` 表示代�
 - **修改风险**：高；提前停止可能 reveal 空 host。
 - **测量**：signpost 每次 probe 与总 open timeline，区分 cold/hot/failed open。
 
-## PERF-005 — Foreground freshness heartbeat
+## PERF-005 — Foreground freshness heartbeat（源码已收敛，真机能耗待测）
 
-- **代码位置**：`MFForegroundBarrageClient` 1 秒 `NSTimer` -> `MFPublishForegroundState` ->
-  serialized CFMessagePort send。
-- **当前实现**：只有 active foreground scene 才发送；SpringBoard semantic equality 避免 freshness
-  heartbeat 唤醒 Launcher observer。
-- **为什么可能慢**：活跃第三方 App 全程每秒一次 IPC/serialization。
-- **证据等级**：Needs measurement。
-- **影响**：持续 CPU/energy，而非单次延迟。
-- **优先级**：P2。
-- **推荐方案**：先用 Energy Log 验证；若显著，再评估 lifecycle + 低频 lease refresh，不能直接
-  删除，因为当前 freshness 最大年龄为 2 秒。
-- **修改风险**：中；会使 Launcher 错判前台状态陈旧。
+- **代码位置**：`MFForegroundBarrageClient` -> `MFPublishForegroundState` -> serialized CFMessagePort。
+- **当前实现**：128 已删除永久 1 秒 `NSTimer`。App/Scene active、deactive/background、key-window、
+  方向和 bounds 变化触发事件发布；相同 bundle/Scene/activity/orientation/bounds 在 App 侧直接返回，
+  SpringBoard 继续执行 semantic equality 防御。
+- **判真变化**：SmallWindow client witness 仍要求 exact bundle+Scene、active、目标方向与 bounds，
+  并与系统 Scene/presenter/layer readiness 联合；不再把两秒 `receivedAt` 当作唯一存活门。Launcher
+  优先使用 SpringBoard 主显示方向，bridge 仅在 exact frontmost bundle 一致时作为辅助。
+- **证据等级**：源码/离线测试/arm64e 构建通过；真实 CPU/energy 改善仍为 Needs measurement。
+- **影响**：稳定前台不再每秒序列化和 IPC；生命周期变化仍即时发布。
+- **修改风险**：中；128 四场景实机必须同时验证冷启动较慢 App、热复用、关闭和方向变化没有因
+  缺少 heartbeat 丢失 Surface readiness。
 
 ## 2. Database Risks
 
@@ -528,7 +528,7 @@ container children 16；ReportStore current/history 分别限制 512 KiB/2 MiB/8
 2. QQ 通知对象图重复 Store 扫描（P1 / Likely）
 3. Dock 完整 snapshot 主线程图片解码（P1 / Needs measurement）
 4. SmallWindow readiness/timeline polling（P2 / Needs measurement）
-5. 每秒 foreground heartbeat（P2 / Needs measurement）
+5. SmallWindow 失败路径 readiness polling（P2 / Needs measurement；foreground heartbeat 已收敛）
 
 ## 8. Need Profiling Before Optimization
 

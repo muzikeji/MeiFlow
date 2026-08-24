@@ -3,10 +3,13 @@
 更新日期：2026-08-24
 源码版本：`0.8.8` / runtime build `808` / report schema `68`
 `0.8.8-44` 已由用户确认独立键盘可下沉显示；45–47 的几何、临时 frame 和系统收回问题由 48 的正式 frame/rebase/重获取边界收窄，仍保留键盘专项真机状态。`0.8.8-42` 已被透明键盘、输入阻断及两次 SpringBoard watchdog 否定。`0.8.8-50` 已由用户确认微信通知下拉直接进入对应会话小窗；`0.8.8-51` 的固定/常用/黑名单与原排序由用户确认无问题。52 的未读实参崩溃由 53 改为已校验内部 username；54 的 Dock 空态由 55 的 CFBoolean 装箱修复；56 的 handle-only delta 由 57 锁定微信事件 ABI，58 改为 MMNewSessionMgr 事件驱动并统一蓝/绿 `2pt`，用户按 A→B 流程确认功能无问题。已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`、B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`
-当前开发入口：119 修复 118 opening 阶段误用稳定态 same-Scene background rebind 导致黑卡闪退的问题。118 真机已证明 `380×215pt` 卡片、零 client rotation 和 App witness 生效，但在 window=`852×393`/interfaceOrientation=1 时调用 `preserveApplicationTask`，旧 presenter 已释放而严格 system-background transaction 被拒绝，随后 fail-closed。119 新增 opening-only same-Scene presenter refresh：只 deactivate/invalidate 旧 floating presenter并在下一主周期创建 replacement presenter，不写 foreground/backgrounded；同 Scene/handle/application/process、replacement contextID、原生方向、host aspect 与 live binding 闭合后才 reveal。稳定态锁屏 rebind保持原合同。完整离线测试、arm64e debug/final 编译和包结构通过，尚未安装或真机确认。微信头像激活兼容本轮按用户要求不修；113 抖音唯一 high-level global transfer 继续保持已验收冻结状态。
+当前开发入口：设备安装基线为 127；其头像 Dock 裁切修复、竖向滚动和多次微信会话切换已由本轮日志闭合。同设备 TrollOpen 参照证明横屏王者 primary 保持时，竖屏微信可以用唯一原生 Scene/Presenter 获得 ForegroundFocal、输入和对称关闭；该证据只授权架构方向，不等于 MeiFlow 已通过。128 已把目标方向应用到 native Scene frame，建立四场景统一 aspect-fit geometry，使 Lightweight/Mini/EdgeHidden 共享 display basis，删除 126 可见 Workspace bootstrap 和永久 1 秒 foreground heartbeat。全量离线测试与 RootHide arm64e final 构建通过，尚未安装/真机验收；113 抖音唯一 high-level global transfer 保持已验收冻结状态。
 正式运行基线：iPhone16,1 / iOS 17.1.1（21B91）、arm64e、Theos/RootHide 注入；部署目标为 iOS 17.1，包依赖与 `%ctor` 精确门共同拒绝其他系统版本
 
 > 本文是当前源码的事实基线。结论优先来自可执行入口、调用链、状态机、配置和持久化实现；注释、README 与历史实验只作为辅助。本文中的“已接线”不等于“真机 E2E 已通过”。只有确定性功能完成实机复现、日志/报告/录屏（按需）对时后，才把结果从 `docs/DEVELOPMENT.md` 移入本文。
+
+SmallWindow 128 的当前职责、不变量、四场景和验收矩阵见
+[`SMALL_WINDOW_ARCHITECTURE.md`](SMALL_WINDOW_ARCHITECTURE.md)。
 
 ## 1. 产品边界与构建形态
 
@@ -115,6 +118,20 @@ prepare session
   -> Registry/SurfaceLease commit
 ```
 
+128 将上述链统一为 target-native Scene 模型。`MFSmallWindowNativeSceneGeometry` 只负责从 fixed
+display、安装方向策略和 exact existing Scene 解析目标 App 原生 frame；物理底层是横屏还是竖屏
+不再改变该 frame。`MFSmallWindowPresentationGeometry` 只负责物理 display slot、Panda/rail/Dock、
+严格 aspect-fit content、Lightweight 与 Mini 锚点。由此四种组合共用同一条 owner/provider/
+presenter 生命周期：竖→竖、竖→横、横→竖、横→横都只创建或复用一个目标 Scene、一个
+Presenter 和一个原生 hostView。App 始终按完整原生尺寸布局，Shell 只让 WindowServer 等比缩放；
+不裁切、不非等比拉伸、不旋转 client pixels、不创建第二 Scene。
+
+126 的可见 cross-aspect Workspace bootstrap 已从生产源码删除，包括 Transaction、SessionContext
+状态、Service 调用和测试；跨方向冷启动直接生成目标原生 frame，热态优先复用 exact Scene。
+Lightweight/Mini/EdgeHidden 共享一份 geometry snapshot 和 display basis，Mini 不再使用裸 scale
+绕过横屏变换，稳定 Mini/EdgeHidden 也会响应 display 变化。关闭仍是 presenter release + exact
+Scene system background，不 kill App、不销毁系统已有 Scene。
+
 `MFSmallWindowCoordinator` 状态为 `Closed -> Opening -> Lightweight -> Mini/EdgeHidden -> Closing`；`MFFlymeWindowShellPresenter` 在 SpringBoard 主 `UIWindowScene` 中创建透明、非 key 的 overlay window，并把真实 host view 放入 shell/contentCard；它不另造目标 App 的第二 Scene。`MFSmallWindowSurfaceLease` 只允许 `None/Floating/WorkspaceFull` owner，generation 从 Prepared 到 SourceReleased 再 commit/cancel。当前源码把正式位置/比例来源统一为 `SmallWindowGeometry.Global.*`：Lightweight 共用 center/scale，Mini 与侧边小窗共用 Y/side；旧 per-bundle component 只在对应 global component 尚不存在时作为一次升级回退。三态转换与双窗角色交换会在 commit 前重读相应全局 component。
 
 锁屏不会保证 remote layer 与 Scene identity 同寿命：61 真机中 Scene/handle/process 不变，但解锁时 contentState 先变 0、layerCount 随后归零，旧 host alpha 仍为 1，形成约 1.3 秒黑帧。62 在锁定 exact live generation 内用 Presenter 已有 in-memory snapshot 进入 FrozenHandoff；raw/shared lock 明确 unlocked 且 background/content loss 出现的第一个样本立即 same-Scene rebind。replacement host 隐藏在 snapshot 后，只有 exact structural frozen binding、live descendants、ready/contentState 2/layerCount、Scene/handle/process 全成立才 thaw 并恢复输入，再走原 floating contract；用户与两轮日志已确认该链对 Interactive Lightweight 生效。62 Root 当时只从 `focusedRecord` 建立一个 witness，因此双小窗的 Mounted Mini/EdgeHidden 未被覆盖。63 当前源码在 lock sample 0 分别冻结唯一 Interactive 与唯一 Mounted，并按角色有序执行同一 rebind/thaw 合同；该双角色扩展仍待目标设备验证。Snapshot 不是长期 UI 或输入替代；重新锁定、Scene destroy、身份漂移和有界失败均禁止 reveal。
@@ -166,7 +183,7 @@ host aspect、display mapping、live binding 和 staged geometry。Presenter 只
 
 三种 floating形态的关闭现在从用户手势提交开始完全一致。61引入的五秒 `manualCloseParked`、Presenter park/restore协议、Coordinator子状态与Router parked-intent重放已删除；Lightweight不再隐藏一个仍前台运行的App。72又删除 `pollKeepAliveCloseForSession` 的 `100×50ms` 被动 owner扫描：所有形态执行 `stopProtectingSession -> underlay Workspace request -> closePreservingApplicationTask` 后，由 iOS17 Provider在 exact FBScene mutable settings上提交 main-display-preserving的 `foreground=NO/backgrounded=YES` 系统更新。只有 setter、readback、Scene identifier、client process以及Service的一次 exact lifecycle核对都成立，才发布 retained provenance并 drain最新意图。Provider提交被拒绝时记录`scene-background stage=rejected`并进入既有不可恢复关闭终态；提交成功但完整lifecycle核对失败时记录`closed-keepalive-system-background-rejected-failed-closed`并清除retained。两者都不等待5秒、不伪造hot task。关闭/切换期间普通open/focus/fullscreen-shrink采用单一latest-wins用户意图，interactive replacement内部重放独立保留，删除重复点击结束后批量回放。相同App重开仍必须使用真实后台确认后的`retained-background-exact` hot restore。启动首帧、全屏handoff与WorkspaceFull→Floating门禁保留。72已通过源码、全量离线测试与构建验包，系统后台时序、音频停止和三态真机矩阵待目标设备确认。
 
-73不改变上述业务状态机，只削减稳定态重复工作。生产Surface timeline在open未提交时仍每50ms采样、最多6秒；提交后保留一个完整committed样本即停止。worker非终态事件的root active-session index使用50ms单飞合并，显式stable/terminal持久化会取消旧延迟并立即写，terminal history不合并。前台App的1秒heartbeat继续更新SpringBoard最新sample和两秒freshness，但只有bundle/activity/orientation/bounds语义变化才通知Launcher并打印foreground-state；手势touch-down仍主动读取最新sample。71日志中589次重复Launcher刷新、ReportStore generation 1060和每次open最多120次全量私有对象采样因此被分别收窄；真实CPU、IO与时延收益待73真机报告确认。
+稳定态性能当前以事件驱动为准。生产 Surface timeline 在 open 未提交时仍每 50ms 有界采样、提交后保留一个 committed 样本即停止；非终态 root index 使用 50ms 单飞合并，stable/terminal 立即写。128 删除普通 UIKit App 的永久 1 秒 foreground heartbeat，只在 App/Scene active、deactive/background、key-window 和方向/尺寸语义变化时发送；相同 Scene/bounds/orientation 不再产生 IPC。SmallWindow 的 client witness 以 exact bundle+Scene、active、方向、bounds 和系统 Scene readiness 联合判真，不再把两秒时间戳新鲜度当唯一存活依据。真实 energy/CPU 改善仍待 128 同设备测量，不能由静态代码直接量化。
 
 全屏缩 Mini 是无设置开关的固定竖屏输入：`MFFullscreenShrinkGestureRecognizer` 只在底部 Home-indicator 中间带建立候选，普通竖直 Home 上滑保持 `Possible` 并透传；只有斜向轨迹明确进入左/右顶部目标区后才申请系统手势 assertion，并调用 `shrinkFullscreenBundleIdentifier:toMiniAnchorSide:` 进入四格角色矩阵。Mini 仍是高于 Lightweight 的 Mounted 角色。63 源码允许 Mini 在安全区内二维跟手，释放后吸附最近左/右边并保留、持久化 Y；只有手势从精确左右上角开始时，上滑 52pt 才关闭，其他高度的上滑用于移动。向外越过当前侧仍切到 EdgeHidden（产品文案称“侧边小窗”），恢复时沿用同一高度；该交互待真机验证。
 

@@ -15,6 +15,7 @@
 #import "MFSmallWindowLandscapeWorkspaceGeometry.h"
 #import "MFSmallWindowLightweightGeometry.h"
 #import "MFSmallWindowNativeLandscapeGeometry.h"
+#import "MFSmallWindowPresentationGeometry.h"
 #import "MFSmallWindowOrientationGeometry.h"
 #import "MFSmallWindowRequest.h"
 #import "MFSystemMiniGestureRecognizer.h"
@@ -437,6 +438,8 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 @property (nonatomic, assign) CGRect landscapeDisplayBounds;
 @property (nonatomic, assign) MFSmallWindowLandscapeWorkspaceGeometry
     landscapeWorkspaceGeometry;
+@property (nonatomic, assign) MFSmallWindowPresentationGeometry
+    presentationGeometry;
 @property (nonatomic, assign) BOOL lastPublishedQuickDockVisibility;
 @property (nonatomic, copy) NSDictionary<NSString *, id>
     *targetOrientationPolicy;
@@ -476,6 +479,10 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 - (void)reconcileQuickSessionDockJointEnvelopeAnimated:(BOOL)animated;
 - (CGAffineTransform)shellTransformForScale:(CGFloat)scale;
 - (void)updateForSceneSize:(CGSize)size reason:(NSString *)reason;
+- (MFSmallWindowPresentationGeometry)currentPresentationGeometryForDisplayBounds:
+    (CGRect)displayBounds nativeContentSize:(CGSize)nativeContentSize;
+- (CGPoint)overlayPointForPhysicalPoint:(MFSmallWindowGeometryPoint)point;
+- (CGFloat)physicalMiniCenterYRatio;
 
 @end
 
@@ -500,6 +507,67 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
         }
     }
     return CGAffineTransformScale(base, scale, scale);
+}
+
+- (MFSmallWindowPresentationGeometry)currentPresentationGeometryForDisplayBounds:
+        (CGRect)displayBounds nativeContentSize:(CGSize)nativeContentSize {
+    CGRect safeBounds = displayBounds;
+    if (CGRectGetWidth(displayBounds) < CGRectGetHeight(displayBounds) &&
+        self.overlayWindow != nil) {
+        UIEdgeInsets safeInsets = self.overlayWindow.safeAreaInsets;
+        safeBounds = UIEdgeInsetsInsetRect(displayBounds, safeInsets);
+    }
+    return MFSmallWindowCalculatePresentationGeometry(
+        (MFSmallWindowGeometryRect){
+            displayBounds.origin.x,
+            displayBounds.origin.y,
+            displayBounds.size.width,
+            displayBounds.size.height
+        },
+        (MFSmallWindowGeometryRect){
+            safeBounds.origin.x,
+            safeBounds.origin.y,
+            safeBounds.size.width,
+            safeBounds.size.height
+        },
+        (MFSmallWindowGeometrySize){
+            nativeContentSize.width,
+            nativeContentSize.height
+        },
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"Scale", self.geometryBundleIdentifier, 1.0),
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"CenterXRatio", self.geometryBundleIdentifier, 0.50),
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"CenterYRatio", self.geometryBundleIdentifier, 0.50),
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"MiniCenterYRatio", self.geometryBundleIdentifier, -1.0));
+}
+
+- (CGPoint)overlayPointForPhysicalPoint:(MFSmallWindowGeometryPoint)point {
+    UIView *root = self.overlayWindow.rootViewController.view;
+    UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
+    if (root == nil || self.overlayWindow == nil) {
+        return CGPointMake(point.x, point.y);
+    }
+    return [root convertPoint:CGPointMake(point.x, point.y)
+          fromCoordinateSpace:screen.coordinateSpace];
+}
+
+- (CGFloat)physicalMiniCenterYRatio {
+    UIView *root = self.overlayWindow.rootViewController.view;
+    UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
+    CGRect displayBounds = screen.coordinateSpace.bounds;
+    if (root == nil || CGRectGetHeight(displayBounds) <= 0.0) {
+        return -1.0;
+    }
+    CGPoint physical = [root convertPoint:self.compactCenter
+                        toCoordinateSpace:screen.coordinateSpace];
+    return MFClamp(
+        (physical.y - CGRectGetMinY(displayBounds)) /
+            CGRectGetHeight(displayBounds),
+        0.0,
+        1.0);
 }
 
 static CGRect MFCGRectFromInteractionRect(MFSmallWindowInteractionRect rect) {
@@ -1001,7 +1069,7 @@ static NSString *MFFlymeInputContractName(
     }
     if (self.landscapeWorkspaceActive) {
         MFSmallWindowGeometryRect rail =
-            self.landscapeWorkspaceGeometry.launcherRailFrame;
+            self.presentationGeometry.quickDockRailFrame;
         UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
         CGPoint physicalCenter = CGPointMake(
             rail.x + rail.width * 0.5,
@@ -1524,7 +1592,7 @@ static NSString *MFFlymeInputContractName(
         if (self.compactCenter.y > 0.0) {
             MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
                 @"MiniCenterYRatio",
-                self.compactCenter.y / boundsSize.height);
+                [self physicalMiniCenterYRatio]);
         }
         if (self.persistedCompactSideValid) {
             MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
@@ -1543,7 +1611,7 @@ static NSString *MFFlymeInputContractName(
     if (self.compactCenter.y > 0.0) {
         MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
             @"MiniCenterYRatio",
-            self.compactCenter.y / boundsSize.height);
+            [self physicalMiniCenterYRatio]);
     }
     if (self.persistedCompactSideValid) {
         MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
@@ -1701,6 +1769,43 @@ static NSString *MFFlymeInputContractName(
     }
     UIScreen *screen = window.screen ?: UIScreen.mainScreen;
     CGRect displayBounds = screen.coordinateSpace.bounds;
+    CGRect physicalSafeBounds = CGRectGetWidth(displayBounds) >
+            CGRectGetHeight(displayBounds)
+        ? displayBounds
+        : UIEdgeInsetsInsetRect(displayBounds, window.safeAreaInsets);
+    MFSmallWindowPresentationGeometry presentationGeometry =
+        MFSmallWindowCalculatePresentationGeometry(
+            (MFSmallWindowGeometryRect){
+                displayBounds.origin.x,
+                displayBounds.origin.y,
+                displayBounds.size.width,
+                displayBounds.size.height
+            },
+            (MFSmallWindowGeometryRect){
+                physicalSafeBounds.origin.x,
+                physicalSafeBounds.origin.y,
+                physicalSafeBounds.size.width,
+                physicalSafeBounds.size.height
+            },
+            (MFSmallWindowGeometrySize){
+                targetContentSize.width,
+                targetContentSize.height
+            },
+            MFSmallWindowGlobalGeometryPreferenceCGFloat(
+                @"Scale", geometryBundleIdentifier, 1.0),
+            MFSmallWindowGlobalGeometryPreferenceCGFloat(
+                @"CenterXRatio", geometryBundleIdentifier, 0.50),
+            MFSmallWindowGlobalGeometryPreferenceCGFloat(
+                @"CenterYRatio", geometryBundleIdentifier, 0.50),
+            MFSmallWindowGlobalGeometryPreferenceCGFloat(
+                @"MiniCenterYRatio", geometryBundleIdentifier, -1.0));
+    if (!presentationGeometry.valid) {
+        if (error != NULL) {
+            *error = MFShellError(
+                3, @"The unified presentation geometry is invalid.");
+        }
+        return NO;
+    }
     MFSmallWindowLandscapeWorkspaceGeometry landscapeGeometry =
         MFSmallWindowCalculateLandscapeWorkspaceGeometry(
             (MFSmallWindowGeometryRect){
@@ -1941,6 +2046,7 @@ static NSString *MFFlymeInputContractName(
     self.landscapeWorkspaceOrientation = displayOrientation;
     self.landscapeDisplayBounds = displayBounds;
     self.landscapeWorkspaceGeometry = landscapeGeometry;
+    self.presentationGeometry = presentationGeometry;
     self.currentScale = lightweightGeometry.scale;
     if (landscapeWorkspaceActive) {
         self.currentScale = 1.0;
@@ -1959,19 +2065,13 @@ static NSString *MFFlymeInputContractName(
                                    lightweightGeometry.shellCenterY);
     }
     self.normalCenter = shell.center;
-    CGFloat miniCenterYRatio =
-        MFSmallWindowGlobalGeometryPreferenceCGFloat(
-            @"MiniCenterYRatio", geometryBundleIdentifier, -1.0);
-    if (miniCenterYRatio >= 0.0 && miniCenterYRatio <= 1.0) {
-        self.compactCenter = CGPointMake(0.0,
-            miniCenterYRatio * sceneBounds.size.height);
-    }
     CGFloat miniOnLeft = MFSmallWindowGlobalGeometryPreferenceCGFloat(
         @"MiniOnLeft", geometryBundleIdentifier, -1.0);
     self.persistedCompactSideValid = miniOnLeft >= 0.0 && miniOnLeft <= 1.0;
     if (self.persistedCompactSideValid) {
         self.compactOnLeft = miniOnLeft >= 0.5;
     }
+    self.compactCenter = [self compactCenterForLeft:self.compactOnLeft];
     shell.transform = [self shellTransformForScale:self.currentScale];
     shell.alpha = 0.0;
     self.clientLayerRevealAuthorized = NO;
@@ -2078,7 +2178,7 @@ static NSString *MFFlymeInputContractName(
         if (![signature isEqualToString:
                 self.displayWorkspaceEvidenceSignature ?: @""]) {
             self.displayWorkspaceEvidenceSignature = signature;
-            NSLog(@"[MeiFlow] small-window evidence stage=dynamic-workspace-reflow-v125 reason=%@ committed=0 stableDisplayBasis=0 orientationResolved=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ failure=orientation-bounds-transitional clientSurfaceRotationApplied=0 businessMutation=0",
+            NSLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v128 reason=%@ committed=0 stableDisplayBasis=0 orientationResolved=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ failure=orientation-bounds-transitional clientSurfaceRotationApplied=0 businessMutation=0",
                   reason ?: @"unknown",
                   orientationResolved,
                   (long)orientation,
@@ -2089,9 +2189,17 @@ static NSString *MFFlymeInputContractName(
     }
 
     BOOL panTransitionActive = [self lightweightPanTransitionActive];
-    BOOL roleDefersReflow = self.compact || self.edgeHidden ||
-        self.clientSurfaceFrozen || self.quickSessionDockTransitionActive ||
-        panTransitionActive;
+    UIGestureRecognizerState miniState =
+        self.miniSystemGestureRecognizer.state;
+    UIGestureRecognizerState edgeState = self.edgeHiddenPanGesture.state;
+    BOOL miniTransitionActive =
+        miniState == UIGestureRecognizerStateBegan ||
+        miniState == UIGestureRecognizerStateChanged ||
+        edgeState == UIGestureRecognizerStateBegan ||
+        edgeState == UIGestureRecognizerStateChanged;
+    BOOL roleDefersReflow = self.clientSurfaceFrozen ||
+        self.quickSessionDockTransitionActive || panTransitionActive ||
+        miniTransitionActive;
     if (roleDefersReflow) {
         NSString *signature = [NSString stringWithFormat:
             @"deferred-role;landscape=%d;bounds=%@;mode=%lu",
@@ -2101,7 +2209,7 @@ static NSString *MFFlymeInputContractName(
         if (![signature isEqualToString:
                 self.displayWorkspaceEvidenceSignature ?: @""]) {
             self.displayWorkspaceEvidenceSignature = signature;
-            NSLog(@"[MeiFlow] small-window evidence stage=dynamic-workspace-reflow-v125 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ presentation=%lu compact=%d edgeHidden=%d clientSurfaceFrozen=%d quickDockTransition=%d panTransition=%d failure=presentation-role-defers-reflow clientSurfaceRotationApplied=0 businessMutation=0",
+            NSLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v128 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ presentation=%lu compact=%d edgeHidden=%d clientSurfaceFrozen=%d quickDockTransition=%d panTransition=%d miniTransition=%d failure=presentation-role-defers-reflow clientSurfaceRotationApplied=0 businessMutation=0",
                   reason ?: @"unknown",
                   (long)orientation,
                   NSStringFromCGRect(displayBounds),
@@ -2111,7 +2219,8 @@ static NSString *MFFlymeInputContractName(
                   self.edgeHidden,
                   self.clientSurfaceFrozen,
                   self.quickSessionDockTransitionActive,
-                  panTransitionActive);
+                  panTransitionActive,
+                  miniTransitionActive);
         }
         [self updateInteractionRegions];
         return;
@@ -2123,6 +2232,12 @@ static NSString *MFFlymeInputContractName(
         nativeHostSize;
     if (nativeHostSize.width <= 0.0 || nativeHostSize.height <= 0.0 ||
         targetContentSize.width <= 0.0 || targetContentSize.height <= 0.0) {
+        return;
+    }
+    MFSmallWindowPresentationGeometry presentationGeometry =
+        [self currentPresentationGeometryForDisplayBounds:displayBounds
+                                         nativeContentSize:targetContentSize];
+    if (!presentationGeometry.valid) {
         return;
     }
     MFSmallWindowOrientationAspect targetAspect =
@@ -2180,7 +2295,7 @@ static NSString *MFFlymeInputContractName(
             if (![signature isEqualToString:
                     self.displayWorkspaceEvidenceSignature ?: @""]) {
                 self.displayWorkspaceEvidenceSignature = signature;
-                NSLog(@"[MeiFlow] small-window evidence stage=dynamic-workspace-reflow-v125 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ geometryReady=%d mappingReady=%d mapping=%@ failure=landscape-geometry-or-coordinate-mapping-unavailable clientSurfaceRotationApplied=0 businessMutation=0",
+                NSLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v128 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ geometryReady=%d mappingReady=%d mapping=%@ failure=landscape-geometry-or-coordinate-mapping-unavailable clientSurfaceRotationApplied=0 businessMutation=0",
                       reason ?: @"unknown",
                       (long)orientation,
                       NSStringFromCGRect(displayBounds),
@@ -2320,12 +2435,20 @@ static NSString *MFFlymeInputContractName(
         MFFlymeBottomIndicatorHeight);
     self.shellView.center = shellCenter;
     self.normalCenter = shellCenter;
-    self.shellView.transform = desiredLandscapeWorkspace ?
-        CGAffineTransformScale(displayTransform, 1.0, 1.0) :
-        [self shellTransformForScale:self.currentScale];
-    self.shellView.hidden = NO;
-    self.shellView.alpha = self.hostRevealed ? 1.0 : 0.0;
-    self.lastInteraction = @"dynamic-workspace-reflow-v125";
+    self.presentationGeometry = presentationGeometry;
+    if (self.compact || self.edgeHidden) {
+        self.compactCenter = [self compactCenterForLeft:self.compactOnLeft];
+        self.shellView.center = self.compactCenter;
+        self.shellView.transform = [self shellTransformForScale:
+            MFFlymeCompactScale];
+    } else {
+        self.shellView.transform = desiredLandscapeWorkspace ?
+            CGAffineTransformScale(displayTransform, 1.0, 1.0) :
+            [self shellTransformForScale:self.currentScale];
+    }
+    self.shellView.hidden = self.edgeHidden;
+    self.shellView.alpha = self.hostRevealed && !self.edgeHidden ? 1.0 : 0.0;
+    self.lastInteraction = @"native-presentation-reflow-v128";
     [self updateInteractionRegions];
     [self applyWindowLevelForCurrentPresentationRole];
     self.displayWorkspaceReflowInProgress = NO;
@@ -2345,7 +2468,7 @@ static NSString *MFFlymeInputContractName(
         NSStringFromCGRect(shellFrameAfter),
         NSStringFromCGRect(contentFrameAfter)];
     self.displayWorkspaceEvidenceSignature = signature;
-    NSLog(@"[MeiFlow] small-window evidence stage=dynamic-workspace-reflow-v125 reason=%@ committed=1 stableDisplayBasis=1 oldLandscapeWorkspace=%d newLandscapeWorkspace=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ targetContentSize=%@ nativeHostSize=%@ shellBefore=%@ shellAfter=%@ contentBefore=%@ contentAfter=%@ presentationScale=%.6f mappingReady=%d shellIdentityPreserved=%d hostIdentityPreserved=%d inputContractSatisfied=%d clientSurfaceRotationApplied=0 businessMutation=presenter-layout-only",
+    NSLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v128 reason=%@ committed=1 stableDisplayBasis=1 oldLandscapeWorkspace=%d newLandscapeWorkspace=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ targetContentSize=%@ nativeHostSize=%@ shellBefore=%@ shellAfter=%@ contentBefore=%@ contentAfter=%@ presentationScale=%.6f mappingReady=%d shellIdentityPreserved=%d hostIdentityPreserved=%d inputContractSatisfied=%d clientSurfaceRotationApplied=0 businessMutation=presenter-layout-only",
           reason ?: @"unknown",
           oldLandscapeWorkspace,
           desiredLandscapeWorkspace,
@@ -2414,6 +2537,20 @@ static NSString *MFFlymeInputContractName(
     CGSize targetContentSize = self.targetContentSize.width > 0.0 &&
         self.targetContentSize.height > 0.0 ? self.targetContentSize :
         nativeHostSize;
+    UIScreen *presentationScreen = self.overlayWindow.screen ?:
+        UIScreen.mainScreen;
+    MFSmallWindowPresentationGeometry presentationGeometry =
+        [self currentPresentationGeometryForDisplayBounds:
+            presentationScreen.coordinateSpace.bounds
+                                         nativeContentSize:targetContentSize];
+    if (!presentationGeometry.valid) {
+        if (error != NULL) {
+            *error = MFShellError(
+                16, @"The unified presentation geometry is invalid.");
+        }
+        return NO;
+    }
+    self.presentationGeometry = presentationGeometry;
     BOOL nativeHostAspectMatches = !targetConstrained ||
         MFSmallWindowOrientationAspectMatchesSize(
             targetAspect,
@@ -2463,7 +2600,7 @@ static NSString *MFFlymeInputContractName(
             contentSize.height + MFFlymeBottomIndicatorTopSpacing,
             MFFlymeBottomIndicatorWidth,
             MFFlymeBottomIndicatorHeight);
-        UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
+        UIScreen *screen = presentationScreen;
         MFSmallWindowGeometryRect visual = geometry.shellVisualFrame;
         CGPoint physicalCenter = CGPointMake(
             visual.x + visual.width * 0.5,
@@ -2899,12 +3036,17 @@ static NSString *MFFlymeInputContractName(
         }
         return NO;
     }
-    CGFloat persistedMiniY = MFSmallWindowGlobalGeometryPreferenceCGFloat(
-        @"MiniCenterYRatio", self.geometryBundleIdentifier, -1.0);
-    if (persistedMiniY >= 0.0 && persistedMiniY <= 1.0) {
-        self.compactCenter = CGPointMake(
-            self.compactCenter.x,
-            persistedMiniY * CGRectGetHeight(self.overlayWindow.bounds));
+    CGSize nativeContentSize = self.targetContentSize.width > 0.0 &&
+        self.targetContentSize.height > 0.0
+        ? self.targetContentSize
+        : self.hostView.bounds.size;
+    UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
+    MFSmallWindowPresentationGeometry latestGeometry =
+        [self currentPresentationGeometryForDisplayBounds:
+            screen.coordinateSpace.bounds
+                                         nativeContentSize:nativeContentSize];
+    if (latestGeometry.valid) {
+        self.presentationGeometry = latestGeometry;
     }
     CGFloat persistedMiniSide = MFSmallWindowGlobalGeometryPreferenceCGFloat(
         @"MiniOnLeft", self.geometryBundleIdentifier, -1.0);
@@ -2939,8 +3081,8 @@ static NSString *MFFlymeInputContractName(
                             options:UIViewAnimationOptionBeginFromCurrentState
                          animations:^{
             self.shellView.center = self.compactCenter;
-            self.shellView.transform = CGAffineTransformMakeScale(
-                MFFlymeCompactScale, MFFlymeCompactScale);
+            self.shellView.transform = [self shellTransformForScale:
+                MFFlymeCompactScale];
             [self updateCompactInputControlFrame];
         } completion:nil];
     } else {
@@ -2948,8 +3090,8 @@ static NSString *MFFlymeInputContractName(
         // shell invisible and place it at its final anchor without animating;
         // revealHostViewForRequest: will reveal this exact Mini geometry.
         self.shellView.center = self.compactCenter;
-        self.shellView.transform = CGAffineTransformMakeScale(
-            MFFlymeCompactScale, MFFlymeCompactScale);
+        self.shellView.transform = [self shellTransformForScale:
+            MFFlymeCompactScale];
         [self updateCompactInputControlFrame];
     }
     // Publish only after the model layer has its legal fixed Mini anchor. The
@@ -2991,10 +3133,8 @@ static NSString *MFFlymeInputContractName(
     self.shellView.hidden = NO;
     self.shellView.alpha = 0.0;
     self.shellView.center = self.compactCenter;
-    self.shellView.transform = CGAffineTransformMakeScale(
-        MFFlymeCompactScale,
-        MFFlymeCompactScale
-    );
+    self.shellView.transform = [self shellTransformForScale:
+        MFFlymeCompactScale];
     self.edgeHiddenControl.userInteractionEnabled = NO;
     [self setPrimaryInteractionRegionsHidden:YES];
     [self updateInputOwnership];
@@ -3007,8 +3147,8 @@ static NSString *MFFlymeInputContractName(
         self.edgeHiddenControl.alpha = 0.0;
         self.shellView.alpha = 1.0;
         self.shellView.center = self.compactCenter;
-        self.shellView.transform = CGAffineTransformMakeScale(MFFlymeCompactScale,
-                                                              MFFlymeCompactScale);
+        self.shellView.transform = [self shellTransformForScale:
+            MFFlymeCompactScale];
         [self updateCompactInputControlFrame];
     } completion:^(__unused BOOL finished) {
         if (self.presentationTransitionGeneration != generation) {
@@ -3102,8 +3242,7 @@ static NSString *MFFlymeInputContractName(
     [self updateEdgeHiddenControlFrame];
     [UIView animateWithDuration:0.24 animations:^{
         self.shellView.alpha = 0.0;
-        self.shellView.transform = CGAffineTransformMakeScale(hiddenScale,
-                                                              hiddenScale);
+        self.shellView.transform = [self shellTransformForScale:hiddenScale];
         self.edgeHiddenControl.alpha = 1.0;
     } completion:^(__unused BOOL finished) {
         if (self.presentationTransitionGeneration == generation &&
@@ -3185,6 +3324,7 @@ static NSString *MFFlymeInputContractName(
     self.landscapeDisplayBounds = CGRectZero;
     self.landscapeWorkspaceGeometry =
         (MFSmallWindowLandscapeWorkspaceGeometry){0};
+    self.presentationGeometry = (MFSmallWindowPresentationGeometry){0};
     self.targetOrientationPolicy = @{};
     self.targetContentSize = CGSizeZero;
     self.portraitLandscapeCardActive = NO;
@@ -3339,6 +3479,10 @@ static NSString *MFFlymeInputContractName(
 }
 
 - (CGFloat)defaultCompactCenterY {
+    if (self.presentationGeometry.valid) {
+        return [self overlayPointForPhysicalPoint:
+            self.presentationGeometry.miniLeftCenter].y;
+    }
     CGRect bounds = self.overlayWindow.bounds;
     UIEdgeInsets safeInsets = self.overlayWindow.safeAreaInsets;
     CGFloat halfHeight = self.shellView.bounds.size.height *
@@ -3347,6 +3491,44 @@ static NSString *MFFlymeInputContractName(
 }
 
 - (CGPoint)compactCenterForLeft:(BOOL)left preferredY:(CGFloat)preferredY {
+    if (self.presentationGeometry.valid) {
+        MFSmallWindowGeometryPoint physicalAnchor = left
+            ? self.presentationGeometry.miniLeftCenter
+            : self.presentationGeometry.miniRightCenter;
+        if (preferredY > 0.0) {
+            UIView *root = self.overlayWindow.rootViewController.view;
+            UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
+            CGPoint localReference = CGPointMake(
+                self.compactCenter.x, preferredY);
+            CGPoint physicalReference = [root
+                convertPoint:localReference
+                toCoordinateSpace:screen.coordinateSpace];
+            CGRect displayBounds = CGRectMake(
+                self.presentationGeometry.displayBounds.x,
+                self.presentationGeometry.displayBounds.y,
+                self.presentationGeometry.displayBounds.width,
+                self.presentationGeometry.displayBounds.height);
+            CGFloat halfPhysicalHeight =
+                self.presentationGeometry.shellSize.height *
+                self.presentationGeometry.miniRoleScale * 0.5;
+            CGFloat uniformScale = MIN(
+                CGRectGetWidth(displayBounds) /
+                    (self.presentationGeometry.displayLandscape
+                        ? 852.0 : 393.0),
+                CGRectGetHeight(displayBounds) /
+                    (self.presentationGeometry.displayLandscape
+                        ? 393.0 : 852.0));
+            CGFloat minimumY = CGRectGetMinY(displayBounds) +
+                halfPhysicalHeight + 12.0 * uniformScale;
+            CGFloat maximumY = CGRectGetMaxY(displayBounds) -
+                halfPhysicalHeight - 12.0 * uniformScale;
+            physicalAnchor.y = MFClamp(
+                physicalReference.y,
+                minimumY,
+                MAX(minimumY, maximumY));
+        }
+        return [self overlayPointForPhysicalPoint:physicalAnchor];
+    }
     CGRect bounds = self.overlayWindow.bounds;
     UIEdgeInsets safeInsets = self.overlayWindow.safeAreaInsets;
     CGFloat halfWidth = self.shellView.bounds.size.width *
@@ -3619,7 +3801,7 @@ static NSString *MFFlymeInputContractName(
             self.resizeAnchor.x + (fromLeft ? -halfWidth : halfWidth),
             self.resizeAnchor.y + halfHeight
         );
-        self.shellView.transform = CGAffineTransformMakeScale(scale, scale);
+        self.shellView.transform = [self shellTransformForScale:scale];
         [self updateInteractionRegions];
         return;
     }
@@ -3630,10 +3812,8 @@ static NSString *MFFlymeInputContractName(
     if (gesture.state == UIGestureRecognizerStateCancelled) {
         self.currentScale = self.resizeStartScale;
         self.shellView.center = self.resizeStartCenter;
-        self.shellView.transform = CGAffineTransformMakeScale(
-            self.resizeStartScale,
-            self.resizeStartScale
-        );
+        self.shellView.transform = [self shellTransformForScale:
+            self.resizeStartScale];
         self.lastInteraction = @"lightweight-corner-resize-cancelled";
     } else {
         CGPoint clamped = [self clampedCenter:self.shellView.center
@@ -3687,8 +3867,7 @@ static NSString *MFFlymeInputContractName(
         }
         CGFloat previewScale = self.currentScale *
             (1.0 + fullscreenProgress * 0.05 - miniProgress * 0.04);
-        self.shellView.transform = CGAffineTransformMakeScale(previewScale,
-                                                             previewScale);
+        self.shellView.transform = [self shellTransformForScale:previewScale];
         return;
     }
     if (gesture.state != UIGestureRecognizerStateEnded &&
@@ -3717,8 +3896,8 @@ static NSString *MFFlymeInputContractName(
     }];
     if (action == MFSmallWindowBottomActionFullscreen &&
         self.fullscreenRequestHandler != nil) {
-        self.shellView.transform = CGAffineTransformMakeScale(self.currentScale,
-                                                              self.currentScale);
+        self.shellView.transform = [self shellTransformForScale:
+            self.currentScale];
         self.shellView.alpha = 1.0;
         self.lastInteraction = @"bottom-down-fullscreen-requested";
         self.fullscreenRequestHandler();
@@ -3727,8 +3906,8 @@ static NSString *MFFlymeInputContractName(
     }
     if (action == MFSmallWindowBottomActionMini &&
         self.minimizeRequestHandler != nil) {
-        self.shellView.transform = CGAffineTransformMakeScale(self.currentScale,
-                                                              self.currentScale);
+        self.shellView.transform = [self shellTransformForScale:
+            self.currentScale];
         self.shellView.alpha = 1.0;
         CGPoint releaseLocation = [gesture locationInView:self.overlayWindow];
         self.pendingCompactOnLeft = releaseLocation.x <
@@ -3745,8 +3924,8 @@ static NSString *MFFlymeInputContractName(
         return;
     }
     [UIView animateWithDuration:0.16 animations:^{
-        self.shellView.transform = CGAffineTransformMakeScale(self.currentScale,
-                                                              self.currentScale);
+        self.shellView.transform = [self shellTransformForScale:
+            self.currentScale];
         self.shellView.alpha = 1.0;
     }];
     self.lastInteraction = @"bottom-action-cancelled";
@@ -4179,10 +4358,34 @@ static NSString *MFFlymeInputContractName(
         @"geometryStorageScope": @"global",
         @"geometryBundleIdentifier": self.geometryBundleIdentifier ?: @"",
         @"targetOrientationPolicy": self.targetOrientationPolicy ?: @{},
-        @"nativeLandscapeTargetContentSize": NSStringFromCGSize(
+        @"targetNativeContentSize": NSStringFromCGSize(
             self.targetContentSize),
-        @"nativeLandscapeHostSize": hostView == nil ? @"" :
+        @"targetNativeHostSize": hostView == nil ? @"" :
             NSStringFromCGSize(hostView.bounds.size),
+        @"unifiedPresentationGeometry": @{
+            @"valid": @(self.presentationGeometry.valid),
+            @"displayLandscape": @(
+                self.presentationGeometry.displayLandscape),
+            @"targetLandscape": @(
+                self.presentationGeometry.targetLandscape),
+            @"nativeToCardScale": @(
+                self.presentationGeometry.nativeToCardScale),
+            @"availableSlotFrame": NSStringFromCGRect(CGRectMake(
+                self.presentationGeometry.availableSlotFrame.x,
+                self.presentationGeometry.availableSlotFrame.y,
+                self.presentationGeometry.availableSlotFrame.width,
+                self.presentationGeometry.availableSlotFrame.height)),
+            @"contentVisualFrame": NSStringFromCGRect(CGRectMake(
+                self.presentationGeometry.contentVisualFrame.x,
+                self.presentationGeometry.contentVisualFrame.y,
+                self.presentationGeometry.contentVisualFrame.width,
+                self.presentationGeometry.contentVisualFrame.height)),
+            @"shellVisualFrame": NSStringFromCGRect(CGRectMake(
+                self.presentationGeometry.shellVisualFrame.x,
+                self.presentationGeometry.shellVisualFrame.y,
+                self.presentationGeometry.shellVisualFrame.width,
+                self.presentationGeometry.shellVisualFrame.height))
+        },
         @"clientSurfaceTransform": hostView == nil ? @"" :
             NSStringFromCGAffineTransform(hostView.transform),
         @"clientSurfaceRotationApplied": @NO,
@@ -4196,19 +4399,21 @@ static NSString *MFFlymeInputContractName(
         @"landscapeDisplayBounds": NSStringFromCGRect(
             self.landscapeDisplayBounds),
         @"landscapeLauncherRailFrame":
-            self.landscapeWorkspaceGeometry.valid ? NSStringFromCGRect(
+            self.presentationGeometry.valid &&
+                self.presentationGeometry.displayLandscape ? NSStringFromCGRect(
                 CGRectMake(
-                    self.landscapeWorkspaceGeometry.launcherRailFrame.x,
-                    self.landscapeWorkspaceGeometry.launcherRailFrame.y,
-                    self.landscapeWorkspaceGeometry.launcherRailFrame.width,
-                    self.landscapeWorkspaceGeometry.launcherRailFrame.height)) : @"",
+                    self.presentationGeometry.launcherRailFrame.x,
+                    self.presentationGeometry.launcherRailFrame.y,
+                    self.presentationGeometry.launcherRailFrame.width,
+                    self.presentationGeometry.launcherRailFrame.height)) : @"",
         @"landscapeShellSlotFrame":
-            self.landscapeWorkspaceGeometry.valid ? NSStringFromCGRect(
+            self.presentationGeometry.valid &&
+                self.presentationGeometry.displayLandscape ? NSStringFromCGRect(
                 CGRectMake(
-                    self.landscapeWorkspaceGeometry.shellSlotFrame.x,
-                    self.landscapeWorkspaceGeometry.shellSlotFrame.y,
-                    self.landscapeWorkspaceGeometry.shellSlotFrame.width,
-                    self.landscapeWorkspaceGeometry.shellSlotFrame.height)) : @"",
+                    self.presentationGeometry.availableSlotFrame.x,
+                    self.presentationGeometry.availableSlotFrame.y,
+                    self.presentationGeometry.availableSlotFrame.width,
+                    self.presentationGeometry.availableSlotFrame.height)) : @"",
         @"edgeHidden": @(self.edgeHidden),
         @"compact": @(self.compact),
         @"visibleGestureChrome": @(

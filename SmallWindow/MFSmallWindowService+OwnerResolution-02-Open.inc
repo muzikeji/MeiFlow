@@ -175,17 +175,6 @@
     BOOL frontmostIsTarget = frontmostState ==
             MFFrontmostApplicationResolutionStateApplication &&
         [frontmostBundleIdentifier isEqualToString:bundleIdentifier];
-    if ([self beginCrossAspectBootstrapIfNeededForBundleIdentifier:
-                bundleIdentifier
-                                                       fromSource:source
-                                                    frontmostState:frontmostState
-                                       frontmostBundleIdentifier:
-                frontmostBundleIdentifier
-                                                frontmostIsTarget:
-                frontmostIsTarget]) {
-        return;
-    }
-
     NSMutableDictionary<NSString *, id> *resolutionDetails =
         [@{
             @"attempt": @(attempt),
@@ -340,55 +329,6 @@
         return;
     }
 
-    MFSmallWindowCrossAspectBootstrapTransaction *crossAspectBootstrap =
-        self.context.activeCrossAspectBootstrap;
-    if (crossAspectBootstrap != nil &&
-        crossAspectBootstrap.stage ==
-            MFSmallWindowCrossAspectBootstrapStageTargetWorkspaceReady) {
-        NSString *resolvedSceneIdentifier = [identity[@"sceneIdentifier"]
-            isKindOfClass:NSString.class] ? identity[@"sceneIdentifier"] : @"";
-        BOOL exactBootstrapIdentity = targetFullscreenOwner && uniqueIdentity &&
-            [resolvedSceneIdentifier isEqualToString:
-                crossAspectBootstrap.targetSceneIdentifier] &&
-            [MFSmallWindowObjectToken(targetScene) isEqualToString:
-                crossAspectBootstrap.targetSceneToken] &&
-            [MFSmallWindowObjectToken(targetHandle) isEqualToString:
-                crossAspectBootstrap.targetHandleToken] &&
-            [MFSmallWindowObjectToken(targetClientProcess) isEqualToString:
-                crossAspectBootstrap.targetProcessToken];
-        if (!exactBootstrapIdentity ||
-            ![crossAspectBootstrap markTargetDemotionStarted]) {
-            self.context.ownerResolutionInFlight = NO;
-            [crossAspectBootstrap markFailedWithReason:
-                @"target-workspace-identity-changed-before-demotion"];
-            NSDictionary<NSString *, id> *bootstrapSnapshot =
-                [crossAspectBootstrap diagnosticSnapshot];
-            self.context.activeCrossAspectBootstrap = nil;
-            [self recordReportEvent:
-                @"cross-aspect-bootstrap-identity-rejected-v126"
-                            details:@{
-                @"transaction": bootstrapSnapshot,
-                @"resolvedSceneIdentifier": resolvedSceneIdentifier,
-                @"resolvedSceneToken": MFSmallWindowObjectToken(targetScene),
-                @"resolvedHandleToken": MFSmallWindowObjectToken(targetHandle),
-                @"resolvedProcessToken":
-                    MFSmallWindowObjectToken(targetClientProcess),
-                @"targetFullscreenOwner": @(targetFullscreenOwner),
-                @"floatingPresenterCreated": @NO
-            }
-                           terminal:YES];
-            return;
-        }
-        [self recordReportEvent:
-            @"cross-aspect-bootstrap-exact-demotion-started-v126"
-                        details:@{
-            @"transaction": [crossAspectBootstrap diagnosticSnapshot],
-            @"exactSceneOnly": @YES,
-            @"clientSurfaceRotationApplied": @NO
-        }
-                       terminal:NO];
-    }
-
     NSString *sceneIdentifier = uniqueIdentity &&
         [identity[@"sceneIdentifier"] isKindOfClass:NSString.class] ?
             identity[@"sceneIdentifier"] : @"";
@@ -432,14 +372,11 @@
     self.context.expectedDemotionClientProcess = exactHotSceneTransfer ?
         targetClientProcess : nil;
 
-    BOOL crossAspectRestoresSource = crossAspectBootstrap != nil &&
-        crossAspectBootstrap.restorationRequired;
-    MFSmallWindowUnderlayPolicy underlayPolicy = crossAspectRestoresSource ?
-        MFSmallWindowUnderlayPolicyPreserveCurrentApp :
-        (frontmostState == MFFrontmostApplicationResolutionStateHome ||
-         targetFullscreenOwner || exactRetainedBackgroundTask ?
-            MFSmallWindowUnderlayPolicyHome :
-            MFSmallWindowUnderlayPolicyPreserveCurrentApp);
+    MFSmallWindowUnderlayPolicy underlayPolicy =
+        frontmostState == MFFrontmostApplicationResolutionStateHome ||
+        targetFullscreenOwner || exactRetainedBackgroundTask
+            ? MFSmallWindowUnderlayPolicyHome
+            : MFSmallWindowUnderlayPolicyPreserveCurrentApp;
     self.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
         targetFullscreenOwner ? MFSmallWindowSurfaceOwnerWorkspaceFull :
             MFSmallWindowSurfaceOwnerNone,

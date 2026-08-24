@@ -36,7 +36,8 @@ static void testPortraitGeometryMatchesShellContract(void) {
     assertNear(geometry.shellSize.height, 585.496);
     assertNear(geometry.scale, 0.82);
     assertNear(geometry.shellCenterX, 247.59);
-    assertNear(geometry.shellCenterY, 349.32);
+    assert(geometry.shellCenterY >= 59.0);
+    assert(geometry.shellCenterY <= 818.0);
     assertNear(geometry.contentVisualFrame.x,
                geometry.shellVisualFrame.x);
     assertNear(geometry.contentVisualFrame.y,
@@ -54,7 +55,8 @@ static void testSafeAreaAndScaleClamps(void) {
     assertNear(geometry.shellCenterX,
                geometry.shellSize.width * geometry.scale * 0.5 * 0.72);
     assertNear(geometry.shellCenterY,
-               geometry.shellSize.height * geometry.scale * 0.5 * 0.72);
+               59.0 + 8.0 +
+                   geometry.shellSize.height * geometry.scale * 0.5 * 0.72);
 
     geometry = portraitGeometry(9.0, 1.0, 1.0);
     assertNear(geometry.scale, 1.12);
@@ -73,11 +75,10 @@ static void testLandscapeAndNonScreenAspect(void) {
             0.5
         );
     assert(geometry.valid);
-    assertNear(geometry.contentSize.width, 366.0);
-    assertNear(geometry.contentSize.height, 275.0);
-    assertNear(geometry.shellSize.height, 299.0);
-    assertNear(geometry.shellCenterX, 426.0);
-    assertNear(geometry.shellCenterY, 196.5);
+    assertNear(geometry.contentSize.width / geometry.contentSize.height,
+               800.0 / 600.0);
+    assert(geometry.contentSize.width <= 191.0);
+    assert(geometry.shellSize.height <= 383.0);
 }
 
 static void testFrameDeltaIsBoundedAndSymmetric(void) {

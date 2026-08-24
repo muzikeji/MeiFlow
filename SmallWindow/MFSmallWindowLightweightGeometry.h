@@ -2,31 +2,9 @@
 #define MF_SMALL_WINDOW_LIGHTWEIGHT_GEOMETRY_H
 
 #include <stdbool.h>
+#include "MFSmallWindowGeometryTypes.h"
 #include "MFSmallWindowInteractionGeometry.h"
-
-#define MF_SMALL_WINDOW_LIGHTWEIGHT_MAXIMUM_SCALE 1.12
-#define MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_TOP_SPACING 10.0
-#define MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_HEIGHT 4.0
-#define MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_BOTTOM_SPACING 10.0
-
-typedef struct {
-    double x;
-    double y;
-    double width;
-    double height;
-} MFSmallWindowGeometryRect;
-
-typedef struct {
-    double width;
-    double height;
-} MFSmallWindowGeometrySize;
-
-typedef struct {
-    double top;
-    double left;
-    double bottom;
-    double right;
-} MFSmallWindowGeometryInsets;
+#include "MFSmallWindowPresentationMetrics.h"
 
 typedef struct {
     bool valid;

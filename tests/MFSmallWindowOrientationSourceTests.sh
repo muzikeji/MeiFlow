@@ -9,6 +9,7 @@ MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/MFSceneSessionProviderIOS17.m"
 MF_COORDINATOR="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowCoordinator.m"
 MF_INSTALLED_POLICY="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInstalledOrientationPolicy.m"
 MF_NATIVE_GEOMETRY="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowNativeLandscapeGeometry.c"
+MF_PRESENTATION_GEOMETRY="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowPresentationGeometry.c"
 MF_DISPLAY_MAPPER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowDisplayCoordinateMapper.m"
 MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
 MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
@@ -19,6 +20,7 @@ MF_ROUTER_CONTRACTS="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+Router-03-
 MF_CONTEXT="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowSessionContext.h"
 MF_BRIDGE="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m"
 MF_FOREGROUND="$MF_PROJECT_DIR/Barrage/MFForegroundBarrageClient.m"
+MF_SCENE_PUBLISHER="$MF_PROJECT_DIR/Barrage/MFAppSceneStatePublisher.m"
 
 require_text() {
     file=$1
@@ -54,12 +56,12 @@ require_text "$MF_INSTALLED_POLICY" 'bundleURL' \
     "The installed App bundle URL must be identity-checked"
 require_text "$MF_PROVIDER" 'sceneFramePolicy' \
     "Scene construction must report its non-orientation-mutating frame policy"
-require_text "$MF_PROVIDER" '@"targetAspectReadOnly": @YES' \
-    "The target App aspect must remain read-only Scene metadata"
-require_text "$MF_NATIVE_GEOMETRY" '380.0 * xScale' \
-    "Portrait-screen landscape cards must implement the accepted red-frame width"
-require_text "$MF_NATIVE_GEOMETRY" '215.0 * uniformScale' \
-    "Portrait-screen landscape cards must implement the accepted red-frame height"
+require_text "$MF_PROVIDER" '@"targetAspectAppliedToSceneFrame": @YES' \
+    "The target App aspect must determine the native Scene frame"
+require_text "$MF_PRESENTATION_GEOMETRY" 'targetLandscape' \
+    "The unified geometry must distinguish target content aspect"
+require_text "$MF_PRESENTATION_GEOMETRY" 'nativeToCardScale = fmin(' \
+    "Every slot must strictly aspect-fit the native presentation view"
 require_text "$MF_DISPLAY_MAPPER" 'MFSmallWindowCalculateDisplayBasisGeometry' \
     "Physical chrome orientation must come from converted display axes"
 require_text "$MF_LAUNCHER" 'directionalConflict' \
@@ -70,7 +72,7 @@ require_text "$MF_LAUNCHER" 'fromCoordinateSpace:displaySpace' \
     "Panda placement must convert back into the overlay coordinate space"
 require_text "$MF_PRESENTER" 'reconcileStagedHostGeometryForRequest:' \
     "The hidden shell must reflow from the current system host bounds"
-require_text "$MF_FOREGROUND" 'interfaceOrientation' \
+require_text "$MF_SCENE_PUBLISHER" 'interfaceOrientation' \
     "The App-side foreground witness must publish public Scene orientation"
 require_text "$MF_BRIDGE" 'geometryGeneration' \
     "The foreground trust boundary must retain a bounded geometry generation"
@@ -124,12 +126,12 @@ require_text "$MF_PRESENTER" 'return [[self inputContractDiagnosticSnapshot][@"s
     "Production input admission must derive from the diagnostic snapshot"
 require_text "$MF_ROUTER_CONTRACTS" 'stage=input-contract-state-v123' \
     "The final floating contract must report every executable input subcondition"
-require_text "$MF_PROVIDER" 'stage=orientation-bootstrap-decision-v126' \
-    "Target/current aspect mismatch must identify the current bootstrap contract"
-require_text "$MF_PROVIDER" 'providerBootstrapImplemented=0' \
-    "Provider must leave system Workspace bootstrap to the root Service"
-require_text "$MF_PROVIDER" 'bootstrapOwner=root-service-v126' \
-    "Provider diagnostics must identify the executable bootstrap owner"
+require_text "$MF_PROVIDER" 'stage=native-scene-plan-v128' \
+    "Target/current aspect mismatch must identify the direct native Scene plan"
+require_text "$MF_PROVIDER" 'requiresSystemWorkspaceBootstrap=0' \
+    "Cross-aspect opens must never require a visible Workspace bootstrap"
+require_text "$MF_PROVIDER" 'directNativeScene=1' \
+    "Provider diagnostics must identify the direct owner/Scene path"
 require_text "$MF_REPORTING" 'clientWindowGeometryReady && currentLayerSignature.length > 0' \
     "The 120 diagnostic package must not alter the 119 refresh admission condition"
 require_text "$MF_PROVIDER" 'businessMutation=0' \

@@ -9,6 +9,7 @@ sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" > "$MF_SERVICE"
 MF_BRIDGE="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m"
 MF_FOREGROUND="$MF_PROJECT_DIR/Barrage/MFForegroundBarrageClient.m"
+MF_SCENE_PUBLISHER="$MF_PROJECT_DIR/Barrage/MFAppSceneStatePublisher.m"
 
 fail() {
     echo "MFPerformanceSourceTests failed: $1" >&2
@@ -20,6 +21,15 @@ contains() {
     needle=$2
     label=$3
     grep -Fq -- "$needle" "$file" || fail "$label"
+}
+
+excludes() {
+    file=$1
+    needle=$2
+    label=$3
+    if grep -Fq -- "$needle" "$file"; then
+        fail "$label"
+    fi
 }
 
 method_region() {
@@ -82,9 +92,15 @@ for required in \
     'MFBridgeLatestForegroundState = publishedState;' \
     'publishedState != nil && semanticStateChanged'; do
     contains "$MF_BRIDGE" "$required" \
-        "fresh heartbeat must update storage without waking Launcher: $required"
+        "semantic foreground updates must avoid redundant Launcher work: $required"
 done
-contains "$MF_FOREGROUND" 'timerWithTimeInterval:1.0' \
-    "foreground freshness heartbeat interval must remain one second"
+excludes "$MF_SCENE_PUBLISHER" 'timerWithTimeInterval:1.0' \
+    "foreground geometry must not retain a permanent one-second heartbeat"
+contains "$MF_SCENE_PUBLISHER" 'UISceneWillDeactivateNotification' \
+    "Scene deactivation must publish event-driven foreground state"
+contains "$MF_SCENE_PUBLISHER" 'UIWindowDidBecomeKeyNotification' \
+    "key-window changes must publish event-driven foreground state"
+contains "$MF_SCENE_PUBLISHER" 'if (!changed) {' \
+    "foreground publication must be gated by semantic geometry change"
 
 echo "MFPerformanceSourceTests passed"

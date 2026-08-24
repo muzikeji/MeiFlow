@@ -31,7 +31,17 @@
 - **安装与重载**：设备端验包一致后，先单独执行 `dpkg -i` 并核对 `dpkg-query -W com.xcode.meiflow` 已切到目标版本；再单独执行 `/usr/bin/sbreload`。两步不得用一个无法区分失败阶段的命令串联。
 - **重载后强制核对**：重新 SSH 连接，要求 `launchctl print system/com.apple.SpringBoard` 为 `state=running` 并记录新 PID；只读复制设备实际 `/usr/lib/TweakInject/MeiFlow.dylib` 和 `/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs` 到 Mac 临时目录，用 `dwarfdump --uuid`、`vtool -show-build` 与候选 payload 比较。随后检查重载时间后的 SpringBoard/MeiFlow crash。dpkg 版本、实际 UUID、候选身份三者任一不一致时不得进入功能验收。
 - **证据边界**：上传、安装、重载、UUID 一致和 SpringBoard running 只证明候选正确生效，不等于 Mini、侧边小窗、键盘、通知或 QuickReply 业务功能已通过；功能仍需用户动作与对应日志/视觉证据。
-- **当前目标设备基线**：设备已安装并完成`0.8.8-104`抖音回归，实际主/Prefs UUID=`E599EF89-2A13-352A-BE01-987EA798EE5D` / `7EFDB1ED-1D7D-381A-AA48-5650741E94B9`；161条库存保持，16次激活全部成功且用户已结束抖音专项。105已本地冻结和构建但尚未部署；任何新日志必须先核对dpkg、设备实际UUID与105候选身份，不能把104日志混入105全局Dock/未读取证。
+- **当前目标设备基线**：设备已安装 `0.8.8-127`；127 主/Prefs UUID=`DF4C92A3-0112-347D-AA40-3D571150EE81` / `8D50CDE0-A35B-3FF8-B8FE-F539E1B49850`。127 实机已证明竖向头像几何完整、Dock 滚动与多次微信会话切换成功；独立 TrollOpen 样本证明王者横屏 primary 保持时可直接托管竖屏微信 Scene，并取得 activate/input/close/background 完整证据。128 是统一架构新候选，未安装前不得把上述第三方 TrollOpen 成功日志写成 MeiFlow 128 已通过。
+
+### 1.3 统一原生小窗长期合同（128 起）
+
+- 一个 bundle 在稳定态只允许一个目标进程、一个 exact Scene/handle、一个 floating Presenter 和一个原生 hostView；Lightweight、Mini、EdgeHidden 只是同一 Shell/host 的展示角色，禁止角色切换创建第二 Scene、第二 host 或稳定截图。
+- 目标 Scene frame 由 fixed display 的短/长边和目标 App 原生 aspect 解析；当前底层 Workspace 方向不得覆盖目标 App 方向。受限安装策略优先，混合方向已有 Scene 的真实 `interfaceOrientation` 次之，冷态无法解析才使用当前显示 aspect 兜底。
+- 四场景（竖→竖、竖→横、横→竖、横→横）必须共用 `MFSmallWindowPresentationGeometry` 的严格 aspect-fit；App 始终按完整原生 frame 布局，Presenter 只能统一等比缩放，不得裁切、非等比拉伸或旋转 client pixels。
+- 物理 display 只负责 Panda、快捷 rail、头像 Dock、Shell slot、Mini 锚点和输入坐标；所有角色共享 UIKit coordinate-space basis。Mini 不得使用绕过 display basis 的裸 scale；稳定 Mini/EdgeHidden 必须响应 display 变化，只有真实手势/transition/freeze 期间允许延迟 geometry snapshot。
+- 126 的可见 Workspace bootstrap 已删除，不得恢复“目标全屏 → Home/源 App → demote”作为跨方向打开方案。冷/热打开都必须走 owner/provider/presenter，目标 Surface ready 后才 reveal。
+- 关闭只解除 floating Presenter、将 exact Scene 降到 system background 并保留可复用任务；除 owner 已不可证明的 fail-closed 清理外，不 kill App、不销毁系统已有 Scene。
+- 普通 UIKit 前台状态以 App/Scene/window/方向事件驱动；禁止永久 1 秒 heartbeat。相同 bundle/Scene/activity/orientation/bounds 不得重复 IPC；SmallWindow 必须用 exact identity + Scene readiness 判真，不能只依赖时间戳 freshness。
 - **`0.8.8-78` 当前状态**：代码 commit=`3b92b01020fa6e0277374e8648ab5325c25b0ab3`、tag=`meiflow-0.8.8-78-code`；包 `623102` bytes、SHA-256=`dee973d6ce2ee92e741b1df2fe1b6d2df448ffaa1e43417737b9e96f365b2b87`，主/Prefs UUID=`BB885C1D-A81C-3CE5-A761-207B18D7C136` / `DFC45DB8-6838-3C2A-9FD8-3CB0C574562F`。用户自行安装后真机确认两个 adapter/hook/page identity 正常，但 `libsandy-profile result=-1/mappings=0`；QQ还缺真实 connector anchor，抖音列表模型 `accepted=0`。78 已否定为功能候选。
 - **`0.8.8-79` 当前状态**：代码 commit=`15379e3e85545f8bb67b0ae15ae98d18f397d49e`、tag=`meiflow-0.8.8-79-code`；包 `625298` bytes、SHA-256=`b4a1e9a70fcd81c2b43110081db84d06c56f5f58453634d46ed371ca38ce4d00`，主/Prefs UUID=`FFC6158A-AF69-3581-9E87-CD939E401C55` / `C4DF9F9F-98E2-3937-8EE3-DFABFADA9AF3`。用户已安装并完成真机：IPC/Store/snapshot通过，QQ/抖音手动会话各显示一项但15次点击均not-ready；QQ头像为placeholder且通知uniqueHandle=0，抖音头像/通知身份正确、row identity失败。79不作为功能通过版本。
 - **`0.8.8-80` 当前状态**：代码 commit=`33dba67a40d09d405709b6ef1ce5231ca0f90a49`、tag=`meiflow-0.8.8-80-code`；包 `628382` bytes、SHA-256=`44b2aa625cc51ddde206a92e38e492ff360455d2ab4f3010b6c5bf447bfb3e47`，主/Prefs UUID=`28400CE2-FAC2-3767-AAAF-B3D7EA741956` / `DC4E93E3-51C4-3FFC-ADB3-1C5198BD7735`。用户已安装并完成正式复验：QQ真实cell头像与通知unique handle通过，但native/connector anchor仍为0；抖音A/B sessionId与settled conversationID exact绑定通过，所有激活因把child ChatList误当navigation stack成员而在row解析前 `not-ready`。80不是QQ/抖音功能通过版。

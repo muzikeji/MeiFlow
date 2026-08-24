@@ -533,10 +533,7 @@
         return;
     }
     [self.context.presenter reconcileDisplayWorkspaceForReason:
-        @"front-display-event-v125"];
-    [self.router reconcileCrossAspectBootstrapForWorker:self
-                                                 reason:
-        @"front-display-event-v126"];
+        @"front-display-event-v128"];
     if (self.context.activeReport == nil) {
         return;
     }
@@ -594,10 +591,7 @@
     for (MFSmallWindowService *worker in
             [self.workersByBundle.allValues copy]) {
         [worker.context.presenter reconcileDisplayWorkspaceForReason:
-            @"foreground-bridge-state-v125"];
-        [self reconcileCrossAspectBootstrapForWorker:worker
-                                              reason:
-            @"foreground-bridge-state-v126"];
+            @"foreground-bridge-state-v128"];
     }
 }
 

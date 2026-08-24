@@ -23,6 +23,7 @@ MF_FULLSCREEN_SHRINK_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFFullscreen
 MF_PREFERENCES_ROOT="$MF_PROJECT_DIR/prefs/Resources/Root.plist"
 MF_GEOMETRY_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInteractionGeometry.h"
 MF_LIGHTWEIGHT_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLightweightGeometry.c"
+MF_PRESENTATION_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowPresentationGeometry.c"
 MF_LAUNCH_REPRESENTATION_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFLaunchRepresentationProvider.m"
 MF_CORNER_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSystemCornerPanGestureRecognizer.m"
 MF_ENVIRONMENT_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.m"
@@ -1608,7 +1609,7 @@ assert_file_excludes "$MF_SERVICE_SOURCE" \
 assert_file_contains "$MF_LAUNCH_REPRESENTATION_SOURCE" \
     '@"requestedFrame": NSStringFromCGRect(frame)' \
     "Launch representation diagnostics must retain the exact requested frame"
-assert_file_contains "$MF_LIGHTWEIGHT_GEOMETRY_SOURCE" \
+assert_file_contains "$MF_PRESENTATION_GEOMETRY_SOURCE" \
     'MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_TOP_SPACING +' \
     "Shared shell height must own the Lightweight chrome components"
 

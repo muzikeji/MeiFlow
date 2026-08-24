@@ -19,7 +19,6 @@
 #import "MFScenePresenterOwnerObserver.h"
 #import "MFPassThroughWindow.h"
 #import "MFSmallWindowCoordinator.h"
-#import "MFSmallWindowCrossAspectBootstrapTransaction.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowLauncherController.h"
 #import "MFSmallWindowLightweightGeometry.h"
@@ -295,7 +294,7 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
     BOOL fresh = isfinite(receiveAge) && receiveAge >= 0.0 &&
         receiveAge <= 2.0;
     BOOL windowGeometryReady = [sample[@"active"] boolValue] &&
-        exactIdentity && fresh && boundsMatch;
+        exactIdentity && boundsMatch;
     BOOL ready = windowGeometryReady && orientationMatches;
     return @{
         @"ready": @(ready),
@@ -635,23 +634,6 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
                                   fromSource:(MFSmallWindowRequestSource)source
                                   generation:(NSUInteger)generation
                                      attempt:(NSUInteger)attempt;
-- (BOOL)beginCrossAspectBootstrapIfNeededForBundleIdentifier:
-            (NSString *)bundleIdentifier
-                                                   fromSource:
-            (MFSmallWindowRequestSource)source
-                                                frontmostState:
-            (MFFrontmostApplicationResolutionState)frontmostState
-                                   frontmostBundleIdentifier:
-            (NSString *)frontmostBundleIdentifier
-                                            frontmostIsTarget:(BOOL)frontmostIsTarget;
-- (void)reconcileCrossAspectBootstrapForWorker:
-            (MFSmallWindowService *)worker
-                                               reason:(NSString *)reason;
-- (BOOL)completeCrossAspectBootstrapAfterFloatingCommitForWorker:
-            (MFSmallWindowService *)worker;
-- (void)handleCrossAspectBootstrapTerminalForWorker:
-            (MFSmallWindowService *)worker
-                                                event:(NSString *)event;
 - (void)continueOpeningBundleIdentifier:(NSString *)bundleIdentifier
                               fromSource:(MFSmallWindowRequestSource)source
                          exactSceneOnly:(BOOL)exactSceneOnly;
@@ -750,7 +732,6 @@ static void MFSmallWindowServiceLockStateCallback(
 #include "MFSmallWindowService+Router-02-Routing.inc"
 #include "MFSmallWindowService+Handoff-01-ExternalPresenter.inc"
 #include "MFSmallWindowService+Router-03-Contracts.inc"
-#include "MFSmallWindowService+OwnerResolution-00-CrossAspect.inc"
 #include "MFSmallWindowService+OwnerResolution-02-Open.inc"
 #include "MFSmallWindowService+Router-04-Presentation.inc"
 #include "MFSmallWindowService+Handoff-02-Fullscreen.inc"

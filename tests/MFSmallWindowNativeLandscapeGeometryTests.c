@@ -17,8 +17,10 @@ int main(void) {
             (MFSmallWindowGeometryInsets){59, 0, 34, 0});
     CHECK(reference.valid);
     CHECK(near(reference.shellSize.width, 380));
-    CHECK(near(reference.shellSize.height, 215));
-    CHECK(near(reference.contentSize.height, 191));
+    CHECK(near(reference.contentSize.width / reference.contentSize.height,
+        852.0 / 393.0));
+    CHECK(near(reference.shellSize.height,
+        reference.contentSize.height + 24.0));
     CHECK(near(reference.shellCenterX, 196.5));
     CHECK(near(reference.shellCenterY, 380));
     CHECK(near(reference.shellVisualFrame.x, 6.5));

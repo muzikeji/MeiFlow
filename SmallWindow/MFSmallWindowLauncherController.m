@@ -167,7 +167,7 @@ static BOOL MFLauncherForegroundIsLandscape(
     BOOL bridgeBundleMatches = launcherFrontmostState ==
             MFSmallWindowLauncherFrontmostStateApplication &&
         [sampleBundleIdentifier isEqualToString:frontmostBundleIdentifier];
-    BOOL bridgeResolved = active.boolValue && landscape != nil && fresh &&
+    BOOL bridgeResolved = active.boolValue && landscape != nil &&
         boundsAgree && bridgeBundleMatches;
     MFSmallWindowLauncherOrientationDecision decision =
         MFSmallWindowLauncherOrientationDecisionForEvidence(

@@ -12,6 +12,7 @@ MF_PROJECTION_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockProjectionPolic
 MF_PRESENTER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.h"
 MF_PRESENTER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
 MF_LIGHTWEIGHT_GEOMETRY_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLightweightGeometry.h"
+MF_PRESENTATION_METRICS_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowPresentationMetrics.h"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_LIMITS="$MF_PROJECT_DIR/QuickReply/MFQuickReplyLimits.h"
 MF_PREFS_ROOT="$MF_PROJECT_DIR/prefs/Resources/Root.plist"
@@ -459,10 +460,10 @@ assert_method_excludes "$MF_PRESENTER_SOURCE" \
 
 # The shell already owns 10pt + 4pt + 10pt indicator chrome. Dock layout uses
 # shell maxY as the avatar visual top and must not append another gap.
-contains "$MF_LIGHTWEIGHT_GEOMETRY_HEADER" \
+contains "$MF_PRESENTATION_METRICS_HEADER" \
     'MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_TOP_SPACING 10.0' \
     "white-bar chrome must use the confirmed ten-point top spacing"
-contains "$MF_LIGHTWEIGHT_GEOMETRY_HEADER" \
+contains "$MF_PRESENTATION_METRICS_HEADER" \
     'MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_BOTTOM_SPACING 10.0' \
     "white-bar chrome must use the confirmed ten-point avatar spacing"
 assert_sequence_five "$MF_PRESENTER_SOURCE" \

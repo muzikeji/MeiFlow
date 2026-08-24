@@ -3,6 +3,7 @@
 #import "MFApplicationLifecycleStore.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInstalledOrientationPolicy.h"
+#import "MFSmallWindowNativeSceneGeometry.h"
 #import "MFSmallWindowOrientationGeometry.h"
 #import "MFSmallWindowRequest.h"
 #import "../MFVersion.h"
@@ -363,7 +364,7 @@ static NSString *MFSceneSessionOrientationAspectName(
     return @"unresolved";
 }
 
-static void MFSceneSessionLogOrientationBootstrapDecision(
+static void MFSceneSessionLogNativeScenePlan(
     NSString *bundleIdentifier,
     NSDictionary<NSString *, id> *orientationPolicy,
     NSInteger currentOrientation,
@@ -388,8 +389,8 @@ static void MFSceneSessionLogOrientationBootstrapDecision(
     BOOL targetResolved = [orientationPolicy[@"constrained"] boolValue] &&
         (targetAspect == MFSmallWindowOrientationAspectPortrait ||
          targetAspect == MFSmallWindowOrientationAspectLandscape);
-    BOOL requiresBootstrap = targetResolved && targetAspect != currentAspect;
-    NSLog(@"[MeiFlow] small-window evidence stage=orientation-bootstrap-decision-v126 bundle=%@ acquisition=%@ targetResolved=%d targetAspect=%@ currentOrientationResolved=%d currentOrientation=%ld currentAspect=%@ currentBounds=%.3fx%.3f requiresSystemWorkspaceBootstrap=%d providerBootstrapImplemented=0 bootstrapOwner=root-service-v126 clientSurfaceRotationApplied=0 businessMutation=0",
+    BOOL crossAspect = targetResolved && targetAspect != currentAspect;
+    NSLog(@"[MeiFlow] small-window evidence stage=native-scene-plan-v128 bundle=%@ acquisition=%@ targetResolved=%d targetAspect=%@ currentOrientationResolved=%d currentOrientation=%ld currentAspect=%@ currentBounds=%.3fx%.3f crossAspect=%d requiresSystemWorkspaceBootstrap=0 directNativeScene=1 clientSurfaceRotationApplied=0 businessMutation=0",
           bundleIdentifier ?: @"",
           acquisitionMode ?: @"unknown",
           targetResolved,
@@ -399,7 +400,7 @@ static void MFSceneSessionLogOrientationBootstrapDecision(
           MFSceneSessionOrientationAspectName(currentAspect),
           currentBounds.width,
           currentBounds.height,
-          requiresBootstrap);
+          crossAspect);
 }
 
 static id MFSceneSessionManager(void) {
@@ -1853,6 +1854,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
     id assignedSettings = nil;
     CGRect targetFrame = CGRectZero;
     CGRect fixedDisplayBounds = CGRectZero;
+    CGRect currentDisplayBounds = CGRectZero;
+    MFSmallWindowNativeSceneGeometry nativeSceneGeometry = {0};
     NSInteger existingInterfaceOrientation =
         UIInterfaceOrientationUnknown;
     BOOL existingInterfaceOrientationReadable = NO;
@@ -1876,7 +1879,9 @@ static BOOL MFSceneSessionBuildSceneInputs(
         );
         MFSceneSessionRectGetterIMP boundsIMP =
             (MFSceneSessionRectGetterIMP)method_getImplementation(boundsMethod);
-        targetFrame = boundsIMP(screen, NSSelectorFromString(@"bounds"));
+        currentDisplayBounds = boundsIMP(
+            screen, NSSelectorFromString(@"bounds"));
+        targetFrame = currentDisplayBounds;
         id<UICoordinateSpace> fixedCoordinateSpace =
             [(UIScreen *)screen fixedCoordinateSpace];
         fixedDisplayBounds = fixedCoordinateSpace.bounds;
@@ -1909,6 +1914,61 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     @"existing-scene-settings-interfaceOrientation";
             }
         }
+        MFSmallWindowOrientationAspect existingAspect =
+            existingInterfaceOrientationReadable
+                ? (UIInterfaceOrientationIsLandscape(
+                    (UIInterfaceOrientation)existingInterfaceOrientation)
+                    ? MFSmallWindowOrientationAspectLandscape
+                    : MFSmallWindowOrientationAspectPortrait)
+                : MFSmallWindowOrientationAspectUnresolved;
+        nativeSceneGeometry = MFSmallWindowResolveNativeSceneGeometry(
+            (MFSmallWindowGeometryRect){
+                fixedDisplayBounds.origin.x,
+                fixedDisplayBounds.origin.y,
+                fixedDisplayBounds.size.width,
+                fixedDisplayBounds.size.height
+            },
+            (MFSmallWindowGeometryRect){
+                currentDisplayBounds.origin.x,
+                currentDisplayBounds.origin.y,
+                currentDisplayBounds.size.width,
+                currentDisplayBounds.size.height
+            },
+            ([targetOrientationPolicy[@"constrained"] boolValue]
+                ? declaredAspect
+                : MFSmallWindowOrientationAspectUnresolved),
+            existingAspect);
+        if (!nativeSceneGeometry.valid) {
+            if (error != NULL) {
+                *error = MFSceneSessionError(
+                    MFSceneSessionProviderErrorSceneTransactionFailed,
+                    @"The target App native Scene geometry could not be resolved."
+                );
+            }
+            return NO;
+        }
+        targetAspect = nativeSceneGeometry.aspect;
+        switch (nativeSceneGeometry.aspectSource) {
+            case MFSmallWindowNativeSceneAspectSourceInstalledPolicy:
+                targetAspectSource =
+                    @"target-app-declared-constrained-mask";
+                break;
+            case MFSmallWindowNativeSceneAspectSourceExistingScene:
+                targetAspectSource =
+                    @"existing-scene-settings-interfaceOrientation";
+                break;
+            case MFSmallWindowNativeSceneAspectSourceCurrentDisplayFallback:
+                targetAspectSource = @"current-display-cold-fallback";
+                break;
+            case MFSmallWindowNativeSceneAspectSourceUnresolved:
+                targetAspectSource = @"unresolved";
+                break;
+        }
+        targetFrame = CGRectMake(
+            nativeSceneGeometry.nativeSceneFrame.x,
+            nativeSceneGeometry.nativeSceneFrame.y,
+            nativeSceneGeometry.nativeSceneFrame.width,
+            nativeSceneGeometry.nativeSceneFrame.height);
         displayConfiguration = MFSceneSessionExactObjectGetter(
             screen, @"displayConfiguration", @"@16@0:8"
         );
@@ -2067,6 +2127,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
             *detailsOut = @{
                 @"sceneIdentifier": sceneIdentifier,
                 @"frame": NSStringFromCGRect(targetFrame),
+                @"currentDisplayBounds":
+                    NSStringFromCGRect(currentDisplayBounds),
                 @"fixedDisplayBounds":
                     NSStringFromCGRect(fixedDisplayBounds),
                 @"targetOrientationPolicy":
@@ -2079,9 +2141,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     existingInterfaceOrientationReadable),
                 @"existingInterfaceOrientation": @(
                     existingInterfaceOrientation),
-                @"sceneFramePolicy": @"current-main-screen-bounds",
-                @"targetAspectReadOnly": @YES,
-                @"usesFixedCoordinateSpace": @NO,
+                @"sceneFramePolicy":
+                    @"target-native-aspect-from-fixed-display",
+                @"targetAspectReadOnly": @NO,
+                @"targetAspectAppliedToSceneFrame": @YES,
+                @"usesFixedCoordinateSpace": @YES,
                 @"privateOrientationSetterUsed": @NO,
                 @"displayConfigurationClass":
                     MFSceneSessionClassName(displayConfiguration),
@@ -2607,7 +2671,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
     self.targetOrientationPolicy =
         MFSmallWindowInstalledOrientationPolicy(
             bundleIdentifier, currentOrientation);
-    MFSceneSessionLogOrientationBootstrapDecision(
+    MFSceneSessionLogNativeScenePlan(
         bundleIdentifier,
         self.targetOrientationPolicy,
         currentOrientation,
@@ -2833,7 +2897,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     MFSmallWindowInstalledOrientationPolicy(
                         self.activeRequest.bundleIdentifier,
                         currentOrientation);
-                MFSceneSessionLogOrientationBootstrapDecision(
+                MFSceneSessionLogNativeScenePlan(
                     self.activeRequest.bundleIdentifier,
                     self.targetOrientationPolicy,
                     currentOrientation,

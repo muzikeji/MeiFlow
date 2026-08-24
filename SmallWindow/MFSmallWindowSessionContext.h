@@ -10,7 +10,6 @@ NS_ASSUME_NONNULL_BEGIN
 @class MFFlymeWindowShellPresenter;
 @class MFPassThroughWindow;
 @class MFSmallWindowCoordinator;
-@class MFSmallWindowCrossAspectBootstrapTransaction;
 @class MFSmallWindowOpenTransaction;
 @class MFWorkspaceHandoffTransaction;
 @protocol MFHostedSceneSession;
@@ -76,11 +75,6 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
 @property (nonatomic, assign) BOOL activeRequestStartedFromTargetFullscreen;
 @property (nonatomic, assign) BOOL activeOpenUsesExactExistingScene;
 @property (nonatomic, assign) BOOL workspaceRouteReacquiredDuringFloatingOpen;
-@property (nonatomic, assign) NSUInteger crossAspectBootstrapGeneration;
-@property (nonatomic, assign) MFSmallWindowRequestSource
-    crossAspectBootstrapRequestSource;
-@property (nonatomic, strong, nullable)
-    MFSmallWindowCrossAspectBootstrapTransaction *activeCrossAspectBootstrap;
 @property (nonatomic, copy) NSString
     *activeRequestWorkspaceSourceBundleIdentifier;
 @property (nonatomic, assign) NSUInteger workspaceHandoffGeneration;

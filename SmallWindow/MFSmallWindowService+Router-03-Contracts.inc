@@ -935,10 +935,6 @@
     worker.context.pendingInitialPresentation =
         MFSmallWindowInitialPresentationLightweight;
     worker.context.pendingMiniAnchorSideValid = NO;
-    if ([self completeCrossAspectBootstrapAfterFloatingCommitForWorker:
-            worker]) {
-        return YES;
-    }
     [self finishRouterTransitionForBundleIdentifier:record.bundleIdentifier
                                              reason:@"floating-owner-committed"];
     return YES;
@@ -949,7 +945,6 @@
     if (!self.routerMode || worker == nil || event.length == 0) {
         return;
     }
-    [self handleCrossAspectBootstrapTerminalForWorker:worker event:event];
     NSString *bundleIdentifier = worker.context.bundleIdentifier;
     MFSmallWindowSessionRecord *record =
         [self.sessionRegistry recordForBundleIdentifier:bundleIdentifier];

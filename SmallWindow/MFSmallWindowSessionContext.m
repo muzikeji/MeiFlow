@@ -1,6 +1,5 @@
 #import "MFSmallWindowSessionContext.h"
 #import "MFFlymeWindowShellPresenter.h"
-#import "MFSmallWindowCrossAspectBootstrapTransaction.h"
 #import "QuickReply/MFQuickSessionDockCoordinator.h"
 
 static BOOL MFQuickReplyBundleOwnsDock(NSString *bundleIdentifier) {
@@ -100,10 +99,6 @@ static BOOL MFQuickReplyBundleOwnsDock(NSString *bundleIdentifier) {
         @"surfaceGeneration": @(self.surfaceLease.generation),
         @"underlayBundleIdentifier":
             self.activeRequestWorkspaceSourceBundleIdentifier ?: @"",
-        @"crossAspectBootstrap": self.activeCrossAspectBootstrap == nil ?
-            @{} : [self.activeCrossAspectBootstrap diagnosticSnapshot],
-        @"crossAspectBootstrapRequestSource": @(
-            self.crossAspectBootstrapRequestSource),
         @"pendingInitialPresentation": @(self.pendingInitialPresentation),
         @"pendingMiniAnchorSide": @(self.pendingMiniAnchorSide),
         @"pendingMiniAnchorSideValid": @(self.pendingMiniAnchorSideValid),

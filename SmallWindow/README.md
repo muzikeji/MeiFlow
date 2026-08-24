@@ -1,8 +1,9 @@
 # MeiFlow 真 App 小窗模块
 
-当前发行版：**0.8.8 / build 808 / schema 68 / iOS 17.1.1 精确运行基线**（44 键盘主链真机通过，47 生命周期失败，48 待实机）。产品动作和当前
+当前源码候选：**0.8.8-128 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。127 已取得头像 Dock、横屏王者上直接托管竖屏微信以及原生关闭事务的实机证据；128 的统一架构已通过离线测试和 arm64e final 构建，四场景仍待新包实机验收。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
+统一小窗职责见 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)，
 失败方向见 [`PITFALLS.md`](../docs/PITFALLS.md)。
 
 ## 1. 当前运行模型
@@ -17,6 +18,23 @@ Base(Home 或 WorkspaceFull App)
 进入左右 Mini、下拉交给 Workspace 全屏。Mini 保持实时内容但禁用 App 输入，只支持
 单击成为主小窗、横向跨中线换边、向外贴边隐藏和上推关闭；没有双击全屏和自由停放。
 EdgeHidden 点击或向内拖只恢复 Mini。
+
+### 1.1 统一原生 Scene 与展示几何
+
+SmallWindow 只有一条原生托管链：一个目标进程、一个 exact `FBScene`、一个 Scene owner/handle、
+一个 `_UIScenePresenter` 和一个系统 `presentationView`。目标 Scene 的原生 frame 由
+`MFSmallWindowNativeSceneGeometry` 从 fixed display 的短/长边与目标 App 方向策略解析，绝不从
+当前底层 Workspace 的 `UIScreen.bounds` 照抄；物理显示方向只决定 Panda/rail/Dock/小窗槽位。
+
+`MFSmallWindowPresentationGeometry` 是四种组合共享的纯值内核：竖→竖、竖→横、横→竖、横→横
+都以目标 Scene 原生尺寸做一次严格 aspect-fit，App 内容不裁切、不拉伸、不旋转像素。旧
+Lightweight、portrait-landscape card 与 landscape-workspace 函数只是职责适配器，最终都调用
+该内核。Lightweight、Mini 和 EdgeHidden 共享同一 geometry snapshot 与 UIKit display basis；
+角色变化只改变 Shell scale/center/input，不创建第二 Scene、第二 host 或稳定截图。
+
+跨方向打开不再执行 126 的“目标全屏 Workspace → 恢复底层 → demote”流程：对应 Transaction、
+SessionContext 状态和 Service 入口已删除。冷启动和热复用都直接走现有 owner/provider/presenter，
+Surface identity、方向、bounds、layer generation 和 live binding 全部就绪后才 reveal。
 
 ## 2. 真实调用链
 
@@ -163,10 +181,10 @@ Home-indicator 中间带斜向上滑，明确进入左/右顶部目标区后，
   中心点回环误差超过 1pt 即隐藏，不再直接把 SpringBoard root bounds 的本地 X 轴当物理
   左右。支持展开/半隐藏、拖动贴边、位置持久化和打开同一 More 面板；源码与离线策略测试
   已覆盖，真机视觉、触摸、横竖屏切换和游戏内手势竞争仍待验证。
-- 目标 App 的 `UISupportedInterfaceOrientations` 只决定小窗内容方向，不再改写目标 Scene 的
-  `interfaceOrientation` 或 frame，也不在 App 进程发起 `requestGeometryUpdate...`。严格单一
-  横/竖方向族通过 `UIScreen.fixedCoordinateSpace` 得到 target content size；混合或不可读声明
-  保持 unresolved，并沿用 system host 原生宽高。
+- 目标 App 的 `UISupportedInterfaceOrientations` 决定受限 App 的原生 Scene aspect，并通过
+  `UIScreen.fixedCoordinateSpace` 的短/长边生成目标 frame；已有混合方向 Scene 优先沿用其真实
+  `interfaceOrientation`，冷态无法解析时才回退当前显示 aspect。插件不调用私有
+  `setInterfaceOrientation:`，目标 App 自己提交最终方向与客户端 layer。
 - 117 的 hosted-surface 90° adapter 已被真机录屏否定并删除：真实 App window 已为
   `852×393`，system presentation host 仍为 `393×852`；旋转旧 host 会连同其内部裁剪边界一起
   旋转，产生黑块、局部画面和反向内容。118 的 App 内 foreground witness 共享弹幕现有 key
@@ -181,13 +199,15 @@ Home-indicator 中间带斜向上滑，明确进入左/右顶部目标区后，
   client surface 只做 aspect-fit scale，生产路径不再旋转 client pixels；12 秒仍不闭合则
   `client-native-orientation-surface-timeout` fail-closed。稳定态锁屏/Surface 恢复仍使用原 rebind，
   两条事务不可互换。
-- 竖屏物理屏承载横屏限定 App 使用独立 `380×215pt@393×852` 卡片，中心约 y=380pt，不读取或
-  覆盖普通 Lightweight 的全局 center/scale。Panda、App rail、More、头像 Dock 与 shell 不再把
+- 竖屏物理屏承载横屏 App 时使用 portrait slot policy，红框只作为约 380pt 宽度和位置参考；
+  内容高度严格由目标原生宽高比推导，再追加共享白条 chrome，不为固定高度增加 letterbox，
+  不允许裁切或拉伸。Panda、App rail、More、头像 Dock 与 shell 不再把
   `LandscapeLeft/Right` 枚举硬编码成正负 90°；全部通过 UIKit 转换物理 X/Y 基向量后共用同一
   display-to-overlay 变换，映射不闭合就隐藏/不 reveal。
-- 物理横屏继续使用通用 Landscape Workspace：Panda 半隐藏、5 App + 省略号竖栏、固定大窗
-  槽；有 renderable 头像 Dock 时同槽原位替换为竖向 Dock。微信头像 activation 本轮按要求未
-  修改；118 只重建横屏原生表面、专用尺寸和物理坐标架构，并保留 116 的 Launcher/Dock 产品布局。
+- 物理横屏使用统一 landscape slot policy：Panda 半隐藏、5 App + 省略号竖栏、固定大窗槽；有
+  renderable 头像 Dock 时同槽原位替换为竖向 Dock。Mini 的左右锚点、持久 Y 和 Shell transform
+  同样经物理显示坐标转换；稳定 Mini/EdgeHidden 遇到方向变化会应用新 snapshot，只有真实拖动、
+  handoff/freeze 或 Dock 过渡期间才延迟提交。
 
 ## 6. 永久 owner 护栏
 

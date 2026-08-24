@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
-更新日期：2026-08-21
-当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-005/B-006与微信Dock=`0.8.8-36`、微信通知精确会话=`0.8.8-50`、事件驱动未读=`0.8.8-58`；71后键盘阶段冻结，72/73收敛关闭和稳定态开销。74–82完成QQ/抖音通知身份、真实列表、容器和发布/冷启动断点取证；83接通双平台库存与冷进程通知，84真机证明微信冷通知恢复。85–92闭合双平台原生库存、身份、顺序、selection及头像来源；102/103闭合抖音首页161条原子库存。104真机完成16次激活并由用户结束抖音专项优化。105闭合隐藏消息Tab与未读边界；106证明微信原生QuickReply也是reveal→newMessage而QQ候选Router未触发，关闭全平台direct-global。107已按唯一Coordinator+微信/QQ reveal-then-native+抖音direct-transfer正式实现，待真机。runtime `0.8.8` / build `808` / schema `68`
+更新日期：2026-08-24
+当前设备安装基线为 `0.8.8-127`；127 已实机闭合竖向头像 Dock 几何/滚动/微信会话切换，并取得同设备 TrollOpen 原生 Scene 的横屏王者→竖屏微信 activate、input、close、background 参照证据。当前源码候选为 `0.8.8-128`：统一 target-native Scene frame、四场景 aspect-fit geometry、Lightweight/Mini/EdgeHidden display-basis、删除 126 可见 Workspace bootstrap、删除永久 1 秒 foreground heartbeat；全量离线测试和 arm64e final 构建已通过，尚未安装，不能写成实机完成。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -31,6 +31,26 @@
 ```
 
 ## 2. 当前待开发项
+
+### D0.N `0.8.8-128` 统一原生小窗架构（待实机）
+
+- **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
+  `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
+  内核，旧三几何入口只做职责适配。Lightweight/Mini/EdgeHidden 共享 geometry snapshot 和 UIKit
+  display basis，所有 Shell role scale 经过同一 helper；稳定 Mini/EdgeHidden 响应 display 变化，
+  拖动/transition/freeze 才延迟。126 CrossAspectBootstrap Transaction、Context 状态、Service 路由和
+  测试均已删除。前台状态改为 App/Scene/window/方向事件驱动，相同语义不 IPC。
+- **保持不变的业务合同**：一个 bundle 一个 exact Scene/handle/process；Coordinator/Registry/
+  SurfaceLease 状态机；QuickReply adapter/activation；头像 Dock 投影；Surface ready 后 reveal；关闭
+  presenter 并提交 exact Scene system background，保留任务，不 kill App。
+- **离线证据**：四场景 native Scene/presentation geometry 纯 C 测试、全部既有源边界/状态/owner/
+  QuickReply/报告测试通过；RootHide arm64e `FINALPACKAGE=1` 构建成功。上述只证明源码/包可构建，
+  不证明私有 Scene、触摸、键盘或真机生命周期。
+- **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
+  close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
+  主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、
+  client layer/host aspect 一致、内容完整正向可滑动。Mini 必须与 Lightweight 同向，关闭后第一击
+  回底层 App；任一全屏目标/Home 闪现、空 host、双 Scene、触摸反向、Safe Mode/crash 立即停止。
 
 ### D0.Q `0.8.8-78–83` QQ/抖音头像 Dock 与通知下滑精确会话
 
