@@ -1,0 +1,176 @@
+#!/bin/sh
+set -eu
+
+MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
+MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
+MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
+MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/MFSceneSessionProviderIOS17.m"
+MF_COORDINATOR="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowCoordinator.m"
+MF_INSTALLED_POLICY="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInstalledOrientationPolicy.m"
+MF_NATIVE_GEOMETRY="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowNativeLandscapeGeometry.c"
+MF_DISPLAY_MAPPER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowDisplayCoordinateMapper.m"
+MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
+MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
+MF_REPORTING="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+Reporting.inc"
+MF_FAILURE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+OwnerResolution-01-Failure.inc"
+MF_HANDOFF="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+Handoff-01-ExternalPresenter.inc"
+MF_ROUTER_CONTRACTS="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+Router-03-Contracts.inc"
+MF_CONTEXT="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowSessionContext.h"
+MF_BRIDGE="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m"
+MF_FOREGROUND="$MF_PROJECT_DIR/Barrage/MFForegroundBarrageClient.m"
+
+require_text() {
+    file=$1
+    text=$2
+    message=$3
+    if ! grep -Fq "$text" "$file"; then
+        echo "$message" >&2
+        exit 1
+    fi
+}
+
+reject_text() {
+    file=$1
+    text=$2
+    message=$3
+    if grep -Fq "$text" "$file"; then
+        echo "$message" >&2
+        exit 1
+    fi
+}
+
+require_text "$MF_MAKEFILE" 'SmallWindow/MFSmallWindowNativeLandscapeGeometry.c' \
+    "The native portrait-screen landscape-card geometry must be compiled"
+require_text "$MF_MAKEFILE" 'SmallWindow/MFSmallWindowDisplayCoordinateMapper.m' \
+    "The physical display coordinate mapper must be compiled"
+require_text "$MF_MAKEFILE" 'SmallWindow/MFSmallWindowNativeSurfaceReadiness.c' \
+    "The native orientation reveal contract must be compiled"
+require_text "$MF_INSTALLED_POLICY" 'UISupportedInterfaceOrientations' \
+    "SpringBoard must read the target bundle's declared orientation mask"
+require_text "$MF_INSTALLED_POLICY" 'applicationProxyForIdentifier:' \
+    "Target orientation must resolve through LaunchServices installation metadata"
+require_text "$MF_INSTALLED_POLICY" 'bundleURL' \
+    "The installed App bundle URL must be identity-checked"
+require_text "$MF_PROVIDER" 'sceneFramePolicy' \
+    "Scene construction must report its non-orientation-mutating frame policy"
+require_text "$MF_PROVIDER" '@"targetAspectReadOnly": @YES' \
+    "The target App aspect must remain read-only Scene metadata"
+require_text "$MF_NATIVE_GEOMETRY" '380.0 * xScale' \
+    "Portrait-screen landscape cards must implement the accepted red-frame width"
+require_text "$MF_NATIVE_GEOMETRY" '215.0 * uniformScale' \
+    "Portrait-screen landscape cards must implement the accepted red-frame height"
+require_text "$MF_DISPLAY_MAPPER" 'MFSmallWindowCalculateDisplayBasisGeometry' \
+    "Physical chrome orientation must come from converted display axes"
+require_text "$MF_LAUNCHER" 'directionalConflict' \
+    "Physical-edge placement must fail closed on left/right evidence conflicts"
+require_text "$MF_LAUNCHER" 'toCoordinateSpace:displaySpace' \
+    "Panda placement must convert into the current screen coordinate space"
+require_text "$MF_LAUNCHER" 'fromCoordinateSpace:displaySpace' \
+    "Panda placement must convert back into the overlay coordinate space"
+require_text "$MF_PRESENTER" 'reconcileStagedHostGeometryForRequest:' \
+    "The hidden shell must reflow from the current system host bounds"
+require_text "$MF_FOREGROUND" 'interfaceOrientation' \
+    "The App-side foreground witness must publish public Scene orientation"
+require_text "$MF_BRIDGE" 'geometryGeneration' \
+    "The foreground trust boundary must retain a bounded geometry generation"
+require_text "$MF_REPORTING" 'native-orientation-presenter-refresh-started' \
+    "A mismatched native host must use one opening-only presenter refresh"
+require_text "$MF_REPORTING" 'refreshOpeningNativeOrientationSurfaceWithCompletion:' \
+    "Native orientation repair must use the opening-only coordinator transaction"
+require_text "$MF_REPORTING" 'client-native-orientation-surface-timeout' \
+    "An unresolved native orientation surface must fail with a specific reason"
+require_text "$MF_REPORTING" 'MFSmallWindowCalculateNativeSurfaceReadiness' \
+    "Reveal admission must use the tested native surface readiness contract"
+require_text "$MF_PROVIDER" '@"contextID"' \
+    "Native surface readiness must observe exact Scene layer context generations"
+require_text "$MF_PROVIDER" 'refreshOpeningPresentationWithCompletion:' \
+    "The hosted session must implement opening-only presenter refresh"
+require_text "$MF_PROVIDER" 'systemBackgroundMutation=0' \
+    "Opening presenter refresh must report that it does not mutate background state"
+require_text "$MF_COORDINATOR" 'refreshOpeningNativeOrientationSurfaceWithCompletion:' \
+    "Coordinator must expose the opening-only native orientation refresh"
+require_text "$MF_REPORTING" 'stage=opening-refresh-trigger-v120' \
+    "The diagnostic package must log the exact pre-refresh orientation witness"
+require_text "$MF_REPORTING" 'stage=opening-refresh-completion-v120' \
+    "The diagnostic package must log replacement host and layer evidence"
+require_text "$MF_REPORTING" 'stage=native-surface-state-v120' \
+    "The diagnostic package must log bounded semantic Surface state changes"
+require_text "$MF_FAILURE" 'stage=floating-open-abort-v120' \
+    "The diagnostic package must log the exact internal abort reason"
+require_text "$MF_HANDOFF" 'stage=opening-priority-witness-v120' \
+    "The diagnostic package must log opening prioritized-Presenter ownership"
+require_text "$MF_CONTEXT" 'nativeSurfaceEvidenceSignature' \
+    "Identical native Surface evidence must be suppressed per opening context"
+require_text "$MF_ROUTER_CONTRACTS" 'stage=record-sync-contract-v121' \
+    "The diagnostic package must emit every Registry precommit contract gate"
+require_text "$MF_ROUTER_CONTRACTS" 'stage=floating-stable-contract-v121' \
+    "The final settled floating contract must remain observable"
+require_text "$MF_ROUTER_CONTRACTS" '(!requireSettled || inputContractSatisfied)' \
+    "Transactional record synchronization must defer only the executable input gate"
+require_text "$MF_ROUTER_CONTRACTS" '[worker.context.presenter reconcileInteractionOwnership]' \
+    "Final commit must reconcile the existing Presenter input owner before settlement"
+require_text "$MF_ROUTER_CONTRACTS" 'requireSettled:YES' \
+    "The authoritative final floating contract must remain fail-closed"
+require_text "$MF_LAUNCHER" 'stage=landscape-rail-hit-contract-v121' \
+    "Each landscape App rail must publish bounded read-only hit-test evidence"
+require_text "$MF_LAUNCHER" 'stage=landscape-rail-tap-v121' \
+    "Each delivered landscape rail button tap must identify its exact item"
+require_text "$MF_LAUNCHER" 'scroll.delaysContentTouches = NO' \
+    "Landscape App buttons must receive immediate control touches before a real pan wins"
+require_text "$MF_PRESENTER" 'inputContractDiagnosticSnapshot' \
+    "The executable input gate and diagnostics must share one snapshot"
+require_text "$MF_PRESENTER" 'return [[self inputContractDiagnosticSnapshot][@"satisfied"] boolValue]' \
+    "Production input admission must derive from the diagnostic snapshot"
+require_text "$MF_ROUTER_CONTRACTS" 'stage=input-contract-state-v123' \
+    "The final floating contract must report every executable input subcondition"
+require_text "$MF_PROVIDER" 'stage=orientation-bootstrap-decision-v126' \
+    "Target/current aspect mismatch must identify the current bootstrap contract"
+require_text "$MF_PROVIDER" 'providerBootstrapImplemented=0' \
+    "Provider must leave system Workspace bootstrap to the root Service"
+require_text "$MF_PROVIDER" 'bootstrapOwner=root-service-v126' \
+    "Provider diagnostics must identify the executable bootstrap owner"
+require_text "$MF_REPORTING" 'clientWindowGeometryReady && currentLayerSignature.length > 0' \
+    "The 120 diagnostic package must not alter the 119 refresh admission condition"
+require_text "$MF_PROVIDER" 'businessMutation=0' \
+    "Presenter refresh evidence must state its zero-business-mutation contract"
+
+reject_text "$MF_TWEAK" 'MFSmallWindowSceneOrientationClient' \
+    "The target App must not receive a global orientation mutation client"
+reject_text "$MF_MAKEFILE" 'MFSmallWindowSceneOrientationClient.m' \
+    "The removed App-side orientation mutation client must not be compiled"
+reject_text "$MF_PROVIDER" 'setInterfaceOrientation:' \
+    "Scene construction must not mutate the private interface orientation"
+reject_text "$MF_PROVIDER" 'targetInterfaceOrientationRequired' \
+    "Scene construction must not retain the rejected orientation setter gate"
+reject_text "$MF_LAUNCHER" 'setInterfaceOrientation:' \
+    "Launcher local state must not synthesize a private-looking selector"
+reject_text "$MF_REPORTING" 'rebindActiveSurfaceWithCompletion:' \
+    "Opening orientation repair must not use stable-session background rebind"
+reject_text "$MF_PRESENTER" 'MFHostedSurfaceTransform' \
+    "The Presenter must not rotate a stale system presentation host"
+reject_text "$MF_PRESENTER" 'CGAffineTransformMakeRotation' \
+    "The Presenter must not guess client or display rotation signs"
+reject_text "$MF_LAUNCHER" 'CGAffineTransformMakeRotation' \
+    "Launcher chrome must not guess physical display rotation signs"
+
+if [ -e "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowHostedSurfaceGeometry.c" ] ||
+   [ -e "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowHostedSurfaceGeometry.h" ]; then
+    echo "The rejected client-surface rotation adapter must be removed" >&2
+    exit 1
+fi
+
+if [ -e "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowSceneOrientationClient.m" ] ||
+   [ -e "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowSceneOrientationClient.h" ]; then
+    echo "The rejected App-side orientation mutation client must be removed" >&2
+    exit 1
+fi
+
+if sed -n '/- (void)refreshOpeningPresentationWithCompletion:/,/- (void)closeWithCompletion:/p' \
+        "$MF_PROVIDER" |
+        grep -Eq 'MFSceneSessionCommitSystemBackground|setForeground:|setBackgrounded:'; then
+    echo "Opening presenter refresh must never enter the stable system-background transaction" >&2
+    exit 1
+fi
+
+echo "MFSmallWindowOrientationSourceTests passed"

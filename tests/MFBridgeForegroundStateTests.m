@@ -17,10 +17,13 @@ static NSDictionary<NSString *, id> *MFSample(NSString *bundleIdentifier,
                                                NSDate *capturedAt) {
     return @{
         @"bundleIdentifier": bundleIdentifier,
+        @"sceneIdentifier": active ? @"sceneID:com.example-default" : @"",
         @"active": @(active),
         @"landscape": @(landscape),
+        @"interfaceOrientation": @(active ? (landscape ? 3 : 1) : 0),
         @"width": @(width),
         @"height": @(height),
+        @"geometryGeneration": @1,
         @"capturedAt": capturedAt
     };
 }
@@ -57,8 +60,9 @@ int main(void) {
             MFBridgeAcceptedForegroundStateCandidate(activeA, nil, now);
         MFRequire(acceptedA != nil, @"fresh active sample must be accepted");
         NSSet<NSString *> *expectedKeys = [NSSet setWithArray:@[
-            @"bundleIdentifier", @"active", @"landscape", @"width",
-            @"height", @"capturedAt", @"receivedAt"
+            @"bundleIdentifier", @"sceneIdentifier", @"active",
+            @"landscape", @"interfaceOrientation", @"width", @"height",
+            @"geometryGeneration", @"capturedAt", @"receivedAt"
         ]];
         MFRequire([[NSSet setWithArray:acceptedA.allKeys]
             isEqualToSet:expectedKeys], @"accepted state must be whitelisted");
@@ -97,6 +101,18 @@ int main(void) {
         MFRequire(MFBridgeAcceptedForegroundStateCandidate(
             mismatchedGeometry, nil, now) == nil,
             @"landscape must agree with active window bounds");
+        NSMutableDictionary<NSString *, id> *mismatchedOrientation =
+            [activeA mutableCopy];
+        mismatchedOrientation[@"interfaceOrientation"] = @1;
+        MFRequire(MFBridgeAcceptedForegroundStateCandidate(
+            mismatchedOrientation, nil, now) != nil,
+            @"the trust boundary must preserve a real window/orientation race for native rebind admission");
+        NSMutableDictionary<NSString *, id> *missingScene =
+            [activeA mutableCopy];
+        missingScene[@"sceneIdentifier"] = @"";
+        MFRequire(MFBridgeAcceptedForegroundStateCandidate(
+            missingScene, nil, now) == nil,
+            @"active state requires exact Scene identity");
         NSDictionary<NSString *, id> *invalidInactive = MFSample(
             @"com.example.a", NO, NO, 390.0, 844.0, fresh
         );

@@ -23,6 +23,13 @@ static void assertRect(MFSmallWindowInteractionRect rect,
     assertNear(rect.height, height);
 }
 
+static int pointInsideRect(MFSmallWindowInteractionPoint point,
+                           MFSmallWindowInteractionRect rect) {
+    return point.x >= rect.x && point.y >= rect.y &&
+        point.x <= rect.x + rect.width &&
+        point.y <= rect.y + rect.height;
+}
+
 static double centerX(MFSmallWindowInteractionRect rect) {
     return rect.x + rect.width * 0.5;
 }
@@ -306,6 +313,26 @@ int main(void) {
                286.0, 552.0, 20.0, 64.0);
     assertRect(regions.bottomRightResizeHorizontal,
                242.0, 596.0, 64.0, 20.0);
+
+    // 122 device evidence sampled {2,426} as an "outside" point for the
+    // accepted 380x215 landscape card. That point is intentionally owned by
+    // the clipped left resize vertical arm and must be excluded before
+    // pass-through is evaluated.
+    MFSmallWindowInteractionRect landscapeCard =
+        {6.5, 272.5, 380.0, 215.0};
+    MFSmallWindowInteractionRect landscapeContent =
+        {6.5, 272.5, 380.0, 191.0};
+    regions = MFSmallWindowInteractionRegionsForVisualFrames(
+        landscapeCard, landscapeContent, screenBounds, 1.0
+    );
+    assertRect(regions.bottomLeftResizeVertical,
+               0.0, 409.5, 16.5, 64.0);
+    assert(pointInsideRect(
+        (MFSmallWindowInteractionPoint){2.0, 426.0},
+        regions.bottomLeftResizeVertical));
+    assert(!pointInsideRect(
+        (MFSmallWindowInteractionPoint){2.0, 2.0},
+        regions.bottomLeftResizeVertical));
 
     regions = MFSmallWindowInteractionRegionsForVisualFrames(
         visualFrame, contentFrame, screenBounds, 0.70

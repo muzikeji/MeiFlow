@@ -302,6 +302,12 @@
                                name:
                     MFSystemAppSwitcherActiveStateDidChangeNotification
                              object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(
+                               handleForegroundDisplayStateDidChangeNotification:)
+                               name:
+                    MFBridgeForegroundStateDidChangeNotification
+                             object:MFBridgeTransport.class];
     MFSmallWindowSynchronizePreferences();
     // Remove obsolete report keys from older releases; normal preferences are
     // intentionally left untouched.
@@ -526,6 +532,11 @@
         });
         return;
     }
+    [self.context.presenter reconcileDisplayWorkspaceForReason:
+        @"front-display-event-v125"];
+    [self.router reconcileCrossAspectBootstrapForWorker:self
+                                                 reason:
+        @"front-display-event-v126"];
     if (self.context.activeReport == nil) {
         return;
     }
@@ -566,6 +577,28 @@
             diagnosticSnapshot]
     }
                    terminal:NO];
+}
+
+- (void)handleForegroundDisplayStateDidChangeNotification:
+        (NSNotification *)notification {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self handleForegroundDisplayStateDidChangeNotification:
+                notification];
+        });
+        return;
+    }
+    if (!self.routerMode || notification.object != MFBridgeTransport.class) {
+        return;
+    }
+    for (MFSmallWindowService *worker in
+            [self.workersByBundle.allValues copy]) {
+        [worker.context.presenter reconcileDisplayWorkspaceForReason:
+            @"foreground-bridge-state-v125"];
+        [self reconcileCrossAspectBootstrapForWorker:worker
+                                              reason:
+            @"foreground-bridge-state-v126"];
+    }
 }
 
 - (void)handleSceneHandle:(id)sceneHandle didDestroyScene:(id)scene {

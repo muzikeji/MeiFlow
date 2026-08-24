@@ -241,11 +241,19 @@
             MFSmallWindowSurfaceTransferPhaseIdle &&
         [context.surfaceLeaseBundleIdentifier isEqualToString:
             context.bundleIdentifier];
-    BOOL presenterStable = presenter != nil && presenter.hostRevealed &&
+    BOOL inputContractSatisfied = presenter != nil &&
+        presenter.inputContractSatisfied;
+    BOOL presenterStructureStable = presenter != nil &&
+        presenter.hostRevealed &&
         context.activeHostRevealed &&
         presenter.presentationMode == expectedMode &&
-        presenter.inputContract == expectedInput &&
-        presenter.inputContractSatisfied;
+        presenter.inputContract == expectedInput;
+    // The transactional synchronization call deliberately uses
+    // requireSettled=NO before z-order and input ownership are reconciled. Keep
+    // identity, lease, object graph, role, and host-reveal gates mandatory, but
+    // reserve the executable input contract for the final settled validation.
+    BOOL presenterStable = presenterStructureStable &&
+        (!requireSettled || inputContractSatisfied);
     NSDictionary<NSString *, id> *surfaceBinding =
         presenter != nil && session != nil ?
             [presenter surfaceBindingSnapshotForSession:session] : @{};
@@ -299,8 +307,9 @@
         @"contextStable": @(contextStable),
         @"identityStable": @(identityStable),
         @"leaseStable": @(leaseStable),
+        @"presenterStructureStable": @(presenterStructureStable),
         @"presenterStable": @(presenterStable),
-        @"inputContractSatisfied": @(presenter.inputContractSatisfied),
+        @"inputContractSatisfied": @(inputContractSatisfied),
         @"surfaceBindingStable": @(surfaceBindingStable),
         @"liveSurfaceBindingValid": @(liveSurfaceBindingValid),
         @"structuralBindingValid": @(structuralBindingValid),
@@ -607,6 +616,36 @@
                                   requireSettled:NO
                                       diagnostics:&contractDiagnostics
                                              error:&registryError]) {
+        NSLog(@"[MeiFlow] small-window evidence stage=record-sync-contract-v121 bundle=%@ presentation=%@ registryValid=%d contextStable=%d identityStable=%d leaseStable=%d presenterStructureStable=%d presenterStable=%d inputContractSatisfied=%d surfaceBindingStable=%d liveSurfaceBinding=%d structuralBinding=%d objectStable=%d expectedCoordinator=%@ actualCoordinator=%@ expectedMode=%@ actualMode=%@ expectedInput=%@ actualInput=%@ hostRevealed=%d contextHostRevealed=%d recordTransition=%d contextTransition=%d surfaceOwner=%ld surfacePhase=%ld scene=%@ handle=%@ process=%@ registryError=%@ businessMutation=0",
+              record.bundleIdentifier ?: @"",
+              MFSmallWindowPresentationName(presentation),
+              [contractDiagnostics[@"registryValid"] boolValue],
+              [contractDiagnostics[@"contextStable"] boolValue],
+              [contractDiagnostics[@"identityStable"] boolValue],
+              [contractDiagnostics[@"leaseStable"] boolValue],
+              [contractDiagnostics[@"presenterStructureStable"] boolValue],
+              [contractDiagnostics[@"presenterStable"] boolValue],
+              [contractDiagnostics[@"inputContractSatisfied"] boolValue],
+              [contractDiagnostics[@"surfaceBindingStable"] boolValue],
+              [contractDiagnostics[@"liveSurfaceBindingValid"] boolValue],
+              [contractDiagnostics[@"structuralBindingValid"] boolValue],
+              [contractDiagnostics[@"objectStable"] boolValue],
+              contractDiagnostics[@"expectedCoordinatorState"] ?: @"",
+              contractDiagnostics[@"actualCoordinatorState"] ?: @"",
+              contractDiagnostics[@"expectedPresenterMode"] ?: @"",
+              contractDiagnostics[@"actualPresenterMode"] ?: @"",
+              contractDiagnostics[@"expectedInputContract"] ?: @"",
+              contractDiagnostics[@"actualInputContract"] ?: @"",
+              [contractDiagnostics[@"hostRevealed"] boolValue],
+              [contractDiagnostics[@"contextHostRevealed"] boolValue],
+              [contractDiagnostics[@"recordTransitionInFlight"] boolValue],
+              [contractDiagnostics[@"contextTransitionInFlight"] boolValue],
+              (long)[contractDiagnostics[@"surfaceOwner"] integerValue],
+              (long)[contractDiagnostics[@"surfaceTransferPhase"] integerValue],
+              contractDiagnostics[@"sceneToken"] ?: @"",
+              contractDiagnostics[@"handleToken"] ?: @"",
+              contractDiagnostics[@"processToken"] ?: @"",
+              registryError.localizedDescription ?: @"");
         record.sceneToken = oldSceneToken;
         record.handleToken = oldHandleToken;
         record.processToken = oldProcessToken;
@@ -778,6 +817,10 @@
         [worker closeActiveWindowWithReason:@"registry-focus-commit-failed"];
         return NO;
     }
+    // Recompute the exact UIKit hit/input ownership after the host has been
+    // revealed and its final non-key z-order has been applied. The following
+    // requireSettled=YES contract remains authoritative and still fails closed.
+    [worker.context.presenter reconcileInteractionOwnership];
     record.workspaceFullRetained = NO;
     if ([self.fullscreenTargetBundleIdentifier isEqualToString:
             record.bundleIdentifier]) {
@@ -795,6 +838,39 @@
         [worker closeActiveWindowWithReason:@"registry-focus-commit-failed"];
         return NO;
     }
+    NSDictionary<NSString *, id> *inputContract =
+        [worker.context.presenter inputContractDiagnosticSnapshot] ?: @{};
+    NSLog(@"[MeiFlow] small-window evidence stage=input-contract-state-v123 bundle=%@ presentation=%@ contract=%@ satisfied=%d hostRevealed=%d hostInput=%d shellInput=%d miniTargetEmpty=%d miniOwner=%d edgeReady=%d edgeCenterHit=%d doubleTapArmed=%d doubleTapBelowContent=%d outsidePassThrough=%d outsideCandidates=%lu ownedInteractionCandidates=%lu outsideFailurePoint=%@ outsideFailureHit=%@ neverKey=%d switcherOccluded=%d switcherApplied=%d normalWindowDelivery=%d windowVisualContract=%d overlayHidden=%d overlayAlpha=%.3f overlayInput=%d doubleTapFrame=%@ contentFrame=%@ businessMutation=owned-interaction-sample-exclusion",
+          record.bundleIdentifier ?: @"",
+          MFSmallWindowPresentationName(committedPresentation),
+          inputContract[@"contract"] ?: @"",
+          [inputContract[@"satisfied"] boolValue],
+          [inputContract[@"hostRevealed"] boolValue],
+          [inputContract[@"hostInteractionEnabled"] boolValue],
+          [inputContract[@"shellInteractionEnabled"] boolValue],
+          [inputContract[@"miniTargetEmpty"] boolValue],
+          [inputContract[@"miniSystemOwnerArmed"] boolValue],
+          [inputContract[@"edgeCapsuleReady"] boolValue],
+          [inputContract[@"edgeCapsuleOwnsCenterHit"] boolValue],
+          [inputContract[@"bottomDoubleTapArmed"] boolValue],
+          [inputContract[@"bottomDoubleTapBelowContent"] boolValue],
+          [inputContract[@"outsideTouchPassesThrough"] boolValue],
+          (unsigned long)[inputContract[@"outsideCandidateCount"]
+              unsignedIntegerValue],
+          (unsigned long)[inputContract[@"ownedInteractionCandidateCount"]
+              unsignedIntegerValue],
+          inputContract[@"outsideFailurePoint"] ?: @"",
+          inputContract[@"outsideFailureHitClass"] ?: @"",
+          [inputContract[@"windowsNeverMadeKey"] boolValue],
+          [inputContract[@"switcherOccluded"] boolValue],
+          [inputContract[@"switcherOcclusionApplied"] boolValue],
+          [inputContract[@"normalWindowDeliveryReady"] boolValue],
+          [inputContract[@"windowVisualContractSatisfied"] boolValue],
+          [inputContract[@"overlayHidden"] boolValue],
+          [inputContract[@"overlayAlpha"] doubleValue],
+          [inputContract[@"overlayInteractionEnabled"] boolValue],
+          inputContract[@"bottomDoubleTapHitFrame"] ?: @"",
+          inputContract[@"contentVisualFrame"] ?: @"");
     NSDictionary<NSString *, id> *stableContract = nil;
     NSError *stableContractError = nil;
     if (![self validateFloatingContractForWorker:worker
@@ -802,6 +878,25 @@
                  requireSettled:YES
                      diagnostics:&stableContract
                             error:&stableContractError]) {
+        NSLog(@"[MeiFlow] small-window evidence stage=floating-stable-contract-v121 bundle=%@ presentation=%@ registryValid=%d contextStable=%d identityStable=%d leaseStable=%d presenterStructureStable=%d presenterStable=%d inputContractSatisfied=%d surfaceBindingStable=%d liveSurfaceBinding=%d structuralBinding=%d objectStable=%d recordTransition=%d contextTransition=%d surfaceOwner=%ld surfacePhase=%ld error=%@ businessMutation=input-reconciliation-only",
+              record.bundleIdentifier ?: @"",
+              MFSmallWindowPresentationName(committedPresentation),
+              [stableContract[@"registryValid"] boolValue],
+              [stableContract[@"contextStable"] boolValue],
+              [stableContract[@"identityStable"] boolValue],
+              [stableContract[@"leaseStable"] boolValue],
+              [stableContract[@"presenterStructureStable"] boolValue],
+              [stableContract[@"presenterStable"] boolValue],
+              [stableContract[@"inputContractSatisfied"] boolValue],
+              [stableContract[@"surfaceBindingStable"] boolValue],
+              [stableContract[@"liveSurfaceBindingValid"] boolValue],
+              [stableContract[@"structuralBindingValid"] boolValue],
+              [stableContract[@"objectStable"] boolValue],
+              [stableContract[@"recordTransitionInFlight"] boolValue],
+              [stableContract[@"contextTransitionInFlight"] boolValue],
+              (long)[stableContract[@"surfaceOwner"] integerValue],
+              (long)[stableContract[@"surfaceTransferPhase"] integerValue],
+              stableContractError.localizedDescription ?: @"");
         [worker recordReportEvent:@"floating-stable-contract-rejected"
                           details:@{
             @"error": stableContractError.localizedDescription ?: @"",
@@ -813,6 +908,11 @@
             @"floating-stable-contract-rejected"];
         return NO;
     }
+    NSLog(@"[MeiFlow] small-window evidence stage=floating-stable-contract-v121 bundle=%@ presentation=%@ committed=1 inputContractSatisfied=1 liveSurfaceBinding=1 surfaceOwner=%ld surfacePhase=%ld businessMutation=input-reconciliation-only",
+          record.bundleIdentifier ?: @"",
+          MFSmallWindowPresentationName(committedPresentation),
+          (long)worker.context.surfaceLease.owner,
+          (long)worker.context.surfaceLease.transferPhase);
     [worker recordReportEvent:@"floating-stable-contract-committed"
                       details:@{
         @"presentation": MFSmallWindowPresentationName(committedPresentation),
@@ -835,6 +935,10 @@
     worker.context.pendingInitialPresentation =
         MFSmallWindowInitialPresentationLightweight;
     worker.context.pendingMiniAnchorSideValid = NO;
+    if ([self completeCrossAspectBootstrapAfterFloatingCommitForWorker:
+            worker]) {
+        return YES;
+    }
     [self finishRouterTransitionForBundleIdentifier:record.bundleIdentifier
                                              reason:@"floating-owner-committed"];
     return YES;
@@ -845,6 +949,7 @@
     if (!self.routerMode || worker == nil || event.length == 0) {
         return;
     }
+    [self handleCrossAspectBootstrapTerminalForWorker:worker event:event];
     NSString *bundleIdentifier = worker.context.bundleIdentifier;
     MFSmallWindowSessionRecord *record =
         [self.sessionRegistry recordForBundleIdentifier:bundleIdentifier];

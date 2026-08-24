@@ -147,12 +147,31 @@ assert_sequence_five "$MF_DOCK_SOURCE" \
     'return 0.0;' \
     '(dockWidth - pitch * (CGFloat)renderableItemCount) * 0.5' \
     "one through four items must center while five fills the Dock"
+assert_sequence_five "$MF_DOCK_SOURCE" \
+    'CGFloat contentExtent = count > MFQuickSessionDockVisibleSlotCount' \
+    '? pitch * (CGFloat)count : extent;' \
+    'self.scrollView.contentSize = vertical' \
+    'control.frame = vertical' \
+    'leadingInset + pitch * (CGFloat)index' \
+    "six or more items must form one continuous strip on either axis"
 assert_sequence "$MF_DOCK_SOURCE" \
-    'CGFloat contentWidth = count > MFQuickSessionDockVisibleSlotCount' \
-    '? pitch * (CGFloat)count : dockWidth;' \
-    'self.scrollView.contentSize = CGSizeMake(contentWidth,' \
-    'control.frame = CGRectMake(leadingInset + pitch * (CGFloat)index,' \
-    "six or more items must form one continuous linear strip"
+    '- (void)layoutAvatarWithDiameter:(CGFloat)avatarDiameter {' \
+    'CGFloat horizontalInset =' \
+    'CGFloat verticalInset =' \
+    'CGRect avatarFrame = CGRectMake(horizontalInset, verticalInset,' \
+    "avatar layout must center independently on the control width and height"
+assert_sequence "$MF_DOCK_SOURCE" \
+    'control.frame = vertical' \
+    'CGRectGetWidth(self.bounds), pitch)' \
+    '0.0, pitch, pitch);' \
+    '[control layoutAvatarWithDiameter:avatarDiameter];' \
+    "each control must receive its final frame before avatar centering"
+contains "$MF_DOCK_SOURCE" \
+    'quick-session-dock event=geometry-v127' \
+    "the evidence package must publish event-driven Dock geometry"
+contains "$MF_DOCK_SOURCE" \
+    'lastGeometryEvidenceSignature' \
+    "unchanged Dock layout must not emit repeated geometry evidence"
 
 # Continuous scrolling snaps by one avatar pitch, never by a five-item page.
 contains "$MF_DOCK_SOURCE" '_scrollView.pagingEnabled = NO;' \
@@ -460,7 +479,7 @@ assert_method_excludes "$MF_PRESENTER_SOURCE" \
     "Dock layout must not add a duplicate post-white-bar gap"
 assert_sequence_five "$MF_PRESENTER_SOURCE" \
     '- (CGPoint)clampedCenter:(CGPoint)center scale:(CGFloat)scale {' \
-    'if (self.quickSessionDockView.hasRenderableItems) {' \
+    'if (!self.landscapeWorkspaceActive &&' \
     'CGFloat dockWidth = shellSize.width * scale;' \
     'MFQuickSessionDockBelowShellExtent(dockWidth);' \
     '(halfHeight + belowShellExtent) * 0.72' \
@@ -480,7 +499,7 @@ assert_sequence_five "$MF_PRESENTER_SOURCE" \
 assert_sequence_five "$MF_DOCK_SOURCE" \
     '- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {' \
     'self.displayItems.count >= MFQuickSessionDockVisibleSlotCount' \
-    'CGFloat leadingInset = MFQuickSessionDockLeadingInset(' \
+    'CGFloat leadingInset = self.displayItems.count >=' \
     'pitch * (CGFloat)self.displayItems.count,' \
     'return CGRectContainsPoint(occupiedSlots, point);' \
     "Dock ownership must cover all five-plus slots but only centered occupied slots below five"

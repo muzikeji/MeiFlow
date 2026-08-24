@@ -2,6 +2,8 @@
 
 #import "MFApplicationLifecycleStore.h"
 #import "MFSmallWindowEnvironment.h"
+#import "MFSmallWindowInstalledOrientationPolicy.h"
+#import "MFSmallWindowOrientationGeometry.h"
 #import "MFSmallWindowRequest.h"
 #import "../MFVersion.h"
 
@@ -345,6 +347,59 @@ static NSString *MFSceneSessionObjectToken(id object) {
 
 static NSString *MFSceneSessionClassName(id object) {
     return object == nil ? @"" : NSStringFromClass([object class]);
+}
+
+static NSString *MFSceneSessionOrientationAspectName(
+    MFSmallWindowOrientationAspect aspect
+) {
+    switch (aspect) {
+        case MFSmallWindowOrientationAspectPortrait:
+            return @"portrait";
+        case MFSmallWindowOrientationAspectLandscape:
+            return @"landscape";
+        case MFSmallWindowOrientationAspectUnresolved:
+            return @"unresolved";
+    }
+    return @"unresolved";
+}
+
+static void MFSceneSessionLogOrientationBootstrapDecision(
+    NSString *bundleIdentifier,
+    NSDictionary<NSString *, id> *orientationPolicy,
+    NSInteger currentOrientation,
+    NSString *acquisitionMode
+) {
+    MFSmallWindowOrientationAspect targetAspect =
+        (MFSmallWindowOrientationAspect)[
+            orientationPolicy[@"aspectValue"] integerValue];
+    BOOL currentOrientationResolved = currentOrientation >=
+            UIInterfaceOrientationPortrait &&
+        currentOrientation <= UIInterfaceOrientationLandscapeRight;
+    CGSize currentBounds = UIScreen.mainScreen.bounds.size;
+    MFSmallWindowOrientationAspect currentAspect =
+        currentOrientationResolved ?
+            (UIInterfaceOrientationIsLandscape(
+                (UIInterfaceOrientation)currentOrientation) ?
+                    MFSmallWindowOrientationAspectLandscape :
+                    MFSmallWindowOrientationAspectPortrait) :
+            (currentBounds.width > currentBounds.height ?
+                MFSmallWindowOrientationAspectLandscape :
+                MFSmallWindowOrientationAspectPortrait);
+    BOOL targetResolved = [orientationPolicy[@"constrained"] boolValue] &&
+        (targetAspect == MFSmallWindowOrientationAspectPortrait ||
+         targetAspect == MFSmallWindowOrientationAspectLandscape);
+    BOOL requiresBootstrap = targetResolved && targetAspect != currentAspect;
+    NSLog(@"[MeiFlow] small-window evidence stage=orientation-bootstrap-decision-v126 bundle=%@ acquisition=%@ targetResolved=%d targetAspect=%@ currentOrientationResolved=%d currentOrientation=%ld currentAspect=%@ currentBounds=%.3fx%.3f requiresSystemWorkspaceBootstrap=%d providerBootstrapImplemented=0 bootstrapOwner=root-service-v126 clientSurfaceRotationApplied=0 businessMutation=0",
+          bundleIdentifier ?: @"",
+          acquisitionMode ?: @"unknown",
+          targetResolved,
+          MFSceneSessionOrientationAspectName(targetAspect),
+          currentOrientationResolved,
+          (long)currentOrientation,
+          MFSceneSessionOrientationAspectName(currentAspect),
+          currentBounds.width,
+          currentBounds.height,
+          requiresBootstrap);
 }
 
 static id MFSceneSessionManager(void) {
@@ -1169,6 +1224,163 @@ static BOOL MFSceneSessionCreatePresenterHostView(
     )];
 }
 
+- (void)refreshOpeningPresentationWithCompletion:
+        (MFHostedSceneSessionPresentationRefreshCompletion)completion {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self refreshOpeningPresentationWithCompletion:completion];
+        });
+        return;
+    }
+    if (self.phase != MFHostedSceneSessionPhaseReady || self.scene == nil ||
+        self.sceneHandle == nil || self.scenePresenter == nil ||
+        self.sceneIdentifier.length == 0) {
+        NSError *error = MFSceneSessionError(
+            MFSceneSessionProviderErrorBusy,
+            @"The Scene presenter is unavailable for an opening refresh."
+        );
+        if (completion != nil) {
+            completion(nil, error);
+        }
+        return;
+    }
+
+    id expectedScene = self.scene;
+    id expectedHandle = self.sceneHandle;
+    id expectedApplication = self.application;
+    id expectedClientProcess = MFSceneSessionObjectGetter(
+        expectedScene, @"clientProcess");
+    UIView *oldHostView = self.hostView;
+    id oldPresenter = self.scenePresenter;
+    [self captureLifecycleSnapshotWithStage:
+        @"opening-native-presenter-refresh-before-close"];
+
+    NSError *deactivateError = nil;
+    if (!MFSceneSessionSendVoidExact(
+            oldPresenter, @"deactivate", &deactivateError)) {
+        NSLog(@"[MeiFlow] small-window opening-presenter-refresh stage=deactivate-failed bundle=%@ error=%@ systemBackgroundMutation=0",
+              self.bundleIdentifier ?: @"",
+              deactivateError.localizedDescription ?: @"");
+        if (completion != nil) {
+            completion(nil, deactivateError);
+        }
+        return;
+    }
+    NSError *invalidateError = nil;
+    if (!MFSceneSessionSendVoidExact(
+            oldPresenter, @"invalidate", &invalidateError)) {
+        NSError *reactivateError = nil;
+        BOOL reactivated = MFSceneSessionSendVoidExact(
+            oldPresenter, @"activate", &reactivateError);
+        self.phase = reactivated ? MFHostedSceneSessionPhaseReady :
+            MFHostedSceneSessionPhaseFailed;
+        NSLog(@"[MeiFlow] small-window opening-presenter-refresh stage=invalidate-failed bundle=%@ reactivated=%d error=%@ reactivateError=%@ systemBackgroundMutation=0",
+              self.bundleIdentifier ?: @"",
+              reactivated,
+              invalidateError.localizedDescription ?: @"",
+              reactivateError.localizedDescription ?: @"");
+        if (completion != nil) {
+            completion(nil, invalidateError ?: reactivateError);
+        }
+        return;
+    }
+
+    self.scenePresenter = nil;
+    self.presentationManager = nil;
+    self.hostView = nil;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        id resolvedScene = MFSceneSessionResolveIdentifier(
+            self.sceneIdentifier);
+        id handleScene = MFSceneSessionExactObjectGetter(
+            expectedHandle, @"sceneIfExists", @"@16@0:8");
+        id observedClientProcess = MFSceneSessionObjectGetter(
+            expectedScene, @"clientProcess");
+        BOOL sameScene = self.scene == expectedScene &&
+            resolvedScene == expectedScene;
+        BOOL sameHandle = self.sceneHandle == expectedHandle &&
+            handleScene == expectedScene;
+        BOOL sameApplication = self.application == expectedApplication;
+        BOOL sameClientProcess = expectedClientProcess != nil &&
+            observedClientProcess == expectedClientProcess;
+        if (!sameScene || !sameHandle || !sameApplication ||
+            !sameClientProcess) {
+            self.phase = MFHostedSceneSessionPhaseFailed;
+            NSError *error = MFSceneSessionErrorWithContext(
+                MFSceneSessionProviderErrorTargetSceneMismatch,
+                @"The opening presenter refresh changed the exact App task identity.",
+                @{
+                    @"sameScene": @(sameScene),
+                    @"sameHandle": @(sameHandle),
+                    @"sameApplication": @(sameApplication),
+                    @"sameClientProcess": @(sameClientProcess)
+                });
+            NSLog(@"[MeiFlow] small-window opening-presenter-refresh stage=identity-rejected bundle=%@ sameScene=%d sameHandle=%d sameApplication=%d sameClientProcess=%d systemBackgroundMutation=0",
+                  self.bundleIdentifier ?: @"",
+                  sameScene,
+                  sameHandle,
+                  sameApplication,
+                  sameClientProcess);
+            if (completion != nil) {
+                completion(nil, error);
+            }
+            return;
+        }
+
+        id replacementManager = nil;
+        id replacementPresenter = nil;
+        UIView *replacementHost = nil;
+        NSDictionary<NSString *, id> *replacementDetails = nil;
+        NSError *replacementError = nil;
+        BOOL created = MFSceneSessionCreatePresenterHostView(
+            expectedScene,
+            self.sceneIdentifier,
+            &replacementManager,
+            &replacementPresenter,
+            &replacementHost,
+            &replacementDetails,
+            &replacementError);
+        if (!created || replacementHost == nil) {
+            self.phase = MFHostedSceneSessionPhaseFailed;
+            NSLog(@"[MeiFlow] small-window opening-presenter-refresh stage=create-failed bundle=%@ sameScene=1 sameHandle=1 sameApplication=1 sameClientProcess=1 error=%@ systemBackgroundMutation=0",
+                  self.bundleIdentifier ?: @"",
+                  replacementError.localizedDescription ?: @"");
+            if (completion != nil) {
+                completion(nil, replacementError ?: MFSceneSessionError(
+                    MFSceneSessionProviderErrorPresentationViewUnavailable,
+                    @"The opening refresh did not return a replacement presentation view."));
+            }
+            return;
+        }
+
+        self.presentationManager = replacementManager;
+        self.scenePresenter = replacementPresenter;
+        self.hostView = replacementHost;
+        NSMutableDictionary<NSString *, id> *updatedDetails =
+            [self.hostDetails mutableCopy] ?:
+                [NSMutableDictionary dictionary];
+        updatedDetails[@"openingNativePresentationRefresh"] =
+            replacementDetails ?: @{};
+        updatedDetails[@"openingNativePresentationRefreshUsed"] = @YES;
+        updatedDetails[@"openingNativePresentationRefreshSystemBackgroundMutation"] = @NO;
+        self.hostDetails = [updatedDetails copy];
+        self.phase = MFHostedSceneSessionPhaseReady;
+        [self captureLifecycleSnapshotWithStage:
+            @"opening-native-presenter-refresh-completed"];
+        NSLog(@"[MeiFlow] small-window evidence stage=opening-refresh-result-v120 bundle=%@ sameScene=1 sameHandle=1 sameApplication=1 sameClientProcess=1 oldPresenter=%@ replacementPresenter=%@ oldHost=%@ replacementHost=%@ oldHostBounds=%@ replacementHostBounds=%@ systemBackgroundMutation=0 businessMutation=0",
+              self.bundleIdentifier ?: @"",
+              MFSceneSessionObjectToken(oldPresenter),
+              MFSceneSessionObjectToken(replacementPresenter),
+              MFSceneSessionObjectToken(oldHostView),
+              MFSceneSessionObjectToken(replacementHost),
+              oldHostView == nil ? @"" :
+                NSStringFromCGRect(oldHostView.bounds),
+              NSStringFromCGRect(replacementHost.bounds));
+        if (completion != nil) {
+            completion(replacementHost, nil);
+        }
+    });
+}
+
 - (void)closeWithCompletion:(MFHostedSceneSessionCloseCompletion)completion {
     if (![NSThread isMainThread]) {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -1567,6 +1779,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
     id sceneHandle,
     id transitionParameters,
     id processIdentity,
+    NSDictionary<NSString *, id> *targetOrientationPolicy,
+    id existingScene,
     id *definitionOut,
     id *parametersOut,
     NSDictionary<NSString *, id> **detailsOut,
@@ -1638,6 +1852,13 @@ static BOOL MFSceneSessionBuildSceneInputs(
     id specification = nil;
     id assignedSettings = nil;
     CGRect targetFrame = CGRectZero;
+    CGRect fixedDisplayBounds = CGRectZero;
+    NSInteger existingInterfaceOrientation =
+        UIInterfaceOrientationUnknown;
+    BOOL existingInterfaceOrientationReadable = NO;
+    MFSmallWindowOrientationAspect targetAspect =
+        MFSmallWindowOrientationAspectUnresolved;
+    NSString *targetAspectSource = @"current-screen-bounds-fallback";
     __block NSUInteger updateInvocationCount = 0;
     __block BOOL updateRanOnMainThread = NO;
     __block BOOL mutableSettingsContractComplete = NO;
@@ -1656,6 +1877,38 @@ static BOOL MFSceneSessionBuildSceneInputs(
         MFSceneSessionRectGetterIMP boundsIMP =
             (MFSceneSessionRectGetterIMP)method_getImplementation(boundsMethod);
         targetFrame = boundsIMP(screen, NSSelectorFromString(@"bounds"));
+        id<UICoordinateSpace> fixedCoordinateSpace =
+            [(UIScreen *)screen fixedCoordinateSpace];
+        fixedDisplayBounds = fixedCoordinateSpace.bounds;
+        MFSmallWindowOrientationAspect declaredAspect =
+            (MFSmallWindowOrientationAspect)[
+                targetOrientationPolicy[@"aspectValue"] integerValue];
+        if ([targetOrientationPolicy[@"constrained"] boolValue] &&
+            (declaredAspect == MFSmallWindowOrientationAspectPortrait ||
+             declaredAspect == MFSmallWindowOrientationAspectLandscape)) {
+            targetAspect = declaredAspect;
+            targetAspectSource = @"target-app-declared-constrained-mask";
+        } else if (existingScene != nil) {
+            id existingSettings = MFSceneSessionObjectGetter(
+                existingScene, @"settings");
+            existingInterfaceOrientationReadable =
+                MFSceneSessionIntegerGetter(
+                    existingSettings,
+                    @"interfaceOrientation",
+                    &existingInterfaceOrientation) &&
+                existingInterfaceOrientation >=
+                    UIInterfaceOrientationPortrait &&
+                existingInterfaceOrientation <=
+                    UIInterfaceOrientationLandscapeRight;
+            if (existingInterfaceOrientationReadable) {
+                targetAspect = UIInterfaceOrientationIsLandscape(
+                    (UIInterfaceOrientation)existingInterfaceOrientation)
+                    ? MFSmallWindowOrientationAspectLandscape
+                    : MFSmallWindowOrientationAspectPortrait;
+                targetAspectSource =
+                    @"existing-scene-settings-interfaceOrientation";
+            }
+        }
         displayConfiguration = MFSceneSessionExactObjectGetter(
             screen, @"displayConfiguration", @"@16@0:8"
         );
@@ -1814,6 +2067,22 @@ static BOOL MFSceneSessionBuildSceneInputs(
             *detailsOut = @{
                 @"sceneIdentifier": sceneIdentifier,
                 @"frame": NSStringFromCGRect(targetFrame),
+                @"fixedDisplayBounds":
+                    NSStringFromCGRect(fixedDisplayBounds),
+                @"targetOrientationPolicy":
+                    targetOrientationPolicy ?: @{},
+                @"targetAspect":
+                    MFSceneSessionOrientationAspectName(targetAspect),
+                @"targetAspectValue": @(targetAspect),
+                @"targetAspectSource": targetAspectSource,
+                @"existingInterfaceOrientationReadable": @(
+                    existingInterfaceOrientationReadable),
+                @"existingInterfaceOrientation": @(
+                    existingInterfaceOrientation),
+                @"sceneFramePolicy": @"current-main-screen-bounds",
+                @"targetAspectReadOnly": @YES,
+                @"usesFixedCoordinateSpace": @NO,
+                @"privateOrientationSetterUsed": @NO,
                 @"displayConfigurationClass":
                     MFSceneSessionClassName(displayConfiguration),
                 @"definitionClass": MFSceneSessionClassName(definition),
@@ -1882,6 +2151,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
 @property (nonatomic, strong, nullable) id exactExpectedScene;
 @property (nonatomic, strong, nullable) id exactExpectedHandle;
 @property (nonatomic, strong, nullable) id exactExpectedClientProcess;
+@property (nonatomic, copy) NSDictionary<NSString *, id>
+    *targetOrientationPolicy;
 
 - (void)beginVerifiedLaunchChainWithToken:(NSString *)token;
 - (void)beginUpdateSceneTransactionWithToken:(NSString *)token;
@@ -1970,6 +2241,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
     self.exactExpectedScene = nil;
     self.exactExpectedHandle = nil;
     self.exactExpectedClientProcess = nil;
+    self.targetOrientationPolicy = nil;
     self.events = nil;
     self.targetLifecycleSnapshots = nil;
     self.startedAt = nil;
@@ -2330,6 +2602,26 @@ static BOOL MFSceneSessionBuildSceneInputs(
     }
 
     self.application = application;
+    NSInteger currentOrientation = UIInterfaceOrientationUnknown;
+    MFResolveMainDisplayInterfaceOrientation(&currentOrientation, NULL);
+    self.targetOrientationPolicy =
+        MFSmallWindowInstalledOrientationPolicy(
+            bundleIdentifier, currentOrientation);
+    MFSceneSessionLogOrientationBootstrapDecision(
+        bundleIdentifier,
+        self.targetOrientationPolicy,
+        currentOrientation,
+        @"exact-existing");
+    NSLog(@"[MeiFlow] small-window target-orientation-policy bundle=%@ resolved=%d constrained=%d aspect=%@ mask=%@ preferred=%@ source=%@ sourceKey=%@ failureReason=%@ contentCaptured=0",
+          bundleIdentifier,
+          [self.targetOrientationPolicy[@"resolved"] boolValue],
+          [self.targetOrientationPolicy[@"constrained"] boolValue],
+          self.targetOrientationPolicy[@"aspect"] ?: @"",
+          self.targetOrientationPolicy[@"orientationMask"] ?: @0,
+          self.targetOrientationPolicy[@"preferredOrientation"] ?: @0,
+          self.targetOrientationPolicy[@"source"] ?: @"",
+          self.targetOrientationPolicy[@"sourceKey"] ?: @"",
+          self.targetOrientationPolicy[@"failureReason"] ?: @"");
     self.mainDisplaySceneManager = mainDisplaySceneManager;
     self.sceneHandle = matchedHandle;
     self.displayIdentity = MFSceneSessionExactObjectGetter(
@@ -2531,6 +2823,31 @@ static BOOL MFSceneSessionBuildSceneInputs(
                                 applicationBundleIdentifier : @""
                     }
                 );
+            }
+            if (error == nil) {
+                NSInteger currentOrientation =
+                    UIInterfaceOrientationUnknown;
+                MFResolveMainDisplayInterfaceOrientation(
+                    &currentOrientation, NULL);
+                self.targetOrientationPolicy =
+                    MFSmallWindowInstalledOrientationPolicy(
+                        self.activeRequest.bundleIdentifier,
+                        currentOrientation);
+                MFSceneSessionLogOrientationBootstrapDecision(
+                    self.activeRequest.bundleIdentifier,
+                    self.targetOrientationPolicy,
+                    currentOrientation,
+                    @"owner-chain");
+                NSLog(@"[MeiFlow] small-window target-orientation-policy bundle=%@ resolved=%d constrained=%d aspect=%@ mask=%@ preferred=%@ source=%@ sourceKey=%@ failureReason=%@ contentCaptured=0",
+                      self.activeRequest.bundleIdentifier,
+                      [self.targetOrientationPolicy[@"resolved"] boolValue],
+                      [self.targetOrientationPolicy[@"constrained"] boolValue],
+                      self.targetOrientationPolicy[@"aspect"] ?: @"",
+                      self.targetOrientationPolicy[@"orientationMask"] ?: @0,
+                      self.targetOrientationPolicy[@"preferredOrientation"] ?: @0,
+                      self.targetOrientationPolicy[@"source"] ?: @"",
+                      self.targetOrientationPolicy[@"sourceKey"] ?: @"",
+                      self.targetOrientationPolicy[@"failureReason"] ?: @"");
             }
         }
         if (error == nil) {
@@ -3285,6 +3602,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 self.sceneHandle,
                 self.transitionParameters,
                 self.processIdentity,
+                self.targetOrientationPolicy,
+                nil,
                 &sceneDefinition,
                 &sceneParameters,
                 &sceneInputDetails,
@@ -4080,6 +4399,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 self.sceneHandle,
                 self.transitionParameters,
                 self.processIdentity,
+                self.targetOrientationPolicy,
+                scene,
                 &sceneDefinition,
                 &sceneParameters,
                 &sceneInputDetails,
@@ -4634,6 +4955,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
         [hostDetails mutableCopy] ?: [NSMutableDictionary dictionary];
     sessionHostDetails[@"sceneAcquisitionMode"] =
         self.sceneAcquisitionMode ?: @"unknown";
+    sessionHostDetails[@"targetOrientationPolicy"] =
+        self.targetOrientationPolicy ?: @{};
     hostDetails = [sessionHostDetails copy];
     if ([self.sceneAcquisitionMode isEqualToString:@"cold-create"]) {
         MFApplicationLifecycleRecord *record =
@@ -4723,6 +5046,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
             mutableCopy];
     runtimeContracts[@"lifecycleStore"] =
         [self.lifecycleStore diagnosticSnapshot];
+    runtimeContracts[@"targetOrientationPolicy"] =
+        self.targetOrientationPolicy ?: @{};
     session.runtimeContracts = [runtimeContracts copy];
     session.ownerObjects = [ownerObjects copy];
     session.application = self.application;

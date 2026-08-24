@@ -10,8 +10,10 @@
 #import "MFPassThroughWindow.h"
 #import "MFFullscreenShrinkGestureRecognizer.h"
 #import "MFSmallWindowAppCatalog.h"
+#import "MFSmallWindowDisplayCoordinateMapper.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInteractionGeometry.h"
+#import "MFSmallWindowLandscapeWorkspaceGeometry.h"
 #import "MFSmallWindowMorePanelController.h"
 #import "MFSmallWindowQuickItem.h"
 #import "MFSmallWindowQuickItemProvider.h"
@@ -84,11 +86,15 @@ static BOOL MFLauncherVisibleFloatingDockWindowLevel(CGFloat *levelOut) {
 
 static BOOL MFLauncherForegroundIsLandscape(
     BOOL *resolvedOut,
+    UIInterfaceOrientation *interfaceOrientationOut,
     NSString **routeOut,
     NSDictionary<NSString *, id> **evidenceOut
 ) {
     if (resolvedOut != NULL) {
         *resolvedOut = NO;
+    }
+    if (interfaceOrientationOut != NULL) {
+        *interfaceOrientationOut = UIInterfaceOrientationUnknown;
     }
     NSString *frontmostBundleIdentifier = @"";
     NSDictionary<NSString *, id> *frontmostDetails = nil;
@@ -107,12 +113,19 @@ static BOOL MFLauncherForegroundIsLandscape(
     }
 
     NSDictionary<NSString *, id> *systemOrientationDetails = nil;
+    NSInteger exactSystemOrientation = UIInterfaceOrientationUnknown;
+    BOOL exactSystemOrientationResolved =
+        MFResolveMainDisplayInterfaceOrientation(
+            &exactSystemOrientation, &systemOrientationDetails);
     MFMainDisplayOrientationResolutionState systemOrientation =
-        MFResolveMainDisplayOrientation(&systemOrientationDetails);
+        (MFMainDisplayOrientationResolutionState)[
+            systemOrientationDetails[@"stateValue"] integerValue];
     MFSmallWindowLauncherOrientationEvidence systemEvidence =
         MFSmallWindowLauncherOrientationEvidenceUnresolved;
     BOOL systemOrientationConflict =
         [systemOrientationDetails[@"conflictingSamples"] boolValue];
+    BOOL systemDirectionalConflict =
+        [systemOrientationDetails[@"directionalConflict"] boolValue];
     if (systemOrientationConflict) {
         systemEvidence = MFSmallWindowLauncherOrientationEvidenceConflict;
     } else if (systemOrientation ==
@@ -187,11 +200,26 @@ static BOOL MFLauncherForegroundIsLandscape(
     if (resolvedOut != NULL) {
         *resolvedOut = decision.resolved;
     }
+    UIInterfaceOrientation exactOrientation = UIInterfaceOrientationUnknown;
+    if (launcherFrontmostState ==
+            MFSmallWindowLauncherFrontmostStateHome) {
+        exactOrientation = UIInterfaceOrientationPortrait;
+    } else if (!systemOrientationConflict &&
+        !systemDirectionalConflict && exactSystemOrientationResolved) {
+        exactOrientation =
+            (UIInterfaceOrientation)exactSystemOrientation;
+    }
+    if (interfaceOrientationOut != NULL) {
+        *interfaceOrientationOut = exactOrientation;
+    }
     if (evidenceOut != NULL) {
         *evidenceOut = @{
             @"capturedAt": [NSDate date],
             @"decisionResolved": @(decision.resolved),
             @"decisionLandscape": @(decision.landscape),
+            @"exactOrientationResolved": @(
+                exactOrientation != UIInterfaceOrientationUnknown),
+            @"exactInterfaceOrientation": @(exactOrientation),
             @"route": route,
             @"frontmostState":
                 MFFrontmostApplicationResolutionStateName(frontmostState),
@@ -228,6 +256,75 @@ static BOOL MFLauncherForegroundIsLandscape(
     return decision.landscape;
 }
 
+static BOOL MFLauncherPandaDisplayGeometry(
+    UIView *rootView,
+    UIWindow *window,
+    UIInterfaceOrientation orientation,
+    CGRect *displayBoundsOut,
+    CGRect *safeDisplayBoundsOut,
+    NSDictionary<NSString *, id> **detailsOut
+) {
+    if (displayBoundsOut != NULL) {
+        *displayBoundsOut = CGRectZero;
+    }
+    if (safeDisplayBoundsOut != NULL) {
+        *safeDisplayBoundsOut = CGRectZero;
+    }
+    UIWindowScene *windowScene = window.windowScene;
+    UIScreen *screen = windowScene.screen ?: UIScreen.mainScreen;
+    id<UICoordinateSpace> displaySpace = screen.coordinateSpace;
+    CGRect displayBounds = displaySpace.bounds;
+    CGRect localSafeBounds = rootView.safeAreaLayoutGuide.layoutFrame;
+    if (CGRectIsEmpty(localSafeBounds)) {
+        localSafeBounds = rootView.bounds;
+    }
+    CGRect convertedSafeBounds = CGRectStandardize(
+        [rootView convertRect:localSafeBounds
+             toCoordinateSpace:displaySpace]);
+    CGRect safeDisplayBounds = CGRectIntersection(
+        CGRectStandardize(displayBounds), convertedSafeBounds);
+    CGPoint displayCenter = CGPointMake(
+        CGRectGetMidX(displayBounds), CGRectGetMidY(displayBounds));
+    CGPoint localCenter = [rootView convertPoint:displayCenter
+                             fromCoordinateSpace:displaySpace];
+    CGPoint roundTripCenter = [rootView convertPoint:localCenter
+                                   toCoordinateSpace:displaySpace];
+    CGFloat roundTripDelta = hypot(
+        roundTripCenter.x - displayCenter.x,
+        roundTripCenter.y - displayCenter.y);
+    BOOL concreteLandscape = UIInterfaceOrientationIsLandscape(orientation);
+    BOOL displayLandscape = CGRectGetWidth(displayBounds) >
+        CGRectGetHeight(displayBounds);
+    BOOL valid = rootView != nil && window != nil &&
+        rootView.window == window && concreteLandscape &&
+        !CGRectIsEmpty(displayBounds) && displayLandscape &&
+        !CGRectIsEmpty(safeDisplayBounds) && isfinite(roundTripDelta) &&
+        roundTripDelta <= 1.0;
+    if (valid && displayBoundsOut != NULL) {
+        *displayBoundsOut = displayBounds;
+    }
+    if (valid && safeDisplayBoundsOut != NULL) {
+        *safeDisplayBoundsOut = safeDisplayBounds;
+    }
+    if (detailsOut != NULL) {
+        *detailsOut = @{
+            @"resolved": @(valid),
+            @"interfaceOrientation": @(orientation),
+            @"orientationLandscape": @(concreteLandscape),
+            @"displayBounds": NSStringFromCGRect(displayBounds),
+            @"displayLandscape": @(displayLandscape),
+            @"localSafeBounds": NSStringFromCGRect(localSafeBounds),
+            @"safeDisplayBounds": NSStringFromCGRect(safeDisplayBounds),
+            @"roundTripDelta": @(isfinite(roundTripDelta) ?
+                roundTripDelta : -1.0),
+            @"coordinateSpace": @"UIScreen.coordinateSpace",
+            @"conversion": @"UIView-UICoordinateSpace-round-trip",
+            @"readOnly": @YES
+        };
+    }
+    return valid;
+}
+
 @interface MFSmallWindowLauncherController ()
 
 @property (nonatomic, strong, nullable) MFPassThroughWindow *window;
@@ -238,6 +335,20 @@ static BOOL MFLauncherForegroundIsLandscape(
 @property (nonatomic, assign) BOOL pandaOrbOnLeftSide;
 @property (nonatomic, assign) BOOL landscapeMode;
 @property (nonatomic, assign) BOOL orientationRouteResolved;
+@property (nonatomic, assign) UIInterfaceOrientation
+    resolvedDisplayOrientation;
+@property (nonatomic, assign) BOOL pandaGeometryResolved;
+@property (nonatomic, assign) CGRect pandaDisplayBounds;
+@property (nonatomic, assign) CGRect pandaSafeDisplayBounds;
+@property (nonatomic, copy) NSDictionary<NSString *, id>
+    *pandaGeometryDetails;
+@property (nonatomic, strong, nullable) UIView *landscapeRailView;
+@property (nonatomic, strong, nullable) UIScrollView *landscapeRailScrollView;
+@property (nonatomic, copy) NSArray<UIButton *> *landscapeRailButtons;
+@property (nonatomic, assign) BOOL landscapeRailRequestedVisible;
+@property (nonatomic, assign) BOOL landscapeRailVisible;
+@property (nonatomic, copy) NSString *landscapeRailHitContractSignature;
+@property (nonatomic, assign) BOOL landscapeQuickSessionDockVisible;
 @property (nonatomic, copy) NSString *orientationResolutionRoute;
 @property (nonatomic, copy) NSDictionary<NSString *, id>
     *orientationEvidenceDetails;
@@ -280,6 +391,14 @@ static BOOL MFLauncherForegroundIsLandscape(
     *fullscreenShrinkGestureRegistrationDetails;
 @property (nonatomic, assign) NSUInteger fullscreenShrinkInstallGeneration;
 
+- (void)rebuildLandscapeRailButtons;
+- (void)layoutLandscapeRail;
+- (void)emitLandscapeRailHitContractForReason:(NSString *)reason;
+- (void)layoutMorePanelForCurrentOrientation;
+- (void)setLandscapeRailRequestedVisible:(BOOL)visible
+                                animated:(BOOL)animated
+                                  reason:(NSString *)reason;
+
 @end
 
 @implementation MFSmallWindowLauncherController
@@ -293,7 +412,8 @@ static BOOL MFLauncherForegroundIsLandscape(
     if (self.morePanelController.isVisible) {
         state |= MFSmallWindowLauncherWindowLevelStateAppPanel;
     }
-    if (self.landscapeMode && self.pandaOrbRevealed &&
+    if (self.landscapeMode &&
+        (self.pandaOrbRevealed || self.landscapeRailVisible) &&
         !self.pandaOrbButton.hidden) {
         state |= MFSmallWindowLauncherWindowLevelStateLandscapePanda;
     }
@@ -427,6 +547,7 @@ static BOOL MFLauncherForegroundIsLandscape(
         @"orientationResolutionRoute":
             self.orientationResolutionRoute ?: @"",
         @"orientationRouteResolved": @(self.orientationRouteResolved),
+        @"interfaceOrientation": @(self.resolvedDisplayOrientation),
         @"orientationRefreshGeneration": @(
             self.orientationRefreshGeneration),
         @"lastOrientationRefreshReason":
@@ -435,8 +556,18 @@ static BOOL MFLauncherForegroundIsLandscape(
         @"systemOverlayOcclusion":
             self.systemOverlayOcclusionDetails ?: @{},
         @"pandaOrbVisible": @(!self.pandaOrbButton.hidden),
+        @"pandaGeometryResolved": @(self.pandaGeometryResolved),
+        @"pandaGeometry": self.pandaGeometryDetails ?: @{},
         @"pandaOrbRevealed": @(self.pandaOrbRevealed),
         @"pandaOrbSide": self.pandaOrbOnLeftSide ? @"left" : @"right",
+        @"landscapeRailRequestedVisible": @(
+            self.landscapeRailRequestedVisible),
+        @"landscapeRailVisible": @(self.landscapeRailVisible),
+        @"landscapeRailFrame": self.landscapeRailView == nil ? @"" :
+            NSStringFromCGRect(self.landscapeRailView.frame),
+        @"landscapeRailItemCount": @(self.landscapeRailButtons.count),
+        @"landscapeQuickSessionDockVisible": @(
+            self.landscapeQuickSessionDockVisible),
         @"fanMenuVisible": @(self.fanMenuVisible),
         @"appPanelVisible": @(self.morePanelController.isVisible),
         @"appPanelManageMode": @(self.morePanelController.isManaging),
@@ -932,13 +1063,17 @@ static BOOL MFLauncherForegroundIsLandscape(
     self.orientationResolutionRoute = @"not-resolved";
     NSString *initialOrientationRoute = nil;
     BOOL initialOrientationResolved = NO;
+    UIInterfaceOrientation initialInterfaceOrientation =
+        UIInterfaceOrientationUnknown;
     NSDictionary<NSString *, id> *initialOrientationEvidence = nil;
     self.landscapeMode = MFLauncherForegroundIsLandscape(
         &initialOrientationResolved,
+        &initialInterfaceOrientation,
         &initialOrientationRoute,
         &initialOrientationEvidence
     );
     self.orientationRouteResolved = initialOrientationResolved;
+    self.resolvedDisplayOrientation = initialInterfaceOrientation;
     self.orientationResolutionRoute = initialOrientationRoute ?: @"";
     self.orientationEvidenceDetails = initialOrientationEvidence ?: @{};
     self.lastOrientationRefreshReason = @"launcher-start";
@@ -996,13 +1131,21 @@ static BOOL MFLauncherForegroundIsLandscape(
     NSString *previousRoute = self.orientationResolutionRoute ?: @"";
     BOOL previousResolved = self.orientationRouteResolved;
     BOOL previousLandscape = self.landscapeMode;
+    UIInterfaceOrientation previousInterfaceOrientation =
+        self.resolvedDisplayOrientation;
     NSString *resolutionRoute = nil;
     NSDictionary<NSString *, id> *orientationEvidence = nil;
     BOOL resolved = NO;
+    UIInterfaceOrientation interfaceOrientation =
+        UIInterfaceOrientationUnknown;
     BOOL landscape = MFLauncherForegroundIsLandscape(
-        &resolved, &resolutionRoute, &orientationEvidence);
+        &resolved,
+        &interfaceOrientation,
+        &resolutionRoute,
+        &orientationEvidence);
     BOOL routeChanged = landscape != previousLandscape ||
-        resolved != previousResolved;
+        resolved != previousResolved ||
+        interfaceOrientation != previousInterfaceOrientation;
     BOOL resolutionSourceChanged = ![previousRoute isEqualToString:
         resolutionRoute ?: @""];
     BOOL boundsChanged = self.window != nil &&
@@ -1014,10 +1157,14 @@ static BOOL MFLauncherForegroundIsLandscape(
     self.orientationEvidenceDetails = orientationEvidence ?: @{};
     self.orientationRouteResolved = resolved;
     self.landscapeMode = landscape;
+    self.resolvedDisplayOrientation = interfaceOrientation;
     if (routeChanged) {
         [self hideFanMenuAnimated:NO];
         [self.morePanelController dismissAnimated:NO];
         self.pandaOrbRevealed = NO;
+        self.landscapeRailRequestedVisible = NO;
+        self.landscapeRailVisible = NO;
+        self.landscapeRailView.hidden = YES;
     }
     if (self.window != nil && !CGRectIsEmpty(bounds)) {
         self.window.frame = bounds;
@@ -1036,9 +1183,12 @@ static BOOL MFLauncherForegroundIsLandscape(
             boundsChanged),
         @"previousResolved": @(previousResolved),
         @"previousLandscape": @(previousLandscape),
+        @"previousInterfaceOrientation": @(
+            previousInterfaceOrientation),
         @"previousResolutionRoute": previousRoute,
         @"resolved": @(resolved),
         @"landscape": @(landscape),
+        @"interfaceOrientation": @(interfaceOrientation),
         @"route": !resolved ? @"unresolved-disabled" : (landscape
             ? @"landscape-panda-orb" : @"portrait-bottom-corners"),
         @"orientationResolutionRoute":
@@ -1064,31 +1214,129 @@ static BOOL MFLauncherForegroundIsLandscape(
     if (CGRectIsEmpty(bounds)) {
         return;
     }
-    UIEdgeInsets safe = self.window.safeAreaInsets;
-    CGFloat half = MFLauncherPandaOrbSize * 0.5;
-    CGFloat minimumY = safe.top + half + 6.0;
-    CGFloat maximumY = CGRectGetHeight(bounds) - safe.bottom - half - 6.0;
-    CGFloat yRatio = MFLauncherClamp(
-        MFSmallWindowPreferenceCGFloat(@"LandscapePandaOrbYRatio", 0.56),
-        0.0,
-        1.0
-    );
-    CGFloat revealedX = self.pandaOrbOnLeftSide
-        ? safe.left + half + MFLauncherPandaRevealedInset
-        : CGRectGetWidth(bounds) - safe.right - half -
-            MFLauncherPandaRevealedInset;
-    CGFloat hiddenX = self.pandaOrbOnLeftSide
-        ? CGRectGetMinX(bounds) : CGRectGetMaxX(bounds);
-    self.pandaOrbButton.center = CGPointMake(
-        self.pandaOrbRevealed ? revealedX : hiddenX,
-        MFLauncherClamp(yRatio * CGRectGetHeight(bounds), minimumY, maximumY)
-    );
-    self.pandaOrbButton.alpha = self.pandaOrbRevealed
-        ? 1.0 : MFLauncherPandaHiddenAlpha;
-    [self.morePanelController layoutInBounds:bounds
-                                   safeInsets:safe
-                                    landscape:self.landscapeMode
-                             preferredLeftSide:self.pandaOrbOnLeftSide];
+    self.pandaGeometryResolved = NO;
+    self.pandaDisplayBounds = CGRectZero;
+    self.pandaSafeDisplayBounds = CGRectZero;
+    self.pandaGeometryDetails = @{
+        @"resolved": @NO,
+        @"reason": self.landscapeMode
+            ? @"coordinate-space-contract-unresolved"
+            : @"portrait-route"
+    };
+    if (self.landscapeMode) {
+        // Landscape Workspace is a fixed physical-left composition: Panda,
+        // App/Quick Session rail, then the Lightweight shell slot.
+        self.pandaOrbOnLeftSide = YES;
+        CGRect displayBounds = CGRectZero;
+        CGRect safeDisplayBounds = CGRectZero;
+        NSDictionary<NSString *, id> *geometryDetails = nil;
+        BOOL geometryResolved = MFLauncherPandaDisplayGeometry(
+            self.rootView,
+            self.window,
+            self.resolvedDisplayOrientation,
+            &displayBounds,
+            &safeDisplayBounds,
+            &geometryDetails);
+        self.pandaGeometryResolved = geometryResolved;
+        self.pandaGeometryDetails = geometryDetails ?: @{};
+        if (geometryResolved) {
+            self.pandaDisplayBounds = displayBounds;
+            self.pandaSafeDisplayBounds = safeDisplayBounds;
+            CGFloat half = MFLauncherPandaOrbSize * 0.5;
+            CGFloat minimumY = CGRectGetMinY(safeDisplayBounds) + half + 6.0;
+            CGFloat maximumY = CGRectGetMaxY(safeDisplayBounds) - half - 6.0;
+            CGFloat yRatio = MFLauncherClamp(
+                MFSmallWindowPreferenceCGFloat(
+                    @"LandscapePandaOrbYRatio", 0.56),
+                0.0,
+                1.0);
+            CGFloat displayY = MFLauncherClamp(
+                CGRectGetMinY(displayBounds) +
+                    yRatio * CGRectGetHeight(displayBounds),
+                minimumY,
+                maximumY);
+            CGFloat revealedX = self.pandaOrbOnLeftSide
+                ? CGRectGetMinX(safeDisplayBounds) + half +
+                    MFLauncherPandaRevealedInset
+                : CGRectGetMaxX(safeDisplayBounds) - half -
+                    MFLauncherPandaRevealedInset;
+            CGFloat hiddenX = self.pandaOrbOnLeftSide
+                ? CGRectGetMinX(displayBounds) : CGRectGetMaxX(displayBounds);
+            CGPoint displayCenter = CGPointMake(
+                self.landscapeRailRequestedVisible ? hiddenX :
+                    (self.pandaOrbRevealed ? revealedX : hiddenX),
+                displayY);
+            UIScreen *screen = self.window.windowScene.screen ?:
+                UIScreen.mainScreen;
+            self.pandaOrbButton.center = [self.rootView
+                convertPoint:displayCenter
+                fromCoordinateSpace:screen.coordinateSpace];
+        }
+    }
+    CGAffineTransform contentRotation = CGAffineTransformIdentity;
+    if (self.landscapeMode && self.pandaGeometryResolved) {
+        UIScreen *screen = self.window.windowScene.screen ?:
+            UIScreen.mainScreen;
+        NSDictionary<NSString *, id> *mappingDetails = nil;
+        BOOL mappingResolved = MFSmallWindowResolveDisplayTransformForView(
+            self.rootView, screen, &contentRotation, &mappingDetails);
+        if (!mappingResolved) {
+            self.pandaGeometryResolved = NO;
+            self.pandaGeometryDetails = mappingDetails ?: @{};
+            contentRotation = CGAffineTransformIdentity;
+        }
+    }
+    self.pandaOrbButton.imageView.transform = contentRotation;
+    self.pandaOrbButton.titleLabel.transform = contentRotation;
+    [self layoutLandscapeRail];
+    self.pandaOrbButton.alpha = self.landscapeRailVisible ? 1.0 :
+        (self.pandaOrbRevealed ? 1.0 : MFLauncherPandaHiddenAlpha);
+    [self layoutMorePanelForCurrentOrientation];
+}
+
+- (void)layoutMorePanelForCurrentOrientation {
+    if (self.morePanelController == nil || self.rootView == nil) {
+        return;
+    }
+    UIControl *backdrop = self.morePanelController.backdropView;
+    backdrop.transform = CGAffineTransformIdentity;
+    if (self.landscapeMode && self.pandaGeometryResolved) {
+        CGRect displayBounds = self.pandaDisplayBounds;
+        CGRect physicalBounds = CGRectMake(
+            0.0, 0.0,
+            CGRectGetWidth(displayBounds),
+            CGRectGetHeight(displayBounds));
+        [self.morePanelController layoutInBounds:physicalBounds
+                                       safeInsets:UIEdgeInsetsZero
+                                        landscape:YES
+                                 preferredLeftSide:YES];
+        UIScreen *screen = self.window.windowScene.screen ?:
+            UIScreen.mainScreen;
+        CGPoint physicalCenter = CGPointMake(
+            CGRectGetMidX(displayBounds), CGRectGetMidY(displayBounds));
+        backdrop.bounds = physicalBounds;
+        backdrop.center = [self.rootView
+            convertPoint:physicalCenter
+            fromCoordinateSpace:screen.coordinateSpace];
+        CGAffineTransform displayTransform = CGAffineTransformIdentity;
+        NSDictionary<NSString *, id> *mappingDetails = nil;
+        if (!MFSmallWindowResolveDisplayTransformForView(
+                self.rootView,
+                screen,
+                &displayTransform,
+                &mappingDetails)) {
+            [self.morePanelController dismissAnimated:NO];
+            self.pandaGeometryResolved = NO;
+            self.pandaGeometryDetails = mappingDetails ?: @{};
+            return;
+        }
+        backdrop.transform = displayTransform;
+    } else {
+        [self.morePanelController layoutInBounds:self.rootView.bounds
+                                       safeInsets:self.window.safeAreaInsets
+                                        landscape:NO
+                                 preferredLeftSide:self.pandaOrbOnLeftSide];
+    }
 }
 
 - (void)reloadPreferences {
@@ -1099,11 +1347,16 @@ static BOOL MFLauncherForegroundIsLandscape(
     BOOL locked = [self isSpringBoardLocked];
     BOOL showPanda = enabled && orbEnabled && self.landscapeMode &&
         self.orientationRouteResolved &&
+        self.pandaGeometryResolved &&
         !self.hiddenForActiveWindow && !locked;
     self.pandaOrbButton.hidden = !showPanda;
     self.pandaOrbButton.userInteractionEnabled = showPanda;
-    self.pandaOrbButton.alpha = self.pandaOrbRevealed
-        ? 1.0 : MFLauncherPandaHiddenAlpha;
+    self.pandaOrbButton.alpha = self.landscapeRailVisible ||
+        self.pandaOrbRevealed ? 1.0 : MFLauncherPandaHiddenAlpha;
+    if (self.landscapeRailVisible) {
+        [self rebuildLandscapeRailButtons];
+        [self layoutLandscapeRail];
+    }
 
     BOOL portraitRouteUnavailable = !enabled || !edgeEnabled ||
         !self.orientationRouteResolved || self.landscapeMode ||
@@ -1113,7 +1366,9 @@ static BOOL MFLauncherForegroundIsLandscape(
     }
     BOOL launcherInteractionUnavailable = !enabled ||
         !self.orientationRouteResolved || self.hiddenForActiveWindow || locked ||
-        (self.landscapeMode ? !orbEnabled : !edgeEnabled);
+        (self.landscapeMode
+            ? (!orbEnabled || !self.pandaGeometryResolved)
+            : !edgeEnabled);
     if (launcherInteractionUnavailable) {
         [self.morePanelController dismissAnimated:NO];
         if (self.pandaOrbRevealed) {
@@ -1181,6 +1436,282 @@ static BOOL MFLauncherForegroundIsLandscape(
 
 #pragma mark - Landscape panda orb
 
+- (void)rebuildLandscapeRailButtons {
+    self.landscapeRailHitContractSignature = @"";
+    for (UIButton *button in self.landscapeRailButtons ?: @[]) {
+        [button removeFromSuperview];
+    }
+    if (self.landscapeRailScrollView == nil) {
+        self.landscapeRailButtons = @[];
+        return;
+    }
+    NSMutableArray<NSString *> *identifiers = [NSMutableArray array];
+    NSArray<NSString *> *quickItems = [self quickItemIdentifiers];
+    NSUInteger quickCount = MIN((NSUInteger)5, quickItems.count);
+    if (quickCount > 0) {
+        [identifiers addObjectsFromArray:[quickItems subarrayWithRange:
+            NSMakeRange(0, quickCount)]];
+    }
+    [identifiers addObject:MFLauncherMoreItemIdentifier];
+    NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
+    CGFloat pitch = 64.0;
+    [identifiers enumerateObjectsUsingBlock:^(
+        NSString *identifier,
+        NSUInteger index,
+        __unused BOOL *stop
+    ) {
+        UIButton *button = [identifier isEqualToString:
+            MFLauncherMoreItemIdentifier]
+            ? [self moreButtonWithSize:MFLauncherAppIconSize]
+            : [self quickItemButtonForIdentifier:identifier
+                                            size:MFLauncherAppIconSize];
+        button.frame = CGRectMake(
+            0.0,
+            pitch * (CGFloat)index +
+                (pitch - MFLauncherAppIconSize) * 0.5,
+            MFLauncherAppIconSize,
+            MFLauncherAppIconSize);
+        [button addTarget:self
+                   action:@selector(landscapeRailButtonTapped:)
+         forControlEvents:UIControlEventTouchUpInside];
+        [self.landscapeRailScrollView addSubview:button];
+        [buttons addObject:button];
+    }];
+    self.landscapeRailButtons = [buttons copy];
+    self.landscapeRailScrollView.contentSize = CGSizeMake(
+        MFLauncherAppIconSize,
+        MAX(CGRectGetHeight(self.landscapeRailScrollView.bounds) + 1.0,
+            pitch * (CGFloat)buttons.count));
+}
+
+- (void)ensureLandscapeRail {
+    if (self.landscapeRailView != nil || self.rootView == nil) {
+        return;
+    }
+    UIView *rail = [UIView new];
+    rail.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.22];
+    rail.layer.cornerRadius = 20.0;
+    rail.layer.cornerCurve = kCACornerCurveContinuous;
+    rail.clipsToBounds = YES;
+    rail.hidden = YES;
+    UIScrollView *scroll = [UIScrollView new];
+    scroll.showsVerticalScrollIndicator = NO;
+    scroll.showsHorizontalScrollIndicator = NO;
+    scroll.alwaysBounceVertical = YES;
+    // App icons are controls first and scrolling targets only after movement.
+    // UIScrollView may still cancel the control when a real vertical pan wins.
+    scroll.delaysContentTouches = NO;
+    scroll.canCancelContentTouches = YES;
+    scroll.directionalLockEnabled = YES;
+    scroll.decelerationRate = UIScrollViewDecelerationRateFast;
+    scroll.contentInsetAdjustmentBehavior =
+        UIScrollViewContentInsetAdjustmentNever;
+    [rail addSubview:scroll];
+    [self.rootView addSubview:rail];
+    self.landscapeRailView = rail;
+    self.landscapeRailScrollView = scroll;
+    [self rebuildLandscapeRailButtons];
+}
+
+- (void)layoutLandscapeRail {
+    if (!self.landscapeMode || !self.pandaGeometryResolved) {
+        self.landscapeRailView.hidden = YES;
+        self.landscapeRailVisible = NO;
+        return;
+    }
+    [self ensureLandscapeRail];
+    MFSmallWindowLandscapeWorkspaceGeometry geometry =
+        MFSmallWindowCalculateLandscapeWorkspaceGeometry(
+            (MFSmallWindowGeometryRect){
+                self.pandaDisplayBounds.origin.x,
+                self.pandaDisplayBounds.origin.y,
+                self.pandaDisplayBounds.size.width,
+                self.pandaDisplayBounds.size.height
+            },
+            (MFSmallWindowGeometrySize){393.0, 852.0});
+    if (!geometry.valid) {
+        self.landscapeRailView.hidden = YES;
+        self.landscapeRailVisible = NO;
+        return;
+    }
+    MFSmallWindowGeometryRect frame = geometry.launcherRailFrame;
+    UIScreen *screen = self.window.windowScene.screen ?: UIScreen.mainScreen;
+    CGPoint physicalCenter = CGPointMake(
+        frame.x + frame.width * 0.5,
+        frame.y + frame.height * 0.5);
+    self.landscapeRailView.transform = CGAffineTransformIdentity;
+    self.landscapeRailView.bounds = CGRectMake(
+        0.0, 0.0, frame.width, frame.height);
+    self.landscapeRailView.center = [self.rootView
+        convertPoint:physicalCenter
+        fromCoordinateSpace:screen.coordinateSpace];
+    self.landscapeRailScrollView.frame = self.landscapeRailView.bounds;
+    CGAffineTransform displayTransform = CGAffineTransformIdentity;
+    NSDictionary<NSString *, id> *mappingDetails = nil;
+    if (!MFSmallWindowResolveDisplayTransformForView(
+            self.rootView,
+            screen,
+            &displayTransform,
+            &mappingDetails)) {
+        self.landscapeRailView.hidden = YES;
+        self.landscapeRailView.userInteractionEnabled = NO;
+        self.landscapeRailVisible = NO;
+        self.pandaGeometryResolved = NO;
+        self.pandaGeometryDetails = mappingDetails ?: @{};
+        return;
+    }
+    self.landscapeRailView.transform = displayTransform;
+    if (self.landscapeRailButtons.count == 0) {
+        [self rebuildLandscapeRailButtons];
+    } else {
+        self.landscapeRailScrollView.contentSize = CGSizeMake(
+            MFLauncherAppIconSize,
+            MAX(CGRectGetHeight(self.landscapeRailScrollView.bounds) + 1.0,
+                64.0 * (CGFloat)self.landscapeRailButtons.count));
+    }
+    BOOL visible = self.landscapeRailRequestedVisible &&
+        !self.landscapeQuickSessionDockVisible &&
+        !self.hiddenForActiveWindow &&
+        !self.systemSwitcherVisuallyOccluded;
+    self.landscapeRailView.hidden = !visible;
+    self.landscapeRailView.userInteractionEnabled = visible;
+    self.landscapeRailVisible = visible;
+}
+
+- (void)emitLandscapeRailHitContractForReason:(NSString *)reason {
+    if (!self.landscapeRailVisible || self.window == nil ||
+        self.rootView == nil || self.landscapeRailView == nil ||
+        self.landscapeRailScrollView == nil) {
+        return;
+    }
+    UIScreen *screen = self.window.windowScene.screen ?: UIScreen.mainScreen;
+    NSMutableArray<NSString *> *entries = [NSMutableArray array];
+    [self.landscapeRailButtons enumerateObjectsUsingBlock:^(
+        UIButton *button,
+        NSUInteger index,
+        __unused BOOL *stop
+    ) {
+        CGPoint localCenter = CGPointMake(CGRectGetMidX(button.bounds),
+                                          CGRectGetMidY(button.bounds));
+        CGPoint rootPoint = [button convertPoint:localCenter
+                                           toView:self.rootView];
+        CGPoint windowPoint = [self.rootView convertPoint:rootPoint
+                                                   toView:self.window];
+        CGPoint displayPoint = [self.rootView convertPoint:rootPoint
+                                         toCoordinateSpace:
+            screen.coordinateSpace];
+        UIView *hitView = [self.window hitTest:windowPoint withEvent:nil];
+        BOOL matches = hitView == button ||
+            [hitView isDescendantOfView:button];
+        [entries addObject:[NSString stringWithFormat:
+            @"%lu:%@:frame=%@:root=%@:window=%@:display=%@:hit=%@:match=%d",
+            (unsigned long)index,
+            button.accessibilityIdentifier ?: @"",
+            NSStringFromCGRect(button.frame),
+            NSStringFromCGPoint(rootPoint),
+            NSStringFromCGPoint(windowPoint),
+            NSStringFromCGPoint(displayPoint),
+            hitView == nil ? @"nil" : NSStringFromClass(hitView.class),
+            matches]];
+    }];
+    NSString *signature = [NSString stringWithFormat:
+        @"railFrame=%@;railBounds=%@;railTransform=%@;scrollFrame=%@;contentOffset=%@;contentSize=%@;items=%@",
+        NSStringFromCGRect(self.landscapeRailView.frame),
+        NSStringFromCGRect(self.landscapeRailView.bounds),
+        NSStringFromCGAffineTransform(self.landscapeRailView.transform),
+        NSStringFromCGRect(self.landscapeRailScrollView.frame),
+        NSStringFromCGPoint(self.landscapeRailScrollView.contentOffset),
+        NSStringFromCGSize(self.landscapeRailScrollView.contentSize),
+        [entries componentsJoinedByString:@"|"]];
+    if ([signature isEqualToString:self.landscapeRailHitContractSignature]) {
+        return;
+    }
+    self.landscapeRailHitContractSignature = signature;
+    NSLog(@"[MeiFlow] launcher evidence stage=landscape-rail-hit-contract-v121 reason=%@ orientation=%ld %@ businessMutation=0",
+          reason ?: @"unknown",
+          (long)self.resolvedDisplayOrientation,
+          signature);
+}
+
+- (void)setLandscapeRailRequestedVisible:(BOOL)visible
+                                animated:(BOOL)animated
+                                  reason:(NSString *)reason {
+    if (!visible) {
+        self.landscapeRailHitContractSignature = @"";
+    }
+    self.landscapeRailRequestedVisible = visible;
+    [self layoutLandscapeRail];
+    self.landscapeRailView.alpha = visible ? 1.0 : 0.0;
+    if (visible && self.landscapeRailVisible) {
+        [self emitLandscapeRailHitContractForReason:reason];
+    }
+    if (animated && self.landscapeRailVisible) {
+        self.landscapeRailView.alpha = 0.0;
+        [UIView animateWithDuration:0.18 animations:^{
+            self.landscapeRailView.alpha = 1.0;
+        }];
+    }
+    [self reconcileLauncherWindowLevelForReason:visible
+        ? @"landscape-app-rail-shown" : @"landscape-app-rail-hidden"];
+    [self emitInteractionEvent:@"landscape-app-rail-visibility"
+                       details:@{
+        @"requestedVisible": @(visible),
+        @"visible": @(self.landscapeRailVisible),
+        @"quickSessionDockVisible": @(
+            self.landscapeQuickSessionDockVisible),
+        @"itemCount": @(self.landscapeRailButtons.count),
+        @"reason": reason ?: @""
+    }];
+}
+
+- (void)landscapeRailButtonTapped:(UIButton *)button {
+    NSString *identifier = button.accessibilityIdentifier ?: @"";
+    NSUInteger index = [self.landscapeRailButtons
+        indexOfObjectIdenticalTo:button];
+    CGPoint localCenter = CGPointMake(CGRectGetMidX(button.bounds),
+                                      CGRectGetMidY(button.bounds));
+    CGPoint rootPoint = self.rootView == nil ? CGPointZero :
+        [button convertPoint:localCenter toView:self.rootView];
+    UIScreen *screen = self.window.windowScene.screen ?: UIScreen.mainScreen;
+    CGPoint displayPoint = self.rootView == nil ? CGPointZero :
+        [self.rootView convertPoint:rootPoint
+                 toCoordinateSpace:screen.coordinateSpace];
+    NSLog(@"[MeiFlow] launcher evidence stage=landscape-rail-tap-v121 identifier=%@ index=%ld buttonFrame=%@ rootPoint=%@ displayPoint=%@ contentOffset=%@ businessMutation=0",
+          identifier,
+          index == NSNotFound ? -1L : (long)index,
+          NSStringFromCGRect(button.frame),
+          NSStringFromCGPoint(rootPoint),
+          NSStringFromCGPoint(displayPoint),
+          NSStringFromCGPoint(self.landscapeRailScrollView.contentOffset));
+    if (identifier.length == 0) {
+        return;
+    }
+    if ([identifier isEqualToString:MFLauncherMoreItemIdentifier]) {
+        [self setLandscapeRailRequestedVisible:NO
+                                      animated:YES
+                                        reason:@"ellipsis-selected"];
+        [self showAppPanelForSource:MFSmallWindowRequestSourceFloatingOrb
+                  preferredMiniSide:MFSmallWindowLauncherMiniAnchorSideRight
+                    anchorSideValid:NO];
+        return;
+    }
+    [self commitQuickItemIdentifier:identifier
+                             source:MFSmallWindowRequestSourceFloatingOrb
+                  preferredMiniSide:MFSmallWindowLauncherMiniAnchorSideRight
+                    anchorSideValid:NO];
+}
+
+- (void)setLandscapeQuickSessionDockVisible:(BOOL)visible {
+    if (_landscapeQuickSessionDockVisible == visible) {
+        return;
+    }
+    _landscapeQuickSessionDockVisible = visible;
+    [self layoutLandscapeRail];
+    [self reconcileLauncherWindowLevelForReason:visible
+        ? @"landscape-quick-dock-replaced-app-rail"
+        : @"landscape-app-rail-restored-after-quick-dock"];
+}
+
 - (void)setPandaOrbRevealed:(BOOL)revealed
                    animated:(BOOL)animated
                      reason:(NSString *)reason {
@@ -1215,22 +1746,21 @@ static BOOL MFLauncherForegroundIsLandscape(
 
 - (void)pandaOrbTapped:(__unused UIButton *)sender {
     if (!self.orientationRouteResolved || !self.landscapeMode ||
+        !self.pandaGeometryResolved ||
         [self isSpringBoardLocked]) {
         return;
     }
-    if (!self.pandaOrbRevealed) {
-        [self setPandaOrbRevealed:YES
-                         animated:YES
-                           reason:@"first-tap"];
-        return;
-    }
-    [self showAppPanelForSource:MFSmallWindowRequestSourceFloatingOrb
-              preferredMiniSide:MFSmallWindowLauncherMiniAnchorSideRight
-                anchorSideValid:NO];
+    [self setLandscapeRailRequestedVisible:
+        !self.landscapeRailRequestedVisible
+                                  animated:YES
+                                    reason:@"panda-toggle"];
+    self.pandaOrbRevealed = self.landscapeRailRequestedVisible;
+    [self layoutLauncherViews];
 }
 
 - (void)handlePandaOrbPan:(UIPanGestureRecognizer *)gesture {
     if (!self.orientationRouteResolved || !self.landscapeMode ||
+        !self.pandaGeometryResolved ||
         [self isSpringBoardLocked]) {
         return;
     }
@@ -1244,60 +1774,71 @@ static BOOL MFLauncherForegroundIsLandscape(
         return;
     }
     CGPoint translation = [gesture translationInView:self.rootView];
+    UIScreen *screen = self.window.windowScene.screen ?: UIScreen.mainScreen;
+    id<UICoordinateSpace> displaySpace = screen.coordinateSpace;
+    CGRect displayBounds = self.pandaDisplayBounds;
+    CGRect safeDisplayBounds = self.pandaSafeDisplayBounds;
     if (gesture.state == UIGestureRecognizerStateChanged) {
-        CGRect bounds = self.rootView.bounds;
-        UIEdgeInsets safe = self.window.safeAreaInsets;
         CGFloat half = MFLauncherPandaOrbSize * 0.5;
-        self.pandaOrbButton.center = CGPointMake(
-            MFLauncherClamp(self.pandaOrbDragStartCenter.x + translation.x,
-                            CGRectGetMinX(bounds),
-                            CGRectGetMaxX(bounds)),
-            MFLauncherClamp(self.pandaOrbDragStartCenter.y + translation.y,
-                            safe.top + half,
-                            CGRectGetHeight(bounds) - safe.bottom - half)
-        );
+        CGPoint localCandidate = CGPointMake(
+            self.pandaOrbDragStartCenter.x + translation.x,
+            self.pandaOrbDragStartCenter.y + translation.y);
+        CGPoint displayCandidate = [self.rootView
+            convertPoint:localCandidate toCoordinateSpace:displaySpace];
+        displayCandidate.x = MFLauncherClamp(
+            displayCandidate.x,
+            CGRectGetMinX(displayBounds),
+            CGRectGetMaxX(displayBounds));
+        displayCandidate.y = MFLauncherClamp(
+            displayCandidate.y,
+            CGRectGetMinY(safeDisplayBounds) + half,
+            CGRectGetMaxY(safeDisplayBounds) - half);
+        self.pandaOrbButton.center = [self.rootView
+            convertPoint:displayCandidate fromCoordinateSpace:displaySpace];
         return;
     }
     if (gesture.state != UIGestureRecognizerStateEnded &&
         gesture.state != UIGestureRecognizerStateCancelled) {
         return;
     }
-    CGRect bounds = self.rootView.bounds;
-    UIEdgeInsets safe = self.window.safeAreaInsets;
     CGFloat half = MFLauncherPandaOrbSize * 0.5;
-    self.pandaOrbOnLeftSide =
-        self.pandaOrbButton.center.x < CGRectGetMidX(bounds);
-    CGFloat targetX = self.pandaOrbOnLeftSide
-        ? CGRectGetMinX(bounds) : CGRectGetMaxX(bounds);
+    CGPoint displayCenter = [self.rootView
+        convertPoint:self.pandaOrbButton.center
+        toCoordinateSpace:displaySpace];
+    self.pandaOrbOnLeftSide = YES;
+    CGFloat targetX = CGRectGetMinX(displayBounds);
     CGFloat targetY = MFLauncherClamp(
-        self.pandaOrbButton.center.y,
-        safe.top + half + 6.0,
-        CGRectGetHeight(bounds) - safe.bottom - half - 6.0
-    );
+        displayCenter.y,
+        CGRectGetMinY(safeDisplayBounds) + half + 6.0,
+        CGRectGetMaxY(safeDisplayBounds) - half - 6.0);
+    CGPoint displayTarget = CGPointMake(targetX, targetY);
+    CGPoint localTarget = [self.rootView
+        convertPoint:displayTarget fromCoordinateSpace:displaySpace];
     [UIView animateWithDuration:0.20
                           delay:0.0
                         options:UIViewAnimationOptionCurveEaseOut
                      animations:^{
-        self.pandaOrbButton.center = CGPointMake(targetX, targetY);
+        self.pandaOrbButton.center = localTarget;
         self.pandaOrbButton.alpha = MFLauncherPandaHiddenAlpha;
     } completion:^(__unused BOOL finished) {
         self.pandaOrbRevealed = NO;
         [self reconcileLauncherWindowLevelForReason:
             @"landscape-panda-drag-settled"];
-        CGFloat width = MAX(CGRectGetWidth(bounds), 1.0);
-        CGFloat height = MAX(CGRectGetHeight(bounds), 1.0);
+        CGFloat width = MAX(CGRectGetWidth(displayBounds), 1.0);
+        CGFloat height = MAX(CGRectGetHeight(displayBounds), 1.0);
         MFSetSmallWindowPreferenceCGFloat(
             @"LandscapePandaOrbXRatio",
-            self.pandaOrbButton.center.x / width
+            (displayTarget.x - CGRectGetMinX(displayBounds)) / width
         );
         MFSetSmallWindowPreferenceCGFloat(
             @"LandscapePandaOrbYRatio",
-            self.pandaOrbButton.center.y / height
+            (displayTarget.y - CGRectGetMinY(displayBounds)) / height
         );
         [self emitInteractionEvent:@"landscape-panda-drag-settled"
                            details:@{
             @"side": self.pandaOrbOnLeftSide ? @"left" : @"right",
             @"center": NSStringFromCGPoint(self.pandaOrbButton.center),
+            @"displayCenter": NSStringFromCGPoint(displayTarget),
             @"alpha": @(self.pandaOrbButton.alpha)
         }];
     }];
@@ -1318,10 +1859,7 @@ static BOOL MFLauncherForegroundIsLandscape(
     self.appPanelLaunchSource = source;
     self.appPanelAnchorSide = anchorSide;
     self.appPanelAnchorSideValid = anchorSideValid;
-    [self.morePanelController layoutInBounds:self.rootView.bounds
-                                   safeInsets:self.window.safeAreaInsets
-                                    landscape:self.landscapeMode
-                             preferredLeftSide:self.pandaOrbOnLeftSide];
+    [self layoutMorePanelForCurrentOrientation];
     [self.morePanelController showAnimated:YES];
     [self emitInteractionEvent:@"flyme-more-panel-opened"
                        details:@{

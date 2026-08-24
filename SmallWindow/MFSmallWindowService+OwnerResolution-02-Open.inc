@@ -175,6 +175,16 @@
     BOOL frontmostIsTarget = frontmostState ==
             MFFrontmostApplicationResolutionStateApplication &&
         [frontmostBundleIdentifier isEqualToString:bundleIdentifier];
+    if ([self beginCrossAspectBootstrapIfNeededForBundleIdentifier:
+                bundleIdentifier
+                                                       fromSource:source
+                                                    frontmostState:frontmostState
+                                       frontmostBundleIdentifier:
+                frontmostBundleIdentifier
+                                                frontmostIsTarget:
+                frontmostIsTarget]) {
+        return;
+    }
 
     NSMutableDictionary<NSString *, id> *resolutionDetails =
         [@{
@@ -330,6 +340,55 @@
         return;
     }
 
+    MFSmallWindowCrossAspectBootstrapTransaction *crossAspectBootstrap =
+        self.context.activeCrossAspectBootstrap;
+    if (crossAspectBootstrap != nil &&
+        crossAspectBootstrap.stage ==
+            MFSmallWindowCrossAspectBootstrapStageTargetWorkspaceReady) {
+        NSString *resolvedSceneIdentifier = [identity[@"sceneIdentifier"]
+            isKindOfClass:NSString.class] ? identity[@"sceneIdentifier"] : @"";
+        BOOL exactBootstrapIdentity = targetFullscreenOwner && uniqueIdentity &&
+            [resolvedSceneIdentifier isEqualToString:
+                crossAspectBootstrap.targetSceneIdentifier] &&
+            [MFSmallWindowObjectToken(targetScene) isEqualToString:
+                crossAspectBootstrap.targetSceneToken] &&
+            [MFSmallWindowObjectToken(targetHandle) isEqualToString:
+                crossAspectBootstrap.targetHandleToken] &&
+            [MFSmallWindowObjectToken(targetClientProcess) isEqualToString:
+                crossAspectBootstrap.targetProcessToken];
+        if (!exactBootstrapIdentity ||
+            ![crossAspectBootstrap markTargetDemotionStarted]) {
+            self.context.ownerResolutionInFlight = NO;
+            [crossAspectBootstrap markFailedWithReason:
+                @"target-workspace-identity-changed-before-demotion"];
+            NSDictionary<NSString *, id> *bootstrapSnapshot =
+                [crossAspectBootstrap diagnosticSnapshot];
+            self.context.activeCrossAspectBootstrap = nil;
+            [self recordReportEvent:
+                @"cross-aspect-bootstrap-identity-rejected-v126"
+                            details:@{
+                @"transaction": bootstrapSnapshot,
+                @"resolvedSceneIdentifier": resolvedSceneIdentifier,
+                @"resolvedSceneToken": MFSmallWindowObjectToken(targetScene),
+                @"resolvedHandleToken": MFSmallWindowObjectToken(targetHandle),
+                @"resolvedProcessToken":
+                    MFSmallWindowObjectToken(targetClientProcess),
+                @"targetFullscreenOwner": @(targetFullscreenOwner),
+                @"floatingPresenterCreated": @NO
+            }
+                           terminal:YES];
+            return;
+        }
+        [self recordReportEvent:
+            @"cross-aspect-bootstrap-exact-demotion-started-v126"
+                        details:@{
+            @"transaction": [crossAspectBootstrap diagnosticSnapshot],
+            @"exactSceneOnly": @YES,
+            @"clientSurfaceRotationApplied": @NO
+        }
+                       terminal:NO];
+    }
+
     NSString *sceneIdentifier = uniqueIdentity &&
         [identity[@"sceneIdentifier"] isKindOfClass:NSString.class] ?
             identity[@"sceneIdentifier"] : @"";
@@ -373,11 +432,14 @@
     self.context.expectedDemotionClientProcess = exactHotSceneTransfer ?
         targetClientProcess : nil;
 
-    MFSmallWindowUnderlayPolicy underlayPolicy =
-        frontmostState == MFFrontmostApplicationResolutionStateHome ||
-        targetFullscreenOwner || exactRetainedBackgroundTask ?
-        MFSmallWindowUnderlayPolicyHome :
-        MFSmallWindowUnderlayPolicyPreserveCurrentApp;
+    BOOL crossAspectRestoresSource = crossAspectBootstrap != nil &&
+        crossAspectBootstrap.restorationRequired;
+    MFSmallWindowUnderlayPolicy underlayPolicy = crossAspectRestoresSource ?
+        MFSmallWindowUnderlayPolicyPreserveCurrentApp :
+        (frontmostState == MFFrontmostApplicationResolutionStateHome ||
+         targetFullscreenOwner || exactRetainedBackgroundTask ?
+            MFSmallWindowUnderlayPolicyHome :
+            MFSmallWindowUnderlayPolicyPreserveCurrentApp);
     self.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
         targetFullscreenOwner ? MFSmallWindowSurfaceOwnerWorkspaceFull :
             MFSmallWindowSurfaceOwnerNone,
@@ -763,6 +825,12 @@
     self.context.presenter = presenter;
     self.context.coordinator = coordinator;
     self.context.activeHostRevealed = NO;
+    self.context.nativeOrientationPresenterRefreshAttempted = NO;
+    self.context.nativeOrientationPresenterRefreshInFlight = NO;
+    self.context.nativeOrientationPresenterRefreshSucceeded = NO;
+    self.context.nativeOrientationInitialLayerSignature = @"";
+    self.context.nativeOrientationReplacementLayerSignature = @"";
+    self.context.nativeSurfaceEvidenceSignature = @"";
     // The launcher is a system-global entry and remains available while a
     // stable floating session exists. Backend owner transitions never suppress
     // Launcher App-intent capture; the root router queues the latest selection.
@@ -865,6 +933,11 @@
             [self recordReportEvent:event details:details terminal:NO];
         }
     };
+    presenter.quickSessionDockVisibilityHandler = ^(BOOL visible) {
+        __strong typeof(weakSelf) self = weakSelf;
+        [self.launcherController
+            setLandscapeQuickSessionDockVisible:visible];
+    };
 
     MFSmallWindowRequest *request = [[MFSmallWindowRequest alloc]
         initWithRequestIdentifier:NSUUID.UUID.UUIDString
@@ -904,6 +977,31 @@
         NSLog(@"[MeiFlow] small-window stage=host-staged source=%@ host=%@",
               MFSmallWindowRequestSourceName(source),
               NSStringFromClass(hostView.class));
+        NSDictionary<NSString *, id> *initialGeometryDiagnostics = nil;
+        NSError *initialGeometryError = nil;
+        if (![context.presenter
+                reconcileStagedHostGeometryForRequest:
+                    callbackCoordinator.activeRequest
+                                         diagnostics:
+                    &initialGeometryDiagnostics
+                                               error:&initialGeometryError]) {
+            [self abortFloatingOpenForCoordinator:callbackCoordinator
+                                 bundleIdentifier:bundleIdentifier
+                                            reason:
+                @"initial-host-geometry-reconciliation-failed"
+                                           details:@{
+                @"error": initialGeometryError.localizedDescription ?: @"",
+                @"geometry": initialGeometryDiagnostics ?: @{}
+            }
+                                 restoreFullscreen:exactSceneOnly];
+            return;
+        }
+        [self recordReportEvent:@"initial-host-geometry-reconciled"
+                        details:@{
+            @"bundleIdentifier": bundleIdentifier,
+            @"geometry": initialGeometryDiagnostics ?: @{}
+        }
+                       terminal:NO];
         [self reconcileStartupCoverForBundleIdentifier:bundleIdentifier
                                         nativeHostSize:hostView.bounds.size
                                              presenter:context.presenter];

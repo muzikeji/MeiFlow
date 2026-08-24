@@ -1,0 +1,75 @@
+#!/bin/sh
+set -eu
+
+MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
+MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
+MF_PRESENTER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.h"
+MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
+MF_DOCK="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockView.m"
+MF_OPEN="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+OwnerResolution-02-Open.inc"
+MF_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+Router-01-Lifecycle.inc"
+MF_MAPPER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowDisplayCoordinateMapper.m"
+
+require() {
+    if ! grep -Fq "$2" "$1"; then
+        echo "$3" >&2
+        exit 1
+    fi
+}
+
+require "$MF_LAUNCHER" 'quickCount = MIN((NSUInteger)5' \
+    "Landscape rail must contain at most five configured Apps"
+require "$MF_LAUNCHER" '[identifiers addObject:MFLauncherMoreItemIdentifier]' \
+    "Landscape rail sixth action must be the More ellipsis"
+require "$MF_LAUNCHER" 'alwaysBounceVertical = YES' \
+    "Landscape App rail must be vertically scrollable"
+require "$MF_LAUNCHER" 'setLandscapeQuickSessionDockVisible:' \
+    "Launcher rail must expose the Quick Session replacement gate"
+require "$MF_PRESENTER" 'MFQuickSessionDockLayoutAxisVertical' \
+    "Landscape Quick Session Dock must use the vertical axis"
+require "$MF_PRESENTER" 'launcherRailFrame' \
+    "Quick Session Dock must occupy the same physical slot as the App rail"
+require "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLandscapeWorkspaceGeometry.c" \
+    'slotX = displayBounds.x + 94.0 * xScale' \
+    "The accepted shell slot must leave the complete avatar Dock visible"
+require "$MF_PRESENTER" 'landscapeGeometry.shellVisualFrame' \
+    "Landscape shell must use the fixed physical workspace slot"
+require "$MF_OPEN" 'quickSessionDockVisibilityHandler' \
+    "Service must coordinate App-rail replacement from rendered Dock visibility"
+require "$MF_DOCK" 'MFQuickSessionDockLayoutAxisVertical' \
+    "Quick Session Dock view must implement a vertical layout"
+require "$MF_LAUNCHER" 'MFSmallWindowResolveDisplayTransformForView' \
+    "Panda, rail, and More must share the UIKit display-axis mapper"
+require "$MF_PRESENTER" 'MFSmallWindowResolveDisplayTransformForView' \
+    "Landscape shell and avatar Dock must share the UIKit display-axis mapper"
+require "$MF_MAPPER" 'fromCoordinateSpace:displaySpace' \
+    "The display mapper must derive its basis through UIKit coordinate conversion"
+require "$MF_PRESENTER" 'viewDidLayoutSubviews' \
+    "Dynamic workspace reflow must observe the native UIKit layout transaction"
+require "$MF_PRESENTER" '@"transition-completion"' \
+    "Dynamic workspace reflow must wait for the system transition completion"
+require "$MF_PRESENTER" 'stableDisplayBasis' \
+    "Dynamic workspace reflow must require orientation and display bounds to agree"
+require "$MF_PRESENTER" 'dynamic-workspace-reflow-v125' \
+    "Dynamic workspace reflow must publish one auditable runtime contract"
+require "$MF_PRESENTER" 'shellIdentityPreserved' \
+    "Dynamic workspace reflow must report exact shell identity preservation"
+require "$MF_PRESENTER" 'hostIdentityPreserved' \
+    "Dynamic workspace reflow must report exact hosted-surface identity preservation"
+require "$MF_PRESENTER" 'clientSurfaceRotationApplied=0' \
+    "Dynamic workspace reflow must retain the native client orientation"
+require "$MF_PRESENTER_HEADER" 'reconcileDisplayWorkspaceForReason:' \
+    "Service-owned display events must have one idempotent Presenter entrypoint"
+require "$MF_LIFECYCLE" 'MFBridgeForegroundStateDidChangeNotification' \
+    "Stable App geometry evidence must trigger display workspace reconciliation"
+require "$MF_LIFECYCLE" '@"front-display-event-v125"' \
+    "Front-display changes must make an immediate fail-closed reflow attempt"
+require "$MF_LIFECYCLE" '@"foreground-bridge-state-v125"' \
+    "Stable foreground geometry must confirm a deferred display reflow"
+if grep -Eq 'CGAffineTransform(Make)?Rotation|M_PI_2' "$MF_PRESENTER"; then
+    echo "Dynamic workspace reflow must not rotate the hosted client layer" >&2
+    exit 1
+fi
+
+echo "MFSmallWindowLandscapeWorkspaceSourceTests passed"

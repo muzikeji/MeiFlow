@@ -95,8 +95,24 @@
     BOOL preserveExactApplicationTask =
         self.context.activeOpenUsesExactExistingScene ||
         self.context.workspaceRouteReacquiredDuringFloatingOpen;
+    NSLog(@"[MeiFlow] small-window evidence stage=floating-open-abort-v120 bundle=%@ reason=%@ restoreFullscreen=%d preserveExactTask=%d coordinatorState=%ld hostRevealed=%d refreshAttempted=%d refreshInFlight=%d refreshSucceeded=%d leaseOwner=%ld leaseTarget=%ld leasePhase=%ld leaseGeneration=%lu lastNativeState=%@ businessMutation=0",
+          bundleIdentifier ?: @"",
+          reason ?: @"unknown",
+          restoreFullscreen,
+          preserveExactApplicationTask,
+          (long)(coordinator == nil ? -1 : coordinator.state),
+          self.context.activeHostRevealed,
+          self.context.nativeOrientationPresenterRefreshAttempted,
+          self.context.nativeOrientationPresenterRefreshInFlight,
+          self.context.nativeOrientationPresenterRefreshSucceeded,
+          (long)self.context.surfaceLease.owner,
+          (long)self.context.surfaceLease.targetOwner,
+          (long)self.context.surfaceLease.transferPhase,
+          (unsigned long)self.context.surfaceLease.generation,
+          self.context.nativeSurfaceEvidenceSignature ?: @"");
     [self hideStartupCover];
     self.context.activeHostRevealed = NO;
+    self.context.nativeOrientationPresenterRefreshInFlight = NO;
     self.context.surfaceReadinessGeneration += 1;
     self.context.surfaceTimelineGeneration += 1;
     if (self.context.surfaceLease.transferPhase !=

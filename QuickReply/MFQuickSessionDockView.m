@@ -180,7 +180,7 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
                 selected:(BOOL)selected
                   pinned:(BOOL)pinned
                hasUnread:(BOOL)hasUnread;
-- (void)layoutForPitch:(CGFloat)pitch avatarDiameter:(CGFloat)avatarDiameter;
+- (void)layoutAvatarWithDiameter:(CGFloat)avatarDiameter;
 
 @end
 
@@ -258,10 +258,16 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
         (selected ? UIAccessibilityTraitSelected : 0);
 }
 
-- (void)layoutForPitch:(CGFloat)pitch avatarDiameter:(CGFloat)avatarDiameter {
-    self.bounds = CGRectMake(0.0, 0.0, pitch, pitch);
-    CGFloat inset = (pitch - avatarDiameter) * 0.5;
-    CGRect avatarFrame = CGRectMake(inset, inset,
+- (void)layoutAvatarWithDiameter:(CGFloat)avatarDiameter {
+    // A vertical slot is narrower than it is tall. Center on the control's
+    // actual cross/main axes independently; reusing the vertical pitch for x
+    // placed the 32pt avatar at x~=22 inside a 40pt rail and clipped its right
+    // half at the scroll view boundary.
+    CGFloat horizontalInset =
+        (CGRectGetWidth(self.bounds) - avatarDiameter) * 0.5;
+    CGFloat verticalInset =
+        (CGRectGetHeight(self.bounds) - avatarDiameter) * 0.5;
+    CGRect avatarFrame = CGRectMake(horizontalInset, verticalInset,
                                     avatarDiameter, avatarDiameter);
     self.avatarImageView.frame = avatarFrame;
     self.selectionRingView.frame = avatarFrame;
@@ -299,6 +305,7 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
 @property (nonatomic, assign) BOOL hasDeferredSnapshot;
 @property (nonatomic, assign) BOOL deferredSnapshotAnimated;
 @property (nonatomic, assign) BOOL interactionEnabled;
+@property (nonatomic, copy) NSString *lastGeometryEvidenceSignature;
 
 - (MFQuickSessionAvatarControl *)newControlForItem:
         (MFQuickSessionDockItem *)item;
@@ -335,6 +342,8 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
         _displayItems = @[];
         _controls = @[];
         _interactionEnabled = YES;
+        _layoutAxis = MFQuickSessionDockLayoutAxisHorizontal;
+        _lastGeometryEvidenceSignature = @"";
     }
     return self;
 }
@@ -359,18 +368,20 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
     if (self.displayItems.count >= MFQuickSessionDockVisibleSlotCount) {
         return YES;
     }
-    CGFloat dockWidth = CGRectGetWidth(self.bounds);
-    CGFloat pitch = MFQuickSessionDockSlotPitch(dockWidth);
-    CGFloat leadingInset = MFQuickSessionDockLeadingInset(
-        dockWidth,
-        self.displayItems.count
-    );
-    CGRect occupiedSlots = CGRectMake(
-        leadingInset,
-        0.0,
-        pitch * (CGFloat)self.displayItems.count,
-        CGRectGetHeight(self.bounds)
-    );
+    BOOL vertical = self.layoutAxis == MFQuickSessionDockLayoutAxisVertical;
+    CGFloat extent = vertical ? CGRectGetHeight(self.bounds) :
+        CGRectGetWidth(self.bounds);
+    CGFloat pitch = extent /
+        (CGFloat)MFQuickSessionDockVisibleSlotCount;
+    CGFloat leadingInset = self.displayItems.count >=
+            MFQuickSessionDockVisibleSlotCount
+        ? 0.0 : (extent - pitch * (CGFloat)self.displayItems.count) * 0.5;
+    CGRect occupiedSlots = vertical
+        ? CGRectMake(0.0, leadingInset, CGRectGetWidth(self.bounds),
+            pitch * (CGFloat)self.displayItems.count)
+        : CGRectMake(leadingInset, 0.0,
+            pitch * (CGFloat)self.displayItems.count,
+            CGRectGetHeight(self.bounds));
     return CGRectContainsPoint(occupiedSlots, point);
 }
 
@@ -557,31 +568,92 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
 - (void)layoutSubviews {
     [super layoutSubviews];
     self.scrollView.frame = self.bounds;
-    CGFloat dockWidth = CGRectGetWidth(self.bounds);
-    CGFloat pitch = MFQuickSessionDockSlotPitch(dockWidth);
-    CGFloat avatarDiameter = MFQuickSessionDockAvatarDiameter(dockWidth);
+    BOOL vertical = self.layoutAxis == MFQuickSessionDockLayoutAxisVertical;
+    CGFloat extent = vertical ? CGRectGetHeight(self.bounds) :
+        CGRectGetWidth(self.bounds);
+    CGFloat pitch = extent /
+        (CGFloat)MFQuickSessionDockVisibleSlotCount;
+    CGFloat avatarDiameter = MIN(CGRectGetWidth(self.bounds), pitch) *
+        MFQuickSessionDockAvatarDiameterRatio;
     NSUInteger count = self.displayItems.count;
-    CGFloat leadingInset = MFQuickSessionDockLeadingInset(dockWidth, count);
-    CGFloat contentWidth = count > MFQuickSessionDockVisibleSlotCount
-        ? pitch * (CGFloat)count : dockWidth;
-    self.scrollView.contentSize = CGSizeMake(contentWidth,
-                                              CGRectGetHeight(self.bounds));
+    CGFloat leadingInset = count >= MFQuickSessionDockVisibleSlotCount
+        ? 0.0 : (extent - pitch * (CGFloat)count) * 0.5;
+    CGFloat contentExtent = count > MFQuickSessionDockVisibleSlotCount
+        ? pitch * (CGFloat)count : extent;
+    self.scrollView.contentSize = vertical
+        ? CGSizeMake(CGRectGetWidth(self.bounds), contentExtent)
+        : CGSizeMake(contentExtent, CGRectGetHeight(self.bounds));
     self.scrollView.scrollEnabled = count > MFQuickSessionDockVisibleSlotCount;
-    self.scrollView.alwaysBounceHorizontal =
+    self.scrollView.alwaysBounceHorizontal = !vertical &&
+        count > MFQuickSessionDockVisibleSlotCount;
+    self.scrollView.alwaysBounceVertical = vertical &&
         count > MFQuickSessionDockVisibleSlotCount;
     for (NSUInteger index = 0; index < self.controls.count; index += 1) {
         MFQuickSessionAvatarControl *control = self.controls[index];
-        [control layoutForPitch:pitch avatarDiameter:avatarDiameter];
-        control.frame = CGRectMake(leadingInset + pitch * (CGFloat)index,
-                                   0.0, pitch, pitch);
+        control.frame = vertical
+            ? CGRectMake(0.0, leadingInset + pitch * (CGFloat)index,
+                CGRectGetWidth(self.bounds), pitch)
+            : CGRectMake(leadingInset + pitch * (CGFloat)index,
+                0.0, pitch, pitch);
+        [control layoutAvatarWithDiameter:avatarDiameter];
     }
-    CGFloat maximumOffset = MAX(0.0, contentWidth - dockWidth);
-    if (self.scrollView.contentOffset.x > maximumOffset) {
-        self.scrollView.contentOffset = CGPointMake(maximumOffset, 0.0);
-    } else if (self.scrollView.contentOffset.x < 0.0 &&
-               !self.scrollView.isDragging) {
+    CGFloat maximumOffset = MAX(0.0, contentExtent - extent);
+    CGFloat activeOffset = vertical ? self.scrollView.contentOffset.y :
+        self.scrollView.contentOffset.x;
+    if (activeOffset > maximumOffset) {
+        self.scrollView.contentOffset = vertical
+            ? CGPointMake(0.0, maximumOffset)
+            : CGPointMake(maximumOffset, 0.0);
+    } else if (activeOffset < 0.0 && !self.scrollView.isDragging) {
         self.scrollView.contentOffset = CGPointZero;
     }
+
+    MFQuickSessionAvatarControl *firstControl = self.controls.firstObject;
+    CGRect firstAvatarFrame = firstControl == nil ? CGRectNull :
+        firstControl.avatarImageView.frame;
+    CGRect frameInWindow = self.window == nil ? CGRectNull :
+        [self convertRect:self.bounds toView:self.window];
+    NSString *geometrySignature = [NSString stringWithFormat:
+        @"%d|%@|%@|%@|%@|%@|%@|%lu",
+        vertical,
+        NSStringFromCGRect(self.bounds),
+        NSStringFromCGAffineTransform(self.transform),
+        NSStringFromCGSize(self.scrollView.contentSize),
+        NSStringFromCGPoint(self.scrollView.contentOffset),
+        firstControl == nil ? @"" : NSStringFromCGRect(firstControl.frame),
+        NSStringFromCGRect(firstAvatarFrame),
+        (unsigned long)self.controls.count];
+    if (![self.lastGeometryEvidenceSignature isEqualToString:
+            geometrySignature]) {
+        self.lastGeometryEvidenceSignature = geometrySignature;
+        NSLog(@"[MeiFlow] quick-session-dock event=geometry-v127 axis=%@ dockFrame=%@ dockBounds=%@ dockTransform=%@ frameInWindow=%@ scrollFrame=%@ scrollBounds=%@ contentSize=%@ contentOffset=%@ count=%lu firstControlFrame=%@ firstControlBounds=%@ firstAvatarFrame=%@ dockClips=%d scrollClips=%d identityLogged=0 avatarBytesLogged=0 businessMutation=0",
+              vertical ? @"vertical" : @"horizontal",
+              NSStringFromCGRect(self.frame),
+              NSStringFromCGRect(self.bounds),
+              NSStringFromCGAffineTransform(self.transform),
+              NSStringFromCGRect(frameInWindow),
+              NSStringFromCGRect(self.scrollView.frame),
+              NSStringFromCGRect(self.scrollView.bounds),
+              NSStringFromCGSize(self.scrollView.contentSize),
+              NSStringFromCGPoint(self.scrollView.contentOffset),
+              (unsigned long)self.controls.count,
+              firstControl == nil ? @"" :
+                  NSStringFromCGRect(firstControl.frame),
+              firstControl == nil ? @"" :
+                  NSStringFromCGRect(firstControl.bounds),
+              NSStringFromCGRect(firstAvatarFrame),
+              self.clipsToBounds,
+              self.scrollView.clipsToBounds);
+    }
+}
+
+- (void)setLayoutAxis:(MFQuickSessionDockLayoutAxis)layoutAxis {
+    if (_layoutAxis == layoutAxis) {
+        return;
+    }
+    _layoutAxis = layoutAxis;
+    self.scrollView.contentOffset = CGPointZero;
+    [self setNeedsLayout];
 }
 
 - (nullable MFQuickSessionDockItem *)itemForHandle:(NSString *)handle {
@@ -748,12 +820,25 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
               targetContentOffset:(inout CGPoint *)targetContentOffset {
     (void)scrollView;
     (void)velocity;
-    targetContentOffset->x = MFQuickSessionDockSnappedContentOffsetX(
-        targetContentOffset->x,
-        CGRectGetWidth(self.bounds),
-        self.displayItems.count
-    );
-    targetContentOffset->y = 0.0;
+    if (self.layoutAxis == MFQuickSessionDockLayoutAxisVertical) {
+        CGFloat pitch = CGRectGetHeight(self.bounds) /
+            (CGFloat)MFQuickSessionDockVisibleSlotCount;
+        CGFloat maximumOffset = MAX(0.0, pitch *
+            (CGFloat)(self.displayItems.count -
+                MIN(self.displayItems.count,
+                    MFQuickSessionDockVisibleSlotCount)));
+        CGFloat clamped = MIN(MAX(targetContentOffset->y, 0.0),
+            maximumOffset);
+        targetContentOffset->y = pitch > 0.0
+            ? MIN(round(clamped / pitch) * pitch, maximumOffset) : 0.0;
+        targetContentOffset->x = 0.0;
+    } else {
+        targetContentOffset->x = MFQuickSessionDockSnappedContentOffsetX(
+            targetContentOffset->x,
+            CGRectGetWidth(self.bounds),
+            self.displayItems.count);
+        targetContentOffset->y = 0.0;
+    }
 }
 
 - (void)scrollViewDidEndDragging:(UIScrollView *)scrollView

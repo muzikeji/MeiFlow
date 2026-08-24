@@ -3,13 +3,19 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import <QuartzCore/QuartzCore.h>
+#include <math.h>
 
 #import "MFHostedSceneSession.h"
 #import "MFKeyboardCarrierController.h"
 #import "MFPassThroughWindow.h"
 #import "MFSmallWindowEnvironment.h"
+#import "MFSmallWindowDisplayCoordinateMapper.h"
+#import "MFSmallWindowInstalledOrientationPolicy.h"
 #import "MFSmallWindowInteractionGeometry.h"
+#import "MFSmallWindowLandscapeWorkspaceGeometry.h"
 #import "MFSmallWindowLightweightGeometry.h"
+#import "MFSmallWindowNativeLandscapeGeometry.h"
+#import "MFSmallWindowOrientationGeometry.h"
 #import "MFSmallWindowRequest.h"
 #import "MFSystemMiniGestureRecognizer.h"
 #import "QuickReply/MFQuickSessionDockView.h"
@@ -62,7 +68,9 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
 
 @interface MFFlymeShellRootController : UIViewController
 
-@property (nonatomic, copy, nullable) void (^sizeTransitionHandler)(CGSize size);
+@property (nonatomic, copy, nullable) void
+    (^sizeTransitionHandler)(CGSize size, NSString *reason);
+@property (nonatomic, assign) BOOL layoutPassScheduled;
 
 @end
 
@@ -71,15 +79,35 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
 - (void)viewWillTransitionToSize:(CGSize)size
        withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
     [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
-    void (^handler)(CGSize) = self.sizeTransitionHandler;
+    void (^handler)(CGSize, NSString *) = self.sizeTransitionHandler;
     if (handler == nil) {
         return;
     }
-    [coordinator animateAlongsideTransition:
-        ^(__unused id<UIViewControllerTransitionCoordinatorContext> context) {
-            handler(size);
+    [coordinator animateAlongsideTransition:nil
+        completion:^(__unused id<UIViewControllerTransitionCoordinatorContext>
+                         context) {
+            handler(size, @"transition-completion");
+        }];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    if (self.sizeTransitionHandler == nil || self.layoutPassScheduled) {
+        return;
+    }
+    self.layoutPassScheduled = YES;
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) self = weakSelf;
+        if (self == nil) {
+            return;
         }
-                                completion:nil];
+        self.layoutPassScheduled = NO;
+        void (^handler)(CGSize, NSString *) = self.sizeTransitionHandler;
+        if (handler != nil) {
+            handler(self.view.bounds.size, @"root-layout-pass");
+        }
+    });
 }
 
 @end
@@ -403,6 +431,21 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 @property (nonatomic, assign) CGFloat switcherOcclusionSavedWindowAlpha;
 @property (nonatomic, assign) BOOL
     switcherOcclusionSavedWindowInteractionEnabled;
+@property (nonatomic, assign, readwrite) BOOL landscapeWorkspaceActive;
+@property (nonatomic, assign) UIInterfaceOrientation
+    landscapeWorkspaceOrientation;
+@property (nonatomic, assign) CGRect landscapeDisplayBounds;
+@property (nonatomic, assign) MFSmallWindowLandscapeWorkspaceGeometry
+    landscapeWorkspaceGeometry;
+@property (nonatomic, assign) BOOL lastPublishedQuickDockVisibility;
+@property (nonatomic, copy) NSDictionary<NSString *, id>
+    *targetOrientationPolicy;
+@property (nonatomic, assign) CGSize targetContentSize;
+@property (nonatomic, assign) BOOL portraitLandscapeCardActive;
+@property (nonatomic, copy) NSDictionary<NSString *, id>
+    *displayCoordinateMappingDetails;
+@property (nonatomic, assign) BOOL displayWorkspaceReflowInProgress;
+@property (nonatomic, copy) NSString *displayWorkspaceEvidenceSignature;
 
 - (CGPoint)compactCenterForLeft:(BOOL)left;
 - (CGPoint)compactCenterForLeft:(BOOL)left preferredY:(CGFloat)preferredY;
@@ -431,6 +474,8 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 - (CGRect)quickSessionDockHitFrame;
 - (BOOL)quickSessionDockOwnsPointInOverlay:(CGPoint)point;
 - (void)reconcileQuickSessionDockJointEnvelopeAnimated:(BOOL)animated;
+- (CGAffineTransform)shellTransformForScale:(CGFloat)scale;
+- (void)updateForSceneSize:(CGSize)size reason:(NSString *)reason;
 
 @end
 
@@ -438,6 +483,24 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 
 @synthesize quickSessionDockTransitionActive =
     _quickSessionDockTransitionActive;
+
+- (CGAffineTransform)shellTransformForScale:(CGFloat)scale {
+    CGAffineTransform base = CGAffineTransformIdentity;
+    if (self.landscapeWorkspaceActive) {
+        UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
+        NSDictionary<NSString *, id> *details = nil;
+        BOOL resolved = MFSmallWindowResolveDisplayTransformForView(
+            self.overlayWindow.rootViewController.view,
+            screen,
+            &base,
+            &details);
+        self.displayCoordinateMappingDetails = details ?: @{};
+        if (!resolved) {
+            base = CGAffineTransformIdentity;
+        }
+    }
+    return CGAffineTransformScale(base, scale, scale);
+}
 
 static CGRect MFCGRectFromInteractionRect(MFSmallWindowInteractionRect rect) {
     return CGRectMake((CGFloat)rect.x,
@@ -526,10 +589,12 @@ static NSString *MFFlymeInputContractName(
     return MFFlymeWindowInputContractNone;
 }
 
-- (BOOL)inputContractSatisfied {
+- (NSDictionary<NSString *, id> *)inputContractDiagnosticSnapshot {
     MFFlymeWindowInputContract contract = self.inputContract;
     BOOL hostInteractionEnabled = self.hostView != nil &&
         self.hostView.userInteractionEnabled;
+    BOOL shellInteractionEnabled = self.shellView != nil &&
+        self.shellView.userInteractionEnabled;
     BOOL miniSystemOwnerArmed =
         self.miniSystemGestureRecognizer != nil &&
         [self.miniSystemGestureRecognizer
@@ -568,6 +633,10 @@ static NSString *MFFlymeInputContractName(
         CGRectGetMinY(bottomIndicatorDoubleTapHitFrame) >=
             CGRectGetMaxY(contentVisualFrame) - 0.5;
     BOOL outsideTouchPassesThrough = NO;
+    NSUInteger outsideCandidateCount = 0;
+    NSUInteger ownedInteractionCandidateCount = 0;
+    NSString *outsideFailurePoint = @"";
+    NSString *outsideFailureHitClass = @"";
     if (self.overlayWindow != nil && self.shellView != nil) {
         CGRect bounds = self.overlayWindow.bounds;
         CGFloat minX = CGRectGetMinX(bounds) + 2.0;
@@ -586,12 +655,56 @@ static NSString *MFFlymeInputContractName(
             [NSValue valueWithCGPoint:CGPointMake(midX, maxY)],
             [NSValue valueWithCGPoint:CGPointMake(maxX, maxY)]
         ];
-        NSUInteger outsideCandidateCount = 0;
         outsideTouchPassesThrough = YES;
         for (NSValue *candidateValue in candidates) {
             CGPoint candidate = candidateValue.CGPointValue;
+            BOOL primaryChromeOwnsPoint =
+                (self.topInteractionView != nil &&
+                 !self.topInteractionView.hidden &&
+                 self.topInteractionView.userInteractionEnabled &&
+                 CGRectContainsPoint(self.topInteractionView.frame,
+                                     candidate)) ||
+                (self.bottomActionGesture.enabled &&
+                 self.bottomInteractionView != nil &&
+                 CGRectContainsPoint(self.bottomInteractionView.frame,
+                                     candidate)) ||
+                (self.bottomLeftResizeGesture.enabled &&
+                 ((self.bottomLeftResizeInteractionView != nil &&
+                   !self.bottomLeftResizeInteractionView.hidden &&
+                   CGRectContainsPoint(
+                       self.bottomLeftResizeInteractionView.frame,
+                       candidate)) ||
+                  (self.bottomLeftResizeHorizontalInteractionView != nil &&
+                   !self.bottomLeftResizeHorizontalInteractionView.hidden &&
+                   CGRectContainsPoint(
+                       self.bottomLeftResizeHorizontalInteractionView.frame,
+                       candidate)))) ||
+                (self.bottomRightResizeGesture.enabled &&
+                 ((self.bottomRightResizeInteractionView != nil &&
+                   !self.bottomRightResizeInteractionView.hidden &&
+                   CGRectContainsPoint(
+                       self.bottomRightResizeInteractionView.frame,
+                       candidate)) ||
+                  (self.bottomRightResizeHorizontalInteractionView != nil &&
+                   !self.bottomRightResizeHorizontalInteractionView.hidden &&
+                   CGRectContainsPoint(
+                       self.bottomRightResizeHorizontalInteractionView.frame,
+                       candidate)))) ||
+                (self.bottomIndicatorDoubleTapGesture.enabled &&
+                 !CGRectIsNull(bottomIndicatorDoubleTapHitFrame) &&
+                 CGRectContainsPoint(bottomIndicatorDoubleTapHitFrame,
+                                     candidate)) ||
+                (self.edgeHiddenControl != nil &&
+                 !self.edgeHiddenControl.hidden &&
+                 self.edgeHiddenControl.userInteractionEnabled &&
+                 CGRectContainsPoint(self.edgeHiddenControl.frame,
+                                     candidate));
             if (CGRectContainsPoint(self.shellView.frame, candidate) ||
-                [self quickSessionDockOwnsPointInOverlay:candidate]) {
+                [self quickSessionDockOwnsPointInOverlay:candidate] ||
+                primaryChromeOwnsPoint) {
+                if (primaryChromeOwnsPoint) {
+                    ownedInteractionCandidateCount += 1;
+                }
                 continue;
             }
             outsideCandidateCount += 1;
@@ -599,6 +712,8 @@ static NSString *MFFlymeInputContractName(
                                                  withEvent:nil];
             if (hitView != nil) {
                 outsideTouchPassesThrough = NO;
+                outsideFailurePoint = NSStringFromCGPoint(candidate);
+                outsideFailureHitClass = NSStringFromClass(hitView.class);
                 break;
             }
         }
@@ -617,44 +732,91 @@ static NSString *MFFlymeInputContractName(
     BOOL windowVisualContractSatisfied = self.overlayWindow == nil ? YES :
         (self.systemSwitcherVisuallyOccluded ?
             switcherOcclusionApplied : normalWindowDeliveryReady);
+    BOOL satisfied = NO;
     switch (contract) {
         case MFFlymeWindowInputContractNone:
-            return !hostInteractionEnabled &&
+            satisfied = !hostInteractionEnabled &&
                 self.miniSystemTargetIdentity.length == 0 &&
                 windowsNeverMadeKey && windowVisualContractSatisfied;
+            break;
         case MFFlymeWindowInputContractLightweightClientAndShell:
-            return self.hostRevealed && hostInteractionEnabled &&
-                self.shellView.userInteractionEnabled &&
+            satisfied = self.hostRevealed && hostInteractionEnabled &&
+                shellInteractionEnabled &&
                 self.miniSystemTargetIdentity.length == 0 &&
                 bottomIndicatorDoubleTapArmed &&
                 bottomIndicatorDoubleTapStaysBelowContent &&
                 outsideTouchPassesThrough &&
                 windowsNeverMadeKey && windowVisualContractSatisfied;
+            break;
         case MFFlymeWindowInputContractMiniShield:
-            return !hostInteractionEnabled &&
-                !self.shellView.userInteractionEnabled && self.hostRevealed &&
+            satisfied = !hostInteractionEnabled &&
+                !shellInteractionEnabled && self.hostRevealed &&
                 miniSystemOwnerArmed && windowsNeverMadeKey &&
                 windowVisualContractSatisfied;
+            break;
         case MFFlymeWindowInputContractEdgeCapsule:
-            return !hostInteractionEnabled &&
-                !self.shellView.userInteractionEnabled &&
+            satisfied = !hostInteractionEnabled &&
+                !shellInteractionEnabled &&
                 self.miniSystemTargetIdentity.length == 0 &&
                 self.hostRevealed &&
                 edgeCapsuleReady &&
                 (self.systemSwitcherVisuallyOccluded ||
                     edgeCapsuleOwnsCenterHit) &&
                 windowsNeverMadeKey && windowVisualContractSatisfied;
+            break;
         case MFFlymeWindowInputContractTransitionShield:
             // No stable transaction may commit a local transition shield.
-            return NO;
+            satisfied = NO;
+            break;
         case MFFlymeWindowInputContractPassThrough:
-            return !hostInteractionEnabled &&
+            satisfied = !hostInteractionEnabled &&
                 self.miniSystemTargetIdentity.length == 0 &&
-                !self.shellView.userInteractionEnabled &&
+                !shellInteractionEnabled &&
                 outsideTouchPassesThrough && windowsNeverMadeKey &&
                 windowVisualContractSatisfied;
+            break;
     }
-    return NO;
+    return @{
+        @"contract": MFFlymeInputContractName(contract),
+        @"contractValue": @(contract),
+        @"hostRevealed": @(self.hostRevealed),
+        @"hostInteractionEnabled": @(hostInteractionEnabled),
+        @"shellInteractionEnabled": @(shellInteractionEnabled),
+        @"miniTargetEmpty": @(self.miniSystemTargetIdentity.length == 0),
+        @"miniSystemOwnerArmed": @(miniSystemOwnerArmed),
+        @"edgeCapsuleReady": @(edgeCapsuleReady),
+        @"edgeCapsuleOwnsCenterHit": @(edgeCapsuleOwnsCenterHit),
+        @"bottomDoubleTapArmed": @(bottomIndicatorDoubleTapArmed),
+        @"bottomDoubleTapBelowContent": @(
+            bottomIndicatorDoubleTapStaysBelowContent),
+        @"bottomDoubleTapHitFrame": NSStringFromCGRect(
+            bottomIndicatorDoubleTapHitFrame),
+        @"contentVisualFrame": CGRectIsNull(contentVisualFrame) ? @"" :
+            NSStringFromCGRect(contentVisualFrame),
+        @"outsideTouchPassesThrough": @(outsideTouchPassesThrough),
+        @"outsideCandidateCount": @(outsideCandidateCount),
+        @"ownedInteractionCandidateCount": @(
+            ownedInteractionCandidateCount),
+        @"outsideFailurePoint": outsideFailurePoint,
+        @"outsideFailureHitClass": outsideFailureHitClass,
+        @"windowsNeverMadeKey": @(windowsNeverMadeKey),
+        @"switcherOccluded": @(self.systemSwitcherVisuallyOccluded),
+        @"switcherOcclusionApplied": @(switcherOcclusionApplied),
+        @"normalWindowDeliveryReady": @(normalWindowDeliveryReady),
+        @"windowVisualContractSatisfied": @(
+            windowVisualContractSatisfied),
+        @"overlayHidden": @(self.overlayWindow == nil ? YES :
+            self.overlayWindow.hidden),
+        @"overlayAlpha": @(self.overlayWindow == nil ? -1.0 :
+            self.overlayWindow.alpha),
+        @"overlayInteractionEnabled": @(self.overlayWindow != nil &&
+            self.overlayWindow.userInteractionEnabled),
+        @"satisfied": @(satisfied)
+    };
+}
+
+- (BOOL)inputContractSatisfied {
+    return [[self inputContractDiagnosticSnapshot][@"satisfied"] boolValue];
 }
 
 - (void)applySystemSwitcherVisualOcclusion {
@@ -828,9 +990,49 @@ static NSString *MFFlymeInputContractName(
     BOOL visible = [self shouldShowQuickSessionDock];
     dockView.hidden = !visible;
     dockView.userInteractionEnabled = visible;
+    if (visible != self.lastPublishedQuickDockVisibility) {
+        self.lastPublishedQuickDockVisibility = visible;
+        if (self.quickSessionDockVisibilityHandler != nil) {
+            self.quickSessionDockVisibilityHandler(visible);
+        }
+    }
     if (!visible) {
         return;
     }
+    if (self.landscapeWorkspaceActive) {
+        MFSmallWindowGeometryRect rail =
+            self.landscapeWorkspaceGeometry.launcherRailFrame;
+        UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
+        CGPoint physicalCenter = CGPointMake(
+            rail.x + rail.width * 0.5,
+            rail.y + rail.height * 0.5);
+        dockView.transform = CGAffineTransformIdentity;
+        dockView.bounds = CGRectMake(
+            0.0, 0.0, rail.width, rail.height);
+        dockView.center = [self.overlayWindow.rootViewController.view
+            convertPoint:physicalCenter
+            fromCoordinateSpace:screen.coordinateSpace];
+        dockView.layoutAxis = MFQuickSessionDockLayoutAxisVertical;
+        CGAffineTransform displayTransform = CGAffineTransformIdentity;
+        NSDictionary<NSString *, id> *mappingDetails = nil;
+        if (!MFSmallWindowResolveDisplayTransformForView(
+                self.overlayWindow.rootViewController.view,
+                screen,
+                &displayTransform,
+                &mappingDetails)) {
+            dockView.hidden = YES;
+            dockView.userInteractionEnabled = NO;
+            self.displayCoordinateMappingDetails = mappingDetails ?: @{};
+            return;
+        }
+        self.displayCoordinateMappingDetails = mappingDetails ?: @{};
+        dockView.transform = displayTransform;
+        [dockView setNeedsLayout];
+        [dockView layoutIfNeeded];
+        return;
+    }
+    dockView.transform = CGAffineTransformIdentity;
+    dockView.layoutAxis = MFQuickSessionDockLayoutAxisHorizontal;
     CGRect shellVisualFrame = self.shellView.frame;
     CGFloat dockWidth = CGRectGetWidth(shellVisualFrame);
     CGFloat pitch = MFQuickSessionDockSlotPitch(dockWidth);
@@ -881,6 +1083,10 @@ static NSString *MFFlymeInputContractName(
 - (void)reconcileQuickSessionDockJointEnvelopeAnimated:(BOOL)animated {
     if (self.overlayWindow == nil || self.shellView == nil ||
         !self.quickSessionDockView.hasRenderableItems) {
+        return;
+    }
+    if (self.landscapeWorkspaceActive) {
+        [self updateQuickSessionDockVisibilityAndLayout];
         return;
     }
     CGPoint sourceCenter = (self.compact || self.edgeHidden)
@@ -1288,7 +1494,8 @@ static NSString *MFFlymeInputContractName(
     CGFloat minimumY = MAX(safeInsets.top + 8.0, halfHeight * 0.72);
     CGFloat maximumY = MIN(bounds.size.height - safeInsets.bottom - 8.0,
                            bounds.size.height - halfHeight * 0.72);
-    if (self.quickSessionDockView.hasRenderableItems) {
+    if (!self.landscapeWorkspaceActive &&
+        self.quickSessionDockView.hasRenderableItems) {
         CGFloat dockWidth = shellSize.width * scale;
         CGFloat belowShellExtent =
             MFQuickSessionDockBelowShellExtent(dockWidth);
@@ -1302,6 +1509,9 @@ static NSString *MFFlymeInputContractName(
 }
 
 - (void)persistGeometry {
+    if (self.landscapeWorkspaceActive) {
+        return;
+    }
     CGSize boundsSize = self.overlayWindow.bounds.size;
     if (boundsSize.width <= 0.0 || boundsSize.height <= 0.0 ||
         self.geometryBundleIdentifier.length == 0) {
@@ -1310,6 +1520,18 @@ static NSString *MFFlymeInputContractName(
     CGPoint center = (self.edgeHidden || self.compact)
         ? self.normalCenter
         : self.shellView.center;
+    if (self.portraitLandscapeCardActive) {
+        if (self.compactCenter.y > 0.0) {
+            MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
+                @"MiniCenterYRatio",
+                self.compactCenter.y / boundsSize.height);
+        }
+        if (self.persistedCompactSideValid) {
+            MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
+                @"MiniOnLeft", self.compactOnLeft ? 1.0 : 0.0);
+        }
+        return;
+    }
     MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
         @"CenterXRatio", center.x / boundsSize.width);
     MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
@@ -1332,6 +1554,9 @@ static NSString *MFFlymeInputContractName(
 - (void)reloadGlobalLightweightGeometry {
     if (self.overlayWindow == nil || self.shellView == nil ||
         self.geometryBundleIdentifier.length == 0) {
+        return;
+    }
+    if (self.landscapeWorkspaceActive || self.portraitLandscapeCardActive) {
         return;
     }
     CGRect bounds = self.overlayWindow.bounds;
@@ -1393,12 +1618,57 @@ static NSString *MFFlymeInputContractName(
 
     MFFlymeShellRootController *rootController = [MFFlymeShellRootController new];
     rootController.view.backgroundColor = UIColor.clearColor;
+    rootController.view.frame = window.bounds;
     window.rootViewController = rootController;
     window.passThroughBackgroundView = rootController.view;
 
     NSString *geometryBundleIdentifier = request.bundleIdentifier ?: @"";
+    NSInteger displayOrientationValue = UIInterfaceOrientationUnknown;
+    BOOL displayOrientationResolved =
+        MFResolveMainDisplayInterfaceOrientation(
+            &displayOrientationValue, NULL);
+    UIInterfaceOrientation displayOrientation =
+        (UIInterfaceOrientation)displayOrientationValue;
+    NSDictionary<NSString *, id> *targetOrientationPolicy =
+        MFSmallWindowInstalledOrientationPolicy(
+            geometryBundleIdentifier, displayOrientationValue);
+    MFSmallWindowOrientationAspect targetAspect =
+        (MFSmallWindowOrientationAspect)[
+            targetOrientationPolicy[@"aspectValue"] integerValue];
+    CGRect fixedBounds = UIScreen.mainScreen.fixedCoordinateSpace.bounds;
+    CGSize targetContentSize = nativeHostSize;
+    BOOL targetConstrained =
+        [targetOrientationPolicy[@"constrained"] boolValue] &&
+        targetAspect != MFSmallWindowOrientationAspectUnresolved;
+    if (targetConstrained) {
+        MFSmallWindowOrientationSize oriented =
+            MFSmallWindowOrientationSizeForAspect(
+                (MFSmallWindowOrientationSize){
+                    fixedBounds.size.width, fixedBounds.size.height},
+                targetAspect);
+        if (oriented.width > 0.0 && oriented.height > 0.0) {
+            targetContentSize = CGSizeMake(oriented.width, oriented.height);
+        }
+    }
+    BOOL portraitLandscapeCardActive = targetConstrained &&
+        targetAspect == MFSmallWindowOrientationAspectLandscape &&
+        (!displayOrientationResolved ||
+         UIInterfaceOrientationIsPortrait(displayOrientation));
     MFSmallWindowLightweightGeometry lightweightGeometry =
-        MFSmallWindowCalculateLightweightGeometry(
+        portraitLandscapeCardActive ?
+        MFSmallWindowCalculatePortraitLandscapeCardGeometry(
+            (MFSmallWindowGeometryRect){
+                sceneBounds.origin.x,
+                sceneBounds.origin.y,
+                sceneBounds.size.width,
+                sceneBounds.size.height
+            },
+            (MFSmallWindowGeometryInsets){
+                window.safeAreaInsets.top,
+                window.safeAreaInsets.left,
+                window.safeAreaInsets.bottom,
+                window.safeAreaInsets.right
+            }) : MFSmallWindowCalculateLightweightGeometry(
             (MFSmallWindowGeometryRect){
                 sceneBounds.origin.x,
                 sceneBounds.origin.y,
@@ -1412,8 +1682,8 @@ static NSString *MFFlymeInputContractName(
                 window.safeAreaInsets.right
             },
             (MFSmallWindowGeometrySize){
-                nativeHostSize.width,
-                nativeHostSize.height
+                targetContentSize.width,
+                targetContentSize.height
             },
             MFSmallWindowGlobalGeometryPreferenceCGFloat(
                 @"Scale", geometryBundleIdentifier, 1.0),
@@ -1429,9 +1699,32 @@ static NSString *MFFlymeInputContractName(
         }
         return NO;
     }
-    CGFloat contentWidth = lightweightGeometry.contentSize.width;
-    CGFloat contentHeight = lightweightGeometry.contentSize.height;
-    CGFloat shellHeight = lightweightGeometry.shellSize.height;
+    UIScreen *screen = window.screen ?: UIScreen.mainScreen;
+    CGRect displayBounds = screen.coordinateSpace.bounds;
+    MFSmallWindowLandscapeWorkspaceGeometry landscapeGeometry =
+        MFSmallWindowCalculateLandscapeWorkspaceGeometry(
+            (MFSmallWindowGeometryRect){
+                displayBounds.origin.x,
+                displayBounds.origin.y,
+                displayBounds.size.width,
+                displayBounds.size.height
+            },
+            (MFSmallWindowGeometrySize){
+                targetContentSize.width,
+                targetContentSize.height
+            });
+    BOOL landscapeWorkspaceActive = displayOrientationResolved &&
+        UIInterfaceOrientationIsLandscape(displayOrientation) &&
+        landscapeGeometry.valid;
+    CGFloat contentWidth = landscapeWorkspaceActive
+        ? landscapeGeometry.contentSize.width
+        : lightweightGeometry.contentSize.width;
+    CGFloat contentHeight = landscapeWorkspaceActive
+        ? landscapeGeometry.contentSize.height
+        : lightweightGeometry.contentSize.height;
+    CGFloat shellHeight = landscapeWorkspaceActive
+        ? landscapeGeometry.shellSize.height
+        : lightweightGeometry.shellSize.height;
     UIView *shell = [[UIView alloc]
         initWithFrame:CGRectMake(0.0, 0.0, contentWidth, shellHeight)];
     shell.backgroundColor = UIColor.clearColor;
@@ -1442,18 +1735,20 @@ static NSString *MFFlymeInputContractName(
 
     UIView *contentCard = [[UIView alloc]
         initWithFrame:CGRectMake(0.0, 0.0, contentWidth, contentHeight)];
-    contentCard.backgroundColor = UIColor.systemBackgroundColor;
+    contentCard.backgroundColor = portraitLandscapeCardActive ?
+        UIColor.blackColor : UIColor.systemBackgroundColor;
     contentCard.layer.cornerRadius = 18.0;
     contentCard.layer.cornerCurve = kCACornerCurveContinuous;
     contentCard.clipsToBounds = YES;
 
-    CGFloat presentationScale = MIN(contentWidth / nativeHostSize.width,
-                                    contentHeight / nativeHostSize.height);
+    CGFloat presentationScale = MIN(
+        contentWidth / nativeHostSize.width,
+        contentHeight / nativeHostSize.height);
     hostView.autoresizingMask = UIViewAutoresizingNone;
     hostView.center = CGPointMake(CGRectGetMidX(contentCard.bounds),
                                   CGRectGetMidY(contentCard.bounds));
-    hostView.transform = CGAffineTransformMakeScale(presentationScale,
-                                                    presentationScale);
+    hostView.transform = CGAffineTransformMakeScale(
+        presentationScale, presentationScale);
     [contentCard addSubview:hostView];
     [shell addSubview:contentCard];
 
@@ -1639,9 +1934,30 @@ static NSString *MFFlymeInputContractName(
     self.edgeHiddenPanGesture = edgeHiddenPan;
     self.hostView = hostView;
     self.geometryBundleIdentifier = geometryBundleIdentifier;
+    self.targetOrientationPolicy = targetOrientationPolicy ?: @{};
+    self.targetContentSize = targetContentSize;
+    self.portraitLandscapeCardActive = portraitLandscapeCardActive;
+    self.landscapeWorkspaceActive = landscapeWorkspaceActive;
+    self.landscapeWorkspaceOrientation = displayOrientation;
+    self.landscapeDisplayBounds = displayBounds;
+    self.landscapeWorkspaceGeometry = landscapeGeometry;
     self.currentScale = lightweightGeometry.scale;
-    shell.center = CGPointMake(lightweightGeometry.shellCenterX,
-                               lightweightGeometry.shellCenterY);
+    if (landscapeWorkspaceActive) {
+        self.currentScale = 1.0;
+    }
+    if (landscapeWorkspaceActive) {
+        MFSmallWindowGeometryRect visual =
+            landscapeGeometry.shellVisualFrame;
+        CGPoint physicalCenter = CGPointMake(
+            visual.x + visual.width * 0.5,
+            visual.y + visual.height * 0.5);
+        shell.center = [rootController.view
+            convertPoint:physicalCenter
+            fromCoordinateSpace:screen.coordinateSpace];
+    } else {
+        shell.center = CGPointMake(lightweightGeometry.shellCenterX,
+                                   lightweightGeometry.shellCenterY);
+    }
     self.normalCenter = shell.center;
     CGFloat miniCenterYRatio =
         MFSmallWindowGlobalGeometryPreferenceCGFloat(
@@ -1656,8 +1972,7 @@ static NSString *MFFlymeInputContractName(
     if (self.persistedCompactSideValid) {
         self.compactOnLeft = miniOnLeft >= 0.5;
     }
-    shell.transform = CGAffineTransformMakeScale(self.currentScale,
-                                                 self.currentScale);
+    shell.transform = [self shellTransformForScale:self.currentScale];
     shell.alpha = 0.0;
     self.clientLayerRevealAuthorized = NO;
     self.hostRevealed = NO;
@@ -1671,69 +1986,643 @@ static NSString *MFFlymeInputContractName(
     self.miniSystemTargetGeneration = 0;
     self.miniSystemRegistrationDetails = @{};
     self.miniSystemInputFailClosed = NO;
+    quickSessionDock.layoutAxis = landscapeWorkspaceActive
+        ? MFQuickSessionDockLayoutAxisVertical
+        : MFQuickSessionDockLayoutAxisHorizontal;
     [quickSessionDock applySnapshot:self.quickSessionDockSnapshot animated:NO];
     [self reconcileQuickSessionDockJointEnvelopeAnimated:NO];
     [self applyWindowLevelForCurrentPresentationRole];
     // This is also the one-time per-bundle -> global migration commit. Once
     // seeded, every subsequent App reads the exact same geometry components.
-    [self persistGeometry];
+    if (!landscapeWorkspaceActive) {
+        [self persistGeometry];
+    }
     window.hidden = NO;
     [self updateInputOwnership];
     [self applySystemSwitcherVisualOcclusion];
 
-    rootController.sizeTransitionHandler = ^(CGSize size) {
-        [weakSelf updateForSceneSize:size];
+    rootController.sizeTransitionHandler = ^(CGSize size, NSString *reason) {
+        [weakSelf updateForSceneSize:size reason:reason];
     };
 
-    NSLog(@"[MeiFlow] small-window shell stage=attached frame=%@ scale=%.3f center=%@ interactionModel=flyme-aios2-small-window-5",
+    NSLog(@"[MeiFlow] small-window shell stage=attached frame=%@ scale=%.3f center=%@ landscapeWorkspace=%d portraitLandscapeCard=%d displayOrientation=%ld displayBounds=%@ targetContentSize=%@ nativeHostSize=%@ nativeHostAspectMatches=%d clientSurfaceRotationApplied=0 interactionModel=flyme-aios2-small-window-6",
           NSStringFromCGRect(shell.frame),
           self.currentScale,
-          NSStringFromCGPoint(shell.center));
+          NSStringFromCGPoint(shell.center),
+          landscapeWorkspaceActive,
+          portraitLandscapeCardActive,
+          (long)displayOrientation,
+          NSStringFromCGRect(displayBounds),
+          NSStringFromCGSize(targetContentSize),
+          NSStringFromCGSize(nativeHostSize),
+          !targetConstrained ||
+            MFSmallWindowOrientationAspectMatchesSize(
+                targetAspect,
+                (MFSmallWindowOrientationSize){
+                    nativeHostSize.width, nativeHostSize.height}));
     return YES;
 }
 
 - (void)updateForSceneSize:(CGSize)size {
-    if (self.shellView == nil || size.width <= 0.0 || size.height <= 0.0) {
+    [self updateForSceneSize:size reason:@"scene-size-change"];
+}
+
+- (void)reconcileDisplayWorkspaceForReason:(NSString *)reason {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self reconcileDisplayWorkspaceForReason:reason];
+        });
         return;
     }
-    self.presentationTransitionGeneration += 1;
-    self.overlayWindow.frame = CGRectMake(0.0, 0.0, size.width, size.height);
-    CGFloat fitScale = MIN((size.width * 0.88) / self.shellView.bounds.size.width,
-                           (size.height * 0.82) / self.shellView.bounds.size.height);
-    self.currentScale = MFClamp(MIN(self.currentScale, fitScale),
-                                MFFlymeMinimumScale,
-                                MFFlymeMaximumScale);
-    self.normalCenter = [self clampedCenter:CGPointMake(size.width * 0.5,
-                                                        size.height * 0.5)
-                                       scale:self.currentScale];
-    if (self.compact) {
-        self.compactCenter = [self compactCenterForLeft:self.compactOnLeft];
-        self.shellView.center = self.compactCenter;
-        self.shellView.hidden = NO;
-        self.shellView.alpha = self.hostRevealed ? 1.0 : 0.0;
-        self.shellView.transform = CGAffineTransformMakeScale(
-            MFFlymeCompactScale,
-            MFFlymeCompactScale
-        );
-    } else if (self.edgeHidden) {
-        self.compactCenter = [self compactCenterForLeft:self.compactOnLeft];
-        self.shellView.center = self.compactCenter;
-        self.shellView.transform = CGAffineTransformMakeScale(
-            MFFlymeCompactScale,
-            MFFlymeCompactScale
-        );
-        self.shellView.alpha = 0.0;
-        self.shellView.hidden = YES;
-    } else {
-        self.shellView.hidden = NO;
-        self.shellView.alpha = self.hostRevealed ? 1.0 : 0.0;
-        self.shellView.center = self.normalCenter;
-        self.shellView.transform = CGAffineTransformMakeScale(self.currentScale,
-                                                             self.currentScale);
+    [self updateForSceneSize:self.overlayWindow.bounds.size
+                      reason:reason ?: @"external-display-state-change"];
+}
+
+- (void)updateForSceneSize:(CGSize)size reason:(NSString *)reason {
+    if (self.overlayWindow == nil || self.shellView == nil ||
+        self.contentCardView == nil || self.hostView == nil ||
+        size.width <= 0.0 || size.height <= 0.0 ||
+        self.displayWorkspaceReflowInProgress) {
+        return;
     }
-    self.lastInteraction = @"orientation-clamped";
+    CGSize previousSceneSize = self.overlayWindow.bounds.size;
+    if (!CGSizeEqualToSize(previousSceneSize, size)) {
+        self.overlayWindow.frame = CGRectMake(
+            0.0, 0.0, size.width, size.height);
+    }
+
+    UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
+    CGRect displayBounds = screen.coordinateSpace.bounds;
+    NSInteger orientationValue = UIInterfaceOrientationUnknown;
+    BOOL orientationResolved = MFResolveMainDisplayInterfaceOrientation(
+        &orientationValue, NULL);
+    UIInterfaceOrientation orientation =
+        (UIInterfaceOrientation)orientationValue;
+    BOOL displayBoundsUsable = !CGRectIsEmpty(displayBounds) &&
+        CGRectGetWidth(displayBounds) > 0.0 &&
+        CGRectGetHeight(displayBounds) > 0.0 &&
+        fabs(CGRectGetWidth(displayBounds) -
+             CGRectGetHeight(displayBounds)) > 0.5;
+    BOOL displayBoundsLandscape = displayBoundsUsable &&
+        CGRectGetWidth(displayBounds) > CGRectGetHeight(displayBounds);
+    BOOL orientationLandscape = orientationResolved &&
+        UIInterfaceOrientationIsLandscape(orientation);
+    BOOL stableDisplayBasis = orientationResolved && displayBoundsUsable &&
+        orientationLandscape == displayBoundsLandscape;
+    if (!stableDisplayBasis) {
+        NSString *signature = [NSString stringWithFormat:
+            @"deferred;orientationResolved=%d;orientation=%ld;bounds=%@",
+            orientationResolved,
+            (long)orientation,
+            NSStringFromCGRect(displayBounds)];
+        if (![signature isEqualToString:
+                self.displayWorkspaceEvidenceSignature ?: @""]) {
+            self.displayWorkspaceEvidenceSignature = signature;
+            NSLog(@"[MeiFlow] small-window evidence stage=dynamic-workspace-reflow-v125 reason=%@ committed=0 stableDisplayBasis=0 orientationResolved=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ failure=orientation-bounds-transitional clientSurfaceRotationApplied=0 businessMutation=0",
+                  reason ?: @"unknown",
+                  orientationResolved,
+                  (long)orientation,
+                  NSStringFromCGRect(displayBounds),
+                  NSStringFromCGSize(size));
+        }
+        return;
+    }
+
+    BOOL panTransitionActive = [self lightweightPanTransitionActive];
+    BOOL roleDefersReflow = self.compact || self.edgeHidden ||
+        self.clientSurfaceFrozen || self.quickSessionDockTransitionActive ||
+        panTransitionActive;
+    if (roleDefersReflow) {
+        NSString *signature = [NSString stringWithFormat:
+            @"deferred-role;landscape=%d;bounds=%@;mode=%lu",
+            displayBoundsLandscape,
+            NSStringFromCGRect(displayBounds),
+            (unsigned long)self.presentationMode];
+        if (![signature isEqualToString:
+                self.displayWorkspaceEvidenceSignature ?: @""]) {
+            self.displayWorkspaceEvidenceSignature = signature;
+            NSLog(@"[MeiFlow] small-window evidence stage=dynamic-workspace-reflow-v125 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ presentation=%lu compact=%d edgeHidden=%d clientSurfaceFrozen=%d quickDockTransition=%d panTransition=%d failure=presentation-role-defers-reflow clientSurfaceRotationApplied=0 businessMutation=0",
+                  reason ?: @"unknown",
+                  (long)orientation,
+                  NSStringFromCGRect(displayBounds),
+                  NSStringFromCGSize(size),
+                  (unsigned long)self.presentationMode,
+                  self.compact,
+                  self.edgeHidden,
+                  self.clientSurfaceFrozen,
+                  self.quickSessionDockTransitionActive,
+                  panTransitionActive);
+        }
+        [self updateInteractionRegions];
+        return;
+    }
+
+    CGSize nativeHostSize = self.hostView.bounds.size;
+    CGSize targetContentSize = self.targetContentSize.width > 0.0 &&
+        self.targetContentSize.height > 0.0 ? self.targetContentSize :
+        nativeHostSize;
+    if (nativeHostSize.width <= 0.0 || nativeHostSize.height <= 0.0 ||
+        targetContentSize.width <= 0.0 || targetContentSize.height <= 0.0) {
+        return;
+    }
+    MFSmallWindowOrientationAspect targetAspect =
+        (MFSmallWindowOrientationAspect)[
+            self.targetOrientationPolicy[@"aspectValue"] integerValue];
+    BOOL targetConstrained =
+        [self.targetOrientationPolicy[@"constrained"] boolValue] &&
+        targetAspect != MFSmallWindowOrientationAspectUnresolved;
+    BOOL desiredLandscapeWorkspace = displayBoundsLandscape;
+    BOOL desiredPortraitLandscapeCard = targetConstrained &&
+        targetAspect == MFSmallWindowOrientationAspectLandscape &&
+        !desiredLandscapeWorkspace;
+    BOOL sceneSizeChanged = !CGSizeEqualToSize(
+        previousSceneSize, self.overlayWindow.bounds.size);
+    BOOL workspaceChanged =
+        self.landscapeWorkspaceActive != desiredLandscapeWorkspace;
+    BOOL orientationChanged =
+        self.landscapeWorkspaceOrientation != orientation;
+    BOOL displayBoundsChanged = !CGRectEqualToRect(
+        self.landscapeDisplayBounds, displayBounds);
+    BOOL portraitCardChanged =
+        self.portraitLandscapeCardActive != desiredPortraitLandscapeCard;
+    if (!sceneSizeChanged && !workspaceChanged && !orientationChanged &&
+        !displayBoundsChanged && !portraitCardChanged) {
+        return;
+    }
+
+    MFSmallWindowLandscapeWorkspaceGeometry landscapeGeometry = {0};
+    MFSmallWindowLightweightGeometry lightweightGeometry = {0};
+    CGAffineTransform displayTransform = CGAffineTransformIdentity;
+    NSDictionary<NSString *, id> *mappingDetails = @{};
+    if (desiredLandscapeWorkspace) {
+        landscapeGeometry = MFSmallWindowCalculateLandscapeWorkspaceGeometry(
+            (MFSmallWindowGeometryRect){
+                displayBounds.origin.x,
+                displayBounds.origin.y,
+                displayBounds.size.width,
+                displayBounds.size.height
+            },
+            (MFSmallWindowGeometrySize){
+                targetContentSize.width,
+                targetContentSize.height
+            });
+        BOOL mappingResolved = MFSmallWindowResolveDisplayTransformForView(
+            self.overlayWindow.rootViewController.view,
+            screen,
+            &displayTransform,
+            &mappingDetails);
+        if (!landscapeGeometry.valid || !mappingResolved) {
+            NSString *signature = [NSString stringWithFormat:
+                @"deferred-mapping;geometry=%d;mapping=%d;bounds=%@",
+                landscapeGeometry.valid,
+                mappingResolved,
+                NSStringFromCGRect(displayBounds)];
+            if (![signature isEqualToString:
+                    self.displayWorkspaceEvidenceSignature ?: @""]) {
+                self.displayWorkspaceEvidenceSignature = signature;
+                NSLog(@"[MeiFlow] small-window evidence stage=dynamic-workspace-reflow-v125 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ geometryReady=%d mappingReady=%d mapping=%@ failure=landscape-geometry-or-coordinate-mapping-unavailable clientSurfaceRotationApplied=0 businessMutation=0",
+                      reason ?: @"unknown",
+                      (long)orientation,
+                      NSStringFromCGRect(displayBounds),
+                      NSStringFromCGSize(size),
+                      landscapeGeometry.valid,
+                      mappingResolved,
+                      mappingDetails ?: @{});
+            }
+            return;
+        }
+    } else {
+        CGRect sceneBounds = self.overlayWindow.bounds;
+        lightweightGeometry = desiredPortraitLandscapeCard ?
+            MFSmallWindowCalculatePortraitLandscapeCardGeometry(
+                (MFSmallWindowGeometryRect){
+                    sceneBounds.origin.x,
+                    sceneBounds.origin.y,
+                    sceneBounds.size.width,
+                    sceneBounds.size.height
+                },
+                (MFSmallWindowGeometryInsets){
+                    self.overlayWindow.safeAreaInsets.top,
+                    self.overlayWindow.safeAreaInsets.left,
+                    self.overlayWindow.safeAreaInsets.bottom,
+                    self.overlayWindow.safeAreaInsets.right
+                }) : MFSmallWindowCalculateLightweightGeometry(
+                (MFSmallWindowGeometryRect){
+                    sceneBounds.origin.x,
+                    sceneBounds.origin.y,
+                    sceneBounds.size.width,
+                    sceneBounds.size.height
+                },
+                (MFSmallWindowGeometryInsets){
+                    self.overlayWindow.safeAreaInsets.top,
+                    self.overlayWindow.safeAreaInsets.left,
+                    self.overlayWindow.safeAreaInsets.bottom,
+                    self.overlayWindow.safeAreaInsets.right
+                },
+                (MFSmallWindowGeometrySize){
+                    targetContentSize.width,
+                    targetContentSize.height
+                },
+                MFSmallWindowGlobalGeometryPreferenceCGFloat(
+                    @"Scale", self.geometryBundleIdentifier, 1.0),
+                MFSmallWindowGlobalGeometryPreferenceCGFloat(
+                    @"CenterXRatio", self.geometryBundleIdentifier, 0.50),
+                MFSmallWindowGlobalGeometryPreferenceCGFloat(
+                    @"CenterYRatio", self.geometryBundleIdentifier, 0.50));
+        if (!lightweightGeometry.valid) {
+            return;
+        }
+    }
+
+    NSString *shellTokenBefore = MFShellObjectToken(self.shellView);
+    NSString *hostTokenBefore = MFShellObjectToken(self.hostView);
+    CGRect shellFrameBefore = self.shellView.frame;
+    CGRect contentFrameBefore = [self.contentCardView
+        convertRect:self.contentCardView.bounds toView:self.overlayWindow];
+    BOOL oldLandscapeWorkspace = self.landscapeWorkspaceActive;
+    self.displayWorkspaceReflowInProgress = YES;
+    self.presentationTransitionGeneration += 1;
+    self.shellView.transform = CGAffineTransformIdentity;
+
+    CGSize contentSize;
+    CGSize shellSize;
+    CGPoint shellCenter;
+    CGFloat presentationScale;
+    if (desiredLandscapeWorkspace) {
+        contentSize = CGSizeMake(
+            landscapeGeometry.contentSize.width,
+            landscapeGeometry.contentSize.height);
+        shellSize = CGSizeMake(
+            landscapeGeometry.shellSize.width,
+            landscapeGeometry.shellSize.height);
+        presentationScale = MIN(
+            contentSize.width / nativeHostSize.width,
+            contentSize.height / nativeHostSize.height);
+        MFSmallWindowGeometryRect visual =
+            landscapeGeometry.shellVisualFrame;
+        CGPoint physicalCenter = CGPointMake(
+            visual.x + visual.width * 0.5,
+            visual.y + visual.height * 0.5);
+        shellCenter = [self.overlayWindow.rootViewController.view
+            convertPoint:physicalCenter
+            fromCoordinateSpace:screen.coordinateSpace];
+        self.landscapeWorkspaceActive = YES;
+        self.landscapeWorkspaceOrientation = orientation;
+        self.landscapeDisplayBounds = displayBounds;
+        self.landscapeWorkspaceGeometry = landscapeGeometry;
+        self.portraitLandscapeCardActive = NO;
+        self.displayCoordinateMappingDetails = mappingDetails ?: @{};
+        self.currentScale = 1.0;
+        self.quickSessionDockView.layoutAxis =
+            MFQuickSessionDockLayoutAxisVertical;
+    } else {
+        contentSize = CGSizeMake(
+            lightweightGeometry.contentSize.width,
+            lightweightGeometry.contentSize.height);
+        shellSize = CGSizeMake(
+            lightweightGeometry.shellSize.width,
+            lightweightGeometry.shellSize.height);
+        presentationScale = MIN(
+            contentSize.width / nativeHostSize.width,
+            contentSize.height / nativeHostSize.height);
+        shellCenter = CGPointMake(
+            lightweightGeometry.shellCenterX,
+            lightweightGeometry.shellCenterY);
+        self.landscapeWorkspaceActive = NO;
+        self.landscapeWorkspaceOrientation = orientation;
+        self.landscapeDisplayBounds = displayBounds;
+        self.landscapeWorkspaceGeometry =
+            (MFSmallWindowLandscapeWorkspaceGeometry){0};
+        self.portraitLandscapeCardActive =
+            desiredPortraitLandscapeCard;
+        self.displayCoordinateMappingDetails = @{};
+        self.currentScale = lightweightGeometry.scale;
+        self.quickSessionDockView.layoutAxis =
+            MFQuickSessionDockLayoutAxisHorizontal;
+    }
+
+    self.shellView.bounds = CGRectMake(
+        0.0, 0.0, shellSize.width, shellSize.height);
+    self.contentCardView.frame = CGRectMake(
+        0.0, 0.0, contentSize.width, contentSize.height);
+    self.contentCardView.backgroundColor =
+        self.portraitLandscapeCardActive ? UIColor.blackColor :
+        UIColor.systemBackgroundColor;
+    self.hostView.center = CGPointMake(
+        CGRectGetMidX(self.contentCardView.bounds),
+        CGRectGetMidY(self.contentCardView.bounds));
+    self.hostView.transform = CGAffineTransformMakeScale(
+        presentationScale, presentationScale);
+    self.bottomIndicatorView.frame = CGRectMake(
+        floor((contentSize.width - MFFlymeBottomIndicatorWidth) * 0.5),
+        contentSize.height + MFFlymeBottomIndicatorTopSpacing,
+        MFFlymeBottomIndicatorWidth,
+        MFFlymeBottomIndicatorHeight);
+    self.shellView.center = shellCenter;
+    self.normalCenter = shellCenter;
+    self.shellView.transform = desiredLandscapeWorkspace ?
+        CGAffineTransformScale(displayTransform, 1.0, 1.0) :
+        [self shellTransformForScale:self.currentScale];
+    self.shellView.hidden = NO;
+    self.shellView.alpha = self.hostRevealed ? 1.0 : 0.0;
+    self.lastInteraction = @"dynamic-workspace-reflow-v125";
     [self updateInteractionRegions];
-    [self persistGeometry];
+    [self applyWindowLevelForCurrentPresentationRole];
+    self.displayWorkspaceReflowInProgress = NO;
+
+    CGRect shellFrameAfter = self.shellView.frame;
+    CGRect contentFrameAfter = [self.contentCardView
+        convertRect:self.contentCardView.bounds toView:self.overlayWindow];
+    BOOL shellIdentityPreserved = [shellTokenBefore isEqualToString:
+        MFShellObjectToken(self.shellView)];
+    BOOL hostIdentityPreserved = [hostTokenBefore isEqualToString:
+        MFShellObjectToken(self.hostView)];
+    NSString *signature = [NSString stringWithFormat:
+        @"committed;landscape=%d;orientation=%ld;bounds=%@;shell=%@;content=%@",
+        desiredLandscapeWorkspace,
+        (long)orientation,
+        NSStringFromCGRect(displayBounds),
+        NSStringFromCGRect(shellFrameAfter),
+        NSStringFromCGRect(contentFrameAfter)];
+    self.displayWorkspaceEvidenceSignature = signature;
+    NSLog(@"[MeiFlow] small-window evidence stage=dynamic-workspace-reflow-v125 reason=%@ committed=1 stableDisplayBasis=1 oldLandscapeWorkspace=%d newLandscapeWorkspace=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ targetContentSize=%@ nativeHostSize=%@ shellBefore=%@ shellAfter=%@ contentBefore=%@ contentAfter=%@ presentationScale=%.6f mappingReady=%d shellIdentityPreserved=%d hostIdentityPreserved=%d inputContractSatisfied=%d clientSurfaceRotationApplied=0 businessMutation=presenter-layout-only",
+          reason ?: @"unknown",
+          oldLandscapeWorkspace,
+          desiredLandscapeWorkspace,
+          (long)orientation,
+          NSStringFromCGRect(displayBounds),
+          NSStringFromCGSize(size),
+          NSStringFromCGSize(targetContentSize),
+          NSStringFromCGSize(nativeHostSize),
+          NSStringFromCGRect(shellFrameBefore),
+          NSStringFromCGRect(shellFrameAfter),
+          NSStringFromCGRect(contentFrameBefore),
+          NSStringFromCGRect(contentFrameAfter),
+          presentationScale,
+          !desiredLandscapeWorkspace ||
+              [mappingDetails[@"resolved"] boolValue],
+          shellIdentityPreserved,
+          hostIdentityPreserved,
+          self.inputContractSatisfied);
+}
+
+- (BOOL)reconcileStagedHostGeometryForRequest:
+            (MFSmallWindowRequest *)request
+                                  diagnostics:
+            (NSDictionary<NSString *, id> **)diagnostics
+                                        error:(NSError **)error {
+    if (diagnostics != NULL) {
+        *diagnostics = @{};
+    }
+    BOOL requestMatches = request.bundleIdentifier.length > 0 &&
+        [request.bundleIdentifier isEqualToString:
+            self.geometryBundleIdentifier];
+    BOOL stagingContractSatisfied = self.overlayWindow != nil &&
+        self.shellView != nil && self.contentCardView != nil &&
+        self.bottomIndicatorView != nil && self.hostView != nil &&
+        !self.hostRevealed && !self.compact && !self.edgeHidden &&
+        !self.clientSurfaceFrozen && requestMatches;
+    if (!stagingContractSatisfied) {
+        if (diagnostics != NULL) {
+            *diagnostics = @{
+                @"reconciled": @NO,
+                @"reason": @"staged-shell-contract-unavailable",
+                @"requestMatches": @(requestMatches),
+                @"hostRevealed": @(self.hostRevealed),
+                @"compact": @(self.compact),
+                @"edgeHidden": @(self.edgeHidden),
+                @"clientSurfaceFrozen": @(self.clientSurfaceFrozen),
+                @"clientSurfaceRotationApplied": @NO
+            };
+        }
+        if (error != NULL) {
+            *error = MFShellError(
+                15,
+                @"The hidden Lightweight shell is unavailable for geometry reconciliation.");
+        }
+        return NO;
+    }
+
+    CGRect sceneBounds = self.overlayWindow.bounds;
+    CGSize nativeHostSize = self.hostView.bounds.size;
+    MFSmallWindowOrientationAspect targetAspect =
+        (MFSmallWindowOrientationAspect)[
+            self.targetOrientationPolicy[@"aspectValue"] integerValue];
+    BOOL targetConstrained =
+        [self.targetOrientationPolicy[@"constrained"] boolValue] &&
+        targetAspect != MFSmallWindowOrientationAspectUnresolved;
+    CGSize targetContentSize = self.targetContentSize.width > 0.0 &&
+        self.targetContentSize.height > 0.0 ? self.targetContentSize :
+        nativeHostSize;
+    BOOL nativeHostAspectMatches = !targetConstrained ||
+        MFSmallWindowOrientationAspectMatchesSize(
+            targetAspect,
+            (MFSmallWindowOrientationSize){
+                nativeHostSize.width, nativeHostSize.height});
+    if (self.landscapeWorkspaceActive) {
+        MFSmallWindowLandscapeWorkspaceGeometry geometry =
+            MFSmallWindowCalculateLandscapeWorkspaceGeometry(
+                (MFSmallWindowGeometryRect){
+                    self.landscapeDisplayBounds.origin.x,
+                    self.landscapeDisplayBounds.origin.y,
+                    self.landscapeDisplayBounds.size.width,
+                    self.landscapeDisplayBounds.size.height
+                },
+                (MFSmallWindowGeometrySize){
+                    targetContentSize.width,
+                    targetContentSize.height
+                });
+        if (!geometry.valid) {
+            if (error != NULL) {
+                *error = MFShellError(
+                    16, @"The Landscape Workspace geometry is invalid.");
+            }
+            return NO;
+        }
+        CGSize beforeContentSize = self.contentCardView.bounds.size;
+        CGSize beforeShellSize = self.shellView.bounds.size;
+        CGSize contentSize = CGSizeMake(
+            geometry.contentSize.width, geometry.contentSize.height);
+        CGSize shellSize = CGSizeMake(
+            geometry.shellSize.width, geometry.shellSize.height);
+        self.shellView.transform = CGAffineTransformIdentity;
+        self.shellView.bounds = CGRectMake(
+            0.0, 0.0, shellSize.width, shellSize.height);
+        self.contentCardView.frame = CGRectMake(
+            0.0, 0.0, contentSize.width, contentSize.height);
+        CGFloat hostScale = MIN(
+            contentSize.width / nativeHostSize.width,
+            contentSize.height / nativeHostSize.height);
+        self.hostView.center = CGPointMake(
+            CGRectGetMidX(self.contentCardView.bounds),
+            CGRectGetMidY(self.contentCardView.bounds));
+        self.hostView.transform = CGAffineTransformMakeScale(
+            hostScale, hostScale);
+        self.bottomIndicatorView.frame = CGRectMake(
+            floor((contentSize.width - MFFlymeBottomIndicatorWidth) * 0.5),
+            contentSize.height + MFFlymeBottomIndicatorTopSpacing,
+            MFFlymeBottomIndicatorWidth,
+            MFFlymeBottomIndicatorHeight);
+        UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
+        MFSmallWindowGeometryRect visual = geometry.shellVisualFrame;
+        CGPoint physicalCenter = CGPointMake(
+            visual.x + visual.width * 0.5,
+            visual.y + visual.height * 0.5);
+        self.shellView.center = [self.overlayWindow.rootViewController.view
+            convertPoint:physicalCenter
+            fromCoordinateSpace:screen.coordinateSpace];
+        self.normalCenter = self.shellView.center;
+        self.currentScale = 1.0;
+        self.shellView.transform = [self shellTransformForScale:1.0];
+        self.landscapeWorkspaceGeometry = geometry;
+        self.quickSessionDockView.layoutAxis =
+            MFQuickSessionDockLayoutAxisVertical;
+        [self updateQuickSessionDockVisibilityAndLayout];
+        [self updateInteractionRegions];
+        [self applyWindowLevelForCurrentPresentationRole];
+        self.lastInteraction = @"landscape-workspace-host-reconciled";
+        if (diagnostics != NULL) {
+            *diagnostics = @{
+                @"reconciled": @YES,
+                @"changed": @(!CGSizeEqualToSize(
+                    beforeContentSize, contentSize) ||
+                    !CGSizeEqualToSize(beforeShellSize, shellSize)),
+                @"nativeHostSize": NSStringFromCGSize(nativeHostSize),
+                @"beforeContentSize": NSStringFromCGSize(beforeContentSize),
+                @"afterContentSize": NSStringFromCGSize(contentSize),
+                @"beforeShellSize": NSStringFromCGSize(beforeShellSize),
+                @"afterShellSize": NSStringFromCGSize(shellSize),
+                @"shellCenter": NSStringFromCGPoint(self.shellView.center),
+                @"presentationScale": @1.0,
+                @"clientSurfaceRotationApplied": @NO,
+                @"nativeHostAspectMatches": @(nativeHostAspectMatches),
+                @"displayCoordinateMapping":
+                    self.displayCoordinateMappingDetails ?: @{},
+                @"displayOrientation": @(
+                    self.landscapeWorkspaceOrientation),
+                @"source": @"landscape-workspace-system-host-bounds"
+            };
+        }
+        return YES;
+    }
+    MFSmallWindowLightweightGeometry geometry =
+        self.portraitLandscapeCardActive ?
+        MFSmallWindowCalculatePortraitLandscapeCardGeometry(
+            (MFSmallWindowGeometryRect){
+                sceneBounds.origin.x,
+                sceneBounds.origin.y,
+                sceneBounds.size.width,
+                sceneBounds.size.height
+            },
+            (MFSmallWindowGeometryInsets){
+                self.overlayWindow.safeAreaInsets.top,
+                self.overlayWindow.safeAreaInsets.left,
+                self.overlayWindow.safeAreaInsets.bottom,
+                self.overlayWindow.safeAreaInsets.right
+            }) : MFSmallWindowCalculateLightweightGeometry(
+            (MFSmallWindowGeometryRect){
+                sceneBounds.origin.x,
+                sceneBounds.origin.y,
+                sceneBounds.size.width,
+                sceneBounds.size.height
+            },
+            (MFSmallWindowGeometryInsets){
+                self.overlayWindow.safeAreaInsets.top,
+                self.overlayWindow.safeAreaInsets.left,
+                self.overlayWindow.safeAreaInsets.bottom,
+                self.overlayWindow.safeAreaInsets.right
+            },
+            (MFSmallWindowGeometrySize){
+                targetContentSize.width,
+                targetContentSize.height
+            },
+            MFSmallWindowGlobalGeometryPreferenceCGFloat(
+                @"Scale", self.geometryBundleIdentifier, 1.0),
+            MFSmallWindowGlobalGeometryPreferenceCGFloat(
+                @"CenterXRatio", self.geometryBundleIdentifier, 0.50),
+            MFSmallWindowGlobalGeometryPreferenceCGFloat(
+                @"CenterYRatio", self.geometryBundleIdentifier, 0.50));
+    if (!geometry.valid || nativeHostSize.width <= 0.0 ||
+        nativeHostSize.height <= 0.0) {
+        if (error != NULL) {
+            *error = MFShellError(
+                16,
+                @"The staged native host geometry is invalid.");
+        }
+        return NO;
+    }
+
+    CGSize beforeContentSize = self.contentCardView.bounds.size;
+    CGSize beforeShellSize = self.shellView.bounds.size;
+    CGPoint beforeCenter = self.shellView.center;
+    CGSize expectedContentSize = CGSizeMake(
+        geometry.contentSize.width, geometry.contentSize.height);
+    CGSize expectedShellSize = CGSizeMake(
+        geometry.shellSize.width, geometry.shellSize.height);
+    BOOL changed = !CGSizeEqualToSize(
+            beforeContentSize, expectedContentSize) ||
+        !CGSizeEqualToSize(beforeShellSize, expectedShellSize) ||
+        fabs(beforeCenter.x - geometry.shellCenterX) > 0.5 ||
+        fabs(beforeCenter.y - geometry.shellCenterY) > 0.5;
+    CGFloat hostPresentationScale = MIN(
+        expectedContentSize.width / nativeHostSize.width,
+        expectedContentSize.height / nativeHostSize.height);
+    // Never rotate a system presentation view. A mismatched native host must
+    // be replaced by a same-Scene presenter after the client submits its new
+    // orientation/layer generation; scaling is safe only after that contract.
+    self.hostView.center = CGPointMake(
+        CGRectGetMidX(self.contentCardView.bounds),
+        CGRectGetMidY(self.contentCardView.bounds));
+    self.hostView.transform = CGAffineTransformMakeScale(
+        hostPresentationScale, hostPresentationScale);
+    if (changed) {
+        self.shellView.transform = CGAffineTransformIdentity;
+        self.shellView.bounds = CGRectMake(
+            0.0, 0.0, expectedShellSize.width, expectedShellSize.height);
+        self.contentCardView.frame = CGRectMake(
+            0.0, 0.0, expectedContentSize.width,
+            expectedContentSize.height);
+        self.hostView.center = CGPointMake(
+            CGRectGetMidX(self.contentCardView.bounds),
+            CGRectGetMidY(self.contentCardView.bounds));
+        self.bottomIndicatorView.frame = CGRectMake(
+            floor((expectedContentSize.width -
+                MFFlymeBottomIndicatorWidth) * 0.5),
+            expectedContentSize.height +
+                MFFlymeBottomIndicatorTopSpacing,
+            MFFlymeBottomIndicatorWidth,
+            MFFlymeBottomIndicatorHeight);
+        self.currentScale = geometry.scale;
+        self.normalCenter = CGPointMake(
+            geometry.shellCenterX, geometry.shellCenterY);
+        self.shellView.center = self.normalCenter;
+        self.shellView.transform = [self shellTransformForScale:
+            self.currentScale];
+        [self reconcileQuickSessionDockJointEnvelopeAnimated:NO];
+        [self updateInteractionRegions];
+        [self applyWindowLevelForCurrentPresentationRole];
+        [self persistGeometry];
+        self.lastInteraction = @"staged-host-geometry-reconciled";
+    }
+    if (diagnostics != NULL) {
+        *diagnostics = @{
+            @"reconciled": @YES,
+            @"changed": @(changed),
+            @"nativeHostSize": NSStringFromCGSize(nativeHostSize),
+            @"beforeContentSize": NSStringFromCGSize(beforeContentSize),
+            @"afterContentSize": NSStringFromCGSize(expectedContentSize),
+            @"beforeShellSize": NSStringFromCGSize(beforeShellSize),
+            @"afterShellSize": NSStringFromCGSize(expectedShellSize),
+            @"shellCenter": NSStringFromCGPoint(self.shellView.center),
+            @"presentationScale": @(self.currentScale),
+            @"clientSurfaceRotationApplied": @NO,
+            @"nativeHostAspectMatches": @(nativeHostAspectMatches),
+            @"portraitLandscapeCard": @(
+                self.portraitLandscapeCardActive),
+            @"source": @"system-presenter-host-bounds"
+        };
+    }
+    return YES;
 }
 
 - (BOOL)revealHostViewForRequest:(MFSmallWindowRequest *)request
@@ -1783,10 +2672,8 @@ static NSString *MFFlymeInputContractName(
         self.shellView.center = self.normalCenter;
     }
     self.shellView.hidden = NO;
-    self.shellView.transform = CGAffineTransformMakeScale(
-        targetScale * 0.92,
-        targetScale * 0.92
-    );
+    self.shellView.transform = [self shellTransformForScale:
+        targetScale * 0.92];
     [UIView animateWithDuration:0.24
                           delay:0.0
          usingSpringWithDamping:0.82
@@ -1794,8 +2681,7 @@ static NSString *MFFlymeInputContractName(
                         options:UIViewAnimationOptionBeginFromCurrentState
                      animations:^{
         self.shellView.alpha = 1.0;
-        self.shellView.transform = CGAffineTransformMakeScale(targetScale,
-                                                              targetScale);
+        self.shellView.transform = [self shellTransformForScale:targetScale];
         [self updateQuickSessionDockVisibilityAndLayout];
         [self updateCompactInputControlFrame];
     } completion:nil];
@@ -2147,16 +3033,19 @@ static NSString *MFFlymeInputContractName(
         }
         return NO;
     }
-    self.presentationTransitionGeneration += 1;
-    NSUInteger generation = self.presentationTransitionGeneration;
     self.edgeHidden = NO;
     self.compact = NO;
+    [self updateForSceneSize:self.overlayWindow.bounds.size
+                      reason:@"restore-lightweight-role"];
     [self reloadGlobalLightweightGeometry];
+    self.presentationTransitionGeneration += 1;
+    NSUInteger generation = self.presentationTransitionGeneration;
     [self applyWindowLevelForCurrentPresentationRole];
     self.shellView.hidden = NO;
     self.shellView.alpha = 1.0;
-    CGPoint restoredCenter = [self clampedCenter:self.normalCenter
-                                            scale:self.currentScale];
+    CGPoint restoredCenter = self.landscapeWorkspaceActive ?
+        self.normalCenter : [self clampedCenter:self.normalCenter
+                                           scale:self.currentScale];
     // The synchronous API must return with the target input contract already
     // active. Switch ownership before starting the visual expansion: the Mini
     // input window disappears and the hosted client becomes interactive now,
@@ -2169,8 +3058,8 @@ static NSString *MFFlymeInputContractName(
                         options:UIViewAnimationOptionBeginFromCurrentState
                      animations:^{
         self.shellView.center = restoredCenter;
-        self.shellView.transform = CGAffineTransformMakeScale(self.currentScale,
-                                                              self.currentScale);
+        self.shellView.transform = [self shellTransformForScale:
+            self.currentScale];
         [self updateInteractionRegions];
     } completion:^(__unused BOOL finished) {
         if (self.presentationTransitionGeneration != generation) {
@@ -2231,7 +3120,14 @@ static NSString *MFFlymeInputContractName(
     (void)request;
     self.presentationTransitionGeneration += 1;
     [self relinquishMiniSystemInputOwnership];
-    [self persistGeometry];
+    if (!self.landscapeWorkspaceActive) {
+        [self persistGeometry];
+    }
+    if (self.lastPublishedQuickDockVisibility &&
+        self.quickSessionDockVisibilityHandler != nil) {
+        self.quickSessionDockVisibilityHandler(NO);
+    }
+    self.lastPublishedQuickDockVisibility = NO;
     [self.frozenSnapshotView removeFromSuperview];
     self.frozenSnapshotView = nil;
     self.hostView.userInteractionEnabled = NO;
@@ -2284,6 +3180,17 @@ static NSString *MFFlymeInputContractName(
     self.clientLayerRevealAuthorized = NO;
     self.hostRevealed = NO;
     self.clientSurfaceFrozen = NO;
+    self.landscapeWorkspaceActive = NO;
+    self.landscapeWorkspaceOrientation = UIInterfaceOrientationUnknown;
+    self.landscapeDisplayBounds = CGRectZero;
+    self.landscapeWorkspaceGeometry =
+        (MFSmallWindowLandscapeWorkspaceGeometry){0};
+    self.targetOrientationPolicy = @{};
+    self.targetContentSize = CGSizeZero;
+    self.portraitLandscapeCardActive = NO;
+    self.displayCoordinateMappingDetails = @{};
+    self.displayWorkspaceReflowInProgress = NO;
+    self.displayWorkspaceEvidenceSignature = @"";
     self.miniSystemGestureRecognizer = nil;
     self.miniSystemRegistrationDetails = @{};
     self.miniSystemInputFailClosed = NO;
@@ -3271,6 +4178,37 @@ static NSString *MFFlymeInputContractName(
             MFFlymeMinimumScale - MFFlymeCompactScale),
         @"geometryStorageScope": @"global",
         @"geometryBundleIdentifier": self.geometryBundleIdentifier ?: @"",
+        @"targetOrientationPolicy": self.targetOrientationPolicy ?: @{},
+        @"nativeLandscapeTargetContentSize": NSStringFromCGSize(
+            self.targetContentSize),
+        @"nativeLandscapeHostSize": hostView == nil ? @"" :
+            NSStringFromCGSize(hostView.bounds.size),
+        @"clientSurfaceTransform": hostView == nil ? @"" :
+            NSStringFromCGAffineTransform(hostView.transform),
+        @"clientSurfaceRotationApplied": @NO,
+        @"portraitLandscapeCardActive": @(
+            self.portraitLandscapeCardActive),
+        @"displayCoordinateMapping":
+            self.displayCoordinateMappingDetails ?: @{},
+        @"landscapeWorkspaceActive": @(self.landscapeWorkspaceActive),
+        @"landscapeWorkspaceOrientation": @(
+            self.landscapeWorkspaceOrientation),
+        @"landscapeDisplayBounds": NSStringFromCGRect(
+            self.landscapeDisplayBounds),
+        @"landscapeLauncherRailFrame":
+            self.landscapeWorkspaceGeometry.valid ? NSStringFromCGRect(
+                CGRectMake(
+                    self.landscapeWorkspaceGeometry.launcherRailFrame.x,
+                    self.landscapeWorkspaceGeometry.launcherRailFrame.y,
+                    self.landscapeWorkspaceGeometry.launcherRailFrame.width,
+                    self.landscapeWorkspaceGeometry.launcherRailFrame.height)) : @"",
+        @"landscapeShellSlotFrame":
+            self.landscapeWorkspaceGeometry.valid ? NSStringFromCGRect(
+                CGRectMake(
+                    self.landscapeWorkspaceGeometry.shellSlotFrame.x,
+                    self.landscapeWorkspaceGeometry.shellSlotFrame.y,
+                    self.landscapeWorkspaceGeometry.shellSlotFrame.width,
+                    self.landscapeWorkspaceGeometry.shellSlotFrame.height)) : @"",
         @"edgeHidden": @(self.edgeHidden),
         @"compact": @(self.compact),
         @"visibleGestureChrome": @(

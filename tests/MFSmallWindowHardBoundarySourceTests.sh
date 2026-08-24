@@ -290,18 +290,21 @@ assert_every_source_rejection_requests_close() {
 assert_file_contains "$MF_PRESENTER_HEADER" \
     '@property (nonatomic, assign, readonly) BOOL inputContractSatisfied;' \
     "Presenter must expose its verified input-owner result"
-assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
+assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractDiagnosticSnapshot" \
     "miniSystemOwnerArmed" \
     "Mini input contract must prove the system-global owner is armed"
-assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
+assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractDiagnosticSnapshot" \
     "edgeCapsuleOwnsCenterHit" \
     "EdgeHidden input contract must prove the capsule owns the hit-test"
-assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
+assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractDiagnosticSnapshot" \
     "windowsNeverMadeKey" \
     "Floating input windows must never become key windows"
-assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
+assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractDiagnosticSnapshot" \
     "outsideTouchPassesThrough" \
     "Lightweight must prove that every sampled outside hit passes through"
+assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
+    "inputContractDiagnosticSnapshot" \
+    "The executable input boolean must consume the same diagnostic snapshot"
 assert_file_contains "$MF_GEOMETRY_HEADER" \
     "MF_SMALL_WINDOW_TOP_MOVE_DEPTH 40.0" \
     "Lightweight top movement must retain the confirmed 40-point local depth"
@@ -336,13 +339,21 @@ assert_method_contains "$MF_PRESENTER_SOURCE" \
     "gestureRecognizer:" \
     "bottomRightResizeHorizontalInteractionView.frame" \
     "Right resize admission must consume both arms of its L-shaped hot region"
-assert_method_sequence "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
+assert_method_sequence "$MF_PRESENTER_SOURCE" "inputContractDiagnosticSnapshot" \
     "outsideTouchPassesThrough = YES;" \
     "UIView *hitView = [self.overlayWindow hitTest:candidate" \
     "if (hitView != nil)" \
     "outsideCandidateCount > 0;" \
     "Outside pass-through proof must come from nonempty runtime hit testing"
-assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "inputContractDiagnosticSnapshot" \
+    "primaryChromeOwnsPoint" \
+    "Outside pass-through sampling must exclude Presenter-owned interaction chrome"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "inputContractDiagnosticSnapshot" \
+    "ownedInteractionCandidateCount" \
+    "Diagnostics must count owned chrome separately from true outside samples"
+assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractDiagnosticSnapshot" \
     "bottomIndicatorDoubleTapArmed" \
     "Lightweight must prove that its white-bar double-tap recognizer is armed"
 assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
@@ -452,11 +463,11 @@ assert_method_excludes "$MF_PRESENTER_SOURCE" \
     "relinquishMiniSystemInputOwnership" \
     "Visual occlusion must preserve the exact Mini system owner"
 assert_method_contains "$MF_PRESENTER_SOURCE" \
-    "inputContractSatisfied" \
+    "inputContractDiagnosticSnapshot" \
     "switcherOcclusionApplied" \
     "Stable input validation must explicitly recognize temporary AppSwitcher suppression"
 assert_method_contains "$MF_PRESENTER_SOURCE" \
-    "inputContractSatisfied" \
+    "inputContractDiagnosticSnapshot" \
     "self.systemSwitcherVisuallyOccluded ||" \
     "EdgeHidden validation must not require a local center hit while the whole window is suppressed"
 assert_method_sequence "$MF_SERVICE_SOURCE" \
@@ -839,6 +850,26 @@ assert_method_excludes "$MF_PRESENTER_SOURCE" \
     "updateForSceneSize:" \
     "miniSystemInputFailClosed = NO" \
     "Scene-size reconciliation must not re-arm a fail-closed Mini"
+assert_method_excludes "$MF_PRESENTER_SOURCE" \
+    "updateForSceneSize:" \
+    "detachHostViewForRequest" \
+    "Display-only workspace reflow must not detach the hosted Scene"
+assert_method_excludes "$MF_PRESENTER_SOURCE" \
+    "updateForSceneSize:" \
+    "requestGeometryUpdate" \
+    "Display-only workspace reflow must not mutate client Scene geometry"
+assert_method_excludes "$MF_PRESENTER_SOURCE" \
+    "reconcileDisplayWorkspaceForReason:" \
+    "detachHostViewForRequest" \
+    "The event-facing reflow entrypoint must not detach the hosted Scene"
+assert_method_excludes "$MF_PRESENTER_SOURCE" \
+    "reconcileDisplayWorkspaceForReason:" \
+    "requestGeometryUpdate" \
+    "The event-facing reflow entrypoint must not request client geometry"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "handleForegroundDisplayStateDidChangeNotification:" \
+    "reconcileDisplayWorkspaceForReason:" \
+    "Stable foreground display evidence must reach every active Presenter"
 assert_method_contains "$MF_PRESENTER_SOURCE" \
     "minimizeHostViewForRequest:" \
     "self.miniSystemInputFailClosed = NO;" \

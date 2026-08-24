@@ -2,6 +2,9 @@
 
 #import <UIKit/UIKit.h>
 #include <math.h>
+#include <string.h>
+#import <objc/message.h>
+#import <objc/runtime.h>
 
 #import "MFBridgeTransport.h"
 #import "MFBarrageController.h"
@@ -16,6 +19,47 @@ static NSString *MFBridgeString(NSDictionary<NSString *, id> *dictionary,
 static BOOL MFForegroundBarrageClientStarted;
 static NSMutableArray<id> *MFForegroundBarrageObserverTokens;
 static NSTimer *MFForegroundBarrageHeartbeatTimer;
+static NSString *MFForegroundLastSceneIdentifier;
+static UIInterfaceOrientation MFForegroundLastInterfaceOrientation;
+static CGSize MFForegroundLastWindowSize;
+static BOOL MFForegroundLastActive;
+static uint64_t MFForegroundGeometryGeneration;
+
+static BOOL MFForegroundExactObjectGetter(id target,
+                                          NSString *selectorName,
+                                          id *value) {
+    if (value != NULL) {
+        *value = nil;
+    }
+    Method method = target == nil ? NULL : class_getInstanceMethod(
+        [target class], NSSelectorFromString(selectorName));
+    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
+    if (types == NULL || types[0] != '@' ||
+        method_getNumberOfArguments(method) != 2) {
+        return NO;
+    }
+    @try {
+        id (*sendObject)(id, SEL) = (void *)objc_msgSend;
+        id result = sendObject(target, NSSelectorFromString(selectorName));
+        if (value != NULL) {
+            *value = result;
+        }
+        return result != nil;
+    } @catch (__unused NSException *exception) {
+        return NO;
+    }
+}
+
+static NSString *MFForegroundExactSceneIdentifier(UIWindowScene *windowScene) {
+    id scene = nil;
+    id identifier = nil;
+    if (!MFForegroundExactObjectGetter(windowScene, @"_scene", &scene) ||
+        !MFForegroundExactObjectGetter(scene, @"identifier", &identifier) ||
+        ![identifier isKindOfClass:NSString.class]) {
+        return @"";
+    }
+    return identifier;
+}
 
 static BOOL MFHasActiveForegroundWindowScene(void) {
     UIApplication *application = UIApplication.sharedApplication;
@@ -69,17 +113,39 @@ static void MFPublishForegroundState(BOOL forceInactive) {
     BOOL active = !forceInactive &&
         application.applicationState == UIApplicationStateActive &&
         hostWindow != nil;
+    UIWindowScene *windowScene = active ? hostWindow.windowScene : nil;
     CGSize size = hostWindow == nil ? CGSizeZero : hostWindow.bounds.size;
+    UIInterfaceOrientation interfaceOrientation = active ?
+        windowScene.interfaceOrientation : UIInterfaceOrientationUnknown;
+    NSString *sceneIdentifier = active ?
+        MFForegroundExactSceneIdentifier(windowScene) : @"";
     NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier ?: @"";
     if (bundleIdentifier.length == 0) {
         return;
     }
+    BOOL semanticGeometryChanged =
+        MFForegroundGeometryGeneration == 0 ||
+        active != MFForegroundLastActive ||
+        ![sceneIdentifier isEqualToString:
+            MFForegroundLastSceneIdentifier ?: @""] ||
+        interfaceOrientation != MFForegroundLastInterfaceOrientation ||
+        !CGSizeEqualToSize(size, MFForegroundLastWindowSize);
+    if (semanticGeometryChanged) {
+        MFForegroundGeometryGeneration += 1;
+        MFForegroundLastActive = active;
+        MFForegroundLastSceneIdentifier = [sceneIdentifier copy];
+        MFForegroundLastInterfaceOrientation = interfaceOrientation;
+        MFForegroundLastWindowSize = size;
+    }
     [MFBridgeTransport publishForegroundStateDictionary:@{
         @"bundleIdentifier": bundleIdentifier,
+        @"sceneIdentifier": sceneIdentifier,
         @"active": @(active),
         @"landscape": @(active && size.width > size.height),
+        @"interfaceOrientation": @((NSInteger)interfaceOrientation),
         @"width": @(size.width),
         @"height": @(size.height),
+        @"geometryGeneration": @(MFForegroundGeometryGeneration),
         @"capturedAt": [NSDate date]
     }];
 }

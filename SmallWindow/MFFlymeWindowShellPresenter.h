@@ -69,18 +69,33 @@ typedef NS_ENUM(NSUInteger, MFFlymeWindowInputContract) {
 // Emitted only after the Presenter-owned confirmation alert is accepted.
 @property (nonatomic, copy, nullable) void
     (^quickSessionBlacklistRequestHandler)(NSString *opaqueSessionHandle);
+@property (nonatomic, copy, nullable) void
+    (^quickSessionDockVisibilityHandler)(BOOL visible);
 // presentationMode has no in-flight value during asynchronous role changes.
 // The owning Coordinator must drive this orthogonal input for the entire
 // transition interval so the Dock cannot flash in an unstable geometry.
 @property (nonatomic, assign, getter=isQuickSessionDockTransitionActive)
     BOOL quickSessionDockTransitionActive;
+@property (nonatomic, assign, readonly) BOOL landscapeWorkspaceActive;
 
 - (void)applyQuickSessionDockSnapshot:
             (nullable MFQuickSessionDockSnapshot *)snapshot
                                animated:(BOOL)animated;
+// Re-evaluates only the shell's physical display workspace from the current
+// exact system orientation and UIScreen coordinate space.  This is idempotent
+// and never recreates, detaches, or requests geometry for the hosted Scene.
+- (void)reconcileDisplayWorkspaceForReason:(NSString *)reason;
 
 - (BOOL)revealClientLayerForRequest:(MFSmallWindowRequest *)request
                               error:(NSError **)error;
+// Rebuilds only the still-hidden shell geometry from the system presenter's
+// current native host bounds. This never rotates the hosted content and is
+// rejected after reveal or while another presentation role owns the shell.
+- (BOOL)reconcileStagedHostGeometryForRequest:
+            (MFSmallWindowRequest *)request
+                                  diagnostics:
+            (NSDictionary<NSString *, id> * _Nullable * _Nullable)diagnostics
+                                        error:(NSError **)error;
 - (BOOL)restoreLightweightHostViewForRequest:(MFSmallWindowRequest *)request
                                        error:(NSError **)error;
 // Used by an atomic main/Mini role swap. The next minimize consumes this side
@@ -89,6 +104,10 @@ typedef NS_ENUM(NSUInteger, MFFlymeWindowInputContract) {
 - (void)clearPendingMiniAnchorOverride;
 - (BOOL)isMiniAnchoredLeft;
 - (void)reconcileInteractionOwnership;
+// Property-list-safe decomposition of the executable input gate. The public
+// boolean above is derived from this exact snapshot so diagnostics cannot drift
+// from production admission behavior.
+- (NSDictionary<NSString *, id> *)inputContractDiagnosticSnapshot;
 // Synchronously withdraws this Presenter's exact Mini generation. External
 // Workspace takeover calls this before detaching the visual shell.
 - (void)relinquishMiniSystemInputOwnership;

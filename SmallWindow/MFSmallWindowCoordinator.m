@@ -464,6 +464,120 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
     }];
 }
 
+- (void)refreshOpeningNativeOrientationSurfaceWithCompletion:
+        (MFSmallWindowSurfaceRebindCompletion)completion {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self refreshOpeningNativeOrientationSurfaceWithCompletion:
+                completion];
+        });
+        return;
+    }
+    id<MFHostedSceneSession> session = self.activeSession;
+    MFSmallWindowRequest *request = self.activeRequest;
+    if (self.state != MFSmallWindowStateLightweight || session == nil ||
+        request == nil || !self.hostViewPresented ||
+        ![session respondsToSelector:
+            @selector(refreshOpeningPresentationWithCompletion:)] ||
+        ![self.presenter respondsToSelector:
+            @selector(replaceHostView:forRequest:error:)]) {
+        if (completion != nil) {
+            completion([self errorWithCode:MFSmallWindowErrorPresentationFailed
+                               description:@"The staged Scene cannot refresh its opening presenter."
+                            underlyingError:nil]);
+        }
+        return;
+    }
+    NSUInteger generation = self.operationGeneration;
+    id expectedScene = [session respondsToSelector:@selector(sceneObject)] ?
+        session.sceneObject : nil;
+    id expectedHandle = [session respondsToSelector:
+        @selector(sceneHandleObject)] ? session.sceneHandleObject : nil;
+    id expectedApplication = [session respondsToSelector:
+        @selector(applicationObject)] ? session.applicationObject : nil;
+    NSDictionary<NSString *, id> *beforeSnapshot =
+        [session respondsToSelector:@selector(diagnosticSnapshot)] ?
+            session.diagnosticSnapshot : @{};
+    NSDictionary<NSString *, id> *beforeReadiness =
+        [beforeSnapshot[@"presentationReadiness"]
+            isKindOfClass:NSDictionary.class] ?
+            beforeSnapshot[@"presentationReadiness"] : @{};
+    NSString *expectedClientProcessToken =
+        [beforeReadiness[@"clientProcessToken"]
+            isKindOfClass:NSString.class] ?
+            beforeReadiness[@"clientProcessToken"] : @"";
+    if (expectedScene == nil || expectedHandle == nil ||
+        expectedApplication == nil || expectedClientProcessToken.length == 0) {
+        if (completion != nil) {
+            completion([self errorWithCode:MFSmallWindowErrorPresentationFailed
+                               description:@"The opening presenter identity is incomplete."
+                            underlyingError:nil]);
+        }
+        return;
+    }
+
+    __weak typeof(self) weakSelf = self;
+    [session refreshOpeningPresentationWithCompletion:
+        ^(UIView *replacementHost, NSError *refreshError) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) self = weakSelf;
+            if (self == nil || generation != self.operationGeneration ||
+                self.activeSession != session ||
+                self.activeRequest != request) {
+                if (completion != nil) {
+                    completion([self errorWithCode:MFSmallWindowErrorCancelled
+                                       description:@"The opening presenter refresh was superseded."
+                                    underlyingError:nil]);
+                }
+                return;
+            }
+            NSDictionary<NSString *, id> *afterSnapshot =
+                session.diagnosticSnapshot ?: @{};
+            NSDictionary<NSString *, id> *afterReadiness =
+                [afterSnapshot[@"presentationReadiness"]
+                    isKindOfClass:NSDictionary.class] ?
+                    afterSnapshot[@"presentationReadiness"] : @{};
+            NSString *observedClientProcessToken =
+                [afterReadiness[@"clientProcessToken"]
+                    isKindOfClass:NSString.class] ?
+                    afterReadiness[@"clientProcessToken"] : @"";
+            BOOL exactIdentity = refreshError == nil &&
+                replacementHost != nil &&
+                session.sceneObject == expectedScene &&
+                session.sceneHandleObject == expectedHandle &&
+                session.applicationObject == expectedApplication &&
+                [observedClientProcessToken isEqualToString:
+                    expectedClientProcessToken];
+            if (!exactIdentity) {
+                if (completion != nil) {
+                    completion([self errorWithCode:
+                        MFSmallWindowErrorPresentationFailed
+                                       description:@"The opening presenter refresh did not preserve the exact App task."
+                                    underlyingError:refreshError]);
+                }
+                return;
+            }
+            NSError *replacementError = nil;
+            if (![self.presenter replaceHostView:replacementHost
+                                      forRequest:request
+                                           error:&replacementError]) {
+                if (completion != nil) {
+                    completion([self errorWithCode:
+                        MFSmallWindowErrorPresentationFailed
+                                       description:@"The staged shell rejected the refreshed native host."
+                                    underlyingError:replacementError]);
+                }
+                return;
+            }
+            self.hostView = replacementHost;
+            self.hostViewPresented = YES;
+            if (completion != nil) {
+                completion(nil);
+            }
+        });
+    }];
+}
+
 - (void)closeWithCompletion:(MFSmallWindowCloseCompletion)completion {
     if (![NSThread isMainThread]) {
         dispatch_async(dispatch_get_main_queue(), ^{

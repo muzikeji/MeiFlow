@@ -270,6 +270,15 @@ FOUNDATION_EXPORT MFMainDisplayOrientationResolutionState
 MFResolveMainDisplayOrientation(
     NSDictionary<NSString *, id> * _Nullable * _Nullable details
 );
+// Resolves the concrete main-display interface orientation. Unlike the
+// portrait/landscape-family resolver above, this fails closed when otherwise
+// valid sources disagree about left versus right (or upright versus upside
+// down). The exact value is required before translating physical screen edges
+// into a SpringBoard-owned overlay coordinate space.
+FOUNDATION_EXPORT BOOL MFResolveMainDisplayInterfaceOrientation(
+    NSInteger * _Nullable orientation,
+    NSDictionary<NSString *, id> * _Nullable * _Nullable details
+);
 FOUNDATION_EXPORT NSDictionary<NSString *, id> *
 MFApplicationSceneLifecycleSnapshot(id _Nullable scene);
 FOUNDATION_EXPORT id _Nullable MFMainDisplayIdentity(void);

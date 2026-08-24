@@ -158,9 +158,36 @@ Home-indicator 中间带斜向上滑，明确进入左/右顶部目标区后，
   稳定提交且 current-generation rebind 完成后请求切到对应会话。失败保持普通微信
   小窗；QQ、抖音精确会话的源码候选已进入当前生产编译链，但 QQ connector 尚未闭合，
   抖音 80 候选仍待目标设备安装验收，均不得写成已验证能力；
-- 横屏 panda orb 已进入生产编译链：前台方向解析成功后替代竖屏底角入口，支持
-  展开/半隐藏、拖动贴边、位置持久化和打开同一 More 面板；源码与离线策略测试已覆盖，
-  真机视觉、触摸、横竖屏切换和游戏内手势竞争仍待验证。
+- 横屏 panda orb 已进入生产编译链：前台方向族与 exact left/right 必须同时解析且无冲突，
+  再通过 `UIScreen.coordinateSpace` 与 overlay 的 `UICoordinateSpace` 双向换算物理左右边，
+  中心点回环误差超过 1pt 即隐藏，不再直接把 SpringBoard root bounds 的本地 X 轴当物理
+  左右。支持展开/半隐藏、拖动贴边、位置持久化和打开同一 More 面板；源码与离线策略测试
+  已覆盖，真机视觉、触摸、横竖屏切换和游戏内手势竞争仍待验证。
+- 目标 App 的 `UISupportedInterfaceOrientations` 只决定小窗内容方向，不再改写目标 Scene 的
+  `interfaceOrientation` 或 frame，也不在 App 进程发起 `requestGeometryUpdate...`。严格单一
+  横/竖方向族通过 `UIScreen.fixedCoordinateSpace` 得到 target content size；混合或不可读声明
+  保持 unresolved，并沿用 system host 原生宽高。
+- 117 的 hosted-surface 90° adapter 已被真机录屏否定并删除：真实 App window 已为
+  `852×393`，system presentation host 仍为 `393×852`；旋转旧 host 会连同其内部裁剪边界一起
+  旋转，产生黑块、局部画面和反向内容。118 的 App 内 foreground witness 共享弹幕现有 key
+  window 采样，并新增 exact Scene、公开 `interfaceOrientation` 与 geometry generation；它只读，
+  不请求或强制方向。
+- 受限目标方向与初始 host 不匹配时，Service 等 App window 达到目标比例后，最多一次执行
+  opening-only same-Scene presenter refresh：仅 deactivate/invalidate 旧 floating presenter，下一
+  主队列周期从同一 Scene 创建 replacement presenter；不调用稳定态 `preserveApplicationTask`，
+  不提交 system background，不写 foreground/backgrounded。同 Scene/handle/application/process、
+  replacement layer contextID、App 原生 interfaceOrientation、replacement host aspect 与 live
+  binding 全闭合后才 reveal。Presenter 对
+  client surface 只做 aspect-fit scale，生产路径不再旋转 client pixels；12 秒仍不闭合则
+  `client-native-orientation-surface-timeout` fail-closed。稳定态锁屏/Surface 恢复仍使用原 rebind，
+  两条事务不可互换。
+- 竖屏物理屏承载横屏限定 App 使用独立 `380×215pt@393×852` 卡片，中心约 y=380pt，不读取或
+  覆盖普通 Lightweight 的全局 center/scale。Panda、App rail、More、头像 Dock 与 shell 不再把
+  `LandscapeLeft/Right` 枚举硬编码成正负 90°；全部通过 UIKit 转换物理 X/Y 基向量后共用同一
+  display-to-overlay 变换，映射不闭合就隐藏/不 reveal。
+- 物理横屏继续使用通用 Landscape Workspace：Panda 半隐藏、5 App + 省略号竖栏、固定大窗
+  槽；有 renderable 头像 Dock 时同槽原位替换为竖向 Dock。微信头像 activation 本轮按要求未
+  修改；118 只重建横屏原生表面、专用尺寸和物理坐标架构，并保留 116 的 Launcher/Dock 产品布局。
 
 ## 6. 永久 owner 护栏
 

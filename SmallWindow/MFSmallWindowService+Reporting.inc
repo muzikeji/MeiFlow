@@ -1,6 +1,19 @@
 - (void)showStartupCoverForBundleIdentifier:(NSString *)bundleIdentifier {
     [self hideStartupCover];
     self.context.startupRepresentationMetadata = @{};
+    NSInteger currentOrientation = UIInterfaceOrientationUnknown;
+    BOOL currentOrientationResolved =
+        MFResolveMainDisplayInterfaceOrientation(
+            &currentOrientation, NULL);
+    if (currentOrientationResolved && UIInterfaceOrientationIsLandscape(
+            (UIInterfaceOrientation)currentOrientation)) {
+        self.context.startupRepresentationMetadata = @{
+            @"available": @NO,
+            @"route": @"landscape-workspace-no-startup-cover",
+            @"reason": @"underlay-remains-visible-until-native-host-ready"
+        };
+        return;
+    }
     UIWindowScene *scene = MFMainSpringBoardWindowScene();
     if (scene == nil) {
         return;
@@ -23,13 +36,35 @@
     window.rootViewController = rootController;
     window.passThroughBackgroundView = rootController.view;
 
+    NSDictionary<NSString *, id> *orientationPolicy =
+        MFSmallWindowInstalledOrientationPolicy(
+            bundleIdentifier, currentOrientation);
+    MFSmallWindowOrientationAspect targetAspect =
+        (MFSmallWindowOrientationAspect)[
+            orientationPolicy[@"aspectValue"] integerValue];
     CGSize estimatedNativeHostSize = bounds.size;
+    if ([orientationPolicy[@"constrained"] boolValue] &&
+        targetAspect != MFSmallWindowOrientationAspectUnresolved) {
+        CGRect fixedBounds = UIScreen.mainScreen.fixedCoordinateSpace.bounds;
+        MFSmallWindowOrientationSize oriented =
+            MFSmallWindowOrientationSizeForAspect(
+                (MFSmallWindowOrientationSize){
+                    fixedBounds.size.width, fixedBounds.size.height},
+                targetAspect);
+        if (oriented.width > 0.0 && oriented.height > 0.0) {
+            estimatedNativeHostSize = CGSizeMake(
+                oriented.width, oriented.height);
+        }
+    }
     MFSmallWindowLightweightGeometry geometry =
         MFSmallWindowStartupGeometry(
             bundleIdentifier,
             bounds,
             window.safeAreaInsets,
-            estimatedNativeHostSize
+            estimatedNativeHostSize,
+            [orientationPolicy[@"constrained"] boolValue] &&
+                targetAspect == MFSmallWindowOrientationAspectLandscape &&
+                bounds.size.width < bounds.size.height
         );
     if (!geometry.valid) {
         window.hidden = YES;
@@ -63,6 +98,8 @@
             MFSmallWindowGlobalGeometryPreferenceKey(@"CenterYRatio")
     };
     representationMetadata[@"geometryStorageScope"] = @"global";
+    representationMetadata[@"targetOrientationPolicy"] =
+        orientationPolicy ?: @{};
     representationMetadata[@"legacyPerBundleGeometryFallbackEnabled"] = @YES;
     self.context.startupRepresentationMetadata =
         [representationMetadata copy];
@@ -91,7 +128,7 @@
     self.context.startupCoverGeneration += 1;
     NSUInteger generation = self.context.startupCoverGeneration;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-                                 (int64_t)(10.0 * NSEC_PER_SEC)),
+                                 (int64_t)(14.0 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
         if (self.context.startupCoverGeneration == generation) {
             [self hideStartupCover];
@@ -110,12 +147,36 @@
         nativeHostSize.height <= 0.0) {
         return;
     }
+    NSInteger currentOrientation = UIInterfaceOrientationUnknown;
+    MFResolveMainDisplayInterfaceOrientation(&currentOrientation, NULL);
+    NSDictionary<NSString *, id> *orientationPolicy =
+        MFSmallWindowInstalledOrientationPolicy(
+            bundleIdentifier, currentOrientation);
+    MFSmallWindowOrientationAspect targetAspect =
+        (MFSmallWindowOrientationAspect)[
+            orientationPolicy[@"aspectValue"] integerValue];
+    CGSize targetContentSize = nativeHostSize;
+    if ([orientationPolicy[@"constrained"] boolValue] &&
+        targetAspect != MFSmallWindowOrientationAspectUnresolved) {
+        CGRect fixedBounds = UIScreen.mainScreen.fixedCoordinateSpace.bounds;
+        MFSmallWindowOrientationSize oriented =
+            MFSmallWindowOrientationSizeForAspect(
+                (MFSmallWindowOrientationSize){
+                    fixedBounds.size.width, fixedBounds.size.height},
+                targetAspect);
+        if (oriented.width > 0.0 && oriented.height > 0.0) {
+            targetContentSize = CGSizeMake(oriented.width, oriented.height);
+        }
+    }
     MFSmallWindowLightweightGeometry geometry =
         MFSmallWindowStartupGeometry(
             bundleIdentifier,
             window.bounds,
             window.safeAreaInsets,
-            nativeHostSize
+            targetContentSize,
+            [orientationPolicy[@"constrained"] boolValue] &&
+                targetAspect == MFSmallWindowOrientationAspectLandscape &&
+                window.bounds.size.width < window.bounds.size.height
         );
     if (!geometry.valid) {
         return;
@@ -193,7 +254,11 @@
         [self.context.startupRepresentationMetadata mutableCopy] ?:
             [NSMutableDictionary dictionary];
     metadata[@"geometry"] = MFSmallWindowStartupGeometryMetadata(
-        geometry, nativeHostSize, @"native-host-reconciled");
+        geometry, targetContentSize,
+        @"target-orientation-policy-reconciled");
+    metadata[@"observedNativeHostSize"] =
+        NSStringFromCGSize(nativeHostSize);
+    metadata[@"targetOrientationPolicy"] = orientationPolicy ?: @{};
     metadata[@"alignment"] = alignment;
     self.context.startupRepresentationMetadata = [metadata copy];
     NSLog(@"[MeiFlow] startup-representation geometry bundle=%@ aligned=%d coverDelta=%.3f shellDelta=%.3f estimatedDelta=%.3f target=%@ shell=%@",
@@ -267,6 +332,231 @@
         [snapshot[@"presentationReadiness"]
             isKindOfClass:NSDictionary.class]
                 ? snapshot[@"presentationReadiness"] : @{};
+    NSDictionary<NSString *, id> *runtimeContracts =
+        [snapshot[@"runtimeContracts"] isKindOfClass:NSDictionary.class]
+            ? snapshot[@"runtimeContracts"] : @{};
+    NSDictionary<NSString *, id> *orientationPolicy =
+        [runtimeContracts[@"targetOrientationPolicy"]
+            isKindOfClass:NSDictionary.class]
+                ? runtimeContracts[@"targetOrientationPolicy"] : @{};
+    MFSmallWindowOrientationAspect requiredAspect =
+        (MFSmallWindowOrientationAspect)[
+            orientationPolicy[@"aspectValue"] integerValue];
+    BOOL orientationConstrained =
+        [orientationPolicy[@"constrained"] boolValue] &&
+        (requiredAspect == MFSmallWindowOrientationAspectPortrait ||
+         requiredAspect == MFSmallWindowOrientationAspectLandscape);
+    CGSize nativeHostSize = coordinator.activeSession.hostView.bounds.size;
+    BOOL hostAspectMatches = !orientationConstrained ||
+        MFSmallWindowOrientationAspectMatchesSize(
+            requiredAspect,
+            (MFSmallWindowOrientationSize){
+                nativeHostSize.width, nativeHostSize.height});
+    NSDictionary<NSString *, id> *clientGeometryWitness =
+        orientationConstrained ? MFSmallWindowClientGeometryWitness(
+            coordinator.activeSession, bundleIdentifier, requiredAspect) :
+            @{ @"ready": @YES, @"reason": @"orientation-unconstrained" };
+    BOOL clientNativeOrientationReady =
+        [clientGeometryWitness[@"ready"] boolValue];
+    BOOL clientWindowGeometryReady =
+        [clientGeometryWitness[@"windowGeometryReady"] boolValue];
+    NSString *currentLayerSignature =
+        MFSmallWindowNativeLayerSignature(snapshot);
+    BOOL replacementLayerObserved =
+        self.context.nativeOrientationPresenterRefreshSucceeded &&
+        self.context.nativeOrientationInitialLayerSignature.length > 0 &&
+        currentLayerSignature.length > 0 &&
+        ![currentLayerSignature isEqualToString:
+            self.context.nativeOrientationInitialLayerSignature];
+    if (replacementLayerObserved) {
+        self.context.nativeOrientationReplacementLayerSignature =
+            currentLayerSignature;
+    }
+    if (orientationConstrained && !hostAspectMatches &&
+        clientWindowGeometryReady && currentLayerSignature.length > 0 &&
+        !self.context.nativeOrientationPresenterRefreshAttempted &&
+        !self.context.nativeOrientationPresenterRefreshInFlight) {
+        NSLog(@"[MeiFlow] small-window evidence stage=opening-refresh-trigger-v120 bundle=%@ poll=%lu requiredAspect=%ld clientReady=%d clientWindowReady=%d clientActive=%d clientExact=%d clientFresh=%d clientOrientation=%ld clientOrientationMatch=%d clientBounds=%@x%@ clientBoundsMatch=%d geometryGeneration=%@ nativeHost=%.3fx%.3f hostAspectMatch=%d initialLayer=%@ businessMutation=0",
+              bundleIdentifier ?: @"",
+              (unsigned long)pollIndex,
+              (long)requiredAspect,
+              clientNativeOrientationReady,
+              clientWindowGeometryReady,
+              [clientGeometryWitness[@"active"] boolValue],
+              [clientGeometryWitness[@"exactIdentity"] boolValue],
+              [clientGeometryWitness[@"fresh"] boolValue],
+              (long)[clientGeometryWitness[@"interfaceOrientation"] integerValue],
+              [clientGeometryWitness[@"orientationMatches"] boolValue],
+              clientGeometryWitness[@"width"] ?: @0,
+              clientGeometryWitness[@"height"] ?: @0,
+              [clientGeometryWitness[@"boundsMatches"] boolValue],
+              clientGeometryWitness[@"geometryGeneration"] ?: @0,
+              nativeHostSize.width,
+              nativeHostSize.height,
+              hostAspectMatches,
+              currentLayerSignature);
+        self.context.nativeOrientationPresenterRefreshAttempted = YES;
+        self.context.nativeOrientationPresenterRefreshInFlight = YES;
+        self.context.nativeOrientationInitialLayerSignature =
+            currentLayerSignature;
+        [self recordReportEvent:
+            @"native-orientation-presenter-refresh-started"
+                        details:@{
+            @"bundleIdentifier": bundleIdentifier,
+            @"pollIndex": @(pollIndex),
+            @"nativeHostSize": NSStringFromCGSize(nativeHostSize),
+            @"initialLayerSignature": currentLayerSignature,
+            @"clientGeometryWitness": clientGeometryWitness,
+            @"sameSceneOnly": @YES,
+            @"maximumAttempts": @1,
+            @"clientSurfaceRotationApplied": @NO
+        }
+                       terminal:NO];
+        __weak typeof(self) weakSelf = self;
+        [coordinator refreshOpeningNativeOrientationSurfaceWithCompletion:
+            ^(NSError *refreshError) {
+            __strong typeof(weakSelf) self = weakSelf;
+            if (self == nil || self.context.coordinator != coordinator ||
+                self.context.surfaceReadinessGeneration != generation) {
+                return;
+            }
+            self.context.nativeOrientationPresenterRefreshInFlight = NO;
+            self.context.nativeOrientationPresenterRefreshSucceeded =
+                refreshError == nil;
+            NSDictionary<NSString *, id> *replacementSnapshot =
+                coordinator.activeSession.diagnosticSnapshot ?: @{};
+            NSString *replacementSignature =
+                MFSmallWindowNativeLayerSignature(replacementSnapshot);
+            self.context.nativeOrientationReplacementLayerSignature =
+                replacementSignature;
+            CGSize replacementHostSize =
+                coordinator.activeSession.hostView.bounds.size;
+            NSLog(@"[MeiFlow] small-window evidence stage=opening-refresh-completion-v120 bundle=%@ success=%d error=%@ initialLayer=%@ replacementLayer=%@ replacementHost=%.3fx%.3f sameSceneIdentityVerified=%d systemBackgroundMutation=0 businessMutation=0",
+                  bundleIdentifier ?: @"",
+                  refreshError == nil,
+                  refreshError.localizedDescription ?: @"",
+                  self.context.nativeOrientationInitialLayerSignature ?: @"",
+                  replacementSignature ?: @"",
+                  replacementHostSize.width,
+                  replacementHostSize.height,
+                  refreshError == nil);
+            [self recordReportEvent:
+                (refreshError == nil ?
+                    @"native-orientation-presenter-refresh-completed" :
+                    @"native-orientation-presenter-refresh-failed")
+                            details:@{
+                @"bundleIdentifier": bundleIdentifier,
+                @"error": refreshError.localizedDescription ?: @"",
+                @"initialLayerSignature":
+                    self.context.nativeOrientationInitialLayerSignature ?: @"",
+                @"replacementLayerSignature": replacementSignature,
+                @"sameSceneIdentityVerifiedByCoordinator": @(
+                    refreshError == nil),
+                @"systemBackgroundMutation": @NO
+            }
+                           terminal:NO];
+            if (refreshError != nil) {
+                [self abortFloatingOpenForCoordinator:coordinator
+                                     bundleIdentifier:bundleIdentifier
+                                                reason:
+                    @"native-orientation-opening-presenter-refresh-failed"
+                                               details:@{
+                    @"error": refreshError.localizedDescription ?: @"",
+                    @"clientGeometryWitness": clientGeometryWitness
+                }
+                                     restoreFullscreen:
+                    self.context.activeOpenUsesExactExistingScene];
+                return;
+            }
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                         (int64_t)(0.05 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                [self waitForSurfaceForCoordinator:coordinator
+                                  bundleIdentifier:bundleIdentifier
+                                        generation:generation
+                                         pollIndex:pollIndex + 1];
+            });
+        }];
+        return;
+    }
+    NSDictionary<NSString *, id> *geometryReconciliation = @{
+        @"reconciled": @(self.context.activeHostRevealed),
+        @"reason": self.context.activeHostRevealed
+            ? @"host-already-revealed" : @"awaiting-native-surface-reconciliation"
+    };
+    BOOL stagedGeometryReady = self.context.activeHostRevealed;
+    if (!self.context.activeHostRevealed) {
+        if (self.context.presenter.presentationMode ==
+                MFFlymeWindowPresentationModeStaged) {
+            NSError *geometryError = nil;
+            NSDictionary<NSString *, id> *attempt = nil;
+            stagedGeometryReady = [self.context.presenter
+                reconcileStagedHostGeometryForRequest:
+                    coordinator.activeRequest
+                                         diagnostics:&attempt
+                                               error:&geometryError];
+            geometryReconciliation = attempt ?: @{};
+            if (!stagedGeometryReady) {
+                [self abortFloatingOpenForCoordinator:coordinator
+                                     bundleIdentifier:bundleIdentifier
+                                                reason:
+                    @"staged-host-geometry-reconciliation-failed"
+                                               details:@{
+                    @"error": geometryError.localizedDescription ?: @"",
+                    @"geometry": geometryReconciliation,
+                    @"orientationPolicy": orientationPolicy,
+                    @"nativeHostSize": NSStringFromCGSize(nativeHostSize)
+                }
+                                     restoreFullscreen:
+                    self.context.activeOpenUsesExactExistingScene];
+                return;
+            }
+            [self reconcileStartupCoverForBundleIdentifier:bundleIdentifier
+                                            nativeHostSize:nativeHostSize
+                                                 presenter:
+                self.context.presenter];
+        } else {
+            // Initial-Mini is staged from the same verified host bounds before
+            // this wait begins; changing its role here would alter the launch
+            // contract. The aspect gate below still remains mandatory.
+            stagedGeometryReady = YES;
+            geometryReconciliation = @{
+                @"reconciled": @YES,
+                @"changed": @NO,
+                @"reason": @"initial-non-lightweight-role-used-attached-geometry",
+                @"presentationMode": @(
+                    self.context.presenter.presentationMode),
+                @"clientSurfaceRotationApplied": @NO
+            };
+        }
+    }
+    replacementLayerObserved =
+        self.context.nativeOrientationPresenterRefreshSucceeded &&
+        self.context.nativeOrientationInitialLayerSignature.length > 0 &&
+        currentLayerSignature.length > 0 &&
+        ![currentLayerSignature isEqualToString:
+            self.context.nativeOrientationInitialLayerSignature];
+    NSDictionary<NSString *, id> *shellSnapshot =
+        [self.context.presenter diagnosticSnapshot];
+    NSDictionary<NSString *, id> *displayCoordinateMapping =
+        [shellSnapshot[@"displayCoordinateMapping"]
+            isKindOfClass:NSDictionary.class] ?
+            shellSnapshot[@"displayCoordinateMapping"] : @{};
+    BOOL displayCoordinateMappingReady =
+        !self.context.presenter.landscapeWorkspaceActive ||
+        [displayCoordinateMapping[@"resolved"] boolValue];
+    MFSmallWindowNativeSurfaceReadiness nativeReadiness =
+        MFSmallWindowCalculateNativeSurfaceReadiness(
+            orientationConstrained,
+            clientNativeOrientationReady,
+            hostAspectMatches,
+            self.context.nativeOrientationPresenterRefreshAttempted,
+            self.context.nativeOrientationPresenterRefreshSucceeded,
+            replacementLayerObserved,
+            displayCoordinateMappingReady);
+    BOOL nativeLayerGenerationReady =
+        nativeReadiness.nativeLayerGenerationReady;
+    BOOL nativeSurfaceReady = nativeReadiness.ready;
     NSUInteger layerCount = [readiness[@"layerCount"]
         respondsToSelector:@selector(unsignedIntegerValue)] ?
         [readiness[@"layerCount"] unsignedIntegerValue] : 0;
@@ -274,6 +564,63 @@
     BOOL liveSurfaceBinding = [self.context.presenter
         hasLiveSurfaceBindingForSession:coordinator.activeSession
                               diagnostics:&surfaceBinding];
+    NSArray<NSString *> *bindingFailureValues =
+        [surfaceBinding[@"failureReasons"] isKindOfClass:NSArray.class] ?
+            surfaceBinding[@"failureReasons"] : @[];
+    NSMutableArray<NSString *> *boundedBindingFailures =
+        [NSMutableArray array];
+    for (id value in bindingFailureValues) {
+        if ([value isKindOfClass:NSString.class] &&
+            boundedBindingFailures.count < 12) {
+            [boundedBindingFailures addObject:value];
+        }
+    }
+    NSString *bindingFailures = boundedBindingFailures.count == 0 ? @"none" :
+        [boundedBindingFailures componentsJoinedByString:@"|"];
+    NSString *nativeEvidence = [NSString stringWithFormat:
+        @"requiredAspect=%ld;clientReady=%d;clientWindowReady=%d;clientActive=%d;clientExact=%d;clientFresh=%d;clientOrientation=%ld;clientOrientationMatch=%d;clientBounds=%@x%@;clientBoundsMatch=%d;geometryGeneration=%@;nativeHost=%.3fx%.3f;hostAspectMatch=%d;layer=%@;refreshAttempted=%d;refreshInFlight=%d;refreshSucceeded=%d;replacementLayerObserved=%d;nativeLayerGenerationReady=%d;displayCoordinateMappingReady=%d;presenterReady=%d;layerCount=%lu;sessionReady=%d;liveBinding=%d;bindingFailures=%@;stagedGeometryReady=%d;hostRevealed=%d;nativeSurfaceReady=%d;expectedPresenter=%@;expectedHost=%@;presentationView=%@;shellHost=%@",
+        (long)requiredAspect,
+        clientNativeOrientationReady,
+        clientWindowGeometryReady,
+        [clientGeometryWitness[@"active"] boolValue],
+        [clientGeometryWitness[@"exactIdentity"] boolValue],
+        [clientGeometryWitness[@"fresh"] boolValue],
+        (long)[clientGeometryWitness[@"interfaceOrientation"] integerValue],
+        [clientGeometryWitness[@"orientationMatches"] boolValue],
+        clientGeometryWitness[@"width"] ?: @0,
+        clientGeometryWitness[@"height"] ?: @0,
+        [clientGeometryWitness[@"boundsMatches"] boolValue],
+        clientGeometryWitness[@"geometryGeneration"] ?: @0,
+        nativeHostSize.width,
+        nativeHostSize.height,
+        hostAspectMatches,
+        currentLayerSignature ?: @"",
+        self.context.nativeOrientationPresenterRefreshAttempted,
+        self.context.nativeOrientationPresenterRefreshInFlight,
+        self.context.nativeOrientationPresenterRefreshSucceeded,
+        replacementLayerObserved,
+        nativeLayerGenerationReady,
+        displayCoordinateMappingReady,
+        [readiness[@"presenterReady"] boolValue],
+        (unsigned long)layerCount,
+        [readiness[@"ready"] boolValue],
+        liveSurfaceBinding,
+        bindingFailures,
+        stagedGeometryReady,
+        self.context.activeHostRevealed,
+        nativeSurfaceReady,
+        surfaceBinding[@"expectedPresenterToken"] ?: @"",
+        surfaceBinding[@"expectedHostToken"] ?: @"",
+        surfaceBinding[@"presenterPresentationViewToken"] ?: @"",
+        surfaceBinding[@"shellHostToken"] ?: @""];
+    if (![nativeEvidence isEqualToString:
+            self.context.nativeSurfaceEvidenceSignature]) {
+        self.context.nativeSurfaceEvidenceSignature = nativeEvidence;
+        NSLog(@"[MeiFlow] small-window evidence stage=native-surface-state-v120 bundle=%@ poll=%lu %@ businessMutation=0",
+              bundleIdentifier ?: @"",
+              (unsigned long)pollIndex,
+              nativeEvidence);
+    }
     if (self.context.workspaceRouteReacquiredDuringFloatingOpen) {
         [self abortFloatingOpenForCoordinator:coordinator
                              bundleIdentifier:bundleIdentifier
@@ -289,7 +636,7 @@
     }
     BOOL firstClientLayerAvailable =
         [readiness[@"presenterReady"] boolValue] && layerCount > 0 &&
-        liveSurfaceBinding;
+        liveSurfaceBinding && nativeSurfaceReady && stagedGeometryReady;
     if (firstClientLayerAvailable && !self.context.activeHostRevealed) {
         NSError *revealError = nil;
         MFSmallWindowRequest *request = coordinator.activeRequest;
@@ -324,6 +671,18 @@
             @"pollIndex": @(pollIndex),
             @"readiness": readiness,
             @"surfaceBinding": MFCompactSurfaceBindingDiagnostics(surfaceBinding),
+            @"orientationPolicy": orientationPolicy,
+            @"nativeHostSize": NSStringFromCGSize(nativeHostSize),
+            @"hostAspectMatches": @(hostAspectMatches),
+            @"clientGeometryWitness": clientGeometryWitness,
+            @"nativeLayerSignature": currentLayerSignature,
+            @"replacementLayerObserved": @(replacementLayerObserved),
+            @"nativeLayerGenerationReady": @(
+                nativeLayerGenerationReady),
+            @"displayCoordinateMappingReady": @(
+                displayCoordinateMappingReady),
+            @"nativeSurfaceReady": @(nativeSurfaceReady),
+            @"geometryReconciliation": geometryReconciliation,
             @"representation": self.context.startupRepresentationMetadata ?: @{},
             @"representationHeldUntilStableSurface": @YES,
             @"shell": [self.context.presenter diagnosticSnapshot]
@@ -331,7 +690,8 @@
                        terminal:NO];
     }
     BOOL stableReady = [readiness[@"ready"] boolValue] &&
-        liveSurfaceBinding && self.context.activeHostRevealed;
+        liveSurfaceBinding && nativeSurfaceReady &&
+        self.context.activeHostRevealed;
     if (stableReady) {
         [self recordReportEvent:@"client-surface-ready"
                         details:@{
@@ -339,6 +699,16 @@
             @"pollIndex": @(pollIndex),
             @"readiness": readiness,
             @"surfaceBinding": MFCompactSurfaceBindingDiagnostics(surfaceBinding),
+            @"orientationPolicy": orientationPolicy,
+            @"nativeHostSize": NSStringFromCGSize(nativeHostSize),
+            @"hostAspectMatches": @(hostAspectMatches),
+            @"clientGeometryWitness": clientGeometryWitness,
+            @"nativeLayerSignature": currentLayerSignature,
+            @"replacementLayerObserved": @(replacementLayerObserved),
+            @"displayCoordinateMappingReady": @(
+                displayCoordinateMappingReady),
+            @"nativeSurfaceReady": @(nativeSurfaceReady),
+            @"geometryReconciliation": geometryReconciliation,
             @"representation": self.context.startupRepresentationMetadata ?: @{},
             @"hostRevealed": @(self.context.activeHostRevealed)
         }
@@ -469,11 +839,22 @@
             @"pollIndex": @(pollIndex),
             @"readiness": readiness,
             @"surfaceBinding": MFCompactSurfaceBindingDiagnostics(surfaceBinding),
+            @"orientationPolicy": orientationPolicy,
+            @"nativeHostSize": NSStringFromCGSize(nativeHostSize),
+            @"hostAspectMatches": @(hostAspectMatches),
+            @"clientGeometryWitness": clientGeometryWitness,
+            @"nativeLayerSignature": currentLayerSignature,
+            @"replacementLayerObserved": @(replacementLayerObserved),
+            @"displayCoordinateMappingReady": @(
+                displayCoordinateMappingReady),
+            @"nativeSurfaceReady": @(nativeSurfaceReady),
+            @"geometryReconciliation": geometryReconciliation,
             @"hostRevealed": @(self.context.activeHostRevealed)
         }
                        terminal:NO];
     }
-    if (pollIndex + 1 >= 160) {
+    NSUInteger maximumPollCount = orientationConstrained ? 240 : 160;
+    if (pollIndex + 1 >= maximumPollCount) {
         [self recordReportEvent:(self.context.activeHostRevealed ?
              @"client-interactive-timeout" : @"client-first-layer-timeout")
                         details:@{
@@ -481,17 +862,45 @@
             @"pollIndex": @(pollIndex),
             @"readiness": readiness,
             @"surfaceBinding": MFCompactSurfaceBindingDiagnostics(surfaceBinding),
+            @"orientationPolicy": orientationPolicy,
+            @"nativeHostSize": NSStringFromCGSize(nativeHostSize),
+            @"hostAspectMatches": @(hostAspectMatches),
+            @"clientGeometryWitness": clientGeometryWitness,
+            @"nativeLayerSignature": currentLayerSignature,
+            @"replacementLayerObserved": @(replacementLayerObserved),
+            @"displayCoordinateMappingReady": @(
+                displayCoordinateMappingReady),
+            @"nativeSurfaceReady": @(nativeSurfaceReady),
+            @"nativeOrientationPresenterRefreshAttempted": @(
+                self.context.nativeOrientationPresenterRefreshAttempted),
+            @"maximumPollCount": @(maximumPollCount),
+            @"geometryReconciliation": geometryReconciliation,
             @"representation": self.context.startupRepresentationMetadata ?: @{},
             @"hostRevealed": @(self.context.activeHostRevealed)
         }
                        terminal:NO];
         [self abortFloatingOpenForCoordinator:coordinator
                              bundleIdentifier:bundleIdentifier
-                                        reason:@"client-live-surface-timeout"
+                                        reason:orientationConstrained &&
+                                            !nativeSurfaceReady
+                    ? @"client-native-orientation-surface-timeout"
+                    : @"client-live-surface-timeout"
                                        details:@{
             @"pollIndex": @(pollIndex),
             @"readiness": readiness,
             @"surfaceBinding": MFCompactSurfaceBindingDiagnostics(surfaceBinding),
+            @"orientationPolicy": orientationPolicy,
+            @"nativeHostSize": NSStringFromCGSize(nativeHostSize),
+            @"hostAspectMatches": @(hostAspectMatches),
+            @"clientGeometryWitness": clientGeometryWitness,
+            @"nativeLayerSignature": currentLayerSignature,
+            @"replacementLayerObserved": @(replacementLayerObserved),
+            @"displayCoordinateMappingReady": @(
+                displayCoordinateMappingReady),
+            @"nativeSurfaceReady": @(nativeSurfaceReady),
+            @"nativeOrientationPresenterRefreshAttempted": @(
+                self.context.nativeOrientationPresenterRefreshAttempted),
+            @"geometryReconciliation": geometryReconciliation,
             @"hostRevealed": @(self.context.activeHostRevealed)
         }
                              restoreFullscreen:

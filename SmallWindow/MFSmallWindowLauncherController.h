@@ -166,6 +166,7 @@ static inline double MFSmallWindowLauncherWindowLevelForState(
 - (void)reloadPreferences;
 - (void)refreshOrientationForReason:(NSString *)reason;
 - (void)setHiddenForActiveWindow:(BOOL)hidden;
+- (void)setLandscapeQuickSessionDockVisible:(BOOL)visible;
 // Tracks a backend owner transaction for diagnostics and non-launch actions.
 // App-launch gestures remain responsive and submit a latest-wins intent to the
 // root router, which defers Scene mutation until the transaction is safe.

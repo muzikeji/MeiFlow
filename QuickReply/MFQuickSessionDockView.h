@@ -23,6 +23,11 @@ FOUNDATION_EXPORT CGFloat MFQuickSessionDockSnappedContentOffsetX(
     NSUInteger renderableItemCount
 );
 
+typedef NS_ENUM(NSUInteger, MFQuickSessionDockLayoutAxis) {
+    MFQuickSessionDockLayoutAxisHorizontal = 0,
+    MFQuickSessionDockLayoutAxisVertical
+};
+
 // UI-only immutable value. The handle is opaque to the Dock and must never be
 // rendered or exposed through accessibility. A nil avatar is retained in the
 // input snapshot but is deliberately omitted from the rendered projection.
@@ -99,6 +104,7 @@ typedef void (^MFQuickSessionDockBlacklistRequestHandler)(
 @property (nonatomic, assign, readonly) NSUInteger renderableItemCount;
 @property (nonatomic, assign, readonly) BOOL hasRenderableItems;
 @property (nonatomic, assign, readonly) BOOL selectionRequestPending;
+@property (nonatomic, assign) MFQuickSessionDockLayoutAxis layoutAxis;
 
 - (void)applySnapshot:(nullable MFQuickSessionDockSnapshot *)snapshot
              animated:(BOOL)animated;

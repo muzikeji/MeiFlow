@@ -19,10 +19,15 @@
 #import "MFScenePresenterOwnerObserver.h"
 #import "MFPassThroughWindow.h"
 #import "MFSmallWindowCoordinator.h"
+#import "MFSmallWindowCrossAspectBootstrapTransaction.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowLauncherController.h"
 #import "MFSmallWindowLightweightGeometry.h"
 #import "MFSmallWindowOpenTransaction.h"
+#import "MFSmallWindowInstalledOrientationPolicy.h"
+#import "MFSmallWindowNativeLandscapeGeometry.h"
+#import "MFSmallWindowNativeSurfaceReadiness.h"
+#import "MFSmallWindowOrientationGeometry.h"
 #import "MFSmallWindowReportStore.h"
 #import "MFSmallWindowSessionContext.h"
 #import "MFSmallWindowSessionRegistry.h"
@@ -158,8 +163,19 @@ static MFSmallWindowLightweightGeometry MFSmallWindowStartupGeometry(
     NSString *bundleIdentifier,
     CGRect sceneBounds,
     UIEdgeInsets safeInsets,
-    CGSize nativeHostSize
+    CGSize nativeHostSize,
+    BOOL portraitLandscapeCard
 ) {
+    if (portraitLandscapeCard) {
+        return MFSmallWindowCalculatePortraitLandscapeCardGeometry(
+            MFSmallWindowGeometryRectFromCGRect(sceneBounds),
+            (MFSmallWindowGeometryInsets){
+                safeInsets.top,
+                safeInsets.left,
+                safeInsets.bottom,
+                safeInsets.right
+            });
+    }
     return MFSmallWindowCalculateLightweightGeometry(
         MFSmallWindowGeometryRectFromCGRect(sceneBounds),
         (MFSmallWindowGeometryInsets){
@@ -207,6 +223,95 @@ static NSDictionary<NSString *, id> *MFSmallWindowStartupGeometryMetadata(
         @"contentVisualFrame": NSStringFromCGRect(
             MFSmallWindowCGRectFromGeometryRect(geometry.contentVisualFrame)),
         @"geometryStorageScope": @"global"
+    };
+}
+
+static NSString *MFSmallWindowNativeLayerSignature(
+    NSDictionary<NSString *, id> *sessionSnapshot
+) {
+    NSDictionary<NSString *, id> *readiness =
+        [sessionSnapshot[@"presentationReadiness"]
+            isKindOfClass:NSDictionary.class] ?
+            sessionSnapshot[@"presentationReadiness"] : @{};
+    NSArray *layers = [readiness[@"layers"] isKindOfClass:NSArray.class] ?
+        readiness[@"layers"] : @[];
+    NSMutableArray<NSString *> *contextIdentifiers = [NSMutableArray array];
+    for (id candidate in layers) {
+        if (![candidate isKindOfClass:NSDictionary.class]) {
+            continue;
+        }
+        NSDictionary *values = [candidate[@"values"]
+            isKindOfClass:NSDictionary.class] ? candidate[@"values"] : @{};
+        NSDictionary *context = [values[@"contextID"]
+            isKindOfClass:NSDictionary.class] ? values[@"contextID"] : @{};
+        NSNumber *value = [context[@"value"] isKindOfClass:NSNumber.class] ?
+            context[@"value"] : nil;
+        if ([context[@"available"] boolValue] && value != nil) {
+            [contextIdentifiers addObject:value.stringValue];
+        }
+    }
+    [contextIdentifiers sortUsingSelector:@selector(compare:)];
+    return contextIdentifiers.count == 0 ? @"" :
+        [contextIdentifiers componentsJoinedByString:@","];
+}
+
+static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
+    id<MFHostedSceneSession> session,
+    NSString *bundleIdentifier,
+    MFSmallWindowOrientationAspect requiredAspect
+) {
+    NSDictionary<NSString *, id> *sample =
+        [MFBridgeTransport latestForegroundStateDictionary] ?: @{};
+    NSString *sampleBundle = [sample[@"bundleIdentifier"]
+        isKindOfClass:NSString.class] ? sample[@"bundleIdentifier"] : @"";
+    NSString *sampleScene = [sample[@"sceneIdentifier"]
+        isKindOfClass:NSString.class] ? sample[@"sceneIdentifier"] : @"";
+    NSString *expectedScene =
+        [session respondsToSelector:@selector(sceneIdentifierValue)] ?
+            session.sceneIdentifierValue : @"";
+    NSDate *receivedAt = [sample[@"receivedAt"] isKindOfClass:NSDate.class] ?
+        sample[@"receivedAt"] : nil;
+    NSTimeInterval receiveAge = receivedAt == nil ? DBL_MAX :
+        -receivedAt.timeIntervalSinceNow;
+    NSInteger interfaceOrientation =
+        [sample[@"interfaceOrientation"] integerValue];
+    BOOL orientationMatches = requiredAspect ==
+            MFSmallWindowOrientationAspectLandscape ?
+        UIInterfaceOrientationIsLandscape(
+            (UIInterfaceOrientation)interfaceOrientation) :
+        (requiredAspect == MFSmallWindowOrientationAspectPortrait &&
+         UIInterfaceOrientationIsPortrait(
+            (UIInterfaceOrientation)interfaceOrientation));
+    MFSmallWindowOrientationSize clientSize = {
+        [sample[@"width"] doubleValue],
+        [sample[@"height"] doubleValue]
+    };
+    BOOL boundsMatch = MFSmallWindowOrientationAspectMatchesSize(
+        requiredAspect, clientSize);
+    BOOL exactIdentity = bundleIdentifier.length > 0 &&
+        [sampleBundle isEqualToString:bundleIdentifier] &&
+        expectedScene.length > 0 &&
+        [sampleScene isEqualToString:expectedScene];
+    BOOL fresh = isfinite(receiveAge) && receiveAge >= 0.0 &&
+        receiveAge <= 2.0;
+    BOOL windowGeometryReady = [sample[@"active"] boolValue] &&
+        exactIdentity && fresh && boundsMatch;
+    BOOL ready = windowGeometryReady && orientationMatches;
+    return @{
+        @"ready": @(ready),
+        @"windowGeometryReady": @(windowGeometryReady),
+        @"active": @([sample[@"active"] boolValue]),
+        @"exactIdentity": @(exactIdentity),
+        @"fresh": @(fresh),
+        @"receiveAgeSeconds": isfinite(receiveAge) ? @(receiveAge) : @(-1),
+        @"expectedSceneIdentifier": expectedScene,
+        @"sampleSceneIdentifier": sampleScene,
+        @"interfaceOrientation": @(interfaceOrientation),
+        @"orientationMatches": @(orientationMatches),
+        @"boundsMatches": @(boundsMatch),
+        @"width": sample[@"width"] ?: @0,
+        @"height": sample[@"height"] ?: @0,
+        @"geometryGeneration": sample[@"geometryGeneration"] ?: @0
     };
 }
 
@@ -530,6 +635,23 @@ static NSDictionary<NSString *, id> *MFSmallWindowStartupGeometryMetadata(
                                   fromSource:(MFSmallWindowRequestSource)source
                                   generation:(NSUInteger)generation
                                      attempt:(NSUInteger)attempt;
+- (BOOL)beginCrossAspectBootstrapIfNeededForBundleIdentifier:
+            (NSString *)bundleIdentifier
+                                                   fromSource:
+            (MFSmallWindowRequestSource)source
+                                                frontmostState:
+            (MFFrontmostApplicationResolutionState)frontmostState
+                                   frontmostBundleIdentifier:
+            (NSString *)frontmostBundleIdentifier
+                                            frontmostIsTarget:(BOOL)frontmostIsTarget;
+- (void)reconcileCrossAspectBootstrapForWorker:
+            (MFSmallWindowService *)worker
+                                               reason:(NSString *)reason;
+- (BOOL)completeCrossAspectBootstrapAfterFloatingCommitForWorker:
+            (MFSmallWindowService *)worker;
+- (void)handleCrossAspectBootstrapTerminalForWorker:
+            (MFSmallWindowService *)worker
+                                                event:(NSString *)event;
 - (void)continueOpeningBundleIdentifier:(NSString *)bundleIdentifier
                               fromSource:(MFSmallWindowRequestSource)source
                          exactSceneOnly:(BOOL)exactSceneOnly;
@@ -551,6 +673,8 @@ static NSDictionary<NSString *, id> *MFSmallWindowStartupGeometryMetadata(
         (MFWorkspaceHandoffTransaction *)transaction
                                          pollIndex:(NSUInteger)pollIndex;
 - (void)handleFrontDisplayDidChange:(nullable id)frontDisplay;
+- (void)handleForegroundDisplayStateDidChangeNotification:
+    (NSNotification *)notification;
 - (void)handleSceneHandle:(id)sceneHandle
           didDestroyScene:(nullable id)scene;
 - (void)handleWorkspaceRouteObservation:
@@ -626,6 +750,7 @@ static void MFSmallWindowServiceLockStateCallback(
 #include "MFSmallWindowService+Router-02-Routing.inc"
 #include "MFSmallWindowService+Handoff-01-ExternalPresenter.inc"
 #include "MFSmallWindowService+Router-03-Contracts.inc"
+#include "MFSmallWindowService+OwnerResolution-00-CrossAspect.inc"
 #include "MFSmallWindowService+OwnerResolution-02-Open.inc"
 #include "MFSmallWindowService+Router-04-Presentation.inc"
 #include "MFSmallWindowService+Handoff-02-Fullscreen.inc"

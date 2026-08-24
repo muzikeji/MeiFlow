@@ -1,5 +1,6 @@
 #import "MFSmallWindowSessionContext.h"
 #import "MFFlymeWindowShellPresenter.h"
+#import "MFSmallWindowCrossAspectBootstrapTransaction.h"
 #import "QuickReply/MFQuickSessionDockCoordinator.h"
 
 static BOOL MFQuickReplyBundleOwnsDock(NSString *bundleIdentifier) {
@@ -54,6 +55,9 @@ static BOOL MFQuickReplyBundleOwnsDock(NSString *bundleIdentifier) {
         _surfaceLeaseBundleIdentifier = [bundleIdentifier copy];
         _workspaceOpenExceptionName = @"";
         _startupRepresentationMetadata = @{};
+        _nativeOrientationInitialLayerSignature = @"";
+        _nativeOrientationReplacementLayerSignature = @"";
+        _nativeSurfaceEvidenceSignature = @"";
         _surfaceTimelineSamples = [NSMutableArray array];
         _activeRequestWorkspaceSourceBundleIdentifier = @"";
         _ownerResolutionLastFrontmostBundleIdentifier = @"";
@@ -96,9 +100,25 @@ static BOOL MFQuickReplyBundleOwnsDock(NSString *bundleIdentifier) {
         @"surfaceGeneration": @(self.surfaceLease.generation),
         @"underlayBundleIdentifier":
             self.activeRequestWorkspaceSourceBundleIdentifier ?: @"",
+        @"crossAspectBootstrap": self.activeCrossAspectBootstrap == nil ?
+            @{} : [self.activeCrossAspectBootstrap diagnosticSnapshot],
+        @"crossAspectBootstrapRequestSource": @(
+            self.crossAspectBootstrapRequestSource),
         @"pendingInitialPresentation": @(self.pendingInitialPresentation),
         @"pendingMiniAnchorSide": @(self.pendingMiniAnchorSide),
-        @"pendingMiniAnchorSideValid": @(self.pendingMiniAnchorSideValid)
+        @"pendingMiniAnchorSideValid": @(self.pendingMiniAnchorSideValid),
+        @"nativeOrientationPresenterRefreshAttempted": @(
+            self.nativeOrientationPresenterRefreshAttempted),
+        @"nativeOrientationPresenterRefreshInFlight": @(
+            self.nativeOrientationPresenterRefreshInFlight),
+        @"nativeOrientationPresenterRefreshSucceeded": @(
+            self.nativeOrientationPresenterRefreshSucceeded),
+        @"nativeOrientationInitialLayerSignature":
+            self.nativeOrientationInitialLayerSignature ?: @"",
+        @"nativeOrientationReplacementLayerSignature":
+            self.nativeOrientationReplacementLayerSignature ?: @"",
+        @"nativeSurfaceEvidenceSignature":
+            self.nativeSurfaceEvidenceSignature ?: @""
     };
 }
 

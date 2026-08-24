@@ -2,6 +2,7 @@
 #import <UIKit/UIKit.h>
 
 #import "MFSmallWindowEnvironment.h"
+#import "MFSmallWindowRequest.h"
 #import "MFSmallWindowSurfaceLease.h"
 
 NS_ASSUME_NONNULL_BEGIN
@@ -9,6 +10,7 @@ NS_ASSUME_NONNULL_BEGIN
 @class MFFlymeWindowShellPresenter;
 @class MFPassThroughWindow;
 @class MFSmallWindowCoordinator;
+@class MFSmallWindowCrossAspectBootstrapTransaction;
 @class MFSmallWindowOpenTransaction;
 @class MFWorkspaceHandoffTransaction;
 @protocol MFHostedSceneSession;
@@ -56,12 +58,29 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
 @property (nonatomic, assign) NSUInteger startupCoverGeneration;
 @property (nonatomic, assign) NSUInteger surfaceReadinessGeneration;
 @property (nonatomic, assign) BOOL activeHostRevealed;
+// Per-open native-orientation repair. At most one same-Scene presenter rebind
+// is allowed when the App has published an exact target-orientation witness
+// but the initial system presentation host still has the opposite aspect.
+@property (nonatomic, assign) BOOL nativeOrientationPresenterRefreshAttempted;
+@property (nonatomic, assign) BOOL nativeOrientationPresenterRefreshInFlight;
+@property (nonatomic, assign) BOOL nativeOrientationPresenterRefreshSucceeded;
+@property (nonatomic, copy) NSString *nativeOrientationInitialLayerSignature;
+@property (nonatomic, copy) NSString
+    *nativeOrientationReplacementLayerSignature;
+// Diagnostic-only semantic snapshot used to suppress identical opening
+// Surface evidence. It never participates in readiness or owner decisions.
+@property (nonatomic, copy) NSString *nativeSurfaceEvidenceSignature;
 @property (nonatomic, strong)
     NSMutableArray<NSDictionary<NSString *, id> *> *surfaceTimelineSamples;
 @property (nonatomic, assign) NSUInteger surfaceTimelineGeneration;
 @property (nonatomic, assign) BOOL activeRequestStartedFromTargetFullscreen;
 @property (nonatomic, assign) BOOL activeOpenUsesExactExistingScene;
 @property (nonatomic, assign) BOOL workspaceRouteReacquiredDuringFloatingOpen;
+@property (nonatomic, assign) NSUInteger crossAspectBootstrapGeneration;
+@property (nonatomic, assign) MFSmallWindowRequestSource
+    crossAspectBootstrapRequestSource;
+@property (nonatomic, strong, nullable)
+    MFSmallWindowCrossAspectBootstrapTransaction *activeCrossAspectBootstrap;
 @property (nonatomic, copy) NSString
     *activeRequestWorkspaceSourceBundleIdentifier;
 @property (nonatomic, assign) NSUInteger workspaceHandoffGeneration;

@@ -7,7 +7,9 @@ typedef BOOL (^MFBridgeClientEligibilityHandler)(void);
 
 /// Posted only inside SpringBoard when the accepted foreground bundle,
 /// activity, orientation, or bounds change. Freshness-only heartbeats update
-/// the stored sample without waking Launcher observers.
+/// the stored sample without waking Launcher observers. Active samples also
+/// carry the exact UIKit Scene identity and public interface orientation used
+/// by native small-window surface readiness.
 FOUNDATION_EXPORT NSNotificationName const
     MFBridgeForegroundStateDidChangeNotification;
 /// Posted in SpringBoard when it commits an authoritative Lightweight-scene
@@ -25,8 +27,8 @@ FOUNDATION_EXPORT NSNotificationName const
     MFBridgeKeyboardDismissalRequestedNotification;
 
 /// Validates and normalizes one foreground-window sample at the SpringBoard
-/// trust boundary.  The returned dictionary contains only the seven transport
-/// fields consumed by the launcher.  `nil` means the candidate is stale,
+/// trust boundary.  The returned dictionary contains only the ten transport
+/// fields consumed by launcher/native-surface readiness. `nil` means the candidate is stale,
 /// malformed, older than the accepted sample, or is an inactive sample for a
 /// different foreground bundle.
 FOUNDATION_EXPORT NSDictionary<NSString *, id> * _Nullable

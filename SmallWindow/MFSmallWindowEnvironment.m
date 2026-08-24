@@ -1348,6 +1348,7 @@ MFMainDisplayOrientationResolutionState MFResolveMainDisplayOrientation(
     BOOL resolvedLandscape = NO;
     BOOL hasResolvedSample = NO;
     BOOL conflictingSamples = NO;
+    BOOL directionalConflict = NO;
     NSInteger primaryOrientation = UIInterfaceOrientationUnknown;
 
     for (NSDictionary<NSString *, id> *source in sources) {
@@ -1373,6 +1374,9 @@ MFMainDisplayOrientationResolutionState MFResolveMainDisplayOrientation(
         } else if (landscape != resolvedLandscape) {
             conflictingSamples = YES;
         }
+        if (orientation != primaryOrientation) {
+            directionalConflict = YES;
+        }
         [acceptedSources addObject:source[@"name"] ?: @""];
     }
 
@@ -1395,12 +1399,44 @@ MFMainDisplayOrientationResolutionState MFResolveMainDisplayOrientation(
             @"validSourceCount": @(acceptedSources.count),
             @"acceptedSources": [acceptedSources copy],
             @"conflictingSamples": @(conflictingSamples),
+            @"directionalConflict": @(directionalConflict),
             @"sources": [sourceDetails copy],
             @"mainThread": @(NSThread.isMainThread),
             @"readOnly": @YES
         };
     }
     return state;
+}
+
+BOOL MFResolveMainDisplayInterfaceOrientation(
+    NSInteger *orientation,
+    NSDictionary<NSString *, id> **details
+) {
+    if (orientation != NULL) {
+        *orientation = UIInterfaceOrientationUnknown;
+    }
+    NSDictionary<NSString *, id> *resolutionDetails = nil;
+    MFMainDisplayOrientationResolutionState state =
+        MFResolveMainDisplayOrientation(&resolutionDetails);
+    NSInteger resolvedValue =
+        [resolutionDetails[@"primaryOrientation"] integerValue];
+    BOOL concrete = state !=
+            MFMainDisplayOrientationResolutionStateUnresolved &&
+        ![resolutionDetails[@"directionalConflict"] boolValue] &&
+        resolvedValue >= UIInterfaceOrientationPortrait &&
+        resolvedValue <= UIInterfaceOrientationLandscapeRight;
+    if (concrete && orientation != NULL) {
+        *orientation = resolvedValue;
+    }
+    if (details != NULL) {
+        NSMutableDictionary<NSString *, id> *result =
+            [resolutionDetails mutableCopy] ?: [NSMutableDictionary dictionary];
+        result[@"exactResolved"] = @(concrete);
+        result[@"exactOrientation"] = @(concrete ? resolvedValue :
+            UIInterfaceOrientationUnknown);
+        *details = [result copy];
+    }
+    return concrete;
 }
 
 MFFrontmostApplicationResolutionState MFResolveFrontmostApplication(

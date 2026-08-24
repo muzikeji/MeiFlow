@@ -15,6 +15,10 @@ typedef NS_ENUM(NSUInteger, MFHostedSceneSessionPhase) {
 };
 
 typedef void (^MFHostedSceneSessionCloseCompletion)(NSError * _Nullable error);
+typedef void (^MFHostedSceneSessionPresentationRefreshCompletion)(
+    UIView * _Nullable hostView,
+    NSError * _Nullable error
+);
 
 @protocol MFHostedSceneSession <NSObject>
 
@@ -50,6 +54,13 @@ typedef void (^MFHostedSceneSessionCloseCompletion)(NSError * _Nullable error);
 // Scene and handle remain retained and no failure may reactivate the presenter.
 - (void)relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:
     (MFHostedSceneSessionCloseCompletion)completion;
+
+// Opening-only native-orientation repair. The shell is still hidden and the
+// SurfaceLease is not committed. This refreshes only the floating presenter
+// for the exact same Scene/handle/process; it does not write Scene foreground
+// or backgrounded settings and does not create another App Scene.
+- (void)refreshOpeningPresentationWithCompletion:
+    (MFHostedSceneSessionPresentationRefreshCompletion)completion;
 
 @required
 

@@ -46,6 +46,8 @@ typedef void (^MFSmallWindowSurfaceRebindCompletion)(NSError * _Nullable error);
 - (BOOL)hideAtEdgeWithError:(NSError **)error;
 - (void)rebindActiveSurfaceWithCompletion:
     (MFSmallWindowSurfaceRebindCompletion)completion;
+- (void)refreshOpeningNativeOrientationSurfaceWithCompletion:
+    (MFSmallWindowSurfaceRebindCompletion)completion;
 - (void)closeWithCompletion:(nullable MFSmallWindowCloseCompletion)completion;
 - (void)closePreservingApplicationTaskWithCompletion:
     (void (^)(id<MFHostedSceneSession> _Nullable preservedSession,

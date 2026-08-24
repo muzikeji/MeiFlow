@@ -1,9 +1,9 @@
 # MeiFlow 项目文档（当前事实）
 
-更新日期：2026-08-21
+更新日期：2026-08-24
 源码版本：`0.8.8` / runtime build `808` / report schema `68`
 `0.8.8-44` 已由用户确认独立键盘可下沉显示；45–47 的几何、临时 frame 和系统收回问题由 48 的正式 frame/rebase/重获取边界收窄，仍保留键盘专项真机状态。`0.8.8-42` 已被透明键盘、输入阻断及两次 SpringBoard watchdog 否定。`0.8.8-50` 已由用户确认微信通知下拉直接进入对应会话小窗；`0.8.8-51` 的固定/常用/黑名单与原排序由用户确认无问题。52 的未读实参崩溃由 53 改为已校验内部 username；54 的 Dock 空态由 55 的 CFBoolean 装箱修复；56 的 handle-only delta 由 57 锁定微信事件 ABI，58 改为 MMNewSessionMgr 事件驱动并统一蓝/绿 `2pt`，用户按 A→B 流程确认功能无问题。已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`、B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`
-当前开发入口：抖音113已将所有Dock命令收口为唯一App high-level global transfer，ChatList只保留数据与手动点击观察，配套in-flight门、来源top规范化、transition后压平和返回清理；用户已自行安装、重载并明确确认真机测试验收结束，源码/包冻结。微信/QQ当前reveal路线继续冻结，后续仅在取得不选择消息Tab、不呈现列表的App-native global route ABI与真机settled证据后再参考113的产品语义独立开发，不复制抖音私有调用
+当前开发入口：119 修复 118 opening 阶段误用稳定态 same-Scene background rebind 导致黑卡闪退的问题。118 真机已证明 `380×215pt` 卡片、零 client rotation 和 App witness 生效，但在 window=`852×393`/interfaceOrientation=1 时调用 `preserveApplicationTask`，旧 presenter 已释放而严格 system-background transaction 被拒绝，随后 fail-closed。119 新增 opening-only same-Scene presenter refresh：只 deactivate/invalidate 旧 floating presenter并在下一主周期创建 replacement presenter，不写 foreground/backgrounded；同 Scene/handle/application/process、replacement contextID、原生方向、host aspect 与 live binding 闭合后才 reveal。稳定态锁屏 rebind保持原合同。完整离线测试、arm64e debug/final 编译和包结构通过，尚未安装或真机确认。微信头像激活兼容本轮按用户要求不修；113 抖音唯一 high-level global transfer 继续保持已验收冻结状态。
 正式运行基线：iPhone16,1 / iOS 17.1.1（21B91）、arm64e、Theos/RootHide 注入；部署目标为 iOS 17.1，包依赖与 `%ctor` 精确门共同拒绝其他系统版本
 
 > 本文是当前源码的事实基线。结论优先来自可执行入口、调用链、状态机、配置和持久化实现；注释、README 与历史实验只作为辅助。本文中的“已接线”不等于“真机 E2E 已通过”。只有确定性功能完成实机复现、日志/报告/录屏（按需）对时后，才把结果从 `docs/DEVELOPMENT.md` 移入本文。
@@ -29,6 +29,7 @@ SpringBoard
   -> MFForegroundBarrageClient
   -> MFBarrageController
   -> MFBridgeTransport keyboard client
+  -> MFSmallWindowSceneOrientationClient（仅约束为单一横/竖方向族时请求公开 Scene geometry）
   -> UITextEffectsWindow/UIWindowScene/_UIRemoteKeyboards hooks
 
 精确微信进程 com.tencent.xin
@@ -120,9 +121,36 @@ prepare session
 
 `frame`、`transform`、`windowLevel`、AppSwitcher 卡片、`presentationView` 或单次 Home completion 都不是成功证据。只有 process/Scene/handle、presenter、client live surface、input contract、SurfaceLease 和 Workspace route 在同一 generation 对齐，才允许 reveal/commit。
 
+目标 App 的小窗方向不再从 SpringBoard 当前桌面宽高反推。SpringBoard 通过 runtime-checked
+`LSApplicationProxy.bundleURL`（同身份 `LSApplicationWorkspace` 只读回退）读取目标 bundle 的
+`UISupportedInterfaceOrientations~iphone` / 基础键；只有声明严格限制为横屏族或竖屏族时，
+才用 `UIScreen.fixedCoordinateSpace` 计算 target content size，混合方向或声明不可读时保持
+unresolved。该 policy 是布局输入，不再写 FrontBoard `interfaceOrientation`、不再按目标比例
+改写 Scene frame，App 进程也不再安装 `requestGeometryUpdate...` 客户端。
+
+117 真机证明 target=`852×393`、App key window=`852×393` 时，初始 system presenter host 仍可为
+`393×852`；把这个旧 host 旋转后会保留其内部 portrait 裁剪，形成黑块、局部画面和反向内容。
+118 已删除 hosted-surface rotation。`MFForegroundBarrageClient` 仍按 App 内真实 key window 绘制
+横屏弹幕，并把同一采样扩展为 exact `_scene.identifier`、公开 `UIWindowScene.interfaceOrientation`、
+window bounds 与 geometry generation；SpringBoard trust boundary 严格白名单/新鲜度验证。
+
+受限目标方向与 host 不匹配，但 App window 已达到目标比例时，Service 最多一次调用 Coordinator
+的 opening-only `refreshOpeningNativeOrientationSurfaceWithCompletion:`。Session 只释放旧 floating
+presenter，并在下一主队列周期从同一 Scene 的 `uiPresentationManager` 创建 replacement；不调用
+`MFSceneSessionCommitSystemBackground`，不写 foreground/backgrounded。Coordinator 和 Session
+双层回读同一 Scene/handle/application/client process。Provider 已有 layer snapshot 的 `contextID` 作为原生
+surface generation；reveal 同时要求 exact client orientation、replacement contextID、replacement
+host aspect、display mapping、live binding 和 staged geometry。Presenter 只做 aspect-fit scale，
+12 秒仍不闭合则 `client-native-orientation-surface-timeout`。稳定态 `rebindActiveSurfaceWithCompletion:`
+仍只供已提交窗口/锁屏恢复使用。这一顺序来自 118 前 TrollOpen 对照
+日志中同 Scene 的旧 context `0x6639CD79` 被删除、新 context `0x67D875A4` 提交、随后 UIKit 原生
+进入 `landscapeRight(3)` 的实机证据；生产代码不加载或调用 TrollOpen。
+
 ### 3.3 Launcher、More 与 Dock
 
-`MFSmallWindowLauncherController` 创建非 key 的 `MFPassThroughWindow`、panda orb 和 transient More panel。横屏 orb 首次点击 reveal、再次点击打开 More；竖屏底角全局 pan 展开 fan menu。More 每次打开都会 reload typed catalog，App/Function 两页支持最多 5 个快捷项、动态应用可见性、A–Z/# 索引、管理态拖拽排序。Function“微信扫一扫”仅向 `weixin://scanqrcode/` 发起系统 URL 打开；system accepted 不等于目标页面已可见。
+`MFSmallWindowLauncherController` 创建非 key 的 `MFPassThroughWindow`、panda orb 和 transient More panel。横屏 orb 首次点击 reveal、再次点击打开 More；竖屏底角全局 pan 展开 fan menu。Panda 的左右贴边现在要求 SpringBoard 三个已校验方向 getter 对 exact left/right 无冲突，再以 `UIScreen.coordinateSpace` 和 `UIView` 的 `UICoordinateSpace` 双向换算物理屏幕点；中心点回环误差必须不超过 1pt。只得到“横屏”布尔、方向源冲突或坐标空间回环失败时隐藏 Panda，不再把 overlay 本地 X 轴猜成物理左右。More 每次打开都会 reload typed catalog，App/Function 两页支持最多 5 个快捷项、动态应用可见性、A–Z/# 索引、管理态拖拽排序。Function“微信扫一扫”仅向 `weixin://scanqrcode/` 发起系统 URL 打开；system accepted 不等于目标页面已可见。
+
+118 保留 116 的物理横屏工作区，不再使用旧的“两次点击 + 居中 More/横向底部 Dock”呈现。Panda 固定为物理左侧半隐藏入口；单击切换一条竖向可滚动快捷栏，内容固定为最多 5 个已添加 App 加末尾第 6 个省略号。大 Lightweight 使用独立物理槽位，基准 852×393 下 rail=`x36/w40/y5/h383`、shell slot=`x79/w191/y5/h383`。Panda、rail、More、头像 Dock 和 shell 不再按 orientation 枚举各自旋转，而是把物理 display 原点/X轴/Y轴经 UIKit 转入各 overlay，以验证后的统一坐标基呈现。微信/QQ/抖音的 authoritative、renderable Quick Session Dock 出现后，Launcher App 栏隐藏，Presenter 的竖向头像 Dock 原位占用同一 rail；无头像 Dock 的 App 继续保留 App 栏。竖屏 fan、More、横向头像 Dock 保持原合同，微信头像 activation 没有在 118 修改。
 
 普通 Launcher App意图与backend Scene事务已分层：Root Router只保存一个latest-wins `pendingLauncherIntent`。60已证明transition中手势/选择可立即captured，瞬态CoverSheet/Switcher改为generation-bound 100ms recheck；永久取消只用于数据/开关无效或10秒TTL到期。61曾用五秒`manualCloseParked`实现同bundle原Presenter秒恢复，但69真机证明这会隐藏UI同时保留App前台和声音，且Mini/EdgeHidden语义不同；70已完整删除该状态及重放分支。当前相同App重开与跨App打开一样，先等待旧Scene真实后台，再走exact retained hot restore/普通owner resolution。Launcher CoverSheet例外仍只在实际`locked -> unlocked`后3秒、无Control Center/Switcher且CoverSheet连续未hidden时成立；视觉层级不提高。锁屏FrozenHandoff属于独立恢复事务，不再与manual close共享“停车”概念。
 

@@ -151,6 +151,16 @@ static BOOL MFBridgeDimensionNumberIsValid(NSNumber *value) {
         numericValue <= MFBridgeForegroundMaximumDimension;
 }
 
+static BOOL MFBridgeUnsignedGenerationNumberIsValid(NSNumber *value) {
+    if (![value isKindOfClass:NSNumber.class]) {
+        return NO;
+    }
+    double numericValue = value.doubleValue;
+    return isfinite(numericValue) && numericValue >= 1.0 &&
+        numericValue <= 9007199254740991.0 &&
+        floor(numericValue) == numericValue;
+}
+
 NSDictionary<NSString *, id> *MFBridgeAcceptedForegroundStateCandidate(
     NSDictionary<NSString *, id> *candidate,
     NSDictionary<NSString *, id> *previousState,
@@ -164,10 +174,15 @@ NSDictionary<NSString *, id> *MFBridgeAcceptedForegroundStateCandidate(
     NSString *bundleIdentifier =
         [candidate[@"bundleIdentifier"] isKindOfClass:NSString.class]
             ? candidate[@"bundleIdentifier"] : nil;
+    NSString *sceneIdentifier =
+        [candidate[@"sceneIdentifier"] isKindOfClass:NSString.class]
+            ? candidate[@"sceneIdentifier"] : nil;
     NSNumber *active = candidate[@"active"];
     NSNumber *landscape = candidate[@"landscape"];
+    NSNumber *interfaceOrientation = candidate[@"interfaceOrientation"];
     NSNumber *width = candidate[@"width"];
     NSNumber *height = candidate[@"height"];
+    NSNumber *geometryGeneration = candidate[@"geometryGeneration"];
     NSDate *capturedAt =
         [candidate[@"capturedAt"] isKindOfClass:NSDate.class]
             ? candidate[@"capturedAt"] : nil;
@@ -177,8 +192,11 @@ NSDictionary<NSString *, id> *MFBridgeAcceptedForegroundStateCandidate(
                 NSNotFound ||
         !MFBridgeBooleanNumberIsValid(active) ||
         !MFBridgeBooleanNumberIsValid(landscape) ||
+        ![interfaceOrientation isKindOfClass:NSNumber.class] ||
         !MFBridgeDimensionNumberIsValid(width) ||
-        !MFBridgeDimensionNumberIsValid(height) || capturedAt == nil) {
+        !MFBridgeDimensionNumberIsValid(height) ||
+        !MFBridgeUnsignedGenerationNumberIsValid(geometryGeneration) ||
+        capturedAt == nil) {
         return nil;
     }
 
@@ -191,14 +209,31 @@ NSDictionary<NSString *, id> *MFBridgeAcceptedForegroundStateCandidate(
 
     BOOL isActive = active.boolValue;
     BOOL isLandscape = landscape.boolValue;
+    double orientationNumericValue = interfaceOrientation.doubleValue;
+    if (!isfinite(orientationNumericValue) ||
+        floor(orientationNumericValue) != orientationNumericValue ||
+        orientationNumericValue < 0.0 || orientationNumericValue > 4.0) {
+        return nil;
+    }
+    NSInteger orientationValue = (NSInteger)orientationNumericValue;
     double widthValue = width.doubleValue;
     double heightValue = height.doubleValue;
     if (isActive) {
-        if (widthValue <= 0.0 || heightValue <= 0.0 ||
-            isLandscape != (widthValue > heightValue)) {
+        BOOL orientationLandscape = orientationValue == 3 ||
+            orientationValue == 4;
+        BOOL orientationPortrait = orientationValue == 1 ||
+            orientationValue == 2;
+        if (sceneIdentifier.length == 0 || sceneIdentifier.length > 512 ||
+            [sceneIdentifier rangeOfCharacterFromSet:
+                NSCharacterSet.whitespaceAndNewlineCharacterSet].location !=
+                    NSNotFound ||
+            widthValue <= 0.0 || heightValue <= 0.0 ||
+            isLandscape != (widthValue > heightValue) ||
+            (!orientationLandscape && !orientationPortrait)) {
             return nil;
         }
-    } else if (isLandscape || widthValue != 0.0 || heightValue != 0.0) {
+    } else if (sceneIdentifier.length != 0 || orientationValue != 0 ||
+            isLandscape || widthValue != 0.0 || heightValue != 0.0) {
         return nil;
     }
 
@@ -220,10 +255,13 @@ NSDictionary<NSString *, id> *MFBridgeAcceptedForegroundStateCandidate(
 
     return @{
         @"bundleIdentifier": bundleIdentifier,
+        @"sceneIdentifier": sceneIdentifier ?: @"",
         @"active": @(isActive),
         @"landscape": @(isLandscape),
+        @"interfaceOrientation": @(orientationValue),
         @"width": @(widthValue),
         @"height": @(heightValue),
+        @"geometryGeneration": geometryGeneration,
         @"capturedAt": capturedAt,
         @"receivedAt": receivedAt
     };
@@ -243,14 +281,25 @@ BOOL MFBridgeForegroundStateSemanticallyEqual(
     NSString *secondBundle =
         [second[@"bundleIdentifier"] isKindOfClass:NSString.class] ?
             second[@"bundleIdentifier"] : @"";
+    NSString *firstScene =
+        [first[@"sceneIdentifier"] isKindOfClass:NSString.class] ?
+            first[@"sceneIdentifier"] : @"";
+    NSString *secondScene =
+        [second[@"sceneIdentifier"] isKindOfClass:NSString.class] ?
+            second[@"sceneIdentifier"] : @"";
     return [firstBundle isEqualToString:secondBundle] &&
+        [firstScene isEqualToString:secondScene] &&
         [first[@"active"] boolValue] == [second[@"active"] boolValue] &&
         [first[@"landscape"] boolValue] ==
             [second[@"landscape"] boolValue] &&
+        [first[@"interfaceOrientation"] integerValue] ==
+            [second[@"interfaceOrientation"] integerValue] &&
         [first[@"width"] doubleValue] ==
             [second[@"width"] doubleValue] &&
         [first[@"height"] doubleValue] ==
-            [second[@"height"] doubleValue];
+            [second[@"height"] doubleValue] &&
+        [first[@"geometryGeneration"] unsignedLongLongValue] ==
+            [second[@"geometryGeneration"] unsignedLongLongValue];
 }
 
 NSDictionary<NSString *, id> *
@@ -719,12 +768,15 @@ static CFDataRef MFBridgeServerCallback(__unused CFMessagePortRef local,
                     MFBridgeForegroundStateDidChangeNotification
                               object:MFBridgeTransport.class
                             userInfo:publishedState];
-            NSLog(@"[MeiFlow] bridge event=foreground-state bundle=%@ active=%@ landscape=%@ bounds=%@x%@",
+            NSLog(@"[MeiFlow] bridge event=foreground-state bundle=%@ scene=%@ active=%@ landscape=%@ interfaceOrientation=%@ bounds=%@x%@ geometryGeneration=%@",
                   publishedState[@"bundleIdentifier"],
+                  publishedState[@"sceneIdentifier"],
                   [publishedState[@"active"] boolValue] ? @"yes" : @"no",
                   [publishedState[@"landscape"] boolValue] ? @"yes" : @"no",
+                  publishedState[@"interfaceOrientation"],
                   publishedState[@"width"],
-                  publishedState[@"height"]);
+                  publishedState[@"height"],
+                  publishedState[@"geometryGeneration"]);
         }
         return NULL;
     }
@@ -1115,10 +1167,11 @@ static void MFBridgeDarwinNotificationCallback(__unused CFNotificationCenterRef 
         }
     }
     NSMutableDictionary<NSString *, id> *filteredState =
-        [NSMutableDictionary dictionaryWithCapacity:6];
+        [NSMutableDictionary dictionaryWithCapacity:10];
     for (NSString *key in @[
-        @"bundleIdentifier", @"active", @"landscape", @"width", @"height",
-        @"capturedAt"
+        @"bundleIdentifier", @"sceneIdentifier", @"active", @"landscape",
+        @"interfaceOrientation", @"width", @"height",
+        @"geometryGeneration", @"capturedAt"
     ]) {
         id value = stateDictionary[key];
         if (value != nil) {
