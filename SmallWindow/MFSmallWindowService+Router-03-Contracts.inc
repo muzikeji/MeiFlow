@@ -840,7 +840,7 @@
     }
     NSDictionary<NSString *, id> *inputContract =
         [worker.context.presenter inputContractDiagnosticSnapshot] ?: @{};
-    NSLog(@"[MeiFlow] small-window evidence stage=input-contract-state-v123 bundle=%@ presentation=%@ contract=%@ satisfied=%d hostRevealed=%d hostInput=%d shellInput=%d miniTargetEmpty=%d miniOwner=%d edgeReady=%d edgeCenterHit=%d doubleTapArmed=%d doubleTapBelowContent=%d outsidePassThrough=%d outsideCandidates=%lu ownedInteractionCandidates=%lu outsideFailurePoint=%@ outsideFailureHit=%@ neverKey=%d switcherOccluded=%d switcherApplied=%d normalWindowDelivery=%d windowVisualContract=%d overlayHidden=%d overlayAlpha=%.3f overlayInput=%d doubleTapFrame=%@ contentFrame=%@ businessMutation=owned-interaction-sample-exclusion",
+    NSLog(@"[MeiFlow] small-window evidence stage=input-contract-state-v129 bundle=%@ presentation=%@ contract=%@ satisfied=%d hostRevealed=%d hostInput=%d shellInput=%d miniTargetEmpty=%d miniOwner=%d edgeReady=%d edgeCenterHit=%d doubleTapArmed=%d doubleTapOutsideContent=%d whiteBarPhysicalEdge=%@ whiteBarGeometrySpace=%@ localDoubleTapFrame=%@ outsidePassThrough=%d outsideCandidates=%lu ownedInteractionCandidates=%lu outsideFailurePoint=%@ outsideFailureHit=%@ neverKey=%d switcherOccluded=%d switcherApplied=%d normalWindowDelivery=%d windowVisualContract=%d overlayHidden=%d overlayAlpha=%.3f overlayInput=%d doubleTapFrame=%@ contentFrame=%@ businessMutation=owned-interaction-sample-exclusion",
           record.bundleIdentifier ?: @"",
           MFSmallWindowPresentationName(committedPresentation),
           inputContract[@"contract"] ?: @"",
@@ -853,7 +853,10 @@
           [inputContract[@"edgeCapsuleReady"] boolValue],
           [inputContract[@"edgeCapsuleOwnsCenterHit"] boolValue],
           [inputContract[@"bottomDoubleTapArmed"] boolValue],
-          [inputContract[@"bottomDoubleTapBelowContent"] boolValue],
+          [inputContract[@"bottomDoubleTapOutsideContent"] boolValue],
+          inputContract[@"bottomDoubleTapPhysicalEdge"] ?: @"",
+          inputContract[@"bottomDoubleTapGeometrySpace"] ?: @"",
+          inputContract[@"bottomDoubleTapLocalHitFrame"] ?: @"",
           [inputContract[@"outsideTouchPassesThrough"] boolValue],
           (unsigned long)[inputContract[@"outsideCandidateCount"]
               unsignedIntegerValue],

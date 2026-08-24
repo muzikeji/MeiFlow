@@ -168,7 +168,7 @@ assert_sequence "$MF_DOCK_SOURCE" \
     '[control layoutAvatarWithDiameter:avatarDiameter];' \
     "each control must receive its final frame before avatar centering"
 contains "$MF_DOCK_SOURCE" \
-    'quick-session-dock event=geometry-v127' \
+    'quick-session-dock event=geometry-v129' \
     "the evidence package must publish event-driven Dock geometry"
 contains "$MF_DOCK_SOURCE" \
     'lastGeometryEvidenceSignature' \

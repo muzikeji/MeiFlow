@@ -11,7 +11,7 @@ typedef struct {
 MFSmallWindowNativeSurfaceReadiness
 MFSmallWindowCalculateNativeSurfaceReadiness(
     bool orientationConstrained,
-    bool clientNativeOrientationReady,
+    bool clientWindowGeometryReady,
     bool nativeHostAspectMatches,
     bool nativeOrientationPresenterRefreshAttempted,
     bool nativeOrientationPresenterRefreshSucceeded,

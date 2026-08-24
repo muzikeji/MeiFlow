@@ -3,7 +3,7 @@
 MFSmallWindowNativeSurfaceReadiness
 MFSmallWindowCalculateNativeSurfaceReadiness(
     bool orientationConstrained,
-    bool clientNativeOrientationReady,
+    bool clientWindowGeometryReady,
     bool nativeHostAspectMatches,
     bool nativeOrientationPresenterRefreshAttempted,
     bool nativeOrientationPresenterRefreshSucceeded,
@@ -17,7 +17,7 @@ MFSmallWindowCalculateNativeSurfaceReadiness(
          replacementLayerObserved);
     result.ready = displayCoordinateMappingReady &&
         (!orientationConstrained ||
-         (clientNativeOrientationReady && nativeHostAspectMatches &&
+         (clientWindowGeometryReady && nativeHostAspectMatches &&
           result.nativeLayerGenerationReady));
     return result;
 }

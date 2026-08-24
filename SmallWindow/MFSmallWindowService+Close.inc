@@ -283,9 +283,11 @@
         BOOL unique = MFResolveUniqueApplicationSceneIdentity(
             bundleIdentifier, &scene, &handle, &clientProcess, &identity);
         NSDictionary<NSString *, id> *lifecycle =
-            MFApplicationSceneLifecycleSnapshot(scene);
-        NSString *observedProcessToken =
-            MFSmallWindowObjectToken(clientProcess);
+            MFApplicationSceneLifecycleSnapshot(expectedScene);
+        NSString *retainedProcessToken =
+            MFSmallWindowSessionProcessToken(retainedSession);
+        NSString *observedProcessToken = unique ?
+            MFSmallWindowObjectToken(clientProcess) : retainedProcessToken;
         NSDictionary<NSString *, id> *sessionSnapshot =
             [retainedSession respondsToSelector:
                 @selector(diagnosticSnapshot)] ?
@@ -298,17 +300,33 @@
             [hostDetails[@"keepAliveSystemBackground"]
                 isKindOfClass:NSDictionary.class] ?
                 hostDetails[@"keepAliveSystemBackground"] : @{};
-        BOOL exactIdentity = unique && scene == expectedScene &&
+        BOOL globalIdentityExact = unique && scene == expectedScene &&
             handle == expectedHandle && expectedProcessToken.length > 0 &&
-            [observedProcessToken isEqualToString:expectedProcessToken];
+            [MFSmallWindowObjectToken(clientProcess)
+                isEqualToString:expectedProcessToken];
+        BOOL globalIdentityNotEnumerated = !unique &&
+            [identity[@"targetSceneCount"] unsignedIntegerValue] == 0 &&
+            [identity[@"handleContractFailureCount"] unsignedIntegerValue] == 0;
+        BOOL retainedIdentityExact =
+            retainedSession.sceneObject == expectedScene &&
+            retainedSession.sceneHandleObject == expectedHandle &&
+            expectedProcessToken.length > 0 &&
+            [retainedProcessToken isEqualToString:expectedProcessToken];
+        BOOL exactIdentity = retainedIdentityExact &&
+            (globalIdentityExact || globalIdentityNotEnumerated);
         BOOL systemBackgroundCommitted =
             [systemBackground[@"systemBackgroundReadback"] boolValue] &&
+            [systemBackground[@"systemLifecycleReadback"] boolValue] &&
             [systemBackground[@"exactIdentityPreserved"] boolValue] &&
             [lifecycle[@"workspaceFullReleased"] boolValue];
         NSDictionary<NSString *, id> *ownerEvidence = @{
             @"identity": identity ?: @{},
             @"lifecycle": lifecycle ?: @{},
             @"exactIdentity": @(exactIdentity),
+            @"retainedIdentityExact": @(retainedIdentityExact),
+            @"globalIdentityExact": @(globalIdentityExact),
+            @"globalIdentityNotEnumerated": @(
+                globalIdentityNotEnumerated),
             @"expectedProcessToken": expectedProcessToken ?: @"",
             @"observedProcessToken": observedProcessToken ?: @"",
             @"systemBackground": systemBackground,

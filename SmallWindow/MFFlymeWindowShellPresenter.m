@@ -455,6 +455,7 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 - (CGPoint)clampedCompactDragCenter:(CGPoint)center;
 - (CGFloat)defaultCompactCenterY;
 - (void)reloadGlobalLightweightGeometry;
+- (CGRect)bottomIndicatorDoubleTapLocalHitFrame;
 - (CGRect)bottomIndicatorDoubleTapHitFrame;
 - (BOOL)lightweightPanTransitionActive;
 - (void)handleBottomIndicatorDoubleTap:(UITapGestureRecognizer *)gesture;
@@ -689,17 +690,27 @@ static NSString *MFFlymeInputContractName(
             self.overlayWindow.rootViewController.view &&
         self.bottomIndicatorDoubleTapGesture.numberOfTapsRequired == 2 &&
         self.bottomIndicatorDoubleTapGesture.numberOfTouchesRequired == 1;
+    CGRect bottomIndicatorDoubleTapLocalHitFrame =
+        [self bottomIndicatorDoubleTapLocalHitFrame];
     CGRect bottomIndicatorDoubleTapHitFrame =
         [self bottomIndicatorDoubleTapHitFrame];
     CGRect contentVisualFrame = self.contentCardView == nil ? CGRectNull :
         [self.contentCardView convertRect:self.contentCardView.bounds
                                    toView:self.overlayWindow];
-    BOOL bottomIndicatorDoubleTapStaysBelowContent =
-        !CGRectIsNull(bottomIndicatorDoubleTapHitFrame) &&
-        !CGRectIsEmpty(bottomIndicatorDoubleTapHitFrame) &&
-        !CGRectIsNull(contentVisualFrame) &&
-        CGRectGetMinY(bottomIndicatorDoubleTapHitFrame) >=
-            CGRectGetMaxY(contentVisualFrame) - 0.5;
+    CGRect contentLocalFrame = self.contentCardView == nil ? CGRectNull :
+        [self.contentCardView convertRect:self.contentCardView.bounds
+                                   toView:self.shellView];
+    // Chrome ownership is authored in the shell's untransformed local space.
+    // In a landscape workspace the display-basis transform maps this local
+    // trailing band to the physical right side of a portrait card.  Mixing a
+    // transformed window rect with shell.frame made the valid band appear
+    // empty and rejected the entire floating transaction.
+    BOOL bottomIndicatorDoubleTapStaysOutsideContent =
+        !CGRectIsNull(bottomIndicatorDoubleTapLocalHitFrame) &&
+        !CGRectIsEmpty(bottomIndicatorDoubleTapLocalHitFrame) &&
+        !CGRectIsNull(contentLocalFrame) &&
+        CGRectGetMinY(bottomIndicatorDoubleTapLocalHitFrame) >=
+            CGRectGetMaxY(contentLocalFrame) - 0.5;
     BOOL outsideTouchPassesThrough = NO;
     NSUInteger outsideCandidateCount = 0;
     NSUInteger ownedInteractionCandidateCount = 0;
@@ -812,7 +823,7 @@ static NSString *MFFlymeInputContractName(
                 shellInteractionEnabled &&
                 self.miniSystemTargetIdentity.length == 0 &&
                 bottomIndicatorDoubleTapArmed &&
-                bottomIndicatorDoubleTapStaysBelowContent &&
+                bottomIndicatorDoubleTapStaysOutsideContent &&
                 outsideTouchPassesThrough &&
                 windowsNeverMadeKey && windowVisualContractSatisfied;
             break;
@@ -856,7 +867,14 @@ static NSString *MFFlymeInputContractName(
         @"edgeCapsuleOwnsCenterHit": @(edgeCapsuleOwnsCenterHit),
         @"bottomDoubleTapArmed": @(bottomIndicatorDoubleTapArmed),
         @"bottomDoubleTapBelowContent": @(
-            bottomIndicatorDoubleTapStaysBelowContent),
+            bottomIndicatorDoubleTapStaysOutsideContent),
+        @"bottomDoubleTapOutsideContent": @(
+            bottomIndicatorDoubleTapStaysOutsideContent),
+        @"bottomDoubleTapGeometrySpace": @"shell-local-then-overlay",
+        @"bottomDoubleTapPhysicalEdge": self.landscapeWorkspaceActive ?
+            @"right" : @"bottom",
+        @"bottomDoubleTapLocalHitFrame": NSStringFromCGRect(
+            bottomIndicatorDoubleTapLocalHitFrame),
         @"bottomDoubleTapHitFrame": NSStringFromCGRect(
             bottomIndicatorDoubleTapHitFrame),
         @"contentVisualFrame": CGRectIsNull(contentVisualFrame) ? @"" :
@@ -2178,7 +2196,7 @@ static NSString *MFFlymeInputContractName(
         if (![signature isEqualToString:
                 self.displayWorkspaceEvidenceSignature ?: @""]) {
             self.displayWorkspaceEvidenceSignature = signature;
-            NSLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v128 reason=%@ committed=0 stableDisplayBasis=0 orientationResolved=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ failure=orientation-bounds-transitional clientSurfaceRotationApplied=0 businessMutation=0",
+            NSLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=0 stableDisplayBasis=0 orientationResolved=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ failure=orientation-bounds-transitional clientSurfaceRotationApplied=0 businessMutation=0",
                   reason ?: @"unknown",
                   orientationResolved,
                   (long)orientation,
@@ -2209,7 +2227,7 @@ static NSString *MFFlymeInputContractName(
         if (![signature isEqualToString:
                 self.displayWorkspaceEvidenceSignature ?: @""]) {
             self.displayWorkspaceEvidenceSignature = signature;
-            NSLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v128 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ presentation=%lu compact=%d edgeHidden=%d clientSurfaceFrozen=%d quickDockTransition=%d panTransition=%d miniTransition=%d failure=presentation-role-defers-reflow clientSurfaceRotationApplied=0 businessMutation=0",
+            NSLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ presentation=%lu compact=%d edgeHidden=%d clientSurfaceFrozen=%d quickDockTransition=%d panTransition=%d miniTransition=%d failure=presentation-role-defers-reflow clientSurfaceRotationApplied=0 businessMutation=0",
                   reason ?: @"unknown",
                   (long)orientation,
                   NSStringFromCGRect(displayBounds),
@@ -2295,7 +2313,7 @@ static NSString *MFFlymeInputContractName(
             if (![signature isEqualToString:
                     self.displayWorkspaceEvidenceSignature ?: @""]) {
                 self.displayWorkspaceEvidenceSignature = signature;
-                NSLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v128 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ geometryReady=%d mappingReady=%d mapping=%@ failure=landscape-geometry-or-coordinate-mapping-unavailable clientSurfaceRotationApplied=0 businessMutation=0",
+                NSLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ geometryReady=%d mappingReady=%d mapping=%@ failure=landscape-geometry-or-coordinate-mapping-unavailable clientSurfaceRotationApplied=0 businessMutation=0",
                       reason ?: @"unknown",
                       (long)orientation,
                       NSStringFromCGRect(displayBounds),
@@ -2448,7 +2466,7 @@ static NSString *MFFlymeInputContractName(
     }
     self.shellView.hidden = self.edgeHidden;
     self.shellView.alpha = self.hostRevealed && !self.edgeHidden ? 1.0 : 0.0;
-    self.lastInteraction = @"native-presentation-reflow-v128";
+    self.lastInteraction = @"native-presentation-reflow-v129";
     [self updateInteractionRegions];
     [self applyWindowLevelForCurrentPresentationRole];
     self.displayWorkspaceReflowInProgress = NO;
@@ -2468,7 +2486,7 @@ static NSString *MFFlymeInputContractName(
         NSStringFromCGRect(shellFrameAfter),
         NSStringFromCGRect(contentFrameAfter)];
     self.displayWorkspaceEvidenceSignature = signature;
-    NSLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v128 reason=%@ committed=1 stableDisplayBasis=1 oldLandscapeWorkspace=%d newLandscapeWorkspace=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ targetContentSize=%@ nativeHostSize=%@ shellBefore=%@ shellAfter=%@ contentBefore=%@ contentAfter=%@ presentationScale=%.6f mappingReady=%d shellIdentityPreserved=%d hostIdentityPreserved=%d inputContractSatisfied=%d clientSurfaceRotationApplied=0 businessMutation=presenter-layout-only",
+    NSLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=1 stableDisplayBasis=1 oldLandscapeWorkspace=%d newLandscapeWorkspace=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ targetContentSize=%@ nativeHostSize=%@ shellBefore=%@ shellAfter=%@ contentBefore=%@ contentAfter=%@ presentationScale=%.6f mappingReady=%d shellIdentityPreserved=%d hostIdentityPreserved=%d inputContractSatisfied=%d clientSurfaceRotationApplied=0 businessMutation=presenter-layout-only",
           reason ?: @"unknown",
           oldLandscapeWorkspace,
           desiredLandscapeWorkspace,
@@ -3348,20 +3366,20 @@ static NSString *MFFlymeInputContractName(
             self.bottomRightResizeGesture);
 }
 
-- (CGRect)bottomIndicatorDoubleTapHitFrame {
+- (CGRect)bottomIndicatorDoubleTapLocalHitFrame {
     if (self.overlayWindow == nil || self.shellView == nil ||
         self.contentCardView == nil || self.bottomIndicatorView == nil) {
         return CGRectNull;
     }
-    CGRect shellVisualFrame = self.shellView.frame;
-    CGRect contentVisualFrame = [self.contentCardView
-        convertRect:self.contentCardView.bounds toView:self.overlayWindow];
-    CGRect indicatorVisualFrame = [self.bottomIndicatorView
-        convertRect:self.bottomIndicatorView.bounds toView:self.overlayWindow];
-    CGFloat chromeTop = MAX(CGRectGetMinY(shellVisualFrame),
-                            CGRectGetMaxY(contentVisualFrame));
-    CGFloat chromeBottom = CGRectGetMaxY(shellVisualFrame);
-    if (chromeBottom <= chromeTop || CGRectIsEmpty(indicatorVisualFrame)) {
+    CGRect shellLocalBounds = self.shellView.bounds;
+    CGRect contentLocalFrame = [self.contentCardView
+        convertRect:self.contentCardView.bounds toView:self.shellView];
+    CGRect indicatorLocalFrame = [self.bottomIndicatorView
+        convertRect:self.bottomIndicatorView.bounds toView:self.shellView];
+    CGFloat chromeTop = MAX(CGRectGetMinY(shellLocalBounds),
+                            CGRectGetMaxY(contentLocalFrame));
+    CGFloat chromeBottom = CGRectGetMaxY(shellLocalBounds);
+    if (chromeBottom <= chromeTop || CGRectIsEmpty(indicatorLocalFrame)) {
         return CGRectNull;
     }
 
@@ -3370,13 +3388,13 @@ static NSString *MFFlymeInputContractName(
     // while the hard top boundary guarantees that App content never waits on
     // or loses a double tap intended for the hosted Scene.
     CGFloat targetWidth = MIN(
-        CGRectGetWidth(shellVisualFrame),
-        MAX(CGRectGetWidth(indicatorVisualFrame) + 44.0, 72.0)
+        CGRectGetWidth(shellLocalBounds),
+        MAX(CGRectGetWidth(indicatorLocalFrame) + 44.0, 72.0)
     );
-    CGFloat minimumX = CGRectGetMinX(shellVisualFrame);
-    CGFloat maximumX = CGRectGetMaxX(shellVisualFrame) - targetWidth;
+    CGFloat minimumX = CGRectGetMinX(shellLocalBounds);
+    CGFloat maximumX = CGRectGetMaxX(shellLocalBounds) - targetWidth;
     CGFloat targetX = MFClamp(
-        CGRectGetMidX(indicatorVisualFrame) - targetWidth * 0.5,
+        CGRectGetMidX(indicatorLocalFrame) - targetWidth * 0.5,
         minimumX,
         MAX(minimumX, maximumX)
     );
@@ -3384,6 +3402,16 @@ static NSString *MFFlymeInputContractName(
                       chromeTop,
                       targetWidth,
                       chromeBottom - chromeTop);
+}
+
+- (CGRect)bottomIndicatorDoubleTapHitFrame {
+    CGRect localFrame = [self bottomIndicatorDoubleTapLocalHitFrame];
+    if (CGRectIsNull(localFrame) || CGRectIsEmpty(localFrame) ||
+        self.shellView == nil || self.overlayWindow == nil) {
+        return CGRectNull;
+    }
+    return [self.shellView convertRect:localFrame
+                                toView:self.overlayWindow.rootViewController.view];
 }
 
 - (void)handleBottomIndicatorDoubleTap:(UITapGestureRecognizer *)gesture {

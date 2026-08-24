@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前源码候选：**0.8.8-128 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。127 已取得头像 Dock、横屏王者上直接托管竖屏微信以及原生关闭事务的实机证据；128 的统一架构已通过离线测试和 arm64e final 构建，四场景仍待新包实机验收。产品动作和当前
+当前源码候选：**0.8.8-129 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。128 已取得四场景 Scene/bounds/input/close 断点；129 按该证据修复 bounds 几何权威、横屏右侧白条坐标、事件优先 surface admission 与系统完成态关闭，已通过离线测试和 arm64e final 构建，仍待新包实机验收。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 统一小窗职责见 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)，

@@ -390,7 +390,7 @@ static void MFSceneSessionLogNativeScenePlan(
         (targetAspect == MFSmallWindowOrientationAspectPortrait ||
          targetAspect == MFSmallWindowOrientationAspectLandscape);
     BOOL crossAspect = targetResolved && targetAspect != currentAspect;
-    NSLog(@"[MeiFlow] small-window evidence stage=native-scene-plan-v128 bundle=%@ acquisition=%@ targetResolved=%d targetAspect=%@ currentOrientationResolved=%d currentOrientation=%ld currentAspect=%@ currentBounds=%.3fx%.3f crossAspect=%d requiresSystemWorkspaceBootstrap=0 directNativeScene=1 clientSurfaceRotationApplied=0 businessMutation=0",
+    NSLog(@"[MeiFlow] small-window evidence stage=native-scene-plan-v129 bundle=%@ acquisition=%@ targetResolved=%d targetAspect=%@ currentOrientationResolved=%d currentOrientation=%ld currentAspect=%@ currentBounds=%.3fx%.3f crossAspect=%d requiresSystemWorkspaceBootstrap=0 directNativeScene=1 clientSurfaceRotationApplied=0 businessMutation=0",
           bundleIdentifier ?: @"",
           acquisitionMode ?: @"unknown",
           targetResolved,
@@ -911,7 +911,8 @@ static BOOL MFSceneSessionCommitSystemBackground(
     BOOL exactIdentityPreserved = scene != nil &&
         expectedClientProcess != nil &&
         observedClientProcess == expectedClientProcess &&
-        resolvedBefore == scene && resolvedAfter == scene;
+        resolvedBefore == scene &&
+        (resolvedAfter == scene || resolvedAfter == nil);
     BOOL systemBackgroundReadback =
         [after[@"foregroundReadable"] boolValue] &&
         ![after[@"foreground"] boolValue] &&
@@ -925,6 +926,10 @@ static BOOL MFSceneSessionCommitSystemBackground(
         @"sceneIdentifier": [sceneIdentifier isKindOfClass:NSString.class] ?
             sceneIdentifier : @"",
         @"sceneToken": MFSceneSessionObjectToken(scene),
+        @"resolvedBeforeToken": MFSceneSessionObjectToken(resolvedBefore),
+        @"resolvedAfterToken": MFSceneSessionObjectToken(resolvedAfter),
+        @"resolverAfterState": resolvedAfter == scene ? @"same-scene" :
+            (resolvedAfter == nil ? @"not-enumerated" : @"replaced"),
         @"expectedClientProcessToken":
             MFSceneSessionObjectToken(expectedClientProcess),
         @"observedClientProcessToken":
@@ -944,6 +949,7 @@ static BOOL MFSceneSessionCommitSystemBackground(
         @"mutableBackgrounded": @(mutableBackgrounded),
         @"exactIdentityPreserved": @(exactIdentityPreserved),
         @"systemBackgroundReadback": @(systemBackgroundReadback),
+        @"systemLifecycleReadback": @NO,
         @"before": before ?: @{},
         @"after": after ?: @{},
         @"exceptionName": exceptionName,
@@ -961,6 +967,70 @@ static BOOL MFSceneSessionCommitSystemBackground(
         );
     }
     return committed;
+}
+
+static NSDictionary<NSString *, id> *
+MFSceneSessionSystemBackgroundLifecycleReadback(
+    id scene,
+    id sceneHandle,
+    id expectedClientProcess,
+    NSString *sceneIdentifier
+) {
+    NSDictionary<NSString *, id> *readiness =
+        MFSceneSessionPresentationReadiness(scene);
+    id observedClientProcess = MFSceneSessionObjectGetter(
+        scene, @"clientProcess"
+    );
+    id resolvedScene = sceneIdentifier.length > 0 ?
+        MFSceneSessionResolveIdentifier(sceneIdentifier) : nil;
+    id handleScene = MFSceneSessionExactObjectGetter(
+        sceneHandle, @"sceneIfExists", @"@16@0:8"
+    );
+    BOOL resolverIdentityCompatible =
+        resolvedScene == scene || resolvedScene == nil;
+    BOOL exactRetainedIdentity = scene != nil && sceneHandle != nil &&
+        expectedClientProcess != nil &&
+        observedClientProcess == expectedClientProcess &&
+        handleScene == scene && resolverIdentityCompatible;
+    BOOL settingsBackgrounded =
+        [readiness[@"foregroundReadable"] boolValue] &&
+        ![readiness[@"foreground"] boolValue] &&
+        [readiness[@"backgroundedReadable"] boolValue] &&
+        [readiness[@"backgrounded"] boolValue];
+    BOOL processReleasedFromForeground =
+        [readiness[@"processRunningReadable"] boolValue] &&
+        [readiness[@"processRunning"] boolValue] &&
+        [readiness[@"processForegroundReadable"] boolValue] &&
+        ![readiness[@"processForeground"] boolValue] &&
+        [readiness[@"processVisibilityReadable"] boolValue] &&
+        [readiness[@"processVisibility"] integerValue] != 2;
+    BOOL sceneReleasedFromForeground =
+        [readiness[@"contentStateReadable"] boolValue] &&
+        [readiness[@"contentState"] integerValue] != 2;
+    BOOL committed = exactRetainedIdentity && settingsBackgrounded &&
+        processReleasedFromForeground && sceneReleasedFromForeground;
+    return @{
+        @"committed": @(committed),
+        @"exactRetainedIdentity": @(exactRetainedIdentity),
+        @"resolverIdentityCompatible": @(resolverIdentityCompatible),
+        @"resolverState": resolvedScene == scene ? @"same-scene" :
+            (resolvedScene == nil ? @"not-enumerated" : @"replaced"),
+        @"sceneToken": MFSceneSessionObjectToken(scene),
+        @"handleToken": MFSceneSessionObjectToken(sceneHandle),
+        @"handleSceneToken": MFSceneSessionObjectToken(handleScene),
+        @"resolvedSceneToken": MFSceneSessionObjectToken(resolvedScene),
+        @"expectedClientProcessToken":
+            MFSceneSessionObjectToken(expectedClientProcess),
+        @"observedClientProcessToken":
+            MFSceneSessionObjectToken(observedClientProcess),
+        @"settingsBackgrounded": @(settingsBackgrounded),
+        @"processReleasedFromForeground": @(
+            processReleasedFromForeground),
+        @"sceneReleasedFromForeground": @(
+            sceneReleasedFromForeground),
+        @"readiness": readiness ?: @{},
+        @"readOnly": @YES
+    };
 }
 
 static NSDictionary<NSString *, id> *MFSceneSessionMethodContract(
@@ -1152,8 +1222,20 @@ static BOOL MFSceneSessionCreatePresenterHostView(
 @property (nonatomic, strong) NSDate *lifecycleStartedAt;
 @property (nonatomic, strong)
     NSMutableArray<NSDictionary<NSString *, id> *> *lifecycleSnapshots;
+@property (nonatomic, assign) NSUInteger
+    keepAliveBackgroundVerificationGeneration;
 
 - (void)captureLifecycleSnapshotWithStage:(NSString *)stage;
+- (void)verifyKeepAliveSystemBackgroundWithInitialDetails:
+            (NSDictionary<NSString *, id> *)initialDetails
+                                      expectedScene:(id)expectedScene
+                                     expectedHandle:(id)expectedHandle
+                              expectedClientProcess:(id)expectedClientProcess
+                                         generation:(NSUInteger)generation
+                                            attempt:(NSUInteger)attempt
+                                          startedAt:(NSDate *)startedAt
+                                         completion:
+            (MFHostedSceneSessionCloseCompletion)completion;
 
 @end
 
@@ -1438,6 +1520,116 @@ static BOOL MFSceneSessionCreatePresenterHostView(
     }
 }
 
+- (void)verifyKeepAliveSystemBackgroundWithInitialDetails:
+            (NSDictionary<NSString *, id> *)initialDetails
+                                      expectedScene:(id)expectedScene
+                                     expectedHandle:(id)expectedHandle
+                              expectedClientProcess:(id)expectedClientProcess
+                                         generation:(NSUInteger)generation
+                                            attempt:(NSUInteger)attempt
+                                          startedAt:(NSDate *)startedAt
+                                         completion:
+            (MFHostedSceneSessionCloseCompletion)completion {
+    if (generation != self.keepAliveBackgroundVerificationGeneration) {
+        return;
+    }
+    NSDictionary<NSString *, id> *verification =
+        MFSceneSessionSystemBackgroundLifecycleReadback(
+            expectedScene,
+            expectedHandle,
+            expectedClientProcess,
+            self.sceneIdentifier ?: @"");
+    NSTimeInterval elapsed = MAX(0.0, -startedAt.timeIntervalSinceNow);
+    BOOL committed = self.scene == expectedScene &&
+        self.sceneHandle == expectedHandle &&
+        [verification[@"committed"] boolValue];
+    if (committed) {
+        NSMutableDictionary<NSString *, id> *systemBackground =
+            [initialDetails mutableCopy] ?:
+                [NSMutableDictionary dictionary];
+        systemBackground[@"verification"] = verification;
+        systemBackground[@"verificationAttempt"] = @(attempt);
+        systemBackground[@"verificationElapsedSeconds"] = @(elapsed);
+        systemBackground[@"systemLifecycleReadback"] = @YES;
+        systemBackground[@"exactIdentityPreserved"] = @YES;
+        systemBackground[@"boundedCompletionVerificationUsed"] = @YES;
+        NSMutableDictionary<NSString *, id> *updatedDetails =
+            [self.hostDetails mutableCopy] ?:
+                [NSMutableDictionary dictionary];
+        updatedDetails[@"keepAliveSystemBackground"] =
+            [systemBackground copy];
+        self.hostDetails = [updatedDetails copy];
+        self.hostView = nil;
+        self.scenePresenter = nil;
+        self.presentationManager = nil;
+        self.phase = MFHostedSceneSessionPhaseBackgrounded;
+        [self captureLifecycleSnapshotWithStage:
+            @"keepalive-system-background-committed-owner-retained"];
+        NSLog(@"[MeiFlow] small-window scene-background stage=committed bundle=%@ route=%@ attempt=%lu elapsed=%.3f settingsBackgrounded=1 processReleased=1 sceneReleased=1 exactRetainedIdentity=1 resolverState=%@",
+              self.bundleIdentifier ?: @"",
+              systemBackground[@"route"] ?: @"",
+              (unsigned long)attempt,
+              elapsed,
+              verification[@"resolverState"] ?: @"");
+        if (completion != nil) {
+            completion(nil);
+        }
+        return;
+    }
+    if (elapsed < 1.5 && self.scene == expectedScene &&
+        self.sceneHandle == expectedHandle) {
+        NSTimeInterval delay = elapsed < 0.30 ? 0.02 : 0.05;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                     (int64_t)(delay * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [self verifyKeepAliveSystemBackgroundWithInitialDetails:
+                    initialDetails
+                                                  expectedScene:expectedScene
+                                                 expectedHandle:expectedHandle
+                                          expectedClientProcess:
+                    expectedClientProcess
+                                                     generation:generation
+                                                        attempt:attempt + 1
+                                                      startedAt:startedAt
+                                                     completion:completion];
+        });
+        return;
+    }
+
+    NSMutableDictionary<NSString *, id> *systemBackground =
+        [initialDetails mutableCopy] ?: [NSMutableDictionary dictionary];
+    systemBackground[@"verification"] = verification;
+    systemBackground[@"verificationAttempt"] = @(attempt);
+    systemBackground[@"verificationElapsedSeconds"] = @(elapsed);
+    systemBackground[@"systemLifecycleReadback"] = @NO;
+    systemBackground[@"boundedCompletionVerificationUsed"] = @YES;
+    NSMutableDictionary<NSString *, id> *updatedDetails =
+        [self.hostDetails mutableCopy] ?: [NSMutableDictionary dictionary];
+    updatedDetails[@"keepAliveSystemBackground"] =
+        [systemBackground copy];
+    self.hostDetails = [updatedDetails copy];
+    self.phase = MFHostedSceneSessionPhaseFailed;
+    [self captureLifecycleSnapshotWithStage:
+        @"keepalive-system-background-completion-timeout"];
+    NSError *verificationError = MFSceneSessionErrorWithContext(
+        MFSceneSessionProviderErrorSceneTransactionFailed,
+        @"The exact App Scene did not complete the system background lifecycle.",
+        systemBackground);
+    NSLog(@"[MeiFlow] small-window scene-background stage=completion-timeout bundle=%@ route=%@ attempt=%lu elapsed=%.3f settingsBackgrounded=%d processReleased=%d sceneReleased=%d exactRetainedIdentity=%d resolverState=%@",
+          self.bundleIdentifier ?: @"",
+          systemBackground[@"route"] ?: @"",
+          (unsigned long)attempt,
+          elapsed,
+          [verification[@"settingsBackgrounded"] boolValue],
+          [verification[@"processReleasedFromForeground"] boolValue],
+          [verification[@"sceneReleasedFromForeground"] boolValue],
+          [verification[@"exactRetainedIdentity"] boolValue],
+          verification[@"resolverState"] ?: @"");
+    if (completion != nil) {
+        completion(verificationError);
+    }
+}
+
 - (void)preserveApplicationTaskWithCompletion:
         (MFHostedSceneSessionCloseCompletion)completion {
     if (![NSThread isMainThread]) {
@@ -1457,11 +1649,18 @@ static BOOL MFSceneSessionCreatePresenterHostView(
         }
         return;
     }
+    id expectedScene = self.scene;
+    id expectedHandle = self.sceneHandle;
+    id expectedClientProcess = MFSceneSessionObjectGetter(
+        expectedScene, @"clientProcess"
+    );
+    self.phase = MFHostedSceneSessionPhaseClosing;
     [self captureLifecycleSnapshotWithStage:
         @"keepalive-before-presenter-close"];
     NSError *deactivateError = nil;
     if (!MFSceneSessionSendVoidExact(
             self.scenePresenter, @"deactivate", &deactivateError)) {
+        self.phase = MFHostedSceneSessionPhaseReady;
         [self captureLifecycleSnapshotWithStage:
             @"keepalive-deactivate-failed-owner-retained"];
         if (completion != nil) {
@@ -1499,9 +1698,12 @@ static BOOL MFSceneSessionCreatePresenterHostView(
         self.phase = MFHostedSceneSessionPhaseFailed;
         [self captureLifecycleSnapshotWithStage:
             @"keepalive-system-background-rejected"];
-        NSLog(@"[MeiFlow] small-window scene-background stage=rejected bundle=%@ details=%@ error=%@",
+        NSLog(@"[MeiFlow] small-window scene-background stage=request-rejected bundle=%@ route=%@ systemBackgroundReadback=%d exactIdentityPreserved=%d resolverAfter=%@ error=%@",
               self.bundleIdentifier ?: @"",
-              systemBackground ?: @{},
+              systemBackground[@"route"] ?: @"",
+              [systemBackground[@"systemBackgroundReadback"] boolValue],
+              [systemBackground[@"exactIdentityPreserved"] boolValue],
+              systemBackground[@"resolverAfterState"] ?: @"",
               systemBackgroundError.localizedDescription ?: @"");
         if (completion != nil) {
             completion(systemBackgroundError ?: MFSceneSessionError(
@@ -1511,18 +1713,18 @@ static BOOL MFSceneSessionCreatePresenterHostView(
         }
         return;
     }
-    self.hostView = nil;
-    self.scenePresenter = nil;
-    self.presentationManager = nil;
-    self.phase = MFHostedSceneSessionPhaseBackgrounded;
-    [self captureLifecycleSnapshotWithStage:
-        @"keepalive-system-background-committed-owner-retained"];
-    NSLog(@"[MeiFlow] small-window scene-background stage=committed bundle=%@ route=%@",
-          self.bundleIdentifier ?: @"",
-          systemBackground[@"route"] ?: @"");
-    if (completion != nil) {
-        completion(nil);
-    }
+    self.keepAliveBackgroundVerificationGeneration += 1;
+    NSUInteger generation =
+        self.keepAliveBackgroundVerificationGeneration;
+    [self verifyKeepAliveSystemBackgroundWithInitialDetails:
+            systemBackground ?: @{}
+                                          expectedScene:expectedScene
+                                         expectedHandle:expectedHandle
+                                  expectedClientProcess:expectedClientProcess
+                                             generation:generation
+                                                attempt:0
+                                              startedAt:[NSDate date]
+                                             completion:completion];
 }
 
 - (void)relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:

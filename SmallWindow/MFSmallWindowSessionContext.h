@@ -56,6 +56,10 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
     *startupRepresentationMetadata;
 @property (nonatomic, assign) NSUInteger startupCoverGeneration;
 @property (nonatomic, assign) NSUInteger surfaceReadinessGeneration;
+@property (nonatomic, assign) NSUInteger surfaceReadinessScheduleGeneration;
+@property (nonatomic, assign) NSUInteger surfaceReadinessPollIndex;
+@property (nonatomic, strong, nullable) NSDate *surfaceReadinessStartedAt;
+@property (nonatomic, assign) BOOL stagedHostGeometryReconciled;
 @property (nonatomic, assign) BOOL activeHostRevealed;
 // Per-open native-orientation repair. At most one same-Scene presenter rebind
 // is allowed when the App has published an exact target-orientation witness

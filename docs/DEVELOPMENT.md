@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-24
-当前设备安装基线为 `0.8.8-127`；127 已实机闭合竖向头像 Dock 几何/滚动/微信会话切换，并取得同设备 TrollOpen 原生 Scene 的横屏王者→竖屏微信 activate、input、close、background 参照证据。当前源码候选为 `0.8.8-128`：统一 target-native Scene frame、四场景 aspect-fit geometry、Lightweight/Mini/EdgeHidden display-basis、删除 126 可见 Workspace bootstrap、删除永久 1 秒 foreground heartbeat；全量离线测试和 arm64e final 构建已通过，尚未安装，不能写成实机完成。runtime `0.8.8` / build `808` / schema `68`
+当前设备安装基线为 `0.8.8-128`。128 已完成竖竖、竖横、横竖、横横实机取证：竖竖及 Mini/恢复复用同一 Scene；两个横屏目标均在真实 `852x393` bounds 已提交但 `interfaceOrientation` 仍为 portrait 时被旧门槛超时回滚；横竖在 surface ready 后因白条混用坐标系被稳定合同于 14ms 内回滚；关闭 settings 已后台但同步 identity 验收过早，污染后续重开。当前源码候选为 `0.8.8-129`，仅按这些设备证据修复 bounds 几何权威、事件优先 surface admission、Shell-local 白条边界、系统完成态关闭以及重复日志；全量离线测试和 arm64e final 构建通过，尚未安装，不能写成真机功能完成。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,7 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-128` 统一原生小窗架构（待实机）
+### D0.N `0.8.8-129` 统一原生小窗架构（待实机）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -46,6 +46,26 @@
 - **离线证据**：四场景 native Scene/presentation geometry 纯 C 测试、全部既有源边界/状态/owner/
   QuickReply/报告测试通过；RootHide arm64e `FINALPACKAGE=1` 构建成功。上述只证明源码/包可构建，
   不证明私有 Scene、触摸、键盘或真机生命周期。
+- **128 实机断点**：竖→横王者与横→横 `com.tencent.jkchess` 均发布 `landscape=yes/bounds=852x393`
+  但 `interfaceOrientation=1`，旧 `ready=windowGeometryReady && orientationMatches` 令 shell staged 到
+  12 秒后 `client-native-orientation-surface-timeout`；横→竖微信已到 `nativeSurfaceReady=1` 并 reveal，
+  但 `doubleTapFrame=inf/bottomDoubleTapBelowContent=0` 令稳定合同 14ms 内 fail-close。三者均非 App
+  crash。竖竖关闭读到 `foreground=0/backgrounded=1` 后仍同步 rejected，系统约 120ms 后实际完成
+  Logical Deactivate，证明请求 readback 与完成 readback 必须分层。
+- **129 窄修复**：`MFSmallWindowClientGeometryWitness` 以 exact active target-window bounds 为几何权威；
+  Bridge 事件立即唤醒一代 admission，watchdog 退避；白条 hit frame 在 Shell local chrome 构建后一次
+  映射到 overlay，横屏工作区物理边为右侧；keepalive 在 settings/process/content/retained identity
+  全部完成后回调；Dock offset 与重复 staged geometry 不再触发高频日志。
+- **128 四场景证据身份**：full=`/private/tmp/meiflow-088128-unified-live.7ElI8m/idevicesyslog-full.txt`，
+  `822574990` bytes / `4934889` 行，SHA-256=`f4f331f6dd46134f90ef06e64a2f996fd711fe22f2b7ab4d2dd76397f885e72b`；
+  采集结束时间 `2026-08-24 19:27:30 +0800`。这份日志证明 128 断点，不证明 129 真机通过。
+- **129 final 候选身份**：`packages/com.xcode.meiflow_0.8.8-129_iphoneos-arm64e.deb`，
+  `652532` bytes，构建时间=`2026-08-24 19:58:25 +0800`，SHA-256=
+  `704e1cfd21a58de1430e3172b42f832a62172f2509cee667f78f970f4ee482fd`。主/Prefs UUID=
+  `9FBDE0EE-A393-33EA-98CA-C78F20D32043` / `20FF0954-DE94-3392-894B-90A913625C27`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-129/iphoneos-arm64e/Installed-Size 2240/firmware
+  >=17.1.1 && <17.1.2`，六个 payload plist lint 通过，不含 dSYM/object/debug 文件；只读审计目录=
+  `/private/tmp/meiflow-088129-final-audit.HPM5fk`。本轮尚未安装、未重载、未做 129 实机验收。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、

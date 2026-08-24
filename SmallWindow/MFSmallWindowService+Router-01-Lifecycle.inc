@@ -533,7 +533,7 @@
         return;
     }
     [self.context.presenter reconcileDisplayWorkspaceForReason:
-        @"front-display-event-v128"];
+        @"front-display-event-v129"];
     if (self.context.activeReport == nil) {
         return;
     }
@@ -591,7 +591,19 @@
     for (MFSmallWindowService *worker in
             [self.workersByBundle.allValues copy]) {
         [worker.context.presenter reconcileDisplayWorkspaceForReason:
-            @"foreground-bridge-state-v128"];
+            @"foreground-bridge-state-v129"];
+        MFSmallWindowCoordinator *coordinator =
+            worker.context.coordinator;
+        if (coordinator != nil && coordinator.activeSession != nil &&
+            worker.context.surfaceReadinessStartedAt != nil &&
+            !worker.context.activeHostRevealed) {
+            [worker scheduleSurfaceReadinessForCoordinator:coordinator
+                                          bundleIdentifier:
+                worker.context.bundleIdentifier
+                                                generation:
+                worker.context.surfaceReadinessGeneration
+                                                     delay:0.0];
+        }
     }
 }
 

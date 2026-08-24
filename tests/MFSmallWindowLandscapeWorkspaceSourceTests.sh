@@ -51,7 +51,7 @@ require "$MF_PRESENTER" '@"transition-completion"' \
     "Dynamic workspace reflow must wait for the system transition completion"
 require "$MF_PRESENTER" 'stableDisplayBasis' \
     "Dynamic workspace reflow must require orientation and display bounds to agree"
-require "$MF_PRESENTER" 'native-presentation-reflow-v128' \
+require "$MF_PRESENTER" 'native-presentation-reflow-v129' \
     "Dynamic workspace reflow must publish one auditable runtime contract"
 require "$MF_PRESENTER" 'shellIdentityPreserved' \
     "Dynamic workspace reflow must report exact shell identity preservation"
@@ -63,9 +63,9 @@ require "$MF_PRESENTER_HEADER" 'reconcileDisplayWorkspaceForReason:' \
     "Service-owned display events must have one idempotent Presenter entrypoint"
 require "$MF_LIFECYCLE" 'MFBridgeForegroundStateDidChangeNotification' \
     "Stable App geometry evidence must trigger display workspace reconciliation"
-require "$MF_LIFECYCLE" '@"front-display-event-v128"' \
+require "$MF_LIFECYCLE" '@"front-display-event-v129"' \
     "Front-display changes must make an immediate fail-closed reflow attempt"
-require "$MF_LIFECYCLE" '@"foreground-bridge-state-v128"' \
+require "$MF_LIFECYCLE" '@"foreground-bridge-state-v129"' \
     "Stable foreground geometry must confirm a deferred display reflow"
 if grep -Eq 'CGAffineTransform(Make)?Rotation|M_PI_2' "$MF_PRESENTER"; then
     echo "Dynamic workspace reflow must not rotate the hosted client layer" >&2

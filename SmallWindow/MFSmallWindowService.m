@@ -295,7 +295,13 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
         receiveAge <= 2.0;
     BOOL windowGeometryReady = [sample[@"active"] boolValue] &&
         exactIdentity && boundsMatch;
-    BOOL ready = windowGeometryReady && orientationMatches;
+    // The target UIWindow bounds are the rendered client coordinate space.
+    // UIWindowScene.interfaceOrientation may lag that geometry while a Scene
+    // is hosted by an external presenter (observed on iOS 17 as 852x393 with
+    // interfaceOrientation still reporting portrait).  Keep the semantic
+    // orientation as diagnostics, but never reject an exact active Scene whose
+    // native window bounds already match the target App aspect.
+    BOOL ready = windowGeometryReady;
     return @{
         @"ready": @(ready),
         @"windowGeometryReady": @(windowGeometryReady),
@@ -307,6 +313,8 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
         @"sampleSceneIdentifier": sampleScene,
         @"interfaceOrientation": @(interfaceOrientation),
         @"orientationMatches": @(orientationMatches),
+        @"orientationIsAdvisory": @YES,
+        @"geometryAuthority": @"exact-active-window-bounds",
         @"boundsMatches": @(boundsMatch),
         @"width": sample[@"width"] ?: @0,
         @"height": sample[@"height"] ?: @0,
@@ -612,6 +620,11 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
                     bundleIdentifier:(NSString *)bundleIdentifier
                           generation:(NSUInteger)generation
                            pollIndex:(NSUInteger)pollIndex;
+- (void)scheduleSurfaceReadinessForCoordinator:
+        (MFSmallWindowCoordinator *)coordinator
+                               bundleIdentifier:(NSString *)bundleIdentifier
+                                     generation:(NSUInteger)generation
+                                          delay:(NSTimeInterval)delay;
 - (void)sampleSurfaceTimelineForCoordinator:
         (MFSmallWindowCoordinator *)coordinator
                            presenter:(MFFlymeWindowShellPresenter *)presenter

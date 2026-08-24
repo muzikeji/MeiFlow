@@ -613,20 +613,22 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
         firstControl.avatarImageView.frame;
     CGRect frameInWindow = self.window == nil ? CGRectNull :
         [self convertRect:self.bounds toView:self.window];
+    // Scrolling changes contentOffset continuously and is not a geometry
+    // contract change.  Keep one evidence record per axis/bounds/content/control
+    // layout so a normal avatar swipe never writes dozens of SpringBoard logs.
     NSString *geometrySignature = [NSString stringWithFormat:
-        @"%d|%@|%@|%@|%@|%@|%@|%lu",
+        @"%d|%@|%@|%@|%@|%@|%lu",
         vertical,
         NSStringFromCGRect(self.bounds),
         NSStringFromCGAffineTransform(self.transform),
         NSStringFromCGSize(self.scrollView.contentSize),
-        NSStringFromCGPoint(self.scrollView.contentOffset),
         firstControl == nil ? @"" : NSStringFromCGRect(firstControl.frame),
         NSStringFromCGRect(firstAvatarFrame),
         (unsigned long)self.controls.count];
     if (![self.lastGeometryEvidenceSignature isEqualToString:
             geometrySignature]) {
         self.lastGeometryEvidenceSignature = geometrySignature;
-        NSLog(@"[MeiFlow] quick-session-dock event=geometry-v127 axis=%@ dockFrame=%@ dockBounds=%@ dockTransform=%@ frameInWindow=%@ scrollFrame=%@ scrollBounds=%@ contentSize=%@ contentOffset=%@ count=%lu firstControlFrame=%@ firstControlBounds=%@ firstAvatarFrame=%@ dockClips=%d scrollClips=%d identityLogged=0 avatarBytesLogged=0 businessMutation=0",
+        NSLog(@"[MeiFlow] quick-session-dock event=geometry-v129 axis=%@ dockFrame=%@ dockBounds=%@ dockTransform=%@ frameInWindow=%@ scrollFrame=%@ scrollBounds=%@ contentSize=%@ contentOffsetDiagnosticOnly=%@ count=%lu firstControlFrame=%@ firstControlBounds=%@ firstAvatarFrame=%@ dockClips=%d scrollClips=%d identityLogged=0 avatarBytesLogged=0 businessMutation=0",
               vertical ? @"vertical" : @"horizontal",
               NSStringFromCGRect(self.frame),
               NSStringFromCGRect(self.bounds),

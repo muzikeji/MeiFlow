@@ -85,6 +85,16 @@ contains "$MF_SERVICE" \
     "explicit root writes must invalidate delayed diagnostic writes"
 contains "$MF_SERVICE" '@"surfaceTimelineStopsAtOpenCommit": @YES' \
     "reports must publish the bounded timeline contract"
+contains "$MF_SERVICE" 'scheduleSurfaceReadinessForCoordinator:' \
+    "surface admission must use one coalesced event/watchdog scheduler"
+contains "$MF_SERVICE" 'surfaceReadinessScheduleGeneration' \
+    "a foreground geometry event must invalidate the pending watchdog check"
+contains "$MF_SERVICE" 'NSTimeInterval watchdogDelay = elapsed < 1.0 ? 0.05' \
+    "surface readiness must back off after the initial native-layer interval"
+contains "$MF_SERVICE" 'MFBridgeForegroundStateDidChangeNotification' \
+    "client geometry publication must wake surface admission immediately"
+contains "$MF_SERVICE" '(int64_t)(0.25 * NSEC_PER_SEC)' \
+    "diagnostic surface sampling must remain low-frequency and bounded"
 
 for required in \
     'MFBridgeForegroundStateSemanticallyEqual(' \

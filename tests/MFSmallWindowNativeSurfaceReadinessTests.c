@@ -16,6 +16,15 @@ int main(void) {
             true, true, true, false, false, false, true);
     CHECK(nativeMatch.ready && nativeMatch.nativeLayerGenerationReady);
 
+    // Device evidence: an externally hosted Scene can publish target-native
+    // 852x393 window bounds while UIWindowScene.interfaceOrientation still
+    // reports portrait. The caller passes the exact active bounds witness;
+    // semantic orientation is deliberately not part of this gate.
+    MFSmallWindowNativeSurfaceReadiness semanticOrientationLag =
+        MFSmallWindowCalculateNativeSurfaceReadiness(
+            true, true, true, false, false, false, true);
+    CHECK(semanticOrientationLag.ready);
+
     MFSmallWindowNativeSurfaceReadiness staleHost =
         MFSmallWindowCalculateNativeSurfaceReadiness(
             true, true, false, false, false, false, true);

@@ -96,7 +96,7 @@ require_text "$MF_REPORTING" 'stage=opening-refresh-trigger-v120' \
     "The diagnostic package must log the exact pre-refresh orientation witness"
 require_text "$MF_REPORTING" 'stage=opening-refresh-completion-v120' \
     "The diagnostic package must log replacement host and layer evidence"
-require_text "$MF_REPORTING" 'stage=native-surface-state-v120' \
+require_text "$MF_REPORTING" 'stage=native-surface-state-v129' \
     "The diagnostic package must log bounded semantic Surface state changes"
 require_text "$MF_FAILURE" 'stage=floating-open-abort-v120' \
     "The diagnostic package must log the exact internal abort reason"
@@ -124,9 +124,9 @@ require_text "$MF_PRESENTER" 'inputContractDiagnosticSnapshot' \
     "The executable input gate and diagnostics must share one snapshot"
 require_text "$MF_PRESENTER" 'return [[self inputContractDiagnosticSnapshot][@"satisfied"] boolValue]' \
     "Production input admission must derive from the diagnostic snapshot"
-require_text "$MF_ROUTER_CONTRACTS" 'stage=input-contract-state-v123' \
+require_text "$MF_ROUTER_CONTRACTS" 'stage=input-contract-state-v129' \
     "The final floating contract must report every executable input subcondition"
-require_text "$MF_PROVIDER" 'stage=native-scene-plan-v128' \
+require_text "$MF_PROVIDER" 'stage=native-scene-plan-v129' \
     "Target/current aspect mismatch must identify the direct native Scene plan"
 require_text "$MF_PROVIDER" 'requiresSystemWorkspaceBootstrap=0' \
     "Cross-aspect opens must never require a visible Workspace bootstrap"

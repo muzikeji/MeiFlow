@@ -113,7 +113,14 @@ static BOOL MFQuickReplyBundleOwnsDock(NSString *bundleIdentifier) {
         @"nativeOrientationReplacementLayerSignature":
             self.nativeOrientationReplacementLayerSignature ?: @"",
         @"nativeSurfaceEvidenceSignature":
-            self.nativeSurfaceEvidenceSignature ?: @""
+            self.nativeSurfaceEvidenceSignature ?: @"",
+        @"surfaceReadinessScheduleGeneration": @(
+            self.surfaceReadinessScheduleGeneration),
+        @"surfaceReadinessPollIndex": @(self.surfaceReadinessPollIndex),
+        @"surfaceReadinessStartedAt": self.surfaceReadinessStartedAt ?:
+            [NSNull null],
+        @"stagedHostGeometryReconciled": @(
+            self.stagedHostGeometryReconciled)
     };
 }
 

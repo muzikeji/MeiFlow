@@ -986,6 +986,10 @@
                        terminal:NO];
         context.surfaceReadinessGeneration += 1;
         NSUInteger generation = context.surfaceReadinessGeneration;
+        context.surfaceReadinessScheduleGeneration += 1;
+        context.surfaceReadinessPollIndex = 0;
+        context.surfaceReadinessStartedAt = [NSDate date];
+        context.stagedHostGeometryReconciled = NO;
         [self recordReportEvent:@"client-surface-wait-started"
                         details:@{
             @"bundleIdentifier": bundleIdentifier,
@@ -1000,9 +1004,9 @@
                                   bundleIdentifier:bundleIdentifier
                                         generation:timelineGeneration
                                        sampleIndex:0];
-        [self waitForSurfaceForCoordinator:callbackCoordinator
-                          bundleIdentifier:bundleIdentifier
-                                generation:generation
-                                 pollIndex:0];
+        [self scheduleSurfaceReadinessForCoordinator:callbackCoordinator
+                                    bundleIdentifier:bundleIdentifier
+                                          generation:generation
+                                               delay:0.0];
     }];
 }

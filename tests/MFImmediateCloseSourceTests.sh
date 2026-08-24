@@ -163,11 +163,19 @@ for required in 'MFSceneSessionCommitSystemBackground(' \
     '@"setForeground:", 0' \
     '@"setBackgrounded:", 1' \
     '@"systemBackgroundReadback"' \
+    '@"systemLifecycleReadback"' \
     '@"exactIdentityPreserved"' \
+    'MFSceneSessionSystemBackgroundLifecycleReadback' \
+    '@"boundedCompletionVerificationUsed"' \
     '@"recurringOwnerPollUsed": @NO'; do
     contains "$MF_SCENE_PROVIDER" "$required" \
         "Scene provider must commit and verify the exact system background transaction: $required"
 done
+
+contains "$MF_SERVICE" 'BOOL retainedIdentityExact =' \
+    "background retention must verify the strongly retained Scene/handle/process chain"
+contains "$MF_SERVICE" 'globalIdentityNotEnumerated' \
+    "a completed background Scene may leave the active manager without becoming a different owner"
 
 for required in 'enqueueLatestPendingOpenRequest:' \
     'removeObjectsAtIndexes:replaceableIndexes' \

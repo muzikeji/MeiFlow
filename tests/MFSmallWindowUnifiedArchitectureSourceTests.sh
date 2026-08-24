@@ -44,6 +44,10 @@ require "$MF_PROVIDER" 'target-native-aspect-from-fixed-display' \
     "Provider must report the target-native frame policy"
 require "$MF_PROVIDER" 'targetAspectAppliedToSceneFrame' \
     "target aspect must be applied instead of remaining diagnostic-only"
+require "$MF_SERVICE" 'BOOL ready = windowGeometryReady;' \
+    "exact active target-window bounds must be the native surface geometry authority"
+reject "$MF_SERVICE" 'BOOL ready = windowGeometryReady && orientationMatches;' \
+    "a lagging UIWindowScene orientation enum must not reject matching native bounds"
 
 for file in "$MF_SERVICE" "$MF_OPEN" "$MF_MAKEFILE"
 do
@@ -63,5 +67,11 @@ require "$MF_PRESENTER" '@"unifiedPresentationGeometry"' \
     "Presenter diagnostics must publish the unified geometry snapshot"
 require "$MF_PRESENTER" 'self.presentationGeometry = presentationGeometry;' \
     "display reflow must atomically replace the shared geometry snapshot"
+require "$MF_PRESENTER" 'bottomIndicatorDoubleTapLocalHitFrame' \
+    "white-bar ownership must be authored in the untransformed shell space"
+require "$MF_PRESENTER" '@"bottomDoubleTapPhysicalEdge": self.landscapeWorkspaceActive ?' \
+    "landscape workspace diagnostics must expose the physical right-side white bar"
+reject "$MF_PRESENTER" 'CGFloat chromeTop = MAX(CGRectGetMinY(shellVisualFrame)' \
+    "input validation must not mix transformed shell and window coordinate spaces"
 
 echo "MF unified small-window architecture source tests passed"

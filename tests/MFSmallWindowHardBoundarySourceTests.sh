@@ -407,12 +407,16 @@ assert_method_contains "$MF_PRESENTER_SOURCE" \
     "[self bottomIndicatorDoubleTapHitFrame]" \
     "Double-tap close input must use its dedicated white-bar chrome region"
 assert_method_sequence "$MF_PRESENTER_SOURCE" \
-    "bottomIndicatorDoubleTapHitFrame" \
-    "CGRectGetMaxY(contentVisualFrame)" \
-    "chromeBottom = CGRectGetMaxY(shellVisualFrame)" \
+    "bottomIndicatorDoubleTapLocalHitFrame" \
+    "CGRectGetMaxY(contentLocalFrame)" \
+    "chromeBottom = CGRectGetMaxY(shellLocalBounds)" \
     "return CGRectMake(targetX" \
     "chromeBottom - chromeTop" \
-    "Double-tap hit geometry must begin below App content and end at the shell chrome boundary"
+    "Double-tap hit geometry must remain outside App content in one local coordinate space"
+assert_method_contains "$MF_PRESENTER_SOURCE" \
+    "bottomIndicatorDoubleTapHitFrame" \
+    "[self.shellView convertRect:localFrame" \
+    "The local white-bar chrome must be converted once into overlay input coordinates"
 assert_method_contains "$MF_PRESENTER_SOURCE" \
     "gestureRecognizer:(__unused UIGestureRecognizer *)gestureRecognizer" \
     "return NO;" \
@@ -1285,7 +1289,7 @@ assert_method_sequence "$MF_SERVICE_SOURCE" \
     "beginKeepAliveCloseForCoordinator:" \
     "NSString *expectedProcessToken =" \
     "[coordinator closePreservingApplicationTaskWithCompletion:" \
-    "BOOL exactIdentity = unique && scene == expectedScene" \
+    "BOOL retainedIdentityExact =" \
     "if (exactIdentity && systemBackgroundCommitted)" \
     "Keepalive close must carry one immutable process identity through the system background commit"
 assert_method_excludes "$MF_SERVICE_SOURCE" \

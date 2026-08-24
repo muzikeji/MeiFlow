@@ -1,6 +1,7 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-128` 源码合同；离线测试与 arm64e final 构建通过，目标设备四场景待验收。
+状态：`0.8.8-129` 源码合同；128 四场景实机已完成取证，129 离线测试与 arm64e final
+构建通过，修复包待目标设备验收。
 
 ## 1. 不变量
 
@@ -49,7 +50,10 @@ Lightweight、Mini、EdgeHidden 是同一个 Shell/host 的角色，不是新的
 | landscape | landscape | long × short | landscape left horizontal-content slot |
 
 目标原生 frame 的证据优先级：受限安装策略 > exact existing Scene 真实方向 > 冷态当前显示兜底。
-插件不调用 `setInterfaceOrientation:`；App 的第一次 client settings/layer 提交是最终方向权威。
+插件不调用 `setInterfaceOrientation:`。实机已证明外部 Presenter 下可同时出现
+`bounds=852x393 / landscape=yes / UIWindowScene.interfaceOrientation=portrait`；因此 exact active
+window bounds 是渲染几何权威，`interfaceOrientation` 只保留为语义诊断，不能否决已经匹配目标
+aspect 的原生窗口。
 
 ## 4. 严格 aspect-fit
 
@@ -80,6 +84,11 @@ App 按原生全屏 frame 布局，系统 presentationView 在 compositor 侧统
 - 所有 `shellView.transform` 必须经过 `shellTransformForScale:`，禁止角色内裸
   `CGAffineTransformMakeScale` 绕过横屏 display basis。
 
+输入 chrome 先在未变换的 Shell 局部坐标定义，再只转换一次到 overlay。竖屏工作区的白条物理
+位置在内容下方；横屏工作区的 display basis 将同一内容外 chrome 映射到竖小窗物理右侧。稳定
+合同验证“命中区在 App 内容之外”，不得混用 transformed `shell.frame` 与 window-space content
+frame，也不得用放宽 hit-test 的方式覆盖 App 内容。
+
 ## 6. 打开、关闭与重唤醒
 
 冷启动：owner entity/handle → process launch → native Scene frame → `FBUpdateSceneTransaction` →
@@ -88,20 +97,23 @@ client direction/layer → Presenter → ready gate → reveal/input。
 热复用：exact Scene/handle/process → retained owner resume → native frame update → same-Scene Presenter
 generation → replacement layer → reveal。不得创建第二 Scene。
 
-关闭：停止 floating input → Presenter deactivate/invalidate → exact Scene ForegroundFocal 降级 →
-system background readback → 保留 owner/process/Scene。普通关闭不 kill App，不 destroy system Scene。
+关闭：停止 floating input → Presenter deactivate/invalidate → 提交 Scene background settings → 有界读取
+settings、process foreground/visibility、content state、retained Scene/handle/process → 系统完成后才向
+Router 返回 retained owner。resolver 在后台 Scene 上暂不枚举是允许状态；返回另一个 Scene 或
+retained identity 变化仍 fail-closed。普通关闭不 kill App，不 destroy system Scene。
 
 重唤醒优先使用 retained task；只有 owner 身份不可证明时才 fail-closed，不能用全屏 Workspace 绕过。
 
 ## 7. 前台状态与性能
 
 `MFAppSceneStatePublisher` 仅在 App/Scene/window/方向/bounds 语义变化时发送 value-only 状态；没有
-永久 1 秒 heartbeat。SmallWindow reveal 同时要求 exact bridge identity、目标方向/bounds、系统
-Scene/presenter/layer readiness，因此不能只凭一个时间戳或一条 App 自报状态放行。
+永久 1 秒 heartbeat。Bridge 几何事件立即唤醒同一代 surface admission；没有事件时使用 50ms 起步、
+150ms/500ms 退避且最长 8/12 秒的有界 watchdog。SmallWindow reveal 同时要求 exact bridge
+identity、目标 window bounds、native host aspect、系统 Scene/presenter/layer 和 live binding。
 
 稳定态只有原生 App 自身渲染与 WindowServer 合成；MeiFlow 不逐帧截图、不轮询重新布局、不重绘
-App 内容。打开失败路径的 50ms readiness/timeline 仍有 generation 和最长时间边界，后续只有取得
-同等身份证据的系统事件时才允许继续收敛。
+App 内容。staged geometry 每次打开只 reconcile 一次，timeline 降为 250ms/最多 24 个样本；Dock
+滚动 contentOffset 不再构成 geometry 日志签名。
 
 ## 8. 验收矩阵
 

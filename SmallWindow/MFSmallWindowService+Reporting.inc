@@ -317,6 +317,40 @@
     }];
 }
 
+- (void)scheduleSurfaceReadinessForCoordinator:
+        (MFSmallWindowCoordinator *)coordinator
+                               bundleIdentifier:(NSString *)bundleIdentifier
+                                     generation:(NSUInteger)generation
+                                          delay:(NSTimeInterval)delay {
+    if (self.context.coordinator != coordinator ||
+        self.context.surfaceReadinessGeneration != generation ||
+        coordinator.activeSession == nil) {
+        return;
+    }
+    self.context.surfaceReadinessScheduleGeneration += 1;
+    NSUInteger scheduleGeneration =
+        self.context.surfaceReadinessScheduleGeneration;
+    NSTimeInterval boundedDelay = isfinite(delay) ?
+        MIN(MAX(delay, 0.0), 0.5) : 0.5;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                 (int64_t)(boundedDelay * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if (self.context.coordinator != coordinator ||
+            self.context.surfaceReadinessGeneration != generation ||
+            self.context.surfaceReadinessScheduleGeneration !=
+                scheduleGeneration ||
+            coordinator.activeSession == nil) {
+            return;
+        }
+        NSUInteger pollIndex = self.context.surfaceReadinessPollIndex;
+        self.context.surfaceReadinessPollIndex += 1;
+        [self waitForSurfaceForCoordinator:coordinator
+                          bundleIdentifier:bundleIdentifier
+                                generation:generation
+                                 pollIndex:pollIndex];
+    });
+}
+
 - (void)waitForSurfaceForCoordinator:(MFSmallWindowCoordinator *)coordinator
                     bundleIdentifier:(NSString *)bundleIdentifier
                           generation:(NSUInteger)generation
@@ -356,9 +390,9 @@
         orientationConstrained ? MFSmallWindowClientGeometryWitness(
             coordinator.activeSession, bundleIdentifier, requiredAspect) :
             @{ @"ready": @YES, @"reason": @"orientation-unconstrained" };
-    BOOL clientNativeOrientationReady =
-        [clientGeometryWitness[@"ready"] boolValue];
     BOOL clientWindowGeometryReady =
+        [clientGeometryWitness[@"ready"] boolValue];
+    BOOL clientWindowAspectMatches =
         [clientGeometryWitness[@"windowGeometryReady"] boolValue];
     NSString *currentLayerSignature =
         MFSmallWindowNativeLayerSignature(snapshot);
@@ -380,8 +414,8 @@
               bundleIdentifier ?: @"",
               (unsigned long)pollIndex,
               (long)requiredAspect,
-              clientNativeOrientationReady,
               clientWindowGeometryReady,
+              clientWindowAspectMatches,
               [clientGeometryWitness[@"active"] boolValue],
               [clientGeometryWitness[@"exactIdentity"] boolValue],
               [clientGeometryWitness[@"fresh"] boolValue],
@@ -468,14 +502,10 @@
                     self.context.activeOpenUsesExactExistingScene];
                 return;
             }
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-                                         (int64_t)(0.05 * NSEC_PER_SEC)),
-                           dispatch_get_main_queue(), ^{
-                [self waitForSurfaceForCoordinator:coordinator
-                                  bundleIdentifier:bundleIdentifier
-                                        generation:generation
-                                         pollIndex:pollIndex + 1];
-            });
+            [self scheduleSurfaceReadinessForCoordinator:coordinator
+                                        bundleIdentifier:bundleIdentifier
+                                              generation:generation
+                                                   delay:0.05];
         }];
         return;
     }
@@ -484,10 +514,12 @@
         @"reason": self.context.activeHostRevealed
             ? @"host-already-revealed" : @"awaiting-native-surface-reconciliation"
     };
-    BOOL stagedGeometryReady = self.context.activeHostRevealed;
+    BOOL stagedGeometryReady = self.context.activeHostRevealed ||
+        self.context.stagedHostGeometryReconciled;
     if (!self.context.activeHostRevealed) {
         if (self.context.presenter.presentationMode ==
-                MFFlymeWindowPresentationModeStaged) {
+                MFFlymeWindowPresentationModeStaged &&
+            !self.context.stagedHostGeometryReconciled) {
             NSError *geometryError = nil;
             NSDictionary<NSString *, id> *attempt = nil;
             stagedGeometryReady = [self.context.presenter
@@ -511,10 +543,19 @@
                     self.context.activeOpenUsesExactExistingScene];
                 return;
             }
+            self.context.stagedHostGeometryReconciled = YES;
             [self reconcileStartupCoverForBundleIdentifier:bundleIdentifier
                                             nativeHostSize:nativeHostSize
                                                  presenter:
                 self.context.presenter];
+        } else if (self.context.presenter.presentationMode ==
+                MFFlymeWindowPresentationModeStaged) {
+            stagedGeometryReady = YES;
+            geometryReconciliation = @{
+                @"reconciled": @YES,
+                @"changed": @NO,
+                @"reason": @"staged-host-geometry-already-reconciled"
+            };
         } else {
             // Initial-Mini is staged from the same verified host bounds before
             // this wait begins; changing its role here would alter the launch
@@ -548,7 +589,7 @@
     MFSmallWindowNativeSurfaceReadiness nativeReadiness =
         MFSmallWindowCalculateNativeSurfaceReadiness(
             orientationConstrained,
-            clientNativeOrientationReady,
+            clientWindowGeometryReady,
             hostAspectMatches,
             self.context.nativeOrientationPresenterRefreshAttempted,
             self.context.nativeOrientationPresenterRefreshSucceeded,
@@ -580,8 +621,8 @@
     NSString *nativeEvidence = [NSString stringWithFormat:
         @"requiredAspect=%ld;clientReady=%d;clientWindowReady=%d;clientActive=%d;clientExact=%d;clientFresh=%d;clientOrientation=%ld;clientOrientationMatch=%d;clientBounds=%@x%@;clientBoundsMatch=%d;geometryGeneration=%@;nativeHost=%.3fx%.3f;hostAspectMatch=%d;layer=%@;refreshAttempted=%d;refreshInFlight=%d;refreshSucceeded=%d;replacementLayerObserved=%d;nativeLayerGenerationReady=%d;displayCoordinateMappingReady=%d;presenterReady=%d;layerCount=%lu;sessionReady=%d;liveBinding=%d;bindingFailures=%@;stagedGeometryReady=%d;hostRevealed=%d;nativeSurfaceReady=%d;expectedPresenter=%@;expectedHost=%@;presentationView=%@;shellHost=%@",
         (long)requiredAspect,
-        clientNativeOrientationReady,
         clientWindowGeometryReady,
+        clientWindowAspectMatches,
         [clientGeometryWitness[@"active"] boolValue],
         [clientGeometryWitness[@"exactIdentity"] boolValue],
         [clientGeometryWitness[@"fresh"] boolValue],
@@ -616,7 +657,7 @@
     if (![nativeEvidence isEqualToString:
             self.context.nativeSurfaceEvidenceSignature]) {
         self.context.nativeSurfaceEvidenceSignature = nativeEvidence;
-        NSLog(@"[MeiFlow] small-window evidence stage=native-surface-state-v120 bundle=%@ poll=%lu %@ businessMutation=0",
+        NSLog(@"[MeiFlow] small-window evidence stage=native-surface-state-v129 bundle=%@ poll=%lu %@ businessMutation=0",
               bundleIdentifier ?: @"",
               (unsigned long)pollIndex,
               nativeEvidence);
@@ -829,10 +870,13 @@
             self.context.expectedDemotionHandle = nil;
             self.context.expectedDemotionClientProcess = nil;
             self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
+            self.context.surfaceReadinessGeneration += 1;
+            self.context.surfaceReadinessScheduleGeneration += 1;
+            self.context.surfaceReadinessStartedAt = nil;
         }
         return;
     }
-    if (pollIndex == 0 || pollIndex % 10 == 0) {
+    if (pollIndex == 0 || pollIndex % 8 == 0) {
         [self recordReportEvent:@"client-surface-binding-observation"
                         details:@{
             @"bundleIdentifier": bundleIdentifier,
@@ -853,8 +897,10 @@
         }
                        terminal:NO];
     }
-    NSUInteger maximumPollCount = orientationConstrained ? 240 : 160;
-    if (pollIndex + 1 >= maximumPollCount) {
+    NSTimeInterval elapsed = self.context.surfaceReadinessStartedAt == nil ?
+        0.0 : -self.context.surfaceReadinessStartedAt.timeIntervalSinceNow;
+    NSTimeInterval maximumWaitSeconds = orientationConstrained ? 12.0 : 8.0;
+    if (elapsed >= maximumWaitSeconds) {
         [self recordReportEvent:(self.context.activeHostRevealed ?
              @"client-interactive-timeout" : @"client-first-layer-timeout")
                         details:@{
@@ -873,7 +919,8 @@
             @"nativeSurfaceReady": @(nativeSurfaceReady),
             @"nativeOrientationPresenterRefreshAttempted": @(
                 self.context.nativeOrientationPresenterRefreshAttempted),
-            @"maximumPollCount": @(maximumPollCount),
+            @"maximumWaitSeconds": @(maximumWaitSeconds),
+            @"elapsedSeconds": @(elapsed),
             @"geometryReconciliation": geometryReconciliation,
             @"representation": self.context.startupRepresentationMetadata ?: @{},
             @"hostRevealed": @(self.context.activeHostRevealed)
@@ -907,14 +954,12 @@
             self.context.activeOpenUsesExactExistingScene];
         return;
     }
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-                                 (int64_t)(0.05 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
-        [self waitForSurfaceForCoordinator:coordinator
-                          bundleIdentifier:bundleIdentifier
-                                generation:generation
-                                 pollIndex:pollIndex + 1];
-    });
+    NSTimeInterval watchdogDelay = elapsed < 1.0 ? 0.05 :
+        (elapsed < 3.0 ? 0.15 : 0.5);
+    [self scheduleSurfaceReadinessForCoordinator:coordinator
+                                bundleIdentifier:bundleIdentifier
+                                      generation:generation
+                                           delay:watchdogDelay];
 }
 
 - (void)persistActiveReport {
@@ -1505,21 +1550,21 @@
     }];
     if (openCommitted) {
         // Preserve one final committed sample, then stop the production
-        // 50ms diagnostic loop. Stable owners are covered by lifecycle events
-        // and explicit root-index writes; continuing to 120 samples only
+        // bounded diagnostic timeline. Stable owners are covered by lifecycle
+        // events and explicit root-index writes; continuing after commit only
         // repeats private Scene/Surface/Shell traversal on SpringBoard main.
         [self persistActiveReport];
         return;
     }
-    if (sampleIndex % 20 == 0) {
+    if (sampleIndex == 0 || sampleIndex % 8 == 0) {
         [self persistActiveReport];
     }
-    if (sampleIndex + 1 >= 120) {
+    if (sampleIndex + 1 >= 24) {
         [self persistActiveReport];
         return;
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-                                 (int64_t)(0.05 * NSEC_PER_SEC)),
+                                 (int64_t)(0.25 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
         [self sampleSurfaceTimelineForCoordinator:coordinator
                                          presenter:presenter
