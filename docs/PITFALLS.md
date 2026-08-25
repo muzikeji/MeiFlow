@@ -198,7 +198,8 @@
 - **当前规则/护栏**：打开链不得再从background Scene读取或写`mutableSettings`。目标frame只能进入已经过ABI与readback验证的transition parameter mutable settings，再由`FBUpdateSceneTransaction`提交；completion/lifecycle/Presenter host仍是最终门。失败恢复全屏只取决于`activeRequestStartedFromTargetFullscreen`，不能取决于`exactSceneOnly`。
 - **133后续证据**：两次热态input均`parameterFrame=852x393/parameterFrameMatch=1/exactIdentity=1`，但冻结`UIApplicationSceneSettings`不暴露display getter，`parameterDisplayMatch=0`令transaction仍未开始；同一次参数构建在mutable settings阶段已经强制验证display setter/getter同对象，否则函数会返回失败。把冻结对象的缺失getter再当失败，是重复且不可满足的审计门。两次rollback均`startedFromTargetFullscreen=0/restoreFullscreen=0`，保持Home合同实机通过。
 - **134决定性证据**：transaction input接受`852x393`，约122ms后同一Scene completion/lifecycle均为`852x393/frameMatch=1`；系统Owner transaction和Home后接管点成立。但completion后约3ms首代Presenter host仍为旧`393x852`，Provider硬门立即销毁，既有opening refresh未获得执行机会。不得把stale首代host再归因于Scene frame、参数或接管点失败。
-- **状态**：background mutable-settings否定支路已从133删除；135允许target Scene+stale首代host仅进入隐藏staging，复用已有一次性same-Scene replacement Presenter与最终Surface门，完整离线测试与Final验包通过，待目标设备验证replacement host。
+- **135后续证据**：target Scene、隐藏staging和stale首代host均成立，但App Bridge与Presenter host都保持旧`393x852`；旧refresh先要求`clientWindowGeometryReady`，因此`refreshAttempted=0`直至12秒超时。这证明“先等client target bounds再重建Presenter”是循环门，不是Scene transaction失败。
+- **状态**：background mutable-settings否定支路已从133删除；136仅在Provider已证明target Scene+stale hidden host且layer存在时触发一次same-Scene replacement Presenter，最终client/replacement host/layer/live binding门不变。完整离线测试与Final验包通过，待目标设备验证replacement Presenter是否推进host与App client window。
 
 ## 4. Barrage
 

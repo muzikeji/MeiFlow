@@ -1,10 +1,10 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-135`Presenter replacement合同；134已证明Home后的同一系统Scene可由
-`FBUpdateSceneTransaction`变为`852x393`并达到foreground ready，无需前移接管点；首代Presenter host在
-completion后约3ms仍是旧`393x852`。135允许该host仅作为隐藏staging session，等待client target bounds后
-执行一次same-Scene replacement Presenter；最终replacement host/layer/live Surface门保持强制。目标设备
-功能结果待验收。
+状态：`0.8.8-136`Provider驱动Presenter replacement合同；135已证明同一系统Scene可由
+`FBUpdateSceneTransaction`变为`852x393`并达到foreground ready，首代Presenter host与App client window
+仍为旧`393x852`，所以等待client target bounds才refresh会形成循环。136只在Provider已证明target Scene、
+stale首代host、hidden staging和既有layer时主动执行一次same-Scene replacement Presenter；最终client target
+bounds、replacement host/layer/live Surface门保持强制。目标设备功能结果待验收。
 
 ## 1. 不变量
 

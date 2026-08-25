@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-25
-当前设备安装基线为 `0.8.8-134`。134已决定性证明Home后的高层Owner transaction有效：input accepted、parameter frame=`852x393`，约122ms后同一Scene completion与foreground lifecycle均为`852x393/frameMatch=1`；无需把接管点前移，也不需要第二Scene。唯一断点是completion后约3ms创建的首代Presenter host仍为旧`393x852`，131引入的Provider硬门立即销毁它，使项目既有opening Presenter refresh尚未触发。当前源码候选为`0.8.8-135`：Scene frame正确但首代host滞后时不再判transaction失败，而是把session以`hostRevealed=0/requiresOpeningPresenterRefresh=1`交给现有隐藏staging链；只有client target bounds到达后执行一次同Scene replacement Presenter，最终replacement host/layer/live Surface门全部成立才reveal。全量离线测试、RootHide arm64e Final构建和包体审计已通过，尚未安装，不能写成真机功能完成。runtime `0.8.8` / build `808` / schema `68`
+当前设备安装基线为 `0.8.8-135`。135继续证明Home后的同一系统Scene已由Owner transaction从`393x852`变为`852x393`并立即foreground ready；首代Presenter仍为旧`393x852`且正确进入隐藏staging。但现有opening refresh要求App client window先达到`852x393`，本轮App Bridge与首代host都保持`393x852`，所以`refreshAttempted=0`直到超时，形成确定的循环等待。当前源码候选为`0.8.8-136`：只允许Provider已经证明“同一Scene为目标frame、首代host滞后且未reveal”时主动触发一次隐藏same-Scene replacement Presenter；最终client target bounds、replacement host/layer/live binding门全部不变。全量离线测试、RootHide arm64e Final构建和包体审计已通过，尚未安装，不能写成真机功能完成。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,7 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-135` 统一原生小窗架构（Presenter replacement待实机）
+### D0.N `0.8.8-136` 统一原生小窗架构（Provider驱动Presenter replacement待实机）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -246,6 +246,33 @@
   `arm64e/minos17.1/SDK26.2`。control=`0.8.8-135/iphoneos-arm64e/Installed-Size 2272/firmware
   >=17.1.1 && <17.1.2`；六个payload plist lint通过；v135 transaction/staged-host与既有opening refresh
   标记进入Final dylib；只读审计目录=`/private/tmp/meiflow-088135-final-audit.oq47ND`。
+- **135实机裁决**：`13:27:26.611`热路由直接复用唯一background Scene；`.632`transaction input
+  接受`852x393`，`.743`同一Scene completion/lifecycle已为`852x393/frameMatch=1`；`.743994`首代
+  Presenter仍为`393x852`并输出`requiresOpeningPresenterRefresh=1/hostRevealed=0`。但App在`.771538`
+  发布的同一Scene Bridge仍为`interfaceOrientation=3/bounds=393x852/generation=4`，surface poll0与poll26
+  均为`clientBoundsMatch=0/hostAspectMatch=0/refreshAttempted=0`，最终`.206`超时且
+  `restoreFullscreen=0`。因此135隐藏staging成立，失败点不是Scene transaction，而是refresh触发条件
+  先要求client target bounds；client与Presenter都等待另一方更新，构成循环等待。
+- **135证据身份**：raw=`/private/tmp/meiflow-088135-live.T1tcf5/idevicesyslog-full.txt`，
+  `74458411` bytes / `468456`行，SHA-256=
+  `92a592ba9f3f58a64c0f8527297c93d0dc771bdaa4071e79b9bcb53401b2692a`；focused=
+  `meiflow-focused.txt`，`5754` bytes / `12`行，SHA-256=
+  `32077213f4b7abd721220745fb97e1120399b5632f0d74c4ca77907ca310900d`。SpringBoard PID=`12928`。
+- **136实现边界**：surface worker从Provider的`hostDetails`读取
+  `requiresOpeningPresenterRefresh/initialSceneFrameMatchesTarget/initialHostFrameMatchesTarget/
+  initialHostRevealed`。只有四项共同证明target Scene + stale hidden host且已有layer时，才可绕过
+  `clientWindowGeometryReady`触发一次既有replacement Presenter；事件明确记录
+  `triggerSource=provider-target-scene-stale-host`。该例外只启动隐藏重建，不放宽最终reveal：App client
+  target bounds、replacement host aspect、replacement layer generation、same-Scene identity和live binding
+  仍必须全部成立。没有恢复App侧公开geometry request、第二Scene、pixel rotation或长期截图。
+- **136 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-136_iphoneos-arm64e.deb`，
+  `664638` bytes，构建时间=`2026-08-25 13:32:31 +0800`，SHA-256=
+  `b3779141ee7f0902daf91e94b226220b4ada8434c88608562c1ef907ac65a20a`。主/Prefs UUID=
+  `107F2BF7-97B8-3DA9-A54E-4E6D81075BAC` / `DB4695D6-C453-39E5-B54B-1C124FE3D486`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-136/iphoneos-arm64e/Installed-Size 2272/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint、完整`./tests/run.sh`与Final构建通过；包内存在
+  v136 trigger/completion标记且不含dSYM/object/debug/log文件；只读审计目录=
+  `/private/tmp/meiflow-088136-final-audit.yQHcQO`。尚未安装或真机验收。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、

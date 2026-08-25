@@ -31,7 +31,7 @@
 - **安装与重载**：设备端验包一致后，先单独执行 `dpkg -i` 并核对 `dpkg-query -W com.xcode.meiflow` 已切到目标版本；再单独执行 `/usr/bin/sbreload`。两步不得用一个无法区分失败阶段的命令串联。
 - **重载后强制核对**：重新 SSH 连接，要求 `launchctl print system/com.apple.SpringBoard` 为 `state=running` 并记录新 PID；只读复制设备实际 `/usr/lib/TweakInject/MeiFlow.dylib` 和 `/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs` 到 Mac 临时目录，用 `dwarfdump --uuid`、`vtool -show-build` 与候选 payload 比较。随后检查重载时间后的 SpringBoard/MeiFlow crash。dpkg 版本、实际 UUID、候选身份三者任一不一致时不得进入功能验收。
 - **证据边界**：上传、安装、重载、UUID 一致和 SpringBoard running 只证明候选正确生效，不等于 Mini、侧边小窗、键盘、通知或 QuickReply 业务功能已通过；功能仍需用户动作与对应日志/视觉证据。
-- **当前目标设备基线**：设备已安装`0.8.8-134`，134 Final主/Prefs UUID=`3B15869C-B9A7-31E4-85A7-0174998996B0` / `7EDB2DA1-0197-3011-B4F2-F1B626A087C0`。134证明Owner transaction完成后同一Scene已为`852x393`，首代Presenter host仍短暂为`393x852`；target Scene+stale host只能进入隐藏staging和一次性same-Scene replacement Presenter，不得立即reveal，也不得再否定transaction。最终replacement host/layer/live binding仍需精确匹配。失败回滚按真实起始owner；不得用长期截图、第二Scene或client-pixel rotation掩盖时序缺口。
+- **当前目标设备基线**：设备已安装`0.8.8-135`，135 Final主/Prefs UUID=`C951538A-BD39-3C40-AFF3-39A61BFE4F23` / `440BFD4D-254B-3C03-9EAF-6757E57F75FB`。135证明Owner transaction完成后同一Scene已为`852x393`，首代Presenter host和App client window仍为`393x852`，若刷新继续等待client target bounds会形成循环等待。只有Provider同时证明target Scene、stale首代host、hidden staging和既有layer时，才可主动触发一次same-Scene replacement Presenter；不得立即reveal。最终client target bounds、replacement host/layer/live binding仍需精确匹配。失败回滚按真实起始owner；不得用长期截图、第二Scene或client-pixel rotation掩盖时序缺口。
 
 ### 1.3 统一原生小窗长期合同（128 起）
 
