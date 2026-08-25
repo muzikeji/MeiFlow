@@ -52,6 +52,17 @@ require "$MF_REPORTING" 'snapshotViewAfterScreenUpdates:NO' \
     "the bounded transition cover must preserve the pre-launch underlay"
 require "$MF_REPORTING" 'window.passThroughBackgroundView = obscuresWorkspace ? nil' \
     "the bounded bootstrap cover must own input while Workspace is primary"
+for required in \
+    'releaseWorkspaceBootstrapUnderlayCover' \
+    'workspace-bootstrap-underlay-cover-released-v131' \
+    'fullScreenSnapshotRemoved' \
+    'smallCardRetained' \
+    'window.passThroughBackgroundView = rootView'; do
+    require "$MF_REPORTING" "$required" \
+        "Home handoff must release the full-screen cover and retain only the small card: $required"
+done
+require "$MF_OPEN" '[self releaseWorkspaceBootstrapUnderlayCover];' \
+    "the full-screen cover must be released only after system owner release evidence"
 require "$MF_LIFECYCLE" 'scheduleWorkspaceColdLaunchForBundleIdentifier:' \
     "target App Scene events must wake the cold-launch transaction"
 require "$MF_TRANSACTION" 'identityWasUnbound' \

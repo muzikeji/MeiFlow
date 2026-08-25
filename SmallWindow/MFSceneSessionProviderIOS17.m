@@ -767,6 +767,202 @@ static BOOL MFSceneSessionObjectArgumentsVoidMethod(
     return valid;
 }
 
+static NSString *MFSceneSessionLayerContextSignature(id scene) {
+    id layerManager = MFSceneSessionObjectGetter(scene, @"layerManager");
+    id layers = MFSceneSessionObjectGetter(layerManager, @"layers");
+    NSMutableArray<NSString *> *identifiers = [NSMutableArray array];
+    if ([layers conformsToProtocol:@protocol(NSFastEnumeration)]) {
+        for (id layer in layers) {
+            NSDictionary<NSString *, id> *snapshot =
+                MFSceneSessionLayerSnapshot(layer);
+            NSDictionary<NSString *, id> *values = [snapshot[@"values"]
+                isKindOfClass:NSDictionary.class] ?
+                    snapshot[@"values"] : @{};
+            NSDictionary<NSString *, id> *context = [values[@"contextID"]
+                isKindOfClass:NSDictionary.class] ?
+                    values[@"contextID"] : @{};
+            NSNumber *value = [context[@"value"]
+                isKindOfClass:NSNumber.class] ? context[@"value"] : nil;
+            if ([context[@"available"] boolValue] && value != nil) {
+                [identifiers addObject:value.stringValue];
+            }
+        }
+    }
+    [identifiers sortUsingSelector:@selector(compare:)];
+    return identifiers.count == 0 ? @"" :
+        [identifiers componentsJoinedByString:@","];
+}
+
+static NSDictionary<NSString *, id> *MFSceneSessionGeometrySnapshot(
+    id scene
+) {
+    id settings = MFSceneSessionObjectGetter(scene, @"settings");
+    id displayConfiguration = MFSceneSessionObjectGetter(
+        settings, @"displayConfiguration");
+    id clientProcess = MFSceneSessionObjectGetter(scene, @"clientProcess");
+    CGRect frame = CGRectZero;
+    BOOL frameReadable = NO;
+    NSInteger interfaceOrientation = UIInterfaceOrientationUnknown;
+    BOOL interfaceOrientationReadable = MFSceneSessionIntegerGetter(
+        settings, @"interfaceOrientation", &interfaceOrientation);
+    NSString *rectGetterTypes = [NSString stringWithFormat:
+        @"%s16@0:8", @encode(CGRect)];
+    if (settings != nil && MFSceneSessionHasExactMethod(
+            [settings class], NO, @"frame", rectGetterTypes)) {
+        Method method = class_getInstanceMethod(
+            [settings class], NSSelectorFromString(@"frame"));
+        MFSceneSessionRectGetterIMP getter =
+            (MFSceneSessionRectGetterIMP)method_getImplementation(method);
+        frame = getter(settings, NSSelectorFromString(@"frame"));
+        frameReadable = isfinite(frame.origin.x) &&
+            isfinite(frame.origin.y) && isfinite(frame.size.width) &&
+            isfinite(frame.size.height) && !CGRectIsEmpty(frame);
+    }
+    return @{
+        @"sceneToken": MFSceneSessionObjectToken(scene),
+        @"settingsClass": MFSceneSessionClassName(settings),
+        @"settingsToken": MFSceneSessionObjectToken(settings),
+        @"frameReadable": @(frameReadable),
+        @"frame": frameReadable ? NSStringFromCGRect(frame) : @"",
+        @"interfaceOrientationReadable": @(
+            interfaceOrientationReadable),
+        @"interfaceOrientation": @(interfaceOrientation),
+        @"displayConfigurationClass":
+            MFSceneSessionClassName(displayConfiguration),
+        @"displayConfigurationToken":
+            MFSceneSessionObjectToken(displayConfiguration),
+        @"clientProcessToken": MFSceneSessionObjectToken(clientProcess),
+        @"layerContextSignature":
+            MFSceneSessionLayerContextSignature(scene),
+        @"readOnly": @YES
+    };
+}
+
+static BOOL MFSceneSessionGeometrySnapshotMatchesFrame(
+    NSDictionary<NSString *, id> *snapshot,
+    CGRect targetFrame
+) {
+    if (![snapshot[@"frameReadable"] boolValue] ||
+        CGRectIsEmpty(targetFrame)) {
+        return NO;
+    }
+    NSString *frameValue = [snapshot[@"frame"]
+        isKindOfClass:NSString.class] ? snapshot[@"frame"] : @"";
+    return CGRectEqualToRect(CGRectFromString(frameValue), targetFrame);
+}
+
+static BOOL MFSceneSessionCommitExactTargetGeometry(
+    id scene,
+    CGRect targetFrame,
+    id displayConfiguration,
+    NSDictionary<NSString *, id> **detailsOut,
+    NSError **error
+) {
+    NSDictionary<NSString *, id> *before =
+        MFSceneSessionGeometrySnapshot(scene);
+    id expectedClientProcess = MFSceneSessionObjectGetter(
+        scene, @"clientProcess");
+    id identifierValue = MFSceneSessionObjectGetter(scene, @"identifier");
+    NSString *sceneIdentifier = [identifierValue
+        isKindOfClass:NSString.class] ? identifierValue : @"";
+    id resolvedBefore = MFSceneSessionResolveIdentifier(sceneIdentifier);
+    id mutableSettings = MFSceneSessionObjectGetter(
+        scene, @"mutableSettings");
+    NSString *rectGetterTypes = [NSString stringWithFormat:
+        @"%s16@0:8", @encode(CGRect)];
+    NSString *rectSetterTypes = [NSString stringWithFormat:
+        @"v48@0:8%s16", @encode(CGRect)];
+    BOOL contractsComplete = scene != nil && !CGRectIsEmpty(targetFrame) &&
+        displayConfiguration != nil && mutableSettings != nil &&
+        MFSceneSessionHasExactMethod(
+            [mutableSettings class], NO, @"frame", rectGetterTypes) &&
+        MFSceneSessionHasExactMethod(
+            [mutableSettings class], NO, @"setFrame:", rectSetterTypes) &&
+        MFSceneSessionObjectArgumentsVoidMethod(
+            mutableSettings, @"setDisplayConfiguration:", 1) &&
+        MFSceneSessionObjectArgumentsVoidMethod(
+            scene, @"updateSettings:withTransitionContext:", 2);
+    BOOL setterReadback = NO;
+    NSString *exceptionName = @"";
+    NSString *exceptionReason = @"";
+    if (contractsComplete) {
+        @try {
+            Method frameMethod = class_getInstanceMethod(
+                [mutableSettings class], NSSelectorFromString(@"frame"));
+            Method setterMethod = class_getInstanceMethod(
+                [mutableSettings class], NSSelectorFromString(@"setFrame:"));
+            MFSceneSessionRectGetterIMP getFrame =
+                (MFSceneSessionRectGetterIMP)method_getImplementation(
+                    frameMethod);
+            MFSceneSessionRectSetterIMP setFrame =
+                (MFSceneSessionRectSetterIMP)method_getImplementation(
+                    setterMethod);
+            void (*setObject)(id, SEL, id) = (void *)objc_msgSend;
+            setObject(mutableSettings,
+                      NSSelectorFromString(@"setDisplayConfiguration:"),
+                      displayConfiguration);
+            setFrame(mutableSettings, NSSelectorFromString(@"setFrame:"),
+                     targetFrame);
+            setterReadback = CGRectEqualToRect(
+                getFrame(mutableSettings, NSSelectorFromString(@"frame")),
+                targetFrame) && MFSceneSessionObjectGetter(
+                    mutableSettings, @"displayConfiguration") ==
+                        displayConfiguration;
+            if (setterReadback) {
+                void (*updateSettings)(id, SEL, id, id) =
+                    (void *)objc_msgSend;
+                updateSettings(
+                    scene,
+                    NSSelectorFromString(
+                        @"updateSettings:withTransitionContext:"),
+                    mutableSettings,
+                    nil);
+            }
+        } @catch (NSException *exception) {
+            exceptionName = exception.name ?: @"";
+            exceptionReason = exception.reason ?: @"";
+        }
+    }
+    NSDictionary<NSString *, id> *after =
+        MFSceneSessionGeometrySnapshot(scene);
+    id resolvedAfter = MFSceneSessionResolveIdentifier(sceneIdentifier);
+    id observedClientProcess = MFSceneSessionObjectGetter(
+        scene, @"clientProcess");
+    CGRect afterFrame = CGRectFromString(
+        [after[@"frame"] isKindOfClass:NSString.class] ?
+            after[@"frame"] : @"");
+    BOOL exactIdentity = expectedClientProcess != nil &&
+        observedClientProcess == expectedClientProcess &&
+        resolvedBefore == scene && resolvedAfter == scene;
+    BOOL serverFrameReadback = [after[@"frameReadable"] boolValue] &&
+        CGRectEqualToRect(afterFrame, targetFrame);
+    BOOL committed = contractsComplete && setterReadback && exactIdentity &&
+        serverFrameReadback && exceptionName.length == 0;
+    NSDictionary<NSString *, id> *details = @{
+        @"targetFrame": NSStringFromCGRect(targetFrame),
+        @"contractsComplete": @(contractsComplete),
+        @"setterReadback": @(setterReadback),
+        @"serverFrameReadback": @(serverFrameReadback),
+        @"exactIdentity": @(exactIdentity),
+        @"before": before ?: @{},
+        @"after": after ?: @{},
+        @"exceptionName": exceptionName,
+        @"exceptionReason": exceptionReason,
+        @"createsSecondScene": @NO,
+        @"clientSurfaceRotationApplied": @NO
+    };
+    if (detailsOut != NULL) {
+        *detailsOut = details;
+    }
+    if (!committed && error != NULL) {
+        *error = MFSceneSessionErrorWithContext(
+            MFSceneSessionProviderErrorSceneTransactionFailed,
+            @"The exact background Scene did not retain its target-native geometry.",
+            details);
+    }
+    return committed;
+}
+
 // Commit the exact FBScene to the system's running-background lifecycle.
 // This is a Scene settings transaction, not a local wrapper-state mutation.
 // The preferred ABI mirrors the system's mutable-settings transaction; the
@@ -2419,6 +2615,9 @@ static BOOL MFSceneSessionBuildSceneInputs(
 @property (nonatomic, strong, nullable) id exactExpectedClientProcess;
 @property (nonatomic, copy) NSDictionary<NSString *, id>
     *targetOrientationPolicy;
+@property (nonatomic, assign) CGRect exactHotReuseTargetFrame;
+@property (nonatomic, assign) BOOL exactHotReuseGeometryRequired;
+@property (nonatomic, copy) NSString *exactHotReuseInitialLayerContextSignature;
 
 - (void)beginVerifiedLaunchChainWithToken:(NSString *)token;
 - (void)beginUpdateSceneTransactionWithToken:(NSString *)token;
@@ -2508,6 +2707,9 @@ static BOOL MFSceneSessionBuildSceneInputs(
     self.exactExpectedHandle = nil;
     self.exactExpectedClientProcess = nil;
     self.targetOrientationPolicy = nil;
+    self.exactHotReuseTargetFrame = CGRectZero;
+    self.exactHotReuseGeometryRequired = NO;
+    self.exactHotReuseInitialLayerContextSignature = @"";
     self.events = nil;
     self.targetLifecycleSnapshots = nil;
     self.startedAt = nil;
@@ -4517,6 +4719,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
 
     NSError *error = nil;
     NSDictionary<NSString *, id> *sceneInputDetails = nil;
+    NSDictionary<NSString *, id> *geometryCommitDetails = nil;
     @try {
         Class workspaceClass = NSClassFromString(@"SBMainWorkspace");
         self.workspace = MFSceneSessionExactClassObjectGetter(
@@ -4682,6 +4885,53 @@ static BOOL MFSceneSessionBuildSceneInputs(
             self.sceneDefinition = sceneDefinition;
             self.sceneParameters = sceneParameters;
         }
+        if (error == nil) {
+            CGRect targetFrame = CGRectFromString(
+                [sceneInputDetails[@"frame"]
+                    isKindOfClass:NSString.class] ?
+                    sceneInputDetails[@"frame"] : @"");
+            if (!MFSceneSessionCommitExactTargetGeometry(
+                    scene,
+                    targetFrame,
+                    self.displayConfiguration,
+                    &geometryCommitDetails,
+                    &error) && error == nil) {
+                error = MFSceneSessionError(
+                    MFSceneSessionProviderErrorSceneTransactionFailed,
+                    @"The exact background Scene target geometry commit failed."
+                );
+            }
+            if (error == nil) {
+                self.exactHotReuseTargetFrame = targetFrame;
+                self.exactHotReuseGeometryRequired = YES;
+                NSDictionary<NSString *, id> *beforeGeometry =
+                    [geometryCommitDetails[@"before"]
+                        isKindOfClass:NSDictionary.class] ?
+                        geometryCommitDetails[@"before"] : @{};
+                self.exactHotReuseInitialLayerContextSignature =
+                    [beforeGeometry[@"layerContextSignature"]
+                        isKindOfClass:NSString.class] ?
+                        beforeGeometry[@"layerContextSignature"] : @"";
+            }
+            NSLog(@"[MeiFlow] small-window evidence stage=exact-background-geometry-commit-v131 bundle=%@ success=%d targetFrame=%@ beforeFrame=%@ afterFrame=%@ beforeLayer=%@ afterLayer=%@ exactIdentity=%d serverFrameReadback=%d createsSecondScene=0 clientSurfaceRotationApplied=0",
+                  self.activeRequest.bundleIdentifier ?: @"",
+                  error == nil,
+                  geometryCommitDetails[@"targetFrame"] ?: @"",
+                  [geometryCommitDetails[@"before"]
+                      isKindOfClass:NSDictionary.class] ?
+                      geometryCommitDetails[@"before"][@"frame"] ?: @"" : @"",
+                  [geometryCommitDetails[@"after"]
+                      isKindOfClass:NSDictionary.class] ?
+                      geometryCommitDetails[@"after"][@"frame"] ?: @"" : @"",
+                  [geometryCommitDetails[@"before"]
+                      isKindOfClass:NSDictionary.class] ?
+                      geometryCommitDetails[@"before"][@"layerContextSignature"] ?: @"" : @"",
+                  [geometryCommitDetails[@"after"]
+                      isKindOfClass:NSDictionary.class] ?
+                      geometryCommitDetails[@"after"][@"layerContextSignature"] ?: @"" : @"",
+                  [geometryCommitDetails[@"exactIdentity"] boolValue],
+                  [geometryCommitDetails[@"serverFrameReadback"] boolValue]);
+        }
 
         Class updateClass = NSClassFromString(@"FBUpdateSceneTransaction");
         Class transitionContextClass = NSClassFromString(
@@ -4768,6 +5018,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
         @"sceneIdentifier": sceneIdentifier,
         @"beforeReadiness": beforeReadiness,
         @"sceneInputs": sceneInputDetails ?: @{},
+        @"exactBackgroundGeometryCommit":
+            geometryCommitDetails ?: @{},
         @"transitionContextClass": MFSceneSessionClassName(
             self.applicationSceneTransitionContext
         ),
@@ -4820,11 +5072,38 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 self.application,
                 self.startedAt
             )];
+        NSDictionary<NSString *, id> *geometry =
+            MFSceneSessionGeometrySnapshot(scene);
+        BOOL geometryReady = !self.exactHotReuseGeometryRequired ||
+            MFSceneSessionGeometrySnapshotMatchesFrame(
+                geometry, self.exactHotReuseTargetFrame);
+        NSString *currentLayer = [geometry[@"layerContextSignature"]
+            isKindOfClass:NSString.class] ?
+            geometry[@"layerContextSignature"] : @"";
+        BOOL layerContextChanged =
+            self.exactHotReuseInitialLayerContextSignature.length > 0 &&
+            currentLayer.length > 0 &&
+            ![currentLayer isEqualToString:
+                self.exactHotReuseInitialLayerContextSignature];
         [self appendEvent:@"hot-owner-definition-transaction-completed"
                    details:@{
             @"readiness": MFSceneSessionPresentationReadiness(scene),
-            @"preservedExistingScene": @YES
+            @"preservedExistingScene": @YES,
+            @"geometry": geometry ?: @{},
+            @"targetFrame": NSStringFromCGRect(
+                self.exactHotReuseTargetFrame),
+            @"targetFrameReady": @(geometryReady),
+            @"layerContextChanged": @(layerContextChanged)
         }];
+        NSLog(@"[MeiFlow] small-window evidence stage=exact-hot-update-completion-v131 bundle=%@ scene=%@ targetFrame=%@ sceneFrame=%@ frameMatch=%d initialLayer=%@ currentLayer=%@ layerContextChanged=%d sameScene=1 sameProcess=1",
+              self.activeRequest.bundleIdentifier ?: @"",
+              sceneIdentifier ?: @"",
+              NSStringFromCGRect(self.exactHotReuseTargetFrame),
+              geometry[@"frame"] ?: @"",
+              geometryReady,
+              self.exactHotReuseInitialLayerContextSignature ?: @"",
+              currentLayer,
+              layerContextChanged);
         [self pollHotReuseScene:scene token:token pollIndex:0];
     } copy];
     @try {
@@ -4879,7 +5158,20 @@ static BOOL MFSceneSessionBuildSceneInputs(
     }
     NSDictionary<NSString *, id> *readiness =
         MFSceneSessionPresentationReadiness(scene);
-    if ([readiness[@"presenterReady"] boolValue]) {
+    NSDictionary<NSString *, id> *geometry =
+        MFSceneSessionGeometrySnapshot(scene);
+    BOOL geometryReady = !self.exactHotReuseGeometryRequired ||
+        MFSceneSessionGeometrySnapshotMatchesFrame(
+            geometry, self.exactHotReuseTargetFrame);
+    if ([readiness[@"presenterReady"] boolValue] && geometryReady) {
+        NSString *currentLayer = [geometry[@"layerContextSignature"]
+            isKindOfClass:NSString.class] ?
+            geometry[@"layerContextSignature"] : @"";
+        BOOL layerContextChanged =
+            self.exactHotReuseInitialLayerContextSignature.length > 0 &&
+            currentLayer.length > 0 &&
+            ![currentLayer isEqualToString:
+                self.exactHotReuseInitialLayerContextSignature];
         [self.targetLifecycleSnapshots addObject:
             MFSceneSessionTargetLifecycleSnapshot(
                 @"hot-foreground-lifecycle-ready-before-presenter",
@@ -4891,8 +5183,21 @@ static BOOL MFSceneSessionBuildSceneInputs(
         [self appendEvent:@"hot-foreground-lifecycle-ready" details:@{
             @"pollIndex": @(pollIndex),
             @"readiness": readiness,
+            @"geometry": geometry ?: @{},
+            @"targetFrame": NSStringFromCGRect(
+                self.exactHotReuseTargetFrame),
+            @"targetFrameReady": @YES,
+            @"layerContextChanged": @(layerContextChanged),
             @"allowsPresenterBeforeLayer": @YES
         }];
+        NSLog(@"[MeiFlow] small-window evidence stage=exact-hot-lifecycle-ready-v131 bundle=%@ targetFrame=%@ sceneFrame=%@ frameMatch=1 initialLayer=%@ currentLayer=%@ layerContextChanged=%d poll=%lu",
+              self.activeRequest.bundleIdentifier ?: @"",
+              NSStringFromCGRect(self.exactHotReuseTargetFrame),
+              geometry[@"frame"] ?: @"",
+              self.exactHotReuseInitialLayerContextSignature ?: @"",
+              currentLayer,
+              layerContextChanged,
+              (unsigned long)pollIndex);
         [self finishReadyScene:scene token:token];
         return;
     }
@@ -4909,13 +5214,21 @@ static BOOL MFSceneSessionBuildSceneInputs(
         [self appendEvent:@"hot-foreground-lifecycle-timeout" details:@{
             @"pollIndex": @(pollIndex),
             @"readiness": readiness,
+            @"geometry": geometry ?: @{},
+            @"targetFrame": NSStringFromCGRect(
+                self.exactHotReuseTargetFrame),
+            @"targetFrameReady": @(geometryReady),
             @"targetLifecycle": lifecycle
         }];
         [self finishWithSession:nil error:MFSceneSessionErrorWithContext(
             MFSceneSessionProviderErrorTargetSceneTimeout,
             @"The existing App Scene did not restore its foreground client lifecycle within five seconds.",
             @{
-                @"readiness": readiness
+                @"readiness": readiness,
+                @"geometry": geometry ?: @{},
+                @"targetFrame": NSStringFromCGRect(
+                    self.exactHotReuseTargetFrame),
+                @"targetFrameReady": @(geometryReady)
             }
         )];
         return;
@@ -5187,6 +5500,31 @@ static BOOL MFSceneSessionBuildSceneInputs(
             self.startedAt
         )];
 
+    NSDictionary<NSString *, id> *prePresenterGeometry =
+        MFSceneSessionGeometrySnapshot(scene);
+    BOOL prePresenterFrameReady =
+        !self.exactHotReuseGeometryRequired ||
+        MFSceneSessionGeometrySnapshotMatchesFrame(
+            prePresenterGeometry, self.exactHotReuseTargetFrame);
+    if (!prePresenterFrameReady) {
+        NSLog(@"[MeiFlow] small-window evidence stage=exact-presenter-preflight-rejected-v131 bundle=%@ scene=%@ targetFrame=%@ sceneFrame=%@ frameMatch=0 presenterCreated=0",
+              self.activeRequest.bundleIdentifier ?: @"",
+              sceneIdentifier ?: @"",
+              NSStringFromCGRect(self.exactHotReuseTargetFrame),
+              prePresenterGeometry[@"frame"] ?: @"");
+        [self finishWithSession:nil error:MFSceneSessionErrorWithContext(
+            MFSceneSessionProviderErrorSceneTransactionFailed,
+            @"The exact App Scene lost its target-native frame before presenter creation.",
+            @{
+                @"geometry": prePresenterGeometry ?: @{},
+                @"targetFrame": NSStringFromCGRect(
+                    self.exactHotReuseTargetFrame),
+                @"presenterCreated": @NO
+            }
+        )];
+        return;
+    }
+
     id presentationManager = nil;
     id presenter = nil;
     UIView *hostView = nil;
@@ -5205,6 +5543,51 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 presentationError.localizedDescription ?: @""
         }];
         [self finishWithSession:nil error:presentationError];
+        return;
+    }
+
+    CGSize hostSize = hostView.bounds.size;
+    BOOL hostFrameReady = !self.exactHotReuseGeometryRequired ||
+        CGSizeEqualToSize(hostSize, self.exactHotReuseTargetFrame.size);
+    NSDictionary<NSString *, id> *postPresenterGeometry =
+        MFSceneSessionGeometrySnapshot(scene);
+    BOOL sceneFrameStillReady = !self.exactHotReuseGeometryRequired ||
+        MFSceneSessionGeometrySnapshotMatchesFrame(
+            postPresenterGeometry, self.exactHotReuseTargetFrame);
+    NSLog(@"[MeiFlow] small-window evidence stage=exact-presenter-host-geometry-v131 bundle=%@ scene=%@ targetFrame=%@ sceneFrame=%@ hostBounds=%@ sceneFrameMatch=%d hostFrameMatch=%d layer=%@",
+          self.activeRequest.bundleIdentifier ?: @"",
+          sceneIdentifier ?: @"",
+          NSStringFromCGRect(self.exactHotReuseTargetFrame),
+          postPresenterGeometry[@"frame"] ?: @"",
+          NSStringFromCGRect(hostView.bounds),
+          sceneFrameStillReady,
+          hostFrameReady,
+          postPresenterGeometry[@"layerContextSignature"] ?: @"");
+    if (!sceneFrameStillReady || !hostFrameReady) {
+        MFSceneSessionDestroyPresenter(presenter);
+        [self appendEvent:@"exact-presenter-host-geometry-rejected-v131"
+                   details:@{
+            @"geometry": postPresenterGeometry ?: @{},
+            @"targetFrame": NSStringFromCGRect(
+                self.exactHotReuseTargetFrame),
+            @"hostBounds": NSStringFromCGRect(hostView.bounds),
+            @"sceneFrameMatch": @(sceneFrameStillReady),
+            @"hostFrameMatch": @(hostFrameReady),
+            @"sameScene": @YES,
+            @"sameProcess": @YES
+        }];
+        [self finishWithSession:nil error:MFSceneSessionErrorWithContext(
+            MFSceneSessionProviderErrorPresentationViewUnavailable,
+            @"The system presenter did not expose the exact Scene target-native canvas.",
+            @{
+                @"geometry": postPresenterGeometry ?: @{},
+                @"targetFrame": NSStringFromCGRect(
+                    self.exactHotReuseTargetFrame),
+                @"hostBounds": NSStringFromCGRect(hostView.bounds),
+                @"sceneFrameMatch": @(sceneFrameStillReady),
+                @"hostFrameMatch": @(hostFrameReady)
+            }
+        )];
         return;
     }
 

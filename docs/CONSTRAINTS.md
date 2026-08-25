@@ -31,7 +31,7 @@
 - **安装与重载**：设备端验包一致后，先单独执行 `dpkg -i` 并核对 `dpkg-query -W com.xcode.meiflow` 已切到目标版本；再单独执行 `/usr/bin/sbreload`。两步不得用一个无法区分失败阶段的命令串联。
 - **重载后强制核对**：重新 SSH 连接，要求 `launchctl print system/com.apple.SpringBoard` 为 `state=running` 并记录新 PID；只读复制设备实际 `/usr/lib/TweakInject/MeiFlow.dylib` 和 `/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs` 到 Mac 临时目录，用 `dwarfdump --uuid`、`vtool -show-build` 与候选 payload 比较。随后检查重载时间后的 SpringBoard/MeiFlow crash。dpkg 版本、实际 UUID、候选身份三者任一不一致时不得进入功能验收。
 - **证据边界**：上传、安装、重载、UUID 一致和 SpringBoard running 只证明候选正确生效，不等于 Mini、侧边小窗、键盘、通知或 QuickReply 业务功能已通过；功能仍需用户动作与对应日志/视觉证据。
-- **当前目标设备基线**：设备已安装`0.8.8-129`，设备实际主/Prefs UUID=`9FBDE0EE-A393-33EA-98CA-C78F20D32043` / `20FF0954-DE94-3392-894B-90A913625C27`。129热态王者小窗已实机通过；冷态失败锁定为direct factory未进入Workspace方向协商。130候选只允许正常Workspace创建唯一Scene→遮蔽primary中间态→恢复原underlay→exact Scene转交floating；不得把TrollOpen冷态primary成功写成130浮窗已通过，也不得用长期截图、第二Scene或可见全屏闪现掩盖owner缺口。
+- **当前目标设备基线**：设备已安装`0.8.8-130`，设备实际主/Prefs UUID=`E1CA3056-1668-3B40-912B-C3E9A64DF129` / `BA4BE57F-593E-3478-A41C-7F4E10956433`。130已证明正常Workspace只创建一个目标PID/Scene并完成横屏方向协商；当前失败锁定在Home接管把同一Scene frame从`852x393`回写为`393x852`。131只允许在exact background Scene上重新提交target-native frame并逐层回读；不得用长期截图、第二Scene、client-pixel rotation或可见全屏闪现掩盖owner/geometry缺口。
 
 ### 1.3 统一原生小窗长期合同（128 起）
 
@@ -39,7 +39,7 @@
 - 目标 Scene frame 由 fixed display 的短/长边和目标 App 原生 aspect 解析；当前底层 Workspace 方向不得覆盖目标 App 方向。受限安装策略优先，混合方向已有 Scene 的真实 `interfaceOrientation` 次之，冷态无法解析才使用当前显示 aspect 兜底。
 - 四场景（竖→竖、竖→横、横→竖、横→横）必须共用 `MFSmallWindowPresentationGeometry` 的严格 aspect-fit；App 始终按完整原生 frame 布局，Presenter 只能统一等比缩放，不得裁切、非等比拉伸或旋转 client pixels。
 - 物理 display 只负责 Panda、快捷 rail、头像 Dock、Shell slot、Mini 锚点和输入坐标；所有角色共享 UIKit coordinate-space basis。Mini 不得使用绕过 display basis 的裸 scale；稳定 Mini/EdgeHidden 必须响应 display 变化，只有真实手势/transition/freeze 期间允许延迟 geometry snapshot。
-- 126 的可见 Workspace bootstrap 已删除，不得恢复“目标全屏 → Home/源 App → demote”作为跨方向打开方案。冷/热打开都必须走 owner/provider/presenter，目标 Surface ready 后才 reveal。
+- 126 的旧 CrossAspectBootstrap Transaction 和 direct cold Scene factory 路由已删除，不得恢复。无retained owner时只允许正常系统Workspace启动唯一primary Scene，并在有界transition cover下绑定exact identity、恢复Home/原下层App、确认Workspace owner释放，再由同一Scene进入floating Presenter；有retained owner时直接复用。整屏cover在Home owner释放后必须移除，只可保留同位置小卡到第一张live layer；目标Surface ready后才reveal。
 - 关闭只解除 floating Presenter、将 exact Scene 降到 system background 并保留可复用任务；除 owner 已不可证明的 fail-closed 清理外，不 kill App、不销毁系统已有 Scene。
 - 普通 UIKit 前台状态以 App/Scene/window/方向事件驱动；禁止永久 1 秒 heartbeat。相同 bundle/Scene/activity/orientation/bounds 不得重复 IPC；SmallWindow 必须用 exact identity + Scene readiness 判真，不能只依赖时间戳 freshness。
 - **`0.8.8-78` 当前状态**：代码 commit=`3b92b01020fa6e0277374e8648ab5325c25b0ab3`、tag=`meiflow-0.8.8-78-code`；包 `623102` bytes、SHA-256=`dee973d6ce2ee92e741b1df2fe1b6d2df448ffaa1e43417737b9e96f365b2b87`，主/Prefs UUID=`BB885C1D-A81C-3CE5-A761-207B18D7C136` / `DFC45DB8-6838-3C2A-9FD8-3CB0C574562F`。用户自行安装后真机确认两个 adapter/hook/page identity 正常，但 `libsandy-profile result=-1/mappings=0`；QQ还缺真实 connector anchor，抖音列表模型 `accepted=0`。78 已否定为功能候选。

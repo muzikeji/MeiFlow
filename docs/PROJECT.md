@@ -1,14 +1,14 @@
 # MeiFlow 项目文档（当前事实）
 
-更新日期：2026-08-24
+更新日期：2026-08-25
 源码版本：`0.8.8` / runtime build `808` / report schema `68`
 `0.8.8-44` 已由用户确认独立键盘可下沉显示；45–47 的几何、临时 frame 和系统收回问题由 48 的正式 frame/rebase/重获取边界收窄，仍保留键盘专项真机状态。`0.8.8-42` 已被透明键盘、输入阻断及两次 SpringBoard watchdog 否定。`0.8.8-50` 已由用户确认微信通知下拉直接进入对应会话小窗；`0.8.8-51` 的固定/常用/黑名单与原排序由用户确认无问题。52 的未读实参崩溃由 53 改为已校验内部 username；54 的 Dock 空态由 55 的 CFBoolean 装箱修复；56 的 handle-only delta 由 57 锁定微信事件 ABI，58 改为 MMNewSessionMgr 事件驱动并统一蓝/绿 `2pt`，用户按 A→B 流程确认功能无问题。已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`、B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`
-当前开发入口：设备安装基线为129；129热态王者已实机证明唯一系统Scene/Presenter、原生等比内容与输入合同成立，冷态direct factory未进入系统Workspace方向协商。130源码改为正常Workspace创建/定向唯一Scene，短期transition cover遮蔽primary中间态，随后恢复原underlay并把同一Scene从WorkspaceFull原子交给MeiFlowFloating；生产不再调用direct cold provider，失败不创建第二Scene或回退旧路。全量离线测试与RootHide arm64e final构建通过，尚未安装/真机验收；113抖音唯一high-level global transfer保持已验收冻结状态。
+当前开发入口：设备安装基线为130。130真机证明正常Workspace冷启动只创建一个目标PID/Scene，王者在约1.47秒内得到原生`852x393`；Home接管时同一Scene服务端frame被回写为`393x852`，exact Presenter因此取得竖屏host并超时。131源码在同一Scene的background→floating交接处提交并三阶段回读target-native frame，Presenter host不匹配即fail-closed；不建第二Scene、不旋转client pixels、不回退direct cold factory。全量离线测试与RootHide arm64e Final验包通过，尚未安装/真机验收；113抖音唯一high-level global transfer保持已验收冻结状态。
 正式运行基线：iPhone16,1 / iOS 17.1.1（21B91）、arm64e、Theos/RootHide 注入；部署目标为 iOS 17.1，包依赖与 `%ctor` 精确门共同拒绝其他系统版本
 
 > 本文是当前源码的事实基线。结论优先来自可执行入口、调用链、状态机、配置和持久化实现；注释、README 与历史实验只作为辅助。本文中的“已接线”不等于“真机 E2E 已通过”。只有确定性功能完成实机复现、日志/报告/录屏（按需）对时后，才把结果从 `docs/DEVELOPMENT.md` 移入本文。
 
-SmallWindow 128 的当前职责、不变量、四场景和验收矩阵见
+SmallWindow 131 的当前职责、不变量、四场景和验收矩阵见
 [`SMALL_WINDOW_ARCHITECTURE.md`](SMALL_WINDOW_ARCHITECTURE.md)。
 
 ## 1. 产品边界与构建形态
@@ -105,7 +105,7 @@ BBServer publishBulletin:destinations:
 
 worker open 从 `SmallWindowEnabled` 和 owner-resolution 单飞门开始，严格解析 `SBSceneManagerCoordinator.mainDisplaySceneManager -> externalApplicationSceneHandles`，要求唯一 `sceneID:<bundle>-`、Scene/handle/clientProcess 对象和可用 ABI。
 
-`MFSceneSessionProviderIOS17` 是适配私有 SpringBoard ABI 的边界层：调用前检查 class、selector、类型编码、参数数量和实现镜像；优先复用唯一现有 handle/Scene，必要时才使用已核对的 conditional entity initializer。目标 App 已有 Scene/handle 时禁止创建第二 Scene；目标 App 完全没有 Scene 时，cold-create 会建立其首个 system-owned Scene。
+`MFSceneSessionProviderIOS17` 是适配私有 SpringBoard ABI 的边界层：调用前检查 class、selector、类型编码、参数数量和实现镜像；优先复用唯一现有 handle/Scene，必要时才使用已核对的 conditional entity initializer。生产冷启动由正常 Workspace 建立首个 system-owned Scene；Provider 的 direct cold-create 不在生产 owner-resolution 路由中。目标 App 已有 Scene/handle 时禁止创建第二 Scene。
 
 open 顺序为：
 
@@ -126,8 +126,11 @@ presenter 生命周期：竖→竖、竖→横、横→竖、横→横都只创�
 Presenter 和一个原生 hostView。App 始终按完整原生尺寸布局，Shell 只让 WindowServer 等比缩放；
 不裁切、不非等比拉伸、不旋转 client pixels、不创建第二 Scene。
 
-126 的可见 cross-aspect Workspace bootstrap 已从生产源码删除，包括 Transaction、SessionContext
-状态、Service 调用和测试；跨方向冷启动直接生成目标原生 frame，热态优先复用 exact Scene。
+126 的旧 CrossAspectBootstrap Transaction、专用 SessionContext 状态和 direct cold factory 路由已从
+生产源码删除。当前冷态先由正常 Workspace 生成唯一 primary Scene并完成App自身方向协商，在有界
+transition cover下绑定其 exact Scene/handle/process；Home owner释放后，131对同一 background Scene
+提交target-native frame并在事务完成、lifecycle ready和Presenter host三阶段回读。热态仍优先复用
+retained exact Scene。
 Lightweight/Mini/EdgeHidden 共享一份 geometry snapshot 和 display basis，Mini 不再使用裸 scale
 绕过横屏变换，稳定 Mini/EdgeHidden 也会响应 display 变化。关闭仍是 presenter release + exact
 Scene system background，不 kill App、不销毁系统已有 Scene。

@@ -327,6 +327,44 @@
     [self hideStartupCoverAnimated:NO];
 }
 
+- (void)releaseWorkspaceBootstrapUnderlayCover {
+    MFPassThroughWindow *window = self.context.startupCoverWindow;
+    UIView *contentView = self.context.startupCoverContentView;
+    UIView *rootView = window.rootViewController.view;
+    if (window == nil || contentView == nil || rootView == nil ||
+        !self.context.startupCoverObscuresWorkspace) {
+        return;
+    }
+    for (UIView *subview in [rootView.subviews copy]) {
+        if (subview != contentView) {
+            [subview removeFromSuperview];
+        }
+    }
+    rootView.backgroundColor = UIColor.clearColor;
+    window.passThroughBackgroundView = rootView;
+    self.context.startupCoverObscuresWorkspace = NO;
+    NSMutableDictionary<NSString *, id> *metadata =
+        [self.context.startupRepresentationMetadata mutableCopy] ?:
+            [NSMutableDictionary dictionary];
+    metadata[@"workspacePrimaryObscured"] = @NO;
+    metadata[@"underlayCoverReleased"] = @YES;
+    metadata[@"smallCardHeldUntilFloatingFirstLayer"] = @YES;
+    self.context.startupRepresentationMetadata = [metadata copy];
+    [self recordReportEvent:
+        @"workspace-bootstrap-underlay-cover-released-v131"
+                    details:@{
+        @"windowToken": MFSmallWindowObjectToken(window),
+        @"contentToken": MFSmallWindowObjectToken(contentView),
+        @"fullScreenSnapshotRemoved": @YES,
+        @"smallCardRetained": @YES,
+        @"outsideInputPassThrough": @YES
+    }
+                   terminal:NO];
+    NSLog(@"[MeiFlow] small-window evidence stage=workspace-bootstrap-underlay-cover-released-v131 window=%@ card=%@ fullScreenSnapshotRemoved=1 smallCardRetained=1 outsideInputPassThrough=1",
+          MFSmallWindowObjectToken(window),
+          MFSmallWindowObjectToken(contentView));
+}
+
 - (void)hideStartupCoverAnimated:(BOOL)animated {
     self.context.startupCoverGeneration += 1;
     NSUInteger generation = self.context.startupCoverGeneration;

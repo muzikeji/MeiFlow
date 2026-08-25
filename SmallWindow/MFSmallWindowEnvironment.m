@@ -598,6 +598,40 @@ static BOOL MFEnvironmentReadInteger(id object,
     }
 }
 
+static BOOL MFEnvironmentReadRect(id object,
+                                  NSString *selectorName,
+                                  CGRect *valueOut) {
+    if (object == nil || selectorName.length == 0) {
+        return NO;
+    }
+    SEL selector = NSSelectorFromString(selectorName);
+    Method method = class_getInstanceMethod([object class], selector);
+    if (method == NULL || method_getNumberOfArguments(method) != 2) {
+        return NO;
+    }
+    char *returnType = method_copyReturnType(method);
+    BOOL safe = returnType != NULL &&
+        strcmp(returnType, @encode(CGRect)) == 0;
+    free(returnType);
+    if (!safe) {
+        return NO;
+    }
+    @try {
+        CGRect (*readRect)(id, SEL) =
+            (void *)method_getImplementation(method);
+        CGRect value = readRect(object, selector);
+        BOOL valid = isfinite(value.origin.x) &&
+            isfinite(value.origin.y) && isfinite(value.size.width) &&
+            isfinite(value.size.height) && !CGRectIsEmpty(value);
+        if (valid && valueOut != NULL) {
+            *valueOut = value;
+        }
+        return valid;
+    } @catch (__unused NSException *exception) {
+        return NO;
+    }
+}
+
 static BOOL MFEnvironmentReadInterfaceOrientation(
     id object,
     NSString *selectorName,
@@ -1156,6 +1190,7 @@ NSDictionary<NSString *, id> *MFApplicationSceneLifecycleSnapshot(id scene) {
     BOOL processForeground = NO;
     NSInteger contentState = -1;
     NSInteger processVisibility = -1;
+    CGRect sceneFrame = CGRectZero;
     BOOL settingsContract = MFEnvironmentObjectGetterContract(
         [scene class], @"settings", NO);
     BOOL processContract = MFEnvironmentObjectGetterContract(
@@ -1185,6 +1220,8 @@ NSDictionary<NSString *, id> *MFApplicationSceneLifecycleSnapshot(id scene) {
         clientProcess, @"isForeground", &processForeground);
     BOOL processVisibilityReadable = MFEnvironmentReadInteger(
         clientProcess, @"visibility", &processVisibility);
+    BOOL sceneFrameReadable = MFEnvironmentReadRect(
+        settings, @"frame", &sceneFrame);
     BOOL evidenceComplete = scene != nil && settings != nil &&
         clientProcess != nil && foregroundReadable && backgroundedReadable &&
         contentStateReadable && processRunningReadable &&
@@ -1198,6 +1235,8 @@ NSDictionary<NSString *, id> *MFApplicationSceneLifecycleSnapshot(id scene) {
             [NSString stringWithFormat:@"%p", (__bridge void *)scene],
         @"settingsClass": settings == nil ? @"" :
             NSStringFromClass([settings class]),
+        @"settingsToken": settings == nil ? @"" :
+            [NSString stringWithFormat:@"%p", (__bridge void *)settings],
         @"clientProcessClass": clientProcess == nil ? @"" :
             NSStringFromClass([clientProcess class]),
         @"clientProcessToken": clientProcess == nil ? @"" :
@@ -1216,6 +1255,9 @@ NSDictionary<NSString *, id> *MFApplicationSceneLifecycleSnapshot(id scene) {
         @"processForeground": @(processForeground),
         @"processVisibilityReadable": @(processVisibilityReadable),
         @"processVisibility": @(processVisibility),
+        @"sceneFrameReadable": @(sceneFrameReadable),
+        @"sceneFrame": sceneFrameReadable ?
+            NSStringFromCGRect(sceneFrame) : @"",
         @"evidenceComplete": @(evidenceComplete),
         @"workspaceFullReleased": @(workspaceFullReleased),
         @"readOnly": @YES

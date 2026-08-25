@@ -1,8 +1,9 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-130` 源码合同；129 已证明热态唯一系统 Scene 可以稳定显示，冷态 direct factory
-没有进入系统 Workspace 方向协商；130 改为正常 Workspace 冷启动后将同一 Scene 原子交给浮窗，
-离线测试与 arm64e final 构建通过，目标设备待验收。
+状态：`0.8.8-131` 源码合同；129 已证明热态唯一系统 Scene 可以稳定显示；130 已证明正常
+Workspace 冷启动能让唯一目标 PID/Scene 完成App原生方向协商，但Home接管会把同一Scene frame回写为
+当前桌面方向。131在exact background Scene交给floating前重新提交target-native frame，并在事务完成、
+lifecycle ready和Presenter host三阶段回读；离线测试与arm64e Final构建通过，目标设备待验收。
 
 ## 1. 不变量
 
@@ -95,17 +96,19 @@ frame，也不得用放宽 hit-test 的方式覆盖 App 内容。
 冷启动：立即建立有界 transition cover → `MFOpenApplicationWithSystemWorkspace` 正常创建/恢复唯一
 App Scene → 等待 exact Workspace primary、目标 bounds 和第一 client layer → 把系统生成的
 Scene/handle/process 一次性绑定到 OpenTransaction → `WorkspaceFull → MeiFlowFloating` SurfaceLease
-prepare → 恢复原 underlay → 验证 Workspace owner 完全释放 → exact-existing owner resume → 同一 Scene
-Presenter → reveal/input。生产 Router 不再调用 `exactSceneOnly:NO` 的 direct cold factory；失败也不得
-回退该旧路径或创建第二 Scene。
+prepare → 恢复原 underlay → 验证 Workspace owner 完全释放 → 对同一 exact background Scene提交
+target-native frame并立即回读 → exact-existing owner transaction完成后复核 → foreground lifecycle与
+Scene frame同时ready → 创建Presenter并要求`presentationView.bounds`匹配 → reveal/input。生产Router
+不再调用`exactSceneOnly:NO`的direct cold factory；失败也不得回退该旧路径或创建第二Scene。
 
 热复用：exact Scene/handle/process → retained owner resume → native frame update → same-Scene Presenter
 generation → replacement layer → reveal。不得创建第二 Scene。
 
-transition cover 只存在于冷启动 Workspace owner 转交期间：它在系统 open 之前截取当前 SpringBoard
-underlay 的瞬时 UIView snapshot，并显示目标 App 启动表示、独占输入；第一张可交付 live layer 进入
-浮窗后立即销毁。它不是 App 内容来源，不写文件，不参与稳定态，最长受 cold-launch/OpenTransaction
-deadline 约束；无法建立 cover 时禁止发出可见 Workspace bootstrap。
+transition cover只存在于冷启动Workspace owner转交期间：它在系统open之前截取当前SpringBoard
+underlay的瞬时UIView snapshot，并显示目标App启动表示、独占输入。Home/原下层App已恢复且连续两个
+owner-release样本成立后，整屏snapshot立即移除、外部区域恢复真实显示和透传输入，只保留目标小卡；
+第一张可交付live layer进入浮窗后再销毁小卡。它不是App内容来源，不写文件，不参与稳定态，最长受
+cold-launch/OpenTransaction deadline约束；无法建立cover时禁止发出可见Workspace bootstrap。
 
 关闭：停止 floating input → Presenter deactivate/invalidate → 提交 Scene background settings → 有界读取
 settings、process foreground/visibility、content state、retained Scene/handle/process → 系统完成后才向

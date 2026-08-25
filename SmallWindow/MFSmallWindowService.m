@@ -619,6 +619,7 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
         (MFFlymeWindowShellPresenter *)presenter;
 - (void)hideStartupCover;
 - (void)hideStartupCoverAnimated:(BOOL)animated;
+- (void)releaseWorkspaceBootstrapUnderlayCover;
 - (void)waitForSurfaceForCoordinator:(MFSmallWindowCoordinator *)coordinator
                     bundleIdentifier:(NSString *)bundleIdentifier
                           generation:(NSUInteger)generation

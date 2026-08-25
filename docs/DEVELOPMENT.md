@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
-更新日期：2026-08-24
-当前设备安装基线为 `0.8.8-129`。129 实机已证明预热后的王者从点击到稳定浮窗提交约296ms，bounds权威、输入合同和唯一系统Scene热复用成立；冷启动仍因direct factory不参与系统Workspace方向协商而超时。独立TrollOpen冷/热对照证明正常Workspace冷启动约2.86秒得到`landscapeRight/852x393`，其冷态prioritized presenter仍是系统`SBDeviceApplicationSceneViewController/SBApplicationSceneView`，后台热开后才使用Scene ID presenter。当前源码候选为`0.8.8-130`：无retained owner时先正常Workspace启动唯一Scene，遮蔽primary中间态，绑定系统Scene identity，恢复原underlay，再通过现有exact WorkspaceFull→Floating事务接管；全量离线测试和arm64e final构建通过，尚未安装，不能写成真机功能完成。runtime `0.8.8` / build `808` / schema `68`
+更新日期：2026-08-25
+当前设备安装基线为 `0.8.8-130`。130 真机已证明正常 Workspace 冷启动只创建一个王者 PID/Scene，并在约1.47秒内得到 `landscapeRight/852x393`；失败发生在恢复 Home 后，同一 Scene 的服务端 frame 被系统回写为 `393x852`，随后 exact Presenter 也只取得 `393x852` host，最终超时，无 App/SpringBoard crash。当前源码候选为 `0.8.8-131`：不改正常系统启动链，不建第二 Scene；在 Workspace owner 已释放的 exact background Scene 上提交 target-native frame，事务完成、lifecycle ready、Presenter host 三阶段逐级回读，任何一层不匹配立即 fail-closed。全量离线测试、RootHide arm64e Final 构建和包体审计已通过，尚未安装，不能写成真机功能完成。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,7 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-130` 统一原生小窗架构（待实机）
+### D0.N `0.8.8-131` 统一原生小窗架构（待实机）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -43,7 +43,7 @@
 - **保持不变的业务合同**：一个 bundle 一个 exact Scene/handle/process；Coordinator/Registry/
   SurfaceLease 状态机；QuickReply adapter/activation；头像 Dock 投影；Surface ready 后 reveal；关闭
   presenter 并提交 exact Scene system background，保留任务，不 kill App。
-- **离线证据**：四场景 native Scene/presentation geometry 纯 C 测试、全部既有源边界/状态/owner/
+- **131 离线证据**：四场景 native Scene/presentation geometry 纯 C 测试、全部既有源边界/状态/owner/
   QuickReply/报告测试通过；RootHide arm64e `FINALPACKAGE=1` 构建成功。上述只证明源码/包可构建，
   不证明私有 Scene、触摸、键盘或真机生命周期。
 - **128 实机断点**：竖→横王者与横→横 `com.tencent.jkchess` 均发布 `landscape=yes/bounds=852x393`
@@ -93,7 +93,39 @@
   `E1CA3056-1668-3B40-912B-C3E9A64DF129` / `BA4BE57F-593E-3478-A41C-7F4E10956433`；均为
   `arm64e/minos17.1/SDK26.2`。control=`0.8.8-130/iphoneos-arm64e/Installed-Size 2256/firmware
   >=17.1.1 && <17.1.2`；六个payload plist lint通过，不含dSYM/object/debug文件；只读审计目录=
-  `/private/tmp/meiflow-088130-final-audit.GP8L8D`。本轮未安装、未重载，130仅为待实机候选。
+  `/private/tmp/meiflow-088130-final-audit.GP8L8D`。后续设备已安装并核对实际 UUID 与该包一致。
+- **130 真机根因证据**：首次干净点击在 `11:31:15.504` 由正常 Workspace 启动王者 PID `12193`、
+  Scene `sceneID:com.tencent.smoba-default`；`11:31:16.880` 系统已提交 `landscapeRight/852x393`。
+  `11:31:17.469` Home 恢复时 DisplayLayout 同时列出 Home 与同一王者 Scene，但目标 frame 已回退为
+  `393x852`；`11:31:18.050` 后复用的仍是同一 PID/Scene/handle，`11:31:18.157` Presenter host
+  也是 `393x852`，所以不是“App 没启动”、第二 Scene、TrollOpen 竞争或进程崩溃。约12秒后由
+  `client-native-orientation-surface-timeout` fail-close。录屏同时证明全屏 cover 能遮住目标 App，
+  但其单窗口 snapshot 不完整，Home 恢复后仍长时间留下黑色整屏背景。
+- **130 证据身份**：raw=`/private/tmp/meiflow-088130-live.nP460c/idevicesyslog-full.txt`，
+  `284070934` bytes，SHA-256=`e23fea92645e2f7e31b1b160eea21deba3563da7e1fe4d1e7eeecf3009c183be`；
+  录屏=`9fa4bb3d466083b5930c1af82ea5d8fd.mp4`，`1615387` bytes，SHA-256=
+  `c736c820eb244924176e80dd395b600a747a7cfde2349ef51ddcbcefe59f132d`。首轮后用户另有多次点击和
+  AppSwitcher 操作；不得把后半段画面归因于首轮同一事务。
+- **131 窄修复**：`MFSceneSessionCommitExactTargetGeometry` 只在 exact Scene/handle/process 已再次核对后，
+  对该 Scene 的 `mutableSettings` 写入目标 frame/main display configuration，并调用同一 Scene 的
+  `updateSettings:withTransitionContext:`；提交立即要求 setter readback、server Scene frame readback和
+  identity不变。随后 `FBUpdateSceneTransaction` completion 与 foreground lifecycle poll 再检查同一
+  target frame；只有 Scene frame 和新 Presenter `presentationView.bounds` 都等于目标原生尺寸才交给
+  Shell。没有 pixel rotation、第二 Scene 或 direct-cold fallback。Home owner释放后整屏snapshot立即
+  移除，只保留目标小卡直到第一张live layer，避免130的长时间黑色整屏遮罩。
+- **131 取证面**：实时日志新增 `workspace-cold-launch-started-v131`、
+  `workspace-cold-scene-ready-v131`、`workspace-owner-released-v131`、
+  `exact-background-geometry-commit-v131`、`exact-hot-update-completion-v131`、
+  `exact-hot-lifecycle-ready-v131` 与 `exact-presenter-host-geometry-v131`；每段输出 scalar target/
+  Scene/host frame、Scene/handle/process identity和layer context。Presenter前任一几何不符直接记录
+  rejected，不再等待12秒黑窗。
+- **131 Final 候选身份**：`packages/com.xcode.meiflow_0.8.8-131_iphoneos-arm64e.deb`，
+  `663884` bytes，构建时间=`2026-08-25 11:55:38 +0800`，SHA-256=
+  `736207dfa70149b28f6aa43ed51532a7ea16ffa0017690278967903598d74f96`。主/Prefs UUID=
+  `1AFF2378-03E5-39FE-9133-D52A8FCE3CC0` / `1224A53B-4083-3469-8163-23031854ADE0`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-131/iphoneos-arm64e/Installed-Size 2272/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过；只读审计目录=
+  `/private/tmp/meiflow-088131-final-audit.j2CBPt`。本轮未上传、安装或重载，131为待实机取证候选。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、

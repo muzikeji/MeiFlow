@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前源码候选：**0.8.8-130 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。129 实机证明预热王者可在约 296ms 内以唯一系统 Scene 稳定提交小窗，但 direct cold Scene 未进入 Workspace 方向协商。130 对无 retained owner 的请求先走正常系统 Workspace Scene 启动，再把系统生成的同一 Scene/handle/process 经现有 lease 与 underlay 事务交给 floating Presenter；已通过离线测试和 arm64e final 构建，仍待新包实机验收。产品动作和当前
+当前源码候选：**0.8.8-131 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。130 真机证明正常 Workspace 冷启动只创建一个目标 PID/Scene 并完成原生横屏协商，但 Home 接管把同一 Scene frame 回写为桌面方向。131 在 exact background Scene 交给 floating 前重新提交 target-native frame，并在事务完成、lifecycle ready、Presenter host 三阶段回读；任一层不匹配立即 fail-closed，不创建第二 Scene或旋转 client pixels。全量离线测试和arm64e Final验包已通过，仍待实机验收。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 统一小窗职责见 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)，
@@ -32,10 +32,11 @@ Lightweight、portrait-landscape card 与 landscape-workspace 函数只是职责
 该内核。Lightweight、Mini 和 EdgeHidden 共享同一 geometry snapshot 与 UIKit display basis；
 角色变化只改变 Shell scale/center/input，不创建第二 Scene、第二 host 或稳定截图。
 
-跨方向冷启动不再使用 129 的 direct FrontBoard factory。130 由正常 Workspace 请求建立 App 自己的
-primary Scene 和方向，transition cover 遮蔽可见中间态；目标 Scene ready 后恢复原 underlay并通过
-exact-existing adapter 接管同一 Scene。热复用仍直接走 retained owner；两条路径都要求 Surface
-identity、方向 bounds、layer generation 和 live binding 全部就绪后才 reveal。
+跨方向冷启动不再使用 129 的 direct FrontBoard factory。正常 Workspace 请求先建立 App 自己的
+primary Scene 和方向，transition cover遮蔽可见中间态；目标Scene ready并恢复Home/原underlay后，
+131对同一exact background Scene提交target-native frame，再由exact-existing adapter接管。整屏cover
+在Workspace owner释放后立即移除，只保留同位置小卡到第一张live layer。热复用仍直接走retained
+owner；两条路径都要求identity、Scene/host方向bounds、layer generation和live binding全部就绪后才reveal。
 
 ## 2. 真实调用链
 

@@ -539,6 +539,11 @@
             self.context.surfaceLeaseBundleIdentifier)
     }
                    terminal:NO];
+    NSLog(@"[MeiFlow] small-window evidence stage=workspace-cold-launch-started-v131 bundle=%@ source=%@ generation=%lu coverObscuresWorkspace=%d systemWorkspaceLaunch=1 directSceneFactory=0",
+          bundleIdentifier,
+          MFSmallWindowRequestSourceName(source),
+          (unsigned long)generation,
+          self.context.startupCoverObscuresWorkspace);
 
     __weak typeof(self) weakSelf = self;
     dispatch_async(self.context.workspaceOpenQueue, ^{
@@ -572,6 +577,11 @@
                     @"exceptionReason": caughtException.reason ?: @""
                 }
                                terminal:NO];
+                NSLog(@"[MeiFlow] small-window evidence stage=workspace-cold-launch-method-returned-v131 bundle=%@ issued=%d duration=%.3f exception=%@ ownerCompletion=0",
+                      bundleIdentifier,
+                      issued,
+                      duration,
+                      caughtException.name ?: @"");
             });
         }
     });
@@ -790,6 +800,15 @@
                 self.context.surfaceLeaseBundleIdentifier)
         }
                        terminal:NO];
+        NSLog(@"[MeiFlow] small-window evidence stage=workspace-cold-scene-ready-v131 bundle=%@ scene=%@ sceneToken=%@ handleToken=%@ processToken=%@ elapsed=%.3f bridgeBounds=%@ boundsMatch=%d sameSceneWillTransfer=1 createsSecondScene=0",
+              bundleIdentifier,
+              sceneIdentifier,
+              sceneToken,
+              handleToken,
+              processToken,
+              elapsed,
+              sample[@"bridgeBounds"] ?: @"",
+              boundsMatch);
         [self beginHomeUnderlayDemotionForBundleIdentifier:bundleIdentifier
                                                fromSource:source];
         return;
@@ -1057,6 +1076,9 @@
             return;
         }
         self.context.activeRequestWorkspaceSourceBundleIdentifier = frontmost ?: @"";
+        if (self.context.activeOpenUsesWorkspaceColdLaunch) {
+            [self releaseWorkspaceBootstrapUnderlayCover];
+        }
         [self recordReportEvent:@"workspace-full-owner-released-for-floating"
                         details:@{
             @"sample": sample,
@@ -1068,6 +1090,18 @@
             @"sameTaskRequired": @YES
         }
                        terminal:NO];
+        NSLog(@"[MeiFlow] small-window evidence stage=workspace-owner-released-v131 bundle=%@ scene=%@ sceneToken=%@ handleToken=%@ processToken=%@ frontmost=%@ workspaceColdLaunch=%d exactIdentity=%d consecutiveSamples=%lu",
+              bundleIdentifier,
+              [identity[@"sceneIdentifier"]
+                  isKindOfClass:NSString.class] ?
+                  identity[@"sceneIdentifier"] : @"",
+              MFSmallWindowObjectToken(scene),
+              MFSmallWindowObjectToken(handle),
+              MFSmallWindowObjectToken(clientProcess),
+              frontmost ?: @"",
+              self.context.activeOpenUsesWorkspaceColdLaunch,
+              exactIdentity,
+              (unsigned long)nextConsecutiveSamples);
         [self.context.openTransaction advanceToState:
             MFSmallWindowOpenTransactionStatePreparingPresenter
                                     atDate:[NSDate date]];
