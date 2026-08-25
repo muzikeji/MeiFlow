@@ -1,8 +1,8 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-141`SBDeviceApplicationSceneView直接host ABI取证合同。140证明exact handle factory返回
-`SBDeviceApplicationSceneView`而非manager；141只读取隐藏view的UIView/bounds、identity和lifecycle/presentation
-method types，不attach/reveal后中止。最终client target bounds、host/layer/live Surface门和非跨方向路径不变。
+状态：`0.8.8-142`SBDeviceApplicationSceneView direct native host合同。141证明返回view为exact handle绑定的
+`852x393 UIView`；142直接作为Shell host，binding使用direct owner门，关闭/keepalive/fullscreen以remove配合
+既有Scene owner transaction。它不伪装Presenter；最终client bounds/layer/live Surface门和非跨方向路径不变。
 
 ## 1. 不变量
 

@@ -1627,6 +1627,12 @@ static BOOL MFSceneSessionCreatePresenterHostView(
     return self.sceneIdentifier ?: @"";
 }
 
+- (BOOL)usesDirectNativeSceneViewHost {
+    return [self.hostDetails[@"directNativeSceneViewHost"] boolValue] &&
+        [self.hostDetails[@"nativeSceneViewHandleIdentityVerified"]
+            boolValue];
+}
+
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot {
     return @{
         @"sessionIdentifier": self.sessionIdentifier ?: @"",
@@ -1870,19 +1876,36 @@ static BOOL MFSceneSessionCreatePresenterHostView(
     self.phase = MFHostedSceneSessionPhaseClosing;
     [self captureLifecycleSnapshotWithStage:@"close-before-deactivate"];
     NSError *closeError = nil;
-    NSError *stepError = nil;
-    if (!MFSceneSessionSendVoidExact(
-            self.scenePresenter, @"deactivate", &stepError)) {
-        closeError = stepError;
+    BOOL directNativeHost = [self usesDirectNativeSceneViewHost];
+    if (directNativeHost) {
+        @try {
+            [self.hostView removeFromSuperview];
+        } @catch (NSException *exception) {
+            closeError = MFSceneSessionErrorWithContext(
+                MFSceneSessionProviderErrorCloseFailed,
+                @"The direct native Scene view could not be detached.",
+                @{
+                    @"exceptionName": exception.name ?: @"",
+                    @"exceptionReason": exception.reason ?: @""
+                });
+        }
+        [self captureLifecycleSnapshotWithStage:
+            @"close-after-direct-native-host-detach"];
+    } else {
+        NSError *stepError = nil;
+        if (!MFSceneSessionSendVoidExact(
+                self.scenePresenter, @"deactivate", &stepError)) {
+            closeError = stepError;
+        }
+        [self captureLifecycleSnapshotWithStage:@"close-after-deactivate"];
+        stepError = nil;
+        if (!MFSceneSessionSendVoidExact(
+                self.scenePresenter, @"invalidate", &stepError) &&
+            closeError == nil) {
+            closeError = stepError;
+        }
+        [self captureLifecycleSnapshotWithStage:@"close-after-invalidate"];
     }
-    [self captureLifecycleSnapshotWithStage:@"close-after-deactivate"];
-    stepError = nil;
-    if (!MFSceneSessionSendVoidExact(
-            self.scenePresenter, @"invalidate", &stepError) &&
-        closeError == nil) {
-        closeError = stepError;
-    }
-    [self captureLifecycleSnapshotWithStage:@"close-after-invalidate"];
 
     self.hostView = nil;
     self.scenePresenter = nil;
@@ -2017,8 +2040,11 @@ static BOOL MFSceneSessionCreatePresenterHostView(
         });
         return;
     }
+    BOOL directNativeHost = [self usesDirectNativeSceneViewHost];
     if (self.phase != MFHostedSceneSessionPhaseReady || self.scene == nil ||
-        self.sceneHandle == nil || self.scenePresenter == nil) {
+        self.sceneHandle == nil ||
+        (!directNativeHost && self.scenePresenter == nil) ||
+        (directNativeHost && self.hostView == nil)) {
         NSError *error = MFSceneSessionError(
             MFSceneSessionProviderErrorBusy,
             @"The Scene owner is not ready for a keep-alive close."
@@ -2036,32 +2062,52 @@ static BOOL MFSceneSessionCreatePresenterHostView(
     self.phase = MFHostedSceneSessionPhaseClosing;
     [self captureLifecycleSnapshotWithStage:
         @"keepalive-before-presenter-close"];
-    NSError *deactivateError = nil;
-    if (!MFSceneSessionSendVoidExact(
-            self.scenePresenter, @"deactivate", &deactivateError)) {
-        self.phase = MFHostedSceneSessionPhaseReady;
+    if (directNativeHost) {
+        @try {
+            [self.hostView removeFromSuperview];
+        } @catch (NSException *exception) {
+            self.phase = MFHostedSceneSessionPhaseReady;
+            if (completion != nil) {
+                completion(MFSceneSessionErrorWithContext(
+                    MFSceneSessionProviderErrorCloseFailed,
+                    @"The direct native Scene view could not be detached before backgrounding.",
+                    @{
+                        @"exceptionName": exception.name ?: @"",
+                        @"exceptionReason": exception.reason ?: @""
+                    }));
+            }
+            return;
+        }
         [self captureLifecycleSnapshotWithStage:
-            @"keepalive-deactivate-failed-owner-retained"];
-        if (completion != nil) {
-            completion(deactivateError);
+            @"keepalive-after-direct-native-host-detach"];
+    } else {
+        NSError *deactivateError = nil;
+        if (!MFSceneSessionSendVoidExact(
+                self.scenePresenter, @"deactivate", &deactivateError)) {
+            self.phase = MFHostedSceneSessionPhaseReady;
+            [self captureLifecycleSnapshotWithStage:
+                @"keepalive-deactivate-failed-owner-retained"];
+            if (completion != nil) {
+                completion(deactivateError);
+            }
+            return;
         }
-        return;
-    }
-    NSError *invalidateError = nil;
-    if (!MFSceneSessionSendVoidExact(
-            self.scenePresenter, @"invalidate", &invalidateError)) {
-        NSError *reactivateError = nil;
-        BOOL reactivated = MFSceneSessionSendVoidExact(
-            self.scenePresenter, @"activate", &reactivateError);
-        self.phase = reactivated ? MFHostedSceneSessionPhaseReady :
-            MFHostedSceneSessionPhaseFailed;
-        [self captureLifecycleSnapshotWithStage:(reactivated
-            ? @"keepalive-invalidate-failed-presenter-reactivated"
-            : @"keepalive-invalidate-failed-reactivation-failed")];
-        if (completion != nil) {
-            completion(invalidateError ?: reactivateError);
+        NSError *invalidateError = nil;
+        if (!MFSceneSessionSendVoidExact(
+                self.scenePresenter, @"invalidate", &invalidateError)) {
+            NSError *reactivateError = nil;
+            BOOL reactivated = MFSceneSessionSendVoidExact(
+                self.scenePresenter, @"activate", &reactivateError);
+            self.phase = reactivated ? MFHostedSceneSessionPhaseReady :
+                MFHostedSceneSessionPhaseFailed;
+            [self captureLifecycleSnapshotWithStage:(reactivated
+                ? @"keepalive-invalidate-failed-presenter-reactivated"
+                : @"keepalive-invalidate-failed-reactivation-failed")];
+            if (completion != nil) {
+                completion(invalidateError ?: reactivateError);
+            }
+            return;
         }
-        return;
     }
     NSDictionary<NSString *, id> *systemBackground = nil;
     NSError *systemBackgroundError = nil;
@@ -2129,6 +2175,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
         @"workspace-commit-cleanup-before-detach"];
     UIView *hostView = self.hostView;
     id presenter = self.scenePresenter;
+    BOOL directNativeHost = [self usesDirectNativeSceneViewHost];
     NSError *cleanupError = nil;
     BOOL detachSucceeded = YES;
     @try {
@@ -2146,16 +2193,18 @@ static BOOL MFSceneSessionCreatePresenterHostView(
     }
 
     NSError *deactivateError = nil;
-    BOOL deactivateSucceeded = MFSceneSessionSendVoidExact(
-        presenter, @"deactivate", &deactivateError
-    );
+    BOOL deactivateSucceeded = directNativeHost ||
+        MFSceneSessionSendVoidExact(
+            presenter, @"deactivate", &deactivateError
+        );
     if (!deactivateSucceeded && cleanupError == nil) {
         cleanupError = deactivateError;
     }
     NSError *invalidateError = nil;
-    BOOL invalidateSucceeded = MFSceneSessionSendVoidExact(
-        presenter, @"invalidate", &invalidateError
-    );
+    BOOL invalidateSucceeded = directNativeHost ||
+        MFSceneSessionSendVoidExact(
+            presenter, @"invalidate", &invalidateError
+        );
     if (!invalidateSucceeded && cleanupError == nil) {
         cleanupError = invalidateError;
     }
@@ -2166,11 +2215,15 @@ static BOOL MFSceneSessionCreatePresenterHostView(
         @"irreversible": @YES,
         @"hostDetachAttempted": @(hostView != nil),
         @"hostDetachSucceeded": @(detachSucceeded),
-        @"presenterDeactivateAttempted": @(presenter != nil),
+        @"presenterDeactivateAttempted": @(
+            !directNativeHost && presenter != nil),
         @"presenterDeactivateSucceeded": @(deactivateSucceeded),
-        @"presenterInvalidateAttempted": @(presenter != nil),
+        @"presenterInvalidateAttempted": @(
+            !directNativeHost && presenter != nil),
         @"presenterInvalidateSucceeded": @(invalidateSucceeded),
         @"presenterReactivateAttempted": @NO,
+        @"directNativeSceneViewHost": @(directNativeHost),
+        @"directHostDetached": @(directNativeHost && detachSucceeded),
         @"retainsApplication": @(self.application != nil),
         @"retainsScene": @(self.scene != nil),
         @"retainsSceneHandle": @(self.sceneHandle != nil),
@@ -2338,26 +2391,78 @@ static BOOL MFSceneSessionCreatePresenterHostView(
                       nativeViewClass, NO, @"removeFromSuperview"),
                   MFSceneSessionMethodTypes(
                       nativeViewClass, NO, @"setAlpha:"));
-            if (error != NULL) {
-                *error = MFSceneSessionErrorWithContext(
-                    MFSceneSessionProviderErrorPresenterUnavailable,
-                    @"The native cross-orientation Scene view was created for lifecycle-contract evidence only.",
-                    @{
-                        @"nativeSceneViewClass":
-                            MFSceneSessionClassName(nativeSceneView),
-                        @"nativeSceneViewHierarchy": hierarchy,
-                        @"nativeSceneViewIsUIView": @(nativeViewIsUIView),
-                        @"nativeSceneViewBounds": nativeViewIsUIView ?
-                            NSStringFromCGRect(nativeViewBounds) : @"",
-                        @"candidateAttached": @NO,
-                        @"candidateRevealed": @NO,
-                        @"sameScene": @(returnedScene == scene),
-                        @"sameSceneHandle": @(
-                            returnedSceneHandle == sceneHandle ||
-                            returnedApplicationSceneHandle == sceneHandle)
-                    });
+            BOOL exactHandleIdentity =
+                returnedSceneHandle == sceneHandle ||
+                returnedApplicationSceneHandle == sceneHandle;
+            BOOL directHostAdmitted = nativeViewIsUIView &&
+                !CGRectIsEmpty(nativeViewBounds) &&
+                CGSizeEqualToSize(nativeViewBounds.size, referenceSize) &&
+                exactHandleIdentity;
+            NSLog(@"[MeiFlow] small-window evidence stage=native-scene-view-direct-host-admission-v142 scene=%@ admitted=%d class=%@ bounds=%@ referenceSize=%@ exactHandle=%d sameScene=%d presentationManagerClass=%@ scenePresenterClass=%@ hostAttached=0 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0",
+                  sceneIdentifier ?: @"",
+                  directHostAdmitted,
+                  MFSceneSessionClassName(nativeSceneView),
+                  nativeViewIsUIView ? NSStringFromCGRect(nativeViewBounds) : @"",
+                  NSStringFromCGSize(referenceSize),
+                  exactHandleIdentity,
+                  returnedScene == scene,
+                  MFSceneSessionClassName(returnedPresentationManager),
+                  MFSceneSessionClassName(returnedScenePresenter));
+            if (!directHostAdmitted) {
+                if (error != NULL) {
+                    *error = MFSceneSessionErrorWithContext(
+                        MFSceneSessionProviderErrorPresenterUnavailable,
+                        @"The native cross-orientation Scene view did not satisfy the direct-host identity and geometry contract.",
+                        @{
+                            @"nativeSceneViewClass":
+                                MFSceneSessionClassName(nativeSceneView),
+                            @"nativeSceneViewHierarchy": hierarchy,
+                            @"nativeSceneViewIsUIView": @(
+                                nativeViewIsUIView),
+                            @"nativeSceneViewBounds": nativeViewIsUIView ?
+                                NSStringFromCGRect(nativeViewBounds) : @"",
+                            @"referenceSize":
+                                NSStringFromCGSize(referenceSize),
+                            @"exactHandleIdentity": @(
+                                exactHandleIdentity),
+                            @"sameScene": @(returnedScene == scene)
+                        });
+                }
+                return NO;
             }
-            return NO;
+            hostView = (UIView *)nativeSceneView;
+            if (presentationManagerOut != NULL) {
+                *presentationManagerOut = nil;
+            }
+            if (presenterOut != NULL) {
+                *presenterOut = nil;
+            }
+            if (hostViewOut != NULL) {
+                *hostViewOut = hostView;
+            }
+            if (detailsOut != NULL) {
+                *detailsOut = @{
+                    @"hostStrategy":
+                        @"system-handle-native-scene-view-direct-host",
+                    @"validatedSceneIdentifier": sceneIdentifier ?: @"",
+                    @"presentationViewClass":
+                        MFSceneSessionClassName(hostView),
+                    @"presentationViewBounds":
+                        NSStringFromCGRect(hostView.bounds),
+                    @"presentationViewInitiallyAttached": @(
+                        hostView.window != nil),
+                    @"directNativeSceneViewHost": @YES,
+                    @"nativeSceneViewHandleIdentityVerified": @YES,
+                    @"nativeSceneViewReferenceSize":
+                        NSStringFromCGSize(referenceSize),
+                    @"contentOrientation": @(contentOrientation),
+                    @"containerOrientation": @(containerOrientation),
+                    @"hostRequesterNil": @YES,
+                    @"createsSecondScene": @NO,
+                    @"clientSurfaceRotationApplied": @NO
+                };
+            }
+            return YES;
         } else {
             presentationManager = MFSceneSessionExactObjectGetter(
                 scene, @"uiPresentationManager", @"@16@0:8");

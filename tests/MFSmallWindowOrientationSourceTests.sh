@@ -122,6 +122,10 @@ require_text "$MF_LAUNCHER" 'scroll.delaysContentTouches = NO' \
     "Landscape App buttons must receive immediate control touches before a real pan wins"
 require_text "$MF_PRESENTER" 'inputContractDiagnosticSnapshot' \
     "The executable input gate and diagnostics must share one snapshot"
+require_text "$MF_PRESENTER" 'directNativeSceneViewHost' \
+    "Live binding must explicitly support the verified direct native Scene-view host"
+require_text "$MF_PRESENTER" 'ownerBindingValid' \
+    "Presenter-backed and direct-host sessions must use separate owner binding contracts"
 require_text "$MF_PRESENTER" 'return [[self inputContractDiagnosticSnapshot][@"satisfied"] boolValue]' \
     "Production input admission must derive from the diagnostic snapshot"
 require_text "$MF_ROUTER_CONTRACTS" 'stage=input-contract-state-v129' \

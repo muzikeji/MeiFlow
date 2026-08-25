@@ -54,7 +54,14 @@ for required in \
     'businessMutation=hidden-native-view-factory-only' \
     'candidateAttached=0' \
     'candidateRevealed=0' \
-    'The native cross-orientation Scene view was created for lifecycle-contract evidence only.' \
+    'stage=native-scene-view-direct-host-admission-v142' \
+    'system-handle-native-scene-view-direct-host' \
+    '@"directNativeSceneViewHost": @YES' \
+    '@"nativeSceneViewHandleIdentityVerified": @YES' \
+    'The native cross-orientation Scene view did not satisfy the direct-host identity and geometry contract.' \
+    'usesDirectNativeSceneViewHost' \
+    'close-after-direct-native-host-detach' \
+    'keepalive-after-direct-native-host-detach' \
     '@"@56@0:8{CGSize=dd}16q32q40@48"' \
     'useNativeCrossOrientationManager' \
     'system-handle-native-cross-orientation-manager' \
@@ -140,6 +147,10 @@ if sed -n '/static BOOL MFSceneSessionCreatePresenterHostView(/,/static BOOL MFS
         "$MF_PROVIDER" |
         grep -Eq 'CGAffineTransformMakeRotation|setInterfaceOrientation:|requestGeometryUpdate'; then
     fail "the native cross-orientation manager must not rotate pixels or mutate App orientation"
+fi
+
+if grep -Eq 'scenePresenter[[:space:]]*=[[:space:]]*\(?.*nativeSceneView' "$MF_PROVIDER"; then
+    fail "the direct native Scene view must not masquerade as a UIScenePresenter"
 fi
 
 echo "MFExactSceneGeometryHandoffSourceTests passed"

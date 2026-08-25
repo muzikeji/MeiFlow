@@ -4071,6 +4071,19 @@ static NSString *MFFlymeInputContractName(
         expectedPresenter = session.scenePresenterObject;
     }
     UIView *expectedHost = session == nil ? nil : session.hostView;
+    NSDictionary<NSString *, id> *sessionDiagnostics = @{};
+    if ([session respondsToSelector:@selector(diagnosticSnapshot)] &&
+        [session.diagnosticSnapshot isKindOfClass:NSDictionary.class]) {
+        sessionDiagnostics = session.diagnosticSnapshot;
+    }
+    NSDictionary<NSString *, id> *sessionHostDetails =
+        [sessionDiagnostics[@"hostDetails"]
+            isKindOfClass:NSDictionary.class] ?
+            sessionDiagnostics[@"hostDetails"] : @{};
+    BOOL directNativeSceneViewHost =
+        [sessionHostDetails[@"directNativeSceneViewHost"] boolValue] &&
+        [sessionHostDetails[@"nativeSceneViewHandleIdentityVerified"]
+            boolValue];
     BOOL presentationViewABIAvailable = NO;
     BOOL presentationViewReadSucceeded = NO;
     NSString *presentationViewExceptionName = @"";
@@ -4100,8 +4113,9 @@ static NSString *MFFlymeInputContractName(
         hostLayer.opacity > 0.01 && !CGRectIsEmpty(hostLayer.bounds) &&
         !CGRectIsNull(hostLayer.bounds) &&
         !CGRectIsInfinite(hostLayer.bounds);
-    BOOL expectedHostMatchesPresentationView = expectedHost != nil &&
-        expectedHost == presenterPresentationView;
+    BOOL expectedHostMatchesPresentationView =
+        directNativeSceneViewHost ? expectedHost != nil :
+        (expectedHost != nil && expectedHost == presenterPresentationView);
     BOOL shellHostMatchesExpectedHost = shellHost != nil &&
         shellHost == expectedHost;
     BOOL hostAttachedToShell = shellHost != nil &&
@@ -4114,10 +4128,13 @@ static NSString *MFFlymeInputContractName(
         hostWindow.windowScene == overlayWindow.windowScene;
     BOOL sessionPhaseReady = session != nil &&
         session.phase == MFHostedSceneSessionPhaseReady;
+    BOOL ownerBindingValid = directNativeSceneViewHost ?
+        expectedPresenter == nil :
+        (expectedPresenter != nil && presentationViewABIAvailable &&
+         presentationViewReadSucceeded &&
+         expectedHostMatchesPresentationView);
     BOOL structuralBindingValid = sessionPhaseReady &&
-        expectedPresenter != nil && presentationViewABIAvailable &&
-        presentationViewReadSucceeded &&
-        expectedHostMatchesPresentationView &&
+        ownerBindingValid &&
         shellHostMatchesExpectedHost && hostAttachedToShell &&
         hostWindowMatchesOverlay && overlaySceneMatchesHostScene &&
         hostVisibleGeometry && hostLayerVisible;
@@ -4147,15 +4164,17 @@ static NSString *MFFlymeInputContractName(
     } else if (!sessionPhaseReady) {
         [failureReasons addObject:@"session-phase-not-ready"];
     }
-    if (expectedPresenter == nil) {
+    if (!directNativeSceneViewHost && expectedPresenter == nil) {
         [failureReasons addObject:@"expected-presenter-unavailable"];
     }
-    if (!presentationViewABIAvailable) {
+    if (!directNativeSceneViewHost && !presentationViewABIAvailable) {
         [failureReasons addObject:@"presentation-view-getter-abi-unavailable"];
-    } else if (!presentationViewReadSucceeded) {
+    } else if (!directNativeSceneViewHost &&
+               !presentationViewReadSucceeded) {
         [failureReasons addObject:@"presentation-view-read-failed"];
     }
-    if (!expectedHostMatchesPresentationView) {
+    if (!directNativeSceneViewHost &&
+        !expectedHostMatchesPresentationView) {
         [failureReasons addObject:@"presenter-presentation-view-mismatch"];
     }
     if (!shellHostMatchesExpectedHost) {
@@ -4182,11 +4201,6 @@ static NSString *MFFlymeInputContractName(
         [failureReasons addObject:@"client-surface-not-live"];
     }
 
-    NSDictionary<NSString *, id> *sessionDiagnostics = @{};
-    if ([session respondsToSelector:@selector(diagnosticSnapshot)] &&
-        [session.diagnosticSnapshot isKindOfClass:NSDictionary.class]) {
-        sessionDiagnostics = session.diagnosticSnapshot;
-    }
     return @{
         @"available": @(session != nil && overlayWindow != nil &&
             shellHost != nil),
@@ -4194,6 +4208,8 @@ static NSString *MFFlymeInputContractName(
         @"sessionIdentifier": session.sessionIdentifier ?: @"",
         @"sessionPhase": session == nil ? @(-1) : @(session.phase),
         @"sessionPhaseReady": @(sessionPhaseReady),
+        @"directNativeSceneViewHost": @(directNativeSceneViewHost),
+        @"ownerBindingValid": @(ownerBindingValid),
         @"expectedPresenterClass": expectedPresenter == nil ? @"" :
             NSStringFromClass([expectedPresenter class]),
         @"expectedPresenterToken": MFShellObjectToken(expectedPresenter),
