@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前源码候选：**0.8.8-132 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。131真机证明130以来的Router把已有同一PID/Scene的热态请求也重复送入Workspace，并且geometry立即回读早于FrontBoard同步。132只在Scene absent时走正常Workspace cold；唯一、完整、已释放的系统后台Scene直接exact owner resume。frame request等待一个主队列同步点后再开始同一Scene的owner transaction，随后仍由transaction、lifecycle与Presenter host exact frame门fail-close；不创建第二Scene或旋转client pixels。全量离线测试和arm64e Final验包已通过，仍待实机验收。产品动作和当前
+当前源码候选：**0.8.8-133 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。132真机证明热态后台Scene已正确绕过Workspace，但background `scene.mutableSettings=nil`，direct frame request从未发出；失败恢复全屏来自exact identity被误当成fullscreen起点。133删除该否定支路，验证transition parameter settings的target frame/display后直接执行129曾成功的`FBUpdateSceneTransaction → system Presenter`，最终Scene/host exact frame门不变；失败只在请求真实起始于目标全屏时恢复全屏。不创建第二Scene或旋转client pixels。全量离线测试和arm64e Final验包已通过，仍待实机验收。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 统一小窗职责见 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)，
@@ -34,11 +34,11 @@ Lightweight、portrait-landscape card 与 landscape-workspace 函数只是职责
 
 跨方向冷启动不再使用129的direct FrontBoard factory。Scene确实不存在时，正常Workspace请求先建立
 App自己的primary Scene和方向，transition cover遮蔽可见中间态；目标Scene ready并恢复Home/原
-underlay后，132对同一exact background Scene发出target-native frame request，等待一主队列同步点再由
-exact-existing adapter接管。整屏cover在Workspace owner释放后立即移除，只保留同位置小卡到第一张
-live layer。已有唯一、完整、已释放的系统后台Scene不再重复Workspace，即使没有retained MeiFlow
-session也直接走exact owner resume；两条路径都要求identity、Scene/host方向bounds、layer generation和
-live binding全部就绪后才reveal。
+underlay后，由exact-existing adapter从transition parameters构建target-native
+`FBSMutableSceneParameters.settings`并直接执行`FBUpdateSceneTransaction`。整屏cover在Workspace owner
+释放后立即移除，只保留同位置小卡到第一张live layer。已有唯一、完整、已释放的系统后台Scene不再
+重复Workspace，即使没有retained MeiFlow session也直接走同一exact owner transaction；两条路径都要求
+identity、Scene/host方向bounds、layer generation和live binding全部就绪后才reveal。
 
 ## 2. 真实调用链
 

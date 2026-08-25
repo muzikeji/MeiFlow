@@ -97,6 +97,13 @@
         self.context.workspaceRouteReacquiredDuringFloatingOpen;
     BOOL workspaceColdLaunch =
         self.context.activeOpenUsesWorkspaceColdLaunch;
+    NSLog(@"[MeiFlow] small-window evidence stage=floating-open-rollback-policy-v133 bundle=%@ reason=%@ startedFromTargetFullscreen=%d exactExistingScene=%d workspaceColdLaunch=%d restoreFullscreen=%d",
+          bundleIdentifier ?: @"",
+          reason ?: @"unknown",
+          self.context.activeRequestStartedFromTargetFullscreen,
+          self.context.activeOpenUsesExactExistingScene,
+          workspaceColdLaunch,
+          restoreFullscreen);
     NSLog(@"[MeiFlow] small-window evidence stage=floating-open-abort-v120 bundle=%@ reason=%@ restoreFullscreen=%d preserveExactTask=%d coordinatorState=%ld hostRevealed=%d refreshAttempted=%d refreshInFlight=%d refreshSucceeded=%d leaseOwner=%ld leaseTarget=%ld leasePhase=%ld leaseGeneration=%lu lastNativeState=%@ businessMutation=0",
           bundleIdentifier ?: @"",
           reason ?: @"unknown",

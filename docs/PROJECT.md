@@ -3,12 +3,12 @@
 更新日期：2026-08-25
 源码版本：`0.8.8` / runtime build `808` / report schema `68`
 `0.8.8-44` 已由用户确认独立键盘可下沉显示；45–47 的几何、临时 frame 和系统收回问题由 48 的正式 frame/rebase/重获取边界收窄，仍保留键盘专项真机状态。`0.8.8-42` 已被透明键盘、输入阻断及两次 SpringBoard watchdog 否定。`0.8.8-50` 已由用户确认微信通知下拉直接进入对应会话小窗；`0.8.8-51` 的固定/常用/黑名单与原排序由用户确认无问题。52 的未读实参崩溃由 53 改为已校验内部 username；54 的 Dock 空态由 55 的 CFBoolean 装箱修复；56 的 handle-only delta 由 57 锁定微信事件 ABI，58 改为 MMNewSessionMgr 事件驱动并统一蓝/绿 `2pt`，用户按 A→B 流程确认功能无问题。已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`、B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`
-当前开发入口：设备安装基线为131。131真机六次王者点击证明两条独立断点：已有同一PID/Scene的四次热态请求仍被130 Router回归错误地重复送入Workspace；frame request的立即读回发生在六次FrontBoard scene update synchronization之前，导致owner transaction尚未开始便fail-close。132候选只对这两个证据边界收窄：唯一已释放系统后台Scene直接exact owner resume，Scene不存在才正常Workspace冷启动；geometry request等待一主队列同步点后再开始同一Scene的FBUpdate transaction，并继续用Scene/host exact frame门裁决。不建第二Scene、不旋转client pixels、不回退direct cold factory。全量离线测试与RootHide arm64e Final验包通过，尚未安装/真机验收；113抖音唯一high-level global transfer保持已验收冻结状态。
+当前开发入口：设备安装基线为132。132证明热态唯一系统后台Scene已正确绕过Workspace，但目标设备的background Scene不提供`mutableSettings`，direct frame request三次均未发出；失败恢复全屏则来自`exactSceneOnly`被误用为rollback owner。133删除该否定支路，直接验证并执行`FBSMutableSceneParameters.settings → FBUpdateSceneTransaction → system Presenter`高层原生链，最终Scene/host门不变；失败只在请求真实起始于目标WorkspaceFull时恢复全屏。全量离线测试与RootHide arm64e Final验包通过，尚未安装/真机验收；这不等于系统Scene小窗不可实现，129已证明同链可得到`852x393`原生host；113抖音唯一high-level global transfer保持已验收冻结状态。
 正式运行基线：iPhone16,1 / iOS 17.1.1（21B91）、arm64e、Theos/RootHide 注入；部署目标为 iOS 17.1，包依赖与 `%ctor` 精确门共同拒绝其他系统版本
 
 > 本文是当前源码的事实基线。结论优先来自可执行入口、调用链、状态机、配置和持久化实现；注释、README 与历史实验只作为辅助。本文中的“已接线”不等于“真机 E2E 已通过”。只有确定性功能完成实机复现、日志/报告/录屏（按需）对时后，才把结果从 `docs/DEVELOPMENT.md` 移入本文。
 
-SmallWindow 132 的当前职责、不变量、四场景和验收矩阵见
+SmallWindow 133 的当前职责、不变量、四场景和验收矩阵见
 [`SMALL_WINDOW_ARCHITECTURE.md`](SMALL_WINDOW_ARCHITECTURE.md)。
 
 ## 1. 产品边界与构建形态
@@ -128,10 +128,11 @@ Presenter 和一个原生 hostView。App 始终按完整原生尺寸布局，She
 
 126 的旧 CrossAspectBootstrap Transaction、专用 SessionContext 状态和 direct cold factory 路由已从
 生产源码删除。当前冷态先由正常 Workspace 生成唯一 primary Scene并完成App自身方向协商，在有界
-transition cover下绑定其exact Scene/handle/process；Home owner释放后，132对同一background Scene
-发出target-native frame request，记录立即状态并等待一主队列同步点，再在transaction completion、
-lifecycle ready和Presenter host三阶段回读。已有唯一、完整、已释放的系统后台Scene即使没有retained
-MeiFlow session，也直接走exact owner resume，不再重复Workspace。
+transition cover下绑定其exact Scene/handle/process；Home owner释放后，133从verified transition
+parameters构建target-native mutable Scene settings，验证parameter frame/display/identity后立即执行
+`FBUpdateSceneTransaction`，再在transaction completion、lifecycle ready和Presenter host三阶段回读。
+已有唯一、完整、已释放的系统后台Scene即使没有retained MeiFlow session，也直接走同一exact owner
+transaction，不再重复Workspace或读取不存在的background `scene.mutableSettings`。
 Lightweight/Mini/EdgeHidden 共享一份 geometry snapshot 和 display basis，Mini 不再使用裸 scale
 绕过横屏变换，稳定 Mini/EdgeHidden 也会响应 display 变化。关闭仍是 presenter release + exact
 Scene system background，不 kill App、不销毁系统已有 Scene。

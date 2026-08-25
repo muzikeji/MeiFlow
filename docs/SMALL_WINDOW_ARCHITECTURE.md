@@ -1,10 +1,10 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-132` 取证修正合同；129已证明已有后台Scene可直接由owner-chain得到正确原生host；130
-证明正常Workspace冷启动能让唯一目标PID/Scene完成App原生方向协商；131则证明130错误地让热态也重复
-Workspace，且frame立即读回早于FrontBoard同步。132恢复明确分流：Scene absent才Workspace cold；唯一、
-完整、已释放的系统后台Scene直接exact owner resume。geometry request等待一主队列同步点后再开始owner
-transaction，最终仍由transaction、lifecycle和Presenter host三阶段回读；目标设备结果待验收。
+状态：`0.8.8-133`高层Owner transaction合同；129已证明同一系统Scene可经`FBUpdateSceneTransaction`
+得到正确原生host；130证明Workspace cold方向协商；131证明热态误入Workspace；132证明热路由已修正，
+同时否定background `scene.mutableSettings`。133只从已验证的transition parameters mutable settings构建
+target frame并执行system owner transaction，最终仍由completion、lifecycle和Presenter host三阶段回读；
+失败回滚按真实起始owner，而不是exact identity。目标设备功能结果待验收。
 
 ## 1. 不变量
 
@@ -97,15 +97,16 @@ frame，也不得用放宽 hit-test 的方式覆盖 App 内容。
 冷启动：立即建立有界 transition cover → `MFOpenApplicationWithSystemWorkspace` 正常创建/恢复唯一
 App Scene → 等待 exact Workspace primary、目标 bounds 和第一 client layer → 把系统生成的
 Scene/handle/process 一次性绑定到 OpenTransaction → `WorkspaceFull → MeiFlowFloating` SurfaceLease
-prepare → 恢复原underlay → 验证Workspace owner完全释放 → 对同一exact background Scene发出
-target-native frame request并记录立即读回 → 等待一主队列同步点 → exact-existing owner transaction
-完成后复核 → foreground lifecycle与Scene frame同时ready → 创建Presenter并要求
+prepare → 恢复原underlay → 验证Workspace owner完全释放 → 从verified transition parameters构建
+target-native mutable Scene settings → 验证parameter frame/display/identity → 立即开始exact-existing
+`FBUpdateSceneTransaction` → completion复核 → foreground lifecycle与Scene frame同时ready → 创建Presenter并要求
 `presentationView.bounds`匹配 → reveal/input。生产Router
 不再调用`exactSceneOnly:NO`的direct cold factory；失败也不得回退该旧路径或创建第二Scene。
 
 热复用：唯一、完整、`workspaceFullReleased`的system background Scene/handle/process，不论是否已有
-retained MeiFlow session，都直接exact owner resume → native frame request/next-turn → same-Scene owner
-transaction/Presenter generation → replacement layer → reveal。不得再次Workspace activate或创建第二Scene。
+retained MeiFlow session，都直接exact owner resume → verified parameter settings → same-Scene
+`FBUpdateSceneTransaction`/Presenter generation → replacement layer → reveal。不得再次Workspace activate、
+读取不存在的background `scene.mutableSettings`或创建第二Scene。
 
 transition cover只存在于冷启动Workspace owner转交期间：它在系统open之前截取当前SpringBoard
 underlay的瞬时UIView snapshot，并显示目标App启动表示、独占输入。Home/原下层App已恢复且连续两个

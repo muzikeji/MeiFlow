@@ -448,7 +448,7 @@
     [self recordReportEvent:@"open-owner-classified"
                     details:[resolutionDetails copy]
                    terminal:NO];
-    NSLog(@"[MeiFlow] small-window evidence stage=owner-route-decision-v132 bundle=%@ disposition=%lu decision=%@ uniqueIdentity=%d retainedSession=%d exactRetained=%d exactExistingBackground=%d sceneFrame=%@ scene=%@ handle=%@ process=%@ workspaceLaunchRequired=%d directSceneFactoryAllowed=0",
+    NSLog(@"[MeiFlow] small-window evidence stage=owner-route-decision-v133 bundle=%@ disposition=%lu decision=%@ uniqueIdentity=%d retainedSession=%d exactRetained=%d exactExistingBackground=%d sceneFrame=%@ scene=%@ handle=%@ process=%@ workspaceLaunchRequired=%d directSceneFactoryAllowed=0",
           bundleIdentifier,
           (unsigned long)ownerDisposition,
           ownerDecision,
@@ -1232,7 +1232,7 @@
             @"floating-open-precondition-failed"
                                        details:failureDetails
                              restoreFullscreen:
-            self.context.activeOpenUsesExactExistingScene];
+            self.context.activeRequestStartedFromTargetFullscreen];
         return;
     }
     self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
@@ -1445,7 +1445,8 @@
                                  bundleIdentifier:bundleIdentifier
                                             reason:@"scene-session-open-failed"
                                            details:[details copy]
-                                 restoreFullscreen:exactSceneOnly];
+                                 restoreFullscreen:
+                context.activeRequestStartedFromTargetFullscreen];
             return;
         }
         NSLog(@"[MeiFlow] small-window stage=host-staged source=%@ host=%@",
@@ -1467,7 +1468,8 @@
                 @"error": initialGeometryError.localizedDescription ?: @"",
                 @"geometry": initialGeometryDiagnostics ?: @{}
             }
-                                 restoreFullscreen:exactSceneOnly];
+                                 restoreFullscreen:
+            context.activeRequestStartedFromTargetFullscreen];
             return;
         }
         [self recordReportEvent:@"initial-host-geometry-reconciled"
@@ -1493,7 +1495,8 @@
                     @"error": initialMiniError.localizedDescription ?: @"",
                     @"anchorSide": anchorLeft ? @"left" : @"right"
                 }
-                                     restoreFullscreen:exactSceneOnly];
+                                     restoreFullscreen:
+                context.activeRequestStartedFromTargetFullscreen];
                 return;
             }
             [self recordReportEvent:@"initial-mini-staged"

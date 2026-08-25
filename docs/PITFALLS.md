@@ -190,6 +190,14 @@
 - **62 源码合同**：锁定 exact witness 成立后先 in-memory freeze；raw/shared unlock 后第一个 authoritative background/content-loss 样本立即 rebind，删除旧 500ms debounce。replacement host 在 snapshot 后保持 hidden，以专用 frozen structural/live binding 验证；ready/contentState 2/layerCount 和 same Scene/handle/process 成立后才 thaw、恢复输入并走原稳定合同。后续样本只在 readiness 尚未切换时 fallback；重锁不 reveal，bounded 失败关闭小窗而不保留可交互假图。
 - **状态**：62 源码、更新后的 lock-state guard、43 个离线阶段与 RootHide arm64e 预构建通过；待最终冻结/验包和目标设备连续三轮验证黑帧消失且首次触摸可用。
 
+### 3.18 Exact background Scene 不保证暴露 `mutableSettings`，exact identity 也不等于失败应恢复全屏
+
+- **版本/设备**：`0.8.8-132`，iPhone16,1 / iOS 17.1.1，2026-08-25 `12:32:38–12:33:48`。
+- **直接证据**：两次底角手势均提交`com.tencent.smoba`，Router正确得到`decision=existing-background-exact/workspaceLaunchRequired=0`，同Scene/handle/process且无新进程；但三次`exact-background-geometry-request-v132`均为`mutableSettings=""/contractsComplete=0/requestIssued=0`，因此没有进入owner transaction或Presenter。三次abort又都为`restoreFullscreen=1`，随后MeiFlow主动Workspace open王者。raw=`/private/tmp/meiflow-088132-live.cdO0r3/idevicesyslog-full.txt`，SHA-256=`a8d1e3d057e32e3bc51fb9b74ff37ddc0d1052814a8cf3291bb08c3b69011cd8`。
+- **错误假设**：认为任何`FBScene`都有可直接取出的`mutableSettings`；或者把“必须复用同一exact Scene”解释成“任何失败都要恢复该App全屏”。前者在目标设备上根本没有receiver，后者把从Home发起的小窗请求错误改成可见全屏App。
+- **当前规则/护栏**：打开链不得再从background Scene读取或写`mutableSettings`。目标frame只能进入已经过ABI与readback验证的transition parameter mutable settings，再由`FBUpdateSceneTransaction`提交；completion/lifecycle/Presenter host仍是最终门。失败恢复全屏只取决于`activeRequestStartedFromTargetFullscreen`，不能取决于`exactSceneOnly`。
+- **状态**：否定支路已从133源码和Final dylib删除；133高层owner transaction与rollback修正通过完整离线测试，待目标设备裁决当前portrait background Scene能否得到target-native host。
+
 ## 4. Barrage
 
 ### 4.1 Darwin notification 不是消息队列
