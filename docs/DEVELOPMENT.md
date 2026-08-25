@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-25
-当前设备安装基线为已否定的 `0.8.8-137`。137把额外App几何取证放进全局UIKit Publisher，并在tweak initializer首次`MFAppSceneStatePublish`时访问`UIScreen.mainScreen`；四份watchdog栈证明主线程卡在`+[UIScreen initialize] -> _UIApplicationConfigurationLoader dispatch_once`，三次王者20秒和一次小红书60秒后均被`0x8BADF00D`杀死，造成用户看到的全局黑壳。当前源码候选为恢复包/窄取证包`0.8.8-138`：App Publisher逐字恢复136安全实现，包内不存在137 App marker/UIScreen/private settings/root view读取；同时撤销136已否定的Provider驱动Presenter replacement，只保留SpringBoard小窗事务内server/client/parameter settings证据。完整测试、RootHide arm64e Final构建和包体审计已通过，必须先安装138验证普通App恢复，再继续横屏取证。runtime `0.8.8` / build `808` / schema `68`
+当前设备安装基线为 `0.8.8-138`。137把额外App几何取证放进全局UIKit Publisher，并在tweak initializer首次`MFAppSceneStatePublish`时访问`UIScreen.mainScreen`；四份watchdog栈证明主线程卡在`+[UIScreen initialize] -> _UIApplicationConfigurationLoader dispatch_once`，三次王者20秒和一次小红书60秒后均被`0x8BADF00D`杀死，造成用户看到的全局黑壳。138已上传、设备验包、安装并重载：App Publisher逐字恢复136安全实现，包内不存在137 App marker/UIScreen/private settings/root view读取；同时撤销136已否定的Provider驱动Presenter replacement，只保留SpringBoard小窗事务内server/client/parameter settings证据。设备`dpkg=0.8.8-138`、实际UUID/minOS/SDK一致，SpringBoard PID=`13456`且重载后无新增SpringBoard crash；普通App视觉/功能恢复仍待用户验收。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -330,7 +330,10 @@
   `arm64e/minos17.1/SDK26.2`。control=`0.8.8-138/iphoneos-arm64e/Installed-Size 2288/firmware
   >=17.1.1 && <17.1.2`；完整测试、专项反向门、六个plist lint与Final构建通过。包内保留三组
   SpringBoard geometry-authority标记，不存在137全局App标记、provider-driven v136 trigger或调试文件；审计目录=
-  `/private/tmp/meiflow-088138-final-audit.c3Meq9`。待安装后先验普通App启动，再做单次小窗取证。
+  `/private/tmp/meiflow-088138-final-audit.c3Meq9`。已上传为`/var/mobile/meiflow-0.8.8-138.deb`，
+  手机端大小、SHA-256与control一致；安装/重载后`dpkg=0.8.8-138`、SpringBoard PID=`13456`，设备实际
+  主/Prefs UUID与候选一致，均为`arm64e/minos17.1/SDK26.2`。重载后无新增SpringBoard crash；普通App
+  `client-started -> foreground-state`与可见画面待用户验证。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、
