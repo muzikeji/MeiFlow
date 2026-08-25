@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前源码候选：**0.8.8-140 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。139证明默认manager来自actionless portrait layout context，并闭合exact handle原生cross-orientation manager ABI。140仅跨方向时以target reference size、content/container orientations和nil requester创建系统manager，再走原createPresenter链；非跨方向不变。最终client bounds、host/layer/live binding门不放宽，不创建第二Scene、不旋转pixels。完整离线测试和arm64e Final验包已通过，待实机验收。产品动作和当前
+当前源码候选：**0.8.8-141 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。140真机证明exact handle factory返回`SBDeviceApplicationSceneView`而非manager，无createPresenter时3ms内安全中止。141只读取该隐藏view的UIView/bounds、class hierarchy、identity和lifecycle/presentation ABI，明确不attach/reveal后中止，用于决定直接原生host与关闭合同；非跨方向和最终Surface门不变。完整离线测试和arm64e Final验包已通过，待实机取证。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 统一小窗职责见 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)，

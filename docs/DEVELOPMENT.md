@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-25
-当前设备安装基线为 `0.8.8-139`。139决定性证明当前热态transaction使用`actions=0/lifecycleType=0`的`UIApplicationSceneTransitionContext`，其`SBWorkspaceApplicationSceneTransitionContext.layoutState`仍为portrait(1)、无primary orientation、无layout attributes、space=0；target Scene parameter/server虽为landscape(3)，默认`scene.uiPresentationManager`只能继续产生portrait host。当前exact `SBDeviceApplicationSceneHandle`真实暴露原生跨方向manager工厂`newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:`，types=`@56@0:8{CGSize=dd}16q32q40@48`；禁用TrollOpen当前arm64e反汇编又证明返回对象随后是`createPresenterWithIdentifier:`receiver。当前功能候选`0.8.8-140`仅跨方向时用exact handle以target reference size、content/container orientations与nil requester创建系统manager，非跨方向保持旧manager，最终Surface/reveal强门不变。runtime `0.8.8` / build `808` / schema `68`
+当前设备安装基线为 `0.8.8-140`。140以exact handle ABI和正确`852x393/content3/container1/nil requester`成功创建返回对象，但真机证明其class=`SBDeviceApplicationSceneView`且不具备`createPresenterWithIdentifier:`，因此3ms内安全中止；没有闪窗或崩溃。前一轮“TrollOpen返回对象随后直接作为createPresenter receiver”的静态推断被纠正：反汇编寄存器在两个调用之间多次重赋值，不能证明同一对象。当前候选`0.8.8-141`继续创建隐藏native Scene view，只读取其UIView/bounds、class hierarchy、Scene/handle identity及presentation/lifecycle method encodings，明确不attach/reveal后中止，用于确定直接host与关闭持有合同。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,7 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-140` 统一原生小窗架构（exact handle原生跨方向presentation manager）
+### D0.N `0.8.8-141` 统一原生小窗架构（SBDeviceApplicationSceneView直接host ABI取证）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -394,6 +394,28 @@
   >=17.1.1 && <17.1.2`；完整测试、exact ABI/无rotation门、六个plist lint与Final构建通过；v140 input/result
   marker进入Final dylib，不含137 App marker、client rotation或调试文件；审计目录=
   `/private/tmp/meiflow-088140-final-audit.J74qBJ`。尚未安装或真机验收。
+- **140实机裁决**：`native-cross-orientation-manager-input-v140`为
+  `referenceSize=852x393/contentOrientation=3/containerOrientation=1/inputValid=1/methodTypes exact/
+  hostRequesterNil=1`，说明receiver、ABI和参数均正确。调用返回class=`SBDeviceApplicationSceneView`，
+  `createPresenterTypes=""`，Provider在约3ms内以`scene-session-open-failed`中止并保持Home；没有进入host
+  attach/reveal，也没有进程/SpringBoard crash。该对象不是manager，140不作为功能候选。
+- **140证据身份**：raw=`/private/tmp/meiflow-088140-live.ByYkFn/idevicesyslog-full.txt`，
+  `175489037` bytes / `1061205`行，SHA-256=
+  `11c77cd9e4ffc4486db489cfd6818e2b40dc066f6887dee54397eb5229bd781c`；focused=`13908` bytes /
+  `33`行，SHA-256=`903ff03d2152672ffb0ed52e099f50571bb0f174e93077dd60b7f4103e432c1e`。
+- **141取证边界**：exact handle仍只调用一次已验证factory，但返回对象只用于读取：最多8层superclass、
+  `isKindOfClass:UIView`、bounds/window/superview、`scene/sceneHandle/applicationSceneHandle` exact identity，及
+  `modify/activate/deactivate/invalidate/presentationView/presentationManager/scenePresenter/removeFromSuperview/
+  setAlpha:` types。标记明确`candidateAttached=0/candidateRevealed=0`，随后以专用evidence-only错误中止；
+  非跨方向继续原manager。141不把返回view接入Shell，也不声明生命周期已闭合。
+- **141 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-141_iphoneos-arm64e.deb`，
+  `669112` bytes，构建时间=`2026-08-25 16:12:00 +0800`，SHA-256=
+  `4266168f56023b8f94905b638add61e5724a3df2fa816988edabeaf0fa4da3c1`。主/Prefs UUID=
+  `0BF9BDD7-06D9-3EFF-8F7E-8F5877FD163F` / `23904268-C8B9-376F-881A-7D0E504E6834`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-141/iphoneos-arm64e/Installed-Size 2288/firmware
+  >=17.1.1 && <17.1.2`；完整测试、hidden view evidence门、六个plist lint与Final构建通过；v141 marker
+  进入Final dylib，不含137 App marker、client rotation或调试文件；审计目录=
+  `/private/tmp/meiflow-088141-final-audit.pyw7p3`。尚未安装或真机取证。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、

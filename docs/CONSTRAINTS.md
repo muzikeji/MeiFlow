@@ -31,7 +31,7 @@
 - **安装与重载**：设备端验包一致后，先单独执行 `dpkg -i` 并核对 `dpkg-query -W com.xcode.meiflow` 已切到目标版本；再单独执行 `/usr/bin/sbreload`。两步不得用一个无法区分失败阶段的命令串联。
 - **重载后强制核对**：重新 SSH 连接，要求 `launchctl print system/com.apple.SpringBoard` 为 `state=running` 并记录新 PID；只读复制设备实际 `/usr/lib/TweakInject/MeiFlow.dylib` 和 `/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs` 到 Mac 临时目录，用 `dwarfdump --uuid`、`vtool -show-build` 与候选 payload 比较。随后检查重载时间后的 SpringBoard/MeiFlow crash。dpkg 版本、实际 UUID、候选身份三者任一不一致时不得进入功能验收。
 - **证据边界**：上传、安装、重载、UUID 一致和 SpringBoard running 只证明候选正确生效，不等于 Mini、侧边小窗、键盘、通知或 QuickReply 业务功能已通过；功能仍需用户动作与对应日志/视觉证据。
-- **当前目标设备基线**：设备已安装`0.8.8-139`，139证明现有transition为actions0/lifecycle0，workspace layout仍portrait1且无primary/layout attributes；exact handle native Scene-view manager ABI=`@56@0:8{CGSize=dd}16q32q40@48`，返回manager的createPresenter调用关系有当前二进制交叉证据。140只允许在target reference size有效且content/container方向族相反时调用一次该exact handle ABI；返回manager和Presenter完整ABI不成立立即fail-closed且不得回退默认错误manager。非跨方向路径不得变化，最终client bounds、host/layer/live binding门不得放宽。仍禁止全局App取证、第二Scene、pixel rotation、App orientation setter、公开geometry request、Presenter重复重建和固定延时。
+- **当前目标设备基线**：设备已安装`0.8.8-140`。140证明exact handle factory返回`SBDeviceApplicationSceneView`而非manager，旧静态receiver推断无效；返回对象无createPresenter时已正确fail-closed。后续不得再把该view强转manager。141只允许隐藏创建后读取UIView/bounds、identity和lifecycle/presentation ABI，必须`candidateAttached=0/candidateRevealed=0`并立即中止；证据前不得接入Shell或改关闭合同。非跨方向、最终Surface门、全局App安全边界保持不变，仍禁止第二Scene、pixel rotation、App orientation setter、公开geometry request、Presenter重复重建和固定延时。
 
 ### 1.3 统一原生小窗长期合同（128 起）
 

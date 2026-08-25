@@ -49,6 +49,12 @@ for required in \
     'candidateInvoked=0' \
     'stage=native-cross-orientation-manager-input-v140' \
     'stage=native-cross-orientation-manager-result-v140' \
+    'stage=native-scene-view-object-v141' \
+    'stage=native-scene-view-lifecycle-abi-v141' \
+    'businessMutation=hidden-native-view-factory-only' \
+    'candidateAttached=0' \
+    'candidateRevealed=0' \
+    'The native cross-orientation Scene view was created for lifecycle-contract evidence only.' \
     '@"@56@0:8{CGSize=dd}16q32q40@48"' \
     'useNativeCrossOrientationManager' \
     'system-handle-native-cross-orientation-manager' \
@@ -126,8 +132,8 @@ fi
 
 if ! sed -n '/static BOOL MFSceneSessionCreatePresenterHostView(/,/static BOOL MFSceneSessionBuildSceneInputs(/p' \
         "$MF_PROVIDER" |
-        grep -Fq 'createNativeManager('; then
-    fail "the 140 cross-orientation path must call only the verified exact handle ABI"
+        grep -Fq 'createNativeSceneView('; then
+    fail "the cross-orientation path must call only the verified exact handle Scene-view ABI"
 fi
 
 if sed -n '/static BOOL MFSceneSessionCreatePresenterHostView(/,/static BOOL MFSceneSessionBuildSceneInputs(/p' \

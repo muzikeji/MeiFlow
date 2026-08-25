@@ -2257,16 +2257,107 @@ static BOOL MFSceneSessionCreatePresenterHostView(
                 }
                 return NO;
             }
-            id (*createNativeManager)(id, SEL, CGSize, NSInteger,
-                                      NSInteger, id) =
+            id (*createNativeSceneView)(id, SEL, CGSize, NSInteger,
+                                        NSInteger, id) =
                 (void *)objc_msgSend;
-            presentationManager = createNativeManager(
+            id nativeSceneView = createNativeSceneView(
                 sceneHandle,
                 NSSelectorFromString(nativeManagerSelector),
                 referenceSize,
                 contentOrientation,
                 containerOrientation,
                 nil);
+            NSMutableArray<NSString *> *hierarchy =
+                [NSMutableArray array];
+            Class hierarchyClass = [nativeSceneView class];
+            for (NSUInteger depth = 0;
+                 hierarchyClass != Nil && depth < 8;
+                 depth += 1, hierarchyClass = class_getSuperclass(
+                    hierarchyClass)) {
+                [hierarchy addObject:NSStringFromClass(hierarchyClass) ?: @""];
+            }
+            BOOL nativeViewIsUIView = [nativeSceneView
+                isKindOfClass:UIView.class];
+            CGRect nativeViewBounds = nativeViewIsUIView ?
+                [(UIView *)nativeSceneView bounds] : CGRectZero;
+            id returnedScene = MFSceneSessionExactObjectGetter(
+                nativeSceneView, @"scene", @"@16@0:8");
+            id returnedSceneHandle = MFSceneSessionExactObjectGetter(
+                nativeSceneView, @"sceneHandle", @"@16@0:8");
+            id returnedApplicationSceneHandle =
+                MFSceneSessionExactObjectGetter(
+                    nativeSceneView, @"applicationSceneHandle",
+                    @"@16@0:8");
+            id returnedPresentationManager =
+                MFSceneSessionExactObjectGetter(
+                    nativeSceneView, @"presentationManager",
+                    @"@16@0:8");
+            id returnedScenePresenter = MFSceneSessionExactObjectGetter(
+                nativeSceneView, @"scenePresenter", @"@16@0:8");
+            NSLog(@"[MeiFlow] small-window evidence stage=native-scene-view-object-v141 scene=%@ class=%@ hierarchy=%@ isUIView=%d bounds=%@ windowAttached=%d superviewAttached=%d sameScene=%d sameSceneHandle=%d sameApplicationSceneHandle=%d presentationManagerClass=%@ scenePresenterClass=%@ referenceSize=%@ contentOrientation=%ld containerOrientation=%ld hostRequesterNil=1 hostRevealed=0",
+                  sceneIdentifier ?: @"",
+                  MFSceneSessionClassName(nativeSceneView),
+                  [hierarchy componentsJoinedByString:@">"],
+                  nativeViewIsUIView,
+                  nativeViewIsUIView ? NSStringFromCGRect(nativeViewBounds) : @"",
+                  nativeViewIsUIView && [(UIView *)nativeSceneView window] != nil,
+                  nativeViewIsUIView && [(UIView *)nativeSceneView superview] != nil,
+                  returnedScene == scene,
+                  returnedSceneHandle == sceneHandle,
+                  returnedApplicationSceneHandle == sceneHandle,
+                  MFSceneSessionClassName(returnedPresentationManager),
+                  MFSceneSessionClassName(returnedScenePresenter),
+                  NSStringFromCGSize(referenceSize),
+                  (long)contentOrientation,
+                  (long)containerOrientation);
+            Class nativeViewClass = [nativeSceneView class];
+            NSLog(@"[MeiFlow] small-window evidence stage=native-scene-view-lifecycle-abi-v141 scene=%@ class=%@ modify=%@ activate=%@ deactivate=%@ invalidate=%@ presentationView=%@ presentationManager=%@ scenePresenter=%@ scene=%@ sceneHandle=%@ applicationSceneHandle=%@ removeFromSuperview=%@ setAlpha=%@ candidateAttached=0 candidateRevealed=0 businessMutation=hidden-native-view-factory-only",
+                  sceneIdentifier ?: @"",
+                  MFSceneSessionClassName(nativeSceneView),
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"modifyPresentationContext:"),
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"activate"),
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"deactivate"),
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"invalidate"),
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"presentationView"),
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"presentationManager"),
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"scenePresenter"),
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"scene"),
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"sceneHandle"),
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"applicationSceneHandle"),
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"removeFromSuperview"),
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"setAlpha:"));
+            if (error != NULL) {
+                *error = MFSceneSessionErrorWithContext(
+                    MFSceneSessionProviderErrorPresenterUnavailable,
+                    @"The native cross-orientation Scene view was created for lifecycle-contract evidence only.",
+                    @{
+                        @"nativeSceneViewClass":
+                            MFSceneSessionClassName(nativeSceneView),
+                        @"nativeSceneViewHierarchy": hierarchy,
+                        @"nativeSceneViewIsUIView": @(nativeViewIsUIView),
+                        @"nativeSceneViewBounds": nativeViewIsUIView ?
+                            NSStringFromCGRect(nativeViewBounds) : @"",
+                        @"candidateAttached": @NO,
+                        @"candidateRevealed": @NO,
+                        @"sameScene": @(returnedScene == scene),
+                        @"sameSceneHandle": @(
+                            returnedSceneHandle == sceneHandle ||
+                            returnedApplicationSceneHandle == sceneHandle)
+                    });
+            }
+            return NO;
         } else {
             presentationManager = MFSceneSessionExactObjectGetter(
                 scene, @"uiPresentationManager", @"@16@0:8");

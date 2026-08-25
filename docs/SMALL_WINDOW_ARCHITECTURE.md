@@ -1,9 +1,8 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-140`exact handle原生跨方向presentation manager合同。139证明现有transition actionless且
-workspace layout保持portrait，同时exact handle具备显式reference size/content/container orientation的系统manager
-工厂。140只在方向族相反时使用该manager，非跨方向保持默认manager；最终client target bounds、host/layer/live
-Surface门保持强制，不创建第二Scene或旋转client pixels。
+状态：`0.8.8-141`SBDeviceApplicationSceneView直接host ABI取证合同。140证明exact handle factory返回
+`SBDeviceApplicationSceneView`而非manager；141只读取隐藏view的UIView/bounds、identity和lifecycle/presentation
+method types，不attach/reveal后中止。最终client target bounds、host/layer/live Surface门和非跨方向路径不变。
 
 ## 1. 不变量
 
