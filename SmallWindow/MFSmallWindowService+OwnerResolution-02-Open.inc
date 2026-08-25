@@ -448,7 +448,7 @@
     [self recordReportEvent:@"open-owner-classified"
                     details:[resolutionDetails copy]
                    terminal:NO];
-    NSLog(@"[MeiFlow] small-window evidence stage=owner-route-decision-v133 bundle=%@ disposition=%lu decision=%@ uniqueIdentity=%d retainedSession=%d exactRetained=%d exactExistingBackground=%d sceneFrame=%@ scene=%@ handle=%@ process=%@ workspaceLaunchRequired=%d directSceneFactoryAllowed=0",
+    NSLog(@"[MeiFlow] small-window evidence stage=owner-route-decision-v134 bundle=%@ disposition=%lu decision=%@ uniqueIdentity=%d retainedSession=%d exactRetained=%d exactExistingBackground=%d sceneFrame=%@ scene=%@ handle=%@ process=%@ workspaceLaunchRequired=%d directSceneFactoryAllowed=0",
           bundleIdentifier,
           (unsigned long)ownerDisposition,
           ownerDecision,

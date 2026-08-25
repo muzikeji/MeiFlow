@@ -196,7 +196,8 @@
 - **直接证据**：两次底角手势均提交`com.tencent.smoba`，Router正确得到`decision=existing-background-exact/workspaceLaunchRequired=0`，同Scene/handle/process且无新进程；但三次`exact-background-geometry-request-v132`均为`mutableSettings=""/contractsComplete=0/requestIssued=0`，因此没有进入owner transaction或Presenter。三次abort又都为`restoreFullscreen=1`，随后MeiFlow主动Workspace open王者。raw=`/private/tmp/meiflow-088132-live.cdO0r3/idevicesyslog-full.txt`，SHA-256=`a8d1e3d057e32e3bc51fb9b74ff37ddc0d1052814a8cf3291bb08c3b69011cd8`。
 - **错误假设**：认为任何`FBScene`都有可直接取出的`mutableSettings`；或者把“必须复用同一exact Scene”解释成“任何失败都要恢复该App全屏”。前者在目标设备上根本没有receiver，后者把从Home发起的小窗请求错误改成可见全屏App。
 - **当前规则/护栏**：打开链不得再从background Scene读取或写`mutableSettings`。目标frame只能进入已经过ABI与readback验证的transition parameter mutable settings，再由`FBUpdateSceneTransaction`提交；completion/lifecycle/Presenter host仍是最终门。失败恢复全屏只取决于`activeRequestStartedFromTargetFullscreen`，不能取决于`exactSceneOnly`。
-- **状态**：否定支路已从133源码和Final dylib删除；133高层owner transaction与rollback修正通过完整离线测试，待目标设备裁决当前portrait background Scene能否得到target-native host。
+- **133后续证据**：两次热态input均`parameterFrame=852x393/parameterFrameMatch=1/exactIdentity=1`，但冻结`UIApplicationSceneSettings`不暴露display getter，`parameterDisplayMatch=0`令transaction仍未开始；同一次参数构建在mutable settings阶段已经强制验证display setter/getter同对象，否则函数会返回失败。把冻结对象的缺失getter再当失败，是重复且不可满足的审计门。两次rollback均`startedFromTargetFullscreen=0/restoreFullscreen=0`，保持Home合同实机通过。
+- **状态**：background mutable-settings否定支路已从133源码和Final dylib删除；134把mutation-time frame/display readback显式传给transaction input，冻结getter只作诊断，完整离线测试与Final验包通过，待目标设备首次真正执行owner transaction。
 
 ## 4. Barrage
 

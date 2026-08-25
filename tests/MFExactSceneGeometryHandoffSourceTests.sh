@@ -21,18 +21,21 @@ for required in \
     'MFSceneSessionSettingsGeometrySnapshot' \
     '@"parameterGeometry"' \
     '@"parameterFrameMatch"' \
-    '@"parameterDisplayMatch"' \
+    '@"displayConfigurationMutationVerified": @YES' \
+    '@"parameterDisplayMutationVerified"' \
+    '@"parameterDisplayGetterMatch"' \
+    'parameterDisplayMutationVerified && exactIdentity' \
     '@"usesSceneMutableSettings": @NO' \
     '@"usesFBUpdateSceneTransaction": @YES' \
     '@"exactIdentity"' \
     '@"createsSecondScene": @NO' \
     '@"clientSurfaceRotationApplied": @NO' \
-    'exact-owner-transaction-input-v133' \
-    'exact-owner-transaction-completion-v133' \
-    'exact-owner-lifecycle-ready-v133' \
-    'exact-presenter-preflight-rejected-v133' \
-    'exact-presenter-host-geometry-v133' \
-    'exact-presenter-host-geometry-rejected-v133' \
+    'exact-owner-transaction-input-v134' \
+    'exact-owner-transaction-completion-v134' \
+    'exact-owner-lifecycle-ready-v134' \
+    'exact-presenter-preflight-rejected-v134' \
+    'exact-presenter-host-geometry-v134' \
+    'exact-presenter-host-geometry-rejected-v134' \
     '@"matchesVerified129OwnerTransactionTiming": @YES' \
     'self.exactHotReuseGeometryRequired' \
     'MFSceneSessionGeometrySnapshotMatchesFrame' \
@@ -44,7 +47,7 @@ done
 for required in \
     'exactExistingBackgroundTask' \
     '@"existing-background-exact"' \
-    'owner-route-decision-v133' \
+    'owner-route-decision-v134' \
     'unique-system-background-scene-will-use-exact-owner-resume-without-workspace-reactivation' \
     'if (exactRetainedBackgroundTask || exactExistingBackgroundTask)' \
     'exactSceneOnly:YES'; do
@@ -62,7 +65,7 @@ require "$MF_OPEN" 'activeRequestStartedFromTargetFullscreen' \
 if grep -Fq 'restoreFullscreen:exactSceneOnly' "$MF_OPEN"; then
     fail "exact identity must not imply that failure should restore fullscreen"
 fi
-require "$MF_FAILURE" 'floating-open-rollback-policy-v133' \
+require "$MF_FAILURE" 'floating-open-rollback-policy-v134' \
     "rollback evidence must distinguish exact identity from fullscreen origin"
 
 require "$MF_ENVIRONMENT" 'MFEnvironmentReadRect' \

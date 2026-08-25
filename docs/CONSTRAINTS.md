@@ -31,7 +31,7 @@
 - **安装与重载**：设备端验包一致后，先单独执行 `dpkg -i` 并核对 `dpkg-query -W com.xcode.meiflow` 已切到目标版本；再单独执行 `/usr/bin/sbreload`。两步不得用一个无法区分失败阶段的命令串联。
 - **重载后强制核对**：重新 SSH 连接，要求 `launchctl print system/com.apple.SpringBoard` 为 `state=running` 并记录新 PID；只读复制设备实际 `/usr/lib/TweakInject/MeiFlow.dylib` 和 `/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs` 到 Mac 临时目录，用 `dwarfdump --uuid`、`vtool -show-build` 与候选 payload 比较。随后检查重载时间后的 SpringBoard/MeiFlow crash。dpkg 版本、实际 UUID、候选身份三者任一不一致时不得进入功能验收。
 - **证据边界**：上传、安装、重载、UUID 一致和 SpringBoard running 只证明候选正确生效，不等于 Mini、侧边小窗、键盘、通知或 QuickReply 业务功能已通过；功能仍需用户动作与对应日志/视觉证据。
-- **当前目标设备基线**：设备已安装`0.8.8-132`，132 Final主/Prefs UUID=`788095DB-DFA0-3B03-BBBE-CB91DACAEAD7` / `4CEEE0A8-DEA1-3B17-BD1D-9930AE63F698`。132证明热态后台Scene已绕过Workspace，但background `mutableSettings=nil`，direct frame request路线禁止恢复；133只允许通过经target parameter settings验证的`FBUpdateSceneTransaction`高层owner链改变presentation，最终Scene/host frame仍需精确匹配。exact identity不得再等同于失败后恢复全屏；回滚必须依据实际起始owner。不得用长期截图、第二Scene、client-pixel rotation或可见全屏闪现掩盖owner/geometry缺口。
+- **当前目标设备基线**：设备已安装`0.8.8-133`，133 Final主/Prefs UUID=`621A78AD-A284-3F6A-A205-77F9154FFB5F` / `656E2A13-354D-39A6-86A4-CF699E793620`。133证明target parameter frame=`852x393`且回滚保持Home，但冻结settings不暴露display getter；134必须消费参数mutation阶段已经强制成立的display readback，不能用冻结对象的缺失getter再次否定同一输入。最终Scene/host frame仍需精确匹配。exact identity不得等同于失败后恢复全屏；不得用长期截图、第二Scene、client-pixel rotation或可见全屏闪现掩盖owner/geometry缺口。
 
 ### 1.3 统一原生小窗长期合同（128 起）
 

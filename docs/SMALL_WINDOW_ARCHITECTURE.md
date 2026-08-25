@@ -1,10 +1,10 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-133`高层Owner transaction合同；129已证明同一系统Scene可经`FBUpdateSceneTransaction`
-得到正确原生host；130证明Workspace cold方向协商；131证明热态误入Workspace；132证明热路由已修正，
-同时否定background `scene.mutableSettings`。133只从已验证的transition parameters mutable settings构建
-target frame并执行system owner transaction，最终仍由completion、lifecycle和Presenter host三阶段回读；
-失败回滚按真实起始owner，而不是exact identity。目标设备功能结果待验收。
+状态：`0.8.8-134`高层Owner transaction执行合同；129已证明同一系统Scene可经
+`FBUpdateSceneTransaction`得到正确原生host；132否定background `scene.mutableSettings`；133证明
+transition parameter frame已正确为`852x393`且失败回滚保持Home，但冻结settings不暴露display getter。
+134消费parameter mutation阶段已强制通过的display readback并执行transaction，最终仍由completion、
+lifecycle和Presenter host三阶段回读。目标设备功能结果待验收。
 
 ## 1. 不变量
 

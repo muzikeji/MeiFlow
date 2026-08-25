@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-25
-当前设备安装基线为 `0.8.8-132`。132真机已证明热路由修正成立：已有唯一系统后台Scene时`decision=existing-background-exact/workspaceLaunchRequired=0`，没有重复Workspace或新进程；但进一步证明background Scene的`mutableSettings=nil`，三次均`contractsComplete=0/requestIssued=0`，所以131/132的direct background frame request路线在目标设备上不存在。失败后恢复王者全屏来自另一个确定错误：`restoreFullscreen`错误使用`exactSceneOnly`，而不是请求是否起始于系统全屏。当前源码候选为`0.8.8-133`：删除已否定支路，直接使用129曾成功的`FBSMutableSceneParameters.settings → FBUpdateSceneTransaction → system Presenter`，先验证transaction parameter frame/display，再由completion/lifecycle/host逐层裁决；失败只在请求实际起始于目标全屏时恢复全屏。全量离线测试、RootHide arm64e Final构建和包体审计已通过，尚未安装，不能写成真机功能完成。runtime `0.8.8` / build `808` / schema `68`
+当前设备安装基线为 `0.8.8-133`。133两次热态请求均正确绕过Workspace，transaction parameters的frame已经是`852x393`、identity完整；但冻结后的`UIApplicationSceneSettings`不暴露displayConfiguration getter，133把`parameterDisplayGetterMatch=0`误当输入失败，仍未开始`FBUpdateSceneTransaction`。失败回滚修复已实机成立：两次均`startedFromTargetFullscreen=0/restoreFullscreen=0`，没有恢复王者全屏。当前源码候选为`0.8.8-134`：把参数构建阶段已经执行并强制通过的display setter/getter同对象readback作为显式`displayConfigurationMutationVerified=1`传给transaction；冻结对象getter只作诊断，不再重复阻断，最终completion/lifecycle/host exact frame门不变。全量离线测试、RootHide arm64e Final构建和包体审计已通过，尚未安装，不能写成真机功能完成。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,7 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-133` 统一原生小窗架构（Owner transaction待实机）
+### D0.N `0.8.8-134` 统一原生小窗架构（Owner transaction执行待实机）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -43,7 +43,7 @@
 - **保持不变的业务合同**：一个 bundle 一个 exact Scene/handle/process；Coordinator/Registry/
   SurfaceLease 状态机；QuickReply adapter/activation；头像 Dock 投影；Surface ready 后 reveal；关闭
   presenter 并提交 exact Scene system background，保留任务，不 kill App。
-- **133 离线证据**：四场景 native Scene/presentation geometry 纯 C 测试、全部既有源边界/状态/owner/
+- **134 离线证据**：四场景 native Scene/presentation geometry 纯 C 测试、全部既有源边界/状态/owner/
   QuickReply/报告测试通过；RootHide arm64e `FINALPACKAGE=1` 构建成功。上述只证明源码/包可构建，
   不证明私有 Scene、触摸、键盘或真机生命周期。
 - **128 实机断点**：竖→横王者与横→横 `com.tencent.jkchess` 均发布 `landscape=yes/bounds=852x393`
@@ -191,6 +191,33 @@
   `arm64e/minos17.1/SDK26.2`。control=`0.8.8-133/iphoneos-arm64e/Installed-Size 2272/firmware
   >=17.1.1 && <17.1.2`；六个payload plist lint通过；v133 transaction/rollback标记进入Final dylib，
   v132已否定request marker不存在；只读审计目录=`/private/tmp/meiflow-088133-final-audit.jLeW9D`。
+- **133实机裁决**：两次点击都为`decision=existing-background-exact/workspaceLaunchRequired=0`，同
+  Scene=`0x280fa0180`、handle=`0xaf0a30200`、process=`0xaf3c2ddf0`；transaction input两次均
+  `targetFrame=852x393/currentSceneFrame=393x852/parameterSettings=UIApplicationSceneSettings/
+  parameterFrame=852x393/parameterFrameMatch=1/exactIdentity=1`，但`parameterDisplayMatch=0`令
+  accepted=0。因此仍没有transaction completion、Presenter host或stable commit，不能据此否定
+  `FBUpdateSceneTransaction`。源码核对确认parameter生成时已在mutable settings上精确执行
+  `setDisplayConfiguration`并回读同一对象，否则`MFSceneSessionBuildSceneInputs`早已返回失败；冻结后的
+  settings与background Scene相同，不暴露display getter。133的第二次getter门是重复且不可满足的审计门。
+- **133回滚实机通过**：两次失败均`floating-open-rollback-policy-v133 startedFromTargetFullscreen=0/
+  exactExistingScene=1/workspaceColdLaunch=0/restoreFullscreen=0`，用户观察为小窗不出现但不再恢复王者全屏。
+- **133证据身份**：raw=`/private/tmp/meiflow-088133-live.5CYQQH/idevicesyslog-full.txt`，
+  `115119942` bytes，SHA-256=`339deea70ef2d2016b2fead68dc9afc7cd77814af025a487b8e809a64c5d887e`；
+  focused=`meiflow-focused.txt`，`5256` bytes，SHA-256=
+  `a7995c2f76db514dc17e183ae3e692f6154c42db00a1fbcbb3265d839df90823`。SpringBoard全程PID`12676`。
+- **134实现边界**：`MFSceneSessionBuildSceneInputs`只有在mutable parameter settings的frame和display
+  setter/readback、main-thread单次调用、assigned settings全部通过后才返回，并把
+  `frameMutationVerified/displayConfigurationMutationVerified/parameterSettingsAssigned=1`写入details。
+  transaction input要求parameter frame、mutation-time display proof与exact identity；冻结
+  `UIApplicationSceneSettings`的display getter结果仅记录`parameterDisplayGetterMatch`，不作为成功条件。
+  这不是放宽未知ABI，而是消费前一步已经强制成立的同一次mutation readback。
+- **134 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-134_iphoneos-arm64e.deb`，
+  `664486` bytes，构建时间=`2026-08-25 13:08:11 +0800`，SHA-256=
+  `78b7130c175a62ec9de0fed95f809f6f3637d06d42525a25737b87d45c58a969`。主/Prefs UUID=
+  `3B15869C-B9A7-31E4-85A7-0174998996B0` / `7EDB2DA1-0197-3011-B4F2-F1B626A087C0`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-134/iphoneos-arm64e/Installed-Size 2272/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过；v134 route/input/completion/lifecycle/host/rollback
+  标记进入Final dylib；只读审计目录=`/private/tmp/meiflow-088134-final-audit.L8WuC2`。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、

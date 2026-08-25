@@ -2477,6 +2477,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 @"targetAspectAppliedToSceneFrame": @YES,
                 @"usesFixedCoordinateSpace": @YES,
                 @"privateOrientationSetterUsed": @NO,
+                @"frameMutationVerified": @YES,
+                @"displayConfigurationMutationVerified": @YES,
+                @"parameterSettingsAssigned": @YES,
+                @"mutationReadbackStage":
+                    @"transition-parameters-updateSettingsWithBlock",
                 @"displayConfigurationClass":
                     MFSceneSessionClassName(displayConfiguration),
                 @"definitionClass": MFSceneSessionClassName(definition),
@@ -4831,9 +4836,12 @@ static BOOL MFSceneSessionBuildSceneInputs(
             BOOL parameterFrameMatch =
                 MFSceneSessionGeometrySnapshotMatchesFrame(
                     parameterGeometry, targetFrame);
-            BOOL parameterDisplayMatch = MFSceneSessionObjectGetter(
+            BOOL parameterDisplayGetterMatch = MFSceneSessionObjectGetter(
                 parameterSettings, @"displayConfiguration") ==
                     self.displayConfiguration;
+            BOOL parameterDisplayMutationVerified =
+                [sceneInputDetails[
+                    @"displayConfigurationMutationVerified"] boolValue];
             id handleScene = MFSceneSessionExactObjectGetter(
                 self.sceneHandle, @"sceneIfExists", @"@16@0:8");
             id resolvedScene = MFSceneSessionResolveIdentifier(
@@ -4844,13 +4852,16 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 resolvedScene == scene && clientProcess != nil;
             BOOL inputContractComplete = !CGRectIsEmpty(targetFrame) &&
                 parameterSettings != nil && parameterFrameMatch &&
-                parameterDisplayMatch && exactIdentity;
+                parameterDisplayMutationVerified && exactIdentity;
             transactionGeometryDetails = @{
                 @"targetFrame": NSStringFromCGRect(targetFrame),
                 @"currentSceneGeometry": currentGeometry ?: @{},
                 @"parameterGeometry": parameterGeometry ?: @{},
                 @"parameterFrameMatch": @(parameterFrameMatch),
-                @"parameterDisplayMatch": @(parameterDisplayMatch),
+                @"parameterDisplayGetterMatch": @(
+                    parameterDisplayGetterMatch),
+                @"parameterDisplayMutationVerified": @(
+                    parameterDisplayMutationVerified),
                 @"exactIdentity": @(exactIdentity),
                 @"inputContractComplete": @(inputContractComplete),
                 @"usesSceneMutableSettings": @NO,
@@ -4864,7 +4875,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 [currentGeometry[@"layerContextSignature"]
                     isKindOfClass:NSString.class] ?
                     currentGeometry[@"layerContextSignature"] : @"";
-            NSLog(@"[MeiFlow] small-window evidence stage=exact-owner-transaction-input-v133 bundle=%@ accepted=%d targetFrame=%@ currentSceneFrame=%@ parameterSettings=%@ parameterFrame=%@ parameterFrameMatch=%d parameterDisplayMatch=%d scene=%@ handle=%@ process=%@ exactIdentity=%d usesSceneMutableSettings=0 usesFBUpdateSceneTransaction=1 createsSecondScene=0 clientSurfaceRotationApplied=0",
+            NSLog(@"[MeiFlow] small-window evidence stage=exact-owner-transaction-input-v134 bundle=%@ accepted=%d targetFrame=%@ currentSceneFrame=%@ parameterSettings=%@ parameterFrame=%@ parameterFrameMatch=%d parameterDisplayGetterMatch=%d parameterDisplayMutationVerified=%d scene=%@ handle=%@ process=%@ exactIdentity=%d usesSceneMutableSettings=0 usesFBUpdateSceneTransaction=1 createsSecondScene=0 clientSurfaceRotationApplied=0",
                   self.activeRequest.bundleIdentifier ?: @"",
                   inputContractComplete,
                   NSStringFromCGRect(targetFrame),
@@ -4872,7 +4883,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
                   parameterGeometry[@"settingsClass"] ?: @"",
                   parameterGeometry[@"frame"] ?: @"",
                   parameterFrameMatch,
-                  parameterDisplayMatch,
+                  parameterDisplayGetterMatch,
+                  parameterDisplayMutationVerified,
                   MFSceneSessionObjectToken(scene),
                   MFSceneSessionObjectToken(self.sceneHandle),
                   MFSceneSessionObjectToken(clientProcess),
@@ -5047,7 +5059,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             @"targetFrameReady": @(geometryReady),
             @"layerContextChanged": @(layerContextChanged)
         }];
-        NSLog(@"[MeiFlow] small-window evidence stage=exact-owner-transaction-completion-v133 bundle=%@ scene=%@ targetFrame=%@ sceneFrame=%@ frameMatch=%d initialLayer=%@ currentLayer=%@ layerContextChanged=%d sameScene=1 sameProcess=1",
+        NSLog(@"[MeiFlow] small-window evidence stage=exact-owner-transaction-completion-v134 bundle=%@ scene=%@ targetFrame=%@ sceneFrame=%@ frameMatch=%d initialLayer=%@ currentLayer=%@ layerContextChanged=%d sameScene=1 sameProcess=1",
               self.activeRequest.bundleIdentifier ?: @"",
               sceneIdentifier ?: @"",
               NSStringFromCGRect(self.exactHotReuseTargetFrame),
@@ -5146,7 +5158,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             @"layerContextChanged": @(layerContextChanged),
             @"allowsPresenterBeforeLayer": @YES
         }];
-        NSLog(@"[MeiFlow] small-window evidence stage=exact-owner-lifecycle-ready-v133 bundle=%@ targetFrame=%@ sceneFrame=%@ frameMatch=1 initialLayer=%@ currentLayer=%@ layerContextChanged=%d poll=%lu",
+        NSLog(@"[MeiFlow] small-window evidence stage=exact-owner-lifecycle-ready-v134 bundle=%@ targetFrame=%@ sceneFrame=%@ frameMatch=1 initialLayer=%@ currentLayer=%@ layerContextChanged=%d poll=%lu",
               self.activeRequest.bundleIdentifier ?: @"",
               NSStringFromCGRect(self.exactHotReuseTargetFrame),
               geometry[@"frame"] ?: @"",
@@ -5463,7 +5475,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
         MFSceneSessionGeometrySnapshotMatchesFrame(
             prePresenterGeometry, self.exactHotReuseTargetFrame);
     if (!prePresenterFrameReady) {
-        NSLog(@"[MeiFlow] small-window evidence stage=exact-presenter-preflight-rejected-v133 bundle=%@ scene=%@ targetFrame=%@ sceneFrame=%@ frameMatch=0 presenterCreated=0",
+        NSLog(@"[MeiFlow] small-window evidence stage=exact-presenter-preflight-rejected-v134 bundle=%@ scene=%@ targetFrame=%@ sceneFrame=%@ frameMatch=0 presenterCreated=0",
               self.activeRequest.bundleIdentifier ?: @"",
               sceneIdentifier ?: @"",
               NSStringFromCGRect(self.exactHotReuseTargetFrame),
@@ -5510,7 +5522,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
     BOOL sceneFrameStillReady = !self.exactHotReuseGeometryRequired ||
         MFSceneSessionGeometrySnapshotMatchesFrame(
             postPresenterGeometry, self.exactHotReuseTargetFrame);
-    NSLog(@"[MeiFlow] small-window evidence stage=exact-presenter-host-geometry-v133 bundle=%@ scene=%@ targetFrame=%@ sceneFrame=%@ hostBounds=%@ sceneFrameMatch=%d hostFrameMatch=%d layer=%@",
+    NSLog(@"[MeiFlow] small-window evidence stage=exact-presenter-host-geometry-v134 bundle=%@ scene=%@ targetFrame=%@ sceneFrame=%@ hostBounds=%@ sceneFrameMatch=%d hostFrameMatch=%d layer=%@",
           self.activeRequest.bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
           NSStringFromCGRect(self.exactHotReuseTargetFrame),
@@ -5521,7 +5533,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
           postPresenterGeometry[@"layerContextSignature"] ?: @"");
     if (!sceneFrameStillReady || !hostFrameReady) {
         MFSceneSessionDestroyPresenter(presenter);
-        [self appendEvent:@"exact-presenter-host-geometry-rejected-v133"
+        [self appendEvent:@"exact-presenter-host-geometry-rejected-v134"
                    details:@{
             @"geometry": postPresenterGeometry ?: @{},
             @"targetFrame": NSStringFromCGRect(
