@@ -1,9 +1,9 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-143`direct SceneView client lifecycle合同。142已证明direct host的reference geometry、identity、
-session/layer/display mapping和live binding成立；143对direct-host使用active+exact+fresh+orientation witness，
-不要求portrait container key-window bounds横屏。非direct仍强制bounds，其他Surface/reveal门不变。完整生命周期
-通过后删除跨方向旧Presenter/refresh逻辑，不作fallback；同方向Presenter保留。
+状态：`0.8.8-144`direct SceneView真实remote Surface取证合同。143虽然reveal/commit，但纯黑视觉证明旧类名
+heuristic误报live；144强制direct remote contract未验证并保持hidden，记录content/host getter ABI、subview/layer/
+contents证据。确切remote内容绑定前不再reveal。完整生命周期通过后删除跨方向旧Presenter/refresh逻辑，不作
+fallback；同方向Presenter保留。
 
 ## 1. 不变量
 

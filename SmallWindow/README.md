@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前源码候选：**0.8.8-143 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。142证明direct SceneView已`852x393` attach且live binding成立，唯一阻塞是旧Presenter路径的App key-window bounds门。143仅direct-host改用active+exact+fresh+orientation witness，SceneView reference canvas为几何权威；非direct和其他Surface/reveal门不变。完整生命周期通过后删除跨方向旧Presenter/refresh逻辑，不留保底；同方向Presenter保留。完整离线测试和arm64e Final验包已通过，待实机验收。产品动作和当前
+当前源码候选：**0.8.8-144 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。143 direct SceneView成功reveal/commit但视觉纯黑，证明旧类名candidate live探针是假阳性。144恢复direct-host fail-closed，只读content/host getter ABI与view/layer/contents计数，真实remote Surface合同闭合前不显示黑host。完整生命周期通过后删除跨方向旧Presenter/refresh逻辑，不留保底；同方向Presenter保留。完整离线测试和arm64e Final验包已通过，待实机取证。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 统一小窗职责见 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)，

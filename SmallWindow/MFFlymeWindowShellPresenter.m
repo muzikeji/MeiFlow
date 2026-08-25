@@ -4143,8 +4143,16 @@ static NSString *MFFlymeInputContractName(
         MFShellClientSurfaceEvidence(shellHost);
     BOOL clientSurfaceEvidenceAvailable =
         [clientSurfaceEvidence[@"available"] boolValue];
-    BOOL clientSurfaceLive = structuralBindingValid &&
+    BOOL heuristicClientSurfaceLive = structuralBindingValid &&
         [clientSurfaceEvidence[@"live"] boolValue];
+    // 143 proved that a visible SBSceneView descendant is not sufficient:
+    // the factory-created SceneView can remain completely black while the
+    // class-name heuristic reports live. Keep direct hosts hidden until a
+    // concrete remote-content contract is identified by the 144 evidence.
+    BOOL directRemoteSurfaceContractVerified =
+        !directNativeSceneViewHost;
+    BOOL clientSurfaceLive = heuristicClientSurfaceLive &&
+        directRemoteSurfaceContractVerified;
 
     // UIKit exposes the expected presenter's presentationView contract, but
     // it does not expose a safe, verified read-only API that says which
@@ -4197,6 +4205,10 @@ static NSString *MFFlymeInputContractName(
     }
     if (!clientSurfaceEvidenceAvailable) {
         [failureReasons addObject:@"client-surface-evidence-unavailable"];
+    } else if (directNativeSceneViewHost &&
+               !directRemoteSurfaceContractVerified) {
+        [failureReasons addObject:
+            @"direct-host-remote-surface-contract-unverified"];
     } else if (!clientSurfaceLive) {
         [failureReasons addObject:@"client-surface-not-live"];
     }
@@ -4210,6 +4222,9 @@ static NSString *MFFlymeInputContractName(
         @"sessionPhaseReady": @(sessionPhaseReady),
         @"directNativeSceneViewHost": @(directNativeSceneViewHost),
         @"ownerBindingValid": @(ownerBindingValid),
+        @"heuristicClientSurfaceLive": @(heuristicClientSurfaceLive),
+        @"directRemoteSurfaceContractVerified": @(
+            directRemoteSurfaceContractVerified),
         @"expectedPresenterClass": expectedPresenter == nil ? @"" :
             NSStringFromClass([expectedPresenter class]),
         @"expectedPresenterToken": MFShellObjectToken(expectedPresenter),

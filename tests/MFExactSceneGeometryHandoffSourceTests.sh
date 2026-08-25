@@ -55,6 +55,8 @@ for required in \
     'candidateAttached=0' \
     'candidateRevealed=0' \
     'stage=native-scene-view-direct-host-admission-v142' \
+    'stage=native-scene-view-content-v144' \
+    'contentMutationInvoked=0' \
     'system-handle-native-scene-view-direct-host' \
     '@"directNativeSceneViewHost": @YES' \
     '@"nativeSceneViewHandleIdentityVerified": @YES' \

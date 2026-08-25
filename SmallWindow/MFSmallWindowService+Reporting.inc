@@ -717,6 +717,46 @@
     BOOL liveSurfaceBinding = [self.context.presenter
         hasLiveSurfaceBindingForSession:coordinator.activeSession
                               diagnostics:&surfaceBinding];
+    NSDictionary<NSString *, id> *clientSurfaceEvidence =
+        [surfaceBinding[@"clientSurfaceEvidence"]
+            isKindOfClass:NSDictionary.class] ?
+            surfaceBinding[@"clientSurfaceEvidence"] : @{};
+    if (directNativeSceneViewHost &&
+        (pollIndex == 0 || pollIndex == 1 || pollIndex % 25 == 0)) {
+        NSArray<NSString *> *viewClasses =
+            [clientSurfaceEvidence[@"candidateViewClasses"]
+                isKindOfClass:NSArray.class] ?
+                clientSurfaceEvidence[@"candidateViewClasses"] : @[];
+        NSArray<NSString *> *layerClasses =
+            [clientSurfaceEvidence[@"candidateLayerClasses"]
+                isKindOfClass:NSArray.class] ?
+                clientSurfaceEvidence[@"candidateLayerClasses"] : @[];
+        NSLog(@"[MeiFlow] small-window evidence stage=direct-host-surface-content-v144 bundle=%@ poll=%lu heuristicLive=%d contractVerified=%d finalLiveBinding=%d available=%d descendantViews=%lu visibleViews=%lu descendantLayers=%lu visibleLayers=%lu visibleCandidates=%lu visibleContentsLayers=%lu candidateViews=%@ candidateLayers=%@ hostLayerClass=%@ hostLayerSublayers=%@ hostLayerContents=%d hostRevealed=0 businessMutation=0",
+              bundleIdentifier ?: @"",
+              (unsigned long)pollIndex,
+              [surfaceBinding[@"heuristicClientSurfaceLive"] boolValue],
+              [surfaceBinding[@"directRemoteSurfaceContractVerified"]
+                  boolValue],
+              liveSurfaceBinding,
+              [clientSurfaceEvidence[@"available"] boolValue],
+              (unsigned long)[clientSurfaceEvidence[
+                  @"descendantViewCount"] unsignedIntegerValue],
+              (unsigned long)[clientSurfaceEvidence[
+                  @"visibleDescendantViewCount"] unsignedIntegerValue],
+              (unsigned long)[clientSurfaceEvidence[
+                  @"descendantLayerCount"] unsignedIntegerValue],
+              (unsigned long)[clientSurfaceEvidence[
+                  @"visibleDescendantLayerCount"] unsignedIntegerValue],
+              (unsigned long)[clientSurfaceEvidence[
+                  @"visibleClientCandidateCount"] unsignedIntegerValue],
+              (unsigned long)[clientSurfaceEvidence[
+                  @"visibleContentsLayerCount"] unsignedIntegerValue],
+              [viewClasses componentsJoinedByString:@"|"],
+              [layerClasses componentsJoinedByString:@"|"],
+              surfaceBinding[@"hostLayerClass"] ?: @"",
+              surfaceBinding[@"hostLayerSublayerCount"] ?: @0,
+              [surfaceBinding[@"hostLayerContentsAvailable"] boolValue]);
+    }
     NSArray<NSString *> *bindingFailureValues =
         [surfaceBinding[@"failureReasons"] isKindOfClass:NSArray.class] ?
             surfaceBinding[@"failureReasons"] : @[];

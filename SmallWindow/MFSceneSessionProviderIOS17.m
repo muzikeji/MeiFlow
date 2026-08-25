@@ -2391,6 +2391,62 @@ static BOOL MFSceneSessionCreatePresenterHostView(
                       nativeViewClass, NO, @"removeFromSuperview"),
                   MFSceneSessionMethodTypes(
                       nativeViewClass, NO, @"setAlpha:"));
+            id contentView = MFSceneSessionExactObjectGetter(
+                nativeSceneView, @"contentView", @"@16@0:8");
+            id hostViewValue = MFSceneSessionExactObjectGetter(
+                nativeSceneView, @"hostView", @"@16@0:8");
+            id contentViewController = MFSceneSessionExactObjectGetter(
+                nativeSceneView, @"contentViewController", @"@16@0:8");
+            id hostViewController = MFSceneSessionExactObjectGetter(
+                nativeSceneView, @"hostViewController", @"@16@0:8");
+            NSMutableArray<NSString *> *directSubviewClasses =
+                [NSMutableArray array];
+            for (UIView *subview in [(UIView *)nativeSceneView subviews]) {
+                if (directSubviewClasses.count >= 12) {
+                    break;
+                }
+                [directSubviewClasses addObject:
+                    MFSceneSessionClassName(subview)];
+            }
+            NSMutableArray<NSString *> *directSublayerClasses =
+                [NSMutableArray array];
+            NSUInteger directSublayersWithContents = 0;
+            CALayer *nativeRootLayer = [(UIView *)nativeSceneView layer];
+            for (CALayer *sublayer in nativeRootLayer.sublayers) {
+                if (sublayer.contents != nil) {
+                    directSublayersWithContents += 1;
+                }
+                if (directSublayerClasses.count < 12) {
+                    [directSublayerClasses addObject:
+                        MFSceneSessionClassName(sublayer)];
+                }
+            }
+            NSLog(@"[MeiFlow] small-window evidence stage=native-scene-view-content-v144 scene=%@ class=%@ contentViewTypes=%@ contentViewClass=%@ contentViewSameSelf=%d setContentViewTypes=%@ hostViewTypes=%@ hostViewClass=%@ hostViewSameSelf=%d contentViewControllerTypes=%@ contentViewControllerClass=%@ hostViewControllerTypes=%@ hostViewControllerClass=%@ directSubviewCount=%lu directSubviewClasses=%@ directSublayerCount=%lu directSublayerClasses=%@ directSublayersWithContents=%lu invalidateTypes=%@ readOnly=1 contentMutationInvoked=0 candidateAttached=0 candidateRevealed=0",
+                  sceneIdentifier ?: @"",
+                  MFSceneSessionClassName(nativeSceneView),
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"contentView"),
+                  MFSceneSessionClassName(contentView),
+                  contentView == nativeSceneView,
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"setContentView:"),
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"hostView"),
+                  MFSceneSessionClassName(hostViewValue),
+                  hostViewValue == nativeSceneView,
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"contentViewController"),
+                  MFSceneSessionClassName(contentViewController),
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"hostViewController"),
+                  MFSceneSessionClassName(hostViewController),
+                  (unsigned long)[(UIView *)nativeSceneView subviews].count,
+                  [directSubviewClasses componentsJoinedByString:@"|"],
+                  (unsigned long)nativeRootLayer.sublayers.count,
+                  [directSublayerClasses componentsJoinedByString:@"|"],
+                  (unsigned long)directSublayersWithContents,
+                  MFSceneSessionMethodTypes(
+                      nativeViewClass, NO, @"invalidate"));
             BOOL exactHandleIdentity =
                 returnedSceneHandle == sceneHandle ||
                 returnedApplicationSceneHandle == sceneHandle;
