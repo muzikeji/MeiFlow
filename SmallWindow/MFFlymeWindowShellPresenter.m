@@ -4083,6 +4083,16 @@ static NSString *MFFlymeInputContractName(
             @selector(sceneViewControllerObject)]) {
         expectedSceneViewController = session.sceneViewControllerObject;
     }
+    UIView *expectedControllerRootView = nil;
+    if ([session respondsToSelector:
+            @selector(sceneViewControllerRootViewObject)]) {
+        expectedControllerRootView =
+            session.sceneViewControllerRootViewObject;
+    }
+    UIView *expectedNativeContentView = nil;
+    if ([session respondsToSelector:@selector(nativeContentViewObject)]) {
+        expectedNativeContentView = session.nativeContentViewObject;
+    }
     UIView *expectedHost = session == nil ? nil : session.hostView;
     NSDictionary<NSString *, id> *sessionDiagnostics = @{};
     if ([session respondsToSelector:@selector(diagnosticSnapshot)] &&
@@ -4101,9 +4111,25 @@ static NSString *MFFlymeInputContractName(
         directNativeSceneViewHost &&
         [sessionHostDetails[@"controllerOwnedNativeSceneViewHost"]
             boolValue];
+    BOOL controllerOwnedDualCanvasEvidenceOnly =
+        controllerOwnedNativeSceneViewHost &&
+        [sessionHostDetails[@"controllerOwnedDualCanvasEvidenceOnly"]
+            boolValue];
+    BOOL remoteSurfaceRevealAllowed = !directNativeSceneViewHost ||
+        [sessionHostDetails[@"remoteSurfaceRevealAllowed"] boolValue];
+    BOOL dualCanvasObjectsAvailable =
+        expectedControllerRootView != nil &&
+        expectedNativeContentView != nil;
+    BOOL nativeContentBelongsToControllerRoot =
+        dualCanvasObjectsAvailable &&
+        (expectedNativeContentView == expectedControllerRootView ||
+         [expectedNativeContentView
+             isDescendantOfView:expectedControllerRootView]);
     BOOL controllerOwnerIdentityVerified =
         controllerOwnedNativeSceneViewHost &&
         expectedSceneViewController != nil &&
+        dualCanvasObjectsAvailable &&
+        nativeContentBelongsToControllerRoot &&
         [sessionHostDetails[
             @"sceneViewControllerHandleIdentityVerified"] boolValue] &&
         [sessionHostDetails[
@@ -4125,6 +4151,21 @@ static NSString *MFFlymeInputContractName(
     UIView *expectedSuperview = self.contentCardView;
     UIWindow *hostWindow = shellHost.window;
     UIView *hostSuperview = shellHost.superview;
+    UIWindow *controllerRootWindow = expectedControllerRootView.window;
+    UIWindow *nativeContentWindow = expectedNativeContentView.window;
+    CGRect nativeContentFrameInControllerRoot = CGRectNull;
+    CGRect nativeContentFrameInOverlay = CGRectNull;
+    if (nativeContentBelongsToControllerRoot) {
+        nativeContentFrameInControllerRoot = [expectedNativeContentView
+            convertRect:expectedNativeContentView.bounds
+              toView:expectedControllerRootView];
+    }
+    if (expectedNativeContentView != nil && overlayWindow != nil &&
+        expectedNativeContentView.window == overlayWindow) {
+        nativeContentFrameInOverlay = [expectedNativeContentView
+            convertRect:expectedNativeContentView.bounds
+              toView:overlayWindow];
+    }
     CGRect hostFrameInWindow = CGRectNull;
     BOOL hostVisibleGeometry = MFShellViewHasVisibleGeometry(
         shellHost,
@@ -4165,30 +4206,44 @@ static NSString *MFFlymeInputContractName(
 
     NSDictionary<NSString *, id> *clientSurfaceEvidence =
         MFShellClientSurfaceEvidence(shellHost);
+    NSDictionary<NSString *, id> *nativeContentSurfaceEvidence =
+        MFShellClientSurfaceEvidence(expectedNativeContentView);
+    BOOL nativeContentSurfaceEvidenceAvailable =
+        [nativeContentSurfaceEvidence[@"available"] boolValue];
+    NSDictionary<NSString *, id> *effectiveSurfaceEvidence =
+        directNativeSceneViewHost ? nativeContentSurfaceEvidence :
+            clientSurfaceEvidence;
     BOOL clientSurfaceEvidenceAvailable =
-        [clientSurfaceEvidence[@"available"] boolValue];
+        directNativeSceneViewHost ?
+            nativeContentSurfaceEvidenceAvailable :
+            [clientSurfaceEvidence[@"available"] boolValue];
     BOOL heuristicClientSurfaceLive = structuralBindingValid &&
-        [clientSurfaceEvidence[@"live"] boolValue];
+        [effectiveSurfaceEvidence[@"live"] boolValue];
     NSUInteger visibleCandidateLayerCount =
-        [clientSurfaceEvidence[@"visibleClientCandidateLayerCount"]
+        [nativeContentSurfaceEvidence[
+            @"visibleClientCandidateLayerCount"]
             unsignedIntegerValue];
     NSUInteger visibleContentsLayerCount =
-        [clientSurfaceEvidence[@"visibleContentsLayerCount"]
+        [nativeContentSurfaceEvidence[@"visibleContentsLayerCount"]
             unsignedIntegerValue];
-    BOOL rootLayerHasConcreteRemoteContent = hostLayer != nil &&
-        (hostLayer.contents != nil ||
-         MFShellClassDescribesClientSurface(hostLayer.class));
+    CALayer *nativeContentLayer = expectedNativeContentView.layer;
+    BOOL nativeRootLayerHasConcreteRemoteContent =
+        nativeContentLayer != nil &&
+        (nativeContentLayer.contents != nil ||
+         MFShellClassDescribesClientSurface(nativeContentLayer.class));
     BOOL concreteRemoteLayerEvidence =
         visibleCandidateLayerCount > 0 ||
         visibleContentsLayerCount > 0 ||
-        rootLayerHasConcreteRemoteContent;
+        nativeRootLayerHasConcreteRemoteContent;
     // A Scene-named UIView alone is not remote-content evidence: 143/144
     // proved that the nil-requester background shell satisfies that heuristic.
     // The controller-owned host must additionally expose a concrete remote
     // layer class or layer contents before it can be revealed.
     BOOL directRemoteSurfaceContractVerified =
         !directNativeSceneViewHost ||
-        (controllerOwnerIdentityVerified && concreteRemoteLayerEvidence);
+        (remoteSurfaceRevealAllowed &&
+         !controllerOwnedDualCanvasEvidenceOnly &&
+         controllerOwnerIdentityVerified && concreteRemoteLayerEvidence);
     BOOL clientSurfaceLive = heuristicClientSurfaceLive &&
         directRemoteSurfaceContractVerified;
 
@@ -4225,6 +4280,10 @@ static NSString *MFFlymeInputContractName(
                !controllerOwnerIdentityVerified) {
         [failureReasons addObject:
             @"scene-view-controller-identity-unverified"];
+    }
+    if (controllerOwnedDualCanvasEvidenceOnly) {
+        [failureReasons addObject:
+            @"controller-owned-dual-canvas-evidence-only"];
     }
     if (!directNativeSceneViewHost && !presentationViewABIAvailable) {
         [failureReasons addObject:@"presentation-view-getter-abi-unavailable"];
@@ -4274,6 +4333,13 @@ static NSString *MFFlymeInputContractName(
         @"directNativeSceneViewHost": @(directNativeSceneViewHost),
         @"controllerOwnedNativeSceneViewHost": @(
             controllerOwnedNativeSceneViewHost),
+        @"controllerOwnedDualCanvasEvidenceOnly": @(
+            controllerOwnedDualCanvasEvidenceOnly),
+        @"remoteSurfaceRevealAllowed": @(
+            remoteSurfaceRevealAllowed),
+        @"dualCanvasObjectsAvailable": @(dualCanvasObjectsAvailable),
+        @"nativeContentBelongsToControllerRoot": @(
+            nativeContentBelongsToControllerRoot),
         @"controllerOwnerIdentityVerified": @(
             controllerOwnerIdentityVerified),
         @"expectedSceneViewControllerClass":
@@ -4281,14 +4347,55 @@ static NSString *MFFlymeInputContractName(
                 NSStringFromClass([expectedSceneViewController class]),
         @"expectedSceneViewControllerToken":
             MFShellObjectToken(expectedSceneViewController),
+        @"expectedControllerRootViewToken":
+            MFShellObjectToken(expectedControllerRootView),
+        @"expectedControllerRootViewClass":
+            expectedControllerRootView == nil ? @"" :
+                NSStringFromClass(expectedControllerRootView.class),
+        @"controllerRootFrame": expectedControllerRootView == nil ? @"" :
+            NSStringFromCGRect(expectedControllerRootView.frame),
+        @"controllerRootBounds": expectedControllerRootView == nil ? @"" :
+            NSStringFromCGRect(expectedControllerRootView.bounds),
+        @"controllerRootCenter": expectedControllerRootView == nil ? @"" :
+            NSStringFromCGPoint(expectedControllerRootView.center),
+        @"controllerRootTransform": expectedControllerRootView == nil ? @"" :
+            NSStringFromCGAffineTransform(
+                expectedControllerRootView.transform),
+        @"controllerRootWindowToken":
+            MFShellObjectToken(controllerRootWindow),
+        @"nativeContentViewToken":
+            MFShellObjectToken(expectedNativeContentView),
+        @"nativeContentViewClass": expectedNativeContentView == nil ? @"" :
+            NSStringFromClass(expectedNativeContentView.class),
+        @"nativeContentFrame": expectedNativeContentView == nil ? @"" :
+            NSStringFromCGRect(expectedNativeContentView.frame),
+        @"nativeContentBounds": expectedNativeContentView == nil ? @"" :
+            NSStringFromCGRect(expectedNativeContentView.bounds),
+        @"nativeContentCenter": expectedNativeContentView == nil ? @"" :
+            NSStringFromCGPoint(expectedNativeContentView.center),
+        @"nativeContentTransform": expectedNativeContentView == nil ? @"" :
+            NSStringFromCGAffineTransform(
+                expectedNativeContentView.transform),
+        @"nativeContentWindowToken":
+            MFShellObjectToken(nativeContentWindow),
+        @"nativeContentFrameInControllerRoot":
+            CGRectIsNull(nativeContentFrameInControllerRoot) ? @"" :
+                NSStringFromCGRect(nativeContentFrameInControllerRoot),
+        @"nativeContentFrameInOverlay":
+            CGRectIsNull(nativeContentFrameInOverlay) ? @"" :
+                NSStringFromCGRect(nativeContentFrameInOverlay),
         @"ownerBindingValid": @(ownerBindingValid),
         @"heuristicClientSurfaceLive": @(heuristicClientSurfaceLive),
         @"directRemoteSurfaceContractVerified": @(
             directRemoteSurfaceContractVerified),
         @"concreteRemoteLayerEvidence": @(
             concreteRemoteLayerEvidence),
-        @"rootLayerHasConcreteRemoteContent": @(
-            rootLayerHasConcreteRemoteContent),
+        @"nativeRootLayerHasConcreteRemoteContent": @(
+            nativeRootLayerHasConcreteRemoteContent),
+        @"nativeContentSurfaceEvidence":
+            nativeContentSurfaceEvidence ?: @{},
+        @"nativeContentSurfaceEvidenceAvailable": @(
+            nativeContentSurfaceEvidenceAvailable),
         @"expectedPresenterClass": expectedPresenter == nil ? @"" :
             NSStringFromClass([expectedPresenter class]),
         @"expectedPresenterToken": MFShellObjectToken(expectedPresenter),
@@ -4339,7 +4446,7 @@ static NSString *MFFlymeInputContractName(
             @(-1) : @(hostPresentationLayer.opacity),
         @"hostLayerTree": hostLayer == nil ? @{} :
             MFShellLayerSnapshot(hostLayer, 3),
-        @"clientSurfaceEvidence": clientSurfaceEvidence,
+        @"clientSurfaceEvidence": effectiveSurfaceEvidence,
         @"structuralBindingValid": @(structuralBindingValid),
         @"clientSurfaceEvidenceAvailable":
             @(clientSurfaceEvidenceAvailable),

@@ -31,7 +31,7 @@
 - **安装与重载**：设备端验包一致后，先单独执行 `dpkg -i` 并核对 `dpkg-query -W com.xcode.meiflow` 已切到目标版本；再单独执行 `/usr/bin/sbreload`。两步不得用一个无法区分失败阶段的命令串联。
 - **重载后强制核对**：重新 SSH 连接，要求 `launchctl print system/com.apple.SpringBoard` 为 `state=running` 并记录新 PID；只读复制设备实际 `/usr/lib/TweakInject/MeiFlow.dylib` 和 `/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs` 到 Mac 临时目录，用 `dwarfdump --uuid`、`vtool -show-build` 与候选 payload 比较。随后检查重载时间后的 SpringBoard/MeiFlow crash。dpkg 版本、实际 UUID、候选身份三者任一不一致时不得进入功能验收。
 - **证据边界**：上传、安装、重载、UUID 一致和 SpringBoard running 只证明候选正确生效，不等于 Mini、侧边小窗、键盘、通知或 QuickReply 业务功能已通过；功能仍需用户动作与对应日志/视觉证据。
-- **当前目标设备基线**：设备已安装`0.8.8-145`。145真机已确认`SBDeviceApplicationSceneViewController initWithSceneHandle:`、`sceneHandle/view/_sceneView`、content reference geometry和`invalidate`精确ABI，允许146仅对exact handle实例化该Controller。跨方向必须由Controller拥有SceneView；禁止旧nil-requester factory、`_setSceneView:`、第二Scene、pixel rotation、App orientation setter、公开geometry request、Presenter重复重建和固定延时。隐藏staging只有在Controller/SceneView/handle/原生尺寸与具体remote layer合同均成立时才reveal；失败单次invalidate并回滚，不得回退跨方向旧Presenter。同方向Presenter保留。
+- **当前目标设备基线**：设备已安装`0.8.8-146`。146真机确认Controller root是当前container canvas、owned SceneView是target content canvas，跨方向不得强制两者bounds相同。147只允许透明reference-size envelope隐藏挂载未改bounds的Controller root，并独立观察owned SceneView坐标与remote layer；`controllerOwnedDualCanvasEvidenceOnly=YES`及`remoteSurfaceRevealAllowed=NO`必须同时进入Final，任何证据都不得reveal。仍禁止旧nil-requester factory、`_setSceneView:`、第二Scene、pixel rotation、App orientation setter、公开geometry request、Presenter重复重建和固定延时；失败detach后单次invalidate，不回退跨方向旧Presenter。同方向Presenter保留。
 
 ### 1.3 统一原生小窗长期合同（128 起）
 

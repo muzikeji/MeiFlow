@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-25
-当前设备安装基线为 `0.8.8-145`。145真机证明点击、exact Scene激活、进程恢复、目标横屏画布均成功；失败只在nil-requester SceneView没有Controller/Presenter owner和remote layer。运行时已确认`SBDeviceApplicationSceneViewController initWithSceneHandle:`、`sceneHandle`、`view`、`_sceneView`、`setContentReferenceSize:withContentOrientation:andContainerOrientation:`与`invalidate`的精确ABI。源码候选`0.8.8-146`据此改为Controller-owned隐藏staging：只有Controller/SceneView/handle/原生尺寸和具体remote layer全部成立才reveal，失败单次`invalidate`并回滚；不调用旧SceneView factory或`_setSceneView:`，不回退跨方向旧Presenter。同方向Presenter保持。runtime `0.8.8` / build `808` / schema `68`
+当前设备安装基线为 `0.8.8-146`。146真机确认Controller/handle/owned SceneView均成功且owned内容为正确`852×393`，但系统Controller root保持容器画布`393×852`；146把两者错误要求为同尺寸，故在隐藏挂载前主动拒绝并单次invalidate。源码候选`0.8.8-147`按真实双画布拆为attachment envelope、Controller root和owned SceneView：只隐藏挂载并记录两者frame/bounds/center/transform/window/converted rect及owned remote layer，`evidenceOnly=YES + remoteSurfaceRevealAllowed=NO`双门禁止reveal；不调用旧SceneView factory或`_setSceneView:`，不回退跨方向旧Presenter。同方向Presenter保持。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,7 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-146` 统一原生小窗架构（Controller-owned native host）
+### D0.N `0.8.8-147` 统一原生小窗架构（Controller-owned dual-canvas evidence）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -551,7 +551,39 @@
   >=17.1.1 && <17.1.2`；六个payload plist lint通过，无dSYM/object/debug/map文件。Final dylib包含
   v146 Controller input/result/reject/exception、owned surface和single-invalidate标记；不含v145 ABI、v144
   surface、旧nil-requester host strategy、client orientation mutation或pixel rotation标记。只读审计目录=
-  `/private/tmp/meiflow-088146-final-audit.SbPdBU`。尚未上传、安装、重载或真机功能取证。
+  `/private/tmp/meiflow-088146-final-audit.SbPdBU`。后续设备已安装并核对主/Prefs UUID一致。
+- **146实机裁决**：`18:20:17.524`解析exact已有王者Scene和landscape目标；Scene transaction/
+  lifecycle均提交`852×393/orientation=3`。`18:20:17.653`Controller input ABI全部有效；约1.18ms后
+  `SBDeviceApplicationSceneViewController`创建成功，Controller/owned view/handle/Scene身份全部exact，
+  owned view属于root且bounds=`852×393`。但root UIView保持container bounds=`393×852`，146
+  `exactGeometry`同时要求root和owned等于reference size，故`admitted=0`；0.24ms后`invalidated=1`，
+  没有attach、Surface poll、黑壳或crash。根因是本地把container/content canvas误作同一画布，
+  不是Controller、Scene、方向或进程失败。
+- **146证据身份**：raw=`/private/tmp/meiflow-088146-live.FKMZmu/idevicesyslog-full.txt`，
+  `146397627` bytes / `882264`行，SHA-256=
+  `0bb9fe08ae07bea8806b8fe213f517c1df5f8d73e2c9742220cfa04bdbd682e3`。
+- **147源码边界**：admission只要求root非空且aspect匹配containerOrientation、owned bounds精确等于
+  reference size、父子/handle/Scene identity不变、root尚未挂载；反向测试禁止再出现
+  `controllerBounds == referenceSize`。成功后创建透明reference-size evidence envelope并把未改bounds的
+  root作为其子view，owned SceneView继续留在root。Hosted Session分别保留Controller、root和owned。
+  hidden attach后的poll 0/1/5/25/50记录root/owned frame/bounds/center/transform/window、owned rect到root/
+  overlay的转换，以及只从owned SceneView遍历的candidate layer/contents证据。147显式设置
+  `controllerOwnedDualCanvasEvidenceOnly=YES`、`remoteSurfaceRevealAllowed=NO`，Surface合同逻辑同时要求
+  allowed且非evidence-only，因此即使发现remote layer也不能reveal；timeout/关闭仍detach envelope并
+  单次invalidate Controller。
+- **147离线状态**：双画布/禁止reveal source guard、完整`tests/run.sh`和RootHide arm64e
+  `FINALPACKAGE=1 PACKAGE_VERSION=0.8.8-147`首次构建通过；不证明真机hidden attach、坐标映射或
+  owned remote layer存在。
+- **147 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-147_iphoneos-arm64e.deb`，
+  `677288` bytes，构建时间=`2026-08-25 18:36:06 +0800`，SHA-256=
+  `b4643894d9ea43f0851386c3a3c703fa7cc3212e49fe004d19f53e1943d99bea`。主/Prefs UUID=
+  `7D504795-F315-3D2F-A0FB-4117A2F6C61A` / `239E78DD-0853-342F-8DB1-4A109F755E3E`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-147/iphoneos-arm64e/Installed-Size 2304/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，无dSYM/object/debug/map文件。Final dylib包含
+  v147 Controller ABI/input/result/reject/exception、双画布geometry、owned surface、evidence-only和
+  reveal-authorization标记；不含146单画布、144 direct surface、旧host strategy、client orientation
+  mutation或pixel rotation标记。只读审计目录=`/private/tmp/meiflow-088147-final-audit.Narxlk`。
+  尚未上传、安装、重载或真机取证。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、

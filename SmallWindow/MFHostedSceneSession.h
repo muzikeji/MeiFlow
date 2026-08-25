@@ -44,6 +44,9 @@ typedef void (^MFHostedSceneSessionPresentationRefreshCompletion)(
 // the retained owner lets the shell verify that distinction without treating
 // the controller as a presenter.
 @property (nonatomic, strong, readonly) id sceneViewControllerObject;
+@property (nonatomic, strong, readonly) UIView
+    *sceneViewControllerRootViewObject;
+@property (nonatomic, strong, readonly) UIView *nativeContentViewObject;
 @property (nonatomic, strong, readonly) id applicationObject;
 @property (nonatomic, copy, readonly) NSString *sceneIdentifierValue;
 

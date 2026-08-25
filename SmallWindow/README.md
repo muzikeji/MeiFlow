@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前源码候选：**0.8.8-146 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。145真机确认click/Scene activation/process/横屏原生画布均已走通，并确认`SBDeviceApplicationSceneViewController initWithSceneHandle:`、`sceneHandle/view/_sceneView`、content reference geometry与`invalidate`精确ABI。146跨方向从exact handle创建并保留Controller，使用其owned SceneView；隐藏挂载后只有owner identity、原生尺寸和具体remote layer全部成立才reveal，失败单次invalidate。旧nil-requester factory不再执行，不调用`_setSceneView:`，不回退跨方向旧Presenter；同方向Presenter保留。完整离线测试和首次arm64e Final编译已通过，待实机取证。产品动作和当前
+当前源码候选：**0.8.8-147 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。146真机确认系统Controller root=`393×852`容器画布、owned `SBDeviceApplicationSceneView`=`852×393`内容画布且handle/父子身份正确；单画布强校验导致attach前主动拒绝。147使用透明`852×393` evidence envelope隐藏挂载未改bounds的root，Session同时保留root/owned对象，并从owned SceneView记录坐标映射、transform、window和remote layer。`evidenceOnly=YES + remoteSurfaceRevealAllowed=NO`双门固定禁止显示，结束detach并单次invalidate。旧nil-requester factory不再执行，不调用`_setSceneView:`，不回退跨方向旧Presenter；同方向Presenter保留。完整离线测试和首次arm64e Final编译已通过，待实机取证。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 统一小窗职责见 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)，

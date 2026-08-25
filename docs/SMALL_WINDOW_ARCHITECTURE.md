@@ -1,10 +1,10 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-146`Controller-owned native host候选。145真机已确认Controller构造、handle、root view、
-`_sceneView`、content reference geometry与invalidate精确ABI。146跨方向只从exact handle创建并保留
-`SBDeviceApplicationSceneViewController`，使用其拥有的SceneView；隐藏staging必须同时通过owner identity、
-原生尺寸和具体remote layer门才reveal。失败单次invalidate，不调用旧nil-requester factory或`_setSceneView:`，
-不fallback到跨方向旧Presenter；同方向Presenter保留。
+状态：`0.8.8-147`Controller-owned双画布隐藏取证候选。146真机确认Controller root=`393×852`
+container canvas、owned SceneView=`852×393`content canvas且handle/父子身份完全正确；旧单画布门在attach前
+误拒绝。147以透明target-size envelope隐藏挂载未改bounds的root，同时保留并单独观察owned SceneView；记录
+两者坐标/transform/window/converted rect与owned layer tree。147双门禁止reveal，结束后detach并单次invalidate；
+不调用旧nil-requester factory或`_setSceneView:`，不fallback到跨方向旧Presenter；同方向Presenter保留。
 
 ## 1. 不变量
 
@@ -15,8 +15,8 @@ one process
   -> one exact FBScene / SBDeviceApplicationSceneHandle
   -> one retained owner lease
   -> same aspect: UIScenePresentationManager / active _UIScenePresenter
-  -> cross aspect: SBDeviceApplicationSceneViewController / owned SBApplicationSceneView
-  -> one native host / client CAContext
+  -> cross aspect: evidence envelope / container root / owned SBApplicationSceneView
+  -> one owned native content view / client CAContext
   -> one MeiFlow shell
 ```
 

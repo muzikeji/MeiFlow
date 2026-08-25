@@ -47,26 +47,32 @@ for required in \
     'newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:' \
     '_updateClientSettingsToInterfaceOrientation:withAnimationDuration:' \
     'candidateInvoked=0' \
-    'stage=scene-view-controller-key-abi-v146' \
-    'stage=scene-view-controller-methods-v146' \
-    'stage=scene-view-controller-owned-input-v146' \
-    'stage=scene-view-controller-owned-result-v146' \
-    'stage=scene-view-controller-owned-rejected-v146' \
-    'stage=scene-view-controller-owned-exception-v146' \
+    'stage=scene-view-controller-key-abi-v147' \
+    'stage=scene-view-controller-methods-v147' \
+    'stage=scene-view-controller-dual-canvas-input-v147' \
+    'stage=scene-view-controller-dual-canvas-result-v147' \
+    'stage=scene-view-controller-dual-canvas-rejected-v147' \
+    'stage=scene-view-controller-dual-canvas-exception-v147' \
     'SBDeviceApplicationSceneViewController' \
     '@"initWithSceneHandle:"' \
     '@"_sceneView"' \
     '@"setContentReferenceSize:withContentOrientation:andContainerOrientation:"' \
     'instanceCreated=1' \
     'candidateInvoked=1' \
-    'system-scene-view-controller-owned-host' \
+    'system-scene-view-controller-dual-canvas-evidence-envelope' \
     '@"directNativeSceneViewHost": @YES' \
     '@"controllerOwnedNativeSceneViewHost": @YES' \
+    '@"controllerOwnedDualCanvasEvidenceOnly": @YES' \
+    '@"remoteSurfaceRevealAllowed": @NO' \
     '@"nativeSceneViewHandleIdentityVerified": @YES' \
     '@"sceneViewControllerHandleIdentityVerified": @YES' \
     '@"sceneViewControllerSceneViewIdentityVerified": @YES' \
     '@"fallbackToDefaultPresenterAllowed": @NO' \
-    'The system Scene view controller did not produce an exact controller-owned native host.' \
+    'The system Scene view controller did not produce an exact dual-canvas evidence host.' \
+    'controllerRootMatchesContainerAspect' \
+    'ownedContentGeometryExact' \
+    'controllerRootUnattached' \
+    '[hostView addSubview:(UIView *)controllerView]' \
     'usesDirectNativeSceneViewHost' \
     'close-after-direct-native-host-detach' \
     'close-after-scene-view-controller-invalidate' \
@@ -168,6 +174,14 @@ if ! sed -n '/static BOOL MFSceneSessionCreateControllerOwnedHostView(/,/static 
         "$MF_PROVIDER" |
         grep -Fq 'MFSceneSessionInvalidateSceneViewController('; then
     fail "every rejected controller-owned host must invalidate its exact controller"
+fi
+
+if grep -Fq 'system-scene-view-controller-owned-host' "$MF_PROVIDER"; then
+    fail "the 146 single-canvas Controller host strategy must not remain active"
+fi
+if grep -Fq 'CGSizeEqualToSize(controllerBounds.size, referenceSize)' \
+        "$MF_PROVIDER"; then
+    fail "the container root canvas must not be forced to equal the cross-orientation content canvas"
 fi
 
 echo "MFExactSceneGeometryHandoffSourceTests passed"

@@ -721,8 +721,11 @@
         [surfaceBinding[@"clientSurfaceEvidence"]
             isKindOfClass:NSDictionary.class] ?
             surfaceBinding[@"clientSurfaceEvidence"] : @{};
+    BOOL dualCanvasEvidenceOnly = [surfaceBinding[
+        @"controllerOwnedDualCanvasEvidenceOnly"] boolValue];
     if (directNativeSceneViewHost &&
-        (pollIndex == 0 || pollIndex == 1 || pollIndex % 25 == 0)) {
+        (pollIndex == 0 || pollIndex == 1 || pollIndex == 5 ||
+         pollIndex % 25 == 0)) {
         NSArray<NSString *> *viewClasses =
             [clientSurfaceEvidence[@"candidateViewClasses"]
                 isKindOfClass:NSArray.class] ?
@@ -731,13 +734,33 @@
             [clientSurfaceEvidence[@"candidateLayerClasses"]
                 isKindOfClass:NSArray.class] ?
                 clientSurfaceEvidence[@"candidateLayerClasses"] : @[];
-        NSLog(@"[MeiFlow] small-window evidence stage=controller-owned-host-surface-v146 bundle=%@ poll=%lu controllerOwned=%d controllerOwnerVerified=%d concreteRemoteLayer=%d heuristicLive=%d contractVerified=%d finalLiveBinding=%d available=%d descendantViews=%lu visibleViews=%lu descendantLayers=%lu visibleLayers=%lu visibleCandidates=%lu visibleCandidateLayers=%lu visibleContentsLayers=%lu candidateViews=%@ candidateLayers=%@ hostLayerClass=%@ hostLayerSublayers=%@ hostLayerContents=%d hostRevealed=0 businessMutation=0",
+        NSLog(@"[MeiFlow] small-window evidence stage=controller-owned-dual-canvas-geometry-v147 bundle=%@ poll=%lu evidenceOnly=%d objectsAvailable=%d belongs=%d ownerVerified=%d rootClass=%@ rootFrame=%@ rootBounds=%@ rootCenter=%@ rootTransform=%@ rootWindow=%@ nativeClass=%@ nativeFrame=%@ nativeBounds=%@ nativeCenter=%@ nativeTransform=%@ nativeWindow=%@ nativeFrameInRoot=%@ nativeFrameInOverlay=%@ hostRevealed=0 businessMutation=0",
               bundleIdentifier ?: @"",
               (unsigned long)pollIndex,
-              [surfaceBinding[@"controllerOwnedNativeSceneViewHost"]
-                  boolValue],
+              dualCanvasEvidenceOnly,
+              [surfaceBinding[@"dualCanvasObjectsAvailable"] boolValue],
+              [surfaceBinding[
+                  @"nativeContentBelongsToControllerRoot"] boolValue],
               [surfaceBinding[@"controllerOwnerIdentityVerified"]
                   boolValue],
+              surfaceBinding[@"expectedControllerRootViewClass"] ?: @"",
+              surfaceBinding[@"controllerRootFrame"] ?: @"",
+              surfaceBinding[@"controllerRootBounds"] ?: @"",
+              surfaceBinding[@"controllerRootCenter"] ?: @"",
+              surfaceBinding[@"controllerRootTransform"] ?: @"",
+              surfaceBinding[@"controllerRootWindowToken"] ?: @"",
+              surfaceBinding[@"nativeContentViewClass"] ?: @"",
+              surfaceBinding[@"nativeContentFrame"] ?: @"",
+              surfaceBinding[@"nativeContentBounds"] ?: @"",
+              surfaceBinding[@"nativeContentCenter"] ?: @"",
+              surfaceBinding[@"nativeContentTransform"] ?: @"",
+              surfaceBinding[@"nativeContentWindowToken"] ?: @"",
+              surfaceBinding[@"nativeContentFrameInControllerRoot"] ?: @"",
+              surfaceBinding[@"nativeContentFrameInOverlay"] ?: @"");
+        NSLog(@"[MeiFlow] small-window evidence stage=controller-owned-content-surface-v147 bundle=%@ poll=%lu evidenceOnly=%d concreteRemoteLayer=%d heuristicLive=%d contractVerified=%d finalLiveBinding=%d available=%d descendantViews=%lu visibleViews=%lu descendantLayers=%lu visibleLayers=%lu visibleCandidates=%lu visibleCandidateLayers=%lu visibleContentsLayers=%lu candidateViews=%@ candidateLayers=%@ nativeRootConcrete=%d hostRevealed=0 businessMutation=0",
+              bundleIdentifier ?: @"",
+              (unsigned long)pollIndex,
+              dualCanvasEvidenceOnly,
               [surfaceBinding[@"concreteRemoteLayerEvidence"]
                   boolValue],
               [surfaceBinding[@"heuristicClientSurfaceLive"] boolValue],
@@ -762,9 +785,8 @@
                   @"visibleContentsLayerCount"] unsignedIntegerValue],
               [viewClasses componentsJoinedByString:@"|"],
               [layerClasses componentsJoinedByString:@"|"],
-              surfaceBinding[@"hostLayerClass"] ?: @"",
-              surfaceBinding[@"hostLayerSublayerCount"] ?: @0,
-              [surfaceBinding[@"hostLayerContentsAvailable"] boolValue]);
+              [surfaceBinding[
+                  @"nativeRootLayerHasConcreteRemoteContent"] boolValue]);
     }
     NSArray<NSString *> *bindingFailureValues =
         [surfaceBinding[@"failureReasons"] isKindOfClass:NSArray.class] ?

@@ -1183,7 +1183,7 @@ static NSString *MFSceneSessionFilteredIvarsV145(Class candidate) {
     return [entries componentsJoinedByString:@"|"];
 }
 
-static void MFSceneSessionLogSceneViewControllerABIV146(
+static void MFSceneSessionLogSceneViewControllerABIV147(
     NSString *bundleIdentifier,
     NSString *sceneIdentifier
 ) {
@@ -1200,7 +1200,7 @@ static void MFSceneSessionLogSceneViewControllerABIV146(
              depth += 1, current = class_getSuperclass(current)) {
             [hierarchy addObject:NSStringFromClass(current) ?: @""];
         }
-        NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-key-abi-v146 bundle=%@ scene=%@ className=%@ classPresent=%d hierarchy=%@ initDeviceTypes=%@ initSceneViewTypes=%@ sceneViewTypes=%@ setSceneViewTypes=%@ applicationSceneViewTypes=%@ setApplicationSceneViewTypes=%@ sceneHandleTypes=%@ setSceneHandleTypes=%@ applicationSceneHandleTypes=%@ viewTypes=%@ loadViewTypes=%@ invalidateTypes=%@ readOnly=1",
+        NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-key-abi-v147 bundle=%@ scene=%@ className=%@ classPresent=%d hierarchy=%@ initDeviceTypes=%@ initSceneViewTypes=%@ sceneViewTypes=%@ setSceneViewTypes=%@ applicationSceneViewTypes=%@ setApplicationSceneViewTypes=%@ sceneHandleTypes=%@ setSceneHandleTypes=%@ applicationSceneHandleTypes=%@ viewTypes=%@ loadViewTypes=%@ invalidateTypes=%@ readOnly=1",
               bundleIdentifier ?: @"",
               sceneIdentifier ?: @"",
               className,
@@ -1224,7 +1224,7 @@ static void MFSceneSessionLogSceneViewControllerABIV146(
               MFSceneSessionMethodTypes(candidate, NO, @"view"),
               MFSceneSessionMethodTypes(candidate, NO, @"loadView"),
               MFSceneSessionMethodTypes(candidate, NO, @"invalidate"));
-        NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-methods-v146 bundle=%@ className=%@ instanceMethods=%@ classMethods=%@ ivars=%@ readOnly=1",
+        NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-methods-v147 bundle=%@ className=%@ instanceMethods=%@ classMethods=%@ ivars=%@ readOnly=1",
               bundleIdentifier ?: @"",
               className,
               MFSceneSessionFilteredMethodsV145(candidate, NO),
@@ -1711,6 +1711,8 @@ static BOOL MFSceneSessionCreatePresenterHostView(
 @property (nonatomic, strong) id presentationManager;
 @property (nonatomic, strong) id scenePresenter;
 @property (nonatomic, strong) id sceneViewController;
+@property (nonatomic, strong) UIView *sceneViewControllerRootView;
+@property (nonatomic, strong) UIView *nativeContentView;
 @property (nonatomic, assign) BOOL sceneViewControllerInvalidated;
 @property (nonatomic, copy) NSString *sceneIdentifier;
 @property (nonatomic, copy) NSDictionary<NSString *, id> *hostDetails;
@@ -1761,6 +1763,14 @@ static BOOL MFSceneSessionCreatePresenterHostView(
     return self.sceneViewController;
 }
 
+- (UIView *)sceneViewControllerRootViewObject {
+    return self.sceneViewControllerRootView;
+}
+
+- (UIView *)nativeContentViewObject {
+    return self.nativeContentView;
+}
+
 - (id)applicationObject {
     return self.application;
 }
@@ -1799,6 +1809,14 @@ static BOOL MFSceneSessionCreatePresenterHostView(
             MFSceneSessionObjectToken(self.sceneViewController),
         @"sceneViewControllerInvalidated": @(
             self.sceneViewControllerInvalidated),
+        @"sceneViewControllerRootViewClass":
+            MFSceneSessionClassName(self.sceneViewControllerRootView),
+        @"sceneViewControllerRootViewToken":
+            MFSceneSessionObjectToken(self.sceneViewControllerRootView),
+        @"nativeContentViewClass":
+            MFSceneSessionClassName(self.nativeContentView),
+        @"nativeContentViewToken":
+            MFSceneSessionObjectToken(self.nativeContentView),
         @"hostClass": MFSceneSessionClassName(self.hostView),
         @"hostBounds": self.hostView == nil ? @"" :
             NSStringFromCGRect(self.hostView.bounds),
@@ -1817,10 +1835,14 @@ static BOOL MFSceneSessionCreatePresenterHostView(
     id sceneViewController = self.sceneViewController;
     if (sceneViewController == nil || self.sceneViewControllerInvalidated) {
         self.sceneViewController = nil;
+        self.sceneViewControllerRootView = nil;
+        self.nativeContentView = nil;
         return YES;
     }
     self.sceneViewControllerInvalidated = YES;
     self.sceneViewController = nil;
+    self.sceneViewControllerRootView = nil;
+    self.nativeContentView = nil;
     return MFSceneSessionInvalidateSceneViewController(
         sceneViewController, error
     );
@@ -2484,7 +2506,7 @@ static BOOL MFSceneSessionCreateControllerOwnedHostView(
             controllerClass, NO, @"_sceneView", @"@16@0:8") &&
         MFSceneSessionHasExactMethod(
             controllerClass, NO, @"invalidate", @"v16@0:8");
-    NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-owned-input-v146 scene=%@ controllerClass=%@ handleClass=%@ referenceSize=%@ contentOrientation=%ld containerOrientation=%ld inputValid=%d initTypes=%@ geometryTypes=%@ handleTypes=%@ viewTypes=%@ ownedSceneViewTypes=%@ invalidateTypes=%@ createsSecondScene=0 clientSurfaceRotationApplied=0 hostRequesterNil=0 instanceCreated=0 candidateInvoked=0",
+    NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-dual-canvas-input-v147 scene=%@ controllerClass=%@ handleClass=%@ referenceSize=%@ contentOrientation=%ld containerOrientation=%ld inputValid=%d initTypes=%@ geometryTypes=%@ handleTypes=%@ viewTypes=%@ ownedSceneViewTypes=%@ invalidateTypes=%@ createsSecondScene=0 clientSurfaceRotationApplied=0 hostRequesterNil=0 instanceCreated=0 candidateInvoked=0 evidenceOnly=1",
           sceneIdentifier ?: @"",
           NSStringFromClass(controllerClass) ?: @"",
           MFSceneSessionClassName(sceneHandle),
@@ -2593,25 +2615,52 @@ static BOOL MFSceneSessionCreateControllerOwnedHostView(
             (ownedSceneHandle == sceneHandle ||
              ownedApplicationSceneHandle == sceneHandle) &&
             handleScene == scene;
-        BOOL exactGeometry = controllerViewIsUIView &&
-            ownedSceneViewIsUIView &&
-            CGSizeEqualToSize(controllerBounds.size, referenceSize) &&
+        BOOL controllerRootHasGeometry = controllerViewIsUIView &&
+            !CGRectIsEmpty(controllerBounds);
+        BOOL controllerRootMatchesContainerAspect =
+            controllerRootHasGeometry &&
+            (UIInterfaceOrientationIsPortrait(
+                (UIInterfaceOrientation)containerOrientation) ==
+             (controllerBounds.size.height >=
+              controllerBounds.size.width));
+        BOOL ownedContentGeometryExact = ownedSceneViewIsUIView &&
             CGSizeEqualToSize(
                 ownedSceneViewBounds.size, referenceSize
             );
-        BOOL admitted = exactHandleIdentity && exactGeometry &&
-            ownedSceneViewBelongsToController;
-        NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-owned-result-v146 scene=%@ admitted=%d controllerClass=%@ controllerHandleExact=%d controllerViewClass=%@ controllerViewBounds=%@ ownedSceneViewClass=%@ ownedSceneViewBounds=%@ ownedSceneViewBelongsToController=%d ownedSceneViewHandleExact=%d handleSceneExact=%d geometryMutationInvoked=1 hostRequesterNil=0 instanceCreated=1 candidateInvoked=1 controllerRetained=1 controllerInvalidated=0 hostAttached=0 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0",
+        BOOL controllerRootUnattached = controllerViewIsUIView &&
+            [(UIView *)controllerView superview] == nil &&
+            [(UIView *)controllerView window] == nil;
+        BOOL admitted = exactHandleIdentity &&
+            controllerRootMatchesContainerAspect &&
+            ownedContentGeometryExact &&
+            ownedSceneViewBelongsToController &&
+            controllerRootUnattached;
+        NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-dual-canvas-result-v147 scene=%@ admitted=%d controllerClass=%@ controllerHandleExact=%d controllerViewClass=%@ controllerViewFrame=%@ controllerViewBounds=%@ controllerViewCenter=%@ controllerViewTransform=%@ controllerRootMatchesContainerAspect=%d controllerRootUnattached=%d ownedSceneViewClass=%@ ownedSceneViewFrame=%@ ownedSceneViewBounds=%@ ownedSceneViewCenter=%@ ownedSceneViewTransform=%@ ownedContentGeometryExact=%d ownedSceneViewBelongsToController=%d ownedSceneViewHandleExact=%d handleSceneExact=%d geometryMutationInvoked=1 hostRequesterNil=0 instanceCreated=1 candidateInvoked=1 controllerRetained=1 controllerInvalidated=0 hostAttached=0 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0 evidenceOnly=1",
               sceneIdentifier ?: @"",
               admitted,
               MFSceneSessionClassName(sceneViewController),
               returnedHandle == sceneHandle,
               MFSceneSessionClassName(controllerView),
+              controllerViewIsUIView ? NSStringFromCGRect(
+                  [(UIView *)controllerView frame]) : @"",
               controllerViewIsUIView ?
                   NSStringFromCGRect(controllerBounds) : @"",
+              controllerViewIsUIView ? NSStringFromCGPoint(
+                  [(UIView *)controllerView center]) : @"",
+              controllerViewIsUIView ? NSStringFromCGAffineTransform(
+                  [(UIView *)controllerView transform]) : @"",
+              controllerRootMatchesContainerAspect,
+              controllerRootUnattached,
               MFSceneSessionClassName(ownedSceneView),
+              ownedSceneViewIsUIView ? NSStringFromCGRect(
+                  [(UIView *)ownedSceneView frame]) : @"",
               ownedSceneViewIsUIView ?
                   NSStringFromCGRect(ownedSceneViewBounds) : @"",
+              ownedSceneViewIsUIView ? NSStringFromCGPoint(
+                  [(UIView *)ownedSceneView center]) : @"",
+              ownedSceneViewIsUIView ? NSStringFromCGAffineTransform(
+                  [(UIView *)ownedSceneView transform]) : @"",
+              ownedContentGeometryExact,
               ownedSceneViewBelongsToController,
               ownedSceneHandle == sceneHandle ||
                   ownedApplicationSceneHandle == sceneHandle,
@@ -2622,7 +2671,7 @@ static BOOL MFSceneSessionCreateControllerOwnedHostView(
                 MFSceneSessionInvalidateSceneViewController(
                     sceneViewController, &invalidateError
                 );
-            NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-owned-rejected-v146 scene=%@ invalidated=%d error=%@ hostAttached=0 hostRevealed=0 fallbackToDefaultPresenterAllowed=0",
+            NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-dual-canvas-rejected-v147 scene=%@ invalidated=%d error=%@ hostAttached=0 hostRevealed=0 fallbackToDefaultPresenterAllowed=0 evidenceOnly=1",
                   sceneIdentifier ?: @"",
                   invalidated,
                   invalidateError.localizedDescription ?: @"");
@@ -2630,7 +2679,7 @@ static BOOL MFSceneSessionCreateControllerOwnedHostView(
             if (error != NULL) {
                 *error = MFSceneSessionErrorWithContext(
                     MFSceneSessionProviderErrorPresentationViewUnavailable,
-                    @"The system Scene view controller did not produce an exact controller-owned native host.",
+                    @"The system Scene view controller did not produce an exact dual-canvas evidence host.",
                     @{
                         @"controllerHandleExact": @(
                             returnedHandle == sceneHandle),
@@ -2638,10 +2687,16 @@ static BOOL MFSceneSessionCreateControllerOwnedHostView(
                             MFSceneSessionClassName(controllerView),
                         @"controllerViewBounds": controllerViewIsUIView ?
                             NSStringFromCGRect(controllerBounds) : @"",
+                        @"controllerRootMatchesContainerAspect": @(
+                            controllerRootMatchesContainerAspect),
+                        @"controllerRootUnattached": @(
+                            controllerRootUnattached),
                         @"ownedSceneViewClass":
                             MFSceneSessionClassName(ownedSceneView),
                         @"ownedSceneViewBounds": ownedSceneViewIsUIView ?
                             NSStringFromCGRect(ownedSceneViewBounds) : @"",
+                        @"ownedContentGeometryExact": @(
+                            ownedContentGeometryExact),
                         @"ownedSceneViewBelongsToController": @(
                             ownedSceneViewBelongsToController),
                         @"ownedSceneViewHandleExact": @(
@@ -2657,7 +2712,14 @@ static BOOL MFSceneSessionCreateControllerOwnedHostView(
             return NO;
         }
 
-        UIView *hostView = (UIView *)controllerView;
+        UIView *hostView = [[UIView alloc] initWithFrame:(CGRect){
+            .origin = CGPointZero,
+            .size = referenceSize
+        }];
+        hostView.backgroundColor = UIColor.clearColor;
+        hostView.opaque = NO;
+        hostView.clipsToBounds = NO;
+        [hostView addSubview:(UIView *)controllerView];
         if (sceneViewControllerOut != NULL) {
             *sceneViewControllerOut = sceneViewController;
         }
@@ -2667,7 +2729,7 @@ static BOOL MFSceneSessionCreateControllerOwnedHostView(
         if (detailsOut != NULL) {
             *detailsOut = @{
                 @"hostStrategy":
-                    @"system-scene-view-controller-owned-host",
+                    @"system-scene-view-controller-dual-canvas-evidence-envelope",
                 @"validatedSceneIdentifier": sceneIdentifier ?: @"",
                 @"presentationViewClass":
                     MFSceneSessionClassName(hostView),
@@ -2677,15 +2739,25 @@ static BOOL MFSceneSessionCreateControllerOwnedHostView(
                     hostView.window != nil),
                 @"directNativeSceneViewHost": @YES,
                 @"controllerOwnedNativeSceneViewHost": @YES,
+                @"controllerOwnedDualCanvasEvidenceOnly": @YES,
+                @"remoteSurfaceRevealAllowed": @NO,
                 @"nativeSceneViewHandleIdentityVerified": @YES,
                 @"sceneViewControllerHandleIdentityVerified": @YES,
                 @"sceneViewControllerSceneViewIdentityVerified": @YES,
                 @"sceneViewControllerClass":
                     MFSceneSessionClassName(sceneViewController),
+                @"sceneViewControllerRootViewClass":
+                    MFSceneSessionClassName(controllerView),
+                @"sceneViewControllerRootViewBounds":
+                    NSStringFromCGRect(controllerBounds),
                 @"ownedSceneViewClass":
                     MFSceneSessionClassName(ownedSceneView),
                 @"ownedSceneViewBounds":
                     NSStringFromCGRect(ownedSceneViewBounds),
+                @"attachmentEnvelopeClass":
+                    MFSceneSessionClassName(hostView),
+                @"attachmentEnvelopeBounds":
+                    NSStringFromCGRect(hostView.bounds),
                 @"fallbackToDefaultPresenterAllowed": @NO,
                 @"nativeSceneViewReferenceSize":
                     NSStringFromCGSize(referenceSize),
@@ -2702,7 +2774,7 @@ static BOOL MFSceneSessionCreateControllerOwnedHostView(
         BOOL invalidated = MFSceneSessionInvalidateSceneViewController(
             sceneViewController, &invalidateError
         );
-        NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-owned-exception-v146 scene=%@ exceptionName=%@ invalidated=%d invalidateError=%@ hostAttached=0 hostRevealed=0 fallbackToDefaultPresenterAllowed=0",
+        NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-dual-canvas-exception-v147 scene=%@ exceptionName=%@ invalidated=%d invalidateError=%@ hostAttached=0 hostRevealed=0 fallbackToDefaultPresenterAllowed=0 evidenceOnly=1",
               sceneIdentifier ?: @"",
               exception.name ?: @"",
               invalidated,
@@ -6399,7 +6471,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             (UIInterfaceOrientation)containerOrientation) &&
         !CGSizeEqualToSize(referenceSize, CGSizeZero);
     if (useNativeCrossOrientationManager) {
-        MFSceneSessionLogSceneViewControllerABIV146(
+        MFSceneSessionLogSceneViewControllerABIV147(
             self.activeRequest.bundleIdentifier,
             sceneIdentifier);
     }
@@ -6423,6 +6495,20 @@ static BOOL MFSceneSessionBuildSceneInputs(
         }];
         [self finishWithSession:nil error:presentationError];
         return;
+    }
+    UIView *sceneViewControllerRootView = nil;
+    UIView *nativeContentView = nil;
+    if (sceneViewController != nil) {
+        id rootView = MFSceneSessionExactObjectGetter(
+            sceneViewController, @"view", @"@16@0:8"
+        );
+        id contentView = MFSceneSessionExactObjectGetter(
+            sceneViewController, @"_sceneView", @"@16@0:8"
+        );
+        sceneViewControllerRootView = [rootView
+            isKindOfClass:UIView.class] ? rootView : nil;
+        nativeContentView = [contentView
+            isKindOfClass:UIView.class] ? contentView : nil;
     }
 
     CGSize hostSize = hostView.bounds.size;
@@ -6609,6 +6695,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
     session.presentationManager = presentationManager;
     session.scenePresenter = presenter;
     session.sceneViewController = sceneViewController;
+    session.sceneViewControllerRootView = sceneViewControllerRootView;
+    session.nativeContentView = nativeContentView;
     session.sceneViewControllerInvalidated = NO;
     session.sceneIdentifier = sceneIdentifier;
     session.hostDetails = hostDetails ?: @{};
