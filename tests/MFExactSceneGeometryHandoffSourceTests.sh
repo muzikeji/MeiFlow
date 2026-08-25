@@ -79,12 +79,9 @@ require "$MF_FAILURE" 'floating-open-rollback-policy-v135' \
     "rollback evidence must distinguish exact identity from fullscreen origin"
 
 for required in \
-    'providerRequiresOpeningRefresh' \
-    'openingRefreshTriggerReady' \
-    'provider-target-scene-stale-host' \
-    'stage=opening-refresh-trigger-v136' \
+    'stage=opening-refresh-trigger-v120' \
     'refreshOpeningNativeOrientationSurfaceWithCompletion:' \
-    'stage=opening-refresh-completion-v136' \
+    'stage=opening-refresh-completion-v120' \
     'hostAspectMatches' \
     'clientWindowGeometryReady' \
     'activeRequestStartedFromTargetFullscreen'; do

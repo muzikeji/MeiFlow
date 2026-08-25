@@ -200,7 +200,24 @@
 - **134决定性证据**：transaction input接受`852x393`，约122ms后同一Scene completion/lifecycle均为`852x393/frameMatch=1`；系统Owner transaction和Home后接管点成立。但completion后约3ms首代Presenter host仍为旧`393x852`，Provider硬门立即销毁，既有opening refresh未获得执行机会。不得把stale首代host再归因于Scene frame、参数或接管点失败。
 - **135后续证据**：target Scene、隐藏staging和stale首代host均成立，但App Bridge与Presenter host都保持旧`393x852`；旧refresh先要求`clientWindowGeometryReady`，因此`refreshAttempted=0`直至12秒超时。这证明“先等client target bounds再重建Presenter”是循环门，不是Scene transaction失败。
 - **136否定证据**：一次same-Scene replacement已真实执行且exact身份不变，但replacement host仍为`393x852`、layer未换代、App bounds未变化；继续重复Presenter或增加延时没有证据。与此同时App原始系统日志明确收到`frame=852x393`的`FBSSceneSettingsDiff`，因此“client没收到frame”也被否定。
-- **状态**：background mutable-settings与Presenter-only两条支路均已停止。137只读比较server/client/parameter settings、App `_scene.settings`、UIWindow coordinate spaces与CALayer；取得系统正常横屏/MeiFlow小窗同包对照前，不准写orientation map、host-reference angle或其他候选字段。
+- **状态**：background mutable-settings与Presenter-only两条支路均已停止。138只在SpringBoard小窗事务内比较server/client/parameter settings，并继续使用已验证Bridge window bounds；取得对照前，不准写orientation map、host-reference angle或其他候选字段。
+
+### 3.19 全局 UIKit Publisher 的“只读”访问也可能重入 UIKit 初始化锁
+
+- **版本/设备**：`0.8.8-137`，iPhone16,1 / iOS 17.1.1，2026-08-25 `14:40:36–14:42:27`。
+- **直接证据**：王者三个进程与小红书一个进程都只输出`bridge event=client-started`，未输出原有
+  `foreground-state`或137新增App证据；分别在20/20/20/60秒后被process-launch `0x8BADF00D`终止。
+  四份`.ips`主线程一致为`+[UIScreen initialize] -> _UIScreenInitialDisplayConfigurationLoader ->
+  _UIApplicationConfigurationLoader dispatch_once`；精确符号化到
+  `MFAppSceneStatePublish -> MFAppSceneStatePublisher.start -> MFForegroundBarrageClient.start -> tweak initializer`。
+- **根因**：137在Publisher首次同步publish、尚无active window时执行
+  `windowScene.screen ?: UIScreen.mainScreen`。application-support线程当时又在等待SpringBoard初始化上下文，
+  形成UIKit启动循环等待。`rootViewController.view`还会触发lazy view loading，亦不得放在全局取证路径。
+- **规则**：注入所有UIKit App的启动入口只能使用已长期验证的UIApplication/connectedScenes/window value发布；
+  禁止同步初始化UIScreen、强制加载root view或读取private client/parameter settings。额外Scene证据必须位于
+  SpringBoard小窗事务，或由App fully-active后的显式、目标化请求触发；不得在`%ctor`自动执行。
+- **状态**：137已否定。138源码恢复136 Publisher并新增反向门，Final包中不存在137 App marker；待设备安装后
+  先以两个普通App验证`client-started -> foreground-state`且无watchdog。
 
 ## 4. Barrage
 

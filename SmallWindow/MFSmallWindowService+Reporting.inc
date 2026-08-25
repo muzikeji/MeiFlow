@@ -453,14 +453,6 @@
     NSDictionary<NSString *, id> *runtimeContracts =
         [snapshot[@"runtimeContracts"] isKindOfClass:NSDictionary.class]
             ? snapshot[@"runtimeContracts"] : @{};
-    NSDictionary<NSString *, id> *hostDetails =
-        [snapshot[@"hostDetails"] isKindOfClass:NSDictionary.class]
-            ? snapshot[@"hostDetails"] : @{};
-    BOOL providerRequiresOpeningRefresh =
-        [hostDetails[@"requiresOpeningPresenterRefresh"] boolValue] &&
-        [hostDetails[@"initialSceneFrameMatchesTarget"] boolValue] &&
-        ![hostDetails[@"initialHostFrameMatchesTarget"] boolValue] &&
-        ![hostDetails[@"initialHostRevealed"] boolValue];
     NSDictionary<NSString *, id> *orientationPolicy =
         [runtimeContracts[@"targetOrientationPolicy"]
             isKindOfClass:NSDictionary.class]
@@ -498,21 +490,14 @@
         self.context.nativeOrientationReplacementLayerSignature =
             currentLayerSignature;
     }
-    BOOL openingRefreshTriggerReady =
-        currentLayerSignature.length > 0 &&
-        (clientWindowGeometryReady || providerRequiresOpeningRefresh);
     if (orientationConstrained && !hostAspectMatches &&
-        openingRefreshTriggerReady &&
+        clientWindowGeometryReady && currentLayerSignature.length > 0 &&
         !self.context.nativeOrientationPresenterRefreshAttempted &&
         !self.context.nativeOrientationPresenterRefreshInFlight) {
-        NSLog(@"[MeiFlow] small-window evidence stage=opening-refresh-trigger-v136 bundle=%@ poll=%lu requiredAspect=%ld triggerSource=%@ providerRequiresRefresh=%d clientReady=%d clientWindowReady=%d clientActive=%d clientExact=%d clientFresh=%d clientOrientation=%ld clientOrientationMatch=%d clientBounds=%@x%@ clientBoundsMatch=%d geometryGeneration=%@ nativeHost=%.3fx%.3f hostAspectMatch=%d initialLayer=%@ hostRevealed=0 businessMutation=0",
+        NSLog(@"[MeiFlow] small-window evidence stage=opening-refresh-trigger-v120 bundle=%@ poll=%lu requiredAspect=%ld clientReady=%d clientWindowReady=%d clientActive=%d clientExact=%d clientFresh=%d clientOrientation=%ld clientOrientationMatch=%d clientBounds=%@x%@ clientBoundsMatch=%d geometryGeneration=%@ nativeHost=%.3fx%.3f hostAspectMatch=%d initialLayer=%@ businessMutation=0",
               bundleIdentifier ?: @"",
               (unsigned long)pollIndex,
               (long)requiredAspect,
-              providerRequiresOpeningRefresh ?
-                @"provider-target-scene-stale-host" :
-                @"client-target-window",
-              providerRequiresOpeningRefresh,
               clientWindowGeometryReady,
               clientWindowAspectMatches,
               [clientGeometryWitness[@"active"] boolValue],
@@ -540,11 +525,6 @@
             @"nativeHostSize": NSStringFromCGSize(nativeHostSize),
             @"initialLayerSignature": currentLayerSignature,
             @"clientGeometryWitness": clientGeometryWitness,
-            @"providerRequiresOpeningRefresh": @(
-                providerRequiresOpeningRefresh),
-            @"triggerSource": providerRequiresOpeningRefresh ?
-                @"provider-target-scene-stale-host" :
-                @"client-target-window",
             @"sameSceneOnly": @YES,
             @"maximumAttempts": @1,
             @"clientSurfaceRotationApplied": @NO
@@ -569,7 +549,7 @@
                 replacementSignature;
             CGSize replacementHostSize =
                 coordinator.activeSession.hostView.bounds.size;
-            NSLog(@"[MeiFlow] small-window evidence stage=opening-refresh-completion-v136 bundle=%@ success=%d error=%@ initialLayer=%@ replacementLayer=%@ replacementHost=%.3fx%.3f sameSceneIdentityVerified=%d providerTriggered=%d clientReadyAtTrigger=%d systemBackgroundMutation=0 businessMutation=0",
+            NSLog(@"[MeiFlow] small-window evidence stage=opening-refresh-completion-v120 bundle=%@ success=%d error=%@ initialLayer=%@ replacementLayer=%@ replacementHost=%.3fx%.3f sameSceneIdentityVerified=%d systemBackgroundMutation=0 businessMutation=0",
                   bundleIdentifier ?: @"",
                   refreshError == nil,
                   refreshError.localizedDescription ?: @"",
@@ -577,9 +557,7 @@
                   replacementSignature ?: @"",
                   replacementHostSize.width,
                   replacementHostSize.height,
-                  refreshError == nil,
-                  providerRequiresOpeningRefresh,
-                  clientWindowGeometryReady);
+                  refreshError == nil);
             [self recordReportEvent:
                 (refreshError == nil ?
                     @"native-orientation-presenter-refresh-completed" :

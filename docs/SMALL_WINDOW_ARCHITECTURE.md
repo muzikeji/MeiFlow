@@ -1,10 +1,9 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-137`Scene→UIKit几何映射取证合同；136已证明同一系统Scene可由
-`FBUpdateSceneTransaction`变为`852x393`，App也收到同frame diff，但首代与replacement Presenter、client
-window和layer都保持旧`393x852`。仅重建Presenter的路线已否定；137用同包对照server/client/parameter
-settings、App `_scene.settings`、UIWindow coordinate spaces和CALayer，取证期间不改任何几何。最终client
-target bounds、host/layer/live Surface门保持强制，行为修复等待对照证据。
+状态：`0.8.8-138`全局App恢复与SpringBoard窄取证合同。137因在tweak initializer访问`UIScreen`造成
+UIKit初始化循环等待和全局App watchdog，已否定；138恢复136 App Publisher。136同时证明仅重建Presenter
+不能改变旧client window/layer/host，因此138撤销该触发，只在小窗事务内比较server/client/parameter
+settings。最终client target bounds、host/layer/live Surface门保持强制，行为修复等待138设备证据。
 
 ## 1. 不变量
 
@@ -146,3 +145,60 @@ reopen。必须同时满足：
 - 无 Safe Mode、SpringBoard/目标 App crash、watchdog、第二任务卡或黑/白空壳。
 
 源码测试、构建和包审计不等于上述真机验收。
+
+## 9. 当前生命周期审计（138）
+
+真实打开链由以下单向状态组成：
+
+```text
+Launcher/notification/fullscreen-shrink intent
+  -> root Router selection plan / latest-wins queue
+  -> per-bundle worker + OpenTransaction
+  -> owner resolution
+       exact retained/background Scene -> direct exact resume
+       target WorkspaceFull            -> Home underlay demotion
+       no exact Scene                   -> normal Workspace cold launch
+  -> SurfaceLease source release / target prepare
+  -> MFSceneSessionProviderIOS17
+       exact Scene/handle/process verification
+       transition parameter settings
+       FBUpdateSceneTransaction
+       completion + foreground lifecycle
+  -> UIScenePresentationManager / _UIScenePresenter host
+  -> hidden Shell staging
+  -> client Bridge bounds + host aspect + layer generation + live binding
+  -> reveal
+  -> Registry settled commit
+  -> Lightweight <-> Mini <-> EdgeHidden / fullscreen handoff / close
+```
+
+当前各段状态：
+
+| 生命周期段 | 当前证据 | 状态 |
+| --- | --- | --- |
+| Launcher/Router | 136点击稳定进入目标bundle，busy时latest-wins，错误回滚不再恢复全屏 | 已解决 |
+| owner resolution | 唯一background Scene走`existing-background-exact`且不重复Workspace；冷态走系统Workspace | 已解决 |
+| Scene/handle/process identity | transaction、Presenter replacement均保持同一四项身份，无第二Scene | 已解决 |
+| server Scene frame | transaction input/completion/lifecycle均可从`393x852`变为`852x393` | 已解决 |
+| App frame delivery | 原始`FBSSceneSettingsDiff`已证明App收到`852x393` | 已解决“是否送达”问题 |
+| UIKit client geometry | App Bridge仍为`393x852`，client layer不换代 | **当前主断点** |
+| Presenter host | 首代和replacement均为`393x852`；Presenter-only路线已否定 | 未解决，等待client geometry |
+| hidden reveal gate | 错误host从未reveal，超时fail-closed且保持Home | 安全边界已解决 |
+| Shell/Dock/Panda布局 | 统一几何与物理display basis已接线；跨方向最终host未成立，无法完成四场景实机验收 | 部分解决 |
+| Mini/EdgeHidden | 复用同一Shell/host与统一snapshot；跨方向结果受上游client geometry阻塞 | 结构完成、跨方向待验 |
+| close/keepalive | Presenter释放、system background readback、retained exact task合同已接线 | 已有实机基础，四场景待回归 |
+| small→fullscreen handoff | SurfaceLease与Workspace owner adoption分离，系统open离开SpringBoard主线程 | 已有实机基础，四场景待回归 |
+| 137全局App取证 | initializer重入`+[UIScreen initialize]`，造成四次`0x8BADF00D` | 已否定；138已离线撤销 |
+
+138 的设备顺序固定为：先正常打开两个普通App，要求恢复`client-started -> foreground-state`且无watchdog；
+再做一次“系统正常全屏王者→Home→MeiFlow王者”。SpringBoard的三权威取证按结果分流：
+
+1. parameter为目标几何、server正确、clientSettings仍旧：断点在FrontBoard server→client settings；下一包只验证
+   系统原生client-geometry transaction入口，不再动Presenter。
+2. clientSettings也正确但Bridge/window仍旧：断点在UIKit coordinate-space/client layer生成；下一包只验证
+   生命周期/Surface generation入口，不再追加settings字段。
+3. Bridge/window已目标但layer/host旧：断点才回到remote layer/PresentationManager，此时才允许一次新layer后的
+   Presenter绑定。
+
+在138真机对照完成前，禁止写`interfaceOrientationMapResolver`、host-reference angle、私有orientation setter，
+也禁止恢复App侧公开geometry request、重复Presenter、固定延时、第二Scene或client pixel rotation。

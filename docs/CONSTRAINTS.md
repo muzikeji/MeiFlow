@@ -31,7 +31,7 @@
 - **安装与重载**：设备端验包一致后，先单独执行 `dpkg -i` 并核对 `dpkg-query -W com.xcode.meiflow` 已切到目标版本；再单独执行 `/usr/bin/sbreload`。两步不得用一个无法区分失败阶段的命令串联。
 - **重载后强制核对**：重新 SSH 连接，要求 `launchctl print system/com.apple.SpringBoard` 为 `state=running` 并记录新 PID；只读复制设备实际 `/usr/lib/TweakInject/MeiFlow.dylib` 和 `/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs` 到 Mac 临时目录，用 `dwarfdump --uuid`、`vtool -show-build` 与候选 payload 比较。随后检查重载时间后的 SpringBoard/MeiFlow crash。dpkg 版本、实际 UUID、候选身份三者任一不一致时不得进入功能验收。
 - **证据边界**：上传、安装、重载、UUID 一致和 SpringBoard running 只证明候选正确生效，不等于 Mini、侧边小窗、键盘、通知或 QuickReply 业务功能已通过；功能仍需用户动作与对应日志/视觉证据。
-- **当前目标设备基线**：设备已安装`0.8.8-136`，136 Final主/Prefs UUID=`107F2BF7-97B8-3DA9-A54E-4E6D81075BAC` / `DB4695D6-C453-39E5-B54B-1C124FE3D486`，设备实际UUID一致。136证明Owner transaction后的server Scene为`852x393`且App进程明确收到同frame的`FBSSceneSettingsDiff`，但一次same-Scene Presenter replacement仍返回旧`393x852`host、同layer、旧client bounds；不得再增加Presenter重建次数、固定延时或声称client未收到frame。下一行为修改前必须用同包成功/失败对照闭合server/client/parameter settings、App `_scene.settings`、UIWindow coordinate spaces与layer几何。最终client target bounds、replacement host/layer/live binding门不得放宽；失败回滚按真实起始owner，不得用长期截图、第二Scene或client-pixel rotation掩盖时序缺口。
+- **当前目标设备基线**：设备已安装已否定`0.8.8-137`，实际主/Prefs UUID与137 Final一致。137全局App取证在tweak initializer触发`UIScreen`初始化循环等待，王者/小红书四份watchdog栈已闭合，禁止继续测试。任何注入所有UIKit App的Publisher都不得在`%ctor`或首次同步publish中访问`UIScreen.mainScreen`、private Scene client/parameter settings、`rootViewController.view`或其他可能触发UIKit懒初始化的对象；“只读”不等于无副作用。138必须先恢复普通App启动，之后横屏取证只允许在SpringBoard小窗事务内读取server/client/parameter settings。136已否定的Presenter重复重建与client未收到frame两种表述不得恢复；最终client target bounds、host/layer/live binding门不得放宽。
 
 ### 1.3 统一原生小窗长期合同（128 起）
 

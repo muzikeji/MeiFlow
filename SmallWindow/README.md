@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前源码候选：**0.8.8-137 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。136真机证明App已收到`852x393` Scene frame diff，但首代与replacement Presenter、client window和layer仍为旧`393x852`，因此仅重建Presenter路线已否定。137一次性只读记录SpringBoard server/client/parameter settings与App `_scene.settings`、UIWindow coordinate spaces和CALayer，用同包正常全屏/MeiFlow小窗对照确定Scene→UIKit映射缺口；不写orientation/frame，不创建第二Scene，不旋转client pixels。全量离线测试和arm64e Final验包已通过，仍待实机对照。产品动作和当前
+当前源码候选：**0.8.8-138 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。137全局App取证在tweak initializer访问`UIScreen.mainScreen`，四份watchdog栈证明造成UIKit初始化循环等待与全局黑壳，已否定。138逐字恢复136 App Publisher，并撤销无效的Provider驱动Presenter replacement；只在SpringBoard小窗事务内记录server/client/parameter settings。横屏主问题仍是App已收到`852x393` frame diff但window/layer/host保持`393x852`，最终client bounds、host/layer/live binding门不放宽。完整离线测试和arm64e Final验包已通过，待先验证普通App恢复。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 统一小窗职责见 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)，

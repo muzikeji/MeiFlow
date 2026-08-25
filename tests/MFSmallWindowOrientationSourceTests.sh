@@ -74,14 +74,6 @@ require_text "$MF_PRESENTER" 'reconcileStagedHostGeometryForRequest:' \
     "The hidden shell must reflow from the current system host bounds"
 require_text "$MF_SCENE_PUBLISHER" 'interfaceOrientation' \
     "The App-side foreground witness must publish public Scene orientation"
-require_text "$MF_SCENE_PUBLISHER" 'stage=client-ui-geometry-v137' \
-    "The evidence build must compare UIWindow and UIKit coordinate spaces"
-require_text "$MF_SCENE_PUBLISHER" 'stage=client-layer-geometry-v137' \
-    "The evidence build must record the final client layer geometry"
-require_text "$MF_SCENE_PUBLISHER" 'stage=client-settings-v137' \
-    "The evidence build must read Scene, client, and parameter settings"
-require_text "$MF_SCENE_PUBLISHER" 'stage=client-settings-abi-v137' \
-    "Private settings reads must report their runtime method encodings"
 require_text "$MF_BRIDGE" 'geometryGeneration' \
     "The foreground trust boundary must retain a bounded geometry generation"
 require_text "$MF_REPORTING" 'native-orientation-presenter-refresh-started' \
@@ -100,9 +92,9 @@ require_text "$MF_PROVIDER" 'systemBackgroundMutation=0' \
     "Opening presenter refresh must report that it does not mutate background state"
 require_text "$MF_COORDINATOR" 'refreshOpeningNativeOrientationSurfaceWithCompletion:' \
     "Coordinator must expose the opening-only native orientation refresh"
-require_text "$MF_REPORTING" 'stage=opening-refresh-trigger-v136' \
+require_text "$MF_REPORTING" 'stage=opening-refresh-trigger-v120' \
     "The diagnostic package must log the exact pre-refresh orientation witness"
-require_text "$MF_REPORTING" 'stage=opening-refresh-completion-v136' \
+require_text "$MF_REPORTING" 'stage=opening-refresh-completion-v120' \
     "The diagnostic package must log replacement host and layer evidence"
 require_text "$MF_REPORTING" 'stage=native-surface-state-v129' \
     "The diagnostic package must log bounded semantic Surface state changes"
@@ -140,10 +132,8 @@ require_text "$MF_PROVIDER" 'requiresSystemWorkspaceBootstrap=0' \
     "Cross-aspect opens must never require a visible Workspace bootstrap"
 require_text "$MF_PROVIDER" 'directNativeScene=1' \
     "Provider diagnostics must identify the direct owner/Scene path"
-require_text "$MF_REPORTING" 'openingRefreshTriggerReady' \
-    "Opening refresh must use the current target-Scene or client-window witness"
-require_text "$MF_REPORTING" 'providerRequiresOpeningRefresh' \
-    "A verified target Scene must break the stale host/client circular wait"
+require_text "$MF_REPORTING" 'clientWindowGeometryReady && currentLayerSignature.length > 0' \
+    "Opening refresh must not run before the client window reaches target geometry"
 require_text "$MF_PROVIDER" 'businessMutation=0' \
     "Presenter refresh evidence must state its zero-business-mutation contract"
 require_text "$MF_PROVIDER" 'stage=geometry-authority-frames-v137' \
@@ -163,6 +153,12 @@ reject_text "$MF_SCENE_PUBLISHER" 'requestGeometryUpdateWithPreferences:' \
     "The App evidence publisher must not restore the rejected public request"
 reject_text "$MF_SCENE_PUBLISHER" 'setFrame:' \
     "The App evidence publisher must remain read-only"
+reject_text "$MF_SCENE_PUBLISHER" 'UIScreen' \
+    "The global App publisher must not initialize UIScreen during tweak startup"
+reject_text "$MF_SCENE_PUBLISHER" 'rootViewController.view' \
+    "The global App publisher must not force lazy App view loading"
+reject_text "$MF_SCENE_PUBLISHER" 'client-settings-v137' \
+    "Private Scene evidence must not execute inside every UIKit App"
 reject_text "$MF_PROVIDER" 'setInterfaceOrientation:' \
     "Scene construction must not mutate the private interface orientation"
 reject_text "$MF_PROVIDER" 'targetInterfaceOrientationRequired' \
