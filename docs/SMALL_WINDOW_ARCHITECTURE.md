@@ -1,8 +1,9 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-142`SBDeviceApplicationSceneView direct native host合同。141证明返回view为exact handle绑定的
-`852x393 UIView`；142直接作为Shell host，binding使用direct owner门，关闭/keepalive/fullscreen以remove配合
-既有Scene owner transaction。它不伪装Presenter；最终client bounds/layer/live Surface门和非跨方向路径不变。
+状态：`0.8.8-143`direct SceneView client lifecycle合同。142已证明direct host的reference geometry、identity、
+session/layer/display mapping和live binding成立；143对direct-host使用active+exact+fresh+orientation witness，
+不要求portrait container key-window bounds横屏。非direct仍强制bounds，其他Surface/reveal门不变。完整生命周期
+通过后删除跨方向旧Presenter/refresh逻辑，不作fallback；同方向Presenter保留。
 
 ## 1. 不变量
 

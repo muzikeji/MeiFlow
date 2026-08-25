@@ -58,6 +58,7 @@ for required in \
     'system-handle-native-scene-view-direct-host' \
     '@"directNativeSceneViewHost": @YES' \
     '@"nativeSceneViewHandleIdentityVerified": @YES' \
+    '@"fallbackToDefaultPresenterAllowed": @NO' \
     'The native cross-orientation Scene view did not satisfy the direct-host identity and geometry contract.' \
     'usesDirectNativeSceneViewHost' \
     'close-after-direct-native-host-detach' \

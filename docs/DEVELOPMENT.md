@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-25
-当前设备安装基线为 `0.8.8-141`。141决定性证明handle factory返回对象继承链=`SBDeviceApplicationSceneView>SBApplicationSceneView>SBSceneView>UIView>UIResponder>NSObject`、原生bounds=`852x393`，初始无window/superview，并通过`applicationSceneHandle`精确绑定当前handle；它不暴露Scene getter，也没有内部manager/Presenter证据。当前功能候选`0.8.8-142`将该view作为独立direct native host，不伪装Presenter；live binding新增direct-host owner合同，close/keepalive/fullscreen cleanup以`removeFromSuperview`配合既有exact Scene background/Workspace owner transaction管理。非跨方向和最终client bounds/layer/live/reveal强门不变。runtime `0.8.8` / build `808` / schema `68`
+当前设备安装基线为 `0.8.8-142`。142已真正把exact handle-bound `SBDeviceApplicationSceneView 852x393`接入Shell：direct admission=1、host aspect=1、session/layer/display mapping ready、direct live binding=1且无binding failure；唯一阻止reveal的是旧Presenter路径的App key-window bounds门仍要求`393x852`变为横屏。当前功能候选`0.8.8-143`只对已验证direct-host将client门改为active+exact+fresh+orientation match，几何权威为native SceneView reference canvas；普通Presenter session仍必须window bounds匹配，其他layer/live/reveal门不变。143完整生命周期实机通过后必须删除跨方向旧Presenter/refresh/诊断脚手架，不作为保底长期并存；同方向Presenter路径保留。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,7 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-142` 统一原生小窗架构（SBDeviceApplicationSceneView direct native host）
+### D0.N `0.8.8-143` 统一原生小窗架构（direct-host client lifecycle witness）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -440,6 +440,33 @@
   >=17.1.1 && <17.1.2`；完整测试、direct-host identity/live/cleanup门、六个plist lint与Final构建通过；
   v142 marker进入Final dylib，不含137 App marker、client rotation或调试文件；审计目录=
   `/private/tmp/meiflow-088142-final-audit.R7JNAN`。尚未安装或真机验收。
+- **142实机裁决**：direct SceneView `admitted=1/class=SBDeviceApplicationSceneView/bounds=852x393/
+  exactHandle=1`，Shell成功`host-staged`；surface poll0/1/27均为`nativeHost=852x393/hostAspectMatch=1/
+  presenterReady=1/layerCount=1/sessionReady=1/liveBinding=1/bindingFailures=none/stagedGeometryReady=1`。
+  `expectedPresenter/presentationView`为空是direct合同预期，不构成failure。App Bridge变为active exact且
+  `interfaceOrientation=3`，但key window仍`393x852`；旧`MFSmallWindowClientGeometryWitness.ready`只认bounds，
+  令`nativeSurfaceReady=0/hostRevealed=0`直到12秒timeout。direct host及owner/binding已走通，唯一剩余门明确。
+- **142证据身份**：raw=`/private/tmp/meiflow-088142-live.PLO5rc/idevicesyslog-full.txt`，
+  `120220251` bytes / `753387`行，SHA-256=
+  `3c6c4c222549e8e4fe85e43b05b1ede639c6341a45b80fba20a8d9ec97f9e3a5`；focused=`15367` bytes /
+  `32`行，SHA-256=`2bfb2f2e2e16e447d3848594015755cd2bc3ab6d2158e7691f10bf7c81d46092`。
+- **143实现边界**：从session hostDetails精确识别direct SceneView。direct session的client lifecycle必须同时
+  `active/exactIdentity/fresh/orientationMatches`，但不再要求App key UIWindow bounds与target相同；原因是该App
+  window属于portrait container，而几何权威已经由handle factory的exact reference canvas和SceneView bounds
+  双重验证。非direct session继续使用原`ready=active+exact+boundsMatches`。`MFSmallWindowCalculateNativeSurfaceReadiness`
+  的host aspect、layer generation、display mapping，及session/live binding/staged geometry/reveal全部不变。
+- **143旧逻辑清理合同**：143不包含跨方向失败后回退默认Presenter。只有当首次可见、触摸、Mini、关闭、重开、
+  small→full均在实机成立后，下一收敛提交删除跨方向`opening Presenter refresh`、stale-host诊断和已否定
+  manager分支；不能把冲突路线留下作静默保底。同方向Presenter是独立有效策略，不在删除范围。
+- **143 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-143_iphoneos-arm64e.deb`，
+  `671164` bytes，构建时间=`2026-08-25 16:50:55 +0800`，SHA-256=
+  `6f961190082bfe47172c53dbde7e2c20d5aa5c1ba943e47fa240407deb49f686`。主/Prefs UUID=
+  `C0FF6499-EBCE-3F53-BAD2-49149D8D6525` / `2EC2DD5A-04F5-36E3-B22D-DDE176FA8FEB`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-143/iphoneos-arm64e/Installed-Size 2288/firmware
+  >=17.1.1 && <17.1.2`；完整测试、direct witness与非direct bounds门、六个plist lint和Final构建通过；
+  v143 marker进入Final dylib，不含137 App marker、client rotation或调试文件；审计目录=
+  `fallbackToDefaultPresenterAllowed=NO`也进入Final dylib；审计目录=
+  `/private/tmp/meiflow-088143-final-audit.9SCOUC`。尚未安装或真机验收。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、

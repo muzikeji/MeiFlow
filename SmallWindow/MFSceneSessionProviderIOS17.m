@@ -2453,6 +2453,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
                         hostView.window != nil),
                     @"directNativeSceneViewHost": @YES,
                     @"nativeSceneViewHandleIdentityVerified": @YES,
+                    @"fallbackToDefaultPresenterAllowed": @NO,
                     @"nativeSceneViewReferenceSize":
                         NSStringFromCGSize(referenceSize),
                     @"contentOrientation": @(contentOrientation),

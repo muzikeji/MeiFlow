@@ -453,6 +453,12 @@
     NSDictionary<NSString *, id> *runtimeContracts =
         [snapshot[@"runtimeContracts"] isKindOfClass:NSDictionary.class]
             ? snapshot[@"runtimeContracts"] : @{};
+    NSDictionary<NSString *, id> *hostDetails =
+        [snapshot[@"hostDetails"] isKindOfClass:NSDictionary.class] ?
+            snapshot[@"hostDetails"] : @{};
+    BOOL directNativeSceneViewHost =
+        [hostDetails[@"directNativeSceneViewHost"] boolValue] &&
+        [hostDetails[@"nativeSceneViewHandleIdentityVerified"] boolValue];
     NSDictionary<NSString *, id> *orientationPolicy =
         [runtimeContracts[@"targetOrientationPolicy"]
             isKindOfClass:NSDictionary.class]
@@ -474,10 +480,32 @@
         orientationConstrained ? MFSmallWindowClientGeometryWitness(
             coordinator.activeSession, bundleIdentifier, requiredAspect) :
             @{ @"ready": @YES, @"reason": @"orientation-unconstrained" };
-    BOOL clientWindowGeometryReady =
+    BOOL directHostClientLifecycleReady = directNativeSceneViewHost &&
+        [clientGeometryWitness[@"active"] boolValue] &&
+        [clientGeometryWitness[@"exactIdentity"] boolValue] &&
+        [clientGeometryWitness[@"fresh"] boolValue] &&
+        [clientGeometryWitness[@"orientationMatches"] boolValue];
+    BOOL clientWindowGeometryReady = directNativeSceneViewHost ?
+        directHostClientLifecycleReady :
         [clientGeometryWitness[@"ready"] boolValue];
     BOOL clientWindowAspectMatches =
         [clientGeometryWitness[@"windowGeometryReady"] boolValue];
+    if (directNativeSceneViewHost &&
+        (pollIndex == 0 || directHostClientLifecycleReady)) {
+        NSLog(@"[MeiFlow] small-window evidence stage=direct-host-client-witness-v143 bundle=%@ poll=%lu ready=%d active=%d exact=%d fresh=%d orientation=%ld orientationMatch=%d bounds=%@x%@ boundsMatch=%d boundsRequired=0 geometryAuthority=native-scene-view-reference-size businessMutation=0",
+              bundleIdentifier ?: @"",
+              (unsigned long)pollIndex,
+              directHostClientLifecycleReady,
+              [clientGeometryWitness[@"active"] boolValue],
+              [clientGeometryWitness[@"exactIdentity"] boolValue],
+              [clientGeometryWitness[@"fresh"] boolValue],
+              (long)[clientGeometryWitness[@"interfaceOrientation"]
+                  integerValue],
+              [clientGeometryWitness[@"orientationMatches"] boolValue],
+              clientGeometryWitness[@"width"] ?: @0,
+              clientGeometryWitness[@"height"] ?: @0,
+              [clientGeometryWitness[@"boundsMatches"] boolValue]);
+    }
     NSString *currentLayerSignature =
         MFSmallWindowNativeLayerSignature(snapshot);
     BOOL replacementLayerObserved =
@@ -703,8 +731,9 @@
     NSString *bindingFailures = boundedBindingFailures.count == 0 ? @"none" :
         [boundedBindingFailures componentsJoinedByString:@"|"];
     NSString *nativeEvidence = [NSString stringWithFormat:
-        @"requiredAspect=%ld;clientReady=%d;clientWindowReady=%d;clientActive=%d;clientExact=%d;clientFresh=%d;clientOrientation=%ld;clientOrientationMatch=%d;clientBounds=%@x%@;clientBoundsMatch=%d;geometryGeneration=%@;nativeHost=%.3fx%.3f;hostAspectMatch=%d;layer=%@;refreshAttempted=%d;refreshInFlight=%d;refreshSucceeded=%d;replacementLayerObserved=%d;nativeLayerGenerationReady=%d;displayCoordinateMappingReady=%d;presenterReady=%d;layerCount=%lu;sessionReady=%d;liveBinding=%d;bindingFailures=%@;stagedGeometryReady=%d;hostRevealed=%d;nativeSurfaceReady=%d;expectedPresenter=%@;expectedHost=%@;presentationView=%@;shellHost=%@",
+        @"requiredAspect=%ld;directHost=%d;clientReady=%d;clientWindowReady=%d;clientActive=%d;clientExact=%d;clientFresh=%d;clientOrientation=%ld;clientOrientationMatch=%d;clientBounds=%@x%@;clientBoundsMatch=%d;clientBoundsRequired=%d;geometryGeneration=%@;nativeHost=%.3fx%.3f;hostAspectMatch=%d;layer=%@;refreshAttempted=%d;refreshInFlight=%d;refreshSucceeded=%d;replacementLayerObserved=%d;nativeLayerGenerationReady=%d;displayCoordinateMappingReady=%d;presenterReady=%d;layerCount=%lu;sessionReady=%d;liveBinding=%d;bindingFailures=%@;stagedGeometryReady=%d;hostRevealed=%d;nativeSurfaceReady=%d;expectedPresenter=%@;expectedHost=%@;presentationView=%@;shellHost=%@",
         (long)requiredAspect,
+        directNativeSceneViewHost,
         clientWindowGeometryReady,
         clientWindowAspectMatches,
         [clientGeometryWitness[@"active"] boolValue],
@@ -715,6 +744,7 @@
         clientGeometryWitness[@"width"] ?: @0,
         clientGeometryWitness[@"height"] ?: @0,
         [clientGeometryWitness[@"boundsMatches"] boolValue],
+        !directNativeSceneViewHost,
         clientGeometryWitness[@"geometryGeneration"] ?: @0,
         nativeHostSize.width,
         nativeHostSize.height,

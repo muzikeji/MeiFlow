@@ -84,6 +84,18 @@ require_text "$MF_REPORTING" 'client-native-orientation-surface-timeout' \
     "An unresolved native orientation surface must fail with a specific reason"
 require_text "$MF_REPORTING" 'MFSmallWindowCalculateNativeSurfaceReadiness' \
     "Reveal admission must use the tested native surface readiness contract"
+require_text "$MF_REPORTING" 'stage=direct-host-client-witness-v143' \
+    "Direct native hosts must publish their exact client lifecycle witness"
+require_text "$MF_REPORTING" 'geometryAuthority=native-scene-view-reference-size' \
+    "Direct host geometry must come from the verified Scene-view reference canvas"
+require_text "$MF_REPORTING" 'boundsRequired=0' \
+    "The direct host must not reuse Presenter-backed UIWindow bounds authority"
+require_text "$MF_REPORTING" 'directHostClientLifecycleReady' \
+    "Direct host admission must require an explicit client lifecycle predicate"
+require_text "$MF_REPORTING" '[clientGeometryWitness[@"fresh"] boolValue]' \
+    "Direct host admission must reject stale App witnesses"
+require_text "$MF_REPORTING" 'directNativeSceneViewHost ?' \
+    "Only verified direct hosts may use the reference-canvas client gate"
 require_text "$MF_PROVIDER" '@"contextID"' \
     "Native surface readiness must observe exact Scene layer context generations"
 require_text "$MF_PROVIDER" 'refreshOpeningPresentationWithCompletion:' \

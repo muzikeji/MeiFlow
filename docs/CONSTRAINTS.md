@@ -31,7 +31,7 @@
 - **安装与重载**：设备端验包一致后，先单独执行 `dpkg -i` 并核对 `dpkg-query -W com.xcode.meiflow` 已切到目标版本；再单独执行 `/usr/bin/sbreload`。两步不得用一个无法区分失败阶段的命令串联。
 - **重载后强制核对**：重新 SSH 连接，要求 `launchctl print system/com.apple.SpringBoard` 为 `state=running` 并记录新 PID；只读复制设备实际 `/usr/lib/TweakInject/MeiFlow.dylib` 和 `/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs` 到 Mac 临时目录，用 `dwarfdump --uuid`、`vtool -show-build` 与候选 payload 比较。随后检查重载时间后的 SpringBoard/MeiFlow crash。dpkg 版本、实际 UUID、候选身份三者任一不一致时不得进入功能验收。
 - **证据边界**：上传、安装、重载、UUID 一致和 SpringBoard running 只证明候选正确生效，不等于 Mini、侧边小窗、键盘、通知或 QuickReply 业务功能已通过；功能仍需用户动作与对应日志/视觉证据。
-- **当前目标设备基线**：设备已安装`0.8.8-141`。141证明native SceneView为exact handle绑定的`852x393 UIView`，不提供Scene getter或manager/Presenter；不得强转或伪装Presenter。142 direct-host只接受UIView、bounds精确reference size和handle identity三门；live binding必须显式direct-host策略，关闭/keepalive/fullscreen必须remove后走既有exact Scene owner事务。非跨方向与最终client bounds/layer/live/reveal门不变，仍禁止第二Scene、pixel rotation、App orientation setter、公开geometry request、Presenter重复重建和固定延时。
+- **当前目标设备基线**：设备已安装`0.8.8-142`。142证明direct SceneView已以`852x393` host attach，host/session/layer/display/direct-live binding全成立，唯一旧门是App key-window bounds仍`393x852`。143只允许exact direct-host以active+exact+fresh+orientation match替代window bounds，几何权威为factory reference size+SceneView bounds；普通Presenter继续强制bounds，其他Surface/reveal门不变。跨方向direct-host不得回退默认Presenter。143首次显示、触摸、Mini、关闭、重开、small→full实机全部通过后，必须删除跨方向旧Presenter refresh/stale-host诊断/否定分支，不得作为保底；同方向Presenter不属于冲突逻辑。仍禁止第二Scene、pixel rotation、App orientation setter、公开geometry request、Presenter重复重建和固定延时。
 
 ### 1.3 统一原生小窗长期合同（128 起）
 
