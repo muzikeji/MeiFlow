@@ -7,6 +7,7 @@ MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/MFSceneSessionProviderIOS17.m"
 MF_ENVIRONMENT="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.m"
 MF_OPEN="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+OwnerResolution-02-Open.inc"
 MF_FAILURE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+OwnerResolution-01-Failure.inc"
+MF_REPORTING="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+Reporting.inc"
 
 fail() {
     echo "MFExactSceneGeometryHandoffSourceTests failed: $1" >&2
@@ -30,12 +31,15 @@ for required in \
     '@"exactIdentity"' \
     '@"createsSecondScene": @NO' \
     '@"clientSurfaceRotationApplied": @NO' \
-    'exact-owner-transaction-input-v134' \
-    'exact-owner-transaction-completion-v134' \
-    'exact-owner-lifecycle-ready-v134' \
-    'exact-presenter-preflight-rejected-v134' \
-    'exact-presenter-host-geometry-v134' \
-    'exact-presenter-host-geometry-rejected-v134' \
+    'exact-owner-transaction-input-v135' \
+    'exact-owner-transaction-completion-v135' \
+    'exact-owner-lifecycle-ready-v135' \
+    'exact-presenter-preflight-rejected-v135' \
+    'exact-presenter-host-staged-v135' \
+    'exact-presenter-scene-geometry-rejected-v135' \
+    'exact-presenter-stale-host-staged-v135' \
+    'requiresOpeningPresenterRefresh' \
+    '@"finalHostGateDelegatedToSurfaceReadiness": @YES' \
     '@"matchesVerified129OwnerTransactionTiming": @YES' \
     'self.exactHotReuseGeometryRequired' \
     'MFSceneSessionGeometrySnapshotMatchesFrame' \
@@ -47,7 +51,7 @@ done
 for required in \
     'exactExistingBackgroundTask' \
     '@"existing-background-exact"' \
-    'owner-route-decision-v134' \
+    'owner-route-decision-v135' \
     'unique-system-background-scene-will-use-exact-owner-resume-without-workspace-reactivation' \
     'if (exactRetainedBackgroundTask || exactExistingBackgroundTask)' \
     'exactSceneOnly:YES'; do
@@ -65,8 +69,23 @@ require "$MF_OPEN" 'activeRequestStartedFromTargetFullscreen' \
 if grep -Fq 'restoreFullscreen:exactSceneOnly' "$MF_OPEN"; then
     fail "exact identity must not imply that failure should restore fullscreen"
 fi
-require "$MF_FAILURE" 'floating-open-rollback-policy-v134' \
+require "$MF_FAILURE" 'floating-open-rollback-policy-v135' \
     "rollback evidence must distinguish exact identity from fullscreen origin"
+
+for required in \
+    'stage=opening-refresh-trigger-v120' \
+    'refreshOpeningNativeOrientationSurfaceWithCompletion:' \
+    'stage=opening-refresh-completion-v120' \
+    'hostAspectMatches' \
+    'clientWindowGeometryReady' \
+    'activeRequestStartedFromTargetFullscreen'; do
+    require "$MF_REPORTING" "$required" \
+        "stale initial hosts must remain hidden until bounded same-Scene refresh: $required"
+done
+if grep -Fq 'restoreFullscreen:' "$MF_REPORTING" &&
+   grep -Fq 'self.context.activeOpenUsesExactExistingScene]' "$MF_REPORTING"; then
+    fail "surface/refresh failure must not restore fullscreen solely for exact identity"
+fi
 
 require "$MF_ENVIRONMENT" 'MFEnvironmentReadRect' \
     "shared lifecycle evidence must safely read the server Scene frame"

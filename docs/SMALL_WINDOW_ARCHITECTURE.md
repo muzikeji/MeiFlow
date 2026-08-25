@@ -1,10 +1,10 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-134`高层Owner transaction执行合同；129已证明同一系统Scene可经
-`FBUpdateSceneTransaction`得到正确原生host；132否定background `scene.mutableSettings`；133证明
-transition parameter frame已正确为`852x393`且失败回滚保持Home，但冻结settings不暴露display getter。
-134消费parameter mutation阶段已强制通过的display readback并执行transaction，最终仍由completion、
-lifecycle和Presenter host三阶段回读。目标设备功能结果待验收。
+状态：`0.8.8-135`Presenter replacement合同；134已证明Home后的同一系统Scene可由
+`FBUpdateSceneTransaction`变为`852x393`并达到foreground ready，无需前移接管点；首代Presenter host在
+completion后约3ms仍是旧`393x852`。135允许该host仅作为隐藏staging session，等待client target bounds后
+执行一次same-Scene replacement Presenter；最终replacement host/layer/live Surface门保持强制。目标设备
+功能结果待验收。
 
 ## 1. 不变量
 

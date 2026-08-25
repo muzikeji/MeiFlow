@@ -583,7 +583,7 @@
                     @"clientGeometryWitness": clientGeometryWitness
                 }
                                      restoreFullscreen:
-                    self.context.activeOpenUsesExactExistingScene];
+                    self.context.activeRequestStartedFromTargetFullscreen];
                 return;
             }
             [self scheduleSurfaceReadinessForCoordinator:coordinator
@@ -624,7 +624,7 @@
                     @"nativeHostSize": NSStringFromCGSize(nativeHostSize)
                 }
                                      restoreFullscreen:
-                    self.context.activeOpenUsesExactExistingScene];
+                    self.context.activeRequestStartedFromTargetFullscreen];
                 return;
             }
             self.context.stagedHostGeometryReconciled = YES;
@@ -786,7 +786,7 @@
                 @"error": revealError.localizedDescription ?: @""
             }
                                  restoreFullscreen:
-                self.context.activeOpenUsesExactExistingScene];
+                self.context.activeRequestStartedFromTargetFullscreen];
             return;
         }
         self.context.activeHostRevealed = YES;
@@ -892,7 +892,7 @@
                     @"actualProcessToken": actualProcessToken
                 }
                                      restoreFullscreen:
-                    self.context.activeOpenUsesExactExistingScene];
+                    self.context.activeRequestStartedFromTargetFullscreen];
                 return;
             }
             BOOL leaseCommitted =
@@ -919,7 +919,7 @@
                     @"surfaceBinding": MFCompactSurfaceBindingDiagnostics(surfaceBinding)
                 }
                                      restoreFullscreen:
-                    self.context.activeOpenUsesExactExistingScene];
+                    self.context.activeRequestStartedFromTargetFullscreen];
                 return;
             }
             [self.context.openTransaction markCommittedAtDate:[NSDate date]];
@@ -1037,7 +1037,7 @@
             @"hostRevealed": @(self.context.activeHostRevealed)
         }
                              restoreFullscreen:
-            self.context.activeOpenUsesExactExistingScene];
+            self.context.activeRequestStartedFromTargetFullscreen];
         return;
     }
     NSTimeInterval watchdogDelay = elapsed < 1.0 ? 0.05 :

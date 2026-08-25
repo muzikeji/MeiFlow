@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前源码候选：**0.8.8-134 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。133真机证明热态transaction parameter frame已正确为`852x393`且失败保持Home，但冻结`UIApplicationSceneSettings`不暴露display getter，重复门让transaction仍未执行。134消费parameter mutation阶段已经强制成立的display setter/getter同对象readback，不再要求冻结对象重复暴露getter，随后执行129曾成功的`FBUpdateSceneTransaction → system Presenter`；最终Scene/host exact frame门不变。不创建第二Scene或旋转client pixels。全量离线测试和arm64e Final验包已通过，仍待实机验收。产品动作和当前
+当前源码候选：**0.8.8-135 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。134真机证明Home后的同一系统Scene已由`FBUpdateSceneTransaction`成功变成`852x393`，但completion后3ms创建的首代Presenter host仍为旧`393x852`。135不再提前销毁该session，而是保持隐藏staging，等待client target bounds后调用已有的一次性same-Scene replacement Presenter；最终replacement host/layer/live Surface门全部成立才reveal。不创建第二Scene或旋转client pixels。全量离线测试和arm64e Final验包已通过，仍待实机验收。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 统一小窗职责见 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)，

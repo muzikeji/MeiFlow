@@ -197,7 +197,8 @@
 - **错误假设**：认为任何`FBScene`都有可直接取出的`mutableSettings`；或者把“必须复用同一exact Scene”解释成“任何失败都要恢复该App全屏”。前者在目标设备上根本没有receiver，后者把从Home发起的小窗请求错误改成可见全屏App。
 - **当前规则/护栏**：打开链不得再从background Scene读取或写`mutableSettings`。目标frame只能进入已经过ABI与readback验证的transition parameter mutable settings，再由`FBUpdateSceneTransaction`提交；completion/lifecycle/Presenter host仍是最终门。失败恢复全屏只取决于`activeRequestStartedFromTargetFullscreen`，不能取决于`exactSceneOnly`。
 - **133后续证据**：两次热态input均`parameterFrame=852x393/parameterFrameMatch=1/exactIdentity=1`，但冻结`UIApplicationSceneSettings`不暴露display getter，`parameterDisplayMatch=0`令transaction仍未开始；同一次参数构建在mutable settings阶段已经强制验证display setter/getter同对象，否则函数会返回失败。把冻结对象的缺失getter再当失败，是重复且不可满足的审计门。两次rollback均`startedFromTargetFullscreen=0/restoreFullscreen=0`，保持Home合同实机通过。
-- **状态**：background mutable-settings否定支路已从133源码和Final dylib删除；134把mutation-time frame/display readback显式传给transaction input，冻结getter只作诊断，完整离线测试与Final验包通过，待目标设备首次真正执行owner transaction。
+- **134决定性证据**：transaction input接受`852x393`，约122ms后同一Scene completion/lifecycle均为`852x393/frameMatch=1`；系统Owner transaction和Home后接管点成立。但completion后约3ms首代Presenter host仍为旧`393x852`，Provider硬门立即销毁，既有opening refresh未获得执行机会。不得把stale首代host再归因于Scene frame、参数或接管点失败。
+- **状态**：background mutable-settings否定支路已从133删除；135允许target Scene+stale首代host仅进入隐藏staging，复用已有一次性same-Scene replacement Presenter与最终Surface门，完整离线测试与Final验包通过，待目标设备验证replacement host。
 
 ## 4. Barrage
 

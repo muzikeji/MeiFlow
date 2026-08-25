@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-25
-当前设备安装基线为 `0.8.8-133`。133两次热态请求均正确绕过Workspace，transaction parameters的frame已经是`852x393`、identity完整；但冻结后的`UIApplicationSceneSettings`不暴露displayConfiguration getter，133把`parameterDisplayGetterMatch=0`误当输入失败，仍未开始`FBUpdateSceneTransaction`。失败回滚修复已实机成立：两次均`startedFromTargetFullscreen=0/restoreFullscreen=0`，没有恢复王者全屏。当前源码候选为`0.8.8-134`：把参数构建阶段已经执行并强制通过的display setter/getter同对象readback作为显式`displayConfigurationMutationVerified=1`传给transaction；冻结对象getter只作诊断，不再重复阻断，最终completion/lifecycle/host exact frame门不变。全量离线测试、RootHide arm64e Final构建和包体审计已通过，尚未安装，不能写成真机功能完成。runtime `0.8.8` / build `808` / schema `68`
+当前设备安装基线为 `0.8.8-134`。134已决定性证明Home后的高层Owner transaction有效：input accepted、parameter frame=`852x393`，约122ms后同一Scene completion与foreground lifecycle均为`852x393/frameMatch=1`；无需把接管点前移，也不需要第二Scene。唯一断点是completion后约3ms创建的首代Presenter host仍为旧`393x852`，131引入的Provider硬门立即销毁它，使项目既有opening Presenter refresh尚未触发。当前源码候选为`0.8.8-135`：Scene frame正确但首代host滞后时不再判transaction失败，而是把session以`hostRevealed=0/requiresOpeningPresenterRefresh=1`交给现有隐藏staging链；只有client target bounds到达后执行一次同Scene replacement Presenter，最终replacement host/layer/live Surface门全部成立才reveal。全量离线测试、RootHide arm64e Final构建和包体审计已通过，尚未安装，不能写成真机功能完成。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,7 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-134` 统一原生小窗架构（Owner transaction执行待实机）
+### D0.N `0.8.8-135` 统一原生小窗架构（Presenter replacement待实机）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -43,7 +43,7 @@
 - **保持不变的业务合同**：一个 bundle 一个 exact Scene/handle/process；Coordinator/Registry/
   SurfaceLease 状态机；QuickReply adapter/activation；头像 Dock 投影；Surface ready 后 reveal；关闭
   presenter 并提交 exact Scene system background，保留任务，不 kill App。
-- **134 离线证据**：四场景 native Scene/presentation geometry 纯 C 测试、全部既有源边界/状态/owner/
+- **135 离线证据**：四场景 native Scene/presentation geometry 纯 C 测试、全部既有源边界/状态/owner/
   QuickReply/报告测试通过；RootHide arm64e `FINALPACKAGE=1` 构建成功。上述只证明源码/包可构建，
   不证明私有 Scene、触摸、键盘或真机生命周期。
 - **128 实机断点**：竖→横王者与横→横 `com.tencent.jkchess` 均发布 `landscape=yes/bounds=852x393`
@@ -218,6 +218,34 @@
   `arm64e/minos17.1/SDK26.2`。control=`0.8.8-134/iphoneos-arm64e/Installed-Size 2272/firmware
   >=17.1.1 && <17.1.2`；六个payload plist lint通过；v134 route/input/completion/lifecycle/host/rollback
   标记进入Final dylib；只读审计目录=`/private/tmp/meiflow-088134-final-audit.L8WuC2`。
+- **134实机裁决**：`13:15:11.716`热路由=`existing-background-exact/workspaceLaunchRequired=0`；
+  `.730` transaction input=`accepted=1/target=852x393/current=393x852/parameterFrame=852x393/
+  parameterFrameMatch=1/displayMutationVerified=1/exactIdentity=1`；`.853`同一Scene transaction completion=
+  `852x393/frameMatch=1`并在`.854` lifecycle poll0立即ready。`.856`首代Presenter创建时Scene仍为
+  `852x393`且layer=`2452852972`，但hostBounds=`393x852/hostFrameMatch=0`，Provider随即销毁并fail-close。
+  这证明系统Owner transaction、Scene原生横屏和client layer已成功；失败不是Home回写、参数、进程、
+  Scene identity或接管点，而是首代`presentationView`比Scene completion滞后。
+- **134次级动作**：用户约4秒后再次点击时目标已处于WorkspaceFull，随后Home owner release因前一轮清理
+  状态在5秒超时；不用于裁决首轮transaction。首轮失败正确`startedFromTargetFullscreen=0/
+  restoreFullscreen=0`，没有恢复王者全屏。
+- **134证据身份**：raw=`/private/tmp/meiflow-088134-live.YpwXSa/idevicesyslog-full.txt`，
+  `124715417` bytes，SHA-256=`161e0d063e982ee6442a0a8efc5fde391a48e9d595acad00e4fc10b927d391e2`；
+  focused=`meiflow-focused.txt`，`4500` bytes，SHA-256=
+  `e5b95e41e8172e6f8d178b6a312075461e37cb527577fed4674f066bb23b0a38`。SpringBoard PID=`12801`。
+- **135实现边界**：Provider仍要求transaction completion与pre-Presenter Scene frame精确匹配；仅当Scene
+  已target-native而首代host aspect滞后时，保留同一session/Presenter并标记
+  `requiresOpeningPresenterRefresh=1/initialHostRevealed=0/finalHostGateDelegatedToSurfaceReadiness=1`。
+  Service保持Shell透明，等待exact client target bounds和layer后触发现有一次性
+  `refreshOpeningNativeOrientationSurfaceWithCompletion`：旧Presenter deactivate/invalidate，下一主队列
+  重验同Scene/handle/application/process后创建replacement Presenter。replacement host aspect、layer generation、
+  live binding与display mapping全部通过才reveal；任一失败保持Home，不旋转pixels、不创建第二Scene。
+- **135 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-135_iphoneos-arm64e.deb`，
+  `664534` bytes，构建时间=`2026-08-25 13:22:31 +0800`，SHA-256=
+  `ee3225577c1aa5e2e657dfa182002cbe73e12b9e0c90e982f2b9c2b8db4050b2`。主/Prefs UUID=
+  `C951538A-BD39-3C40-AFF3-39A61BFE4F23` / `440BFD4D-254B-3C03-9EAF-6757E57F75FB`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-135/iphoneos-arm64e/Installed-Size 2272/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过；v135 transaction/staged-host与既有opening refresh
+  标记进入Final dylib；只读审计目录=`/private/tmp/meiflow-088135-final-audit.oq47ND`。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、
