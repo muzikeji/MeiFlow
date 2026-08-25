@@ -57,6 +57,10 @@ for required in \
     'stage=native-scene-view-direct-host-admission-v142' \
     'stage=native-scene-view-content-v144' \
     'contentMutationInvoked=0' \
+    'stage=scene-view-controller-key-abi-v145' \
+    'stage=scene-view-controller-methods-v145' \
+    'SBDeviceApplicationSceneViewController' \
+    'instanceCreated=0' \
     'system-handle-native-scene-view-direct-host' \
     '@"directNativeSceneViewHost": @YES' \
     '@"nativeSceneViewHandleIdentityVerified": @YES' \
@@ -154,6 +158,12 @@ fi
 
 if grep -Eq 'scenePresenter[[:space:]]*=[[:space:]]*\(?.*nativeSceneView' "$MF_PROVIDER"; then
     fail "the direct native Scene view must not masquerade as a UIScenePresenter"
+fi
+
+if sed -n '/static void MFSceneSessionLogSceneViewControllerABIV145(/,/static BOOL MFSceneSessionGeometrySnapshotMatchesFrame(/p' \
+        "$MF_PROVIDER" |
+        grep -Eq 'alloc|new\]|objc_msgSend|performSelector|methodForSelector'; then
+    fail "the 145 controller ABI probe must not instantiate or invoke candidates"
 fi
 
 echo "MFExactSceneGeometryHandoffSourceTests passed"

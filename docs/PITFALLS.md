@@ -200,7 +200,7 @@
 - **134决定性证据**：transaction input接受`852x393`，约122ms后同一Scene completion/lifecycle均为`852x393/frameMatch=1`；系统Owner transaction和Home后接管点成立。但completion后约3ms首代Presenter host仍为旧`393x852`，Provider硬门立即销毁，既有opening refresh未获得执行机会。不得把stale首代host再归因于Scene frame、参数或接管点失败。
 - **135后续证据**：target Scene、隐藏staging和stale首代host均成立，但App Bridge与Presenter host都保持旧`393x852`；旧refresh先要求`clientWindowGeometryReady`，因此`refreshAttempted=0`直至12秒超时。这证明“先等client target bounds再重建Presenter”是循环门，不是Scene transaction失败。
 - **136否定证据**：一次same-Scene replacement已真实执行且exact身份不变，但replacement host仍为`393x852`、layer未换代、App bounds未变化；继续重复Presenter或增加延时没有证据。与此同时App原始系统日志明确收到`frame=852x393`的`FBSSceneSettingsDiff`，因此“client没收到frame”也被否定。
-- **状态**：background mutable-settings与Presenter-only两条支路均已停止。143证明类名candidate live是黑屏假阳性；144恢复direct-host fail-closed并取真实content/layer证据。生命周期通过后删除跨方向旧Presenter/refresh逻辑，禁止保底并存；同方向Presenter保留。
+- **状态**：background mutable-settings与Presenter-only两条支路均已停止。144证明nil-requester SceneView仅是背景壳；145只读配套SceneViewController ABI且继续fail-closed。生命周期通过后删除跨方向旧Presenter/refresh逻辑，禁止保底并存；同方向Presenter保留。
 
 ### 3.19 全局 UIKit Publisher 的“只读”访问也可能重入 UIKit 初始化锁
 

@@ -1111,6 +1111,128 @@ static void MFSceneSessionLogTransitionSurfaceEvidenceV139(
     }
 }
 
+static BOOL MFSceneSessionControllerMethodRelevantV145(
+    NSString *selectorName
+) {
+    NSString *lower = selectorName.lowercaseString;
+    for (NSString *fragment in @[
+            @"init", @"scene", @"view", @"host", @"present",
+            @"application", @"content", @"orientation", @"reference",
+            @"activate", @"invalidate"
+        ]) {
+        if ([lower containsString:fragment]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static NSString *MFSceneSessionFilteredMethodsV145(
+    Class candidate,
+    BOOL classMethods
+) {
+    if (candidate == Nil) {
+        return @"";
+    }
+    Class owner = classMethods ? object_getClass(candidate) : candidate;
+    unsigned int count = 0;
+    Method *methods = class_copyMethodList(owner, &count);
+    NSMutableArray<NSString *> *entries = [NSMutableArray array];
+    for (unsigned int index = 0;
+         index < count && entries.count < 32;
+         index += 1) {
+        SEL selector = method_getName(methods[index]);
+        NSString *name = selector == NULL ? @"" :
+            NSStringFromSelector(selector);
+        if (!MFSceneSessionControllerMethodRelevantV145(name)) {
+            continue;
+        }
+        const char *types = method_getTypeEncoding(methods[index]);
+        [entries addObject:[NSString stringWithFormat:@"%@=%@",
+            name,
+            types == NULL ? @"" :
+                [NSString stringWithUTF8String:types]]];
+    }
+    free(methods);
+    return [entries componentsJoinedByString:@"|"];
+}
+
+static NSString *MFSceneSessionFilteredIvarsV145(Class candidate) {
+    if (candidate == Nil) {
+        return @"";
+    }
+    unsigned int count = 0;
+    Ivar *ivars = class_copyIvarList(candidate, &count);
+    NSMutableArray<NSString *> *entries = [NSMutableArray array];
+    for (unsigned int index = 0;
+         index < count && entries.count < 32;
+         index += 1) {
+        const char *rawName = ivar_getName(ivars[index]);
+        const char *rawTypes = ivar_getTypeEncoding(ivars[index]);
+        NSString *name = rawName == NULL ? @"" :
+            [NSString stringWithUTF8String:rawName];
+        if (!MFSceneSessionControllerMethodRelevantV145(name)) {
+            continue;
+        }
+        [entries addObject:[NSString stringWithFormat:@"%@=%@",
+            name,
+            rawTypes == NULL ? @"" :
+                [NSString stringWithUTF8String:rawTypes]]];
+    }
+    free(ivars);
+    return [entries componentsJoinedByString:@"|"];
+}
+
+static void MFSceneSessionLogSceneViewControllerABIV145(
+    NSString *bundleIdentifier,
+    NSString *sceneIdentifier
+) {
+    for (NSString *className in @[
+            @"SBDeviceApplicationSceneViewController",
+            @"SBApplicationSceneViewController",
+            @"SBSceneViewController"
+        ]) {
+        Class candidate = NSClassFromString(className);
+        NSMutableArray<NSString *> *hierarchy = [NSMutableArray array];
+        Class current = candidate;
+        for (NSUInteger depth = 0;
+             current != Nil && depth < 8;
+             depth += 1, current = class_getSuperclass(current)) {
+            [hierarchy addObject:NSStringFromClass(current) ?: @""];
+        }
+        NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-key-abi-v145 bundle=%@ scene=%@ className=%@ classPresent=%d hierarchy=%@ initDeviceTypes=%@ initSceneViewTypes=%@ sceneViewTypes=%@ setSceneViewTypes=%@ applicationSceneViewTypes=%@ setApplicationSceneViewTypes=%@ sceneHandleTypes=%@ setSceneHandleTypes=%@ applicationSceneHandleTypes=%@ viewTypes=%@ loadViewTypes=%@ invalidateTypes=%@ readOnly=1 instanceCreated=0 candidateInvoked=0",
+              bundleIdentifier ?: @"",
+              sceneIdentifier ?: @"",
+              className,
+              candidate != Nil,
+              [hierarchy componentsJoinedByString:@">"],
+              MFSceneSessionMethodTypes(candidate, NO,
+                  @"initWithApplication:generatingNewPrimarySceneIfRequired:sceneHandleProvider:displayIdentity:"),
+              MFSceneSessionMethodTypes(candidate, NO,
+                  @"initWithSceneView:"),
+              MFSceneSessionMethodTypes(candidate, NO, @"sceneView"),
+              MFSceneSessionMethodTypes(candidate, NO, @"setSceneView:"),
+              MFSceneSessionMethodTypes(candidate, NO,
+                  @"applicationSceneView"),
+              MFSceneSessionMethodTypes(candidate, NO,
+                  @"setApplicationSceneView:"),
+              MFSceneSessionMethodTypes(candidate, NO, @"sceneHandle"),
+              MFSceneSessionMethodTypes(candidate, NO,
+                  @"setSceneHandle:"),
+              MFSceneSessionMethodTypes(candidate, NO,
+                  @"applicationSceneHandle"),
+              MFSceneSessionMethodTypes(candidate, NO, @"view"),
+              MFSceneSessionMethodTypes(candidate, NO, @"loadView"),
+              MFSceneSessionMethodTypes(candidate, NO, @"invalidate"));
+        NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-methods-v145 bundle=%@ className=%@ instanceMethods=%@ classMethods=%@ ivars=%@ readOnly=1 instanceCreated=0 candidateInvoked=0",
+              bundleIdentifier ?: @"",
+              className,
+              MFSceneSessionFilteredMethodsV145(candidate, NO),
+              MFSceneSessionFilteredMethodsV145(candidate, YES),
+              MFSceneSessionFilteredIvarsV145(candidate));
+    }
+}
+
 static BOOL MFSceneSessionGeometrySnapshotMatchesFrame(
     NSDictionary<NSString *, id> *snapshot,
     CGRect targetFrame
@@ -6144,6 +6266,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
         UIInterfaceOrientationIsPortrait(
             (UIInterfaceOrientation)containerOrientation) &&
         !CGSizeEqualToSize(referenceSize, CGSizeZero);
+    if (useNativeCrossOrientationManager) {
+        MFSceneSessionLogSceneViewControllerABIV145(
+            self.activeRequest.bundleIdentifier,
+            sceneIdentifier);
+    }
     if (!MFSceneSessionCreatePresenterHostView(
             scene,
             self.sceneHandle,

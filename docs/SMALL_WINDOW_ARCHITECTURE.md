@@ -1,8 +1,8 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-144`direct SceneView真实remote Surface取证合同。143虽然reveal/commit，但纯黑视觉证明旧类名
-heuristic误报live；144强制direct remote contract未验证并保持hidden，记录content/host getter ABI、subview/layer/
-contents证据。确切remote内容绑定前不再reveal。完整生命周期通过后删除跨方向旧Presenter/refresh逻辑，不作
+状态：`0.8.8-145`SceneViewController/hostRequester ABI取证合同。144证明nil-requester SceneView只有背景view与
+无contents layer，不能独立承载App。145只读系统SceneViewController构造、sceneView/handle/presentation metadata，
+不实例化/调用；144 remote content fail-closed保持。完整生命周期通过后删除跨方向旧Presenter/refresh逻辑，不作
 fallback；同方向Presenter保留。
 
 ## 1. 不变量

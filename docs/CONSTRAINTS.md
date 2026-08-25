@@ -31,7 +31,7 @@
 - **安装与重载**：设备端验包一致后，先单独执行 `dpkg -i` 并核对 `dpkg-query -W com.xcode.meiflow` 已切到目标版本；再单独执行 `/usr/bin/sbreload`。两步不得用一个无法区分失败阶段的命令串联。
 - **重载后强制核对**：重新 SSH 连接，要求 `launchctl print system/com.apple.SpringBoard` 为 `state=running` 并记录新 PID；只读复制设备实际 `/usr/lib/TweakInject/MeiFlow.dylib` 和 `/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs` 到 Mac 临时目录，用 `dwarfdump --uuid`、`vtool -show-build` 与候选 payload 比较。随后检查重载时间后的 SpringBoard/MeiFlow crash。dpkg 版本、实际 UUID、候选身份三者任一不一致时不得进入功能验收。
 - **证据边界**：上传、安装、重载、UUID 一致和 SpringBoard running 只证明候选正确生效，不等于 Mini、侧边小窗、键盘、通知或 QuickReply 业务功能已通过；功能仍需用户动作与对应日志/视觉证据。
-- **当前目标设备基线**：设备已安装`0.8.8-143`。143 direct SceneView已reveal/commit但视觉纯黑，证明类名/可见几何heuristic的`liveBinding=1`是假阳性；禁止把`visibleCandidateCount>0`单独作为direct-host remote content证据。144必须以`directRemoteSurfaceContractVerified=0`恢复fail-closed并只读content/host ABI与view/layer contents，不得继续显示黑host。只有确切remote CAContext/contents绑定合同闭合后才能再reveal。跨方向新路线完整生命周期通过后删除旧Presenter refresh/stale-host诊断，不得保底并存；同方向Presenter保留。仍禁止第二Scene、pixel rotation、App orientation setter、公开geometry request、Presenter重复重建和固定延时。
+- **当前目标设备基线**：设备已安装`0.8.8-144`。144证明nil-requester SceneView仅有`SBApplicationSceneBackgroundView`、无contents layer、无content/host/controller getter/setter，不能作为真实App direct host；143黑屏live假阳性已关闭。后续必须先只读`SBDeviceApplicationSceneViewController`构造/sceneView/handle/presentation ABI，证据前不得实例化controller或再reveal。144 `directRemoteSurfaceContractVerified=0`继续强制fail-closed。新路线完整生命周期通过后删除旧Presenter refresh/stale-host诊断，不得保底并存；同方向Presenter保留。仍禁止第二Scene、pixel rotation、App orientation setter、公开geometry request、Presenter重复重建和固定延时。
 
 ### 1.3 统一原生小窗长期合同（128 起）
 
