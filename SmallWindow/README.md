@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前源码候选：**0.8.8-131 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。130 真机证明正常 Workspace 冷启动只创建一个目标 PID/Scene 并完成原生横屏协商，但 Home 接管把同一 Scene frame 回写为桌面方向。131 在 exact background Scene 交给 floating 前重新提交 target-native frame，并在事务完成、lifecycle ready、Presenter host 三阶段回读；任一层不匹配立即 fail-closed，不创建第二 Scene或旋转 client pixels。全量离线测试和arm64e Final验包已通过，仍待实机验收。产品动作和当前
+当前源码候选：**0.8.8-132 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。131真机证明130以来的Router把已有同一PID/Scene的热态请求也重复送入Workspace，并且geometry立即回读早于FrontBoard同步。132只在Scene absent时走正常Workspace cold；唯一、完整、已释放的系统后台Scene直接exact owner resume。frame request等待一个主队列同步点后再开始同一Scene的owner transaction，随后仍由transaction、lifecycle与Presenter host exact frame门fail-close；不创建第二Scene或旋转client pixels。全量离线测试和arm64e Final验包已通过，仍待实机验收。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 统一小窗职责见 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)，
@@ -32,11 +32,13 @@ Lightweight、portrait-landscape card 与 landscape-workspace 函数只是职责
 该内核。Lightweight、Mini 和 EdgeHidden 共享同一 geometry snapshot 与 UIKit display basis；
 角色变化只改变 Shell scale/center/input，不创建第二 Scene、第二 host 或稳定截图。
 
-跨方向冷启动不再使用 129 的 direct FrontBoard factory。正常 Workspace 请求先建立 App 自己的
-primary Scene 和方向，transition cover遮蔽可见中间态；目标Scene ready并恢复Home/原underlay后，
-131对同一exact background Scene提交target-native frame，再由exact-existing adapter接管。整屏cover
-在Workspace owner释放后立即移除，只保留同位置小卡到第一张live layer。热复用仍直接走retained
-owner；两条路径都要求identity、Scene/host方向bounds、layer generation和live binding全部就绪后才reveal。
+跨方向冷启动不再使用129的direct FrontBoard factory。Scene确实不存在时，正常Workspace请求先建立
+App自己的primary Scene和方向，transition cover遮蔽可见中间态；目标Scene ready并恢复Home/原
+underlay后，132对同一exact background Scene发出target-native frame request，等待一主队列同步点再由
+exact-existing adapter接管。整屏cover在Workspace owner释放后立即移除，只保留同位置小卡到第一张
+live layer。已有唯一、完整、已释放的系统后台Scene不再重复Workspace，即使没有retained MeiFlow
+session也直接走exact owner resume；两条路径都要求identity、Scene/host方向bounds、layer generation和
+live binding全部就绪后才reveal。
 
 ## 2. 真实调用链
 

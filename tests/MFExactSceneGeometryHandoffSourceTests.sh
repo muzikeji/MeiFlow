@@ -5,6 +5,7 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/MFSceneSessionProviderIOS17.m"
 MF_ENVIRONMENT="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.m"
+MF_OPEN="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+OwnerResolution-02-Open.inc"
 
 fail() {
     echo "MFExactSceneGeometryHandoffSourceTests failed: $1" >&2
@@ -16,23 +17,39 @@ require() {
 }
 
 for required in \
-    'MFSceneSessionCommitExactTargetGeometry' \
+    'MFSceneSessionRequestExactTargetGeometry' \
     '@"updateSettings:withTransitionContext:"' \
-    '@"serverFrameReadback"' \
+    '@"frameSetterReadback"' \
+    '@"displayConfigurationReadback"' \
+    '@"requestIssued"' \
+    '@"immediateServerFrameReadback"' \
     '@"exactIdentity"' \
     '@"createsSecondScene": @NO' \
     '@"clientSurfaceRotationApplied": @NO' \
-    'exact-background-geometry-commit-v131' \
-    'exact-hot-update-completion-v131' \
-    'exact-hot-lifecycle-ready-v131' \
-    'exact-presenter-preflight-rejected-v131' \
-    'exact-presenter-host-geometry-v131' \
-    'exact-presenter-host-geometry-rejected-v131' \
+    'exact-background-geometry-request-v132' \
+    'exact-background-geometry-next-turn-v132' \
+    '@"deferredUntilNextMainQueueTurn": @YES' \
+    'exact-hot-update-completion-v132' \
+    'exact-hot-lifecycle-ready-v132' \
+    'exact-presenter-preflight-rejected-v132' \
+    'exact-presenter-host-geometry-v132' \
+    'exact-presenter-host-geometry-rejected-v132' \
     'self.exactHotReuseGeometryRequired' \
     'MFSceneSessionGeometrySnapshotMatchesFrame' \
     'CGSizeEqualToSize(hostSize, self.exactHotReuseTargetFrame.size)'; do
     require "$MF_PROVIDER" "$required" \
         "exact Scene handoff must commit and verify target-native geometry: $required"
+done
+
+for required in \
+    'exactExistingBackgroundTask' \
+    '@"existing-background-exact"' \
+    'owner-route-decision-v132' \
+    'unique-system-background-scene-will-use-exact-owner-resume-without-workspace-reactivation' \
+    'if (exactRetainedBackgroundTask || exactExistingBackgroundTask)' \
+    'exactSceneOnly:YES'; do
+    require "$MF_OPEN" "$required" \
+        "a unique exact background task must bypass Workspace reactivation: $required"
 done
 
 require "$MF_ENVIRONMENT" 'MFEnvironmentReadRect' \

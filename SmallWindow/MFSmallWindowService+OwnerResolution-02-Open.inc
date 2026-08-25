@@ -279,6 +279,10 @@
     BOOL targetFullscreenOwner = ownerDisposition ==
         MFSmallWindowOwnerResolutionDispositionWorkspaceFull &&
         !exactRetainedBackgroundTask;
+    BOOL exactExistingBackgroundTask =
+        !exactRetainedBackgroundTask && uniqueIdentity &&
+        targetSceneSafelyNotForeground && ownerDisposition ==
+            MFSmallWindowOwnerResolutionDispositionExistingNotForeground;
     BOOL safeOrdinaryOwner =
         exactRetainedBackgroundTask ||
         ownerDisposition ==
@@ -322,6 +326,8 @@
         @(targetSceneSafelyNotForeground);
     resolutionDetails[@"targetFullscreenOwner"] =
         @(targetFullscreenOwner);
+    resolutionDetails[@"exactExistingBackgroundTask"] =
+        @(exactExistingBackgroundTask);
     resolutionDetails[@"safeOrdinaryOwner"] = @(safeOrdinaryOwner);
 
     if (rejectionReason.length > 0) {
@@ -369,9 +375,9 @@
         frontmostState == MFFrontmostApplicationResolutionStateApplication ?
             frontmostBundleIdentifier : @"";
     BOOL exactHotSceneTransfer = targetFullscreenOwner ||
-        exactRetainedBackgroundTask;
+        exactRetainedBackgroundTask || exactExistingBackgroundTask;
     BOOL requiresWorkspaceColdLaunch = !targetFullscreenOwner &&
-        !exactRetainedBackgroundTask;
+        !exactRetainedBackgroundTask && !exactExistingBackgroundTask;
     self.context.expectedDemotionScene = exactHotSceneTransfer ?
         targetScene : nil;
     self.context.expectedDemotionHandle = exactHotSceneTransfer ?
@@ -419,13 +425,19 @@
     self.context.ownerResolutionInFlight = NO;
     NSString *ownerDecision = targetFullscreenOwner ? @"workspace-full" :
         (exactRetainedBackgroundTask ? @"retained-background-exact" :
-            @"workspace-cold-launch");
+            (exactExistingBackgroundTask ?
+                @"existing-background-exact" :
+                @"workspace-cold-launch"));
     resolutionDetails[@"ownerDecision"] = ownerDecision;
     resolutionDetails[@"ownerDecisionReason"] = targetFullscreenOwner ?
         @"same-target-workspace-owner-will-transfer-exact-scene" :
         (exactRetainedBackgroundTask ?
             @"router-retained-exact-session-will-restore-without-home-owner-poll" :
-            @"system-workspace-will-create-or-resume-the-only-scene-before-floating-owner-transfer");
+        @"system-workspace-will-create-or-resume-the-only-scene-before-floating-owner-transfer");
+    if (exactExistingBackgroundTask) {
+        resolutionDetails[@"ownerDecisionReason"] =
+            @"unique-system-background-scene-will-use-exact-owner-resume-without-workspace-reactivation";
+    }
     resolutionDetails[@"workspaceColdLaunchRequired"] = @(
         requiresWorkspaceColdLaunch);
     resolutionDetails[@"directColdSceneFactoryAllowed"] = @NO;
@@ -436,8 +448,21 @@
     [self recordReportEvent:@"open-owner-classified"
                     details:[resolutionDetails copy]
                    terminal:NO];
+    NSLog(@"[MeiFlow] small-window evidence stage=owner-route-decision-v132 bundle=%@ disposition=%lu decision=%@ uniqueIdentity=%d retainedSession=%d exactRetained=%d exactExistingBackground=%d sceneFrame=%@ scene=%@ handle=%@ process=%@ workspaceLaunchRequired=%d directSceneFactoryAllowed=0",
+          bundleIdentifier,
+          (unsigned long)ownerDisposition,
+          ownerDecision,
+          uniqueIdentity,
+          retainedSession != nil,
+          exactRetainedBackgroundTask,
+          exactExistingBackgroundTask,
+          lifecycle[@"sceneFrame"] ?: @"",
+          sceneToken,
+          handleToken,
+          clientProcessToken,
+          requiresWorkspaceColdLaunch);
 
-    if (exactRetainedBackgroundTask) {
+    if (exactRetainedBackgroundTask || exactExistingBackgroundTask) {
         [self.context.openTransaction advanceToState:
             MFSmallWindowOpenTransactionStatePreparingPresenter
                                     atDate:[NSDate date]];

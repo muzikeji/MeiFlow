@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-25
-当前设备安装基线为 `0.8.8-130`。130 真机已证明正常 Workspace 冷启动只创建一个王者 PID/Scene，并在约1.47秒内得到 `landscapeRight/852x393`；失败发生在恢复 Home 后，同一 Scene 的服务端 frame 被系统回写为 `393x852`，随后 exact Presenter 也只取得 `393x852` host，最终超时，无 App/SpringBoard crash。当前源码候选为 `0.8.8-131`：不改正常系统启动链，不建第二 Scene；在 Workspace owner 已释放的 exact background Scene 上提交 target-native frame，事务完成、lifecycle ready、Presenter host 三阶段逐级回读，任何一层不匹配立即 fail-closed。全量离线测试、RootHide arm64e Final 构建和包体审计已通过，尚未安装，不能写成真机功能完成。runtime `0.8.8` / build `808` / schema `68`
+当前设备安装基线为 `0.8.8-131`。131 六次王者点击中只有前两次实际创建进程，后四次始终复用同一 PID/Scene，却全部被 Router 再次送入 Workspace；六次 geometry request 的立即回读都发生在 FrontBoard scene update synchronization 之前约 `0.07–0.93ms`，因此同步失败门过早，owner transaction/Presenter一次也未执行。当前源码候选为 `0.8.8-132` 取证修正：只有 Scene 确实不存在时才正常 Workspace 冷启动；唯一、完整、已释放的系统后台 Scene 即使没有 retained MeiFlow session，也直接走 exact owner resume。frame request 只要求 ABI/setter/display/identity成立，等待一个主队列同步点后再启动同一 Scene 的 `FBUpdateSceneTransaction`，最终仍由 transaction、lifecycle和Presenter host逐级fail-close。全量离线测试、RootHide arm64e Final构建和包体审计已通过，尚未安装，不能写成真机功能完成。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,7 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-131` 统一原生小窗架构（待实机）
+### D0.N `0.8.8-132` 统一原生小窗架构（取证修正待实机）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -43,7 +43,7 @@
 - **保持不变的业务合同**：一个 bundle 一个 exact Scene/handle/process；Coordinator/Registry/
   SurfaceLease 状态机；QuickReply adapter/activation；头像 Dock 投影；Surface ready 后 reveal；关闭
   presenter 并提交 exact Scene system background，保留任务，不 kill App。
-- **131 离线证据**：四场景 native Scene/presentation geometry 纯 C 测试、全部既有源边界/状态/owner/
+- **132 离线证据**：四场景 native Scene/presentation geometry 纯 C 测试、全部既有源边界/状态/owner/
   QuickReply/报告测试通过；RootHide arm64e `FINALPACKAGE=1` 构建成功。上述只证明源码/包可构建，
   不证明私有 Scene、触摸、键盘或真机生命周期。
 - **128 实机断点**：竖→横王者与横→横 `com.tencent.jkchess` 均发布 `landscape=yes/bounds=852x393`
@@ -125,7 +125,44 @@
   `1AFF2378-03E5-39FE-9133-D52A8FCE3CC0` / `1224A53B-4083-3469-8163-23031854ADE0`；均为
   `arm64e/minos17.1/SDK26.2`。control=`0.8.8-131/iphoneos-arm64e/Installed-Size 2272/firmware
   >=17.1.1 && <17.1.2`；六个payload plist lint通过；只读审计目录=
-  `/private/tmp/meiflow-088131-final-audit.j2CBPt`。本轮未上传、安装或重载，131为待实机取证候选。
+  `/private/tmp/meiflow-088131-final-audit.j2CBPt`。后续设备已安装131，`dpkg-query`与v131日志标记均确认生效。
+- **131 六次尝试裁决**：`12:05:21.365`首次冷启创建PID `12379`，用户后续结束该进程；
+  `12:05:36.350`第二次冷启创建PID `12383`。其后`12:05:44.193`、`12:05:48.758`、
+  `12:06:03.674`、`12:06:07.018`四次点击没有新的王者进程，始终是Scene
+  `sceneID:com.tencent.smoba-default`、Scene token `0x281cd0240`、process token `0x87920e7b0`，但每次仍
+  输出`workspace-cold-launch-started-v131`并先把同一Scene拉到系统全屏。源码diff确认130把129的
+  `existing-not-foreground -> provider owner-chain`改成了所有非retained request一律Workspace；因此
+  “热态重复全屏”是确定的路由回归，不是用户体感或App重复冷启。
+- **129成功热链对照**：`10:28:03.991`点击后没有Workspace launch，`10:28:04.028`为
+  `acquisition=owner-chain`，`10:28:04.030`直接开始`FBUpdateSceneTransaction`；`10:28:04.250`
+  Presenter host=`852x393`，`10:28:04.289`稳定提交。这是“已有唯一系统后台Scene应直接走owner
+  resume”的同设备正向证据，但不证明当前portrait background frame一定能由同一transaction修正。
+- **131 geometry时序裁决**：六次均为target=`852x393`、before/immediate=`393x852`、
+  `interfaceOrientation=3`、exact identity=1、layer不变。每次立即回读之后都紧接FrontBoard
+  `Begin/End scene update synchronization`，间隔依次约`0.925/0.489/0.287/0.294/0.375/0.073ms`；
+  131随后立刻fail-close，因此`exact-hot-update-completion`、lifecycle ready、Presenter host和stable
+  commit全部为0次。该证据否定“调用返回即是服务端提交完成”；但131没有把contracts/setter/request
+  scalars单独写入短日志，也没有同步后frame，故尚不能判断系统最终接受、延迟接受还是覆盖请求。
+- **131证据身份**：raw=`/private/tmp/meiflow-088131-live.Y1qgfY/idevicesyslog-full.txt`，
+  `198936219` bytes，SHA-256=`ccf431705e212c5c1da3f40498fc25fec291d9bbb21a063366085153b75132c5`；
+  v131/failure focused=`meiflow-focused.txt`，`23015` bytes，SHA-256=
+  `7ee28bca57b02cefeda348b7b8a9e02d8189126e1cae96a1518fd0863480c908`；owner focused=
+  `ownership-focused.txt`，`26914` bytes，SHA-256=
+  `90d3091bb176a01dddc7a93af0af137601fb16caaa8499a10efa86351432275b`。SpringBoard全程PID `12337`，
+  无`0x8BADF00D`、SafeMode或目标App/SpringBoard crash证据。
+- **132取证修正边界**：owner classification新增`exactExistingBackgroundTask`，只在唯一identity、完整
+  lifecycle与`workspaceFullReleased`同时成立时选择`existing-background-exact`，直接使用expected
+  Scene/handle/process的exact adapter；Scene absent/provider pending仍走正常Workspace，禁止direct cold
+  factory。geometry改为request/completion分层：短日志输出mutable settings class、五个method types、
+  contracts、frame setter、display readback、request issued、立即server frame；下一主队列turn再输出frame/
+  layer/identity并开始owner transaction。之后completion/lifecycle/Presenter host继续要求`852x393`才提交。
+- **132 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-132_iphoneos-arm64e.deb`，
+  `665468` bytes，构建时间=`2026-08-25 12:25:19 +0800`，SHA-256=
+  `b87fb45ff54595315762fb0a07c9d329f15e045111d20e2e4a9a7d9b73d8ff6c`。主/Prefs UUID=
+  `788095DB-DFA0-3B03-BBBE-CB91DACAEAD7` / `4CEEE0A8-DEA1-3B17-BD1D-9930AE63F698`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-132/iphoneos-arm64e/Installed-Size 2272/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过；取证标记已进入Final dylib；只读审计目录=
+  `/private/tmp/meiflow-088132-final-audit.hHwxNi`。本轮未上传、安装或重载。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、
