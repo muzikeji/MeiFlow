@@ -74,6 +74,13 @@ FOUNDATION_EXPORT NSString *MFSmallWindowOpenBeginDispositionName(
 // Only forward non-terminal edges in the documented state graph are accepted.
 - (BOOL)advanceToState:(MFSmallWindowOpenTransactionState)state
                 atDate:(NSDate *)date;
+// A normal Workspace cold launch creates the authoritative Scene only after
+// the user request is admitted. Bind that one identity exactly once before
+// Workspace release; later replacement or rebinding is rejected.
+- (BOOL)bindExpectedSceneIdentifier:(NSString *)sceneIdentifier
+                         sceneToken:(NSString *)sceneToken
+                        handleToken:(NSString *)handleToken
+                 clientProcessToken:(NSString *)clientProcessToken;
 - (BOOL)markCommittedAtDate:(NSDate *)date;
 - (BOOL)markFailedWithReason:(NSString *)reason atDate:(NSDate *)date;
 - (BOOL)markCancelledWithReason:(NSString *)reason atDate:(NSDate *)date;

@@ -244,6 +244,32 @@ static BOOL MFSmallWindowOpenCanAdvance(
     return YES;
 }
 
+- (BOOL)bindExpectedSceneIdentifier:(NSString *)sceneIdentifier
+                         sceneToken:(NSString *)sceneToken
+                        handleToken:(NSString *)handleToken
+                 clientProcessToken:(NSString *)clientProcessToken {
+    BOOL stateAllowsBinding = self.state ==
+            MFSmallWindowOpenTransactionStatePreparingUnderlay ||
+        self.state ==
+            MFSmallWindowOpenTransactionStateWaitingWorkspaceRelease;
+    BOOL identityWasUnbound = self.expectedSceneIdentifier.length == 0 &&
+        self.expectedSceneToken.length == 0 &&
+        self.expectedHandleToken.length == 0 &&
+        self.expectedClientProcessToken.length == 0;
+    BOOL identityComplete = sceneIdentifier.length > 0 &&
+        sceneToken.length > 0 && handleToken.length > 0 &&
+        clientProcessToken.length > 0;
+    if (!self.isInFlight || !stateAllowsBinding || !identityWasUnbound ||
+        !identityComplete) {
+        return NO;
+    }
+    self.expectedSceneIdentifier = [sceneIdentifier copy];
+    self.expectedSceneToken = [sceneToken copy];
+    self.expectedHandleToken = [handleToken copy];
+    self.expectedClientProcessToken = [clientProcessToken copy];
+    return YES;
+}
+
 - (BOOL)markCommittedAtDate:(NSDate *)date {
     return [self advanceToState:MFSmallWindowOpenTransactionStateCommitted
                          atDate:date];

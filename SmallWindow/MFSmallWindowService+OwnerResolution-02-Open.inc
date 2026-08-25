@@ -40,7 +40,7 @@
                expectedClientProcessToken:
                     self.context.openTransaction.expectedClientProcessToken
                                    atDate:[NSDate date]
-                                  timeout:22.0];
+                                  timeout:30.0];
         [self recordReportEvent:@"open-request-coalesced-or-rejected"
                         details:@{
             @"disposition":
@@ -70,6 +70,11 @@
     }
 
     [self beginReportForBundleIdentifier:bundleIdentifier source:source];
+    self.context.workspaceColdLaunchGeneration += 1;
+    self.context.workspaceColdLaunchScheduleGeneration += 1;
+    self.context.workspaceColdLaunchStartedAt = nil;
+    self.context.activeOpenUsesWorkspaceColdLaunch = NO;
+    self.context.workspaceColdLaunchRequestSource = source;
     self.context.ownerResolutionGeneration += 1;
     self.context.ownerResolutionInFlight = YES;
     self.context.ownerResolutionLastFrontmostState =
@@ -346,7 +351,7 @@
                   expectedHandleToken:handleToken
            expectedClientProcessToken:clientProcessToken
                                atDate:[NSDate date]
-                              timeout:22.0];
+                              timeout:30.0];
     resolutionDetails[@"openBeginDisposition"] =
         MFSmallWindowOpenBeginDispositionName(disposition);
     if (disposition != MFSmallWindowOpenBeginDispositionStarted) {
@@ -365,6 +370,8 @@
             frontmostBundleIdentifier : @"";
     BOOL exactHotSceneTransfer = targetFullscreenOwner ||
         exactRetainedBackgroundTask;
+    BOOL requiresWorkspaceColdLaunch = !targetFullscreenOwner &&
+        !exactRetainedBackgroundTask;
     self.context.expectedDemotionScene = exactHotSceneTransfer ?
         targetScene : nil;
     self.context.expectedDemotionHandle = exactHotSceneTransfer ?
@@ -383,13 +390,17 @@
         underlayPolicy
     );
     self.context.surfaceLeaseBundleIdentifier = bundleIdentifier;
-    self.context.surfaceLeaseGeneration += 1;
-    BOOL leasePrepared = MFSmallWindowSurfaceLeaseBeginTransfer(
-        [self.context surfaceLeasePointer],
-        MFSmallWindowSurfaceOwnerMeiFlowFloating,
-        underlayPolicy,
-        self.context.surfaceLeaseGeneration
-    );
+    BOOL leasePrepared = MFSmallWindowSurfaceLeaseIsValid(
+        [self.context surfaceLeasePointer]);
+    if (!requiresWorkspaceColdLaunch) {
+        self.context.surfaceLeaseGeneration += 1;
+        leasePrepared = MFSmallWindowSurfaceLeaseBeginTransfer(
+            [self.context surfaceLeasePointer],
+            MFSmallWindowSurfaceOwnerMeiFlowFloating,
+            underlayPolicy,
+            self.context.surfaceLeaseGeneration
+        );
+    }
     if (!leasePrepared) {
         self.context.ownerResolutionInFlight = NO;
         [self finishOpenTransactionWithFailureReason:
@@ -408,20 +419,16 @@
     self.context.ownerResolutionInFlight = NO;
     NSString *ownerDecision = targetFullscreenOwner ? @"workspace-full" :
         (exactRetainedBackgroundTask ? @"retained-background-exact" :
-        (providerResolutionPending ?
-            @"provider-owner-resolution-pending" :
-            (targetSceneAuthoritativelyAbsent ? @"scene-absent" :
-                @"existing-not-foreground")));
+            @"workspace-cold-launch");
     resolutionDetails[@"ownerDecision"] = ownerDecision;
     resolutionDetails[@"ownerDecisionReason"] = targetFullscreenOwner ?
         @"same-target-workspace-owner-will-transfer-exact-scene" :
         (exactRetainedBackgroundTask ?
             @"router-retained-exact-session-will-restore-without-home-owner-poll" :
-        (providerResolutionPending ?
-            @"exact-owner-getter-nil-stable-provider-will-arbitrate-handle" :
-            (targetSceneAuthoritativelyAbsent ?
-                @"complete-enumeration-proved-no-target-handle" :
-                @"unique-target-scene-is-safely-not-foreground")));
+            @"system-workspace-will-create-or-resume-the-only-scene-before-floating-owner-transfer");
+    resolutionDetails[@"workspaceColdLaunchRequired"] = @(
+        requiresWorkspaceColdLaunch);
+    resolutionDetails[@"directColdSceneFactoryAllowed"] = @NO;
     resolutionDetails[@"openTransactionStarted"] = @YES;
     resolutionDetails[@"surfaceLease"] =
         MFSmallWindowSurfaceLeaseSnapshot(
@@ -449,11 +456,416 @@
         return;
     }
     [self.context.openTransaction advanceToState:
-        MFSmallWindowOpenTransactionStatePreparingPresenter
+        MFSmallWindowOpenTransactionStateWaitingWorkspaceRelease
                                 atDate:[NSDate date]];
-    [self continueOpeningBundleIdentifier:bundleIdentifier
-                               fromSource:source
-                          exactSceneOnly:NO];
+    [self beginWorkspaceColdLaunchForBundleIdentifier:bundleIdentifier
+                                           fromSource:source];
+}
+
+- (void)beginWorkspaceColdLaunchForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                         fromSource:
+        (MFSmallWindowRequestSource)source {
+    if (bundleIdentifier.length == 0 ||
+        self.context.openTransaction.state !=
+            MFSmallWindowOpenTransactionStateWaitingWorkspaceRelease ||
+        self.context.coordinator != nil ||
+        self.context.surfaceLease.owner !=
+            MFSmallWindowSurfaceOwnerNone ||
+        self.context.surfaceLease.transferPhase !=
+            MFSmallWindowSurfaceTransferPhaseIdle ||
+        !MFSystemWorkspaceOpenContractAvailable()) {
+        [self finishOpenTransactionWithFailureReason:
+            @"workspace-cold-launch-precondition-rejected"];
+        [self recordReportEvent:
+            @"workspace-cold-launch-precondition-rejected"
+                        details:@{
+            @"bundleIdentifier": bundleIdentifier ?: @"",
+            @"workspaceContract": @(
+                MFSystemWorkspaceOpenContractAvailable()),
+            @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
+                [self.context surfaceLeasePointer],
+                self.context.surfaceLeaseBundleIdentifier)
+        }
+                       terminal:YES];
+        return;
+    }
+
+    self.context.activeOpenUsesWorkspaceColdLaunch = YES;
+    self.context.workspaceColdLaunchRequestSource = source;
+    self.context.workspaceColdLaunchGeneration += 1;
+    NSUInteger generation =
+        self.context.workspaceColdLaunchGeneration;
+    self.context.workspaceColdLaunchScheduleGeneration += 1;
+    self.context.workspaceColdLaunchPollIndex = 0;
+    self.context.workspaceColdLaunchStartedAt = [NSDate date];
+    [self showStartupCoverForBundleIdentifier:bundleIdentifier
+                            obscuresWorkspace:YES];
+    if (self.context.startupCoverWindow == nil ||
+        self.context.startupCoverWindow.hidden ||
+        self.context.startupCoverWindow.alpha <= 0.01 ||
+        !self.context.startupCoverObscuresWorkspace) {
+        self.context.workspaceColdLaunchGeneration += 1;
+        self.context.workspaceColdLaunchStartedAt = nil;
+        self.context.activeOpenUsesWorkspaceColdLaunch = NO;
+        [self finishOpenTransactionWithFailureReason:
+            @"workspace-cold-launch-cover-unavailable"];
+        [self recordReportEvent:
+            @"workspace-cold-launch-cover-unavailable"
+                        details:@{
+            @"bundleIdentifier": bundleIdentifier,
+            @"normalSystemWorkspaceLaunchIssued": @NO,
+            @"visibleWorkspaceBootstrapAllowed": @NO,
+            @"directColdSceneFactoryFallback": @NO,
+            @"representation":
+                self.context.startupRepresentationMetadata ?: @{}
+        }
+                       terminal:YES];
+        return;
+    }
+    [self recordReportEvent:@"workspace-cold-launch-started-v130"
+                    details:@{
+        @"bundleIdentifier": bundleIdentifier,
+        @"source": MFSmallWindowRequestSourceName(source),
+        @"underlayBundleIdentifier":
+            self.context.activeRequestWorkspaceSourceBundleIdentifier ?: @"",
+        @"normalSystemWorkspaceLaunch": @YES,
+        @"directColdSceneFactoryUsed": @NO,
+        @"workspacePrimaryIntermediateObscured": @(
+            self.context.startupCoverObscuresWorkspace),
+        @"createsSecondScene": @NO,
+        @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
+            [self.context surfaceLeasePointer],
+            self.context.surfaceLeaseBundleIdentifier)
+    }
+                   terminal:NO];
+
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(self.context.workspaceOpenQueue, ^{
+        @autoreleasepool {
+            NSDate *startedAt = [NSDate date];
+            BOOL issued = NO;
+            NSException *caughtException = nil;
+            @try {
+                issued = MFOpenApplicationWithSystemWorkspace(
+                    bundleIdentifier);
+            } @catch (NSException *exception) {
+                caughtException = exception;
+            }
+            NSTimeInterval duration = -startedAt.timeIntervalSinceNow;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                __strong typeof(weakSelf) self = weakSelf;
+                if (self == nil ||
+                    self.context.workspaceColdLaunchGeneration !=
+                        generation ||
+                    !self.context.activeOpenUsesWorkspaceColdLaunch) {
+                    return;
+                }
+                [self recordReportEvent:
+                    @"workspace-cold-launch-method-returned-v130"
+                                details:@{
+                    @"bundleIdentifier": bundleIdentifier,
+                    @"issued": @(issued),
+                    @"durationSeconds": @(duration),
+                    @"methodReturnIsOwnerCompletion": @NO,
+                    @"exceptionName": caughtException.name ?: @"",
+                    @"exceptionReason": caughtException.reason ?: @""
+                }
+                               terminal:NO];
+            });
+        }
+    });
+    [self scheduleWorkspaceColdLaunchForBundleIdentifier:bundleIdentifier
+                                              fromSource:source
+                                              generation:generation
+                                                   delay:0.0];
+}
+
+- (void)scheduleWorkspaceColdLaunchForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                         fromSource:
+        (MFSmallWindowRequestSource)source
+                                         generation:(NSUInteger)generation
+                                              delay:(NSTimeInterval)delay {
+    if (self.context.workspaceColdLaunchGeneration != generation ||
+        !self.context.activeOpenUsesWorkspaceColdLaunch ||
+        self.context.openTransaction.state !=
+            MFSmallWindowOpenTransactionStateWaitingWorkspaceRelease) {
+        return;
+    }
+    self.context.workspaceColdLaunchScheduleGeneration += 1;
+    NSUInteger scheduleGeneration =
+        self.context.workspaceColdLaunchScheduleGeneration;
+    NSTimeInterval boundedDelay = isfinite(delay) ?
+        MIN(MAX(delay, 0.0), 0.5) : 0.5;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                 (int64_t)(boundedDelay * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if (self.context.workspaceColdLaunchGeneration != generation ||
+            self.context.workspaceColdLaunchScheduleGeneration !=
+                scheduleGeneration ||
+            !self.context.activeOpenUsesWorkspaceColdLaunch) {
+            return;
+        }
+        NSUInteger pollIndex = self.context.workspaceColdLaunchPollIndex;
+        self.context.workspaceColdLaunchPollIndex += 1;
+        [self pollWorkspaceColdLaunchForBundleIdentifier:bundleIdentifier
+                                              fromSource:source
+                                              generation:generation
+                                               pollIndex:pollIndex];
+    });
+}
+
+- (void)pollWorkspaceColdLaunchForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                         fromSource:
+        (MFSmallWindowRequestSource)source
+                                         generation:(NSUInteger)generation
+                                          pollIndex:(NSUInteger)pollIndex {
+    if (self.context.workspaceColdLaunchGeneration != generation ||
+        !self.context.activeOpenUsesWorkspaceColdLaunch ||
+        self.context.openTransaction.state !=
+            MFSmallWindowOpenTransactionStateWaitingWorkspaceRelease ||
+        self.context.coordinator != nil) {
+        return;
+    }
+
+    id scene = nil;
+    id handle = nil;
+    id clientProcess = nil;
+    NSDictionary<NSString *, id> *identity = nil;
+    BOOL unique = MFResolveUniqueApplicationSceneIdentity(
+        bundleIdentifier, &scene, &handle, &clientProcess, &identity);
+    NSDictionary<NSString *, id> *lifecycle =
+        MFApplicationSceneLifecycleSnapshot(scene);
+    NSDictionary<NSString *, id> *bridge =
+        [MFBridgeTransport latestForegroundStateDictionary] ?: @{};
+    NSString *sceneIdentifier = [identity[@"sceneIdentifier"]
+        isKindOfClass:NSString.class] ? identity[@"sceneIdentifier"] : @"";
+    NSString *bridgeBundle = [bridge[@"bundleIdentifier"]
+        isKindOfClass:NSString.class] ? bridge[@"bundleIdentifier"] : @"";
+    NSString *bridgeScene = [bridge[@"sceneIdentifier"]
+        isKindOfClass:NSString.class] ? bridge[@"sceneIdentifier"] : @"";
+    NSDate *bridgeReceivedAt = [bridge[@"receivedAt"]
+        isKindOfClass:NSDate.class] ? bridge[@"receivedAt"] : nil;
+    BOOL bridgeBelongsToThisLaunch = bridgeReceivedAt != nil &&
+        self.context.workspaceColdLaunchStartedAt != nil &&
+        [bridgeReceivedAt compare:self.context.workspaceColdLaunchStartedAt] !=
+            NSOrderedAscending;
+    NSInteger currentOrientation = UIInterfaceOrientationUnknown;
+    MFResolveMainDisplayInterfaceOrientation(&currentOrientation, NULL);
+    NSDictionary<NSString *, id> *orientationPolicy =
+        MFSmallWindowInstalledOrientationPolicy(
+            bundleIdentifier, currentOrientation);
+    MFSmallWindowOrientationAspect requiredAspect =
+        (MFSmallWindowOrientationAspect)[
+            orientationPolicy[@"aspectValue"] integerValue];
+    MFSmallWindowOrientationSize bridgeSize = {
+        [bridge[@"width"] doubleValue],
+        [bridge[@"height"] doubleValue]
+    };
+    BOOL boundsMatch = ![orientationPolicy[@"constrained"] boolValue] ||
+        MFSmallWindowOrientationAspectMatchesSize(
+            requiredAspect, bridgeSize);
+    BOOL exactBridge = bridgeBelongsToThisLaunch &&
+        [bridge[@"active"] boolValue] &&
+        [bridgeBundle isEqualToString:bundleIdentifier] &&
+        sceneIdentifier.length > 0 &&
+        [bridgeScene isEqualToString:sceneIdentifier];
+    NSString *frontmost = MFFrontmostApplicationBundleIdentifier();
+    BOOL workspacePrimary = [frontmost isEqualToString:bundleIdentifier];
+    BOOL lifecycleReady = [lifecycle[@"evidenceComplete"] boolValue] &&
+        [lifecycle[@"foreground"] boolValue] &&
+        ![lifecycle[@"backgrounded"] boolValue] &&
+        [lifecycle[@"contentState"] integerValue] == 2 &&
+        [lifecycle[@"processRunning"] boolValue] &&
+        [lifecycle[@"processForeground"] boolValue] &&
+        [lifecycle[@"processVisibility"] integerValue] == 2;
+    BOOL ready = unique && workspacePrimary && lifecycleReady &&
+        exactBridge && boundsMatch;
+    NSTimeInterval elapsed =
+        self.context.workspaceColdLaunchStartedAt == nil ? 0.0 :
+            -self.context.workspaceColdLaunchStartedAt.timeIntervalSinceNow;
+    NSDictionary<NSString *, id> *sample = @{
+        @"pollIndex": @(pollIndex),
+        @"elapsedSeconds": @(MAX(0.0, elapsed)),
+        @"identity": identity ?: @{},
+        @"lifecycle": lifecycle ?: @{},
+        @"frontmostBundleIdentifier": frontmost ?: @"",
+        @"workspacePrimary": @(workspacePrimary),
+        @"bridgeBelongsToThisLaunch": @(bridgeBelongsToThisLaunch),
+        @"exactBridge": @(exactBridge),
+        @"boundsMatch": @(boundsMatch),
+        @"bridgeBounds": NSStringFromCGSize(CGSizeMake(
+            bridgeSize.width, bridgeSize.height)),
+        @"targetOrientationPolicy": orientationPolicy ?: @{},
+        @"ready": @(ready)
+    };
+    if (pollIndex == 0 || pollIndex % 20 == 0 || ready) {
+        [self recordReportEvent:
+            @"workspace-cold-launch-observation-v130"
+                        details:sample
+                       terminal:NO];
+    }
+
+    if (ready) {
+        NSString *sceneToken = MFSmallWindowObjectToken(scene);
+        NSString *handleToken = MFSmallWindowObjectToken(handle);
+        NSString *processToken = MFSmallWindowObjectToken(clientProcess);
+        BOOL identityAlreadyBound =
+            [self.context.openTransaction.expectedSceneIdentifier
+                isEqualToString:sceneIdentifier] &&
+            [self.context.openTransaction.expectedSceneToken
+                isEqualToString:sceneToken] &&
+            [self.context.openTransaction.expectedHandleToken
+                isEqualToString:handleToken] &&
+            [self.context.openTransaction.expectedClientProcessToken
+                isEqualToString:processToken];
+        BOOL identityBound = identityAlreadyBound ||
+            [self.context.openTransaction
+                bindExpectedSceneIdentifier:sceneIdentifier
+                                  sceneToken:sceneToken
+                                 handleToken:handleToken
+                          clientProcessToken:processToken];
+        MFSmallWindowUnderlayPolicy underlayPolicy =
+            self.context.activeRequestWorkspaceSourceBundleIdentifier.length >
+                    0 ?
+                MFSmallWindowUnderlayPolicyPreserveCurrentApp :
+                MFSmallWindowUnderlayPolicyHome;
+        self.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
+            MFSmallWindowSurfaceOwnerWorkspaceFull, underlayPolicy);
+        self.context.surfaceLeaseGeneration += 1;
+        BOOL leasePrepared = MFSmallWindowSurfaceLeaseBeginTransfer(
+            [self.context surfaceLeasePointer],
+            MFSmallWindowSurfaceOwnerMeiFlowFloating,
+            underlayPolicy,
+            self.context.surfaceLeaseGeneration);
+        if (!identityBound || !leasePrepared) {
+            self.context.workspaceColdLaunchGeneration += 1;
+            self.context.workspaceColdLaunchStartedAt = nil;
+            [self finishOpenTransactionWithFailureReason:
+                @"workspace-cold-launch-owner-bind-rejected"];
+            [self requestWorkspaceReleaseUnderlayForBundleIdentifier:
+                    bundleIdentifier
+                                                       completion:
+                ^(BOOL issued, NSDictionary<NSString *, id> *underlay) {
+                self.context.activeOpenUsesWorkspaceColdLaunch = NO;
+                self.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
+                    MFSmallWindowSurfaceOwnerNone,
+                    MFSmallWindowUnderlayPolicyHome);
+                [self hideStartupCover];
+                [self recordReportEvent:
+                    @"workspace-cold-launch-owner-bind-rejected"
+                                details:@{
+                    @"sample": sample,
+                    @"identityBound": @(identityBound),
+                    @"identityAlreadyBound": @(identityAlreadyBound),
+                    @"leasePrepared": @(leasePrepared),
+                    @"underlayRestoreIssued": @(issued),
+                    @"underlayRestore": underlay ?: @{},
+                    @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
+                        [self.context surfaceLeasePointer],
+                        self.context.surfaceLeaseBundleIdentifier)
+                }
+                               terminal:YES];
+            }];
+            return;
+        }
+        self.context.expectedDemotionScene = scene;
+        self.context.expectedDemotionHandle = handle;
+        self.context.expectedDemotionClientProcess = clientProcess;
+        self.context.workspaceColdLaunchStartedAt = nil;
+        self.context.workspaceColdLaunchScheduleGeneration += 1;
+        [self recordReportEvent:@"workspace-cold-scene-ready-v130"
+                        details:@{
+            @"sample": sample,
+            @"sceneToken": sceneToken,
+            @"handleToken": handleToken,
+            @"processToken": processToken,
+            @"sameSceneWillTransferToFloating": @YES,
+            @"identityAlreadyBound": @(identityAlreadyBound),
+            @"createsSecondScene": @NO,
+            @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
+                [self.context surfaceLeasePointer],
+                self.context.surfaceLeaseBundleIdentifier)
+        }
+                       terminal:NO];
+        [self beginHomeUnderlayDemotionForBundleIdentifier:bundleIdentifier
+                                               fromSource:source];
+        return;
+    }
+
+    if (elapsed >= MFWorkspaceColdLaunchMaximumDuration) {
+        self.context.workspaceColdLaunchGeneration += 1;
+        self.context.workspaceColdLaunchStartedAt = nil;
+        [self finishOpenTransactionWithFailureReason:
+            @"workspace-cold-launch-timeout"];
+        [self requestWorkspaceReleaseUnderlayForBundleIdentifier:
+                bundleIdentifier
+                                                   completion:
+            ^(BOOL issued, NSDictionary<NSString *, id> *details) {
+            self.context.activeOpenUsesWorkspaceColdLaunch = NO;
+            [self hideStartupCover];
+            [self recordReportEvent:@"workspace-cold-launch-timeout"
+                            details:@{
+                @"lastSample": sample,
+                @"timeoutSeconds": @(
+                    MFWorkspaceColdLaunchMaximumDuration),
+                @"underlayRestoreIssued": @(issued),
+                @"underlayRestore": details ?: @{},
+                @"floatingPresenterCreated": @NO,
+                @"directColdSceneFactoryFallback": @NO
+            }
+                           terminal:YES];
+        }];
+        return;
+    }
+    NSTimeInterval watchdogDelay = elapsed < 2.0 ?
+        MFWorkspaceColdLaunchPollInterval : 0.25;
+    [self scheduleWorkspaceColdLaunchForBundleIdentifier:bundleIdentifier
+                                              fromSource:source
+                                              generation:generation
+                                                   delay:watchdogDelay];
+}
+
+- (void)requestWorkspaceReleaseUnderlayForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                               completion:
+        (void (^)(BOOL issued,
+                  NSDictionary<NSString *, id> *details))completion {
+    NSString *underlayBundleIdentifier =
+        self.context.activeRequestWorkspaceSourceBundleIdentifier ?: @"";
+    BOOL restoreApplication =
+        self.context.activeOpenUsesWorkspaceColdLaunch &&
+        underlayBundleIdentifier.length > 0 &&
+        ![underlayBundleIdentifier isEqualToString:bundleIdentifier] &&
+        ![underlayBundleIdentifier isEqualToString:@"com.apple.springboard"];
+    if (!restoreApplication) {
+        NSDictionary<NSString *, id> *homeDetails = nil;
+        BOOL issued = MFReturnToHomeScreenWithCompletion(nil, &homeDetails);
+        if (completion != nil) {
+            completion(issued, @{
+                @"route": @"home",
+                @"underlayBundleIdentifier": underlayBundleIdentifier,
+                @"details": homeDetails ?: @{}
+            });
+        }
+        return;
+    }
+
+    dispatch_async(self.context.workspaceOpenQueue, ^{
+        BOOL issued = MFOpenApplicationWithSystemWorkspace(
+            underlayBundleIdentifier);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (completion != nil) {
+                completion(issued, @{
+                    @"route": @"application",
+                    @"underlayBundleIdentifier": underlayBundleIdentifier,
+                    @"methodReturnIsOwnerCompletion": @NO
+                });
+            }
+        });
+    });
 }
 
 - (void)beginHomeUnderlayDemotionForBundleIdentifier:
@@ -476,6 +888,28 @@
             [self.context surfaceLeasePointer], self.context.surfaceLease.generation);
         [self finishOpenTransactionWithFailureReason:
             @"fullscreen-to-small-identity-rejected"];
+        if (self.context.activeOpenUsesWorkspaceColdLaunch) {
+            [self requestWorkspaceReleaseUnderlayForBundleIdentifier:
+                    bundleIdentifier
+                                                       completion:
+                ^(BOOL issued, NSDictionary<NSString *, id> *underlay) {
+                self.context.activeOpenUsesWorkspaceColdLaunch = NO;
+                [self hideStartupCover];
+                [self recordReportEvent:
+                    @"fullscreen-to-small-identity-rejected"
+                                details:@{
+                    @"identity": identity ?: @{},
+                    @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
+                        [self.context surfaceLeasePointer],
+                        self.context.surfaceLeaseBundleIdentifier),
+                    @"homeRequestIssued": @(issued),
+                    @"workspaceColdLaunch": @YES,
+                    @"underlayRestore": underlay ?: @{}
+                }
+                               terminal:YES];
+            }];
+            return;
+        }
         [self recordReportEvent:@"fullscreen-to-small-identity-rejected"
                         details:@{
             @"identity": identity ?: @{},
@@ -506,55 +940,54 @@
                    terminal:NO];
 
     __weak typeof(self) weakSelf = self;
-    NSDictionary<NSString *, id> *homeDetails = nil;
-    BOOL issued = MFReturnToHomeScreenWithCompletion(^{
-        dispatch_async(dispatch_get_main_queue(), ^{
-            __strong typeof(weakSelf) self = weakSelf;
-            if (self == nil || self.context.homeUnderlayGeneration != generation ||
-                self.context.coordinator != nil) {
-                return;
-            }
-            [self recordReportEvent:@"home-underlay-completion-returned"
+    [self requestWorkspaceReleaseUnderlayForBundleIdentifier:
+            bundleIdentifier
+                                               completion:
+        ^(BOOL issued, NSDictionary<NSString *, id> *underlayDetails) {
+        __strong typeof(weakSelf) self = weakSelf;
+        if (self == nil || self.context.homeUnderlayGeneration != generation ||
+            self.context.coordinator != nil) {
+            return;
+        }
+        if (issued) {
+            [self recordReportEvent:@"home-underlay-request-issued"
                             details:@{
-                @"completionIsOwnerEvidence": @NO,
-                @"frontmostBundleIdentifier":
-                    MFFrontmostApplicationBundleIdentifier() ?: @""
+                @"underlay": underlayDetails ?: @{},
+                @"homeIsOwnerEvidence": @NO,
+                @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
+                    [self.context surfaceLeasePointer],
+                    self.context.surfaceLeaseBundleIdentifier)
             }
                            terminal:NO];
-        });
-    }, &homeDetails);
-    if (issued) {
-        [self recordReportEvent:@"home-underlay-request-issued"
-                        details:@{
-            @"home": homeDetails ?: @{},
-            @"homeIsOwnerEvidence": @NO,
-            @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
-                [self.context surfaceLeasePointer], self.context.surfaceLeaseBundleIdentifier)
+            [self pollHomeUnderlayDemotionForBundleIdentifier:
+                    bundleIdentifier
+                                                  fromSource:source
+                                                  generation:generation
+                                                   pollIndex:0
+                                          consecutiveSamples:0];
+            return;
         }
-                       terminal:NO];
-        [self pollHomeUnderlayDemotionForBundleIdentifier:bundleIdentifier
-                                              fromSource:source
-                                              generation:generation
-                                               pollIndex:0
-                                      consecutiveSamples:0];
-    } else {
         MFSmallWindowSurfaceLeaseCancelTransfer(
-            [self.context surfaceLeasePointer], self.context.surfaceLease.generation);
+            [self.context surfaceLeasePointer],
+            self.context.surfaceLease.generation);
         self.context.homeUnderlayGeneration += 1;
         self.context.expectedDemotionScene = nil;
         self.context.expectedDemotionHandle = nil;
         self.context.expectedDemotionClientProcess = nil;
+        self.context.activeOpenUsesWorkspaceColdLaunch = NO;
+        [self hideStartupCover];
         [self finishOpenTransactionWithFailureReason:
             @"home-underlay-request-rejected"];
         [self recordReportEvent:@"home-underlay-request-rejected"
                         details:@{
-            @"home": homeDetails ?: @{},
+            @"underlay": underlayDetails ?: @{},
             @"homeIsOwnerEvidence": @NO,
             @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
-                [self.context surfaceLeasePointer], self.context.surfaceLeaseBundleIdentifier)
+                [self.context surfaceLeasePointer],
+                self.context.surfaceLeaseBundleIdentifier)
         }
                        terminal:YES];
-    }
+    }];
 }
 
 - (void)pollHomeUnderlayDemotionForBundleIdentifier:
@@ -629,7 +1062,9 @@
             @"sample": sample,
             @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
                 [self.context surfaceLeasePointer], self.context.surfaceLeaseBundleIdentifier),
-            @"underlay": @"home",
+            @"underlay": frontmost.length > 0 ? frontmost : @"home",
+            @"workspaceColdLaunch": @(
+                self.context.activeOpenUsesWorkspaceColdLaunch),
             @"sameTaskRequired": @YES
         }
                        terminal:NO];
@@ -654,6 +1089,30 @@
         self.context.expectedDemotionScene = nil;
         self.context.expectedDemotionHandle = nil;
         self.context.expectedDemotionClientProcess = nil;
+        if (self.context.activeOpenUsesWorkspaceColdLaunch) {
+            [self requestWorkspaceReleaseUnderlayForBundleIdentifier:
+                    bundleIdentifier
+                                                       completion:
+                ^(BOOL issued, NSDictionary<NSString *, id> *underlay) {
+                self.context.activeOpenUsesWorkspaceColdLaunch = NO;
+                [self hideStartupCover];
+                [self recordReportEvent:
+                    @"home-underlay-owner-release-timeout"
+                                details:@{
+                    @"timeoutSeconds": @5.0,
+                    @"lastSample": sample,
+                    @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
+                        [self.context surfaceLeasePointer],
+                        self.context.surfaceLeaseBundleIdentifier),
+                    @"floatingPresenterCreated": @NO,
+                    @"workspaceColdLaunch": @YES,
+                    @"underlayRestoreIssued": @(issued),
+                    @"underlayRestore": underlay ?: @{}
+                }
+                               terminal:YES];
+            }];
+            return;
+        }
         [self restoreFullscreenAfterFloatingOpenFailureForBundleIdentifier:
             bundleIdentifier
                                                                reason:
@@ -718,7 +1177,8 @@
         return;
     }
     self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
-    if (exactSceneOnly) {
+    if (exactSceneOnly &&
+        !self.context.activeOpenUsesWorkspaceColdLaunch) {
         [self hideStartupCover];
         self.context.startupRepresentationMetadata = @{
             @"available": @NO,
@@ -731,13 +1191,31 @@
             @"homeRemainsVisibleUntilFirstClientLayer": @YES
         }
                        terminal:NO];
-    } else {
-        [self showStartupCoverForBundleIdentifier:bundleIdentifier];
+    } else if (!exactSceneOnly) {
+        [self showStartupCoverForBundleIdentifier:bundleIdentifier
+                                obscuresWorkspace:NO];
         [self recordReportEvent:(self.context.startupCoverWindow == nil ?
              @"startup-representation-unavailable" :
              @"startup-representation-shown")
                         details:@{
             @"representation": self.context.startupRepresentationMetadata ?: @{}
+        }
+                       terminal:NO];
+    } else {
+        NSMutableDictionary<NSString *, id> *metadata =
+            [self.context.startupRepresentationMetadata mutableCopy] ?:
+                [NSMutableDictionary dictionary];
+        metadata[@"route"] =
+            @"workspace-cold-launch-to-exact-floating";
+        metadata[@"sameSceneOwnerTransfer"] = @YES;
+        metadata[@"heldUntilFloatingFirstLayer"] = @YES;
+        self.context.startupRepresentationMetadata = [metadata copy];
+        [self recordReportEvent:
+            @"startup-representation-retained-for-owner-transfer-v130"
+                        details:@{
+            @"representation": self.context.startupRepresentationMetadata,
+            @"workspacePrimaryObscured": @(
+                self.context.startupCoverObscuresWorkspace)
         }
                        terminal:NO];
     }

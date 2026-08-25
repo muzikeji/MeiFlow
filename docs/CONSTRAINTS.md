@@ -31,7 +31,7 @@
 - **安装与重载**：设备端验包一致后，先单独执行 `dpkg -i` 并核对 `dpkg-query -W com.xcode.meiflow` 已切到目标版本；再单独执行 `/usr/bin/sbreload`。两步不得用一个无法区分失败阶段的命令串联。
 - **重载后强制核对**：重新 SSH 连接，要求 `launchctl print system/com.apple.SpringBoard` 为 `state=running` 并记录新 PID；只读复制设备实际 `/usr/lib/TweakInject/MeiFlow.dylib` 和 `/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs` 到 Mac 临时目录，用 `dwarfdump --uuid`、`vtool -show-build` 与候选 payload 比较。随后检查重载时间后的 SpringBoard/MeiFlow crash。dpkg 版本、实际 UUID、候选身份三者任一不一致时不得进入功能验收。
 - **证据边界**：上传、安装、重载、UUID 一致和 SpringBoard running 只证明候选正确生效，不等于 Mini、侧边小窗、键盘、通知或 QuickReply 业务功能已通过；功能仍需用户动作与对应日志/视觉证据。
-- **当前目标设备基线**：设备已安装 `0.8.8-127`；127 主/Prefs UUID=`DF4C92A3-0112-347D-AA40-3D571150EE81` / `8D50CDE0-A35B-3FF8-B8FE-F539E1B49850`。127 实机已证明竖向头像几何完整、Dock 滚动与多次微信会话切换成功；独立 TrollOpen 样本证明王者横屏 primary 保持时可直接托管竖屏微信 Scene，并取得 activate/input/close/background 完整证据。128 是统一架构新候选，未安装前不得把上述第三方 TrollOpen 成功日志写成 MeiFlow 128 已通过。
+- **当前目标设备基线**：设备已安装`0.8.8-129`，设备实际主/Prefs UUID=`9FBDE0EE-A393-33EA-98CA-C78F20D32043` / `20FF0954-DE94-3392-894B-90A913625C27`。129热态王者小窗已实机通过；冷态失败锁定为direct factory未进入Workspace方向协商。130候选只允许正常Workspace创建唯一Scene→遮蔽primary中间态→恢复原underlay→exact Scene转交floating；不得把TrollOpen冷态primary成功写成130浮窗已通过，也不得用长期截图、第二Scene或可见全屏闪现掩盖owner缺口。
 
 ### 1.3 统一原生小窗长期合同（128 起）
 

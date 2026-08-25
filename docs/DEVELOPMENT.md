@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-24
-当前设备安装基线为 `0.8.8-128`。128 已完成竖竖、竖横、横竖、横横实机取证：竖竖及 Mini/恢复复用同一 Scene；两个横屏目标均在真实 `852x393` bounds 已提交但 `interfaceOrientation` 仍为 portrait 时被旧门槛超时回滚；横竖在 surface ready 后因白条混用坐标系被稳定合同于 14ms 内回滚；关闭 settings 已后台但同步 identity 验收过早，污染后续重开。当前源码候选为 `0.8.8-129`，仅按这些设备证据修复 bounds 几何权威、事件优先 surface admission、Shell-local 白条边界、系统完成态关闭以及重复日志；全量离线测试和 arm64e final 构建通过，尚未安装，不能写成真机功能完成。runtime `0.8.8` / build `808` / schema `68`
+当前设备安装基线为 `0.8.8-129`。129 实机已证明预热后的王者从点击到稳定浮窗提交约296ms，bounds权威、输入合同和唯一系统Scene热复用成立；冷启动仍因direct factory不参与系统Workspace方向协商而超时。独立TrollOpen冷/热对照证明正常Workspace冷启动约2.86秒得到`landscapeRight/852x393`，其冷态prioritized presenter仍是系统`SBDeviceApplicationSceneViewController/SBApplicationSceneView`，后台热开后才使用Scene ID presenter。当前源码候选为`0.8.8-130`：无retained owner时先正常Workspace启动唯一Scene，遮蔽primary中间态，绑定系统Scene identity，恢复原underlay，再通过现有exact WorkspaceFull→Floating事务接管；全量离线测试和arm64e final构建通过，尚未安装，不能写成真机功能完成。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,7 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-129` 统一原生小窗架构（待实机）
+### D0.N `0.8.8-130` 统一原生小窗架构（待实机）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -66,6 +66,34 @@
   `arm64e/minos17.1/SDK26.2`。control=`0.8.8-129/iphoneos-arm64e/Installed-Size 2240/firmware
   >=17.1.1 && <17.1.2`，六个 payload plist lint 通过，不含 dSYM/object/debug 文件；只读审计目录=
   `/private/tmp/meiflow-088129-final-audit.HPM5fk`。本轮尚未安装、未重载、未做 129 实机验收。
+- **129 首次/二次实机**：设备实际主/Prefs UUID与129包一致。首次竖→横王者从`10:23:31.089`
+  点击到12秒deadline始终只提交`393x852`，回滚后约3.36秒才提交`852x393`；第二次同进程已预热，
+  `10:28:03.991`点击、`10:28:04.287` reveal、`10:28:04.289`稳定提交，内容完整正向，证明129
+  hot Scene/Presenter链正确，冷启动owner路径不完整。
+- **TrollOpen 冷/热裁决**：新对照从`10:34:15.330`点击，系统`SBSceneLayoutWorkspaceTransaction`
+  transitionContext包含唯一王者Scene，DisplayLayout明确`role=primary`；`10:34:17.974` Scene ready，
+  `10:34:18.189`发布`landscapeRight/852x393`，冷态prioritized presenter标识为
+  `SBDeviceApplicationSceneViewController/SBApplicationSceneView`。同Scene后台后`10:34:39.966`热激活，
+  约65ms提交新layer/横屏状态，presenter标识改为Scene ID。TrollOpen二进制同时包含
+  `SBMainWorkspace` open request、`UIScenePresentationManager/_UIScenePresenter`，证实其冷/热也分两段，
+  不能把第三方实现误写成“冷态点击立即就是浮窗Presenter”。
+- **130 系统冷启动接管**：生产owner resolution不再调用`exactSceneOnly:NO`。点击先建立高层、有界、
+  独占输入的transition cover，再从后台队列调用正常Workspace open；只在exact target Scene、
+  ForegroundFocal/content ready、当前启动代Bridge bounds匹配全部成立时，一次性把系统Scene/handle/
+  process绑定进OpenTransaction，并建立`WorkspaceFull→MeiFlowFloating` lease。随后恢复Home或原下层App，
+  连续确认Workspace owner释放，再由exact-existing adapter创建浮窗Presenter；cover保持到第一live layer
+  reveal。任一失败恢复原underlay，禁止第二Scene、禁止direct cold fallback、禁止长期snapshot内容。
+- **129/TrollOpen 对照证据身份**：full=`/private/tmp/meiflow-088129-live.vgRI7x/idevicesyslog-full.txt`，
+  `1764276206` bytes / `10649839`行，SHA-256=
+  `45b9ad7ac35b79a1ee7d8a6acc0a5d3bcf095b2290caa1eec3c68d35f50c4541`，采集结束时间
+  `2026-08-25 10:43:57 +0800`。它同时包含129首次/二次与隔离后的TrollOpen冷/热对照；不证明130。
+- **130 final 候选身份**：`packages/com.xcode.meiflow_0.8.8-130_iphoneos-arm64e.deb`，
+  `658324` bytes，构建时间=`2026-08-25 11:24:18 +0800`，SHA-256=
+  `9e7028ef41572774c9aaca66b61fc5fb8cf8b3d72e8f137a8045173ac99f03f3`。主/Prefs UUID=
+  `E1CA3056-1668-3B40-912B-C3E9A64DF129` / `BA4BE57F-593E-3478-A41C-7F4E10956433`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-130/iphoneos-arm64e/Installed-Size 2256/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，不含dSYM/object/debug文件；只读审计目录=
+  `/private/tmp/meiflow-088130-final-audit.GP8L8D`。本轮未安装、未重载，130仅为待实机候选。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、

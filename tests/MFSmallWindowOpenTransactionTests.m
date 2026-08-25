@@ -160,6 +160,39 @@ int main(void) {
                               timeout:5.0] ==
             MFSmallWindowOpenBeginDispositionRejectedInvalid);
         assert(transaction.generation == generation);
+
+        MFSmallWindowOpenTransaction *cold =
+            [[MFSmallWindowOpenTransaction alloc] init];
+        assert([cold
+            beginWithBundleIdentifier:@"app.cold"
+              expectedSceneIdentifier:@""
+                   expectedSceneToken:@""
+                  expectedHandleToken:@""
+           expectedClientProcessToken:@""
+                               atDate:MFDate(600.0)
+                              timeout:22.0] ==
+            MFSmallWindowOpenBeginDispositionStarted);
+        assert(![cold bindExpectedSceneIdentifier:@""
+                                      sceneToken:@"scene-token"
+                                     handleToken:@"handle-token"
+                              clientProcessToken:@"process-token"]);
+        assert([cold bindExpectedSceneIdentifier:@"sceneID:app.cold-default"
+                                      sceneToken:@"scene-token"
+                                     handleToken:@"handle-token"
+                              clientProcessToken:@"process-token"]);
+        assert([cold.expectedSceneIdentifier
+            isEqualToString:@"sceneID:app.cold-default"]);
+        assert(![cold bindExpectedSceneIdentifier:@"sceneID:replacement"
+                                       sceneToken:@"replacement-scene"
+                                      handleToken:@"replacement-handle"
+                               clientProcessToken:@"replacement-process"]);
+        assert([cold advanceToState:
+            MFSmallWindowOpenTransactionStateWaitingWorkspaceRelease
+                                  atDate:MFDate(601.0)]);
+        assert(![cold bindExpectedSceneIdentifier:@"sceneID:late"
+                                       sceneToken:@"late-scene"
+                                      handleToken:@"late-handle"
+                               clientProcessToken:@"late-process"]);
     }
     puts("MFSmallWindowOpenTransactionTests passed");
     return 0;

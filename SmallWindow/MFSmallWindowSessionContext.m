@@ -99,6 +99,20 @@ static BOOL MFQuickReplyBundleOwnsDock(NSString *bundleIdentifier) {
         @"surfaceGeneration": @(self.surfaceLease.generation),
         @"underlayBundleIdentifier":
             self.activeRequestWorkspaceSourceBundleIdentifier ?: @"",
+        @"activeOpenUsesWorkspaceColdLaunch": @(
+            self.activeOpenUsesWorkspaceColdLaunch),
+        @"workspaceColdLaunchRequestSource": @(
+            self.workspaceColdLaunchRequestSource),
+        @"workspaceColdLaunchGeneration": @(
+            self.workspaceColdLaunchGeneration),
+        @"workspaceColdLaunchScheduleGeneration": @(
+            self.workspaceColdLaunchScheduleGeneration),
+        @"workspaceColdLaunchPollIndex": @(
+            self.workspaceColdLaunchPollIndex),
+        @"workspaceColdLaunchStartedAt":
+            self.workspaceColdLaunchStartedAt ?: [NSNull null],
+        @"startupCoverObscuresWorkspace": @(
+            self.startupCoverObscuresWorkspace),
         @"pendingInitialPresentation": @(self.pendingInitialPresentation),
         @"pendingMiniAnchorSide": @(self.pendingMiniAnchorSide),
         @"pendingMiniAnchorSideValid": @(self.pendingMiniAnchorSideValid),

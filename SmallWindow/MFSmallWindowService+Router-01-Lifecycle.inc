@@ -592,6 +592,16 @@
             [self.workersByBundle.allValues copy]) {
         [worker.context.presenter reconcileDisplayWorkspaceForReason:
             @"foreground-bridge-state-v129"];
+        if (worker.context.activeOpenUsesWorkspaceColdLaunch &&
+            worker.context.workspaceColdLaunchStartedAt != nil) {
+            [worker scheduleWorkspaceColdLaunchForBundleIdentifier:
+                    worker.context.bundleIdentifier
+                                                  fromSource:
+                    worker.context.workspaceColdLaunchRequestSource
+                                                  generation:
+                    worker.context.workspaceColdLaunchGeneration
+                                                       delay:0.0];
+        }
         MFSmallWindowCoordinator *coordinator =
             worker.context.coordinator;
         if (coordinator != nil && coordinator.activeSession != nil &&

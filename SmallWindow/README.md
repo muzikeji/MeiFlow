@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前源码候选：**0.8.8-129 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。128 已取得四场景 Scene/bounds/input/close 断点；129 按该证据修复 bounds 几何权威、横屏右侧白条坐标、事件优先 surface admission 与系统完成态关闭，已通过离线测试和 arm64e final 构建，仍待新包实机验收。产品动作和当前
+当前源码候选：**0.8.8-130 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。129 实机证明预热王者可在约 296ms 内以唯一系统 Scene 稳定提交小窗，但 direct cold Scene 未进入 Workspace 方向协商。130 对无 retained owner 的请求先走正常系统 Workspace Scene 启动，再把系统生成的同一 Scene/handle/process 经现有 lease 与 underlay 事务交给 floating Presenter；已通过离线测试和 arm64e final 构建，仍待新包实机验收。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 统一小窗职责见 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)，
@@ -32,9 +32,10 @@ Lightweight、portrait-landscape card 与 landscape-workspace 函数只是职责
 该内核。Lightweight、Mini 和 EdgeHidden 共享同一 geometry snapshot 与 UIKit display basis；
 角色变化只改变 Shell scale/center/input，不创建第二 Scene、第二 host 或稳定截图。
 
-跨方向打开不再执行 126 的“目标全屏 Workspace → 恢复底层 → demote”流程：对应 Transaction、
-SessionContext 状态和 Service 入口已删除。冷启动和热复用都直接走现有 owner/provider/presenter，
-Surface identity、方向、bounds、layer generation 和 live binding 全部就绪后才 reveal。
+跨方向冷启动不再使用 129 的 direct FrontBoard factory。130 由正常 Workspace 请求建立 App 自己的
+primary Scene 和方向，transition cover 遮蔽可见中间态；目标 Scene ready 后恢复原 underlay并通过
+exact-existing adapter 接管同一 Scene。热复用仍直接走 retained owner；两条路径都要求 Surface
+identity、方向 bounds、layer generation 和 live binding 全部就绪后才 reveal。
 
 ## 2. 真实调用链
 

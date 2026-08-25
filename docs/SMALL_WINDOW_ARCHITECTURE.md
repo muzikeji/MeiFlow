@@ -1,7 +1,8 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-129` 源码合同；128 四场景实机已完成取证，129 离线测试与 arm64e final
-构建通过，修复包待目标设备验收。
+状态：`0.8.8-130` 源码合同；129 已证明热态唯一系统 Scene 可以稳定显示，冷态 direct factory
+没有进入系统 Workspace 方向协商；130 改为正常 Workspace 冷启动后将同一 Scene 原子交给浮窗，
+离线测试与 arm64e final 构建通过，目标设备待验收。
 
 ## 1. 不变量
 
@@ -91,11 +92,20 @@ frame，也不得用放宽 hit-test 的方式覆盖 App 内容。
 
 ## 6. 打开、关闭与重唤醒
 
-冷启动：owner entity/handle → process launch → native Scene frame → `FBUpdateSceneTransaction` →
-client direction/layer → Presenter → ready gate → reveal/input。
+冷启动：立即建立有界 transition cover → `MFOpenApplicationWithSystemWorkspace` 正常创建/恢复唯一
+App Scene → 等待 exact Workspace primary、目标 bounds 和第一 client layer → 把系统生成的
+Scene/handle/process 一次性绑定到 OpenTransaction → `WorkspaceFull → MeiFlowFloating` SurfaceLease
+prepare → 恢复原 underlay → 验证 Workspace owner 完全释放 → exact-existing owner resume → 同一 Scene
+Presenter → reveal/input。生产 Router 不再调用 `exactSceneOnly:NO` 的 direct cold factory；失败也不得
+回退该旧路径或创建第二 Scene。
 
 热复用：exact Scene/handle/process → retained owner resume → native frame update → same-Scene Presenter
 generation → replacement layer → reveal。不得创建第二 Scene。
+
+transition cover 只存在于冷启动 Workspace owner 转交期间：它在系统 open 之前截取当前 SpringBoard
+underlay 的瞬时 UIView snapshot，并显示目标 App 启动表示、独占输入；第一张可交付 live layer 进入
+浮窗后立即销毁。它不是 App 内容来源，不写文件，不参与稳定态，最长受 cold-launch/OpenTransaction
+deadline 约束；无法建立 cover 时禁止发出可见 Workspace bootstrap。
 
 关闭：停止 floating input → Presenter deactivate/invalidate → 提交 Scene background settings → 有界读取
 settings、process foreground/visibility、content state、retained Scene/handle/process → 系统完成后才向

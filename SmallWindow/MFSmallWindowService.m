@@ -68,6 +68,8 @@ static NSTimeInterval const MFLauncherIntentMaximumAgeSeconds = 10.0;
 static NSTimeInterval const MFLauncherIntentRecheckInterval = 0.10;
 static NSTimeInterval const
     MFRootActiveSessionIndexPersistCoalescingInterval = 0.05;
+static NSTimeInterval const MFWorkspaceColdLaunchMaximumDuration = 15.0;
+static NSTimeInterval const MFWorkspaceColdLaunchPollInterval = 0.05;
 static int MFSmallWindowLockStateNotifyToken = -1;
 static uint32_t MFSmallWindowLockStateRegistrationStatus = UINT32_MAX;
 
@@ -609,7 +611,8 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 - (void)restoreMinimizedActiveWindow;
 - (void)hideActiveWindowAtEdge;
 - (void)enterFullscreen;
-- (void)showStartupCoverForBundleIdentifier:(NSString *)bundleIdentifier;
+- (void)showStartupCoverForBundleIdentifier:(NSString *)bundleIdentifier
+                          obscuresWorkspace:(BOOL)obscuresWorkspace;
 - (void)reconcileStartupCoverForBundleIdentifier:(NSString *)bundleIdentifier
                                   nativeHostSize:(CGSize)nativeHostSize
                                        presenter:
@@ -654,6 +657,27 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
         (NSString *)bundleIdentifier
                                           fromSource:
         (MFSmallWindowRequestSource)source;
+- (void)beginWorkspaceColdLaunchForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                         fromSource:
+        (MFSmallWindowRequestSource)source;
+- (void)pollWorkspaceColdLaunchForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                         fromSource:
+        (MFSmallWindowRequestSource)source
+                                         generation:(NSUInteger)generation
+                                          pollIndex:(NSUInteger)pollIndex;
+- (void)scheduleWorkspaceColdLaunchForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                         fromSource:
+        (MFSmallWindowRequestSource)source
+                                         generation:(NSUInteger)generation
+                                              delay:(NSTimeInterval)delay;
+- (void)requestWorkspaceReleaseUnderlayForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                               completion:
+        (void (^)(BOOL issued,
+                  NSDictionary<NSString *, id> *details))completion;
 - (void)pollHomeUnderlayDemotionForBundleIdentifier:
         (NSString *)bundleIdentifier
                                           fromSource:

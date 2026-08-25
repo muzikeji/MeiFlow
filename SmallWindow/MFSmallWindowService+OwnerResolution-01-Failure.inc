@@ -95,6 +95,8 @@
     BOOL preserveExactApplicationTask =
         self.context.activeOpenUsesExactExistingScene ||
         self.context.workspaceRouteReacquiredDuringFloatingOpen;
+    BOOL workspaceColdLaunch =
+        self.context.activeOpenUsesWorkspaceColdLaunch;
     NSLog(@"[MeiFlow] small-window evidence stage=floating-open-abort-v120 bundle=%@ reason=%@ restoreFullscreen=%d preserveExactTask=%d coordinatorState=%ld hostRevealed=%d refreshAttempted=%d refreshInFlight=%d refreshSucceeded=%d leaseOwner=%ld leaseTarget=%ld leasePhase=%ld leaseGeneration=%lu lastNativeState=%@ businessMutation=0",
           bundleIdentifier ?: @"",
           reason ?: @"unknown",
@@ -117,6 +119,8 @@
     self.context.surfaceReadinessScheduleGeneration += 1;
     self.context.surfaceReadinessStartedAt = nil;
     self.context.stagedHostGeometryReconciled = NO;
+    self.context.workspaceColdLaunchGeneration += 1;
+    self.context.workspaceColdLaunchStartedAt = nil;
     self.context.surfaceTimelineGeneration += 1;
     if (self.context.surfaceLease.transferPhase !=
             MFSmallWindowSurfaceTransferPhaseIdle) {
@@ -170,6 +174,8 @@
             terminalDetails[@"closeError"] =
                 closeError.localizedDescription ?: @"";
             terminalDetails[@"rollbackFullscreen"] = rollback ?: @{};
+            terminalDetails[@"workspaceColdLaunch"] = @(
+                workspaceColdLaunch);
             if (preserveExactApplicationTask) {
                 // The synchronous Workspace open return is explicitly not an
                 // owner-completion signal.  Preserve the exact task object for
@@ -199,8 +205,20 @@
                             details:[terminalDetails copy]
                            terminal:YES];
             self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
+            self.context.activeOpenUsesWorkspaceColdLaunch = NO;
         };
-        if (restoreFullscreen) {
+        if (workspaceColdLaunch) {
+            [self requestWorkspaceReleaseUnderlayForBundleIdentifier:
+                    bundleIdentifier
+                                                       completion:
+                ^(BOOL issued, NSDictionary<NSString *, id> *underlay) {
+                persistTerminal(@{
+                    @"issued": @(issued),
+                    @"reason": @"workspace-cold-launch-restore-underlay",
+                    @"underlay": underlay ?: @{}
+                });
+            }];
+        } else if (restoreFullscreen) {
             [self restoreFullscreenAfterFloatingOpenFailureForBundleIdentifier:
                 bundleIdentifier
                                                                    reason:reason

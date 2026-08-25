@@ -41,6 +41,14 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
 @property (nonatomic, strong, nullable) id expectedDemotionClientProcess;
 @property (nonatomic, assign) NSUInteger homeUnderlayGeneration;
 @property (nonatomic, assign) NSUInteger workspaceOpenGeneration;
+@property (nonatomic, assign) NSUInteger workspaceColdLaunchGeneration;
+@property (nonatomic, assign) NSUInteger
+    workspaceColdLaunchScheduleGeneration;
+@property (nonatomic, assign) NSUInteger workspaceColdLaunchPollIndex;
+@property (nonatomic, strong, nullable) NSDate *workspaceColdLaunchStartedAt;
+@property (nonatomic, assign) BOOL activeOpenUsesWorkspaceColdLaunch;
+@property (nonatomic, assign) MFSmallWindowRequestSource
+    workspaceColdLaunchRequestSource;
 @property (nonatomic, strong) dispatch_queue_t workspaceOpenQueue;
 @property (nonatomic, assign) BOOL workspaceOpenMethodReturned;
 @property (nonatomic, assign) BOOL workspaceOpenReportedSuccess;
@@ -55,6 +63,7 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
 @property (nonatomic, copy) NSDictionary<NSString *, id>
     *startupRepresentationMetadata;
 @property (nonatomic, assign) NSUInteger startupCoverGeneration;
+@property (nonatomic, assign) BOOL startupCoverObscuresWorkspace;
 @property (nonatomic, assign) NSUInteger surfaceReadinessGeneration;
 @property (nonatomic, assign) NSUInteger surfaceReadinessScheduleGeneration;
 @property (nonatomic, assign) NSUInteger surfaceReadinessPollIndex;

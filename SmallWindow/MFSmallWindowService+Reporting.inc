@@ -1,11 +1,13 @@
-- (void)showStartupCoverForBundleIdentifier:(NSString *)bundleIdentifier {
+- (void)showStartupCoverForBundleIdentifier:(NSString *)bundleIdentifier
+                          obscuresWorkspace:(BOOL)obscuresWorkspace {
     [self hideStartupCover];
     self.context.startupRepresentationMetadata = @{};
     NSInteger currentOrientation = UIInterfaceOrientationUnknown;
     BOOL currentOrientationResolved =
         MFResolveMainDisplayInterfaceOrientation(
             &currentOrientation, NULL);
-    if (currentOrientationResolved && UIInterfaceOrientationIsLandscape(
+    if (!obscuresWorkspace && currentOrientationResolved &&
+        UIInterfaceOrientationIsLandscape(
             (UIInterfaceOrientation)currentOrientation)) {
         self.context.startupRepresentationMetadata = @{
             @"available": @NO,
@@ -32,9 +34,46 @@
     window.alpha = switcherOccluded ? 0.0 : 1.0;
     window.userInteractionEnabled = !switcherOccluded;
     UIViewController *rootController = [UIViewController new];
-    rootController.view.backgroundColor = UIColor.clearColor;
+    rootController.view.backgroundColor = obscuresWorkspace ?
+        UIColor.blackColor : UIColor.clearColor;
     window.rootViewController = rootController;
-    window.passThroughBackgroundView = rootController.view;
+    window.passThroughBackgroundView = obscuresWorkspace ? nil :
+        rootController.view;
+    if (obscuresWorkspace) {
+        UIWindow *snapshotSource = nil;
+        UIView *underlaySnapshot = nil;
+        @try {
+            for (UIWindow *candidate in
+                    scene.windows.reverseObjectEnumerator) {
+                if (candidate == window || candidate.hidden ||
+                    candidate.alpha <= 0.01 ||
+                    candidate.rootViewController == nil ||
+                    candidate.windowLevel >= window.windowLevel) {
+                    continue;
+                }
+                if (candidate.isKeyWindow) {
+                    snapshotSource = candidate;
+                    break;
+                }
+                if (snapshotSource == nil) {
+                    snapshotSource = candidate;
+                }
+            }
+            underlaySnapshot = [snapshotSource
+                snapshotViewAfterScreenUpdates:NO];
+        } @catch (__unused NSException *exception) {
+            underlaySnapshot = nil;
+        }
+        if (underlaySnapshot != nil) {
+            underlaySnapshot.frame = rootController.view.bounds;
+            underlaySnapshot.autoresizingMask =
+                UIViewAutoresizingFlexibleWidth |
+                UIViewAutoresizingFlexibleHeight;
+            underlaySnapshot.userInteractionEnabled = NO;
+            [rootController.view addSubview:underlaySnapshot];
+        }
+    }
+    self.context.startupCoverObscuresWorkspace = obscuresWorkspace;
 
     NSDictionary<NSString *, id> *orientationPolicy =
         MFSmallWindowInstalledOrientationPolicy(
@@ -100,6 +139,9 @@
     representationMetadata[@"geometryStorageScope"] = @"global";
     representationMetadata[@"targetOrientationPolicy"] =
         orientationPolicy ?: @{};
+    representationMetadata[@"workspacePrimaryObscured"] = @(
+        obscuresWorkspace);
+    representationMetadata[@"transitionOnly"] = @(obscuresWorkspace);
     representationMetadata[@"legacyPerBundleGeometryFallbackEnabled"] = @YES;
     self.context.startupRepresentationMetadata =
         [representationMetadata copy];
@@ -127,8 +169,11 @@
     self.context.startupCoverContentView = card;
     self.context.startupCoverGeneration += 1;
     NSUInteger generation = self.context.startupCoverGeneration;
+    NSTimeInterval maximumCoverDuration = obscuresWorkspace ?
+        MFWorkspaceColdLaunchMaximumDuration + 7.0 : 14.0;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-                                 (int64_t)(14.0 * NSEC_PER_SEC)),
+                                 (int64_t)(maximumCoverDuration *
+                                           NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
         if (self.context.startupCoverGeneration == generation) {
             [self hideStartupCover];
@@ -294,8 +339,9 @@
         }
         window.hidden = YES;
         window.rootViewController = nil;
-        self.context.startupCoverWindow = nil;
-        self.context.startupCoverContentView = nil;
+    self.context.startupCoverWindow = nil;
+    self.context.startupCoverContentView = nil;
+    self.context.startupCoverObscuresWorkspace = NO;
     };
     if (!animated || window == nil || contentView == nil) {
         cleanup();
@@ -870,6 +916,8 @@
             self.context.expectedDemotionHandle = nil;
             self.context.expectedDemotionClientProcess = nil;
             self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
+            self.context.activeOpenUsesWorkspaceColdLaunch = NO;
+            self.context.workspaceColdLaunchStartedAt = nil;
             self.context.surfaceReadinessGeneration += 1;
             self.context.surfaceReadinessScheduleGeneration += 1;
             self.context.surfaceReadinessStartedAt = nil;
