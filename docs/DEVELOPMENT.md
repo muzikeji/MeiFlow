@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-25
-当前设备安装基线为 `0.8.8-135`。135继续证明Home后的同一系统Scene已由Owner transaction从`393x852`变为`852x393`并立即foreground ready；首代Presenter仍为旧`393x852`且正确进入隐藏staging。但现有opening refresh要求App client window先达到`852x393`，本轮App Bridge与首代host都保持`393x852`，所以`refreshAttempted=0`直到超时，形成确定的循环等待。当前源码候选为`0.8.8-136`：只允许Provider已经证明“同一Scene为目标frame、首代host滞后且未reveal”时主动触发一次隐藏same-Scene replacement Presenter；最终client target bounds、replacement host/layer/live binding门全部不变。全量离线测试、RootHide arm64e Final构建和包体审计已通过，尚未安装，不能写成真机功能完成。runtime `0.8.8` / build `808` / schema `68`
+当前设备安装基线为 `0.8.8-136`。136真机证明Provider驱动的一次性same-Scene Presenter replacement已经执行且保持Scene/handle/application/process身份，但replacement host仍为`393x852`、layer仍为同一`2679609892`、App Bridge仍为`393x852`，所以“只重建Presenter即可继承server Scene新frame”的方向已被否定。更关键的是系统原始日志明确显示王者进程收到`FBSSceneSettingsDiff frame=852x393`，不能再写成“client未收到frame”；缺口位于Scene settings到UIKit coordinate-space/window/layer的消费映射。当前源码候选为只读取证包`0.8.8-137`，同时记录SpringBoard server/client/parameter settings和App `_scene.settings`、UIWindow、coordinate spaces、CALayer；不写orientation/frame，不恢复App公开geometry request。全量离线测试、RootHide arm64e Final构建和包体审计已通过，尚未安装，不能写成真机功能完成。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,7 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-136` 统一原生小窗架构（Provider驱动Presenter replacement待实机）
+### D0.N `0.8.8-137` 统一原生小窗架构（Scene→UIKit几何映射完整取证）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -272,7 +272,40 @@
   `arm64e/minos17.1/SDK26.2`。control=`0.8.8-136/iphoneos-arm64e/Installed-Size 2272/firmware
   >=17.1.1 && <17.1.2`；六个payload plist lint、完整`./tests/run.sh`与Final构建通过；包内存在
   v136 trigger/completion标记且不含dSYM/object/debug/log文件；只读审计目录=
-  `/private/tmp/meiflow-088136-final-audit.yQHcQO`。尚未安装或真机验收。
+  `/private/tmp/meiflow-088136-final-audit.yQHcQO`。后续设备已安装，实际主/Prefs UUID与包一致。
+- **136实机裁决**：`13:51:49.431`直接复用唯一background Scene；`.454`transaction接受
+  `852x393`，`.590`同一Scene completion/lifecycle已为`852x393`。首代Presenter仍为`393x852`；136
+  随后确实将Presenter从`0x281c73340`替换为`0x281c31d60`，Scene/handle/application/process四项均保持，
+  但replacement host仍为`393x852`，layer仍为`2679609892`且`replacementLayerObserved=0`。App Bridge
+  同时保持`interfaceOrientation=3/bounds=393x852/generation=4`，最终12秒超时。由此否定“仅重建
+  Presenter即可从已target server Scene取得横屏client host”；继续增加replacement次数或固定延时没有准入。
+- **136新增底层证据**：王者进程`13:51:49.579792`收到的`FBSSceneSettingsDiff`明确包含
+  `foreground=Yes/frame={{0,0},{852,393}}`，所以client已收到目标frame，不能把失败归因于IPC丢失。
+  同轮系统正常全屏横屏成功链由`SBMainWorkspace`完整提交`layoutState/interfaceOrientation=3/
+  contentOrientation=landscapeRight`并旋转主DisplayLayout；MeiFlow保持Home竖屏时只证明Scene frame变化，
+  尚未证明per-Scene orientation map、host-reference angle、UIKit coordinate space或client layer如何消费。
+- **136证据身份**：raw=`/private/tmp/meiflow-088136-live.90DyWT/idevicesyslog-full.txt`，
+  `81622762` bytes / `508080`行，SHA-256=
+  `33d298a9097f115b5dcf3fbb54ec45160e7efa5909ec7c83e47552d498b8f089`；focused SHA-256=
+  `27d5ba251de8fca93bdf164ed8c29a56f196f66c147cd6c9e2b19d015c0bec5a`；geometry-focused=
+  `70296` bytes / `221`行，SHA-256=
+  `3db12ae3a19f96f6ad69387e3ec607de2fef17e9d98aeac651ecf00c51dc7c4f`。SpringBoard PID=`13082`，
+  王者PID=`13133`；设备实际主/Prefs UUID与136 Final一致。
+- **137一次性取证合同**：App语义状态变化时只读记录`UIWindow.bounds/frame/transform`、
+  `UIWindowScene.coordinateSpace`、`UIScreen bounds/coordinate/fixedCoordinateSpace`、root view、CALayer
+  bounds/frame/transform，并对`_scene.settings/clientSettings/parameters.settings`记录frame、orientation、
+  display configuration、orientation map resolver、host-reference angle和真实method encoding。SpringBoard在
+  transaction input/completion、foreground lifecycle、首代Presenter、replacement前后读取同三类settings。
+  所有标记显式`businessMutation=0/mutationSelectorCalled=0`；App取证源不存在`setFrame:`、私有
+  `setInterfaceOrientation:`或`requestGeometryUpdateWithPreferences:`。
+- **137 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-137_iphoneos-arm64e.deb`，
+  `668464` bytes，构建时间=`2026-08-25 14:15:34 +0800`，SHA-256=
+  `4419f1380bc9acd54f70b4c64f6bc95343e571fc7a52822a1ad059b4d4444c15`。主/Prefs UUID=
+  `34552608-F2E5-3400-91C9-4F2F7ACA96FD` / `C6389F74-BF96-36D8-881F-19BD275BD723`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-137/iphoneos-arm64e/Installed-Size 2288/firmware
+  >=17.1.1 && <17.1.2`；完整测试、专项取证门、六个payload plist lint与Final构建通过；七组v137标记
+  均进入Final dylib，不含dSYM/object/debug/log文件；只读审计目录=
+  `/private/tmp/meiflow-088137-final-audit.8NSwvZ`。尚未安装或取得137真机对照。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、

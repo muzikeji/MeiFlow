@@ -38,6 +38,12 @@ for required in \
     'exact-presenter-host-staged-v135' \
     'exact-presenter-scene-geometry-rejected-v135' \
     'exact-presenter-stale-host-staged-v135' \
+    'stage=geometry-authority-frames-v137' \
+    'stage=geometry-authority-orientation-v137' \
+    'stage=geometry-authority-abi-v137' \
+    '@"serverSettingsGeometry"' \
+    '@"clientSettingsGeometry"' \
+    '@"parameterSettingsGeometry"' \
     'requiresOpeningPresenterRefresh' \
     '@"finalHostGateDelegatedToSurfaceReadiness": @YES' \
     '@"matchesVerified129OwnerTransactionTiming": @YES' \

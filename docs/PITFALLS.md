@@ -199,7 +199,8 @@
 - **133后续证据**：两次热态input均`parameterFrame=852x393/parameterFrameMatch=1/exactIdentity=1`，但冻结`UIApplicationSceneSettings`不暴露display getter，`parameterDisplayMatch=0`令transaction仍未开始；同一次参数构建在mutable settings阶段已经强制验证display setter/getter同对象，否则函数会返回失败。把冻结对象的缺失getter再当失败，是重复且不可满足的审计门。两次rollback均`startedFromTargetFullscreen=0/restoreFullscreen=0`，保持Home合同实机通过。
 - **134决定性证据**：transaction input接受`852x393`，约122ms后同一Scene completion/lifecycle均为`852x393/frameMatch=1`；系统Owner transaction和Home后接管点成立。但completion后约3ms首代Presenter host仍为旧`393x852`，Provider硬门立即销毁，既有opening refresh未获得执行机会。不得把stale首代host再归因于Scene frame、参数或接管点失败。
 - **135后续证据**：target Scene、隐藏staging和stale首代host均成立，但App Bridge与Presenter host都保持旧`393x852`；旧refresh先要求`clientWindowGeometryReady`，因此`refreshAttempted=0`直至12秒超时。这证明“先等client target bounds再重建Presenter”是循环门，不是Scene transaction失败。
-- **状态**：background mutable-settings否定支路已从133删除；136仅在Provider已证明target Scene+stale hidden host且layer存在时触发一次same-Scene replacement Presenter，最终client/replacement host/layer/live binding门不变。完整离线测试与Final验包通过，待目标设备验证replacement Presenter是否推进host与App client window。
+- **136否定证据**：一次same-Scene replacement已真实执行且exact身份不变，但replacement host仍为`393x852`、layer未换代、App bounds未变化；继续重复Presenter或增加延时没有证据。与此同时App原始系统日志明确收到`frame=852x393`的`FBSSceneSettingsDiff`，因此“client没收到frame”也被否定。
+- **状态**：background mutable-settings与Presenter-only两条支路均已停止。137只读比较server/client/parameter settings、App `_scene.settings`、UIWindow coordinate spaces与CALayer；取得系统正常横屏/MeiFlow小窗同包对照前，不准写orientation map、host-reference angle或其他候选字段。
 
 ## 4. Barrage
 

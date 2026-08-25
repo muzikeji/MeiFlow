@@ -74,6 +74,14 @@ require_text "$MF_PRESENTER" 'reconcileStagedHostGeometryForRequest:' \
     "The hidden shell must reflow from the current system host bounds"
 require_text "$MF_SCENE_PUBLISHER" 'interfaceOrientation' \
     "The App-side foreground witness must publish public Scene orientation"
+require_text "$MF_SCENE_PUBLISHER" 'stage=client-ui-geometry-v137' \
+    "The evidence build must compare UIWindow and UIKit coordinate spaces"
+require_text "$MF_SCENE_PUBLISHER" 'stage=client-layer-geometry-v137' \
+    "The evidence build must record the final client layer geometry"
+require_text "$MF_SCENE_PUBLISHER" 'stage=client-settings-v137' \
+    "The evidence build must read Scene, client, and parameter settings"
+require_text "$MF_SCENE_PUBLISHER" 'stage=client-settings-abi-v137' \
+    "Private settings reads must report their runtime method encodings"
 require_text "$MF_BRIDGE" 'geometryGeneration' \
     "The foreground trust boundary must retain a bounded geometry generation"
 require_text "$MF_REPORTING" 'native-orientation-presenter-refresh-started' \
@@ -138,11 +146,23 @@ require_text "$MF_REPORTING" 'providerRequiresOpeningRefresh' \
     "A verified target Scene must break the stale host/client circular wait"
 require_text "$MF_PROVIDER" 'businessMutation=0' \
     "Presenter refresh evidence must state its zero-business-mutation contract"
+require_text "$MF_PROVIDER" 'stage=geometry-authority-frames-v137' \
+    "SpringBoard evidence must compare server, client, and parameter frames"
+require_text "$MF_PROVIDER" 'stage=geometry-authority-orientation-v137' \
+    "SpringBoard evidence must compare every orientation authority"
+require_text "$MF_PROVIDER" 'stage=geometry-authority-abi-v137' \
+    "SpringBoard evidence must report the runtime settings ABI"
 
 reject_text "$MF_TWEAK" 'MFSmallWindowSceneOrientationClient' \
     "The target App must not receive a global orientation mutation client"
 reject_text "$MF_MAKEFILE" 'MFSmallWindowSceneOrientationClient.m' \
     "The removed App-side orientation mutation client must not be compiled"
+reject_text "$MF_SCENE_PUBLISHER" 'setInterfaceOrientation:' \
+    "The App evidence publisher must not mutate private orientation"
+reject_text "$MF_SCENE_PUBLISHER" 'requestGeometryUpdateWithPreferences:' \
+    "The App evidence publisher must not restore the rejected public request"
+reject_text "$MF_SCENE_PUBLISHER" 'setFrame:' \
+    "The App evidence publisher must remain read-only"
 reject_text "$MF_PROVIDER" 'setInterfaceOrientation:' \
     "Scene construction must not mutate the private interface orientation"
 reject_text "$MF_PROVIDER" 'targetInterfaceOrientationRequired' \

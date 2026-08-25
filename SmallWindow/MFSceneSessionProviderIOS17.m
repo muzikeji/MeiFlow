@@ -793,15 +793,12 @@ static NSString *MFSceneSessionLayerContextSignature(id scene) {
         [identifiers componentsJoinedByString:@","];
 }
 
-static NSDictionary<NSString *, id> *MFSceneSessionGeometrySnapshot(
-    id scene
-) {
-    id settings = MFSceneSessionObjectGetter(scene, @"settings");
-    id displayConfiguration = MFSceneSessionObjectGetter(
-        settings, @"displayConfiguration");
-    id clientProcess = MFSceneSessionObjectGetter(scene, @"clientProcess");
+static NSDictionary<NSString *, id> *
+MFSceneSessionSettingsGeometrySnapshot(id settings) {
     CGRect frame = CGRectZero;
     BOOL frameReadable = NO;
+    NSString *exceptionName = @"";
+    NSString *exceptionReason = @"";
     NSInteger interfaceOrientation = UIInterfaceOrientationUnknown;
     BOOL interfaceOrientationReadable = MFSceneSessionIntegerGetter(
         settings, @"interfaceOrientation", &interfaceOrientation);
@@ -809,17 +806,37 @@ static NSDictionary<NSString *, id> *MFSceneSessionGeometrySnapshot(
         @"%s16@0:8", @encode(CGRect)];
     if (settings != nil && MFSceneSessionHasExactMethod(
             [settings class], NO, @"frame", rectGetterTypes)) {
-        Method method = class_getInstanceMethod(
-            [settings class], NSSelectorFromString(@"frame"));
-        MFSceneSessionRectGetterIMP getter =
-            (MFSceneSessionRectGetterIMP)method_getImplementation(method);
-        frame = getter(settings, NSSelectorFromString(@"frame"));
-        frameReadable = isfinite(frame.origin.x) &&
-            isfinite(frame.origin.y) && isfinite(frame.size.width) &&
-            isfinite(frame.size.height) && !CGRectIsEmpty(frame);
+        @try {
+            Method method = class_getInstanceMethod(
+                [settings class], NSSelectorFromString(@"frame"));
+            MFSceneSessionRectGetterIMP getter =
+                (MFSceneSessionRectGetterIMP)method_getImplementation(method);
+            frame = getter(settings, NSSelectorFromString(@"frame"));
+            frameReadable = isfinite(frame.origin.x) &&
+                isfinite(frame.origin.y) && isfinite(frame.size.width) &&
+                isfinite(frame.size.height) && !CGRectIsEmpty(frame);
+        } @catch (NSException *exception) {
+            exceptionName = exception.name ?: @"";
+            exceptionReason = exception.reason ?: @"";
+        }
     }
+    id displayConfiguration = MFSceneSessionObjectGetter(
+        settings, @"displayConfiguration");
+    id orientationMapResolver = MFSceneSessionObjectGetter(
+        settings, @"interfaceOrientationMapResolver");
+    NSDictionary<NSString *, id> *orientationValues =
+        MFSceneSessionReadableValues(settings, @[
+            @"angleFromHostReferenceUprightDirection"
+        ]);
+    NSDictionary<NSString *, id> *angleEntry =
+        [orientationValues[@"angleFromHostReferenceUprightDirection"]
+            isKindOfClass:NSDictionary.class] ?
+            orientationValues[@"angleFromHostReferenceUprightDirection"] :
+            @{};
+    NSNumber *angleValue = [angleEntry[@"value"]
+        isKindOfClass:NSNumber.class] ? angleEntry[@"value"] : nil;
     return @{
-        @"sceneToken": MFSceneSessionObjectToken(scene),
+        @"class": MFSceneSessionClassName(settings),
         @"settingsClass": MFSceneSessionClassName(settings),
         @"settingsToken": MFSceneSessionObjectToken(settings),
         @"frameReadable": @(frameReadable),
@@ -831,11 +848,132 @@ static NSDictionary<NSString *, id> *MFSceneSessionGeometrySnapshot(
             MFSceneSessionClassName(displayConfiguration),
         @"displayConfigurationToken":
             MFSceneSessionObjectToken(displayConfiguration),
+        @"orientationMapResolverClass":
+            MFSceneSessionClassName(orientationMapResolver),
+        @"angleReadable": @(angleValue != nil),
+        @"angle": angleValue ?: @0,
+        @"frameTypes": MFSceneSessionMethodTypes(
+            [settings class], NO, @"frame"),
+        @"frameGetterTypes": MFSceneSessionMethodTypes(
+            [settings class], NO, @"frame"),
+        @"interfaceOrientationTypes": MFSceneSessionMethodTypes(
+            [settings class], NO, @"interfaceOrientation"),
+        @"displayConfigurationTypes": MFSceneSessionMethodTypes(
+            [settings class], NO, @"displayConfiguration"),
+        @"orientationMapResolverTypes": MFSceneSessionMethodTypes(
+            [settings class], NO, @"interfaceOrientationMapResolver"),
+        @"angleTypes": angleEntry[@"types"] ?: @"",
+        @"exceptionName": exceptionName,
+        @"exceptionReason": exceptionReason,
+        @"readOnly": @YES
+    };
+}
+
+static NSDictionary<NSString *, id> *MFSceneSessionGeometrySnapshot(
+    id scene
+) {
+    id settings = MFSceneSessionObjectGetter(scene, @"settings");
+    id clientSettings = MFSceneSessionObjectGetter(scene, @"clientSettings");
+    id parameters = MFSceneSessionObjectGetter(scene, @"parameters");
+    id parameterSettings = MFSceneSessionObjectGetter(
+        parameters, @"settings");
+    id clientProcess = MFSceneSessionObjectGetter(scene, @"clientProcess");
+    NSDictionary<NSString *, id> *serverGeometry =
+        MFSceneSessionSettingsGeometrySnapshot(settings);
+    NSDictionary<NSString *, id> *clientGeometry =
+        MFSceneSessionSettingsGeometrySnapshot(clientSettings);
+    NSDictionary<NSString *, id> *parameterGeometry =
+        MFSceneSessionSettingsGeometrySnapshot(parameterSettings);
+    return @{
+        @"sceneToken": MFSceneSessionObjectToken(scene),
+        @"settingsClass": serverGeometry[@"class"] ?: @"",
+        @"settingsToken": MFSceneSessionObjectToken(settings),
+        @"frameReadable": serverGeometry[@"frameReadable"] ?: @NO,
+        @"frame": serverGeometry[@"frame"] ?: @"",
+        @"interfaceOrientationReadable":
+            serverGeometry[@"interfaceOrientationReadable"] ?: @NO,
+        @"interfaceOrientation":
+            serverGeometry[@"interfaceOrientation"] ?: @0,
+        @"displayConfigurationClass":
+            serverGeometry[@"displayConfigurationClass"] ?: @"",
+        @"displayConfigurationToken":
+            serverGeometry[@"displayConfigurationToken"] ?: @"",
         @"clientProcessToken": MFSceneSessionObjectToken(clientProcess),
         @"layerContextSignature":
             MFSceneSessionLayerContextSignature(scene),
+        @"serverSettingsGeometry": serverGeometry,
+        @"clientSettingsGeometry": clientGeometry,
+        @"parameterSettingsGeometry": parameterGeometry,
         @"readOnly": @YES
     };
+}
+
+static void MFSceneSessionLogGeometryAuthoritiesV137(
+    NSString *bundleIdentifier,
+    NSString *stage,
+    id scene,
+    id transactionParameterSettings,
+    UIView *hostView
+) {
+    NSDictionary<NSString *, id> *geometry =
+        MFSceneSessionGeometrySnapshot(scene);
+    NSDictionary<NSString *, id> *server =
+        [geometry[@"serverSettingsGeometry"] isKindOfClass:NSDictionary.class]
+            ? geometry[@"serverSettingsGeometry"] : @{};
+    NSDictionary<NSString *, id> *client =
+        [geometry[@"clientSettingsGeometry"] isKindOfClass:NSDictionary.class]
+            ? geometry[@"clientSettingsGeometry"] : @{};
+    NSDictionary<NSString *, id> *parameter =
+        transactionParameterSettings == nil ?
+            ([geometry[@"parameterSettingsGeometry"]
+                isKindOfClass:NSDictionary.class] ?
+                geometry[@"parameterSettingsGeometry"] : @{}) :
+            MFSceneSessionSettingsGeometrySnapshot(
+                transactionParameterSettings);
+    NSLog(@"[MeiFlow] small-window evidence stage=geometry-authority-frames-v137 bundle=%@ point=%@ serverFrameReadable=%d serverFrame=%@ clientFrameReadable=%d clientFrame=%@ parameterFrameReadable=%d parameterFrame=%@ hostBounds=%@ layer=%@ readOnly=1 businessMutation=0",
+          bundleIdentifier ?: @"",
+          stage ?: @"",
+          [server[@"frameReadable"] boolValue],
+          server[@"frame"] ?: @"",
+          [client[@"frameReadable"] boolValue],
+          client[@"frame"] ?: @"",
+          [parameter[@"frameReadable"] boolValue],
+          parameter[@"frame"] ?: @"",
+          hostView == nil ? @"" : NSStringFromCGRect(hostView.bounds),
+          geometry[@"layerContextSignature"] ?: @"");
+    NSLog(@"[MeiFlow] small-window evidence stage=geometry-authority-orientation-v137 bundle=%@ point=%@ serverOrientationReadable=%d serverOrientation=%ld clientOrientationReadable=%d clientOrientation=%ld parameterOrientationReadable=%d parameterOrientation=%ld serverDisplay=%@ clientDisplay=%@ parameterDisplay=%@ serverMap=%@ clientMap=%@ parameterMap=%@ serverAngleReadable=%d serverAngle=%.3f clientAngleReadable=%d clientAngle=%.3f parameterAngleReadable=%d parameterAngle=%.3f readOnly=1",
+          bundleIdentifier ?: @"",
+          stage ?: @"",
+          [server[@"interfaceOrientationReadable"] boolValue],
+          (long)[server[@"interfaceOrientation"] integerValue],
+          [client[@"interfaceOrientationReadable"] boolValue],
+          (long)[client[@"interfaceOrientation"] integerValue],
+          [parameter[@"interfaceOrientationReadable"] boolValue],
+          (long)[parameter[@"interfaceOrientation"] integerValue],
+          server[@"displayConfigurationClass"] ?: @"",
+          client[@"displayConfigurationClass"] ?: @"",
+          parameter[@"displayConfigurationClass"] ?: @"",
+          server[@"orientationMapResolverClass"] ?: @"",
+          client[@"orientationMapResolverClass"] ?: @"",
+          parameter[@"orientationMapResolverClass"] ?: @"",
+          [server[@"angleReadable"] boolValue],
+          [server[@"angle"] doubleValue],
+          [client[@"angleReadable"] boolValue],
+          [client[@"angle"] doubleValue],
+          [parameter[@"angleReadable"] boolValue],
+          [parameter[@"angle"] doubleValue]);
+    NSLog(@"[MeiFlow] small-window evidence stage=geometry-authority-abi-v137 bundle=%@ point=%@ serverFrameTypes=%@ serverOrientationTypes=%@ serverDisplayTypes=%@ serverMapTypes=%@ serverAngleTypes=%@ clientFrameTypes=%@ clientOrientationTypes=%@ parameterFrameTypes=%@ parameterOrientationTypes=%@ mutationSelectorCalled=0",
+          bundleIdentifier ?: @"",
+          stage ?: @"",
+          server[@"frameTypes"] ?: @"",
+          server[@"interfaceOrientationTypes"] ?: @"",
+          server[@"displayConfigurationTypes"] ?: @"",
+          server[@"orientationMapResolverTypes"] ?: @"",
+          server[@"angleTypes"] ?: @"",
+          client[@"frameTypes"] ?: @"",
+          client[@"interfaceOrientationTypes"] ?: @"",
+          parameter[@"frameTypes"] ?: @"",
+          parameter[@"interfaceOrientationTypes"] ?: @"");
 }
 
 static BOOL MFSceneSessionGeometrySnapshotMatchesFrame(
@@ -849,50 +987,6 @@ static BOOL MFSceneSessionGeometrySnapshotMatchesFrame(
     NSString *frameValue = [snapshot[@"frame"]
         isKindOfClass:NSString.class] ? snapshot[@"frame"] : @"";
     return CGRectEqualToRect(CGRectFromString(frameValue), targetFrame);
-}
-
-static NSDictionary<NSString *, id> *
-MFSceneSessionSettingsGeometrySnapshot(id settings) {
-    NSString *rectGetterTypes = [NSString stringWithFormat:
-        @"%s16@0:8", @encode(CGRect)];
-    CGRect frame = CGRectZero;
-    BOOL frameReadable = NO;
-    NSString *exceptionName = @"";
-    NSString *exceptionReason = @"";
-    if (settings != nil && MFSceneSessionHasExactMethod(
-            [settings class], NO, @"frame", rectGetterTypes)) {
-        @try {
-            Method frameMethod = class_getInstanceMethod(
-                [settings class], NSSelectorFromString(@"frame"));
-            MFSceneSessionRectGetterIMP getFrame =
-                (MFSceneSessionRectGetterIMP)method_getImplementation(
-                    frameMethod);
-            frame = getFrame(settings, NSSelectorFromString(@"frame"));
-            frameReadable = isfinite(frame.origin.x) &&
-                isfinite(frame.origin.y) && isfinite(frame.size.width) &&
-                isfinite(frame.size.height) && !CGRectIsEmpty(frame);
-        } @catch (NSException *exception) {
-            exceptionName = exception.name ?: @"";
-            exceptionReason = exception.reason ?: @"";
-        }
-    }
-    id displayConfiguration = MFSceneSessionObjectGetter(
-        settings, @"displayConfiguration");
-    return @{
-        @"settingsClass": MFSceneSessionClassName(settings),
-        @"settingsToken": MFSceneSessionObjectToken(settings),
-        @"frameGetterTypes": settings == nil ? @"" :
-            MFSceneSessionMethodTypes([settings class], NO, @"frame"),
-        @"frameReadable": @(frameReadable),
-        @"frame": frameReadable ? NSStringFromCGRect(frame) : @"",
-        @"displayConfigurationClass":
-            MFSceneSessionClassName(displayConfiguration),
-        @"displayConfigurationToken":
-            MFSceneSessionObjectToken(displayConfiguration),
-        @"exceptionName": exceptionName,
-        @"exceptionReason": exceptionReason,
-        @"readOnly": @YES
-    };
 }
 
 // Commit the exact FBScene to the system's running-background lifecycle.
@@ -1463,6 +1557,12 @@ static BOOL MFSceneSessionCreatePresenterHostView(
         expectedScene, @"clientProcess");
     UIView *oldHostView = self.hostView;
     id oldPresenter = self.scenePresenter;
+    MFSceneSessionLogGeometryAuthoritiesV137(
+        self.bundleIdentifier,
+        @"replacement-before-invalidate",
+        expectedScene,
+        nil,
+        oldHostView);
     [self captureLifecycleSnapshotWithStage:
         @"opening-native-presenter-refresh-before-close"];
 
@@ -1586,6 +1686,12 @@ static BOOL MFSceneSessionCreatePresenterHostView(
               oldHostView == nil ? @"" :
                 NSStringFromCGRect(oldHostView.bounds),
               NSStringFromCGRect(replacementHost.bounds));
+        MFSceneSessionLogGeometryAuthoritiesV137(
+            self.bundleIdentifier,
+            @"replacement-after-create",
+            expectedScene,
+            nil,
+            replacementHost);
         if (completion != nil) {
             completion(replacementHost, nil);
         }
@@ -4889,6 +4995,12 @@ static BOOL MFSceneSessionBuildSceneInputs(
                   MFSceneSessionObjectToken(self.sceneHandle),
                   MFSceneSessionObjectToken(clientProcess),
                   exactIdentity);
+            MFSceneSessionLogGeometryAuthoritiesV137(
+                self.activeRequest.bundleIdentifier,
+                @"transaction-input",
+                scene,
+                parameterSettings,
+                nil);
             if (!inputContractComplete) {
                 error = MFSceneSessionErrorWithContext(
                     MFSceneSessionProviderErrorSceneTransactionFailed,
@@ -5068,6 +5180,12 @@ static BOOL MFSceneSessionBuildSceneInputs(
               self.exactHotReuseInitialLayerContextSignature ?: @"",
               currentLayer,
               layerContextChanged);
+        MFSceneSessionLogGeometryAuthoritiesV137(
+            self.activeRequest.bundleIdentifier,
+            @"transaction-completion",
+            scene,
+            MFSceneSessionObjectGetter(self.sceneParameters, @"settings"),
+            nil);
         [self pollHotReuseScene:scene token:token pollIndex:0];
     } copy];
     @try {
@@ -5166,6 +5284,12 @@ static BOOL MFSceneSessionBuildSceneInputs(
               currentLayer,
               layerContextChanged,
               (unsigned long)pollIndex);
+        MFSceneSessionLogGeometryAuthoritiesV137(
+            self.activeRequest.bundleIdentifier,
+            @"foreground-lifecycle-ready",
+            scene,
+            MFSceneSessionObjectGetter(self.sceneParameters, @"settings"),
+            nil);
         [self finishReadyScene:scene token:token];
         return;
     }
@@ -5534,6 +5658,12 @@ static BOOL MFSceneSessionBuildSceneInputs(
           hostFrameReady,
           requiresOpeningPresenterRefresh,
           postPresenterGeometry[@"layerContextSignature"] ?: @"");
+    MFSceneSessionLogGeometryAuthoritiesV137(
+        self.activeRequest.bundleIdentifier,
+        @"first-presenter-created",
+        scene,
+        MFSceneSessionObjectGetter(self.sceneParameters, @"settings"),
+        hostView);
     if (!sceneFrameStillReady) {
         MFSceneSessionDestroyPresenter(presenter);
         [self appendEvent:@"exact-presenter-scene-geometry-rejected-v135"

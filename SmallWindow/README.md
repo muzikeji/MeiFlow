@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前源码候选：**0.8.8-136 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。135真机证明同一系统Scene已由`FBUpdateSceneTransaction`成功变成`852x393`，但首代Presenter host与App client window仍为旧`393x852`；旧refresh要求client target bounds先到达，导致循环等待且`refreshAttempted=0`。136只在Provider已证明target Scene + stale hidden host时主动调用一次same-Scene replacement Presenter；最终client target bounds、replacement host/layer/live Surface门全部成立才reveal。不创建第二Scene或旋转client pixels。全量离线测试和arm64e Final验包已通过，仍待实机验收。产品动作和当前
+当前源码候选：**0.8.8-137 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。136真机证明App已收到`852x393` Scene frame diff，但首代与replacement Presenter、client window和layer仍为旧`393x852`，因此仅重建Presenter路线已否定。137一次性只读记录SpringBoard server/client/parameter settings与App `_scene.settings`、UIWindow coordinate spaces和CALayer，用同包正常全屏/MeiFlow小窗对照确定Scene→UIKit映射缺口；不写orientation/frame，不创建第二Scene，不旋转client pixels。全量离线测试和arm64e Final验包已通过，仍待实机对照。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 统一小窗职责见 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)，

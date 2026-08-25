@@ -1,10 +1,10 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-136`Provider驱动Presenter replacement合同；135已证明同一系统Scene可由
-`FBUpdateSceneTransaction`变为`852x393`并达到foreground ready，首代Presenter host与App client window
-仍为旧`393x852`，所以等待client target bounds才refresh会形成循环。136只在Provider已证明target Scene、
-stale首代host、hidden staging和既有layer时主动执行一次same-Scene replacement Presenter；最终client target
-bounds、replacement host/layer/live Surface门保持强制。目标设备功能结果待验收。
+状态：`0.8.8-137`Scene→UIKit几何映射取证合同；136已证明同一系统Scene可由
+`FBUpdateSceneTransaction`变为`852x393`，App也收到同frame diff，但首代与replacement Presenter、client
+window和layer都保持旧`393x852`。仅重建Presenter的路线已否定；137用同包对照server/client/parameter
+settings、App `_scene.settings`、UIWindow coordinate spaces和CALayer，取证期间不改任何几何。最终client
+target bounds、host/layer/live Surface门保持强制，行为修复等待对照证据。
 
 ## 1. 不变量
 
