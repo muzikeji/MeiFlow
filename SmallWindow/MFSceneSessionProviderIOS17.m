@@ -976,6 +976,141 @@ static void MFSceneSessionLogGeometryAuthoritiesV137(
           parameter[@"interfaceOrientationTypes"] ?: @"");
 }
 
+static NSDictionary<NSString *, id> *MFSceneSessionReadableEntry(
+    NSDictionary<NSString *, id> *values,
+    NSString *key
+) {
+    return [values[key] isKindOfClass:NSDictionary.class] ?
+        values[key] : @{};
+}
+
+static NSUInteger MFSceneSessionCollectionCount(id value) {
+    return [value respondsToSelector:@selector(count)] ?
+        [value count] : 0;
+}
+
+static void MFSceneSessionLogTransitionSurfaceEvidenceV139(
+    NSString *bundleIdentifier,
+    NSString *stage,
+    id sceneHandle,
+    id scene,
+    id sceneEntity,
+    id applicationContext,
+    id sceneTransitionContext
+) {
+    id actions = MFSceneSessionObjectGetter(
+        sceneTransitionContext, @"actions");
+    NSDictionary<NSString *, id> *transitionValues =
+        MFSceneSessionReadableValues(sceneTransitionContext, @[
+            @"_lifecycleActionType", @"lifecycleActionType",
+            @"animationSettings", @"isAnimated"
+        ]);
+    NSDictionary<NSString *, id> *contextValues =
+        MFSceneSessionReadableValues(applicationContext, @[
+            @"layoutState", @"previousLayoutState", @"interfaceOrientation",
+            @"background", @"waitForScenes", @"display"
+        ]);
+    id layoutState = MFSceneSessionObjectGetter(
+        applicationContext, @"layoutState");
+    id previousLayoutState = MFSceneSessionObjectGetter(
+        applicationContext, @"previousLayoutState");
+    NSDictionary<NSString *, id> *layoutValues =
+        MFSceneSessionReadableValues(layoutState, @[
+            @"interfaceOrientation", @"primaryElementInterfaceOrientation",
+            @"interfaceOrientationByLayoutElement", @"spaceConfiguration",
+            @"layoutAttributes", @"unlockedEnvironmentMode"
+        ]);
+    NSDictionary<NSString *, id> *entityValues =
+        MFSceneSessionReadableValues(sceneEntity, @[
+            @"layoutRole", @"contentOrientation", @"layoutAttributes"
+        ]);
+    NSDictionary<NSString *, id> *transitionLifecycle =
+        MFSceneSessionReadableEntry(
+            transitionValues, @"_lifecycleActionType");
+    if (![transitionLifecycle[@"available"] boolValue]) {
+        transitionLifecycle = MFSceneSessionReadableEntry(
+            transitionValues, @"lifecycleActionType");
+    }
+    NSDictionary<NSString *, id> *contextOrientation =
+        MFSceneSessionReadableEntry(contextValues, @"interfaceOrientation");
+    NSDictionary<NSString *, id> *layoutOrientation =
+        MFSceneSessionReadableEntry(layoutValues, @"interfaceOrientation");
+    NSDictionary<NSString *, id> *primaryOrientation =
+        MFSceneSessionReadableEntry(
+            layoutValues, @"primaryElementInterfaceOrientation");
+    NSDictionary<NSString *, id> *spaceConfiguration =
+        MFSceneSessionReadableEntry(layoutValues, @"spaceConfiguration");
+    NSDictionary<NSString *, id> *layoutAttributes =
+        MFSceneSessionReadableEntry(layoutValues, @"layoutAttributes");
+    NSDictionary<NSString *, id> *entityLayoutRole =
+        MFSceneSessionReadableEntry(entityValues, @"layoutRole");
+    NSDictionary<NSString *, id> *entityContentOrientation =
+        MFSceneSessionReadableEntry(entityValues, @"contentOrientation");
+    NSLog(@"[MeiFlow] small-window evidence stage=transition-actions-v139 bundle=%@ point=%@ transitionClass=%@ actionsClass=%@ actionsCount=%lu lifecycleReadable=%d lifecycleValue=%@ animationClass=%@ applicationContextClass=%@ contextOrientationReadable=%d contextOrientation=%@ readOnly=1 candidateInvoked=0",
+          bundleIdentifier ?: @"",
+          stage ?: @"",
+          MFSceneSessionClassName(sceneTransitionContext),
+          MFSceneSessionClassName(actions),
+          (unsigned long)MFSceneSessionCollectionCount(actions),
+          [transitionLifecycle[@"available"] boolValue],
+          transitionLifecycle[@"value"] ?: @"",
+          MFSceneSessionReadableEntry(
+              transitionValues, @"animationSettings")[@"valueClass"] ?: @"",
+          MFSceneSessionClassName(applicationContext),
+          [contextOrientation[@"available"] boolValue],
+          contextOrientation[@"value"] ?: @"");
+    NSLog(@"[MeiFlow] small-window evidence stage=transition-layout-v139 bundle=%@ point=%@ layoutStateClass=%@ previousLayoutStateClass=%@ layoutOrientationReadable=%d layoutOrientation=%@ primaryOrientationReadable=%d primaryOrientation=%@ spaceReadable=%d space=%@ layoutAttributesClass=%@ layoutAttributesCount=%lu entityClass=%@ entityRole=%@ entityContentOrientation=%@ readOnly=1",
+          bundleIdentifier ?: @"",
+          stage ?: @"",
+          MFSceneSessionClassName(layoutState),
+          MFSceneSessionClassName(previousLayoutState),
+          [layoutOrientation[@"available"] boolValue],
+          layoutOrientation[@"value"] ?: @"",
+          [primaryOrientation[@"available"] boolValue],
+          primaryOrientation[@"value"] ?: @"",
+          [spaceConfiguration[@"available"] boolValue],
+          spaceConfiguration[@"value"] ?: @"",
+          layoutAttributes[@"valueClass"] ?: @"",
+          (unsigned long)MFSceneSessionCollectionCount(
+              MFSceneSessionObjectGetter(layoutState, @"layoutAttributes")),
+          MFSceneSessionClassName(sceneEntity),
+          entityLayoutRole[@"value"] ?: @"",
+          entityContentOrientation[@"value"] ?: @"");
+
+    NSString *nativeViewSelector =
+        @"newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:";
+    NSString *clientOrientationSelector =
+        @"_updateClientSettingsToInterfaceOrientation:withAnimationDuration:";
+    NSString *presenterSelector = @"createPresenterWithIdentifier:";
+    id presentationManager = MFSceneSessionObjectGetter(
+        scene, @"uiPresentationManager");
+    NSArray<NSDictionary<NSString *, id> *> *candidates = @[
+        @{ @"role": @"scene-handle", @"object": sceneHandle ?: NSNull.null },
+        @{ @"role": @"scene", @"object": scene ?: NSNull.null },
+        @{ @"role": @"scene-entity", @"object": sceneEntity ?: NSNull.null },
+        @{ @"role": @"presentation-manager",
+           @"object": presentationManager ?: NSNull.null }
+    ];
+    for (NSDictionary<NSString *, id> *candidate in candidates) {
+        id object = candidate[@"object"];
+        if (object == NSNull.null) {
+            object = nil;
+        }
+        Class candidateClass = [object class];
+        NSLog(@"[MeiFlow] small-window evidence stage=native-surface-candidate-abi-v139 bundle=%@ point=%@ role=%@ class=%@ nativeSceneViewTypes=%@ clientOrientationTypes=%@ createPresenterTypes=%@ readOnly=1 candidateInvoked=0",
+              bundleIdentifier ?: @"",
+              stage ?: @"",
+              candidate[@"role"] ?: @"",
+              MFSceneSessionClassName(object),
+              MFSceneSessionMethodTypes(
+                  candidateClass, NO, nativeViewSelector),
+              MFSceneSessionMethodTypes(
+                  candidateClass, NO, clientOrientationSelector),
+              MFSceneSessionMethodTypes(
+                  candidateClass, NO, presenterSelector));
+    }
+}
+
 static BOOL MFSceneSessionGeometrySnapshotMatchesFrame(
     NSDictionary<NSString *, id> *snapshot,
     CGRect targetFrame
@@ -5106,6 +5241,14 @@ static BOOL MFSceneSessionBuildSceneInputs(
         @"callsSceneFactory": @NO,
         @"callsIdentifierOnlyUpdate": @NO
     }];
+    MFSceneSessionLogTransitionSurfaceEvidenceV139(
+        self.activeRequest.bundleIdentifier,
+        @"transaction-ready",
+        self.sceneHandle,
+        scene,
+        self.sceneEntity,
+        self.applicationContext,
+        self.applicationSceneTransitionContext);
 
     __weak typeof(self) weakSelf = self;
     void (^completion)(void) = [^{
@@ -5186,6 +5329,14 @@ static BOOL MFSceneSessionBuildSceneInputs(
             scene,
             MFSceneSessionObjectGetter(self.sceneParameters, @"settings"),
             nil);
+        MFSceneSessionLogTransitionSurfaceEvidenceV139(
+            self.activeRequest.bundleIdentifier,
+            @"transaction-completion",
+            self.sceneHandle,
+            scene,
+            self.sceneEntity,
+            self.applicationContext,
+            self.applicationSceneTransitionContext);
         [self pollHotReuseScene:scene token:token pollIndex:0];
     } copy];
     @try {
@@ -5664,6 +5815,14 @@ static BOOL MFSceneSessionBuildSceneInputs(
         scene,
         MFSceneSessionObjectGetter(self.sceneParameters, @"settings"),
         hostView);
+    MFSceneSessionLogTransitionSurfaceEvidenceV139(
+        self.activeRequest.bundleIdentifier,
+        @"first-presenter-created",
+        self.sceneHandle,
+        scene,
+        self.sceneEntity,
+        self.applicationContext,
+        self.applicationSceneTransitionContext);
     if (!sceneFrameStillReady) {
         MFSceneSessionDestroyPresenter(presenter);
         [self appendEvent:@"exact-presenter-scene-geometry-rejected-v135"

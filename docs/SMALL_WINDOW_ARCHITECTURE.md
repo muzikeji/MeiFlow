@@ -1,9 +1,9 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-138`全局App恢复与SpringBoard窄取证合同。137因在tweak initializer访问`UIScreen`造成
-UIKit初始化循环等待和全局App watchdog，已否定；138恢复136 App Publisher。136同时证明仅重建Presenter
-不能改变旧client window/layer/host，因此138撤销该触发，只在小窗事务内比较server/client/parameter
-settings。最终client target bounds、host/layer/live Surface门保持强制，行为修复等待138设备证据。
+状态：`0.8.8-139`transition action / native Scene-view ABI取证合同。138已证明普通App恢复，并证明
+parameter/server的frame、orientation、orientation map、host-reference angle都正确且App收到diff；UIKit仍未产生
+目标window或新client layer。139只在SpringBoard读取transition actions/layout/lifecycle与原生Scene-view候选
+type encoding，`candidateInvoked=0`。最终client target bounds、host/layer/live Surface门保持强制。
 
 ## 1. 不变量
 

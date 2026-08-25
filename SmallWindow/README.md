@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前源码候选：**0.8.8-138 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。137全局App取证在tweak initializer访问`UIScreen.mainScreen`，四份watchdog栈证明造成UIKit初始化循环等待与全局黑壳，已否定。138逐字恢复136 App Publisher，并撤销无效的Provider驱动Presenter replacement；只在SpringBoard小窗事务内记录server/client/parameter settings。横屏主问题仍是App已收到`852x393` frame diff但window/layer/host保持`393x852`，最终client bounds、host/layer/live binding门不放宽。完整离线测试和arm64e Final验包已通过，待先验证普通App恢复。产品动作和当前
+当前源码候选：**0.8.8-139 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。138已证明普通App黑壳恢复；横屏链的parameter/server frame、orientation、map与angle均正确且App收到diff，但window/host/layer保持旧值，主断点为client Surface generation。139只在SpringBoard读取transition actions/layout/lifecycle和native Scene-view/client-orientation候选的type encoding，明确不调用候选，不改App Publisher。最终client bounds、host/layer/live binding门不放宽。完整离线测试和arm64e Final验包已通过，待实机取证。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 统一小窗职责见 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)，

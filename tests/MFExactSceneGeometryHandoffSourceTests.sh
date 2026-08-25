@@ -41,6 +41,12 @@ for required in \
     'stage=geometry-authority-frames-v137' \
     'stage=geometry-authority-orientation-v137' \
     'stage=geometry-authority-abi-v137' \
+    'stage=transition-actions-v139' \
+    'stage=transition-layout-v139' \
+    'stage=native-surface-candidate-abi-v139' \
+    'newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:' \
+    '_updateClientSettingsToInterfaceOrientation:withAnimationDuration:' \
+    'candidateInvoked=0' \
     '@"serverSettingsGeometry"' \
     '@"clientSettingsGeometry"' \
     '@"parameterSettingsGeometry"' \
@@ -102,6 +108,12 @@ require "$MF_ENVIRONMENT" '@"sceneFrame"' \
 
 if grep -Fq 'CGAffineTransformMakeRotation' "$MF_PROVIDER"; then
     fail "the Scene provider must not rotate a stale presentation surface"
+fi
+
+if sed -n '/static void MFSceneSessionLogTransitionSurfaceEvidenceV139(/,/static BOOL MFSceneSessionGeometrySnapshotMatchesFrame(/p' \
+        "$MF_PROVIDER" |
+        grep -Eq 'objc_msgSend|NSSelectorFromString|performSelector|methodForSelector'; then
+    fail "the 139 ABI probe must not invoke any candidate transition or Scene-view selector"
 fi
 
 echo "MFExactSceneGeometryHandoffSourceTests passed"

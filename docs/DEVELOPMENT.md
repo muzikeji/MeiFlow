@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-25
-当前设备安装基线为 `0.8.8-138`。137把额外App几何取证放进全局UIKit Publisher，并在tweak initializer首次`MFAppSceneStatePublish`时访问`UIScreen.mainScreen`；四份watchdog栈证明主线程卡在`+[UIScreen initialize] -> _UIApplicationConfigurationLoader dispatch_once`，三次王者20秒和一次小红书60秒后均被`0x8BADF00D`杀死，造成用户看到的全局黑壳。138已上传、设备验包、安装并重载：App Publisher逐字恢复136安全实现，包内不存在137 App marker/UIScreen/private settings/root view读取；同时撤销136已否定的Provider驱动Presenter replacement，只保留SpringBoard小窗事务内server/client/parameter settings证据。设备`dpkg=0.8.8-138`、实际UUID/minOS/SDK一致，SpringBoard PID=`13456`且重载后无新增SpringBoard crash；普通App视觉/功能恢复仍待用户验收。runtime `0.8.8` / build `808` / schema `68`
+当前设备安装基线为 `0.8.8-138`，普通App黑壳已由用户继续完成小红书等启动操作并由日志证明恢复：`client-started -> active foreground-state 393x852 -> inactive`，本轮无新`0x8BADF00D`。横屏小窗仍完全不出现；138证明parameter与server在transaction input/completion/lifecycle/first Presenter四点均为`frame=852x393/orientation=3/BSCanonicalOrientationMapResolver/angle=90`，App收到diff且UIKit执行coordinate-space update，但Bridge window、Presenter host与client layer始终为`393x852/393x852/context 3837356731`。因此settings字段、送达与Presenter重复重建均已排除，当前断点是跨方向client Surface generation。源码候选`0.8.8-139`只在SpringBoard读取transition actions/layout/lifecycle和原生Scene-view候选ABI，不调用候选、不改App Publisher。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,7 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-138` 统一原生小窗架构（全局App恢复 + SpringBoard窄取证）
+### D0.N `0.8.8-139` 统一原生小窗架构（transition action / native Scene-view ABI取证）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -334,6 +334,36 @@
   手机端大小、SHA-256与control一致；安装/重载后`dpkg=0.8.8-138`、SpringBoard PID=`13456`，设备实际
   主/Prefs UUID与候选一致，均为`arm64e/minos17.1/SDK26.2`。重载后无新增SpringBoard crash；普通App
   `client-started -> foreground-state`与可见画面待用户验证。
+- **138实机结果**：小红书PID `13514`在约1.18秒内从`client-started`进入
+  `active=yes/interfaceOrientation=1/bounds=393x852`，返回桌面后正常发布inactive；用户完成后继续进入王者
+  小窗测试，本轮无普通Appwatchdog，故137全局黑壳回归关闭。王者小窗热路由、transaction与Presenter均执行，
+  但最终完全不显示是强reveal门的预期fail-closed结果。
+- **138横屏主断点**：transaction input时server=`393x852/orientation3/map canonical/angle90`，parameter=
+  `852x393/orientation3/map canonical/angle90`；completion/lifecycle/first Presenter时server已为`852x393`，
+  parameter保持相同。App在`.881`记录UIKit将发送trait/coordinate-space update，`.883`完成client settings diff，
+  Logical Activate成功；但Bridge=`393x852`、host=`393x852`、layer=`3837356731`从poll0到12秒timeout均不变。
+  `clientSettings`当前ABI只暴露orientation3，不暴露frame/map/angle，不能误当“未送达”；原始App diff已证明frame送达。
+- **138证据身份**：raw=`/private/tmp/meiflow-088138-live.wvFV0v/idevicesyslog-full.txt`，
+  `185809227` bytes / `1092363`行，SHA-256=
+  `39f490602012649397562f8f1543efe480699ca6790b7b67a862ffb8f834c8cf`；focused=`13731` bytes /
+  `32`行，SHA-256=`4919834634054f958893c1151eb972cc4154a6892d463fd5f985705d215bd4a1`；
+  lifecycle focused=`808` bytes / `4`行，SHA-256=
+  `0d0bda36efaed543eeee874fe6eeb37cc5cb798ad0a91fcc423d785a7b5c6aa1`。
+- **139取证边界**：仅在现有SpringBoard Provider transaction-ready/completion/first Presenter三点，读取
+  `FBSSceneTransitionContext.actions/lifecycleActionType/animationSettings`、workspace application context的
+  layout/previousLayout/interfaceOrientation与Scene entity role/contentOrientation；并对scene handle/scene/entity/
+  presentation manager只读查询`newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:`、
+  `_updateClientSettingsToInterfaceOrientation:withAnimationDuration:`和`createPresenterWithIdentifier:`的真实type
+  encoding。取证函数源码反向禁止`objc_msgSend/NSSelectorFromString/performSelector/methodForSelector`，标记统一
+  `candidateInvoked=0`；137 App Publisher取证仍不存在。
+- **139 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-139_iphoneos-arm64e.deb`，
+  `667070` bytes，构建时间=`2026-08-25 15:28:15 +0800`，SHA-256=
+  `66a5cd291f72dc76b333001c144f20d80d807ef946ef23a579a698aefc8bb661`。主/Prefs UUID=
+  `2C1BE160-5E39-31FF-A6AB-A5D177C79820` / `0CC5402B-10C8-3CF0-AE00-F1C86DECF6F2`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-139/iphoneos-arm64e/Installed-Size 2288/firmware
+  >=17.1.1 && <17.1.2`；完整测试、ABI只读门、六个plist lint与Final构建通过；三组v139 marker进入
+  Final dylib，不含137全局App marker、provider-driven replacement或调试文件；审计目录=
+  `/private/tmp/meiflow-088139-final-audit.VIFzDU`。尚未安装或真机取证。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、
