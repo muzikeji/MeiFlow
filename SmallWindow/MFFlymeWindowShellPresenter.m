@@ -282,6 +282,8 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
     NSUInteger layerCount = 0;
     NSUInteger visibleLayerCount = 0;
     NSUInteger visibleCandidateCount = 0;
+    NSUInteger visibleCandidateViewCount = 0;
+    NSUInteger visibleCandidateLayerCount = 0;
     NSUInteger visibleContentsLayerCount = 0;
     BOOL viewTraversalTruncated = NO;
     BOOL layerTraversalTruncated = NO;
@@ -306,6 +308,7 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
             }
             if (visible) {
                 visibleCandidateCount += 1;
+                visibleCandidateViewCount += 1;
             }
         }
         [pendingViews addObjectsFromArray:view.subviews ?: @[]];
@@ -334,6 +337,7 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
             }
             if (visible) {
                 visibleCandidateCount += 1;
+                visibleCandidateLayerCount += 1;
             }
         }
         [pendingLayers addObjectsFromArray:layer.sublayers ?: @[]];
@@ -351,6 +355,10 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
         @"descendantLayerCount": @(layerCount),
         @"visibleDescendantLayerCount": @(visibleLayerCount),
         @"visibleClientCandidateCount": @(visibleCandidateCount),
+        @"visibleClientCandidateViewCount": @(
+            visibleCandidateViewCount),
+        @"visibleClientCandidateLayerCount": @(
+            visibleCandidateLayerCount),
         @"visibleContentsLayerCount": @(visibleContentsLayerCount),
         @"candidateViewClasses": [candidateViewClasses copy],
         @"candidateLayerClasses": [candidateLayerClasses copy],
@@ -4070,6 +4078,11 @@ static NSString *MFFlymeInputContractName(
     if ([session respondsToSelector:@selector(scenePresenterObject)]) {
         expectedPresenter = session.scenePresenterObject;
     }
+    id expectedSceneViewController = nil;
+    if ([session respondsToSelector:
+            @selector(sceneViewControllerObject)]) {
+        expectedSceneViewController = session.sceneViewControllerObject;
+    }
     UIView *expectedHost = session == nil ? nil : session.hostView;
     NSDictionary<NSString *, id> *sessionDiagnostics = @{};
     if ([session respondsToSelector:@selector(diagnosticSnapshot)] &&
@@ -4084,6 +4097,17 @@ static NSString *MFFlymeInputContractName(
         [sessionHostDetails[@"directNativeSceneViewHost"] boolValue] &&
         [sessionHostDetails[@"nativeSceneViewHandleIdentityVerified"]
             boolValue];
+    BOOL controllerOwnedNativeSceneViewHost =
+        directNativeSceneViewHost &&
+        [sessionHostDetails[@"controllerOwnedNativeSceneViewHost"]
+            boolValue];
+    BOOL controllerOwnerIdentityVerified =
+        controllerOwnedNativeSceneViewHost &&
+        expectedSceneViewController != nil &&
+        [sessionHostDetails[
+            @"sceneViewControllerHandleIdentityVerified"] boolValue] &&
+        [sessionHostDetails[
+            @"sceneViewControllerSceneViewIdentityVerified"] boolValue];
     BOOL presentationViewABIAvailable = NO;
     BOOL presentationViewReadSucceeded = NO;
     NSString *presentationViewExceptionName = @"";
@@ -4129,7 +4153,7 @@ static NSString *MFFlymeInputContractName(
     BOOL sessionPhaseReady = session != nil &&
         session.phase == MFHostedSceneSessionPhaseReady;
     BOOL ownerBindingValid = directNativeSceneViewHost ?
-        expectedPresenter == nil :
+        (expectedPresenter == nil && controllerOwnerIdentityVerified) :
         (expectedPresenter != nil && presentationViewABIAvailable &&
          presentationViewReadSucceeded &&
          expectedHostMatchesPresentationView);
@@ -4145,12 +4169,26 @@ static NSString *MFFlymeInputContractName(
         [clientSurfaceEvidence[@"available"] boolValue];
     BOOL heuristicClientSurfaceLive = structuralBindingValid &&
         [clientSurfaceEvidence[@"live"] boolValue];
-    // 143 proved that a visible SBSceneView descendant is not sufficient:
-    // the factory-created SceneView can remain completely black while the
-    // class-name heuristic reports live. Keep direct hosts hidden until a
-    // concrete remote-content contract is identified by the 144 evidence.
+    NSUInteger visibleCandidateLayerCount =
+        [clientSurfaceEvidence[@"visibleClientCandidateLayerCount"]
+            unsignedIntegerValue];
+    NSUInteger visibleContentsLayerCount =
+        [clientSurfaceEvidence[@"visibleContentsLayerCount"]
+            unsignedIntegerValue];
+    BOOL rootLayerHasConcreteRemoteContent = hostLayer != nil &&
+        (hostLayer.contents != nil ||
+         MFShellClassDescribesClientSurface(hostLayer.class));
+    BOOL concreteRemoteLayerEvidence =
+        visibleCandidateLayerCount > 0 ||
+        visibleContentsLayerCount > 0 ||
+        rootLayerHasConcreteRemoteContent;
+    // A Scene-named UIView alone is not remote-content evidence: 143/144
+    // proved that the nil-requester background shell satisfies that heuristic.
+    // The controller-owned host must additionally expose a concrete remote
+    // layer class or layer contents before it can be revealed.
     BOOL directRemoteSurfaceContractVerified =
-        !directNativeSceneViewHost;
+        !directNativeSceneViewHost ||
+        (controllerOwnerIdentityVerified && concreteRemoteLayerEvidence);
     BOOL clientSurfaceLive = heuristicClientSurfaceLive &&
         directRemoteSurfaceContractVerified;
 
@@ -4174,6 +4212,19 @@ static NSString *MFFlymeInputContractName(
     }
     if (!directNativeSceneViewHost && expectedPresenter == nil) {
         [failureReasons addObject:@"expected-presenter-unavailable"];
+    }
+    if (directNativeSceneViewHost &&
+        !controllerOwnedNativeSceneViewHost) {
+        [failureReasons addObject:
+            @"controller-owned-host-contract-unavailable"];
+    } else if (directNativeSceneViewHost &&
+               expectedSceneViewController == nil) {
+        [failureReasons addObject:
+            @"scene-view-controller-unavailable"];
+    } else if (directNativeSceneViewHost &&
+               !controllerOwnerIdentityVerified) {
+        [failureReasons addObject:
+            @"scene-view-controller-identity-unverified"];
     }
     if (!directNativeSceneViewHost && !presentationViewABIAvailable) {
         [failureReasons addObject:@"presentation-view-getter-abi-unavailable"];
@@ -4208,7 +4259,7 @@ static NSString *MFFlymeInputContractName(
     } else if (directNativeSceneViewHost &&
                !directRemoteSurfaceContractVerified) {
         [failureReasons addObject:
-            @"direct-host-remote-surface-contract-unverified"];
+            @"controller-owned-remote-layer-contract-unverified"];
     } else if (!clientSurfaceLive) {
         [failureReasons addObject:@"client-surface-not-live"];
     }
@@ -4221,10 +4272,23 @@ static NSString *MFFlymeInputContractName(
         @"sessionPhase": session == nil ? @(-1) : @(session.phase),
         @"sessionPhaseReady": @(sessionPhaseReady),
         @"directNativeSceneViewHost": @(directNativeSceneViewHost),
+        @"controllerOwnedNativeSceneViewHost": @(
+            controllerOwnedNativeSceneViewHost),
+        @"controllerOwnerIdentityVerified": @(
+            controllerOwnerIdentityVerified),
+        @"expectedSceneViewControllerClass":
+            expectedSceneViewController == nil ? @"" :
+                NSStringFromClass([expectedSceneViewController class]),
+        @"expectedSceneViewControllerToken":
+            MFShellObjectToken(expectedSceneViewController),
         @"ownerBindingValid": @(ownerBindingValid),
         @"heuristicClientSurfaceLive": @(heuristicClientSurfaceLive),
         @"directRemoteSurfaceContractVerified": @(
             directRemoteSurfaceContractVerified),
+        @"concreteRemoteLayerEvidence": @(
+            concreteRemoteLayerEvidence),
+        @"rootLayerHasConcreteRemoteContent": @(
+            rootLayerHasConcreteRemoteContent),
         @"expectedPresenterClass": expectedPresenter == nil ? @"" :
             NSStringFromClass([expectedPresenter class]),
         @"expectedPresenterToken": MFShellObjectToken(expectedPresenter),

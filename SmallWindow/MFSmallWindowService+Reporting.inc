@@ -731,9 +731,15 @@
             [clientSurfaceEvidence[@"candidateLayerClasses"]
                 isKindOfClass:NSArray.class] ?
                 clientSurfaceEvidence[@"candidateLayerClasses"] : @[];
-        NSLog(@"[MeiFlow] small-window evidence stage=direct-host-surface-content-v144 bundle=%@ poll=%lu heuristicLive=%d contractVerified=%d finalLiveBinding=%d available=%d descendantViews=%lu visibleViews=%lu descendantLayers=%lu visibleLayers=%lu visibleCandidates=%lu visibleContentsLayers=%lu candidateViews=%@ candidateLayers=%@ hostLayerClass=%@ hostLayerSublayers=%@ hostLayerContents=%d hostRevealed=0 businessMutation=0",
+        NSLog(@"[MeiFlow] small-window evidence stage=controller-owned-host-surface-v146 bundle=%@ poll=%lu controllerOwned=%d controllerOwnerVerified=%d concreteRemoteLayer=%d heuristicLive=%d contractVerified=%d finalLiveBinding=%d available=%d descendantViews=%lu visibleViews=%lu descendantLayers=%lu visibleLayers=%lu visibleCandidates=%lu visibleCandidateLayers=%lu visibleContentsLayers=%lu candidateViews=%@ candidateLayers=%@ hostLayerClass=%@ hostLayerSublayers=%@ hostLayerContents=%d hostRevealed=0 businessMutation=0",
               bundleIdentifier ?: @"",
               (unsigned long)pollIndex,
+              [surfaceBinding[@"controllerOwnedNativeSceneViewHost"]
+                  boolValue],
+              [surfaceBinding[@"controllerOwnerIdentityVerified"]
+                  boolValue],
+              [surfaceBinding[@"concreteRemoteLayerEvidence"]
+                  boolValue],
               [surfaceBinding[@"heuristicClientSurfaceLive"] boolValue],
               [surfaceBinding[@"directRemoteSurfaceContractVerified"]
                   boolValue],
@@ -749,6 +755,9 @@
                   @"visibleDescendantLayerCount"] unsignedIntegerValue],
               (unsigned long)[clientSurfaceEvidence[
                   @"visibleClientCandidateCount"] unsignedIntegerValue],
+              (unsigned long)[clientSurfaceEvidence[
+                  @"visibleClientCandidateLayerCount"]
+                      unsignedIntegerValue],
               (unsigned long)[clientSurfaceEvidence[
                   @"visibleContentsLayerCount"] unsignedIntegerValue],
               [viewClasses componentsJoinedByString:@"|"],

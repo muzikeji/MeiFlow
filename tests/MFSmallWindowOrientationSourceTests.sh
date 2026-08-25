@@ -96,14 +96,16 @@ require_text "$MF_REPORTING" '[clientGeometryWitness[@"fresh"] boolValue]' \
     "Direct host admission must reject stale App witnesses"
 require_text "$MF_REPORTING" 'directNativeSceneViewHost ?' \
     "Only verified direct hosts may use the reference-canvas client gate"
-require_text "$MF_REPORTING" 'stage=direct-host-surface-content-v144' \
-    "Direct hosts must publish bounded remote-content evidence before reveal"
-require_text "$MF_PRESENTER" 'direct-host-remote-surface-contract-unverified' \
-    "The known class-name heuristic must not reveal a black direct host"
+require_text "$MF_REPORTING" 'stage=controller-owned-host-surface-v146' \
+    "Controller-owned hosts must publish bounded remote-layer evidence before reveal"
+require_text "$MF_PRESENTER" 'controller-owned-remote-layer-contract-unverified' \
+    "A Scene-named view without a concrete remote layer must not reveal a black host"
 require_text "$MF_PRESENTER" 'directRemoteSurfaceContractVerified' \
     "Direct-host live admission must use an explicit remote-content contract"
-require_text "$MF_PRESENTER" '!directNativeSceneViewHost' \
-    "The 144 evidence package must keep direct hosts hidden"
+require_text "$MF_PRESENTER" 'controllerOwnerIdentityVerified && concreteRemoteLayerEvidence' \
+    "A direct host must require exact controller ownership plus concrete remote-layer evidence"
+require_text "$MF_PRESENTER" 'visibleClientCandidateLayerCount' \
+    "Remote-layer evidence must not rely only on Scene-named UIView heuristics"
 require_text "$MF_PROVIDER" '@"contextID"' \
     "Native surface readiness must observe exact Scene layer context generations"
 require_text "$MF_PROVIDER" 'refreshOpeningPresentationWithCompletion:' \

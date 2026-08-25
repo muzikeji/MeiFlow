@@ -39,6 +39,11 @@ typedef void (^MFHostedSceneSessionPresentationRefreshCompletion)(
 // Snapshot context/snapshot messages belong to this object, so task
 // persistence must never infer it from sceneObject.
 @property (nonatomic, strong, readonly) id scenePresenterObject;
+// Cross-orientation sessions are owned by the system Scene view controller,
+// not by a standalone SceneView or a synthetic _UIScenePresenter.  Exposing
+// the retained owner lets the shell verify that distinction without treating
+// the controller as a presenter.
+@property (nonatomic, strong, readonly) id sceneViewControllerObject;
 @property (nonatomic, strong, readonly) id applicationObject;
 @property (nonatomic, copy, readonly) NSString *sceneIdentifierValue;
 

@@ -47,32 +47,36 @@ for required in \
     'newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:' \
     '_updateClientSettingsToInterfaceOrientation:withAnimationDuration:' \
     'candidateInvoked=0' \
-    'stage=native-cross-orientation-manager-input-v140' \
-    'stage=native-cross-orientation-manager-result-v140' \
-    'stage=native-scene-view-object-v141' \
-    'stage=native-scene-view-lifecycle-abi-v141' \
-    'businessMutation=hidden-native-view-factory-only' \
-    'candidateAttached=0' \
-    'candidateRevealed=0' \
-    'stage=native-scene-view-direct-host-admission-v142' \
-    'stage=native-scene-view-content-v144' \
-    'contentMutationInvoked=0' \
-    'stage=scene-view-controller-key-abi-v145' \
-    'stage=scene-view-controller-methods-v145' \
+    'stage=scene-view-controller-key-abi-v146' \
+    'stage=scene-view-controller-methods-v146' \
+    'stage=scene-view-controller-owned-input-v146' \
+    'stage=scene-view-controller-owned-result-v146' \
+    'stage=scene-view-controller-owned-rejected-v146' \
+    'stage=scene-view-controller-owned-exception-v146' \
     'SBDeviceApplicationSceneViewController' \
-    'instanceCreated=0' \
-    'system-handle-native-scene-view-direct-host' \
+    '@"initWithSceneHandle:"' \
+    '@"_sceneView"' \
+    '@"setContentReferenceSize:withContentOrientation:andContainerOrientation:"' \
+    'instanceCreated=1' \
+    'candidateInvoked=1' \
+    'system-scene-view-controller-owned-host' \
     '@"directNativeSceneViewHost": @YES' \
+    '@"controllerOwnedNativeSceneViewHost": @YES' \
     '@"nativeSceneViewHandleIdentityVerified": @YES' \
+    '@"sceneViewControllerHandleIdentityVerified": @YES' \
+    '@"sceneViewControllerSceneViewIdentityVerified": @YES' \
     '@"fallbackToDefaultPresenterAllowed": @NO' \
-    'The native cross-orientation Scene view did not satisfy the direct-host identity and geometry contract.' \
+    'The system Scene view controller did not produce an exact controller-owned native host.' \
     'usesDirectNativeSceneViewHost' \
     'close-after-direct-native-host-detach' \
+    'close-after-scene-view-controller-invalidate' \
     'keepalive-after-direct-native-host-detach' \
-    '@"@56@0:8{CGSize=dd}16q32q40@48"' \
+    'keepalive-after-scene-view-controller-invalidate' \
+    'invalidateSceneViewControllerIfNeeded:' \
+    '@"@24@0:8@16"' \
+    '@"v48@0:8{CGSize=dd}16q32q40"' \
     'useNativeCrossOrientationManager' \
-    'system-handle-native-cross-orientation-manager' \
-    '@"hostRequesterNil": @YES' \
+    '@"hostRequesterNil": @NO' \
     '@"createsSecondScene": @NO' \
     '@"clientSurfaceRotationApplied": @NO' \
     '@"serverSettingsGeometry"' \
@@ -144,10 +148,10 @@ if sed -n '/static void MFSceneSessionLogTransitionSurfaceEvidenceV139(/,/static
     fail "the 139 ABI probe must not invoke any candidate transition or Scene-view selector"
 fi
 
-if ! sed -n '/static BOOL MFSceneSessionCreatePresenterHostView(/,/static BOOL MFSceneSessionBuildSceneInputs(/p' \
+if sed -n '/static BOOL MFSceneSessionCreateControllerOwnedHostView(/,/static BOOL MFSceneSessionCreatePresenterHostView(/p' \
         "$MF_PROVIDER" |
-        grep -Fq 'createNativeSceneView('; then
-    fail "the cross-orientation path must call only the verified exact handle Scene-view ABI"
+        grep -Eq 'newSceneViewWithReferenceSize|_setSceneView:|setSceneView:'; then
+    fail "the controller-owned path must not invoke the rejected standalone SceneView factory or setter"
 fi
 
 if sed -n '/static BOOL MFSceneSessionCreatePresenterHostView(/,/static BOOL MFSceneSessionBuildSceneInputs(/p' \
@@ -160,10 +164,10 @@ if grep -Eq 'scenePresenter[[:space:]]*=[[:space:]]*\(?.*nativeSceneView' "$MF_P
     fail "the direct native Scene view must not masquerade as a UIScenePresenter"
 fi
 
-if sed -n '/static void MFSceneSessionLogSceneViewControllerABIV145(/,/static BOOL MFSceneSessionGeometrySnapshotMatchesFrame(/p' \
+if ! sed -n '/static BOOL MFSceneSessionCreateControllerOwnedHostView(/,/static BOOL MFSceneSessionCreatePresenterHostView(/p' \
         "$MF_PROVIDER" |
-        grep -Eq 'alloc|new\]|objc_msgSend|performSelector|methodForSelector'; then
-    fail "the 145 controller ABI probe must not instantiate or invoke candidates"
+        grep -Fq 'MFSceneSessionInvalidateSceneViewController('; then
+    fail "every rejected controller-owned host must invalidate its exact controller"
 fi
 
 echo "MFExactSceneGeometryHandoffSourceTests passed"

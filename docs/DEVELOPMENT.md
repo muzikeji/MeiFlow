@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-25
-当前设备安装基线为 `0.8.8-144`。144证明handle factory+nil requester返回的`SBDeviceApplicationSceneView`只是背景壳：factory时仅一个UIView/CALayer、contents=0，无`contentView/hostView/controller/setContentView:` ABI；attach后12秒始终只有两个view/two layers，唯一candidate=`SBApplicationSceneBackgroundView`，candidate layer为空、visible contents layers=0。143 live假阳性已完全闭合并由144安全fail-closed。历史同设备系统成功日志的prioritized presenter标识稳定包含`SBDeviceApplicationSceneViewController:<controller>-SBApplicationSceneView:<view>-generation`，当前缺失配对对象收窄为SceneViewController/hostRequester。源码候选`0.8.8-145`只读该controller类构造器、sceneView/handle/presentation相关method/ivar ABI，不实例化/调用，144黑屏门保持。runtime `0.8.8` / build `808` / schema `68`
+当前设备安装基线为 `0.8.8-145`。145真机证明点击、exact Scene激活、进程恢复、目标横屏画布均成功；失败只在nil-requester SceneView没有Controller/Presenter owner和remote layer。运行时已确认`SBDeviceApplicationSceneViewController initWithSceneHandle:`、`sceneHandle`、`view`、`_sceneView`、`setContentReferenceSize:withContentOrientation:andContainerOrientation:`与`invalidate`的精确ABI。源码候选`0.8.8-146`据此改为Controller-owned隐藏staging：只有Controller/SceneView/handle/原生尺寸和具体remote layer全部成立才reveal，失败单次`invalidate`并回滚；不调用旧SceneView factory或`_setSceneView:`，不回退跨方向旧Presenter。同方向Presenter保持。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,7 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-145` 统一原生小窗架构（SceneViewController / hostRequester ABI取证）
+### D0.N `0.8.8-146` 统一原生小窗架构（Controller-owned native host）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -522,7 +522,36 @@
   `arm64e/minos17.1/SDK26.2`。control=`0.8.8-145/iphoneos-arm64e/Installed-Size 2304/firmware
   >=17.1.1 && <17.1.2`；完整测试、controller metadata-only与144 fail-closed门、六个plist lint和Final
   构建通过；v145 marker进入Final dylib，不含137 App marker、client rotation或调试文件；审计目录=
-  `/private/tmp/meiflow-088145-final-audit.oKNdsq`。尚未安装或真机取证。
+  `/private/tmp/meiflow-088145-final-audit.oKNdsq`。后续设备已安装并核对主/Prefs UUID一致。
+- **145实机裁决**：`17:34:58.212`底角触摸进入、`17:34:58.884`解析exact已有王者Scene与
+  `landscape`目标，`17:34:58.904–58.996`同一Scene Logical Activate成功且PID 14738恢复为
+  running-active/Visible。Controller runtime显示`initWithSceneHandle:=@24@0:8@16`、
+  `_sceneView=@16@0:8`、content reference geometry=`v48@0:8{CGSize=dd}16q32q40`和
+  `invalidate=v16@0:8`。旧factory仍以`hostRequesterNil=1`返回852x393背景壳；poll1/25/50始终
+  candidate layer为空、visible contents=0、liveBinding=0，最终安全回滚。故当前断点不是点击、
+  方向、进程或Scene激活，而是缺Controller-owned remote Surface。
+- **145证据身份**：raw=`/private/tmp/meiflow-088145-live.Xvog7Q/idevicesyslog-full.txt`，
+  `126251542` bytes / `816677`行，SHA-256=
+  `48eacf3609be5f17de86b7c874ffac99e62c1601040574d2f6b4f40a24078bfc`。
+- **146源码边界**：cross-orientation不再调用handle的nil-requester SceneView factory。只在精确ABI、
+  exact Scene/handle、目标reference size和方向族均成立时，用`initWithSceneHandle:`创建系统
+  SceneViewController；调用一次content reference geometry后只读`view/_sceneView/sceneHandle`，要求
+  root包含owned SceneView且两者bounds均等于目标原生画布。Controller由session独立持有，不冒充
+  `_UIScenePresenter`，不调用`_setSceneView:`。Shell隐藏挂载后，Scene命名UIView不再算remote合同；
+  必须有Controller owner identity及可见remote candidate layer或layer contents才reveal。拒绝、异常、
+  普通关闭、keepalive和Workspace handoff均detach后单次invalidate；跨方向无旧Presenter fallback。
+- **146离线状态**：Controller-owned source guard、完整`tests/run.sh`与RootHide arm64e
+  `FINALPACKAGE=1 PACKAGE_VERSION=0.8.8-146`首次编译均通过；这些只证明源码、状态边界与包可构建，
+  不证明Controller会在目标设备生成remote Surface，仍须安装后做单变量真机取证。
+- **146 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-146_iphoneos-arm64e.deb`，
+  `675008` bytes，构建时间=`2026-08-25 18:08:23 +0800`，SHA-256=
+  `fd695026c420f7b93c20b5a2573d476edce0a0ee934ef158401309f437166d5a`。主/Prefs UUID=
+  `068C7B19-F1EA-31CC-9266-3FAD2D354F5D` / `1E1E5C89-8B0A-3112-96B7-6D5821E767EC`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-146/iphoneos-arm64e/Installed-Size 2304/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，无dSYM/object/debug/map文件。Final dylib包含
+  v146 Controller input/result/reject/exception、owned surface和single-invalidate标记；不含v145 ABI、v144
+  surface、旧nil-requester host strategy、client orientation mutation或pixel rotation标记。只读审计目录=
+  `/private/tmp/meiflow-088146-final-audit.SbPdBU`。尚未上传、安装、重载或真机功能取证。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、

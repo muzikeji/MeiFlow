@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前源码候选：**0.8.8-145 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。144证明nil-requester SceneView只有`SBApplicationSceneBackgroundView`和无contents CALayer，没有content/host/controller binding ABI；143黑屏live假阳性已关闭。145只读`SBDeviceApplicationSceneViewController`等系统类的构造、sceneView/handle/presentation methods与ivars，不实例化/调用，144 fail-closed保持。完整生命周期通过后删除跨方向旧Presenter/refresh逻辑，不留保底；同方向Presenter保留。完整离线测试和arm64e Final验包已通过，待实机取证。产品动作和当前
+当前源码候选：**0.8.8-146 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。145真机确认click/Scene activation/process/横屏原生画布均已走通，并确认`SBDeviceApplicationSceneViewController initWithSceneHandle:`、`sceneHandle/view/_sceneView`、content reference geometry与`invalidate`精确ABI。146跨方向从exact handle创建并保留Controller，使用其owned SceneView；隐藏挂载后只有owner identity、原生尺寸和具体remote layer全部成立才reveal，失败单次invalidate。旧nil-requester factory不再执行，不调用`_setSceneView:`，不回退跨方向旧Presenter；同方向Presenter保留。完整离线测试和首次arm64e Final编译已通过，待实机取证。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 统一小窗职责见 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)，
