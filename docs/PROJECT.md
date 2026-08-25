@@ -3,12 +3,12 @@
 更新日期：2026-08-25
 源码版本：`0.8.8` / runtime build `808` / report schema `68`
 `0.8.8-44` 已由用户确认独立键盘可下沉显示；45–47 的几何、临时 frame 和系统收回问题由 48 的正式 frame/rebase/重获取边界收窄，仍保留键盘专项真机状态。`0.8.8-42` 已被透明键盘、输入阻断及两次 SpringBoard watchdog 否定。`0.8.8-50` 已由用户确认微信通知下拉直接进入对应会话小窗；`0.8.8-51` 的固定/常用/黑名单与原排序由用户确认无问题。52 的未读实参崩溃由 53 改为已校验内部 username；54 的 Dock 空态由 55 的 CFBoolean 装箱修复；56 的 handle-only delta 由 57 锁定微信事件 ABI，58 改为 MMNewSessionMgr 事件驱动并统一蓝/绿 `2pt`，用户按 A→B 流程确认功能无问题。已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`、B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`
-当前设备已安装146。146真机确认cross-orientation点击、exact Scene/进程/`852×393`原生frame、系统SceneViewController、exact handle和owned `SBDeviceApplicationSceneView`全部成立；真实结构是Controller root=`393×852`容器画布、owned SceneView=`852×393`内容画布且父子关系完整。146因错误要求root与content同尺寸而在隐藏挂载前fail-close并成功invalidate，未进入Surface阶段。147源码候选使用`852×393`透明evidence envelope挂载不改bounds的Controller root，Session同时保留root/owned对象，Surface证据只读取owned SceneView；双重代码门固定禁止reveal。完整测试和首次Final arm64e编译已通过，尚未安装/取证。113抖音唯一high-level global transfer保持已验收冻结状态。
+当前设备已安装147。147真机确认Controller root/owned SceneView同时进入同一overlay window、handle/父子owner identity完整；但系统立即把owned从`852×393`重排为`393×852`，poll0/5/25/50均只有`SBApplicationSceneBackgroundView`且candidate/contents layer为0。正常系统全屏同轮明确有`_UIScenePresenterOwner/_UIScenePresenter`和`SBDeviceApplicationSceneViewController-SBApplicationSceneView` prioritized identifier；Home时owner清空。故自行创建Controller direct host已关闭，剩余路线只有系统Presenter owner handoff。148源码候选在原setter前后及弱引用follow-up只读presentationView/SceneView/handle/layer，并只读PresentationManager ABI，不调用create/owner setter。完整owner测试和首次Final arm64e编译已通过，尚未安装/取证。113抖音唯一high-level global transfer保持已验收冻结状态。
 正式运行基线：iPhone16,1 / iOS 17.1.1（21B91）、arm64e、Theos/RootHide 注入；部署目标为 iOS 17.1，包依赖与 `%ctor` 精确门共同拒绝其他系统版本
 
 > 本文是当前源码的事实基线。结论优先来自可执行入口、调用链、状态机、配置和持久化实现；注释、README 与历史实验只作为辅助。本文中的“已接线”不等于“真机 E2E 已通过”。只有确定性功能完成实机复现、日志/报告/录屏（按需）对时后，才把结果从 `docs/DEVELOPMENT.md` 移入本文。
 
-SmallWindow 147 的当前职责、不变量、生命周期审计和验收矩阵见
+SmallWindow 148 的当前职责、不变量、生命周期审计和验收矩阵见
 [`SMALL_WINDOW_ARCHITECTURE.md`](SMALL_WINDOW_ARCHITECTURE.md)。
 
 ## 1. 产品边界与构建形态

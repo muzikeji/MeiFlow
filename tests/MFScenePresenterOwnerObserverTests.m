@@ -470,7 +470,8 @@ static void MFTestHookAndObservationContract(void) {
     assert(repeatedObserved);
 
     MFTestPresenter *nativePresenter = [MFTestPresenter new];
-    nativePresenter.identifier = @"native-full";
+    nativePresenter.identifier =
+        @"SBDeviceApplicationSceneViewController:test-SBApplicationSceneView:test-1";
     nativePresenter.scene = scene;
     __block NSDictionary<NSString *, id> *capabilityEvent = nil;
     observer.observerBlock = ^(NSDictionary<NSString *, id> *event) {
@@ -498,6 +499,11 @@ static void MFTestHookAndObservationContract(void) {
         assert(![event[@"oldPresenterGetterSucceeded"] boolValue]);
         assert(![event[@"currentPresenterGetterSucceeded"] boolValue]);
         assert(![event[@"postCurrentMatchesArgument"] boolValue]);
+        assert([event[@"handoffRelevant"] boolValue]);
+        assert([event[@"handoffEvidenceVersion"] unsignedIntegerValue] ==
+            148);
+        assert([event[@"newPresenterEvidence"]
+            [@"relevantApplicationPresenter"] boolValue]);
     };
     [owner _setActivePrioritizedPresenter:nativePresenter];
     assert(capabilityEvent != nil);
@@ -528,6 +534,15 @@ static void MFTestHookAndObservationContract(void) {
     __block NSDictionary<NSString *, id> *nilEvent = nil;
     observer.observerBlock = ^(NSDictionary<NSString *, id> *event) {
         nilEvent = event;
+        assert([event[@"handoffRelevant"] boolValue]);
+        assert([event[@"handoffTransition"]
+            isEqualToString:@"release-to-nil"]);
+        assert([event[@"prePreviousPresenterEvidence"][@"alive"]
+            boolValue]);
+        assert([event[@"prePreviousPresenterEvidence"]
+            [@"relevantApplicationPresenter"] boolValue]);
+        assert([event[@"newPresenterEvidence"][@"alive"] boolValue] ==
+            NO);
     };
     [owner _setActivePrioritizedPresenter:nil];
     assert(nilEvent != nil);
@@ -707,6 +722,8 @@ static void MFTestHookAndObservationContract(void) {
     for (NSUInteger index = 0; index < 40; index += 1) {
         [owner _setActivePrioritizedPresenter:replacementPresenter];
     }
+    [[NSRunLoop mainRunLoop]
+        runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.1]];
     NSDictionary<NSString *, id> *diagnostics =
         [observer diagnosticSnapshot];
     NSArray<NSDictionary<NSString *, id> *> *history =
@@ -756,6 +773,14 @@ static void MFTestHookAndObservationContract(void) {
         unsignedIntegerValue] >= 1);
     assert([diagnostics[@"shadowCapabilityRejectedCount"]
         unsignedIntegerValue] >= 1);
+    assert([diagnostics[@"handoffEvidenceVersion"]
+        unsignedIntegerValue] == 148);
+    assert([diagnostics[@"handoffEvidenceCount"]
+        unsignedIntegerValue] >= 2);
+    assert([diagnostics[@"handoffFollowupCount"]
+        unsignedIntegerValue] >= 4);
+    assert([diagnostics[@"lastHandoffEvidence"]
+        [@"handoffRelevant"] boolValue]);
 }
 
 int main(void) {

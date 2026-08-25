@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-25
-当前设备安装基线为 `0.8.8-146`。146真机确认Controller/handle/owned SceneView均成功且owned内容为正确`852×393`，但系统Controller root保持容器画布`393×852`；146把两者错误要求为同尺寸，故在隐藏挂载前主动拒绝并单次invalidate。源码候选`0.8.8-147`按真实双画布拆为attachment envelope、Controller root和owned SceneView：只隐藏挂载并记录两者frame/bounds/center/transform/window/converted rect及owned remote layer，`evidenceOnly=YES + remoteSurfaceRevealAllowed=NO`双门禁止reveal；不调用旧SceneView factory或`_setSceneView:`，不回退跨方向旧Presenter。同方向Presenter保持。runtime `0.8.8` / build `808` / schema `68`
+当前设备安装基线为 `0.8.8-147`。147真机证明双画布root/owned均进入同一overlay window且owner identity完整，但一挂载owned SceneView即从`852×393`被系统重排为container `393×852`，12秒始终只有`SBApplicationSceneBackgroundView`、无candidate/contents remote layer；自行创建Controller并嵌入overlay的direct host路线正式关闭。正常全屏同轮则存在`_UIScenePresenterOwner → _UIScenePresenter → Controller/SceneView` prioritized presenter。源码候选`0.8.8-148`只读取证系统owner setter前后及0/50/250/1000ms弱引用时间线，同时记录presentationView/SceneView/handle/remote layer和PresentationManager ABI；不持有presenter、不调用create、不调用owner setter、不attach/reveal。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,7 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-147` 统一原生小窗架构（Controller-owned dual-canvas evidence）
+### D0.N `0.8.8-148` 统一原生小窗架构（system Presenter owner handoff evidence）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -583,7 +583,42 @@
   v147 Controller ABI/input/result/reject/exception、双画布geometry、owned surface、evidence-only和
   reveal-authorization标记；不含146单画布、144 direct surface、旧host strategy、client orientation
   mutation或pixel rotation标记。只读审计目录=`/private/tmp/meiflow-088147-final-audit.Narxlk`。
-  尚未上传、安装、重载或真机取证。
+  后续设备已安装并核对主/Prefs UUID一致。
+- **147实机裁决**：`18:45:26.856`双画布admitted=1；`18:45:26.898`root和owned进入同一
+  overlay window且belongs/ownerVerified=1。但挂载时owned立即从`852×393`变为`393×852`、transform
+  始终identity，overlay rect=`175.282×380`；poll0/5/25/50均candidate layer=0、contents layer=0、
+  concreteRemoteLayer=0，唯一candidate view=`SBApplicationSceneBackgroundView`。Scene/client在poll0已
+  ready/active/exact/orientationMatch且layerCount=1，等待12秒仍无live binding，排除启动慢。正常系统
+  `18:45:13.433`同期prioritized identifier明确为
+  `SBDeviceApplicationSceneViewController:<controller>-SBApplicationSceneView:<view>-2`，owner setter记录
+  `_UIScenePresenterOwner → _UIScenePresenter`；Home时`18:45:25.050`变nil。故direct Controller host关闭，
+  缺失对象精确收窄为系统Presenter owner事务。
+- **147证据身份**：raw=`/private/tmp/meiflow-088147-live.GtpMXr/idevicesyslog-full.txt`，
+  `118161229` bytes / `767328`行，SHA-256=
+  `7cea65e63f4c8cc447b022099cba29d294d399f6d08969bf84b1db22e4add03b`。
+- **148源码边界**：扩展既有exact setter-shadow observer，而非新增owner mutation。每次原setter前从
+  per-owner shadow取得弱引用盒并构建纯值pre snapshot；随后只调用一次UIKit原setter，再构建post-old与
+  new snapshot。snapshot读取identifier/scene/presentationView exact object getters，bounded遍历最多64 view/
+  128 layer，记录ApplicationSceneView、SceneHandle/sceneIdentifier、candidate layer和contents，不保存native
+  object到history。仅对系统Application presenter在release-to-nil后用同一个弱盒执行next-main/50/250/1000ms
+  follow-up；弱盒不延长presenter寿命。exact Scene的`uiPresentationManager`只读取
+  `createPresenterWithIdentifier:`及owner/presenters/scene相关method/ivar ABI，明确
+  `createPresenterInvoked=0/ownerSetterInvoked=0`。148保留147 evidence-only/no-reveal门，不attach任何观察到的
+  system presenter，也不消费takeover capability。
+- **148离线状态**：owner observer单元测试已覆盖relevant assign/release、pre/post纯值证据、弱引用四点
+  follow-up计数和history无raw object；HardBoundary guard覆盖原setter调用顺序、weak box、v148日志及manager
+  零调用。完整`tests/run.sh`与RootHide arm64e `FINALPACKAGE=1 PACKAGE_VERSION=0.8.8-148`构建通过；
+  不证明旧system presenter在Home释放后仍可交接。
+- **148 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-148_iphoneos-arm64e.deb`，
+  `682610` bytes，构建时间=`2026-08-25 19:08:00 +0800`，SHA-256=
+  `c3629a7052043d3510384b2e0930f7f92bf128935900266a78d09a9681eaeaff`。主/Prefs UUID=
+  `98C62F3A-C77C-341E-B2CA-4D98A5508804` / `8ACE662A-E938-3DB6-8370-057716F2FD9C`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-148/iphoneos-arm64e/Installed-Size 2340/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，无dSYM/object/debug/map文件。Final dylib包含
+  presenter handoff setter/view/followup、PresentationManager ABI/methods和零调用/零owner mutation标记；
+  不含client orientation mutation、pixel rotation、旧nil-requester host strategy或146 surface marker。
+  entitlements为空；只读审计目录=`/private/tmp/meiflow-088148-final-audit.5qvsXF`。尚未上传、安装、
+  重载或真机取证。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、

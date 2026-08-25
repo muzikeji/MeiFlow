@@ -1,5 +1,6 @@
 #import "MFScenePresenterOwnerObserver.h"
 
+#import <CoreGraphics/CoreGraphics.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import <stdlib.h>
@@ -53,6 +54,13 @@ static _Thread_local BOOL MFScenePresenterOwnerOutermostContinuityUnsafe = NO;
 @end
 
 @implementation MFScenePresenterOwnerHookTarget
+@end
+
+@interface MFScenePresenterOwnerWeakBox : NSObject
+@property (nonatomic, weak, nullable) id object;
+@end
+
+@implementation MFScenePresenterOwnerWeakBox
 @end
 
 @interface MFScenePresenterOwnerShadowState : NSObject
@@ -274,6 +282,270 @@ static NSString *MFScenePresenterOwnerRuntimeClassToken(id object) {
     return runtimeClass == Nil ? @"" : NSStringFromClass(runtimeClass);
 }
 
+static NSString *MFScenePresenterOwnerRectGetter(id object,
+                                                  NSString *selectorName,
+                                                  NSString **typesOut) {
+    if (typesOut != NULL) {
+        *typesOut = @"";
+    }
+    if (object == nil || selectorName.length == 0) {
+        return @"";
+    }
+    SEL selector = NSSelectorFromString(selectorName);
+    Method method = class_getInstanceMethod([object class], selector);
+    NSString *types = MFScenePresenterOwnerMethodTypes(method);
+    if (typesOut != NULL) {
+        *typesOut = types;
+    }
+    char *returnType = method == NULL ? NULL : method_copyReturnType(method);
+    BOOL safe = method != NULL && method_getNumberOfArguments(method) == 2 &&
+        returnType != NULL && strstr(returnType, "CGRect") != NULL;
+    free(returnType);
+    if (!safe) {
+        return @"";
+    }
+    @try {
+        CGRect (*sendRect)(id, SEL) = (void *)objc_msgSend;
+        CGRect value = sendRect(object, selector);
+        return [NSString stringWithFormat:
+            @"{{%.3f,%.3f},{%.3f,%.3f}}",
+            value.origin.x, value.origin.y,
+            value.size.width, value.size.height];
+    } @catch (__unused NSException *exception) {
+        return @"";
+    }
+}
+
+static BOOL MFScenePresenterOwnerClassNameContains(
+    id object,
+    NSArray<NSString *> *fragments
+) {
+    NSString *className = MFScenePresenterOwnerClassToken(object);
+    for (NSString *fragment in fragments) {
+        if ([className rangeOfString:fragment
+                             options:NSCaseInsensitiveSearch].location !=
+                NSNotFound) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static NSDictionary<NSString *, id> *
+MFScenePresenterOwnerViewEvidenceV148(id rootView) {
+    if (rootView == nil) {
+        return @{
+            @"available": @NO,
+            @"viewCount": @0,
+            @"layerCount": @0,
+            @"candidateViewClasses": @[],
+            @"candidateLayerClasses": @[],
+            @"contentsLayerCount": @0
+        };
+    }
+    static NSUInteger const maximumViews = 64;
+    static NSUInteger const maximumLayers = 128;
+    NSArray<NSString *> *viewFragments = @[
+        @"ApplicationSceneView", @"DeviceApplicationSceneView",
+        @"Remote", @"LayerHost", @"Context", @"IOSurface", @"Portal"
+    ];
+    NSArray<NSString *> *layerFragments = @[
+        @"Remote", @"LayerHost", @"Context", @"IOSurface", @"Portal"
+    ];
+    NSMutableArray *pendingViews = [NSMutableArray arrayWithObject:rootView];
+    NSMutableArray *pendingLayers = [NSMutableArray array];
+    NSMutableArray<NSString *> *candidateViewClasses =
+        [NSMutableArray array];
+    NSMutableArray<NSString *> *candidateLayerClasses =
+        [NSMutableArray array];
+    NSUInteger viewCount = 0;
+    NSUInteger layerCount = 0;
+    NSUInteger contentsLayerCount = 0;
+    id applicationSceneView = nil;
+    while (pendingViews.count > 0 && viewCount < maximumViews) {
+        id view = pendingViews.firstObject;
+        [pendingViews removeObjectAtIndex:0];
+        viewCount += 1;
+        BOOL candidate = MFScenePresenterOwnerClassNameContains(
+            view, viewFragments
+        );
+        if (candidate && candidateViewClasses.count < 12) {
+            [candidateViewClasses addObject:
+                MFScenePresenterOwnerClassToken(view)];
+        }
+        NSString *viewClass = MFScenePresenterOwnerClassToken(view);
+        if (applicationSceneView == nil &&
+            ([viewClass containsString:@"ApplicationSceneView"] ||
+             [viewClass containsString:@"DeviceApplicationSceneView"])) {
+            applicationSceneView = view;
+        }
+        id layer = MFScenePresenterOwnerObjectGetter(
+            view, @"layer", NULL
+        );
+        if (layer != nil) {
+            [pendingLayers addObject:layer];
+        }
+        id subviews = MFScenePresenterOwnerObjectGetter(
+            view, @"subviews", NULL
+        );
+        if ([subviews isKindOfClass:NSArray.class]) {
+            [pendingViews addObjectsFromArray:subviews];
+        }
+    }
+    while (pendingLayers.count > 0 && layerCount < maximumLayers) {
+        id layer = pendingLayers.firstObject;
+        [pendingLayers removeObjectAtIndex:0];
+        layerCount += 1;
+        if (MFScenePresenterOwnerClassNameContains(layer, layerFragments) &&
+            candidateLayerClasses.count < 12) {
+            [candidateLayerClasses addObject:
+                MFScenePresenterOwnerClassToken(layer)];
+        }
+        if (MFScenePresenterOwnerObjectGetter(
+                layer, @"contents", NULL) != nil) {
+            contentsLayerCount += 1;
+        }
+        id sublayers = MFScenePresenterOwnerObjectGetter(
+            layer, @"sublayers", NULL
+        );
+        if ([sublayers isKindOfClass:NSArray.class]) {
+            [pendingLayers addObjectsFromArray:sublayers];
+        }
+    }
+
+    NSString *handleTypes = @"";
+    id sceneHandle = MFScenePresenterOwnerObjectGetter(
+        applicationSceneView, @"sceneHandle", &handleTypes
+    );
+    NSString *applicationHandleTypes = @"";
+    id applicationSceneHandle = MFScenePresenterOwnerObjectGetter(
+        applicationSceneView, @"applicationSceneHandle",
+        &applicationHandleTypes
+    );
+    id exactHandle = sceneHandle ?: applicationSceneHandle;
+    NSString *sceneIdentifierTypes = @"";
+    id sceneIdentifierValue = MFScenePresenterOwnerObjectGetter(
+        exactHandle, @"sceneIdentifier", &sceneIdentifierTypes
+    );
+    NSString *rootFrameTypes = @"";
+    NSString *rootBoundsTypes = @"";
+    NSString *applicationFrameTypes = @"";
+    NSString *applicationBoundsTypes = @"";
+    id rootWindow = MFScenePresenterOwnerObjectGetter(
+        rootView, @"window", NULL
+    );
+    id applicationWindow = MFScenePresenterOwnerObjectGetter(
+        applicationSceneView, @"window", NULL
+    );
+    return @{
+        @"available": @YES,
+        @"rootViewToken": MFScenePresenterOwnerObjectToken(rootView),
+        @"rootViewClass": MFScenePresenterOwnerClassToken(rootView),
+        @"rootFrame": MFScenePresenterOwnerRectGetter(
+            rootView, @"frame", &rootFrameTypes),
+        @"rootFrameTypes": rootFrameTypes,
+        @"rootBounds": MFScenePresenterOwnerRectGetter(
+            rootView, @"bounds", &rootBoundsTypes),
+        @"rootBoundsTypes": rootBoundsTypes,
+        @"rootWindowToken": MFScenePresenterOwnerObjectToken(rootWindow),
+        @"viewCount": @(viewCount),
+        @"viewTraversalTruncated": @(pendingViews.count > 0),
+        @"layerCount": @(layerCount),
+        @"layerTraversalTruncated": @(pendingLayers.count > 0),
+        @"candidateViewClasses": [candidateViewClasses copy],
+        @"candidateLayerClasses": [candidateLayerClasses copy],
+        @"candidateLayerCount": @(candidateLayerClasses.count),
+        @"contentsLayerCount": @(contentsLayerCount),
+        @"concreteRemoteLayerEvidence": @(
+            candidateLayerClasses.count > 0 || contentsLayerCount > 0),
+        @"applicationSceneViewToken":
+            MFScenePresenterOwnerObjectToken(applicationSceneView),
+        @"applicationSceneViewClass":
+            MFScenePresenterOwnerClassToken(applicationSceneView),
+        @"applicationSceneViewFrame":
+            MFScenePresenterOwnerRectGetter(
+                applicationSceneView, @"frame", &applicationFrameTypes),
+        @"applicationSceneViewFrameTypes": applicationFrameTypes,
+        @"applicationSceneViewBounds":
+            MFScenePresenterOwnerRectGetter(
+                applicationSceneView, @"bounds", &applicationBoundsTypes),
+        @"applicationSceneViewBoundsTypes": applicationBoundsTypes,
+        @"applicationSceneViewWindowToken":
+            MFScenePresenterOwnerObjectToken(applicationWindow),
+        @"sceneHandleToken": MFScenePresenterOwnerObjectToken(exactHandle),
+        @"sceneHandleClass": MFScenePresenterOwnerClassToken(exactHandle),
+        @"sceneHandleGetterTypes": handleTypes,
+        @"applicationSceneHandleGetterTypes": applicationHandleTypes,
+        @"sceneIdentifier":
+            [sceneIdentifierValue isKindOfClass:NSString.class] ?
+                sceneIdentifierValue : @"",
+        @"sceneIdentifierGetterTypes": sceneIdentifierTypes
+    };
+}
+
+static NSDictionary<NSString *, id> *
+MFScenePresenterOwnerPresenterEvidenceV148(id presenter) {
+    if (presenter == nil) {
+        return @{
+            @"alive": @NO,
+            @"presenterToken": @"",
+            @"presenterClass": @"",
+            @"identifier": @"",
+            @"presentationViewAvailable": @NO,
+            @"relevantApplicationPresenter": @NO,
+            @"viewEvidence":
+                MFScenePresenterOwnerViewEvidenceV148(nil)
+        };
+    }
+    NSString *identifierTypes = @"";
+    id identifierValue = MFScenePresenterOwnerObjectGetter(
+        presenter, @"identifier", &identifierTypes
+    );
+    NSString *identifier = [identifierValue isKindOfClass:NSString.class] ?
+        identifierValue : @"";
+    NSString *sceneTypes = @"";
+    id scene = MFScenePresenterOwnerObjectGetter(
+        presenter, @"scene", &sceneTypes
+    );
+    BOOL relevant = [identifier containsString:
+        @"SBDeviceApplicationSceneViewController"];
+    NSString *presentationViewTypes = @"";
+    id presentationView = relevant ? MFScenePresenterOwnerObjectGetter(
+        presenter, @"presentationView", &presentationViewTypes
+    ) : nil;
+    NSDictionary<NSString *, id> *viewEvidence =
+        MFScenePresenterOwnerViewEvidenceV148(presentationView);
+    Class presenterClass = [presenter class];
+    return @{
+        @"alive": @YES,
+        @"presenterToken": MFScenePresenterOwnerObjectToken(presenter),
+        @"presenterClass": MFScenePresenterOwnerClassToken(presenter),
+        @"identifier": identifier,
+        @"identifierGetterTypes": identifierTypes,
+        @"sceneToken": MFScenePresenterOwnerObjectToken(scene),
+        @"sceneClass": MFScenePresenterOwnerClassToken(scene),
+        @"sceneGetterTypes": sceneTypes,
+        @"presentationViewAvailable": @(presentationView != nil),
+        @"presentationViewGetterTypes": presentationViewTypes,
+        @"viewTraversalSkippedByIdentifier": @(!relevant),
+        @"modifyPresentationContextTypes":
+            MFScenePresenterOwnerMethodTypes(class_getInstanceMethod(
+                presenterClass,
+                NSSelectorFromString(@"modifyPresentationContext:"))),
+        @"activateTypes": MFScenePresenterOwnerMethodTypes(
+            class_getInstanceMethod(
+                presenterClass, NSSelectorFromString(@"activate"))),
+        @"deactivateTypes": MFScenePresenterOwnerMethodTypes(
+            class_getInstanceMethod(
+                presenterClass, NSSelectorFromString(@"deactivate"))),
+        @"invalidateTypes": MFScenePresenterOwnerMethodTypes(
+            class_getInstanceMethod(
+                presenterClass, NSSelectorFromString(@"invalidate"))),
+        @"relevantApplicationPresenter": @(relevant),
+        @"viewEvidence": viewEvidence
+    };
+}
+
 @interface MFScenePresenterOwnerObserver ()
 
 @property (nonatomic, copy, nullable)
@@ -306,7 +578,11 @@ static NSString *MFScenePresenterOwnerRuntimeClassToken(id object) {
 @property (nonatomic, assign) NSUInteger shadowCapabilityIssuedCount;
 @property (nonatomic, assign) NSUInteger shadowCapabilityConsumedCount;
 @property (nonatomic, assign) NSUInteger shadowCapabilityRejectedCount;
+@property (nonatomic, assign) NSUInteger handoffEvidenceCount;
+@property (nonatomic, assign) NSUInteger handoffFollowupCount;
 @property (nonatomic, copy) NSDictionary<NSString *, id> *lastObservation;
+@property (nonatomic, copy) NSDictionary<NSString *, id>
+    *lastHandoffEvidence;
 @property (nonatomic, strong)
     NSMutableArray<NSDictionary<NSString *, id> *> *observationHistory;
 @property (nonatomic, assign) NSUInteger observationCount;
@@ -315,6 +591,10 @@ static NSString *MFScenePresenterOwnerRuntimeClassToken(id object) {
 - (void)publishOwner:(id)owner
         newPresenter:(id)newPresenter
              shadow:(NSDictionary<NSString *, id> *)shadow
+ prePreviousPresenterEvidence:
+            (NSDictionary<NSString *, id> *)prePreviousPresenterEvidence
+ previousPresenterWeakBox:
+            (MFScenePresenterOwnerWeakBox *)previousPresenterWeakBox
  setterRanOnMainThread:(BOOL)setterRanOnMainThread
     hookTargetClassName:(NSString *)hookTargetClassName
    hookTargetRelationship:(NSString *)hookTargetRelationship
@@ -334,6 +614,12 @@ static NSString *MFScenePresenterOwnerRuntimeClassToken(id object) {
     (NSDictionary<NSString *, id> *)observation;
 - (void)recordNestedSetterInvocation;
 - (void)recordUnsafeNestedSetterInvocation;
+- (MFScenePresenterOwnerWeakBox *)weakShadowPresenterBoxForOwner:(id)owner;
+- (void)scheduleHandoffFollowupsForWeakBox:
+            (MFScenePresenterOwnerWeakBox *)weakBox
+                                      ownerToken:(NSString *)ownerToken
+                                        sequence:(NSUInteger)sequence
+                                       identifier:(NSString *)identifier;
 
 @end
 
@@ -395,6 +681,12 @@ static void MFScenePresenterOwnerInvokeHook(
             return;
         }
 
+        MFScenePresenterOwnerWeakBox *previousPresenterWeakBox =
+            [observer weakShadowPresenterBoxForOwner:owner];
+        NSDictionary<NSString *, id> *prePreviousPresenterEvidence =
+            MFScenePresenterOwnerPresenterEvidenceV148(
+                previousPresenterWeakBox.object
+            );
         originalSetter(owner, selector, newPresenter);
 
         @try {
@@ -412,6 +704,8 @@ static void MFScenePresenterOwnerInvokeHook(
             [observer publishOwner:owner
                       newPresenter:newPresenter
                             shadow:shadow
+      prePreviousPresenterEvidence:prePreviousPresenterEvidence
+        previousPresenterWeakBox:previousPresenterWeakBox
                setterRanOnMainThread:setterRanOnMainThread
                   hookTargetClassName:hookTargetClassName ?: @""
                hookTargetRelationship:
@@ -449,6 +743,7 @@ static void MFScenePresenterOwnerInvokeHook(
                      valueOptions:NSPointerFunctionsStrongMemory];
         observer.hookTargetDiagnostics = @[];
         observer.lastObservation = @{};
+        observer.lastHandoffEvidence = @{};
         observer.observationHistory = [NSMutableArray array];
         observer.lastObserverExceptionName = @"";
         MFScenePresenterOwnerObserverInstance = observer;
@@ -669,9 +964,27 @@ static void MFScenePresenterOwnerInvokeHook(
     }
 }
 
+- (MFScenePresenterOwnerWeakBox *)weakShadowPresenterBoxForOwner:(id)owner {
+    MFScenePresenterOwnerWeakBox *box =
+        [MFScenePresenterOwnerWeakBox new];
+    if (owner == nil) {
+        return box;
+    }
+    @synchronized (self) {
+        MFScenePresenterOwnerShadowState *state =
+            [self.shadowStates objectForKey:owner];
+        box.object = state.lastPresenter;
+    }
+    return box;
+}
+
 - (void)publishOwner:(id)owner
         newPresenter:(id)newPresenter
              shadow:(NSDictionary<NSString *, id> *)shadow
+ prePreviousPresenterEvidence:
+            (NSDictionary<NSString *, id> *)prePreviousPresenterEvidence
+ previousPresenterWeakBox:
+            (MFScenePresenterOwnerWeakBox *)previousPresenterWeakBox
  setterRanOnMainThread:(BOOL)setterRanOnMainThread
     hookTargetClassName:(NSString *)hookTargetClassName
    hookTargetRelationship:(NSString *)hookTargetRelationship
@@ -685,6 +998,24 @@ static void MFScenePresenterOwnerInvokeHook(
     NSString *newPresenterIdentifier =
         [identifierValue isKindOfClass:NSString.class] ?
             identifierValue : @"";
+    NSDictionary<NSString *, id> *prePreviousEvidence =
+        [prePreviousPresenterEvidence isKindOfClass:NSDictionary.class] ?
+            prePreviousPresenterEvidence :
+            MFScenePresenterOwnerPresenterEvidenceV148(nil);
+    NSDictionary<NSString *, id> *postPreviousEvidence =
+        MFScenePresenterOwnerPresenterEvidenceV148(
+            previousPresenterWeakBox.object
+        );
+    NSDictionary<NSString *, id> *newPresenterEvidence =
+        MFScenePresenterOwnerPresenterEvidenceV148(newPresenter);
+    BOOL handoffRelevant =
+        [prePreviousEvidence[@"relevantApplicationPresenter"] boolValue] ||
+        [postPreviousEvidence[@"relevantApplicationPresenter"] boolValue] ||
+        [newPresenterEvidence[@"relevantApplicationPresenter"] boolValue];
+    NSString *handoffTransition = newPresenter == nil ?
+        @"release-to-nil" :
+        ([prePreviousEvidence[@"alive"] boolValue] ?
+            @"replace-presenter" : @"assign-presenter");
 
     id shadowPreviousPresenter = shadow[@"previousPresenterObject"];
     shadowPreviousPresenter = shadowPreviousPresenter == NSNull.null ? nil :
@@ -744,6 +1075,12 @@ static void MFScenePresenterOwnerInvokeHook(
         @"newPresenterObject": newPresenter ?: NSNull.null,
         @"newPresenterIdentifier": newPresenterIdentifier,
         @"identifierGetterTypes": identifierGetterTypes ?: @"",
+        @"handoffEvidenceVersion": @148,
+        @"handoffRelevant": @(handoffRelevant),
+        @"handoffTransition": handoffTransition,
+        @"prePreviousPresenterEvidence": prePreviousEvidence,
+        @"postPreviousPresenterEvidence": postPreviousEvidence,
+        @"newPresenterEvidence": newPresenterEvidence,
         // The runtime getter is absent on the verified device.  Never relabel
         // setter-shadow objects as getter-derived old/current evidence.
         @"oldPresenterObject": NSNull.null,
@@ -832,6 +1169,68 @@ static void MFScenePresenterOwnerInvokeHook(
         deliver();
     } else {
         dispatch_async(dispatch_get_main_queue(), deliver);
+    }
+    if (handoffRelevant && newPresenter == nil) {
+        [self scheduleHandoffFollowupsForWeakBox:previousPresenterWeakBox
+                                      ownerToken:
+            MFScenePresenterOwnerObjectToken(owner)
+                                        sequence:
+            [shadow[@"sequence"] unsignedIntegerValue]
+                                       identifier:
+            prePreviousEvidence[@"identifier"] ?: @""];
+    }
+}
+
+- (void)scheduleHandoffFollowupsForWeakBox:
+            (MFScenePresenterOwnerWeakBox *)weakBox
+                                      ownerToken:(NSString *)ownerToken
+                                        sequence:(NSUInteger)sequence
+                                       identifier:(NSString *)identifier {
+    if (weakBox == nil) {
+        return;
+    }
+    for (NSNumber *delayValue in @[@0.0, @0.05, @0.25, @1.0]) {
+        NSTimeInterval delay = delayValue.doubleValue;
+        void (^sample)(void) = ^{
+            NSDictionary<NSString *, id> *evidence =
+                MFScenePresenterOwnerPresenterEvidenceV148(
+                    weakBox.object
+                );
+            NSDictionary<NSString *, id> *viewEvidence =
+                [evidence[@"viewEvidence"]
+                    isKindOfClass:NSDictionary.class] ?
+                    evidence[@"viewEvidence"] : @{};
+            NSLog(@"[MeiFlow] small-window evidence stage=presenter-handoff-followup-v148 owner=%@ sequence=%lu delay=%.2f presenterAlive=%d presenter=%@ identifier=%@ presentationViewAvailable=%d presentationView=%@ viewBounds=%@ applicationSceneView=%@ applicationBounds=%@ applicationWindow=%@ sceneHandle=%@ sceneIdentifier=%@ candidateLayers=%@ contentsLayers=%@ concreteRemoteLayer=%d observerOnly=1 ownerStateMutated=0",
+                  ownerToken ?: @"",
+                  (unsigned long)sequence,
+                  delay,
+                  [evidence[@"alive"] boolValue],
+                  evidence[@"presenterToken"] ?: @"",
+                  evidence[@"identifier"] ?: identifier ?: @"",
+                  [evidence[@"presentationViewAvailable"] boolValue],
+                  viewEvidence[@"rootViewToken"] ?: @"",
+                  viewEvidence[@"rootBounds"] ?: @"",
+                  viewEvidence[@"applicationSceneViewToken"] ?: @"",
+                  viewEvidence[@"applicationSceneViewBounds"] ?: @"",
+                  viewEvidence[@"applicationSceneViewWindowToken"] ?: @"",
+                  viewEvidence[@"sceneHandleToken"] ?: @"",
+                  viewEvidence[@"sceneIdentifier"] ?: @"",
+                  viewEvidence[@"candidateLayerClasses"] ?: @[],
+                  viewEvidence[@"contentsLayerCount"] ?: @0,
+                  [viewEvidence[@"concreteRemoteLayerEvidence"]
+                      boolValue]);
+            @synchronized (self) {
+                self.handoffFollowupCount += 1;
+            }
+        };
+        if (delay <= 0.0) {
+            dispatch_async(dispatch_get_main_queue(), sample);
+        } else {
+            dispatch_after(dispatch_time(
+                DISPATCH_TIME_NOW,
+                (int64_t)(delay * NSEC_PER_SEC)
+            ), dispatch_get_main_queue(), sample);
+        }
     }
 }
 
@@ -1166,6 +1565,74 @@ static void MFScenePresenterOwnerInvokeHook(
         removeObjectForKey:@"shadowHookTargetClassObject"];
     diagnosticObservation[@"deliveredOnMainThread"] = @YES;
 
+    if ([diagnosticObservation[@"handoffRelevant"] boolValue]) {
+        NSDictionary<NSString *, id> *preEvidence =
+            [diagnosticObservation[@"prePreviousPresenterEvidence"]
+                isKindOfClass:NSDictionary.class] ?
+                diagnosticObservation[@"prePreviousPresenterEvidence"] : @{};
+        NSDictionary<NSString *, id> *postEvidence =
+            [diagnosticObservation[@"postPreviousPresenterEvidence"]
+                isKindOfClass:NSDictionary.class] ?
+                diagnosticObservation[@"postPreviousPresenterEvidence"] : @{};
+        NSDictionary<NSString *, id> *newEvidence =
+            [diagnosticObservation[@"newPresenterEvidence"]
+                isKindOfClass:NSDictionary.class] ?
+                diagnosticObservation[@"newPresenterEvidence"] : @{};
+        NSDictionary<NSString *, id> *preView =
+            [preEvidence[@"viewEvidence"] isKindOfClass:NSDictionary.class] ?
+                preEvidence[@"viewEvidence"] : @{};
+        NSDictionary<NSString *, id> *postView =
+            [postEvidence[@"viewEvidence"] isKindOfClass:NSDictionary.class] ?
+                postEvidence[@"viewEvidence"] : @{};
+        NSDictionary<NSString *, id> *newView =
+            [newEvidence[@"viewEvidence"] isKindOfClass:NSDictionary.class] ?
+                newEvidence[@"viewEvidence"] : @{};
+        NSLog(@"[MeiFlow] small-window evidence stage=presenter-handoff-setter-v148 transition=%@ owner=%@ ownerClass=%@ sequence=%@ setterMain=%@ preAlive=%d prePresenter=%@ preIdentifier=%@ preView=%@ preViewBounds=%@ preRemote=%d postAlive=%d postPresenter=%@ postView=%@ postRemote=%d newAlive=%d newPresenter=%@ newIdentifier=%@ newView=%@ newRemote=%d observerOnly=1 argumentsMutated=0 ownerStateMutated=0",
+              diagnosticObservation[@"handoffTransition"] ?: @"",
+              diagnosticObservation[@"ownerToken"] ?: @"",
+              diagnosticObservation[@"actualReceiverRuntimeClass"] ?: @"",
+              diagnosticObservation[@"shadowSequence"] ?: @0,
+              diagnosticObservation[@"setterRanOnMainThread"] ?: @NO,
+              [preEvidence[@"alive"] boolValue],
+              preEvidence[@"presenterToken"] ?: @"",
+              preEvidence[@"identifier"] ?: @"",
+              preView[@"rootViewToken"] ?: @"",
+              preView[@"rootBounds"] ?: @"",
+              [preView[@"concreteRemoteLayerEvidence"] boolValue],
+              [postEvidence[@"alive"] boolValue],
+              postEvidence[@"presenterToken"] ?: @"",
+              postView[@"rootViewToken"] ?: @"",
+              [postView[@"concreteRemoteLayerEvidence"] boolValue],
+              [newEvidence[@"alive"] boolValue],
+              newEvidence[@"presenterToken"] ?: @"",
+              newEvidence[@"identifier"] ?: @"",
+              newView[@"rootViewToken"] ?: @"",
+              [newView[@"concreteRemoteLayerEvidence"] boolValue]);
+        NSLog(@"[MeiFlow] small-window evidence stage=presenter-handoff-view-v148 transition=%@ owner=%@ sequence=%@ preApplicationView=%@ preApplicationBounds=%@ preApplicationWindow=%@ preHandle=%@ preSceneIdentifier=%@ preCandidateLayers=%@ preContentsLayers=%@ postApplicationView=%@ postApplicationBounds=%@ postApplicationWindow=%@ postHandle=%@ postCandidateLayers=%@ postContentsLayers=%@ newApplicationView=%@ newApplicationBounds=%@ newHandle=%@ newSceneIdentifier=%@ newCandidateLayers=%@ newContentsLayers=%@ observerOnly=1",
+              diagnosticObservation[@"handoffTransition"] ?: @"",
+              diagnosticObservation[@"ownerToken"] ?: @"",
+              diagnosticObservation[@"shadowSequence"] ?: @0,
+              preView[@"applicationSceneViewToken"] ?: @"",
+              preView[@"applicationSceneViewBounds"] ?: @"",
+              preView[@"applicationSceneViewWindowToken"] ?: @"",
+              preView[@"sceneHandleToken"] ?: @"",
+              preView[@"sceneIdentifier"] ?: @"",
+              preView[@"candidateLayerClasses"] ?: @[],
+              preView[@"contentsLayerCount"] ?: @0,
+              postView[@"applicationSceneViewToken"] ?: @"",
+              postView[@"applicationSceneViewBounds"] ?: @"",
+              postView[@"applicationSceneViewWindowToken"] ?: @"",
+              postView[@"sceneHandleToken"] ?: @"",
+              postView[@"candidateLayerClasses"] ?: @[],
+              postView[@"contentsLayerCount"] ?: @0,
+              newView[@"applicationSceneViewToken"] ?: @"",
+              newView[@"applicationSceneViewBounds"] ?: @"",
+              newView[@"sceneHandleToken"] ?: @"",
+              newView[@"sceneIdentifier"] ?: @"",
+              newView[@"candidateLayerClasses"] ?: @[],
+              newView[@"contentsLayerCount"] ?: @0);
+    }
+
     NSLog(@"[MeiFlow] small-window presenter-owner-observer stage=setter-shadow-observed receiver=%@ receiverClass=%@ sequence=%@ knownBefore=%@ shadowOld=%@ new=%@ scene=%@ setterMain=%@ authoritative=%@ mode=%@",
           diagnosticObservation[@"ownerToken"] ?: @"",
           diagnosticObservation[@"actualReceiverRuntimeClass"] ?: @"",
@@ -1182,6 +1649,10 @@ static void MFScenePresenterOwnerInvokeHook(
     @synchronized (self) {
         self.lastObservation = [diagnosticObservation copy];
         self.observationCount += 1;
+        if ([diagnosticObservation[@"handoffRelevant"] boolValue]) {
+            self.lastHandoffEvidence = [diagnosticObservation copy];
+            self.handoffEvidenceCount += 1;
+        }
         [self.observationHistory addObject:self.lastObservation];
         while (self.observationHistory.count >
                MFScenePresenterOwnerHistoryLimit) {
@@ -1257,6 +1728,10 @@ static void MFScenePresenterOwnerInvokeHook(
                 @(self.shadowCapabilityConsumedCount),
             @"shadowCapabilityRejectedCount":
                 @(self.shadowCapabilityRejectedCount),
+            @"handoffEvidenceVersion": @148,
+            @"handoffEvidenceCount": @(self.handoffEvidenceCount),
+            @"handoffFollowupCount": @(self.handoffFollowupCount),
+            @"lastHandoffEvidence": self.lastHandoffEvidence ?: @{},
             @"observationCount": @(self.observationCount),
             @"historyLimit": @(MFScenePresenterOwnerHistoryLimit),
             @"lastObservation": self.lastObservation ?: @{},

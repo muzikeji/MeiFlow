@@ -9,6 +9,7 @@ MF_MINI_RECOGNIZER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSystemMiniGestureRecogn
 MF_MINI_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSystemMiniGestureRecognizer.m"
 MF_PRESENTER_OWNER_OBSERVER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFScenePresenterOwnerObserver.h"
 MF_PRESENTER_OWNER_OBSERVER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFScenePresenterOwnerObserver.m"
+MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/MFSceneSessionProviderIOS17.m"
 MF_SERVICE_SOURCE=$(mktemp /private/tmp/mf-small-window-hard-boundary.XXXXXX)
 trap 'rm -f "$MF_SERVICE_SOURCE"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
@@ -1041,6 +1042,42 @@ do
     assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
         "removeObjectForKey:@\"$raw_owner_object\"" \
         "Presenter-owner history must scrub raw object: $raw_owner_object"
+done
+
+for handoff_evidence_fragment in \
+    'stage=presenter-handoff-setter-v148' \
+    'stage=presenter-handoff-view-v148' \
+    'stage=presenter-handoff-followup-v148' \
+    'MFScenePresenterOwnerPresenterEvidenceV148' \
+    'MFScenePresenterOwnerViewEvidenceV148' \
+    '@"SBDeviceApplicationSceneViewController"' \
+    '@"viewTraversalSkippedByIdentifier"' \
+    '@property (nonatomic, weak, nullable) id object' \
+    'previousPresenterWeakBox.object' \
+    '@[@0.0, @0.05, @0.25, @1.0]' \
+    '@"observerOnly": @YES' \
+    '@"ownerStateMutated": @NO' \
+    '@"argumentsMutated": @NO'
+do
+    assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+        "$handoff_evidence_fragment" \
+        "148 presenter handoff evidence is incomplete: $handoff_evidence_fragment"
+done
+assert_file_sequence "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    "prePreviousPresenterEvidence =" \
+    "originalSetter(owner, selector, newPresenter);" \
+    "[observer advanceShadowForOwner:owner" \
+    "[observer publishOwner:owner" \
+    "148 must capture only read-only pre-state, call UIKit once, then record post-state"
+for manager_evidence_fragment in \
+    'stage=presentation-manager-handoff-abi-v148' \
+    'stage=presentation-manager-handoff-methods-v148' \
+    'createPresenterInvoked=0' \
+    'ownerSetterInvoked=0' \
+    'MFSceneSessionLogPresentationManagerHandoffABIV148('
+do
+    assert_file_contains "$MF_PROVIDER" "$manager_evidence_fragment" \
+        "148 PresentationManager evidence must remain read-only: $manager_evidence_fragment"
 done
 
 # Service may act only on the exact shadow previous presenter and exact

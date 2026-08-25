@@ -1233,6 +1233,43 @@ static void MFSceneSessionLogSceneViewControllerABIV147(
     }
 }
 
+static void MFSceneSessionLogPresentationManagerHandoffABIV148(
+    NSString *bundleIdentifier,
+    NSString *sceneIdentifier,
+    id scene,
+    id sceneHandle
+) {
+    id presentationManager = MFSceneSessionExactObjectGetter(
+        scene, @"uiPresentationManager", @"@16@0:8"
+    );
+    Class managerClass = [presentationManager class];
+    NSLog(@"[MeiFlow] small-window evidence stage=presentation-manager-handoff-abi-v148 bundle=%@ scene=%@ sceneClass=%@ sceneHandleClass=%@ managerPresent=%d managerClass=%@ uiPresentationManagerTypes=%@ createPresenterTypes=%@ presentersTypes=%@ presentationSceneTypes=%@ sceneTypes=%@ ownerTypes=%@ activePresenterTypes=%@ invalidateTypes=%@ readOnly=1 createPresenterInvoked=0 ownerSetterInvoked=0 businessMutation=0",
+          bundleIdentifier ?: @"",
+          sceneIdentifier ?: @"",
+          MFSceneSessionClassName(scene),
+          MFSceneSessionClassName(sceneHandle),
+          presentationManager != nil,
+          MFSceneSessionClassName(presentationManager),
+          MFSceneSessionMethodTypes(
+              [scene class], NO, @"uiPresentationManager"),
+          MFSceneSessionMethodTypes(
+              managerClass, NO, @"createPresenterWithIdentifier:"),
+          MFSceneSessionMethodTypes(
+              managerClass, NO, @"presenters"),
+          MFSceneSessionMethodTypes(
+              managerClass, NO, @"presentationScene"),
+          MFSceneSessionMethodTypes(managerClass, NO, @"scene"),
+          MFSceneSessionMethodTypes(managerClass, NO, @"owner"),
+          MFSceneSessionMethodTypes(
+              managerClass, NO, @"activePresenter"),
+          MFSceneSessionMethodTypes(managerClass, NO, @"invalidate"));
+    NSLog(@"[MeiFlow] small-window evidence stage=presentation-manager-handoff-methods-v148 bundle=%@ managerClass=%@ instanceMethods=%@ ivars=%@ readOnly=1 candidateInvoked=0 businessMutation=0",
+          bundleIdentifier ?: @"",
+          MFSceneSessionClassName(presentationManager),
+          MFSceneSessionFilteredMethodsV145(managerClass, NO),
+          MFSceneSessionFilteredIvarsV145(managerClass));
+}
+
 static BOOL MFSceneSessionGeometrySnapshotMatchesFrame(
     NSDictionary<NSString *, id> *snapshot,
     CGRect targetFrame
@@ -6471,6 +6508,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
             (UIInterfaceOrientation)containerOrientation) &&
         !CGSizeEqualToSize(referenceSize, CGSizeZero);
     if (useNativeCrossOrientationManager) {
+        MFSceneSessionLogPresentationManagerHandoffABIV148(
+            self.activeRequest.bundleIdentifier,
+            sceneIdentifier,
+            scene,
+            self.sceneHandle);
         MFSceneSessionLogSceneViewControllerABIV147(
             self.activeRequest.bundleIdentifier,
             sceneIdentifier);
