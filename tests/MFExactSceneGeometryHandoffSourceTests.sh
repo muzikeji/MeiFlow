@@ -47,6 +47,14 @@ for required in \
     'newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:' \
     '_updateClientSettingsToInterfaceOrientation:withAnimationDuration:' \
     'candidateInvoked=0' \
+    'stage=native-cross-orientation-manager-input-v140' \
+    'stage=native-cross-orientation-manager-result-v140' \
+    '@"@56@0:8{CGSize=dd}16q32q40@48"' \
+    'useNativeCrossOrientationManager' \
+    'system-handle-native-cross-orientation-manager' \
+    '@"hostRequesterNil": @YES' \
+    '@"createsSecondScene": @NO' \
+    '@"clientSurfaceRotationApplied": @NO' \
     '@"serverSettingsGeometry"' \
     '@"clientSettingsGeometry"' \
     '@"parameterSettingsGeometry"' \
@@ -114,6 +122,18 @@ if sed -n '/static void MFSceneSessionLogTransitionSurfaceEvidenceV139(/,/static
         "$MF_PROVIDER" |
         grep -Eq 'objc_msgSend|NSSelectorFromString|performSelector|methodForSelector'; then
     fail "the 139 ABI probe must not invoke any candidate transition or Scene-view selector"
+fi
+
+if ! sed -n '/static BOOL MFSceneSessionCreatePresenterHostView(/,/static BOOL MFSceneSessionBuildSceneInputs(/p' \
+        "$MF_PROVIDER" |
+        grep -Fq 'createNativeManager('; then
+    fail "the 140 cross-orientation path must call only the verified exact handle ABI"
+fi
+
+if sed -n '/static BOOL MFSceneSessionCreatePresenterHostView(/,/static BOOL MFSceneSessionBuildSceneInputs(/p' \
+        "$MF_PROVIDER" |
+        grep -Eq 'CGAffineTransformMakeRotation|setInterfaceOrientation:|requestGeometryUpdate'; then
+    fail "the native cross-orientation manager must not rotate pixels or mutate App orientation"
 fi
 
 echo "MFExactSceneGeometryHandoffSourceTests passed"

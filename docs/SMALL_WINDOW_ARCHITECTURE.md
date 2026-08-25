@@ -1,9 +1,9 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-139`transition action / native Scene-view ABI取证合同。138已证明普通App恢复，并证明
-parameter/server的frame、orientation、orientation map、host-reference angle都正确且App收到diff；UIKit仍未产生
-目标window或新client layer。139只在SpringBoard读取transition actions/layout/lifecycle与原生Scene-view候选
-type encoding，`candidateInvoked=0`。最终client target bounds、host/layer/live Surface门保持强制。
+状态：`0.8.8-140`exact handle原生跨方向presentation manager合同。139证明现有transition actionless且
+workspace layout保持portrait，同时exact handle具备显式reference size/content/container orientation的系统manager
+工厂。140只在方向族相反时使用该manager，非跨方向保持默认manager；最终client target bounds、host/layer/live
+Surface门保持强制，不创建第二Scene或旋转client pixels。
 
 ## 1. 不变量
 

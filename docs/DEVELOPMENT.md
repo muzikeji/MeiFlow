@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-25
-当前设备安装基线为 `0.8.8-138`，普通App黑壳已由用户继续完成小红书等启动操作并由日志证明恢复：`client-started -> active foreground-state 393x852 -> inactive`，本轮无新`0x8BADF00D`。横屏小窗仍完全不出现；138证明parameter与server在transaction input/completion/lifecycle/first Presenter四点均为`frame=852x393/orientation=3/BSCanonicalOrientationMapResolver/angle=90`，App收到diff且UIKit执行coordinate-space update，但Bridge window、Presenter host与client layer始终为`393x852/393x852/context 3837356731`。因此settings字段、送达与Presenter重复重建均已排除，当前断点是跨方向client Surface generation。源码候选`0.8.8-139`只在SpringBoard读取transition actions/layout/lifecycle和原生Scene-view候选ABI，不调用候选、不改App Publisher。runtime `0.8.8` / build `808` / schema `68`
+当前设备安装基线为 `0.8.8-139`。139决定性证明当前热态transaction使用`actions=0/lifecycleType=0`的`UIApplicationSceneTransitionContext`，其`SBWorkspaceApplicationSceneTransitionContext.layoutState`仍为portrait(1)、无primary orientation、无layout attributes、space=0；target Scene parameter/server虽为landscape(3)，默认`scene.uiPresentationManager`只能继续产生portrait host。当前exact `SBDeviceApplicationSceneHandle`真实暴露原生跨方向manager工厂`newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:`，types=`@56@0:8{CGSize=dd}16q32q40@48`；禁用TrollOpen当前arm64e反汇编又证明返回对象随后是`createPresenterWithIdentifier:`receiver。当前功能候选`0.8.8-140`仅跨方向时用exact handle以target reference size、content/container orientations与nil requester创建系统manager，非跨方向保持旧manager，最终Surface/reveal强门不变。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,7 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-139` 统一原生小窗架构（transition action / native Scene-view ABI取证）
+### D0.N `0.8.8-140` 统一原生小窗架构（exact handle原生跨方向presentation manager）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -364,6 +364,36 @@
   >=17.1.1 && <17.1.2`；完整测试、ABI只读门、六个plist lint与Final构建通过；三组v139 marker进入
   Final dylib，不含137全局App marker、provider-driven replacement或调试文件；审计目录=
   `/private/tmp/meiflow-088139-final-audit.VIFzDU`。尚未安装或真机取证。
+- **139实机裁决**：transaction-ready/completion/first Presenter三点完全一致：transition class=
+  `UIApplicationSceneTransitionContext`、`actionsCount=0/lifecycleValue=0`；application context=
+  `SBWorkspaceApplicationSceneTransitionContext/contextOrientation=0`；layout state=
+  `SBMainDisplayLayoutState/interfaceOrientation=1/primary unavailable/space=0/layoutAttributes=0`；entity role=0且
+  contentOrientation不可读。也就是说，当前server parameter把Scene改为landscape，但用于创建默认Presenter的
+  container/layout仍是无目标element的portrait上下文。
+- **139原生ABI闭合**：当前`SBDeviceApplicationSceneHandle`唯一暴露
+  `newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:`，types精确为
+  `@56@0:8{CGSize=dd}16q32q40@48`；FBScene/entity/default manager均没有该方法。当前
+  `UIScenePresentationManager`精确暴露`createPresenterWithIdentifier:`=`@24@0:8@16`。禁用TrollOpen
+  arm64e反汇编在调用native method后保存返回对象，并在同一函数后续将该对象作为
+  `createPresenterWithIdentifier:` receiver，且hostRequester寄存器为nil；这不是从命名猜返回类型。
+- **139证据身份**：raw=`/private/tmp/meiflow-088139-live.jNz783/idevicesyslog-full.txt`，
+  `95976835` bytes / `602964`行，SHA-256=
+  `a2e101b56074ed6273fdc50307f8fa80aadabf29f44d0c26577a951594209eb5`；focused=`19096` bytes /
+  `43`行，SHA-256=`15f6fcbbf5bb309007e0b1742ef7e67fb4767558295d3798a44820f6040de8cc`。
+- **140实现边界**：`finishReadyScene`在Presenter前只读server content orientation与workspace layout container
+  orientation；方向族相反且reference size有效时，要求handle exact ABI并以
+  `referenceSize=target Scene size/contentOrientation=server orientation/containerOrientation=layout orientation/
+  hostRequester=nil`创建返回manager。返回对象仍必须精确支持`createPresenterWithIdentifier:`，其Presenter
+  仍需完整modify/activate/presentationView/deactivate/invalidate ABI；任何失败不回退默认错误manager。方向族
+  相同继续使用`scene.uiPresentationManager`。不创建第二Scene、不旋转pixels、不写App orientation。
+- **140 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-140_iphoneos-arm64e.deb`，
+  `668758` bytes，构建时间=`2026-08-25 15:58:20 +0800`，SHA-256=
+  `e40016402f90edd85ffff3554a9a54bca11695236785eb6a73b64b0dcd8c8f07`。主/Prefs UUID=
+  `B0246668-2229-316E-935E-3C69DCB3E848` / `A2DAF257-63E4-3C77-9949-ABA2E3BD750C`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-140/iphoneos-arm64e/Installed-Size 2288/firmware
+  >=17.1.1 && <17.1.2`；完整测试、exact ABI/无rotation门、六个plist lint与Final构建通过；v140 input/result
+  marker进入Final dylib，不含137 App marker、client rotation或调试文件；审计目录=
+  `/private/tmp/meiflow-088140-final-audit.J74qBJ`。尚未安装或真机验收。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、

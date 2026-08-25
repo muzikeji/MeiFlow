@@ -1551,7 +1551,12 @@ static void MFSceneSessionDestroyPresenter(id presenter) {
 
 static BOOL MFSceneSessionCreatePresenterHostView(
     id scene,
+    id sceneHandle,
     NSString *sceneIdentifier,
+    CGSize referenceSize,
+    NSInteger contentOrientation,
+    NSInteger containerOrientation,
+    BOOL useNativeCrossOrientationManager,
     id *presentationManagerOut,
     id *presenterOut,
     UIView **hostViewOut,
@@ -1779,7 +1784,12 @@ static BOOL MFSceneSessionCreatePresenterHostView(
         NSError *replacementError = nil;
         BOOL created = MFSceneSessionCreatePresenterHostView(
             expectedScene,
+            expectedHandle,
             self.sceneIdentifier,
+            CGSizeZero,
+            UIInterfaceOrientationUnknown,
+            UIInterfaceOrientationUnknown,
+            NO,
             &replacementManager,
             &replacementPresenter,
             &replacementHost,
@@ -2188,7 +2198,12 @@ static BOOL MFSceneSessionCreatePresenterHostView(
 
 static BOOL MFSceneSessionCreatePresenterHostView(
     id scene,
+    id sceneHandle,
     NSString *sceneIdentifier,
+    CGSize referenceSize,
+    NSInteger contentOrientation,
+    NSInteger containerOrientation,
+    BOOL useNativeCrossOrientationManager,
     id *presentationManagerOut,
     id *presenterOut,
     UIView **hostViewOut,
@@ -2199,8 +2214,63 @@ static BOOL MFSceneSessionCreatePresenterHostView(
     id presenter = nil;
     UIView *hostView = nil;
     @try {
-        presentationManager = MFSceneSessionExactObjectGetter(
-            scene, @"uiPresentationManager", @"@16@0:8");
+        NSString *nativeManagerSelector =
+            @"newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:";
+        NSString *nativeManagerTypes =
+            @"@56@0:8{CGSize=dd}16q32q40@48";
+        if (useNativeCrossOrientationManager) {
+            BOOL nativeInputValid = sceneHandle != nil &&
+                referenceSize.width > 0.0 && referenceSize.height > 0.0 &&
+                UIInterfaceOrientationIsPortrait(
+                    (UIInterfaceOrientation)contentOrientation) !=
+                UIInterfaceOrientationIsPortrait(
+                    (UIInterfaceOrientation)containerOrientation) &&
+                MFSceneSessionHasExactMethod(
+                    [sceneHandle class], NO,
+                    nativeManagerSelector, nativeManagerTypes);
+            NSLog(@"[MeiFlow] small-window evidence stage=native-cross-orientation-manager-input-v140 scene=%@ handleClass=%@ referenceSize=%@ contentOrientation=%ld containerOrientation=%ld inputValid=%d methodTypes=%@ hostRequesterNil=1 createsSecondScene=0 clientSurfaceRotationApplied=0",
+                  sceneIdentifier ?: @"",
+                  MFSceneSessionClassName(sceneHandle),
+                  NSStringFromCGSize(referenceSize),
+                  (long)contentOrientation,
+                  (long)containerOrientation,
+                  nativeInputValid,
+                  MFSceneSessionMethodTypes(
+                      [sceneHandle class], NO, nativeManagerSelector));
+            if (!nativeInputValid) {
+                if (error != NULL) {
+                    *error = MFSceneSessionErrorWithContext(
+                        MFSceneSessionProviderErrorPresenterUnavailable,
+                        @"The exact Scene handle did not satisfy the verified native cross-orientation presentation-manager ABI.",
+                        @{
+                            @"handleClass":
+                                MFSceneSessionClassName(sceneHandle),
+                            @"referenceSize":
+                                NSStringFromCGSize(referenceSize),
+                            @"contentOrientation": @(contentOrientation),
+                            @"containerOrientation": @(
+                                containerOrientation),
+                            @"methodTypes": MFSceneSessionMethodTypes(
+                                [sceneHandle class], NO,
+                                nativeManagerSelector)
+                        });
+                }
+                return NO;
+            }
+            id (*createNativeManager)(id, SEL, CGSize, NSInteger,
+                                      NSInteger, id) =
+                (void *)objc_msgSend;
+            presentationManager = createNativeManager(
+                sceneHandle,
+                NSSelectorFromString(nativeManagerSelector),
+                referenceSize,
+                contentOrientation,
+                containerOrientation,
+                nil);
+        } else {
+            presentationManager = MFSceneSessionExactObjectGetter(
+                scene, @"uiPresentationManager", @"@16@0:8");
+        }
         if (presentationManager == nil || !MFSceneSessionHasExactMethod(
                 [presentationManager class], NO,
                 @"createPresenterWithIdentifier:", @"@24@0:8@16")) {
@@ -2212,6 +2282,8 @@ static BOOL MFSceneSessionCreatePresenterHostView(
                         @"sceneClass": MFSceneSessionClassName(scene),
                         @"managerClass":
                             MFSceneSessionClassName(presentationManager),
+                        @"nativeCrossOrientationManagerRequested": @(
+                            useNativeCrossOrientationManager),
                         @"createPresenterTypes": presentationManager == nil ?
                             @"" : MFSceneSessionMethodTypes(
                                 [presentationManager class], NO,
@@ -2308,6 +2380,16 @@ static BOOL MFSceneSessionCreatePresenterHostView(
             return NO;
         }
         hostView = presentationView;
+        NSLog(@"[MeiFlow] small-window evidence stage=native-cross-orientation-manager-result-v140 scene=%@ requested=%d managerClass=%@ presenterClass=%@ hostClass=%@ hostBounds=%@ referenceSize=%@ contentOrientation=%ld containerOrientation=%ld exactCreatePresenterABI=1 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0",
+              sceneIdentifier ?: @"",
+              useNativeCrossOrientationManager,
+              MFSceneSessionClassName(presentationManager),
+              MFSceneSessionClassName(presenter),
+              MFSceneSessionClassName(hostView),
+              NSStringFromCGRect(hostView.bounds),
+              NSStringFromCGSize(referenceSize),
+              (long)contentOrientation,
+              (long)containerOrientation);
     } @catch (NSException *exception) {
         MFSceneSessionDestroyPresenter(presenter);
         if (error != NULL) {
@@ -2334,14 +2416,24 @@ static BOOL MFSceneSessionCreatePresenterHostView(
     }
     if (detailsOut != NULL) {
         *detailsOut = @{
-            @"hostStrategy": @"system-owner-ui-scene-presenter-view",
+            @"hostStrategy": useNativeCrossOrientationManager ?
+                @"system-handle-native-cross-orientation-manager" :
+                @"system-owner-ui-scene-presenter-view",
             @"validatedSceneIdentifier": sceneIdentifier ?: @"",
             @"managerClass": MFSceneSessionClassName(presentationManager),
             @"presenterClass": MFSceneSessionClassName(presenter),
             @"presentationViewClass": MFSceneSessionClassName(hostView),
             @"presentationViewBounds": NSStringFromCGRect(hostView.bounds),
             @"presentationViewInitiallyAttached": @(hostView.window != nil),
-            @"appearanceStyle": @2
+            @"appearanceStyle": @2,
+            @"nativeCrossOrientationManagerRequested": @(
+                useNativeCrossOrientationManager),
+            @"referenceSize": NSStringFromCGSize(referenceSize),
+            @"contentOrientation": @(contentOrientation),
+            @"containerOrientation": @(containerOrientation),
+            @"hostRequesterNil": @YES,
+            @"createsSecondScene": @NO,
+            @"clientSurfaceRotationApplied": @NO
         };
     }
     return YES;
@@ -5773,9 +5865,40 @@ static BOOL MFSceneSessionBuildSceneInputs(
     UIView *hostView = nil;
     NSDictionary<NSString *, id> *hostDetails = nil;
     NSError *presentationError = nil;
+    NSInteger contentOrientation = UIInterfaceOrientationUnknown;
+    NSInteger containerOrientation = UIInterfaceOrientationUnknown;
+    id sceneSettings = MFSceneSessionObjectGetter(scene, @"settings");
+    id layoutState = MFSceneSessionObjectGetter(
+        self.applicationContext, @"layoutState");
+    BOOL contentOrientationReadable = MFSceneSessionIntegerGetter(
+        sceneSettings, @"interfaceOrientation", &contentOrientation);
+    BOOL containerOrientationReadable = MFSceneSessionIntegerGetter(
+        layoutState, @"interfaceOrientation", &containerOrientation);
+    CGRect referenceFrame = self.exactHotReuseGeometryRequired ?
+        self.exactHotReuseTargetFrame : CGRectFromString(
+            prePresenterGeometry[@"frame"] ?: @"");
+    CGSize referenceSize = referenceFrame.size;
+    BOOL validContentOrientation = contentOrientationReadable &&
+        contentOrientation >= UIInterfaceOrientationPortrait &&
+        contentOrientation <= UIInterfaceOrientationLandscapeRight;
+    BOOL validContainerOrientation = containerOrientationReadable &&
+        containerOrientation >= UIInterfaceOrientationPortrait &&
+        containerOrientation <= UIInterfaceOrientationLandscapeRight;
+    BOOL useNativeCrossOrientationManager =
+        validContentOrientation && validContainerOrientation &&
+        UIInterfaceOrientationIsPortrait(
+            (UIInterfaceOrientation)contentOrientation) !=
+        UIInterfaceOrientationIsPortrait(
+            (UIInterfaceOrientation)containerOrientation) &&
+        !CGSizeEqualToSize(referenceSize, CGSizeZero);
     if (!MFSceneSessionCreatePresenterHostView(
             scene,
+            self.sceneHandle,
             sceneIdentifier,
+            referenceSize,
+            contentOrientation,
+            containerOrientation,
+            useNativeCrossOrientationManager,
             &presentationManager,
             &presenter,
             &hostView,
