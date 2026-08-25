@@ -148,7 +148,7 @@ if grep -Fq 'CGAffineTransformMakeRotation' "$MF_PROVIDER"; then
     fail "the Scene provider must not rotate a stale presentation surface"
 fi
 
-if sed -n '/static void MFSceneSessionLogTransitionSurfaceEvidenceV139(/,/static BOOL MFSceneSessionGeometrySnapshotMatchesFrame(/p' \
+if sed -n '/static void MFSceneSessionLogTransitionSurfaceEvidenceV139(/,/static NSString \*MFSceneSessionSizeGetterValueV149(/p' \
         "$MF_PROVIDER" |
         grep -Eq 'objc_msgSend|NSSelectorFromString|performSelector|methodForSelector'; then
     fail "the 139 ABI probe must not invoke any candidate transition or Scene-view selector"

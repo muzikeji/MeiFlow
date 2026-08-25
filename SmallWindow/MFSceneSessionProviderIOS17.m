@@ -1118,7 +1118,8 @@ static BOOL MFSceneSessionControllerMethodRelevantV145(
     for (NSString *fragment in @[
             @"init", @"scene", @"view", @"host", @"present",
             @"application", @"content", @"orientation", @"reference",
-            @"activate", @"invalidate"
+            @"activate", @"invalidate", @"size", @"frame", @"bounds",
+            @"geometry", @"display", @"appearance"
         ]) {
         if ([lower containsString:fragment]) {
             return YES;
@@ -1268,6 +1269,151 @@ static void MFSceneSessionLogPresentationManagerHandoffABIV148(
           MFSceneSessionClassName(presentationManager),
           MFSceneSessionFilteredMethodsV145(managerClass, NO),
           MFSceneSessionFilteredIvarsV145(managerClass));
+}
+
+static NSString *MFSceneSessionSizeGetterValueV149(
+    id object,
+    NSString *selectorName
+) {
+    if (object == nil) {
+        return @"";
+    }
+    Method method = class_getInstanceMethod(
+        [object class], NSSelectorFromString(selectorName)
+    );
+    char *returnType = method == NULL ? NULL : method_copyReturnType(method);
+    BOOL safe = method != NULL && method_getNumberOfArguments(method) == 2 &&
+        returnType != NULL && strstr(returnType, "CGSize") != NULL;
+    free(returnType);
+    if (!safe) {
+        return @"";
+    }
+    @try {
+        CGSize (*sendSize)(id, SEL) = (void *)objc_msgSend;
+        return NSStringFromCGSize(sendSize(
+            object, NSSelectorFromString(selectorName)
+        ));
+    } @catch (__unused NSException *exception) {
+        return @"";
+    }
+}
+
+static NSString *MFSceneSessionRectGetterValueV149(
+    id object,
+    NSString *selectorName
+) {
+    if (object == nil) {
+        return @"";
+    }
+    Method method = class_getInstanceMethod(
+        [object class], NSSelectorFromString(selectorName)
+    );
+    char *returnType = method == NULL ? NULL : method_copyReturnType(method);
+    BOOL safe = method != NULL && method_getNumberOfArguments(method) == 2 &&
+        returnType != NULL && strstr(returnType, "CGRect") != NULL;
+    free(returnType);
+    if (!safe) {
+        return @"";
+    }
+    @try {
+        CGRect (*sendRect)(id, SEL) = (void *)objc_msgSend;
+        return NSStringFromCGRect(sendRect(
+            object, NSSelectorFromString(selectorName)
+        ));
+    } @catch (__unused NSException *exception) {
+        return @"";
+    }
+}
+
+static void MFSceneSessionLogPresentationContextV149(
+    NSString *bundleIdentifier,
+    NSString *sceneIdentifier,
+    id context,
+    NSString *phase
+) {
+    Class contextClass = [context class];
+    NSMutableArray<NSString *> *knownTypes = [NSMutableArray array];
+    for (NSString *selectorName in @[
+            @"appearanceStyle", @"setAppearanceStyle:",
+            @"contentReferenceSize", @"referenceSize",
+            @"preferredContentSize", @"size", @"frame", @"bounds",
+            @"interfaceOrientation", @"contentOrientation",
+            @"containerOrientation", @"displayConfiguration",
+            @"scene", @"presentationView", @"viewController",
+            @"sceneViewController"
+        ]) {
+        NSString *types = MFSceneSessionMethodTypes(
+            contextClass, NO, selectorName
+        );
+        if (types.length > 0) {
+            [knownTypes addObject:[NSString stringWithFormat:
+                @"%@=%@", selectorName, types]];
+        }
+    }
+    NSInteger appearanceStyle = 0;
+    NSInteger interfaceOrientation = 0;
+    NSInteger contentOrientation = 0;
+    NSInteger containerOrientation = 0;
+    BOOL appearanceReadable = MFSceneSessionIntegerGetter(
+        context, @"appearanceStyle", &appearanceStyle
+    );
+    BOOL interfaceReadable = MFSceneSessionIntegerGetter(
+        context, @"interfaceOrientation", &interfaceOrientation
+    );
+    BOOL contentReadable = MFSceneSessionIntegerGetter(
+        context, @"contentOrientation", &contentOrientation
+    );
+    BOOL containerReadable = MFSceneSessionIntegerGetter(
+        context, @"containerOrientation", &containerOrientation
+    );
+    id displayConfiguration = MFSceneSessionObjectGetter(
+        context, @"displayConfiguration"
+    );
+    id contextScene = MFSceneSessionObjectGetter(context, @"scene");
+    id presentationView = MFSceneSessionObjectGetter(
+        context, @"presentationView"
+    );
+    id viewController = MFSceneSessionObjectGetter(
+        context, @"viewController"
+    );
+    id sceneViewController = MFSceneSessionObjectGetter(
+        context, @"sceneViewController"
+    );
+    NSLog(@"[MeiFlow] small-window evidence stage=presentation-context-known-v149 bundle=%@ scene=%@ phase=%@ contextPresent=%d contextClass=%@ knownTypes=%@ contentReferenceSize=%@ referenceSize=%@ preferredContentSize=%@ size=%@ frame=%@ bounds=%@ appearanceReadable=%d appearance=%ld interfaceReadable=%d interface=%ld contentReadable=%d content=%ld containerReadable=%d container=%ld displayClass=%@ sceneClass=%@ presentationViewClass=%@ viewControllerClass=%@ sceneViewControllerClass=%@ readOnly=1 existingAppearanceMutationScope=appearanceStyleOnly newGeometrySetterInvoked=0 ownerSetterInvoked=0 presentationViewFrameMutated=0 clientOrientationMutated=0",
+          bundleIdentifier ?: @"",
+          sceneIdentifier ?: @"",
+          phase ?: @"",
+          context != nil,
+          MFSceneSessionClassName(context),
+          [knownTypes componentsJoinedByString:@"|"],
+          MFSceneSessionSizeGetterValueV149(
+              context, @"contentReferenceSize"),
+          MFSceneSessionSizeGetterValueV149(context, @"referenceSize"),
+          MFSceneSessionSizeGetterValueV149(
+              context, @"preferredContentSize"),
+          MFSceneSessionSizeGetterValueV149(context, @"size"),
+          MFSceneSessionRectGetterValueV149(context, @"frame"),
+          MFSceneSessionRectGetterValueV149(context, @"bounds"),
+          appearanceReadable,
+          (long)appearanceStyle,
+          interfaceReadable,
+          (long)interfaceOrientation,
+          contentReadable,
+          (long)contentOrientation,
+          containerReadable,
+          (long)containerOrientation,
+          MFSceneSessionClassName(displayConfiguration),
+          MFSceneSessionClassName(contextScene),
+          MFSceneSessionClassName(presentationView),
+          MFSceneSessionClassName(viewController),
+          MFSceneSessionClassName(sceneViewController));
+    NSLog(@"[MeiFlow] small-window evidence stage=presentation-context-methods-v149 bundle=%@ scene=%@ phase=%@ contextClass=%@ instanceMethods=%@ ivars=%@ readOnly=1 newContextSetterInvoked=0 ownerSetterInvoked=0 businessMutation=0",
+          bundleIdentifier ?: @"",
+          sceneIdentifier ?: @"",
+          phase ?: @"",
+          MFSceneSessionClassName(context),
+          MFSceneSessionFilteredMethodsV145(contextClass, NO),
+          MFSceneSessionFilteredIvarsV145(contextClass));
 }
 
 static BOOL MFSceneSessionGeometrySnapshotMatchesFrame(
@@ -2950,8 +3096,20 @@ static BOOL MFSceneSessionCreatePresenterHostView(
 
         __block BOOL appearanceStyleSet = NO;
         void (^contextMutation)(id) = ^(id context) {
+            MFSceneSessionLogPresentationContextV149(
+                @"",
+                sceneIdentifier,
+                context,
+                @"before-existing-appearance-style"
+            );
             appearanceStyleSet = MFSceneSessionSetInteger(
                 context, @"setAppearanceStyle:", 2);
+            MFSceneSessionLogPresentationContextV149(
+                @"",
+                sceneIdentifier,
+                context,
+                @"after-existing-appearance-style"
+            );
         };
         void (*sendBlock)(id, SEL, id) = (void *)objc_msgSend;
         sendBlock(presenter,
@@ -6507,12 +6665,23 @@ static BOOL MFSceneSessionBuildSceneInputs(
         UIInterfaceOrientationIsPortrait(
             (UIInterfaceOrientation)containerOrientation) &&
         !CGSizeEqualToSize(referenceSize, CGSizeZero);
+    NSLog(@"[MeiFlow] small-window evidence stage=presentation-route-decision-v149 bundle=%@ scene=%@ contentReadable=%d content=%ld containerReadable=%d container=%ld validContent=%d validContainer=%d referenceSize=%@ useNativeCrossOrientationManager=%d readOnly=1 businessMutation=0",
+          self.activeRequest.bundleIdentifier ?: @"",
+          sceneIdentifier ?: @"",
+          contentOrientationReadable,
+          (long)contentOrientation,
+          containerOrientationReadable,
+          (long)containerOrientation,
+          validContentOrientation,
+          validContainerOrientation,
+          NSStringFromCGSize(referenceSize),
+          useNativeCrossOrientationManager);
+    MFSceneSessionLogPresentationManagerHandoffABIV148(
+        self.activeRequest.bundleIdentifier,
+        sceneIdentifier,
+        scene,
+        self.sceneHandle);
     if (useNativeCrossOrientationManager) {
-        MFSceneSessionLogPresentationManagerHandoffABIV148(
-            self.activeRequest.bundleIdentifier,
-            sceneIdentifier,
-            scene,
-            self.sceneHandle);
         MFSceneSessionLogSceneViewControllerABIV147(
             self.activeRequest.bundleIdentifier,
             sceneIdentifier);

@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前源码候选：**0.8.8-148 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。147真机证明自行创建Controller并嵌入overlay后，owned SceneView会从`852×393`重排为`393×852`且12秒始终只有BackgroundView，无remote layer；direct Controller host关闭。正常系统全屏同轮有`_UIScenePresenterOwner/_UIScenePresenter → Controller/SceneView` prioritized presenter。148在系统owner setter前后及0/50/250/1000ms弱引用时间线读取presenter/presentationView/SceneView/handle/layer，并读取PresentationManager ABI；不强持有presenter、不调用create或owner setter、不attach/reveal。完整owner测试和首次arm64e Final编译已通过，待实机取证。产品动作和当前
+当前源码候选：**0.8.8-149 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。148真机证明旧full-screen presenter在Home owner nil setter内同步失去remote layer，随后对象释放，不可handoff；但系统PresentationManager新建`sceneID:` presenter可自动取得prioritized owner和`liveBinding=1`。当前唯一断点是server Scene=`852×393`而presentationView/client=`393×852`。149无条件记录Manager ABI/route readability，在既有`modifyPresentationContext:` block内只读context size/orientation/frame/display method/ivar和值，并深扫`sceneID:` presenter view/layer transform；无新增setter、frame/owner mutation或reveal。完整目标测试和首次arm64e Final编译已通过，待最终实机裁决。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 统一小窗职责见 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)，

@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-25
-当前设备安装基线为 `0.8.8-147`。147真机证明双画布root/owned均进入同一overlay window且owner identity完整，但一挂载owned SceneView即从`852×393`被系统重排为container `393×852`，12秒始终只有`SBApplicationSceneBackgroundView`、无candidate/contents remote layer；自行创建Controller并嵌入overlay的direct host路线正式关闭。正常全屏同轮则存在`_UIScenePresenterOwner → _UIScenePresenter → Controller/SceneView` prioritized presenter。源码候选`0.8.8-148`只读取证系统owner setter前后及0/50/250/1000ms弱引用时间线，同时记录presentationView/SceneView/handle/remote layer和PresentationManager ABI；不持有presenter、不调用create、不调用owner setter、不attach/reveal。runtime `0.8.8` / build `808` / schema `68`
+当前设备安装基线为 `0.8.8-148`。148真机证明Home清空owner的同一个setter内，旧full-screen presenter从`preRemote=1/CALayerHost×4`同步变为`postRemote=0`，随后弱引用归零，旧presenter不可handoff；但现有`UIScenePresentationManager`新建的`sceneID:` presenter自动成为prioritized且`liveBinding=1`，失败只因server Scene=`852×393`而presentationView/client bounds=`393×852`。源码候选`0.8.8-149`无条件记录Manager ABI、route readability，并在现有`modifyPresentationContext:` block内只读context size/orientation/frame/method/ivar；同时深扫`sceneID:` presenter的view/layer transform。若context无原生geometry合同则正式关闭该跨方向无Workspace owner路线。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,7 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-148` 统一原生小窗架构（system Presenter owner handoff evidence）
+### D0.N `0.8.8-149` 统一原生小窗架构（final PresentationContext geometry evidence）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -618,7 +618,36 @@
   presenter handoff setter/view/followup、PresentationManager ABI/methods和零调用/零owner mutation标记；
   不含client orientation mutation、pixel rotation、旧nil-requester host strategy或146 surface marker。
   entitlements为空；只读审计目录=`/private/tmp/meiflow-088148-final-audit.5qvsXF`。尚未上传、安装、
-  重载或真机取证。
+  重载或真机取证。后续设备已安装并核对主/Prefs UUID一致。
+- **148实机裁决**：正常系统`19:14:42.213` App presenter identifier为Controller/ApplicationSceneView配对，
+  presentationView=`852×393`且candidate layer=`CALayerHost×4`。Home在`19:14:55.737`执行owner nil：
+  同一个setter前`preRemote=1`，原setter返回后同一presenter/view仍暂存但`postRemote=0`，弱引用后续归零，
+  正式否定旧presenter handoff。小熊猫请求随后由系统`UIScenePresentationManager`创建新
+  `_UIScenePresenter 0x28398d8b0`、identifier=`sceneID:com.tencent.smoba-default`，系统自动设为prioritized；
+  poll0起`liveBinding=1/bindingFailures=none`。但server/parameter Scene=`852×393/orientation=4`，新
+  presentationView和client bounds=`393×852`，12秒只因hostAspectMatch=0 timeout。owner和Surface不再是未知，
+  只剩PresentationContext geometry。
+- **148证据身份**：raw=`/private/tmp/meiflow-088148-live.JAAz9Z/idevicesyslog-full.txt`，
+  `81616624` bytes / `497646`行，SHA-256=
+  `ad239e9f72f37acda36d4c472b03f7dd0953bdfc098435e775fc1a6422e35854`。
+- **149源码边界**：Manager ABI和route decision移到presenter分支之前无条件输出，记录content/container
+  orientation getter是否可读，解释148为何走`requested=0`。existing `modifyPresentationContext:` block在调用
+  原有`setAppearanceStyle:2`前后读取context；已知selector覆盖contentReference/reference/preferred size、size、
+  frame/bounds、interface/content/container orientation、display、scene/view/controller，枚举过滤扩展到
+  size/frame/bounds/geometry/display/appearance，bounded 32 methods/ivars。helper只调用object/integer/size/rect
+  getter，source guard禁止`MFSceneSessionSetInteger`进入helper；日志明确existing mutation只限appearance，
+  newGeometrySetter/ownerSetter/frame/clientOrientation mutation均为0。owner evidence identifier门扩展到exact
+  `sceneID:` presenter，记录presentationView/ApplicationSceneView/root layer/首个candidate layer的frame、bounds、
+  view transform和layer affineTransform。
+- **149 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-149_iphoneos-arm64e.deb`，
+  `684940` bytes，构建时间=`2026-08-25 19:34:24 +0800`，SHA-256=
+  `48d44a7ab9d524dbe6bcba901accc3b5619e39407afd552b4d074eb011ab97d9`。主/Prefs UUID=
+  `E54B05A4-F744-308D-8EB1-EC2CAF616412` / `436B36A8-B10A-30ED-AF59-2459A81DDEBD`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-149/iphoneos-arm64e/Installed-Size 2356/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，无dSYM/object/debug/map文件，entitlements为空。
+  Final dylib包含route/context/manager/presenter geometry v149和全部零mutation标记，不含client orientation
+  mutation、pixel rotation、旧nil-requester host strategy或146 surface marker。只读审计目录=
+  `/private/tmp/meiflow-088149-final-audit.LSneNm`。尚未上传、安装、重载或真机取证。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、

@@ -1,11 +1,11 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-148`系统Presenter owner handoff只读取证候选。147已证明自行创建Controller的root/owned
-虽能同时进入overlay，但owned立即被改为container canvas且始终只有BackgroundView；direct Controller host关闭。
-148观察系统正常全屏`_UIScenePresenterOwner/_UIScenePresenter`在赋值、Home释放前后和弱引用follow-up中的
-presentationView/SceneView/handle/remote layer，并读取exact Scene的PresentationManager ABI。证据代码不强持有
-presenter、不调用create/owner setter、不attach/reveal；根据Surface释放时间线裁决复用旧presenter、系统manager新建
-或完全关闭跨方向无Workspace owner路线。
+状态：`0.8.8-149`最终PresentationContext geometry只读取证候选。148证明旧full-screen presenter在owner
+nil setter返回时已失去remote layer，不可handoff；系统PresentationManager新建presenter则能自动取得owner和
+live Surface，但host/client保持container `393×852`，即使server Scene=`852×393`。149无条件读取Manager route/ABI，
+在既有appearance context block中读取所有size/orientation/frame/display method/ivar和值，并记录manager presenter的
+presentationView/ApplicationSceneView/CALayerHost frame/bounds/transform。无新增setter、frame/owner mutation或reveal；
+context若无native geometry合同，即关闭跨方向无Workspace owner路线。
 
 ## 1. 不变量
 

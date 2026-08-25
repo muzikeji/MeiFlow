@@ -642,7 +642,7 @@ static void MFTestHookAndObservationContract(void) {
         [MFTestForwardingPresentationScene new];
     fallbackOwner.scene = scene;
     MFTestPresenter *floatingPresenter = [MFTestPresenter new];
-    floatingPresenter.identifier = @"floating";
+    floatingPresenter.identifier = @"sceneID:com.tencent.smoba-default";
     floatingPresenter.scene = scene;
     __block NSUInteger fallbackObservationCount = 0;
     observer.observerBlock = ^(NSDictionary<NSString *, id> *event) {
@@ -661,6 +661,9 @@ static void MFTestHookAndObservationContract(void) {
             assert(event[@"shadowPreviousPresenterObject"] == NSNull.null);
             assert(![event[@"shadowKnownBefore"] boolValue]);
             assert([event[@"shadowSequence"] unsignedIntegerValue] == 1);
+            assert([event[@"handoffRelevant"] boolValue]);
+            assert(![event[@"newPresenterEvidence"]
+                [@"viewTraversalSkippedByIdentifier"] boolValue]);
         } else if (fallbackObservationCount == 2) {
             assert(event[@"oldPresenterObject"] == NSNull.null);
             assert(event[@"newPresenterObject"] == nativePresenter);
@@ -675,6 +678,7 @@ static void MFTestHookAndObservationContract(void) {
             assert(event[@"shadowPreviousPresenterObject"] == NSNull.null);
             assert(![event[@"shadowKnownBefore"] boolValue]);
             assert([event[@"shadowSequence"] unsignedIntegerValue] == 3);
+            assert([event[@"handoffRelevant"] boolValue]);
         } else {
             assert(false);
         }

@@ -1052,6 +1052,10 @@ for handoff_evidence_fragment in \
     'MFScenePresenterOwnerViewEvidenceV148' \
     '@"SBDeviceApplicationSceneViewController"' \
     '@"viewTraversalSkippedByIdentifier"' \
+    '[identifier hasPrefix:@"sceneID:"]' \
+    'stage=presenter-geometry-v149' \
+    'MFScenePresenterOwnerAffineTransformGetter' \
+    '@"firstCandidateLayerAffineTransform"' \
     '@property (nonatomic, weak, nullable) id object' \
     'previousPresenterWeakBox.object' \
     '@[@0.0, @0.05, @0.25, @1.0]' \
@@ -1079,6 +1083,30 @@ do
     assert_file_contains "$MF_PROVIDER" "$manager_evidence_fragment" \
         "148 PresentationManager evidence must remain read-only: $manager_evidence_fragment"
 done
+for final_context_fragment in \
+    'stage=presentation-route-decision-v149' \
+    'stage=presentation-context-known-v149' \
+    'stage=presentation-context-methods-v149' \
+    'contentReferenceSize' \
+    'preferredContentSize' \
+    'containerOrientation' \
+    'newGeometrySetterInvoked=0' \
+    'presentationViewFrameMutated=0' \
+    'clientOrientationMutated=0'
+do
+    assert_file_contains "$MF_PROVIDER" "$final_context_fragment" \
+        "149 final presentation-context evidence is incomplete: $final_context_fragment"
+done
+assert_file_sequence "$MF_PROVIDER" \
+    'stage=presentation-route-decision-v149' \
+    'MFSceneSessionLogPresentationManagerHandoffABIV148(' \
+    'if (useNativeCrossOrientationManager)' \
+    'MFSceneSessionLogSceneViewControllerABIV147(' \
+    "Manager ABI evidence must run before either presenter branch"
+if sed -n '/static void MFSceneSessionLogPresentationContextV149(/,/static BOOL MFSceneSessionGeometrySnapshotMatchesFrame(/p' \
+        "$MF_PROVIDER" | grep -Fq 'MFSceneSessionSetInteger'; then
+    fail "149 context evidence helper must not invoke any geometry or orientation setter"
+fi
 
 # Service may act only on the exact shadow previous presenter and exact
 # Scene/Handle/process

@@ -316,6 +316,42 @@ static NSString *MFScenePresenterOwnerRectGetter(id object,
     }
 }
 
+static NSString *MFScenePresenterOwnerAffineTransformGetter(
+    id object,
+    NSString *selectorName,
+    NSString **typesOut
+) {
+    if (typesOut != NULL) {
+        *typesOut = @"";
+    }
+    if (object == nil || selectorName.length == 0) {
+        return @"";
+    }
+    SEL selector = NSSelectorFromString(selectorName);
+    Method method = class_getInstanceMethod([object class], selector);
+    NSString *types = MFScenePresenterOwnerMethodTypes(method);
+    if (typesOut != NULL) {
+        *typesOut = types;
+    }
+    char *returnType = method == NULL ? NULL : method_copyReturnType(method);
+    BOOL safe = method != NULL && method_getNumberOfArguments(method) == 2 &&
+        returnType != NULL && strstr(returnType, "CGAffineTransform") != NULL;
+    free(returnType);
+    if (!safe) {
+        return @"";
+    }
+    @try {
+        CGAffineTransform (*sendTransform)(id, SEL) =
+            (void *)objc_msgSend;
+        CGAffineTransform value = sendTransform(object, selector);
+        return [NSString stringWithFormat:
+            @"[%.6f,%.6f,%.6f,%.6f,%.6f,%.6f]",
+            value.a, value.b, value.c, value.d, value.tx, value.ty];
+    } @catch (__unused NSException *exception) {
+        return @"";
+    }
+}
+
 static BOOL MFScenePresenterOwnerClassNameContains(
     id object,
     NSArray<NSString *> *fragments
@@ -362,6 +398,7 @@ MFScenePresenterOwnerViewEvidenceV148(id rootView) {
     NSUInteger layerCount = 0;
     NSUInteger contentsLayerCount = 0;
     id applicationSceneView = nil;
+    id firstCandidateLayer = nil;
     while (pendingViews.count > 0 && viewCount < maximumViews) {
         id view = pendingViews.firstObject;
         [pendingViews removeObjectAtIndex:0];
@@ -400,6 +437,9 @@ MFScenePresenterOwnerViewEvidenceV148(id rootView) {
             candidateLayerClasses.count < 12) {
             [candidateLayerClasses addObject:
                 MFScenePresenterOwnerClassToken(layer)];
+            if (firstCandidateLayer == nil) {
+                firstCandidateLayer = layer;
+            }
         }
         if (MFScenePresenterOwnerObjectGetter(
                 layer, @"contents", NULL) != nil) {
@@ -431,11 +471,18 @@ MFScenePresenterOwnerViewEvidenceV148(id rootView) {
     NSString *rootBoundsTypes = @"";
     NSString *applicationFrameTypes = @"";
     NSString *applicationBoundsTypes = @"";
+    NSString *rootTransformTypes = @"";
+    NSString *applicationTransformTypes = @"";
+    NSString *rootLayerTransformTypes = @"";
+    NSString *candidateLayerTransformTypes = @"";
     id rootWindow = MFScenePresenterOwnerObjectGetter(
         rootView, @"window", NULL
     );
     id applicationWindow = MFScenePresenterOwnerObjectGetter(
         applicationSceneView, @"window", NULL
+    );
+    id rootLayer = MFScenePresenterOwnerObjectGetter(
+        rootView, @"layer", NULL
     );
     return @{
         @"available": @YES,
@@ -447,7 +494,20 @@ MFScenePresenterOwnerViewEvidenceV148(id rootView) {
         @"rootBounds": MFScenePresenterOwnerRectGetter(
             rootView, @"bounds", &rootBoundsTypes),
         @"rootBoundsTypes": rootBoundsTypes,
+        @"rootTransform": MFScenePresenterOwnerAffineTransformGetter(
+            rootView, @"transform", &rootTransformTypes),
+        @"rootTransformTypes": rootTransformTypes,
         @"rootWindowToken": MFScenePresenterOwnerObjectToken(rootWindow),
+        @"rootLayerToken": MFScenePresenterOwnerObjectToken(rootLayer),
+        @"rootLayerClass": MFScenePresenterOwnerClassToken(rootLayer),
+        @"rootLayerFrame": MFScenePresenterOwnerRectGetter(
+            rootLayer, @"frame", NULL),
+        @"rootLayerBounds": MFScenePresenterOwnerRectGetter(
+            rootLayer, @"bounds", NULL),
+        @"rootLayerAffineTransform":
+            MFScenePresenterOwnerAffineTransformGetter(
+                rootLayer, @"affineTransform", &rootLayerTransformTypes),
+        @"rootLayerAffineTransformTypes": rootLayerTransformTypes,
         @"viewCount": @(viewCount),
         @"viewTraversalTruncated": @(pendingViews.count > 0),
         @"layerCount": @(layerCount),
@@ -470,6 +530,11 @@ MFScenePresenterOwnerViewEvidenceV148(id rootView) {
             MFScenePresenterOwnerRectGetter(
                 applicationSceneView, @"bounds", &applicationBoundsTypes),
         @"applicationSceneViewBoundsTypes": applicationBoundsTypes,
+        @"applicationSceneViewTransform":
+            MFScenePresenterOwnerAffineTransformGetter(
+                applicationSceneView, @"transform",
+                &applicationTransformTypes),
+        @"applicationSceneViewTransformTypes": applicationTransformTypes,
         @"applicationSceneViewWindowToken":
             MFScenePresenterOwnerObjectToken(applicationWindow),
         @"sceneHandleToken": MFScenePresenterOwnerObjectToken(exactHandle),
@@ -479,7 +544,21 @@ MFScenePresenterOwnerViewEvidenceV148(id rootView) {
         @"sceneIdentifier":
             [sceneIdentifierValue isKindOfClass:NSString.class] ?
                 sceneIdentifierValue : @"",
-        @"sceneIdentifierGetterTypes": sceneIdentifierTypes
+        @"sceneIdentifierGetterTypes": sceneIdentifierTypes,
+        @"firstCandidateLayerToken":
+            MFScenePresenterOwnerObjectToken(firstCandidateLayer),
+        @"firstCandidateLayerClass":
+            MFScenePresenterOwnerClassToken(firstCandidateLayer),
+        @"firstCandidateLayerFrame": MFScenePresenterOwnerRectGetter(
+            firstCandidateLayer, @"frame", NULL),
+        @"firstCandidateLayerBounds": MFScenePresenterOwnerRectGetter(
+            firstCandidateLayer, @"bounds", NULL),
+        @"firstCandidateLayerAffineTransform":
+            MFScenePresenterOwnerAffineTransformGetter(
+                firstCandidateLayer, @"affineTransform",
+                &candidateLayerTransformTypes),
+        @"firstCandidateLayerAffineTransformTypes":
+            candidateLayerTransformTypes
     };
 }
 
@@ -508,7 +587,8 @@ MFScenePresenterOwnerPresenterEvidenceV148(id presenter) {
         presenter, @"scene", &sceneTypes
     );
     BOOL relevant = [identifier containsString:
-        @"SBDeviceApplicationSceneViewController"];
+        @"SBDeviceApplicationSceneViewController"] ||
+        [identifier hasPrefix:@"sceneID:"];
     NSString *presentationViewTypes = @"";
     id presentationView = relevant ? MFScenePresenterOwnerObjectGetter(
         presenter, @"presentationView", &presentationViewTypes
@@ -1631,6 +1711,46 @@ static void MFScenePresenterOwnerInvokeHook(
               newView[@"sceneIdentifier"] ?: @"",
               newView[@"candidateLayerClasses"] ?: @[],
               newView[@"contentsLayerCount"] ?: @0);
+        for (NSDictionary<NSString *, id> *entry in @[
+                @{ @"phase": @"pre", @"evidence": preEvidence },
+                @{ @"phase": @"post", @"evidence": postEvidence },
+                @{ @"phase": @"new", @"evidence": newEvidence }
+            ]) {
+            NSDictionary<NSString *, id> *evidence = entry[@"evidence"];
+            if (![evidence[@"relevantApplicationPresenter"] boolValue]) {
+                continue;
+            }
+            NSDictionary<NSString *, id> *viewEvidence =
+                [evidence[@"viewEvidence"] isKindOfClass:NSDictionary.class] ?
+                    evidence[@"viewEvidence"] : @{};
+            NSLog(@"[MeiFlow] small-window evidence stage=presenter-geometry-v149 transition=%@ phase=%@ presenter=%@ identifier=%@ presentationView=%@ rootFrame=%@ rootBounds=%@ rootTransform=%@ rootWindow=%@ rootLayer=%@ rootLayerFrame=%@ rootLayerBounds=%@ rootLayerAffine=%@ applicationView=%@ applicationFrame=%@ applicationBounds=%@ applicationTransform=%@ applicationWindow=%@ firstCandidateLayer=%@ firstCandidateClass=%@ firstCandidateFrame=%@ firstCandidateBounds=%@ firstCandidateAffine=%@ candidateLayers=%@ contentsLayers=%@ concreteRemoteLayer=%d observerOnly=1 newGeometrySetterInvoked=0 ownerSetterInvoked=0 presentationViewFrameMutated=0 clientOrientationMutated=0",
+                  diagnosticObservation[@"handoffTransition"] ?: @"",
+                  entry[@"phase"] ?: @"",
+                  evidence[@"presenterToken"] ?: @"",
+                  evidence[@"identifier"] ?: @"",
+                  viewEvidence[@"rootViewToken"] ?: @"",
+                  viewEvidence[@"rootFrame"] ?: @"",
+                  viewEvidence[@"rootBounds"] ?: @"",
+                  viewEvidence[@"rootTransform"] ?: @"",
+                  viewEvidence[@"rootWindowToken"] ?: @"",
+                  viewEvidence[@"rootLayerToken"] ?: @"",
+                  viewEvidence[@"rootLayerFrame"] ?: @"",
+                  viewEvidence[@"rootLayerBounds"] ?: @"",
+                  viewEvidence[@"rootLayerAffineTransform"] ?: @"",
+                  viewEvidence[@"applicationSceneViewToken"] ?: @"",
+                  viewEvidence[@"applicationSceneViewFrame"] ?: @"",
+                  viewEvidence[@"applicationSceneViewBounds"] ?: @"",
+                  viewEvidence[@"applicationSceneViewTransform"] ?: @"",
+                  viewEvidence[@"applicationSceneViewWindowToken"] ?: @"",
+                  viewEvidence[@"firstCandidateLayerToken"] ?: @"",
+                  viewEvidence[@"firstCandidateLayerClass"] ?: @"",
+                  viewEvidence[@"firstCandidateLayerFrame"] ?: @"",
+                  viewEvidence[@"firstCandidateLayerBounds"] ?: @"",
+                  viewEvidence[@"firstCandidateLayerAffineTransform"] ?: @"",
+                  viewEvidence[@"candidateLayerClasses"] ?: @[],
+                  viewEvidence[@"contentsLayerCount"] ?: @0,
+                  [viewEvidence[@"concreteRemoteLayerEvidence"] boolValue]);
+        }
     }
 
     NSLog(@"[MeiFlow] small-window presenter-owner-observer stage=setter-shadow-observed receiver=%@ receiverClass=%@ sequence=%@ knownBefore=%@ shadowOld=%@ new=%@ scene=%@ setterMain=%@ authoritative=%@ mode=%@",
