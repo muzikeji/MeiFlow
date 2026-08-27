@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-27
-170真机已确认竖竖冷启动真实Surface与肉眼画面正常；竖横冷/热均因App client bounds保持`393×852`而timeout，且录屏为局部黑卡约13秒后消失。当前源码候选`0.8.8-171`增加SpringBoard-only正常全屏横屏控制样本取证，并修复前台WorkspaceFull portrait App误用Direct route提前建target导致的Lease commit失败。runtime `0.8.8` / build `808` / schema `68`
+171真机已确认前台微信按source-release-first复用同一Scene并完成Mini/Floating commit；正常全屏王者证明Main Display/Layout整体切换`852×393/landscapeRight`，而Panda Direct仍只让server/Host横屏、client保持`393×852`。171 Probe因桌面图标启动绕过Workspace open-request hook而0条命中；当前源码候选`0.8.8-172`改用现有exact MainTransition Prepare与front display 2秒会合触发同一七点只读样本。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,6 +32,17 @@
 
 ## 2. 当前待开发项
 
+### D0.X `0.8.8-172` 图标启动 MainTransition/front-display 取证会合
+
+- **171微信验收**：`source-release-first-v171(providerCreated=0)`后约1.87秒，同一微信Scene/handle/process连续两次release sample成立；再stage Presenter，`393×852` client/Host、live binding、Mini input与Floating commit全部通过。前台微信→同一微信小窗的170 Lease时序回归已由日志闭合。
+- **171系统控制**：正常图标启动王者时，Main `FBSDisplayLayout`由`393×852/portrait/Home primary`整体切换到`852×393/landscapeRight/王者 primary`；Panda冷Direct则server Scene/Host=`852×393`而client=`393×852/orientation=1`，约13.04秒后timeout，Main Display保持portrait。raw与完整裁决见[`evidence/171_LIVE_VALIDATION_AND_PROBE_GAP.md`](evidence/171_LIVE_VALIDATION_AND_PROBE_GAP.md)。
+- **171 Probe缺口**：`workspace-orientation-route/class/sample-v171`均为0；桌面图标启动绕过三个Workspace open-request hook。Probe getter实现没有失败或异常，触发入口错误。
+- **172触发修正**：复用现有`MFSystemMainTransitionPrepareDidObserveNotification`，不改变AppSwitcher active-state分类；通知附带系统description已有的`fromOrientation/toOrientation`，避免同帧resolver先更新造成漏判。再与`MFSceneTaskLifecycleBridge.frontDisplayDidChangeObserver`解析出的exact frontmost bundle会合。纯C门要求exact/main/home→application/target landscape/prepare portrait/non-duplicate和`0...2s`间隔。准入后复用七点采样，并显式读取`uiPresentationManager/defaultPresentationContext/resizesHostedContext/stopsHitTestTransformAccumulation/presentedLayerTypes/hostTransformer/layerPresentationOverrides`。
+- **安全边界**：只在SpringBoard执行；无App侧新代码、无`UIScreen.mainScreen`、无KVC/description、无setter、无Scene/layout/presentation mutation、无第二Scene、无pixel rotation、无Presenter refresh。微信与四方向生产路由不依赖Probe结果。
+- **离线验证**：`git diff --check`与完整`tests/run.sh`通过。测试日志=`/private/tmp/meiflow-088172-tests.log`，`49690` bytes/`221`行，SHA-256=`400a50e92b6193b271e06f99e6fd2076698666ffab42086dbf05345bf5cf1e24`。Final构建日志=`/private/tmp/meiflow-088172-build.log`，`10601` bytes/`125`行，SHA-256=`cb20b17078260c0023b8ed1d981c831d10b6255276f7337b9eefa98d0220e20a`。
+- **候选包**：`packages/com.xcode.meiflow_0.8.8-172_iphoneos-arm64e.deb`，`724096` bytes，SHA-256=`d7f4dd253e1dad2aa27a3873969cbead0f8d3600967d2627a5f2361352469251`；control=`0.8.8-172/iphoneos-arm64e/Installed-Size 2488`；主/Prefs UUID=`D1E87713-BEAF-337F-8995-3D01137CCDF2` / `8F017710-4F84-3D25-80E1-BAED7636A291`，均为arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/debug；审计目录=`/private/tmp/meiflow-088172-final-audit.D8NfoQ`。
+- **状态**：待实机。只需竖屏Home正常点击冷王者并等待至少6秒。成功取证必须依次出现`orientation-main-transition-prepare-v172`、`orientation-front-display-rendezvous-v172`、`orientation-class-contracts-v172`及七个`workspace-orientation-control-sample-v172`；172不要求Panda竖横行为改变。
+
 ### D0.W `0.8.8-171` 横屏client权威取证与前台微信source-release-first修复
 
 - **170竖横直接证据**：冷王者正确识别`mask=24/preferred=3/crossAspect=1`，server/parameter/首代Host均为`852×393`，Shell=`380×199.282`；App client却保持`orientation=1/bounds=393×852`并在12.881秒后timeout。热复用又证明server/parameter已为`orientation=3/frame=852×393/angle=90/map resolver canonical`，但Host/client bounds仍为`393×852`，再次timeout。两轮PID/Scene/layer均存活，无Crash/Jetsam/watchdog。完整分析见[`evidence/170_PORTRAIT_LANDSCAPE_ANALYSIS.md`](evidence/170_PORTRAIT_LANDSCAPE_ANALYSIS.md)。
@@ -39,7 +50,7 @@
 - **微信根因与修复**：170在前台微信→微信小窗时选择DirectSystemScene，但SurfaceLease source为WorkspaceFull/Prepared；Provider和reveal早于Home source release，commit必然拒绝。Core新增`MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease`：无source Direct立即stage；有source ExactOwnerHandoff允许make-before-break；有source Direct固定先进入`WaitingWorkspaceRelease`，两次exact lifecycle release sample后才沿现有Provider打开同一Scene。未扩大portrait exact-handoff capability。
 - **离线验证**：`git diff --check`与完整`tests/run.sh`通过。测试日志=`/private/tmp/meiflow-088171-tests.log`，`49690` bytes/`221`行，SHA-256=`40b2f562ea74bc51fbc90cfda535f42544d1e546f7353c0b1d17ddffdecbc254`。Final构建日志=`/private/tmp/meiflow-088171-preflight-build.log`，`10505` bytes/`124`行，SHA-256=`35e69736fdd8b5e69109c1746ac1848b375f7ef2216de93b34855dc2b83991fe`。
 - **候选包**：`packages/com.xcode.meiflow_0.8.8-171_iphoneos-arm64e.deb`，`721478` bytes，SHA-256=`1263e852b4ef948cdb4d7870ecbd623d5fe02d44ba62881c46471a36face4d11`；control=`0.8.8-171/iphoneos-arm64e/Installed-Size 2488`；主/Prefs UUID=`5F28511F-0544-3D1E-9D33-2A19129E77AE` / `F274AB07-24CD-3EFF-91F0-DE308311EE35`，均为arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/debug；审计目录=`/private/tmp/meiflow-088171-final-audit.9R4ZFa`。
-- **状态**：待实机。功能先测“微信当前全屏前台→触发同一微信小窗”，必须出现`source-release-first-v171→source-owner-released-v171→target-staging-admitted-v171→floating-owner-committed`。取证再从竖屏Home正常点击王者图标全屏进入，等待至少5秒，必须产生route/class-contract/七点sample完整链；171本身不要求竖横小窗行为改善。
+- **状态**：微信功能日志已通过；正常全屏和Panda Direct对照已闭合Main Display/Layout差异。171自定义Probe入口0命中，取证未完成并由172接替。
 
 ### D0.V `0.8.8-170` source-less DirectSystemScene staging 准入修复
 

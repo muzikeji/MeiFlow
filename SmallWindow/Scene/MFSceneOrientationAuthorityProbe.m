@@ -1,6 +1,7 @@
 #import "MFSceneOrientationAuthorityProbe.h"
 
 #import "Runtime/MFSceneStateBridge.h"
+#import "MFSceneOrientationEvidencePolicy.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInstalledOrientationPolicy.h"
 #import "MFSmallWindowOrientationGeometry.h"
@@ -13,6 +14,7 @@
 #import <string.h>
 
 static const NSUInteger MFSceneOrientationProbeMaximumSamples = 32;
+static const NSTimeInterval MFSceneOrientationProbeRendezvousWindow = 2.0;
 
 static const char *MFSceneOrientationProbeUnqualifiedType(const char *types) {
     if (types == NULL) {
@@ -170,7 +172,10 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeObjectSnapshot(
             @"transitionContext", @"scene", @"sceneEntity", @"entity",
             @"settings", @"clientSettings", @"displayConfiguration",
             @"interfaceOrientationMapResolver", @"spaceConfiguration",
-            @"layoutAttributes"
+            @"layoutAttributes", @"uiPresentationManager",
+            @"defaultPresentationContext", @"resizesHostedContext",
+            @"stopsHitTestTransformAccumulation", @"presentedLayerTypes",
+            @"hostTransformer", @"layerPresentationOverrides"
         ]) {
         NSDictionary *entry = MFSceneOrientationProbeGetterEntry(
             object, selectorName, includeObjectChildren);
@@ -278,14 +283,31 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
 }
 
 @interface MFSceneOrientationAuthorityProbe ()
+@property (nonatomic, assign) BOOL started;
 @property (nonatomic, assign) NSUInteger generation;
 @property (nonatomic, assign) NSUInteger eligibleRouteCount;
+@property (nonatomic, assign) NSUInteger frontDisplayRendezvousCount;
 @property (nonatomic, assign) NSUInteger sampleCount;
+@property (nonatomic, assign) NSUInteger generationSampleCount;
 @property (nonatomic, assign) NSUInteger skippedRouteCount;
+@property (nonatomic, assign) NSUInteger rejectedRendezvousCount;
 @property (nonatomic, copy) NSString *activeBundleIdentifier;
+@property (nonatomic, copy) NSString *pendingTransitionIdentifier;
+@property (nonatomic, strong, nullable) NSDate *pendingPrepareAt;
+@property (nonatomic, assign) NSInteger pendingPrepareDisplayOrientation;
+@property (nonatomic, assign) BOOL pendingPrepareDisplayPortrait;
+@property (nonatomic, copy) NSDictionary<NSString *, id> *pendingPrepareEvidence;
+@property (nonatomic, copy) NSString *pendingFrontBundleIdentifier;
+@property (nonatomic, strong, nullable) NSDate *pendingFrontAt;
+@property (nonatomic, assign) BOOL pendingFrontmostApplication;
+@property (nonatomic, copy) NSDictionary<NSString *, id> *pendingFrontEvidence;
+@property (nonatomic, copy) NSString *lastAcceptedRendezvousKey;
 @property (nonatomic, copy) NSDictionary<NSString *, id> *lastRouteEvidence;
 @property (nonatomic, copy) NSDictionary<NSString *, id> *lastSampleEvidence;
 @property (nonatomic, copy) NSDictionary<NSString *, id> *classContracts;
+
+- (void)handleMainTransitionPrepare:(NSNotification *)notification;
+- (void)attemptFrontDisplayRendezvous;
 @end
 
 @implementation MFSceneOrientationAuthorityProbe
@@ -296,11 +318,181 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
     dispatch_once(&onceToken, ^{
         probe = [self new];
         probe.activeBundleIdentifier = @"";
+        probe.pendingTransitionIdentifier = @"";
+        probe.pendingPrepareEvidence = @{};
+        probe.pendingFrontBundleIdentifier = @"";
+        probe.pendingFrontEvidence = @{};
+        probe.lastAcceptedRendezvousKey = @"";
         probe.lastRouteEvidence = @{};
         probe.lastSampleEvidence = @{};
         probe.classContracts = MFSceneOrientationProbeClassContracts();
     });
     return probe;
+}
+
+- (void)start {
+    if (self.started) {
+        return;
+    }
+    self.started = YES;
+    [NSNotificationCenter.defaultCenter
+        addObserver:self
+           selector:@selector(handleMainTransitionPrepare:)
+               name:MFSystemMainTransitionPrepareDidObserveNotification
+             object:nil];
+}
+
+- (void)handleMainTransitionPrepare:(NSNotification *)notification {
+    NSDictionary<NSString *, id> *info = notification.userInfo ?: @{};
+    NSString *transitionIdentifier = [info[@"transitionIdentifier"]
+        isKindOfClass:NSString.class] ? info[@"transitionIdentifier"] : @"";
+    BOOL exactPrepare = NSThread.isMainThread &&
+        [info[@"observerInstalled"] boolValue] &&
+        [info[@"exactEventClass"] boolValue] &&
+        ![info[@"duplicateFields"] boolValue] &&
+        [info[@"sourceMainThread"] boolValue] &&
+        [info[@"type"] isEqualToString:@"MainTransition"] &&
+        [info[@"phase"] isEqualToString:@"Prepare"] &&
+        [info[@"fromEnvironmentMode"] isEqualToString:@"home-screen"] &&
+        [info[@"targetEnvironmentMode"] isEqualToString:@"application"] &&
+        transitionIdentifier.length > 0;
+    if (!exactPrepare) {
+        return;
+    }
+    NSInteger displayOrientation = UIInterfaceOrientationUnknown;
+    NSDictionary<NSString *, id> *orientationDetails = nil;
+    MFResolveMainDisplayInterfaceOrientation(
+        &displayOrientation, &orientationDetails);
+    UIWindowScene *mainScene = MFMainSpringBoardWindowScene();
+    CGSize displaySize = mainScene.coordinateSpace.bounds.size;
+    NSString *sourceOrientation = [info[@"fromInterfaceOrientation"]
+        isKindOfClass:NSString.class] ?
+            info[@"fromInterfaceOrientation"] : @"";
+    BOOL transitionFromPortrait =
+        [sourceOrientation isEqualToString:@"UIInterfaceOrientationPortrait"] ||
+        [sourceOrientation isEqualToString:
+            @"UIInterfaceOrientationPortraitUpsideDown"];
+    BOOL displayPortrait = UIInterfaceOrientationIsPortrait(
+            (UIInterfaceOrientation)displayOrientation) ||
+        (displayOrientation == UIInterfaceOrientationUnknown &&
+         displaySize.height > displaySize.width) || transitionFromPortrait;
+    self.pendingTransitionIdentifier = transitionIdentifier;
+    self.pendingPrepareAt = [NSDate date];
+    self.pendingPrepareDisplayOrientation = displayOrientation;
+    self.pendingPrepareDisplayPortrait = displayPortrait;
+    self.pendingPrepareEvidence = @{
+        @"transitionIdentifier": transitionIdentifier,
+        @"fromEnvironmentMode": info[@"fromEnvironmentMode"] ?: @"",
+        @"targetEnvironmentMode":
+            info[@"targetEnvironmentMode"] ?: @"",
+        @"fromInterfaceOrientation": sourceOrientation,
+        @"targetInterfaceOrientation":
+            info[@"targetInterfaceOrientation"] ?: @"",
+        @"displayOrientation": @(displayOrientation),
+        @"displayOrientationDetails": orientationDetails ?: @{},
+        @"displayBounds": mainScene == nil ? @"" :
+            NSStringFromCGRect(mainScene.coordinateSpace.bounds),
+        @"displayPortrait": @(displayPortrait),
+        @"exactPrepare": @YES,
+        @"observerOnly": @YES,
+        @"businessMutation": @NO
+    };
+    NSLog(@"[MeiFlow] small-window evidence stage=orientation-main-transition-prepare-v172 transitionID=%@ displayOrientation=%ld displayBounds=%@ displayPortrait=%d observerOnly=1 businessMutation=0",
+          transitionIdentifier,
+          (long)displayOrientation,
+          self.pendingPrepareEvidence[@"displayBounds"],
+          displayPortrait);
+    [self attemptFrontDisplayRendezvous];
+}
+
+- (void)observeFrontDisplay:(id)frontDisplay
+           bundleIdentifier:(NSString *)bundleIdentifier
+       frontmostApplication:(BOOL)frontmostApplication {
+    if (!NSThread.isMainThread) {
+        self.rejectedRendezvousCount += 1;
+        return;
+    }
+    self.pendingFrontBundleIdentifier = [bundleIdentifier copy] ?: @"";
+    self.pendingFrontAt = [NSDate date];
+    self.pendingFrontmostApplication = frontmostApplication;
+    self.pendingFrontEvidence = @{
+        @"bundleIdentifier": self.pendingFrontBundleIdentifier,
+        @"frontmostApplication": @(frontmostApplication),
+        @"frontDisplay": MFSceneOrientationProbeObjectSnapshot(
+            frontDisplay, YES),
+        @"observerOnly": @YES,
+        @"businessMutation": @NO
+    };
+    [self attemptFrontDisplayRendezvous];
+}
+
+- (void)attemptFrontDisplayRendezvous {
+    if (self.pendingPrepareAt == nil || self.pendingFrontAt == nil) {
+        return;
+    }
+    NSTimeInterval interval = [self.pendingFrontAt
+        timeIntervalSinceDate:self.pendingPrepareAt];
+    NSDictionary<NSString *, id> *policy =
+        MFSmallWindowInstalledOrientationPolicy(
+            self.pendingFrontBundleIdentifier,
+            self.pendingPrepareDisplayOrientation) ?: @{};
+    MFSmallWindowOrientationAspect targetAspect =
+        (MFSmallWindowOrientationAspect)[policy[@"aspectValue"] integerValue];
+    NSString *rendezvousKey = [NSString stringWithFormat:@"%@#%@",
+        self.pendingTransitionIdentifier,
+        self.pendingFrontBundleIdentifier];
+    BOOL duplicate = rendezvousKey.length > 1 &&
+        [self.lastAcceptedRendezvousKey isEqualToString:rendezvousKey];
+    MFSceneOrientationEvidenceRendezvousInputs inputs = {
+        .exactPrepare = self.pendingTransitionIdentifier.length > 0,
+        .prepareOnMainThread = YES,
+        .transitionIdentifierPresent =
+            self.pendingTransitionIdentifier.length > 0,
+        .fromHomeScreen = [self.pendingPrepareEvidence[
+            @"fromEnvironmentMode"] isEqualToString:@"home-screen"],
+        .toApplication = [self.pendingPrepareEvidence[
+            @"targetEnvironmentMode"] isEqualToString:@"application"],
+        .frontmostApplication = self.pendingFrontmostApplication,
+        .targetBundlePresent = self.pendingFrontBundleIdentifier.length > 0,
+        .targetLandscapeConstrained =
+            [policy[@"constrained"] boolValue] &&
+            targetAspect == MFSmallWindowOrientationAspectLandscape,
+        .displayPortraitAtPrepare = self.pendingPrepareDisplayPortrait,
+        .duplicateRendezvous = duplicate,
+        .intervalSeconds = interval
+    };
+    BOOL admitted = MFSceneOrientationEvidenceRendezvousAllowed(
+        inputs, MFSceneOrientationProbeRendezvousWindow);
+    if (!admitted) {
+        self.rejectedRendezvousCount += 1;
+        return;
+    }
+    self.lastAcceptedRendezvousKey = rendezvousKey;
+    self.frontDisplayRendezvousCount += 1;
+    self.eligibleRouteCount += 1;
+    self.generation += 1;
+    self.generationSampleCount = 0;
+    self.activeBundleIdentifier = self.pendingFrontBundleIdentifier;
+    NSUInteger generation = self.generation;
+    NSDictionary<NSString *, id> *evidence = @{
+        @"generation": @(generation),
+        @"transitionIdentifier": self.pendingTransitionIdentifier,
+        @"bundleIdentifier": self.activeBundleIdentifier,
+        @"intervalSeconds": @(interval),
+        @"targetOrientationPolicy": policy,
+        @"prepare": self.pendingPrepareEvidence ?: @{},
+        @"frontDisplay": self.pendingFrontEvidence ?: @{},
+        @"observerOnly": @YES,
+        @"setterInvoked": @NO,
+        @"businessMutation": @NO
+    };
+    self.lastRouteEvidence = evidence;
+    NSLog(@"[MeiFlow] small-window evidence stage=orientation-front-display-rendezvous-v172 json=%@",
+          MFSceneOrientationProbeJSONString(evidence));
+    NSLog(@"[MeiFlow] small-window evidence stage=orientation-class-contracts-v172 json=%@ getterOnly=1 setterInvoked=0 businessMutation=0",
+          MFSceneOrientationProbeJSONString(self.classContracts));
+    [self scheduleSamplesForBundleIdentifier:self.activeBundleIdentifier
+                                  generation:generation];
 }
 
 - (BOOL)eligibleTargetBundleIdentifier:(NSString *)bundleIdentifier
@@ -336,7 +528,8 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
                           phase:(NSString *)phase {
     if (generation != self.generation ||
         ![self.activeBundleIdentifier isEqualToString:bundleIdentifier] ||
-        self.sampleCount >= MFSceneOrientationProbeMaximumSamples) {
+        self.generationSampleCount >=
+            MFSceneOrientationProbeMaximumSamples) {
         return;
     }
     id scene = nil;
@@ -353,6 +546,10 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
     UIWindowScene *mainScene = MFMainSpringBoardWindowScene();
     id settingsObject = MFSceneOrientationProbeObjectGetter(
         scene, @"settings");
+    id presentationManager = MFSceneOrientationProbeObjectGetter(
+        scene, @"uiPresentationManager");
+    id defaultPresentationContext = MFSceneOrientationProbeObjectGetter(
+        presentationManager, @"defaultPresentationContext");
     NSDictionary<NSString *, id> *evidence = @{
         @"phase": phase ?: @"",
         @"generation": @(generation),
@@ -372,6 +569,11 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
         @"handle": MFSceneOrientationProbeObjectSnapshot(handle, YES),
         @"clientProcess": MFSceneOrientationProbeObjectSnapshot(
             clientProcess, NO),
+        @"presentationManager": MFSceneOrientationProbeObjectSnapshot(
+            presentationManager, YES),
+        @"defaultPresentationContext":
+            MFSceneOrientationProbeObjectSnapshot(
+                defaultPresentationContext, YES),
         @"lifecycle": MFSceneOrientationProbeCompactLifecycle(
             MFApplicationSceneLifecycleSnapshot(scene)),
         @"clientBridge": MFSceneOrientationProbeCompactClient(
@@ -385,8 +587,9 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
         @"businessMutation": @NO
     };
     self.sampleCount += 1;
+    self.generationSampleCount += 1;
     self.lastSampleEvidence = evidence;
-    NSLog(@"[MeiFlow] small-window evidence stage=workspace-orientation-control-sample-v171 json=%@",
+    NSLog(@"[MeiFlow] small-window evidence stage=workspace-orientation-control-sample-v172 json=%@",
           MFSceneOrientationProbeJSONString(evidence));
 }
 
@@ -456,11 +659,11 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
         @"businessMutation": @NO
     };
     self.lastRouteEvidence = evidence;
-    NSLog(@"[MeiFlow] small-window evidence stage=workspace-orientation-control-route-v171 json=%@",
+    NSLog(@"[MeiFlow] small-window evidence stage=workspace-orientation-control-route-v172 json=%@",
           MFSceneOrientationProbeJSONString(evidence));
     if ([stage isEqualToString:@"will-handle"] &&
         self.eligibleRouteCount == 1) {
-        NSLog(@"[MeiFlow] small-window evidence stage=workspace-orientation-class-contracts-v171 json=%@ getterOnly=1 setterInvoked=0 businessMutation=0",
+        NSLog(@"[MeiFlow] small-window evidence stage=workspace-orientation-class-contracts-v172 json=%@ getterOnly=1 setterInvoked=0 businessMutation=0",
               MFSceneOrientationProbeJSONString(self.classContracts));
     }
     if ([stage isEqualToString:@"returned"]) {
@@ -473,8 +676,12 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
     return @{
         @"generation": @(self.generation),
         @"eligibleRouteCount": @(self.eligibleRouteCount),
+        @"frontDisplayRendezvousCount": @(
+            self.frontDisplayRendezvousCount),
         @"sampleCount": @(self.sampleCount),
+        @"generationSampleCount": @(self.generationSampleCount),
         @"skippedRouteCount": @(self.skippedRouteCount),
+        @"rejectedRendezvousCount": @(self.rejectedRendezvousCount),
         @"activeBundleIdentifier": self.activeBundleIdentifier ?: @"",
         @"lastRouteEvidence": self.lastRouteEvidence ?: @{},
         @"lastSampleEvidence": self.lastSampleEvidence ?: @{},

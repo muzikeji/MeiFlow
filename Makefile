@@ -90,6 +90,7 @@ MF_SMALL_WINDOW_SCENE_FILES = \
 	SmallWindow/Scene/MFWorkspaceRouteObserver.m \
 	SmallWindow/Scene/MFWorkspaceHandoffTransaction.m \
 	SmallWindow/Scene/MFSceneSystemBackgroundTransition.m \
+	SmallWindow/Scene/MFSceneOrientationEvidencePolicy.c \
 	SmallWindow/Scene/MFSceneExecutionLease.m \
 	SmallWindow/Scene/MFScenePresentationLease.m \
 	SmallWindow/Scene/MFSceneSurfaceHandoff.m \

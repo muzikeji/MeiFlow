@@ -326,6 +326,9 @@
     NSLog(@"[MeiFlow] small-window report-store stage=legacy-keys-cleared synchronized=%@",
           legacyReportKeysRemoved ? @"yes" : @"no");
     __weak typeof(self) weakSelf = self;
+    MFSceneOrientationAuthorityProbe *orientationAuthorityProbe =
+        [MFSceneOrientationAuthorityProbe sharedProbe];
+    [orientationAuthorityProbe start];
     MFSceneTaskLifecycleBridge *taskBridge =
         [MFSceneTaskLifecycleBridge sharedBridge];
     taskBridge.frontDisplayDidChangeObserver = ^(id frontDisplay) {
@@ -339,6 +342,12 @@
         MFFrontmostApplicationResolutionState frontmostState =
             MFResolveFrontmostApplication(
                 &frontmostBundleIdentifier, NULL);
+        [orientationAuthorityProbe
+            observeFrontDisplay:frontDisplay
+               bundleIdentifier:frontmostBundleIdentifier ?: @""
+           frontmostApplication:
+                frontmostState ==
+                    MFFrontmostApplicationResolutionStateApplication];
         if (!self.routerTransitionInFlight &&
             frontmostState ==
                 MFFrontmostApplicationResolutionStateApplication &&

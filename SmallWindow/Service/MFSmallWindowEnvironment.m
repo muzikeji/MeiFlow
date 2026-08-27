@@ -162,6 +162,10 @@ void MFSystemAppSwitcherObserveTransitionDescription(NSString *description) {
             components, @"fromEnvironmentMode", &duplicate);
         NSString *targetMode = MFSystemAppSwitcherDescriptionField(
             components, @"toEnvironmentMode", &duplicate);
+        NSString *sourceOrientation = MFSystemAppSwitcherDescriptionField(
+            components, @"fromOrientation", &duplicate);
+        NSString *targetOrientation = MFSystemAppSwitcherDescriptionField(
+            components, @"toOrientation", &duplicate);
         MFSystemSwitcherTargetEnvironmentMode mode =
             MFSystemSwitcherTargetEnvironmentModeUnrecognized;
         if ([targetMode isEqualToString:@"app-switcher"]) {
@@ -206,6 +210,8 @@ void MFSystemAppSwitcherObserveTransitionDescription(NSString *description) {
             @"phase": phase ?: @"",
             @"fromEnvironmentMode": sourceMode ?: @"",
             @"targetEnvironmentMode": targetMode ?: @"",
+            @"fromInterfaceOrientation": sourceOrientation ?: @"",
+            @"targetInterfaceOrientation": targetOrientation ?: @"",
             @"sourceMainThread": @(sourceMainThread),
             @"classifiedTransitionCount":
                 @(MFSystemAppSwitcherClassifiedTransitionCount),

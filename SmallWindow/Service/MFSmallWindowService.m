@@ -20,6 +20,7 @@
 #import "MFIOS17SceneSessionProvider.h"
 #import "MFSceneSurfaceHandoffSessionProvider.h"
 #import "MFSceneOwnerHandoffController.h"
+#import "MFSceneOrientationAuthorityProbe.h"
 #import "MFPassThroughWindow.h"
 #import "MFSmallWindowCoordinator.h"
 #import "MFSmallWindowEnvironment.h"

@@ -50,13 +50,13 @@ require "$MF_POLICY" \
 
 for required in \
     'MFSmallWindowResolveOpenRoute(' \
-    'stage=selected-v171' \
-    'stage=target-staging-admitted-v171' \
+    'stage=selected-v172' \
+    'stage=target-staging-admitted-v172' \
     'workspaceActivation=0' \
     'self.context.activeOpenRoute = openRoute;' \
     'self.context.activeOpenUsesSceneSurfaceHandoff = usesExactOwnerHandoff;' \
     'if (stageTargetBeforeSourceRelease)' \
-    'stage=source-release-first-v171' \
+    'stage=source-release-first-v172' \
     'MFSmallWindowOpenTransactionStateWaitingWorkspaceRelease' \
     'openingProvider = self.sessionProvider;' \
     'MFSceneSurfaceHandoffSessionProvider alloc'; do
