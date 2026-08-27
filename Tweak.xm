@@ -5,19 +5,21 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
-#import "MFRuntimeSupport.h"
+#import "Runtime/MFRuntimeSupport.h"
 #import "Barrage/MFAppRegistry.h"
-#import "Barrage/MFBridgeTransport.h"
+#import "Barrage/MFBarrageEventBridge.h"
+#import "Runtime/MFKeyboardClientRuntime.h"
 #import "Barrage/MFForegroundBarrageClient.h"
 #import "Barrage/MFNotificationEvent.h"
 #import "QuickReply/MFQuickReplyTransport.h"
+#import "QuickReply/MFQuickReplyPlatform.h"
 #import "QuickReply/MFQuickSessionDockCoordinator.h"
-#import "QuickReply/MFObservedPlatformQuickReplyProbe.h"
+#import "QuickReply/MFPlatformQuickReplyRuntime.h"
 #import "QuickReply/MFWeChatQuickReplyProbe.h"
-#import "SmallWindow/MFKeyboardCarrierController.h"
-#import "SmallWindow/MFSmallWindowService.h"
-#import "SmallWindow/MFNotificationSmallWindowController.h"
-#import "SmallWindow/MFNormalAppLaunchObserver.h"
+#import "SmallWindow/Presentation/MFKeyboardCarrierController.h"
+#import "SmallWindow/Service/MFSmallWindowService.h"
+#import "SmallWindow/Interaction/MFNotificationSmallWindowController.h"
+#import "SmallWindow/Interaction/MFNormalAppLaunchObserver.h"
 
 static NSSet<NSString *> *MFTargetSectionIDs;
 static NSDate *MFLoadedAt;
@@ -70,187 +72,7 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
     return NSClassFromString(@"UIApplication") != Nil;
 }
 
-static CGRect MFKeyboardPhysicalReferenceBounds;
-static BOOL MFKeyboardPhysicalReferenceBoundsAvailable;
-static id MFKeyboardFrameChangeObserver;
-static id MFKeyboardDidChangeFrameObserver;
-static id MFKeyboardDidShowObserver;
-static id MFKeyboardHideObserver;
-static id MFKeyboardDismissObserver;
-static NSUInteger MFKeyboardScreenReferenceLogCount;
-static NSUInteger MFKeyboardSceneReferenceLogCount;
-static NSUInteger MFKeyboardIntersectionLogCount;
-
-static id MFKeyboardObjectGetter(id object, NSString *selectorName) {
-    if (object == nil || selectorName.length == 0) {
-        return nil;
-    }
-    SEL selector = NSSelectorFromString(selectorName);
-    Method method = class_getInstanceMethod([object class], selector);
-    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
-    if (types == NULL || types[0] != '@' ||
-        method_getNumberOfArguments(method) != 2) {
-        return nil;
-    }
-    id (*sendObject)(id, SEL) = (id (*)(id, SEL))(void *)objc_msgSend;
-    @try {
-        return sendObject(object, selector);
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
-}
-
-static BOOL MFKeyboardExternalizationActiveForCurrentProcess(void) {
-    NSDictionary<NSString *, id> *state = [MFBridgeTransport
-        latestKeyboardExternalizationStateDictionary];
-    return [state[@"active"] boolValue] &&
-        [state[@"bundleIdentifier"] isEqualToString:
-            NSBundle.mainBundle.bundleIdentifier];
-}
-
-static BOOL MFKeyboardExternalizationTargetsAnotherContext(
-    UIWindowScene *windowScene
-) {
-    NSDictionary<NSString *, id> *state = [MFBridgeTransport
-        latestKeyboardExternalizationStateDictionary];
-    NSString *targetBundleIdentifier =
-        [state[@"bundleIdentifier"] isKindOfClass:NSString.class]
-            ? state[@"bundleIdentifier"] : @"";
-    NSString *targetSceneIdentifier =
-        [state[@"sceneIdentifier"] isKindOfClass:NSString.class]
-            ? state[@"sceneIdentifier"] : @"";
-    if (![state[@"active"] boolValue] ||
-        targetBundleIdentifier.length == 0 ||
-        targetSceneIdentifier.length == 0) {
-        return NO;
-    }
-    if (![targetBundleIdentifier isEqualToString:
-            NSBundle.mainBundle.bundleIdentifier]) {
-        return YES;
-    }
-    if (windowScene == nil) {
-        return NO;
-    }
-    id workspaceScene = MFKeyboardObjectGetter(windowScene, @"_scene");
-    id currentIdentifier = MFKeyboardObjectGetter(workspaceScene,
-                                                   @"identifier");
-    return [currentIdentifier isKindOfClass:NSString.class] &&
-        [currentIdentifier length] > 0 &&
-        ![currentIdentifier isEqualToString:targetSceneIdentifier];
-}
-
-static BOOL MFKeyboardExternalizationMatchesWindowScene(UIWindowScene *scene) {
-    NSDictionary<NSString *, id> *state = [MFBridgeTransport
-        latestKeyboardExternalizationStateDictionary];
-    NSString *targetSceneIdentifier =
-        [state[@"sceneIdentifier"] isKindOfClass:NSString.class]
-            ? state[@"sceneIdentifier"] : @"";
-    if (![state[@"active"] boolValue] || targetSceneIdentifier.length == 0 ||
-        ![state[@"bundleIdentifier"] isEqualToString:
-            NSBundle.mainBundle.bundleIdentifier] || scene == nil) {
-        return NO;
-    }
-    id workspaceScene = MFKeyboardObjectGetter(scene, @"_scene");
-    id currentIdentifier = MFKeyboardObjectGetter(workspaceScene,
-                                                   @"identifier");
-    return [currentIdentifier isKindOfClass:NSString.class] &&
-        [currentIdentifier isEqualToString:targetSceneIdentifier];
-}
-
-static void MFKeyboardRoundInputHostViews(UIView *rootView) {
-    if (![rootView isKindOfClass:UIView.class]) {
-        return;
-    }
-    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:rootView];
-    for (NSUInteger index = 0; index < queue.count && index < 96; index += 1) {
-        UIView *view = queue[index];
-        if ([view isKindOfClass:NSClassFromString(@"UIInputSetHostView")]) {
-            view.layer.cornerRadius = 28.0;
-            view.layer.masksToBounds = YES;
-        }
-        if (queue.count < 96) {
-            [queue addObjectsFromArray:view.subviews ?: @[]];
-        }
-    }
-}
-
-static void MFPublishKeyboardFrameNotification(NSNotification *notification) {
-    NSDictionary<NSString *, id> *state = [MFBridgeTransport
-        latestKeyboardExternalizationStateDictionary];
-    if (![state[@"active"] boolValue] ||
-        ![state[@"bundleIdentifier"] isEqualToString:
-            NSBundle.mainBundle.bundleIdentifier]) {
-        return;
-    }
-    UIWindowScene *matchedScene = nil;
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if ([scene isKindOfClass:UIWindowScene.class] &&
-            MFKeyboardExternalizationMatchesWindowScene((UIWindowScene *)scene)) {
-            matchedScene = (UIWindowScene *)scene;
-            break;
-        }
-    }
-    NSValue *frameValue = notification.userInfo[UIKeyboardFrameEndUserInfoKey];
-    if (matchedScene == nil ||
-        ![frameValue isKindOfClass:NSValue.class]) {
-        return;
-    }
-    CGRect frame = frameValue.CGRectValue;
-    BOOL visible = ![notification.name isEqualToString:
-        UIKeyboardWillHideNotification] &&
-        !CGRectIsEmpty(frame) &&
-        CGRectGetMinY(frame) < CGRectGetMaxY(matchedScene.screen.bounds) - 1.0;
-    [MFBridgeTransport publishKeyboardFrameDictionary:@{
-        @"bundleIdentifier": state[@"bundleIdentifier"] ?: @"",
-        @"sceneIdentifier": state[@"sceneIdentifier"] ?: @"",
-        @"serverIdentifier": state[@"serverIdentifier"] ?: @"",
-        @"visible": @(visible),
-        @"x": @(frame.origin.x),
-        @"y": @(frame.origin.y),
-        @"width": @(frame.size.width),
-        @"height": @(frame.size.height),
-        @"duration": notification.userInfo[
-            UIKeyboardAnimationDurationUserInfoKey] ?: @0,
-        @"curve": notification.userInfo[
-            UIKeyboardAnimationCurveUserInfoKey] ?: @0,
-        @"generation": state[@"generation"] ?: @0,
-        @"capturedAt": [NSDate date]
-    }];
-}
-
-static void MFHandleKeyboardDismissalRequest(void) {
-    NSDictionary<NSString *, id> *state = [MFBridgeTransport
-        latestKeyboardExternalizationStateDictionary];
-    NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier ?: @"";
-    NSString *targetSceneIdentifier =
-        [state[@"sceneIdentifier"] isKindOfClass:NSString.class] ?
-            state[@"sceneIdentifier"] : @"";
-    if (![state[@"active"] boolValue] || bundleIdentifier.length == 0 ||
-        targetSceneIdentifier.length == 0 ||
-        ![state[@"bundleIdentifier"] isEqualToString:bundleIdentifier]) {
-        return;
-    }
-    NSUInteger endedWindowCount = 0;
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class] ||
-            !MFKeyboardExternalizationMatchesWindowScene(
-                (UIWindowScene *)scene)) {
-            continue;
-        }
-        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-            if ([window endEditing:YES]) {
-                endedWindowCount += 1;
-            }
-        }
-    }
-    NSLog(@"[MeiFlow] keyboard-hook route=dismiss-for-small-window-move bundle=%@ scene=%@ generation=%@ endedWindows=%lu exactTarget=1",
-          bundleIdentifier,
-          targetSceneIdentifier,
-          state[@"generation"] ?: @0,
-          (unsigned long)endedWindowCount);
-}
-
-static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations) {
+ static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations) {
     NSString *sectionID = bulletin.sectionID;
     if (![MFTargetSectionIDs containsObject:sectionID]) {
         return;
@@ -293,7 +115,7 @@ static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
         message:bulletin.message
         date:publicationDate];
     NSDictionary<NSString *, id> *configuration = MFBarrageConfigurationSnapshot();
-    [MFBridgeTransport publishEventDictionary:@{
+    [MFBarrageEventBridge publishEvent:@{
         @"eventIdentifier": event.eventIdentifier,
         @"sectionIdentifier": event.sectionIdentifier,
         @"appDisplayName": event.appDisplayName,
@@ -309,27 +131,8 @@ static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
 %hook UITextEffectsWindow
 
 - (CGSize)keyboardScreenReferenceSize {
-    BOOL active = MFKeyboardExternalizationActiveForCurrentProcess();
-    if (active && MFKeyboardPhysicalReferenceBoundsAvailable) {
-        CGSize physicalSize = MFKeyboardPhysicalReferenceBounds.size;
-        if (MFKeyboardScreenReferenceLogCount < 12) {
-            MFKeyboardScreenReferenceLogCount += 1;
-            NSLog(@"[MeiFlow] keyboard-hook route=screen-reference-physical callOriginal=0 active=1 physicalAvailable=1 size=%@ sample=%lu",
-                  NSStringFromCGSize(physicalSize),
-                  (unsigned long)MFKeyboardScreenReferenceLogCount);
-        }
-        return physicalSize;
-    }
-    CGSize original = %orig;
-    if (MFKeyboardScreenReferenceLogCount < 12) {
-        MFKeyboardScreenReferenceLogCount += 1;
-        NSLog(@"[MeiFlow] keyboard-hook route=screen-reference-original callOriginal=1 active=%d physicalAvailable=%d size=%@ sample=%lu",
-              active,
-              MFKeyboardPhysicalReferenceBoundsAvailable,
-              NSStringFromCGSize(original),
-              (unsigned long)MFKeyboardScreenReferenceLogCount);
-    }
-    return original;
+    return [MFKeyboardClientRuntime
+        keyboardScreenReferenceSizeUsingOriginal:%orig];
 }
 
 %end
@@ -338,28 +141,8 @@ static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
 
 - (CGRect)_referenceBounds {
     CGRect original = %orig;
-    UIScreen *screen = self.screen ?: UIScreen.mainScreen;
-    CGFloat nativeScale = screen.nativeScale;
-    CGRect nativeBounds = screen.nativeBounds;
-    if (nativeScale > 0.0 && !CGRectIsEmpty(nativeBounds)) {
-        MFKeyboardPhysicalReferenceBounds = CGRectMake(
-            nativeBounds.origin.x / nativeScale,
-            nativeBounds.origin.y / nativeScale,
-            nativeBounds.size.width / nativeScale,
-            nativeBounds.size.height / nativeScale
-        );
-        MFKeyboardPhysicalReferenceBoundsAvailable = YES;
-    }
-    if (MFKeyboardSceneReferenceLogCount < 12) {
-        MFKeyboardSceneReferenceLogCount += 1;
-        NSLog(@"[MeiFlow] keyboard-hook route=scene-reference original=%@ nativeBounds=%@ nativeScale=%.3f physicalAvailable=%d physical=%@ sample=%lu",
-              NSStringFromCGRect(original),
-              NSStringFromCGRect(nativeBounds),
-              nativeScale,
-              MFKeyboardPhysicalReferenceBoundsAvailable,
-              NSStringFromCGRect(MFKeyboardPhysicalReferenceBounds),
-              (unsigned long)MFKeyboardSceneReferenceLogCount);
-    }
+    [MFKeyboardClientRuntime observeReferenceBoundsForScene:self
+                                                  original:original];
     return original;
 }
 
@@ -370,67 +153,10 @@ static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
 - (CGFloat)intersectionHeightForWindowScene:(UIWindowScene *)windowScene
                     isLocalMinimumHeightOut:(BOOL *)isLocalMinimumHeightOut
                      ignoreHorizontalOffset:(BOOL)ignoreHorizontalOffset {
-    CGFloat original = %orig;
-    BOOL sceneMatched = MFKeyboardExternalizationMatchesWindowScene(windowScene);
-    if (!sceneMatched) {
-        if (MFKeyboardExternalizationTargetsAnotherContext(windowScene)) {
-            if (MFKeyboardIntersectionLogCount < 12) {
-                MFKeyboardIntersectionLogCount += 1;
-                NSLog(@"[MeiFlow] keyboard-hook route=intersection-non-target-suppressed sceneMatched=0 original=%.3f result=0 sample=%lu",
-                      original,
-                      (unsigned long)MFKeyboardIntersectionLogCount);
-            }
-            return 0.0;
-        }
-        if (MFKeyboardIntersectionLogCount < 12) {
-            MFKeyboardIntersectionLogCount += 1;
-            NSLog(@"[MeiFlow] keyboard-hook route=intersection-original sceneMatched=0 original=%.3f sample=%lu",
-                  original,
-                  (unsigned long)MFKeyboardIntersectionLogCount);
-        }
-        return original;
-    }
-
-    UIWindow *keyboardWindow = MFKeyboardObjectGetter(self, @"keyboardWindow");
-    if ([keyboardWindow isKindOfClass:UIWindow.class]) {
-        MFKeyboardRoundInputHostViews(keyboardWindow);
-    }
-    if (UIInterfaceOrientationIsLandscape(windowScene.interfaceOrientation)) {
-        if (MFKeyboardIntersectionLogCount < 12) {
-            MFKeyboardIntersectionLogCount += 1;
-            NSLog(@"[MeiFlow] keyboard-hook route=intersection-landscape sceneMatched=1 original=%.3f result=0 sample=%lu",
-                  original,
-                  (unsigned long)MFKeyboardIntersectionLogCount);
-        }
-        return 0.0;
-    }
-    UIWindow *keyWindow = MFKeyboardObjectGetter(windowScene, @"keyWindow");
-    if (!MFKeyboardPhysicalReferenceBoundsAvailable ||
-        ![keyWindow isKindOfClass:UIWindow.class]) {
-        if (MFKeyboardIntersectionLogCount < 12) {
-            MFKeyboardIntersectionLogCount += 1;
-            NSLog(@"[MeiFlow] keyboard-hook route=intersection-original sceneMatched=1 physicalAvailable=%d keyWindow=%d original=%.3f sample=%lu",
-                  MFKeyboardPhysicalReferenceBoundsAvailable,
-                  [keyWindow isKindOfClass:UIWindow.class],
-                  original,
-                  (unsigned long)MFKeyboardIntersectionLogCount);
-        }
-        return original;
-    }
-    CGFloat externalHeight = original +
-        CGRectGetHeight(MFKeyboardPhysicalReferenceBounds) -
-        CGRectGetHeight(keyWindow.frame);
-    CGFloat result = MAX(0.0, externalHeight);
-    if (MFKeyboardIntersectionLogCount < 12) {
-        MFKeyboardIntersectionLogCount += 1;
-        NSLog(@"[MeiFlow] keyboard-hook route=intersection-portrait sceneMatched=1 original=%.3f keyWindow=%@ physical=%@ result=%.3f sample=%lu",
-              original,
-              NSStringFromCGRect(keyWindow.frame),
-              NSStringFromCGRect(MFKeyboardPhysicalReferenceBounds),
-              result,
-              (unsigned long)MFKeyboardIntersectionLogCount);
-    }
-    return result;
+    return [MFKeyboardClientRuntime
+        intersectionHeightForRemoteKeyboards:self
+                                  windowScene:windowScene
+                                     original:%orig];
 }
 
 %end
@@ -512,67 +238,28 @@ static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations)
         if (![bundleIdentifier isEqualToString:@"com.apple.springboard"]) {
             if (MFShouldStartForegroundClient(bundleIdentifier)) {
                 [MFForegroundBarrageClient start];
-                [MFBridgeTransport
-                    startKeyboardExternalizationClientForBundleIdentifier:
-                        bundleIdentifier];
+                [MFKeyboardClientRuntime
+                    startForBundleIdentifier:bundleIdentifier];
                 %init(MFUIKitKeyboardExternalizationHooks);
-                MFKeyboardFrameChangeObserver =
-                    [NSNotificationCenter.defaultCenter
-                        addObserverForName:UIKeyboardWillChangeFrameNotification
-                                    object:nil
-                                     queue:NSOperationQueue.mainQueue
-                                usingBlock:^(NSNotification *notification) {
-                    MFPublishKeyboardFrameNotification(notification);
-                }];
-                MFKeyboardDidChangeFrameObserver =
-                    [NSNotificationCenter.defaultCenter
-                        addObserverForName:UIKeyboardDidChangeFrameNotification
-                                    object:nil
-                                     queue:NSOperationQueue.mainQueue
-                                usingBlock:^(NSNotification *notification) {
-                    MFPublishKeyboardFrameNotification(notification);
-                }];
-                MFKeyboardDidShowObserver =
-                    [NSNotificationCenter.defaultCenter
-                        addObserverForName:UIKeyboardDidShowNotification
-                                    object:nil
-                                     queue:NSOperationQueue.mainQueue
-                                usingBlock:^(NSNotification *notification) {
-                    MFPublishKeyboardFrameNotification(notification);
-                }];
-                MFKeyboardHideObserver =
-                    [NSNotificationCenter.defaultCenter
-                        addObserverForName:UIKeyboardWillHideNotification
-                                    object:nil
-                                     queue:NSOperationQueue.mainQueue
-                                usingBlock:^(NSNotification *notification) {
-                    MFPublishKeyboardFrameNotification(notification);
-                }];
-                MFKeyboardDismissObserver =
-                    [NSNotificationCenter.defaultCenter
-                        addObserverForName:
-                            MFBridgeKeyboardDismissalRequestedNotification
-                                    object:MFBridgeTransport.class
-                                     queue:NSOperationQueue.mainQueue
-                                usingBlock:^(__unused NSNotification *note) {
-                    MFHandleKeyboardDismissalRequest();
-                }];
             }
-            if ([bundleIdentifier isEqualToString:@"com.tencent.xin"]) {
-                [[MFWeChatQuickReplyProbe sharedProbe] start];
-            }
-            if ([bundleIdentifier isEqualToString:@"com.tencent.mqq"] ||
-                [bundleIdentifier isEqualToString:
-                    @"com.ss.iphone.ugc.Aweme"]) {
-                [[MFObservedPlatformQuickReplyProbe sharedProbe]
-                    start];
+            switch (MFQuickReplyPlatformFromBundleIdentifier(
+                        bundleIdentifier)) {
+                case MFQuickReplyPlatformWeChat:
+                    [[MFWeChatQuickReplyProbe sharedProbe] start];
+                    break;
+                case MFQuickReplyPlatformQQ:
+                case MFQuickReplyPlatformDouyin:
+                    [[MFPlatformQuickReplyRuntime sharedRuntime] start];
+                    break;
+                case MFQuickReplyPlatformUnknown:
+                    break;
             }
             return;
         }
 
         MFLoadedAt = [NSDate date];
         MFTargetSectionIDs = MFMonitoredSectionIdentifiers();
-        [MFBridgeTransport startServer];
+        [MFBarrageEventBridge startSpringBoardServer];
         [MFQuickReplyTransport startSpringBoardServer];
         [[MFQuickSessionDockCoordinator sharedCoordinator] start];
         [[MFKeyboardCarrierController sharedController] start];

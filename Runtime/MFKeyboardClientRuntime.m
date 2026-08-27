@@ -1,0 +1,299 @@
+#import "MFKeyboardClientRuntime.h"
+
+#import "MFKeyboardStateBridge.h"
+
+#import <objc/message.h>
+#import <objc/runtime.h>
+
+static CGRect MFKeyboardClientPhysicalReferenceBounds;
+static BOOL MFKeyboardClientPhysicalReferenceBoundsAvailable;
+static id MFKeyboardClientFrameChangeObserver;
+static id MFKeyboardClientDidChangeFrameObserver;
+static id MFKeyboardClientDidShowObserver;
+static id MFKeyboardClientHideObserver;
+static id MFKeyboardClientDismissObserver;
+static NSUInteger MFKeyboardClientScreenReferenceLogCount;
+static NSUInteger MFKeyboardClientSceneReferenceLogCount;
+static NSUInteger MFKeyboardClientIntersectionLogCount;
+static BOOL MFKeyboardClientStarted;
+
+static id MFKeyboardClientObjectGetter(id object, NSString *selectorName) {
+    if (object == nil || selectorName.length == 0) {
+        return nil;
+    }
+    SEL selector = NSSelectorFromString(selectorName);
+    Method method = class_getInstanceMethod([object class], selector);
+    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
+    if (types == NULL || types[0] != '@' ||
+        method_getNumberOfArguments(method) != 2) {
+        return nil;
+    }
+    id (*sendObject)(id, SEL) = (id (*)(id, SEL))(void *)objc_msgSend;
+    @try {
+        return sendObject(object, selector);
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
+
+static BOOL MFKeyboardClientExternalizationActive(void) {
+    NSDictionary<NSString *, id> *state = [MFKeyboardStateBridge
+        latestExternalizationState];
+    return [state[@"active"] boolValue] &&
+        [state[@"bundleIdentifier"] isEqualToString:
+            NSBundle.mainBundle.bundleIdentifier];
+}
+
+static NSString *MFKeyboardClientSceneIdentifier(UIWindowScene *scene) {
+    id workspaceScene = MFKeyboardClientObjectGetter(scene, @"_scene");
+    id identifier = MFKeyboardClientObjectGetter(
+        workspaceScene, @"identifier");
+    return [identifier isKindOfClass:NSString.class] ? identifier : @"";
+}
+
+static BOOL MFKeyboardClientTargetsAnotherContext(UIWindowScene *scene) {
+    NSDictionary<NSString *, id> *state = [MFKeyboardStateBridge
+        latestExternalizationState];
+    NSString *targetBundle =
+        [state[@"bundleIdentifier"] isKindOfClass:NSString.class] ?
+            state[@"bundleIdentifier"] : @"";
+    NSString *targetScene =
+        [state[@"sceneIdentifier"] isKindOfClass:NSString.class] ?
+            state[@"sceneIdentifier"] : @"";
+    if (![state[@"active"] boolValue] || targetBundle.length == 0 ||
+        targetScene.length == 0) {
+        return NO;
+    }
+    if (![targetBundle isEqualToString:
+            NSBundle.mainBundle.bundleIdentifier]) {
+        return YES;
+    }
+    return scene != nil &&
+        ![MFKeyboardClientSceneIdentifier(scene) isEqualToString:targetScene];
+}
+
+static BOOL MFKeyboardClientMatchesScene(UIWindowScene *scene) {
+    NSDictionary<NSString *, id> *state = [MFKeyboardStateBridge
+        latestExternalizationState];
+    NSString *targetScene =
+        [state[@"sceneIdentifier"] isKindOfClass:NSString.class] ?
+            state[@"sceneIdentifier"] : @"";
+    return [state[@"active"] boolValue] && targetScene.length > 0 &&
+        [state[@"bundleIdentifier"] isEqualToString:
+            NSBundle.mainBundle.bundleIdentifier] &&
+        scene != nil &&
+        [MFKeyboardClientSceneIdentifier(scene) isEqualToString:targetScene];
+}
+
+static void MFKeyboardClientRoundInputHostViews(UIView *rootView) {
+    if (![rootView isKindOfClass:UIView.class]) {
+        return;
+    }
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:rootView];
+    for (NSUInteger index = 0; index < queue.count && index < 96; index += 1) {
+        UIView *view = queue[index];
+        if ([view isKindOfClass:NSClassFromString(@"UIInputSetHostView")]) {
+            view.layer.cornerRadius = 28.0;
+            view.layer.masksToBounds = YES;
+        }
+        if (queue.count < 96) {
+            [queue addObjectsFromArray:view.subviews ?: @[]];
+        }
+    }
+}
+
+static void MFKeyboardClientPublishFrame(NSNotification *notification) {
+    NSDictionary<NSString *, id> *state = [MFKeyboardStateBridge
+        latestExternalizationState];
+    if (![state[@"active"] boolValue] ||
+        ![state[@"bundleIdentifier"] isEqualToString:
+            NSBundle.mainBundle.bundleIdentifier]) {
+        return;
+    }
+    UIWindowScene *matchedScene = nil;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if ([scene isKindOfClass:UIWindowScene.class] &&
+            MFKeyboardClientMatchesScene((UIWindowScene *)scene)) {
+            matchedScene = (UIWindowScene *)scene;
+            break;
+        }
+    }
+    NSValue *frameValue = notification.userInfo[
+        UIKeyboardFrameEndUserInfoKey];
+    if (matchedScene == nil || ![frameValue isKindOfClass:NSValue.class]) {
+        return;
+    }
+    CGRect frame = frameValue.CGRectValue;
+    BOOL visible = ![notification.name isEqualToString:
+        UIKeyboardWillHideNotification] && !CGRectIsEmpty(frame) &&
+        CGRectGetMinY(frame) < CGRectGetMaxY(matchedScene.screen.bounds) - 1.0;
+    [MFKeyboardStateBridge publishFrame:@{
+        @"bundleIdentifier": state[@"bundleIdentifier"] ?: @"",
+        @"sceneIdentifier": state[@"sceneIdentifier"] ?: @"",
+        @"serverIdentifier": state[@"serverIdentifier"] ?: @"",
+        @"visible": @(visible),
+        @"x": @(frame.origin.x),
+        @"y": @(frame.origin.y),
+        @"width": @(frame.size.width),
+        @"height": @(frame.size.height),
+        @"duration": notification.userInfo[
+            UIKeyboardAnimationDurationUserInfoKey] ?: @0,
+        @"curve": notification.userInfo[
+            UIKeyboardAnimationCurveUserInfoKey] ?: @0,
+        @"generation": state[@"generation"] ?: @0,
+        @"capturedAt": [NSDate date]
+    }];
+}
+
+static void MFKeyboardClientHandleDismissal(void) {
+    NSDictionary<NSString *, id> *state = [MFKeyboardStateBridge
+        latestExternalizationState];
+    NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier ?: @"";
+    NSString *targetScene =
+        [state[@"sceneIdentifier"] isKindOfClass:NSString.class] ?
+            state[@"sceneIdentifier"] : @"";
+    if (![state[@"active"] boolValue] || bundleIdentifier.length == 0 ||
+        targetScene.length == 0 ||
+        ![state[@"bundleIdentifier"] isEqualToString:bundleIdentifier]) {
+        return;
+    }
+    NSUInteger endedWindowCount = 0;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class] ||
+            !MFKeyboardClientMatchesScene((UIWindowScene *)scene)) {
+            continue;
+        }
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if ([window endEditing:YES]) {
+                endedWindowCount += 1;
+            }
+        }
+    }
+    NSLog(@"[MeiFlow] keyboard-client route=dismiss bundle=%@ scene=%@ generation=%@ endedWindows=%lu exactTarget=1",
+          bundleIdentifier, targetScene, state[@"generation"] ?: @0,
+          (unsigned long)endedWindowCount);
+}
+
+@implementation MFKeyboardClientRuntime
+
++ (void)startForBundleIdentifier:(NSString *)bundleIdentifier {
+    if (MFKeyboardClientStarted || bundleIdentifier.length == 0) {
+        return;
+    }
+    MFKeyboardClientStarted = YES;
+    [MFKeyboardStateBridge startClientForBundleIdentifier:bundleIdentifier];
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    MFKeyboardClientFrameChangeObserver = [center
+        addObserverForName:UIKeyboardWillChangeFrameNotification
+                    object:nil queue:NSOperationQueue.mainQueue
+                usingBlock:^(NSNotification *notification) {
+        MFKeyboardClientPublishFrame(notification);
+    }];
+    MFKeyboardClientDidChangeFrameObserver = [center
+        addObserverForName:UIKeyboardDidChangeFrameNotification
+                    object:nil queue:NSOperationQueue.mainQueue
+                usingBlock:^(NSNotification *notification) {
+        MFKeyboardClientPublishFrame(notification);
+    }];
+    MFKeyboardClientDidShowObserver = [center
+        addObserverForName:UIKeyboardDidShowNotification
+                    object:nil queue:NSOperationQueue.mainQueue
+                usingBlock:^(NSNotification *notification) {
+        MFKeyboardClientPublishFrame(notification);
+    }];
+    MFKeyboardClientHideObserver = [center
+        addObserverForName:UIKeyboardWillHideNotification
+                    object:nil queue:NSOperationQueue.mainQueue
+                usingBlock:^(NSNotification *notification) {
+        MFKeyboardClientPublishFrame(notification);
+    }];
+    MFKeyboardClientDismissObserver = [center
+        addObserverForName:MFKeyboardDismissalRequestedNotification
+                    object:nil
+                     queue:NSOperationQueue.mainQueue
+                usingBlock:^(__unused NSNotification *notification) {
+        MFKeyboardClientHandleDismissal();
+    }];
+}
+
++ (CGSize)keyboardScreenReferenceSizeUsingOriginal:(CGSize)original {
+    BOOL active = MFKeyboardClientExternalizationActive();
+    CGSize result = active && MFKeyboardClientPhysicalReferenceBoundsAvailable ?
+        MFKeyboardClientPhysicalReferenceBounds.size : original;
+    if (MFKeyboardClientScreenReferenceLogCount < 12) {
+        MFKeyboardClientScreenReferenceLogCount += 1;
+        NSLog(@"[MeiFlow] keyboard-client route=screen-reference active=%d physicalAvailable=%d callOriginal=%d result=%@ sample=%lu",
+              active, MFKeyboardClientPhysicalReferenceBoundsAvailable,
+              !(active && MFKeyboardClientPhysicalReferenceBoundsAvailable),
+              NSStringFromCGSize(result),
+              (unsigned long)MFKeyboardClientScreenReferenceLogCount);
+    }
+    return result;
+}
+
++ (void)observeReferenceBoundsForScene:(UIWindowScene *)scene
+                               original:(CGRect)original {
+    UIScreen *screen = scene.screen ?: UIScreen.mainScreen;
+    CGFloat nativeScale = screen.nativeScale;
+    CGRect nativeBounds = screen.nativeBounds;
+    if (nativeScale > 0.0 && !CGRectIsEmpty(nativeBounds)) {
+        MFKeyboardClientPhysicalReferenceBounds = CGRectMake(
+            nativeBounds.origin.x / nativeScale,
+            nativeBounds.origin.y / nativeScale,
+            nativeBounds.size.width / nativeScale,
+            nativeBounds.size.height / nativeScale);
+        MFKeyboardClientPhysicalReferenceBoundsAvailable = YES;
+    }
+    if (MFKeyboardClientSceneReferenceLogCount < 12) {
+        MFKeyboardClientSceneReferenceLogCount += 1;
+        NSLog(@"[MeiFlow] keyboard-client route=scene-reference original=%@ nativeBounds=%@ nativeScale=%.3f physicalAvailable=%d physical=%@ sample=%lu",
+              NSStringFromCGRect(original), NSStringFromCGRect(nativeBounds),
+              nativeScale, MFKeyboardClientPhysicalReferenceBoundsAvailable,
+              NSStringFromCGRect(MFKeyboardClientPhysicalReferenceBounds),
+              (unsigned long)MFKeyboardClientSceneReferenceLogCount);
+    }
+}
+
++ (CGFloat)intersectionHeightForRemoteKeyboards:(id)remoteKeyboards
+                                     windowScene:(UIWindowScene *)windowScene
+                                        original:(CGFloat)original {
+    BOOL sceneMatched = MFKeyboardClientMatchesScene(windowScene);
+    if (!sceneMatched) {
+        BOOL suppress = MFKeyboardClientTargetsAnotherContext(windowScene);
+        CGFloat result = suppress ? 0.0 : original;
+        if (MFKeyboardClientIntersectionLogCount < 12) {
+            MFKeyboardClientIntersectionLogCount += 1;
+            NSLog(@"[MeiFlow] keyboard-client route=intersection-non-target suppressed=%d original=%.3f result=%.3f sample=%lu",
+                  suppress, original, result,
+                  (unsigned long)MFKeyboardClientIntersectionLogCount);
+        }
+        return result;
+    }
+
+    UIWindow *keyboardWindow = MFKeyboardClientObjectGetter(
+        remoteKeyboards, @"keyboardWindow");
+    if ([keyboardWindow isKindOfClass:UIWindow.class]) {
+        MFKeyboardClientRoundInputHostViews(keyboardWindow);
+    }
+    if (UIInterfaceOrientationIsLandscape(windowScene.interfaceOrientation)) {
+        return 0.0;
+    }
+    UIWindow *keyWindow = MFKeyboardClientObjectGetter(windowScene, @"keyWindow");
+    if (!MFKeyboardClientPhysicalReferenceBoundsAvailable ||
+        ![keyWindow isKindOfClass:UIWindow.class]) {
+        return original;
+    }
+    CGFloat result = MAX(0.0, original +
+        CGRectGetHeight(MFKeyboardClientPhysicalReferenceBounds) -
+        CGRectGetHeight(keyWindow.frame));
+    if (MFKeyboardClientIntersectionLogCount < 12) {
+        MFKeyboardClientIntersectionLogCount += 1;
+        NSLog(@"[MeiFlow] keyboard-client route=intersection-target original=%.3f keyWindow=%@ physical=%@ result=%.3f sample=%lu",
+              original, NSStringFromCGRect(keyWindow.frame),
+              NSStringFromCGRect(MFKeyboardClientPhysicalReferenceBounds),
+              result, (unsigned long)MFKeyboardClientIntersectionLogCount);
+    }
+    return result;
+}
+
+@end

@@ -11,12 +11,12 @@ MF_CONNECTOR="$MF_PROJECT_DIR/QuickReply/MFWeChatExistingSurfaceConnector.m"
 MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/MFWeChatConversationAdapter.m"
 MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyProbe.m"
 MF_PASSIVE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyPassiveNavigationProbe.m"
-MF_SESSION_CONTEXT="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowSessionContext.m"
+MF_SESSION_CONTEXT="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.m"
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-quick-reply.XXXXXX)
 trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" > "$MF_SERVICE"
-MF_NOTIFICATION_CONTROLLER="$MF_PROJECT_DIR/SmallWindow/MFNotificationSmallWindowController.m"
+    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
+MF_NOTIFICATION_CONTROLLER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
 MF_SPRINGBOARD_STORE="$MF_PROJECT_DIR/QuickReply/MFQuickReplySpringBoardStore.m"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReply.plist"
@@ -372,7 +372,7 @@ contains "$MF_COORDINATOR" \
     '@property (nonatomic, weak, nullable) id<MFQuickSessionDockHosting> presenter;' \
     "Coordinator must not retain the Presenter"
 excludes "$MF_COORDINATOR" \
-    'SmallWindow/MFFlymeWindowShellPresenter.h' \
+    'SmallWindow/Presentation/MFSmallWindowShellPresenter.h' \
     "QuickReply coordinator must depend on its host protocol, not SmallWindow"
 assert_sequence_five "$MF_COORDINATOR" \
     'handle.length == 0 || handle.length > 128' \
@@ -877,13 +877,13 @@ contains "$MF_ADAPTER" 'listManagerProxy:listManagerProxy' \
 # lifecycle gate; only the three supported conversation platforms may own it.
 assert_sequence_five "$MF_TWEAK" \
     'if (![bundleIdentifier isEqualToString:@"com.apple.springboard"])' \
-    '[bundleIdentifier isEqualToString:@"com.tencent.xin"]' \
+    'case MFQuickReplyPlatformWeChat:' \
     '[[MFWeChatQuickReplyProbe sharedProbe] start];' \
     '[MFQuickReplyTransport startSpringBoardServer];' \
     '[[MFQuickSessionDockCoordinator sharedCoordinator] start];' \
     "WeChat must start only its client while SpringBoard starts server and shared Core"
 assert_sequence_five "$MF_SESSION_CONTEXT" \
-    '- (void)setPresenter:(MFFlymeWindowShellPresenter *)presenter {' \
+    '- (void)setPresenter:(MFSmallWindowShellPresenter *)presenter {' \
     'MFQuickReplyBundleOwnsDock(self.bundleIdentifier)' \
     'detachPresenterIfCurrent:previousPresenter' \
     '_presenter = presenter;' \

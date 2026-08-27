@@ -1,4 +1,4 @@
-#include "../SmallWindow/MFSmallWindowStartupRoleGeometry.h"
+#include "../SmallWindow/Geometry/MFSmallWindowStartupRoleGeometry.h"
 
 #include <assert.h>
 #include <math.h>

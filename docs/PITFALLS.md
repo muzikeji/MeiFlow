@@ -5,6 +5,19 @@
 
 > 本文从同级历史文件 `../MeiFlow_真机踩坑与技术优化.md` 提取已经有明确症状、日志、源码修复或重复观察支持的坑。它不是功能承诺，也不是私有 API 使用清单。每条都要区分“历史已验证”“当前源码护栏”“仍待当前版本真机复核”。没有证据的新猜测只能进入 `DEVELOPMENT.md`。
 
+## 168 整屏遮罩与“截图等于可交互底层”谬误
+
+- **版本/证据**：`0.8.8-168`，2026-08-27日志与录屏。冷微信`13:43:16.164`开始，代码记录`coverObscuresWorkspace=1`；`19.368`exact Scene ready，`22.390`以handoff未发布timeout。热微信`25.736`再次进入同一链，`29.234`同样失败。横屏王者`33.043`才有`session-ready/published`。
+- **症状**：打开微信期间小窗外不能点击；画面是显示不全的竖长启动内容，不是真实微信Surface。
+- **错误假设**：系统Workspace把目标App变为primary后，只要在上面组合完整Home snapshot，就能同时保持Home视觉和Home输入。
+- **根因**：snapshot只能复制像素，不能恢复真实Workspace/input owner；168又在`obscuresWorkspace=YES`时把`passThroughBackgroundView`设为nil，使全屏透明根视图直接吞输入。owner-handoff gate还硬编码`sameLandscapeBounds`，所以竖屏微信没有横屏王者的publish条件。
+- **当前规则**：需要Home/下层App真实交互时必须选择`DirectSystemScene`，不得先执行全屏Workspace activation。Startup Placeholder只能位于最终小窗区域、不可交互、外部pass-through；禁止整屏underlay snapshot、黑/白fallback和透明input shield。ExactOwnerHandoff仅用于能力已验证的当前全屏Scene。
+- **状态**：错误生产路线和`MFStartupUnderlayShield`已从169源码删除；DirectSystemScene与四方向/Mini待169真机验证。
+
+> 下方“163生产接管边界”保留当时的证据演进。其中“167后必须统一Handoff、禁止direct
+> provider”的结论已被168输入与竖屏timeout证据推翻，只能作为历史决策记录；169当前规则
+> 以上述168条目和当前架构文档为准。
+
 ## 163 生产接管边界
 
 - 证据包可以观察所有App→Home，但生产代码不能对无业务consumer的转场激活新owner。163要求Service先为exact Scene注册waiter；Observer缺少waiter时在target创建前退出。

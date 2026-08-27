@@ -3,8 +3,8 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_PLATFORM_ROOT="$MF_PROJECT_DIR/QuickReply/MFObservedPlatformQuickReplyProbe.m"
-MF_SERVICE_ROOT="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
+MF_PLATFORM_ROOT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
+MF_SERVICE_ROOT="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m"
 
 fail() {
     echo "MF responsibility-slice source test failed: $1" >&2
@@ -21,27 +21,27 @@ require_include() {
 }
 
 for include_name in \
-    MFObservedPlatformQuickReplyProbe+QQTopology.inc \
-    MFObservedPlatformQuickReplyProbe+Unread.inc \
-    MFObservedPlatformQuickReplyProbe+QQInventory.inc \
-    MFObservedPlatformQuickReplyProbe+DouyinSelection.inc \
-    MFObservedPlatformQuickReplyProbe+Avatar.inc \
-    MFObservedPlatformQuickReplyProbe+Douyin.inc \
-    MFObservedPlatformQuickReplyProbe+Activation.inc; do
+    MFQQQuickReplyAdapter+Topology.inc \
+    MFQuickReplyUnreadPipeline.inc \
+    MFQQQuickReplyAdapter+Inventory.inc \
+    MFDouyinQuickReplyAdapter+Selection.inc \
+    MFQuickReplyAvatarPipeline.inc \
+    MFDouyinQuickReplyAdapter.inc \
+    MFQuickReplyActivationPipeline.inc; do
     require_include "$MF_PLATFORM_ROOT" "$include_name"
 done
 
 for include_name in \
     MFSmallWindowService+LockRecovery.inc \
     MFSmallWindowService+Reporting.inc \
-    MFSmallWindowService+Router-01-Lifecycle.inc \
-    MFSmallWindowService+OwnerResolution-01-Failure.inc \
-    MFSmallWindowService+Router-02-Routing.inc \
-    MFSmallWindowService+Handoff-01-ExternalPresenter.inc \
-    MFSmallWindowService+Router-03-Contracts.inc \
-    MFSmallWindowService+OwnerResolution-02-Open.inc \
-    MFSmallWindowService+Router-04-Presentation.inc \
-    MFSmallWindowService+Handoff-02-Fullscreen.inc \
+    MFSmallWindowService+Lifecycle.inc \
+    MFSmallWindowService+OpenFailure.inc \
+    MFSmallWindowService+Router.inc \
+    MFSmallWindowService+ExternalHandoff.inc \
+    MFSmallWindowService+RoleContracts.inc \
+    MFSmallWindowService+OpenPipeline.inc \
+    MFSmallWindowService+RolePresentation.inc \
+    MFSmallWindowService+FullscreenHandoff.inc \
     MFSmallWindowService+Close.inc; do
     require_include "$MF_SERVICE_ROOT" "$include_name"
 done

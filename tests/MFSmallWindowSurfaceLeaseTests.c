@@ -1,4 +1,4 @@
-#include "../SmallWindow/MFSmallWindowSurfaceLease.h"
+#include "../SmallWindow/Core/MFSmallWindowSurfaceLease.h"
 
 #include <assert.h>
 #include <stdio.h>

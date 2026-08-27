@@ -7,8 +7,8 @@ MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.h
 MF_SOURCE="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
-MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/MFNotificationSmallWindowController.m"
-MF_NOTIFICATION_PROBE="$MF_PROJECT_DIR/SmallWindow/MFWeChatNotificationIdentityProbe.m"
+MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
+MF_NOTIFICATION_PROBE="$MF_PROJECT_DIR/SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
 
 fail() {
     echo "MFPlatform conversation ABI diagnostic source test failed: $1" >&2

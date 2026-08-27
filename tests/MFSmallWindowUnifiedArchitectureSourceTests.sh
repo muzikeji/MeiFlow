@@ -3,10 +3,10 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/MFSceneSessionProviderIOS17.m"
-MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
-MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m"
-MF_OPEN="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+OwnerResolution-02-Open.inc"
+MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
+MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m"
+MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_SCENE_PUBLISHER="$MF_PROJECT_DIR/Barrage/MFAppSceneStatePublisher.m"
 MF_BARRAGE_CLIENT="$MF_PROJECT_DIR/Barrage/MFForegroundBarrageClient.m"
@@ -26,14 +26,14 @@ reject() {
     fi
 }
 
-require "$MF_MAKEFILE" 'SmallWindow/MFSmallWindowNativeSceneGeometry.c' \
+require "$MF_MAKEFILE" 'SmallWindow/Geometry/MFSmallWindowNativeSceneGeometry.c' \
     "native Scene geometry must be linked"
-require "$MF_MAKEFILE" 'SmallWindow/MFSmallWindowPresentationGeometry.c' \
+require "$MF_MAKEFILE" 'SmallWindow/Geometry/MFSmallWindowPresentationGeometry.c' \
     "unified presentation geometry must be linked"
-require "$MF_MAKEFILE" 'SmallWindow/MFSmallWindowStartupRoleGeometry.c' \
+require "$MF_MAKEFILE" 'SmallWindow/Geometry/MFSmallWindowStartupRoleGeometry.c' \
     "startup Lightweight/Mini role geometry must be linked"
-require "$MF_MAKEFILE" 'SmallWindow/MFStartupUnderlayShield.m' \
-    "complete Home underlay preservation must be linked"
+require "$MF_MAKEFILE" 'SmallWindow/Core/MFSmallWindowOpenRoutePolicy.c' \
+    "the explicit Scene acquisition policy must be linked"
 require "$MF_MAKEFILE" 'Barrage/MFAppSceneStatePublisher.m' \
     "event-driven App Scene publisher must be linked"
 require "$MF_BARRAGE_CLIENT" '[MFAppSceneStatePublisher start];' \

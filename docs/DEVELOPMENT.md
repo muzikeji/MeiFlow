@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-27
-167真机已确认关闭和后台热激活Handoff，剩余可见bug为所有Workspace activation共用的全屏黑色snapshot fallback。源码候选`0.8.8-168`拆分完整underlay shield与局部Lightweight/Mini启动卡，四方向共用统一纯值几何；方案四只进入未来研究。runtime `0.8.8` / build `808` / schema `68`
+168真机日志和录屏已确认全屏启动cover吞掉小窗外输入，且微信冷/热Scene ready后均因handoff未发布而timeout。当前源码候选`0.8.8-169`删除整屏underlay/Workspace activation生产路线，采用显式`DirectSystemScene | ExactOwnerHandoff`策略、局部Startup Placeholder，并完成Runtime/QuickReply/SmallWindow职责和目录重整。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,13 +32,25 @@
 
 ## 2. 当前待开发项
 
-### D0.T `0.8.8-168` 完整Home underlay + 局部Lightweight/Mini启动卡
+### D0.U `0.8.8-169` 原生Scene路由与全项目架构重整
+
+- **168直接证据**：冷微信`13:43:16.164`分类后进入`coverObscuresWorkspace=1`，`19.368`已获得exact `393×852` Scene，但`22.390`因`exact Scene handoff was not published before timeout`失败；后台热微信`25.736`重试后同样在`29.234`失败。录屏中的竖长内容是Startup representation而非实时微信Surface。横屏王者于`33.043`存在`session-ready/published`，证明原handoff gate只覆盖已验证的横屏条件。旧72与168源码对照又证明168在`obscuresWorkspace=YES`时把`passThroughBackgroundView`设为nil，直接造成整屏透明根视图吞输入。
+- **路由修复**：新增纯C`MFSmallWindowOpenRoutePolicy`。Home/下层App需要继续真实交互时固定走`DirectSystemScene`；目标本身已是当前全屏且exact landscape handoff能力成立时才走`ExactOwnerHandoff`。删除无人调用的Workspace cold/warm activation状态机与`MFStartupUnderlayShield`，不再以snapshot模拟Home。
+- **启动视觉**：`MFStartupPlaceholderProvider`只生成局部内容，`MFStartupPlaceholderController`独占窗口/几何/AppSwitcher抑制/移除。透明根始终pass-through，卡片不可交互；移除不再额外等待0.24秒。Lightweight与左右Mini继续共用`MFSmallWindowStartupRoleGeometry`。
+- **SmallWindow结构**：源码按`Core/Geometry/Scene/Presentation/Interaction/Service`整理；通用Shell改名`MFSmallWindowShellPresenter`，会执行owner mutation的类型改名`MFSceneOwnerHandoffController`，TaskBridge改名`MFSceneTaskLifecycleBridge`，Provider改名`MFIOS17SceneSessionProvider`。Service切片按Lifecycle/Router/Open/Failure/Handoff/Role/Lock/Placeholder/Readiness/Close/Reporting命名。
+- **QuickReply结构**：新增`MFQuickReplyPlatform`统一微信/QQ/抖音bundle映射与adapter生命周期。公共Runtime只负责值模型/发布管道；QQ、抖音分别保留`MFQQQuickReplyAdapter*`与`MFDouyinQuickReplyAdapter*`，微信继续独立组件；不存在QQDouyin联合命名或跨平台私有ABI复用。
+- **Runtime与IPC**：低层port改名`MFInterprocessBridgeCore`并成为内部实现。Barrage/Scene/Keyboard/Conversation diagnostic分别只能通过`MFBarrageEventBridge`、`MFSceneStateBridge`、`MFKeyboardStateBridge`、`MFConversationDiagnosticBridge`调用。`Tweak.xm`从约595行收敛为282行，键盘客户端状态迁入`MFKeyboardClientRuntime`。
+- **离线验证**：`git diff --check`和完整`tests/run.sh`通过。测试日志=`/private/tmp/meiflow-088169-tests.log`，`49639` bytes/`220`行，SHA-256=`43510fb51ee0c4b9cc28ab2f5d248d73a51ed380cb33c86e7b40d442e54d9062`。Final RootHide arm64e构建日志=`/private/tmp/meiflow-088169-build.log`，`10409` bytes/`123`行，SHA-256=`e318ee208b93fc239501c8e29b11dae5e94a8703130c5f9fc288909deaa9ddf0`。
+- **候选包**：`packages/com.xcode.meiflow_0.8.8-169_iphoneos-arm64e.deb`，`716532` bytes，SHA-256=`a343a6e4cca8f4b11f036ee8f65ddc54622425dc38376ad595ce05ca8c17af4d`；control=`0.8.8-169/iphoneos-arm64e/Installed-Size 2472`；主/Prefs UUID=`1A0234EE-4D7E-3D9A-8A26-C27E8DE6AF32` / `51B6118B-E58D-3289-BBF2-9603E0C59B79`，均为arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/debug；审计目录=`/private/tmp/meiflow-088169-final-audit.P2HIUk`。
+- **状态**：待实机。必须验证四方向Lightweight、左右Mini、底层真实触摸、微信/QQ/抖音Dock、白条关闭和再次唤醒；离线结果不宣称Scene/Surface完成。
+
+### D0.T `0.8.8-168` 完整Home underlay + 局部Lightweight/Mini启动卡（已否定）
 
 - **旧版代码裁决**：旧目录HEAD=`2b07c4a`、相邻tag=`0.8.8-72`。其`showStartupCover`虽创建全屏Window，但window/root均clear并pass-through，只添加局部launch card；非全屏/非retained请求直接`exactSceneOnly:NO`进入Provider。Provider自行构造SBDeviceApplicationSceneEntity/handle/workspace transition inputs，调用FBProcessManager、FBSceneManager和FBUpdateSceneTransaction，因此真实Home始终在局部卡外可见。该视觉对竖竖友好，但129冷横屏已证明direct factory不做系统方向协商；不恢复生产。
 - **168 underlay shield**：新增`MFStartupUnderlayShield`。它从真实`UIWindowScene.windows`解析当前key underlay，按windowLevel与原index升序组合该window及以下snapshot；不要求root controller，以覆盖独立低层壁纸窗口。每个候选单独输出class/token/level/frame/key/selected/snapshot，固定`privateClassMatched=0/privateSelectorInvoked=0`。shield背景clear，无`UIColor.blackColor`、无`SBWallpaper*`、无`UICreateScreenImage`；Home snapshot缺失时在Workspace open前拒绝，禁止black/fullscreen fallback。exact source release后只移除shield，局部卡保持到live reveal。
 - **四组合与Mini**：新增纯C`MFSmallWindowStartupRoleGeometry`。输入仅为统一`MFSmallWindowPresentationGeometry`和role，输出content/shell visual frame、content center、role scale；覆盖Lightweight、MiniLeft、MiniRight。测试矩阵为portrait display/portrait target、portrait/landscape、landscape/portrait、landscape/landscape，每格验证三role内容比例和左右锚点。初始Mini先执行Coordinator minimize到最终anchor，再reconcile局部卡；Lightweight沿用全局center/scale。
 - **方案四未来研究**：目标是已有后台Scene不经WorkspaceFull直接建立正确live Floating owner，从而完全不需要underlay shield。研究准入必须逐项证明background exact identity、目标方向client window、current live CALayerHost/context、target owner、输入与system background close；当前生产继续拒绝`exactSceneOnly:NO`、direct factory和legacy background presenter，不建立竖竖特判。
-- **本地候选**：完整`tests/run.sh`、`git diff --check`和Final arm64e构建通过。包=`packages/com.xcode.meiflow_0.8.8-168_iphoneos-arm64e.deb`，`725592` bytes，SHA-256=`6f1648b34391a6f8139d3a83953f8d33d9597e323854f1ed9642dd0fe64e62bd`；主/Prefs UUID=`BDE3C3F6-2405-33A3-AE4A-513BC9B5C7A3` / `FF45AC52-4FAE-3DD8-B60B-CABADE32955E`。control=`0.8.8-168/iphoneos-arm64e/Installed-Size 2504`，两二进制均arm64e、minOS17.1/SDK26.2，六份plist通过，无dSYM/map/debug；审计目录=`/private/tmp/meiflow-088168-final-audit.FrkUgW`。测试日志220行/SHA-256=`a18a9ebf0be0dd16762f89d1654ceb447ec666bd0c69c34f6125343402e643dc`；构建日志116行/SHA-256=`34d3d449313624738f7888c45d5b3cd8aa3c01664364b48b0766b4805e3657e5`。待真机验证四种Lightweight、左右Mini和shield候选/完整壁纸。
+- **本地候选与真机裁决**：完整`tests/run.sh`、`git diff --check`和Final arm64e构建曾通过。包=`packages/com.xcode.meiflow_0.8.8-168_iphoneos-arm64e.deb`，`725592` bytes，SHA-256=`6f1648b34391a6f8139d3a83953f8d33d9597e323854f1ed9642dd0fe64e62bd`；主/Prefs UUID=`BDE3C3F6-2405-33A3-AE4A-513BC9B5C7A3` / `FF45AC52-4FAE-3DD8-B60B-CABADE32955E`。真机随后确认小窗外输入被cover阻断，微信只显示启动卡且handoff timeout，因此168已否定，不再作为候选。
 
 ### D0.S `0.8.8-167` 白条立即关闭、显式系统后台与后台热激活Handoff
 

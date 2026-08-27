@@ -3,8 +3,8 @@
 #include <math.h>
 #include <stdio.h>
 
-#import "../SmallWindow/MFSmallWindowLauncherController.h"
-#import "../SmallWindow/MFSmallWindowEnvironment.h"
+#import "../SmallWindow/Interaction/MFSmallWindowLauncherController.h"
+#import "../SmallWindow/Service/MFSmallWindowEnvironment.h"
 
 static void MFAssertOffset(
     MFSmallWindowLauncherWindowLevelState state,

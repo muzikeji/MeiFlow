@@ -1,4 +1,4 @@
-#include "../SmallWindow/MFSmallWindowInteractionGeometry.h"
+#include "../SmallWindow/Geometry/MFSmallWindowInteractionGeometry.h"
 
 #include <assert.h>
 #include <math.h>
@@ -90,7 +90,7 @@ static void assertFrameInset(MFSmallWindowInteractionRect frame,
 }
 
 static void assertExpandedHitFrame(
-    MFFlymeLauncherItemLayout layout,
+    MFSmallWindowLauncherItemLayout layout,
     MFSmallWindowInteractionRect bounds,
     double expansion
 ) {
@@ -446,8 +446,8 @@ int main(void) {
     MFSmallWindowInteractionRect safeBounds = {0.0, 0.0, 393.0, 818.0};
     const double launcherItemExtent = 40.0;
     const double launcherHitExpansion = 12.0;
-    MFFlymeLauncherItemLayout referenceMore =
-        MFFlymeLauncherItemLayoutForIndex(
+    MFSmallWindowLauncherItemLayout referenceMore =
+        MFSmallWindowLauncherItemLayoutForIndex(
             screenBounds, safeBounds, true, 0, 1,
             launcherItemExtent, launcherHitExpansion
         );
@@ -465,13 +465,13 @@ int main(void) {
     MFSmallWindowInteractionRect fiveAppFrames[5] = {{0}};
     for (unsigned long appCount = 0; appCount <= 5; appCount += 1) {
         unsigned long itemCount = appCount + 1;
-        MFFlymeLauncherItemLayout leftMore =
-            MFFlymeLauncherItemLayoutForIndex(
+        MFSmallWindowLauncherItemLayout leftMore =
+            MFSmallWindowLauncherItemLayoutForIndex(
                 screenBounds, safeBounds, true, 0, itemCount,
                 launcherItemExtent, launcherHitExpansion
             );
-        MFFlymeLauncherItemLayout rightMore =
-            MFFlymeLauncherItemLayoutForIndex(
+        MFSmallWindowLauncherItemLayout rightMore =
+            MFSmallWindowLauncherItemLayoutForIndex(
                 screenBounds, safeBounds, false, 0, itemCount,
                 launcherItemExtent, launcherHitExpansion
             );
@@ -501,13 +501,13 @@ int main(void) {
              appOrdinal < appCount;
              appOrdinal += 1) {
             unsigned long itemIndex = appOrdinal + 1;
-            MFFlymeLauncherItemLayout left =
-                MFFlymeLauncherItemLayoutForIndex(
+            MFSmallWindowLauncherItemLayout left =
+                MFSmallWindowLauncherItemLayoutForIndex(
                     screenBounds, safeBounds, true, itemIndex, itemCount,
                     launcherItemExtent, launcherHitExpansion
                 );
-            MFFlymeLauncherItemLayout right =
-                MFFlymeLauncherItemLayoutForIndex(
+            MFSmallWindowLauncherItemLayout right =
+                MFSmallWindowLauncherItemLayoutForIndex(
                     screenBounds, safeBounds, false, itemIndex, itemCount,
                     launcherItemExtent, launcherHitExpansion
                 );
@@ -548,8 +548,8 @@ int main(void) {
     const double expectedOneAppCenter[2] = {
         32.901377802, 672.000000000
     };
-    MFFlymeLauncherItemLayout oneApp =
-        MFFlymeLauncherItemLayoutForIndex(
+    MFSmallWindowLauncherItemLayout oneApp =
+        MFSmallWindowLauncherItemLayoutForIndex(
             screenBounds, safeBounds, true, 1, 2,
             launcherItemExtent, launcherHitExpansion
         );
@@ -562,8 +562,8 @@ int main(void) {
         {180.000000000, 819.098622198}
     };
     for (unsigned long appOrdinal = 0; appOrdinal < 3; appOrdinal += 1) {
-        MFFlymeLauncherItemLayout layout =
-            MFFlymeLauncherItemLayoutForIndex(
+        MFSmallWindowLauncherItemLayout layout =
+            MFSmallWindowLauncherItemLayoutForIndex(
                 screenBounds, safeBounds, true, appOrdinal + 1, 4,
                 launcherItemExtent, launcherHitExpansion
             );
@@ -597,13 +597,13 @@ int main(void) {
     // Every current count dynamically spans the same symmetric endpoints.
     for (unsigned long appCount = 2; appCount <= 5; appCount += 1) {
         unsigned long itemCount = appCount + 1;
-        MFFlymeLauncherItemLayout first =
-            MFFlymeLauncherItemLayoutForIndex(
+        MFSmallWindowLauncherItemLayout first =
+            MFSmallWindowLauncherItemLayoutForIndex(
                 screenBounds, safeBounds, true, 1, itemCount,
                 launcherItemExtent, launcherHitExpansion
             );
-        MFFlymeLauncherItemLayout last =
-            MFFlymeLauncherItemLayoutForIndex(
+        MFSmallWindowLauncherItemLayout last =
+            MFSmallWindowLauncherItemLayoutForIndex(
                 screenBounds, safeBounds, true, appCount, itemCount,
                 launcherItemExtent, launcherHitExpansion
             );
@@ -613,12 +613,12 @@ int main(void) {
             (last.visualFrame.y + last.visualFrame.height);
         assertNear(lastBottomMargin, firstSideMargin);
         assert(firstSideMargin > 0.0);
-        MFFlymeLauncherItemLayout previous = first;
+        MFSmallWindowLauncherItemLayout previous = first;
         for (unsigned long appOrdinal = 1;
              appOrdinal < appCount;
              appOrdinal += 1) {
-            MFFlymeLauncherItemLayout current =
-                MFFlymeLauncherItemLayoutForIndex(
+            MFSmallWindowLauncherItemLayout current =
+                MFSmallWindowLauncherItemLayoutForIndex(
                     screenBounds, safeBounds, true, appOrdinal + 1,
                     itemCount, launcherItemExtent, launcherHitExpansion
                 );
@@ -634,11 +634,11 @@ int main(void) {
     }
 
     MFSmallWindowInteractionRect compatibilityFrame =
-        MFFlymeLauncherItemFrame(
+        MFSmallWindowLauncherItemFrame(
             screenBounds, safeBounds, true, 2, 6, launcherItemExtent
         );
-    MFFlymeLauncherItemLayout compatibilityLayout =
-        MFFlymeLauncherItemLayoutForIndex(
+    MFSmallWindowLauncherItemLayout compatibilityLayout =
+        MFSmallWindowLauncherItemLayoutForIndex(
             screenBounds, safeBounds, true, 2, 6,
             launcherItemExtent, 0.0
         );
@@ -652,15 +652,15 @@ int main(void) {
     // the same More frame across counts while keeping all visuals on-screen.
     MFSmallWindowInteractionRect compactScreen = {0.0, 0.0, 320.0, 568.0};
     MFSmallWindowInteractionRect compactSafe = {8.0, 20.0, 304.0, 514.0};
-    MFFlymeLauncherItemLayout compactReferenceMore =
-        MFFlymeLauncherItemLayoutForIndex(
+    MFSmallWindowLauncherItemLayout compactReferenceMore =
+        MFSmallWindowLauncherItemLayoutForIndex(
             compactScreen, compactSafe, true, 0, 1,
             launcherItemExtent, launcherHitExpansion
         );
     for (unsigned long appCount = 0; appCount <= 5; appCount += 1) {
         unsigned long itemCount = appCount + 1;
-        MFFlymeLauncherItemLayout compactMore =
-            MFFlymeLauncherItemLayoutForIndex(
+        MFSmallWindowLauncherItemLayout compactMore =
+            MFSmallWindowLauncherItemLayoutForIndex(
                 compactScreen, compactSafe, true, 0, itemCount,
                 launcherItemExtent, launcherHitExpansion
             );
@@ -673,13 +673,13 @@ int main(void) {
         for (unsigned long itemIndex = 0;
              itemIndex < itemCount;
              itemIndex += 1) {
-            MFFlymeLauncherItemLayout layout =
-                MFFlymeLauncherItemLayoutForIndex(
+            MFSmallWindowLauncherItemLayout layout =
+                MFSmallWindowLauncherItemLayoutForIndex(
                     compactScreen, compactSafe, true, itemIndex, itemCount,
                     launcherItemExtent, launcherHitExpansion
                 );
-            MFFlymeLauncherItemLayout mirrored =
-                MFFlymeLauncherItemLayoutForIndex(
+            MFSmallWindowLauncherItemLayout mirrored =
+                MFSmallWindowLauncherItemLayoutForIndex(
                     compactScreen, compactSafe, false, itemIndex, itemCount,
                     launcherItemExtent, launcherHitExpansion
                 );
@@ -707,19 +707,19 @@ int main(void) {
     }
 
     MFSmallWindowInteractionRect invalidLauncherFrame =
-        MFFlymeLauncherItemFrame(
+        MFSmallWindowLauncherItemFrame(
             screenBounds, safeBounds, true, 5, 5, launcherItemExtent
         );
     assertRect(invalidLauncherFrame, 0.0, 0.0, 0.0, 0.0);
-    MFFlymeLauncherItemLayout invalidLauncherLayout =
-        MFFlymeLauncherItemLayoutForIndex(
+    MFSmallWindowLauncherItemLayout invalidLauncherLayout =
+        MFSmallWindowLauncherItemLayoutForIndex(
             screenBounds, safeBounds, true, 0, 1,
             launcherItemExtent, -1.0
         );
     assertRect(invalidLauncherLayout.visualFrame,
                0.0, 0.0, 0.0, 0.0);
-    MFFlymeLauncherItemLayout overCapacityLauncherLayout =
-        MFFlymeLauncherItemLayoutForIndex(
+    MFSmallWindowLauncherItemLayout overCapacityLauncherLayout =
+        MFSmallWindowLauncherItemLayoutForIndex(
             screenBounds, safeBounds, true, 0, 7,
             launcherItemExtent, launcherHitExpansion
         );

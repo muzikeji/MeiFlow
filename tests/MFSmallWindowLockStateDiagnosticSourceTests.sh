@@ -8,7 +8,7 @@ MF_LOCK_REGION=$(mktemp /private/tmp/mf-small-window-lock-region.XXXXXX)
 MF_REBIND_REGION=$(mktemp /private/tmp/mf-small-window-rebind-region.XXXXXX)
 trap 'rm -f "$MF_SOURCE" "$MF_LOCK_REGION" "$MF_REBIND_REGION"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" > "$MF_SOURCE"
+    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SOURCE"
 
 fail() {
     echo "MFSmallWindow lock-state diagnostic source test failed: $1" >&2
@@ -25,7 +25,7 @@ grep -Fq 'sampleIndex <= 2' "$MF_SOURCE" ||
     fail 'bounded 0/250/750ms sampling contract is missing'
 grep -Fq 'stateSemanticsApplied=1 behaviorMutated=0' "$MF_SOURCE" ||
     fail 'candidate 32 must label the verified lock-state semantics'
-sed -n '/- (void)handleLockStateDiagnosticNotification/,/- (void)showStartupCoverForBundleIdentifier:/p' \
+sed -n '/- (void)handleLockStateDiagnosticNotification/,/- (void)showStartupPlaceholderForBundleIdentifier:/p' \
     "$MF_SOURCE" > "$MF_LOCK_REGION"
 grep -Fq 'surfaceBindingSnapshotForSession:' "$MF_LOCK_REGION" ||
     fail 'lockstate diagnostics must capture exact live-surface binding'
@@ -81,7 +81,7 @@ if grep -Eq 'closeActiveWindow|openBundleIdentifier' "$MF_LOCK_REGION"; then
     fail 'unlock recovery must not close/reopen or create a second app lifecycle'
 fi
 
-MF_COORDINATOR="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowCoordinator.m"
+MF_COORDINATOR="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowCoordinator.m"
 sed -n '/- (void)rebindActiveSurfaceWithCompletion:/,/- (void)closeWithCompletion:/p' \
     "$MF_COORDINATOR" > "$MF_REBIND_REGION"
 grep -Fq '[session preserveApplicationTaskWithCompletion:' \

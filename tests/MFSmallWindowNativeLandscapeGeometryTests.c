@@ -1,7 +1,7 @@
 #include <math.h>
 #include <stdio.h>
 
-#include "../SmallWindow/MFSmallWindowNativeLandscapeGeometry.h"
+#include "../SmallWindow/Geometry/MFSmallWindowNativeLandscapeGeometry.h"
 
 static int failures;
 #define CHECK(v) do { if (!(v)) { fprintf(stderr, "FAIL %d: %s\n", __LINE__, #v); failures++; } } while (0)

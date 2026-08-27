@@ -5,9 +5,9 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationGetterDiagnosticProbe.h"
 MF_SOURCE="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationGetterDiagnosticProbe.m"
-MF_BRIDGE_H="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.h"
-MF_BRIDGE_M="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m"
-MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/MFNotificationSmallWindowController.m"
+MF_BRIDGE_H="$MF_PROJECT_DIR/Runtime/MFInterprocessBridgeCore.h"
+MF_BRIDGE_M="$MF_PROJECT_DIR/Runtime/MFInterprocessBridgeCore.m"
+MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 

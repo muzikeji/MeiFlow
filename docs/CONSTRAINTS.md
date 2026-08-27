@@ -39,10 +39,10 @@
 - 目标 Scene frame 由 fixed display 的短/长边和目标 App 原生 aspect 解析；当前底层 Workspace 方向不得覆盖目标 App 方向。受限安装策略优先，混合方向已有 Scene 的真实 `interfaceOrientation` 次之，冷态无法解析才使用当前显示 aspect 兜底。
 - 四场景（竖→竖、竖→横、横→竖、横→横）必须共用 `MFSmallWindowPresentationGeometry` 的严格 aspect-fit；App 始终按完整原生 frame 布局，Presenter 只能统一等比缩放，不得裁切、非等比拉伸或旋转 client pixels。
 - 物理 display 只负责 Panda、快捷 rail、头像 Dock、Shell slot、Mini 锚点和输入坐标；所有角色共享 UIKit coordinate-space basis。Mini 不得使用绕过 display basis 的裸 scale；稳定 Mini/EdgeHidden 必须响应 display 变化，只有真实手势/transition/freeze 期间允许延迟 geometry snapshot。
-- 126 的旧 CrossAspectBootstrap Transaction、direct cold Scene factory和166真机否定的background direct presenter路由均已删除，不得恢复。无Scene时由正常系统Workspace启动唯一primary Scene；已有后台Scene时由系统热激活同一Scene/process；两者都必须在目标方向ready后先注册同Scene Handoff consumer，再请求Home并由owner setter完成make-before-break。不得先释放source再用legacy exact presenter重建。有界cover在exact source release后移除，只可保留同位置小卡到第一张live layer；目标Surface ready后才reveal。
+- Scene acquisition 与 presentation 必须分开。需要 Home 或下层 App 保持真实可交互的冷/热启动只能走 `DirectSystemScene`；目标 App 已经是当前全屏 owner 且 exact handoff 能力通过时才允许 `ExactOwnerHandoff`。不得把只在横屏 852×393 验证的 handoff gate 当作竖屏通用后端，也不得以启动卡代替实时 Surface。
 - 白条关闭的视觉合同与后台事务解耦：手势提交后必须同步detach整个Shell，不得等待后台结果时留下空黑卡；随后只允许共享显式Scene background transaction提交`foreground=0/backgrounded=1`并有界验证exact Scene/handle/process与系统lifecycle。除owner不可证明的fail-closed外，不kill App、不销毁系统已有Scene；后台失败不得恢复黑Shell或发布retained provenance。
-- Workspace activation的视觉过渡必须拆成完整underlay shield与局部launch card。shield只能组合当前同一WindowScene中实际存在、位于当前key underlay及其以下的窗口snapshot；不得硬编码壁纸私有类、读取壁纸文件、使用全屏黑色fallback或长期保留snapshot。局部卡必须使用统一presentation geometry覆盖竖竖/竖横/横竖/横横及初始左右Mini；Mini先staged到最终锚点再对齐卡。shield建立失败必须在系统Workspace open前拒绝，不得暴露中间全屏App。
-- “后台Scene不经Workspace直接Floating”属于未来方案四研究。生产保持`exactSceneOnly:NO`、direct cold Scene factory和background direct presenter禁用。只有独立证据同时证明后台exact Scene/handle/process、目标方向client bounds、current live layer、非Workspace target owner、输入与关闭生命周期，才允许重新讨论；不得按竖竖特判恢复旧72/129 direct provider。
+- 启动视觉只能使用最终小窗区域内的 `MFStartupPlaceholderController`。禁止整屏壁纸/Home snapshot、黑/白 fallback、透明 input shield 或触摸转发模拟 Home。占位及其视觉子树不可交互，小窗外必须由真实下层窗口处理触摸；原生 Surface 失败时立即移除并让事务失败。
+- DirectSystemScene 是当前生产后端，不是无约束 fallback。它必须获得 system-owned Scene/handle/process/HostedSession，并继续通过 exact identity、native bounds、live layer 和 Surface binding gate；不得创建 synthetic Surface、跳过 readiness 或把不完整 Session 标记成功。
 - 普通 UIKit 前台状态以 App/Scene/window/方向事件驱动；禁止永久 1 秒 heartbeat。相同 bundle/Scene/activity/orientation/bounds 不得重复 IPC；SmallWindow 必须用 exact identity + Scene readiness 判真，不能只依赖时间戳 freshness。
 - **`0.8.8-78` 当前状态**：代码 commit=`3b92b01020fa6e0277374e8648ab5325c25b0ab3`、tag=`meiflow-0.8.8-78-code`；包 `623102` bytes、SHA-256=`dee973d6ce2ee92e741b1df2fe1b6d2df448ffaa1e43417737b9e96f365b2b87`，主/Prefs UUID=`BB885C1D-A81C-3CE5-A761-207B18D7C136` / `DFC45DB8-6838-3C2A-9FD8-3CB0C574562F`。用户自行安装后真机确认两个 adapter/hook/page identity 正常，但 `libsandy-profile result=-1/mappings=0`；QQ还缺真实 connector anchor，抖音列表模型 `accepted=0`。78 已否定为功能候选。
 - **`0.8.8-79` 当前状态**：代码 commit=`15379e3e85545f8bb67b0ae15ae98d18f397d49e`、tag=`meiflow-0.8.8-79-code`；包 `625298` bytes、SHA-256=`b4a1e9a70fcd81c2b43110081db84d06c56f5f58453634d46ed371ca38ce4d00`，主/Prefs UUID=`FFC6158A-AF69-3581-9E87-CD939E401C55` / `C4DF9F9F-98E2-3937-8EE3-DFABFADA9AF3`。用户已安装并完成真机：IPC/Store/snapshot通过，QQ/抖音手动会话各显示一项但15次点击均not-ready；QQ头像为placeholder且通知uniqueHandle=0，抖音头像/通知身份正确、row identity失败。79不作为功能通过版本。
@@ -143,7 +143,7 @@
 
 - 当前产品正式支持范围收窄为 iPhone16,1 / iOS 17.1.1（21B91）目标基线；这表示当前私有 ABI、Scene owner、手势、键盘和微信证据只对该系统版本负责，不再把旧 `TARGET=14.0` 当作运行兼容承诺。
 - 主 tweak 与 prefs 的 deployment target 为 iOS 17.1；包 control 要求 `firmware >= 17.1.1` 且 `< 17.1.2`；所有注入进程还必须在 `%ctor` 最前通过精确 17.1.1 运行门。其他系统版本 fail-closed，不启动 hook、transport、Launcher 或 SmallWindow service。
-- iOS 14–16 或其他 iOS 17/18 版本若要恢复支持，必须先增加独立 Provider/ABI 证据、负路径、设备验收和版本分派；不得仅删除运行门或复用 `MFSceneSessionProviderIOS17` 即宣称兼容。
+- iOS 14–16 或其他 iOS 17/18 版本若要恢复支持，必须先增加独立 Provider/ABI 证据、负路径、设备验收和版本分派；不得仅删除运行门或复用 `MFIOS17SceneSessionProvider` 即宣称兼容。
 - 微信 QuickReply 继续维持独立 exact App 门：`com.tencent.xin / WeChat / 8.0.75 / 8.0.75.33`。系统版本门通过不代表其他微信版本可用。
 - QQ/抖音当前 113 源码仍使用精确门：`com.tencent.mqq / QQ / 9.3.35 / 9.3.35.609` 与 `com.ss.iphone.ugc.Aweme / Aweme / 39.9.0 / 399017`。App 更新后完整 adapter/transport 均 fail-closed。108 已由用户确认两个平台 Dock/新消息通知恢复；抖音 113 的唯一 App high-level global transfer 已由用户确认验收结束。微信/QQ reveal 路线保持冻结，不能把抖音私有调用复制为通用 App 路由。
 

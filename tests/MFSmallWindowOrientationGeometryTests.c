@@ -1,6 +1,6 @@
 #include <stdio.h>
 
-#include "../SmallWindow/MFSmallWindowOrientationGeometry.h"
+#include "../SmallWindow/Geometry/MFSmallWindowOrientationGeometry.h"
 
 static int failures;
 

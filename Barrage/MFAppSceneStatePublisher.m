@@ -5,7 +5,7 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
-#import "MFBridgeTransport.h"
+#import "../Runtime/MFSceneStateBridge.h"
 
 static BOOL MFAppSceneStatePublisherStarted;
 static NSMutableArray<id> *MFAppSceneStateObserverTokens;
@@ -112,7 +112,7 @@ static void MFAppSceneStatePublish(BOOL forceInactive) {
     MFAppSceneStateLastSceneIdentifier = [sceneIdentifier copy];
     MFAppSceneStateLastInterfaceOrientation = orientation;
     MFAppSceneStateLastWindowSize = size;
-    [MFBridgeTransport publishForegroundStateDictionary:@{
+    [MFSceneStateBridge publishForegroundState:@{
         @"bundleIdentifier": bundleIdentifier,
         @"sceneIdentifier": sceneIdentifier,
         @"active": @(active),

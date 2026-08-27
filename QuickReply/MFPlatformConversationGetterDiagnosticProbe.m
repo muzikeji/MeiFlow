@@ -9,7 +9,7 @@
 #import <ptrauth.h>
 #endif
 
-#import "../Barrage/MFBridgeTransport.h"
+#import "MFConversationDiagnosticBridge.h"
 
 static NSString * const MFGetterProbeQQBundle = @"com.tencent.mqq";
 static NSString * const MFGetterProbeQQProcess = @"QQ";
@@ -261,9 +261,8 @@ static NSDictionary<NSString *, id> *MFGetterProbeInvokeQQObjectGetter(
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
                                  (int64_t)(delay * NSEC_PER_SEC)),
                    dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        BOOL ready = [MFBridgeTransport
-            prepareConversationDiagnosticFingerprintForBundleIdentifier:
-                bundleIdentifier];
+        BOOL ready = [MFConversationDiagnosticBridge
+            prepareForBundleIdentifier:bundleIdentifier];
         dispatch_async(dispatch_get_main_queue(), ^{
             if (ready) {
                 self.fingerprintReady = YES;
@@ -320,8 +319,8 @@ static NSDictionary<NSString *, id> *MFGetterProbeInvokeQQObjectGetter(
         *candidate = bounded ? normalized : nil;
     }
     NSString *fingerprint = bounded && self.fingerprintReady ?
-        [MFBridgeTransport
-            conversationDiagnosticFingerprintForCandidate:normalized] : nil;
+        [MFConversationDiagnosticBridge
+            fingerprintForCandidate:normalized] : nil;
     return @{
         @"selector": selectorName,
         @"contract": @(contract),
@@ -378,7 +377,7 @@ static NSDictionary<NSString *, id> *MFGetterProbeInvokeQQObjectGetter(
         candidates[@"conversationShortID"] = conversationShortIDCandidate;
     }
     NSDictionary *comparison = self.fingerprintReady && candidates.count > 0 ?
-        [MFBridgeTransport compareConversationDiagnosticCandidates:candidates
+        [MFConversationDiagnosticBridge compareCandidates:candidates
             bundleIdentifier:self.bundleIdentifier] : nil;
     NSLog(@"[MeiFlow] conversation-getter-diagnostic event=douyin-getters sequence=%lu controller=%@ fingerprintReady=%d conversationIDDiagnostic=%@ conversationShortIDDiagnostic=%@ valuesEqual=%d comparison=%@ getterCount=2 navigationMutated=0 storeMutated=0 dockMutated=0 rawValueLogged=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
           (unsigned long)sequence,
@@ -444,7 +443,7 @@ static NSDictionary<NSString *, id> *MFGetterProbeInvokeQQObjectGetter(
         candidates[@"peerUin"] = peerUinCandidate;
     }
     NSDictionary *comparison = self.fingerprintReady && candidates.count > 0 ?
-        [MFBridgeTransport compareConversationDiagnosticCandidates:candidates
+        [MFConversationDiagnosticBridge compareCandidates:candidates
             bundleIdentifier:self.bundleIdentifier] : nil;
     NSUInteger emitted = 0;
     if (contextClass != Nil && !self.qqContextMetadataEmitted) {
@@ -489,16 +488,14 @@ static NSDictionary<NSString *, id> *MFGetterProbeInvokeQQObjectGetter(
           peerUidKind,
           (unsigned long)peerUidCandidate.length,
           self.fingerprintReady && peerUidCandidate.length > 0 ?
-            [MFBridgeTransport
-                conversationDiagnosticFingerprintForCandidate:
-                    peerUidCandidate] : @"",
+            [MFConversationDiagnosticBridge
+                fingerprintForCandidate:peerUidCandidate] : @"",
           peerUinDiagnostic,
           peerUinKind,
           (unsigned long)peerUinCandidate.length,
           self.fingerprintReady && peerUinCandidate.length > 0 ?
-            [MFBridgeTransport
-                conversationDiagnosticFingerprintForCandidate:
-                    peerUinCandidate] : @"",
+            [MFConversationDiagnosticBridge
+                fingerprintForCandidate:peerUinCandidate] : @"",
           comparison ?: @{},
           (unsigned long)emitted);
 }

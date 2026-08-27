@@ -1,7 +1,7 @@
 #include <math.h>
 #include <stdio.h>
 
-#include "../SmallWindow/MFSmallWindowLandscapeWorkspaceGeometry.h"
+#include "../SmallWindow/Geometry/MFSmallWindowLandscapeWorkspaceGeometry.h"
 
 static int failures;
 

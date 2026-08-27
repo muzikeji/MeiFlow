@@ -5,19 +5,19 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_PRESENTING="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowPresenting.h"
-MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
-MF_COORDINATOR_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowCoordinator.h"
-MF_COORDINATOR="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowCoordinator.m"
-MF_ENVIRONMENT_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.h"
-MF_ENVIRONMENT="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.m"
-MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
+MF_PRESENTING="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowPresenting.h"
+MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
+MF_COORDINATOR_HEADER="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowCoordinator.h"
+MF_COORDINATOR="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowCoordinator.m"
+MF_ENVIRONMENT_HEADER="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowEnvironment.h"
+MF_ENVIRONMENT="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowEnvironment.m"
+MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherController.m"
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-immediate-close.XXXXXX)
 trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" > "$MF_SERVICE"
-MF_SCENE_PROVIDER="$MF_PROJECT_DIR/SmallWindow/MFSceneSessionProviderIOS17.m"
-MF_BACKGROUND_TRANSITION="$MF_PROJECT_DIR/SmallWindow/MFSceneSystemBackgroundTransition.m"
+    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
+MF_SCENE_PROVIDER="$MF_PROJECT_DIR/SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+MF_BACKGROUND_TRANSITION="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneSystemBackgroundTransition.m"
 
 fail() {
     echo "MFImmediateCloseSourceTests failed: $1" >&2

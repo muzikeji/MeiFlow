@@ -8,13 +8,14 @@ MF_ADAPTER=$(mktemp /private/tmp/mf-platform-production.XXXXXX)
 MF_SERVICE=$(mktemp /private/tmp/mf-platform-small-window.XXXXXX)
 trap 'rm -f "$MF_ADAPTER" "$MF_SERVICE"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/QuickReply/MFObservedPlatformQuickReplyProbe.m" \
+    "$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m" \
     > "$MF_ADAPTER"
-MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/MFNotificationSmallWindowController.m"
+MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" > "$MF_SERVICE"
-MF_SESSION="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowSessionContext.m"
+    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
+MF_SESSION="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.m"
 MF_STORE="$MF_PROJECT_DIR/QuickReply/MFQuickReplySpringBoardStore.m"
+MF_PLATFORM="$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReply.plist"
 
@@ -37,11 +38,13 @@ done
 
 for value in com.tencent.xin com.tencent.mqq com.ss.iphone.ugc.Aweme; do
     require "$MF_PROFILE" "$value" "QuickReply profile omits $value"
-    require "$MF_SESSION" "$value" "Dock ownership omits $value"
+    require "$MF_PLATFORM" "$value" "platform mapping omits $value"
     require "$MF_SERVICE" "$value" "notification activation omits $value"
 done
+require "$MF_SESSION" 'MFQuickReplyPlatformFromBundleIdentifier' \
+    "Dock ownership must use the shared platform mapping"
 
-require "$MF_MAKEFILE" 'QuickReply/MFObservedPlatformQuickReplyProbe.m' \
+require "$MF_MAKEFILE" 'QuickReply/MFPlatformQuickReplyRuntime.m' \
     'production adapter is not compiled'
 if grep -Fq 'QuickReply/MFPlatformConversationGetterDiagnosticProbe.m' \
         "$MF_MAKEFILE"; then

@@ -1,0 +1,152 @@
+#import <Foundation/Foundation.h>
+
+#import "MFSmallWindowPresenting.h"
+#import "QuickReply/MFQuickSessionDockHosting.h"
+
+NS_ASSUME_NONNULL_BEGIN
+
+@protocol MFHostedSceneSession;
+@class MFQuickSessionDockSnapshot;
+
+typedef void (^MFSmallWindowInteractionEventHandler)(
+    NSString *event,
+    NSDictionary<NSString *, id> *details
+);
+
+typedef NS_ENUM(NSUInteger, MFSmallWindowShellPresentationMode) {
+    MFSmallWindowShellPresentationModeDetached = 0,
+    MFSmallWindowShellPresentationModeStaged,
+    MFSmallWindowShellPresentationModeLightweight,
+    MFSmallWindowShellPresentationModeMini,
+    MFSmallWindowShellPresentationModeEdgeHidden,
+    MFSmallWindowShellPresentationModeTransition,
+    MFSmallWindowShellPresentationModeFrozenHandoff
+};
+
+typedef NS_ENUM(NSUInteger, MFSmallWindowShellInputContract) {
+    MFSmallWindowShellInputContractNone = 0,
+    MFSmallWindowShellInputContractLightweightClientAndShell,
+    // Kept at the existing enum value for the Service/reporting ABI. The
+    // executable contract is now the single system-global Mini recognizer,
+    // never a local UIKit shield.
+    MFSmallWindowShellInputContractMiniShield,
+    MFSmallWindowShellInputContractEdgeCapsule,
+    MFSmallWindowShellInputContractTransitionShield,
+    MFSmallWindowShellInputContractPassThrough
+};
+
+@interface MFSmallWindowShellPresenter : NSObject
+    <MFSmallWindowPresenting, MFQuickSessionDockHosting>
+
+@property (nonatomic, copy, nullable) dispatch_block_t minimizeRequestHandler;
+@property (nonatomic, copy, nullable) dispatch_block_t restoreRequestHandler;
+@property (nonatomic, copy, nullable) dispatch_block_t restoreMinimizedRequestHandler;
+@property (nonatomic, copy, nullable) dispatch_block_t hideAtEdgeRequestHandler;
+@property (nonatomic, copy, nullable) dispatch_block_t fullscreenRequestHandler;
+@property (nonatomic, copy, nullable) dispatch_block_t closeRequestHandler;
+@property (nonatomic, copy, nullable) dispatch_block_t
+    keyboardDismissRequestHandler;
+@property (nonatomic, copy, nullable) MFSmallWindowInteractionEventHandler
+    interactionEventHandler;
+@property (nonatomic, assign) BOOL defersInitialRevealUntilClientLayer;
+@property (nonatomic, assign, readonly) MFSmallWindowShellPresentationMode
+    presentationMode;
+@property (nonatomic, assign, readonly) MFSmallWindowShellInputContract
+    inputContract;
+@property (nonatomic, assign, readonly) BOOL inputContractSatisfied;
+@property (nonatomic, assign, readonly) BOOL hostRevealed;
+// Orthogonal to presentationMode: AppSwitcher temporarily suppresses only the
+// final window's pixels and input delivery. The hosted Scene, role, geometry,
+// Mini owner, and transition generation remain unchanged.
+@property (nonatomic, assign, readonly) BOOL systemSwitcherVisuallyOccluded;
+// The Dock is a sibling accessory in this Presenter's existing transparent
+// overlay window. Platform routing and acknowledgement remain outside the
+// Presenter; these callbacks carry opaque process-local handles only.
+@property (nonatomic, copy, nullable) void
+    (^quickSessionSelectionRequestHandler)(NSString *opaqueSessionHandle);
+@property (nonatomic, copy, nullable) BOOL
+    (^quickSessionPinRequestHandler)(NSString *opaqueSessionHandle);
+// Emitted only after the Presenter-owned confirmation alert is accepted.
+@property (nonatomic, copy, nullable) void
+    (^quickSessionBlacklistRequestHandler)(NSString *opaqueSessionHandle);
+@property (nonatomic, copy, nullable) void
+    (^quickSessionDockVisibilityHandler)(BOOL visible);
+// presentationMode has no in-flight value during asynchronous role changes.
+// The owning Coordinator must drive this orthogonal input for the entire
+// transition interval so the Dock cannot flash in an unstable geometry.
+@property (nonatomic, assign, getter=isQuickSessionDockTransitionActive)
+    BOOL quickSessionDockTransitionActive;
+@property (nonatomic, assign, readonly) BOOL landscapeWorkspaceActive;
+
+- (void)applyQuickSessionDockSnapshot:
+            (nullable MFQuickSessionDockSnapshot *)snapshot
+                               animated:(BOOL)animated;
+// Re-evaluates only the shell's physical display workspace from the current
+// exact system orientation and UIScreen coordinate space.  This is idempotent
+// and never recreates, detaches, or requests geometry for the hosted Scene.
+- (void)reconcileDisplayWorkspaceForReason:(NSString *)reason;
+
+- (BOOL)revealClientLayerForRequest:(MFSmallWindowRequest *)request
+                              error:(NSError **)error;
+// Rebuilds only the still-hidden shell geometry from the system presenter's
+// current native host bounds. This never rotates the hosted content and is
+// rejected after reveal or while another presentation role owns the shell.
+- (BOOL)reconcileStagedHostGeometryForRequest:
+            (MFSmallWindowRequest *)request
+                                  diagnostics:
+            (NSDictionary<NSString *, id> * _Nullable * _Nullable)diagnostics
+                                        error:(NSError **)error;
+- (BOOL)restoreLightweightHostViewForRequest:(MFSmallWindowRequest *)request
+                                       error:(NSError **)error;
+// Used by an atomic main/Mini role swap. The next minimize consumes this side
+// exactly once, so the former main window inherits the mounted slot's corner.
+- (void)setNextMiniAnchorOnLeft:(BOOL)onLeft;
+- (void)clearPendingMiniAnchorOverride;
+- (BOOL)isMiniAnchoredLeft;
+- (void)reconcileInteractionOwnership;
+// Property-list-safe decomposition of the executable input gate. The public
+// boolean above is derived from this exact snapshot so diagnostics cannot drift
+// from production admission behavior.
+- (NSDictionary<NSString *, id> *)inputContractDiagnosticSnapshot;
+// Synchronously withdraws this Presenter's exact Mini generation. External
+// Workspace takeover calls this before detaching the visual shell.
+- (void)relinquishMiniSystemInputOwnership;
+- (void)setSystemSwitcherVisuallyOccluded:(BOOL)occluded
+                                   reason:(NSString *)reason;
+- (BOOL)captureClientSnapshotWithReason:(NSString *)reason
+                                  error:(NSError **)error;
+- (BOOL)freezeClientSurfaceWithReason:(NSString *)reason
+                                error:(NSError **)error;
+- (BOOL)resumeClientSurfaceWithReason:(NSString *)reason
+                                error:(NSError **)error;
+- (BOOL)bringPresentationToFrontWithError:(NSError **)error;
+
+// Verifies only object identity and UIKit/QuartzCore attachment using the
+// already-created Scene session.  The snapshot is property-list safe and
+// deliberately distinguishes structural attachment from proof that the
+// system still prioritizes this presenter.
+- (NSDictionary<NSString *, id> *)surfaceBindingSnapshotForSession:
+    (nullable id<MFHostedSceneSession>)session;
+
+// Returns YES only when the expected presenter still returns the exact host
+// mounted in this shell and a live client surface is present.  The snapshot
+// reports prioritized-presenter evidence separately; callers must combine it
+// with Workspace route/front-display observations when that private evidence
+// is unavailable.
+- (BOOL)hasLiveSurfaceBindingForSession:
+            (nullable id<MFHostedSceneSession>)session
+                              diagnostics:
+            (NSDictionary<NSString *, id> * _Nullable * _Nullable)diagnostics;
+// Lock recovery keeps the replacement host hidden behind an in-memory last
+// frame until it is ready. This verifies exact structural identity and live
+// client descendants without requiring the intentionally hidden host layer.
+- (BOOL)hasRecoverableFrozenSurfaceBindingForSession:
+            (nullable id<MFHostedSceneSession>)session
+                              diagnostics:
+            (NSDictionary<NSString *, id> * _Nullable * _Nullable)diagnostics;
+
+- (NSDictionary<NSString *, id> *)diagnosticSnapshot;
+
+@end
+
+NS_ASSUME_NONNULL_END

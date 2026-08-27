@@ -4,14 +4,14 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
-MF_CATALOG="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowAppCatalog.m"
-MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowQuickItemProvider.m"
-MF_PANEL="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowMorePanelController.m"
-MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
+MF_CATALOG="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowAppCatalog.m"
+MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowQuickItemProvider.m"
+MF_PANEL="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowMorePanelController.m"
+MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherController.m"
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-more-panel.XXXXXX)
 trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" > "$MF_SERVICE"
+    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
 
 fail() {
     echo "MFSmallWindow More-panel source test failed: $1" >&2
@@ -64,11 +64,11 @@ method_excludes() {
 # The production package must link the typed model, dynamic provider and the
 # standalone scrollable panel.  The old single-row hard-coded picker is not a
 # valid substitute.
-contains "$MF_MAKEFILE" "SmallWindow/MFSmallWindowQuickItem.m" \
+contains "$MF_MAKEFILE" "SmallWindow/Interaction/MFSmallWindowQuickItem.m" \
     "typed quick-item model is not linked"
-contains "$MF_MAKEFILE" "SmallWindow/MFSmallWindowQuickItemProvider.m" \
+contains "$MF_MAKEFILE" "SmallWindow/Interaction/MFSmallWindowQuickItemProvider.m" \
     "dynamic App/function provider is not linked"
-contains "$MF_MAKEFILE" "SmallWindow/MFSmallWindowMorePanelController.m" \
+contains "$MF_MAKEFILE" "SmallWindow/Interaction/MFSmallWindowMorePanelController.m" \
     "More panel is not linked"
 
 # App and Function are typed sources but share one ordered, centrally bounded

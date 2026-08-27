@@ -8,11 +8,11 @@ MF_WECHAT="$MF_PROJECT_DIR/QuickReply/MFWeChatConversationAdapter.m"
 MF_PLATFORM=$(mktemp /private/tmp/mf-platform-global-dock.XXXXXX)
 trap 'rm -f "$MF_PLATFORM"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/QuickReply/MFObservedPlatformQuickReplyProbe.m" \
+    "$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m" \
     > "$MF_PLATFORM"
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
 MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.h"
-MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/MFNotificationSmallWindowController.m"
+MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
 require() {

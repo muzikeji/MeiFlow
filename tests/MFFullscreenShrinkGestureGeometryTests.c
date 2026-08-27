@@ -1,4 +1,4 @@
-#include "../SmallWindow/MFFullscreenShrinkGestureGeometry.h"
+#include "../SmallWindow/Interaction/MFFullscreenShrinkGestureGeometry.h"
 
 #include <assert.h>
 #include <math.h>

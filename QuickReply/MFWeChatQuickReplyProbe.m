@@ -23,6 +23,10 @@ static NSString * const MFWeChatBundleIdentifier = @"com.tencent.xin";
 
 @implementation MFWeChatQuickReplyProbe
 
+- (MFQuickReplyPlatform)platform {
+    return MFQuickReplyPlatformWeChat;
+}
+
 + (instancetype)sharedProbe {
     static MFWeChatQuickReplyProbe *probe;
     static dispatch_once_t onceToken;

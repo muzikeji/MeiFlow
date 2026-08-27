@@ -6,8 +6,8 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-performance.XXXXXX)
 trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" > "$MF_SERVICE"
-MF_BRIDGE="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m"
+    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
+MF_BRIDGE="$MF_PROJECT_DIR/Runtime/MFInterprocessBridgeCore.m"
 MF_FOREGROUND="$MF_PROJECT_DIR/Barrage/MFForegroundBarrageClient.m"
 MF_SCENE_PUBLISHER="$MF_PROJECT_DIR/Barrage/MFAppSceneStatePublisher.m"
 
@@ -91,13 +91,13 @@ contains "$MF_SERVICE" 'surfaceReadinessScheduleGeneration' \
     "a foreground geometry event must invalidate the pending watchdog check"
 contains "$MF_SERVICE" 'NSTimeInterval watchdogDelay = elapsed < 1.0 ? 0.05' \
     "surface readiness must back off after the initial native-layer interval"
-contains "$MF_SERVICE" 'MFBridgeForegroundStateDidChangeNotification' \
+contains "$MF_SERVICE" 'MFSceneStateDidChangeNotification' \
     "client geometry publication must wake surface admission immediately"
 contains "$MF_SERVICE" '(int64_t)(0.25 * NSEC_PER_SEC)' \
     "diagnostic surface sampling must remain low-frequency and bounded"
 
 for required in \
-    'MFBridgeForegroundStateSemanticallyEqual(' \
+    'MFInterprocessForegroundStateSemanticallyEqual(' \
     'semanticStateChanged =' \
     'MFBridgeLatestForegroundState = publishedState;' \
     'publishedState != nil && semanticStateChanged'; do

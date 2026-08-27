@@ -3,15 +3,15 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.h"
-MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
+MF_HEADER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherController.h"
+MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherController.m"
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-launcher-intent.XXXXXX)
 trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" > "$MF_SERVICE"
-MF_LOCK="$MF_PROJECT_DIR/SmallWindow/MFSystemLockState.m"
-MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/MFNotificationSmallWindowController.m"
-MF_CORNER="$MF_PROJECT_DIR/SmallWindow/MFSystemCornerPanGestureRecognizer.m"
+    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
+MF_LOCK="$MF_PROJECT_DIR/SmallWindow/Service/MFSystemLockState.m"
+MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
+MF_CORNER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSystemCornerPanGestureRecognizer.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
 fail() {
@@ -95,13 +95,11 @@ contains "$MF_SERVICE" 'MFSystemOverlayBlocksLauncherInput(' \
     "pending intent execution must revalidate Launcher-specific overlays"
 contains "$MF_SERVICE" 'exactRetainedBackgroundTask' \
     "retained exact Scene must be a first-class owner disposition"
-contains "$MF_SERVICE" '@"workspace-warm-activation"' \
-    "retained task system activation must remain explicit in diagnostics"
-contains "$MF_SERVICE" 'exactSceneOnly:YES' \
-    "retained task restore must reuse the exact Scene"
 contains "$MF_SERVICE" \
-    '@"exact-background-scene-will-use-system-workspace-activation-before-handoff"' \
-    "retained task restore must enter the proven Workspace Handoff route"
+    '@"interactive-underlay-requires-direct-system-scene"' \
+    "retained task restore must preserve the real interactive underlay"
+contains "$MF_SERVICE" 'MFSmallWindowResolveOpenRoute(' \
+    "retained task restore must use the explicit route policy"
 contains "$MF_SERVICE" 'reason=external-workspace-route' \
     "an external Workspace launch must invalidate retained provenance"
 
@@ -114,7 +112,7 @@ for forbidden in 'openBundleIdentifier:' 'prepareSession' 'SurfaceLeaseBegin' \
     fi
 done
 
-contains "$MF_MAKEFILE" 'SmallWindow/MFSystemLockState.m' \
+contains "$MF_MAKEFILE" 'SmallWindow/Service/MFSystemLockState.m' \
     "build must link the shared lock-state boundary"
 for consumer in "$MF_NOTIFICATION" "$MF_LAUNCHER" "$MF_CORNER"; do
     contains "$consumer" '#import "MFSystemLockState.h"' \

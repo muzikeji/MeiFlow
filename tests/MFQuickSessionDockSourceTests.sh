@@ -9,10 +9,10 @@ MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockCoordinator.m"
 MF_DOCK_PREFERENCES="$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockPreferences.m"
 MF_PROJECTION_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockProjectionPolicy.h"
 MF_PROJECTION_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockProjectionPolicy.m"
-MF_PRESENTER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.h"
-MF_PRESENTER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
-MF_LIGHTWEIGHT_GEOMETRY_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLightweightGeometry.h"
-MF_PRESENTATION_METRICS_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowPresentationMetrics.h"
+MF_PRESENTER_HEADER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.h"
+MF_PRESENTER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
+MF_LIGHTWEIGHT_GEOMETRY_HEADER="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowLightweightGeometry.h"
+MF_PRESENTATION_METRICS_HEADER="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowPresentationMetrics.h"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_LIMITS="$MF_PROJECT_DIR/QuickReply/MFQuickReplyLimits.h"
 MF_PREFS_ROOT="$MF_PROJECT_DIR/prefs/Resources/Root.plist"
@@ -425,7 +425,7 @@ contains "$MF_PREFS_MAKEFILE" 'MFConversationBlacklistPlatformsController.m' \
     "preferences bundle must compile the platform blacklist hierarchy"
 excludes "$MF_PREFS_MAKEFILE" 'MFSmallWindowAppListController.m' \
     "preferences bundle must not compile the removed application list"
-excludes "$MF_PREFS_MAKEFILE" '../SmallWindow/MFSmallWindowAppCatalog.m' \
+excludes "$MF_PREFS_MAKEFILE" '../SmallWindow/Interaction/MFSmallWindowAppCatalog.m' \
     "preferences bundle must not retain the removed application-list dependency"
 if [ -e "$MF_REMOVED_APP_LIST_HEADER" ] ||
    [ -e "$MF_REMOVED_APP_LIST_SOURCE" ]; then

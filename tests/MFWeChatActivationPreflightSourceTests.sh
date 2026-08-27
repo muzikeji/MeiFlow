@@ -5,7 +5,7 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_STAGE_A_SOURCE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyProbe.m"
 MF_PASSIVE_SOURCE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyPassiveNavigationProbe.m"
-MF_ARCHITECTURE="$MF_PROJECT_DIR/docs/PROJECT.md"
+MF_ARCHITECTURE="$MF_PROJECT_DIR/QuickReply/README.md"
 
 fail() {
     echo "MFWeChat activation-preflight source test failed: $1" >&2
@@ -86,17 +86,14 @@ assert_preflight_log_keys_are_allowlisted() {
 # may remain in the protected data layer, but UI and message-content paths stay
 # stopped. Real Dock activation uses bounded command/ACK + connector behavior.
 contains "$MF_ARCHITECTURE" \
-    'nickname/internalUsername 只通过 authenticated rebind 进入 SpringBoard 受保护数据层，当前 UI snapshot 不包含也不展示这些字段；正文路径不接入' \
+    '不传联系人名称、消息正文或 URL' \
     "architecture must keep protected identity out of UI and message paths"
 contains "$MF_ARCHITECTURE" \
-    'Dock 点击只发送 opaque handle，激活走独立 command/ACK 与 ExistingSurfaceConnector' \
+    'opaque handle 只在当前进程 generation 内有效' \
     "architecture must route real Dock activation through the bounded connector"
 contains "$MF_ARCHITECTURE" \
-    'completion 当前实证为' \
-    "architecture must forbid treating the observed stack block as reusable"
-contains "$MF_ARCHITECTURE" \
-    'parameterReuseAuthorized=0' \
-    "architecture must keep D0 parameter reuse unauthorized"
+    '激活 ACK 必须在目标页面/身份 settle 后返回' \
+    "architecture must keep activation acknowledgement behind settled identity"
 
 # Candidate routes are inventory-only. Runtime scanning records exact ABI,
 # owner and implementation image; it never invokes any candidate selector.
@@ -207,7 +204,7 @@ for forbidden in \
     dictionaryWithContentsOfFile \
     sqlite3_ \
     WCDB \
-    MFBridgeTransport \
+    MFInterprocessBridgeCore \
     CFMessagePort \
     xpc_connection \
     NSURLSession

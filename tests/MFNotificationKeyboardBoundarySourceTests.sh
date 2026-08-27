@@ -4,20 +4,22 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
-MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/MFNotificationSmallWindowController.m"
-MF_LOCK_STATE="$MF_PROJECT_DIR/SmallWindow/MFSystemLockState.m"
+MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
+MF_LOCK_STATE="$MF_PROJECT_DIR/SmallWindow/Service/MFSystemLockState.m"
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-notification-keyboard.XXXXXX)
 MF_REACQUIRE_REGION=$(mktemp /private/tmp/mf-keyboard-reacquire-region.XXXXXX)
 trap 'rm -f "$MF_SERVICE" "$MF_REACQUIRE_REGION"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" > "$MF_SERVICE"
-MF_BRIDGE="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m"
-MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
-MF_CARRIER="$MF_PROJECT_DIR/SmallWindow/MFKeyboardCarrierController.m"
-MF_CARRIER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFKeyboardCarrierController.h"
-MF_MINI_GESTURE="$MF_PROJECT_DIR/SmallWindow/MFSystemMiniGestureRecognizer.m"
-MF_INTERACTION_GEOMETRY="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInteractionGeometry.h"
-MF_INTERACTION_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInteractionGeometry.c"
+    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
+MF_BRIDGE="$MF_PROJECT_DIR/Runtime/MFInterprocessBridgeCore.m"
+MF_KEYBOARD_STATE_BRIDGE="$MF_PROJECT_DIR/Runtime/MFKeyboardStateBridge.m"
+MF_KEYBOARD_CLIENT="$MF_PROJECT_DIR/Runtime/MFKeyboardClientRuntime.m"
+MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
+MF_CARRIER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFKeyboardCarrierController.m"
+MF_CARRIER_HEADER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFKeyboardCarrierController.h"
+MF_MINI_GESTURE="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSystemMiniGestureRecognizer.m"
+MF_INTERACTION_GEOMETRY="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowInteractionGeometry.h"
+MF_INTERACTION_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowInteractionGeometry.c"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_PREFS="$MF_PROJECT_DIR/prefs/Resources/Root.plist"
 
@@ -28,23 +30,36 @@ for required in \
     '%hook UITextEffectsWindow' \
     '%hook UIWindowScene' \
     '%hook _UIRemoteKeyboards' \
-    'MFKeyboardObjectGetter(scene, @"_scene")' \
-    'UIInterfaceOrientationIsLandscape(windowScene.interfaceOrientation)' \
-    'route=screen-reference-physical callOriginal=0' \
-    'route=intersection-portrait sceneMatched=1' \
-    'MFKeyboardExternalizationTargetsAnotherContext' \
-    'route=intersection-non-target-suppressed' \
-    'UIKeyboardDidChangeFrameNotification' \
-    'UIKeyboardDidShowNotification' \
-    'MFBridgeKeyboardDismissalRequestedNotification' \
-    'MFHandleKeyboardDismissalRequest' \
-    'route=dismiss-for-small-window-move' \
+    'MFKeyboardClientRuntime' \
+    'keyboardScreenReferenceSizeUsingOriginal:' \
+    'observeReferenceBoundsForScene:' \
+    'intersectionHeightForRemoteKeyboards:' \
     'intersectionHeightForWindowScene:(UIWindowScene *)windowScene' \
     '%hook _UIKeyboardLayerHostView' \
     'registerKeyboardLayerHostViewCandidate:(UIView *)self' \
     '%init(MFSpringBoardKeyboardCarrierHooks)'; do
     if ! grep -Fq "$required" "$MF_TWEAK"; then
         echo "missing notification/keyboard hook contract: $required" >&2
+        exit 1
+    fi
+done
+
+for required in \
+    'MFKeyboardClientObjectGetter(scene, @"_scene")' \
+    'UIInterfaceOrientationIsLandscape(windowScene.interfaceOrientation)' \
+    'route=screen-reference' \
+    'route=intersection-target' \
+    'MFKeyboardClientTargetsAnotherContext' \
+    'route=intersection-non-target' \
+    'UIKeyboardDidChangeFrameNotification' \
+    'UIKeyboardDidShowNotification' \
+    'MFKeyboardDismissalRequestedNotification' \
+    'MFKeyboardClientHandleDismissal' \
+    'route=dismiss' \
+    '[window endEditing:YES]' \
+    'exactTarget=1'; do
+    if ! grep -Fq "$required" "$MF_KEYBOARD_CLIENT"; then
+        echo "missing keyboard client runtime contract: $required" >&2
         exit 1
     fi
 done
@@ -112,7 +127,7 @@ for required in 'keyboard-system-top-priority' \
 done
 
 if grep -Fq 'ownsPriorityInteractionAtScreenPoint:' \
-        "$MF_PROJECT_DIR/SmallWindow/MFPassThroughWindow.m"; then
+        "$MF_PROJECT_DIR/SmallWindow/Presentation/MFPassThroughWindow.m"; then
     echo "failed UIWindow hit-test priority path must remain removed" >&2
     exit 1
 fi
@@ -120,17 +135,15 @@ fi
 MF_INTERSECTION_HOOK=$(sed -n \
     '/intersectionHeightForWindowScene:/,/^}/p' "$MF_TWEAK")
 if ! printf '%s\n' "$MF_INTERSECTION_HOOK" |
-        grep -Fq 'if (MFKeyboardExternalizationTargetsAnotherContext(windowScene))' ||
-   ! printf '%s\n' "$MF_INTERSECTION_HOOK" |
-        grep -Fq 'return 0.0;'; then
-    echo "non-target Apps must suppress foreign keyboard avoidance" >&2
+        grep -Fq 'intersectionHeightForRemoteKeyboards:self'; then
+    echo "Logos keyboard hook must delegate foreign-context policy" >&2
     exit 1
 fi
 
 MF_DISMISS_HANDLER=$(sed -n \
-    '/MFHandleKeyboardDismissalRequest(/,/^}/p' "$MF_TWEAK")
+    '/MFKeyboardClientHandleDismissal(/,/^}/p' "$MF_KEYBOARD_CLIENT")
 for required in 'state[@"active"] boolValue' \
-    'MFKeyboardExternalizationMatchesWindowScene(' \
+    'MFKeyboardClientMatchesScene(' \
     '[window endEditing:YES]' \
     'exactTarget=1'; do
     if ! printf '%s\n' "$MF_DISMISS_HANDLER" | grep -Fq "$required"; then
@@ -140,11 +153,11 @@ for required in 'state[@"active"] boolValue' \
 done
 
 MF_NON_TARGET_HELPER=$(sed -n \
-    '/MFKeyboardExternalizationTargetsAnotherContext(/,/^}/p' "$MF_TWEAK")
+    '/MFKeyboardClientTargetsAnotherContext(/,/^}/p' "$MF_KEYBOARD_CLIENT")
 if ! printf '%s\n' "$MF_NON_TARGET_HELPER" |
-        grep -Fq 'targetBundleIdentifier' ||
+        grep -Fq 'targetBundle' ||
    ! printf '%s\n' "$MF_NON_TARGET_HELPER" |
-        grep -Fq 'targetSceneIdentifier' ||
+        grep -Fq 'targetScene' ||
    printf '%s\n' "$MF_NON_TARGET_HELPER" |
         grep -Eq 'com\.tencent|com\.ss\.|Aweme|mqq'; then
     echo "foreign keyboard avoidance suppression must be global bundle/Scene policy without App special cases" >&2
@@ -327,7 +340,7 @@ for forbidden in \
     'hostView.frame = keyboardFrame' \
     'keyboardAppearance' \
     'UIKeyboardAppearanceDark' \
-    'MFFlymeWindowShellPresenter'; do
+    'MFSmallWindowShellPresenter'; do
     if grep -Fq "$forbidden" "$MF_CARRIER" ||
        grep -Fq "$forbidden" "$MF_TWEAK"; then
         echo "keyboard carrier must remain non-key and independent: $forbidden" >&2
@@ -409,7 +422,7 @@ for required in \
     '@"KeyboardExternalizationEnabled", NO' \
     'MFSmallWindowSessionPresentationLightweight' \
     'sceneIdentifierValue' \
-    'publishKeyboardExternalizationStateDictionary'; do
+    'publishExternalizationState'; do
     if ! grep -Fq "$required" "$MF_SERVICE"; then
         echo "missing service notification/keyboard boundary: $required" >&2
         exit 1
@@ -436,7 +449,7 @@ if ! printf '%s\n' "$MF_EXISTING_COMMIT_REGION" |
 fi
 
 for required in \
-    'MFBridgeAcceptedKeyboardExternalizationStateCandidate' \
+    'MFInterprocessAcceptedKeyboardExternalizationStateCandidate' \
     'MFBridgeFetchKeyboardStateMessageID' \
     'MFBridgePublishKeyboardFrameMessageID' \
     'serverIdentifier' \
@@ -448,7 +461,7 @@ for required in \
 done
 
 if ! grep -Fq 'postNotificationName:' "$MF_BRIDGE" ||
-   ! grep -Fq 'MFBridgeKeyboardExternalizationStateDidChangeNotification' \
+   ! grep -Fq 'MFInterprocessKeyboardExternalizationStateDidChangeNotification' \
         "$MF_BRIDGE"; then
     echo "SpringBoard keyboard state must wake the independent carrier locally" >&2
     exit 1

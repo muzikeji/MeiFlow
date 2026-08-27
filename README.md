@@ -17,10 +17,12 @@ Sileo；部署目标为 iOS 17.1，包依赖和 `%ctor` 运行时门共同拒绝
 
 - [长期开发约束](docs/CONSTRAINTS.md)
 - [当前项目事实与架构](docs/PROJECT.md)
+- [当前运行架构与模块边界](docs/ARCHITECTURE.md)
 - [待开发与正在开发](docs/DEVELOPMENT.md)
 - [踩坑与证据档案](docs/PITFALLS.md)
-- [架构审计与渐进式重构计划](docs/ARCHITECTURE_AUDIT.md)
+- [2026-08-21 历史架构审计（非当前说明）](docs/ARCHITECTURE_AUDIT.md)
 - [Barrage 模块说明](Barrage/README.md)
+- [QuickReply 与平台 Adapter](QuickReply/README.md)
 - [SmallWindow 模块说明](SmallWindow/README.md)
 
 后续开发先遵守 `CONSTRAINTS.md`，再以 `PROJECT.md`、`DEVELOPMENT.md`、
@@ -33,7 +35,8 @@ iOS 17.1.1 门，再进入以下分支：
 
 ```text
 SpringBoard
-  -> MFBridgeTransport                 通知弹幕 IPC server
+  -> MFBarrageEventBridge              通知弹幕窄接口
+  -> MFInterprocessBridgeCore              Runtime 内部有界 port 实现
   -> MFQuickReplyTransport             独立 QuickReply IPC server/profile
   -> MFQuickSessionDockCoordinator     五槽 Dock 投影与点击请求
   -> MFNormalAppLaunchObserver         只读启动诊断
@@ -45,7 +48,7 @@ SpringBoard
 
 非 Apple、非 appex 的第三方 UIKit App
   -> MFForegroundBarrageClient          前台资格、已有 host window 绘制
-  -> MFBridgeTransport keyboard client  开关开启时接收精确 Lightweight Scene 键盘状态
+  -> MFKeyboardClientRuntime            精确 bundle/Scene/generation 键盘状态
   -> UIKit keyboard hooks               开关开启时提供屏幕级键盘逻辑几何
 
 精确微信进程 com.tencent.xin
@@ -55,7 +58,9 @@ SpringBoard
   -> MFWeChatExistingSurfaceConnector  已有导航 surface 的受限 listPush/chatPush
 
 精确 QQ / 抖音进程
-  -> MFObservedPlatformQuickReplyProbe  精确版本门、原生列表观察与平台激活
+  -> MFPlatformQuickReplyRuntime        公共生命周期与值管道
+  -> MFQQQuickReplyAdapter*             QQ 精确 ABI
+  -> MFDouyinQuickReplyAdapter*         抖音精确 ABI
   -> MFPlatformQuickReplyTransport      独立 generation/store/snapshot/ACK 状态
 ```
 
@@ -114,9 +119,9 @@ Launcher / 设置 / 状态球 / 通知入口
   -> 每 bundle 一个不可换绑 worker + session context
   -> selection plan / owner resolution
   -> MFSmallWindowOpenTransaction + SurfaceLease
-  -> MFSceneSessionProviderIOS17 / hosted Scene
+  -> MFIOS17SceneSessionProvider / hosted Scene
   -> MFSmallWindowCoordinator
-  -> MFFlymeWindowShellPresenter
+  -> MFSmallWindowShellPresenter
   -> live-surface readiness gate
   -> reveal
   -> Registry/lease stable commit
@@ -392,7 +397,7 @@ UUID”顺序执行。完整、长期有效的操作约束见 [`docs/CONSTRAINTS
 注释与 README > 历史实验假设。任何文档若把“源码接线”写成“真机通过”，或把
 `MFConversationStore`、`chatReplace`、窗外点击关闭等旧叙事写成当前事实，都应立即修正。
 生产 Dock 排序只允许由 `MFQuickReplyProjectTransportDockItems` 实现；Coordinator
-不得保留第二套 comparator/排序循环。当前 `MFObservedPlatformQuickReplyProbe` 已按
+不得保留第二套 comparator/排序循环。当前 `MFPlatformQuickReplyRuntime` 已按
 QQ/抖音/头像/未读/激活拆为同编译单元内部职责分片；`MFSmallWindowService` 已按
 Router/OwnerResolution/LockRecovery/Handoff/Close/Reporting 拆为同编译单元内部职责分片。
 原 `.m` 保留私有状态与组合顺序，源码护栏先展开 `.inc` 再检查；后续若升级为独立 category/

@@ -1,4 +1,4 @@
-#import "../SmallWindow/MFSmallWindowReportStore.h"
+#import "../SmallWindow/Service/MFSmallWindowReportStore.h"
 
 #import <Foundation/Foundation.h>
 #include <assert.h>

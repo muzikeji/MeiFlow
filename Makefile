@@ -9,10 +9,136 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = MeiFlow
 
-MeiFlow_CFLAGS = -fobjc-arc -Wall -Wextra
+MeiFlow_CFLAGS = -fobjc-arc -Wall -Wextra \
+	-I$(THEOS_PROJECT_DIR) \
+	-I$(THEOS_PROJECT_DIR)/SmallWindow/Core \
+	-I$(THEOS_PROJECT_DIR)/SmallWindow/Geometry \
+	-I$(THEOS_PROJECT_DIR)/SmallWindow/Scene \
+	-I$(THEOS_PROJECT_DIR)/SmallWindow/Presentation \
+	-I$(THEOS_PROJECT_DIR)/SmallWindow/Interaction \
+	-I$(THEOS_PROJECT_DIR)/SmallWindow/Service
 
-MeiFlow_FILES = Tweak.xm MFRuntimeSupport.m Barrage/MFAppRegistry.m Barrage/MFNotificationEvent.m Barrage/MFBarrageController.m Barrage/MFBarrageGeometry.c Barrage/MFBridgeTransport.m Barrage/MFForegroundBarrageClient.m QuickReply/MFInProcessConversationRegistry.m QuickReply/MFQuickReplySpringBoardStore.m QuickReply/MFQuickReplyDockPreferences.m QuickReply/MFQuickReplyDockProjectionPolicy.m QuickReply/MFQuickReplyTransport.m QuickReply/MFPlatformQuickReplyTransport.m QuickReply/MFObservedPlatformQuickReplyProbe.m QuickReply/MFGlobalDockActivationCoordinator.m QuickReply/MFQuickSessionDockCoordinator.m QuickReply/MFQuickSessionDockView.m QuickReply/MFWeChatAvatarProvider.m QuickReply/MFWeChatNicknameProvider.m QuickReply/MFWeChatStableIdentityProbe.m QuickReply/MFWeChatConversationAdapter.m QuickReply/MFWeChatConversationKindProbe.m QuickReply/MFWeChatDockEligibilityProbe.m QuickReply/MFWeChatExistingSurfaceConnector.m QuickReply/MFWeChatQuickReplyProbe.m QuickReply/MFWeChatQuickReplyPassiveNavigationProbe.m QuickReply/MFWeChatSessionInventoryProbe.m QuickReply/MFWeChatUnreadEventProbe.m QuickReply/MFWeChatOneShotActivationProbe.m SmallWindow/MFSmallWindowState.c SmallWindow/MFSmallWindowSurfaceLease.c SmallWindow/MFSmallWindowInteractionGeometry.c SmallWindow/MFSmallWindowLightweightGeometry.c SmallWindow/MFSmallWindowNativeSceneGeometry.c SmallWindow/MFSmallWindowPresentationGeometry.c SmallWindow/MFSmallWindowStartupRoleGeometry.c SmallWindow/MFSmallWindowNativeLandscapeGeometry.c SmallWindow/MFSmallWindowNativeSurfaceReadiness.c SmallWindow/MFSmallWindowLandscapeWorkspaceGeometry.c SmallWindow/MFSmallWindowOrientationGeometry.c SmallWindow/MFSmallWindowDisplayBasisGeometry.c SmallWindow/MFSmallWindowDisplayCoordinateMapper.m SmallWindow/MFSmallWindowInstalledOrientationPolicy.m SmallWindow/MFFullscreenShrinkGestureGeometry.c SmallWindow/MFFullscreenShrinkGestureRecognizer.m SmallWindow/MFSmallWindowAppCatalog.m SmallWindow/MFSmallWindowQuickItem.m SmallWindow/MFSmallWindowQuickItemProvider.m SmallWindow/MFSmallWindowMorePanelController.m SmallWindow/MFSmallWindowOpenTransaction.m SmallWindow/MFSmallWindowSessionRegistry.m SmallWindow/MFSmallWindowSessionContext.m SmallWindow/MFSmallWindowRequest.m SmallWindow/MFSmallWindowEnvironment.m SmallWindow/MFSystemLockState.m SmallWindow/MFSystemCornerPanGestureRecognizer.m SmallWindow/MFSystemMiniGestureRecognizer.m SmallWindow/MFApplicationLifecycleStore.m SmallWindow/MFSmallWindowReportStore.m SmallWindow/MFLaunchRepresentationProvider.m SmallWindow/MFStartupUnderlayShield.m SmallWindow/MFWorkspaceRouteObserver.m SmallWindow/MFWorkspaceHandoffTransaction.m SmallWindow/MFSceneSystemBackgroundTransition.m SmallWindow/MFSceneExecutionLease.m SmallWindow/MFScenePresentationLease.m SmallWindow/MFSceneSurfaceContainerView.m SmallWindow/MFSceneSurfaceHandoff.m SmallWindow/MFSceneSurfaceHandoffRegistry.m SmallWindow/MFSceneSurfaceHandoffSession.m SmallWindow/MFSceneSurfaceHandoffSessionProvider.m SmallWindow/MFScenePresenterOwnerObserver.m SmallWindow/MFPassThroughWindow.m SmallWindow/MFKeyboardCarrierController.m SmallWindow/MFSmallWindowCoordinator.m SmallWindow/MFSceneSessionProviderIOS17.m SmallWindow/MFSmallWindowTaskBridge.m SmallWindow/MFFlymeWindowShellPresenter.m SmallWindow/MFSmallWindowLauncherController.m SmallWindow/MFSmallWindowServiceSupport.m SmallWindow/MFSmallWindowService.m SmallWindow/MFWeChatNotificationIdentityProbe.m SmallWindow/MFNotificationSmallWindowController.m SmallWindow/MFNormalAppLaunchObserver.m
-MeiFlow_FILES += Barrage/MFAppSceneStatePublisher.m
+MF_RUNTIME_FILES = \
+	Runtime/MFRuntimeSupport.m \
+	Runtime/MFInterprocessBridgeCore.m \
+	Runtime/MFSceneStateBridge.m \
+	Runtime/MFKeyboardStateBridge.m \
+	Runtime/MFKeyboardClientRuntime.m
+
+MF_BARRAGE_FILES = \
+	Barrage/MFAppRegistry.m \
+	Barrage/MFNotificationEvent.m \
+	Barrage/MFBarrageController.m \
+	Barrage/MFBarrageGeometry.c \
+	Barrage/MFBarrageEventBridge.m \
+	Barrage/MFForegroundBarrageClient.m \
+	Barrage/MFAppSceneStatePublisher.m
+
+MF_QUICK_REPLY_FILES = \
+	QuickReply/MFQuickReplyPlatform.m \
+	QuickReply/MFConversationDiagnosticBridge.m \
+	QuickReply/MFInProcessConversationRegistry.m \
+	QuickReply/MFQuickReplySpringBoardStore.m \
+	QuickReply/MFQuickReplyDockPreferences.m \
+	QuickReply/MFQuickReplyDockProjectionPolicy.m \
+	QuickReply/MFQuickReplyTransport.m \
+	QuickReply/MFPlatformQuickReplyTransport.m \
+	QuickReply/MFPlatformQuickReplyRuntime.m \
+	QuickReply/MFGlobalDockActivationCoordinator.m \
+	QuickReply/MFQuickSessionDockCoordinator.m \
+	QuickReply/MFQuickSessionDockView.m \
+	QuickReply/MFWeChatAvatarProvider.m \
+	QuickReply/MFWeChatNicknameProvider.m \
+	QuickReply/MFWeChatStableIdentityProbe.m \
+	QuickReply/MFWeChatConversationAdapter.m \
+	QuickReply/MFWeChatConversationKindProbe.m \
+	QuickReply/MFWeChatDockEligibilityProbe.m \
+	QuickReply/MFWeChatExistingSurfaceConnector.m \
+	QuickReply/MFWeChatQuickReplyProbe.m \
+	QuickReply/MFWeChatQuickReplyPassiveNavigationProbe.m \
+	QuickReply/MFWeChatSessionInventoryProbe.m \
+	QuickReply/MFWeChatUnreadEventProbe.m \
+	QuickReply/MFWeChatOneShotActivationProbe.m
+
+MF_SMALL_WINDOW_CORE_FILES = \
+	SmallWindow/Core/MFSmallWindowState.c \
+	SmallWindow/Core/MFSmallWindowSurfaceLease.c \
+	SmallWindow/Core/MFSmallWindowOpenRoutePolicy.c \
+	SmallWindow/Core/MFSmallWindowOpenTransaction.m \
+	SmallWindow/Core/MFSmallWindowSessionRegistry.m \
+	SmallWindow/Core/MFSmallWindowSessionContext.m \
+	SmallWindow/Core/MFSmallWindowRequest.m \
+	SmallWindow/Core/MFSmallWindowCoordinator.m \
+	SmallWindow/Core/MFSmallWindowServiceSupport.m
+
+MF_SMALL_WINDOW_GEOMETRY_FILES = \
+	SmallWindow/Geometry/MFSmallWindowInteractionGeometry.c \
+	SmallWindow/Geometry/MFSmallWindowLightweightGeometry.c \
+	SmallWindow/Geometry/MFSmallWindowNativeSceneGeometry.c \
+	SmallWindow/Geometry/MFSmallWindowPresentationGeometry.c \
+	SmallWindow/Geometry/MFSmallWindowStartupRoleGeometry.c \
+	SmallWindow/Geometry/MFSmallWindowNativeLandscapeGeometry.c \
+	SmallWindow/Geometry/MFSmallWindowNativeSurfaceReadiness.c \
+	SmallWindow/Geometry/MFSmallWindowLandscapeWorkspaceGeometry.c \
+	SmallWindow/Geometry/MFSmallWindowOrientationGeometry.c \
+	SmallWindow/Geometry/MFSmallWindowDisplayBasisGeometry.c \
+	SmallWindow/Geometry/MFSmallWindowDisplayCoordinateMapper.m \
+	SmallWindow/Geometry/MFSmallWindowInstalledOrientationPolicy.m
+
+MF_SMALL_WINDOW_SCENE_FILES = \
+	SmallWindow/Scene/MFApplicationLifecycleStore.m \
+	SmallWindow/Scene/MFWorkspaceRouteObserver.m \
+	SmallWindow/Scene/MFWorkspaceHandoffTransaction.m \
+	SmallWindow/Scene/MFSceneSystemBackgroundTransition.m \
+	SmallWindow/Scene/MFSceneExecutionLease.m \
+	SmallWindow/Scene/MFScenePresentationLease.m \
+	SmallWindow/Scene/MFSceneSurfaceHandoff.m \
+	SmallWindow/Scene/MFSceneSurfaceHandoffRegistry.m \
+	SmallWindow/Scene/MFSceneSurfaceHandoffSession.m \
+	SmallWindow/Scene/MFSceneSurfaceHandoffSessionProvider.m \
+	SmallWindow/Scene/MFSceneOwnerHandoffController.m \
+	SmallWindow/Scene/MFIOS17SceneSessionProvider.m \
+	SmallWindow/Scene/MFSceneTaskLifecycleBridge.m
+
+MF_SMALL_WINDOW_PRESENTATION_FILES = \
+	SmallWindow/Presentation/MFSceneSurfaceContainerView.m \
+	SmallWindow/Presentation/MFPassThroughWindow.m \
+	SmallWindow/Presentation/MFStartupPlaceholderProvider.m \
+	SmallWindow/Presentation/MFStartupPlaceholderController.m \
+	SmallWindow/Presentation/MFKeyboardCarrierController.m \
+	SmallWindow/Presentation/MFSmallWindowShellPresenter.m
+
+MF_SMALL_WINDOW_INTERACTION_FILES = \
+	SmallWindow/Interaction/MFFullscreenShrinkGestureGeometry.c \
+	SmallWindow/Interaction/MFFullscreenShrinkGestureRecognizer.m \
+	SmallWindow/Interaction/MFSmallWindowAppCatalog.m \
+	SmallWindow/Interaction/MFSmallWindowQuickItem.m \
+	SmallWindow/Interaction/MFSmallWindowQuickItemProvider.m \
+	SmallWindow/Interaction/MFSmallWindowMorePanelController.m \
+	SmallWindow/Interaction/MFSystemCornerPanGestureRecognizer.m \
+	SmallWindow/Interaction/MFSystemMiniGestureRecognizer.m \
+	SmallWindow/Interaction/MFSmallWindowLauncherController.m \
+	SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m \
+	SmallWindow/Interaction/MFNotificationSmallWindowController.m \
+	SmallWindow/Interaction/MFNormalAppLaunchObserver.m
+
+MF_SMALL_WINDOW_SERVICE_FILES = \
+	SmallWindow/Service/MFSmallWindowEnvironment.m \
+	SmallWindow/Service/MFSystemLockState.m \
+	SmallWindow/Service/MFSmallWindowReportStore.m \
+	SmallWindow/Service/MFSmallWindowService.m
+
+MeiFlow_FILES = \
+	Tweak.xm \
+	$(MF_RUNTIME_FILES) \
+	$(MF_BARRAGE_FILES) \
+	$(MF_QUICK_REPLY_FILES) \
+	$(MF_SMALL_WINDOW_CORE_FILES) \
+	$(MF_SMALL_WINDOW_GEOMETRY_FILES) \
+	$(MF_SMALL_WINDOW_SCENE_FILES) \
+	$(MF_SMALL_WINDOW_PRESENTATION_FILES) \
+	$(MF_SMALL_WINDOW_INTERACTION_FILES) \
+	$(MF_SMALL_WINDOW_SERVICE_FILES)
 MeiFlow_CODESIGN_FLAGS = -S -Cadhoc
 MeiFlow_FRAMEWORKS = UIKit
 

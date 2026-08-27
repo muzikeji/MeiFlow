@@ -139,7 +139,7 @@ for forbidden in \
     class_getInstanceVariable CContactMgr getContactByName \
     getContactDisplayName isNormalBrand isSubscriptionBrand isServiceBrand \
     getBrandContactType avatar message content sqlite WCDB FMDatabase \
-    MFBridgeTransport NSUserDefaults CFPreferences NSLog; do
+    MFInterprocessBridgeCore NSUserDefaults CFPreferences NSLog; do
     excludes "$MF_SOURCE" "$forbidden" \
         "brand probe must not use forbidden surface $forbidden"
 done

@@ -2,7 +2,7 @@
 
 #include <stdio.h>
 
-#import "../SmallWindow/MFSmallWindowLauncherController.h"
+#import "../SmallWindow/Interaction/MFSmallWindowLauncherController.h"
 
 static int failures;
 

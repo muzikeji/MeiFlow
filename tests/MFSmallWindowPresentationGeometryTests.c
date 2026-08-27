@@ -1,4 +1,4 @@
-#include "../SmallWindow/MFSmallWindowPresentationGeometry.h"
+#include "../SmallWindow/Geometry/MFSmallWindowPresentationGeometry.h"
 
 #include <assert.h>
 #include <math.h>

@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 
-#import "../MFRuntimeSupport.h"
+#import "../Runtime/MFRuntimeSupport.h"
 
 int main(void) {
     @autoreleasepool {

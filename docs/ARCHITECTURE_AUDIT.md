@@ -1,5 +1,12 @@
 # MeiFlow 架构审计与渐进式重构计划
 
+> **历史审计，禁止作为当前实现说明。** 本文冻结的是 2026-08-21 的代码状态，保留用于
+> 解释当时为何先采用 `.inc` 分片。2026-08-27 已完成 Runtime 窄 facade、QuickReply 平台
+> 映射、SmallWindow 六目录重整、显式 OpenRoute Policy 和局部 Startup Placeholder。
+> 当前开发必须以 [`ARCHITECTURE.md`](ARCHITECTURE.md)、
+> [`PROJECT.md`](PROJECT.md) 与
+> [`SMALL_WINDOW_ARCHITECTURE.md`](SMALL_WINDOW_ARCHITECTURE.md) 为准。
+
 审计日期：2026-08-21
 
 审计分支：`codex/meiflow-stabilization-08859`
@@ -31,7 +38,7 @@ transaction 和 fail-closed 约束。主要问题不是“没有架构”，而�
 两个超大实现文件集中编排。2026-08-21 已完成零行为的第一阶段职责分片：
 `MFSmallWindowService.m` 从 9,448 行主体收敛为 631 行组合根，方法按
 Router/OwnerResolution/LockRecovery/Handoff/Close/Reporting 留在同一 translation unit 的
-`.inc`；`MFObservedPlatformQuickReplyProbe.m` 从 6,571 行收敛为 2,513 行组合根，QQ、抖音、
+`.inc`；`MFPlatformQuickReplyRuntime.m` 从 6,571 行收敛为 2,513 行组合根，QQ、抖音、
 头像、未读、激活同样分片。该阶段改善阅读和变更隔离，但尚未形成独立链接模块。
 
 本轮采取 Hybrid 目标结构，不进行目录大搬迁：保留 `Barrage/`、`QuickReply/`、
@@ -46,7 +53,7 @@ Router/OwnerResolution/LockRecovery/Handoff/Close/Reporting 留在同一 transla
 - 修正 README / PROJECT / SmallWindow README 中已失真的 Parked、QQ 通知身份和进程拓扑。
 - 按当前 schema v4、三平台未读、113 抖音 global transfer、首个 Scene 与系统级 Mini input
   owner 再次修正文档；增加 Barrage global Mach port caller/notification-content 安全审计。
-- `MFObservedPlatformQuickReplyProbe` 与 `MFSmallWindowService` 完成同编译单元职责分片，展开
+- `MFPlatformQuickReplyRuntime` 与 `MFSmallWindowService` 完成同编译单元职责分片，展开
   内容与拆分前 HEAD 原文件逐行一致；source guards 改为先 materialize include 再验证。
 - 本报告固化 Phase 1–6 的代码证据、问题分级、目标边界和后续迁移顺序。
 - 本地 `tests/run.sh` 与隔离 Theos arm64e package build 作为离线验收；真机行为不在本轮
@@ -119,7 +126,7 @@ MeiFlow/
 
 `Tweak.xm:%ctor` 调用：
 
-1. `MFBridgeTransport.startServer`
+1. `MFInterprocessBridgeCore.startServer`
 2. `MFQuickReplyTransport.startSpringBoardServer`
 3. `MFQuickSessionDockCoordinator.start`
 4. `MFKeyboardCarrierController.start`
@@ -132,14 +139,14 @@ MeiFlow/
 `MFShouldStartForegroundClient` 排除 Apple bundle 与 appex，然后启动：
 
 - `MFForegroundBarrageClient.start`
-- `MFBridgeTransport.startKeyboardExternalizationClientForBundleIdentifier`
+- `MFInterprocessBridgeCore.startKeyboardExternalizationClientForBundleIdentifier`
 - `UITextEffectsWindow` / `UIWindowScene` / `_UIRemoteKeyboards` hooks
 
 ### 精确平台 App
 
 - 微信：`MFWeChatQuickReplyProbe.start` 再编排 transport、PassiveNavigation、
   SessionInventory、UnreadEvent 和 `MFWeChatConversationAdapter`。
-- QQ / 抖音：`MFObservedPlatformQuickReplyProbe.start` 建立精确 build adapter 与
+- QQ / 抖音：`MFPlatformQuickReplyRuntime.start` 建立精确 build adapter 与
   `MFPlatformQuickReplyTransport` client。
 
 ### 设置入口
@@ -152,12 +159,12 @@ PreferenceLoader 从 `layout/Library/PreferenceLoader/Preferences/MeiFlowPrefs.p
 
 | 能力 | 实际入口 | 核心实现 | 输出 |
 | --- | --- | --- | --- |
-| 通知弹幕 | `BBServer publishBulletin:destinations:` | `MFBridgeTransport`、`MFForegroundBarrageClient`、`MFBarrageController` | 前台 App 既有 window 内不可交互弹道 |
+| 通知弹幕 | `BBServer publishBulletin:destinations:` | `MFInterprocessBridgeCore`、`MFForegroundBarrageClient`、`MFBarrageController` | 前台 App 既有 window 内不可交互弹道 |
 | 真 App 小窗 | Launcher/通知/全屏缩回/状态球 | `MFSmallWindowService`、Registry、Coordinator、Provider、Presenter | Interactive + Mounted 实时 App shell |
 | 通知下拉小窗 | `SBNotificationBannerDestination` stage transition | `MFNotificationSmallWindowController` | 对应 bundle 的 Lightweight；精确身份可附带 opaque handle |
 | 微信会话 Dock | 微信 native 观察与 inventory | WeChat Adapter/Transport/Store/Dock/Connector | 头像 Dock、稳定 handle、ACK 驱动切换 |
 | QQ/抖音 Dock | 平台库存/page hooks | ObservedPlatform probe + Platform transport/store | 平台隔离快照、未读与 ACK 激活；抖音 113 统一 high-level global transfer |
-| 下沉键盘 | App keyboard hooks + SpringBoard host hook | `MFBridgeTransport` + `MFKeyboardCarrierController` | 与 App shell 平级的非 key carrier |
+| 下沉键盘 | App keyboard hooks + SpringBoard host hook | `MFInterprocessBridgeCore` + `MFKeyboardCarrierController` | 与 App shell 平级的非 key carrier |
 | 设置 | PreferenceLoader | `prefs/` + CFPreferences | 功能、几何、Dock 偏好 |
 | 诊断 | lifecycle hooks / report events / 设置按钮 | `MFSmallWindowReportStore`、观察器、人工 probes | 有界 plist 报告与日志 |
 
@@ -165,7 +172,7 @@ PreferenceLoader 从 `layout/Library/PreferenceLoader/Preferences/MeiFlowPrefs.p
 
 | 基础设施 | 实现与位置 |
 | --- | --- |
-| IPC | `MFBridgeTransport` 的 `com.xcode.meiflow.ipc`；QuickReply 的 `com.xcode.meiflow.quickreply.ipc` |
+| IPC | `MFInterprocessBridgeCore` 的 `com.xcode.meiflow.ipc`；QuickReply 的 `com.xcode.meiflow.quickreply.ipc` |
 | 唤醒 | Darwin notifications；消息本体仍经 CFMessagePort 拉取/请求 |
 | 权限 | `layout/Library/libSandy/*.plist` + 运行时 `libSandy_applyProfile` |
 | 持久偏好 | CFPreferences domain `com.xcode.meiflow` |
@@ -187,7 +194,7 @@ PreferenceLoader 从 `layout/Library/PreferenceLoader/Preferences/MeiFlowPrefs.p
 仓库没有独立后端、WebSocket、socket、数据库、Redis、MQ 或 CoreData。当前 QQ 头像只调用
 App 的 ProAvatar memory/path/UIImage completion；抖音把模型提供的最多 4 个 HTTPS 候选交给
 App 自身 `AWEIMAvatarUtility`，插件侧限制全进程并发为 2、后台取消，并把结果归一化到
-Store 的 32 KiB 头像上限。`MFObservedPlatformQuickReplyProbe` 仍编译了一段通用
+Store 的 32 KiB 头像上限。`MFPlatformQuickReplyRuntime` 仍编译了一段通用
 `NSURLSession` 下载实现，但 QQ/抖音当前 dispatch 都在到达该分支前进入 App-native provider
 并返回；它是未接入的残留分支，不是当前生产网络路径。身份、通知正文和消息不经网络发送。
 
@@ -214,7 +221,7 @@ pipeline；QuickReply 是跨进程 feature；SmallWindow 是由根路由协调�
 ```text
 BBServer hook
   -> MFNotificationEvent
-  -> MFBridgeTransport bounded event buffer
+  -> MFInterprocessBridgeCore bounded event buffer
   -> Darwin wakeup
   -> foreground App CFMessagePort fetch
   -> MFForegroundBarrageClient eligibility
@@ -229,9 +236,9 @@ Launcher / notification / shrink request
   -> MFSmallWindowSessionRegistry selection/admission
   -> per-bundle worker + MFSmallWindowSessionContext
   -> MFSmallWindowOpenTransaction / SurfaceLease
-  -> MFSceneSessionProviderIOS17
+  -> MFIOS17SceneSessionProvider
   -> MFSmallWindowCoordinator
-  -> MFFlymeWindowShellPresenter
+  -> MFSmallWindowShellPresenter
   -> live-surface readiness
   -> Registry + lease stable commit
 ```
@@ -254,7 +261,7 @@ WeChat exact process
 
 ```text
 exact platform list/page hook
-  -> MFObservedPlatformQuickReplyProbe
+  -> MFPlatformQuickReplyRuntime
   -> platform-isolated publish/rebind
   -> MFPlatformQuickReplyTransport + per-platform Store
   -> shared Dock host/value UI
@@ -294,7 +301,7 @@ banner stage transition
 | Barrage | 通知短生命周期 pipeline | BBServer / App client | Foundation/UIKit/CFMessagePort | Tweak、键盘/诊断复用 Bridge | Bridge 同时承载键盘与诊断，名称已小于职责 |
 | QuickReply Core | value registry、store、preferences、projection | transport snapshots | Foundation/CFMessagePort/libSandy | WeChat/platform adapters、prefs、SmallWindow | feature 根目录较平，平台代码混排 |
 | WeChat Adapter | 精确 ABI 观察、rebind、activation | `MFWeChatQuickReplyProbe.start` | QuickReply Core、WeChat private ABI | Tweak | 多个阶段探针，认知成本高但边界严格 |
-| Platform Adapter | QQ/抖音精确 ABI | `MFObservedPlatformQuickReplyProbe.start` | Platform transport、UIKit/runtime | Tweak | 同一 translation unit；QQ/抖音/头像/未读/激活已分片 |
+| Platform Adapter | QQ/抖音精确 ABI | `MFPlatformQuickReplyRuntime.start` | Platform transport、UIKit/runtime | Tweak | 同一 translation unit；QQ/抖音/头像/未读/激活已分片 |
 | Dock UI | value projection 与头像 UI | Coordinator + DockView | QuickReply transport/preferences | SmallWindow Presenter host | 本轮前存在反向具体依赖 |
 | SmallWindow Router | 跨 bundle 串行事务 | `MFSmallWindowService.sharedService` | 26 个内部/跨 feature imports | 所有小窗入口 | 631 行组合根 + 六类有序职责分片；state 仍共享 |
 | SmallWindow State | Registry/Context/OpenTransaction/Lease | Router | Foundation/C | Router/Coordinator | 边界明确、测试覆盖好 |
@@ -328,7 +335,7 @@ QuickReply owns MFQuickSessionDockHosting
   <- QuickReply Coordinator holds weak id<MFQuickSessionDockHosting>
 ```
 
-现在 QuickReply 不再 import `SmallWindow/MFFlymeWindowShellPresenter.h`；依赖方向收敛为
+现在 QuickReply 不再 import `SmallWindow/Presentation/MFSmallWindowShellPresenter.h`；依赖方向收敛为
 SmallWindow 使用 QuickReply 提供的 Dock contract。
 
 ## 3. Core Feature Call Chains
@@ -336,10 +343,10 @@ SmallWindow 使用 QuickReply 提供的 Dock contract。
 核心链见 Phase 1 第 8 节。所有结论都由以下真实方法交叉确认：
 
 - `Tweak.xm:%ctor`
-- `MFBridgeTransport.startServer/publishEventDictionary/startClient...`
+- `MFInterprocessBridgeCore.startServer/publishEventDictionary/startClient...`
 - `MFSmallWindowService.start/routeOpenBundleIdentifier/performOpenBundleIdentifier`
 - `MFSmallWindowSessionRegistry.selectionPlanForBundleIdentifier`
-- `MFSceneSessionProviderIOS17.prepareSessionForRequest`
+- `MFIOS17SceneSessionProvider.prepareSessionForRequest`
 - `MFSmallWindowCoordinator.openRequest`
 - `MFQuickReplyTransport.startSpringBoardServer/rebindClientRecords/enqueueActivation...`
 - `MFPlatformQuickReplyTransport.handleSpringBoardMessageID/enqueueActivation...`
@@ -364,9 +371,9 @@ SmallWindow 使用 QuickReply 提供的 Dock contract。
    已分片，但 class/state ownership 仍是高耦合中心。
 2. `MFSmallWindowSessionContext`：聚合约 70 个 per-bundle mutable fields，是当前 worker state bag；
    合理集中身份，但后续应按事务 owner 形成只读 snapshots，而非继续加字段。
-3. `MFObservedPlatformQuickReplyProbe` translation unit：QQ 和抖音 runtime static/hook/state 仍
+3. `MFPlatformQuickReplyRuntime` translation unit：QQ 和抖音 runtime static/hook/state 仍
    共居以保持 ABI，但方法已按平台/头像/未读/激活分片。
-4. `MFBridgeTransport.m`：Barrage port 还承担 foreground、keyboard、conversation diagnostic。
+4. `MFInterprocessBridgeCore.m`：Barrage port 还承担 foreground、keyboard、conversation diagnostic。
 5. `MFNotificationSmallWindowController.m`：同时知道 lock、SmallWindow、WeChat Store、Platform
    transport 和通知对象图。
 
@@ -540,7 +547,7 @@ p50/p95/max 与行为合同；未测量前不得声称性能提升。
 # Phase 3.5 — Barrage Global Mach Port Security Audit
 
 审计日期：2026-08-21。范围只覆盖当前生产入口
-`com.xcode.meiflow.ipc`、`MFBridgeTransport`、`MeiFlow` libSandy profile 和实际消费者；
+`com.xcode.meiflow.ipc`、`MFInterprocessBridgeCore`、`MeiFlow` libSandy profile 和实际消费者；
 本节不修改运行协议。
 
 ## 1. 结论
@@ -666,7 +673,7 @@ per-process capability。仅在 CFMessagePort payload 里增加 bundle、PID、n
 Apple bundle 与 appex，并为普通第三方 App 启动：
 
 - `MFForegroundBarrageClient`：接收通知弹幕、选择既有 host window、上报前台/方向 freshness；
-- `MFBridgeTransport` keyboard client：接收 SpringBoard 发布的目标 bundle/Scene/generation；
+- `MFInterprocessBridgeCore` keyboard client：接收 SpringBoard 发布的目标 bundle/Scene/generation；
 - `UITextEffectsWindow/UIWindowScene/_UIRemoteKeyboards` hooks：为可选键盘 externalization 提供
   逻辑屏幕/Scene/intersection；
 - 精确微信/QQ/抖音在上述通用能力之外，再启动各自 QuickReply adapter/transport。

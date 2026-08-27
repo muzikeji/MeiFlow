@@ -12,7 +12,7 @@ SpringBoard 小窗入口。
 | --- | --- |
 | `MFAppRegistry` | section ID、应用显示名与支持列表 |
 | `MFNotificationEvent` | 将 BulletinBoard 对象标准化为不含系统对象引用的事件 |
-| `MFBridgeTransport` | SpringBoard 内存队列、Darwin 唤醒与前台客户端只读请求 |
+| `MFBarrageEventBridge` | Barrage 唯一可见的窄 IPC facade |
 | `MFForegroundBarrageClient` | 只在前台活跃 UIKit Scene 接收事件 |
 | `MFBarrageController` | 使用前台 App 现有 window 展示单行弹幕 |
 | `MFBarrageGeometry` | 不依赖 UIKit 的弹道起点、防追尾和 lane 选择算法 |
@@ -22,7 +22,8 @@ SpringBoard 小窗入口。
 ```text
 Tweak.xm / BBBulletin
   -> MFNotificationEvent
-  -> MFBridgeTransport
+  -> MFBarrageEventBridge
+  -> Runtime/MFInterprocessBridgeCore（内部实现）
   -> MFForegroundBarrageClient
   -> MFBarrageController
   -> 前台 App 已有 host window

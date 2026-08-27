@@ -1,4 +1,4 @@
-#import "../SmallWindow/MFApplicationLifecycleStore.h"
+#import "../SmallWindow/Scene/MFApplicationLifecycleStore.h"
 
 #import <Foundation/Foundation.h>
 #include <assert.h>

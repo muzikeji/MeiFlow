@@ -3,13 +3,13 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
-MF_PRESENTER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.h"
-MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
+MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherController.m"
+MF_PRESENTER_HEADER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.h"
+MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
 MF_DOCK="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockView.m"
-MF_OPEN="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+OwnerResolution-02-Open.inc"
-MF_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+Router-01-Lifecycle.inc"
-MF_MAPPER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowDisplayCoordinateMapper.m"
+MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
+MF_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
+MF_MAPPER="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowDisplayCoordinateMapper.m"
 
 require() {
     if ! grep -Fq "$2" "$1"; then
@@ -30,7 +30,7 @@ require "$MF_PRESENTER" 'MFQuickSessionDockLayoutAxisVertical' \
     "Landscape Quick Session Dock must use the vertical axis"
 require "$MF_PRESENTER" 'launcherRailFrame' \
     "Quick Session Dock must occupy the same physical slot as the App rail"
-require "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowPresentationGeometry.c" \
+require "$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowPresentationGeometry.c" \
     'displayBounds.x + 94.0 * xScale' \
     "The accepted shell slot must leave the complete avatar Dock visible"
 require "$MF_PRESENTER" 'landscapeGeometry.shellVisualFrame' \
@@ -61,7 +61,7 @@ require "$MF_PRESENTER" 'clientSurfaceRotationApplied=0' \
     "Dynamic workspace reflow must retain the native client orientation"
 require "$MF_PRESENTER_HEADER" 'reconcileDisplayWorkspaceForReason:' \
     "Service-owned display events must have one idempotent Presenter entrypoint"
-require "$MF_LIFECYCLE" 'MFBridgeForegroundStateDidChangeNotification' \
+require "$MF_LIFECYCLE" 'MFSceneStateDidChangeNotification' \
     "Stable App geometry evidence must trigger display workspace reconciliation"
 require "$MF_LIFECYCLE" '@"front-display-event-v129"' \
     "Front-display changes must make an immediate fail-closed reflow attempt"

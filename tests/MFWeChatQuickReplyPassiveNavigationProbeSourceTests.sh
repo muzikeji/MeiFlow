@@ -491,7 +491,7 @@ contains "$MF_PROBE_SOURCE" 'navigation.viewIfLoaded.window : nil' \
 
 # No observed object or navigation metadata leaves the WeChat process.
 for forbidden in \
-    MFBridgeTransport \
+    MFInterprocessBridgeCore \
     publishEventDictionary \
     CFMessagePort \
     CPDistributedMessagingCenter \

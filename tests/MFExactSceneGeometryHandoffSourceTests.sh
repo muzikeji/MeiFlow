@@ -3,11 +3,11 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/MFSceneSessionProviderIOS17.m"
-MF_ENVIRONMENT="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.m"
-MF_OPEN="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+OwnerResolution-02-Open.inc"
-MF_FAILURE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+OwnerResolution-01-Failure.inc"
-MF_REPORTING="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+Reporting.inc"
+MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+MF_ENVIRONMENT="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowEnvironment.m"
+MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
+MF_FAILURE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenFailure.inc"
+MF_REPORTING="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
 
 fail() {
     echo "MFExactSceneGeometryHandoffSourceTests failed: $1" >&2
@@ -105,18 +105,15 @@ done
 
 for required in \
     'exactExistingBackgroundTask' \
-    'requiresWorkspaceWarmActivation' \
-    '@"workspace-warm-activation"' \
-    'owner-route-decision-v135' \
-    'exact-background-scene-will-use-system-workspace-activation-before-handoff' \
-    'workspaceActivationStartedWithExistingScene = YES' \
-    'beginWorkspaceColdLaunchForBundleIdentifier:'; do
+    'MFSmallWindowResolveOpenRoute(' \
+    '@"interactive-underlay-requires-direct-system-scene"' \
+    'openingProvider = self.sessionProvider;' \
+    'stage=selected-v169'; do
     require "$MF_OPEN" "$required" \
-        "a unique exact background task must use system activation before Handoff: $required"
+        "a unique exact background task must preserve the interactive underlay: $required"
 done
-if grep -Fq 'MFExactExistingSceneSessionAdapter' "$MF_OPEN"; then
-    fail "the device-rejected direct background presenter adapter must be removed"
-fi
+require "$MF_OPEN" 'exactSceneOnly:NO' \
+    "direct system Scene acquisition must be a production route"
 
 if grep -Fq 'MFSceneSessionRequestExactTargetGeometry' "$MF_PROVIDER" ||
    grep -Fq 'exact-background-geometry-request-v132' "$MF_PROVIDER"; then
@@ -128,7 +125,7 @@ require "$MF_OPEN" 'activeRequestStartedFromTargetFullscreen' \
 if grep -Fq 'restoreFullscreen:exactSceneOnly' "$MF_OPEN"; then
     fail "exact identity must not imply that failure should restore fullscreen"
 fi
-require "$MF_FAILURE" 'floating-open-rollback-policy-v135' \
+require "$MF_FAILURE" 'small-window rollback stage=policy-v169' \
     "rollback evidence must distinguish exact identity from fullscreen origin"
 
 for required in \

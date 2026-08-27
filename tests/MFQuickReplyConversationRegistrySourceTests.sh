@@ -115,7 +115,7 @@ contains "$MF_SOURCE" \
 
 for forbidden in \
     UIKit UIView UIWindow UINavigationController UIWindowScene CContact \
-    NSMapTable NSPointerFunctionsWeakMemory __weak MFBridgeTransport \
+    NSMapTable NSPointerFunctionsWeakMemory __weak MFInterprocessBridgeCore \
     NSUserDefaults CFPreferences sqlite WCDB FMDatabase dispatch_sync; do
     excludes "$MF_SOURCE" "$forbidden" \
         "value registry must not depend on $forbidden"
@@ -149,7 +149,7 @@ contains "$MF_ADAPTER" 'MFQuickReplySessionCapabilityObserved' \
 for forbidden in \
     valueForKey object_getIvar class_getInstanceVariable description \
     getContactByName '@"userName"' '@"username"' '@"nickName"' \
-    '@"avatar"' '@"message"' '@"content"' MFBridgeTransport \
+    '@"avatar"' '@"message"' '@"content"' MFInterprocessBridgeCore \
     NSUserDefaults CFPreferences sqlite WCDB FMDatabase; do
     excludes "$MF_ADAPTER" "$forbidden" \
         "adapter must not read or persist unverified field $forbidden"

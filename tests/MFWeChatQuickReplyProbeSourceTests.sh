@@ -53,10 +53,10 @@ assert_sequence() {
     ' "$file" || fail "$label"
 }
 
-assert_exact_wechat_start_block() {
+assert_wechat_platform_dispatch() {
     file=$1
     awk '
-        index($0, "if ([bundleIdentifier isEqualToString:@\"com.tencent.xin\"]) {") > 0 {
+        index($0, "case MFQuickReplyPlatformWeChat:") > 0 {
             if (found) exit 1
             found = 1
             stage = 1
@@ -69,12 +69,12 @@ assert_exact_wechat_start_block() {
             next
         }
         stage == 2 {
-            if ($0 !~ /^[[:space:]]*}[[:space:]]*$/) exit 1
+            if ($0 !~ /^[[:space:]]*break;[[:space:]]*$/) exit 1
             stage = 3
         }
         END { if (!found || stage != 3) exit 1 }
     ' "$file" || fail \
-        "probe startup must be the sole statement in the exact-WeChat gate"
+        "WeChat adapter startup must be isolated in its platform case"
 }
 
 assert_log_formats_exclude_sensitive_values() {
@@ -106,12 +106,12 @@ count_exactly "$MF_TWEAK_SOURCE" '#import "QuickReply/MFWeChatQuickReplyProbe.h"
 count_exactly "$MF_TWEAK_SOURCE" \
     '[[MFWeChatQuickReplyProbe sharedProbe] start];' 1 \
     "Tweak must have exactly one probe startup call"
-assert_exact_wechat_start_block "$MF_TWEAK_SOURCE"
+assert_wechat_platform_dispatch "$MF_TWEAK_SOURCE"
 assert_sequence "$MF_TWEAK_SOURCE" \
     'if (![bundleIdentifier isEqualToString:@"com.apple.springboard"]) {' \
-    'if ([bundleIdentifier isEqualToString:@"com.tencent.xin"]) {' \
+    'case MFQuickReplyPlatformWeChat:' \
     '[[MFWeChatQuickReplyProbe sharedProbe] start];' \
-    "probe startup must be inside the exact-WeChat non-SpringBoard branch"
+    "WeChat adapter startup must remain inside the non-SpringBoard platform dispatch"
 contains "$MF_PROBE_SOURCE" \
     'static NSString * const MFWeChatBundleIdentifier = @"com.tencent.xin";' \
     "probe must own the exact WeChat bundle identifier"
@@ -221,7 +221,7 @@ contains "$MF_PROBE_SOURCE" \
 excludes "$MF_PROBE_SOURCE" "%p" \
     "completed Stage-A diagnostics must not expose raw object addresses"
 for forbidden in \
-    MFBridgeTransport \
+    MFInterprocessBridgeCore \
     publishEventDictionary \
     CFMessagePort \
     CPDistributedMessagingCenter \

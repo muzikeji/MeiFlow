@@ -1,4 +1,4 @@
-#include "../SmallWindow/MFSmallWindowNativeSceneGeometry.h"
+#include "../SmallWindow/Geometry/MFSmallWindowNativeSceneGeometry.h"
 
 #include <assert.h>
 #include <math.h>

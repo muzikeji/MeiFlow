@@ -136,7 +136,7 @@ for forbidden in \
     MSHookMessageEx method_setImplementation class_replaceMethod \
     objc_msgSend performSelector NSInvocation valueForKey object_getIvar \
     class_getInstanceVariable getContactByName getContactDisplayName \
-    avatar message content sqlite WCDB FMDatabase MFBridgeTransport \
+    avatar message content sqlite WCDB FMDatabase MFInterprocessBridgeCore \
     NSUserDefaults CFPreferences NSLog; do
     excludes "$MF_SOURCE" "$forbidden" \
         "kind probe must not use forbidden surface $forbidden"

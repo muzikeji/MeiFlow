@@ -1,6 +1,6 @@
 #include <stdio.h>
 
-#include "../SmallWindow/MFSmallWindowNativeSurfaceReadiness.h"
+#include "../SmallWindow/Geometry/MFSmallWindowNativeSurfaceReadiness.h"
 
 static int failures;
 #define CHECK(v) do { if (!(v)) { fprintf(stderr, "FAIL %d: %s\n", __LINE__, #v); failures++; } } while (0)

@@ -3,7 +3,7 @@
 #import <UIKit/UIKit.h>
 
 #import "MFAppSceneStatePublisher.h"
-#import "MFBridgeTransport.h"
+#import "MFBarrageEventBridge.h"
 #import "MFBarrageController.h"
 #import "MFNotificationEvent.h"
 
@@ -47,7 +47,8 @@ static BOOL MFHasActiveForegroundWindowScene(void) {
         MFForegroundBarrageClientStarted = YES;
         MFForegroundBarrageObserverTokens = [NSMutableArray array];
     }
-    [MFBridgeTransport startClientWithEligibilityHandler:^BOOL{
+    [MFBarrageEventBridge
+        startForegroundClientWithEligibilityHandler:^BOOL{
         return MFHasActiveForegroundWindowScene();
     } eventHandler:^(NSDictionary<NSString *,id> *eventDictionary) {
         if (!MFHasActiveForegroundWindowScene()) {

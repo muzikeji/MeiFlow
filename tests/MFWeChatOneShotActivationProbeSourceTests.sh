@@ -617,7 +617,7 @@ for forbidden in \
     messageContent msgContent contentText UIPasteboard \
     MSHookMessageEx MSHookFunction method_setImplementation \
     method_exchangeImplementations class_replaceMethod class_addMethod \
-    MFBridgeTransport CFMessagePort CPDistributedMessagingCenter \
+    MFInterprocessBridgeCore CFMessagePort CPDistributedMessagingCenter \
     NSDistributedNotificationCenter xpc_connection NSURLSession NSURLConnection \
     description debugDescription
 do

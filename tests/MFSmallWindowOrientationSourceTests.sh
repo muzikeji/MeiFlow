@@ -5,20 +5,20 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
-MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/MFSceneSessionProviderIOS17.m"
-MF_COORDINATOR="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowCoordinator.m"
-MF_INSTALLED_POLICY="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInstalledOrientationPolicy.m"
-MF_NATIVE_GEOMETRY="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowNativeLandscapeGeometry.c"
-MF_PRESENTATION_GEOMETRY="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowPresentationGeometry.c"
-MF_DISPLAY_MAPPER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowDisplayCoordinateMapper.m"
-MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
-MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
-MF_REPORTING="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+Reporting.inc"
-MF_FAILURE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+OwnerResolution-01-Failure.inc"
-MF_HANDOFF="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+Handoff-01-ExternalPresenter.inc"
-MF_ROUTER_CONTRACTS="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService+Router-03-Contracts.inc"
-MF_CONTEXT="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowSessionContext.h"
-MF_BRIDGE="$MF_PROJECT_DIR/Barrage/MFBridgeTransport.m"
+MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+MF_COORDINATOR="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowCoordinator.m"
+MF_INSTALLED_POLICY="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowInstalledOrientationPolicy.m"
+MF_NATIVE_GEOMETRY="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowNativeLandscapeGeometry.c"
+MF_PRESENTATION_GEOMETRY="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowPresentationGeometry.c"
+MF_DISPLAY_MAPPER="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowDisplayCoordinateMapper.m"
+MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherController.m"
+MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
+MF_REPORTING="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
+MF_FAILURE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenFailure.inc"
+MF_HANDOFF="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+ExternalHandoff.inc"
+MF_ROUTER_CONTRACTS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+RoleContracts.inc"
+MF_CONTEXT="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.h"
+MF_BRIDGE="$MF_PROJECT_DIR/Runtime/MFInterprocessBridgeCore.m"
 MF_FOREGROUND="$MF_PROJECT_DIR/Barrage/MFForegroundBarrageClient.m"
 MF_SCENE_PUBLISHER="$MF_PROJECT_DIR/Barrage/MFAppSceneStatePublisher.m"
 
@@ -42,11 +42,11 @@ reject_text() {
     fi
 }
 
-require_text "$MF_MAKEFILE" 'SmallWindow/MFSmallWindowNativeLandscapeGeometry.c' \
+require_text "$MF_MAKEFILE" 'SmallWindow/Geometry/MFSmallWindowNativeLandscapeGeometry.c' \
     "The native portrait-screen landscape-card geometry must be compiled"
-require_text "$MF_MAKEFILE" 'SmallWindow/MFSmallWindowDisplayCoordinateMapper.m' \
+require_text "$MF_MAKEFILE" 'SmallWindow/Geometry/MFSmallWindowDisplayCoordinateMapper.m' \
     "The physical display coordinate mapper must be compiled"
-require_text "$MF_MAKEFILE" 'SmallWindow/MFSmallWindowNativeSurfaceReadiness.c' \
+require_text "$MF_MAKEFILE" 'SmallWindow/Geometry/MFSmallWindowNativeSurfaceReadiness.c' \
     "The native orientation reveal contract must be compiled"
 require_text "$MF_INSTALLED_POLICY" 'UISupportedInterfaceOrientations' \
     "SpringBoard must read the target bundle's declared orientation mask"

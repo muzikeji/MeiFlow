@@ -1,0 +1,31 @@
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+FOUNDATION_EXPORT NSNotificationName const
+    MFKeyboardExternalizationStateDidChangeNotification;
+FOUNDATION_EXPORT NSNotificationName const MFKeyboardFrameDidChangeNotification;
+FOUNDATION_EXPORT NSNotificationName const MFKeyboardDismissalRequestedNotification;
+
+FOUNDATION_EXPORT NSDictionary<NSString *, id> * _Nullable
+MFKeyboardStateAcceptedCandidate(
+    NSDictionary<NSString *, id> *candidate,
+    NSDictionary<NSString *, id> * _Nullable previousState,
+    NSDate *receivedAt
+);
+FOUNDATION_EXPORT NSDictionary<NSString *, id> * _Nullable
+MFKeyboardFrameAcceptedCandidate(
+    NSDictionary<NSString *, id> *candidate,
+    NSDictionary<NSString *, id> *keyboardState,
+    NSDate *receivedAt
+);
+
+@interface MFKeyboardStateBridge : NSObject
++ (void)publishExternalizationState:(NSDictionary<NSString *, id> *)state;
++ (void)startClientForBundleIdentifier:(NSString *)bundleIdentifier;
++ (void)publishFrame:(NSDictionary<NSString *, id> *)frame;
++ (void)requestDismissalForActiveTarget;
++ (nullable NSDictionary<NSString *, id> *)latestExternalizationState;
+@end
+
+NS_ASSUME_NONNULL_END

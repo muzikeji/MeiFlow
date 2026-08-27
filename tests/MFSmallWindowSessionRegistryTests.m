@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-#import "../SmallWindow/MFSmallWindowSessionRegistry.h"
+#import "../SmallWindow/Core/MFSmallWindowSessionRegistry.h"
 
 @interface MFFocusRejectingSessionRegistry : MFSmallWindowSessionRegistry
 

@@ -1,4 +1,4 @@
-#include "../SmallWindow/MFSmallWindowState.h"
+#include "../SmallWindow/Core/MFSmallWindowState.h"
 
 #include <assert.h>
 #include <stdbool.h>

@@ -3,41 +3,42 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_PRESENTER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.h"
-MF_PRESENTER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFFlymeWindowShellPresenter.m"
-MF_MINI_RECOGNIZER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSystemMiniGestureRecognizer.h"
-MF_MINI_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSystemMiniGestureRecognizer.m"
-MF_PRESENTER_OWNER_OBSERVER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFScenePresenterOwnerObserver.h"
-MF_PRESENTER_OWNER_OBSERVER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFScenePresenterOwnerObserver.m"
-MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/MFSceneSessionProviderIOS17.m"
+MF_PRESENTER_HEADER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.h"
+MF_PRESENTER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
+MF_MINI_RECOGNIZER_HEADER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSystemMiniGestureRecognizer.h"
+MF_MINI_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSystemMiniGestureRecognizer.m"
+MF_PRESENTER_OWNER_OBSERVER_HEADER="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneOwnerHandoffController.h"
+MF_PRESENTER_OWNER_OBSERVER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneOwnerHandoffController.m"
+MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
 MF_SERVICE_SOURCE=$(mktemp /private/tmp/mf-small-window-hard-boundary.XXXXXX)
 trap 'rm -f "$MF_SERVICE_SOURCE"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" \
+    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" \
     > "$MF_SERVICE_SOURCE"
-MF_SERVICE_SUPPORT_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowServiceSupport.m"
+MF_SERVICE_SUPPORT_SOURCE="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowServiceSupport.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
-MF_COORDINATOR_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowCoordinator.m"
-MF_LAUNCHER_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.h"
-MF_LAUNCHER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLauncherController.m"
-MF_FULLSCREEN_SHRINK_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFFullscreenShrinkGestureRecognizer.m"
+MF_COORDINATOR_SOURCE="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowCoordinator.m"
+MF_LAUNCHER_HEADER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherController.h"
+MF_LAUNCHER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherController.m"
+MF_FULLSCREEN_SHRINK_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Interaction/MFFullscreenShrinkGestureRecognizer.m"
 MF_PREFERENCES_ROOT="$MF_PROJECT_DIR/prefs/Resources/Root.plist"
-MF_GEOMETRY_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInteractionGeometry.h"
-MF_LIGHTWEIGHT_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLightweightGeometry.c"
-MF_SURFACE_LEASE_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowSurfaceLease.c"
-MF_PRESENTATION_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowPresentationGeometry.c"
-MF_LAUNCH_REPRESENTATION_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFLaunchRepresentationProvider.m"
-MF_CORNER_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSystemCornerPanGestureRecognizer.m"
-MF_ENVIRONMENT_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.h"
-MF_ENVIRONMENT_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.m"
-MF_TASK_BRIDGE_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowTaskBridge.m"
-MF_SCENE_EXECUTION_LEASE_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSceneExecutionLease.m"
-MF_SCENE_PRESENTATION_LEASE_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFScenePresentationLease.m"
-MF_SCENE_HANDOFF_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSceneSurfaceHandoff.m"
-MF_SCENE_HANDOFF_REGISTRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSceneSurfaceHandoffRegistry.m"
-MF_SCENE_SURFACE_CONTAINER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSceneSurfaceContainerView.m"
-MF_SCENE_HANDOFF_SESSION_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSceneSurfaceHandoffSession.m"
-MF_SCENE_HANDOFF_PROVIDER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSceneSurfaceHandoffSessionProvider.m"
+MF_GEOMETRY_HEADER="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowInteractionGeometry.h"
+MF_LIGHTWEIGHT_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowLightweightGeometry.c"
+MF_SURFACE_LEASE_SOURCE="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSurfaceLease.c"
+MF_PRESENTATION_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowPresentationGeometry.c"
+MF_LAUNCH_REPRESENTATION_SOURCE="$MF_PROJECT_DIR/SmallWindow/Presentation/MFStartupPlaceholderProvider.m"
+MF_STARTUP_PLACEHOLDER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Presentation/MFStartupPlaceholderController.m"
+MF_CORNER_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSystemCornerPanGestureRecognizer.m"
+MF_ENVIRONMENT_HEADER="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowEnvironment.h"
+MF_ENVIRONMENT_SOURCE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowEnvironment.m"
+MF_TASK_BRIDGE_SOURCE="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
+MF_SCENE_EXECUTION_LEASE_SOURCE="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneExecutionLease.m"
+MF_SCENE_PRESENTATION_LEASE_SOURCE="$MF_PROJECT_DIR/SmallWindow/Scene/MFScenePresentationLease.m"
+MF_SCENE_HANDOFF_SOURCE="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneSurfaceHandoff.m"
+MF_SCENE_HANDOFF_REGISTRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneSurfaceHandoffRegistry.m"
+MF_SCENE_SURFACE_CONTAINER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSceneSurfaceContainerView.m"
+MF_SCENE_HANDOFF_SESSION_SOURCE="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneSurfaceHandoffSession.m"
+MF_SCENE_HANDOFF_PROVIDER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneSurfaceHandoffSessionProvider.m"
 
 fail() {
     echo "MFSmallWindow hard-boundary source test failed: $1" >&2
@@ -64,7 +65,7 @@ assert_file_contains "$MF_SERVICE_SOURCE" \
     '#import "MFSmallWindowServiceSupport.h"' \
     "Service must consume the extracted stateless support boundary"
 assert_file_contains "$MF_MAKEFILE" \
-    'SmallWindow/MFSmallWindowServiceSupport.m' \
+    'SmallWindow/Core/MFSmallWindowServiceSupport.m' \
     "build must link the extracted Service support implementation"
 assert_file_contains "$MF_SERVICE_SUPPORT_SOURCE" \
     'MFSmallWindowSurfaceLeaseSnapshot(' \
@@ -399,7 +400,7 @@ assert_method_excludes "$MF_PRESENTER_SOURCE" "attachHostView:" \
     "A white-bar pan must never be interpreted as TouchUpInside"
 assert_method_sequence "$MF_PRESENTER_SOURCE" \
     "handleBottomIndicatorDoubleTap:" \
-    "self.presentationMode != MFFlymeWindowPresentationModeLightweight" \
+    "self.presentationMode != MFSmallWindowShellPresentationModeLightweight" \
     "[self lightweightPanTransitionActive]" \
     "self.bottomIndicatorDoubleTapGesture.enabled = NO;" \
     "self.closeRequestHandler();" \
@@ -443,7 +444,7 @@ assert_method_contains "$MF_PRESENTER_SOURCE" \
     "Stable shell roles must use the bounded system-overlay-safe level policy"
 assert_method_contains "$MF_PRESENTER_SOURCE" \
     "applyWindowLevelForCurrentPresentationRole" \
-    "MFFlymeMountedShellLevelOffset" \
+    "MFSmallWindowMountedShellLevelOffset" \
     "Mounted must remain above Interactive without crossing the system overlay floor"
 assert_file_excludes "$MF_ENVIRONMENT_SOURCE" \
     "MFSmallWindowVisibleSwitcherLevelValid" \
@@ -529,8 +530,8 @@ assert_method_contains "$MF_SERVICE_SOURCE" \
     "Switcher occlusion must use the Presenter final-window gate for every worker"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "reconcileSwitcherVisualOcclusionForReason:" \
-    "startupCover.alpha = occluded ? 0.0 : 1.0;" \
-    "An in-flight startup cover must obey the same visual suppression"
+    "worker.context.startupPlaceholderController" \
+    "An in-flight startup placeholder must obey the same visual suppression"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "start" \
     "UIWindowDidBecomeKeyNotification" \
@@ -563,7 +564,7 @@ assert_method_excludes "$MF_SERVICE_SOURCE" \
     "bringPresentationToFrontWithError" \
     "Transparent AppSwitcher handling must not fall back to the disproven level-only path"
 assert_method_contains "$MF_SERVICE_SOURCE" \
-    "showStartupCoverForBundleIdentifier:" \
+    "showStartupPlaceholderForBundleIdentifier:" \
     "switcherVisualOcclusionActive" \
     "A startup representation created during AppSwitcher must begin suppressed"
 assert_method_contains "$MF_SERVICE_SOURCE" \
@@ -572,16 +573,15 @@ assert_method_contains "$MF_SERVICE_SOURCE" \
     "Persistent root diagnostics must expose AppSwitcher visual suppression"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "sampleSurfaceTimelineForCoordinator:" \
-    '"windowAlpha"' \
-    "Startup-cover diagnostics must distinguish visual suppression from removal"
+    "startupPlaceholderController diagnosticSnapshot" \
+    "Startup-placeholder diagnostics must distinguish visual suppression from removal"
 assert_file_sequence "$MF_SERVICE_SOURCE" \
-    "MFFlymeWindowShellPresenter *presenter = [MFFlymeWindowShellPresenter new];" \
+    "MFSmallWindowShellPresenter *presenter = [MFSmallWindowShellPresenter new];" \
     "setSystemSwitcherVisuallyOccluded:" \
     "MFSmallWindowCoordinator *coordinator" \
     "self.context.presenter = presenter;" \
     "A Presenter created while AppSwitcher is already visible must inherit suppression before attach"
-assert_method_contains "$MF_SERVICE_SOURCE" \
-    "showStartupCoverForBundleIdentifier:" \
+assert_file_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" \
     "MFSmallWindowStartupRepresentationWindowLevel()" \
     "Cold-start representation must share the NC/CC-safe window level"
 assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
@@ -1041,11 +1041,11 @@ do
 done
 for runtime_hook_fragment in \
     'objc_getClassList(NULL, 0)' \
-    'MFScenePresenterOwnerDirectInstanceMethod(' \
-    'MFScenePresenterOwnerSetterContract(directSetter)' \
-    'MFScenePresenterOwnerActiveGetterContract(effectiveGetter)' \
+    'MFSceneOwnerHandoffDirectInstanceMethod(' \
+    'MFSceneOwnerHandoffSetterContract(directSetter)' \
+    'MFSceneOwnerHandoffActiveGetterContract(effectiveGetter)' \
     'imp_implementationWithBlock(' \
-    'MFScenePresenterOwnerTargetDiagnosticsLimit' \
+    'MFSceneOwnerHandoffTargetDiagnosticsLimit' \
     'safeCopiedClassCount > runtimeClassCount'
 do
     assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
@@ -1091,13 +1091,13 @@ for handoff_evidence_fragment in \
     'stage=presenter-handoff-setter-v148' \
     'stage=presenter-handoff-view-v148' \
     'stage=presenter-handoff-followup-v148' \
-    'MFScenePresenterOwnerPresenterEvidenceV148' \
-    'MFScenePresenterOwnerViewEvidenceV148' \
+    'MFSceneOwnerHandoffPresenterEvidenceV148' \
+    'MFSceneOwnerHandoffViewEvidenceV148' \
     '@"SBDeviceApplicationSceneViewController"' \
     '@"viewTraversalSkippedByIdentifier"' \
     '[identifier hasPrefix:@"sceneID:"]' \
     'stage=presenter-geometry-v149' \
-    'MFScenePresenterOwnerAffineTransformGetter' \
+    'MFSceneOwnerHandoffAffineTransformGetter' \
     '@"firstCandidateLayerAffineTransform"' \
     '@property (nonatomic, weak, nullable) id object' \
     'previousPresenterWeakBox.object' \
@@ -1209,7 +1209,7 @@ assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
     'stage=presenter-layer-context-v152' \
     "152 full-screen presenter lifecycle must expose LayerHost Context IDs"
 assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
-    'MFScenePresenterOwnerLayerContextEvidenceV152' \
+    'MFSceneOwnerHandoffLayerContextEvidenceV152' \
     "152 presenter evidence must use the bounded Context ID reader"
 assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
     '@"layerContextEvidence"' \
@@ -1223,7 +1223,7 @@ do
 done
 for target_retention_fragment in \
     'stage=pre-release-layer-target-v153' \
-    'MFScenePresenterOwnerCreateRetainedLayerTargetV153' \
+    'MFSceneOwnerHandoffCreateRetainedLayerTargetV153' \
     'targetForContextID:' \
     '@"@20@0:8I16"' \
     'transition isEqualToString:@"assign-presenter"' \
@@ -1231,7 +1231,7 @@ for target_retention_fragment in \
     'uniqueContextIDs.count != 1' \
     'rootBounds.size.width > rootBounds.size.height' \
     'contextId > 0' \
-    'MFScenePresenterOwnerLayerTargetRetentionSecondsV153' \
+    'MFSceneOwnerHandoffLayerTargetRetentionSecondsV153' \
     'targetFactoryInvoked=1' \
     'targetRetained=1' \
     'sourcePresenterRetained=0' \
@@ -1246,11 +1246,11 @@ if [ "$(grep -Fc 'NSSelectorFromString(@"targetForContextID:")' "$MF_PRESENTER_O
 fi
 for inactive_presenter_fragment in \
     'stage=pre-release-layer-presenter-v154' \
-    'MFScenePresenterOwnerCreateInactiveLayerPresenterV154' \
+    'MFSceneOwnerHandoffCreateInactiveLayerPresenterV154' \
     'createPresenterForLayerTarget:identifier:' \
     '@"@32@0:8@16@24"' \
     'meiflow-pre-release-layer-' \
-    'MFScenePresenterOwnerInactivePresenterRetentionSecondsV154' \
+    'MFSceneOwnerHandoffInactivePresenterRetentionSecondsV154' \
     'presenterCreateInvoked=%d' \
     'presenterRetained=1' \
     'presenterActivated=0' \
@@ -1273,17 +1273,17 @@ do
         "$forbidden_154_invocation" \
         "154 must not activate or mutate the inactive presenter: $forbidden_154_invocation"
 done
-if sed -n '/static id MFScenePresenterOwnerCreateInactiveLayerPresenterV154(/,/static BOOL MFScenePresenterOwnerClassNameContains(/p' \
+if sed -n '/static id MFSceneOwnerHandoffCreateInactiveLayerPresenterV154(/,/static BOOL MFSceneOwnerHandoffClassNameContains(/p' \
         "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" | \
         grep -Eq 'NSSelectorFromString\(@"activate"\)|NSSelectorFromString\(@"modifyPresentationContext:"\)'; then
     fail "154 presenter creation/cleanup helpers must not activate or modify the presenter"
 fi
 for scene_layer_match_fragment in \
     'stage=scene-layer-target-match-v157' \
-    'MFScenePresenterOwnerMatchLayerTargetV157' \
+    'MFSceneOwnerHandoffMatchLayerTargetV157' \
     'sel_registerName("matchesLayer:")' \
     '@"B24@0:8@16"' \
-    'MFScenePresenterOwnerLayerHostCandidatesV157' \
+    'MFSceneOwnerHandoffLayerHostCandidatesV157' \
     'maximumCandidates = 12' \
     'maximumSceneLayers = 16' \
     'scene, @"layerManager"' \
@@ -1331,14 +1331,14 @@ assert_method_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
     "157 matcher evidence method must not modify a presenter"
 if sed -n '/for (NSUInteger index = 0; index < hostLayers.count/,/@synchronized (self)/p' \
         "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" | \
-        grep -Fq 'MFScenePresenterOwnerMatchLayerTargetV157'; then
+        grep -Fq 'MFSceneOwnerHandoffMatchLayerTargetV157'; then
     fail "157 must never pass CALayerHost correlation objects to matchesLayer:"
 fi
 assert_file_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
     'stage=layer-target-match-v156' \
     "157 must retire the invalid CALayerHost matcher stage"
 assert_file_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
-    'MFScenePresenterOwnerSendVoidExactV155' \
+    'MFSceneOwnerHandoffSendVoidExactV155' \
     "157 must keep the 155 active-send helper removed"
 assert_file_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
     'handleMainTransitionPrepareV155:' \
@@ -1366,8 +1366,8 @@ for active_handoff_fragment in \
     'early-target-match' \
     'freshMatcherTrueCount == 1' \
     'freshMatchedLayer == currentLayer' \
-    'MFScenePresenterOwnerCreateRetainedLayerTargetV153(' \
-    'MFScenePresenterOwnerCreateInactiveLayerPresenterV154(' \
+    'MFSceneOwnerHandoffCreateRetainedLayerTargetV153(' \
+    'MFSceneOwnerHandoffCreateInactiveLayerPresenterV154(' \
     'freshTargetInstalled' \
     'earlyPresenterInvalidated' \
     '@"meiflow-pre-release-layer-prepare-%u-%lu"' \
@@ -1379,7 +1379,7 @@ for active_handoff_fragment in \
     'sourceHosts.count > 0' \
     'sameLandscapeBounds' \
     'remaining >= 12.0' \
-    'MFScenePresenterOwnerSendVoidExactV162(' \
+    'MFSceneOwnerHandoffSendVoidExactV162(' \
     'phase=activate-result' \
     'phase=owner-assignment' \
     'freshOwnerAssignment' \
@@ -1451,7 +1451,7 @@ assert_method_sequence "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
     'hasPendingClaimForScene:sourceScene' \
     'reason=no-exact-scene-consumer' \
     'return;' \
-    'MFScenePresenterOwnerCreateRetainedLayerTargetV153(' \
+    'MFSceneOwnerHandoffCreateRetainedLayerTargetV153(' \
     "163 must reject ordinary Home transitions before target creation"
 assert_file_contains "$MF_SCENE_SURFACE_CONTAINER_SOURCE" \
     'presentationView.center = CGPointMake(' \
@@ -1538,13 +1538,13 @@ assert_method_sequence "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
     'attemptActiveOwnerHandoffV162ForTransitionID:' \
     'earlyMatcherTrueCount' \
     'currentContextId' \
-    'MFScenePresenterOwnerCreateRetainedLayerTargetV153(' \
+    'MFSceneOwnerHandoffCreateRetainedLayerTargetV153(' \
     'freshMatcherTrueCount == 1' \
-    'MFScenePresenterOwnerCreateInactiveLayerPresenterV154(' \
+    'MFSceneOwnerHandoffCreateInactiveLayerPresenterV154(' \
     'gatePassed = stateCurrent' \
     'freshTargetInstalled' \
     'activeOwnerAttemptedGenerationV162 = freshGeneration' \
-    'MFScenePresenterOwnerSendVoidExactV162(' \
+    'MFSceneOwnerHandoffSendVoidExactV162(' \
     'phase=activate-result' \
     "161 must install one prepare-time fresh target before one activate"
 if [ "$(sed -n '/^- (void)attemptActiveOwnerHandoffV162ForTransitionID:/,/^- (void)observeActiveOwnerSetterV162:/p' \
@@ -1569,9 +1569,9 @@ assert_method_sequence "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
 assert_method_sequence "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
     'cleanupActiveOwnerV162ForGeneration:' \
     'stopProtectingSceneLeaseToken:' \
-    'MFScenePresenterOwnerSendVoidExactV162(' \
+    'MFSceneOwnerHandoffSendVoidExactV162(' \
     '"deactivate"' \
-    'MFScenePresenterOwnerInvalidateInactivePresenterV154(' \
+    'MFSceneOwnerHandoffInvalidateInactivePresenterV154(' \
     'phase=cleanup' \
     "160 cleanup must end Scene protection before deactivating and invalidating the presenter"
 if sed -n '/^- (void)attemptActiveOwnerHandoffV162ForTransitionID:/,/^- (void)cleanupActiveOwnerV162ForGeneration:/p' \
@@ -1739,7 +1739,7 @@ done
 # unclassified here, so the fail-closed path must never fabricate WorkspaceFull.
 assert_method_sequence "$MF_SERVICE_SOURCE" \
     "beginExternalPresenterTakeoverForWorker:" \
-    "[[MFSmallWindowTaskBridge sharedBridge]" \
+    "[[MFSceneTaskLifecycleBridge sharedBridge]" \
     '@"external-presenter-takeover-detaching"' \
     "[presenter relinquishMiniSystemInputOwnership];" \
     "[coordinator closeAfterWorkspaceCommitWithCompletion:" \
@@ -1755,7 +1755,7 @@ assert_method_sequence "$MF_SERVICE_SOURCE" \
     "beginExternalPresenterTakeoverForWorker:" \
     "[coordinator closeAfterWorkspaceCommitWithCompletion:" \
     "presenter.presentationMode ==" \
-    "presenter.inputContract == MFFlymeWindowInputContractNone;" \
+    "presenter.inputContract == MFSmallWindowShellInputContractNone;" \
     'external-presenter-synchronous-detach-verified' \
     "Service must verify Detached/None immediately after Coordinator returns"
 assert_method_region_excludes "$MF_SERVICE_SOURCE" \
@@ -1805,11 +1805,11 @@ for takeover_generation_fragment in \
     'context.workspaceOpenGeneration += 1;' \
     'context.workspaceHandoffGeneration += 1;' \
     'context.closeOwnerGeneration += 1;' \
-    '[worker hideStartupCover];' \
+    '[worker hideStartupPlaceholder];' \
     'context.callbackGeneration == takeoverCallbackGeneration' \
     'context.surfaceLeaseGeneration ==' \
     'context.workspaceOpenGeneration ==' \
-    'context.startupCoverGeneration =='
+    'context.startupPlaceholderController.generation =='
 do
     assert_method_contains "$MF_SERVICE_SOURCE" \
         "beginExternalPresenterTakeoverForWorker:" \
@@ -2135,12 +2135,12 @@ assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
 assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
     'self.currentScale = lightweightGeometry.scale;' \
     "Presenter scale must come from the shared Lightweight geometry"
-assert_method_contains "$MF_SERVICE_SOURCE" \
-    "showStartupCoverForBundleIdentifier:" \
-    'MFSmallWindowStartupPresentationGeometry(' \
+assert_method_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" \
+    "showForBundleIdentifier:" \
+    'MFPlaceholderPresentationGeometry(' \
     "Cold-start artwork must use the unified presentation geometry"
-assert_method_contains "$MF_SERVICE_SOURCE" \
-    "showStartupCoverForBundleIdentifier:" \
+assert_method_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" \
+    "showForBundleIdentifier:" \
     'MFSmallWindowResolveStartupRoleGeometry(' \
     "Cold-start artwork must resolve Lightweight or Mini from one role geometry"
 assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
@@ -2168,24 +2168,24 @@ assert_method_sequence "$MF_PRESENTER_SOURCE" \
     "CGPoint restoredCenter =" \
     "self.shellView.center = restoredCenter;" \
     "Mounted to Interactive role exchange must reload the latest global geometry"
-assert_method_contains "$MF_SERVICE_SOURCE" \
-    "showStartupCoverForBundleIdentifier:" \
+assert_method_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" \
+    "showForBundleIdentifier:" \
     'MFSmallWindowGlobalGeometryPreferenceKey(@"CenterXRatio")' \
     "startup metadata must report the same global keys as Presenter"
 assert_file_contains "$MF_PRESENTER_SOURCE" \
     '@"geometryStorageScope": @"global"' \
     "Presenter diagnostics must identify global geometry ownership"
-assert_method_contains "$MF_SERVICE_SOURCE" \
-    "reconcileStartupCoverForBundleIdentifier:" \
+assert_method_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" \
+    "reconcileForBundleIdentifier:" \
     '[contentView.layer removeAllAnimations];' \
     "Native-host arrival must align the existing startup card in place"
-assert_method_contains "$MF_SERVICE_SOURCE" \
-    "reconcileStartupCoverForBundleIdentifier:" \
+assert_method_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" \
+    "reconcileForBundleIdentifier:" \
     '@"createdSecondCard": @NO' \
     "Startup reconciliation must not create an independently animated card"
-assert_method_contains "$MF_SERVICE_SOURCE" "hideStartupCoverAnimated:" \
-    'delay:0.24' \
-    "Startup artwork must remain until the real shell reveal settles"
+assert_method_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" "hideAnimated:" \
+    'delay:0.0' \
+    "Startup placeholder removal must not add an artificial post-reveal delay"
 assert_file_excludes "$MF_SERVICE_SOURCE" \
     '@"SmallWindowCenterXRatio"' \
     "Startup must not read the retired global X-center preference"

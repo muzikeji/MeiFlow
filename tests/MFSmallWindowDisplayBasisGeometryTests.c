@@ -1,7 +1,7 @@
 #include <math.h>
 #include <stdio.h>
 
-#include "../SmallWindow/MFSmallWindowDisplayBasisGeometry.h"
+#include "../SmallWindow/Geometry/MFSmallWindowDisplayBasisGeometry.h"
 
 static int failures;
 #define CHECK(v) do { if (!(v)) { fprintf(stderr, "FAIL %d: %s\n", __LINE__, #v); failures++; } } while (0)

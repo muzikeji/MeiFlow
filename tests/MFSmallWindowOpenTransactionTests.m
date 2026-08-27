@@ -1,4 +1,4 @@
-#import "../SmallWindow/MFSmallWindowOpenTransaction.h"
+#import "../SmallWindow/Core/MFSmallWindowOpenTransaction.h"
 
 #import <Foundation/Foundation.h>
 #include <assert.h>
