@@ -1,5 +1,7 @@
 #import "MFWorkspaceRouteObserver.h"
 
+#import "MFSceneOrientationAuthorityProbe.h"
+
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import <substrate.h>
@@ -424,6 +426,16 @@ static void MFWorkspaceHookUntrusted(id receiver,
         @"methodReturnIsCompletion": @NO,
         @"opensApplication": @NO
     };
+    [[MFSceneOrientationAuthorityProbe sharedProbe]
+        observeWorkspaceRoute:route
+                         stage:stage
+        targetBundleIdentifier:
+            MFWorkspaceTargetBundleIdentifier(request)
+                       request:request
+                       options:options
+                    activation:activation
+                        origin:origin
+                        result:result];
     MFWorkspaceRouteObservationBlock callback = nil;
     @synchronized (self) {
         self.lastObservation = snapshot;

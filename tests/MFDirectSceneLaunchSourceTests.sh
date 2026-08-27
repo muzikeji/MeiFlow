@@ -33,7 +33,8 @@ for required in \
     'MFSmallWindowOpenRouteExactOwnerHandoff' \
     'interactiveUnderlayRequired' \
     'targetIsCurrentWorkspaceOwner' \
-    'exactOwnerHandoffCapabilityAvailable'; do
+    'exactOwnerHandoffCapabilityAvailable' \
+    'MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease'; do
     require "$MF_POLICY_HEADER" "$required" \
         "open-route inputs and results must remain explicit: $required"
 done
@@ -43,19 +44,34 @@ require "$MF_POLICY" \
 require "$MF_POLICY" \
     'return MFSmallWindowOpenRouteExactOwnerHandoff;' \
     "the exact current-owner handoff route must remain capability-gated"
+require "$MF_POLICY" \
+    'return !sourceOwnerLive;' \
+    "direct Scene staging must wait when WorkspaceFull is still the source owner"
 
 for required in \
     'MFSmallWindowResolveOpenRoute(' \
-    'stage=selected-v170' \
-    'stage=target-staging-admitted-v170' \
+    'stage=selected-v171' \
+    'stage=target-staging-admitted-v171' \
     'workspaceActivation=0' \
     'self.context.activeOpenRoute = openRoute;' \
     'self.context.activeOpenUsesSceneSurfaceHandoff = usesExactOwnerHandoff;' \
+    'if (stageTargetBeforeSourceRelease)' \
+    'stage=source-release-first-v171' \
+    'MFSmallWindowOpenTransactionStateWaitingWorkspaceRelease' \
     'openingProvider = self.sessionProvider;' \
     'MFSceneSurfaceHandoffSessionProvider alloc'; do
     require "$MF_OPEN" "$required" \
         "production routing must expose both bounded backends: $required"
 done
+
+target_owner_region=$(sed -n \
+    '/if (targetFullscreenOwner)/,/exactSceneOnly:NO];/p' "$MF_OPEN")
+printf '%s\n' "$target_owner_region" | grep -Fq \
+    'MFSmallWindowOpenTransactionStateWaitingWorkspaceRelease' || \
+    fail "WorkspaceFull direct route must wait for authoritative source release"
+printf '%s\n' "$target_owner_region" | grep -Fq \
+    'providerCreated=0' || \
+    fail "source-release-first branch must not create a presenter/provider"
 
 # Before the legacy Workspace helper definition, owner resolution must commit
 # either direct Scene acquisition or exact current-owner handoff. It must not

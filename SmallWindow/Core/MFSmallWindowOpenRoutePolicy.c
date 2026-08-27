@@ -28,6 +28,21 @@ MFSmallWindowOpenRoute MFSmallWindowResolveOpenRoute(
     return MFSmallWindowOpenRouteDirectSystemScene;
 }
 
+bool MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease(
+    MFSmallWindowOpenRoute route,
+    bool sourceOwnerLive
+) {
+    switch (route) {
+        case MFSmallWindowOpenRouteDirectSystemScene:
+            return !sourceOwnerLive;
+        case MFSmallWindowOpenRouteExactOwnerHandoff:
+            return sourceOwnerLive;
+        case MFSmallWindowOpenRouteRejected:
+            return false;
+    }
+    return false;
+}
+
 const char *MFSmallWindowOpenRouteName(MFSmallWindowOpenRoute route) {
     switch (route) {
         case MFSmallWindowOpenRouteDirectSystemScene:

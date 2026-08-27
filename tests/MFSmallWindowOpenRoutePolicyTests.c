@@ -37,6 +37,19 @@ int main(void) {
     assert(MFSmallWindowResolveOpenRoute(inputs) ==
            MFSmallWindowOpenRouteDirectSystemScene);
 
+    // A current WorkspaceFull owner cannot use the direct provider until its
+    // source owner has been authoritatively released.
+    assert(!MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease(
+        MFSmallWindowOpenRouteDirectSystemScene, true));
+    assert(MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease(
+        MFSmallWindowOpenRouteDirectSystemScene, false));
+    assert(MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease(
+        MFSmallWindowOpenRouteExactOwnerHandoff, true));
+    assert(!MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease(
+        MFSmallWindowOpenRouteExactOwnerHandoff, false));
+    assert(!MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease(
+        MFSmallWindowOpenRouteRejected, false));
+
     inputs = MFValidInputs();
     inputs.requestValid = false;
     assert(MFSmallWindowResolveOpenRoute(inputs) ==

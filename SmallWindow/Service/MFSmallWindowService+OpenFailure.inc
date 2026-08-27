@@ -97,7 +97,7 @@
         self.context.workspaceRouteReacquiredDuringFloatingOpen;
     NSString *openRoute = [NSString stringWithUTF8String:
         MFSmallWindowOpenRouteName(self.context.activeOpenRoute)] ?: @"rejected";
-    NSLog(@"[MeiFlow] small-window rollback stage=policy-v170 bundle=%@ reason=%@ startedFromTargetFullscreen=%d exactExistingScene=%d openRoute=%@ restoreFullscreen=%d",
+    NSLog(@"[MeiFlow] small-window rollback stage=policy-v171 bundle=%@ reason=%@ startedFromTargetFullscreen=%d exactExistingScene=%d openRoute=%@ restoreFullscreen=%d",
           bundleIdentifier ?: @"",
           reason ?: @"unknown",
           self.context.activeRequestStartedFromTargetFullscreen,

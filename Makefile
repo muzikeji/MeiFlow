@@ -96,6 +96,7 @@ MF_SMALL_WINDOW_SCENE_FILES = \
 	SmallWindow/Scene/MFSceneSurfaceHandoffRegistry.m \
 	SmallWindow/Scene/MFSceneSurfaceHandoffSession.m \
 	SmallWindow/Scene/MFSceneSurfaceHandoffSessionProvider.m \
+	SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m \
 	SmallWindow/Scene/MFSceneOwnerHandoffController.m \
 	SmallWindow/Scene/MFIOS17SceneSessionProvider.m \
 	SmallWindow/Scene/MFSceneTaskLifecycleBridge.m

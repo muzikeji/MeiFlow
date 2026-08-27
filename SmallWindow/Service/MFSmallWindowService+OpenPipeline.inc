@@ -402,6 +402,9 @@
     }
     BOOL usesExactOwnerHandoff =
         openRoute == MFSmallWindowOpenRouteExactOwnerHandoff;
+    BOOL stageTargetBeforeSourceRelease =
+        MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease(
+            openRoute, targetFullscreenOwner);
     self.context.activeOpenRoute = openRoute;
     self.context.activeOpenUsesSceneSurfaceHandoff = usesExactOwnerHandoff;
     self.context.expectedDemotionScene = uniqueIdentity ? targetScene : nil;
@@ -458,6 +461,8 @@
     resolutionDetails[@"exactOwnerHandoffCapabilityAvailable"] = @(
         exactOwnerHandoffCapabilityAvailable);
     resolutionDetails[@"directSystemSceneAllowed"] = @YES;
+    resolutionDetails[@"stageTargetBeforeSourceRelease"] = @(
+        stageTargetBeforeSourceRelease);
     resolutionDetails[@"openTransactionStarted"] = @YES;
     resolutionDetails[@"surfaceLease"] =
         MFSmallWindowSurfaceLeaseSnapshot(
@@ -465,7 +470,7 @@
     [self recordReportEvent:@"open-owner-classified"
                     details:[resolutionDetails copy]
                    terminal:NO];
-    NSLog(@"[MeiFlow] small-window route stage=selected-v170 bundle=%@ disposition=%lu route=%@ uniqueIdentity=%d retainedSession=%d exactRetained=%d exactExistingBackground=%d sceneFrame=%@ scene=%@ handle=%@ process=%@ interactiveUnderlay=%d exactHandoffCapability=%d workspaceActivation=0",
+    NSLog(@"[MeiFlow] small-window route stage=selected-v171 bundle=%@ disposition=%lu route=%@ uniqueIdentity=%d retainedSession=%d exactRetained=%d exactExistingBackground=%d sceneFrame=%@ scene=%@ handle=%@ process=%@ interactiveUnderlay=%d exactHandoffCapability=%d workspaceActivation=0",
           bundleIdentifier,
           (unsigned long)ownerDisposition,
           ownerDecision,
@@ -481,12 +486,24 @@
           exactOwnerHandoffCapabilityAvailable);
 
     if (targetFullscreenOwner) {
-        [self.context.openTransaction advanceToState:
-            MFSmallWindowOpenTransactionStatePreparingPresenter
-                                    atDate:[NSDate date]];
-        [self continueOpeningBundleIdentifier:bundleIdentifier
-                                   fromSource:source
-                              exactSceneOnly:usesExactOwnerHandoff];
+        if (stageTargetBeforeSourceRelease) {
+            [self.context.openTransaction advanceToState:
+                MFSmallWindowOpenTransactionStatePreparingPresenter
+                                        atDate:[NSDate date]];
+            [self continueOpeningBundleIdentifier:bundleIdentifier
+                                       fromSource:source
+                                  exactSceneOnly:YES];
+        } else {
+            [self.context.openTransaction advanceToState:
+                MFSmallWindowOpenTransactionStateWaitingWorkspaceRelease
+                                        atDate:[NSDate date]];
+            NSLog(@"[MeiFlow] small-window route stage=source-release-first-v171 bundle=%@ route=%@ leaseOwner=%ld leaseTarget=%ld leasePhase=%ld providerCreated=0 workspaceActivation=0",
+                  bundleIdentifier,
+                  ownerDecision,
+                  (long)self.context.surfaceLease.owner,
+                  (long)self.context.surfaceLease.targetOwner,
+                  (long)self.context.surfaceLease.transferPhase);
+        }
         [self beginHomeUnderlayDemotionForBundleIdentifier:bundleIdentifier
                                                fromSource:source];
         return;
@@ -718,7 +735,7 @@
             @"sameTaskRequired": @YES
         }
                        terminal:NO];
-        NSLog(@"[MeiFlow] small-window handoff stage=source-owner-released-v170 bundle=%@ scene=%@ sceneToken=%@ handleToken=%@ processToken=%@ frontmost=%@ exactIdentity=%d consecutiveSamples=%lu",
+        NSLog(@"[MeiFlow] small-window handoff stage=source-owner-released-v171 bundle=%@ scene=%@ sceneToken=%@ handleToken=%@ processToken=%@ frontmost=%@ exactIdentity=%d consecutiveSamples=%lu",
               bundleIdentifier,
               [identity[@"sceneIdentifier"]
                   isKindOfClass:NSString.class] ?
@@ -819,7 +836,7 @@
             self.context.activeRequestStartedFromTargetFullscreen];
         return;
     }
-    NSLog(@"[MeiFlow] small-window route stage=target-staging-admitted-v170 bundle=%@ exactSceneOnly=%d leaseOwner=%ld leaseSource=%ld leaseTarget=%ld leasePhase=%ld leaseGeneration=%llu",
+    NSLog(@"[MeiFlow] small-window route stage=target-staging-admitted-v171 bundle=%@ exactSceneOnly=%d leaseOwner=%ld leaseSource=%ld leaseTarget=%ld leasePhase=%ld leaseGeneration=%llu",
           bundleIdentifier,
           exactSceneOnly,
           (long)self.context.surfaceLease.owner,

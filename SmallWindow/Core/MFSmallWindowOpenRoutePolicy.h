@@ -28,6 +28,16 @@ MFSmallWindowOpenRoute MFSmallWindowResolveOpenRoute(
     MFSmallWindowOpenRouteInputs inputs
 );
 
+/*
+ * ExactOwnerHandoff is the only make-before-break route. DirectSystemScene may
+ * stage immediately only when there is no live source owner; an existing
+ * WorkspaceFull source must be released before the direct presenter is built.
+ */
+bool MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease(
+    MFSmallWindowOpenRoute route,
+    bool sourceOwnerLive
+);
+
 const char *MFSmallWindowOpenRouteName(MFSmallWindowOpenRoute route);
 
 #endif
