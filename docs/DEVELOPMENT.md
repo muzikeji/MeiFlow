@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-27
-171真机已确认前台微信按source-release-first复用同一Scene并完成Mini/Floating commit；173完整logarchive证明系统在App进程启动前以`SBMainWorkspaceTransitionRequest.applicationContext/layoutState`建立横屏client，而实际Presentation Context没有resize/transform/override。当前源码候选`0.8.8-174`只枚举system layout builder元数据并读取Direct provider通用context。runtime `0.8.8` / build `808` / schema `68`
+171真机已确认前台微信按source-release-first复用同一Scene并完成Mini/Floating commit；174证明Direct拿到真实但空的portrait Workspace context，而系统同时存在`modifyApplicationContext:`、requested entity/space/attributes与layout-state builder ABI。当前源码候选`0.8.8-175`只观察正常系统对`modifyApplicationContext:`的真实调用时序和current Main layout值。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,6 +32,17 @@
 
 ## 2. 当前待开发项
 
+### D0.AA `0.8.8-175` application-context builder 透传时序取证
+
+- **174真机根因**：正常冷王者PID=`24683`并发布`orientation=3/bounds=852×393`；Panda Direct另起PID=`24690`。Direct真实request/context分别为`SBMainWorkspaceTransitionRequest/SBWorkspaceApplicationSceneTransitionContext`，但`contextOrientation=0/layoutOrientation=1/space=0/elements=map=layoutAttributes=0`，entity仅`layoutRole=0/contentOrientation不可读/attributes=nil`。之后Scene/server/parameter/Presenter/Host均为`852×393`、CALayerHost/live binding成立，App client却为`orientation=1/bounds=393×852`，最终`client-native-orientation-surface-timeout`；无Crash/watchdog/jetsam。
+- **174 builder ABI**：`SBWorkspaceTransitionRequest`存在exact `modifyApplicationContext:`=`v24@0:8@?16`、`layoutStateForApplicationTransitionContext:`、`previousLayoutStateForApplicationTransitionContext:`与context setter；context存在`_setRequestedWorkspaceEntity:forLayoutRole:`及requested entity/space/environment/attributes存储；`SBMainDisplayLayoutState`有包含elements/overall orientation/per-element map/space/attributes/environment的完整initializer；`SBDisplayItemLayoutAttributes`有immutable content orientation/sizing policy修改器。候选builder存在，但174的每侧40-method上限截断了部分requested setter，且没有证明系统真实调用顺序。
+- **175结构**：新增独立`MFWorkspaceApplicationContextBuilderObserver`，不修改174 Probe。只在`SBWorkspaceTransitionRequest`本类exact method与`v24@0:8@?16`同时成立时，以一个`MSHookMessageEx`观察`modifyApplicationContext:`；wrapper把同一request、selector和原block传给original，源码只保留一个original调用点。每次前后读取context/layout/requested值，最多64次；不interesting调用只有一条compact记录，存在target entity或landscape值时再记录requested/map/attributes详情。
+- **补充取证**：后台只对`SBWorkspaceApplicationSceneTransitionContext`输出匹配`requested/populate/layoutState/interfaceOrientation/space/environment/attributes`的全部exact method/property，不再使用174的广泛40-method上限。正常front-display确认横屏App后，通过verified `SBSceneManagerCoordinator.mainDisplaySceneManager/currentLayoutState`读取overall/primary orientation、space/environment、elements/map/attributes及数值摘要，最多4次。
+- **硬边界**：Observer不导入或进入`MFIOS17SceneSessionProvider`；原block不包裹、不复制、不替换，original恰好一次。无`method_getImplementation`、无ivar值读写、无`NSInvocation`、无requested setter/builder调用、无Direct request修改、无Scene/layout/presentation mutation、无Workspace commit；hook不可用时最多6次0.5秒重试后只报告失败。
+- **离线验证**：独立arm64e Objective-C `-Wall -Wextra -Werror`语法编译、`git diff --check`和完整`tests/run.sh`通过。测试日志=`/private/tmp/meiflow-088175-tests.log`，`49677` bytes/`223`行，SHA-256=`93438f3c46e1fc59c380f225f375a7ee826ce3d440677efd2da0c5577946a5e5`。Final构建日志=`/private/tmp/meiflow-088175-build.log`，`10804` bytes/`127`行，SHA-256=`cae07914a112ccdf2183da484cb957516efe114674d81e2c69ccb5ee57b6895f`。
+- **候选包**：`packages/com.xcode.meiflow_0.8.8-175_iphoneos-arm64e.deb`，`738242` bytes，SHA-256=`e79393a9e88f02b8bdab066297515e561776d620251ad69a918834ba714288b8`；control=`0.8.8-175/iphoneos-arm64e/Installed-Size 2556`；主/Prefs UUID=`B85FC346-654D-390D-A041-8BABFDA1B7F5` / `A1CB0274-5520-3195-AA2D-AA5628AFC828`，均为arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/object/debug载荷；审计目录=`/private/tmp/meiflow-088175-final-audit.8zKlhl`。
+- **真机测试设计**：安装175并重载后，只做一次“竖屏Home清理王者后台→点击桌面王者→横屏稳定后等待至少6秒”。必须先见`layout-builder-hook-v175 installed=1`，再按sequence观察`layout-builder-modify/requested/mappings-v175`，并得到`layout-authority-current-state/mappings-v175`。本包不再测Panda；174 Direct空context已闭合。若正常启动没有目标modify命中，也作为明确负证据，禁止直接实现setter。
+
 ### D0.Z `0.8.8-174` System Layout Context Builder 纯取证
 
 - **173最终裁决**：设备统一日志归档完整恢复`prepare=1/admitted=1/class=7/core=7/presentation=7/client=7/cancelled=0/complete=1`，唯一来源为`front-display-rendezvous`，`scheduled=7/emitted=7/cancelled=0`。系统正常冷王者在进程创建前已形成`applicationContext.interfaceOrientation=3`与`layoutState.interfaceOrientation=3/primary=3/per-element scene=3/space=full/layoutAttributes.contentOrientation=3+sizingPolicy=maximized`；之后DeviceSceneHandle先写orientation 3，App Bridge再发布真实`852×393`。Scene server frame始终是canonical `393×852`。
@@ -40,7 +51,7 @@
 - **有界合同**：每个class每侧最多40个method、24个ivar、24个property；集合最多6项，provider最多8份快照。元数据只运行一次；所有对象值只来自exact零参数getter或Foundation值/集合，禁止任意private description。无新hook、无IMP、无`object_getIvar/object_setIvar`、无`NSInvocation`、无builder/setter、无额外Workspace request、无Scene/layout/presentation mutation、无Workspace commit。
 - **离线验证**：独立Objective-C `-Wall -Wextra -Werror` arm64e语法编译、`git diff --check`和完整`tests/run.sh`通过。测试日志=`/private/tmp/meiflow-088174-tests.log`，`49740` bytes/`222`行，SHA-256=`e7352cf893026b4e0c58eda1b81ab68c013fc355cf8d816dd2327c7bfeb7dd9a`。Final构建日志=`/private/tmp/meiflow-088174-build.log`，`10696` bytes/`126`行，SHA-256=`42a5e597af3a4ff77d97be081ee5a1bace1b783e4f6da10fec0b7398a7449070`。
 - **候选包**：`packages/com.xcode.meiflow_0.8.8-174_iphoneos-arm64e.deb`，`732958` bytes，SHA-256=`39165fa5fdf8e81d3e0cc149f361a5e960cc2c7457400584f68c0c68ce7d9743`；control=`0.8.8-174/iphoneos-arm64e/Installed-Size 2536`；主/Prefs UUID=`CF195642-67A6-30CA-9B5B-A5F961E0C1A3` / `3EF503AB-27B9-304E-B43A-60C819D1428F`，均为arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/object/debug载荷；审计目录=`/private/tmp/meiflow-088174-final-audit.tX2FGw`。
-- **真机测试设计**：同一174先做“竖屏Home点击冷王者并等待至少6秒”，取得system builder元数据；回到竖屏Home并结束王者后台后，再通过Panda点击王者等待失败/稳定至少15秒，取得Direct通用context快照。结束时必须同时保存实时raw与设备logarchive；只有确认存在不提交Workspace也能生成完整target layout state的system builder合同，下一包才允许功能实现。
+- **真机验收**：已完成。raw=`/private/tmp/meiflow-088174-live.HvjNrE/idevicesyslog-full.txt`，`205339469` bytes/`1463515`行，SHA-256=`1013438ebf2e47dc0ec69a127a8b8866ad95c24c74d0d384e705cb07e6447d60`；设备归档=`device-logarchive.tar`，`170711040` bytes，SHA-256=`b674e1a80f2aacaec365f46560085bc5485d8e811ba26c02ca5a4eaf7b6543a3`；聚焦归档=`archive-meiflow-195850-200055.txt`，`401019` bytes/`3429`行，SHA-256=`e1f3824be4e74e3e02b26449d30d84cb886c77eb7bde326e32b51e85b31cbea6`。12类、310 method、91 ivar、81 property与Direct六类快照完整一致；175接替真实builder调用时序不确定性。
 
 ### D0.Y `0.8.8-173` 横屏系统控制样本紧凑取证
 

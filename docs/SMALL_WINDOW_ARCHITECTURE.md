@@ -1,6 +1,6 @@
 # SmallWindow 原生 Scene 架构
 
-状态：`0.8.8-174` 源码候选，runtime build `808`，report schema `68`。
+状态：`0.8.8-175` 源码候选，runtime build `808`，report schema `68`。
 
 169 由 168 真机日志和旧 72 源码共同约束：保留已经成立的原生 Scene、严格
 aspect-fit、SurfaceLease、Mini/EdgeHidden 与 exact owner handoff；删除全屏 Workspace
@@ -18,7 +18,10 @@ layout builder元数据并读取Direct provider通用context；其余方向仍�
 
 `MFSceneOrientationAuthorityProbe`只回答正常系统Scene/display/presentation权威；
 `MFSceneLaunchLayoutContextProbe`只回答layout builder ABI和Direct通用context差异。两者均为
-evidence plane，不被Router、Provider决策或Presenter读取；174完整离线测试与arm64e Release编译通过。
+evidence plane，不被Router、Provider决策或Presenter读取。175新增独立
+`MFWorkspaceApplicationContextBuilderObserver`，只对system `modifyApplicationContext:`做exact
+pass-through时序观察，并读取normal front-display后的current Main layout；它不进入Direct provider。
+175完整离线测试与arm64e Release编译通过，hook行为仍需设备logarchive确认。
 
 ## 1. 目录与职责
 
