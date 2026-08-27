@@ -108,7 +108,7 @@ for required in \
     'MFSmallWindowResolveOpenRoute(' \
     '@"interactive-underlay-requires-direct-system-scene"' \
     'openingProvider = self.sessionProvider;' \
-    'stage=selected-v169'; do
+    'stage=selected-v170'; do
     require "$MF_OPEN" "$required" \
         "a unique exact background task must preserve the interactive underlay: $required"
 done
@@ -125,7 +125,7 @@ require "$MF_OPEN" 'activeRequestStartedFromTargetFullscreen' \
 if grep -Fq 'restoreFullscreen:exactSceneOnly' "$MF_OPEN"; then
     fail "exact identity must not imply that failure should restore fullscreen"
 fi
-require "$MF_FAILURE" 'small-window rollback stage=policy-v169' \
+require "$MF_FAILURE" 'small-window rollback stage=policy-v170' \
     "rollback evidence must distinguish exact identity from fullscreen origin"
 
 for required in \

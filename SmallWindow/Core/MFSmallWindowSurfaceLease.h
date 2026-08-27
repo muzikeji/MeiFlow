@@ -75,6 +75,16 @@ bool MFSmallWindowSurfaceLeaseHasLiveOwner(
     const MFSmallWindowSurfaceLease *lease
 );
 
+/*
+ * A target presenter may be staged while a live source is still prepared, or
+ * after the source is already absent/released. TargetAcquired is deliberately
+ * excluded because that phase already represents a staged target.
+ */
+bool MFSmallWindowSurfaceLeaseCanStageTarget(
+    const MFSmallWindowSurfaceLease *lease,
+    MFSmallWindowSurfaceOwner expectedTargetOwner
+);
+
 MFSmallWindowSurfaceCommitDisposition
 MFSmallWindowSurfaceLeaseCommitDisposition(
     const MFSmallWindowSurfaceLease *lease,

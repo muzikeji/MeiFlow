@@ -131,6 +131,18 @@ bool MFSmallWindowSurfaceLeaseHasLiveOwner(
         MFSmallWindowSurfaceOwnerIsLive(lease->owner);
 }
 
+bool MFSmallWindowSurfaceLeaseCanStageTarget(
+    const MFSmallWindowSurfaceLease *lease,
+    MFSmallWindowSurfaceOwner expectedTargetOwner
+) {
+    return MFSmallWindowSurfaceLeaseIsValid(lease) &&
+        MFSmallWindowSurfaceOwnerIsLive(expectedTargetOwner) &&
+        lease->targetOwner == expectedTargetOwner &&
+        (lease->transferPhase == MFSmallWindowSurfaceTransferPhasePrepared ||
+         lease->transferPhase ==
+            MFSmallWindowSurfaceTransferPhaseSourceReleased);
+}
+
 MFSmallWindowSurfaceCommitDisposition
 MFSmallWindowSurfaceLeaseCommitDisposition(
     const MFSmallWindowSurfaceLease *lease,

@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-27
-168真机日志和录屏已确认全屏启动cover吞掉小窗外输入，且微信冷/热Scene ready后均因handoff未发布而timeout。当前源码候选`0.8.8-169`删除整屏underlay/Workspace activation生产路线，采用显式`DirectSystemScene | ExactOwnerHandoff`策略、局部Startup Placeholder，并完成Runtime/QuickReply/SmallWindow职责和目录重整。runtime `0.8.8` / build `808` / schema `68`
+169竖竖真机日志已确认`DirectSystemScene`路由成功后被`Prepared`-only staging gate同步拒绝；当前源码候选`0.8.8-170`把target-staging准入收回`MFSmallWindowSurfaceLease`，同时支持合法`Prepared`与source-less `SourceReleased`，其余Scene、几何、占位、Mini和关闭合同不变。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,6 +32,15 @@
 
 ## 2. 当前待开发项
 
+### D0.V `0.8.8-170` source-less DirectSystemScene staging 准入修复
+
+- **169真机证据**：微信意图于`16:23:43.942394`提交，`43.944924`已选择`direct-system-scene/workspaceActivation=0`；`43.945058`立即以`floating-open-precondition-failed`回滚。abort记录`leaseOwner=0/leaseTarget=1/leasePhase=3/generation=1`，无Placeholder、Provider、host、App启动、崩溃或watchdog事件。raw=`/private/tmp/meiflow-088169-live.0ltFL8/idevicesyslog-full.txt`，`47623836` bytes/`291917`行，SHA-256=`97db5654736d3e39cf4b96e7ce32151c1cd0d0c94d10b2285c4f08e3d274d15e`。
+- **代码根因**：SurfaceLease明确把无live source的首次转移直接置为`SourceReleased`，避免伪造release；169的`continueOpening...`却只接受`Prepared`。这是把exact owner handoff条件误用到新direct route，不是微信Surface渲染失败。
+- **170窄修复**：Core新增`MFSmallWindowSurfaceLeaseCanStageTarget`，只接受合法`Prepared | SourceReleased`和精确target；`Idle`、错误target、`TargetAcquired`重入与非法Lease继续拒绝。Service不再解释枚举细节，并新增`target-staging-admitted-v170`实机边界日志。完整分析见[`evidence/169_VERTICAL_VERTICAL_PRECONDITION_ANALYSIS.md`](evidence/169_VERTICAL_VERTICAL_PRECONDITION_ANALYSIS.md)。
+- **离线验证**：`git diff --check`与完整`tests/run.sh`通过。测试日志=`/private/tmp/meiflow-088170-tests.log`，`49513` bytes/`220`行，SHA-256=`008429640023cf8c95ea1895442d48ddba045092d81804fee7e2867ef77c8bea`。Final构建日志=`/private/tmp/meiflow-088170-release-build.log`，`10409` bytes/`123`行，SHA-256=`f19e736d3a20923ccdc4789d883c3e8c61a9fbf48627c8df5e537fdd286dce5b`。
+- **候选包**：`packages/com.xcode.meiflow_0.8.8-170_iphoneos-arm64e.deb`，`716788` bytes，SHA-256=`d6386b90ce04f6659755537d33f1e65fd955116adf41eb629b32b11973f5699b`；control=`0.8.8-170/iphoneos-arm64e/Installed-Size 2472`；主/Prefs UUID=`C5FA2073-08E7-3CDB-A446-C07C8E32DC90` / `C8853C4F-00D8-3F20-B3E0-8AAC51E7B786`，均为arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/debug；审计目录=`/private/tmp/meiflow-088170-final-audit.aIvJwQ`。
+- **状态**：待实机。先单变量复测“竖屏Home → Panda → 微信竖屏小窗”。成功边界是出现`target-staging-admitted-v170`并继续进入Placeholder/Provider；不得仅凭离线结果宣称小窗已恢复。
+
 ### D0.U `0.8.8-169` 原生Scene路由与全项目架构重整
 
 - **168直接证据**：冷微信`13:43:16.164`分类后进入`coverObscuresWorkspace=1`，`19.368`已获得exact `393×852` Scene，但`22.390`因`exact Scene handoff was not published before timeout`失败；后台热微信`25.736`重试后同样在`29.234`失败。录屏中的竖长内容是Startup representation而非实时微信Surface。横屏王者于`33.043`存在`session-ready/published`，证明原handoff gate只覆盖已验证的横屏条件。旧72与168源码对照又证明168在`obscuresWorkspace=YES`时把`passThroughBackgroundView`设为nil，直接造成整屏透明根视图吞输入。
@@ -42,7 +51,7 @@
 - **Runtime与IPC**：低层port改名`MFInterprocessBridgeCore`并成为内部实现。Barrage/Scene/Keyboard/Conversation diagnostic分别只能通过`MFBarrageEventBridge`、`MFSceneStateBridge`、`MFKeyboardStateBridge`、`MFConversationDiagnosticBridge`调用。`Tweak.xm`从约595行收敛为282行，键盘客户端状态迁入`MFKeyboardClientRuntime`。
 - **离线验证**：`git diff --check`和完整`tests/run.sh`通过。测试日志=`/private/tmp/meiflow-088169-tests.log`，`49639` bytes/`220`行，SHA-256=`43510fb51ee0c4b9cc28ab2f5d248d73a51ed380cb33c86e7b40d442e54d9062`。Final RootHide arm64e构建日志=`/private/tmp/meiflow-088169-build.log`，`10409` bytes/`123`行，SHA-256=`e318ee208b93fc239501c8e29b11dae5e94a8703130c5f9fc288909deaa9ddf0`。
 - **候选包**：`packages/com.xcode.meiflow_0.8.8-169_iphoneos-arm64e.deb`，`716532` bytes，SHA-256=`a343a6e4cca8f4b11f036ee8f65ddc54622425dc38376ad595ce05ca8c17af4d`；control=`0.8.8-169/iphoneos-arm64e/Installed-Size 2472`；主/Prefs UUID=`1A0234EE-4D7E-3D9A-8A26-C27E8DE6AF32` / `51B6118B-E58D-3289-BBF2-9603E0C59B79`，均为arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/debug；审计目录=`/private/tmp/meiflow-088169-final-audit.P2HIUk`。
-- **状态**：待实机。必须验证四方向Lightweight、左右Mini、底层真实触摸、微信/QQ/抖音Dock、白条关闭和再次唤醒；离线结果不宣称Scene/Surface完成。
+- **状态**：169竖竖实机已失败并由170接替。失败只否定Service的`Prepared`-only target-staging gate；169完成的目录/职责解耦、DirectSystemScene路由选择和局部Placeholder边界继续保留。其余四方向、Mini、Dock、关闭和再次唤醒仍不得写成已验证。
 
 ### D0.T `0.8.8-168` 完整Home underlay + 局部Lightweight/Mini启动卡（已否定）
 

@@ -465,7 +465,7 @@
     [self recordReportEvent:@"open-owner-classified"
                     details:[resolutionDetails copy]
                    terminal:NO];
-    NSLog(@"[MeiFlow] small-window route stage=selected-v169 bundle=%@ disposition=%lu route=%@ uniqueIdentity=%d retainedSession=%d exactRetained=%d exactExistingBackground=%d sceneFrame=%@ scene=%@ handle=%@ process=%@ interactiveUnderlay=%d exactHandoffCapability=%d workspaceActivation=0",
+    NSLog(@"[MeiFlow] small-window route stage=selected-v170 bundle=%@ disposition=%lu route=%@ uniqueIdentity=%d retainedSession=%d exactRetained=%d exactExistingBackground=%d sceneFrame=%@ scene=%@ handle=%@ process=%@ interactiveUnderlay=%d exactHandoffCapability=%d workspaceActivation=0",
           bundleIdentifier,
           (unsigned long)ownerDisposition,
           ownerDecision,
@@ -718,7 +718,7 @@
             @"sameTaskRequired": @YES
         }
                        terminal:NO];
-        NSLog(@"[MeiFlow] small-window handoff stage=source-owner-released-v169 bundle=%@ scene=%@ sceneToken=%@ handleToken=%@ processToken=%@ frontmost=%@ exactIdentity=%d consecutiveSamples=%lu",
+        NSLog(@"[MeiFlow] small-window handoff stage=source-owner-released-v170 bundle=%@ scene=%@ sceneToken=%@ handleToken=%@ processToken=%@ frontmost=%@ exactIdentity=%d consecutiveSamples=%lu",
               bundleIdentifier,
               [identity[@"sceneIdentifier"]
                   isKindOfClass:NSString.class] ?
@@ -793,15 +793,13 @@
     // Otherwise an exact WorkspaceFull -> floating attempt rejected at this
     // first gate would incorrectly fall into the cold/destructive abort path.
     self.context.activeOpenUsesExactExistingScene = exactSceneOnly;
-    BOOL surfaceTransferPrepared =
-        self.context.surfaceLease.transferPhase ==
-            MFSmallWindowSurfaceTransferPhasePrepared;
+    BOOL surfaceTargetCanBeStaged = MFSmallWindowSurfaceLeaseCanStageTarget(
+        [self.context surfaceLeasePointer],
+        MFSmallWindowSurfaceOwnerMeiFlowFloating);
     if (bundleIdentifier.length == 0 || self.context.coordinator != nil ||
         self.context.openTransaction.state !=
             MFSmallWindowOpenTransactionStatePreparingPresenter ||
-        !surfaceTransferPrepared ||
-        self.context.surfaceLease.targetOwner !=
-            MFSmallWindowSurfaceOwnerMeiFlowFloating) {
+        !surfaceTargetCanBeStaged) {
         NSDictionary<NSString *, id> *failureDetails = @{
             @"bundleIdentifier": bundleIdentifier ?: @"",
             @"exactSceneOnly": @(exactSceneOnly),
@@ -821,6 +819,14 @@
             self.context.activeRequestStartedFromTargetFullscreen];
         return;
     }
+    NSLog(@"[MeiFlow] small-window route stage=target-staging-admitted-v170 bundle=%@ exactSceneOnly=%d leaseOwner=%ld leaseSource=%ld leaseTarget=%ld leasePhase=%ld leaseGeneration=%llu",
+          bundleIdentifier,
+          exactSceneOnly,
+          (long)self.context.surfaceLease.owner,
+          (long)self.context.surfaceLease.sourceOwner,
+          (long)self.context.surfaceLease.targetOwner,
+          (long)self.context.surfaceLease.transferPhase,
+          (unsigned long long)self.context.surfaceLease.generation);
     self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
     if (exactSceneOnly) {
         [self hideStartupPlaceholder];

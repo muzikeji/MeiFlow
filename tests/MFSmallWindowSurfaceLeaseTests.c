@@ -161,6 +161,41 @@ static void testTargetAcquireGuards(void) {
     assert(!MFSmallWindowSurfaceLeaseAcquireTarget(&lease, 4));
 }
 
+static void testTargetStagingAdmission(void) {
+    MFSmallWindowSurfaceLease cold = MFSmallWindowSurfaceLeaseMake(
+        MFSmallWindowSurfaceOwnerNone,
+        MFSmallWindowUnderlayPolicyPreserveCurrentApp);
+    assert(!MFSmallWindowSurfaceLeaseCanStageTarget(
+        &cold, MFSmallWindowSurfaceOwnerMeiFlowFloating));
+    assert(MFSmallWindowSurfaceLeaseBeginTransfer(
+        &cold,
+        MFSmallWindowSurfaceOwnerMeiFlowFloating,
+        MFSmallWindowUnderlayPolicyPreserveCurrentApp,
+        1));
+    assert(cold.transferPhase ==
+        MFSmallWindowSurfaceTransferPhaseSourceReleased);
+    assert(MFSmallWindowSurfaceLeaseCanStageTarget(
+        &cold, MFSmallWindowSurfaceOwnerMeiFlowFloating));
+    assert(!MFSmallWindowSurfaceLeaseCanStageTarget(
+        &cold, MFSmallWindowSurfaceOwnerWorkspaceFull));
+
+    MFSmallWindowSurfaceLease handoff = MFSmallWindowSurfaceLeaseMake(
+        MFSmallWindowSurfaceOwnerWorkspaceFull,
+        MFSmallWindowUnderlayPolicyHome);
+    assert(MFSmallWindowSurfaceLeaseBeginTransfer(
+        &handoff,
+        MFSmallWindowSurfaceOwnerMeiFlowFloating,
+        MFSmallWindowUnderlayPolicyHome,
+        2));
+    assert(handoff.transferPhase ==
+        MFSmallWindowSurfaceTransferPhasePrepared);
+    assert(MFSmallWindowSurfaceLeaseCanStageTarget(
+        &handoff, MFSmallWindowSurfaceOwnerMeiFlowFloating));
+    assert(MFSmallWindowSurfaceLeaseAcquireTarget(&handoff, 2));
+    assert(!MFSmallWindowSurfaceLeaseCanStageTarget(
+        &handoff, MFSmallWindowSurfaceOwnerMeiFlowFloating));
+}
+
 static void testCommitDispositionWaitsForSourceRelease(void) {
     MFSmallWindowSurfaceLease lease = MFSmallWindowSurfaceLeaseMake(
         MFSmallWindowSurfaceOwnerWorkspaceFull,
@@ -262,6 +297,7 @@ int main(void) {
     testReverseTransfer();
     testCancellationBoundaries();
     testTargetAcquireGuards();
+    testTargetStagingAdmission();
     testCommitDispositionWaitsForSourceRelease();
     testGenerationAndOwnerGuards();
     testUnderlayIsIndependentFromOwner();

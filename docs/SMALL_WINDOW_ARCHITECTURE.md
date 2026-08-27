@@ -1,12 +1,14 @@
 # SmallWindow 原生 Scene 架构
 
-状态：`0.8.8-169` 源码候选，runtime build `808`，report schema `68`。
+状态：`0.8.8-170` 源码候选，runtime build `808`，report schema `68`。
 
 169 由 168 真机日志和旧 72 源码共同约束：保留已经成立的原生 Scene、严格
 aspect-fit、SurfaceLease、Mini/EdgeHidden 与 exact owner handoff；删除全屏 Workspace
 启动遮罩及 underlay snapshot 路线；需要 Home 或下层 App 继续真实交互的冷/热启动改为
-DirectSystemScene acquisition。当前完整单测和 arm64e Release 编译通过，四方向真机矩阵
-仍待验证，不能写成设备功能完成。
+DirectSystemScene acquisition。169竖竖真机进一步证明direct route已选中，但source-less Lease
+进入合法`SourceReleased`后被Service的`Prepared`-only gate误拒绝。170由Core统一
+target-staging准入，接受合法`Prepared | SourceReleased`，后续Surface readiness和commit合同
+不变。当前完整单测和arm64e Release编译通过，四方向真机矩阵仍待验证，不能写成设备功能完成。
 
 ## 1. 目录与职责
 

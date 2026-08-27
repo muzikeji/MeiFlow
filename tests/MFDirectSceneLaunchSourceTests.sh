@@ -46,7 +46,8 @@ require "$MF_POLICY" \
 
 for required in \
     'MFSmallWindowResolveOpenRoute(' \
-    'stage=selected-v169' \
+    'stage=selected-v170' \
+    'stage=target-staging-admitted-v170' \
     'workspaceActivation=0' \
     'self.context.activeOpenRoute = openRoute;' \
     'self.context.activeOpenUsesSceneSurfaceHandoff = usesExactOwnerHandoff;' \

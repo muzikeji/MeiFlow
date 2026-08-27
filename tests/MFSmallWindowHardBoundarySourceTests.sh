@@ -1487,6 +1487,12 @@ assert_file_contains "$MF_SERVICE_SOURCE" \
     'MFSmallWindowSurfaceLeaseAcquireTarget(' \
     "Service must record target acquisition before source release"
 assert_file_contains "$MF_SERVICE_SOURCE" \
+    'MFSmallWindowSurfaceLeaseCanStageTarget(' \
+    "Service open admission must use the SurfaceLease staging contract"
+assert_file_excludes "$MF_SERVICE_SOURCE" \
+    'BOOL surfaceTransferPrepared =' \
+    "Service must not collapse source-less staging into Prepared-only admission"
+assert_file_contains "$MF_SERVICE_SOURCE" \
     'MFSmallWindowSurfaceTransferPhaseTargetAcquired' \
     "Service must admit source release only after target acquisition"
 assert_file_contains "$MF_SCENE_HANDOFF_SOURCE" \
