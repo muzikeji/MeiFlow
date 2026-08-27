@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-27
-171真机已确认前台微信按source-release-first复用同一Scene并完成Mini/Floating commit；正常全屏王者证明Main Display/Layout整体切换`852×393/landscapeRight`，而Panda Direct仍只让server/Host横屏、client保持`393×852`。171 Probe因桌面图标启动绕过Workspace open-request hook而0条命中；当前源码候选`0.8.8-172`改用现有exact MainTransition Prepare与front display 2秒会合触发同一七点只读样本。runtime `0.8.8` / build `808` / schema `68`
+171真机已确认前台微信按source-release-first复用同一Scene并完成Mini/Floating commit；172正常全屏王者证明系统以`393×852` canonical Scene frame、orientation 3、angle 90和canonical map驱动`852×393` Main Display，而非交换Scene frame。172长JSON被统一日志截断，当前源码候选`0.8.8-173`只把同一只读Probe改为有来源、索引及计划对账的紧凑日志。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,6 +32,16 @@
 
 ## 2. 当前待开发项
 
+### D0.Y `0.8.8-173` 横屏系统控制样本紧凑取证
+
+- **172已取得事实**：正常全屏王者无Crash/watchdog/jetsam；Main `FBSDisplayLayout`从`393×852/portrait`进入`852×393/landscapeRight`。同一Scene的server settings始终为canonical `393×852` reference frame，同时`interfaceOrientation=3`、`angleFromHostReferenceUprightDirection=90`、`BSCanonicalOrientationMapResolver`成立。它反证“把Scene/server frame交换为`852×393`即可得到原生横屏client”的旧假设。
+- **172取证缺口**：raw=`/private/tmp/meiflow-088172-live.ybK4Kh/idevicesyslog-full.txt`，`57281395` bytes/`359319`行，SHA-256=`3e735be658f27ba3e2718fc3b93de2e6f6ce5ecbcf76c14c304293b2554d6ee8`。只看到5条样本；单条大JSON约1172字符后以`<…>`截断，`phase/generation`及presentation context尾部字段丢失，rendezvous/class marker也不可检索。现有证据只能证明某一入口调度了样本，不能区分front-display会合与Workspace fallback，也不能区分回调取消和日志丢失。
+- **173窄改动**：保留进程内完整`diagnosticSnapshot`，不再把对象树序列化进syslog。`orientation-rendezvous-admitted/rejected-v173`明确触发来源；每个计划记录`plan/generation/source/scheduled`，七点样本按`index/phase`拆成core、presentation、client三条有界日志，取消时记录`generation-replaced|bundle-replaced|sample-cap`，最后以`orientation-sample-plan-complete-v173`对账scheduled/emitted/cancelled。class contract按class输出关键getter/setter ABI，不调用setter。
+- **安全边界**：仅修改`MFSceneOrientationAuthorityProbe`的诊断状态与日志；仍为SpringBoard-only、main-queue、exact零参数getter、最多32个有效样本。无Scene/layout/presentation mutation，无App启动、owner handoff、frame交换、pixel rotation或业务fallback；微信与四方向生产路由不读取Probe结果。
+- **离线验证**：`git diff --check`与完整`tests/run.sh`通过。测试日志=`/private/tmp/meiflow-088173-tests.log`，`49690` bytes/`221`行，SHA-256=`74c536652e98cd7591a95f3c2564e19b18b43d4e21e802af67ecb5b6482376eb`。Final构建日志=`/private/tmp/meiflow-088173-build.log`，`10601` bytes/`125`行，SHA-256=`84ba55e2b65405e234ba51a403c452acfd5cf06f960f2ad62b16f745df9ca2c7`。
+- **候选包**：`packages/com.xcode.meiflow_0.8.8-173_iphoneos-arm64e.deb`，`727078` bytes，SHA-256=`8d9720e70039beec5ddf64e9e49bd813f6c30a648f5e69520376d97030ff619d`；control=`0.8.8-173/iphoneos-arm64e/Installed-Size 2504`；主/Prefs UUID=`C2589E9E-0D6C-31CE-8914-6A0CEE35B1D0` / `C12220B3-674C-3C00-89AE-07F31E6565B0`，均为arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/object/debug载荷；审计目录=`/private/tmp/meiflow-088173-final-audit.uYqdte`。
+- **真机验收**：安装173后只需从竖屏Home正常点击冷王者并等待至少6秒。必须能以同一`source/plan/generation`看到admitted、`scheduled=7`、1/7至7/7三类样本及complete；complete若`emitted=7/cancelled=0`而中间日志缺行，可判为传输丢失，若cancelled非0则按明确reason裁决。
+
 ### D0.X `0.8.8-172` 图标启动 MainTransition/front-display 取证会合
 
 - **171微信验收**：`source-release-first-v171(providerCreated=0)`后约1.87秒，同一微信Scene/handle/process连续两次release sample成立；再stage Presenter，`393×852` client/Host、live binding、Mini input与Floating commit全部通过。前台微信→同一微信小窗的170 Lease时序回归已由日志闭合。
@@ -41,7 +51,7 @@
 - **安全边界**：只在SpringBoard执行；无App侧新代码、无`UIScreen.mainScreen`、无KVC/description、无setter、无Scene/layout/presentation mutation、无第二Scene、无pixel rotation、无Presenter refresh。微信与四方向生产路由不依赖Probe结果。
 - **离线验证**：`git diff --check`与完整`tests/run.sh`通过。测试日志=`/private/tmp/meiflow-088172-tests.log`，`49690` bytes/`221`行，SHA-256=`400a50e92b6193b271e06f99e6fd2076698666ffab42086dbf05345bf5cf1e24`。Final构建日志=`/private/tmp/meiflow-088172-build.log`，`10601` bytes/`125`行，SHA-256=`cb20b17078260c0023b8ed1d981c831d10b6255276f7337b9eefa98d0220e20a`。
 - **候选包**：`packages/com.xcode.meiflow_0.8.8-172_iphoneos-arm64e.deb`，`724096` bytes，SHA-256=`d7f4dd253e1dad2aa27a3873969cbead0f8d3600967d2627a5f2361352469251`；control=`0.8.8-172/iphoneos-arm64e/Installed-Size 2488`；主/Prefs UUID=`D1E87713-BEAF-337F-8995-3D01137CCDF2` / `8F017710-4F84-3D25-80E1-BAED7636A291`，均为arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/debug；审计目录=`/private/tmp/meiflow-088172-final-audit.D8NfoQ`。
-- **状态**：待实机。只需竖屏Home正常点击冷王者并等待至少6秒。成功取证必须依次出现`orientation-main-transition-prepare-v172`、`orientation-front-display-rendezvous-v172`、`orientation-class-contracts-v172`及七个`workspace-orientation-control-sample-v172`；172不要求Panda竖横行为改变。
+- **状态**：正常全屏控制路径和canonical Scene几何已取到，但大JSON日志合同失败；172不再作为当前取证包，由173紧凑日志接替。172没有修改Panda竖横业务行为。
 
 ### D0.W `0.8.8-171` 横屏client权威取证与前台微信source-release-first修复
 

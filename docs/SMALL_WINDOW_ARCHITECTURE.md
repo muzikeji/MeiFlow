@@ -1,6 +1,6 @@
 # SmallWindow 原生 Scene 架构
 
-状态：`0.8.8-172` 源码候选，runtime build `808`，report schema `68`。
+状态：`0.8.8-173` 源码候选，runtime build `808`，report schema `68`。
 
 169 由 168 真机日志和旧 72 源码共同约束：保留已经成立的原生 Scene、严格
 aspect-fit、SurfaceLease、Mini/EdgeHidden 与 exact owner handoff；删除全屏 Workspace
@@ -10,8 +10,9 @@ DirectSystemScene acquisition。169竖竖真机进一步证明direct route已选
 target-staging准入，接受合法`Prepared | SourceReleased`，后续Surface readiness和commit合同
 不变。170竖竖冷启动已真机通过；竖横证明server frame横屏并不等于App client window横屏。
 171已真机证明前台微信source-release-first修复和Main Display/Layout横屏控制差异；其Workspace
-open-request Probe未覆盖桌面图标启动。172仅把相同只读Probe接到exact MainTransition Prepare与
-front-display会合，并扩展system Presentation Context getter；当前完整单测和arm64e Release编译
+open-request Probe未覆盖桌面图标启动。172以exact MainTransition Prepare和front-display会合取得
+系统canonical Scene frame/orientation/map证据，但完整对象JSON被统一日志截断。173只将同一只读
+Probe改为紧凑、分段、可按source/plan/generation对账的日志；完整离线测试与arm64e Release编译
 通过，其余方向仍待验证，不能写成设备功能完成。
 
 ## 1. 目录与职责
