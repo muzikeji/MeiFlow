@@ -1,6 +1,6 @@
 # SmallWindow 原生 Scene 架构
 
-状态：`0.8.8-173` 源码候选，runtime build `808`，report schema `68`。
+状态：`0.8.8-174` 源码候选，runtime build `808`，report schema `68`。
 
 169 由 168 真机日志和旧 72 源码共同约束：保留已经成立的原生 Scene、严格
 aspect-fit、SurfaceLease、Mini/EdgeHidden 与 exact owner handoff；删除全屏 Workspace
@@ -11,9 +11,14 @@ target-staging准入，接受合法`Prepared | SourceReleased`，后续Surface r
 不变。170竖竖冷启动已真机通过；竖横证明server frame横屏并不等于App client window横屏。
 171已真机证明前台微信source-release-first修复和Main Display/Layout横屏控制差异；其Workspace
 open-request Probe未覆盖桌面图标启动。172以exact MainTransition Prepare和front-display会合取得
-系统canonical Scene frame/orientation/map证据，但完整对象JSON被统一日志截断。173只将同一只读
-Probe改为紧凑、分段、可按source/plan/generation对账的日志；完整离线测试与arm64e Release编译
-通过，其余方向仍待验证，不能写成设备功能完成。
+系统canonical Scene frame/orientation/map证据，但完整对象JSON被统一日志截断。173以紧凑日志和
+设备logarchive闭合七点样本：原生横屏权威来自进程启动前的Workspace applicationContext/layoutState，
+不是Scene frame或Presentation Context。174新增独立`MFSceneLaunchLayoutContextProbe`，只枚举system
+layout builder元数据并读取Direct provider通用context；其余方向仍待验证，不能写成设备功能完成。
+
+`MFSceneOrientationAuthorityProbe`只回答正常系统Scene/display/presentation权威；
+`MFSceneLaunchLayoutContextProbe`只回答layout builder ABI和Direct通用context差异。两者均为
+evidence plane，不被Router、Provider决策或Presenter读取；174完整离线测试与arm64e Release编译通过。
 
 ## 1. 目录与职责
 

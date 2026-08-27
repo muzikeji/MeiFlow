@@ -1,6 +1,7 @@
 #import "MFIOS17SceneSessionProvider.h"
 
 #import "MFApplicationLifecycleStore.h"
+#import "MFSceneLaunchLayoutContextProbe.h"
 #import "MFSceneSystemBackgroundTransition.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInstalledOrientationPolicy.h"
@@ -5276,6 +5277,15 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 );
             }
         }
+        if (error == nil) {
+            [[MFSceneLaunchLayoutContextProbe sharedProbe]
+                observeProviderWorkspaceRequest:self.workspaceRequest
+                              applicationContext:self.applicationContext
+                                     sceneEntity:self.sceneEntity
+                                bundleIdentifier:
+                                    self.activeRequest.bundleIdentifier
+                                           stage:@"cold-generic-request"];
+        }
 
         Class handleClass = [self.sceneHandle class];
         NSString *applicationContextHelper =
@@ -6149,6 +6159,15 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     }
                 );
             }
+        }
+        if (error == nil) {
+            [[MFSceneLaunchLayoutContextProbe sharedProbe]
+                observeProviderWorkspaceRequest:self.workspaceRequest
+                              applicationContext:self.applicationContext
+                                     sceneEntity:self.sceneEntity
+                                bundleIdentifier:
+                                    self.activeRequest.bundleIdentifier
+                                           stage:@"hot-generic-request"];
         }
 
         NSString *applicationContextHelper =

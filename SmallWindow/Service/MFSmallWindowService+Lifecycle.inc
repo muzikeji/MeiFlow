@@ -329,6 +329,7 @@
     MFSceneOrientationAuthorityProbe *orientationAuthorityProbe =
         [MFSceneOrientationAuthorityProbe sharedProbe];
     [orientationAuthorityProbe start];
+    [[MFSceneLaunchLayoutContextProbe sharedProbe] start];
     MFSceneTaskLifecycleBridge *taskBridge =
         [MFSceneTaskLifecycleBridge sharedBridge];
     taskBridge.frontDisplayDidChangeObserver = ^(id frontDisplay) {

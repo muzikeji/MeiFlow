@@ -21,6 +21,7 @@
 #import "MFSceneSurfaceHandoffSessionProvider.h"
 #import "MFSceneOwnerHandoffController.h"
 #import "MFSceneOrientationAuthorityProbe.h"
+#import "MFSceneLaunchLayoutContextProbe.h"
 #import "MFPassThroughWindow.h"
 #import "MFSmallWindowCoordinator.h"
 #import "MFSmallWindowEnvironment.h"
