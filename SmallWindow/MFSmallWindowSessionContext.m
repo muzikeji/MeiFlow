@@ -101,6 +101,10 @@ static BOOL MFQuickReplyBundleOwnsDock(NSString *bundleIdentifier) {
             self.activeRequestWorkspaceSourceBundleIdentifier ?: @"",
         @"activeOpenUsesWorkspaceColdLaunch": @(
             self.activeOpenUsesWorkspaceColdLaunch),
+        @"workspaceActivationStartedWithExistingScene": @(
+            self.workspaceActivationStartedWithExistingScene),
+        @"activeOpenUsesSceneSurfaceHandoff": @(
+            self.activeOpenUsesSceneSurfaceHandoff),
         @"workspaceColdLaunchRequestSource": @(
             self.workspaceColdLaunchRequestSource),
         @"workspaceColdLaunchGeneration": @(
@@ -113,6 +117,8 @@ static BOOL MFQuickReplyBundleOwnsDock(NSString *bundleIdentifier) {
             self.workspaceColdLaunchStartedAt ?: [NSNull null],
         @"startupCoverObscuresWorkspace": @(
             self.startupCoverObscuresWorkspace),
+        @"hasStartupUnderlayShield": @(
+            self.startupUnderlayShieldView != nil),
         @"pendingInitialPresentation": @(self.pendingInitialPresentation),
         @"pendingMiniAnchorSide": @(self.pendingMiniAnchorSide),
         @"pendingMiniAnchorSideValid": @(self.pendingMiniAnchorSideValid),

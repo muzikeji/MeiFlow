@@ -677,27 +677,24 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
     }
 
     self.operationGeneration += 1;
+    MFSmallWindowRequest *request = self.activeRequest;
+    if (self.hostViewPresented && request != nil) {
+        [self.presenter detachHostViewForRequest:request];
+    }
+    // Visual close is an immediate, irreversible user contract. Scene
+    // backgrounding continues after the Shell is gone and may fail closed,
+    // but it must never leave an empty black Shell onscreen.
+    self.hostViewPresented = NO;
+    self.hostView = nil;
+    self.activeRequest = nil;
+    self.pendingOpenCompletion = nil;
     [session preserveApplicationTaskWithCompletion:^(NSError *sessionError) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (sessionError != nil) {
-                [self transitionToState:originState error:NULL];
-                if (completion != nil) {
-                    completion(nil, sessionError);
-                }
-                return;
-            }
-            MFSmallWindowRequest *request = self.activeRequest;
-            if (self.hostViewPresented && request != nil) {
-                [self.presenter detachHostViewForRequest:request];
-            }
-            self.hostViewPresented = NO;
-            self.hostView = nil;
-            self.activeRequest = nil;
-            self.pendingOpenCompletion = nil;
             self.activeSession = nil;
             [self transitionToState:MFSmallWindowStateClosed error:NULL];
             if (completion != nil) {
-                completion(session, nil);
+                completion(sessionError == nil ? session : nil,
+                           sessionError);
             }
         });
     }];

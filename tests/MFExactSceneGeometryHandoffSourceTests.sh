@@ -81,7 +81,12 @@ for required in \
     'invalidateSceneViewControllerIfNeeded:' \
     '@"@24@0:8@16"' \
     '@"v48@0:8{CGSize=dd}16q32q40"' \
-    'useNativeCrossOrientationManager' \
+    'crossOrientationPresentation' \
+    'stage=presentation-manager-default-context-v150' \
+    'stage=presentation-manager-route-v150' \
+    'stage=presentation-manager-create-result-v150' \
+    'managerCreatePresenterInvoked=1' \
+    'controllerOwnedHostInvoked=0' \
     '@"hostRequesterNil": @NO' \
     '@"createsSecondScene": @NO' \
     '@"clientSurfaceRotationApplied": @NO' \
@@ -100,14 +105,18 @@ done
 
 for required in \
     'exactExistingBackgroundTask' \
-    '@"existing-background-exact"' \
+    'requiresWorkspaceWarmActivation' \
+    '@"workspace-warm-activation"' \
     'owner-route-decision-v135' \
-    'unique-system-background-scene-will-use-exact-owner-resume-without-workspace-reactivation' \
-    'if (exactRetainedBackgroundTask || exactExistingBackgroundTask)' \
-    'exactSceneOnly:YES'; do
+    'exact-background-scene-will-use-system-workspace-activation-before-handoff' \
+    'workspaceActivationStartedWithExistingScene = YES' \
+    'beginWorkspaceColdLaunchForBundleIdentifier:'; do
     require "$MF_OPEN" "$required" \
-        "a unique exact background task must bypass Workspace reactivation: $required"
+        "a unique exact background task must use system activation before Handoff: $required"
 done
+if grep -Fq 'MFExactExistingSceneSessionAdapter' "$MF_OPEN"; then
+    fail "the device-rejected direct background presenter adapter must be removed"
+fi
 
 if grep -Fq 'MFSceneSessionRequestExactTargetGeometry' "$MF_PROVIDER" ||
    grep -Fq 'exact-background-geometry-request-v132' "$MF_PROVIDER"; then
@@ -154,7 +163,7 @@ if sed -n '/static void MFSceneSessionLogTransitionSurfaceEvidenceV139(/,/static
     fail "the 139 ABI probe must not invoke any candidate transition or Scene-view selector"
 fi
 
-if sed -n '/static BOOL MFSceneSessionCreateControllerOwnedHostView(/,/static BOOL MFSceneSessionCreatePresenterHostView(/p' \
+if sed -n '/MFSceneSessionCreateControllerOwnedHostView(/,/static BOOL MFSceneSessionCreatePresenterHostView(/p' \
         "$MF_PROVIDER" |
         grep -Eq 'newSceneViewWithReferenceSize|_setSceneView:|setSceneView:'; then
     fail "the controller-owned path must not invoke the rejected standalone SceneView factory or setter"
@@ -170,7 +179,7 @@ if grep -Eq 'scenePresenter[[:space:]]*=[[:space:]]*\(?.*nativeSceneView' "$MF_P
     fail "the direct native Scene view must not masquerade as a UIScenePresenter"
 fi
 
-if ! sed -n '/static BOOL MFSceneSessionCreateControllerOwnedHostView(/,/static BOOL MFSceneSessionCreatePresenterHostView(/p' \
+if ! sed -n '/MFSceneSessionCreateControllerOwnedHostView(/,/static BOOL MFSceneSessionCreatePresenterHostView(/p' \
         "$MF_PROVIDER" |
         grep -Fq 'MFSceneSessionInvalidateSceneViewController('; then
     fail "every rejected controller-owned host must invalidate its exact controller"

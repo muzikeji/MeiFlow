@@ -9,7 +9,7 @@ typedef void (^MFScenePresenterOwnerObservationBlock)(
     NSDictionary<NSString *, id> *observation
 );
 
-// Read-only observation of UIKit's prioritized Scene presenter setter. Hook
+// The UIKit prioritized-presenter setter hook itself remains read-only. Hook
 // installation discovers runtime classes instead of naming a concrete private
 // implementation and requires only the exact setter ABI (`v24@0:8@16`). The
 // active getter is diagnostic metadata because the device runtime does not
@@ -29,6 +29,35 @@ typedef void (^MFScenePresenterOwnerObservationBlock)(
 // `ownerObject` is the exact receiver. Missing values are NSNull. Diagnostic
 // history deliberately omits every raw object so observation cannot extend
 // UIKit object lifetimes.
+//
+// The 162 boundary consumes the same exact main-transition Prepare evidence.
+// An App-open target may become stale when the native Surface context rotates
+// during warm resume. Therefore the early target is selection evidence only:
+// Prepare enumerates the current exact Scene layers, selects either the one
+// early-target match or the sole eligible current layer, creates a fresh target
+// from that layer's current `contextID`, and requires the fresh target to match
+// exactly that layer before creating the only active presenter. Fresh
+// presenters keep the canonical `meiflow-pre-release-layer-` evidence prefix
+// with an additional `prepare` component, so owner-setter evidence traverses
+// the real presentationView while remaining distinct from the early presenter.
+// The verified
+// iOS 17.1.1 owner transaction is
+// a fresh owner seed (`nil -> retainedPresenter`, `assign-presenter`), not a
+// replacement on the source owner. That assignment is accepted only when the
+// unchanged setter argument, owner/new-presenter Scene, exact Context Host,
+// hook integrity, main-thread delivery, generation, and distinct source/target
+// owner identities all agree. Before the activate call returns, the same exact
+// Scene/identifier receives one tokenized TaskBridge protection lease. This
+// tests only whether the already-installed Workspace/deactivation hooks can
+// keep Scene execution live across source-owner release; it does not issue an
+// FBUpdateSceneTransaction or acquire a separate process assertion. Target
+// owner/Host/protection loss by +0.25s or failure to observe the exact source
+// owner release by +3s performs immediate cleanup. Cleanup always ends the
+// protection token before deactivate+invalidate. A successful overlap is
+// sampled through +10s and the fresh prepare-time objects receive a new 30s
+// bounded lifetime. It
+// never modifies presentation context, Scene geometry, transforms,
+// orientation, or business shells.
 @interface MFScenePresenterOwnerObserver : NSObject
 
 @property (nonatomic, copy, nullable)

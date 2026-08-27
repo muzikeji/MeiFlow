@@ -56,6 +56,15 @@ typedef void (^MFSmallWindowSceneDidDestroyObserver)(
 - (void)ensureSwitcherDescriptionHookForTrigger:(NSString *)trigger;
 - (void)beginProtectingSession:(id<MFHostedSceneSession>)session;
 - (void)stopProtectingSession:(id<MFHostedSceneSession>)session;
+// A bounded owner-handoff experiment may protect an already verified exact
+// Scene before a full MFHostedSceneSession exists. The returned opaque token
+// owns only that registration; ending it never removes another temporary lease
+// or a production session's protection for the same Scene.
+- (nullable NSString *)beginProtectingSceneObject:(id)scene
+                                  sceneIdentifier:(NSString *)sceneIdentifier
+                                           reason:(NSString *)reason;
+- (BOOL)stopProtectingSceneLeaseToken:(NSString *)token
+                                reason:(NSString *)reason;
 // Refreshes only the system task snapshot for sessions already protected by
 // this bridge. It never creates a Scene, admits a task, or changes switcher
 // ordering. Calls are main-thread serialized and close duplicate triggers are

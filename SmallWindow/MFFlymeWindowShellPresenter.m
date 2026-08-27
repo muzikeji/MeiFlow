@@ -8,6 +8,7 @@
 #import "MFHostedSceneSession.h"
 #import "MFKeyboardCarrierController.h"
 #import "MFPassThroughWindow.h"
+#import "MFSceneSurfaceContainerView.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowDisplayCoordinateMapper.h"
 #import "MFSmallWindowInstalledOrientationPolicy.h"
@@ -4178,9 +4179,18 @@ static NSString *MFFlymeInputContractName(
         hostLayer.opacity > 0.01 && !CGRectIsEmpty(hostLayer.bounds) &&
         !CGRectIsNull(hostLayer.bounds) &&
         !CGRectIsInfinite(hostLayer.bounds);
+    BOOL sceneSurfaceContainer =
+        [expectedHost isKindOfClass:MFSceneSurfaceContainerView.class];
+    UIView *containedPresentationView = sceneSurfaceContainer ?
+        ((MFSceneSurfaceContainerView *)expectedHost).presentationView : nil;
+    BOOL containerMatchesPresentationView = sceneSurfaceContainer &&
+        containedPresentationView == presenterPresentationView &&
+        [containedPresentationView isDescendantOfView:expectedHost];
     BOOL expectedHostMatchesPresentationView =
         directNativeSceneViewHost ? expectedHost != nil :
-        (expectedHost != nil && expectedHost == presenterPresentationView);
+        (expectedHost != nil &&
+         (expectedHost == presenterPresentationView ||
+          containerMatchesPresentationView));
     BOOL shellHostMatchesExpectedHost = shellHost != nil &&
         shellHost == expectedHost;
     BOOL hostAttachedToShell = shellHost != nil &&
@@ -4337,6 +4347,11 @@ static NSString *MFFlymeInputContractName(
             controllerOwnedDualCanvasEvidenceOnly),
         @"remoteSurfaceRevealAllowed": @(
             remoteSurfaceRevealAllowed),
+        @"sceneSurfaceContainer": @(sceneSurfaceContainer),
+        @"containerMatchesPresentationView": @(
+            containerMatchesPresentationView),
+        @"containedPresentationViewToken":
+            MFShellObjectToken(containedPresentationView),
         @"dualCanvasObjectsAvailable": @(dualCanvasObjectsAvailable),
         @"nativeContentBelongsToControllerRoot": @(
             nativeContentBelongsToControllerRoot),

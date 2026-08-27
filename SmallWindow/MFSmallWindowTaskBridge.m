@@ -189,11 +189,25 @@ static NSString *MFTaskSceneIdentifier(id candidate) {
     return @"";
 }
 
+@interface MFTaskSceneProtectionLease : NSObject
+
+@property (nonatomic, weak, nullable) id scene;
+@property (nonatomic, copy) NSString *sceneIdentifier;
+@property (nonatomic, copy) NSString *token;
+
+@end
+
+@implementation MFTaskSceneProtectionLease
+@end
+
 @interface MFSmallWindowTaskBridge ()
 
 @property (nonatomic, strong) NSHashTable *protectedObjects;
 @property (nonatomic, strong) NSHashTable *protectedSessions;
 @property (nonatomic, strong) NSMutableSet<NSString *> *protectedSceneIdentifiers;
+@property (nonatomic, strong)
+    NSMutableDictionary<NSString *, MFTaskSceneProtectionLease *>
+        *sceneProtectionLeases;
 @property (nonatomic, assign) BOOL hooksInstalled;
 @property (nonatomic, assign) BOOL stableLifecycleHooksInstalled;
 // Hook installation is main-thread serialized.  The aggregate flag above is
@@ -374,10 +388,19 @@ static void MFTaskSetDeactivation(id self,
                                   id scene,
                                   id settings,
                                   id reason) {
+    unsigned long long originalReasons = reasons;
     BOOL protected = MFTaskBridgeProtectsObject(scene);
     if (protected) {
         MFTaskBridgeInstance.clearedDeactivationCount += 1;
         reasons = 0;
+        NSLog(@"[MeiFlow] task-bridge stage=scene-deactivation-suppressed-v160 scene=%@ sceneIdentifier=%@ originalReasons=%llu forwardedReasons=0 leaseCount=%lu protectedSessionCount=%lu mutation=exact-scene-deactivation-reasons-cleared",
+              MFTaskObjectToken(scene),
+              MFTaskSceneIdentifier(scene),
+              originalReasons,
+              (unsigned long)
+                  MFTaskBridgeInstance.sceneProtectionLeases.count,
+              (unsigned long)
+                  MFTaskBridgeInstance.protectedSessions.count);
     }
     MFTaskOriginalSetDeactivation(self, selector, reasons,
                                   scene, settings, reason);
@@ -874,6 +897,7 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
             NSPointerFunctionsObjectPointerPersonality |
             NSPointerFunctionsWeakMemory];
         bridge.protectedSceneIdentifiers = [NSMutableSet set];
+        bridge.sceneProtectionLeases = [NSMutableDictionary dictionary];
         bridge.hookContracts = @{};
         bridge.lastSwitcherSync = @{};
         bridge.lastProtectedSnapshotRefresh = @{};
@@ -1508,6 +1532,109 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
     [self.protectedSessions removeObject:session];
 }
 
+- (NSString *)beginProtectingSceneObject:(id)scene
+                         sceneIdentifier:(NSString *)sceneIdentifier
+                                  reason:(NSString *)reason {
+    if (!NSThread.isMainThread || scene == nil ||
+        sceneIdentifier.length == 0 || !self.stableLifecycleHooksInstalled) {
+        return nil;
+    }
+    NSString *resolvedIdentifier = MFTaskSceneIdentifier(scene);
+    if (resolvedIdentifier.length == 0 ||
+        ![resolvedIdentifier isEqualToString:sceneIdentifier]) {
+        return nil;
+    }
+    NSString *token = NSUUID.UUID.UUIDString;
+    MFTaskSceneProtectionLease *lease = [MFTaskSceneProtectionLease new];
+    lease.scene = scene;
+    lease.sceneIdentifier = sceneIdentifier;
+    lease.token = token;
+    self.sceneProtectionLeases[token] = lease;
+    [self.protectedObjects addObject:scene];
+    [self.protectedSceneIdentifiers addObject:sceneIdentifier];
+    NSLog(@"[MeiFlow] task-bridge stage=scene-protection-began-v160 token=%@ scene=%@ sceneIdentifier=%@ reason=%@ leaseCount=%lu protectedObjectCount=%lu protectedSessionCount=%lu hooksInstalled=1 mutation=exact-scene-background-suppression",
+          token,
+          MFTaskObjectToken(scene),
+          sceneIdentifier,
+          reason ?: @"",
+          (unsigned long)self.sceneProtectionLeases.count,
+          (unsigned long)self.protectedObjects.count,
+          (unsigned long)self.protectedSessions.count);
+    return token;
+}
+
+- (BOOL)stopProtectingSceneLeaseToken:(NSString *)token
+                               reason:(NSString *)reason {
+    if (!NSThread.isMainThread || token.length == 0) {
+        return NO;
+    }
+    MFTaskSceneProtectionLease *lease = self.sceneProtectionLeases[token];
+    if (lease == nil || ![lease.token isEqualToString:token]) {
+        return NO;
+    }
+    id scene = lease.scene;
+    NSString *sceneIdentifier = lease.sceneIdentifier ?: @"";
+    [self.sceneProtectionLeases removeObjectForKey:token];
+
+    BOOL protectedByAnotherLease = NO;
+    BOOL sceneProtectedByAnotherLease = NO;
+    BOOL identifierProtectedByAnotherLease = NO;
+    for (MFTaskSceneProtectionLease *candidate in
+            self.sceneProtectionLeases.allValues) {
+        if (scene != nil && candidate.scene == scene) {
+            sceneProtectedByAnotherLease = YES;
+        }
+        if (sceneIdentifier.length > 0 &&
+            [candidate.sceneIdentifier isEqualToString:sceneIdentifier]) {
+            identifierProtectedByAnotherLease = YES;
+        }
+    }
+    protectedByAnotherLease = sceneProtectedByAnotherLease ||
+        identifierProtectedByAnotherLease;
+
+    BOOL protectedBySession = NO;
+    BOOL sceneProtectedBySession = NO;
+    BOOL identifierProtectedBySession = NO;
+    for (id<MFHostedSceneSession> session in
+            self.protectedSessions.allObjects) {
+        id sessionScene = [session respondsToSelector:@selector(sceneObject)] ?
+            session.sceneObject : nil;
+        NSString *sessionIdentifier = [session respondsToSelector:
+                @selector(sceneIdentifierValue)] ?
+            session.sceneIdentifierValue : MFTaskSceneIdentifier(sessionScene);
+        if (scene != nil && sessionScene == scene) {
+            sceneProtectedBySession = YES;
+        }
+        if (sceneIdentifier.length > 0 &&
+            [sessionIdentifier isEqualToString:sceneIdentifier]) {
+            identifierProtectedBySession = YES;
+        }
+    }
+    protectedBySession = sceneProtectedBySession ||
+        identifierProtectedBySession;
+
+    if (scene != nil && !sceneProtectedByAnotherLease &&
+        !sceneProtectedBySession) {
+        [self.protectedObjects removeObject:scene];
+    }
+    if (sceneIdentifier.length > 0 &&
+        !identifierProtectedByAnotherLease &&
+        !identifierProtectedBySession) {
+        [self.protectedSceneIdentifiers removeObject:sceneIdentifier];
+    }
+    NSLog(@"[MeiFlow] task-bridge stage=scene-protection-ended-v160 token=%@ scene=%@ sceneIdentifier=%@ reason=%@ protectedByAnotherLease=%d protectedBySession=%d remainingLeaseCount=%lu protectedObjectCount=%lu protectedSessionCount=%lu mutation=exact-scene-background-suppression-ended",
+          token,
+          MFTaskObjectToken(scene),
+          sceneIdentifier,
+          reason ?: @"",
+          protectedByAnotherLease,
+          protectedBySession,
+          (unsigned long)self.sceneProtectionLeases.count,
+          (unsigned long)self.protectedObjects.count,
+          (unsigned long)self.protectedSessions.count);
+    return YES;
+}
+
 - (NSDictionary<NSString *, id> *)refreshProtectedSessionSnapshotsForTrigger:
         (NSString *)trigger {
     if (![NSThread isMainThread]) {
@@ -2131,6 +2258,8 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
             self.protectedSceneIdentifiers.allObjects ?: @[],
         @"protectedObjectCount": @(self.protectedObjects.count),
         @"protectedSessionCount": @(self.protectedSessions.count),
+        @"sceneProtectionLeaseCountV160":
+            @(self.sceneProtectionLeases.count),
         @"prunedObjectCount": @(self.prunedObjectCount),
         @"clearedDeactivationCount": @(self.clearedDeactivationCount),
         @"frontDisplayChangeCount": @(self.frontDisplayChangeCount),

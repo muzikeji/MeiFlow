@@ -1,0 +1,175 @@
+#import "MFSceneSurfaceHandoffSessionProvider.h"
+
+#import "MFSceneExecutionLease.h"
+#import "MFScenePresentationLease.h"
+#import "MFSceneSurfaceHandoff.h"
+#import "MFSceneSurfaceHandoffRegistry.h"
+#import "MFSceneSurfaceHandoffSession.h"
+#import "MFSceneSurfaceContainerView.h"
+#import "MFSmallWindowRequest.h"
+
+#import <objc/message.h>
+#import <objc/runtime.h>
+#include <string.h>
+
+static NSErrorDomain const MFSceneSurfaceHandoffProviderErrorDomain =
+    @"com.xcode.meiflow.scene-surface-handoff-provider";
+
+static id MFHandoffProviderExactObjectGetter(id object,
+                                             NSString *selectorName) {
+    SEL selector = NSSelectorFromString(selectorName);
+    Method method = object == nil ? NULL :
+        class_getInstanceMethod([object class], selector);
+    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
+    if (types == NULL || strcmp(types, "@16@0:8") != 0) {
+        return nil;
+    }
+    @try {
+        id (*sendObject)(id, SEL) = (void *)objc_msgSend;
+        return sendObject(object, selector);
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
+
+static id MFHandoffProviderExactClassObjectGetter(Class receiver,
+                                                  NSString *selectorName) {
+    SEL selector = NSSelectorFromString(selectorName);
+    Method method = receiver == Nil ? NULL :
+        class_getClassMethod(receiver, selector);
+    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
+    if (types == NULL || strcmp(types, "@16@0:8") != 0) {
+        return nil;
+    }
+    @try {
+        id (*sendObject)(id, SEL) = (void *)objc_msgSend;
+        return sendObject(receiver, selector);
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
+
+@interface MFSceneSurfaceHandoffSessionProvider ()
+@property (nonatomic, strong) id expectedScene;
+@property (nonatomic, strong) id expectedHandle;
+@property (nonatomic, strong) id expectedClientProcess;
+@property (nonatomic, assign) BOOL preparing;
+@end
+
+@implementation MFSceneSurfaceHandoffSessionProvider
+
+- (instancetype)initWithExpectedScene:(id)scene
+                         expectedHandle:(id)handle
+                  expectedClientProcess:(id)clientProcess {
+    NSParameterAssert(scene != nil);
+    NSParameterAssert(handle != nil);
+    NSParameterAssert(clientProcess != nil);
+    self = [super init];
+    if (self != nil) {
+        _expectedScene = scene;
+        _expectedHandle = handle;
+        _expectedClientProcess = clientProcess;
+    }
+    return self;
+}
+
+- (void)prepareSessionForRequest:(MFSmallWindowRequest *)request
+                       completion:
+        (MFSceneSessionPreparationCompletion)completion {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self prepareSessionForRequest:request completion:completion];
+        });
+        return;
+    }
+    if (self.preparing || !request.isValid) {
+        completion(nil, [NSError errorWithDomain:
+            MFSceneSurfaceHandoffProviderErrorDomain
+            code:1
+            userInfo:@{NSLocalizedDescriptionKey:
+                @"The handoff provider is busy or the request is invalid."}]);
+        return;
+    }
+    self.preparing = YES;
+    [[MFSceneSurfaceHandoffRegistry sharedRegistry]
+        claimHandoffForScene:self.expectedScene
+                     timeout:3.0
+                  completion:^(MFSceneSurfaceHandoff *handoff,
+                               NSError *claimError) {
+        self.preparing = NO;
+        id handleScene = MFHandoffProviderExactObjectGetter(
+            self.expectedHandle, @"sceneIfExists");
+        id clientProcess = MFHandoffProviderExactObjectGetter(
+            self.expectedScene, @"clientProcess");
+        id sceneIdentifier = MFHandoffProviderExactObjectGetter(
+            self.expectedScene, @"identifier");
+        BOOL exact = handoff != nil && handoff.claimed && !handoff.closed &&
+            handoff.presentationLease.scene == self.expectedScene &&
+            handoff.executionLease.scene == self.expectedScene &&
+            handleScene == self.expectedScene &&
+            clientProcess == self.expectedClientProcess &&
+            [sceneIdentifier isKindOfClass:NSString.class] &&
+            [sceneIdentifier length] > 0;
+        if (!exact) {
+            [handoff closeWithReason:@"provider-identity-rejected-v163"
+                          completion:^(__unused NSError *error) {}];
+            NSError *error = claimError ?: [NSError errorWithDomain:
+                MFSceneSurfaceHandoffProviderErrorDomain
+                code:2
+                userInfo:@{NSLocalizedDescriptionKey:
+                    @"The claimed handoff no longer matches the exact Scene identity."}];
+            completion(nil, error);
+            return;
+        }
+        id application = nil;
+        id applicationController = MFHandoffProviderExactClassObjectGetter(
+            NSClassFromString(@"SBApplicationController"),
+            @"sharedInstance");
+        Method lookupMethod = applicationController == nil ? NULL :
+            class_getInstanceMethod([applicationController class],
+                NSSelectorFromString(@"applicationWithBundleIdentifier:"));
+        const char *lookupTypes = lookupMethod == NULL ? NULL :
+            method_getTypeEncoding(lookupMethod);
+        if (lookupTypes != NULL &&
+            strcmp(lookupTypes, "@24@0:8@16") == 0) {
+            @try {
+                id (*sendObject)(id, SEL, id) = (void *)objc_msgSend;
+                application = sendObject(
+                    applicationController,
+                    NSSelectorFromString(
+                        @"applicationWithBundleIdentifier:"),
+                    request.bundleIdentifier);
+            } @catch (__unused NSException *exception) {
+                application = nil;
+            }
+        }
+        MFSceneSurfaceHandoffSession *session =
+            [[MFSceneSurfaceHandoffSession alloc]
+                initWithBundleIdentifier:request.bundleIdentifier
+                                    scene:self.expectedScene
+                              sceneHandle:self.expectedHandle
+                            clientProcess:self.expectedClientProcess
+                              application:application
+                                  handoff:handoff];
+        MFSceneSurfaceContainerView *surfaceContainer =
+            [session.hostView isKindOfClass:
+                MFSceneSurfaceContainerView.class] ?
+                (MFSceneSurfaceContainerView *)session.hostView : nil;
+        NSLog(@"[MeiFlow] small-window handoff stage=session-ready-v165 bundle=%@ scene=%p handle=%p process=%p handoff=%@ host=%p normalizationSupported=%d normalizationApplied=%d presentationTransform=%@ normalizationTransform=%@ makeBeforeBreak=1 legacyFallback=0",
+              request.bundleIdentifier ?: @"",
+              (__bridge void *)self.expectedScene,
+              (__bridge void *)self.expectedHandle,
+              (__bridge void *)self.expectedClientProcess,
+              handoff.identifier ?: @"",
+              (__bridge void *)session.hostView,
+              surfaceContainer.orientationNormalizationSupported,
+              surfaceContainer.orientationNormalizationApplied,
+              NSStringFromCGAffineTransform(
+                  surfaceContainer.presentationTransform),
+              NSStringFromCGAffineTransform(
+                  surfaceContainer.orientationNormalizationTransform));
+        completion(session, nil);
+    }];
+}
+
+@end

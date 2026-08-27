@@ -248,6 +248,8 @@ static NSString *MFSmallWindowSurfaceTransferPhaseName(
     switch (phase) {
         case MFSmallWindowSurfaceTransferPhaseIdle: return @"idle";
         case MFSmallWindowSurfaceTransferPhasePrepared: return @"prepared";
+        case MFSmallWindowSurfaceTransferPhaseTargetAcquired:
+            return @"target-acquired";
         case MFSmallWindowSurfaceTransferPhaseSourceReleased:
             return @"source-released";
     }

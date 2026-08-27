@@ -1,14 +1,14 @@
 # MeiFlow 项目文档（当前事实）
 
-更新日期：2026-08-25
+更新日期：2026-08-27
 源码版本：`0.8.8` / runtime build `808` / report schema `68`
 `0.8.8-44` 已由用户确认独立键盘可下沉显示；45–47 的几何、临时 frame 和系统收回问题由 48 的正式 frame/rebase/重获取边界收窄，仍保留键盘专项真机状态。`0.8.8-42` 已被透明键盘、输入阻断及两次 SpringBoard watchdog 否定。`0.8.8-50` 已由用户确认微信通知下拉直接进入对应会话小窗；`0.8.8-51` 的固定/常用/黑名单与原排序由用户确认无问题。52 的未读实参崩溃由 53 改为已校验内部 username；54 的 Dock 空态由 55 的 CFBoolean 装箱修复；56 的 handle-only delta 由 57 锁定微信事件 ABI，58 改为 MMNewSessionMgr 事件驱动并统一蓝/绿 `2pt`，用户按 A→B 流程确认功能无问题。已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`、B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`
-当前设备已安装148。148真机确认正常full-screen presenter有`852×393` presentationView和4个`CALayerHost`；Home owner nil setter前remote=1、setter返回后同对象remote=0，随后弱引用归零，旧presenter复用关闭。小熊猫请求的系统`UIScenePresentationManager`随后成功创建`sceneID:com.tencent.smoba-default` presenter，自动成为prioritized且`liveBinding=1/bindingFailures=none`；但Scene/parameter=`852×393`、host/client=`393×852`，故只剩PresentationContext native geometry未知。149源码候选无条件记录Manager ABI/route decision，读取context已知/枚举method/ivar和值，并记录`sceneID:` presenter root/ApplicationSceneView/CALayerHost transform；不新增setter或frame/owner mutation。完整目标测试和首次Final arm64e编译已通过，尚未安装/取证。113抖音唯一high-level global transfer保持已验收冻结状态。
+167真机已确认前台全屏Scene→Floating正常；白条两次分别约9ms/6ms同步detach；关闭后以同一Scene/handle/process执行`workspace-warm-activation`并再次Floating commit，无legacy stale host或全屏回退。显式后台transaction仍为`route=unavailable`，当前功能由exact existing Scene热激活闭合，不提前宣称retained provenance。剩余可见bug是系统Workspace activation期间全桌面壁纸变黑：167实际selected=`SBHomeScreenWindow`，该单Window snapshot含Widget/图标但不含独立壁纸层，透明区域露出代码指定black root；同一`obscuresWorkspace:YES`用于所有冷/热activation，所以竖竖同样受影响。旧72源码为透明pass-through容器加局部卡，但依赖后来被横屏冷启动否定的direct FrontBoard Scene factory。168只复用其局部卡职责，保留当前Handoff后端；新增同Scene窗口层级合成shield和四组合Lightweight/左右Mini纯值几何。完整桌面与Mini仍待168真机。
 正式运行基线：iPhone16,1 / iOS 17.1.1（21B91）、arm64e、Theos/RootHide 注入；部署目标为 iOS 17.1，包依赖与 `%ctor` 精确门共同拒绝其他系统版本
 
 > 本文是当前源码的事实基线。结论优先来自可执行入口、调用链、状态机、配置和持久化实现；注释、README 与历史实验只作为辅助。本文中的“已接线”不等于“真机 E2E 已通过”。只有确定性功能完成实机复现、日志/报告/录屏（按需）对时后，才把结果从 `docs/DEVELOPMENT.md` 移入本文。
 
-SmallWindow 149 的当前职责、不变量、生命周期审计和验收矩阵见
+SmallWindow 168 的当前职责、不变量、生命周期审计和验收矩阵见
 [`SMALL_WINDOW_ARCHITECTURE.md`](SMALL_WINDOW_ARCHITECTURE.md)。
 
 ## 1. 产品边界与构建形态

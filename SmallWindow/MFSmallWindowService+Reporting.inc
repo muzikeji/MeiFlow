@@ -34,44 +34,32 @@
     window.alpha = switcherOccluded ? 0.0 : 1.0;
     window.userInteractionEnabled = !switcherOccluded;
     UIViewController *rootController = [UIViewController new];
-    rootController.view.backgroundColor = obscuresWorkspace ?
-        UIColor.blackColor : UIColor.clearColor;
+    rootController.view.backgroundColor = UIColor.clearColor;
     window.rootViewController = rootController;
     window.passThroughBackgroundView = obscuresWorkspace ? nil :
         rootController.view;
+    NSDictionary<NSString *, id> *underlayDiagnostics = @{};
+    UIView *underlayShield = nil;
     if (obscuresWorkspace) {
-        UIWindow *snapshotSource = nil;
-        UIView *underlaySnapshot = nil;
-        @try {
-            for (UIWindow *candidate in
-                    scene.windows.reverseObjectEnumerator) {
-                if (candidate == window || candidate.hidden ||
-                    candidate.alpha <= 0.01 ||
-                    candidate.rootViewController == nil ||
-                    candidate.windowLevel >= window.windowLevel) {
-                    continue;
-                }
-                if (candidate.isKeyWindow) {
-                    snapshotSource = candidate;
-                    break;
-                }
-                if (snapshotSource == nil) {
-                    snapshotSource = candidate;
-                }
-            }
-            underlaySnapshot = [snapshotSource
-                snapshotViewAfterScreenUpdates:NO];
-        } @catch (__unused NSException *exception) {
-            underlaySnapshot = nil;
+        underlayShield = MFStartupUnderlayShieldCreateView(
+            scene, window, rootController.view.bounds, &underlayDiagnostics);
+        if (underlayShield == nil) {
+            window.hidden = YES;
+            window.rootViewController = nil;
+            self.context.startupRepresentationMetadata = @{
+                @"available": @NO,
+                @"route": @"complete-home-underlay-unavailable-v168",
+                @"underlay": underlayDiagnostics ?: @{},
+                @"visibleWorkspaceBootstrapAllowed": @NO,
+                @"blackFallbackAllowed": @NO
+            };
+            return;
         }
-        if (underlaySnapshot != nil) {
-            underlaySnapshot.frame = rootController.view.bounds;
-            underlaySnapshot.autoresizingMask =
-                UIViewAutoresizingFlexibleWidth |
-                UIViewAutoresizingFlexibleHeight;
-            underlaySnapshot.userInteractionEnabled = NO;
-            [rootController.view addSubview:underlaySnapshot];
-        }
+        underlayShield.frame = rootController.view.bounds;
+        underlayShield.autoresizingMask =
+            UIViewAutoresizingFlexibleWidth |
+            UIViewAutoresizingFlexibleHeight;
+        [rootController.view addSubview:underlayShield];
     }
     self.context.startupCoverObscuresWorkspace = obscuresWorkspace;
 
@@ -95,24 +83,24 @@
                 oriented.width, oriented.height);
         }
     }
-    MFSmallWindowLightweightGeometry geometry =
-        MFSmallWindowStartupGeometry(
-            bundleIdentifier,
-            bounds,
-            window.safeAreaInsets,
-            estimatedNativeHostSize,
-            [orientationPolicy[@"constrained"] boolValue] &&
-                targetAspect == MFSmallWindowOrientationAspectLandscape &&
-                bounds.size.width < bounds.size.height
-        );
-    if (!geometry.valid) {
+    MFSmallWindowPresentationGeometry presentation =
+        MFSmallWindowStartupPresentationGeometry(
+            bundleIdentifier, bounds, window.safeAreaInsets,
+            estimatedNativeHostSize);
+    MFSmallWindowStartupRole startupRole =
+        MFSmallWindowStartupRoleForContext(self.context);
+    MFSmallWindowStartupRoleGeometry geometry =
+        MFSmallWindowResolveStartupRoleGeometry(
+            presentation, startupRole);
+    if (!presentation.valid || !geometry.valid) {
         window.hidden = YES;
         window.rootViewController = nil;
         self.context.startupRepresentationMetadata = @{
-            @"kind": @"unavailable-invalid-lightweight-geometry",
+            @"kind": @"unavailable-invalid-startup-role-geometry",
             @"bundleIdentifier": bundleIdentifier ?: @"",
             @"geometry": MFSmallWindowStartupGeometryMetadata(
-                geometry, estimatedNativeHostSize, @"estimated")
+                presentation, geometry, estimatedNativeHostSize,
+                @"estimated")
         };
         return;
     }
@@ -128,7 +116,7 @@
         [metadata mutableCopy] ?: [NSMutableDictionary dictionary];
     representationMetadata[@"geometry"] =
         MFSmallWindowStartupGeometryMetadata(
-            geometry, estimatedNativeHostSize, @"estimated");
+            presentation, geometry, estimatedNativeHostSize, @"estimated");
     representationMetadata[@"geometryPreferenceKeys"] = @{
         @"scale": MFSmallWindowGlobalGeometryPreferenceKey(@"Scale"),
         @"centerXRatio":
@@ -141,6 +129,11 @@
         orientationPolicy ?: @{};
     representationMetadata[@"workspacePrimaryObscured"] = @(
         obscuresWorkspace);
+    representationMetadata[@"underlayShieldV168"] =
+        underlayDiagnostics ?: @{};
+    representationMetadata[@"underlayWindowCompositionAttempted"] =
+        @(obscuresWorkspace);
+    representationMetadata[@"blackFallbackAllowed"] = @NO;
     representationMetadata[@"transitionOnly"] = @(obscuresWorkspace);
     representationMetadata[@"legacyPerBundleGeometryFallbackEnabled"] = @YES;
     self.context.startupRepresentationMetadata =
@@ -151,21 +144,20 @@
         return;
     }
     card.userInteractionEnabled = NO;
-    CGRect targetContentFrame = MFSmallWindowCGRectFromGeometryRect(
-        geometry.contentVisualFrame);
-    card.center = CGPointMake(CGRectGetMidX(targetContentFrame),
-                              CGRectGetMidY(targetContentFrame));
+    card.center = CGPointMake(geometry.contentCenter.x,
+                              geometry.contentCenter.y);
     [rootController.view addSubview:card];
     card.alpha = 0.0;
-    card.transform = CGAffineTransformMakeScale(geometry.scale * 0.94,
-                                                geometry.scale * 0.94);
+    card.transform = CGAffineTransformMakeScale(
+        geometry.roleScale * 0.94, geometry.roleScale * 0.94);
     window.hidden = NO;
     [UIView animateWithDuration:0.16 animations:^{
         card.alpha = 1.0;
-        card.transform = CGAffineTransformMakeScale(geometry.scale,
-                                                    geometry.scale);
+        card.transform = CGAffineTransformMakeScale(
+            geometry.roleScale, geometry.roleScale);
     }];
     self.context.startupCoverWindow = window;
+    self.context.startupUnderlayShieldView = underlayShield;
     self.context.startupCoverContentView = card;
     self.context.startupCoverGeneration += 1;
     NSUInteger generation = self.context.startupCoverGeneration;
@@ -213,17 +205,16 @@
             targetContentSize = CGSizeMake(oriented.width, oriented.height);
         }
     }
-    MFSmallWindowLightweightGeometry geometry =
-        MFSmallWindowStartupGeometry(
-            bundleIdentifier,
-            window.bounds,
-            window.safeAreaInsets,
-            targetContentSize,
-            [orientationPolicy[@"constrained"] boolValue] &&
-                targetAspect == MFSmallWindowOrientationAspectLandscape &&
-                window.bounds.size.width < window.bounds.size.height
-        );
-    if (!geometry.valid) {
+    MFSmallWindowPresentationGeometry presentation =
+        MFSmallWindowStartupPresentationGeometry(
+            bundleIdentifier, window.bounds, window.safeAreaInsets,
+            targetContentSize);
+    MFSmallWindowStartupRole startupRole =
+        MFSmallWindowStartupRoleForContext(self.context);
+    MFSmallWindowStartupRoleGeometry geometry =
+        MFSmallWindowResolveStartupRoleGeometry(
+            presentation, startupRole);
+    if (!presentation.valid || !geometry.valid) {
         return;
     }
 
@@ -260,8 +251,8 @@
         );
         contentView.center = CGPointMake(CGRectGetMidX(targetContentFrame),
                                          CGRectGetMidY(targetContentFrame));
-        contentView.transform = CGAffineTransformMakeScale(geometry.scale,
-                                                           geometry.scale);
+        contentView.transform = CGAffineTransformMakeScale(
+            geometry.roleScale, geometry.roleScale);
         contentView.alpha = 1.0;
         [contentView setNeedsLayout];
         [contentView layoutIfNeeded];
@@ -299,7 +290,7 @@
         [self.context.startupRepresentationMetadata mutableCopy] ?:
             [NSMutableDictionary dictionary];
     metadata[@"geometry"] = MFSmallWindowStartupGeometryMetadata(
-        geometry, targetContentSize,
+        presentation, geometry, targetContentSize,
         @"target-orientation-policy-reconciled");
     metadata[@"observedNativeHostSize"] =
         NSStringFromCGSize(nativeHostSize);
@@ -329,17 +320,15 @@
 
 - (void)releaseWorkspaceBootstrapUnderlayCover {
     MFPassThroughWindow *window = self.context.startupCoverWindow;
+    UIView *underlayShield = self.context.startupUnderlayShieldView;
     UIView *contentView = self.context.startupCoverContentView;
     UIView *rootView = window.rootViewController.view;
     if (window == nil || contentView == nil || rootView == nil ||
         !self.context.startupCoverObscuresWorkspace) {
         return;
     }
-    for (UIView *subview in [rootView.subviews copy]) {
-        if (subview != contentView) {
-            [subview removeFromSuperview];
-        }
-    }
+    [underlayShield removeFromSuperview];
+    self.context.startupUnderlayShieldView = nil;
     rootView.backgroundColor = UIColor.clearColor;
     window.passThroughBackgroundView = rootView;
     self.context.startupCoverObscuresWorkspace = NO;
@@ -377,9 +366,10 @@
         }
         window.hidden = YES;
         window.rootViewController = nil;
-    self.context.startupCoverWindow = nil;
-    self.context.startupCoverContentView = nil;
-    self.context.startupCoverObscuresWorkspace = NO;
+        self.context.startupCoverWindow = nil;
+        self.context.startupUnderlayShieldView = nil;
+        self.context.startupCoverContentView = nil;
+        self.context.startupCoverObscuresWorkspace = NO;
     };
     if (!animated || window == nil || contentView == nil) {
         cleanup();
@@ -996,14 +986,46 @@
                     self.context.activeRequestStartedFromTargetFullscreen];
                 return;
             }
-            BOOL leaseCommitted =
-                self.context.surfaceLease.transferPhase ==
-                    MFSmallWindowSurfaceTransferPhaseSourceReleased &&
-                self.context.surfaceLease.targetOwner ==
-                    MFSmallWindowSurfaceOwnerMeiFlowFloating &&
-                MFSmallWindowSurfaceLeaseCommitTarget(
-                    [self.context surfaceLeasePointer], self.context.surfaceLease.generation);
-            if (!leaseCommitted) {
+            MFSmallWindowSurfaceCommitDisposition commitDisposition =
+                MFSmallWindowSurfaceLeaseCommitDisposition(
+                    [self.context surfaceLeasePointer],
+                    MFSmallWindowSurfaceOwnerMeiFlowFloating,
+                    self.context.activeOpenUsesSceneSurfaceHandoff);
+            if (commitDisposition ==
+                    MFSmallWindowSurfaceCommitDispositionWaitForSourceRelease) {
+                if (pollIndex == 0 || pollIndex % 8 == 0) {
+                    NSDictionary<NSString *, id> *leaseSnapshot =
+                        MFSmallWindowSurfaceLeaseSnapshot(
+                            [self.context surfaceLeasePointer],
+                            self.context.surfaceLeaseBundleIdentifier);
+                    [self recordReportEvent:
+                        @"floating-surface-awaiting-source-release-v164"
+                                    details:@{
+                        @"bundleIdentifier": bundleIdentifier,
+                        @"pollIndex": @(pollIndex),
+                        @"surfaceLease": leaseSnapshot,
+                        @"hostRevealed": @YES,
+                        @"surfaceBinding":
+                            MFCompactSurfaceBindingDiagnostics(
+                                surfaceBinding),
+                        @"makeBeforeBreak": @YES,
+                        @"businessMutation": @NO
+                    }
+                                   terminal:NO];
+                    NSLog(@"[MeiFlow] small-window evidence stage=floating-surface-awaiting-source-release-v164 bundle=%@ poll=%lu leasePhase=%ld leaseGeneration=%llu surfaceReady=1 hostRevealed=1 businessMutation=0",
+                          bundleIdentifier,
+                          (unsigned long)pollIndex,
+                          (long)self.context.surfaceLease.transferPhase,
+                          (unsigned long long)
+                              self.context.surfaceLease.generation);
+                }
+            } else {
+                BOOL leaseCommitted = commitDisposition ==
+                        MFSmallWindowSurfaceCommitDispositionCommit &&
+                    MFSmallWindowSurfaceLeaseCommitTarget(
+                        [self.context surfaceLeasePointer],
+                        self.context.surfaceLease.generation);
+                if (!leaseCommitted) {
                 [self recordReportEvent:@"floating-surface-lease-commit-failed"
                                 details:@{
                     @"bundleIdentifier": bundleIdentifier,
@@ -1022,10 +1044,10 @@
                                      restoreFullscreen:
                     self.context.activeRequestStartedFromTargetFullscreen];
                 return;
-            }
-            [self.context.openTransaction markCommittedAtDate:[NSDate date]];
-            [self hideStartupCoverAnimated:YES];
-            [self recordReportEvent:@"floating-surface-owner-committed"
+                }
+                [self.context.openTransaction markCommittedAtDate:[NSDate date]];
+                [self hideStartupCoverAnimated:YES];
+                [self recordReportEvent:@"floating-surface-owner-committed"
                             details:@{
                 @"bundleIdentifier": bundleIdentifier,
                 @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
@@ -1038,30 +1060,36 @@
                 @"taskProtectionStartedAfterPresenterAttach": @YES
             }
                            terminal:NO];
-            if (self.context.isTransitionInFlight &&
-                ![self.router workerDidCommitFloatingPresentation:self]) {
-                return;
-            }
-            NSDictionary<NSString *, id> *switcher =
+                if (self.context.isTransitionInFlight &&
+                    ![self.router workerDidCommitFloatingPresentation:self]) {
+                    return;
+                }
+                NSDictionary<NSString *, id> *switcher =
                 [[MFSmallWindowTaskBridge sharedBridge]
                     persistSwitcherTaskForSession:coordinator.activeSession
                                              reason:@"floating-surface-committed"
                                              policy:
                     MFSmallWindowTaskPersistencePolicyEnsureSwitcherTaskExists];
-            [self recordReportEvent:@"switcher-task-identity-synchronized"
+                [self recordReportEvent:@"switcher-task-identity-synchronized"
                             details:switcher
                            terminal:NO];
-            self.context.expectedDemotionScene = nil;
-            self.context.expectedDemotionHandle = nil;
-            self.context.expectedDemotionClientProcess = nil;
-            self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
-            self.context.activeOpenUsesWorkspaceColdLaunch = NO;
-            self.context.workspaceColdLaunchStartedAt = nil;
-            self.context.surfaceReadinessGeneration += 1;
-            self.context.surfaceReadinessScheduleGeneration += 1;
-            self.context.surfaceReadinessStartedAt = nil;
+                self.context.expectedDemotionScene = nil;
+                self.context.expectedDemotionHandle = nil;
+                self.context.expectedDemotionClientProcess = nil;
+                self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
+                self.context.activeOpenUsesWorkspaceColdLaunch = NO;
+                self.context.workspaceActivationStartedWithExistingScene = NO;
+                self.context.activeOpenUsesSceneSurfaceHandoff = NO;
+                self.context.workspaceColdLaunchStartedAt = nil;
+                self.context.surfaceReadinessGeneration += 1;
+                self.context.surfaceReadinessScheduleGeneration += 1;
+                self.context.surfaceReadinessStartedAt = nil;
+            }
         }
-        return;
+        if (self.context.surfaceLease.transferPhase !=
+                MFSmallWindowSurfaceTransferPhaseTargetAcquired) {
+            return;
+        }
     }
     if (pollIndex == 0 || pollIndex % 8 == 0) {
         [self recordReportEvent:@"client-surface-binding-observation"
@@ -1731,6 +1759,8 @@
             @"windowInteractionEnabled": @(
                 self.context.startupCoverWindow != nil &&
                 self.context.startupCoverWindow.userInteractionEnabled),
+            @"underlayShieldPresent": @(
+                self.context.startupUnderlayShieldView != nil),
             @"contentAlpha": @(self.context.startupCoverContentView == nil ? -1.0 :
                 self.context.startupCoverContentView.alpha)
         }

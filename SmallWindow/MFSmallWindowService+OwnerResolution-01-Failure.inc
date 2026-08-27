@@ -122,12 +122,14 @@
     [self hideStartupCover];
     self.context.activeHostRevealed = NO;
     self.context.nativeOrientationPresenterRefreshInFlight = NO;
+    self.context.activeOpenUsesSceneSurfaceHandoff = NO;
     self.context.surfaceReadinessGeneration += 1;
     self.context.surfaceReadinessScheduleGeneration += 1;
     self.context.surfaceReadinessStartedAt = nil;
     self.context.stagedHostGeometryReconciled = NO;
     self.context.workspaceColdLaunchGeneration += 1;
     self.context.workspaceColdLaunchStartedAt = nil;
+    self.context.workspaceActivationStartedWithExistingScene = NO;
     self.context.surfaceTimelineGeneration += 1;
     if (self.context.surfaceLease.transferPhase !=
             MFSmallWindowSurfaceTransferPhaseIdle) {

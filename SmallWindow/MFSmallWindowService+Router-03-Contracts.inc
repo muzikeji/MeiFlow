@@ -993,6 +993,8 @@
     BOOL keepaliveClosed = [event isEqualToString:@"closed-keepalive"];
     BOOL presentationClosed = keepaliveClosed ||
         [event isEqualToString:
+            @"closed-system-background-failed-after-visual-detach-v167"] ||
+        [event isEqualToString:
             @"closed-keepalive-system-background-rejected-failed-closed"] ||
         [event isEqualToString:@"closed"] ||
         [event isEqualToString:@"close-failed"] ||
@@ -1006,51 +1008,6 @@
             @"floating-open-aborted-owner-indeterminate-failed-closed"] ||
         [event isEqualToString:@"home-underlay-owner-release-timeout"] ||
         [event isEqualToString:@"surface-owner-release-rejected"];
-    BOOL replacementCloseFailed = [event isEqualToString:
-        @"close-failed-presentation-retained"] &&
-        [self.pendingInteractiveReplacementBundleIdentifier
-            isEqualToString:bundleIdentifier];
-    if (replacementCloseFailed) {
-        record.transitionInFlight = NO;
-        worker.context.transitionInFlight = NO;
-        self.pendingInteractiveReplacementBundleIdentifier = nil;
-        NSString *replacementBundleIdentifier =
-            self.routerTransitionBundleIdentifier ?: @"";
-        if (self.pendingOpenRequests.count > 0) {
-            NSDictionary<NSString *, id> *queued =
-                self.pendingOpenRequests.firstObject;
-            if ([queued[@"bundleIdentifier"] isEqualToString:
-                    replacementBundleIdentifier]) {
-                [self.pendingOpenRequests removeObjectAtIndex:0];
-            }
-        }
-        [worker recordReportEvent:@"interactive-replacement-aborted"
-                          details:@{
-            @"replacementBundleIdentifier": replacementBundleIdentifier,
-            @"reason": @"victim-presentation-release-failed",
-            @"victimPresentationRetained": @YES
-        }
-                         terminal:NO];
-        [self finishRouterTransitionForBundleIdentifier:
-            replacementBundleIdentifier.length > 0 ?
-                replacementBundleIdentifier : bundleIdentifier
-                                                 reason:
-            @"interactive-replacement-close-failed"];
-        return;
-    }
-    if ([event isEqualToString:@"close-failed-presentation-retained"]) {
-        record.transitionInFlight = NO;
-        worker.context.transitionInFlight = NO;
-        if (self.routerTransitionInFlight &&
-            [self.routerTransitionBundleIdentifier isEqualToString:
-                bundleIdentifier]) {
-            [self finishRouterTransitionForBundleIdentifier:bundleIdentifier
-                                                     reason:event];
-        } else {
-            [self persistRootActiveSessionIndex];
-        }
-        return;
-    }
     if (fullscreenCommitted) {
         NSError *error = nil;
         BOOL registryUpdated = [self.sessionRegistry updateRecord:record

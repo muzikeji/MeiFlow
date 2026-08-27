@@ -1,6 +1,7 @@
 #import "MFSceneSessionProviderIOS17.h"
 
 #import "MFApplicationLifecycleStore.h"
+#import "MFSceneSystemBackgroundTransition.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInstalledOrientationPolicy.h"
 #import "MFSmallWindowNativeSceneGeometry.h"
@@ -534,9 +535,57 @@ static NSDictionary<NSString *, id> *MFSceneSessionLayerSnapshot(id layer) {
         @"identifier": [identifier isKindOfClass:NSString.class] ?
             identifier : @"",
         @"values": MFSceneSessionReadableValues(layer, @[
-            @"contextID", @"level", @"isVisible", @"visible"
-        ])
+            @"contextId", @"contextID", @"sourceContextId",
+            @"sourceContextID", @"hostContextId", @"hostContextID",
+            @"context", @"sourceContext", @"hostContext", @"level",
+            @"isVisible", @"visible"
+        ]),
+        @"readOnly": @YES,
+        @"targetFactoryInvoked": @NO,
+        @"layerTargetConstructed": @NO
     };
+}
+
+static void MFSceneSessionLogLayerContextLifecycleV152(
+    NSString *bundleIdentifier,
+    NSString *stage,
+    id scene
+) {
+    id layerManager = MFSceneSessionObjectGetter(scene, @"layerManager");
+    id layers = MFSceneSessionObjectGetter(layerManager, @"layers");
+    id settings = MFSceneSessionObjectGetter(scene, @"settings");
+    NSMutableArray<NSDictionary<NSString *, id> *> *snapshots =
+        [NSMutableArray array];
+    NSUInteger observedCount = 0;
+    if ([layers conformsToProtocol:@protocol(NSFastEnumeration)]) {
+        for (id layer in layers) {
+            observedCount += 1;
+            if (layer != nil &&
+                snapshots.count < MFSceneSessionMaximumObservedLayers) {
+                [snapshots addObject:MFSceneSessionLayerSnapshot(layer)];
+            }
+        }
+    }
+    NSLog(@"[MeiFlow] small-window evidence stage=scene-layer-context-lifecycle-v152 bundle=%@ point=%@ scene=%@ sceneClass=%@ sceneValues=%@ settingsClass=%@ settingsValues=%@ layerManager=%@ layerManagerClass=%@ layersClass=%@ observedLayerCount=%lu capturedLayerCount=%lu layers=%@ readOnly=1 zeroArgumentGettersOnly=1 targetFactoryInvoked=0 layerTargetConstructed=0 createForLayerTargetInvoked=0 sceneMutationInvoked=0 businessMutation=0",
+          bundleIdentifier ?: @"",
+          stage ?: @"",
+          MFSceneSessionObjectToken(scene),
+          MFSceneSessionClassName(scene),
+          MFSceneSessionReadableValues(scene, @[
+              @"identifier", @"contentState", @"isForeground",
+              @"foreground", @"isVisible", @"visible"
+          ]),
+          MFSceneSessionClassName(settings),
+          MFSceneSessionReadableValues(settings, @[
+              @"interfaceOrientation", @"isForeground",
+              @"isBackgrounded", @"activationState"
+          ]),
+          MFSceneSessionObjectToken(layerManager),
+          MFSceneSessionClassName(layerManager),
+          MFSceneSessionClassName(layers),
+          (unsigned long)observedCount,
+          (unsigned long)snapshots.count,
+          [snapshots copy]);
 }
 
 static NSDictionary<NSString *, id> *MFSceneSessionTargetLifecycleSnapshot(
@@ -745,7 +794,8 @@ static NSDictionary<NSString *, id> *MFSceneSessionPresentationReadiness(
     };
 }
 
-static BOOL MFSceneSessionObjectArgumentsVoidMethod(
+static BOOL __attribute__((unused))
+MFSceneSessionObjectArgumentsVoidMethod(
     id target,
     NSString *selectorName,
     NSUInteger objectArgumentCount
@@ -1119,7 +1169,8 @@ static BOOL MFSceneSessionControllerMethodRelevantV145(
             @"init", @"scene", @"view", @"host", @"present",
             @"application", @"content", @"orientation", @"reference",
             @"activate", @"invalidate", @"size", @"frame", @"bounds",
-            @"geometry", @"display", @"appearance"
+            @"geometry", @"display", @"appearance", @"target",
+            @"layer", @"transform", @"context"
         ]) {
         if ([lower containsString:fragment]) {
             return YES;
@@ -1184,7 +1235,228 @@ static NSString *MFSceneSessionFilteredIvarsV145(Class candidate) {
     return [entries componentsJoinedByString:@"|"];
 }
 
-static void MFSceneSessionLogSceneViewControllerABIV147(
+static NSString *MFSceneSessionClassHierarchyV151(Class candidate) {
+    NSMutableArray<NSString *> *entries = [NSMutableArray array];
+    for (Class current = candidate;
+         current != Nil && entries.count < 10;
+         current = class_getSuperclass(current)) {
+        [entries addObject:NSStringFromClass(current) ?: @""];
+    }
+    return [entries componentsJoinedByString:@">"];
+}
+
+static void MFSceneSessionLogPrivateClassV151(
+    NSString *bundleIdentifier,
+    NSString *sceneIdentifier,
+    NSString *role,
+    Class candidate
+) {
+    NSLog(@"[MeiFlow] small-window evidence stage=presentation-private-class-v151 bundle=%@ scene=%@ role=%@ classPresent=%d className=%@ hierarchy=%@ instanceMethods=%@ classMethods=%@ ivars=%@ readOnly=1 candidateInvoked=0 hostTransformerSetterInvoked=0 layerOverrideBlockInvoked=0 createForLayerTargetInvoked=0 businessMutation=0",
+          bundleIdentifier ?: @"",
+          sceneIdentifier ?: @"",
+          role ?: @"",
+          candidate != Nil,
+          candidate == Nil ? @"" : NSStringFromClass(candidate),
+          MFSceneSessionClassHierarchyV151(candidate),
+          MFSceneSessionFilteredMethodsV145(candidate, NO),
+          MFSceneSessionFilteredMethodsV145(candidate, YES),
+          MFSceneSessionFilteredIvarsV145(candidate));
+}
+
+static void MFSceneSessionLogObjectABIV151(
+    NSString *bundleIdentifier,
+    NSString *sceneIdentifier,
+    NSString *phase,
+    NSString *role,
+    id object
+) {
+    NSLog(@"[MeiFlow] small-window evidence stage=presentation-object-abi-v151 bundle=%@ scene=%@ phase=%@ role=%@ objectPresent=%d object=%@ class=%@ hierarchy=%@ values=%@ instanceMethods=%@ ivars=%@ readOnly=1 zeroArgumentGettersOnly=1 candidateInvoked=0 hostTransformerSetterInvoked=0 layerOverrideBlockInvoked=0 createForLayerTargetInvoked=0 businessMutation=0",
+          bundleIdentifier ?: @"",
+          sceneIdentifier ?: @"",
+          phase ?: @"",
+          role ?: @"",
+          object != nil,
+          MFSceneSessionObjectToken(object),
+          MFSceneSessionClassName(object),
+          MFSceneSessionClassHierarchyV151([object class]),
+          MFSceneSessionReadableValues(object, @[
+              @"hostTransformer", @"layerPresentationOverrides",
+              @"_defaultPresentationContext", @"resizesHostedContext",
+              @"presentedLayerTypes", @"layerTarget",
+              @"presentationLayerTarget", @"sceneLayerTarget",
+              @"hostLayerTarget", @"presentationContext",
+              @"layerPresentationContext", @"context", @"contextID",
+              @"presentationView", @"scene", @"identifier", @"layer"
+          ]),
+          MFSceneSessionFilteredMethodsV145([object class], NO),
+          MFSceneSessionFilteredIvarsV145([object class]));
+}
+
+static void MFSceneSessionLogPresentationClassCatalogV151(
+    NSString *bundleIdentifier,
+    NSString *sceneIdentifier
+) {
+    for (NSString *className in @[
+            @"UISceneLayerPresentationContext",
+            @"UIMutableSceneLayerPresentationContext",
+            @"UISceneWindowLayerPresentationContext",
+            @"UIMutableSceneWindowLayerPresentationContext",
+            @"UISceneLayerTargetFactory",
+            @"UITransformer",
+            @"UIMutableTransformer"
+        ]) {
+        MFSceneSessionLogPrivateClassV151(
+            bundleIdentifier,
+            sceneIdentifier,
+            className,
+            NSClassFromString(className)
+        );
+    }
+}
+
+static void MFSceneSessionLogContextHostContractV151(
+    NSString *bundleIdentifier,
+    NSString *sceneIdentifier,
+    NSString *phase,
+    id context
+) {
+    id hostTransformer = nil;
+    id layerPresentationOverrides = nil;
+    id defaultPresentationContext = nil;
+    @try {
+        hostTransformer = MFSceneSessionObjectGetter(
+            context, @"hostTransformer");
+        layerPresentationOverrides = MFSceneSessionObjectGetter(
+            context, @"layerPresentationOverrides");
+        defaultPresentationContext = MFSceneSessionObjectGetter(
+            context, @"_defaultPresentationContext");
+    } @catch (__unused NSException *exception) {
+        hostTransformer = nil;
+        layerPresentationOverrides = nil;
+        defaultPresentationContext = nil;
+    }
+    NSLog(@"[MeiFlow] small-window evidence stage=presentation-context-host-contract-v151 bundle=%@ scene=%@ phase=%@ contextClass=%@ values=%@ hostTransformer=%@ hostTransformerClass=%@ layerPresentationOverrides=%@ layerPresentationOverridesClass=%@ defaultPresentationContext=%@ defaultPresentationContextClass=%@ readOnly=1 zeroArgumentGettersOnly=1 hostTransformerSetterInvoked=0 layerOverrideBlockInvoked=0 createForLayerTargetInvoked=0 geometrySetterInvoked=0 businessMutation=0",
+          bundleIdentifier ?: @"",
+          sceneIdentifier ?: @"",
+          phase ?: @"",
+          MFSceneSessionClassName(context),
+          MFSceneSessionReadableValues(context, @[
+              @"hostTransformer", @"layerPresentationOverrides",
+              @"_defaultPresentationContext", @"resizesHostedContext",
+              @"presentedLayerTypes"
+          ]),
+          MFSceneSessionObjectToken(hostTransformer),
+          MFSceneSessionClassName(hostTransformer),
+          MFSceneSessionObjectToken(layerPresentationOverrides),
+          MFSceneSessionClassName(layerPresentationOverrides),
+          MFSceneSessionObjectToken(defaultPresentationContext),
+          MFSceneSessionClassName(defaultPresentationContext));
+    MFSceneSessionLogObjectABIV151(
+        bundleIdentifier, sceneIdentifier, phase,
+        @"host-transformer", hostTransformer);
+    MFSceneSessionLogObjectABIV151(
+        bundleIdentifier, sceneIdentifier, phase,
+        @"layer-presentation-overrides", layerPresentationOverrides);
+    MFSceneSessionLogObjectABIV151(
+        bundleIdentifier, sceneIdentifier, phase,
+        @"default-presentation-context", defaultPresentationContext);
+}
+
+static id MFSceneSessionFirstLayerHostV151(UIView *presentationView) {
+    id rootLayer = MFSceneSessionObjectGetter(presentationView, @"layer");
+    if (rootLayer == nil) {
+        return nil;
+    }
+    NSMutableArray *pending = [NSMutableArray arrayWithObject:rootLayer];
+    for (NSUInteger index = 0;
+         pending.count > 0 && index < 128;
+         index += 1) {
+        id layer = pending.firstObject;
+        [pending removeObjectAtIndex:0];
+        if ([MFSceneSessionClassName(layer) containsString:@"LayerHost"]) {
+            return layer;
+        }
+        id sublayers = MFSceneSessionObjectGetter(layer, @"sublayers");
+        if ([sublayers isKindOfClass:NSArray.class]) {
+            [pending addObjectsFromArray:sublayers];
+        }
+    }
+    return nil;
+}
+
+static void MFSceneSessionLogPresenterLayerContractV151(
+    NSString *bundleIdentifier,
+    NSString *sceneIdentifier,
+    id presentationManager,
+    id presenter,
+    UIView *presentationView
+) {
+    id rootLayer = MFSceneSessionObjectGetter(presentationView, @"layer");
+    id firstLayerHost = MFSceneSessionFirstLayerHostV151(presentationView);
+    NSArray<NSDictionary<NSString *, id> *> *objects = @[
+        @{ @"role": @"presentation-manager",
+           @"object": presentationManager ?: NSNull.null },
+        @{ @"role": @"presenter", @"object": presenter ?: NSNull.null },
+        @{ @"role": @"presentation-view",
+           @"object": presentationView ?: NSNull.null },
+        @{ @"role": @"presentation-root-layer",
+           @"object": rootLayer ?: NSNull.null },
+        @{ @"role": @"first-layer-host",
+           @"object": firstLayerHost ?: NSNull.null }
+    ];
+    for (NSDictionary<NSString *, id> *entry in objects) {
+        id object = entry[@"object"];
+        if (object == NSNull.null) {
+            object = nil;
+        }
+        MFSceneSessionLogObjectABIV151(
+            bundleIdentifier,
+            sceneIdentifier,
+            @"presenter-active-hidden",
+            entry[@"role"],
+            object
+        );
+        for (NSString *getterName in @[
+                @"layerTarget", @"presentationLayerTarget",
+                @"sceneLayerTarget", @"hostLayerTarget"
+            ]) {
+            id target = nil;
+            @try {
+                target = MFSceneSessionObjectGetter(object, getterName);
+            } @catch (__unused NSException *exception) {
+                target = nil;
+            }
+            if (target != nil) {
+                MFSceneSessionLogObjectABIV151(
+                    bundleIdentifier,
+                    sceneIdentifier,
+                    @"presenter-active-hidden",
+                    [NSString stringWithFormat:@"%@.%@",
+                        entry[@"role"] ?: @"object", getterName],
+                    target
+                );
+            }
+        }
+    }
+    Class managerClass = [presentationManager class];
+    NSLog(@"[MeiFlow] small-window evidence stage=presentation-layer-target-contract-v151 bundle=%@ scene=%@ managerClass=%@ presenterClass=%@ presentationViewClass=%@ rootLayerClass=%@ firstLayerHostClass=%@ createForLayerTargetTypes=%@ createForLayerTargetPriorityTypes=%@ readOnly=1 zeroArgumentGettersOnly=1 hostTransformerSetterInvoked=0 layerOverrideBlockInvoked=0 createForLayerTargetInvoked=0 presentationViewFrameMutated=0 clientOrientationMutated=0 hostRevealed=0 businessMutation=0",
+          bundleIdentifier ?: @"",
+          sceneIdentifier ?: @"",
+          MFSceneSessionClassName(presentationManager),
+          MFSceneSessionClassName(presenter),
+          MFSceneSessionClassName(presentationView),
+          MFSceneSessionClassName(rootLayer),
+          MFSceneSessionClassName(firstLayerHost),
+          MFSceneSessionMethodTypes(
+              managerClass, NO,
+              @"createPresenterForLayerTarget:identifier:"),
+          MFSceneSessionMethodTypes(
+              managerClass, NO,
+              @"createPresenterForLayerTarget:identifier:priority:"));
+}
+
+static void __attribute__((unused))
+MFSceneSessionLogSceneViewControllerABIV147(
     NSString *bundleIdentifier,
     NSString *sceneIdentifier
 ) {
@@ -1329,7 +1601,8 @@ static void MFSceneSessionLogPresentationContextV149(
     NSString *bundleIdentifier,
     NSString *sceneIdentifier,
     id context,
-    NSString *phase
+    NSString *phase,
+    NSString *contextMutationScope
 ) {
     Class contextClass = [context class];
     NSMutableArray<NSString *> *knownTypes = [NSMutableArray array];
@@ -1379,7 +1652,7 @@ static void MFSceneSessionLogPresentationContextV149(
     id sceneViewController = MFSceneSessionObjectGetter(
         context, @"sceneViewController"
     );
-    NSLog(@"[MeiFlow] small-window evidence stage=presentation-context-known-v149 bundle=%@ scene=%@ phase=%@ contextPresent=%d contextClass=%@ knownTypes=%@ contentReferenceSize=%@ referenceSize=%@ preferredContentSize=%@ size=%@ frame=%@ bounds=%@ appearanceReadable=%d appearance=%ld interfaceReadable=%d interface=%ld contentReadable=%d content=%ld containerReadable=%d container=%ld displayClass=%@ sceneClass=%@ presentationViewClass=%@ viewControllerClass=%@ sceneViewControllerClass=%@ readOnly=1 existingAppearanceMutationScope=appearanceStyleOnly newGeometrySetterInvoked=0 ownerSetterInvoked=0 presentationViewFrameMutated=0 clientOrientationMutated=0",
+    NSLog(@"[MeiFlow] small-window evidence stage=presentation-context-known-v149 bundle=%@ scene=%@ phase=%@ contextPresent=%d contextClass=%@ knownTypes=%@ contentReferenceSize=%@ referenceSize=%@ preferredContentSize=%@ size=%@ frame=%@ bounds=%@ appearanceReadable=%d appearance=%ld interfaceReadable=%d interface=%ld contentReadable=%d content=%ld containerReadable=%d container=%ld displayClass=%@ sceneClass=%@ presentationViewClass=%@ viewControllerClass=%@ sceneViewControllerClass=%@ contextMutationScope=%@ readOnly=1 newGeometrySetterInvoked=0 ownerSetterInvoked=0 presentationViewFrameMutated=0 clientOrientationMutated=0",
           bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
           phase ?: @"",
@@ -1406,7 +1679,8 @@ static void MFSceneSessionLogPresentationContextV149(
           MFSceneSessionClassName(contextScene),
           MFSceneSessionClassName(presentationView),
           MFSceneSessionClassName(viewController),
-          MFSceneSessionClassName(sceneViewController));
+          MFSceneSessionClassName(sceneViewController),
+          contextMutationScope ?: @"none-read-only");
     NSLog(@"[MeiFlow] small-window evidence stage=presentation-context-methods-v149 bundle=%@ scene=%@ phase=%@ contextClass=%@ instanceMethods=%@ ivars=%@ readOnly=1 newContextSetterInvoked=0 ownerSetterInvoked=0 businessMutation=0",
           bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
@@ -1414,6 +1688,12 @@ static void MFSceneSessionLogPresentationContextV149(
           MFSceneSessionClassName(context),
           MFSceneSessionFilteredMethodsV145(contextClass, NO),
           MFSceneSessionFilteredIvarsV145(contextClass));
+    MFSceneSessionLogContextHostContractV151(
+        bundleIdentifier,
+        sceneIdentifier,
+        phase,
+        context
+    );
 }
 
 static BOOL MFSceneSessionGeometrySnapshotMatchesFrame(
@@ -1429,11 +1709,15 @@ static BOOL MFSceneSessionGeometrySnapshotMatchesFrame(
     return CGRectEqualToRect(CGRectFromString(frameValue), targetFrame);
 }
 
+// Retained only as an opt-in comparison envelope for old device reports.
+// Production close uses MFSceneSystemBackgroundTransition exclusively.
+#if defined(MF_SCENE_LEGACY_BACKGROUND_EVIDENCE_ONLY)
 // Commit the exact FBScene to the system's running-background lifecycle.
 // This is a Scene settings transaction, not a local wrapper-state mutation.
 // The preferred ABI mirrors the system's mutable-settings transaction; the
 // block API is used only when its object/block contract is verified exactly.
-static BOOL MFSceneSessionCommitSystemBackground(
+static BOOL __attribute__((unused))
+MFSceneSessionCommitSystemBackground(
     id scene,
     NSDictionary<NSString *, id> **detailsOut,
     NSError **error
@@ -1694,6 +1978,7 @@ MFSceneSessionSystemBackgroundLifecycleReadback(
         @"readOnly": @YES
     };
 }
+#endif
 
 static NSDictionary<NSString *, id> *MFSceneSessionMethodContract(
     Class candidate,
@@ -1868,15 +2153,14 @@ static BOOL MFSceneSessionInvalidateSceneViewController(
 
 static BOOL MFSceneSessionCreatePresenterHostView(
     id scene,
-    id sceneHandle,
+    NSString *bundleIdentifier,
     NSString *sceneIdentifier,
     CGSize referenceSize,
     NSInteger contentOrientation,
     NSInteger containerOrientation,
-    BOOL useNativeCrossOrientationManager,
+    BOOL crossOrientationPresentation,
     id *presentationManagerOut,
     id *presenterOut,
-    id *sceneViewControllerOut,
     UIView **hostViewOut,
     NSDictionary<NSString *, id> **detailsOut,
     NSError **error
@@ -1906,11 +2190,14 @@ static BOOL MFSceneSessionCreatePresenterHostView(
 @property (nonatomic, strong) NSDate *lifecycleStartedAt;
 @property (nonatomic, strong)
     NSMutableArray<NSDictionary<NSString *, id> *> *lifecycleSnapshots;
+#if defined(MF_SCENE_LEGACY_BACKGROUND_EVIDENCE_ONLY)
 @property (nonatomic, assign) NSUInteger
     keepAliveBackgroundVerificationGeneration;
+#endif
 
 - (void)captureLifecycleSnapshotWithStage:(NSString *)stage;
 - (BOOL)invalidateSceneViewControllerIfNeeded:(NSError **)error;
+#if defined(MF_SCENE_LEGACY_BACKGROUND_EVIDENCE_ONLY)
 - (void)verifyKeepAliveSystemBackgroundWithInitialDetails:
             (NSDictionary<NSString *, id> *)initialDetails
                                       expectedScene:(id)expectedScene
@@ -1920,7 +2207,8 @@ static BOOL MFSceneSessionCreatePresenterHostView(
                                             attempt:(NSUInteger)attempt
                                           startedAt:(NSDate *)startedAt
                                          completion:
-            (MFHostedSceneSessionCloseCompletion)completion;
+    (MFHostedSceneSessionCloseCompletion)completion;
+#endif
 
 @end
 
@@ -2159,7 +2447,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
         NSError *replacementError = nil;
         BOOL created = MFSceneSessionCreatePresenterHostView(
             expectedScene,
-            expectedHandle,
+            self.bundleIdentifier,
             self.sceneIdentifier,
             CGSizeZero,
             UIInterfaceOrientationUnknown,
@@ -2167,7 +2455,6 @@ static BOOL MFSceneSessionCreatePresenterHostView(
             NO,
             &replacementManager,
             &replacementPresenter,
-            NULL,
             &replacementHost,
             &replacementDetails,
             &replacementError);
@@ -2300,6 +2587,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
     }
 }
 
+#if defined(MF_SCENE_LEGACY_BACKGROUND_EVIDENCE_ONLY)
 - (void)verifyKeepAliveSystemBackgroundWithInitialDetails:
             (NSDictionary<NSString *, id> *)initialDetails
                                       expectedScene:(id)expectedScene
@@ -2409,6 +2697,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
         completion(verificationError);
     }
 }
+#endif
 
 - (void)preserveApplicationTaskWithCompletion:
         (MFHostedSceneSessionCloseCompletion)completion {
@@ -2500,47 +2789,43 @@ static BOOL MFSceneSessionCreatePresenterHostView(
             return;
         }
     }
-    NSDictionary<NSString *, id> *systemBackground = nil;
-    NSError *systemBackgroundError = nil;
-    BOOL systemBackgroundCommitted = MFSceneSessionCommitSystemBackground(
-        self.scene, &systemBackground, &systemBackgroundError
-    );
-    NSMutableDictionary<NSString *, id> *updatedDetails =
-        [self.hostDetails mutableCopy] ?: [NSMutableDictionary dictionary];
-    updatedDetails[@"keepAliveSystemBackground"] =
-        systemBackground ?: @{};
-    self.hostDetails = [updatedDetails copy];
-    if (!systemBackgroundCommitted) {
-        self.phase = MFHostedSceneSessionPhaseFailed;
-        [self captureLifecycleSnapshotWithStage:
-            @"keepalive-system-background-rejected"];
-        NSLog(@"[MeiFlow] small-window scene-background stage=request-rejected bundle=%@ route=%@ systemBackgroundReadback=%d exactIdentityPreserved=%d resolverAfter=%@ error=%@",
-              self.bundleIdentifier ?: @"",
-              systemBackground[@"route"] ?: @"",
-              [systemBackground[@"systemBackgroundReadback"] boolValue],
-              [systemBackground[@"exactIdentityPreserved"] boolValue],
-              systemBackground[@"resolverAfterState"] ?: @"",
-              systemBackgroundError.localizedDescription ?: @"");
-        if (completion != nil) {
-            completion(systemBackgroundError ?: MFSceneSessionError(
-                MFSceneSessionProviderErrorSceneTransactionFailed,
-                @"The exact App Scene background transaction was rejected."
-            ));
-        }
-        return;
-    }
-    self.keepAliveBackgroundVerificationGeneration += 1;
-    NSUInteger generation =
-        self.keepAliveBackgroundVerificationGeneration;
-    [self verifyKeepAliveSystemBackgroundWithInitialDetails:
-            systemBackground ?: @{}
-                                          expectedScene:expectedScene
-                                         expectedHandle:expectedHandle
-                                  expectedClientProcess:expectedClientProcess
-                                             generation:generation
-                                                attempt:0
-                                              startedAt:[NSDate date]
-                                             completion:completion];
+    MFSceneSystemBackgroundTransitionPerform(
+        expectedScene,
+        expectedHandle,
+        expectedClientProcess,
+        1.5,
+        ^(NSDictionary<NSString *, id> *details,
+          NSError *backgroundError) {
+            NSMutableDictionary<NSString *, id> *updatedDetails =
+                [self.hostDetails mutableCopy] ?:
+                    [NSMutableDictionary dictionary];
+            updatedDetails[@"keepAliveSystemBackground"] = details ?: @{};
+            self.hostDetails = [updatedDetails copy];
+            if (backgroundError == nil) {
+                self.hostView = nil;
+                self.scenePresenter = nil;
+                self.presentationManager = nil;
+                self.phase = MFHostedSceneSessionPhaseBackgrounded;
+                [self captureLifecycleSnapshotWithStage:
+                    @"keepalive-system-background-committed-owner-retained-v167"];
+            } else {
+                self.phase = MFHostedSceneSessionPhaseFailed;
+                [self captureLifecycleSnapshotWithStage:
+                    @"keepalive-system-background-rejected-v167"];
+            }
+            NSLog(@"[MeiFlow] small-window scene-background stage=%@ bundle=%@ route=%@ attempt=%@ elapsed=%@ exactIdentity=%d systemBackground=%d systemLifecycle=%d error=%@",
+                  backgroundError == nil ? @"committed-v167" :
+                      @"rejected-v167",
+                  self.bundleIdentifier ?: @"",
+                  details[@"route"] ?: @"",
+                  details[@"verificationAttempt"] ?: @0,
+                  details[@"verificationElapsedSeconds"] ?: @0,
+                  [details[@"exactIdentityPreserved"] boolValue],
+                  [details[@"systemBackgroundReadback"] boolValue],
+                  [details[@"systemLifecycleReadback"] boolValue],
+                  backgroundError.localizedDescription ?: @"");
+            if (completion != nil) completion(backgroundError);
+        });
 }
 
 - (void)relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:
@@ -2651,7 +2936,8 @@ static BOOL MFSceneSessionCreatePresenterHostView(
 
 @end
 
-static BOOL MFSceneSessionCreateControllerOwnedHostView(
+static BOOL __attribute__((unused))
+MFSceneSessionCreateControllerOwnedHostView(
     id scene,
     id sceneHandle,
     NSString *sceneIdentifier,
@@ -2981,54 +3267,24 @@ static BOOL MFSceneSessionCreateControllerOwnedHostView(
 
 static BOOL MFSceneSessionCreatePresenterHostView(
     id scene,
-    id sceneHandle,
+    NSString *bundleIdentifier,
     NSString *sceneIdentifier,
     CGSize referenceSize,
     NSInteger contentOrientation,
     NSInteger containerOrientation,
-    BOOL useNativeCrossOrientationManager,
+    BOOL crossOrientationPresentation,
     id *presentationManagerOut,
     id *presenterOut,
-    id *sceneViewControllerOut,
     UIView **hostViewOut,
     NSDictionary<NSString *, id> **detailsOut,
     NSError **error
 ) {
     id presentationManager = nil;
     id presenter = nil;
-    id sceneViewController = nil;
     UIView *hostView = nil;
     @try {
-        if (useNativeCrossOrientationManager) {
-            BOOL created =
-                MFSceneSessionCreateControllerOwnedHostView(
-                    scene,
-                    sceneHandle,
-                    sceneIdentifier,
-                    referenceSize,
-                    contentOrientation,
-                    containerOrientation,
-                    &sceneViewController,
-                    &hostView,
-                    detailsOut,
-                    error);
-            if (presentationManagerOut != NULL) {
-                *presentationManagerOut = nil;
-            }
-            if (presenterOut != NULL) {
-                *presenterOut = nil;
-            }
-            if (sceneViewControllerOut != NULL) {
-                *sceneViewControllerOut = sceneViewController;
-            }
-            if (hostViewOut != NULL) {
-                *hostViewOut = hostView;
-            }
-            return created;
-        } else {
-            presentationManager = MFSceneSessionExactObjectGetter(
-                scene, @"uiPresentationManager", @"@16@0:8");
-        }
+        presentationManager = MFSceneSessionExactObjectGetter(
+            scene, @"uiPresentationManager", @"@16@0:8");
         if (presentationManager == nil || !MFSceneSessionHasExactMethod(
                 [presentationManager class], NO,
                 @"createPresenterWithIdentifier:", @"@24@0:8@16")) {
@@ -3040,8 +3296,8 @@ static BOOL MFSceneSessionCreatePresenterHostView(
                         @"sceneClass": MFSceneSessionClassName(scene),
                         @"managerClass":
                             MFSceneSessionClassName(presentationManager),
-                        @"nativeCrossOrientationManagerRequested": @(
-                            useNativeCrossOrientationManager),
+                        @"crossOrientationPresentation": @(
+                            crossOrientationPresentation),
                         @"createPresenterTypes": presentationManager == nil ?
                             @"" : MFSceneSessionMethodTypes(
                                 [presentationManager class], NO,
@@ -3052,12 +3308,55 @@ static BOOL MFSceneSessionCreatePresenterHostView(
             return NO;
         }
 
+        MFSceneSessionLogPresentationClassCatalogV151(
+            bundleIdentifier,
+            sceneIdentifier
+        );
+
+        id defaultPresentationContext = MFSceneSessionExactObjectGetter(
+            presentationManager,
+            @"defaultPresentationContext",
+            @"@16@0:8"
+        );
+        NSLog(@"[MeiFlow] small-window evidence stage=presentation-manager-default-context-v150 bundle=%@ scene=%@ crossOrientationPresentation=%d managerClass=%@ getterTypes=%@ contextPresent=%d contextClass=%@ readOnly=1 managerCreatePresenterInvoked=0 controllerOwnedHostInvoked=0 fallbackToControllerAllowed=0 businessMutation=0",
+              bundleIdentifier ?: @"",
+              sceneIdentifier ?: @"",
+              crossOrientationPresentation,
+              MFSceneSessionClassName(presentationManager),
+              MFSceneSessionMethodTypes(
+                  [presentationManager class], NO,
+                  @"defaultPresentationContext"),
+              defaultPresentationContext != nil,
+              MFSceneSessionClassName(defaultPresentationContext));
+        MFSceneSessionLogPresentationContextV149(
+            bundleIdentifier,
+            sceneIdentifier,
+            defaultPresentationContext,
+            @"manager-default-before-create",
+            @"none-read-only"
+        );
+        NSLog(@"[MeiFlow] small-window evidence stage=presentation-manager-route-v150 bundle=%@ scene=%@ crossOrientationPresentation=%d managerClass=%@ createPresenterTypes=%@ managerCreatePresenterInvoked=0 controllerOwnedHostInvoked=0 fallbackToControllerAllowed=0 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0",
+              bundleIdentifier ?: @"",
+              sceneIdentifier ?: @"",
+              crossOrientationPresentation,
+              MFSceneSessionClassName(presentationManager),
+              MFSceneSessionMethodTypes(
+                  [presentationManager class], NO,
+                  @"createPresenterWithIdentifier:"));
+
         id (*sendObjectWithObject)(id, SEL, id) = (void *)objc_msgSend;
         presenter = sendObjectWithObject(
             presentationManager,
             NSSelectorFromString(@"createPresenterWithIdentifier:"),
             sceneIdentifier
         );
+        NSLog(@"[MeiFlow] small-window evidence stage=presentation-manager-create-result-v150 bundle=%@ scene=%@ crossOrientationPresentation=%d managerClass=%@ presenterPresent=%d presenterClass=%@ managerCreatePresenterInvoked=1 controllerOwnedHostInvoked=0 fallbackToControllerAllowed=0 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0",
+              bundleIdentifier ?: @"",
+              sceneIdentifier ?: @"",
+              crossOrientationPresentation,
+              MFSceneSessionClassName(presentationManager),
+              presenter != nil,
+              MFSceneSessionClassName(presenter));
         BOOL presenterContractComplete = presenter != nil &&
             MFSceneSessionHasExactMethod(
                 [presenter class], NO,
@@ -3097,18 +3396,20 @@ static BOOL MFSceneSessionCreatePresenterHostView(
         __block BOOL appearanceStyleSet = NO;
         void (^contextMutation)(id) = ^(id context) {
             MFSceneSessionLogPresentationContextV149(
-                @"",
+                bundleIdentifier,
                 sceneIdentifier,
                 context,
-                @"before-existing-appearance-style"
+                @"before-existing-appearance-style",
+                @"existing-appearance-style-only"
             );
             appearanceStyleSet = MFSceneSessionSetInteger(
                 context, @"setAppearanceStyle:", 2);
             MFSceneSessionLogPresentationContextV149(
-                @"",
+                bundleIdentifier,
                 sceneIdentifier,
                 context,
-                @"after-existing-appearance-style"
+                @"after-existing-appearance-style",
+                @"existing-appearance-style-only"
             );
         };
         void (*sendBlock)(id, SEL, id) = (void *)objc_msgSend;
@@ -3150,9 +3451,17 @@ static BOOL MFSceneSessionCreatePresenterHostView(
             return NO;
         }
         hostView = presentationView;
-        NSLog(@"[MeiFlow] small-window evidence stage=native-cross-orientation-manager-result-v140 scene=%@ requested=%d managerClass=%@ presenterClass=%@ hostClass=%@ hostBounds=%@ referenceSize=%@ contentOrientation=%ld containerOrientation=%ld exactCreatePresenterABI=1 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0",
+        MFSceneSessionLogPresenterLayerContractV151(
+            bundleIdentifier,
+            sceneIdentifier,
+            presentationManager,
+            presenter,
+            presentationView
+        );
+        NSLog(@"[MeiFlow] small-window evidence stage=native-cross-orientation-manager-result-v140 bundle=%@ scene=%@ requested=%d managerClass=%@ presenterClass=%@ hostClass=%@ hostBounds=%@ referenceSize=%@ contentOrientation=%ld containerOrientation=%ld exactCreatePresenterABI=1 managerCreatePresenterInvoked=1 controllerOwnedHostInvoked=0 fallbackToControllerAllowed=0 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0",
+              bundleIdentifier ?: @"",
               sceneIdentifier ?: @"",
-              useNativeCrossOrientationManager,
+              crossOrientationPresentation,
               MFSceneSessionClassName(presentationManager),
               MFSceneSessionClassName(presenter),
               MFSceneSessionClassName(hostView),
@@ -3181,17 +3490,12 @@ static BOOL MFSceneSessionCreatePresenterHostView(
     if (presenterOut != NULL) {
         *presenterOut = presenter;
     }
-    if (sceneViewControllerOut != NULL) {
-        *sceneViewControllerOut = nil;
-    }
     if (hostViewOut != NULL) {
         *hostViewOut = hostView;
     }
     if (detailsOut != NULL) {
         *detailsOut = @{
-            @"hostStrategy": useNativeCrossOrientationManager ?
-                @"system-handle-native-cross-orientation-manager" :
-                @"system-owner-ui-scene-presenter-view",
+            @"hostStrategy": @"system-owner-ui-scene-presenter-view",
             @"validatedSceneIdentifier": sceneIdentifier ?: @"",
             @"managerClass": MFSceneSessionClassName(presentationManager),
             @"presenterClass": MFSceneSessionClassName(presenter),
@@ -3199,8 +3503,11 @@ static BOOL MFSceneSessionCreatePresenterHostView(
             @"presentationViewBounds": NSStringFromCGRect(hostView.bounds),
             @"presentationViewInitiallyAttached": @(hostView.window != nil),
             @"appearanceStyle": @2,
-            @"nativeCrossOrientationManagerRequested": @(
-                useNativeCrossOrientationManager),
+            @"crossOrientationPresentation": @(
+                crossOrientationPresentation),
+            @"managerCreatePresenterInvoked": @YES,
+            @"controllerOwnedHostInvoked": @NO,
+            @"fallbackToControllerAllowed": @NO,
             @"referenceSize": NSStringFromCGSize(referenceSize),
             @"contentOrientation": @(contentOrientation),
             @"containerOrientation": @(containerOrientation),
@@ -3817,7 +4124,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
     [self finishWithSession:session error:error];
 }
 
-- (void)prepareExactExistingSessionForRequest:(MFSmallWindowRequest *)request
+// Evidence-only legacy envelope. No production caller or public declaration
+// exists after 167; retain it solely to compare future private-ABI reports.
+- (void)collectLegacyExactExistingSessionEvidenceForRequest:
+        (MFSmallWindowRequest *)request
                                 expectedScene:(id)expectedScene
                                expectedHandle:(id)expectedHandle
                         expectedClientProcess:(id)expectedClientProcess
@@ -3825,11 +4135,15 @@ static BOOL MFSceneSessionBuildSceneInputs(
         (MFSceneSessionPreparationCompletion)completion {
     if (![NSThread isMainThread]) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            [self prepareExactExistingSessionForRequest:request
-                                           expectedScene:expectedScene
-                                          expectedHandle:expectedHandle
-                                   expectedClientProcess:expectedClientProcess
-                                              completion:completion];
+            [self collectLegacyExactExistingSessionEvidenceForRequest:request
+                                                        expectedScene:
+                expectedScene
+                                                       expectedHandle:
+                expectedHandle
+                                                expectedClientProcess:
+                expectedClientProcess
+                                                           completion:
+                completion];
         });
         return;
     }
@@ -5995,6 +6309,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
                   MFSceneSessionObjectToken(self.sceneHandle),
                   MFSceneSessionObjectToken(clientProcess),
                   exactIdentity);
+            MFSceneSessionLogLayerContextLifecycleV152(
+                self.activeRequest.bundleIdentifier,
+                @"transaction-input",
+                scene
+            );
             MFSceneSessionLogGeometryAuthoritiesV137(
                 self.activeRequest.bundleIdentifier,
                 @"transaction-input",
@@ -6188,6 +6507,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
               self.exactHotReuseInitialLayerContextSignature ?: @"",
               currentLayer,
               layerContextChanged);
+        MFSceneSessionLogLayerContextLifecycleV152(
+            self.activeRequest.bundleIdentifier,
+            @"transaction-completion",
+            scene
+        );
         MFSceneSessionLogGeometryAuthoritiesV137(
             self.activeRequest.bundleIdentifier,
             @"transaction-completion",
@@ -6300,6 +6624,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
               currentLayer,
               layerContextChanged,
               (unsigned long)pollIndex);
+        MFSceneSessionLogLayerContextLifecycleV152(
+            self.activeRequest.bundleIdentifier,
+            @"foreground-lifecycle-ready",
+            scene
+        );
         MFSceneSessionLogGeometryAuthoritiesV137(
             self.activeRequest.bundleIdentifier,
             @"foreground-lifecycle-ready",
@@ -6658,14 +6987,14 @@ static BOOL MFSceneSessionBuildSceneInputs(
     BOOL validContainerOrientation = containerOrientationReadable &&
         containerOrientation >= UIInterfaceOrientationPortrait &&
         containerOrientation <= UIInterfaceOrientationLandscapeRight;
-    BOOL useNativeCrossOrientationManager =
+    BOOL crossOrientationPresentation =
         validContentOrientation && validContainerOrientation &&
         UIInterfaceOrientationIsPortrait(
             (UIInterfaceOrientation)contentOrientation) !=
         UIInterfaceOrientationIsPortrait(
             (UIInterfaceOrientation)containerOrientation) &&
         !CGSizeEqualToSize(referenceSize, CGSizeZero);
-    NSLog(@"[MeiFlow] small-window evidence stage=presentation-route-decision-v149 bundle=%@ scene=%@ contentReadable=%d content=%ld containerReadable=%d container=%ld validContent=%d validContainer=%d referenceSize=%@ useNativeCrossOrientationManager=%d readOnly=1 businessMutation=0",
+    NSLog(@"[MeiFlow] small-window evidence stage=presentation-route-decision-v149 bundle=%@ scene=%@ contentReadable=%d content=%ld containerReadable=%d container=%ld validContent=%d validContainer=%d referenceSize=%@ crossOrientationPresentation=%d nativeManagerRequired=1 controllerOwnedHostAllowed=0 readOnly=1 businessMutation=0",
           self.activeRequest.bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
           contentOrientationReadable,
@@ -6675,28 +7004,22 @@ static BOOL MFSceneSessionBuildSceneInputs(
           validContentOrientation,
           validContainerOrientation,
           NSStringFromCGSize(referenceSize),
-          useNativeCrossOrientationManager);
+          crossOrientationPresentation);
     MFSceneSessionLogPresentationManagerHandoffABIV148(
         self.activeRequest.bundleIdentifier,
         sceneIdentifier,
         scene,
         self.sceneHandle);
-    if (useNativeCrossOrientationManager) {
-        MFSceneSessionLogSceneViewControllerABIV147(
-            self.activeRequest.bundleIdentifier,
-            sceneIdentifier);
-    }
     if (!MFSceneSessionCreatePresenterHostView(
             scene,
-            self.sceneHandle,
+            self.activeRequest.bundleIdentifier,
             sceneIdentifier,
             referenceSize,
             contentOrientation,
             containerOrientation,
-            useNativeCrossOrientationManager,
+            crossOrientationPresentation,
             &presentationManager,
             &presenter,
-            &sceneViewController,
             &hostView,
             &hostDetails,
             &presentationError)) {
@@ -6707,6 +7030,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
         [self finishWithSession:nil error:presentationError];
         return;
     }
+    MFSceneSessionLogLayerContextLifecycleV152(
+        self.activeRequest.bundleIdentifier,
+        @"floating-presenter-active-hidden",
+        scene
+    );
     UIView *sceneViewControllerRootView = nil;
     UIView *nativeContentView = nil;
     if (sceneViewController != nil) {

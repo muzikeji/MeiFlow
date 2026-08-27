@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
-更新日期：2026-08-25
-当前设备安装基线为 `0.8.8-148`。148真机证明Home清空owner的同一个setter内，旧full-screen presenter从`preRemote=1/CALayerHost×4`同步变为`postRemote=0`，随后弱引用归零，旧presenter不可handoff；但现有`UIScenePresentationManager`新建的`sceneID:` presenter自动成为prioritized且`liveBinding=1`，失败只因server Scene=`852×393`而presentationView/client bounds=`393×852`。源码候选`0.8.8-149`无条件记录Manager ABI、route readability，并在现有`modifyPresentationContext:` block内只读context size/orientation/frame/method/ivar；同时深扫`sceneID:` presenter的view/layer transform。若context无原生geometry合同则正式关闭该跨方向无Workspace owner路线。runtime `0.8.8` / build `808` / schema `68`
+更新日期：2026-08-27
+167真机已确认关闭和后台热激活Handoff，剩余可见bug为所有Workspace activation共用的全屏黑色snapshot fallback。源码候选`0.8.8-168`拆分完整underlay shield与局部Lightweight/Mini启动卡，四方向共用统一纯值几何；方案四只进入未来研究。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,7 +32,59 @@
 
 ## 2. 当前待开发项
 
-### D0.N `0.8.8-149` 统一原生小窗架构（final PresentationContext geometry evidence）
+### D0.T `0.8.8-168` 完整Home underlay + 局部Lightweight/Mini启动卡
+
+- **旧版代码裁决**：旧目录HEAD=`2b07c4a`、相邻tag=`0.8.8-72`。其`showStartupCover`虽创建全屏Window，但window/root均clear并pass-through，只添加局部launch card；非全屏/非retained请求直接`exactSceneOnly:NO`进入Provider。Provider自行构造SBDeviceApplicationSceneEntity/handle/workspace transition inputs，调用FBProcessManager、FBSceneManager和FBUpdateSceneTransaction，因此真实Home始终在局部卡外可见。该视觉对竖竖友好，但129冷横屏已证明direct factory不做系统方向协商；不恢复生产。
+- **168 underlay shield**：新增`MFStartupUnderlayShield`。它从真实`UIWindowScene.windows`解析当前key underlay，按windowLevel与原index升序组合该window及以下snapshot；不要求root controller，以覆盖独立低层壁纸窗口。每个候选单独输出class/token/level/frame/key/selected/snapshot，固定`privateClassMatched=0/privateSelectorInvoked=0`。shield背景clear，无`UIColor.blackColor`、无`SBWallpaper*`、无`UICreateScreenImage`；Home snapshot缺失时在Workspace open前拒绝，禁止black/fullscreen fallback。exact source release后只移除shield，局部卡保持到live reveal。
+- **四组合与Mini**：新增纯C`MFSmallWindowStartupRoleGeometry`。输入仅为统一`MFSmallWindowPresentationGeometry`和role，输出content/shell visual frame、content center、role scale；覆盖Lightweight、MiniLeft、MiniRight。测试矩阵为portrait display/portrait target、portrait/landscape、landscape/portrait、landscape/landscape，每格验证三role内容比例和左右锚点。初始Mini先执行Coordinator minimize到最终anchor，再reconcile局部卡；Lightweight沿用全局center/scale。
+- **方案四未来研究**：目标是已有后台Scene不经WorkspaceFull直接建立正确live Floating owner，从而完全不需要underlay shield。研究准入必须逐项证明background exact identity、目标方向client window、current live CALayerHost/context、target owner、输入与system background close；当前生产继续拒绝`exactSceneOnly:NO`、direct factory和legacy background presenter，不建立竖竖特判。
+- **本地候选**：完整`tests/run.sh`、`git diff --check`和Final arm64e构建通过。包=`packages/com.xcode.meiflow_0.8.8-168_iphoneos-arm64e.deb`，`725592` bytes，SHA-256=`6f1648b34391a6f8139d3a83953f8d33d9597e323854f1ed9642dd0fe64e62bd`；主/Prefs UUID=`BDE3C3F6-2405-33A3-AE4A-513BC9B5C7A3` / `FF45AC52-4FAE-3DD8-B60B-CABADE32955E`。control=`0.8.8-168/iphoneos-arm64e/Installed-Size 2504`，两二进制均arm64e、minOS17.1/SDK26.2，六份plist通过，无dSYM/map/debug；审计目录=`/private/tmp/meiflow-088168-final-audit.FrkUgW`。测试日志220行/SHA-256=`a18a9ebf0be0dd16762f89d1654ceb447ec666bd0c69c34f6125343402e643dc`；构建日志116行/SHA-256=`34d3d449313624738f7888c45d5b3cd8aa3c01664364b48b0766b4805e3657e5`。待真机验证四种Lightweight、左右Mini和shield候选/完整壁纸。
+
+### D0.S `0.8.8-167` 白条立即关闭、显式系统后台与后台热激活Handoff
+
+- **166通过项**：录屏对应冷启动于`11:51:13.931`进入Workspace，`15.475`Handoff Session ready，`15.537`已`nativeSurfaceReady=1`、host=`852×393`，`15.973`exact source release，`16.220`Floating commit。内容正向、完整、持续live；用户又确认“结束后台后手动全屏进入王者，再执行小窗正常”。因此方向、几何、全屏/冷primary Handoff不改。
+- **关闭负证据**：白条`11:51:29.550`命中，ExecutionLease于`29.554`结束、Presenter于`29.558`release-to-nil；系统却继续持有`FBWorkspace (ForegroundFocal)`并广泛发布`running-active-Visible`。自然等待在`31.596`以`elapsed=2.038/exactIdentity=1/workspaceReleased=0`超时，Shell到`31.599`才detach；录屏约四个0.5秒采样帧均为空黑卡。自然后台假设正式否定。
+- **特定热启动负证据**：关闭未发布retained provenance。`11:53:15.698`再次点击被分为`existing-background-exact`，legacy host/client均为`393×852`，`nativeSurfaceReady=0/refreshAttempted=0`，`28.295`超时；等待中的第二次点击由latest-wins保存，重放时系统已是WorkspaceFull，Handoff waiter未在transition窗口获得publish，最终`restoreFullscreen=1`。这不是通用热启动退化，而是关闭后/后台直开路径bug。
+- **167结构**：新增`MFSceneSystemBackgroundTransition`，独占exact Scene settings更新与最长1.5秒completion验证；Handoff和legacy HostedSession共用。生产不再等待natural background。Coordinator在调用后台事务前同步detach host/Shell并清空视觉状态；后台失败terminal fail-closed，不恢复黑壳、不发布retained provenance。
+- **后台热激活**：`exactRetainedBackgroundTask`和`exactExistingBackgroundTask`不再创建`MFExactExistingSceneSessionAdapter`。两者统一进入现有系统Workspace activation，标记`warm-existing-scene-v167`；同一Scene/process目标方向ready后先注册Handoff，再请求Home。旧exact-existing入口从公开头和Service生产代码删除，私有ABI实现只留evidence-only对照。
+- **遮罩边界**：当前black root加单key-window snapshot会遗漏独立壁纸层；不能改透明暴露中间全屏App。167枚举最多16个同Scene underlay windows，记录class/level/frame/key/root/eligibility和实际selected snapshot source，固定`wallpaperClassGuessed=0/multiWindowSnapshotInvoked=0`，只取证不改视觉合同。
+- **证据**：raw=`/private/tmp/meiflow-088166-live.bcEQsW/idevicesyslog-full.txt`，`289859284` bytes/`1822437`行，SHA-256=`70799881ae1b74636f34f074aae7f9ce7b0d6e796c84509269f223a0fd32a31c`；决定性58行=`decision-v166.txt`，SHA-256=`00616715edbf337cfde00426e44241d9f25f7b68c58dc12032eae377f319e3a0`。录屏SHA-256=`7c0af05f99bfaee5048b824f2db5800d23e206f85dcd974a3f38ecb939f78609`；0.5秒contact sheet SHA-256=`0a223011773dc40e18c838a546659b20ba496ab40c3af9dd4671e154aeebdd84`。
+- **本地候选**：完整`tests/run.sh`、`git diff --check`和Final arm64e构建通过。包=`packages/com.xcode.meiflow_0.8.8-167_iphoneos-arm64e.deb`，`722608` bytes，SHA-256=`d2156f8bf5ab8a300603ef59f5e164a978f44746b1e8dffabd31dcd4c55b65f8`；主/Prefs UUID=`ED19596D-8064-3E14-971B-DFADF40C1DDC` / `2F03F815-D7C4-3158-93F4-85FD39780EA2`。control=`0.8.8-167/iphoneos-arm64e/Installed-Size 2468`，两二进制均arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/debug，审计目录=`/private/tmp/meiflow-088167-final-audit.efPaHr`。测试日志219行/SHA-256=`6e994a135a83cdb5c0738fa95e7468fc09155cec6974b24b66fdda6b5e3fc856`；构建日志114行/SHA-256=`723b5f9d40b834a3a57d0b6b79408744bf2a03c5aa9032a18d0b6347da7f8045`。待真机验证白条视觉立即消失、`background-committed-v167`、关闭后Panda热复用，以及underlay候选窗口。
+
+### D0.R `0.8.8-166` 冷启动同Scene Handoff与白条关闭合同
+
+- **冷启动身份已闭合**：旧PID 22295于`11:14:13.547`由App Switcher明确以`0xDEADFA11`结束；录屏对应的新PID 22307于`11:14:40.311`由系统`submitAndStart`创建，`11:14:40.328`注册唯一新Scene（`fromRemnant=0`）。`11:14:41.336` exact Scene ready，bridge=`852×393`、`boundsMatch=1`、同一process且无第二Scene。因此该轮是真冷启动，不是后台残留或App未启动。
+- **黑卡边界已闭合**：`11:14:42.438–42.477` legacy exact owner transaction把server Scene从`393×852`更新为`852×393`，Scene/handle/process始终一致；`11:14:42.508`随后取得的presentationView host仍为`393×852`。`11:14:42.561`至`11:14:54.969`App client window也一直为`393×852`，旧opening refresh却以client window已经匹配目标方向作为触发前提，故`refreshAttempted=0`并最终`client-native-orientation-surface-timeout`。录屏约3–15秒只显示黑色横卡，和该12秒等待精确对时。
+- **166窄修复**：冷Scene第一次以目标方向ready后，将OpenTransaction推进到`PreparingPresenter`，先创建Handoff Provider/Coordinator并注册exact Scene waiter，再请求Home。source release只消费`sourceOwnerReleaseObserved`，target先Acquire、source后Release、最后Commit；冷启动不再调用legacy exact presenter重建。显式`activeOpenUsesSceneSurfaceHandoff`区分这条路径，后台唯一Scene复用不受影响。
+- **白条合同**：165白条双击已稳定进入关闭流程，但Coordinator因HostedSession未实现`preserveApplicationTaskWithCompletion:`直接拒绝。166实现该selector：释放Container、PresentationLease和ExecutionLease后，仅对同一Scene/handle/process做最长2秒的系统后台生命周期读回；成功必须同时发布`systemBackgroundReadback/systemLifecycleReadback/exactIdentityPreserved=1`，不启用 recurring owner poll。真机若不能自然进入系统后台则fail-closed，不发布retained provenance。
+- **证据文件**：cold raw=`/private/tmp/meiflow-088165-cold-live.ExuNLv/idevicesyslog-full.txt`，`161382015` bytes/`1005167`行，SHA-256=`db77f55f17f551e7c189f17b663466e83c71f5a27a9b6f2a78a67f347c585361`；focused=`focused-cold-v165.txt`，`44804`行，SHA-256=`cde7b683c6850a3d8482c2993c00056f9e4ff3decfe980a794ddbfbabe5a15ac`。录屏=`533b0ddefe5ab9c17d386b5007e377e1.mp4`，592×1280/19.480884秒/`1505738` bytes，SHA-256=`6f85e6e61a5e77a6d032d976c6f4643ed51657d9bba1c1970bd1d3355ded763d`；1.5秒contact sheet SHA-256=`13bfe237c739575caa738b58a4e05bf66790ea6792f7c1a5964e8f25505014f1`。
+- **本地候选**：完整`tests/run.sh`、`git diff --check`与Final arm64e构建通过。包=`packages/com.xcode.meiflow_0.8.8-166_iphoneos-arm64e.deb`，`724412` bytes，SHA-256=`9f44d71312e6ebb242b51d95400aaadaac86e588c9a66e678a5cc2243e81a327`；主/Prefs UUID=`7316E574-B812-332F-AA31-E3D3FBC96383` / `209CA3A8-255D-3D97-A067-74C1547FC52F`。control=`0.8.8-166/iphoneos-arm64e/Installed-Size 2488`，两二进制均arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/debug，审计目录=`/private/tmp/meiflow-088166-final-audit.FlrrXE`。测试日志=`/private/tmp/meiflow-088166-tests.log`，219行，SHA-256=`a88b449ba24d42e0a7cba0e715b1f226aca7bfb0f673667d95f0eb30f14e0d77`。待真机只验两项：冷启动横屏App首次打开必须直接出live内容；双击白条必须关闭小窗且保留同一App后台任务。
+
+### D0.Q `0.8.8-165` exact source release 与外层方向归一化
+
+- 164实机中Observer于`10:43:19.035`明确`source-owner-release-observed=1`，但Home poll继续等待至`10:43:23.349`超时；原因是旧`workspaceFullReleased`要求Scene进入background，而TaskBridge正在有意保持exact Scene active。165由Handoff保存exact release，HostedSession暴露只读状态，make-before-break poll只消费`exact-handoff-owner-setter`；legacy路径仍保留原lifecycle合同。超时时make-before-break不再伪造`ReleaseSource`。
+- 录屏约10–12秒帧明确显示小窗内容逆时针旋转90°；Presenter日志为`rootBounds=852×393/rootFrame=393×852/rootTransform=[0,1,-1,0]`，内部CALayerHost为identity。165不写系统presentationView.transform；Container建立`393×852`嵌套wrapper并使用`CGAffineTransformInvert(observedTransform)`，只接受identity或精确quarter-turn，其他变换fail-closed。Shell继续只缩放最外层Container。
+- 164原始日志=`/private/tmp/meiflow-088164-live.vq1oQm/idevicesyslog-full.txt`，`140153722` bytes/`886706`行，SHA-256=`0877b4333f4230e2a53b8e17b33110490a5f108781b186c905ede581984c3507`；决定性片段=`decision-v164.txt`，`19856` bytes/33行，SHA-256=`18b64c94c2e0824328180dadb39003ebec3444b21125ecf279d234335d4ed87f`。录屏SHA-256=`0b1c162ff10454bd123c1d7672be794701211f42cdd455868d0b14d2866182f9`；2秒contact sheet=`/private/tmp/meiflow-088164-video.4VZVkR/contact-2s.png`，SHA-256=`053e5877ce77551ba73c4434cad0588a18608d91fd67259c1c2062731a9208de`。
+- 完整测试和Final arm64e构建通过。包=`packages/com.xcode.meiflow_0.8.8-165_iphoneos-arm64e.deb`，`722516` bytes，SHA-256=`bb6171301f4a82a3e62808cfd356130b4c4de03b85ad27dd51da3f989c495f97`；主/Prefs UUID=`68C5310B-2712-3535-9C79-35CA53F6C6C9` / `F0A7E8DE-BAE0-3029-B2AF-C95F75899FBC`。control=`0.8.8-165/iphoneos-arm64e/Installed-Size 2488`，minOS17.1/SDK26.2，六份plist通过，无dSYM/map/debug；审计目录=`/private/tmp/meiflow-088165-final-audit.BoaRxX`。测试日志SHA-256=`5e1d0e8be8d534acabf58359968d81a679e59ced530ca16e60720572545366e8`，构建日志SHA-256=`939618f91a5843a9e9e2e18eee32c3628302e506c64716fe04e130312dfdae1e`。真机已两次完成前台full→Floating commit，内容正向、左右黑色裁切消失；白条关闭缺selector与冷启动stale host由166接替。
+
+### D0.P `0.8.8-164` TargetAcquired等待与claimed Handoff所有权修复
+
+- 163真机在新owner后约75.7ms已`liveBinding=1/nativeSurfaceReady=1/Shell revealed`，但source owner约547.7ms才释放；旧Reporting在租约phase=`TargetAcquired`时立即`surface-lease-commit-failed`并主动恢复全屏。
+- `MFSmallWindowSurfaceLeaseCommitDisposition`把状态分类为Reject/WaitForSourceRelease/Commit；前台make-before-break仅在`TargetAcquired`等待，`SourceReleased`才调用`CommitTarget`，非法状态仍fail-closed。等待沿用现有8/12秒Surface watchdog和5秒Home owner poll，不新增永久timer。
+- claimed且未关闭的`MFSceneSurfaceHandoff`是唯一cleanup authority；`maybeCreateRetainedLayerTarget...`与`maybeCreateInactiveLayerPresenter...`在同步入口及next-turn创建前都必须skip，固定`sceneProtectionEnded=0/presenterInvalidated=0`。
+- 完整`tests/run.sh`、`git diff --check`和Final arm64e构建通过。包=`packages/com.xcode.meiflow_0.8.8-164_iphoneos-arm64e.deb`，`721372` bytes，SHA-256=`e3351cbd2cc93c90234431a780114aa7c37c94bc6ccc08180a1b541459afaf73`；主/Prefs UUID=`BD2932FF-C1BB-3056-BB8E-8472CB24CD81` / `CD6F6251-1438-359B-819E-4392FFB3F3A4`。control=`0.8.8-164/iphoneos-arm64e/Installed-Size 2484`，主二进制minOS17.1/SDK26.2，六份plist通过，无dSYM/map/debug；审计目录=`/private/tmp/meiflow-088164-final-audit.LLRLRp`。测试日志=`/private/tmp/meiflow-088164-tests.log`，`49768` bytes/219行，SHA-256=`cc8ab6154ea381ca6d2c052e5beda0a7ead348a1e4b83e20fed5b2ccd3e68b3a`；构建日志=`/private/tmp/meiflow-088164-build.log`，`9097` bytes/113行，SHA-256=`b90b4ea40487624002b195385100c213b08ef87bac8d720c6d4ec2a1044dc197`。真机Floating commit、持续出帧、交互与关闭待验收。
+
+### D0.O `0.8.8-163` 前台全屏 Scene make-before-break 接入
+
+- 只接入162已证明的前台全屏App→Home路径；后台热启动、冷启动、Mini、头像Dock和完整四方向矩阵不扩大宣称。
+- Service先创建`MFSceneSurfaceHandoffSessionProvider` waiter，再请求Home；Observer在exact source Scene没有waiter时于target创建前拒绝，普通系统/App回桌面不执行owner mutation。
+- `MFSmallWindowSurfaceLease`新增`TargetAcquired`，顺序固定为`Prepared→TargetAcquired→SourceReleased→Commit`；失败按原source是否已释放决定保留或fail-closed。
+- 原生`presentationView`放入`MFSceneSurfaceContainerView`，Shell继续缩放容器，生产源码禁止给系统View赋transform。
+- 关闭顺序为Shell分离→ExecutionLease结束→PresentationLease deactivate/invalidate；旧155 active `#if 0`块删除，ABI、contextID、Host和exact identity验证保留。
+- 本地`git diff --check`和完整`tests/run.sh`通过；Final arm64e包身份在构建完成后补充。真机Surface、触摸、关闭和SpringBoard稳定性待验收。
+- Final包=`packages/com.xcode.meiflow_0.8.8-163_iphoneos-arm64e.deb`，`720790` bytes，SHA-256=`0aef224eeb74743638980c75e71ddcba7e785bead660d6aa955f7cdd17e645f5`；主/Prefs UUID=`C815BED1-2AC7-32A6-9EB3-3F463B28DDF7` / `E1E686ED-A78F-3F9A-AB0A-673D31CB8F61`，均为arm64e，主二进制minOS 17.1/SDK 26.2。control=`0.8.8-163/iphoneos-arm64e/Installed-Size 2484`；六份plist通过，只读展开目录=`/private/tmp/meiflow-088163-final-audit.WZ55Jm`，无dSYM/map/debug。测试日志=`/private/tmp/meiflow-088163-tests.log`，`49894` bytes/`219`行，SHA-256=`92643d3615501443c257d686350b3d12c89e665ac4a36656aa079179056ee50c`；Final构建日志=`/private/tmp/meiflow-088163-build.log`，`9097` bytes/`113`行，SHA-256=`01b5a997b6feddaf5fb82d3bec3e02c73f5d1acb5724200d61e4859b6848c1fd`。
+
+### D0.N `0.8.8-162` 统一原生小窗架构（canonical fresh presenter evidence）
 
 - **已完成源码**：`MFSmallWindowNativeSceneGeometry` 把目标 App 原生 aspect 真正应用到 Scene frame；
   `MFSmallWindowPresentationGeometry` 为竖→竖、竖→横、横→竖、横→横提供一个严格 aspect-fit
@@ -647,7 +699,408 @@
   >=17.1.1 && <17.1.2`；六个payload plist lint通过，无dSYM/object/debug/map文件，entitlements为空。
   Final dylib包含route/context/manager/presenter geometry v149和全部零mutation标记，不含client orientation
   mutation、pixel rotation、旧nil-requester host strategy或146 surface marker。只读审计目录=
-  `/private/tmp/meiflow-088149-final-audit.LSneNm`。尚未上传、安装、重载或真机取证。
+  `/private/tmp/meiflow-088149-final-audit.LSneNm`。后续已上传、安装、重载并核对设备实际主/Prefs UUID一致。
+- **149实机裁决**：raw=`/private/tmp/meiflow-088149-live.XobvQe/idevicesyslog-full.txt`，
+  `75964714` bytes / `484275`行，SHA-256=
+  `3ef3e1130e41491d33a3a00b6d9b8868c6a2291aecab9fa8131cbcc3e1baede7`。正常全屏王者的系统
+  presenter为`852×393`且含同尺寸`CALayerHost`；Home清空owner后，小熊猫请求正确得到
+  content=`3`/container=`1`/reference=`852×393`和现有`UIScenePresentationManager`，但源码随后调用
+  `MFSceneSessionCreateControllerOwnedHostView`，没有调用manager create。结果
+  `presentation-context-known/methods-v149=0`、`native-cross-orientation-manager-result-v140=0`，Controller
+  路径只有本地`SBApplicationSceneBackgroundView`，`concreteRemoteLayer=0/liveBinding=0/hostRevealed=0`，
+  最终以`client-native-orientation-surface-timeout`关闭。王者PID保持running-active，没有crash/Jetsam。
+- **150源码边界**：跨方向布尔只描述`crossOrientationPresentation`，不再选择另一种host。唯一活动路径取得
+  exact Scene的`uiPresentationManager`，只读记录`defaultPresentationContext`，调用一次已验证ABI的
+  `createPresenterWithIdentifier:`，再在既有`modifyPresentationContext:` block内记录actual context；除原有
+  `appearanceStyle=2`外不新增任何context/geometry/orientation setter。v147 Controller helper只保留为已否定
+  路线的未调用源码证据：定义计数=1、调用计数=0；没有fallback。150新增日志明确记录manager调用结果、
+  context、controller零调用和无第二Scene/像素旋转；现有Surface/identity gate继续在reveal前判真。两项定向
+  source guard、完整`tests/run.sh`与RootHide arm64e `FINALPACKAGE=1`构建均通过；这些仍不证明真机私有
+  manager/context或Surface结果。
+- **150 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-150_iphoneos-arm64e.deb`，
+  `681948` bytes，构建时间=`2026-08-25 20:02:35 +0800`，SHA-256=
+  `d6848c59226680f9e8a5addd7b4f29d2b072159e15af34576c85ac14693ab376`。主/Prefs UUID=
+  `3AA64234-FB7F-35BB-9AC4-F8B858B00656` / `048DFDFE-3DB0-3FF9-80A9-30B310DE8DD5`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-150/iphoneos-arm64e/Installed-Size 2340/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，无dSYM/object/debug/map文件，entitlements为空。
+  Final dylib包含default/route/create-result v150及context v149标记，不含误导旧route名、pixel rotation、公开
+  geometry request或App orientation setter。只读审计目录=
+  `/private/tmp/meiflow-088150-final-audit.AjPPoy`。后续已安装、重载并核对设备实际主/Prefs UUID一致。
+- **150实机裁决**：raw=`/private/tmp/meiflow-088150-live.lvhaDY/idevicesyslog-full.txt`，
+  `135895369` bytes / `793367`行，SHA-256=
+  `0e2affc31466ad1ae741c117c3233315035d720df83a3a5b923c9440b4060129`。第一笔Home→王者请求完整证明
+  Scene/parameter=`852×393`、content=`3`、container=`1`；manager创建`_UIScenePresenter`并被系统设为
+  prioritized，presentationView内有真实`CALayerHost`且`liveBinding=1/bindingFailures=none`，旧Controller调用和
+  fallback均为0。但presentationView、CALayerHost和App client bounds全为`393×852`，`hostAspectMatch=0`，
+  12.5秒后保持`hostRevealed=0`并fail-closed。default `UIScenePresentationContext`和actual
+  `UIMutableScenePresentationContext`均无content/reference/preferred size、frame/bounds或interface/content/
+  container orientation方法；actual只暴露appearance、resizesHostedContext、presentedLayerTypes、
+  hostTransformer和layer-presentation override族。第二笔workspace-full请求再次得到`393×852`，非偶发时序。
+  SpringBoard全程PID=`17913`，无SpringBoard/王者crash、Jetsam或watchdog termination。
+- **151源码边界**：在150同一隐藏manager presenter上，只读记录context的`hostTransformer`、
+  `layerPresentationOverrides`、`_defaultPresentationContext`、`resizesHostedContext`、`presentedLayerTypes`；记录
+  `UISceneLayerPresentationContext`、`UIMutableSceneLayerPresentationContext`、window-layer context、
+  `UISceneLayerTargetFactory`、`UITransformer/UIMutableTransformer`类层级、methods/ivars；有界遍历
+  presentationView.layer的128个节点，记录manager/presenter/presentationView/root layer/首个CALayerHost以及
+  exact layer-target getter返回对象。`createPresenterForLayerTarget:*`只读类型编码；日志固定声明
+  `hostTransformerSetterInvoked/layerOverrideBlockInvoked/createForLayerTargetInvoked=0`。不改变150路由、
+  appearance以外context、不修改frame/transform/orientation，不提前reveal。两项定向source guard、完整
+  `tests/run.sh`和RootHide arm64e `FINALPACKAGE=1`构建均通过；这些不证明候选私有合同可用于几何。
+- **151 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-151_iphoneos-arm64e.deb`，
+  `683716` bytes，构建时间=`2026-08-26 10:28:41 +0800`，SHA-256=
+  `e57b524ea77e38558bcbaa6e42bb7cf67c05a770dd2909a12acdbf56f2470e0b`。主/Prefs UUID=
+  `2CC30C01-4578-38E8-891B-C45ACCB8E479` / `3841EA43-9A86-35A4-A4E4-E53AB5EB6541`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-151/iphoneos-arm64e/Installed-Size 2356/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，无dSYM/object/debug/map文件，entitlements为空。
+  Final dylib包含四组v151只读标记和全部零调用标记，不含hostTransformer setter、layer override block调用、
+  layer-target presenter调用、pixel rotation、公开geometry request或App orientation setter。只读审计目录=
+  `/private/tmp/meiflow-088151-final-audit.573XSR`。后续已安装、重载并核对设备实际主/Prefs UUID一致。
+- **151实机裁决**：raw=`/private/tmp/meiflow-088151-live.ATrYEU/idevicesyslog-full.txt`，
+  `56321398` bytes / `350831`行，SHA-256=
+  `ce2dbcc6eae1599b189390f124a0753303fe8a84c4d7fd762271807a80bf0ec8`。default及actual context在
+  before/after三个阶段均`hostTransformer=nil/layerPresentationOverrides=nil/resizesHostedContext=0`；
+  `UISceneLayerPresentationContext`只有`transformer:UITransformer`，mutable transformer仅add/remove/replace
+  transform，没有reference size/frame/orientation。window-layer context类未加载；`UISceneLayerTargetFactory`
+  则真实存在`targetForContextID:/targetForExternalSceneID:/targetForUIWindow:`，manager真实存在
+  `createPresenterForLayerTarget:*`。当前generic presenter/view/root layer/CALayerHost没有返回layer-target对象，
+  但151只查`contextID`而没有覆盖`contextId/sourceContextId/hostContextId`，也没有在正常full-screen横屏
+  `CALayerHost 852×393`生命周期中读取。因此已否定“错误393×852 Surface靠transform伪装横屏”，未否定
+  “exact landscape CAContext target由系统presenter等比呈现”。事务仍`liveBinding=1`但host/client=`393×852`并
+  fail-closed；SpringBoard PID=`18099`全程无crash/Jetsam/watchdog termination。
+- **152源码边界**：Presenter-owner observer对最多12个真实LayerHost记录`contextId/contextID/sourceContextId/
+  sourceContextID/hostContextId/hostContextID`的准确类型与整数值，以及`context/sourceContext/hostContext`
+  对象类和身份、frame/bounds。同步setter证据覆盖normal full-screen assign及Home release pre/post，后续
+  0/0.05/0.25/1秒继续记录弱引用和Context证据。Scene provider对transaction input/completion、foreground
+  lifecycle ready、floating presenter active-hidden四点记录exact Scene/settings/layer-manager、逐layer全部Context
+  getter和层身份，和full-screen LayerHost对时。所有日志固定`targetFactoryInvoked=0/layerTargetConstructed=0/
+  createForLayerTargetInvoked=0`；不调用target factory、layer-target presenter、transformer、override、frame、
+  orientation或Scene mutation。两项定向source guard、完整`tests/run.sh`和RootHide arm64e
+  `FINALPACKAGE=1`构建均通过；这些只证明取证面与零调用边界，不证明真机存在持续有效Context ID。
+- **152 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-152_iphoneos-arm64e.deb`，
+  `685576` bytes，构建时间=`2026-08-26 11:02:17 +0800`，SHA-256=
+  `194600ae75759a0990edd0fd740ca1f56ad6c507dd5ee80edf498e20f726db6d`。主/Prefs UUID=
+  `989DAEA2-18CE-385D-9A8C-CB4B9268174F` / `3074B243-BA76-349F-8160-0757B3A080E5`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-152/iphoneos-arm64e/Installed-Size 2356/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，无dSYM/object/debug/map文件，entitlements为空。
+  Final dylib包含两组v152、六时间点、多命名Context getter和全部零调用标记；不含target factory、layer-target
+  presenter、hostTransformer、override、pixel rotation、公开geometry request或App orientation setter调用。
+  只读审计目录=`/private/tmp/meiflow-088152-final-audit.3u6AJQ`。后续已安装、重载并核对设备实际主/Prefs UUID一致。
+- **152实机裁决**：raw=`/private/tmp/meiflow-088152-live.O2AueR/idevicesyslog-full.txt`，
+  `181147801` bytes / `1093618`行，SHA-256=
+  `9c71a4bd31be2258384a7a28b77cfd2a0062f9273f5ea192ac796685da7ddf98`。正常王者横屏
+  presenter=`852×393`，唯一LayerHost getter为`contextId I16@0:8`，值`1073846246`；BackBoard触摸映射
+  明确绑定`sceneID:com.tencent.smoba-default/PID 18344`。Home release pre仍为同ID/remote=1，原setter返回后
+  同presenter/view暂存但LayerHost列表空且remote=0，0秒弱引用已nil；其后日志不再出现该ID。小熊猫Scene事务
+  input时contentState=0/backgrounded=1/layer signature空；completion/foreground ready才产生不同
+  `contextId=918447463`，generic floating presenter的presentationView/LayerHost均为`393×852`并使用该ID。
+  因此Home后复用旧横屏Context正式关闭；尚未否定在正确Context活着时预建target并保活。SpringBoard全程
+  PID=`18287`且无SpringBoard/王者crash、Jetsam或watchdog termination。
+- **153源码边界**：只在main-thread full-screen `assign-presenter`、identifier含
+  `SBDeviceApplicationSceneViewController`、presentationView有window且为landscape、remote LayerHost存在、
+  LayerHost bounds与root完全一致、唯一非零`contextId I16@0:8`时准入。精确验证
+  `UISceneLayerTargetFactory targetForContextID:`类型为`@20@0:8I16`后调用一次；强持有返回target最多30秒，
+  不持有source presenter。记录target类层级、相关methods/ivars、Context/object getter、create结果，以及owner
+  release setter observation、0/0.05/0.25/1秒follow-up和bounded release；Scene provider继续记录事务Context
+  列表，判断target是否保住旧ID。每代相同Context只调用一次；target为空或异常仍不影响原setter和App。
+  `createPresenterForLayerTarget:*`、hostTransformer、override、Scene/frame/orientation/reveal均为零调用。
+- **153 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-153_iphoneos-arm64e.deb`，
+  `689214` bytes，构建时间=`2026-08-26 11:44:25 +0800`，SHA-256=
+  `2275fa4eefa34c5c7dc72f668e5c59fb74e85b7059e8dd6f68de478a5bbe82f8`。主/Prefs UUID=
+  `E67A8432-3ACE-32C7-A0BE-82FCDCC6598E` / `86610D53-87C9-3432-BFA6-75D844173393`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-153/iphoneos-arm64e/Installed-Size 2372/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，无dSYM/object/debug/map文件，entitlements为空。
+  Final dylib包含v153 create/retention/follow-up/bounded-release标记，源码只有一个精确target factory调用点；
+  不存在layer-target presenter、transformer、override、pixel rotation、公开geometry request或App orientation
+  setter调用。完整`tests/run.sh`退出码为0，日志=`/private/tmp/meiflow-088153-tests.kaKCK7`；只读审计目录=
+  `/private/tmp/meiflow-088153-final-audit.Vsc4Iv`。后续已安装、重载并核对设备实际主/Prefs UUID一致。
+- **153实机裁决**：raw=`/private/tmp/meiflow-088153-live.H1e9eA/idevicesyslog-full.txt`，
+  `88398320` bytes / `571276`行，SHA-256=
+  `2ecfbab97532b46ecd7701a6e3d860cabd620b8b8bfff4bb153bb0de89121719`。正确full-screen
+  `852×393/contextId=2770423461`通过exact factory返回非nil`_UISceneLayerTargetWithContext`，类只有
+  `_context` ivar及`matchesLayer:/isEqual:/hash`，无Context ID getter；target在release及0/0.05/0.25/1秒均
+  强持有，并在30秒按边界释放。但Home setter仍`preRemote=1/postRemote=0`，旧LayerHost和BackBoard/Scene
+  Context映射消失；后续generic presenter创建新`contextId=1300481340`且为`393×852`。target只保存匹配描述，
+  不拥有服务端CAContext；Home后使用旧target路线关闭。SpringBoard全程PID=`18483`且无SpringBoard/王者
+  crash、Jetsam或watchdog termination。
+- **154源码边界**：153全部identity/landscape/remote/唯一Context/factory门成立后，保存target；在下一主队列
+  turn通过raw exact Scene读取`uiPresentationManager @16@0:8`，要求manager.scene同对象且getter ABI精确，再调用
+  `createPresenterForLayerTarget:identifier:`的`@32@0:8@16@24`唯一调用点。identifier为进程内唯一
+  `meiflow-pre-release-layer-<contextId>-<generation>`；不用priority版本。只保留target和新inactive presenter最多
+  30秒，不保留source presenter/Scene；读取identifier/scene/layerTarget/presentationView及lifecycle ABI，记录创建
+  是否自动触发owner/remote/view。绝不调用activate、modifyPresentationContext、deactivate、frame/transform/
+  orientation/Scene/reveal；到期或换代仅在`invalidate v16@0:8`精确成立时调用一次清理并记录结果。
+- **154 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-154_iphoneos-arm64e.deb`，
+  `692046` bytes，构建时间=`2026-08-26 12:18:28 +0800`，SHA-256=
+  `4e9d74d9b4f8059230f22202524555811e4c68138e1bed2d37c15422a238cf9a`。主/Prefs UUID=
+  `E2DF0382-499A-38F7-AD31-4D9E748DF91C` / `ABEC53B4-DF6F-3B17-A44A-832ED4E1108A`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-154/iphoneos-arm64e/Installed-Size 2388/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，无dSYM/object/debug/map文件，entitlements为空。
+  Final dylib包含v154 create/lifecycle/bounded-invalidate及全部零activate/mutation标记，源码只有一个无priority
+  layer-target presenter调用点；不存在priority版本、hostTransformer、override、pixel rotation、公开geometry request
+  或App orientation setter调用。完整`tests/run.sh`退出码为0，日志=
+  `/private/tmp/meiflow-088154-tests-final2.zcn2rd`；只读审计目录=
+  `/private/tmp/meiflow-088154-final-audit3.U0Z2Sv`。其中create/invalidate日志分别以实际
+  `objc_msgSend`是否发生填写invoked位，不把ABI门失败误记为已调用。后续设备运行日志出现154独有
+  layer-target presenter阶段，证明该源码路径已生效；本轮未通过SSH再次核对dpkg与payload UUID。
+- **154实机裁决**：raw=`/private/tmp/meiflow-088154-live.UhFX9F/idevicesyslog-full.txt`，
+  `106050555` bytes / `684412`行，SHA-256=
+  `975fce1c61e31f7d5cf3df402866b5ab802a71f03e6d7653b6ba39abac51e211`；focused=
+  `/private/tmp/meiflow-088154-live.UhFX9F/focused-owner-retention.txt`，`99433` bytes / `812`行，SHA-256=
+  `f90068e63058c512ccd71ec5286f35e1967b2fbb1e12d25c095dbb333f45f1d5`。正确full-screen
+  `852×393/contextId=2019777151`先建立；exact manager创建identifier=
+  `meiflow-pre-release-layer-2019777151-1`的`_UIScenePresenter`，其`_UIScenePresentationView`同为
+  `852×393`。用户返回Home后，inactive presenter在release及0/0.05/0.25/1秒仍活着，但source owner setter
+  同步`preRemote=1/postRemote=0`，release前LayerContext含`2019777151`、release后为空；王者PID`18713`
+  正常进入`running-suspended-NotVisible`，SpringBoard PID`18665`到采集结束未变，无目标crash、Jetsam、
+  Safe Mode或watchdog termination。因此inactive presenter不接管Surface，“增加保留时间”正式关闭。
+- **155触发证据**：同次日志中exact `SBTransitionSwitcherModifierEvent`在`12:24:51.705`发布
+  `MainTransition / Prepare / application→home-screen`，BackBoard到`12:24:51.710`才把原Context标为inactive，
+  source owner到`12:24:52.532`才release，存在约827ms真实交接窗口。现有AppSwitcher通知只在active/resolved
+  改变时发布，Home Prepare的`changed=0`不会通知；155新增每次exact Prepare均发布的内部只读通知，不改变原
+  AppSwitcher状态/UI合同。
+- **155源码边界**：Prepare observer只复制纯值userInfo并`dispatch_async`到下一主队列turn，绝不在系统event
+  `description`调用栈内activate。届时重新要求一份唯一weak source owner shadow、source presenter token与V153记录
+  一致、原remote LayerHost仍含唯一Context、source/new presenter Scene完全同对象、source/new presentationView均为
+  相同landscape bounds，且`activate/deactivate/invalidate`都精确为`v16@0:8`。每generation最多准入一次；只发送
+  `activate`，不调用`modifyPresentationContext:`、不持有source presenter、不开第二Scene、不改frame/transform/
+  orientation、不挂载/reveal、不接小熊猫/QuickReply。owner setter observer记录是否从source切到exact presenter，
+  并在0/0.05/0.25/1秒短行记录owner/remote/Context。30秒到期或换代时，只要实际发送过activate，即使调用后异常，
+  也先精确deactivate再invalidate；所有invoked/succeeded位按真实`objc_msgSend`与异常分别记录。
+- **155 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-155_iphoneos-arm64e.deb`，
+  `698308` bytes，构建时间=`2026-08-26 14:55:44 +0800`，SHA-256=
+  `8ea79049d1a29085dade859a9eed505be8a076d1be4e9a6734098cec80c7b9ff`。主/Prefs UUID=
+  `17437C7F-F6AF-3477-9B0D-FF9F4C81895C` / `C2635D4A-78C6-3D04-B44D-4CA21E8F4D04`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-155/iphoneos-arm64e/Installed-Size 2404/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，无dSYM/object/debug/map文件，entitlements为空。
+  Final dylib含独立Prepare通知及`presenter-created/prepare-gate/activate-result/owner-transfer/0–1秒sample/
+  owner-release/bounded-cleanup`短行标记；完整`tests/run.sh`退出码为0，日志=
+  `/private/tmp/meiflow-088155-tests-final.XYFbWo`，`49771` bytes / `219`行，SHA-256=
+  `e8ac1dc43fe634310c92c139bf628a0f31cba994f3b49280331082c7c55d8246`；只读审计目录=
+  `/private/tmp/meiflow-088155-final-audit.zdK7c4`。后续设备出现155独有短行并完成上述真机取证；本轮未通过
+  SSH再次核对dpkg与payload UUID，设备生效身份由独有运行路径证明。
+- **155实机裁决**：raw=`/private/tmp/meiflow-088155-live.LeT2Lh/idevicesyslog-full.txt`，
+  `240442383` bytes / `1377636`行，SHA-256=
+  `7162738c00b4ac8d50cd31e1f0f806092d09771069d820644ea64a4e2c8465cf`；focused=
+  `/private/tmp/meiflow-088155-live.LeT2Lh/focused-gate-timeline.txt`，`165423` bytes / `1342`行，SHA-256=
+  `ad131a5bbf0b06e4fdd1833e5d94d9c2bca9274fb57dbbde8ee2dfe6d7e836fb`。王者原生
+  `852×393/contextId=26055615`、target及inactive presenter均成功建立。exact Home Prepare在
+  `15:04:06.142`出现；BackBoard到`15:04:06.166`只把同一Context的touchBehavior从foreground改为inactive。
+  两个重复Prepare下一turn在`15:04:06.203`均得到`exactHomePrepare=1/uniqueSourceOwner=1/sourceRemote=1/
+  exactScene=1/exactLandscapeBounds=1/activate-deactivate-invalidate ABI精确`，但`sourceContextPresent=0`，所以
+  `gatePassed=0/activateInvoked=0`。source owner到`15:04:06.973`才release，pre快照又读到
+  `26055615/I16@0:8`，post才为空。说明单帧LayerHost数字getter是transition瞬时视图，会假阴性；155没有
+  证明active overlap成功或失败。30秒cleanup为`activateWasInvoked=0/invalidateInvoked=1/
+  invalidateSucceeded=1`。SpringBoard PID`19259`全程稳定，王者PID`19299`正常挂起，无目标crash、Jetsam、
+  Safe Mode或watchdog termination。
+- **156源码边界**：保留V153 exact target与V154 inactive presenter，但155 active方法整段从156编译路径撤出，
+  不存在active send helper。只在`matchesLayer:`类型精确为`B24@0:8@16`时，对source presentationView有界遍历
+  `64 views/128 layers/最多12个LayerHost`，逐个记录layer token/class/frame/bounds、可用Context getter名称/类型/
+  值、target matcher invoked/result/exception，并输出短summary。采样固定为Prepare同步、下一主队列turn、
+  `+10/+25/+50/+100/+250ms`、source owner setter原实现调用前和调用后；每个Prepare transition/generation只调度
+  一组，延迟block只重新解析weak source owner，不捕获source presenter。全程`activate/deactivate/owner setter/
+  Scene/frame/reveal=0`，30秒仅按154边界invalidate未激活presenter。若matcher在数字getter缺失时仍唯一为真，才为
+  下一功能gate提供证据；若全部为假，转向更早的系统transaction接点，不直接放宽门。
+- **156 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-156_iphoneos-arm64e.deb`，
+  `697692` bytes，构建时间=`2026-08-26 15:30:32 +0800`，SHA-256=
+  `cc9129ea345919fedd57108b8b2cef60c7fe6e692a88ec32c153253cea9443d3`。主/Prefs UUID=
+  `FDFA7AB4-7C8F-3953-A8C8-7FECB443BB29` / `F197404E-9EF1-3F46-BE30-FE8B61939C25`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-156/iphoneos-arm64e/Installed-Size 2388/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，无dSYM/object/debug/map文件，entitlements为空。
+  Final dylib含`layer-target-match-v156`的candidate/summary、Prepare、release前后和bounded cleanup标记，所有新增
+  日志固定`activateInvoked=0/deactivateInvoked=0/ownerSetterInvoked=0`；二进制不含
+  `active-owner-overlap-v155/activate-result/owner-transfer/ownerTransferredSynchronously`。完整`tests/run.sh`
+  退出码为0，日志=`/private/tmp/meiflow-088156-tests-prebuild.Ui5d1t`，`49771` bytes / `219`行，SHA-256=
+  `e019293e28dc5b0739c0223da042dc74a75ba759236a2f9b51c5744845d09e2b`；只读审计目录=
+  `/private/tmp/meiflow-088156-final-audit.271PRA`。后续设备出现156独有matcher时间序列并完成上述真机取证；
+  本轮未通过SSH再次核对dpkg与payload UUID，设备生效身份由独有运行路径证明。
+- **156实机裁决**：raw=`/private/tmp/meiflow-088156-live.fuMu8G/idevicesyslog-full.txt`，
+  `158632707` bytes / `1018618`行，SHA-256=
+  `ba2cb48ae6b2fe446da97fa774cc66dd339d7f000e6b512985bf72ecec2d568b`；focused=
+  `/private/tmp/meiflow-088156-live.fuMu8G/focused-layer-target-match.txt`，`78121` bytes / `523`行，SHA-256=
+  `b2e1432b4b13d7afa3c08a776045f25b971b1f7ff2293c11361364e56145537d`。王者source
+  `852×393/contextId=1911003970`、target=`_UISceneLayerTargetWithContext`、matcher ABI=`B24@0:8@16`。
+  Prepare同步、下一turn、`+10/+25/+50/+100/+250ms`和owner release pre各有一个CALayerHost，matcher均实际调用，
+  但每次都抛`NSInvalidArgumentException: -[CALayerHost contextID]: unrecognized selector`，没有一次正常返回。
+  transition Host小写`contextId=3101713699`；release-pre换成另一个Host且小写值精确为source
+  `1911003970/I16@0:8`，仍同样异常；release-post Host为0。由异常可直接确认target matcher参数必须实现大写
+  `contextID`，它不是CoreAnimation CALayerHost。`activate/deactivate/ownerSetter=0`，30秒invalidate成功；
+  SpringBoard PID`19434`稳定、王者PID`19472`未异常退出，无目标crash、Jetsam、Safe Mode或watchdog termination。
+- **157源码边界**：从当前source presenter的exact Scene读取`layerManager`与`layers`对象getter，枚举最多16个模型并
+  逐个输出token/class/hierarchy/identifier、大写`contextID`和小写`contextId`的available/types/value。只有大写
+  getter同时available且精确`I16@0:8`才`matcherEligible=1`并调用`matchesLayer:`；否则只记录，调用数为0。
+  presentationView仍有界遍历`64 views/128 layers/最多12个CALayerHost`，但Host loop只记录frame/bounds和lowercase
+  Context关联，源边界反向禁止matcher调用。summary分别记录Scene/layerManager/layers class与getter ABI、observed/
+  captured model count、contextID exact count、matcher eligible/invoked/true/exception以及Host关联。采样仍为Prepare同步、
+  下一turn、`+10/+25/+50/+100/+250ms`和owner release前后；延迟block仅重解析weak source owner。155 active代码继续
+  编译排除，新增路径固定`activate/deactivate/ownerSetter/Scene/frame/reveal=0`，30秒只invalidate未激活presenter。
+- **157 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-157_iphoneos-arm64e.deb`，
+  `698500` bytes，构建时间=`2026-08-26 16:02:49 +0800`，SHA-256=
+  `3d8a64dc4162daa44fbc12649dadcc1477a137d5b88cd794dbf4043ed7aa7cbf`。主/Prefs UUID=
+  `59B5737F-18E8-38F3-817C-A786199CAACC` / `49C46A04-EA2A-3E4A-AA37-658D582C7201`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-157/iphoneos-arm64e/Installed-Size 2404/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，无dSYM/object/debug/map文件，entitlements为空。
+  Final dylib含`scene-layer-target-match-v157`的Scene-layer candidate、host-correlation、summary、Prepare/release/
+  cleanup标记；host-correlation固定`matchesLayerInvoked=0`，二进制不含156错误stage或155 active标记。完整
+  `tests/run.sh`退出码为0，日志=`/private/tmp/meiflow-088157-tests-prebuild.doRsC5`，`49771` bytes / `219`行，
+  SHA-256=`68a47971861c24afc86903e0d2123a36ad50f9dcd97b0cdc3971052051344ce1`；只读审计目录=
+  `/private/tmp/meiflow-088157-final-audit.ym7m5g`。后续设备出现157独有Scene-layer matcher时间序列并完成上述
+  真机取证；本轮未通过SSH再次核对dpkg与payload UUID，设备生效身份由独有运行路径证明。
+- **157实机裁决**：raw=`/private/tmp/meiflow-088157-live.v0qund/idevicesyslog-full.txt`，
+  `113845569` bytes / `710834`行，SHA-256=
+  `41325ff9a856a6daba5e2ebcad28ec8e4774987398923206df9594262d7e4f8a`；focused=
+  `/private/tmp/meiflow-088157-live.v0qund/focused-scene-layer-match.txt`，`102163` bytes / `588`行，SHA-256=
+  `423cc39d8e65346b597863d9f51a5be115f5e4eee7bb28994e45eff01e029d81`。exact Scene=
+  `0x280c53a80`、manager=`FBSceneLayerManager 0x2874d43f0`、layers=`__NSFrozenOrderedSetM`且固定2项。
+  source `FBSceneLayer 0x282197a00/contextID=4018120400/I16@0:8`在Prepare同步、下一turn、
+  `+10/+25/+50/+100/+250ms`及owner release前后九点均matcher true；aux
+  `0x282194c80/contextID=406648542`均false。每点`contextIDExactCount=1/matchesTrueCount=1/exception=0`，累计
+  18次调用、9 true/9 false。Prepare期间Host为transition `372392590`，release-pre出现source/aux两个Host，
+  release-post Host=0但model仍match；因此唯一matcher可作identity，不能单独作Surface存活。`activate/deactivate=0`、
+  30秒invalidate成功；SpringBoard PID`19574`稳定、王者PID`19634`未异常退出，无目标crash/Jetsam/Safe Mode/watchdog。
+- **158源码边界**：157 Prepare handler保留全部只读时间序列，并在`prepare-next-turn`样本之后调用唯一active attempt。
+  重新准入要求当前target/presenter generation与Context一致、尚未尝试、transition ID一致；唯一weak source owner及
+  source presenter token精确；source/new presenter Scene同对象且token/ABI精确；最多16个Scene layer中所有合法
+  `contextID I16@0:8`都实际matcher、恰好一个Context exact、恰好一个matcher true、两者同对象且零异常；source
+  presentationView至少一个Host、source/new bounds一致landscape；activate/deactivate/invalidate均`v16@0:8`；距原
+  30秒cleanup至少5秒。门后每generation只发送一次activate，记录invoked/succeeded与同步owner转交，owner hook只接受
+  `source presenter→retained presenter/replace/same Scene/setter integrity`。0/0.05/0.25/1秒记录new presenter Host/
+  source Context；+0.25仍非current owner或无remote/source Context立即早清理。任何实际activate（即使后续异常）清理时
+  都先deactivate再invalidate；成功也在原30秒边界清理。不调用modify context，不显示、不改Scene/frame/orientation、
+  不接小熊猫/QuickReply/Mini。
+- **158 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-158_iphoneos-arm64e.deb`，
+  `704178` bytes，构建时间=`2026-08-26 16:33:55 +0800`，SHA-256=
+  `b7755717bca7719336ca3c9d70e4b547074f5686be2882491efdce0702cd7b6b`。主/Prefs UUID=
+  `B1AED64F-B8A0-3AFF-8503-FAF2BD98EA4A` / `88F72CF1-4E66-3A08-910F-6A9ECA7273B7`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-158/iphoneos-arm64e/Installed-Size 2420/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，无dSYM/object/debug/map文件，entitlements为空。
+  Final dylib含`active-owner-handoff-v158` gate/activate-result/owner-transfer/0–1秒sample/owner release/cleanup，
+  以及157 Scene-layer matcher标记；不存在context/Scene/frame/reveal正向突变标记。完整`tests/run.sh`退出码为0，
+  日志=`/private/tmp/meiflow-088158-tests-prebuild.etzvsK`，`49771` bytes / `219`行，SHA-256=
+  `499519a87e91acb8513ede44e48b61c48862bdfe62356dc9df26d3cee6b3f9af`；只读审计目录=
+  `/private/tmp/meiflow-088158-final-audit.CsmtSB`。后续设备已运行158独有路径并完成下述真机取证。
+- **158真机裁决**：raw=`/private/tmp/meiflow-088158-live.4bz7wa/idevicesyslog-full.txt`，
+  `236887536` bytes / `1265437`行，SHA-256=
+  `8bc9b63ee1a24536804361a7869a43d8602c688d1822d27b91abf810daa5647f`；focused=
+  `/private/tmp/meiflow-088158-live.4bz7wa/focused-v158.txt`，`51083` bytes / `81`行，SHA-256=
+  `d794c270e83948ac4316931d790918fd6467921549612e3169eddb931c971da5`。王者exact Scene=
+  `0x28172ce40`、source presenter=`0x280221a90`、retained presenter=`0x280220af0`、source Context=
+  `2183031448`。gate所有identity/liveness/ABI条件通过；`activate`同步成功且无异常，系统新owner=
+  `0x280221d60`以`nil -> retained / assign-presenter`接入，新presentationView=`0x63b3d11c0`在
+  0/0.05/0.25秒均`remote=1/contextPresent=1`。158错误只接受source→retained replace，故记录
+  `currentOwner=0`并在0.25秒调用cleanup；紧随其后的target owner `release-to-nil`是deactivate同步结果，
+  不是系统自动拒绝。SpringBoard PID`19746`稳定；王者PID`19791`未退出，清理后进入
+  `running-suspended-NotVisible`，无目标crash/Jetsam/Safe Mode/watchdog。
+- **159源码边界**：active准入的唯一owner事务改为fresh owner seed：pending generation必须精确、
+  `previousPresenter=nil/newPresenter=retained/transition=assign-presenter`、owner非source、owner/new presenter
+  Scene与retained Scene同对象、setter主线程且原调用已返回、参数/owner state未被observer修改、base hook IMP
+  完整，并且new presenter已经出现exact Context Host。成功记录target owner token；随后只在原source owner token
+  对原source presenter执行`release-to-nil`时标记source released。0.25/1/3/10秒持续验证target owner、remote
+  Host和Context；0.25秒缺target或Host早清理，3秒未见source release也早清理，成功仍在原30秒边界
+  `deactivate -> invalidate`。replace-only准入不作为fallback保留；业务小窗、冷启动、后台热启动和几何不改。
+- **159 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-159_iphoneos-arm64e.deb`，
+  `705330` bytes，构建时间=`2026-08-26 17:30:41 +0800`，SHA-256=
+  `175c9250eb34318aa7e6019333770a7790e8b2ee6db1eb81ee26415c97fc524c`。主/Prefs UUID=
+  `7FDB0E44-CD98-3999-BB3C-4B1E7EF7430A` / `CDEEE4AA-72AE-3C9D-99DC-B934007BC4FC`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-159/iphoneos-arm64e/Installed-Size 2420/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，entitlements为空，无dSYM/object/debug/map文件。
+  Final dylib含8个`active-owner-handoff-v159`阶段标记及唯一owner-assignment/source-release/10秒sample，
+  不含v158、旧owner timeout或context/frame/reveal正向突变标记。完整`tests/run.sh`退出码0，日志=
+  `/private/tmp/meiflow-088159-tests-final.log`，`49645` bytes / `219`行，SHA-256=
+  `0c3078dc2754d56bf59223f9e1e2cdab7e61f5b2951869727f5f07d20fb9ff75`；build日志=
+  `/private/tmp/meiflow-088159-build-final.log`，`8505` bytes / `106`行，SHA-256=
+  `9dac74f3b234b66c5291b20154d5e3d46592525224570b98c89c0b1755890e3d`；只读审计目录=
+  `/private/tmp/meiflow-088159-final-audit.ezNncL`。后续设备已安装并核对实际主UUID与该包一致，完成下述真机取证。
+- **159真机裁决**：raw=`/private/tmp/meiflow-088159-live.9jVZDv/idevicesyslog-full.txt`，
+  `150116290` bytes / `903816`行，SHA-256=
+  `a75e405a02f1dee4f311df6d9f81b7e739b1e7ccf4a99d4f06f6b118fde50d55`；focused=
+  `/private/tmp/meiflow-088159-live.9jVZDv/focused-v159.txt`，`33878` bytes / `41`行，SHA-256=
+  `19a9c44ad32c5aef228be232415b9ca6c2525d5a418d8fe04653208e913d7f28`。gate以Scene=
+  `0x280dd3000`、source owner/presenter=`0x281bb0e60/0x281bb1770`、retained presenter=
+  `0x281bb1ae0`、Context=`893885573`全部通过；target owner=`0x2818889b0`正确current。source在约0.79秒
+  精确release，1秒采样target仍`currentOwner=1/remote=1/hostCount=4/contextPresent=1`。随后FrontBoard
+  `Logical Deactivate`完成，同一王者PID`19974`在约1.15秒转`Suspended/Background`；3秒时owner与
+  presentationView仍在但`remote/host/layers=0`，随后以`source-context-host-missing`对称清理成功。
+  SpringBoard PID`19921`稳定，无目标crash/Jetsam/Safe Mode/watchdog。结论：presentation owner handoff
+  已通过，缺口是独立Scene execution/visibility lease。
+- **160源码边界**：`MFSmallWindowTaskBridge`新增token化exact Scene protection lease；lease仅弱持Scene并保存
+  identifier/token，结束时先移除自身token，再检查其他temporary lease与正式protected session，绝不误删并行保护。
+  target fresh assignment/真实Host成立后立即建立lease；existing Workspace hooks可从background集合移除该Scene并将
+  exact deactivation reasons清零，分别记录`scene-protection-began-v160`、`scene-deactivation-suppressed-v160`和
+  `scene-protection-ended-v160`。0.25/1/3/10秒增加`sceneProtectionActive`门；cleanup始终先结束lease，再
+  deactivate/invalidate。160不调用`FBUpdateSceneTransaction`、不申请独立RBS assertion、不挂载Shell、不改业务路由。
+- **160 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-160_iphoneos-arm64e.deb`，
+  `707496` bytes，构建时间=`2026-08-26 18:05:02 +0800`，SHA-256=
+  `8c99a54c95dd77c5a4b9844ddd711e7e88c995ea4925b050bb7d22202e04bfe9`。主/Prefs UUID=
+  `3313B485-5326-3334-9F34-C8934359144E` / `DFA90FC7-42C9-3317-9B86-0C0CD6624F3A`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-160/iphoneos-arm64e/Installed-Size 2420/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，entitlements为空，无dSYM/object/debug/map文件。
+  Final dylib含9个`active-owner-handoff-v160`阶段、scene protection begin/deactivation-suppressed/end及10秒sample；
+  不含v159/v158 active stage、context/frame/reveal或Shell正向突变标记。完整`tests/run.sh`退出码0，日志=
+  `/private/tmp/meiflow-088160-tests.log`，`49771` bytes / `219`行，SHA-256=
+  `b8a16ad621b041b2d3bc086b09048f342f8434b9d4166cd66b9a474339f01bd3`；build日志=
+  `/private/tmp/meiflow-088160-build.log`，`8505` bytes / `106`行，SHA-256=
+  `9a89cccf4763e7e6acf0d550f801035ae01962957795e830dcabb6b33297d314`；只读审计目录=
+  `/private/tmp/meiflow-088160-final-audit.hMEnKs`。后续设备已安装并核对实际主UUID一致，完成两轮下述取证。
+- **160两轮真机裁决**：首轮raw=`/private/tmp/meiflow-088160-live.GV7uPO/idevicesyslog-full.txt`，
+  `86755794` bytes / `546874`行，SHA-256=
+  `c82629b2c61854bc554940f724cd2ac4963c02e99f873cbf5cc20b4184a7c3e2`；App source证据创建后约24.44秒
+  才Home，剩余约5.56秒低于12秒门，active未执行。第二轮raw=
+  `/private/tmp/meiflow-088160-live2.TMuP8A/idevicesyslog-full.txt`，`59471485` bytes / `352181`行，SHA-256=
+  `b562da61caab323dc3cf7d94f01f803ae652510924db6a34a93c4d09ce0aa07b`；约1.15秒即Home，排除时间问题。
+  stale-context focused=`/private/tmp/meiflow-088160-live2.TMuP8A/focused-v160-stale-context.txt`，`10250`
+  bytes / `16`行，SHA-256=`7ae9f2c93f0da1cae52c4789a6e19ce9b9a50d6427787f54eb3912f7fb75c40f`。
+  early target=`1025325218`，Prepare唯一Scene layer=`951895879/matches early=false`，transition Host=
+  `1487913237`，release-pre真实Host=`951895879`；matcher无异常。故active/protection仍为0，不能裁决TaskBridge；
+  断点是warm-resume context generation变化。
+- **161源码边界**：Home Prepare枚举当前exact Scene最多16个layer并精确读取大写`contextID I16@0:8`。早期target
+  对候选恰好一个matcher true时仅用于选择；若零true，仅在合法候选恰好一个时选择`single-current-layer`；多候选且
+  无early match、任何matcher异常或调用数不完整均停止。以当前contextID调用一次factory创建fresh target，再对全部候选
+  复验恰好一个true且必须命中所选layer；随后用同Scene PresentationManager创建fresh presenter，验证同Scene、同横屏
+  bounds、source Host和activate/deactivate/invalidate ABI。全部通过后原子提升generation、安装fresh target/presenter，
+  旧inactive presenter立即invalidate；early target不activate也不作fallback。fresh对象重新获得30秒有界期，再进入161
+  owner assignment与160 TaskBridge protection。失败只清理fresh候选，不改Scene/业务。
+- **161 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-161_iphoneos-arm64e.deb`，
+  `710016` bytes，构建时间=`2026-08-26 18:30:55 +0800`，SHA-256=
+  `84b4433d56e8821c0151e9251b9450cd8cf3fb45cac3b0f5fbd383be0b8b62fe`。主/Prefs UUID=
+  `DB082CBB-CB09-3453-BFB7-C63EA1130213` / `A3A772D6-E5F2-3EC2-88CC-730B1C425E02`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-161/iphoneos-arm64e/Installed-Size 2436/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，entitlements为空，无dSYM/object/debug/map文件。
+  Final dylib含9个active v161、3个prepare-time target、single/early选择、fresh install/old invalidate、160 Scene
+  protection和10秒sample标记；不含v160/v159 active stage、context/frame/reveal/Shell正向突变。完整测试退出0，日志=
+  `/private/tmp/meiflow-088161-tests.log`，`49771` bytes / `219`行，SHA-256=
+  `983eaa0be84f2db88a437904f0de10314b287e72f1c16532d7a9baf7e48acb95`；build日志=
+  `/private/tmp/meiflow-088161-build.log`，`8505` bytes / `106`行，SHA-256=
+  `c91647f10cbc989d0ec99ec99c51b2a846de8ae7611302efaa3728edd3e90bf7`；审计目录=
+  `/private/tmp/meiflow-088161-final-audit.YsTpYx`。后续设备已安装并核对实际主UUID一致，完成下述真机取证。
+- **161真机裁决**：raw=`/private/tmp/meiflow-088161-live.Jmd3lT/idevicesyslog-full.txt`，
+  `136221653` bytes / `815472`行，SHA-256=
+  `72700aec5aad99cd46bc150eb20c8d9f4dc26502d14583cf000048c9b4598c64`；focused=
+  `/private/tmp/meiflow-088161-live.Jmd3lT/focused-v161.txt`，`18906` bytes / `22`行，SHA-256=
+  `1097dd2040360c5829cdc421fb5c98fcaae4ccfedff2c8a49b2ceb83d9c441c7`；identifier focused=
+  `/private/tmp/meiflow-088161-live.Jmd3lT/focused-v161-identifier-classification.txt`，`23942` bytes /
+  `28`行，SHA-256=`b4587407a5d184494cec7f93c69758c1012885eacfa7eb5f525d152afcb7fccb`。
+  prepare-time current layer=`0x2810aeac0/contextID=1850765298`，fresh target matcher唯一true，fresh presenter=
+  `0x282ba4410`同Scene/852×393，old presenter invalidate成功，gate通过；系统owner=`0x282ba9450`setter确实
+  `nil→fresh`，direct Scene-layer样本0/0.05/0.25秒均view=`0x831d6d920`且Host/context exact。fresh identifier
+  却是`meiflow-prepare-layer-*`，不满足通用relevant白名单，setter证据跳过view traversal，故current误记0并在0.25秒
+  主动清理。cleanup release反向证明owner真实存在；TaskBridge仍未开始，无crash/Safe Mode。
+- **162源码边界**：fresh identifier改为`meiflow-pre-release-layer-prepare-<context>-<generation>`，复用唯一
+  canonical classifier并与early `meiflow-pre-release-layer-<context>-<generation>`保持distinct；gate新增
+  `freshIdentifierCanonical/freshIdentifierDistinct`，owner assignment日志固定`viewTraversalSkippedByIdentifier=0`。
+  硬边界明确禁止active方法再出现`meiflow-prepare-layer-`。fresh target/presenter、owner predicate、TaskBridge和清理不改。
+- **162 Final候选身份**：`packages/com.xcode.meiflow_0.8.8-162_iphoneos-arm64e.deb`，
+  `709904` bytes，构建时间=`2026-08-26 18:47:18 +0800`，SHA-256=
+  `8388449fe407cc1358689923e4c37df03066315cd4d12fe8b5bc3e3834fd98dd`。主/Prefs UUID=
+  `9DDE1DDF-F081-3C3E-B41D-D1F5731EDFD0` / `B2B8812C-C9D0-322B-9642-8293C9B837ED`；均为
+  `arm64e/minos17.1/SDK26.2`。control=`0.8.8-162/iphoneos-arm64e/Installed-Size 2436/firmware
+  >=17.1.1 && <17.1.2`；六个payload plist lint通过，entitlements为空，无dSYM/object/debug/map文件。
+  Final dylib含9个active v162、3个prepare-time v162、canonical/distinct/view traversal与160 Scene protection标记；
+  不含v161/v160 active stage、旧fresh前缀、context/frame/reveal/Shell正向突变。完整测试退出0，日志=
+  `/private/tmp/meiflow-088162-tests.log`，`49771` bytes / `219`行，SHA-256=
+  `d33f158baf439d7b9fa17d63cca5396f2e8da7803bf4d8f7736de0eac8baa26e`；build日志=
+  `/private/tmp/meiflow-088162-build.log`，`8505` bytes / `106`行，SHA-256=
+  `de7a3c93b7b1e1bc6be6356f540bc3ef15484364115d9d55945346348cc425a5`；审计目录=
+  `/private/tmp/meiflow-088162-final-audit.AB4co2`。尚未上传、安装、重载或真机取证。
 - **实机矩阵**：每格先测 Lightweight direct open，再测 Mini、Mini 中切换底层方向、Mini restore、
   close/reopen：①竖 Home→微信；②竖 Home→王者；③横王者→微信；④横王者→横屏 App。每次要求
   主 display primary 不被错误切换、目标 Scene bounds 为原生短×长或长×短、仅一个 target Scene、

@@ -1,9 +1,23 @@
 # MeiFlow 踩坑与证据档案
 
-更新日期：2026-08-17
+更新日期：2026-08-27
 当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`，B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`。44 已由用户确认独立键盘下沉显示；45/46 的新增几何和宿主对齐未通过；47 的真机日志又证明临时 frame 抢先挂载及截屏后宿主收回未恢复，48 已构建待实机。`0.8.8-42` 已被透明键盘、输入阻断及两次 SpringBoard watchdog 否定。runtime `0.8.8` / build `808`
 
 > 本文从同级历史文件 `../MeiFlow_真机踩坑与技术优化.md` 提取已经有明确症状、日志、源码修复或重复观察支持的坑。它不是功能承诺，也不是私有 API 使用清单。每条都要区分“历史已验证”“当前源码护栏”“仍待当前版本真机复核”。没有证据的新猜测只能进入 `DEVELOPMENT.md`。
+
+## 163 生产接管边界
+
+- 证据包可以观察所有App→Home，但生产代码不能对无业务consumer的转场激活新owner。163要求Service先为exact Scene注册waiter；Observer缺少waiter时在target创建前退出。
+- 系统`presentationView`不是普通业务View，不得直接覆盖其`transform`。但164证明“无条件原样保留并直接嵌入”同样错误：portrait Home中的fresh View可带quarter-turn display transform。只能由独立Container嵌套wrapper组合实测逆变换，不能猜左右方向。
+- 旧`MFSceneSessionProviderIOS17`的background exact复用不能作为前台、冷primary或后台热激活Scene的业务fallback。167生产统一使用独立Handoff Provider；旧ABI只允许留在evidence-only编译边界。
+- 删除错误动作不等于删除验证能力：exact ABI、Scene/handle/process identity、contextID、CALayerHost、source owner release和关闭顺序断言继续保留。
+- 163实机证明“Surface ready”不等于“source已释放”：`TargetAcquired`是合法等待态，不能直接调用Commit并把false当作错误；必须继续有界等待`SourceReleased`。
+- 已被业务Session claim的Handoff不能再由旧seed Presenter replacement路径管理。旧观察路径若继续stop token/deactivate/invalidate，会破坏已经成立的业务owner。
+- make-before-break不能用`workspaceFullReleased`判断source owner release；TaskBridge保护会主动阻止Scene进入该generic background状态。必须消费exact owner setter已观察到的source `release-to-nil`。167后不存在不使用Handoff的生产打开路线。
+- 冷启动App/Scene/native frame成功不等于source释放后的legacy host会自动刷新。165证据中server Scene已是852×393，而旧presentationView与client window仍为393×852；若refresh又要求client window预先匹配目标方向，就会形成永远不触发的循环门。166规则是冷primary Scene ready后直接进入同Scene make-before-break，不再用这条stale-host重建路线。
+- 释放Floating Presenter与ExecutionLease不等于系统自然进入后台。166白条于`11:51:29.550`命中，4–8ms内释放租约和Presenter，但RunningBoard继续持有`FBWorkspace (ForegroundFocal)`并报告`running-active-Visible`；`11:51:31.596`以2.038秒超时，Shell直到`31.599`才detach。167必须视觉先关闭，并使用显式Scene settings transaction；不得恢复“等待自然后台”。
+- startup cover只snapshot一个SpringBoard key window时可能保留Widget/图标却丢失独立壁纸层，透明区会露出代码指定的black root。不能简单改透明，否则会暴露中间全屏App。167只枚举/记录underlay window候选；必须先证明壁纸所属window/view与snapshot结果，再组合完整Home冻结画面。
+- 旧72的透明pass-through+局部卡视觉本身正确，但它依赖Provider直接调用FBProcessManager/FBSceneManager/FBUpdateSceneTransaction，使Home始终是真实underlay。129真机证明该direct cold factory在竖屏桌面冷开横屏App时不参与系统方向协商，始终提交393×852；不能因为竖竖视觉好就按方向特判恢复双架构。168只复用局部卡职责，Scene acquisition仍统一Workspace/Handoff。
 
 ## 1. 证据等级
 
@@ -218,6 +232,128 @@
   SpringBoard小窗事务，或由App fully-active后的显式、目标化请求触发；不得在`%ctor`自动执行。
 - **状态**：137已否定。138源码恢复136 Publisher并新增反向门，Final包中不存在137 App marker；待设备安装后
   先以两个普通App验证`client-started -> foreground-state`且无watchdog。
+
+### 3.20 Controller 双画布的正确尺寸不等于真实 App Surface
+
+- **版本/设备**：`0.8.8-147/149`，iPhone16,1 / iOS 17.1.1，149证据窗口
+  `2026-08-25 19:46:29–19:48:17 +0800`。
+- **直接证据**：正常全屏王者的系统presenter为`852×393`并含同尺寸`CALayerHost`。149小熊猫请求正确识别
+  content=`3`、container=`1`、reference=`852×393`，exact Scene owner事务和现有
+  `UIScenePresentationManager`均成立；但旧分支随后创建`SBDeviceApplicationSceneViewController`，初始root=
+  `393×852`、owned SceneView=`852×393`。附着后owned SceneView回到`393×852`，只有
+  `SBApplicationSceneBackgroundView`，`concreteRemoteLayer=0/liveBinding=0`，最终超时关闭。
+- **错误假设**：把本地Controller拥有两个方向正确的UIView画布，或`heuristicLive=1`，解释为已经取得目标App的
+  remote Surface；再将其作为系统manager路径的跨方向兜底。
+- **当前规则**：四场景只允许exact Scene的`UIScenePresentationManager`创建一个presenter/presentationView。
+  Controller双画布不得被调用或fallback；真实`CALayerHost/CAContext`、Scene/handle identity和live binding全部成立
+  才能reveal。不得用frame、transform、pixel rotation或延时掩盖缺失Surface。
+- **150后续证据**：单manager路径已成功创建并prioritize `_UIScenePresenter`，真实
+  `CALayerHost/liveBinding=1/bindingFailures=none`成立；Controller调用和fallback均为0。但系统host/client仍按
+  container固定为`393×852`，与Scene/parameter `852×393`不匹配。default/actual context没有直接size/frame/
+  orientation合同，不能猜setter或以frame/transform补偿。raw=
+  `/private/tmp/meiflow-088150-live.lvhaDY/idevicesyslog-full.txt`，SHA-256=
+  `0e2affc31466ad1ae741c117c3233315035d720df83a3a5b923c9440b4060129`。
+- **151后续证据**：generic presenter的三个context阶段均`hostTransformer=nil/layerPresentationOverrides=nil`，
+  `UISceneLayerPresentationContext`只有`transformer:UITransformer`，mutable transformer仅add/remove/replace视觉
+  transform；没有reference size/frame/orientation。故“把错误393×852 Surface旋转成横屏”正式关闭。但系统真实
+  暴露`UISceneLayerTargetFactory targetForContextID:`与manager `createPresenterForLayerTarget:*`，151没有读取正确
+  full-screen `CALayerHost 852×393`的Context ID与Home release生命周期，不能把generic presenter失败扩大为所有
+  原生Surface缩放路线。raw=`/private/tmp/meiflow-088151-live.ATrYEU/idevicesyslog-full.txt`，SHA-256=
+  `ce2dbcc6eae1599b189390f124a0753303fe8a84c4d7fd762271807a80bf0ec8`。
+- **状态**：Controller双画布、generic presenter geometry setter和错误Surface视觉旋转均已否定且不得恢复。152只读
+  exact landscape CAContext的多命名getter、Scene layer-manager对应关系及owner release生命周期；不构造target。
+  只有唯一、持续有效、明确属于同一Scene/handle/process的`852×393` Context ID成立后，才允许讨论隐藏layer-target
+  presenter；否则关闭该剩余原生layer-target方向。
+- **152后续证据**：正确王者full-screen `CALayerHost 852×393`唯一`contextId=1073846246`，BackBoard明确映射
+  `sceneID:com.tencent.smoba-default/PID 18344`。Home release pre仍有效且remote=1；原setter返回后同presenter/view
+  暂存但LayerHost列表空、remote=0，0秒弱引用已nil，此后旧ID不再出现。Scene事务input无layer，completion才产生
+  新`contextId=918447463`，它与generic floating `393×852`完全一致。故“Home后再找旧横屏Context”正式关闭；
+  “Surface活着时预建target是否能保活Context”尚未验证。raw=
+  `/private/tmp/meiflow-088152-live.O2AueR/idevicesyslog-full.txt`，SHA-256=
+  `9c71a4bd31be2258384a7a28b77cfd2a0062f9273f5ea192ac796685da7ddf98`。
+- **153规则**：只允许在正确full-screen landscape Surface active时，以exact `contextId`调用一次ABI匹配的
+  `targetForContextID:`并有界强持有target；不得持有source presenter或创建layer-target presenter。target对象仍在但
+  BackBoard/Scene/remote Context消失，只能证明它是值对象，不得将保存的旧整数传给presenter；只有旧Context和remote
+  binding跨release持续有效，才准入下一阶段hidden layer-target presenter。
+- **153实机结果**：factory确实返回`_UISceneLayerTargetWithContext`，内部`_context`和`matchesLayer:`用于匹配；target
+  在Home release、0/0.05/0.25/1秒及30秒边界前一直存在，但原full-screen remote仍`1→0`，旧Context退出
+  BackBoard/Scene映射，后续生成新的错误`393×852/contextId=1300481340`。因此“target本身保活Context”已否定。
+  raw=`/private/tmp/meiflow-088153-live.H1e9eA/idevicesyslog-full.txt`，SHA-256=
+  `2ecfbab97532b46ecd7701a6e3d860cabd620b8b8bfff4bb153bb0de89121719`。
+- **154规则**：下一层只创建无priority、未激活的layer-target presenter；它可能是真正申请Surface生命周期的对象。
+  创建必须延迟一主队列turn避免owner hook重入；不得activate、modify context、持有source presenter或显示。若创建本身
+  自动抢prioritized owner、断言或改变full-screen，应立即关闭该路线；若对象存在但Context仍死亡，说明只有active
+  overlap才可能handoff，必须单独做高风险回滚设计。
+- **154实机结果**：`createPresenterForLayerTarget:identifier:`确实返回`_UIScenePresenter`和原生`852×393`
+  `_UIScenePresentationView`；新对象在Home release、0/0.05/0.25/1秒均持续存活。但原full-screen owner仍同步
+  `preRemote=1/postRemote=0`，`contextId=2019777151`从原LayerHost列表消失，王者随后正常进入
+  `running-suspended-NotVisible`。所以“正确target/view + inactive presenter强持有”已否定，继续增加持有时间没有
+  证据价值。raw=`/private/tmp/meiflow-088154-live.UhFX9F/idevicesyslog-full.txt`，SHA-256=
+  `975fce1c61e31f7d5cf3df402866b5ab802a71f03e6d7653b6ba39abac51e211`；focused=
+  `/private/tmp/meiflow-088154-live.UhFX9F/focused-owner-retention.txt`，SHA-256=
+  `f90068e63058c512ccd71ec5286f35e1967b2fbb1e12d25c095dbb333f45f1d5`。
+- **155规则**：下一步只能在原Context尚活的Home Prepare窗口验证active owner overlap。必须每代一次、下一主队列turn、
+  全部live identity/Context/ABI门通过才activate；无论正常返回还是调用后异常，只要实际发送过activate，bounded cleanup
+  都先deactivate再invalidate。禁止把这条取证路线提前接入业务小窗或恢复generic Scene重建兜底。
+- **155实机结果**：Home Prepare=`15:04:06.142`，BackBoard在`15:04:06.166`仅将`contextId=26055615`
+  从foreground改为inactive；下一turn gate在`15:04:06.203`得到`uniqueSourceOwner/sourceRemote/exactScene/
+  exactLandscapeBounds/三项ABI=1`，唯独`sourceContextPresent=0`，故两次重复Prepare都`gatePassed=0`且
+  `activateInvoked=0`。约770ms后的owner release pre又从source LayerHost读到`26055615/I16@0:8`，release post
+  才为空。因此“单帧LayerHost数字getter未命中=Surface已死”是假设错误；它是transition层树的瞬时观察，不是稳定
+  target identity。raw=`/private/tmp/meiflow-088155-live.LeT2Lh/idevicesyslog-full.txt`，`240442383` bytes /
+  `1377636`行，SHA-256=`7162738c00b4ac8d50cd31e1f0f806092d09771069d820644ea64a4e2c8465cf`；
+  focused=`/private/tmp/meiflow-088155-live.LeT2Lh/focused-gate-timeline.txt`，`165423` bytes / `1342`行，
+  SHA-256=`ad131a5bbf0b06e4fdd1833e5d94d9c2bca9274fb57dbbde8ee2dfe6d7e836fb`。
+- **156规则**：先以target自身已观察的`matchesLayer:`谓词与实时LayerHost建立只读时间序列。若数字getter缺失而
+  exact target仍唯一match，后续功能gate才可考虑使用matcher；若Prepare后全部不match，则必须寻找更早的系统事务
+  接点。156不得发送activate/deactivate，也不得仅凭`sourceRemote=1`放宽准入。
+- **156实机结果**：target与matcher ABI均真实存在，但CALayerHost候选类型错误。Prepare同步、下一turn、
+  `+10/+25/+50/+100/+250ms`和owner release pre共8次均`matchesLayerInvoked=1`，随后抛同一
+  `NSInvalidArgumentException: -[CALayerHost contextID]: unrecognized selector`；因此`matchesLayer=0`不是正常false。
+  transition Host的lowercase`contextId=3101713699`，release-pre换回source Host且`contextId=1911003970`，仍因缺少
+  大写`contextID`异常；release-post Host为0。说明`UISceneLayerTarget`参数是Scene-layer descriptor/model，不是
+  CoreAnimation Host。raw=`/private/tmp/meiflow-088156-live.fuMu8G/idevicesyslog-full.txt`，`158632707` bytes /
+  `1018618`行，SHA-256=`ba2cb48ae6b2fe446da97fa774cc66dd339d7f000e6b512985bf72ecec2d568b`；
+  focused=`/private/tmp/meiflow-088156-live.fuMu8G/focused-layer-target-match.txt`，`78121` bytes / `523`行，
+  SHA-256=`b2e1432b4b13d7afa3c08a776045f25b971b1f7ff2293c11361364e56145537d`。
+- **157规则**：matcher候选改为exact `sourcePresenter.scene.layerManager.layers`模型；必须先读取并精确验证大写
+  `contextID I16@0:8`，再调用matcher。CALayerHost仅记录小写`contextId`用于模型层与渲染层关联，matcher调用固定为0。
+  若Scene layers没有合法candidate，则记录0并停止，不能退回CALayerHost或直接activate。
+- **157实机结果**：`FBSceneLayerManager`有两个稳定`FBSceneLayer`。source model token=`0x282197a00`、
+  `contextID=4018120400/I16@0:8`，九个采样点均`matchesLayer=1`；aux token=`0x282194c80`、
+  `contextID=406648542`，均为false。累计18次matcher、9 true/9 false、0异常。Prepare期间Host是transition
+  `contextId=372392590`，release-pre才出现source/aux两个Host，release-post Host=0但两个model和match结果仍存在。
+  因此matcher是唯一、稳定的target identity，但不是Surface liveness；后续gate必须同时证明source owner尚未release与
+  presentation Host仍存在。raw=`/private/tmp/meiflow-088157-live.v0qund/idevicesyslog-full.txt`，`113845569`
+  bytes / `710834`行，SHA-256=`41325ff9a856a6daba5e2ebcad28ec8e4774987398923206df9594262d7e4f8a`；
+  focused=`/private/tmp/meiflow-088157-live.v0qund/focused-scene-layer-match.txt`，`102163` bytes / `588`行，
+  SHA-256=`423cc39d8e65346b597863d9f51a5be115f5e4eee7bb28994e45eff01e029d81`。
+- **158实机反证**：`activate`确实同步触发系统新owner=`0x280221d60`，setter是fresh
+  `nil -> retained presenter / assign-presenter`，且新presentationView在0/0.05/0.25秒均有exact source Context Host。
+  旧代码却只接受source presenter被`replace-presenter`，把真实assignment误记为`currentOwner=0`，随后主动
+  deactivate，才触发target owner release。因此“active失败=系统没有转交owner/没有Surface”是错误结论。
+- **159规则**：fresh owner seed不具备generic setter-shadow replace capability，不能伪装成replace；只能用本次pending
+  generation、未改setter实参、distinct source/target owner、owner/new-presenter/retained exact Scene、base hook完整及
+  exact Context Host联合准入。target先live再观察source release，采用make-before-break；0.25秒target/Host失败或3秒source
+  未release才早清理。旧replace-only条件不保留为fallback。
+- **159实机反证**：source release后1秒target owner和真实Host仍完整，说明owner overlap/handoff已成立；但随后同一Scene
+  Logical Deactivate令App PID转Suspended，3秒时owner/view对象仍在而Host/layers归零。因此“target presenter仍current=
+  App仍会持续运行/提交Surface”是错误假设。presentation owner与FrontBoard/RunningBoard execution lease必须分开建模。
+- **160规则**：先验证最轻的已有TaskBridge background suppression，不凭名称假定其等于RBS assertion。保护必须是exact
+  Scene/identifier、token化、有界且与正式session引用安全；source owner仍需正常release。若deactivation reasons已清零且
+  App/Host保持到10秒，才采用该性能路线；若仍暂停，再使用129已有正证据的最小`FBUpdateSceneTransaction`，不得同时叠加
+  两种保活方式掩盖因果。
+- **160热恢复反证**：快速热开到Home仅约1.15秒，仍未进入active；early target context=`1025325218`，Home Prepare
+  当前Scene layer与release-pre真实Host=`951895879`，old target matcher真实false且无异常。故“同一Scene期间
+  LayerTarget/contextID永久稳定”错误；延长保留期或放宽matcher都会把过期Surface引入active路径。
+- **161规则**：active target必须在Home Prepare late-bind当前Scene layer。early target只允许帮助从多个合法layer中唯一
+  选择；early零match时只接受单一合法current layer。fresh factory后必须对全部候选唯一matcher=true且命中所选layer，fresh
+  presenter才可安装。旧presenter立即invalidate，旧target不得作为fallback；多候选无选择、异常或fresh mismatch一律停止。
+- **161实机反证**：fresh target/presenter和系统owner setter都成功，direct样本也有真实Host；但新identifier
+  `meiflow-prepare-layer-*`不在通用`relevantApplicationPresenter`分类，setter证据跳过view traversal，使真实owner被误记为
+  timeout。因此“新内部identifier只影响日志名称”错误；identifier同时是证据遍历准入合同。
+- **162规则**：不增加第二白名单；fresh presenter复用canonical `meiflow-pre-release-layer-`前缀，并增加`prepare`组件与early
+  distinct。gate要求canonical/distinct，源码测试禁止旧fresh前缀；owner accepted时必须明确view traversal未跳过且Context Host真实。
 
 ## 4. Barrage
 

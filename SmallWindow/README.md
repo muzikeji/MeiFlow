@@ -1,6 +1,6 @@
 # MeiFlow 真 App 小窗模块
 
-当前源码候选：**0.8.8-149 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。148真机证明旧full-screen presenter在Home owner nil setter内同步失去remote layer，随后对象释放，不可handoff；但系统PresentationManager新建`sceneID:` presenter可自动取得prioritized owner和`liveBinding=1`。当前唯一断点是server Scene=`852×393`而presentationView/client=`393×852`。149无条件记录Manager ABI/route readability，在既有`modifyPresentationContext:` block内只读context size/orientation/frame/display method/ivar和值，并深扫`sceneID:` presenter view/layer transform；无新增setter、frame/owner mutation或reveal。完整目标测试和首次arm64e Final编译已通过，待最终实机裁决。产品动作和当前
+当前源码候选：**0.8.8-168 / build 808 / schema 68 / iPhone16,1 + iOS 17.1.1 精确运行基线**。167真机已确认全屏→Floating、白条6–9ms视觉关闭、同Scene/process后台热激活→Floating均正常；唯一可见问题是Workspace activation期间全桌面壁纸变黑。旧72代码证明原产品是透明全屏容器加局部启动卡，黑底来自130切换系统Workspace冷启动时新增的单Home-window snapshot fallback。168保留167系统Workspace/Handoff后端，拆出`MFStartupUnderlayShield`与局部launch card：shield按同一WindowScene实际层级组合当前key underlay及其以下窗口，不写私有壁纸类、不使用黑色fallback；局部卡通过统一StartupRoleGeometry覆盖竖竖/竖横/横竖/横横的Lightweight与左右Mini，初始Mini先到最终锚点再对齐卡。完整测试、Final构建和验包通过，完整桌面合成与Mini视觉待真机。方案四“后台Scene直接Floating”只列未来研究，生产继续禁用。产品动作和当前
 状态以 [`PROJECT.md`](../docs/PROJECT.md) 为准；长期工作规则见
 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，任务见 [`DEVELOPMENT.md`](../docs/DEVELOPMENT.md)，
 统一小窗职责见 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)，
@@ -21,8 +21,9 @@ EdgeHidden 点击或向内拖只恢复 Mini。
 
 ### 1.1 统一原生 Scene 与展示几何
 
-SmallWindow 只有一条原生托管链：一个目标进程、一个 exact `FBScene`、一个 Scene owner/handle、
-一个 `_UIScenePresenter` 和一个系统 `presentationView`。目标 Scene 的原生 frame 由
+SmallWindow 只有一条原生托管链：一个目标进程、一个 exact `FBScene`/handle；稳定态一个floating
+owner/`_UIScenePresenter`/系统`presentationView`，handoff只允许同一Scene的source/target owner短暂
+make-before-break overlap。目标 Scene 的原生 frame 由
 `MFSmallWindowNativeSceneGeometry` 从 fixed display 的短/长边与目标 App 方向策略解析，绝不从
 当前底层 Workspace 的 `UIScreen.bounds` 照抄；物理显示方向只决定 Panda/rail/Dock/小窗槽位。
 
@@ -33,12 +34,13 @@ Lightweight、portrait-landscape card 与 landscape-workspace 函数只是职责
 角色变化只改变 Shell scale/center/input，不创建第二 Scene、第二 host 或稳定截图。
 
 跨方向冷启动不再使用129的direct FrontBoard factory。Scene确实不存在时，正常Workspace请求先建立
-App自己的primary Scene和方向，transition cover遮蔽可见中间态；目标Scene ready并恢复Home/原
-underlay后，由exact-existing adapter从transition parameters构建target-native
-`FBSMutableSceneParameters.settings`并直接执行`FBUpdateSceneTransaction`。整屏cover在Workspace owner
-释放后立即移除，只保留同位置小卡到第一张live layer。已有唯一、完整、已释放的系统后台Scene不再
-重复Workspace，即使没有retained MeiFlow session也直接走同一exact owner transaction；两条路径都要求
-identity、Scene/host方向bounds、layer generation和live binding全部就绪后才reveal。
+App自己的primary Scene和方向，transition cover遮蔽可见中间态；目标Scene以目标native bounds ready后，
+Service先为该exact Scene注册`MFSceneSurfaceHandoffSessionProvider` waiter，再请求Home触发系统原生
+owner setter。前台热转与冷启动从这里开始共用同一个PresentationLease、ExecutionLease、Handoff和
+SurfaceLease make-before-break提交链，不再先释放source再执行legacy `FBUpdateSceneTransaction`重建
+presentationView。整屏cover在exact source release后立即移除，只保留同位置小卡到第一张live layer。
+已有唯一系统后台Scene也不再直接创建legacy presenter：系统先热激活同一Scene/process，transition
+cover遮蔽中间全屏态，目标native bounds ready后走相同Handoff。该路线不创建第二Scene或冷启新进程。
 
 ## 2. 真实调用链
 
@@ -51,7 +53,8 @@ identity、Scene/host方向bounds、layer generation和live binding全部就绪�
   -> MFSmallWindowSessionRegistry（Interactive + Mounted）
   -> per-bundle MFSmallWindowSessionContext / worker
   -> MFSmallWindowOpenTransaction
-  -> MFSceneSessionProviderIOS17
+  -> MFSceneSurfaceHandoffSessionProvider（前台、冷启动与后台热激活统一 Handoff）
+  -> MFSceneSystemBackgroundTransition（白条关闭后的系统后台提交）
   -> MFHostedSceneSession
   -> MFFlymeWindowShellPresenter
   -> MFSmallWindowCoordinator
@@ -69,8 +72,9 @@ identity、Scene/host方向bounds、layer generation和live binding全部就绪�
 - `MFSmallWindowSessionRegistry` 每 bundle 唯一，只保存一个 Interactive 与一个 Mounted；
 - `MFFlymeWindowShellPresenter` 管理可见几何和输入屏蔽，不证明 Scene owner 成功；
 - `MFSmallWindowCoordinator` 只接受合法 presentation 转换；
-- `MFSceneSessionProviderIOS17` 冷态走正常任务启动、热态复用同一 process/Scene/handle；
-- `MFSmallWindowSurfaceLease` 保证同一 App 只有 Workspace 或 floating 一个实时 owner；
+- `MFSceneSurfaceHandoffSessionProvider` 只认领exact Scene waiter对应的已激活handoff，不启动App且无legacy fallback；
+- `MFSceneSessionProviderIOS17` 暂只承载尚未迁移的后台/冷启动路径；
+- `MFSmallWindowSurfaceLease` 用`Prepared→TargetAcquired→SourceReleased→Commit`表达make-before-break；
 - `MFSmallWindowTaskBridge` 只维护系统任务表示，AppLayout/snapshot 不是实时 owner；
 - `MFSmallWindowReportStore` 写 schema 68 current/history，报告只取证，不驱动状态。
 

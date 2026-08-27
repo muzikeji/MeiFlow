@@ -30,6 +30,10 @@ require "$MF_MAKEFILE" 'SmallWindow/MFSmallWindowNativeSceneGeometry.c' \
     "native Scene geometry must be linked"
 require "$MF_MAKEFILE" 'SmallWindow/MFSmallWindowPresentationGeometry.c' \
     "unified presentation geometry must be linked"
+require "$MF_MAKEFILE" 'SmallWindow/MFSmallWindowStartupRoleGeometry.c' \
+    "startup Lightweight/Mini role geometry must be linked"
+require "$MF_MAKEFILE" 'SmallWindow/MFStartupUnderlayShield.m' \
+    "complete Home underlay preservation must be linked"
 require "$MF_MAKEFILE" 'Barrage/MFAppSceneStatePublisher.m' \
     "event-driven App Scene publisher must be linked"
 require "$MF_BARRAGE_CLIENT" '[MFAppSceneStatePublisher start];' \

@@ -1,0 +1,24 @@
+#import <Foundation/Foundation.h>
+
+#import "MFHostedSceneSession.h"
+
+@class MFSceneSurfaceHandoff;
+
+NS_ASSUME_NONNULL_BEGIN
+
+// Hosted-session adapter for one already-claimed native Scene handoff. It owns
+// no launch, owner discovery, routing, geometry policy or fallback.
+@interface MFSceneSurfaceHandoffSession : NSObject <MFHostedSceneSession>
+
+- (instancetype)init NS_UNAVAILABLE;
+- (instancetype)initWithBundleIdentifier:(NSString *)bundleIdentifier
+                                    scene:(id)scene
+                              sceneHandle:(id)sceneHandle
+                            clientProcess:(id)clientProcess
+                              application:(nullable id)application
+                                  handoff:(MFSceneSurfaceHandoff *)handoff
+    NS_DESIGNATED_INITIALIZER;
+
+@end
+
+NS_ASSUME_NONNULL_END

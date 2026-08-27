@@ -47,6 +47,11 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
 @property (nonatomic, assign) NSUInteger workspaceColdLaunchPollIndex;
 @property (nonatomic, strong, nullable) NSDate *workspaceColdLaunchStartedAt;
 @property (nonatomic, assign) BOOL activeOpenUsesWorkspaceColdLaunch;
+// The existing cold-bootstrap state machine also owns system activation of an
+// exact retained/background Scene. This flag distinguishes process-cold from
+// process-warm activation without reintroducing the rejected direct presenter.
+@property (nonatomic, assign) BOOL
+    workspaceActivationStartedWithExistingScene;
 @property (nonatomic, assign) MFSmallWindowRequestSource
     workspaceColdLaunchRequestSource;
 @property (nonatomic, strong) dispatch_queue_t workspaceOpenQueue;
@@ -59,6 +64,7 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
     NSMutableArray<NSDictionary<NSString *, id> *> *activeReportEvents;
 @property (nonatomic, assign) BOOL activeReportTerminal;
 @property (nonatomic, strong, nullable) MFPassThroughWindow *startupCoverWindow;
+@property (nonatomic, strong, nullable) UIView *startupUnderlayShieldView;
 @property (nonatomic, strong, nullable) UIView *startupCoverContentView;
 @property (nonatomic, copy) NSDictionary<NSString *, id>
     *startupRepresentationMetadata;
@@ -87,6 +93,10 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
 @property (nonatomic, assign) NSUInteger surfaceTimelineGeneration;
 @property (nonatomic, assign) BOOL activeRequestStartedFromTargetFullscreen;
 @property (nonatomic, assign) BOOL activeOpenUsesExactExistingScene;
+// Explicit route ownership: both an existing foreground App and a newly
+// bootstrapped cold primary Scene may enter the same make-before-break
+// SceneSurfaceHandoff after exact identity is known.
+@property (nonatomic, assign) BOOL activeOpenUsesSceneSurfaceHandoff;
 @property (nonatomic, assign) BOOL workspaceRouteReacquiredDuringFloatingOpen;
 @property (nonatomic, copy) NSString
     *activeRequestWorkspaceSourceBundleIdentifier;

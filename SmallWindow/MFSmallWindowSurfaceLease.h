@@ -18,8 +18,9 @@ bool MFSmallWindowSurfaceLeaseCanTransition(
 );
 
 /*
- * A task has exactly one live surface owner. targetOwner is only a transfer
- * intent; it never becomes live until the source owner has been released.
+ * owner is the currently authoritative route. During TargetAcquired the
+ * target presenter and execution lease are live before the source route is
+ * released; targetOwner becomes authoritative only after commit.
  */
 typedef enum {
     MFSmallWindowSurfaceOwnerNone = 0,
@@ -39,6 +40,9 @@ typedef enum {
 typedef enum {
     MFSmallWindowSurfaceTransferPhaseIdle = 0,
     MFSmallWindowSurfaceTransferPhasePrepared,
+    // The new owner and execution lease are live while the source remains
+    // authoritative. This is the make-before-break overlap boundary.
+    MFSmallWindowSurfaceTransferPhaseTargetAcquired,
     MFSmallWindowSurfaceTransferPhaseSourceReleased
 } MFSmallWindowSurfaceTransferPhase;
 
@@ -51,6 +55,12 @@ typedef struct {
     MFSmallWindowSurfaceTransferPhase transferPhase;
     uint64_t generation;
 } MFSmallWindowSurfaceLease;
+
+typedef enum {
+    MFSmallWindowSurfaceCommitDispositionReject = 0,
+    MFSmallWindowSurfaceCommitDispositionWaitForSourceRelease,
+    MFSmallWindowSurfaceCommitDispositionCommit
+} MFSmallWindowSurfaceCommitDisposition;
 
 MFSmallWindowSurfaceLease MFSmallWindowSurfaceLeaseMake(
     MFSmallWindowSurfaceOwner owner,
@@ -65,6 +75,13 @@ bool MFSmallWindowSurfaceLeaseHasLiveOwner(
     const MFSmallWindowSurfaceLease *lease
 );
 
+MFSmallWindowSurfaceCommitDisposition
+MFSmallWindowSurfaceLeaseCommitDisposition(
+    const MFSmallWindowSurfaceLease *lease,
+    MFSmallWindowSurfaceOwner expectedTargetOwner,
+    bool allowsMakeBeforeBreakWait
+);
+
 /*
  * Begin keeps the current owner live. A lease with no owner skips directly to
  * SourceReleased so a cold task can acquire its first owner without a fake
@@ -74,6 +91,12 @@ bool MFSmallWindowSurfaceLeaseBeginTransfer(
     MFSmallWindowSurfaceLease *lease,
     MFSmallWindowSurfaceOwner targetOwner,
     MFSmallWindowUnderlayPolicy targetUnderlayPolicy,
+    uint64_t generation
+);
+
+/* Records the verified target owner/execution overlap without releasing source. */
+bool MFSmallWindowSurfaceLeaseAcquireTarget(
+    MFSmallWindowSurfaceLease *lease,
     uint64_t generation
 );
 

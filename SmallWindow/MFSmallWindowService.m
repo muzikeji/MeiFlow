@@ -15,7 +15,9 @@
 #import "MFFlymeWindowShellPresenter.h"
 #import "MFKeyboardCarrierController.h"
 #import "MFLaunchRepresentationProvider.h"
+#import "MFStartupUnderlayShield.h"
 #import "MFSceneSessionProviderIOS17.h"
+#import "MFSceneSurfaceHandoffSessionProvider.h"
 #import "MFScenePresenterOwnerObserver.h"
 #import "MFPassThroughWindow.h"
 #import "MFSmallWindowCoordinator.h"
@@ -28,6 +30,7 @@
 #import "MFSmallWindowNativeSurfaceReadiness.h"
 #import "MFSmallWindowOrientationGeometry.h"
 #import "MFSmallWindowReportStore.h"
+#import "MFSmallWindowStartupRoleGeometry.h"
 #import "MFSmallWindowSessionContext.h"
 #import "MFSmallWindowSessionRegistry.h"
 #import "MFSmallWindowServiceSupport.h"
@@ -160,31 +163,19 @@ static CGRect MFSmallWindowCGRectFromGeometryRect(
     return CGRectMake(rect.x, rect.y, rect.width, rect.height);
 }
 
-static MFSmallWindowLightweightGeometry MFSmallWindowStartupGeometry(
+static MFSmallWindowPresentationGeometry
+MFSmallWindowStartupPresentationGeometry(
     NSString *bundleIdentifier,
     CGRect sceneBounds,
     UIEdgeInsets safeInsets,
-    CGSize nativeHostSize,
-    BOOL portraitLandscapeCard
+    CGSize nativeHostSize
 ) {
-    if (portraitLandscapeCard) {
-        return MFSmallWindowCalculatePortraitLandscapeCardGeometry(
-            MFSmallWindowGeometryRectFromCGRect(sceneBounds),
-            (MFSmallWindowGeometryInsets){
-                safeInsets.top,
-                safeInsets.left,
-                safeInsets.bottom,
-                safeInsets.right
-            });
-    }
-    return MFSmallWindowCalculateLightweightGeometry(
+    CGRect safeBounds = CGRectGetWidth(sceneBounds) >
+            CGRectGetHeight(sceneBounds)
+        ? sceneBounds : UIEdgeInsetsInsetRect(sceneBounds, safeInsets);
+    return MFSmallWindowCalculatePresentationGeometry(
         MFSmallWindowGeometryRectFromCGRect(sceneBounds),
-        (MFSmallWindowGeometryInsets){
-            safeInsets.top,
-            safeInsets.left,
-            safeInsets.bottom,
-            safeInsets.right
-        },
+        MFSmallWindowGeometryRectFromCGRect(safeBounds),
         (MFSmallWindowGeometrySize){nativeHostSize.width,
                                     nativeHostSize.height},
         MFSmallWindowGlobalGeometryPreferenceCGFloat(
@@ -192,16 +183,19 @@ static MFSmallWindowLightweightGeometry MFSmallWindowStartupGeometry(
         MFSmallWindowGlobalGeometryPreferenceCGFloat(
             @"CenterXRatio", bundleIdentifier, 0.50),
         MFSmallWindowGlobalGeometryPreferenceCGFloat(
-            @"CenterYRatio", bundleIdentifier, 0.50)
+            @"CenterYRatio", bundleIdentifier, 0.50),
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"MiniCenterYRatio", bundleIdentifier, -1.0)
     );
 }
 
 static NSDictionary<NSString *, id> *MFSmallWindowStartupGeometryMetadata(
-    MFSmallWindowLightweightGeometry geometry,
+    MFSmallWindowPresentationGeometry presentation,
+    MFSmallWindowStartupRoleGeometry geometry,
     CGSize nativeHostSize,
     NSString *phase
 ) {
-    if (!geometry.valid) {
+    if (!presentation.valid || !geometry.valid) {
         return @{
             @"valid": @NO,
             @"phase": phase ?: @"",
@@ -212,19 +206,38 @@ static NSDictionary<NSString *, id> *MFSmallWindowStartupGeometryMetadata(
         @"valid": @YES,
         @"phase": phase ?: @"",
         @"nativeHostSize": NSStringFromCGSize(nativeHostSize),
-        @"scale": @(geometry.scale),
-        @"shellCenter": NSStringFromCGPoint(CGPointMake(
-            geometry.shellCenterX, geometry.shellCenterY)),
+        @"role": @(geometry.role),
+        @"roleName": geometry.role ==
+                MFSmallWindowStartupRoleLightweight ? @"lightweight" :
+            (geometry.role == MFSmallWindowStartupRoleMiniLeft ?
+                @"mini-left" : @"mini-right"),
+        @"displayLandscape": @(geometry.displayLandscape),
+        @"targetLandscape": @(geometry.targetLandscape),
+        @"scale": @(geometry.roleScale),
+        @"contentCenter": NSStringFromCGPoint(CGPointMake(
+            geometry.contentCenter.x, geometry.contentCenter.y)),
         @"contentSize": NSStringFromCGSize(CGSizeMake(
             geometry.contentSize.width, geometry.contentSize.height)),
         @"shellSize": NSStringFromCGSize(CGSizeMake(
-            geometry.shellSize.width, geometry.shellSize.height)),
+            presentation.shellSize.width, presentation.shellSize.height)),
         @"shellVisualFrame": NSStringFromCGRect(
             MFSmallWindowCGRectFromGeometryRect(geometry.shellVisualFrame)),
         @"contentVisualFrame": NSStringFromCGRect(
             MFSmallWindowCGRectFromGeometryRect(geometry.contentVisualFrame)),
         @"geometryStorageScope": @"global"
     };
+}
+
+static MFSmallWindowStartupRole MFSmallWindowStartupRoleForContext(
+        MFSmallWindowSessionContext *context) {
+    if (context.pendingInitialPresentation !=
+            MFSmallWindowInitialPresentationMini) {
+        return MFSmallWindowStartupRoleLightweight;
+    }
+    return context.pendingMiniAnchorSideValid &&
+        context.pendingMiniAnchorSide == MFSmallWindowMiniAnchorSideLeft
+            ? MFSmallWindowStartupRoleMiniLeft
+            : MFSmallWindowStartupRoleMiniRight;
 }
 
 static NSString *MFSmallWindowNativeLayerSignature(
@@ -323,29 +336,6 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
         @"geometryGeneration": sample[@"geometryGeneration"] ?: @0
     };
 }
-
-@interface MFExactExistingSceneSessionAdapter : NSObject
-    <MFSceneSessionProviding>
-
-@property (nonatomic, strong) MFSceneSessionProviderIOS17 *provider;
-@property (nonatomic, strong) id expectedScene;
-@property (nonatomic, strong) id expectedHandle;
-@property (nonatomic, strong) id expectedClientProcess;
-
-@end
-
-@implementation MFExactExistingSceneSessionAdapter
-
-- (void)prepareSessionForRequest:(MFSmallWindowRequest *)request
-                       completion:(MFSceneSessionPreparationCompletion)completion {
-    [self.provider prepareExactExistingSessionForRequest:request
-                                           expectedScene:self.expectedScene
-                                          expectedHandle:self.expectedHandle
-                                   expectedClientProcess:self.expectedClientProcess
-                                              completion:completion];
-}
-
-@end
 
 @interface MFSmallWindowLockRecoveryWitness : NSObject
 

@@ -1,11 +1,11 @@
 # SmallWindow 统一原生架构
 
-状态：`0.8.8-149`最终PresentationContext geometry只读取证候选。148证明旧full-screen presenter在owner
-nil setter返回时已失去remote layer，不可handoff；系统PresentationManager新建presenter则能自动取得owner和
-live Surface，但host/client保持container `393×852`，即使server Scene=`852×393`。149无条件读取Manager route/ABI，
-在既有appearance context block中读取所有size/orientation/frame/display method/ivar和值，并记录manager presenter的
-presentationView/ApplicationSceneView/CALayerHost frame/bounds/transform。无新增setter、frame/owner mutation或reveal；
-context若无native geometry合同，即关闭跨方向无Workspace owner路线。
+状态：`0.8.8-168` 完整underlay shield与局部启动卡解耦候选。167真机已确认白条立即视觉关闭和后台热激活
+Handoff；黑桌面只来自单`SBHomeScreenWindow` snapshot后方的black root。168的`MFStartupUnderlayShield`按实际
+WindowScene层级组合当前key underlay及其以下所有可snapshot窗口，背景透明、无私有壁纸类/selector/黑色fallback；
+无法建立Home snapshot时在Workspace open前fail-closed。`MFSmallWindowStartupRoleGeometry`把同一presentation snapshot
+映射为四种display/target组合的Lightweight、左Mini、右Mini；初始Mini staging先完成再对齐局部卡。方案四后台Scene
+直接Floating只保留未来研究，不恢复direct FrontBoard factory。168离线测试/Final包通过，视觉与输入待真机。
 
 ## 1. 不变量
 
@@ -14,10 +14,11 @@ context若无native geometry合同，即关闭跨方向无Workspace owner路线�
 ```text
 one process
   -> one exact FBScene / SBDeviceApplicationSceneHandle
-  -> one retained owner lease
-  -> same aspect: UIScenePresentationManager / active _UIScenePresenter
-  -> cross aspect: system _UIScenePresenterOwner / _UIScenePresenter handoff
-  -> system Controller / owned SBApplicationSceneView / client CAContext
+  -> bounded source+target owner overlap during handoff
+  -> one retained floating owner after source release
+  -> one UIScenePresentationManager
+  -> one active _UIScenePresenter / system presentationView
+  -> one verified client CALayerHost / CAContext binding
   -> one MeiFlow shell
 ```
 
@@ -31,6 +32,15 @@ Lightweight、Mini、EdgeHidden 是同一个 Shell/host 的角色，不是新的
 | `MFSmallWindowInstalledOrientationPolicy` | 读取并校验安装 App 允许的方向集合 | 改写 Scene、决定 Shell 位置 |
 | `MFSmallWindowNativeSceneGeometry` | 将 fixed display + 方向证据解析为目标原生 Scene frame | UIKit 私有调用、展示缩放 |
 | `MFSceneSessionProviderIOS17` | owner/process/Scene/Presenter 私有 ABI 与 exact identity | 产品槽位、Mini/Dock 布局 |
+| `MFScenePresentationLease` | 持有一个已激活Presenter与原生presentationView，按ABI关闭 | Scene执行保护、Shell缩放 |
+| `MFSceneExecutionLease` | 持有一个TaskBridge exact Scene token | Presenter创建、视觉挂载 |
+| `MFSceneSurfaceHandoff` | 组合两种租约、一次认领、逆序关闭 | 路由、App启动、几何 |
+| `MFSceneSurfaceHandoffRegistry` | exact Scene consumer与handoff的一次性会合 | 创建/激活/关闭Presenter |
+| `MFSceneSurfaceHandoffSessionProvider` | 等待consumer对应handoff并复核Scene/handle/process | legacy fallback、Workspace open |
+| `MFSceneSurfaceHandoffSession` | 将已认领handoff适配为HostedSession；关闭时验证exact Scene进入系统后台 | owner发现、方向策略、长期轮询 |
+| `MFStartupUnderlayShield` | transition-only组合同Scene真实underlay窗口，保持完整底层视觉 | App启动、私有壁纸类、局部卡几何 |
+| `MFSmallWindowStartupRoleGeometry` | 将统一presentation映射为Lightweight/左右Mini局部启动卡 | UIKit、Scene、截图、owner |
+| `MFSceneSurfaceContainerView` | 外层承载系统View；对实测quarter-turn用嵌套wrapper求逆归一化 | 改写系统View transform、猜旋转方向 |
 | `MFSmallWindowPresentationGeometry` | 四场景 slot/aspect-fit/Lightweight/Mini 纯值快照 | UIView、Scene、输入副作用 |
 | `MFSmallWindowLightweightGeometry` | 旧通用入口到统一 geometry 的兼容适配 | 独立比例算法 |
 | `MFSmallWindowNativeLandscapeGeometry` | portrait-display/landscape-target 槽位适配 | 固定内容比例、旋转 host |
@@ -115,7 +125,8 @@ owner-release样本成立后，整屏snapshot立即移除、外部区域恢复�
 第一张可交付live layer进入浮窗后再销毁小卡。它不是App内容来源，不写文件，不参与稳定态，最长受
 cold-launch/OpenTransaction deadline约束；无法建立cover时禁止发出可见Workspace bootstrap。
 
-关闭：停止 floating input → Presenter deactivate/invalidate → 提交 Scene background settings → 有界读取
+163 handoff关闭：停止floating input并从Shell分离Container → 结束ExecutionLease → Presenter deactivate/invalidate。
+旧Provider关闭：停止 floating input → Presenter deactivate/invalidate → 提交 Scene background settings → 有界读取
 settings、process foreground/visibility、content state、retained Scene/handle/process → 系统完成后才向
 Router 返回 retained owner。resolver 在后台 Scene 上暂不枚举是允许状态；返回另一个 Scene 或
 retained identity 变化仍 fail-closed。普通关闭不 kill App，不 destroy system Scene。
@@ -179,12 +190,12 @@ Launcher/notification/fullscreen-shrink intent
 | 生命周期段 | 当前证据 | 状态 |
 | --- | --- | --- |
 | Launcher/Router | 136点击稳定进入目标bundle，busy时latest-wins，错误回滚不再恢复全屏 | 已解决 |
-| owner resolution | 唯一background Scene走`existing-background-exact`且不重复Workspace；冷态走系统Workspace | 已解决 |
+| owner resolution | 前台、冷启动、retained/existing background最终都走系统Workspace transition后的exact Handoff | 167已接线，后台热激活待真机 |
 | Scene/handle/process identity | transaction、Presenter replacement均保持同一四项身份，无第二Scene | 已解决 |
 | server Scene frame | transaction input/completion/lifecycle均可从`393x852`变为`852x393` | 已解决 |
 | App frame delivery | 原始`FBSSceneSettingsDiff`已证明App收到`852x393` | 已解决“是否送达”问题 |
-| UIKit client geometry | App Bridge仍为`393x852`，client layer不换代 | **当前主断点** |
-| Presenter host | 首代和replacement均为`393x852`；Presenter-only路线已否定 | 未解决，等待client geometry |
+| UIKit client geometry | 166冷primary/Handoff已为852×393；legacy后台direct仍为393×852且已从生产删除 | 冷启动已解决，热激活待真机 |
+| Presenter host | Handoff为852×393正向live host；后台direct stale host路线已否定 | 统一Handoff已接线 |
 | hidden reveal gate | 错误host从未reveal，超时fail-closed且保持Home | 安全边界已解决 |
 | Shell/Dock/Panda布局 | 统一几何与物理display basis已接线；跨方向最终host未成立，无法完成四场景实机验收 | 部分解决 |
 | Mini/EdgeHidden | 复用同一Shell/host与统一snapshot；跨方向结果受上游client geometry阻塞 | 结构完成、跨方向待验 |

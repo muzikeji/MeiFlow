@@ -73,10 +73,15 @@ static void testOwnerTransferRequiresRelease(void) {
     assert(lease.underlayPolicy == MFSmallWindowUnderlayPolicyPreserveCurrentApp);
     assert(lease.targetUnderlayPolicy == MFSmallWindowUnderlayPolicyHome);
 
-    /* A pending target is not live and cannot be committed over its source. */
+    /* A pending target is not acquired and cannot be committed over source. */
     assert(!MFSmallWindowSurfaceLeaseCommitTarget(&lease, 7));
     assert(lease.owner == MFSmallWindowSurfaceOwnerWorkspaceFull);
 
+    assert(MFSmallWindowSurfaceLeaseAcquireTarget(&lease, 7));
+    assert(lease.transferPhase ==
+        MFSmallWindowSurfaceTransferPhaseTargetAcquired);
+    assert(lease.owner == MFSmallWindowSurfaceOwnerWorkspaceFull);
+    assert(!MFSmallWindowSurfaceLeaseCommitTarget(&lease, 7));
     assert(MFSmallWindowSurfaceLeaseReleaseSource(&lease, 7));
     assert(lease.owner == MFSmallWindowSurfaceOwnerNone);
     assert(!MFSmallWindowSurfaceLeaseHasLiveOwner(&lease));
@@ -117,6 +122,7 @@ static void testCancellationBoundaries(void) {
         MFSmallWindowSurfaceOwnerMeiFlowFloating,
         MFSmallWindowUnderlayPolicyHome,
         20));
+    assert(MFSmallWindowSurfaceLeaseAcquireTarget(&beforeRelease, 20));
     assert(MFSmallWindowSurfaceLeaseCancelTransfer(&beforeRelease, 20));
     assert(beforeRelease.owner == MFSmallWindowSurfaceOwnerWorkspaceFull);
     assert(beforeRelease.underlayPolicy ==
@@ -136,6 +142,54 @@ static void testCancellationBoundaries(void) {
     assert(!MFSmallWindowSurfaceLeaseHasLiveOwner(&afterRelease));
     assert(afterRelease.underlayPolicy ==
         MFSmallWindowUnderlayPolicyPreserveCurrentApp);
+}
+
+static void testTargetAcquireGuards(void) {
+    MFSmallWindowSurfaceLease lease = MFSmallWindowSurfaceLeaseMake(
+        MFSmallWindowSurfaceOwnerWorkspaceFull,
+        MFSmallWindowUnderlayPolicyHome);
+    assert(!MFSmallWindowSurfaceLeaseAcquireTarget(&lease, 1));
+    assert(MFSmallWindowSurfaceLeaseBeginTransfer(
+        &lease,
+        MFSmallWindowSurfaceOwnerMeiFlowFloating,
+        MFSmallWindowUnderlayPolicyHome,
+        4));
+    assert(!MFSmallWindowSurfaceLeaseAcquireTarget(&lease, 3));
+    assert(MFSmallWindowSurfaceLeaseAcquireTarget(&lease, 4));
+    assert(!MFSmallWindowSurfaceLeaseAcquireTarget(&lease, 4));
+    assert(MFSmallWindowSurfaceLeaseReleaseSource(&lease, 4));
+    assert(!MFSmallWindowSurfaceLeaseAcquireTarget(&lease, 4));
+}
+
+static void testCommitDispositionWaitsForSourceRelease(void) {
+    MFSmallWindowSurfaceLease lease = MFSmallWindowSurfaceLeaseMake(
+        MFSmallWindowSurfaceOwnerWorkspaceFull,
+        MFSmallWindowUnderlayPolicyHome);
+    assert(MFSmallWindowSurfaceLeaseBeginTransfer(
+        &lease,
+        MFSmallWindowSurfaceOwnerMeiFlowFloating,
+        MFSmallWindowUnderlayPolicyHome,
+        9));
+    assert(MFSmallWindowSurfaceLeaseCommitDisposition(
+        &lease,
+        MFSmallWindowSurfaceOwnerMeiFlowFloating,
+        true) == MFSmallWindowSurfaceCommitDispositionReject);
+    assert(MFSmallWindowSurfaceLeaseAcquireTarget(&lease, 9));
+    assert(MFSmallWindowSurfaceLeaseCommitDisposition(
+        &lease,
+        MFSmallWindowSurfaceOwnerMeiFlowFloating,
+        false) == MFSmallWindowSurfaceCommitDispositionReject);
+    assert(MFSmallWindowSurfaceLeaseCommitDisposition(
+        &lease,
+        MFSmallWindowSurfaceOwnerMeiFlowFloating,
+        true) ==
+            MFSmallWindowSurfaceCommitDispositionWaitForSourceRelease);
+    assert(MFSmallWindowSurfaceLeaseReleaseSource(&lease, 9));
+    assert(MFSmallWindowSurfaceLeaseCommitDisposition(
+        &lease,
+        MFSmallWindowSurfaceOwnerMeiFlowFloating,
+        true) == MFSmallWindowSurfaceCommitDispositionCommit);
+    assert(MFSmallWindowSurfaceLeaseCommitTarget(&lease, 9));
 }
 
 static void testGenerationAndOwnerGuards(void) {
@@ -207,6 +261,8 @@ int main(void) {
     testOwnerTransferRequiresRelease();
     testReverseTransfer();
     testCancellationBoundaries();
+    testTargetAcquireGuards();
+    testCommitDispositionWaitsForSourceRelease();
     testGenerationAndOwnerGuards();
     testUnderlayIsIndependentFromOwner();
     testForgedDualOwnershipIsInvalid();

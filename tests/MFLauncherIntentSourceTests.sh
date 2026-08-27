@@ -95,13 +95,13 @@ contains "$MF_SERVICE" 'MFSystemOverlayBlocksLauncherInput(' \
     "pending intent execution must revalidate Launcher-specific overlays"
 contains "$MF_SERVICE" 'exactRetainedBackgroundTask' \
     "retained exact Scene must be a first-class owner disposition"
-contains "$MF_SERVICE" '@"retained-background-exact"' \
-    "retained task restore must remain explicit in diagnostics"
+contains "$MF_SERVICE" '@"workspace-warm-activation"' \
+    "retained task system activation must remain explicit in diagnostics"
 contains "$MF_SERVICE" 'exactSceneOnly:YES' \
     "retained task restore must reuse the exact Scene"
 contains "$MF_SERVICE" \
-    '@"router-retained-exact-session-will-restore-without-home-owner-poll"' \
-    "retained task restore must not enter Home owner polling"
+    '@"exact-background-scene-will-use-system-workspace-activation-before-handoff"' \
+    "retained task restore must enter the proven Workspace Handoff route"
 contains "$MF_SERVICE" 'reason=external-workspace-route' \
     "an external Workspace launch must invalidate retained provenance"
 

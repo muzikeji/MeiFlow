@@ -96,6 +96,12 @@ bool MFSmallWindowSurfaceLeaseIsValid(
                 MFSmallWindowSurfaceOwnerIsLive(lease->targetOwner) &&
                 lease->targetOwner != lease->sourceOwner &&
                 lease->generation != 0;
+        case MFSmallWindowSurfaceTransferPhaseTargetAcquired:
+            return MFSmallWindowSurfaceOwnerIsLive(lease->owner) &&
+                lease->sourceOwner == lease->owner &&
+                MFSmallWindowSurfaceOwnerIsLive(lease->targetOwner) &&
+                lease->targetOwner != lease->sourceOwner &&
+                lease->generation != 0;
         case MFSmallWindowSurfaceTransferPhaseSourceReleased:
             return lease->owner == MFSmallWindowSurfaceOwnerNone &&
                 MFSmallWindowSurfaceOwnerIsLive(lease->targetOwner) &&
@@ -105,11 +111,48 @@ bool MFSmallWindowSurfaceLeaseIsValid(
     return false;
 }
 
+bool MFSmallWindowSurfaceLeaseAcquireTarget(
+    MFSmallWindowSurfaceLease *lease,
+    uint64_t generation
+) {
+    if (!MFSmallWindowSurfaceLeaseIsValid(lease) ||
+        lease->transferPhase != MFSmallWindowSurfaceTransferPhasePrepared ||
+        generation != lease->generation) {
+        return false;
+    }
+    lease->transferPhase = MFSmallWindowSurfaceTransferPhaseTargetAcquired;
+    return MFSmallWindowSurfaceLeaseIsValid(lease);
+}
+
 bool MFSmallWindowSurfaceLeaseHasLiveOwner(
     const MFSmallWindowSurfaceLease *lease
 ) {
     return MFSmallWindowSurfaceLeaseIsValid(lease) &&
         MFSmallWindowSurfaceOwnerIsLive(lease->owner);
+}
+
+MFSmallWindowSurfaceCommitDisposition
+MFSmallWindowSurfaceLeaseCommitDisposition(
+    const MFSmallWindowSurfaceLease *lease,
+    MFSmallWindowSurfaceOwner expectedTargetOwner,
+    bool allowsMakeBeforeBreakWait
+) {
+    if (!MFSmallWindowSurfaceLeaseIsValid(lease) ||
+        !MFSmallWindowSurfaceOwnerIsLive(expectedTargetOwner) ||
+        lease->targetOwner != expectedTargetOwner) {
+        return MFSmallWindowSurfaceCommitDispositionReject;
+    }
+    if (lease->transferPhase ==
+            MFSmallWindowSurfaceTransferPhaseSourceReleased) {
+        return MFSmallWindowSurfaceCommitDispositionCommit;
+    }
+    if (allowsMakeBeforeBreakWait &&
+        lease->transferPhase ==
+            MFSmallWindowSurfaceTransferPhaseTargetAcquired) {
+        return
+            MFSmallWindowSurfaceCommitDispositionWaitForSourceRelease;
+    }
+    return MFSmallWindowSurfaceCommitDispositionReject;
 }
 
 bool MFSmallWindowSurfaceLeaseBeginTransfer(
@@ -143,7 +186,9 @@ bool MFSmallWindowSurfaceLeaseReleaseSource(
     uint64_t generation
 ) {
     if (!MFSmallWindowSurfaceLeaseIsValid(lease) ||
-        lease->transferPhase != MFSmallWindowSurfaceTransferPhasePrepared ||
+        (lease->transferPhase != MFSmallWindowSurfaceTransferPhasePrepared &&
+         lease->transferPhase !=
+            MFSmallWindowSurfaceTransferPhaseTargetAcquired) ||
         generation != lease->generation) {
         return false;
     }

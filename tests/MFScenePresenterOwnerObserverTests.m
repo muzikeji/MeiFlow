@@ -3,6 +3,11 @@
 #import <objc/runtime.h>
 
 #import "../SmallWindow/MFScenePresenterOwnerObserver.h"
+#import "../SmallWindow/MFSmallWindowTaskBridge.h"
+
+NSNotificationName const
+    MFSystemMainTransitionPrepareDidObserveNotification =
+        @"MFSystemMainTransitionPrepareDidObserveNotification";
 
 static void MFTestSetter(id receiver, SEL selector, id value) {
     (void)receiver;
@@ -28,6 +33,58 @@ void MSHookMessageEx(Class ownerClass,
     }
     method_setImplementation(method, replacement);
 }
+
+@implementation MFSmallWindowTaskBridge
+
++ (instancetype)sharedBridge {
+    static MFSmallWindowTaskBridge *bridge = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        bridge = [MFSmallWindowTaskBridge new];
+    });
+    return bridge;
+}
+
+- (void)installLifecycleHooks {}
+- (void)ensureSwitcherDescriptionHookForTrigger:
+        (__unused NSString *)trigger {}
+- (void)beginProtectingSession:
+        (__unused id<MFHostedSceneSession>)session {}
+- (void)stopProtectingSession:
+        (__unused id<MFHostedSceneSession>)session {}
+- (NSString *)beginProtectingSceneObject:(__unused id)scene
+                         sceneIdentifier:(__unused NSString *)sceneIdentifier
+                                  reason:(__unused NSString *)reason {
+    return NSUUID.UUID.UUIDString;
+}
+- (BOOL)stopProtectingSceneLeaseToken:(__unused NSString *)token
+                               reason:(__unused NSString *)reason {
+    return YES;
+}
+- (NSDictionary<NSString *, id> *)
+    refreshProtectedSessionSnapshotsForTrigger:
+        (__unused NSString *)trigger {
+    return @{};
+}
+- (NSDictionary<NSString *, id> *)persistSwitcherTaskForSession:
+        (__unused id<MFHostedSceneSession>)session
+                                                 reason:
+        (__unused NSString *)reason {
+    return @{};
+}
+- (NSDictionary<NSString *, id> *)persistSwitcherTaskForSession:
+        (__unused id<MFHostedSceneSession>)session
+                                                 reason:
+        (__unused NSString *)reason
+                                                 policy:
+        (__unused MFSmallWindowTaskPersistencePolicy)policy {
+    return @{};
+}
+- (NSDictionary<NSString *, id> *)diagnosticSnapshot {
+    return @{};
+}
+
+@end
 
 static Method MFTestMethodWithTypes(const char *types) {
     static NSUInteger counter = 0;
@@ -785,6 +842,19 @@ static void MFTestHookAndObservationContract(void) {
         unsignedIntegerValue] >= 4);
     assert([diagnostics[@"lastHandoffEvidence"]
         [@"handoffRelevant"] boolValue]);
+    assert([diagnostics[@"activeOwnerPolicyV162"]
+        isEqualToString:
+            @"prepare-fresh-target-canonical-identifier-plus-protection"]);
+    assert(![diagnostics[@"activeOwnerSourceReleasedV162"] boolValue]);
+    assert([diagnostics[@"activeOwnerAssignmentCountV162"]
+        unsignedIntegerValue] == 0);
+    assert([diagnostics[@"activeOwnerSourceReleaseCountV162"]
+        unsignedIntegerValue] == 0);
+    assert(![diagnostics[@"activeSceneProtectionActiveV162"] boolValue]);
+    assert([diagnostics[@"activeSceneProtectionBeginCountV162"]
+        unsignedIntegerValue] == 0);
+    assert([diagnostics[@"activeSceneProtectionEndCountV162"]
+        unsignedIntegerValue] == 0);
 }
 
 int main(void) {

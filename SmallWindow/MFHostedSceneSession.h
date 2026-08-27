@@ -49,6 +49,11 @@ typedef void (^MFHostedSceneSessionPresentationRefreshCompletion)(
 @property (nonatomic, strong, readonly) UIView *nativeContentViewObject;
 @property (nonatomic, strong, readonly) id applicationObject;
 @property (nonatomic, copy, readonly) NSString *sceneIdentifierValue;
+// Make-before-break sessions publish the exact source-owner release observed
+// by the prioritized-presenter setter. Generic Scene foreground/background
+// state is not a substitute while TaskBridge intentionally protects Scene
+// execution.
+@property (nonatomic, assign, readonly) BOOL sourceOwnerReleaseObserved;
 
 // Commits the exact system Scene to running-background, closes only the
 // floating presentation lease, and retains the App/process/Scene/handle owner

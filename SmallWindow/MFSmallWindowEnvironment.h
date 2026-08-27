@@ -159,6 +159,12 @@ NS_INLINE BOOL MFSmallWindowSwitcherVisualOcclusionAllowed(
 
 FOUNDATION_EXPORT NSNotificationName const
     MFSystemAppSwitcherActiveStateDidChangeNotification;
+// Emitted for every exact SBTransitionSwitcherModifierEvent MainTransition
+// Prepare, even when the AppSwitcher active bit itself did not change. This is
+// an observation boundary only; consumers must independently gate any
+// mutation against the exact source Scene/presenter.
+FOUNDATION_EXPORT NSNotificationName const
+    MFSystemMainTransitionPrepareDidObserveNotification;
 
 FOUNDATION_EXPORT NSString *MFFrontmostApplicationResolutionStateName(
     MFFrontmostApplicationResolutionState state

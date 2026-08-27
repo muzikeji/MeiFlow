@@ -11,6 +11,9 @@ static CFStringRef const MFSmallWindowEnvironmentPreferencesDomain =
 
 NSNotificationName const MFSystemAppSwitcherActiveStateDidChangeNotification =
     @"MFSystemAppSwitcherActiveStateDidChangeNotification";
+NSNotificationName const
+    MFSystemMainTransitionPrepareDidObserveNotification =
+        @"MFSystemMainTransitionPrepareDidObserveNotification";
 
 static BOOL MFSystemAppSwitcherObserverInstalled = NO;
 static BOOL MFSystemAppSwitcherStateResolved = NO;
@@ -155,6 +158,8 @@ void MFSystemAppSwitcherObserveTransitionDescription(NSString *description) {
                 components, @"transitionID", &duplicate);
         NSString *phase = MFSystemAppSwitcherDescriptionField(
             components, @"phase", &duplicate);
+        NSString *sourceMode = MFSystemAppSwitcherDescriptionField(
+            components, @"fromEnvironmentMode", &duplicate);
         NSString *targetMode = MFSystemAppSwitcherDescriptionField(
             components, @"toEnvironmentMode", &duplicate);
         MFSystemSwitcherTargetEnvironmentMode mode =
@@ -195,6 +200,25 @@ void MFSystemAppSwitcherObserveTransitionDescription(NSString *description) {
             return;
         }
         MFSystemAppSwitcherClassifiedTransitionCount += 1;
+        NSDictionary<NSString *, id> *prepareObservation = @{
+            @"transitionIdentifier": transitionIdentifier ?: @"",
+            @"type": type ?: @"",
+            @"phase": phase ?: @"",
+            @"fromEnvironmentMode": sourceMode ?: @"",
+            @"targetEnvironmentMode": targetMode ?: @"",
+            @"sourceMainThread": @(sourceMainThread),
+            @"classifiedTransitionCount":
+                @(MFSystemAppSwitcherClassifiedTransitionCount),
+            @"observerInstalled": @(MFSystemAppSwitcherObserverInstalled),
+            @"exactEventClass": @(exactEventClass),
+            @"duplicateFields": @(duplicate),
+            @"readOnlyObservation": @YES
+        };
+        [NSNotificationCenter.defaultCenter
+            postNotificationName:
+                MFSystemMainTransitionPrepareDidObserveNotification
+                          object:nil
+                        userInfo:prepareObservation];
         MFSystemAppSwitcherPublishState(
             active,
             YES,

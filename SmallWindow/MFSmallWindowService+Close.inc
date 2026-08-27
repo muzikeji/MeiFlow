@@ -136,114 +136,36 @@
             return;
         }
         if (releaseError != nil) {
-            [self recordReportEvent:@"close-floating-presenter-release-failed"
-                            details:@{
-                @"reason": reason ?: @"unknown",
-                @"error": releaseError.localizedDescription ?: @"",
-                @"originState":
-                    MFSmallWindowStateName(originPresentationState),
-                @"snapshot": switcherSnapshot ?: @{},
-                @"fullscreenFallbackAllowed": @NO
-            }
-                           terminal:NO];
-            MFSmallWindowSessionRecord *record =
-                [self.router.sessionRegistry recordForBundleIdentifier:
-                    bundleIdentifier];
-            // The outside-dismiss control is intentionally hidden while the
-            // close owns input.  A keep-alive rollback must rebuild every
-            // Lightweight interaction region before it can be called stable.
-            [self.context.presenter reconcileInteractionOwnership];
-            MFSmallWindowSessionPresentation expectedPresentation =
-                MFSmallWindowPresentationForCoordinatorState(
-                    originPresentationState);
-            BOOL originalRecordTransition = record.isTransitionInFlight;
-            BOOL originalContextTransition =
-                self.context.isTransitionInFlight;
-            if (record != nil && record.sessionContext == self.context) {
-                record.transitionInFlight = NO;
-                self.context.transitionInFlight = NO;
-            }
-            NSDictionary<NSString *, id> *retainedContract = nil;
-            NSError *retainedContractError = nil;
-            BOOL presentationStillStable =
-                expectedPresentation !=
-                    MFSmallWindowSessionPresentationNone &&
-                [self.router validateFloatingContractForWorker:self
-                    expectedPresentation:expectedPresentation
-                         requireSettled:YES
-                             diagnostics:&retainedContract
-                                    error:&retainedContractError];
-            if (presentationStillStable) {
-                self.keepAliveCloseInFlight = NO;
-                self.keepAliveCloseSupersededByLauncher = NO;
-                [[MFSmallWindowTaskBridge sharedBridge]
-                    beginProtectingSession:session];
-                self.context.closeOwnerGeneration += 1;
-                [self recordReportEvent:
-                    @"close-failed-presentation-retained"
-                                details:@{
-                    @"reason": reason ?: @"unknown",
-                    @"error": releaseError.localizedDescription ?: @"",
-                    @"originState":
-                        MFSmallWindowStateName(originPresentationState),
-                    @"sameSessionRetained": @YES,
-                    @"taskProtectionRestored": @YES,
-                    @"contract": retainedContract ?: @{},
-                    @"fullscreenFallbackAllowed": @NO
-                }
-                               terminal:NO];
-                // This failure ends only the router close transaction; the
-                // exact live presentation remains valid and its report stays
-                // open for a later retry.
-                [self.router worker:self didReachTerminalEvent:
-                    @"close-failed-presentation-retained"];
-                return;
-            }
-
-            record.transitionInFlight = originalRecordTransition;
-            self.context.transitionInFlight = originalContextTransition;
+            MFSmallWindowService *root = self.routerMode ? self : self.router;
+            [self.retainedBackgroundTasks removeObjectForKey:
+                bundleIdentifier];
+            [root.retainedBackgroundTasks removeObjectForKey:
+                bundleIdentifier];
+            self.context.coordinator = nil;
+            self.context.presenter = nil;
+            self.context.activeHostRevealed = NO;
+            self.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
+                MFSmallWindowSurfaceOwnerNone,
+                MFSmallWindowUnderlayPolicyHome
+            );
+            self.keepAliveCloseInFlight = NO;
+            self.keepAliveCloseSupersededByLauncher = NO;
+            self.context.closeOwnerGeneration += 1;
             [self recordReportEvent:
-                @"close-failed-presentation-invalid-fail-closed"
+                @"closed-system-background-failed-after-visual-detach-v167"
                             details:@{
                 @"reason": reason ?: @"unknown",
-                @"error": releaseError.localizedDescription ?: @"",
+                @"releaseError":
+                    releaseError.localizedDescription ?: @"",
                 @"originState":
                     MFSmallWindowStateName(originPresentationState),
-                @"contractError":
-                    retainedContractError.localizedDescription ?: @"",
-                @"contract": retainedContract ?: @{},
-                @"taskProtectionRestored": @NO,
+                @"visualShellDetachedSynchronously": @YES,
+                @"visualRollbackAllowed": @NO,
+                @"applicationTaskRetentionClaimed": @NO,
+                @"retainedProvenancePublished": @NO,
                 @"failClosed": @YES
             }
-                           terminal:NO];
-            self.context.closeOwnerGeneration += 1;
-            [coordinator closeWithCompletion:^(NSError *cleanupError) {
-                if (self.context.coordinator != coordinator) {
-                    return;
-                }
-                self.context.coordinator = nil;
-                self.context.presenter = nil;
-                self.context.activeHostRevealed = NO;
-                self.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
-                    MFSmallWindowSurfaceOwnerNone,
-                    MFSmallWindowUnderlayPolicyHome
-                );
-                self.keepAliveCloseInFlight = NO;
-                self.keepAliveCloseSupersededByLauncher = NO;
-                [self recordReportEvent:
-                    @"closed-owner-indeterminate-failed-closed"
-                                details:@{
-                    @"reason": reason ?: @"unknown",
-                    @"releaseError":
-                        releaseError.localizedDescription ?: @"",
-                    @"cleanupError":
-                        cleanupError.localizedDescription ?: @"",
-                    @"presentationWasInvalid": @YES,
-                    @"applicationTaskRetentionClaimed": @NO,
-                    @"failClosed": @YES
-                }
-                               terminal:YES];
-            }];
+                           terminal:YES];
             return;
         }
 

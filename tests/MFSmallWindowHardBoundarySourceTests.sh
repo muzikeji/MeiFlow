@@ -24,11 +24,20 @@ MF_FULLSCREEN_SHRINK_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFFullscreen
 MF_PREFERENCES_ROOT="$MF_PROJECT_DIR/prefs/Resources/Root.plist"
 MF_GEOMETRY_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowInteractionGeometry.h"
 MF_LIGHTWEIGHT_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowLightweightGeometry.c"
+MF_SURFACE_LEASE_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowSurfaceLease.c"
 MF_PRESENTATION_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowPresentationGeometry.c"
 MF_LAUNCH_REPRESENTATION_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFLaunchRepresentationProvider.m"
 MF_CORNER_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSystemCornerPanGestureRecognizer.m"
+MF_ENVIRONMENT_HEADER="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.h"
 MF_ENVIRONMENT_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowEnvironment.m"
 MF_TASK_BRIDGE_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSmallWindowTaskBridge.m"
+MF_SCENE_EXECUTION_LEASE_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSceneExecutionLease.m"
+MF_SCENE_PRESENTATION_LEASE_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFScenePresentationLease.m"
+MF_SCENE_HANDOFF_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSceneSurfaceHandoff.m"
+MF_SCENE_HANDOFF_REGISTRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSceneSurfaceHandoffRegistry.m"
+MF_SCENE_SURFACE_CONTAINER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSceneSurfaceContainerView.m"
+MF_SCENE_HANDOFF_SESSION_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSceneSurfaceHandoffSession.m"
+MF_SCENE_HANDOFF_PROVIDER_SOURCE="$MF_PROJECT_DIR/SmallWindow/MFSceneSurfaceHandoffSessionProvider.m"
 
 fail() {
     echo "MFSmallWindow hard-boundary source test failed: $1" >&2
@@ -686,6 +695,40 @@ assert_file_contains "$MF_TASK_BRIDGE_SOURCE" \
 assert_file_contains "$MF_TASK_BRIDGE_SOURCE" \
     'NSPointerFunctionsWeakMemory' \
     "Protected task snapshot session tracking must not retain the Scene session"
+for scene_protection_fragment in \
+    'MFTaskSceneProtectionLease' \
+    '@property (nonatomic, weak, nullable) id scene' \
+    'sceneProtectionLeases' \
+    'beginProtectingSceneObject:' \
+    'stopProtectingSceneLeaseToken:' \
+    'stage=scene-protection-began-v160' \
+    'stage=scene-protection-ended-v160' \
+    'stage=scene-deactivation-suppressed-v160' \
+    'MFTaskSceneIdentifier(scene)' \
+    'protectedByAnotherLease' \
+    'protectedBySession'
+do
+    assert_file_contains "$MF_TASK_BRIDGE_SOURCE" \
+        "$scene_protection_fragment" \
+        "160 exact Scene protection lease is incomplete: $scene_protection_fragment"
+done
+assert_method_sequence "$MF_TASK_BRIDGE_SOURCE" \
+    'beginProtectingSceneObject:' \
+    'MFTaskSceneIdentifier(scene)' \
+    'self.sceneProtectionLeases[token] = lease' \
+    '[self.protectedObjects addObject:scene]' \
+    '[self.protectedSceneIdentifiers addObject:sceneIdentifier]' \
+    'stage=scene-protection-began-v160' \
+    "160 must publish protection only after exact identity and token storage"
+assert_method_sequence "$MF_TASK_BRIDGE_SOURCE" \
+    'stopProtectingSceneLeaseToken:' \
+    '[self.sceneProtectionLeases removeObjectForKey:token]' \
+    'protectedByAnotherLease' \
+    'protectedBySession' \
+    '[self.protectedObjects removeObject:scene]' \
+    '[self.protectedSceneIdentifiers removeObject:sceneIdentifier]' \
+    'stage=scene-protection-ended-v160' \
+    "160 must end only its own lease without removing another live protection"
 assert_method_contains "$MF_TASK_BRIDGE_SOURCE" \
     "refreshProtectedSessionSnapshotsForTrigger:" \
     'MFTaskPersistSuspendSnapshot(' \
@@ -1097,12 +1140,483 @@ do
     assert_file_contains "$MF_PROVIDER" "$final_context_fragment" \
         "149 final presentation-context evidence is incomplete: $final_context_fragment"
 done
-assert_file_sequence "$MF_PROVIDER" \
+for manager_context_fragment in \
+    'stage=presentation-manager-default-context-v150' \
+    'stage=presentation-manager-route-v150' \
+    'stage=presentation-manager-create-result-v150' \
+    'defaultPresentationContext' \
+    'crossOrientationPresentation' \
+    'managerCreatePresenterInvoked=1' \
+    'controllerOwnedHostInvoked=0' \
+    'fallbackToControllerAllowed=0' \
+    'contextMutationScope=%@'
+do
+    assert_file_contains "$MF_PROVIDER" "$manager_context_fragment" \
+        "150 native manager/context evidence is incomplete: $manager_context_fragment"
+done
+for layer_context_fragment in \
+    'stage=presentation-context-host-contract-v151' \
+    'stage=presentation-private-class-v151' \
+    'stage=presentation-object-abi-v151' \
+    'stage=presentation-layer-target-contract-v151' \
+    'hostTransformer' \
+    'layerPresentationOverrides' \
+    'resizesHostedContext' \
+    'presentedLayerTypes' \
+    '_defaultPresentationContext' \
+    'UISceneLayerPresentationContext' \
+    'UIMutableSceneLayerPresentationContext' \
+    'UISceneWindowLayerPresentationContext' \
+    'UIMutableSceneWindowLayerPresentationContext' \
+    'UISceneLayerTargetFactory' \
+    'UITransformer' \
+    'UIMutableTransformer' \
+    'createPresenterForLayerTarget:identifier:priority:' \
+    'hostTransformerSetterInvoked=0' \
+    'layerOverrideBlockInvoked=0' \
+    'createForLayerTargetInvoked=0'
+do
+    assert_file_contains "$MF_PROVIDER" "$layer_context_fragment" \
+        "151 transformer/layer-target evidence is incomplete: $layer_context_fragment"
+done
+for context_lifecycle_fragment in \
+    'stage=presenter-layer-context-v152' \
+    'stage=scene-layer-context-lifecycle-v152' \
+    '@"contextId"' \
+    '@"contextID"' \
+    '@"sourceContextId"' \
+    '@"sourceContextID"' \
+    '@"hostContextId"' \
+    '@"hostContextID"' \
+    '@"sourceContext"' \
+    '@"transaction-input"' \
+    '@"transaction-completion"' \
+    '@"foreground-lifecycle-ready"' \
+    '@"floating-presenter-active-hidden"' \
+    'targetFactoryInvoked=0' \
+    'layerTargetConstructed=0'
+do
+    if [ "$context_lifecycle_fragment" = 'stage=presenter-layer-context-v152' ]; then
+        assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+            "$context_lifecycle_fragment" \
+            "152 presenter layer-context evidence is incomplete"
+    else
+        assert_file_contains "$MF_PROVIDER" "$context_lifecycle_fragment" \
+        "152 Scene layer-context evidence is incomplete: $context_lifecycle_fragment"
+    fi
+done
+assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'stage=presenter-layer-context-v152' \
+    "152 full-screen presenter lifecycle must expose LayerHost Context IDs"
+assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'MFScenePresenterOwnerLayerContextEvidenceV152' \
+    "152 presenter evidence must use the bounded Context ID reader"
+assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    '@"layerContextEvidence"' \
+    "152 presenter snapshots must retain per-LayerHost Context ID evidence"
+for forbidden_152_invocation in \
+    'NSSelectorFromString(@"targetForExternalSceneID:")' \
+    'NSSelectorFromString(@"targetForUIWindow:")'
+do
+    assert_file_excludes "$MF_PROVIDER" "$forbidden_152_invocation" \
+        "152 must not construct a layer target: $forbidden_152_invocation"
+done
+for target_retention_fragment in \
+    'stage=pre-release-layer-target-v153' \
+    'MFScenePresenterOwnerCreateRetainedLayerTargetV153' \
+    'targetForContextID:' \
+    '@"@20@0:8I16"' \
+    'transition isEqualToString:@"assign-presenter"' \
+    '[identifier containsString:' \
+    'uniqueContextIDs.count != 1' \
+    'rootBounds.size.width > rootBounds.size.height' \
+    'contextId > 0' \
+    'MFScenePresenterOwnerLayerTargetRetentionSecondsV153' \
+    'targetFactoryInvoked=1' \
+    'targetRetained=1' \
+    'sourcePresenterRetained=0' \
+    'layerTargetPresenterInvoked=0'
+do
+    assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+        "$target_retention_fragment" \
+        "153 pre-release layer-target retention boundary is incomplete: $target_retention_fragment"
+done
+if [ "$(grep -Fc 'NSSelectorFromString(@"targetForContextID:")' "$MF_PRESENTER_OWNER_OBSERVER_SOURCE")" -ne 1 ]; then
+    fail "153 must invoke targetForContextID: from exactly one audited call site"
+fi
+for inactive_presenter_fragment in \
+    'stage=pre-release-layer-presenter-v154' \
+    'MFScenePresenterOwnerCreateInactiveLayerPresenterV154' \
+    'createPresenterForLayerTarget:identifier:' \
+    '@"@32@0:8@16@24"' \
+    'meiflow-pre-release-layer-' \
+    'MFScenePresenterOwnerInactivePresenterRetentionSecondsV154' \
+    'presenterCreateInvoked=%d' \
+    'presenterRetained=1' \
+    'presenterActivated=0' \
+    'activateInvoked=0' \
+    'modifyPresentationContextInvoked=0' \
+    'sourcePresenterRetained=0' \
+    'exactInvalidateInvoked=%d'
+do
+    assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+        "$inactive_presenter_fragment" \
+        "154 inactive layer-target presenter boundary is incomplete: $inactive_presenter_fragment"
+done
+if [ "$(grep -Fc 'NSSelectorFromString(@"createPresenterForLayerTarget:identifier:")' "$MF_PRESENTER_OWNER_OBSERVER_SOURCE")" -ne 1 ]; then
+    fail "154 must create an inactive layer-target presenter from exactly one audited call site"
+fi
+for forbidden_154_invocation in \
+    'NSSelectorFromString(@"createPresenterForLayerTarget:identifier:priority:")'
+do
+    assert_file_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+        "$forbidden_154_invocation" \
+        "154 must not activate or mutate the inactive presenter: $forbidden_154_invocation"
+done
+if sed -n '/static id MFScenePresenterOwnerCreateInactiveLayerPresenterV154(/,/static BOOL MFScenePresenterOwnerClassNameContains(/p' \
+        "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" | \
+        grep -Eq 'NSSelectorFromString\(@"activate"\)|NSSelectorFromString\(@"modifyPresentationContext:"\)'; then
+    fail "154 presenter creation/cleanup helpers must not activate or modify the presenter"
+fi
+for scene_layer_match_fragment in \
+    'stage=scene-layer-target-match-v157' \
+    'MFScenePresenterOwnerMatchLayerTargetV157' \
+    'sel_registerName("matchesLayer:")' \
+    '@"B24@0:8@16"' \
+    'MFScenePresenterOwnerLayerHostCandidatesV157' \
+    'maximumCandidates = 12' \
+    'maximumSceneLayers = 16' \
+    'scene, @"layerManager"' \
+    'layerManager, @"layers"' \
+    'sceneLayer, @"contextID"' \
+    'sceneLayer, @"contextId"' \
+    'matcherEligible ?' \
+    'kind=scene-layer-candidate' \
+    'kind=host-correlation' \
+    'matchesLayerInvoked=0 matchesLayer=0' \
+    'handleMainTransitionPrepareV162:' \
+    '@"prepare-sync"' \
+    '@"prepare-next-turn"' \
+    '@0.01, @0.025, @0.05' \
+    '@0.10, @0.25' \
+    '@"owner-release-pre"' \
+    '@"owner-release-post"' \
+    'matchesLayerInvoked=%d' \
+    'matchesLayerTrueCount=%lu' \
+    'activateInvoked=0' \
+    'deactivateInvoked=0' \
+    'ownerSetterInvoked=0' \
+    'businessMutation=0'
+do
+    assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+        "$scene_layer_match_fragment" \
+        "157 Scene-layer evidence boundary is incomplete: $scene_layer_match_fragment"
+done
+assert_method_sequence "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'handleMainTransitionPrepareV162:' \
+    'exactHomePrepare' \
+    'recordSceneLayerTargetMatchV157ForPresenter:' \
+    'dispatch_async(dispatch_get_main_queue()' \
+    'dispatch_after(dispatch_time(' \
+    "157 must sample synchronously, next-turn, then at bounded delays"
+assert_method_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'recordSceneLayerTargetMatchV157ForPresenter:' '"activate"' \
+    "157 matcher evidence method must not activate a presenter"
+assert_method_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'recordSceneLayerTargetMatchV157ForPresenter:' '"deactivate"' \
+    "157 matcher evidence method must not deactivate a presenter"
+assert_method_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'recordSceneLayerTargetMatchV157ForPresenter:' \
+    'modifyPresentationContext:' \
+    "157 matcher evidence method must not modify a presenter"
+if sed -n '/for (NSUInteger index = 0; index < hostLayers.count/,/@synchronized (self)/p' \
+        "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" | \
+        grep -Fq 'MFScenePresenterOwnerMatchLayerTargetV157'; then
+    fail "157 must never pass CALayerHost correlation objects to matchesLayer:"
+fi
+assert_file_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'stage=layer-target-match-v156' \
+    "157 must retire the invalid CALayerHost matcher stage"
+assert_file_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'MFScenePresenterOwnerSendVoidExactV155' \
+    "157 must keep the 155 active-send helper removed"
+assert_file_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'handleMainTransitionPrepareV155:' \
+    "163 must delete the superseded 155 active experiment from production source"
+assert_file_contains "$MF_ENVIRONMENT_HEADER" \
+    'MFSystemMainTransitionPrepareDidObserveNotification' \
+    "157 must reuse the exact-Prepare observation boundary"
+assert_file_sequence "$MF_ENVIRONMENT_SOURCE" \
+    '@"fromEnvironmentMode"' \
+    'MFSystemMainTransitionPrepareDidObserveNotification' \
+    'MFSystemAppSwitcherPublishState(' \
+    'transitionIdentifier,' \
+    "157 Prepare observation must remain independent of AppSwitcher changed-state publication"
+for active_handoff_fragment in \
+    'stage=active-owner-handoff-v162' \
+    'stage=prepare-time-target-v162' \
+    'attemptActiveOwnerHandoffV162ForTransitionID:' \
+    'earlyContextId' \
+    'currentContextId' \
+    'contextGenerationChanged' \
+    'eligibleLayerCount' \
+    'earlyMatcherTrueCount' \
+    'selectedBy' \
+    'single-current-layer' \
+    'early-target-match' \
+    'freshMatcherTrueCount == 1' \
+    'freshMatchedLayer == currentLayer' \
+    'MFScenePresenterOwnerCreateRetainedLayerTargetV153(' \
+    'MFScenePresenterOwnerCreateInactiveLayerPresenterV154(' \
+    'freshTargetInstalled' \
+    'earlyPresenterInvalidated' \
+    '@"meiflow-pre-release-layer-prepare-%u-%lu"' \
+    'freshIdentifierCanonical' \
+    'freshIdentifierDistinct' \
+    'viewTraversalSkippedByIdentifier=0' \
+    'exactIdentity' \
+    'uniqueSceneLayerTarget' \
+    'sourceHosts.count > 0' \
+    'sameLandscapeBounds' \
+    'remaining >= 12.0' \
+    'MFScenePresenterOwnerSendVoidExactV162(' \
+    'phase=activate-result' \
+    'phase=owner-assignment' \
+    'freshOwnerAssignment' \
+    'previousPresenter == nil' \
+    'newPresenter == retainedPresenter' \
+    '@"assign-presenter"' \
+    'ownerObject != sourceOwner' \
+    'observedScene == expectedScene' \
+    'ownerScene == expectedScene' \
+    'newRemote && newContext' \
+    'activeSceneProtectionLeaseTokenV162' \
+    'MFSceneExecutionLease' \
+    'MFScenePresentationLease' \
+    'MFSceneSurfaceHandoff' \
+    'publishHandoff:' \
+    'sceneProtectionActive' \
+    'phase=scene-protection-began' \
+    'phase=source-owner-release-observed' \
+    '@"post-activate-0.25"' \
+    '@"post-activate-1.00"' \
+    '@"post-activate-3.00"' \
+    '@"post-activate-10.00"' \
+    '@"owner-assignment-timeout"' \
+    '@"source-context-host-missing"' \
+    '@"source-owner-release-timeout"' \
+    'cleanupActiveOwnerV162ForGeneration:' \
+    '"deactivate"' \
+    'modifyPresentationContextInvoked=0' \
+    'hostRevealed=0'
+do
+    assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+        "$active_handoff_fragment" \
+        "163 prepare-time target/owner/execution boundary is incomplete: $active_handoff_fragment"
+done
+for lease_fragment in \
+    'beginProtectingSceneObject:' \
+    'stopProtectingSceneLeaseToken:' \
+    'sceneIdentifier' \
+    'invalidateWithReason:'
+do
+    assert_file_contains "$MF_SCENE_EXECUTION_LEASE_SOURCE" \
+        "$lease_fragment" \
+        "163 execution lease boundary is incomplete: $lease_fragment"
+done
+for lease_fragment in \
+    'presentationView' \
+    '"deactivate"' \
+    '"invalidate"' \
+    'strcmp(types, "v16@0:8")'
+do
+    assert_file_contains "$MF_SCENE_PRESENTATION_LEASE_SOURCE" \
+        "$lease_fragment" \
+        "163 presentation lease boundary is incomplete: $lease_fragment"
+done
+assert_file_sequence "$MF_SCENE_HANDOFF_SOURCE" \
+    'closeWithReason:' \
+    'invalidateWithReason:' \
+    'NSError *presentationError' \
+    'invalidateWithError:' \
+    "163 close must end execution protection before presenter teardown"
+assert_file_contains "$MF_SCENE_HANDOFF_REGISTRY_SOURCE" \
+    'claimHandoffForScene:' \
+    "163 handoff registry must expose exact-Scene one-shot claiming"
+assert_file_contains "$MF_SCENE_HANDOFF_REGISTRY_SOURCE" \
+    'hasPendingClaimForScene:' \
+    "163 handoff registry must expose consumer-first admission"
+assert_method_sequence "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'attemptActiveOwnerHandoffV162ForTransitionID:' \
+    'hasPendingClaimForScene:sourceScene' \
+    'reason=no-exact-scene-consumer' \
+    'return;' \
+    'MFScenePresenterOwnerCreateRetainedLayerTargetV153(' \
+    "163 must reject ordinary Home transitions before target creation"
+assert_file_contains "$MF_SCENE_SURFACE_CONTAINER_SOURCE" \
+    'presentationView.center = CGPointMake(' \
+    "163 Surface container must center the native presentation without a transform"
+assert_file_excludes "$MF_SCENE_SURFACE_CONTAINER_SOURCE" \
+    'presentationView.transform =' \
+    "163 Surface container must never overwrite the native presentation transform"
+assert_file_contains "$MF_SCENE_SURFACE_CONTAINER_SOURCE" \
+    'MFSceneSurfaceTransformIsExactQuarterTurn' \
+    "165 orientation normalization must admit only an exact quarter turn"
+assert_file_contains "$MF_SCENE_SURFACE_CONTAINER_SOURCE" \
+    'CGAffineTransformInvert(self.presentationTransform)' \
+    "165 must derive normalization from the observed transform, not a guessed direction"
+assert_file_contains "$MF_SCENE_SURFACE_CONTAINER_SOURCE" \
+    '[normalizationView addSubview:presentationView]' \
+    "165 must normalize through an outer wrapper without mutating the system View"
+assert_file_contains "$MF_SCENE_HANDOFF_SESSION_SOURCE" \
+    'surfaceContainer.orientationNormalizationSupported' \
+    "165 session readiness must fail closed on an unsupported presentation transform"
+assert_file_contains "$MF_SCENE_HANDOFF_PROVIDER_SOURCE" \
+    'claimHandoffForScene:self.expectedScene' \
+    "163 handoff provider must wait only for the exact expected Scene"
+assert_file_contains "$MF_SCENE_HANDOFF_PROVIDER_SOURCE" \
+    'legacyFallback=0' \
+    "163 handoff provider must not fall back to the legacy presenter route"
+assert_file_contains "$MF_SCENE_HANDOFF_SESSION_SOURCE" \
+    'MFSceneSurfaceContainerView' \
+    "163 hosted session must expose the transform-preserving Surface container"
+assert_file_excludes "$MF_PROVIDER" \
+    'prepareTransitionHandoffSessionForRequest:' \
+    "the legacy iOS17 provider must not own the 163 transition handoff"
+assert_file_contains "$MF_SERVICE_SOURCE" \
+    'MFSmallWindowSurfaceLeaseAcquireTarget(' \
+    "Service must record target acquisition before source release"
+assert_file_contains "$MF_SERVICE_SOURCE" \
+    'MFSmallWindowSurfaceTransferPhaseTargetAcquired' \
+    "Service must admit source release only after target acquisition"
+assert_file_contains "$MF_SCENE_HANDOFF_SOURCE" \
+    'observeSourceOwnerReleaseForScene:' \
+    "165 Handoff must own exact source-owner release state"
+assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'businessHandoffNotified' \
+    "165 owner-setter evidence must notify the claimed business Handoff"
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    'pollHomeUnderlayDemotionForBundleIdentifier:' \
+    'activeSession.sourceOwnerReleaseObserved' \
+    'sourceReleaseAuthority = makeBeforeBreak' \
+    '@"exact-handoff-owner-setter"' \
+    'MFSmallWindowSurfaceLeaseReleaseSource(' \
+    "165 make-before-break release must use exact Handoff authority"
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    'pollHomeUnderlayDemotionForBundleIdentifier:' \
+    'if (!makeBeforeBreak)' \
+    'MFSmallWindowSurfaceLeaseReleaseSource(' \
+    'MFSmallWindowSurfaceLeaseCancelTransfer(' \
+    'home-underlay-owner-release-timeout' \
+    "165 timeout must not fake source release on make-before-break"
+assert_file_contains "$MF_SURFACE_LEASE_SOURCE" \
+    'MFSmallWindowSurfaceCommitDispositionWaitForSourceRelease' \
+    "164 SurfaceLease must classify the make-before-break wait"
+assert_method_sequence "$MF_SERVICE_SOURCE" \
+    'waitForSurfaceForCoordinator:' \
+    'MFSmallWindowSurfaceLeaseCommitDisposition(' \
+    'MFSmallWindowSurfaceCommitDispositionWaitForSourceRelease' \
+    'floating-surface-awaiting-source-release-v164' \
+    'MFSmallWindowSurfaceLeaseCommitTarget(' \
+    "164 must wait for source release before committing the ready Surface"
+assert_method_sequence "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'hasClaimedActiveSceneSurfaceHandoffV164ForScene:' \
+    'activeSceneSurfaceHandoffV163' \
+    'handoff.claimed' \
+    '!handoff.closed' \
+    'handoff.presentationLease.scene == scene' \
+    "164 claimed-handoff guard must match exact Scene ownership"
+assert_method_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'maybeCreateRetainedLayerTargetV153ForObservation:' \
+    'hasClaimedActiveSceneSurfaceHandoffV164ForScene:' \
+    "164 target seeding must not replace a claimed Handoff"
+assert_method_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'maybeCreateInactiveLayerPresenterV154ForObservation:' \
+    'business-session-owns-exact-scene-handoff' \
+    "164 inactive Presenter seeding must not clean a claimed Handoff"
+assert_method_sequence "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'attemptActiveOwnerHandoffV162ForTransitionID:' \
+    'earlyMatcherTrueCount' \
+    'currentContextId' \
+    'MFScenePresenterOwnerCreateRetainedLayerTargetV153(' \
+    'freshMatcherTrueCount == 1' \
+    'MFScenePresenterOwnerCreateInactiveLayerPresenterV154(' \
+    'gatePassed = stateCurrent' \
+    'freshTargetInstalled' \
+    'activeOwnerAttemptedGenerationV162 = freshGeneration' \
+    'MFScenePresenterOwnerSendVoidExactV162(' \
+    'phase=activate-result' \
+    "161 must install one prepare-time fresh target before one activate"
+if [ "$(sed -n '/^- (void)attemptActiveOwnerHandoffV162ForTransitionID:/,/^- (void)observeActiveOwnerSetterV162:/p' \
+        "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" | grep -Fc '"activate",')" -ne 1 ]; then
+    fail "161 must send activate from exactly one audited call site"
+fi
+assert_method_sequence "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'sampleActiveOwnerV162WithPhase:' \
+    '@"post-activate-0.25"' \
+    '!currentOwner || !sceneProtectionActive' \
+    '!remote || !contextPresent' \
+    'cleanupActiveOwnerV162ForGeneration:' \
+    '@"source-context-host-missing"' \
+    "161 must fail closed by +0.25s without target owner and source Context Host"
+assert_method_sequence "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'sampleActiveOwnerV162WithPhase:' \
+    '@"post-activate-3.00"' \
+    '!sourceOwnerReleased' \
+    'cleanupActiveOwnerV162ForGeneration:' \
+    '@"source-owner-release-timeout"' \
+    "161 must require the full-screen source owner to release after target overlap is live"
+assert_method_sequence "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'cleanupActiveOwnerV162ForGeneration:' \
+    'stopProtectingSceneLeaseToken:' \
+    'MFScenePresenterOwnerSendVoidExactV162(' \
+    '"deactivate"' \
+    'MFScenePresenterOwnerInvalidateInactivePresenterV154(' \
+    'phase=cleanup' \
+    "160 cleanup must end Scene protection before deactivating and invalidating the presenter"
+if sed -n '/^- (void)attemptActiveOwnerHandoffV162ForTransitionID:/,/^- (void)cleanupActiveOwnerV162ForGeneration:/p' \
+        "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" | \
+        grep -Fq 'modifyPresentationContext:'; then
+    fail "161 active overlap must not call modifyPresentationContext:"
+fi
+assert_method_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'observeActiveOwnerSetterV162:' '@"replace-presenter"' \
+    "161 must keep the verified fresh assignment and not restore replace-presenter fallback"
+assert_method_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'attemptActiveOwnerHandoffV162ForTransitionID:' \
+    '@"meiflow-prepare-layer-' \
+    "162 must remove the unrecognized fresh identifier prefix"
+assert_method_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'observeActiveOwnerSetterV162:' 'NSClassFromString(@"FBUpdateSceneTransaction")' \
+    "161 must isolate TaskBridge protection without adding the heavier Scene update transaction"
+assert_method_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
+    'observeActiveOwnerSetterV162:' 'attachHostView:' \
+    "161 must not attach or reveal a business shell"
+for forbidden_151_invocation in \
+    'NSSelectorFromString(@"setHostTransformer:")' \
+    'NSSelectorFromString(@"modifyLayerPresentationOverrideContextForLayerTarget:block:")' \
+    'NSSelectorFromString(@"createPresenterForLayerTarget:identifier:")' \
+    'NSSelectorFromString(@"createPresenterForLayerTarget:identifier:priority:")'
+do
+    assert_file_excludes "$MF_PROVIDER" "$forbidden_151_invocation" \
+        "151 must remain getter/metadata-only: $forbidden_151_invocation"
+done
+assert_method_sequence "$MF_PROVIDER" \
+    'finishReadyScene:' \
     'stage=presentation-route-decision-v149' \
     'MFSceneSessionLogPresentationManagerHandoffABIV148(' \
-    'if (useNativeCrossOrientationManager)' \
-    'MFSceneSessionLogSceneViewControllerABIV147(' \
-    "Manager ABI evidence must run before either presenter branch"
+    'MFSceneSessionCreatePresenterHostView(' \
+    '&presentationManager' \
+    "150 must route the exact Scene into one system PresentationManager transaction"
+if [ "$(grep -Fc 'MFSceneSessionCreateControllerOwnedHostView(' "$MF_PROVIDER")" -ne 1 ]; then
+    fail "150 must retain only the rejected Controller helper definition, never an active call"
+fi
+if [ "$(grep -Fc 'MFSceneSessionLogSceneViewControllerABIV147(' "$MF_PROVIDER")" -ne 1 ]; then
+    fail "150 must not run the rejected Controller ABI path during a small-window request"
+fi
+assert_file_excludes "$MF_PROVIDER" \
+    'useNativeCrossOrientationManager' \
+    "150 must remove the misleading cross-orientation Controller route name"
 if sed -n '/static void MFSceneSessionLogPresentationContextV149(/,/static BOOL MFSceneSessionGeometrySnapshotMatchesFrame(/p' \
         "$MF_PROVIDER" | grep -Fq 'MFSceneSessionSetInteger'; then
     fail "149 context evidence helper must not invoke any geometry or orientation setter"
@@ -1422,23 +1936,22 @@ assert_method_sequence "$MF_PRESENTER_SOURCE" "handleEdgeHiddenDrag:" \
     "self.restoreMinimizedRequestHandler();" \
     "EdgeHidden restore must snap the capsule before the void callback"
 
-# A failed keepalive presenter release is not a report terminal: the same
-# visible presentation is still alive and a second close attempt must be able
-# to append its eventual terminal event.  The failure nevertheless has to end
-# the router transition explicitly so that retry is admitted.
+# White-bar close commits its visual result synchronously. Background failure
+# is terminal and may not restore an empty Shell or publish retained provenance.
 assert_method_sequence "$MF_SERVICE_SOURCE" \
     "beginKeepAliveCloseForCoordinator:" \
-    '@"close-failed-presentation-retained"' \
-    'terminal:NO];' \
-    '[self.router worker:self didReachTerminalEvent:' \
-    '@"close-failed-presentation-retained"];' \
-    "Keepalive release failure must remain nonterminal and unlock the router"
-assert_method_sequence "$MF_SERVICE_SOURCE" "worker:" \
-    'if ([event isEqualToString:@"close-failed-presentation-retained"])' \
-    "record.transitionInFlight = NO;" \
-    "worker.context.transitionInFlight = NO;" \
-    "[self finishRouterTransitionForBundleIdentifier:" \
-    "Failed keepalive release must clear the close transaction for retry"
+    '@"closed-system-background-failed-after-visual-detach-v167"' \
+    '@"visualShellDetachedSynchronously": @YES' \
+    '@"retainedProvenancePublished": @NO' \
+    'terminal:YES];' \
+    "Background failure after visual close must fail closed without a black Shell"
+assert_method_sequence "$MF_COORDINATOR_SOURCE" \
+    "closePreservingApplicationTaskWithCompletion:" \
+    "[self.presenter detachHostViewForRequest:request];" \
+    "self.hostViewPresented = NO;" \
+    "self.activeRequest = nil;" \
+    "[session preserveApplicationTaskWithCompletion:" \
+    "Visual close must detach before the asynchronous background transaction"
 
 # Keepalive selection is owned by the actual floating state and SurfaceLease,
 # not by a whitelist of close reasons.  Router reasons may choose which record
@@ -1624,8 +2137,12 @@ assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
     "Presenter scale must come from the shared Lightweight geometry"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "showStartupCoverForBundleIdentifier:" \
-    'MFSmallWindowStartupGeometry(' \
-    "Cold-start artwork must use the shared global geometry"
+    'MFSmallWindowStartupPresentationGeometry(' \
+    "Cold-start artwork must use the unified presentation geometry"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "showStartupCoverForBundleIdentifier:" \
+    'MFSmallWindowResolveStartupRoleGeometry(' \
+    "Cold-start artwork must resolve Lightweight or Mini from one role geometry"
 assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
     'MFSmallWindowGlobalGeometryPreferenceCGFloat(' \
     "global geometry must own one legacy-aware read boundary"

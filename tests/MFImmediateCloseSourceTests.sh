@@ -17,6 +17,7 @@ trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowService.m" > "$MF_SERVICE"
 MF_SCENE_PROVIDER="$MF_PROJECT_DIR/SmallWindow/MFSceneSessionProviderIOS17.m"
+MF_BACKGROUND_TRANSITION="$MF_PROJECT_DIR/SmallWindow/MFSceneSystemBackgroundTransition.m"
 
 fail() {
     echo "MFImmediateCloseSourceTests failed: $1" >&2
@@ -144,9 +145,9 @@ if grep -Fq 'pollKeepAliveCloseForSession:' "$MF_SERVICE"; then
     fail "keepalive close must not retain the recurring owner poll"
 fi
 for required in \
-    '@"closed-keepalive-system-background-rejected-failed-closed"' \
+    '@"closed-system-background-failed-after-visual-detach-v167"' \
     '[root.retainedBackgroundTasks removeObjectForKey:bundleIdentifier]' \
-    '@"exactSessionRetained": @NO' \
+    '@"visualShellDetachedSynchronously": @YES' \
     '@"applicationTaskRetentionClaimed": @NO' \
     '@"retainedProvenancePublished": @NO'; do
     if ! printf '%s\n' "$begin_region" | grep -Fq "$required"; then
@@ -157,20 +158,34 @@ if grep -Fq '@"closed-keepalive-owner-indeterminate"' "$MF_SERVICE"; then
     fail "legacy indeterminate timeout must not be treated as retained keepalive"
 fi
 
-for required in 'MFSceneSessionCommitSystemBackground(' \
+for required in 'MFSceneSystemBackgroundTransitionPerform(' \
     '@"updateSettings:withTransitionContext:"' \
     '@"updateSettingsWithBlock:"' \
-    '@"setForeground:", 0' \
-    '@"setBackgrounded:", 1' \
+    '@"setForeground:"' \
+    '@"setBackgrounded:"' \
     '@"systemBackgroundReadback"' \
     '@"systemLifecycleReadback"' \
     '@"exactIdentityPreserved"' \
-    'MFSceneSessionSystemBackgroundLifecycleReadback' \
     '@"boundedCompletionVerificationUsed"' \
-    '@"recurringOwnerPollUsed": @NO'; do
-    contains "$MF_SCENE_PROVIDER" "$required" \
-        "Scene provider must commit and verify the exact system background transaction: $required"
+    '@"recurringOwnerPollUsed"'; do
+    contains "$MF_BACKGROUND_TRANSITION" "$required" \
+        "shared component must commit and verify the exact system background transaction: $required"
 done
+
+coordinator_close_region=$(method_occurrence_region "$MF_COORDINATOR" \
+    'closePreservingApplicationTaskWithCompletion:' 2)
+detach_line=$(printf '%s\n' "$coordinator_close_region" |
+    grep -n 'detachHostViewForRequest:request' | head -1 | cut -d: -f1)
+background_line=$(printf '%s\n' "$coordinator_close_region" |
+    grep -n '\[session preserveApplicationTaskWithCompletion:' |
+    head -1 | cut -d: -f1)
+if [ -z "$detach_line" ] || [ -z "$background_line" ] ||
+   [ "$detach_line" -ge "$background_line" ]; then
+    fail "visual Shell detach must complete before asynchronous Scene backgrounding"
+fi
+contains "$MF_COORDINATOR" \
+    'it must never leave an empty black Shell onscreen' \
+    "keepalive close must document the irreversible visual boundary"
 
 contains "$MF_SERVICE" 'BOOL retainedIdentityExact =' \
     "background retention must verify the strongly retained Scene/handle/process chain"
