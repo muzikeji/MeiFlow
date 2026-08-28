@@ -23,6 +23,7 @@
 #import "MFSceneOrientationAuthorityProbe.h"
 #import "MFSceneLaunchLayoutContextProbe.h"
 #import "MFWorkspaceApplicationContextBuilderObserver.h"
+#import "MFWorkspaceLayoutStateBuilderObserver.h"
 #import "MFPassThroughWindow.h"
 #import "MFSmallWindowCoordinator.h"
 #import "MFSmallWindowEnvironment.h"

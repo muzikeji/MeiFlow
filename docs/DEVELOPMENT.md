@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
-更新日期：2026-08-27
-171真机已确认前台微信按source-release-first复用同一Scene并完成Mini/Floating commit；174证明Direct拿到真实但空的portrait Workspace context，而系统同时存在`modifyApplicationContext:`、requested entity/space/attributes与layout-state builder ABI。当前源码候选`0.8.8-175`只观察正常系统对`modifyApplicationContext:`的真实调用时序和current Main layout值。runtime `0.8.8` / build `808` / schema `68`
+更新日期：2026-08-28
+171真机已确认前台微信按source-release-first复用同一Scene并完成Mini/Floating commit；175证明系统`modifyApplicationContext:`只加入target entity，layout仍portrait/empty，约0.413秒后才由后续阶段生成完整横屏state。当前源码候选`0.8.8-176`只观察`layoutStateForApplicationTransitionContext:`的输入、原返回state与after context同步关系。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,6 +32,17 @@
 
 ## 2. 当前待开发项
 
+### D0.AB `0.8.8-176` layout-state builder 返回值透传取证
+
+- **175真机时序**：最终有效SpringBoard PID=`27817`、王者PID=`27856`。exact hook一次安装成功；64/64 MainWorkspace调用均`mainThread=1/originalCallCount=1/argumentsForwardedUnchanged=1`。六次王者相关modify均只有`entities 0→1`，`contextOrientation 0→0/layoutOrientation 1→1/requestedSpace=environment=attributes=0`。真正成功的sequence 62发生在MainTransition Prepare前约0.413秒；Prepare后约1.041秒的current Main layout已为`orientation=3/space=1/environment=3/elements=1/attributes contentOrientation=3+sizingPolicy=2`，App Bridge=`852×393`。所以modify block不是layout population阶段。
+- **176单一问题**：系统是否在entity-only context之后调用exact `SBWorkspaceTransitionRequest -layoutStateForApplicationTransitionContext:` (`@24@0:8@16`)，以及original返回的state是否已完整横屏、是否与`after context.layoutState`同一对象。该问题决定Direct能否复用非commit builder，还是必须继续观察transaction pre-execute。
+- **176结构**：新增独立`MFWorkspaceLayoutStateBuilderObserver`，不修改174/175组件。只在base class direct method和exact ABI同时成立时安装一个hook；仅`SBMainWorkspaceTransitionRequest`递增最多128次sequence。wrapper读取before context，同一request/selector/context调用original恰好一次，读取原返回state与after context，再原样`return returnedState`。详细日志只对含App entity、返回landscape或返回elements非0的调用输出。
+- **取证字段**：request/context/token/bundle；before context orientation/preferred/requested space/environment/attributes与before layout token；returned layout orientation/primary/space/environment/elements/map/attributes及contentOrientation/sizingPolicy；after context layout token/orientation；`returnedMatchesAfter`与`beforeMatchesReturned`。集合最多6项，字符串有界；无任意private description。
+- **硬边界**：Observer不导入或进入Direct provider；原context不替换，original一个调用点，原返回对象一个return点。无额外builder/setter、无IMP、无ivar值读写、无`NSInvocation`、无Scene/layout/presentation mutation、无Workspace commit；hook不可用时最多6次0.5秒重试后只报告失败。
+- **离线验证**：独立arm64e Objective-C `-Wall -Wextra -Werror`语法编译、`git diff --check`和完整`tests/run.sh`通过。测试日志=`/private/tmp/meiflow-088176-tests.log`，`49859` bytes/`224`行，SHA-256=`fc57b93dec233b8018159827ffc8cf54e33c9cfa00a1f1263ec8760d28d5589d`。Final构建日志=`/private/tmp/meiflow-088176-build.log`，`10905` bytes/`128`行，SHA-256=`cc729f95880396787d25b9d50f02b05e0f53503657d54a4cdf3d87c5e548462f`。
+- **候选包**：`packages/com.xcode.meiflow_0.8.8-176_iphoneos-arm64e.deb`，`742222` bytes，SHA-256=`5d92c89fbb712f9dbe3a620c5a6275f5456d0e12c15700f38ff767abe635ce99`；control=`0.8.8-176/iphoneos-arm64e/Installed-Size 2572`；主/Prefs UUID=`132CFF7E-CAB4-36CE-8419-15AA59FF9D71` / `B6950D4D-D4CB-302F-99C3-0A3124B8357A`，均为arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/object/debug载荷；审计目录=`/private/tmp/meiflow-088176-final-audit.mYpjsp`。
+- **真机测试设计**：安装176并确保正确UUID注入后，只做一次竖屏Home正常冷启动王者并等待至少6秒。必须先见`layout-state-builder-hook-v176 installed=1`；随后按request token将`layout-state-builder-call/output/mappings-v176`与MainTransition Prepare对时。本包不测Panda，不调用builder候选。
+
 ### D0.AA `0.8.8-175` application-context builder 透传时序取证
 
 - **174真机根因**：正常冷王者PID=`24683`并发布`orientation=3/bounds=852×393`；Panda Direct另起PID=`24690`。Direct真实request/context分别为`SBMainWorkspaceTransitionRequest/SBWorkspaceApplicationSceneTransitionContext`，但`contextOrientation=0/layoutOrientation=1/space=0/elements=map=layoutAttributes=0`，entity仅`layoutRole=0/contentOrientation不可读/attributes=nil`。之后Scene/server/parameter/Presenter/Host均为`852×393`、CALayerHost/live binding成立，App client却为`orientation=1/bounds=393×852`，最终`client-native-orientation-surface-timeout`；无Crash/watchdog/jetsam。
@@ -41,7 +52,7 @@
 - **硬边界**：Observer不导入或进入`MFIOS17SceneSessionProvider`；原block不包裹、不复制、不替换，original恰好一次。无`method_getImplementation`、无ivar值读写、无`NSInvocation`、无requested setter/builder调用、无Direct request修改、无Scene/layout/presentation mutation、无Workspace commit；hook不可用时最多6次0.5秒重试后只报告失败。
 - **离线验证**：独立arm64e Objective-C `-Wall -Wextra -Werror`语法编译、`git diff --check`和完整`tests/run.sh`通过。测试日志=`/private/tmp/meiflow-088175-tests.log`，`49677` bytes/`223`行，SHA-256=`93438f3c46e1fc59c380f225f375a7ee826ce3d440677efd2da0c5577946a5e5`。Final构建日志=`/private/tmp/meiflow-088175-build.log`，`10804` bytes/`127`行，SHA-256=`cae07914a112ccdf2183da484cb957516efe114674d81e2c69ccb5ee57b6895f`。
 - **候选包**：`packages/com.xcode.meiflow_0.8.8-175_iphoneos-arm64e.deb`，`738242` bytes，SHA-256=`e79393a9e88f02b8bdab066297515e561776d620251ad69a918834ba714288b8`；control=`0.8.8-175/iphoneos-arm64e/Installed-Size 2556`；主/Prefs UUID=`B85FC346-654D-390D-A041-8BABFDA1B7F5` / `A1CB0274-5520-3195-AA2D-AA5628AFC828`，均为arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/object/debug载荷；审计目录=`/private/tmp/meiflow-088175-final-audit.8zKlhl`。
-- **真机测试设计**：安装175并重载后，只做一次“竖屏Home清理王者后台→点击桌面王者→横屏稳定后等待至少6秒”。必须先见`layout-builder-hook-v175 installed=1`，再按sequence观察`layout-builder-modify/requested/mappings-v175`，并得到`layout-authority-current-state/mappings-v175`。本包不再测Panda；174 Direct空context已闭合。若正常启动没有目标modify命中，也作为明确负证据，禁止直接实现setter。
+- **真机验收**：已完成。最终有效raw=`/private/tmp/meiflow-088175-retest.98lM6j/idevicesyslog-full.txt`，`859742653` bytes/`5052433`行，SHA-256=`0dfa2594643f7e9eaa66a6dd18c10c4dbf403b5d026b60cb7815c80e2bc6dd32`；有效设备归档=`final-logarchive.tar`，`198778880` bytes，SHA-256=`fd447286bfc26077d53a1fe32e49c7019829e2164b0fd2313ae56c3b4bd4a8b9`；聚焦归档=`archive-meiflow-103000-103240.txt`，`355759` bytes/`2229`行，SHA-256=`494dd97679d65c9f05b800382298831eae6f630fe753d7e58cbd838e09c4184f`。hook稳定、42 target method/16 property与最终Main layout数值闭合；176接替layout-state builder返回不确定性。
 
 ### D0.Z `0.8.8-174` System Layout Context Builder 纯取证
 
