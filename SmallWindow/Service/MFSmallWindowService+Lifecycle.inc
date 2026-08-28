@@ -329,9 +329,7 @@
     MFSceneOrientationAuthorityProbe *orientationAuthorityProbe =
         [MFSceneOrientationAuthorityProbe sharedProbe];
     [orientationAuthorityProbe start];
-    [[MFSceneLaunchLayoutContextProbe sharedProbe] start];
-    [[MFWorkspaceApplicationLaunchPreparationObserver sharedObserver] start];
-    [[MFWorkspaceAppActivationTransactionObserver sharedObserver] start];
+    NSLog(@"[MeiFlow] small-window evidence stage=workspace-orientation-clean-control-v180 activeWorkspaceEvidenceHooks=0 retainedOrientationTimeline=1 sceneLaunchProbeStarted=0 applicationContextBuilderStarted=0 layoutStateBuilderStarted=0 transactionFactoryStarted=0 appActivationTransactionStarted=0 launchPreparationStarted=0 workspaceCommitted=0 businessMutation=0");
     MFSceneTaskLifecycleBridge *taskBridge =
         [MFSceneTaskLifecycleBridge sharedBridge];
     taskBridge.frontDisplayDidChangeObserver = ^(id frontDisplay) {

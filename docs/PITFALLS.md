@@ -5,6 +5,14 @@
 
 > 本文从同级历史文件 `../MeiFlow_真机踩坑与技术优化.md` 提取已经有明确症状、日志、源码修复或重复观察支持的坑。它不是功能承诺，也不是私有 API 使用清单。每条都要区分“历史已验证”“当前源码护栏”“仍待当前版本真机复核”。没有证据的新猜测只能进入 `DEVELOPMENT.md`。
 
+## 179：App Scene横屏不等于Main Display横屏
+
+- **版本/证据**：`0.8.8-179`，系统日志、最终logarchive及12.445秒录屏。王者cold/hot request overall layout始终orientation 1；`FBSDisplayLayout`为portrait/393×852且王者primary frame同为393×852。App server/client同时为orientation 3/bounds 852×393/angle 90。
+- **症状**：王者内容侧转90°显示在竖屏画布；微信系统通知、Dynamic Island和白条保持竖屏。ReplayKit在录屏期锁定竖屏编码，但方向分裂在录屏前的cold/hot启动已经成立，不是录屏制造。
+- **错误假设**：看到App Bridge=`landscape/852×393`或Scene server orientation=3，就把整个系统横屏合同写成已满足，随后只调整通知、白条或小窗几何。
+- **当前规则**：必须分别验证Main Display overall orientation/bounds/primary frame与App Scene client orientation/bounds。两层不一致时禁止手工旋转系统overlay、交换frame或按bundle特判；先用无近期Workspace证据Hook的180控制包验证正常全屏路径。
+- **状态**：方向分裂已验证；具体生产根因未定。179 handle参数类门不匹配，generic/preflight/transaction下游已排除。完整证据见[`evidence/179_MAIN_DISPLAY_ORIENTATION_SPLIT_ANALYSIS.md`](evidence/179_MAIN_DISPLAY_ORIENTATION_SPLIT_ANALYSIS.md)。
+
 ## 176/177：selector与ABI存在，不代表目标启动路径调用
 
 - **版本/证据**：`0.8.8-176/177`，iPhone16,1 / iOS 17.1.1。两版启动归档均证明本类direct method、exact ABI和hook predecessor成立；正常冷启动王者同时有MainTransition、FrontBoard Scene、system Presenter/CALayerHost与App Bridge=`852×393`完整证据。

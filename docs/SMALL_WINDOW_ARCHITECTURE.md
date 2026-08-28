@@ -1,6 +1,6 @@
 # SmallWindow 原生 Scene 架构
 
-状态：`0.8.8-179` 源码候选，runtime build `808`，report schema `68`。
+状态：`0.8.8-180` 源码候选，runtime build `808`，report schema `68`。
 
 169 由 168 真机日志和旧 72 源码共同约束：保留已经成立的原生 Scene、严格
 aspect-fit、SurfaceLease、Mini/EdgeHidden 与 exact owner handoff；删除全屏 Workspace
@@ -31,8 +31,11 @@ transaction时完成request/transaction context的layout population。177设备r
 相邻边界并按request token对齐。178设备证明成功request在这三个入口之前已完整，同时取得重载后
 多次真实图标点击只形成entity-only request的全局症状。179新增
 `MFWorkspaceApplicationLaunchPreparationObserver`，只观察Scene-handle resolution、generic execute与
-preflight三个更上游边界；175/176/177退出主动启动，178保留下游锚点。所有observer均不进入Direct
-provider，也不参与Router或Provider决策。
+preflight三个更上游边界。179设备证明王者request在generic/preflight前已经是overall portrait，
+Main Display保持1/393×852而App Scene/client为3/852×393；handle参数因不是MainWorkspace request被
+类门过滤。用户重装并以王者首启仍复现，排除首App顺序。180作为clean control退役174–179所有
+Workspace证据入口，仅保留`MFSceneOrientationAuthorityProbe`既有只读方向时间线；源码和测试仍
+链接保存，不参与Router或Provider决策。
 
 ## 1. 目录与职责
 

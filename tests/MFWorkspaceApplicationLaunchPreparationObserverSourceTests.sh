@@ -34,15 +34,15 @@ require "$MF_HEADER" \
 require "$MF_HEADER" \
     'original result unchanged' \
     "179 responsibility must preserve every original result"
-require "$MF_SERVICE" \
+reject "$MF_SERVICE" \
     'MFWorkspaceApplicationLaunchPreparationObserver.h' \
-    "SmallWindow service must import the independent 179 observer"
-require "$MF_LIFECYCLE" \
+    "179 evidence source must remain archived outside the active service"
+reject "$MF_LIFECYCLE" \
     '[[MFWorkspaceApplicationLaunchPreparationObserver sharedObserver] start];' \
-    "179 exact hooks must start with the SpringBoard service"
-require "$MF_LIFECYCLE" \
+    "179 exact hooks must not start in package 180"
+reject "$MF_LIFECYCLE" \
     '[[MFWorkspaceAppActivationTransactionObserver sharedObserver] start];' \
-    "178 downstream observer must remain the 179 correlation anchor"
+    "178 downstream anchor must not start in package 180"
 
 for required in \
     'SBMainDisplaySceneManager' \

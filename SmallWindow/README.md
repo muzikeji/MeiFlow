@@ -1,7 +1,7 @@
 # SmallWindow
 
 SmallWindow 承载真实 system-owned App Scene，并以 Lightweight、Mini、EdgeHidden 三种角色
-等比显示。当前源码候选为 `0.8.8-179`；完整离线测试与 arm64e Release 编译通过，真机四方向
+等比显示。当前源码候选为 `0.8.8-180`；完整离线测试与 arm64e Release 编译通过，真机四方向
 矩阵待验收。
 
 详细生命周期、证据和验收边界见

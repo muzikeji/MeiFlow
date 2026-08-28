@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-28
-171真机已确认前台微信按source-release-first复用同一Scene并完成Mini/Floating commit；178证明成功冷启动request在App Activation execute/select/set-current之前已具备完整横屏Layout，同时记录到重载后17次真实点击中前16次只有entity-only request、最后一次成功后App恢复。当前源码候选`0.8.8-179`只观察Scene-handle、generic execute与preflight三个上游准备边界。runtime `0.8.8` / build `808` / schema `68`
+171真机已确认前台微信按source-release-first复用同一Scene并完成Mini/Floating commit；179日志与录屏证明王者App Scene/client为orientation 3/852×393时，Main Display仍为orientation 1/393×852，系统通知、Dynamic Island与白条均服从竖屏基准。用户重装179并让王者作为首App仍复现，已排除首App顺序解释。当前源码候选`0.8.8-180`退役174–179全部主动Workspace证据Hook，作为系统全屏横屏干净控制包。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,6 +32,16 @@
 
 ## 2. 当前待开发项
 
+### D0.AF `0.8.8-180` Workspace orientation clean control
+
+- **179真机裁决**：设置第一次点击成功，王者冷/热和微信均可启动，全局首次点击锁本轮不再追。王者cold/hot request在generic execute前已为`contextOrientation=0/layoutOrientation=1/space=1/environment=3/elements=1/attributes=1`，preflight=`1`且全链不变；系统`FBSDisplayLayout`全程portrait 1/393×852，王者primary frame=393×852，但App server/client=`orientation 3/bounds 852×393/angle 90`。录屏中的横屏App内容、竖屏通知/白条与该分裂一致。用户随后重装179并以王者作为首App仍复现且首次点击成功，否定“首个竖屏App播种方向”解释。完整证据见[`evidence/179_MAIN_DISPLAY_ORIENTATION_SPLIT_ANALYSIS.md`](evidence/179_MAIN_DISPLAY_ORIENTATION_SPLIT_ANALYSIS.md)。
+- **控制理由**：174–179连续在layout inventory、context builder、layout builder、transaction factory、App Activation与launch preparation私有方法上增加过证据入口。虽然各源码合同为透传/只读，但在继续研究actual handle request class之前，必须先证明没有这些Hook时系统正常竖屏Home→王者能否恢复Main Display orientation 3。控制路径本身未恢复时，不允许在小窗业务中增加方向setter、frame交换或通知/白条补偿。
+- **180结构**：不新增private method Hook。Service移除`MFSceneLaunchLayoutContextProbe`、`MFWorkspaceApplicationContextBuilderObserver`、`MFWorkspaceLayoutStateBuilderObserver`、`MFWorkspaceTransactionFactoryObserver`、`MFWorkspaceAppActivationTransactionObserver`、`MFWorkspaceApplicationLaunchPreparationObserver`全部import/start；源文件、Makefile链接、版本化测试和179/178证据文档保留。只保留既有`MFSceneOrientationAuthorityProbe`方向时间线，并在启动时记录`workspace-orientation-clean-control-v180 activeWorkspaceEvidenceHooks=0`。
+- **硬边界**：180不修首次点击问题、不修改Workspace request/layout、Scene、Presenter、Main Display、通知、白条或小窗几何；不自动重试App、不调用orientation setter。TaskBridge、owner handoff、RouteObserver等既有生产生命周期不改。本包只做A/B控制，不能写成功能修复。
+- **离线验证**：新增clean-control护栏并把174–179历史测试改为“源码保留、active start禁止”；完整测试全部通过。测试日志=`/private/tmp/meiflow-088180-tests.log`，`50096` bytes/`228`行，SHA-256=`9931bf24f8f431333d0293de0059fc402293abd2f353e32de8a9d5ad12fdb72d`。Final构建日志=`/private/tmp/meiflow-088180-build.log`，`11224` bytes/`131`行，SHA-256=`38676c3b5480e98bf9f39fdef42c061ef3eb26a781c48d501250c4061e3a0624`；`git diff --check`通过。
+- **候选包**：`packages/com.xcode.meiflow_0.8.8-180_iphoneos-arm64e.deb`，`752566` bytes，SHA-256=`d762bc67ec44b643230c1a9b7f24b692de656fe63616480bb10901c8e164d441`；control=`0.8.8-180/iphoneos-arm64e/Installed-Size 2604`；主/Prefs UUID=`079BB6BF-376B-3994-9D81-6B3EB1492331` / `F8133659-C124-3442-9BC4-6624C6CA010F`，均为arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/object/archive/debug载荷；二进制保留六份历史证据类符号但Service无import/start；审计目录=`/private/tmp/meiflow-088180-final-audit.wf6VAF`。
+- **真机测试设计**：采集在安装/重载前启动。重载后不进AppSwitcher、不先开其他App，保持竖屏Home等待5秒，只点击王者一次并等待至少8秒；先观察正常全屏Main Display是否成为orientation 3、录屏/系统白条/通知是否真正横屏。若控制路径恢复，再回Home测试一次竖屏App，之后才进入Panda横屏小窗测试；若仍为portrait，则近期Workspace证据Hook可排除，下一步转查生产生命周期或系统状态。
+
 ### D0.AE `0.8.8-179` Workspace application launch preparation 透传取证
 
 - **新增全局症状**：用户指出最近若干包重载后所有App可能暂时无法通过图标启动，需多次点击或等待；任一App成功后其他App也恢复。178设备日志提供了对应事实：17条真实`Icon tapped`与17条王者execute一一对应，前16条request均为`contextOrientation=0/layoutOrientation=1/space=0/environment=1/elements=0/attributes=0`且无MainTransition/进程启动，最后一条首次为`3/3/1/3/1/1`并冷启动PID=`31560`。17次点击前均创建TRANSIENT sceneHandle；当前尚无证据确定是handle构造、caller population、preflight还是其他全局状态。
@@ -42,7 +52,7 @@
 - **硬边界**：handle/request/options/validator/forExecution原样透传，各original恰好一次，sceneHandle/BOOL原返回值不变。Observer不调用validator，不取得私有IMP、不读写ivar、不调用builder/setter、不修改request/handle/Scene/layout/presentation、不提交Workspace且不进入Direct provider。禁止通过自动重试图标、固定等待或伪造完整Layout隐藏全局首启问题。
 - **离线验证**：新增179、退役175 active-start并保留178下游锚点，完整既有测试全部通过。测试日志=`/private/tmp/meiflow-088179-tests.log`，`50043` bytes/`227`行，SHA-256=`ba45ca3e04ef1992dacfbfbd83c1ae6e4b8e58bf0aebcc02ae2d92fc7c7d1134`。Final构建日志=`/private/tmp/meiflow-088179-build.log`，`11224` bytes/`131`行，SHA-256=`c001c6190581dd153aa2d65096529de9fa9d0eeee68bf0c9b858e2b28cb2de1b`；`git diff --check`通过。
 - **候选包**：`packages/com.xcode.meiflow_0.8.8-179_iphoneos-arm64e.deb`，`752260` bytes，SHA-256=`a8f74b5731876143fbf884fc9952ce616e57ce68a87f54a6bdcf102edc436075`；control=`0.8.8-179/iphoneos-arm64e/Installed-Size 2604`；主/Prefs UUID=`120CB08B-A1D1-33D2-8BBA-0245E7E1DFE9` / `894DFB14-71C4-36B1-BFD7-0B5E7FE93A49`，均为arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/object/archive/debug载荷；审计目录=`/private/tmp/meiflow-088179-final-audit.fwlTWi`。
-- **真机测试设计**：采集必须在安装/重载前启动。重载后不进AppSwitcher，先在竖屏Home等待5秒；对一个简单竖屏App单击一次并等待3秒，若不启动则每次只补一次点击且间隔1秒、记录第几次成功。首次成功后回Home，单击第二个竖屏App验证是否已解锁；最后再正常冷启动王者并等待6秒。用同一request token对齐179 handle/generic/preflight、178下游、MainTransition与App Bridge。
+- **真机裁决**：已完成。设备版本/UUID和179/178 Hook身份一致；raw=`270149356` bytes/`1706061`行、SHA-256=`86447b2be00c6122fee4d49e71cb6fb7efdf97c7b6d4a4e283701d814c0b294a`，final logarchive SHA-256=`d61acbbb59f21918baaa73ec7e0b2a9386a0b614c51921d4474b67a467cfc60f`。handle Hook计数0而系统handle事件27，证明参数不是`SBMainWorkspaceTransitionRequest`并被类门过滤；generic/preflight排除为方向population点。更重要的是Main Display/App Scene方向分裂已闭合。用户重装反向首App复验继续portrait，故由180 clean control接替，不继续叠加handle inventory Hook。
 
 ### D0.AD `0.8.8-178` App Activation transaction selection 透传取证
 

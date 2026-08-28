@@ -34,12 +34,12 @@ require "$MF_HEADER" \
 require "$MF_HEADER" \
     'returns the original result unchanged' \
     "178 responsibility must preserve every original result"
-require "$MF_SERVICE" \
+reject "$MF_SERVICE" \
     'MFWorkspaceAppActivationTransactionObserver.h' \
-    "SmallWindow service must import the independent 178 observer"
-require "$MF_LIFECYCLE" \
+    "178 evidence source must remain archived outside the active service"
+reject "$MF_LIFECYCLE" \
     '[[MFWorkspaceAppActivationTransactionObserver sharedObserver] start];' \
-    "178 exact hooks must start with the SpringBoard service"
+    "178 exact hooks must not start in package 180"
 
 for required in \
     'SBMainWorkspace' \

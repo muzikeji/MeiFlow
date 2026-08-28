@@ -31,11 +31,11 @@ require "$MF_MAKEFILE" \
 require "$MF_HEADER" \
     'never constructs, mutates, or commits a Workspace/layout transaction' \
     "174 responsibility must remain evidence-only"
-require "$MF_SERVICE" 'MFSceneLaunchLayoutContextProbe.h' \
-    "SmallWindow service must import the explicit 174 probe"
-require "$MF_LIFECYCLE" \
+reject "$MF_SERVICE" 'MFSceneLaunchLayoutContextProbe.h' \
+    "174 evidence source must remain archived outside the active service"
+reject "$MF_LIFECYCLE" \
     '[[MFSceneLaunchLayoutContextProbe sharedProbe] start];' \
-    "174 metadata inventory must start with the SpringBoard service"
+    "174 metadata inventory must not start in package 180"
 require "$MF_PROVIDER" 'stage:@"cold-generic-request"' \
     "174 must observe the real cold Direct provider context"
 require "$MF_PROVIDER" 'stage:@"hot-generic-request"' \
