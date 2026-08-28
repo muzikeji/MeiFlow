@@ -30,13 +30,13 @@ require "$MF_MAKEFILE" \
     "175 builder observer must be linked"
 require "$MF_HEADER" 'forwards the original block unchanged' \
     "175 observer responsibility must preserve the original call"
-require "$MF_SERVICE" 'MFWorkspaceApplicationContextBuilderObserver.h' \
-    "SmallWindow service must import the independent 175 observer"
-require "$MF_LIFECYCLE" '[contextBuilderObserver start];' \
-    "175 exact hook must start with the SpringBoard service"
-require "$MF_LIFECYCLE" \
+reject "$MF_SERVICE" 'MFWorkspaceApplicationContextBuilderObserver.h' \
+    "175 evidence source must remain archived outside the active service"
+reject "$MF_LIFECYCLE" '[contextBuilderObserver start];' \
+    "175 completed hook must not start in package 179"
+reject "$MF_LIFECYCLE" \
     'observeFrontDisplayForBundleIdentifier:' \
-    "175 must sample the authoritative current layout after front-display"
+    "175 completed current-layout sampler must not run in package 179"
 
 for required in \
     'SBWorkspaceTransitionRequest' \

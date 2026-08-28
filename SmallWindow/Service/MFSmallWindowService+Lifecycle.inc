@@ -330,9 +330,7 @@
         [MFSceneOrientationAuthorityProbe sharedProbe];
     [orientationAuthorityProbe start];
     [[MFSceneLaunchLayoutContextProbe sharedProbe] start];
-    MFWorkspaceApplicationContextBuilderObserver *contextBuilderObserver =
-        [MFWorkspaceApplicationContextBuilderObserver sharedObserver];
-    [contextBuilderObserver start];
+    [[MFWorkspaceApplicationLaunchPreparationObserver sharedObserver] start];
     [[MFWorkspaceAppActivationTransactionObserver sharedObserver] start];
     MFSceneTaskLifecycleBridge *taskBridge =
         [MFSceneTaskLifecycleBridge sharedBridge];
@@ -351,12 +349,6 @@
             observeFrontDisplay:frontDisplay
                bundleIdentifier:frontmostBundleIdentifier ?: @""
            frontmostApplication:
-                frontmostState ==
-                    MFFrontmostApplicationResolutionStateApplication];
-        [contextBuilderObserver
-            observeFrontDisplayForBundleIdentifier:
-                frontmostBundleIdentifier ?: @""
-                             frontmostApplication:
                 frontmostState ==
                     MFFrontmostApplicationResolutionStateApplication];
         if (!self.routerTransitionInFlight &&
