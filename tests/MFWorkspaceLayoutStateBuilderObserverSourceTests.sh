@@ -30,11 +30,11 @@ require "$MF_MAKEFILE" \
     "176 layout-state builder observer must be linked"
 require "$MF_HEADER" 'returns the original layout state unchanged' \
     "176 responsibility must preserve the original return object"
-require "$MF_SERVICE" 'MFWorkspaceLayoutStateBuilderObserver.h' \
-    "SmallWindow service must import the independent 176 observer"
-require "$MF_LIFECYCLE" \
+reject "$MF_SERVICE" 'MFWorkspaceLayoutStateBuilderObserver.h' \
+    "176 evidence source must remain archived outside the active service"
+reject "$MF_LIFECYCLE" \
     '[[MFWorkspaceLayoutStateBuilderObserver sharedObserver] start];' \
-    "176 exact hook must start with the SpringBoard service"
+    "176 disproved hook must not start in package 178"
 
 for required in \
     'SBWorkspaceTransitionRequest' \

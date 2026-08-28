@@ -1,9 +1,17 @@
 # MeiFlow 踩坑与证据档案
 
-更新日期：2026-08-27
+更新日期：2026-08-28
 当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`，B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`。44 已由用户确认独立键盘下沉显示；45/46 的新增几何和宿主对齐未通过；47 的真机日志又证明临时 frame 抢先挂载及截屏后宿主收回未恢复，48 已构建待实机。`0.8.8-42` 已被透明键盘、输入阻断及两次 SpringBoard watchdog 否定。runtime `0.8.8` / build `808`
 
 > 本文从同级历史文件 `../MeiFlow_真机踩坑与技术优化.md` 提取已经有明确症状、日志、源码修复或重复观察支持的坑。它不是功能承诺，也不是私有 API 使用清单。每条都要区分“历史已验证”“当前源码护栏”“仍待当前版本真机复核”。没有证据的新猜测只能进入 `DEVELOPMENT.md`。
+
+## 176/177：selector与ABI存在，不代表目标启动路径调用
+
+- **版本/证据**：`0.8.8-176/177`，iPhone16,1 / iOS 17.1.1。两版启动归档均证明本类direct method、exact ABI和hook predecessor成立；正常冷启动王者同时有MainTransition、FrontBoard Scene、system Presenter/CALayerHost与App Bridge=`852×393`完整证据。
+- **错误假设**：只要runtime存在`layoutStateForApplicationTransitionContext:`或`_transactionForTransitionRequest:`，正常Home→App就会经过该方法，可以直接复用它生成或接管横屏layout。
+- **反证**：176在完整目标链中调用0；177只有一次发生在目标前约10秒、bundle为空、request token不匹配的调用，真正王者路径调用0。方法存在和某个无关`SBAppToAppWorkspaceTransaction`样本都不能证明目标控制流。
+- **当前规则**：先用exact透传hook和同一request token证明真实调用链，再讨论任何mutation。176/177源码作为诊断档案保留，但从178起退出Service主动启动；禁止恢复为业务fallback。177完整时间线与哈希见[`evidence/177_WORKSPACE_TRANSACTION_FACTORY_ANALYSIS.md`](evidence/177_WORKSPACE_TRANSACTION_FACTORY_ANALYSIS.md)。
+- **状态**：两条候选入口已否定；系统原生Scene/Surface等比显示总体路线没有因此被否定。
 
 ## 168 整屏遮罩与“截图等于可交互底层”谬误
 

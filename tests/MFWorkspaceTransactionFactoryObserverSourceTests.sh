@@ -30,11 +30,11 @@ require "$MF_MAKEFILE" \
     "177 transaction factory observer must be linked"
 require "$MF_HEADER" 'returns the original transaction unchanged' \
     "177 responsibility must preserve the original transaction"
-require "$MF_SERVICE" 'MFWorkspaceTransactionFactoryObserver.h' \
-    "SmallWindow service must import the independent 177 observer"
-require "$MF_LIFECYCLE" \
+reject "$MF_SERVICE" 'MFWorkspaceTransactionFactoryObserver.h' \
+    "177 evidence source must remain archived outside the active service"
+reject "$MF_LIFECYCLE" \
     '[[MFWorkspaceTransactionFactoryObserver sharedObserver] start];' \
-    "177 exact hook must start with the SpringBoard service"
+    "177 disproved hook must not start in package 178"
 
 for required in \
     'SBMainWorkspace' \

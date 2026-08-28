@@ -333,8 +333,7 @@
     MFWorkspaceApplicationContextBuilderObserver *contextBuilderObserver =
         [MFWorkspaceApplicationContextBuilderObserver sharedObserver];
     [contextBuilderObserver start];
-    [[MFWorkspaceLayoutStateBuilderObserver sharedObserver] start];
-    [[MFWorkspaceTransactionFactoryObserver sharedObserver] start];
+    [[MFWorkspaceAppActivationTransactionObserver sharedObserver] start];
     MFSceneTaskLifecycleBridge *taskBridge =
         [MFSceneTaskLifecycleBridge sharedBridge];
     taskBridge.frontDisplayDidChangeObserver = ^(id frontDisplay) {

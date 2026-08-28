@@ -1,6 +1,6 @@
 # SmallWindow 原生 Scene 架构
 
-状态：`0.8.8-177` 源码候选，runtime build `808`，report schema `68`。
+状态：`0.8.8-178` 源码候选，runtime build `808`，report schema `68`。
 
 169 由 168 真机日志和旧 72 源码共同约束：保留已经成立的原生 Scene、严格
 aspect-fit、SurfaceLease、Mini/EdgeHidden 与 exact owner handoff；删除全屏 Workspace
@@ -25,8 +25,10 @@ pass-through时序观察，并读取normal front-display后的current Main layou
 `MFWorkspaceLayoutStateBuilderObserver`，只观察`layoutStateForApplicationTransitionContext:`的输入、
 原返回state与after context同步关系；设备证明正常图标启动从不调用该方法。177新增独立
 `MFWorkspaceTransactionFactoryObserver`，只观察`_transactionForTransitionRequest:`是否在返回
-transaction时完成request/transaction context的layout population；所有observer均不进入Direct provider。
-177完整离线测试与arm64e Release编译通过，hook行为仍需设备logarchive确认。
+transaction时完成request/transaction context的layout population。177设备raw与logarchive证明
+目标王者Home→App事务不经过该selector；176/177源码保留但已退出Service主动启动链。178新增
+`MFWorkspaceAppActivationTransactionObserver`，只观察App Activation execute/select/set-current三个
+相邻边界并按request token对齐；所有observer均不进入Direct provider，也不参与Router或Provider决策。
 
 ## 1. 目录与职责
 
