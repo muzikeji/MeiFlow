@@ -24,6 +24,7 @@
 #import "MFSceneLaunchLayoutContextProbe.h"
 #import "MFWorkspaceApplicationContextBuilderObserver.h"
 #import "MFWorkspaceLayoutStateBuilderObserver.h"
+#import "MFWorkspaceTransactionFactoryObserver.h"
 #import "MFPassThroughWindow.h"
 #import "MFSmallWindowCoordinator.h"
 #import "MFSmallWindowEnvironment.h"

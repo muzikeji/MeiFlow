@@ -1,7 +1,7 @@
 # MeiFlow 待开发与正在开发
 
 更新日期：2026-08-28
-171真机已确认前台微信按source-release-first复用同一Scene并完成Mini/Floating commit；175证明系统`modifyApplicationContext:`只加入target entity，layout仍portrait/empty，约0.413秒后才由后续阶段生成完整横屏state。当前源码候选`0.8.8-176`只观察`layoutStateForApplicationTransitionContext:`的输入、原返回state与after context同步关系。runtime `0.8.8` / build `808` / schema `68`
+171真机已确认前台微信按source-release-first复用同一Scene并完成Mini/Floating commit；176证明正常王者路径完全不调用`layoutStateForApplicationTransitionContext:`，所以存在ABI不等于可复用系统路径。当前源码候选`0.8.8-177`只观察`SBMainWorkspace _transactionForTransitionRequest:`前后request context与原返回transaction context。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -32,6 +32,17 @@
 
 ## 2. 当前待开发项
 
+### D0.AC `0.8.8-177` Workspace transaction factory 透传取证
+
+- **176真机裁决**：最终有效SpringBoard PID=`29674`、王者PID=`29728`，176 hook exact `@24@0:8@16`且`installed=1/originalAvailable=1`；同一时间段175命中42次MainWorkspace modify、10次target详情，MainTransition Prepare/front-display/current layout/App Bridge=`852×393`全部成立，但176 call/output/mappings在实时流与logarchive均为0。因此正常图标启动不使用`layoutStateForApplicationTransitionContext:`，禁止主动接入Direct。
+- **177单一问题**：`SBMainWorkspace -_transactionForTransitionRequest:` (`@24@0:8@16`) 返回transaction前后，request.applicationContext/layoutState是否从entity-only portrait变成完整横屏；returned transaction的`transitionContext`是否就是已population的request context。该问题定位population是在transaction factory还是更晚的transaction init/prepare。
+- **177结构**：新增独立`MFWorkspaceTransactionFactoryObserver`。只在`SBMainWorkspace`本类direct method与exact ABI同时成立时安装一个hook；仅`SBMainWorkspaceTransitionRequest`递增最多128次sequence。wrapper读取before request context，同一workspace/selector/request调用original恰好一次，读取after request、原transaction及其zero-argument `transitionContext`，再原样`return transaction`。
+- **取证字段**：workspace/request/transaction/context class+token、target bundle；before/after overall orientation/space/environment/elements/map/attributes；transaction context相同字段；`contextMatchesTransaction`、original一次和原request/transaction透传。详细mapping最多6项并读取contentOrientation/sizingPolicy；无private description。
+- **硬边界**：Observer不导入Direct provider；不调用`_executeApplicationTransitionRequest:`、transaction init/prepare/perform或其他候选。无IMP、ivar值读写、`NSInvocation`、setter/builder调用、Scene/layout/presentation mutation或Workspace commit；hook不可用时最多6次0.5秒重试。
+- **离线验证**：独立arm64e Objective-C `-Wall -Wextra -Werror`语法编译、`git diff --check`和完整`tests/run.sh`通过。测试日志=`/private/tmp/meiflow-088177-tests.log`，`49915` bytes/`225`行，SHA-256=`e37f1230f36cefe97e02eb384aa1e46260a0a17e6ad7213435eb8ba13d5af056`。Final构建日志=`/private/tmp/meiflow-088177-build.log`，`11006` bytes/`129`行，SHA-256=`859bde54617267b71beb38f22cf9b7a79e6723aedb8d20cfce11cfb9a6a4d19f`。
+- **候选包**：`packages/com.xcode.meiflow_0.8.8-177_iphoneos-arm64e.deb`，`745330` bytes，SHA-256=`97d613ad31218de77715bd186ec0600267840f5d8e16d46bae2be0eb572d9aad`；control=`0.8.8-177/iphoneos-arm64e/Installed-Size 2588`；主/Prefs UUID=`18DE380E-C0C1-316A-8101-7BDD41532B3A` / `EFB42B94-A3C5-32C3-8BB8-62B7F8570DC3`，均为arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/object/debug载荷；审计目录=`/private/tmp/meiflow-088177-final-audit.gTl3pn`。
+- **真机测试设计**：安装177并确认UUID/hook后，只做一次竖屏Home正常冷启动王者并等待至少6秒。以request token对齐175 modify、177 transaction factory和MainTransition Prepare。本包不测Panda，不调用transaction候选。
+
 ### D0.AB `0.8.8-176` layout-state builder 返回值透传取证
 
 - **175真机时序**：最终有效SpringBoard PID=`27817`、王者PID=`27856`。exact hook一次安装成功；64/64 MainWorkspace调用均`mainThread=1/originalCallCount=1/argumentsForwardedUnchanged=1`。六次王者相关modify均只有`entities 0→1`，`contextOrientation 0→0/layoutOrientation 1→1/requestedSpace=environment=attributes=0`。真正成功的sequence 62发生在MainTransition Prepare前约0.413秒；Prepare后约1.041秒的current Main layout已为`orientation=3/space=1/environment=3/elements=1/attributes contentOrientation=3+sizingPolicy=2`，App Bridge=`852×393`。所以modify block不是layout population阶段。
@@ -41,7 +52,8 @@
 - **硬边界**：Observer不导入或进入Direct provider；原context不替换，original一个调用点，原返回对象一个return点。无额外builder/setter、无IMP、无ivar值读写、无`NSInvocation`、无Scene/layout/presentation mutation、无Workspace commit；hook不可用时最多6次0.5秒重试后只报告失败。
 - **离线验证**：独立arm64e Objective-C `-Wall -Wextra -Werror`语法编译、`git diff --check`和完整`tests/run.sh`通过。测试日志=`/private/tmp/meiflow-088176-tests.log`，`49859` bytes/`224`行，SHA-256=`fc57b93dec233b8018159827ffc8cf54e33c9cfa00a1f1263ec8760d28d5589d`。Final构建日志=`/private/tmp/meiflow-088176-build.log`，`10905` bytes/`128`行，SHA-256=`cc729f95880396787d25b9d50f02b05e0f53503657d54a4cdf3d87c5e548462f`。
 - **候选包**：`packages/com.xcode.meiflow_0.8.8-176_iphoneos-arm64e.deb`，`742222` bytes，SHA-256=`5d92c89fbb712f9dbe3a620c5a6275f5456d0e12c15700f38ff767abe635ce99`；control=`0.8.8-176/iphoneos-arm64e/Installed-Size 2572`；主/Prefs UUID=`132CFF7E-CAB4-36CE-8419-15AA59FF9D71` / `B6950D4D-D4CB-302F-99C3-0A3124B8357A`，均为arm64e、minOS17.1/SDK26.2；六份plist通过，无dSYM/map/object/debug载荷；审计目录=`/private/tmp/meiflow-088176-final-audit.mYpjsp`。
-- **真机测试设计**：安装176并确保正确UUID注入后，只做一次竖屏Home正常冷启动王者并等待至少6秒。必须先见`layout-state-builder-hook-v176 installed=1`；随后按request token将`layout-state-builder-call/output/mappings-v176`与MainTransition Prepare对时。本包不测Panda，不调用builder候选。
+- **真机验收**：已完成。raw=`87975774` bytes/`562887`行，SHA-256=`44e3e23ebfeb5af67b8bbc8b5e08428259f254ce79d713c360a08c71887b166e`；设备归档=`196956160` bytes，SHA-256=`fb38ef9868dd263df315e53e63cc33652cd0202f3e950c523a255a9cd8c2a70d`；聚焦归档=`278614` bytes/`1513`行，SHA-256=`71d5dc3a885411715f13478270064a4173d6029b18549e7ab30a4e37fed4c83f`。hook安装和正常横屏链成立但candidate调用0。上述live目录已按用户2026-08-28清理要求永久删除；hash与裁决保留在文档，177接替transaction factory不确定性。
+- **磁盘清理**：按用户授权永久删除`/private/tmp`下92个旧MeiFlow live/retest/evidence目录，共`15079172 KiB`（约14.4 GiB）；保留源码/Git/包/tests/build/final-audit，清理后匹配旧实时流目录为0。
 
 ### D0.AA `0.8.8-175` application-context builder 透传时序取证
 
