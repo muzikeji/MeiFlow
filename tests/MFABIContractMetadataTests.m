@@ -42,6 +42,7 @@ static NSUInteger MFSyntheticABISentinelInvocationCount = 0;
 @interface MFSyntheticABISubclass : MFSyntheticABIBase
 
 - (id)directValue;
++ (id)directClassValue;
 
 @end
 
@@ -49,6 +50,10 @@ static NSUInteger MFSyntheticABISentinelInvocationCount = 0;
 
 - (id)directValue {
     return @"subclass";
+}
+
++ (id)directClassValue {
+    return @"subclass-class";
 }
 
 @end
@@ -176,6 +181,31 @@ static void MFTestClassMethodContract(void) {
     MFAssertBool(snapshot, @"contract", YES);
 }
 
+static void MFTestDirectClassMethodContract(void) {
+    NSDictionary<NSString *, id> *snapshot = MFABIContractMetadataSnapshot(
+        @"MFSyntheticABISubclass",
+        @"directClassValue",
+        YES,
+        @"MFSyntheticABISubclass",
+        @"@16@0:8",
+        2,
+        @"",
+        nil
+    );
+
+    MFAssertFixedContractFields(snapshot,
+                                @"MFSyntheticABISubclass",
+                                @"directClassValue",
+                                YES);
+    MFAssertBool(snapshot, @"classAvailable", YES);
+    MFAssertBool(snapshot, @"methodAvailable", YES);
+    MFAssertString(snapshot, @"directOwner", @"MFSyntheticABISubclass");
+    MFAssertBool(snapshot, @"ownerMatches", YES);
+    MFAssertBool(snapshot, @"typesMatch", YES);
+    MFAssertBool(snapshot, @"argumentsMatch", YES);
+    MFAssertBool(snapshot, @"contract", YES);
+}
+
 static void MFTestMissingMethodFailsClosed(void) {
     NSDictionary<NSString *, id> *snapshot = MFABIContractMetadataSnapshot(
         @"MFSyntheticABISubclass",
@@ -207,6 +237,125 @@ static void MFTestMissingMethodFailsClosed(void) {
     MFAssertBool(snapshot, @"offsetRequired", NO);
     MFAssertBool(snapshot, @"offsetMatches", YES);
     MFAssertBool(snapshot, @"contract", NO);
+}
+
+static void MFTestMissingClassFailsClosed(void) {
+    NSDictionary<NSString *, id> *snapshot = MFABIContractMetadataSnapshot(
+        @"MFNoSuchSyntheticABIClass",
+        @"missingValue",
+        NO,
+        @"MFNoSuchSyntheticABIClass",
+        @"@16@0:8",
+        2,
+        @"",
+        nil
+    );
+
+    MFAssertFixedContractFields(snapshot,
+                                @"MFNoSuchSyntheticABIClass",
+                                @"missingValue",
+                                NO);
+    MFAssertBool(snapshot, @"classAvailable", NO);
+    MFAssertBool(snapshot, @"methodAvailable", NO);
+    MFAssertString(snapshot, @"directOwner", @"");
+    MFAssertBool(snapshot, @"ownerMatches", NO);
+    MFAssertString(snapshot, @"types", @"");
+    MFAssertBool(snapshot, @"typesMatch", NO);
+    assert([snapshot[@"arguments"] unsignedIntegerValue] == 0);
+    MFAssertBool(snapshot, @"argumentsMatch", NO);
+    MFAssertString(snapshot, @"image", @"");
+    MFAssertBool(snapshot, @"imageMatches", YES);
+    MFAssertBool(snapshot, @"offsetKnown", NO);
+    assert([snapshot[@"offset"] unsignedLongLongValue] == 0);
+    MFAssertBool(snapshot, @"offsetRequired", NO);
+    MFAssertBool(snapshot, @"offsetMatches", YES);
+    MFAssertBool(snapshot, @"contract", NO);
+}
+
+static void MFTestRequiredExpectationMismatchesFailClosed(void) {
+    NSDictionary<NSString *, id> *ownerMismatch =
+        MFABIContractMetadataSnapshot(
+            @"MFSyntheticABISubclass",
+            @"directValue",
+            NO,
+            @"MFSyntheticABIBase",
+            @"@16@0:8",
+            2,
+            @"",
+            nil
+        );
+    MFAssertBool(ownerMismatch, @"ownerMatches", NO);
+    MFAssertBool(ownerMismatch, @"contract", NO);
+
+    NSDictionary<NSString *, id> *typesMismatch =
+        MFABIContractMetadataSnapshot(
+            @"MFSyntheticABISubclass",
+            @"directValue",
+            NO,
+            @"MFSyntheticABISubclass",
+            @"B16@0:8",
+            2,
+            @"",
+            nil
+        );
+    MFAssertBool(typesMismatch, @"typesMatch", NO);
+    MFAssertBool(typesMismatch, @"contract", NO);
+
+    NSDictionary<NSString *, id> *argumentsMismatch =
+        MFABIContractMetadataSnapshot(
+            @"MFSyntheticABISubclass",
+            @"directValue",
+            NO,
+            @"MFSyntheticABISubclass",
+            @"@16@0:8",
+            3,
+            @"",
+            nil
+        );
+    MFAssertBool(argumentsMismatch, @"argumentsMatch", NO);
+    MFAssertBool(argumentsMismatch, @"contract", NO);
+
+    NSDictionary<NSString *, id> *imageMismatch =
+        MFABIContractMetadataSnapshot(
+            @"MFSyntheticABISubclass",
+            @"directValue",
+            NO,
+            @"MFSyntheticABISubclass",
+            @"@16@0:8",
+            2,
+            @"not-the-host-image",
+            nil
+        );
+    MFAssertBool(imageMismatch, @"imageMatches", NO);
+    MFAssertBool(imageMismatch, @"contract", NO);
+
+    NSDictionary<NSString *, id> *baseline = MFABIContractMetadataSnapshot(
+        @"MFSyntheticABISubclass",
+        @"directValue",
+        NO,
+        @"MFSyntheticABISubclass",
+        @"@16@0:8",
+        2,
+        @"",
+        nil
+    );
+    NSNumber *wrongOffset = @(
+        [baseline[@"offset"] unsignedLongLongValue] + 1
+    );
+    NSDictionary<NSString *, id> *offsetMismatch =
+        MFABIContractMetadataSnapshot(
+            @"MFSyntheticABISubclass",
+            @"directValue",
+            NO,
+            @"MFSyntheticABISubclass",
+            @"@16@0:8",
+            2,
+            @"",
+            wrongOffset
+        );
+    MFAssertBool(offsetMismatch, @"offsetRequired", YES);
+    MFAssertBool(offsetMismatch, @"offsetMatches", NO);
+    MFAssertBool(offsetMismatch, @"contract", NO);
 }
 
 static void MFTestOptionalOffsetAndImageMetadata(void) {
@@ -293,7 +442,10 @@ int main(void) {
         MFTestDirectMethodContract();
         MFTestInheritedMethodContract();
         MFTestClassMethodContract();
+        MFTestDirectClassMethodContract();
         MFTestMissingMethodFailsClosed();
+        MFTestMissingClassFailsClosed();
+        MFTestRequiredExpectationMismatchesFailClosed();
         MFTestOptionalOffsetAndImageMetadata();
         MFTestSentinelGetterIsNeverInvoked();
     }
