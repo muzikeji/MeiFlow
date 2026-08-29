@@ -36,6 +36,14 @@ region_rejects() {
     fi
 }
 
+region_contains_compact() {
+    region=$1
+    needle=$2
+    label=$3
+    compact_region=$(printf '%s' "$region" | tr -d '[:space:]')
+    printf '%s\n' "$compact_region" | grep -Fq -- "$needle" || fail "$label"
+}
+
 for file in "$MF_NOTIFICATION" "$MF_NOTIFICATION_PROBE" \
             "$MF_NOTIFICATION_PROBE_TEST" "$MF_BRIDGE"; do
     [ -s "$file" ] || fail "required notification diagnostic input is missing: $file"
@@ -67,7 +75,6 @@ done
 
 for contract in \
     '[sectionIdentifier isEqualToString:MFNotificationQQBundleIdentifier]' \
-    'MFNotificationDouyinBundleIdentifier' \
     'MFWeChatNotificationIdentityDiagnostic(' \
     'bulletin,' \
     'bundleIdentifier:sectionIdentifier' \
@@ -77,12 +84,17 @@ do
     region_contains "$MF_BULLETIN_REGION" "$contract" \
         "bulletin source is disconnected from its section identity: $contract"
 done
+for contract in \
+    '[sectionIdentifierisEqualToString:MFNotificationQQBundleIdentifier]' \
+    '[sectionIdentifierisEqualToString:MFNotificationDouyinBundleIdentifier]'
+do
+    region_contains_compact "$MF_BULLETIN_REGION" "$contract" \
+        "bulletin platform admission is not an exact section comparison: $contract"
+done
 
 for contract in \
     '- (BOOL)handleBannerTransitionForRequestPresenter:(id)requestPresenter' \
     'MFNotificationSectionIdentifierFromObject(requestPresenter)' \
-    'MFNotificationQQBundleIdentifier' \
-    'MFNotificationDouyinBundleIdentifier' \
     'MFWeChatNotificationIdentityDiagnostic(' \
     'requestPresenter,' \
     'bundleIdentifier:sectionIdentifier' \
@@ -90,6 +102,13 @@ for contract in \
 do
     region_contains "$MF_BANNER_REGION" "$contract" \
         "banner source is disconnected from its section identity: $contract"
+done
+for contract in \
+    '[sectionIdentifierisEqualToString:MFNotificationQQBundleIdentifier]' \
+    '[sectionIdentifierisEqualToString:MFNotificationDouyinBundleIdentifier]'
+do
+    region_contains_compact "$MF_BANNER_REGION" "$contract" \
+        "banner platform admission is not an exact section comparison: $contract"
 done
 
 # The controller may read only through the separately type-gated selector
