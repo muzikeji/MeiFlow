@@ -986,8 +986,27 @@ my $class_close = balanced_close($loop_mask, $class_open, "{", "}");
 die "class-only branch is unbalanced\n" if $class_open < 0 || $class_close < 0;
 my $class_body = substr($loop_body, $class_open + 1, $class_close - $class_open - 1);
 my $class_mask = substr($loop_mask, $class_open + 1, $class_close - $class_open - 1);
-die "class-only branch must terminate with continue\n"
-    unless $class_mask =~ /\bcontinue\s*;/;
+sub top_level_semicolon_statements {
+    my ($mask) = @_;
+    my @statements;
+    my $brace_depth = 0;
+    my $start = 0;
+    for (my $index = 0; $index < length($mask); $index += 1) {
+        my $character = substr($mask, $index, 1);
+        $brace_depth += 1 if $character eq "{";
+        $brace_depth -= 1 if $character eq "}";
+        if ($character eq q{;} && $brace_depth == 0) {
+            my $statement = substr($mask, $start, $index - $start + 1);
+            $statement =~ s/^\s+|\s+$//g;
+            push @statements, $statement if $statement ne q{};
+            $start = $index + 1;
+        }
+    }
+    return @statements;
+}
+my @class_top_level = top_level_semicolon_statements($class_mask);
+die "class-only branch must end in an unconditional top-level continue\n"
+    unless @class_top_level && $class_top_level[-1] =~ /^continue\s*;$/;
 
 my @resolver_starts;
 while ($method_mask =~ /\bMFABICapabilityResolve\s*\(/g) { push @resolver_starts, $-[0]; }
@@ -1045,6 +1064,25 @@ while ($method =~ /\bcapability\s*\[\s*\@"[^"]+"\s*\]/g) {
 }
 die "capability assignment must resolve directly, without admitted/result staging\n"
     unless $method =~ /NSDictionary<NSString\s*\*,\s*id>\s*\*capability\s*=\s*MFABICapabilityResolve\s*\(/s;
+
+# The emitter is metadata/log-only independently of capability dataflow.
+# Work from the active structural mask, enumerate every Objective-C message
+# expression, and allow only the existing metadata/container reads.
+for (my $index = 0; $index < length($method_mask); $index += 1) {
+    next unless substr($method_mask, $index, 1) eq q{[};
+    next if $index > 0 && substr($method_mask, $index - 1, 1) =~ /[A-Za-z0-9_]/;
+    my $close = balanced_close($method_mask, $index, q{[}, q{]});
+    next if $close < 0;
+    my $expression = compact(substr($method, $index, $close - $index + 1));
+    next if $expression =~ /^\[self\.platformIdentifierisEqualToString:\@"qq"\]$/;
+    next if $expression =~ /^\[row\[\@"classOnly"\]boolValue\]$/;
+    next if $expression =~ /^\[row\[\@"classMethod"\]boolValue\]$/;
+    next if $expression =~ /^\[row\[\@"arguments"\]unsignedIntegerValue\]$/;
+    next if $expression =~ /^\[snapshot\[\@"(?:classAvailable|methodAvailable|ownerMatches|typesMatch|argumentsMatch|imageMatches|offsetKnown|offsetRequired|offsetMatches|contract)"\]boolValue\]$/;
+    next if $expression =~ /^\[snapshot\[\@"(?:arguments|offset)"\]unsignedLongLongValue\]$/;
+    next if $expression =~ /^\[snapshot\[\@"arguments"\]unsignedIntegerValue\]$/;
+    die "metadata-only capability emitter contains non-allowlisted message expression: $expression\n";
+}
 
 print "resolverCalls=1 shadowLogs=1 loopContained=1 classOnlyDominates=1\n";
 MF_CAPABILITY_SHADOW_PERL
