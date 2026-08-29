@@ -207,44 +207,36 @@ sub mask_deterministic_inactive_branches {
                     (!$known || $literal == 1);
                 push @frames, {
                     parent_active => $parent_active ? 1 : 0,
-                    branch_taken =>
+                    chain_guaranteed_taken =>
                         $parent_active && $known && $literal == 1 ? 1 : 0,
-                    unknown_prior =>
-                        $parent_active && !$known ? 1 : 0,
                     current_active => $current_active ? 1 : 0
                 };
             } elsif ($directive eq q{ifdef} ||
                      $directive eq q{ifndef}) {
                 push @frames, {
                     parent_active => $parent_active ? 1 : 0,
-                    branch_taken => 0,
-                    unknown_prior => $parent_active ? 1 : 0,
+                    chain_guaranteed_taken => 0,
                     current_active => $parent_active ? 1 : 0
                 };
             } elsif ($directive eq q{else} && @frames) {
                 my $frame = $frames[-1];
                 $frame->{current_active} =
-                    $frame->{parent_active} && !$frame->{branch_taken} ?
-                        1 : 0;
-                $frame->{branch_taken} = 1
-                    if $frame->{current_active} &&
-                        !$frame->{unknown_prior};
+                    $frame->{parent_active} &&
+                        !$frame->{chain_guaranteed_taken} ? 1 : 0;
+                $frame->{chain_guaranteed_taken} =
+                    $frame->{parent_active} ? 1 : 0;
             } elsif ($directive eq q{elif} && @frames) {
                 my $frame = $frames[-1];
                 my $literal = literal_condition_value($remainder);
                 my $known = defined($literal);
                 if (!$frame->{parent_active} ||
-                    $frame->{branch_taken}) {
+                    $frame->{chain_guaranteed_taken}) {
                     $frame->{current_active} = 0;
-                } elsif ($frame->{unknown_prior}) {
-                    $frame->{current_active} =
-                        !$known || $literal == 1 ? 1 : 0;
                 } else {
                     $frame->{current_active} =
                         !$known || $literal == 1 ? 1 : 0;
-                    $frame->{branch_taken} = 1
+                    $frame->{chain_guaranteed_taken} = 1
                         if $known && $literal == 1;
-                    $frame->{unknown_prior} = 1 if !$known;
                 }
             } elsif ($directive eq q{endif} && @frames) {
                 pop @frames;
