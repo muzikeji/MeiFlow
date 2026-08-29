@@ -75,6 +75,21 @@ count_regex_occurrences() {
 
 assert_abi189_exact_counts() {
     awk '
+        /^static void MFInventoryEmitABI189Metadata\(void\) \{/ {
+            inside = 1
+        }
+        inside {
+            print
+            opens = $0
+            closes = $0
+            openCount = gsub(/\{/, "{", opens)
+            closeCount = gsub(/\}/, "}", closes)
+            depth += openCount - closeCount
+            if (depth == 0) exit
+        }
+    ' "$1" |
+    cc -E -P -x objective-c - |
+    awk '
         BEGIN {
             expected["MMServiceCenter"] = 1
             expected["MMContext"] = 1
@@ -133,7 +148,7 @@ assert_abi189_exact_counts() {
                 if (!(token in expected)) exit 1
             }
         }
-    ' "$1" || fail "candidate-189 must emit exactly 18 contracts and the exact seven class entries"
+    ' || fail "candidate-189 must emit exactly 18 executable contracts and the exact seven class entries"
 }
 
 assert_sequence() {

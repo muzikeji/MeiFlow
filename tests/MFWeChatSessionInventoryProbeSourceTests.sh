@@ -50,6 +50,59 @@ count_regex_occurrences() {
         fail "$4 (expected $3, found $actual)"
 }
 
+extract_abi189_contract_invocations() {
+    awk '
+        {
+            source = source $0 "\n"
+        }
+        END {
+            needle = "MFInventoryEmitABI189Contract("
+            cursor = 1
+            while ((relative = index(substr(source, cursor), needle)) > 0) {
+                start = cursor + relative - 1
+                depth = 0
+                inString = 0
+                escaped = 0
+                invocation = ""
+                for (indexInSource = start;
+                     indexInSource <= length(source);
+                     indexInSource += 1) {
+                    character = substr(source, indexInSource, 1)
+                    invocation = invocation character
+                    if (inString) {
+                        if (escaped) {
+                            escaped = 0
+                        } else if (character == "\\") {
+                            escaped = 1
+                        } else if (character == "\"") {
+                            inString = 0
+                        }
+                        continue
+                    }
+                    if (character == "\"") {
+                        inString = 1
+                        continue
+                    }
+                    if (character == "(") {
+                        depth += 1
+                    } else if (character == ")") {
+                        depth -= 1
+                        if (depth == 0) {
+                            break
+                        }
+                    }
+                }
+                if (depth != 0 || inString) {
+                    exit 1
+                }
+                gsub(/[[:space:]]+/, "", invocation)
+                print invocation
+                cursor = indexInSource + 1
+            }
+        }
+    ' "$1"
+}
+
 assert_abi189_metadata_allowlist() {
     awk '
         function allowed_function(name) {
@@ -64,6 +117,12 @@ assert_abi189_metadata_allowlist() {
                 name == "MFInventoryEmitABI189Metadata" ||
                 name == "if" || name == "for"
         }
+        function allowed_property(receiver, property) {
+            return (receiver == "name" && property == "length") ||
+                (receiver == "chain" && property == "count") ||
+                (receiver == "expectedOffset" &&
+                    property == "unsignedLongLongValue")
+        }
         function allowed_message(receiver, selector) {
             return (receiver == "NSMutableArray" && selector == "array") ||
                 (receiver == "chain" && selector == "addObject:") ||
@@ -77,28 +136,70 @@ assert_abi189_metadata_allowlist() {
                 (receiver == "snapshot" &&
                     selector == "isEqualToString:")
         }
+        function strip_strings(text,    output, indexInText, character,
+                               inString, escaped) {
+            output = ""
+            for (indexInText = 1;
+                 indexInText <= length(text);
+                 indexInText += 1) {
+                character = substr(text, indexInText, 1)
+                if (inString) {
+                    if (escaped) {
+                        escaped = 0
+                    } else if (character == "\\") {
+                        escaped = 1
+                    } else if (character == "\"") {
+                        inString = 0
+                    }
+                    continue
+                }
+                if (character == "\"") {
+                    inString = 1
+                    continue
+                }
+                output = output character
+            }
+            return output
+        }
         {
-            messages = $0
+            source = source $0 "\n"
+        }
+        END {
+            code = strip_strings(source)
+            gsub(/[[:space:]]+/, " ", code)
+
+            properties = code
+            while (match(properties,
+                    /[A-Za-z_][A-Za-z0-9_]*[ ]*\.[ ]*[A-Za-z_][A-Za-z0-9_]*/)) {
+                propertyToken = substr(properties, RSTART, RLENGTH)
+                gsub(/[ ]+/, "", propertyToken)
+                split(propertyToken, propertyParts, ".")
+                if (!allowed_property(propertyParts[1], propertyParts[2])) {
+                    printf "unrecognized dot property: %s.%s\n",
+                        propertyParts[1], propertyParts[2] > "/dev/stderr"
+                    bad = 1
+                }
+                properties = substr(properties, RSTART + RLENGTH)
+            }
+
+            messages = code
             while (match(messages,
-                    /\[[A-Za-z_][A-Za-z0-9_]*(\[@"[^"]*"\])?[[:space:]]+[A-Za-z_][A-Za-z0-9_]*:?/)) {
+                    /\[[A-Za-z_][A-Za-z0-9_]*(\[\])?[ ]+[A-Za-z_][A-Za-z0-9_]*:?/)) {
                 token = substr(messages, RSTART, RLENGTH)
                 sub(/^\[/, "", token)
                 receiver = token
-                sub(/[[:space:]].*$/, "", receiver)
-                sub(/\[@"[^"]*"\]$/, "", receiver)
+                sub(/[ ].*$/, "", receiver)
+                sub(/\[\]$/, "", receiver)
                 selector = token
-                sub(/^[^[:space:]]+[[:space:]]+/, "", selector)
+                sub(/^[^ ]+[ ]+/, "", selector)
                 if (!allowed_message(receiver, selector)) {
-                    printf "unrecognized Objective-C message at line %d: %s %s\n",
-                        NR, receiver, selector > "/dev/stderr"
+                    printf "unrecognized Objective-C message: %s %s\n",
+                        receiver, selector > "/dev/stderr"
                     bad = 1
                 }
                 messages = substr(messages, RSTART + RLENGTH)
             }
 
-            code = $0
-            gsub(/@"[^"]*"/, "", code)
-            gsub(/"[^"]*"/, "", code)
             for (bracketIndex = 1;
                  bracketIndex <= length(code);
                  bracketIndex += 1) {
@@ -115,35 +216,34 @@ assert_abi189_metadata_allowlist() {
                     tail ~ /^\[snapshot\[/
                 if (!arrayLiteral && !snapshotSubscript &&
                     !allowedReceiver) {
-                    printf "unrecognized Objective-C bracket receiver at line %d\n",
-                        NR > "/dev/stderr"
+                    printf "unrecognized Objective-C bracket receiver\n" > "/dev/stderr"
                     bad = 1
                 }
             }
             if (code ~ /\[\[/ || code ~ /\[\(/ ||
                 code ~ /\[[A-Za-z_][A-Za-z0-9_]*\(/) {
-                printf "unrecognized Objective-C receiver expression at line %d\n",
-                    NR > "/dev/stderr"
+                printf "unrecognized Objective-C receiver expression\n" > "/dev/stderr"
                 bad = 1
             }
-            while (match(code,
-                    /[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(/)) {
-                call = substr(code, RSTART, RLENGTH)
-                sub(/[[:space:]]*\($/, "", call)
+
+            calls = code
+            while (match(calls,
+                    /[A-Za-z_][A-Za-z0-9_]*[ ]*\(/)) {
+                call = substr(calls, RSTART, RLENGTH)
+                sub(/[ ]*\($/, "", call)
                 if (!allowed_function(call)) {
-                    printf "unrecognized function call at line %d: %s\n",
-                        NR, call > "/dev/stderr"
+                    printf "unrecognized function call: %s\n",
+                        call > "/dev/stderr"
                     bad = 1
                 }
-                code = substr(code, RSTART + RLENGTH)
+                calls = substr(calls, RSTART + RLENGTH)
             }
             if (code ~ /\)[[:space:]]*\(/) {
-                printf "function-pointer call shape at line %d\n",
-                    NR > "/dev/stderr"
+                printf "function-pointer or cast-call shape\n" > "/dev/stderr"
                 bad = 1
             }
+            if (bad) exit 1
         }
-        END { if (bad) exit 1 }
     ' "$1" || fail "candidate-189 metadata crossed its structural call allowlist"
 }
 
@@ -337,7 +437,10 @@ assert_sequence "$MF_SOURCE" \
 
 metadata_slice=$(mktemp /private/tmp/mf-wechat-abi-189-slice.XXXXXX)
 metadata_function=$(mktemp /private/tmp/mf-wechat-abi-189-function.XXXXXX)
-trap 'rm -f "$metadata_slice" "$metadata_function"' EXIT HUP INT TERM
+metadata_slice_preprocessed=$(mktemp /private/tmp/mf-wechat-abi-189-slice-preprocessed.XXXXXX)
+metadata_function_preprocessed=$(mktemp /private/tmp/mf-wechat-abi-189-function-preprocessed.XXXXXX)
+metadata_invocations=$(mktemp /private/tmp/mf-wechat-abi-189-invocations.XXXXXX)
+trap 'rm -f "$metadata_slice" "$metadata_function" "$metadata_slice_preprocessed" "$metadata_function_preprocessed" "$metadata_invocations"' EXIT HUP INT TERM
 sed -n '/static NSDictionary<NSString \*, id> \*MFInventoryABI189ClassSnapshot(/,/^- (void)runInventoryAttempt:/p' \
     "$MF_SOURCE" > "$metadata_slice"
 awk '
@@ -358,37 +461,48 @@ awk '
 ' "$MF_SOURCE" > "$metadata_function"
 [ -s "$metadata_slice" ] || fail "candidate-189 metadata slice is missing"
 [ -s "$metadata_function" ] || fail "candidate-189 emitter function is missing"
-count_fixed_occurrences "$metadata_function" 'MFInventoryEmitABI189Contract(' 18 \
+cc -E -P -x objective-c "$metadata_slice" > "$metadata_slice_preprocessed"
+cc -E -P -x objective-c "$metadata_function" > \
+    "$metadata_function_preprocessed"
+extract_abi189_contract_invocations "$metadata_function_preprocessed" > \
+    "$metadata_invocations"
+[ -s "$metadata_slice_preprocessed" ] ||
+    fail "candidate-189 preprocessed metadata slice is missing"
+[ -s "$metadata_function_preprocessed" ] ||
+    fail "candidate-189 preprocessed emitter function is missing"
+[ -s "$metadata_invocations" ] ||
+    fail "candidate-189 executable contract invocations are missing"
+count_fixed_occurrences "$metadata_invocations" 'MFInventoryEmitABI189Contract(' 18 \
     "candidate-189 emitter must contain exactly eleven inventory and seven downstream rows"
 
-for exact_row in \
-    '@"MMServiceCenter", @"defaultCenter", YES, @"MMServiceCenter", @"@@:", 2, @"GMLite-90786a3f84f28c65-MiYou.dylib", @(MFInventoryDefaultCenterOffset)' \
-    '@"MMContext", @"getService:", NO, @"MMContext", @"@24@0:8#16", 3, @"WeChat", @(MFInventoryContextGetServiceOffset)' \
-    '@"MMServiceWrapper", @"methodSignatureForSelector:", NO, @"MMServiceWrapper", @"@24@0:8:16", 3, @"WeChat", @(MFInventoryWrapperMethodSignatureOffset)' \
-    '@"MMNewSessionMgr", @"GetSessionCount", NO, @"MMNewSessionMgr", @"I16@0:8", 2, @"WeChat", @(MFInventoryGetSessionCountOffset)' \
-    '@"MMNewSessionMgr", @"GetSessionAtIndex:", NO, @"MMNewSessionMgr", @"@20@0:8I16", 3, @"WeChat", @(MFInventoryGetSessionAtIndexOffset)' \
-    '@"MMNewSessionMgr", @"GetSessionByUserName:", NO, @"MMNewSessionMgr", @"@24@0:8@16", 3, @"WeChat", @(MFInventoryGetSessionByUsernameOffset)' \
-    '@"MMSessionInfo", @"m_contact", NO, @"MMSessionInfo", @"@16@0:8", 2, @"WeChat", @(MFInventorySessionInfoContactOffset)' \
-    '@"MMSessionInfo", @"m_nsUserName", NO, @"MMSessionInfo", @"@16@0:8", 2, @"WeChat", @(MFInventorySessionInfoUsernameOffset)' \
-    '@"MMSessionInfo", @"isChatSession", NO, @"MMSessionInfo", @"B16@0:8", 2, @"WeChat", @(MFInventorySessionInfoIsChatSessionOffset)' \
-    '@"MMSessionInfo", @"isHidden", NO, @"MMSessionInfo", @"B16@0:8", 2, @"WeChat", @(MFInventorySessionInfoIsHiddenOffset)' \
-    '@"MMSessionInfo", @"isInChatBox", NO, @"MMSessionInfo", @"B16@0:8", 2, @"WeChat", @(MFInventorySessionInfoIsInChatBoxOffset)'
+for exact_invocation in \
+    'MFInventoryEmitABI189Contract(@"MMServiceCenter",@"defaultCenter",YES,@"MMServiceCenter",@"@@:",2,@"GMLite-90786a3f84f28c65-MiYou.dylib",@(MFInventoryDefaultCenterOffset),NO)' \
+    'MFInventoryEmitABI189Contract(@"MMContext",@"getService:",NO,@"MMContext",@"@24@0:8#16",3,@"WeChat",@(MFInventoryContextGetServiceOffset),NO)' \
+    'MFInventoryEmitABI189Contract(@"MMServiceWrapper",@"methodSignatureForSelector:",NO,@"MMServiceWrapper",@"@24@0:8:16",3,@"WeChat",@(MFInventoryWrapperMethodSignatureOffset),NO)' \
+    'MFInventoryEmitABI189Contract(@"MMNewSessionMgr",@"GetSessionCount",NO,@"MMNewSessionMgr",@"I16@0:8",2,@"WeChat",@(MFInventoryGetSessionCountOffset),NO)' \
+    'MFInventoryEmitABI189Contract(@"MMNewSessionMgr",@"GetSessionAtIndex:",NO,@"MMNewSessionMgr",@"@20@0:8I16",3,@"WeChat",@(MFInventoryGetSessionAtIndexOffset),NO)' \
+    'MFInventoryEmitABI189Contract(@"MMNewSessionMgr",@"GetSessionByUserName:",NO,@"MMNewSessionMgr",@"@24@0:8@16",3,@"WeChat",@(MFInventoryGetSessionByUsernameOffset),NO)' \
+    'MFInventoryEmitABI189Contract(@"MMSessionInfo",@"m_contact",NO,@"MMSessionInfo",@"@16@0:8",2,@"WeChat",@(MFInventorySessionInfoContactOffset),NO)' \
+    'MFInventoryEmitABI189Contract(@"MMSessionInfo",@"m_nsUserName",NO,@"MMSessionInfo",@"@16@0:8",2,@"WeChat",@(MFInventorySessionInfoUsernameOffset),NO)' \
+    'MFInventoryEmitABI189Contract(@"MMSessionInfo",@"isChatSession",NO,@"MMSessionInfo",@"B16@0:8",2,@"WeChat",@(MFInventorySessionInfoIsChatSessionOffset),NO)' \
+    'MFInventoryEmitABI189Contract(@"MMSessionInfo",@"isHidden",NO,@"MMSessionInfo",@"B16@0:8",2,@"WeChat",@(MFInventorySessionInfoIsHiddenOffset),NO)' \
+    'MFInventoryEmitABI189Contract(@"MMSessionInfo",@"isInChatBox",NO,@"MMSessionInfo",@"B16@0:8",2,@"WeChat",@(MFInventorySessionInfoIsInChatBoxOffset),NO)'
 do
-    count_fixed_occurrences "$metadata_function" "$exact_row" 1 \
-        "ABI metadata must contain exact inventory row once: $exact_row"
+    count_fixed_occurrences "$metadata_invocations" "$exact_invocation" 1 \
+        "ABI metadata must contain the complete inventory invocation once: $exact_invocation"
 done
 
-for exact_row in \
-    '@"CContact", @"m_nsUsrName", NO, @"CBaseContact", @"@16@0:8", 2, @"WeChat", @(0x00cadd10), YES' \
-    '@"CContact", @"m_nsNickName", NO, @"CBaseContact", @"@16@0:8", 2, @"WeChat", @(0x00caa130), YES' \
-    '@"CContact", @"getContactHeadImage", NO, @"CBaseContact", @"@16@0:8", 2, @"WeChat", @(0x00cacfd0), YES' \
-    '@"CContact", @"isBrandContact", NO, @"CContact", @"B16@0:8", 2, @"WeChat", @(0x00cb5284), NO' \
-    '@"CContact", @"isChatroom", NO, @"CBaseContact", @"B16@0:8", 2, @"WeChat", nil, YES' \
-    '@"CContact", @"isOpenIMChatroom", NO, @"CBaseContact", @"B16@0:8", 2, @"WeChat", nil, YES' \
-    '@"MMKernelUtil", @"IsOpenIMChatRoom:", YES, @"MMKernelUtil", @"B24@0:8@16", 3, @"WeChat", nil, NO'
+for exact_invocation in \
+    'MFInventoryEmitABI189Contract(@"CContact",@"m_nsUsrName",NO,@"CBaseContact",@"@16@0:8",2,@"WeChat",@(0x00cadd10),YES)' \
+    'MFInventoryEmitABI189Contract(@"CContact",@"m_nsNickName",NO,@"CBaseContact",@"@16@0:8",2,@"WeChat",@(0x00caa130),YES)' \
+    'MFInventoryEmitABI189Contract(@"CContact",@"getContactHeadImage",NO,@"CBaseContact",@"@16@0:8",2,@"WeChat",@(0x00cacfd0),YES)' \
+    'MFInventoryEmitABI189Contract(@"CContact",@"isBrandContact",NO,@"CContact",@"B16@0:8",2,@"WeChat",@(0x00cb5284),NO)' \
+    'MFInventoryEmitABI189Contract(@"CContact",@"isChatroom",NO,@"CBaseContact",@"B16@0:8",2,@"WeChat",nil,YES)' \
+    'MFInventoryEmitABI189Contract(@"CContact",@"isOpenIMChatroom",NO,@"CBaseContact",@"B16@0:8",2,@"WeChat",nil,YES)' \
+    'MFInventoryEmitABI189Contract(@"MMKernelUtil",@"IsOpenIMChatRoom:",YES,@"MMKernelUtil",@"B24@0:8@16",3,@"WeChat",nil,NO)'
 do
-    count_fixed_occurrences "$metadata_function" "$exact_row" 1 \
-        "ABI metadata must contain exact downstream row once: $exact_row"
+    count_fixed_occurrences "$metadata_invocations" "$exact_invocation" 1 \
+        "ABI metadata must contain the complete downstream invocation once: $exact_invocation"
 done
 
 awk '
@@ -421,7 +535,7 @@ awk '
             if (!(token in expected)) exit 1
         }
     }
-' "$metadata_function" ||
+' "$metadata_function_preprocessed" ||
     fail "candidate-189 class array must contain exactly the seven required classes once"
 
 contains "$MF_SOURCE" 'abi-189 event=contract platform=wechat' \
@@ -437,7 +551,7 @@ contains "$MF_SOURCE" 'abi-189 event=class-chain platform=wechat' \
 contains "$MF_SOURCE" 'metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 kvcRead=0 objectValueRead=0 ivarValueRead=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nicknameValueRead=0 nicknameLogged=0 avatarValueRead=0 avatarLogged=0 eligibilityValueRead=0 eligibilityLogged=0 kindValueRead=0 kindLogged=0 contentCaptured=0 snapshotPublished=0 navigationMutated=0 storeMutated=0 dockInteractionMutated=0 transportMutated=0 retryChanged=0' \
     "candidate-189 metadata must preserve the complete privacy and mutation boundary"
 
-assert_abi189_metadata_allowlist "$metadata_slice"
+assert_abi189_metadata_allowlist "$metadata_slice_preprocessed"
 contains "$MF_SOURCE" 'signatureRead=1 visibilityValueRead=1 contactObjectRead=1 usernameValueRead=1 contentCaptured=0' \
     "completion log must declare the exact value-read boundary"
 contains "$MF_SOURCE" 'MFInventoryMethodSignatureMatches' \
