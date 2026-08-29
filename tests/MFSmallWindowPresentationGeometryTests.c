@@ -34,6 +34,7 @@ int main(void) {
     assertAspect(portraitPortrait, portraitClient);
     assert(!portraitPortrait.displayLandscape);
     assert(!portraitPortrait.targetLandscape);
+    assertNear(portraitPortrait.miniRoleScale, 0.34);
 
     MFSmallWindowPresentationGeometry portraitLandscape =
         MFSmallWindowCalculatePresentationGeometry(
@@ -45,6 +46,36 @@ int main(void) {
     assert(portraitLandscape.contentSize.width <= 380.001);
     assert(portraitLandscape.shellSize.height > 190.0);
     assert(portraitLandscape.shellSize.height < 216.0);
+    assertNear(portraitLandscape.miniRoleScale, 0.45);
+
+    // A portrait SpringBoard displaying a native landscape App uses the
+    // dedicated landscape Mini profile. These literals come from the product
+    // frame in 393 x 852 points: native aspect remains unchanged, the right
+    // edge keeps a 10pt margin, and the default center sits at 12% height.
+    MFSmallWindowPresentationGeometry portraitLandscapeDefaultMini =
+        MFSmallWindowCalculatePresentationGeometry(
+            portraitDisplay, portraitDisplay, landscapeClient,
+            1.0, 0.5, 0.5, -1.0);
+    assertAspect(portraitLandscapeDefaultMini, landscapeClient);
+    assertNear(portraitLandscapeDefaultMini.miniRoleScale, 0.45);
+    assertNear(portraitLandscapeDefaultMini.shellSize.width *
+                   portraitLandscapeDefaultMini.miniRoleScale,
+               171.0);
+    assertNear(portraitLandscapeDefaultMini.shellSize.height *
+                   portraitLandscapeDefaultMini.miniRoleScale,
+               89.676760563);
+    assertNear(portraitLandscapeDefaultMini.miniRightCenter.x, 297.5);
+    assertNear(portraitLandscapeDefaultMini.miniRightCenter.y, 102.24);
+    assertNear(portraitLandscapeDefaultMini.miniRightCenter.x + 85.5,
+               383.0);
+
+    // A user-saved vertical position remains authoritative over the new
+    // profile default.
+    MFSmallWindowPresentationGeometry portraitLandscapePersistedMini =
+        MFSmallWindowCalculatePresentationGeometry(
+            portraitDisplay, portraitDisplay, landscapeClient,
+            1.0, 0.5, 0.5, 0.5);
+    assertNear(portraitLandscapePersistedMini.miniRightCenter.y, 426.0);
 
     MFSmallWindowPresentationGeometry landscapePortrait =
         MFSmallWindowCalculatePresentationGeometry(
@@ -55,6 +86,7 @@ int main(void) {
     assert(!landscapePortrait.targetLandscape);
     assertNear(landscapePortrait.launcherRailFrame.width, 40.0);
     assertNear(landscapePortrait.availableSlotFrame.x, 94.0);
+    assertNear(landscapePortrait.miniRoleScale, 0.34);
 
     MFSmallWindowPresentationGeometry landscapeLandscape =
         MFSmallWindowCalculatePresentationGeometry(
@@ -66,6 +98,55 @@ int main(void) {
     assert(landscapeLandscape.miniLeftCenter.x <
         landscapeLandscape.miniRightCenter.x);
     assertNear(landscapeLandscape.miniRoleScale, 0.34);
+
+    MFSmallWindowDisplayWorkspaceContractState workspaceState = {
+        .displayBasisStable = true,
+        .geometryValid = true,
+        .presentationCanvasReady = true,
+        .displayLandscape = false,
+        .targetConstrained = true,
+        .targetLandscape = true,
+        .landscapeWorkspaceActive = true,
+        .portraitLandscapeCardActive = false,
+        .deferredReflowPending = true
+    };
+    assert(!MFSmallWindowDisplayWorkspaceContractSatisfied(workspaceState));
+
+    workspaceState.landscapeWorkspaceActive = false;
+    workspaceState.portraitLandscapeCardActive = true;
+    workspaceState.deferredReflowPending = false;
+    assert(MFSmallWindowDisplayWorkspaceContractSatisfied(workspaceState));
+
+    workspaceState.displayBasisStable = false;
+    assert(!MFSmallWindowDisplayWorkspaceContractSatisfied(workspaceState));
+    workspaceState.displayBasisStable = true;
+    workspaceState.geometryValid = false;
+    assert(!MFSmallWindowDisplayWorkspaceContractSatisfied(workspaceState));
+
+    workspaceState.geometryValid = true;
+    workspaceState.presentationCanvasReady = false;
+    assert(!MFSmallWindowDisplayWorkspaceContractSatisfied(workspaceState));
+    workspaceState.presentationCanvasReady = true;
+    workspaceState.displayLandscape = true;
+    workspaceState.landscapeWorkspaceActive = true;
+    workspaceState.portraitLandscapeCardActive = false;
+    assert(MFSmallWindowDisplayWorkspaceContractSatisfied(workspaceState));
+
+    assert(MFSmallWindowShouldReplayDeferredDisplayWorkspaceReflow(
+        true, false, true));
+    assert(!MFSmallWindowShouldReplayDeferredDisplayWorkspaceReflow(
+        true, true, true));
+    assert(!MFSmallWindowShouldReplayDeferredDisplayWorkspaceReflow(
+        true, false, false));
+    assert(!MFSmallWindowShouldReplayDeferredDisplayWorkspaceReflow(
+        false, false, true));
+
+    assert(MFSmallWindowShouldAwaitStableDisplayBasisBeforeBootstrapCommit(
+        true, false));
+    assert(!MFSmallWindowShouldAwaitStableDisplayBasisBeforeBootstrapCommit(
+        true, true));
+    assert(!MFSmallWindowShouldAwaitStableDisplayBasisBeforeBootstrapCommit(
+        false, false));
 
     puts("MFSmallWindowPresentationGeometryTests passed");
     return 0;

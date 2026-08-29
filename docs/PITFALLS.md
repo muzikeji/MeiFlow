@@ -1,9 +1,32 @@
 # MeiFlow 踩坑与证据档案
 
-更新日期：2026-08-28
+更新日期：2026-08-29
 当前已验证功能基线：B-001=`0.8.8-7`、B-002=`0.8.8-5`、B-004 第一阶段=`0.8.8-2`、B-007 恢复链=`0.8.8-33`，B-005/B-006 与 Dock 唯一身份/排序/固定合同=`0.8.8-36`。44 已由用户确认独立键盘下沉显示；45/46 的新增几何和宿主对齐未通过；47 的真机日志又证明临时 frame 抢先挂载及截屏后宿主收回未恢复，48 已构建待实机。`0.8.8-42` 已被透明键盘、输入阻断及两次 SpringBoard watchdog 否定。runtime `0.8.8` / build `808`
 
 > 本文从同级历史文件 `../MeiFlow_真机踩坑与技术优化.md` 提取已经有明确症状、日志、源码修复或重复观察支持的坑。它不是功能承诺，也不是私有 API 使用清单。每条都要区分“历史已验证”“当前源码护栏”“仍待当前版本真机复核”。没有证据的新猜测只能进入 `DEVELOPMENT.md`。
+
+## 185：普通全屏App underlay下跨方向Direct已被冷/热双样本否定
+
+- **版本/证据**：`0.8.8-185`，抖音全屏underlay。冷王者为权威零Scene却被选为Direct，App client保持`orientation=1/bounds=393×852`，Host为`852×393`，约13秒后`client-native-orientation-surface-timeout`；Home控制轮走warm Bootstrap并以`orientation=3/bounds=852×393`在1.198秒提交；回抖音全屏后同Scene热开再次走Direct，虽orientation=3但client/Host仍`393×852`，再次超时。raw=`/private/tmp/meiflow-088185-fullscreen-underlay.ceBwIz/idevicesyslog-full.txt`，SHA-256=`8219864e55462be24dc5362365e9131e7ec675df437938f106d9f9618e7ac332`；录屏SHA-256=`f7adafbf1db041546cfee7d674d43c790bf5c9a03d4aaa5d74f40c5f15c76e0e`。
+- **错误规则**：把“不能临时提升目标App”为绝对前提，令`frontmostIsHome`成为warm/cold Bootstrap硬门，并让任何普通App underlay跨方向请求回落Direct。该规则保护了underlay连续性，却无法得到一致的原生目标方向Surface。
+- **当前规则**：186扩展方案A为underlay-aware Bootstrap。先冻结原underlay exact身份，再正常Workspace激活目标、取得Floating owner、恢复原underlay、确认双向权威后Atomic Reveal。跨方向无法准入Bootstrap时直接失败，禁止旧Direct黑Shellfallback。同方向Direct不变。
+- **与close的关系**：close background `route=unavailable/systemLifecycle=0`会放大热Scene方向/画布不一致，但零Scene冷样本已经独立失败，因此close不是本条根因，仍单独处理。
+
+## 181：pass-through Placeholder不等于Home仍是input owner
+
+- **版本/证据**：181两轮BootstrapHandoff均成功；录屏轮点击后约114ms目标App已进入FBS primary，约220ms才出现正确`852×393` source Presenter，约1.557s恢复纯Home，约1.634s Floating commit。
+- **反证**：Placeholder根虽然pass-through，但系统primary已经是目标App，Home不可能真实接收外部输入。Placeholder又因`shellDelta=52.980/aligned=0`在全屏和Home阶段显示局部黑块。
+- **当前规则**：方案A删除Bootstrap大块Placeholder，并在source Presenter assignment时立即握手/Handoff；它只能缩短primary暴露，不能谎报绝对零。整屏snapshot/cover仍禁止。
+- **方案B边界**：绝对保持Home owner需要非primary原生Surface生成；当前无合同，不得用旧Direct/旋转/第二Scene冒充。
+- **完整证据**：[`evidence/181_BOOTSTRAP_HANDOFF_ANALYSIS.md`](evidence/181_BOOTSTRAP_HANDOFF_ANALYSIS.md)。
+
+## 180：server Scene横屏不等于后台generic Presenter横屏
+
+- **版本/证据**：`0.8.8-180`第二轮，exact后台王者Scene/handle/process完整；owner transaction把server frame从`393×852`更新到`852×393`且`sameScene/sameProcess/frameMatch=1`。
+- **反证**：随后`createPresenterWithIdentifier:`返回的`_UIScenePresentationView`、CALayerHost与App client bounds仍为`393×852`。App interfaceOrientation已经是3，但`hostAspectMatch/clientBoundsMatch=0`；Host从未reveal并在12.43秒后安全中止。
+- **禁止误修**：不得把server frame成功解释为native Surface成功；不得只删`clientWindowGeometryReady`门、循环opening refresh、旋转/crop旧Surface或恢复Controller/direct黑壳。历史125已证明refresh真实执行后replacement仍为`393×852`。
+- **当前规则**：同方向Direct继续保留；后台跨方向请求必须先回答系统原生source Surface如何产生并在release前交给Floating owner。181只验证system warm activation + pre-armed exact Handoff，真机前不写成功能修复。
+- **完整证据**：[`evidence/180_CROSS_ASPECT_BACKGROUND_DIRECT_ANALYSIS.md`](evidence/180_CROSS_ASPECT_BACKGROUND_DIRECT_ANALYSIS.md)。
 
 ## 179：App Scene横屏不等于Main Display横屏
 
@@ -27,7 +50,7 @@
 - **症状**：打开微信期间小窗外不能点击；画面是显示不全的竖长启动内容，不是真实微信Surface。
 - **错误假设**：系统Workspace把目标App变为primary后，只要在上面组合完整Home snapshot，就能同时保持Home视觉和Home输入。
 - **根因**：snapshot只能复制像素，不能恢复真实Workspace/input owner；168又在`obscuresWorkspace=YES`时把`passThroughBackgroundView`设为nil，使全屏透明根视图直接吞输入。owner-handoff gate还硬编码`sameLandscapeBounds`，所以竖屏微信没有横屏王者的publish条件。
-- **当前规则**：需要Home/下层App真实交互时必须选择`DirectSystemScene`，不得先执行全屏Workspace activation。Startup Placeholder只能位于最终小窗区域、不可交互、外部pass-through；禁止整屏underlay snapshot、黑/白fallback和透明input shield。ExactOwnerHandoff仅用于能力已验证的当前全屏Scene。
+- **当前规则（被186进一步收窄）**：同方向Home/下层App使用`DirectSystemScene`；跨方向使用underlay-aware Bootstrap并在Reveal前恢复真实underlay。Startup Placeholder仍只能位于最终小窗区域、不可交互、外部pass-through；禁止整屏underlay snapshot、黑/白fallback和透明input shield。ExactOwnerHandoff仅用于能力已验证的当前全屏Scene。
 - **状态**：错误生产路线和`MFStartupUnderlayShield`已从169源码删除；DirectSystemScene与四方向/Mini待169真机验证。
 
 > 下方“163生产接管边界”保留当时的证据演进。其中“167后必须统一Handoff、禁止direct

@@ -1,6 +1,7 @@
 #import "MFSceneOwnerHandoffController.h"
 
 #import "MFSmallWindowEnvironment.h"
+#import "MFSmallWindowColdBootstrapPolicy.h"
 #import "MFSceneTaskLifecycleBridge.h"
 #if !defined(MF_SMALL_WINDOW_TASK_BRIDGE_POLICY_ONLY)
 #import "MFSceneExecutionLease.h"
@@ -299,14 +300,21 @@ static NSString *MFSceneOwnerHandoffRuntimeClassToken(id object) {
     return runtimeClass == Nil ? @"" : NSStringFromClass(runtimeClass);
 }
 
-static NSString *MFSceneOwnerHandoffRectGetter(id object,
-                                                  NSString *selectorName,
-                                                  NSString **typesOut) {
+static BOOL MFSceneOwnerHandoffRectValue(id object,
+                                          NSString *selectorName,
+                                          CGRect *valueOut,
+                                          NSString **typesOut) {
     if (typesOut != NULL) {
         *typesOut = @"";
     }
+    if (valueOut != NULL) {
+        *valueOut = (CGRect){
+            .origin = {0.0, 0.0},
+            .size = {0.0, 0.0}
+        };
+    }
     if (object == nil || selectorName.length == 0) {
-        return @"";
+        return NO;
     }
     SEL selector = NSSelectorFromString(selectorName);
     Method method = class_getInstanceMethod([object class], selector);
@@ -319,18 +327,35 @@ static NSString *MFSceneOwnerHandoffRectGetter(id object,
         returnType != NULL && strstr(returnType, "CGRect") != NULL;
     free(returnType);
     if (!safe) {
-        return @"";
+        return NO;
     }
     @try {
         CGRect (*sendRect)(id, SEL) = (void *)objc_msgSend;
         CGRect value = sendRect(object, selector);
-        return [NSString stringWithFormat:
-            @"{{%.3f,%.3f},{%.3f,%.3f}}",
-            value.origin.x, value.origin.y,
-            value.size.width, value.size.height];
+        if (valueOut != NULL) {
+            *valueOut = value;
+        }
+        return YES;
     } @catch (__unused NSException *exception) {
+        return NO;
+    }
+}
+
+static NSString *MFSceneOwnerHandoffRectGetter(id object,
+                                                 NSString *selectorName,
+                                                 NSString **typesOut) {
+    CGRect value = (CGRect){
+        .origin = {0.0, 0.0},
+        .size = {0.0, 0.0}
+    };
+    if (!MFSceneOwnerHandoffRectValue(
+            object, selectorName, &value, typesOut)) {
         return @"";
     }
+    return [NSString stringWithFormat:
+        @"{{%.3f,%.3f},{%.3f,%.3f}}",
+        value.origin.x, value.origin.y,
+        value.size.width, value.size.height];
 }
 
 static NSString *MFSceneOwnerHandoffAffineTransformGetter(
@@ -2953,6 +2978,196 @@ static void MFSceneOwnerHandoffInvokeHook(
         if (presenter == nil) {
             return;
         }
+#if !defined(MF_SMALL_WINDOW_TASK_BRIDGE_POLICY_ONLY)
+        NSString *assignmentTransitionIdentifier = [NSString stringWithFormat:
+            @"assignment-time-v182-%u-%lu",
+            contextId,
+            (unsigned long)targetGeneration];
+        __weak typeof(self) weakSelf = self;
+        dispatch_block_t assignmentActivation = [^{
+            MFSceneOwnerHandoffController *strongSelf = weakSelf;
+            if (strongSelf == nil) {
+                return;
+            }
+            BOOL current = NO;
+            @synchronized (strongSelf) {
+                current = strongSelf.retainedLayerPresenterV154 == presenter &&
+                    strongSelf.retainedLayerPresenterGenerationV154 ==
+                        targetGeneration &&
+                    strongSelf.retainedLayerPresenterContextIdV154 ==
+                        contextId &&
+                    !strongSelf.activeOwnerActivateInvokedV162 &&
+                    !strongSelf.activeSceneProtectionActiveV162;
+                if (current) {
+                    strongSelf.targetLayerMatchScheduledGenerationV157 =
+                        targetGeneration;
+                    strongSelf.targetLayerMatchTransitionIdentifierV157 =
+                        assignmentTransitionIdentifier;
+                }
+            }
+            NSLog(@"[MeiFlow] small-window handoff stage=assignment-activation-authorized-v182 transitionID=%@ generation=%lu contextId=%u scene=%@ presenter=%@ current=%d waiterArmedBeforeActivation=1 sourceOwnerReleaseRequested=0 businessMutation=%@",
+                  assignmentTransitionIdentifier,
+                  (unsigned long)targetGeneration,
+                  contextId,
+                  MFSceneOwnerHandoffObjectToken(exactScene),
+                  MFSceneOwnerHandoffObjectToken(presenter),
+                  current,
+                  current ? @"assignment-time-owner-activation" : @"0");
+            if (current) {
+                [strongSelf attemptActiveOwnerHandoffV162ForTransitionID:
+                    assignmentTransitionIdentifier
+                                                      generation:
+                    targetGeneration
+                                                       contextId:contextId];
+            }
+        } copy];
+        MFSceneSurfaceHandoffRegistry *handoffRegistry =
+            [MFSceneSurfaceHandoffRegistry sharedRegistry];
+        BOOL assignmentSourceOffered =
+            [handoffRegistry
+                offerAssignmentSourceForReservedScene:exactScene
+                                          activation:assignmentActivation];
+        BOOL coldAssignmentSourceOffered = NO;
+        BOOL coldCandidateEvaluated = NO;
+        if (!assignmentSourceOffered) {
+            NSString *pendingColdBundleIdentifier =
+                handoffRegistry.pendingColdReservationBundleIdentifier;
+            NSInteger pendingColdTargetAspect =
+                handoffRegistry.pendingColdReservationTargetAspectValue;
+            if (pendingColdBundleIdentifier.length > 0) {
+                coldCandidateEvaluated = YES;
+                Method clientProcessMethod = class_getInstanceMethod(
+                    [exactScene class], NSSelectorFromString(@"clientProcess"));
+                BOOL clientProcessGetterValid =
+                    MFSceneOwnerHandoffObjectGetterContract(
+                        clientProcessMethod);
+                NSString *clientProcessTypes =
+                    MFSceneOwnerHandoffMethodTypes(clientProcessMethod);
+                id clientProcess = clientProcessGetterValid ?
+                    MFSceneOwnerHandoffObjectGetter(
+                        exactScene, @"clientProcess", NULL) : nil;
+
+                Method processBundleMethod = clientProcess == nil ? NULL :
+                    class_getInstanceMethod(
+                        [clientProcess class],
+                        NSSelectorFromString(@"bundleIdentifier"));
+                BOOL processBundleGetterValid =
+                    MFSceneOwnerHandoffObjectGetterContract(
+                        processBundleMethod);
+                NSString *processBundleTypes =
+                    MFSceneOwnerHandoffMethodTypes(processBundleMethod);
+                id processBundleValue = processBundleGetterValid ?
+                    MFSceneOwnerHandoffObjectGetter(
+                        clientProcess, @"bundleIdentifier", NULL) : nil;
+                NSString *processBundleIdentifier =
+                    [processBundleValue isKindOfClass:NSString.class] ?
+                        processBundleValue : @"";
+
+                Method sceneIdentifierMethod = class_getInstanceMethod(
+                    [exactScene class], NSSelectorFromString(@"identifier"));
+                BOOL sceneIdentifierGetterValid =
+                    MFSceneOwnerHandoffObjectGetterContract(
+                        sceneIdentifierMethod);
+                NSString *sceneIdentifierTypes =
+                    MFSceneOwnerHandoffMethodTypes(sceneIdentifierMethod);
+                id sceneIdentifierValue = sceneIdentifierGetterValid ?
+                    MFSceneOwnerHandoffObjectGetter(
+                        exactScene, @"identifier", NULL) : nil;
+                NSString *sceneIdentifier =
+                    [sceneIdentifierValue isKindOfClass:NSString.class] ?
+                        sceneIdentifierValue : @"";
+                NSString *expectedScenePrefix = [NSString stringWithFormat:
+                    @"sceneID:%@-", pendingColdBundleIdentifier];
+
+                CGRect nativeSourceBounds = (CGRect){
+                    .origin = {0.0, 0.0},
+                    .size = {0.0, 0.0}
+                };
+                NSString *nativeSourceBoundsTypes = @"";
+                BOOL nativeSourceBoundsValid =
+                    MFSceneOwnerHandoffRectValue(
+                        createdPresentationView,
+                        @"bounds",
+                        &nativeSourceBounds,
+                        &nativeSourceBoundsTypes);
+                BOOL targetAspectMatches = nativeSourceBoundsValid &&
+                    ((pendingColdTargetAspect == 1 &&
+                      CGRectGetHeight(nativeSourceBounds) >
+                        CGRectGetWidth(nativeSourceBounds)) ||
+                     (pendingColdTargetAspect == 2 &&
+                      CGRectGetWidth(nativeSourceBounds) >
+                        CGRectGetHeight(nativeSourceBounds)));
+                MFSmallWindowColdOwnerCandidateInputs coldCandidateInputs = {
+                    .reservationPresent = true,
+                    .scenePresent = exactScene != nil,
+                    .presenterPresent = presenter != nil,
+                    .presentationViewPresent =
+                        createdPresentationView != nil,
+                    .clientProcessGetterValid =
+                        clientProcessGetterValid,
+                    .clientProcessPresent = clientProcess != nil,
+                    .processBundleGetterValid =
+                        processBundleGetterValid,
+                    .processBundleMatches =
+                        [processBundleIdentifier isEqualToString:
+                            pendingColdBundleIdentifier],
+                    .sceneIdentifierGetterValid =
+                        sceneIdentifierGetterValid,
+                    .sceneIdentifierMatches =
+                        [sceneIdentifier hasPrefix:expectedScenePrefix],
+                    .targetAspectMatches = targetAspectMatches
+                };
+                BOOL candidateEligible =
+                    MFSmallWindowColdOwnerCandidateIsEligible(
+                        coldCandidateInputs);
+                if (candidateEligible) {
+                    coldAssignmentSourceOffered = [handoffRegistry
+                        offerAssignmentSourceForColdScene:exactScene
+                        bundleIdentifier:pendingColdBundleIdentifier
+                        nativeSourceSize:nativeSourceBounds.size
+                        activation:assignmentActivation];
+                }
+                if (!coldAssignmentSourceOffered &&
+                    [sceneIdentifier hasPrefix:expectedScenePrefix]) {
+                    NSLog(@"[MeiFlow] small-window handoff stage=cold-bootstrap-candidate-rejected-v185 bundle=%@ generation=%lu scene=%@ presenter=%@ targetAspect=%ld clientProcessGetterValid=%d clientProcessTypes=%@ clientProcessPresent=%d processBundleGetterValid=%d processBundleTypes=%@ processBundleMatches=%d sceneIdentifierGetterValid=%d sceneIdentifierTypes=%@ sceneIdentifierMatches=%d presentationViewPresent=%d nativeBoundsValid=%d nativeBoundsTypes=%@ nativeWidth=%.3f nativeHeight=%.3f targetAspectMatches=%d candidateEligible=%d registryAccepted=0 ownerMutation=0 businessMutation=0",
+                          pendingColdBundleIdentifier,
+                          (unsigned long)targetGeneration,
+                          MFSceneOwnerHandoffObjectToken(exactScene),
+                          MFSceneOwnerHandoffObjectToken(presenter),
+                          (long)pendingColdTargetAspect,
+                          clientProcessGetterValid,
+                          clientProcessTypes,
+                          clientProcess != nil,
+                          processBundleGetterValid,
+                          processBundleTypes,
+                          coldCandidateInputs.processBundleMatches,
+                          sceneIdentifierGetterValid,
+                          sceneIdentifierTypes,
+                          coldCandidateInputs.sceneIdentifierMatches,
+                          createdPresentationView != nil,
+                          nativeSourceBoundsValid,
+                          nativeSourceBoundsTypes,
+                          nativeSourceBounds.size.width,
+                          nativeSourceBounds.size.height,
+                          targetAspectMatches,
+                          candidateEligible);
+                }
+            }
+        }
+        NSLog(@"[MeiFlow] small-window handoff stage=assignment-source-admission-v182 transitionID=%@ generation=%lu contextId=%u scene=%@ sourcePresenter=%@ retainedPresenter=%@ sourceBounds=%@ offered=%d coldCandidateEvaluated=%d coldOffered=%d anyReservationOffered=%d reservationRequired=1 activationInvoked=0 ownerSetterInvoked=0 businessMutation=0",
+              assignmentTransitionIdentifier,
+              (unsigned long)targetGeneration,
+              contextId,
+              MFSceneOwnerHandoffObjectToken(exactScene),
+              presenterToken,
+              MFSceneOwnerHandoffObjectToken(presenter),
+              MFSceneOwnerHandoffRectGetter(
+                  createdPresentationView, @"bounds", NULL),
+              assignmentSourceOffered,
+              coldCandidateEvaluated,
+              coldAssignmentSourceOffered,
+              assignmentSourceOffered || coldAssignmentSourceOffered);
+#endif
         dispatch_after(dispatch_time(
             DISPATCH_TIME_NOW,
             (int64_t)(

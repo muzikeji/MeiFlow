@@ -1,6 +1,7 @@
 #import "MFSmallWindowSessionContext.h"
 #import "MFSmallWindowShellPresenter.h"
 #import "MFStartupPlaceholderController.h"
+#import "MFSmallWindowWorkspaceIssuanceGate.h"
 #import "QuickReply/MFQuickSessionDockCoordinator.h"
 #import "QuickReply/MFQuickReplyPlatform.h"
 
@@ -59,6 +60,13 @@ static BOOL MFQuickReplyBundleOwnsDock(NSString *bundleIdentifier) {
         _nativeOrientationInitialLayerSignature = @"";
         _nativeOrientationReplacementLayerSignature = @"";
         _nativeSurfaceEvidenceSignature = @"";
+        _coldBootstrapReservationIdentifier = @"";
+        _bootstrapHandoffReservationIdentifier = @"";
+        _bootstrapUnderlayKind =
+            MFSmallWindowBootstrapUnderlayKindUnresolved;
+        _bootstrapUnderlayBundleIdentifier = @"";
+        _bootstrapUnderlayIdentity = @{};
+        _bootstrapUnderlayCompetingOwnerBundleIdentifier = @"";
         _surfaceTimelineSamples = [NSMutableArray array];
         _activeRequestWorkspaceSourceBundleIdentifier = @"";
         _ownerResolutionLastFrontmostBundleIdentifier = @"";
@@ -101,12 +109,95 @@ static BOOL MFQuickReplyBundleOwnsDock(NSString *bundleIdentifier) {
         @"surfaceGeneration": @(self.surfaceLease.generation),
         @"underlayBundleIdentifier":
             self.activeRequestWorkspaceSourceBundleIdentifier ?: @"",
+        @"bootstrapUnderlayKind": @(self.bootstrapUnderlayKind),
+        @"bootstrapUnderlayBundleIdentifier":
+            self.bootstrapUnderlayBundleIdentifier ?: @"",
+        @"bootstrapUnderlayScenePresent": @(
+            self.bootstrapUnderlayScene != nil),
+        @"bootstrapUnderlayHandlePresent": @(
+            self.bootstrapUnderlayHandle != nil),
+        @"bootstrapUnderlayClientProcessPresent": @(
+            self.bootstrapUnderlayClientProcess != nil),
+        @"bootstrapUnderlayIdentity":
+            self.bootstrapUnderlayIdentity ?: @{},
+        @"bootstrapUnderlayRestoreIssued": @(
+            self.bootstrapUnderlayRestoreIssued),
+        @"underlayWorkspaceIssuanceGate": @{
+            @"present": @(self.underlayWorkspaceIssuanceGate != nil),
+            @"generation": @(
+                self.underlayWorkspaceIssuanceGate.generation),
+            @"reservationIdentifier":
+                self.underlayWorkspaceIssuanceGate
+                    .reservationIdentifier ?: @"",
+            @"issuanceBegan": @(
+                self.underlayWorkspaceIssuanceGate.issuanceBegan),
+            @"cancelled": @(
+                self.underlayWorkspaceIssuanceGate.cancelled)
+        },
+        @"bootstrapUnderlayCompetingOwnerObserved": @(
+            self.bootstrapUnderlayCompetingOwnerObserved),
+        @"bootstrapUnderlayCompetingOwnerBundleIdentifier":
+            self.bootstrapUnderlayCompetingOwnerBundleIdentifier ?: @"",
+        @"underlayHandoffGeneration": @(
+            self.underlayHandoffGeneration),
         @"activeOpenRoute": @(
             self.activeOpenRoute),
         @"activeOpenRouteName": [NSString stringWithUTF8String:
             MFSmallWindowOpenRouteName(self.activeOpenRoute)] ?: @"rejected",
         @"activeOpenUsesSceneSurfaceHandoff": @(
             self.activeOpenUsesSceneSurfaceHandoff),
+        @"activeOpenUsesBootstrapHandoff": @(
+            self.activeOpenUsesBootstrapHandoff),
+        @"activeOpenUsesColdBootstrapHandoff": @(
+            self.activeOpenUsesColdBootstrapHandoff),
+        @"coldBootstrapReservationIdentifier":
+            self.coldBootstrapReservationIdentifier ?: @"",
+        @"coldBootstrapStartedAt":
+            self.coldBootstrapStartedAt ?: [NSNull null],
+        @"coldBootstrapCandidateReceived": @(
+            self.coldBootstrapCandidateReceived),
+        @"coldBootstrapExactIdentityBound": @(
+            self.coldBootstrapExactIdentityBound),
+        @"coldBootstrapWorkspaceLaunchIssued": @(
+            self.coldBootstrapWorkspaceLaunchIssued),
+        @"coldBootstrapIdentityResolutionAttempt": @(
+            self.coldBootstrapIdentityResolutionAttempt),
+        @"bootstrapHandoffGeneration": @(
+            self.bootstrapHandoffGeneration),
+        @"bootstrapWorkspaceIssuanceGate": @{
+            @"present": @(self.bootstrapWorkspaceIssuanceGate != nil),
+            @"generation": @(
+                self.bootstrapWorkspaceIssuanceGate.generation),
+            @"reservationIdentifier":
+                self.bootstrapWorkspaceIssuanceGate
+                    .reservationIdentifier ?: @"",
+            @"issuanceBegan": @(
+                self.bootstrapWorkspaceIssuanceGate.issuanceBegan),
+            @"cancelled": @(
+                self.bootstrapWorkspaceIssuanceGate.cancelled)
+        },
+        @"bootstrapHandoffScheduleGeneration": @(
+            self.bootstrapHandoffScheduleGeneration),
+        @"bootstrapHandoffPollIndex": @(
+            self.bootstrapHandoffPollIndex),
+        @"bootstrapHandoffStartedAt":
+            self.bootstrapHandoffStartedAt ?: [NSNull null],
+        @"bootstrapHandoffReservationIdentifier":
+            self.bootstrapHandoffReservationIdentifier ?: @"",
+        @"bootstrapHandoffAssignmentSourceOffered": @(
+            self.bootstrapHandoffAssignmentSourceOffered),
+        @"bootstrapHandoffRestoreUnderlayAfterTargetAcquired": @(
+            self.bootstrapHandoffRestoreUnderlayAfterTargetAcquired),
+        @"bootstrapHandoffClientLayerHeldHidden": @(
+            self.bootstrapHandoffClientLayerHeldHidden),
+        @"bootstrapHandoffFinalGeometryPrepared": @(
+            self.bootstrapHandoffFinalGeometryPrepared),
+        @"bootstrapHandoffExpectedDisplayLandscape": @(
+            self.bootstrapHandoffExpectedDisplayLandscape),
+        @"bootstrapHandoffExpectedDisplayBasisValid": @(
+            self.bootstrapHandoffExpectedDisplayBasisValid),
+        @"bootstrapHandoffAtomicRevealReadySampleCount": @(
+            self.bootstrapHandoffAtomicRevealReadySampleCount),
         @"pendingInitialPresentation": @(self.pendingInitialPresentation),
         @"pendingMiniAnchorSide": @(self.pendingMiniAnchorSide),
         @"pendingMiniAnchorSideValid": @(self.pendingMiniAnchorSideValid),

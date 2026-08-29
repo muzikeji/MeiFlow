@@ -457,6 +457,8 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 @property (nonatomic, copy) NSDictionary<NSString *, id>
     *displayCoordinateMappingDetails;
 @property (nonatomic, assign) BOOL displayWorkspaceReflowInProgress;
+@property (nonatomic, assign) BOOL displayWorkspaceReflowPending;
+@property (nonatomic, assign) BOOL hiddenBootstrapDisplayReflowAuthorized;
 @property (nonatomic, copy) NSString *displayWorkspaceEvidenceSignature;
 
 - (CGPoint)compactCenterForLeft:(BOOL)left;
@@ -527,6 +529,11 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
         UIEdgeInsets safeInsets = self.overlayWindow.safeAreaInsets;
         safeBounds = UIEdgeInsetsInsetRect(displayBounds, safeInsets);
     }
+    BOOL usesPortraitLandscapeMiniProfile =
+        CGRectGetWidth(displayBounds) < CGRectGetHeight(displayBounds) &&
+        nativeContentSize.width > nativeContentSize.height;
+    NSString *miniCenterYComponent = usesPortraitLandscapeMiniProfile
+        ? @"LandscapeMiniCenterYRatio" : @"MiniCenterYRatio";
     return MFSmallWindowCalculatePresentationGeometry(
         (MFSmallWindowGeometryRect){
             displayBounds.origin.x,
@@ -551,7 +558,7 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
         MFSmallWindowGlobalGeometryPreferenceCGFloat(
             @"CenterYRatio", self.geometryBundleIdentifier, 0.50),
         MFSmallWindowGlobalGeometryPreferenceCGFloat(
-            @"MiniCenterYRatio", self.geometryBundleIdentifier, -1.0));
+            miniCenterYComponent, self.geometryBundleIdentifier, -1.0));
 }
 
 - (CGPoint)overlayPointForPhysicalPoint:(MFSmallWindowGeometryPoint)point {
@@ -995,10 +1002,18 @@ static NSString *MFSmallWindowInputContractName(
         });
         return;
     }
-    if (_quickSessionDockTransitionActive == transitionActive) {
+    BOOL transitionWasActive = _quickSessionDockTransitionActive;
+    if (transitionWasActive == transitionActive) {
         return;
     }
     _quickSessionDockTransitionActive = transitionActive;
+    if (MFSmallWindowShouldReplayDeferredDisplayWorkspaceReflow(
+            transitionWasActive,
+            transitionActive,
+            self.displayWorkspaceReflowPending)) {
+        [self reconcileDisplayWorkspaceForReason:
+            @"transition-deferral-cleared-v183"];
+    }
     [self updateQuickSessionDockVisibilityAndLayout];
 }
 
@@ -1615,10 +1630,14 @@ static NSString *MFSmallWindowInputContractName(
     CGPoint center = (self.edgeHidden || self.compact)
         ? self.normalCenter
         : self.shellView.center;
+    NSString *miniCenterYComponent = self.presentationGeometry.valid &&
+            !self.presentationGeometry.displayLandscape &&
+            self.presentationGeometry.targetLandscape
+        ? @"LandscapeMiniCenterYRatio" : @"MiniCenterYRatio";
     if (self.portraitLandscapeCardActive) {
         if (self.compactCenter.y > 0.0) {
             MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
-                @"MiniCenterYRatio",
+                miniCenterYComponent,
                 [self physicalMiniCenterYRatio]);
         }
         if (self.persistedCompactSideValid) {
@@ -1637,7 +1656,7 @@ static NSString *MFSmallWindowInputContractName(
                            MFSmallWindowMaximumScale));
     if (self.compactCenter.y > 0.0) {
         MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
-            @"MiniCenterYRatio",
+            miniCenterYComponent,
             [self physicalMiniCenterYRatio]);
     }
     if (self.persistedCompactSideValid) {
@@ -1800,6 +1819,11 @@ static NSString *MFSmallWindowInputContractName(
             CGRectGetHeight(displayBounds)
         ? displayBounds
         : UIEdgeInsetsInsetRect(displayBounds, window.safeAreaInsets);
+    BOOL usesPortraitLandscapeMiniProfile =
+        CGRectGetWidth(displayBounds) < CGRectGetHeight(displayBounds) &&
+        targetContentSize.width > targetContentSize.height;
+    NSString *miniCenterYComponent = usesPortraitLandscapeMiniProfile
+        ? @"LandscapeMiniCenterYRatio" : @"MiniCenterYRatio";
     MFSmallWindowPresentationGeometry presentationGeometry =
         MFSmallWindowCalculatePresentationGeometry(
             (MFSmallWindowGeometryRect){
@@ -1825,7 +1849,7 @@ static NSString *MFSmallWindowInputContractName(
             MFSmallWindowGlobalGeometryPreferenceCGFloat(
                 @"CenterYRatio", geometryBundleIdentifier, 0.50),
             MFSmallWindowGlobalGeometryPreferenceCGFloat(
-                @"MiniCenterYRatio", geometryBundleIdentifier, -1.0));
+                miniCenterYComponent, geometryBundleIdentifier, -1.0));
     if (!presentationGeometry.valid) {
         if (error != NULL) {
             *error = MFShellError(
@@ -2074,6 +2098,8 @@ static NSString *MFSmallWindowInputContractName(
     self.landscapeDisplayBounds = displayBounds;
     self.landscapeWorkspaceGeometry = landscapeGeometry;
     self.presentationGeometry = presentationGeometry;
+    self.displayWorkspaceReflowPending = NO;
+    self.hiddenBootstrapDisplayReflowAuthorized = NO;
     self.currentScale = lightweightGeometry.scale;
     if (landscapeWorkspaceActive) {
         self.currentScale = 1.0;
@@ -2165,6 +2191,202 @@ static NSString *MFSmallWindowInputContractName(
                       reason:reason ?: @"external-display-state-change"];
 }
 
+- (NSDictionary<NSString *, id> *)displayWorkspaceContractDiagnosticSnapshot {
+    UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
+    CGRect displayBounds = screen.coordinateSpace.bounds;
+    NSInteger orientationValue = UIInterfaceOrientationUnknown;
+    BOOL orientationResolved = MFResolveMainDisplayInterfaceOrientation(
+        &orientationValue, NULL);
+    UIInterfaceOrientation orientation =
+        (UIInterfaceOrientation)orientationValue;
+    BOOL displayBoundsUsable = !CGRectIsEmpty(displayBounds) &&
+        CGRectGetWidth(displayBounds) > 0.0 &&
+        CGRectGetHeight(displayBounds) > 0.0 &&
+        fabs(CGRectGetWidth(displayBounds) -
+             CGRectGetHeight(displayBounds)) > 0.5;
+    BOOL displayLandscape = displayBoundsUsable &&
+        CGRectGetWidth(displayBounds) > CGRectGetHeight(displayBounds);
+    BOOL orientationLandscape = orientationResolved &&
+        UIInterfaceOrientationIsLandscape(orientation);
+    BOOL displayBasisStable = orientationResolved && displayBoundsUsable &&
+        orientationLandscape == displayLandscape;
+    CGRect overlayBounds = self.overlayWindow.bounds;
+    CGRect rootBounds = self.overlayWindow.rootViewController.view.bounds;
+    BOOL overlayBoundsUsable = !CGRectIsEmpty(overlayBounds) &&
+        CGRectGetWidth(overlayBounds) > 0.0 &&
+        CGRectGetHeight(overlayBounds) > 0.0;
+    BOOL rootBoundsUsable = !CGRectIsEmpty(rootBounds) &&
+        CGRectGetWidth(rootBounds) > 0.0 &&
+        CGRectGetHeight(rootBounds) > 0.0;
+    BOOL overlayRootBoundsMatch = overlayBoundsUsable && rootBoundsUsable &&
+        fabs(CGRectGetWidth(overlayBounds) - CGRectGetWidth(rootBounds)) <= 0.5 &&
+        fabs(CGRectGetHeight(overlayBounds) - CGRectGetHeight(rootBounds)) <= 0.5;
+    BOOL presentationCanvasReady = NO;
+    NSDictionary<NSString *, id> *canvasMapping = @{};
+    if (displayBasisStable && overlayRootBoundsMatch) {
+        if (displayLandscape) {
+            CGAffineTransform transform = CGAffineTransformIdentity;
+            NSDictionary<NSString *, id> *mapping = nil;
+            presentationCanvasReady = MFSmallWindowResolveDisplayTransformForView(
+                self.overlayWindow.rootViewController.view,
+                screen,
+                &transform,
+                &mapping);
+            canvasMapping = mapping ?: @{};
+        } else {
+            presentationCanvasReady =
+                fabs(CGRectGetWidth(overlayBounds) -
+                     CGRectGetWidth(displayBounds)) <= 0.5 &&
+                fabs(CGRectGetHeight(overlayBounds) -
+                     CGRectGetHeight(displayBounds)) <= 0.5;
+        }
+    }
+    MFSmallWindowOrientationAspect targetAspect =
+        (MFSmallWindowOrientationAspect)[
+            self.targetOrientationPolicy[@"aspectValue"] integerValue];
+    BOOL targetConstrained =
+        [self.targetOrientationPolicy[@"constrained"] boolValue] &&
+        targetAspect != MFSmallWindowOrientationAspectUnresolved;
+    BOOL targetLandscape = targetAspect ==
+        MFSmallWindowOrientationAspectLandscape;
+    MFSmallWindowDisplayWorkspaceContractState state = {
+        .displayBasisStable = displayBasisStable,
+        .geometryValid = self.presentationGeometry.valid,
+        .presentationCanvasReady = presentationCanvasReady,
+        .displayLandscape = displayLandscape,
+        .targetConstrained = targetConstrained,
+        .targetLandscape = targetLandscape,
+        .landscapeWorkspaceActive = self.landscapeWorkspaceActive,
+        .portraitLandscapeCardActive = self.portraitLandscapeCardActive,
+        .deferredReflowPending = self.displayWorkspaceReflowPending
+    };
+    BOOL satisfied = MFSmallWindowDisplayWorkspaceContractSatisfied(state);
+    return @{
+        @"satisfied": @(satisfied),
+        @"displayBasisStable": @(displayBasisStable),
+        @"displayOrientation": @(orientation),
+        @"displayBounds": NSStringFromCGRect(displayBounds),
+        @"displayLandscape": @(displayLandscape),
+        @"geometryValid": @(self.presentationGeometry.valid),
+        @"presentationCanvasReady": @(presentationCanvasReady),
+        @"overlayBounds": NSStringFromCGRect(overlayBounds),
+        @"rootBounds": NSStringFromCGRect(rootBounds),
+        @"overlayRootBoundsMatch": @(overlayRootBoundsMatch),
+        @"canvasMapping": canvasMapping ?: @{},
+        @"targetConstrained": @(targetConstrained),
+        @"targetLandscape": @(targetLandscape),
+        @"landscapeWorkspaceActive": @(self.landscapeWorkspaceActive),
+        @"portraitLandscapeCardActive": @(
+            self.portraitLandscapeCardActive),
+        @"deferredReflowPending": @(self.displayWorkspaceReflowPending),
+        @"businessMutation": @NO
+    };
+}
+
+- (BOOL)prepareHiddenBootstrapDisplayWorkspaceForRequest:
+            (MFSmallWindowRequest *)request
+                                  expectedDisplayLandscape:
+            (BOOL)expectedDisplayLandscape
+                                             diagnostics:
+            (NSDictionary<NSString *, id> * _Nullable * _Nullable)diagnostics
+                                                   error:(NSError **)error {
+    if (![NSThread isMainThread] || request == nil || self.overlayWindow == nil ||
+        self.shellView == nil || self.contentCardView == nil ||
+        self.hostView == nil || self.hostRevealed ||
+        self.clientLayerRevealAuthorized || self.shellView.alpha > 0.01 ||
+        ![request.bundleIdentifier isEqualToString:
+            self.geometryBundleIdentifier ?: @""]) {
+        if (error != NULL) {
+            *error = MFShellError(
+                17,
+                @"Hidden Bootstrap geometry requires the exact unrevealed shell."
+            );
+        }
+        if (diagnostics != NULL) {
+            *diagnostics = @{ @"retryable": @NO };
+        }
+        return NO;
+    }
+    NSDictionary<NSString *, id> *before =
+        [self displayWorkspaceContractDiagnosticSnapshot];
+    BOOL beforeFinalBasisMatches =
+        [before[@"displayBasisStable"] boolValue] &&
+        [before[@"displayLandscape"] boolValue] == expectedDisplayLandscape;
+    BOOL beforeCanvasReady =
+        [before[@"presentationCanvasReady"] boolValue];
+    if (!beforeFinalBasisMatches || !beforeCanvasReady) {
+        if (diagnostics != NULL) {
+            *diagnostics = @{
+                @"retryable": @YES,
+                @"before": before ?: @{},
+                @"expectedDisplayLandscape": @(expectedDisplayLandscape)
+            };
+        }
+        if (error != NULL) {
+            *error = MFShellError(
+                18,
+                @"The Bootstrap display basis is still transitional."
+            );
+        }
+        return NO;
+    }
+
+    self.hiddenBootstrapDisplayReflowAuthorized = YES;
+    @try {
+        [self reconcileDisplayWorkspaceForReason:
+            @"bootstrap-hidden-final-geometry-v184"];
+    } @finally {
+        self.hiddenBootstrapDisplayReflowAuthorized = NO;
+    }
+
+    NSDictionary<NSString *, id> *after =
+        [self displayWorkspaceContractDiagnosticSnapshot];
+    BOOL afterFinalBasisMatches =
+        [after[@"displayBasisStable"] boolValue] &&
+        [after[@"displayLandscape"] boolValue] == expectedDisplayLandscape;
+    BOOL prepared = [after[@"satisfied"] boolValue] &&
+        afterFinalBasisMatches &&
+        [after[@"presentationCanvasReady"] boolValue] &&
+        !self.hostRevealed && !self.clientLayerRevealAuthorized &&
+        self.shellView.alpha <= 0.01;
+    BOOL retryable = !prepared && !self.hostRevealed &&
+        !self.clientLayerRevealAuthorized && self.shellView.alpha <= 0.01;
+    NSDictionary<NSString *, id> *result = @{
+        @"prepared": @(prepared),
+        @"retryable": @(retryable),
+        @"expectedDisplayLandscape": @(expectedDisplayLandscape),
+        @"before": before ?: @{},
+        @"after": after ?: @{},
+        @"shellFrame": NSStringFromCGRect(self.shellView.frame),
+        @"contentFrame": NSStringFromCGRect([self.contentCardView
+            convertRect:self.contentCardView.bounds
+                 toView:self.overlayWindow]),
+        @"hostRevealed": @(self.hostRevealed),
+        @"shellAlpha": @(self.shellView.alpha),
+        @"clientSurfaceRotationApplied": @NO,
+        @"businessMutation": @"hidden-presenter-layout-only"
+    };
+    if (diagnostics != NULL) {
+        *diagnostics = result;
+    }
+    NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-hidden-geometry-prepared-v184 bundle=%@ prepared=%d retryable=%d expectedDisplayLandscape=%d shellFrame=%@ contentFrame=%@ displayWorkspace=%@ hostRevealed=0 shellAlpha=%.3f clientSurfaceRotationApplied=0 businessMutation=hidden-presenter-layout-only",
+          request.bundleIdentifier ?: @"",
+          prepared,
+          retryable,
+          expectedDisplayLandscape,
+          result[@"shellFrame"],
+          result[@"contentFrame"],
+          after ?: @{},
+          self.shellView.alpha);
+    if (!prepared && error != NULL) {
+        *error = MFShellError(
+            19,
+            @"The hidden Bootstrap shell did not reach its final geometry."
+        );
+    }
+    return prepared;
+}
+
 - (void)updateForSceneSize:(CGSize)size reason:(NSString *)reason {
     if (self.overlayWindow == nil || self.shellView == nil ||
         self.contentCardView == nil || self.hostView == nil ||
@@ -2197,6 +2419,7 @@ static NSString *MFSmallWindowInputContractName(
     BOOL stableDisplayBasis = orientationResolved && displayBoundsUsable &&
         orientationLandscape == displayBoundsLandscape;
     if (!stableDisplayBasis) {
+        self.displayWorkspaceReflowPending = YES;
         NSString *signature = [NSString stringWithFormat:
             @"deferred;orientationResolved=%d;orientation=%ld;bounds=%@",
             orientationResolved,
@@ -2224,10 +2447,15 @@ static NSString *MFSmallWindowInputContractName(
         miniState == UIGestureRecognizerStateChanged ||
         edgeState == UIGestureRecognizerStateBegan ||
         edgeState == UIGestureRecognizerStateChanged;
+    BOOL quickSessionTransitionDefersReflow =
+        self.quickSessionDockTransitionActive &&
+        !(self.hiddenBootstrapDisplayReflowAuthorized &&
+          !self.hostRevealed && self.shellView.alpha <= 0.01);
     BOOL roleDefersReflow = self.clientSurfaceFrozen ||
-        self.quickSessionDockTransitionActive || panTransitionActive ||
+        quickSessionTransitionDefersReflow || panTransitionActive ||
         miniTransitionActive;
     if (roleDefersReflow) {
+        self.displayWorkspaceReflowPending = YES;
         NSString *signature = [NSString stringWithFormat:
             @"deferred-role;landscape=%d;bounds=%@;mode=%lu",
             displayBoundsLandscape,
@@ -2289,6 +2517,7 @@ static NSString *MFSmallWindowInputContractName(
         self.portraitLandscapeCardActive != desiredPortraitLandscapeCard;
     if (!sceneSizeChanged && !workspaceChanged && !orientationChanged &&
         !displayBoundsChanged && !portraitCardChanged) {
+        self.displayWorkspaceReflowPending = NO;
         return;
     }
 
@@ -2314,6 +2543,7 @@ static NSString *MFSmallWindowInputContractName(
             &displayTransform,
             &mappingDetails);
         if (!landscapeGeometry.valid || !mappingResolved) {
+            self.displayWorkspaceReflowPending = YES;
             NSString *signature = [NSString stringWithFormat:
                 @"deferred-mapping;geometry=%d;mapping=%d;bounds=%@",
                 landscapeGeometry.valid,
@@ -2467,7 +2697,7 @@ static NSString *MFSmallWindowInputContractName(
         self.compactCenter = [self compactCenterForLeft:self.compactOnLeft];
         self.shellView.center = self.compactCenter;
         self.shellView.transform = [self shellTransformForScale:
-            MFSmallWindowCompactScale];
+            self.presentationGeometry.miniRoleScale];
     } else {
         self.shellView.transform = desiredLandscapeWorkspace ?
             CGAffineTransformScale(displayTransform, 1.0, 1.0) :
@@ -2478,6 +2708,7 @@ static NSString *MFSmallWindowInputContractName(
     self.lastInteraction = @"native-presentation-reflow-v129";
     [self updateInteractionRegions];
     [self applyWindowLevelForCurrentPresentationRole];
+    self.displayWorkspaceReflowPending = NO;
     self.displayWorkspaceReflowInProgress = NO;
 
     CGRect shellFrameAfter = self.shellView.frame;
@@ -2811,6 +3042,9 @@ static NSString *MFSmallWindowInputContractName(
         return YES;
     }
     self.hostRevealed = YES;
+    CGFloat miniRoleScale = self.presentationGeometry.valid
+        ? self.presentationGeometry.miniRoleScale
+        : MFSmallWindowCompactScale;
     if (self.edgeHidden) {
         self.shellView.hidden = YES;
         self.shellView.alpha = 0.0;
@@ -2824,11 +3058,11 @@ static NSString *MFSmallWindowInputContractName(
                            details:@{
             @"presentationMode": @"edge-hidden",
             @"shellFrame": NSStringFromCGRect(self.shellView.frame),
-            @"presentationScale": @(MFSmallWindowCompactScale)
+            @"presentationScale": @(miniRoleScale)
         }];
         return YES;
     }
-    CGFloat targetScale = self.compact ? MFSmallWindowCompactScale : self.currentScale;
+    CGFloat targetScale = self.compact ? miniRoleScale : self.currentScale;
     if (self.compact) {
         self.compactCenter = [self compactCenterForLeft:self.compactOnLeft];
         self.shellView.center = self.compactCenter;
@@ -2992,6 +3226,10 @@ static NSString *MFSmallWindowInputContractName(
     [self.frozenSnapshotView removeFromSuperview];
     self.frozenSnapshotView = nil;
     self.clientSurfaceFrozen = NO;
+    if (self.displayWorkspaceReflowPending) {
+        [self reconcileDisplayWorkspaceForReason:
+            @"client-surface-resumed-v183"];
+    }
     [self updateInteractionRegions];
     self.lastInteraction = @"client-surface-resumed";
     [self emitInteractionEvent:@"client-surface-resumed"
@@ -3097,6 +3335,9 @@ static NSString *MFSmallWindowInputContractName(
     self.compact = YES;
     self.compactOnLeft = minimizeLeft;
     self.compactCenter = [self compactCenterForLeft:minimizeLeft];
+    CGFloat miniRoleScale = self.presentationGeometry.valid
+        ? self.presentationGeometry.miniRoleScale
+        : MFSmallWindowCompactScale;
     [self applyWindowLevelForCurrentPresentationRole];
     self.shellView.hidden = NO;
     self.shellView.alpha = self.hostRevealed ? 1.0 : 0.0;
@@ -3109,7 +3350,7 @@ static NSString *MFSmallWindowInputContractName(
                          animations:^{
             self.shellView.center = self.compactCenter;
             self.shellView.transform = [self shellTransformForScale:
-                MFSmallWindowCompactScale];
+                miniRoleScale];
             [self updateCompactInputControlFrame];
         } completion:nil];
     } else {
@@ -3118,7 +3359,7 @@ static NSString *MFSmallWindowInputContractName(
         // revealHostViewForRequest: will reveal this exact Mini geometry.
         self.shellView.center = self.compactCenter;
         self.shellView.transform = [self shellTransformForScale:
-            MFSmallWindowCompactScale];
+            miniRoleScale];
         [self updateCompactInputControlFrame];
     }
     // Publish only after the model layer has its legal fixed Mini anchor. The
@@ -3156,12 +3397,15 @@ static NSString *MFSmallWindowInputContractName(
     self.miniSystemInputFailClosed = NO;
     self.edgeHidden = NO;
     self.compact = YES;
+    CGFloat miniRoleScale = self.presentationGeometry.valid
+        ? self.presentationGeometry.miniRoleScale
+        : MFSmallWindowCompactScale;
     [self applyWindowLevelForCurrentPresentationRole];
     self.shellView.hidden = NO;
     self.shellView.alpha = 0.0;
     self.shellView.center = self.compactCenter;
     self.shellView.transform = [self shellTransformForScale:
-        MFSmallWindowCompactScale];
+        miniRoleScale];
     self.edgeHiddenControl.userInteractionEnabled = NO;
     [self setPrimaryInteractionRegionsHidden:YES];
     [self updateInputOwnership];
@@ -3175,7 +3419,7 @@ static NSString *MFSmallWindowInputContractName(
         self.shellView.alpha = 1.0;
         self.shellView.center = self.compactCenter;
         self.shellView.transform = [self shellTransformForScale:
-            MFSmallWindowCompactScale];
+            miniRoleScale];
         [self updateCompactInputControlFrame];
     } completion:^(__unused BOOL finished) {
         if (self.presentationTransitionGeneration != generation) {
@@ -3254,7 +3498,10 @@ static NSString *MFSmallWindowInputContractName(
     BOOL hideLeft = self.compact
         ? self.compactOnLeft
         : self.shellView.center.x < CGRectGetMidX(bounds);
-    CGFloat hiddenScale = self.compact ? MFSmallWindowCompactScale :
+    CGFloat miniRoleScale = self.presentationGeometry.valid
+        ? self.presentationGeometry.miniRoleScale
+        : MFSmallWindowCompactScale;
+    CGFloat hiddenScale = self.compact ? miniRoleScale :
         MIN(self.currentScale, 0.48);
     self.compactOnLeft = hideLeft;
     self.persistedCompactSideValid = YES;
@@ -3357,6 +3604,8 @@ static NSString *MFSmallWindowInputContractName(
     self.portraitLandscapeCardActive = NO;
     self.displayCoordinateMappingDetails = @{};
     self.displayWorkspaceReflowInProgress = NO;
+    self.displayWorkspaceReflowPending = NO;
+    self.hiddenBootstrapDisplayReflowAuthorized = NO;
     self.displayWorkspaceEvidenceSignature = @"";
     self.miniSystemGestureRecognizer = nil;
     self.miniSystemRegistrationDetails = @{};
@@ -4545,6 +4794,9 @@ static NSString *MFSmallWindowInputContractName(
     BOOL hostInteractionEnabled = hostView != nil &&
         hostView.userInteractionEnabled;
     BOOL inputContractSatisfied = self.inputContractSatisfied;
+    CGFloat miniRoleScale = self.presentationGeometry.valid
+        ? self.presentationGeometry.miniRoleScale
+        : MFSmallWindowCompactScale;
     return @{
         @"available": @YES,
         @"sceneClass": NSStringFromClass(windowScene.class),
@@ -4595,11 +4847,11 @@ static NSString *MFSmallWindowInputContractName(
         @"presentationScale": @(self.currentScale),
         @"effectivePresentationScale": @(
             (self.compact || self.edgeHidden)
-                ? MFSmallWindowCompactScale : self.currentScale),
+                ? miniRoleScale : self.currentScale),
         @"lightweightMinimumScale": @(MFSmallWindowMinimumScale),
-        @"miniScale": @(MFSmallWindowCompactScale),
+        @"miniScale": @(miniRoleScale),
         @"lightweightMiniScaleGap": @(
-            MFSmallWindowMinimumScale - MFSmallWindowCompactScale),
+            MFSmallWindowMinimumScale - miniRoleScale),
         @"geometryStorageScope": @"global",
         @"geometryBundleIdentifier": self.geometryBundleIdentifier ?: @"",
         @"targetOrientationPolicy": self.targetOrientationPolicy ?: @{},

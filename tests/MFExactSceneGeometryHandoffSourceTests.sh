@@ -108,7 +108,7 @@ for required in \
     'MFSmallWindowResolveOpenRoute(' \
     '@"interactive-underlay-requires-direct-system-scene"' \
     'openingProvider = self.sessionProvider;' \
-    'stage=selected-v172'; do
+    'stage=selected-v182'; do
     require "$MF_OPEN" "$required" \
         "a unique exact background task must preserve the interactive underlay: $required"
 done

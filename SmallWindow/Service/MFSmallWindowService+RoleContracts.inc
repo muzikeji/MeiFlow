@@ -52,7 +52,7 @@
     context.surfaceReadinessGeneration += 1;
     context.surfaceTimelineGeneration += 1;
     context.ownerResolutionGeneration += 1;
-    context.homeUnderlayGeneration += 1;
+    context.underlayHandoffGeneration += 1;
     context.workspaceHandoffGeneration += 1;
     context.closeOwnerGeneration += 1;
     context.ownerResolutionInFlight = NO;
@@ -83,6 +83,8 @@
             self.routerTransitionBundleIdentifier : nil);
 
     void (^finishInvalidation)(NSError *) = ^(NSError *cleanupError) {
+        [worker clearBootstrapUnderlayWithReason:
+            @"exact-scene-destroyed"];
         context.coordinator = nil;
         context.presenter = nil;
         context.transitionInFlight = NO;
@@ -243,6 +245,13 @@
             context.bundleIdentifier];
     BOOL inputContractSatisfied = presenter != nil &&
         presenter.inputContractSatisfied;
+    NSDictionary<NSString *, id> *displayWorkspaceContract =
+        presenter == nil ? @{} :
+            [presenter displayWorkspaceContractDiagnosticSnapshot];
+    BOOL displayWorkspaceContractRequired = requireSettled &&
+        context.activeOpenUsesBootstrapHandoff;
+    BOOL displayWorkspaceStable = !displayWorkspaceContractRequired ||
+        [displayWorkspaceContract[@"satisfied"] boolValue];
     BOOL presenterStructureStable = presenter != nil &&
         presenter.hostRevealed &&
         context.activeHostRevealed &&
@@ -253,7 +262,8 @@
     // identity, lease, object graph, role, and host-reveal gates mandatory, but
     // reserve the executable input contract for the final settled validation.
     BOOL presenterStable = presenterStructureStable &&
-        (!requireSettled || inputContractSatisfied);
+        (!requireSettled || inputContractSatisfied) &&
+        displayWorkspaceStable;
     NSDictionary<NSString *, id> *surfaceBinding =
         presenter != nil && session != nil ?
             [presenter surfaceBindingSnapshotForSession:session] : @{};
@@ -310,6 +320,10 @@
         @"presenterStructureStable": @(presenterStructureStable),
         @"presenterStable": @(presenterStable),
         @"inputContractSatisfied": @(inputContractSatisfied),
+        @"displayWorkspaceContractRequired": @(
+            displayWorkspaceContractRequired),
+        @"displayWorkspaceStable": @(displayWorkspaceStable),
+        @"displayWorkspaceContract": displayWorkspaceContract ?: @{},
         @"surfaceBindingStable": @(surfaceBindingStable),
         @"liveSurfaceBindingValid": @(liveSurfaceBindingValid),
         @"structuralBindingValid": @(structuralBindingValid),
@@ -817,10 +831,6 @@
         [worker closeActiveWindowWithReason:@"registry-focus-commit-failed"];
         return NO;
     }
-    // Recompute the exact UIKit hit/input ownership after the host has been
-    // revealed and its final non-key z-order has been applied. The following
-    // requireSettled=YES contract remains authoritative and still fails closed.
-    [worker.context.presenter reconcileInteractionOwnership];
     record.workspaceFullRetained = NO;
     if ([self.fullscreenTargetBundleIdentifier isEqualToString:
             record.bundleIdentifier]) {
@@ -828,6 +838,10 @@
     }
     record.transitionInFlight = NO;
     worker.context.transitionInFlight = NO;
+    // Clearing the transition synchronously replays any display reflow that
+    // was deferred while the Bootstrap target owned the system Workspace.
+    // Compute UIKit hit/input ownership only after that final physical frame.
+    [worker.context.presenter reconcileInteractionOwnership];
     NSError *focusError = nil;
     if (committedPresentation == MFSmallWindowSessionPresentationLightweight &&
         ![self.sessionRegistry markRecordFocused:record
@@ -881,7 +895,7 @@
                  requireSettled:YES
                      diagnostics:&stableContract
                             error:&stableContractError]) {
-        NSLog(@"[MeiFlow] small-window evidence stage=floating-stable-contract-v121 bundle=%@ presentation=%@ registryValid=%d contextStable=%d identityStable=%d leaseStable=%d presenterStructureStable=%d presenterStable=%d inputContractSatisfied=%d surfaceBindingStable=%d liveSurfaceBinding=%d structuralBinding=%d objectStable=%d recordTransition=%d contextTransition=%d surfaceOwner=%ld surfacePhase=%ld error=%@ businessMutation=input-reconciliation-only",
+        NSLog(@"[MeiFlow] small-window evidence stage=floating-stable-contract-v121 contractRevision=183 bundle=%@ presentation=%@ registryValid=%d contextStable=%d identityStable=%d leaseStable=%d presenterStructureStable=%d presenterStable=%d inputContractSatisfied=%d displayWorkspaceStable=%d surfaceBindingStable=%d liveSurfaceBinding=%d structuralBinding=%d objectStable=%d recordTransition=%d contextTransition=%d surfaceOwner=%ld surfacePhase=%ld displayWorkspace=%@ error=%@ businessMutation=display-reflow-plus-input-reconciliation",
               record.bundleIdentifier ?: @"",
               MFSmallWindowPresentationName(committedPresentation),
               [stableContract[@"registryValid"] boolValue],
@@ -891,6 +905,7 @@
               [stableContract[@"presenterStructureStable"] boolValue],
               [stableContract[@"presenterStable"] boolValue],
               [stableContract[@"inputContractSatisfied"] boolValue],
+              [stableContract[@"displayWorkspaceStable"] boolValue],
               [stableContract[@"surfaceBindingStable"] boolValue],
               [stableContract[@"liveSurfaceBindingValid"] boolValue],
               [stableContract[@"structuralBindingValid"] boolValue],
@@ -899,6 +914,7 @@
               [stableContract[@"contextTransitionInFlight"] boolValue],
               (long)[stableContract[@"surfaceOwner"] integerValue],
               (long)[stableContract[@"surfaceTransferPhase"] integerValue],
+              stableContract[@"displayWorkspaceContract"] ?: @{},
               stableContractError.localizedDescription ?: @"");
         [worker recordReportEvent:@"floating-stable-contract-rejected"
                           details:@{
@@ -911,11 +927,12 @@
             @"floating-stable-contract-rejected"];
         return NO;
     }
-    NSLog(@"[MeiFlow] small-window evidence stage=floating-stable-contract-v121 bundle=%@ presentation=%@ committed=1 inputContractSatisfied=1 liveSurfaceBinding=1 surfaceOwner=%ld surfacePhase=%ld businessMutation=input-reconciliation-only",
+    NSLog(@"[MeiFlow] small-window evidence stage=floating-stable-contract-v121 contractRevision=183 bundle=%@ presentation=%@ committed=1 inputContractSatisfied=1 displayWorkspaceStable=1 liveSurfaceBinding=1 surfaceOwner=%ld surfacePhase=%ld displayWorkspace=%@ businessMutation=display-reflow-plus-input-reconciliation",
           record.bundleIdentifier ?: @"",
           MFSmallWindowPresentationName(committedPresentation),
           (long)worker.context.surfaceLease.owner,
-          (long)worker.context.surfaceLease.transferPhase);
+          (long)worker.context.surfaceLease.transferPhase,
+          stableContract[@"displayWorkspaceContract"] ?: @{});
     [worker recordReportEvent:@"floating-stable-contract-committed"
                       details:@{
         @"presentation": MFSmallWindowPresentationName(committedPresentation),
@@ -1060,6 +1077,8 @@
         self.fullscreenTargetBundleIdentifier = nil;
     }
     if (presentationClosed || indeterminateFullscreenPresentationGone) {
+        [worker clearBootstrapUnderlayWithReason:
+            @"presentation-closed"];
         if (keepaliveClosed || indeterminateFullscreenPresentationGone) {
             id<MFHostedSceneSession> retained =
                 worker.context.workspaceFullRetainedSession ?:
@@ -1132,6 +1151,8 @@
         if (record.presentation == MFSmallWindowSessionPresentationNone &&
             worker.context.coordinator == nil &&
             !record.workspaceFullRetained) {
+            [worker clearBootstrapUnderlayWithReason:
+                @"failed-initial-open"];
             NSError *removeError = nil;
             [self.sessionRegistry removeRecord:record error:&removeError];
             [self.workersByBundle removeObjectForKey:bundleIdentifier];

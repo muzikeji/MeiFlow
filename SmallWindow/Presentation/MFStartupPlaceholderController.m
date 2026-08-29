@@ -36,6 +36,11 @@ static MFSmallWindowPresentationGeometry MFPlaceholderPresentationGeometry(
     CGRect safeBounds = CGRectGetWidth(sceneBounds) >
             CGRectGetHeight(sceneBounds)
         ? sceneBounds : UIEdgeInsetsInsetRect(sceneBounds, safeInsets);
+    BOOL usesPortraitLandscapeMiniProfile =
+        CGRectGetWidth(sceneBounds) < CGRectGetHeight(sceneBounds) &&
+        nativeHostSize.width > nativeHostSize.height;
+    NSString *miniCenterYComponent = usesPortraitLandscapeMiniProfile
+        ? @"LandscapeMiniCenterYRatio" : @"MiniCenterYRatio";
     return MFSmallWindowCalculatePresentationGeometry(
         MFPlaceholderGeometryRectFromCGRect(sceneBounds),
         MFPlaceholderGeometryRectFromCGRect(safeBounds),
@@ -48,7 +53,7 @@ static MFSmallWindowPresentationGeometry MFPlaceholderPresentationGeometry(
         MFSmallWindowGlobalGeometryPreferenceCGFloat(
             @"CenterYRatio", bundleIdentifier, 0.50),
         MFSmallWindowGlobalGeometryPreferenceCGFloat(
-            @"MiniCenterYRatio", bundleIdentifier, -1.0)
+            miniCenterYComponent, bundleIdentifier, -1.0)
     );
 }
 
@@ -241,7 +246,10 @@ static CGSize MFPlaceholderEstimatedNativeSize(
         @"centerXRatio":
             MFSmallWindowGlobalGeometryPreferenceKey(@"CenterXRatio"),
         @"centerYRatio":
-            MFSmallWindowGlobalGeometryPreferenceKey(@"CenterYRatio")
+            MFSmallWindowGlobalGeometryPreferenceKey(@"CenterYRatio"),
+        @"miniCenterYRatio": MFSmallWindowGlobalGeometryPreferenceKey(
+            !presentation.displayLandscape && presentation.targetLandscape
+                ? @"LandscapeMiniCenterYRatio" : @"MiniCenterYRatio")
     };
     metadata[@"geometryStorageScope"] = @"global";
     metadata[@"geometry"] = MFPlaceholderGeometryMetadata(

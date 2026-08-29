@@ -23,6 +23,37 @@ static bool MFPresentationSizeValid(MFSmallWindowGeometrySize size) {
         fabs(size.width - size.height) >= 0.5;
 }
 
+bool MFSmallWindowDisplayWorkspaceContractSatisfied(
+    MFSmallWindowDisplayWorkspaceContractState state
+) {
+    if (!state.displayBasisStable || !state.geometryValid ||
+        !state.presentationCanvasReady ||
+        state.deferredReflowPending ||
+        state.landscapeWorkspaceActive != state.displayLandscape) {
+        return false;
+    }
+    bool expectedPortraitLandscapeCard = state.targetConstrained &&
+        state.targetLandscape && !state.displayLandscape;
+    return state.portraitLandscapeCardActive ==
+        expectedPortraitLandscapeCard;
+}
+
+bool MFSmallWindowShouldReplayDeferredDisplayWorkspaceReflow(
+    bool transitionWasActive,
+    bool transitionIsActive,
+    bool deferredReflowPending
+) {
+    return transitionWasActive && !transitionIsActive &&
+        deferredReflowPending;
+}
+
+bool MFSmallWindowShouldAwaitStableDisplayBasisBeforeBootstrapCommit(
+    bool bootstrapHandoffActive,
+    bool displayBasisStable
+) {
+    return bootstrapHandoffActive && !displayBasisStable;
+}
+
 MFSmallWindowPresentationGeometry MFSmallWindowCalculatePresentationGeometry(
     MFSmallWindowGeometryRect displayBounds,
     MFSmallWindowGeometryRect physicalSafeBounds,
@@ -143,17 +174,24 @@ MFSmallWindowPresentationGeometry MFSmallWindowCalculatePresentationGeometry(
     double centerY = MFPresentationClamp(
         requestedCenterY, minimumCenterY, fmax(minimumCenterY, maximumCenterY));
 
-    double miniScale = MF_SMALL_WINDOW_MINI_SCALE;
+    bool portraitLandscapeMini = !displayLandscape && targetLandscape;
+    double miniScale = portraitLandscapeMini
+        ? MF_SMALL_WINDOW_PORTRAIT_LANDSCAPE_MINI_SCALE
+        : MF_SMALL_WINDOW_MINI_SCALE;
     double miniHalfWidth = shellWidth * miniScale * 0.5;
     double miniHalfHeight = shellHeight * miniScale * 0.5;
     double miniMinimumY = physicalSafeBounds.y + miniHalfHeight +
         12.0 * uniformScale;
     double miniMaximumY = physicalSafeBounds.y + physicalSafeBounds.height -
         miniHalfHeight - 12.0 * uniformScale;
+    double defaultMiniRequestedY = portraitLandscapeMini
+        ? displayBounds.y + displayBounds.height *
+            MF_SMALL_WINDOW_PORTRAIT_LANDSCAPE_MINI_DEFAULT_CENTER_Y_RATIO
+        : miniMinimumY;
     double miniRequestedY = isfinite(miniCenterYRatio) &&
             miniCenterYRatio >= 0.0 && miniCenterYRatio <= 1.0
         ? displayBounds.y + displayBounds.height * miniCenterYRatio
-        : miniMinimumY;
+        : defaultMiniRequestedY;
     double miniY = MFPresentationClamp(
         miniRequestedY, miniMinimumY, fmax(miniMinimumY, miniMaximumY));
 

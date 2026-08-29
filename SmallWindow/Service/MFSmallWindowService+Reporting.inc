@@ -153,7 +153,7 @@
                 @"surfaceReadiness": @(context.surfaceReadinessGeneration),
                 @"surfaceTimeline": @(context.surfaceTimelineGeneration),
                 @"ownerResolution": @(context.ownerResolutionGeneration),
-                @"homeUnderlay": @(context.homeUnderlayGeneration),
+                @"underlayHandoff": @(context.underlayHandoffGeneration),
                 @"workspaceOpen": @(context.workspaceOpenGeneration),
                 @"workspaceHandoff": @(context.workspaceHandoffGeneration),
                 @"closeOwner": @(context.closeOwnerGeneration),

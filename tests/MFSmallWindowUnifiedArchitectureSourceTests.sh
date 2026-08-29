@@ -53,15 +53,12 @@ require "$MF_SERVICE" 'BOOL ready = windowGeometryReady;' \
 reject "$MF_SERVICE" 'BOOL ready = windowGeometryReady && orientationMatches;' \
     "a lagging UIWindowScene orientation enum must not reject matching native bounds"
 
-for file in "$MF_SERVICE" "$MF_OPEN" "$MF_MAKEFILE"
-do
-    reject "$file" 'CrossAspectBootstrap' \
-        "visible cross-aspect Workspace bootstrap type must be absent"
-    reject "$file" 'cross-aspect-bootstrap' \
-        "visible cross-aspect Workspace bootstrap route must be absent"
-done
+require "$MF_OPEN" 'MFSmallWindowOpenRouteCrossAspectBootstrapHandoff' \
+    "scheme A must route cross-aspect acquisition through exact Handoff"
+require "$MF_OPEN" 'assignmentTimeHandoff=1' \
+    "cross-aspect bootstrap must declare assignment-time owner transfer"
 reject "$MF_MAKEFILE" 'MFSmallWindowCrossAspectBootstrapTransaction.m' \
-    "removed bootstrap transaction must not be linked"
+    "the removed frame/orientation bootstrap transaction must not return"
 
 require "$MF_PRESENTER" 'shellTransformForScale:' \
     "all roles must retain the shared display-basis transform helper"

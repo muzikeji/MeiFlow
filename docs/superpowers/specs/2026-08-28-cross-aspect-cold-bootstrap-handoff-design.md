@@ -1,6 +1,6 @@
 # Cross-Aspect Cold Bootstrap Handoff Design
 
-状态：已获方向批准，等待规格审阅
+状态：用户已确认，`0.8.8-185` 按本规格实施
 
 日期：2026-08-28
 

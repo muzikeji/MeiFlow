@@ -1,10 +1,11 @@
 # MeiFlow 当前项目事实
 
-更新日期：2026-08-28
+更新日期：2026-08-29
 
 产品版本：`0.8.8`
 
-当前源码候选：`0.8.8-180`
+当前源码候选：`0.8.8-187`（用户已确认186在Home和全屏App underlay下冷热启动视觉一致；
+187只调整竖屏显示中的横屏目标Mini默认尺寸、位置及独立纵向偏好，待真机）
 
 runtime build：`808`
 
@@ -127,25 +128,33 @@ SmallWindow 只呈现真实 App Scene。打开链：
 ```text
 Intent
   -> Router / Registry admission
-  -> exact owner resolution
+  -> exact target + expected underlay resolution
   -> MFSmallWindowOpenRoutePolicy
-  -> DirectSystemScene | ExactOwnerHandoff
+  -> Direct | Warm Bootstrap | Cold Bootstrap | ExactOwnerHandoff
   -> HostedSession + staged Shell
-  -> native Surface readiness
-  -> reveal / input
+  -> restore expected Home/App underlay
+  -> source release + native Surface readiness
+  -> Atomic Reveal / input
   -> SurfaceLease + Registry commit
 ```
 
-### 6.1 169 路由
+### 6.1 186 路由与187 Mini几何
 
-- Home/下层 App 需要继续真实交互：`DirectSystemScene`；
-- 目标 App 已经全屏且 exact landscape handoff 已验证：`ExactOwnerHandoff`；
-- 其他能力不完整：明确失败。
+- 同方向非前台目标：`DirectSystemScene`；
+- Home或exact全屏App underlay + exact后台跨方向目标：warm Bootstrap；
+- Home或exact全屏App underlay + 权威零Scene跨方向目标：cold Bootstrap；
+- 目标App本身是exact当前全屏owner：`ExactOwnerHandoff`；
+- 受约束跨方向却无法证明目标/underlay身份：明确失败，不回退Direct。
 
-168 的全屏 Workspace activation + underlay snapshot/cover 已删除。168 日志证明该路线会吞
-小窗外输入；微信两次到达 Scene ready 后仍因 handoff 未发布而 timeout，录屏中的竖长内容
-是启动卡而非微信实时 Surface。169 的 `MFStartupPlaceholderController` 只显示最终小窗区域、
-不交互、不截图 Home，并由真实 Surface 原位替换。
+`MFSmallWindowService+UnderlayHandoff.inc`在目标Workspace请求前冻结原underlay
+Scene/handle/process；目标Floating owner成立后通过系统Workspace恢复该Home/App，连续两个exact
+样本与目标source release会合后才允许184 Atomic Reveal。全屏snapshot/cover、client rotation、
+第二Scene和synthetic Surface均不在生产路径。
+
+187不改变上述路由。物理显示竖屏且目标Scene原生横屏时，Mini把同一完整原生画幅统一等比缩放为
+`0.45`角色（393×852参考显示约171×90pt），默认中心高度为显示高度的`0.12`，左右锚点仍保留
+10pt边距；其纵向位置使用独立`LandscapeMiniCenterYRatio`。其他Mini组合继续使用`0.34`和
+`MiniCenterYRatio`，启动占位与live Shell读取同一`miniRoleScale`。
 
 完整时间线见 [`168_LOG_AND_VIDEO_ANALYSIS.md`](evidence/168_LOG_AND_VIDEO_ANALYSIS.md)。
 
@@ -164,24 +173,32 @@ SpringBoard 的 `MFKeyboardCarrierController` 只在设置开启且 exact bundle
 
 ### 已完成的本轮离线验证
 
-- 168 真机日志/录屏与旧 72 代码对照；
-- 全屏输入吞噬和竖屏 handoff timeout 分离定因；
-- OpenRoute Policy 单测；
-- 四方向 Presentation/StartupRole 几何单测；
-- Runtime/QuickReply/SmallWindow 全量源码边界和 Foundation/C 单测；
-- RootHide arm64e Release 编译与链接。
+- 185 Home冷/热王者的日志与录屏对照；
+- 185抖音全屏underlay下王者冷/热Direct黑Shell超时的同包对照；
+- 用户已确认186在Home与全屏App underlay下冷热启动视觉一致；本条是用户视觉验收，未在187阶段重新采集日志；
+- 187横屏目标Mini几何TDD、显式保存位置优先级和其他三组合回归；
+- Underlay/OpenRoute/ColdBootstrap纯C策略单测；
+- Runtime/QuickReply/SmallWindow全量源码边界和Foundation/C单测；
+- RootHide arm64e Final编译与链接。
 
 ### 尚未完成
 
-- 169 真机安装与 UUID 核对；
-- 四方向 cold/warm Lightweight；
-- 四方向 MiniLeft/MiniRight；
-- 小窗外 Home/下层 App 输入；
+- 187安装、UUID和SpringBoard重载身份核对；
+- 竖屏显示中的横屏目标Mini默认约171×90pt、右侧10pt边距与0.12高度的目标设备视觉验收；
+- 横屏目标Mini拖动后`LandscapeMiniCenterYRatio`持久化及标准Mini位置互不覆盖的目标设备验收；
+- 第三App抢占时保留新owner的独立异常路径验收；
+- exact Scene close/retained-background事务仍为独立后续问题；
+
+187离线候选包为`packages/com.xcode.meiflow_0.8.8-187_iphoneos-arm64e.deb`，`787270` bytes，
+SHA-256=`8f801372a5fdc45fbbc3d47cdec9f9598f7fb05fffdfa5708decafb6de06399d`。主/Prefs UUID为
+`6E233B96-185A-33F3-921E-275DEB8327EE` / `4C9324D0-1387-3A36-A53B-DBE3F414C9BD`；
+二者均为arm64e、minOS17.1/SDK26.2。六份payload Plist有效、entitlements为空且无调试载荷。
+本条只确认`tests/run.sh`、Final编译和包审计；187未安装、未重载，Mini视觉仍待真机确认。
 - 微信/QQ/抖音头像 Dock 回归；
 - 白条关闭后的系统 Scene background 生命周期；
 - SpringBoard、目标 App watchdog/crash 长时间稳定性。
 
-因此当前只能称为“源码候选和离线构建通过”，不能称为真机功能完成。
+因此187当前只能称为“源码候选和离线构建通过”，不能称为横屏Mini真机功能完成。
 
 ## 9. 构建
 

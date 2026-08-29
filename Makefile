@@ -64,6 +64,10 @@ MF_SMALL_WINDOW_CORE_FILES = \
 	SmallWindow/Core/MFSmallWindowState.c \
 	SmallWindow/Core/MFSmallWindowSurfaceLease.c \
 	SmallWindow/Core/MFSmallWindowOpenRoutePolicy.c \
+	SmallWindow/Core/MFSmallWindowBootstrapUnderlayPolicy.c \
+	SmallWindow/Core/MFSmallWindowColdBootstrapPolicy.c \
+	SmallWindow/Core/MFSmallWindowWorkspaceIssuanceGate.m \
+	SmallWindow/Core/MFSmallWindowBootstrapRevealPolicy.c \
 	SmallWindow/Core/MFSmallWindowOpenTransaction.m \
 	SmallWindow/Core/MFSmallWindowSessionRegistry.m \
 	SmallWindow/Core/MFSmallWindowSessionContext.m \
@@ -94,6 +98,7 @@ MF_SMALL_WINDOW_SCENE_FILES = \
 	SmallWindow/Scene/MFSceneExecutionLease.m \
 	SmallWindow/Scene/MFScenePresentationLease.m \
 	SmallWindow/Scene/MFSceneSurfaceHandoff.m \
+	SmallWindow/Scene/MFSceneSurfaceColdCandidate.m \
 	SmallWindow/Scene/MFSceneSurfaceHandoffRegistry.m \
 	SmallWindow/Scene/MFSceneSurfaceHandoffSession.m \
 	SmallWindow/Scene/MFSceneSurfaceHandoffSessionProvider.m \

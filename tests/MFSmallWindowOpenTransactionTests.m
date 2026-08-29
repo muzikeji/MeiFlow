@@ -193,6 +193,39 @@ int main(void) {
                                        sceneToken:@"late-scene"
                                       handleToken:@"late-handle"
                                clientProcessToken:@"late-process"]);
+
+        // 185 pre-arms the bundle reservation, advances to
+        // WaitingWorkspaceRelease, and only then receives the first exact
+        // Scene identity. Characterize the existing one-time bind contract in
+        // that state without changing the production API.
+        MFSmallWindowOpenTransaction *coldWaiting =
+            [[MFSmallWindowOpenTransaction alloc] init];
+        assert([coldWaiting
+            beginWithBundleIdentifier:@"app.cold-waiting"
+              expectedSceneIdentifier:@""
+                   expectedSceneToken:@""
+                  expectedHandleToken:@""
+           expectedClientProcessToken:@""
+                               atDate:MFDate(700.0)
+                              timeout:22.0] ==
+            MFSmallWindowOpenBeginDispositionStarted);
+        assert([coldWaiting advanceToState:
+            MFSmallWindowOpenTransactionStateWaitingWorkspaceRelease
+                                         atDate:MFDate(701.0)]);
+        assert([coldWaiting
+            bindExpectedSceneIdentifier:
+                @"sceneID:app.cold-waiting-default"
+                              sceneToken:@"waiting-scene"
+                             handleToken:@"waiting-handle"
+                      clientProcessToken:@"waiting-process"]);
+        assert([coldWaiting.expectedHandleToken
+            isEqualToString:@"waiting-handle"]);
+        assert(![coldWaiting
+            bindExpectedSceneIdentifier:
+                @"sceneID:app.cold-waiting-default"
+                              sceneToken:@"waiting-scene"
+                             handleToken:@"waiting-handle"
+                      clientProcessToken:@"waiting-process"]);
     }
     puts("MFSmallWindowOpenTransactionTests passed");
     return 0;

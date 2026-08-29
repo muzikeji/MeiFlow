@@ -19,11 +19,15 @@
 #import "MFStartupPlaceholderController.h"
 #import "MFIOS17SceneSessionProvider.h"
 #import "MFSceneSurfaceHandoffSessionProvider.h"
+#import "MFSceneSurfaceColdCandidate.h"
+#import "MFSceneSurfaceHandoffRegistry.h"
 #import "MFSceneOwnerHandoffController.h"
 #import "MFSceneOrientationAuthorityProbe.h"
 #import "MFPassThroughWindow.h"
 #import "MFSmallWindowCoordinator.h"
 #import "MFSmallWindowEnvironment.h"
+#import "MFSmallWindowBootstrapRevealPolicy.h"
+#import "MFSmallWindowColdBootstrapPolicy.h"
 #import "MFSmallWindowLauncherController.h"
 #import "MFSmallWindowLightweightGeometry.h"
 #import "MFSmallWindowOpenTransaction.h"
@@ -32,12 +36,14 @@
 #import "MFSmallWindowNativeLandscapeGeometry.h"
 #import "MFSmallWindowNativeSurfaceReadiness.h"
 #import "MFSmallWindowOrientationGeometry.h"
+#import "MFSmallWindowPresentationGeometry.h"
 #import "MFSmallWindowReportStore.h"
 #import "MFSmallWindowStartupRoleGeometry.h"
 #import "MFSmallWindowSessionContext.h"
 #import "MFSmallWindowSessionRegistry.h"
 #import "MFSmallWindowServiceSupport.h"
 #import "MFSmallWindowSurfaceLease.h"
+#import "MFSmallWindowWorkspaceIssuanceGate.h"
 #import "MFSceneTaskLifecycleBridge.h"
 #import "MFSystemLockState.h"
 #import "MFWorkspaceHandoffTransaction.h"
@@ -71,6 +77,9 @@ static NSTimeInterval const
     MFSmallWindowNotificationConversationActivationTimeToLive = 4.0;
 static NSTimeInterval const MFLauncherIntentMaximumAgeSeconds = 10.0;
 static NSTimeInterval const MFLauncherIntentRecheckInterval = 0.10;
+static NSTimeInterval const MFBootstrapHandoffMaximumDuration = 8.0;
+static NSTimeInterval const MFBootstrapHandoffPollInterval = 0.05;
+static NSTimeInterval const MFBootstrapHandoffReservationDuration = 10.0;
 static NSTimeInterval const
     MFRootActiveSessionIndexPersistCoalescingInterval = 0.05;
 static int MFSmallWindowLockStateNotifyToken = -1;
@@ -559,23 +568,110 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 - (void)continueOpeningBundleIdentifier:(NSString *)bundleIdentifier
                               fromSource:(MFSmallWindowRequestSource)source
                          exactSceneOnly:(BOOL)exactSceneOnly;
-- (void)beginHomeUnderlayDemotionForBundleIdentifier:
+- (void)beginBootstrapHandoffForBundleIdentifier:
         (NSString *)bundleIdentifier
                                           fromSource:
         (MFSmallWindowRequestSource)source;
-- (void)requestWorkspaceReleaseUnderlayForBundleIdentifier:
+- (void)scheduleBootstrapHandoffForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                           generation:(NSUInteger)generation
+                                                delay:(NSTimeInterval)delay;
+- (void)pollBootstrapHandoffForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                          generation:(NSUInteger)generation
+                                           pollIndex:(NSUInteger)pollIndex;
+- (void)handleBootstrapHandoffAssignmentSourceOfferForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                                     generation:
+        (NSUInteger)generation
+                                          reservationIdentifier:
+        (NSString *)reservationIdentifier;
+- (void)failBootstrapHandoffForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                              reason:(NSString *)reason
+                                             details:
+        (nullable NSDictionary<NSString *, id> *)details;
+- (BOOL)cancelBootstrapHandoffWithReason:(NSString *)reason;
+- (void)beginColdBootstrapHandoffForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                              fromSource:
+        (MFSmallWindowRequestSource)source;
+- (void)handleColdBootstrapCandidate:
+        (MFSceneSurfaceColdCandidate *)candidate
+                            bundleIdentifier:(NSString *)bundleIdentifier
+                                  generation:(NSUInteger)generation
+                                     attempt:(NSUInteger)attempt;
+- (BOOL)prepareExactBootstrapClaimForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                                scene:(id)scene
+                                               handle:(id)handle
+                                        clientProcess:(id)clientProcess
+                                reservationIdentifier:
+        (NSString *)reservationIdentifier
+                                           fromSource:
+        (MFSmallWindowRequestSource)source
+                                           generation:(NSUInteger)generation;
+- (void)failColdBootstrapHandoffForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                                  reason:(NSString *)reason
+                                                 details:
+        (nullable NSDictionary<NSString *, id> *)details;
+- (BOOL)cancelColdBootstrapHandoffWithReason:(NSString *)reason;
+- (BOOL)cancelAnyBootstrapHandoffWithReason:(NSString *)reason;
+- (void)issueBootstrapWorkspaceOpenForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                                generation:
+        (NSUInteger)generation
+                                     reservationIdentifier:
+        (NSString *)reservationIdentifier
+                                                completion:
+        (void (^)(BOOL attempted,
+                  BOOL issued,
+                  NSTimeInterval duration,
+                  NSException * _Nullable exception))completion;
+- (NSDictionary<NSString *, id> *)bootstrapUnderlaySnapshot;
+- (BOOL)captureBootstrapUnderlayForTargetBundleIdentifier:
+        (NSString *)targetBundleIdentifier
+                                           frontmostState:
+        (MFFrontmostApplicationResolutionState)frontmostState
+                                frontmostBundleIdentifier:
+        (NSString *)frontmostBundleIdentifier
+                                                   details:
+        (NSDictionary<NSString *, id> * _Nullable * _Nullable)details;
+- (void)clearBootstrapUnderlayWithReason:(NSString *)reason;
+- (BOOL)isExpectedBootstrapUnderlayAuthoritativeForFrontmostState:
+        (MFFrontmostApplicationResolutionState)frontmostState
+                                                  bundleIdentifier:
+        (NSString *)frontmostBundleIdentifier
+                                                             details:
+        (NSDictionary<NSString *, id> * _Nullable * _Nullable)details;
+- (BOOL)abortBootstrapUnderlayForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                               reason:(NSString *)reason
+                                              details:
+        (nullable NSDictionary<NSString *, id> *)details;
+- (void)requestExpectedBootstrapUnderlayForBundleIdentifier:
         (NSString *)bundleIdentifier
                                                completion:
         (void (^)(BOOL issued,
                   NSDictionary<NSString *, id> *details))completion;
-- (void)pollHomeUnderlayDemotionForBundleIdentifier:
+- (void)beginBootstrapUnderlayRestorationForBundleIdentifier:
         (NSString *)bundleIdentifier
-                                          fromSource:
+                                                   fromSource:
+        (MFSmallWindowRequestSource)source;
+- (void)pollBootstrapUnderlayRestorationForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                              fromSource:
         (MFSmallWindowRequestSource)source
-                                          generation:(NSUInteger)generation
-                                           pollIndex:(NSUInteger)pollIndex
-                                  consecutiveSamples:
+                                              generation:(NSUInteger)generation
+                                               pollIndex:(NSUInteger)pollIndex
+                                      consecutiveSamples:
         (NSUInteger)consecutiveSamples;
+- (void)restoreExpectedUnderlayAfterBootstrapFailureForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                                        completion:
+        (void (^)(BOOL issued,
+                  NSDictionary<NSString *, id> *details))completion;
 - (void)pollFullscreenOwnerAdoptionForCoordinator:
         (MFSmallWindowCoordinator *)coordinator
                                       transaction:
@@ -661,6 +757,10 @@ static void MFSmallWindowServiceLockStateCallback(
 #include "MFSmallWindowService+Router.inc"
 #include "MFSmallWindowService+ExternalHandoff.inc"
 #include "MFSmallWindowService+RoleContracts.inc"
+#include "MFSmallWindowService+BootstrapWorkspaceLaunch.inc"
+#include "MFSmallWindowService+UnderlayHandoff.inc"
+#include "MFSmallWindowService+ColdBootstrapHandoff.inc"
+#include "MFSmallWindowService+BootstrapHandoff.inc"
 #include "MFSmallWindowService+OpenPipeline.inc"
 #include "MFSmallWindowService+RolePresentation.inc"
 #include "MFSmallWindowService+FullscreenHandoff.inc"

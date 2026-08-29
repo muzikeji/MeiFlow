@@ -85,6 +85,22 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowShellInputContract) {
 // exact system orientation and UIScreen coordinate space.  This is idempotent
 // and never recreates, detaches, or requests geometry for the hosted Scene.
 - (void)reconcileDisplayWorkspaceForReason:(NSString *)reason;
+// Executable, property-list-safe proof that the mounted shell has converged to
+// the current display workspace. Surface/input readiness alone cannot prove
+// that a cross-aspect card is presented with the final physical geometry.
+- (NSDictionary<NSString *, id> *)displayWorkspaceContractDiagnosticSnapshot;
+
+// Bootstrap may attach a live native host while the target temporarily owns
+// the system Workspace. Once Home/source release and a stable display basis
+// are proven, this prepares the final card while the shell is still invisible.
+// It never authorizes reveal, creates a Scene, or rotates client pixels.
+- (BOOL)prepareHiddenBootstrapDisplayWorkspaceForRequest:
+            (MFSmallWindowRequest *)request
+                                  expectedDisplayLandscape:
+            (BOOL)expectedDisplayLandscape
+                                             diagnostics:
+            (NSDictionary<NSString *, id> * _Nullable * _Nullable)diagnostics
+                                                   error:(NSError **)error;
 
 - (BOOL)revealClientLayerForRequest:(MFSmallWindowRequest *)request
                               error:(NSError **)error;

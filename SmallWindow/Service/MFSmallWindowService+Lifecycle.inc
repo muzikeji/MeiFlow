@@ -549,8 +549,46 @@
     }
     NSString *frontmostBundleIdentifier =
         MFFrontmostApplicationBundleIdentifier();
-    NSString *activeTarget = self.context.coordinator.activeRequest.bundleIdentifier;
+    NSString *activeTarget =
+        self.context.coordinator.activeRequest.bundleIdentifier ?:
+            self.context.bundleIdentifier;
+    BOOL bootstrapCompetingApplicationOwner =
+        self.context.activeOpenUsesBootstrapHandoff &&
+        self.context.bootstrapUnderlayKind !=
+            MFSmallWindowBootstrapUnderlayKindUnresolved &&
+        frontmostBundleIdentifier.length > 0 &&
+        ![frontmostBundleIdentifier isEqualToString:activeTarget] &&
+        (self.context.bootstrapUnderlayKind ==
+                MFSmallWindowBootstrapUnderlayKindHome ||
+         ![frontmostBundleIdentifier isEqualToString:
+            self.context.bootstrapUnderlayBundleIdentifier]);
+    if (bootstrapCompetingApplicationOwner &&
+        !self.context.bootstrapUnderlayCompetingOwnerObserved) {
+        self.context.bootstrapUnderlayCompetingOwnerObserved = YES;
+        self.context.bootstrapUnderlayCompetingOwnerBundleIdentifier =
+            frontmostBundleIdentifier;
+        NSDictionary<NSString *, id> *competingOwnerDetails = @{
+            @"frontmostBundleIdentifier": frontmostBundleIdentifier,
+            @"targetBundleIdentifier": activeTarget ?: @"",
+            @"expectedUnderlay": [self bootstrapUnderlaySnapshot],
+            @"sticky": @YES
+        };
+        [self recordReportEvent:
+            @"bootstrap-underlay-competing-owner-observed-v186"
+                        details:competingOwnerDetails
+                       terminal:NO];
+        [self abortBootstrapUnderlayForBundleIdentifier:activeTarget
+                                                 reason:
+            @"bootstrap-underlay-competing-owner-observed-v186"
+                                                details:
+            competingOwnerDetails];
+        return;
+    }
     BOOL workspaceReacquiredDuringFloatingOpen =
+        MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition(
+            self.context.activeOpenRoute,
+            self.context.surfaceLease.transferPhase ==
+                MFSmallWindowSurfaceTransferPhaseSourceReleased) &&
         self.context.activeOpenUsesExactExistingScene &&
         self.context.openTransaction.state ==
             MFSmallWindowOpenTransactionStateWaitingSurface &&
@@ -720,6 +758,10 @@
     NSString *activeFloatingTarget =
         self.context.coordinator.activeRequest.bundleIdentifier ?: @"";
     BOOL workspaceReacquiredDuringFloatingOpen =
+        MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition(
+            self.context.activeOpenRoute,
+            self.context.surfaceLease.transferPhase ==
+                MFSmallWindowSurfaceTransferPhaseSourceReleased) &&
         self.context.activeOpenUsesExactExistingScene &&
         self.context.openTransaction.state ==
             MFSmallWindowOpenTransactionStateWaitingSurface &&

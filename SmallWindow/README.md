@@ -1,8 +1,11 @@
 # SmallWindow
 
 SmallWindow 承载真实 system-owned App Scene，并以 Lightweight、Mini、EdgeHidden 三种角色
-等比显示。当前源码候选为 `0.8.8-180`；完整离线测试与 arm64e Release 编译通过，真机四方向
-矩阵待验收。
+等比显示。当前源码候选为 `0.8.8-186`：184负责hidden staging与Atomic Reveal，185负责
+权威零Scene的bundle级冷启动预登记，186把原Home-only跨方向Bootstrap扩展到exact全屏App
+underlay。目标App先由正常Workspace得到原生方向Presenter，Floating target owner成立后再恢复
+点击前捕获的exact Home/App underlay，只有underlay权威和source release同时成立才Reveal。
+方案B非primary原生Surface继续搁置；186源码/离线/构建通过不等于设备功能通过。
 
 详细生命周期、证据和验收边界见
 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)。项目顶层边界见
@@ -21,10 +24,18 @@ Service/       Router、Open、Handoff、Close、Lock、Readiness、Reporting
 
 ## 打开路线
 
-`MFSmallWindowOpenRoutePolicy` 明确选择两个生产后端：
+`MFSmallWindowOpenRoutePolicy` 明确选择四个Surface acquisition后端：
 
-- `DirectSystemScene`：Home/下层 App 必须继续真实可操作时使用；
+- `DirectSystemScene`：同方向且目标不是当前全屏owner时使用；跨方向不得回退Direct；
+- `CrossAspectBootstrapHandoff`：Home或exact全屏App underlay下的exact后台跨方向Scene；
+  预登记consumer，在系统首个exact native source Presenter assignment时完成Lease/waiter握手；
+- `CrossAspectColdBootstrapHandoff`：Home或exact全屏App underlay下的权威零Scene跨方向请求；
+  bundle reservation必须早于Workspace launch，候选exact bind前不创建Shell或Direct provider；
 - `ExactOwnerHandoff`：目标 App 已经全屏且当前设备能力已验证时使用。
+
+跨方向Bootstrap在TargetAcquired后由`UnderlayHandoff`恢复点击前捕获的Home或exact App Scene。
+第三App、Home替换预期App、身份漂移或恢复失败都保留当前owner并fail-closed；不得再走旧Direct
+黑Shell路径。
 
 168 使用的全屏 Workspace activation + underlay snapshot/cover 已从生产源码删除。截图只能复制
 像素，不能保留 Home 的真实 input owner；透明全屏根视图也不能吞掉小窗外触摸。
@@ -45,6 +56,9 @@ layer失败时必须移除占位并失败，不能显示启动卡冒充 App 内�
 - `Lifecycle`：系统事件与启动/停止；
 - `Router`：全局单飞、latest-wins、角色选择；
 - `OpenPipeline` / `OpenFailure`：owner resolution、Route Policy、打开/回滚；
+- `BootstrapHandoff`：方案A预登记、assignment source握手和系统激活watchdog；
+- `ColdBootstrapHandoff`：bundle预登记、冷启动、候选身份稳定和exact bind；
+- `UnderlayHandoff`：Home/App underlay快照、系统恢复、exact owner采样和source release；
 - `ExternalHandoff` / `FullscreenHandoff`：系统 owner 交接；
 - `RoleContracts` / `RolePresentation`：Registry 与角色事务；
 - `LockRecovery`：锁屏冻结和 same-Scene 恢复；

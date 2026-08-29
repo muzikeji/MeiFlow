@@ -599,7 +599,7 @@
     context.surfaceReadinessGeneration += 1;
     context.surfaceTimelineGeneration += 1;
     context.ownerResolutionGeneration += 1;
-    context.homeUnderlayGeneration += 1;
+    context.underlayHandoffGeneration += 1;
     context.workspaceOpenGeneration += 1;
     context.workspaceHandoffGeneration += 1;
     context.closeOwnerGeneration += 1;
@@ -618,7 +618,7 @@
     NSUInteger takeoverOwnerResolutionGeneration =
         context.ownerResolutionGeneration;
     NSUInteger takeoverHomeUnderlayGeneration =
-        context.homeUnderlayGeneration;
+        context.underlayHandoffGeneration;
     NSUInteger takeoverWorkspaceOpenGeneration =
         context.workspaceOpenGeneration;
     NSUInteger takeoverGeneration = context.workspaceHandoffGeneration;
@@ -684,7 +684,7 @@
                 takeoverSurfaceTimelineGeneration &&
             context.ownerResolutionGeneration ==
                 takeoverOwnerResolutionGeneration &&
-            context.homeUnderlayGeneration == takeoverHomeUnderlayGeneration &&
+            context.underlayHandoffGeneration == takeoverHomeUnderlayGeneration &&
             context.workspaceOpenGeneration ==
                 takeoverWorkspaceOpenGeneration &&
             context.workspaceHandoffGeneration == takeoverGeneration &&

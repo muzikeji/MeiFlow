@@ -1502,18 +1502,18 @@ assert_file_contains "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
     'businessHandoffNotified' \
     "165 owner-setter evidence must notify the claimed business Handoff"
 assert_method_sequence "$MF_SERVICE_SOURCE" \
-    'pollHomeUnderlayDemotionForBundleIdentifier:' \
+    'pollBootstrapUnderlayRestorationForBundleIdentifier:' \
     'activeSession.sourceOwnerReleaseObserved' \
     'sourceReleaseAuthority = makeBeforeBreak' \
     '@"exact-handoff-owner-setter"' \
     'MFSmallWindowSurfaceLeaseReleaseSource(' \
     "165 make-before-break release must use exact Handoff authority"
 assert_method_sequence "$MF_SERVICE_SOURCE" \
-    'pollHomeUnderlayDemotionForBundleIdentifier:' \
+    'pollBootstrapUnderlayRestorationForBundleIdentifier:' \
     'if (!makeBeforeBreak)' \
     'MFSmallWindowSurfaceLeaseReleaseSource(' \
     'MFSmallWindowSurfaceLeaseCancelTransfer(' \
-    'home-underlay-owner-release-timeout' \
+    'bootstrap-underlay-owner-release-timeout-v186' \
     "165 timeout must not fake source release on make-before-break"
 assert_file_contains "$MF_SURFACE_LEASE_SOURCE" \
     'MFSmallWindowSurfaceCommitDispositionWaitForSourceRelease' \
@@ -1807,7 +1807,7 @@ for takeover_generation_fragment in \
     'context.surfaceReadinessGeneration += 1;' \
     'context.surfaceTimelineGeneration += 1;' \
     'context.ownerResolutionGeneration += 1;' \
-    'context.homeUnderlayGeneration += 1;' \
+    'context.underlayHandoffGeneration += 1;' \
     'context.workspaceOpenGeneration += 1;' \
     'context.workspaceHandoffGeneration += 1;' \
     'context.closeOwnerGeneration += 1;' \
@@ -1997,12 +1997,17 @@ assert_method_sequence "$MF_SERVICE_SOURCE" "exchangeInteractiveRecord:" \
     "return NO;" \
     "Role-exchange source rejection must fail-close both role owners"
 
-# Keep Presenter geometry wired to the same constants exercised by the C test.
+# Keep Presenter geometry wired to the same role geometry exercised by the C
+# test. The generic 0.34 value is fallback-only; portrait-display landscape
+# targets publish their dedicated role scale through presentationGeometry.
 assert_file_contains "$MF_PRESENTER_SOURCE" \
     'MF_SMALL_WINDOW_LIGHTWEIGHT_MINIMUM_SCALE;' \
     "Presenter must use the 0.70 Lightweight lower bound"
 assert_file_contains "$MF_PRESENTER_SOURCE" 'MF_SMALL_WINDOW_MINI_SCALE;' \
-    "Presenter must use the fixed 0.34 Mini scale"
+    "Presenter must retain the generic 0.34 Mini fallback"
+assert_file_contains "$MF_PRESENTER_SOURCE" \
+    'self.presentationGeometry.miniRoleScale' \
+    "Live Shell must consume the aspect-aware Mini role scale"
 
 # GESTURE-1744-01: foreground App inactive can briefly invalidate its bridge
 # before SpringBoard commits Home.  The system-wide corner recognizer must
@@ -2160,7 +2165,10 @@ assert_method_contains "$MF_PRESENTER_SOURCE" "persistGeometry" \
     "Presenter edits must persist into the global geometry source"
 assert_method_contains "$MF_PRESENTER_SOURCE" "persistGeometry" \
     '@"MiniCenterYRatio"' \
-    "Mini and Edge must persist their shared global height"
+    "Standard Mini and Edge must persist their shared global height"
+assert_method_contains "$MF_PRESENTER_SOURCE" "persistGeometry" \
+    '@"LandscapeMiniCenterYRatio"' \
+    "Portrait-display landscape Mini must persist an independent height"
 assert_method_contains "$MF_PRESENTER_SOURCE" "persistGeometry" \
     '@"MiniOnLeft"' \
     "Mini and Edge must persist their shared global side"
@@ -2178,6 +2186,9 @@ assert_method_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" \
     "showForBundleIdentifier:" \
     'MFSmallWindowGlobalGeometryPreferenceKey(@"CenterXRatio")' \
     "startup metadata must report the same global keys as Presenter"
+assert_file_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" \
+    '@"LandscapeMiniCenterYRatio"' \
+    "startup Mini geometry must read the dedicated landscape-target height"
 assert_file_contains "$MF_PRESENTER_SOURCE" \
     '@"geometryStorageScope": @"global"' \
     "Presenter diagnostics must identify global geometry ownership"

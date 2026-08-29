@@ -1,6 +1,47 @@
 # SmallWindow 原生 Scene 架构
 
-状态：`0.8.8-180` 源码候选，runtime build `808`，report schema `68`。
+状态：`0.8.8-187` 横屏目标 Mini 几何候选，runtime build `808`，report schema `68`。
+
+181真机已证明system warm activation可把同一后台Scene的原生`852×393` Surface交给Floating，
+但等待完整Main Display/Bridge导致约1.63秒且目标先全屏。182方案A在系统source Presenter第一次
+满足exact Scene/native bounds/unique context/remote Host时由Owner offer；Service先准备Lease和
+provider waiter，再授权target owner，TargetAcquired后立即回Home，并删除Bootstrap大块Placeholder。
+方案B要求Home保持primary时生成跨方向原生CAContext，当前无验证ABI，只作为未来研究。
+
+182实机进一步证明Surface/owner链约1.1秒内已经成功，但Shell在Bootstrap横屏工作区创建后，
+Home恢复竖屏时的reflow被事务状态延迟且没有在事务结束时重放。183把该延迟建模为Presenter
+本地pending状态，在transition解除时对同一Shell/Host补做一次幂等reflow；最终Registry合同同时
+验证display basis、workspace mode与portrait-landscape card。该修复不创建Scene、不替换Host、
+不旋转App像素，也不改变方案A的owner/Surface acquisition。
+
+183录屏证明最终reflow正确但MeiFlow Shell提前可见。184把Reveal升级为独立准入状态机：首层
+Surface只进入hidden staging；点击前Home canvas aspect、SourceReleased、同步Home authority、
+UIScreen/overlay/root presentation canvas和live layer连续两个样本成立后，Presenter才在alpha0下
+准备最终几何，并唯一Reveal。retryable继续走既有有界readiness。系统目标App临时primary仍是
+方案A限制；方案B非primary Surface按当前决定搁置。
+
+184真机随后证明热路径首次可见Shell已经是正确最终几何。185不修改该后半段，而在
+`SceneAbsent + enumerable zero handle + Home + constrained cross aspect`时新增
+`CrossAspectColdBootstrapHandoff`：Registry在Workspace调用前全局预登记唯一bundle consumer；
+Owner只提交经过process bundle/Scene identifier/Host aspect ABI门的候选；Service在最多
+`initial + 5×40ms`窗口内权威解析唯一Scene/handle/process，一次性绑定既有OpenTransaction，
+再把reservation提升为exact waiter。绑定前没有Shell、Coordinator、Direct provider或owner
+mutation。该结构已通过离线测试与arm64e编译，但系统第一次冷启动是否直接给出目标方向App
+client Surface仍是设备验收门，不能写成已修复。185随后真机证明Home下冷/热Bootstrap均可
+得到原生`orientation3/852×393`并唯一Reveal；但抖音全屏underlay控制样本同时证明冷/热请求都因
+Home硬门回落Direct，形成`393×852`client/Host和黑Shell timeout。
+
+186把方案A扩展到exact Application underlay：Workspace调用前冻结原underlay
+Scene/handle/process；TargetAcquired后恢复该exact App而不是无条件回Home；underlay双样本权威与
+target source-owner release会合后才ReleaseSource并进入184 Reveal。跨方向若不能证明Bootstrap
+身份则Reject，禁止Direct fallback。方案B、close background和Mini几何不在186混修。
+
+用户随后确认186在Home及全屏App underlay下的冷热启动视觉一致，本轮不继续改该事务。187只收窄
+Mini展示几何：物理显示为竖屏且目标Scene为原生横屏时，Mini仍对同一aspect-fit Shell统一缩放，
+role scale由通用`0.34`改为`0.45`，缺省中心高度为显示高度`0.12`，右侧锚点继续保留10pt边距；
+该组合读写独立`LandscapeMiniCenterYRatio`。标准Mini仍为`0.34/MiniCenterYRatio`，启动占位与
+live Shell均消费同一`presentationGeometry.miniRoleScale`。Router、owner、Surface、Lightweight、
+EdgeHidden语义和186 Bootstrap事务不变。
 
 169 由 168 真机日志和旧 72 源码共同约束：保留已经成立的原生 Scene、严格
 aspect-fit、SurfaceLease、Mini/EdgeHidden 与 exact owner handoff；删除全屏 Workspace
@@ -70,7 +111,7 @@ Lightweight、Mini、EdgeHidden 是同一 Session/Shell 的展示角色，不创
 host 或长期截图。App 内容必须使用目标 App 的原生 Scene 尺寸，只允许统一等比缩放，禁止
 裁切、非等比拉伸和 client-pixel rotation。
 
-## 3. 打开链与两个后端
+## 3. 打开链与四条生产路线
 
 ```text
 Launcher / notification / fullscreen-shrink
@@ -88,23 +129,39 @@ Launcher / notification / fullscreen-shrink
 
 ### 3.1 DirectSystemScene
 
-用于 Home→App、下层 App→目标 App、冷启动和 exact background Scene。该路线通过
-`MFIOS17SceneSessionProvider` 获得或复用真实 system-owned Scene，但不先把目标 App 提升为
-系统全屏 Workspace input owner。只有这条路线能同时满足“启动小窗”和“底层 Home/App 仍
-真实可操作”。
+只用于同方向且目标不是当前全屏owner的请求。它通过`MFIOS17SceneSessionProvider`获得或复用
+真实system-owned Scene，不进行Workspace方向Bootstrap。它不是截图、WebView或synthetic
+Surface；若HostedSession/live layer/native bounds不完整必须失败。
 
-它不是截图、WebView 或 synthetic Surface。若 Provider 无法建立原生 HostedSession，打开
-事务必须失败并移除局部占位，不得把启动卡当成成功的小窗内容。
+185实机已证明普通全屏App underlay下的跨方向冷/热目标无法用Direct获得一致的原生
+orientation/bounds/Presenter，因此受约束跨方向不得再回落Direct。
 
-### 3.2 ExactOwnerHandoff
+### 3.2 CrossAspectBootstrapHandoff
 
-用于目标 App 本身已经是当前全屏 Workspace owner，且当前设备的 exact owner handoff 能力
-已通过。167 的横屏 Scene→Floating 是当前实机成立基线：Service 先注册 exact consumer，
-Scene owner controller 以 make-before-break 获得目标 Presenter/Execution lease，观察 source
-owner release 后再提交 SurfaceLease。
+用于Home或exact Application underlay下的exact后台跨方向Scene。Service在系统Workspace激活前
+为目标Scene预登记consumer；系统产生目标方向source Presenter后，Owner/Registry先完成
+Lease/waiter和Floating target owner。随后`UnderlayHandoff`恢复点击前捕获的Home或exact App，
+验证expected underlay和target source release后才进入184 Atomic Reveal。
 
-169 仍把该能力收窄到已验证的 exact landscape Scene。竖屏或能力不完整时使用
-DirectSystemScene；不得让只验证过 852×393 的 handoff gate覆盖 393×852。
+### 3.3 CrossAspectColdBootstrapHandoff
+
+用于相同underlay条件下的权威零Scene跨方向请求。bundle/open-generation reservation早于系统
+冷启动；首个候选必须通过bundle、Scene identifier、native aspect和唯一Scene/handle/process门，
+再提升为与warm路线相同的exact waiter。绑定前不创建Shell、Direct provider或第二Scene。
+
+### 3.4 ExactOwnerHandoff
+
+用于目标App本身已经是当前全屏Workspace owner且exact handoff能力已通过。Service先注册exact
+consumer，以make-before-break获得目标Presenter/Execution lease，观察source owner release后提交
+SurfaceLease。能力不完整时明确失败；不得用跨方向Direct冒充fallback。
+
+### 3.5 Underlay authority
+
+`MFSmallWindowBootstrapUnderlayPolicy`把初始owner分类为Home/Application/Unresolved。Application
+只有唯一exact Scene/handle/process时准入。TargetAcquired后只请求一次预期underlay；恢复后仍须
+匹配同一三元身份。第三App、预期App期间Home成为owner、身份漂移、恢复拒绝或timeout均保留当前
+owner并中止目标。SurfaceReadiness在最终Reveal前还会同步复核expected underlay，防止source
+release后owner再次变化。
 
 ## 4. 启动占位与输入
 

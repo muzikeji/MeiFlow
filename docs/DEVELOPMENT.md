@@ -1,7 +1,11 @@
 # MeiFlow 待开发与正在开发
 
-更新日期：2026-08-28
-171真机已确认前台微信按source-release-first复用同一Scene并完成Mini/Floating commit；179日志与录屏证明王者App Scene/client为orientation 3/852×393时，Main Display仍为orientation 1/393×852，系统通知、Dynamic Island与白条均服从竖屏基准。用户重装179并让王者作为首App仍复现，已排除首App顺序解释。当前源码候选`0.8.8-180`退役174–179全部主动Workspace证据Hook，作为系统全屏横屏干净控制包。runtime `0.8.8` / build `808` / schema `68`
+更新日期：2026-08-29
+185真机已证明Home下跨方向冷/热Scene可通过assignment-time Handoff与Atomic Reveal得到正确
+原生横向小窗；186把同一方案A扩展到exact全屏App underlay。用户已确认186在Home与全屏App
+underlay下的冷热启动视觉一致，本轮不再修改该事务。当前源码候选`0.8.8-187`只调整物理竖屏中的
+横屏目标Mini几何及独立纵向偏好；方案B“非primary原生Surface生成”和close background修复继续
+分开搁置。runtime `0.8.8` / build `808` / schema `68`
 
 > 本文是唯一的开发入口和任务看板。它记录“要验证什么、当前证据是什么、下一步怎样用最小改动验证”。没有确切日志、持久报告或可对时的设备现象，不得把推测写成根因，也不得直接扩大实现范围。
 
@@ -31,6 +35,111 @@
 ```
 
 ## 2. 当前待开发项
+
+### D0.AM `0.8.8-187` Portrait-Display Landscape Mini Geometry
+
+- **用户视觉目标**：在393×852参考显示上，原生852×393 App的Mini从约129×68pt顶部小卡调整为红框附近约171×90pt，继续右侧吸附并整体下移；App内容必须仍是原生画幅统一等比缩放。
+- **几何合同**：只对`displayLandscape=0 && targetLandscape=1`选择`miniRoleScale=0.45`和缺省`centerYRatio=0.12`；右侧锚点仍为10pt边距。其余三种display/target组合继续使用`0.34`。
+- **升级合同**：该组合改读写`LandscapeMiniCenterYRatio`，不继承初始化阶段可能已写入的旧`MiniCenterYRatio`；标准Mini的历史位置不变，横屏目标Mini首次使用新默认，之后真实拖动位置仍可持久化。
+- **单一视觉来源**：冷启动局部占位与live Shell都读取`presentationGeometry.miniRoleScale`；不得让Placeholder为0.45而Presenter动画回落0.34。Router、Scene owner、Surface、Lightweight、EdgeHidden语义和186 underlay事务不改。
+- **当前验证状态**：纯C几何测试已按TDD确认旧实现失败，并验证新几何/显式保存位置/其他组合回归通过；完整`tests/run.sh`、`git diff --check`、六份源码/payload Plist、RootHide arm64e Final编译链接和包审计通过。目标设备视觉验收仍待完成。
+- **187候选包**：`packages/com.xcode.meiflow_0.8.8-187_iphoneos-arm64e.deb`，`787270` bytes，SHA-256=`8f801372a5fdc45fbbc3d47cdec9f9598f7fb05fffdfa5708decafb6de06399d`；control=`0.8.8-187/iphoneos-arm64e/Installed-Size 2720/firmware >=17.1.1 && <17.1.2`。主/Prefs UUID=`6E233B96-185A-33F3-921E-275DEB8327EE` / `4C9324D0-1387-3A36-A53B-DBE3F414C9BD`，均为arm64e、minOS17.1/SDK26.2；entitlements为空，未发现dSYM/object/archive/map/debug载荷。审计目录=`/private/tmp/meiflow-088187-audit.klArmO`。这些只证明源码与包合同，不等于真机尺寸验收。
+
+### D0.AL `0.8.8-186` Cross-Aspect Application-Underlay Bootstrap Handoff
+
+- **185新实机裁决**：同一包/设备/录屏形成四轮控制。抖音全屏下的existing-background王者和权威零Scene冷王者都因`frontmostIsHome`门未进入Bootstrap；冷轮client=`orientation1/393×852`、Host=`852×393`，热轮client虽orientation3但bounds/Host=`393×852`，两轮都以`client-native-orientation-surface-timeout`失败。中间Home控制轮对同一王者Scene走warm Bootstrap，以`orientation3/852×393`、唯一184 Atomic Reveal和1.198秒提交。证明根因是App-underlay跨方向被强制回落Direct，不是王者、Shell尺寸或Surface本体失败。
+- **186路由**：新增纯C`MFSmallWindowBootstrapUnderlayPolicy`分类Home/Application/Unresolved并决定Already/Request/Preserve；Cold policy接受exact Application underlay；OpenRoute增加`crossAspectWorkspaceBootstrapRequired`，warm/cold都不满足时Reject，禁止Direct fallback。同方向Direct与当前全屏ExactOwnerHandoff不改。
+- **exact underlay事务**：Context冻结underlay bundle/Scene/handle/process/identity/generation；新增`MFSmallWindowService+UnderlayHandoff.inc`统一capture、Home/App系统恢复、双样本authority、target source release、异常owner abort与failure restore。TargetAcquired前不恢复underlay，expected underlay和source release成立前不ReleaseSource，184 readiness还会同步复核exact underlay才Atomic Reveal。第三App或Home替换预期App时保留新owner并fail-closed。
+- **范围**：方案B、close background、Mini几何、白条、键盘、Dock、QuickReply、Barrage和UIKit注入范围均不修改。close `route=unavailable/systemLifecycle=0`继续作为独立后续问题。
+- **TDD/构建状态**：underlay/cold/open-route纯C测试、186源码结构guard、165/182–185回归及完整`tests/run.sh`已通过。最终测试日志=`/private/tmp/meiflow-088186-final2-tests.log`，`53479` bytes/`246`行，SHA-256=`faa2689c506c06f18dce0469bf26c6424fbe528b95c22cfa53f37c7dd482d8f8`；Final构建日志=`/private/tmp/meiflow-088186-final2-build.log`，`11703` bytes/`136`行，SHA-256=`5f6818cfc76e85f6d13fc10af50a594dc915a14f91236df827723fa02855b85f`；`git diff --check`与六份payload plist lint通过。
+- **候选包**：`packages/com.xcode.meiflow_0.8.8-186_iphoneos-arm64e.deb`，`786752` bytes，SHA-256=`20b1a0ede2a2de65cfe533fdc10a76e2d5f744247581c61ee2e200c111e1feb0`；control=`0.8.8-186/iphoneos-arm64e/Installed-Size 2720/firmware >=17.1.1 && <17.1.2`。主/Prefs UUID=`24B99C41-723A-391E-9045-677ED58ED40D` / `275F3BAD-B2D5-3444-B48A-46DE5B52BAE3`，均为arm64e、minOS17.1/SDK26.2；entitlements为空，无dSYM/object/archive/map/debug载荷。审计目录=`/private/tmp/meiflow-088186-final2-audit.nD4KHN`。这些只证明源码/包合同，不等于设备underlay事务通过。
+- **真机门**：抖音全屏→王者cold/hot都必须记录`underlay-captured(App exact) -> target-acquired -> restore-requested(application) -> underlay-authoritative -> source-owner-released -> atomic-reveal`，最终仍为同一抖音Scene；全程不得出现Direct、黑Shell或12秒timeout。Home cold/hot和同方向Direct必须保持185行为。
+
+### D0.AK `0.8.8-185` Cross-Aspect Cold Bootstrap Handoff
+
+- **184冷证据**：Direct cold能创建唯一进程、Scene、Handle与`852×393`外层Host，但App client
+  长期为`orientation=1 / 393×852`并在12秒后fail-closed；第一次失败留下的系统Scene令下一次
+  变成热路径并成功。因此缺口位于第一次系统Workspace冷启动的consumer时序，不在184 Reveal。
+- **185路由**：只有权威零Scene、Home、无retained session、受约束跨aspect请求进入
+  `CrossAspectColdBootstrapHandoff`。pure-C policy把getter/枚举未完成、ABI failure、多Scene和
+  单纯`uniqueIdentity=0`全部拒绝。
+- **预登记与身份**：Registry全局只保留一个`bundle + openGeneration` reservation。Owner仍先
+  匹配exact warm reservation；只有失败且pending cold bundle存在，才读取Scene client process、
+  process bundle、Scene identifier和Presenter bounds。Service收到候选后只对manager索引暂态做
+  initial+5×40ms重试，随后复用现有OpenTransaction一次性bind并把reservation提升为exact waiter。
+- **共享后半段**：cold bind后进入与warm相同的WorkspaceFull→Floating Lease、provider waiter、
+  Owner activation、TargetAcquired→Home、SourceReleased和184 hidden Atomic Reveal。绑定前不创建
+  Shell/Coordinator/Placeholder，不走Direct provider；失败不回落Direct且保留用户新选择的前台App。
+- **竞态与清理**：warm/cold Workspace调用共用线程安全one-shot issuance gate，取消先赢时queue
+  不得调用系统API，issuance先赢才进入不可撤回边界。TargetAcquired后的Home请求重新权威解析
+  frontmost：目标App才请求Home、Home已前台直接观察SourceReleased、另一App/unresolved统一abort。
+  identity、Home request、ReleaseSource和release timeout全部收口到同一个Coordinator/Handoff/
+  hidden Shell清理入口，禁止先写terminal留下活callback graph。
+- **TDD与审查**：pure policy、issuance race、真实Registry异步顺序、Owner结构门、Service调用
+  顺序及182–184回归均进入完整`tests/run.sh`。最终日志
+  `/private/tmp/meiflow-088185-tests.log`为`53427` bytes/`245`行，
+  SHA-256=`397b982e6128403606a71f795bddc74ba9a99868c987dc738d2efae00af1f663`；
+  `git diff --check`通过。独立复审累计提出5个Important，逐项补测试修正后最终无
+  Critical/Important。
+- **候选包**：`packages/com.xcode.meiflow_0.8.8-185_iphoneos-arm64e.deb`，`781662` bytes，
+  SHA-256=`30bd5ed7f9d7d06ad10e8754b7cbc315dcfbc8673fabad278efdcc1a31779491`；
+  control=`0.8.8-185/iphoneos-arm64e/Installed-Size 2704/firmware >=17.1.1 && <17.1.2`。
+  主/Prefs UUID=`EF2CDEC8-FB07-3358-A64F-6030F25367A4` /
+  `86BAFB0F-5AAA-3154-82D6-4259D58F9138`，均为arm64e、minOS17.1/SDK26.2；六份plist
+  lint通过，entitlements为空，无dSYM/object/archive/map/debug载荷。Final构建日志
+  `/private/tmp/meiflow-088185-build.log`为`11604` bytes/`135`行，
+  SHA-256=`d082b8be8ea6b81bcb7b5b4e68a50a6ddd046712ccdf51a6699a6132b69c4cce`；
+  审计目录=`/private/tmp/meiflow-088185-final-audit.qOYmcy`。
+- **待实机**：必须证明第一次cold launch只有一个PID/Scene、reservation早于process launch、
+  candidate与exact identity相同、App client首次就是目标方向，且最终复用184唯一Atomic Reveal；
+  在完成日志与录屏前只能称185候选，不能写成冷启动功能通过。
+
+### D0.AJ `0.8.8-184` Bootstrap Hidden Staging / Atomic Reveal
+
+- **183真机裁决**：内部自动reflow、同Shell/Host、`380×175.28`内容frame、input contract和Floating commit均通过；但5.57秒录屏在约`1.8s`先显示竖长Shell，`1.9–2.2s`经历系统全屏Bootstrap，Home返回后竖长Shell继续到约`2.92s`，`2.94s`才跳为正确横向卡片。完整机制、哈希和逐帧边界见[`evidence/183_BOOTSTRAP_REVEAL_ANALYSIS.md`](evidence/183_BOOTSTRAP_REVEAL_ANALYSIS.md)。
+- **184原子呈现**：新增独立纯C `MFSmallWindowBootstrapRevealPolicy`。非Bootstrap保持原Reveal；Bootstrap的首层Surface到达后Shell继续`alpha=0/hostRevealed=0`。只有Lease=`SourceReleased`、同步frontmost仍为Home、当前basis匹配点击前捕获的Home canvas、UIScreen/overlay/root最终presentation canvas可用，且上述完整样本连续两轮成立，才允许hidden geometry prepare与一次Reveal。
+- **Presenter边界**：隐藏几何只能由exact unrevealed Shell调用；显式授权仅绕过transition对隐藏Shell的reflow defer。prepare前后都验证captured final aspect、`presentationCanvasReady`、完整display contract、pending清零、Shell仍alpha0且Host未Reveal。它只重排同一Presenter/Host，不创建Scene、不旋转client pixels。
+- **有界失败**：basis/canvas/mapping暂未收敛返回`retryable=1`，保持隐藏并继续既有readiness轮询；任一完整样本失败立即把连续计数归零。受约束方向总上限仍为12秒，分别记录hidden geometry/atomic reveal timeout。身份漂移、Shell已Reveal或SourceReleased后target再次primary为terminal并立即fail-closed。
+- **硬限制**：184不使用Bootstrap大块Placeholder、全屏cover、Home snapshot、第二Scene或`CGAffineTransformMakeRotation`；系统目标App临时primary动画仍是方案A底层限制，184只保证MeiFlow自己的第一次可见Shell就是最终形态。方案B暂不执行。
+- **TDD与审查**：policy、presentation canvas、SourceReleased后同步Home、retryable/terminal、连续两样本、唯一Reveal与调用顺序均先观察RED再最小GREEN；完整`tests/run.sh`通过。独立复审首轮发现2 Critical/2 Important，全部补测试并修正；最终复审无Critical/Important，死护栏Minor已删除。
+- **离线日志**：`/private/tmp/meiflow-088184-tests.log`，`50275` bytes/`232`行，SHA-256=`e4409f25230c1a348082bf64a3c37f37520cded69b476f332ca9edb193809e16`；Final构建日志=`/private/tmp/meiflow-088184-build.log`，`11321` bytes/`132`行，SHA-256=`cd10fea056d04350ba55231a36203a6fa4a36f9ab4ed334ba2bf6baa0cb74915`；`git diff --check`通过。
+- **候选包**：`packages/com.xcode.meiflow_0.8.8-184_iphoneos-arm64e.deb`，构建时间=`2026-08-28 18:13:18 +0800`，`768622` bytes，SHA-256=`ce1be4661472b44ddc1bd920b124d2d2e5e4b944ebb9158bfb0dccef70688bbc`；control=`0.8.8-184/iphoneos-arm64e/Installed-Size 2652/firmware >=17.1.1 && <17.1.2`。主/Prefs UUID=`944FB5DC-0A3C-3D7B-974C-BA0BF0C81C7F` / `B4137A9B-3F73-36B1-B861-CC45BF00FA4A`，均为arm64e、minOS17.1/SDK26.2；六份plist lint通过，entitlements为空，无dSYM/object/archive/map/debug载荷；审计目录=`/private/tmp/meiflow-088184-final-audit.XbIhn9`。
+- **待实机**：先测竖屏Home→后台王者Initial Lightweight，不触摸白条。必须看到`client-layer-held-hidden`在atomic reveal之前、连续样本`0/1/2`正确归零/增长、hidden prepare后contract satisfied/pending0，且全程只有一次`bootstrap-atomic-reveal-v184`；录屏中MeiFlow竖长Shell不得再出现。之后单测Initial Mini、同方向Direct和锁恢复无回归。
+
+### D0.AI `0.8.8-183` Bootstrap 结束重排与显示工作区合同
+
+- **182实机根因**：48.389728秒录屏中真实王者画面从早期就持续刷新，但Shell长期保持竖长错误形态；约42.5秒用户拖动白条后才成为目标横向大小。日志证明attach时为`landscapeWorkspace=1/852×393`，Home恢复`393×852`后的reflow因`transitionInFlight`映射的`quickDockTransition=1`被正确延迟，Floating commit只清状态却没有补做reflow。白条释放为`action=none`，仅触发`root-layout-pass`；随后同一Shell/Host在不重建Scene或Surface的条件下从`133.7×78.47`重排为`380×199.28`，`shellIdentityPreserved=1/hostIdentityPreserved=1`。
+- **183重放合同**：Presenter记录`displayWorkspaceReflowPending`；只有过渡确实从active变为inactive且存在pending时，才同步执行`transition-deferral-cleared-v183`。Floating commit在解除context transition后再计算最终输入区域；锁恢复的Surface thaw也通过`client-surface-resumed-v183`消费冻结期间的pending，禁止依赖用户拖动或Mini/恢复触发偶然layout pass。
+- **最终几何合同**：`floating-stable-contract-v121`保留既有日志ABI并增加`contractRevision=183`。该新增硬门只约束本轮Bootstrap settle，避免把锁恢复、同方向Direct、Mini/Edge等既有`requireSettled`路径误关；它必须证明主屏orientation与bounds稳定、`landscapeWorkspaceActive`匹配当前显示、竖屏桌面上的受约束横屏目标已经进入`portraitLandscapeCardActive`、统一几何有效且没有pending reflow。Bootstrap主屏basis仍处于系统过渡态时不提交也不关闭，而由既有有界Surface readiness继续轮询，超时才以明确原因fail-closed。
+- **旧抢占边界**：`workspace-reacquired-during-floating-open`仍保留给Direct/ExactOwnerHandoff的外部竞争保护；`CrossAspectBootstrapHandoff`只在SourceReleased之前豁免其预期的临时target primary，Home和exact source release已确认后立即恢复该保护。其余失败、Home恢复和Scene保护合同不变。
+- **TDD与离线证据**：新增route纯C、display-workspace纯C和Service wiring回归，并在代码审查后对锁恢复、transitional display和SourceReleased后三个反例完成第二轮RED→GREEN；最终再加强settle/timeout/reschedule调用顺序护栏，定向测试及完整`tests/run.sh`通过。完整日志=`/private/tmp/meiflow-088183-tests.log`，`50183` bytes/`230`行，SHA-256=`1da23d960a831a6294b8e6ac54787710096f9bcf71ce2971203f60be62656d3a`；`git diff --check`通过。
+- **候选包**：`packages/com.xcode.meiflow_0.8.8-183_iphoneos-arm64e.deb`，最终重建时间=`2026-08-28 17:04:15 +0800`，`763994` bytes，SHA-256=`312f5aa76622eb1479aaa646afce364e6e3da1ec55ccac446713af02f3f5aa89`；control=`0.8.8-183/iphoneos-arm64e/Installed-Size 2636/firmware >=17.1.1 && <17.1.2`。主/Prefs UUID=`37CE8930-719B-31C7-9DF2-47C2F04A6CE5` / `B7BB3BB4-9923-3486-B17D-B887C7416D49`，均为arm64e、minOS17.1/SDK26.2；六份plist lint通过，entitlements为空，无dSYM/object/archive/map/debug载荷。Final构建日志=`/private/tmp/meiflow-088183-build.log`，`11224` bytes/`131`行，SHA-256=`28540f099220cfeba2745bd8d50c2e2ae1ccfd36021d044e752389fe1a25b2ae`；审计目录=`/private/tmp/meiflow-088183-final-audit.9Y1Bkd`。
+- **待实机**：只测竖屏Home→后台王者横屏小窗。点击后不得再以竖长形态提交，也不得要求拖白条；成功日志必须有`transition-deferral-cleared-v183`、`native-presentation-reflow committed=1 oldLandscapeWorkspace=1 newLandscapeWorkspace=0`和`displayWorkspaceStable=1`，且不得出现Bootstrap阶段的`workspace-reacquired-during-floating-open` abort。该包尚未安装或重载，真机结果仍待用户验收。
+
+### D0.AH `0.8.8-182` 方案A：Assignment-Time Bootstrap Handoff
+
+- **181真机正向**：两轮均为同一Scene/handle/process、source/target Host=`852×393`、Handoff publish/source release/Floating commit成功。录屏轮publish→reveal约`68ms`，说明Handoff和Shell不是主要耗时。完整证据见[`evidence/181_BOOTSTRAP_HANDOFF_ANALYSIS.md`](evidence/181_BOOTSTRAP_HANDOFF_ANALYSIS.md)。
+- **181体验断点**：FBS约`+114ms`已把王者设为primary，正确原生source Presenter约`+220ms`出现；181却等到Main Display/Bridge/lifecycle约`+448ms`才准备Lease，最终`1.634s`提交。大块Placeholder `shellDelta=52.980/aligned=0`在全屏和Home小窗阶段形成局部黑块，不能保护Home input owner。
+- **182方案A握手**：reservation新增source-offer handler。Owner只在exact系统source Presenter具备landscape bounds、唯一`contextId`、remote CALayerHost和exact Scene时offer activation block；Service收到offer后先构造`WorkspaceFull→Floating` Lease并建立provider waiter，Registry把reservation升级为waiter后才下一主周期授权Owner激活。禁止Owner先抢占再补Lease。
+- **立即回Home**：provider取得已发布Handoff且Coordinator完成`TargetAcquired`后立即请求Home；不再等待Main Display、Bridge或lifecycle的完整ready样本。旧181完整ready路径只保留watchdog观察，不作为fallback；assignment source缺失时fail-closed并恢复Home。
+- **启动视觉**：BootstrapHandoff不创建大块Startup Placeholder；系统bootstrap本身是可见反馈，当前只保留Launcher/Panda自己的busy状态合同。Direct same-aspect冷启动仍可使用局部Placeholder，不受本轮影响。
+- **范围**：仅`Home + exactExistingBackground + constrained cross aspect`。同方向Direct、Scene absent/cold、当前全屏ExactOwnerHandoff、横→竖、横→横、初始Mini和Dock均不扩大真机声明；方案A热路径通过后再复用同一acquisition contract。
+- **方案B**：目标为Home始终保持primary/input owner时生成另一个方向的原生CAContext。当前没有已验证ABI；不得以generic Direct、第二Scene、snapshot、pixel rotation、orientation setter或整屏cover冒充。只记录未来研究，不进入182 active代码。
+- **离线与包证据**：定向source guards、owner observer单测、`git diff --check`与完整`./tests/run.sh`通过；测试日志=`/private/tmp/meiflow-088182-tests.log`，`50136` bytes/`229`行，SHA-256=`260f5547011b999218511c057fdec0c5603183ec2f0f84128122c58c458accea`。RootHide arm64e Final构建日志=`/private/tmp/meiflow-088182-build.log`，`11224` bytes/`131`行，SHA-256=`a15f093f8b22d044d4288dff2d59afc2d37823754bebc05682b00f7fc1d2d5f6`。
+- **候选包**：`packages/com.xcode.meiflow_0.8.8-182_iphoneos-arm64e.deb`，构建时间=`2026-08-28 15:44:06 +0800`，`762550` bytes，SHA-256=`4525db37a464eb5bbd46ebcff59e691ebe29c96009006ef033b2550390872387`；control=`0.8.8-182/iphoneos-arm64e/Installed-Size 2636/firmware >=17.1.1 && <17.1.2`；主/Prefs UUID=`50683AD9-BF4E-3096-8582-914B7BF44335` / `52D0CA37-7CA2-34FD-B1E9-60A53E25BEA0`，均为arm64e、minOS17.1/SDK26.2。六份payload plist lint通过，entitlements为空，无dSYM/object/archive/map/debug载荷；Final包含assignment offer/authorization、Lease-before-activation、TargetAcquired→Home和commit标记，不含181 slow source-ready/large Placeholder fallback标记。只读审计目录=`/private/tmp/meiflow-088182-final-audit.y2Q80d`。尚未上传、安装、重载或真机验证。
+- **182最小实机**：沿181同一热Scene步骤录屏。要求`selected-v182 → assignment-source-admission/offered → bootstrap assignment-source-ready → reservation-promoted(sourceOffered=1/activationScheduled=1) → assignment-activation-authorized → published/session-ready → target-acquired(homeRequest=1) → source release → floating-committed`。点击到assignment source应接近181的约220ms；最终commit应明显小于181的1.63s，录屏不得再出现大块Placeholder黑块。若owner source offer未出现，必须fail-closed回Home，不得回落到181完整MainDisplay/Bridge ready路径。
+
+### D0.AG `0.8.8-181` 后台跨方向 warm activation / owner handoff 取证
+
+- **180正向控制**：六个174–179 Workspace证据Hook全部inactive后，正常Home→王者在`13:21:06.540`提交Main Display=`landscapeRight/852×393`，王者primary frame与App Bridge同为`852×393`。因此该Hook集合继续退役，181不恢复任何一个，也不增加request/layout/orientation setter。
+- **180负向断点**：Panda第一笔为同一`Scene=0x2839f5500/handle=0x70add34b0/process=0x70e139cd0`的exact后台热Scene。server owner transaction在约84ms内到`852×393`，但generic `_UIScenePresentationView`与App client均为`393×852`；`orientation=3`已匹配而bounds不匹配，`refreshAttempted=0`，约12.43秒后fail-closed。此前正确source presenter已在点击前约1.576秒因`no-exact-scene-consumer`释放。完整时间线见[`evidence/180_CROSS_ASPECT_BACKGROUND_DIRECT_ANALYSIS.md`](evidence/180_CROSS_ASPECT_BACKGROUND_DIRECT_ANALYSIS.md)。
+- **取证路由**：新增`CrossAspectWarmHandoffEvidence`，只允许`frontmost=Home + exactExistingBackgroundTask + installed policy constrained + target aspect != current Main aspect`。同方向后台Scene继续Direct；Scene absent/cold不进入；目标当前全屏继续ExactOwnerHandoff。
+- **pre-arm与交接**：`MFSceneSurfaceHandoffRegistry`新增最多10秒reservation。reservation在`MFOpenApplicationWithSystemWorkspace`之前建立，使Owner Observer从系统source Surface生成开始就能看到业务consumer；source Main Display、lifecycle、exact Bridge目标方向全部ready后，才建立`WorkspaceFull→Floating` Lease、将reservation升级为provider waiter并请求Home。未claim的已发布Handoff在reservation取消/超时时一并关闭，禁止隐藏owner泄漏。
+- **视觉与失败边界**：仅使用现有局部`MFStartupPlaceholderController`，根视图pass-through；不恢复168整屏cover/snapshot/black fallback。181会真实发起系统warm activation，因此是否出现中间全屏、持续多久尚待录屏和日志裁决。失败必须请求Home、清理reservation/Lease/Coordinator，不恢复目标全屏。
+- **日志判据**：固定串联`prearmed → activation-returned → sample(workspacePrimary/Main Display/Bridge) → source-ready → reservation-promoted-to-waiter → active-owner-handoff/published → source-owner-release → floating-committed`。成功必须同Scene/handle/process、真实target-aspect source Host/context、无第二Scene、无generic Direct Presenter、无pixel rotation；若primary可见发生在Handoff之前，则181只证明系统bootstrap可用，不能宣称“无全屏接管”。
+- **离线与包证据**：新增独立Service责任切片、route纯C用例、reservation/source guard；完整`./tests/run.sh`通过，日志=`/private/tmp/meiflow-088181-tests.log`，`50013` bytes/`229`行，SHA-256=`73781309239ffe4f964d39251f91496444fc5060d7ccd3663e9186ac3d762370`。RootHide arm64e Final构建通过，日志=`/private/tmp/meiflow-088181-build.log`，`11224` bytes/`131`行，SHA-256=`e715a64d962226b86120af85ab0bef87652cd6e4bfac91f1be869a6b4ebe00d5`；`git diff --check`通过。
+- **候选包与安装身份**：`packages/com.xcode.meiflow_0.8.8-181_iphoneos-arm64e.deb`，构建时间=`2026-08-28 14:35:00 +0800`，`760598` bytes，SHA-256=`60c39193d9c84fdc0a02ad283038df15d9dc9be8d28819429a5e32a74861bf60`；control=`0.8.8-181/iphoneos-arm64e/Installed-Size 2636/firmware >=17.1.1 && <17.1.2`；主/Prefs UUID=`44F89693-B199-3F76-B2E3-9C88E236DB63` / `1DEDB14D-0129-39BA-96F2-24AA86EC0EB9`。设备`dpkg=0.8.8-181/iphoneos-arm64e`且实际主dylib UUID与包一致。
+- **181真机裁决**：两轮均完整出现reservation→system primary/source ready→target owner/publish→source release→Floating commit；内部elapsed=`1.661s/1.634s`。录屏确认原生横屏小窗内容完整、正向、持续live，但目标App先全屏，Placeholder产生局部黑块。白条视觉关闭约`4.7ms`，后续system background仍rejected。raw/录屏/时间线与方案A/B裁决见[`evidence/181_BOOTSTRAP_HANDOFF_ANALYSIS.md`](evidence/181_BOOTSTRAP_HANDOFF_ANALYSIS.md)。181作为取证闭环，不再作为最终体验候选。
 
 ### D0.AF `0.8.8-180` Workspace orientation clean control
 

@@ -2,6 +2,7 @@
 #import <UIKit/UIKit.h>
 
 #import "MFSmallWindowEnvironment.h"
+#import "MFSmallWindowBootstrapUnderlayPolicy.h"
 #import "MFSmallWindowOpenRoutePolicy.h"
 #import "MFSmallWindowRequest.h"
 #import "MFSmallWindowSurfaceLease.h"
@@ -13,6 +14,7 @@ NS_ASSUME_NONNULL_BEGIN
 @class MFStartupPlaceholderController;
 @class MFSmallWindowCoordinator;
 @class MFSmallWindowOpenTransaction;
+@class MFSmallWindowWorkspaceIssuanceGate;
 @class MFWorkspaceHandoffTransaction;
 @protocol MFHostedSceneSession;
 
@@ -41,9 +43,26 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
 @property (nonatomic, strong, nullable) id expectedDemotionScene;
 @property (nonatomic, strong, nullable) id expectedDemotionHandle;
 @property (nonatomic, strong, nullable) id expectedDemotionClientProcess;
-@property (nonatomic, assign) NSUInteger homeUnderlayGeneration;
+@property (nonatomic, assign) NSUInteger underlayHandoffGeneration;
+@property (nonatomic, assign) MFSmallWindowBootstrapUnderlayKind
+    bootstrapUnderlayKind;
+@property (nonatomic, copy) NSString *bootstrapUnderlayBundleIdentifier;
+@property (nonatomic, strong, nullable) id bootstrapUnderlayScene;
+@property (nonatomic, strong, nullable) id bootstrapUnderlayHandle;
+@property (nonatomic, strong, nullable) id bootstrapUnderlayClientProcess;
+@property (nonatomic, copy) NSDictionary<NSString *, id>
+    *bootstrapUnderlayIdentity;
+@property (nonatomic, assign) BOOL bootstrapUnderlayRestoreIssued;
+@property (nonatomic, strong, nullable)
+    MFSmallWindowWorkspaceIssuanceGate *underlayWorkspaceIssuanceGate;
+@property (nonatomic, assign) BOOL
+    bootstrapUnderlayCompetingOwnerObserved;
+@property (nonatomic, copy) NSString
+    *bootstrapUnderlayCompetingOwnerBundleIdentifier;
 @property (nonatomic, assign) NSUInteger workspaceOpenGeneration;
 @property (nonatomic, strong) dispatch_queue_t workspaceOpenQueue;
+@property (nonatomic, strong, nullable)
+    MFSmallWindowWorkspaceIssuanceGate *bootstrapWorkspaceIssuanceGate;
 @property (nonatomic, assign) BOOL workspaceOpenMethodReturned;
 @property (nonatomic, assign) BOOL workspaceOpenReportedSuccess;
 @property (nonatomic, copy) NSString *workspaceOpenExceptionName;
@@ -81,6 +100,37 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
 // Exact owner handoff is a separate capability-gated route. DirectSystemScene
 // acquisition must leave this false even when it reuses an existing Scene.
 @property (nonatomic, assign) BOOL activeOpenUsesSceneSurfaceHandoff;
+// Scheme A state for an exact background Scene whose declared aspect differs
+// from the current Home canvas. It is never set for cold Scene creation,
+// same-aspect DirectSystemScene, or an already-frontmost handoff.
+@property (nonatomic, assign) BOOL activeOpenUsesBootstrapHandoff;
+// Pre-bind state for an authoritative zero-Scene cross-aspect Workspace launch.
+// After exact bind the reservation moves to the shared Bootstrap field below.
+@property (nonatomic, assign) BOOL activeOpenUsesColdBootstrapHandoff;
+@property (nonatomic, copy) NSString *coldBootstrapReservationIdentifier;
+@property (nonatomic, strong, nullable) NSDate *coldBootstrapStartedAt;
+@property (nonatomic, assign) BOOL coldBootstrapCandidateReceived;
+@property (nonatomic, assign) BOOL coldBootstrapExactIdentityBound;
+@property (nonatomic, assign) BOOL coldBootstrapWorkspaceLaunchIssued;
+@property (nonatomic, assign) NSUInteger
+    coldBootstrapIdentityResolutionAttempt;
+@property (nonatomic, assign) NSUInteger bootstrapHandoffGeneration;
+@property (nonatomic, assign) NSUInteger
+    bootstrapHandoffScheduleGeneration;
+@property (nonatomic, assign) NSUInteger bootstrapHandoffPollIndex;
+@property (nonatomic, strong, nullable) NSDate *bootstrapHandoffStartedAt;
+@property (nonatomic, copy) NSString *bootstrapHandoffReservationIdentifier;
+@property (nonatomic, assign) MFSmallWindowRequestSource
+    bootstrapHandoffRequestSource;
+@property (nonatomic, assign) BOOL bootstrapHandoffAssignmentSourceOffered;
+@property (nonatomic, assign) BOOL
+    bootstrapHandoffRestoreUnderlayAfterTargetAcquired;
+@property (nonatomic, assign) BOOL bootstrapHandoffClientLayerHeldHidden;
+@property (nonatomic, assign) BOOL bootstrapHandoffFinalGeometryPrepared;
+@property (nonatomic, assign) BOOL bootstrapHandoffExpectedDisplayLandscape;
+@property (nonatomic, assign) BOOL bootstrapHandoffExpectedDisplayBasisValid;
+@property (nonatomic, assign) NSUInteger
+    bootstrapHandoffAtomicRevealReadySampleCount;
 @property (nonatomic, assign) BOOL workspaceRouteReacquiredDuringFloatingOpen;
 @property (nonatomic, copy) NSString
     *activeRequestWorkspaceSourceBundleIdentifier;

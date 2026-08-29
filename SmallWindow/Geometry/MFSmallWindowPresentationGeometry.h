@@ -27,6 +27,18 @@ typedef struct {
     double chromeHeight;
 } MFSmallWindowPresentationGeometry;
 
+typedef struct {
+    bool displayBasisStable;
+    bool geometryValid;
+    bool presentationCanvasReady;
+    bool displayLandscape;
+    bool targetConstrained;
+    bool targetLandscape;
+    bool landscapeWorkspaceActive;
+    bool portraitLandscapeCardActive;
+    bool deferredReflowPending;
+} MFSmallWindowDisplayWorkspaceContractState;
+
 // One aspect-fit geometry engine for every combination of physical display and
 // target Scene aspect. Display aspect selects only the product slot/rails;
 // nativeContentSize exclusively controls App content aspect. The result never
@@ -39,6 +51,21 @@ MFSmallWindowPresentationGeometry MFSmallWindowCalculatePresentationGeometry(
     double centerXRatio,
     double centerYRatio,
     double miniCenterYRatio
+);
+
+bool MFSmallWindowDisplayWorkspaceContractSatisfied(
+    MFSmallWindowDisplayWorkspaceContractState state
+);
+
+bool MFSmallWindowShouldReplayDeferredDisplayWorkspaceReflow(
+    bool transitionWasActive,
+    bool transitionIsActive,
+    bool deferredReflowPending
+);
+
+bool MFSmallWindowShouldAwaitStableDisplayBasisBeforeBootstrapCommit(
+    bool bootstrapHandoffActive,
+    bool displayBasisStable
 );
 
 #endif

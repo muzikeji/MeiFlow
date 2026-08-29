@@ -30,7 +30,9 @@ require "$MF_MAKEFILE" 'SmallWindow/Core/MFSmallWindowOpenRoutePolicy.c' \
     "the explicit open-route policy must be linked"
 for required in \
     'MFSmallWindowOpenRouteDirectSystemScene' \
+    'MFSmallWindowOpenRouteCrossAspectBootstrapHandoff' \
     'MFSmallWindowOpenRouteExactOwnerHandoff' \
+    'crossAspectWorkspaceBootstrapRequired' \
     'interactiveUnderlayRequired' \
     'targetIsCurrentWorkspaceOwner' \
     'exactOwnerHandoffCapabilityAvailable' \
@@ -39,8 +41,14 @@ for required in \
         "open-route inputs and results must remain explicit: $required"
 done
 require "$MF_POLICY" \
+    'if (inputs.exactBackgroundCrossAspectBootstrapEligible)' \
+    "scheme A must isolate exact background cross-aspect bootstrap before generic Direct"
+require "$MF_POLICY" \
+    'if (inputs.crossAspectWorkspaceBootstrapRequired)' \
+    "mandatory cross-aspect requests must fail closed before generic Direct"
+require "$MF_POLICY" \
     'if (inputs.interactiveUnderlayRequired)' \
-    "an interactive Home/App underlay must select direct system Scene acquisition"
+    "same-aspect interactive Home/App underlays must keep direct Scene acquisition"
 require "$MF_POLICY" \
     'return MFSmallWindowOpenRouteExactOwnerHandoff;' \
     "the exact current-owner handoff route must remain capability-gated"
@@ -50,11 +58,12 @@ require "$MF_POLICY" \
 
 for required in \
     'MFSmallWindowResolveOpenRoute(' \
-    'stage=selected-v172' \
+    'stage=selected-v182' \
     'stage=target-staging-admitted-v172' \
-    'workspaceActivation=0' \
+    'workspaceActivation=%d' \
     'self.context.activeOpenRoute = openRoute;' \
     'self.context.activeOpenUsesSceneSurfaceHandoff = usesExactOwnerHandoff;' \
+    'self.context.activeOpenUsesBootstrapHandoff =' \
     'if (stageTargetBeforeSourceRelease)' \
     'stage=source-release-first-v172' \
     'MFSmallWindowOpenTransactionStateWaitingWorkspaceRelease' \
@@ -73,15 +82,14 @@ printf '%s\n' "$target_owner_region" | grep -Fq \
     'providerCreated=0' || \
     fail "source-release-first branch must not create a presenter/provider"
 
-# Before the legacy Workspace helper definition, owner resolution must commit
-# either direct Scene acquisition or exact current-owner handoff. It must not
-# promote a Home/background request to a temporary full-screen App.
-owner_region=$(sed -n '1,/^- (void)beginWorkspaceColdLaunchForBundleIdentifier:/p' \
-    "$MF_OPEN")
-if printf '%s\n' "$owner_region" | grep -Fq \
-        '[self beginWorkspaceColdLaunchForBundleIdentifier:'; then
-    fail "owner resolution still invokes the full-screen Workspace bootstrap"
-fi
+# Only 181's exact-background cross-aspect evidence route may invoke the
+# bounded warm activation slice. Same-aspect Direct must remain unchanged.
+require "$MF_OPEN" \
+    'exactBackgroundCrossAspectBootstrapEligible' \
+    "warm activation must be gated by exact background identity and cross aspect"
+require "$MF_OPEN" \
+    '[self beginBootstrapHandoffForBundleIdentifier:bundleIdentifier' \
+    "the gated route must enter the isolated bootstrap handoff slice"
 
 require "$MF_PLACEHOLDER" \
     'window.passThroughBackgroundView = rootController.view;' \

@@ -374,13 +374,23 @@
         return;
     }
     [self hideStartupPlaceholder];
+    BOOL cancelledBootstrapEvidence =
+        [self cancelAnyBootstrapHandoffWithReason:
+            @"close-active-window"];
+    BOOL underlayIssuanceCancelled =
+        [self.context.underlayWorkspaceIssuanceGate
+            cancelBeforeIssuance];
+    if (underlayIssuanceCancelled) {
+        self.context.underlayWorkspaceIssuanceGate = nil;
+        self.context.bootstrapUnderlayRestoreIssued = NO;
+    }
+    self.context.underlayHandoffGeneration += 1;
     self.context.ownerResolutionGeneration += 1;
     self.context.ownerResolutionInFlight = NO;
     self.context.surfaceReadinessGeneration += 1;
     MFSmallWindowCoordinator *coordinator = self.context.coordinator;
     if (coordinator == nil) {
         self.context.activeHostRevealed = NO;
-        self.context.homeUnderlayGeneration += 1;
         if (self.context.surfaceLease.transferPhase ==
                 MFSmallWindowSurfaceTransferPhasePrepared) {
             MFSmallWindowSurfaceLeaseReleaseSource(
@@ -394,6 +404,19 @@
         self.context.expectedDemotionScene = nil;
         self.context.expectedDemotionHandle = nil;
         self.context.expectedDemotionClientProcess = nil;
+        if (cancelledBootstrapEvidence) {
+            [self restoreExpectedUnderlayAfterBootstrapFailureForBundleIdentifier:
+                    self.context.bundleIdentifier
+                                                       completion:
+                ^(__unused BOOL issued,
+                  __unused NSDictionary<NSString *, id> *details) {
+                [self clearBootstrapUnderlayWithReason:
+                    @"close-without-active-coordinator"];
+            }];
+        } else {
+            [self clearBootstrapUnderlayWithReason:
+                @"close-without-active-coordinator"];
+        }
         if (self.context.openTransaction.isInFlight) {
             [self.context.openTransaction markCancelledWithReason:
                 @"close-requested-without-active-coordinator"

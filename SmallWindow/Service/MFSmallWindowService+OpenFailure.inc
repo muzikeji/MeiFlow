@@ -95,6 +95,8 @@
     BOOL preserveExactApplicationTask =
         self.context.activeOpenUsesExactExistingScene ||
         self.context.workspaceRouteReacquiredDuringFloatingOpen;
+    BOOL restoreBootstrapHandoffUnderlay =
+        self.context.activeOpenUsesBootstrapHandoff;
     NSString *openRoute = [NSString stringWithUTF8String:
         MFSmallWindowOpenRouteName(self.context.activeOpenRoute)] ?: @"rejected";
     NSLog(@"[MeiFlow] small-window rollback stage=policy-v172 bundle=%@ reason=%@ startedFromTargetFullscreen=%d exactExistingScene=%d openRoute=%@ restoreFullscreen=%d",
@@ -120,6 +122,9 @@
           (unsigned long)self.context.surfaceLease.generation,
           self.context.nativeSurfaceEvidenceSignature ?: @"");
     [self hideStartupPlaceholder];
+    [self cancelAnyBootstrapHandoffWithReason:
+        [NSString stringWithFormat:@"floating-open-abort:%@",
+                                   reason ?: @"unknown"]];
     self.context.activeHostRevealed = NO;
     self.context.nativeOrientationPresenterRefreshInFlight = NO;
     self.context.activeOpenUsesSceneSurfaceHandoff = NO;
@@ -204,6 +209,8 @@
                     [self.context surfaceLeasePointer], self.context.surfaceLeaseBundleIdentifier);
             terminalDetails[@"openTransaction"] = [self.context.openTransaction
                 diagnosticSnapshotAtDate:[NSDate date]];
+            [self clearBootstrapUnderlayWithReason:
+                @"floating-open-aborted"];
             [self recordReportEvent:(preserveExactApplicationTask ?
                 @"floating-open-aborted-owner-indeterminate-failed-closed" :
                 @"floating-open-aborted")
@@ -217,6 +224,18 @@
                                                                    reason:reason
                                                                completion:
                 persistTerminal];
+        } else if (restoreBootstrapHandoffUnderlay) {
+            [self restoreExpectedUnderlayAfterBootstrapFailureForBundleIdentifier:
+                    bundleIdentifier
+                                                       completion:
+                ^(BOOL issued, NSDictionary<NSString *, id> *underlay) {
+                persistTerminal(@{
+                    @"issued": @(issued),
+                    @"reason": @"bootstrap-handoff-underlay-restore",
+                    @"route": @"expected-underlay",
+                    @"details": underlay ?: @{}
+                });
+            }];
         } else {
             persistTerminal(@{
                 @"issued": @NO,
