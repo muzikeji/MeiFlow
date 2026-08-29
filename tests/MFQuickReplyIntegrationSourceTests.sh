@@ -76,6 +76,43 @@ count_regex_occurrences() {
         fail "$4 (expected $3, found $actual)"
 }
 
+count_active_calls_in_function() {
+    file=$1
+    signature=$2
+    needle=$3
+    awk -v signature="$signature" '
+        !inside && index($0, signature) > 0 {
+            inside = 1
+        }
+        inside {
+            print
+            opens = $0
+            closes = $0
+            openCount = gsub(/\{/, "{", opens)
+            closeCount = gsub(/\}/, "}", closes)
+            if (openCount > 0) {
+                bodyStarted = 1
+            }
+            depth += openCount - closeCount
+            if (bodyStarted && depth == 0) {
+                exit
+            }
+        }
+    ' "$file" |
+    cc -E -P -x objective-c - |
+    awk -v needle="$needle" '
+        {
+            line = $0
+            while (length(needle) > 0 &&
+                    (position = index(line, needle)) > 0) {
+                count += 1
+                line = substr(line, position + length(needle))
+            }
+        }
+        END { print count + 0 }
+    '
+}
+
 assert_abi189_exact_counts() {
     awk '
         /^static void MFInventoryEmitABI189Metadata\(void\) \{/ {
@@ -1078,44 +1115,21 @@ contains "$MF_INVENTORY" \
     "candidate-189 must stay private-value-free and behavior-neutral"
 
 # P1A emits 78 QQ/Douyin method shadows, 18 WeChat inventory/provider/kind
-# shadows, and two WeChat unread-hook shadows.  Counts come from the executable
-# descriptor tables, not from constants copied into the tests.
-platform_capability_rows=$(grep -Fc \
-    'MFPlatformABI189AddContractRow(rows,' "$MF_PLATFORM_RUNTIME" || true)
-inventory_capability_rows=$(awk '
-    /^static void MFInventoryEmitCapability190Metadata\(void\) \{/ {
-        inside = 1
-    }
-    inside {
-        line = $0
-        needle = "MFInventoryEmitCapability190Contract("
-        while ((position = index(line, needle)) > 0) {
-            rows += 1
-            line = substr(line, position + length(needle))
-        }
-        opens = $0
-        closes = $0
-        depth += gsub(/\{/, "{", opens) - gsub(/\}/, "}", closes)
-        if (depth == 0) exit
-    }
-    END { print rows + 0 }
-' "$MF_INVENTORY")
-unread_capability_rows=$(awk '
-    /^- \(void\)start \{/ { inside = 1 }
-    inside {
-        line = $0
-        needle = "MFUnreadEmitCapability190Shadow("
-        while ((position = index(line, needle)) > 0) {
-            rows += 1
-            line = substr(line, position + length(needle))
-        }
-        opens = $0
-        closes = $0
-        depth += gsub(/\{/, "{", opens) - gsub(/\}/, "}", closes)
-        if (depth == 0) exit
-    }
-    END { print rows + 0 }
-' "$MF_UNREAD")
+# shadows, and two WeChat unread-hook shadows. Each count is extracted from a
+# balanced production function and preprocessed first, so inactive descriptors
+# cannot satisfy the aggregate.
+platform_capability_rows=$(count_active_calls_in_function \
+    "$MF_PLATFORM_RUNTIME" \
+    'MFPlatformABI189ExpectedContracts(MFQuickReplyPlatform platform) {' \
+    'MFPlatformABI189AddContractRow(rows,')
+inventory_capability_rows=$(count_active_calls_in_function \
+    "$MF_INVENTORY" \
+    'static void MFInventoryEmitCapability190Metadata(void) {' \
+    'MFInventoryEmitCapability190Contract(')
+unread_capability_rows=$(count_active_calls_in_function \
+    "$MF_UNREAD" \
+    '- (void)start {' \
+    'MFUnreadEmitCapability190Shadow(')
 [ "$platform_capability_rows" -eq 78 ] ||
     fail "P1A must retain exactly 78 QQ/Douyin method descriptors"
 [ "$inventory_capability_rows" -eq 18 ] ||

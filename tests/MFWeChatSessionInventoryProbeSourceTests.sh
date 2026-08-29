@@ -791,6 +791,17 @@ sub brace_depth_at {
     return $depth;
 }
 
+sub reject_early_control_transfer {
+    my ($mask, $start, $end, $label) = @_;
+    die "invalid reachability interval for $label\n"
+        if $start < 0 || $end < $start;
+    my $interval = substr($mask, $start, $end - $start);
+    if ($interval =~ /\b(return|goto|break|continue)\b|\@throw\b|
+            \b(?:abort|exit|_Exit)\s*\(/x) {
+        die "$label contains early control transfer: $&\n";
+    }
+}
+
 my $active = mask_inactive_preprocessor($source);
 my $mask = structural_mask($active);
 
@@ -892,13 +903,72 @@ my @schema_keys = qw(class selector classMethod expectedOwner directOwner
 my @expected_shadow = map { 'capability[@"' . $_ . '"]' } @schema_keys;
 die "inventory shadow field mapping is not resolver-owned and exact\n"
     unless "@shadow_arguments" eq "@expected_shadow";
-for my $field (qw(offsetDiagnosticOnly=1 metadataOnly=1 privateInvocation=0
-        receiverRead=0 getterInvoked=0 impCalled=0
-        resultConsumedByProduction=0 behaviorMutated=0 snapshotPublished=0
-        activationMutated=0 navigationMutated=0 storeMutated=0
-        dockInteractionMutated=0 transportMutated=0)) {
-    die "inventory shadow schema lacks $field\n"
-        unless index($shadow_logs[0], $field) >= 0;
+my ($format_literal) = $shadow_logs[0] =~
+    /NSLog\s*\(\s*\@"([^"]*)"/s;
+die "inventory shadow format must be one literal\n"
+    unless defined($format_literal);
+my @actual_format_tokens = grep { length($_) > 0 }
+    split /\s+/, $format_literal;
+my @schema_before_offset_diagnostic =
+    @schema_keys[0 .. ($#schema_keys - 2)];
+my @expected_format_tokens = (
+    '[MeiFlow]', 'abi-capability-190', 'event=shadow',
+    'platform=wechat', 'surface=inventory',
+    (map { $_ . '=%@' } @schema_before_offset_diagnostic),
+    'offsetDiagnosticOnly=1', 'admitted=%@', 'reason=%@',
+    'metadataOnly=1', 'privateInvocation=0', 'receiverRead=0',
+    'getterInvoked=0', 'impCalled=0', 'resultConsumedByProduction=0',
+    'behaviorMutated=0', 'snapshotPublished=0', 'activationMutated=0',
+    'navigationMutated=0', 'storeMutated=0',
+    'dockInteractionMutated=0', 'transportMutated=0'
+);
+die "inventory shadow format token sequence is not exact\n"
+    unless join("\x1f", @actual_format_tokens) eq
+           join("\x1f", @expected_format_tokens);
+my @actual_dynamic_labels;
+for my $token (@actual_format_tokens) {
+    push @actual_dynamic_labels, $1
+        if $token =~ /^([A-Za-z][A-Za-z0-9]*)=%\@$/;
+}
+die "inventory shadow dynamic labels do not map one-to-one to arguments\n"
+    unless "@actual_dynamic_labels" eq "@schema_keys" &&
+           @actual_dynamic_labels == @shadow_arguments;
+my $placeholder_count = () = $format_literal =~ /%@/g;
+die "inventory shadow placeholder count does not match arguments\n"
+    unless $placeholder_count == @schema_keys &&
+           $placeholder_count == @shadow_arguments;
+
+my $helper_body_open = index($helper_mask, "{");
+my $helper_body_close = balanced_close($helper_mask, $helper_body_open,
+    "{", "}");
+die "inventory shadow helper body is unbalanced\n"
+    if $helper_body_open < 0 || $helper_body_close < 0;
+my $helper_body_mask = substr($helper_mask, $helper_body_open + 1,
+    $helper_body_close - $helper_body_open - 1);
+my %allowed_c_calls = (
+    MFABICapabilityResolve => 1,
+    NSLog => 1,
+);
+my %observed_c_calls;
+while ($helper_body_mask =~ /\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g) {
+    my $call = $1;
+    die "inventory shadow helper contains non-allowlisted C call: $call\n"
+        unless $allowed_c_calls{$call};
+    $observed_c_calls{$call} += 1;
+}
+die "inventory shadow helper must call only one resolver and one log\n"
+    unless ($observed_c_calls{MFABICapabilityResolve} // 0) == 1 &&
+           ($observed_c_calls{NSLog} // 0) == 1;
+
+$helper_mask =~
+    /NSDictionary<NSString\s*\*,\s*id>\s*\*(capability)\s*=\s*MFABICapabilityResolve\s*\(/s
+    or die "inventory capability must be initialized directly by resolver\n";
+my $capability_declaration = $-[1];
+while ($helper_mask =~ /\bcapability\b/g) {
+    my $use = $-[0];
+    next if $use == $capability_declaration;
+    next if $use > $shadow_start && $use < $shadow_close;
+    die "inventory whole capability result escapes declaration/log at offset $use\n";
 }
 while ($helper =~ /\bcapability\s*\[\s*\@"[^"]+"\s*\]/g) {
     die "inventory capability result escapes its log\n"
@@ -934,6 +1004,14 @@ for my $guard ($abi_guard, $cap_guard, $rejection) {
     die "metadata/rejection guard must remain top-level in inventory attempt\n"
         unless brace_depth_at($run_mask, $guard) == 1;
 }
+my $abi_condition_open = index($run_mask, q{(}, $abi_guard);
+my $abi_condition_close = balanced_close($run_mask, $abi_condition_open,
+    q{(}, q{)});
+my $abi_body_open = index($run_mask, "{", $abi_condition_close);
+my $abi_body_close = balanced_close($run_mask, $abi_body_open,
+    "{", "}");
+die "candidate-189 guard must close before capability-190 guard\n"
+    unless $abi_body_open >= 0 && $abi_body_close < $cap_guard;
 my $cap_condition_open = index($run_mask, q{(}, $cap_guard);
 my $cap_condition_close = balanced_close($run_mask, $cap_condition_open,
     q{(}, q{)});
@@ -945,8 +1023,14 @@ my $cap_body = compact(substr($run_mask, $cap_body_open + 1,
 die "capability one-shot body must only arm then emit\n"
     unless $cap_body eq
         q{self.capability190MetadataEmitted=YES;MFInventoryEmitCapability190Metadata();};
+die "capability-190 guard must close before aggregate rejection\n"
+    unless $cap_body_close < $rejection;
+reject_early_control_transfer($run_mask, $abi_guard, $cap_guard,
+    'candidate-189-to-190 interval');
+reject_early_control_transfer($run_mask, $cap_guard, $rejection,
+    'candidate-190-to-rejection interval');
 
-print "inventoryCapabilityRows=18 resolverOutput=NULL logOnly=1 chronology=189-190-rejection oneShot=1\n";
+print "inventoryCapabilityRows=18 resolverOutput=NULL logOnly=1 chronology=189-190-rejection oneShot=1 reachable=1 schemaExact=1 cCallAllowlist=1 wholeResultContained=1\n";
 MF_WECHAT_CAPABILITY190_PERL
 then
     fail "capability-190 inventory structure or exact table is invalid"
