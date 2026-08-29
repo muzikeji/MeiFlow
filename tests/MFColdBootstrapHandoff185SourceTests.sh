@@ -145,6 +145,6 @@ require "$MF_RUN" 'MFSmallWindowColdBootstrapPolicyTests.c' "full suite must exe
 require "$MF_RUN" 'MFSmallWindowWorkspaceIssuanceGateTests.m' "full suite must execute the issuance race test"
 require "$MF_RUN" 'MFSceneSurfaceColdReservationTests.m' "full suite must execute the Registry behavior test"
 require "$MF_RUN" 'MFColdBootstrapHandoff185SourceTests.sh' "full suite must enforce the 185 architecture boundary"
-require "$MF_CONTROL" 'Version: 0.8.8-188' "188 must retain the App-underlay Bootstrap candidate"
+require "$MF_CONTROL" 'Version: 0.8.8-189' "189 must retain the App-underlay Bootstrap candidate"
 
 echo "MFColdBootstrapHandoff185SourceTests passed"
