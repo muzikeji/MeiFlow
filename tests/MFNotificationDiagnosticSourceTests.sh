@@ -20,14 +20,39 @@ contains() {
     grep -Fq -- "$needle" "$file" || fail "$label"
 }
 
+region_contains() {
+    region=$1
+    needle=$2
+    label=$3
+    printf '%s\n' "$region" | grep -Fq -- "$needle" || fail "$label"
+}
+
+region_rejects() {
+    region=$1
+    needle=$2
+    label=$3
+    if printf '%s\n' "$region" | grep -Fq -- "$needle"; then
+        fail "$label"
+    fi
+}
+
 for file in "$MF_NOTIFICATION" "$MF_NOTIFICATION_PROBE" \
             "$MF_NOTIFICATION_PROBE_TEST" "$MF_BRIDGE"; do
     [ -s "$file" ] || fail "required notification diagnostic input is missing: $file"
 done
 
-# QQ/Douyin notification evidence remains bound to the public controller
-# entrypoints and must stay action-free and value-free.
+# QQ/Douyin notification evidence remains bound to their controller-owned
+# bulletin/banner entrypoints. Keeping the regions separate prevents source
+# labels from being crossed or disconnected from their section identity.
+MF_BULLETIN_REGION=$(sed -n \
+    '/- (void)observePublishedBulletin:/,/- (BOOL)handleBannerTransition/p' \
+    "$MF_NOTIFICATION")
+MF_BANNER_REGION=$(sed -n \
+    '/- (BOOL)handleBannerTransitionForRequestPresenter:/,/^}/p' \
+    "$MF_NOTIFICATION")
+
 for contract in \
+    'MFNotificationQQBundleIdentifier =' \
     'MFNotificationDouyinBundleIdentifier =' \
     '- (void)observePublishedBulletin:' \
     '- (BOOL)handleBannerTransitionForRequestPresenter:' \
@@ -38,6 +63,74 @@ for contract in \
 do
     contains "$MF_NOTIFICATION" "$contract" \
         "notification bulletin/banner boundary is missing: $contract"
+done
+
+for contract in \
+    '[sectionIdentifier isEqualToString:MFNotificationQQBundleIdentifier]' \
+    'MFNotificationDouyinBundleIdentifier' \
+    'MFWeChatNotificationIdentityDiagnostic(' \
+    'bulletin,' \
+    'bundleIdentifier:sectionIdentifier' \
+    'event=background-bulletin platform=qq' \
+    'event=background-bulletin platform=douyin'
+do
+    region_contains "$MF_BULLETIN_REGION" "$contract" \
+        "bulletin source is disconnected from its section identity: $contract"
+done
+
+for contract in \
+    '- (BOOL)handleBannerTransitionForRequestPresenter:(id)requestPresenter' \
+    'MFNotificationSectionIdentifierFromObject(requestPresenter)' \
+    'MFNotificationQQBundleIdentifier' \
+    'MFNotificationDouyinBundleIdentifier' \
+    'MFWeChatNotificationIdentityDiagnostic(' \
+    'requestPresenter,' \
+    'bundleIdentifier:sectionIdentifier' \
+    'openNotificationBundleIdentifierIfAdmissible:sectionIdentifier'
+do
+    region_contains "$MF_BANNER_REGION" "$contract" \
+        "banner source is disconnected from its section identity: $contract"
+done
+
+# The controller may read only through the separately type-gated selector
+# helper. Bulletin/banner routes cannot directly invoke a private selector,
+# capture raw content, or mutate the SpringBoard store.
+MF_SELECTOR_HELPER=$(sed -n \
+    '/static id MFNotificationObjectByCallingSelector(/,/^}/p' \
+    "$MF_NOTIFICATION")
+for contract in \
+    'method_getTypeEncoding(method)' \
+    "types[0] != '@'" \
+    'method_getNumberOfArguments(method) != 2'
+do
+    region_contains "$MF_SELECTOR_HELPER" "$contract" \
+        "selector helper no longer enforces its read-only ABI gate: $contract"
+done
+
+for forbidden in \
+    objc_msgSend \
+    performSelector \
+    NSInvocation \
+    valueForKey \
+    object_getIvar \
+    class_getInstanceVariable \
+    messageContent \
+    contentText \
+    bodyText \
+    messageBody \
+    bodyData \
+    writeToFile \
+    upsertInternalUsername \
+    upsertValues \
+    replaceValues \
+    mergeActivationCounts \
+    setUnreadState \
+    setUnreadStatesByOpaqueHandle
+do
+    region_rejects "$MF_BULLETIN_REGION" "$forbidden" \
+        "bulletin route regained forbidden private/content/store behavior: $forbidden"
+    region_rejects "$MF_BANNER_REGION" "$forbidden" \
+        "banner route regained forbidden private/content/store behavior: $forbidden"
 done
 
 # The separate probe owns bounded, opaque fingerprint rows. Its implementation
