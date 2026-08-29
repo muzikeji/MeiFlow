@@ -363,6 +363,7 @@ static BOOL MFLauncherPandaDisplayGeometry(
 @property (nonatomic, copy) NSArray<NSValue *> *fanHitFrames;
 @property (nonatomic, weak, nullable) UIButton *selectedFanButton;
 @property (nonatomic, assign) BOOL fanMenuVisible;
+@property (nonatomic, assign) BOOL fanDismissalInFlight;
 
 @property (nonatomic, strong, nullable)
     MFSmallWindowMorePanelController *morePanelController;
@@ -372,8 +373,6 @@ static BOOL MFLauncherPandaDisplayGeometry(
 @property (nonatomic, assign) BOOL appPanelAnchorSideValid;
 @property (nonatomic, assign) BOOL systemSwitcherVisuallyOccluded;
 @property (nonatomic, assign) CGFloat launcherWindowAlphaBeforeSwitcher;
-@property (nonatomic, assign) BOOL
-    launcherWindowInteractionBeforeSwitcher;
 
 @property (nonatomic, assign) BOOL windowElevatedForInteraction;
 @property (nonatomic, copy) NSString *windowLevelRoute;
@@ -398,6 +397,7 @@ static BOOL MFLauncherPandaDisplayGeometry(
 - (void)setLandscapeRailRequestedVisible:(BOOL)visible
                                 animated:(BOOL)animated
                                   reason:(NSString *)reason;
+- (void)reconcileVisualWindowVisibilityForReason:(NSString *)reason;
 
 @end
 
@@ -476,6 +476,45 @@ static BOOL MFLauncherPandaDisplayGeometry(
         @"elevatedForInteraction": @(elevated),
         @"route": route,
         @"madeKeyWindow": @NO
+    }];
+}
+
+- (void)reconcileVisualWindowVisibilityForReason:(NSString *)reason {
+    if (self.window == nil) {
+        return;
+    }
+    MFSmallWindowLauncherVisualWindowState state = {
+        .fanVisible = self.fanMenuVisible,
+        .fanDismissalInFlight = self.fanDismissalInFlight,
+        .morePanelVisible = self.morePanelController.isVisible,
+        .pandaVisible = self.pandaOrbButton != nil &&
+            !self.pandaOrbButton.hidden,
+        .landscapeRailVisible = self.landscapeRailVisible,
+        .systemOccluded = self.systemSwitcherVisuallyOccluded,
+        .locked = [self isSpringBoardLocked],
+        .hiddenForActiveWindow = self.hiddenForActiveWindow
+    };
+    BOOL visible = MFSmallWindowLauncherVisualWindowShouldBeVisible(state);
+    BOOL changed = self.window.hidden != !visible ||
+        self.window.userInteractionEnabled != visible;
+    self.window.hidden = !visible;
+    self.window.userInteractionEnabled = visible;
+    if (!changed) {
+        return;
+    }
+    [self emitInteractionEvent:@"launcher-visual-window-visibility"
+                       details:@{
+        @"reason": reason ?: @"",
+        @"visible": @(visible),
+        @"fanVisible": @(state.fanVisible),
+        @"fanDismissalInFlight": @(state.fanDismissalInFlight),
+        @"morePanelVisible": @(state.morePanelVisible),
+        @"pandaVisible": @(state.pandaVisible),
+        @"landscapeRailVisible": @(state.landscapeRailVisible),
+        @"systemOccluded": @(state.systemOccluded),
+        @"locked": @(state.locked),
+        @"hiddenForActiveWindow": @(state.hiddenForActiveWindow),
+        @"nativeOrientationMutation": @NO
     }];
 }
 
@@ -1048,6 +1087,8 @@ static BOOL MFLauncherPandaDisplayGeometry(
         __strong typeof(weakSelf) self = weakSelf;
         [self reconcileLauncherWindowLevelForReason:visible
             ? @"more-panel-opened" : @"more-panel-dismissed"];
+        [self reconcileVisualWindowVisibilityForReason:visible
+            ? @"more-panel-opened" : @"more-panel-dismissed"];
         if (!visible && self.landscapeMode && self.pandaOrbRevealed) {
             [self setPandaOrbRevealed:NO
                              animated:YES
@@ -1087,15 +1128,9 @@ static BOOL MFLauncherPandaDisplayGeometry(
     self.pandaOrbRevealed = NO;
     [self layoutLauncherViews];
     [self reloadPreferences];
-    window.hidden = NO;
     [self ensureGlobalGestureRecognizersInstalled];
     [self ensureFullscreenShrinkGestureRecognizerInstalled];
-
-    [[NSNotificationCenter defaultCenter]
-        addObserver:self
-           selector:@selector(sceneGeometryDidChange:)
-               name:UIDeviceOrientationDidChangeNotification
-             object:nil];
+    [self reconcileVisualWindowVisibilityForReason:@"launcher-started"];
     [[NSNotificationCenter defaultCenter]
         addObserver:self
            selector:@selector(foregroundStateDidChange:)
@@ -1109,10 +1144,6 @@ static BOOL MFLauncherPandaDisplayGeometry(
 - (void)foregroundStateDidChange:(NSNotification *)notification {
     (void)notification;
     [self refreshOrientationForReason:@"foreground-bridge-state-changed"];
-}
-
-- (void)sceneGeometryDidChange:(__unused NSNotification *)notification {
-    [self refreshOrientationForReason:@"device-or-scene-geometry-changed"];
 }
 
 - (void)refreshOrientationForReason:(NSString *)reason {
@@ -1377,6 +1408,7 @@ static BOOL MFLauncherPandaDisplayGeometry(
         }
     }
     [self reconcileLauncherWindowLevelForReason:@"preferences-reloaded"];
+    [self reconcileVisualWindowVisibilityForReason:@"preferences-reloaded"];
     [self ensureFullscreenShrinkGestureRecognizerInstalled];
 }
 
@@ -1407,19 +1439,16 @@ static BOOL MFLauncherPandaDisplayGeometry(
     if (self.window != nil) {
         if (occluded) {
             self.launcherWindowAlphaBeforeSwitcher = self.window.alpha;
-            self.launcherWindowInteractionBeforeSwitcher =
-                self.window.userInteractionEnabled;
             self.window.alpha = 0.0;
-            self.window.userInteractionEnabled = NO;
         } else {
             self.window.alpha = self.launcherWindowAlphaBeforeSwitcher;
-            self.window.userInteractionEnabled =
-                self.launcherWindowInteractionBeforeSwitcher;
         }
     }
     [self reconcileLauncherWindowLevelForReason:occluded
         ? @"switcher-visual-occlusion-applied"
         : @"switcher-visual-occlusion-cleared"];
+    [self reconcileVisualWindowVisibilityForReason:
+        @"launcher-blocking-state-changed"];
     [self emitInteractionEvent:@"launcher-switcher-visual-occlusion"
                        details:@{
         @"occluded": @(occluded),
@@ -1653,6 +1682,8 @@ static BOOL MFLauncherPandaDisplayGeometry(
     }
     [self reconcileLauncherWindowLevelForReason:visible
         ? @"landscape-app-rail-shown" : @"landscape-app-rail-hidden"];
+    [self reconcileVisualWindowVisibilityForReason:
+        @"landscape-visual-state-changed"];
     [self emitInteractionEvent:@"landscape-app-rail-visibility"
                        details:@{
         @"requestedVisible": @(visible),
@@ -1710,6 +1741,8 @@ static BOOL MFLauncherPandaDisplayGeometry(
     [self reconcileLauncherWindowLevelForReason:visible
         ? @"landscape-quick-dock-replaced-app-rail"
         : @"landscape-app-rail-restored-after-quick-dock"];
+    [self reconcileVisualWindowVisibilityForReason:
+        @"landscape-visual-state-changed"];
 }
 
 - (void)setPandaOrbRevealed:(BOOL)revealed
@@ -1719,6 +1752,8 @@ static BOOL MFLauncherPandaDisplayGeometry(
     [self reconcileLauncherWindowLevelForReason:revealed
         ? @"landscape-panda-revealed"
         : @"landscape-panda-half-hidden"];
+    [self reconcileVisualWindowVisibilityForReason:
+        @"landscape-visual-state-changed"];
     void (^changes)(void) = ^{
         [self layoutLauncherViews];
         self.pandaOrbButton.alpha = revealed
@@ -2131,7 +2166,9 @@ static BOOL MFLauncherPandaDisplayGeometry(
     self.fanHitFrames = [hitFrames copy];
     self.selectedFanButton = nil;
     self.fanMenuVisible = YES;
+    self.fanDismissalInFlight = NO;
     [self reconcileLauncherWindowLevelForReason:@"portrait-fan-opened"];
+    [self reconcileVisualWindowVisibilityForReason:@"portrait-fan-opened"];
     [UIView animateWithDuration:0.16
                           delay:0.0
                         options:UIViewAnimationOptionCurveEaseOut
@@ -2300,7 +2337,12 @@ static BOOL MFLauncherPandaDisplayGeometry(
     self.fanHitFrames = @[];
     self.selectedFanButton = nil;
     self.fanMenuVisible = NO;
-    [self reconcileLauncherWindowLevelForReason:@"portrait-fan-hidden"];
+    BOOL holdsVisual = animated && buttons.count > 0;
+    self.fanDismissalInFlight = holdsVisual;
+    [self reconcileLauncherWindowLevelForReason:holdsVisual
+        ? @"portrait-fan-dismissal-began" : @"portrait-fan-hidden"];
+    [self reconcileVisualWindowVisibilityForReason:holdsVisual
+        ? @"portrait-fan-dismissal-began" : @"portrait-fan-hidden"];
     if (buttons.count == 0) {
         return;
     }
@@ -2314,6 +2356,9 @@ static BOOL MFLauncherPandaDisplayGeometry(
         for (UIButton *button in buttons) {
             [button removeFromSuperview];
         }
+        self.fanDismissalInFlight = NO;
+        [self reconcileVisualWindowVisibilityForReason:
+            @"portrait-fan-dismissal-completed"];
     };
     if (animated) {
         [UIView animateWithDuration:0.14

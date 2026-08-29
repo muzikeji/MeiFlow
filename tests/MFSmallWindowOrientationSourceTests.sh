@@ -213,6 +213,18 @@ reject_text "$MF_PRESENTER" 'CGAffineTransformMakeRotation' \
     "The Presenter must not guess client or display rotation signs"
 reject_text "$MF_LAUNCHER" 'CGAffineTransformMakeRotation' \
     "Launcher chrome must not guess physical display rotation signs"
+reject_text "$MF_LAUNCHER" 'UIDeviceOrientationDidChangeNotification' \
+    "Launcher must not observe physical device orientation"
+reject_text "$MF_LAUNCHER" 'sceneGeometryDidChange:' \
+    "Launcher must remove the physical-orientation callback"
+reject_text "$MF_LAUNCHER" 'supportedInterfaceOrientations' \
+    "Launcher must not become an orientation authority"
+reject_text "$MF_LAUNCHER" 'shouldAutorotate' \
+    "Launcher must not become an autorotation authority"
+require_text "$MF_LAUNCHER" 'reconcileVisualWindowVisibilityForReason:' \
+    "Launcher must centralize visual-window visibility"
+require_text "$MF_LAUNCHER" 'MFSmallWindowLauncherVisualWindowShouldBeVisible' \
+    "Launcher visibility must use the tested pure policy"
 
 if [ -e "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowHostedSurfaceGeometry.c" ] ||
    [ -e "$MF_PROJECT_DIR/SmallWindow/MFSmallWindowHostedSurfaceGeometry.h" ]; then
