@@ -12,8 +12,8 @@ MF_EXACT_TABLE=$(mktemp /private/tmp/mf-platform-abi-189-table.XXXXXX)
 MF_EXACT_TABLE_COMPACT=$(mktemp /private/tmp/mf-platform-abi-189-table-compact.XXXXXX)
 MF_PRODUCTION=$(mktemp /private/tmp/mf-platform-abi-189-production.XXXXXX)
 MF_PRODUCTION_WITHOUT_TABLE=$(mktemp /private/tmp/mf-platform-abi-189-production-without-table.XXXXXX)
-MF_PRODUCTION_COMPACT=$(mktemp /private/tmp/mf-platform-abi-189-production-compact.XXXXXX)
-trap 'rm -f "$MF_EXACT_TABLE" "$MF_EXACT_TABLE_COMPACT" "$MF_PRODUCTION" "$MF_PRODUCTION_WITHOUT_TABLE" "$MF_PRODUCTION_COMPACT"' EXIT HUP INT TERM
+MF_PRODUCTION_DESCRIPTORS=$(mktemp /private/tmp/mf-platform-abi-189-production-descriptors.XXXXXX)
+trap 'rm -f "$MF_EXACT_TABLE" "$MF_EXACT_TABLE_COMPACT" "$MF_PRODUCTION" "$MF_PRODUCTION_WITHOUT_TABLE" "$MF_PRODUCTION_DESCRIPTORS"' EXIT HUP INT TERM
 
 fail() {
     echo "MFPlatform conversation ABI diagnostic source test failed: $1" >&2
@@ -140,87 +140,404 @@ contains "$MF_SOURCE" \
 sed -n '/^NSArray<NSDictionary<NSString \*, id> \*> \*$/,/^}/p' \
     "$MF_RUNTIME" > "$MF_EXACT_TABLE"
 [ -s "$MF_EXACT_TABLE" ] || fail 'production-bound exact ABI table is missing'
+reject "$MF_EXACT_TABLE" '@"collectionView:didSelectItemAtIndexPath:"' \
+    'exact table binds the Douyin selection offset to the stale collection selector'
 tr -d '[:space:]' < "$MF_EXACT_TABLE" > "$MF_EXACT_TABLE_COMPACT"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" "$MF_RUNTIME" \
     > "$MF_PRODUCTION"
 sed '/^NSArray<NSDictionary<NSString \*, id> \*> \*$/,/^}/d' \
     "$MF_PRODUCTION" > "$MF_PRODUCTION_WITHOUT_TABLE"
-tr -d '[:space:]' < "$MF_PRODUCTION_WITHOUT_TABLE" \
-    > "$MF_PRODUCTION_COMPACT"
+
+# Extract complete balanced production calls and reduce each to one immutable
+# semantic descriptor.  Class and selector aliases are resolved only inside
+# the same top-level function/method scope that owns the call.  Identical
+# repeated production call sites collapse to one schema; neighboring calls can
+# never contribute tokens to one another.
+perl -0777 - "$MF_PRODUCTION_WITHOUT_TABLE" \
+    > "$MF_PRODUCTION_DESCRIPTORS" <<'MF_ABI189_PERL'
+use strict;
+use warnings;
+
+my $source = do { local $/; <> };
+
+sub code_mask {
+    my ($text) = @_;
+    my $mask = $text;
+    my $length = length($text);
+    my $index = 0;
+    while ($index < $length) {
+        my $character = substr($text, $index, 1);
+        my $next = $index + 1 < $length ? substr($text, $index + 1, 1) : q{};
+        if ($character eq q{"} || $character eq q{'}) {
+            my $quote = $character;
+            substr($mask, $index, 1, q{ });
+            $index += 1;
+            while ($index < $length) {
+                my $quoted = substr($text, $index, 1);
+                substr($mask, $index, 1, q{ });
+                if ($quoted eq chr(92)) {
+                    $index += 1;
+                    substr($mask, $index, 1, q{ }) if $index < $length;
+                } elsif ($quoted eq $quote) {
+                    $index += 1;
+                    last;
+                }
+                $index += 1;
+            }
+            next;
+        }
+        if ($character eq q{/} && $next eq q{/}) {
+            substr($mask, $index, 2, q{  });
+            $index += 2;
+            while ($index < $length && substr($text, $index, 1) ne qq{\n}) {
+                substr($mask, $index, 1, q{ });
+                $index += 1;
+            }
+            next;
+        }
+        if ($character eq q{/} && $next eq q{*}) {
+            substr($mask, $index, 2, q{  });
+            $index += 2;
+            while ($index + 1 < $length) {
+                my $pair = substr($text, $index, 2);
+                substr($mask, $index, 1, q{ })
+                    if substr($text, $index, 1) ne qq{\n};
+                if ($pair eq q{*/}) {
+                    substr($mask, $index + 1, 1, q{ });
+                    $index += 2;
+                    last;
+                }
+                $index += 1;
+            }
+            next;
+        }
+        $index += 1;
+    }
+    return $mask;
+}
+
+sub balanced_close {
+    my ($text, $open, $left, $right) = @_;
+    my $length = length($text);
+    my $depth = 0;
+    my $quote = q{};
+    my $line_comment = 0;
+    my $block_comment = 0;
+    for (my $index = $open; $index < $length; $index += 1) {
+        my $character = substr($text, $index, 1);
+        my $next = $index + 1 < $length ? substr($text, $index + 1, 1) : q{};
+        if ($line_comment) {
+            $line_comment = 0 if $character eq qq{\n};
+            next;
+        }
+        if ($block_comment) {
+            if ($character eq q{*} && $next eq q{/}) {
+                $block_comment = 0;
+                $index += 1;
+            }
+            next;
+        }
+        if ($quote ne q{}) {
+            if ($character eq chr(92)) {
+                $index += 1;
+            } elsif ($character eq $quote) {
+                $quote = q{};
+            }
+            next;
+        }
+        if ($character eq q{/} && $next eq q{/}) {
+            $line_comment = 1;
+            $index += 1;
+            next;
+        }
+        if ($character eq q{/} && $next eq q{*}) {
+            $block_comment = 1;
+            $index += 1;
+            next;
+        }
+        if ($character eq q{"} || $character eq q{'}) {
+            $quote = $character;
+            next;
+        }
+        $depth += 1 if $character eq $left;
+        if ($character eq $right) {
+            $depth -= 1;
+            return $index if $depth == 0;
+        }
+    }
+    return -1;
+}
+
+sub split_arguments {
+    my ($text) = @_;
+    my @arguments;
+    my $start = 0;
+    my ($parentheses, $brackets, $braces) = (0, 0, 0);
+    my $quote = q{};
+    my $length = length($text);
+    for (my $index = 0; $index < $length; $index += 1) {
+        my $character = substr($text, $index, 1);
+        if ($quote ne q{}) {
+            if ($character eq chr(92)) {
+                $index += 1;
+            } elsif ($character eq $quote) {
+                $quote = q{};
+            }
+            next;
+        }
+        if ($character eq q{"} || $character eq q{'}) {
+            $quote = $character;
+            next;
+        }
+        $parentheses += 1 if $character eq q{(};
+        $parentheses -= 1 if $character eq q{)};
+        $brackets += 1 if $character eq q{[};
+        $brackets -= 1 if $character eq q{]};
+        $braces += 1 if $character eq "{";
+        $braces -= 1 if $character eq "}";
+        if ($character eq q{,} && $parentheses == 0 &&
+            $brackets == 0 && $braces == 0) {
+            push @arguments, substr($text, $start, $index - $start);
+            $start = $index + 1;
+        }
+    }
+    push @arguments, substr($text, $start);
+    return @arguments;
+}
+
+sub compact {
+    my ($value) = @_;
+    $value =~ s{\s+}{}g;
+    return $value;
+}
+
+sub top_scope_start {
+    my ($mask, $position) = @_;
+    my $depth = 0;
+    my $start = 0;
+    for (my $index = 0; $index < $position; $index += 1) {
+        my $character = substr($mask, $index, 1);
+        if ($character eq "{") {
+            $start = $index if $depth == 0;
+            $depth += 1;
+        } elsif ($character eq "}") {
+            $depth -= 1 if $depth > 0;
+        }
+    }
+    return $start;
+}
+
+sub active_scope_prefix {
+    my ($text, $mask, $start, $position) = @_;
+    my @scope_text = (q{});
+    for (my $index = $start + 1; $index < $position; $index += 1) {
+        my $masked = substr($mask, $index, 1);
+        if ($masked eq "{") {
+            push @scope_text, q{};
+            next;
+        }
+        if ($masked eq "}") {
+            pop @scope_text if @scope_text > 1;
+            next;
+        }
+        $scope_text[-1] .= substr($text, $index, 1);
+    }
+    return join q{}, @scope_text;
+}
+
+sub scope_aliases {
+    my ($prefix) = @_;
+    my $value = compact($prefix);
+    my (%classes, %selectors);
+    while ($value =~ /Class([A-Za-z_]\w*)=([^;]+);/g) {
+        $classes{$1} = $2;
+    }
+    while ($value =~ /SEL([A-Za-z_]\w*)=NSSelectorFromString\(@"([^"]+)"\);/g) {
+        $selectors{$1} = $2;
+    }
+    return (\%classes, \%selectors);
+}
+
+sub resolve_class {
+    my ($expression, $classes, $seen) = @_;
+    $expression = compact($expression);
+    return if $expression eq q{};
+    $seen ||= {};
+    return if $seen->{$expression}++;
+    if ($expression =~ /^(MFObserved[A-Za-z0-9_]+)$/) {
+        return ($1, 0);
+    }
+    if ($expression =~ /^NSClassFromString\((MFObserved[A-Za-z0-9_]+)\)$/) {
+        return ($1, 0);
+    }
+    if ($expression =~ /^object_getClass\((.+)\)$/) {
+        my ($class_name) = resolve_class($1, $classes, $seen);
+        return defined($class_name) ? ($class_name, 1) : ();
+    }
+    if (exists $classes->{$expression}) {
+        return resolve_class($classes->{$expression}, $classes, $seen);
+    }
+    return;
+}
+
+sub resolve_selector {
+    my ($expression, $selectors) = @_;
+    $expression = compact($expression);
+    return $1 if $expression =~ /^@"([^"]+)"$/;
+    return $1 if $expression =~ /^NSSelectorFromString\(@"([^"]+)"\)$/;
+    return $selectors->{$expression} if exists $selectors->{$expression};
+    return;
+}
+
+sub string_literal {
+    my ($expression) = @_;
+    $expression = compact($expression);
+    return $1 if $expression =~ /^@?"([^"]+)"$/;
+    return;
+}
+
+sub type_argument_count {
+    my ($encoding) = @_;
+    my $remaining = $encoding;
+    if ($remaining =~ s/^(?:\@\?|[v\@QqiIBd])\d+//) {
+        my $count = 0;
+        while (length($remaining) > 0) {
+            if ($remaining =~ s/^(?:\@\?|[\@QqiIB#:d])\d*//) {
+                $count += 1;
+                next;
+            }
+            return;
+        }
+        return $count;
+    }
+    return;
+}
+
+my $source_mask = code_mask($source);
+my @call_names = qw(
+    MFObservedInvokeObjectGetter
+    MFObservedInvokeClassObjectGetter
+    MFObservedInvokeBlockGetter
+    MFObservedInvokeSignedIntegerGetter
+    MFObservedInvokeUnsignedIntegerGetter
+    MFObservedInvokeUnsignedIntegerGetterWithTypes
+    MFObservedInvokeBoolGetter
+    MFObservedMethodContract
+);
+my $call_pattern = join q{|}, @call_names;
+my %descriptors;
+
+while ($source =~ /\b($call_pattern)\s*\(/g) {
+    my $call_name = $1;
+    my $call_start = $-[0];
+    my $open = index($source, q{(}, $call_start);
+    my $close = balanced_close($source, $open, q{(}, q{)});
+    next if $close < 0;
+    my @arguments = split_arguments(
+        substr($source, $open + 1, $close - $open - 1));
+    @arguments = map { compact($_) } @arguments;
+
+    my $scope_start = top_scope_start($source_mask, $call_start);
+    my $prefix = active_scope_prefix(
+        $source, $source_mask, $scope_start, $call_start);
+    my ($classes, $selectors) = scope_aliases($prefix);
+
+    my ($owner_expression, $selector_expression, $types, $image, $offset,
+        $class_method);
+    if ($call_name eq q{MFObservedInvokeObjectGetter} && @arguments == 5) {
+        ($owner_expression, $selector_expression, $image, $offset) =
+            @arguments[1, 2, 3, 4];
+        $types = q{@16@0:8};
+        $class_method = 0;
+    } elsif ($call_name eq q{MFObservedInvokeClassObjectGetter} &&
+             @arguments == 4) {
+        ($owner_expression, $selector_expression, $image, $offset) =
+            @arguments[0, 1, 2, 3];
+        $types = q{@16@0:8};
+        $class_method = 1;
+    } elsif ($call_name eq q{MFObservedInvokeBlockGetter} &&
+             @arguments == 5) {
+        ($owner_expression, $selector_expression, $image, $offset) =
+            @arguments[1, 2, 3, 4];
+        $types = q{@?16@0:8};
+        $class_method = 0;
+    } elsif ($call_name eq q{MFObservedInvokeSignedIntegerGetter} &&
+             @arguments == 7) {
+        ($owner_expression, $selector_expression, $types, $image, $offset) =
+            @arguments[1, 2, 3, 4, 5];
+        $types = string_literal($types);
+        $class_method = 0;
+    } elsif ($call_name eq q{MFObservedInvokeUnsignedIntegerGetter} &&
+             @arguments == 6) {
+        ($owner_expression, $selector_expression, $image, $offset) =
+            @arguments[1, 2, 3, 4];
+        $types = q{Q16@0:8};
+        $class_method = 0;
+    } elsif ($call_name eq
+             q{MFObservedInvokeUnsignedIntegerGetterWithTypes} &&
+             @arguments == 7) {
+        ($owner_expression, $selector_expression, $types, $image, $offset) =
+            @arguments[1, 2, 3, 4, 5];
+        $types = string_literal($types);
+        $class_method = 0;
+    } elsif ($call_name eq q{MFObservedInvokeBoolGetter} &&
+             @arguments == 6) {
+        ($owner_expression, $selector_expression, $image, $offset) =
+            @arguments[1, 2, 3, 4];
+        $types = q{B16@0:8};
+        $class_method = 0;
+    } elsif ($call_name eq q{MFObservedMethodContract} && @arguments == 6) {
+        ($owner_expression, $selector_expression, $types, $image, $offset) =
+            @arguments[0, 1, 2, 3, 4];
+        $types = string_literal($types);
+    } else {
+        next;
+    }
+
+    my ($class_name, $resolved_class_method) =
+        resolve_class($owner_expression, $classes);
+    next if !defined($class_name);
+    $class_method = $resolved_class_method
+        if $call_name eq q{MFObservedMethodContract};
+    my $selector = resolve_selector($selector_expression, $selectors);
+    $image = string_literal($image);
+    $offset = compact($offset // q{});
+    next if !defined($selector) || !defined($types) ||
+        !defined($image) || $offset !~ /^MFObserved[A-Za-z0-9_]+Offset$/;
+    my $argument_count = type_argument_count($types);
+    my $selector_argument_count = 2 + ($selector =~ tr/:/:/);
+    next if !defined($argument_count) ||
+        $argument_count != $selector_argument_count;
+    my $descriptor = join qq{\t},
+        $class_name, $class_name, $selector, $class_method, $types,
+        $argument_count, $image, $offset;
+    $descriptors{$descriptor} = 1;
+}
+
+print qq{$_\n} for sort keys %descriptors;
+MF_ABI189_PERL
 
 assert_production_grounding() {
     gate=$1
     class_name=$2
     selector_name=$3
     class_method=$4
-    types=$5
-    image=$6
-    offset=$7
-    awk -v gate="$gate" -v className="$class_name" \
-        -v selector="@\"$selector_name\"" -v classMethod="$class_method" \
-        -v types="@\"$types\"" -v image="@\"$image\"" \
-        -v offset="$offset" '
-        {
-            source = source $0
-        }
-        END {
-            classOccurrences = 0
-            classRemainder = source
-            while ((classPosition = index(classRemainder, className)) > 0) {
-                classOccurrences += 1
-                classRemainder = substr(classRemainder,
-                    classPosition + length(className))
-            }
-            if (classOccurrences < 2) exit 1
-
-            remainder = source
-            consumed = 0
-            while ((position = index(remainder, offset)) > 0) {
-                absolute = consumed + position
-                start = absolute > 1800 ? absolute - 1800 : 1
-                window = substr(source, start, 3600)
-                selectorGrounded = index(window, selector) > 0
-                imageGrounded = index(window, image) > 0
-                cTypes = substr(types, 2)
-                typeGrounded = index(window, types) > 0 ||
-                    index(window, cTypes) > 0
-                if (!typeGrounded && types == "@\"@16@0:8\"") {
-                    typeGrounded = index(window,
-                        "MFObservedInvokeObjectGetter(") > 0 ||
-                        index(window,
-                        "MFObservedInvokeClassObjectGetter(") > 0
-                }
-                if (!typeGrounded && types == "@\"@?16@0:8\"") {
-                    typeGrounded = index(window,
-                        "MFObservedInvokeBlockGetter(") > 0
-                }
-                if (!typeGrounded && types == "@\"B16@0:8\"") {
-                    typeGrounded = index(window,
-                        "MFObservedInvokeBoolGetter(") > 0
-                }
-                if (!typeGrounded && types == "@\"Q16@0:8\"") {
-                    typeGrounded = index(window,
-                        "MFObservedInvokeUnsignedIntegerGetter(") > 0 ||
-                        index(window,
-                        "MFObservedInvokeUnsignedIntegerGetterWithTypes(") > 0
-                }
-                classMethodGrounded = classMethod == "NO" ||
-                    index(window, "MFObservedInvokeClassObjectGetter(") > 0 ||
-                    index(window, "object_getClass(") > 0 ||
-                    index(window, "MetaClass") > 0 ||
-                    index(window, "metaClass") > 0
-                if (selectorGrounded && imageGrounded && typeGrounded &&
-                    classMethodGrounded) {
-                    found = 1
-                    break
-                }
-                consumed = absolute
-                remainder = substr(source, absolute + length(offset))
-            }
-            if (!found) exit 1
-        }
-    ' "$MF_PRODUCTION_COMPACT" ||
-        fail "diagnostic expectation is not grounded in its production call site: $gate"
+    owner_name=$5
+    types=$6
+    arguments=$7
+    image=$8
+    offset=$9
+    class_method_value=0
+    [ "$class_method" = YES ] && class_method_value=1
+    expected_descriptor=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' \
+        "$class_name" "$owner_name" "$selector_name" \
+        "$class_method_value" "$types" "$arguments" "$image" "$offset")
+    descriptor_count=$(awk -v expected="$expected_descriptor" '
+        $0 == expected { count += 1 }
+        END { print count + 0 }
+    ' "$MF_PRODUCTION_DESCRIPTORS")
+    [ "$descriptor_count" -eq 1 ] ||
+        fail "diagnostic expectation is not grounded in exactly one production call schema: $gate (expected 1, found $descriptor_count)"
 }
 
 assert_exact_row() {
@@ -247,7 +564,8 @@ while IFS='|' read -r phase gate class_name selector_name class_method \
         "$class_method" "$owner_name" "$types" "$arguments" "$image" \
         "$offset"
     assert_production_grounding "$gate" "$class_name" "$selector_name" \
-        "$class_method" "$types" "$image" "$offset"
+        "$class_method" "$owner_name" "$types" "$arguments" "$image" \
+        "$offset"
 done <<'MF_ABI189_ROWS'
 qq-list|qq-list-part|MFObservedQQRecentControllerClass|msgListViewPart|NO|MFObservedQQRecentControllerClass|@16@0:8|2|QQ|MFObservedQQListPartOffset
 qq-list|qq-list-part-view|MFObservedQQListPartClass|view|NO|MFObservedQQListPartClass|@16@0:8|2|QQ|MFObservedQQListPartViewOffset
@@ -359,6 +677,7 @@ count_exactly "$MF_EXACT_TABLE_COMPACT" \
 # executable production contracts and never bind their offsets to these names.
 for stale in \
     '@"currentSession"' \
+    '@"collectionView:didSelectItemAtIndexPath:"' \
     '@"chatsDidUpdate:"' \
     '@"chatsDidUpdate:inserted:"' \
     '@"didLoadAll"'
