@@ -17,6 +17,7 @@ MF_CONNECTOR_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatExistingSurfaceConnector
 MF_CONNECTOR="$MF_PROJECT_DIR/QuickReply/MFWeChatExistingSurfaceConnector.m"
 MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/MFWeChatConversationAdapter.m"
 MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyProbe.m"
+MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventoryProbe.m"
 MF_PASSIVE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyPassiveNavigationProbe.m"
 MF_SESSION_CONTEXT="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.m"
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-quick-reply.XXXXXX)
@@ -273,7 +274,7 @@ assert_wechat_hello_uses_safe_request_strings() {
 
 for file in "$MF_TRANSPORT" "$MF_TRANSPORT_HEADER" \
             "$MF_COORDINATOR" "$MF_AVATAR" \
-            "$MF_CONNECTOR" "$MF_ADAPTER" "$MF_PROBE" "$MF_PASSIVE" \
+            "$MF_CONNECTOR" "$MF_ADAPTER" "$MF_PROBE" "$MF_INVENTORY" "$MF_PASSIVE" \
             "$MF_SESSION_CONTEXT" "$MF_SERVICE" \
             "$MF_NOTIFICATION_CONTROLLER" "$MF_SPRINGBOARD_STORE" \
             "$MF_TWEAK" \
@@ -917,6 +918,43 @@ done
 
 # WeChat adapter owns private anchors and avatar bytes; the shared transport
 # sees only the immutable value snapshot and returns a bounded ACK reason.
+contains "$MF_INVENTORY" '#import "MFABIContractMetadata.h"' \
+    "WeChat inventory must link the receiver-free ABI metadata boundary"
+assert_sequence_five "$MF_INVENTORY" \
+    'BOOL lookupContract = MFInventoryMethodContract(' \
+    'BOOL allContracts =' \
+    'if (!self.abiMetadataEmitted)' \
+    'MFInventoryEmitABI189Metadata();' \
+    'if (!allContracts)' \
+    "candidate-189 metadata must precede established inventory rejection without gating lookup"
+count_exactly "$MF_INVENTORY" 'MFInventoryEmitABI189Metadata();' 1 \
+    "candidate-189 metadata must have one inventory call site"
+contains "$MF_INVENTORY" 'abi-189 event=contract platform=wechat' \
+    "WeChat inventory must publish exact candidate-189 contract rows"
+contains "$MF_INVENTORY" \
+    '@"CContact", @"m_nsUsrName", NO, @"CBaseContact", @"@16@0:8", 2, @"WeChat", @(0x00cadd10), YES' \
+    "candidate-189 must cover downstream stable identity ABI"
+contains "$MF_INVENTORY" \
+    '@"CContact", @"m_nsNickName", NO, @"CBaseContact", @"@16@0:8", 2, @"WeChat", @(0x00caa130), YES' \
+    "candidate-189 must cover downstream nickname ABI"
+contains "$MF_INVENTORY" \
+    '@"CContact", @"getContactHeadImage", NO, @"CBaseContact", @"@16@0:8", 2, @"WeChat", @(0x00cacfd0), YES' \
+    "candidate-189 must cover downstream avatar ABI"
+contains "$MF_INVENTORY" \
+    '@"CContact", @"isBrandContact", NO, @"CContact", @"B16@0:8", 2, @"WeChat", @(0x00cb5284), NO' \
+    "candidate-189 must cover downstream Dock eligibility ABI"
+contains "$MF_INVENTORY" \
+    '@"CContact", @"isChatroom", NO, @"CBaseContact", @"B16@0:8", 2, @"WeChat", nil, YES' \
+    "candidate-189 must cover downstream chatroom ABI"
+contains "$MF_INVENTORY" \
+    '@"CContact", @"isOpenIMChatroom", NO, @"CBaseContact", @"B16@0:8", 2, @"WeChat", nil, YES' \
+    "candidate-189 must cover downstream OpenIM ABI"
+contains "$MF_INVENTORY" \
+    '@"MMKernelUtil", @"IsOpenIMChatRoom:", YES, @"MMKernelUtil", @"B24@0:8@16", 3, @"WeChat", nil, NO' \
+    "candidate-189 must cover downstream MMKernelUtil ABI"
+contains "$MF_INVENTORY" \
+    'metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 kvcRead=0 objectValueRead=0 ivarValueRead=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nicknameValueRead=0 nicknameLogged=0 avatarValueRead=0 avatarLogged=0 eligibilityValueRead=0 eligibilityLogged=0 kindValueRead=0 kindLogged=0 contentCaptured=0 snapshotPublished=0 navigationMutated=0 storeMutated=0 dockInteractionMutated=0 transportMutated=0 retryChanged=0' \
+    "candidate-189 must stay private-value-free and behavior-neutral"
 assert_sequence_five "$MF_PROBE" \
     'startWeChatClientWithProcessGeneration:' \
     'conversationAdapter.processGenerationIdentifier' \

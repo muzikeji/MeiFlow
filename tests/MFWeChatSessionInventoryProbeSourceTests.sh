@@ -22,6 +22,29 @@ excludes() {
     fi
 }
 
+count_exactly() {
+    actual=$(grep -Fc -- "$2" "$1" || true)
+    [ "$actual" -eq "$3" ] ||
+        fail "$4 (expected $3, found $actual)"
+}
+
+assert_sequence() {
+    file=$1
+    first=$2
+    second=$3
+    third=$4
+    fourth=$5
+    label=$6
+    awk -v first="$first" -v second="$second" \
+        -v third="$third" -v fourth="$fourth" '
+        stage == 0 && index($0, first) > 0 { stage = 1; next }
+        stage == 1 && index($0, second) > 0 { stage = 2; next }
+        stage == 2 && index($0, third) > 0 { stage = 3; next }
+        stage == 3 && index($0, fourth) > 0 { stage = 4 }
+        END { if (stage != 4) exit 1 }
+    ' "$file" || fail "$label"
+}
+
 [ -f "$MF_SOURCE" ] || fail "probe source is missing"
 [ -f "$MF_HEADER" ] || fail "probe header is missing"
 contains "$MF_MAKEFILE" 'QuickReply/MFWeChatSessionInventoryProbe.m' \
@@ -32,6 +55,8 @@ contains "$MF_SOURCE" 'MFQuickReplyCurrentProcessMatchesPlatform(' \
     "inventory must use centralized platform process identity"
 contains "$MF_SOURCE" 'MFQuickReplyPlatformWeChat' \
     "inventory must request exact WeChat process identity"
+contains "$MF_SOURCE" '#import "MFABIContractMetadata.h"' \
+    "inventory must consume the receiver-free ABI metadata helper"
 for obsolete in MFInventoryBundleIdentifier MFInventoryVersion \
                 MFInventoryBuild CFBundleShortVersionString \
                 CFBundleVersion 8.0.75; do
@@ -162,6 +187,82 @@ if sed -n '/BOOL allContracts =/,/sessionInfoIsInChatBoxContract;/p' \
         "$MF_SOURCE" | grep -Fq 'lookupContract'; then
     fail "diagnostic lookup ABI must not gate the established inventory path"
 fi
+
+# Candidate 189 must emit the complete receiver-free ABI boundary once, before
+# established inventory admission can reject the current runtime. The helper
+# inputs are literal/current production contracts; the snapshot may observe
+# runtime metadata but must never invoke or read an object value.
+contains "$MF_SOURCE" '@property (nonatomic, assign) BOOL abiMetadataEmitted;' \
+    "ABI metadata must have an explicit one-shot state"
+count_exactly "$MF_SOURCE" 'MFInventoryEmitABI189Metadata();' 1 \
+    "the one-shot ABI metadata boundary must have one call site"
+assert_sequence "$MF_SOURCE" \
+    'if (!self.abiMetadataEmitted)' \
+    'self.abiMetadataEmitted = YES;' \
+    'MFInventoryEmitABI189Metadata();' \
+    'if (!allContracts)' \
+    "ABI metadata must be marked and emitted before inventory rejection"
+
+for exact_row in \
+    '@"MMServiceCenter", @"defaultCenter", YES, @"MMServiceCenter", @"@@:", 2, @"GMLite-90786a3f84f28c65-MiYou.dylib", @(MFInventoryDefaultCenterOffset)' \
+    '@"MMContext", @"getService:", NO, @"MMContext", @"@24@0:8#16", 3, @"WeChat", @(MFInventoryContextGetServiceOffset)' \
+    '@"MMServiceWrapper", @"methodSignatureForSelector:", NO, @"MMServiceWrapper", @"@24@0:8:16", 3, @"WeChat", @(MFInventoryWrapperMethodSignatureOffset)' \
+    '@"MMNewSessionMgr", @"GetSessionCount", NO, @"MMNewSessionMgr", @"I16@0:8", 2, @"WeChat", @(MFInventoryGetSessionCountOffset)' \
+    '@"MMNewSessionMgr", @"GetSessionAtIndex:", NO, @"MMNewSessionMgr", @"@20@0:8I16", 3, @"WeChat", @(MFInventoryGetSessionAtIndexOffset)' \
+    '@"MMNewSessionMgr", @"GetSessionByUserName:", NO, @"MMNewSessionMgr", @"@24@0:8@16", 3, @"WeChat", @(MFInventoryGetSessionByUsernameOffset)' \
+    '@"MMSessionInfo", @"m_contact", NO, @"MMSessionInfo", @"@16@0:8", 2, @"WeChat", @(MFInventorySessionInfoContactOffset)' \
+    '@"MMSessionInfo", @"m_nsUserName", NO, @"MMSessionInfo", @"@16@0:8", 2, @"WeChat", @(MFInventorySessionInfoUsernameOffset)' \
+    '@"MMSessionInfo", @"isChatSession", NO, @"MMSessionInfo", @"B16@0:8", 2, @"WeChat", @(MFInventorySessionInfoIsChatSessionOffset)' \
+    '@"MMSessionInfo", @"isHidden", NO, @"MMSessionInfo", @"B16@0:8", 2, @"WeChat", @(MFInventorySessionInfoIsHiddenOffset)' \
+    '@"MMSessionInfo", @"isInChatBox", NO, @"MMSessionInfo", @"B16@0:8", 2, @"WeChat", @(MFInventorySessionInfoIsInChatBoxOffset)'
+do
+    contains "$MF_SOURCE" "$exact_row" \
+        "ABI metadata is missing exact inventory row: $exact_row"
+done
+
+for exact_row in \
+    '@"CContact", @"m_nsUsrName", NO, @"CBaseContact", @"@16@0:8", 2, @"WeChat", @(0x00cadd10), YES' \
+    '@"CContact", @"m_nsNickName", NO, @"CBaseContact", @"@16@0:8", 2, @"WeChat", @(0x00caa130), YES' \
+    '@"CContact", @"getContactHeadImage", NO, @"CBaseContact", @"@16@0:8", 2, @"WeChat", @(0x00cacfd0), YES' \
+    '@"CContact", @"isBrandContact", NO, @"CContact", @"B16@0:8", 2, @"WeChat", @(0x00cb5284), NO' \
+    '@"CContact", @"isChatroom", NO, @"CBaseContact", @"B16@0:8", 2, @"WeChat", nil, YES' \
+    '@"CContact", @"isOpenIMChatroom", NO, @"CBaseContact", @"B16@0:8", 2, @"WeChat", nil, YES' \
+    '@"MMKernelUtil", @"IsOpenIMChatRoom:", YES, @"MMKernelUtil", @"B24@0:8@16", 3, @"WeChat", nil, NO'
+do
+    contains "$MF_SOURCE" "$exact_row" \
+        "ABI metadata is missing exact downstream row: $exact_row"
+done
+
+contains "$MF_SOURCE" 'abi-189 event=contract platform=wechat' \
+    "each exact ABI snapshot must use the candidate-189 event"
+contains "$MF_SOURCE" 'directCContactOverride=%d' \
+    "inherited lookup rows must report a direct CContact override"
+contains "$MF_SOURCE" '[snapshot[@"argumentsMatch"] boolValue]' \
+    "candidate-189 rows must report the helper's exact argument-match field"
+contains "$MF_SOURCE" 'MFInventoryMaximumClassChainDepth);' \
+    "class-only ABI chains must use the established depth-eight bound"
+for class_name in MMServiceCenter MMContext MMServiceWrapper MMNewSessionMgr \
+                  MMSessionInfo CContact CBaseContact
+do
+    contains "$MF_SOURCE" "@\"$class_name\"" \
+        "class-only ABI availability is missing: $class_name"
+done
+contains "$MF_SOURCE" 'abi-189 event=class-chain platform=wechat' \
+    "class availability and bounded chains must have a dedicated event"
+contains "$MF_SOURCE" 'metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 kvcRead=0 objectValueRead=0 ivarValueRead=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nicknameValueRead=0 nicknameLogged=0 avatarValueRead=0 avatarLogged=0 eligibilityValueRead=0 eligibilityLogged=0 kindValueRead=0 kindLogged=0 contentCaptured=0 snapshotPublished=0 navigationMutated=0 storeMutated=0 dockInteractionMutated=0 transportMutated=0 retryChanged=0' \
+    "candidate-189 metadata must preserve the complete privacy and mutation boundary"
+
+metadata_slice=$(mktemp /private/tmp/mf-wechat-abi-189.XXXXXX)
+trap 'rm -f "$metadata_slice"' EXIT HUP INT TERM
+sed -n '/static NSDictionary<NSString \*, id> \*MFInventoryABI189ClassSnapshot(/,/^- (void)runInventoryAttempt:/p' \
+    "$MF_SOURCE" > "$metadata_slice"
+[ -s "$metadata_slice" ] || fail "candidate-189 metadata slice is missing"
+for forbidden in objc_msgSend method_invoke performSelector NSInvocation \
+                 valueForKey: object_getIvar method_getImplementation \
+                 'id receiver' 'id object' 'IMP)' 'GetterIMP' 'ObjectIMP'; do
+    excludes "$metadata_slice" "$forbidden" \
+        "candidate-189 metadata introduced forbidden call/value path: $forbidden"
+done
 contains "$MF_SOURCE" 'signatureRead=1 visibilityValueRead=1 contactObjectRead=1 usernameValueRead=1 contentCaptured=0' \
     "completion log must declare the exact value-read boundary"
 contains "$MF_SOURCE" 'MFInventoryMethodSignatureMatches' \
@@ -328,7 +429,7 @@ contains "$MF_SOURCE" 'objectAddressLogged=0 identityLogged=0 contentCaptured=0 
     "activation-context diagnostics must preserve privacy and behavior"
 
 for forbidden in \
-    object_getIvar valueForKey: displayName m_nsNickName \
+    object_getIvar valueForKey: displayName \
     messageContent m_nsContent sqlite3_ WCDB FMDatabase NSManagedObjectContext \
     publishClientSnapshotItems activateOpaqueSessionHandle pushViewController \
     popViewController openURL CFPreferences writeToFile:

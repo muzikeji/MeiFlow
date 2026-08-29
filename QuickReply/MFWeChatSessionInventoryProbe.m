@@ -1,4 +1,5 @@
 #import "MFWeChatSessionInventoryProbe.h"
+#import "MFABIContractMetadata.h"
 #import "MFWeChatConversationAdapter.h"
 #import "MFQuickReplyLimits.h"
 #import "MFQuickReplyPlatform.h"
@@ -53,6 +54,7 @@ typedef int64_t (*MFInventoryUnreadCountIMP)(id, SEL, id);
 @interface MFWeChatSessionInventoryProbe ()
 @property (nonatomic, assign) BOOL started;
 @property (nonatomic, assign) BOOL invocationFinished;
+@property (nonatomic, assign) BOOL abiMetadataEmitted;
 - (void)runInventoryAttempt:(NSUInteger)attempt;
 - (void)scheduleInventoryAttempt:(NSUInteger)attempt
                             delay:(NSTimeInterval)delay
@@ -695,6 +697,124 @@ static BOOL MFInventoryMethodContract(
     return accepted;
 }
 
+static NSDictionary<NSString *, id> *MFInventoryABI189ClassSnapshot(
+    NSString *className
+) {
+    Class runtimeClass = NSClassFromString(className);
+    NSMutableArray<NSString *> *chain = [NSMutableArray array];
+    Class current = runtimeClass;
+    for (NSUInteger depth = 0;
+         current != Nil && depth < MFInventoryMaximumClassChainDepth;
+         depth += 1, current = class_getSuperclass(current)) {
+        NSString *name = NSStringFromClass(current);
+        [chain addObject:name.length > 0 ? name : @"unknown"];
+    }
+    return @{
+        @"class": className ?: @"",
+        @"classAvailable": @(runtimeClass != Nil),
+        @"chain": chain.count > 0 ?
+            [chain componentsJoinedByString:@">"] : @"none",
+        @"chainDepth": @(chain.count),
+        @"chainTruncated": @(current != Nil)
+    };
+}
+
+static void MFInventoryEmitABI189ClassSnapshot(NSString *className) {
+    NSDictionary<NSString *, id> *snapshot =
+        MFInventoryABI189ClassSnapshot(className);
+    NSLog(@"[MeiFlow] abi-189 event=class-chain platform=wechat class=%@ classAvailable=%d chain=%@ chainDepth=%lu chainTruncated=%d maximumClassChainDepth=%lu metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 kvcRead=0 objectValueRead=0 ivarValueRead=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nicknameValueRead=0 nicknameLogged=0 avatarValueRead=0 avatarLogged=0 eligibilityValueRead=0 eligibilityLogged=0 kindValueRead=0 kindLogged=0 contentCaptured=0 snapshotPublished=0 navigationMutated=0 storeMutated=0 dockInteractionMutated=0 transportMutated=0 retryChanged=0",
+          snapshot[@"class"], [snapshot[@"classAvailable"] boolValue],
+          snapshot[@"chain"],
+          (unsigned long)[snapshot[@"chainDepth"] unsignedIntegerValue],
+          [snapshot[@"chainTruncated"] boolValue],
+          (unsigned long)MFInventoryMaximumClassChainDepth);
+}
+
+static void MFInventoryEmitABI189Contract(
+    NSString *className,
+    NSString *selectorName,
+    BOOL classMethod,
+    NSString *expectedOwnerName,
+    NSString *expectedTypes,
+    NSUInteger expectedArgumentCount,
+    NSString *expectedImageName,
+    NSNumber *expectedOffset,
+    BOOL inheritedCContactLookup
+) {
+    NSDictionary<NSString *, id> *snapshot = MFABIContractMetadataSnapshot(
+        className, selectorName, classMethod, expectedOwnerName,
+        expectedTypes, expectedArgumentCount, expectedImageName,
+        expectedOffset);
+    BOOL directCContactOverride = inheritedCContactLookup &&
+        [snapshot[@"directOwner"] isEqualToString:@"CContact"];
+    NSLog(@"[MeiFlow] abi-189 event=contract platform=wechat class=%@ selector=%@ classMethod=%d expectedOwner=%@ expectedTypes=%@ expectedArguments=%lu expectedImage=%@ expectedOffsetRequired=%d expectedOffset=0x%llx inheritedCContactLookup=%d directCContactOverride=%d classAvailable=%d methodAvailable=%d directOwner=%@ ownerMatches=%d types=%@ typesMatch=%d arguments=%lu argumentsMatch=%d image=%@ imageMatches=%d offsetKnown=%d offset=0x%llx offsetRequired=%d offsetMatches=%d contract=%d metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 kvcRead=0 objectValueRead=0 ivarValueRead=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nicknameValueRead=0 nicknameLogged=0 avatarValueRead=0 avatarLogged=0 eligibilityValueRead=0 eligibilityLogged=0 kindValueRead=0 kindLogged=0 contentCaptured=0 snapshotPublished=0 navigationMutated=0 storeMutated=0 dockInteractionMutated=0 transportMutated=0 retryChanged=0",
+          snapshot[@"class"], snapshot[@"selector"],
+          [snapshot[@"classMethod"] boolValue], expectedOwnerName,
+          expectedTypes, (unsigned long)expectedArgumentCount,
+          expectedImageName, expectedOffset != nil,
+          expectedOffset.unsignedLongLongValue, inheritedCContactLookup,
+          directCContactOverride, [snapshot[@"classAvailable"] boolValue],
+          [snapshot[@"methodAvailable"] boolValue], snapshot[@"directOwner"],
+          [snapshot[@"ownerMatches"] boolValue], snapshot[@"types"],
+          [snapshot[@"typesMatch"] boolValue],
+          (unsigned long)[snapshot[@"arguments"] unsignedIntegerValue],
+          [snapshot[@"argumentsMatch"] boolValue], snapshot[@"image"],
+          [snapshot[@"imageMatches"] boolValue],
+          [snapshot[@"offsetKnown"] boolValue],
+          [snapshot[@"offset"] unsignedLongLongValue],
+          [snapshot[@"offsetRequired"] boolValue],
+          [snapshot[@"offsetMatches"] boolValue],
+          [snapshot[@"contract"] boolValue]);
+}
+
+static void MFInventoryEmitABI189Metadata(void) {
+    NSArray<NSString *> *classNames = @[
+        @"MMServiceCenter", @"MMContext", @"MMServiceWrapper",
+        @"MMNewSessionMgr", @"MMSessionInfo", @"CContact", @"CBaseContact"
+    ];
+    for (NSString *className in classNames) {
+        MFInventoryEmitABI189ClassSnapshot(className);
+    }
+
+    MFInventoryEmitABI189Contract(
+        @"MMServiceCenter", @"defaultCenter", YES, @"MMServiceCenter", @"@@:", 2, @"GMLite-90786a3f84f28c65-MiYou.dylib", @(MFInventoryDefaultCenterOffset), NO);
+    MFInventoryEmitABI189Contract(
+        @"MMContext", @"getService:", NO, @"MMContext", @"@24@0:8#16", 3, @"WeChat", @(MFInventoryContextGetServiceOffset), NO);
+    MFInventoryEmitABI189Contract(
+        @"MMServiceWrapper", @"methodSignatureForSelector:", NO, @"MMServiceWrapper", @"@24@0:8:16", 3, @"WeChat", @(MFInventoryWrapperMethodSignatureOffset), NO);
+    MFInventoryEmitABI189Contract(
+        @"MMNewSessionMgr", @"GetSessionCount", NO, @"MMNewSessionMgr", @"I16@0:8", 2, @"WeChat", @(MFInventoryGetSessionCountOffset), NO);
+    MFInventoryEmitABI189Contract(
+        @"MMNewSessionMgr", @"GetSessionAtIndex:", NO, @"MMNewSessionMgr", @"@20@0:8I16", 3, @"WeChat", @(MFInventoryGetSessionAtIndexOffset), NO);
+    MFInventoryEmitABI189Contract(
+        @"MMNewSessionMgr", @"GetSessionByUserName:", NO, @"MMNewSessionMgr", @"@24@0:8@16", 3, @"WeChat", @(MFInventoryGetSessionByUsernameOffset), NO);
+    MFInventoryEmitABI189Contract(
+        @"MMSessionInfo", @"m_contact", NO, @"MMSessionInfo", @"@16@0:8", 2, @"WeChat", @(MFInventorySessionInfoContactOffset), NO);
+    MFInventoryEmitABI189Contract(
+        @"MMSessionInfo", @"m_nsUserName", NO, @"MMSessionInfo", @"@16@0:8", 2, @"WeChat", @(MFInventorySessionInfoUsernameOffset), NO);
+    MFInventoryEmitABI189Contract(
+        @"MMSessionInfo", @"isChatSession", NO, @"MMSessionInfo", @"B16@0:8", 2, @"WeChat", @(MFInventorySessionInfoIsChatSessionOffset), NO);
+    MFInventoryEmitABI189Contract(
+        @"MMSessionInfo", @"isHidden", NO, @"MMSessionInfo", @"B16@0:8", 2, @"WeChat", @(MFInventorySessionInfoIsHiddenOffset), NO);
+    MFInventoryEmitABI189Contract(
+        @"MMSessionInfo", @"isInChatBox", NO, @"MMSessionInfo", @"B16@0:8", 2, @"WeChat", @(MFInventorySessionInfoIsInChatBoxOffset), NO);
+
+    MFInventoryEmitABI189Contract(
+        @"CContact", @"m_nsUsrName", NO, @"CBaseContact", @"@16@0:8", 2, @"WeChat", @(0x00cadd10), YES);
+    MFInventoryEmitABI189Contract(
+        @"CContact", @"m_nsNickName", NO, @"CBaseContact", @"@16@0:8", 2, @"WeChat", @(0x00caa130), YES);
+    MFInventoryEmitABI189Contract(
+        @"CContact", @"getContactHeadImage", NO, @"CBaseContact", @"@16@0:8", 2, @"WeChat", @(0x00cacfd0), YES);
+    MFInventoryEmitABI189Contract(
+        @"CContact", @"isBrandContact", NO, @"CContact", @"B16@0:8", 2, @"WeChat", @(0x00cb5284), NO);
+    MFInventoryEmitABI189Contract(
+        @"CContact", @"isChatroom", NO, @"CBaseContact", @"B16@0:8", 2, @"WeChat", nil, YES);
+    MFInventoryEmitABI189Contract(
+        @"CContact", @"isOpenIMChatroom", NO, @"CBaseContact", @"B16@0:8", 2, @"WeChat", nil, YES);
+    MFInventoryEmitABI189Contract(
+        @"MMKernelUtil", @"IsOpenIMChatRoom:", YES, @"MMKernelUtil", @"B24@0:8@16", 3, @"WeChat", nil, NO);
+}
+
 - (void)runInventoryAttempt:(NSUInteger)attempt {
     NSParameterAssert(NSThread.isMainThread);
     if (self.invocationFinished || !MFInventoryHostMatches()) {
@@ -793,6 +913,10 @@ static BOOL MFInventoryMethodContract(
         sessionInfoContactContract && sessionInfoUsernameContract &&
         sessionInfoIsChatSessionContract && sessionInfoIsHiddenContract &&
         sessionInfoIsInChatBoxContract;
+    if (!self.abiMetadataEmitted) {
+        self.abiMetadataEmitted = YES;
+        MFInventoryEmitABI189Metadata();
+    }
     if (!allContracts) {
         NSLog(@"[MeiFlow] quick-reply-session-inventory event=contract-rejected defaultCenter=%d getService=%d methodSignature=%d count=%d index=%d lookup=%d contact=%d username=%d isChatSession=%d isHidden=%d isInChatBox=%d sessionCountSafetyLimit=%u main=1 privateInvocation=0 objectClassRead=0 identityRead=0 contentCaptured=0",
               defaultCenterContract, getServiceContract,
