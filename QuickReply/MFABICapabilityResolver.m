@@ -46,6 +46,71 @@ static const void *MFNormalizedCapabilityIMP(IMP implementation) {
 #endif
 }
 
+typedef struct {
+    BOOL validInput;
+    BOOL classAvailable;
+    BOOL methodAvailable;
+    BOOL expectedOwnerAvailable;
+    BOOL ownerIdentityMatches;
+    BOOL typesMatch;
+    BOOL argumentsMatch;
+    IMP directImplementation;
+    IMP dispatchImplementation;
+    BOOL imageResolved;
+    BOOL imageMatches;
+} MFABICapabilityDecisionInputs;
+
+typedef struct {
+    BOOL admitted;
+    NSString *reason;
+} MFABICapabilityDecision;
+
+static MFABICapabilityDecision MFABICapabilityDecisionForInputs(
+    MFABICapabilityDecisionInputs inputs) {
+    BOOL directImplementationPresent = inputs.directImplementation != NULL;
+    BOOL dispatchImplementationPresent = inputs.dispatchImplementation != NULL;
+    BOOL directDispatchMatches = directImplementationPresent &&
+        inputs.dispatchImplementation == inputs.directImplementation;
+    BOOL imageMatches = inputs.imageResolved && inputs.imageMatches;
+    NSString *reason = @"admitted";
+    if (!inputs.validInput) {
+        reason = @"invalid-input";
+    } else if (!inputs.classAvailable) {
+        reason = @"class-unavailable";
+    } else if (!inputs.methodAvailable) {
+        reason = @"selector-unavailable";
+    } else if (!inputs.expectedOwnerAvailable) {
+        reason = @"expected-owner-unavailable";
+    } else if (!inputs.ownerIdentityMatches) {
+        reason = @"owner-identity-mismatch";
+    } else if (!inputs.typesMatch) {
+        reason = @"type-mismatch";
+    } else if (!inputs.argumentsMatch) {
+        reason = @"argument-mismatch";
+    } else if (!directImplementationPresent || !dispatchImplementationPresent) {
+        reason = @"implementation-unavailable";
+    } else if (!directDispatchMatches) {
+        reason = @"dispatch-mismatch";
+    } else if (!inputs.imageResolved) {
+        reason = @"image-unresolved";
+    } else if (!inputs.imageMatches) {
+        reason = @"image-mismatch";
+    }
+
+    BOOL admitted = inputs.classAvailable && inputs.methodAvailable &&
+        inputs.ownerIdentityMatches && inputs.typesMatch &&
+        inputs.argumentsMatch && directDispatchMatches && imageMatches;
+    return (MFABICapabilityDecision){ .admitted = admitted, .reason = reason };
+}
+
+#if defined(MF_ABI_CAPABILITY_RESOLVER_TESTING)
+NSDictionary<NSString *, id> *MFABICapabilityResolverTestDecisionSnapshot(
+    MFABICapabilityDecisionInputs inputs) {
+    MFABICapabilityDecision decision = MFABICapabilityDecisionForInputs(inputs);
+    return @{ @"admitted": @(decision.admitted), @"reason": decision.reason };
+}
+#endif
+
 static BOOL MFIsHexadecimalCharacter(unichar character) {
     return (character >= '0' && character <= '9') ||
         (character >= 'a' && character <= 'f') ||
@@ -172,7 +237,7 @@ NSDictionary<NSString *, id> *MFABICapabilityResolve(
     BOOL ownerIdentityMatches = directOwner != Nil &&
         expectedLookupOwner != Nil && directOwner == expectedLookupOwner;
     BOOL typesMatch = methodTypes != NULL &&
-        strcmp(methodTypes, safeExpectedTypes.UTF8String) == 0;
+        [types isEqualToString:safeExpectedTypes];
     BOOL argumentsMatch = directMethod != NULL &&
         arguments == expectedArgumentCount;
     BOOL directImplementationPresent = directImplementation != NULL;
@@ -188,34 +253,22 @@ NSDictionary<NSString *, id> *MFABICapabilityResolve(
     BOOL offsetMatches = !diagnosticExpectedOffsetPresent ||
         (offsetKnown && offset == expectedOffset);
 
-    NSString *reason = @"admitted";
-    if (!validInput) {
-        reason = @"invalid-input";
-    } else if (runtimeClass == Nil) {
-        reason = @"class-unavailable";
-    } else if (directMethod == NULL) {
-        reason = @"selector-unavailable";
-    } else if (expectedLookupOwner == Nil) {
-        reason = @"expected-owner-unavailable";
-    } else if (!ownerIdentityMatches) {
-        reason = @"owner-identity-mismatch";
-    } else if (!typesMatch) {
-        reason = @"type-mismatch";
-    } else if (!argumentsMatch) {
-        reason = @"argument-mismatch";
-    } else if (!directImplementationPresent || !dispatchImplementationPresent) {
-        reason = @"implementation-unavailable";
-    } else if (!directDispatchMatches) {
-        reason = @"dispatch-mismatch";
-    } else if (!imageResolved) {
-        reason = @"image-unresolved";
-    } else if (!imageMatches) {
-        reason = @"image-mismatch";
-    }
-
-    BOOL admitted = runtimeClass != Nil && directMethod != NULL &&
-        ownerIdentityMatches && typesMatch && argumentsMatch &&
-        directDispatchMatches && imageMatches;
+    MFABICapabilityDecision decision = MFABICapabilityDecisionForInputs(
+        (MFABICapabilityDecisionInputs){
+            .validInput = validInput,
+            .classAvailable = runtimeClass != Nil,
+            .methodAvailable = directMethod != NULL,
+            .expectedOwnerAvailable = expectedLookupOwner != Nil,
+            .ownerIdentityMatches = ownerIdentityMatches,
+            .typesMatch = typesMatch,
+            .argumentsMatch = argumentsMatch,
+            .directImplementation = directImplementation,
+            .dispatchImplementation = dispatchImplementation,
+            .imageResolved = imageResolved,
+            .imageMatches = imageMatches,
+        });
+    BOOL admitted = decision.admitted;
+    NSString *reason = decision.reason;
     if (admitted && admittedImplementationOut != NULL) {
         *admittedImplementationOut = directImplementation;
     }

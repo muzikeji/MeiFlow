@@ -12,6 +12,25 @@
 
 static NSUInteger MFSyntheticCapabilitySentinelInvocationCount = 0;
 
+typedef struct {
+    BOOL validInput;
+    BOOL classAvailable;
+    BOOL methodAvailable;
+    BOOL expectedOwnerAvailable;
+    BOOL ownerIdentityMatches;
+    BOOL typesMatch;
+    BOOL argumentsMatch;
+    IMP directImplementation;
+    IMP dispatchImplementation;
+    BOOL imageResolved;
+    BOOL imageMatches;
+} MFABICapabilityDecisionInputs;
+
+extern NSDictionary<NSString *, id> *
+MFABICapabilityResolverTestDecisionSnapshot(
+    MFABICapabilityDecisionInputs inputs
+);
+
 @interface MFSyntheticCapabilityBase : NSObject
 
 - (id)inheritedValue;
@@ -195,6 +214,17 @@ static void MFTestInheritedAndClassMethods(void) {
     MFAssertBool(classMethod, @"admitted", YES);
 }
 
+static void MFTestEmbeddedNULExpectedTypesFailClosed(void) {
+    NSString *hostImageName = MFHostImageNameForMethod(
+        MFSyntheticCapabilitySubclass.class, @selector(directValue));
+    NSDictionary *embeddedNULTypes = MFResolve(
+        @"directValue", NO, @"MFSyntheticCapabilitySubclass",
+        @"@16@0:8\0suffix", 2, hostImageName,
+        MFABICapabilityImagePolicyExact, nil);
+    MFAssertBool(embeddedNULTypes, @"admitted", NO);
+    MFAssertString(embeddedNULTypes, @"reason", @"type-mismatch");
+}
+
 static void MFTestStableFailuresAndNoInvocation(void) {
     NSString *hostImageName = MFHostImageNameForMethod(
         MFSyntheticCapabilitySubclass.class, @selector(directValue));
@@ -233,7 +263,18 @@ static void MFTestStableFailuresAndNoInvocation(void) {
     assert(MFSyntheticCapabilitySentinelInvocationCount == 0);
 }
 
-static void MFTestAdmittedImplementationOut(void) {
+static void MFTestImageSnapshotUsesBasenameOnly(void) {
+    NSString *hostImageName = MFHostImageNameForMethod(
+        MFSyntheticCapabilitySubclass.class, @selector(directValue));
+    NSDictionary *snapshot = MFResolve(
+        @"directValue", NO, @"MFSyntheticCapabilitySubclass", @"@16@0:8", 2,
+        hostImageName, MFABICapabilityImagePolicyExact, nil);
+    MFAssertString(snapshot, @"image", hostImageName);
+    assert([snapshot[@"image"] rangeOfString:@"/"].location == NSNotFound);
+    assert([snapshot[@"image"] rangeOfString:@"\\\\"].location == NSNotFound);
+}
+
+static void MFTestAdmittedImplementationOutIsExactDirectIMP(void) {
     NSString *hostImageName = MFHostImageNameForMethod(
         MFSyntheticCapabilitySubclass.class, @selector(directValue));
     IMP admitted = NULL;
@@ -242,9 +283,15 @@ static void MFTestAdmittedImplementationOut(void) {
         @"MFSyntheticCapabilitySubclass", @"@16@0:8", 2,
         hostImageName, MFABICapabilityImagePolicyExact, nil, &admitted);
     MFAssertBool(snapshot, @"admitted", YES);
-    assert(admitted != NULL);
+    Method directMethod = class_getInstanceMethod(
+        MFSyntheticCapabilitySubclass.class, @selector(directValue));
+    assert(directMethod != NULL);
+    IMP directImplementation = method_getImplementation(directMethod);
+    assert(directImplementation != NULL);
+    assert(MFHostNormalizedIMP(admitted) ==
+        MFHostNormalizedIMP(directImplementation));
 
-    admitted = (IMP)(void *)MFTestAdmittedImplementationOut;
+    admitted = (IMP)(void *)MFTestAdmittedImplementationOutIsExactDirectIMP;
     NSDictionary *rejected = MFABICapabilityResolve(
         @"MFSyntheticCapabilitySubclass", @"directValue", NO,
         @"MFSyntheticCapabilityBase", @"@16@0:8", 2,
@@ -273,13 +320,86 @@ static void MFTestImagePolicies(void) {
         @"exact", @"exact", MFABICapabilityImagePolicyExact));
 }
 
+static id MFSyntheticCapabilityDistinctDispatchImplementation(id object,
+                                                               SEL selector) {
+    (void)object;
+    (void)selector;
+    return @"distinct-dispatch";
+}
+
+static MFABICapabilityDecisionInputs MFAdmittedDecisionInputs(void) {
+    Method directMethod = class_getInstanceMethod(
+        MFSyntheticCapabilitySubclass.class, @selector(directValue));
+    assert(directMethod != NULL);
+    IMP directImplementation = method_getImplementation(directMethod);
+    assert(directImplementation != NULL);
+    return (MFABICapabilityDecisionInputs){
+        .validInput = YES,
+        .classAvailable = YES,
+        .methodAvailable = YES,
+        .expectedOwnerAvailable = YES,
+        .ownerIdentityMatches = YES,
+        .typesMatch = YES,
+        .argumentsMatch = YES,
+        .directImplementation = directImplementation,
+        .dispatchImplementation = directImplementation,
+        .imageResolved = YES,
+        .imageMatches = YES,
+    };
+}
+
+static void MFTestFailureOrderingForUnavailableImplementationDispatchAndImage(void) {
+    NSString *hostImageName = MFHostImageNameForMethod(
+        MFSyntheticCapabilitySubclass.class, @selector(directValue));
+    NSDictionary *invalidInput = MFABICapabilityResolve(
+        @"", @"directValue", NO, @"MFSyntheticCapabilitySubclass", @"@16@0:8", 2,
+        hostImageName, MFABICapabilityImagePolicyExact, nil, NULL);
+    MFAssertString(invalidInput, @"reason", @"invalid-input");
+    MFAssertBool(invalidInput, @"admitted", NO);
+
+    NSDictionary *classUnavailable = MFABICapabilityResolve(
+        @"MFNoSuchCapabilityClass", @"directValue", NO,
+        @"MFSyntheticCapabilitySubclass", @"@16@0:8", 2, hostImageName,
+        MFABICapabilityImagePolicyExact, nil, NULL);
+    MFAssertString(classUnavailable, @"reason", @"class-unavailable");
+    MFAssertBool(classUnavailable, @"admitted", NO);
+
+    MFABICapabilityDecisionInputs implementationUnavailable =
+        MFAdmittedDecisionInputs();
+    implementationUnavailable.directImplementation = NULL;
+    implementationUnavailable.imageResolved = NO;
+    NSDictionary *implementationDecision =
+        MFABICapabilityResolverTestDecisionSnapshot(implementationUnavailable);
+    MFAssertString(implementationDecision, @"reason", @"implementation-unavailable");
+    MFAssertBool(implementationDecision, @"admitted", NO);
+
+    MFABICapabilityDecisionInputs dispatchMismatch = MFAdmittedDecisionInputs();
+    dispatchMismatch.dispatchImplementation =
+        (IMP)(void *)MFSyntheticCapabilityDistinctDispatchImplementation;
+    dispatchMismatch.imageResolved = NO;
+    NSDictionary *dispatchDecision =
+        MFABICapabilityResolverTestDecisionSnapshot(dispatchMismatch);
+    MFAssertString(dispatchDecision, @"reason", @"dispatch-mismatch");
+    MFAssertBool(dispatchDecision, @"admitted", NO);
+
+    MFABICapabilityDecisionInputs imageUnresolved = MFAdmittedDecisionInputs();
+    imageUnresolved.imageResolved = NO;
+    NSDictionary *imageDecision =
+        MFABICapabilityResolverTestDecisionSnapshot(imageUnresolved);
+    MFAssertString(imageDecision, @"reason", @"image-unresolved");
+    MFAssertBool(imageDecision, @"admitted", NO);
+}
+
 int main(void) {
     @autoreleasepool {
         MFTestDirectMethodAdmissionAndDiagnosticOffset();
         MFTestInheritedAndClassMethods();
+        MFTestEmbeddedNULExpectedTypesFailClosed();
         MFTestStableFailuresAndNoInvocation();
-        MFTestAdmittedImplementationOut();
+        MFTestImageSnapshotUsesBasenameOnly();
+        MFTestAdmittedImplementationOutIsExactDirectIMP();
         MFTestImagePolicies();
+        MFTestFailureOrderingForUnavailableImplementationDispatchAndImage();
     }
     return 0;
 }

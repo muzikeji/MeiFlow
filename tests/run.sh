@@ -325,7 +325,7 @@ cc -fobjc-arc -Wall -Wextra -Werror \
     -o "$MF_ABI_CONTRACT_METADATA_TEST_BINARY"
 "$MF_ABI_CONTRACT_METADATA_TEST_BINARY"
 
-cc -fobjc-arc -Wall -Wextra -Werror \
+cc -DMF_ABI_CAPABILITY_RESOLVER_TESTING -fobjc-arc -Wall -Wextra -Werror \
     -framework Foundation \
     "$MF_PROJECT_DIR/QuickReply/MFABICapabilityResolver.m" \
     "$MF_TEST_DIR/MFABICapabilityResolverTests.m" \
