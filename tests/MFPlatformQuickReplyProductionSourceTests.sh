@@ -337,6 +337,8 @@ fi
 
 require "$MF_ADAPTER" '#import "MFPlatformConversationABIDiagnosticProbe.h"' \
     'runtime does not own the passive ABI observer integration'
+require "$MF_ADAPTER" '#import "MFABIContractMetadata.h"' \
+    'runtime does not consume receiver-free metadata for returned-shape evidence'
 require "$MF_ADAPTER" 'startPassiveForPlatform:self.platform' \
     'runtime does not start the passive ABI observer after platform selection'
 require "$MF_ADAPTER" 'observeViewControllerDidAppear:controller' \
@@ -492,6 +494,33 @@ require "$MF_ADAPTER" 'MFObservedQQCurrentPeerUINOffset = 103705312' \
     'QQ current integer peerUin getter is not pinned'
 require "$MF_ADAPTER" 'event=qq-inventory-bound' \
     'QQ full current-list inventory contract is missing'
+for shape_field in \
+    'partGetterContract=%d' \
+    'partPresent=%d' \
+    'partRuntimeClass=%@' \
+    'expectedPartClassAvailable=%d' \
+    'partExact=%d' \
+    'rawDataPresent=%d' \
+    'rawDataRuntimeClass=%@' \
+    'indexMapPresent=%d' \
+    'indexMapRuntimeClass=%@' \
+    'partViewPresent=%d' \
+    'partViewRuntimeClass=%@'; do
+    require "$MF_ADAPTER" "$shape_field" \
+        "QQ returned list shape is missing: $shape_field"
+done
+require "$MF_ADAPTER" 'MFABIContractMetadataSnapshot(' \
+    'QQ part getter shape does not use receiver-free exact metadata'
+require "$MF_ADAPTER" 'object_getClass(part) == partClass' \
+    'QQ list part exact runtime class is not reported'
+require "$MF_ADAPTER" \
+    'phase=qq-public-topology gate=qq-collection-selection' \
+    'QQ exact public selection metadata lacks a stable phase/gate'
+require "$MF_ADAPTER" 'arguments=%u' \
+    'QQ exact public selection metadata omits its argument count'
+require "$MF_ADAPTER" \
+    'metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 URLLogged=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 navigationMutated=0' \
+    'QQ topology/shape evidence does not state the complete privacy boundary'
 require "$MF_ADAPTER" 'unsupportedClassCount=' \
     'QQ skipped native rows cannot be classified value-free'
 require "$MF_ADAPTER" 'remoteAvatarCandidateCount=' \
@@ -553,6 +582,19 @@ require "$MF_ADAPTER" 'MFObservedDouyinGlobalChatDictionaryOffset = 518066020' \
     'Douyin global chat dictionary getter is not pinned'
 require "$MF_ADAPTER" 'event=douyin-global-bootstrap' \
     'Douyin inventory still depends only on the private-message page'
+for shape_field in \
+    'factoryPresent=%d' \
+    'factoryClass=%@' \
+    'managerPresent=%d' \
+    'managerClass=%@' \
+    'chatDictPresent=%d' \
+    'chatDictClass=%@'; do
+    require "$MF_ADAPTER" "$shape_field" \
+        "Douyin returned bootstrap shape is missing: $shape_field"
+done
+require "$MF_ADAPTER" \
+    'factoryPresent=%d factoryClass=%@ managerPresent=%d managerClass=%@ chatDictPresent=%d chatDictClass=%@' \
+    'Douyin bootstrap shapes must preserve factory-manager-dictionary order'
 require "$MF_ADAPTER" 'MFObservedDouyinHighLevelTransferOffset = 522714060' \
     'Douyin high-level conversation route is not pinned'
 require "$MF_ADAPTER" 'route=high-level-transfer' \

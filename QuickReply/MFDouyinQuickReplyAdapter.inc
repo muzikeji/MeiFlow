@@ -1848,6 +1848,15 @@
     id candidate = MFObservedInvokeObjectGetter(
         manager, managerClass, @"chatDict", @"AwemeCore",
         MFObservedDouyinGlobalChatDictionaryOffset);
+    BOOL factoryPresent = factory != nil;
+    NSString *factoryRuntimeClass = factory == nil ? @"" :
+        NSStringFromClass(object_getClass(factory));
+    BOOL managerPresent = manager != nil;
+    NSString *managerRuntimeClass = manager == nil ? @"" :
+        NSStringFromClass(object_getClass(manager));
+    BOOL chatDictPresent = candidate != nil;
+    NSString *chatDictRuntimeClass = candidate == nil ? @"" :
+        NSStringFromClass(object_getClass(candidate));
     NSDictionary *chatDictionary = nil;
     @try {
         chatDictionary = [candidate isKindOfClass:NSDictionary.class] ?
@@ -1877,7 +1886,13 @@
                 }
             }
         }
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-bootstrap ready=0 rawCount=%lu accepted=0 directConversationCount=0 modelCount=0 routeEligibilityKnown=0 routeEligible=0 routeEligibilityUnknown=0 rejected=0 exactABI=%d loadSessionsReady=%d loadSessionsInvokedNow=%d loadSessionsInvokedProcess=%d identityLogged=0 nicknameLogged=0 avatarURLLogged=0",
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-bootstrap factoryPresent=%d factoryClass=%@ managerPresent=%d managerClass=%@ chatDictPresent=%d chatDictClass=%@ ready=0 rawCount=%lu accepted=0 directConversationCount=0 modelCount=0 routeEligibilityKnown=0 routeEligible=0 routeEligibilityUnknown=0 rejected=0 exactABI=%d loadSessionsReady=%d loadSessionsInvokedNow=%d loadSessionsInvokedProcess=%d shapeOnly=1 existingProductionGetterResultsOnly=1 diagnosticPrivateInvocation=0 diagnosticGetterInvoked=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nameValueRead=0 nameLogged=0 nicknameLogged=0 avatarBytesLogged=0 URLLogged=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 navigationMutated=0",
+              factoryPresent,
+              factoryRuntimeClass,
+              managerPresent,
+              managerRuntimeClass,
+              chatDictPresent,
+              chatDictRuntimeClass,
               (unsigned long)chatDictionary.count,
               factory != nil && manager != nil && chatDictionary != nil,
               loadSessionsReady,
@@ -1886,7 +1901,13 @@
         return NO;
     }
     BOOL loadAccepted = [self startDouyinFullInventoryLoadIfPossible];
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-bootstrap ready=%d rawCount=%lu exactABI=1 loadSessionsInvokedProcess=%d fullLoadAccepted=%d fullLoadStarted=%d fullLoadFinished=%d fullLoadSucceeded=%d publicationAtomic=1 partialPublished=0 pageIndependent=1 identityLogged=0 nicknameLogged=0 avatarURLLogged=0",
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-bootstrap factoryPresent=%d factoryClass=%@ managerPresent=%d managerClass=%@ chatDictPresent=%d chatDictClass=%@ ready=%d rawCount=%lu exactABI=1 loadSessionsInvokedProcess=%d fullLoadAccepted=%d fullLoadStarted=%d fullLoadFinished=%d fullLoadSucceeded=%d publicationAtomic=1 partialPublished=0 pageIndependent=1 shapeOnly=1 existingProductionGetterResultsOnly=1 diagnosticPrivateInvocation=0 diagnosticGetterInvoked=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nameValueRead=0 nameLogged=0 nicknameLogged=0 avatarBytesLogged=0 URLLogged=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 navigationMutated=0",
+          factoryPresent,
+          factoryRuntimeClass,
+          managerPresent,
+          managerRuntimeClass,
+          chatDictPresent,
+          chatDictRuntimeClass,
           self.douyinGlobalBootstrapComplete,
           (unsigned long)chatDictionary.count,
           self.douyinLoadSessionsInvoked,

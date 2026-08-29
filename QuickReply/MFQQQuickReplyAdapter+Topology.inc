@@ -15,7 +15,7 @@
     for (UICollectionViewCell *cell in collection.visibleCells) {
         [cellClasses addObject:NSStringFromClass(cell.class)];
     }
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-topology collectionClass=%@ delegateClass=%@ dataSourceClass=%@ sections=%ld visibleCells=%lu visibleCellClasses=%@ metadataOnly=1 privateInvocation=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-topology phase=qq-public-topology gate=qq-visible-list collectionClass=%@ delegateClass=%@ dataSourceClass=%@ sections=%ld visibleCells=%lu visibleCellClasses=%@ metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 URLLogged=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 navigationMutated=0",
           NSStringFromClass(collection.class),
           delegate == nil ? @"" : NSStringFromClass([delegate class]),
           dataSource == nil ? @"" : NSStringFromClass([dataSource class]),
@@ -59,9 +59,10 @@
             MFObservedIMPMatches(method_getImplementation(installed),
                 (IMP)MFObservedQQCollectionSelectHook);
     }
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-selection-hook owner=%@ types=%@ image=%@ offsetKnown=%d offset=%llu contract=%d admitted=%d observerOnly=1 navigationMutated=0 identityLogged=0 contentCaptured=0",
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-selection-hook phase=qq-public-topology gate=qq-collection-selection owner=%@ types=%@ arguments=%u image=%@ offsetKnown=%d offset=%llu contract=%d admitted=%d observerOnly=1 metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 URLLogged=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 navigationMutated=0",
           owner == Nil ? @"" : NSStringFromClass(owner),
           types == NULL ? @"" : [NSString stringWithUTF8String:types],
+          method == NULL ? 0 : method_getNumberOfArguments(method),
           image,
           located,
           (unsigned long long)offset,

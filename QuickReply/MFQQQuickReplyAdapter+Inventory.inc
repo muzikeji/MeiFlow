@@ -6,6 +6,12 @@
     Class controllerClass = NSClassFromString(
         MFObservedQQRecentControllerClass);
     Class partClass = NSClassFromString(MFObservedQQListPartClass);
+    NSDictionary<NSString *, id> *partGetterSnapshot =
+        MFABIContractMetadataSnapshot(
+            MFObservedQQRecentControllerClass, @"msgListViewPart", NO,
+            MFObservedQQRecentControllerClass, @"@16@0:8", 2, @"QQ",
+            @(MFObservedQQListPartOffset));
+    BOOL partGetterContract = [partGetterSnapshot[@"contract"] boolValue];
     id part = MFObservedInvokeObjectGetter(
         controller, controllerClass, @"msgListViewPart", @"QQ",
         MFObservedQQListPartOffset);
@@ -30,14 +36,25 @@
         (id)collection.dataSource == (id)collection.delegate &&
         MFObservedOriginalQQCollectionSelect != NULL &&
         MFObservedQQCollectionSelectAdmission;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-context ready=%d controllerKind=%d partKind=%d contactsArray=%d rawCount=%lu indexMapDictionary=%d indexMapCount=%lu collectionPresent=%d delegateSame=%d selectionReady=%d identityLogged=0 contentCaptured=0",
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-context ready=%d partGetterContract=%d controllerKind=%d partKind=%d partPresent=%d partRuntimeClass=%@ expectedPartClassAvailable=%d partExact=%d rawDataPresent=%d rawDataRuntimeClass=%@ contactsArray=%d rawCount=%lu indexMapPresent=%d indexMapRuntimeClass=%@ indexMapDictionary=%d indexMapCount=%lu partViewPresent=%d partViewRuntimeClass=%@ collectionPresent=%d delegateSame=%d selectionReady=%d shapeOnly=1 existingProductionGetterResultsOnly=1 diagnosticPrivateInvocation=0 diagnosticGetterInvoked=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 URLLogged=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 navigationMutated=0",
           ready,
+          partGetterContract,
           [controller isKindOfClass:controllerClass],
           [part isKindOfClass:partClass],
+          part != nil,
+          part == nil ? @"" : NSStringFromClass(object_getClass(part)),
+          partClass != Nil,
+          part != nil && partClass != Nil && object_getClass(part) == partClass,
+          contacts != nil,
+          contacts == nil ? @"" : NSStringFromClass(object_getClass(contacts)),
           [contacts isKindOfClass:NSArray.class],
           (unsigned long)contacts.count,
+          indexMap != nil,
+          indexMap == nil ? @"" : NSStringFromClass(object_getClass(indexMap)),
           [indexMap isKindOfClass:NSDictionary.class],
           (unsigned long)indexMap.count,
+          view != nil,
+          view == nil ? @"" : NSStringFromClass(object_getClass(view)),
           collection != nil,
           collection != nil &&
             (id)collection.dataSource == (id)collection.delegate,

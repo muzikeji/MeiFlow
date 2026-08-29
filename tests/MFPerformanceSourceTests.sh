@@ -4,9 +4,21 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-performance.XXXXXX)
-trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
+MF_PLATFORM_ADAPTER=$(mktemp /private/tmp/mf-platform-performance.XXXXXX)
+MF_PLATFORM_BASE_ADAPTER=$(mktemp /private/tmp/mf-platform-base-performance.XXXXXX)
+MF_PLATFORM_BASE_DIR=$(mktemp -d /private/tmp/mf-platform-base-tree.XXXXXX)
+trap 'rm -f "$MF_SERVICE" "$MF_PLATFORM_ADAPTER" "$MF_PLATFORM_BASE_ADAPTER"; rm -r "$MF_PLATFORM_BASE_DIR"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m" \
+    > "$MF_PLATFORM_ADAPTER"
+git -C "$MF_PROJECT_DIR" archive \
+    3ff005a0f920df64bb2745d06cd357c1f10d03b7 QuickReply |
+    tar -xf - -C "$MF_PLATFORM_BASE_DIR"
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_PLATFORM_BASE_DIR/QuickReply/MFPlatformQuickReplyRuntime.m" \
+    > "$MF_PLATFORM_BASE_ADAPTER"
 MF_BRIDGE="$MF_PROJECT_DIR/Runtime/MFInterprocessBridgeCore.m"
 MF_FOREGROUND="$MF_PROJECT_DIR/Barrage/MFForegroundBarrageClient.m"
 MF_SCENE_PUBLISHER="$MF_PROJECT_DIR/Barrage/MFAppSceneStatePublisher.m"
@@ -112,5 +124,27 @@ contains "$MF_SCENE_PUBLISHER" 'UIWindowDidBecomeKeyNotification' \
     "key-window changes must publish event-driven foreground state"
 contains "$MF_SCENE_PUBLISHER" 'if (!changed) {' \
     "foreground publication must be gated by semantic geometry change"
+
+# Candidate 189 is observer-only.  Compare all production private getter
+# helpers, typed IMP sends, and objc_msgSend references against the exact Task
+# 3 base instead of assuming that a metadata-only diff added no call site.
+private_call_counts() {
+    perl -0777 -ne '
+        $getters = () =
+            /MFObservedInvoke(?:Object|ClassObject|Block|SignedInteger|UnsignedInteger(?:WithTypes)?|Bool)Getter\s*\(/g;
+        $messages = () = /\bobjc_msgSend(?:Super)?\b/g;
+        $imps = () =
+            /\(\([A-Za-z_][^;{}]*?\(\*\)\([^;{}]*?\)\)\(void \*\)[^;{}]*?\)\s*\(/gs;
+        print "getters=$getters typedIMPs=$imps objcMessages=$messages\n";
+    ' "$1"
+}
+
+base_private_calls=$(private_call_counts "$MF_PLATFORM_BASE_ADAPTER")
+current_private_calls=$(private_call_counts "$MF_PLATFORM_ADAPTER")
+[ "$base_private_calls" = \
+    'getters=92 typedIMPs=22 objcMessages=1' ] ||
+    fail "Task 3 private-call baseline changed unexpectedly: $base_private_calls"
+[ "$current_private_calls" = "$base_private_calls" ] ||
+    fail "candidate-189 increased production private call sites: base=$base_private_calls current=$current_private_calls"
 
 echo "MFPerformanceSourceTests passed"

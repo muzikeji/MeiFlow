@@ -1,4 +1,5 @@
 #import "MFPlatformConversationABIDiagnosticProbe.h"
+#import "MFABIContractMetadata.h"
 
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
@@ -16,6 +17,10 @@ static NSUInteger const MFPlatformProbeMaximumViewDepth = 6;
 static NSUInteger const MFPlatformProbeMaximumTopologyClasses = 4;
 static NSUInteger const MFPlatformProbeMaximumMethodsPerClass = 24;
 static NSUInteger const MFPlatformProbeMaximumPropertiesPerClass = 24;
+static NSUInteger const MFPlatformProbeMaximumClassChainDepth = 8;
+
+FOUNDATION_EXPORT NSArray<NSDictionary<NSString *, id> *> *
+MFPlatformABI189ExpectedContracts(MFQuickReplyPlatform platform);
 
 @interface MFPlatformConversationABIDiagnosticProbe ()
 
@@ -110,7 +115,8 @@ static BOOL MFPlatformProbeRuntimeClassIsRelevant(
 static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
     NSMutableArray<NSString *> *classes = [NSMutableArray array];
     for (Class current = candidate;
-         current != Nil && classes.count < 8;
+         current != Nil &&
+            classes.count < MFPlatformProbeMaximumClassChainDepth;
          current = class_getSuperclass(current)) {
         [classes addObject:NSStringFromClass(current) ?: @""];
     }
@@ -126,6 +132,64 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
         probe = [MFPlatformConversationABIDiagnosticProbe new];
     });
     return probe;
+}
+
+- (void)emitABI189Expectations {
+    MFQuickReplyPlatform platform =
+        [self.platformIdentifier isEqualToString:@"qq"] ?
+            MFQuickReplyPlatformQQ : MFQuickReplyPlatformDouyin;
+    for (NSDictionary<NSString *, id> *row in
+            MFPlatformABI189ExpectedContracts(platform)) {
+        NSString *phase = row[@"phase"] ?: @"";
+        NSString *gate = row[@"gate"] ?: @"";
+        NSString *className = row[@"class"] ?: @"";
+        if ([row[@"classOnly"] boolValue]) {
+            Class runtimeClass = NSClassFromString(className);
+            NSArray<NSString *> *chain =
+                MFPlatformProbeClassChain(runtimeClass);
+            Class current = runtimeClass;
+            for (NSUInteger depth = 0;
+                 current != Nil && depth < chain.count;
+                 depth += 1) {
+                current = class_getSuperclass(current);
+            }
+            NSLog(@"[MeiFlow] abi-189 event=class-chain platform=%@ phase=%@ gate=%@ class=%@ classAvailable=%d chain=%@ chainDepth=%lu chainTruncated=%d maximumClassChainDepth=%lu metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 kvcRead=0 objectValueRead=0 ivarValueRead=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nameValueRead=0 nameLogged=0 nicknameValueRead=0 nicknameLogged=0 avatarValueRead=0 avatarBytesLogged=0 URLValueRead=0 URLLogged=0 pathValueRead=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 snapshotPublished=0 navigationMutated=0 storeMutated=0 dockInteractionMutated=0 transportMutated=0 retryChanged=0",
+                  self.platformIdentifier, phase, gate, className,
+                  runtimeClass != Nil, chain, (unsigned long)chain.count,
+                  current != Nil,
+                  (unsigned long)MFPlatformProbeMaximumClassChainDepth);
+            continue;
+        }
+        NSString *selectorName = row[@"selector"] ?: @"";
+        BOOL classMethod = [row[@"classMethod"] boolValue];
+        NSString *ownerName = row[@"owner"] ?: @"";
+        NSString *types = row[@"types"] ?: @"";
+        NSUInteger arguments = [row[@"arguments"] unsignedIntegerValue];
+        NSString *imageName = row[@"image"] ?: @"";
+        NSNumber *offset = row[@"offset"];
+        NSDictionary<NSString *, id> *snapshot =
+            MFABIContractMetadataSnapshot(
+                className, selectorName, classMethod, ownerName, types,
+                arguments, imageName, offset);
+        NSLog(@"[MeiFlow] abi-189 event=contract platform=%@ phase=%@ gate=%@ class=%@ selector=%@ classMethod=%d expectedOwner=%@ expectedTypes=%@ expectedArguments=%lu expectedImage=%@ expectedOffsetRequired=%d expectedOffset=0x%llx classAvailable=%d methodAvailable=%d directOwner=%@ ownerMatches=%d types=%@ typesMatch=%d arguments=%lu argumentsMatch=%d image=%@ imageMatches=%d offsetKnown=%d offset=0x%llx offsetRequired=%d offsetMatches=%d contract=%d metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 kvcRead=0 objectValueRead=0 ivarValueRead=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nameValueRead=0 nameLogged=0 nicknameValueRead=0 nicknameLogged=0 avatarValueRead=0 avatarBytesLogged=0 URLValueRead=0 URLLogged=0 pathValueRead=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 snapshotPublished=0 navigationMutated=0 storeMutated=0 dockInteractionMutated=0 transportMutated=0 retryChanged=0",
+              self.platformIdentifier, phase, gate, snapshot[@"class"],
+              snapshot[@"selector"], classMethod, ownerName, types,
+              (unsigned long)arguments, imageName, offset != nil,
+              offset.unsignedLongLongValue,
+              [snapshot[@"classAvailable"] boolValue],
+              [snapshot[@"methodAvailable"] boolValue],
+              snapshot[@"directOwner"],
+              [snapshot[@"ownerMatches"] boolValue], snapshot[@"types"],
+              [snapshot[@"typesMatch"] boolValue],
+              (unsigned long)[snapshot[@"arguments"] unsignedIntegerValue],
+              [snapshot[@"argumentsMatch"] boolValue], snapshot[@"image"],
+              [snapshot[@"imageMatches"] boolValue],
+              [snapshot[@"offsetKnown"] boolValue],
+              [snapshot[@"offset"] unsignedLongLongValue],
+              [snapshot[@"offsetRequired"] boolValue],
+              [snapshot[@"offsetMatches"] boolValue],
+              [snapshot[@"contract"] boolValue]);
+    }
 }
 
 - (void)emitPropertiesForLookupClass:(Class)lookupClass
@@ -437,6 +501,9 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
     }
     NSString *className = NSStringFromClass(controller.class) ?: @"";
     UINavigationController *navigation = controller.navigationController;
+    UITabBarController *tab = controller.tabBarController;
+    UIWindow *window = controller.viewIfLoaded.window;
+    UIWindowScene *scene = window.windowScene;
     NSMutableArray<NSString *> *stack = [NSMutableArray array];
     for (UIViewController *entry in navigation.viewControllers ?: @[]) {
         if (stack.count >= MFPlatformProbeMaximumNavigationDepth) {
@@ -446,19 +513,21 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
     }
     NSArray *lists = [self visibleListSnapshotsInView:
         controller.viewIfLoaded];
-    NSLog(@"[MeiFlow] conversation-abi event=page platform=%@ sequence=%lu controller=%@ chain=%@ navigation=%@ stack=%@ stackCount=%lu tab=%@ windowAttached=1 sceneClass=%@ lists=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+    NSLog(@"[MeiFlow] conversation-abi event=page platform=%@ sequence=%lu controller=%@ chain=%@ navigation=%@ navigationChain=%@ stack=%@ stackCount=%lu tab=%@ tabChain=%@ windowAttached=1 windowClass=%@ windowChain=%@ sceneClass=%@ sceneChain=%@ lists=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
           self.platformIdentifier,
           (unsigned long)sequence,
           className,
           MFPlatformProbeClassChain(controller.class),
           navigation == nil ? @"" : NSStringFromClass(navigation.class),
+          MFPlatformProbeClassChain(navigation.class),
           stack,
           (unsigned long)navigation.viewControllers.count,
-          controller.tabBarController == nil ? @"" :
-            NSStringFromClass(controller.tabBarController.class),
-          controller.viewIfLoaded.window.windowScene == nil ? @"" :
-            NSStringFromClass(
-                controller.viewIfLoaded.window.windowScene.class),
+          tab == nil ? @"" : NSStringFromClass(tab.class),
+          MFPlatformProbeClassChain(tab.class),
+          window == nil ? @"" : NSStringFromClass(window.class),
+          MFPlatformProbeClassChain(window.class),
+          scene == nil ? @"" : NSStringFromClass(scene.class),
+          MFPlatformProbeClassChain(scene.class),
           lists);
     if (MFPlatformProbeRuntimeClassIsRelevant(
             self.platformIdentifier, className)) {
@@ -509,6 +578,7 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
     self.started = YES;
     NSLog(@"[MeiFlow] conversation-abi event=started platform=%@ processIdentity=1 observerOnly=1 metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 contentCaptured=0 navigationMutated=0",
           self.platformIdentifier);
+    [self emitABI189Expectations];
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
                                  (int64_t)(0.6 * NSEC_PER_SEC)),
