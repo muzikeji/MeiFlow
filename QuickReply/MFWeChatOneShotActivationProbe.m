@@ -1,4 +1,5 @@
 #import "MFWeChatOneShotActivationProbe.h"
+#import "MFQuickReplyPlatform.h"
 #import "MFWeChatConversationAdapter.h"
 #import "MFWeChatQuickReplyPassiveNavigationProbe.h"
 
@@ -14,9 +15,6 @@
 #import <ptrauth.h>
 #endif
 
-static NSString * const MFQRD1WeChatBundleIdentifier = @"com.tencent.xin";
-static NSString * const MFQRD1WeChatVersion = @"8.0.75";
-static NSString * const MFQRD1WeChatBuild = @"8.0.75.33";
 static CFStringRef const MFQRD1ArmDarwinNotification =
     CFSTR("com.xcode.meiflow.quickreply.d1.arm");
 static NSString * const MFQRD1ManagerClassName = @"MMMsgLogicManager";
@@ -78,7 +76,7 @@ typedef NS_ENUM(NSUInteger, MFQRD1PatternStage) {
 @property (nonatomic, assign) BOOL armListenerRegistered;
 
 - (void)handleArmNotificationOnMainThread;
-- (BOOL)hostVersionMatches;
+- (BOOL)hostMatches;
 
 @end
 
@@ -305,13 +303,13 @@ static UIWindow *MFQRD1NavigationWindow(id navigationController) {
 
 - (void)handleArmNotificationOnMainThread {
     NSParameterAssert(NSThread.isMainThread);
-    BOOL hostMatches = [self hostVersionMatches];
+    BOOL hostMatches = [self hostMatches];
     BOOL liveHookAdmission = self.fullNavigationHookAdmitted &&
         [[MFWeChatQuickReplyPassiveNavigationProbe sharedProbe]
             isD1FullNavigationHookCurrentlyAdmitted];
     if (!hostMatches || !liveHookAdmission || self.oneShotConsumed ||
         self.diagnosticArmed || self.activationInvocationInProgress) {
-        NSString *reason = !hostMatches ? @"host-version" :
+        NSString *reason = !hostMatches ? @"host-process" :
             (!liveHookAdmission ? @"full-hook-admission" :
              (self.oneShotConsumed ? @"one-shot-consumed" :
               (self.diagnosticArmed ? @"already-armed" :
@@ -388,12 +386,9 @@ static UIWindow *MFQRD1NavigationWindow(id navigationController) {
                           memory_order_release);
 }
 
-- (BOOL)hostVersionMatches {
-    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
-    return [NSBundle.mainBundle.bundleIdentifier
-                isEqualToString:MFQRD1WeChatBundleIdentifier] &&
-        [info[@"CFBundleShortVersionString"] isEqual:MFQRD1WeChatVersion] &&
-        [info[@"CFBundleVersion"] isEqual:MFQRD1WeChatBuild];
+- (BOOL)hostMatches {
+    return MFQuickReplyCurrentProcessMatchesPlatform(
+        MFQuickReplyPlatformWeChat);
 }
 
 - (void)consumeWithReason:(NSString *)reason
@@ -436,7 +431,7 @@ static UIWindow *MFQRD1NavigationWindow(id navigationController) {
         *currentTop = top;
     }
     return NSThread.isMainThread &&
-        [self hostVersionMatches] &&
+        [self hostMatches] &&
         self.fullNavigationHookAdmitted &&
         managerClass != Nil && object_getClass(manager) == managerClass &&
         contactClass != Nil && object_getClass(contact) == contactClass &&

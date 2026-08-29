@@ -12,8 +12,6 @@
 #import <ptrauth.h>
 #endif
 
-static NSString * const MFWeChatBundleIdentifier = @"com.tencent.xin";
-
 @interface MFWeChatQuickReplyProbe ()
 
 @property (nonatomic, assign) BOOL started;
@@ -252,8 +250,8 @@ MFWeChatProbeCandidateContracts(void) {
         });
         return;
     }
-    if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:
-            MFWeChatBundleIdentifier]) {
+    if (!MFQuickReplyCurrentProcessMatchesPlatform(
+            MFQuickReplyPlatformWeChat)) {
         return;
     }
     @synchronized (self) {
@@ -262,11 +260,7 @@ MFWeChatProbeCandidateContracts(void) {
         }
         self.started = YES;
     }
-    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
-    NSLog(@"[MeiFlow] quick-reply-probe event=started bundle=%@ version=%@ build=%@ stage=capability-only observerOnly=1 privateInvocation=0 contentCaptured=0",
-          NSBundle.mainBundle.bundleIdentifier ?: @"",
-          info[@"CFBundleShortVersionString"] ?: @"",
-          info[@"CFBundleVersion"] ?: @"");
+    NSLog(@"[MeiFlow] quick-reply-probe event=started processIdentity=1 capabilityDiscovery=started versionRead=0 stage=capability-only observerOnly=1 privateInvocation=0 contentCaptured=0");
 
     __weak typeof(self) weakSelf = self;
     MFWeChatConversationAdapter *conversationAdapter =

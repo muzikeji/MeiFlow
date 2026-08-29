@@ -52,13 +52,20 @@ count_exactly "$MF_MAKEFILE" \
     "QuickReply/MFWeChatConversationKindProbe.m" 1 \
     "Makefile must link one kind probe"
 
-contains "$MF_SOURCE" \
-    'MFWeChatKindProbeBundleIdentifier =' \
-    "kind probe must independently gate the host bundle"
-contains "$MF_SOURCE" 'MFWeChatKindProbeVersion = @"8.0.75"' \
-    "kind probe must pin the inspected WeChat version"
-contains "$MF_SOURCE" 'MFWeChatKindProbeBuild = @"8.0.75.33"' \
-    "kind probe must pin the inspected WeChat build"
+contains "$MF_SOURCE" '#import "MFQuickReplyPlatform.h"' \
+    "kind probe must import centralized platform identity"
+contains "$MF_SOURCE" 'MFQuickReplyCurrentProcessMatchesPlatform(' \
+    "kind probe must use centralized platform process identity"
+contains "$MF_SOURCE" 'MFQuickReplyPlatformWeChat' \
+    "kind probe must request exact WeChat process identity"
+for obsolete in MFWeChatKindProbeBundleIdentifier \
+                MFWeChatKindProbeVersion MFWeChatKindProbeBuild \
+                CFBundleShortVersionString CFBundleVersion 8.0.75; do
+    excludes "$MF_SOURCE" "$obsolete" \
+        "kind probe must not retain version admission token $obsolete"
+done
+excludes "$MF_HEADER" 'Version-pinned' \
+    "kind-probe header must describe capability admission"
 contains "$MF_SOURCE" \
     'MFWeChatKindProbeContactClassName = @"CContact"' \
     "receiver class must be exact"
@@ -93,7 +100,7 @@ count_exactly "$MF_SOURCE" 'NSSelectorFromString(' 3 \
     "only the verified kind dispatch chain may be resolved"
 
 assert_sequence "$MF_SOURCE" \
-    'MFWeChatKindProbeBundleIdentifier' \
+    'MFQuickReplyCurrentProcessMatchesPlatform(' \
     'object_getClass(conversationObject) != contactClass' \
     'MFWeChatKindProbeDirectMethod(baseClass, selector)' \
     'strcmp(types, MFWeChatKindProbeExpectedTypes)' \

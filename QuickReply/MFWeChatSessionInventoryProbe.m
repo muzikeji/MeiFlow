@@ -1,6 +1,7 @@
 #import "MFWeChatSessionInventoryProbe.h"
 #import "MFWeChatConversationAdapter.h"
 #import "MFQuickReplyLimits.h"
+#import "MFQuickReplyPlatform.h"
 
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
@@ -13,9 +14,6 @@
 #import <ptrauth.h>
 #endif
 
-static NSString * const MFInventoryBundleIdentifier = @"com.tencent.xin";
-static NSString * const MFInventoryVersion = @"8.0.75";
-static NSString * const MFInventoryBuild = @"8.0.75.33";
 static uint32_t const MFInventoryMaximumReportedSessionCount =
     MFQuickReplySessionCountSafetyLimit;
 static NSUInteger const MFInventoryMaximumClassChainDepth = 8;
@@ -73,12 +71,8 @@ typedef int64_t (*MFInventoryUnreadCountIMP)(id, SEL, id);
 }
 
 static BOOL MFInventoryHostMatches(void) {
-    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
-    return [NSBundle.mainBundle.bundleIdentifier
-                isEqualToString:MFInventoryBundleIdentifier] &&
-        [info[@"CFBundleShortVersionString"]
-            isEqualToString:MFInventoryVersion] &&
-        [info[@"CFBundleVersion"] isEqualToString:MFInventoryBuild];
+    return MFQuickReplyCurrentProcessMatchesPlatform(
+        MFQuickReplyPlatformWeChat);
 }
 
 static const void *MFInventoryNormalizedIMP(IMP implementation) {

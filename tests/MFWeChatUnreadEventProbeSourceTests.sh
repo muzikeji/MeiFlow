@@ -49,10 +49,18 @@ contains "$MF_MAKEFILE" 'QuickReply/MFWeChatUnreadEventProbe.m' \
     "production Makefile must link the unread-event probe"
 contains "$MF_PROBE" '[[MFWeChatUnreadEventProbe sharedProbe] start];' \
     "the exact WeChat root probe must start the unread-event probe"
-contains "$MF_SOURCE" 'MFUnreadEventVersion = @"8.0.75"' \
-    "event hooks must pin the exact WeChat version"
-contains "$MF_SOURCE" 'MFUnreadEventBuild = @"8.0.75.33"' \
-    "event hooks must pin the exact WeChat build"
+contains "$MF_SOURCE" '#import "MFQuickReplyPlatform.h"' \
+    "event hooks must import centralized platform identity"
+contains "$MF_SOURCE" 'MFQuickReplyCurrentProcessMatchesPlatform(' \
+    "event hooks must use centralized platform process identity"
+contains "$MF_SOURCE" 'MFQuickReplyPlatformWeChat' \
+    "event hooks must request exact WeChat process identity"
+for obsolete in MFUnreadEventBundleIdentifier MFUnreadEventVersion \
+                MFUnreadEventBuild CFBundleShortVersionString \
+                CFBundleVersion 8.0.75; do
+    excludes "$MF_SOURCE" "$obsolete" \
+        "event hooks must not retain version admission token $obsolete"
+done
 contains "$MF_SOURCE" 'MFUnreadNotifyNewMsgTypes =' \
     "new-message hook must own a fixed ABI"
 contains "$MF_SOURCE" '"v32@0:8@16q24"' \

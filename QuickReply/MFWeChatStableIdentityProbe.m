@@ -1,4 +1,5 @@
 #import "MFWeChatStableIdentityProbe.h"
+#import "MFQuickReplyPlatform.h"
 
 #import <CommonCrypto/CommonDigest.h>
 #import <CommonCrypto/CommonHMAC.h>
@@ -16,10 +17,6 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-static NSString * const MFWeChatStableIdentityProbeBundleIdentifier =
-    @"com.tencent.xin";
-static NSString * const MFWeChatStableIdentityProbeVersion = @"8.0.75";
-static NSString * const MFWeChatStableIdentityProbeBuild = @"8.0.75.33";
 static NSString * const MFWeChatStableIdentityProbeContactClassName =
     @"CContact";
 static NSString * const MFWeChatStableIdentityProbeBaseClassName =
@@ -30,7 +27,7 @@ static const char * const MFWeChatStableIdentityProbeExpectedTypes =
     "@16@0:8";
 static unsigned int const
     MFWeChatStableIdentityProbeExpectedArgumentCount = 2;
-// Static IMP 0x100cadd10 in the exact 8.0.75.33 WeChat main executable.
+// Static IMP in the inspected WeChat main executable.
 static uintptr_t const
     MFWeChatStableIdentityProbeExpectedImageOffset = 0x00cadd10;
 static NSUInteger const MFWeChatStableIdentityDiagnosticKeyLength = 32;
@@ -385,13 +382,8 @@ MFWeChatProbeStableIdentity(id _Nullable conversationObject) {
             MFWeChatStableIdentityProbeReasonWrongExecutionContext);
     }
 
-    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
-    if (![NSBundle.mainBundle.bundleIdentifier
-            isEqualToString:MFWeChatStableIdentityProbeBundleIdentifier] ||
-        ![info[@"CFBundleShortVersionString"]
-            isEqual:MFWeChatStableIdentityProbeVersion] ||
-        ![info[@"CFBundleVersion"]
-            isEqual:MFWeChatStableIdentityProbeBuild]) {
+    if (!MFQuickReplyCurrentProcessMatchesPlatform(
+            MFQuickReplyPlatformWeChat)) {
         return MFWeChatStableIdentityProbeFailure(
             MFWeChatStableIdentityProbeReasonHostMismatch);
     }

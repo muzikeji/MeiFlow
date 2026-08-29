@@ -54,13 +54,23 @@ count_exactly "$MF_MAKEFILE" \
     "QuickReply/MFWeChatDockEligibilityProbe.m" 1 \
     "Makefile must link one Dock-eligibility probe"
 
-contains "$MF_SOURCE" \
-    'MFWeChatEligibilityProbeBundleIdentifier =' \
-    "probe must independently gate the WeChat bundle"
-contains "$MF_SOURCE" 'MFWeChatEligibilityProbeVersion = @"8.0.75"' \
-    "probe must pin the inspected WeChat version"
-contains "$MF_SOURCE" 'MFWeChatEligibilityProbeBuild = @"8.0.75.33"' \
-    "probe must pin the inspected WeChat build"
+contains "$MF_SOURCE" '#import "MFQuickReplyPlatform.h"' \
+    "probe must import centralized platform identity"
+contains "$MF_SOURCE" 'MFQuickReplyCurrentProcessMatchesPlatform(' \
+    "probe must use centralized platform process identity"
+contains "$MF_SOURCE" 'MFQuickReplyPlatformWeChat' \
+    "probe must request exact WeChat process identity"
+for obsolete in MFWeChatEligibilityProbeBundleIdentifier \
+                MFWeChatEligibilityProbeVersion \
+                MFWeChatEligibilityProbeBuild \
+                CFBundleShortVersionString CFBundleVersion 8.0.75; do
+    excludes "$MF_SOURCE" "$obsolete" \
+        "probe must not retain version admission token $obsolete"
+done
+excludes "$MF_HEADER" 'Version-pinned' \
+    "probe header must describe capability admission"
+excludes "$MF_HEADER" 'versioned platform' \
+    "probe header must not direct future App-version admission"
 contains "$MF_SOURCE" \
     'MFWeChatEligibilityProbeContactClassName =' \
     "probe must pin the receiver class"
@@ -94,7 +104,7 @@ excludes "$MF_SOURCE" 'class_getSuperclass' \
     "the brand getter must not be accepted from an inherited fallback"
 
 assert_sequence "$MF_SOURCE" \
-    'NSBundle.mainBundle.bundleIdentifier' \
+    'MFQuickReplyCurrentProcessMatchesPlatform(' \
     'object_getClass(conversationObject) != contactClass' \
     'MFWeChatEligibilityProbeDirectMethod(' \
     'strcmp(types, MFWeChatEligibilityProbeExpectedTypes)' \

@@ -1,4 +1,5 @@
 #import "MFWeChatDockEligibilityProbe.h"
+#import "MFQuickReplyPlatform.h"
 
 #import <dlfcn.h>
 #import <objc/runtime.h>
@@ -10,10 +11,6 @@
 #import <ptrauth.h>
 #endif
 
-static NSString * const MFWeChatEligibilityProbeBundleIdentifier =
-    @"com.tencent.xin";
-static NSString * const MFWeChatEligibilityProbeVersion = @"8.0.75";
-static NSString * const MFWeChatEligibilityProbeBuild = @"8.0.75.33";
 static NSString * const MFWeChatEligibilityProbeContactClassName =
     @"CContact";
 static NSString * const MFWeChatEligibilityProbeSelectorName =
@@ -21,7 +18,7 @@ static NSString * const MFWeChatEligibilityProbeSelectorName =
 static const char * const MFWeChatEligibilityProbeExpectedTypes =
     "B16@0:8";
 static unsigned int const MFWeChatEligibilityProbeExpectedArgumentCount = 2;
-// Static IMP 0x100cb5284 in the exact 8.0.75.33 main executable.
+// Static IMP in the inspected WeChat main executable.
 static uintptr_t const MFWeChatEligibilityProbeExpectedImageOffset =
     0x00cb5284;
 
@@ -109,13 +106,8 @@ static BOOL MFWeChatEligibilityProbeImplementationContract(
 
 MFWeChatDockEligibilityProbeResult
 MFWeChatProbeDockEligibility(id conversationObject) {
-    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
-    if (![NSBundle.mainBundle.bundleIdentifier
-            isEqualToString:MFWeChatEligibilityProbeBundleIdentifier] ||
-        ![info[@"CFBundleShortVersionString"]
-            isEqual:MFWeChatEligibilityProbeVersion] ||
-        ![info[@"CFBundleVersion"]
-            isEqual:MFWeChatEligibilityProbeBuild]) {
+    if (!MFQuickReplyCurrentProcessMatchesPlatform(
+            MFQuickReplyPlatformWeChat)) {
         return MFWeChatEligibilityProbeFailure(
             MFWeChatDockEligibilityProbeReasonHostMismatch);
     }

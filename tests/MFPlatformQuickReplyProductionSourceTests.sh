@@ -17,6 +17,7 @@ sh "$MF_TEST_DIR/materialize_local_includes.sh" \
 MF_SESSION="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.m"
 MF_STORE="$MF_PROJECT_DIR/QuickReply/MFQuickReplySpringBoardStore.m"
 MF_PLATFORM="$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m"
+MF_PLATFORM_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.h"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_WECHAT_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReply.plist"
 MF_QQ_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReplyQQ.plist"
@@ -408,6 +409,24 @@ fi
 
 require "$MF_ADAPTER" 'MFObservedDouyinSelectOffset = 524069020' \
     'Douyin connector is not pinned to the observed ABI'
+require "$MF_ADAPTER" 'MFQuickReplyCurrentProcessMatchesPlatform(platform)' \
+    'platform runtime must use centralized exact process identity'
+require "$MF_ADAPTER" \
+    'processIdentity=1 capabilityDiscovery=started versionRead=0' \
+    'platform runtime startup log must state versionless capability discovery'
+for obsolete in MFObservedQQVersion MFObservedQQBuild \
+                MFObservedDouyinVersion MFObservedDouyinBuild \
+                CFBundleShortVersionString CFBundleVersion \
+                9.3.35 9.3.35.609 39.9.0 399017 exactVersion= \
+                version-pinned; do
+    reject "$MF_ADAPTER" "$obsolete" \
+        "platform runtime must not retain version admission token: $obsolete"
+done
+require "$MF_PLATFORM_HEADER" \
+    'A platform adapter admits exact process identity, then independently gates' \
+    'platform adapter contract must separate process identity from capability safety'
+reject "$MF_PLATFORM_HEADER" 'exact App-version gate' \
+    'platform adapter contract must not require an App-version gate'
 require "$MF_ADAPTER" 'MFObservedQQContextOffset = 134031840' \
     'QQ completion getter is not pinned'
 require "$MF_ADAPTER" 'collectionView:didSelectItemAtIndexPath:' \

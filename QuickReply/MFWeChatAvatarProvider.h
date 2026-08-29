@@ -33,9 +33,11 @@ typedef NS_ENUM(NSUInteger, MFWeChatAvatarProviderReason) {
 
 @end
 
-// Version-pinned, main-thread-only conversion of WeChat's already-resolved
-// native contact avatar into bounded image bytes. It does not read or return a
-// username, display name, URL, message, database row, or native object.
+// Process-identity-gated, main-thread-only conversion of WeChat's
+// already-resolved native contact avatar into bounded image bytes. Its private
+// getter remains closed by the fixed receiver/type/image/offset contract. It
+// does not read or return a username, display name, URL, message, database row,
+// or native object.
 FOUNDATION_EXPORT MFWeChatAvatarProviderResult *
 MFWeChatCopyConversationAvatar(id _Nullable conversationObject);
 

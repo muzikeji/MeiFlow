@@ -98,7 +98,7 @@ assert_log_formats_exclude_sensitive_values() {
 [ -f "$MF_PROBE_SOURCE" ] || fail "probe source is missing"
 
 # Integration is deliberately narrow: the probe is linked once and starts once,
-# only inside the existing non-SpringBoard branch for the exact WeChat bundle.
+# only inside the existing non-SpringBoard branch for the exact WeChat process.
 count_exactly "$MF_MAKEFILE" "QuickReply/MFWeChatQuickReplyProbe.m" 1 \
     "Makefile must link exactly one probe implementation"
 count_exactly "$MF_TWEAK_SOURCE" '#import "QuickReply/MFWeChatQuickReplyProbe.h"' 1 \
@@ -112,14 +112,24 @@ assert_sequence "$MF_TWEAK_SOURCE" \
     'case MFQuickReplyPlatformWeChat:' \
     '[[MFWeChatQuickReplyProbe sharedProbe] start];' \
     "WeChat adapter startup must remain inside the non-SpringBoard platform dispatch"
-contains "$MF_PROBE_SOURCE" \
-    'static NSString * const MFWeChatBundleIdentifier = @"com.tencent.xin";' \
-    "probe must own the exact WeChat bundle identifier"
+contains "$MF_PROBE_SOURCE" 'MFQuickReplyCurrentProcessMatchesPlatform(' \
+    "probe must use centralized platform process identity"
+contains "$MF_PROBE_SOURCE" 'MFQuickReplyPlatformWeChat' \
+    "probe must request exact WeChat process identity"
 assert_sequence "$MF_PROBE_SOURCE" \
     '- (void)start {' \
-    'if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:' \
-    'MFWeChatBundleIdentifier]) {' \
-    "probe start must independently enforce the exact bundle gate"
+    'MFQuickReplyCurrentProcessMatchesPlatform(' \
+    'MFQuickReplyPlatformWeChat)) {' \
+    "probe start must independently enforce exact process identity"
+for obsolete in MFWeChatBundleIdentifier CFBundleShortVersionString \
+                CFBundleVersion 'version=%@' 'build=%@'; do
+    excludes "$MF_PROBE_SOURCE" "$obsolete" \
+        "probe must not retain version/build startup token $obsolete"
+done
+contains "$MF_PROBE_SOURCE" 'processIdentity=1 capabilityDiscovery=started versionRead=0' \
+    "probe startup log must state versionless capability discovery"
+excludes "$MF_PROBE_HEADER" 'exact installed WeChat build' \
+    "probe header must describe capability discovery without an App build gate"
 
 # Stage A may inventory private class and selector names, but it must never
 # invoke, replace, hook, or synthesize a private implementation.

@@ -1,5 +1,6 @@
 #import "MFWeChatConversationAdapter.h"
 #import "MFQuickReplyDockProjectionPolicy.h"
+#import "MFQuickReplyPlatform.h"
 #import "MFWeChatAvatarProvider.h"
 #import "MFWeChatConversationKindProbe.h"
 #import "MFWeChatDockEligibilityProbe.h"
@@ -18,12 +19,10 @@
 #import <string.h>
 
 static NSString * const MFWeChatConversationAdapterIdentifier =
-    @"wechat-8.0.75.33-observed-contact-v1";
+    @"wechat-observed-contact-v1";
 static NSString * const MFWeChatConversationClassName = @"CContact";
 static NSString * const MFWeChatListControllerClassName =
     @"NewMainFrameViewController";
-static NSString * const MFWeChatExpectedVersion = @"8.0.75";
-static NSString * const MFWeChatExpectedBuild = @"8.0.75.33";
 static NSUInteger const MFWeChatRegistryDiagnosticMaximum = 32;
 static NSUInteger const MFWeChatAvatarMaximumAttemptCount = 3;
 static NSTimeInterval const MFWeChatListVisibilityObservationInterval = 0.50;
@@ -258,7 +257,7 @@ static BOOL MFWeChatAdapterUnreadManagerContract(id managerProxy) {
 // Platform-private staged evidence. A verified non-brand result is cached so
 // the private getter is not repeated. In this adapter, the exact native chat
 // navigation observation plus verified NonGroup and verified NonBrand evidence
-// together form the current version-pinned personal-chat admission contract.
+// together form the current capability-gated personal-chat admission contract.
 @property (nonatomic, strong)
     NSMutableDictionary<MFQuickReplySessionKey *, NSValue *>
         *brandProbeResultByKey;
@@ -280,12 +279,8 @@ static BOOL MFWeChatAdapterUnreadManagerContract(id managerProxy) {
 @end
 
 static BOOL MFWeChatAdapterHostMatches(void) {
-    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
-    return [NSBundle.mainBundle.bundleIdentifier
-                isEqualToString:MFConversationPlatformWeChatIdentifier] &&
-        [info[@"CFBundleShortVersionString"]
-            isEqual:MFWeChatExpectedVersion] &&
-        [info[@"CFBundleVersion"] isEqual:MFWeChatExpectedBuild];
+    return MFQuickReplyCurrentProcessMatchesPlatform(
+        MFQuickReplyPlatformWeChat);
 }
 
 static UINavigationController *MFWeChatAdapterNavigation(id object) {
@@ -1735,13 +1730,9 @@ static NSData *MFWeChatDefaultConversationAvatarData(void) {
                            managerObject:(id)managerObject
                 deferSnapshotPublication:(BOOL)deferSnapshotPublication
                                   atDate:(NSDate *)date {
-    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
     Class contactClass = NSClassFromString(MFWeChatConversationClassName);
     Class managerClass = NSClassFromString(@"MMMsgLogicManager");
-    BOOL hostMatches = [NSBundle.mainBundle.bundleIdentifier
-        isEqualToString:MFConversationPlatformWeChatIdentifier] &&
-        [info[@"CFBundleShortVersionString"] isEqual:@"8.0.75"] &&
-        [info[@"CFBundleVersion"] isEqual:@"8.0.75.33"];
+    BOOL hostMatches = MFWeChatAdapterHostMatches();
     BOOL objectMatches = conversationObject != nil &&
         contactClass != Nil && object_getClass(conversationObject) == contactClass;
     BOOL managerMatches = managerObject == nil ||

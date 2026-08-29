@@ -2,9 +2,9 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// D1 is a version-pinned, process-local behavioral diagnostic. It observes a
-// deliberate native A/B/A sequence and may issue exactly one A -> B activation.
-// Platform-private objects are kept only as weak anchors.
+// D1 is a process-identity and capability-gated behavioral diagnostic. It
+// observes a deliberate native A/B/A sequence and may issue exactly one A -> B
+// activation. Platform-private objects are kept only as weak anchors.
 @interface MFWeChatOneShotActivationProbe : NSObject
 
 + (instancetype)sharedProbe;

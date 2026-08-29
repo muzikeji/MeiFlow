@@ -485,7 +485,7 @@ static NSUInteger MFQuickReplyEvictionClass(
     record.lastObservedAt = [NSDate date];
     // Persistence restores ordering/activation values only. Current-process
     // native observation is the sole evidence that may be carried into the
-    // registry before the adapter reruns version-pinned probes.
+    // registry before the adapter reruns private capability probes.
     record.capabilities = capabilities &
         (MFQuickReplySessionCapabilityObserved |
          MFQuickReplySessionCapabilityEnumerated);

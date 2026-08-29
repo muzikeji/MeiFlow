@@ -1,4 +1,5 @@
 #import "MFWeChatUnreadEventProbe.h"
+#import "MFQuickReplyPlatform.h"
 #import "MFWeChatConversationAdapter.h"
 
 #import <dlfcn.h>
@@ -21,9 +22,6 @@ extern void MSHookMessageEx(Class _class,
                             IMP *old);
 #endif
 
-static NSString * const MFUnreadEventBundleIdentifier = @"com.tencent.xin";
-static NSString * const MFUnreadEventVersion = @"8.0.75";
-static NSString * const MFUnreadEventBuild = @"8.0.75.33";
 static NSString * const MFUnreadEventClassName = @"MMNewSessionMgr";
 static const char * const MFUnreadNotifyNewMsgTypes =
     "v32@0:8@16q24";
@@ -51,12 +49,8 @@ static _Atomic(uint64_t) MFUnreadEventSequence = 0;
 @end
 
 static BOOL MFUnreadEventHostMatches(void) {
-    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
-    return [NSBundle.mainBundle.bundleIdentifier
-                isEqualToString:MFUnreadEventBundleIdentifier] &&
-        [info[@"CFBundleShortVersionString"]
-            isEqualToString:MFUnreadEventVersion] &&
-        [info[@"CFBundleVersion"] isEqualToString:MFUnreadEventBuild];
+    return MFQuickReplyCurrentProcessMatchesPlatform(
+        MFQuickReplyPlatformWeChat);
 }
 
 static Class MFUnreadDirectMethodOwner(Class cls, SEL selector) {

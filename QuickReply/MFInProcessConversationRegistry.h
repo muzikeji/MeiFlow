@@ -51,7 +51,7 @@ typedef NS_OPTIONS(NSUInteger, MFQuickReplySessionCapability) {
     MFQuickReplySessionCapabilityObserved = 1 << 0,
     MFQuickReplySessionCapabilityConversationKind = 1 << 1,
     MFQuickReplySessionCapabilityDockEligibility = 1 << 2,
-    // Proven by the exact version-pinned session inventory. This is a
+    // Proven by the exact capability-gated session inventory. This is a
     // current-generation CContact anchor, not navigation evidence.
     MFQuickReplySessionCapabilityEnumerated = 1 << 3
 };

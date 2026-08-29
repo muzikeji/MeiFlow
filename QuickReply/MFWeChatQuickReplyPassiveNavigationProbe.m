@@ -1,4 +1,5 @@
 #import "MFWeChatQuickReplyPassiveNavigationProbe.h"
+#import "MFQuickReplyPlatform.h"
 #import "MFWeChatConversationAdapter.h"
 #import "MFWeChatExistingSurfaceConnector.h"
 #import "MFWeChatOneShotActivationProbe.h"
@@ -25,9 +26,6 @@ extern void MSHookMessageEx(Class _class,
                             IMP *old);
 #endif
 
-static NSString * const MFQRWeChatBundleIdentifier = @"com.tencent.xin";
-static NSString * const MFQRWeChatVersion = @"8.0.75";
-static NSString * const MFQRWeChatBuild = @"8.0.75.33";
 static NSString * const MFQRLogicManagerClassName = @"MMMsgLogicManager";
 static NSString * const MFQRPushSelectorName =
     @"PushLogicControllerByContact:navigationController:animated:jumpToLocationNode:reuse:extraInfo:completion:";
@@ -691,12 +689,9 @@ static __attribute__((noinline)) void MFQRHookPushLogicController(
         });
         return;
     }
-    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
-    if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:
-            MFQRWeChatBundleIdentifier] ||
-        ![info[@"CFBundleShortVersionString"] isEqual:MFQRWeChatVersion] ||
-        ![info[@"CFBundleVersion"] isEqual:MFQRWeChatBuild]) {
-        NSLog(@"[MeiFlow] quick-reply-navigation-probe event=install-rejected reason=host-version-mismatch observerOnly=1");
+    if (!MFQuickReplyCurrentProcessMatchesPlatform(
+            MFQuickReplyPlatformWeChat)) {
+        NSLog(@"[MeiFlow] quick-reply-navigation-probe event=install-rejected reason=host-process-mismatch observerOnly=1");
         return;
     }
     @synchronized (self) {

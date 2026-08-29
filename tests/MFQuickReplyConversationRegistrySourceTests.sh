@@ -133,7 +133,15 @@ contains "$MF_ADAPTER" 'MFWeChatConversationClassName = @"CContact"' \
     "WeChat adapter must use only the class proven by Stage C"
 contains "$MF_ADAPTER" \
     'MFWeChatConversationAdapterIdentifier =' \
-    "WeChat adapter must be independently versioned"
+    "WeChat adapter must retain a stable process-local registry identifier"
+contains "$MF_ADAPTER" '@"wechat-observed-contact-v1"' \
+    "WeChat adapter identifier must be stable, nonempty, and version-neutral"
+excludes "$MF_ADAPTER" '@"wechat-8.0.75.33-observed-contact-v1"' \
+    "WeChat adapter identifier must not encode an App version"
+excludes "$MF_HEADER" 'version-pinned' \
+    "registry header must describe capability evidence without App-version admission"
+excludes "$MF_SOURCE" 'version-pinned' \
+    "registry restore path must describe capability evidence without App-version admission"
 contains "$MF_ADAPTER" 'NSPointerFunctionsObjectPointerPersonality' \
     "native identity must use object pointer personality"
 count_exactly "$MF_ADAPTER" 'NSPointerFunctionsWeakMemory' 4 \

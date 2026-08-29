@@ -3,6 +3,7 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
+MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventoryProbe.h"
 MF_SOURCE="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventoryProbe.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
@@ -22,8 +23,23 @@ excludes() {
 }
 
 [ -f "$MF_SOURCE" ] || fail "probe source is missing"
+[ -f "$MF_HEADER" ] || fail "probe header is missing"
 contains "$MF_MAKEFILE" 'QuickReply/MFWeChatSessionInventoryProbe.m' \
     "probe must be linked"
+contains "$MF_SOURCE" '#import "MFQuickReplyPlatform.h"' \
+    "inventory must import centralized platform identity"
+contains "$MF_SOURCE" 'MFQuickReplyCurrentProcessMatchesPlatform(' \
+    "inventory must use centralized platform process identity"
+contains "$MF_SOURCE" 'MFQuickReplyPlatformWeChat' \
+    "inventory must request exact WeChat process identity"
+for obsolete in MFInventoryBundleIdentifier MFInventoryVersion \
+                MFInventoryBuild CFBundleShortVersionString \
+                CFBundleVersion 8.0.75; do
+    excludes "$MF_SOURCE" "$obsolete" \
+        "inventory must not retain version admission token $obsolete"
+done
+excludes "$MF_HEADER" 'Exact-build' \
+    "inventory header must describe capability admission"
 contains "$MF_SOURCE" 'MFQuickReplySessionCountSafetyLimit' \
     "reported count must retain an ABI corruption safety ceiling"
 excludes "$MF_SOURCE" 'MFInventoryMaximumSampleCount' \

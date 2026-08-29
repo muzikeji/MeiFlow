@@ -7,6 +7,7 @@ MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/MFWeChatConversationAdapter.m"
 MF_CONNECTOR_H="$MF_PROJECT_DIR/QuickReply/MFWeChatExistingSurfaceConnector.h"
 MF_CONNECTOR_M="$MF_PROJECT_DIR/QuickReply/MFWeChatExistingSurfaceConnector.m"
+MF_PROBE_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatStableIdentityProbe.h"
 MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatStableIdentityProbe.m"
 
 fail() {
@@ -26,6 +27,23 @@ excludes() {
 
 contains "$MF_MAKEFILE" 'QuickReply/MFWeChatStableIdentityProbe.m' \
     'the exact stable-identity probe must remain linked for adapter-local identity matching'
+contains "$MF_PROBE" '#import "MFQuickReplyPlatform.h"' \
+    'stable-identity probe must import centralized platform identity'
+contains "$MF_PROBE" 'MFQuickReplyCurrentProcessMatchesPlatform(' \
+    'stable-identity probe must use centralized platform process identity'
+contains "$MF_PROBE" 'MFQuickReplyPlatformWeChat' \
+    'stable-identity probe must request exact WeChat process identity'
+for obsolete in MFWeChatStableIdentityProbeBundleIdentifier \
+                MFWeChatStableIdentityProbeVersion \
+                MFWeChatStableIdentityProbeBuild \
+                CFBundleShortVersionString CFBundleVersion 8.0.75; do
+    excludes "$MF_PROBE" "$obsolete" \
+        "stable-identity probe must not retain version admission token $obsolete"
+done
+excludes "$MF_PROBE_HEADER" 'Version-pinned' \
+    'stable-identity header must describe capability admission'
+excludes "$MF_PROBE_HEADER" 'exact version/ABI' \
+    'stable-identity header must not direct future App-version admission'
 excludes "$MF_MAKEFILE" 'QuickReply/MFQuickReplyPersistentStore.m' \
     'the retired WeChat-owned session store must not be restored'
 contains "$MF_ADAPTER" '#import "MFWeChatStableIdentityProbe.h"' \
@@ -82,7 +100,7 @@ excludes "$MF_CONNECTOR_M" 'MFWeChatProbeStableIdentity' \
 excludes "$MF_CONNECTOR_M" 'diagnosticHMACToken' \
     'stable tokens must not cross the adapter boundary'
 contains "$MF_PROBE" 'MFWeChatStableIdentityProbeExpectedImageOffset' \
-    'the private getter must remain exact-build and offset pinned'
+    'the private getter must remain image-offset pinned'
 contains "$MF_PROBE" 'MFWeChatStableIdentityProbeExpectedTypes' \
     'the private getter ABI must remain exact'
 contains "$MF_PROBE" 'CCHmac(kCCHmacAlgSHA256' \

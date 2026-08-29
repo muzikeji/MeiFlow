@@ -1,4 +1,5 @@
 #import "MFWeChatAvatarProvider.h"
+#import "MFQuickReplyPlatform.h"
 #import "MFQuickReplyTransport.h"
 
 #import <UIKit/UIKit.h>
@@ -12,9 +13,6 @@
 #import <ptrauth.h>
 #endif
 
-static NSString * const MFWeChatAvatarBundleIdentifier = @"com.tencent.xin";
-static NSString * const MFWeChatAvatarVersion = @"8.0.75";
-static NSString * const MFWeChatAvatarBuild = @"8.0.75.33";
 static NSString * const MFWeChatAvatarContactClassName = @"CContact";
 static NSString * const MFWeChatAvatarBaseContactClassName = @"CBaseContact";
 static NSString * const MFWeChatAvatarSelectorName = @"getContactHeadImage";
@@ -153,12 +151,8 @@ MFWeChatAvatarProviderResult *MFWeChatCopyConversationAvatar(
         return MFWeChatAvatarFailure(
             MFWeChatAvatarProviderReasonWrongExecutionContext);
     }
-    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
-    if (![NSBundle.mainBundle.bundleIdentifier
-            isEqualToString:MFWeChatAvatarBundleIdentifier] ||
-        ![info[@"CFBundleShortVersionString"]
-            isEqual:MFWeChatAvatarVersion] ||
-        ![info[@"CFBundleVersion"] isEqual:MFWeChatAvatarBuild]) {
+    if (!MFQuickReplyCurrentProcessMatchesPlatform(
+            MFQuickReplyPlatformWeChat)) {
         return MFWeChatAvatarFailure(MFWeChatAvatarProviderReasonHostMismatch);
     }
 

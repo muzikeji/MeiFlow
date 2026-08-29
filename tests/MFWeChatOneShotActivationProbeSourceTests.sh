@@ -230,7 +230,7 @@ assert_sequence "$MF_D1_SOURCE" \
 assert_sequence_five "$MF_D1_SOURCE" \
     '- (void)handleArmNotificationOnMainThread {' \
     'NSParameterAssert(NSThread.isMainThread);' \
-    'BOOL hostMatches = [self hostVersionMatches];' \
+    'BOOL hostMatches = [self hostMatches];' \
     'isD1FullNavigationHookCurrentlyAdmitted' \
     'self.diagnosticArmed = YES;' \
     "main-thread exact-host and live-hook gates must precede arm acceptance"
@@ -273,13 +273,24 @@ do
         "D1 arm state must never persist: $forbidden"
 done
 
-# Exact inspected WeChat host and both native forwarding contracts are pinned.
-contains "$MF_D1_SOURCE" 'MFQRD1WeChatBundleIdentifier = @"com.tencent.xin"' \
-    "D1 host bundle must be exact"
-contains "$MF_D1_SOURCE" 'MFQRD1WeChatVersion = @"8.0.75"' \
-    "D1 host version must be exact"
-contains "$MF_D1_SOURCE" 'MFQRD1WeChatBuild = @"8.0.75.33"' \
-    "D1 host build must be exact"
+# Exact WeChat process identity and both native forwarding contracts are pinned.
+contains "$MF_D1_SOURCE" '#import "MFQuickReplyPlatform.h"' \
+    "D1 must import centralized platform identity"
+contains "$MF_D1_SOURCE" 'MFQuickReplyCurrentProcessMatchesPlatform(' \
+    "D1 must use centralized platform process identity"
+contains "$MF_D1_SOURCE" 'MFQuickReplyPlatformWeChat' \
+    "D1 must request exact WeChat process identity"
+contains "$MF_D1_SOURCE" '- (BOOL)hostMatches {' \
+    "D1 must retain an independently reusable host helper"
+for obsolete in MFQRD1WeChatBundleIdentifier MFQRD1WeChatVersion \
+                MFQRD1WeChatBuild hostVersionMatches \
+                CFBundleShortVersionString CFBundleVersion 8.0.75 \
+                host-version; do
+    excludes "$MF_D1_SOURCE" "$obsolete" \
+        "D1 must not retain version admission token $obsolete"
+done
+excludes "$MF_D1_HEADER" 'version-pinned' \
+    "D1 header must describe capability admission"
 contains "$MF_D1_SOURCE" \
     '@"PushLogicControllerByContact:navigationController:animated:jumpToLocationNode:"' \
     "the invoked short selector must be exact"

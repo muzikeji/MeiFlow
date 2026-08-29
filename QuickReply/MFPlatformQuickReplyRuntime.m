@@ -22,11 +22,6 @@
 extern void MSHookMessageEx(Class _class, SEL message, IMP hook, IMP *old);
 #endif
 
-static NSString * const MFObservedQQVersion = @"9.3.35";
-static NSString * const MFObservedQQBuild = @"9.3.35.609";
-static NSString * const MFObservedDouyinVersion = @"39.9.0";
-static NSString * const MFObservedDouyinBuild = @"399017";
-
 static NSString * const MFObservedQQRecentControllerClass =
     @"QQRecentController";
 static uint64_t const MFObservedQQListPartOffset = 2114740;
@@ -47,7 +42,7 @@ static uint64_t const MFObservedQQCurrentPeerUINOffset = 103705312;
 static uint64_t const MFObservedQQCurrentPeerNameOffset = 103705468;
 static uint64_t const MFObservedQQCurrentAvatarURLOffset = 103705528;
 static uint64_t const MFObservedQQCurrentAvatarPathOffset = 103705548;
-// QQ 9.3.35.609 global recent-contact service. Candidate 105 only invokes
+// Observed QQ global recent-contact service. Candidate 105 only invokes
 // the class/session/service getters and the synchronous read-only list getter;
 // the two jump methods are contract-checked but never called.
 static NSString * const MFObservedQQKernelWrapperClass =
@@ -766,20 +761,12 @@ static BOOL MFPlatformRuntimeHostMatches(
     MFQuickReplyPlatform *platformOut
 ) {
     NSString *bundle = NSBundle.mainBundle.bundleIdentifier ?: @"";
-    NSDictionary *info = NSBundle.mainBundle.infoDictionary;
     MFQuickReplyPlatform platform =
         MFQuickReplyPlatformFromBundleIdentifier(bundle);
-    BOOL qq = platform == MFQuickReplyPlatformQQ &&
-        [NSProcessInfo.processInfo.processName isEqualToString:@"QQ"] &&
-        [info[@"CFBundleShortVersionString"]
-            isEqualToString:MFObservedQQVersion] &&
-        [info[@"CFBundleVersion"] isEqualToString:MFObservedQQBuild];
-    BOOL douyin = platform == MFQuickReplyPlatformDouyin &&
-        [NSProcessInfo.processInfo.processName isEqualToString:@"Aweme"] &&
-        [info[@"CFBundleShortVersionString"]
-            isEqualToString:MFObservedDouyinVersion] &&
-        [info[@"CFBundleVersion"] isEqualToString:MFObservedDouyinBuild];
-    if (!qq && !douyin) {
+    BOOL matched = MFQuickReplyCurrentProcessMatchesPlatform(platform) &&
+        (platform == MFQuickReplyPlatformQQ ||
+         platform == MFQuickReplyPlatformDouyin);
+    if (!matched) {
         return NO;
     }
     if (bundleIdentifier != NULL) {
@@ -1973,7 +1960,7 @@ static BOOL MFObservedControllerContainsDescendant(
     if ([self.platformIdentifier isEqualToString:@"douyin"]) {
         [self scheduleDouyinGlobalBootstrapAttempt:0];
     }
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=started platform=%@ bundle=%@ generationReady=1 exactVersion=1 identityLogged=0",
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=started platform=%@ bundle=%@ generationReady=1 processIdentity=1 capabilityDiscovery=started versionRead=0 identityLogged=0",
           self.platformIdentifier, self.bundleIdentifier);
 }
 
@@ -2186,7 +2173,7 @@ static BOOL MFObservedControllerContainsDescendant(
     }
 }
 
-// Responsibility slices remain in this translation unit so version-pinned
+// Responsibility slices remain in this translation unit so private-ABI-pinned
 // file-static IMPs, offsets, hook predecessors, and call order stay unchanged.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wnullability-completeness"

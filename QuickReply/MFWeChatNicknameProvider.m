@@ -1,4 +1,5 @@
 #import "MFWeChatNicknameProvider.h"
+#import "MFQuickReplyPlatform.h"
 
 #import <dlfcn.h>
 #import <objc/runtime.h>
@@ -9,9 +10,6 @@
 #import <ptrauth.h>
 #endif
 
-static NSString * const MFWeChatNicknameBundleIdentifier = @"com.tencent.xin";
-static NSString * const MFWeChatNicknameVersion = @"8.0.75";
-static NSString * const MFWeChatNicknameBuild = @"8.0.75.33";
 static NSString * const MFWeChatNicknameContactClassName = @"CContact";
 static NSString * const MFWeChatNicknameBaseClassName = @"CBaseContact";
 static NSString * const MFWeChatNicknameSelectorName = @"m_nsNickName";
@@ -91,12 +89,8 @@ MFWeChatNicknameProviderResult *MFWeChatCopyConversationNickname(
         return MFWeChatNicknameFailure(
             MFWeChatNicknameProviderReasonWrongExecutionContext);
     }
-    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
-    if (![NSBundle.mainBundle.bundleIdentifier
-            isEqualToString:MFWeChatNicknameBundleIdentifier] ||
-        ![info[@"CFBundleShortVersionString"]
-            isEqual:MFWeChatNicknameVersion] ||
-        ![info[@"CFBundleVersion"] isEqual:MFWeChatNicknameBuild]) {
+    if (!MFQuickReplyCurrentProcessMatchesPlatform(
+            MFQuickReplyPlatformWeChat)) {
         return MFWeChatNicknameFailure(
             MFWeChatNicknameProviderReasonHostMismatch);
     }

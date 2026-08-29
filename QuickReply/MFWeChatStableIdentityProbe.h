@@ -36,7 +36,7 @@ typedef NS_ENUM(NSUInteger, MFWeChatStableIdentityProbeReason) {
 
 // Value-only result. The host identifier never leaves the probe call; only its
 // device-local-keyed HMAC is exposed. The HMAC may be used by the WeChat
-// adapter to merge replacement CContact instances after this exact version/ABI
+// adapter to merge replacement CContact instances after the exact private ABI
 // contract succeeds. It is not the SpringBoard opaque handle or schema-v2
 // persistence identity, and is never a display value, message field, native
 // pointer, or general-purpose caller identity.
@@ -60,11 +60,11 @@ typedef NS_ENUM(NSUInteger, MFWeChatStableIdentityProbeReason) {
 
 @end
 
-// Version-pinned, main-thread-only, read-only probe for the exact CContact
-// delivered by WeChat's returned native chat-navigation route. A successful
-// result provides a keyed value suitable for adapter-local rebind; any
-// contract mismatch fails closed and must fall back to a generation-local
-// UUID.
+// Process-identity-gated, main-thread-only, read-only probe for the exact
+// CContact delivered by WeChat's returned native chat-navigation route. A
+// successful result provides a keyed value suitable for adapter-local rebind;
+// any private capability contract mismatch fails closed and must fall back to
+// a generation-local UUID.
 FOUNDATION_EXPORT MFWeChatStableIdentityProbeResult *
 MFWeChatProbeStableIdentity(id _Nullable conversationObject);
 

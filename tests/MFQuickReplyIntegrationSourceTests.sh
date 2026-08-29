@@ -6,7 +6,14 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFQuickReplyTransport.m"
 MF_TRANSPORT_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickReplyTransport.h"
 MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockCoordinator.m"
+MF_PLATFORM_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.h"
+MF_REGISTRY_HEADER="$MF_PROJECT_DIR/QuickReply/MFInProcessConversationRegistry.h"
+MF_REGISTRY_SOURCE="$MF_PROJECT_DIR/QuickReply/MFInProcessConversationRegistry.m"
+MF_AVATAR_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatAvatarProvider.h"
 MF_AVATAR="$MF_PROJECT_DIR/QuickReply/MFWeChatAvatarProvider.m"
+MF_NICKNAME_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatNicknameProvider.h"
+MF_NICKNAME="$MF_PROJECT_DIR/QuickReply/MFWeChatNicknameProvider.m"
+MF_CONNECTOR_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatExistingSurfaceConnector.h"
 MF_CONNECTOR="$MF_PROJECT_DIR/QuickReply/MFWeChatExistingSurfaceConnector.m"
 MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/MFWeChatConversationAdapter.m"
 MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyProbe.m"
@@ -606,14 +613,22 @@ assert_sequence_five "$MF_COORDINATOR" \
     "detach must clear handlers only for the currently owned Presenter"
 
 # Avatar provider is the only avatar getter path and fails closed on exact
-# host, direct owner, ABI, image and offset before its sole typed invocation.
-assert_sequence_five "$MF_AVATAR" \
-    'MFWeChatAvatarBundleIdentifier = @"com.tencent.xin"' \
-    'MFWeChatAvatarVersion = @"8.0.75"' \
-    'MFWeChatAvatarBuild = @"8.0.75.33"' \
-    'MFWeChatAvatarContactClassName = @"CContact"' \
-    'MFWeChatAvatarBaseContactClassName = @"CBaseContact"' \
-    "avatar getter must pin exact host and class ownership"
+# process identity, direct owner, ABI, image and offset before its sole typed
+# invocation.
+contains "$MF_AVATAR" '#import "MFQuickReplyPlatform.h"' \
+    "avatar provider must import centralized platform identity"
+assert_sequence "$MF_AVATAR" \
+    'MFQuickReplyCurrentProcessMatchesPlatform(' \
+    'Class contactClass = NSClassFromString(MFWeChatAvatarContactClassName);' \
+    'Class baseClass = NSClassFromString(MFWeChatAvatarBaseContactClassName);' \
+    'MFWeChatAvatarUniqueDirectMethod(baseClass, selector)' \
+    "avatar getter must gate exact process identity and class ownership"
+for obsolete in MFWeChatAvatarBundleIdentifier MFWeChatAvatarVersion \
+                MFWeChatAvatarBuild CFBundleShortVersionString \
+                CFBundleVersion 8.0.75; do
+    excludes "$MF_AVATAR" "$obsolete" \
+        "avatar provider must not retain version admission token $obsolete"
+done
 contains "$MF_AVATAR" \
     'MFWeChatAvatarSelectorName = @"getContactHeadImage"' \
     "avatar provider must use only the inspected avatar getter"
@@ -636,6 +651,52 @@ contains "$MF_AVATAR" 'MFWeChatAvatarEncodedSide = 96.0' \
     "avatar bytes must be normalized to a bounded square"
 contains "$MF_AVATAR" 'MFQuickReplyMaximumAvatarBytes' \
     "avatar payload must remain capped at the shared 32 KiB limit"
+contains "$MF_NICKNAME" '#import "MFQuickReplyPlatform.h"' \
+    "nickname provider must import centralized platform identity"
+contains "$MF_NICKNAME" 'MFQuickReplyCurrentProcessMatchesPlatform(' \
+    "nickname provider must use centralized platform process identity"
+for obsolete in MFWeChatNicknameBundleIdentifier MFWeChatNicknameVersion \
+                MFWeChatNicknameBuild CFBundleShortVersionString \
+                CFBundleVersion 8.0.75; do
+    excludes "$MF_NICKNAME" "$obsolete" \
+        "nickname provider must not retain version admission token $obsolete"
+done
+for obsolete in MFQRConnectorBundleIdentifier MFQRConnectorVersion \
+                MFQRConnectorBuild 8.0.75; do
+    excludes "$MF_CONNECTOR" "$obsolete" \
+        "surface connector must not retain version admission token $obsolete"
+done
+for obsolete in MFWeChatExpectedVersion MFWeChatExpectedBuild \
+                8.0.75 version-pinned; do
+    excludes "$MF_ADAPTER" "$obsolete" \
+        "conversation adapter must not retain version admission token $obsolete"
+done
+for source in "$MF_CONNECTOR" "$MF_ADAPTER"; do
+    contains "$source" '#import "MFQuickReplyPlatform.h"' \
+        "compiled WeChat component must import centralized platform identity"
+    contains "$source" 'MFQuickReplyCurrentProcessMatchesPlatform(' \
+        "compiled WeChat component must use centralized platform process identity"
+    excludes "$source" 'CFBundleShortVersionString' \
+        "compiled WeChat component must not read App version"
+    excludes "$source" 'CFBundleVersion' \
+        "compiled WeChat component must not read App build"
+done
+for header in "$MF_PLATFORM_HEADER" "$MF_REGISTRY_HEADER" \
+              "$MF_AVATAR_HEADER" "$MF_NICKNAME_HEADER" \
+              "$MF_CONNECTOR_HEADER"; do
+    excludes "$header" '8.0.75' \
+        "compiled header must not retain a hard-coded App version"
+    excludes "$header" 'version-pinned' \
+        "compiled header must not direct future App-version admission"
+    excludes "$header" 'Version-pinned' \
+        "compiled header must not direct future App-version admission"
+done
+excludes "$MF_NICKNAME_HEADER" 'Exact CBaseContact value getter proven on WeChat' \
+    "nickname header must describe the capability contract, not an App build"
+excludes "$MF_CONNECTOR_HEADER" 'exact-build' \
+    "connector header must describe identity matching as a capability contract"
+excludes "$MF_REGISTRY_SOURCE" 'version-pinned' \
+    "registry restore path must not direct future App-version admission"
 for forbidden in m_nsUsrName m_nsNickName displayName userName valueForKey \
                  object_getIvar sqlite WCDB FMDatabase messageText m_nsContent
 do

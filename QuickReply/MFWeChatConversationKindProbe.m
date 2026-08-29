@@ -1,14 +1,11 @@
 #import "MFWeChatConversationKindProbe.h"
+#import "MFQuickReplyPlatform.h"
 
 #import <dlfcn.h>
 #import <objc/runtime.h>
 #import <stdlib.h>
 #import <string.h>
 
-static NSString * const MFWeChatKindProbeBundleIdentifier =
-    @"com.tencent.xin";
-static NSString * const MFWeChatKindProbeVersion = @"8.0.75";
-static NSString * const MFWeChatKindProbeBuild = @"8.0.75.33";
 static NSString * const MFWeChatKindProbeContactClassName = @"CContact";
 static NSString * const MFWeChatKindProbeBaseClassName = @"CBaseContact";
 static NSString * const MFWeChatKindProbeSelectorName = @"isChatroom";
@@ -80,12 +77,8 @@ static NSString *MFWeChatKindProbeImageForImplementation(IMP implementation) {
 
 MFWeChatConversationKindProbeResult
 MFWeChatProbeConversationKind(id conversationObject) {
-    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
-    if (![NSBundle.mainBundle.bundleIdentifier
-            isEqualToString:MFWeChatKindProbeBundleIdentifier] ||
-        ![info[@"CFBundleShortVersionString"]
-            isEqual:MFWeChatKindProbeVersion] ||
-        ![info[@"CFBundleVersion"] isEqual:MFWeChatKindProbeBuild]) {
+    if (!MFQuickReplyCurrentProcessMatchesPlatform(
+            MFQuickReplyPlatformWeChat)) {
         return MFWeChatKindProbeFailure(
             MFWeChatConversationKindProbeReasonHostMismatch);
     }
@@ -161,7 +154,7 @@ MFWeChatProbeConversationKind(id conversationObject) {
             MFWeChatConversationKindProbeReasonImplementationImageMismatch);
     }
 
-    // The verified 8.0.75.33 isChatroom implementation delegates its
+    // The capability-checked isChatroom implementation delegates its
     // non-@chatroom branch to isOpenIMChatroom. Gate that exact downstream
     // dispatch too; otherwise a category or tweak could alter the result even
     // though the entry getter itself still points at WeChat.

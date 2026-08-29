@@ -30,8 +30,9 @@ FOUNDATION_EXPORT BOOL MFQuickReplyCurrentProcessMatchesPlatform(
     MFQuickReplyPlatform platform
 );
 
-// Common lifecycle only. A platform adapter owns its own private selectors,
-// offsets, native navigation, and exact App-version gate.
+// Common lifecycle only. A platform adapter admits exact process identity, then independently gates
+// its private selectors, types, owners, images, offsets, receivers, bounded
+// invocation, and native navigation/settled-state contracts.
 @protocol MFQuickReplyPlatformAdapter <NSObject>
 @property (nonatomic, assign, readonly) MFQuickReplyPlatform platform;
 - (void)start;

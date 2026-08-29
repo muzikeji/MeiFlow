@@ -26,7 +26,7 @@ typedef struct {
     BOOL brandContact;
 
     // Probe-local product evidence: brand contacts are verified ineligible,
-    // while non-brand contacts remain Unknown here. A versioned platform
+    // while non-brand contacts remain Unknown here. A platform capability
     // adapter may compose this narrow fact with independently verified native
     // navigation and conversation-kind evidence.
     MFQuickReplyEvidenceState dockEligibilityEvidenceState;
@@ -37,9 +37,10 @@ typedef struct {
     BOOL privateInvocationPerformed;
 } MFWeChatDockEligibilityProbeResult;
 
-// Version-pinned, read-only, single-variable probe. It invokes only
-// -[CContact isBrandContact] on the exact CContact captured by the native
-// observer. It never reads contact identity, display, avatar, or message data.
+// Process-identity-gated, read-only, single-variable probe. It invokes only
+// the capability-checked -[CContact isBrandContact] on the exact CContact
+// captured by the native observer. It never reads contact identity, display,
+// avatar, or message data.
 FOUNDATION_EXPORT MFWeChatDockEligibilityProbeResult
 MFWeChatProbeDockEligibility(id conversationObject);
 

@@ -12,8 +12,9 @@ typedef BOOL (^MFWeChatExistingSurfaceContactIdentityMatcher)(
     BOOL *contractMatched
 );
 
-// WeChat 8.0.75.33 adapter-local connector. It changes only the official
-// conversation controller in the already-existing navigation/Scene surface.
+// WeChat process-local, capability-gated connector. It changes only the
+// official conversation controller in the already-existing navigation/Scene
+// surface.
 // The production path admits the inspected list-root -> native push and the
 // same-surface chat-root -> root-reset -> native list Push route. List mode may enter the
 // exact MMServiceWrapper through normal NSProxy forwarding after revalidating
@@ -21,7 +22,7 @@ typedef BOOL (^MFWeChatExistingSurfaceContactIdentityMatcher)(
 // current-page evidence and the independently retained exact list proxy. Chat
 // mode additionally requires the exact current/settled BaseMsgContentViewController
 // GetContact contract. Contact equivalence uses pointer identity as a fast path
-// and the exact-build internal identity matcher as a fail-closed fallback.
+// and the private-ABI-gated internal identity matcher as a fail-closed fallback.
 // Both require the passive full-navigation hook plus a
 // settled stack/surface check. It never opens an App or allocates its own Scene/controller,
 // rebuilds the MeiFlow shell, or reads message data.

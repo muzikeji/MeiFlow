@@ -164,7 +164,7 @@ assert_native_navigation_log_keys_are_allowlisted() {
 [ -f "$MF_PROBE_SOURCE" ] || fail "passive-navigation source is missing"
 
 # The passive probe is linked once and is started only by the already
-# exact-WeChat-gated Stage-A probe.  It is not a second global Tweak entrypoint.
+# exact-WeChat-process-gated Stage-A probe. It is not a second global Tweak entrypoint.
 count_exactly "$MF_MAKEFILE" \
     "QuickReply/MFWeChatQuickReplyPassiveNavigationProbe.m" 1 \
     "Makefile must link one passive-navigation implementation"
@@ -176,22 +176,27 @@ count_exactly "$MF_STAGE_A_SOURCE" \
     "Stage A must start the passive probe once"
 
 # Host admission is exact and independently rechecked before any hook work.
-contains "$MF_PROBE_SOURCE" \
-    'MFQRWeChatBundleIdentifier = @"com.tencent.xin"' \
-    "bundle admission must be exact WeChat"
-contains "$MF_PROBE_SOURCE" 'MFQRWeChatVersion = @"8.0.75"' \
-    "version admission must match the inspected binary"
-contains "$MF_PROBE_SOURCE" 'MFQRWeChatBuild = @"8.0.75.33"' \
-    "build admission must match the inspected binary"
+contains "$MF_PROBE_SOURCE" '#import "MFQuickReplyPlatform.h"' \
+    "passive probe must import centralized platform identity"
+contains "$MF_PROBE_SOURCE" 'MFQuickReplyCurrentProcessMatchesPlatform(' \
+    "passive probe must use centralized platform process identity"
+contains "$MF_PROBE_SOURCE" 'MFQuickReplyPlatformWeChat' \
+    "passive probe must request exact WeChat process identity"
+for obsolete in MFQRWeChatBundleIdentifier MFQRWeChatVersion \
+                MFQRWeChatBuild CFBundleShortVersionString CFBundleVersion \
+                8.0.75; do
+    excludes "$MF_PROBE_SOURCE" "$obsolete" \
+        "passive probe must not retain version admission token $obsolete"
+done
 assert_sequence "$MF_PROBE_SOURCE" \
     '- (void)start {' \
-    'MFQRWeChatBundleIdentifier] ||' \
-    'MFQRWeChatVersion] ||' \
-    'MFQRWeChatBuild]) {' \
-    "bundle, version, and build must all gate Stage-B startup"
+    'MFQuickReplyCurrentProcessMatchesPlatform(' \
+    'MFQuickReplyPlatformWeChat)) {' \
+    'event=install-rejected reason=host-process-mismatch' \
+    "centralized process identity must gate Stage-B startup"
 assert_sequence "$MF_PROBE_SOURCE" \
-    'MFQRWeChatBuild]) {' \
-    'event=install-rejected reason=host-version-mismatch' \
+    'MFQuickReplyPlatformWeChat)) {' \
+    'event=install-rejected reason=host-process-mismatch' \
     'return;' \
     '[weakSelf installHookIfContractMatchesAttempt:0];' \
     "a host mismatch must return before hook installation is scheduled"

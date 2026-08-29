@@ -39,9 +39,10 @@ typedef struct {
     BOOL privateInvocationPerformed;
 } MFWeChatConversationKindProbeResult;
 
-// One version-pinned, read-only variable. It invokes only CBaseContact's
-// verified isChatroom BOOL getter on the exact CContact already captured by the
-// native navigation observer. It never resolves contacts or reads other fields.
+// One process-identity-gated, read-only variable. It invokes only
+// CBaseContact's capability-checked isChatroom BOOL getter on the exact
+// CContact already captured by the native navigation observer. It never
+// resolves contacts or reads other fields.
 FOUNDATION_EXPORT MFWeChatConversationKindProbeResult
 MFWeChatProbeConversationKind(id conversationObject);
 

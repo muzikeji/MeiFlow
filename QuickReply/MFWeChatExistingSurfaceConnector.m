@@ -1,4 +1,5 @@
 #import "MFWeChatExistingSurfaceConnector.h"
+#import "MFQuickReplyPlatform.h"
 #import "MFWeChatQuickReplyPassiveNavigationProbe.h"
 
 #import <UIKit/UIKit.h>
@@ -14,9 +15,6 @@
 #import <ptrauth.h>
 #endif
 
-static NSString * const MFQRConnectorBundleIdentifier = @"com.tencent.xin";
-static NSString * const MFQRConnectorVersion = @"8.0.75";
-static NSString * const MFQRConnectorBuild = @"8.0.75.33";
 static NSString * const MFQRConnectorManagerClassName = @"MMMsgLogicManager";
 static NSString * const MFQRConnectorManagerProxyClassName =
     @"MMServiceWrapper";
@@ -85,11 +83,8 @@ static _Atomic(BOOL) MFQRConnectorInvocationInProgress = NO;
 
 
 static BOOL MFQRConnectorHostMatches(void) {
-    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
-    return [NSBundle.mainBundle.bundleIdentifier
-                isEqualToString:MFQRConnectorBundleIdentifier] &&
-        [info[@"CFBundleShortVersionString"] isEqual:MFQRConnectorVersion] &&
-        [info[@"CFBundleVersion"] isEqual:MFQRConnectorBuild];
+    return MFQuickReplyCurrentProcessMatchesPlatform(
+        MFQuickReplyPlatformWeChat);
 }
 
 static Method MFQRConnectorUniqueDirectMethod(Class candidateClass,
