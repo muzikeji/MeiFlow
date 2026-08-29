@@ -790,8 +790,35 @@ sub compact {
     return $value;
 }
 
+sub compact_descriptor_syntax {
+    my ($value) = @_;
+    my $compacted = q{};
+    my $quote = q{};
+    for (my $index = 0; $index < length($value); $index += 1) {
+        my $character = substr($value, $index, 1);
+        if ($quote ne q{}) {
+            $compacted .= $character;
+            if ($character eq chr(92) && $index + 1 < length($value)) {
+                $index += 1;
+                $compacted .= substr($value, $index, 1);
+            } elsif ($character eq $quote) {
+                $quote = q{};
+            }
+            next;
+        }
+        if ($character eq q{"} || $character eq q{'}) {
+            $quote = $character;
+            $compacted .= $character;
+            next;
+        }
+        $compacted .= $character unless $character =~ /\s/;
+    }
+    return $compacted;
+}
+
 sub split_arguments {
-    my ($text) = @_;
+    my ($text, $normalizer) = @_;
+    $normalizer //= \&compact;
     my @arguments;
     my $start = 0;
     my $quote = q{};
@@ -813,13 +840,48 @@ sub split_arguments {
         $depth += 1 if $character =~ /[\(\[\{]/;
         $depth -= 1 if $character =~ /[\)\]\}]/;
         if ($character eq q{,} && $depth == 0) {
-            push @arguments, compact(substr($text, $start,
+            push @arguments, $normalizer->(substr($text, $start,
                 $index - $start));
             $start = $index + 1;
         }
     }
-    push @arguments, compact(substr($text, $start));
+    push @arguments, $normalizer->(substr($text, $start));
     return @arguments;
+}
+
+sub strip_balanced_outer_parentheses {
+    my ($value) = @_;
+    $value = compact_descriptor_syntax($value);
+    while (length($value) >= 2 && substr($value, 0, 1) eq q{(} &&
+           substr($value, -1, 1) eq q{)}) {
+        my $value_mask = structural_mask($value);
+        last unless balanced_close($value_mask, 0, q{(}, q{)}) ==
+                    length($value_mask) - 1;
+        $value = compact_descriptor_syntax(
+            substr($value, 1, length($value) - 2));
+    }
+    return $value;
+}
+
+sub normalize_descriptor_argument {
+    my ($value) = @_;
+    $value = compact_descriptor_syntax($value);
+    if (length($value) >= 3 && substr($value, 0, 2) eq q{@(} &&
+        substr($value, -1, 1) eq q{)}) {
+        my $value_mask = structural_mask($value);
+        if (balanced_close($value_mask, 1, q{(}, q{)}) ==
+            length($value_mask) - 1) {
+            my $inner = substr($value, 2, length($value) - 3);
+            return q{@(} . strip_balanced_outer_parentheses($inner) . q{)};
+        }
+    }
+    return strip_balanced_outer_parentheses($value);
+}
+
+sub normalize_descriptor_arguments {
+    my ($arguments) = @_;
+    return join(q{,}, map { normalize_descriptor_argument($_) }
+        split_arguments($arguments, \&compact_descriptor_syntax));
 }
 
 sub function_range {
@@ -901,6 +963,39 @@ for my $row (@expected) {
 for my $row (@actual) {
     die "unexpected capability descriptor: $row\n"
         unless ($expected_count{$row} // 0) == 1;
+}
+
+my ($expanded_emitter_start, $expanded_emitter_open,
+    $expanded_emitter_close, $expanded_emitter,
+    $expanded_emitter_mask) = function_range(
+        $preprocessed_source, $preprocessed_mask,
+        q{static void MFInventoryEmitCapability190Metadata(void)});
+my @expanded_actual;
+while ($expanded_emitter_mask =~
+        /\bMFInventoryEmitCapability190Contract\s*\(/g) {
+    my $start = $-[0];
+    my $open = index($expanded_emitter_mask, q{(}, $start);
+    my $close = balanced_close($expanded_emitter_mask, $open, q{(}, q{)});
+    die "preprocessed inventory capability descriptor is unbalanced\n"
+        if $open < 0 || $close < 0;
+    my $arguments = substr($expanded_emitter, $open + 1,
+        $close - $open - 1);
+    my @arguments = split_arguments(
+        $arguments, \&compact_descriptor_syntax);
+    die "preprocessed inventory capability descriptor must have exactly nine arguments\n"
+        unless @arguments == 9;
+    push @expanded_actual, normalize_descriptor_arguments($arguments);
+}
+my @expanded_expected = map { normalize_descriptor_arguments($_) } @expected;
+die "expected 18 preprocessed capability descriptors, found " .
+    scalar(@expanded_actual) . "\n"
+    unless @expanded_actual == 18;
+for my $index (0 .. $#expanded_expected) {
+    die "preprocessed capability descriptor row " . ($index + 1) .
+        " is not exact: expected $expanded_expected[$index], found " .
+        ($expanded_actual[$index] // q{<missing>}) . "\n"
+        unless defined($expanded_actual[$index]) &&
+               $expanded_actual[$index] eq $expanded_expected[$index];
 }
 
 my ($helper_start, $helper_open, $helper_close, $helper,
@@ -1146,7 +1241,7 @@ die "capability-190 guard and aggregate rejection must be consecutive top-level 
     unless interval_is_whitespace($run_mask, $cap_body_close + 1,
                                   $rejection);
 
-print "inventoryCapabilityRows=18 resolverOutput=NULL logOnly=1 chronology=189-190-rejection oneShot=1 reachable=1 schemaExact=1 cCallAllowlist=1 wholeResultContained=1 preprocessedStructure=1 exactIntervals=1 directHeaders=1 expandedResolverArgs=1 expandedLogArgs=1\n";
+print "inventoryCapabilityRows=18 resolverOutput=NULL logOnly=1 chronology=189-190-rejection oneShot=1 reachable=1 schemaExact=1 cCallAllowlist=1 wholeResultContained=1 preprocessedStructure=1 exactIntervals=1 directHeaders=1 expandedTableExact=1 expandedResolverArgs=1 expandedLogArgs=1\n";
 MF_WECHAT_CAPABILITY190_PERL
 then
     fail "capability-190 inventory structure or exact table is invalid"
