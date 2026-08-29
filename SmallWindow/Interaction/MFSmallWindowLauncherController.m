@@ -363,7 +363,8 @@ static BOOL MFLauncherPandaDisplayGeometry(
 @property (nonatomic, copy) NSArray<NSValue *> *fanHitFrames;
 @property (nonatomic, weak, nullable) UIButton *selectedFanButton;
 @property (nonatomic, assign) BOOL fanMenuVisible;
-@property (nonatomic, assign) BOOL fanDismissalInFlight;
+@property (nonatomic, assign) MFSmallWindowLauncherFanDismissalState
+    fanDismissalState;
 
 @property (nonatomic, strong, nullable)
     MFSmallWindowMorePanelController *morePanelController;
@@ -485,7 +486,9 @@ static BOOL MFLauncherPandaDisplayGeometry(
     }
     MFSmallWindowLauncherVisualWindowState state = {
         .fanVisible = self.fanMenuVisible,
-        .fanDismissalInFlight = self.fanDismissalInFlight,
+        .fanDismissalInFlight =
+            MFSmallWindowLauncherFanDismissalIsInFlight(
+                self.fanDismissalState),
         .morePanelVisible = self.morePanelController.isVisible,
         .pandaVisible = self.pandaOrbButton != nil &&
             !self.pandaOrbButton.hidden,
@@ -2166,7 +2169,10 @@ static BOOL MFLauncherPandaDisplayGeometry(
     self.fanHitFrames = [hitFrames copy];
     self.selectedFanButton = nil;
     self.fanMenuVisible = YES;
-    self.fanDismissalInFlight = NO;
+    MFSmallWindowLauncherFanDismissalState dismissal =
+        self.fanDismissalState;
+    MFSmallWindowLauncherFanDismissalInvalidate(&dismissal);
+    self.fanDismissalState = dismissal;
     [self reconcileLauncherWindowLevelForReason:@"portrait-fan-opened"];
     [self reconcileVisualWindowVisibilityForReason:@"portrait-fan-opened"];
     [UIView animateWithDuration:0.16
@@ -2337,8 +2343,12 @@ static BOOL MFLauncherPandaDisplayGeometry(
     self.fanHitFrames = @[];
     self.selectedFanButton = nil;
     self.fanMenuVisible = NO;
-    BOOL holdsVisual = animated && buttons.count > 0;
-    self.fanDismissalInFlight = holdsVisual;
+    MFSmallWindowLauncherFanDismissalState dismissal =
+        self.fanDismissalState;
+    NSUInteger dismissalGeneration = MFSmallWindowLauncherFanDismissalBegin(
+        &dismissal, buttons.count > 0, animated);
+    self.fanDismissalState = dismissal;
+    BOOL holdsVisual = MFSmallWindowLauncherFanDismissalIsInFlight(dismissal);
     [self reconcileLauncherWindowLevelForReason:holdsVisual
         ? @"portrait-fan-dismissal-began" : @"portrait-fan-hidden"];
     [self reconcileVisualWindowVisibilityForReason:holdsVisual
@@ -2356,9 +2366,14 @@ static BOOL MFLauncherPandaDisplayGeometry(
         for (UIButton *button in buttons) {
             [button removeFromSuperview];
         }
-        self.fanDismissalInFlight = NO;
-        [self reconcileVisualWindowVisibilityForReason:
-            @"portrait-fan-dismissal-completed"];
+        MFSmallWindowLauncherFanDismissalState completionDismissal =
+            self.fanDismissalState;
+        if (MFSmallWindowLauncherFanDismissalComplete(
+                &completionDismissal, dismissalGeneration)) {
+            self.fanDismissalState = completionDismissal;
+            [self reconcileVisualWindowVisibilityForReason:
+                @"portrait-fan-dismissal-completed"];
+        }
     };
     if (animated) {
         [UIView animateWithDuration:0.14

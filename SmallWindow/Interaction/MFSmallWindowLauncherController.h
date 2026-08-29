@@ -100,6 +100,59 @@ static inline BOOL MFSmallWindowLauncherVisualWindowShouldBeVisible(
     return !blocked && ownsVisual;
 }
 
+typedef struct {
+    NSUInteger generation;
+    NSUInteger activeGeneration;
+} MFSmallWindowLauncherFanDismissalState;
+
+static inline NSUInteger MFSmallWindowLauncherFanDismissalNextGeneration(
+    MFSmallWindowLauncherFanDismissalState *state
+) {
+    state->generation += 1;
+    if (state->generation == 0) {
+        state->generation = 1;
+    }
+    return state->generation;
+}
+
+static inline NSUInteger MFSmallWindowLauncherFanDismissalBegin(
+    MFSmallWindowLauncherFanDismissalState *state,
+    BOOL hasButtons,
+    BOOL animated
+) {
+    if (!hasButtons) {
+        return 0;
+    }
+    NSUInteger generation = MFSmallWindowLauncherFanDismissalNextGeneration(
+        state);
+    state->activeGeneration = animated ? generation : 0;
+    return animated ? generation : 0;
+}
+
+static inline void MFSmallWindowLauncherFanDismissalInvalidate(
+    MFSmallWindowLauncherFanDismissalState *state
+) {
+    MFSmallWindowLauncherFanDismissalNextGeneration(state);
+    state->activeGeneration = 0;
+}
+
+static inline BOOL MFSmallWindowLauncherFanDismissalComplete(
+    MFSmallWindowLauncherFanDismissalState *state,
+    NSUInteger generation
+) {
+    if (generation == 0 || state->activeGeneration != generation) {
+        return NO;
+    }
+    state->activeGeneration = 0;
+    return YES;
+}
+
+static inline BOOL MFSmallWindowLauncherFanDismissalIsInFlight(
+    MFSmallWindowLauncherFanDismissalState state
+) {
+    return state.activeGeneration != 0;
+}
+
 typedef void (^MFSmallWindowLaunchHandler)(
     NSString *bundleIdentifier,
     MFSmallWindowRequestSource source,

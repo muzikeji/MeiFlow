@@ -270,6 +270,43 @@ int main(void) {
         visual.locked = NO;
         visual.hiddenForActiveWindow = YES;
         MF_ASSERT_FALSE(MFSmallWindowLauncherVisualWindowShouldBeVisible(visual));
+
+        // An animated fan dismissal owns visual visibility until its exact
+        // completion. An empty nested hide (More's redundant hide) must not
+        // release that ownership, and an older completion cannot release a
+        // newer one.
+        MFSmallWindowLauncherFanDismissalState dismissal = {0};
+        NSUInteger firstDismissal =
+            MFSmallWindowLauncherFanDismissalBegin(&dismissal, YES, YES);
+        MF_ASSERT_TRUE(firstDismissal != 0);
+        MF_ASSERT_TRUE(MFSmallWindowLauncherFanDismissalIsInFlight(
+            dismissal));
+        MF_ASSERT_TRUE(dismissal.activeGeneration == firstDismissal);
+
+        MF_ASSERT_TRUE(MFSmallWindowLauncherFanDismissalBegin(
+            &dismissal, NO, NO) == 0);
+        MF_ASSERT_TRUE(dismissal.activeGeneration == firstDismissal);
+
+        NSUInteger secondDismissal =
+            MFSmallWindowLauncherFanDismissalBegin(&dismissal, YES, YES);
+        MF_ASSERT_TRUE(secondDismissal != 0);
+        MF_ASSERT_TRUE(secondDismissal != firstDismissal);
+        MF_ASSERT_FALSE(MFSmallWindowLauncherFanDismissalComplete(
+            &dismissal, firstDismissal));
+        MF_ASSERT_TRUE(dismissal.activeGeneration == secondDismissal);
+
+        MFSmallWindowLauncherFanDismissalInvalidate(&dismissal);
+        MF_ASSERT_FALSE(MFSmallWindowLauncherFanDismissalComplete(
+            &dismissal, secondDismissal));
+        MF_ASSERT_FALSE(MFSmallWindowLauncherFanDismissalIsInFlight(
+            dismissal));
+
+        visual = (MFSmallWindowLauncherVisualWindowState){
+            .fanVisible = YES,
+            .fanDismissalInFlight =
+                MFSmallWindowLauncherFanDismissalIsInFlight(dismissal)
+        };
+        MF_ASSERT_TRUE(MFSmallWindowLauncherVisualWindowShouldBeVisible(visual));
     }
 
     if (failures != 0) {
