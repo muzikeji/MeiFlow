@@ -20,8 +20,8 @@ require() {
     grep -Fq -- "$2" "$1" || fail "$3"
 }
 
-require "$MF_CONTROL" 'Version: 0.8.8-187' \
-    "187 must retain the 183 display settlement contract"
+require "$MF_CONTROL" 'Version: 0.8.8-188' \
+    "188 must retain the 183 display settlement contract"
 require "$MF_POLICY_H" \
     'MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition' \
     "route policy must distinguish expected Bootstrap activation"
