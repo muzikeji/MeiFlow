@@ -23,6 +23,7 @@ MF_ABI_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosti
 MF_WECHAT_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReply.plist"
 MF_QQ_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReplyQQ.plist"
 MF_DOUYIN_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReplyDouyin.plist"
+MF_P1A_BASE=b172a3bc10a3f061d98700ac23eacfd10d4ecdbc
 
 require() {
     file=$1
@@ -43,6 +44,22 @@ reject() {
         exit 1
     fi
 }
+
+# Capability shadows are observer evidence only.  Keep the four behavior
+# slices byte-identical to the P1A base so a future descriptor change cannot
+# become an activation, inventory, avatar, or unread behavior change.
+for behavior_slice in \
+    QuickReply/MFQuickReplyActivationPipeline.inc \
+    QuickReply/MFDouyinQuickReplyAdapter.inc \
+    QuickReply/MFQQQuickReplyAdapter+Inventory.inc \
+    QuickReply/MFQuickReplyUnreadPipeline.inc
+do
+    if ! git -C "$MF_PROJECT_DIR" diff --quiet "$MF_P1A_BASE" -- \
+            "$behavior_slice"; then
+        echo "MFPlatform QuickReply production source test failed: capability shadow changed behavior slice $behavior_slice" >&2
+        exit 1
+    fi
+done
 
 assert_exact_platform_hello_server_schema() {
     file=$1

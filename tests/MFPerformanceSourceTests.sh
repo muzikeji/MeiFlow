@@ -22,6 +22,7 @@ sh "$MF_TEST_DIR/materialize_local_includes.sh" \
 MF_BRIDGE="$MF_PROJECT_DIR/Runtime/MFInterprocessBridgeCore.m"
 MF_FOREGROUND="$MF_PROJECT_DIR/Barrage/MFForegroundBarrageClient.m"
 MF_SCENE_PUBLISHER="$MF_PROJECT_DIR/Barrage/MFAppSceneStatePublisher.m"
+MF_ABI_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
 
 fail() {
     echo "MFPerformanceSourceTests failed: $1" >&2
@@ -146,5 +147,15 @@ current_private_calls=$(private_call_counts "$MF_PLATFORM_ADAPTER")
     fail "Task 3 private-call baseline changed unexpectedly: $base_private_calls"
 [ "$current_private_calls" = "$base_private_calls" ] ||
     fail "candidate-189 increased production private call sites: base=$base_private_calls current=$current_private_calls"
+
+# P1A's capability resolver runs only in the passive diagnostic loop.  A
+# single metadata resolver/log pair must not create a production getter, typed
+# IMP send, objc message, or a second lifecycle hook.
+[ "$(grep -Fc 'MFABICapabilityResolve(' "$MF_ABI_DIAGNOSTIC")" -le 1 ] ||
+    fail 'capability shadow must not duplicate diagnostic resolver call sites'
+[ "$(grep -Fc 'abi-capability-190 event=shadow' "$MF_ABI_DIAGNOSTIC")" -le 1 ] ||
+    fail 'capability shadow must not duplicate diagnostic log call sites'
+[ "$(grep -Fc 'MSHookMessageEx(baseController, @selector(viewDidAppear:)' "$MF_PLATFORM_ADAPTER")" -eq 1 ] ||
+    fail 'capability shadow must not add a UIViewController hook install'
 
 echo "MFPerformanceSourceTests passed"

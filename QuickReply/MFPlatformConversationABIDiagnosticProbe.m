@@ -1,4 +1,5 @@
 #import "MFPlatformConversationABIDiagnosticProbe.h"
+#import "MFABICapabilityResolver.h"
 #import "MFABIContractMetadata.h"
 
 #import <UIKit/UIKit.h>
@@ -189,6 +190,31 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
               [snapshot[@"offsetRequired"] boolValue],
               [snapshot[@"offsetMatches"] boolValue],
               [snapshot[@"contract"] boolValue]);
+        NSDictionary<NSString *, id> *capability =
+            MFABICapabilityResolve(
+                className, selectorName, classMethod, ownerName, types,
+                arguments, imageName, MFABICapabilityImagePolicyExact,
+                offset, NULL);
+        NSLog(@"[MeiFlow] abi-capability-190 event=shadow platform=%@ phase=%@ gate=%@ class=%@ selector=%@ classMethod=%@ expectedOwner=%@ directOwner=%@ ownerNameMatches=%@ ownerIdentityMatches=%@ expectedTypes=%@ types=%@ typesMatch=%@ expectedArguments=%@ arguments=%@ argumentsMatch=%@ expectedImage=%@ image=%@ imagePolicy=%@ imageResolved=%@ imageMatches=%@ directImplementationPresent=%@ dispatchImplementationPresent=%@ directDispatchMatches=%@ diagnosticExpectedOffsetPresent=%@ diagnosticExpectedOffset=%@ offsetKnown=%@ offset=%@ offsetMatches=%@ offsetDiagnosticOnly=1 admitted=%@ reason=%@ metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 resultConsumedByProduction=0 behaviorMutated=0",
+              self.platformIdentifier, phase, gate, capability[@"class"],
+              capability[@"selector"], capability[@"classMethod"],
+              capability[@"expectedOwner"], capability[@"directOwner"],
+              capability[@"ownerNameMatches"],
+              capability[@"ownerIdentityMatches"],
+              capability[@"expectedTypes"], capability[@"types"],
+              capability[@"typesMatch"], capability[@"expectedArguments"],
+              capability[@"arguments"], capability[@"argumentsMatch"],
+              capability[@"expectedImage"], capability[@"image"],
+              capability[@"imagePolicy"], capability[@"imageResolved"],
+              capability[@"imageMatches"],
+              capability[@"directImplementationPresent"],
+              capability[@"dispatchImplementationPresent"],
+              capability[@"directDispatchMatches"],
+              capability[@"diagnosticExpectedOffsetPresent"],
+              capability[@"diagnosticExpectedOffset"],
+              capability[@"offsetKnown"], capability[@"offset"],
+              capability[@"offsetMatches"], capability[@"admitted"],
+              capability[@"reason"]);
     }
 }
 
