@@ -80,6 +80,24 @@ require "$MF_TRANSPORT" 'client-publish-normalize-rejected' \
     'client record normalization failures are not diagnosable'
 require "$MF_TRANSPORT" 'normalizationReason' \
     'client normalization does not return a value-free reason'
+for obsolete in \
+    MFPlatformQQVersion \
+    MFPlatformQQBuild \
+    MFPlatformDouyinVersion \
+    MFPlatformDouyinBuild \
+    CFBundleShortVersionString \
+    CFBundleVersion \
+    bundleVersion \
+    bundleBuild; do
+    if grep -Fq "$obsolete" "$MF_TRANSPORT"; then
+        echo "MFPlatform QuickReply production source test failed: version/build transport token remains: $obsolete" >&2
+        exit 1
+    fi
+done
+require "$MF_TRANSPORT" 'MFQuickReplyCurrentProcessMatchesPlatform' \
+    'platform transport must gate the current process through shared identity'
+require "$MF_TRANSPORT" 'processName' \
+    'versionless hello must preserve exact process identity'
 
 require "$MF_ADAPTER" 'MFObservedDouyinSelectOffset = 524069020' \
     'Douyin connector is not pinned to the observed ABI'

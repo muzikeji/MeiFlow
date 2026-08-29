@@ -1,6 +1,7 @@
 #import "MFPlatformQuickReplyTransport.h"
 
 #import "MFQuickReplyLimits.h"
+#import "MFQuickReplyPlatform.h"
 #import "MFQuickReplySpringBoardStore.h"
 
 #import <CoreFoundation/CoreFoundation.h>
@@ -30,14 +31,8 @@ static NSTimeInterval const MFPlatformQuickReplyMaximumTTL = 8.0;
 static NSUInteger const MFPlatformQuickReplyMaximumClientAttempts = 4;
 
 static NSString * const MFPlatformQQBundle = @"com.tencent.mqq";
-static NSString * const MFPlatformQQProcess = @"QQ";
-static NSString * const MFPlatformQQVersion = @"9.3.35";
-static NSString * const MFPlatformQQBuild = @"9.3.35.609";
 static NSString * const MFPlatformDouyinBundle =
     @"com.ss.iphone.ugc.Aweme";
-static NSString * const MFPlatformDouyinProcess = @"Aweme";
-static NSString * const MFPlatformDouyinVersion = @"39.9.0";
-static NSString * const MFPlatformDouyinBuild = @"399017";
 
 typedef int (*MFPlatformLibSandyApplyProfileFunction)(const char *profileName);
 
@@ -195,42 +190,27 @@ BOOL MFPlatformQuickReplyNotificationCandidateMatchesStoredIdentity(
 static NSDictionary<NSString *, NSString *> *MFPlatformConfigurationForBundle(
     NSString *bundleIdentifier
 ) {
-    if ([bundleIdentifier isEqualToString:MFPlatformQQBundle]) {
-        return @{
-            @"bundle": MFPlatformQQBundle,
-            @"platform": @"qq",
-            @"process": MFPlatformQQProcess,
-            @"version": MFPlatformQQVersion,
-            @"build": MFPlatformQQBuild
-        };
+    MFQuickReplyPlatform platform =
+        MFQuickReplyPlatformFromBundleIdentifier(bundleIdentifier);
+    if (platform == MFQuickReplyPlatformUnknown) {
+        return nil;
     }
-    if ([bundleIdentifier isEqualToString:MFPlatformDouyinBundle]) {
-        return @{
-            @"bundle": MFPlatformDouyinBundle,
-            @"platform": @"douyin",
-            @"process": MFPlatformDouyinProcess,
-            @"version": MFPlatformDouyinVersion,
-            @"build": MFPlatformDouyinBuild
-        };
-    }
-    return nil;
+    return @{
+        @"bundle": MFQuickReplyPlatformBundleIdentifier(platform),
+        @"platform": MFQuickReplyPlatformIdentifier(platform),
+        @"process": MFQuickReplyPlatformProcessName(platform)
+    };
 }
 
 static NSDictionary<NSString *, NSString *> *
 MFPlatformConfigurationForCurrentProcess(void) {
     NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier ?: @"";
-    NSDictionary<NSString *, NSString *> *configuration =
-        MFPlatformConfigurationForBundle(bundleIdentifier);
-    NSDictionary *info = NSBundle.mainBundle.infoDictionary;
-    if (configuration == nil ||
-        ![NSProcessInfo.processInfo.processName
-            isEqualToString:configuration[@"process"]] ||
-        ![info[@"CFBundleShortVersionString"]
-            isEqual:configuration[@"version"]] ||
-        ![info[@"CFBundleVersion"] isEqual:configuration[@"build"]]) {
+    MFQuickReplyPlatform platform =
+        MFQuickReplyPlatformFromBundleIdentifier(bundleIdentifier);
+    if (!MFQuickReplyCurrentProcessMatchesPlatform(platform)) {
         return nil;
     }
-    return configuration;
+    return MFPlatformConfigurationForBundle(bundleIdentifier);
 }
 
 static BOOL MFPlatformDictionaryHasExactlyKeys(NSDictionary *dictionary,
@@ -654,8 +634,6 @@ static BOOL MFPlatformClientHandshake(void) {
         @"platform": configuration[@"platform"],
         @"bundleIdentifier": configuration[@"bundle"],
         @"processName": configuration[@"process"],
-        @"bundleVersion": configuration[@"version"],
-        @"bundleBuild": configuration[@"build"],
         @"processGeneration": MFPlatformClientGeneration ?: @"",
         @"clientNonce": MFPlatformClientNonce ?: @""
     };
@@ -898,6 +876,8 @@ static void MFPlatformCommandDarwinCallback(
     MFPlatformQuickReplyServerState *state =
         MFPlatformServerStates[bundleIdentifier];
     if (request == nil || configuration == nil || state == nil ||
+        ![request[@"bundleIdentifier"]
+            isEqualToString:configuration[@"bundle"]] ||
         ![request[@"platform"] isEqualToString:configuration[@"platform"]] ||
         [request[@"protocolVersion"] integerValue] !=
             MFPlatformQuickReplyProtocolVersion) {
@@ -908,10 +888,6 @@ static void MFPlatformCommandDarwinCallback(
         BOOL valid = [request[@"op"] isEqualToString:@"hello"] &&
             [request[@"processName"]
                 isEqualToString:configuration[@"process"]] &&
-            [request[@"bundleVersion"]
-                isEqualToString:configuration[@"version"]] &&
-            [request[@"bundleBuild"]
-                isEqualToString:configuration[@"build"]] &&
             MFPlatformIsUUID(request[@"processGeneration"]) &&
             MFPlatformIsUUID(request[@"clientNonce"]);
         if (!valid) {
