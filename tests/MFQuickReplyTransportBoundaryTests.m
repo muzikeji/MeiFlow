@@ -26,6 +26,7 @@ static void MFAssert(BOOL condition, NSString *message) {
 }
 
 static CFDataRef MFPlatformQQReplyForRequest(
+    SInt32 messageID,
     NSDictionary<NSString *, id> *request,
     NSException **exceptionOut
 ) {
@@ -42,7 +43,7 @@ static CFDataRef MFPlatformQQReplyForRequest(
     }
     @try {
         return [MFPlatformQuickReplyTransport
-            handleSpringBoardMessageID:100
+            handleSpringBoardMessageID:messageID
                                    data:(__bridge CFDataRef)wire
                        expectedPlatform:MFQuickReplyPlatformQQ];
     } @catch (NSException *exception) {
@@ -89,7 +90,9 @@ static void MFAssertQQPlatformTransportRejectsMalformedStrings(void) {
     );
 
     NSException *exception = nil;
-    CFDataRef firstReply = MFPlatformQQReplyForRequest(hello, &exception);
+    CFDataRef firstReply = MFPlatformQQReplyForRequest(
+        100, hello, &exception
+    );
     MFAssert(exception == nil && firstReply != NULL,
              @"valid QQ hello must not throw and must return a response");
     NSDictionary<NSString *, id> *firstResponse =
@@ -100,7 +103,9 @@ static void MFAssertQQPlatformTransportRejectsMalformedStrings(void) {
                  serverNonce.length == 36,
              @"valid QQ hello must establish a server nonce");
 
-    CFDataRef duplicateReply = MFPlatformQQReplyForRequest(hello, &exception);
+    CFDataRef duplicateReply = MFPlatformQQReplyForRequest(
+        100, hello, &exception
+    );
     MFAssert(exception == nil && duplicateReply != NULL,
              @"duplicate QQ hello must not throw and must return a response");
     NSDictionary<NSString *, id> *duplicateResponse =
@@ -119,7 +124,7 @@ static void MFAssertQQPlatformTransportRejectsMalformedStrings(void) {
         malformed[stringFields[index]] = nonStringPropertyListValues[index];
         exception = nil;
         CFDataRef malformedReply = MFPlatformQQReplyForRequest(
-            malformed, &exception
+            100, malformed, &exception
         );
         MFAssert(exception == nil,
                  [NSString stringWithFormat:
@@ -146,15 +151,32 @@ static void MFAssertQQPlatformTransportRejectsMalformedStrings(void) {
     malformedFetch[@"op"] = @[@"fetch"];
     exception = nil;
     CFDataRef malformedFetchReply = MFPlatformQQReplyForRequest(
-        malformedFetch, &exception
+        102, malformedFetch, &exception
     );
     MFAssert(exception == nil,
              [NSString stringWithFormat:
                  @"malformed authenticated QQ operation must not throw (%@)",
                  exception.name ?: @"unknown"]);
     if (malformedFetchReply != NULL) {
-        CFRelease(malformedFetchReply);
+        NSDictionary<NSString *, id> *malformedFetchResponse =
+            MFDecodePlatformReply(malformedFetchReply);
+        MFAssert([malformedFetchResponse[@"status"]
+                      isEqualToString:@"session-invalid"] ||
+                     [malformedFetchResponse[@"status"]
+                      isEqualToString:@"rejected"],
+                 @"malformed authenticated QQ operation must receive a bounded rejection");
     }
+
+    CFDataRef stateNeutralReply = MFPlatformQQReplyForRequest(
+        100, hello, &exception
+    );
+    MFAssert(exception == nil && stateNeutralReply != NULL,
+             @"rejected malformed requests must not disrupt the QQ session");
+    NSDictionary<NSString *, id> *stateNeutralResponse =
+        MFDecodePlatformReply(stateNeutralReply);
+    MFAssert([stateNeutralResponse[@"serverNonce"]
+                  isEqualToString:serverNonce],
+             @"rejected malformed requests must retain the QQ server nonce");
 }
 
 int main(void) {
