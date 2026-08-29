@@ -36,6 +36,7 @@ MF_BARRAGE_FILES = \
 
 MF_QUICK_REPLY_FILES = \
 	QuickReply/MFABIContractMetadata.m \
+	QuickReply/MFPlatformConversationABIDiagnosticProbe.m \
 	QuickReply/MFQuickReplyPlatform.m \
 	QuickReply/MFConversationDiagnosticBridge.m \
 	QuickReply/MFInProcessConversationRegistry.m \

@@ -1,6 +1,7 @@
 #import "MFPlatformQuickReplyRuntime.h"
 
 #import "MFPlatformQuickReplyTransport.h"
+#import "MFPlatformConversationABIDiagnosticProbe.h"
 #import "MFQuickReplyPlatform.h"
 #import "MFQuickReplyLimits.h"
 #import "MFGlobalDockActivationCoordinator.h"
@@ -1957,6 +1958,8 @@ static BOOL MFObservedControllerContainsDescendant(
                name:UIApplicationDidEnterBackgroundNotification
              object:nil];
     [self installHooksAttempt:0];
+    [[MFPlatformConversationABIDiagnosticProbe sharedProbe]
+        startPassiveForPlatform:self.platform];
     if ([self.platformIdentifier isEqualToString:@"douyin"]) {
         [self scheduleDouyinGlobalBootstrapAttempt:0];
     }
@@ -2360,6 +2363,8 @@ static void MFObservedViewDidAppearHook(UIViewController *controller,
     }
     [[MFPlatformQuickReplyRuntime sharedRuntime]
         observeControllerDidAppear:controller];
+    [[MFPlatformConversationABIDiagnosticProbe sharedProbe]
+        observeViewControllerDidAppear:controller];
 }
 
 static void MFObservedQQCollectionSelectHook(id delegate,

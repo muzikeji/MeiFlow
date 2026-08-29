@@ -19,6 +19,7 @@ MF_STORE="$MF_PROJECT_DIR/QuickReply/MFQuickReplySpringBoardStore.m"
 MF_PLATFORM="$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m"
 MF_PLATFORM_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.h"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
+MF_ABI_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
 MF_WECHAT_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReply.plist"
 MF_QQ_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReplyQQ.plist"
 MF_DOUYIN_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReplyDouyin.plist"
@@ -326,11 +327,57 @@ require "$MF_SESSION" 'MFQuickReplyPlatformFromBundleIdentifier' \
 
 require "$MF_MAKEFILE" 'QuickReply/MFPlatformQuickReplyRuntime.m' \
     'production adapter is not compiled'
+require "$MF_MAKEFILE" 'QuickReply/MFPlatformConversationABIDiagnosticProbe.m' \
+    'passive ABI diagnostic is not compiled'
 if grep -Fq 'QuickReply/MFPlatformConversationGetterDiagnosticProbe.m' \
         "$MF_MAKEFILE"; then
     echo 'MFPlatform QuickReply production source test failed: getter diagnostic remains compiled' >&2
     exit 1
 fi
+
+require "$MF_ADAPTER" '#import "MFPlatformConversationABIDiagnosticProbe.h"' \
+    'runtime does not own the passive ABI observer integration'
+require "$MF_ADAPTER" 'startPassiveForPlatform:self.platform' \
+    'runtime does not start the passive ABI observer after platform selection'
+require "$MF_ADAPTER" 'observeViewControllerDidAppear:controller' \
+    'unique lifecycle hook does not forward to the passive ABI observer'
+if [ "$(grep -Fc 'MSHookMessageEx(baseController, @selector(viewDidAppear:)' "$MF_ADAPTER")" -ne 1 ] ||
+   [ "$(grep -Fc 'static void MFObservedViewDidAppearHook(' "$MF_ADAPTER")" -ne 2 ]; then
+    echo 'MFPlatform QuickReply production source test failed: runtime must retain exactly one production UIViewController viewDidAppear hook declaration and installation' >&2
+    exit 1
+fi
+
+awk '
+    /^static void MFObservedViewDidAppearHook\(UIViewController \*controller,/ {
+        signature = 1
+        next
+    }
+    signature && /;$/ {
+        signature = 0
+        next
+    }
+    signature && /\) \{$/ {
+        inHook = 1
+        signature = 0
+        next
+    }
+    inHook && /MFObservedOriginalViewDidAppear\(controller, selector, animated\);/ {
+        original = NR
+    }
+    inHook && /observeControllerDidAppear:controller/ { runtime = NR }
+    inHook && /observeViewControllerDidAppear:controller/ { passive = NR }
+    inHook && /^}/ {
+        exit !(original > 0 && runtime > original && passive > runtime)
+    }
+    END { exit !(original > 0 && runtime > original && passive > runtime) }
+' "$MF_ADAPTER" || {
+    echo 'MFPlatform QuickReply production source test failed: passive ABI observer must run after original viewDidAppear and existing runtime observation' >&2
+    exit 1
+}
+reject "$MF_ABI_DIAGNOSTIC" 'CFBundleShortVersionString' \
+    'passive ABI observer reads an App version'
+reject "$MF_ABI_DIAGNOSTIC" 'CFBundleVersion' \
+    'passive ABI observer reads an App build'
 
 require "$MF_TRANSPORT" 'MFPlatformQuickReplyHelloMessageID = 100' \
     'isolated protocol range is missing'

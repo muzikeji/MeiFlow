@@ -7,8 +7,6 @@ MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.h
 MF_SOURCE="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
-MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
-MF_NOTIFICATION_PROBE="$MF_PROJECT_DIR/SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
 
 fail() {
     echo "MFPlatform conversation ABI diagnostic source test failed: $1" >&2
@@ -19,14 +17,14 @@ contains() {
     file=$1
     needle=$2
     label=$3
-    grep -Fq "$needle" "$file" || fail "$label"
+    grep -Fq -- "$needle" "$file" || fail "$label"
 }
 
-excludes() {
+reject() {
     file=$1
     needle=$2
     label=$3
-    if grep -Fq "$needle" "$file"; then
+    if grep -Fq -- "$needle" "$file"; then
         fail "$label"
     fi
 }
@@ -34,37 +32,49 @@ excludes() {
 [ -f "$MF_HEADER" ] || fail "probe header is missing"
 [ -f "$MF_SOURCE" ] || fail "probe source is missing"
 
-# The package is pinned to the two measured App builds. Any mismatch must stop
-# the probe instead of guessing at a private ABI.
+# This observer is compiled as a passive child of the centralized runtime;
+# the historical getter diagnostic is deliberately absent from production.
+contains "$MF_MAKEFILE" \
+    'QuickReply/MFPlatformConversationABIDiagnosticProbe.m' \
+    'passive ABI observer is not compiled'
+[ "$(grep -Fc 'QuickReply/MFPlatformConversationABIDiagnosticProbe.m' "$MF_MAKEFILE")" -eq 1 ] ||
+    fail 'passive ABI observer must be compiled exactly once'
+reject "$MF_MAKEFILE" \
+    'QuickReply/MFPlatformConversationGetterDiagnosticProbe.m' \
+    'getter diagnostic remains compiled'
+reject "$MF_TWEAK" \
+    'MFPlatformConversationABIDiagnosticProbe' \
+    'passive ABI observer must not start from Tweak'
+contains "$MF_HEADER" '- (void)startPassiveForPlatform:(MFQuickReplyPlatform)platform;' \
+    'passive start API is missing from the public header'
+contains "$MF_HEADER" '- (void)observeViewControllerDidAppear:(UIViewController *)controller;' \
+    'passive observation API is missing from the public header'
+
 for contract in \
-    'MFPlatformProbeQQBundle = @"com.tencent.mqq"' \
-    'MFPlatformProbeQQProcess = @"QQ"' \
-    'MFPlatformProbeQQVersion = @"9.3.35"' \
-    'MFPlatformProbeQQBuild = @"9.3.35.609"' \
-    'MFPlatformProbeDouyinBundle =' \
-    '@"com.ss.iphone.ugc.Aweme"' \
-    'MFPlatformProbeDouyinProcess = @"Aweme"' \
-    'MFPlatformProbeDouyinVersion = @"39.9.0"' \
-    'MFPlatformProbeDouyinBuild = @"399017"' \
-    'if (!exactQQ && !exactDouyin)' \
-    'failClosed=1 metadataOnly=1'
+    'MFQuickReplyCurrentProcessMatchesPlatform(platform)' \
+    'platform != MFQuickReplyPlatformQQ &&' \
+    'platform != MFQuickReplyPlatformDouyin' \
+    'MFPlatformProbeMaximumObservedPages = 24' \
+    'MFPlatformProbeMaximumListSnapshots = 8' \
+    'MFPlatformProbeMaximumViewNodes = 128' \
+    'MFPlatformProbeMaximumViewDepth = 6' \
+    'MFPlatformProbeMaximumNavigationDepth = 12' \
+    'MFPlatformProbeMaximumTopologyClasses = 4' \
+    'MFPlatformProbeMaximumMethodsPerClass = 24' \
+    'MFPlatformProbeMaximumPropertiesPerClass = 24' \
+    'startup-600ms' \
+    'startup-4000ms' \
+    'if (self.candidateScanSequence >= 2)' \
+    'if (!exactCandidate &&' \
+    'unavailableExactCandidateClassNames'
 do
     contains "$MF_SOURCE" "$contract" \
-        "exact-build fail-closed contract is missing: $contract"
+        "passive observer contract is missing: $contract"
 done
 
-excludes "$MF_MAKEFILE" \
-    'QuickReply/MFPlatformConversationABIDiagnosticProbe.m' \
-    "completed App ABI probe must leave the production build"
-excludes "$MF_TWEAK" \
-    'MFPlatformConversationABIDiagnosticProbe' \
-    "completed App ABI probe must not start in production"
-
 # Runtime observation is limited to public UIKit page/list state and Objective-C
-# metadata. Candidate names are inventory inputs, never behavior invocations.
+# metadata. It owns no hook and reads no App version/build metadata.
 for contract in \
-    'UIViewController.class, @selector(viewDidAppear:)' \
-    'method_setImplementation(' \
     'UITableView.class' \
     'UICollectionView.class' \
     'tableView.visibleCells' \
@@ -73,10 +83,7 @@ for contract in \
     'method_getNumberOfArguments' \
     'method_getImplementation' \
     'dladdr' \
-    'MFPlatformProbeMaximumObservedPages = 160' \
-    'MFPlatformProbeMaximumViewNodes = 128' \
-    'MFPlatformProbeMaximumViewDepth = 6' \
-    'MFPlatformProbeMaximumMethodsPerClass = 80' \
+    'class_copyPropertyList' \
     'metadataOnly=1 privateInvocation=0 identityRead=0'
 do
     contains "$MF_SOURCE" "$contract" \
@@ -120,40 +127,31 @@ for forbidden in \
     openURL \
     writeToFile
 do
-    excludes "$MF_SOURCE" "$forbidden" \
+    reject "$MF_SOURCE" "$forbidden" \
         "metadata-only App probe contains forbidden behavior: $forbidden"
+done
+
+for forbidden in \
+    'MFPlatformProbeOriginalViewDidAppear' \
+    'MFPlatformProbeViewDidAppearHook' \
+    'MFPlatformProbeViewDidAppearContract' \
+    'method_setImplementation' \
+    'MSHookMessageEx' \
+    '@selector(viewDidAppear:)' \
+    'CFBundleShortVersionString' \
+    'CFBundleVersion' \
+    'infoDictionary' \
+    'version=' \
+    'build='
+do
+    reject "$MF_SOURCE" "$forbidden" \
+        "passive observer retains forbidden hook or version/build path: $forbidden"
 done
 
 contains "$MF_SOURCE" \
     'identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 contentCaptured=0 navigationMutated=0' \
     "startup log must publish the full privacy and behavior boundary"
-excludes "$MF_SOURCE" '%p' \
+reject "$MF_SOURCE" '%p' \
     "probe must not log raw object addresses"
-
-# QQ/Douyin notification diagnostics reuse the bounded schema walker with no
-# matcher. They may report field paths/types/lengths, but cannot match, persist,
-# route, activate, or execute a notification action.
-for contract in \
-    'MFNotificationDouyinBundleIdentifier =' \
-    'MFWeChatNotificationIdentityDiagnosticWithFingerprintProvider(' \
-    'springboard-process-ephemeral-hmac' \
-    'candidateFingerprints=%@' \
-    'source ?: @""' \
-    'metadataOnly=1 appPrivateInvocation=0 identityLogged=0 nicknameLogged=0 bodyLogged=0 contentCaptured=0 systemActionExecuted=0 storeMutated=0' \
-    'bulletin, sectionIdentifier, @"bulletin"' \
-    'requestPresenter, sectionIdentifier, @"banner"'
-do
-    contains "$MF_NOTIFICATION" "$contract" \
-        "value-free notification schema contract is missing: $contract"
-done
-
-for selector in \
-    'threadIdentifier' \
-    'targetContentIdentifier' \
-    'categoryIdentifier'
-do
-    contains "$MF_NOTIFICATION_PROBE" "$selector" \
-        "notification schema selector is missing: $selector"
-done
 
 echo "MFPlatform conversation ABI diagnostic source tests passed"

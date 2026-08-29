@@ -8,22 +8,14 @@
 #import <ptrauth.h>
 #endif
 
-static NSString * const MFPlatformProbeQQBundle = @"com.tencent.mqq";
-static NSString * const MFPlatformProbeQQProcess = @"QQ";
-static NSString * const MFPlatformProbeQQVersion = @"9.3.35";
-static NSString * const MFPlatformProbeQQBuild = @"9.3.35.609";
-static NSString * const MFPlatformProbeDouyinBundle =
-    @"com.ss.iphone.ugc.Aweme";
-static NSString * const MFPlatformProbeDouyinProcess = @"Aweme";
-static NSString * const MFPlatformProbeDouyinVersion = @"39.9.0";
-static NSString * const MFPlatformProbeDouyinBuild = @"399017";
-static NSUInteger const MFPlatformProbeMaximumObservedPages = 160;
+static NSUInteger const MFPlatformProbeMaximumObservedPages = 24;
+static NSUInteger const MFPlatformProbeMaximumListSnapshots = 8;
 static NSUInteger const MFPlatformProbeMaximumNavigationDepth = 12;
 static NSUInteger const MFPlatformProbeMaximumViewNodes = 128;
 static NSUInteger const MFPlatformProbeMaximumViewDepth = 6;
-static NSUInteger const MFPlatformProbeMaximumMethodsPerClass = 80;
-
-static IMP MFPlatformProbeOriginalViewDidAppear;
+static NSUInteger const MFPlatformProbeMaximumTopologyClasses = 4;
+static NSUInteger const MFPlatformProbeMaximumMethodsPerClass = 24;
+static NSUInteger const MFPlatformProbeMaximumPropertiesPerClass = 24;
 
 @interface MFPlatformConversationABIDiagnosticProbe ()
 
@@ -32,8 +24,10 @@ static IMP MFPlatformProbeOriginalViewDidAppear;
 @property (nonatomic, assign) NSUInteger pageSequence;
 @property (nonatomic, assign) NSUInteger candidateScanSequence;
 @property (nonatomic, strong) NSMutableSet<NSString *> *scannedRuntimeClasses;
-
-- (void)observeViewControllerDidAppear:(UIViewController *)controller;
+@property (nonatomic, strong) NSMutableSet<NSString *>
+    *unavailableExactCandidateClassNames;
+@property (nonatomic, strong) NSMutableSet<NSString *>
+    *observedTopologyClassNames;
 
 @end
 
@@ -123,36 +117,6 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
     return [classes copy];
 }
 
-static BOOL MFPlatformProbeViewDidAppearContract(Method method) {
-    if (method == NULL || method_getNumberOfArguments(method) != 3) {
-        return NO;
-    }
-    char *returnType = method_copyReturnType(method);
-    char *argumentType = method_copyArgumentType(method, 2);
-    BOOL valid = returnType != NULL && returnType[0] == 'v' &&
-        argumentType != NULL &&
-        (argumentType[0] == 'B' || argumentType[0] == 'c' ||
-         argumentType[0] == 'C');
-    free(returnType);
-    free(argumentType);
-    return valid;
-}
-
-static void MFPlatformProbeViewDidAppearHook(
-    UIViewController *controller,
-    SEL selector,
-    BOOL animated
-) {
-    if (MFPlatformProbeOriginalViewDidAppear != NULL) {
-        ((void (*)(id, SEL, BOOL))(void *)
-            MFPlatformProbeOriginalViewDidAppear)(
-                controller, selector, animated
-            );
-    }
-    [[MFPlatformConversationABIDiagnosticProbe sharedProbe]
-        observeViewControllerDidAppear:controller];
-}
-
 @implementation MFPlatformConversationABIDiagnosticProbe
 
 + (instancetype)sharedProbe {
@@ -162,6 +126,53 @@ static void MFPlatformProbeViewDidAppearHook(
         probe = [MFPlatformConversationABIDiagnosticProbe new];
     });
     return probe;
+}
+
+- (void)emitPropertiesForLookupClass:(Class)lookupClass
+                         displayClass:(NSString *)displayClass
+                           classMethod:(BOOL)classMethod
+                                reason:(NSString *)reason {
+    if (lookupClass == Nil || displayClass.length == 0) {
+        return;
+    }
+    unsigned int propertyCount = 0;
+    objc_property_t *properties = class_copyPropertyList(lookupClass,
+                                                          &propertyCount);
+    NSUInteger relevantCount = 0;
+    NSUInteger emittedCount = 0;
+    for (unsigned int index = 0; index < propertyCount; index += 1) {
+        objc_property_t property = properties[index];
+        const char *name = property_getName(property);
+        NSString *propertyName = name == NULL ? @"" :
+            [NSString stringWithUTF8String:name];
+        if (!MFPlatformProbeSelectorIsRelevant(propertyName)) {
+            continue;
+        }
+        relevantCount += 1;
+        if (emittedCount >= MFPlatformProbeMaximumPropertiesPerClass) {
+            continue;
+        }
+        const char *attributes = property_getAttributes(property);
+        NSLog(@"[MeiFlow] conversation-abi event=property platform=%@ class=%@ classMethod=%d property=%@ attributes=%@ reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+              self.platformIdentifier,
+              displayClass,
+              classMethod,
+              propertyName,
+              attributes == NULL ? @"" :
+                [NSString stringWithUTF8String:attributes],
+              reason ?: @"");
+        emittedCount += 1;
+    }
+    free(properties);
+    NSLog(@"[MeiFlow] conversation-abi event=property-summary platform=%@ class=%@ classMethod=%d total=%u relevant=%lu emitted=%lu truncated=%d reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 contentCaptured=0",
+          self.platformIdentifier,
+          displayClass,
+          classMethod,
+          propertyCount,
+          (unsigned long)relevantCount,
+          (unsigned long)emittedCount,
+          relevantCount > emittedCount,
+          reason ?: @"");
 }
 
 - (NSArray<NSString *> *)candidateClassNames {
@@ -249,7 +260,9 @@ static void MFPlatformProbeViewDidAppearHook(
           reason ?: @"");
 }
 
-- (void)scanRuntimeClass:(Class)candidate reason:(NSString *)reason {
+- (void)scanRuntimeClass:(Class)candidate
+                   reason:(NSString *)reason
+           exactCandidate:(BOOL)exactCandidate {
     if (candidate == Nil) {
         return;
     }
@@ -258,7 +271,15 @@ static void MFPlatformProbeViewDidAppearHook(
         [self.scannedRuntimeClasses containsObject:className]) {
         return;
     }
+    if (!exactCandidate &&
+        self.observedTopologyClassNames.count >=
+            MFPlatformProbeMaximumTopologyClasses) {
+        return;
+    }
     [self.scannedRuntimeClasses addObject:className];
+    if (!exactCandidate) {
+        [self.observedTopologyClassNames addObject:className];
+    }
     NSLog(@"[MeiFlow] conversation-abi event=class platform=%@ class=%@ chain=%@ reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
           self.platformIdentifier,
           className,
@@ -268,16 +289,34 @@ static void MFPlatformProbeViewDidAppearHook(
                        displayClass:className
                          classMethod:NO
                               reason:reason];
+    [self emitPropertiesForLookupClass:candidate
+                          displayClass:className
+                            classMethod:NO
+                                 reason:reason];
     Class metaclass = object_getClass(candidate);
     [self emitMethodsForLookupClass:metaclass
                        displayClass:className
                          classMethod:YES
                               reason:reason];
+    [self emitPropertiesForLookupClass:metaclass
+                          displayClass:className
+                            classMethod:YES
+                                 reason:reason];
 }
 
-- (void)emitCandidateClassesForReason:(NSString *)reason {
+- (void)emitCandidateClassesForReason:(NSString *)reason
+                        onlyUnavailable:(BOOL)onlyUnavailable {
+    if (self.candidateScanSequence >= 2) {
+        return;
+    }
     self.candidateScanSequence += 1;
-    for (NSString *className in self.candidateClassNames) {
+    NSArray<NSString *> *candidateClassNames = onlyUnavailable ?
+        self.unavailableExactCandidateClassNames.allObjects :
+        self.candidateClassNames;
+    if (onlyUnavailable) {
+        [self.unavailableExactCandidateClassNames removeAllObjects];
+    }
+    for (NSString *className in candidateClassNames) {
         Class candidate = NSClassFromString(className);
         NSLog(@"[MeiFlow] conversation-abi event=candidate platform=%@ scan=%lu class=%@ available=%d reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
               self.platformIdentifier,
@@ -285,8 +324,12 @@ static void MFPlatformProbeViewDidAppearHook(
               className,
               candidate != Nil,
               reason ?: @"");
-        if (candidate != Nil) {
-            [self scanRuntimeClass:candidate reason:reason];
+        if (candidate == Nil) {
+            [self.unavailableExactCandidateClassNames addObject:className];
+        } else {
+            [self scanRuntimeClass:candidate
+                            reason:reason
+                    exactCandidate:YES];
         }
     }
 }
@@ -329,7 +372,8 @@ static void MFPlatformProbeViewDidAppearHook(
             dataSource = collectionView.dataSource;
             delegate = collectionView.delegate;
         }
-        if (visibleCells != nil && results.count < 8) {
+        if (visibleCells != nil &&
+            results.count < MFPlatformProbeMaximumListSnapshots) {
             NSMutableOrderedSet<NSString *> *cellClasses =
                 [NSMutableOrderedSet orderedSet];
             for (UIView *cell in visibleCells) {
@@ -339,7 +383,8 @@ static void MFPlatformProbeViewDidAppearHook(
                     if (MFPlatformProbeRuntimeClassIsRelevant(
                             self.platformIdentifier, cellClass)) {
                         [self scanRuntimeClass:cell.class
-                                       reason:@"visible-cell"];
+                                       reason:@"visible-cell"
+                               exactCandidate:NO];
                     }
                 }
             }
@@ -357,13 +402,15 @@ static void MFPlatformProbeViewDidAppearHook(
             if (MFPlatformProbeRuntimeClassIsRelevant(
                     self.platformIdentifier, dataSourceClass)) {
                 [self scanRuntimeClass:[dataSource class]
-                               reason:@"visible-list-data-source"];
+                               reason:@"visible-list-data-source"
+                       exactCandidate:NO];
             }
             if (delegate != dataSource &&
                 MFPlatformProbeRuntimeClassIsRelevant(
                     self.platformIdentifier, delegateClass)) {
                 [self scanRuntimeClass:[delegate class]
-                               reason:@"visible-list-delegate"];
+                               reason:@"visible-list-delegate"
+                       exactCandidate:NO];
             }
         }
         if (depth >= MFPlatformProbeMaximumViewDepth) {
@@ -416,7 +463,8 @@ static void MFPlatformProbeViewDidAppearHook(
     if (MFPlatformProbeRuntimeClassIsRelevant(
             self.platformIdentifier, className)) {
         [self scanRuntimeClass:controller.class
-                       reason:@"visible-controller"];
+                       reason:@"visible-controller"
+               exactCandidate:NO];
     }
 }
 
@@ -437,74 +485,42 @@ static void MFPlatformProbeViewDidAppearHook(
     });
 }
 
-- (void)start {
+- (void)startPassiveForPlatform:(MFQuickReplyPlatform)platform {
     if (!NSThread.isMainThread) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            [self start];
+            [self startPassiveForPlatform:platform];
         });
         return;
     }
     if (self.started) {
         return;
     }
-    NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier ?: @"";
-    NSString *processName = NSProcessInfo.processInfo.processName ?: @"";
-    NSDictionary *info = NSBundle.mainBundle.infoDictionary ?: @{};
-    NSString *version = [info[@"CFBundleShortVersionString"]
-        isKindOfClass:NSString.class] ?
-        info[@"CFBundleShortVersionString"] : @"";
-    NSString *build = [info[@"CFBundleVersion"]
-        isKindOfClass:NSString.class] ? info[@"CFBundleVersion"] : @"";
-    BOOL exactQQ = [bundleIdentifier isEqualToString:MFPlatformProbeQQBundle] &&
-        [processName isEqualToString:MFPlatformProbeQQProcess] &&
-        [version isEqualToString:MFPlatformProbeQQVersion] &&
-        [build isEqualToString:MFPlatformProbeQQBuild];
-    BOOL exactDouyin = [bundleIdentifier
-            isEqualToString:MFPlatformProbeDouyinBundle] &&
-        [processName isEqualToString:MFPlatformProbeDouyinProcess] &&
-        [version isEqualToString:MFPlatformProbeDouyinVersion] &&
-        [build isEqualToString:MFPlatformProbeDouyinBuild];
-    if (!exactQQ && !exactDouyin) {
-        NSLog(@"[MeiFlow] conversation-abi event=host-rejected bundle=%@ process=%@ version=%@ build=%@ exactQQ=0 exactDouyin=0 failClosed=1 metadataOnly=1 privateInvocation=0 identityRead=0 contentCaptured=0",
-              bundleIdentifier, processName, version, build);
+    if ((platform != MFQuickReplyPlatformQQ &&
+         platform != MFQuickReplyPlatformDouyin) ||
+        !MFQuickReplyCurrentProcessMatchesPlatform(platform)) {
+        NSLog(@"[MeiFlow] conversation-abi event=host-rejected platform=%@ processIdentity=0 metadataOnly=1 privateInvocation=0 identityRead=0 contentCaptured=0",
+              MFQuickReplyPlatformIdentifier(platform));
         return;
     }
-    self.platformIdentifier = exactQQ ? @"qq" : @"douyin";
+    self.platformIdentifier = MFQuickReplyPlatformIdentifier(platform);
     self.scannedRuntimeClasses = [NSMutableSet set];
-    Method viewDidAppearMethod = class_getInstanceMethod(
-        UIViewController.class, @selector(viewDidAppear:)
-    );
-    if (!MFPlatformProbeViewDidAppearContract(viewDidAppearMethod)) {
-        NSLog(@"[MeiFlow] conversation-abi event=hook-rejected platform=%@ selector=viewDidAppear: failClosed=1 metadataOnly=1 privateInvocation=0 identityRead=0 contentCaptured=0",
-              self.platformIdentifier);
-        return;
-    }
-    MFPlatformProbeOriginalViewDidAppear = method_setImplementation(
-        viewDidAppearMethod,
-        (IMP)(void *)MFPlatformProbeViewDidAppearHook
-    );
-    if (MFPlatformProbeOriginalViewDidAppear == NULL) {
-        NSLog(@"[MeiFlow] conversation-abi event=hook-rejected platform=%@ selector=viewDidAppear: reason=no-original failClosed=1 metadataOnly=1 privateInvocation=0 identityRead=0 contentCaptured=0",
-              self.platformIdentifier);
-        return;
-    }
+    self.unavailableExactCandidateClassNames = [NSMutableSet set];
+    self.observedTopologyClassNames = [NSMutableSet set];
     self.started = YES;
-    NSLog(@"[MeiFlow] conversation-abi event=started platform=%@ bundle=%@ process=%@ version=%@ build=%@ observerOnly=1 metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 contentCaptured=0 navigationMutated=0",
-          self.platformIdentifier,
-          bundleIdentifier,
-          processName,
-          version,
-          build);
+    NSLog(@"[MeiFlow] conversation-abi event=started platform=%@ processIdentity=1 observerOnly=1 metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 contentCaptured=0 navigationMutated=0",
+          self.platformIdentifier);
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
                                  (int64_t)(0.6 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
-        [weakSelf emitCandidateClassesForReason:@"startup-600ms"];
+        [weakSelf emitCandidateClassesForReason:@"startup-600ms"
+                                 onlyUnavailable:NO];
     });
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
                                  (int64_t)(4.0 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
-        [weakSelf emitCandidateClassesForReason:@"startup-4000ms"];
+        [weakSelf emitCandidateClassesForReason:@"startup-4000ms"
+                                 onlyUnavailable:YES];
     });
 }
 

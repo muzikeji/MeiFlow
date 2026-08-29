@@ -4,6 +4,7 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_PLATFORM_ROOT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
+MF_ABI_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
 MF_SERVICE_ROOT="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m"
 
 fail() {
@@ -48,6 +49,16 @@ done
 
 [ "$(wc -l < "$MF_PLATFORM_ROOT")" -lt 3000 ] ||
     fail 'platform composition root regrew platform responsibility bodies'
+[ -s "$MF_ABI_DIAGNOSTIC" ] ||
+    fail 'passive ABI observer implementation is missing or empty'
+grep -Fq 'startPassiveForPlatform:' "$MF_ABI_DIAGNOSTIC" ||
+    fail 'passive ABI observer start boundary is missing'
+grep -Fq 'observeViewControllerDidAppear:' "$MF_ABI_DIAGNOSTIC" ||
+    fail 'passive ABI observer lifecycle boundary is missing'
+if grep -Eq 'MFPlatformProbe(ViewDidAppear|OriginalViewDidAppear)|method_setImplementation|MSHookMessageEx' \
+        "$MF_ABI_DIAGNOSTIC"; then
+    fail 'passive ABI observer regained lifecycle hook ownership'
+fi
 [ "$(wc -l < "$MF_SERVICE_ROOT")" -lt 1000 ] ||
     fail 'SmallWindow composition root regrew service responsibility bodies'
 
