@@ -47,6 +47,37 @@ count_regex_occurrences() {
         fail "$4 (expected $3, found $actual)"
 }
 
+materialize_direct_quoted_headers_and_source() {
+    source_file=$1
+    source_directory=$(dirname "$source_file")
+    while IFS= read -r source_line || [ -n "$source_line" ]; do
+        case "$source_line" in
+            '#import "'*'"'|'#include "'*'"')
+                header_name=${source_line#*'"'}
+                header_name=${header_name%%'"'*}
+                header_path="$source_directory/$header_name"
+                if [ ! -f "$header_path" ]; then
+                    echo "missing direct quoted header: $header_path" >&2
+                    return 1
+                fi
+                awk '
+                    /^[[:space:]]*#[[:space:]]*(include|import)[[:space:]]/ {
+                        print ""
+                        next
+                    }
+                    { print }
+                ' "$header_path"
+                ;;
+            '#import <'*'>'|'#include <'*'>')
+                printf '\n'
+                ;;
+            *)
+                printf '%s\n' "$source_line"
+                ;;
+        esac
+    done < "$source_file"
+}
+
 assert_sequence() {
     file=$1
     first=$2
@@ -148,15 +179,16 @@ excludes "$MF_SOURCE" 'setStarted:' \
 excludes "$MF_SOURCE" '_started' \
     "unread start state must not bypass its property"
 
-capability_translation_preprocessed=$(mktemp /private/tmp/mf-wechat-unread-capability-translation-preprocessed.XXXXXX)
-trap 'rm -f "$capability_translation_preprocessed"' EXIT HUP INT TERM
-awk '
-    /^[[:space:]]*#[[:space:]]*(include|import)[[:space:]]/ {
-        print ""
-        next
-    }
-    { print }
-' "$MF_SOURCE" | cc -E -P -x objective-c - > \
+unread_test_temp_dir=$(mktemp -d /private/tmp/mf-wechat-unread-tests.XXXXXX)
+trap 'rm -rf "$unread_test_temp_dir"' EXIT HUP INT TERM
+capability_translation_input="$unread_test_temp_dir/capability-translation-input.m"
+capability_translation_preprocessed="$unread_test_temp_dir/capability-translation-preprocessed.m"
+if ! materialize_direct_quoted_headers_and_source "$MF_SOURCE" \
+    > "$capability_translation_input"
+then
+    fail "unread capability-190 direct-header materialization failed"
+fi
+cc -E -P -x objective-c "$capability_translation_input" > \
     "$capability_translation_preprocessed"
 [ -s "$capability_translation_preprocessed" ] ||
     fail "unread capability-190 preprocessed translation is missing"
@@ -484,6 +516,21 @@ my ($expanded_helper_start, $expanded_helper_open, $expanded_helper_close,
     $expanded_helper, $expanded_helper_mask) = function_range(
         $preprocessed_source, $preprocessed_mask,
         q{static void MFUnreadEmitCapability190Shadow(});
+my @expanded_resolver_ranges;
+while ($expanded_helper_mask =~ /\bMFABICapabilityResolve\s*\(/g) {
+    my $start = $-[0];
+    my $open = index($expanded_helper_mask, q{(}, $start);
+    my $close = balanced_close($expanded_helper_mask, $open, q{(}, q{)});
+    die "preprocessed unread resolver call is unbalanced\n" if $close < 0;
+    push @expanded_resolver_ranges, [$start, $open, $close];
+}
+die "preprocessed unread helper must contain one resolver call\n"
+    unless @expanded_resolver_ranges == 1;
+my @expanded_resolver_arguments = split_arguments(substr($expanded_helper,
+    $expanded_resolver_ranges[0][1] + 1,
+    $expanded_resolver_ranges[0][2] - $expanded_resolver_ranges[0][1] - 1));
+die "preprocessed unread resolver arguments or NULL output are not exact\n"
+    unless "@expanded_resolver_arguments" eq "@expected_resolver";
 my $expanded_helper_body_open = index($expanded_helper_mask, "{");
 my $expanded_helper_body_close = balanced_close($expanded_helper_mask,
     $expanded_helper_body_open, "{", "}");
@@ -529,18 +576,31 @@ die "preprocessed unread helper must contain one log\n"
     unless @expanded_shadow_ranges == 1;
 my ($expanded_shadow_start, $expanded_shadow_close) =
     @{$expanded_shadow_ranges[0]};
+my $expanded_shadow_open = index($expanded_helper_mask, q{(},
+    $expanded_shadow_start);
+my @expanded_shadow_arguments = split_arguments(substr($expanded_helper,
+    $expanded_shadow_open + 1,
+    $expanded_shadow_close - $expanded_shadow_open - 1));
+my $expanded_shadow_format = shift @expanded_shadow_arguments;
+die "preprocessed unread log format or keyed argument mapping is not exact\n"
+    unless $expanded_shadow_format eq $shadow_format &&
+           "@expanded_shadow_arguments" eq "@expected_shadow";
 
 $expanded_helper_mask =~
     /NSDictionary<NSString\s*\*,\s*id>\s*\*(capability)\s*=\s*MFABICapabilityResolve\s*\(/s
     or die "preprocessed unread capability must be initialized directly by resolver\n";
 my $expanded_capability_declaration = $-[1];
+my $expanded_capability_use_count = 0;
 while ($expanded_helper_mask =~ /\bcapability\b/g) {
     my $use = $-[0];
+    $expanded_capability_use_count += 1;
     next if $use == $expanded_capability_declaration;
     next if $use > $expanded_shadow_start &&
             $use < $expanded_shadow_close;
     die "preprocessed unread whole capability result escapes declaration/log at offset $use\n";
 }
+die "preprocessed unread capability uses are not one declaration plus exact keyed log arguments\n"
+    unless $expanded_capability_use_count == 1 + @schema_keys;
 while ($expanded_helper =~ /\bcapability\s*\[\s*\@"[^"]+"\s*\]/g) {
     die "unread capability result escapes its log\n"
         unless $-[0] > $expanded_shadow_start &&
@@ -654,7 +714,7 @@ die "capability resolver must remain isolated from hook installation\n"
         $expanded_call_ranges[-1][1] - $expanded_call_ranges[0][0] + 1) =~
         /MSHookMessageEx|installHooks|MFUnreadMethodContract/;
 
-print "unreadCapabilityRows=2 resolverOutput=NULL logOnly=1 beforeDelayedInstall=1 oneShot=1 reachable=1 schemaExact=1 cCallAllowlist=1 wholeResultContained=1 preprocessedStructure=1 exactIntervals=1\n";
+print "unreadCapabilityRows=2 resolverOutput=NULL logOnly=1 beforeDelayedInstall=1 oneShot=1 reachable=1 schemaExact=1 cCallAllowlist=1 wholeResultContained=1 preprocessedStructure=1 exactIntervals=1 directHeaders=1 expandedResolverArgs=1 expandedLogArgs=1\n";
 MF_WECHAT_UNREAD_CAPABILITY190_PERL
 then
     fail "capability-190 unread structure or exact table is invalid"

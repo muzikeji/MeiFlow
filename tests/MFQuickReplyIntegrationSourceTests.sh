@@ -23,8 +23,9 @@ MF_PASSIVE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyPassiveNavigationProbe.
 MF_PLATFORM_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
 MF_PLATFORM_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
 MF_SESSION_CONTEXT="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.m"
-MF_SERVICE=$(mktemp /private/tmp/mf-small-window-quick-reply.XXXXXX)
-trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
+MF_INTEGRATION_TEMP_DIR=$(mktemp -d /private/tmp/mf-quick-reply-integration-tests.XXXXXX)
+trap 'rm -rf "$MF_INTEGRATION_TEMP_DIR"' EXIT HUP INT TERM
+MF_SERVICE="$MF_INTEGRATION_TEMP_DIR/materialized-small-window-service.m"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
 MF_NOTIFICATION_CONTROLLER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
@@ -76,22 +77,56 @@ count_regex_occurrences() {
         fail "$4 (expected $3, found $actual)"
 }
 
+materialize_direct_quoted_headers_and_source() {
+    source_file=$1
+    source_directory=$(dirname "$source_file")
+    while IFS= read -r source_line || [ -n "$source_line" ]; do
+        case "$source_line" in
+            '#import "'*'"'|'#include "'*'"')
+                header_name=${source_line#*'"'}
+                header_name=${header_name%%'"'*}
+                header_path="$source_directory/$header_name"
+                if [ ! -f "$header_path" ]; then
+                    echo "missing direct quoted header: $header_path" >&2
+                    return 1
+                fi
+                awk '
+                    /^[[:space:]]*#[[:space:]]*(include|import)[[:space:]]/ {
+                        print ""
+                        next
+                    }
+                    { print }
+                ' "$header_path"
+                ;;
+            '#import <'*'>'|'#include <'*'>')
+                printf '\n'
+                ;;
+            *)
+                printf '%s\n' "$source_line"
+                ;;
+        esac
+    done < "$source_file"
+}
+
 count_active_calls_in_function() {
     file=$1
     signature=$2
     needle=$3
-    preprocessed_source=$(mktemp /private/tmp/mf-active-function-preprocessed.XXXXXX)
-    active_count_file=$(mktemp /private/tmp/mf-active-function-count.XXXXXX)
-    if ! awk '
-        /^[[:space:]]*#[[:space:]]*(include|import)[[:space:]]/ {
-            print ""
-            next
-        }
-        { print }
-    ' "$file" |
-        cc -E -P -x objective-c - > "$preprocessed_source"
+    translation_input=$(mktemp "$MF_INTEGRATION_TEMP_DIR/active-function-translation-input.XXXXXX")
+    preprocessed_source=$(mktemp "$MF_INTEGRATION_TEMP_DIR/active-function-preprocessed.XXXXXX")
+    active_count_file=$(mktemp "$MF_INTEGRATION_TEMP_DIR/active-function-count.XXXXXX")
+    if ! materialize_direct_quoted_headers_and_source "$file" \
+        > "$translation_input"
     then
-        rm -f "$preprocessed_source" "$active_count_file"
+        rm -f "$translation_input" "$preprocessed_source" \
+            "$active_count_file"
+        return 1
+    fi
+    if ! cc -E -P -x objective-c "$translation_input" \
+        > "$preprocessed_source"
+    then
+        rm -f "$translation_input" "$preprocessed_source" \
+            "$active_count_file"
         return 1
     fi
     if ! perl -0777 - "$preprocessed_source" "$signature" "$needle" \
@@ -186,21 +221,16 @@ die "active function body is unbalanced: $signature\n"
     if $body_open < 0 || $body_close < 0;
 my $function_mask = substr($mask, $function_start,
     $body_close - $function_start + 1);
-my $count = 0;
-my $cursor = 0;
-while ((my $relative = index(substr($function_mask, $cursor),
-                             $needle)) >= 0) {
-    $count += 1;
-    $cursor += $relative + length($needle);
-}
+my $count = () = $function_mask =~ /\b\Q$needle\E\s*\(/g;
 print "$count\n";
 MF_ACTIVE_FUNCTION_PERL
     then
-        rm -f "$preprocessed_source" "$active_count_file"
+        rm -f "$translation_input" "$preprocessed_source" \
+            "$active_count_file"
         return 1
     fi
     active_count=$(cat "$active_count_file")
-    rm -f "$preprocessed_source" "$active_count_file"
+    rm -f "$translation_input" "$preprocessed_source" "$active_count_file"
     printf '%s\n' "$active_count"
 }
 
@@ -1212,15 +1242,15 @@ contains "$MF_INVENTORY" \
 platform_capability_rows=$(count_active_calls_in_function \
     "$MF_PLATFORM_RUNTIME" \
     'MFPlatformABI189ExpectedContracts(MFQuickReplyPlatform platform) {' \
-    'MFPlatformABI189AddContractRow(rows,')
+    'MFPlatformABI189AddContractRow')
 inventory_capability_rows=$(count_active_calls_in_function \
     "$MF_INVENTORY" \
     'static void MFInventoryEmitCapability190Metadata(void) {' \
-    'MFInventoryEmitCapability190Contract(')
+    'MFInventoryEmitCapability190Contract')
 unread_capability_rows=$(count_active_calls_in_function \
     "$MF_UNREAD" \
     '- (void)start {' \
-    'MFUnreadEmitCapability190Shadow(')
+    'MFUnreadEmitCapability190Shadow')
 [ "$platform_capability_rows" -eq 78 ] ||
     fail "P1A must retain exactly 78 QQ/Douyin method descriptors"
 [ "$inventory_capability_rows" -eq 18 ] ||
