@@ -39,7 +39,6 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/MFABICapabilityResolver.m \
 	QuickReply/MFPlatformConversationABIDiagnosticProbe.m \
 	QuickReply/MFQuickReplyPlatform.m \
-	QuickReply/MFConversationDiagnosticBridge.m \
 	QuickReply/MFInProcessConversationRegistry.m \
 	QuickReply/MFQuickReplySpringBoardStore.m \
 	QuickReply/MFQuickReplyDockPreferences.m \

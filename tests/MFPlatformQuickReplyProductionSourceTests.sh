@@ -20,6 +20,7 @@ MF_PLATFORM="$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m"
 MF_PLATFORM_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.h"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_ABI_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
+MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherController.m"
 MF_WECHAT_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReply.plist"
 MF_QQ_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReplyQQ.plist"
 MF_DOUYIN_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReplyDouyin.plist"
@@ -1138,6 +1139,34 @@ require "$MF_NOTIFICATION" 'systemActionExecuted=0' \
 if grep -Fq 'recordConversationDiagnosticNotificationThread' \
         "$MF_NOTIFICATION"; then
     echo 'MFPlatform QuickReply production source test failed: notification diagnostic path remains active' >&2
+    exit 1
+fi
+
+# The verified WeChat Scan function remains a single typed URL dispatch. It
+# must not carry a target-App version/build claim in its event metadata.
+MF_WECHAT_SCAN_REGION=$(sed -n \
+    '/- (void)commitFunctionIdentifier:/,/^}/p' "$MF_LAUNCHER")
+for required in \
+    'weixin://scanqrcode/' \
+    'launcher-function-committed' \
+    'launcher-function-open-url-completed' \
+    'accepted-does-not-prove-wechat-scan-screen-visible'
+do
+    if ! printf '%s\n' "$MF_WECHAT_SCAN_REGION" | grep -Fq -- "$required"; then
+        echo "MFPlatform QuickReply production source test failed: WeChat Scan function lost required behavior: $required" >&2
+        exit 1
+    fi
+done
+if printf '%s\n' "$MF_WECHAT_SCAN_REGION" | \
+        grep -Fq 'knownVerifiedVersion' ||
+   printf '%s\n' "$MF_WECHAT_SCAN_REGION" | grep -Fq '8.0.75'; then
+    echo 'MFPlatform QuickReply production source test failed: WeChat Scan event retains target-App version metadata' >&2
+    exit 1
+fi
+scan_open_url_count=$(printf '%s\n' "$MF_WECHAT_SCAN_REGION" | \
+    grep -Fc '[UIApplication.sharedApplication openURL:URL')
+if [ "$scan_open_url_count" -ne 1 ]; then
+    echo 'MFPlatform QuickReply production source test failed: WeChat Scan must retain exactly one original openURL dispatch' >&2
     exit 1
 fi
 

@@ -7,6 +7,8 @@ MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWind
 MF_NOTIFICATION_PROBE="$MF_PROJECT_DIR/SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
 MF_NOTIFICATION_PROBE_TEST="$MF_TEST_DIR/MFWeChatNotificationIdentityProbeTests.m"
 MF_BRIDGE="$MF_PROJECT_DIR/Runtime/MFInterprocessBridgeCore.m"
+MF_BRIDGE_HEADER="$MF_PROJECT_DIR/Runtime/MFInterprocessBridgeCore.h"
+MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
 fail() {
     echo "MF notification diagnostic source test failed: $1" >&2
@@ -18,6 +20,15 @@ contains() {
     needle=$2
     label=$3
     grep -Fq -- "$needle" "$file" || fail "$label"
+}
+
+reject() {
+    file=$1
+    needle=$2
+    label=$3
+    if grep -Fq -- "$needle" "$file"; then
+        fail "$label"
+    fi
 }
 
 region_contains() {
@@ -45,7 +56,8 @@ region_contains_compact() {
 }
 
 for file in "$MF_NOTIFICATION" "$MF_NOTIFICATION_PROBE" \
-            "$MF_NOTIFICATION_PROBE_TEST" "$MF_BRIDGE"; do
+            "$MF_NOTIFICATION_PROBE_TEST" "$MF_BRIDGE" \
+            "$MF_BRIDGE_HEADER" "$MF_MAKEFILE"; do
     [ -s "$file" ] || fail "required notification diagnostic input is missing: $file"
 done
 
@@ -166,17 +178,42 @@ do
         "notification provider boundary is missing: $contract"
 done
 
-# HMAC keys and values remain process-private in the bridge. This source guard
-# complements the probe's behavioral test, which verifies provider rows omit
-# the raw thread and body values.
-for contract in \
-    'MFBridgeConversationDiagnosticFingerprintKey' \
-    'arc4random_buf(fingerprintKey.mutableBytes' \
-    'CCHmac(kCCHmacAlgSHA256' \
-    'keyLogged=0 identityLogged=0 contentCaptured=0'
+# The compiled bridge must fail closed: it may not expose or retain the
+# dormant version-gated diagnostic protocol, its key state, or its message
+# family. The notification probe privacy checks below remain independent.
+for facade in \
+    'QuickReply/MFConversationDiagnosticBridge.m' \
+    'QuickReply/MFPlatformConversationGetterDiagnosticProbe.m'
 do
-    contains "$MF_BRIDGE" "$contract" \
-        "notification HMAC privacy boundary is missing: $contract"
+    reject "$MF_MAKEFILE" "$facade" \
+        "compiled legacy diagnostic facade remains in Makefile: $facade"
+done
+for forbidden in \
+    'CFBundleShortVersionString' \
+    'CFBundleVersion' \
+    'bundleVersion' \
+    'bundleBuild' \
+    'MFBridgeFetchConversationDiagnosticKeyMessageID' \
+    'MFBridgeCompareConversationDiagnosticMessageID' \
+    'MFBridgeConversationDiagnostic' \
+    'prepareConversationDiagnosticFingerprintForBundleIdentifier' \
+    'conversationDiagnosticFingerprintForCandidate' \
+    'recordConversationDiagnosticNotificationThread' \
+    'compareConversationDiagnosticCandidates' \
+    'CCHmac(kCCHmacAlgSHA256' \
+    'CommonHMAC.h'
+do
+    reject "$MF_BRIDGE" "$forbidden" \
+        "compiled legacy diagnostic subsystem remains active: $forbidden"
+done
+for legacy_api in \
+    'prepareConversationDiagnosticFingerprintForBundleIdentifier' \
+    'conversationDiagnosticFingerprintForCandidate' \
+    'recordConversationDiagnosticNotificationThread' \
+    'compareConversationDiagnosticCandidates'
+do
+    reject "$MF_BRIDGE_HEADER" "$legacy_api" \
+        "legacy diagnostic API remains public: $legacy_api"
 done
 
 for contract in \

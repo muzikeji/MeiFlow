@@ -1979,8 +1979,7 @@ static BOOL MFLauncherPandaDisplayGeometry(
         @"source": MFSmallWindowRequestSourceName(source),
         @"executionBoundary": @"typed-function-open-url",
         @"targetBundleIdentifier": @"com.tencent.xin",
-        @"targetURLScheme": @"weixin",
-        @"knownVerifiedVersion": @"8.0.75"
+        @"targetURLScheme": @"weixin"
     }];
     __weak typeof(self) weakSelf = self;
     [UIApplication.sharedApplication openURL:URL

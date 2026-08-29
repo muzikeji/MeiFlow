@@ -3,8 +3,8 @@
 NS_ASSUME_NONNULL_BEGIN
 
 // Internal low-level transport. Production feature code must use the narrow
-// MFBarrageEventBridge, MFSceneStateBridge, MFKeyboardStateBridge, or
-// MFConversationDiagnosticBridge facade instead of importing this header.
+// MFBarrageEventBridge, MFSceneStateBridge, or MFKeyboardStateBridge instead
+// of importing this header.
 // Keeping the port implementation shared does not grant every caller access
 // to every message family.
 
@@ -98,20 +98,6 @@ MFInterprocessAcceptedKeyboardFrameCandidate(
 + (void)requestKeyboardDismissalForActiveTarget;
 + (nullable NSDictionary<NSString *, id> *)
     latestKeyboardExternalizationStateDictionary;
-
-/// Diagnostic-only, process-ephemeral HMAC scope shared by SpringBoard and
-/// exact QQ/Douyin builds. The key never enters logs or persistent storage.
-+ (BOOL)prepareConversationDiagnosticFingerprintForBundleIdentifier:
-    (NSString *)bundleIdentifier;
-+ (nullable NSString *)conversationDiagnosticFingerprintForCandidate:
-    (NSString *)candidate;
-+ (void)recordConversationDiagnosticNotificationThread:
-    (NSString *)threadIdentifier
-    bundleIdentifier:(NSString *)bundleIdentifier;
-+ (nullable NSDictionary<NSString *, id> *)
-    compareConversationDiagnosticCandidates:
-        (NSDictionary<NSString *, NSString *> *)candidates
-    bundleIdentifier:(NSString *)bundleIdentifier;
 
 @end
 
