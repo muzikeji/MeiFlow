@@ -246,10 +246,16 @@ contains "$MF_TRANSPORT" 'CFSTR("com.xcode.meiflow.quickreply.ipc")' \
     "QuickReply must own a dedicated CFMessagePort"
 contains "$MF_PROFILE" '<string>com.tencent.xin</string>' \
     "sandbox extension must be limited to the WeChat signing identifier"
+excludes "$MF_PROFILE" '<string>com.tencent.mqq</string>' \
+    "WeChat sandbox extension must not grant QQ access"
+excludes "$MF_PROFILE" '<string>com.ss.iphone.ugc.Aweme</string>' \
+    "WeChat sandbox extension must not grant Douyin access"
 excludes "$MF_PROFILE" '<string>WeChat</string>' \
     "sandbox extension must not confuse the process name with the signing identifier"
 contains "$MF_PROFILE" '<string>com.xcode.meiflow.quickreply.ipc</string>' \
     "sandbox extension must expose only the QuickReply port"
+excludes "$MF_TRANSPORT" 'handleSpringBoardMessageID:messageID' \
+    "WeChat callback must not forward platform messages"
 contains "$MF_TRANSPORT" 'MFQuickReplyProtocolVersion = 1' \
     "transport protocol must remain explicitly versioned"
 excludes "$MF_TRANSPORT" 'MFQuickReplyWeChatVersion' \

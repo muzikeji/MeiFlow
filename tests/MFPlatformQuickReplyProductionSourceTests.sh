@@ -17,7 +17,9 @@ MF_SESSION="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.m"
 MF_STORE="$MF_PROJECT_DIR/QuickReply/MFQuickReplySpringBoardStore.m"
 MF_PLATFORM="$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
-MF_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReply.plist"
+MF_WECHAT_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReply.plist"
+MF_QQ_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReplyQQ.plist"
+MF_DOUYIN_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReplyDouyin.plist"
 
 require() {
     file=$1
@@ -29,6 +31,202 @@ require() {
     fi
 }
 
+reject() {
+    file=$1
+    pattern=$2
+    message=$3
+    if grep -Fq "$pattern" "$file"; then
+        echo "MFPlatform QuickReply production source test failed: $message" >&2
+        exit 1
+    fi
+}
+
+assert_exact_platform_hello_server_schema() {
+    file=$1
+    awk '
+        function add(key) {
+            keyCount += 1
+            seen[key] += 1
+        }
+        BEGIN {
+            expected["protocolVersion"] = 1
+            expected["op"] = 1
+            expected["platform"] = 1
+            expected["bundleIdentifier"] = 1
+            expected["processName"] = 1
+            expected["processGeneration"] = 1
+            expected["clientNonce"] = 1
+        }
+        /^static BOOL MFPlatformHelloRequestIsValid\(/ {
+            inFunction = 1
+            foundFunction = 1
+            next
+        }
+        inFunction && /^static BOOL MFPlatformRequestMatchesEndpoint\(/ {
+            foundFunctionEnd = 1
+            exit
+        }
+        inFunction && !inArray &&
+            /NSArray<NSString[[:space:]]*\*>[[:space:]]*\*keys[[:space:]]*=[[:space:]]*@\[/ {
+            inArray = 1
+            foundArrayStart = 1
+            next
+        }
+        inArray {
+            if ($0 ~ /^[[:space:]]*\];[[:space:]]*$/) {
+                inArray = 0
+                foundArrayEnd = 1
+                next
+            }
+            line = $0
+            while (match(line, /@"[^"]+"/)) {
+                token = substr(line, RSTART, RLENGTH)
+                add(substr(token, 3, length(token) - 3))
+                line = substr(line, RSTART + RLENGTH)
+            }
+            next
+        }
+        inFunction && foundArrayEnd &&
+            /MFPlatformDictionaryHasExactlyKeys\(request,[[:space:]]*keys\)/ {
+            usesExactKeys = 1
+        }
+        inFunction &&
+            /MFPlatformReadInteger\(request\[@"protocolVersion"\],[[:space:]]*&protocolVersion\)/ {
+            usesStrictProtocol = 1
+        }
+        END {
+            if (!foundFunction || !foundFunctionEnd || !foundArrayStart ||
+                !foundArrayEnd || !usesExactKeys || !usesStrictProtocol ||
+                keyCount != 7) {
+                exit 1
+            }
+            for (key in expected) {
+                if (seen[key] != 1) exit 1
+            }
+            for (key in seen) {
+                if (!(key in expected)) exit 1
+            }
+        }
+    ' "$file" || {
+        echo 'MFPlatform QuickReply production source test failed: server hello must use the exact seven-key schema and strict protocol type' >&2
+        exit 1
+    }
+}
+
+assert_exact_platform_hello_client_schema() {
+    file=$1
+    awk '
+        function add(key) {
+            keyCount += 1
+            seen[key] += 1
+        }
+        BEGIN {
+            expected["protocolVersion"] = 1
+            expected["op"] = 1
+            expected["platform"] = 1
+            expected["bundleIdentifier"] = 1
+            expected["processName"] = 1
+            expected["processGeneration"] = 1
+            expected["clientNonce"] = 1
+        }
+        /^static BOOL MFPlatformClientHandshake\(void\)/ {
+            inFunction = 1
+            foundFunction = 1
+            next
+        }
+        inFunction && /^static NSTimeInterval MFPlatformClientRetryDelay/ {
+            foundFunctionEnd = 1
+            exit
+        }
+        inFunction && !inDictionary &&
+            /NSDictionary[[:space:]]*\*[[:space:]]*request[[:space:]]*=[[:space:]]*@\{/ {
+            inDictionary = 1
+            foundDictionaryStart = 1
+            next
+        }
+        inDictionary {
+            if ($0 ~ /^[[:space:]]*};[[:space:]]*$/) {
+                inDictionary = 0
+                foundDictionaryEnd = 1
+                next
+            }
+            line = $0
+            while (match(line, /@"[^"]+"[[:space:]]*:/)) {
+                token = substr(line, RSTART, RLENGTH)
+                sub(/^@"/, "", token)
+                sub(/"[[:space:]]*:$/, "", token)
+                add(token)
+                line = substr(line, RSTART + RLENGTH)
+            }
+            next
+        }
+        inFunction && foundDictionaryEnd && /MFPlatformClientSend\(/ {
+            sendsHello = 1
+        }
+        END {
+            if (!foundFunction || !foundFunctionEnd ||
+                !foundDictionaryStart || !foundDictionaryEnd ||
+                !sendsHello || keyCount != 7) {
+                exit 1
+            }
+            for (key in expected) {
+                if (seen[key] != 1) exit 1
+            }
+            for (key in seen) {
+                if (!(key in expected)) exit 1
+            }
+        }
+    ' "$file" || {
+        echo 'MFPlatform QuickReply production source test failed: client hello must use the exact seven-key schema' >&2
+        exit 1
+    }
+}
+
+platform_server_source() {
+    sed -n '/expectedPlatform:(MFQuickReplyPlatform)expectedPlatform {/,/NSString \*operation =/p' "$1"
+}
+
+assert_platform_server_uses_expected_bundle() {
+    source=$(platform_server_source "$1")
+    printf '%s\n' "$source" | grep -Fq \
+        'MFQuickReplyPlatformBundleIdentifier(expectedPlatform)' || {
+        echo 'MFPlatform QuickReply production source test failed: server does not derive the callback-bound bundle' >&2
+        exit 1
+    }
+    printf '%s\n' "$source" | grep -Fq \
+        'MFPlatformServerStates[expectedBundleIdentifier]' || {
+        echo 'MFPlatform QuickReply production source test failed: server state is not selected from the callback-bound bundle' >&2
+        exit 1
+    }
+    if printf '%s\n' "$source" | grep -Fq \
+            'MFPlatformServerStates[request[@"bundleIdentifier"]]'; then
+        echo 'MFPlatform QuickReply production source test failed: request bundle selects server state' >&2
+        exit 1
+    fi
+}
+
+assert_platform_same_session_precedes_clear() {
+    source=$(platform_server_source "$1")
+    printf '%s\n' "$source" | awk '
+        /BOOL sameSession =/ { sawSame = 1 }
+        sawSame && /if \(sameSession\)/ { sawBranch = 1 }
+        sawBranch && /MFPlatformRetainedReply\(/ { sawReturn = 1 }
+        !sawReturn && /state\.pending(RequestIdentifier|OpaqueHandle|Expiration|Completion)[[:space:]]*=/ {
+            prematureClear = 1
+        }
+        sawReturn && /MFPlatformQuickReplyActivationCompletion superseded/ {
+            sawReplacement = 1
+        }
+        END {
+            if (!sawSame || !sawBranch || !sawReturn || prematureClear ||
+                !sawReplacement) exit 1
+        }
+    ' || {
+        echo 'MFPlatform QuickReply production source test failed: same hello session must return before replacement clears state' >&2
+        exit 1
+    }
+}
+
 for value in \
     'sessions-v2.plist' \
     'sessions-qq-v1.plist' \
@@ -37,10 +235,33 @@ for value in \
 done
 
 for value in com.tencent.xin com.tencent.mqq com.ss.iphone.ugc.Aweme; do
-    require "$MF_PROFILE" "$value" "QuickReply profile omits $value"
     require "$MF_PLATFORM" "$value" "platform mapping omits $value"
     require "$MF_SERVICE" "$value" "notification activation omits $value"
 done
+require "$MF_WECHAT_PROFILE" 'com.tencent.xin' \
+    'WeChat profile omits its exact bundle'
+require "$MF_WECHAT_PROFILE" 'com.xcode.meiflow.quickreply.ipc' \
+    'WeChat profile omits its exact port'
+reject "$MF_WECHAT_PROFILE" 'com.tencent.mqq' \
+    'WeChat profile grants QQ access'
+reject "$MF_WECHAT_PROFILE" 'com.ss.iphone.ugc.Aweme' \
+    'WeChat profile grants Douyin access'
+require "$MF_QQ_PROFILE" 'com.tencent.mqq' \
+    'QQ profile omits its exact bundle'
+require "$MF_QQ_PROFILE" 'com.xcode.meiflow.quickreply.qq.ipc' \
+    'QQ profile omits its exact port'
+reject "$MF_QQ_PROFILE" 'com.tencent.xin' \
+    'QQ profile grants WeChat access'
+reject "$MF_QQ_PROFILE" 'com.ss.iphone.ugc.Aweme' \
+    'QQ profile grants Douyin access'
+require "$MF_DOUYIN_PROFILE" 'com.ss.iphone.ugc.Aweme' \
+    'Douyin profile omits its exact bundle'
+require "$MF_DOUYIN_PROFILE" 'com.xcode.meiflow.quickreply.douyin.ipc' \
+    'Douyin profile omits its exact port'
+reject "$MF_DOUYIN_PROFILE" 'com.tencent.xin' \
+    'Douyin profile grants WeChat access'
+reject "$MF_DOUYIN_PROFILE" 'com.tencent.mqq' \
+    'Douyin profile grants QQ access'
 require "$MF_SESSION" 'MFQuickReplyPlatformFromBundleIdentifier' \
     "Dock ownership must use the shared platform mapping"
 
@@ -98,6 +319,26 @@ require "$MF_TRANSPORT" 'MFQuickReplyCurrentProcessMatchesPlatform' \
     'platform transport must gate the current process through shared identity'
 require "$MF_TRANSPORT" 'processName' \
     'versionless hello must preserve exact process identity'
+require "$MF_TRANSPORT" 'MFPlatformQuickReplyQQPortName' \
+    'QQ endpoint must have a dedicated port'
+require "$MF_TRANSPORT" 'MFPlatformQuickReplyDouyinPortName' \
+    'Douyin endpoint must have a dedicated port'
+require "$MF_TRANSPORT" 'MFPlatformQuickReplyPortNameForPlatform' \
+    'client/server port mapping must derive from central platform identity'
+require "$MF_TRANSPORT" 'MFPlatformQuickReplyProfileNameForPlatform' \
+    'client profile mapping must derive from central platform identity'
+require "$MF_TRANSPORT" 'MFPlatformQuickReplyServerCallback' \
+    'platform endpoints must own their local callbacks'
+require "$MF_TRANSPORT" 'expectedBundleIdentifier' \
+    'server state must be selected from callback-bound bundle identity'
+reject "$MF_TRANSPORT" 'CFSTR("com.xcode.meiflow.quickreply.ipc")' \
+    'platform transport still uses the WeChat shared endpoint'
+reject "$MF_TRANSPORT" '[request[@"protocolVersion"] integerValue]' \
+    'platform protocol admission remains coercive'
+assert_exact_platform_hello_server_schema "$MF_TRANSPORT"
+assert_exact_platform_hello_client_schema "$MF_TRANSPORT"
+assert_platform_server_uses_expected_bundle "$MF_TRANSPORT"
+assert_platform_same_session_precedes_clear "$MF_TRANSPORT"
 
 require "$MF_ADAPTER" 'MFObservedDouyinSelectOffset = 524069020' \
     'Douyin connector is not pinned to the observed ABI'

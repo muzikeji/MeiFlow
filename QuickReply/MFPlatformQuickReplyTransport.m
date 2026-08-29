@@ -14,8 +14,10 @@ NSString * const MFPlatformQuickReplySnapshotUserInfoKey = @"snapshot";
 NSString * const MFPlatformQuickReplyBundleIdentifierUserInfoKey =
     @"bundleIdentifier";
 
-static CFStringRef const MFPlatformQuickReplyPortName =
-    CFSTR("com.xcode.meiflow.quickreply.ipc");
+static CFStringRef const MFPlatformQuickReplyQQPortName =
+    CFSTR("com.xcode.meiflow.quickreply.qq.ipc");
+static CFStringRef const MFPlatformQuickReplyDouyinPortName =
+    CFSTR("com.xcode.meiflow.quickreply.douyin.ipc");
 static CFStringRef const MFPlatformQuickReplyCommandNotificationName =
     CFSTR("com.xcode.meiflow.platformquickreply.command");
 static SInt32 const MFPlatformQuickReplyHelloMessageID = 100;
@@ -33,6 +35,19 @@ static NSUInteger const MFPlatformQuickReplyMaximumClientAttempts = 4;
 static NSString * const MFPlatformQQBundle = @"com.tencent.mqq";
 static NSString * const MFPlatformDouyinBundle =
     @"com.ss.iphone.ugc.Aweme";
+static NSString * const MFPlatformQuickReplyQQProfileName =
+    @"MeiFlowQuickReplyQQ";
+static NSString * const MFPlatformQuickReplyDouyinProfileName =
+    @"MeiFlowQuickReplyDouyin";
+
+typedef struct {
+    MFQuickReplyPlatform platform;
+} MFPlatformQuickReplyServerEndpoint;
+
+static const MFPlatformQuickReplyServerEndpoint
+    MFPlatformQuickReplyQQEndpoint = { MFQuickReplyPlatformQQ };
+static const MFPlatformQuickReplyServerEndpoint
+    MFPlatformQuickReplyDouyinEndpoint = { MFQuickReplyPlatformDouyin };
 
 typedef int (*MFPlatformLibSandyApplyProfileFunction)(const char *profileName);
 
@@ -54,8 +69,19 @@ typedef int (*MFPlatformLibSandyApplyProfileFunction)(const char *profileName);
 @implementation MFPlatformQuickReplyServerState
 @end
 
+@interface MFPlatformQuickReplyTransport ()
++ (CFDataRef)handleSpringBoardMessageID:(SInt32)messageID
+                                     data:(CFDataRef)data
+                         expectedPlatform:(MFQuickReplyPlatform)expectedPlatform
+    CF_RETURNS_RETAINED;
+@end
+
 static NSMutableDictionary<NSString *, MFPlatformQuickReplyServerState *>
     *MFPlatformServerStates;
+static CFMessagePortRef MFPlatformQuickReplyQQServerPort;
+static CFRunLoopSourceRef MFPlatformQuickReplyQQServerSource;
+static CFMessagePortRef MFPlatformQuickReplyDouyinServerPort;
+static CFRunLoopSourceRef MFPlatformQuickReplyDouyinServerSource;
 
 static BOOL MFPlatformClientStarted;
 static NSString *MFPlatformClientBundleIdentifier;
@@ -70,6 +96,8 @@ static NSString *MFPlatformClientActiveRequestIdentifier;
 static BOOL MFPlatformClientProfileApplied;
 static BOOL MFPlatformClientProfileApplying;
 static void *MFPlatformLibSandyHandle;
+static CFStringRef MFPlatformClientPortName;
+static NSString *MFPlatformClientProfileName;
 
 static void MFPlatformPostSnapshot(MFPlatformQuickReplyServerState *state);
 static void MFPlatformClientPrepareHandshakeAttempt(NSUInteger attempt);
@@ -211,6 +239,36 @@ MFPlatformConfigurationForCurrentProcess(void) {
         return nil;
     }
     return MFPlatformConfigurationForBundle(bundleIdentifier);
+}
+
+static CFStringRef MFPlatformQuickReplyPortNameForPlatform(
+    MFQuickReplyPlatform platform
+) {
+    switch (platform) {
+        case MFQuickReplyPlatformQQ:
+            return MFPlatformQuickReplyQQPortName;
+        case MFQuickReplyPlatformDouyin:
+            return MFPlatformQuickReplyDouyinPortName;
+        case MFQuickReplyPlatformUnknown:
+        case MFQuickReplyPlatformWeChat:
+            return NULL;
+    }
+    return NULL;
+}
+
+static NSString *MFPlatformQuickReplyProfileNameForPlatform(
+    MFQuickReplyPlatform platform
+) {
+    switch (platform) {
+        case MFQuickReplyPlatformQQ:
+            return MFPlatformQuickReplyQQProfileName;
+        case MFQuickReplyPlatformDouyin:
+            return MFPlatformQuickReplyDouyinProfileName;
+        case MFQuickReplyPlatformUnknown:
+        case MFQuickReplyPlatformWeChat:
+            return nil;
+    }
+    return nil;
 }
 
 static BOOL MFPlatformDictionaryHasExactlyKeys(NSDictionary *dictionary,
@@ -513,6 +571,7 @@ static void MFPlatformExpirePending(MFPlatformQuickReplyServerState *state) {
 
 static BOOL MFPlatformEnsureClientProfile(void) {
     BOOL shouldApply = NO;
+    NSString *profileName = nil;
     @synchronized (MFPlatformQuickReplyTransport.class) {
         if (MFPlatformClientProfileApplied) {
             return YES;
@@ -520,10 +579,13 @@ static BOOL MFPlatformEnsureClientProfile(void) {
         if (MFPlatformClientProfileApplying) {
             return NO;
         }
-        if (MFPlatformConfigurationForCurrentProcess() == nil) {
+        if (MFPlatformConfigurationForCurrentProcess() == nil ||
+            MFPlatformClientProfileName.length == 0 ||
+            MFPlatformClientPortName == NULL) {
             return NO;
         }
         MFPlatformClientProfileApplying = YES;
+        profileName = MFPlatformClientProfileName;
         shouldApply = YES;
     }
     if (!shouldApply) {
@@ -562,7 +624,8 @@ static BOOL MFPlatformEnsureClientProfile(void) {
     MFPlatformLibSandyApplyProfileFunction apply = handle == NULL ? NULL :
         (MFPlatformLibSandyApplyProfileFunction)dlsym(
             handle, "libSandy_applyProfile");
-    int result = apply == NULL ? -1 : apply("MeiFlowQuickReply");
+    int result = apply == NULL ? -1 :
+        apply(profileName.UTF8String);
     BOOL success = apply != NULL && result == 0;
     @synchronized (MFPlatformQuickReplyTransport.class) {
         if (handle != NULL) {
@@ -587,8 +650,12 @@ static NSDictionary *MFPlatformClientSend(SInt32 messageID,
     if (data.length == 0 || !MFPlatformEnsureClientProfile()) {
         return nil;
     }
+    CFStringRef portName = MFPlatformClientPortName;
+    if (portName == NULL) {
+        return nil;
+    }
     CFMessagePortRef remote = CFMessagePortCreateRemote(
-        kCFAllocatorDefault, MFPlatformQuickReplyPortName);
+        kCFAllocatorDefault, portName);
     if (remote == NULL) {
         return nil;
     }
@@ -825,6 +892,109 @@ static void MFPlatformCommandDarwinCallback(
     }
 }
 
+static BOOL MFPlatformHelloRequestIsValid(
+    NSDictionary *request,
+    NSDictionary<NSString *, NSString *> *configuration
+) {
+    NSArray<NSString *> *keys = @[
+        @"protocolVersion", @"op", @"platform", @"bundleIdentifier",
+        @"processName", @"processGeneration", @"clientNonce"
+    ];
+    uint64_t protocolVersion = 0;
+    return MFPlatformDictionaryHasExactlyKeys(request, keys) &&
+        MFPlatformReadInteger(request[@"protocolVersion"], &protocolVersion) &&
+        protocolVersion == (uint64_t)MFPlatformQuickReplyProtocolVersion &&
+        [request[@"op"] isEqualToString:@"hello"] &&
+        [request[@"platform"] isEqualToString:configuration[@"platform"]] &&
+        [request[@"bundleIdentifier"]
+            isEqualToString:configuration[@"bundle"]] &&
+        [request[@"processName"]
+            isEqualToString:configuration[@"process"]] &&
+        MFPlatformIsUUID(request[@"processGeneration"]) &&
+        MFPlatformIsUUID(request[@"clientNonce"]);
+}
+
+static BOOL MFPlatformRequestMatchesEndpoint(
+    NSDictionary *request,
+    NSString *expectedBundleIdentifier,
+    NSDictionary<NSString *, NSString *> *configuration
+) {
+    uint64_t protocolVersion = 0;
+    return request != nil && configuration != nil &&
+        [expectedBundleIdentifier isEqualToString:configuration[@"bundle"]] &&
+        MFPlatformReadInteger(request[@"protocolVersion"], &protocolVersion) &&
+        protocolVersion == (uint64_t)MFPlatformQuickReplyProtocolVersion &&
+        [request[@"bundleIdentifier"]
+            isEqualToString:expectedBundleIdentifier] &&
+        [request[@"platform"] isEqualToString:configuration[@"platform"]];
+}
+
+static CFDataRef MFPlatformQuickReplyServerCallback(
+    __unused CFMessagePortRef local,
+    SInt32 messageID,
+    CFDataRef data,
+    void *info
+) {
+    const MFPlatformQuickReplyServerEndpoint *endpoint = info;
+    if (endpoint == NULL) {
+        return NULL;
+    }
+    return [MFPlatformQuickReplyTransport
+        handleSpringBoardMessageID:messageID
+                               data:data
+                   expectedPlatform:endpoint->platform];
+}
+
+static void MFPlatformStopSpringBoardServerEndpoint(
+    CFMessagePortRef *port,
+    CFRunLoopSourceRef *source
+) {
+    if (*source != NULL) {
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), *source,
+                              kCFRunLoopCommonModes);
+        CFRelease(*source);
+        *source = NULL;
+    }
+    if (*port != NULL) {
+        CFMessagePortInvalidate(*port);
+        CFRelease(*port);
+        *port = NULL;
+    }
+}
+
+static BOOL MFPlatformStartSpringBoardServerEndpoint(
+    const MFPlatformQuickReplyServerEndpoint *endpoint,
+    CFMessagePortRef *port,
+    CFRunLoopSourceRef *source
+) {
+    if (endpoint == NULL || port == NULL || source == NULL) {
+        return NO;
+    }
+    CFStringRef portName =
+        MFPlatformQuickReplyPortNameForPlatform(endpoint->platform);
+    if (portName == NULL || *port != NULL) {
+        return *port != NULL;
+    }
+    Boolean shouldFreeInfo = false;
+    CFMessagePortContext context = {
+        0, (void *)endpoint, NULL, NULL, NULL
+    };
+    *port = CFMessagePortCreateLocal(
+        kCFAllocatorDefault, portName, MFPlatformQuickReplyServerCallback,
+        &context, &shouldFreeInfo
+    );
+    if (*port == NULL) {
+        return NO;
+    }
+    *source = CFMessagePortCreateRunLoopSource(kCFAllocatorDefault, *port, 0);
+    if (*source == NULL) {
+        MFPlatformStopSpringBoardServerEndpoint(port, source);
+        return NO;
+    }
+    CFRunLoopAddSource(CFRunLoopGetMain(), *source, kCFRunLoopCommonModes);
+    return YES;
+}
+
 @implementation MFPlatformQuickReplyTransport
 
 + (void)startSpringBoardServerState {
@@ -857,10 +1027,34 @@ static void MFPlatformCommandDarwinCallback(
             MFPlatformServerStates[bundleIdentifier] = state;
         }
     }
+    BOOL qqStarted = MFPlatformStartSpringBoardServerEndpoint(
+        &MFPlatformQuickReplyQQEndpoint,
+        &MFPlatformQuickReplyQQServerPort,
+        &MFPlatformQuickReplyQQServerSource
+    );
+    BOOL douyinStarted = MFPlatformStartSpringBoardServerEndpoint(
+        &MFPlatformQuickReplyDouyinEndpoint,
+        &MFPlatformQuickReplyDouyinServerPort,
+        &MFPlatformQuickReplyDouyinServerSource
+    );
+    if (!qqStarted || !douyinStarted) {
+        MFPlatformStopSpringBoardServerEndpoint(
+            &MFPlatformQuickReplyQQServerPort,
+            &MFPlatformQuickReplyQQServerSource
+        );
+        MFPlatformStopSpringBoardServerEndpoint(
+            &MFPlatformQuickReplyDouyinServerPort,
+            &MFPlatformQuickReplyDouyinServerSource
+        );
+        MFPlatformServerStates = nil;
+        NSLog(@"[MeiFlow] platform-quick-reply event=server-endpoint-start-failed qq=%d douyin=%d",
+              qqStarted, douyinStarted);
+    }
 }
 
 + (CFDataRef)handleSpringBoardMessageID:(SInt32)messageID
-                                     data:(CFDataRef)data {
+                                     data:(CFDataRef)data
+                         expectedPlatform:(MFQuickReplyPlatform)expectedPlatform {
     if (messageID < MFPlatformQuickReplyHelloMessageID ||
         messageID > MFPlatformQuickReplyUnreadMessageID) {
         return NULL;
@@ -870,28 +1064,29 @@ static void MFPlatformCommandDarwinCallback(
         MFPlatformQuickReplyMaximumWireBytes :
         MFPlatformQuickReplyMaximumControlBytes;
     NSDictionary *request = MFPlatformDecode(data, limit);
-    NSString *bundleIdentifier = request[@"bundleIdentifier"];
+    NSString *expectedBundleIdentifier =
+        MFQuickReplyPlatformBundleIdentifier(expectedPlatform);
     NSDictionary *configuration =
-        MFPlatformConfigurationForBundle(bundleIdentifier);
+        MFPlatformConfigurationForBundle(expectedBundleIdentifier);
     MFPlatformQuickReplyServerState *state =
-        MFPlatformServerStates[bundleIdentifier];
-    if (request == nil || configuration == nil || state == nil ||
-        ![request[@"bundleIdentifier"]
-            isEqualToString:configuration[@"bundle"]] ||
-        ![request[@"platform"] isEqualToString:configuration[@"platform"]] ||
-        [request[@"protocolVersion"] integerValue] !=
-            MFPlatformQuickReplyProtocolVersion) {
+        MFPlatformServerStates[expectedBundleIdentifier];
+    if (state == nil || !MFPlatformRequestMatchesEndpoint(
+            request, expectedBundleIdentifier, configuration)) {
         return NULL;
     }
 
     if (messageID == MFPlatformQuickReplyHelloMessageID) {
-        BOOL valid = [request[@"op"] isEqualToString:@"hello"] &&
-            [request[@"processName"]
-                isEqualToString:configuration[@"process"]] &&
-            MFPlatformIsUUID(request[@"processGeneration"]) &&
-            MFPlatformIsUUID(request[@"clientNonce"]);
-        if (!valid) {
+        if (!MFPlatformHelloRequestIsValid(request, configuration)) {
             return NULL;
+        }
+        BOOL sameSession =
+            [request[@"processGeneration"] isEqualToString:state.generation] &&
+            [request[@"clientNonce"] isEqualToString:state.clientNonce] &&
+            MFPlatformIsUUID(state.serverNonce);
+        if (sameSession) {
+            return MFPlatformRetainedReply(
+                MFPlatformResponse(@"ok", state, @{}),
+                MFPlatformQuickReplyMaximumControlBytes);
         }
         MFPlatformQuickReplyActivationCompletion superseded =
             state.pendingCompletion;
@@ -1087,12 +1282,25 @@ static void MFPlatformCommandDarwinCallback(
         MFPlatformQuickReplyMaximumControlBytes);
 }
 
++ (CFDataRef)handleSpringBoardMessageID:(SInt32)messageID
+                                     data:(CFDataRef)data {
+    (void)messageID;
+    (void)data;
+    return NULL;
+}
+
 + (BOOL)startClientWithProcessGeneration:(NSString *)processGeneration
                            commandHandler:
         (MFPlatformQuickReplyClientCommandHandler)commandHandler {
     NSDictionary *configuration = MFPlatformConfigurationForCurrentProcess();
+    MFQuickReplyPlatform platform = MFQuickReplyPlatformFromBundleIdentifier(
+        configuration[@"bundle"]
+    );
+    CFStringRef portName = MFPlatformQuickReplyPortNameForPlatform(platform);
+    NSString *profileName =
+        MFPlatformQuickReplyProfileNameForPlatform(platform);
     if (configuration == nil || !MFPlatformIsUUID(processGeneration) ||
-        commandHandler == nil) {
+        commandHandler == nil || portName == NULL || profileName.length == 0) {
         return NO;
     }
     @synchronized (self) {
@@ -1105,6 +1313,8 @@ static void MFPlatformCommandDarwinCallback(
         MFPlatformClientIdentifier = configuration[@"platform"];
         MFPlatformClientGeneration = [processGeneration copy];
         MFPlatformClientNonce = NSUUID.UUID.UUIDString;
+        MFPlatformClientPortName = portName;
+        MFPlatformClientProfileName = profileName;
         MFPlatformClientCommandHandlerBlock = [commandHandler copy];
         MFPlatformClientQueue = dispatch_queue_create(
             "com.xcode.meiflow.platform-quick-reply.client",
