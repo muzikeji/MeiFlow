@@ -442,7 +442,8 @@ metadata_function=$(mktemp /private/tmp/mf-wechat-abi-189-function.XXXXXX)
 metadata_slice_preprocessed=$(mktemp /private/tmp/mf-wechat-abi-189-slice-preprocessed.XXXXXX)
 metadata_function_preprocessed=$(mktemp /private/tmp/mf-wechat-abi-189-function-preprocessed.XXXXXX)
 metadata_invocations=$(mktemp /private/tmp/mf-wechat-abi-189-invocations.XXXXXX)
-trap 'rm -f "$metadata_slice" "$metadata_function" "$metadata_slice_preprocessed" "$metadata_function_preprocessed" "$metadata_invocations"' EXIT HUP INT TERM
+capability_translation_preprocessed=$(mktemp /private/tmp/mf-wechat-capability-translation-preprocessed.XXXXXX)
+trap 'rm -f "$metadata_slice" "$metadata_function" "$metadata_slice_preprocessed" "$metadata_function_preprocessed" "$metadata_invocations" "$capability_translation_preprocessed"' EXIT HUP INT TERM
 sed -n '/static NSDictionary<NSString \*, id> \*MFInventoryABI189ClassSnapshot(/,/^static void MFInventoryEmitCapability190Contract(/p' \
     "$MF_SOURCE" | sed '$d' > "$metadata_slice"
 awk '
@@ -580,11 +581,32 @@ excludes "$MF_SOURCE" 'setCapability190MetadataEmitted:' \
 excludes "$MF_SOURCE" '_capability190MetadataEmitted' \
     "capability-190 state must not bypass its one-shot property"
 
-if ! perl -0777 - "$MF_SOURCE" <<'MF_WECHAT_CAPABILITY190_PERL'
+awk '
+    /^[[:space:]]*#[[:space:]]*(include|import)[[:space:]]/ {
+        print ""
+        next
+    }
+    { print }
+' "$MF_SOURCE" | cc -E -P -x objective-c - > \
+    "$capability_translation_preprocessed"
+[ -s "$capability_translation_preprocessed" ] ||
+    fail "capability-190 preprocessed translation is missing"
+
+if ! perl -0777 - "$MF_SOURCE" "$capability_translation_preprocessed" <<'MF_WECHAT_CAPABILITY190_PERL'
 use strict;
 use warnings;
 
-my $source = do { local $/; <> };
+sub read_file {
+    my ($path) = @_;
+    open my $handle, '<', $path or die "cannot read $path: $!\n";
+    local $/;
+    my $contents = <$handle>;
+    close $handle;
+    return $contents;
+}
+
+my $source = read_file(shift @ARGV);
+my $preprocessed_source = read_file(shift @ARGV);
 
 sub blank_line_aligned {
     my ($value) = @_;
@@ -791,19 +813,15 @@ sub brace_depth_at {
     return $depth;
 }
 
-sub reject_early_control_transfer {
-    my ($mask, $start, $end, $label) = @_;
-    die "invalid reachability interval for $label\n"
-        if $start < 0 || $end < $start;
-    my $interval = substr($mask, $start, $end - $start);
-    if ($interval =~ /\b(return|goto|break|continue)\b|\@throw\b|
-            \b(?:abort|exit|_Exit)\s*\(/x) {
-        die "$label contains early control transfer: $&\n";
-    }
+sub interval_is_whitespace {
+    my ($mask, $start, $end) = @_;
+    return 0 if $start < 0 || $end < $start;
+    return substr($mask, $start, $end - $start) =~ /^\s*$/s;
 }
 
 my $active = mask_inactive_preprocessor($source);
 my $mask = structural_mask($active);
+my $preprocessed_mask = structural_mask($preprocessed_source);
 
 my ($emitter_start, $emitter_open, $emitter_close, $emitter,
     $emitter_mask) = function_range(
@@ -938,19 +956,34 @@ die "inventory shadow placeholder count does not match arguments\n"
     unless $placeholder_count == @schema_keys &&
            $placeholder_count == @shadow_arguments;
 
-my $helper_body_open = index($helper_mask, "{");
-my $helper_body_close = balanced_close($helper_mask, $helper_body_open,
-    "{", "}");
-die "inventory shadow helper body is unbalanced\n"
-    if $helper_body_open < 0 || $helper_body_close < 0;
-my $helper_body_mask = substr($helper_mask, $helper_body_open + 1,
-    $helper_body_close - $helper_body_open - 1);
+my ($expanded_helper_start, $expanded_helper_open, $expanded_helper_close,
+    $expanded_helper, $expanded_helper_mask) = function_range(
+        $preprocessed_source, $preprocessed_mask,
+        q{static void MFInventoryEmitCapability190Contract(});
+my $expanded_helper_body_open = index($expanded_helper_mask, "{");
+my $expanded_helper_body_close = balanced_close($expanded_helper_mask,
+    $expanded_helper_body_open, "{", "}");
+die "preprocessed inventory shadow helper body is unbalanced\n"
+    if $expanded_helper_body_open < 0 || $expanded_helper_body_close < 0;
+my $expanded_helper_body_mask = substr($expanded_helper_mask,
+    $expanded_helper_body_open + 1,
+    $expanded_helper_body_close - $expanded_helper_body_open - 1);
+die "inventory shadow helper may not contain nested executable scopes\n"
+    if $expanded_helper_body_mask =~ /[{}]/;
+my @expanded_helper_statements = grep { length($_) > 0 }
+    map { compact($_) } split /;/, $expanded_helper_body_mask;
+die "inventory shadow helper must contain exactly resolver assignment and log\n"
+    unless @expanded_helper_statements == 2 &&
+           $expanded_helper_statements[0] =~
+               /^NSDictionary<NSString\*,id>\*capability=MFABICapabilityResolve\(/ &&
+           $expanded_helper_statements[1] =~ /^NSLog\(/;
 my %allowed_c_calls = (
     MFABICapabilityResolve => 1,
     NSLog => 1,
 );
 my %observed_c_calls;
-while ($helper_body_mask =~ /\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g) {
+while ($expanded_helper_body_mask =~
+        /\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g) {
     my $call = $1;
     die "inventory shadow helper contains non-allowlisted C call: $call\n"
         unless $allowed_c_calls{$call};
@@ -960,37 +993,53 @@ die "inventory shadow helper must call only one resolver and one log\n"
     unless ($observed_c_calls{MFABICapabilityResolve} // 0) == 1 &&
            ($observed_c_calls{NSLog} // 0) == 1;
 
-$helper_mask =~
-    /NSDictionary<NSString\s*\*,\s*id>\s*\*(capability)\s*=\s*MFABICapabilityResolve\s*\(/s
-    or die "inventory capability must be initialized directly by resolver\n";
-my $capability_declaration = $-[1];
-while ($helper_mask =~ /\bcapability\b/g) {
-    my $use = $-[0];
-    next if $use == $capability_declaration;
-    next if $use > $shadow_start && $use < $shadow_close;
-    die "inventory whole capability result escapes declaration/log at offset $use\n";
+my @expanded_shadow_ranges;
+while ($expanded_helper_mask =~ /\bNSLog\s*\(/g) {
+    my $start = $-[0];
+    my $open = index($expanded_helper_mask, q{(}, $start);
+    my $close = balanced_close($expanded_helper_mask, $open, q{(}, q{)});
+    die "preprocessed inventory shadow log is unbalanced\n" if $close < 0;
+    push @expanded_shadow_ranges, [$start, $close];
 }
-while ($helper =~ /\bcapability\s*\[\s*\@"[^"]+"\s*\]/g) {
+die "preprocessed inventory helper must contain one log\n"
+    unless @expanded_shadow_ranges == 1;
+my ($expanded_shadow_start, $expanded_shadow_close) =
+    @{$expanded_shadow_ranges[0]};
+
+$expanded_helper_mask =~
+    /NSDictionary<NSString\s*\*,\s*id>\s*\*(capability)\s*=\s*MFABICapabilityResolve\s*\(/s
+    or die "preprocessed inventory capability must be initialized directly by resolver\n";
+my $expanded_capability_declaration = $-[1];
+while ($expanded_helper_mask =~ /\bcapability\b/g) {
+    my $use = $-[0];
+    next if $use == $expanded_capability_declaration;
+    next if $use > $expanded_shadow_start &&
+            $use < $expanded_shadow_close;
+    die "preprocessed inventory whole capability result escapes declaration/log at offset $use\n";
+}
+while ($expanded_helper =~ /\bcapability\s*\[\s*\@"[^"]+"\s*\]/g) {
     die "inventory capability result escapes its log\n"
-        unless $-[0] > $shadow_start && $-[0] < $shadow_close;
+        unless $-[0] > $expanded_shadow_start &&
+               $-[0] < $expanded_shadow_close;
 }
 die "inventory helper branches on telemetry\n"
-    if $helper_mask =~ /\b(?:if|switch|for|while)\s*\(/;
+    if $expanded_helper_mask =~ /\b(?:if|switch|for|while)\s*\(/;
 die "inventory helper stages an implementation output\n"
-    if $helper_mask =~ /\bIMP\b|admittedImplementation|implementationOut/;
-for (my $index = 0; $index < length($helper_mask); $index += 1) {
-    next unless substr($helper_mask, $index, 1) eq q{[};
+    if $expanded_helper_mask =~
+        /\bIMP\b|admittedImplementation|implementationOut/;
+for (my $index = 0; $index < length($expanded_helper_mask); $index += 1) {
+    next unless substr($expanded_helper_mask, $index, 1) eq q{[};
     next if $index > 0 &&
-        substr($helper_mask, $index - 1, 1) =~ /[A-Za-z0-9_]/;
-    my $close = balanced_close($helper_mask, $index, q{[}, q{]});
+        substr($expanded_helper_mask, $index - 1, 1) =~ /[A-Za-z0-9_]/;
+    my $close = balanced_close($expanded_helper_mask, $index, q{[}, q{]});
     next if $close < 0;
-    my $expression = compact(substr($helper, $index,
+    my $expression = compact(substr($expanded_helper, $index,
         $close - $index + 1));
     die "inventory shadow helper contains behavior message: $expression\n";
 }
 
 my ($run_start, $run_open, $run_close, $run, $run_mask) = function_range(
-    $active, $mask,
+    $preprocessed_source, $preprocessed_mask,
     "- (void)runInventoryAttempt:(NSUInteger)attempt {");
 my $abi_guard = index($run_mask, q{if (!self.abiMetadataEmitted)});
 my $cap_guard = index($run_mask,
@@ -1012,6 +1061,11 @@ my $abi_body_close = balanced_close($run_mask, $abi_body_open,
     "{", "}");
 die "candidate-189 guard must close before capability-190 guard\n"
     unless $abi_body_open >= 0 && $abi_body_close < $cap_guard;
+my $abi_body = compact(substr($run_mask, $abi_body_open + 1,
+    $abi_body_close - $abi_body_open - 1));
+die "candidate-189 guard must contain exactly arm then emit\n"
+    unless $abi_body eq
+        q{self.abiMetadataEmitted=YES;MFInventoryEmitABI189Metadata();};
 my $cap_condition_open = index($run_mask, q{(}, $cap_guard);
 my $cap_condition_close = balanced_close($run_mask, $cap_condition_open,
     q{(}, q{)});
@@ -1025,12 +1079,14 @@ die "capability one-shot body must only arm then emit\n"
         q{self.capability190MetadataEmitted=YES;MFInventoryEmitCapability190Metadata();};
 die "capability-190 guard must close before aggregate rejection\n"
     unless $cap_body_close < $rejection;
-reject_early_control_transfer($run_mask, $abi_guard, $cap_guard,
-    'candidate-189-to-190 interval');
-reject_early_control_transfer($run_mask, $cap_guard, $rejection,
-    'candidate-190-to-rejection interval');
+die "candidate-189 and capability-190 guards must be consecutive top-level statements\n"
+    unless interval_is_whitespace($run_mask, $abi_body_close + 1,
+                                  $cap_guard);
+die "capability-190 guard and aggregate rejection must be consecutive top-level statements\n"
+    unless interval_is_whitespace($run_mask, $cap_body_close + 1,
+                                  $rejection);
 
-print "inventoryCapabilityRows=18 resolverOutput=NULL logOnly=1 chronology=189-190-rejection oneShot=1 reachable=1 schemaExact=1 cCallAllowlist=1 wholeResultContained=1\n";
+print "inventoryCapabilityRows=18 resolverOutput=NULL logOnly=1 chronology=189-190-rejection oneShot=1 reachable=1 schemaExact=1 cCallAllowlist=1 wholeResultContained=1 preprocessedStructure=1 exactIntervals=1\n";
 MF_WECHAT_CAPABILITY190_PERL
 then
     fail "capability-190 inventory structure or exact table is invalid"

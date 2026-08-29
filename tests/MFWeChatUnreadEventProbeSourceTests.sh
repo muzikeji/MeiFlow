@@ -148,11 +148,34 @@ excludes "$MF_SOURCE" 'setStarted:' \
 excludes "$MF_SOURCE" '_started' \
     "unread start state must not bypass its property"
 
-if ! perl -0777 - "$MF_SOURCE" <<'MF_WECHAT_UNREAD_CAPABILITY190_PERL'
+capability_translation_preprocessed=$(mktemp /private/tmp/mf-wechat-unread-capability-translation-preprocessed.XXXXXX)
+trap 'rm -f "$capability_translation_preprocessed"' EXIT HUP INT TERM
+awk '
+    /^[[:space:]]*#[[:space:]]*(include|import)[[:space:]]/ {
+        print ""
+        next
+    }
+    { print }
+' "$MF_SOURCE" | cc -E -P -x objective-c - > \
+    "$capability_translation_preprocessed"
+[ -s "$capability_translation_preprocessed" ] ||
+    fail "unread capability-190 preprocessed translation is missing"
+
+if ! perl -0777 - "$MF_SOURCE" "$capability_translation_preprocessed" <<'MF_WECHAT_UNREAD_CAPABILITY190_PERL'
 use strict;
 use warnings;
 
-my $source = do { local $/; <> };
+sub read_file {
+    my ($path) = @_;
+    open my $handle, '<', $path or die "cannot read $path: $!\n";
+    local $/;
+    my $contents = <$handle>;
+    close $handle;
+    return $contents;
+}
+
+my $source = read_file(shift @ARGV);
+my $preprocessed_source = read_file(shift @ARGV);
 
 sub blank_line_aligned {
     my ($value) = @_;
@@ -352,19 +375,23 @@ sub brace_depth_at {
     return $depth;
 }
 
-sub reject_early_control_transfer {
-    my ($mask, $start, $end, $label) = @_;
-    die "invalid reachability interval for $label\n"
-        if $start < 0 || $end < $start;
-    my $interval = substr($mask, $start, $end - $start);
-    if ($interval =~ /\b(return|goto|break|continue)\b|\@throw\b|
-            \b(?:abort|exit|_Exit)\s*\(/x) {
-        die "$label contains early control transfer: $&\n";
+sub interval_is_whitespace {
+    my ($mask, $start, $end) = @_;
+    return 0 if $start < 0 || $end < $start;
+    return substr($mask, $start, $end - $start) =~ /^\s*$/s;
+}
+
+sub first_nonspace_at {
+    my ($mask, $start) = @_;
+    for (my $index = $start; $index < length($mask); $index += 1) {
+        return $index if substr($mask, $index, 1) !~ /\s/;
     }
+    return -1;
 }
 
 my $active = mask_inactive_preprocessor($source);
 my $mask = structural_mask($active);
+my $preprocessed_mask = structural_mask($preprocessed_source);
 my ($helper_start, $helper_open, $helper_close, $helper,
     $helper_mask) = function_range(
     $active, $mask, q{static void MFUnreadEmitCapability190Shadow(});
@@ -453,19 +480,34 @@ die "unread shadow placeholder count does not match arguments\n"
     unless $placeholder_count == @schema_keys &&
            $placeholder_count == @shadow_arguments;
 
-my $helper_body_open = index($helper_mask, "{");
-my $helper_body_close = balanced_close($helper_mask, $helper_body_open,
-    "{", "}");
-die "unread shadow helper body is unbalanced\n"
-    if $helper_body_open < 0 || $helper_body_close < 0;
-my $helper_body_mask = substr($helper_mask, $helper_body_open + 1,
-    $helper_body_close - $helper_body_open - 1);
+my ($expanded_helper_start, $expanded_helper_open, $expanded_helper_close,
+    $expanded_helper, $expanded_helper_mask) = function_range(
+        $preprocessed_source, $preprocessed_mask,
+        q{static void MFUnreadEmitCapability190Shadow(});
+my $expanded_helper_body_open = index($expanded_helper_mask, "{");
+my $expanded_helper_body_close = balanced_close($expanded_helper_mask,
+    $expanded_helper_body_open, "{", "}");
+die "preprocessed unread shadow helper body is unbalanced\n"
+    if $expanded_helper_body_open < 0 || $expanded_helper_body_close < 0;
+my $expanded_helper_body_mask = substr($expanded_helper_mask,
+    $expanded_helper_body_open + 1,
+    $expanded_helper_body_close - $expanded_helper_body_open - 1);
+die "unread shadow helper may not contain nested executable scopes\n"
+    if $expanded_helper_body_mask =~ /[{}]/;
+my @expanded_helper_statements = grep { length($_) > 0 }
+    map { compact($_) } split /;/, $expanded_helper_body_mask;
+die "unread shadow helper must contain exactly resolver assignment and log\n"
+    unless @expanded_helper_statements == 2 &&
+           $expanded_helper_statements[0] =~
+               /^NSDictionary<NSString\*,id>\*capability=MFABICapabilityResolve\(/ &&
+           $expanded_helper_statements[1] =~ /^NSLog\(/;
 my %allowed_c_calls = (
     MFABICapabilityResolve => 1,
     NSLog => 1,
 );
 my %observed_c_calls;
-while ($helper_body_mask =~ /\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g) {
+while ($expanded_helper_body_mask =~
+        /\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g) {
     my $call = $1;
     die "unread shadow helper contains non-allowlisted C call: $call\n"
         unless $allowed_c_calls{$call};
@@ -475,31 +517,47 @@ die "unread shadow helper must call only one resolver and one log\n"
     unless ($observed_c_calls{MFABICapabilityResolve} // 0) == 1 &&
            ($observed_c_calls{NSLog} // 0) == 1;
 
-$helper_mask =~
-    /NSDictionary<NSString\s*\*,\s*id>\s*\*(capability)\s*=\s*MFABICapabilityResolve\s*\(/s
-    or die "unread capability must be initialized directly by resolver\n";
-my $capability_declaration = $-[1];
-while ($helper_mask =~ /\bcapability\b/g) {
-    my $use = $-[0];
-    next if $use == $capability_declaration;
-    next if $use > $shadow_start && $use < $shadow_close;
-    die "unread whole capability result escapes declaration/log at offset $use\n";
+my @expanded_shadow_ranges;
+while ($expanded_helper_mask =~ /\bNSLog\s*\(/g) {
+    my $start = $-[0];
+    my $open = index($expanded_helper_mask, q{(}, $start);
+    my $close = balanced_close($expanded_helper_mask, $open, q{(}, q{)});
+    die "preprocessed unread shadow log is unbalanced\n" if $close < 0;
+    push @expanded_shadow_ranges, [$start, $close];
 }
-while ($helper =~ /\bcapability\s*\[\s*\@"[^"]+"\s*\]/g) {
+die "preprocessed unread helper must contain one log\n"
+    unless @expanded_shadow_ranges == 1;
+my ($expanded_shadow_start, $expanded_shadow_close) =
+    @{$expanded_shadow_ranges[0]};
+
+$expanded_helper_mask =~
+    /NSDictionary<NSString\s*\*,\s*id>\s*\*(capability)\s*=\s*MFABICapabilityResolve\s*\(/s
+    or die "preprocessed unread capability must be initialized directly by resolver\n";
+my $expanded_capability_declaration = $-[1];
+while ($expanded_helper_mask =~ /\bcapability\b/g) {
+    my $use = $-[0];
+    next if $use == $expanded_capability_declaration;
+    next if $use > $expanded_shadow_start &&
+            $use < $expanded_shadow_close;
+    die "preprocessed unread whole capability result escapes declaration/log at offset $use\n";
+}
+while ($expanded_helper =~ /\bcapability\s*\[\s*\@"[^"]+"\s*\]/g) {
     die "unread capability result escapes its log\n"
-        unless $-[0] > $shadow_start && $-[0] < $shadow_close;
+        unless $-[0] > $expanded_shadow_start &&
+               $-[0] < $expanded_shadow_close;
 }
 die "unread helper branches on telemetry\n"
-    if $helper_mask =~ /\b(?:if|switch|for|while)\s*\(/;
+    if $expanded_helper_mask =~ /\b(?:if|switch|for|while)\s*\(/;
 die "unread helper stages an implementation output\n"
-    if $helper_mask =~ /\bIMP\b|admittedImplementation|implementationOut/;
-for (my $index = 0; $index < length($helper_mask); $index += 1) {
-    next unless substr($helper_mask, $index, 1) eq q{[};
+    if $expanded_helper_mask =~
+        /\bIMP\b|admittedImplementation|implementationOut/;
+for (my $index = 0; $index < length($expanded_helper_mask); $index += 1) {
+    next unless substr($expanded_helper_mask, $index, 1) eq q{[};
     next if $index > 0 &&
-        substr($helper_mask, $index - 1, 1) =~ /[A-Za-z0-9_]/;
-    my $close = balanced_close($helper_mask, $index, q{[}, q{]});
+        substr($expanded_helper_mask, $index - 1, 1) =~ /[A-Za-z0-9_]/;
+    my $close = balanced_close($expanded_helper_mask, $index, q{[}, q{]});
     next if $close < 0;
-    my $expression = compact(substr($helper, $index,
+    my $expression = compact(substr($expanded_helper, $index,
         $close - $index + 1));
     die "unread shadow helper contains behavior message: $expression\n";
 }
@@ -526,39 +584,77 @@ die "expected two unread capability rows, found " . scalar(@calls) . "\n"
     unless @calls == 2;
 die "unread capability rows are not the exact independent table\n"
     unless "@calls" eq "@expected_calls";
-my $started_write = index($start_mask, q{self.started = YES;});
-my $weak_capture = index($start_mask, q{__weak typeof(self) weakSelf});
-my $delayed_install = index($start_mask, q{dispatch_after(});
+my ($expanded_start_start, $expanded_start_open, $expanded_start_close,
+    $expanded_start, $expanded_start_mask) = function_range(
+        $preprocessed_source, $preprocessed_mask, "- (void)start {");
+my @expanded_calls;
+my @expanded_call_ranges;
+while ($expanded_start_mask =~
+        /\bMFUnreadEmitCapability190Shadow\s*\(/g) {
+    my $call_start = $-[0];
+    my $open = index($expanded_start_mask, q{(}, $call_start);
+    my $close = balanced_close($expanded_start_mask, $open, q{(}, q{)});
+    die "preprocessed unread capability row is unbalanced\n" if $close < 0;
+    push @expanded_calls, join(q{,}, split_arguments(substr($expanded_start,
+        $open + 1, $close - $open - 1)));
+    push @expanded_call_ranges, [$call_start, $close];
+}
+die "preprocessed unread capability rows are not the exact table\n"
+    unless "@expanded_calls" eq "@expected_calls";
+
+my $started_statement = q{self.started = YES;};
+my $started_write = index($expanded_start_mask, $started_statement);
+my $started_end = $started_write < 0 ? -1 :
+    $started_write + length($started_statement);
+my $delayed_install = index($expanded_start_mask, q{dispatch_after(});
 die "existing unread start chronology is missing\n"
-    if $started_write < 0 || $weak_capture < 0 || $delayed_install < 0;
+    if $started_write < 0 || @expanded_call_ranges != 2 ||
+       $delayed_install < 0;
+my $row_1_semicolon = index($expanded_start_mask, q{;},
+    $expanded_call_ranges[0][1]);
+my $row_2_semicolon = index($expanded_start_mask, q{;},
+    $expanded_call_ranges[1][1]);
+die "unread shadow calls must be complete top-level statements\n"
+    if $row_1_semicolon < 0 || $row_2_semicolon < 0;
+my $weak_capture = first_nonspace_at($expanded_start_mask,
+    $row_2_semicolon + 1);
+my $weak_semicolon = $weak_capture < 0 ? -1 :
+    index($expanded_start_mask, q{;}, $weak_capture);
+die "existing unread weak capture is missing\n"
+    if $weak_capture < 0 || $weak_semicolon < 0;
 die "unread shadow statement order is not exact\n"
-    unless $started_write < $call_ranges[0][0] &&
-           $call_ranges[0][1] < $call_ranges[1][0] &&
-           $call_ranges[1][1] < $weak_capture &&
+    unless $started_write < $expanded_call_ranges[0][0] &&
+           $expanded_call_ranges[0][1] < $expanded_call_ranges[1][0] &&
+           $expanded_call_ranges[1][1] < $weak_capture &&
            $weak_capture < $delayed_install;
-for my $statement_start ($started_write, $call_ranges[0][0],
-        $call_ranges[1][0], $weak_capture, $delayed_install) {
+for my $statement_start ($started_write, $expanded_call_ranges[0][0],
+        $expanded_call_ranges[1][0], $weak_capture, $delayed_install) {
     die "unread evidence chronology must stay at start-method top level\n"
-        unless brace_depth_at($start_mask, $statement_start) == 1;
+        unless brace_depth_at($expanded_start_mask, $statement_start) == 1;
 }
-for my $range (@call_ranges) {
-    die "unread shadows must be top-level after start admission and before delayed install\n"
-        unless $range->[0] > $started_write && $range->[1] < $weak_capture &&
-               $range->[1] < $delayed_install &&
-               brace_depth_at($start_mask, $range->[0]) == 1;
-}
-reject_early_control_transfer($start_mask, $started_write,
-    $call_ranges[0][0], 'unread-start-to-row-1 interval');
-reject_early_control_transfer($start_mask, $call_ranges[0][0],
-    $call_ranges[1][0], 'unread-row-1-to-row-2 interval');
-reject_early_control_transfer($start_mask, $call_ranges[1][0],
-    $delayed_install, 'unread-row-2-to-delayed-install interval');
+die "unread started write and row 1 must be consecutive statements\n"
+    unless interval_is_whitespace($expanded_start_mask, $started_end,
+                                  $expanded_call_ranges[0][0]);
+die "unread row 1 and row 2 must be consecutive statements\n"
+    unless interval_is_whitespace($expanded_start_mask,
+        $row_1_semicolon + 1, $expanded_call_ranges[1][0]);
+die "unread row 2 and weak capture must be consecutive statements\n"
+    unless interval_is_whitespace($expanded_start_mask,
+        $row_2_semicolon + 1, $weak_capture);
+my $weak_statement = compact(substr($expanded_start_mask, $weak_capture,
+    $weak_semicolon - $weak_capture + 1));
+die "unread weak capture statement is not exact\n"
+    unless $weak_statement =~
+        /^(?:__attribute__\(\(objc_ownership\(weak\)\)\)|__weak)?typeof\(self\)weakSelf=self;$/;
+die "unread weak capture and delayed install must be consecutive statements\n"
+    unless interval_is_whitespace($expanded_start_mask,
+        $weak_semicolon + 1, $delayed_install);
 die "capability resolver must remain isolated from hook installation\n"
-    if substr($start, $call_ranges[0][0],
-        $call_ranges[-1][1] - $call_ranges[0][0] + 1) =~
+    if substr($expanded_start, $expanded_call_ranges[0][0],
+        $expanded_call_ranges[-1][1] - $expanded_call_ranges[0][0] + 1) =~
         /MSHookMessageEx|installHooks|MFUnreadMethodContract/;
 
-print "unreadCapabilityRows=2 resolverOutput=NULL logOnly=1 beforeDelayedInstall=1 oneShot=1 reachable=1 schemaExact=1 cCallAllowlist=1 wholeResultContained=1\n";
+print "unreadCapabilityRows=2 resolverOutput=NULL logOnly=1 beforeDelayedInstall=1 oneShot=1 reachable=1 schemaExact=1 cCallAllowlist=1 wholeResultContained=1 preprocessedStructure=1 exactIntervals=1\n";
 MF_WECHAT_UNREAD_CAPABILITY190_PERL
 then
     fail "capability-190 unread structure or exact table is invalid"

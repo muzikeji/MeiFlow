@@ -80,37 +80,128 @@ count_active_calls_in_function() {
     file=$1
     signature=$2
     needle=$3
-    awk -v signature="$signature" '
-        !inside && index($0, signature) > 0 {
-            inside = 1
+    preprocessed_source=$(mktemp /private/tmp/mf-active-function-preprocessed.XXXXXX)
+    active_count_file=$(mktemp /private/tmp/mf-active-function-count.XXXXXX)
+    if ! awk '
+        /^[[:space:]]*#[[:space:]]*(include|import)[[:space:]]/ {
+            print ""
+            next
         }
-        inside {
-            print
-            opens = $0
-            closes = $0
-            openCount = gsub(/\{/, "{", opens)
-            closeCount = gsub(/\}/, "}", closes)
-            if (openCount > 0) {
-                bodyStarted = 1
-            }
-            depth += openCount - closeCount
-            if (bodyStarted && depth == 0) {
-                exit
-            }
-        }
+        { print }
     ' "$file" |
-    cc -E -P -x objective-c - |
-    awk -v needle="$needle" '
-        {
-            line = $0
-            while (length(needle) > 0 &&
-                    (position = index(line, needle)) > 0) {
-                count += 1
-                line = substr(line, position + length(needle))
+        cc -E -P -x objective-c - > "$preprocessed_source"
+    then
+        rm -f "$preprocessed_source" "$active_count_file"
+        return 1
+    fi
+    if ! perl -0777 - "$preprocessed_source" "$signature" "$needle" \
+        > "$active_count_file" <<'MF_ACTIVE_FUNCTION_PERL'
+use strict;
+use warnings;
+
+my ($path, $signature, $needle) = @ARGV;
+open my $handle, '<', $path or die "cannot read $path: $!\n";
+local $/;
+my $source = <$handle>;
+close $handle;
+
+sub structural_mask {
+    my ($text) = @_;
+    my $mask = $text;
+    my $index = 0;
+    while ($index < length($text)) {
+        my $character = substr($text, $index, 1);
+        my $next = $index + 1 < length($text) ?
+            substr($text, $index + 1, 1) : q{};
+        if ($character eq q{"} || $character eq q{'}) {
+            my $quote = $character;
+            substr($mask, $index, 1, q{ });
+            $index += 1;
+            while ($index < length($text)) {
+                my $quoted = substr($text, $index, 1);
+                substr($mask, $index, 1, q{ }) if $quoted ne qq{\n};
+                if ($quoted eq chr(92)) {
+                    $index += 1;
+                    substr($mask, $index, 1, q{ })
+                        if $index < length($text);
+                } elsif ($quoted eq $quote) {
+                    $index += 1;
+                    last;
+                }
+                $index += 1;
             }
+            next;
         }
-        END { print count + 0 }
-    '
+        if ($character eq q{/} && $next eq q{/}) {
+            substr($mask, $index, 2, q{  });
+            $index += 2;
+            while ($index < length($text) &&
+                   substr($text, $index, 1) ne qq{\n}) {
+                substr($mask, $index, 1, q{ });
+                $index += 1;
+            }
+            next;
+        }
+        if ($character eq q{/} && $next eq q{*}) {
+            substr($mask, $index, 2, q{  });
+            $index += 2;
+            while ($index + 1 < length($text)) {
+                my $pair = substr($text, $index, 2);
+                substr($mask, $index, 1, q{ })
+                    if substr($text, $index, 1) ne qq{\n};
+                if ($pair eq q{*/}) {
+                    substr($mask, $index + 1, 1, q{ });
+                    $index += 2;
+                    last;
+                }
+                $index += 1;
+            }
+            next;
+        }
+        $index += 1;
+    }
+    return $mask;
+}
+
+sub balanced_close {
+    my ($mask, $open, $left, $right) = @_;
+    my $depth = 0;
+    for (my $index = $open; $index < length($mask); $index += 1) {
+        my $character = substr($mask, $index, 1);
+        $depth += 1 if $character eq $left;
+        if ($character eq $right && --$depth == 0) {
+            return $index;
+        }
+    }
+    return -1;
+}
+
+my $mask = structural_mask($source);
+my $function_start = index($mask, $signature);
+die "active function signature is missing: $signature\n"
+    if $function_start < 0;
+my $body_open = index($mask, "{", $function_start);
+my $body_close = balanced_close($mask, $body_open, "{", "}");
+die "active function body is unbalanced: $signature\n"
+    if $body_open < 0 || $body_close < 0;
+my $function_mask = substr($mask, $function_start,
+    $body_close - $function_start + 1);
+my $count = 0;
+my $cursor = 0;
+while ((my $relative = index(substr($function_mask, $cursor),
+                             $needle)) >= 0) {
+    $count += 1;
+    $cursor += $relative + length($needle);
+}
+print "$count\n";
+MF_ACTIVE_FUNCTION_PERL
+    then
+        rm -f "$preprocessed_source" "$active_count_file"
+        return 1
+    fi
+    active_count=$(cat "$active_count_file")
+    rm -f "$preprocessed_source" "$active_count_file"
+    printf '%s\n' "$active_count"
 }
 
 assert_abi189_exact_counts() {
