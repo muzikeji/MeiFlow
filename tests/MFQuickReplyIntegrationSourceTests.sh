@@ -617,6 +617,12 @@ assert_sequence_five "$MF_COORDINATOR" \
 # invocation.
 contains "$MF_AVATAR" '#import "MFQuickReplyPlatform.h"' \
     "avatar provider must import centralized platform identity"
+contains "$MF_AVATAR" \
+    'MFWeChatAvatarContactClassName = @"CContact"' \
+    "avatar receiver class must remain exact"
+contains "$MF_AVATAR" \
+    'MFWeChatAvatarBaseContactClassName = @"CBaseContact"' \
+    "avatar direct-method owner class must remain exact"
 assert_sequence "$MF_AVATAR" \
     'MFQuickReplyCurrentProcessMatchesPlatform(' \
     'Class contactClass = NSClassFromString(MFWeChatAvatarContactClassName);' \
