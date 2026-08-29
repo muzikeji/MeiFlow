@@ -23,8 +23,8 @@ reject() {
     fi
 }
 
-require "$MF_CONTROL" 'Version: 0.8.8-189' \
-    "189 must retain the verified 180 clean-control boundary"
+require "$MF_CONTROL" 'Version: 0.8.8-190' \
+    "190 must retain the verified 180 clean-control boundary"
 require "$MF_SERVICE" 'MFSceneOrientationAuthorityProbe.h' \
     "180 must retain the existing read-only orientation timeline"
 require "$MF_LIFECYCLE" \

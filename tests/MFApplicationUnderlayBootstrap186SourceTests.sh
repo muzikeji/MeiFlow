@@ -33,8 +33,8 @@ reject() {
 
 [ -f "$MF_UNDERLAY" ] || fail \
     "underlay capture/restoration must live in its own service slice"
-require "$MF_CONTROL" 'Version: 0.8.8-189' \
-    "189 must retain the App-underlay Bootstrap candidate"
+require "$MF_CONTROL" 'Version: 0.8.8-190' \
+    "190 must retain the App-underlay Bootstrap candidate"
 
 for required in \
     'bootstrapUnderlayKind' \

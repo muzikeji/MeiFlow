@@ -32,8 +32,8 @@ reject() {
     fi
 }
 
-require "$MF_CONTROL" 'Version: 0.8.8-189' \
-    "189 must retain the 182 Bootstrap handoff contract"
+require "$MF_CONTROL" 'Version: 0.8.8-190' \
+    "190 must retain the 182 Bootstrap handoff contract"
 require "$MF_SERVICE" '#import "MFSceneSurfaceHandoffRegistry.h"' \
     "the worker must use the exact handoff registry"
 require "$MF_SERVICE" \

@@ -26,8 +26,8 @@ reject() {
     fi
 }
 
-require "$MF_CONTROL" 'Version: 0.8.8-189' \
-    "189 must retain the 184 atomic reveal contract"
+require "$MF_CONTROL" 'Version: 0.8.8-190' \
+    "190 must retain the 184 atomic reveal contract"
 require "$MF_MAKEFILE" \
     'SmallWindow/Core/MFSmallWindowBootstrapRevealPolicy.c' \
     "the atomic reveal policy must ship in the tweak"
