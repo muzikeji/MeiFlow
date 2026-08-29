@@ -235,6 +235,41 @@ int main(void) {
             homeCommit, YES, YES, NO, YES, NO, NO));
         MF_ASSERT_FALSE(MFSmallWindowLauncherPortraitCornerGestureAllowed(
             homeCommit, YES, YES, NO, NO, YES, NO));
+
+        MFSmallWindowLauncherVisualWindowState visual = {0};
+        MF_ASSERT_FALSE(MFSmallWindowLauncherVisualWindowShouldBeVisible(visual));
+
+        visual.fanVisible = YES;
+        MF_ASSERT_TRUE(MFSmallWindowLauncherVisualWindowShouldBeVisible(visual));
+
+        visual = (MFSmallWindowLauncherVisualWindowState){
+            .fanDismissalInFlight = YES
+        };
+        MF_ASSERT_TRUE(MFSmallWindowLauncherVisualWindowShouldBeVisible(visual));
+
+        visual = (MFSmallWindowLauncherVisualWindowState){
+            .morePanelVisible = YES
+        };
+        MF_ASSERT_TRUE(MFSmallWindowLauncherVisualWindowShouldBeVisible(visual));
+
+        visual = (MFSmallWindowLauncherVisualWindowState){
+            .pandaVisible = YES
+        };
+        MF_ASSERT_TRUE(MFSmallWindowLauncherVisualWindowShouldBeVisible(visual));
+
+        visual = (MFSmallWindowLauncherVisualWindowState){
+            .landscapeRailVisible = YES
+        };
+        MF_ASSERT_TRUE(MFSmallWindowLauncherVisualWindowShouldBeVisible(visual));
+
+        visual.systemOccluded = YES;
+        MF_ASSERT_FALSE(MFSmallWindowLauncherVisualWindowShouldBeVisible(visual));
+        visual.systemOccluded = NO;
+        visual.locked = YES;
+        MF_ASSERT_FALSE(MFSmallWindowLauncherVisualWindowShouldBeVisible(visual));
+        visual.locked = NO;
+        visual.hiddenForActiveWindow = YES;
+        MF_ASSERT_FALSE(MFSmallWindowLauncherVisualWindowShouldBeVisible(visual));
     }
 
     if (failures != 0) {

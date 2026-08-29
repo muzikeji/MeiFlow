@@ -77,6 +77,29 @@ static inline BOOL MFSmallWindowLauncherPortraitCornerGestureAllowed(
         !hiddenForActiveWindow && !fanMenuVisible && !appPanelVisible &&
         !locked;
 }
+
+typedef struct {
+    BOOL fanVisible;
+    BOOL fanDismissalInFlight;
+    BOOL morePanelVisible;
+    BOOL pandaVisible;
+    BOOL landscapeRailVisible;
+    BOOL systemOccluded;
+    BOOL locked;
+    BOOL hiddenForActiveWindow;
+} MFSmallWindowLauncherVisualWindowState;
+
+static inline BOOL MFSmallWindowLauncherVisualWindowShouldBeVisible(
+    MFSmallWindowLauncherVisualWindowState state
+) {
+    BOOL blocked = state.systemOccluded || state.locked ||
+        state.hiddenForActiveWindow;
+    BOOL ownsVisual = state.fanVisible || state.fanDismissalInFlight ||
+        state.morePanelVisible || state.pandaVisible ||
+        state.landscapeRailVisible;
+    return !blocked && ownsVisual;
+}
+
 typedef void (^MFSmallWindowLaunchHandler)(
     NSString *bundleIdentifier,
     MFSmallWindowRequestSource source,
