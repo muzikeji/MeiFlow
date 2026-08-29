@@ -156,6 +156,16 @@ static BOOL MFPlatformBoundedString(id value,
             NSCharacterSet.controlCharacterSet].location == NSNotFound;
 }
 
+static BOOL MFPlatformProtocolStringMatches(
+    id value,
+    NSString *expected,
+    NSUInteger maximumCharacters,
+    NSUInteger maximumBytes
+) {
+    return MFPlatformBoundedString(value, NO, maximumCharacters, maximumBytes) &&
+        [expected isEqualToString:(NSString *)value];
+}
+
 BOOL MFPlatformQuickReplyNotificationThreadMatchesIdentity(
     NSString *threadIdentifier,
     NSString *storedIdentity,
@@ -524,13 +534,20 @@ static BOOL MFPlatformAuthenticatedRequest(
     NSString *operation
 ) {
     return state != nil &&
-        [request[@"op"] isEqualToString:operation] &&
-        [request[@"bundleIdentifier"]
-            isEqualToString:state.bundleIdentifier] &&
-        [request[@"platform"] isEqualToString:state.platformIdentifier] &&
-        [request[@"processGeneration"] isEqualToString:state.generation] &&
-        [request[@"clientNonce"] isEqualToString:state.clientNonce] &&
-        [request[@"serverNonce"] isEqualToString:state.serverNonce] &&
+        MFPlatformProtocolStringMatches(request[@"op"], operation, 32, 64) &&
+        MFPlatformProtocolStringMatches(request[@"bundleIdentifier"],
+                                        state.bundleIdentifier, 255, 512) &&
+        MFPlatformProtocolStringMatches(request[@"platform"],
+                                        state.platformIdentifier, 32, 64) &&
+        MFPlatformProtocolStringMatches(request[@"processGeneration"],
+                                        state.generation, 36, 36) &&
+        MFPlatformProtocolStringMatches(request[@"clientNonce"],
+                                        state.clientNonce, 36, 36) &&
+        MFPlatformProtocolStringMatches(request[@"serverNonce"],
+                                        state.serverNonce, 36, 36) &&
+        MFPlatformIsUUID(request[@"processGeneration"]) &&
+        MFPlatformIsUUID(request[@"clientNonce"]) &&
+        MFPlatformIsUUID(request[@"serverNonce"]) &&
         MFPlatformIsUUID(state.generation) &&
         MFPlatformIsUUID(state.clientNonce) &&
         MFPlatformIsUUID(state.serverNonce);
@@ -904,12 +921,13 @@ static BOOL MFPlatformHelloRequestIsValid(
     return MFPlatformDictionaryHasExactlyKeys(request, keys) &&
         MFPlatformReadInteger(request[@"protocolVersion"], &protocolVersion) &&
         protocolVersion == (uint64_t)MFPlatformQuickReplyProtocolVersion &&
-        [request[@"op"] isEqualToString:@"hello"] &&
-        [request[@"platform"] isEqualToString:configuration[@"platform"]] &&
-        [request[@"bundleIdentifier"]
-            isEqualToString:configuration[@"bundle"]] &&
-        [request[@"processName"]
-            isEqualToString:configuration[@"process"]] &&
+        MFPlatformProtocolStringMatches(request[@"op"], @"hello", 32, 64) &&
+        MFPlatformProtocolStringMatches(request[@"platform"],
+                                        configuration[@"platform"], 32, 64) &&
+        MFPlatformProtocolStringMatches(request[@"bundleIdentifier"],
+                                        configuration[@"bundle"], 255, 512) &&
+        MFPlatformProtocolStringMatches(request[@"processName"],
+                                        configuration[@"process"], 128, 256) &&
         MFPlatformIsUUID(request[@"processGeneration"]) &&
         MFPlatformIsUUID(request[@"clientNonce"]);
 }
@@ -924,9 +942,10 @@ static BOOL MFPlatformRequestMatchesEndpoint(
         [expectedBundleIdentifier isEqualToString:configuration[@"bundle"]] &&
         MFPlatformReadInteger(request[@"protocolVersion"], &protocolVersion) &&
         protocolVersion == (uint64_t)MFPlatformQuickReplyProtocolVersion &&
-        [request[@"bundleIdentifier"]
-            isEqualToString:expectedBundleIdentifier] &&
-        [request[@"platform"] isEqualToString:configuration[@"platform"]];
+        MFPlatformProtocolStringMatches(request[@"bundleIdentifier"],
+                                        expectedBundleIdentifier, 255, 512) &&
+        MFPlatformProtocolStringMatches(request[@"platform"],
+                                        configuration[@"platform"], 32, 64);
 }
 
 static CFDataRef MFPlatformQuickReplyServerCallback(
@@ -1080,8 +1099,10 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
             return NULL;
         }
         BOOL sameSession =
-            [request[@"processGeneration"] isEqualToString:state.generation] &&
-            [request[@"clientNonce"] isEqualToString:state.clientNonce] &&
+            MFPlatformProtocolStringMatches(request[@"processGeneration"],
+                                            state.generation, 36, 36) &&
+            MFPlatformProtocolStringMatches(request[@"clientNonce"],
+                                            state.clientNonce, 36, 36) &&
             MFPlatformIsUUID(state.serverNonce);
         if (sameSession) {
             return MFPlatformRetainedReply(

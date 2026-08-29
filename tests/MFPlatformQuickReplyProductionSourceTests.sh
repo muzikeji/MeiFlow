@@ -6,7 +6,8 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
 MF_ADAPTER=$(mktemp /private/tmp/mf-platform-production.XXXXXX)
 MF_SERVICE=$(mktemp /private/tmp/mf-platform-small-window.XXXXXX)
-trap 'rm -f "$MF_ADAPTER" "$MF_SERVICE"' EXIT HUP INT TERM
+MF_TRANSPORT_MUTATION=$(mktemp /private/tmp/mf-platform-transport-mutation.XXXXXX)
+trap 'rm -f "$MF_ADAPTER" "$MF_SERVICE" "$MF_TRANSPORT_MUTATION"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m" \
     > "$MF_ADAPTER"
@@ -227,6 +228,63 @@ assert_platform_same_session_precedes_clear() {
     }
 }
 
+platform_protocol_gate_source() {
+    file=$1
+    function_name=$2
+    sed -n "/^static BOOL $function_name(/,/^}/p" "$file"
+}
+
+assert_platform_protocol_string_gates() {
+    file=$1
+    helper=$(sed -n \
+        '/^static BOOL MFPlatformProtocolStringMatches(/,/^}/p' "$file")
+    printf '%s\n' "$helper" | grep -Fq \
+        'MFPlatformBoundedString(value, NO, maximumCharacters, maximumBytes)' || {
+        echo 'MFPlatform QuickReply production source test failed: protocol string helper must bound untrusted values' >&2
+        exit 1
+    }
+    printf '%s\n' "$helper" | grep -Fq \
+        '[expected isEqualToString:(NSString *)value]' || {
+        echo 'MFPlatform QuickReply production source test failed: protocol string helper must use the trusted expected value as receiver' >&2
+        exit 1
+    }
+
+    hello=$(platform_protocol_gate_source "$file" \
+        MFPlatformHelloRequestIsValid)
+    endpoint=$(platform_protocol_gate_source "$file" \
+        MFPlatformRequestMatchesEndpoint)
+    authenticated=$(platform_protocol_gate_source "$file" \
+        MFPlatformAuthenticatedRequest)
+    for field in op platform bundleIdentifier processName; do
+        printf '%s\n' "$hello" | grep -Fq \
+            "MFPlatformProtocolStringMatches(request[@\"$field\"]" || {
+            echo "MFPlatform QuickReply production source test failed: hello $field is not bounded before comparison" >&2
+            exit 1
+        }
+    done
+    for field in bundleIdentifier platform; do
+        printf '%s\n' "$endpoint" | grep -Fq \
+            "MFPlatformProtocolStringMatches(request[@\"$field\"]" || {
+            echo "MFPlatform QuickReply production source test failed: endpoint $field is not bounded before comparison" >&2
+            exit 1
+        }
+    done
+    for field in op bundleIdentifier platform processGeneration clientNonce serverNonce; do
+        printf '%s\n' "$authenticated" | grep -Fq \
+            "MFPlatformProtocolStringMatches(request[@\"$field\"]" || {
+            echo "MFPlatform QuickReply production source test failed: authenticated $field is not bounded before comparison" >&2
+            exit 1
+        }
+    done
+    for source in "$hello" "$endpoint" "$authenticated"; do
+        if printf '%s\n' "$source" | grep -Eq \
+            '\[request\[@"(op|platform|bundleIdentifier|processName|processGeneration|clientNonce|serverNonce)"\][[:space:]]*isEqualToString:'; then
+            echo 'MFPlatform QuickReply production source test failed: an untrusted protocol request object is the string comparison receiver' >&2
+            exit 1
+        fi
+    done
+}
+
 for value in \
     'sessions-v2.plist' \
     'sessions-qq-v1.plist' \
@@ -339,6 +397,14 @@ assert_exact_platform_hello_server_schema "$MF_TRANSPORT"
 assert_exact_platform_hello_client_schema "$MF_TRANSPORT"
 assert_platform_server_uses_expected_bundle "$MF_TRANSPORT"
 assert_platform_same_session_precedes_clear "$MF_TRANSPORT"
+assert_platform_protocol_string_gates "$MF_TRANSPORT"
+sed 's|MFPlatformProtocolStringMatches(request\[@"op"\], operation, 32, 64)|[request[@"op"] isEqualToString:operation]|' \
+    "$MF_TRANSPORT" > "$MF_TRANSPORT_MUTATION"
+if (assert_platform_protocol_string_gates "$MF_TRANSPORT_MUTATION") \
+    >/dev/null 2>&1; then
+    echo 'MFPlatform QuickReply production source test failed: protocol comparison mutation did not fail the source guard' >&2
+    exit 1
+fi
 
 require "$MF_ADAPTER" 'MFObservedDouyinSelectOffset = 524069020' \
     'Douyin connector is not pinned to the observed ABI'

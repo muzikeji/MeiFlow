@@ -41,14 +41,11 @@ typedef void (^MFPlatformQuickReplyActivationCompletion)(
 );
 
 // QQ/Douyin-only companion channel. It intentionally shares neither the
-// WeChat client state nor the WeChat Store file. The existing QuickReply Mach
-// port only dispatches its reserved message-ID range into this module.
+// WeChat client state nor the WeChat Store file. Dedicated QQ/Douyin Mach
+// endpoints dispatch through a private callback-bound SpringBoard handler.
 @interface MFPlatformQuickReplyTransport : NSObject
 
 + (void)startSpringBoardServerState;
-+ (nullable CFDataRef)handleSpringBoardMessageID:(SInt32)messageID
-                                             data:(nullable CFDataRef)data
-    CF_RETURNS_RETAINED;
 
 + (BOOL)startClientWithProcessGeneration:(NSString *)processGeneration
                            commandHandler:

@@ -2,11 +2,158 @@
 
 #import "../QuickReply/MFQuickReplyTransport.h"
 #import "../QuickReply/MFPlatformQuickReplyTransport.h"
+#import "../QuickReply/MFQuickReplyPlatform.h"
+
+// tests/run.sh links this boundary binary from the two transports; compile the
+// shared production identity mapping into this target so the real handler is
+// exercised with the same endpoint configuration it uses in SpringBoard.
+#import "../QuickReply/MFQuickReplyPlatform.m"
+
+@interface MFPlatformQuickReplyTransport (MFQuickReplyTransportBoundaryTests)
+
++ (nullable CFDataRef)handleSpringBoardMessageID:(SInt32)messageID
+                                             data:(nullable CFDataRef)data
+                                 expectedPlatform:(MFQuickReplyPlatform)expectedPlatform
+    CF_RETURNS_RETAINED;
+
+@end
 
 static void MFAssert(BOOL condition, NSString *message) {
     if (!condition) {
         NSLog(@"MFQuickReplyTransportBoundaryTests failed: %@", message);
         exit(1);
+    }
+}
+
+static CFDataRef MFPlatformQQReplyForRequest(
+    NSDictionary<NSString *, id> *request,
+    NSException **exceptionOut
+) {
+    NSError *error = nil;
+    NSData *wire = [NSPropertyListSerialization
+        dataWithPropertyList:request
+                      format:NSPropertyListBinaryFormat_v1_0
+                     options:0
+                       error:&error];
+    MFAssert(error == nil && wire.length > 0,
+             @"boundary request must serialize as a property list");
+    if (exceptionOut != NULL) {
+        *exceptionOut = nil;
+    }
+    @try {
+        return [MFPlatformQuickReplyTransport
+            handleSpringBoardMessageID:100
+                                   data:(__bridge CFDataRef)wire
+                       expectedPlatform:MFQuickReplyPlatformQQ];
+    } @catch (NSException *exception) {
+        if (exceptionOut != NULL) {
+            *exceptionOut = exception;
+        }
+        return NULL;
+    }
+}
+
+static NSDictionary<NSString *, id> *MFDecodePlatformReply(CFDataRef reply) {
+    NSData *data = CFBridgingRelease(reply);
+    NSError *error = nil;
+    id decoded = [NSPropertyListSerialization
+        propertyListWithData:data
+                     options:NSPropertyListImmutable
+                      format:NULL
+                       error:&error];
+    MFAssert(error == nil && [decoded isKindOfClass:NSDictionary.class],
+             @"platform reply must be a property-list dictionary");
+    return decoded;
+}
+
+static NSDictionary<NSString *, id> *MFQQHelloRequest(
+    NSString *generation,
+    NSString *clientNonce
+) {
+    return @{
+        @"protocolVersion": @1,
+        @"op": @"hello",
+        @"platform": @"qq",
+        @"bundleIdentifier": @"com.tencent.mqq",
+        @"processName": @"QQ",
+        @"processGeneration": generation,
+        @"clientNonce": clientNonce
+    };
+}
+
+static void MFAssertQQPlatformTransportRejectsMalformedStrings(void) {
+    NSString *generation = NSUUID.UUID.UUIDString;
+    NSString *clientNonce = NSUUID.UUID.UUIDString;
+    NSDictionary<NSString *, id> *hello = MFQQHelloRequest(
+        generation, clientNonce
+    );
+
+    NSException *exception = nil;
+    CFDataRef firstReply = MFPlatformQQReplyForRequest(hello, &exception);
+    MFAssert(exception == nil && firstReply != NULL,
+             @"valid QQ hello must not throw and must return a response");
+    NSDictionary<NSString *, id> *firstResponse =
+        MFDecodePlatformReply(firstReply);
+    NSString *serverNonce = firstResponse[@"serverNonce"];
+    MFAssert([firstResponse[@"status"] isEqualToString:@"ok"] &&
+                 [serverNonce isKindOfClass:NSString.class] &&
+                 serverNonce.length == 36,
+             @"valid QQ hello must establish a server nonce");
+
+    CFDataRef duplicateReply = MFPlatformQQReplyForRequest(hello, &exception);
+    MFAssert(exception == nil && duplicateReply != NULL,
+             @"duplicate QQ hello must not throw and must return a response");
+    NSDictionary<NSString *, id> *duplicateResponse =
+        MFDecodePlatformReply(duplicateReply);
+    MFAssert([duplicateResponse[@"serverNonce"] isEqualToString:serverNonce],
+             @"duplicate QQ hello must retain its same-session server nonce");
+
+    NSArray<NSString *> *stringFields = @[
+        @"op", @"platform", @"bundleIdentifier", @"processName"
+    ];
+    NSArray *nonStringPropertyListValues = @[
+        @1, @[@"qq"], @{@"unexpected": @"value"}, @0
+    ];
+    for (NSUInteger index = 0; index < stringFields.count; index += 1) {
+        NSMutableDictionary<NSString *, id> *malformed = [hello mutableCopy];
+        malformed[stringFields[index]] = nonStringPropertyListValues[index];
+        exception = nil;
+        CFDataRef malformedReply = MFPlatformQQReplyForRequest(
+            malformed, &exception
+        );
+        MFAssert(exception == nil,
+                 [NSString stringWithFormat:
+                     @"malformed QQ hello field %@ must not throw (%@)",
+                     stringFields[index], exception.name ?: @"unknown"]);
+        MFAssert(malformedReply == NULL,
+                 [NSString stringWithFormat:
+                     @"malformed QQ hello field %@ must be rejected",
+                     stringFields[index]]);
+        if (malformedReply != NULL) {
+            CFRelease(malformedReply);
+        }
+    }
+
+    NSMutableDictionary<NSString *, id> *malformedFetch = [@{
+        @"protocolVersion": @1,
+        @"op": @"fetch",
+        @"platform": @"qq",
+        @"bundleIdentifier": @"com.tencent.mqq",
+        @"processGeneration": generation,
+        @"clientNonce": clientNonce,
+        @"serverNonce": serverNonce
+    } mutableCopy];
+    malformedFetch[@"op"] = @[@"fetch"];
+    exception = nil;
+    CFDataRef malformedFetchReply = MFPlatformQQReplyForRequest(
+        malformedFetch, &exception
+    );
+    MFAssert(exception == nil,
+             [NSString stringWithFormat:
+                 @"malformed authenticated QQ operation must not throw (%@)",
+                 exception.name ?: @"unknown"]);
+    if (malformedFetchReply != NULL) {
+        CFRelease(malformedFetchReply);
     }
 }
 
@@ -59,6 +206,8 @@ int main(void) {
             @"a non-WeChat process must not publish unread deltas");
         MFAssert(![MFQuickReplyTransport startSpringBoardServer],
                  @"a non-SpringBoard test process must not own the server");
+
+        MFAssertQQPlatformTransportRejectsMalformedStrings();
 
         BOOL typedUnread = items.count > 0 && avatar.length > 0;
         NSNumber *boxedUnread = @(typedUnread);
