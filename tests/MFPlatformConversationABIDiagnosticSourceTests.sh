@@ -1007,6 +1007,8 @@ sub top_level_semicolon_statements {
 my @class_top_level = top_level_semicolon_statements($class_mask);
 die "class-only branch must end in an unconditional top-level continue\n"
     unless @class_top_level && $class_top_level[-1] =~ /^continue\s*;$/;
+die "class-only branch must have no structured statement after top-level continue\n"
+    unless $class_mask =~ /continue\s*;\s*\z/;
 
 my @resolver_starts;
 while ($method_mask =~ /\bMFABICapabilityResolve\s*\(/g) { push @resolver_starts, $-[0]; }
