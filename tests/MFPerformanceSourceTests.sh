@@ -151,10 +151,10 @@ current_private_calls=$(private_call_counts "$MF_PLATFORM_ADAPTER")
 # P1A's capability resolver runs only in the passive diagnostic loop.  A
 # single metadata resolver/log pair must not create a production getter, typed
 # IMP send, objc message, or a second lifecycle hook.
-[ "$(grep -Fc 'MFABICapabilityResolve(' "$MF_ABI_DIAGNOSTIC")" -le 1 ] ||
-    fail 'capability shadow must not duplicate diagnostic resolver call sites'
-[ "$(grep -Fc 'abi-capability-190 event=shadow' "$MF_ABI_DIAGNOSTIC")" -le 1 ] ||
-    fail 'capability shadow must not duplicate diagnostic log call sites'
+[ "$(grep -Fc 'MFABICapabilityResolve(' "$MF_ABI_DIAGNOSTIC")" -eq 1 ] ||
+    fail 'capability shadow must retain one diagnostic resolver call site'
+[ "$(grep -Fc 'abi-capability-190 event=shadow' "$MF_ABI_DIAGNOSTIC")" -eq 1 ] ||
+    fail 'capability shadow must retain one diagnostic log call site'
 [ "$(grep -Fc 'MSHookMessageEx(baseController, @selector(viewDidAppear:)' "$MF_PLATFORM_ADAPTER")" -eq 1 ] ||
     fail 'capability shadow must not add a UIViewController hook install'
 

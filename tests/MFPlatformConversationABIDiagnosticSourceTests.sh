@@ -783,10 +783,9 @@ count_exactly "$MF_EXACT_TABLE_COMPACT" \
     'exact ABI table must contain exactly two class-only rows'
 
 # Capability 190 shadows the exact method descriptors without repeating their
-# constants.  The preprocessed emitter has one resolver and one log call in
-# the existing descriptor loop: class-only rows continue before that slice.
-# That makes the 78 contract rows (QQ 29, Douyin 49) the exact executable
-# shadow cardinality while keeping the two class-only rows as 189 evidence.
+# constants.  Parse active Objective-C structure, rather than relying on token
+# order: the resolver and shadow log must both be in the actual descriptor
+# loop and the class-only continuation must dominate them.
 perl -0777 - "$MF_SOURCE" > "$MF_CAPABILITY_SHADOW_SOURCE" <<'MF_CAPABILITY_SHADOW_PERL'
 use strict;
 use warnings;
@@ -799,7 +798,17 @@ sub blank_line_aligned {
     return $value;
 }
 
-sub mask_inactive_if_zero {
+sub deterministic_value {
+    my ($value) = @_;
+    $value =~ s{(?:/\*.*?\*/|//.*$)}{}g;
+    $value =~ s/^\s+|\s+$//g;
+    $value =~ s/^\(\s*([01])\s*\)$/$1/;
+    return 0 if $value eq q{0};
+    return 1 if $value eq q{1};
+    return;
+}
+
+sub mask_inactive_preprocessor {
     my ($text) = @_;
     my $masked = $text;
     my @frames;
@@ -808,17 +817,42 @@ sub mask_inactive_if_zero {
         my $newline = index($text, qq{\n}, $position);
         my $end = $newline >= 0 ? $newline + 1 : length($text);
         my $line = substr($text, $position, $end - $position);
-        my $parent_active = !grep { !$_ } @frames;
-        if ($line =~ /^\s*#\s*(if|else|endif)\b(.*)$/) {
+        my $parent_active = !grep { !$_->{current} } @frames;
+        if ($line =~ /^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)$/) {
             my ($directive, $remainder) = ($1, $2);
             substr($masked, $position, length($line),
                 blank_line_aligned($line));
             if ($directive eq q{if}) {
-                $remainder =~ s{(?:/\*.*?\*/|//.*$)}{}g;
-                $remainder =~ s/^\s+|\s+$//g;
-                push @frames, $parent_active && $remainder ne q{0};
+                my $value = deterministic_value($remainder);
+                push @frames, {
+                    parent => $parent_active,
+                    current => $parent_active && (!defined($value) || $value),
+                    deterministic => defined($value),
+                    taken => defined($value) && $value ? 1 : 0
+                };
+            } elsif (($directive eq q{ifdef} || $directive eq q{ifndef})) {
+                push @frames, {
+                    parent => $parent_active,
+                    current => $parent_active,
+                    deterministic => 0,
+                    taken => 0
+                };
+            } elsif ($directive eq q{elif} && @frames) {
+                my $frame = $frames[-1];
+                my $value = deterministic_value($remainder);
+                if ($frame->{deterministic} && $frame->{taken}) {
+                    $frame->{current} = 0;
+                } elsif (defined($value)) {
+                    $frame->{current} = $frame->{parent} && $value;
+                    $frame->{taken} ||= $value;
+                } else {
+                    $frame->{current} = $frame->{parent};
+                    $frame->{deterministic} = 0;
+                }
             } elsif ($directive eq q{else} && @frames) {
-                $frames[-1] = $parent_active && !$frames[-1];
+                my $frame = $frames[-1];
+                $frame->{current} = $frame->{deterministic} ?
+                    ($frame->{parent} && !$frame->{taken}) : $frame->{parent};
             } elsif ($directive eq q{endif} && @frames) {
                 pop @frames;
             }
@@ -831,92 +865,202 @@ sub mask_inactive_if_zero {
     return $masked;
 }
 
-my $active = mask_inactive_if_zero($source);
-my $resolver_calls = () = $active =~ /\bMFABICapabilityResolve\s*\(/g;
-my $shadow_logs = () = $active =~ /abi-capability-190\s+event=shadow/g;
-die "expected one executable capability resolver call, found $resolver_calls\n"
-    unless $resolver_calls == 1;
-die "expected one executable capability shadow log call, found $shadow_logs\n"
-    unless $shadow_logs == 1;
+sub structural_mask {
+    my ($text) = @_;
+    my $mask = $text;
+    my $index = 0;
+    while ($index < length($text)) {
+        my $character = substr($text, $index, 1);
+        my $next = $index + 1 < length($text) ? substr($text, $index + 1, 1) : q{};
+        if ($character eq q{"} || $character eq q{'}) {
+            my $quote = $character;
+            substr($mask, $index, 1, q{ });
+            $index += 1;
+            while ($index < length($text)) {
+                my $quoted = substr($text, $index, 1);
+                substr($mask, $index, 1, q{ }) if $quoted ne qq{\n};
+                if ($quoted eq chr(92)) {
+                    $index += 1;
+                    substr($mask, $index, 1, q{ }) if $index < length($text);
+                } elsif ($quoted eq $quote) {
+                    $index += 1;
+                    last;
+                }
+                $index += 1;
+            }
+            next;
+        }
+        if ($character eq q{/} && $next eq q{/}) {
+            substr($mask, $index, 2, q{  });
+            $index += 2;
+            while ($index < length($text) && substr($text, $index, 1) ne qq{\n}) {
+                substr($mask, $index, 1, q{ });
+                $index += 1;
+            }
+            next;
+        }
+        if ($character eq q{/} && $next eq q{*}) {
+            substr($mask, $index, 2, q{  });
+            $index += 2;
+            while ($index + 1 < length($text)) {
+                my $pair = substr($text, $index, 2);
+                substr($mask, $index, 1, q{ }) if substr($text, $index, 1) ne qq{\n};
+                if ($pair eq q{*/}) {
+                    substr($mask, $index + 1, 1, q{ });
+                    $index += 2;
+                    last;
+                }
+                $index += 1;
+            }
+            next;
+        }
+        $index += 1;
+    }
+    return $mask;
+}
 
-my $method_start = index($active, '- (void)emitABI189Expectations');
-my $method_end = index($active, '- (void)emitPropertiesForLookupClass:',
-    $method_start);
-die "capability shadow emitter method is missing\n"
-    if $method_start < 0 || $method_end < 0;
-my $method = substr($active, $method_start, $method_end - $method_start);
-my $loop = index($method, 'for (NSDictionary<NSString *, id> *row in');
-my $class_only = index($method, 'if ([row[@"classOnly"] boolValue])');
-my $continue = index($method, 'continue;', $class_only);
-my $resolver = index($method, 'MFABICapabilityResolve(', $continue);
-my $shadow_log = index($method, 'abi-capability-190 event=shadow', $resolver);
-die "capability shadow must remain in the descriptor loop after class-only continue\n"
-    if $loop < 0 || $class_only < $loop || $continue < $class_only ||
-       $resolver < $continue || $shadow_log < $resolver;
-
-my $call_open = index($method, '(', $resolver);
-my $depth = 0;
-my $call_close = -1;
-for (my $index = $call_open; $index < length($method); $index += 1) {
-    my $character = substr($method, $index, 1);
-    $depth += 1 if $character eq q{(};
-    if ($character eq q{)}) {
-        $depth -= 1;
-        if ($depth == 0) {
-            $call_close = $index;
-            last;
+sub balanced_close {
+    my ($mask, $open, $left, $right) = @_;
+    my $depth = 0;
+    for (my $index = $open; $index < length($mask); $index += 1) {
+        my $character = substr($mask, $index, 1);
+        $depth += 1 if $character eq $left;
+        if ($character eq $right && --$depth == 0) {
+            return $index;
         }
     }
+    return -1;
 }
-die "capability resolver call is unbalanced\n" if $call_close < 0;
-my $call = substr($method, $resolver, $call_close - $resolver + 1);
-die "capability resolver must pass exact image policy\n"
-    unless $call =~ /MFABICapabilityImagePolicyExact/;
-die "capability resolver must pass NULL implementation output\n"
-    unless $call =~ /,\s*NULL\s*\)$/s;
 
-my $shadow_start = index($method, 'abi-capability-190 event=shadow');
-my $shadow_slice = substr($method, $shadow_start, 1800);
-for my $field (qw(
-    platform phase gate class selector classMethod
-    expectedOwner directOwner ownerNameMatches ownerIdentityMatches
-    expectedTypes types typesMatch expectedArguments arguments argumentsMatch
-    expectedImage image imagePolicy imageResolved imageMatches
-    directImplementationPresent dispatchImplementationPresent directDispatchMatches
-    diagnosticExpectedOffsetPresent diagnosticExpectedOffset
-    offsetKnown offset offsetMatches offsetDiagnosticOnly=1
-    admitted reason metadataOnly=1 privateInvocation=0 receiverRead=0
-    getterInvoked=0 impCalled=0 resultConsumedByProduction=0
-    behaviorMutated=0
-)) {
-    die "capability shadow log schema lacks $field\n"
-        unless index($shadow_slice, $field) >= 0;
+sub compact { my ($value) = @_; $value =~ s/\s+//g; return $value; }
+
+sub split_arguments {
+    my ($text) = @_;
+    my @arguments;
+    my $start = 0;
+    my $quote = q{};
+    my $depth = 0;
+    for (my $index = 0; $index < length($text); $index += 1) {
+        my $character = substr($text, $index, 1);
+        if ($quote ne q{}) {
+            if ($character eq chr(92)) { $index += 1; }
+            elsif ($character eq $quote) { $quote = q{}; }
+            next;
+        }
+        if ($character eq q{"} || $character eq q{'}) { $quote = $character; next; }
+        $depth += 1 if $character =~ /[\(\[\{]/;
+        $depth -= 1 if $character =~ /[\)\]\}]/;
+        if ($character eq q{,} && $depth == 0) {
+            push @arguments, substr($text, $start, $index - $start);
+            $start = $index + 1;
+        }
+    }
+    push @arguments, substr($text, $start);
+    return map { compact($_) } @arguments;
+}
+
+my $active = mask_inactive_preprocessor($source);
+my $mask = structural_mask($active);
+my $method_start = index($active, '- (void)emitABI189Expectations');
+my $method_end = index($active, '- (void)emitPropertiesForLookupClass:', $method_start);
+die "capability shadow emitter method is missing\n" if $method_start < 0 || $method_end < 0;
+my $method = substr($active, $method_start, $method_end - $method_start);
+my $method_mask = substr($mask, $method_start, $method_end - $method_start);
+
+$method_mask =~ /\bfor\s*\(\s*NSDictionary<NSString\s*\*,\s*id>\s*\*row\s+in\b/g ||
+    die "descriptor loop is missing\n";
+my $loop_start = $-[0];
+my $loop_open = index($method_mask, q{(}, $loop_start);
+my $loop_close = balanced_close($method_mask, $loop_open, q{(}, q{)});
+my $loop_body_open = index($method_mask, "{", $loop_close);
+my $loop_body_close = balanced_close($method_mask, $loop_body_open, "{", "}");
+die "descriptor loop body is unbalanced\n" if $loop_close < 0 || $loop_body_open < 0 || $loop_body_close < 0;
+my $loop_body = substr($method, $loop_body_open + 1, $loop_body_close - $loop_body_open - 1);
+my $loop_mask = substr($method_mask, $loop_body_open + 1, $loop_body_close - $loop_body_open - 1);
+
+$loop_body =~ /if\s*\(\s*\[\s*row\s*\[\s*\@"classOnly"\s*\]\s+boolValue\s*\]\s*\)/g ||
+    die "class-only branch is missing from descriptor loop\n";
+my $class_start = $-[0];
+my $class_open = index($loop_mask, "{", $class_start);
+my $class_close = balanced_close($loop_mask, $class_open, "{", "}");
+die "class-only branch is unbalanced\n" if $class_open < 0 || $class_close < 0;
+my $class_body = substr($loop_body, $class_open + 1, $class_close - $class_open - 1);
+my $class_mask = substr($loop_mask, $class_open + 1, $class_close - $class_open - 1);
+die "class-only branch must terminate with continue\n"
+    unless $class_mask =~ /\bcontinue\s*;/;
+
+my @resolver_starts;
+while ($method_mask =~ /\bMFABICapabilityResolve\s*\(/g) { push @resolver_starts, $-[0]; }
+die "expected one executable capability resolver call, found " . scalar(@resolver_starts) . "\n"
+    unless @resolver_starts == 1;
+my $resolver_start = $resolver_starts[0];
+die "resolver must be inside descriptor loop after class-only continuation\n"
+    unless $resolver_start > $loop_body_open && $resolver_start < $loop_body_close &&
+           $resolver_start > $loop_body_open + $class_close;
+my $resolver_open = index($method_mask, q{(}, $resolver_start);
+my $resolver_close = balanced_close($method_mask, $resolver_open, q{(}, q{)});
+my @resolver_arguments = split_arguments(substr($method, $resolver_open + 1,
+    $resolver_close - $resolver_open - 1));
+my @expected_resolver = qw(className selectorName classMethod ownerName types arguments imageName MFABICapabilityImagePolicyExact offset NULL);
+die "capability resolver arguments are not exact\n"
+    unless "@resolver_arguments" eq "@expected_resolver";
+
+my (@shadow_logs, @shadow_log_ranges);
+while ($method_mask =~ /\bNSLog\s*\(/g) {
+    my $start = $-[0];
+    my $open = index($method_mask, q{(}, $start);
+    my $close = balanced_close($method_mask, $open, q{(}, q{)});
+    next if $close < 0;
+    my $raw = substr($method, $start, $close - $start + 1);
+    if ($raw =~ /abi-capability-190\s+event=shadow/) {
+        push @shadow_logs, $raw;
+        push @shadow_log_ranges, [$start, $close];
+    }
+}
+die "expected one executable capability shadow log call, found " . scalar(@shadow_logs) . "\n"
+    unless @shadow_logs == 1;
+my ($shadow_start, $shadow_close) = @{$shadow_log_ranges[0]};
+die "shadow log must be inside descriptor loop after class-only continuation\n"
+    unless $shadow_start > $loop_body_open && $shadow_start < $loop_body_close &&
+           $shadow_start > $loop_body_open + $class_close;
+my $shadow_open = index($method_mask, q{(}, $shadow_start);
+my @shadow_arguments = split_arguments(substr($method, $shadow_open + 1,
+    $shadow_close - $shadow_open - 1));
+my $shadow_format = shift @shadow_arguments;
+die "shadow log must use the capability-190 shadow schema\n"
+    unless $shadow_format =~ /abi-capability-190event=shadow/;
+my @schema_keys = qw(class selector classMethod expectedOwner directOwner ownerNameMatches ownerIdentityMatches expectedTypes types typesMatch expectedArguments arguments argumentsMatch expectedImage image imagePolicy imageResolved imageMatches directImplementationPresent dispatchImplementationPresent directDispatchMatches diagnosticExpectedOffsetPresent diagnosticExpectedOffset offsetKnown offset offsetMatches admitted reason);
+my @expected_shadow = ('self.platformIdentifier', 'phase', 'gate', map { 'capability[@"' . $_ . '"]' } @schema_keys);
+die "shadow log context and resolver-owned field mapping are not exact\n"
+    unless @shadow_arguments == @expected_shadow && "@shadow_arguments" eq "@expected_shadow";
+for my $field (qw(offsetDiagnosticOnly=1 metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 resultConsumedByProduction=0 behaviorMutated=0)) {
+    die "capability shadow log schema lacks $field\n" unless index($shadow_logs[0], $field) >= 0;
 }
 for my $forbidden (qw(identity= nickname= URL= content= avatarValue=)) {
-    die "capability shadow log leaks forbidden value field $forbidden\n"
-        if index($shadow_slice, $forbidden) >= 0;
+    die "capability shadow log leaks forbidden value field $forbidden\n" if index($shadow_logs[0], $forbidden) >= 0;
 }
-die "capability shadow slice contains publish/store/navigation/activation behavior\n"
-    if $method =~ /\[(?:self|[A-Za-z_]\w*)\s+
-        (?:publish|store|navigate|activate)[A-Za-z0-9_:]*/x;
-die "capability admission result must not control a branch, switch, or ternary\n"
-    if $method =~ /(?:if|while|for|switch)\s*\([^)]*capability\s*\[\s*\@"admitted"\s*\][^)]*\)|capability\s*\[\s*\@"admitted"\s*\]\s*\?/s;
+while ($method =~ /\bcapability\s*\[\s*\@"[^"]+"\s*\]/g) {
+    die "capability dictionary may only feed the single shadow log\n"
+        unless $-[0] > $shadow_start && $-[0] < $shadow_close;
+}
+die "capability assignment must resolve directly, without admitted/result staging\n"
+    unless $method =~ /NSDictionary<NSString\s*\*,\s*id>\s*\*capability\s*=\s*MFABICapabilityResolve\s*\(/s;
 
-print "resolverCalls=$resolver_calls shadowLogs=$shadow_logs\n";
+print "resolverCalls=1 shadowLogs=1 loopContained=1 classOnlyDominates=1\n";
 MF_CAPABILITY_SHADOW_PERL
 
-if ! grep -Fxq 'resolverCalls=1 shadowLogs=1' "$MF_CAPABILITY_SHADOW_SOURCE"; then
-    fail 'capability shadow emitter must have one active resolver/log call pair'
+if ! grep -Fxq 'resolverCalls=1 shadowLogs=1 loopContained=1 classOnlyDominates=1' "$MF_CAPABILITY_SHADOW_SOURCE"; then
+    fail 'capability shadow emitter must have one active, loop-contained resolver/log pair dominated by class-only continuation'
 fi
 
-qq_shadow_rows=$(awk -F'|' '/^qq-/{ count += 1 } END { print count + 0 }' \
-    "$MF_TEST_DIR/MFPlatformConversationABIDiagnosticSourceTests.sh")
-douyin_shadow_rows=$(awk -F'|' '/^douyin-/{ count += 1 } END { print count + 0 }' \
-    "$MF_TEST_DIR/MFPlatformConversationABIDiagnosticSourceTests.sh")
+qq_shadow_rows=$(awk '/MFPlatformABI189AddContractRow\(rows,/ && /@"QQ"/ { count += 1 } END { print count + 0 }' \
+    "$MF_EXACT_TABLE")
+douyin_shadow_rows=$(awk '/MFPlatformABI189AddContractRow\(rows,/ && /@"AwemeCore"/ { count += 1 } END { print count + 0 }' \
+    "$MF_EXACT_TABLE")
 [ "$qq_shadow_rows" -eq 29 ] ||
-    fail "capability shadow schema must expose 29 QQ method rows (found $qq_shadow_rows)"
+    fail "materialized production descriptors must expose 29 QQ method rows (found $qq_shadow_rows)"
 [ "$douyin_shadow_rows" -eq 49 ] ||
-    fail "capability shadow schema must expose 49 Douyin method rows (found $douyin_shadow_rows)"
+    fail "materialized production descriptors must expose 49 Douyin method rows (found $douyin_shadow_rows)"
 
 # The brief used stale readable labels.  Candidate 189 must follow the
 # executable production contracts and never bind their offsets to these names.
