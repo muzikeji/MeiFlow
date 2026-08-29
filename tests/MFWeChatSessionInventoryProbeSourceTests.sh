@@ -276,6 +276,8 @@ contains "$MF_SOURCE" 'MFQuickReplyPlatformWeChat' \
     "inventory must request exact WeChat process identity"
 contains "$MF_SOURCE" '#import "MFABIContractMetadata.h"' \
     "inventory must consume the receiver-free ABI metadata helper"
+contains "$MF_SOURCE" '#import "MFABICapabilityResolver.h"' \
+    "inventory must consume the reviewed receiver-free capability resolver"
 for obsolete in MFInventoryBundleIdentifier MFInventoryVersion \
                 MFInventoryBuild CFBundleShortVersionString \
                 CFBundleVersion 8.0.75; do
@@ -441,8 +443,8 @@ metadata_slice_preprocessed=$(mktemp /private/tmp/mf-wechat-abi-189-slice-prepro
 metadata_function_preprocessed=$(mktemp /private/tmp/mf-wechat-abi-189-function-preprocessed.XXXXXX)
 metadata_invocations=$(mktemp /private/tmp/mf-wechat-abi-189-invocations.XXXXXX)
 trap 'rm -f "$metadata_slice" "$metadata_function" "$metadata_slice_preprocessed" "$metadata_function_preprocessed" "$metadata_invocations"' EXIT HUP INT TERM
-sed -n '/static NSDictionary<NSString \*, id> \*MFInventoryABI189ClassSnapshot(/,/^- (void)runInventoryAttempt:/p' \
-    "$MF_SOURCE" > "$metadata_slice"
+sed -n '/static NSDictionary<NSString \*, id> \*MFInventoryABI189ClassSnapshot(/,/^static void MFInventoryEmitCapability190Contract(/p' \
+    "$MF_SOURCE" | sed '$d' > "$metadata_slice"
 awk '
     /^static void MFInventoryEmitABI189Metadata\(void\) \{/ {
         inside = 1
@@ -552,6 +554,404 @@ contains "$MF_SOURCE" 'metadataOnly=1 privateInvocation=0 receiverRead=0 getterI
     "candidate-189 metadata must preserve the complete privacy and mutation boundary"
 
 assert_abi189_metadata_allowlist "$metadata_slice_preprocessed"
+
+# Candidate 190 shadows the same 18 runtime surfaces through the reviewed
+# receiver-free resolver.  Parse active, balanced Objective-C so comments,
+# strings, disabled preprocessor branches, nested guards, and copied table
+# counts cannot satisfy the contract.
+contains "$MF_SOURCE" \
+    '@property (nonatomic, assign) BOOL capability190MetadataEmitted;' \
+    "capability-190 metadata must have an independent one-shot state"
+count_fixed_occurrences "$MF_SOURCE" \
+    'MFInventoryEmitCapability190Metadata();' 1 \
+    "capability-190 metadata must have one production call site"
+count_fixed_occurrences "$MF_SOURCE" \
+    'self.capability190MetadataEmitted = YES;' 1 \
+    "capability-190 one-shot state must arm exactly once"
+count_regex_occurrences "$MF_SOURCE" \
+    'self[.]capability190MetadataEmitted[[:space:]]*=' 1 \
+    "capability-190 one-shot state must never reset"
+count_fixed_occurrences "$MF_SOURCE" 'capability190MetadataEmitted' 3 \
+    "capability-190 state must have only its property, guard, and YES write"
+excludes "$MF_SOURCE" 'self.capability190MetadataEmitted = NO;' \
+    "capability-190 one-shot state must never reset to NO"
+excludes "$MF_SOURCE" 'setCapability190MetadataEmitted:' \
+    "capability-190 one-shot state must not use a setter reset path"
+excludes "$MF_SOURCE" '_capability190MetadataEmitted' \
+    "capability-190 state must not bypass its one-shot property"
+
+if ! perl -0777 - "$MF_SOURCE" <<'MF_WECHAT_CAPABILITY190_PERL'
+use strict;
+use warnings;
+
+my $source = do { local $/; <> };
+
+sub blank_line_aligned {
+    my ($value) = @_;
+    $value =~ s/[^\n]/ /g;
+    return $value;
+}
+
+sub deterministic_value {
+    my ($value) = @_;
+    $value =~ s{(?:/\*.*?\*/|//.*$)}{}g;
+    $value =~ s/^\s+|\s+$//g;
+    $value =~ s/^\(\s*([01])\s*\)$/$1/;
+    return 0 if $value eq q{0};
+    return 1 if $value eq q{1};
+    return;
+}
+
+sub mask_inactive_preprocessor {
+    my ($text) = @_;
+    my $masked = $text;
+    my @frames;
+    my $position = 0;
+    while ($position < length($text)) {
+        my $newline = index($text, qq{\n}, $position);
+        my $end = $newline >= 0 ? $newline + 1 : length($text);
+        my $line = substr($text, $position, $end - $position);
+        my $parent_active = !grep { !$_->{current} } @frames;
+        if ($line =~ /^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)$/) {
+            my ($directive, $remainder) = ($1, $2);
+            substr($masked, $position, length($line),
+                blank_line_aligned($line));
+            if ($directive eq q{if}) {
+                my $value = deterministic_value($remainder);
+                push @frames, {
+                    parent => $parent_active,
+                    current => $parent_active && (!defined($value) || $value),
+                    deterministic => defined($value),
+                    taken => defined($value) && $value ? 1 : 0
+                };
+            } elsif ($directive eq q{ifdef} || $directive eq q{ifndef}) {
+                push @frames, {
+                    parent => $parent_active,
+                    current => $parent_active,
+                    deterministic => 0,
+                    taken => 0
+                };
+            } elsif ($directive eq q{elif} && @frames) {
+                my $frame = $frames[-1];
+                my $value = deterministic_value($remainder);
+                if ($frame->{deterministic} && $frame->{taken}) {
+                    $frame->{current} = 0;
+                } elsif (defined($value)) {
+                    $frame->{current} = $frame->{parent} && $value;
+                    $frame->{taken} ||= $value;
+                } else {
+                    $frame->{current} = $frame->{parent};
+                    $frame->{deterministic} = 0;
+                }
+            } elsif ($directive eq q{else} && @frames) {
+                my $frame = $frames[-1];
+                $frame->{current} = $frame->{deterministic} ?
+                    ($frame->{parent} && !$frame->{taken}) : $frame->{parent};
+            } elsif ($directive eq q{endif} && @frames) {
+                pop @frames;
+            }
+        } elsif (!$parent_active) {
+            substr($masked, $position, length($line),
+                blank_line_aligned($line));
+        }
+        $position = $end;
+    }
+    return $masked;
+}
+
+sub structural_mask {
+    my ($text) = @_;
+    my $mask = $text;
+    my $index = 0;
+    while ($index < length($text)) {
+        my $character = substr($text, $index, 1);
+        my $next = $index + 1 < length($text) ?
+            substr($text, $index + 1, 1) : q{};
+        if ($character eq q{"} || $character eq q{'}) {
+            my $quote = $character;
+            substr($mask, $index, 1, q{ });
+            $index += 1;
+            while ($index < length($text)) {
+                my $quoted = substr($text, $index, 1);
+                substr($mask, $index, 1, q{ }) if $quoted ne qq{\n};
+                if ($quoted eq chr(92)) {
+                    $index += 1;
+                    substr($mask, $index, 1, q{ })
+                        if $index < length($text);
+                } elsif ($quoted eq $quote) {
+                    $index += 1;
+                    last;
+                }
+                $index += 1;
+            }
+            next;
+        }
+        if ($character eq q{/} && $next eq q{/}) {
+            substr($mask, $index, 2, q{  });
+            $index += 2;
+            while ($index < length($text) &&
+                   substr($text, $index, 1) ne qq{\n}) {
+                substr($mask, $index, 1, q{ });
+                $index += 1;
+            }
+            next;
+        }
+        if ($character eq q{/} && $next eq q{*}) {
+            substr($mask, $index, 2, q{  });
+            $index += 2;
+            while ($index + 1 < length($text)) {
+                my $pair = substr($text, $index, 2);
+                substr($mask, $index, 1, q{ })
+                    if substr($text, $index, 1) ne qq{\n};
+                if ($pair eq q{*/}) {
+                    substr($mask, $index + 1, 1, q{ });
+                    $index += 2;
+                    last;
+                }
+                $index += 1;
+            }
+            next;
+        }
+        $index += 1;
+    }
+    return $mask;
+}
+
+sub balanced_close {
+    my ($mask, $open, $left, $right) = @_;
+    my $depth = 0;
+    for (my $index = $open; $index < length($mask); $index += 1) {
+        my $character = substr($mask, $index, 1);
+        $depth += 1 if $character eq $left;
+        if ($character eq $right && --$depth == 0) {
+            return $index;
+        }
+    }
+    return -1;
+}
+
+sub compact {
+    my ($value) = @_;
+    $value =~ s/\s+//g;
+    return $value;
+}
+
+sub split_arguments {
+    my ($text) = @_;
+    my @arguments;
+    my $start = 0;
+    my $quote = q{};
+    my $depth = 0;
+    for (my $index = 0; $index < length($text); $index += 1) {
+        my $character = substr($text, $index, 1);
+        if ($quote ne q{}) {
+            if ($character eq chr(92)) {
+                $index += 1;
+            } elsif ($character eq $quote) {
+                $quote = q{};
+            }
+            next;
+        }
+        if ($character eq q{"} || $character eq q{'}) {
+            $quote = $character;
+            next;
+        }
+        $depth += 1 if $character =~ /[\(\[\{]/;
+        $depth -= 1 if $character =~ /[\)\]\}]/;
+        if ($character eq q{,} && $depth == 0) {
+            push @arguments, compact(substr($text, $start,
+                $index - $start));
+            $start = $index + 1;
+        }
+    }
+    push @arguments, compact(substr($text, $start));
+    return @arguments;
+}
+
+sub function_range {
+    my ($text, $mask, $needle) = @_;
+    my $start = index($mask, $needle);
+    die "missing function $needle\n" if $start < 0;
+    my $open = index($mask, "{", $start);
+    my $close = balanced_close($mask, $open, "{", "}");
+    die "unbalanced function $needle\n" if $open < 0 || $close < 0;
+    return ($start, $open, $close,
+        substr($text, $start, $close - $start + 1),
+        substr($mask, $start, $close - $start + 1));
+}
+
+sub brace_depth_at {
+    my ($mask, $limit) = @_;
+    my $depth = 0;
+    for (my $index = 0; $index < $limit; $index += 1) {
+        my $character = substr($mask, $index, 1);
+        $depth += 1 if $character eq "{";
+        $depth -= 1 if $character eq "}";
+    }
+    return $depth;
+}
+
+my $active = mask_inactive_preprocessor($source);
+my $mask = structural_mask($active);
+
+my ($emitter_start, $emitter_open, $emitter_close, $emitter,
+    $emitter_mask) = function_range(
+    $active, $mask, q{static void MFInventoryEmitCapability190Metadata(void)});
+my @actual;
+while ($emitter_mask =~ /\bMFInventoryEmitCapability190Contract\s*\(/g) {
+    my $start = $-[0];
+    my $open = index($emitter_mask, q{(}, $start);
+    my $close = balanced_close($emitter_mask, $open, q{(}, q{)});
+    die "unbalanced capability descriptor\n" if $close < 0;
+    push @actual, join(q{,}, split_arguments(substr($emitter,
+        $open + 1, $close - $open - 1)));
+}
+
+my @expected = map { compact($_) } (
+    q{@"MMServiceCenter",@"defaultCenter",YES,@"MMServiceCenter",@"@@:",2,@"GMLite-<16hex>-MiYou.dylib",MFABICapabilityImagePolicyWeChatMiYou,@(MFInventoryDefaultCenterOffset)},
+    q{@"MMContext",@"getService:",NO,@"MMContext",@"@24@0:8#16",3,@"WeChat",MFABICapabilityImagePolicyExact,@(MFInventoryContextGetServiceOffset)},
+    q{@"MMServiceWrapper",@"methodSignatureForSelector:",NO,@"MMServiceWrapper",@"@24@0:8:16",3,@"WeChat",MFABICapabilityImagePolicyExact,@(MFInventoryWrapperMethodSignatureOffset)},
+    q{@"MMNewSessionMgr",@"GetSessionCount",NO,@"MMNewSessionMgr",@"I16@0:8",2,@"WeChat",MFABICapabilityImagePolicyExact,@(MFInventoryGetSessionCountOffset)},
+    q{@"MMNewSessionMgr",@"GetSessionAtIndex:",NO,@"MMNewSessionMgr",@"@20@0:8I16",3,@"WeChat",MFABICapabilityImagePolicyExact,@(MFInventoryGetSessionAtIndexOffset)},
+    q{@"MMNewSessionMgr",@"GetSessionByUserName:",NO,@"MMNewSessionMgr",@"@24@0:8@16",3,@"WeChat",MFABICapabilityImagePolicyExact,@(MFInventoryGetSessionByUsernameOffset)},
+    q{@"MMSessionInfo",@"m_contact",NO,@"MMSessionInfo",@"@16@0:8",2,@"WeChat",MFABICapabilityImagePolicyExact,@(MFInventorySessionInfoContactOffset)},
+    q{@"MMSessionInfo",@"m_nsUserName",NO,@"MMSessionInfo",@"@16@0:8",2,@"WeChat",MFABICapabilityImagePolicyExact,@(MFInventorySessionInfoUsernameOffset)},
+    q{@"MMSessionInfo",@"isChatSession",NO,@"MMSessionInfo",@"B16@0:8",2,@"WeChat",MFABICapabilityImagePolicyExact,@(MFInventorySessionInfoIsChatSessionOffset)},
+    q{@"MMSessionInfo",@"isHidden",NO,@"MMSessionInfo",@"B16@0:8",2,@"WeChat",MFABICapabilityImagePolicyExact,@(MFInventorySessionInfoIsHiddenOffset)},
+    q{@"MMSessionInfo",@"isInChatBox",NO,@"MMSessionInfo",@"B16@0:8",2,@"WeChat",MFABICapabilityImagePolicyExact,@(MFInventorySessionInfoIsInChatBoxOffset)},
+    q{@"CContact",@"m_nsUsrName",NO,@"CBaseContact",@"@16@0:8",2,@"WeChat",MFABICapabilityImagePolicyExact,@(0x00cadd10)},
+    q{@"CContact",@"m_nsNickName",NO,@"CContact",@"@16@0:8",2,@"GMLite-<16hex>-MiYou.dylib",MFABICapabilityImagePolicyWeChatMiYou,@(0x00caa130)},
+    q{@"CContact",@"getContactHeadImage",NO,@"CBaseContact",@"@16@0:8",2,@"WeChat",MFABICapabilityImagePolicyExact,@(0x00cacfd0)},
+    q{@"CContact",@"isBrandContact",NO,@"CContact",@"B16@0:8",2,@"WeChat",MFABICapabilityImagePolicyExact,@(0x00cb5284)},
+    q{@"CContact",@"isChatroom",NO,@"CBaseContact",@"B16@0:8",2,@"WeChat",MFABICapabilityImagePolicyExact,nil},
+    q{@"CContact",@"isOpenIMChatroom",NO,@"CBaseContact",@"B16@0:8",2,@"WeChat",MFABICapabilityImagePolicyExact,nil},
+    q{@"MMKernelUtil",@"IsOpenIMChatRoom:",YES,@"MMKernelUtil",@"B24@0:8@16",3,@"WeChat",MFABICapabilityImagePolicyExact,nil}
+);
+die "expected 18 capability descriptors, found " . scalar(@actual) . "\n"
+    unless @actual == 18;
+my %expected_count;
+$expected_count{$_} += 1 for @expected;
+my %actual_count;
+$actual_count{$_} += 1 for @actual;
+for my $row (@expected) {
+    die "missing or duplicated capability descriptor: $row\n"
+        unless ($actual_count{$row} // 0) == 1;
+}
+for my $row (@actual) {
+    die "unexpected capability descriptor: $row\n"
+        unless ($expected_count{$row} // 0) == 1;
+}
+
+my ($helper_start, $helper_open, $helper_close, $helper,
+    $helper_mask) = function_range(
+    $active, $mask, q{static void MFInventoryEmitCapability190Contract(});
+my @resolver_starts;
+while ($helper_mask =~ /\bMFABICapabilityResolve\s*\(/g) {
+    push @resolver_starts, $-[0];
+}
+die "expected one resolver call in inventory shadow helper\n"
+    unless @resolver_starts == 1;
+my $resolver_open = index($helper_mask, q{(}, $resolver_starts[0]);
+my $resolver_close = balanced_close($helper_mask, $resolver_open,
+    q{(}, q{)});
+my @resolver_arguments = split_arguments(substr($helper,
+    $resolver_open + 1, $resolver_close - $resolver_open - 1));
+my @expected_resolver = qw(className selectorName classMethod
+    expectedOwnerName expectedTypes expectedArgumentCount expectedImageName
+    imagePolicy diagnosticExpectedOffset NULL);
+die "inventory shadow resolver arguments or NULL output are not exact\n"
+    unless "@resolver_arguments" eq "@expected_resolver";
+
+my (@shadow_logs, @shadow_ranges);
+while ($helper_mask =~ /\bNSLog\s*\(/g) {
+    my $start = $-[0];
+    my $open = index($helper_mask, q{(}, $start);
+    my $close = balanced_close($helper_mask, $open, q{(}, q{)});
+    next if $close < 0;
+    my $raw = substr($helper, $start, $close - $start + 1);
+    if ($raw =~ /abi-capability-190\s+event=shadow/) {
+        push @shadow_logs, $raw;
+        push @shadow_ranges, [$start, $close];
+    }
+}
+die "expected one inventory shadow log\n" unless @shadow_logs == 1;
+my ($shadow_start, $shadow_close) = @{$shadow_ranges[0]};
+my $shadow_open = index($helper_mask, q{(}, $shadow_start);
+my @shadow_arguments = split_arguments(substr($helper,
+    $shadow_open + 1, $shadow_close - $shadow_open - 1));
+my $shadow_format = shift @shadow_arguments;
+die "inventory shadow schema is missing\n"
+    unless $shadow_format =~ /abi-capability-190event=shadowplatform=wechatsurface=inventory/;
+my @schema_keys = qw(class selector classMethod expectedOwner directOwner
+    ownerNameMatches ownerIdentityMatches expectedTypes types typesMatch
+    expectedArguments arguments argumentsMatch expectedImage image imagePolicy
+    imageResolved imageMatches directImplementationPresent
+    dispatchImplementationPresent directDispatchMatches
+    diagnosticExpectedOffsetPresent diagnosticExpectedOffset offsetKnown offset
+    offsetMatches admitted reason);
+my @expected_shadow = map { 'capability[@"' . $_ . '"]' } @schema_keys;
+die "inventory shadow field mapping is not resolver-owned and exact\n"
+    unless "@shadow_arguments" eq "@expected_shadow";
+for my $field (qw(offsetDiagnosticOnly=1 metadataOnly=1 privateInvocation=0
+        receiverRead=0 getterInvoked=0 impCalled=0
+        resultConsumedByProduction=0 behaviorMutated=0 snapshotPublished=0
+        activationMutated=0 navigationMutated=0 storeMutated=0
+        dockInteractionMutated=0 transportMutated=0)) {
+    die "inventory shadow schema lacks $field\n"
+        unless index($shadow_logs[0], $field) >= 0;
+}
+while ($helper =~ /\bcapability\s*\[\s*\@"[^"]+"\s*\]/g) {
+    die "inventory capability result escapes its log\n"
+        unless $-[0] > $shadow_start && $-[0] < $shadow_close;
+}
+die "inventory helper branches on telemetry\n"
+    if $helper_mask =~ /\b(?:if|switch|for|while)\s*\(/;
+die "inventory helper stages an implementation output\n"
+    if $helper_mask =~ /\bIMP\b|admittedImplementation|implementationOut/;
+for (my $index = 0; $index < length($helper_mask); $index += 1) {
+    next unless substr($helper_mask, $index, 1) eq q{[};
+    next if $index > 0 &&
+        substr($helper_mask, $index - 1, 1) =~ /[A-Za-z0-9_]/;
+    my $close = balanced_close($helper_mask, $index, q{[}, q{]});
+    next if $close < 0;
+    my $expression = compact(substr($helper, $index,
+        $close - $index + 1));
+    die "inventory shadow helper contains behavior message: $expression\n";
+}
+
+my ($run_start, $run_open, $run_close, $run, $run_mask) = function_range(
+    $active, $mask,
+    "- (void)runInventoryAttempt:(NSUInteger)attempt {");
+my $abi_guard = index($run_mask, q{if (!self.abiMetadataEmitted)});
+my $cap_guard = index($run_mask,
+    q{if (!self.capability190MetadataEmitted)});
+my $rejection = index($run_mask, q{if (!allContracts)});
+die "inventory one-shot or rejection guard is missing\n"
+    if $abi_guard < 0 || $cap_guard < 0 || $rejection < 0;
+die "capability shadow must follow 189 and precede aggregate rejection\n"
+    unless $abi_guard < $cap_guard && $cap_guard < $rejection;
+for my $guard ($abi_guard, $cap_guard, $rejection) {
+    die "metadata/rejection guard must remain top-level in inventory attempt\n"
+        unless brace_depth_at($run_mask, $guard) == 1;
+}
+my $cap_condition_open = index($run_mask, q{(}, $cap_guard);
+my $cap_condition_close = balanced_close($run_mask, $cap_condition_open,
+    q{(}, q{)});
+my $cap_body_open = index($run_mask, "{", $cap_condition_close);
+my $cap_body_close = balanced_close($run_mask, $cap_body_open,
+    "{", "}");
+my $cap_body = compact(substr($run_mask, $cap_body_open + 1,
+    $cap_body_close - $cap_body_open - 1));
+die "capability one-shot body must only arm then emit\n"
+    unless $cap_body eq
+        q{self.capability190MetadataEmitted=YES;MFInventoryEmitCapability190Metadata();};
+
+print "inventoryCapabilityRows=18 resolverOutput=NULL logOnly=1 chronology=189-190-rejection oneShot=1\n";
+MF_WECHAT_CAPABILITY190_PERL
+then
+    fail "capability-190 inventory structure or exact table is invalid"
+fi
+
 contains "$MF_SOURCE" 'signatureRead=1 visibilityValueRead=1 contactObjectRead=1 usernameValueRead=1 contentCaptured=0' \
     "completion log must declare the exact value-read boundary"
 contains "$MF_SOURCE" 'MFInventoryMethodSignatureMatches' \

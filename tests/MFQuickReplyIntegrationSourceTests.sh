@@ -18,7 +18,10 @@ MF_CONNECTOR="$MF_PROJECT_DIR/QuickReply/MFWeChatExistingSurfaceConnector.m"
 MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/MFWeChatConversationAdapter.m"
 MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyProbe.m"
 MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventoryProbe.m"
+MF_UNREAD="$MF_PROJECT_DIR/QuickReply/MFWeChatUnreadEventProbe.m"
 MF_PASSIVE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyPassiveNavigationProbe.m"
+MF_PLATFORM_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
+MF_PLATFORM_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
 MF_SESSION_CONTEXT="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.m"
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-quick-reply.XXXXXX)
 trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
@@ -1020,6 +1023,10 @@ done
 # sees only the immutable value snapshot and returns a bounded ACK reason.
 contains "$MF_INVENTORY" '#import "MFABIContractMetadata.h"' \
     "WeChat inventory must link the receiver-free ABI metadata boundary"
+contains "$MF_INVENTORY" '#import "MFABICapabilityResolver.h"' \
+    "WeChat inventory must link the reviewed capability resolver"
+contains "$MF_UNREAD" '#import "MFABICapabilityResolver.h"' \
+    "WeChat unread observation must link the reviewed capability resolver"
 assert_sequence_five "$MF_INVENTORY" \
     'BOOL lookupContract = MFInventoryMethodContract(' \
     'BOOL allContracts =' \
@@ -1069,6 +1076,106 @@ contains "$MF_INVENTORY" \
 contains "$MF_INVENTORY" \
     'metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 kvcRead=0 objectValueRead=0 ivarValueRead=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nicknameValueRead=0 nicknameLogged=0 avatarValueRead=0 avatarLogged=0 eligibilityValueRead=0 eligibilityLogged=0 kindValueRead=0 kindLogged=0 contentCaptured=0 snapshotPublished=0 navigationMutated=0 storeMutated=0 dockInteractionMutated=0 transportMutated=0 retryChanged=0' \
     "candidate-189 must stay private-value-free and behavior-neutral"
+
+# P1A emits 78 QQ/Douyin method shadows, 18 WeChat inventory/provider/kind
+# shadows, and two WeChat unread-hook shadows.  Counts come from the executable
+# descriptor tables, not from constants copied into the tests.
+platform_capability_rows=$(grep -Fc \
+    'MFPlatformABI189AddContractRow(rows,' "$MF_PLATFORM_RUNTIME" || true)
+inventory_capability_rows=$(awk '
+    /^static void MFInventoryEmitCapability190Metadata\(void\) \{/ {
+        inside = 1
+    }
+    inside {
+        line = $0
+        needle = "MFInventoryEmitCapability190Contract("
+        while ((position = index(line, needle)) > 0) {
+            rows += 1
+            line = substr(line, position + length(needle))
+        }
+        opens = $0
+        closes = $0
+        depth += gsub(/\{/, "{", opens) - gsub(/\}/, "}", closes)
+        if (depth == 0) exit
+    }
+    END { print rows + 0 }
+' "$MF_INVENTORY")
+unread_capability_rows=$(awk '
+    /^- \(void\)start \{/ { inside = 1 }
+    inside {
+        line = $0
+        needle = "MFUnreadEmitCapability190Shadow("
+        while ((position = index(line, needle)) > 0) {
+            rows += 1
+            line = substr(line, position + length(needle))
+        }
+        opens = $0
+        closes = $0
+        depth += gsub(/\{/, "{", opens) - gsub(/\}/, "}", closes)
+        if (depth == 0) exit
+    }
+    END { print rows + 0 }
+' "$MF_UNREAD")
+[ "$platform_capability_rows" -eq 78 ] ||
+    fail "P1A must retain exactly 78 QQ/Douyin method descriptors"
+[ "$inventory_capability_rows" -eq 18 ] ||
+    fail "P1A must emit exactly 18 WeChat inventory capability rows"
+[ "$unread_capability_rows" -eq 2 ] ||
+    fail "P1A must emit exactly two WeChat unread capability rows"
+[ $((platform_capability_rows + inventory_capability_rows +
+      unread_capability_rows)) -eq 98 ] ||
+    fail "P1A must expose exactly 98 method shadow rows"
+
+count_fixed_occurrences "$MF_PLATFORM_DIAGNOSTIC" \
+    'MFABICapabilityResolve(' 1 \
+    "QQ/Douyin observer must retain one resolver call site"
+count_fixed_occurrences "$MF_INVENTORY" 'MFABICapabilityResolve(' 1 \
+    "WeChat inventory observer must have one resolver call site"
+count_fixed_occurrences "$MF_UNREAD" 'MFABICapabilityResolve(' 1 \
+    "WeChat unread observer must have one resolver call site"
+count_fixed_occurrences "$MF_INVENTORY" \
+    'resultConsumedByProduction=0' 1 \
+    "WeChat inventory capability result must be log-only"
+count_fixed_occurrences "$MF_UNREAD" \
+    'resultConsumedByProduction=0' 1 \
+    "WeChat unread capability result must be log-only"
+for behavior_owner in "$MF_ADAPTER" "$MF_CONNECTOR" "$MF_COORDINATOR" \
+                      "$MF_SPRINGBOARD_STORE" "$MF_PROBE"
+do
+    excludes "$behavior_owner" 'MFABICapabilityResolve' \
+        "capability telemetry must not enter publication or activation owners"
+    excludes "$behavior_owner" 'abi-capability-190' \
+        "capability shadow logging must stay in observer probes"
+done
+for forbidden in \
+    publishClientSnapshotItems \
+    publishQuickReplySnapshotIfConfigured \
+    activateOpaqueSessionHandle \
+    PushLogicControllerByContact \
+    MSHookMessageEx \
+    noteForegroundUnreadStateMayHaveChanged
+do
+    if sed -n \
+        '/static void MFInventoryEmitCapability190Contract(/,/^static void MFInventoryEmitCapability190Metadata(void)/p' \
+        "$MF_INVENTORY" | grep -Fq -- "$forbidden"; then
+        fail "inventory capability helper changed behavior: $forbidden"
+    fi
+done
+for forbidden in \
+    MSHookMessageEx \
+    MFUnreadMethodContract \
+    installHooks \
+    noteForegroundUnreadStateMayHaveChanged \
+    publishClientSnapshotItems \
+    activateOpaqueSessionHandle
+do
+    if sed -n \
+        '/static void MFUnreadEmitCapability190Shadow(/,/^static void MFUnreadEmitEvent(/p' \
+        "$MF_UNREAD" | grep -Fq -- "$forbidden"; then
+        fail "unread capability helper changed hook or publication behavior: $forbidden"
+    fi
+done
+
 assert_sequence_five "$MF_PROBE" \
     'startWeChatClientWithProcessGeneration:' \
     'conversationAdapter.processGenerationIdentifier' \

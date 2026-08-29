@@ -1,4 +1,5 @@
 #import "MFWeChatUnreadEventProbe.h"
+#import "MFABICapabilityResolver.h"
 #import "MFQuickReplyPlatform.h"
 #import "MFWeChatConversationAdapter.h"
 
@@ -117,6 +118,35 @@ static BOOL MFUnreadMethodContract(Class cls,
         *implementationOut = accepted ? implementation : NULL;
     }
     return accepted;
+}
+
+static void MFUnreadEmitCapability190Shadow(
+    NSString *selectorName,
+    NSString *expectedTypes,
+    NSUInteger expectedArgumentCount,
+    NSNumber *diagnosticExpectedOffset
+) {
+    NSDictionary<NSString *, id> *capability = MFABICapabilityResolve(
+        @"MMNewSessionMgr", selectorName, NO, @"MMNewSessionMgr",
+        expectedTypes, expectedArgumentCount, @"WeChat",
+        MFABICapabilityImagePolicyExact, diagnosticExpectedOffset, NULL);
+    NSLog(@"[MeiFlow] abi-capability-190 event=shadow platform=wechat surface=unread class=%@ selector=%@ classMethod=%@ expectedOwner=%@ directOwner=%@ ownerNameMatches=%@ ownerIdentityMatches=%@ expectedTypes=%@ types=%@ typesMatch=%@ expectedArguments=%@ arguments=%@ argumentsMatch=%@ expectedImage=%@ image=%@ imagePolicy=%@ imageResolved=%@ imageMatches=%@ directImplementationPresent=%@ dispatchImplementationPresent=%@ directDispatchMatches=%@ diagnosticExpectedOffsetPresent=%@ diagnosticExpectedOffset=%@ offsetKnown=%@ offset=%@ offsetMatches=%@ offsetDiagnosticOnly=1 admitted=%@ reason=%@ metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 resultConsumedByProduction=0 behaviorMutated=0 hookInstalled=0 hookAdmissionMutated=0 snapshotPublished=0 activationMutated=0 navigationMutated=0 storeMutated=0 dockInteractionMutated=0 transportMutated=0",
+          capability[@"class"], capability[@"selector"],
+          capability[@"classMethod"], capability[@"expectedOwner"],
+          capability[@"directOwner"], capability[@"ownerNameMatches"],
+          capability[@"ownerIdentityMatches"], capability[@"expectedTypes"],
+          capability[@"types"], capability[@"typesMatch"],
+          capability[@"expectedArguments"], capability[@"arguments"],
+          capability[@"argumentsMatch"], capability[@"expectedImage"],
+          capability[@"image"], capability[@"imagePolicy"],
+          capability[@"imageResolved"], capability[@"imageMatches"],
+          capability[@"directImplementationPresent"],
+          capability[@"dispatchImplementationPresent"],
+          capability[@"directDispatchMatches"],
+          capability[@"diagnosticExpectedOffsetPresent"],
+          capability[@"diagnosticExpectedOffset"], capability[@"offsetKnown"],
+          capability[@"offset"], capability[@"offsetMatches"],
+          capability[@"admitted"], capability[@"reason"]);
 }
 
 static void MFUnreadEmitEvent(NSString *source,
@@ -281,6 +311,12 @@ static void MFUnreadHookCountChange(id receiver,
         return;
     }
     self.started = YES;
+    MFUnreadEmitCapability190Shadow(
+        @"p_notifyNewMsg:withNotifyFlag:", @"v32@0:8@16q24", 4,
+        @(MFUnreadNotifyNewMsgOffset));
+    MFUnreadEmitCapability190Shadow(
+        @"OnUnReadCountChange:", @"v24@0:8@16", 3,
+        @(MFUnreadCountChangeOffset));
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(
         DISPATCH_TIME_NOW,

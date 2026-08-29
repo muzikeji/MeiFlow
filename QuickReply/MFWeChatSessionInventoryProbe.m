@@ -1,4 +1,5 @@
 #import "MFWeChatSessionInventoryProbe.h"
+#import "MFABICapabilityResolver.h"
 #import "MFABIContractMetadata.h"
 #import "MFWeChatConversationAdapter.h"
 #import "MFQuickReplyLimits.h"
@@ -55,6 +56,7 @@ typedef int64_t (*MFInventoryUnreadCountIMP)(id, SEL, id);
 @property (nonatomic, assign) BOOL started;
 @property (nonatomic, assign) BOOL invocationFinished;
 @property (nonatomic, assign) BOOL abiMetadataEmitted;
+@property (nonatomic, assign) BOOL capability190MetadataEmitted;
 - (void)runInventoryAttempt:(NSUInteger)attempt;
 - (void)scheduleInventoryAttempt:(NSUInteger)attempt
                             delay:(NSTimeInterval)delay
@@ -815,6 +817,79 @@ static void MFInventoryEmitABI189Metadata(void) {
         @"MMKernelUtil", @"IsOpenIMChatRoom:", YES, @"MMKernelUtil", @"B24@0:8@16", 3, @"WeChat", nil, NO);
 }
 
+static void MFInventoryEmitCapability190Contract(
+    NSString *className,
+    NSString *selectorName,
+    BOOL classMethod,
+    NSString *expectedOwnerName,
+    NSString *expectedTypes,
+    NSUInteger expectedArgumentCount,
+    NSString *expectedImageName,
+    MFABICapabilityImagePolicy imagePolicy,
+    NSNumber *diagnosticExpectedOffset
+) {
+    NSDictionary<NSString *, id> *capability = MFABICapabilityResolve(
+        className, selectorName, classMethod, expectedOwnerName,
+        expectedTypes, expectedArgumentCount, expectedImageName, imagePolicy,
+        diagnosticExpectedOffset, NULL);
+    NSLog(@"[MeiFlow] abi-capability-190 event=shadow platform=wechat surface=inventory class=%@ selector=%@ classMethod=%@ expectedOwner=%@ directOwner=%@ ownerNameMatches=%@ ownerIdentityMatches=%@ expectedTypes=%@ types=%@ typesMatch=%@ expectedArguments=%@ arguments=%@ argumentsMatch=%@ expectedImage=%@ image=%@ imagePolicy=%@ imageResolved=%@ imageMatches=%@ directImplementationPresent=%@ dispatchImplementationPresent=%@ directDispatchMatches=%@ diagnosticExpectedOffsetPresent=%@ diagnosticExpectedOffset=%@ offsetKnown=%@ offset=%@ offsetMatches=%@ offsetDiagnosticOnly=1 admitted=%@ reason=%@ metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 resultConsumedByProduction=0 behaviorMutated=0 snapshotPublished=0 activationMutated=0 navigationMutated=0 storeMutated=0 dockInteractionMutated=0 transportMutated=0",
+          capability[@"class"], capability[@"selector"],
+          capability[@"classMethod"], capability[@"expectedOwner"],
+          capability[@"directOwner"], capability[@"ownerNameMatches"],
+          capability[@"ownerIdentityMatches"], capability[@"expectedTypes"],
+          capability[@"types"], capability[@"typesMatch"],
+          capability[@"expectedArguments"], capability[@"arguments"],
+          capability[@"argumentsMatch"], capability[@"expectedImage"],
+          capability[@"image"], capability[@"imagePolicy"],
+          capability[@"imageResolved"], capability[@"imageMatches"],
+          capability[@"directImplementationPresent"],
+          capability[@"dispatchImplementationPresent"],
+          capability[@"directDispatchMatches"],
+          capability[@"diagnosticExpectedOffsetPresent"],
+          capability[@"diagnosticExpectedOffset"], capability[@"offsetKnown"],
+          capability[@"offset"], capability[@"offsetMatches"],
+          capability[@"admitted"], capability[@"reason"]);
+}
+
+static void MFInventoryEmitCapability190Metadata(void) {
+    MFInventoryEmitCapability190Contract(
+        @"MMServiceCenter", @"defaultCenter", YES, @"MMServiceCenter", @"@@:", 2, @"GMLite-<16hex>-MiYou.dylib", MFABICapabilityImagePolicyWeChatMiYou, @(MFInventoryDefaultCenterOffset));
+    MFInventoryEmitCapability190Contract(
+        @"MMContext", @"getService:", NO, @"MMContext", @"@24@0:8#16", 3, @"WeChat", MFABICapabilityImagePolicyExact, @(MFInventoryContextGetServiceOffset));
+    MFInventoryEmitCapability190Contract(
+        @"MMServiceWrapper", @"methodSignatureForSelector:", NO, @"MMServiceWrapper", @"@24@0:8:16", 3, @"WeChat", MFABICapabilityImagePolicyExact, @(MFInventoryWrapperMethodSignatureOffset));
+    MFInventoryEmitCapability190Contract(
+        @"MMNewSessionMgr", @"GetSessionCount", NO, @"MMNewSessionMgr", @"I16@0:8", 2, @"WeChat", MFABICapabilityImagePolicyExact, @(MFInventoryGetSessionCountOffset));
+    MFInventoryEmitCapability190Contract(
+        @"MMNewSessionMgr", @"GetSessionAtIndex:", NO, @"MMNewSessionMgr", @"@20@0:8I16", 3, @"WeChat", MFABICapabilityImagePolicyExact, @(MFInventoryGetSessionAtIndexOffset));
+    MFInventoryEmitCapability190Contract(
+        @"MMNewSessionMgr", @"GetSessionByUserName:", NO, @"MMNewSessionMgr", @"@24@0:8@16", 3, @"WeChat", MFABICapabilityImagePolicyExact, @(MFInventoryGetSessionByUsernameOffset));
+    MFInventoryEmitCapability190Contract(
+        @"MMSessionInfo", @"m_contact", NO, @"MMSessionInfo", @"@16@0:8", 2, @"WeChat", MFABICapabilityImagePolicyExact, @(MFInventorySessionInfoContactOffset));
+    MFInventoryEmitCapability190Contract(
+        @"MMSessionInfo", @"m_nsUserName", NO, @"MMSessionInfo", @"@16@0:8", 2, @"WeChat", MFABICapabilityImagePolicyExact, @(MFInventorySessionInfoUsernameOffset));
+    MFInventoryEmitCapability190Contract(
+        @"MMSessionInfo", @"isChatSession", NO, @"MMSessionInfo", @"B16@0:8", 2, @"WeChat", MFABICapabilityImagePolicyExact, @(MFInventorySessionInfoIsChatSessionOffset));
+    MFInventoryEmitCapability190Contract(
+        @"MMSessionInfo", @"isHidden", NO, @"MMSessionInfo", @"B16@0:8", 2, @"WeChat", MFABICapabilityImagePolicyExact, @(MFInventorySessionInfoIsHiddenOffset));
+    MFInventoryEmitCapability190Contract(
+        @"MMSessionInfo", @"isInChatBox", NO, @"MMSessionInfo", @"B16@0:8", 2, @"WeChat", MFABICapabilityImagePolicyExact, @(MFInventorySessionInfoIsInChatBoxOffset));
+    MFInventoryEmitCapability190Contract(
+        @"CContact", @"m_nsUsrName", NO, @"CBaseContact", @"@16@0:8", 2, @"WeChat", MFABICapabilityImagePolicyExact, @(0x00cadd10));
+    MFInventoryEmitCapability190Contract(
+        @"CContact", @"m_nsNickName", NO, @"CContact", @"@16@0:8", 2, @"GMLite-<16hex>-MiYou.dylib", MFABICapabilityImagePolicyWeChatMiYou, @(0x00caa130));
+    MFInventoryEmitCapability190Contract(
+        @"CContact", @"getContactHeadImage", NO, @"CBaseContact", @"@16@0:8", 2, @"WeChat", MFABICapabilityImagePolicyExact, @(0x00cacfd0));
+    MFInventoryEmitCapability190Contract(
+        @"CContact", @"isBrandContact", NO, @"CContact", @"B16@0:8", 2, @"WeChat", MFABICapabilityImagePolicyExact, @(0x00cb5284));
+    MFInventoryEmitCapability190Contract(
+        @"CContact", @"isChatroom", NO, @"CBaseContact", @"B16@0:8", 2, @"WeChat", MFABICapabilityImagePolicyExact, nil);
+    MFInventoryEmitCapability190Contract(
+        @"CContact", @"isOpenIMChatroom", NO, @"CBaseContact", @"B16@0:8", 2, @"WeChat", MFABICapabilityImagePolicyExact, nil);
+    MFInventoryEmitCapability190Contract(
+        @"MMKernelUtil", @"IsOpenIMChatRoom:", YES, @"MMKernelUtil", @"B24@0:8@16", 3, @"WeChat", MFABICapabilityImagePolicyExact, nil);
+}
+
 - (void)runInventoryAttempt:(NSUInteger)attempt {
     NSParameterAssert(NSThread.isMainThread);
     if (self.invocationFinished || !MFInventoryHostMatches()) {
@@ -916,6 +991,10 @@ static void MFInventoryEmitABI189Metadata(void) {
     if (!self.abiMetadataEmitted) {
         self.abiMetadataEmitted = YES;
         MFInventoryEmitABI189Metadata();
+    }
+    if (!self.capability190MetadataEmitted) {
+        self.capability190MetadataEmitted = YES;
+        MFInventoryEmitCapability190Metadata();
     }
     if (!allContracts) {
         NSLog(@"[MeiFlow] quick-reply-session-inventory event=contract-rejected defaultCenter=%d getService=%d methodSignature=%d count=%d index=%d lookup=%d contact=%d username=%d isChatSession=%d isHidden=%d isInChatBox=%d sessionCountSafetyLimit=%u main=1 privateInvocation=0 objectClassRead=0 identityRead=0 contentCaptured=0",
