@@ -79,25 +79,154 @@ assert_sequence_five() {
     ' "$file" || fail "$label"
 }
 
-assert_sequence_six() {
+assert_exact_hello_server_schema() {
     file=$1
-    first=$2
-    second=$3
-    third=$4
-    fourth=$5
-    fifth=$6
-    sixth=$7
-    label=$8
-    awk -v first="$first" -v second="$second" -v third="$third" \
-        -v fourth="$fourth" -v fifth="$fifth" -v sixth="$sixth" '
-        stage == 0 && index($0, first) > 0 { stage = 1; next }
-        stage == 1 && index($0, second) > 0 { stage = 2; next }
-        stage == 2 && index($0, third) > 0 { stage = 3; next }
-        stage == 3 && index($0, fourth) > 0 { stage = 4; next }
-        stage == 4 && index($0, fifth) > 0 { stage = 5; next }
-        stage == 5 && index($0, sixth) > 0 { stage = 6 }
-        END { if (stage != 6) exit 1 }
-    ' "$file" || fail "$label"
+    awk '
+        function add(key) {
+            keyCount += 1
+            seen[key] += 1
+        }
+        BEGIN {
+            expected["protocolVersion"] = 1
+            expected["operation"] = 1
+            expected["bundleIdentifier"] = 1
+            expected["processName"] = 1
+            expected["processGeneration"] = 1
+            expected["clientNonce"] = 1
+        }
+        /^static CFDataRef MFQuickReplyHandleHello\(/ {
+            inFunction = 1
+            foundFunction = 1
+            next
+        }
+        inFunction && /^static CFDataRef MFQuickReplyHandleSnapshot\(/ {
+            foundFunctionEnd = 1
+            exit
+        }
+        inFunction && !inArray &&
+            /NSArray<NSString[[:space:]]*\*>[[:space:]]*\*keys[[:space:]]*=[[:space:]]*@\[/ {
+            inArray = 1
+            foundArrayStart = 1
+            next
+        }
+        inArray {
+            if ($0 ~ /^[[:space:]]*\];[[:space:]]*$/) {
+                inArray = 0
+                foundArrayEnd = 1
+                next
+            }
+            line = $0
+            while (match(line, /@"[^"]+"/)) {
+                token = substr(line, RSTART, RLENGTH)
+                add(substr(token, 3, length(token) - 3))
+                line = substr(line, RSTART + RLENGTH)
+            }
+            residue = $0
+            gsub(/@"[^"]+"/, "", residue)
+            gsub(/[[:space:],]/, "", residue)
+            if (residue != "") {
+                malformedArray = 1
+            }
+            next
+        }
+        inFunction && foundArrayEnd &&
+            /MFQuickReplyDictionaryHasExactlyKeys\(request,[[:space:]]*keys\)/ {
+            usesExactKeys = 1
+        }
+        END {
+            if (!foundFunction || !foundFunctionEnd || !foundArrayStart ||
+                !foundArrayEnd || !usesExactKeys || malformedArray ||
+                keyCount != 6) {
+                exit 1
+            }
+            for (key in expected) {
+                if (seen[key] != 1) {
+                    exit 1
+                }
+            }
+            for (key in seen) {
+                if (!(key in expected)) {
+                    exit 1
+                }
+            }
+        }
+    ' "$file" || fail "server hello must use exactly the versionless six-key schema"
+}
+
+assert_exact_hello_client_schema() {
+    file=$1
+    awk '
+        function add(key) {
+            keyCount += 1
+            seen[key] += 1
+        }
+        BEGIN {
+            expected["protocolVersion"] = 1
+            expected["operation"] = 1
+            expected["bundleIdentifier"] = 1
+            expected["processName"] = 1
+            expected["processGeneration"] = 1
+            expected["clientNonce"] = 1
+        }
+        /^static BOOL MFQuickReplyClientEnsureHandshake\(void\)/ {
+            inFunction = 1
+            foundFunction = 1
+            next
+        }
+        inFunction && /^static void MFQuickReplyClientInvalidateHandshake\(void\)/ {
+            foundFunctionEnd = 1
+            exit
+        }
+        inFunction && !inDictionary &&
+            /NSDictionary<NSString[[:space:]]*\*,[[:space:]]*id>[[:space:]]*\*request[[:space:]]*=[[:space:]]*@\{/ {
+            inDictionary = 1
+            foundDictionaryStart = 1
+            next
+        }
+        inDictionary {
+            if ($0 ~ /^[[:space:]]*};[[:space:]]*$/) {
+                inDictionary = 0
+                foundDictionaryEnd = 1
+                next
+            }
+            line = $0
+            while (match(line, /@"[^"]+"[[:space:]]*:/)) {
+                token = substr(line, RSTART, RLENGTH)
+                sub(/^@"/, "", token)
+                sub(/"[[:space:]]*:$/, "", token)
+                add(token)
+                line = substr(line, RSTART + RLENGTH)
+            }
+            residue = $0
+            gsub(/@"[^"]+"[[:space:]]*:/, "", residue)
+            gsub(/\?:/, "", residue)
+            if (residue ~ /:/) {
+                malformedDictionary = 1
+            }
+            next
+        }
+        inFunction && foundDictionaryEnd &&
+            /MFQuickReplyClientSendRequest\(/ {
+            sendsHello = 1
+        }
+        END {
+            if (!foundFunction || !foundFunctionEnd ||
+                !foundDictionaryStart || !foundDictionaryEnd ||
+                !sendsHello || malformedDictionary || keyCount != 6) {
+                exit 1
+            }
+            for (key in expected) {
+                if (seen[key] != 1) {
+                    exit 1
+                }
+            }
+            for (key in seen) {
+                if (!(key in expected)) {
+                    exit 1
+                }
+            }
+        }
+    ' "$file" || fail "client hello must use exactly the matching versionless six-key schema"
 }
 
 for file in "$MF_TRANSPORT" "$MF_TRANSPORT_HEADER" \
@@ -224,16 +353,11 @@ do
         "transport must not contain public-alias or message field: $forbidden"
 done
 
-# Hello binds exact bundle/process + generation + client nonce and creates a server
-# nonce. Every later operation must match all three session values.
-assert_sequence_six "$MF_TRANSPORT" \
-    'static CFDataRef MFQuickReplyHandleHello(' \
-    'MFQuickReplyPlatformBundleIdentifier(' \
-    'MFQuickReplyPlatformProcessName(' \
-    'request[@"processGeneration"]' \
-    'request[@"clientNonce"]' \
-    'MFQuickReplyServerNonce = NSUUID.UUID.UUIDString;' \
-    "hello must bind exact WeChat bundle/process identity before issuing the server nonce"
+# Hello binds the exact same six-key bundle/process schema on both sides,
+# before generation/client nonce create the server nonce. Every later operation
+# must match all three session values.
+assert_exact_hello_server_schema "$MF_TRANSPORT"
+assert_exact_hello_client_schema "$MF_TRANSPORT"
 assert_sequence "$MF_TRANSPORT" \
     'MFQuickReplyServerAuthenticationMatches(' \
     'request[@"processGeneration"]' \
