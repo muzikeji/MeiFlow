@@ -169,12 +169,23 @@ sub blank_line_aligned {
 sub inactive_frame_present {
     my ($frames) = @_;
     for my $frame (@$frames) {
-        return 1 if $frame->{inactive};
+        return 1 if !$frame->{current_active};
     }
     return 0;
 }
 
-sub mask_inactive_if_zero {
+sub literal_condition_value {
+    my ($value) = @_;
+    $value =~ s{/\*.*?\*/}{}g;
+    $value =~ s{//.*$}{};
+    $value =~ s/^\s+|\s+$//g;
+    $value =~ s/^\(\s*([01])\s*\)$/$1/;
+    return 0 if $value eq q{0};
+    return 1 if $value eq q{1};
+    return;
+}
+
+sub mask_deterministic_inactive_branches {
     my ($text) = @_;
     my $masked = $text;
     my @frames;
@@ -184,48 +195,56 @@ sub mask_inactive_if_zero {
         my $newline = index($text, qq{\n}, $position);
         my $end = $newline >= 0 ? $newline + 1 : $length;
         my $line = substr($text, $position, $end - $position);
-        my $outer_inactive = inactive_frame_present(\@frames);
+        my $parent_active = !inactive_frame_present(\@frames);
         if ($line =~ /^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)$/) {
             my ($directive, $remainder) = ($1, $2);
             substr($masked, $position, length($line),
                 blank_line_aligned($line));
             if ($directive eq q{if}) {
-                my $is_zero = $remainder =~ /^\s*0(?:\s|\/\*|\/\/|$)/;
+                my $literal = literal_condition_value($remainder);
+                my $known = defined($literal);
+                my $current_active = $parent_active &&
+                    (!$known || $literal == 1);
                 push @frames, {
-                    outer => $outer_inactive,
-                    zero => $is_zero ? 1 : 0,
-                    taken => $is_zero ? 0 : 1,
-                    inactive => $outer_inactive || $is_zero ? 1 : 0
+                    parent_active => $parent_active ? 1 : 0,
+                    branch_taken =>
+                        $parent_active && $known && $literal == 1 ? 1 : 0,
+                    unknown_prior =>
+                        $parent_active && !$known ? 1 : 0,
+                    current_active => $current_active ? 1 : 0
                 };
             } elsif ($directive eq q{ifdef} ||
                      $directive eq q{ifndef}) {
                 push @frames, {
-                    outer => $outer_inactive,
-                    zero => 0,
-                    taken => 1,
-                    inactive => $outer_inactive ? 1 : 0
+                    parent_active => $parent_active ? 1 : 0,
+                    branch_taken => 0,
+                    unknown_prior => $parent_active ? 1 : 0,
+                    current_active => $parent_active ? 1 : 0
                 };
             } elsif ($directive eq q{else} && @frames) {
                 my $frame = $frames[-1];
-                if ($frame->{zero}) {
-                    $frame->{inactive} =
-                        $frame->{outer} || $frame->{taken} ? 1 : 0;
-                    $frame->{taken} = 1;
-                } else {
-                    $frame->{inactive} = $frame->{outer} ? 1 : 0;
-                }
+                $frame->{current_active} =
+                    $frame->{parent_active} && !$frame->{branch_taken} ?
+                        1 : 0;
+                $frame->{branch_taken} = 1
+                    if $frame->{current_active} &&
+                        !$frame->{unknown_prior};
             } elsif ($directive eq q{elif} && @frames) {
                 my $frame = $frames[-1];
-                if ($frame->{outer}) {
-                    $frame->{inactive} = 1;
-                } elsif ($frame->{zero}) {
-                    my $still_zero =
-                        $remainder =~ /^\s*0(?:\s|\/\*|\/\/|$)/;
-                    $frame->{inactive} =
-                        $frame->{taken} || $still_zero ? 1 : 0;
-                    $frame->{taken} = 1 if !$still_zero;
+                my $literal = literal_condition_value($remainder);
+                my $known = defined($literal);
+                if (!$frame->{parent_active} ||
+                    $frame->{branch_taken}) {
+                    $frame->{current_active} = 0;
+                } elsif ($frame->{unknown_prior}) {
+                    $frame->{current_active} =
+                        !$known || $literal == 1 ? 1 : 0;
                 } else {
-                    $frame->{inactive} = 0;
+                    $frame->{current_active} =
+                        !$known || $literal == 1 ? 1 : 0;
+                    $frame->{branch_taken} = 1
+                        if $known && $literal == 1;
+                    $frame->{unknown_prior} = 1 if !$known;
                 }
             } elsif ($directive eq q{endif} && @frames) {
                 pop @frames;
@@ -233,7 +252,7 @@ sub mask_inactive_if_zero {
         } elsif ($line =~ /^\s*#/) {
             substr($masked, $position, length($line),
                 blank_line_aligned($line));
-        } elsif ($outer_inactive) {
+        } elsif (!$parent_active) {
             substr($masked, $position, length($line),
                 blank_line_aligned($line));
         }
@@ -508,7 +527,8 @@ sub type_argument_count {
     return;
 }
 
-my $source_mask = code_mask(mask_inactive_if_zero($source));
+my $source_mask = code_mask(
+    mask_deterministic_inactive_branches($source));
 my @call_names = qw(
     MFObservedInvokeObjectGetter
     MFObservedInvokeClassObjectGetter
