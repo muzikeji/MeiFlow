@@ -790,32 +790,6 @@ sub compact {
     return $value;
 }
 
-sub compact_descriptor_syntax {
-    my ($value) = @_;
-    my $compacted = q{};
-    my $quote = q{};
-    for (my $index = 0; $index < length($value); $index += 1) {
-        my $character = substr($value, $index, 1);
-        if ($quote ne q{}) {
-            $compacted .= $character;
-            if ($character eq chr(92) && $index + 1 < length($value)) {
-                $index += 1;
-                $compacted .= substr($value, $index, 1);
-            } elsif ($character eq $quote) {
-                $quote = q{};
-            }
-            next;
-        }
-        if ($character eq q{"} || $character eq q{'}) {
-            $quote = $character;
-            $compacted .= $character;
-            next;
-        }
-        $compacted .= $character unless $character =~ /\s/;
-    }
-    return $compacted;
-}
-
 sub split_arguments {
     my ($text, $normalizer) = @_;
     $normalizer //= \&compact;
@@ -849,39 +823,165 @@ sub split_arguments {
     return @arguments;
 }
 
-sub strip_balanced_outer_parentheses {
+# Preserve lexical boundaries: whitespace around tokens is irrelevant, while
+# whitespace inside a literal or between two identifier/number tokens is not.
+sub descriptor_tokens {
     my ($value) = @_;
-    $value = compact_descriptor_syntax($value);
-    while (length($value) >= 2 && substr($value, 0, 1) eq q{(} &&
-           substr($value, -1, 1) eq q{)}) {
-        my $value_mask = structural_mask($value);
-        last unless balanced_close($value_mask, 0, q{(}, q{)}) ==
-                    length($value_mask) - 1;
-        $value = compact_descriptor_syntax(
-            substr($value, 1, length($value) - 2));
+    my @tokens;
+    my $index = 0;
+    while ($index < length($value)) {
+        my $character = substr($value, $index, 1);
+        if ($character =~ /\s/) {
+            $index += 1;
+            next;
+        }
+
+        my $quote_index = $index;
+        if ($character eq q{@} && $index + 1 < length($value) &&
+            substr($value, $index + 1, 1) =~ /["']/) {
+            $quote_index = $index + 1;
+        }
+        my $quote = substr($value, $quote_index, 1);
+        if ($quote eq q{"} || $quote eq q{'}) {
+            my $literal_start = $index;
+            $index = $quote_index + 1;
+            my $closed = 0;
+            while ($index < length($value)) {
+                my $quoted = substr($value, $index, 1);
+                if ($quoted eq chr(92)) {
+                    $index += 2;
+                    next;
+                }
+                $index += 1;
+                if ($quoted eq $quote) {
+                    $closed = 1;
+                    last;
+                }
+            }
+            die "unterminated descriptor literal\n" unless $closed;
+            push @tokens, substr($value, $literal_start,
+                $index - $literal_start);
+            next;
+        }
+
+        my $remainder = substr($value, $index);
+        if ($remainder =~ /\A([A-Za-z_][A-Za-z0-9_]*)/) {
+            push @tokens, $1;
+            $index += length($1);
+            next;
+        }
+        if ($remainder =~
+            /\A(0[xX][0-9A-Fa-f]+[uUlL]*|[0-9]+(?:\.[0-9]*)?(?:[eE][+-]?[0-9]+)?[uUlLfF]*)/) {
+            push @tokens, $1;
+            $index += length($1);
+            next;
+        }
+        if ($remainder =~
+            /\A(>>=|<<=|\.\.\.|->|\+\+|--|==|!=|<=|>=|&&|\|\||<<|>>|\+=|-=|\*=|\/=|%=|&=|\|=|\^=|::)/) {
+            push @tokens, $1;
+            $index += length($1);
+            next;
+        }
+        push @tokens, $character;
+        $index += 1;
     }
-    return $value;
+    return @tokens;
 }
 
-sub normalize_descriptor_argument {
-    my ($value) = @_;
-    $value = compact_descriptor_syntax($value);
-    if (length($value) >= 3 && substr($value, 0, 2) eq q{@(} &&
-        substr($value, -1, 1) eq q{)}) {
-        my $value_mask = structural_mask($value);
-        if (balanced_close($value_mask, 1, q{(}, q{)}) ==
-            length($value_mask) - 1) {
-            my $inner = substr($value, 2, length($value) - 3);
-            return q{@(} . strip_balanced_outer_parentheses($inner) . q{)};
+sub token_balanced_close {
+    my ($tokens, $open, $left, $right) = @_;
+    return -1 unless $open >= 0 && $open < @{$tokens} &&
+        $tokens->[$open] eq $left;
+    my $depth = 0;
+    for my $index ($open .. $#{$tokens}) {
+        my $token = $tokens->[$index];
+        $depth += 1 if $token eq $left;
+        if ($token eq $right) {
+            $depth -= 1;
+            return $index if $depth == 0;
+            return -1 if $depth < 0;
         }
     }
-    return strip_balanced_outer_parentheses($value);
+    return -1;
 }
 
-sub normalize_descriptor_arguments {
+sub split_descriptor_argument_tokens {
+    my ($tokens) = @_;
+    my @arguments;
+    my @stack;
+    my $start = 0;
+    my %closing_for = (
+        q{(} => q{)},
+        q{[} => q{]},
+        q!{! => q!}!,
+    );
+    for my $index (0 .. $#{$tokens}) {
+        my $token = $tokens->[$index];
+        if (exists($closing_for{$token})) {
+            push @stack, $closing_for{$token};
+            next;
+        }
+        if ($token eq q{)} || $token eq q{]} || $token eq q!}!) {
+            die "unbalanced descriptor argument delimiters\n"
+                unless @stack && pop(@stack) eq $token;
+            next;
+        }
+        if ($token eq q{,} && !@stack) {
+            push @arguments, [@{$tokens}[$start .. $index - 1]];
+            $start = $index + 1;
+        }
+    }
+    die "unbalanced descriptor argument delimiters\n" if @stack;
+    push @arguments, [@{$tokens}[$start .. $#{$tokens}]];
+    return @arguments;
+}
+
+sub strip_balanced_outer_parentheses_tokens {
+    my ($tokens) = @_;
+    my @stripped = @{$tokens};
+    while (@stripped >= 2 && $stripped[0] eq q{(} &&
+           $stripped[-1] eq q{)}) {
+        last unless token_balanced_close(\@stripped, 0, q{(}, q{)}) ==
+                    $#stripped;
+        @stripped = @stripped[1 .. $#stripped - 1];
+    }
+    return \@stripped;
+}
+
+sub normalized_descriptor_argument_tokens {
+    my ($tokens) = @_;
+    my $stripped = strip_balanced_outer_parentheses_tokens($tokens);
+    my @normalized = @{$stripped};
+    if (@normalized >= 3 && $normalized[0] eq q{@} &&
+        $normalized[1] eq q{(} && $normalized[-1] eq q{)} &&
+        token_balanced_close(\@normalized, 1, q{(}, q{)}) ==
+            $#normalized) {
+        my @inner = @normalized[2 .. $#normalized - 1];
+        my $normalized_inner =
+            strip_balanced_outer_parentheses_tokens(\@inner);
+        @normalized = (q{@}, q{(}, @{$normalized_inner}, q{)});
+    }
+    return \@normalized;
+}
+
+sub encode_descriptor_tokens {
+    my ($tokens) = @_;
+    return join(q{}, map { length($_) . q{:} . $_ } @{$tokens});
+}
+
+sub descriptor_row_signature {
     my ($arguments) = @_;
-    return join(q{,}, map { normalize_descriptor_argument($_) }
-        split_arguments($arguments, \&compact_descriptor_syntax));
+    my @encoded = map {
+        encode_descriptor_tokens(normalized_descriptor_argument_tokens($_))
+    } @{$arguments};
+    return join(q{}, map { length($_) . q{#} . $_ } @encoded);
+}
+
+sub descriptor_row_display {
+    my ($arguments) = @_;
+    return join(q{, }, map {
+        join(q{ }, @{normalized_descriptor_argument_tokens($_)})
+    } @{$arguments});
 }
 
 sub function_range {
@@ -970,30 +1070,64 @@ my ($expanded_emitter_start, $expanded_emitter_open,
     $expanded_emitter_mask) = function_range(
         $preprocessed_source, $preprocessed_mask,
         q{static void MFInventoryEmitCapability190Metadata(void)});
+# Consume the complete expanded body as statements. Finding 18 nested helper
+# calls is insufficient because a wrapper or an extra statement can still run.
+my $expanded_emitter_body_open = index($expanded_emitter_mask, q!{!);
+my $expanded_emitter_body_close = balanced_close($expanded_emitter_mask,
+    $expanded_emitter_body_open, q!{!, q!}!);
+die "preprocessed inventory capability emitter body is unbalanced\n"
+    if $expanded_emitter_body_open < 0 ||
+       $expanded_emitter_body_close < 0;
+my $expanded_emitter_body = substr($expanded_emitter,
+    $expanded_emitter_body_open + 1,
+    $expanded_emitter_body_close - $expanded_emitter_body_open - 1);
+my @expanded_emitter_tokens = descriptor_tokens($expanded_emitter_body);
 my @expanded_actual;
-while ($expanded_emitter_mask =~
-        /\bMFInventoryEmitCapability190Contract\s*\(/g) {
-    my $start = $-[0];
-    my $open = index($expanded_emitter_mask, q{(}, $start);
-    my $close = balanced_close($expanded_emitter_mask, $open, q{(}, q{)});
+my @expanded_actual_display;
+my $expanded_emitter_cursor = 0;
+while ($expanded_emitter_cursor < @expanded_emitter_tokens) {
+    die "preprocessed inventory emitter statement must begin with the capability helper\n"
+        unless $expanded_emitter_tokens[$expanded_emitter_cursor] eq
+                   q{MFInventoryEmitCapability190Contract} &&
+               $expanded_emitter_cursor + 1 < @expanded_emitter_tokens &&
+               $expanded_emitter_tokens[$expanded_emitter_cursor + 1] eq q{(};
+    my $call_open = $expanded_emitter_cursor + 1;
+    my $call_close = token_balanced_close(\@expanded_emitter_tokens,
+        $call_open, q{(}, q{)});
     die "preprocessed inventory capability descriptor is unbalanced\n"
-        if $open < 0 || $close < 0;
-    my $arguments = substr($expanded_emitter, $open + 1,
-        $close - $open - 1);
-    my @arguments = split_arguments(
-        $arguments, \&compact_descriptor_syntax);
+        if $call_close < 0;
+    my $semicolon = $call_close + 1;
+    die "preprocessed inventory emitter statement must be one helper invocation followed by a semicolon\n"
+        unless $semicolon < @expanded_emitter_tokens &&
+               $expanded_emitter_tokens[$semicolon] eq q{;};
+    my @call_argument_tokens = @expanded_emitter_tokens[
+        $call_open + 1 .. $call_close - 1];
+    my @arguments =
+        split_descriptor_argument_tokens(\@call_argument_tokens);
     die "preprocessed inventory capability descriptor must have exactly nine arguments\n"
         unless @arguments == 9;
-    push @expanded_actual, normalize_descriptor_arguments($arguments);
+    push @expanded_actual, descriptor_row_signature(\@arguments);
+    push @expanded_actual_display, descriptor_row_display(\@arguments);
+    $expanded_emitter_cursor = $semicolon + 1;
 }
-my @expanded_expected = map { normalize_descriptor_arguments($_) } @expected;
+my (@expanded_expected, @expanded_expected_display);
+for my $expected_row (@expected) {
+    my @expected_tokens = descriptor_tokens($expected_row);
+    my @expected_arguments =
+        split_descriptor_argument_tokens(\@expected_tokens);
+    die "expected capability descriptor must have exactly nine arguments\n"
+        unless @expected_arguments == 9;
+    push @expanded_expected, descriptor_row_signature(\@expected_arguments);
+    push @expanded_expected_display,
+        descriptor_row_display(\@expected_arguments);
+}
 die "expected 18 preprocessed capability descriptors, found " .
     scalar(@expanded_actual) . "\n"
     unless @expanded_actual == 18;
 for my $index (0 .. $#expanded_expected) {
     die "preprocessed capability descriptor row " . ($index + 1) .
-        " is not exact: expected $expanded_expected[$index], found " .
-        ($expanded_actual[$index] // q{<missing>}) . "\n"
+        " is not exact: expected $expanded_expected_display[$index], found " .
+        ($expanded_actual_display[$index] // q{<missing>}) . "\n"
         unless defined($expanded_actual[$index]) &&
                $expanded_actual[$index] eq $expanded_expected[$index];
 }
@@ -1241,7 +1375,7 @@ die "capability-190 guard and aggregate rejection must be consecutive top-level 
     unless interval_is_whitespace($run_mask, $cap_body_close + 1,
                                   $rejection);
 
-print "inventoryCapabilityRows=18 resolverOutput=NULL logOnly=1 chronology=189-190-rejection oneShot=1 reachable=1 schemaExact=1 cCallAllowlist=1 wholeResultContained=1 preprocessedStructure=1 exactIntervals=1 directHeaders=1 expandedTableExact=1 expandedResolverArgs=1 expandedLogArgs=1\n";
+print "inventoryCapabilityRows=18 resolverOutput=NULL logOnly=1 chronology=189-190-rejection oneShot=1 reachable=1 schemaExact=1 cCallAllowlist=1 wholeResultContained=1 preprocessedStructure=1 exactIntervals=1 directHeaders=1 expandedTableExact=1 expandedEmitterBodyExact=1 descriptorTokenSequenceExact=1 expandedResolverArgs=1 expandedLogArgs=1\n";
 MF_WECHAT_CAPABILITY190_PERL
 then
     fail "capability-190 inventory structure or exact table is invalid"
