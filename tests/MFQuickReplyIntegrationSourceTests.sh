@@ -51,6 +51,91 @@ count_exactly() {
         fail "$4 (expected $3, found $actual)"
 }
 
+count_fixed_occurrences() {
+    actual=$(awk -v needle="$2" '
+        {
+            line = $0
+            while (length(needle) > 0 &&
+                    (position = index(line, needle)) > 0) {
+                count += 1
+                line = substr(line, position + length(needle))
+            }
+        }
+        END { print count + 0 }
+    ' "$1")
+    [ "$actual" -eq "$3" ] ||
+        fail "$4 (expected $3, found $actual)"
+}
+
+count_regex_occurrences() {
+    actual=$({ grep -Eo -- "$2" "$1" || true; } | awk 'END { print NR }')
+    [ "$actual" -eq "$3" ] ||
+        fail "$4 (expected $3, found $actual)"
+}
+
+assert_abi189_exact_counts() {
+    awk '
+        BEGIN {
+            expected["MMServiceCenter"] = 1
+            expected["MMContext"] = 1
+            expected["MMServiceWrapper"] = 1
+            expected["MMNewSessionMgr"] = 1
+            expected["MMSessionInfo"] = 1
+            expected["CContact"] = 1
+            expected["CBaseContact"] = 1
+        }
+        /^static void MFInventoryEmitABI189Metadata\(void\) \{/ {
+            inside = 1
+            found = 1
+        }
+        inside {
+            callLine = $0
+            callNeedle = "MFInventoryEmitABI189Contract("
+            while ((callPosition = index(callLine, callNeedle)) > 0) {
+                contractCalls += 1
+                callLine = substr(callLine,
+                    callPosition + length(callNeedle))
+            }
+            if (/NSArray<NSString \*> \*classNames = @\[/) {
+                inArray = 1
+                next
+            }
+            if (inArray && /\];/) {
+                inArray = 0
+                arrayEnded = 1
+            }
+            if (inArray) {
+                line = $0
+                while (match(line, /@"[^"]+"/)) {
+                    token = substr(line, RSTART + 2, RLENGTH - 3)
+                    seen[token] += 1
+                    classEntries += 1
+                    line = substr(line, RSTART + RLENGTH)
+                }
+            }
+            opens = $0
+            closes = $0
+            openCount = gsub(/\{/, "{", opens)
+            closeCount = gsub(/\}/, "}", closes)
+            depth += openCount - closeCount
+            if (depth == 0) {
+                inside = 0
+                ended = 1
+            }
+        }
+        END {
+            if (!found || !ended || !arrayEnded || contractCalls != 18 ||
+                classEntries != 7) exit 1
+            for (token in expected) {
+                if (seen[token] != 1) exit 1
+            }
+            for (token in seen) {
+                if (!(token in expected)) exit 1
+            }
+        }
+    ' "$1" || fail "candidate-189 must emit exactly 18 contracts and the exact seven class entries"
+}
+
 assert_sequence() {
     file=$1
     first=$2
@@ -927,8 +1012,22 @@ assert_sequence_five "$MF_INVENTORY" \
     'MFInventoryEmitABI189Metadata();' \
     'if (!allContracts)' \
     "candidate-189 metadata must precede established inventory rejection without gating lookup"
-count_exactly "$MF_INVENTORY" 'MFInventoryEmitABI189Metadata();' 1 \
+count_fixed_occurrences "$MF_INVENTORY" 'MFInventoryEmitABI189Metadata();' 1 \
     "candidate-189 metadata must have one inventory call site"
+count_fixed_occurrences "$MF_INVENTORY" 'self.abiMetadataEmitted = YES;' 1 \
+    "candidate-189 one-shot state must have one YES write"
+count_regex_occurrences "$MF_INVENTORY" \
+    'self[.]abiMetadataEmitted[[:space:]]*=' 1 \
+    "candidate-189 one-shot state must have no reset write"
+count_fixed_occurrences "$MF_INVENTORY" 'abiMetadataEmitted' 3 \
+    "candidate-189 one-shot state must have only property, guard, and YES write"
+excludes "$MF_INVENTORY" 'self.abiMetadataEmitted = NO;' \
+    "candidate-189 one-shot state must never reset to NO"
+excludes "$MF_INVENTORY" 'setAbiMetadataEmitted:' \
+    "candidate-189 one-shot state must not use a setter reset path"
+excludes "$MF_INVENTORY" '_abiMetadataEmitted' \
+    "candidate-189 one-shot state must not bypass its property"
+assert_abi189_exact_counts "$MF_INVENTORY"
 contains "$MF_INVENTORY" 'abi-189 event=contract platform=wechat' \
     "WeChat inventory must publish exact candidate-189 contract rows"
 contains "$MF_INVENTORY" \

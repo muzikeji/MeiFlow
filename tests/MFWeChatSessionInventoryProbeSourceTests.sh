@@ -28,6 +28,125 @@ count_exactly() {
         fail "$4 (expected $3, found $actual)"
 }
 
+count_fixed_occurrences() {
+    actual=$(awk -v needle="$2" '
+        {
+            line = $0
+            while (length(needle) > 0 &&
+                    (position = index(line, needle)) > 0) {
+                count += 1
+                line = substr(line, position + length(needle))
+            }
+        }
+        END { print count + 0 }
+    ' "$1")
+    [ "$actual" -eq "$3" ] ||
+        fail "$4 (expected $3, found $actual)"
+}
+
+count_regex_occurrences() {
+    actual=$({ grep -Eo -- "$2" "$1" || true; } | awk 'END { print NR }')
+    [ "$actual" -eq "$3" ] ||
+        fail "$4 (expected $3, found $actual)"
+}
+
+assert_abi189_metadata_allowlist() {
+    awk '
+        function allowed_function(name) {
+            return name == "MFInventoryABI189ClassSnapshot" ||
+                name == "NSClassFromString" ||
+                name == "class_getSuperclass" ||
+                name == "NSStringFromClass" ||
+                name == "MFInventoryEmitABI189ClassSnapshot" ||
+                name == "NSLog" ||
+                name == "MFInventoryEmitABI189Contract" ||
+                name == "MFABIContractMetadataSnapshot" ||
+                name == "MFInventoryEmitABI189Metadata" ||
+                name == "if" || name == "for"
+        }
+        function allowed_message(receiver, selector) {
+            return (receiver == "NSMutableArray" && selector == "array") ||
+                (receiver == "chain" && selector == "addObject:") ||
+                (receiver == "chain" &&
+                    selector == "componentsJoinedByString:") ||
+                (receiver == "snapshot" && selector == "boolValue") ||
+                (receiver == "snapshot" &&
+                    selector == "unsignedIntegerValue") ||
+                (receiver == "snapshot" &&
+                    selector == "unsignedLongLongValue") ||
+                (receiver == "snapshot" &&
+                    selector == "isEqualToString:")
+        }
+        {
+            messages = $0
+            while (match(messages,
+                    /\[[A-Za-z_][A-Za-z0-9_]*(\[@"[^"]*"\])?[[:space:]]+[A-Za-z_][A-Za-z0-9_]*:?/)) {
+                token = substr(messages, RSTART, RLENGTH)
+                sub(/^\[/, "", token)
+                receiver = token
+                sub(/[[:space:]].*$/, "", receiver)
+                sub(/\[@"[^"]*"\]$/, "", receiver)
+                selector = token
+                sub(/^[^[:space:]]+[[:space:]]+/, "", selector)
+                if (!allowed_message(receiver, selector)) {
+                    printf "unrecognized Objective-C message at line %d: %s %s\n",
+                        NR, receiver, selector > "/dev/stderr"
+                    bad = 1
+                }
+                messages = substr(messages, RSTART + RLENGTH)
+            }
+
+            code = $0
+            gsub(/@"[^"]*"/, "", code)
+            gsub(/"[^"]*"/, "", code)
+            for (bracketIndex = 1;
+                 bracketIndex <= length(code);
+                 bracketIndex += 1) {
+                if (substr(code, bracketIndex, 1) != "[") {
+                    continue
+                }
+                tail = substr(code, bracketIndex)
+                arrayLiteral = bracketIndex > 1 &&
+                    substr(code, bracketIndex - 1, 1) == "@"
+                snapshotSubscript = bracketIndex > 8 &&
+                    substr(code, bracketIndex - 8, 9) == "snapshot["
+                allowedReceiver = tail ~ /^\[NSMutableArray[[:space:]]/ ||
+                    tail ~ /^\[chain[[:space:]]/ ||
+                    tail ~ /^\[snapshot\[/
+                if (!arrayLiteral && !snapshotSubscript &&
+                    !allowedReceiver) {
+                    printf "unrecognized Objective-C bracket receiver at line %d\n",
+                        NR > "/dev/stderr"
+                    bad = 1
+                }
+            }
+            if (code ~ /\[\[/ || code ~ /\[\(/ ||
+                code ~ /\[[A-Za-z_][A-Za-z0-9_]*\(/) {
+                printf "unrecognized Objective-C receiver expression at line %d\n",
+                    NR > "/dev/stderr"
+                bad = 1
+            }
+            while (match(code,
+                    /[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(/)) {
+                call = substr(code, RSTART, RLENGTH)
+                sub(/[[:space:]]*\($/, "", call)
+                if (!allowed_function(call)) {
+                    printf "unrecognized function call at line %d: %s\n",
+                        NR, call > "/dev/stderr"
+                    bad = 1
+                }
+                code = substr(code, RSTART + RLENGTH)
+            }
+            if (code ~ /\)[[:space:]]*\(/) {
+                printf "function-pointer call shape at line %d\n",
+                    NR > "/dev/stderr"
+                bad = 1
+            }
+        }
+        END { if (bad) exit 1 }
+    ' "$1" || fail "candidate-189 metadata crossed its structural call allowlist"
+}
+
 assert_sequence() {
     file=$1
     first=$2
@@ -194,14 +313,53 @@ fi
 # runtime metadata but must never invoke or read an object value.
 contains "$MF_SOURCE" '@property (nonatomic, assign) BOOL abiMetadataEmitted;' \
     "ABI metadata must have an explicit one-shot state"
-count_exactly "$MF_SOURCE" 'MFInventoryEmitABI189Metadata();' 1 \
+count_fixed_occurrences "$MF_SOURCE" 'MFInventoryEmitABI189Metadata();' 1 \
     "the one-shot ABI metadata boundary must have one call site"
+count_fixed_occurrences "$MF_SOURCE" 'self.abiMetadataEmitted = YES;' 1 \
+    "ABI metadata must have exactly one state write and it must arm once"
+count_regex_occurrences "$MF_SOURCE" \
+    'self[.]abiMetadataEmitted[[:space:]]*=' 1 \
+    "ABI metadata state must never be reset"
+count_fixed_occurrences "$MF_SOURCE" 'abiMetadataEmitted' 3 \
+    "ABI metadata state must have only its property, guard, and one YES write"
+excludes "$MF_SOURCE" 'self.abiMetadataEmitted = NO;' \
+    "ABI metadata state must never reset through property assignment"
+excludes "$MF_SOURCE" 'setAbiMetadataEmitted:' \
+    "ABI metadata state must never reset through its setter"
+excludes "$MF_SOURCE" '_abiMetadataEmitted' \
+    "ABI metadata state must never bypass its one-shot property write"
 assert_sequence "$MF_SOURCE" \
     'if (!self.abiMetadataEmitted)' \
     'self.abiMetadataEmitted = YES;' \
     'MFInventoryEmitABI189Metadata();' \
     'if (!allContracts)' \
     "ABI metadata must be marked and emitted before inventory rejection"
+
+metadata_slice=$(mktemp /private/tmp/mf-wechat-abi-189-slice.XXXXXX)
+metadata_function=$(mktemp /private/tmp/mf-wechat-abi-189-function.XXXXXX)
+trap 'rm -f "$metadata_slice" "$metadata_function"' EXIT HUP INT TERM
+sed -n '/static NSDictionary<NSString \*, id> \*MFInventoryABI189ClassSnapshot(/,/^- (void)runInventoryAttempt:/p' \
+    "$MF_SOURCE" > "$metadata_slice"
+awk '
+    /^static void MFInventoryEmitABI189Metadata\(void\) \{/ {
+        inside = 1
+    }
+    inside {
+        print
+        opens = $0
+        closes = $0
+        openCount = gsub(/\{/, "{", opens)
+        closeCount = gsub(/\}/, "}", closes)
+        depth += openCount - closeCount
+        if (depth == 0) {
+            exit
+        }
+    }
+' "$MF_SOURCE" > "$metadata_function"
+[ -s "$metadata_slice" ] || fail "candidate-189 metadata slice is missing"
+[ -s "$metadata_function" ] || fail "candidate-189 emitter function is missing"
+count_fixed_occurrences "$metadata_function" 'MFInventoryEmitABI189Contract(' 18 \
+    "candidate-189 emitter must contain exactly eleven inventory and seven downstream rows"
 
 for exact_row in \
     '@"MMServiceCenter", @"defaultCenter", YES, @"MMServiceCenter", @"@@:", 2, @"GMLite-90786a3f84f28c65-MiYou.dylib", @(MFInventoryDefaultCenterOffset)' \
@@ -216,8 +374,8 @@ for exact_row in \
     '@"MMSessionInfo", @"isHidden", NO, @"MMSessionInfo", @"B16@0:8", 2, @"WeChat", @(MFInventorySessionInfoIsHiddenOffset)' \
     '@"MMSessionInfo", @"isInChatBox", NO, @"MMSessionInfo", @"B16@0:8", 2, @"WeChat", @(MFInventorySessionInfoIsInChatBoxOffset)'
 do
-    contains "$MF_SOURCE" "$exact_row" \
-        "ABI metadata is missing exact inventory row: $exact_row"
+    count_fixed_occurrences "$metadata_function" "$exact_row" 1 \
+        "ABI metadata must contain exact inventory row once: $exact_row"
 done
 
 for exact_row in \
@@ -229,9 +387,42 @@ for exact_row in \
     '@"CContact", @"isOpenIMChatroom", NO, @"CBaseContact", @"B16@0:8", 2, @"WeChat", nil, YES' \
     '@"MMKernelUtil", @"IsOpenIMChatRoom:", YES, @"MMKernelUtil", @"B24@0:8@16", 3, @"WeChat", nil, NO'
 do
-    contains "$MF_SOURCE" "$exact_row" \
-        "ABI metadata is missing exact downstream row: $exact_row"
+    count_fixed_occurrences "$metadata_function" "$exact_row" 1 \
+        "ABI metadata must contain exact downstream row once: $exact_row"
 done
+
+awk '
+    BEGIN {
+        expected["MMServiceCenter"] = 1
+        expected["MMContext"] = 1
+        expected["MMServiceWrapper"] = 1
+        expected["MMNewSessionMgr"] = 1
+        expected["MMSessionInfo"] = 1
+        expected["CContact"] = 1
+        expected["CBaseContact"] = 1
+    }
+    /NSArray<NSString \*> \*classNames = @\[/ { inArray = 1; next }
+    inArray && /\];/ { inArray = 0; arrayEnded = 1; next }
+    inArray {
+        line = $0
+        while (match(line, /@"[^"]+"/)) {
+            token = substr(line, RSTART + 2, RLENGTH - 3)
+            seen[token] += 1
+            entryCount += 1
+            line = substr(line, RSTART + RLENGTH)
+        }
+    }
+    END {
+        if (!arrayEnded || entryCount != 7) exit 1
+        for (token in expected) {
+            if (seen[token] != 1) exit 1
+        }
+        for (token in seen) {
+            if (!(token in expected)) exit 1
+        }
+    }
+' "$metadata_function" ||
+    fail "candidate-189 class array must contain exactly the seven required classes once"
 
 contains "$MF_SOURCE" 'abi-189 event=contract platform=wechat' \
     "each exact ABI snapshot must use the candidate-189 event"
@@ -241,28 +432,12 @@ contains "$MF_SOURCE" '[snapshot[@"argumentsMatch"] boolValue]' \
     "candidate-189 rows must report the helper's exact argument-match field"
 contains "$MF_SOURCE" 'MFInventoryMaximumClassChainDepth);' \
     "class-only ABI chains must use the established depth-eight bound"
-for class_name in MMServiceCenter MMContext MMServiceWrapper MMNewSessionMgr \
-                  MMSessionInfo CContact CBaseContact
-do
-    contains "$MF_SOURCE" "@\"$class_name\"" \
-        "class-only ABI availability is missing: $class_name"
-done
 contains "$MF_SOURCE" 'abi-189 event=class-chain platform=wechat' \
     "class availability and bounded chains must have a dedicated event"
 contains "$MF_SOURCE" 'metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 kvcRead=0 objectValueRead=0 ivarValueRead=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nicknameValueRead=0 nicknameLogged=0 avatarValueRead=0 avatarLogged=0 eligibilityValueRead=0 eligibilityLogged=0 kindValueRead=0 kindLogged=0 contentCaptured=0 snapshotPublished=0 navigationMutated=0 storeMutated=0 dockInteractionMutated=0 transportMutated=0 retryChanged=0' \
     "candidate-189 metadata must preserve the complete privacy and mutation boundary"
 
-metadata_slice=$(mktemp /private/tmp/mf-wechat-abi-189.XXXXXX)
-trap 'rm -f "$metadata_slice"' EXIT HUP INT TERM
-sed -n '/static NSDictionary<NSString \*, id> \*MFInventoryABI189ClassSnapshot(/,/^- (void)runInventoryAttempt:/p' \
-    "$MF_SOURCE" > "$metadata_slice"
-[ -s "$metadata_slice" ] || fail "candidate-189 metadata slice is missing"
-for forbidden in objc_msgSend method_invoke performSelector NSInvocation \
-                 valueForKey: object_getIvar method_getImplementation \
-                 'id receiver' 'id object' 'IMP)' 'GetterIMP' 'ObjectIMP'; do
-    excludes "$metadata_slice" "$forbidden" \
-        "candidate-189 metadata introduced forbidden call/value path: $forbidden"
-done
+assert_abi189_metadata_allowlist "$metadata_slice"
 contains "$MF_SOURCE" 'signatureRead=1 visibilityValueRead=1 contactObjectRead=1 usernameValueRead=1 contentCaptured=0' \
     "completion log must declare the exact value-read boundary"
 contains "$MF_SOURCE" 'MFInventoryMethodSignatureMatches' \
