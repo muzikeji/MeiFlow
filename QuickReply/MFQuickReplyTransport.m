@@ -8,6 +8,14 @@
 #import <dlfcn.h>
 #include <math.h>
 
+@interface MFQuickReplyTransport (MFQuickReplyServerMessageBoundary)
+
++ (nullable CFDataRef)handleServerMessageID:(SInt32)messageID
+                                        data:(nullable CFDataRef)data
+    CF_RETURNS_RETAINED;
+
+@end
+
 NSNotificationName const MFQuickReplySnapshotDidChangeNotification =
     @"com.xcode.meiflow.quickreply.snapshot.changed";
 NSString * const MFQuickReplySnapshotUserInfoKey = @"snapshot";
@@ -587,14 +595,18 @@ static CFDataRef MFQuickReplyHandleHello(
     if (!MFQuickReplyDictionaryHasExactlyKeys(request, keys) ||
         !MFQuickReplyIsProtocolVersion(request[@"protocolVersion"]) ||
         ![request[@"operation"] isEqualToString:@"hello"] ||
-        ![request[@"bundleIdentifier"]
-            isEqualToString:MFQuickReplyPlatformBundleIdentifier(
+        !MFQuickReplyIsBoundedText(
+            request[@"bundleIdentifier"], NO, 256, 512
+        ) ||
+        ![MFQuickReplyPlatformBundleIdentifier(
                 MFQuickReplyPlatformWeChat
-            )] ||
-        ![request[@"processName"]
-            isEqualToString:MFQuickReplyPlatformProcessName(
+            ) isEqualToString:request[@"bundleIdentifier"]] ||
+        !MFQuickReplyIsBoundedText(
+            request[@"processName"], NO, 256, 512
+        ) ||
+        ![MFQuickReplyPlatformProcessName(
                 MFQuickReplyPlatformWeChat
-            )] ||
+            ) isEqualToString:request[@"processName"]] ||
         !MFQuickReplyIsUUIDString(request[@"processGeneration"]) ||
         !MFQuickReplyIsUUIDString(request[@"clientNonce"])) {
         return MFQuickReplyCreateReply(MFQuickReplyBasicResponse(@"invalid"));
@@ -1112,11 +1124,9 @@ static CFDataRef MFQuickReplyHandleAcknowledgement(
     }
 }
 
-static CFDataRef MFQuickReplyServerCallback(
-    __unused CFMessagePortRef local,
+static CFDataRef MFQuickReplyHandleServerMessage(
     SInt32 messageID,
-    CFDataRef data,
-    __unused void *info
+    CFDataRef data
 ) {
     if (messageID != MFQuickReplyProtocolMessageID || data == NULL ||
         CFDataGetLength(data) <= 0 ||
@@ -1162,6 +1172,15 @@ static CFDataRef MFQuickReplyServerCallback(
         return MFQuickReplyHandleAcknowledgement(request);
     }
     return MFQuickReplyCreateReply(MFQuickReplyBasicResponse(@"invalid"));
+}
+
+static CFDataRef MFQuickReplyServerCallback(
+    __unused CFMessagePortRef local,
+    SInt32 messageID,
+    CFDataRef data,
+    __unused void *info
+) {
+    return [MFQuickReplyTransport handleServerMessageID:messageID data:data];
 }
 
 #pragma mark - WeChat request-only client
@@ -1851,6 +1870,11 @@ static void MFQuickReplyDarwinCommandCallback(
 #pragma mark - Public API
 
 @implementation MFQuickReplyTransport
+
++ (nullable CFDataRef)handleServerMessageID:(SInt32)messageID
+                                        data:(nullable CFDataRef)data {
+    return MFQuickReplyHandleServerMessage(messageID, data);
+}
 
 + (BOOL)startSpringBoardServer {
     if (![NSThread isMainThread]) {

@@ -236,6 +236,41 @@ assert_exact_hello_client_schema() {
     ' "$file" || fail "client hello must use exactly the matching versionless six-key schema"
 }
 
+assert_wechat_hello_uses_safe_request_strings() {
+    file=$1
+    awk '
+        /^static CFDataRef MFQuickReplyHandleHello\(/ {
+            inFunction = 1
+            next
+        }
+        inFunction && /^static CFDataRef MFQuickReplyHandleSnapshot\(/ {
+            exit
+        }
+        inFunction {
+            source = source $0 "\n"
+        }
+        END {
+            bundleSafe = match(source,
+                /MFQuickReplyIsBoundedText\([[:space:]]*request\[@"bundleIdentifier"\], NO, 256, 512[[:space:]]*\)/)
+            processSafe = match(source,
+                /MFQuickReplyIsBoundedText\([[:space:]]*request\[@"processName"\], NO, 256, 512[[:space:]]*\)/)
+            bundleTrusted = match(source,
+                /!\[MFQuickReplyPlatformBundleIdentifier\([[:space:]]*MFQuickReplyPlatformWeChat[[:space:]]*\) isEqualToString:request\[@"bundleIdentifier"\]\]/)
+            processTrusted = match(source,
+                /!\[MFQuickReplyPlatformProcessName\([[:space:]]*MFQuickReplyPlatformWeChat[[:space:]]*\) isEqualToString:request\[@"processName"\]\]/)
+            bundleUnsafe = match(source,
+                /!\[request\[@"bundleIdentifier"\][[:space:]]*isEqualToString:/)
+            processUnsafe = match(source,
+                /!\[request\[@"processName"\][[:space:]]*isEqualToString:/)
+            if (!bundleSafe || !processSafe || !bundleTrusted ||
+                !processTrusted || bundleSafe > bundleTrusted ||
+                processSafe > processTrusted || bundleUnsafe || processUnsafe) {
+                exit 1
+            }
+        }
+    ' "$file" || fail "WeChat hello must bound request strings and compare from trusted canonical receivers"
+}
+
 for file in "$MF_TRANSPORT" "$MF_TRANSPORT_HEADER" \
             "$MF_COORDINATOR" "$MF_AVATAR" \
             "$MF_CONNECTOR" "$MF_ADAPTER" "$MF_PROBE" "$MF_PASSIVE" \
@@ -371,6 +406,7 @@ done
 # must match all three session values.
 assert_exact_hello_server_schema "$MF_TRANSPORT"
 assert_exact_hello_client_schema "$MF_TRANSPORT"
+assert_wechat_hello_uses_safe_request_strings "$MF_TRANSPORT"
 assert_sequence "$MF_TRANSPORT" \
     'MFQuickReplyServerAuthenticationMatches(' \
     'request[@"processGeneration"]' \
