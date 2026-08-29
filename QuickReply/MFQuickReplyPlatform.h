@@ -17,6 +17,18 @@ FOUNDATION_EXPORT NSString *MFQuickReplyPlatformIdentifier(
 FOUNDATION_EXPORT NSString *MFQuickReplyPlatformBundleIdentifier(
     MFQuickReplyPlatform platform
 );
+FOUNDATION_EXPORT NSString *MFQuickReplyPlatformProcessName(
+    MFQuickReplyPlatform platform
+);
+FOUNDATION_EXPORT BOOL MFQuickReplyPlatformProcessIdentityMatches(
+    MFQuickReplyPlatform platform,
+    NSString *bundleIdentifier,
+    NSString *processName,
+    BOOL extensionProcess
+);
+FOUNDATION_EXPORT BOOL MFQuickReplyCurrentProcessMatchesPlatform(
+    MFQuickReplyPlatform platform
+);
 
 // Common lifecycle only. A platform adapter owns its own private selectors,
 // offsets, native navigation, and exact App-version gate.

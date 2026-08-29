@@ -53,3 +53,45 @@ NSString *MFQuickReplyPlatformBundleIdentifier(
     }
     return @"";
 }
+
+NSString *MFQuickReplyPlatformProcessName(MFQuickReplyPlatform platform) {
+    switch (platform) {
+        case MFQuickReplyPlatformWeChat:
+            return @"WeChat";
+        case MFQuickReplyPlatformQQ:
+            return @"QQ";
+        case MFQuickReplyPlatformDouyin:
+            return @"Aweme";
+        case MFQuickReplyPlatformUnknown:
+            return @"";
+    }
+    return @"";
+}
+
+BOOL MFQuickReplyPlatformProcessIdentityMatches(
+    MFQuickReplyPlatform platform,
+    NSString *bundleIdentifier,
+    NSString *processName,
+    BOOL extensionProcess
+) {
+    NSString *expectedBundle = MFQuickReplyPlatformBundleIdentifier(platform);
+    NSString *expectedProcess = MFQuickReplyPlatformProcessName(platform);
+    return !extensionProcess && platform != MFQuickReplyPlatformUnknown &&
+        expectedBundle.length > 0 && expectedProcess.length > 0 &&
+        [bundleIdentifier isEqualToString:expectedBundle] &&
+        [processName isEqualToString:expectedProcess];
+}
+
+BOOL MFQuickReplyCurrentProcessMatchesPlatform(
+    MFQuickReplyPlatform platform
+) {
+    NSBundle *bundle = NSBundle.mainBundle;
+    BOOL extensionProcess =
+        [bundle.bundlePath.pathExtension.lowercaseString isEqualToString:@"appex"];
+    return MFQuickReplyPlatformProcessIdentityMatches(
+        platform,
+        bundle.bundleIdentifier ?: @"",
+        NSProcessInfo.processInfo.processName ?: @"",
+        extensionProcess
+    );
+}

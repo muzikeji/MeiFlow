@@ -18,6 +18,21 @@ int main(void) {
         assert([MFQuickReplyPlatformBundleIdentifier(
             MFQuickReplyPlatformDouyin) isEqualToString:
                 @"com.ss.iphone.ugc.Aweme"]);
+        assert(MFQuickReplyPlatformProcessIdentityMatches(
+            MFQuickReplyPlatformWeChat, @"com.tencent.xin", @"WeChat", NO));
+        assert(MFQuickReplyPlatformProcessIdentityMatches(
+            MFQuickReplyPlatformQQ, @"com.tencent.mqq", @"QQ", NO));
+        assert(MFQuickReplyPlatformProcessIdentityMatches(
+            MFQuickReplyPlatformDouyin,
+            @"com.ss.iphone.ugc.Aweme", @"Aweme", NO));
+        assert(!MFQuickReplyPlatformProcessIdentityMatches(
+            MFQuickReplyPlatformWeChat, @"com.tencent.xin", @"WeChat", YES));
+        assert(!MFQuickReplyPlatformProcessIdentityMatches(
+            MFQuickReplyPlatformWeChat, @"com.tencent.mqq", @"WeChat", NO));
+        assert(!MFQuickReplyPlatformProcessIdentityMatches(
+            MFQuickReplyPlatformQQ, @"com.tencent.mqq", @"Aweme", NO));
+        assert(!MFQuickReplyPlatformProcessIdentityMatches(
+            MFQuickReplyPlatformUnknown, @"com.tencent.xin", @"WeChat", NO));
     }
     return 0;
 }
