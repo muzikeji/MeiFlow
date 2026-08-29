@@ -160,6 +160,88 @@ use warnings;
 
 my $source = do { local $/; <> };
 
+sub blank_line_aligned {
+    my ($value) = @_;
+    $value =~ s/[^\n]/ /g;
+    return $value;
+}
+
+sub inactive_frame_present {
+    my ($frames) = @_;
+    for my $frame (@$frames) {
+        return 1 if $frame->{inactive};
+    }
+    return 0;
+}
+
+sub mask_inactive_if_zero {
+    my ($text) = @_;
+    my $masked = $text;
+    my @frames;
+    my $position = 0;
+    my $length = length($text);
+    while ($position < $length) {
+        my $newline = index($text, qq{\n}, $position);
+        my $end = $newline >= 0 ? $newline + 1 : $length;
+        my $line = substr($text, $position, $end - $position);
+        my $outer_inactive = inactive_frame_present(\@frames);
+        if ($line =~ /^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)$/) {
+            my ($directive, $remainder) = ($1, $2);
+            substr($masked, $position, length($line),
+                blank_line_aligned($line));
+            if ($directive eq q{if}) {
+                my $is_zero = $remainder =~ /^\s*0(?:\s|\/\*|\/\/|$)/;
+                push @frames, {
+                    outer => $outer_inactive,
+                    zero => $is_zero ? 1 : 0,
+                    taken => $is_zero ? 0 : 1,
+                    inactive => $outer_inactive || $is_zero ? 1 : 0
+                };
+            } elsif ($directive eq q{ifdef} ||
+                     $directive eq q{ifndef}) {
+                push @frames, {
+                    outer => $outer_inactive,
+                    zero => 0,
+                    taken => 1,
+                    inactive => $outer_inactive ? 1 : 0
+                };
+            } elsif ($directive eq q{else} && @frames) {
+                my $frame = $frames[-1];
+                if ($frame->{zero}) {
+                    $frame->{inactive} =
+                        $frame->{outer} || $frame->{taken} ? 1 : 0;
+                    $frame->{taken} = 1;
+                } else {
+                    $frame->{inactive} = $frame->{outer} ? 1 : 0;
+                }
+            } elsif ($directive eq q{elif} && @frames) {
+                my $frame = $frames[-1];
+                if ($frame->{outer}) {
+                    $frame->{inactive} = 1;
+                } elsif ($frame->{zero}) {
+                    my $still_zero =
+                        $remainder =~ /^\s*0(?:\s|\/\*|\/\/|$)/;
+                    $frame->{inactive} =
+                        $frame->{taken} || $still_zero ? 1 : 0;
+                    $frame->{taken} = 1 if !$still_zero;
+                } else {
+                    $frame->{inactive} = 0;
+                }
+            } elsif ($directive eq q{endif} && @frames) {
+                pop @frames;
+            }
+        } elsif ($line =~ /^\s*#/) {
+            substr($masked, $position, length($line),
+                blank_line_aligned($line));
+        } elsif ($outer_inactive) {
+            substr($masked, $position, length($line),
+                blank_line_aligned($line));
+        }
+        $position = $end;
+    }
+    return $masked;
+}
+
 sub code_mask {
     my ($text) = @_;
     my $mask = $text;
@@ -327,33 +409,46 @@ sub top_scope_start {
     return $start;
 }
 
-sub active_scope_prefix {
+sub active_scope_prefixes {
     my ($text, $mask, $start, $position) = @_;
-    my @scope_text = (q{});
+    my @raw_scope_text = (q{});
+    my @masked_scope_text = (q{});
     for (my $index = $start + 1; $index < $position; $index += 1) {
         my $masked = substr($mask, $index, 1);
         if ($masked eq "{") {
-            push @scope_text, q{};
+            push @raw_scope_text, q{};
+            push @masked_scope_text, q{};
             next;
         }
         if ($masked eq "}") {
-            pop @scope_text if @scope_text > 1;
+            pop @raw_scope_text if @raw_scope_text > 1;
+            pop @masked_scope_text if @masked_scope_text > 1;
             next;
         }
-        $scope_text[-1] .= substr($text, $index, 1);
+        $raw_scope_text[-1] .= substr($text, $index, 1);
+        $masked_scope_text[-1] .= $masked;
     }
-    return join q{}, @scope_text;
+    return (join(q{}, @raw_scope_text), join(q{}, @masked_scope_text));
 }
 
 sub scope_aliases {
-    my ($prefix) = @_;
-    my $value = compact($prefix);
+    my ($raw_prefix, $masked_prefix) = @_;
     my (%classes, %selectors);
-    while ($value =~ /Class([A-Za-z_]\w*)=([^;]+);/g) {
-        $classes{$1} = $2;
+    while ($masked_prefix =~ /\bClass\s+([A-Za-z_]\w*)\s*=\s*([^;]+);/g) {
+        $classes{$1} = compact($2);
     }
-    while ($value =~ /SEL([A-Za-z_]\w*)=NSSelectorFromString\(@"([^"]+)"\);/g) {
-        $selectors{$1} = $2;
+    while ($masked_prefix =~
+            /\bSEL\s+([A-Za-z_]\w*)\s*=\s*NSSelectorFromString\s*\(/g) {
+        my $name = $1;
+        my $open = index($masked_prefix, q{(}, $-[0]);
+        my $close = balanced_close(
+            $raw_prefix, $open, q{(}, q{)});
+        next if $open < 0 || $close < 0;
+        my @arguments = split_arguments(
+            substr($raw_prefix, $open + 1, $close - $open - 1));
+        next if @arguments != 1;
+        my $selector = string_literal($arguments[0]);
+        $selectors{$name} = $selector if defined($selector);
     }
     return (\%classes, \%selectors);
 }
@@ -413,7 +508,7 @@ sub type_argument_count {
     return;
 }
 
-my $source_mask = code_mask($source);
+my $source_mask = code_mask(mask_inactive_if_zero($source));
 my @call_names = qw(
     MFObservedInvokeObjectGetter
     MFObservedInvokeClassObjectGetter
@@ -427,10 +522,10 @@ my @call_names = qw(
 my $call_pattern = join q{|}, @call_names;
 my %descriptors;
 
-while ($source =~ /\b($call_pattern)\s*\(/g) {
+while ($source_mask =~ /\b($call_pattern)\s*\(/g) {
     my $call_name = $1;
     my $call_start = $-[0];
-    my $open = index($source, q{(}, $call_start);
+    my $open = index($source_mask, q{(}, $call_start);
     my $close = balanced_close($source, $open, q{(}, q{)});
     next if $close < 0;
     my @arguments = split_arguments(
@@ -438,9 +533,10 @@ while ($source =~ /\b($call_pattern)\s*\(/g) {
     @arguments = map { compact($_) } @arguments;
 
     my $scope_start = top_scope_start($source_mask, $call_start);
-    my $prefix = active_scope_prefix(
+    my ($raw_prefix, $masked_prefix) = active_scope_prefixes(
         $source, $source_mask, $scope_start, $call_start);
-    my ($classes, $selectors) = scope_aliases($prefix);
+    my ($classes, $selectors) = scope_aliases(
+        $raw_prefix, $masked_prefix);
 
     my ($owner_expression, $selector_expression, $types, $image, $offset,
         $class_method);
