@@ -79,6 +79,27 @@ assert_sequence_five() {
     ' "$file" || fail "$label"
 }
 
+assert_sequence_six() {
+    file=$1
+    first=$2
+    second=$3
+    third=$4
+    fourth=$5
+    fifth=$6
+    sixth=$7
+    label=$8
+    awk -v first="$first" -v second="$second" -v third="$third" \
+        -v fourth="$fourth" -v fifth="$fifth" -v sixth="$sixth" '
+        stage == 0 && index($0, first) > 0 { stage = 1; next }
+        stage == 1 && index($0, second) > 0 { stage = 2; next }
+        stage == 2 && index($0, third) > 0 { stage = 3; next }
+        stage == 3 && index($0, fourth) > 0 { stage = 4; next }
+        stage == 4 && index($0, fifth) > 0 { stage = 5; next }
+        stage == 5 && index($0, sixth) > 0 { stage = 6 }
+        END { if (stage != 6) exit 1 }
+    ' "$file" || fail "$label"
+}
+
 for file in "$MF_TRANSPORT" "$MF_TRANSPORT_HEADER" \
             "$MF_COORDINATOR" "$MF_AVATAR" \
             "$MF_CONNECTOR" "$MF_ADAPTER" "$MF_PROBE" "$MF_PASSIVE" \
@@ -102,13 +123,20 @@ contains "$MF_PROFILE" '<string>com.xcode.meiflow.quickreply.ipc</string>' \
     "sandbox extension must expose only the QuickReply port"
 contains "$MF_TRANSPORT" 'MFQuickReplyProtocolVersion = 1' \
     "transport protocol must remain explicitly versioned"
-assert_sequence_five "$MF_TRANSPORT" \
-    'MFQuickReplyWeChatBundleIdentifier =' \
-    'MFQuickReplyWeChatVersion = @"8.0.75"' \
-    'MFQuickReplyWeChatBuild = @"8.0.75.33"' \
-    'MFQuickReplyWeChatProcessName = @"WeChat"' \
-    'MFQuickReplyMaximumSnapshotItemCount =' \
-    "transport must pin the inspected host before bounded snapshot state"
+excludes "$MF_TRANSPORT" 'MFQuickReplyWeChatVersion' \
+    "production transport must not pin the WeChat App version"
+excludes "$MF_TRANSPORT" 'MFQuickReplyWeChatBuild' \
+    "production transport must not pin the WeChat App build"
+excludes "$MF_TRANSPORT" 'CFBundleShortVersionString' \
+    "production transport must not read the WeChat App version"
+excludes "$MF_TRANSPORT" 'CFBundleVersion' \
+    "production transport must not read the WeChat App build"
+excludes "$MF_TRANSPORT" '@"bundleVersion"' \
+    "hello must not transmit the App version"
+excludes "$MF_TRANSPORT" '@"bundleBuild"' \
+    "hello must not transmit the App build"
+contains "$MF_TRANSPORT" 'MFQuickReplyCurrentProcessMatchesPlatform(' \
+    "client startup must use centralized process identity"
 contains "$MF_TRANSPORT" 'MFQuickReplySessionCountSafetyLimit' \
     "transport item validation must not retain the old 32-session cap"
 contains "$MF_TRANSPORT" 'MFQuickReplyAggregateAvatarByteLimit' \
@@ -196,15 +224,16 @@ do
         "transport must not contain public-alias or message field: $forbidden"
 done
 
-# Hello binds exact host/build + generation + client nonce and creates a server
+# Hello binds exact bundle/process + generation + client nonce and creates a server
 # nonce. Every later operation must match all three session values.
-assert_sequence_five "$MF_TRANSPORT" \
+assert_sequence_six "$MF_TRANSPORT" \
     'static CFDataRef MFQuickReplyHandleHello(' \
-    'MFQuickReplyWeChatBundleIdentifier' \
-    'MFQuickReplyWeChatVersion' \
-    'MFQuickReplyWeChatBuild' \
+    'MFQuickReplyPlatformBundleIdentifier(' \
+    'MFQuickReplyPlatformProcessName(' \
+    'request[@"processGeneration"]' \
+    'request[@"clientNonce"]' \
     'MFQuickReplyServerNonce = NSUUID.UUID.UUIDString;' \
-    "hello must bind exact WeChat identity before issuing the server nonce"
+    "hello must bind exact WeChat bundle/process identity before issuing the server nonce"
 assert_sequence "$MF_TRANSPORT" \
     'MFQuickReplyServerAuthenticationMatches(' \
     'request[@"processGeneration"]' \

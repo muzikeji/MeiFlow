@@ -1,5 +1,6 @@
 #import "MFQuickReplyTransport.h"
 #import "MFQuickReplyDockPreferences.h"
+#import "MFQuickReplyPlatform.h"
 #import "MFPlatformQuickReplyTransport.h"
 #import "MFQuickReplySpringBoardStore.h"
 
@@ -26,11 +27,6 @@ static CFStringRef const MFQuickReplyCommandNotificationName =
 static const SInt32 MFQuickReplyProtocolMessageID = 1;
 static const NSInteger MFQuickReplyProtocolVersion = 1;
 
-static NSString * const MFQuickReplyWeChatBundleIdentifier =
-    @"com.tencent.xin";
-static NSString * const MFQuickReplyWeChatVersion = @"8.0.75";
-static NSString * const MFQuickReplyWeChatBuild = @"8.0.75.33";
-static NSString * const MFQuickReplyWeChatProcessName = @"WeChat";
 static NSString * const MFQuickReplySpringBoardBundleIdentifier =
     @"com.apple.springboard";
 static NSString * const MFQuickReplySpringBoardProcessName = @"SpringBoard";
@@ -586,18 +582,19 @@ static CFDataRef MFQuickReplyHandleHello(
 ) {
     NSArray<NSString *> *keys = @[
         @"protocolVersion", @"operation", @"bundleIdentifier",
-        @"bundleVersion", @"bundleBuild", @"processGeneration",
-        @"clientNonce"
+        @"processName", @"processGeneration", @"clientNonce"
     ];
     if (!MFQuickReplyDictionaryHasExactlyKeys(request, keys) ||
         !MFQuickReplyIsProtocolVersion(request[@"protocolVersion"]) ||
         ![request[@"operation"] isEqualToString:@"hello"] ||
         ![request[@"bundleIdentifier"]
-            isEqualToString:MFQuickReplyWeChatBundleIdentifier] ||
-        ![request[@"bundleVersion"]
-            isEqualToString:MFQuickReplyWeChatVersion] ||
-        ![request[@"bundleBuild"]
-            isEqualToString:MFQuickReplyWeChatBuild] ||
+            isEqualToString:MFQuickReplyPlatformBundleIdentifier(
+                MFQuickReplyPlatformWeChat
+            )] ||
+        ![request[@"processName"]
+            isEqualToString:MFQuickReplyPlatformProcessName(
+                MFQuickReplyPlatformWeChat
+            )] ||
         !MFQuickReplyIsUUIDString(request[@"processGeneration"]) ||
         !MFQuickReplyIsUUIDString(request[@"clientNonce"])) {
         return MFQuickReplyCreateReply(MFQuickReplyBasicResponse(@"invalid"));
@@ -1174,15 +1171,10 @@ static CFDataRef MFQuickReplyServerCallback(
 
 #pragma mark - WeChat request-only client
 
-static BOOL MFQuickReplyIsExactWeChatProcess(void) {
-    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
-    return [NSBundle.mainBundle.bundleIdentifier
-                isEqualToString:MFQuickReplyWeChatBundleIdentifier] &&
-        [NSProcessInfo.processInfo.processName
-                isEqualToString:MFQuickReplyWeChatProcessName] &&
-        [info[@"CFBundleShortVersionString"]
-                isEqual:MFQuickReplyWeChatVersion] &&
-        [info[@"CFBundleVersion"] isEqual:MFQuickReplyWeChatBuild];
+static BOOL MFQuickReplyIsWeChatProcess(void) {
+    return MFQuickReplyCurrentProcessMatchesPlatform(
+        MFQuickReplyPlatformWeChat
+    );
 }
 
 static BOOL MFQuickReplyIsSpringBoardProcess(void) {
@@ -1220,7 +1212,7 @@ static BOOL MFQuickReplyEnsureClientProfileApplied(void) {
             // queued operation rather than wait while the loader is active.
             return NO;
         }
-        if (!MFQuickReplyIsExactWeChatProcess()) {
+        if (!MFQuickReplyIsWeChatProcess()) {
             return NO;
         }
         MFQuickReplyClientProfileApplying = YES;
@@ -1411,7 +1403,6 @@ static BOOL MFQuickReplyClientEnsureHandshake(void) {
         }
     }
 
-    NSDictionary<NSString *, id> *info = NSBundle.mainBundle.infoDictionary;
     NSString *generation = nil;
     NSString *clientNonce = nil;
     @synchronized (MFQuickReplyTransport.class) {
@@ -1421,9 +1412,12 @@ static BOOL MFQuickReplyClientEnsureHandshake(void) {
     NSDictionary<NSString *, id> *request = @{
         @"protocolVersion": @(MFQuickReplyProtocolVersion),
         @"operation": @"hello",
-        @"bundleIdentifier": MFQuickReplyWeChatBundleIdentifier,
-        @"bundleVersion": info[@"CFBundleShortVersionString"] ?: @"",
-        @"bundleBuild": info[@"CFBundleVersion"] ?: @"",
+        @"bundleIdentifier": MFQuickReplyPlatformBundleIdentifier(
+            MFQuickReplyPlatformWeChat
+        ),
+        @"processName": MFQuickReplyPlatformProcessName(
+            MFQuickReplyPlatformWeChat
+        ),
         @"processGeneration": generation ?: @"",
         @"clientNonce": clientNonce ?: @""
     };
@@ -1929,7 +1923,7 @@ static void MFQuickReplyDarwinCommandCallback(
 + (BOOL)rebindClientRecords:
     (NSArray<NSDictionary<NSString *, id> *> *)records
                  completion:(MFQuickReplyClientRebindCompletion)completion {
-    if (!MFQuickReplyIsExactWeChatProcess() || completion == nil) {
+    if (!MFQuickReplyIsWeChatProcess() || completion == nil) {
         return NO;
     }
     NSArray<NSDictionary<NSString *, id> *> *normalized =
@@ -2031,7 +2025,7 @@ static void MFQuickReplyDarwinCommandCallback(
         (NSString *)processGeneration
                               commandHandler:
         (MFQuickReplyClientActivationCommandHandler)commandHandler {
-    if (!MFQuickReplyIsExactWeChatProcess() ||
+    if (!MFQuickReplyIsWeChatProcess() ||
         !MFQuickReplyIsUUIDString(processGeneration) ||
         commandHandler == nil) {
         return NO;
@@ -2076,7 +2070,7 @@ static void MFQuickReplyDarwinCommandCallback(
         (NSArray<NSDictionary<NSString *,id> *> *)items
                               revision:(uint64_t)revision
                        rebindComplete:(BOOL)rebindComplete {
-    if (!MFQuickReplyIsExactWeChatProcess() || revision == 0 ||
+    if (!MFQuickReplyIsWeChatProcess() || revision == 0 ||
         revision > (uint64_t)INT64_MAX) {
         return NO;
     }
@@ -2112,7 +2106,7 @@ static void MFQuickReplyDarwinCommandCallback(
         (NSArray<NSDictionary<NSString *, id> *> *)changes
                                   completion:
         (MFQuickReplyClientUnreadUpdateCompletion)completion {
-    if (!MFQuickReplyIsExactWeChatProcess() || completion == nil) {
+    if (!MFQuickReplyIsWeChatProcess() || completion == nil) {
         return NO;
     }
     NSArray<NSDictionary<NSString *, id> *> *normalizedChanges =
