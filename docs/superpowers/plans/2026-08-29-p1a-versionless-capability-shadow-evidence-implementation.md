@@ -771,15 +771,50 @@ Expected: empty status; HEAD is Task 4 commit.
 
 Require exactly one paired USB device. First run
 `lsof -nP -iTCP:2222 -sTCP:LISTEN`; reuse a confirmed listener, or only when no listener exists
-start `iproxy 2222 22 -u <device-udid>`. Connect only with
+start `iproxy -u <device-udid> 2222:22`. Connect only with
 `ssh meiflow-iphone -o BatchMode=yes` and require `id -u` to return `0`. Do not use `22222`, a
 password prompt, direct `root@127.0.0.1`, `pgrep`/`ps`, or a guessed credential.
 
 Create a unique `/private/tmp/meiflow-088190-live-*` directory. The controller must own an
 **foreground** `idevicesyslog` session that writes the raw file for the entire task; do not use
-an orphan/background child or a writer that can end when its parent `exec` exits. Before upload,
-install or reload, record two samples of `wc -c < raw`, `wc -l < raw`, and the raw tail time;
-all three must advance. Otherwise stop and repair the capture before device mutation.
+`&`, an orphan/background child, `nohup`, or a writer that can end when its parent `exec` exits.
+
+**Terminal B — create and print the cross-terminal paths. Keep these variables in Terminal B for
+later sampling/sealing, and copy the four printed absolute values to Terminal C:**
+
+```sh
+MEIFLOW_LIVE_DIR="$(mktemp -d /private/tmp/meiflow-088190-live.XXXXXX)"
+MEIFLOW_RAW="$MEIFLOW_LIVE_DIR/idevicesyslog-full.txt"
+MEIFLOW_SAMPLES="$MEIFLOW_LIVE_DIR/continuity-samples.txt"
+MEIFLOW_MANIFEST="$MEIFLOW_LIVE_DIR/manifest.txt"
+printf '%s\n%s\n%s\n%s\n' "$MEIFLOW_LIVE_DIR" "$MEIFLOW_RAW" "$MEIFLOW_SAMPLES" "$MEIFLOW_MANIFEST"
+```
+
+**Terminal C — controller: paste those four absolute values and run the final command in the
+foreground until Step 4:**
+
+```sh
+MEIFLOW_LIVE_DIR='/private/tmp/meiflow-088190-live.XXXXXX'
+MEIFLOW_RAW="$MEIFLOW_LIVE_DIR/idevicesyslog-full.txt"
+MEIFLOW_SAMPLES="$MEIFLOW_LIVE_DIR/continuity-samples.txt"
+MEIFLOW_MANIFEST="$MEIFLOW_LIVE_DIR/manifest.txt"
+idevicesyslog > "$MEIFLOW_RAW"
+```
+
+**Terminal B — run this sample twice before upload/install/reload and record that bytes, lines
+and tail time advance:**
+
+```sh
+{
+  printf 'sampled_at='; date '+%Y-%m-%dT%H:%M:%S%z'
+  printf 'bytes='; wc -c < "$MEIFLOW_RAW"
+  printf 'lines='; wc -l < "$MEIFLOW_RAW"
+  printf 'tail='; tail -n 1 "$MEIFLOW_RAW"
+} >> "$MEIFLOW_SAMPLES"
+tail -n 4 "$MEIFLOW_SAMPLES"
+```
+
+Otherwise stop and repair the capture before device mutation.
 
 - [ ] **Step 2: Verify device copy before install**
 
@@ -795,12 +830,20 @@ Version=0.8.8-190
 Architecture=iphoneos-arm64e
 ```
 
-Use this portable command block after the Step 1 connection gate. The `iproxy` command is only
-run when the preceding `lsof` check found no listener; the controller keeps any newly created
-proxy in its own foreground session.
+Use the following separated terminals after the Step 1 connection gate. `iproxy` is blocking:
+never append the Terminal B commands after it in the same shell.
+
+**Terminal A — proxy controller, only after Terminal B's `lsof` found no listener; keep the
+command foreground and do not run the Terminal B block here:**
 
 ```sh
-iproxy 2222 22 -u <device-udid>
+iproxy -u <device-udid> 2222:22
+```
+
+**Terminal B — listener/UID gate and deploy operations:**
+
+```sh
+lsof -nP -iTCP:2222 -sTCP:LISTEN
 ssh meiflow-iphone -o BatchMode=yes 'id -u'
 scp -o BatchMode=yes packages/com.xcode.meiflow_0.8.8-190_iphoneos-arm64e.deb \
   meiflow-iphone:/var/mobile/meiflow-0.8.8-190.deb
@@ -833,7 +876,8 @@ ssh meiflow-iphone -o BatchMode=yes '/usr/bin/killall -TERM Aweme || test "$?" -
 ```
 
 After mutation and again immediately before the first user UI action, repeat bytes/lines/tail
-checks and require continuous forward growth. This is a gate for scenarios, not a post-hoc check.
+checks by running the Step 1 Terminal B sample twice again; require continuous forward growth.
+This is a gate for scenarios, not a post-hoc check.
 
 - [ ] **Step 3: Run the bounded user scenario**
 
@@ -849,11 +893,30 @@ Do not test landscape-display opens. Do not open a specific conversation. The ex
 
 - [ ] **Step 4: Stop and seal capture**
 
-After user confirmation, first verify that the raw tail time covers the user's completion time.
-Then have the owning controller stop syslog, wait for that foreground session to exit, set raw
-mode `0444`, and record final bytes/lines/SHA/start/stop. Stop forwarding only if it was created
-and identified by this task; never kill a pre-existing or unknown listener. A raw/report that did
-not cover the window remains historical failure evidence and must not be rewritten as success.
+After user confirmation, first run the Step 1 Terminal B sample once more and verify its
+`tail=` device time covers the user's completion time. If it does not, preserve it as failed raw
+and do not classify it as a successful window. In Terminal C, press `Ctrl-C` for the foreground
+`idevicesyslog` and wait until that controller returns to its prompt. Then seal from Terminal B:
+
+```sh
+if lsof "$MEIFLOW_RAW"; then
+  echo 'raw still has an open handle; do not seal' >&2
+  exit 1
+fi
+chmod 0444 "$MEIFLOW_RAW"
+{
+  printf 'sealed_at='; date '+%Y-%m-%dT%H:%M:%S%z'
+  printf 'bytes='; wc -c < "$MEIFLOW_RAW"
+  printf 'lines='; wc -l < "$MEIFLOW_RAW"
+  printf 'tail='; tail -n 1 "$MEIFLOW_RAW"
+  sha256sum "$MEIFLOW_RAW"
+} > "$MEIFLOW_MANIFEST"
+chmod 0444 "$MEIFLOW_SAMPLES" "$MEIFLOW_MANIFEST"
+```
+
+Stop forwarding only if it was created and identified by this task; never kill a pre-existing or
+unknown listener. A raw/report that did not cover the window remains historical failure evidence
+and must not be rewritten as success.
 
 - [ ] **Step 5: Verify shadow evidence**
 

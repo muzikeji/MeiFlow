@@ -36,7 +36,7 @@ underlay下的冷热启动视觉一致，本轮不再修改该事务。当前源
 
 ### 当前设备部署与取证路径（P1A `0.8.8-190`）
 
-P1A 的设备路径已统一为：同一 UDID 的 `iproxy 2222 22 -u <device-udid>`，先用
+P1A 的设备路径已统一为：同一 UDID 的 `iproxy -u <device-udid> 2222:22`，先用
 `lsof -nP -iTCP:2222 -sTCP:LISTEN` 核对并复用监听，再以
 `ssh meiflow-iphone -o BatchMode=yes` 连接并确认远端 UID `0`。候选包是
 `packages/com.xcode.meiflow_0.8.8-190_iphoneos-arm64e.deb`（`798654` bytes，
@@ -2272,6 +2272,10 @@ tail 必须覆盖完成时刻才可停止、`chmod 0444` 与 hash 封存。完�
 - **验收状态**：已安装到目标真机并完成 SpringBoard 重载；D0.5.1 已完成 B-004 第一阶段功能验收。当前不调整触控区域位置；若后续需要精调，只调整 geometry 参数，不先改状态机。
 
 #### D0.7.1 Mac Terminal 安装与重载命令
+
+> **历史记录，非当前部署指引。**以下 `0.8.8-2` 原始命令和结果仅保留为当时的取证事实，
+> 不得复用为 P1A 或后续候选的操作路径；当前唯一部署/取证合同见
+> [`CONSTRAINTS.md` 1.1–1.2](CONSTRAINTS.md#1-真机连接ssh-与日志证据)。
 
 以下命令均在 Mac Terminal 执行。第一个窗口保持 `iproxy` 前台运行；第二个窗口执行文件上传、设备安装和 SpringBoard 重载。SSH 登录用户为 root 时不需要再套 `sudo`，`dpkg` 与 `sbreload` 都是在设备端执行。
 

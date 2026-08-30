@@ -380,7 +380,7 @@ SHA-256=`45313137e705ca2f66f11f6601b529300dabd672ecf1bde08b4ce2b1a626261f`。没
 证明设备安装、SpringBoard 重载或业务 E2E。
 
 设备部署不能在 Mac 本机直接运行 `dpkg`/`sbreload`，也不能以“上传成功”代替设备端核验。
-唯一当前 USB 通道是同一 UDID 的 `iproxy 2222 22 -u <device-udid>`，并通过
+唯一当前 USB 通道是同一 UDID 的 `iproxy -u <device-udid> 2222:22`，并通过
 专用 SSH alias `meiflow-iphone` 使用密钥认证。每轮先复用已核实的 `2222` 监听、以
 `ssh meiflow-iphone -o BatchMode=yes` 确认远端 UID 为 `0`，再上传、设备端核验、**单独**
 安装、核验已安装状态、**单独**重载 SpringBoard，并用 `launchctl` 读取新 PID。

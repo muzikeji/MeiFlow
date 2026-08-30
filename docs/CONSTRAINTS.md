@@ -16,10 +16,10 @@
 ### 1.1 当前已核实的连接方式（2026-08-30）
 
 - 本机已确认使用 USB 配对，不走手机局域网 IP：`idevice_id` 能发现设备，`idevicepair validate` 返回成功。
-- 唯一当前转发方式是 `iproxy 2222 22 -u <device-udid>`。Mac 默认通过 SSH alias `meiflow-iphone` 连接；alias 固定为 `root@localhost:2222`、`IdentityFile ~/.ssh/meiflow_device_ed25519`、`IdentitiesOnly yes`、`StrictHostKeyChecking yes`。
+- 唯一当前转发方式是 `iproxy -u <device-udid> 2222:22`。Mac 默认通过 SSH alias `meiflow-iphone` 连接；alias 固定为 `root@localhost:2222`、`IdentityFile ~/.ssh/meiflow_device_ed25519`、`IdentitiesOnly yes`、`StrictHostKeyChecking yes`。
 - 当前专用 ED25519 公钥指纹为 `SHA256:2DyanQ8ZRRa1ceX3znR5TEi0x66SVndjKzH/XE/Yly0`，注释 `meiflow-device-2026-08-17`。私钥权限必须为 `0600`，只保留在 Mac 的 `~/.ssh/meiflow_device_ed25519`；手机 root/mobile 仅保存公钥。不得把私钥正文写入仓库、设备、文档、日志或聊天。
 - 当前核实设备基线：iPhone16,1，iOS 17.1.1，Build 21B91；RootHide 的 `/var/jb`、`/usr/lib/libsandy.dylib` 和 `/usr/lib/TweakInject/MeiFlow.dylib` 存在。
-- `2222` 已有同一 UDID 的 `iproxy` 监听时，先用 `lsof -nP -iTCP:2222 -sTCP:LISTEN` 核对并复用；不得杀掉未知监听进程或另起端口造成证据混淆。只有确认无监听时，才为上述同一 UDID 启动 `iproxy 2222 22 -u <device-udid>`。
+- `2222` 已有同一 UDID 的 `iproxy` 监听时，先用 `lsof -nP -iTCP:2222 -sTCP:LISTEN` 核对并复用；不得杀掉未知监听进程或另起端口造成证据混淆。只有确认无监听时，才为上述同一 UDID 启动 `iproxy -u <device-udid> 2222:22`。
 - 每次操作都以 `ssh meiflow-iphone -o BatchMode=yes` 走专用密钥，并必须核对远端 `id -u` 输出为 `0`。禁止 `22222`、密码直登、口令猜测、临时 `root@127.0.0.1` 目标或绕过 alias 的身份替换。
 - 2026-08-13 首轮基线日志和旧 MeiFlow 日志归档已按“确认无后续用途后及时删除”规则清理；后续必须等用户给出精确复现时间，再建立新的限时证据目录和采集窗口。
 - 当前设备侧可用的 `idevicesyslog` 是 USB 实时 relay，不是历史日志查询接口。精确时间只能筛选“当时已启动并保存”的采集文件；事后才提供时间、而采集文件已不存在时，不能恢复普通运行日志，也不得用截图或猜测补齐日志证据。
@@ -34,28 +34,33 @@
 
 #### 1.2.1 可复制的部署命令与连续性门
 
-以下示例以 P1A 的 `0.8.8-190` 为例。路径和包的本地大小/SHA-256 必须先与本轮审计记录一致；示例不会把口令或密钥内容写入命令或日志。
+以下示例以 P1A 的 `0.8.8-190` 为例。路径和包的本地大小/SHA-256 必须先与本轮审计记录一致；示例不会把口令或密钥内容写入命令或日志。`iproxy` 是阻塞的前台 controller 进程，不能与 SSH/SCP 写在同一顺序命令块中。
+
+**Terminal A — proxy controller（只在 `lsof` 确认没有监听时使用；保持前台，不继续执行 Terminal B 命令）：**
 
 ```sh
-# Mac：先复用已知监听；没有监听时才在 controller 持有的前台终端启动第二行。
-lsof -nP -iTCP:2222 -sTCP:LISTEN
-iproxy 2222 22 -u <device-udid>
+iproxy -u <device-udid> 2222:22
+```
 
-# Mac：必须为 BatchMode 专用密钥连接，并确认远端就是 UID 0。
+**Terminal B — Mac 操作终端（先执行 listener/身份门，再执行上传、验包、安装和重载）：**
+
+```sh
+# 有监听即复用并保留它；没有监听时，先在 Terminal A 启动上面的 controller 命令。
+lsof -nP -iTCP:2222 -sTCP:LISTEN
 ssh meiflow-iphone -o BatchMode=yes 'id -u'
 
-# Mac：上传到明确的设备路径。
+# 上传到明确的设备路径。
 scp -o BatchMode=yes \
   packages/com.xcode.meiflow_0.8.8-190_iphoneos-arm64e.deb \
   meiflow-iphone:/var/mobile/meiflow-0.8.8-190.deb
 
-# Mac 发起、设备执行：安装前读取实际大小、哈希和 control；结果必须逐项匹配本地审计。
+# 设备端安装前读取实际大小、哈希和 control；结果必须逐项匹配本地审计。
 ssh meiflow-iphone -o BatchMode=yes \
   'wc -c < /var/mobile/meiflow-0.8.8-190.deb; \
    sha256sum /var/mobile/meiflow-0.8.8-190.deb; \
    dpkg-deb -f /var/mobile/meiflow-0.8.8-190.deb Package Version Architecture Depends Installed-Size'
 
-# 设备 mutation：安装与 SpringBoard 重载是两个可独立判断的阶段。
+# 三个独立阶段：安装、已安装状态、SpringBoard 重载/身份。
 ssh meiflow-iphone -o BatchMode=yes 'dpkg -i /var/mobile/meiflow-0.8.8-190.deb'
 ssh meiflow-iphone -o BatchMode=yes \
   "dpkg-query -s com.xcode.meiflow | sed -n '/^Status:/p;/^Version:/p;/^Architecture:/p'"
@@ -64,14 +69,63 @@ ssh meiflow-iphone -o BatchMode=yes \
   "launchctl print system/com.apple.SpringBoard | sed -n '/state = /p;/pid = /p'"
 ```
 
-`iproxy` 的第二行不是在已有监听上再次执行；它只适用于前一行确认没有监听的情况。远端 zsh 脚本不得给只读名称 `status` 赋值。若本轮场景要求从干净 App 进程开始，使用显式绝对路径的 `/usr/bin/killall -TERM <进程名>`；其 exit `1` 表示目标本已不存在，可记录为前置状态，不得把它当成安装、重载或功能失败。
+`iproxy` 只在 Terminal A、且仅在 Terminal B 的 `lsof` 确认没有监听时启动；不得杀掉预先存在的未知监听。远端 zsh 脚本不得给只读名称 `status` 赋值。若本轮场景要求从干净 App 进程开始，使用显式绝对路径的 `/usr/bin/killall -TERM <进程名>`；其 exit `1` 表示目标本已不存在，可记录为前置状态，不得把它当成安装、重载或功能失败。
 
 #### 1.2.2 USB syslog 的持有、连续性与封存
 
-- 正式 `idevicesyslog` 必须由 controller 自己持有的**前台**会话持续运行；不得通过 orphan/background child、`nohup` 或会随父 `exec` 退出的子进程写 raw。将 raw 放入唯一的 `/private/tmp/meiflow-088190-live-*` 目录，并保留该 controller session 到封存为止。
-- 先在 mutation 前取两次 `wc -c < raw`、`wc -l < raw` 和最后一行时间；字节、行数和 tail 时间都必须前进。安装/重载后、开始用户 UI 场景前再重复同一检查。任一轮不连续即停止，重建采集窗口，不可把未覆盖的 raw 当作场景证据。
-- 用户确认完成后，先确认 raw 的 tail 时间已经覆盖用户完成时刻，再由持有它的 controller 停止 syslog、等待会话退出、执行 `chmod 0444 raw`，并记录最终 bytes/lines/SHA-256、开始/停止时间和 controller 身份。只可停止本轮自己创建且已识别的 forwarding；不得杀掉预先存在或归属不明的 `iproxy`。
-- 失败 raw、空窗口或不连续报告属于历史证据：保留其实际状态、原因和 hash，不得改写或补造为成功采集。
+正式 `idevicesyslog` 必须由 controller 自己持有的**前台**会话持续运行；不得通过 `&`、orphan/background child、`nohup` 或会随父 `exec` 退出的子进程写 raw。以下步骤让每个终端使用同一份明确路径。
+
+**Terminal B — 创建唯一目录并把四行绝对路径复制到 Terminal C：**
+
+```sh
+MEIFLOW_LIVE_DIR="$(mktemp -d /private/tmp/meiflow-088190-live.XXXXXX)"
+MEIFLOW_RAW="$MEIFLOW_LIVE_DIR/idevicesyslog-full.txt"
+MEIFLOW_SAMPLES="$MEIFLOW_LIVE_DIR/continuity-samples.txt"
+MEIFLOW_MANIFEST="$MEIFLOW_LIVE_DIR/manifest.txt"
+printf '%s\n%s\n%s\n%s\n' "$MEIFLOW_LIVE_DIR" "$MEIFLOW_RAW" "$MEIFLOW_SAMPLES" "$MEIFLOW_MANIFEST"
+```
+
+**Terminal C — syslog controller（将 Terminal B 打印的四个绝对值逐字粘贴；最后一行必须保持前台直到封存）：**
+
+```sh
+MEIFLOW_LIVE_DIR='/private/tmp/meiflow-088190-live.XXXXXX'
+MEIFLOW_RAW="$MEIFLOW_LIVE_DIR/idevicesyslog-full.txt"
+MEIFLOW_SAMPLES="$MEIFLOW_LIVE_DIR/continuity-samples.txt"
+MEIFLOW_MANIFEST="$MEIFLOW_LIVE_DIR/manifest.txt"
+idevicesyslog > "$MEIFLOW_RAW"
+```
+
+**Terminal B — 每次连续性采样（在 mutation 前连续执行两次；重载后、第一项用户 UI 前再连续执行两次；每对样本的 bytes、lines、tail 时间均须前进）：**
+
+```sh
+{
+  printf 'sampled_at='; date '+%Y-%m-%dT%H:%M:%S%z'
+  printf 'bytes='; wc -c < "$MEIFLOW_RAW"
+  printf 'lines='; wc -l < "$MEIFLOW_RAW"
+  printf 'tail='; tail -n 1 "$MEIFLOW_RAW"
+} >> "$MEIFLOW_SAMPLES"
+tail -n 4 "$MEIFLOW_SAMPLES"
+```
+
+用户完成后，先在 Terminal B 再执行一次上面的采样，并确认 `tail=` 的设备时间覆盖用户完成时刻；不覆盖即保留为失败 raw，不得进入成功分类。然后在 Terminal C 对前台 `idevicesyslog` 按 `Ctrl-C`，**等待该前台命令退出并回到提示符**。最后回到 Terminal B 执行封存：
+
+```sh
+if lsof "$MEIFLOW_RAW"; then
+  echo 'raw still has an open handle; do not seal' >&2
+  exit 1
+fi
+chmod 0444 "$MEIFLOW_RAW"
+{
+  printf 'sealed_at='; date '+%Y-%m-%dT%H:%M:%S%z'
+  printf 'bytes='; wc -c < "$MEIFLOW_RAW"
+  printf 'lines='; wc -l < "$MEIFLOW_RAW"
+  printf 'tail='; tail -n 1 "$MEIFLOW_RAW"
+  sha256sum "$MEIFLOW_RAW"
+} > "$MEIFLOW_MANIFEST"
+chmod 0444 "$MEIFLOW_SAMPLES" "$MEIFLOW_MANIFEST"
+```
+
+只可停止本轮自己创建且已识别的 forwarding；不得杀掉预先存在或归属不明的 `iproxy`。失败 raw、空窗口或不连续报告属于历史证据：保留其实际状态、原因和 hash，不得改写或补造为成功采集。
 - **证据边界**：上传、安装、重载、UUID 一致和 SpringBoard running 只证明候选正确生效，不等于 Mini、侧边小窗、键盘、通知或 QuickReply 业务功能已通过；功能仍需用户动作与对应日志/视觉证据。
 - **当前目标设备基线**：设备已运行161独有路径并证明prepare-time current layer、fresh target唯一matcher、fresh presenter同Scene/同bounds及系统owner setter成立；失败仅因fresh identifier`meiflow-prepare-layer-*`不在通用证据分类，setter时view traversal被跳过，未承认真实owner/Host。162禁止扩展第二套白名单，fresh identifier必须是canonical且与early不同的`meiflow-pre-release-layer-prepare-<context>-<generation>`；gate要求canonical/distinct，owner证据要求`viewTraversalSkippedByIdentifier=0`及真实Context Host。161 current-Surface绑定、160 TaskBridge lease、禁止FBUpdate/RBS assertion/modify context/source presenter持有/Shell reveal/Scene或几何修改等合同保持不变。
 
