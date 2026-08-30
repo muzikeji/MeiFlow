@@ -16,7 +16,13 @@ selector、offset、模型类型或原生导航。
 | `MFQuickReplyAvatarPipeline` | QQ/抖音共用队列/并发/补齐状态；具体 getter 归 adapter |
 | `MFQuickReplyUnreadPipeline` | 公共未读 delta 状态机；事件入口归 adapter |
 | `MFQuickReplyActivationPipeline` | 公共 pending/sequence/ACK 生命周期；导航归 adapter |
-| `MFConversationDiagnosticBridge` | 只暴露进程临时指纹，不暴露通用 Runtime port |
+| `MFABICapabilityResolver` | receiver-free、metadata-only 的 P1A capability shadow；不读取 receiver、不调用私有 IMP、不改变行为 |
+
+### 未编译历史诊断材料
+
+`MFConversationDiagnosticBridge` 与 `MFPlatformConversationGetterDiagnosticProbe` 都已退出
+Makefile/Runtime API，保留的源码只用于历史取证，**不编译、不链接、不启动**。它们曾记录的
+版本/build、临时指纹或 getter 结果不是当前 QuickReply contract，也不得作为恢复生产路径的依据。
 
 ## 平台层
 
@@ -29,14 +35,14 @@ selector、offset、模型类型或原生导航。
 ### QQ
 
 `MFQQQuickReplyAdapter+Topology.inc` 与 `MFQQQuickReplyAdapter+Inventory.inc` 只包含 QQ
-精确版本 ABI。QQ 的 peerUid/peerUin、cell avatar、列表 part、联系人 service 和激活入口不得
-由抖音/微信调用。
+独立的 runtime ABI contract。QQ 的 peerUid/peerUin、cell avatar、列表 part、联系人 service 和
+激活入口不得由抖音/微信调用。
 
 ### 抖音
 
 `MFDouyinQuickReplyAdapter+Selection.inc` 与 `MFDouyinQuickReplyAdapter.inc` 只包含抖音
-精确版本 ABI。已验收的 high-level global transfer 和 return/compaction transaction 不能复制
-给微信或 QQ。
+独立的 runtime ABI contract。已验收的 high-level global transfer 和 return/compaction transaction
+不能复制给微信或 QQ。
 
 ## Runtime facade
 
@@ -55,4 +61,9 @@ offset 和调用顺序。进一步对象化必须为 QQ、抖音分别做真机 
 - 头像有大小上限，Store 和 transport 均有 generation/nonce/TTL；
 - opaque handle 只在当前进程 generation 内有效；
 - 激活 ACK 必须在目标页面/身份 settle 后返回；
-- 平台版本门失败时 fail-closed，不尝试相似 selector。
+- 平台启动只接受精确 bundle/process identity，extension、错误 bundle 或错误 process 一律
+  fail-closed；
+- 每项私有能力还必须独立通过 runtime class/owner/type/argument/image/receiver/postcondition
+  contract；能力缺失或拒绝时 fail-closed，不尝试相似 selector；
+- App version/build 不进入当前 production 或 P1A diagnostic 的准入、传输、日志或分支；P1A
+  shadow 不是行为恢复，P1B 保持 **HOLD / STOP**。

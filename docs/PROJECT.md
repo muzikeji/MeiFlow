@@ -1,11 +1,12 @@
 # MeiFlow 当前项目事实
 
-更新日期：2026-08-29
+更新日期：2026-08-30
 
 产品版本：`0.8.8`
 
-当前源码候选：`0.8.8-187`（用户已确认186在Home和全屏App underlay下冷热启动视觉一致；
-187只调整竖屏显示中的横屏目标Mini默认尺寸、位置及独立纵向偏好，待真机）
+当前源码候选：`0.8.8-190`（P1A observer-only capability shadow；只记录 metadata，不恢复
+Dock、route、publication、eligibility 或 activation）。P1B 为 **HOLD / STOP**，须由用户审阅
+[`190 durable evidence`](evidence/190_VERSIONLESS_CAPABILITY_SHADOW_ANALYSIS.md) 后另行授权。
 
 runtime build：`808`
 
@@ -63,25 +64,28 @@ QQ 或抖音
 ```
 
 `MFQuickReplyPlatform` 是微信、QQ、抖音唯一公共 bundle→平台映射。公共层合并平台无关的
-值模型、发布、头像队列、未读状态和 ACK 生命周期；各平台的 selector、offset、App
-版本门和原生导航必须独立。
+值模型、发布、头像队列、未读状态和 ACK 生命周期；各平台的 selector、runtime capability
+contract 和原生导航必须独立。当前 adapter 不以 App version/build 准入；它先要求精确
+bundle/process identity，再按每项 runtime capability fail-closed。
 
 ## 3. Runtime 与 IPC 边界
 
 `MFInterprocessBridgeCore` 是 Runtime 内部的有界 port 实现。生产调用方不能直接使用万能接口，
-而通过四个窄 facade：
+而通过三个窄 facade：
 
 | facade | 允许内容 | 调用方 |
 | --- | --- | --- |
 | `MFBarrageEventBridge` | 短生命周期通知弹幕值事件 | SpringBoard / 前台 Barrage client |
 | `MFSceneStateBridge` | bundle、Scene identity、activity、orientation、bounds、generation | App Scene publisher / SmallWindow |
 | `MFKeyboardStateBridge` | exact bundle/Scene/generation、键盘 frame、dismiss request | 键盘客户端 / Carrier / SmallWindow |
-| `MFConversationDiagnosticBridge` | 进程临时 HMAC 指纹和对比结果 | QuickReply diagnostic probe |
 
 QuickReply 正式 transport 使用独立 port/profile/schema，不与 Barrage event 队列共享。通知正文
 只允许作为短生命周期 Barrage 事件，不得写入日志、报告或 QuickReply Store。QuickReply 只
 传递有界值类型身份、头像、未读、opaque handle、generation、nonce 和 ACK；不得跨进程传
 原生对象、联系人名称、消息正文或 URL。
+
+`MFConversationDiagnosticBridge` 与 getter diagnostic probe 是已退出 Makefile/Runtime API 的
+未编译历史证据材料；它们不属于 Runtime facade，不得被当前代码或 P1B 复用。
 
 ## 4. Barrage
 
@@ -169,9 +173,12 @@ SpringBoard 的 `MFKeyboardCarrierController` 只在设置开启且 exact bundle
 一致时承载系统键盘 host；关闭设置时 App 使用原始小窗内键盘。键盘 transport 通过
 `MFKeyboardStateBridge`，不依赖 Barrage UI。
 
-## 8. 当前验证状态
+## 8. SmallWindow 186/187 历史验证基线
 
-### 已完成的本轮离线验证
+以下保留 186/187 的原始验证事实，不代表当前候选身份；当前全项目候选仍为 observer-only
+`0.8.8-190`，且 P1A 没有修改 SmallWindow 行为。
+
+### 已完成的当时离线验证
 
 - 185 Home冷/热王者的日志与录屏对照；
 - 185抖音全屏underlay下王者冷/热Direct黑Shell超时的同包对照；
@@ -181,7 +188,7 @@ SpringBoard 的 `MFKeyboardCarrierController` 只在设置开启且 exact bundle
 - Runtime/QuickReply/SmallWindow全量源码边界和Foundation/C单测；
 - RootHide arm64e Final编译与链接。
 
-### 尚未完成
+### 当时尚未完成
 
 - 187安装、UUID和SpringBoard重载身份核对；
 - 竖屏显示中的横屏目标Mini默认约171×90pt、右侧10pt边距与0.12高度的目标设备视觉验收；
@@ -198,7 +205,7 @@ SHA-256=`8f801372a5fdc45fbbc3d47cdec9f9598f7fb05fffdfa5708decafb6de06399d`。主
 - 白条关闭后的系统 Scene background 生命周期；
 - SpringBoard、目标 App watchdog/crash 长时间稳定性。
 
-因此187当前只能称为“源码候选和离线构建通过”，不能称为横屏Mini真机功能完成。
+因此187当时只能称为“源码候选和离线构建通过”，不能称为横屏Mini真机功能完成。
 
 ## 9. 构建
 

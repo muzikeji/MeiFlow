@@ -1,11 +1,13 @@
 # SmallWindow
 
 SmallWindow 承载真实 system-owned App Scene，并以 Lightweight、Mini、EdgeHidden 三种角色
-等比显示。当前源码候选为 `0.8.8-186`：184负责hidden staging与Atomic Reveal，185负责
+等比显示。当前全项目源码候选为 `0.8.8-190`，但它是 P1A observer-only capability shadow，
+**没有修改 SmallWindow 行为**，P1B 保持 HOLD/STOP。SmallWindow 的行为基线仍是 `0.8.8-186`：
+184负责hidden staging与Atomic Reveal，185负责
 权威零Scene的bundle级冷启动预登记，186把原Home-only跨方向Bootstrap扩展到exact全屏App
 underlay。目标App先由正常Workspace得到原生方向Presenter，Floating target owner成立后再恢复
 点击前捕获的exact Home/App underlay，只有underlay权威和source release同时成立才Reveal。
-方案B非primary原生Surface继续搁置；186源码/离线/构建通过不等于设备功能通过。
+方案B非primary原生Surface继续搁置；186行为基线的源码/离线/构建通过不等于设备功能通过。
 
 详细生命周期、证据和验收边界见
 [`SMALL_WINDOW_ARCHITECTURE.md`](../docs/SMALL_WINDOW_ARCHITECTURE.md)。项目顶层边界见

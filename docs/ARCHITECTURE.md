@@ -1,6 +1,6 @@
 # MeiFlow 运行架构
 
-更新日期：2026-08-27
+更新日期：2026-08-30
 
 本文只描述当前生产设计及正在执行的迁移边界。历史失败路线、证据包版本和
 私有 ABI 试验放在 `PITFALLS.md` 与 `DEVELOPMENT.md`，不得反向驱动生产代码。
@@ -23,10 +23,14 @@ Scene、触摸、键盘和进程生命周期的真机验证。
 | --- | --- | --- | --- |
 | Runtime/Bootstrap | 所有通过精确运行门的注入进程 | 判定进程角色并只启动该角色所需组件 | 保存业务会话、执行小窗路由 |
 | Barrage | SpringBoard + 普通前台 App | 传递有界通知事件并在现有前台窗口渲染非交互弹幕 | QuickReply 身份、SmallWindow Scene |
-| QuickReply/Dock | SpringBoard + 精确版本 App | 传递值类型会话投影、头像、未读和一次性激活 | 运输消息正文、原生对象或 SmallWindow owner |
+| QuickReply/Dock | SpringBoard + 精确 bundle/process identity 的目标 App | 传递值类型会话投影、头像、未读和一次性激活；每项私有能力独立经 runtime contract 准入 | 以 App version/build 准入；运输消息正文、原生对象或 SmallWindow owner |
 | SmallWindow | SpringBoard | 解析打开意图、获得目标 Scene、承载原生 Surface、管理输入和关闭 | 读取聊天业务数据、承担弹幕传输 |
 | Preferences | Preferences App | 读写经过约束的用户配置 | 直接调用 SpringBoard 私有 Scene ABI |
 | Diagnostics | 对应运行域 | 只读采样、结构化报告和有界取证 | 作为生产成功路径或隐式 fallback |
+
+P1A 的 versionless capability shadow 只记录 receiver-free metadata；shadow admission 不等于
+私有调用、publication、route 或 activation 的恢复。`0.8.8-190` 是 observer-only 候选，P1B
+保持 **HOLD / STOP**，直至用户审阅 durable evidence 并单独授权。
 
 ## 3. SmallWindow 目标职责
 

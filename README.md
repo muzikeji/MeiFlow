@@ -52,7 +52,7 @@ SpringBoard
   -> UIKit keyboard hooks               开关开启时提供屏幕级键盘逻辑几何
 
 精确微信进程 com.tencent.xin
-  -> MFWeChatQuickReplyProbe            精确版本门与 QuickReply 进程编排
+  -> MFWeChatQuickReplyProbe            精确 bundle/process identity + runtime capability 观察编排
   -> PassiveNavigation/Inventory/Unread 原生观察、完整重绑定与未读事件
   -> MFWeChatConversationAdapter        进程内 value snapshot/弱引用锚点
   -> MFWeChatExistingSurfaceConnector  已有导航 surface 的受限 listPush/chatPush
@@ -373,7 +373,7 @@ git diff --check
 `build.sh` 要求同级 `theos-roothide`（或 `THEOS_ROOTHIDE`）和现代 `ldid-procursus`
 （或 `LDID_BINARY`）。构建目标是 `arm64e`、iOS 17.1，Theos package scheme 为
 `roothide`。产品版本由 `control`/`MFVersion.h` 共同定义为 `0.8.8`；实际部署文件名以
-`packages/` 中经过审计的唯一候选为准。当前 P1A 候选是
+`packages/` 中经过审计的唯一候选为准。当前 P1A observer-only 候选是
 `packages/com.xcode.meiflow_0.8.8-190_iphoneos-arm64e.deb`：`798654` bytes，
 SHA-256=`45313137e705ca2f66f11f6601b529300dabd672ecf1bde08b4ce2b1a626261f`。没有
 `dpkg-deb` 时可以用 `ar` 和对应 `tar` 检查 control/data 成员；这只能验证包结构，不能
@@ -391,6 +391,9 @@ SHA-256=`45313137e705ca2f66f11f6601b529300dabd672ecf1bde08b4ce2b1a626261f`。没
 `dpkg -i` 或重载完成宣称功能通过。该 canonical 流程由 Terminal B 输出可直接粘贴到
 Terminal C 的证据路径 assignment，并把 `capture_started_at`、`capture_stopped_at`、最终
 bytes/lines/tail/SHA 和 `sealed_at` 保留在同一 manifest。
+
+P1A 只记录 capability shadow；它不恢复 Dock、route、publication、eligibility 或 activation。
+P1B 为 **HOLD / STOP**，必须等待用户审阅 190 证据后另行授权。
 
 ## 维护规则
 

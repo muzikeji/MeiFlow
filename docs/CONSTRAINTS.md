@@ -272,13 +272,22 @@ diagnostic，绝非 production policy。P1B 必须 HOLD/STOP，直至用户审�
    - 不删除唯一原始证据、用户文件或尚未完成的报告；问题关闭后再复核是否清理。
 7. 设备不可用期间（例如当前 USB 无法连接）不伪造实机结果，不把本地编译或静态测试写成 E2E 通过。
 
-### 1.3 正式运行版本边界（2026-08-17）
+### 1.3 系统运行门与历史 App version/build gate（PITFALLS，2026-08-17）
 
 - 当前产品正式支持范围收窄为 iPhone16,1 / iOS 17.1.1（21B91）目标基线；这表示当前私有 ABI、Scene owner、手势、键盘和微信证据只对该系统版本负责，不再把旧 `TARGET=14.0` 当作运行兼容承诺。
 - 主 tweak 与 prefs 的 deployment target 为 iOS 17.1；包 control 要求 `firmware >= 17.1.1` 且 `< 17.1.2`；所有注入进程还必须在 `%ctor` 最前通过精确 17.1.1 运行门。其他系统版本 fail-closed，不启动 hook、transport、Launcher 或 SmallWindow service。
 - iOS 14–16 或其他 iOS 17/18 版本若要恢复支持，必须先增加独立 Provider/ABI 证据、负路径、设备验收和版本分派；不得仅删除运行门或复用 `MFIOS17SceneSessionProvider` 即宣称兼容。
-- 微信 QuickReply 继续维持独立 exact App 门：`com.tencent.xin / WeChat / 8.0.75 / 8.0.75.33`。系统版本门通过不代表其他微信版本可用。
-- QQ/抖音当前 113 源码仍使用精确门：`com.tencent.mqq / QQ / 9.3.35 / 9.3.35.609` 与 `com.ss.iphone.ugc.Aweme / Aweme / 39.9.0 / 399017`。App 更新后完整 adapter/transport 均 fail-closed。108 已由用户确认两个平台 Dock/新消息通知恢复；抖音 113 的唯一 App high-level global transfer 已由用户确认验收结束。微信/QQ reveal 路线保持冻结，不能把抖音私有调用复制为通用 App 路由。
+- **历史 PITFALLS（非当前规则）**：微信曾以 `com.tencent.xin / WeChat / 8.0.75 / 8.0.75.33`
+  作为 exact App version/build gate；QQ/抖音的 113 源码曾以
+  `com.tencent.mqq / QQ / 9.3.35 / 9.3.35.609` 与
+  `com.ss.iphone.ugc.Aweme / Aweme / 39.9.0 / 399017` 准入。这些值和当时的 Dock/route
+  结果保留为历史证据，不能恢复为 production 或 diagnostic policy。
+- **当前 QuickReply 规则**：只接受 exact bundle/process identity（并拒绝 extension）；App
+  version/build 不得被 production 或 P1A compiled diagnostic 读取、比较、传输、记录或作为
+  分支。最终 190 compiled artifact 的 target-App version/build token 为 `0`。每项私有能力
+  必须独立通过 runtime class/owner/type/argument/image/receiver/postcondition contract，失败
+  fail-closed，不调用相似 selector。P1A shadow 不恢复行为；P1B 为 **HOLD / STOP**，等待用户
+  审阅 190 durable evidence 后另行授权。
 
 ## 2. Git 与外部上传
 
