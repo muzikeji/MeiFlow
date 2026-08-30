@@ -177,6 +177,7 @@ static NSUInteger const MFObservedMaximumAvatarDownloadBytes = 1024 * 1024;
 static NSUInteger const MFObservedMaximumAvatarURLCandidates = 4;
 static NSUInteger const MFObservedMaximumConcurrentAvatarLoads = 2;
 static NSUInteger const MFObservedQQAvatarDiagnosticMaximumEvents = 128;
+static NSUInteger const MFObservedQQLiveHookLogLimit = 8;
 static NSUInteger const MFObservedDouyinBootstrapMaximumAttempts = 10;
 static NSTimeInterval const MFObservedActivationDeadlineSeconds = 2.0;
 static NSTimeInterval const MFObservedAvatarRepublishDebounce = 0.75;
@@ -185,6 +186,8 @@ static NSTimeInterval const MFObservedDouyinNativeAvatarTimeout = 12.0;
 static NSTimeInterval const MFObservedQQNativeAvatarTimeout = 6.0;
 static NSTimeInterval const MFObservedDouyinListRefreshDebounce = 0.12;
 static NSTimeInterval const MFObservedUnreadDiagnosticDebounce = 0.18;
+static NSTimeInterval const MFObservedQQLiveRefreshDebounce = 0.25;
+static NSTimeInterval const MFObservedQQLiveRefreshMaximumLatency = 1.0;
 static NSUInteger const MFObservedDouyinFullInventoryMaximumPages = 16;
 static NSTimeInterval const MFObservedDouyinFullInventoryPageTimeout = 8.0;
 static NSTimeInterval const MFObservedDouyinFullInventoryTotalTimeout = 60.0;
@@ -549,6 +552,7 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
     *lastCompletedPublicationRecords;
 @property (nonatomic, strong, nullable)
     MFQQDisplayCapabilityRegistry *qqDisplayCapabilities;
+@property (nonatomic, assign) BOOL qqDisplayCapabilitySummaryLogged;
 @property (nonatomic, strong)
     MFQuickReplyLiveDisplayClientRegistry *qqLiveClientRegistry;
 @property (nonatomic, assign) uint64_t qqDisplayInventoryRevision;
@@ -580,6 +584,9 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) BOOL unreadDiagnosticScheduled;
 @property (nonatomic, assign) NSUInteger unreadDiagnosticSourceEventCount;
 @property (nonatomic, copy) NSString *unreadDiagnosticLastSource;
+@property (nonatomic, assign) uint64_t qqLiveRefreshBatchSequence;
+@property (nonatomic, assign) uint64_t qqLiveRefreshDirtySequence;
+@property (nonatomic, strong, nullable) NSDate *qqLiveRefreshBatchStartedAt;
 @property (nonatomic, assign) BOOL unreadDeltaInFlight;
 @property (nonatomic, assign) BOOL unreadDeltaPending;
 @property (nonatomic, copy, nullable) NSData *pendingAvatarData;
@@ -2783,7 +2790,12 @@ static void MFObservedQQAvatarListBindHook(id view,
                                            int chatType) {
     MFPlatformQuickReplyRuntime *probe =
         [MFPlatformQuickReplyRuntime sharedRuntime];
-    BOOL diagnosticLogged = MFObservedQQAvatarListBindAdmission;
+    BOOL observed = MFObservedQQAvatarListBindAdmission;
+    BOOL diagnosticLogged = observed &&
+        probe.qqAvatarDiagnosticBindCount < MFObservedQQLiveHookLogLimit;
+    if (diagnosticLogged) {
+        probe.qqAvatarDiagnosticBindCount += 1;
+    }
     if (MFObservedOriginalQQAvatarListBind != NULL) {
         MFObservedOriginalQQAvatarListBind(
             view, selector, peerUIN, chatType);
@@ -2793,6 +2805,8 @@ static void MFObservedQQAvatarListBindHook(id view,
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-bind-returned chatType=%d shownImageAfter=%d observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
               chatType,
               shownImage.CGImage != NULL);
+    }
+    if (observed) {
         [probe scheduleUnreadDiagnosticForSource:@"avatar-list-event"];
     }
 }
@@ -2807,7 +2821,12 @@ static void MFObservedQQAvatarLoadHook(id view,
                                        id parameter) {
     MFPlatformQuickReplyRuntime *probe =
         [MFPlatformQuickReplyRuntime sharedRuntime];
-    BOOL diagnosticLogged = MFObservedQQAvatarLoadAdmission;
+    BOOL observed = MFObservedQQAvatarLoadAdmission;
+    BOOL diagnosticLogged = observed &&
+        probe.qqAvatarDiagnosticLoadCount < MFObservedQQLiveHookLogLimit;
+    if (diagnosticLogged) {
+        probe.qqAvatarDiagnosticLoadCount += 1;
+    }
     if (MFObservedOriginalQQAvatarLoad != NULL) {
         MFObservedOriginalQQAvatarLoad(view, selector, identity, type,
             sceneID, size, shape, parameter);
@@ -2816,6 +2835,8 @@ static void MFObservedQQAvatarLoadHook(id view,
         UIImage *shownImage = MFObservedQQShownImageForView(view);
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-load-returned shownImageAfter=%d observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
               shownImage.CGImage != NULL);
+    }
+    if (observed) {
         [probe scheduleUnreadDiagnosticForSource:@"avatar-list-event"];
     }
 }

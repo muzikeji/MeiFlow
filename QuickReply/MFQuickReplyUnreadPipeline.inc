@@ -18,6 +18,36 @@
     }
     self.unreadDiagnosticSourceEventCount += 1;
     self.unreadDiagnosticLastSource = source.length > 0 ? source : @"unknown";
+    if ([self.platformIdentifier isEqualToString:@"qq"]) {
+        self.qqLiveRefreshDirtySequence += 1;
+        if (!self.unreadDiagnosticScheduled) {
+            self.unreadDiagnosticScheduled = YES;
+            self.qqLiveRefreshBatchSequence += 1;
+            self.qqLiveRefreshBatchStartedAt = [NSDate date];
+        }
+        uint64_t batchSequence = self.qqLiveRefreshBatchSequence;
+        uint64_t dirtySequence = self.qqLiveRefreshDirtySequence;
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+            (int64_t)(MFObservedQQLiveRefreshDebounce * NSEC_PER_SEC)),
+            dispatch_get_main_queue(), ^{
+            typeof(self) strongSelf = weakSelf;
+            if (strongSelf == nil ||
+                !strongSelf.unreadDiagnosticScheduled ||
+                strongSelf.qqLiveRefreshBatchSequence != batchSequence) {
+                return;
+            }
+            NSTimeInterval elapsed = [NSDate.date timeIntervalSinceDate:
+                strongSelf.qqLiveRefreshBatchStartedAt ?: NSDate.date];
+            if (strongSelf.qqLiveRefreshDirtySequence != dirtySequence &&
+                elapsed < MFObservedQQLiveRefreshMaximumLatency) {
+                return;
+            }
+            strongSelf.qqLiveRefreshBatchStartedAt = nil;
+            [strongSelf drainUnreadDiagnostic];
+        });
+        return;
+    }
     if (self.unreadDiagnosticScheduled) {
         return;
     }

@@ -20,7 +20,7 @@ require() {
     grep -Fq -- "$2" "$1" || fail "$3"
 }
 
-grep -Fxq -- 'Version: 0.8.8-192' "$MF_CONTROL" ||
+grep -Fxq -- 'Version: 0.8.8-193' "$MF_CONTROL" ||
     fail "191 must retain the 183 display settlement contract"
 require "$MF_POLICY_H" \
     'MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition' \

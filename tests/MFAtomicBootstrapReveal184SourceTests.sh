@@ -26,7 +26,7 @@ reject() {
     fi
 }
 
-grep -Fxq -- 'Version: 0.8.8-192' "$MF_CONTROL" ||
+grep -Fxq -- 'Version: 0.8.8-193' "$MF_CONTROL" ||
     fail "191 must retain the 184 atomic reveal contract"
 require "$MF_MAKEFILE" \
     'SmallWindow/Core/MFSmallWindowBootstrapRevealPolicy.c' \

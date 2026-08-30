@@ -7,6 +7,7 @@ MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
 MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFQQQuickReplyAdapter+Inventory.inc"
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
 MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockCoordinator.m"
+MF_UNREAD="$MF_PROJECT_DIR/QuickReply/MFQuickReplyUnreadPipeline.inc"
 MF_LIVE_SLICE=$(mktemp /private/tmp/mf-qq-live-slice.XXXXXX)
 trap 'rm -f "$MF_LIVE_SLICE"' EXIT HUP INT TERM
 
@@ -49,6 +50,17 @@ require "$MF_LIVE_SLICE" 'MFQQLiveDisplayNativeKey' \
     'QQ live inventory lacks a typed App-local key'
 require "$MF_LIVE_SLICE" 'activationRequired=0' \
     'QQ display is still coupled to activation'
+require "$MF_LIVE_SLICE" \
+    'MFQQDisplayCapabilityRegistry *capabilities = self.qqDisplayCapabilities;' \
+    'QQ live inventory re-resolves an already frozen registry'
+require "$MF_RUNTIME" 'qqLiveRefreshBatchSequence' \
+    'QQ live refresh lacks a batch identity'
+require "$MF_RUNTIME" 'qqLiveRefreshDirtySequence' \
+    'QQ live refresh lacks a trailing dirty sequence'
+require "$MF_RUNTIME" 'MFObservedQQLiveRefreshMaximumLatency' \
+    'QQ continuous avatar events lack a maximum-latency debounce bound'
+require "$MF_RUNTIME" 'MFObservedQQLiveHookLogLimit' \
+    'QQ native avatar hook logging remains unbounded'
 for forbidden in sessionIndexMap qqIndexPathForContact \
                  collectionView:didSelectItemAtIndexPath: dataTaskWithURL \
                  MFObservedMethodContract CFBundleShortVersionString \

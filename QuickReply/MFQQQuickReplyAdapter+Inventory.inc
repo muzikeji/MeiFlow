@@ -374,16 +374,25 @@
             NSClassFromString(MFObservedQQRecentControllerClass)]) {
         return NO;
     }
-    MFQQDisplayCapabilityRegistry *capabilities =
-        [MFQQDisplayCapabilityRegistry resolveCurrentRuntime];
-    self.qqDisplayCapabilities = capabilities;
+    MFQQDisplayCapabilityRegistry *capabilities = self.qqDisplayCapabilities;
+    BOOL frozenReady = capabilities.inventoryReady &&
+        capabilities.identityReady &&
+        (capabilities.localAvatarReady || capabilities.nativeAvatarReady);
+    if (!frozenReady) {
+        capabilities = [MFQQDisplayCapabilityRegistry resolveCurrentRuntime];
+        self.qqDisplayCapabilities = capabilities;
+    }
     BOOL providerReady = capabilities.inventoryReady &&
         capabilities.identityReady &&
         (capabilities.localAvatarReady || capabilities.nativeAvatarReady);
-    NSLog(@"[MeiFlow] qq-live-capability event=resolved inventory=%d identity=%d localAvatar=%d nativeAvatar=%d unread=%d listEvents=%d offsetDiagnosticOnly=1 versionRead=0 identityLogged=0",
-          capabilities.inventoryReady, capabilities.identityReady,
-          capabilities.localAvatarReady, capabilities.nativeAvatarReady,
-          capabilities.unreadReady, capabilities.listEventsReady);
+    if (providerReady && !self.qqDisplayCapabilitySummaryLogged) {
+        self.qqDisplayCapabilitySummaryLogged = YES;
+        NSLog(@"[MeiFlow] qq-live-capability event=resolved inventory=%d identity=%d localAvatar=%d nativeAvatar=%d unread=%d listEvents=%d offsetDiagnosticOnly=1 versionRead=0 identityLogged=0",
+              capabilities.inventoryReady, capabilities.identityReady,
+              capabilities.localAvatarReady,
+              capabilities.nativeAvatarReady,
+              capabilities.unreadReady, capabilities.listEventsReady);
+    }
     if (!providerReady) {
         return NO;
     }
