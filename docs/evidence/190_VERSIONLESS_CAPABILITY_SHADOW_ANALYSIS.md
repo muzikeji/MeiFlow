@@ -69,10 +69,16 @@ offset。生产或后续设计不得把这些数值偏移量重新引入为版�
 metadata-only 是被置位的观察状态，其他字段才为零。证据也没有记录 identity、URL、会话内容或原生
 地址；没有把 shadow 结果接入 Dock、route、activation、store、transport 或 UI 行为。
 
-精确 main-process fatal/death 结果为 `0`。这不等于所有 crash-named diagnostics 为零：抖音存在
-`1` 次非 fatal LWCORPSE incident 和 `9` 条 PID-bound ReportCrash diagnostics，必须保留为非零观察值，
-不得改称 main-process death。WeChat、QQ 和抖音目标主进程的直接 RunningBoard exit/termination、
-crash emission、uncaught/fatal/signal、watchdog/jetsam death 均为 `0`。
+生产 private-call baseline 是 getters=`92`、typed IMPs=`22`、Objective-C messages=`1`；central UIKit
+lifecycle hook installs=`1`，new behavior hooks=`0`。这是源码/静态基线，不能与配置、包或设备证据
+混写。三个隔离的 QuickReply profiles 以 source XML 与 payload `bplist` 的 canonical object equality
+证明对象图相同；二者的原始序列化格式不同是已记录的打包表现。profile 配置/包审计与设备端
+handshake（client=`1`、platform-ready=`2`）是不同证据等级，前者不能替代后者，反之亦然。
+
+精确 main-process fatal/death 结果为 `0`：WeChat、QQ 和抖音目标主进程的 direct main-process
+exit/termination=`0`、fatal crash/uncaught exception/fatal signal=`0`、watchdog/jetsam death=`0`。这不等于
+所有 crash-named diagnostics 为零：抖音的 PID-bound nonfatal LWCORPSE=`1`、PID-bound ReportCrash
+diagnostics=`9`，两者都明确为非零观察值，不得改称 main-process death。
 
 ## 证据等级与用户动作边界
 
@@ -90,7 +96,10 @@ crash emission、uncaught/fatal/signal、watchdog/jetsam death 均为 `0`。
 若用户随后明确授权一次新的 P1B 设计/计划会话，条件性 planning 才可为已 admitted 的 QQ/抖音 surface，
 以及已解决 provenance 的微信 surface 开启；这不等于可直接实施。微信的 full publication/eligibility
 在 `isBrandContact` image provenance 解决前为 **STOP**。QQ 与微信 activation 仍各自缺少独立的
-activation authority，不能由本 ledger 或另一平台的 admitted 行推导。旧 bridge 的历史 version-read
-residue 也不是本 P1A observer path 的授权，任何复用都需要独立移除/行为方案。
+activation authority，不能由本 ledger 或另一平台的 admitted 行推导。`b2dbddd` 已删除 compiled
+`MFConversationDiagnosticBridge`、Runtime conversation-diagnostic IDs `5/6` 与对应 API；最终 dylib 的
+forbidden version/build/legacy tokens 为 `0`，没有 product version/build gate。只有未编译的历史
+`MFPlatformConversationGetterDiagnosticProbe` 源码仍保留旧 version gate，且不进入包。任何未来重新
+编译或复用它的提议，都必须先做独立清理与设计，不能作为本 P1A observer path 或 P1B 的授权。
 
 本文件到此停止在 P1A 证据面；不写、不执行 P1B 计划。
