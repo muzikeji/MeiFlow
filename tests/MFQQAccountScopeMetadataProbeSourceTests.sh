@@ -57,11 +57,28 @@ use strict;
 use warnings;
 
 my $source = do { local $/; <> };
-my $start = index($source, 'initWithPlatformIdentifier:@"qq"');
-die "missing QQ configuration initializer\n" if $start < 0;
-my $end = index($source, ']]];', $start);
-die "unterminated QQ configuration initializer\n" if $end < 0;
-my $expression = substr($source, $start, $end - $start + 3);
+my $signature = 'MFAccountScopeMetadataScanConfiguration *MFQQAccountScope191Configuration(void)';
+my $function_start = index($source, $signature);
+die "missing exported QQ configuration function\n" if $function_start < 0;
+my $body_open = index($source, '{', $function_start + length($signature));
+die "missing QQ configuration function body\n" if $body_open < 0;
+my $depth = 0;
+my $body_close = -1;
+for (my $index = $body_open; $index < length($source); $index++) {
+    my $character = substr($source, $index, 1);
+    $depth += 1 if $character eq '{';
+    $depth -= 1 if $character eq '}';
+    if ($depth == 0) {
+        $body_close = $index;
+        last;
+    }
+}
+die "unterminated QQ configuration function body\n" if $body_close < 0;
+my $body = substr($source, $body_open + 1, $body_close - $body_open - 1);
+my @assigned = $body =~ /(configuration\s*=\s*\[\[MFAccountScopeMetadataScanConfiguration\s+alloc\]\s*initWithPlatformIdentifier:@"qq".*?\]\]\];)/sg;
+die "QQ configuration function must assign exactly one QQ initializer\n"
+    unless scalar(@assigned) == 1;
+my $expression = $assigned[0];
 
 my %expected = (
     ownerDiscoveryTokens => [qw(account profile passport login auth authentication authorization identity user manager service center context current active default)],
