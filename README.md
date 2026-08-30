@@ -372,24 +372,23 @@ git diff --check
 
 `build.sh` 要求同级 `theos-roothide`（或 `THEOS_ROOTHIDE`）和现代 `ldid-procursus`
 （或 `LDID_BINARY`）。构建目标是 `arm64e`、iOS 17.1，Theos package scheme 为
-`roothide`。产品版本由 `control`/`MFVersion.h` 共同定义为 `0.8.8`；安装时使用与
-当前源码构建对应的实际 deb 文件名：
+`roothide`。产品版本由 `control`/`MFVersion.h` 共同定义为 `0.8.8`；实际部署文件名以
+`packages/` 中经过审计的唯一候选为准。当前 P1A 候选是
+`packages/com.xcode.meiflow_0.8.8-190_iphoneos-arm64e.deb`：`798654` bytes，
+SHA-256=`45313137e705ca2f66f11f6601b529300dabd672ecf1bde08b4ce2b1a626261f`。没有
+`dpkg-deb` 时可以用 `ar` 和对应 `tar` 检查 control/data 成员；这只能验证包结构，不能
+证明设备安装、SpringBoard 重载或业务 E2E。
 
-```sh
-sudo dpkg -i /var/mobile/meiflow-current.deb
-sudo sbreload
-```
+设备部署不能在 Mac 本机直接运行 `dpkg`/`sbreload`，也不能以“上传成功”代替设备端核验。
+唯一当前 USB 通道是同一 UDID 的 `iproxy 2222 22 -u <device-udid>`，并通过
+专用 SSH alias `meiflow-iphone` 使用密钥认证。每轮先复用已核实的 `2222` 监听、以
+`ssh meiflow-iphone -o BatchMode=yes` 确认远端 UID 为 `0`，再上传、设备端核验、**单独**
+安装、核验已安装状态、**单独**重载 SpringBoard，并用 `launchctl` 读取新 PID。
 
-实际部署文件名以 `packages/` 中的构建产物为准。没有 `dpkg-deb` 时可以用 `ar` 和
-对应 `tar` 检查 control/data 成员；这只能验证包结构，不能证明设备安装、签名、
-SpringBoard 重载或业务 E2E。
-
-当前目标机的默认 USB 部署通道是同一 UDID 的 `iproxy 2222:22` 与 SSH alias
-`meiflow-iphone`；专用私钥只位于 Mac 的 `~/.ssh/meiflow_device_ed25519`。候选部署按
-“本地冻结/验包 → SCP 到 `/var/mobile` → 设备端重算大小/SHA/control → `dpkg -i` →
-核对 dpkg 版本 → `/usr/bin/sbreload` → 新 SpringBoard state/PID → 回收实际 dylib/Prefs
-UUID”顺序执行。完整、长期有效的操作约束见 [`docs/CONSTRAINTS.md`](docs/CONSTRAINTS.md)
-第 1.1–1.2 节；不得只凭上传成功或重载完成宣称功能通过。
+完整的可复制命令、连续性门和禁止项见 [`docs/CONSTRAINTS.md`](docs/CONSTRAINTS.md)
+第 1.1–1.2 节；P1A 的场景采集顺序另见
+[`Task 6`](docs/superpowers/plans/2026-08-29-p1a-versionless-capability-shadow-evidence-implementation.md#task-6-install-and-capture-190-device-shadow-evidence)。不得只凭上传成功、
+`dpkg -i` 或重载完成宣称功能通过。
 
 ## 维护规则
 

@@ -759,19 +759,33 @@ Expected: empty status; HEAD is Task 4 commit.
 ### Task 6: Install and capture 190 device shadow evidence
 
 **Files:**
-- No tracked edits; `/private/tmp` evidence only.
+- No product source edits; `/private/tmp` holds raw evidence. The current deployment/capture
+  command contract is maintained in `README.md`, `docs/CONSTRAINTS.md` and
+  `docs/DEVELOPMENT.md`; this task must follow it exactly.
 
 **Interfaces:**
 - Consumes exact audited 190 package.
 - Produces immutable raw/focused/decision/shadow-row evidence and a capability classification.
 
-- [ ] **Step 1: Start full USB syslog before device mutation**
+- [ ] **Step 1: Establish the exact USB/SSH path and start full USB syslog before mutation**
 
-Require exactly one paired USB device. Start `idevicesyslog` in a unique `/private/tmp/meiflow-088190-live-*` directory and prove byte growth before upload/install/reload.
+Require exactly one paired USB device. First run
+`lsof -nP -iTCP:2222 -sTCP:LISTEN`; reuse a confirmed listener, or only when no listener exists
+start `iproxy 2222 22 -u <device-udid>`. Connect only with
+`ssh meiflow-iphone -o BatchMode=yes` and require `id -u` to return `0`. Do not use `22222`, a
+password prompt, direct `root@127.0.0.1`, `pgrep`/`ps`, or a guessed credential.
+
+Create a unique `/private/tmp/meiflow-088190-live-*` directory. The controller must own an
+**foreground** `idevicesyslog` session that writes the raw file for the entire task; do not use
+an orphan/background child or a writer that can end when its parent `exec` exits. Before upload,
+install or reload, record two samples of `wc -c < raw`, `wc -l < raw`, and the raw tail time;
+all three must advance. Otherwise stop and repair the capture before device mutation.
 
 - [ ] **Step 2: Verify device copy before install**
 
-Upload to an explicit device path. Verify device-side:
+Upload to the explicit path `/var/mobile/meiflow-0.8.8-190.deb`. Verify device-side with
+`wc -c < file` (or `stat -c %s file`), SHA-256 and `dpkg-deb -f`; do not use macOS `stat -f`.
+Verify:
 
 ```text
 size
@@ -781,7 +795,45 @@ Version=0.8.8-190
 Architecture=iphoneos-arm64e
 ```
 
-Only then run `dpkg -i` and reload SpringBoard. Confirm `189 → 190` and a fresh SpringBoard PID. Terminate old WeChat/QQ/Aweme processes before scenarios.
+Use this portable command block after the Step 1 connection gate. The `iproxy` command is only
+run when the preceding `lsof` check found no listener; the controller keeps any newly created
+proxy in its own foreground session.
+
+```sh
+iproxy 2222 22 -u <device-udid>
+ssh meiflow-iphone -o BatchMode=yes 'id -u'
+scp -o BatchMode=yes packages/com.xcode.meiflow_0.8.8-190_iphoneos-arm64e.deb \
+  meiflow-iphone:/var/mobile/meiflow-0.8.8-190.deb
+ssh meiflow-iphone -o BatchMode=yes \
+  'wc -c < /var/mobile/meiflow-0.8.8-190.deb; sha256sum /var/mobile/meiflow-0.8.8-190.deb; \
+   dpkg-deb -f /var/mobile/meiflow-0.8.8-190.deb Package Version Architecture Depends Installed-Size'
+ssh meiflow-iphone -o BatchMode=yes 'dpkg -i /var/mobile/meiflow-0.8.8-190.deb'
+ssh meiflow-iphone -o BatchMode=yes \
+  "dpkg-query -s com.xcode.meiflow | sed -n '/^Status:/p;/^Version:/p;/^Architecture:/p'"
+ssh meiflow-iphone -o BatchMode=yes '/usr/bin/sbreload'
+ssh meiflow-iphone -o BatchMode=yes \
+  "launchctl print system/com.apple.SpringBoard | sed -n '/state = /p;/pid = /p'"
+```
+
+Only then run `dpkg -i` as one remote command. Confirm `189 → 190` using
+`dpkg-query -s com.xcode.meiflow | sed -n ...` (no custom `Status` format that remote zsh can
+expand), then run `/usr/bin/sbreload` as a separate remote command. Read the new SpringBoard
+state/PID only via `launchctl print system/com.apple.SpringBoard`; do not infer it with
+`pgrep`/`ps`. If clean app processes are required before scenarios, invoke `/usr/bin/killall`
+with an explicit path; exit `1` means the app was already absent, not a failure. Remote zsh must
+not assign a variable named `status`.
+
+Before Step 3, clear the three App processes one at a time only when required by the scenario;
+each command treats exit `1` as “already absent” without assigning a `status` variable:
+
+```sh
+ssh meiflow-iphone -o BatchMode=yes '/usr/bin/killall -TERM WeChat || test "$?" -eq 1'
+ssh meiflow-iphone -o BatchMode=yes '/usr/bin/killall -TERM QQ || test "$?" -eq 1'
+ssh meiflow-iphone -o BatchMode=yes '/usr/bin/killall -TERM Aweme || test "$?" -eq 1'
+```
+
+After mutation and again immediately before the first user UI action, repeat bytes/lines/tail
+checks and require continuous forward growth. This is a gate for scenarios, not a post-hoc check.
 
 - [ ] **Step 3: Run the bounded user scenario**
 
@@ -797,7 +849,11 @@ Do not test landscape-display opens. Do not open a specific conversation. The ex
 
 - [ ] **Step 4: Stop and seal capture**
 
-Immediately after user confirmation, stop syslog and forwarding, verify no process/open handle, set raw mode `0444`, and record bytes/lines/SHA/start/stop.
+After user confirmation, first verify that the raw tail time covers the user's completion time.
+Then have the owning controller stop syslog, wait for that foreground session to exit, set raw
+mode `0444`, and record final bytes/lines/SHA/start/stop. Stop forwarding only if it was created
+and identified by this task; never kill a pre-existing or unknown listener. A raw/report that did
+not cover the window remains historical failure evidence and must not be rewritten as success.
 
 - [ ] **Step 5: Verify shadow evidence**
 

@@ -34,6 +34,22 @@ underlay下的冷热启动视觉一致，本轮不再修改该事务。当前源
      -> PROJECT（已验证）或 PITFALLS（已否定/踩坑）
 ```
 
+### 当前设备部署与取证路径（P1A `0.8.8-190`）
+
+P1A 的设备路径已统一为：同一 UDID 的 `iproxy 2222 22 -u <device-udid>`，先用
+`lsof -nP -iTCP:2222 -sTCP:LISTEN` 核对并复用监听，再以
+`ssh meiflow-iphone -o BatchMode=yes` 连接并确认远端 UID `0`。候选包是
+`packages/com.xcode.meiflow_0.8.8-190_iphoneos-arm64e.deb`（`798654` bytes，
+SHA-256=`45313137e705ca2f66f11f6601b529300dabd672ecf1bde08b4ce2b1a626261f`）。
+
+设备端先以 `wc -c`/`stat -c %s`、SHA-256 和 `dpkg-deb -f` 核验副本；安装后用
+`dpkg-query -s ... | sed` 核验状态，再单独 `/usr/bin/sbreload`，并用
+`launchctl print system/com.apple.SpringBoard` 读取 state/PID。正式 syslog 必须为 controller
+持有的前台会话，并在 mutation 前和用户 UI 前以 bytes、lines、tail 时间连续增长为门；用户完成后
+tail 必须覆盖完成时刻才可停止、`chmod 0444` 与 hash 封存。完整命令和禁止项以
+[`CONSTRAINTS.md` 1.1–1.2](CONSTRAINTS.md#1-真机连接ssh-与日志证据) 为准；本段只更新当前
+操作路径，不把旧版本的历史 raw/report 改写为 190 成功证据。
+
 ## 2. 当前待开发项
 
 ### D0.AM `0.8.8-187` Portrait-Display Landscape Mini Geometry

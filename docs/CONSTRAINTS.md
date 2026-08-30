@@ -13,23 +13,65 @@
 3. 每次取证先记录设备型号、iOS、越狱环境、目标 App/微信精确版本、已安装包文件名与 SHA-256、SpringBoard 重启时间和测试动作时间线。
 4. 开发判断必须建立在确切证据上：统一日志、SSH 输出、crash `.ips`、持久诊断报告、截图/录屏或可复现步骤至少形成可对时的证据链。没有证据只能写“假设/待取证”，不能写成“根因/已修复”。
 
-### 1.1 当前已核实的连接方式（2026-08-17）
+### 1.1 当前已核实的连接方式（2026-08-30）
 
 - 本机已确认使用 USB 配对，不走手机局域网 IP：`idevice_id` 能发现设备，`idevicepair validate` 返回成功。
-- 当前实际转发方式：`iproxy -u <device-udid> 2222:22`。Mac 默认通过 SSH alias `meiflow-iphone` 连接；alias 固定为 `root@localhost:2222`、`IdentityFile ~/.ssh/meiflow_device_ed25519`、`IdentitiesOnly yes`、`StrictHostKeyChecking yes`。
+- 唯一当前转发方式是 `iproxy 2222 22 -u <device-udid>`。Mac 默认通过 SSH alias `meiflow-iphone` 连接；alias 固定为 `root@localhost:2222`、`IdentityFile ~/.ssh/meiflow_device_ed25519`、`IdentitiesOnly yes`、`StrictHostKeyChecking yes`。
 - 当前专用 ED25519 公钥指纹为 `SHA256:2DyanQ8ZRRa1ceX3znR5TEi0x66SVndjKzH/XE/Yly0`，注释 `meiflow-device-2026-08-17`。私钥权限必须为 `0600`，只保留在 Mac 的 `~/.ssh/meiflow_device_ed25519`；手机 root/mobile 仅保存公钥。不得把私钥正文写入仓库、设备、文档、日志或聊天。
 - 当前核实设备基线：iPhone16,1，iOS 17.1.1，Build 21B91；RootHide 的 `/var/jb`、`/usr/lib/libsandy.dylib` 和 `/usr/lib/TweakInject/MeiFlow.dylib` 存在。
-- `2222` 已有同一 UDID 的 `iproxy` 监听时，先用 `lsof -nP -iTCP:2222 -sTCP:LISTEN` 核对并复用；不得杀掉未知监听进程或另起端口造成证据混淆。
+- `2222` 已有同一 UDID 的 `iproxy` 监听时，先用 `lsof -nP -iTCP:2222 -sTCP:LISTEN` 核对并复用；不得杀掉未知监听进程或另起端口造成证据混淆。只有确认无监听时，才为上述同一 UDID 启动 `iproxy 2222 22 -u <device-udid>`。
+- 每次操作都以 `ssh meiflow-iphone -o BatchMode=yes` 走专用密钥，并必须核对远端 `id -u` 输出为 `0`。禁止 `22222`、密码直登、口令猜测、临时 `root@127.0.0.1` 目标或绕过 alias 的身份替换。
 - 2026-08-13 首轮基线日志和旧 MeiFlow 日志归档已按“确认无后续用途后及时删除”规则清理；后续必须等用户给出精确复现时间，再建立新的限时证据目录和采集窗口。
 - 当前设备侧可用的 `idevicesyslog` 是 USB 实时 relay，不是历史日志查询接口。精确时间只能筛选“当时已启动并保存”的采集文件；事后才提供时间、而采集文件已不存在时，不能恢复普通运行日志，也不得用截图或猜测补齐日志证据。
 
 ### 1.2 默认候选包上传、安装与重载流程
 
 - **适用授权**：用户已明确要求后续 MeiFlow 候选采用本次验证通过的全流程。当任务包含“执行、上传、安装或重载”时，Mac agent 默认负责上传、设备端验包、`dpkg -i`、`sbreload` 和重载后身份核对，不再要求用户在手机终端重复执行。纯源码分析/开发且未要求部署时，仍不得自动改设备。
-- **上传前**：只允许上传从已冻结代码提交构建并已记录大小、SHA-256、control、主 dylib UUID 和 Prefs UUID 的唯一候选。先用 `idevice_id -l` 核对 UDID；复用已知 `2222:22` 的 `iproxy`，没有监听时才为同一 UDID 启动新的转发。用 `ssh meiflow-iphone -o BatchMode=yes` 验证公钥认证，禁止猜口令。
-- **上传与设备验包**：使用显式专用身份或 alias 把包传到 `/var/mobile/meiflow-<版本>.deb`。设备端在安装前必须重新读取文件大小、SHA-256、`dpkg-deb -f` 的 Package/Version/Architecture/Depends/Installed-Size；任一字段与本地不一致即停止，不执行安装。
-- **安装与重载**：设备端验包一致后，先单独执行 `dpkg -i` 并核对 `dpkg-query -W com.xcode.meiflow` 已切到目标版本；再单独执行 `/usr/bin/sbreload`。两步不得用一个无法区分失败阶段的命令串联。
-- **重载后强制核对**：重新 SSH 连接，要求 `launchctl print system/com.apple.SpringBoard` 为 `state=running` 并记录新 PID；只读复制设备实际 `/usr/lib/TweakInject/MeiFlow.dylib` 和 `/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs` 到 Mac 临时目录，用 `dwarfdump --uuid`、`vtool -show-build` 与候选 payload 比较。随后检查重载时间后的 SpringBoard/MeiFlow crash。dpkg 版本、实际 UUID、候选身份三者任一不一致时不得进入功能验收。
+- **上传前**：只允许上传从已冻结代码提交构建并已记录大小、SHA-256、control、主 dylib UUID 和 Prefs UUID 的唯一候选。先以 `idevice_id -l` 确认唯一 UDID；按 1.1 复用或建立 `2222` 转发，并以 BatchMode/UID 0 门确认专用密钥连接。
+- **上传与设备验包**：使用 alias 把包传到 `/var/mobile/meiflow-<版本>.deb`。设备端在安装前必须重新读取大小、SHA-256、`dpkg-deb -f` 的 Package/Version/Architecture/Depends/Installed-Size；任一字段与本地不一致即停止，不执行安装。文件大小只能用 `wc -c < file` 或 GNU `stat -c %s file` 读取，不使用 macOS `stat -f`。
+- **安装与重载**：设备端验包一致后，先单独执行 `dpkg -i`，再以 `dpkg-query -s com.xcode.meiflow | sed -n ...` 核对 `Status`、`Version` 与 `Architecture`；确认后才单独执行 `/usr/bin/sbreload`。不得将安装和重载串成一个命令，也不得使用会被远端 zsh 展开的自定义 `dpkg-query -f '${Status}'` 格式。
+- **重载后强制核对**：重新 SSH 连接，要求 `launchctl print system/com.apple.SpringBoard` 为 `state=running` 并记录新 PID；设备上不以 `pgrep`/`ps` 推断 SpringBoard。只读复制设备实际 `/usr/lib/TweakInject/MeiFlow.dylib` 和 `/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs` 到 Mac 临时目录，用 `dwarfdump --uuid`、`vtool -show-build` 与候选 payload 比较。随后检查重载时间后的 SpringBoard/MeiFlow crash。dpkg 版本、实际 UUID、候选身份三者任一不一致时不得进入功能验收。
+
+#### 1.2.1 可复制的部署命令与连续性门
+
+以下示例以 P1A 的 `0.8.8-190` 为例。路径和包的本地大小/SHA-256 必须先与本轮审计记录一致；示例不会把口令或密钥内容写入命令或日志。
+
+```sh
+# Mac：先复用已知监听；没有监听时才在 controller 持有的前台终端启动第二行。
+lsof -nP -iTCP:2222 -sTCP:LISTEN
+iproxy 2222 22 -u <device-udid>
+
+# Mac：必须为 BatchMode 专用密钥连接，并确认远端就是 UID 0。
+ssh meiflow-iphone -o BatchMode=yes 'id -u'
+
+# Mac：上传到明确的设备路径。
+scp -o BatchMode=yes \
+  packages/com.xcode.meiflow_0.8.8-190_iphoneos-arm64e.deb \
+  meiflow-iphone:/var/mobile/meiflow-0.8.8-190.deb
+
+# Mac 发起、设备执行：安装前读取实际大小、哈希和 control；结果必须逐项匹配本地审计。
+ssh meiflow-iphone -o BatchMode=yes \
+  'wc -c < /var/mobile/meiflow-0.8.8-190.deb; \
+   sha256sum /var/mobile/meiflow-0.8.8-190.deb; \
+   dpkg-deb -f /var/mobile/meiflow-0.8.8-190.deb Package Version Architecture Depends Installed-Size'
+
+# 设备 mutation：安装与 SpringBoard 重载是两个可独立判断的阶段。
+ssh meiflow-iphone -o BatchMode=yes 'dpkg -i /var/mobile/meiflow-0.8.8-190.deb'
+ssh meiflow-iphone -o BatchMode=yes \
+  "dpkg-query -s com.xcode.meiflow | sed -n '/^Status:/p;/^Version:/p;/^Architecture:/p'"
+ssh meiflow-iphone -o BatchMode=yes '/usr/bin/sbreload'
+ssh meiflow-iphone -o BatchMode=yes \
+  "launchctl print system/com.apple.SpringBoard | sed -n '/state = /p;/pid = /p'"
+```
+
+`iproxy` 的第二行不是在已有监听上再次执行；它只适用于前一行确认没有监听的情况。远端 zsh 脚本不得给只读名称 `status` 赋值。若本轮场景要求从干净 App 进程开始，使用显式绝对路径的 `/usr/bin/killall -TERM <进程名>`；其 exit `1` 表示目标本已不存在，可记录为前置状态，不得把它当成安装、重载或功能失败。
+
+#### 1.2.2 USB syslog 的持有、连续性与封存
+
+- 正式 `idevicesyslog` 必须由 controller 自己持有的**前台**会话持续运行；不得通过 orphan/background child、`nohup` 或会随父 `exec` 退出的子进程写 raw。将 raw 放入唯一的 `/private/tmp/meiflow-088190-live-*` 目录，并保留该 controller session 到封存为止。
+- 先在 mutation 前取两次 `wc -c < raw`、`wc -l < raw` 和最后一行时间；字节、行数和 tail 时间都必须前进。安装/重载后、开始用户 UI 场景前再重复同一检查。任一轮不连续即停止，重建采集窗口，不可把未覆盖的 raw 当作场景证据。
+- 用户确认完成后，先确认 raw 的 tail 时间已经覆盖用户完成时刻，再由持有它的 controller 停止 syslog、等待会话退出、执行 `chmod 0444 raw`，并记录最终 bytes/lines/SHA-256、开始/停止时间和 controller 身份。只可停止本轮自己创建且已识别的 forwarding；不得杀掉预先存在或归属不明的 `iproxy`。
+- 失败 raw、空窗口或不连续报告属于历史证据：保留其实际状态、原因和 hash，不得改写或补造为成功采集。
 - **证据边界**：上传、安装、重载、UUID 一致和 SpringBoard running 只证明候选正确生效，不等于 Mini、侧边小窗、键盘、通知或 QuickReply 业务功能已通过；功能仍需用户动作与对应日志/视觉证据。
 - **当前目标设备基线**：设备已运行161独有路径并证明prepare-time current layer、fresh target唯一matcher、fresh presenter同Scene/同bounds及系统owner setter成立；失败仅因fresh identifier`meiflow-prepare-layer-*`不在通用证据分类，setter时view traversal被跳过，未承认真实owner/Host。162禁止扩展第二套白名单，fresh identifier必须是canonical且与early不同的`meiflow-pre-release-layer-prepare-<context>-<generation>`；gate要求canonical/distinct，owner证据要求`viewTraversalSkippedByIdentifier=0`及真实Context Host。161 current-Surface绑定、160 TaskBridge lease、禁止FBUpdate/RBS assertion/modify context/source presenter持有/Shell reveal/Scene或几何修改等合同保持不变。
 
