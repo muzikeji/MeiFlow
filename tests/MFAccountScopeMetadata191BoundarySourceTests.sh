@@ -11,14 +11,15 @@ MF_QQ_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQQAccountScopeMetadataProbe.m"
 MF_DOUYIN_HEADER="$MF_PROJECT_DIR/QuickReply/MFDouyinAccountScopeMetadataProbe.h"
 MF_DOUYIN_SOURCE="$MF_PROJECT_DIR/QuickReply/MFDouyinAccountScopeMetadataProbe.m"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
+MF_CONTROL="$MF_PROJECT_DIR/control"
 MF_RUNNER="$MF_TEST_DIR/run.sh"
 MF_PROTECTED_BASE=f887deaa4bb19cc7e344b1992ed1230237ac772b
 MF_TASK_BASE=7a107ca30ac1af874e908d98969bad6fc8dbf69b
 MF_START_SLICE=$(mktemp /private/tmp/mf-account-abi-191-start.XXXXXX)
 MF_HOOK_SLICE=$(mktemp /private/tmp/mf-account-abi-191-hook.XXXXXX)
 MF_TASK_ADDITIONS=$(mktemp /private/tmp/mf-account-abi-191-additions.XXXXXX)
-MF_CHANGED_SOURCE=$(mktemp /private/tmp/mf-account-abi-191-changed.XXXXXX)
-trap 'rm -f "$MF_START_SLICE" "$MF_HOOK_SLICE" "$MF_TASK_ADDITIONS" "$MF_CHANGED_SOURCE"' EXIT HUP INT TERM
+MF_TASK_CHANGED=$(mktemp /private/tmp/mf-account-abi-191-task-changed.XXXXXX)
+trap 'rm -f "$MF_START_SLICE" "$MF_HOOK_SLICE" "$MF_TASK_ADDITIONS" "$MF_TASK_CHANGED"' EXIT HUP INT TERM
 
 fail() {
     echo "MFAccountScopeMetadata191 boundary source test failed: $1" >&2
@@ -67,8 +68,11 @@ sed -n '/^static void MFObservedViewDidAppearHook(UIViewController \*controller,
 
 # RED gate: the existing main-thread lifecycle seam must reduce its UIKit
 # receiver to bounded immutable metadata before either platform queue sees it.
-contains "$MF_HOOK_SLICE" 'Class controllerClass = object_getClass(controller);' \
-    'central hook does not derive controller Class metadata'
+contains "$MF_HOOK_SLICE" \
+    'class_getName(object_getClass(controller))' \
+    'controller Class result must be used only as the class_getName argument'
+reject "$MF_HOOK_SLICE" '(^|[^[:alnum:]_])Class[[:space:]]+[[:alnum:]_]+' \
+    'central hook must not retain the controller Class result in a variable'
 
 for import in \
     '#import "MFQQAccountScopeMetadataProbe.h"' \
@@ -116,8 +120,7 @@ my @tokens = (
     'MFObservedOriginalViewDidAppear(controller, selector, animated);',
     'observeControllerDidAppear:controller];',
     'observeViewControllerDidAppear:controller];',
-    'Class controllerClass = object_getClass(controller);',
-    'class_getName(controllerClass)',
+    'class_getName(object_getClass(controller))',
     'NSString *controllerClassName',
     'observeVisibleControllerClassName:controllerClassName];',
 );
@@ -134,9 +137,9 @@ then
 fi
 
 count_exactly "$MF_HOOK_SLICE" 'object_getClass(controller)' 1 \
-    'central hook must derive Class exactly once'
-count_exactly "$MF_HOOK_SLICE" 'class_getName(controllerClass)' 1 \
-    'central hook must derive the class-name bytes exactly once'
+    'central hook must derive Class exactly once and only inline'
+count_exactly "$MF_HOOK_SLICE" 'class_getName(object_getClass(controller))' 1 \
+    'central hook must pass the sole Class result directly to class_getName'
 contains "$MF_HOOK_SLICE" 'MFAccountScopeMetadataMaximumIdentifierBytes + 1' \
     'class-name C string must use a bounded overlength probe'
 contains "$MF_HOOK_SLICE" 'controllerClassNameLength > 0' \
@@ -298,30 +301,43 @@ if ! git -C "$MF_PROJECT_DIR" diff --quiet "$MF_PROTECTED_BASE" -- \
     fail 'protected WeChat/SmallWindow/transport/Store/Dock/adapter domain changed'
 fi
 
-git -C "$MF_PROJECT_DIR" diff --name-only "$MF_PROTECTED_BASE" -- \
-    QuickReply Makefile tests SmallWindow Tweak.xm MFVersion.h \
-    > "$MF_CHANGED_SOURCE"
+[ -f "$MF_CONTROL" ] || fail 'root control file is missing'
+MF_CONTROL_VERSION=$(awk '$1 == "Version:" { print $2; exit }' "$MF_CONTROL")
+case "$MF_CONTROL_VERSION" in
+    0.8.8-190|0.8.8-191)
+        ;;
+    *)
+        fail "Task 4 scope gate encountered an unsupported control version: $MF_CONTROL_VERSION"
+        ;;
+esac
+(
+    git -C "$MF_PROJECT_DIR" diff --name-only "$MF_TASK_BASE" --
+    git -C "$MF_PROJECT_DIR" ls-files --others --exclude-standard
+) | LC_ALL=C sort -u > "$MF_TASK_CHANGED"
 while IFS= read -r changed; do
     case "$changed" in
-        QuickReply/MFAccountScopeMetadataScanner.h|\
-        QuickReply/MFAccountScopeMetadataScanner.m|\
-        QuickReply/MFQQAccountScopeMetadataProbe.h|\
-        QuickReply/MFQQAccountScopeMetadataProbe.m|\
-        QuickReply/MFDouyinAccountScopeMetadataProbe.h|\
-        QuickReply/MFDouyinAccountScopeMetadataProbe.m|\
         QuickReply/MFPlatformQuickReplyRuntime.m|\
-        Makefile|tests/run.sh|\
-        tests/MFAccountScopeMetadataScannerTests.m|\
-        tests/MFAccountScopeMetadataScannerSourceTests.sh|\
-        tests/MFQQAccountScopeMetadataProbeSourceTests.sh|\
-        tests/MFDouyinAccountScopeMetadataProbeSourceTests.sh|\
-        tests/MFAccountScopeMetadata191BoundarySourceTests.sh)
-            ;;
-        *)
-            fail "source outside the pre-revision 191 allowlist changed: $changed"
+        tests/MFAccountScopeMetadata191BoundarySourceTests.sh|\
+        tests/run.sh)
+            continue
             ;;
     esac
-done < "$MF_CHANGED_SOURCE"
+    if [ "$MF_CONTROL_VERSION" = '0.8.8-191' ]; then
+        case "$changed" in
+            control|\
+            tests/MFWorkspaceOrientationCleanControlSourceTests.sh|\
+            tests/MFBootstrapHandoff182SourceTests.sh|\
+            tests/MFCrossAspectPresentation183SourceTests.sh|\
+            tests/MFAtomicBootstrapReveal184SourceTests.sh|\
+            tests/MFColdBootstrapHandoff185SourceTests.sh|\
+            tests/MFApplicationUnderlayBootstrap186SourceTests.sh|\
+            docs/evidence/191_ACCOUNT_SCOPE_METADATA_DISCOVERY.md)
+                continue
+                ;;
+        esac
+    fi
+    fail "file outside the Task 4/later-191 compatibility allowlist changed: $changed"
+done < "$MF_TASK_CHANGED"
 
 count_exactly "$MF_RUNNER" 'MFAccountScopeMetadata191BoundarySourceTests.sh' 1 \
     '191 boundary suite runner membership must be exactly one'

@@ -2509,9 +2509,8 @@ static void MFObservedViewDidAppearHook(UIViewController *controller,
     [runtime observeControllerDidAppear:controller];
     [[MFPlatformConversationABIDiagnosticProbe sharedProbe]
         observeViewControllerDidAppear:controller];
-    Class controllerClass = object_getClass(controller);
     const char *controllerClassNameBytes =
-        controllerClass != Nil ? class_getName(controllerClass) : NULL;
+        class_getName(object_getClass(controller));
     size_t controllerClassNameLength = controllerClassNameBytes != NULL ?
         strnlen(controllerClassNameBytes,
                 MFAccountScopeMetadataMaximumIdentifierBytes + 1) : 0;
