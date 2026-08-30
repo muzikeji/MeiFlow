@@ -167,6 +167,8 @@ FOUNDATION_EXPORT NSUInteger const MFAccountScopeMetadataMaximumTokensPerIdentif
 @property (nonatomic, assign, readonly) BOOL implementationOffsetKnown;
 @property (nonatomic, assign, readonly) uint64_t implementationOffset;
 @property (nonatomic, assign, readonly) BOOL strongAccountAnchorMatched;
+@property (nonatomic, assign, readonly) BOOL memberStrongAccountAnchorMatched;
+@property (nonatomic, assign, readonly) BOOL derivedCurrentUserSubjectMatched;
 @property (nonatomic, assign, readonly) BOOL genericContainerOnly;
 @property (nonatomic, assign, readonly) BOOL conversationExcluded;
 @property (nonatomic, assign, readonly) BOOL getterShapeMatched;
@@ -291,18 +293,26 @@ startup
 account-surface
 startup-background-queue
 existing-platform-view-did-appear
-host-mismatch
 duplicate-surface
 surface-not-relevant
 observed-class-limit
 surface-scan-limit
 ```
 
-Closed account-surface class-name vocabulary:
+Closed account-surface class-name rules:
 
 ```text
-account profile login logout passport security setting settings switch
+single-token surface anchors:
+account profile login logout passport security setting settings switch auth authentication authorization identity
+
+exact paired surface anchors:
+user + center
+personal + center
 ```
+
+`MFAccountScopeMetadataIdentifierLooksLikeAccountSurface` returns true only for a single-token anchor or one complete exact
+pair. `user`, `personal` or `center` alone is not a trigger. This lets a late-loaded `UserCenterViewController` cause one bounded
+rescan without allowing generic user/list/center pages to consume the four-surface budget independently.
 
 Exact metadata rule version and vocabularies:
 
@@ -310,6 +320,7 @@ Exact metadata rule version and vocabularies:
 ruleVersion=account-metadata-v2
 strong account anchors: account profile passport login auth authentication authorization identity
 generic discovery containers: user manager service center context current active default
+derived current-user subject: exact current token + exact user token + getter shape
 current tokens: current active self local default
 login transition tokens: login signin signon authorize authorization
 logout transition tokens: logout signout logoff
@@ -318,9 +329,10 @@ conversation exclusions: peer contact conversation chat message session
 ```
 
 Bare `uid`, `uin`, `id`, `open`, `user`, `manager`, `service`, `center`, `context`, `current`, `active`, `default` and
-`session` never create account-value metadata. Generic containers may keep an App-owned class inside the bounded discovery
-set, but a member is emitted only when its combined class/member tokens contain a strong account anchor and no conversation
-exclusion token.
+`session` never create account-value metadata. The one narrow derived exception is an exact `current` + exact `user` pair with
+getter shape and no conversation exclusion; it may emit `current-account-getter-metadata` with
+`derivedCurrentUserSubjectMatched=1`, but it never creates `account-value-metadata`. This preserves common `currentUser`
+discovery without admitting `peerUid`, `currentUID` or generic user-manager methods.
 
 Tokenizer algorithm:
 
@@ -351,18 +363,22 @@ Rules:
    standardized/resolved `.app` root whose Mach-O is inside a `.framework` component or has `.dylib` extension. It rejects
    `/System/Library`, `/usr/lib`, MeiFlow, other injected images, sibling/prefix-collision bundles, unresolved paths and any
    path escaping the App root. Full paths are discarded immediately after origin/basename calculation.
-3. A class enters bounded discovery when its tokens intersect either strong anchors or generic discovery containers. Generic
-   container match alone sets `genericContainerOnly=YES` and cannot emit a candidate.
+3. A class enters bounded discovery when its tokens intersect either strong anchors or generic discovery containers. For each
+   evaluated member, `genericContainerOnly=YES` means the combined class/member tokens contain no strong anchor. Such a member
+   cannot emit a candidate except the exact derived current-user getter rule in item 5; a member-level strong anchor changes the
+   flag to `NO` even when the class entered discovery through generic tokens.
 4. If combined class/member tokens contain `peer`, `contact`, `conversation`, `chat`, `message` or `session`, set
    `conversationExcluded=YES`, increment the exclusion count and emit no candidate.
-5. `current-account-getter-metadata` requires a current token, a strong account anchor and getter shape.
-6. `account-value-metadata` requires a strong account anchor. `getterShapeMatched` is recorded separately; a generic
-   account-value row with getterShapeMatched=0 is never counted as getter metadata in Task 8.
+5. `current-account-getter-metadata` requires a current token, getter shape, and either a strong account anchor or the exact
+   derived current-user subject pair. Bare `currentUID`, `currentUIN`, `currentID` and `currentValue` do not satisfy the pair.
+6. `account-value-metadata` requires a strong account anchor in the member tokens themselves and getter shape. A strong anchor
+   that exists only in the owner class does not turn unrelated members such as `sharedInstance`, `description` or setters into
+   account-value metadata. This category remains auxiliary and is never counted as current-account getter metadata in Task 8.
 7. A transition-named row requires its exact login/logout/switch token and a strong account anchor. It records only name/ABI
    metadata. It does not prove registration, callback delivery, commit ordering or observer authority.
 8. Getter shape is: property metadata with a bounded scalar/object attribute, or a method with exactly two Objective-C
    arguments, no colon, and return encoding beginning with `@`, `q`, `Q`, `i` or `I`. No method is invoked to verify value.
-9. The first matching transition/current/account category wins. Every emitted candidate records all six rule booleans and
+9. The first matching transition/current/account category wins. Every emitted candidate records all eight rule booleans and
    `ruleVersion=account-metadata-v2`.
 10. `no-candidate` is permitted only when no truncation and no unresolved image ownership occurred. External, fully resolved
     images are counted and deliberately excluded; unresolved ownership makes `evidenceComplete=NO` and terminal reason
@@ -404,6 +420,7 @@ Create synthetic direct metadata owners in `tests/MFAccountScopeMetadataScannerT
 @end
 
 @interface MFUserManager : NSObject
+- (id)currentUser;
 - (id)currentUID;
 - (id)currentValue;
 @end
@@ -424,6 +441,10 @@ NSCAssert([MFAccountScopeMetadataTokenizeIdentifier(@"current_account-user")
 NSCAssert(MFAccountScopeMetadataTokenizeIdentifier(
     [@"A" stringByPaddingToLength:257 withString:@"A" startingAtIndex:0]).count == 0, @"");
 NSCAssert(MFAccountScopeMetadataTokenizeIdentifier(@"account\nvalue").count == 0, @"");
+NSCAssert(MFAccountScopeMetadataIdentifierLooksLikeAccountSurface(@"UserCenterViewController"), @"");
+NSCAssert(MFAccountScopeMetadataIdentifierLooksLikeAccountSurface(@"AccountSecurityViewController"), @"");
+NSCAssert(!MFAccountScopeMetadataIdentifierLooksLikeAccountSurface(@"UserListViewController"), @"");
+NSCAssert(!MFAccountScopeMetadataIdentifierLooksLikeAccountSurface(@"GenericCenterViewController"), @"");
 NSCAssert([MFAccountScopeMetadataPercentEncodeLogValue(@"setAccount:value", 256)
     isEqualToString:@"setAccount:value"], @"");
 NSCAssert([MFAccountScopeMetadataPercentEncodeLogValue(@"@16@0:8 ^v", 256)
@@ -433,26 +454,32 @@ NSCAssert(MFAccountScopeMetadataPercentEncodeLogValue(@"bad\nvalue", 256) == nil
 
 Require exact enum→token mappings and immutable-copy behavior for candidate/result arrays.
 
-Add pure component-boundary image-origin fixtures:
+Create one real `mkdtemp`/`NSTemporaryDirectory` fixture tree during the host test: an exact `QQ.app` directory with an empty
+main-executable file, an embedded framework file, an embedded dylib file, an in-bundle `MeiFlow.dylib`, a sibling
+`QQ.app.fake`, an outside file, and an in-bundle symlink that resolves to that outside file. Use the actual created paths so
+standardization/symlink resolution is exercised rather than classifying nonexistent lexical strings. Require:
 
 ```text
-/private/var/containers/Bundle/Application/X/QQ.app/QQ
+<fixture>/QQ.app/QQ
   -> main-executable
-/private/var/containers/Bundle/Application/X/QQ.app/Frameworks/AccountKit.framework/AccountKit
+<fixture>/QQ.app/Frameworks/AccountKit.framework/AccountKit
   -> embedded-framework
-/private/var/containers/Bundle/Application/X/QQ.app/Frameworks/libPassport.dylib
+<fixture>/QQ.app/Frameworks/libPassport.dylib
   -> embedded-dylib
-/private/var/containers/Bundle/Application/X/QQ.app.fake/Frameworks/AccountKit.framework/AccountKit
+<fixture>/QQ.app/Frameworks/MeiFlow.dylib
   -> external
-/System/Library/Frameworks/Accounts.framework/Accounts
+<fixture>/QQ.app.fake/Frameworks/AccountKit.framework/AccountKit
   -> external
-/usr/lib/TweakInject/MeiFlow.dylib
+<fixture>/Outside/Accounts.framework/Accounts
+  -> external
+<fixture>/QQ.app/Frameworks/Escape.framework/Escape -> symlink to <fixture>/Outside/Escape
   -> external
 empty/unresolvable path
   -> unresolved
 ```
 
-Require that returned candidates retain only basenames/origin tokens and never retain any fixture full path.
+Require that returned candidates retain only basenames/origin tokens and never retain any fixture full path; remove only this
+test-owned temporary fixture at test teardown.
 
 - [ ] **Step 2: Write the failing direct metadata scan tests**
 
@@ -460,7 +487,15 @@ Build a configuration whose discovery/strong-anchor/transition/exclusion vocabul
 `MFAccountScopeMetadataScanRuntime`, and assert:
 
 ```objc
-NSCAssert(result.candidates.count == 6, @"");
+NSMutableArray<MFAccountScopeMetadataCandidate *> *syntheticCandidates =
+    [NSMutableArray array];
+for (MFAccountScopeMetadataCandidate *row in result.candidates) {
+    if ([row.className hasPrefix:@"MFAccountScopeSynthetic"] ||
+        [row.className isEqualToString:@"MFUserManager"]) {
+        [syntheticCandidates addObject:row];
+    }
+}
+NSCAssert(syntheticCandidates.count == 7, @"");
 NSCAssert(MFAccountScopeSyntheticInvocationCount == 0, @"");
 NSCAssert(result.terminalReason == MFAccountScopeMetadataTerminalReasonComplete, @"");
 NSCAssert(!result.truncated, @"");
@@ -476,16 +511,25 @@ MFAccountScopeSyntheticManager/currentUserAccount/instance-method/current-accoun
 MFAccountScopeSyntheticManager/accountDidChange:/instance-method/switch-transition-named-metadata
 MFAccountScopeSyntheticManager/logoutCompleted/instance-method/logout-transition-named-metadata
 MFAccountScopeSyntheticChild/loginCompleted/instance-method/login-transition-named-metadata
+MFUserManager/currentUser/instance-method/current-account-getter-metadata
 ```
 
-Require `MFUserManager/currentUID` to be absent because bare UID plus generic user/manager has no strong account anchor. Require
+Filter/index the seven required rows through `syntheticCandidates`, not the global result count. The scanner/model classes are
+compiled into the host test executable and therefore share its main-executable origin; they may legitimately contribute extra
+host-only metadata rows that cannot occur in the target App because `MeiFlow.dylib` is external there. The test must still fail
+on truncation and must verify the exact synthetic subset.
+
+Require `MFUserManager/currentUser` to set `derivedCurrentUserSubjectMatched=1` and
+`strongAccountAnchorMatched=0`, `memberStrongAccountAnchorMatched=0` and `genericContainerOnly=1`. Require
+`MFUserManager/currentUID` to be absent because bare UID plus generic user/manager has
+no strong or derived current-user anchor. Require
 `peerAccountSession` to be absent and increment `conversationExcludedMemberCount` because `peer`/`session` excludes the otherwise
 strong `account` token. Require `MFUserManager/currentValue` to produce no candidate.
 
 The child result must not duplicate inherited parent methods/properties because scanner uses only
 `class_copyMethodList`/`class_copyPropertyList` on each exact class/metaclass. Method records require bounded type encoding,
 argument count, exact direct owner identity, App-owned owner/implementation basenames and origins, diagnostic offset, ruleVersion,
-and six rule booleans. Property records require bounded attributes, argumentCount=0, empty typeEncoding, App-owned owner image,
+and eight rule booleans. Property records require bounded attributes, argumentCount=0, empty typeEncoding, App-owned owner image,
 implementation origin `none`, offsetKnown=NO and offset=0.
 
 - [ ] **Step 3: Run RED**
@@ -567,12 +611,13 @@ public API contains no id/Class/UIViewController/native receiver input except in
 no objc_msgSend/NSInvocation/performSelector/valueForKey/object_getIvar/method_invoke
 no NSLog, account values, HMAC, key, snapshot, Store, Dock, activation or transport import
 exact constants 32768/2048/256/128/96/256/256/512/32
-exact image-origin/account-rule enums, closed tokens, ruleVersion and classification priority
+exact image-origin/account-rule enums, single/paired surface rules, closed tokens, ruleVersion and classification priority
 component-boundary main executable/framework/dylib ownership; no fixed QQ/Aweme/AwemeCore basename admission
 system/usr/lib/MeiFlow/injected/prefix-collision/unresolved images excluded
 method requires App-owned owner+implementation; property requires App-owned owner
 result/model/log contains no full path or address
-bare uid/uin/id and generic container cannot qualify; current/transition require strong anchor
+bare uid/uin/id and generic container cannot qualify; current requires strong anchor or exact derived current-user getter;
+transition requires strong anchor; account-value requires member-level strong anchor plus getter shape
 peer/contact/conversation/chat/message/session excludes candidate and increments count
 class/method/property/result sorting before cap/use
 method/property enumeration is direct-list only
@@ -675,7 +720,8 @@ conversation-member candidates.
 
 Require `start` and `observeVisibleControllerClassName:` to call
 `MFQuickReplyCurrentProcessMatchesPlatform(MFQuickReplyPlatformQQ)` before state mutation or scan. Reject bundle-only checks,
-App version/build reads, extension admission and Douyin configuration symbols.
+App version/build reads, extension admission and Douyin configuration symbols. A host mismatch returns immediately with no
+`account-abi-191` row: scheduling a background summary solely for a mismatched host would itself violate the pre-schedule gate.
 
 - [ ] **Step 2: Define exact finite scan state**
 
@@ -728,7 +774,7 @@ event platform processSequence scan trigger triggerSource existingHookReused
 category memberKind ruleVersion class member directOwner ownerIdentityMatchesScannedClass
 types arguments propertyAttributes ownerImage implementationImage ownerImageOrigin implementationImageOrigin
 offsetKnown offset offsetDiagnosticOnly
-strongAccountAnchorMatched genericContainerOnly conversationExcluded getterShapeMatched transitionNameMatched classificationRuleMatched
+strongAccountAnchorMatched memberStrongAccountAnchorMatched derivedCurrentUserSubjectMatched genericContainerOnly conversationExcluded getterShapeMatched transitionNameMatched classificationRuleMatched
 metadataOnly mainThread privateInvocation receiverRead getterInvoked impCalled kvcRead ivarRead objectValueRead
 accountValueRead accountValueLogged uinRead uinLogged uidRead uidLogged nicknameRead nicknameLogged
 identityRead identityLogged hmacComputed keyRead secretCreated scopeTokenComputed scopeTokenLogged
@@ -774,8 +820,8 @@ For startup: `triggerSource=startup-background-queue existingHookReused=0`. For 
 `mach_continuous_time`/`mach_timebase_info`, emit integer `durationMs`, and always emit `mainThread=0`. Device maximum duration,
 visible jank observations and watchdog/fatal evidence are measured facts; 191 defines no invented pass/fail millisecond threshold.
 
-Executed scanner reasons use scanner terminal tokens. Suppressed reasons use `host-mismatch`, `duplicate-surface`,
-`surface-not-relevant`, `observed-class-limit`, or `surface-scan-limit`. `no-candidate` is a successful completed 191 scan,
+Executed scanner reasons use scanner terminal tokens. In-host suppressed reasons use `duplicate-surface`,
+`surface-not-relevant`, `observed-class-limit`, or `surface-scan-limit`. A host mismatch produces no probe row. `no-candidate` is a successful completed 191 scan,
 not an exception.
 
 - [ ] **Step 4: Add QQ privacy, dedup and truncation guards**
@@ -897,7 +943,8 @@ static NSUInteger const MFDouyinAccountScope191MaximumObservedControllerClasses 
 
 Create one serial queue named `com.xcode.meiflow.account-abi-191.douyin`. `start` schedules one background startup scan.
 `observeVisibleControllerClassName:` receives only a copied bounded class name from main and performs all state/scan/log work on
-the queue. No receiver or Class pointer crosses queues. No timer/retry/notification/new hook is installed.
+the queue. Both entrypoints return without scheduling, state mutation or logging when the exact Douyin host gate fails. No
+receiver or Class pointer crosses queues. No timer/retry/notification/new hook is installed.
 
 - [ ] **Step 3: Emit the exact Douyin schema**
 
@@ -1311,6 +1358,15 @@ file "$MF191_MAIN" "$MF191_PREFS" > "$MF191_AUDIT_DIR/file.txt"
 dwarfdump --uuid "$MF191_MAIN" "$MF191_PREFS" > "$MF191_AUDIT_DIR/uuid.txt"
 vtool -show-build "$MF191_MAIN" > "$MF191_AUDIT_DIR/main-vtool.txt"
 vtool -show-build "$MF191_PREFS" > "$MF191_AUDIT_DIR/prefs-vtool.txt"
+test "$(rg -c 'arm64e' "$MF191_AUDIT_DIR/file.txt")" -eq 2
+test "$(rg -c 'UUID: [0-9A-Fa-f-]{36}' "$MF191_AUDIT_DIR/uuid.txt")" -eq 2
+for build_record in \
+  "$MF191_AUDIT_DIR/main-vtool.txt" \
+  "$MF191_AUDIT_DIR/prefs-vtool.txt"; do
+  rg '^ platform IOS$' "$build_record"
+  rg '^    minos 17[.]1$' "$build_record"
+  rg '^      sdk [0-9]+([.][0-9]+)*$' "$build_record"
+done
 nm -m "$MF191_MAIN" | rg 'MFAccountScopeMetadataScanner|MFQQAccountScopeMetadataProbe|MFDouyinAccountScopeMetadataProbe' \
   > "$MF191_AUDIT_DIR/account-scope-symbols.txt"
 test "$(rg -c 'MFAccountScopeMetadataScanner' "$MF191_AUDIT_DIR/account-scope-symbols.txt")" -gt 0
@@ -1466,6 +1522,9 @@ Create an analysis directory outside the live sealed directory and capture preex
 ```bash
 MF191_ANALYSIS_DIR=$(mktemp -d /private/tmp/meiflow-088191-analysis.XXXXXX)
 ssh meiflow-iphone -o BatchMode=yes \
+  "launchctl print system/com.apple.SpringBoard | sed -n '/state = /p;/pid = /p'" \
+  > "$MF191_ANALYSIS_DIR/springboard-before-reload.txt"
+ssh meiflow-iphone -o BatchMode=yes \
   "find /var/mobile/Library/Logs/CrashReporter -type f \
    \( -name 'SpringBoard*' -o -name 'MeiFlow*' -o -name 'QQ*' -o -name 'Aweme*' \) -print" \
   | sort > "$MF191_ANALYSIS_DIR/crashes-before.txt"
@@ -1491,7 +1550,17 @@ ssh meiflow-iphone -o BatchMode=yes \
   "dpkg-query -s com.xcode.meiflow | sed -n '/^Status:/p;/^Version:/p;/^Architecture:/p'"
 ssh meiflow-iphone -o BatchMode=yes '/usr/bin/sbreload'
 ssh meiflow-iphone -o BatchMode=yes \
-  "launchctl print system/com.apple.SpringBoard | sed -n '/state = /p;/pid = /p'"
+  "launchctl print system/com.apple.SpringBoard | sed -n '/state = /p;/pid = /p'" \
+  | tee "$MF191_ANALYSIS_DIR/springboard-after-reload.txt"
+MF191_SB_PID_BEFORE=$(awk -F'= ' '/pid = /{gsub(/[^0-9]/, "", $2); print $2; exit}' \
+  "$MF191_ANALYSIS_DIR/springboard-before-reload.txt")
+MF191_SB_PID_AFTER=$(awk -F'= ' '/pid = /{gsub(/[^0-9]/, "", $2); print $2; exit}' \
+  "$MF191_ANALYSIS_DIR/springboard-after-reload.txt")
+test -n "$MF191_SB_PID_BEFORE"
+test -n "$MF191_SB_PID_AFTER"
+test "$MF191_SB_PID_BEFORE" != "$MF191_SB_PID_AFTER"
+rg 'state = running' "$MF191_ANALYSIS_DIR/springboard-before-reload.txt"
+rg 'state = running' "$MF191_ANALYSIS_DIR/springboard-after-reload.txt"
 ```
 
 Require `Status: install ok installed`, `Version: 0.8.8-191`, `Architecture: iphoneos-arm64e`, SpringBoard
@@ -1502,10 +1571,30 @@ After reload, before the first user UI action, run the Step 2 continuity sample 
 - [ ] **Step 4: Copy and compare actual main/Prefs binaries, build metadata and new crashes**
 
 ```bash
-scp -o BatchMode=yes meiflow-iphone:/usr/lib/TweakInject/MeiFlow.dylib \
+mkdir "$MF191_ANALYSIS_DIR/package-payload"
+ar p packages/com.xcode.meiflow_0.8.8-191_iphoneos-arm64e.deb data.tar.lzma \
+  > "$MF191_ANALYSIS_DIR/package-data.tar.lzma"
+tar -xf "$MF191_ANALYSIS_DIR/package-data.tar.lzma" \
+  -C "$MF191_ANALYSIS_DIR/package-payload"
+MF191_PACKAGE_MAIN="$MF191_ANALYSIS_DIR/package-payload/Library/MobileSubstrate/DynamicLibraries/MeiFlow.dylib"
+MF191_PACKAGE_PREFS="$MF191_ANALYSIS_DIR/package-payload/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs"
+test -f "$MF191_PACKAGE_MAIN"
+test -f "$MF191_PACKAGE_PREFS"
+
+MF191_REMOTE_MAIN_LINES=$(ssh meiflow-iphone -o BatchMode=yes \
+  "dpkg -L com.xcode.meiflow | awk '/\/MeiFlow[.]dylib$/{print}'")
+MF191_REMOTE_PREFS_LINES=$(ssh meiflow-iphone -o BatchMode=yes \
+  "dpkg -L com.xcode.meiflow | awk '/\/MeiFlowPrefs[.]bundle\/MeiFlowPrefs$/{print}'")
+test "$(printf '%s\n' "$MF191_REMOTE_MAIN_LINES" | sed '/^$/d' | wc -l | tr -d ' ')" -eq 1
+test "$(printf '%s\n' "$MF191_REMOTE_PREFS_LINES" | sed '/^$/d' | wc -l | tr -d ' ')" -eq 1
+MF191_REMOTE_MAIN=$(printf '%s\n' "$MF191_REMOTE_MAIN_LINES" | sed -n '1p')
+MF191_REMOTE_PREFS=$(printf '%s\n' "$MF191_REMOTE_PREFS_LINES" | sed -n '1p')
+case "$MF191_REMOTE_MAIN" in /*/MeiFlow.dylib) ;; *) exit 1 ;; esac
+case "$MF191_REMOTE_PREFS" in /*/MeiFlowPrefs.bundle/MeiFlowPrefs) ;; *) exit 1 ;; esac
+
+scp -o BatchMode=yes "meiflow-iphone:$MF191_REMOTE_MAIN" \
   "$MF191_ANALYSIS_DIR/device-MeiFlow.dylib"
-scp -o BatchMode=yes \
-  meiflow-iphone:/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs \
+scp -o BatchMode=yes "meiflow-iphone:$MF191_REMOTE_PREFS" \
   "$MF191_ANALYSIS_DIR/device-MeiFlowPrefs"
 dwarfdump --uuid "$MF191_ANALYSIS_DIR/device-MeiFlow.dylib" \
                   "$MF191_ANALYSIS_DIR/device-MeiFlowPrefs" \
@@ -1514,9 +1603,35 @@ vtool -show-build "$MF191_ANALYSIS_DIR/device-MeiFlow.dylib" \
   > "$MF191_ANALYSIS_DIR/device-main-vtool.txt"
 vtool -show-build "$MF191_ANALYSIS_DIR/device-MeiFlowPrefs" \
   > "$MF191_ANALYSIS_DIR/device-prefs-vtool.txt"
+dwarfdump --uuid "$MF191_PACKAGE_MAIN" "$MF191_PACKAGE_PREFS" \
+  > "$MF191_ANALYSIS_DIR/package-uuid.txt"
+vtool -show-build "$MF191_PACKAGE_MAIN" \
+  > "$MF191_ANALYSIS_DIR/package-main-vtool.txt"
+vtool -show-build "$MF191_PACKAGE_PREFS" \
+  > "$MF191_ANALYSIS_DIR/package-prefs-vtool.txt"
+
+for uuid_record in package-uuid device-uuid; do
+  rg -o '[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}' \
+    "$MF191_ANALYSIS_DIR/${uuid_record}.txt" | tr '[:lower:]' '[:upper:]' | sort \
+    > "$MF191_ANALYSIS_DIR/${uuid_record}-normalized.txt"
+done
+diff -u "$MF191_ANALYSIS_DIR/package-uuid-normalized.txt" \
+        "$MF191_ANALYSIS_DIR/device-uuid-normalized.txt"
+
+for binary in main prefs; do
+  rg '^ platform IOS$|^    minos |^      sdk ' \
+    "$MF191_ANALYSIS_DIR/package-${binary}-vtool.txt" \
+    > "$MF191_ANALYSIS_DIR/package-${binary}-build-normalized.txt"
+  rg '^ platform IOS$|^    minos |^      sdk ' \
+    "$MF191_ANALYSIS_DIR/device-${binary}-vtool.txt" \
+    > "$MF191_ANALYSIS_DIR/device-${binary}-build-normalized.txt"
+  diff -u "$MF191_ANALYSIS_DIR/package-${binary}-build-normalized.txt" \
+          "$MF191_ANALYSIS_DIR/device-${binary}-build-normalized.txt"
+done
 ```
 
-Compare both UUID/build records to Task 6 payload before user actions. Capture post-reload crash filenames and diff:
+Both normalized UUID sets and both normalized platform/minOS/SDK records must match the exact package payload before user
+actions. Capture post-reload crash filenames and diff:
 
 ```bash
 ssh meiflow-iphone -o BatchMode=yes \
@@ -1532,49 +1647,110 @@ Any new target crash is retained/copied as separate evidence and prevents a clea
 
 - [ ] **Step 5: Define privacy-safe action markers and continuity sampling**
 
-In Terminal B define helpers that append only host timestamp, platform, closed action ID, phase and role label:
+In Terminal B define helpers that append only host timestamp, monotonic action sequence, platform, closed action ID, phase,
+role label, raw byte/line counts and a SHA-256 of the current tail line; they never append an account value or raw tail content
+to an action marker:
 
 ```bash
+MF191_ACTION_SEQUENCE=0
 mf191_sample() {
+  MF191_SAMPLE_BYTES=$(wc -c < "$MEIFLOW_RAW" | tr -d ' ')
+  MF191_SAMPLE_LINES=$(wc -l < "$MEIFLOW_RAW" | tr -d ' ')
+  MF191_SAMPLE_TAIL_SHA256=$(tail -n 1 "$MEIFLOW_RAW" | shasum -a 256 | awk '{print $1}')
   {
     printf 'sampled_at='; date '+%Y-%m-%dT%H:%M:%S%z'
-    printf 'bytes='; wc -c < "$MEIFLOW_RAW"
-    printf 'lines='; wc -l < "$MEIFLOW_RAW"
+    printf 'bytes=%s\n' "$MF191_SAMPLE_BYTES"
+    printf 'lines=%s\n' "$MF191_SAMPLE_LINES"
     printf 'tail='; tail -n 1 "$MEIFLOW_RAW"
   } >> "$MEIFLOW_SAMPLES"
   tail -n 4 "$MEIFLOW_SAMPLES"
 }
 mf191_mark() {
-  printf 'action_at=%s platform=%s action=%s phase=%s role=%s\n' \
-    "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$1" "$2" "$3" "$4" \
-    >> "$MEIFLOW_MANIFEST"
+  case "$1:$2:$4" in
+    qq:qq-a-cold-launch:A|qq:qq-a-account-surfaces:A|qq:qq-a-restart:A|qq:qq-b-account-surfaces:B|qq:qq-b-restart:B) ;;
+    qq:qq-a-to-b:A-to-B|qq:qq-b-to-a:B-to-A|qq:qq-a-logout:none|qq:qq-logged-out-surfaces:none) ;;
+    douyin:douyin-a-cold-launch:A|douyin:douyin-a-account-surfaces:A|douyin:douyin-a-restart:A|douyin:douyin-b-account-surfaces:B|douyin:douyin-b-restart:B) ;;
+    douyin:douyin-a-to-b:A-to-B|douyin:douyin-b-to-a:B-to-A|douyin:douyin-a-logout:none|douyin:douyin-logged-out-surfaces:none) ;;
+    *) return 64 ;;
+  esac
+  case "$3" in before|after) ;; *) return 64 ;; esac
+  MF191_ACTION_SEQUENCE=$((MF191_ACTION_SEQUENCE + 1))
   mf191_sample
+  printf 'action_at=%s sequence=%s platform=%s action=%s phase=%s role=%s rawBytes=%s rawLines=%s tailSHA256=%s\n' \
+    "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$MF191_ACTION_SEQUENCE" "$1" "$2" "$3" "$4" \
+    "$MF191_SAMPLE_BYTES" "$MF191_SAMPLE_LINES" "$MF191_SAMPLE_TAIL_SHA256" \
+    >> "$MEIFLOW_MANIFEST"
 }
 ```
 
 Every action below requires `mf191_mark ... before ...`, the user action, then `mf191_mark ... after ...`. The marker proves
-coverage timing only; it does not prove an account callback fired.
+coverage timing only; it does not prove an account callback fired. The exact tuple table prevents a QQ marker from naming a
+Douyin action or an action from carrying the wrong A/B role. Task 8 must independently revalidate the same tuple table and
+require, for each action ID, exactly one before row and one after row with a strictly increasing sequence, strictly greater
+`rawBytes` and `rawLines`, and a different `tailSHA256`. Host timestamps have one-second precision and therefore need only be
+nondecreasing; sequence must increase strictly. These fields prove raw growth across a host-timestamped action interval;
+unless the concrete syslog prefix timestamp parser is separately validated, they must not be described as proof of device-time
+ordering or callback delivery.
 
 For a clean process restart use fixed absolute commands and accept remote exit 1 only as “already absent”:
 
 ```bash
-set +e
-ssh meiflow-iphone -o BatchMode=yes '/usr/bin/killall -TERM QQ'
-MF191_KILL_RC=$?
-set -e
+if ssh meiflow-iphone -o BatchMode=yes '/usr/bin/killall -TERM QQ'; then
+  MF191_KILL_RC=0
+else
+  MF191_KILL_RC=$?
+fi
 test "$MF191_KILL_RC" -eq 0 || test "$MF191_KILL_RC" -eq 1
 ```
 
 Use the same form with `Aweme`. After each user launch/restart, require exactly one target main PID:
 
 ```bash
-ssh meiflow-iphone -o BatchMode=yes \
-  'set -- $(/usr/bin/pgrep -x QQ); test "$#" -eq 1; printf "QQ_PID=%s\n" "$1"'
-ssh meiflow-iphone -o BatchMode=yes \
-  'set -- $(/usr/bin/pgrep -x Aweme); test "$#" -eq 1; printf "AWEME_PID=%s\n" "$1"'
+mf191_require_qq_pid() {
+  case "$1" in qq-*) ;; *) return 64 ;; esac
+  if ! MF191_PID_VALUE=$(ssh meiflow-iphone -o BatchMode=yes \
+    'set -- $(/usr/bin/pgrep -x QQ); test "$#" -eq 1; printf "%s\n" "$1"'); then
+    echo 'QQ target process identity is not exactly one PID' >&2
+    return 1
+  fi
+  printf 'pid_at=%s platform=qq action=%s process=QQ pid=%s\n' \
+    "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$1" "$MF191_PID_VALUE" \
+    | tee -a "$MF191_ANALYSIS_DIR/process-pids.txt"
+}
+mf191_require_aweme_pid() {
+  case "$1" in douyin-*) ;; *) return 64 ;; esac
+  if ! MF191_PID_VALUE=$(ssh meiflow-iphone -o BatchMode=yes \
+    'set -- $(/usr/bin/pgrep -x Aweme); test "$#" -eq 1; printf "%s\n" "$1"'); then
+    echo 'Aweme target process identity is not exactly one PID' >&2
+    return 1
+  fi
+  printf 'pid_at=%s platform=douyin action=%s process=Aweme pid=%s\n' \
+    "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$1" "$MF191_PID_VALUE" \
+    | tee -a "$MF191_ANALYSIS_DIR/process-pids.txt"
+}
 ```
 
-Zero or multiple PIDs is `NO-GO-TARGET-PROCESS-ABSENT`/invalid target-process evidence; do not continue that platform matrix.
+Zero, multiple, process-name-mismatched or action-window-unbound PIDs are
+`NO-GO-TARGET-PROCESS-INVALID`; do not continue that platform matrix. For each explicit restart, compare the recorded PID with
+the immediately preceding PID for that platform and require a different positive integer. The action marker timestamps, PID
+ledger and raw syslog `processName[pid]` prefix must bind the same process instance; a printed PID alone is not evidence of an
+executed startup scan.
+
+PID binding is mandatory after every one of the nine action IDs for each platform; “when applicable” is not permitted. Apply
+this fixed rule table:
+
+| Action kind | Required after-action PID relation |
+| --- | --- |
+| cold launch | exactly one PID; establish current platform process instance; bind an executed startup scan in raw |
+| explicit restart | exactly one PID; must differ from the preceding current PID; bind a new executed startup scan |
+| account surfaces | exactly one PID; must equal the current process instance |
+| A→B / B→A completion | exactly one PID; if unchanged, retain current instance; if changed, require a new executed startup scan before accepting the new current instance |
+| logout completion | exactly one PID; same change rule as transition; do not infer account state from PID |
+| logged-out surfaces | exactly one PID; must equal the current process instance |
+
+Invoke `mf191_require_qq_pid <exact-action-id>` or `mf191_require_aweme_pid <exact-action-id>` after the user action and before
+its after marker. Task 8 must reject a missing action/PID row, platform/action mismatch, same PID across an explicit restart,
+surface PID drift, or a changed transition/logout PID without a matching startup scan.
 
 - [ ] **Step 6: Execute and mark the QQ coverage matrix**
 
@@ -1592,7 +1768,7 @@ qq-a-logout            role=none
 qq-logged-out-surfaces role=none
 ```
 
-For each action: before marker/sample → user action → exactly-one PID check when applicable → after marker/sample. Account
+For each action: before marker/sample → user action → mandatory exact-action PID helper and relation check → after marker/sample. Account
 surfaces mean naturally available settings/profile/login-management/account/security pages. Do not write account names/IDs,
 open chats, tap Dock, trigger notification actions or enter DataLine.
 
@@ -1612,7 +1788,7 @@ douyin-a-logout            role=none
 douyin-logged-out-surfaces role=none
 ```
 
-Apply the same before/after markers, continuity samples, restart semantics and exactly-one PID gate. Do not enter chats, tap
+Apply the same before/after markers, continuity samples, mandatory per-action PID relation table and exactly-one PID gate. Do not enter chats, tap
 Dock, invoke high-level transfer, or trigger `chatDict`/`loadSessions` behavior.
 
 - [ ] **Step 8: Final-sample, foreground-stop and canonically seal the raw evidence**
@@ -1686,7 +1862,9 @@ git commit -m "Record 191 device capture boundaries"
 NO-GO-EVIDENCE-INVALID
 NO-GO-PRIVACY-SCHEMA
 NO-GO-CAPTURE-DISCONTINUOUS
-NO-GO-TARGET-PROCESS-ABSENT
+NO-GO-ACTION-MATRIX-INCOMPLETE
+NO-GO-TARGET-PROCESS-INVALID
+NO-GO-IMAGE-OWNERSHIP-UNRESOLVED
 NO-GO-TRUNCATED
 NO-GO-NO-CANDIDATE
 NO-GO-MISSING-GETTER-METADATA
@@ -1709,6 +1887,9 @@ field names and percent-encoded values obey the exact grammar; decoded metadata 
 platform is qq or douyin; trigger/category/memberKind/reason/ownerImageOrigin/implementationImageOrigin/ruleVersion are closed tokens
 numeric/boolean fields have exact grammar and range
 syslog prefix binds platform=qq only to process QQ and platform=douyin only to process Aweme; group restarts by exact PID
+manifest action rows obey the exact platform/action/role tuple table and have one before plus one after row per required action
+each after action has rawBytes/rawLines strictly greater than before, a different tailSHA256 and a strictly greater sequence
+every required action has exactly one bound PID ledger row; restart/surface/transition/logout relations obey the fixed PID table
 ownerImage/implementationImage are basenames only; no decoded full path
 no raw or percent-decoded pointer/IMP/object address shape
 every candidate row has one matching executed scan-summary
@@ -1721,17 +1902,45 @@ suppressed scans have executed=0 and zero candidate counts
 mainThread=0 for every executed scan/candidate; durationMs is present
 triggerSource/existingHookReused/newAccountScopeHookInstalled/hookInstallCountDelta are exact
 every expanded privacy/read/log/mutation field is present and zero
-accountValue/uid/uin/nickname/scopeToken/opaqueHandle/url/path/content/address never appear as values
-no HMAC/key/value/snapshot/Store/Dock/activation behavior marker appears
+no non-metadata field carries an accountValue/uid/uin/nickname/scopeToken/opaqueHandle/url/path/content/address value;
+the required zero-field names themselves are allowed
+no positive/nonzero HMAC/key/value/snapshot/Store/Dock/activation behavior marker appears beyond the required zero fields
 unresolved ownership or truncation cannot use reason=no-candidate
 ```
+
+Before parsing the real raw file, give the temporary parser/classifier a `--self-test` mode and generate privacy-safe synthetic
+fixtures in `MF191_ANALYSIS_DIR` (never in the sealed directory). The self-test must fail until the corresponding validation and
+decision rule exists, then require these exact outcomes:
+
+| Synthetic fixture | Required result |
+| --- | --- |
+| exact schema, exact markers/PID, current getter plus all three transition-named categories | `METADATA-REVIEW-REQUIRED` |
+| source/package SHA/control/install/UUID/build binding mismatch | `NO-GO-EVIDENCE-INVALID` |
+| raw disconnect, missing capture stop/seal, nonadvancing canonical samples or open raw handle | `NO-GO-CAPTURE-DISCONTINUOUS` |
+| duplicate/extra/missing key or malformed percent value | `NO-GO-PRIVACY-SCHEMA` |
+| any expanded zero field set to `1` | `NO-GO-PRIVACY-SCHEMA` |
+| missing before/after action marker or uncovered tail | `NO-GO-ACTION-MATRIX-INCOMPLETE` |
+| platform/action/role tuple mismatch | `NO-GO-ACTION-MATRIX-INCOMPLETE` |
+| before/after rows exist but bytes/lines/tail hash do not advance | `NO-GO-ACTION-MATRIX-INCOMPLETE` |
+| zero/multiple/mismatched target PID | `NO-GO-TARGET-PROCESS-INVALID` |
+| missing after-action PID, surface PID drift or same PID across explicit restart | `NO-GO-TARGET-PROCESS-INVALID` |
+| `truncated=1` | `NO-GO-TRUNCATED` |
+| unresolved image ownership with no truncation | `NO-GO-IMAGE-OWNERSHIP-UNRESOLVED` |
+| valid complete zero-candidate ledger | `NO-GO-NO-CANDIDATE` |
+| getter-shaped `account-value-metadata` only | `NO-GO-MISSING-GETTER-METADATA` |
+| current getter plus logout/switch but no login row | `NO-GO-MISSING-LOGIN-METADATA` |
+| current getter plus login/switch but no logout row | `NO-GO-MISSING-LOGOUT-METADATA` |
+| current getter plus login/logout but no switch row | `NO-GO-MISSING-SWITCH-METADATA` |
+
+Run `perl "$MF191_ANALYSIS_DIR/account-abi-191-parser.pl" --self-test`, capture its exit/output, and hash the parser, fixtures,
+self-test output and later real TSV/summary independently. Do not parse or classify the real evidence if any self-test fails.
 
 Parser output is a TSV with metadata only:
 
 ```text
 platform processSequence scan trigger triggerSource category memberKind ruleVersion class member types arguments
 propertyAttributes directOwner ownerImage implementationImage ownerImageOrigin implementationImageOrigin
-offsetKnown offset strongAccountAnchorMatched genericContainerOnly conversationExcluded getterShapeMatched
+offsetKnown offset strongAccountAnchorMatched memberStrongAccountAnchorMatched derivedCurrentUserSubjectMatched genericContainerOnly conversationExcluded getterShapeMatched
 transitionNameMatched classificationRuleMatched
 ```
 
@@ -1764,22 +1973,28 @@ invoked values, discovered registration, or observed callback delivery.
 - [ ] **Step 3: Apply the exact final-decision algorithm**
 
 ```text
-if package/source/device identity or required matrix evidence is invalid:
+if source commit, package SHA/control, installed package version/architecture,
+        target device identity, or package-to-installed main/Prefs UUID/build binding is invalid:
     NO-GO-EVIDENCE-INVALID
 else if exact log key/grammar/privacy/address/path gate fails:
     NO-GO-PRIVACY-SCHEMA
-else if foreground capture/continuity/action-tail/seal gate fails:
+else if foreground capture/continuity/seal gate fails:
     NO-GO-CAPTURE-DISCONTINUOUS
-else if any required QQ/Aweme action window lacks exactly one target main process:
-    NO-GO-TARGET-PROCESS-ABSENT
+else if any required before/after action marker or action-tail coverage is missing:
+    NO-GO-ACTION-MATRIX-INCOMPLETE
+else if any required QQ/Aweme action window has zero, multiple, mismatched or unbound target main PIDs:
+    NO-GO-TARGET-PROCESS-INVALID
 else if any executed scan is truncated:
     NO-GO-TRUNCATED
-else if unresolvedImages > 0 or evidenceComplete == 0:
-    NO-GO-TRUNCATED
+else if unresolvedImages > 0 or terminalReason == image-ownership-unresolved:
+    NO-GO-IMAGE-OWNERSHIP-UNRESOLVED
+else if evidenceComplete == 0:
+    NO-GO-EVIDENCE-INVALID
 else if total unique candidates == 0:
     NO-GO-NO-CANDIDATE
-else if no row has strongAccountAnchorMatched=1 and getterShapeMatched=1
-        and category in {current-account-getter-metadata, account-value-metadata}:
+else if no row has getterShapeMatched=1
+        and (strongAccountAnchorMatched=1 or derivedCurrentUserSubjectMatched=1)
+        and category == current-account-getter-metadata:
     NO-GO-MISSING-GETTER-METADATA
 else if no strong-anchored login-transition-named-metadata row exists:
     NO-GO-MISSING-LOGIN-METADATA
@@ -1791,10 +2006,19 @@ else:
     METADATA-REVIEW-REQUIRED
 ```
 
-Bare UID/UIN/ID, generic-container-only and getterShapeMatched=0 account-value rows never satisfy getter metadata. Transition
+The first guard is deliberately limited to source/package/install/device identity binding. It does not absorb log schema/privacy,
+raw continuity/seal, action marker/tail completeness or action PID validity; those failure domains belong exclusively to the
+following dedicated states, in the shown priority order.
+
+`account-value-metadata` is auxiliary discovery output only and never satisfies the current-account getter gate, even when it
+has getter shape; this prevents service locators such as `sharedAccountCenter` from being promoted to a current-account source.
+Bare UID/UIN/ID, generic-container-only rows outside the exact derived current-user rule, and getterShapeMatched=0 rows never
+satisfy getter metadata. Transition
 rows must separately carry their corresponding transition token and a strong account anchor. `METADATA-REVIEW-REQUIRED` is the
-highest possible 191 state: it means only that the user may inspect metadata and explicitly select one getter candidate and one
-observer candidate for a separately designed 192 proof. It is not registration discovery, observer authority, ABI admission,
+highest possible 191 state: it means only that the user may inspect metadata and explicitly select one current-account
+getter-shaped row plus one transition-named row as bounded hypotheses for a separately designed 192 proof. The transition row
+must not be renamed an observer candidate: 191 cannot distinguish a callback/registration surface from an internal action by
+metadata name alone. This state is not registration discovery, observer authority, ABI admission,
 value proof, HMAC proof, account transition proof, snapshot authority or implementation authorization.
 
 - [ ] **Step 4: Complete the durable evidence document**
@@ -1846,7 +2070,9 @@ git commit -m "Classify 191 account metadata evidence"
 
 Report the two platform decisions, evidence path, source/package commit, installed UUID/PIDs and exact unresolved boundary.
 Do not invoke `writing-plans` for 192 and do not implement HMAC/account-value reads. The next task exists only if the user
-reviews 191 metadata and explicitly selects one getter candidate plus one observer candidate per platform for a new 192 design.
+reviews 191 metadata and explicitly selects one current-account getter-shaped row plus one transition-named hypothesis per
+platform for a new 192 design; that design must first establish whether the transition hypothesis is an observer/callback or an
+internal action before invoking it or relying on it.
 
 ---
 
@@ -1884,10 +2110,13 @@ Before executing this plan, the executor must confirm:
       embedded framework/dylib coverage are tested.
 - [ ] Method owner and implementation images are both App-owned; property owner image is App-owned; full paths/addresses never
       enter result/log/evidence.
-- [ ] Strong-anchor/getter-shape/transition-named/conversation-exclusion rules and `account-metadata-v2` are identical across
+- [ ] Strong-anchor/derived-current-user/getter-shape/transition-named/conversation-exclusion rules and `account-metadata-v2` are identical across
       model, probes, parser and classification.
-- [ ] Bare UID/UIN/ID and generic containers cannot satisfy getter metadata; conversation/session names cannot become account
-      candidates.
+- [ ] Bare UID/UIN/ID and generic containers cannot satisfy getter metadata; only exact current+user+getter shape may use the
+      derived subject rule; conversation/session names cannot become account candidates.
+- [ ] `account-value-metadata` remains auxiliary and cannot satisfy the Task 8 current-account getter gate, even when its ABI
+      has getter shape; it also requires a member-level strong account anchor so an account-named owner does not emit all of its
+      unrelated methods.
 - [ ] Every scan path is finite and executes on the independent platform serial background queue; there is no timer, retry or
       new hook, and main forwards only bounded class-name metadata.
 - [ ] QQ/Douyin host/config/state/results are independent.
@@ -1896,17 +2125,21 @@ Before executing this plan, the executor must confirm:
 - [ ] HMAC/key/account value/snapshot/Store/Dock/activation are absent from 191 implementation tasks.
 - [ ] QQ/Douyin production, WeChat, SmallWindow and P1A 189/190 behavior remain protected.
 - [ ] Package revision is exactly 191 while runtime/build/schema remain `0.8.8`/`808`/`68`.
-- [ ] Zero candidates, unresolved ownership and truncated scans lead to their exact NO-GO, not broader scanning or guessed
-      invocation.
+- [ ] Zero candidates, unresolved image ownership, incomplete action coverage, invalid target-process identity and truncated
+      scans lead to distinct exact NO-GO states, not broader scanning or guessed invocation.
 - [ ] Local package audit uses `ar p` + `tar`, enumerates and lints every target plist with current expected count 8, and does
       not require the whole packages directory to contain one file or use old business-token absence as a gate.
 - [ ] Foreground Terminal C logger and two advancing continuity samples exist before any upload/install/reload mutation.
 - [ ] Device capture includes privacy-safe before/after markers and samples for A restart, A→B, B restart, B→A and logout for
-      QQ and Douyin under one continuous logger; markers are described only as coverage.
+      QQ and Douyin under one continuous logger; exact platform/action/role tuples, strictly advancing sequence/bytes/lines and
+      changed tail hashes are parser-checked, and markers are described only as coverage.
 - [ ] Device identity uses unique idevice_id, lsof/proxy gate, canonical dpkg-query/sbreload/launchctl, actual main+Prefs
-      dwarfdump/vtool, crash checks, exact-one target PID and absolute killall exit-1 semantics.
+      paths uniquely resolved from `dpkg -L`, dwarfdump/vtool comparison, crash checks, mandatory per-action exact-one target PID
+      and absolute killall exit-1 semantics; missing, multiple or mismatched PIDs are never mislabeled as merely absent or as
+      scanner truncation.
 - [ ] Task 8 parser lives in an independent analysis directory, is hashed, enforces exact schema/privacy/path/address rules and
       never calls transition-named metadata an observer.
-- [ ] `METADATA-REVIEW-REQUIRED` is the maximum state and still requires user selection of one getter plus one observer candidate
-      per platform before a separate 192 design.
+- [ ] `METADATA-REVIEW-REQUIRED` is the maximum state and still requires user selection of one current-account getter-shaped row
+      plus one transition-named hypothesis per platform before a separate 192 design; the plan never relabels that hypothesis as
+      a confirmed observer.
 - [ ] Evidence levels remain separate and Task 8 stops for user review before 192.
