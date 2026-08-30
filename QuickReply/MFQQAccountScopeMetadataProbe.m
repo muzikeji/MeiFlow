@@ -28,6 +28,24 @@ static NSString *MFQQAccountScope191Boolean(BOOL value) {
     return value ? @"1" : @"0";
 }
 
+static NSString *MFQQAccountScope191TerminalReason(
+    MFAccountScopeMetadataScanResult *result
+) {
+    NSString *reason = MFAccountScopeMetadataTerminalReasonToken(
+        result.terminalReason
+    );
+    if (![reason isEqualToString:@"no-candidate"]) {
+        return reason;
+    }
+    if (result.unresolvedImageCount > 0) {
+        return @"image-ownership-unresolved";
+    }
+    if (result.truncated) {
+        return @"result-limit";
+    }
+    return reason;
+}
+
 MFAccountScopeMetadataScanConfiguration *MFQQAccountScope191Configuration(void) {
     static MFAccountScopeMetadataScanConfiguration *configuration;
     static dispatch_once_t onceToken;
@@ -197,14 +215,9 @@ MFAccountScopeMetadataScanConfiguration *MFQQAccountScope191Configuration(void) 
     }
     BOOL evidenceComplete = result.evidenceComplete && !result.truncated &&
         result.unresolvedImageCount == 0;
-    NSString *reason = MFAccountScopeMetadataTerminalReasonToken(result.terminalReason);
+    NSString *reason = MFQQAccountScope191TerminalReason(result);
     if (result.truncated || result.unresolvedImageCount > 0) {
         evidenceComplete = NO;
-        if (result.unresolvedImageCount > 0) {
-            reason = @"image-ownership-unresolved";
-        } else {
-            reason = @"result-limit";
-        }
     }
     [self emitSummaryForTrigger:trigger
                   triggerSource:triggerSource

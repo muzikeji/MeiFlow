@@ -52,21 +52,49 @@ require "$MF_HEADER" '- (void)observeVisibleControllerClassName:(NSString *)cont
 require "$MF_HEADER" 'MFQQAccountScope191Configuration(void);' 'QQ configuration API is missing'
 reject "$MF_HEADER" 'UIViewController|\bid\b|\bClass\b' 'public QQ probe API must not admit native objects'
 
-for token in account profile passport login auth authentication authorization identity user manager service center context current active default; do
-    require "$MF_SOURCE" "@\"$token\"" "owner-discovery token is missing: $token"
-done
-for token in account profile passport login auth authentication authorization identity; do
-    require "$MF_SOURCE" "@\"$token\"" "strong-account token is missing: $token"
-done
-for token in current active self local default; do
-    require "$MF_SOURCE" "@\"$token\"" "current token is missing: $token"
-done
-for token in login signin signon authorize authorization logout signout logoff switch change changed update updated replace replaced peer contact conversation chat message session; do
-    require "$MF_SOURCE" "@\"$token\"" "closed QQ vocabulary token is missing: $token"
-done
-require "$MF_SOURCE" '@"qq"' 'QQ configuration must identify qq'
-reject "$MF_SOURCE" 'allowedImageBasenames|@\[@"QQ"\]|\buid\b|\buin\b|@"id"|@"open"' 'QQ configuration must not admit fixed image or bare account anchors'
-reject "$MF_SOURCE" '@selector\(|candidateSelectors|preassertedSelector' 'QQ configuration must not preassert private candidates'
+if ! perl -0777 - "$MF_SOURCE" <<'MF_QQ_CONFIGURATION_PERL'
+use strict;
+use warnings;
+
+my $source = do { local $/; <> };
+my $start = index($source, 'initWithPlatformIdentifier:@"qq"');
+die "missing QQ configuration initializer\n" if $start < 0;
+my $end = index($source, ']]];', $start);
+die "unterminated QQ configuration initializer\n" if $end < 0;
+my $expression = substr($source, $start, $end - $start + 3);
+
+my %expected = (
+    ownerDiscoveryTokens => [qw(account profile passport login auth authentication authorization identity user manager service center context current active default)],
+    strongAccountAnchorTokens => [qw(account profile passport login auth authentication authorization identity)],
+    currentTokens => [qw(current active self local default)],
+    loginTokens => [qw(login signin signon authorize authorization)],
+    logoutTokens => [qw(logout signout logoff)],
+    switchTokens => [qw(switch change changed update updated replace replaced)],
+    conversationExclusionTokens => [qw(peer contact conversation chat message session)],
+);
+
+my @labels = $expression =~ /^\s*([A-Za-z][A-Za-z0-9]*):\[NSSet setWithArray:@\[/mg;
+die "QQ configuration has unexpected named token-set arguments\n"
+    unless join(q{ }, @labels) eq join(q{ }, qw(ownerDiscoveryTokens strongAccountAnchorTokens currentTokens loginTokens logoutTokens switchTokens conversationExclusionTokens));
+die "QQ configuration must contain exactly seven token-set collections\n"
+    unless scalar(() = $expression =~ /\[NSSet setWithArray:@\[/g) == 7;
+die "QQ configuration must not contain hidden candidate arrays\n"
+    unless scalar(() = $expression =~ /@\[/g) == 7;
+die "QQ configuration must not contain selector/class/property candidate collections\n"
+    if $expression =~ /selector|candidate|class|property/i;
+
+for my $label (keys %expected) {
+    my @sets = $expression =~ /\b\Q$label\E:\[NSSet setWithArray:@\[(.*?)\]\]/sg;
+    die "QQ configuration must define $label exactly once\n" unless scalar(@sets) == 1;
+    my @actual = sort $sets[0] =~ /@\"([^\"]+)\"/g;
+    my @wanted = sort @{$expected{$label}};
+    die "QQ configuration token set differs for $label\n"
+        unless join(q{\0}, @actual) eq join(q{\0}, @wanted);
+}
+MF_QQ_CONFIGURATION_PERL
+then
+    fail 'QQ configuration must use exactly the seven closed token sets'
+fi
 reject "$MF_SOURCE" 'MF.*Douyin|Aweme|CFBundleShortVersionString|CFBundleVersion|bundleIdentifier|extensionProcess' 'QQ probe must not use unrelated platform or bundle/version admission'
 
 for contract in \
@@ -148,8 +176,33 @@ reject "$MF_SOURCE" 'hookInstalled=' 'QQ probe must use the closed hook-reuse fi
 require "$MF_SOURCE" 'mach_continuous_time' 'scan duration must use continuous time'
 require "$MF_SOURCE" 'mach_timebase_info' 'scan duration needs timebase conversion'
 require "$MF_SOURCE" 'result.truncated || result.unresolvedImageCount > 0' 'truncation and unresolved ownership must be evidence-incomplete'
-require "$MF_SOURCE" 'reason = @"result-limit";' 'truncated result must not be no-candidate'
-require "$MF_SOURCE" 'reason = @"image-ownership-unresolved";' 'unresolved ownership must not be no-candidate'
+require "$MF_SOURCE" 'if (![reason isEqualToString:@"no-candidate"]) {' 'valid scanner terminal reasons must be preserved'
+if ! perl -0777 - "$MF_SOURCE" <<'MF_QQ_TERMINAL_REASON_PERL'
+use strict;
+use warnings;
+
+my $source = do { local $/; <> };
+my ($method) = $source =~ /(static NSString \*MFQQAccountScope191TerminalReason\(.*?^})/ms;
+die "missing terminal-reason helper\n" unless defined $method;
+die "terminal-reason helper must preserve non-no-candidate scanner tokens\n"
+    unless $method =~ /if \(!\[reason isEqualToString:@\"no-candidate\"\]\) \{\s*return reason;\s*\}/s;
+
+sub normalized_reason {
+    my ($reason, $truncated, $unresolved) = @_;
+    return $reason if $reason ne 'no-candidate';
+    return 'image-ownership-unresolved' if $unresolved;
+    return 'result-limit' if $truncated;
+    return $reason;
+}
+for my $limit (qw(runtime-class-limit owner-class-limit method-limit property-limit result-limit)) {
+    die "terminal limit normalized incorrectly: $limit\n"
+        unless normalized_reason($limit, 1, 0) eq $limit &&
+            normalized_reason($limit, 1, 1) eq $limit;
+}
+MF_QQ_TERMINAL_REASON_PERL
+then
+    fail 'valid scanner terminal-limit tokens must be preserved without cross-normalization'
+fi
 
 candidate_line=$(grep -F 'event=candidate platform=qq processSequence=' "$MF_SOURCE")
 summary_line=$(grep -F 'event=scan-summary platform=qq processSequence=' "$MF_SOURCE")
