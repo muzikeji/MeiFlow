@@ -35,6 +35,7 @@ MF_BARRAGE_FILES = \
 	Barrage/MFAppSceneStatePublisher.m
 
 MF_QUICK_REPLY_FILES = \
+	QuickReply/MFAccountScopeMetadataScanner.m \
 	QuickReply/MFABIContractMetadata.m \
 	QuickReply/MFABICapabilityResolver.m \
 	QuickReply/MFPlatformConversationABIDiagnosticProbe.m \
