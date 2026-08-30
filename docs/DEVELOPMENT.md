@@ -52,6 +52,13 @@ tail 必须覆盖完成时刻才可停止、`chmod 0444` 与 hash 封存。完�
 输出可直接粘贴到 Terminal C 的路径 assignment；同一 manifest 保留 controller 写入的
 `capture_started_at`/`capture_stopped_at` 及最终 `sealed_at`、bytes、lines、tail、SHA。
 
+### P1A 190 shadow 证据：observer-only，等待用户审阅
+
+[`190_VERSIONLESS_CAPABILITY_SHADOW_ANALYSIS.md`](evidence/190_VERSIONLESS_CAPABILITY_SHADOW_ANALYSIS.md)
+是 190 的唯一持久证据摘要。190 仅为 observer-only shadow evidence：不恢复 Dock 会话或路由，
+不发布/资格/激活任何平台能力。固定 offset 仍只是历史诊断，不是 production policy。P1B 在用户
+审阅这份 190 证据前没有任何 authority；不得把已 admitted 的 metadata 直接接入行为。
+
 ## 2. 当前待开发项
 
 ### D0.AM `0.8.8-187` Portrait-Display Landscape Mini Geometry

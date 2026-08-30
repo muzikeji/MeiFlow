@@ -138,6 +138,15 @@ chmod 0444 "$MEIFLOW_SAMPLES" "$MEIFLOW_MANIFEST"
 - **证据边界**：上传、安装、重载、UUID 一致和 SpringBoard running 只证明候选正确生效，不等于 Mini、侧边小窗、键盘、通知或 QuickReply 业务功能已通过；功能仍需用户动作与对应日志/视觉证据。
 - **当前目标设备基线**：设备已运行161独有路径并证明prepare-time current layer、fresh target唯一matcher、fresh presenter同Scene/同bounds及系统owner setter成立；失败仅因fresh identifier`meiflow-prepare-layer-*`不在通用证据分类，setter时view traversal被跳过，未承认真实owner/Host。162禁止扩展第二套白名单，fresh identifier必须是canonical且与early不同的`meiflow-pre-release-layer-prepare-<context>-<generation>`；gate要求canonical/distinct，owner证据要求`viewTraversalSkippedByIdentifier=0`及真实Context Host。161 current-Surface绑定、160 TaskBridge lease、禁止FBUpdate/RBS assertion/modify context/source presenter持有/Shell reveal/Scene或几何修改等合同保持不变。
 
+### 1.2.3 P1A 190 observer-only 停止边界
+
+[`190_VERSIONLESS_CAPABILITY_SHADOW_ANALYSIS.md`](evidence/190_VERSIONLESS_CAPABILITY_SHADOW_ANALYSIS.md)
+记录 P1A 190 的版本无关 capability shadow 证据。190 是 observer-only：不得恢复 Dock sessions 或 routes，
+不得把 admitted row 用于 publication、eligibility、activation 或任何行为。fixed offsets 只保留为历史
+diagnostic，绝非 production policy。P1B 必须 HOLD/STOP，直至用户审阅 190 证据并另行授权；微信
+`isBrandContact` 的 image provenance 未解决前，full publication/eligibility 仍为 STOP。QQ/微信 activation
+也仍须各自独立的 authority，不能从本 ledger 推导。
+
 ### 1.3 统一原生小窗长期合同（128 起）
 
 - 一个 bundle 在稳定态只允许一个目标进程、一个 exact Scene/handle、一个 floating Presenter 和一个原生 hostView；presentation owner与Scene execution/visibility必须分别建模。owner handoff允许同一Scene的source/target短暂make-before-break overlap，只有target owner、真实Host和execution lease同时验证后才能释放source。Lightweight、Mini、EdgeHidden只是同一Shell/host的展示角色，禁止角色切换创建第二Scene、第二host或稳定截图。
