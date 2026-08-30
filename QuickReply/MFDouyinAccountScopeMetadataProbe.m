@@ -56,7 +56,7 @@ MFAccountScopeMetadataScanConfiguration *MFDouyinAccountScope191Configuration(vo
                 @"account", @"profile", @"passport", @"login", @"auth",
                 @"authentication", @"authorization", @"identity", @"user",
                 @"manager", @"service", @"center", @"context", @"current",
-                @"active", @"default"
+                @"active", @"default", @"aweme"
             ]]
             strongAccountAnchorTokens:[NSSet setWithArray:@[
                 @"account", @"profile", @"passport", @"login", @"auth",

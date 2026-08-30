@@ -81,7 +81,7 @@ die "Douyin configuration function must assign exactly one Douyin initializer\n"
 my $expression = $assigned[0];
 
 my %expected = (
-    ownerDiscoveryTokens => [qw(account profile passport login auth authentication authorization identity user manager service center context current active default)],
+    ownerDiscoveryTokens => [qw(account profile passport login auth authentication authorization identity user manager service center context current active default aweme)],
     strongAccountAnchorTokens => [qw(account profile passport login auth authentication authorization identity)],
     currentTokens => [qw(current active self local default)],
     loginTokens => [qw(login signin signon authorize authorization)],
@@ -111,6 +111,31 @@ for my $label (keys %expected) {
 MF_DOUYIN_CONFIGURATION_PERL
 then
     fail 'Douyin configuration must use exactly the seven closed token sets'
+fi
+
+if ! perl -0777 - "$MF_SOURCE" <<'MF_DOUYIN_INDEPENDENT_BACKING_PERL'
+use strict;
+use warnings;
+
+my $source = do { local $/; <> };
+my ($initializer) = $source =~ /- \(instancetype\)init \{(.*?)^}/ms;
+die "missing Douyin initializer\n" unless defined $initializer;
+
+my @local_backings = (
+    [ 'process sequence', qr/_processSequence\s*=\s*1\s*;/ ],
+    [ 'serial queue', qr/_scanQueue\s*=\s*dispatch_queue_create\(\s*"com\.xcode\.meiflow\.account-abi-191\.douyin"\s*,\s*DISPATCH_QUEUE_SERIAL\s*\)\s*;/ ],
+    [ 'observed-name set', qr/_observedControllerClassNames\s*=\s*\[NSMutableSet\s+set\]\s*;/ ],
+    [ 'scanned-surface set', qr/_scannedAccountSurfaceClassNames\s*=\s*\[NSMutableSet\s+set\]\s*;/ ],
+);
+for my $backing (@local_backings) {
+    die "Douyin $backing->[0] must have independent local backing\n"
+        unless $initializer =~ /$backing->[1]/s;
+}
+die "Douyin initializer must not alias shared probe state\n"
+    if $initializer =~ /sharedProbe|MFQQAccountScope|MFQQAccountScope191Configuration/;
+MF_DOUYIN_INDEPENDENT_BACKING_PERL
+then
+    fail 'Douyin queue, state sets, sequence, and configuration backing must be structurally independent'
 fi
 
 reject "$MF_SOURCE" 'MFQQ|MF.*QQ|Aweme|AwemeCore|AWE[A-Za-z0-9_]*|CFBundleShortVersionString|CFBundleVersion|bundleIdentifier|extensionProcess' 'Douyin probe must not use QQ vocabulary, image basenames, AWE candidates, or bundle/version admission'
