@@ -37,6 +37,7 @@ MF_BARRAGE_FILES = \
 MF_QUICK_REPLY_FILES = \
 	QuickReply/MFAccountScopeMetadataScanner.m \
 	QuickReply/MFQQAccountScopeMetadataProbe.m \
+	QuickReply/MFDouyinAccountScopeMetadataProbe.m \
 	QuickReply/MFABIContractMetadata.m \
 	QuickReply/MFABICapabilityResolver.m \
 	QuickReply/MFPlatformConversationABIDiagnosticProbe.m \
