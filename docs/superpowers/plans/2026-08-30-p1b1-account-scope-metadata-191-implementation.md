@@ -4,7 +4,7 @@
 
 **Goal:** Build candidate `0.8.8-191` as a metadata-only QQ/Douyin account-scope discovery package that can return a bounded candidate ledger or an explicit NO-GO without reading account values, invoking candidate selectors, computing HMAC, publishing snapshots, or changing product behavior.
 
-**Architecture:** Add one Foundation/Objective-C-runtime receiver-free scanner that tokenizes runtime metadata against closed vocabularies and emits immutable method/property candidate records without accepting receivers or calling implementations. Wrap it in separate exact-host QQ and Douyin probes, start one finite scan from the existing platform runtime, reuse the existing central `UIViewController -viewDidAppear:` hook for at most four deduplicated account-surface scans, and preserve every P1A/production/WeChat/SmallWindow behavior byte outside the explicitly listed integration seam. Candidate 191 ends with a durable classification report and a hard user-review stop before 192.
+**Architecture:** Add one Foundation/Objective-C-runtime receiver-free scanner that tokenizes runtime metadata against closed strong-account rules and emits immutable method/property candidate records without accepting receivers or calling implementations. Discover all already-loaded Mach-O code owned by the exact target main App bundle—including its main executable and embedded frameworks/dylibs—without fixed image-basename admission, and run each platform's full scan on its own serial background queue. Wrap the scanner in separate exact-host QQ and Douyin probes, start one finite scan from the existing platform runtime, reuse the existing central `UIViewController -viewDidAppear:` hook only to forward bounded controller-class-name metadata for at most four deduplicated account-surface scans, and preserve every P1A/production/WeChat/SmallWindow behavior byte outside that seam. Candidate 191 ends with a durable metadata classification report and a hard user-review stop before 192.
 
 **Tech Stack:** Objective-C, Foundation, Objective-C runtime (`objc_copyClassList`, `class_copyMethodList`, `class_copyPropertyList`), `dladdr`, ptrauth normalization, UIKit class identity only at the existing lifecycle seam, Theos/RootHide arm64e, shell/Perl source-contract tests, host Clang tests, USB `idevicesyslog` evidence capture.
 
@@ -20,11 +20,14 @@
 - Relative offsets are diagnostic metadata only. They never filter candidates, rank candidates, or create admission.
 - No candidate selector/IMP/property getter invocation; no receiver parameter; no `objc_msgSend`, `NSInvocation`, `performSelector`, KVC, ivar/object-value read, Swift reflection, raw memory read, or object retention.
 - No account value read, identity read, HMAC, key/keyID, secret, TLV, stable pseudonym, current opaque handle, snapshot, rebind, transport request, Store/CFPreferences write, Dock mutation, activation, navigation, avatar, unread, retry timer, periodic timer, or new hook.
-- Logs may contain runtime metadata names, type encodings, property attributes, image basenames, diagnostic offsets, counts, booleans, closed trigger/category/member/reason tokens, and limits. They must not contain account/session values, UIN/UID/openID, nickname, URL/path, content, avatar bytes, native/IMP addresses, full image paths, key material, HMAC, pseudonyms, or opaque handles.
+- Image admission is exact target-main-App-bundle ownership, never a fixed basename list: canonical main executable plus canonical component-boundary descendants that are embedded frameworks or `.dylib` files. System images, `/usr/lib`, MeiFlow and other injected images are excluded. Full paths exist only as transient comparison inputs; candidates/logs retain only owner/implementation basenames and closed image-origin tokens.
+- Logs may contain runtime metadata names, type encodings, property attributes, owner/implementation image basenames, image-origin tokens, diagnostic offsets, counts, booleans, closed trigger/category/member/reason tokens, duration measurements, thread-state booleans, and limits. They must not contain account/session values, UIN/UID/openID, nickname, URL/full path, content, avatar bytes, native/IMP addresses, key material, HMAC, scope tokens, pseudonyms, or opaque handles.
 - QQ and Douyin use independent probe objects, configuration functions, scan state, dedup sets, sequence counters, logs, device classifications, and user review decisions. Evidence from one platform cannot select the other platform's 192 candidate.
 - WeChat files, WeChat behavior, SmallWindow files/behavior, existing QuickReply transports/Store/Dock, QQ/Douyin production inventory/avatar/unread/activation slices, P1A 189/190 ledgers, and existing hook count remain unchanged.
-- One startup scan and at most four distinct account-surface scans per platform process. No `dispatch_after`, retry loop, recurring timer, polling, or scan-on-every-page storm.
+- One startup scan and at most four distinct account-surface scans per platform process. Full scans run only on that platform probe's independent serial background queue; main thread forwards a bounded controller class-name string and schedules work. No UIKit receiver crosses queues. No `dispatch_after`, retry loop, recurring timer, polling, or scan-on-every-page storm.
 - Every task follows RED → minimal GREEN → focused/full verification → efficacy mutation → restore → commit. Never push remotely.
+- Every efficacy mutation must use `apply_patch` on the real tracked working file, run the named test to observe RED, then use an
+  explicit reverse `apply_patch` immediately and rerun GREEN. A mutation against an unused temporary copy is invalid evidence.
 - 191 ends after durable evidence classification and user review request. Do not implement or plan 192 inside execution of this plan.
 
 ---
@@ -40,15 +43,15 @@ The approved P1B-1 spec contains Protocol v2, HMAC, namespaces, snapshot publica
 | File | Responsibility |
 | --- | --- |
 | `QuickReply/MFAccountScopeMetadataScanner.h` | Receiver-free configuration, closed enums, immutable candidate/result models, tokenizer and runtime scan API |
-| `QuickReply/MFAccountScopeMetadataScanner.m` | Deterministic bounded class/method/property metadata enumeration and candidate classification; no host or UIKit policy |
-| `QuickReply/MFQQAccountScopeMetadataProbe.h/.m` | Exact QQ host guard, QQ vocabulary/image configuration, startup/surface scan state, QQ `account-abi-191` emission |
-| `QuickReply/MFDouyinAccountScopeMetadataProbe.h/.m` | Exact Douyin host guard, Douyin vocabulary/image configuration, startup/surface scan state, Douyin `account-abi-191` emission |
+| `QuickReply/MFAccountScopeMetadataScanner.m` | Deterministic bounded App-bundle image ownership, class/method/property metadata enumeration and rule classification; no platform-specific selector or UIKit policy |
+| `QuickReply/MFQQAccountScopeMetadataProbe.h/.m` | Exact QQ host guard, QQ closed vocabulary, independent serial scan state, QQ `account-abi-191` emission |
+| `QuickReply/MFDouyinAccountScopeMetadataProbe.h/.m` | Exact Douyin host guard, Douyin closed vocabulary, independent serial scan state, Douyin `account-abi-191` emission |
 | `tests/MFAccountScopeMetadataScannerTests.m` | Executable tokenizer/classification/direct-method/property/limit/no-invocation tests |
 | `tests/MFAccountScopeMetadataScannerSourceTests.sh` | Receiver-free API, forbidden-call, deterministic-bound, Makefile and runner membership guards |
 | `tests/MFQQAccountScopeMetadataProbeSourceTests.sh` | QQ exact host/config/state/log/privacy/truncation tests |
 | `tests/MFDouyinAccountScopeMetadataProbeSourceTests.sh` | Douyin exact host/config/state/log/privacy/truncation tests |
 | `tests/MFAccountScopeMetadata191BoundarySourceTests.sh` | Runtime integration, no-new-hook, no-timer, zero-mutation, protected-domain and revision guards |
-| `docs/evidence/191_ACCOUNT_SCOPE_METADATA_DISCOVERY.md` | Source/package/device ledger, per-platform classification, NO-GO/eligible-for-review result, and hard stop before 192 |
+| `docs/evidence/191_ACCOUNT_SCOPE_METADATA_DISCOVERY.md` | Source/package/device ledger, per-platform NO-GO or metadata-review-required classification, and hard stop before 192 |
 
 ### Existing files modified only at narrow seams
 
@@ -87,11 +90,20 @@ typedef NS_ENUM(NSUInteger, MFAccountScopeMetadataMemberKind) {
 };
 
 typedef NS_ENUM(NSUInteger, MFAccountScopeMetadataCandidateKind) {
-    MFAccountScopeMetadataCandidateKindAccountValue = 1,
-    MFAccountScopeMetadataCandidateKindCurrentAccount,
-    MFAccountScopeMetadataCandidateKindLoginTransition,
-    MFAccountScopeMetadataCandidateKindLogoutTransition,
-    MFAccountScopeMetadataCandidateKindSwitchTransition,
+    MFAccountScopeMetadataCandidateKindAccountValueMetadata = 1,
+    MFAccountScopeMetadataCandidateKindCurrentAccountGetterMetadata,
+    MFAccountScopeMetadataCandidateKindLoginTransitionNamedMetadata,
+    MFAccountScopeMetadataCandidateKindLogoutTransitionNamedMetadata,
+    MFAccountScopeMetadataCandidateKindSwitchTransitionNamedMetadata,
+};
+
+typedef NS_ENUM(NSUInteger, MFAccountScopeMetadataImageOrigin) {
+    MFAccountScopeMetadataImageOriginNone = 0,
+    MFAccountScopeMetadataImageOriginMainExecutable,
+    MFAccountScopeMetadataImageOriginEmbeddedFramework,
+    MFAccountScopeMetadataImageOriginEmbeddedDylib,
+    MFAccountScopeMetadataImageOriginExternal,
+    MFAccountScopeMetadataImageOriginUnresolved,
 };
 
 typedef NS_ENUM(NSUInteger, MFAccountScopeMetadataTerminalReason) {
@@ -99,6 +111,7 @@ typedef NS_ENUM(NSUInteger, MFAccountScopeMetadataTerminalReason) {
     MFAccountScopeMetadataTerminalReasonNoCandidate,
     MFAccountScopeMetadataTerminalReasonInvalidConfiguration,
     MFAccountScopeMetadataTerminalReasonClassListUnavailable,
+    MFAccountScopeMetadataTerminalReasonImageOwnershipUnresolved,
     MFAccountScopeMetadataTerminalReasonRuntimeClassLimit,
     MFAccountScopeMetadataTerminalReasonOwnerClassLimit,
     MFAccountScopeMetadataTerminalReasonMethodLimit,
@@ -118,22 +131,22 @@ FOUNDATION_EXPORT NSUInteger const MFAccountScopeMetadataMaximumTokensPerIdentif
 
 @interface MFAccountScopeMetadataScanConfiguration : NSObject
 @property (nonatomic, copy, readonly) NSString *platformIdentifier;
-@property (nonatomic, copy, readonly) NSSet<NSString *> *allowedImageBasenames;
-@property (nonatomic, copy, readonly) NSSet<NSString *> *ownerScopeTokens;
-@property (nonatomic, copy, readonly) NSSet<NSString *> *accountValueTokens;
+@property (nonatomic, copy, readonly) NSSet<NSString *> *ownerDiscoveryTokens;
+@property (nonatomic, copy, readonly) NSSet<NSString *> *strongAccountAnchorTokens;
 @property (nonatomic, copy, readonly) NSSet<NSString *> *currentTokens;
 @property (nonatomic, copy, readonly) NSSet<NSString *> *loginTokens;
 @property (nonatomic, copy, readonly) NSSet<NSString *> *logoutTokens;
 @property (nonatomic, copy, readonly) NSSet<NSString *> *switchTokens;
+@property (nonatomic, copy, readonly) NSSet<NSString *> *conversationExclusionTokens;
 - (instancetype)init NS_UNAVAILABLE;
 - (nullable instancetype)initWithPlatformIdentifier:(NSString *)platformIdentifier
-                              allowedImageBasenames:(NSSet<NSString *> *)allowedImageBasenames
-                                    ownerScopeTokens:(NSSet<NSString *> *)ownerScopeTokens
-                                   accountValueTokens:(NSSet<NSString *> *)accountValueTokens
+                                 ownerDiscoveryTokens:(NSSet<NSString *> *)ownerDiscoveryTokens
+                             strongAccountAnchorTokens:(NSSet<NSString *> *)strongAccountAnchorTokens
                                          currentTokens:(NSSet<NSString *> *)currentTokens
                                            loginTokens:(NSSet<NSString *> *)loginTokens
                                           logoutTokens:(NSSet<NSString *> *)logoutTokens
                                           switchTokens:(NSSet<NSString *> *)switchTokens
+                           conversationExclusionTokens:(NSSet<NSString *> *)conversationExclusionTokens
     NS_DESIGNATED_INITIALIZER;
 @end
 
@@ -147,9 +160,19 @@ FOUNDATION_EXPORT NSUInteger const MFAccountScopeMetadataMaximumTokensPerIdentif
 @property (nonatomic, copy, readonly) NSString *propertyAttributes;
 @property (nonatomic, copy, readonly) NSString *directOwnerName;
 @property (nonatomic, assign, readonly) BOOL ownerIdentityMatchesScannedClass;
-@property (nonatomic, copy, readonly) NSString *imageName;
+@property (nonatomic, copy, readonly) NSString *ownerImageName;
+@property (nonatomic, copy, readonly) NSString *implementationImageName;
+@property (nonatomic, assign, readonly) MFAccountScopeMetadataImageOrigin ownerImageOrigin;
+@property (nonatomic, assign, readonly) MFAccountScopeMetadataImageOrigin implementationImageOrigin;
 @property (nonatomic, assign, readonly) BOOL implementationOffsetKnown;
 @property (nonatomic, assign, readonly) uint64_t implementationOffset;
+@property (nonatomic, assign, readonly) BOOL strongAccountAnchorMatched;
+@property (nonatomic, assign, readonly) BOOL genericContainerOnly;
+@property (nonatomic, assign, readonly) BOOL conversationExcluded;
+@property (nonatomic, assign, readonly) BOOL getterShapeMatched;
+@property (nonatomic, assign, readonly) BOOL transitionNameMatched;
+@property (nonatomic, assign, readonly) BOOL classificationRuleMatched;
+@property (nonatomic, copy, readonly) NSString *ruleVersion;
 @end
 
 @interface MFAccountScopeMetadataScanResult : NSObject <NSCopying>
@@ -159,12 +182,22 @@ FOUNDATION_EXPORT NSUInteger const MFAccountScopeMetadataMaximumTokensPerIdentif
 @property (nonatomic, assign, readonly) NSUInteger scannedClassCount;
 @property (nonatomic, assign, readonly) NSUInteger examinedMethodCount;
 @property (nonatomic, assign, readonly) NSUInteger examinedPropertyCount;
+@property (nonatomic, assign, readonly) NSUInteger appOwnedImageCount;
+@property (nonatomic, assign, readonly) NSUInteger externalImageCount;
+@property (nonatomic, assign, readonly) NSUInteger unresolvedImageCount;
+@property (nonatomic, assign, readonly) NSUInteger conversationExcludedMemberCount;
 @property (nonatomic, assign, readonly) BOOL truncated;
+@property (nonatomic, assign, readonly) BOOL evidenceComplete;
 @property (nonatomic, assign, readonly) MFAccountScopeMetadataTerminalReason terminalReason;
 @end
 
 FOUNDATION_EXPORT NSArray<NSString *> *
 MFAccountScopeMetadataTokenizeIdentifier(NSString *identifier);
+FOUNDATION_EXPORT NSString * _Nullable
+MFAccountScopeMetadataPercentEncodeLogValue(
+    NSString *value,
+    NSUInteger maximumUTF8Bytes
+);
 FOUNDATION_EXPORT BOOL
 MFAccountScopeMetadataIdentifierLooksLikeAccountSurface(NSString *className);
 FOUNDATION_EXPORT NSString *
@@ -172,7 +205,15 @@ MFAccountScopeMetadataMemberKindToken(MFAccountScopeMetadataMemberKind kind);
 FOUNDATION_EXPORT NSString *
 MFAccountScopeMetadataCandidateKindToken(MFAccountScopeMetadataCandidateKind kind);
 FOUNDATION_EXPORT NSString *
+MFAccountScopeMetadataImageOriginToken(MFAccountScopeMetadataImageOrigin origin);
+FOUNDATION_EXPORT NSString *
 MFAccountScopeMetadataTerminalReasonToken(MFAccountScopeMetadataTerminalReason reason);
+FOUNDATION_EXPORT MFAccountScopeMetadataImageOrigin
+MFAccountScopeMetadataClassifyImagePath(
+    NSString *imagePath,
+    NSString *mainBundlePath,
+    NSString *mainExecutablePath
+);
 FOUNDATION_EXPORT MFAccountScopeMetadataScanResult *
 MFAccountScopeMetadataScanRuntime(MFAccountScopeMetadataScanConfiguration *configuration);
 ```
@@ -181,7 +222,7 @@ Exact numeric limits:
 
 ```text
 runtime classes copied/sorted       32768
-eligible owner classes scanned       2048
+discovery owner classes scanned      2048
 direct methods inspected per class    256
 direct properties per class            128
 candidate records emitted               96
@@ -206,12 +247,27 @@ class-property
 Exact candidate-kind tokens:
 
 ```text
-account-value
-current-account
-login-transition
-logout-transition
-switch-transition
+account-value-metadata
+current-account-getter-metadata
+login-transition-named-metadata
+logout-transition-named-metadata
+switch-transition-named-metadata
 ```
+
+Exact image-origin tokens:
+
+```text
+none
+main-executable
+embedded-framework
+embedded-dylib
+external
+unresolved
+```
+
+The requested candidate `imageOrigin` evidence is represented without ambiguity by the exact pair
+`ownerImageOrigin` + `implementationImageOrigin`; method rows require both, while property rows use owner origin plus
+implementation origin `none`.
 
 Exact scanner terminal-reason tokens:
 
@@ -220,6 +276,7 @@ complete
 no-candidate
 invalid-configuration
 class-list-unavailable
+image-ownership-unresolved
 runtime-class-limit
 owner-class-limit
 method-limit
@@ -232,6 +289,8 @@ Exact probe trigger/reason tokens:
 ```text
 startup
 account-surface
+startup-background-queue
+existing-platform-view-did-appear
 host-mismatch
 duplicate-surface
 surface-not-relevant
@@ -245,6 +304,24 @@ Closed account-surface class-name vocabulary:
 account profile login logout passport security setting settings switch
 ```
 
+Exact metadata rule version and vocabularies:
+
+```text
+ruleVersion=account-metadata-v2
+strong account anchors: account profile passport login auth authentication authorization identity
+generic discovery containers: user manager service center context current active default
+current tokens: current active self local default
+login transition tokens: login signin signon authorize authorization
+logout transition tokens: logout signout logoff
+switch transition tokens: switch change changed update updated replace replaced
+conversation exclusions: peer contact conversation chat message session
+```
+
+Bare `uid`, `uin`, `id`, `open`, `user`, `manager`, `service`, `center`, `context`, `current`, `active`, `default` and
+`session` never create account-value metadata. Generic containers may keep an App-owned class inside the bounded discovery
+set, but a member is emitted only when its combined class/member tokens contain a strong account anchor and no conversation
+exclusion token.
+
 Tokenizer algorithm:
 
 1. Reject nil, empty, invalid UTF-8 conversion, control characters, or input over 256 UTF-8 bytes.
@@ -254,19 +331,42 @@ Tokenizer algorithm:
 5. Omit empty tokens; cap at 32 tokens; over-cap input returns an empty array so it cannot create a partial candidate.
 6. Candidate matching uses exact token equality, never substring/regex/fuzzy similarity.
 
-Candidate classification priority for a relevant owner class:
+Candidate classification priority for a relevant App-owned owner/member pair:
 
 ```text
-logout-transition
-login-transition
-switch-transition
-current-account
-account-value
+conversation exclusion -> reject and count
+logout-transition-named-metadata
+login-transition-named-metadata
+switch-transition-named-metadata
+current-account-getter-metadata
+account-value-metadata
 ```
 
-The first matching category wins. A class is relevant only when its exact class-name tokens intersect the platform's
-`ownerScopeTokens` and its exact image basename is in `allowedImageBasenames`. A member is a candidate only when its tokens
-match one closed category; names alone never imply a callable ABI.
+Rules:
+
+1. Image ownership is evaluated before member classification. Method candidates require both the direct owner image from
+   `class_getImageName` and the implementation image from `dladdr` to be owned by the exact target main App bundle. Property
+   candidates require the direct owner image to be App-owned and set implementation origin to `none`.
+2. Canonical path comparison accepts only the exact main executable or a component-boundary descendant of the exact
+   standardized/resolved `.app` root whose Mach-O is inside a `.framework` component or has `.dylib` extension. It rejects
+   `/System/Library`, `/usr/lib`, MeiFlow, other injected images, sibling/prefix-collision bundles, unresolved paths and any
+   path escaping the App root. Full paths are discarded immediately after origin/basename calculation.
+3. A class enters bounded discovery when its tokens intersect either strong anchors or generic discovery containers. Generic
+   container match alone sets `genericContainerOnly=YES` and cannot emit a candidate.
+4. If combined class/member tokens contain `peer`, `contact`, `conversation`, `chat`, `message` or `session`, set
+   `conversationExcluded=YES`, increment the exclusion count and emit no candidate.
+5. `current-account-getter-metadata` requires a current token, a strong account anchor and getter shape.
+6. `account-value-metadata` requires a strong account anchor. `getterShapeMatched` is recorded separately; a generic
+   account-value row with getterShapeMatched=0 is never counted as getter metadata in Task 8.
+7. A transition-named row requires its exact login/logout/switch token and a strong account anchor. It records only name/ABI
+   metadata. It does not prove registration, callback delivery, commit ordering or observer authority.
+8. Getter shape is: property metadata with a bounded scalar/object attribute, or a method with exactly two Objective-C
+   arguments, no colon, and return encoding beginning with `@`, `q`, `Q`, `i` or `I`. No method is invoked to verify value.
+9. The first matching transition/current/account category wins. Every emitted candidate records all six rule booleans and
+   `ruleVersion=account-metadata-v2`.
+10. `no-candidate` is permitted only when no truncation and no unresolved image ownership occurred. External, fully resolved
+    images are counted and deliberately excluded; unresolved ownership makes `evidenceComplete=NO` and terminal reason
+    `image-ownership-unresolved`, never `no-candidate`.
 
 ---
 
@@ -296,10 +396,16 @@ Create synthetic direct metadata owners in `tests/MFAccountScopeMetadataScannerT
 - (id)currentUserAccount;
 - (void)accountDidChange:(id)value;
 - (void)logoutCompleted;
+- (id)peerAccountSession;
 @end
 
 @interface MFAccountScopeSyntheticChild : MFAccountScopeSyntheticManager
 - (void)loginCompleted;
+@end
+
+@interface MFUserManager : NSObject
+- (id)currentUID;
+- (id)currentValue;
 @end
 ```
 
@@ -318,37 +424,69 @@ NSCAssert([MFAccountScopeMetadataTokenizeIdentifier(@"current_account-user")
 NSCAssert(MFAccountScopeMetadataTokenizeIdentifier(
     [@"A" stringByPaddingToLength:257 withString:@"A" startingAtIndex:0]).count == 0, @"");
 NSCAssert(MFAccountScopeMetadataTokenizeIdentifier(@"account\nvalue").count == 0, @"");
+NSCAssert([MFAccountScopeMetadataPercentEncodeLogValue(@"setAccount:value", 256)
+    isEqualToString:@"setAccount:value"], @"");
+NSCAssert([MFAccountScopeMetadataPercentEncodeLogValue(@"@16@0:8 ^v", 256)
+    isEqualToString:@"%4016%400:8%20%5Ev"], @"");
+NSCAssert(MFAccountScopeMetadataPercentEncodeLogValue(@"bad\nvalue", 256) == nil, @"");
 ```
 
 Require exact enum→token mappings and immutable-copy behavior for candidate/result arrays.
 
+Add pure component-boundary image-origin fixtures:
+
+```text
+/private/var/containers/Bundle/Application/X/QQ.app/QQ
+  -> main-executable
+/private/var/containers/Bundle/Application/X/QQ.app/Frameworks/AccountKit.framework/AccountKit
+  -> embedded-framework
+/private/var/containers/Bundle/Application/X/QQ.app/Frameworks/libPassport.dylib
+  -> embedded-dylib
+/private/var/containers/Bundle/Application/X/QQ.app.fake/Frameworks/AccountKit.framework/AccountKit
+  -> external
+/System/Library/Frameworks/Accounts.framework/Accounts
+  -> external
+/usr/lib/TweakInject/MeiFlow.dylib
+  -> external
+empty/unresolvable path
+  -> unresolved
+```
+
+Require that returned candidates retain only basenames/origin tokens and never retain any fixture full path.
+
 - [ ] **Step 2: Write the failing direct metadata scan tests**
 
-Derive the synthetic image basename with `class_getImageName(MFAccountScopeSyntheticManager.class)`. Build a configuration
-whose owner and member vocabularies admit the synthetic names, call `MFAccountScopeMetadataScanRuntime`, and assert:
+Build a configuration whose discovery/strong-anchor/transition/exclusion vocabularies admit the synthetic account names, call
+`MFAccountScopeMetadataScanRuntime`, and assert:
 
 ```objc
 NSCAssert(result.candidates.count == 6, @"");
 NSCAssert(MFAccountScopeSyntheticInvocationCount == 0, @"");
 NSCAssert(result.terminalReason == MFAccountScopeMetadataTerminalReasonComplete, @"");
 NSCAssert(!result.truncated, @"");
+NSCAssert(result.evidenceComplete, @"");
 ```
 
 Index results by `className/memberKind/memberName` and require:
 
 ```text
-MFAccountScopeSyntheticManager/currentAccountProfile/instance-property/current-account
-MFAccountScopeSyntheticManager/sharedAccountCenter/class-method/account-value
-MFAccountScopeSyntheticManager/currentUserAccount/instance-method/current-account
-MFAccountScopeSyntheticManager/accountDidChange:/instance-method/switch-transition
-MFAccountScopeSyntheticManager/logoutCompleted/instance-method/logout-transition
-MFAccountScopeSyntheticChild/loginCompleted/instance-method/login-transition
+MFAccountScopeSyntheticManager/currentAccountProfile/instance-property/current-account-getter-metadata
+MFAccountScopeSyntheticManager/sharedAccountCenter/class-method/account-value-metadata
+MFAccountScopeSyntheticManager/currentUserAccount/instance-method/current-account-getter-metadata
+MFAccountScopeSyntheticManager/accountDidChange:/instance-method/switch-transition-named-metadata
+MFAccountScopeSyntheticManager/logoutCompleted/instance-method/logout-transition-named-metadata
+MFAccountScopeSyntheticChild/loginCompleted/instance-method/login-transition-named-metadata
 ```
+
+Require `MFUserManager/currentUID` to be absent because bare UID plus generic user/manager has no strong account anchor. Require
+`peerAccountSession` to be absent and increment `conversationExcludedMemberCount` because `peer`/`session` excludes the otherwise
+strong `account` token. Require `MFUserManager/currentValue` to produce no candidate.
 
 The child result must not duplicate inherited parent methods/properties because scanner uses only
 `class_copyMethodList`/`class_copyPropertyList` on each exact class/metaclass. Method records require bounded type encoding,
-argument count, exact direct owner identity, image basename and diagnostic offset. Property records require bounded attributes,
-argumentCount=0, empty typeEncoding, class image basename, offsetKnown=NO and offset=0.
+argument count, exact direct owner identity, App-owned owner/implementation basenames and origins, diagnostic offset, ruleVersion,
+and six rule booleans. Property records require bounded attributes, argumentCount=0, empty typeEncoding, App-owned owner image,
+implementation origin `none`, offsetKnown=NO and offset=0.
 
 - [ ] **Step 3: Run RED**
 
@@ -386,17 +524,24 @@ dladdr
 
 Algorithm:
 
-1. Copy classes once, convert bounded names/image basenames, sort by class name, then cap at 32768.
-2. Filter exact allowed image basename and owner token vocabulary; sort, then cap owner classes at 2048.
-3. For each class and metaclass, copy direct methods/properties, sort by member name, inspect first 256/128, and set the
+1. Resolve `NSBundle.mainBundle.bundlePath` and `executablePath` once per scan, standardize and resolve symlinks, use them only
+   during image ownership comparisons, and discard full paths before creating a result.
+2. Copy classes once, convert bounded names, sort by class name, then cap at 32768.
+3. Token-filter strong-anchor/generic-discovery owner classes. For each relevant class, classify its owner image path by exact
+   component boundary as main executable, embedded framework, embedded dylib, external or unresolved. Count external/unresolved;
+   scan only App-owned classes; sort, then cap owner classes at 2048.
+4. For each class and metaclass, copy direct methods/properties, sort by member name, inspect first 256/128, and set the
    corresponding truncation flag when the direct count exceeds the cap.
-4. Classify with the fixed priority; append at most 96 candidates.
-5. Sort final candidates by className, memberKind numeric value, memberName.
-6. Terminal reason uses first-failure priority:
+5. For a method, resolve the IMP image with `dladdr` and require both owner and implementation images App-owned. For a property,
+   require owner App-owned and set implementation image/origin empty/none.
+6. Apply conversation exclusion, strong-anchor, getter-shape and transition-named rules; append at most 96 candidates.
+7. Sort final candidates by className, memberKind numeric value, memberName.
+8. Terminal reason uses first-failure priority:
 
 ```text
 invalid-configuration
 class-list-unavailable
+image-ownership-unresolved
 runtime-class-limit
 owner-class-limit
 method-limit
@@ -406,7 +551,8 @@ no-candidate
 complete
 ```
 
-7. Any truncation means `truncated=YES`; even emitted candidates remain evidence only and cannot be selected for 192 until
+9. Any truncation or unresolved ownership means `evidenceComplete=NO`; even emitted candidates remain evidence only and cannot
+   be selected for 192 until
    a later design changes the bound and obtains new evidence.
 
 Normalize an IMP only to call `dladdr`; never call it and never expose its address. Retain only `lastPathComponent` and
@@ -421,7 +567,13 @@ public API contains no id/Class/UIViewController/native receiver input except in
 no objc_msgSend/NSInvocation/performSelector/valueForKey/object_getIvar/method_invoke
 no NSLog, account values, HMAC, key, snapshot, Store, Dock, activation or transport import
 exact constants 32768/2048/256/128/96/256/256/512/32
-exact closed enum tokens and classification priority
+exact image-origin/account-rule enums, closed tokens, ruleVersion and classification priority
+component-boundary main executable/framework/dylib ownership; no fixed QQ/Aweme/AwemeCore basename admission
+system/usr/lib/MeiFlow/injected/prefix-collision/unresolved images excluded
+method requires App-owned owner+implementation; property requires App-owned owner
+result/model/log contains no full path or address
+bare uid/uin/id and generic container cannot qualify; current/transition require strong anchor
+peer/contact/conversation/chat/message/session excludes candidate and increments count
 class/method/property/result sorting before cap/use
 method/property enumeration is direct-list only
 offset never participates in classification
@@ -450,15 +602,19 @@ xcrun --sdk macosx clang -fobjc-arc -Wall -Wextra -Werror \
 git diff --check
 ```
 
-Efficacy mutations, one at a time on a temporary copy:
+Efficacy mutations, one at a time with `apply_patch` against the real tracked scanner source, followed immediately by the reverse
+`apply_patch` and a GREEN rerun:
 
 1. Replace exact token equality with `containsString:`; tokenizer/source test must RED.
 2. Use `class_getInstanceMethod` instead of direct method lists; inherited-method test must RED.
 3. Call one synthetic method while scanning; sentinel test must RED.
 4. Remove result sorting; deterministic-order test must RED.
 5. Allow offsetKnown/offset to affect classification; source guard must RED.
+6. Restore fixed basename filtering; embedded-framework ownership test must RED.
+7. Allow bare UID or `peerAccountSession`; false-positive tests must RED.
+8. Remove one full-path/address rejection; privacy model/source test must RED.
 
-Restore the real source after each mutation.
+Never commit a mutation; verify `git diff` returns to the intended implementation after each reverse patch.
 
 - [ ] **Step 7: Commit**
 
@@ -491,7 +647,7 @@ git commit -m "Add bounded account metadata scanner"
 @interface MFQQAccountScopeMetadataProbe : NSObject
 + (instancetype)sharedProbe;
 - (void)start;
-- (void)observeVisibleControllerClass:(Class)controllerClass;
+- (void)observeVisibleControllerClassName:(NSString *)controllerClassName;
 @end
 
 FOUNDATION_EXPORT MFAccountScopeMetadataScanConfiguration *
@@ -502,22 +658,22 @@ MFQQAccountScope191Configuration(void);
 
 - [ ] **Step 1: Write the failing QQ configuration and host-guard source tests**
 
-Require exact configuration:
+Require exact configuration with no image basenames:
 
 ```objc
-allowedImageBasenames = [NSSet setWithArray:@[@"QQ"]];
-ownerScopeTokens = account user login profile passport session service manager center context;
-accountValueTokens = account user uid uin open id profile;
+ownerDiscoveryTokens = account profile passport login auth authentication authorization identity user manager service center context current active default;
+strongAccountAnchorTokens = account profile passport login auth authentication authorization identity;
 currentTokens = current active self local default;
 loginTokens = login signin signon authorize authorization;
 logoutTokens = logout signout logoff;
 switchTokens = switch change changed update updated replace replaced;
+conversationExclusionTokens = peer contact conversation chat message session;
 ```
 
-The scanner receives tokens as exact strings; `open` + `id` is intentional tokenizer output for `openID`, not substring
-matching.
+Reject fixed `QQ` image-basename admission, bare `uid/uin/id/open` account anchors, generic-container-only qualification and
+conversation-member candidates.
 
-Require `start` and `observeVisibleControllerClass:` to call
+Require `start` and `observeVisibleControllerClassName:` to call
 `MFQuickReplyCurrentProcessMatchesPlatform(MFQuickReplyPlatformQQ)` before state mutation or scan. Reject bundle-only checks,
 App version/build reads, extension admission and Douyin configuration symbols.
 
@@ -531,10 +687,16 @@ The QQ probe owns only:
 @property (nonatomic, assign) BOOL startupScanCompleted;
 @property (nonatomic, assign) NSUInteger executedSurfaceScanCount;
 @property (nonatomic, assign) NSUInteger observedControllerClassCount;
+@property (nonatomic, assign) uint64_t processSequence;
 @property (nonatomic, assign) uint64_t scanSequence;
+@property (nonatomic, strong) dispatch_queue_t scanQueue;
 @property (nonatomic, strong) NSMutableSet<NSString *> *observedControllerClassNames;
 @property (nonatomic, strong) NSMutableSet<NSString *> *scannedAccountSurfaceClassNames;
 ```
+
+Initialize `processSequence=1` once for the singleton lifetime; device PID/process-start markers distinguish App restarts without
+logging process-generation UUIDs. `scanSequence` increases only for executed scans; suppressed summaries report the current
+sequence and `executed=0`.
 
 Constants:
 
@@ -543,48 +705,74 @@ static NSUInteger const MFQQAccountScope191MaximumSurfaceScans = 4;
 static NSUInteger const MFQQAccountScope191MaximumObservedControllerClasses = 24;
 ```
 
-`start` may `dispatch_async(dispatch_get_main_queue(), ...)` exactly once for the startup scan. It contains no
-`dispatch_after`, retry counter, timer or notification observer. `observeVisibleControllerClass:` receives a Class pointer,
-extracts only its bounded name, remembers at most 24 distinct names, and runs a scan only for the first four distinct names
-accepted by `MFAccountScopeMetadataIdentifierLooksLikeAccountSurface`.
+Create exactly one serial queue named `com.xcode.meiflow.account-abi-191.qq`. `start` schedules the startup scan directly on
+that queue exactly once. It contains no `dispatch_after`, retry counter, timer or notification observer.
+`observeVisibleControllerClassName:` receives a copied bounded NSString produced on main, immediately schedules that metadata on
+the serial queue, and performs all dedup/scanner/result/log state on the queue. The probe remembers at most 24 distinct names and
+runs a scan only for the first four distinct names accepted by
+`MFAccountScopeMetadataIdentifierLooksLikeAccountSurface`. No UIKit object or Class pointer crosses the queue boundary.
 
 - [ ] **Step 3: Implement exact `account-abi-191` emission**
 
 Candidate log schema:
 
+Every log line uses strict space-separated `key=value` fields. Keys match `[A-Za-z][A-Za-z0-9]*`; values are decimal integers,
+closed tokens, or percent-encoded bounded metadata using uppercase `%HH`. Metadata is encoded from UTF-8 with unreserved bytes
+`A-Z a-z 0-9 . _ ~ : -`; every other byte is percent-encoded. Duplicate keys, missing keys, control characters, raw spaces,
+unescaped `%`, full paths and address-shaped values are schema errors.
+
+Candidate exact key order/set:
+
 ```text
-[MeiFlow] account-abi-191 event=candidate
-platform=qq scan=<uint64> trigger=startup|account-surface
-category=account-value|current-account|login-transition|logout-transition|switch-transition
-memberKind=instance-method|class-method|instance-property|class-property
-class=<runtime metadata> member=<runtime metadata>
-directOwner=<runtime metadata> ownerIdentityMatchesScannedClass=0|1
-types=<bounded metadata> arguments=<count> propertyAttributes=<bounded metadata>
-image=<basename> offsetKnown=0|1 offset=<uint64> offsetDiagnosticOnly=1
-metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0
-kvcRead=0 ivarRead=0 objectValueRead=0 accountValueRead=0 identityRead=0
-identityLogged=0 hmacComputed=0 keyRead=0 secretCreated=0
-snapshotPublished=0 storeMutated=0 dockInteractionMutated=0
-activationMutated=0 navigationMutated=0 transportMutated=0
-hookInstalled=0 behaviorMutated=0
+event platform processSequence scan trigger triggerSource existingHookReused
+category memberKind ruleVersion class member directOwner ownerIdentityMatchesScannedClass
+types arguments propertyAttributes ownerImage implementationImage ownerImageOrigin implementationImageOrigin
+offsetKnown offset offsetDiagnosticOnly
+strongAccountAnchorMatched genericContainerOnly conversationExcluded getterShapeMatched transitionNameMatched classificationRuleMatched
+metadataOnly mainThread privateInvocation receiverRead getterInvoked impCalled kvcRead ivarRead objectValueRead
+accountValueRead accountValueLogged uinRead uinLogged uidRead uidLogged nicknameRead nicknameLogged
+identityRead identityLogged hmacComputed keyRead secretCreated scopeTokenComputed scopeTokenLogged
+opaqueHandleRead opaqueHandleLogged urlRead urlLogged pathRead pathLogged objectAddressLogged impAddressLogged contentCaptured
+snapshotPublished storeMutated dockInteractionMutated activationMutated navigationMutated transportMutated
+newAccountScopeHookInstalled hookInstallCountDelta behaviorMutated
+```
+
+Fixed candidate values include:
+
+```text
+event=candidate
+platform=qq
+ruleVersion=account-metadata-v2
+offsetDiagnosticOnly=1
+metadataOnly=1
+mainThread=0
+all privacy/read/log/mutation fields=0
+newAccountScopeHookInstalled=0
+hookInstallCountDelta=0
 ```
 
 Every executed/suppressed trigger emits one summary:
 
+Summary uses an exact separate key set:
+
 ```text
-[MeiFlow] account-abi-191 event=scan-summary
-platform=qq scan=<uint64> trigger=<closed token> executed=0|1 reason=<closed token>
-runtimeClasses=<count> ownerClasses=<count> scannedClasses=<count>
-methods=<count> properties=<count> candidates=<count>
-accountValue=<count> currentAccount=<count> login=<count> logout=<count> switch=<count>
-truncated=0|1 runtimeClassLimit=32768 ownerClassLimit=2048
-methodLimit=256 propertyLimit=128 resultLimit=96 surfaceScanLimit=4 observedClassLimit=24
-metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0
-accountValueRead=0 identityRead=0 identityLogged=0 hmacComputed=0 keyRead=0
-snapshotPublished=0 storeMutated=0 dockInteractionMutated=0
-activationMutated=0 navigationMutated=0 transportMutated=0
-hookInstalled=0 behaviorMutated=0
+event platform processSequence scan trigger triggerSource existingHookReused executed reason ruleVersion
+runtimeClasses ownerClasses scannedClasses methods properties candidates
+accountValue currentAccount login logout switch conversationExcluded
+appOwnedImages externalImages unresolvedImages truncated evidenceComplete durationMs mainThread
+runtimeClassLimit ownerClassLimit methodLimit propertyLimit resultLimit surfaceScanLimit observedClassLimit
+metadataOnly privateInvocation receiverRead getterInvoked impCalled kvcRead ivarRead objectValueRead
+accountValueRead accountValueLogged uinRead uinLogged uidRead uidLogged nicknameRead nicknameLogged
+identityRead identityLogged hmacComputed keyRead secretCreated scopeTokenComputed scopeTokenLogged
+opaqueHandleRead opaqueHandleLogged urlRead urlLogged pathRead pathLogged objectAddressLogged impAddressLogged contentCaptured
+snapshotPublished storeMutated dockInteractionMutated activationMutated navigationMutated transportMutated
+newAccountScopeHookInstalled hookInstallCountDelta behaviorMutated
 ```
+
+For startup: `triggerSource=startup-background-queue existingHookReused=0`. For account surface:
+`triggerSource=existing-platform-view-did-appear existingHookReused=1`. Measure scan duration on the serial queue with
+`mach_continuous_time`/`mach_timebase_info`, emit integer `durationMs`, and always emit `mainThread=0`. Device maximum duration,
+visible jank observations and watchdog/fatal evidence are measured facts; 191 defines no invented pass/fail millisecond threshold.
 
 Executed scanner reasons use scanner terminal tokens. Suppressed reasons use `host-mismatch`, `duplicate-surface`,
 `surface-not-relevant`, `observed-class-limit`, or `surface-scan-limit`. `no-candidate` is a successful completed 191 scan,
@@ -595,18 +783,20 @@ not an exception.
 `tests/MFQQAccountScopeMetadataProbeSourceTests.sh` must preprocess the implementation and prove:
 
 ```text
-exact QQ host gate precedes every scan/state mutation
-QQ config is independent and uses QQ image only
+exact QQ host gate precedes every queue schedule/scan/state mutation
+QQ config is independent and has no fixed image basename
 no preasserted class/selector/property candidate array
-one startup dispatch_async only
+one platform serial background queue and one startup schedule only
 maximum four account-surface scans and 24 remembered classes
 duplicate/nonrelevant/over-limit paths emit executed=0 summary
 every executed scan emits candidate rows then one summary
-truncated result remains metadata evidence and has no behavior consumer
-no receiver/native object storage
+truncated/unresolved result is evidence-incomplete and can never emit no-candidate
+main forwards only bounded class-name NSString; no receiver/Class/native object crosses queue
 no timer/retry/notification/hook installation
 no HMAC/key/account raw/snapshot/Store/Dock/activation/navigation/transport call
-exact zero-mutation flags in both log schemas
+exact key set/order, percent grammar, no duplicates/control/full path/address
+exact expanded privacy zero fields in both log schemas
+newAccountScopeHookInstalled=0, hookInstallCountDelta=0 and trigger-specific existingHookReused
 Makefile membership exactly one; tests/run membership exactly one
 ```
 
@@ -628,13 +818,16 @@ sh tests/MFQQAccountScopeMetadataProbeSourceTests.sh
 git diff --check
 ```
 
-Mutations:
+Mutations use `apply_patch` on the real tracked QQ probe/source test target, run RED, then reverse `apply_patch` and rerun GREEN:
 
 1. Replace exact process guard with bundle equality: test RED.
 2. Add a fifth surface scan: bound test RED.
 3. Add `dispatch_after`: no-timer test RED.
 4. Add one preasserted selector string to configuration: no-preassertion test RED.
-5. Remove `accountValueRead=0`: schema test RED.
+5. Remove `accountValueLogged=0`: schema test RED.
+6. Restore `allowedImageBasenames=@[@"QQ"]`: image-scope test RED.
+7. Run the scanner on main: `mainThread=0`/queue test RED.
+8. Restore ambiguous `hookInstalled=0`: hook-semantics test RED.
 
 - [ ] **Step 6: Commit**
 
@@ -666,7 +859,7 @@ git commit -m "Add QQ account metadata probe"
 @interface MFDouyinAccountScopeMetadataProbe : NSObject
 + (instancetype)sharedProbe;
 - (void)start;
-- (void)observeVisibleControllerClass:(Class)controllerClass;
+- (void)observeVisibleControllerClassName:(NSString *)controllerClassName;
 @end
 
 FOUNDATION_EXPORT MFAccountScopeMetadataScanConfiguration *
@@ -678,20 +871,20 @@ MFDouyinAccountScope191Configuration(void);
 
 - [ ] **Step 1: Write failing exact Douyin config tests**
 
-Require:
+Require the same rule engine with independent Douyin configuration and no fixed image basenames:
 
 ```objc
-allowedImageBasenames = [NSSet setWithArray:@[@"Aweme", @"AwemeCore"]];
-ownerScopeTokens = account user login profile passport session service manager center context aweme;
-accountValueTokens = account user uid open id profile;
+ownerDiscoveryTokens = account profile passport login auth authentication authorization identity user manager service center context current active default aweme;
+strongAccountAnchorTokens = account profile passport login auth authentication authorization identity;
 currentTokens = current active self local default;
 loginTokens = login signin signon authorize authorization;
 logoutTokens = logout signout logoff;
 switchTokens = switch change changed update updated replace replaced;
+conversationExclusionTokens = peer contact conversation chat message session;
 ```
 
-Reject QQ image/vocabulary/probe symbols and reject any preasserted `AWE*` account class/selector/property candidate. Existing
-conversation ABI names elsewhere in the repo do not become 191 candidates.
+Reject QQ vocabulary/probe symbols, fixed `Aweme`/`AwemeCore` image admission and any preasserted `AWE*` account
+class/selector/property candidate. Existing conversation ABI names elsewhere in the repo do not become 191 candidates.
 
 - [ ] **Step 2: Implement independent finite state and exact host gate**
 
@@ -702,13 +895,16 @@ static NSUInteger const MFDouyinAccountScope191MaximumSurfaceScans = 4;
 static NSUInteger const MFDouyinAccountScope191MaximumObservedControllerClasses = 24;
 ```
 
-`start` schedules one main-queue startup scan. `observeVisibleControllerClass:` performs only Class/name metadata handling.
-No receiver is stored. No timer/retry/notification/new hook is installed.
+Create one serial queue named `com.xcode.meiflow.account-abi-191.douyin`. `start` schedules one background startup scan.
+`observeVisibleControllerClassName:` receives only a copied bounded class name from main and performs all state/scan/log work on
+the queue. No receiver or Class pointer crosses queues. No timer/retry/notification/new hook is installed.
 
 - [ ] **Step 3: Emit the exact Douyin schema**
 
-Use Task 2 candidate/summary schemas with `platform=douyin`. Candidate rows and summary counts remain separate from QQ;
-no shared singleton or global scan sequence is allowed. A zero-candidate summary must use `reason=no-candidate executed=1`.
+Use Task 2 exact candidate/summary key sets, percent grammar, rule booleans, image ownership fields, expanded privacy zeros,
+duration/thread fields and hook semantics with `platform=douyin`. Candidate rows and summary counts remain separate from QQ;
+no shared singleton or global scan sequence is allowed. A zero-candidate summary may use `reason=no-candidate executed=1` only
+when `evidenceComplete=1`, `truncated=0` and `unresolvedImages=0`.
 
 - [ ] **Step 4: Add Douyin source/privacy guards**
 
@@ -730,6 +926,9 @@ shortID
 
 These are behavior/value surfaces, not account metadata discovery.
 
+Also require App-bundle-owned main executable/framework/dylib policy with no literal image-basename whitelist; unresolved image
+ownership makes evidence incomplete and cannot produce no-candidate.
+
 - [ ] **Step 5: Run RED then GREEN and mutations**
 
 ```bash
@@ -744,13 +943,16 @@ sh tests/MFDouyinAccountScopeMetadataProbeSourceTests.sh
 git diff --check
 ```
 
-Mutations:
+Mutations use real-file `apply_patch`, immediate RED, reverse `apply_patch`, then GREEN:
 
 1. Add `chatDict` candidate token: test RED.
 2. Share QQ probe state: independent-state test RED.
 3. Remove exact Douyin process guard: host test RED.
 4. Add a timer/retry: finite-scan test RED.
 5. Log a full image path instead of basename: privacy test RED.
+6. Add `uid` as a strong account anchor: false-positive rule test RED.
+7. Scan on main or pass a Class pointer across the queue: queue-boundary test RED.
+8. Remove `scopeTokenLogged=0` or `impAddressLogged=0`: exact schema test RED.
 
 - [ ] **Step 6: Commit**
 
@@ -774,7 +976,8 @@ git commit -m "Add Douyin account metadata probe"
 **Interfaces:**
 - Consumes: `MFQQAccountScopeMetadataProbe`, `MFDouyinAccountScopeMetadataProbe`, current
   `MFPlatformQuickReplyRuntime.start`, and current `MFObservedViewDidAppearHook`.
-- Produces: exact startup and controller-Class forwarding; no new hook, receiver read or behavior result.
+- Produces: exact startup and bounded controller-class-name forwarding; no new hook, cross-queue UIKit receiver/Class, receiver
+  read or behavior result.
 
 - [ ] **Step 1: Write failing integration-order tests**
 
@@ -797,11 +1000,13 @@ MFObservedOriginalViewDidAppear
 MFPlatformQuickReplyRuntime observeControllerDidAppear
 MFPlatformConversationABIDiagnosticProbe observeViewControllerDidAppear
 object_getClass(controller)
-exact current-platform account probe observeVisibleControllerClass
+class_getName / bounded NSString copy on main
+exact current-platform account probe observeVisibleControllerClassName
 ```
 
-`object_getClass(controller)` is the only new use of the lifecycle receiver. The Class pointer is forwarded; no controller
-instance enters either probe.
+`object_getClass(controller)` and `class_getName` are the only new uses of the lifecycle receiver/Class on main. The main-thread
+slice creates a bounded metadata string and forwards only that immutable copy. No controller instance or Class pointer enters
+either serial scan queue.
 
 - [ ] **Step 2: Add protected-domain guards**
 
@@ -812,10 +1017,13 @@ exactly one UIViewController MSHookMessageEx remains in MFPlatformQuickReplyRunt
 no new hook function or Logos group
 new integration calls do not branch on scan results/candidate counts
 no dispatch_after/timer/retry in scanner/probes/integration slice
+exactly one serial background queue per platform probe; full scanner never runs on main
+main integration forwards only bounded class-name NSString, never controller/Class
 no HMAC/CommonCrypto/key/secret/TLV/account value getter
 no snapshot/rebind/publish/Store/CFPreferences/Dock/activation/navigation calls in new units
 no App version/build reads
-account-abi-191 logs all zero mutation flags
+account-abi-191 logs exact expanded privacy zeros, newAccountScopeHookInstalled=0 and hookInstallCountDelta=0
+startup/account-surface triggerSource and existingHookReused semantics are exact
 191 units are absent from WeChat startup
 ```
 
@@ -883,9 +1091,10 @@ Expected: fails because runtime forwarding is absent.
 - [ ] **Step 4: Implement the minimal integration**
 
 Import the two probe headers. Start only the current platform probe. In the existing hook, compute
-`Class controllerClass = object_getClass(controller);` after the existing observer calls and forward it only to the current
-exact platform probe. Do not modify `installHooksAttempt:`, hook predecessors, original-call order, App runtime observation,
-P1A observer logic or any platform business branch.
+`Class controllerClass = object_getClass(controller);`, obtain `class_getName(controllerClass)`, validate/copy at most 256 UTF-8
+bytes with no control characters, then forward only the NSString after the existing observer calls to the current exact platform
+probe. The probe schedules it on its own serial background queue. Do not modify `installHooksAttempt:`, hook predecessors,
+original-call order, App runtime observation, P1A observer logic or any platform business branch.
 
 - [ ] **Step 5: Run GREEN and mutation efficacy**
 
@@ -901,13 +1110,14 @@ sh tests/MFPerformanceSourceTests.sh
 git diff --check
 ```
 
-Mutations:
+Mutations use real-file `apply_patch`, immediate RED, reverse `apply_patch`, then GREEN:
 
 1. Move probe call before `%orig` predecessor: order test RED.
-2. Pass `controller` instead of `object_getClass(controller)`: receiver-boundary test RED.
+2. Pass `controller` or a Class pointer instead of a bounded class-name NSString: receiver/queue-boundary test RED.
 3. Add a second hook: hook-count test RED.
 4. Branch production runtime on candidates.count: non-consumption test RED.
 5. Touch one protected WeChat/SmallWindow/transport line: protected-domain diff test RED.
+6. Emit `hookInstalled=0` instead of scoped hook fields: hook-semantics test RED.
 
 - [ ] **Step 6: Commit**
 
@@ -985,7 +1195,8 @@ Expected: six PASS; control has one-line revision change; `MFVersion.h` has no d
 
 - [ ] **Step 5: Mutation efficacy**
 
-Temporarily set control to `0.8.8-1911`: all six tests RED. Restore exact 191.
+Use `apply_patch` on the real tracked `control` to set `0.8.8-1911`; require all six tests RED. Immediately reverse the exact
+patch to `0.8.8-191`, rerun all six GREEN, and verify `git diff -- control` contains only the intended 190→191 change.
 
 - [ ] **Step 6: Commit**
 
@@ -1041,32 +1252,81 @@ Expected: full suite exit 0; no uncommitted source changes before build; only ev
 - [ ] **Step 3: Build Final RootHide arm64e package**
 
 ```bash
+touch "$MF191_VERIFY_DIR/build-start.marker"
 ./build.sh FINALPACKAGE=1 > "$MF191_VERIFY_DIR/build-final.log" 2>&1
+MF191_PACKAGE=packages/com.xcode.meiflow_0.8.8-191_iphoneos-arm64e.deb
+test -f "$MF191_PACKAGE"
+find packages -type f -name '*.deb' -newer "$MF191_VERIFY_DIR/build-start.marker" \
+  -print | sort > "$MF191_VERIFY_DIR/generated-packages.txt"
+test "$(wc -l < "$MF191_VERIFY_DIR/generated-packages.txt" | tr -d ' ')" -eq 1
+test "$(sed -n '1p' "$MF191_VERIFY_DIR/generated-packages.txt")" = "$MF191_PACKAGE"
 ```
 
-Require exactly one target artifact:
+This proves only that the target path exists and this build generated exactly that one `.deb`; it does not require the entire
+`packages/` directory to contain only one historical artifact. Do not install in this task.
 
-```text
-packages/com.xcode.meiflow_0.8.8-191_iphoneos-arm64e.deb
+- [ ] **Step 4: Audit package identity, every plist and new 191 object symbols using `ar` + `tar`**
+
+The current Mac has no `dpkg-deb`; local audit must not call it. The current 190/expected 191 container layout is exactly
+`debian-binary`, `control.tar.gz`, `data.tar.lzma`. Run:
+
+```bash
+MF191_AUDIT_DIR=$(mktemp -d /private/tmp/meiflow-088191-package-audit.XXXXXX)
+ar t "$MF191_PACKAGE" > "$MF191_AUDIT_DIR/ar-members.txt"
+printf '%s\n' debian-binary control.tar.gz data.tar.lzma \
+  > "$MF191_AUDIT_DIR/expected-ar-members.txt"
+diff -u "$MF191_AUDIT_DIR/expected-ar-members.txt" \
+        "$MF191_AUDIT_DIR/ar-members.txt"
+
+mkdir "$MF191_AUDIT_DIR/control" "$MF191_AUDIT_DIR/payload"
+ar p "$MF191_PACKAGE" control.tar.gz \
+  > "$MF191_AUDIT_DIR/control.tar.gz"
+ar p "$MF191_PACKAGE" data.tar.lzma \
+  > "$MF191_AUDIT_DIR/data.tar.lzma"
+tar -xzf "$MF191_AUDIT_DIR/control.tar.gz" -C "$MF191_AUDIT_DIR/control"
+tar -xf "$MF191_AUDIT_DIR/data.tar.lzma" -C "$MF191_AUDIT_DIR/payload"
+
+MF191_CONTROL=$(find "$MF191_AUDIT_DIR/control" -type f -name control -print)
+test "$(printf '%s\n' "$MF191_CONTROL" | sed '/^$/d' | wc -l | tr -d ' ')" -eq 1
+sed -n '/^Package:/p;/^Version:/p;/^Architecture:/p;/^Depends:/p;/^Installed-Size:/p' \
+  "$MF191_CONTROL" > "$MF191_AUDIT_DIR/control-fields.txt"
+rg -x 'Package: com.xcode.meiflow' "$MF191_AUDIT_DIR/control-fields.txt"
+rg -x 'Version: 0.8.8-191' "$MF191_AUDIT_DIR/control-fields.txt"
+rg -x 'Architecture: iphoneos-arm64e' "$MF191_AUDIT_DIR/control-fields.txt"
+rg 'firmware \(>= 17[.]1[.]1\).*firmware \(<< 17[.]1[.]2\)' \
+  "$MF191_AUDIT_DIR/control-fields.txt"
+
+find "$MF191_AUDIT_DIR/payload" -type f -name '*.plist' -print | sort \
+  > "$MF191_AUDIT_DIR/payload-plists.txt"
+test "$(wc -l < "$MF191_AUDIT_DIR/payload-plists.txt" | tr -d ' ')" -eq 8
+while IFS= read -r plist; do plutil -lint "$plist"; done \
+  < "$MF191_AUDIT_DIR/payload-plists.txt" \
+  > "$MF191_AUDIT_DIR/plutil-lint.txt"
+
+MF191_MAIN="$MF191_AUDIT_DIR/payload/Library/MobileSubstrate/DynamicLibraries/MeiFlow.dylib"
+MF191_PREFS="$MF191_AUDIT_DIR/payload/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs"
+test -f "$MF191_MAIN"
+test -f "$MF191_PREFS"
+file "$MF191_MAIN" "$MF191_PREFS" > "$MF191_AUDIT_DIR/file.txt"
+dwarfdump --uuid "$MF191_MAIN" "$MF191_PREFS" > "$MF191_AUDIT_DIR/uuid.txt"
+vtool -show-build "$MF191_MAIN" > "$MF191_AUDIT_DIR/main-vtool.txt"
+vtool -show-build "$MF191_PREFS" > "$MF191_AUDIT_DIR/prefs-vtool.txt"
+nm -m "$MF191_MAIN" | rg 'MFAccountScopeMetadataScanner|MFQQAccountScopeMetadataProbe|MFDouyinAccountScopeMetadataProbe' \
+  > "$MF191_AUDIT_DIR/account-scope-symbols.txt"
+test "$(rg -c 'MFAccountScopeMetadataScanner' "$MF191_AUDIT_DIR/account-scope-symbols.txt")" -gt 0
+test "$(rg -c 'MFQQAccountScopeMetadataProbe' "$MF191_AUDIT_DIR/account-scope-symbols.txt")" -gt 0
+test "$(rg -c 'MFDouyinAccountScopeMetadataProbe' "$MF191_AUDIT_DIR/account-scope-symbols.txt")" -gt 0
+
+wc -c "$MF191_PACKAGE" > "$MF191_AUDIT_DIR/package-bytes.txt"
+shasum -a 256 "$MF191_PACKAGE" > "$MF191_AUDIT_DIR/package.sha256"
 ```
 
-Do not install in this task.
+The eight plists are discovered from the target tar, not a hard-coded six-file list: DynamicLibraries 1, Prefs Info/Root 2,
+PreferenceLoader 1 and libSandy 4 are the current expected count. Record the enumerated paths and lint every one.
 
-- [ ] **Step 4: Audit package identity and forbidden payload tokens**
-
-Create a fresh `mktemp -d` expansion. Verify:
-
-```text
-Package=com.xcode.meiflow
-Version=0.8.8-191
-Architecture=iphoneos-arm64e
-Depends firmware >=17.1.1 and <17.1.2
-main/prefs Mach-O arm64e, minOS 17.1, SDK and UUID recorded
-six payload plists parse
-account scanner/probes appear once in linked symbols/source manifest
-no account value/HMAC/key/TLV/snapshot/Store/Dock/activation behavior marker added
-no target App version/build token
-```
+Do not use absence of old business strings in the linked binary as a 191 safety gate; those strings legitimately remain in
+unchanged production objects. Safety is proved by new-object symbol presence, focused source guards, exact new log schema, and
+the protected baseline diff below.
 
 Run protected-domain diff:
 
@@ -1090,6 +1350,8 @@ git diff --name-only f887deaa4bb19cc7e344b1992ed1230237ac772b -- \
 ```
 
 Expected: empty output.
+
+Record bytes/lines/SHA-256 for `build-final.log`, all audit text outputs, the target package and generated-package list.
 
 - [ ] **Step 5: Write the initial evidence document with observed facts**
 
@@ -1128,26 +1390,92 @@ git commit -m "Record 191 source and package evidence"
 - Consumes: audited package and evidence document from Task 6, canonical USB/SSH constraints.
 - Produces: sealed continuous raw/focused evidence with package/PID/process boundaries and no raw account values.
 
-- [ ] **Step 1: Start/verify the USB tunnel without exposing credentials**
+- [ ] **Step 1: Apply the canonical unique-device, listener and SSH identity gates**
 
-Reuse an already verified `127.0.0.1:2222` listener when present. Otherwise run the blocking controller in its own terminal:
+Terminal B:
+
+```bash
+MF191_UDID_LINES=$(idevice_id -l)
+test "$(printf '%s\n' "$MF191_UDID_LINES" | sed '/^$/d' | wc -l | tr -d ' ')" -eq 1
+MF191_UDID=$(printf '%s\n' "$MF191_UDID_LINES" | sed -n '1p')
+test "$MF191_UDID" = '<device-udid>'
+idevicepair -u "$MF191_UDID" validate
+lsof -nP -iTCP:2222 -sTCP:LISTEN
+ssh meiflow-iphone -o BatchMode=yes 'id -u'
+```
+
+Require pair validation success and remote UID `0`. If `lsof` shows an existing listener, retain/reuse it; never kill it. If it
+shows none, start exactly this blocking controller in Terminal A and leave it foreground:
 
 ```bash
 iproxy -u <device-udid> 2222:22
 ```
 
-In another terminal:
+Do not put Terminal B commands after `iproxy` in Terminal A. Do not expose private-key contents.
+
+- [ ] **Step 2: Start the foreground logger and prove continuity before any device mutation**
+
+Terminal B creates the unique directory and exactly four canonical variables, then prints assignments for Terminal C:
 
 ```bash
-ssh meiflow-iphone -o BatchMode=yes 'id -u; launchctl print system/com.apple.SpringBoard | head -n 20'
+MEIFLOW_LIVE_DIR="$(mktemp -d /private/tmp/meiflow-088191-live.XXXXXX)"
+MEIFLOW_RAW="$MEIFLOW_LIVE_DIR/idevicesyslog-full.txt"
+MEIFLOW_SAMPLES="$MEIFLOW_LIVE_DIR/continuity-samples.txt"
+MEIFLOW_MANIFEST="$MEIFLOW_LIVE_DIR/manifest.txt"
+test -d "$MEIFLOW_LIVE_DIR"
+printf "MEIFLOW_LIVE_DIR='%s'\n" "$MEIFLOW_LIVE_DIR"
+printf "MEIFLOW_RAW='%s'\n" "$MEIFLOW_RAW"
+printf "MEIFLOW_SAMPLES='%s'\n" "$MEIFLOW_SAMPLES"
+printf "MEIFLOW_MANIFEST='%s'\n" "$MEIFLOW_MANIFEST"
 ```
 
-Require remote UID `0`. Do not display or copy private-key contents.
-
-- [ ] **Step 2: Upload, verify, install and establish new process boundaries**
+Terminal C pastes the four actual assignments, validates parent directories, and keeps the final command foreground:
 
 ```bash
-scp packages/com.xcode.meiflow_0.8.8-191_iphoneos-arm64e.deb \
+test -d "$(dirname "$MEIFLOW_RAW")"
+test -d "$(dirname "$MEIFLOW_SAMPLES")"
+test -d "$(dirname "$MEIFLOW_MANIFEST")"
+printf 'capture_started_at=' > "$MEIFLOW_MANIFEST"
+date '+%Y-%m-%dT%H:%M:%S%z' >> "$MEIFLOW_MANIFEST"
+idevicesyslog > "$MEIFLOW_RAW"
+printf 'capture_stopped_at=' >> "$MEIFLOW_MANIFEST"
+date '+%Y-%m-%dT%H:%M:%S%z' >> "$MEIFLOW_MANIFEST"
+```
+
+Before any `scp`, `dpkg -i` or `/usr/bin/sbreload`, Terminal B must run this exact continuity sample twice and prove bytes,
+lines and tail device time all advance:
+
+```bash
+{
+  printf 'sampled_at='; date '+%Y-%m-%dT%H:%M:%S%z'
+  printf 'bytes='; wc -c < "$MEIFLOW_RAW"
+  printf 'lines='; wc -l < "$MEIFLOW_RAW"
+  printf 'tail='; tail -n 1 "$MEIFLOW_RAW"
+} >> "$MEIFLOW_SAMPLES"
+tail -n 4 "$MEIFLOW_SAMPLES"
+lsof "$MEIFLOW_RAW"
+```
+
+If the foreground writer is absent or either sample does not advance, stop before mutation and classify the capture
+discontinuous.
+
+- [ ] **Step 3: Snapshot pre-mutation crash state, then upload/verify/install/reload in canonical separate stages**
+
+Create an analysis directory outside the live sealed directory and capture preexisting crash filenames:
+
+```bash
+MF191_ANALYSIS_DIR=$(mktemp -d /private/tmp/meiflow-088191-analysis.XXXXXX)
+ssh meiflow-iphone -o BatchMode=yes \
+  "find /var/mobile/Library/Logs/CrashReporter -type f \
+   \( -name 'SpringBoard*' -o -name 'MeiFlow*' -o -name 'QQ*' -o -name 'Aweme*' \) -print" \
+  | sort > "$MF191_ANALYSIS_DIR/crashes-before.txt"
+```
+
+Only after Step 2 continuity succeeds:
+
+```bash
+scp -o BatchMode=yes \
+  packages/com.xcode.meiflow_0.8.8-191_iphoneos-arm64e.deb \
   meiflow-iphone:/var/mobile/meiflow-0.8.8-191.deb
 ssh meiflow-iphone -o BatchMode=yes \
   'wc -c < /var/mobile/meiflow-0.8.8-191.deb; \
@@ -1155,121 +1483,188 @@ ssh meiflow-iphone -o BatchMode=yes \
    dpkg-deb -f /var/mobile/meiflow-0.8.8-191.deb Package Version Architecture Depends Installed-Size'
 ```
 
-Compare remote bytes/SHA with Task 6. Install and SpringBoard reload in separate commands, then verify installed dpkg version,
-new SpringBoard PID, actual injected dylib UUID, and newly launched QQ/Douyin PIDs. Upload/install/reload is not feature proof.
+Compare every field to Task 6, then execute three separate stages:
+
+```bash
+ssh meiflow-iphone -o BatchMode=yes 'dpkg -i /var/mobile/meiflow-0.8.8-191.deb'
+ssh meiflow-iphone -o BatchMode=yes \
+  "dpkg-query -s com.xcode.meiflow | sed -n '/^Status:/p;/^Version:/p;/^Architecture:/p'"
+ssh meiflow-iphone -o BatchMode=yes '/usr/bin/sbreload'
+ssh meiflow-iphone -o BatchMode=yes \
+  "launchctl print system/com.apple.SpringBoard | sed -n '/state = /p;/pid = /p'"
+```
+
+Require `Status: install ok installed`, `Version: 0.8.8-191`, `Architecture: iphoneos-arm64e`, SpringBoard
+`state = running` and a new PID. Do not use `pgrep` for SpringBoard.
+
+After reload, before the first user UI action, run the Step 2 continuity sample twice again and prove advancement.
+
+- [ ] **Step 4: Copy and compare actual main/Prefs binaries, build metadata and new crashes**
+
+```bash
+scp -o BatchMode=yes meiflow-iphone:/usr/lib/TweakInject/MeiFlow.dylib \
+  "$MF191_ANALYSIS_DIR/device-MeiFlow.dylib"
+scp -o BatchMode=yes \
+  meiflow-iphone:/Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs \
+  "$MF191_ANALYSIS_DIR/device-MeiFlowPrefs"
+dwarfdump --uuid "$MF191_ANALYSIS_DIR/device-MeiFlow.dylib" \
+                  "$MF191_ANALYSIS_DIR/device-MeiFlowPrefs" \
+  > "$MF191_ANALYSIS_DIR/device-uuid.txt"
+vtool -show-build "$MF191_ANALYSIS_DIR/device-MeiFlow.dylib" \
+  > "$MF191_ANALYSIS_DIR/device-main-vtool.txt"
+vtool -show-build "$MF191_ANALYSIS_DIR/device-MeiFlowPrefs" \
+  > "$MF191_ANALYSIS_DIR/device-prefs-vtool.txt"
+```
+
+Compare both UUID/build records to Task 6 payload before user actions. Capture post-reload crash filenames and diff:
 
 ```bash
 ssh meiflow-iphone -o BatchMode=yes \
-  'dpkg -i /var/mobile/meiflow-0.8.8-191.deb'
+  "find /var/mobile/Library/Logs/CrashReporter -type f \
+   \( -name 'SpringBoard*' -o -name 'MeiFlow*' -o -name 'QQ*' -o -name 'Aweme*' \) -print" \
+  | sort > "$MF191_ANALYSIS_DIR/crashes-after-reload.txt"
+comm -13 "$MF191_ANALYSIS_DIR/crashes-before.txt" \
+         "$MF191_ANALYSIS_DIR/crashes-after-reload.txt" \
+  > "$MF191_ANALYSIS_DIR/new-crashes-after-reload.txt"
+```
+
+Any new target crash is retained/copied as separate evidence and prevents a clean success claim.
+
+- [ ] **Step 5: Define privacy-safe action markers and continuity sampling**
+
+In Terminal B define helpers that append only host timestamp, platform, closed action ID, phase and role label:
+
+```bash
+mf191_sample() {
+  {
+    printf 'sampled_at='; date '+%Y-%m-%dT%H:%M:%S%z'
+    printf 'bytes='; wc -c < "$MEIFLOW_RAW"
+    printf 'lines='; wc -l < "$MEIFLOW_RAW"
+    printf 'tail='; tail -n 1 "$MEIFLOW_RAW"
+  } >> "$MEIFLOW_SAMPLES"
+  tail -n 4 "$MEIFLOW_SAMPLES"
+}
+mf191_mark() {
+  printf 'action_at=%s platform=%s action=%s phase=%s role=%s\n' \
+    "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$1" "$2" "$3" "$4" \
+    >> "$MEIFLOW_MANIFEST"
+  mf191_sample
+}
+```
+
+Every action below requires `mf191_mark ... before ...`, the user action, then `mf191_mark ... after ...`. The marker proves
+coverage timing only; it does not prove an account callback fired.
+
+For a clean process restart use fixed absolute commands and accept remote exit 1 only as “already absent”:
+
+```bash
+set +e
+ssh meiflow-iphone -o BatchMode=yes '/usr/bin/killall -TERM QQ'
+MF191_KILL_RC=$?
+set -e
+test "$MF191_KILL_RC" -eq 0 || test "$MF191_KILL_RC" -eq 1
+```
+
+Use the same form with `Aweme`. After each user launch/restart, require exactly one target main PID:
+
+```bash
 ssh meiflow-iphone -o BatchMode=yes \
-  "dpkg-query -W -f='\${Package} \${Version} \${Architecture}\n' com.xcode.meiflow"
-ssh meiflow-iphone -o BatchMode=yes 'sbreload'
+  'set -- $(/usr/bin/pgrep -x QQ); test "$#" -eq 1; printf "QQ_PID=%s\n" "$1"'
 ssh meiflow-iphone -o BatchMode=yes \
-  'launchctl print system/com.apple.SpringBoard | head -n 20'
+  'set -- $(/usr/bin/pgrep -x Aweme); test "$#" -eq 1; printf "AWEME_PID=%s\n" "$1"'
 ```
 
-Resolve and copy the installed main dylib without guessing its RootHide path:
+Zero or multiple PIDs is `NO-GO-TARGET-PROCESS-ABSENT`/invalid target-process evidence; do not continue that platform matrix.
 
-```bash
-MF191_INSTALL_DIR=$(mktemp -d /private/tmp/meiflow-088191-install.XXXXXX)
-MF191_REMOTE_DYLIB=$(ssh meiflow-iphone -o BatchMode=yes \
-  "dpkg -L com.xcode.meiflow | awk '/\\/MeiFlow[.]dylib$/{print; exit}'")
-test -n "$MF191_REMOTE_DYLIB"
-scp "meiflow-iphone:$MF191_REMOTE_DYLIB" \
-  "$MF191_INSTALL_DIR/device-MeiFlow.dylib"
-dwarfdump --uuid "$MF191_INSTALL_DIR/device-MeiFlow.dylib"
-```
+- [ ] **Step 6: Execute and mark the QQ coverage matrix**
 
-After the user launches each target App, record exact main-process PIDs without reading account state:
-
-```bash
-ssh meiflow-iphone -o BatchMode=yes 'pgrep -x QQ; pgrep -x Aweme'
-```
-
-- [ ] **Step 3: Start one continuous logger and seal its lifecycle metadata**
-
-On the Mac:
-
-```bash
-MF191_LIVE_DIR=$(mktemp -d /private/tmp/meiflow-088191-live.XXXXXX)
-date -u +%Y-%m-%dT%H:%M:%SZ > "$MF191_LIVE_DIR/capture-started-at.txt"
-idevicesyslog -u <device-udid> \
-  > "$MF191_LIVE_DIR/idevicesyslog-full.txt" 2>&1
-```
-
-Keep this single process running through both platform matrices. Record its PID in `logger-pid.txt`. Stop it exactly once after
-the last Douyin logout sample, then write `capture-stopped-at.txt`, final tail, bytes, lines, mode `0444`, SHA-256 and
-`sealed-at.txt`. A disconnect/restart invalidates continuity and requires a new directory.
-
-- [ ] **Step 4: Execute the QQ user-action matrix**
-
-With no account names/IDs spoken into logs:
+Use closed action IDs and role labels only:
 
 ```text
-QQ Account A cold launch
-visit ordinary home/list pages
-visit settings/profile/login-management/account/security pages naturally available
-kill QQ
-restart QQ as Account A
-switch Account A -> Account B using QQ UI
-visit the same account-related surfaces
-kill QQ
-restart QQ as Account B
-switch Account B -> Account A
-visit the same account-related surfaces
-logout Account A
-leave QQ at logged-out/login landing state
+qq-a-cold-launch       role=A
+qq-a-account-surfaces  role=A
+qq-a-restart           role=A
+qq-a-to-b              role=A-to-B
+qq-b-account-surfaces  role=B
+qq-b-restart           role=B
+qq-b-to-a              role=B-to-A
+qq-a-logout            role=none
+qq-logged-out-surfaces role=none
 ```
 
-Do not open chats for evidence, tap Dock, trigger notification actions, or enter DataLine. 191 may observe only controller Class
-identity and runtime metadata.
+For each action: before marker/sample → user action → exactly-one PID check when applicable → after marker/sample. Account
+surfaces mean naturally available settings/profile/login-management/account/security pages. Do not write account names/IDs,
+open chats, tap Dock, trigger notification actions or enter DataLine.
 
-- [ ] **Step 5: Execute the Douyin user-action matrix**
+- [ ] **Step 7: Execute and mark the Douyin coverage matrix**
 
 Repeat independently:
 
 ```text
-Douyin Account A cold launch
-visit ordinary home/list pages
-visit settings/profile/login-management/account/security pages naturally available
-kill Douyin
-restart Douyin as Account A
-switch Account A -> Account B using Douyin UI
-visit the same account-related surfaces
-kill Douyin
-restart Douyin as Account B
-switch Account B -> Account A
-visit the same account-related surfaces
-logout Account A
-leave Douyin at logged-out/login landing state
+douyin-a-cold-launch       role=A
+douyin-a-account-surfaces  role=A
+douyin-a-restart           role=A
+douyin-a-to-b              role=A-to-B
+douyin-b-account-surfaces  role=B
+douyin-b-restart           role=B
+douyin-b-to-a              role=B-to-A
+douyin-a-logout            role=none
+douyin-logged-out-surfaces role=none
 ```
 
-Do not enter chats, tap Dock, invoke high-level transfer, or trigger `chatDict`/`loadSessions` behavior.
+Apply the same before/after markers, continuity samples, restart semantics and exactly-one PID gate. Do not enter chats, tap
+Dock, invoke high-level transfer, or trigger `chatDict`/`loadSessions` behavior.
 
-- [ ] **Step 6: Extract privacy-safe focused evidence**
+- [ ] **Step 8: Final-sample, foreground-stop and canonically seal the raw evidence**
 
-After sealing raw:
+Run one final continuity sample and prove its device tail covers the last action. In Terminal C press `Ctrl-C`, wait for the
+foreground `idevicesyslog` to exit and for `capture_stopped_at` to be appended. Then Terminal B:
 
 ```bash
-rg 'account-abi-191|client-started|handshake|MeiFlow.*loaded|FrontBoard|RunningBoard|ReportCrash|watchdog|jetsam' \
-  "$MF191_LIVE_DIR/idevicesyslog-full.txt" \
-  > "$MF191_LIVE_DIR/focused-evidence.txt"
-chmod 0444 "$MF191_LIVE_DIR/focused-evidence.txt"
-shasum -a 256 "$MF191_LIVE_DIR/focused-evidence.txt" \
-  > "$MF191_LIVE_DIR/focused-evidence.sha256"
+if lsof "$MEIFLOW_RAW"; then
+  echo 'raw still has an open handle; do not seal' >&2
+  exit 1
+fi
+chmod 0444 "$MEIFLOW_RAW"
+{
+  printf 'sealed_at='; date '+%Y-%m-%dT%H:%M:%S%z'
+  printf 'bytes='; wc -c < "$MEIFLOW_RAW"
+  printf 'lines='; wc -l < "$MEIFLOW_RAW"
+  printf 'tail='; tail -n 1 "$MEIFLOW_RAW"
+  sha256sum "$MEIFLOW_RAW"
+} >> "$MEIFLOW_MANIFEST"
+chmod 0444 "$MEIFLOW_SAMPLES" "$MEIFLOW_MANIFEST"
 ```
 
-Run a forbidden-value review before using focused output. Reject the capture if `account-abi-191` rows contain anything beyond
-metadata names/types/attributes/image basenames/offsets/counts/booleans/closed tokens. Do not copy unrelated system content into
-the evidence document.
+A disconnect, nonadvancing sample, open handle, missing stop/seal time or tail that does not cover the final action yields
+`NO-GO-CAPTURE-DISCONTINUOUS`; preserve the failed raw honestly.
 
-- [ ] **Step 7: Update the evidence document with install/capture facts**
+- [ ] **Step 9: Extract focused evidence in the independent analysis directory and check post-matrix crashes**
 
-Record actual package bytes/SHA, installed version, SpringBoard/QQ/Douyin PIDs, actual dylib UUID, capture directory, lifecycle
-timestamps, raw/focused bytes/lines/SHA and continuity verdict. Keep classification state `pending classification` only while
-Task 8 has not run; keep 192 STOP.
+```bash
+rg 'account-abi-191|MeiFlow.*loaded|FrontBoard|RunningBoard|ReportCrash|watchdog|jetsam' \
+  "$MEIFLOW_RAW" > "$MF191_ANALYSIS_DIR/focused-evidence.txt"
+chmod 0444 "$MF191_ANALYSIS_DIR/focused-evidence.txt"
+shasum -a 256 "$MF191_ANALYSIS_DIR/focused-evidence.txt" \
+  > "$MF191_ANALYSIS_DIR/focused-evidence.sha256"
+ssh meiflow-iphone -o BatchMode=yes \
+  "find /var/mobile/Library/Logs/CrashReporter -type f \
+   \( -name 'SpringBoard*' -o -name 'MeiFlow*' -o -name 'QQ*' -o -name 'Aweme*' \) -print" \
+  | sort > "$MF191_ANALYSIS_DIR/crashes-after-matrix.txt"
+comm -13 "$MF191_ANALYSIS_DIR/crashes-before.txt" \
+         "$MF191_ANALYSIS_DIR/crashes-after-matrix.txt" \
+  > "$MF191_ANALYSIS_DIR/new-crashes-after-matrix.txt"
+```
 
-- [ ] **Step 8: Commit**
+Hash every analysis output. Reject privacy schema if any `account-abi-191` row has a nonexact key set, duplicate/control field,
+full path, address, raw UID/UIN/nickname/account value, scope token, opaque handle, URL/path or content.
+
+- [ ] **Step 10: Update the evidence document and commit capture boundaries**
+
+Record actual package/install/UUID/build/PID/crash/capture facts, four-variable continuity samples, action marker coverage,
+raw/focused bytes/lines/SHA, durationMs maxima per scan/platform, `mainThread` values, user-observed jank notes and
+watchdog/fatal facts without inventing a duration/jank threshold. Call A/B/logout only action coverage; do not claim any
+callback occurred. Keep 192 STOP and classification pending until Task 8.
 
 ```bash
 git add docs/evidence/191_ACCOUNT_SCOPE_METADATA_DISCOVERY.md
@@ -1288,38 +1683,56 @@ git commit -m "Record 191 device capture boundaries"
 - Produces: deterministic per-platform classification and one final state per platform:
 
 ```text
-NO-GO-NO-CANDIDATE
+NO-GO-EVIDENCE-INVALID
+NO-GO-PRIVACY-SCHEMA
+NO-GO-CAPTURE-DISCONTINUOUS
+NO-GO-TARGET-PROCESS-ABSENT
 NO-GO-TRUNCATED
-NO-GO-MISSING-GETTER-SURFACE
-NO-GO-MISSING-TRANSITION-SURFACE
-ELIGIBLE-FOR-USER-REVIEW
+NO-GO-NO-CANDIDATE
+NO-GO-MISSING-GETTER-METADATA
+NO-GO-MISSING-LOGIN-METADATA
+NO-GO-MISSING-LOGOUT-METADATA
+NO-GO-MISSING-SWITCH-METADATA
+METADATA-REVIEW-REQUIRED
 ```
 
 None of these states authorizes 192 automatically.
 
 - [ ] **Step 1: Validate every log row against the exact schema**
 
-Write a temporary Perl parser under the sealed evidence directory, not the repository. Require:
+Write a temporary Perl parser under the independent `MF191_ANALYSIS_DIR`, never under the sealed live directory or repository.
+Hash the parser before execution and hash its TSV/summary outputs. Require:
 
 ```text
-platform is qq or douyin
-trigger/category/memberKind/reason are closed tokens
-numeric/boolean fields have exact types
+candidate and scan-summary rows each have the exact Task 2 ordered key set, with no missing/extra/duplicate key
+field names and percent-encoded values obey the exact grammar; decoded metadata has no control character
+platform is qq or douyin; trigger/category/memberKind/reason/ownerImageOrigin/implementationImageOrigin/ruleVersion are closed tokens
+numeric/boolean fields have exact grammar and range
+syslog prefix binds platform=qq only to process QQ and platform=douyin only to process Aweme; group restarts by exact PID
+ownerImage/implementationImage are basenames only; no decoded full path
+no raw or percent-decoded pointer/IMP/object address shape
 every candidate row has one matching executed scan-summary
-candidate counts and five category counts reconcile
+candidate counts, five category counts, conversation exclusion and image ownership counts reconcile
 scan sequence is monotonic per platform process
 startup executed at most once per process
 account-surface executed at most four times per process
 observed-class/surface limits are respected
 suppressed scans have executed=0 and zero candidate counts
-every zero-mutation flag is present and zero
-no HMAC/key/value/snapshot/Store/Dock/activation marker appears
+mainThread=0 for every executed scan/candidate; durationMs is present
+triggerSource/existingHookReused/newAccountScopeHookInstalled/hookInstallCountDelta are exact
+every expanded privacy/read/log/mutation field is present and zero
+accountValue/uid/uin/nickname/scopeToken/opaqueHandle/url/path/content/address never appear as values
+no HMAC/key/value/snapshot/Store/Dock/activation behavior marker appears
+unresolved ownership or truncation cannot use reason=no-candidate
 ```
 
 Parser output is a TSV with metadata only:
 
 ```text
-platform processSequence scan trigger category memberKind class member types arguments attributes image offsetKnown offset
+platform processSequence scan trigger triggerSource category memberKind ruleVersion class member types arguments
+propertyAttributes directOwner ownerImage implementationImage ownerImageOrigin implementationImageOrigin
+offsetKnown offset strongAccountAnchorMatched genericContainerOnly conversationExcluded getterShapeMatched
+transitionNameMatched classificationRuleMatched
 ```
 
 - [ ] **Step 2: Deduplicate and classify without selecting a candidate**
@@ -1327,7 +1740,7 @@ platform processSequence scan trigger category memberKind class member types arg
 Dedup key:
 
 ```text
-platform + class + memberKind + member + types + arguments + propertyAttributes + image
+platform + class + memberKind + member + types + arguments + propertyAttributes + ownerImage + implementationImage
 ```
 
 For each platform report:
@@ -1336,32 +1749,53 @@ For each platform report:
 process count
 executed/suppressed scans by trigger/reason
 truncation flags
-unique account-value/current/login/logout/switch candidate counts
+app-owned/external/unresolved image counts and conversation exclusion counts
+unique account-value/current-getter/login-named/logout-named/switch-named metadata counts
+getter-shaped strong-anchor rows separated from generic account-value rows
 candidate metadata rows
-same rows observed across A restart, A->B, B restart, B->A, logout surfaces
+same metadata rows covered by action windows A restart, A->B, B restart, B->A and logout
+per-platform maximum observed durationMs, mainThread values, user-observed jank notes and watchdog/fatal evidence
 ```
 
-Do not label a candidate “correct account getter” or “correct account-switch observer”; 191 has not invoked or observed values.
+Action windows prove scan coverage only; they do not prove a login/logout/switch callback occurred. Do not label a row “correct
+account getter”, “callback”, “observer”, “registered observer”, “committed transition” or “observer authority”; 191 has not
+invoked values, discovered registration, or observed callback delivery.
 
 - [ ] **Step 3: Apply the exact final-decision algorithm**
 
 ```text
-if any required capture/schema/privacy/continuity gate fails:
-    NO-GO-TRUNCATED (and describe the exact failing evidence boundary)
+if package/source/device identity or required matrix evidence is invalid:
+    NO-GO-EVIDENCE-INVALID
+else if exact log key/grammar/privacy/address/path gate fails:
+    NO-GO-PRIVACY-SCHEMA
+else if foreground capture/continuity/action-tail/seal gate fails:
+    NO-GO-CAPTURE-DISCONTINUOUS
+else if any required QQ/Aweme action window lacks exactly one target main process:
+    NO-GO-TARGET-PROCESS-ABSENT
 else if any executed scan is truncated:
+    NO-GO-TRUNCATED
+else if unresolvedImages > 0 or evidenceComplete == 0:
     NO-GO-TRUNCATED
 else if total unique candidates == 0:
     NO-GO-NO-CANDIDATE
-else if account-value + current-account == 0:
-    NO-GO-MISSING-GETTER-SURFACE
-else if login + logout + switch == 0:
-    NO-GO-MISSING-TRANSITION-SURFACE
+else if no row has strongAccountAnchorMatched=1 and getterShapeMatched=1
+        and category in {current-account-getter-metadata, account-value-metadata}:
+    NO-GO-MISSING-GETTER-METADATA
+else if no strong-anchored login-transition-named-metadata row exists:
+    NO-GO-MISSING-LOGIN-METADATA
+else if no strong-anchored logout-transition-named-metadata row exists:
+    NO-GO-MISSING-LOGOUT-METADATA
+else if no strong-anchored switch-transition-named-metadata row exists:
+    NO-GO-MISSING-SWITCH-METADATA
 else:
-    ELIGIBLE-FOR-USER-REVIEW
+    METADATA-REVIEW-REQUIRED
 ```
 
-`ELIGIBLE-FOR-USER-REVIEW` means only that the user may choose one bounded 192 candidate after reviewing metadata. It is not
-an ABI admission, value proof, HMAC proof, account transition proof, snapshot authority or implementation authorization.
+Bare UID/UIN/ID, generic-container-only and getterShapeMatched=0 account-value rows never satisfy getter metadata. Transition
+rows must separately carry their corresponding transition token and a strong account anchor. `METADATA-REVIEW-REQUIRED` is the
+highest possible 191 state: it means only that the user may inspect metadata and explicitly select one getter candidate and one
+observer candidate for a separately designed 192 proof. It is not registration discovery, observer authority, ABI admission,
+value proof, HMAC proof, account transition proof, snapshot authority or implementation authorization.
 
 - [ ] **Step 4: Complete the durable evidence document**
 
@@ -1371,9 +1805,12 @@ Replace Task 6/7 interim states with actual source/package/device/classification
 191 scope and non-behavior statement
 package/source commit identity
 continuous capture integrity
+action marker and exactly-one process coverage (not callback claims)
 per-platform scan/row/category tables
-truncation/dedup summaries
+image ownership/truncation/dedup/conversation-exclusion summaries
+getter-shape and transition-named metadata classification
 privacy and zero-mutation verification
+durationMs/mainThread/jank/watchdog facts without an invented threshold
 fatal/watchdog/jetsam boundary separated from nonfatal diagnostics
 QQ decision
 Douyin decision
@@ -1383,7 +1820,8 @@ user review questions listing metadata rows only
 ```
 
 Do not include raw account values, user account labels beyond A/B action roles, token values, full paths from device rows,
-addresses, HMAC/key/pseudonym material, or claims that a candidate is correct.
+addresses, HMAC/key/pseudonym material, callback-occurrence claims, observer-authority claims, or claims that a candidate is
+correct.
 
 - [ ] **Step 5: Run final repository verification**
 
@@ -1408,7 +1846,7 @@ git commit -m "Classify 191 account metadata evidence"
 
 Report the two platform decisions, evidence path, source/package commit, installed UUID/PIDs and exact unresolved boundary.
 Do not invoke `writing-plans` for 192 and do not implement HMAC/account-value reads. The next task exists only if the user
-reviews 191 and explicitly authorizes one 192 candidate per platform.
+reviews 191 metadata and explicitly selects one getter candidate plus one observer candidate per platform for a new 192 design.
 
 ---
 
@@ -1442,12 +1880,33 @@ Before executing this plan, the executor must confirm:
 - [ ] No task contains a preasserted account class/selector/property/type or claims a candidate exists.
 - [ ] All public scanner/probe interfaces and enum/token names match the Common Interfaces section.
 - [ ] All numeric limits are identical in scanner, probes, logs and tests.
-- [ ] Every scan path is finite; there is no timer, retry or new hook.
+- [ ] Fixed QQ/Aweme/AwemeCore basename admission is absent; exact component-boundary App-bundle image ownership and dynamic
+      embedded framework/dylib coverage are tested.
+- [ ] Method owner and implementation images are both App-owned; property owner image is App-owned; full paths/addresses never
+      enter result/log/evidence.
+- [ ] Strong-anchor/getter-shape/transition-named/conversation-exclusion rules and `account-metadata-v2` are identical across
+      model, probes, parser and classification.
+- [ ] Bare UID/UIN/ID and generic containers cannot satisfy getter metadata; conversation/session names cannot become account
+      candidates.
+- [ ] Every scan path is finite and executes on the independent platform serial background queue; there is no timer, retry or
+      new hook, and main forwards only bounded class-name metadata.
 - [ ] QQ/Douyin host/config/state/results are independent.
-- [ ] Every log schema includes all zero-mutation/privacy fields.
+- [ ] Every candidate/summary log uses an exact key set, percent grammar, rule booleans, image origins, durationMs/mainThread,
+      expanded privacy zeros, `newAccountScopeHookInstalled=0`, `hookInstallCountDelta=0`, triggerSource and existingHookReused.
 - [ ] HMAC/key/account value/snapshot/Store/Dock/activation are absent from 191 implementation tasks.
 - [ ] QQ/Douyin production, WeChat, SmallWindow and P1A 189/190 behavior remain protected.
 - [ ] Package revision is exactly 191 while runtime/build/schema remain `0.8.8`/`808`/`68`.
-- [ ] Zero candidates and truncated scans lead to explicit NO-GO, not broader scanning or guessed invocation.
-- [ ] Device capture includes A restart, A→B, B restart, B→A and logout for QQ and Douyin under one continuous logger.
+- [ ] Zero candidates, unresolved ownership and truncated scans lead to their exact NO-GO, not broader scanning or guessed
+      invocation.
+- [ ] Local package audit uses `ar p` + `tar`, enumerates and lints every target plist with current expected count 8, and does
+      not require the whole packages directory to contain one file or use old business-token absence as a gate.
+- [ ] Foreground Terminal C logger and two advancing continuity samples exist before any upload/install/reload mutation.
+- [ ] Device capture includes privacy-safe before/after markers and samples for A restart, A→B, B restart, B→A and logout for
+      QQ and Douyin under one continuous logger; markers are described only as coverage.
+- [ ] Device identity uses unique idevice_id, lsof/proxy gate, canonical dpkg-query/sbreload/launchctl, actual main+Prefs
+      dwarfdump/vtool, crash checks, exact-one target PID and absolute killall exit-1 semantics.
+- [ ] Task 8 parser lives in an independent analysis directory, is hashed, enforces exact schema/privacy/path/address rules and
+      never calls transition-named metadata an observer.
+- [ ] `METADATA-REVIEW-REQUIRED` is the maximum state and still requires user selection of one getter plus one observer candidate
+      per platform before a separate 192 design.
 - [ ] Evidence levels remain separate and Task 8 stops for user review before 192.
