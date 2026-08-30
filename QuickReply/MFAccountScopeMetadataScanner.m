@@ -100,6 +100,10 @@ static BOOL MFAccountScopeMetadataIsControlByte(unsigned char byte) {
     return byte < 0x20 || byte == 0x7f;
 }
 
+static BOOL MFAccountScopeMetadataContainsControlScalar(NSString *value) {
+    return [value rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location != NSNotFound;
+}
+
 static BOOL MFAccountScopeMetadataIsASCIILetter(unsigned char byte) {
     return (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z');
 }
@@ -128,7 +132,7 @@ static NSString *MFAccountScopeMetadataBoundedUTF8String(const char *value, NSUI
 }
 
 NSArray<NSString *> *MFAccountScopeMetadataTokenizeIdentifier(NSString *identifier) {
-    if (identifier.length == 0) {
+    if (identifier.length == 0 || MFAccountScopeMetadataContainsControlScalar(identifier)) {
         return @[];
     }
     NSData *data = [identifier dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
@@ -180,6 +184,9 @@ NSArray<NSString *> *MFAccountScopeMetadataTokenizeIdentifier(NSString *identifi
 }
 
 NSString *MFAccountScopeMetadataPercentEncodeLogValue(NSString *value, NSUInteger maximumUTF8Bytes) {
+    if (MFAccountScopeMetadataContainsControlScalar(value)) {
+        return nil;
+    }
     NSData *data = [value dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
     if (data == nil || data.length > maximumUTF8Bytes) {
         return nil;

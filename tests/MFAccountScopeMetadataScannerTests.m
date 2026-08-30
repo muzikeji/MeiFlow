@@ -87,10 +87,16 @@ static NSString *MFCreateFixtureTree(void) {
 }
 
 static void MFTestTokenizerAndImageClassification(void) {
+    NSString *c1NextLine = [NSString stringWithFormat:@"account%Cvalue", (unichar)0x0085];
+    NSString *c1ApplicationProgramCommand = [NSString stringWithFormat:@"account%Cvalue", (unichar)0x009f];
+    NSString *c1LogNextLine = [NSString stringWithFormat:@"bad%Cvalue", (unichar)0x0085];
+    NSString *c1LogApplicationProgramCommand = [NSString stringWithFormat:@"bad%Cvalue", (unichar)0x009f];
     MFAssertTokens(@"QQAccountView2FA", (@[@"qq", @"account", @"view", @"2", @"fa"]));
     MFAssertTokens(@"current_account-user", (@[@"current", @"account", @"user"]));
     NSCAssert(MFAccountScopeMetadataTokenizeIdentifier([@"A" stringByPaddingToLength:257 withString:@"A" startingAtIndex:0]).count == 0, @"overlong identifier accepted");
     NSCAssert(MFAccountScopeMetadataTokenizeIdentifier(@"account\nvalue").count == 0, @"control identifier accepted");
+    NSCAssert(MFAccountScopeMetadataTokenizeIdentifier(c1NextLine).count == 0, @"C1 control identifier accepted");
+    NSCAssert(MFAccountScopeMetadataTokenizeIdentifier(c1ApplicationProgramCommand).count == 0, @"second C1 control identifier accepted");
     NSCAssert(MFAccountScopeMetadataIdentifierLooksLikeAccountSurface(@"UserCenterViewController"), @"exact user-center pair rejected");
     NSCAssert(MFAccountScopeMetadataIdentifierLooksLikeAccountSurface(@"AccountSecurityViewController"), @"single surface anchor rejected");
     NSCAssert(!MFAccountScopeMetadataIdentifierLooksLikeAccountSurface(@"UserListViewController"), @"generic user page admitted");
@@ -98,6 +104,8 @@ static void MFTestTokenizerAndImageClassification(void) {
     NSCAssert([MFAccountScopeMetadataPercentEncodeLogValue(@"setAccount:value", 256) isEqualToString:@"setAccount:value"], @"safe log text changed");
     NSCAssert([MFAccountScopeMetadataPercentEncodeLogValue(@"@16@0:8 ^v", 256) isEqualToString:@"%4016%400:8%20%5Ev"], @"unsafe log text not encoded");
     NSCAssert(MFAccountScopeMetadataPercentEncodeLogValue(@"bad\nvalue", 256) == nil, @"control log text accepted");
+    NSCAssert(MFAccountScopeMetadataPercentEncodeLogValue(c1LogNextLine, 256) == nil, @"C1 control log text accepted");
+    NSCAssert(MFAccountScopeMetadataPercentEncodeLogValue(c1LogApplicationProgramCommand, 256) == nil, @"second C1 control log text accepted");
 
     NSCAssert([MFAccountScopeMetadataMemberKindToken(MFAccountScopeMetadataMemberKindInstanceMethod) isEqualToString:@"instance-method"], @"member token mismatch");
     NSCAssert([MFAccountScopeMetadataMemberKindToken(MFAccountScopeMetadataMemberKindClassMethod) isEqualToString:@"class-method"], @"member token mismatch");
@@ -168,9 +176,52 @@ static NSString *MFMetadataKey(MFAccountScopeMetadataCandidate *candidate) {
     return [NSString stringWithFormat:@"%@/%@/%@", candidate.className, MFAccountScopeMetadataMemberKindToken(candidate.memberKind), candidate.memberName];
 }
 
+static void MFAssertPrivateMetadataString(NSString *value) {
+    NSCAssert(![value containsString:@"/"], @"candidate retained a full path");
+    NSCAssert(![value containsString:@"/private/tmp/mf-account-scope-image"], @"candidate retained fixture root");
+    NSCAssert([value rangeOfString:@"0x[0-9A-Fa-f]+" options:NSRegularExpressionSearch].location == NSNotFound, @"candidate retained an address");
+}
+
+static void MFAssertRuleFlags(MFAccountScopeMetadataCandidate *candidate, NSArray<NSNumber *> *expected) {
+    NSArray<NSNumber *> *actual = @[
+        @(candidate.strongAccountAnchorMatched),
+        @(candidate.memberStrongAccountAnchorMatched),
+        @(candidate.derivedCurrentUserSubjectMatched),
+        @(candidate.genericContainerOnly),
+        @(candidate.conversationExcluded),
+        @(candidate.getterShapeMatched),
+        @(candidate.transitionNameMatched),
+        @(candidate.classificationRuleMatched),
+    ];
+    NSCAssert([actual isEqualToArray:expected], @"synthetic rule flags differ");
+}
+
 static void MFTestDirectMetadataScan(void) {
     MFAccountScopeSyntheticInvocationCount = 0;
     MFAccountScopeMetadataScanResult *result = MFAccountScopeMetadataScanRuntime(MFCreateConfiguration());
+    NSArray<NSString *> *expectedCandidateKeys = @[
+        @"MFAccountScopeMetadataScanConfiguration/instance-method/currentTokens",
+        @"MFAccountScopeMetadataScanConfiguration/instance-method/initWithPlatformIdentifier:ownerDiscoveryTokens:strongAccountAnchorTokens:currentTokens:loginTokens:logoutTokens:switchTokens:conversationExclusionTokens:",
+        @"MFAccountScopeMetadataScanConfiguration/instance-method/loginTokens",
+        @"MFAccountScopeMetadataScanConfiguration/instance-method/logoutTokens",
+        @"MFAccountScopeMetadataScanConfiguration/instance-method/strongAccountAnchorTokens",
+        @"MFAccountScopeMetadataScanConfiguration/instance-property/currentTokens",
+        @"MFAccountScopeMetadataScanConfiguration/instance-property/loginTokens",
+        @"MFAccountScopeMetadataScanConfiguration/instance-property/logoutTokens",
+        @"MFAccountScopeMetadataScanConfiguration/instance-property/strongAccountAnchorTokens",
+        @"MFAccountScopeSyntheticChild/instance-method/loginCompleted",
+        @"MFAccountScopeSyntheticManager/instance-method/accountDidChange:",
+        @"MFAccountScopeSyntheticManager/instance-method/currentUserAccount",
+        @"MFAccountScopeSyntheticManager/instance-method/logoutCompleted",
+        @"MFAccountScopeSyntheticManager/class-method/sharedAccountCenter",
+        @"MFAccountScopeSyntheticManager/instance-property/currentAccountProfile",
+        @"MFUserManager/instance-method/currentUser",
+    ];
+    NSMutableArray<NSString *> *actualCandidateKeys = [NSMutableArray array];
+    for (MFAccountScopeMetadataCandidate *candidate in result.candidates) {
+        [actualCandidateKeys addObject:MFMetadataKey(candidate)];
+    }
+    NSCAssert([actualCandidateKeys isEqualToArray:expectedCandidateKeys], @"result candidate order differs");
     NSMutableArray<MFAccountScopeMetadataCandidate *> *syntheticCandidates = [NSMutableArray array];
     for (MFAccountScopeMetadataCandidate *row in result.candidates) {
         if ([row.className hasPrefix:@"MFAccountScopeSynthetic"] || [row.className isEqualToString:@"MFUserManager"]) {
@@ -190,8 +241,27 @@ static void MFTestDirectMetadataScan(void) {
     for (MFAccountScopeMetadataCandidate *candidate in syntheticCandidates) {
         index[MFMetadataKey(candidate)] = candidate;
         NSCAssert(candidate.ownerIdentityMatchesScannedClass, @"candidate owner is not direct scanned class");
-        NSCAssert(candidate.ownerImageName.length > 0, @"candidate leaks no owner basename");
-        NSCAssert(![candidate.ownerImageName containsString:@"/"], @"candidate retained full owner path");
+        NSCAssert(candidate.directOwnerName.length > 0 && [candidate.directOwnerName isEqualToString:candidate.className], @"candidate direct owner metadata mismatch");
+        NSCAssert(candidate.ownerImageName.length > 0, @"candidate lacks owner basename");
+        MFAssertPrivateMetadataString(candidate.className);
+        MFAssertPrivateMetadataString(candidate.memberName);
+        MFAssertPrivateMetadataString(candidate.typeEncoding);
+        MFAssertPrivateMetadataString(candidate.propertyAttributes);
+        MFAssertPrivateMetadataString(candidate.directOwnerName);
+        MFAssertPrivateMetadataString(candidate.ownerImageName);
+        MFAssertPrivateMetadataString(candidate.implementationImageName);
+        MFAssertPrivateMetadataString(candidate.ruleVersion);
+        NSCAssert([candidate.typeEncoding lengthOfBytesUsingEncoding:NSUTF8StringEncoding] <= MFAccountScopeMetadataMaximumTypeBytes, @"type encoding exceeds bound");
+        NSCAssert([candidate.propertyAttributes lengthOfBytesUsingEncoding:NSUTF8StringEncoding] <= MFAccountScopeMetadataMaximumPropertyAttributeBytes, @"property attributes exceed bound");
+        if (candidate.memberKind == MFAccountScopeMetadataMemberKindInstanceProperty || candidate.memberKind == MFAccountScopeMetadataMemberKindClassProperty) {
+            NSCAssert(candidate.argumentCount == 0 && candidate.typeEncoding.length == 0, @"property ABI metadata mismatch");
+            NSCAssert(candidate.implementationImageName.length == 0 && candidate.implementationImageOrigin == MFAccountScopeMetadataImageOriginNone && !candidate.implementationOffsetKnown && candidate.implementationOffset == 0, @"property implementation metadata mismatch");
+        } else {
+            NSCAssert(candidate.propertyAttributes.length == 0, @"method retained property attributes");
+            NSCAssert(candidate.implementationImageName.length > 0 && ![candidate.implementationImageName containsString:@"/"], @"method implementation is not a basename");
+            NSCAssert(candidate.implementationImageOrigin == MFAccountScopeMetadataImageOriginMainExecutable || candidate.implementationImageOrigin == MFAccountScopeMetadataImageOriginEmbeddedFramework || candidate.implementationImageOrigin == MFAccountScopeMetadataImageOriginEmbeddedDylib, @"method implementation is not App owned");
+            NSCAssert(candidate.implementationOffsetKnown && candidate.implementationOffset > 0, @"method diagnostic offset is inconsistent");
+        }
         NSCAssert(candidate.ruleVersion.length > 0, @"candidate lacks rule version");
     }
     NSDictionary<NSString *, NSString *> *expectedKinds = @{
@@ -221,6 +291,18 @@ static void MFTestDirectMetadataScan(void) {
     NSCAssert(index[@"MFAccountScopeSyntheticManager/instance-method/peerAccountSession"] == nil, @"conversation member admitted");
     NSCAssert(result.conversationExcludedMemberCount > 0, @"conversation exclusion was not counted");
     NSCAssert(index[@"MFUserManager/instance-method/currentValue"] == nil, @"generic current value admitted");
+    NSDictionary<NSString *, NSArray<NSNumber *> *> *expectedRuleFlags = @{
+        @"MFAccountScopeSyntheticManager/instance-property/currentAccountProfile": @[@YES, @YES, @NO, @NO, @NO, @YES, @NO, @YES],
+        @"MFAccountScopeSyntheticManager/class-method/sharedAccountCenter": @[@YES, @YES, @NO, @NO, @NO, @YES, @NO, @YES],
+        @"MFAccountScopeSyntheticManager/instance-method/currentUserAccount": @[@YES, @YES, @YES, @NO, @NO, @YES, @NO, @YES],
+        @"MFAccountScopeSyntheticManager/instance-method/accountDidChange:": @[@YES, @YES, @NO, @NO, @NO, @NO, @YES, @YES],
+        @"MFAccountScopeSyntheticManager/instance-method/logoutCompleted": @[@YES, @NO, @NO, @NO, @NO, @NO, @YES, @YES],
+        @"MFAccountScopeSyntheticChild/instance-method/loginCompleted": @[@YES, @NO, @NO, @NO, @NO, @NO, @YES, @YES],
+        @"MFUserManager/instance-method/currentUser": @[@NO, @NO, @YES, @YES, @NO, @YES, @NO, @YES],
+    };
+    for (NSString *key in expectedRuleFlags) {
+        MFAssertRuleFlags(index[key], expectedRuleFlags[key]);
+    }
 
     NSArray<MFAccountScopeMetadataCandidate *> *copied = [[result.candidates copy] mutableCopy];
     NSUInteger originalCount = result.candidates.count;
