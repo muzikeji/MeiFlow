@@ -224,7 +224,7 @@ root 持有并按原热区准入，不修改系统深浅色或输入法。小窗
 
 ### 3. Quick Session Dock
 
-当前接入的微信版本和进程是：
+以下版本仅是历史行为/ABI 证据样本，不是当前支持版本，也不是生产准入条件：
 
 ```text
 bundle  com.tencent.xin
@@ -232,6 +232,11 @@ version 8.0.75
 build   8.0.75.33
 process WeChat
 ```
+
+当前 `0.8.8-190` 设备证据环境为微信 `8.0.76 / 8.0.76.36`；该版本信息只作诊断证据，
+不代表 Dock 或 route 已恢复。生产准入只使用 exact bundle/process identity 与各 capability
+对应的 runtime contract，App version/build 不参与准入。详见[版本无关架构规格](docs/superpowers/specs/2026-08-29-versionless-dock-and-launcher-isolation-design.md#6-versionless-平台准入)
+与 [190 observer-only 证据](docs/evidence/190_VERSIONLESS_CAPABILITY_SHADOW_ANALYSIS.md)。
 
 微信进程生成新的 `processGeneration`，通过独立 CFMessagePort 和
 `MeiFlowQuickReply` profile 完成 client/server nonce 握手。SpringBoard 接收的快照包含
