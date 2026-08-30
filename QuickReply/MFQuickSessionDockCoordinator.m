@@ -2,6 +2,7 @@
 
 #import "MFQuickReplyDockPreferences.h"
 #import "MFQuickReplyDockProjectionPolicy.h"
+#import "MFQuickReplyLiveDisplayState.h"
 #import "MFPlatformQuickReplyTransport.h"
 #import "MFQuickReplyTransport.h"
 #import "MFQuickSessionDockView.h"
@@ -50,6 +51,7 @@ static void MFQuickSessionDockPreferencesDidChange(
 @property (nonatomic, copy, nullable) NSString *pendingHandle;
 @property (nonatomic, copy, nullable) NSString *pendingRequestIdentifier;
 @property (nonatomic, assign) uint64_t presentationRevision;
+@property (nonatomic, assign) BOOL liveDisplayChannel;
 
 - (NSArray<NSDictionary<NSString *, id> *> *)projectedItems;
 
@@ -211,6 +213,10 @@ static void MFQuickSessionDockPreferencesDidChange(
         });
         return;
     }
+    if (self.liveDisplayChannel) {
+        [self publishPresentationAnimated:NO];
+        return;
+    }
     self.frequentSessionsEnabled =
         MFQuickReplyDockLoadFrequentEnabledForBundleIdentifier(
             self.bundleIdentifier);
@@ -283,6 +289,8 @@ static void MFQuickSessionDockPreferencesDidChange(
         [snapshot[@"rebindComplete"] boolValue];
     BOOL persistedInventoryComplete =
         [snapshot[@"persistedInventoryComplete"] boolValue];
+    BOOL liveDisplayChannel = [snapshot[@"channel"]
+        isEqualToString:MFQuickReplyLiveDisplayChannelIdentifier];
     BOOL generationChanged = self.processGeneration.length > 0 &&
         ![self.processGeneration isEqualToString:generation];
     self.processGeneration = generation;
@@ -302,13 +310,24 @@ static void MFQuickSessionDockPreferencesDidChange(
         NSData *avatarData = [item[@"avatarData"]
             isKindOfClass:NSData.class] ? item[@"avatarData"] : nil;
         id unreadValue = item[@"hasUnread"];
+        id selectedValue = item[@"selected"];
+        id activationValue = item[@"activationAvailable"];
+        NSNumber *ordinal = [item[@"ordinal"]
+            isKindOfClass:NSNumber.class] ? item[@"ordinal"] : nil;
+        BOOL liveValuesValid = !liveDisplayChannel ||
+            (selectedValue != nil && activationValue != nil &&
+             ordinal != nil &&
+             CFGetTypeID((__bridge CFTypeRef)selectedValue) ==
+                 CFBooleanGetTypeID() &&
+             CFGetTypeID((__bridge CFTypeRef)activationValue) ==
+                 CFBooleanGetTypeID());
         if (handle.length == 0 || handle.length > 128 ||
             avatarData.length == 0 ||
             avatarData.length > MFQuickReplyMaximumAvatarBytes ||
             unreadValue == nil ||
             CFGetTypeID((__bridge CFTypeRef)unreadValue) !=
                 CFBooleanGetTypeID() ||
-            [seen containsObject:handle]) {
+            [seen containsObject:handle] || !liveValuesValid) {
             continue;
         }
         UIImage *image = [UIImage imageWithData:avatarData scale:1.0];
@@ -322,22 +341,40 @@ static void MFQuickSessionDockPreferencesDidChange(
             @"activationCount": item[@"activationCount"] ?: @0,
             @"firstObservedSequence":
                 item[@"firstObservedSequence"] ?: @0,
-            @"selected": @([item[@"selected"] boolValue]),
-            @"hasUnread": @([unreadValue boolValue])
+            @"ordinal": ordinal ?: @0,
+            @"selected": @([selectedValue boolValue]),
+            @"hasUnread": @([unreadValue boolValue]),
+            @"activationAvailable": liveDisplayChannel ?
+                @([activationValue boolValue]) : @YES
+        }];
+    }
+    if (liveDisplayChannel) {
+        [accepted sortUsingComparator:^NSComparisonResult(
+            NSDictionary<NSString *, id> *left,
+            NSDictionary<NSString *, id> *right) {
+            return [left[@"ordinal"] compare:right[@"ordinal"]];
         }];
     }
     // Transport hello emits revision=0/items=[] as a generation reset. The
     // first client publication may also have a positive revision while only
     // one native observation has completed. `rebindComplete` is therefore
     // necessary but not sufficient for a Dock projection. This UI boundary
-    // accepts only a nonempty, fully decoded snapshot from the current client
-    // process; persisted Store values never stand in for a live projection.
+    // accepts only a fully decoded snapshot from the current client process;
+    // a positive live empty snapshot is an authoritative clear. Persisted
+    // Store values never stand in for a live projection.
     BOOL hasCompletedObservationSnapshot = incomingRevision > 0 &&
-        incomingRebindComplete && incomingItems.count > 0 &&
-        accepted.count == incomingItems.count;
+        incomingRebindComplete && accepted.count == incomingItems.count &&
+        (liveDisplayChannel || incomingItems.count > 0);
+    self.liveDisplayChannel = liveDisplayChannel &&
+        hasCompletedObservationSnapshot;
     if (hasCompletedObservationSnapshot) {
         self.rawItems = [accepted copy];
         self.rebindingGeneration = NO;
+        if (liveDisplayChannel) {
+            self.pinnedHandle = nil;
+            self.blacklistedHandles = [NSSet set];
+            self.frequentSessionsEnabled = NO;
+        }
     } else {
         // Fail visibly while the client is absent, rebinding, empty, or
         // malformed. Do not retain or bootstrap Store-backed avatar visuals.
@@ -368,12 +405,13 @@ static void MFQuickSessionDockPreferencesDidChange(
     if (self.pendingHandle.length == 0) {
         self.selectedHandle = remoteSelected;
     }
-    NSLog(@"[MeiFlow] quick-session-dock event=snapshot-consumed bundle=%@ revision=%llu incoming=%lu accepted=%lu authoritative=%d generationChanged=%d rebindComplete=%d persistedInventoryComplete=%d pinRetirementEligible=%d raw=%lu projected=%lu rebinding=%d presenterAttached=%d identityLogged=0 avatarBytesLogged=0",
+    NSLog(@"[MeiFlow] quick-session-dock event=snapshot-consumed bundle=%@ revision=%llu incoming=%lu accepted=%lu authoritative=%d liveDisplay=%d generationChanged=%d rebindComplete=%d persistedInventoryComplete=%d pinRetirementEligible=%d raw=%lu projected=%lu rebinding=%d presenterAttached=%d identityLogged=0 avatarBytesLogged=0",
           self.bundleIdentifier,
           (unsigned long long)incomingRevision,
           (unsigned long)incomingItems.count,
           (unsigned long)accepted.count,
           hasCompletedObservationSnapshot,
+          self.liveDisplayChannel,
           generationChanged,
           incomingRebindComplete,
           persistedInventoryComplete,
@@ -387,6 +425,9 @@ static void MFQuickSessionDockPreferencesDidChange(
 }
 
 - (NSArray<NSDictionary<NSString *, id> *> *)projectedItems {
+    if (self.liveDisplayChannel) {
+        return self.rawItems ?: @[];
+    }
     return MFQuickReplyProjectTransportDockItems(
         self.rawItems ?: @[],
         self.pinnedHandle,
@@ -409,7 +450,10 @@ static void MFQuickSessionDockPreferencesDidChange(
                 isEqualToString:self.selectedHandle]
             pinned:[value[@"opaqueHandle"]
                 isEqualToString:self.pinnedHandle]
-            hasUnread:[value[@"hasUnread"] boolValue]];
+            hasUnread:[value[@"hasUnread"] boolValue]
+            activationAvailable:
+                [value[@"activationAvailable"] boolValue]
+            preferenceActionsAvailable:!self.liveDisplayChannel];
         if (item != nil) {
             [items addObject:item];
         }
@@ -425,7 +469,8 @@ static void MFQuickSessionDockPreferencesDidChange(
 }
 
 - (BOOL)pinHandle:(NSString *)handle {
-    if (!NSThread.isMainThread || handle.length == 0 ||
+    if (self.liveDisplayChannel || !NSThread.isMainThread ||
+        handle.length == 0 ||
         self.pendingHandle.length > 0 ||
         [self.blacklistedHandles containsObject:handle]) {
         return NO;
@@ -451,7 +496,7 @@ static void MFQuickSessionDockPreferencesDidChange(
 }
 
 - (void)blacklistHandle:(NSString *)handle {
-    if (!NSThread.isMainThread ||
+    if (self.liveDisplayChannel || !NSThread.isMainThread ||
         !MFQuickReplyDockPersistentHandleIsValid(handle) ||
         self.pendingHandle.length > 0 ||
         [self.blacklistedHandles containsObject:handle]) {
@@ -489,13 +534,15 @@ static void MFQuickSessionDockPreferencesDidChange(
         return;
     }
     BOOL found = NO;
+    BOOL activationAvailable = NO;
     for (NSDictionary<NSString *, id> *item in self.rawItems) {
         if ([item[@"opaqueHandle"] isEqualToString:handle]) {
             found = YES;
+            activationAvailable = [item[@"activationAvailable"] boolValue];
             break;
         }
     }
-    if (!found) {
+    if (!found || !activationAvailable) {
         return;
     }
     self.pendingHandle = handle;

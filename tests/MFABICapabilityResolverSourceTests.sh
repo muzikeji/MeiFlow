@@ -120,5 +120,5 @@ count_exactly "$MF_MAKEFILE" 'QuickReply/MFABICapabilityResolver.m' 1 \
     'resolver Makefile membership must be exactly one'
 count_exactly "$MF_RUNNER" 'MFABICapabilityResolverSourceTests.sh' 1 \
     'resolver source test runner membership must be exactly one'
-count_exactly "$MF_RUNNER" 'MFABICapabilityResolver.m' 1 \
-    'resolver host test runner membership must be exactly one'
+count_exactly "$MF_RUNNER" 'MFABICapabilityResolver.m' 2 \
+    'resolver must feed its own host test and the QQ registry host test'

@@ -2,9 +2,10 @@
 
 #import "MFPlatformQuickReplyTransport.h"
 #import "MFPlatformConversationABIDiagnosticProbe.h"
-#import "MFQQAccountScopeMetadataProbe.h"
-#import "MFDouyinAccountScopeMetadataProbe.h"
 #import "MFABIContractMetadata.h"
+#import "MFQQDisplayCapabilityRegistry+Private.h"
+#import "MFQQLiveDisplayNativeKey.h"
+#import "MFQuickReplyLiveDisplayState.h"
 #import "MFQuickReplyPlatform.h"
 #import "MFQuickReplyLimits.h"
 #import "MFGlobalDockActivationCoordinator.h"
@@ -509,6 +510,7 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) int64_t douyinServiceType;
 @property (nonatomic, assign) BOOL unreadStateKnown;
 @property (nonatomic, assign) BOOL hasUnread;
+@property (nonatomic, assign) uint64_t qqDisplayInventoryRevision;
 @end
 @implementation MFPlatformQuickReplySession
 @end
@@ -545,6 +547,15 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, strong, nullable) NSDate *avatarRepublishBatchStartedAt;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *>
     *lastCompletedPublicationRecords;
+@property (nonatomic, strong, nullable)
+    MFQQDisplayCapabilityRegistry *qqDisplayCapabilities;
+@property (nonatomic, strong)
+    MFQuickReplyLiveDisplayClientRegistry *qqLiveClientRegistry;
+@property (nonatomic, assign) uint64_t qqDisplayInventoryRevision;
+@property (nonatomic, assign) uint64_t liveDisplayPublicationRevision;
+@property (nonatomic, assign) BOOL liveDisplayHasCompletedPublication;
+@property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *>
+    *lastCompletedLiveDisplayItems;
 @property (nonatomic, weak, nullable) UIViewController
     *latestQQRecentController;
 @property (nonatomic, weak, nullable) id pendingQQContact;
@@ -664,6 +675,9 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 - (void)observeDouyinChatsDidUpdate:(id)manager source:(NSString *)source;
 - (void)scheduleDouyinVisibleSelectionReconcile;
 - (BOOL)refreshQQInventoryFromController:(UIViewController *)controller;
+- (BOOL)refreshQQLiveDisplayInventoryFromController:
+    (UIViewController *)controller;
+- (void)publishQQLiveDisplaySessions;
 - (void)refreshQQInventoryFromController:(UIViewController *)controller
                                  attempt:(NSUInteger)attempt;
 - (BOOL)qqListContextFromController:(UIViewController *)controller
@@ -725,6 +739,107 @@ static const void *MFObservedNormalizedIMP(IMP implementation) {
 static BOOL MFObservedIMPMatches(IMP left, IMP right) {
     return left != NULL && right != NULL &&
         MFObservedNormalizedIMP(left) == MFObservedNormalizedIMP(right);
+}
+
+static BOOL MFQQDisplayDispatchMatches(id receiver,
+                                       SEL selector,
+                                       IMP implementation) {
+    if (receiver == nil || selector == NULL || implementation == NULL) {
+        return NO;
+    }
+    IMP dispatch = class_getMethodImplementation(
+        object_getClass(receiver), selector);
+    return MFObservedIMPMatches(dispatch, implementation);
+}
+
+static id MFQQDisplayInvokeObjectGetter(id receiver,
+                                        Class expectedClass,
+                                        SEL selector,
+                                        IMP implementation) {
+    if (expectedClass == Nil ||
+        ![receiver isKindOfClass:expectedClass] ||
+        !MFQQDisplayDispatchMatches(receiver, selector, implementation)) {
+        return nil;
+    }
+    @try {
+        return ((MFQQDisplayObjectGetterIMP)(void *)implementation)(
+            receiver, selector);
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
+
+static id MFQQDisplayInvokeClassObjectGetter(Class receiver,
+                                             SEL selector,
+                                             IMP implementation) {
+    if (receiver == Nil || selector == NULL || implementation == NULL ||
+        !MFQQDisplayDispatchMatches(receiver, selector, implementation)) {
+        return nil;
+    }
+    @try {
+        return ((MFQQDisplayClassObjectGetterIMP)(void *)implementation)(
+            receiver, selector);
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
+
+static BOOL MFQQDisplayInvokeInt64(id receiver,
+                                   Class expectedClass,
+                                   SEL selector,
+                                   IMP implementation,
+                                   int64_t *valueOut) {
+    if (valueOut == NULL || expectedClass == Nil ||
+        ![receiver isKindOfClass:expectedClass] ||
+        !MFQQDisplayDispatchMatches(receiver, selector, implementation)) {
+        return NO;
+    }
+    @try {
+        *valueOut = ((MFQQDisplayInt64GetterIMP)(void *)implementation)(
+            receiver, selector);
+        return YES;
+    } @catch (__unused NSException *exception) {
+        return NO;
+    }
+}
+
+static BOOL MFQQDisplayInvokeInt32(id receiver,
+                                   Class expectedClass,
+                                   SEL selector,
+                                   IMP implementation,
+                                   int32_t *valueOut) {
+    if (valueOut == NULL || expectedClass == Nil ||
+        ![receiver isKindOfClass:expectedClass] ||
+        !MFQQDisplayDispatchMatches(receiver, selector, implementation)) {
+        return NO;
+    }
+    @try {
+        *valueOut = ((MFQQDisplayInt32GetterIMP)(void *)implementation)(
+            receiver, selector);
+        return YES;
+    } @catch (__unused NSException *exception) {
+        return NO;
+    }
+}
+
+static id MFQQDisplayInvokeAvatarValue(Class serviceClass,
+                                       SEL selector,
+                                       IMP implementation,
+                                       id identity,
+                                       int64_t type,
+                                       int64_t size,
+                                       int64_t shape) {
+    if (serviceClass == Nil || identity == nil || selector == NULL ||
+        implementation == NULL ||
+        !MFQQDisplayDispatchMatches(serviceClass, selector, implementation)) {
+        return nil;
+    }
+    @try {
+        return ((MFQQDisplayAvatarValueIMP)(void *)implementation)(
+            serviceClass, selector, identity, type, size, shape);
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
 }
 
 static Method MFObservedDirectMethod(Class cls, SEL selector) {
@@ -1982,24 +2097,35 @@ static BOOL MFObservedControllerContainsDescendant(
         ![self.platformIdentifier isEqualToString:@"qq"]) {
         return;
     }
+    MFQQDisplayCapabilityRegistry *capabilities =
+        self.qqDisplayCapabilities ?:
+            [MFQQDisplayCapabilityRegistry resolveCurrentRuntime];
+    self.qqDisplayCapabilities = capabilities;
+    if (!capabilities.listEventsReady) {
+        return;
+    }
     Class wrapperClass = NSClassFromString(MFObservedQQKernelWrapperClass);
-    id wrapper = MFObservedInvokeClassObjectGetter(
-        wrapperClass, @"currentActiveWrapperSession", @"QQ",
-        MFObservedQQCurrentWrapperSessionOffset);
+    SEL wrapperSelector = NSSelectorFromString(
+        @"currentActiveWrapperSession");
+    id wrapper = MFQQDisplayInvokeClassObjectGetter(
+        wrapperClass, wrapperSelector,
+        [capabilities implementationForCapability:
+            MFQQDisplayCapabilityCurrentWrapperSession]);
     Class wrapperSessionClass = NSClassFromString(
         MFObservedQQWrapperSessionClass);
-    id service = MFObservedInvokeObjectGetter(
-        wrapper, wrapperSessionClass, @"getRecentContactService", @"QQ",
-        MFObservedQQRecentServiceOffset);
+    SEL serviceSelector = NSSelectorFromString(@"getRecentContactService");
+    id service = MFQQDisplayInvokeObjectGetter(
+        wrapper, wrapperSessionClass, serviceSelector,
+        [capabilities implementationForCapability:
+            MFQQDisplayCapabilityRecentContactService]);
     Class serviceClass = NSClassFromString(MFObservedQQRecentServiceClass);
-    IMP addImplementation = NULL;
-    BOOL serviceExact = service != nil && serviceClass != Nil &&
-        object_getClass(service) == serviceClass;
-    BOOL addContract = serviceExact && MFObservedMethodContract(
-        serviceClass,
-        NSSelectorFromString(@"addKernelRecentContactListener:"),
-        "Q24@0:8@16", @"QQ", MFObservedQQRecentAddListenerOffset,
-        &addImplementation);
+    SEL addSelector = NSSelectorFromString(
+        @"addKernelRecentContactListener:");
+    IMP addImplementation = [capabilities implementationForCapability:
+        MFQQDisplayCapabilityAddRecentContactListener];
+    BOOL serviceExact = [service isKindOfClass:serviceClass];
+    BOOL addContract = serviceExact &&
+        MFQQDisplayDispatchMatches(service, addSelector, addImplementation);
     Class listenerClass = MFObservedQQDiagnosticListenerClass();
     BOOL registered = NO;
     if (addContract && listenerClass != Nil) {
@@ -2007,8 +2133,7 @@ static BOOL MFObservedControllerContainsDescendant(
         @try {
             uint64_t token = ((uint64_t (*)(id, SEL, id))(void *)
                 addImplementation)(service,
-                    NSSelectorFromString(
-                        @"addKernelRecentContactListener:"), listener);
+                    addSelector, listener);
             self.qqDiagnosticRecentService = service;
             self.qqDiagnosticRecentListener = listener;
             self.qqDiagnosticRecentListenerToken = token;
@@ -2038,6 +2163,9 @@ static BOOL MFObservedControllerContainsDescendant(
     self = [super init];
     if (self != nil) {
         _processGeneration = NSUUID.UUID.UUIDString;
+        _qqLiveClientRegistry =
+            [[MFQuickReplyLiveDisplayClientRegistry alloc]
+                initWithProcessGeneration:_processGeneration];
         _sessionsByIdentity = [NSMutableDictionary dictionary];
         _sessionsByHandle = [NSMutableDictionary dictionary];
         _avatarTasks = [NSMutableDictionary dictionary];
@@ -2049,6 +2177,7 @@ static BOOL MFObservedControllerContainsDescendant(
         _qqObservedAvatarProvidersByBinding = [NSMutableDictionary dictionary];
         _activeQQAvatarIdentities = [NSMutableSet set];
         _lastCompletedPublicationRecords = @[];
+        _lastCompletedLiveDisplayItems = @[];
         _lastDouyinInventoryStructure = @[];
         NSURLSessionConfiguration *configuration =
             [NSURLSessionConfiguration defaultSessionConfiguration];
@@ -2098,11 +2227,6 @@ static BOOL MFObservedControllerContainsDescendant(
     [self installHooksAttempt:0];
     [[MFPlatformConversationABIDiagnosticProbe sharedProbe]
         startPassiveForPlatform:self.platform];
-    if (self.platform == MFQuickReplyPlatformQQ) {
-        [[MFQQAccountScopeMetadataProbe sharedProbe] start];
-    } else if (self.platform == MFQuickReplyPlatformDouyin) {
-        [[MFDouyinAccountScopeMetadataProbe sharedProbe] start];
-    }
     if ([self.platformIdentifier isEqualToString:@"douyin"]) {
         [self scheduleDouyinGlobalBootstrapAttempt:0];
     }
@@ -2122,23 +2246,24 @@ static BOOL MFObservedControllerContainsDescendant(
     }
     BOOL complete = NO;
     if ([self.platformIdentifier isEqualToString:@"qq"]) {
+        MFQQDisplayCapabilityRegistry *displayCapabilities =
+            [MFQQDisplayCapabilityRegistry resolveCurrentRuntime];
+        self.qqDisplayCapabilities = displayCapabilities;
         Class recentControllerClass = NSClassFromString(
             MFObservedQQRecentControllerClass);
-        IMP listPartGetter = NULL;
-        BOOL listContract = MFObservedMethodContract(
-            recentControllerClass,
-            NSSelectorFromString(@"msgListViewPart"),
-            "@16@0:8", @"QQ", MFObservedQQListPartOffset,
-            &listPartGetter);
+        IMP listPartGetter = [displayCapabilities
+            implementationForCapability:MFQQDisplayCapabilityListPart];
+        BOOL listContract = recentControllerClass != Nil &&
+            listPartGetter != NULL && displayCapabilities.inventoryReady &&
+            displayCapabilities.identityReady;
         Class avatarViewClass = NSClassFromString(
             MFObservedQQProAvatarViewClass);
         SEL bindSelector = NSSelectorFromString(
             @"msgListCellSetDataWithPeerUin:chatType:");
-        IMP bindImplementation = NULL;
+        IMP bindImplementation = [displayCapabilities
+            implementationForCapability:MFQQDisplayCapabilityAvatarListBind];
         BOOL bindContract = MFObservedQQAvatarListBindAdmission ||
-            MFObservedMethodContract(
-                avatarViewClass, bindSelector, "v28@0:8@16i24", @"QQ",
-                MFObservedQQProAvatarListBindOffset, &bindImplementation);
+            bindImplementation != NULL;
         if (bindContract &&
             MFObservedOriginalQQAvatarListBind == NULL) {
             MSHookMessageEx(avatarViewClass, bindSelector,
@@ -2154,12 +2279,10 @@ static BOOL MFObservedControllerContainsDescendant(
         }
         SEL loadSelector = NSSelectorFromString(
             @"loadAvatarWithIdentity:type:sceneId:size:shape:param:");
-        IMP loadImplementation = NULL;
+        IMP loadImplementation = [displayCapabilities
+            implementationForCapability:MFQQDisplayCapabilityAvatarLoad];
         BOOL loadContract = MFObservedQQAvatarLoadAdmission ||
-            MFObservedMethodContract(
-                avatarViewClass, loadSelector,
-                "v64@0:8@16q24q32q40q48@56", @"QQ",
-                MFObservedQQProAvatarLoadOffset, &loadImplementation);
+            loadImplementation != NULL;
         if (loadContract && MFObservedOriginalQQAvatarLoad == NULL) {
             MSHookMessageEx(avatarViewClass, loadSelector,
                 (IMP)MFObservedQQAvatarLoadHook,
@@ -2172,16 +2295,16 @@ static BOOL MFObservedControllerContainsDescendant(
                 MFObservedIMPMatches(method_getImplementation(installed),
                     (IMP)MFObservedQQAvatarLoadHook);
         }
-        IMP getImageImplementation = NULL;
-        BOOL getImageContract = MFObservedMethodContract(
-            avatarViewClass, NSSelectorFromString(@"getShowedImage"),
-            "@16@0:8", @"QQ", MFObservedQQProAvatarGetImageOffset,
-            &getImageImplementation);
+        IMP getImageImplementation = [displayCapabilities
+            implementationForCapability:MFQQDisplayCapabilityAvatarShownImage];
+        BOOL getImageContract = getImageImplementation != NULL;
         MFObservedQQAvatarGetImageAdmission = getImageContract;
         MFObservedQQAvatarGetImageImplementation = getImageContract ?
             getImageImplementation : NULL;
-        complete = listContract && bindContract && loadContract &&
-            getImageContract && MFObservedQQAvatarListBindAdmission &&
+        complete = listContract &&
+            (displayCapabilities.localAvatarReady ||
+             displayCapabilities.nativeAvatarReady) &&
+            MFObservedQQAvatarListBindAdmission &&
             MFObservedQQAvatarLoadAdmission;
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-diagnostic-hook bindContract=%d bindAdmitted=%d loadContract=%d loadAdmitted=%d getImageContract=%d diagnosticObserverOnly=1 nativeProviderEnabled=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
               bindContract,
@@ -2329,7 +2452,133 @@ static BOOL MFObservedControllerContainsDescendant(
 #include "MFDouyinQuickReplyAdapter+Selection.inc"
 #include "MFQuickReplyAvatarPipeline.inc"
 #include "MFDouyinQuickReplyAdapter.inc"
+- (void)publishQQLiveDisplaySessions {
+    if (self.publishInFlight) {
+        self.publishPending = YES;
+        return;
+    }
+    NSArray<MFPlatformQuickReplySession *> *sessions =
+        [self.sessionsByIdentity.allValues
+            sortedArrayUsingComparator:^NSComparisonResult(
+                MFPlatformQuickReplySession *left,
+                MFPlatformQuickReplySession *right) {
+            if (left.nativeOrder < right.nativeOrder) {
+                return NSOrderedAscending;
+            }
+            if (left.nativeOrder > right.nativeOrder) {
+                return NSOrderedDescending;
+            }
+            return [left.clientRecordID compare:right.clientRecordID];
+        }];
+    NSMutableArray<NSDictionary<NSString *, id> *> *items =
+        [NSMutableArray array];
+    NSMutableDictionary<NSString *, MFPlatformQuickReplySession *> *
+        submittedSessions = [NSMutableDictionary dictionary];
+    uint32_t ordinal = 0;
+    for (MFPlatformQuickReplySession *session in sessions) {
+        if (session.qqDisplayInventoryRevision !=
+                self.qqDisplayInventoryRevision ||
+            !session.nativeOrderKnown || session.avatarIsPlaceholder ||
+            session.avatarData.length == 0 ||
+            session.avatarData.length > MFQuickReplyAvatarByteLimit ||
+            session.clientRecordID.length != 36) {
+            continue;
+        }
+        [items addObject:@{
+            @"clientRecordID": session.clientRecordID,
+            @"ordinal": @(ordinal++),
+            @"avatarData": session.avatarData,
+            @"selected": @NO,
+            @"hasUnread": session.unreadStateKnown && session.hasUnread ?
+                @YES : @NO,
+            @"activationAvailable": @NO
+        }];
+        submittedSessions[session.clientRecordID] = session;
+    }
+    if (self.liveDisplayHasCompletedPublication &&
+        [items isEqualToArray:self.lastCompletedLiveDisplayItems]) {
+        return;
+    }
+    self.liveDisplayPublicationRevision += 1;
+    uint64_t publicationRevision = self.liveDisplayPublicationRevision;
+    uint64_t inventoryRevision = self.qqDisplayInventoryRevision;
+    NSString *generation = [self.processGeneration copy];
+    NSArray<NSDictionary<NSString *, id> *> *submittedItems = [items copy];
+    NSDictionary<NSString *, MFPlatformQuickReplySession *> *capturedSessions =
+        [submittedSessions copy];
+    self.publishInFlight = YES;
+    __weak typeof(self) weakSelf = self;
+    [MFPlatformQuickReplyTransport
+        publishLiveDisplayItems:submittedItems
+        revision:publicationRevision
+        completion:^(BOOL accepted,
+                     NSArray<NSDictionary<NSString *, NSString *> *> *mappings,
+                     NSString *reasonCode) {
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil) {
+            return;
+        }
+        BOOL current = accepted &&
+            [strongSelf.processGeneration isEqualToString:generation] &&
+            strongSelf.qqDisplayInventoryRevision == inventoryRevision &&
+            mappings.count == submittedItems.count;
+        NSMutableDictionary<NSString *, NSString *> *handlesByRecordID =
+            [NSMutableDictionary dictionary];
+        for (NSDictionary<NSString *, NSString *> *mapping in mappings) {
+            NSString *recordID = mapping[@"clientRecordID"];
+            NSString *handle = mapping[@"opaqueHandle"];
+            if (recordID.length != 36 || handle.length != 36 ||
+                handlesByRecordID[recordID] != nil) {
+                current = NO;
+                break;
+            }
+            handlesByRecordID[recordID] = handle;
+        }
+        if (current) {
+            NSMutableDictionary<NSString *, MFPlatformQuickReplySession *> *
+                nextSessionsByHandle = [NSMutableDictionary dictionary];
+            for (NSString *recordID in capturedSessions) {
+                MFPlatformQuickReplySession *captured =
+                    capturedSessions[recordID];
+                MFPlatformQuickReplySession *live =
+                    strongSelf.sessionsByIdentity[recordID];
+                NSString *handle = handlesByRecordID[recordID];
+                if (live != captured ||
+                    live.qqDisplayInventoryRevision != inventoryRevision ||
+                    handle.length != 36) {
+                    current = NO;
+                    break;
+                }
+                live.opaqueHandle = handle;
+                nextSessionsByHandle[handle] = live;
+            }
+            if (current) {
+                strongSelf.sessionsByHandle = nextSessionsByHandle;
+            }
+        }
+        if (current) {
+            strongSelf.lastCompletedLiveDisplayItems = submittedItems;
+            strongSelf.liveDisplayHasCompletedPublication = YES;
+        }
+        strongSelf.publishInFlight = NO;
+        BOOL republish = strongSelf.publishPending;
+        strongSelf.publishPending = NO;
+        NSLog(@"[MeiFlow] qq-live-display event=publish-completed revision=%llu items=%lu mappings=%lu accepted=%d current=%d reason=%@ activationAvailable=0 identityLogged=0 avatarBytesLogged=0",
+              (unsigned long long)publicationRevision,
+              (unsigned long)submittedItems.count,
+              (unsigned long)mappings.count, accepted, current,
+              reasonCode ?: @"unknown");
+        if (republish) {
+            [strongSelf publishQQLiveDisplaySessions];
+        }
+    }];
+}
+
 - (void)publishSessions {
+    if (self.platform == MFQuickReplyPlatformQQ) {
+        [self publishQQLiveDisplaySessions];
+        return;
+    }
     if (self.publishInFlight) {
         self.publishPending = YES;
         return;
@@ -2509,34 +2758,6 @@ static void MFObservedViewDidAppearHook(UIViewController *controller,
     [runtime observeControllerDidAppear:controller];
     [[MFPlatformConversationABIDiagnosticProbe sharedProbe]
         observeViewControllerDidAppear:controller];
-    const char *controllerClassNameBytes =
-        class_getName(object_getClass(controller));
-    size_t controllerClassNameLength = controllerClassNameBytes != NULL ?
-        strnlen(controllerClassNameBytes,
-                MFAccountScopeMetadataMaximumIdentifierBytes + 1) : 0;
-    NSString *controllerClassName = nil;
-    if (controllerClassNameLength > 0 &&
-        controllerClassNameLength <= MFAccountScopeMetadataMaximumIdentifierBytes) {
-        NSString *candidateClassName = [[NSString alloc]
-            initWithBytes:controllerClassNameBytes
-                   length:controllerClassNameLength
-                 encoding:NSUTF8StringEncoding];
-        if (candidateClassName.length > 0 &&
-            [candidateClassName rangeOfCharacterFromSet:
-                NSCharacterSet.controlCharacterSet].location == NSNotFound) {
-            controllerClassName = [candidateClassName copy];
-        }
-    }
-    if (controllerClassName == nil) {
-        return;
-    }
-    if (runtime.platform == MFQuickReplyPlatformQQ) {
-        [[MFQQAccountScopeMetadataProbe sharedProbe]
-            observeVisibleControllerClassName:controllerClassName];
-    } else if (runtime.platform == MFQuickReplyPlatformDouyin) {
-        [[MFDouyinAccountScopeMetadataProbe sharedProbe]
-            observeVisibleControllerClassName:controllerClassName];
-    }
 }
 
 static void MFObservedQQCollectionSelectHook(id delegate,
@@ -2562,11 +2783,7 @@ static void MFObservedQQAvatarListBindHook(id view,
                                            int chatType) {
     MFPlatformQuickReplyRuntime *probe =
         [MFPlatformQuickReplyRuntime sharedRuntime];
-    BOOL diagnosticLogged = MFObservedQQAvatarListBindAdmission &&
-        [probe
-            observeQQAvatarListBindForView:view
-            peerUIN:peerUIN
-            chatType:chatType];
+    BOOL diagnosticLogged = MFObservedQQAvatarListBindAdmission;
     if (MFObservedOriginalQQAvatarListBind != NULL) {
         MFObservedOriginalQQAvatarListBind(
             view, selector, peerUIN, chatType);
@@ -2576,6 +2793,7 @@ static void MFObservedQQAvatarListBindHook(id view,
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-bind-returned chatType=%d shownImageAfter=%d observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
               chatType,
               shownImage.CGImage != NULL);
+        [probe scheduleUnreadDiagnosticForSource:@"avatar-list-event"];
     }
 }
 
@@ -2589,15 +2807,7 @@ static void MFObservedQQAvatarLoadHook(id view,
                                        id parameter) {
     MFPlatformQuickReplyRuntime *probe =
         [MFPlatformQuickReplyRuntime sharedRuntime];
-    BOOL diagnosticLogged = MFObservedQQAvatarLoadAdmission &&
-        [probe
-            observeQQAvatarLoadForView:view
-            identity:identity
-            type:type
-            sceneID:sceneID
-            size:size
-            shape:shape
-            parameter:parameter];
+    BOOL diagnosticLogged = MFObservedQQAvatarLoadAdmission;
     if (MFObservedOriginalQQAvatarLoad != NULL) {
         MFObservedOriginalQQAvatarLoad(view, selector, identity, type,
             sceneID, size, shape, parameter);
@@ -2606,6 +2816,7 @@ static void MFObservedQQAvatarLoadHook(id view,
         UIImage *shownImage = MFObservedQQShownImageForView(view);
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-load-returned shownImageAfter=%d observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
               shownImage.CGImage != NULL);
+        [probe scheduleUnreadDiagnosticForSource:@"avatar-list-event"];
     }
 }
 

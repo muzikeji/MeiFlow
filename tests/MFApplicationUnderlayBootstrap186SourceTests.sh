@@ -33,7 +33,7 @@ reject() {
 
 [ -f "$MF_UNDERLAY" ] || fail \
     "underlay capture/restoration must live in its own service slice"
-grep -Fxq -- 'Version: 0.8.8-191' "$MF_CONTROL" ||
+grep -Fxq -- 'Version: 0.8.8-192' "$MF_CONTROL" ||
     fail "191 must retain the App-underlay Bootstrap candidate"
 
 for required in \

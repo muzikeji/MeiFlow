@@ -43,6 +43,14 @@
     self.unreadDiagnosticLastSource = @"";
     self.unreadDiagnosticScheduled = NO;
 
+    if ([self.platformIdentifier isEqualToString:@"qq"]) {
+        BOOL refreshed = [self refreshQQLiveDisplayInventoryFromController:
+            self.latestQQRecentController];
+        NSLog(@"[MeiFlow] qq-live-display event=event-refresh source=%@ sourceEvents=%lu refreshed=%d fullReplacement=1 unreadDeltaPublished=0 identityLogged=0",
+              source, (unsigned long)sourceEventCount, refreshed);
+        return;
+    }
+
     NSMutableArray<NSDictionary<NSString *, id> *> *changes =
         [NSMutableArray array];
     NSMutableDictionary<NSString *, NSNumber *> *stateByIdentity =

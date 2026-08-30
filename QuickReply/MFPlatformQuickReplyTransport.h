@@ -33,6 +33,11 @@ typedef void (^MFPlatformQuickReplyPublishCompletion)(
     NSArray<NSDictionary<NSString *, id> *> *mappings
 );
 typedef void (^MFPlatformQuickReplyUnreadCompletion)(BOOL accepted);
+typedef void (^MFPlatformQuickReplyLiveDisplayCompletion)(
+    BOOL accepted,
+    NSArray<NSDictionary<NSString *, NSString *> *> *mappings,
+    NSString *reasonCode
+);
 typedef void (^MFPlatformQuickReplyActivationCompletion)(
     NSString *requestIdentifier,
     BOOL acknowledged,
@@ -68,6 +73,15 @@ typedef void (^MFPlatformQuickReplyActivationCompletion)(
     (NSArray<NSDictionary<NSString *, id> *> *)changes
                               completion:
     (MFPlatformQuickReplyUnreadCompletion)completion;
+
+// Current-generation, Store-free display channel. Every item contains exactly
+// clientRecordID, ordinal, avatarData, selected, hasUnread and
+// activationAvailable. Empty items are an authoritative clear.
++ (BOOL)publishLiveDisplayItems:
+    (NSArray<NSDictionary<NSString *, id> *> *)items
+                         revision:(uint64_t)revision
+                       completion:
+    (nullable MFPlatformQuickReplyLiveDisplayCompletion)completion;
 
 + (nullable NSDictionary<NSString *, id> *)
     latestSpringBoardSnapshotForBundleIdentifier:

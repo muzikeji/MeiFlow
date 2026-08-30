@@ -40,6 +40,10 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/MFDouyinAccountScopeMetadataProbe.m \
 	QuickReply/MFABIContractMetadata.m \
 	QuickReply/MFABICapabilityResolver.m \
+	QuickReply/MFQuickReplyLiveDisplayState.m \
+	QuickReply/MFQuickSessionDockInteractionPolicy.m \
+	QuickReply/MFQQLiveDisplayNativeKey.m \
+	QuickReply/MFQQDisplayCapabilityRegistry.m \
 	QuickReply/MFPlatformConversationABIDiagnosticProbe.m \
 	QuickReply/MFQuickReplyPlatform.m \
 	QuickReply/MFInProcessConversationRegistry.m \

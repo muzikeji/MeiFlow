@@ -292,6 +292,82 @@ static void MFAssertQQPlatformTransportRejectsMalformedStrings(void) {
              @"rejected malformed requests must retain the QQ server nonce");
 }
 
+static void MFAssertQQLiveDisplayBoundary(void) {
+    NSString *generation = NSUUID.UUID.UUIDString;
+    NSString *clientNonce = NSUUID.UUID.UUIDString;
+    NSException *exception = nil;
+    NSDictionary<NSString *, id> *helloResponse = MFDecodePlatformReply(
+        MFPlatformQQReplyForRequest(100,
+            MFQQHelloRequest(generation, clientNonce), &exception));
+    NSString *serverNonce = helloResponse[@"serverNonce"];
+    MFAssert(exception == nil &&
+                 [helloResponse[@"status"] isEqualToString:@"ok"] &&
+                 serverNonce.length == 36,
+             @"QQ live boundary requires an authenticated hello");
+
+    NSString *recordID = NSUUID.UUID.UUIDString;
+    NSDictionary<NSString *, id> *item = @{
+        @"clientRecordID": recordID,
+        @"ordinal": @0,
+        @"avatarData": [@"avatar" dataUsingEncoding:NSUTF8StringEncoding],
+        @"selected": @NO,
+        @"hasUnread": @YES,
+        @"activationAvailable": @NO
+    };
+    NSDictionary<NSString *, id> *request = @{
+        @"protocolVersion": @1,
+        @"op": @"publish-live-display-v1",
+        @"platform": @"qq",
+        @"bundleIdentifier": @"com.tencent.mqq",
+        @"processGeneration": generation,
+        @"clientNonce": clientNonce,
+        @"serverNonce": serverNonce,
+        @"revision": @1,
+        @"rebindComplete": @YES,
+        @"items": @[item]
+    };
+    CFDataRef replyData = MFPlatformQQReplyForRequest(
+        105, request, &exception);
+    MFAssert(exception == nil && replyData != NULL,
+             @"message 105 must return a bounded response");
+    NSDictionary<NSString *, id> *response = MFDecodePlatformReply(replyData);
+    NSArray<NSDictionary<NSString *, id> *> *mappings = response[@"mappings"];
+    MFAssert([response[@"status"] isEqualToString:@"ok"] &&
+                 mappings.count == 1 && mappings.firstObject.count == 2,
+             @"valid live display must return value-only mappings");
+
+    NSDictionary<NSString *, id> *snapshot =
+        [MFPlatformQuickReplyTransport
+            latestSpringBoardSnapshotForBundleIdentifier:@"com.tencent.mqq"];
+    NSString *handle = mappings.firstObject[@"opaqueHandle"];
+    MFAssert([snapshot[@"channel"]
+                  isEqualToString:@"publish-live-display-v1"] &&
+                 [snapshot[@"revision"] unsignedLongLongValue] == 1 &&
+                 [snapshot[@"items"] count] == 1 && handle.length == 36,
+             @"SpringBoard must expose the authoritative live snapshot");
+    MFAssert([MFPlatformQuickReplyTransport
+                 enqueueActivationForBundleIdentifier:@"com.tencent.mqq"
+                 opaqueHandle:handle
+                 timeToLive:1.0
+                 completion:^(__unused NSString *requestIdentifier,
+                              __unused BOOL acknowledged,
+                              __unused BOOL success,
+                              __unused NSString *reasonCode) {}] == nil,
+             @"display-only QQ item must not enqueue activation");
+
+    NSMutableDictionary<NSString *, id> *clear = [request mutableCopy];
+    clear[@"revision"] = @2;
+    clear[@"items"] = @[];
+    NSDictionary<NSString *, id> *clearResponse = MFDecodePlatformReply(
+        MFPlatformQQReplyForRequest(105, clear, &exception));
+    snapshot = [MFPlatformQuickReplyTransport
+        latestSpringBoardSnapshotForBundleIdentifier:@"com.tencent.mqq"];
+    MFAssert([clearResponse[@"status"] isEqualToString:@"ok"] &&
+                 [snapshot[@"items"] count] == 0 &&
+                 [snapshot[@"rebindComplete"] isEqual:@YES],
+             @"positive empty live publication must clear the Dock");
+}
+
 int main(void) {
     @autoreleasepool {
         MFAssert([MFQuickReplyActivationReasonCompleted
@@ -343,6 +419,7 @@ int main(void) {
                  @"a non-SpringBoard test process must not own the server");
 
         MFAssertQQPlatformTransportRejectsMalformedStrings();
+        MFAssertQQLiveDisplayBoundary();
         MFAssertWeChatTransportRejectsMalformedHelloStrings();
 
         BOOL typedUnread = items.count > 0 && avatar.length > 0;

@@ -236,9 +236,9 @@ assert_sequence_five "$MF_DOCK_SOURCE" \
     "current taps must no-op and only one request may enter flight"
 assert_sequence "$MF_DOCK_SOURCE" \
     '- (void)updateControlEnabledStates {' \
-    'BOOL enabled = !pending;' \
-    'control.enabled = enabled;' \
-    'control.pinGesture.enabled = enabled;' \
+    'MFQuickSessionDockInteractionDecisionMake(' \
+    'control.enabled = decision.activationEnabled;' \
+    'control.pinGesture.enabled = decision.preferenceActionsEnabled;' \
     "an in-flight selection must disable every tap and pin target"
 contains "$MF_DOCK_SOURCE" \
     'self.locallyPendingHandle = snapshot.pendingOpaqueSessionHandle;' \
@@ -262,9 +262,10 @@ contains "$MF_DOCK_SOURCE" \
 contains "$MF_DOCK_SOURCE" \
     'self.interactionEnabled = snapshot.interactionEnabled;' \
     "Dock must carry the generation rebind interaction gate"
-contains "$MF_DOCK_SOURCE" \
-    'BOOL pending = self.selectionRequestPending || !self.interactionEnabled;' \
-    "Dock interaction must remain disabled until the live snapshot is authoritative"
+contains "$MF_DOCK_SOURCE" 'self.interactionEnabled,' \
+    "Dock interaction policy must consume the generation rebind gate"
+contains "$MF_DOCK_SOURCE" 'self.selectionRequestPending,' \
+    "Dock interaction policy must consume the in-flight request gate"
 contains "$MF_COORDINATOR" \
     'self.rebindingGeneration = YES;' \
     "generation replacement must enter a fail-visible rebind state"

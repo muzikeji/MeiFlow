@@ -38,6 +38,8 @@ typedef NS_ENUM(NSUInteger, MFQuickSessionDockLayoutAxis) {
 @property (nonatomic, assign, readonly, getter=isSelected) BOOL selected;
 @property (nonatomic, assign, readonly, getter=isPinned) BOOL pinned;
 @property (nonatomic, assign, readonly) BOOL hasUnread;
+@property (nonatomic, assign, readonly) BOOL activationAvailable;
+@property (nonatomic, assign, readonly) BOOL preferenceActionsAvailable;
 
 - (instancetype)init NS_UNAVAILABLE;
 - (nullable instancetype)initWithOpaqueSessionHandle:
@@ -49,7 +51,22 @@ typedef NS_ENUM(NSUInteger, MFQuickSessionDockLayoutAxis) {
                                               pinned:
     (BOOL)pinned
                                            hasUnread:
-    (BOOL)hasUnread NS_DESIGNATED_INITIALIZER;
+    (BOOL)hasUnread;
+
+- (nullable instancetype)initWithOpaqueSessionHandle:
+    (NSString *)opaqueSessionHandle
+                                         avatarImage:
+    (nullable UIImage *)avatarImage
+                                            selected:
+    (BOOL)selected
+                                              pinned:
+    (BOOL)pinned
+                                           hasUnread:
+    (BOOL)hasUnread
+                                 activationAvailable:
+    (BOOL)activationAvailable
+                          preferenceActionsAvailable:
+    (BOOL)preferenceActionsAvailable NS_DESIGNATED_INITIALIZER;
 
 @end
 

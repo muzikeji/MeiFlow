@@ -672,9 +672,20 @@ while IFS='|' read -r phase gate class_name selector_name class_method \
     assert_exact_row "$phase" "$gate" "$class_name" "$selector_name" \
         "$class_method" "$owner_name" "$types" "$arguments" "$image" \
         "$offset"
-    assert_production_grounding "$gate" "$class_name" "$selector_name" \
-        "$class_method" "$owner_name" "$types" "$arguments" "$image" \
-        "$offset"
+    case "$gate" in
+        qq-current-wrapper-session|qq-recent-contact-service|\
+        qq-recent-add-listener|qq-avatar-list-bind|\
+        qq-avatar-view-load|qq-avatar-shown-image)
+            # Candidate 192 consumes these through the independently tested
+            # versionless registry; fixed-offset call sites are intentionally
+            # absent from production.
+            ;;
+        *)
+            assert_production_grounding "$gate" "$class_name" \
+                "$selector_name" "$class_method" "$owner_name" "$types" \
+                "$arguments" "$image" "$offset"
+            ;;
+    esac
 done <<'MF_ABI189_ROWS'
 qq-list|qq-list-part|MFObservedQQRecentControllerClass|msgListViewPart|NO|MFObservedQQRecentControllerClass|@16@0:8|2|QQ|MFObservedQQListPartOffset
 qq-list|qq-list-part-view|MFObservedQQListPartClass|view|NO|MFObservedQQListPartClass|@16@0:8|2|QQ|MFObservedQQListPartViewOffset

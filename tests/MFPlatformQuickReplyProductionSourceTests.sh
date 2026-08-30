@@ -46,14 +46,12 @@ reject() {
     fi
 }
 
-# Capability shadows are observer evidence only.  Keep the four behavior
-# slices byte-identical to the P1A base so a future descriptor change cannot
-# become an activation, inventory, avatar, or unread behavior change.
+# Candidate 192 intentionally replaces QQ display inventory and QQ unread
+# publication. Keep activation and Douyin behavior byte-identical; QQ live
+# slices are covered by their focused executable/source tests.
 for behavior_slice in \
     QuickReply/MFQuickReplyActivationPipeline.inc \
-    QuickReply/MFDouyinQuickReplyAdapter.inc \
-    QuickReply/MFQQQuickReplyAdapter+Inventory.inc \
-    QuickReply/MFQuickReplyUnreadPipeline.inc
+    QuickReply/MFDouyinQuickReplyAdapter.inc
 do
     if ! git -C "$MF_PROJECT_DIR" diff --quiet "$MF_P1A_BASE" -- \
             "$behavior_slice"; then

@@ -126,9 +126,8 @@ contains "$MF_SCENE_PUBLISHER" 'UIWindowDidBecomeKeyNotification' \
 contains "$MF_SCENE_PUBLISHER" 'if (!changed) {' \
     "foreground publication must be gated by semantic geometry change"
 
-# Candidate 189 is observer-only.  Compare all production private getter
-# helpers, typed IMP sends, and objc_msgSend references against the exact Task
-# 3 base instead of assuming that a metadata-only diff added no call site.
+# Candidate 192 replaces two fixed-offset helper call sites with the bounded
+# versionless registry. Keep the resulting aggregate private-call surface exact.
 private_call_counts() {
     perl -0777 -ne '
         $getters = () =
@@ -145,8 +144,9 @@ current_private_calls=$(private_call_counts "$MF_PLATFORM_ADAPTER")
 [ "$base_private_calls" = \
     'getters=92 typedIMPs=22 objcMessages=1' ] ||
     fail "Task 3 private-call baseline changed unexpectedly: $base_private_calls"
-[ "$current_private_calls" = "$base_private_calls" ] ||
-    fail "candidate-189 increased production private call sites: base=$base_private_calls current=$current_private_calls"
+[ "$current_private_calls" = \
+    'getters=90 typedIMPs=22 objcMessages=1' ] ||
+    fail "candidate-192 private call surface changed unexpectedly: base=$base_private_calls current=$current_private_calls"
 
 # P1A's capability resolver runs only in the passive diagnostic loop.  A
 # single metadata resolver/log pair must not create a production getter, typed

@@ -1,5 +1,7 @@
 #import "MFQuickSessionDockView.h"
 
+#import "MFQuickSessionDockInteractionPolicy.h"
+
 #import <QuartzCore/QuartzCore.h>
 
 NSUInteger const MFQuickSessionDockVisibleSlotCount = 5;
@@ -62,6 +64,8 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
 @property (nonatomic, assign, readwrite, getter=isSelected) BOOL selected;
 @property (nonatomic, assign, readwrite, getter=isPinned) BOOL pinned;
 @property (nonatomic, assign, readwrite) BOOL hasUnread;
+@property (nonatomic, assign, readwrite) BOOL activationAvailable;
+@property (nonatomic, assign, readwrite) BOOL preferenceActionsAvailable;
 @end
 
 @implementation MFQuickSessionDockItem
@@ -76,6 +80,29 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
         (BOOL)pinned
                                                hasUnread:
         (BOOL)hasUnread {
+    return [self initWithOpaqueSessionHandle:opaqueSessionHandle
+                                 avatarImage:avatarImage
+                                    selected:selected
+                                      pinned:pinned
+                                   hasUnread:hasUnread
+                         activationAvailable:YES
+                  preferenceActionsAvailable:YES];
+}
+
+- (nullable instancetype)initWithOpaqueSessionHandle:
+        (NSString *)opaqueSessionHandle
+                                             avatarImage:
+        (UIImage *)avatarImage
+                                                selected:
+        (BOOL)selected
+                                                  pinned:
+        (BOOL)pinned
+                                               hasUnread:
+        (BOOL)hasUnread
+                                     activationAvailable:
+        (BOOL)activationAvailable
+                              preferenceActionsAvailable:
+        (BOOL)preferenceActionsAvailable {
     if (opaqueSessionHandle.length == 0) {
         return nil;
     }
@@ -86,6 +113,8 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
         _selected = selected;
         _pinned = pinned;
         _hasUnread = hasUnread;
+        _activationAvailable = activationAvailable;
+        _preferenceActionsAvailable = preferenceActionsAvailable;
     }
     return self;
 }
@@ -668,18 +697,29 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
 }
 
 - (void)updateControlEnabledStates {
-    BOOL pending = self.selectionRequestPending || !self.interactionEnabled;
     for (NSUInteger index = 0; index < self.controls.count; index += 1) {
         MFQuickSessionAvatarControl *control = self.controls[index];
         MFQuickSessionDockItem *item = index < self.displayItems.count
             ? self.displayItems[index] : nil;
-        BOOL enabled = !pending;
-        control.enabled = enabled;
-        control.pinGesture.enabled = enabled;
-        control.blacklistGesture.enabled = enabled;
+        MFQuickSessionDockInteractionDecision decision =
+            MFQuickSessionDockInteractionDecisionMake(
+                self.interactionEnabled,
+                self.selectionRequestPending,
+                item.activationAvailable,
+                item.preferenceActionsAvailable);
+        control.enabled = decision.activationEnabled;
+        control.pinGesture.enabled = decision.preferenceActionsEnabled;
+        control.blacklistGesture.enabled =
+            decision.preferenceActionsEnabled;
+        control.alpha = 1.0;
         control.accessibilityTraits = UIAccessibilityTraitButton |
             (item.isSelected ? UIAccessibilityTraitSelected : 0) |
-            (enabled ? 0 : UIAccessibilityTraitNotEnabled);
+            (decision.activationEnabled ? 0 :
+                UIAccessibilityTraitNotEnabled);
+        control.accessibilityHint = decision.activationEnabled ?
+            (decision.preferenceActionsEnabled ?
+                @"轻点进入，长按固定，下滑可隐藏" : @"轻点进入") :
+            @"当前仅显示，暂不可进入";
     }
 }
 
@@ -700,7 +740,7 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
             ? (MFQuickSessionAvatarControl *)gesture.view : nil;
     MFQuickSessionDockItem *item = control == nil ? nil :
         [self itemForHandle:control.opaqueSessionHandle];
-    if (item != nil) {
+    if (item != nil && item.preferenceActionsAvailable) {
         self.blacklistRequestHandler(item.opaqueSessionHandle);
     }
 }
@@ -715,7 +755,9 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
         return YES;
     }
     if (self.selectionRequestPending || !self.interactionEnabled ||
-        self.blacklistRequestHandler == nil) {
+        self.blacklistRequestHandler == nil ||
+        ![self itemForHandle:control.opaqueSessionHandle]
+            .preferenceActionsAvailable) {
         return NO;
     }
     CGPoint velocity = [(UIPanGestureRecognizer *)gestureRecognizer
@@ -735,6 +777,7 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
     MFQuickSessionDockItem *item =
         [self itemForHandle:control.opaqueSessionHandle];
     if (item == nil || item.isSelected ||
+        !item.activationAvailable ||
         self.selectionRequestHandler == nil) {
         return;
     }
@@ -755,7 +798,8 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
     NSUInteger originalIndex = control == nil ? NSNotFound :
         [self.controls indexOfObjectIdenticalTo:control];
     if (originalIndex == NSNotFound ||
-        originalIndex >= self.displayItems.count) {
+        originalIndex >= self.displayItems.count ||
+        !self.displayItems[originalIndex].preferenceActionsAvailable) {
         return;
     }
     NSString *handle = [control.opaqueSessionHandle copy];
@@ -807,7 +851,9 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
         if (control.pinGesture.state == UIGestureRecognizerStatePossible) {
             control.pinGesture.enabled = NO;
             control.pinGesture.enabled = !self.selectionRequestPending &&
-                self.interactionEnabled;
+                self.interactionEnabled &&
+                [self itemForHandle:control.opaqueSessionHandle]
+                    .preferenceActionsAvailable;
         }
     }
 }

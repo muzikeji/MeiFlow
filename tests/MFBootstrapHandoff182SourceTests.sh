@@ -32,7 +32,7 @@ reject() {
     fi
 }
 
-grep -Fxq -- 'Version: 0.8.8-191' "$MF_CONTROL" ||
+grep -Fxq -- 'Version: 0.8.8-192' "$MF_CONTROL" ||
     fail "191 must retain the 182 Bootstrap handoff contract"
 require "$MF_SERVICE" '#import "MFSceneSurfaceHandoffRegistry.h"' \
     "the worker must use the exact handoff registry"

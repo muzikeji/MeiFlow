@@ -850,15 +850,17 @@ assert_sequence "$MF_COORDINATOR" \
     'BOOL generationChanged =' \
     'self.processGeneration = generation;' \
     'BOOL hasCompletedObservationSnapshot = incomingRevision > 0 &&' \
-    'accepted.count == incomingItems.count;' \
+    'accepted.count == incomingItems.count &&' \
     "a new client generation must reach a fully decoded live snapshot"
-assert_sequence_five "$MF_COORDINATOR" \
-    'BOOL incomingRebindComplete =' \
+contains "$MF_COORDINATOR" \
+    '(liveDisplayChannel || incomingItems.count > 0);' \
+    "legacy projection must remain nonempty while live display accepts an authoritative clear"
+assert_sequence "$MF_COORDINATOR" \
     'BOOL hasCompletedObservationSnapshot = incomingRevision > 0 &&' \
-    'incomingItems.count > 0 &&' \
-    'accepted.count == incomingItems.count;' \
+    '(liveDisplayChannel || incomingItems.count > 0);' \
     'self.rawItems = [accepted copy];' \
-    "only a nonempty fully decoded client snapshot may project Dock visuals"
+    'self.rebindingGeneration = NO;' \
+    "only a fully decoded authoritative snapshot may replace Dock visuals"
 assert_sequence_five "$MF_COORDINATOR" \
     '} else {' \
     'self.rawItems = @[];' \
