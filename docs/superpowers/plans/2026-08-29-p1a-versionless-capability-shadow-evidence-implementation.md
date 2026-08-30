@@ -779,26 +779,35 @@ Create a unique `/private/tmp/meiflow-088190-live-*` directory. The controller m
 **foreground** `idevicesyslog` session that writes the raw file for the entire task; do not use
 `&`, an orphan/background child, `nohup`, or a writer that can end when its parent `exec` exits.
 
-**Terminal B — create and print the cross-terminal paths. Keep these variables in Terminal B for
-later sampling/sealing, and copy the four printed absolute values to Terminal C:**
+**Terminal B — create the unique directory, verify it exists, and print four shell assignments
+that can be pasted directly into Terminal C. Keep these variables in Terminal B for later
+sampling/sealing:**
 
 ```sh
 MEIFLOW_LIVE_DIR="$(mktemp -d /private/tmp/meiflow-088190-live.XXXXXX)"
 MEIFLOW_RAW="$MEIFLOW_LIVE_DIR/idevicesyslog-full.txt"
 MEIFLOW_SAMPLES="$MEIFLOW_LIVE_DIR/continuity-samples.txt"
 MEIFLOW_MANIFEST="$MEIFLOW_LIVE_DIR/manifest.txt"
-printf '%s\n%s\n%s\n%s\n' "$MEIFLOW_LIVE_DIR" "$MEIFLOW_RAW" "$MEIFLOW_SAMPLES" "$MEIFLOW_MANIFEST"
+test -d "$MEIFLOW_LIVE_DIR"
+printf "MEIFLOW_LIVE_DIR='%s'\n" "$MEIFLOW_LIVE_DIR"
+printf "MEIFLOW_RAW='%s'\n" "$MEIFLOW_RAW"
+printf "MEIFLOW_SAMPLES='%s'\n" "$MEIFLOW_SAMPLES"
+printf "MEIFLOW_MANIFEST='%s'\n" "$MEIFLOW_MANIFEST"
 ```
 
-**Terminal C — controller: paste those four absolute values and run the final command in the
+**Terminal C — controller: first paste and execute Terminal B's four assignment lines. Do not
+use an `XXXXXX` template or re-derive paths. Then run this block; the final command stays in the
 foreground until Step 4:**
 
 ```sh
-MEIFLOW_LIVE_DIR='/private/tmp/meiflow-088190-live.XXXXXX'
-MEIFLOW_RAW="$MEIFLOW_LIVE_DIR/idevicesyslog-full.txt"
-MEIFLOW_SAMPLES="$MEIFLOW_LIVE_DIR/continuity-samples.txt"
-MEIFLOW_MANIFEST="$MEIFLOW_LIVE_DIR/manifest.txt"
+test -d "$(dirname "$MEIFLOW_RAW")"
+test -d "$(dirname "$MEIFLOW_SAMPLES")"
+test -d "$(dirname "$MEIFLOW_MANIFEST")"
+printf 'capture_started_at=' > "$MEIFLOW_MANIFEST"
+date '+%Y-%m-%dT%H:%M:%S%z' >> "$MEIFLOW_MANIFEST"
 idevicesyslog > "$MEIFLOW_RAW"
+printf 'capture_stopped_at=' >> "$MEIFLOW_MANIFEST"
+date '+%Y-%m-%dT%H:%M:%S%z' >> "$MEIFLOW_MANIFEST"
 ```
 
 **Terminal B — run this sample twice before upload/install/reload and record that bytes, lines
@@ -896,7 +905,8 @@ Do not test landscape-display opens. Do not open a specific conversation. The ex
 After user confirmation, first run the Step 1 Terminal B sample once more and verify its
 `tail=` device time covers the user's completion time. If it does not, preserve it as failed raw
 and do not classify it as a successful window. In Terminal C, press `Ctrl-C` for the foreground
-`idevicesyslog` and wait until that controller returns to its prompt. Then seal from Terminal B:
+`idevicesyslog` and wait until that controller returns to its prompt; it immediately appends the
+immutable `capture_stopped_at` to the manifest. Then seal from Terminal B:
 
 ```sh
 if lsof "$MEIFLOW_RAW"; then
@@ -910,7 +920,7 @@ chmod 0444 "$MEIFLOW_RAW"
   printf 'lines='; wc -l < "$MEIFLOW_RAW"
   printf 'tail='; tail -n 1 "$MEIFLOW_RAW"
   sha256sum "$MEIFLOW_RAW"
-} > "$MEIFLOW_MANIFEST"
+} >> "$MEIFLOW_MANIFEST"
 chmod 0444 "$MEIFLOW_SAMPLES" "$MEIFLOW_MANIFEST"
 ```
 

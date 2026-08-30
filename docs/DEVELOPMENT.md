@@ -48,7 +48,9 @@ SHA-256=`45313137e705ca2f66f11f6601b529300dabd672ecf1bde08b4ce2b1a626261f`）。
 持有的前台会话，并在 mutation 前和用户 UI 前以 bytes、lines、tail 时间连续增长为门；用户完成后
 tail 必须覆盖完成时刻才可停止、`chmod 0444` 与 hash 封存。完整命令和禁止项以
 [`CONSTRAINTS.md` 1.1–1.2](CONSTRAINTS.md#1-真机连接ssh-与日志证据) 为准；本段只更新当前
-操作路径，不把旧版本的历史 raw/report 改写为 190 成功证据。
+操作路径，不把旧版本的历史 raw/report 改写为 190 成功证据。该 canonical 流程由 Terminal B
+输出可直接粘贴到 Terminal C 的路径 assignment；同一 manifest 保留 controller 写入的
+`capture_started_at`/`capture_stopped_at` 及最终 `sealed_at`、bytes、lines、tail、SHA。
 
 ## 2. 当前待开发项
 

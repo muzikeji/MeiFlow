@@ -75,24 +75,33 @@ ssh meiflow-iphone -o BatchMode=yes \
 
 正式 `idevicesyslog` 必须由 controller 自己持有的**前台**会话持续运行；不得通过 `&`、orphan/background child、`nohup` 或会随父 `exec` 退出的子进程写 raw。以下步骤让每个终端使用同一份明确路径。
 
-**Terminal B — 创建唯一目录并把四行绝对路径复制到 Terminal C：**
+**Terminal B — 创建唯一目录，确认目录存在，并打印可直接粘贴到 Terminal C 的四条 shell assignment：**
 
 ```sh
 MEIFLOW_LIVE_DIR="$(mktemp -d /private/tmp/meiflow-088190-live.XXXXXX)"
 MEIFLOW_RAW="$MEIFLOW_LIVE_DIR/idevicesyslog-full.txt"
 MEIFLOW_SAMPLES="$MEIFLOW_LIVE_DIR/continuity-samples.txt"
 MEIFLOW_MANIFEST="$MEIFLOW_LIVE_DIR/manifest.txt"
-printf '%s\n%s\n%s\n%s\n' "$MEIFLOW_LIVE_DIR" "$MEIFLOW_RAW" "$MEIFLOW_SAMPLES" "$MEIFLOW_MANIFEST"
+test -d "$MEIFLOW_LIVE_DIR"
+printf "MEIFLOW_LIVE_DIR='%s'\n" "$MEIFLOW_LIVE_DIR"
+printf "MEIFLOW_RAW='%s'\n" "$MEIFLOW_RAW"
+printf "MEIFLOW_SAMPLES='%s'\n" "$MEIFLOW_SAMPLES"
+printf "MEIFLOW_MANIFEST='%s'\n" "$MEIFLOW_MANIFEST"
 ```
 
-**Terminal C — syslog controller（将 Terminal B 打印的四个绝对值逐字粘贴；最后一行必须保持前台直到封存）：**
+**Terminal C — syslog controller（先直接粘贴并执行 Terminal B 打印的四条 assignment，不得用
+`XXXXXX` 模板或自行重推路径；随后确认复制后的 raw/sample/manifest 父目录存在，最后一行保持前台直到封存）：**
 
 ```sh
-MEIFLOW_LIVE_DIR='/private/tmp/meiflow-088190-live.XXXXXX'
-MEIFLOW_RAW="$MEIFLOW_LIVE_DIR/idevicesyslog-full.txt"
-MEIFLOW_SAMPLES="$MEIFLOW_LIVE_DIR/continuity-samples.txt"
-MEIFLOW_MANIFEST="$MEIFLOW_LIVE_DIR/manifest.txt"
+# 在执行本段前，先执行 Terminal B 实际输出的四条 assignment。
+test -d "$(dirname "$MEIFLOW_RAW")"
+test -d "$(dirname "$MEIFLOW_SAMPLES")"
+test -d "$(dirname "$MEIFLOW_MANIFEST")"
+printf 'capture_started_at=' > "$MEIFLOW_MANIFEST"
+date '+%Y-%m-%dT%H:%M:%S%z' >> "$MEIFLOW_MANIFEST"
 idevicesyslog > "$MEIFLOW_RAW"
+printf 'capture_stopped_at=' >> "$MEIFLOW_MANIFEST"
+date '+%Y-%m-%dT%H:%M:%S%z' >> "$MEIFLOW_MANIFEST"
 ```
 
 **Terminal B — 每次连续性采样（在 mutation 前连续执行两次；重载后、第一项用户 UI 前再连续执行两次；每对样本的 bytes、lines、tail 时间均须前进）：**
@@ -107,7 +116,7 @@ idevicesyslog > "$MEIFLOW_RAW"
 tail -n 4 "$MEIFLOW_SAMPLES"
 ```
 
-用户完成后，先在 Terminal B 再执行一次上面的采样，并确认 `tail=` 的设备时间覆盖用户完成时刻；不覆盖即保留为失败 raw，不得进入成功分类。然后在 Terminal C 对前台 `idevicesyslog` 按 `Ctrl-C`，**等待该前台命令退出并回到提示符**。最后回到 Terminal B 执行封存：
+用户完成后，先在 Terminal B 再执行一次上面的采样，并确认 `tail=` 的设备时间覆盖用户完成时刻；不覆盖即保留为失败 raw，不得进入成功分类。然后在 Terminal C 对前台 `idevicesyslog` 按 `Ctrl-C`，**等待该前台命令退出并回到提示符**；它会紧接着向 manifest 追加不可覆盖的 `capture_stopped_at`。最后回到 Terminal B 执行封存：
 
 ```sh
 if lsof "$MEIFLOW_RAW"; then
@@ -121,7 +130,7 @@ chmod 0444 "$MEIFLOW_RAW"
   printf 'lines='; wc -l < "$MEIFLOW_RAW"
   printf 'tail='; tail -n 1 "$MEIFLOW_RAW"
   sha256sum "$MEIFLOW_RAW"
-} > "$MEIFLOW_MANIFEST"
+} >> "$MEIFLOW_MANIFEST"
 chmod 0444 "$MEIFLOW_SAMPLES" "$MEIFLOW_MANIFEST"
 ```
 

@@ -388,7 +388,9 @@ SHA-256=`45313137e705ca2f66f11f6601b529300dabd672ecf1bde08b4ce2b1a626261f`。没
 完整的可复制命令、连续性门和禁止项见 [`docs/CONSTRAINTS.md`](docs/CONSTRAINTS.md)
 第 1.1–1.2 节；P1A 的场景采集顺序另见
 [`Task 6`](docs/superpowers/plans/2026-08-29-p1a-versionless-capability-shadow-evidence-implementation.md#task-6-install-and-capture-190-device-shadow-evidence)。不得只凭上传成功、
-`dpkg -i` 或重载完成宣称功能通过。
+`dpkg -i` 或重载完成宣称功能通过。该 canonical 流程由 Terminal B 输出可直接粘贴到
+Terminal C 的证据路径 assignment，并把 `capture_started_at`、`capture_stopped_at`、最终
+bytes/lines/tail/SHA 和 `sealed_at` 保留在同一 manifest。
 
 ## 维护规则
 
