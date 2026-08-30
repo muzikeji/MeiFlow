@@ -2,6 +2,8 @@
 
 #import "MFPlatformQuickReplyTransport.h"
 #import "MFPlatformConversationABIDiagnosticProbe.h"
+#import "MFQQAccountScopeMetadataProbe.h"
+#import "MFDouyinAccountScopeMetadataProbe.h"
 #import "MFABIContractMetadata.h"
 #import "MFQuickReplyPlatform.h"
 #import "MFQuickReplyLimits.h"
@@ -2096,6 +2098,11 @@ static BOOL MFObservedControllerContainsDescendant(
     [self installHooksAttempt:0];
     [[MFPlatformConversationABIDiagnosticProbe sharedProbe]
         startPassiveForPlatform:self.platform];
+    if (self.platform == MFQuickReplyPlatformQQ) {
+        [[MFQQAccountScopeMetadataProbe sharedProbe] start];
+    } else if (self.platform == MFQuickReplyPlatformDouyin) {
+        [[MFDouyinAccountScopeMetadataProbe sharedProbe] start];
+    }
     if ([self.platformIdentifier isEqualToString:@"douyin"]) {
         [self scheduleDouyinGlobalBootstrapAttempt:0];
     }
@@ -2497,10 +2504,40 @@ static void MFObservedViewDidAppearHook(UIViewController *controller,
     if (MFObservedOriginalViewDidAppear != NULL) {
         MFObservedOriginalViewDidAppear(controller, selector, animated);
     }
-    [[MFPlatformQuickReplyRuntime sharedRuntime]
-        observeControllerDidAppear:controller];
+    MFPlatformQuickReplyRuntime *runtime =
+        [MFPlatformQuickReplyRuntime sharedRuntime];
+    [runtime observeControllerDidAppear:controller];
     [[MFPlatformConversationABIDiagnosticProbe sharedProbe]
         observeViewControllerDidAppear:controller];
+    Class controllerClass = object_getClass(controller);
+    const char *controllerClassNameBytes =
+        controllerClass != Nil ? class_getName(controllerClass) : NULL;
+    size_t controllerClassNameLength = controllerClassNameBytes != NULL ?
+        strnlen(controllerClassNameBytes,
+                MFAccountScopeMetadataMaximumIdentifierBytes + 1) : 0;
+    NSString *controllerClassName = nil;
+    if (controllerClassNameLength > 0 &&
+        controllerClassNameLength <= MFAccountScopeMetadataMaximumIdentifierBytes) {
+        NSString *candidateClassName = [[NSString alloc]
+            initWithBytes:controllerClassNameBytes
+                   length:controllerClassNameLength
+                 encoding:NSUTF8StringEncoding];
+        if (candidateClassName.length > 0 &&
+            [candidateClassName rangeOfCharacterFromSet:
+                NSCharacterSet.controlCharacterSet].location == NSNotFound) {
+            controllerClassName = [candidateClassName copy];
+        }
+    }
+    if (controllerClassName == nil) {
+        return;
+    }
+    if (runtime.platform == MFQuickReplyPlatformQQ) {
+        [[MFQQAccountScopeMetadataProbe sharedProbe]
+            observeVisibleControllerClassName:controllerClassName];
+    } else if (runtime.platform == MFQuickReplyPlatformDouyin) {
+        [[MFDouyinAccountScopeMetadataProbe sharedProbe]
+            observeVisibleControllerClassName:controllerClassName];
+    }
 }
 
 static void MFObservedQQCollectionSelectHook(id delegate,
