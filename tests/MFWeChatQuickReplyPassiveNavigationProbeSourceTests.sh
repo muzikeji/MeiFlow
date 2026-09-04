@@ -163,17 +163,18 @@ assert_native_navigation_log_keys_are_allowlisted() {
 [ -f "$MF_PROBE_HEADER" ] || fail "passive-navigation header is missing"
 [ -f "$MF_PROBE_SOURCE" ] || fail "passive-navigation source is missing"
 
-# The passive probe is linked once and is started only by the already
-# exact-WeChat-process-gated Stage-A probe. It is not a second global Tweak entrypoint.
+# The historical D1 observer remains linked because frozen legacy connectors
+# still reference its fail-closed admission API. 235 must not start it: the
+# independent versionless observer owns passive high-level route evidence.
 count_exactly "$MF_MAKEFILE" \
     "QuickReply/MFWeChatQuickReplyPassiveNavigationProbe.m" 1 \
     "Makefile must link one passive-navigation implementation"
 count_exactly "$MF_STAGE_A_SOURCE" \
-    '#import "MFWeChatQuickReplyPassiveNavigationProbe.h"' 1 \
-    "Stage A must import the passive probe once"
+    '#import "MFWeChatQuickReplyPassiveNavigationProbe.h"' 0 \
+    "Stage A must not import the historical D1 observer"
 count_exactly "$MF_STAGE_A_SOURCE" \
-    '[[MFWeChatQuickReplyPassiveNavigationProbe sharedProbe] start];' 1 \
-    "Stage A must start the passive probe once"
+    '[[MFWeChatQuickReplyPassiveNavigationProbe sharedProbe] start];' 0 \
+    "Stage A must not start the historical D1 observer"
 
 # Host admission is exact and independently rechecked before any hook work.
 contains "$MF_PROBE_SOURCE" '#import "MFQuickReplyPlatform.h"' \

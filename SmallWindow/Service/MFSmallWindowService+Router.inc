@@ -934,18 +934,30 @@
     BOOL generationReady =
         [snapshot[@"processGeneration"] isKindOfClass:NSString.class] &&
         [snapshot[@"processGeneration"] length] == 36;
+    BOOL revisionReady =
+        [snapshot[@"revision"] unsignedLongLongValue] > 0;
+    BOOL liveNotificationChallenge =
+        MFSmallWindowBundleUsesLiveNotificationChallenge(bundleIdentifier);
     BOOL handlePresent = NO;
     BOOL selected = NO;
-    for (id candidate in items) {
-        NSDictionary *item = [candidate isKindOfClass:NSDictionary.class] ?
-            candidate : nil;
-        if ([item[@"opaqueHandle"] isEqualToString:opaqueHandle]) {
-            handlePresent = YES;
-            selected = [item[@"selected"] boolValue];
-            break;
+    if (liveNotificationChallenge) {
+        handlePresent = [MFPlatformQuickReplyTransport
+            notificationIdentityChallengeExists:opaqueHandle
+            bundleIdentifier:bundleIdentifier];
+    } else {
+        for (id candidate in items) {
+            NSDictionary *item =
+                [candidate isKindOfClass:NSDictionary.class] ?
+                    candidate : nil;
+            if ([item[@"opaqueHandle"] isEqualToString:opaqueHandle]) {
+                handlePresent = YES;
+                selected = [item[@"selected"] boolValue];
+                break;
+            }
         }
     }
-    if (rebindComplete && generationReady && handlePresent && selected) {
+    if (!liveNotificationChallenge && rebindComplete && generationReady &&
+        revisionReady && handlePresent && selected) {
         context.pendingNotificationConversationIdentifier = nil;
         NSLog(@"[MeiFlow] notification-conversation event=activation-completed bundle=%@ generation=%lu attempt=%lu disposition=already-selected acknowledged=1 success=1 identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=1",
               bundleIdentifier,
@@ -954,7 +966,7 @@
         return;
     }
 
-    if (rebindComplete && generationReady && handlePresent) {
+    if (rebindComplete && generationReady && revisionReady && handlePresent) {
         __weak typeof(self) weakSelf = self;
         __weak MFSmallWindowService *weakWorker = worker;
         __weak MFSmallWindowSessionContext *weakContext = context;
@@ -987,10 +999,11 @@
                       current && acknowledged && success);
             };
         NSString *requestIdentifier = nil;
-        if ([bundleIdentifier isEqualToString:
-                MFSmallWindowWeChatBundleIdentifier]) {
-            requestIdentifier = [MFQuickReplyTransport
-                enqueueActivationForOpaqueSessionHandle:opaqueHandle
+        if (liveNotificationChallenge) {
+            requestIdentifier = [MFPlatformQuickReplyTransport
+                enqueueNotificationActivationForBundleIdentifier:
+                    bundleIdentifier
+                challengeIdentifier:opaqueHandle
                 timeToLive:
                     MFSmallWindowNotificationConversationActivationTimeToLive
                 completion:completion];
@@ -1003,10 +1016,11 @@
                 completion:completion];
         }
         if (requestIdentifier.length > 0) {
-            NSLog(@"[MeiFlow] notification-conversation event=activation-enqueued bundle=%@ generation=%lu attempt=%lu rebindComplete=1 generationReady=1 handlePresent=1 selected=0 identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+            NSLog(@"[MeiFlow] notification-conversation event=activation-enqueued bundle=%@ generation=%lu attempt=%lu rebindComplete=1 generationReady=1 revisionReady=1 targetPresent=1 lookupChallenge=%d selected=0 identityLogged=0 recordIDLogged=0 opaqueHandleLogged=0 tokenLogged=0 systemActionExecuted=0 exactConversationRouted=0",
                   bundleIdentifier,
                   (unsigned long)generation,
-                  (unsigned long)attempt);
+                  (unsigned long)attempt,
+                  liveNotificationChallenge);
             return;
         }
     }
@@ -1014,23 +1028,27 @@
     if (attempt >=
             MFSmallWindowNotificationConversationActivationMaximumAttempts) {
         context.pendingNotificationConversationIdentifier = nil;
-        NSLog(@"[MeiFlow] notification-conversation event=activation-timeout bundle=%@ generation=%lu attempts=%lu rebindComplete=%d generationReady=%d handlePresent=%d selected=%d identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+        NSLog(@"[MeiFlow] notification-conversation event=activation-timeout bundle=%@ generation=%lu attempts=%lu rebindComplete=%d generationReady=%d revisionReady=%d targetPresent=%d lookupChallenge=%d selected=%d identityLogged=0 recordIDLogged=0 opaqueHandleLogged=0 tokenLogged=0 systemActionExecuted=0 exactConversationRouted=0",
               bundleIdentifier,
               (unsigned long)generation,
               (unsigned long)(attempt + 1),
               rebindComplete,
               generationReady,
+              revisionReady,
               handlePresent,
+              liveNotificationChallenge,
               selected);
         return;
     }
     if (attempt == 0) {
-        NSLog(@"[MeiFlow] notification-conversation event=activation-waiting bundle=%@ generation=%lu rebindComplete=%d generationReady=%d handlePresent=%d selected=%d maxWaitMs=%ld identityLogged=0 opaqueHandleLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+        NSLog(@"[MeiFlow] notification-conversation event=activation-waiting bundle=%@ generation=%lu rebindComplete=%d generationReady=%d revisionReady=%d targetPresent=%d lookupChallenge=%d selected=%d maxWaitMs=%ld identityLogged=0 recordIDLogged=0 opaqueHandleLogged=0 tokenLogged=0 systemActionExecuted=0 exactConversationRouted=0",
               bundleIdentifier,
               (unsigned long)generation,
               rebindComplete,
               generationReady,
+              revisionReady,
               handlePresent,
+              liveNotificationChallenge,
               selected,
               (long)llround(
                 MFSmallWindowNotificationConversationActivationRetryInterval *

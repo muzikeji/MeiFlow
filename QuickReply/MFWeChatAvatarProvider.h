@@ -1,4 +1,7 @@
+#import "MFWeChatAvatarCachePolicy.h"
+
 #import <Foundation/Foundation.h>
+#import <objc/runtime.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -26,6 +29,9 @@ typedef NS_ENUM(NSUInteger, MFWeChatAvatarProviderReason) {
 @property (nonatomic, assign, readonly) BOOL contractMatched;
 @property (nonatomic, assign, readonly) BOOL privateInvocationPerformed;
 @property (nonatomic, assign, readonly) BOOL avatarAccepted;
+@property (nonatomic, assign, readonly) BOOL cacheHit;
+@property (nonatomic, assign, readonly)
+    MFWeChatAvatarCacheDecision cacheDecision;
 @property (nonatomic, copy, readonly, nullable) NSData *avatarData;
 @property (nonatomic, assign, readonly) NSUInteger sourcePixelWidth;
 @property (nonatomic, assign, readonly) NSUInteger sourcePixelHeight;
@@ -40,5 +46,23 @@ typedef NS_ENUM(NSUInteger, MFWeChatAvatarProviderReason) {
 // or native object.
 FOUNDATION_EXPORT MFWeChatAvatarProviderResult *
 MFWeChatCopyConversationAvatar(id _Nullable conversationObject);
+
+FOUNDATION_EXPORT MFWeChatAvatarProviderResult *
+MFWeChatCopyConversationAvatarUsingImplementation(
+    id _Nullable conversationObject,
+    IMP _Nullable admittedImplementation
+);
+
+@interface MFWeChatAvatarProviderCache : NSObject
+
+- (MFWeChatAvatarProviderResult *)avatarForConversationObject:
+        (id _Nullable)conversationObject
+                                  admittedImplementation:
+        (IMP _Nullable)admittedImplementation
+                                                cacheKey:
+        (NSString *)cacheKey;
+- (NSUInteger)retainOnlyCacheKeys:(NSSet<NSString *> *)cacheKeys;
+
+@end
 
 NS_ASSUME_NONNULL_END

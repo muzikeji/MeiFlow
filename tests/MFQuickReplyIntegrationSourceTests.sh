@@ -17,6 +17,9 @@ MF_CONNECTOR_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatExistingSurfaceConnector
 MF_CONNECTOR="$MF_PROJECT_DIR/QuickReply/MFWeChatExistingSurfaceConnector.m"
 MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/MFWeChatConversationAdapter.m"
 MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyProbe.m"
+MF_WECHAT_LIVE_PRODUCER="$MF_PROJECT_DIR/QuickReply/MFWeChatLiveDisplayProducer.m"
+MF_WECHAT_LIVE_BUILDER="$MF_PROJECT_DIR/QuickReply/MFWeChatLiveDisplayItemBuilder.m"
+MF_WECHAT_SOURCE_ROUTER="$MF_PROJECT_DIR/QuickReply/MFWeChatSourceRelativeRouter.m"
 MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventoryProbe.m"
 MF_UNREAD="$MF_PROJECT_DIR/QuickReply/MFWeChatUnreadEventProbe.m"
 MF_PASSIVE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyPassiveNavigationProbe.m"
@@ -853,11 +856,11 @@ assert_sequence "$MF_COORDINATOR" \
     'accepted.count == incomingItems.count &&' \
     "a new client generation must reach a fully decoded live snapshot"
 contains "$MF_COORDINATOR" \
-    '(liveDisplayChannel || incomingItems.count > 0);' \
+    '(liveDisplayChannel || incomingItems.count > 0) &&' \
     "legacy projection must remain nonempty while live display accepts an authoritative clear"
 assert_sequence "$MF_COORDINATOR" \
     'BOOL hasCompletedObservationSnapshot = incomingRevision > 0 &&' \
-    '(liveDisplayChannel || incomingItems.count > 0);' \
+    '(liveDisplayChannel || incomingItems.count > 0) &&' \
     'self.rawItems = [accepted copy];' \
     'self.rebindingGeneration = NO;' \
     "only a fully decoded authoritative snapshot may replace Dock visuals"
@@ -872,11 +875,11 @@ excludes "$MF_COORDINATOR" 'shouldApplyPersistedVisuals' \
     "SpringBoard Store values must never impersonate a current-process Dock projection"
 assert_sequence_five "$MF_COORDINATOR" \
     'NSString *remoteSelected = hasCompletedObservationSnapshot' \
+    'MFQuickSessionDockShouldApplyConfirmedPendingSelection(' \
     'self.latestRemoteSelectedHandle = remoteSelected;' \
-    'if (self.pendingHandle.length == 0)' \
+    'self.pendingHandle.length == 0 || confirmedPendingSelection' \
     'self.selectedHandle = remoteSelected;' \
-    '[self publishPresentationAnimated:' \
-    "completed-observation snapshots update selection while a rebind snapshot freezes the ring"
+    "only an exact authoritative pending target may bypass the ACK selection gate"
 assert_sequence_five "$MF_COORDINATOR" \
     'self.pendingHandle.length > 0 ||' \
     '[handle isEqualToString:self.selectedHandle]' \
@@ -888,18 +891,18 @@ assert_sequence_five "$MF_COORDINATOR" \
     '![strongSelf.pendingRequestIdentifier' \
     'isEqualToString:completedRequestID]' \
     'strongSelf.pendingHandle = nil;' \
-    'if (acknowledged && success)' \
-    'strongSelf.selectedHandle = target;' \
-    "only the exact successful ACK may move the selected ring"
+    'MFQuickSessionDockSelectionAfterCompletion(' \
+    'strongSelf.remoteSelectionObservedWhilePending = NO;' \
+    "only the exact completed request may reconcile the selected ring"
 assert_sequence_five "$MF_COORDINATOR" \
-    'if (acknowledged && success)' \
-    'strongSelf.selectedHandle = target;' \
-    '} else {' \
-    'strongSelf.latestRemoteSelectedHandle;' \
+    'MFQuickSessionDockSelectionAfterCompletion(' \
+    'acknowledged,' \
+    'success,' \
+    'strongSelf.latestRemoteSelectedHandle,' \
     '[strongSelf publishPresentationAnimated:YES];' \
-    "negative ACK or timeout must restore the latest authoritative remote selection"
-for forbidden in CContact MMMsgLogicManager WeChat QQ Douyin displayName \
-                 userName username messageContent messageText
+    "completion must prefer an authoritative live selection observed while pending"
+for forbidden in CContact MMMsgLogicManager displayName userName username \
+                 messageContent messageText
 do
     excludes "$MF_COORDINATOR" "$forbidden" \
         "shared Coordinator must not contain platform-private or text field: $forbidden"
@@ -1188,8 +1191,8 @@ contains "$MF_INVENTORY" '#import "MFABICapabilityResolver.h"' \
 contains "$MF_UNREAD" '#import "MFABICapabilityResolver.h"' \
     "WeChat unread observation must link the reviewed capability resolver"
 assert_sequence_five "$MF_INVENTORY" \
-    'BOOL lookupContract = MFInventoryMethodContract(' \
-    'BOOL allContracts =' \
+    'BOOL lookupContract = [displayCapabilities implementationForCapability:' \
+    'BOOL allContracts = displayCapabilities.inventoryReady;' \
     'if (!self.abiMetadataEmitted)' \
     'MFInventoryEmitABI189Metadata();' \
     'if (!allContracts)' \
@@ -1277,7 +1280,8 @@ count_fixed_occurrences "$MF_UNREAD" \
     'resultConsumedByProduction=0' 1 \
     "WeChat unread capability result must be log-only"
 for behavior_owner in "$MF_ADAPTER" "$MF_CONNECTOR" "$MF_COORDINATOR" \
-                      "$MF_SPRINGBOARD_STORE" "$MF_PROBE"
+                      "$MF_SPRINGBOARD_STORE" "$MF_PROBE" \
+                      "$MF_WECHAT_SOURCE_ROUTER"
 do
     excludes "$behavior_owner" 'MFABICapabilityResolve' \
         "capability telemetry must not enter publication or activation owners"
@@ -1313,15 +1317,31 @@ do
     fi
 done
 
-assert_sequence_five "$MF_PROBE" \
-    'startWeChatClientWithProcessGeneration:' \
-    'conversationAdapter.processGenerationIdentifier' \
-    'activateOpaqueSessionHandle:opaqueSessionHandle' \
-    'ack(accepted, reasonCode);' \
-    'publishClientSnapshotItems:items' \
-    "WeChat probe must bridge snapshots and ACKs through the dedicated transport"
-contains "$MF_PROBE" 'rebindComplete:' \
-    "WeChat probe must forward the rebind completion marker"
+contains "$MF_PROBE" \
+    '[[MFWeChatLiveDisplayProducer sharedProducer] start];' \
+    "WeChat probe must start the authoritative live-display producer"
+contains "$MF_WECHAT_LIVE_PRODUCER" 'publishLiveDisplayItems:' \
+    "WeChat producer must publish through the common platform transport"
+contains "$MF_WECHAT_LIVE_BUILDER" \
+    'candidate[@"activationAvailable"]' \
+    "WeChat live builder must preserve capability-gated activation"
+contains "$MF_WECHAT_LIVE_PRODUCER" \
+    '@"activationAvailable": @(routeReady)' \
+    "WeChat producer must expose only current route-ready items"
+contains "$MF_WECHAT_SOURCE_ROUTER" \
+    '@"PushOtherBaseMsgControllerByContact:navigationController:animated:"' \
+    "WeChat must use the source-relative native conversation route"
+contains "$MF_WECHAT_SOURCE_ROUTER" 'rootResetInvoked=0' \
+    "source-relative routing must explicitly prohibit root reset"
+contains "$MF_WECHAT_SOURCE_ROUTER" 'listSelectionInvoked=0' \
+    "source-relative routing must explicitly prohibit list selection"
+contains "$MF_WECHAT_LIVE_PRODUCER" \
+    'publishLiveSelectionForClientRecordID:' \
+    "visible WeChat conversations must publish a lightweight selection delta"
+contains "$MF_PROBE" '@selector(viewDidAppear:)' \
+    "WeChat selection and return state must follow settled visible controllers"
+excludes "$MF_PROBE" 'startWeChatClientWithProcessGeneration:' \
+    "WeChat probe must not start the retired Store-backed client"
 contains "$MF_PROBE" '@{@"class": @"MMServiceCenter", @"selector": @"getService:"}' \
     "B-006 must inventory the exact service lookup ABI before private invocation"
 contains "$MF_PROBE" '@{@"class": @"MMContext", @"selector": @"getService:"}' \
@@ -1558,13 +1578,14 @@ excludes "$MF_SERVICE" 'attachPresenter:' \
 excludes "$MF_SERVICE" 'detachPresenterIfCurrent:' \
     "Service must not own a partial Dock cleanup path"
 
-# All four new components must be linked exactly once. Keep this final so a
+# Current production components must be linked exactly once. Keep this final so a
 # missing build-system wire cannot hide a more local contract regression.
 for source in \
     QuickReply/MFQuickReplyTransport.m \
     QuickReply/MFQuickSessionDockCoordinator.m \
     QuickReply/MFWeChatAvatarProvider.m \
-    QuickReply/MFWeChatExistingSurfaceConnector.m
+    QuickReply/MFWeChatLiveDisplayProducer.m \
+    QuickReply/MFWeChatSourceRelativeRouter.m
 do
     count_exactly "$MF_MAKEFILE" "$source" 1 \
         "Makefile must link exactly one $source"

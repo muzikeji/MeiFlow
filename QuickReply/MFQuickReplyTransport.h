@@ -54,21 +54,22 @@ typedef void (^MFQuickReplyClientRebindCompletion)(
 
 typedef void (^MFQuickReplyClientUnreadUpdateCompletion)(BOOL accepted);
 
-/// Dedicated QuickReply transport. It deliberately does not share the legacy
-/// barrage port, buffers, schema, or libSandy profile. SpringBoard owns the
-/// only CFMessagePort server; the exact supported WeChat bundle/process,
-/// excluding extensions, is a request-only client. Private capabilities
-/// remain independently fail-closed in the platform adapter.
+/// Legacy WeChat Store/rebind transport. It remains compiled and its
+/// SpringBoard bootstrap currently starts the per-platform transport server,
+/// but the current WeChat live-display producer and Dock use
+/// MFPlatformQuickReplyTransport instead. New WeChat snapshot, unread, or
+/// activation code must not fall back to this channel. It deliberately does
+/// not share the Barrage port, buffers, schema, or libSandy profile.
 @interface MFQuickReplyTransport : NSObject
 
 /// SpringBoard only. Starts `com.xcode.meiflow.quickreply.ipc` on the main
 /// run loop. Returns NO outside SpringBoard or if the local port cannot start.
 + (BOOL)startSpringBoardServer;
 
-/// Exact supported WeChat bundle/process only (`com.tencent.xin`, process
-/// `WeChat`), excluding extensions. Private capabilities remain independently
-/// fail-closed in the platform adapter. The generation must be a fresh UUID
-/// for the lifetime of the in-process conversation registry.
+/// Legacy client API for exact WeChat (`com.tencent.xin`, process `WeChat`),
+/// excluding extensions. No current production startup caller invokes it. If
+/// retained for compatibility investigation, the generation must be a fresh
+/// UUID for the lifetime of the legacy in-process conversation registry.
 + (BOOL)startWeChatClientWithProcessGeneration:
     (NSString *)processGeneration
                               commandHandler:

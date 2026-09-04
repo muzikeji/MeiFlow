@@ -1,16 +1,38 @@
 #import "MFWeChatQuickReplyProbe.h"
-#import "MFQuickReplyTransport.h"
-#import "MFWeChatConversationAdapter.h"
-#import "MFWeChatQuickReplyPassiveNavigationProbe.h"
+#import "MFWeChatLiveDisplayProducer.h"
 #import "MFWeChatSessionInventoryProbe.h"
+#import "MFWeChatSourceRelativeRouter.h"
 #import "MFWeChatUnreadEventProbe.h"
 
+#import <UIKit/UIKit.h>
 #import <dlfcn.h>
 #import <objc/runtime.h>
 #import <stdlib.h>
+#include <string.h>
 #if __has_feature(ptrauth_calls)
 #import <ptrauth.h>
 #endif
+#if __has_include(<substrate.h>)
+#import <substrate.h>
+#else
+extern void MSHookMessageEx(Class _class, SEL message, IMP hook, IMP *old);
+#endif
+
+static void (*MFWeChatOriginalViewDidAppear)(id, SEL, BOOL);
+
+static void MFWeChatViewDidAppearHook(
+    id controller,
+    SEL selector,
+    BOOL animated
+) {
+    if (MFWeChatOriginalViewDidAppear != NULL) {
+        MFWeChatOriginalViewDidAppear(controller, selector, animated);
+    }
+    [[MFWeChatLiveDisplayProducer sharedProducer]
+        observeViewControllerDidAppear:controller];
+    [[MFWeChatSourceRelativeRouter sharedRouter]
+        observeViewControllerDidAppear:controller];
+}
 
 @interface MFWeChatQuickReplyProbe ()
 
@@ -176,24 +198,9 @@ MFWeChatProbeCandidateContracts(void) {
         @{@"class": @"CContactMgr", @"selector": @"getContactByName:"},
         @{
             @"class": @"MMMsgLogicManager",
-            @"selector": @"PushLogicControllerByContact:navigationController:animated:jumpToLocationNode:"
+            @"selector": @"PushOtherBaseMsgControllerByContact:navigationController:animated:"
         },
-        @{
-            @"class": @"MMMsgLogicManager",
-            @"selector": @"PushLogicControllerByContact:navigationController:animated:jumpToLocationNode:reuse:extraInfo:"
-        },
-        @{
-            @"class": @"MMMsgLogicManager",
-            @"selector": @"PushLogicControllerByContact:navigationController:animated:jumpToLocationNode:reuse:extraInfo:completion:"
-        },
-        @{
-            @"class": @"MMMsgLogicManager",
-            @"selector": @"PushSpecLogicControllerByContact:navigationController:"
-        },
-        @{
-            @"class": @"MMMsgLogicManager",
-            @"selector": @"OpenMsgWindowByContact:jumpToLocationNode:reuse:extraInfo:completion:"
-        },
+        @{@"class": @"BaseMsgContentViewController", @"selector": @"GetContact"},
         @{@"class": @"BaseMsgContentViewController", @"selector": @"viewDidAppear:"},
         @{@"class": @"NewMainFrameViewController", @"selector": @"viewDidAppear:"}
     ];
@@ -262,55 +269,29 @@ MFWeChatProbeCandidateContracts(void) {
     }
     NSLog(@"[MeiFlow] quick-reply-probe event=started processIdentity=1 capabilityDiscovery=started versionRead=0 stage=capability-only observerOnly=1 privateInvocation=0 contentCaptured=0");
 
-    __weak typeof(self) weakSelf = self;
-    MFWeChatConversationAdapter *conversationAdapter =
-        [MFWeChatConversationAdapter sharedAdapter];
-    BOOL transportStarted = [MFQuickReplyTransport
-        startWeChatClientWithProcessGeneration:
-            conversationAdapter.processGenerationIdentifier
-        commandHandler:^(NSString *opaqueSessionHandle,
-                         MFQuickReplyClientActivationAcknowledgement ack) {
-        [conversationAdapter
-            activateOpaqueSessionHandle:opaqueSessionHandle
-            completion:^(BOOL accepted, NSString *reason) {
-            NSString *reasonCode = accepted ?
-                MFQuickReplyActivationReasonCompleted :
-                ([reason isEqualToString:@"request-in-flight"] ?
-                    MFQuickReplyActivationReasonRejected :
-                    ([reason hasPrefix:@"settled"] ?
-                        MFQuickReplyActivationReasonSettleFailed :
-                        MFQuickReplyActivationReasonNativeFailed));
-            ack(accepted, reasonCode);
-        }];
-    }];
-    if (transportStarted) {
-        [conversationAdapter setQuickReplySnapshotUpdateHandler:^(
-            NSDictionary<NSString *, id> *snapshot
-        ) {
-            NSArray<NSDictionary<NSString *, id> *> *items =
-                [snapshot[@"items"] isKindOfClass:NSArray.class] ?
-                snapshot[@"items"] : @[];
-            uint64_t revision =
-                [snapshot[@"revision"] unsignedLongLongValue];
-            [MFQuickReplyTransport publishClientSnapshotItems:items
-                                                     revision:revision
-                                              rebindComplete:
-                                                  [snapshot[@"rebindComplete"]
-                                                      boolValue]];
-        }];
-    }
+    [[MFWeChatLiveDisplayProducer sharedProducer] start];
     [self emitCapabilitySnapshot];
-    [[MFWeChatQuickReplyPassiveNavigationProbe sharedProbe] start];
+    Class controllerClass = UIViewController.class;
+    SEL didAppear = @selector(viewDidAppear:);
+    Method didAppearMethod = class_getInstanceMethod(
+        controllerClass, didAppear);
+    const char *didAppearTypes = didAppearMethod == NULL ? NULL :
+        method_getTypeEncoding(didAppearMethod);
+    BOOL observerHookReady = didAppearMethod != NULL &&
+        didAppearTypes != NULL &&
+        strcmp(didAppearTypes, "v20@0:8B16") == 0;
+    if (observerHookReady && MFWeChatOriginalViewDidAppear == NULL) {
+        MSHookMessageEx(controllerClass, didAppear,
+            (IMP)MFWeChatViewDidAppearHook,
+            (IMP *)&MFWeChatOriginalViewDidAppear);
+    }
+    BOOL observerInstalled = MFWeChatOriginalViewDidAppear != NULL;
+    [[MFWeChatSourceRelativeRouter sharedRouter]
+        setControllerObserverReady:observerInstalled && observerHookReady];
+    NSLog(@"[MeiFlow] quick-reply-probe event=visible-controller-hook installed=%d signatureExact=%d scope=UIViewController-viewDidAppear sourceReturnObserved=1 liveSelectionObserved=1 versionRead=0 identityLogged=0 contentCaptured=0",
+          observerInstalled, observerHookReady);
     [[MFWeChatSessionInventoryProbe sharedProbe] start];
     [[MFWeChatUnreadEventProbe sharedProbe] start];
-    for (NSNumber *delay in @[@1.0, @4.0]) {
-        dispatch_after(dispatch_time(
-            DISPATCH_TIME_NOW,
-            (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
-            dispatch_get_main_queue(), ^{
-            [weakSelf emitCapabilitySnapshot];
-        });
-    }
 }
 
 @end

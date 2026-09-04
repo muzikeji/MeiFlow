@@ -132,8 +132,12 @@
 
 - (void)drainAvatarLoadQueue {
     NSUInteger remainingScans = self.avatarLoadQueue.count;
+    NSUInteger maximumConcurrentAvatarLoads =
+        [self.platformIdentifier isEqualToString:@"qq"] ?
+            MFQQProductionMaximumConcurrentAvatarLoads :
+            MFObservedMaximumConcurrentAvatarLoads;
     while (self.activeAvatarLoadCount <
-               MFObservedMaximumConcurrentAvatarLoads &&
+               maximumConcurrentAvatarLoads &&
            self.avatarLoadQueue.count > 0 && remainingScans > 0) {
         MFPlatformQuickReplySession *session =
             self.avatarLoadQueue.firstObject;
@@ -292,128 +296,7 @@
 
 - (void)startQQNativeAvatarLoadForSession:
             (MFPlatformQuickReplySession *)session {
-    Class serviceClass = NSClassFromString(
-        MFObservedQQProAvatarServiceClass);
-    Class metaClass = object_getClass(serviceClass);
-    IMP memoryImplementation = NULL;
-    IMP loadImplementation = NULL;
-    IMP pathImplementation = NULL;
-    SEL memorySelector = NSSelectorFromString(
-        @"loadAvatarImageInMemoryWithIdentity:type:size:shape:");
-    SEL loadSelector = NSSelectorFromString(
-        @"loadAvatarImageWithIdentity:type:size:shape:completeBlock:");
-    SEL pathSelector = NSSelectorFromString(
-        @"getAvatarPathWithIdentity:type:size:shape:");
-    BOOL ready = session != nil && session.avatarIsPlaceholder &&
-        session.qqAvatarProviderKnown &&
-        session.qqAvatarProviderIdentity.length > 0 &&
-        self.sessionsByIdentity[session.identity] == session &&
-        ![self.activeQQAvatarIdentities containsObject:session.identity] &&
-        MFObservedMethodContract(metaClass, memorySelector,
-            "@48@0:8@16q24q32q40", @"QQ",
-            MFObservedQQProAvatarMemoryOffset, &memoryImplementation) &&
-        MFObservedMethodContract(metaClass, loadSelector,
-            "@56@0:8@16q24q32q40@?48", @"QQ",
-            MFObservedQQProAvatarAsyncLoadOffset, &loadImplementation) &&
-        MFObservedMethodContract(metaClass, pathSelector,
-            "@48@0:8@16q24q32q40", @"QQ",
-            MFObservedQQProAvatarPathOffset, &pathImplementation);
-    if (!ready) {
-        session.avatarURLsExhausted = YES;
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-load-failed platform=qq reason=native-provider-unavailable fallback=0 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0");
-        [self drainAvatarLoadQueue];
-        return;
-    }
-
-    NSString *sessionIdentity = [session.identity copy];
-    NSString *providerIdentity = [session.qqAvatarProviderIdentity copy];
-    int64_t providerType = session.qqAvatarProviderType;
-    int64_t providerSize = session.qqAvatarProviderSize;
-    int64_t providerShape = session.qqAvatarProviderShape;
-    uint64_t generation = self.avatarLoadGeneration;
-    [self.activeQQAvatarIdentities addObject:sessionIdentity];
-    self.activeAvatarLoadCount += 1;
-    __weak typeof(self) weakSelf = self;
-    void (^finish)(UIImage *, NSString *) =
-        ^(UIImage *image, NSString *source) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            typeof(self) strongSelf = weakSelf;
-            if (strongSelf == nil ||
-                generation != strongSelf.avatarLoadGeneration ||
-                ![strongSelf.activeQQAvatarIdentities
-                    containsObject:sessionIdentity]) {
-                return;
-            }
-            [strongSelf.activeQQAvatarIdentities
-                removeObject:sessionIdentity];
-            if (strongSelf.activeAvatarLoadCount > 0) {
-                strongSelf.activeAvatarLoadCount -= 1;
-            }
-            MFPlatformQuickReplySession *current =
-                strongSelf.sessionsByIdentity[sessionIdentity];
-            NSData *avatarData = MFObservedNormalizedAvatarData(image);
-            if (current != nil && current.avatarIsPlaceholder &&
-                !current.avatarCacheReal && avatarData.length > 0) {
-                current.avatarData = avatarData;
-                current.avatarIsPlaceholder = NO;
-                current.avatarURLsExhausted = NO;
-                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-updated platform=qq sessionCount=%lu source=qq-native-provider stage=%@ forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
-                      (unsigned long)strongSelf.sessionsByIdentity.count,
-                      source);
-                [strongSelf scheduleAvatarRepublish];
-            } else if (current != nil && current.avatarIsPlaceholder) {
-                current.avatarURLsExhausted = YES;
-                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-load-failed platform=qq reason=native-provider-%@ fallback=0 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
-                      source);
-            }
-            [strongSelf drainAvatarLoadQueue];
-        });
-    };
-
-    @try {
-        id memoryImage = ((id (*)(id, SEL, id, int64_t, int64_t,
-            int64_t))(void *)memoryImplementation)(serviceClass,
-                memorySelector, providerIdentity, providerType,
-                providerSize, providerShape);
-        if ([memoryImage isKindOfClass:UIImage.class] &&
-            ((UIImage *)memoryImage).CGImage != NULL) {
-            finish(memoryImage, @"memory");
-            return;
-        }
-        id path = ((id (*)(id, SEL, id, int64_t, int64_t, int64_t))
-            (void *)pathImplementation)(serviceClass, pathSelector,
-                providerIdentity, providerType, providerSize,
-                providerShape);
-        NSData *pathData = MFObservedAvatarDataFromLocalPath(path);
-        UIImage *pathImage = pathData.length > 0 ?
-            [UIImage imageWithData:pathData] : nil;
-        if (pathImage.CGImage != NULL) {
-            finish(pathImage, @"path");
-            return;
-        }
-        void (^completion)(UIImage *) = ^(UIImage *image) {
-            finish(image, image.CGImage != NULL ? @"completion" : @"empty");
-        };
-        (void)((id (*)(id, SEL, id, int64_t, int64_t,
-            int64_t, id))(void *)loadImplementation)(serviceClass,
-                loadSelector, providerIdentity, providerType,
-                providerSize, providerShape, completion);
-    } @catch (__unused NSException *exception) {
-        finish(nil, @"exception");
-        return;
-    }
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-        (int64_t)(MFObservedQQNativeAvatarTimeout * NSEC_PER_SEC)),
-        dispatch_get_main_queue(), ^{
-        typeof(self) strongSelf = weakSelf;
-        if (strongSelf == nil ||
-            generation != strongSelf.avatarLoadGeneration ||
-            ![strongSelf.activeQQAvatarIdentities
-                containsObject:sessionIdentity]) {
-            return;
-        }
-        finish(nil, @"timeout");
-    });
+    [self startQQProductionAvatarLoadForSession:session];
 }
 
 - (void)startDouyinExactCellAvatarLoadForSession:
@@ -660,8 +543,12 @@
         objc_setAssociatedObject(captureView,
             MFObservedAvatarCaptureHandlerKey, nil,
             OBJC_ASSOCIATION_COPY_NONATOMIC);
+        objc_setAssociatedObject(captureView,
+            MFObservedQQAvatarProductionLoadKey, nil,
+            OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     [self.nativeAvatarCaptureViews removeAllObjects];
+    [self.qqAvatarLoadTasksByIdentity removeAllObjects];
     [self.activeQQAvatarIdentities removeAllObjects];
     [self.avatarLoadQueue removeAllObjects];
     [self.queuedAvatarIdentities removeAllObjects];

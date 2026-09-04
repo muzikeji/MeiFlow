@@ -24,7 +24,6 @@ MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherContro
 MF_WECHAT_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReply.plist"
 MF_QQ_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReplyQQ.plist"
 MF_DOUYIN_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReplyDouyin.plist"
-MF_P1A_BASE=b172a3bc10a3f061d98700ac23eacfd10d4ecdbc
 
 require() {
     file=$1
@@ -46,19 +45,9 @@ reject() {
     fi
 }
 
-# Candidate 192 intentionally replaces QQ display inventory and QQ unread
-# publication. Keep activation and Douyin behavior byte-identical; QQ live
-# slices are covered by their focused executable/source tests.
-for behavior_slice in \
-    QuickReply/MFQuickReplyActivationPipeline.inc \
-    QuickReply/MFDouyinQuickReplyAdapter.inc
-do
-    if ! git -C "$MF_PROJECT_DIR" diff --quiet "$MF_P1A_BASE" -- \
-            "$behavior_slice"; then
-        echo "MFPlatform QuickReply production source test failed: capability shadow changed behavior slice $behavior_slice" >&2
-        exit 1
-    fi
-done
+# Production behavior is guarded by the explicit contracts below and focused
+# platform tests. Do not pin the complete Douyin slice to a historical commit;
+# that would reject an authorized behavior change without testing its contract.
 
 assert_exact_platform_hello_server_schema() {
     file=$1
@@ -477,7 +466,7 @@ require "$MF_ADAPTER" 'MFObservedDouyinSelectOffset = 524069020' \
 require "$MF_ADAPTER" 'MFQuickReplyCurrentProcessMatchesPlatform(platform)' \
     'platform runtime must use centralized exact process identity'
 require "$MF_ADAPTER" \
-    'processIdentity=1 capabilityDiscovery=started versionRead=0' \
+    'notificationIdentityHandlerReady=%d capabilityDiscovery=started versionRead=0' \
     'platform runtime startup log must state versionless capability discovery'
 for obsolete in MFObservedQQVersion MFObservedQQBuild \
                 MFObservedDouyinVersion MFObservedDouyinBuild \
@@ -562,14 +551,14 @@ require "$MF_ADAPTER" 'MFObservedNormalizedNickname' \
     'platform nicknames are not normalized to the transport contract'
 require "$MF_ADAPTER" 'event=qq-list-context' \
     'QQ current part/container shape is not logged value-free'
-require "$MF_ADAPTER" 'event=qq-row-resolved' \
-    'QQ activation does not uniquely re-resolve the current row'
-require "$MF_ADAPTER" 'event=qq-activation-preflight' \
-    'QQ current collection connector lacks a preflight contract'
-require "$MF_ADAPTER" 'event=qq-root-reset' \
-    'QQ chat-to-chat activation lacks the proven list-root reset'
-require "$MF_ADAPTER" 'MFObservedOriginalQQCollectionSelect(delegate' \
-    'QQ activation does not invoke the App-observed collection selection route'
+require "$MF_ADAPTER" 'event=qq-production-route-preflight' \
+    'QQ activation lacks its native high-level preflight'
+require "$MF_ADAPTER" 'provider=commonutil-c2c' \
+    'QQ C2C activation lost its validated provider'
+require "$MF_ADAPTER" 'provider=groupremote-group' \
+    'QQ group activation lost its validated provider'
+require "$MF_ADAPTER" 'event=qq-production-settle-observed' \
+    'QQ activation lacks exact route-key settlement'
 require "$MF_ADAPTER" 'event=qq-list-selection-observed' \
     'QQ selected cell avatar observation is missing'
 require "$MF_ADAPTER" 'observerOnly=1 navigationMutated=0 identityLogged=0 avatarBytesLogged=0' \
@@ -889,8 +878,8 @@ require "$MF_TRANSPORT" '@"avatarVerified": @(avatarVerified)' \
     'platform App-native avatar provenance is not persisted with the stable record'
 require "$MF_ADAPTER" 'MFObservedAvatarImageHasVisualDetail' \
     'blank or near-uniform native images are not rejected before publication'
-require "$MF_ADAPTER" 'source=qq-native-provider' \
-    'QQ exact ProAvatar provider does not update the stable platform session'
+require "$MF_ADAPTER" 'qq-avatar-loader event=completed' \
+    'QQ production ProAvatar loader does not update the stable platform session'
 require "$MF_ADAPTER" 'startQQNativeAvatarLoadForSession:' \
     'QQ placeholder sessions do not enter the exact native provider'
 require "$MF_ADAPTER" 'activeQQAvatarIdentities' \
@@ -985,8 +974,14 @@ require "$MF_ADAPTER" 'session.nativeAnchor = candidate[@"model"]' \
     'Douyin homepage records do not retain App-native route models'
 require "$MF_ADAPTER" 'pageIndependent=1 atomic=1 storePublishRequested=%d' \
     'Douyin full inventory is not explicitly page-independent and atomic'
-require "$MF_ADAPTER" 'publicationAtomic=1 partialPublished=0 pageIndependent=1' \
-    'Douyin bootstrap can publish a partial homepage inventory'
+require "$MF_ADAPTER" 'publicationAtomic=1 currentPrefixPublished=%d finalPublicationDeferred=%d pageIndependent=1' \
+    'Douyin bootstrap does not distinguish current-prefix from final publication'
+require "$MF_ADAPTER" 'event=douyin-current-prefix-commit phase=current-prefix' \
+    'Douyin does not publish the current-process first-page prefix'
+require "$MF_ADAPTER" 'prefixPrunedMissingSessions=0' \
+    'Douyin current-prefix publication can prune not-yet-loaded sessions'
+require "$MF_ADAPTER" 'event=douyin-inventory-cleanup phase=final-full' \
+    'Douyin final-full publication no longer owns stale-session cleanup'
 require "$MF_ADAPTER" 'structureChanged || avatarChanged ||' \
     'Douyin native-list reorder does not republish the complete inventory'
 require "$MF_ADAPTER" 'session.nativeOrder = (NSUInteger)indexPath.row;' \
@@ -1066,8 +1061,8 @@ if grep -Fq 'MFObservedAvatarDataFromView(cell, @"douyin")' "$MF_ADAPTER"; then
     echo 'MFPlatform QuickReply production source test failed: generic Douyin cell image scanning still precedes the native provider' >&2
     exit 1
 fi
-require "$MF_ADAPTER" '[self observeQQCollectionSelection:collection' \
-    'QQ Dock activation bypasses the manual-list avatar binding path'
+require "$MF_ADAPTER" 'observeQQCollectionSelection:collectionView' \
+    'QQ manual-list avatar observation is no longer connected'
 require "$MF_ADAPTER" 'observeDouyinSelectionWithController:controller' \
     'Douyin manual-list avatar/identity observer is no longer connected'
 if grep -Fq '(void)platform;' "$MF_ADAPTER"; then
@@ -1130,8 +1125,10 @@ require "$MF_ADAPTER" 'matched=%d identityLogged=0' \
 
 require "$MF_NOTIFICATION" 'platform-notification-identity event=resolved' \
     'QQ/Douyin notification resolver is not connected'
-require "$MF_NOTIFICATION" 'event=object-graph-resolved platform=qq' \
-    'QQ notification must use WeChat-style bounded object-graph lookup'
+require "$MF_NOTIFICATION" 'event=challenge-registered platform=%@' \
+    'QQ/WeChat notification must register a bounded object-graph challenge'
+require "$MF_NOTIFICATION" 'MFNotificationIdentityChallengeDiagnostic(' \
+    'QQ/WeChat notification does not use the bounded value-free traversal'
 require "$MF_NOTIFICATION" 'systemActionExecuted=0' \
     'notification path no longer declares the no-system-action contract'
 if grep -Fq 'recordConversationDiagnosticNotificationThread' \

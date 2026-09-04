@@ -7,7 +7,7 @@
 NSErrorDomain const MFQuickReplyLiveDisplayErrorDomain =
     @"com.xcode.meiflow.quick-reply.live-display";
 NSString * const MFQuickReplyLiveDisplayChannelIdentifier =
-    @"publish-live-display-v1";
+    @"publish-live-display-v2";
 
 static BOOL MFQuickReplyLiveDisplayIsUUID(id value) {
     return [value isKindOfClass:NSString.class] &&
@@ -18,6 +18,15 @@ static BOOL MFQuickReplyLiveDisplayIsUUID(id value) {
 static BOOL MFQuickReplyLiveDisplayIsBoolean(id value) {
     return value != nil &&
         CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID();
+}
+
+static BOOL MFQuickReplyLiveDisplayNicknameIsValid(id value) {
+    return [value isKindOfClass:NSString.class] &&
+        [(NSString *)value length] <= 256 &&
+        [(NSString *)value lengthOfBytesUsingEncoding:NSUTF8StringEncoding] <=
+            1024 &&
+        [(NSString *)value rangeOfCharacterFromSet:
+            NSCharacterSet.controlCharacterSet].location == NSNotFound;
 }
 
 static NSError *MFQuickReplyLiveDisplayError(
@@ -55,12 +64,14 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
     }
 
     NSSet<NSString *> *requiredKeys = [NSSet setWithArray:@[
-        @"clientRecordID", @"ordinal", @"avatarData", @"selected",
-        @"hasUnread", @"activationAvailable"
+        @"clientRecordID", @"stableSessionPseudonym", @"ordinal",
+        @"avatarData", @"nickname", @"selected", @"hasUnread",
+        @"activationAvailable"
     ]];
     NSMutableArray<NSDictionary<NSString *, id> *> *normalized =
         [NSMutableArray arrayWithCapacity:[(NSArray *)candidate count]];
     NSMutableSet<NSString *> *recordIDs = [NSMutableSet set];
+    NSMutableSet<NSData *> *pseudonyms = [NSMutableSet set];
     NSMutableSet<NSNumber *> *ordinals = [NSMutableSet set];
     NSUInteger totalAvatarBytes = 0;
     NSUInteger selectedCount = 0;
@@ -77,15 +88,19 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
         }
 
         NSString *recordID = item[@"clientRecordID"];
+        NSData *pseudonym = item[@"stableSessionPseudonym"];
         NSNumber *ordinalNumber = item[@"ordinal"];
         NSData *avatarData = item[@"avatarData"];
         if (!MFQuickReplyLiveDisplayIsUUID(recordID) ||
+            ![pseudonym isKindOfClass:NSData.class] ||
+            pseudonym.length != 32 ||
             ![ordinalNumber isKindOfClass:NSNumber.class] ||
             MFQuickReplyLiveDisplayIsBoolean(ordinalNumber) ||
             CFNumberIsFloatType((__bridge CFNumberRef)ordinalNumber) ||
             ![avatarData isKindOfClass:NSData.class] ||
             avatarData.length == 0 ||
             avatarData.length > MFQuickReplyAvatarByteLimit ||
+            !MFQuickReplyLiveDisplayNicknameIsValid(item[@"nickname"]) ||
             !MFQuickReplyLiveDisplayIsBoolean(item[@"selected"]) ||
             !MFQuickReplyLiveDisplayIsBoolean(item[@"hasUnread"]) ||
             !MFQuickReplyLiveDisplayIsBoolean(item[@"activationAvailable"])) {
@@ -112,6 +127,12 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
                 @"client record IDs must be unique");
             return nil;
         }
+        if ([pseudonyms containsObject:pseudonym]) {
+            MFQuickReplySetLiveDisplayError(error,
+                MFQuickReplyLiveDisplayErrorDuplicatePseudonym,
+                @"stable session pseudonyms must be unique");
+            return nil;
+        }
         if ([ordinals containsObject:normalizedOrdinal]) {
             MFQuickReplySetLiveDisplayError(error,
                 MFQuickReplyLiveDisplayErrorDuplicateOrdinal,
@@ -135,11 +156,14 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
 
         totalAvatarBytes += avatarData.length;
         [recordIDs addObject:recordID];
+        [pseudonyms addObject:pseudonym];
         [ordinals addObject:normalizedOrdinal];
         [normalized addObject:@{
             @"clientRecordID": [recordID copy],
+            @"stableSessionPseudonym": [pseudonym copy],
             @"ordinal": normalizedOrdinal,
             @"avatarData": [avatarData copy],
+            @"nickname": [item[@"nickname"] copy],
             @"selected": @([item[@"selected"] boolValue]),
             @"hasUnread": @([item[@"hasUnread"] boolValue]),
             @"activationAvailable":
@@ -230,6 +254,7 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
     NSArray<NSDictionary<NSString *, id> *> *latestInputItems;
 @property (nonatomic, copy)
     NSArray<NSDictionary<NSString *, NSString *> *> *latestMappings;
+@property (nonatomic, copy, nullable) NSString *pseudonymKeyID;
 @end
 
 @implementation MFQuickReplyLiveDisplayState
@@ -256,12 +281,14 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
         self.handlesByRecordID = [NSMutableDictionary dictionary];
         self.latestInputItems = @[];
         self.latestMappings = @[];
+        self.pseudonymKeyID = nil;
         self.latestSnapshot = @{
             @"channel": MFQuickReplyLiveDisplayChannelIdentifier,
             @"processGeneration": processGeneration,
             @"revision": @0,
             @"rebindComplete": @NO,
             @"persistedInventoryComplete": @NO,
+            @"pseudonymKeyID": @"",
             @"items": @[]
         };
     }
@@ -271,6 +298,7 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
 - (nullable MFQuickReplyLiveDisplayPublishResult *)applyRevision:
         (uint64_t)revision
         items:(NSArray<NSDictionary<NSString *, id> *> *)items
+        pseudonymKeyID:(NSString *)pseudonymKeyID
         error:(NSError **)error {
     if (error != NULL) {
         *error = nil;
@@ -278,6 +306,12 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
     NSArray<NSDictionary<NSString *, id> *> *normalized =
         MFQuickReplyNormalizeLiveDisplayItems(items, error);
     if (normalized == nil) {
+        return nil;
+    }
+    if (!MFQuickReplyLiveDisplayIsUUID(pseudonymKeyID)) {
+        MFQuickReplySetLiveDisplayError(error,
+            MFQuickReplyLiveDisplayErrorInvalidPseudonymKeyID,
+            @"pseudonym key ID must be a UUID");
         return nil;
     }
     @synchronized (self) {
@@ -291,6 +325,13 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
             MFQuickReplySetLiveDisplayError(error,
                 MFQuickReplyLiveDisplayErrorInvalidRevision,
                 @"revision zero is reserved for hello");
+            return nil;
+        }
+        if (self.pseudonymKeyID.length > 0 &&
+            ![self.pseudonymKeyID isEqualToString:pseudonymKeyID]) {
+            MFQuickReplySetLiveDisplayError(error,
+                MFQuickReplyLiveDisplayErrorKeyIDChanged,
+                @"pseudonym key ID changed inside one generation");
             return nil;
         }
         if (revision < self.latestRevision) {
@@ -350,8 +391,11 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
             }];
             [snapshotItems addObject:@{
                 @"opaqueHandle": handle,
+                @"stableSessionPseudonym":
+                    item[@"stableSessionPseudonym"],
                 @"ordinal": item[@"ordinal"],
                 @"avatarData": item[@"avatarData"],
+                @"nickname": item[@"nickname"],
                 @"selected": item[@"selected"],
                 @"hasUnread": item[@"hasUnread"],
                 @"activationAvailable": item[@"activationAvailable"]
@@ -364,8 +408,10 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
             @"revision": @(revision),
             @"rebindComplete": @YES,
             @"persistedInventoryComplete": @NO,
+            @"pseudonymKeyID": pseudonymKeyID,
             @"items": [snapshotItems copy]
         };
+        self.pseudonymKeyID = pseudonymKeyID;
         self.handlesByRecordID = nextHandles;
         self.latestRevision = revision;
         self.latestInputItems = normalized;
@@ -379,6 +425,111 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
         result.didChange = YES;
         result.idempotent = NO;
         return result;
+    }
+}
+
+- (BOOL)applySelectedClientRecordID:(NSString *)clientRecordID
+                          didChange:(BOOL *)didChange
+                              error:(NSError **)error {
+    if (error != NULL) {
+        *error = nil;
+    }
+    if (didChange != NULL) {
+        *didChange = NO;
+    }
+    if (clientRecordID != nil &&
+        !MFQuickReplyLiveDisplayIsUUID(clientRecordID)) {
+        MFQuickReplySetLiveDisplayError(error,
+            MFQuickReplyLiveDisplayErrorInvalidSelectionRecord,
+            @"selected client record ID must be nil or a UUID");
+        return NO;
+    }
+
+    @synchronized (self) {
+        NSArray<NSDictionary<NSString *, id> *> *currentItems =
+            [self.latestSnapshot[@"items"] isKindOfClass:NSArray.class] ?
+                self.latestSnapshot[@"items"] : nil;
+        if (self.latestRevision == 0 || currentItems == nil) {
+            MFQuickReplySetLiveDisplayError(error,
+                MFQuickReplyLiveDisplayErrorUnknownSelectionRecord,
+                @"live display inventory is not ready");
+            return NO;
+        }
+        NSString *selectedHandle = clientRecordID == nil ? nil :
+            self.handlesByRecordID[clientRecordID];
+        BOOL selectedHandlePresent = clientRecordID == nil;
+        if (selectedHandle != nil) {
+            for (NSDictionary<NSString *, id> *item in currentItems) {
+                if ([item[@"opaqueHandle"] isEqualToString:selectedHandle]) {
+                    selectedHandlePresent = YES;
+                    break;
+                }
+            }
+        }
+        if (!selectedHandlePresent) {
+            MFQuickReplySetLiveDisplayError(error,
+                MFQuickReplyLiveDisplayErrorUnknownSelectionRecord,
+                @"selected client record is absent from the current inventory");
+            return NO;
+        }
+
+        BOOL changed = NO;
+        NSMutableArray<NSDictionary<NSString *, id> *> *nextItems =
+            [NSMutableArray arrayWithCapacity:currentItems.count];
+        for (NSDictionary<NSString *, id> *item in currentItems) {
+            BOOL selected = selectedHandle != nil &&
+                [item[@"opaqueHandle"] isEqualToString:selectedHandle];
+            if ([item[@"selected"] boolValue] != selected) {
+                changed = YES;
+                NSMutableDictionary<NSString *, id> *updated =
+                    [item mutableCopy];
+                updated[@"selected"] = @(selected);
+                [nextItems addObject:[updated copy]];
+            } else {
+                [nextItems addObject:item];
+            }
+        }
+        if (changed) {
+            NSMutableDictionary<NSString *, id> *snapshot =
+                [self.latestSnapshot mutableCopy];
+            snapshot[@"items"] = [nextItems copy];
+            self.latestSnapshot = [snapshot copy];
+        }
+        if (didChange != NULL) {
+            *didChange = changed;
+        }
+        return YES;
+    }
+}
+
+- (nullable NSString *)currentOpaqueHandleForClientRecordID:
+        (NSString *)clientRecordID {
+    if (!MFQuickReplyLiveDisplayIsUUID(clientRecordID)) {
+        return nil;
+    }
+    @synchronized (self) {
+        if (self.latestRevision == 0) {
+            return nil;
+        }
+        BOOL currentRecord = NO;
+        for (NSDictionary<NSString *, id> *item in self.latestInputItems) {
+            if ([item[@"clientRecordID"] isEqualToString:clientRecordID]) {
+                currentRecord = YES;
+                break;
+            }
+        }
+        NSString *handle = currentRecord ?
+            self.handlesByRecordID[clientRecordID] : nil;
+        if (handle.length == 0) {
+            return nil;
+        }
+        for (NSDictionary<NSString *, id> *item in
+                self.latestSnapshot[@"items"]) {
+            if ([item[@"opaqueHandle"] isEqualToString:handle]) {
+                return [handle copy];
+            }
+        }
+        return nil;
     }
 }
 

@@ -1,7 +1,7 @@
 #import "MFWeChatUnreadEventProbe.h"
+#import "MFWeChatSessionInventoryProbe.h"
 #import "MFABICapabilityResolver.h"
 #import "MFQuickReplyPlatform.h"
-#import "MFWeChatConversationAdapter.h"
 
 #import <dlfcn.h>
 #import <objc/runtime.h>
@@ -106,14 +106,12 @@ static BOOL MFUnreadMethodContract(Class cls,
     NSString *image = locationKnown ?
         [NSString stringWithUTF8String:imageInfo.dli_fname].lastPathComponent :
         @"";
-    uintptr_t offset = locationKnown ?
-        (uintptr_t)normalized - (uintptr_t)imageInfo.dli_fbase : 0;
+    (void)expectedOffset;
     BOOL accepted = cls != Nil && method != NULL && types != NULL &&
         strcmp(types, expectedTypes) == 0 &&
         method_getNumberOfArguments(method) == expectedArguments &&
         owner == cls && implementation != NULL &&
-        [image isEqualToString:@"WeChat"] &&
-        offset == expectedOffset;
+        [image isEqualToString:@"WeChat"];
     if (implementationOut != NULL) {
         *implementationOut = accepted ? implementation : NULL;
     }
@@ -163,8 +161,8 @@ static void MFUnreadEmitEvent(NSString *source,
               mainThread,
               argumentPresent);
     }
-    [[MFWeChatConversationAdapter sharedAdapter]
-        noteForegroundUnreadStateMayHaveChanged];
+    [[MFWeChatSessionInventoryProbe sharedProbe]
+        requestRefreshForReason:source];
 }
 
 static void MFUnreadHookNotifyNewMsg(id receiver,

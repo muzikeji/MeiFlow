@@ -9,6 +9,7 @@ typedef NS_ENUM(NSUInteger, MFQQDisplayCapabilityKey) {
     MFQQDisplayCapabilityPeerUID,
     MFQQDisplayCapabilityPeerUINSigned,
     MFQQDisplayCapabilityChatTypeSigned,
+    MFQQDisplayCapabilityPeerName,
     MFQQDisplayCapabilityAvatarPath,
     MFQQDisplayCapabilityUnreadCount,
     MFQQDisplayCapabilityAvatarMemory,
@@ -29,6 +30,7 @@ MFQQDisplayCapabilityDescriptors(void);
 
 @property (nonatomic, assign, readonly) BOOL inventoryReady;
 @property (nonatomic, assign, readonly) BOOL identityReady;
+@property (nonatomic, assign, readonly) BOOL nicknameReady;
 @property (nonatomic, assign, readonly) BOOL localAvatarReady;
 @property (nonatomic, assign, readonly) BOOL nativeAvatarReady;
 @property (nonatomic, assign, readonly) BOOL unreadReady;

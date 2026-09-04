@@ -4,7 +4,7 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFGlobalDockActivationCoordinator.m"
-MF_WECHAT="$MF_PROJECT_DIR/QuickReply/MFWeChatConversationAdapter.m"
+MF_WECHAT="$MF_PROJECT_DIR/QuickReply/MFWeChatSourceRelativeRouter.m"
 MF_PLATFORM=$(mktemp /private/tmp/mf-platform-global-dock.XXXXXX)
 trap 'rm -f "$MF_PLATFORM"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
@@ -57,24 +57,29 @@ if grep -Fq 'objc_msgSend' "$MF_COORDINATOR" ||
     exit 1
 fi
 
-require "$MF_WECHAT" 'prepareNavigationSurface:navigationController' \
-    'WeChat does not reveal the hidden message surface'
-require "$MF_WECHAT" 'activateOpaqueSessionHandle:handleCopy' \
-    'WeChat does not re-read anchors after reveal'
-require "$MF_WECHAT" 'MFWeChatExistingSurfaceConnector sharedConnector' \
-    'WeChat no longer uses the established connector'
-require "$MF_WECHAT" 'beginNavigationActivationForSurface:' \
-    'WeChat does not suppress origin restoration during chat replacement'
-require "$MF_WECHAT" 'restoreOriginIfNavigationReturnedToRoot:' \
-    'WeChat list return does not restore the original App tab'
-require "$MF_PLATFORM" 'prepareNavigationSurface:navigation' \
-    'QQ does not reveal the hidden message surface'
-require "$MF_PLATFORM" 'activateOpaqueHandle:handleCopy' \
-    'QQ does not re-read the current list after reveal'
-require "$MF_PLATFORM" 'MFObservedOriginalQQCollectionSelect(delegate' \
-    'QQ no longer uses the one established NTMsgList selection route'
+require "$MF_WECHAT" \
+    '@"PushOtherBaseMsgControllerByContact:navigationController:animated:"' \
+    'WeChat source-relative native route is missing'
+require "$MF_WECHAT" 'return-context-active' \
+    'WeChat does not block nested B-to-C Dock routing'
+require "$MF_WECHAT" 'sourceStackCount + 1' \
+    'WeChat does not require a single native push layer'
+require "$MF_WECHAT" 'nativeBackOwned=1 sourceRestored=1' \
+    'WeChat does not close the transaction on native Back to the source'
+if grep -Eq 'prepareNavigationSurface|MFWeChatExistingSurfaceConnector|PushLogicControllerByContact|popToRootViewController|selectRow' "$MF_WECHAT"; then
+    echo 'MF global Dock production source test failed: WeChat retained a list/root/short fallback' >&2
+    exit 1
+fi
+require "$MF_PLATFORM" 'prepareNativeRouteContextForSurface:' \
+    'QQ does not prepare its App-native route without revealing the list'
+require "$MF_PLATFORM" 'provider=commonutil-c2c' \
+    'QQ C2C no longer uses its validated App-native provider'
+require "$MF_PLATFORM" 'provider=groupremote-group' \
+    'QQ group no longer uses its validated App-native provider'
+require "$MF_PLATFORM" 'restoreOriginIfNavigationWillRevealRoot:' \
+    'QQ does not restore a cross-tab origin before list display'
 require "$MF_PLATFORM" 'restoreOriginIfNavigationReturnedToRoot:' \
-    'QQ list return does not restore the original App tab'
+    'QQ list return lost its viewDidAppear fallback'
 require "$MF_PLATFORM" 'route=high-level-transfer' \
     'Douyin direct global transfer was removed'
 require "$MF_PLATFORM" 'route=unique-high-level' \
@@ -146,8 +151,10 @@ if grep -Fq '@"hasUnread": @(session.unreadStateKnown &&' "$MF_PLATFORM"; then
     exit 1
 fi
 
-require "$MF_NOTIFICATION" 'event=background-bulletin platform=qq' \
+require "$MF_NOTIFICATION" 'enqueueNotificationUnreadForBundleIdentifier:' \
     'QQ background unread producer is missing'
+require "$MF_NOTIFICATION" 'MFNotificationQQBundleIdentifier] ? @"qq"' \
+    'QQ background unread completion is not platform isolated'
 require "$MF_NOTIFICATION" 'event=background-bulletin platform=douyin' \
     'Douyin background unread producer is missing'
 require "$MF_NOTIFICATION" 'opaqueHandleForNotificationIdentityCandidate' \

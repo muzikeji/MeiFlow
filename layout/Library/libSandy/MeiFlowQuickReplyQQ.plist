@@ -5,6 +5,7 @@
     <key>AllowedProcesses</key>
     <array>
         <string>com.tencent.mqq</string>
+        <string>com.apple.Preferences</string>
     </array>
     <key>Extensions</key>
     <array>

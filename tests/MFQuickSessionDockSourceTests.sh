@@ -7,6 +7,8 @@ MF_DOCK_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockView.h"
 MF_DOCK_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockView.m"
 MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockCoordinator.m"
 MF_DOCK_PREFERENCES="$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockPreferences.m"
+MF_PREFERENCE_NOTIFICATION_POLICY_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockPreferenceNotificationPolicy.h"
+MF_PREFERENCE_NOTIFICATION_POLICY_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockPreferenceNotificationPolicy.c"
 MF_PROJECTION_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockProjectionPolicy.h"
 MF_PROJECTION_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockProjectionPolicy.m"
 MF_PRESENTER_HEADER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.h"
@@ -112,6 +114,8 @@ assert_method_excludes() {
 
 for file in "$MF_DOCK_HEADER" "$MF_DOCK_SOURCE" \
             "$MF_PROJECTION_HEADER" "$MF_PROJECTION_SOURCE" \
+            "$MF_PREFERENCE_NOTIFICATION_POLICY_HEADER" \
+            "$MF_PREFERENCE_NOTIFICATION_POLICY_SOURCE" \
             "$MF_DOCK_PREFERENCES" "$MF_BLACKLIST_CONTROLLER" \
             "$MF_PRESENTER_HEADER" "$MF_PRESENTER_SOURCE" \
             "$MF_LIGHTWEIGHT_GEOMETRY_HEADER" "$MF_PREFS_ROOT"
@@ -337,9 +341,8 @@ contains "$MF_COORDINATOR" \
     "the coordinator must project unread state into immutable Dock items"
 
 # Runtime ordering is owned by the pure production policy and consumed by the
-# SpringBoard coordinator: blacklist first, optional persisted pin, optional two
-# frequent sessions, then native order. Turning frequent off never clears its
-# monotonic Store counter.
+# SpringBoard coordinator: blacklist first, one optional persisted pin, then
+# every remaining conversation in the platform-native relative order.
 contains "$MF_DOCK_PREFERENCES" 'QuickReplyPinnedOpaqueHandle' \
     "the single pin must persist across SpringBoard and client generations"
 contains "$MF_COORDINATOR" 'MFQuickReplyDockLoadPinnedHandleForBundleIdentifier' \
@@ -350,26 +353,19 @@ contains "$MF_COORDINATOR" 'incomingItems.count > 0 && accepted.count == incomin
     "pin retirement must require a nonempty completely decoded inventory"
 contains "$MF_COORDINATOR" 'MFQuickReplyDockSavePinnedHandleForBundleIdentifier(' \
     "a successful three-second pin must be persisted per platform"
-contains "$MF_DOCK_PREFERENCES" 'QuickReplyFrequentSessionsEnabled' \
-    "the frequent projection switch must have one shared preference key"
-FREQUENT_LOADER=$(sed -n \
-    '/BOOL MFQuickReplyDockLoadFrequentEnabledForBundleIdentifier/,/^}/p' \
-    "$MF_DOCK_PREFERENCES")
-[ "$(printf '%s\n' "$FREQUENT_LOADER" | grep -Fc 'return NO;')" -eq 3 ] ||
-    fail "missing or invalid frequent preference must preserve strict native order"
+excludes "$MF_DOCK_PREFERENCES" 'QuickReplyFrequentSessionsEnabled' \
+    "the removed frequent preference must not remain readable"
 contains "$MF_DOCK_PREFERENCES" 'QuickReplyDockBlacklistedOpaqueHandles' \
     "the blacklist must persist opaque handles only"
 assert_sequence_five "$MF_PROJECTION_SOURCE" \
     '[blacklist containsObject:handle]' \
+    '[nativeOrder addObject:item]' \
     'if (pinnedItem != nil) {' \
-    'if (frequentSessionsEnabled) {' \
-    'frequentCount == MFQuickReplyDockFrequentSlotCount' \
+    '[result addObject:pinnedItem]' \
     'for (NSDictionary<NSString *, id> *item in nativeOrder) {' \
-    "blacklist, pin, optional frequent and native tail must stay in priority order"
-contains "$MF_PROJECTION_SOURCE" '[item[@"activationCount"] unsignedLongLongValue] == 0' \
-    "zero-click sessions must not be promoted as frequent"
-contains "$MF_PROJECTION_SOURCE" 'nativeIndexByHandle' \
-    "equal frequent counts must use current native list order"
+    "blacklist, one pin and the untouched native tail must stay in priority order"
+excludes "$MF_PROJECTION_SOURCE" 'activationCount' \
+    "activity counters must never participate in Dock projection"
 
 # A direction-locked downward avatar pan owns the blacklist intent. Horizontal
 # movement must fail that recognizer so the existing linear scroll remains
@@ -389,14 +385,8 @@ assert_sequence "$MF_PRESENTER_SOURCE" \
     'weakSelf.quickSessionBlacklistRequestHandler' \
     'handler(handle);' \
     "Presenter must confirm before emitting the blacklist mutation"
-contains "$MF_PREFS_ROOT" '<string>QuickReplyFrequentSessionsEnabled</string>' \
-    "settings must expose the optional frequent-session switch"
-assert_sequence "$MF_PREFS_ROOT" \
-    '<string>QuickReplyFrequentSessionsEnabled</string>' \
-    '<key>default</key>' \
-    '<false/>' \
-    '<key>PostNotification</key>' \
-    "strict native order must be the default when frequent projection is unset"
+excludes "$MF_PREFS_ROOT" '<string>QuickReplyFrequentSessionsEnabled</string>' \
+    "settings must not expose the removed frequent-session switch"
 contains "$MF_PREFS_ROOT" '<string>MFConversationBlacklistPlatformsController</string>' \
     "settings must route blacklist management through the platform list"
 excludes "$MF_PREFS_ROOT" '<string>MFQuickReplyBlacklistController</string>' \
@@ -412,16 +402,52 @@ contains "$MF_BLACKLIST_PLATFORMS_CONTROLLER" \
 contains "$MF_BLACKLIST_PLATFORMS_CONTROLLER" \
     '[self platformSpecifierNamed:@"抖音"' \
     "platform blacklist settings must include Douyin"
-contains "$MF_BLACKLIST_PLATFORMS_CONTROLLER" \
-    'detail:MFQuickReplyBlacklistController.class' \
-    "WeChat must retain its tested blacklist recovery controller"
 count_exactly "$MF_BLACKLIST_PLATFORMS_CONTROLLER" \
-    'detail:MFPlatformConversationBlacklistController.class' 2 \
-    "QQ and Douyin must each open an independent platform blacklist page"
-contains "$MF_BLACKLIST_CONTROLLER" 'MFQuickReplyDockRemoveBlacklistedHandle' \
-    "WeChat blacklist settings must restore by opaque handle"
-contains "$MF_BLACKLIST_CONTROLLER" '@"微信会话黑名单"' \
-    "WeChat blacklist page must identify its platform"
+    'detail:MFPlatformConversationBlacklistController.class' 3 \
+    "QQ, WeChat and Douyin must open one platform-scoped blacklist page"
+contains "$MF_BLACKLIST_PLATFORMS_CONTROLLER" \
+    'MFQuickReplyPseudonymPreferencesForBundleIdentifier' \
+    "QQ and WeChat live-v2 pages must use their isolated pseudonym preferences"
+contains "$MF_BLACKLIST_PLATFORMS_CONTROLLER" \
+    'MFQuickReplyFetchBlacklistLivePreview(' \
+    "QQ and WeChat live-v2 pages must load current avatar and nickname previews"
+MF_LEGACY_CHANGE_CALLBACK=$(awk '
+    /static void MFQuickSessionDockPreferencesDidChange\(/ {
+        inside = 1
+    }
+    inside { print }
+    inside && /^}/ { exit }
+' "$MF_COORDINATOR")
+MF_PSEUDONYM_CHANGE_CALLBACK=$(awk '
+    /static void MFQuickSessionDockPseudonymPreferencesDidChange\(/ {
+        inside = 1
+    }
+    inside { print }
+    inside && /^}/ { exit }
+' "$MF_COORDINATOR")
+printf '%s\n' "$MF_LEGACY_CHANGE_CALLBACK" |
+    grep -Fq 'MFQuickSessionDockPreferenceNotificationLegacy' ||
+    fail "legacy preference changes must use the tested Douyin reload policy"
+printf '%s\n' "$MF_PSEUDONYM_CHANGE_CALLBACK" |
+    grep -Fq 'MFQuickSessionDockPreferenceNotificationPseudonym' ||
+    fail "pseudonym preference changes must use the tested QQ/WeChat reload policy"
+contains "$MF_COORDINATOR" \
+    'static void MFQuickSessionDockInstallPreferenceObservers(void)' \
+    "Dock preference observers must have one process-global installation gate"
+contains "$MF_COORDINATOR" 'static dispatch_once_t onceToken;' \
+    "Dock preference observer installation must be idempotent"
+contains "$MF_COORDINATOR" 'MFQuickSessionDockInstallPreferenceObservers();' \
+    "every coordinator start must pass through the process-global observer gate"
+assert_method_excludes "$MF_COORDINATOR" \
+    '- (void)start {' \
+    '- (void)attachPresenter:' \
+    'CFNotificationCenterAddObserver(' \
+    "individual coordinators must not register duplicate Darwin observers"
+count_exactly "$MF_COORDINATOR" 'CFNotificationCenterAddObserver(' 2 \
+    "the global observer hub must register exactly the two preference channels"
+count_exactly "$MF_MAKEFILE" \
+    'QuickReply/MFQuickSessionDockPreferenceNotificationPolicy.c' 1 \
+    "Makefile must link the tested preference notification routing policy once"
 contains "$MF_PREFS_MAKEFILE" 'MFConversationBlacklistPlatformsController.m' \
     "preferences bundle must compile the platform blacklist hierarchy"
 excludes "$MF_PREFS_MAKEFILE" 'MFSmallWindowAppListController.m' \
@@ -527,11 +553,8 @@ assert_sequence_five "$MF_PRESENTER_SOURCE" \
     'outsideCandidateCount += 1;' \
     "only shell and genuinely occupied Dock points may stay inside the shared overlay hit group"
 
-# Projection is a globally deduplicated linear list with no selected/page
-# input. Pin, frequent and verified message activity are independent roles;
-# every tie falls back to first-observed sequence then the full value key.
-contains "$MF_PROJECTION_HEADER" 'MFQuickReplyProjectLinearDockKeys(' \
-    "projection must expose one linear key list"
+# Projection is one globally deduplicated native-order list with no selected or
+# page input. A single optional pin is the only ordering override.
 contains "$MF_PROJECTION_HEADER" 'MFQuickReplyProjectTransportDockItems(' \
     "production transport projection must be a pure tested policy"
 contains "$MF_COORDINATOR" 'MFQuickReplyProjectTransportDockItems(' \
@@ -549,25 +572,9 @@ excludes "$MF_PROJECTION_SOURCE" 'activeKey' \
     "selected state must not participate in projection"
 excludes "$MF_PROJECTION_SOURCE" 'isSelected' \
     "selected state must not participate in projection"
-assert_sequence_five "$MF_PROJECTION_SOURCE" \
-    'MFQuickReplySessionRecord *pinnedRecord' \
-    'MFQuickReplyAppendRecordIfNeeded(pinnedRecord, keys, seen);' \
-    'if (left.activationCount > right.activationCount)' \
-    'frequentCount == MFQuickReplyDockFrequentSlotCount' \
-    'NSArray<MFQuickReplySessionRecord *> *remaining =' \
-    "optional pin and two frequent roles must precede chronological fallback"
-assert_sequence "$MF_PROJECTION_SOURCE" \
-    'signal.evidenceState != MFQuickReplyEvidenceStateVerified' \
-    'NSDate *current = activityByKey[signal.key];' \
-    'activityByKey[signal.key] = signal.activityAt;' \
-    'return [activityByKey copy];' \
-    "only latest Verified message activity may affect order"
-assert_sequence_five "$MF_PROJECTION_SOURCE" \
-    'if (left.firstObservedSequence < right.firstObservedSequence)' \
-    'if (left.firstObservedSequence > right.firstObservedSequence)' \
-    'return MFQuickReplyCompareKeys(left.key, right.key);' \
-    'NSMutableSet<MFQuickReplySessionKey *> *seen' \
-    '[seen containsObject:record.key]' \
-    "deduplication and every tie must have deterministic value order"
+excludes "$MF_PROJECTION_HEADER" 'MFQuickReplyProjectLinearDockKeys(' \
+    "the retired activity-ranked projection must not remain public"
+excludes "$MF_PROJECTION_SOURCE" 'MFQuickReplyMessageActivitySignal' \
+    "message activity must not remain an ordering input"
 
 echo "MFQuickSessionDock source tests passed"

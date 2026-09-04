@@ -2,8 +2,6 @@
 #import "MFVersion.h"
 #import "Runtime/MFSceneStateBridge.h"
 #import "Runtime/MFKeyboardStateBridge.h"
-#import "QuickReply/MFQuickReplySpringBoardStore.h"
-#import "QuickReply/MFQuickReplyTransport.h"
 #import "QuickReply/MFPlatformQuickReplyTransport.h"
 #import "QuickReply/MFQuickReplyPlatform.h"
 
@@ -92,6 +90,14 @@ static BOOL MFSmallWindowBundleSupportsConversation(
         MFQuickReplyPlatformUnknown;
 }
 
+static BOOL MFSmallWindowBundleUsesLiveNotificationChallenge(
+    NSString *bundleIdentifier
+) {
+    return [bundleIdentifier isEqualToString:
+                MFSmallWindowWeChatBundleIdentifier] ||
+        [bundleIdentifier isEqualToString:MFSmallWindowQQBundleIdentifier];
+}
+
 static BOOL MFSmallWindowConversationHandleExists(
     NSString *bundleIdentifier,
     NSString *opaqueHandle
@@ -100,10 +106,10 @@ static BOOL MFSmallWindowConversationHandleExists(
         !MFSmallWindowBundleSupportsConversation(bundleIdentifier)) {
         return NO;
     }
-    if ([bundleIdentifier isEqualToString:
-            MFSmallWindowWeChatBundleIdentifier]) {
-        return [[MFQuickReplySpringBoardStore sharedStore]
-            recordForOpaqueHandle:opaqueHandle] != nil;
+    if (MFSmallWindowBundleUsesLiveNotificationChallenge(bundleIdentifier)) {
+        return [MFPlatformQuickReplyTransport
+            notificationIdentityChallengeExists:opaqueHandle
+            bundleIdentifier:bundleIdentifier];
     }
     return [MFPlatformQuickReplyTransport
         recordExistsForOpaqueHandle:opaqueHandle
@@ -113,10 +119,6 @@ static BOOL MFSmallWindowConversationHandleExists(
 static NSDictionary<NSString *, id> *MFSmallWindowConversationSnapshot(
     NSString *bundleIdentifier
 ) {
-    if ([bundleIdentifier isEqualToString:
-            MFSmallWindowWeChatBundleIdentifier]) {
-        return [MFQuickReplyTransport latestSpringBoardSnapshotDictionary];
-    }
     return [MFPlatformQuickReplyTransport
         latestSpringBoardSnapshotForBundleIdentifier:bundleIdentifier];
 }

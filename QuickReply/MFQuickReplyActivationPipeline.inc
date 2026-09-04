@@ -12,11 +12,22 @@
         self.pendingGlobalDockNavigation;
     self.pendingActivationSequence += 1;
     uint64_t sequence = self.pendingActivationSequence;
+    BOOL qqActivation =
+        [self.platformIdentifier isEqualToString:@"qq"];
+    BOOL pendingQQRouteKeyReady = !qqActivation ||
+        ((session.qqAvatarChatType == 1 ||
+          session.qqAvatarChatType == 2) &&
+         session.qqAvatarPeerUIN.length > 0);
     self.pendingActivationIdentity = [session.identity copy];
+    self.pendingQQActivationPeerUIN = qqActivation ?
+        [session.qqAvatarPeerUIN copy] : nil;
+    self.pendingQQActivationChatType = qqActivation ?
+        session.qqAvatarChatType : -1;
     self.pendingActivationAck = [ack copy];
     self.pendingGlobalDockNavigation = navigationSurface;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-pending platform=%@ deadlineMilliseconds=2000 identityLogged=0",
-          self.platformIdentifier);
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-pending platform=%@ deadlineMilliseconds=2000 pendingQQRouteKeyReady=%d pendingQQChatType=%d identityLogged=0",
+          self.platformIdentifier, pendingQQRouteKeyReady,
+          self.pendingQQActivationChatType);
     if (superseded != nil) {
         [[MFGlobalDockActivationCoordinator sharedCoordinator]
             completeNavigationActivationForSurface:supersededNavigation
@@ -75,8 +86,38 @@
 - (void)completePendingActivationWithIdentity:(NSString *)identity
                                     controller:
         (UIViewController *)controller {
-    if (self.pendingActivationAck == nil || identity.length == 0 ||
-        ![identity isEqualToString:self.pendingActivationIdentity]) {
+    if (self.pendingActivationAck == nil) {
+        return;
+    }
+    BOOL qqActivation =
+        [self.platformIdentifier isEqualToString:@"qq"];
+    BOOL pendingQQRouteKeyReady = qqActivation &&
+        (self.pendingQQActivationChatType == 1 ||
+         self.pendingQQActivationChatType == 2) &&
+        self.pendingQQActivationPeerUIN.length > 0;
+    NSString *settledPeerUIN = nil;
+    int settledChatType = -1;
+    BOOL settledQQRouteKeyReady = qqActivation && controller != nil &&
+        MFObservedQQControllerRouteValues(controller, NULL,
+            &settledPeerUIN, &settledChatType) &&
+        (settledChatType == 1 || settledChatType == 2) &&
+        settledPeerUIN.length > 0;
+    BOOL pendingQQRouteKeyMatches = pendingQQRouteKeyReady &&
+        settledQQRouteKeyReady &&
+        self.pendingQQActivationChatType == settledChatType &&
+        [self.pendingQQActivationPeerUIN
+            isEqualToString:settledPeerUIN];
+    if (qqActivation) {
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-production-settle-observed pendingQQRouteKeyReady=%d pendingQQChatType=%d settledQQRouteKeyReady=%d settledQQChatType=%d pendingQQRouteKeyMatches=%d identityLogged=0",
+              pendingQQRouteKeyReady,
+              self.pendingQQActivationChatType,
+              settledQQRouteKeyReady, settledChatType,
+              pendingQQRouteKeyMatches);
+        if (!pendingQQRouteKeyMatches) {
+            return;
+        }
+    } else if (identity.length == 0 ||
+               ![identity isEqualToString:self.pendingActivationIdentity]) {
         return;
     }
     if ([self.platformIdentifier isEqualToString:@"douyin"] &&
@@ -120,6 +161,8 @@
     UINavigationController *globalDockNavigation =
         self.pendingGlobalDockNavigation;
     self.pendingActivationIdentity = nil;
+    self.pendingQQActivationPeerUIN = nil;
+    self.pendingQQActivationChatType = -1;
     self.pendingActivationAck = nil;
     self.pendingGlobalDockNavigation = nil;
     if (success) {
@@ -128,7 +171,9 @@
         session.activationCount += 1;
         session.unreadStateKnown = YES;
         session.hasUnread = NO;
-        self.selectedIdentity = identity;
+        if (![self.platformIdentifier isEqualToString:@"qq"]) {
+            self.selectedIdentity = identity;
+        }
         [self publishSessions];
         __weak typeof(self) weakSelf = self;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
@@ -165,152 +210,100 @@
             self.latestQQRecentController ?: session.listController;
         UINavigationController *navigation =
             listController.navigationController;
+        UIWindow *tabWindow =
+            navigation.tabBarController.viewIfLoaded.window;
+        UIWindow *navigationWindow = navigation.viewIfLoaded.window;
+        UIWindow *routeWindow = tabWindow ?: navigationWindow;
+        BOOL foregroundSceneReady =
+            UIApplication.sharedApplication.applicationState ==
+                UIApplicationStateActive &&
+            routeWindow != nil && routeWindow.windowScene != nil &&
+            routeWindow.windowScene.activationState ==
+                UISceneActivationStateForegroundActive;
+        if (!foregroundSceneReady) {
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-production-route-rejected reason=foreground-not-ready route=qq-native-high-level tabWindowPresent=%d navigationWindowPresent=%d routeWindowPresent=%d systemActionExecuted=0 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
+                  tabWindow != nil, navigationWindow != nil,
+                  routeWindow != nil);
+            ack(NO, @"not-ready");
+            return;
+        }
         MFGlobalDockActivationCoordinator *globalCoordinator =
             [MFGlobalDockActivationCoordinator sharedCoordinator];
         if (![globalCoordinator isNavigationSurfaceReady:navigation]) {
-            NSString *handleCopy = [opaqueHandle copy];
-            MFPlatformQuickReplyClientAcknowledgement ackCopy = [ack copy];
-            __weak typeof(self) weakSelf = self;
-            [globalCoordinator prepareNavigationSurface:navigation
-                completion:^(BOOL ready, NSString *reasonCode) {
-                typeof(self) strongSelf = weakSelf;
-                if (strongSelf == nil || !ready) {
-                    if (ready) {
-                        [globalCoordinator
-                            completeNavigationActivationForSurface:navigation
-                                                          accepted:NO];
-                    }
-                    ackCopy(NO, ready ? @"adapter-deallocated" : reasonCode);
-                    return;
-                }
-                [strongSelf activateOpaqueHandle:handleCopy
-                    completion:^(BOOL accepted, NSString *reason) {
-                    [globalCoordinator
-                        completeNavigationActivationForSurface:navigation
-                                                      accepted:accepted];
-                    ackCopy(accepted, reason);
-                }];
-            }];
-            return;
-        }
-        NSArray<UIViewController *> *stack = navigation.viewControllers;
-        UIViewController *root = stack.firstObject;
-        Class listClass = NSClassFromString(
-            MFObservedQQRecentControllerClass);
-        Class chatClass = NSClassFromString(MFObservedQQControllerOwner);
-        BOOL rootMatched = navigation != nil && listClass != Nil &&
-            root == listController &&
-            [root isKindOfClass:listClass];
-        BOOL stackAtRoot = rootMatched && stack.count == 1 &&
-            navigation.topViewController == root;
-        BOOL stackAtChat = rootMatched && stack.count == 2 &&
-            chatClass != Nil &&
-            [navigation.topViewController isKindOfClass:chatClass];
-        BOOL connectorReady = MFObservedOriginalQQCollectionSelect != NULL &&
-            MFObservedQQCollectionSelectAdmission;
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-activation-preflight navigationPresent=%d rootMatched=%d stackCount=%lu stackAtRoot=%d stackAtChat=%d connectorReady=%d identityLogged=0",
-              navigation != nil,
-              rootMatched,
-              (unsigned long)stack.count,
-              stackAtRoot,
-              stackAtChat,
-              connectorReady);
-        if (!rootMatched || (!stackAtRoot && !stackAtChat) ||
-            !connectorReady) {
-            ack(NO, @"not-ready");
-            return;
-        }
-        if (stackAtChat) {
-            UIViewController *previousTop = navigation.topViewController;
-            __block NSArray<UIViewController *> *popped = nil;
-            [UIView performWithoutAnimation:^{
-                popped = [navigation popToRootViewControllerAnimated:NO];
-                [navigation.view layoutIfNeeded];
-            }];
-            stack = navigation.viewControllers;
-            BOOL resetAccepted = stack.count == 1 &&
-                stack.firstObject == root &&
-                navigation.topViewController == root &&
-                [popped containsObject:previousTop];
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-root-reset attempted=1 poppedCount=%lu accepted=%d identityLogged=0",
-                  (unsigned long)popped.count,
-                  resetAccepted);
-            if (!resetAccepted) {
-                ack(NO, @"native-failed");
+            if (![globalCoordinator prepareNativeRouteContextForSurface:
+                    navigation]) {
+                ack(NO, @"not-ready");
                 return;
             }
-        } else {
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-root-reset attempted=0 poppedCount=0 accepted=1 identityLogged=0");
         }
-        id part = nil;
-        NSArray *contacts = nil;
-        NSDictionary *indexMap = nil;
-        UICollectionView *collection = nil;
-        if (![self qqListContextFromController:listController
-                                          part:&part
-                                      contacts:&contacts
-                                      indexMap:&indexMap
-                                    collection:&collection]) {
+        if (self.pendingActivationAck != nil) {
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-production-route-rejected reason=request-in-flight route=qq-native-high-level systemActionExecuted=0 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0");
+            ack(NO, @"request-in-flight");
+            return;
+        }
+        NSString *peerUIN = [session.qqAvatarPeerUIN copy];
+        BOOL c2cRouteRequested = session.qqAvatarChatType == 1;
+        BOOL groupRouteRequested = session.qqAvatarChatType == 2;
+        BOOL sessionRouteReady =
+            session.qqDisplayInventoryRevision ==
+                self.qqDisplayInventoryRevision &&
+            session.qqAvatarBindingKnown &&
+            (c2cRouteRequested || groupRouteRequested) &&
+            peerUIN.length > 0;
+        Class routeClass = Nil;
+        SEL routeSelector = NULL;
+        IMP routeImplementation = NULL;
+        BOOL providerReady = c2cRouteRequested ?
+            MFObservedQQCommonUtilRouteContract(
+                &routeClass, &routeSelector, &routeImplementation) :
+            (groupRouteRequested ?
+                MFObservedQQGroupProductionRouteContract(
+                    &routeClass, &routeSelector, &routeImplementation) : NO);
+        NSString *routeProvider = c2cRouteRequested ?
+            @"provider=commonutil-c2c" :
+            (groupRouteRequested ?
+                @"provider=groupremote-group" : @"provider=none");
+        BOOL routeReady = sessionRouteReady && providerReady;
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-production-route-preflight route=qq-native-high-level %@ chatType=%d c2cRouteRequested=%d groupRouteRequested=%d sessionRouteReady=%d providerReady=%d routeReady=%d navigationPresent=%d surfaceReady=1 bodyProvided=0 userInfoProvided=0 systemActionExecuted=0 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
+              routeProvider, session.qqAvatarChatType,
+              c2cRouteRequested, groupRouteRequested,
+              sessionRouteReady, providerReady, routeReady,
+              navigation != nil);
+        if (!routeReady) {
             ack(NO, @"not-ready");
             return;
         }
-        id targetContact = nil;
-        NSIndexPath *targetIndexPath = nil;
-        NSUInteger matchCount = 0;
-        NSUInteger mapValueKind = 0;
-        for (id contact in contacts) {
-            NSString *identity =
-                MFObservedQQIdentityFromCurrentContact(contact);
-            if (![identity isEqualToString:session.identity]) {
-                continue;
-            }
-            NSIndexPath *candidate = [self qqIndexPathForContact:contact
-                                                        contacts:contacts
-                                                        indexMap:indexMap
-                                                      collection:collection
-                                                    mapValueKind:&mapValueKind];
-            if (candidate == nil) {
-                continue;
-            }
-            matchCount += 1;
-            targetContact = contact;
-            targetIndexPath = candidate;
-        }
-        UIWindow *listWindow = listController.viewIfLoaded.window;
-        BOOL surfaceReady = matchCount == 1 && targetContact != nil &&
-            targetIndexPath != nil && collection.window != nil &&
-            collection.window == listWindow &&
-            listWindow.windowScene != nil;
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-row-resolved rawCount=%lu matchCount=%lu found=%d mapValueKind=%lu surfaceReady=%d identityLogged=0",
-              (unsigned long)contacts.count,
-              (unsigned long)matchCount,
-              targetIndexPath != nil,
-              (unsigned long)mapValueKind,
-              surfaceReady);
-        if (!surfaceReady) {
-            ack(NO, @"not-ready");
-            return;
-        }
-        session.nativeAnchor = targetContact;
-        session.connectorAnchor = part;
-        session.listController = listController;
-        session.listIndexPath = targetIndexPath;
         globalDockNavigation = navigation;
-        id delegate = collection.delegate;
         [globalCoordinator beginNavigationActivationForSurface:navigation];
+        [self beginPendingActivationForSession:session
+                                    completion:ack
+                             navigationSurface:navigation];
+        uint64_t expectedSequence = self.pendingActivationSequence;
         @try {
-            [self observeQQCollectionSelection:collection
-                                      indexPath:targetIndexPath];
-            MFObservedOriginalQQCollectionSelect(delegate,
-                NSSelectorFromString(
-                    @"collectionView:didSelectItemAtIndexPath:"),
-                collection, targetIndexPath);
+            if (c2cRouteRequested) {
+                ((void (*)(Class, SEL, id, uint64_t))(void *)
+                    routeImplementation)(routeClass, routeSelector, peerUIN, 0);
+            } else {
+                ((MFQQGroupHighLevelRouteIMP)(void *)routeImplementation)(
+                    routeClass, routeSelector, peerUIN, 0, NO, nil, nil);
+            }
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-production-route-invoked route=qq-native-high-level %@ chatType=%d c2cRouteRequested=%d groupRouteRequested=%d pendingQQRouteKeyReady=1 bodyProvided=0 userInfoProvided=0 systemActionExecuted=1 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
+                  routeProvider, session.qqAvatarChatType,
+                  c2cRouteRequested, groupRouteRequested);
         } @catch (__unused NSException *exception) {
-            [globalCoordinator completeNavigationActivationForSurface:
-                navigation accepted:NO];
-            ack(NO, @"native-failed");
-            return;
+            if (self.pendingActivationSequence == expectedSequence &&
+                self.pendingActivationAck != nil) {
+                [self finishPendingActivationSuccess:NO
+                                               reason:@"native-failed"
+                                             sequence:expectedSequence];
+            } else {
+                [globalCoordinator
+                    completeNavigationActivationForSurface:navigation
+                                                  accepted:NO];
+                ack(NO, @"native-failed");
+            }
         }
+        return;
     } else {
         if (self.pendingActivationAck != nil ||
             self.douyinGlobalRouteInvocationInFlight) {

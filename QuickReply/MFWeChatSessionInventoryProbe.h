@@ -11,6 +11,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 + (instancetype)sharedProbe;
 - (void)start;
+- (void)requestRefreshForReason:(NSString *)reason;
 
 @end
 

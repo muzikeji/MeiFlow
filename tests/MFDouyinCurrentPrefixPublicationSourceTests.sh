@@ -1,0 +1,101 @@
+#!/bin/sh
+set -eu
+
+MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
+MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
+MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/MFDouyinQuickReplyAdapter.inc"
+MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
+
+fail() {
+    echo "MFDouyinCurrentPrefixPublication source test failed: $1" >&2
+    exit 1
+}
+
+require() {
+    file=$1
+    text=$2
+    message=$3
+    grep -Fq -- "$text" "$file" || fail "$message"
+}
+
+for file in "$MF_RUNTIME" "$MF_ADAPTER" "$MF_TRANSPORT"; do
+    [ -s "$file" ] || fail "required source is missing: $file"
+done
+
+require "$MF_RUNTIME" 'douyinCurrentPrefixPublished' \
+    'the process has no one-shot current-prefix state'
+require "$MF_RUNTIME" 'publishDouyinCurrentPrefixIfPossibleFromBaseController:' \
+    'the runtime does not declare the current-prefix publisher'
+
+require "$MF_ADAPTER" 'phase=current-prefix' \
+    'the current-prefix commit is not independently observable'
+require "$MF_ADAPTER" 'phase=final-full' \
+    'the final authoritative commit is not independently observable'
+require "$MF_ADAPTER" 'requireCompleteInventory:NO' \
+    'the current-prefix path is not separated from final completeness'
+require "$MF_ADAPTER" 'requireCompleteInventory:YES' \
+    'the final full path lost its strict completeness gate'
+require "$MF_ADAPTER" 'currentProcessModels=1' \
+    'the prefix does not prove current-process native model ownership'
+require "$MF_ADAPTER" 'prefixPrunedMissingSessions=0' \
+    'the prefix may delete sessions that later pages have not loaded'
+require "$MF_ADAPTER" 'finalPrunedMissingSessions=%lu' \
+    'the final inventory no longer reports stale-session cleanup'
+require "$MF_ADAPTER" 'eligibleCount == expectedConversationCount' \
+    'the final full inventory lost exact global/refactor count matching'
+
+MF_START_REGION=$(sed -n \
+    '/^- (BOOL)startDouyinFullInventoryLoadIfPossible/,/^- (void)scheduleDouyinVisibleSelectionReconcile/p' \
+    "$MF_ADAPTER")
+printf '%s\n' "$MF_START_REGION" | grep -Fq \
+    'publishDouyinCurrentPrefixIfPossibleFromBaseController:' ||
+    fail 'the full loader never publishes the ready first-page prefix'
+printf '%s\n' "$MF_START_REGION" | grep -Fq \
+    'prefixTrigger:@"preflight"' ||
+    fail 'a nonempty ready prefix is not attempted before paging'
+printf '%s\n' "$MF_START_REGION" | grep -Fq \
+    'prefixTrigger:@"page-completed"' ||
+    fail 'an initially empty base array cannot publish after its first page'
+
+preflight_prefix_line=$(printf '%s\n' "$MF_START_REGION" |
+    grep -nF 'prefixTrigger:@"preflight"' | head -n 1 | cut -d: -f1)
+page_start_line=$(printf '%s\n' "$MF_START_REGION" |
+    grep -nF 'self.douyinFullInventoryLoadStarted = YES;' |
+    head -n 1 | cut -d: -f1)
+[ -n "$preflight_prefix_line" ] && [ -n "$page_start_line" ] &&
+    [ "$preflight_prefix_line" -lt "$page_start_line" ] ||
+    fail 'the initial prefix is not attempted before the first extra page'
+
+MF_COMMIT_REGION=$(sed -n \
+    '/^- (BOOL)commitDouyinInventoryFromBaseController:/,/^- (BOOL)startDouyinFullInventoryLoadIfPossible/p' \
+    "$MF_ADAPTER")
+printf '%s\n' "$MF_COMMIT_REGION" | grep -Fq \
+    'if (requireCompleteInventory)' ||
+    fail 'stale-session cleanup is not final-only'
+if printf '%s\n' "$MF_COMMIT_REGION" |
+        sed -n '/phase=current-prefix/,/phase=final-full/p' |
+        grep -Fq 'MFQuickReplySpringBoardStore'; then
+    fail 'the current prefix bootstraps from stale SpringBoard Store state'
+fi
+
+require "$MF_RUNTIME" 'if (self.publishInFlight)' \
+    'prefix/final publication lost the shared single-flight guard'
+require "$MF_RUNTIME" 'self.publishPending = YES;' \
+    'prefix/final overlap no longer retains the latest publication'
+require "$MF_TRANSPORT" '@"rebindComplete": @YES' \
+    'the current prefix cannot become an interactive current-generation snapshot'
+require "$MF_TRANSPORT" '@"persistedInventoryComplete": @NO' \
+    'a prefix could incorrectly retire an off-page pinned item'
+
+for forbidden in \
+    'createChildDataControllersIfNeeded),(' \
+    'setupIMDataWithContext:),(' \
+    'MFQuickReplySpringBoardStore latestSnapshot' \
+    'rootViewController ='; do
+    if grep -Fq -- "$forbidden" "$MF_ADAPTER"; then
+        fail "the prefix adds an unauthorized initializer/UI path: $forbidden"
+    fi
+done
+
+echo 'MFDouyinCurrentPrefixPublication source tests passed'

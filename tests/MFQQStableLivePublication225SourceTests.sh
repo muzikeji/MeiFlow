@@ -1,0 +1,50 @@
+#!/bin/sh
+set -eu
+
+MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
+MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
+MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFQQQuickReplyAdapter+Inventory.inc"
+MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
+MF_LIVE_STATE="$MF_PROJECT_DIR/QuickReply/MFQuickReplyLiveDisplayState.m"
+MF_PUBLISH=$(mktemp /private/tmp/mf-qq-stable-publish.XXXXXX)
+trap 'rm -f "$MF_PUBLISH"' EXIT HUP INT TERM
+
+fail() {
+    echo "MFQQStableLivePublication225 source test failed: $1" >&2
+    exit 1
+}
+
+require() {
+    grep -Fq "$2" "$1" || fail "$3"
+}
+
+require "$MF_RUNTIME" '#import "MFQQStableSessionPseudonym.h"' \
+    'runtime does not import the QQ pseudonym boundary'
+require "$MF_RUNTIME" 'MFQQPseudonymKeyMaterial *qqPseudonymKeyMaterial' \
+    'runtime does not own current QQ key material'
+require "$MF_RUNTIME" 'loadOrCreateForCurrentQQContainer:' \
+    'QQ does not load its App-private persistent key'
+require "$MF_RUNTIME" '@property (nonatomic, copy, nullable) NSData *stableSessionPseudonym' \
+    'session model lacks the stable/current identity split'
+require "$MF_INVENTORY" 'MFQQStableSessionPseudonym(' \
+    'inventory does not derive a stable pseudonym from its validated native key'
+require "$MF_INVENTORY" 'session.stableSessionPseudonym = stablePseudonym;' \
+    'derived pseudonym is not bound to the current session'
+
+sed -n '/^- (void)publishQQLiveDisplaySessions {/,/^- (void)publishSessions {/p' \
+    "$MF_RUNTIME" > "$MF_PUBLISH"
+require "$MF_PUBLISH" '@"stableSessionPseudonym": session.stableSessionPseudonym' \
+    'live item omits the stable pseudonym'
+require "$MF_PUBLISH" 'pseudonymKeyID:self.qqPseudonymKeyMaterial.keyID' \
+    'live publication omits the current key ID'
+if grep -Eq '@"(peerUID|peerUIN|identity)"' "$MF_PUBLISH"; then
+    fail 'raw session/display identity entered the QQ live wire item'
+fi
+require "$MF_TRANSPORT" '@"publish-live-display-v2"' \
+    'transport did not advance to the exact v2 live operation'
+if grep -Fq 'MFQuickReplySpringBoardStore' "$MF_LIVE_STATE"; then
+    fail 'live state imported the legacy raw/snapshot Store'
+fi
+
+echo 'MFQQStableLivePublication225 source tests passed'

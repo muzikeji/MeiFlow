@@ -3,7 +3,6 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_CONTROL="$MF_PROJECT_DIR/control"
 MF_POLICY_H="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowOpenRoutePolicy.h"
 MF_PRESENTER_H="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.h"
 MF_PRESENTER_M="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
@@ -20,8 +19,6 @@ require() {
     grep -Fq -- "$2" "$1" || fail "$3"
 }
 
-grep -Fxq -- 'Version: 0.8.8-193' "$MF_CONTROL" ||
-    fail "191 must retain the 183 display settlement contract"
 require "$MF_POLICY_H" \
     'MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition' \
     "route policy must distinguish expected Bootstrap activation"

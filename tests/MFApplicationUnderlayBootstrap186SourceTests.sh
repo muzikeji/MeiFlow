@@ -14,7 +14,6 @@ MF_READINESS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+SurfaceRe
 MF_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_RUN="$MF_TEST_DIR/run.sh"
-MF_CONTROL="$MF_PROJECT_DIR/control"
 
 fail() {
     echo "MFApplicationUnderlayBootstrap186SourceTests failed: $1" >&2
@@ -33,9 +32,6 @@ reject() {
 
 [ -f "$MF_UNDERLAY" ] || fail \
     "underlay capture/restoration must live in its own service slice"
-grep -Fxq -- 'Version: 0.8.8-193' "$MF_CONTROL" ||
-    fail "191 must retain the App-underlay Bootstrap candidate"
-
 for required in \
     'bootstrapUnderlayKind' \
     'bootstrapUnderlayBundleIdentifier' \

@@ -46,6 +46,9 @@ MFQQDisplayCapabilityDescriptors(void) {
             MFQQDescriptor(MFQQDisplayCapabilityChatTypeSigned,
                 @"OCRecentContactInfo", @"chatType", NO,
                 @"i16@0:8", 2, 103705240),
+            MFQQDescriptor(MFQQDisplayCapabilityPeerName,
+                @"OCRecentContactInfo", @"peerName", NO,
+                @"@16@0:8", 2, 103705468),
             MFQQDescriptor(MFQQDisplayCapabilityAvatarPath,
                 @"OCRecentContactInfo", @"avatarPath", NO,
                 @"@16@0:8", 2, 103705548),
@@ -97,6 +100,7 @@ MFQQDisplayCapabilityDescriptors(void) {
     NSDictionary<NSNumber *, NSDictionary<NSString *, id> *> *decisions;
 @property (nonatomic, assign, readwrite) BOOL inventoryReady;
 @property (nonatomic, assign, readwrite) BOOL identityReady;
+@property (nonatomic, assign, readwrite) BOOL nicknameReady;
 @property (nonatomic, assign, readwrite) BOOL localAvatarReady;
 @property (nonatomic, assign, readwrite) BOOL nativeAvatarReady;
 @property (nonatomic, assign, readwrite) BOOL unreadReady;
@@ -136,6 +140,7 @@ MFQQDisplayCapabilityDescriptors(void) {
         _identityReady = has(MFQQDisplayCapabilityPeerUID) &&
             has(MFQQDisplayCapabilityPeerUINSigned) &&
             has(MFQQDisplayCapabilityChatTypeSigned);
+        _nicknameReady = has(MFQQDisplayCapabilityPeerName);
         _localAvatarReady = has(MFQQDisplayCapabilityAvatarPath);
         _nativeAvatarReady = has(MFQQDisplayCapabilityAvatarMemory) &&
             has(MFQQDisplayCapabilityAvatarPathProvider);

@@ -90,7 +90,7 @@ for contract in \
     'MFWeChatNotificationIdentityDiagnostic(' \
     'bulletin,' \
     'bundleIdentifier:sectionIdentifier' \
-    'event=background-bulletin platform=qq' \
+    'event=background-bulletin platform=%@' \
     'event=background-bulletin platform=douyin'
 do
     region_contains "$MF_BULLETIN_REGION" "$contract" \

@@ -1,3 +1,90 @@
+- (BOOL)installQQNotificationIdentityHandler {
+    if (self.platform != MFQuickReplyPlatformQQ) {
+        return NO;
+    }
+    __weak typeof(self) weakSelf = self;
+    return [MFPlatformQuickReplyTransport
+        setClientNotificationIdentityHandler:^(
+            NSData *challengeKey,
+            NSArray<NSData *> *candidateTokens,
+            MFPlatformQuickReplyClientNotificationIdentityCompletion
+                completion) {
+            typeof(self) strongSelf = weakSelf;
+            if (strongSelf == nil ||
+                !strongSelf.liveDisplayHasCompletedPublication) {
+                completion(nil, @"not-ready");
+                return;
+            }
+            NSMutableArray<NSDictionary<NSString *, id> *> *records =
+                [NSMutableArray array];
+            NSMutableDictionary<NSString *, NSNumber *>
+                *chatTypesByClientRecordID = [NSMutableDictionary dictionary];
+            NSMutableDictionary<NSNumber *, NSNumber *> *firstLengthCounts =
+                [NSMutableDictionary dictionary];
+            NSMutableDictionary<NSNumber *, NSNumber *> *secondLengthCounts =
+                [NSMutableDictionary dictionary];
+            NSMutableDictionary<NSNumber *, NSNumber *> *allLengthCounts =
+                [NSMutableDictionary dictionary];
+            NSUInteger identityCandidateCount = 0;
+            for (MFPlatformQuickReplySession *session in
+                    strongSelf.sessionsByHandle.allValues) {
+                if (session.qqDisplayInventoryRevision !=
+                        strongSelf.qqDisplayInventoryRevision ||
+                    session.clientRecordID.length != 36 ||
+                    session.notificationIdentityCandidates.count == 0) {
+                    continue;
+                }
+                [records addObject:@{
+                    @"clientRecordID": session.clientRecordID,
+                    @"identityCandidates":
+                        session.notificationIdentityCandidates
+                }];
+                chatTypesByClientRecordID[session.clientRecordID] =
+                    @(session.qqAvatarChatType);
+                NSArray<NSString *> *identities =
+                    session.notificationIdentityCandidates;
+                NSNumber *firstLength = @(identities.firstObject.length);
+                firstLengthCounts[firstLength] = @(
+                    firstLengthCounts[firstLength].unsignedIntegerValue + 1);
+                if (identities.count > 1) {
+                    NSNumber *secondLength = @(identities[1].length);
+                    secondLengthCounts[secondLength] = @(
+                        secondLengthCounts[secondLength]
+                            .unsignedIntegerValue + 1);
+                }
+                for (NSString *identity in identities) {
+                    NSNumber *length = @(identity.length);
+                    allLengthCounts[length] = @(
+                        allLengthCounts[length].unsignedIntegerValue + 1);
+                    identityCandidateCount += 1;
+                }
+            }
+            NSString *reason = nil;
+            NSString *recordID =
+                MFNotificationIdentityResolveUniqueClientRecordID(
+                    challengeKey, candidateTokens, records,
+                    strongSelf.bundleIdentifier, &reason);
+            MFQQNotificationIdentityActivationDecision *decision =
+                MFQQNotificationIdentityActivationPolicyDecision(
+                    recordID,
+                    reason ?: @"not-ready",
+                    chatTypesByClientRecordID);
+            NSLog(@"[MeiFlow] qq-notification-identity event=resolution-result currentRecords=%lu identityCandidates=%lu challengeTokens=%lu allCandidateLengthCounts=%@ firstCandidateLengthCounts=%@ secondCandidateLengthCounts=%@ resolverMatched=%d activationAllowed=%d matchedC2C=%d matchedGroup=%d reason=%@ candidateValuesLogged=0 identityLogged=0 recordIDLogged=0 tokenLogged=0",
+                  (unsigned long)records.count,
+                  (unsigned long)identityCandidateCount,
+                  (unsigned long)candidateTokens.count,
+                  allLengthCounts,
+                  firstLengthCounts,
+                  secondLengthCounts,
+                  recordID.length > 0,
+                  decision.activationAllowed,
+                  decision.matchedC2C,
+                  decision.matchedGroup,
+                  decision.reasonCode);
+            completion(decision.clientRecordID, decision.reasonCode);
+        }];
+}
+
 - (BOOL)qqListContextFromController:(UIViewController *)controller
                                part:(id *)partOut
                            contacts:(NSArray **)contactsOut
@@ -387,8 +474,9 @@
         (capabilities.localAvatarReady || capabilities.nativeAvatarReady);
     if (providerReady && !self.qqDisplayCapabilitySummaryLogged) {
         self.qqDisplayCapabilitySummaryLogged = YES;
-        NSLog(@"[MeiFlow] qq-live-capability event=resolved inventory=%d identity=%d localAvatar=%d nativeAvatar=%d unread=%d listEvents=%d offsetDiagnosticOnly=1 versionRead=0 identityLogged=0",
+        NSLog(@"[MeiFlow] qq-live-capability event=resolved inventory=%d identity=%d nickname=%d localAvatar=%d nativeAvatar=%d unread=%d listEvents=%d offsetDiagnosticOnly=1 versionRead=0 identityLogged=0 nicknameLogged=0",
               capabilities.inventoryReady, capabilities.identityReady,
+              capabilities.nicknameReady,
               capabilities.localAvatarReady,
               capabilities.nativeAvatarReady,
               capabilities.unreadReady, capabilities.listEventsReady);
@@ -421,12 +509,15 @@
     SEL peerUIDSelector = NSSelectorFromString(@"peerUid");
     SEL peerUINSelector = NSSelectorFromString(@"peerUin");
     SEL chatTypeSelector = NSSelectorFromString(@"chatType");
+    SEL peerNameSelector = NSSelectorFromString(@"peerName");
     IMP peerUIDImplementation = [capabilities implementationForCapability:
         MFQQDisplayCapabilityPeerUID];
     IMP peerUINImplementation = [capabilities implementationForCapability:
         MFQQDisplayCapabilityPeerUINSigned];
     IMP chatTypeImplementation = [capabilities implementationForCapability:
         MFQQDisplayCapabilityChatTypeSigned];
+    IMP peerNameImplementation = [capabilities implementationForCapability:
+        MFQQDisplayCapabilityPeerName];
 
     NSMutableArray<NSDictionary<NSString *, id> *> *rows =
         [NSMutableArray arrayWithCapacity:contacts.count];
@@ -465,6 +556,7 @@
     NSMutableSet<NSString *> *currentRecordIDs = [NSMutableSet set];
     NSUInteger nativeIndex = 0;
     NSUInteger duplicateCount = 0;
+    NSUInteger pseudonymUnavailableCount = 0;
     NSUInteger realAvatarReady = 0;
     NSUInteger unreadKnownCount = 0;
     IMP avatarPathImplementation =
@@ -488,6 +580,15 @@
             duplicateCount += 1;
             continue;
         }
+        NSData *stablePseudonym = MFQQStableSessionPseudonym(
+            self.qqPseudonymKeyMaterial.key,
+            key.chatType,
+            key.peerUID,
+            key.peerUIN);
+        if (stablePseudonym.length != 32) {
+            pseudonymUnavailableCount += 1;
+            continue;
+        }
         NSString *clientRecordID = [self.qqLiveClientRegistry
             clientRecordIDForNativeSessionKey:key createIfMissing:YES];
         if (clientRecordID.length == 0) {
@@ -504,6 +605,9 @@
             session.avatarIsPlaceholder = YES;
             self.sessionsByIdentity[clientRecordID] = session;
         }
+        id nickname = MFQQDisplayInvokeObjectGetter(
+            contact, contactClass, peerNameSelector, peerNameImplementation);
+        session.nickname = MFObservedNormalizedNickname(nickname);
         session.nativeAnchor = contact;
         session.connectorAnchor = part;
         session.listController = controller;
@@ -513,6 +617,28 @@
         session.qqDisplayInventoryRevision = inventoryRevision;
         session.qqAvatarProviderIdentity = [NSString stringWithFormat:@"%lld",
             (long long)key.peerUIN];
+        session.qqAvatarPeerUIN = session.qqAvatarProviderIdentity;
+        NSMutableArray<NSString *> *identityCandidates =
+            [NSMutableArray arrayWithObject:key.peerUID];
+        if (session.qqAvatarPeerUIN.length > 0 &&
+            ![session.qqAvatarPeerUIN isEqualToString:key.peerUID]) {
+            [identityCandidates addObject:session.qqAvatarPeerUIN];
+        }
+        NSData *notificationPseudonym =
+            MFQQNotificationPeerUINPseudonym(
+                self.qqPseudonymKeyMaterial.key,
+                (uint64_t)key.peerUIN);
+        NSString *notificationPseudonymCandidate =
+            MFQQNotificationPseudonymCandidateString(
+                self.qqPseudonymKeyMaterial.keyID,
+                notificationPseudonym);
+        if (notificationPseudonymCandidate.length > 0) {
+            [identityCandidates addObject:notificationPseudonymCandidate];
+        }
+        session.notificationIdentityCandidates = [identityCandidates copy];
+        session.qqAvatarChatType = key.chatType;
+        session.qqAvatarBindingKnown = YES;
+        session.stableSessionPseudonym = stablePseudonym;
         session.qqAvatarProviderType = key.chatType == 1 ? 1 : 4;
         session.qqAvatarProviderSize = 140;
         session.qqAvatarProviderShape = 0;
@@ -574,14 +700,18 @@
         }
     }
     self.latestQQRecentController = controller;
-    NSLog(@"[MeiFlow] qq-live-display event=qq-live-inventory input=%lu normal=%lu unique=%lu invalid=%lu special=%lu duplicate=%lu realAvatarReady=%lu unreadKnown=%lu revision=%llu rowTopologyRead=0 indexMapRead=0 activationRequired=0 identityLogged=0 pathLogged=0 avatarBytesLogged=0",
+    NSLog(@"[MeiFlow] qq-live-display event=qq-live-inventory input=%lu normal=%lu unique=%lu invalid=%lu special=%lu duplicate=%lu pseudonymUnavailable=%lu pseudonymReady=%d realAvatarReady=%lu unreadKnown=%lu revision=%llu rowTopologyRead=0 indexMapRead=0 activationRequired=0 keyValueLogged=0 keyIDLogged=0 stablePseudonymLogged=0 identityLogged=0 pathLogged=0 avatarBytesLogged=0",
           (unsigned long)contacts.count, (unsigned long)rows.count,
           (unsigned long)currentRecordIDs.count,
           (unsigned long)invalidCount, (unsigned long)specialCount,
-          (unsigned long)duplicateCount, (unsigned long)realAvatarReady,
+          (unsigned long)duplicateCount,
+          (unsigned long)pseudonymUnavailableCount,
+          self.qqPseudonymKeyMaterial.key.length == 32,
+          (unsigned long)realAvatarReady,
           (unsigned long)unreadKnownCount,
           (unsigned long long)inventoryRevision);
     [self publishQQLiveDisplaySessions];
+    [self scheduleQQProductionAvatarLoadsIfPossible];
     return YES;
 }
 

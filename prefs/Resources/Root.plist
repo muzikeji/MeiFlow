@@ -12,7 +12,7 @@
             <key>label</key>
             <string>弹幕通知</string>
             <key>footerText</key>
-            <string>配置会在下一条横屏弹幕生效。开源作者：张小生</string>
+            <string>调整横屏弹幕的轨道、速度、颜色与垂直位置；修改从下一条弹幕开始生效。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -102,14 +102,6 @@
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSGroupCell</string>
-            <key>label</key>
-            <string>弹幕高度</string>
-            <key>footerText</key>
-            <string>数值表示第一条弹道中心距离屏幕顶部的百分比：5% 更靠上，70% 更靠下；多轨道接近底部安全区时会自动整体上移。</string>
-        </dict>
-        <dict>
-            <key>cell</key>
             <string>PSSliderCell</string>
             <key>label</key>
             <string>弹幕高度（%）</string>
@@ -132,17 +124,9 @@
             <key>cell</key>
             <string>PSGroupCell</string>
             <key>label</key>
-            <string>颜色说明</string>
+            <string>真 App 小窗</string>
             <key>footerText</key>
-            <string>彩虹模式会为每条消息随机选择起始色相，并按文字从左到右展开完整彩虹渐变。</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSGroupCell</string>
-            <key>label</key>
-            <string>魅族风格真 App 小窗</string>
-            <key>footerText</key>
-            <string>0.8.8 / schema 68：当前正式链路只允许唯一主小窗 Interactive 与唯一挂载 Mounted（Mini/EdgeHidden）。Coordinator、Presenter、Registry 与 SurfaceLease 在每个稳定点必须对齐同一 typed 状态；过渡回调按 generation 校验，无法证明一致性时 fail-closed。Lightweight 最小比例 0.70；标准 Mini 比例 0.34，竖屏显示中的原生横屏 App Mini 比例 0.45，并使用独立纵向位置。Mini tap/pan 由 SpringBoard 主显示级单一全局 recognizer 接管并禁用 App 内容触摸，不存在本地 UIKit 输入盾。离线测试已覆盖状态、几何、owner、SurfaceLease、切换器策略与 QuickReply 边界；私有 Scene/FrontBoard、触摸和真实设备生命周期仍需在目标设备验证。</string>
+            <string>使用系统真实 App 内容承载轻量与迷你小窗。当前稳定范围以已完成的实机验收为准；未验收的横横、横竖组合不在本页宣称可用。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -188,6 +172,14 @@
         </dict>
         <dict>
             <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>label</key>
+            <string>键盘与通知</string>
+            <key>footerText</key>
+            <string>“下沉键盘”默认关闭，开启后由独立屏幕级窗口承载键盘。通知下拉会直接打开所属 App 的轻量小窗，不先执行系统通知 action。</string>
+        </dict>
+        <dict>
+            <key>cell</key>
             <string>PSSwitchCell</string>
             <key>label</key>
             <string>下沉键盘</string>
@@ -199,12 +191,6 @@
             <false/>
             <key>PostNotification</key>
             <string>com.xcode.meiflow/preferences.changed</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSGroupCell</string>
-            <key>footerText</key>
-            <string>默认关闭并保留原有的小窗内键盘。开启后键盘由独立屏幕级小窗承载，不再移动 App 小窗。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -223,30 +209,10 @@
         <dict>
             <key>cell</key>
             <string>PSGroupCell</string>
-            <key>footerText</key>
-            <string>下拉通知横幅时直接打开该通知所属 App 的轻量小窗，不先执行系统通知 action。微信通知会在身份合同验证通过后精确进入对应聊天。</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSGroupCell</string>
             <key>label</key>
             <string>头像 Dock</string>
             <key>footerText</key>
-            <string>固定会话始终排在最前。开启常用会话后，持久累计的活跃度会选出最多 2 个常用头像；关闭只隐藏常用排序，不清空记录。头像向下滑并确认可加入黑名单。</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSSwitchCell</string>
-            <key>label</key>
-            <string>显示常用会话</string>
-            <key>defaults</key>
-            <string>com.xcode.meiflow</string>
-            <key>key</key>
-            <string>QuickReplyFrequentSessionsEnabled</string>
-            <key>default</key>
-            <false/>
-            <key>PostNotification</key>
-            <string>com.xcode.meiflow/preferences.changed</string>
+            <string>QQ、微信和抖音均按平台原生会话顺序显示；长按头像 3 秒可固定到首位，再次长按取消。向下滑动并确认可隐藏会话，进入“会话黑名单”可单独或全部恢复。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -262,13 +228,13 @@
             <key>label</key>
             <string>开发诊断</string>
             <key>footerText</key>
-            <string>以下入口用于采集只读设备报告，不参与正式 App Catalog。</string>
+            <string>以下入口只采集本机运行证据，不修改小窗或会话业务状态。</string>
         </dict>
         <dict>
             <key>cell</key>
             <string>PSButtonCell</string>
             <key>label</key>
-            <string>采集 0.8.8 schema 68 交接报告（只读）</string>
+            <string>采集小窗交接报告（60 秒）</string>
             <key>action</key>
             <string>captureNormalApplicationLaunchObservation</string>
         </dict>

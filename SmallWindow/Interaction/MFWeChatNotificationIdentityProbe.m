@@ -47,7 +47,9 @@ static NSString *MFWeChatNotificationSafeDictionaryKey(
             @"conversationID", @"conversationId", @"chat", @"chatID",
             @"chatId", @"identifier", @"recordID", @"publisherBulletinID",
             @"categoryID", @"categoryIdentifier", @"threadIdentifier",
-            @"threadID", @"targetContentIdentifier"
+            @"threadID", @"targetContentIdentifier", @"peerUid",
+            @"peerUID", @"peerUin", @"peerUIN", @"groupCode",
+            @"friendUin", @"senderUin"
         ]];
     });
     if ([key isKindOfClass:NSString.class] &&
@@ -68,13 +70,62 @@ static BOOL MFNotificationPathMayIdentifyConversation(NSString *path) {
             @"threadidentifier", @"targetcontentidentifier",
             @"conversationid", @"sessionid", @"chatid", @"username",
             @"fromuser", @"recordid", @"bulletinid", @"categoryid",
-            @"identifier", @"launchurl", @"defaultaction"
+            @"identifier", @"launchurl", @"defaultaction", @"peeruid",
+            @"peeruin", @"groupcode", @"frienduin", @"senderuin"
         ]) {
         if ([lower containsString:token]) {
             return YES;
         }
     }
     return NO;
+}
+
+static BOOL MFNotificationPathStronglyIdentifiesConversation(NSString *path) {
+    NSString *lower = path.lowercaseString;
+    for (NSString *token in @[
+            @"threadidentifier", @"threadid", @"targetcontentidentifier",
+            @"conversationid", @"sessionid", @"chatid", @"peeruid",
+            @"peeruin", @"groupcode", @"frienduin", @"senderuin",
+            @"username", @"fromuser"
+        ]) {
+        if ([lower containsString:token]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static NSArray<NSNumber *> *MFNotificationDecimalRunLengths(
+    NSString *candidate
+) {
+    NSMutableArray<NSNumber *> *lengths = [NSMutableArray array];
+    NSUInteger runLength = 0;
+    for (NSUInteger index = 0; index < candidate.length; index += 1) {
+        unichar character = [candidate characterAtIndex:index];
+        if (character >= '0' && character <= '9') {
+            runLength += 1;
+        } else if (runLength > 0) {
+            if (lengths.count < 8) {
+                [lengths addObject:@(runLength)];
+            }
+            runLength = 0;
+        }
+    }
+    if (runLength > 0 && lengths.count < 8) {
+        [lengths addObject:@(runLength)];
+    }
+    return [lengths copy];
+}
+
+static NSUInteger MFNotificationCharacterCount(
+    NSString *candidate,
+    unichar expected
+) {
+    NSUInteger count = 0;
+    for (NSUInteger index = 0; index < candidate.length; index += 1) {
+        count += [candidate characterAtIndex:index] == expected;
+    }
+    return count;
 }
 
 static void MFWeChatNotificationAppendSchema(
@@ -124,11 +175,12 @@ NSDictionary<NSString *, id> *MFWeChatNotificationIdentityDiagnostic(
     );
 }
 
-NSDictionary<NSString *, id> *
-MFWeChatNotificationIdentityDiagnosticWithFingerprintProvider(
+static NSDictionary<NSString *, id> *
+MFNotificationIdentityDiagnosticInternal(
     id rootObject,
     MFWeChatNotificationIdentityMatcher _Nullable matcher,
-    MFNotificationIdentityFingerprintProvider _Nullable fingerprintProvider
+    MFNotificationIdentityFingerprintProvider _Nullable fingerprintProvider,
+    MFNotificationIdentityTokenProvider _Nullable tokenProvider
 ) {
     if (rootObject == nil) {
         return @{
@@ -138,7 +190,9 @@ MFWeChatNotificationIdentityDiagnosticWithFingerprintProvider(
             @"uniqueMatchCount": @0,
             @"matchedPaths": @[],
             @"schema": @[],
-            @"candidateFingerprints": @[]
+            @"candidateFingerprints": @[],
+            @"candidateTokens": @[],
+            @"candidateShapes": @[]
         };
     }
 
@@ -151,7 +205,8 @@ MFWeChatNotificationIdentityDiagnosticWithFingerprintProvider(
         @"publisherBulletinID", @"recordID", @"bulletinID", @"categoryID",
         @"categoryIdentifier", @"threadIdentifier", @"threadID",
         @"targetContentIdentifier", @"identifier", @"launchURL",
-        @"launchBundleID"
+        @"launchBundleID", @"peerUid", @"peerUID", @"peerUin",
+        @"peerUIN", @"groupCode", @"friendUin", @"senderUin"
     ];
     NSMutableArray<NSDictionary<NSString *, id> *> *queue =
         [NSMutableArray arrayWithObject:@{
@@ -165,6 +220,11 @@ MFWeChatNotificationIdentityDiagnosticWithFingerprintProvider(
     NSMutableArray<NSString *> *matchedPaths = [NSMutableArray array];
     NSMutableSet<NSString *> *matchedHandles = [NSMutableSet set];
     NSMutableArray<NSDictionary<NSString *, id> *> *candidateFingerprints =
+        [NSMutableArray array];
+    NSMutableArray<NSData *> *strongCandidateTokens = [NSMutableArray array];
+    NSMutableArray<NSData *> *fallbackCandidateTokens = [NSMutableArray array];
+    NSMutableSet<NSData *> *seenCandidateTokens = [NSMutableSet set];
+    NSMutableArray<NSDictionary<NSString *, id> *> *candidateShapes =
         [NSMutableArray array];
     __block NSUInteger stringCandidateCount = 0;
     __block NSUInteger URLComponentCandidateCount = 0;
@@ -196,6 +256,57 @@ MFWeChatNotificationIdentityDiagnosticWithFingerprintProvider(
                     @"length": @(candidate.length),
                     @"URLComponent": @(URLComponent)
                 }];
+            }
+        }
+        if (tokenProvider != nil &&
+            MFNotificationPathMayIdentifyConversation(path)) {
+            BOOL strongPath =
+                MFNotificationPathStronglyIdentifiesConversation(path);
+            if (candidateShapes.count <
+                    MFNotificationMaximumFingerprintEntries) {
+                [candidateShapes addObject:@{
+                    @"path": path ?: @"",
+                    @"length": @(candidate.length),
+                    @"utf8Bytes": @([candidate
+                        lengthOfBytesUsingEncoding:NSUTF8StringEncoding]),
+                    @"URLComponent": @(URLComponent),
+                    @"strongPath": @(strongPath),
+                    @"decimalRunLengths":
+                        MFNotificationDecimalRunLengths(candidate),
+                    @"dashCount": @(
+                        MFNotificationCharacterCount(candidate, '-')),
+                    @"underscoreCount": @(
+                        MFNotificationCharacterCount(candidate, '_')),
+                    @"colonCount": @(
+                        MFNotificationCharacterCount(candidate, ':')),
+                    @"slashCount": @(
+                        MFNotificationCharacterCount(candidate, '/'))
+                }];
+            }
+            NSMutableArray<NSString *> *tokenInputs =
+                [NSMutableArray arrayWithObject:candidate];
+            NSString *decoded = [candidate stringByRemovingPercentEncoding];
+            if (decoded.length > 0 && ![decoded isEqualToString:candidate]) {
+                [tokenInputs addObject:decoded];
+            }
+            for (NSString *tokenInput in tokenInputs) {
+                NSArray<NSData *> *providedTokens =
+                    tokenProvider(tokenInput, path);
+                if (![providedTokens isKindOfClass:NSArray.class]) {
+                    continue;
+                }
+                for (id value in providedTokens) {
+                    NSData *token =
+                        [value isKindOfClass:NSData.class] ? value : nil;
+                    if (token.length == 32 &&
+                        ![seenCandidateTokens containsObject:token] &&
+                        strongCandidateTokens.count +
+                            fallbackCandidateTokens.count < 128) {
+                        [seenCandidateTokens addObject:[token copy]];
+                        [(strongPath ? strongCandidateTokens :
+                            fallbackCandidateTokens) addObject:[token copy]];
+                    }
+                }
             }
         }
         if (matcher == nil) {
@@ -339,6 +450,18 @@ MFWeChatNotificationIdentityDiagnosticWithFingerprintProvider(
 
     NSArray<NSString *> *sortedHandles = [matchedHandles.allObjects
         sortedArrayUsingSelector:@selector(compare:)];
+    NSMutableArray<NSData *> *candidateTokens = [NSMutableArray array];
+    for (NSArray<NSData *> *source in @[
+            strongCandidateTokens, fallbackCandidateTokens
+        ]) {
+        for (NSData *token in source) {
+            if (candidateTokens.count >=
+                    MFNotificationMaximumFingerprintEntries) {
+                break;
+            }
+            [candidateTokens addObject:token];
+        }
+    }
     NSMutableDictionary<NSString *, id> *result = [@{
         @"visitedNodeCount": @(visited.count),
         @"stringCandidateCount": @(stringCandidateCount),
@@ -346,10 +469,39 @@ MFWeChatNotificationIdentityDiagnosticWithFingerprintProvider(
         @"uniqueMatchCount": @(sortedHandles.count),
         @"matchedPaths": [matchedPaths copy],
         @"schema": [schema copy],
-        @"candidateFingerprints": [candidateFingerprints copy]
+        @"candidateFingerprints": [candidateFingerprints copy],
+        @"candidateTokens": [candidateTokens copy],
+        @"candidateShapes": [candidateShapes copy]
     } mutableCopy];
     if (sortedHandles.count == 1) {
         result[@"matchedOpaqueHandle"] = sortedHandles.firstObject;
     }
     return [result copy];
+}
+
+NSDictionary<NSString *, id> *
+MFWeChatNotificationIdentityDiagnosticWithFingerprintProvider(
+    id rootObject,
+    MFWeChatNotificationIdentityMatcher _Nullable matcher,
+    MFNotificationIdentityFingerprintProvider _Nullable fingerprintProvider
+) {
+    return MFNotificationIdentityDiagnosticInternal(
+        rootObject, matcher, fingerprintProvider, nil);
+}
+
+NSDictionary<NSString *, id> *MFNotificationIdentityChallengeDiagnostic(
+    id rootObject,
+    MFNotificationIdentityTokenProvider tokenProvider
+) {
+    NSDictionary<NSString *, id> *diagnostic =
+        MFNotificationIdentityDiagnosticInternal(
+            rootObject, nil, nil, tokenProvider);
+    return @{
+        @"visitedNodeCount": diagnostic[@"visitedNodeCount"] ?: @0,
+        @"stringCandidateCount": diagnostic[@"stringCandidateCount"] ?: @0,
+        @"URLComponentCandidateCount":
+            diagnostic[@"URLComponentCandidateCount"] ?: @0,
+        @"candidateTokens": diagnostic[@"candidateTokens"] ?: @[],
+        @"candidateShapes": diagnostic[@"candidateShapes"] ?: @[]
+    };
 }

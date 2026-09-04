@@ -1,5 +1,7 @@
 #import "MFGlobalDockActivationCoordinator.h"
 
+#import "MFGlobalDockActivationPolicy.h"
+
 #import <UIKit/UIKit.h>
 
 @interface MFGlobalDockActivationCoordinator ()
@@ -243,6 +245,88 @@ static BOOL MFGlobalDockIsAppOwnedController(UIViewController *controller) {
         window.windowScene != nil && presented == nil;
 }
 
+- (BOOL)prepareNativeRouteContextForSurface:(id)navigationController {
+    if (!NSThread.isMainThread ||
+        ![navigationController isKindOfClass:UINavigationController.class]) {
+        return NO;
+    }
+    UINavigationController *navigation = navigationController;
+    UITabBarController *tab = navigation.tabBarController;
+    UIViewController *targetChild = MFGlobalDockTargetTabChild(tab, navigation);
+    UIWindow *window = MFGlobalDockForegroundWindow(tab);
+    UIViewController *presented = MFGlobalDockPresentedController(
+        window.rootViewController, window, NULL);
+    BOOL tabPresent = tab != nil;
+    BOOL targetChildPresent = targetChild != nil;
+    BOOL selectedChildPresent = tab.selectedViewController != nil;
+    BOOL foregroundWindowPresent = window != nil;
+    BOOL scenePresent = window.windowScene != nil;
+    BOOL foregroundSceneActive = scenePresent &&
+        window.windowScene.activationState ==
+            UISceneActivationStateForegroundActive;
+    BOOL tabWindowMatches = foregroundWindowPresent &&
+        tab.viewIfLoaded.window == window;
+    BOOL navigationWindowPresent =
+        navigation.viewIfLoaded.window != nil;
+    BOOL navigationWindowMatches = foregroundWindowPresent &&
+        navigation.viewIfLoaded.window == window;
+    BOOL rootContainsTab = foregroundWindowPresent &&
+        MFGlobalDockContainsController(window.rootViewController, tab);
+    BOOL targetSelected = selectedChildPresent &&
+        tab.selectedViewController == targetChild;
+    BOOL surfaceContractReady =
+        MFGlobalDockNativeRouteSurfaceContractReady(
+            tabPresent,
+            targetChildPresent,
+            selectedChildPresent,
+            foregroundWindowPresent,
+            foregroundSceneActive,
+            tabWindowMatches,
+            navigationWindowPresent,
+            navigationWindowMatches,
+            rootContainsTab,
+            targetSelected);
+    MFGlobalDockNativeRoutePreparation decision =
+        MFGlobalDockNativeRoutePreparationMake(
+            surfaceContractReady, targetSelected, presented != nil);
+    if (decision.capture_origin) {
+        [self captureReturnContextForTab:tab
+                            originChild:tab.selectedViewController
+                             targetChild:targetChild
+                             navigation:navigation
+                                 window:window];
+    }
+    BOOL originCaptured = !decision.capture_origin ||
+        (self.returnTab == tab &&
+         self.returnOriginChild == tab.selectedViewController &&
+         self.returnTargetChild == targetChild &&
+         self.returnNavigation == navigation &&
+         self.returnWindow == window &&
+         self.returnScene == window.windowScene &&
+         self.returnAwaitingCommit);
+    BOOL ready = decision.route_ready && originCaptured;
+    NSLog(@"[MeiFlow] global-dock-activation event=native-route-context-prepared sequence=%llu tabPresent=%d targetChildPresent=%d selectedChildPresent=%d foregroundWindowPresent=%d scenePresent=%d foregroundSceneActive=%d tabWindowMatches=%d navigationWindowPresent=%d navigationWindowMatches=%d rootContainsTab=%d surfaceContractReady=%d targetSelected=%d modalPresent=%d originCaptureRequested=%d originCaptured=%d ready=%d behaviorMutated=%d identityLogged=0 contentCaptured=0",
+          (unsigned long long)self.returnSequence,
+          tabPresent,
+          targetChildPresent,
+          selectedChildPresent,
+          foregroundWindowPresent,
+          scenePresent,
+          foregroundSceneActive,
+          tabWindowMatches,
+          navigationWindowPresent,
+          navigationWindowMatches,
+          rootContainsTab,
+          surfaceContractReady,
+          targetSelected,
+          presented != nil,
+          decision.capture_origin,
+          originCaptured,
+          ready,
+          decision.mutate_selected_tab);
+    return ready;
+}
+
 - (void)prepareNavigationSurface:(id)navigationController
                        completion:(MFGlobalDockSurfaceCompletion)completion {
     if (!NSThread.isMainThread) {
@@ -399,15 +483,17 @@ static BOOL MFGlobalDockIsAppOwnedController(UIViewController *controller) {
     }
 }
 
-- (BOOL)restoreOriginIfNavigationReturnedToRoot:
-        (id)navigationController {
+- (BOOL)restoreOriginIfNavigation:(id)navigationController
+             rootObservationEvent:(NSString *)rootObservationEvent
+                 restorationEvent:(NSString *)restorationEvent {
     if (!NSThread.isMainThread ||
         ![navigationController isKindOfClass:UINavigationController.class]) {
         return NO;
     }
     UINavigationController *navigation = navigationController;
-    if (self.returnNavigation != navigation || self.returnTab == nil ||
-        self.returnAwaitingCommit || self.returnActivationInFlight) {
+    BOOL contextReady = self.returnNavigation == navigation &&
+        self.returnTab != nil;
+    if (!contextReady) {
         return NO;
     }
     UITabBarController *tab = self.returnTab;
@@ -417,21 +503,49 @@ static BOOL MFGlobalDockIsAppOwnedController(UIViewController *controller) {
     NSArray<UIViewController *> *stack = navigation.viewControllers;
     BOOL exactRoot = stack.count == 1 && stack.firstObject != nil &&
         stack.firstObject == navigation.topViewController;
-    BOOL contract = exactRoot && tab.selectedViewController == targetChild &&
-        navigation.viewIfLoaded.window == window &&
-        tab.viewIfLoaded.window == window && window.windowScene == scene;
-    NSLog(@"[MeiFlow] global-dock-activation event=return-root-observed sequence=%llu exactRoot=%d activationInFlight=0 awaitingCommit=0 targetSelected=%d sameWindow=%d sameScene=%d restoreAdmitted=%d identityLogged=0 contentCaptured=0",
+    BOOL targetSelected = tab.selectedViewController == targetChild;
+    BOOL sameWindow = navigation.viewIfLoaded.window == window &&
+        tab.viewIfLoaded.window == window;
+    BOOL sameScene = window.windowScene == scene;
+    BOOL restoreAdmitted = MFGlobalDockReturnRestoreAdmitted(
+        contextReady,
+        self.returnAwaitingCommit,
+        self.returnActivationInFlight,
+        exactRoot,
+        targetSelected,
+        sameWindow,
+        sameScene);
+    NSLog(@"[MeiFlow] global-dock-activation event=%@ sequence=%llu exactRoot=%d activationInFlight=%d awaitingCommit=%d targetSelected=%d sameWindow=%d sameScene=%d restoreAdmitted=%d identityLogged=0 contentCaptured=0",
+          rootObservationEvent ?: @"return-root-observed",
           (unsigned long long)self.returnSequence,
           exactRoot,
-          tab.selectedViewController == targetChild,
-          navigation.viewIfLoaded.window == window,
-          window.windowScene == scene,
-          contract);
-    if (!contract) {
+          self.returnActivationInFlight,
+          self.returnAwaitingCommit,
+          targetSelected,
+          sameWindow,
+          sameScene,
+          restoreAdmitted);
+    if (!restoreAdmitted) {
         return NO;
     }
     return [self restoreCapturedOriginAndClearWithEvent:
-        @"return-origin-restored"];
+        restorationEvent];
+}
+
+- (BOOL)restoreOriginIfNavigationWillRevealRoot:
+        (id)navigationController {
+    return [self restoreOriginIfNavigation:navigationController
+                      rootObservationEvent:
+                          @"return-root-will-appear-observed"
+                          restorationEvent:
+                          @"return-origin-restored-before-list-appear"];
+}
+
+- (BOOL)restoreOriginIfNavigationReturnedToRoot:
+        (id)navigationController {
+    return [self restoreOriginIfNavigation:navigationController
+                      rootObservationEvent:@"return-root-observed"
+                          restorationEvent:@"return-origin-restored"];
 }
 
 @end

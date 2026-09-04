@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import <objc/runtime.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -33,5 +34,11 @@ typedef NS_ENUM(NSUInteger, MFWeChatNicknameProviderReason) {
 // displays it and deliberately does not query the public WeChat alias field.
 FOUNDATION_EXPORT MFWeChatNicknameProviderResult *
 MFWeChatCopyConversationNickname(id _Nullable conversationObject);
+
+FOUNDATION_EXPORT MFWeChatNicknameProviderResult *
+MFWeChatCopyConversationNicknameUsingImplementation(
+    id _Nullable conversationObject,
+    IMP _Nullable admittedImplementation
+);
 
 NS_ASSUME_NONNULL_END

@@ -3,7 +3,6 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_CONTROL="$MF_PROJECT_DIR/control"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_CONTEXT="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.h"
 MF_PRESENTER_H="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.h"
@@ -26,8 +25,6 @@ reject() {
     fi
 }
 
-grep -Fxq -- 'Version: 0.8.8-193' "$MF_CONTROL" ||
-    fail "191 must retain the 184 atomic reveal contract"
 require "$MF_MAKEFILE" \
     'SmallWindow/Core/MFSmallWindowBootstrapRevealPolicy.c' \
     "the atomic reveal policy must ship in the tweak"

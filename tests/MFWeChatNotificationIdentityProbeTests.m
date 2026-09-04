@@ -130,6 +130,58 @@ int main(void) {
                     rangeOfString:@"private-message-body"].location ==
                     NSNotFound,
                  @"fingerprint diagnostics must not expose message bodies");
+
+        NSMutableData *challengeToken = [NSMutableData dataWithLength:32];
+        memset(challengeToken.mutableBytes, 0x6b, challengeToken.length);
+        NSDictionary *challenged = MFNotificationIdentityChallengeDiagnostic(@{
+            @"context": @{
+                @"threadIdentifier": @"private-thread-value",
+                @"payload": @"private-message-body"
+            }
+        }, ^NSArray<NSData *> *(NSString *candidate, NSString *path) {
+            (void)candidate;
+            (void)path;
+            return @[challengeToken];
+        });
+        NSArray *candidateTokens = challenged[@"candidateTokens"];
+        MFAssert(candidateTokens.count == 1 &&
+                     [candidateTokens.firstObject isEqualToData:challengeToken],
+                 @"production challenge traversal must return one deduplicated identity token");
+        MFAssert([challenged.description
+                    rangeOfString:@"private-thread-value"].location ==
+                    NSNotFound &&
+                 [challenged.description
+                    rangeOfString:@"private-message-body"].location ==
+                    NSNotFound,
+                 @"production challenge traversal must not return raw values");
+
+        NSDictionary *QQChallenge = MFNotificationIdentityChallengeDiagnostic(@{
+            @"context": @{
+                @"peerUid": @"qq-private-peer",
+                @"payload": @"private-message-body"
+            }
+        }, ^NSArray<NSData *> *(NSString *candidate, NSString *path) {
+            (void)path;
+            if ([candidate isEqualToString:@"qq-private-peer"]) {
+                return @[challengeToken];
+            }
+            return nil;
+        });
+        MFAssert([QQChallenge[@"candidateTokens"] count] == 1,
+                 @"QQ peerUid must be admitted without tokenizing payload text");
+        NSArray *candidateShapes = QQChallenge[@"candidateShapes"];
+        MFAssert(candidateShapes.count == 1 &&
+                     [candidateShapes.firstObject[@"path"]
+                        containsString:@"peerUid"] &&
+                     [candidateShapes.firstObject[@"length"]
+                        unsignedIntegerValue] == 15 &&
+                     [candidateShapes.firstObject[@"decimalRunLengths"]
+                        count] == 0,
+                 @"challenge diagnostics must expose only bounded path and shape metadata");
+        MFAssert([candidateShapes.description
+                    rangeOfString:@"qq-private-peer"].location == NSNotFound,
+                 @"challenge shape diagnostics must not expose candidate values");
+
     }
     NSLog(@"MFWeChatNotificationIdentityProbeTests passed");
     return 0;

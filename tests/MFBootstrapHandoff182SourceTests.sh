@@ -3,7 +3,6 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_CONTROL="$MF_PROJECT_DIR/control"
 MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m"
 MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
 MF_BOOTSTRAP="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+BootstrapHandoff.inc"
@@ -32,8 +31,6 @@ reject() {
     fi
 }
 
-grep -Fxq -- 'Version: 0.8.8-193' "$MF_CONTROL" ||
-    fail "191 must retain the 182 Bootstrap handoff contract"
 require "$MF_SERVICE" '#import "MFSceneSurfaceHandoffRegistry.h"' \
     "the worker must use the exact handoff registry"
 require "$MF_SERVICE" \

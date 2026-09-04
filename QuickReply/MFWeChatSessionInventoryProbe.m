@@ -1,7 +1,8 @@
 #import "MFWeChatSessionInventoryProbe.h"
 #import "MFABICapabilityResolver.h"
 #import "MFABIContractMetadata.h"
-#import "MFWeChatConversationAdapter.h"
+#import "MFWeChatDisplayCapabilityRegistry.h"
+#import "MFWeChatLiveDisplayProducer.h"
 #import "MFQuickReplyLimits.h"
 #import "MFQuickReplyPlatform.h"
 
@@ -57,6 +58,11 @@ typedef int64_t (*MFInventoryUnreadCountIMP)(id, SEL, id);
 @property (nonatomic, assign) BOOL invocationFinished;
 @property (nonatomic, assign) BOOL abiMetadataEmitted;
 @property (nonatomic, assign) BOOL capability190MetadataEmitted;
+@property (nonatomic, strong, nullable) MFWeChatDisplayCapabilityRegistry *displayCapabilities;
+@property (nonatomic, assign) BOOL activationSurfaceMetadataEmitted;
+@property (nonatomic, assign) BOOL runtimeShapeMetadataEmitted;
+@property (nonatomic, assign) BOOL eventRefreshScheduled;
+@property (nonatomic, copy) NSString *pendingRefreshReason;
 - (void)runInventoryAttempt:(NSUInteger)attempt;
 - (void)scheduleInventoryAttempt:(NSUInteger)attempt
                             delay:(NSTimeInterval)delay
@@ -86,26 +92,6 @@ static const void *MFInventoryNormalizedIMP(IMP implementation) {
 #else
     return (const void *)implementation;
 #endif
-}
-
-static Class MFInventoryDirectMethodOwner(Class lookupClass, SEL selector) {
-    for (Class current = lookupClass; current != Nil;
-         current = class_getSuperclass(current)) {
-        unsigned int count = 0;
-        Method *methods = class_copyMethodList(current, &count);
-        BOOL found = NO;
-        for (unsigned int index = 0; index < count; index += 1) {
-            if (method_getName(methods[index]) == selector) {
-                found = YES;
-                break;
-            }
-        }
-        free(methods);
-        if (found) {
-            return current;
-        }
-    }
-    return Nil;
 }
 
 static BOOL MFInventoryClassBelongsToFamily(Class runtimeClass,
@@ -647,58 +633,6 @@ static BOOL MFInventoryMethodSignatureMatches(
     return YES;
 }
 
-static BOOL MFInventoryMethodContract(
-    Class candidateClass,
-    SEL selector,
-    BOOL classMethod,
-    const char *expectedTypes,
-    unsigned int expectedArgumentCount,
-    Class expectedOwner,
-    NSString *expectedImage,
-    uintptr_t expectedOffset,
-    Method *methodOut,
-    IMP *implementationOut
-) {
-    if (candidateClass == Nil || selector == NULL || expectedTypes == NULL ||
-        expectedOwner == Nil || expectedImage.length == 0) {
-        return NO;
-    }
-    Method method = classMethod ?
-        class_getClassMethod(candidateClass, selector) :
-        class_getInstanceMethod(candidateClass, selector);
-    Class lookupClass = classMethod ? object_getClass(candidateClass) :
-        candidateClass;
-    Class owner = method == NULL ? Nil :
-        MFInventoryDirectMethodOwner(lookupClass, selector);
-    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
-    IMP implementation = method == NULL ? NULL :
-        method_getImplementation(method);
-    const void *normalized = implementation == NULL ? NULL :
-        MFInventoryNormalizedIMP(implementation);
-    Dl_info imageInfo = {0};
-    BOOL locationKnown = normalized != NULL &&
-        dladdr(normalized, &imageInfo) != 0 &&
-        imageInfo.dli_fname != NULL && imageInfo.dli_fbase != NULL &&
-        (uintptr_t)normalized >= (uintptr_t)imageInfo.dli_fbase;
-    NSString *image = locationKnown ?
-        [NSString stringWithUTF8String:imageInfo.dli_fname].lastPathComponent :
-        @"";
-    uintptr_t offset = locationKnown ?
-        (uintptr_t)normalized - (uintptr_t)imageInfo.dli_fbase : 0;
-    BOOL accepted = method != NULL && owner == expectedOwner &&
-        types != NULL && strcmp(types, expectedTypes) == 0 &&
-        method_getNumberOfArguments(method) == expectedArgumentCount &&
-        implementation != NULL && locationKnown &&
-        [image isEqualToString:expectedImage] && offset == expectedOffset;
-    if (methodOut != NULL) {
-        *methodOut = accepted ? method : NULL;
-    }
-    if (implementationOut != NULL) {
-        *implementationOut = accepted ? implementation : NULL;
-    }
-    return accepted;
-}
-
 static NSDictionary<NSString *, id> *MFInventoryABI189ClassSnapshot(
     NSString *className
 ) {
@@ -896,8 +830,14 @@ static void MFInventoryEmitCapability190Metadata(void) {
         return;
     }
 
-    UINavigationController *activationNavigationController =
-        MFInventoryEmitActivationSurfaceSnapshot();
+    UINavigationController *activationNavigationController = nil;
+    BOOL activationSurfaceSampled = NO;
+    if (!self.activationSurfaceMetadataEmitted) {
+        self.activationSurfaceMetadataEmitted = YES;
+        activationSurfaceSampled = YES;
+        activationNavigationController =
+            MFInventoryEmitActivationSurfaceSnapshot();
+    }
 
     Class serviceCenterClass = NSClassFromString(@"MMServiceCenter");
     Class contextClass = NSClassFromString(@"MMContext");
@@ -921,73 +861,63 @@ static void MFInventoryEmitCapability190Metadata(void) {
         NSSelectorFromString(@"isInChatBox");
     SEL methodSignatureSelector =
         NSSelectorFromString(@"methodSignatureForSelector:");
-    SEL shortPushSelector = NSSelectorFromString(
-        @"PushLogicControllerByContact:navigationController:animated:jumpToLocationNode:");
-    SEL fullPushSelector = NSSelectorFromString(
-        @"PushLogicControllerByContact:navigationController:animated:jumpToLocationNode:reuse:extraInfo:completion:");
-    IMP defaultCenterImplementation = NULL;
-    IMP getServiceImplementation = NULL;
-    IMP methodSignatureImplementation = NULL;
-    IMP countImplementation = NULL;
-    IMP indexImplementation = NULL;
-    IMP sessionInfoContactImplementation = NULL;
-    IMP sessionInfoUsernameImplementation = NULL;
-    IMP sessionInfoIsChatSessionImplementation = NULL;
-    IMP sessionInfoIsHiddenImplementation = NULL;
-    IMP sessionInfoIsInChatBoxImplementation = NULL;
-    Class serviceCenterMetaclass = object_getClass(serviceCenterClass);
-    BOOL defaultCenterContract = MFInventoryMethodContract(
-        serviceCenterClass, defaultCenterSelector, YES, "@@:", 2,
-        serviceCenterMetaclass,
-        @"GMLite-90786a3f84f28c65-MiYou.dylib",
-        MFInventoryDefaultCenterOffset, NULL, &defaultCenterImplementation);
-    BOOL getServiceContract = MFInventoryMethodContract(
-        contextClass, getServiceSelector, NO, "@24@0:8#16", 3,
-        contextClass, @"WeChat", MFInventoryContextGetServiceOffset,
-        NULL, &getServiceImplementation);
-    BOOL methodSignatureContract = MFInventoryMethodContract(
-        serviceWrapperClass, methodSignatureSelector, NO, "@24@0:8:16", 3,
-        serviceWrapperClass, @"WeChat",
-        MFInventoryWrapperMethodSignatureOffset,
-        NULL, &methodSignatureImplementation);
-    BOOL countContract = MFInventoryMethodContract(
-        sessionManagerClass, countSelector, NO, "I16@0:8", 2,
-        sessionManagerClass, @"WeChat", MFInventoryGetSessionCountOffset,
-        NULL, &countImplementation);
-    BOOL indexContract = MFInventoryMethodContract(
-        sessionManagerClass, indexSelector, NO, "@20@0:8I16", 3,
-        sessionManagerClass, @"WeChat", MFInventoryGetSessionAtIndexOffset,
-        NULL, &indexImplementation);
-    BOOL lookupContract = MFInventoryMethodContract(
-        sessionManagerClass, lookupSelector, NO, "@24@0:8@16", 3,
-        sessionManagerClass, @"WeChat", MFInventoryGetSessionByUsernameOffset,
-        NULL, NULL);
-    BOOL sessionInfoContactContract = MFInventoryMethodContract(
-        sessionInfoClass, sessionInfoContactSelector, NO, "@16@0:8", 2,
-        sessionInfoClass, @"WeChat", MFInventorySessionInfoContactOffset,
-        NULL, &sessionInfoContactImplementation);
-    BOOL sessionInfoUsernameContract = MFInventoryMethodContract(
-        sessionInfoClass, sessionInfoUsernameSelector, NO, "@16@0:8", 2,
-        sessionInfoClass, @"WeChat", MFInventorySessionInfoUsernameOffset,
-        NULL, &sessionInfoUsernameImplementation);
-    BOOL sessionInfoIsChatSessionContract = MFInventoryMethodContract(
-        sessionInfoClass, sessionInfoIsChatSessionSelector, NO, "B16@0:8", 2,
-        sessionInfoClass, @"WeChat",
-        MFInventorySessionInfoIsChatSessionOffset,
-        NULL, &sessionInfoIsChatSessionImplementation);
-    BOOL sessionInfoIsHiddenContract = MFInventoryMethodContract(
-        sessionInfoClass, sessionInfoIsHiddenSelector, NO, "B16@0:8", 2,
-        sessionInfoClass, @"WeChat", MFInventorySessionInfoIsHiddenOffset,
-        NULL, &sessionInfoIsHiddenImplementation);
-    BOOL sessionInfoIsInChatBoxContract = MFInventoryMethodContract(
-        sessionInfoClass, sessionInfoIsInChatBoxSelector, NO, "B16@0:8", 2,
-        sessionInfoClass, @"WeChat", MFInventorySessionInfoIsInChatBoxOffset,
-        NULL, &sessionInfoIsInChatBoxImplementation);
-    BOOL allContracts = defaultCenterContract && getServiceContract &&
-        methodSignatureContract && countContract && indexContract &&
-        sessionInfoContactContract && sessionInfoUsernameContract &&
-        sessionInfoIsChatSessionContract && sessionInfoIsHiddenContract &&
-        sessionInfoIsInChatBoxContract;
+    SEL sourcePushSelector = NSSelectorFromString(
+        @"PushOtherBaseMsgControllerByContact:navigationController:animated:");
+    MFWeChatDisplayCapabilityRegistry *displayCapabilities =
+        self.displayCapabilities;
+    BOOL capabilityCacheHit = displayCapabilities != nil;
+    if (displayCapabilities == nil) {
+        displayCapabilities =
+            [MFWeChatDisplayCapabilityRegistry resolveCurrentRuntime];
+        if (displayCapabilities.inventoryReady &&
+            displayCapabilities.nicknameReady &&
+            displayCapabilities.avatarReady) {
+            self.displayCapabilities = displayCapabilities;
+        }
+    }
+    IMP defaultCenterImplementation = [displayCapabilities
+        implementationForCapability:MFWeChatDisplayCapabilityDefaultCenter];
+    IMP getServiceImplementation = [displayCapabilities
+        implementationForCapability:
+            MFWeChatDisplayCapabilityContextGetService];
+    IMP methodSignatureImplementation = [displayCapabilities
+        implementationForCapability:
+            MFWeChatDisplayCapabilityWrapperMethodSignature];
+    IMP countImplementation = [displayCapabilities
+        implementationForCapability:MFWeChatDisplayCapabilitySessionCount];
+    IMP indexImplementation = [displayCapabilities
+        implementationForCapability:MFWeChatDisplayCapabilitySessionAtIndex];
+    IMP sessionInfoContactImplementation = [displayCapabilities
+        implementationForCapability:
+            MFWeChatDisplayCapabilitySessionInfoContact];
+    IMP sessionInfoUsernameImplementation = [displayCapabilities
+        implementationForCapability:
+            MFWeChatDisplayCapabilitySessionInfoUsername];
+    IMP sessionInfoIsChatSessionImplementation = [displayCapabilities
+        implementationForCapability:
+            MFWeChatDisplayCapabilityIsChatSession];
+    IMP sessionInfoIsHiddenImplementation = [displayCapabilities
+        implementationForCapability:MFWeChatDisplayCapabilityIsHidden];
+    IMP sessionInfoIsInChatBoxImplementation = [displayCapabilities
+        implementationForCapability:MFWeChatDisplayCapabilityIsInChatBox];
+    BOOL defaultCenterContract = defaultCenterImplementation != NULL;
+    BOOL getServiceContract = getServiceImplementation != NULL;
+    BOOL methodSignatureContract = methodSignatureImplementation != NULL;
+    BOOL countContract = countImplementation != NULL;
+    BOOL indexContract = indexImplementation != NULL;
+    BOOL lookupContract = [displayCapabilities implementationForCapability:
+        MFWeChatDisplayCapabilitySessionByUsername] != NULL;
+    BOOL sessionInfoContactContract =
+        sessionInfoContactImplementation != NULL;
+    BOOL sessionInfoUsernameContract =
+        sessionInfoUsernameImplementation != NULL;
+    BOOL sessionInfoIsChatSessionContract =
+        sessionInfoIsChatSessionImplementation != NULL;
+    BOOL sessionInfoIsHiddenContract =
+        sessionInfoIsHiddenImplementation != NULL;
+    BOOL sessionInfoIsInChatBoxContract =
+        sessionInfoIsInChatBoxImplementation != NULL;
+    BOOL allContracts = displayCapabilities.inventoryReady;
     if (!self.abiMetadataEmitted) {
         self.abiMetadataEmitted = YES;
         MFInventoryEmitABI189Metadata();
@@ -1034,10 +964,8 @@ static void MFInventoryEmitCapability190Metadata(void) {
     BOOL logicManagerExactClass = NO;
     BOOL logicManagerClassFamily = NO;
     BOOL logicManagerSameObjectAsSessionManager = NO;
-    BOOL logicShortSignatureReturned = NO;
-    BOOL logicShortSignatureMatches = NO;
-    BOOL logicFullSignatureReturned = NO;
-    BOOL logicFullSignatureMatches = NO;
+    BOOL logicSourcePushSignatureReturned = NO;
+    BOOL logicSourcePushSignatureMatches = NO;
     NSUInteger logicManagerExceptionCount = 0;
     BOOL countReturned = NO;
     uint32_t reportedCount = 0;
@@ -1184,8 +1112,6 @@ static void MFInventoryEmitCapability190Metadata(void) {
             exceptionCount += 1;
         }
     }
-    BOOL contactResolutionContextContract = serviceWrapperExactClass &&
-        lookupContract && lookupSignatureMatches && exceptionCount == 0;
     NSLog(@"[MeiFlow] quick-reply-contact-resolution-context event=session-manager-service serviceReturned=%d serviceWrapperExactClass=%d sessionManagerClassFamily=%d lookupContract=%d lookupSignatureReturned=%d lookupSignatureMatches=%d lookupSignature=%@ resultApplied=0 anchorMutated=0 navigationMutated=0 managerMessageInvoked=0 usernameLogged=0 nicknameLogged=0 contentCaptured=0",
           getServiceReturned, serviceWrapperExactClass,
           sessionManagerClassFamily, lookupContract,
@@ -1199,44 +1125,35 @@ static void MFInventoryEmitCapability190Metadata(void) {
           unreadCountSignatureSummary);
     NSString *logicManagerClassChain =
         MFInventoryClassChainSummary(logicManagerService);
-    NSString *logicShortSignatureSummary = @"none";
-    NSString *logicFullSignatureSummary = @"none";
+    NSString *logicSourcePushSignatureSummary = @"none";
     if (logicManagerServiceWrapperExactClass) {
         @try {
-            NSMethodSignature *shortSignature =
+            NSMethodSignature *sourcePushSignature =
                 ((MFInventorySignatureIMP)(void *)
                     methodSignatureImplementation)(logicManagerService,
-                        methodSignatureSelector, shortPushSelector);
-            NSMethodSignature *fullSignature =
-                ((MFInventorySignatureIMP)(void *)
-                    methodSignatureImplementation)(logicManagerService,
-                        methodSignatureSelector, fullPushSelector);
-            logicShortSignatureReturned = shortSignature != nil;
-            logicFullSignatureReturned = fullSignature != nil;
-            const char *shortArgumentTypes[] =
-                {"@", ":", "@", "@", "B", "@"};
-            const char *fullArgumentTypes[] =
-                {"@", ":", "@", "@", "B", "@", "B", "@", "@?"};
-            logicShortSignatureMatches = MFInventoryMethodSignatureMatches(
-                shortSignature, "v", 6, shortArgumentTypes);
-            logicFullSignatureMatches = MFInventoryMethodSignatureMatches(
-                fullSignature, "v", 9, fullArgumentTypes);
-            logicShortSignatureSummary =
-                MFInventoryMethodSignatureSummary(shortSignature);
-            logicFullSignatureSummary =
-                MFInventoryMethodSignatureSummary(fullSignature);
+                        methodSignatureSelector, sourcePushSelector);
+            logicSourcePushSignatureReturned =
+                sourcePushSignature != nil;
+            const char *sourcePushArgumentTypes[] =
+                {"@", ":", "@", "@", "B"};
+            logicSourcePushSignatureMatches =
+                MFInventoryMethodSignatureMatches(
+                    sourcePushSignature, "v", 5,
+                    sourcePushArgumentTypes);
+            logicSourcePushSignatureSummary =
+                MFInventoryMethodSignatureSummary(sourcePushSignature);
         } @catch (__unused NSException *exception) {
             logicManagerExceptionCount += 1;
         }
     }
-    NSLog(@"[MeiFlow] quick-reply-activation-context event=manager-service contextExactClass=%d getServiceContract=%d logicManagerClassAvailable=%d serviceReturned=%d serviceClassChain=%@ serviceWrapperExactClass=%d exactManagerClass=%d managerClassFamily=%d sameObjectAsSessionManager=%d shortSignatureReturned=%d shortSignatureMatches=%d shortSignature=%@ fullSignatureReturned=%d fullSignatureMatches=%d fullSignature=%@ exceptionCount=%lu main=1 observerOnly=1 privateInvocation=1 serviceLookupOnly=1 signatureRead=1 managerMessageInvoked=0 objectAddressLogged=0 identityLogged=0 contentCaptured=0 navigationMutated=0 dockInteractionMutated=0 rebindCompleteMutated=0",
+    NSLog(@"[MeiFlow] quick-reply-activation-context event=manager-service contextExactClass=%d getServiceContract=%d logicManagerClassAvailable=%d serviceReturned=%d serviceClassChain=%@ serviceWrapperExactClass=%d exactManagerClass=%d managerClassFamily=%d sameObjectAsSessionManager=%d sourcePushSignatureReturned=%d sourcePushSignatureMatches=%d sourcePushSignature=%@ exceptionCount=%lu main=1 observerOnly=1 privateInvocation=1 serviceLookupOnly=1 signatureRead=1 managerMessageInvoked=0 objectAddressLogged=0 identityLogged=0 contentCaptured=0 navigationMutated=0 dockInteractionMutated=0 rebindCompleteMutated=0",
           contextExactClass, getServiceContract, logicManagerClassAvailable,
           logicManagerServiceReturned, logicManagerClassChain,
           logicManagerServiceWrapperExactClass, logicManagerExactClass,
           logicManagerClassFamily, logicManagerSameObjectAsSessionManager,
-          logicShortSignatureReturned, logicShortSignatureMatches,
-          logicShortSignatureSummary, logicFullSignatureReturned,
-          logicFullSignatureMatches, logicFullSignatureSummary,
+          logicSourcePushSignatureReturned,
+          logicSourcePushSignatureMatches,
+          logicSourcePushSignatureSummary,
           (unsigned long)logicManagerExceptionCount);
     BOOL forwardingSignaturesMatch = serviceWrapperExactClass &&
         countSignatureMatches && indexSignatureMatches;
@@ -1464,8 +1381,15 @@ static void MFInventoryEmitCapability190Metadata(void) {
     NSString *contactClassSummary = sortedContactClasses.count == 0 ?
         @"none" :
         [sortedContactClasses componentsJoinedByString:@","];
-    MFInventoryEmitSessionInfoABIMetadata(observedSessionInfoClass);
-    MFInventoryEmitContactNicknameABIMetadata(observedExactContactClass);
+    BOOL runtimeShapeMetadataEmittedNow = NO;
+    if (!self.runtimeShapeMetadataEmitted &&
+        observedSessionInfoClass != Nil &&
+        observedExactContactClass != Nil) {
+        self.runtimeShapeMetadataEmitted = YES;
+        runtimeShapeMetadataEmittedNow = YES;
+        MFInventoryEmitSessionInfoABIMetadata(observedSessionInfoClass);
+        MFInventoryEmitContactNicknameABIMetadata(observedExactContactClass);
+    }
     BOOL enumerationComplete = countWithinBound &&
         enumeratedCount == (NSUInteger)reportedCount && nilCount == 0 &&
         exactSessionInfoCount == (NSUInteger)reportedCount &&
@@ -1482,17 +1406,17 @@ static void MFInventoryEmitCapability190Metadata(void) {
     BOOL activationContextContract =
         activationNavigationController != nil && contextExactClass &&
         getServiceContract && logicManagerServiceWrapperExactClass &&
-        logicShortSignatureMatches && logicFullSignatureMatches &&
+        logicSourcePushSignatureMatches &&
         logicManagerExceptionCount == 0;
+    id routeManagerProxy =
+        logicManagerServiceWrapperExactClass &&
+        logicSourcePushSignatureMatches &&
+        logicManagerExceptionCount == 0 ? logicManagerService : nil;
     if (identityMappingComplete) {
-        [[MFWeChatConversationAdapter sharedAdapter]
-            rebindEnumeratedConversationCandidates:rebindCandidates
-            navigationController:activationContextContract ?
-                activationNavigationController : nil
-            managerProxy:activationContextContract ?
-                logicManagerService : nil
-            contactResolutionManagerProxy:
-                contactResolutionContextContract ? sessionManager : nil];
+        [[MFWeChatLiveDisplayProducer sharedProducer]
+            publishInventoryCandidates:rebindCandidates
+            capabilities:displayCapabilities
+            routeManagerProxy:routeManagerProxy];
     }
     NSLog(@"[MeiFlow] quick-reply-session-inventory event=completed defaultCenterReturned=%d contextExactClass=%d contextClassChain=%@ getServiceReturned=%d serviceWrapperExactClass=%d sessionManagerExactClass=%d sessionManagerClassFamily=%d sessionManagerClassChain=%@ countSignatureReturned=%d countSignatureMatches=%d countSignature=%@ indexSignatureReturned=%d indexSignatureMatches=%d indexSignature=%@ forwardingSignaturesMatch=%d invocationRoute=%@ countReturned=%d countWithinBound=%d reportedCount=%u enumeratedCount=%lu visiblePrimarySessionCount=%lu chatSessionCount=%lu nonChatSessionCount=%lu hiddenSessionCount=%lu inChatBoxCount=%lu visibilityContractFailureCount=%lu nilCount=%lu exactContactCount=%lu otherClassCount=%lu returnedClasses=%@ sessionInfoContactContract=%d sessionInfoContactReturnedCount=%lu sessionInfoContactNilCount=%lu sessionInfoContactExactClassCount=%lu sessionInfoContactOtherClassCount=%lu sessionInfoContactClasses=%@ sessionInfoUsernameContract=%d sessionInfoUsernameAttemptedCount=%lu sessionInfoUsernameNilCount=%lu sessionInfoUsernameStringCount=%lu sessionInfoUsernameNonStringCount=%lu sessionInfoUsernameEmptyCount=%lu sessionInfoUsernameLength1To16Count=%lu sessionInfoUsernameLength17To32Count=%lu sessionInfoUsernameLength33To64Count=%lu sessionInfoUsernameLength65To128Count=%lu sessionInfoUsernameLength129OrMoreCount=%lu usernameValueLogged=0 usernameDisplayed=0 usernamePersisted=0 usernameTransmitted=0 exceptionCount=%lu sessionCountSafetyLimit=%u enumeratedReportedCount=1 primaryListStructuralFilter=1 isChatSessionDiagnosticOnly=1 nonemptyVisibleInventory=%d maximumClassChainDepth=8 main=1 privateInvocation=1 objectClassRead=1 signatureRead=1 visibilityValueRead=1 contactObjectRead=1 usernameValueRead=1 contentCaptured=0 snapshotPublished=0 navigationMutated=0",
           defaultCenterReturned, contextExactClass, contextClassChain,
@@ -1541,15 +1465,17 @@ static void MFInventoryEmitCapability190Metadata(void) {
           (unsigned long)unreadNegativeValueCount,
           (unsigned long)unreadExceptionCount,
           identityMappingComplete);
-    NSLog(@"[MeiFlow] quick-reply-session-inventory event=rebind-handoff candidates=%lu enumerationComplete=%d nonemptyVisibleInventory=%d identityMappingComplete=%d activationContextContract=%d navigationAnchor=%d managerProxyAnchor=%d shortSignature=%d fullSignature=%d identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 contentCaptured=0",
+    NSLog(@"[MeiFlow] quick-reply-session-inventory event=rebind-handoff candidates=%lu enumerationComplete=%d nonemptyVisibleInventory=%d identityMappingComplete=%d activationContextContract=%d navigationAnchor=%d managerProxyAnchor=%d sourcePushSignature=%d capabilityCacheHit=%d activationSurfaceSampled=%d runtimeShapeMetadataEmittedNow=%d identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 contentCaptured=0",
           (unsigned long)rebindCandidates.count, enumerationComplete,
           nonemptyVisibleInventory, identityMappingComplete,
           activationContextContract,
           activationNavigationController != nil,
           logicManagerService != nil,
-          logicShortSignatureMatches,
-          logicFullSignatureMatches);
-    if (identityMappingComplete && activationContextContract) {
+          logicSourcePushSignatureMatches,
+          capabilityCacheHit,
+          activationSurfaceSampled,
+          runtimeShapeMetadataEmittedNow);
+    if (identityMappingComplete) {
         self.invocationFinished = YES;
     } else {
         [self scheduleInventoryAttempt:attempt + 1
@@ -1602,9 +1528,51 @@ static void MFInventoryEmitCapability190Metadata(void) {
         return;
     }
     self.started = YES;
+    [[NSNotificationCenter defaultCenter]
+        addObserver:self
+           selector:@selector(applicationDidBecomeActive:)
+               name:UIApplicationDidBecomeActiveNotification
+             object:nil];
     [self scheduleInventoryAttempt:0
                              delay:MFInventoryInitialDelay
                             reason:@"wechat-process-started"];
+}
+
+- (void)applicationDidBecomeActive:(__unused NSNotification *)notification {
+    [self requestRefreshForReason:@"application-did-become-active"];
+}
+
+- (void)requestRefreshForReason:(NSString *)reason {
+    if (!NSThread.isMainThread) {
+        NSString *reasonCopy = [reason copy];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self requestRefreshForReason:reasonCopy];
+        });
+        return;
+    }
+    if (!self.started || !MFInventoryHostMatches()) {
+        return;
+    }
+    self.pendingRefreshReason = reason.length > 0 ? reason : @"event";
+    if (self.eventRefreshScheduled) {
+        return;
+    }
+    self.eventRefreshScheduled = YES;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(0.18 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil) {
+            return;
+        }
+        strongSelf.eventRefreshScheduled = NO;
+        strongSelf.invocationFinished = NO;
+        NSString *refreshReason = strongSelf.pendingRefreshReason ?: @"event";
+        strongSelf.pendingRefreshReason = nil;
+        NSLog(@"[MeiFlow] quick-reply-session-inventory event=event-refresh reason=%@ debounceMs=180 periodicTimer=0 identityLogged=0 contentCaptured=0",
+              refreshReason);
+        [strongSelf runInventoryAttempt:0];
+    });
 }
 
 @end

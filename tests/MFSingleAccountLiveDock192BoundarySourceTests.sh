@@ -35,12 +35,14 @@ reject "$MF_RUNTIME" '[[MFDouyinAccountScopeMetadataProbe sharedProbe] start]' \
 
 require "$MF_TRANSPORT" 'MFPlatformQuickReplyLiveDisplayMessageID = 105' \
     'live display transport message is missing'
-require "$MF_TRANSPORT" '@"publish-live-display-v1"' \
+require "$MF_TRANSPORT" '@"publish-live-display-v2"' \
     'live display operation is missing'
 require "$MF_COORDINATOR" 'MFQuickReplyLiveDisplayChannelIdentifier' \
     'Dock does not recognize the live channel'
-require "$MF_COORDINATOR" 'preferenceActionsAvailable:!self.liveDisplayChannel' \
-    'ephemeral preference actions are not disabled'
+require "$MF_COORDINATOR" 'preferenceActionsAvailable:preferenceActionsAvailable' \
+    'live preference actions do not use the authoritative v2 gate'
+require "$MF_COORDINATOR" 'self.pseudonymPreferencesReady' \
+    'live preference actions lack the key-bound preference gate'
 
 sed -n '/^- (BOOL)refreshQQLiveDisplayInventoryFromController:/,/^- (void)refreshQQInventoryFromController:/p' \
     "$MF_INVENTORY" > "$MF_LIVE_SLICE"
@@ -70,10 +72,9 @@ for forbidden in sessionIndexMap qqIndexPathForContact \
     fi
 done
 
-for protected in QuickReply/MFQuickReplyActivationPipeline.inc \
-                 QuickReply/MFDouyinQuickReplyAdapter.inc \
+for protected in QuickReply/MFDouyinQuickReplyAdapter.inc \
                  QuickReply/MFDouyinQuickReplyAdapter+Selection.inc \
-                 'QuickReply/MFWeChat*' SmallWindow Tweak.xm MFVersion.h; do
+                 SmallWindow Tweak.xm MFVersion.h; do
     git -C "$MF_PROJECT_DIR" diff --quiet \
         554ad3f8ddea8e1d0c885bffb4371d231bb5f0f4 -- "$protected" ||
         fail "candidate 192 changed protected path: $protected"

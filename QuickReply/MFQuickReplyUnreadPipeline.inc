@@ -1,7 +1,12 @@
 - (void)noteQQRecentContactDiagnosticEvent:(NSString *)source
                             argumentPresent:(BOOL)argumentPresent {
     (void)argumentPresent;
-    [self scheduleUnreadDiagnosticForSource:source ?: @"qq-listener"];
+    MFQQInventoryRefreshDecision refreshDecision =
+        MFQQInventoryRefreshDecisionMake(
+            MFQQInventoryEventRecentContactsChanged);
+    if (refreshDecision.scheduleFullReplacement) {
+        [self scheduleUnreadDiagnosticForSource:source ?: @"qq-listener"];
+    }
 }
 
 - (void)scheduleUnreadDiagnosticForSource:(NSString *)source {

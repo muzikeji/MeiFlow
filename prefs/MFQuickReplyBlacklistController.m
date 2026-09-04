@@ -33,7 +33,7 @@ static NSString * const MFQuickReplyStoreDirectoryPath =
         @"微信会话黑名单"];
     [group setProperty:blacklistedHandles.count == 0 ?
         @"当前没有被隐藏的微信会话。在微信头像 Dock 中向下滑动头像并确认，即可将会话加入这里。" :
-        @"点击会话即可恢复到微信头像 Dock。固定、常用和后续新消息排序都不会绕过黑名单。"
+        @"点击会话即可恢复到微信头像 Dock。固定和平台原生顺序都不会绕过黑名单。"
               forKey:PSFooterTextGroupKey];
     [specifiers addObject:group];
 

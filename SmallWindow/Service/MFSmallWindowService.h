@@ -17,8 +17,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)openNotificationBundleIdentifierIfAdmissible:
     (NSString *)bundleIdentifier;
 /// Platform-isolated extension of the synchronous notification admission
-/// boundary for WeChat/QQ/Douyin. `conversationIdentifier` is always a
-/// SpringBoard-owned opaque handle, never a raw App identity. Nil preserves
+/// boundary for WeChat/QQ/Douyin. `conversationIdentifier` is a short-lived
+/// SpringBoard challenge UUID for QQ/WeChat live-v2 and a current opaque handle
+/// for Douyin legacy transport; it is never a raw App identity. Nil preserves
 /// generic per-App routing.
 - (BOOL)openNotificationBundleIdentifierIfAdmissible:
     (NSString *)bundleIdentifier

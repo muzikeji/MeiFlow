@@ -14,6 +14,8 @@
 #import "QuickReply/MFQuickReplyTransport.h"
 #import "QuickReply/MFQuickReplyPlatform.h"
 #import "QuickReply/MFQuickSessionDockCoordinator.h"
+#import "QuickReply/MFQQNotificationServiceIdentityProbe.h"
+#import "QuickReply/MFWeChatNotificationServiceIdentityProbe.h"
 #import "QuickReply/MFPlatformQuickReplyRuntime.h"
 #import "QuickReply/MFWeChatQuickReplyProbe.h"
 #import "SmallWindow/Presentation/MFKeyboardCarrierController.h"
@@ -236,6 +238,27 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
         }
         NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier;
         if (![bundleIdentifier isEqualToString:@"com.apple.springboard"]) {
+            NSString *processName =
+                NSProcessInfo.processInfo.processName ?: @"";
+            NSString *bundlePathExtension =
+                NSBundle.mainBundle.bundlePath.pathExtension.lowercaseString ?:
+                @"";
+            if (MFQQNotificationServiceProcessIdentityMatches(
+                    bundleIdentifier ?: @"",
+                    processName,
+                    bundlePathExtension)) {
+                [[MFQQNotificationServiceIdentityProbe sharedProbe]
+                    installIfPossible];
+                return;
+            }
+            if (MFWeChatNotificationServiceProcessIdentityMatches(
+                    bundleIdentifier ?: @"",
+                    processName,
+                    bundlePathExtension)) {
+                [[MFWeChatNotificationServiceIdentityProbe sharedProbe]
+                    installIfPossible];
+                return;
+            }
             if (MFShouldStartForegroundClient(bundleIdentifier)) {
                 [MFForegroundBarrageClient start];
                 [MFKeyboardClientRuntime

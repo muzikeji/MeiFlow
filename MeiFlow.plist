@@ -2,7 +2,9 @@
     Filter = {
         Bundles = (
             "com.apple.springboard",
-            "com.apple.UIKit"
+            "com.apple.UIKit",
+            "com.tencent.mqq.notificationService",
+            "com.tencent.xin.WeChatNotificationServiceExtension"
         );
     };
 }

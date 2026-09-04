@@ -56,9 +56,8 @@ static void MFTestPlatformAndKeyContracts(void) {
         @"candidate pool must follow the complete-session safety ceiling");
     MFAssert(MFQuickReplyDockVisibleSlotCount == 5,
         @"linear Dock must expose five visible slots");
-    MFAssert(MFQuickReplyDockMaximumPinnedSlotCount == 1 &&
-        MFQuickReplyDockFrequentSlotCount == 2,
-        @"linear projection must allow one pin and two frequent entries");
+    MFAssert(MFQuickReplyDockMaximumPinnedSlotCount == 1,
+        @"Dock projection must allow one pin");
 
     MFQuickReplySessionKey *left = MFKey(
         MFConversationPlatformWeChatIdentifier,

@@ -1,7 +1,7 @@
 # MeiFlow 弹幕模块
 
-长期工作规则见 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，当前事实以
-[`PROJECT.md`](../docs/PROJECT.md) 为准；本文只保留 Barrage 模块边界和文件职责。
+长期工作规则见 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，当前运行关系见
+[`ARCHITECTURE.md`](../docs/ARCHITECTURE.md)；本文只保留 Barrage 模块边界和文件职责。
 
 `Barrage/` 只负责“系统通知 -> 前台 App 单行弹幕”，不负责真 App 小窗、Scene 生命周期或
 SpringBoard 小窗入口。
@@ -34,4 +34,6 @@ Tweak.xm / BBBulletin
 - renderer 不创建第二个 App `UIWindow`，不改变原 window、root controller 或方向。
 - 通知正文只在短生命周期内存事件中传输，诊断日志不得打印正文、联系人或标题。
 
-本地纯逻辑回归入口为 `tests/MFBarrageGeometryTests.c`，由 `tests/run.sh` 执行。
+本地纯逻辑回归入口为 `tests/MFBarrageGeometryTests.c`，由 `tests/run.sh` 执行。当前完整
+测试入口存在与 Barrage 无关的历史候选版本断言问题；只修改 Barrage 时先运行聚焦几何和
+生命周期测试，不能把其他模块的已知入口失败归因于 Barrage。

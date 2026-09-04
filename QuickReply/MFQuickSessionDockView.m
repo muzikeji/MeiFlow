@@ -823,6 +823,9 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
         index >= self.displayItems.count) {
         return;
     }
+    if (!currentItem.isPinned) {
+        return;
+    }
     if (index == 0) {
         [self.scrollView setContentOffset:CGPointZero animated:YES];
         return;

@@ -1,0 +1,79 @@
+#!/bin/sh
+set -eu
+
+MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
+MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
+MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
+MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
+MF_TRANSPORT_HEADER="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.h"
+MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
+MF_QQ_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFQQQuickReplyAdapter+Inventory.inc"
+MF_WECHAT="$MF_PROJECT_DIR/QuickReply/MFWeChatLiveDisplayProducer.m"
+MF_DOUYIN="$MF_PROJECT_DIR/QuickReply/MFDouyinQuickReplyAdapter.inc"
+MF_SERVICE=$(mktemp /private/tmp/mf-notification-live-v2-service.XXXXXX)
+trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
+
+fail() {
+    echo "MFNotificationLiveV2SourceTests failed: $1" >&2
+    exit 1
+}
+
+require() {
+    grep -Fq "$2" "$1" || fail "$3"
+}
+
+reject() {
+    if grep -Fq "$2" "$1"; then
+        fail "$3"
+    fi
+}
+
+require "$MF_MAKEFILE" 'QuickReply/MFNotificationIdentityChallenge.m' \
+    'notification token implementation is omitted from the production target'
+require "$MF_NOTIFICATION" 'MFNotificationIdentityChallengeDiagnostic(' \
+    'notification object graphs are not converted to bounded one-time tokens'
+require "$MF_NOTIFICATION" 'registerNotificationIdentityChallengeForBundleIdentifier:' \
+    'QQ/WeChat notification admission does not register a short-lived challenge'
+require "$MF_SERVICE" 'enqueueNotificationActivationForBundleIdentifier:' \
+    'post-surface routing does not resolve the current generation challenge'
+require "$MF_TRANSPORT_HEADER" 'clientRecordID' \
+    'current-generation notification resolution has no client record contract'
+require "$MF_TRANSPORT" '@"notification-lookup"' \
+    'transport has no authenticated notification lookup command phase'
+require "$MF_TRANSPORT" 'currentOpaqueHandleForClientRecordID:' \
+    'lookup response is not rebound through the current live-state mapping'
+require "$MF_RUNTIME" 'notificationIdentityCandidates' \
+    'QQ does not expose current process-local identity candidates to its resolver'
+require "$MF_QQ_INVENTORY" '@"identityCandidates"' \
+    'QQ current resolver does not build value-only identity candidate records'
+require "$MF_WECHAT" 'identityCandidates' \
+    'WeChat does not expose current process-local identity candidates to its resolver'
+
+MF_WECHAT_NOTIFICATION_REGION=$(sed -n \
+    '/MFNotificationWeChatBundleIdentifier/,/MFNotificationQQBundleIdentifier/p' \
+    "$MF_NOTIFICATION")
+printf '%s\n' "$MF_WECHAT_NOTIFICATION_REGION" |
+    grep -Fq 'MFQuickReplySpringBoardStore' &&
+    fail 'WeChat notification admission still reads the legacy Store'
+
+MF_QQ_NOTIFICATION_REGION=$(sed -n \
+    '/MFNotificationQQBundleIdentifier/,/MFNotificationDouyinBundleIdentifier/p' \
+    "$MF_NOTIFICATION")
+printf '%s\n' "$MF_QQ_NOTIFICATION_REGION" |
+    grep -Fq 'storeForPlatformBundleIdentifier' &&
+    fail 'QQ notification admission still reads the legacy Store'
+
+reject "$MF_SERVICE" '[MFQuickReplyTransport latestSpringBoardSnapshotDictionary]' \
+    'SmallWindow still reads the retired WeChat snapshot'
+reject "$MF_SERVICE" '[MFQuickReplyTransport enqueueActivationForOpaqueSessionHandle:' \
+    'post-surface WeChat activation still uses the retired transport'
+
+require "$MF_NOTIFICATION" 'opaqueHandleForNotificationThreadIdentifier:' \
+    'Douyin legacy notification identity route was removed'
+reject "$MF_DOUYIN" 'NSSelectorFromString(@"create")' \
+    'Douyin factory lifecycle was guessed from selector existence'
+
+echo 'MFNotificationLiveV2SourceTests passed'

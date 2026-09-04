@@ -5,7 +5,6 @@ NS_ASSUME_NONNULL_BEGIN
 FOUNDATION_EXPORT NSString * const MFQuickReplyDockPreferenceDomain;
 FOUNDATION_EXPORT NSString * const MFQuickReplyDockPreferencesChangedNotification;
 FOUNDATION_EXPORT NSString * const MFQuickReplyDockPinnedHandlePreferenceKey;
-FOUNDATION_EXPORT NSString * const MFQuickReplyDockFrequentEnabledPreferenceKey;
 FOUNDATION_EXPORT NSString * const MFQuickReplyDockBlacklistPreferenceKey;
 
 FOUNDATION_EXPORT BOOL MFQuickReplyDockPersistentHandleIsValid(id value);
@@ -24,10 +23,6 @@ FOUNDATION_EXPORT void MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
     NSString * _Nullable handle,
     NSString *bundleIdentifier
 );
-FOUNDATION_EXPORT BOOL
-MFQuickReplyDockLoadFrequentEnabledForBundleIdentifier(
-    NSString *bundleIdentifier
-);
 FOUNDATION_EXPORT NSSet<NSString *> *
 MFQuickReplyDockLoadBlacklistedHandlesForBundleIdentifier(
     NSString *bundleIdentifier
@@ -40,6 +35,10 @@ MFQuickReplyDockAddBlacklistedHandleForBundleIdentifier(
 FOUNDATION_EXPORT BOOL
 MFQuickReplyDockRemoveBlacklistedHandleForBundleIdentifier(
     NSString *handle,
+    NSString *bundleIdentifier
+);
+FOUNDATION_EXPORT BOOL
+MFQuickReplyDockClearBlacklistedHandlesForBundleIdentifier(
     NSString *bundleIdentifier
 );
 

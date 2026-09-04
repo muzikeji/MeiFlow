@@ -18,6 +18,11 @@ typedef NS_ENUM(NSInteger, MFQuickReplyLiveDisplayErrorCode) {
     MFQuickReplyLiveDisplayErrorGenerationMappingLimit,
     MFQuickReplyLiveDisplayErrorStaleRevision,
     MFQuickReplyLiveDisplayErrorDivergentReplay,
+    MFQuickReplyLiveDisplayErrorDuplicatePseudonym,
+    MFQuickReplyLiveDisplayErrorInvalidPseudonymKeyID,
+    MFQuickReplyLiveDisplayErrorKeyIDChanged,
+    MFQuickReplyLiveDisplayErrorInvalidSelectionRecord,
+    MFQuickReplyLiveDisplayErrorUnknownSelectionRecord,
 };
 
 FOUNDATION_EXPORT NSArray<NSDictionary<NSString *, id> *> * _Nullable
@@ -62,7 +67,14 @@ MFQuickReplyNormalizeLiveDisplayItems(
 - (nullable MFQuickReplyLiveDisplayPublishResult *)applyRevision:
     (uint64_t)revision
     items:(NSArray<NSDictionary<NSString *, id> *> *)items
+    pseudonymKeyID:(NSString *)pseudonymKeyID
     error:(NSError * _Nullable * _Nullable)error;
+- (BOOL)applySelectedClientRecordID:
+        (nullable NSString *)clientRecordID
+                          didChange:(BOOL * _Nullable)didChange
+                              error:(NSError * _Nullable * _Nullable)error;
+- (nullable NSString *)currentOpaqueHandleForClientRecordID:
+    (NSString *)clientRecordID;
 
 @end
 

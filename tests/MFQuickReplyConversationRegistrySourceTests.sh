@@ -70,11 +70,8 @@ contains "$MF_PROJECTION_SOURCE" \
 contains "$MF_PROJECTION_SOURCE" \
     'MFQuickReplyDockMaximumPinnedSlotCount = 1' \
     "linear projection must allow at most one optional pinned slot"
-contains "$MF_PROJECTION_SOURCE" 'MFQuickReplyDockFrequentSlotCount = 2' \
-    "linear projection must reserve two frequent slots"
-contains "$MF_PROJECTION_SOURCE" \
-    'MFQuickReplyProjectLinearDockKeys(' \
-    "projection must return one continuous key order"
+excludes "$MF_PROJECTION_SOURCE" 'MFQuickReplyDockFrequentSlotCount' \
+    "the removed frequent role must not remain in projection"
 excludes "$MF_PROJECTION_HEADER" 'pageIndex' \
     "continuous projection must not own page state"
 excludes "$MF_HEADER" 'MFQuickReplyDockVisibleSlotCount' \

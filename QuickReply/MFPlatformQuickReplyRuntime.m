@@ -3,8 +3,17 @@
 #import "MFPlatformQuickReplyTransport.h"
 #import "MFPlatformConversationABIDiagnosticProbe.h"
 #import "MFABIContractMetadata.h"
+#import "MFABICapabilityResolver.h"
+#import "MFDouyinRuntimeCapability.h"
+#import "MFNotificationIdentityChallenge.h"
+#import "MFQQNotificationIdentityActivationPolicy.h"
+#import "MFQQNotificationIdentityMaterial.h"
 #import "MFQQDisplayCapabilityRegistry+Private.h"
+#import "MFQQAvatarParameterBuilder.h"
+#import "MFQQInventoryRefreshPolicy.h"
+#import "MFQQRemoteNotificationRoutePassiveProbe.h"
 #import "MFQQLiveDisplayNativeKey.h"
+#import "MFQQStableSessionPseudonym.h"
 #import "MFQuickReplyLiveDisplayState.h"
 #import "MFQuickReplyPlatform.h"
 #import "MFQuickReplyLimits.h"
@@ -26,6 +35,7 @@
 #else
 extern void MSHookMessageEx(Class _class, SEL message, IMP hook, IMP *old);
 #endif
+
 
 static NSString * const MFObservedQQRecentControllerClass =
     @"QQRecentController";
@@ -79,6 +89,8 @@ static NSString * const MFObservedQQDataLineController =
 static uint64_t const MFObservedQQContextOffset = 134031840;
 static NSString * const MFObservedQQContextClass =
     @"AIOChatParameter.AIOChatContext";
+static NSString * const MFObservedQQGroupRemoteNotificationHandlerClass =
+    @"GroupRemoteNotificationHandler";
 static uint64_t const MFObservedQQChatTypeOffset = 40668300;
 static uint64_t const MFObservedQQPeerUIDOffset = 40668380;
 static uint64_t const MFObservedQQPeerUINOffset = 40668464;
@@ -176,6 +188,7 @@ static NSUInteger const MFObservedMaximumSessions = 512;
 static NSUInteger const MFObservedMaximumAvatarDownloadBytes = 1024 * 1024;
 static NSUInteger const MFObservedMaximumAvatarURLCandidates = 4;
 static NSUInteger const MFObservedMaximumConcurrentAvatarLoads = 2;
+static NSUInteger const MFQQProductionMaximumConcurrentAvatarLoads = 4;
 static NSUInteger const MFObservedQQAvatarDiagnosticMaximumEvents = 128;
 static NSUInteger const MFObservedQQLiveHookLogLimit = 8;
 static NSUInteger const MFObservedDouyinBootstrapMaximumAttempts = 10;
@@ -183,7 +196,8 @@ static NSTimeInterval const MFObservedActivationDeadlineSeconds = 2.0;
 static NSTimeInterval const MFObservedAvatarRepublishDebounce = 0.75;
 static NSTimeInterval const MFObservedAvatarRepublishMaximumLatency = 2.0;
 static NSTimeInterval const MFObservedDouyinNativeAvatarTimeout = 12.0;
-static NSTimeInterval const MFObservedQQNativeAvatarTimeout = 6.0;
+static NSTimeInterval const MFQQProductionAvatarPollInterval = 0.10;
+static NSTimeInterval const MFQQProductionAvatarTimeout = 2.0;
 static NSTimeInterval const MFObservedDouyinListRefreshDebounce = 0.12;
 static NSTimeInterval const MFObservedUnreadDiagnosticDebounce = 0.18;
 static NSTimeInterval const MFObservedQQLiveRefreshDebounce = 0.25;
@@ -328,6 +342,7 @@ MFPlatformABI189ExpectedContracts(MFQuickReplyPlatform platform) {
 }
 
 typedef void (*MFObservedViewDidAppearIMP)(id, SEL, BOOL);
+typedef void (*MFObservedViewWillAppearIMP)(id, SEL, BOOL);
 typedef void (*MFObservedQQCollectionSelectIMP)(id, SEL, id, id);
 typedef void (*MFObservedQQAvatarListBindIMP)(id, SEL, id, int);
 typedef void (*MFObservedQQAvatarLoadIMP)(id, SEL, id, int64_t, int64_t,
@@ -335,8 +350,13 @@ typedef void (*MFObservedQQAvatarLoadIMP)(id, SEL, id, int64_t, int64_t,
 typedef void (*MFObservedDouyinSelectIMP)(id, SEL, id, id, BOOL);
 typedef void (*MFObservedObjectEventIMP)(id, SEL, id);
 typedef void (*MFObservedTwoObjectEventIMP)(id, SEL, id, id);
+typedef void (*MFQQGroupRemoteNotificationOpenIMP)(
+    Class, SEL, BOOL, id, uint64_t, BOOL, id, id);
+typedef void (*MFQQGroupHighLevelRouteIMP)(
+    Class, SEL, id, uint64_t, BOOL, id, id);
 
 static MFObservedViewDidAppearIMP MFObservedOriginalViewDidAppear;
+static MFObservedViewWillAppearIMP MFObservedOriginalViewWillAppear;
 static MFObservedQQCollectionSelectIMP MFObservedOriginalQQCollectionSelect;
 static MFObservedQQAvatarListBindIMP MFObservedOriginalQQAvatarListBind;
 static MFObservedQQAvatarLoadIMP MFObservedOriginalQQAvatarLoad;
@@ -346,6 +366,8 @@ static MFObservedObjectEventIMP MFObservedOriginalDouyinListSetChatList;
 static MFObservedObjectEventIMP MFObservedOriginalDouyinChatsUpdatedLegacy;
 static MFObservedObjectEventIMP MFObservedOriginalDouyinChatsUpdated;
 static MFObservedTwoObjectEventIMP MFObservedOriginalDouyinDidLoadAll;
+static MFQQGroupRemoteNotificationOpenIMP
+    MFObservedOriginalQQGroupRemoteNotificationOpen;
 static BOOL MFObservedQQCollectionSelectAdmission;
 static BOOL MFObservedQQAvatarListBindAdmission;
 static BOOL MFObservedQQAvatarLoadAdmission;
@@ -355,10 +377,15 @@ static BOOL MFObservedDouyinListUpdateAdmission;
 static BOOL MFObservedDouyinChatsUpdatedLegacyAdmission;
 static BOOL MFObservedDouyinChatsUpdatedAdmission;
 static BOOL MFObservedDouyinDidLoadAllAdmission;
+static BOOL MFObservedQQGroupRemoteNotificationOpenAdmission;
+static BOOL MFObservedQQGroupRemoteNotificationInstallLogged;
 
 static void MFObservedViewDidAppearHook(UIViewController *controller,
                                         SEL selector,
                                         BOOL animated);
+static void MFObservedViewWillAppearHook(UIViewController *controller,
+                                         SEL selector,
+                                         BOOL animated);
 static void MFObservedQQCollectionSelectHook(id delegate,
                                               SEL selector,
                                               id collectionView,
@@ -405,6 +432,10 @@ static const void *MFObservedAvatarCaptureHandlerKey =
     &MFObservedAvatarCaptureHandlerKey;
 static const void *MFObservedQQAvatarBindingContextKey =
     &MFObservedQQAvatarBindingContextKey;
+static const void *MFObservedQQAvatarProductionLoadKey =
+    &MFObservedQQAvatarProductionLoadKey;
+static const void *MFObservedQQAvatarNaturalBindingKey =
+    &MFObservedQQAvatarNaturalBindingKey;
 
 typedef struct {
     BOOL direct;
@@ -485,6 +516,7 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) BOOL avatarIsPlaceholder;
 @property (nonatomic, assign) uint64_t activationCount;
 @property (nonatomic, copy, nullable) NSString *opaqueHandle;
+@property (nonatomic, copy, nullable) NSData *stableSessionPseudonym;
 @property (nonatomic, weak, nullable) id nativeAnchor;
 @property (nonatomic, weak, nullable) id connectorAnchor;
 @property (nonatomic, weak, nullable) id listController;
@@ -514,8 +546,26 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) BOOL unreadStateKnown;
 @property (nonatomic, assign) BOOL hasUnread;
 @property (nonatomic, assign) uint64_t qqDisplayInventoryRevision;
+@property (nonatomic, copy) NSArray<NSString *> *notificationIdentityCandidates;
 @end
 @implementation MFPlatformQuickReplySession
+@end
+
+@interface MFQQProductionAvatarLoadTask : NSObject
+@property (nonatomic, copy) NSString *identity;
+@property (nonatomic, copy) NSString *clientRecordID;
+@property (nonatomic, copy) NSString *peerUIN;
+@property (nonatomic, assign) int chatType;
+@property (nonatomic, assign) int64_t providerType;
+@property (nonatomic, assign) int64_t providerSize;
+@property (nonatomic, assign) int64_t providerShape;
+@property (nonatomic, assign) uint64_t loadGeneration;
+@property (nonatomic, strong) UIView *view;
+@property (nonatomic, strong) NSDate *startedAt;
+@property (nonatomic, assign) NSUInteger pollCount;
+@end
+
+@implementation MFQQProductionAvatarLoadTask
 @end
 
 @interface MFPlatformQuickReplyRuntime ()
@@ -555,11 +605,16 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) BOOL qqDisplayCapabilitySummaryLogged;
 @property (nonatomic, strong)
     MFQuickReplyLiveDisplayClientRegistry *qqLiveClientRegistry;
+@property (nonatomic, strong, nullable)
+    MFQQPseudonymKeyMaterial *qqPseudonymKeyMaterial;
 @property (nonatomic, assign) uint64_t qqDisplayInventoryRevision;
 @property (nonatomic, assign) uint64_t liveDisplayPublicationRevision;
 @property (nonatomic, assign) BOOL liveDisplayHasCompletedPublication;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *>
     *lastCompletedLiveDisplayItems;
+@property (nonatomic, assign) BOOL qqChatIdentityDiagnosticProbeConsumed;
+@property (nonatomic, assign) uint64_t
+    qqGroupNotificationParameterSequence;
 @property (nonatomic, weak, nullable) UIViewController
     *latestQQRecentController;
 @property (nonatomic, weak, nullable) id pendingQQContact;
@@ -577,6 +632,14 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
         *qqObservedAvatarProvidersByBinding;
 @property (nonatomic, strong) NSMutableSet<NSString *>
     *activeQQAvatarIdentities;
+@property (nonatomic, strong)
+    NSMutableDictionary<NSString *, MFQQProductionAvatarLoadTask *>
+        *qqAvatarLoadTasksByIdentity;
+@property (nonatomic, strong) NSMutableSet<NSString *>
+    *qqAvatarNaturalContractSignatures;
+@property (nonatomic, strong)
+    NSMutableDictionary<NSNumber *, NSNumber *>
+        *qqAvatarBuilderValidationByChatType;
 @property (nonatomic, strong, nullable) id qqDiagnosticRecentService;
 @property (nonatomic, strong, nullable) id qqDiagnosticRecentListener;
 @property (nonatomic, assign) uint64_t qqDiagnosticRecentListenerToken;
@@ -602,6 +665,7 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) BOOL douyinFullInventoryLoadFinished;
 @property (nonatomic, assign) BOOL douyinFullInventoryLoadSucceeded;
 @property (nonatomic, assign) uint64_t douyinFullInventoryLoadSequence;
+@property (nonatomic, assign) BOOL douyinCurrentPrefixPublished;
 @property (nonatomic, assign) uint64_t douyinVisibleSelectionSequence;
 @property (nonatomic, assign) BOOL douyinGlobalRouteInvocationInFlight;
 @property (nonatomic, weak, nullable)
@@ -635,12 +699,16 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *>
     *lastDouyinInventoryStructure;
 @property (nonatomic, copy, nullable) NSString *pendingActivationIdentity;
+@property (nonatomic, copy, nullable) NSString *pendingQQActivationPeerUIN;
+@property (nonatomic, assign) int pendingQQActivationChatType;
 @property (nonatomic, copy, nullable)
     MFPlatformQuickReplyClientAcknowledgement pendingActivationAck;
 @property (nonatomic, assign) uint64_t pendingActivationSequence;
 @property (nonatomic, weak, nullable)
     UINavigationController *pendingGlobalDockNavigation;
 
+- (void)scheduleQQRemoteNotificationRouteProbeInstallation;
+- (void)installQQGroupRemoteNotificationParameterProbeIfPossible;
 - (void)emitQQListTopologyForController:(UIViewController *)controller;
 - (void)registerQQUnreadListenerIfPossible;
 - (void)noteQQRecentContactDiagnosticEvent:(NSString *)source
@@ -657,6 +725,27 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 - (BOOL)observeQQAvatarListBindForView:(id)view
                                 peerUIN:(id)peerUIN
                                chatType:(int)chatType;
+- (void)observeQQProductionAvatarNaturalBindForView:(nullable id)view
+                                             peerUIN:(nullable id)peerUIN
+                                            chatType:(int)chatType;
+- (void)observeQQProductionAvatarNaturalLoadForView:(nullable id)view
+                                            identity:(nullable id)identity
+                                                type:(int64_t)type
+                                             sceneID:(int64_t)sceneID
+                                                size:(int64_t)size
+                                               shape:(int64_t)shape
+                                           parameter:(nullable id)parameter;
+- (void)scheduleQQProductionAvatarLoadsIfPossible;
+- (void)cancelQQProductionAvatarLoadsForChatType:(int)chatType
+                                          reason:(NSString *)reason;
+- (void)startQQProductionAvatarLoadForSession:
+    (MFPlatformQuickReplySession *)session;
+- (void)pollQQProductionAvatarLoadTask:
+    (MFQQProductionAvatarLoadTask *)task;
+- (void)finishQQProductionAvatarLoadTask:
+            (MFQQProductionAvatarLoadTask *)task
+                                avatarData:(nullable NSData *)avatarData
+                                    reason:(NSString *)reason;
 - (BOOL)observeQQAvatarLoadForView:(id)view
                            identity:(id)identity
                                type:(int64_t)type
@@ -672,9 +761,16 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 - (void)scheduleDouyinGlobalBootstrapAttempt:(NSUInteger)attempt;
 - (BOOL)refreshDouyinGlobalInventory;
 - (BOOL)startDouyinFullInventoryLoadIfPossible;
-- (BOOL)commitDouyinFullInventoryFromBaseController:(id)baseController
+- (BOOL)commitDouyinInventoryFromBaseController:(id)baseController
                            expectedConversationCount:
-                               (NSUInteger)expectedConversationCount;
+                               (NSUInteger)expectedConversationCount
+                           requireCompleteInventory:
+                               (BOOL)requireCompleteInventory;
+- (BOOL)publishDouyinCurrentPrefixIfPossibleFromBaseController:
+            (id)baseController
+                           expectedConversationCount:
+                               (NSUInteger)expectedConversationCount
+                                      prefixTrigger:(NSString *)prefixTrigger;
 - (nullable id)douyinRouteModelForSession:
             (MFPlatformQuickReplySession *)session
                                       converted:(BOOL *)convertedOut;
@@ -684,7 +780,15 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 - (BOOL)refreshQQInventoryFromController:(UIViewController *)controller;
 - (BOOL)refreshQQLiveDisplayInventoryFromController:
     (UIViewController *)controller;
+- (BOOL)installQQNotificationIdentityHandler;
 - (void)publishQQLiveDisplaySessions;
+- (uint64_t)observeQQGroupRemoteNotificationInvocationWithIsInGroupAssistant:
+        (BOOL)isInGroupAssistant
+    groupCode:(nullable id)groupCode
+          type:(uint64_t)routeType
+ jumpGroupGuild:(BOOL)jumpGroupGuild
+   bodyContent:(nullable id)bodyContent
+       userInfo:(nullable id)userInfo;
 - (void)refreshQQInventoryFromController:(UIViewController *)controller
                                  attempt:(NSUInteger)attempt;
 - (BOOL)qqListContextFromController:(UIViewController *)controller
@@ -733,6 +837,38 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 - (void)scheduleDouyinCompactionForAppearedController:
     (UIViewController *)controller;
 @end
+
+static void MFObservedQQGroupRemoteNotificationOpenHook(
+    Class receiver,
+    SEL selector,
+    BOOL isInGroupAssistant,
+    id groupCode,
+    uint64_t routeType,
+    BOOL jumpGroupGuild,
+    id bodyContent,
+    id userInfo
+) {
+    MFPlatformQuickReplyRuntime *runtime =
+        [MFPlatformQuickReplyRuntime sharedRuntime];
+    uint64_t sequence = [runtime
+        observeQQGroupRemoteNotificationInvocationWithIsInGroupAssistant:
+            isInGroupAssistant
+        groupCode:groupCode
+        type:routeType
+        jumpGroupGuild:jumpGroupGuild
+        bodyContent:bodyContent
+        userInfo:userInfo];
+    BOOL originalReady =
+        MFObservedOriginalQQGroupRemoteNotificationOpen != NULL;
+    if (originalReady) {
+        MFObservedOriginalQQGroupRemoteNotificationOpen(
+            receiver, selector, isInGroupAssistant, groupCode, routeType,
+            jumpGroupGuild, bodyContent, userInfo);
+    }
+    NSLog(@"[MeiFlow] qq-group-notification-parameter event=forwarded sequence=%llu originalForwarded=%d main=%d groupCodeValueLogged=0 identityLogged=0 payloadLogged=0 selectorInvokedByProbe=0 navigationMutated=0",
+          (unsigned long long)sequence, originalReady,
+          NSThread.isMainThread);
+}
 
 static const void *MFObservedNormalizedIMP(IMP implementation) {
 #if __has_feature(ptrauth_calls)
@@ -882,6 +1018,18 @@ static BOOL MFObservedMethodContract(Class owner,
                                      NSString *imageName,
                                      uint64_t offset,
                                      IMP *implementation) {
+    if ([imageName isEqualToString:@"AwemeCore"]) {
+        NSString *expectedTypes = types == NULL ? @"" :
+            [NSString stringWithUTF8String:types];
+        return MFDouyinRuntimeCapabilityResolve(
+            owner,
+            selector,
+            expectedTypes,
+            imageName,
+            @(offset),
+            implementation,
+            NULL);
+    }
     Method method = MFObservedDirectMethod(owner, selector);
     const char *actualTypes = method == NULL ? NULL :
         method_getTypeEncoding(method);
@@ -905,6 +1053,143 @@ static BOOL MFObservedMethodContract(Class owner,
         *implementation = valid ? actualImplementation : NULL;
     }
     return valid;
+}
+
+typedef struct {
+    Method method;
+    IMP implementation;
+    BOOL methodPresent;
+    BOOL directOwnerMatches;
+    BOOL typeMatches;
+    BOOL argumentCountMatches;
+    BOOL imageMatches;
+    BOOL dynamicContractReady;
+} MFObservedDynamicMethodEvidence;
+
+static MFObservedDynamicMethodEvidence
+MFObservedCollectDynamicMethodEvidence(Class owner,
+                                       SEL selector,
+                                       const char *expectedTypes,
+                                       unsigned int expectedArgumentCount,
+                                       NSString *expectedImage) {
+    MFObservedDynamicMethodEvidence evidence = {0};
+    if (owner == Nil || selector == NULL || expectedTypes == NULL ||
+        expectedImage.length == 0) {
+        return evidence;
+    }
+    Method method = class_getInstanceMethod(owner, selector);
+    const char *actualTypes = method == NULL ? NULL :
+        method_getTypeEncoding(method);
+    IMP implementation = method == NULL ? NULL :
+        method_getImplementation(method);
+    Dl_info info = {0};
+    const void *normalized = implementation == NULL ? NULL :
+        MFObservedNormalizedIMP(implementation);
+    BOOL located = normalized != NULL && dladdr(normalized, &info) != 0 &&
+        info.dli_fname != NULL && info.dli_fbase != NULL &&
+        (uintptr_t)normalized >= (uintptr_t)info.dli_fbase;
+    NSString *actualImage = located ?
+        [[NSString stringWithUTF8String:info.dli_fname]
+            lastPathComponent] : @"";
+    evidence.method = method;
+    evidence.implementation = implementation;
+    evidence.methodPresent = method != NULL;
+    evidence.directOwnerMatches = method != NULL &&
+        MFObservedMethodOwner(owner, selector) == owner;
+    evidence.typeMatches = actualTypes != NULL &&
+        strcmp(actualTypes, expectedTypes) == 0;
+    evidence.argumentCountMatches = method != NULL &&
+        method_getNumberOfArguments(method) == expectedArgumentCount;
+    evidence.imageMatches = located &&
+        [actualImage isEqualToString:expectedImage];
+    evidence.dynamicContractReady = evidence.methodPresent &&
+        evidence.directOwnerMatches && evidence.typeMatches &&
+        evidence.argumentCountMatches && evidence.imageMatches &&
+        implementation != NULL;
+    return evidence;
+}
+
+static BOOL MFObservedQQCommonUtilRouteContract(Class *routeClassOut,
+                                                SEL *routeSelectorOut,
+                                                IMP *implementationOut) {
+    if (routeClassOut != NULL) {
+        *routeClassOut = Nil;
+    }
+    if (routeSelectorOut != NULL) {
+        *routeSelectorOut = NULL;
+    }
+    if (implementationOut != NULL) {
+        *implementationOut = NULL;
+    }
+    Class routeClass = NSClassFromString(@"RemoteNotificationCommonUtil");
+    Class routeMetaClass = object_getClass(routeClass);
+    SEL routeSelector = NSSelectorFromString(@"jumpToAIOVC:originType:");
+    Method routeMethod = routeMetaClass == Nil ? NULL :
+        class_getInstanceMethod(routeMetaClass, routeSelector);
+    const char *routeTypes = routeMethod == NULL ? NULL :
+        method_getTypeEncoding(routeMethod);
+    IMP routeImplementation = routeMethod == NULL ? NULL :
+        method_getImplementation(routeMethod);
+    BOOL routeHookReady =
+        [[MFQQRemoteNotificationRoutePassiveProbe sharedProbe]
+            isBasicRouteInstalled];
+    BOOL ready = routeClass != Nil && routeMetaClass != Nil &&
+        routeMethod != NULL && routeTypes != NULL &&
+        strcmp(routeTypes, "v32@0:8@16Q24") == 0 &&
+        method_getNumberOfArguments(routeMethod) == 4 &&
+        MFObservedMethodOwner(routeMetaClass, routeSelector) ==
+            routeMetaClass &&
+        routeImplementation != NULL && routeHookReady;
+    if (ready) {
+        if (routeClassOut != NULL) {
+            *routeClassOut = routeClass;
+        }
+        if (routeSelectorOut != NULL) {
+            *routeSelectorOut = routeSelector;
+        }
+        if (implementationOut != NULL) {
+            *implementationOut = routeImplementation;
+        }
+    }
+    return ready;
+}
+
+static BOOL MFObservedQQGroupProductionRouteContract(
+    Class *routeClassOut,
+    SEL *routeSelectorOut,
+    IMP *implementationOut
+) {
+    if (routeClassOut != NULL) {
+        *routeClassOut = Nil;
+    }
+    if (routeSelectorOut != NULL) {
+        *routeSelectorOut = NULL;
+    }
+    if (implementationOut != NULL) {
+        *implementationOut = NULL;
+    }
+    Class routeClass = NSClassFromString(
+        MFObservedQQGroupRemoteNotificationHandlerClass);
+    Class routeMetaClass = object_getClass(routeClass);
+    SEL routeSelector = NSSelectorFromString(
+        @"jumpToGroupAIOVCWithGroupCode:originType:jumpGroupGuild:bodyContent:userInfo:");
+    MFObservedDynamicMethodEvidence evidence =
+        MFObservedCollectDynamicMethodEvidence(
+            routeMetaClass, routeSelector,
+            "v52@0:8@16Q24B32@36@44", 7, @"QQ");
+    if (!evidence.dynamicContractReady) {
+        return NO;
+    }
+    if (routeClassOut != NULL) {
+        *routeClassOut = routeClass;
+    }
+    if (routeSelectorOut != NULL) {
+        *routeSelectorOut = routeSelector;
+    }
+    if (implementationOut != NULL) {
+        *implementationOut = evidence.implementation;
+    }
+    return YES;
 }
 
 static void MFObservedQQRecentListChanged(id listener,
@@ -1433,40 +1718,95 @@ static NSData *MFObservedAvatarDataFromLocalPath(NSString *path) {
     return MFObservedNormalizedAvatarData(image);
 }
 
-static NSString *MFObservedQQIdentityFromController(id controller) {
+static BOOL MFObservedQQControllerRouteValues(id controller,
+                                              NSString **identityOut,
+                                              NSString **peerUINOut,
+                                              int *chatTypeOut) {
+    if (identityOut != NULL) {
+        *identityOut = nil;
+    }
+    if (peerUINOut != NULL) {
+        *peerUINOut = nil;
+    }
+    if (chatTypeOut != NULL) {
+        *chatTypeOut = -1;
+    }
     Class owner = NSClassFromString(MFObservedQQControllerOwner);
-    id context = MFObservedInvokeObjectGetter(
-        controller, owner, @"getAIOChatContext", @"QQ",
-        MFObservedQQContextOffset);
+    SEL contextSelector = NSSelectorFromString(@"getAIOChatContext");
+    MFObservedDynamicMethodEvidence contextEvidence =
+        MFObservedCollectDynamicMethodEvidence(
+            owner, contextSelector, "@16@0:8", 2, @"QQ");
+    if (controller == nil || owner == Nil ||
+        ![controller isKindOfClass:owner] ||
+        !contextEvidence.dynamicContractReady) {
+        return NO;
+    }
+    id context = nil;
+    @try {
+        context = ((id (*)(id, SEL))(void *)
+            contextEvidence.implementation)(controller, contextSelector);
+    } @catch (__unused NSException *exception) {
+        return NO;
+    }
     Class contextClass = NSClassFromString(MFObservedQQContextClass);
     if (context == nil || contextClass == Nil ||
         object_getClass(context) != contextClass) {
-        return nil;
+        return NO;
     }
-    NSString *peerUID = MFObservedStringFromValue(
-        MFObservedInvokeObjectGetter(context, contextClass, @"peerUid",
-                                    @"QQ", MFObservedQQPeerUIDOffset));
-    NSString *peerUIN = MFObservedStringFromValue(
-        MFObservedInvokeObjectGetter(context, contextClass, @"peerUin",
-                                    @"QQ", MFObservedQQPeerUINOffset));
-    IMP chatTypeImplementation = NULL;
+    SEL peerUIDSelector = NSSelectorFromString(@"peerUid");
+    SEL peerUINSelector = NSSelectorFromString(@"peerUin");
+    SEL chatTypeSelector = NSSelectorFromString(@"chatType");
+    MFObservedDynamicMethodEvidence peerUIDEvidence =
+        MFObservedCollectDynamicMethodEvidence(
+            contextClass, peerUIDSelector, "@16@0:8", 2, @"QQ");
+    MFObservedDynamicMethodEvidence peerUINEvidence =
+        MFObservedCollectDynamicMethodEvidence(
+            contextClass, peerUINSelector, "@16@0:8", 2, @"QQ");
+    MFObservedDynamicMethodEvidence chatTypeEvidence =
+        MFObservedCollectDynamicMethodEvidence(
+            contextClass, chatTypeSelector, "i16@0:8", 2, @"QQ");
+    if (!peerUIDEvidence.dynamicContractReady ||
+        !peerUINEvidence.dynamicContractReady ||
+        !chatTypeEvidence.dynamicContractReady) {
+        return NO;
+    }
+    NSString *peerUID = nil;
+    NSString *peerUIN = nil;
     int chatType = -1;
-    if (MFObservedMethodContract(contextClass,
-            NSSelectorFromString(@"chatType"), "i16@0:8", @"QQ",
-            MFObservedQQChatTypeOffset, &chatTypeImplementation)) {
-        @try {
-            chatType = ((int (*)(id, SEL))(void *)chatTypeImplementation)(
-                context, NSSelectorFromString(@"chatType"));
-        } @catch (__unused NSException *exception) {
-            chatType = -1;
-        }
+    @try {
+        peerUID = MFObservedStringFromValue(
+            ((id (*)(id, SEL))(void *)peerUIDEvidence.implementation)(
+                context, peerUIDSelector));
+        peerUIN = MFObservedStringFromValue(
+            ((id (*)(id, SEL))(void *)peerUINEvidence.implementation)(
+                context, peerUINSelector));
+        chatType = ((int (*)(id, SEL))(void *)
+            chatTypeEvidence.implementation)(context, chatTypeSelector);
+    } @catch (__unused NSException *exception) {
+        return NO;
     }
     if (chatType < 0 || !MFObservedIdentityComponent(peerUID, 8) ||
         !MFObservedIdentityComponent(peerUIN, 8)) {
-        return nil;
+        return NO;
     }
-    return [NSString stringWithFormat:@"qq|%d|%@|%@",
+    NSString *identity = [NSString stringWithFormat:@"qq|%d|%@|%@",
         chatType, peerUID, peerUIN];
+    if (identityOut != NULL) {
+        *identityOut = identity;
+    }
+    if (peerUINOut != NULL) {
+        *peerUINOut = peerUIN;
+    }
+    if (chatTypeOut != NULL) {
+        *chatTypeOut = chatType;
+    }
+    return YES;
+}
+
+static NSString *MFObservedQQIdentityFromController(id controller) {
+    NSString *identity = nil;
+    return MFObservedQQControllerRouteValues(
+        controller, &identity, NULL, NULL) ? identity : nil;
 }
 
 static NSString *MFObservedQQIdentityFromCurrentContact(id contact) {
@@ -2157,6 +2497,159 @@ static BOOL MFObservedControllerContainsDescendant(
           self.qqDiagnosticRecentListenerToken != 0);
 }
 
+- (void)runQQChatIdentityDiagnosticProbe {
+    NSAssert(NSThread.isMainThread,
+             @"QQ chat identity diagnostic runs on the main thread.");
+    if (self.platform != MFQuickReplyPlatformQQ ||
+        self.qqChatIdentityDiagnosticProbeConsumed) {
+        return;
+    }
+    self.qqChatIdentityDiagnosticProbeConsumed = YES;
+    UIViewController *listController = self.latestQQRecentController;
+    UINavigationController *navigation = listController.navigationController;
+    UIViewController *currentController = navigation.topViewController;
+    NSString *currentControllerClass =
+        NSStringFromClass(currentController.class);
+    BOOL currentChatVisible = listController != nil && navigation != nil &&
+        currentController != nil &&
+        ([currentControllerClass
+            isEqualToString:@"C2CAIOChatViewController"] ||
+         [currentControllerClass
+            hasSuffix:@".C2CAIOChatViewController"]) &&
+        currentController.viewIfLoaded.window != nil &&
+        navigation.topViewController == currentController;
+    Class controllerOwner = NSClassFromString(MFObservedQQControllerOwner);
+    BOOL controllerOwnerAvailable = controllerOwner != Nil;
+    SEL contextSelector = NSSelectorFromString(@"getAIOChatContext");
+    MFObservedDynamicMethodEvidence contextEvidence =
+        MFObservedCollectDynamicMethodEvidence(
+            controllerOwner, contextSelector, "@16@0:8", 2, @"QQ");
+    BOOL currentControllerKindOfOwner = currentController != nil &&
+        controllerOwnerAvailable &&
+        [currentController isKindOfClass:controllerOwner];
+    id context = nil;
+    if (currentChatVisible && currentControllerKindOfOwner &&
+        contextEvidence.dynamicContractReady) {
+        @try {
+            context = ((id (*)(id, SEL))(void *)
+                contextEvidence.implementation)(currentController,
+                                                contextSelector);
+        } @catch (__unused NSException *exception) {
+            context = nil;
+        }
+    }
+    BOOL contextPresent = context != nil;
+    Class contextExpectedClass =
+        NSClassFromString(MFObservedQQContextClass);
+    BOOL contextExpectedClassAvailable = contextExpectedClass != Nil;
+    BOOL contextExactClass = contextPresent &&
+        contextExpectedClassAvailable &&
+        object_getClass(context) == contextExpectedClass;
+    BOOL contextKindOfExpectedClass = contextPresent &&
+        contextExpectedClassAvailable &&
+        [context isKindOfClass:contextExpectedClass];
+
+    SEL peerUIDSelector = NSSelectorFromString(@"peerUid");
+    MFObservedDynamicMethodEvidence peerUIDEvidence =
+        MFObservedCollectDynamicMethodEvidence(
+            contextExpectedClass, peerUIDSelector, "@16@0:8", 2,
+            @"QQ");
+    NSString *peerUID = nil;
+    if (contextKindOfExpectedClass &&
+        peerUIDEvidence.dynamicContractReady) {
+        @try {
+            peerUID = MFObservedStringFromValue(
+                ((id (*)(id, SEL))(void *)peerUIDEvidence.implementation)(
+                    context, peerUIDSelector));
+        } @catch (__unused NSException *exception) {
+            peerUID = nil;
+        }
+    }
+    BOOL peerUIDPresent = peerUID.length > 0;
+    BOOL peerUIDComponentValid =
+        MFObservedIdentityComponent(peerUID, 8);
+
+    SEL peerUINSelector = NSSelectorFromString(@"peerUin");
+    MFObservedDynamicMethodEvidence peerUINEvidence =
+        MFObservedCollectDynamicMethodEvidence(
+            contextExpectedClass, peerUINSelector, "@16@0:8", 2,
+            @"QQ");
+    NSString *peerUIN = nil;
+    if (contextKindOfExpectedClass &&
+        peerUINEvidence.dynamicContractReady) {
+        @try {
+            peerUIN = MFObservedStringFromValue(
+                ((id (*)(id, SEL))(void *)peerUINEvidence.implementation)(
+                    context, peerUINSelector));
+        } @catch (__unused NSException *exception) {
+            peerUIN = nil;
+        }
+    }
+    BOOL peerUINPresent = peerUIN.length > 0;
+    BOOL peerUINComponentValid =
+        MFObservedIdentityComponent(peerUIN, 8);
+
+    SEL chatTypeSelector = NSSelectorFromString(@"chatType");
+    MFObservedDynamicMethodEvidence chatTypeEvidence =
+        MFObservedCollectDynamicMethodEvidence(
+            contextExpectedClass, chatTypeSelector, "i16@0:8", 2,
+            @"QQ");
+    int chatType = -1;
+    BOOL chatTypeKnown = NO;
+    if (contextKindOfExpectedClass &&
+        chatTypeEvidence.dynamicContractReady) {
+        @try {
+            chatType = ((int (*)(id, SEL))(void *)
+                chatTypeEvidence.implementation)(context,
+                                                 chatTypeSelector);
+            chatTypeKnown = YES;
+        } @catch (__unused NSException *exception) {
+            chatType = -1;
+        }
+    }
+    BOOL chatTypeNonnegative = chatTypeKnown && chatType >= 0;
+    BOOL dynamicIdentityWouldBuild = currentChatVisible &&
+        contextKindOfExpectedClass && peerUIDComponentValid &&
+        peerUINComponentValid && chatTypeNonnegative;
+    NSLog(@"[MeiFlow] qq-chat-identity-diagnostic event=dynamic-contract-diagnostic segment=context currentChatVisible=%d controllerOwnerAvailable=%d currentControllerKindOfOwner=%d contextMethodPresent=%d contextDirectOwnerMatches=%d contextTypeMatches=%d contextArgumentCountMatches=%d contextImageMatches=%d contextLegacyOffsetMatches=%d contextDynamicContractReady=%d contextPresent=%d contextExpectedClassAvailable=%d contextExactClass=%d contextKindOfExpectedClass=%d main=%d oneShot=1 observerOnly=1 systemActionExecuted=0 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
+          currentChatVisible, controllerOwnerAvailable,
+          currentControllerKindOfOwner, contextEvidence.methodPresent,
+          contextEvidence.directOwnerMatches, contextEvidence.typeMatches,
+          contextEvidence.argumentCountMatches,
+          contextEvidence.imageMatches,
+          NO,
+          contextEvidence.dynamicContractReady, contextPresent,
+          contextExpectedClassAvailable, contextExactClass,
+          contextKindOfExpectedClass, NSThread.isMainThread);
+    NSLog(@"[MeiFlow] qq-chat-identity-diagnostic event=dynamic-contract-diagnostic segment=peer peerUIDMethodPresent=%d peerUIDDirectOwnerMatches=%d peerUIDTypeMatches=%d peerUIDArgumentCountMatches=%d peerUIDImageMatches=%d peerUIDLegacyOffsetMatches=%d peerUIDDynamicContractReady=%d peerUIDPresent=%d peerUIDComponentValid=%d peerUINMethodPresent=%d peerUINDirectOwnerMatches=%d peerUINTypeMatches=%d peerUINArgumentCountMatches=%d peerUINImageMatches=%d peerUINLegacyOffsetMatches=%d peerUINDynamicContractReady=%d peerUINPresent=%d peerUINComponentValid=%d main=%d oneShot=1 observerOnly=1 systemActionExecuted=0 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
+          peerUIDEvidence.methodPresent,
+          peerUIDEvidence.directOwnerMatches,
+          peerUIDEvidence.typeMatches,
+          peerUIDEvidence.argumentCountMatches,
+          peerUIDEvidence.imageMatches,
+          NO,
+          peerUIDEvidence.dynamicContractReady,
+          peerUIDPresent, peerUIDComponentValid,
+          peerUINEvidence.methodPresent,
+          peerUINEvidence.directOwnerMatches,
+          peerUINEvidence.typeMatches,
+          peerUINEvidence.argumentCountMatches,
+          peerUINEvidence.imageMatches,
+          NO,
+          peerUINEvidence.dynamicContractReady,
+          peerUINPresent, peerUINComponentValid, NSThread.isMainThread);
+    NSLog(@"[MeiFlow] qq-chat-identity-diagnostic event=dynamic-contract-diagnostic segment=chat chatTypeMethodPresent=%d chatTypeDirectOwnerMatches=%d chatTypeTypeMatches=%d chatTypeArgumentCountMatches=%d chatTypeImageMatches=%d chatTypeLegacyOffsetMatches=%d chatTypeDynamicContractReady=%d chatTypeKnown=%d chatTypeNonnegative=%d dynamicIdentityWouldBuild=%d main=%d oneShot=1 observerOnly=1 systemActionExecuted=0 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
+          chatTypeEvidence.methodPresent,
+          chatTypeEvidence.directOwnerMatches,
+          chatTypeEvidence.typeMatches,
+          chatTypeEvidence.argumentCountMatches,
+          chatTypeEvidence.imageMatches,
+          NO,
+          chatTypeEvidence.dynamicContractReady,
+          chatTypeKnown, chatTypeNonnegative,
+          dynamicIdentityWouldBuild, NSThread.isMainThread);
+}
+
 + (instancetype)sharedRuntime {
     static MFPlatformQuickReplyRuntime *probe;
     static dispatch_once_t onceToken;
@@ -2183,6 +2676,10 @@ static BOOL MFObservedControllerContainsDescendant(
         _qqAvatarDiagnosticLoadSignatures = [NSMutableSet set];
         _qqObservedAvatarProvidersByBinding = [NSMutableDictionary dictionary];
         _activeQQAvatarIdentities = [NSMutableSet set];
+        _qqAvatarLoadTasksByIdentity = [NSMutableDictionary dictionary];
+        _qqAvatarNaturalContractSignatures = [NSMutableSet set];
+        _qqAvatarBuilderValidationByChatType =
+            [NSMutableDictionary dictionary];
         _lastCompletedPublicationRecords = @[];
         _lastCompletedLiveDisplayItems = @[];
         _lastDouyinInventoryStructure = @[];
@@ -2200,6 +2697,106 @@ static BOOL MFObservedControllerContainsDescendant(
     return self;
 }
 
+- (uint64_t)observeQQGroupRemoteNotificationInvocationWithIsInGroupAssistant:
+        (BOOL)isInGroupAssistant
+    groupCode:(id)groupCode
+          type:(uint64_t)routeType
+ jumpGroupGuild:(BOOL)jumpGroupGuild
+   bodyContent:(id)bodyContent
+       userInfo:(id)userInfo {
+    self.qqGroupNotificationParameterSequence += 1;
+    uint64_t sequence = self.qqGroupNotificationParameterSequence;
+    NSString *normalizedGroupCode = MFObservedStringFromValue(groupCode);
+    NSUInteger liveGroupCandidateCount = 0;
+    NSUInteger liveGroupMatchCount = 0;
+    BOOL currentInventoryMatch = NO;
+    for (MFPlatformQuickReplySession *session in
+            self.sessionsByIdentity.allValues) {
+        BOOL currentGroup = session.qqDisplayInventoryRevision ==
+                self.qqDisplayInventoryRevision &&
+            session.qqAvatarBindingKnown &&
+            session.qqAvatarChatType == 2 &&
+            session.qqAvatarPeerUIN.length > 0;
+        if (!currentGroup) {
+            continue;
+        }
+        liveGroupCandidateCount += 1;
+        if (normalizedGroupCode.length > 0 &&
+            [session.qqAvatarPeerUIN
+                isEqualToString:normalizedGroupCode]) {
+            liveGroupMatchCount += 1;
+            currentInventoryMatch = YES;
+        }
+    }
+    BOOL uniqueLiveGroupMatch = liveGroupMatchCount == 1;
+    NSLog(@"[MeiFlow] qq-group-notification-parameter event=invoked sequence=%llu isInGroupAssistant=%d groupCodePresent=%d groupCodeClass=%@ groupCodeNormalized=%d type=%llu jumpGroupGuild=%d bodyContentPresent=%d bodyContentClass=%@ userInfoPresent=%d userInfoClass=%@ liveGroupCandidateCount=%lu liveGroupMatchCount=%lu uniqueLiveGroupMatch=%d currentInventoryMatch=%d main=%d groupCodeValueLogged=0 identityLogged=0 payloadLogged=0 selectorInvokedByProbe=0 navigationMutated=0",
+          (unsigned long long)sequence, isInGroupAssistant,
+          groupCode != nil,
+          groupCode == nil ? @"" : NSStringFromClass([groupCode class]),
+          normalizedGroupCode.length > 0,
+          (unsigned long long)routeType, jumpGroupGuild,
+          bodyContent != nil,
+          bodyContent == nil ? @"" :
+              NSStringFromClass([bodyContent class]),
+          userInfo != nil,
+          userInfo == nil ? @"" : NSStringFromClass([userInfo class]),
+          (unsigned long)liveGroupCandidateCount,
+          (unsigned long)liveGroupMatchCount,
+          uniqueLiveGroupMatch, currentInventoryMatch,
+          NSThread.isMainThread);
+    return sequence;
+}
+
+- (void)scheduleQQRemoteNotificationRouteProbeInstallation {
+    if (self.platform != MFQuickReplyPlatformQQ) {
+        return;
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[MFQQRemoteNotificationRoutePassiveProbe sharedProbe]
+            installIfPossible];
+    });
+}
+
+- (void)installQQGroupRemoteNotificationParameterProbeIfPossible {
+    if (self.platform != MFQuickReplyPlatformQQ ||
+        MFObservedQQGroupRemoteNotificationOpenAdmission) {
+        return;
+    }
+    Class owner = NSClassFromString(
+        MFObservedQQGroupRemoteNotificationHandlerClass);
+    Class metaClass = object_getClass(owner);
+    SEL selector = NSSelectorFromString(
+        @"openAIOWithIsInGroupAssistant:groupCode:type:jumpGroupGuild:bodyContent:userInfo:");
+    MFObservedDynamicMethodEvidence evidence =
+        MFObservedCollectDynamicMethodEvidence(
+            metaClass, selector, "v56@0:8B16@20Q28B36@40@48", 8,
+            @"QQ");
+    if (!evidence.dynamicContractReady) {
+        return;
+    }
+    MSHookMessageEx(metaClass, selector,
+        (IMP)MFObservedQQGroupRemoteNotificationOpenHook,
+        (IMP *)&MFObservedOriginalQQGroupRemoteNotificationOpen);
+    Method installedMethod = class_getInstanceMethod(metaClass, selector);
+    IMP installedImplementation = installedMethod == NULL ? NULL :
+        method_getImplementation(installedMethod);
+    MFObservedQQGroupRemoteNotificationOpenAdmission =
+        MFObservedIMPMatches(
+            (IMP)MFObservedOriginalQQGroupRemoteNotificationOpen,
+            evidence.implementation) &&
+        MFObservedIMPMatches(
+            installedImplementation,
+            (IMP)MFObservedQQGroupRemoteNotificationOpenHook);
+    if (!MFObservedQQGroupRemoteNotificationInstallLogged) {
+        MFObservedQQGroupRemoteNotificationInstallLogged = YES;
+        NSLog(@"[MeiFlow] qq-group-notification-parameter event=installed owner=GroupRemoteNotificationHandler classMethod=1 methodPresent=%d directOwnerMatches=%d typeMatches=%d argumentCountMatches=%d imageMatches=%d admitted=%d expectedArguments=8 expectedTypes=v56@0:8B16@20Q28B36@40@48 versionRead=0 offsetGated=0 selectorInvokedByProbe=0 receiverRead=0 identityLogged=0 payloadLogged=0 navigationMutated=0",
+              evidence.methodPresent, evidence.directOwnerMatches,
+              evidence.typeMatches, evidence.argumentCountMatches,
+              evidence.imageMatches,
+              MFObservedQQGroupRemoteNotificationOpenAdmission);
+    }
+}
+
 - (void)start {
     if (!NSThread.isMainThread) {
         dispatch_async(dispatch_get_main_queue(), ^{ [self start]; });
@@ -2214,6 +2811,32 @@ static BOOL MFObservedControllerContainsDescendant(
     self.bundleIdentifier = bundleIdentifier;
     self.platform = platform;
     self.platformIdentifier = MFQuickReplyPlatformIdentifier(platform);
+    if (platform == MFQuickReplyPlatformQQ) {
+        NSError *pseudonymError = nil;
+        self.qqPseudonymKeyMaterial = [MFQQPseudonymKeyMaterial
+            loadOrCreateForCurrentQQContainer:&pseudonymError];
+        NSLog(@"[MeiFlow] qq-pseudonym event=key-ready ready=%d keyLengthValid=%d keyIDValid=%d reason=%ld keyValueLogged=0 keyIDLogged=0 identityLogged=0",
+              self.qqPseudonymKeyMaterial != nil,
+              self.qqPseudonymKeyMaterial.key.length == 32,
+              [[NSUUID alloc] initWithUUIDString:
+                    self.qqPseudonymKeyMaterial.keyID] != nil,
+              (long)pseudonymError.code);
+        NSURL *sharedDirectoryURL =
+            MFQQNotificationIdentityAppGroupDirectoryURL();
+        NSError *mirrorError = nil;
+        BOOL mirrorReady = self.qqPseudonymKeyMaterial != nil &&
+            sharedDirectoryURL != nil &&
+            MFQQMirrorNotificationIdentityMaterial(
+                self.qqPseudonymKeyMaterial.key,
+                self.qqPseudonymKeyMaterial.keyID,
+                sharedDirectoryURL,
+                &mirrorError);
+        NSLog(@"[MeiFlow] qq-notification-identity event=shared-key-mirror ready=%d groupContainerReady=%d sourceKeyReady=%d reason=%ld mainQQSoleWriter=1 extensionReadOnly=1 keyLogged=0 keyIDLogged=0 pathLogged=0",
+              mirrorReady,
+              sharedDirectoryURL != nil,
+              self.qqPseudonymKeyMaterial != nil,
+              (long)mirrorError.code);
+    }
     self.started = YES;
     __weak typeof(self) weakSelf = self;
     BOOL transportStarted = [MFPlatformQuickReplyTransport
@@ -2226,19 +2849,25 @@ static BOOL MFObservedControllerContainsDescendant(
         self.started = NO;
         return;
     }
+    BOOL notificationIdentityHandlerReady =
+        self.platform != MFQuickReplyPlatformQQ ||
+        [self installQQNotificationIdentityHandler];
     [NSNotificationCenter.defaultCenter
         addObserver:self
            selector:@selector(cancelAvatarLoadsForBackground:)
                name:UIApplicationDidEnterBackgroundNotification
              object:nil];
     [self installHooksAttempt:0];
+    [self installQQGroupRemoteNotificationParameterProbeIfPossible];
+    [self scheduleQQRemoteNotificationRouteProbeInstallation];
     [[MFPlatformConversationABIDiagnosticProbe sharedProbe]
         startPassiveForPlatform:self.platform];
     if ([self.platformIdentifier isEqualToString:@"douyin"]) {
         [self scheduleDouyinGlobalBootstrapAttempt:0];
     }
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=started platform=%@ bundle=%@ generationReady=1 processIdentity=1 capabilityDiscovery=started versionRead=0 identityLogged=0",
-          self.platformIdentifier, self.bundleIdentifier);
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=started platform=%@ bundle=%@ generationReady=1 processIdentity=1 notificationIdentityHandlerReady=%d capabilityDiscovery=started versionRead=0 identityLogged=0",
+          self.platformIdentifier, self.bundleIdentifier,
+          notificationIdentityHandlerReady);
 }
 
 - (void)installHooksAttempt:(NSUInteger)attempt {
@@ -2246,6 +2875,11 @@ static BOOL MFObservedControllerContainsDescendant(
         return;
     }
     Class baseController = UIViewController.class;
+    if (MFObservedOriginalViewWillAppear == NULL) {
+        MSHookMessageEx(baseController, @selector(viewWillAppear:),
+            (IMP)MFObservedViewWillAppearHook,
+            (IMP *)&MFObservedOriginalViewWillAppear);
+    }
     if (MFObservedOriginalViewDidAppear == NULL) {
         MSHookMessageEx(baseController, @selector(viewDidAppear:),
             (IMP)MFObservedViewDidAppearHook,
@@ -2253,6 +2887,7 @@ static BOOL MFObservedControllerContainsDescendant(
     }
     BOOL complete = NO;
     if ([self.platformIdentifier isEqualToString:@"qq"]) {
+        [self installQQGroupRemoteNotificationParameterProbeIfPossible];
         MFQQDisplayCapabilityRegistry *displayCapabilities =
             [MFQQDisplayCapabilityRegistry resolveCurrentRuntime];
         self.qqDisplayCapabilities = displayCapabilities;
@@ -2449,17 +3084,24 @@ static BOOL MFObservedControllerContainsDescendant(
     }
 }
 
-// Responsibility slices remain in this translation unit so private-ABI-pinned
-// file-static IMPs, offsets, hook predecessors, and call order stay unchanged.
+// Responsibility slices remain in this translation unit so cached private
+// IMPs, diagnostic offsets, hook predecessors, and call order stay unchanged.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wnullability-completeness"
 #include "MFQQQuickReplyAdapter+Topology.inc"
 #include "MFQuickReplyUnreadPipeline.inc"
 #include "MFQQQuickReplyAdapter+Inventory.inc"
+#include "MFQQAvatarProductionLoader.inc"
 #include "MFDouyinQuickReplyAdapter+Selection.inc"
 #include "MFQuickReplyAvatarPipeline.inc"
 #include "MFDouyinQuickReplyAdapter.inc"
 - (void)publishQQLiveDisplaySessions {
+    if (self.qqPseudonymKeyMaterial.key.length != 32 ||
+        [[NSUUID alloc] initWithUUIDString:
+            self.qqPseudonymKeyMaterial.keyID] == nil) {
+        NSLog(@"[MeiFlow] qq-live-display event=publish-rejected reason=pseudonym-key-unavailable keyValueLogged=0 keyIDLogged=0 identityLogged=0 avatarBytesLogged=0");
+        return;
+    }
     if (self.publishInFlight) {
         self.publishPending = YES;
         return;
@@ -2481,7 +3123,39 @@ static BOOL MFObservedControllerContainsDescendant(
         [NSMutableArray array];
     NSMutableDictionary<NSString *, MFPlatformQuickReplySession *> *
         submittedSessions = [NSMutableDictionary dictionary];
+    UINavigationController *selectedNavigation =
+        self.latestQQRecentController.navigationController;
+    UIViewController *selectedNavigationTop =
+        selectedNavigation.topViewController;
+    UITabBarController *selectedTab = selectedNavigation.tabBarController;
+    BOOL messagesTabSelected = selectedTab != nil &&
+        selectedTab.selectedViewController != nil &&
+        MFObservedControllerContainsDescendant(
+            selectedTab.selectedViewController, selectedNavigation);
+    BOOL selectedSurfaceVisible = messagesTabSelected &&
+        selectedNavigationTop != nil &&
+        selectedNavigationTop.viewIfLoaded.window != nil &&
+        selectedNavigation.topViewController == selectedNavigationTop;
+    NSString *selectedPeerUIN = nil;
+    int selectedChatType = -1;
+    BOOL selectedChatTypeSupported = NO;
+    BOOL selectedRouteKeyReady = selectedSurfaceVisible &&
+        MFObservedQQControllerRouteValues(selectedNavigationTop, NULL,
+            &selectedPeerUIN, &selectedChatType) &&
+        (selectedChatType == 1 || selectedChatType == 2) &&
+        selectedPeerUIN.length > 0;
+    selectedChatTypeSupported = selectedChatType == 1 ||
+        selectedChatType == 2;
+    BOOL c2cRouteCapabilityReady =
+        MFObservedQQCommonUtilRouteContract(NULL, NULL, NULL);
+    BOOL groupRouteCapabilityReady =
+        MFObservedQQGroupProductionRouteContract(NULL, NULL, NULL);
+    BOOL routeCapabilityReady = c2cRouteCapabilityReady ||
+        groupRouteCapabilityReady;
     uint32_t ordinal = 0;
+    NSUInteger activationAvailableCount = 0;
+    NSUInteger c2cActivationAvailableCount = 0;
+    NSUInteger groupActivationAvailableCount = 0;
     for (MFPlatformQuickReplySession *session in sessions) {
         if (session.qqDisplayInventoryRevision !=
                 self.qqDisplayInventoryRevision ||
@@ -2491,14 +3165,34 @@ static BOOL MFObservedControllerContainsDescendant(
             session.clientRecordID.length != 36) {
             continue;
         }
+        if (session.stableSessionPseudonym.length != 32) {
+            continue;
+        }
+        BOOL selected = selectedRouteKeyReady &&
+            session.qqAvatarChatType == selectedChatType &&
+            [session.qqAvatarPeerUIN isEqualToString:selectedPeerUIN];
+        BOOL c2cActivationAvailable = c2cRouteCapabilityReady &&
+            session.qqAvatarChatType == 1;
+        BOOL groupActivationAvailable = groupRouteCapabilityReady &&
+            session.qqAvatarChatType == 2;
+        BOOL activationAvailable = session.qqAvatarBindingKnown &&
+            session.qqAvatarPeerUIN.length > 0 &&
+            (c2cActivationAvailable || groupActivationAvailable);
+        activationAvailableCount += activationAvailable;
+        c2cActivationAvailableCount += activationAvailable &&
+            c2cActivationAvailable;
+        groupActivationAvailableCount += activationAvailable &&
+            groupActivationAvailable;
         [items addObject:@{
             @"clientRecordID": session.clientRecordID,
+            @"stableSessionPseudonym": session.stableSessionPseudonym,
             @"ordinal": @(ordinal++),
             @"avatarData": session.avatarData,
-            @"selected": @NO,
+            @"nickname": session.nickname ?: @"",
+            @"selected": @(selected),
             @"hasUnread": session.unreadStateKnown && session.hasUnread ?
                 @YES : @NO,
-            @"activationAvailable": @NO
+            @"activationAvailable": @(activationAvailable)
         }];
         submittedSessions[session.clientRecordID] = session;
     }
@@ -2510,13 +3204,25 @@ static BOOL MFObservedControllerContainsDescendant(
     uint64_t publicationRevision = self.liveDisplayPublicationRevision;
     uint64_t inventoryRevision = self.qqDisplayInventoryRevision;
     NSString *generation = [self.processGeneration copy];
+    NSString *pseudonymKeyID =
+        [self.qqPseudonymKeyMaterial.keyID copy];
     NSArray<NSDictionary<NSString *, id> *> *submittedItems = [items copy];
+    NSUInteger submittedActivationAvailableCount =
+        activationAvailableCount;
+    NSUInteger submittedC2CActivationAvailableCount =
+        c2cActivationAvailableCount;
+    NSUInteger submittedGroupActivationAvailableCount =
+        groupActivationAvailableCount;
+    BOOL submittedRouteCapabilityReady = routeCapabilityReady;
+    BOOL submittedC2CRouteCapabilityReady = c2cRouteCapabilityReady;
+    BOOL submittedGroupRouteCapabilityReady = groupRouteCapabilityReady;
     NSDictionary<NSString *, MFPlatformQuickReplySession *> *capturedSessions =
         [submittedSessions copy];
     self.publishInFlight = YES;
     __weak typeof(self) weakSelf = self;
     [MFPlatformQuickReplyTransport
         publishLiveDisplayItems:submittedItems
+        pseudonymKeyID:self.qqPseudonymKeyMaterial.keyID
         revision:publicationRevision
         completion:^(BOOL accepted,
                      NSArray<NSDictionary<NSString *, NSString *> *> *mappings,
@@ -2527,6 +3233,8 @@ static BOOL MFObservedControllerContainsDescendant(
         }
         BOOL current = accepted &&
             [strongSelf.processGeneration isEqualToString:generation] &&
+            [strongSelf.qqPseudonymKeyMaterial.keyID
+                isEqualToString:pseudonymKeyID] &&
             strongSelf.qqDisplayInventoryRevision == inventoryRevision &&
             mappings.count == submittedItems.count;
         NSMutableDictionary<NSString *, NSString *> *handlesByRecordID =
@@ -2570,11 +3278,17 @@ static BOOL MFObservedControllerContainsDescendant(
         strongSelf.publishInFlight = NO;
         BOOL republish = strongSelf.publishPending;
         strongSelf.publishPending = NO;
-        NSLog(@"[MeiFlow] qq-live-display event=publish-completed revision=%llu items=%lu mappings=%lu accepted=%d current=%d reason=%@ activationAvailable=0 identityLogged=0 avatarBytesLogged=0",
+        NSLog(@"[MeiFlow] qq-live-display event=publish-completed revision=%llu items=%lu mappings=%lu accepted=%d current=%d reason=%@ routeCapabilityReady=%d c2cRouteCapabilityReady=%d groupRouteCapabilityReady=%d activationAvailableCount=%lu c2cActivationAvailableCount=%lu groupActivationAvailableCount=%lu selectedChatTypeSupported=%d identityLogged=0 avatarBytesLogged=0",
               (unsigned long long)publicationRevision,
               (unsigned long)submittedItems.count,
               (unsigned long)mappings.count, accepted, current,
-              reasonCode ?: @"unknown");
+              reasonCode ?: @"unknown", submittedRouteCapabilityReady,
+              submittedC2CRouteCapabilityReady,
+              submittedGroupRouteCapabilityReady,
+              (unsigned long)submittedActivationAvailableCount,
+              (unsigned long)submittedC2CActivationAvailableCount,
+              (unsigned long)submittedGroupActivationAvailableCount,
+              selectedChatTypeSupported);
         if (republish) {
             [strongSelf publishQQLiveDisplaySessions];
         }
@@ -2754,6 +3468,29 @@ static BOOL MFObservedControllerContainsDescendant(
 
 @end
 
+static void MFObservedViewWillAppearHook(UIViewController *controller,
+                                         SEL selector,
+                                         BOOL animated) {
+    if (MFObservedOriginalViewWillAppear != NULL) {
+        MFObservedOriginalViewWillAppear(controller, selector, animated);
+    }
+    MFPlatformQuickReplyRuntime *runtime =
+        [MFPlatformQuickReplyRuntime sharedRuntime];
+    if (runtime.platform != MFQuickReplyPlatformQQ ||
+        ![controller isKindOfClass:
+            NSClassFromString(MFObservedQQRecentControllerClass)]) {
+        return;
+    }
+    BOOL restored = [[MFGlobalDockActivationCoordinator sharedCoordinator]
+        restoreOriginIfNavigationWillRevealRoot:
+            controller.navigationController];
+    if (!restored) {
+        return;
+    }
+    [runtime publishQQLiveDisplaySessions];
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-return-origin-restored phase=before-list-appear selectedRepublished=1 identityLogged=0");
+}
+
 static void MFObservedViewDidAppearHook(UIViewController *controller,
                                         SEL selector,
                                         BOOL animated) {
@@ -2765,6 +3502,17 @@ static void MFObservedViewDidAppearHook(UIViewController *controller,
     [runtime observeControllerDidAppear:controller];
     [[MFPlatformConversationABIDiagnosticProbe sharedProbe]
         observeViewControllerDidAppear:controller];
+    if (runtime.platform == MFQuickReplyPlatformQQ &&
+        [controller isKindOfClass:
+            NSClassFromString(MFObservedQQRecentControllerClass)]) {
+        [runtime installQQGroupRemoteNotificationParameterProbeIfPossible];
+        [[MFQQRemoteNotificationRoutePassiveProbe sharedProbe]
+            installIfPossible];
+    }
+    if (runtime.platform == MFQuickReplyPlatformQQ) {
+        [[MFQQRemoteNotificationRoutePassiveProbe sharedProbe]
+            observeViewControllerDidAppear:controller];
+    }
 }
 
 static void MFObservedQQCollectionSelectHook(id delegate,
@@ -2791,10 +3539,18 @@ static void MFObservedQQAvatarListBindHook(id view,
     MFPlatformQuickReplyRuntime *probe =
         [MFPlatformQuickReplyRuntime sharedRuntime];
     BOOL observed = MFObservedQQAvatarListBindAdmission;
+    MFQQInventoryRefreshDecision refreshDecision =
+        MFQQInventoryRefreshDecisionMake(
+            MFQQInventoryEventNaturalAvatarBind);
     BOOL diagnosticLogged = observed &&
         probe.qqAvatarDiagnosticBindCount < MFObservedQQLiveHookLogLimit;
     if (diagnosticLogged) {
         probe.qqAvatarDiagnosticBindCount += 1;
+    }
+    if (observed && refreshDecision.observeAvatarProvider) {
+        [probe observeQQProductionAvatarNaturalBindForView:view
+                                                   peerUIN:peerUIN
+                                                  chatType:chatType];
     }
     if (MFObservedOriginalQQAvatarListBind != NULL) {
         MFObservedOriginalQQAvatarListBind(
@@ -2806,7 +3562,7 @@ static void MFObservedQQAvatarListBindHook(id view,
               chatType,
               shownImage.CGImage != NULL);
     }
-    if (observed) {
+    if (observed && refreshDecision.scheduleFullReplacement) {
         [probe scheduleUnreadDiagnosticForSource:@"avatar-list-event"];
     }
 }
@@ -2822,10 +3578,25 @@ static void MFObservedQQAvatarLoadHook(id view,
     MFPlatformQuickReplyRuntime *probe =
         [MFPlatformQuickReplyRuntime sharedRuntime];
     BOOL observed = MFObservedQQAvatarLoadAdmission;
+    BOOL productionLoad = objc_getAssociatedObject(
+        view, MFObservedQQAvatarProductionLoadKey) != nil;
+    MFQQInventoryRefreshDecision refreshDecision =
+        MFQQInventoryRefreshDecisionMake(productionLoad ?
+            MFQQInventoryEventProductionAvatarLoad :
+            MFQQInventoryEventNaturalAvatarLoad);
     BOOL diagnosticLogged = observed &&
         probe.qqAvatarDiagnosticLoadCount < MFObservedQQLiveHookLogLimit;
     if (diagnosticLogged) {
         probe.qqAvatarDiagnosticLoadCount += 1;
+    }
+    if (observed && refreshDecision.observeAvatarProvider) {
+        [probe observeQQProductionAvatarNaturalLoadForView:view
+                                                  identity:identity
+                                                      type:type
+                                                   sceneID:sceneID
+                                                      size:size
+                                                     shape:shape
+                                                 parameter:parameter];
     }
     if (MFObservedOriginalQQAvatarLoad != NULL) {
         MFObservedOriginalQQAvatarLoad(view, selector, identity, type,
@@ -2836,7 +3607,7 @@ static void MFObservedQQAvatarLoadHook(id view,
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-load-returned shownImageAfter=%d observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
               shownImage.CGImage != NULL);
     }
-    if (observed) {
+    if (observed && refreshDecision.scheduleFullReplacement) {
         [probe scheduleUnreadDiagnosticForSource:@"avatar-list-event"];
     }
 }

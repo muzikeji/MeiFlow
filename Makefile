@@ -40,34 +40,55 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/MFDouyinAccountScopeMetadataProbe.m \
 	QuickReply/MFABIContractMetadata.m \
 	QuickReply/MFABICapabilityResolver.m \
+	QuickReply/MFQQNotificationIdentityMaterial.m \
+	QuickReply/MFQQNotificationIdentityEnvelope.m \
+	QuickReply/MFQQNotificationIdentityActivationPolicy.m \
+	QuickReply/MFQQNotificationServiceIdentityProbe.m \
+	QuickReply/MFQQNotificationServiceProtobufProbe.m \
+	QuickReply/MFWeChatNotificationServiceIdentityProbe.m \
+	QuickReply/MFWeChatNotificationIdentityMaterial.m \
+	QuickReply/MFWeChatNotificationIdentityEnvelope.m \
+	QuickReply/MFWeChatNotificationIdentityActivationPolicy.m \
+	QuickReply/MFDouyinRuntimeCapability.m \
+	QuickReply/MFNotificationIdentityChallenge.m \
 	QuickReply/MFQuickReplyLiveDisplayState.m \
 	QuickReply/MFQuickSessionDockInteractionPolicy.m \
+	QuickReply/MFQuickSessionDockPreferenceNotificationPolicy.c \
+	QuickReply/MFQQInventoryRefreshPolicy.c \
 	QuickReply/MFQQLiveDisplayNativeKey.m \
+	QuickReply/MFQQStableSessionPseudonym.m \
+	QuickReply/MFWeChatStableSessionPseudonym.m \
+	QuickReply/MFWeChatAvatarCachePolicy.c \
+	QuickReply/MFWeChatDisplayCapabilityRegistry.m \
+	QuickReply/MFWeChatLiveDisplayItemBuilder.m \
+	QuickReply/MFWeChatLiveDisplayProducer.m \
+	QuickReply/MFWeChatSourceRelativeRoutePolicy.c \
+	QuickReply/MFWeChatSourceRelativeRouter.m \
 	QuickReply/MFQQDisplayCapabilityRegistry.m \
+	QuickReply/MFQQHighLevelRouteMetadataProbe.m \
+	QuickReply/MFQQHighLevelRoutePassiveProbe.m \
+	QuickReply/MFQQAvatarParameterBuilder.m \
+	QuickReply/MFQQRemoteNotificationRoutePassiveProbe.m \
 	QuickReply/MFPlatformConversationABIDiagnosticProbe.m \
 	QuickReply/MFQuickReplyPlatform.m \
 	QuickReply/MFInProcessConversationRegistry.m \
 	QuickReply/MFQuickReplySpringBoardStore.m \
 	QuickReply/MFQuickReplyDockPreferences.m \
+	QuickReply/MFQuickReplyPseudonymPreferences.m \
+	QuickReply/MFQQBlacklistLivePreview.m \
 	QuickReply/MFQuickReplyDockProjectionPolicy.m \
 	QuickReply/MFQuickReplyTransport.m \
 	QuickReply/MFPlatformQuickReplyTransport.m \
 	QuickReply/MFPlatformQuickReplyRuntime.m \
+	QuickReply/MFGlobalDockActivationPolicy.c \
 	QuickReply/MFGlobalDockActivationCoordinator.m \
 	QuickReply/MFQuickSessionDockCoordinator.m \
 	QuickReply/MFQuickSessionDockView.m \
 	QuickReply/MFWeChatAvatarProvider.m \
 	QuickReply/MFWeChatNicknameProvider.m \
-	QuickReply/MFWeChatStableIdentityProbe.m \
-	QuickReply/MFWeChatConversationAdapter.m \
-	QuickReply/MFWeChatConversationKindProbe.m \
-	QuickReply/MFWeChatDockEligibilityProbe.m \
-	QuickReply/MFWeChatExistingSurfaceConnector.m \
 	QuickReply/MFWeChatQuickReplyProbe.m \
-	QuickReply/MFWeChatQuickReplyPassiveNavigationProbe.m \
 	QuickReply/MFWeChatSessionInventoryProbe.m \
-	QuickReply/MFWeChatUnreadEventProbe.m \
-	QuickReply/MFWeChatOneShotActivationProbe.m
+	QuickReply/MFWeChatUnreadEventProbe.m
 
 MF_SMALL_WINDOW_CORE_FILES = \
 	SmallWindow/Core/MFSmallWindowState.c \

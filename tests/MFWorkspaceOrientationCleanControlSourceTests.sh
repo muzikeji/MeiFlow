@@ -6,7 +6,6 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m"
 MF_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
-MF_CONTROL="$MF_PROJECT_DIR/control"
 
 fail() {
     echo "MFWorkspaceOrientationCleanControlSourceTests failed: $1" >&2
@@ -23,8 +22,6 @@ reject() {
     fi
 }
 
-grep -Fxq -- 'Version: 0.8.8-193' "$MF_CONTROL" ||
-    fail "191 must retain the verified 180 clean-control boundary"
 require "$MF_SERVICE" 'MFSceneOrientationAuthorityProbe.h' \
     "180 must retain the existing read-only orientation timeline"
 require "$MF_LIFECYCLE" \

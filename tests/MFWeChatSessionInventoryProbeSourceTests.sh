@@ -5,6 +5,7 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventoryProbe.h"
 MF_SOURCE="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventoryProbe.m"
+MF_DISPLAY_REGISTRY="$MF_PROJECT_DIR/QuickReply/MFWeChatDisplayCapabilityRegistry.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
 fail() {
@@ -297,6 +298,7 @@ assert_sequence() {
 
 [ -f "$MF_SOURCE" ] || fail "probe source is missing"
 [ -f "$MF_HEADER" ] || fail "probe header is missing"
+[ -f "$MF_DISPLAY_REGISTRY" ] || fail "display registry source is missing"
 contains "$MF_MAKEFILE" 'QuickReply/MFWeChatSessionInventoryProbe.m' \
     "probe must be linked"
 contains "$MF_SOURCE" '#import "MFQuickReplyPlatform.h"' \
@@ -387,10 +389,12 @@ contains "$MF_SOURCE" 'self.invocationFinished = YES;' \
     "the probe must settle after success or bounded retry exhaustion"
 excludes "$MF_SOURCE" 'delayMs=6000' \
     "Dock startup must not retain the obsolete fixed six-second delay"
-contains "$MF_SOURCE" 'strcmp(types, expectedTypes) == 0' \
-    "every private call must require exact ABI"
-contains "$MF_SOURCE" '[image isEqualToString:expectedImage] && offset == expectedOffset' \
-    "every private call must require exact image and offset"
+contains "$MF_DISPLAY_REGISTRY" 'MFABICapabilityResolve(' \
+    "every production private call must use the reviewed ABI resolver"
+contains "$MF_DISPLAY_REGISTRY" '@"diagnosticOffset": @(diagnosticOffset)' \
+    "production capabilities must retain diagnostic offset evidence"
+excludes "$MF_DISPLAY_REGISTRY" '@"requiredOffset"' \
+    "production capabilities must not admit by a required offset"
 contains "$MF_SOURCE" 'MFInventoryClassBelongsToFamily' \
     "private receiver calls must require a proven runtime class family"
 contains "$MF_SOURCE" 'MFInventoryContextGetServiceOffset = 361882672' \
@@ -403,20 +407,20 @@ contains "$MF_SOURCE" 'MFInventorySessionInfoContactOffset = 66321956' \
     "MMSessionInfo contact getter must use the device-proven implementation"
 contains "$MF_SOURCE" 'MFInventorySessionInfoUsernameOffset = 66321860' \
     "MMSessionInfo username getter must use the device-proven implementation"
-contains "$MF_SOURCE" 'contextClass, getServiceSelector, NO, "@24@0:8#16", 3' \
+contains "$MF_DISPLAY_REGISTRY" '@"MMContext", @"getService:", NO, @"MMContext"' \
     "service lookup must require the exact MMContext receiver ABI"
-contains "$MF_SOURCE" 'sessionInfoClass, sessionInfoContactSelector, NO, "@16@0:8", 2' \
+contains "$MF_DISPLAY_REGISTRY" '@"MMSessionInfo", @"m_contact", NO, @"MMSessionInfo"' \
     "MMSessionInfo contact getter must require the exact receiver ABI"
-contains "$MF_SOURCE" 'sessionInfoClass, @"WeChat", MFInventorySessionInfoContactOffset' \
-    "MMSessionInfo contact getter must require the proven owner/image/offset"
-contains "$MF_SOURCE" 'sessionInfoClass, sessionInfoUsernameSelector, NO, "@16@0:8", 2' \
+contains "$MF_DISPLAY_REGISTRY" 'MFABICapabilityImagePolicyExact, 66321956' \
+    "MMSessionInfo contact getter must retain diagnostic offset evidence"
+contains "$MF_DISPLAY_REGISTRY" '@"MMSessionInfo", @"m_nsUserName", NO, @"MMSessionInfo"' \
     "MMSessionInfo username getter must require the exact receiver ABI"
-contains "$MF_SOURCE" 'sessionInfoClass, @"WeChat", MFInventorySessionInfoUsernameOffset' \
-    "MMSessionInfo username getter must require the proven owner/image/offset"
-contains "$MF_SOURCE" 'sessionManagerClass, lookupSelector, NO, "@24@0:8@16", 3' \
+contains "$MF_DISPLAY_REGISTRY" 'MFABICapabilityImagePolicyExact, 66321860' \
+    "MMSessionInfo username getter must retain diagnostic offset evidence"
+contains "$MF_DISPLAY_REGISTRY" '@"MMNewSessionMgr", @"GetSessionByUserName:", NO' \
     "on-demand contact lookup must require the exact MMNewSessionMgr ABI"
-contains "$MF_SOURCE" 'sessionManagerClass, @"WeChat", MFInventoryGetSessionByUsernameOffset' \
-    "on-demand contact lookup must require the proven owner/image/offset"
+contains "$MF_DISPLAY_REGISTRY" 'MFABICapabilityImagePolicyExact, 64873332' \
+    "on-demand contact lookup must retain diagnostic offset evidence"
 contains "$MF_SOURCE" 'if (contextExactClass)' \
     "service lookup must be gated by the exact proven MMContext receiver"
 contains "$MF_SOURCE" 'if (sessionManagerClassFamily)' \
@@ -435,8 +439,9 @@ contains "$MF_SOURCE" 'lookupSignatureReturned=%d lookupSignatureMatches=%d look
     "the session-manager proxy lookup signature must be explicit evidence"
 contains "$MF_SOURCE" 'resultApplied=0 anchorMutated=0 navigationMutated=0 managerMessageInvoked=0' \
     "candidate 32 session lookup context must remain diagnostic-only"
-if sed -n '/BOOL allContracts =/,/sessionInfoIsInChatBoxContract;/p' \
-        "$MF_SOURCE" | grep -Fq 'lookupContract'; then
+if sed -n '/_inventoryReady =/,/_nicknameReady =/p' \
+        "$MF_DISPLAY_REGISTRY" | grep -Fq \
+            'MFWeChatDisplayCapabilitySessionByUsername'; then
     fail "diagnostic lookup ABI must not gate the established inventory path"
 fi
 
@@ -1524,10 +1529,11 @@ contains "$MF_SOURCE" 'logicManagerServiceWrapperExactClass' \
     "manager evidence must distinguish the exact service wrapper"
 contains "$MF_SOURCE" 'logicManagerExactClass' \
     "manager evidence must distinguish the exact native manager"
-contains "$MF_SOURCE" 'logicShortSignatureMatches = MFInventoryMethodSignatureMatches' \
-    "the wrapper short Push signature must be compared without invocation"
-contains "$MF_SOURCE" 'logicFullSignatureMatches = MFInventoryMethodSignatureMatches' \
-    "the wrapper full Push signature must be compared without invocation"
+contains "$MF_SOURCE" 'logicSourcePushSignatureMatches =' \
+    "the wrapper source-relative Push signature must be compared without invocation"
+contains "$MF_SOURCE" \
+    '@"PushOtherBaseMsgControllerByContact:navigationController:animated:"' \
+    "inventory must hand off only the source-relative native route contract"
 contains "$MF_SOURCE" 'quick-reply-activation-context event=manager-service' \
     "manager acquisition must have a dedicated diagnostic event"
 contains "$MF_SOURCE" 'serviceLookupOnly=1 signatureRead=1 managerMessageInvoked=0' \
@@ -1535,14 +1541,17 @@ contains "$MF_SOURCE" 'serviceLookupOnly=1 signatureRead=1 managerMessageInvoked
 contains "$MF_SOURCE" 'BOOL activationContextContract =' \
     "behavior handoff must have one explicit activation-context gate"
 contains "$MF_SOURCE" \
-    'logicShortSignatureMatches && logicFullSignatureMatches &&' \
-    "behavior handoff must require both proven proxy Push signatures"
+    'logicSourcePushSignatureMatches &&' \
+    "route diagnostics must require the source-relative proxy Push signature"
 contains "$MF_SOURCE" \
+    'publishInventoryCandidates:rebindCandidates' \
+    "display handoff must enter the live producer"
+excludes "$MF_SOURCE" \
     'navigationController:activationContextContract ?' \
-    "only an admitted unique navigation may enter the adapter"
-contains "$MF_SOURCE" \
+    "234 display handoff must not carry a navigation anchor"
+excludes "$MF_SOURCE" \
     'managerProxy:activationContextContract ?' \
-    "only an admitted exact manager proxy may enter the adapter"
+    "234 display handoff must not carry a manager proxy"
 contains "$MF_SOURCE" 'objectAddressLogged=0 identityLogged=0 contentCaptured=0 navigationMutated=0 dockInteractionMutated=0 rebindCompleteMutated=0' \
     "activation-context diagnostics must preserve privacy and behavior"
 

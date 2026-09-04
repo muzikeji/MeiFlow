@@ -375,9 +375,9 @@ for required in \
     'openNotificationBundleIdentifierIfAdmissible:sectionIdentifier' \
     'conversationIdentifier:conversationIdentifier' \
     'systemActionExecuted=0' \
-    'MFWeChatNotificationIdentityDiagnostic(' \
-    'recordForInternalUsername:candidate' \
-    'diagnostic[@"matchedOpaqueHandle"]' \
+    'MFNotificationIdentityChallengeDiagnostic(' \
+    'registerNotificationIdentityChallengeForBundleIdentifier:' \
+    'challenge[@"challengeIdentifier"]' \
     'candidateValuesLogged=0' \
     'exactConversationRouted=0'; do
     if ! grep -Fq "$required" "$MF_NOTIFICATION"; then
@@ -412,9 +412,9 @@ for required in \
     'MFSmallWindowRequestSourceNotificationAction' \
     'MFSmallWindowInstalledApplicationForBundleIdentifier' \
     'pendingNotificationConversationIdentifier' \
-    'latestSpringBoardSnapshotDictionary' \
+    'latestSpringBoardSnapshotForBundleIdentifier:' \
     'snapshot[@"rebindComplete"]' \
-    'enqueueActivationForOpaqueSessionHandle:opaqueHandle' \
+    'enqueueNotificationActivationForBundleIdentifier:' \
     'notification-conversation event=activation-enqueued' \
     'exactConversationRouted=1' \
     'systemActionExecuted=0' \

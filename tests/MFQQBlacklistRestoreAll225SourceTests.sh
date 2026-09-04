@@ -1,0 +1,32 @@
+#!/bin/sh
+set -eu
+
+MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
+MF_CONTROLLER="$MF_PROJECT_DIR/prefs/MFConversationBlacklistPlatformsController.m"
+
+fail() {
+    echo "MFQQBlacklistRestoreAll225 source test failed: $1" >&2
+    exit 1
+}
+
+require() {
+    grep -Fq "$2" "$1" || fail "$3"
+}
+
+require "$MF_CONTROLLER" '#import "../QuickReply/MFQuickReplyPseudonymPreferences.h"' \
+    'QQ settings do not import pseudonymous preferences'
+require "$MF_CONTROLLER" 'isEqualToString:@"com.tencent.mqq"' \
+    'QQ settings lack a platform-isolated branch'
+require "$MF_CONTROLLER" 'blacklistedPseudonymsForKeyID:' \
+    'QQ settings do not read the stable blacklist count'
+require "$MF_CONTROLLER" '@"恢复全部 QQ 会话"' \
+    'QQ settings do not expose restore-all'
+require "$MF_CONTROLLER" 'clearBlacklistedPseudonymsForKeyID:' \
+    'restore-all does not clear the QQ v2 blacklist'
+require "$MF_CONTROLLER" '不保存会话名称或头像' \
+    'QQ settings do not state the privacy boundary'
+require "$MF_CONTROLLER" 'storeForPlatformBundleIdentifier:bundleIdentifier' \
+    'legacy Douyin individual restore path was removed'
+
+echo 'MFQQBlacklistRestoreAll225 source tests passed'

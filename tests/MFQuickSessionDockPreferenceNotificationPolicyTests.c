@@ -1,0 +1,19 @@
+#include "QuickReply/MFQuickSessionDockPreferenceNotificationPolicy.h"
+
+#include <assert.h>
+#include <stdio.h>
+
+int main(void) {
+    assert(MFQuickSessionDockPreferenceReloadTargetsForNotification(
+               MFQuickSessionDockPreferenceNotificationLegacy) ==
+           MFQuickSessionDockPreferenceReloadDouyin);
+    assert(MFQuickSessionDockPreferenceReloadTargetsForNotification(
+               MFQuickSessionDockPreferenceNotificationPseudonym) ==
+           (MFQuickSessionDockPreferenceReloadQQ |
+            MFQuickSessionDockPreferenceReloadWeChat));
+    assert(MFQuickSessionDockPreferenceReloadTargetsForNotification(
+               MFQuickSessionDockPreferenceNotificationUnknown) ==
+           MFQuickSessionDockPreferenceReloadNone);
+    puts("MFQuickSessionDockPreferenceNotificationPolicy tests passed");
+    return 0;
+}

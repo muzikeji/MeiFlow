@@ -3,19 +3,125 @@
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
+#include <stdlib.h>
 
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowService.h"
 #import "MFSystemLockState.h"
 #import "MFWeChatNotificationIdentityProbe.h"
-#import "QuickReply/MFQuickReplySpringBoardStore.h"
-#import "QuickReply/MFQuickReplyTransport.h"
+#import "QuickReply/MFNotificationIdentityChallenge.h"
 #import "QuickReply/MFPlatformQuickReplyTransport.h"
+#import "QuickReply/MFQQNotificationIdentityEnvelope.h"
+#import "QuickReply/MFWeChatNotificationIdentityEnvelope.h"
 
 static NSString *const MFNotificationWeChatBundleIdentifier = @"com.tencent.xin";
 static NSString *const MFNotificationQQBundleIdentifier = @"com.tencent.mqq";
 static NSString *const MFNotificationDouyinBundleIdentifier =
     @"com.ss.iphone.ugc.Aweme";
+static NSTimeInterval const MFNotificationIdentityChallengeTimeToLive = 12.0;
+static NSTimeInterval const MFNotificationUnreadResolutionTimeToLive = 4.0;
+
+static NSDictionary<NSString *, id> *
+MFRegisterNotificationIdentityChallenge(
+    id rootObject,
+    NSString *bundleIdentifier
+) {
+    if (rootObject == nil ||
+        (![bundleIdentifier isEqualToString:
+            MFNotificationQQBundleIdentifier] &&
+         ![bundleIdentifier isEqualToString:
+            MFNotificationWeChatBundleIdentifier])) {
+        return @{};
+    }
+    NSMutableData *challengeKey = [NSMutableData dataWithLength:32];
+    arc4random_buf(challengeKey.mutableBytes, challengeKey.length);
+    NSDictionary<NSString *, id> *diagnostic = nil;
+    NSArray<NSData *> *candidateTokens = nil;
+    NSUInteger envelopeCount = 0;
+    NSUInteger validEnvelopeCount = 0;
+    BOOL envelopeAmbiguous = NO;
+    if ([bundleIdentifier isEqualToString:MFNotificationQQBundleIdentifier]) {
+        MFQQNotificationIdentityEnvelopeResolution *resolution =
+            MFQQResolveNotificationIdentityEnvelope(rootObject);
+        envelopeCount = resolution.envelopeCount;
+        validEnvelopeCount = resolution.validEnvelopeCount;
+        envelopeAmbiguous = resolution.ambiguous;
+        NSData *token = resolution.candidate.length > 0 ?
+            MFNotificationIdentityChallengeToken(
+                challengeKey, resolution.candidate, bundleIdentifier) : nil;
+        candidateTokens = token == nil ? @[] : @[token];
+        diagnostic = @{
+            @"visitedNodeCount": @(resolution.visitedNodeCount),
+            @"stringCandidateCount": @0,
+            @"URLComponentCandidateCount": @0,
+            @"candidateShapes": @[]
+        };
+        NSLog(@"[MeiFlow] platform-notification-identity event=qq-envelope-resolved envelopeCount=%lu validEnvelopeCount=%lu ambiguous=%d traversalTruncated=%d tokenReady=%d qqEnvelopeRequired=1 genericQQFallback=0 candidateLogged=0 pseudonymLogged=0 keyIDLogged=0 tokenLogged=0 identityLogged=0",
+              (unsigned long)resolution.envelopeCount,
+              (unsigned long)resolution.validEnvelopeCount,
+              resolution.ambiguous,
+              resolution.traversalTruncated,
+              token != nil);
+    } else {
+        MFWeChatNotificationIdentityEnvelopeResolution *resolution =
+            MFWeChatResolveNotificationIdentityEnvelope(rootObject);
+        BOOL wechatEnvelopePresent = resolution.envelopeCount > 0;
+        BOOL genericFallback = !wechatEnvelopePresent;
+        if (wechatEnvelopePresent) {
+            NSData *token = resolution.candidate.length > 0 ?
+                MFNotificationIdentityChallengeToken(
+                    challengeKey, resolution.candidate,
+                    bundleIdentifier) : nil;
+            candidateTokens = token == nil ? @[] : @[token];
+            diagnostic = @{
+                @"visitedNodeCount": @(resolution.visitedNodeCount),
+                @"stringCandidateCount": @0,
+                @"URLComponentCandidateCount": @0,
+                @"candidateShapes": @[]
+            };
+        } else {
+            diagnostic = MFNotificationIdentityChallengeDiagnostic(
+                rootObject,
+                ^NSArray<NSData *> *(NSString *candidate, NSString *path) {
+                    (void)path;
+                    NSData *exact = MFNotificationIdentityChallengeToken(
+                        challengeKey, candidate, bundleIdentifier);
+                    return exact == nil ? @[] : @[exact];
+                });
+            candidateTokens =
+                [diagnostic[@"candidateTokens"]
+                    isKindOfClass:NSArray.class] ?
+                    diagnostic[@"candidateTokens"] : @[];
+        }
+        NSLog(@"[MeiFlow] platform-notification-identity event=wechat-envelope-resolved wechatEnvelopePresent=%d envelopeCount=%lu validEnvelopeCount=%lu ambiguous=%d traversalTruncated=%d tokenReady=%d genericFallback=%d candidateLogged=0 pseudonymLogged=0 keyIDLogged=0 tokenLogged=0 identityLogged=0",
+              wechatEnvelopePresent,
+              (unsigned long)resolution.envelopeCount,
+              (unsigned long)resolution.validEnvelopeCount,
+              resolution.ambiguous,
+              resolution.traversalTruncated,
+              candidateTokens.count == 1,
+              genericFallback);
+    }
+    NSString *challengeIdentifier = candidateTokens.count > 0 ?
+        [MFPlatformQuickReplyTransport
+            registerNotificationIdentityChallengeForBundleIdentifier:
+                bundleIdentifier
+            challengeKey:challengeKey
+            candidateTokens:candidateTokens
+            timeToLive:MFNotificationIdentityChallengeTimeToLive] : nil;
+    return @{
+        @"challengeIdentifier": challengeIdentifier ?: @"",
+        @"visitedNodeCount": diagnostic[@"visitedNodeCount"] ?: @0,
+        @"stringCandidateCount": diagnostic[@"stringCandidateCount"] ?: @0,
+        @"URLComponentCandidateCount":
+            diagnostic[@"URLComponentCandidateCount"] ?: @0,
+        @"tokenCount": @(candidateTokens.count),
+        @"candidateShapes": diagnostic[@"candidateShapes"] ?: @[],
+        @"envelopeCount": @(envelopeCount),
+        @"validEnvelopeCount": @(validEnvelopeCount),
+        @"envelopeAmbiguous": @(envelopeAmbiguous)
+    };
+}
 
 static id MFNotificationObjectByCallingSelector(id object,
                                                 NSString *selectorName) {
@@ -120,34 +226,55 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
 
 - (void)observePublishedBulletin:(id)bulletin
                sectionIdentifier:(NSString *)sectionIdentifier {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self observePublishedBulletin:bulletin
+                         sectionIdentifier:sectionIdentifier];
+        });
+        return;
+    }
     if (bulletin == nil) {
         return;
     }
-    if ([sectionIdentifier isEqualToString:MFNotificationQQBundleIdentifier]) {
-        MFQuickReplySpringBoardStore *store =
-            [MFQuickReplySpringBoardStore
-                storeForPlatformBundleIdentifier:sectionIdentifier];
-        NSDictionary<NSString *, id> *diagnostic =
-            MFWeChatNotificationIdentityDiagnostic(
-                bulletin,
-                ^NSString *(NSString *candidate) {
-                    return [MFPlatformQuickReplyTransport
-                        opaqueHandleForNotificationIdentityCandidate:candidate
-                        bundleIdentifier:sectionIdentifier];
-                });
-        NSString *handle = [diagnostic[@"matchedOpaqueHandle"]
-            isKindOfClass:NSString.class] ?
-                diagnostic[@"matchedOpaqueHandle"] : nil;
-        BOOL markedUnread = handle.length > 0 &&
-            [MFPlatformQuickReplyTransport setSpringBoardUnreadState:YES
-                forOpaqueHandle:handle bundleIdentifier:sectionIdentifier];
-        NSLog(@"[MeiFlow] platform-quick-reply-unread event=background-bulletin platform=qq storeRecords=%lu visitedNodes=%@ stringCandidates=%@ uniqueMatches=%@ uniqueHandle=%d markedUnread=%d systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 nicknameLogged=0 bodyLogged=0",
-              (unsigned long)store.records.count,
-              diagnostic[@"visitedNodeCount"],
-              diagnostic[@"stringCandidateCount"],
-              diagnostic[@"uniqueMatchCount"],
-              handle.length > 0,
-              markedUnread);
+    BOOL liveIdentityPlatform =
+        [sectionIdentifier isEqualToString:MFNotificationQQBundleIdentifier] ||
+        [sectionIdentifier isEqualToString:
+            MFNotificationWeChatBundleIdentifier];
+    if (liveIdentityPlatform) {
+        NSDictionary<NSString *, id> *challenge =
+            MFRegisterNotificationIdentityChallenge(
+                bulletin, sectionIdentifier);
+        NSString *challengeIdentifier =
+            challenge[@"challengeIdentifier"];
+        __block NSString *requestIdentifier = nil;
+        requestIdentifier = challengeIdentifier.length > 0 ?
+            [MFPlatformQuickReplyTransport
+                enqueueNotificationUnreadForBundleIdentifier:
+                    sectionIdentifier
+                challengeIdentifier:challengeIdentifier
+                hasUnread:YES
+                timeToLive:MFNotificationUnreadResolutionTimeToLive
+                completion:^(NSString *completedRequestIdentifier,
+                             BOOL acknowledged,
+                             BOOL success,
+                             NSString *reasonCode) {
+                    NSLog(@"[MeiFlow] platform-quick-reply-unread event=background-resolution-completed platform=%@ requestCurrent=%d acknowledged=%d success=%d reason=%@ identityLogged=0 recordIDLogged=0 opaqueHandleLogged=0 tokenLogged=0 bodyLogged=0",
+                          [sectionIdentifier isEqualToString:
+                            MFNotificationQQBundleIdentifier] ? @"qq" :
+                                @"wechat",
+                          [completedRequestIdentifier
+                            isEqualToString:requestIdentifier],
+                          acknowledged, success, reasonCode ?: @"");
+                }] : nil;
+        NSLog(@"[MeiFlow] platform-quick-reply-unread event=background-bulletin platform=%@ visitedNodes=%@ stringCandidates=%@ URLComponentCandidates=%@ tokens=%@ challengeReady=%d currentResolutionEnqueued=%d systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 recordIDLogged=0 opaqueHandleLogged=0 tokenLogged=0 nicknameLogged=0 bodyLogged=0",
+              [sectionIdentifier isEqualToString:
+                MFNotificationQQBundleIdentifier] ? @"qq" : @"wechat",
+              challenge[@"visitedNodeCount"] ?: @0,
+              challenge[@"stringCandidateCount"] ?: @0,
+              challenge[@"URLComponentCandidateCount"] ?: @0,
+              challenge[@"tokenCount"] ?: @0,
+              challengeIdentifier.length > 0,
+              requestIdentifier.length > 0);
         return;
     }
     if ([sectionIdentifier isEqualToString:
@@ -181,31 +308,6 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
               markedUnread);
         return;
     }
-    if (![sectionIdentifier isEqualToString:
-            MFNotificationWeChatBundleIdentifier]) {
-        return;
-    }
-    MFQuickReplySpringBoardStore *store =
-        [MFQuickReplySpringBoardStore sharedStore];
-    NSDictionary<NSString *, id> *diagnostic =
-        MFWeChatNotificationIdentityDiagnostic(
-            bulletin,
-            ^NSString *(NSString *candidate) {
-                return [store recordForInternalUsername:candidate]
-                    .opaqueHandle;
-            });
-    NSString *handle = [diagnostic[@"matchedOpaqueHandle"]
-        isKindOfClass:NSString.class] ?
-            diagnostic[@"matchedOpaqueHandle"] : nil;
-    BOOL markedUnread = handle.length > 0 &&
-        [MFQuickReplyTransport setSpringBoardUnreadState:YES
-            forOpaqueSessionHandle:handle];
-    NSLog(@"[MeiFlow] wechat-notification-unread event=bulletin-observed storeRecords=%lu visitedNodes=%@ stringCandidates=%@ uniqueMatches=%@ markedUnread=%d systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 nicknameLogged=0 bodyLogged=0",
-          (unsigned long)store.records.count,
-          diagnostic[@"visitedNodeCount"],
-          diagnostic[@"stringCandidateCount"],
-          diagnostic[@"uniqueMatchCount"],
-          markedUnread);
 }
 
 - (BOOL)handleBannerTransitionForRequestPresenter:(id)requestPresenter
@@ -237,50 +339,21 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
 
     NSString *conversationIdentifier = nil;
     if ([sectionIdentifier isEqualToString:
-            MFNotificationWeChatBundleIdentifier]) {
-        MFQuickReplySpringBoardStore *store =
-            [MFQuickReplySpringBoardStore sharedStore];
-        NSDictionary<NSString *, id> *diagnostic =
-            MFWeChatNotificationIdentityDiagnostic(
-                requestPresenter,
-                ^NSString *(NSString *candidate) {
-                    return [store recordForInternalUsername:candidate]
-                        .opaqueHandle;
-                });
-        NSLog(@"[MeiFlow] wechat-notification-identity event=probe storeRecords=%lu visitedNodes=%@ stringCandidates=%@ urlComponentCandidates=%@ uniqueMatches=%@ matchedPaths=%@ schema=%@ exactConversationRouted=0 systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 nicknameLogged=0 bodyLogged=0",
-              (unsigned long)store.records.count,
-              diagnostic[@"visitedNodeCount"],
-              diagnostic[@"stringCandidateCount"],
-              diagnostic[@"URLComponentCandidateCount"],
-              diagnostic[@"uniqueMatchCount"],
-              diagnostic[@"matchedPaths"],
-              diagnostic[@"schema"]);
-        conversationIdentifier = [diagnostic[@"matchedOpaqueHandle"]
-            isKindOfClass:NSString.class] ?
-                diagnostic[@"matchedOpaqueHandle"] : nil;
-    } else if ([sectionIdentifier isEqualToString:
-                    MFNotificationQQBundleIdentifier]) {
-        MFQuickReplySpringBoardStore *store =
-            [MFQuickReplySpringBoardStore
-                storeForPlatformBundleIdentifier:sectionIdentifier];
-        NSDictionary<NSString *, id> *diagnostic =
-            MFWeChatNotificationIdentityDiagnostic(
-                requestPresenter,
-                ^NSString *(NSString *candidate) {
-                    return [MFPlatformQuickReplyTransport
-                        opaqueHandleForNotificationIdentityCandidate:candidate
-                        bundleIdentifier:sectionIdentifier];
-                });
-        conversationIdentifier = [diagnostic[@"matchedOpaqueHandle"]
-            isKindOfClass:NSString.class] ?
-                diagnostic[@"matchedOpaqueHandle"] : nil;
-        NSLog(@"[MeiFlow] platform-notification-identity event=object-graph-resolved platform=qq storeRecords=%lu visitedNodes=%@ stringCandidates=%@ urlComponentCandidates=%@ uniqueMatches=%@ matchedPaths=%@ uniqueHandle=%d exactConversationRouted=0 systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 nicknameLogged=0 bodyLogged=0",
-              (unsigned long)store.records.count,
-              diagnostic[@"visitedNodeCount"],
-              diagnostic[@"stringCandidateCount"],
-              diagnostic[@"URLComponentCandidateCount"],
-              diagnostic[@"uniqueMatchCount"],
-              diagnostic[@"matchedPaths"],
+            MFNotificationWeChatBundleIdentifier] ||
+        [sectionIdentifier isEqualToString:
+            MFNotificationQQBundleIdentifier]) {
+        NSDictionary<NSString *, id> *challenge =
+            MFRegisterNotificationIdentityChallenge(
+                requestPresenter, sectionIdentifier);
+        conversationIdentifier = challenge[@"challengeIdentifier"];
+        NSLog(@"[MeiFlow] platform-notification-identity event=challenge-registered platform=%@ visitedNodes=%@ stringCandidates=%@ URLComponentCandidates=%@ tokens=%@ candidateShapes=%@ challengeReady=%d exactConversationRouted=0 systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 recordIDLogged=0 opaqueHandleLogged=0 tokenLogged=0 nicknameLogged=0 bodyLogged=0",
+              [sectionIdentifier isEqualToString:
+                MFNotificationQQBundleIdentifier] ? @"qq" : @"wechat",
+              challenge[@"visitedNodeCount"] ?: @0,
+              challenge[@"stringCandidateCount"] ?: @0,
+              challenge[@"URLComponentCandidateCount"] ?: @0,
+              challenge[@"tokenCount"] ?: @0,
+              challenge[@"candidateShapes"] ?: @[],
               conversationIdentifier.length > 0);
     } else if ([sectionIdentifier isEqualToString:
                     MFNotificationDouyinBundleIdentifier]) {

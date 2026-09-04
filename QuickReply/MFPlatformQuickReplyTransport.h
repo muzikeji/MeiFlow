@@ -33,6 +33,10 @@ typedef void (^MFPlatformQuickReplyPublishCompletion)(
     NSArray<NSDictionary<NSString *, id> *> *mappings
 );
 typedef void (^MFPlatformQuickReplyUnreadCompletion)(BOOL accepted);
+typedef void (^MFPlatformQuickReplySelectionCompletion)(
+    BOOL accepted,
+    NSString *reasonCode
+);
 typedef void (^MFPlatformQuickReplyLiveDisplayCompletion)(
     BOOL accepted,
     NSArray<NSDictionary<NSString *, NSString *> *> *mappings,
@@ -44,10 +48,21 @@ typedef void (^MFPlatformQuickReplyActivationCompletion)(
     BOOL success,
     NSString *reasonCode
 );
+typedef void (^MFPlatformQuickReplyClientNotificationIdentityCompletion)(
+    NSString * _Nullable clientRecordID,
+    NSString *reasonCode
+);
+typedef void (^MFPlatformQuickReplyClientNotificationIdentityHandler)(
+    NSData *challengeKey,
+    NSArray<NSData *> *candidateTokens,
+    MFPlatformQuickReplyClientNotificationIdentityCompletion completion
+);
 
-// QQ/Douyin-only companion channel. It intentionally shares neither the
-// WeChat client state nor the WeChat Store file. Dedicated QQ/Douyin Mach
-// endpoints dispatch through a private callback-bound SpringBoard handler.
+// Current per-platform transport for WeChat, QQ, and Douyin. Each platform has
+// a dedicated Mach endpoint, server state, generation, nonce, pending command,
+// and callback-bound SpringBoard handler. QQ and WeChat can publish Store-free
+// live-display-v2 snapshots; Douyin currently uses the legacy record Store on
+// its own platform endpoint. No native App object crosses this boundary.
 @interface MFPlatformQuickReplyTransport : NSObject
 
 + (void)startSpringBoardServerState;
@@ -55,6 +70,12 @@ typedef void (^MFPlatformQuickReplyActivationCompletion)(
 + (BOOL)startClientWithProcessGeneration:(NSString *)processGeneration
                            commandHandler:
     (MFPlatformQuickReplyClientCommandHandler)commandHandler;
+
+/// Installs the App-local resolver used only by QQ/WeChat notification lookup.
+/// The handler compares one-time tokens with current native identities and
+/// returns a current-generation clientRecordID; raw identities never cross IPC.
++ (BOOL)setClientNotificationIdentityHandler:
+    (MFPlatformQuickReplyClientNotificationIdentityHandler)handler;
 
 // A record contains exactly clientRecordID, identity, nickname, avatarData,
 // activationCount, selected, hasUnread and avatarIsPlaceholder. Identity is
@@ -66,22 +87,36 @@ typedef void (^MFPlatformQuickReplyActivationCompletion)(
                     completion:
     (MFPlatformQuickReplyPublishCompletion)completion;
 
-// Current-generation QQ/Douyin client. Every entry contains exactly a stable
-// opaqueHandle UUID and hasUnread CFBoolean. SpringBoard validates the whole
-// nonempty batch before one Store write and one snapshot publication.
+// Current-generation legacy-record client (currently Douyin). Every entry
+// contains exactly a stable opaqueHandle UUID and hasUnread CFBoolean.
+// SpringBoard validates the whole nonempty batch before one Store write and
+// one snapshot publication. QQ/WeChat live-v2 selection does not use this API.
 + (BOOL)publishClientUnreadStateChanges:
     (NSArray<NSDictionary<NSString *, id> *> *)changes
                               completion:
     (MFPlatformQuickReplyUnreadCompletion)completion;
 
 // Current-generation, Store-free display channel. Every item contains exactly
-// clientRecordID, ordinal, avatarData, selected, hasUnread and
-// activationAvailable. Empty items are an authoritative clear.
+// clientRecordID, stableSessionPseudonym, ordinal, avatarData, nickname,
+// selected, hasUnread and activationAvailable. Empty items are an
+// authoritative clear. nickname is current-generation only and never enters
+// the persistent preference Store.
 + (BOOL)publishLiveDisplayItems:
     (NSArray<NSDictionary<NSString *, id> *> *)items
+                 pseudonymKeyID:(NSString *)pseudonymKeyID
                          revision:(uint64_t)revision
                        completion:
     (nullable MFPlatformQuickReplyLiveDisplayCompletion)completion;
+
+// Store-free live-v2 current-surface selection delta (currently WeChat). A
+// clientRecordID selects one item; nil clears selection on a visible non-chat
+// surface. The operation never retransmits avatar/nickname data and does not
+// change inventory order.
++ (BOOL)publishLiveSelectionForClientRecordID:
+        (nullable NSString *)clientRecordID
+                              processGeneration:(NSString *)processGeneration
+                                     completion:
+    (MFPlatformQuickReplySelectionCompletion)completion;
 
 + (nullable NSDictionary<NSString *, id> *)
     latestSpringBoardSnapshotForBundleIdentifier:
@@ -96,16 +131,55 @@ typedef void (^MFPlatformQuickReplyActivationCompletion)(
                                               completion:
     (MFPlatformQuickReplyActivationCompletion)completion;
 
-// Notification identity admission. Accepts only a unique record-level match;
-// exact zero/multiple matches fail closed and return nil.
+/// Registers bounded, in-memory-only notification identity material before a
+/// SmallWindow launch. Challenges are single-use and survive only their TTL.
++ (nullable NSString *)
+    registerNotificationIdentityChallengeForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                            challengeKey:(NSData *)challengeKey
+                                         candidateTokens:
+        (NSArray<NSData *> *)candidateTokens
+                                              timeToLive:
+        (NSTimeInterval)timeToLive;
+
++ (BOOL)notificationIdentityChallengeExists:
+        (NSString *)challengeIdentifier
+                                  bundleIdentifier:
+        (NSString *)bundleIdentifier;
+
+/// After the floating Surface is settled and a current live-v2 snapshot is
+/// complete, resolves the single-use challenge and then reuses normal native
+/// activation/ACK with the newly rebound current-generation opaque handle.
++ (nullable NSString *)enqueueNotificationActivationForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                             challengeIdentifier:
+        (NSString *)challengeIdentifier
+                                                       timeToLive:
+        (NSTimeInterval)timeToLive
+                                                        completion:
+        (MFPlatformQuickReplyActivationCompletion)completion;
+
+/// Resolves a live QQ/WeChat notification against the current App generation
+/// and applies its unread bit to the same live-v2 snapshot. It never writes a
+/// legacy Store.
++ (nullable NSString *)enqueueNotificationUnreadForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                         challengeIdentifier:
+        (NSString *)challengeIdentifier
+                                                    hasUnread:(BOOL)hasUnread
+                                                   timeToLive:
+        (NSTimeInterval)timeToLive
+                                                    completion:
+        (MFPlatformQuickReplyActivationCompletion)completion;
+
+// Legacy notification identity admission retained only for Douyin. QQ/WeChat
+// use registerNotificationIdentityChallenge... and never read legacy records.
 + (nullable NSString *)opaqueHandleForNotificationThreadIdentifier:
     (NSString *)threadIdentifier
                                                    bundleIdentifier:
     (NSString *)bundleIdentifier;
 
-// QQ notification request/context candidate lookup, matching only exact
-// peerUid/peerUin components from this platform's protected Store. Multiple
-// records or a cross-platform candidate fail closed.
+// Legacy Store candidate lookup retained for Douyin object-graph fallback.
 + (nullable NSString *)opaqueHandleForNotificationIdentityCandidate:
     (NSString *)candidate
                                                    bundleIdentifier:
@@ -114,8 +188,9 @@ typedef void (^MFPlatformQuickReplyActivationCompletion)(
 + (BOOL)recordExistsForOpaqueHandle:(NSString *)opaqueHandle
                    bundleIdentifier:(NSString *)bundleIdentifier;
 
-// SpringBoard notification producer. The opaque handle must already belong to
-// the exact platform Store; no notification identity or payload is retained.
+// SpringBoard notification producer. QQ/WeChat handles are resolved from the
+// current live-v2 state; Douyin handles remain Store-backed. No notification
+// identity or payload is retained.
 + (BOOL)setSpringBoardUnreadState:(BOOL)hasUnread
                   forOpaqueHandle:(NSString *)opaqueHandle
                  bundleIdentifier:(NSString *)bundleIdentifier;

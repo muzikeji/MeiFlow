@@ -7,8 +7,6 @@ NSString * const MFQuickReplyDockPreferencesChangedNotification =
     @"com.xcode.meiflow/preferences.changed";
 NSString * const MFQuickReplyDockPinnedHandlePreferenceKey =
     @"QuickReplyPinnedOpaqueHandle";
-NSString * const MFQuickReplyDockFrequentEnabledPreferenceKey =
-    @"QuickReplyFrequentSessionsEnabled";
 NSString * const MFQuickReplyDockBlacklistPreferenceKey =
     @"QuickReplyDockBlacklistedOpaqueHandles";
 
@@ -30,14 +28,6 @@ static NSString *MFQuickReplyDockPlatformPreferenceKey(
     NSString *baseKey,
     NSString *bundleIdentifier
 ) {
-    if ([baseKey isEqualToString:
-            MFQuickReplyDockFrequentEnabledPreferenceKey] &&
-        ([bundleIdentifier isEqualToString:@"com.tencent.xin"] ||
-         [bundleIdentifier isEqualToString:@"com.tencent.mqq"] ||
-         [bundleIdentifier isEqualToString:
-            @"com.ss.iphone.ugc.Aweme"])) {
-        return baseKey;
-    }
     if ([bundleIdentifier isEqualToString:@"com.tencent.xin"]) {
         return baseKey;
     }
@@ -96,26 +86,6 @@ void MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
         (__bridge CFStringRef)MFQuickReplyDockPreferenceDomain
     );
     MFQuickReplyDockSynchronizePreferences();
-}
-
-BOOL MFQuickReplyDockLoadFrequentEnabledForBundleIdentifier(
-        NSString *bundleIdentifier) {
-    NSString *key = MFQuickReplyDockPlatformPreferenceKey(
-        MFQuickReplyDockFrequentEnabledPreferenceKey, bundleIdentifier);
-    if (key.length == 0) {
-        return NO;
-    }
-    id object = MFQuickReplyDockCopyPreference(
-        key
-    );
-    if (object == nil) {
-        return NO;
-    }
-    if (![object isKindOfClass:NSNumber.class] ||
-        CFGetTypeID((__bridge CFTypeRef)object) != CFBooleanGetTypeID()) {
-        return NO;
-    }
-    return [object boolValue];
 }
 
 NSSet<NSString *> *MFQuickReplyDockLoadBlacklistedHandles(void) {
@@ -220,4 +190,10 @@ BOOL MFQuickReplyDockRemoveBlacklistedHandleForBundleIdentifier(
     [handles removeObject:handle];
     return MFQuickReplyDockSaveBlacklistedHandles(handles,
                                                    bundleIdentifier);
+}
+
+BOOL MFQuickReplyDockClearBlacklistedHandlesForBundleIdentifier(
+        NSString *bundleIdentifier) {
+    return MFQuickReplyDockSaveBlacklistedHandles(
+        [NSSet set], bundleIdentifier);
 }
