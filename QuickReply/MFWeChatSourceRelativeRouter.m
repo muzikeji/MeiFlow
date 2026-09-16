@@ -116,47 +116,59 @@ static BOOL MFWeChatPushOtherSignatureMatches(id managerProxy) {
         "v", arguments, 5);
 }
 
+static const NSUInteger MFWeChatSourceCapabilityMaximumAttempts = 4;
+static NSUInteger MFWeChatSourceCapabilityRetryCount;
+static BOOL MFWeChatSourceCapabilityAdmitted;
+
 static BOOL MFWeChatDirectPushOtherCapability(void) {
-    static BOOL admitted;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        Class managerClass = NSClassFromString(@"MMMsgLogicManager");
-        SEL selector = NSSelectorFromString(MFWeChatSourceRouteSelectorName);
-        unsigned int methodCount = 0;
-        Method *methods = managerClass == Nil ? NULL :
-            class_copyMethodList(managerClass, &methodCount);
-        Method directMethod = NULL;
-        for (unsigned int index = 0; index < methodCount; index += 1) {
-            if (method_getName(methods[index]) == selector) {
-                directMethod = methods[index];
-                break;
-            }
+    if (MFWeChatSourceCapabilityAdmitted) {
+        return YES;
+    }
+    if (MFWeChatSourceCapabilityRetryCount >=
+            MFWeChatSourceCapabilityMaximumAttempts) {
+        return NO;
+    }
+    MFWeChatSourceCapabilityRetryCount += 1;
+    Class managerClass = NSClassFromString(@"MMMsgLogicManager");
+    SEL selector = NSSelectorFromString(MFWeChatSourceRouteSelectorName);
+    unsigned int methodCount = 0;
+    Method *methods = managerClass == Nil ? NULL :
+        class_copyMethodList(managerClass, &methodCount);
+    Method directMethod = NULL;
+    for (unsigned int index = 0; index < methodCount; index += 1) {
+        if (method_getName(methods[index]) == selector) {
+            directMethod = methods[index];
+            break;
         }
-        free(methods);
-        const char *types = directMethod == NULL ? NULL :
-            method_getTypeEncoding(directMethod);
-        IMP implementation = directMethod == NULL ? NULL :
-            method_getImplementation(directMethod);
-        Dl_info info = {0};
-        NSString *imageName = @"";
-        if (implementation != NULL &&
-            dladdr(MFWeChatSourceNormalizedIMP(implementation), &info) != 0 &&
-            info.dli_fname != NULL) {
-            imageName = [[NSString stringWithUTF8String:info.dli_fname]
-                lastPathComponent];
-        }
-        admitted = directMethod != NULL &&
-            method_getNumberOfArguments(directMethod) == 5 &&
-            types != NULL && strcmp(types, "v36@0:8@16@24B32") == 0 &&
-            [imageName isEqualToString:@"WeChat"];
-        NSLog(@"[MeiFlow] wechat-source-route event=capability admitted=%d classAvailable=%d directMethod=%d argumentCount=%u typesMatch=%d imageMatch=%d versionRead=0 offsetGated=0 selectorInvoked=0 identityLogged=0 contentCaptured=0",
-              admitted, managerClass != Nil, directMethod != NULL,
-              directMethod == NULL ? 0 :
-                method_getNumberOfArguments(directMethod),
-              types != NULL && strcmp(types, "v36@0:8@16@24B32") == 0,
-              [imageName isEqualToString:@"WeChat"]);
-    });
-    return admitted;
+    }
+    free(methods);
+    const char *types = directMethod == NULL ? NULL :
+        method_getTypeEncoding(directMethod);
+    IMP implementation = directMethod == NULL ? NULL :
+        method_getImplementation(directMethod);
+    Dl_info info = {0};
+    NSString *imageName = @"";
+    if (implementation != NULL &&
+        dladdr(MFWeChatSourceNormalizedIMP(implementation), &info) != 0 &&
+        info.dli_fname != NULL) {
+        imageName = [[NSString stringWithUTF8String:info.dli_fname]
+            lastPathComponent];
+    }
+    MFWeChatSourceCapabilityAdmitted = directMethod != NULL &&
+        method_getNumberOfArguments(directMethod) == 5 &&
+        types != NULL && strcmp(types, "v36@0:8@16@24B32") == 0 &&
+        [imageName isEqualToString:@"WeChat"];
+    NSLog(@"[MeiFlow] wechat-source-route event=capability attempt=%lu admitted=%d classAvailable=%d directMethod=%d argumentCount=%u typesMatch=%d imageMatch=%d capabilityRetry=%d capabilityAttempts=%lu maxAttempts=%lu versionRead=0 offsetGated=0 selectorInvoked=0 identityLogged=0 contentCaptured=0",
+          (unsigned long)MFWeChatSourceCapabilityRetryCount,
+          MFWeChatSourceCapabilityAdmitted, managerClass != Nil,
+          directMethod != NULL, directMethod == NULL ? 0 :
+            method_getNumberOfArguments(directMethod),
+          types != NULL && strcmp(types, "v36@0:8@16@24B32") == 0,
+          [imageName isEqualToString:@"WeChat"],
+          !MFWeChatSourceCapabilityAdmitted,
+          (unsigned long)MFWeChatSourceCapabilityRetryCount,
+          (unsigned long)MFWeChatSourceCapabilityMaximumAttempts);
+    return MFWeChatSourceCapabilityAdmitted;
 }
 
 static UIViewController *MFWeChatCurrentVisibleController(void) {

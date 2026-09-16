@@ -37,6 +37,7 @@ static void MFWeChatViewDidAppearHook(
 @interface MFWeChatQuickReplyProbe ()
 
 @property (nonatomic, assign) BOOL started;
+@property (nonatomic, assign) BOOL starting;
 @property (nonatomic, assign) NSUInteger capabilityScanSequence;
 
 @end
@@ -262,14 +263,27 @@ MFWeChatProbeCandidateContracts(void) {
         return;
     }
     @synchronized (self) {
-        if (self.started) {
+        if (self.started || self.starting) {
             return;
         }
+        self.starting = YES;
+    }
+
+    BOOL producerStarted = [[MFWeChatLiveDisplayProducer sharedProducer] start];
+    if (!producerStarted) {
+        @synchronized (self) {
+            self.starting = NO;
+            self.started = NO;
+        }
+        NSLog(@"[MeiFlow] quick-reply-probe event=start-rejected reason=producer-not-ready retryable=1 processIdentity=1 identityLogged=0 contentCaptured=0");
+        return;
+    }
+    @synchronized (self) {
+        self.starting = NO;
         self.started = YES;
     }
-    NSLog(@"[MeiFlow] quick-reply-probe event=started processIdentity=1 capabilityDiscovery=started versionRead=0 stage=capability-only observerOnly=1 privateInvocation=0 contentCaptured=0");
+    NSLog(@"[MeiFlow] quick-reply-probe event=started processIdentity=1 capabilityDiscovery=started versionRead=0 stage=runtime-observer observerOnly=0 privateInvocation=1 contentCaptured=0");
 
-    [[MFWeChatLiveDisplayProducer sharedProducer] start];
     [self emitCapabilitySnapshot];
     Class controllerClass = UIViewController.class;
     SEL didAppear = @selector(viewDidAppear:);

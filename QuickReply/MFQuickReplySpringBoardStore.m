@@ -833,6 +833,18 @@ static BOOL MFQuickReplySpringBoardStoreRequiresAvatarVerification(
     }
 }
 
+- (BOOL)clearAllRecords:(NSError **)error {
+    @synchronized (self) {
+        if (![self writeRecords:@{}
+                nextCreatedOrder:self.nextCreatedOrder
+                error:error]) {
+            return NO;
+        }
+        self.recordsByUsername = [NSMutableDictionary dictionary];
+        return YES;
+    }
+}
+
 - (BOOL)mergeActivationCountsByOpaqueHandle:
     (NSDictionary<NSString *, NSNumber *> *)activationCounts
     error:(NSError **)error {

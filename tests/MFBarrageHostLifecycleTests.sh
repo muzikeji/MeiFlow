@@ -12,10 +12,10 @@ def method(name):
 overlay=''
 if '@interface MFBarrageOverlayView' in s:
  a=s.index('@interface MFBarrageOverlayView');b=s.index('@interface MFActiveBarrageItem',a);overlay=s[a:b]
-body=method('- (void)cancelAndClear')+'\n'+method('- (UIView *)prepareForegroundOverlayView')
+body=method('- (void)cancelAndClear')+'\n'+method('- (void)cancelVisualsKeepingQueuedEvents')+'\n'+method('- (UIView *)prepareForegroundOverlayView')
 fixture=(r/'tests/MFBarrageHostLifecycleTests.m.in').read_text();out.write_text(fixture.replace('/* OVERLAY_CLASS */',overlay).replace('/* CONTROLLER_METHODS */',body))
 PY
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation "$MF_TMP/test.m" -o "$MF_TMP/test"
 if [ "$#" -gt 0 ]; then "$MF_TMP/test" "$1"; else
- for MF_CASE in layout portrait replacement unchanged floating; do "$MF_TMP/test" "$MF_CASE"; done
+ for MF_CASE in layout portrait replacement unchanged floating no-host-retain; do "$MF_TMP/test" "$MF_CASE"; done
 fi

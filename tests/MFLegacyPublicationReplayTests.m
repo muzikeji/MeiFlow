@@ -41,6 +41,20 @@ int main(int argc,const char **argv){@autoreleasepool{
  NSDictionary *first=send(101,publication);assert([first[@"status"] isEqual:@"ok"]);
  NSString *handle=first[@"mappings"][0][@"opaqueHandle"];assert(handle.length==36);
 
+ if([mode isEqual:@"membership-authoritative-empty"]){
+  NSMutableDictionary *clear=[auth mutableCopy];
+  clear[@"op"]=@"publish";
+  clear[@"records"]=@[];
+  clear[@"publicationRevision"]=@2;
+  clear[@"authoritativeEmpty"]=@YES;
+  NSDictionary *reply=send(101,clear);
+  assert([reply[@"status"] isEqual:@"ok"] && [reply[@"mappings"] count]==0);
+  assert([snapshot()[@"items"] count]==0);
+  assert(testStore.records.count==0 && "authoritative empty must clear the isolated legacy store");
+  method_setImplementation(m,original);[NSFileManager.defaultManager removeItemAtURL:directory error:nil];
+  puts("PASS legacy authoritative-empty");return 0;
+ }
+
  if([mode hasPrefix:@"membership-"]){
   __block NSUInteger completions=0;__block BOOL completedSuccess=NO;__block NSString *completedReason=nil;
   NSString *rid=[MFPlatformQuickReplyTransport enqueueActivationForBundleIdentifier:@"com.ss.iphone.ugc.Aweme" opaqueHandle:handle timeToLive:2

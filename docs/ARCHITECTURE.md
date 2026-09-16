@@ -1,6 +1,6 @@
 # MeiFlow 当前运行架构
 
-核对日期：2026-09-16。当前工作树候选为 `com.xcode.meiflow` / `0.8.8-332`。基线身份和验证结果见 [`BASELINE.md`](BASELINE.md)。本文只描述当前源码接线；日期命名的验证文件是历史证据，不能反向定义当前代码。详细重复逻辑和业务偏离见[2026-09-13 源码审计](history/AUDIT-2026-09-13-SOURCE-ARCHITECTURE.md)。
+核对日期：2026-09-16。当前工作树候选为 `com.xcode.meiflow` / `0.8.8-333`。基线身份和验证结果见 [`BASELINE.md`](BASELINE.md)。本文只描述当前源码接线；日期命名的验证文件是历史证据，不能反向定义当前代码。详细重复逻辑和业务偏离见[2026-09-13 源码审计](history/AUDIT-2026-09-13-SOURCE-ARCHITECTURE.md)。
 
 ## 编译和注入
 
@@ -58,4 +58,4 @@ FullscreenShrink 使用独立 recognizer、`MFSmallWindowInteractiveShrink` 和�
 
 ## 当前限制
 
-源码、focused tests、Final 包和历史设备记录必须分层报告。332 尚未完成同候选设备视频复测；因此不能把当前动画写成系统动画像素级一致，也不能把 330/331 的设备结果外推到 332。私有 Scene/FrontBoard ABI、真实 Surface 首帧、跨 App 返回和多 Scene 行为仍需对应候选设备证据。
+源码、focused tests、Final 包和历史设备记录必须分层报告。333 尚未完成同候选设备视频复测；因此不能把当前动画写成系统动画像素级一致，也不能把 330/331 的设备结果外推到 332。私有 Scene/FrontBoard ABI、真实 Surface 首帧、跨 App 返回和多 Scene 行为仍需对应候选设备证据。

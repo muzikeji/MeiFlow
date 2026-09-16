@@ -274,6 +274,23 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
           (unsigned long)self.animationGeneration);
 }
 
+- (void)cancelVisualsKeepingQueuedEvents {
+    NSAssert([NSThread isMainThread], @"Barrage UI must be updated on the main thread");
+    self.animationGeneration += 1;
+    for (MFActiveBarrageItem *item in self.activeBarrageItems.copy) {
+        [item.label.layer removeAllAnimations];
+        [item.label removeFromSuperview];
+    }
+    [self.activeBarrageItems removeAllObjects];
+    [self.foregroundOverlayView.layer removeAllAnimations];
+    [self.foregroundOverlayView removeFromSuperview];
+    self.foregroundOverlayView = nil;
+    self.foregroundHostWindow = nil;
+    NSLog(@"[MeiFlow] barrage event=cancel-visuals-keep-queue generation=%lu queue=%lu",
+          (unsigned long)self.animationGeneration,
+          (unsigned long)self.queuedEvents.count);
+}
+
 - (UIWindow *)foregroundHostWindowCandidate {
     UIWindow *fallbackWindow = nil;
     UIApplication *application = UIApplication.sharedApplication;
@@ -308,7 +325,7 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
     }
     UIWindow *hostWindow = [self foregroundHostWindowCandidate];
     if (hostWindow == nil) {
-        [self cancelAndClear];
+        [self cancelVisualsKeepingQueuedEvents];
         NSLog(@"[MeiFlow] barrage event=skip reason=no-host-window process=%@",
               NSProcessInfo.processInfo.processName);
         return nil;

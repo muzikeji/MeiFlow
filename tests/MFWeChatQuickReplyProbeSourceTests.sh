@@ -121,6 +121,11 @@ assert_sequence "$MF_PROBE_SOURCE" \
     'MFQuickReplyCurrentProcessMatchesPlatform(' \
     'MFQuickReplyPlatformWeChat)) {' \
     "probe start must independently enforce exact process identity"
+assert_sequence "$MF_PROBE_SOURCE" \
+    'BOOL producerStarted = [[MFWeChatLiveDisplayProducer sharedProducer] start];' \
+    'if (!producerStarted)' \
+    'MSHookMessageEx(controllerClass, didAppear,' \
+    "runtime observer hook must follow producer readiness"
 for obsolete in MFWeChatBundleIdentifier CFBundleShortVersionString \
                 CFBundleVersion 'version=%@' 'build=%@'; do
     excludes "$MF_PROBE_SOURCE" "$obsolete" \
@@ -128,11 +133,14 @@ for obsolete in MFWeChatBundleIdentifier CFBundleShortVersionString \
 done
 contains "$MF_PROBE_SOURCE" 'processIdentity=1 capabilityDiscovery=started versionRead=0' \
     "probe startup log must state versionless capability discovery"
+contains "$MF_PROBE_SOURCE" 'stage=runtime-observer observerOnly=0 privateInvocation=1' \
+    "runtime observer startup must not claim observation-only semantics"
 excludes "$MF_PROBE_HEADER" 'exact installed WeChat build' \
     "probe header must describe capability discovery without an App build gate"
 
-# Stage A may inventory private class and selector names, but it must never
-# invoke, replace, hook, or synthesize a private implementation.
+# The production probe has a bounded runtime-observer stage after producer readiness.
+# Capability inventory remains metadata-only; the lifecycle hook must be exact and
+# must forward the original implementation before observation.
 contains "$MF_PROBE_SOURCE" "class_getInstanceMethod" \
     "capability inventory must inspect instance-method ABI"
 contains "$MF_PROBE_SOURCE" "class_getClassMethod" \
@@ -143,11 +151,14 @@ contains "$MF_PROBE_SOURCE" "method_getNumberOfArguments" \
     "capability inventory must record the ABI argument count"
 contains "$MF_PROBE_SOURCE" "method_getImplementation" \
     "capability inventory must identify the current implementation"
+contains "$MF_PROBE_SOURCE" "MSHookMessageEx(controllerClass, didAppear" \
+    "runtime observer must install only the exact viewDidAppear hook"
+contains "$MF_PROBE_SOURCE" "MFWeChatOriginalViewDidAppear(controller, selector, animated);" \
+    "runtime observer must forward the original lifecycle call"
 contains "$MF_PROBE_SOURCE" "dladdr" \
     "capability inventory must identify the implementation image"
 
 for forbidden in \
-    MSHookMessageEx \
     MSHookFunction \
     method_setImplementation \
     method_exchangeImplementations \
@@ -224,10 +235,10 @@ done
 # interpolated or bridged out of process.
 assert_log_formats_exclude_sensitive_values "$MF_PROBE_SOURCE"
 contains "$MF_PROBE_SOURCE" "observerOnly=1 privateInvocation=0" \
-    "capability/start logs must identify the observer-only contract"
+    "capability inventory logs must identify the read-only contract"
 contains "$MF_PROBE_SOURCE" \
-    "observerOnly=1 privateInvocation=0 contentCaptured=0" \
-    "startup diagnostics must explicitly declare that content is not captured"
+    "stage=runtime-observer observerOnly=0 privateInvocation=1 contentCaptured=0" \
+    "runtime observer diagnostics must explicitly declare its hook contract"
 excludes "$MF_PROBE_SOURCE" "%p" \
     "completed Stage-A diagnostics must not expose raw object addresses"
 for forbidden in \
@@ -255,8 +266,8 @@ do
     excludes "$MF_PROBE_SOURCE" "$forbidden" \
         "completed Stage-A hierarchy sampler must be removed: $forbidden"
 done
-contains "$MF_PROBE_SOURCE" 'for (NSNumber *delay in @[@1.0, @4.0])' \
-    "capability rescan schedule must be finite"
+contains "$MF_PROBE_SOURCE" 'self.capabilityScanSequence += 1;' \
+    "capability inventory must expose a bounded scan sequence"
 
 # The inventory neither throws explicitly nor mutates SpringBoard/small-window
 # business state.

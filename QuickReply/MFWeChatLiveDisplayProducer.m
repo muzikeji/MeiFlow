@@ -20,6 +20,8 @@
 #import <objc/runtime.h>
 #include <string.h>
 
+static const NSTimeInterval MFWeChatTransientInventoryRetentionSeconds = 3.0;
+
 typedef id (*MFWeChatLiveObjectGetterIMP)(id, SEL);
 
 static NSDictionary<NSString *, id> *MFWeChatLiveContactsByHandle(
@@ -81,6 +83,7 @@ static NSDictionary<NSString *, id> *MFWeChatLiveContactsByHandle(
 @property (nonatomic, assign) NSUInteger selectionRetryCount;
 @property (nonatomic, assign) NSUInteger selectionRetryGeneration;
 @property (nonatomic, assign) BOOL selectionRetryScheduled;
+@property (nonatomic, assign) BOOL transientInventoryRetentionScheduled;
 - (void)publishInventoryCandidates:(NSArray<NSDictionary<NSString *, id> *> *)candidates
     capabilities:(nullable MFWeChatDisplayCapabilityRegistry *)capabilities
     routeManagerProxy:(nullable id)routeManagerProxy
@@ -440,6 +443,36 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
     NSUInteger avatarCacheEvicted =
         [self.avatarCache retainOnlyCacheKeys:activeAvatarCacheKeys];
     if (inventoryAvailable && invalidCandidates > 0) {
+        BOOL retainedConfirmedSnapshot = self.lastPublicationConfirmed &&
+            self.lastPublishedInventoryAvailable;
+        self.inventoryAvailable = NO;
+        self.contactsByHandle = @{};
+        self.notificationIdentityRecords = @[];
+        self.routeManagerProxy = nil;
+        self.desiredSelectionToken = @"";
+        if (retainedConfirmedSnapshot) {
+            uint64_t retentionEpoch = self.inventoryEpoch;
+            if (!self.transientInventoryRetentionScheduled) {
+                self.transientInventoryRetentionScheduled = YES;
+                __weak typeof(self) weakSelf = self;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                    (int64_t)(MFWeChatTransientInventoryRetentionSeconds * NSEC_PER_SEC)),
+                    dispatch_get_main_queue(), ^{
+                    typeof(self) strongSelf = weakSelf;
+                    if (strongSelf == nil) return;
+                    strongSelf.transientInventoryRetentionScheduled = NO;
+                    if (strongSelf.inventoryEpoch == retentionEpoch &&
+                        !strongSelf.inventoryAvailable) {
+                        [strongSelf invalidateInventory];
+                    }
+                });
+            }
+            NSLog(@"[MeiFlow] wechat-live-display event=transient-unready invalid=%lu retainedConfirmedSnapshot=1 retentionSeconds=%.1f inventoryEpoch=%llu activationAvailable=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+                  (unsigned long)invalidCandidates,
+                  MFWeChatTransientInventoryRetentionSeconds,
+                  (unsigned long long)retentionEpoch);
+            return;
+        }
         [self invalidateInventory];
         return;
     }

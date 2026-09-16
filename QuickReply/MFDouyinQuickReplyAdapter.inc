@@ -1994,11 +1994,18 @@
             [self.sessionsByHandle removeAllObjects];
             self.lastDouyinInventoryStructure = @[];
             self.douyinGlobalBootstrapComplete = YES;
-            [self publishSessions];
+            BOOL clearSubmitted =
+                [MFPlatformQuickReplyTransport
+                    clearLegacyPublicationForCurrentGenerationWithCompletion:
+                    ^(NSArray<NSDictionary<NSString *, NSString *> *> *mappings) {
+                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-authoritative-empty-completed accepted=%d mappings=%lu identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+                      mappings != nil,
+                      (unsigned long)mappings.count);
+            }];
             NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-authoritative-empty retiredSessions=%lu generation=%llu storePublishRequested=1 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
                   (unsigned long)retiredCount,
                   (unsigned long long)self.douyinFullInventoryLoadSequence);
-            return YES;
+            return clearSubmitted;
         }
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-bootstrap factoryPresent=%d factoryClass=%@ managerPresent=%d managerClass=%@ chatDictPresent=%d chatDictClass=%@ ready=0 rawCount=%lu accepted=0 directConversationCount=0 modelCount=0 routeEligibilityKnown=0 routeEligible=0 routeEligibilityUnknown=0 rejected=0 exactABI=%d loadSessionsReady=%d loadSessionsInvokedNow=%d loadSessionsInvokedProcess=%d shapeOnly=1 existingProductionGetterResultsOnly=1 diagnosticPrivateInvocation=0 diagnosticGetterInvoked=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nameValueRead=0 nameLogged=0 nicknameLogged=0 avatarBytesLogged=0 URLLogged=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 navigationMutated=0",
               factoryPresent,

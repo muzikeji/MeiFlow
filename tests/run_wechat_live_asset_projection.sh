@@ -18,6 +18,7 @@ block=s[a:b]
 output.write_text('''#import <Foundation/Foundation.h>
 #import "MFWeChatLiveDisplayItemBuilder.h"
 #include <assert.h>
+static const NSTimeInterval MFWeChatTransientInventoryRetentionSeconds = 3.0;
 @interface Cache : NSObject
 - (NSUInteger)retainOnlyCacheKeys:(NSSet *)keys;
 @end
@@ -28,14 +29,20 @@ output.write_text('''#import <Foundation/Foundation.h>
 @property(strong) Cache *avatarCache;
 @property(strong) MFWeChatLiveDisplayItemBuilder *itemBuilder;
 @property BOOL invalidated;
+@property BOOL inventoryAvailable,lastPublishedInventoryAvailable,lastPublicationConfirmed,transientInventoryRetentionScheduled;
+@property uint64_t inventoryEpoch;
+@property(strong) NSDictionary *contactsByHandle;
+@property(strong) NSArray *notificationIdentityRecords;
+@property(strong) id routeManagerProxy;
+@property(copy) NSString *desiredSelectionToken;
 @property(copy) NSArray *result;
 - (void)invalidateInventory;
 - (void)project:(NSArray *)values nativeKeys:(NSArray *)nativeKeys;
 @end
 @implementation Harness
-- (void)invalidateInventory { self.invalidated=YES; }
+- (void)invalidateInventory { self.invalidated=YES; self.inventoryAvailable=NO; }
 - (void)project:(NSArray *)values nativeKeys:(NSArray *)nativeKeys {
-    self.invalidated=NO;self.result=nil;
+    self.invalidated=NO;self.inventoryAvailable=YES;self.result=nil;
     NSArray *candidates=nativeKeys;
     NSSet *activeAvatarCacheKeys=[NSSet setWithArray:nativeKeys];
     BOOL inventoryAvailable=YES;

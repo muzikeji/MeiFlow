@@ -7,6 +7,7 @@
 #import "MFWeChatNicknameProvider.h"
 #import "MFQQBlacklistLivePreview.h"
 #include <assert.h>
+static const NSTimeInterval MFWeChatTransientInventoryRetentionSeconds = 3.0;
 // Only native asset providers and UIKit image decoding are controlled. The
 // producer loops, builder, state, Dock projection and preview are production.
 @interface CContact : NSObject
@@ -55,11 +56,17 @@ static NSUInteger const MFQuickSessionMaximumItemCount=4096;
 @property(strong) MFWeChatLiveDisplayItemBuilder *itemBuilder;
 @property(copy) NSString *currentVisibleInternalUsername;
 @property BOOL invalidated,qqLiveInventoryAvailable;
+@property BOOL inventoryAvailable,lastPublishedInventoryAvailable,lastPublicationConfirmed,transientInventoryRetentionScheduled;
+@property uint64_t inventoryEpoch;
+@property(strong) NSDictionary *contactsByHandle;
+@property(strong) NSArray *notificationIdentityRecords;
+@property(strong) id routeManagerProxy;
+@property(copy) NSString *desiredSelectionToken;
 @property uint64_t qqDisplayInventoryRevision;
 @property(strong) NSMutableDictionary *sessionsByHandle;
 @end
 @implementation Harness
-- (void)invalidateInventory {self.invalidated=YES;}
+- (void)invalidateInventory {self.invalidated=YES;self.inventoryAvailable=NO;}
 - (NSArray *)wechat:(NSArray *)candidates {
  self.invalidated=NO;BOOL inventoryAvailable=YES,routeReady=YES;
  Class contactClass=CContact.class;IMP avatarImplementation=NULL,nicknameImplementation=NULL;

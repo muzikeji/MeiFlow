@@ -3,9 +3,9 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Stage-A, observation-only probe for the exact WeChat process. It inventories
-// runtime capability contracts and observes public UIKit hierarchy changes; it
-// never invokes a WeChat-private selector or changes navigation state.
+// Exact WeChat process probe. It inventories runtime capability contracts,
+// starts the producer only after readiness, then installs one exact lifecycle
+// observer which forwards the original callback before updating live selection.
 @interface MFWeChatQuickReplyProbe : NSObject <MFQuickReplyPlatformAdapter>
 
 + (instancetype)sharedProbe;

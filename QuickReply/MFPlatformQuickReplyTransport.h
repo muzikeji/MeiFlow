@@ -98,6 +98,11 @@ typedef void (^MFPlatformQuickReplyClientNotificationIdentityHandler)(
                     completion:
     (MFPlatformQuickReplyPublishCompletion)completion;
 
+// Douyin-only, authenticated authoritative-empty publication. This is the
+// only legacy path allowed to send an empty inventory and clear old handles.
++ (BOOL)clearLegacyPublicationForCurrentGenerationWithCompletion:
+    (MFPlatformQuickReplyPublishCompletion)completion;
+
 // Current-generation legacy-record client (currently Douyin). Every entry
 // contains exactly a stable opaqueHandle UUID and hasUnread CFBoolean.
 // SpringBoard validates the whole nonempty batch before one Store write and

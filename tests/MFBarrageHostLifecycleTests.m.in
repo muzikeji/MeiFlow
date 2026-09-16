@@ -68,6 +68,13 @@ int main(int argc,const char**argv){@autoreleasepool{
  UIView*overlay=[c prepareForegroundOverlayView];assert(overlay);MFActiveBarrageItem*item=[MFActiveBarrageItem new];item.label=[[UIView alloc]initWithFrame:CGRectMake(900,40,200,30)];[overlay addSubview:item.label];[c.activeBarrageItems addObject:item];NSUInteger generation=c.animationGeneration;
  if([mode isEqual:@"layout"]){c.candidate.bounds=CGRectMake(0,0,390,844);overlay.bounds=c.candidate.bounds;[overlay layoutSubviews];}
  else if([mode isEqual:@"floating"]){c.renderEligibilityHandler=^BOOL{return NO;};[c.queuedEvents addObject:@"pending"];assert(![c prepareForegroundOverlayView] && c.queuedEvents.count==0);}
+ else if([mode isEqual:@"no-host-retain"]){
+  c.candidate=nil;[c.queuedEvents addObject:@"pending"];
+  assert(![c prepareForegroundOverlayView] && c.queuedEvents.count==1 && c.activeBarrageItems.count==0);
+  c.candidate=[[UIWindow alloc]initWithFrame:CGRectMake(0,0,844,390)];
+  assert([c prepareForegroundOverlayView] != nil && c.queuedEvents.count==1);
+  puts("PASS barrage no-host retains queued event");return 0;
+ }
  else if([mode isEqual:@"portrait"]){c.candidate.bounds=CGRectMake(0,0,390,844);assert(![c prepareForegroundOverlayView]);}
  else if([mode isEqual:@"replacement"]){c.candidate=[[UIWindow alloc]initWithFrame:CGRectMake(0,0,844,390)];UIView*next=[c prepareForegroundOverlayView];assert(next && next!=overlay && next.superview==c.candidate);}
  else if([mode isEqual:@"unchanged"]){[overlay layoutSubviews];assert([c prepareForegroundOverlayView]==overlay);assert(c.activeBarrageItems.count==1 && c.animationGeneration==generation);puts("PASS barrage stable host preserves animation");return 0;}

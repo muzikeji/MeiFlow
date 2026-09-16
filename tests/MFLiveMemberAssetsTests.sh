@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 root,out=map(Path,sys.argv[1:]);w=(root/'QuickReply/MFWeChatLiveDisplayProducer.m').read_text()
 a=w.index('    NSMutableArray<NSDictionary<NSString *, id> *> *values =');b=w.index('    NSString *inventorySelectionToken',a)
-wechat=w[a:b].replace('return;', 'return nil;')
+wechat=w[a:b].replace('return;', 'return nil;').replace('if (strongSelf == nil) return nil;', 'if (strongSelf == nil) return;')
 q=(root/'QuickReply/MFPlatformQuickReplyRuntime.m').read_text();a=q.index('    for (MFPlatformQuickReplySession *session in sessions)',q.index('- (void)publishQQLiveDisplaySessions {'));b=q.index('    if (self.liveDisplayHasCompletedPublication',a)
 qq=q[a:b]
 d=(root/'QuickReply/MFQuickSessionDockCoordinator.m').read_text();a=d.index('    NSMutableArray<NSDictionary<NSString *, id> *> *accepted =',d.index('- (void)consumeTransportSnapshot:'));b=d.index('    self.liveDisplayChannel =',a)

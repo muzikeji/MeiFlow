@@ -116,6 +116,13 @@ int main(int argc,const char **argv){@autoreleasepool{
  qqIdentityController=chat;
  Runtime *r=[Runtime new];r.latestQQRecentController=recent;r.platformIdentifier=@"qq";
  Session *session=[Session new];session.qqAvatarChatType=1;session.qqAvatarPeerUIN=@"peer";
+ if([mode isEqual:@"multi-scene-ambiguous"]){
+  UIWindow *secondWindow=[UIWindow new];secondWindow.alpha=1;secondWindow.isKeyWindow=YES;
+  UIWindowScene *secondScene=[UIWindowScene new];secondWindow.rootViewController=[UIViewController new];secondScene.windows=@[secondWindow];secondWindow.windowScene=secondScene;
+  UIApplication.sharedApplication.connectedScenes=[NSSet setWithObjects:scene,secondScene,nil];
+  assert(MFQuickReplyCurrentVisibleController()==nil && "ambiguous active Scenes must fail closed");
+  puts("PASS multi-scene visible surface fails closed");return 0;
+ }
  if([mode isEqual:@"rootless-window"]){
   UIWindow *empty=[UIWindow new];empty.alpha=1;empty.isKeyWindow=YES;empty.windowScene=scene;
   window.isKeyWindow=NO;scene.windows=@[window,empty];

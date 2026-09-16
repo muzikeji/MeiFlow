@@ -90,6 +90,10 @@ FOUNDATION_EXPORT NSUInteger const MFQuickReplySpringBoardMaximumRecordCount;
     preservingOpaqueHandles:(NSSet<NSString *> *)preservingOpaqueHandles
     error:(NSError * _Nullable * _Nullable)error;
 
+// Destructive clearing is reserved for a platform-authenticated,
+// authoritative-empty publication. It is not a generic reset API.
+- (BOOL)clearAllRecords:(NSError * _Nullable * _Nullable)error;
+
 // Monotonically merges process-local activity counters from an authenticated
 // client snapshot. Every key must identify an existing opaque record. The
 // store writes at most once and performs no disk write when nothing increased.

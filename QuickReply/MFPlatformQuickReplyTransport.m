@@ -184,7 +184,8 @@ static void MFPlatformClientPublishRecordsAttempt(
     NSArray<NSDictionary<NSString *, id> *> *records,
     MFPlatformQuickReplyPublishCompletion completion,
     uint64_t publicationRevision,
-    NSUInteger attempt
+    NSUInteger attempt,
+    BOOL authoritativeEmpty
 );
 static void MFPlatformClientPublishLiveDisplayAttempt(
     NSArray<NSDictionary<NSString *, id> *> *items,
@@ -1264,7 +1265,8 @@ static void MFPlatformClientPublishRecordsAttempt(
     NSArray<NSDictionary<NSString *, id> *> *records,
     MFPlatformQuickReplyPublishCompletion completion,
     uint64_t publicationRevision,
-    NSUInteger attempt
+    NSUInteger attempt,
+    BOOL authoritativeEmpty
 ) {
     NSArray *acceptedMappings = nil;
     if (MFPlatformClientHandshake()) {
@@ -1272,7 +1274,8 @@ static void MFPlatformClientPublishRecordsAttempt(
             MFPlatformQuickReplyPublishMessageID,
             MFPlatformClientAuthenticatedRequest(@"publish", @{
                 @"records": records,
-                @"publicationRevision": @(publicationRevision)
+                @"publicationRevision": @(publicationRevision),
+                @"authoritativeEmpty": @(authoritativeEmpty)
             }),
             MFPlatformQuickReplyMaximumWireBytes,
             MFPlatformQuickReplyMaximumWireBytes);
@@ -1304,7 +1307,7 @@ static void MFPlatformClientPublishRecordsAttempt(
         (int64_t)(MFPlatformClientRetryDelay(attempt) * NSEC_PER_SEC)),
         MFPlatformClientQueue, ^{
         MFPlatformClientPublishRecordsAttempt(records, completion,
-            publicationRevision, attempt + 1);
+            publicationRevision, attempt + 1, authoritativeEmpty);
     });
 }
 
@@ -2146,6 +2149,58 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
     }
 
     if (messageID == MFPlatformQuickReplyPublishMessageID) {
+        BOOL authoritativeEmpty = MFPlatformIsBoolean(
+            request[@"authoritativeEmpty"]) &&
+            [request[@"authoritativeEmpty"] boolValue];
+        if (authoritativeEmpty) {
+            uint64_t publicationRevision = 0;
+            BOOL revisionValid = MFPlatformReadInteger(
+                request[@"publicationRevision"], &publicationRevision) &&
+                publicationRevision > 0;
+            MFQuickReplySpringBoardStore *store =
+                MFPlatformLegacyStoreForState(state);
+            if (![state.platformIdentifier isEqualToString:@"douyin"] ||
+                !revisionValid || store == nil ||
+                publicationRevision < state.legacyPublicationRevision) {
+                return MFPlatformRetainedReply(
+                    MFPlatformResponse(@"rejected", state, @{}),
+                    MFPlatformQuickReplyMaximumControlBytes);
+            }
+            if (publicationRevision == state.legacyPublicationRevision &&
+                state.legacyPublicationRecords.count == 0) {
+                return MFPlatformRetainedReply(
+                    MFPlatformResponse(@"ok", state, @{
+                        @"mappings": state.legacyPublicationMappings ?: @[]
+                    }), MFPlatformQuickReplyMaximumWireBytes);
+            }
+            NSError *clearError = nil;
+            if (![store clearAllRecords:&clearError]) {
+                NSLog(@"[MeiFlow] platform-quick-reply event=publish-rejected platform=douyin reason=%ld authoritativeEmpty=1 identityLogged=0",
+                      (long)clearError.code);
+                return MFPlatformRetainedReply(
+                    MFPlatformResponse(@"rejected", state, @{}),
+                    MFPlatformQuickReplyMaximumControlBytes);
+            }
+            uint64_t revision =
+                [state.latestSnapshot[@"revision"] unsignedLongLongValue] + 1;
+            state.legacyPublicationRevision = publicationRevision;
+            state.legacyPublicationRecords = @[];
+            state.legacyPublicationMappings = @[];
+            state.latestSnapshot = @{
+                @"processGeneration": state.generation ?: @"",
+                @"revision": @(revision),
+                @"rebindComplete": @YES,
+                @"persistedInventoryComplete": @YES,
+                @"items": @[]
+            };
+            MFPlatformReconcilePendingActivationWithSnapshot(state);
+            MFPlatformPostSnapshot(state);
+            NSLog(@"[MeiFlow] platform-quick-reply event=publish-accepted platform=douyin revision=%llu records=0 mapped=0 authoritativeEmpty=1 storePublishRequested=1 identityLogged=0 avatarBytesLogged=0",
+                  (unsigned long long)revision);
+            return MFPlatformRetainedReply(
+                MFPlatformResponse(@"ok", state, @{@"mappings": @[]}),
+                MFPlatformQuickReplyMaximumWireBytes);
+        }
         NSArray<NSDictionary<NSString *, id> *> *records =
             MFPlatformNormalizeRecords(request[@"records"], NULL);
         MFQuickReplySpringBoardStore *store =
@@ -2443,7 +2498,24 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
     MFPlatformQuickReplyPublishCompletion completionCopy = [completion copy];
     dispatch_async(MFPlatformClientQueue, ^{
         uint64_t publicationRevision = ++MFPlatformClientLegacyPublicationRevision;
-        MFPlatformClientPublishRecordsAttempt(normalized, completionCopy, publicationRevision, 0);
+        MFPlatformClientPublishRecordsAttempt(normalized, completionCopy,
+            publicationRevision, 0, NO);
+    });
+    return YES;
+}
+
++ (BOOL)clearLegacyPublicationForCurrentGenerationWithCompletion:
+        (MFPlatformQuickReplyPublishCompletion)completion {
+    if (completion == nil || !MFPlatformClientStarted ||
+        MFPlatformClientQueue == nil ||
+        ![MFPlatformClientIdentifier isEqualToString:@"douyin"]) {
+        return NO;
+    }
+    MFPlatformQuickReplyPublishCompletion completionCopy = [completion copy];
+    dispatch_async(MFPlatformClientQueue, ^{
+        uint64_t publicationRevision = ++MFPlatformClientLegacyPublicationRevision;
+        MFPlatformClientPublishRecordsAttempt(@[], completionCopy,
+            publicationRevision, 0, YES);
     });
     return YES;
 }
