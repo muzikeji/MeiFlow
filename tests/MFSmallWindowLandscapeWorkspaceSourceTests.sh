@@ -18,12 +18,12 @@ require() {
     fi
 }
 
-require "$MF_LAUNCHER" 'quickCount = MIN((NSUInteger)5' \
-    "Landscape rail must contain at most five configured Apps"
+require "$MF_LAUNCHER" 'NSUInteger quickCount = quickItems.count;' \
+    "Landscape rail must consume the bounded current configured items"
 require "$MF_LAUNCHER" '[identifiers addObject:MFLauncherMoreItemIdentifier]' \
-    "Landscape rail sixth action must be the More ellipsis"
-require "$MF_LAUNCHER" 'alwaysBounceVertical = YES' \
-    "Landscape App rail must be vertically scrollable"
+    "Landscape rail must append the More action after configured items"
+require "$MF_LAUNCHER" 'alwaysBounceVertical = contentHeight > visibleHeight' \
+    "Landscape App rail must scroll when its actual content exceeds its viewport"
 require "$MF_LAUNCHER" 'setLandscapeQuickSessionDockVisible:' \
     "Launcher rail must expose the Quick Session replacement gate"
 require "$MF_PRESENTER" 'MFQuickSessionDockLayoutAxisVertical' \
@@ -31,8 +31,8 @@ require "$MF_PRESENTER" 'MFQuickSessionDockLayoutAxisVertical' \
 require "$MF_PRESENTER" 'launcherRailFrame' \
     "Quick Session Dock must occupy the same physical slot as the App rail"
 require "$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowPresentationGeometry.c" \
-    'displayBounds.x + 94.0 * xScale' \
-    "The accepted shell slot must leave the complete avatar Dock visible"
+    'MFSmallWindowUsesRightSideChrome' \
+    "Shared geometry must choose chrome from workspace and native content orientation"
 require "$MF_PRESENTER" 'landscapeGeometry.shellVisualFrame' \
     "Landscape shell must use the fixed physical workspace slot"
 require "$MF_OPEN" 'quickSessionDockVisibilityHandler' \

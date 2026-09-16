@@ -1,0 +1,105 @@
+#import <Foundation/Foundation.h>
+#import <dispatch/dispatch.h>
+#import "MFQuickReplyLiveDisplayState.h"
+#include <assert.h>
+static MFQuickReplyLiveDisplayState *server;
+static NSUInteger sends, lostReplies;
+static BOOL rejectSubmission, holdReply;
+static void (^heldReply)(BOOL,NSString*);
+@interface MFPlatformQuickReplyTransport:NSObject
++ (BOOL)publishLiveSelectionForClientRecordID:(NSString*)record processGeneration:(NSString*)generation completion:(void(^)(BOOL,NSString*))completion;
+@end
+@implementation MFPlatformQuickReplyTransport
++ (BOOL)publishLiveSelectionForClientRecordID:(NSString*)record processGeneration:(NSString*)generation completion:(void(^)(BOOL,NSString*))completion {
+ (void)generation;sends++;
+ if(rejectSubmission)return NO;
+ BOOL changed=NO;assert([server applySelectedClientRecordID:record didChange:&changed error:nil]);
+ if(holdReply){heldReply=[completion copy];return YES;}
+ BOOL accepted=lostReplies==0;if(lostReplies>0)lostReplies--;
+ dispatch_async(dispatch_get_main_queue(), ^{completion(accepted,accepted?@"completed":@"transport");});
+ return YES;
+}
+@end
+static NSUInteger refreshes;
+@interface MFWeChatSessionInventoryProbe:NSObject
++ (instancetype)sharedProbe;
+- (void)requestRefreshForReason:(NSString*)reason;
+@end
+@implementation MFWeChatSessionInventoryProbe
++ (instancetype)sharedProbe {static id p; if(!p)p=[self new];return p;}
+- (void)requestRefreshForReason:(NSString*)reason {(void)reason;refreshes++;}
+@end
+@interface Producer:NSObject
+@property BOOL publishPending;
+@property(copy) NSArray *pendingInventoryCandidates;
+@property(strong) id pendingCapabilities,pendingRouteManagerProxy;
+@property BOOL started,inventoryAvailable,publishInFlight,selectionInFlight,lastPublicationConfirmed,lastPublishedInventoryAvailable;
+@property BOOL selectionRetryScheduled;
+@property NSUInteger selectionRetryCount,selectionRetryGeneration;
+@property(copy) NSString *selectionRetryToken;
+@property(strong) id itemBuilder;
+@property(copy) NSArray *lastPublishedItems,*lastPublishedMappings,*notificationIdentityRecords;
+@property(copy) NSDictionary *contactsByHandle;
+@property(copy) NSString *desiredSelectionToken,*appliedSelectionToken,*processGeneration;
+@property uint64_t inventoryEpoch,revision;
+- (void)drainSelectionDelta;
+- (void)scheduleSelectionDeltaRetry;
+- (BOOL)canSkip:(NSArray*)items available:(BOOL)inventoryAvailable;
+@end
+@implementation Producer
+- (BOOL)canSkip:(NSArray*)items available:(BOOL)inventoryAvailable {return /* DEDUP_GATE */;}
+/* CONNECTION_CHANGED */
+/* SELECTION_METHODS */
+@end
+static NSDictionary *item(NSString *record,NSUInteger n,BOOL selected) {
+ NSMutableData*p=[NSMutableData dataWithLength:32];((unsigned char*)p.mutableBytes)[0]=(unsigned char)n;
+ return @{@"clientRecordID":record,@"stableSessionPseudonym":p,@"ordinal":@(n),@"avatarData":[@"avatar" dataUsingEncoding:NSUTF8StringEncoding],@"nickname":@"",@"selected":@(selected),@"hasUnread":@NO,@"activationAvailable":@YES};
+}
+static void pump(NSTimeInterval seconds){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];}
+static Producer *fixture(NSString *a,NSString *b){
+ sends=lostReplies=0;rejectSubmission=holdReply=NO;heldReply=nil;
+ NSString *generation=NSUUID.UUID.UUIDString;NSArray *items=@[item(a,0,YES),item(b,1,NO)];
+ server=[MFQuickReplyLiveDisplayState new];assert([server resetForProcessGeneration:generation]);
+ assert([server applyRevision:1 items:items pseudonymKeyID:NSUUID.UUID.UUIDString error:nil]);
+ Producer*p=[Producer new];p.started=YES;p.inventoryAvailable=YES;p.lastPublicationConfirmed=YES;p.lastPublishedInventoryAvailable=YES;p.itemBuilder=[NSObject new];p.lastPublishedItems=items;p.contactsByHandle=@{@"a":@1,@"b":@2};p.appliedSelectionToken=a;p.desiredSelectionToken=b;p.processGeneration=generation;p.inventoryEpoch=1;p.revision=1;return p;
+}
+int main(void){@autoreleasepool{
+ NSString *a=NSUUID.UUID.UUIDString,*b=NSUUID.UUID.UUIDString;
+ Producer*p=fixture(a,b);NSArray *oldItems=p.lastPublishedItems;lostReplies=1;
+ [p drainSelectionDelta];pump(0.02);
+ assert(!p.appliedSelectionToken && !p.lastPublicationConfirmed && ![p canSkip:oldItems available:YES]);
+ assert([server.latestSnapshot[@"items"][1][@"selected"]boolValue]);
+ p.desiredSelectionToken=a;[p drainSelectionDelta];pump(0.25);
+ assert(sends==2 && [p.appliedSelectionToken isEqual:a] && [server.latestSnapshot[@"items"][0][@"selected"]boolValue]);p.started=NO;
+ puts("PASS lost B acknowledgement cannot suppress return to A; stale B retry is cancelled");
+ p=fixture(a,b);lostReplies=1;[p drainSelectionDelta];pump(0.25);
+ assert(sends==2 && [p.appliedSelectionToken isEqual:b]);p.started=NO;
+ puts("PASS unchanged latest target retries after acknowledgement loss");
+ p=fixture(a,b);lostReplies=10;[p drainSelectionDelta];pump(0.75);
+ assert(sends==3 && !p.appliedSelectionToken && !p.lastPublicationConfirmed);pump(0.25);assert(sends==3);p.started=NO;
+ puts("PASS repeated failure stops after two retries and leaves full-publication dedup unconfirmed");
+ p=fixture(a,b);rejectSubmission=YES;[p drainSelectionDelta];
+ assert([p.appliedSelectionToken isEqual:a] && p.lastPublicationConfirmed);p.started=NO;pump(0.25);assert(sends==1);
+ puts("PASS locally rejected submission preserves the known server state and stopped producer cannot retry");
+ p=fixture(a,b);holdReply=YES;[p drainSelectionDelta];
+ // A newer full publication completed while the old delta reply was delayed.
+ p.inventoryEpoch++;p.revision++;p.desiredSelectionToken=a;p.appliedSelectionToken=a;p.lastPublicationConfirmed=YES;
+ BOOL changed=NO;assert([server applySelectedClientRecordID:a didChange:&changed error:nil]);
+ heldReply(NO,@"transport");holdReply=NO;pump(0.25);
+ assert(sends==1 && [p.appliedSelectionToken isEqual:a] && p.lastPublicationConfirmed);p.started=NO;
+ puts("PASS stale delta completion does not invalidate newer publication confirmation");
+ p=fixture(a,b);lostReplies=1;[p drainSelectionDelta];pump(0.02);p.inventoryAvailable=NO;p.inventoryEpoch++;pump(0.25);assert(sends==1);p.started=NO;
+ puts("PASS inventory invalidation prevents delayed selection replay");
+ p=fixture(a,b);holdReply=YES;[p drainSelectionDelta];uint64_t oldEpoch=p.inventoryEpoch;p.publishPending=YES;p.pendingInventoryCandidates=@[@1];
+ [p clientConnectionDidChange:nil];
+ assert(!p.inventoryAvailable && !p.lastPublicationConfirmed && p.contactsByHandle.count==0 &&
+        p.inventoryEpoch>oldEpoch && refreshes==1 && !p.publishPending && p.pendingInventoryCandidates.count==0 && "new connection invalidates cached inventory and requests a native refresh");
+ heldReply(YES,@"completed");pump(.02);
+ assert(!p.lastPublicationConfirmed && p.appliedSelectionToken==nil && "an ACK from the retired connection cannot restore selection confirmation");p.started=NO;
+ puts("PASS reconnect clears old mappings and confirmation; stale selection ACK cannot reinstall them");
+ p=fixture(a,b);p.publishInFlight=YES;p.lastPublicationConfirmed=NO;
+ uint64_t initialEpoch=p.inventoryEpoch;NSUInteger initialRefreshes=refreshes;
+ [p clientConnectionDidChange:[NSNotification notificationWithName:@"connection" object:nil userInfo:@{@"initialConnection":@YES}]];
+ assert(p.inventoryEpoch==initialEpoch && p.inventoryAvailable && refreshes==initialRefreshes);p.started=NO;
+ puts("PASS initial hello preserves the publication already using its first connection");
+}}

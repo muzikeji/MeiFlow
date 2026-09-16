@@ -1,3 +1,4 @@
+#import "MFSystemGestureABI.h"
 #import "MFSystemCornerPanGestureRecognizer.h"
 
 #import <objc/message.h>
@@ -23,42 +24,11 @@ CGFloat MFSmallWindowCornerTriggerRadiusForBounds(CGRect bounds) {
     return MIN(MAX(shortSide * 0.18, 64.0), 84.0);
 }
 
-static NSString *MFSystemCornerMethodTypes(Method method) {
-    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
-    return types == NULL ? @"" : [NSString stringWithUTF8String:types];
-}
+#define MFSystemCornerMethodTypes MFSystemGestureMethodTypes
+#define MFSystemCornerObjectGetter MFSystemGestureObjectGetter
+#define MFSystemCornerTwoObjectObjectMethod MFSystemGestureTwoObjectObjectMethod
+#define MFSystemCornerVoidNoArgumentMethod MFSystemGestureVoidNoArgumentMethod
 
-static BOOL MFSystemCornerObjectGetter(Method method) {
-    if (method == NULL) {
-        return NO;
-    }
-    NSMethodSignature *signature = [NSMethodSignature
-        signatureWithObjCTypes:method_getTypeEncoding(method)];
-    return signature != nil && signature.numberOfArguments == 2 &&
-        signature.methodReturnType[0] == '@';
-}
-
-static BOOL MFSystemCornerTwoObjectObjectMethod(Method method) {
-    if (method == NULL) {
-        return NO;
-    }
-    NSMethodSignature *signature = [NSMethodSignature
-        signatureWithObjCTypes:method_getTypeEncoding(method)];
-    return signature != nil && signature.numberOfArguments == 4 &&
-        signature.methodReturnType[0] == '@' &&
-        [signature getArgumentTypeAtIndex:2][0] == '@' &&
-        [signature getArgumentTypeAtIndex:3][0] == '@';
-}
-
-static BOOL MFSystemCornerVoidNoArgumentMethod(Method method) {
-    if (method == NULL) {
-        return NO;
-    }
-    NSMethodSignature *signature = [NSMethodSignature
-        signatureWithObjCTypes:method_getTypeEncoding(method)];
-    return signature != nil && signature.numberOfArguments == 2 &&
-        signature.methodReturnType[0] == 'v';
-}
 
 @interface MFSystemCornerPanGestureRecognizer ()
 

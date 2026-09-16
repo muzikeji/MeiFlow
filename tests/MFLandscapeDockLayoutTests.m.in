@@ -1,0 +1,87 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import "MFSmallWindowAccessoryLayout.h"
+#include <assert.h>
+/* HELPERS */
+enum {MFQuickSessionDockLayoutAxisHorizontal,MFQuickSessionDockLayoutAxisVertical};
+enum {UIGestureRecognizerStateEnded=3};
+@class UIEvent;
+@interface UIView:NSObject
+@property CGRect frame,bounds;
+- (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent*)event;
+- (void)layoutSubviews;
+@end
+@implementation UIView
+- (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent*)event{(void)event;return CGRectContainsPoint(self.bounds,p);}
+- (void)layoutSubviews{}
+@end
+@interface UIGestureRecognizer:NSObject
+@property(strong) UIView *view;
+@property NSUInteger state;
+@property CGPoint vector;
+- (CGPoint)translationInView:(UIView*)v;
+- (CGPoint)velocityInView:(UIView*)v;
+@end
+@implementation UIGestureRecognizer
+- (CGPoint)translationInView:(UIView*)v{(void)v;return self.vector;}
+- (CGPoint)velocityInView:(UIView*)v{(void)v;return self.vector;}
+@end
+@interface UIPanGestureRecognizer:UIGestureRecognizer @end
+@implementation UIPanGestureRecognizer @end
+@interface UIScrollView:UIView
+@property CGSize contentSize;
+@property CGPoint contentOffset;
+@property BOOL scrollEnabled,alwaysBounceHorizontal,alwaysBounceVertical;
+@property(getter=isDragging) BOOL dragging;
+@end
+@implementation UIScrollView @end
+@interface MFQuickSessionDockItem:NSObject
+@property BOOL preferenceActionsAvailable;
+@property(copy) NSString *opaqueSessionHandle;
+@end
+@implementation MFQuickSessionDockItem @end
+@interface MFQuickSessionAvatarControl:UIView
+@property(strong) UIPanGestureRecognizer *blacklistGesture;
+@property(copy) NSString *opaqueSessionHandle;
+@property CGFloat avatarDiameter;
+- (void)layoutAvatarWithDiameter:(CGFloat)d;
+@end
+@implementation MFQuickSessionAvatarControl
+- (void)layoutAvatarWithDiameter:(CGFloat)d{self.avatarDiameter=d;}
+@end
+@interface Dock:UIView
+@property NSUInteger layoutAxis;
+@property CGFloat verticalAvatarDiameter;
+@property BOOL selectionRequestPending,interactionEnabled;
+@property(strong) UIScrollView *scrollView;
+@property(copy) NSArray *displayItems;
+@property(copy) NSArray<MFQuickSessionAvatarControl*> *controls;
+@property(copy) void(^blacklistRequestHandler)(NSString*);
+@property(strong) MFQuickSessionDockItem *item;
+@end
+@implementation Dock
+- (MFQuickSessionDockItem*)itemForHandle:(NSString*)handle{return [handle isEqual:self.item.opaqueSessionHandle]?self.item:nil;}
+/* METHODS */
+@end
+static void near(double a,double b){assert(fabs(a-b)<.001);}
+int main(void){@autoreleasepool{
+ Dock*d=[Dock new];d.bounds=CGRectMake(0,0,40,383);d.layoutAxis=MFQuickSessionDockLayoutAxisVertical;d.scrollView=[UIScrollView new];
+ NSMutableArray*controls=[NSMutableArray new];
+ for(int i=0;i<2;i++)[controls addObject:[MFQuickSessionAvatarControl new]];
+ d.controls=controls;d.displayItems=controls;[d layoutSubviews];
+ near(d.controls[0].frame.origin.y,0);near(d.controls[1].frame.origin.y,47.875);near(d.controls[0].avatarDiameter,32);
+ assert(!d.scrollView.scrollEnabled&&[d pointInside:CGPointMake(20,20) withEvent:nil]&&![d pointInside:CGPointMake(20,200) withEvent:nil]);
+ for(int i=2;i<11;i++)[controls addObject:[MFQuickSessionAvatarControl new]];
+ d.controls=controls;d.displayItems=controls;[d layoutSubviews];assert(d.scrollView.scrollEnabled&&d.controls.count==11);
+ near(d.scrollView.contentSize.height,526.625);CGPoint proposed=CGPointMake(50,999);
+ [d scrollViewWillEndDragging:d.scrollView withVelocity:CGPointZero targetContentOffset:&proposed];near(proposed.y,143.625);near(proposed.x,0);
+ d.bounds=CGRectMake(0,0,52,383);d.verticalAvatarDiameter=MFQuickSessionDockAvatarDiameter(259*.891);
+ [d layoutSubviews];near(d.controls[0].avatarDiameter,259*.891/5*.8);
+ near(d.controls[0].frame.size.height,383.0/7);assert(d.controls[0].avatarDiameter<d.bounds.size.width);
+ __block NSUInteger hidden=0;d.blacklistRequestHandler=^(NSString*h){(void)h;hidden++;};d.interactionEnabled=YES;d.item=[MFQuickSessionDockItem new];d.item.opaqueSessionHandle=@"session";d.item.preferenceActionsAvailable=YES;
+ MFQuickSessionAvatarControl*c=d.controls[0];c.opaqueSessionHandle=@"session";c.blacklistGesture=[UIPanGestureRecognizer new];c.blacklistGesture.view=c;c.blacklistGesture.state=UIGestureRecognizerStateEnded;
+ c.blacklistGesture.vector=CGPointMake(0,100);assert(![d gestureRecognizerShouldBegin:c.blacklistGesture]);[d handleBlacklistGesture:c.blacklistGesture];assert(hidden==0);
+ c.blacklistGesture.vector=CGPointMake(-100,0);assert([d gestureRecognizerShouldBegin:c.blacklistGesture]);[d handleBlacklistGesture:c.blacklistGesture];assert(hidden==1);
+ d.layoutAxis=MFQuickSessionDockLayoutAxisHorizontal;c.blacklistGesture.vector=CGPointMake(0,100);assert([d gestureRecognizerShouldBegin:c.blacklistGesture]);[d handleBlacklistGesture:c.blacklistGesture];assert(hidden==2);
+ puts("MFLandscapeDockLayoutTests passed: adaptive density, top alignment, empty-area pass-through, full inventory scroll and orthogonal hide gesture");
+}}

@@ -56,8 +56,8 @@ require_text "$MF_INSTALLED_POLICY" 'bundleURL' \
     "The installed App bundle URL must be identity-checked"
 require_text "$MF_PROVIDER" 'sceneFramePolicy' \
     "Scene construction must report its non-orientation-mutating frame policy"
-require_text "$MF_PROVIDER" '@"targetAspectAppliedToSceneFrame": @YES' \
-    "The target App aspect must determine the native Scene frame"
+require_text "$MF_PROVIDER" '@"targetAspectAppliedToSceneFrame": @(!nativeColdOrientation)' \
+    "Native cold orientation must retain the natural display frame"
 require_text "$MF_PRESENTATION_GEOMETRY" 'targetLandscape' \
     "The unified geometry must distinguish target content aspect"
 require_text "$MF_PRESENTATION_GEOMETRY" 'nativeToCardScale = fmin(' \

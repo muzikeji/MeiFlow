@@ -55,7 +55,7 @@ reject "$MF_SERVICE" 'BOOL ready = windowGeometryReady && orientationMatches;' \
 
 require "$MF_OPEN" 'MFSmallWindowOpenRouteCrossAspectBootstrapHandoff' \
     "scheme A must route cross-aspect acquisition through exact Handoff"
-require "$MF_OPEN" 'assignmentTimeHandoff=1' \
+require "$MF_OPEN" 'assignmentTimeHandoff=%d' \
     "cross-aspect bootstrap must declare assignment-time owner transfer"
 reject "$MF_MAKEFILE" 'MFSmallWindowCrossAspectBootstrapTransaction.m' \
     "the removed frame/orientation bootstrap transaction must not return"
@@ -70,8 +70,8 @@ require "$MF_PRESENTER" 'self.presentationGeometry = presentationGeometry;' \
     "display reflow must atomically replace the shared geometry snapshot"
 require "$MF_PRESENTER" 'bottomIndicatorDoubleTapLocalHitFrame' \
     "white-bar ownership must be authored in the untransformed shell space"
-require "$MF_PRESENTER" '@"bottomDoubleTapPhysicalEdge": self.landscapeWorkspaceActive ?' \
-    "landscape workspace diagnostics must expose the physical right-side white bar"
+require "$MF_PRESENTER" '@"bottomDoubleTapPhysicalEdge": self.whiteBarOnRight ?' \
+    "white-bar diagnostics must follow actual content-aware physical placement"
 reject "$MF_PRESENTER" 'CGFloat chromeTop = MAX(CGRectGetMinY(shellVisualFrame)' \
     "input validation must not mix transformed shell and window coordinate spaces"
 

@@ -1,3 +1,5 @@
+#import "MFNotificationGesturePolicy.h"
+#import "QuickReply/MFNotificationUnreadQueue.h"
 #import "MFNotificationSmallWindowController.h"
 
 #import <UIKit/UIKit.h>
@@ -209,6 +211,11 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
 
 @property (nonatomic, strong, nullable) NSDate *lastAdmissionDate;
 @property (nonatomic, copy) NSString *lastAdmittedBundleIdentifier;
+@property (nonatomic, weak, nullable) id lastAdmittedNotificationRequest;
+@property (nonatomic, copy) NSDictionary<NSString *, id>
+    *latestRequestOutcome;
+@property (nonatomic, assign) NSUInteger lastAdmissionGeneration;
+@property (nonatomic, strong) MFNotificationUnreadQueue *unreadQueue;
 
 @end
 
@@ -246,27 +253,19 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
                 bulletin, sectionIdentifier);
         NSString *challengeIdentifier =
             challenge[@"challengeIdentifier"];
-        __block NSString *requestIdentifier = nil;
-        requestIdentifier = challengeIdentifier.length > 0 ?
-            [MFPlatformQuickReplyTransport
-                enqueueNotificationUnreadForBundleIdentifier:
-                    sectionIdentifier
-                challengeIdentifier:challengeIdentifier
-                hasUnread:YES
-                timeToLive:MFNotificationUnreadResolutionTimeToLive
-                completion:^(NSString *completedRequestIdentifier,
-                             BOOL acknowledged,
-                             BOOL success,
-                             NSString *reasonCode) {
-                    NSLog(@"[MeiFlow] platform-quick-reply-unread event=background-resolution-completed platform=%@ requestCurrent=%d acknowledged=%d success=%d reason=%@ identityLogged=0 recordIDLogged=0 opaqueHandleLogged=0 tokenLogged=0 bodyLogged=0",
-                          [sectionIdentifier isEqualToString:
-                            MFNotificationQQBundleIdentifier] ? @"qq" :
-                                @"wechat",
-                          [completedRequestIdentifier
-                            isEqualToString:requestIdentifier],
-                          acknowledged, success, reasonCode ?: @"");
-                }] : nil;
-        NSLog(@"[MeiFlow] platform-quick-reply-unread event=background-bulletin platform=%@ visitedNodes=%@ stringCandidates=%@ URLComponentCandidates=%@ tokens=%@ challengeReady=%d currentResolutionEnqueued=%d systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 recordIDLogged=0 opaqueHandleLogged=0 tokenLogged=0 nicknameLogged=0 bodyLogged=0",
+        if (self.unreadQueue == nil) {
+            self.unreadQueue = [[MFNotificationUnreadQueue alloc] initWithSubmit:^BOOL(NSString *bundle, NSString *challengeID, dispatch_block_t done) {
+                return [MFPlatformQuickReplyTransport enqueueNotificationUnreadForBundleIdentifier:bundle
+                    challengeIdentifier:challengeID hasUnread:YES timeToLive:MFNotificationUnreadResolutionTimeToLive
+                    completion:^(__unused NSString *requestID,__unused BOOL ack,__unused BOOL success,__unused NSString *reason){done();}] != nil;
+            } usable:^BOOL(NSString *bundle,NSString *challengeID){
+                return [MFPlatformQuickReplyTransport notificationIdentityChallengeCanBeEnqueued:challengeID bundleIdentifier:bundle];
+            } discard:^(NSString *bundle,NSString *challengeID){
+                [MFPlatformQuickReplyTransport discardNotificationIdentityChallenge:challengeID bundleIdentifier:bundle];
+            }];
+        }
+        BOOL requestQueued = [self.unreadQueue enqueueBundle:sectionIdentifier challenge:challengeIdentifier];
+        NSLog(@"[MeiFlow] platform-quick-reply-unread event=background-bulletin platform=%@ visitedNodes=%@ stringCandidates=%@ URLComponentCandidates=%@ tokens=%@ challengeReady=%d backgroundIntentQueued=%d systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 recordIDLogged=0 opaqueHandleLogged=0 tokenLogged=0 nicknameLogged=0 bodyLogged=0",
               [sectionIdentifier isEqualToString:
                 MFNotificationQQBundleIdentifier] ? @"qq" : @"wechat",
               challenge[@"visitedNodeCount"] ?: @0,
@@ -274,7 +273,7 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
               challenge[@"URLComponentCandidateCount"] ?: @0,
               challenge[@"tokenCount"] ?: @0,
               challengeIdentifier.length > 0,
-              requestIdentifier.length > 0);
+              requestQueued);
         return;
     }
     if ([sectionIdentifier isEqualToString:
@@ -313,7 +312,8 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
 - (BOOL)handleBannerTransitionForRequestPresenter:(id)requestPresenter
                                             stage:(NSInteger)stage
                                           trigger:(NSInteger)trigger {
-    if (![NSThread isMainThread] || requestPresenter == nil ||
+    if (!MFNotificationTriggerIsPullDown(trigger) ||
+        ![NSThread isMainThread] || requestPresenter == nil ||
         !MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES) ||
         !MFSmallWindowPreferenceBool(@"NotificationDownSwipeEnabledV2", YES)) {
         return NO;
@@ -331,17 +331,26 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
     if (sectionIdentifier.length == 0) {
         return NO;
     }
-    if ([self.lastAdmittedBundleIdentifier isEqualToString:sectionIdentifier] &&
+    // Compare the actual notification request, not its App or conversation.
+    // These object getters are already used by notification identity traversal.
+    // A presenter can be reused for a different request within this interval.
+    id notificationRequest = MFNotificationObjectByCallingSelector(
+        requestPresenter, @"notificationRequest") ?:
+        MFNotificationObjectByCallingSelector(requestPresenter, @"request") ?:
+        MFNotificationObjectByCallingSelector(requestPresenter, @"bulletin");
+    if (notificationRequest != nil &&
+        self.lastAdmittedNotificationRequest == notificationRequest &&
+        [self.lastAdmittedBundleIdentifier isEqualToString:sectionIdentifier] &&
         self.lastAdmissionDate != nil &&
         -[self.lastAdmissionDate timeIntervalSinceNow] < 1.0) {
         return NO;
     }
 
     NSString *conversationIdentifier = nil;
-    if ([sectionIdentifier isEqualToString:
-            MFNotificationWeChatBundleIdentifier] ||
-        [sectionIdentifier isEqualToString:
-            MFNotificationQQBundleIdentifier]) {
+    BOOL liveIdentityPlatform =
+        [sectionIdentifier isEqualToString:MFNotificationWeChatBundleIdentifier] ||
+        [sectionIdentifier isEqualToString:MFNotificationQQBundleIdentifier];
+    if (liveIdentityPlatform) {
         NSDictionary<NSString *, id> *challenge =
             MFRegisterNotificationIdentityChallenge(
                 requestPresenter, sectionIdentifier);
@@ -374,10 +383,49 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
     // routing is carried as a platform-isolated opaque handle; doing the system
     // action before the floating owner commits can return Workspace ownership
     // to a fullscreen App.
+    BOOL conversationGoal =
+        [sectionIdentifier isEqualToString:MFNotificationWeChatBundleIdentifier] ||
+        [sectionIdentifier isEqualToString:MFNotificationQQBundleIdentifier] ||
+        [sectionIdentifier isEqualToString:MFNotificationDouyinBundleIdentifier];
+    __weak typeof(self) weakSelf = self;
+    NSUInteger admissionGeneration = self.lastAdmissionGeneration + 1;
     BOOL admitted = [[MFSmallWindowService sharedService]
         openNotificationBundleIdentifierIfAdmissible:sectionIdentifier
-                              conversationIdentifier:conversationIdentifier];
+                              conversationIdentifier:conversationIdentifier
+                                                goal:conversationGoal ?
+            MFSmallWindowRequestGoalConversationWindow : MFSmallWindowRequestGoalAppWindow
+                                      outcomeHandler:^(NSDictionary<NSString *, id> *snapshot) {
+        // Resource cleanup belongs to this result even if a newer UI admission
+        // makes its presentation stale. Consumed lookup material is already gone.
+        if (liveIdentityPlatform && [snapshot[@"terminal"] boolValue]) {
+            [MFPlatformQuickReplyTransport discardNotificationIdentityChallenge:conversationIdentifier
+                bundleIdentifier:sectionIdentifier];
+        }
+        __strong typeof(weakSelf) self = weakSelf;
+        if (self == nil || self.lastAdmissionGeneration != admissionGeneration) {
+            return;
+        }
+        self.latestRequestOutcome = snapshot;
+        // A failed admitted attempt must permit an immediate retry. Admission
+        // alone no longer keeps the gesture deduplicated as if it succeeded.
+        if ([snapshot[@"terminal"] boolValue] &&
+            ![snapshot[@"success"] boolValue] &&
+            [self.lastAdmittedBundleIdentifier isEqualToString:
+                snapshot[@"bundleIdentifier"]]) {
+            self.lastAdmissionDate = nil;
+        }
+        NSLog(@"[MeiFlow] notification-small-window stage=request-outcome bundle=%@ goal=%@ outcome=%@ windowCommitted=%d terminal=%d success=%d reason=%@ exactConversationRouted=%d identityLogged=0",
+              snapshot[@"bundleIdentifier"], snapshot[@"goal"],
+              snapshot[@"stage"], [snapshot[@"windowCommitted"] boolValue],
+              [snapshot[@"terminal"] boolValue], [snapshot[@"success"] boolValue],
+              snapshot[@"reason"],
+              [snapshot[@"stage"] isEqualToString:@"conversation-reached"]);
+    }];
     if (!admitted) {
+        if (liveIdentityPlatform) {
+            [MFPlatformQuickReplyTransport discardNotificationIdentityChallenge:conversationIdentifier
+                bundleIdentifier:sectionIdentifier];
+        }
         NSLog(@"[MeiFlow] notification-small-window stage=admission-rejected section=%@ transitionStage=%ld trigger=%ld systemActionExecuted=0",
               sectionIdentifier,
               (long)stage,
@@ -386,6 +434,8 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
     }
 
     self.lastAdmittedBundleIdentifier = sectionIdentifier;
+    self.lastAdmittedNotificationRequest = notificationRequest;
+    self.lastAdmissionGeneration = admissionGeneration;
     self.lastAdmissionDate = [NSDate date];
     NSLog(@"[MeiFlow] notification-small-window stage=admitted section=%@ transitionStage=%ld trigger=%ld presentation=lightweight exactConversationRequested=%d systemActionExecuted=0 exactConversationRouted=0",
           sectionIdentifier,

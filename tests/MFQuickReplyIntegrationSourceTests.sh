@@ -23,7 +23,7 @@ MF_WECHAT_SOURCE_ROUTER="$MF_PROJECT_DIR/QuickReply/MFWeChatSourceRelativeRouter
 MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventoryProbe.m"
 MF_UNREAD="$MF_PROJECT_DIR/QuickReply/MFWeChatUnreadEventProbe.m"
 MF_PASSIVE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyPassiveNavigationProbe.m"
-MF_PLATFORM_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
+MF_PLATFORM_CATALOG="$MF_PROJECT_DIR/QuickReply/MFPlatformObservedABIContracts.m"
 MF_PLATFORM_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
 MF_SESSION_CONTEXT="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.m"
 MF_INTEGRATION_TEMP_DIR=$(mktemp -d /private/tmp/mf-quick-reply-integration-tests.XXXXXX)
@@ -841,19 +841,23 @@ contains "$MF_COORDINATOR" \
 excludes "$MF_COORDINATOR" \
     'SmallWindow/Presentation/MFSmallWindowShellPresenter.h' \
     "QuickReply coordinator must depend on its host protocol, not SmallWindow"
-assert_sequence_five "$MF_COORDINATOR" \
+assert_sequence "$MF_COORDINATOR" \
     'handle.length == 0 || handle.length > 128' \
-    'avatarData.length == 0 ||' \
-    'avatarData.length > MFQuickReplyMaximumAvatarBytes' \
+    'avatarData == nil || (!liveDisplayChannel && avatarData.length == 0)' \
+    'avatarData.length > MFQuickReplyAvatarByteLimit' \
     '[seen containsObject:handle]' \
+    "Coordinator must reject missing, oversized or duplicate values"
+assert_sequence "$MF_COORDINATOR" \
+    'if (liveDisplayChannel && avatarData.length == 0)' \
+    'metadataOnlyCount += 1;' \
     'UIImage *image = [UIImage imageWithData:avatarData scale:1.0];' \
     'image == nil || image.CGImage == NULL' \
-    "Coordinator must reject missing, oversized, duplicate or undecodable avatars"
+    "only explicit empty live assets bypass image decoding; nonempty corrupt images fail"
 assert_sequence "$MF_COORDINATOR" \
     'BOOL generationChanged =' \
     'self.processGeneration = generation;' \
     'BOOL hasCompletedObservationSnapshot = incomingRevision > 0 &&' \
-    'accepted.count == incomingItems.count &&' \
+    'accepted.count + metadataOnlyCount == incomingItems.count &&' \
     "a new client generation must reach a fully decoded live snapshot"
 contains "$MF_COORDINATOR" \
     '(liveDisplayChannel || incomingItems.count > 0) &&' \
@@ -884,7 +888,7 @@ assert_sequence_five "$MF_COORDINATOR" \
     'self.pendingHandle.length > 0 ||' \
     '[handle isEqualToString:self.selectedHandle]' \
     'self.pendingHandle = handle;' \
-    'enqueueActivationForOpaqueSessionHandle:handle' \
+    'enqueueActivationForBundleIdentifier:self.bundleIdentifier' \
     'timeToLive:MFQuickSessionActivationTimeToLive' \
     "current selection and a pending request must no-op before one bounded command"
 assert_sequence_five "$MF_COORDINATOR" \
@@ -958,7 +962,7 @@ assert_sequence_five "$MF_AVATAR" \
     "the sole private call must follow the full contract and return UIImage"
 contains "$MF_AVATAR" 'MFWeChatAvatarEncodedSide = 96.0' \
     "avatar bytes must be normalized to a bounded square"
-contains "$MF_AVATAR" 'MFQuickReplyMaximumAvatarBytes' \
+contains "$MF_AVATAR" 'MFQuickReplyAvatarByteLimit' \
     "avatar payload must remain capped at the shared 32 KiB limit"
 contains "$MF_NICKNAME" '#import "MFQuickReplyPlatform.h"' \
     "nickname provider must import centralized platform identity"
@@ -1245,7 +1249,7 @@ contains "$MF_INVENTORY" \
 # balanced production function and preprocessed first, so inactive descriptors
 # cannot satisfy the aggregate.
 platform_capability_rows=$(count_active_calls_in_function \
-    "$MF_PLATFORM_RUNTIME" \
+    "$MF_PLATFORM_CATALOG" \
     'MFPlatformABI189ExpectedContracts(MFQuickReplyPlatform platform) {' \
     'MFPlatformABI189AddContractRow')
 inventory_capability_rows=$(count_active_calls_in_function \
@@ -1550,38 +1554,35 @@ contains "$MF_ADAPTER" 'self.enumeratedNavigationContext == navigationController
 contains "$MF_ADAPTER" 'listManagerProxy:listManagerProxy' \
     "adapter must pass the proven list proxy separately from current direct manager evidence"
 
-# SpringBoard owns the server/Core. Presenter attachment belongs to the session
-# context setter so every Service create, replacement and clear path shares one
-# lifecycle gate; only the three supported conversation platforms may own it.
+# SpringBoard owns the server/Core. Worker integration explicitly binds the
+# supported platform Dock; Context assignment has no cross-feature lifecycle.
 assert_sequence_five "$MF_TWEAK" \
     'if (![bundleIdentifier isEqualToString:@"com.apple.springboard"])' \
     'case MFQuickReplyPlatformWeChat:' \
     '[[MFWeChatQuickReplyProbe sharedProbe] start];' \
-    '[MFQuickReplyTransport startSpringBoardServer];' \
+    '[MFPlatformQuickReplyTransport startSpringBoardServerState];' \
     '[[MFQuickSessionDockCoordinator sharedCoordinator] start];' \
     "WeChat must start only its client while SpringBoard starts server and shared Core"
-assert_sequence_five "$MF_SESSION_CONTEXT" \
-    '- (void)setPresenter:(MFSmallWindowShellPresenter *)presenter {' \
-    'MFQuickReplyBundleOwnsDock(self.bundleIdentifier)' \
-    'detachPresenterIfCurrent:previousPresenter' \
-    '_presenter = presenter;' \
+assert_sequence_five "$MF_SERVICE" \
+    '- (void)replacePresenter:' \
+    'MFQuickReplyPlatformFromBundleIdentifier(' \
+    'detachPresenterIfCurrent:previous' \
+    'context.presenter = presenter;' \
     'attachPresenter:presenter' \
-    "the session setter must detach old then attach new only for supported conversation platforms"
+    "worker hosting must detach the old exact host before attaching the new one"
 contains "$MF_SESSION_CONTEXT" \
     '_presenter.quickSessionDockTransitionActive = _transitionInFlight;' \
     "new Presenter must inherit the current transition suppression state"
 contains "$MF_SESSION_CONTEXT" \
     '_presenter.quickSessionDockTransitionActive = transitionInFlight;' \
     "every session transition must suppress Dock interaction"
-excludes "$MF_SERVICE" 'attachPresenter:' \
-    "Service must not bypass the session-context Presenter ownership setter"
-excludes "$MF_SERVICE" 'detachPresenterIfCurrent:' \
-    "Service must not own a partial Dock cleanup path"
+excludes "$MF_SESSION_CONTEXT" 'MFQuickSessionDockCoordinator' \
+    "Context assignment must not start or bind a cross-feature singleton"
 
 # Current production components must be linked exactly once. Keep this final so a
 # missing build-system wire cannot hide a more local contract regression.
 for source in \
-    QuickReply/MFQuickReplyTransport.m \
+    QuickReply/MFPlatformQuickReplyTransport.m \
     QuickReply/MFQuickSessionDockCoordinator.m \
     QuickReply/MFWeChatAvatarProvider.m \
     QuickReply/MFWeChatLiveDisplayProducer.m \

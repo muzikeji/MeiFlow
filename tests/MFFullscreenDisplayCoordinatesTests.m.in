@@ -1,0 +1,70 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#include <assert.h>
+#include <math.h>
+#define NSStringFromCGRect(r) NSStringFromRect(NSRectFromCGRect(r))
+@interface Space:NSObject
+@property CGRect bounds;
+@end
+@implementation Space @end
+@interface UIScreen:NSObject
+@property CGRect bounds;
+@property(strong) Space *coordinateSpace;
++ (instancetype)mainScreen;
+@end
+@implementation UIScreen
++ (instancetype)mainScreen{static UIScreen*s;if(!s){s=[UIScreen new];s.coordinateSpace=[Space new];}return s;}
+@end
+@interface UIWindow:NSObject
+@property CGRect bounds;
+@property(strong) UIScreen *screen;
+@property(strong) NSObject *windowScene;
+@property CGAffineTransform toPhysical;
+@property BOOL throwsConversion;
+- (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(Space*)space;
+@end
+@implementation UIWindow
+- (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(Space*)space{
+ assert(space==UIScreen.mainScreen.coordinateSpace);
+ if(self.throwsConversion)[NSException raise:@"test-conversion-failure" format:@"controlled failure"];
+ return CGPointApplyAffineTransform(p,self.toPhysical);
+}
+@end
+@interface UIView:NSObject
+@property(strong) UIWindow *window;
+@end
+@implementation UIView @end
+@interface UITouch:NSObject
+@property(strong) UIWindow *window;
+@property(strong) UIView *view;
+@property CGPoint point;
+- (CGPoint)locationInView:(UIWindow*)view;
+@end
+@implementation UITouch
+- (CGPoint)locationInView:(UIWindow*)view{assert(view==(self.window?:self.view.window));return self.point;}
+@end
+@interface Recognizer:NSObject
+@property(copy) NSString *touchWindowClass,*touchWindowBounds,*touchWindowSceneClass,*coordinateConversionRoute,*assertionExceptionName;
+@end
+@implementation Recognizer
+/* PRODUCTION_COORDINATES */
+@end
+int main(void){@autoreleasepool{
+ UIScreen *screen=UIScreen.mainScreen;screen.bounds=CGRectMake(0,0,393,852);
+ screen.coordinateSpace.bounds=CGRectMake(0,0,852,393);
+ Recognizer*r=[Recognizer new];assert(CGRectEqualToRect([r currentMainDisplayBounds],screen.coordinateSpace.bounds));
+ UIWindow*w=[UIWindow new];w.screen=screen;w.bounds=screen.bounds;
+ UITouch*t=[UITouch new];t.window=w;t.point=CGPointMake(30,60);
+ w.toPhysical=CGAffineTransformIdentity;
+ assert(CGPointEqualToPoint([r displayPointForTouch:t],CGPointMake(30,60)));
+ w.toPhysical=CGAffineTransformMake(0,1,-1,0,852,0);
+ assert(CGPointEqualToPoint([r displayPointForTouch:t],CGPointMake(792,30)));
+ w.toPhysical=CGAffineTransformMake(0,-1,1,0,0,393);
+ assert(CGPointEqualToPoint([r displayPointForTouch:t],CGPointMake(60,363)));
+ t.window=nil;t.view=[UIView new];t.view.window=w;
+ assert(CGPointEqualToPoint([r displayPointForTouch:t],CGPointMake(60,363)));
+ w.screen=[UIScreen new];assert(!isfinite([r displayPointForTouch:t].x));
+ w.screen=screen;w.throwsConversion=YES;assert(!isfinite([r displayPointForTouch:t].y));
+ t.view.window=nil;assert(!isfinite([r displayPointForTouch:t].x));
+ puts("PASS fullscreen physical coordinates: portrait, both landscape transforms, fallback window and invalid source");
+}}

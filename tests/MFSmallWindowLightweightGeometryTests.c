@@ -55,8 +55,8 @@ static void testSafeAreaAndScaleClamps(void) {
     assertNear(geometry.shellCenterX,
                geometry.shellSize.width * geometry.scale * 0.5 * 0.72);
     assertNear(geometry.shellCenterY,
-               59.0 + 8.0 +
-                   geometry.shellSize.height * geometry.scale * 0.5 * 0.72);
+               59.0 + 20.0 * geometry.scale +
+                   geometry.shellSize.height * geometry.scale * 0.5);
 
     geometry = portraitGeometry(9.0, 1.0, 1.0);
     assertNear(geometry.scale, 1.12);
@@ -77,8 +77,9 @@ static void testLandscapeAndNonScreenAspect(void) {
     assert(geometry.valid);
     assertNear(geometry.contentSize.width / geometry.contentSize.height,
                800.0 / 600.0);
-    assert(geometry.contentSize.width <= 191.0);
-    assert(geometry.shellSize.height <= 383.0);
+    // Native landscape content uses the landscape slot, not the portrait-content column.
+    assert(geometry.contentSize.width <= 852.0 * 0.66);
+    assert(geometry.shellSize.height <= 383.0 + 0.001);
 }
 
 static void testFrameDeltaIsBoundedAndSymmetric(void) {

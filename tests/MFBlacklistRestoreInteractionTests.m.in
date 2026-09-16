@@ -1,0 +1,101 @@
+#import <Foundation/Foundation.h>
+#include <assert.h>
+/* CONSTANTS */
+static BOOL writeSucceeds;
+static NSUInteger writes;
+static NSString *writeBundle;
+@interface MFQuickReplyPseudonymPreferences:NSObject
+@property(copy) NSString *keyID;
+- (NSString *)boundPseudonymKeyID;
+- (BOOL)clearBlacklistedPseudonymsForKeyID:(NSString *)keyID;
+- (BOOL)removeBlacklistedPseudonym:(NSData *)pseudonym keyID:(NSString *)keyID;
+@end
+@implementation MFQuickReplyPseudonymPreferences
+- (NSString *)boundPseudonymKeyID{return self.keyID;}
+- (BOOL)clearBlacklistedPseudonymsForKeyID:(NSString *)keyID{assert([keyID isEqual:self.keyID]);writes++;return writeSucceeds;}
+- (BOOL)removeBlacklistedPseudonym:(NSData *)pseudonym keyID:(NSString *)keyID{assert(pseudonym.length==32);return [self clearBlacklistedPseudonymsForKeyID:keyID];}
+@end
+static MFQuickReplyPseudonymPreferences *preferences;
+static MFQuickReplyPseudonymPreferences *MFQuickReplyPseudonymPreferencesForBundleIdentifier(NSString *bundle){
+ if([bundle isEqual:@"com.ss.iphone.ugc.Aweme"])return nil;
+ assert([bundle isEqual:@"com.tencent.xin"]||[bundle isEqual:@"com.tencent.mqq"]);return preferences;
+}
+static BOOL MFQuickReplyStablePseudonymIsValid(id value){return [value isKindOfClass:NSData.class] && [value length]==32;}
+static BOOL MFQuickReplyDockPersistentHandleIsValid(id value){return [value isKindOfClass:NSString.class] && [value length]==36;}
+static BOOL MFQuickReplyDockClearBlacklistedHandlesForBundleIdentifier(NSString *bundle){writeBundle=bundle;writes++;return writeSucceeds;}
+static BOOL MFQuickReplyDockRemoveBlacklistedHandleForBundleIdentifier(NSString *handle,NSString *bundle){assert(handle.length==36);return MFQuickReplyDockClearBlacklistedHandlesForBundleIdentifier(bundle);}
+enum{UIAlertControllerStyleAlert,UIAlertActionStyleDefault};
+@interface UIAlertAction:NSObject
++ (instancetype)actionWithTitle:(NSString *)title style:(NSInteger)style handler:(void(^)(UIAlertAction *))handler;
+@end
+@implementation UIAlertAction
++ (instancetype)actionWithTitle:(NSString *)title style:(NSInteger)style handler:(void(^)(UIAlertAction *))handler{(void)title;(void)style;(void)handler;return [self new];}
+@end
+@interface UIAlertController:NSObject
+@property(strong) NSMutableArray *actions;
++ (instancetype)alertControllerWithTitle:(NSString *)title message:(NSString *)message preferredStyle:(NSInteger)style;
+- (void)addAction:(UIAlertAction *)action;
+@end
+@implementation UIAlertController
++ (instancetype)alertControllerWithTitle:(NSString *)title message:(NSString *)message preferredStyle:(NSInteger)style{assert(title.length>0&&message.length>0);(void)style;UIAlertController*a=[self new];a.actions=[NSMutableArray new];return a;}
+- (void)addAction:(UIAlertAction *)action{[self.actions addObject:action];}
+@end
+@interface UITableView:NSObject
+@property NSUInteger deselections;
+- (void)deselectRowAtIndexPath:(NSIndexPath *)indexPath animated:(BOOL)animated;
+@end
+@implementation UITableView
+- (void)deselectRowAtIndexPath:(NSIndexPath *)indexPath animated:(BOOL)animated{(void)indexPath;(void)animated;self.deselections++;}
+@end
+@interface PSSpecifier:NSObject
+@property(copy) NSDictionary *properties;
+- (id)propertyForKey:(NSString *)key;
+@end
+@implementation PSSpecifier
+- (id)propertyForKey:(NSString *)key{return self.properties[key];}
+@end
+@interface Base:NSObject {
+@public NSArray *_specifiers;
+}
+@property(strong) PSSpecifier *specifier,*row;
+@property NSUInteger reloads,alerts;
+@property(strong) UIAlertController *lastAlert;
+- (PSSpecifier *)specifierAtIndexPath:(NSIndexPath *)path;
+- (void)reloadSpecifiers;
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath;
+- (void)presentViewController:(UIAlertController *)alert animated:(BOOL)animated completion:(void(^)(void))completion;
+@end
+@implementation Base
+- (PSSpecifier *)specifierAtIndexPath:(NSIndexPath *)path{(void)path;return self.row;}
+- (void)reloadSpecifiers{self.reloads++;}
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath{(void)tableView;(void)indexPath;abort();}
+- (void)presentViewController:(UIAlertController *)alert animated:(BOOL)animated completion:(void(^)(void))completion{(void)animated;(void)completion;self.alerts++;self.lastAlert=alert;}
+@end
+@interface Controller:Base
+@property(copy) NSArray *livePreviewItems;
+@end
+@implementation Controller
+/* SELECTION */
+@end
+int main(int argc,const char **argv){@autoreleasepool{
+ assert(argc==2);NSString *mode=@(argv[1]);BOOL legacy=[mode hasPrefix:@"douyin"],all=[mode containsString:@"-all-"],missing=[mode hasSuffix:@"missing-key"];
+ writeSucceeds=[mode hasSuffix:@"success"];preferences=[MFQuickReplyPseudonymPreferences new];preferences.keyID=missing?nil:NSUUID.UUID.UUIDString;
+ NSString *bundle=legacy?@"com.ss.iphone.ugc.Aweme":([mode hasPrefix:@"qq"]?@"com.tencent.mqq":@"com.tencent.xin");
+ Controller*c=[Controller new];c.specifier=[PSSpecifier new];c.specifier.properties=@{MFConversationBlacklistPlatformBundleProperty:bundle};
+ NSData *target=[NSMutableData dataWithLength:32];NSMutableData *other=[NSMutableData dataWithLength:32];((uint8_t *)other.mutableBytes)[0]=1;
+ c.row=[PSSpecifier new];c.row.properties=@{MFConversationBlacklistRestoreAllProperty:@(all),MFConversationBlacklistHandleProperty:NSUUID.UUID.UUIDString,MFConversationBlacklistPseudonymProperty:target};
+ NSArray *preview=@[@{@"stableSessionPseudonym":target},@{@"stableSessionPseudonym":other}];c.livePreviewItems=preview;NSArray *specifiers=@[c.row];c->_specifiers=specifiers;
+ UITableView *table=[UITableView new];[c tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathWithIndex:0]];
+ assert(table.deselections==1 && writes==(missing?0u:1u));
+ if(!writeSucceeds){
+  assert(c.alerts==1 && c.lastAlert.actions.count==1 &&
+      "failed single/all restore must visibly report failure on every compiled platform path");
+  assert(c.reloads==0 && c->_specifiers==specifiers && [c.livePreviewItems isEqual:preview] &&
+      "a reported failed restore must preserve the current preview instead of following success cleanup");
+ }else{
+  assert(c.alerts==0 && c.reloads==1);
+  if(!legacy)assert(c.livePreviewItems.count==(all?0u:1u));
+ }
+ if(legacy)assert([writeBundle isEqual:bundle]);
+ printf("PASS blacklist restore interaction %s\n",mode.UTF8String);
+}}

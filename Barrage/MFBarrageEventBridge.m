@@ -1,7 +1,14 @@
 #import "MFBarrageEventBridge.h"
 #import "../Runtime/MFInterprocessBridgeCore.h"
 
+NSNotificationName const MFBarrageRenderEligibilityDidChangeNotification = @"com.xcode.meiflow.barrage-render.changed";
 @implementation MFBarrageEventBridge
++ (void)setFullscreenEligibilityProvider:(BOOL (^)(NSString *))provider {
+    [MFInterprocessBridgeCore setBarrageEligibilityProvider:provider];
+}
++ (void)refreshFullscreenEligibility { [MFInterprocessBridgeCore refreshBarrageEligibility]; }
++ (BOOL)clientMayRender { return [MFInterprocessBridgeCore clientMayRenderBarrage]; }
++ (void)invalidateClientRendering { [MFInterprocessBridgeCore invalidateClientBarrageRendering]; }
 
 + (BOOL)startSpringBoardServer {
     return [MFInterprocessBridgeCore startServer];

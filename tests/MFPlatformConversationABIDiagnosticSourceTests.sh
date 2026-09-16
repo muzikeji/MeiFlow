@@ -6,6 +6,8 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.h"
 MF_SOURCE="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
 MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
+MF_CATALOG="$MF_PROJECT_DIR/QuickReply/MFPlatformObservedABIContracts.m"
+MF_NATIVE_ACCESS="$MF_PROJECT_DIR/QuickReply/MFPlatformNativeAccess.m"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_EXACT_TABLE=$(mktemp /private/tmp/mf-platform-abi-189-table.XXXXXX)
@@ -115,8 +117,8 @@ for topology_field in \
         "bounded public topology is missing: $topology_field"
 done
 
-# Candidate 189 exact rows are defined beside the unchanged production
-# constants and consumed exactly once by the passive metadata observer.  The
+# Exact rows share the unchanged production constants in the independent
+# catalog and are consumed by the passive metadata observer. The
 # table builder owns no receiver and the helper is the only exact extractor.
 contains "$MF_SOURCE" '#import "MFABIContractMetadata.h"' \
     'exact ABI observer does not consume the receiver-free metadata helper'
@@ -139,13 +141,14 @@ contains "$MF_SOURCE" \
     'exact ABI rows do not publish the complete privacy and mutation boundary'
 
 sed -n '/^NSArray<NSDictionary<NSString \*, id> \*> \*$/,/^}/p' \
-    "$MF_RUNTIME" > "$MF_EXACT_TABLE"
+    "$MF_CATALOG" > "$MF_EXACT_TABLE"
 [ -s "$MF_EXACT_TABLE" ] || fail 'production-bound exact ABI table is missing'
 reject "$MF_EXACT_TABLE" '@"collectionView:didSelectItemAtIndexPath:"' \
     'exact table binds the Douyin selection offset to the stale collection selector'
 tr -d '[:space:]' < "$MF_EXACT_TABLE" > "$MF_EXACT_TABLE_COMPACT"
+cat "$MF_NATIVE_ACCESS" > "$MF_PRODUCTION"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" "$MF_RUNTIME" \
-    > "$MF_PRODUCTION"
+    >> "$MF_PRODUCTION"
 sed '/^NSArray<NSDictionary<NSString \*, id> \*> \*$/,/^}/d' \
     "$MF_PRODUCTION" > "$MF_PRODUCTION_WITHOUT_TABLE"
 
@@ -531,6 +534,7 @@ my @call_names = qw(
     MFObservedInvokeUnsignedIntegerGetterWithTypes
     MFObservedInvokeBoolGetter
     MFObservedMethodContract
+    MFObservedCollectDynamicMethodEvidence
 );
 my $call_pattern = join q{|}, @call_names;
 my %descriptors;
@@ -552,7 +556,7 @@ while ($source_mask =~ /\b($call_pattern)\s*\(/g) {
         $raw_prefix, $masked_prefix);
 
     my ($owner_expression, $selector_expression, $types, $image, $offset,
-        $class_method);
+        $class_method, $explicit_argument_count);
     if ($call_name eq q{MFObservedInvokeObjectGetter} && @arguments == 5) {
         ($owner_expression, $selector_expression, $image, $offset) =
             @arguments[1, 2, 3, 4];
@@ -599,6 +603,12 @@ while ($source_mask =~ /\b($call_pattern)\s*\(/g) {
         ($owner_expression, $selector_expression, $types, $image, $offset) =
             @arguments[0, 1, 2, 3, 4];
         $types = string_literal($types);
+    } elsif ($call_name eq q{MFObservedCollectDynamicMethodEvidence} &&
+             @arguments == 5) {
+        ($owner_expression, $selector_expression, $types,
+            $explicit_argument_count, $image) = @arguments;
+        $types = string_literal($types);
+        $offset = q{dynamic};
     } else {
         next;
     }
@@ -607,16 +617,22 @@ while ($source_mask =~ /\b($call_pattern)\s*\(/g) {
         resolve_class($owner_expression, $classes);
     next if !defined($class_name);
     $class_method = $resolved_class_method
-        if $call_name eq q{MFObservedMethodContract};
+        if $call_name eq q{MFObservedMethodContract} ||
+           $call_name eq q{MFObservedCollectDynamicMethodEvidence};
     my $selector = resolve_selector($selector_expression, $selectors);
     $image = string_literal($image);
     $offset = compact($offset // q{});
     next if !defined($selector) || !defined($types) ||
-        !defined($image) || $offset !~ /^MFObserved[A-Za-z0-9_]+Offset$/;
+        !defined($image) ||
+        ($offset ne q{dynamic} &&
+         $offset !~ /^MFObserved[A-Za-z0-9_]+Offset$/);
     my $argument_count = type_argument_count($types);
     my $selector_argument_count = 2 + ($selector =~ tr/:/:/);
     next if !defined($argument_count) ||
         $argument_count != $selector_argument_count;
+    next if defined($explicit_argument_count) &&
+        ($explicit_argument_count !~ /^\d+$/ ||
+         $explicit_argument_count != $argument_count);
     my $descriptor = join qq{\t},
         $class_name, $class_name, $selector, $class_method, $types,
         $argument_count, $image, $offset;
@@ -636,6 +652,13 @@ assert_production_grounding() {
     arguments=$7
     image=$8
     offset=$9
+    case "$gate" in
+        qq-aio-context|qq-aio-chat-type|qq-aio-peer-uid|qq-aio-peer-uin)
+            # Current QQ AIO admission checks direct owner/type/arity/image.
+            # The catalog's observed offset is diagnostic-only.
+            offset=dynamic
+            ;;
+    esac
     class_method_value=0
     [ "$class_method" = YES ] && class_method_value=1
     expected_descriptor=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' \
@@ -666,6 +689,11 @@ assert_exact_row() {
         "exact ABI table row is missing or duplicated: $gate"
 }
 
+# The versionless QQ registry is executable production admission metadata.
+# Compare every registry descriptor with its diagnostic row before allowing
+# migrated calls to bypass the historical fixed-offset-call parser below.
+sh "$MF_TEST_DIR/MFPlatformABIRegistryBindingTests.sh"
+
 while IFS='|' read -r phase gate class_name selector_name class_method \
         owner_name types arguments image offset; do
     [ -n "$phase" ] || continue
@@ -675,10 +703,10 @@ while IFS='|' read -r phase gate class_name selector_name class_method \
     case "$gate" in
         qq-current-wrapper-session|qq-recent-contact-service|\
         qq-recent-add-listener|qq-avatar-list-bind|\
-        qq-avatar-view-load|qq-avatar-shown-image)
-            # Candidate 192 consumes these through the independently tested
-            # versionless registry; fixed-offset call sites are intentionally
-            # absent from production.
+        qq-avatar-view-load|qq-avatar-shown-image|qq-avatar-memory|\
+        qq-avatar-async-load|qq-avatar-path)
+            # The executed catalog/registry parity check above verifies class,
+            # selector, owner, type, arity, image and diagnostic-only offset.
             ;;
         *)
             assert_production_grounding "$gate" "$class_name" \

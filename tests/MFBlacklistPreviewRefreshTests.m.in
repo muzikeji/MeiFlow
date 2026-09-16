@@ -1,0 +1,170 @@
+#import <Foundation/Foundation.h>
+#import "MFQQBlacklistLivePreview.h"
+#include <assert.h>
+/* CONSTANTS */
+static NSString *const PSFooterTextGroupKey=@"footer",*const PSIconImageKey=@"icon";
+static NSInteger const PSButtonCell=1;
+@interface UIImage:NSObject @end
+@implementation UIImage @end
+static UIImage *MFLiveRoundedSquareAvatarImage(NSData *data){(void)data;return nil;}
+@interface MFQuickReplyPseudonymPreferences:NSObject
+@property(copy) NSString *keyID;
+@property(copy) NSSet *blacklist;
+- (NSString *)boundPseudonymKeyID;
+- (NSSet *)blacklistedPseudonymsForKeyID:(NSString *)keyID;
+- (BOOL)clearBlacklistedPseudonymsForKeyID:(NSString *)keyID;
+- (BOOL)removeBlacklistedPseudonym:(NSData *)pseudonym keyID:(NSString *)keyID;
+@end
+@implementation MFQuickReplyPseudonymPreferences
+- (NSString *)boundPseudonymKeyID{return self.keyID;}
+- (NSSet *)blacklistedPseudonymsForKeyID:(NSString *)keyID{assert([keyID isEqual:self.keyID]);return self.blacklist;}
+- (BOOL)clearBlacklistedPseudonymsForKeyID:(NSString *)keyID{assert([keyID isEqual:self.keyID]);self.blacklist=[NSSet set];return YES;}
+- (BOOL)removeBlacklistedPseudonym:(NSData *)pseudonym keyID:(NSString *)keyID{assert([keyID isEqual:self.keyID]);NSMutableSet*s=[self.blacklist mutableCopy];[s removeObject:pseudonym];self.blacklist=s;return YES;}
+@end
+static NSDictionary *preferencesByBundle;
+static MFQuickReplyPseudonymPreferences *MFQuickReplyPseudonymPreferencesForBundleIdentifier(NSString *bundle){return preferencesByBundle[bundle];}
+static BOOL MFQuickReplyStablePseudonymIsValid(id value){return [value isKindOfClass:NSData.class]&&[value length]==32;}
+static BOOL MFQuickReplyDockPersistentHandleIsValid(id value){return [value isKindOfClass:NSString.class]&&[value length]==36;}
+static BOOL MFQuickReplyDockClearBlacklistedHandlesForBundleIdentifier(NSString *bundle){(void)bundle;abort();}
+static BOOL MFQuickReplyDockRemoveBlacklistedHandleForBundleIdentifier(NSString *handle,NSString *bundle){(void)handle;(void)bundle;abort();}
+enum{UIAlertControllerStyleAlert,UIAlertActionStyleDefault};
+@interface UIAlertAction:NSObject
++ (instancetype)actionWithTitle:(NSString *)title style:(NSInteger)style handler:(void(^)(UIAlertAction *))handler;
+@end
+@implementation UIAlertAction
++ (instancetype)actionWithTitle:(NSString *)title style:(NSInteger)style handler:(void(^)(UIAlertAction *))handler{(void)title;(void)style;(void)handler;return [self new];}
+@end
+@interface UIAlertController:NSObject
++ (instancetype)alertControllerWithTitle:(NSString *)title message:(NSString *)message preferredStyle:(NSInteger)style;
+- (void)addAction:(UIAlertAction *)action;
+@end
+@implementation UIAlertController
++ (instancetype)alertControllerWithTitle:(NSString *)title message:(NSString *)message preferredStyle:(NSInteger)style{(void)title;(void)message;(void)style;return [self new];}
+- (void)addAction:(UIAlertAction *)action{(void)action;}
+@end
+@interface UITableView:NSObject
+- (void)deselectRowAtIndexPath:(NSIndexPath *)indexPath animated:(BOOL)animated;
+@end
+@implementation UITableView
+- (void)deselectRowAtIndexPath:(NSIndexPath *)indexPath animated:(BOOL)animated{(void)indexPath;(void)animated;}
+@end
+@interface PSSpecifier:NSObject
+@property(copy) NSString *name;
+@property(strong) NSMutableDictionary *properties;
++ (instancetype)groupSpecifierWithName:(NSString *)name;
++ (instancetype)preferenceSpecifierNamed:(NSString *)name target:(id)target set:(SEL)set get:(SEL)get detail:(Class)detail cell:(NSInteger)cell edit:(Class)edit;
+- (id)propertyForKey:(NSString *)key;
+- (void)setProperty:(id)value forKey:(NSString *)key;
+@end
+@implementation PSSpecifier
++ (instancetype)groupSpecifierWithName:(NSString *)name{PSSpecifier*s=[self new];s.name=name;s.properties=[NSMutableDictionary new];return s;}
++ (instancetype)preferenceSpecifierNamed:(NSString *)name target:(id)target set:(SEL)set get:(SEL)get detail:(Class)detail cell:(NSInteger)cell edit:(Class)edit{(void)target;(void)set;(void)get;(void)detail;(void)cell;(void)edit;return [self groupSpecifierWithName:name];}
+- (id)propertyForKey:(NSString *)key{return self.properties[key];}
+- (void)setProperty:(id)value forKey:(NSString *)key{if(value)self.properties[key]=value;}
+@end
+@interface Base:NSObject {
+@public NSArray *_specifiers;
+}
+@property(strong) PSSpecifier *specifier,*row;
+@property(copy) void(^onReload)(void);
+@property NSUInteger reloads;
+- (void)viewWillAppear:(BOOL)animated;
+- (PSSpecifier *)specifierAtIndexPath:(NSIndexPath *)path;
+- (void)reloadSpecifiers;
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath;
+- (void)presentViewController:(UIAlertController *)alert animated:(BOOL)animated completion:(void(^)(void))completion;
+@end
+@implementation Base
+- (void)viewWillAppear:(BOOL)animated{(void)animated;}
+- (PSSpecifier *)specifierAtIndexPath:(NSIndexPath *)path{(void)path;return self.row;}
+- (void)reloadSpecifiers{self.reloads++;if(self.onReload)self.onReload();}
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath{(void)tableView;(void)indexPath;abort();}
+- (void)presentViewController:(UIAlertController *)alert animated:(BOOL)animated completion:(void(^)(void))completion{(void)alert;(void)animated;(void)completion;abort();}
+@end
+typedef void(^PreviewCompletion)(NSArray *);
+@interface Request:NSObject
+@property(copy) NSString *bundle,*key;
+@property(copy) NSSet *blacklist;
+@property(copy) PreviewCompletion completion;
+@end
+@implementation Request @end
+static NSMutableArray<Request *> *requests;
+static void MFQuickReplyFetchBlacklistLivePreview(NSString *bundle,NSString *key,NSSet *blacklist,PreviewCompletion completion){Request*r=[Request new];r.bundle=bundle;r.key=key;r.blacklist=blacklist;r.completion=completion;[requests addObject:r];}
+/* FILTER */
+@interface Controller:Base
+@property(copy) NSArray *livePreviewItems;
+@property(copy) NSString *livePreviewKeyID,*livePreviewBundleIdentifier;
+@property BOOL livePreviewRequestInFlight,livePreviewRefreshPending;
+- (NSArray *)specifiers;
+- (void)refreshLivePreviewIfNeeded;
+@end
+@implementation Controller
+- (NSArray *)specifiers{
+ if(_specifiers)return _specifiers;
+ NSString *bundleIdentifier=[self.specifier propertyForKey:MFConversationBlacklistPlatformBundleProperty];
+ NSString *platformName=@"平台";
+ /* LIVE_RENDER */
+ return @[];
+}
+/* METHODS */
+@end
+static NSData *Pseudo(unsigned char value){NSMutableData*d=[NSMutableData dataWithLength:32];((unsigned char*)d.mutableBytes)[0]=value;return d;}
+static NSArray *Items(NSSet *set,NSString *prefix){
+ NSArray *ordered=[set.allObjects sortedArrayUsingComparator:^NSComparisonResult(NSData*a,NSData*b){return ((const unsigned char*)a.bytes)[0]<((const unsigned char*)b.bytes)[0]?NSOrderedAscending:NSOrderedDescending;}];
+ NSMutableArray *items=[NSMutableArray new];NSUInteger n=0;
+ for(NSData *p in ordered)[items addObject:@{@"stableSessionPseudonym":p,@"ordinal":@(n++),@"avatarData":[@"asset" dataUsingEncoding:4],@"nickname":[prefix stringByAppendingFormat:@"-%u",((const unsigned char*)p.bytes)[0]]}];
+ return items;
+}
+static void Complete(NSUInteger index,NSString *prefix){Request*r=requests[index];r.completion(Items(r.blacklist,prefix));}
+static NSArray *Rows(Controller*c){NSMutableArray*a=[NSMutableArray new];for(PSSpecifier*s in [c specifiers])if([s propertyForKey:MFConversationBlacklistPseudonymProperty])[a addObject:s];return a;}
+static NSString *Footer(Controller*c){return [[c specifiers].firstObject propertyForKey:PSFooterTextGroupKey];}
+int main(int argc,const char **argv){@autoreleasepool{
+ assert(argc==2);NSString *mode=@(argv[1]);requests=[NSMutableArray new];
+ NSData *a=Pseudo(1),*b=Pseudo(2);
+ MFQuickReplyPseudonymPreferences *wx=[MFQuickReplyPseudonymPreferences new],*qq=[MFQuickReplyPseudonymPreferences new];
+ wx.keyID=NSUUID.UUID.UUIDString;qq.keyID=wx.keyID;wx.blacklist=[NSSet setWithObjects:a,b,nil];qq.blacklist=[NSSet setWithObject:a];
+ preferencesByBundle=@{@"com.tencent.xin":wx,@"com.tencent.mqq":qq};
+ Controller*c=[Controller new];c.specifier=[PSSpecifier groupSpecifierWithName:@"platform"];[c.specifier setProperty:@"com.tencent.xin" forKey:MFConversationBlacklistPlatformBundleProperty];
+ if([mode isEqual:@"added-member"])wx.blacklist=[NSSet setWithObject:a];
+ [c viewWillAppear:NO];assert(requests.count==1 && c.livePreviewRequestInFlight);
+ if([mode isEqual:@"restore-one"]||[mode isEqual:@"restore-all"]){
+  c.row=[PSSpecifier groupSpecifierWithName:@"restore"];[c.row setProperty:a forKey:MFConversationBlacklistPseudonymProperty];[c.row setProperty:@([mode isEqual:@"restore-all"]) forKey:MFConversationBlacklistRestoreAllProperty];
+  [c tableView:[UITableView new] didSelectRowAtIndexPath:[NSIndexPath indexPathWithIndex:0]];Complete(0,@"old");
+  NSUInteger remaining=[mode isEqual:@"restore-all"]?0:1;
+  assert(Rows(c).count==remaining && c.livePreviewItems.count==remaining &&
+      "late preview must not reintroduce restored identities or remove the remaining individual restore row");
+  if(remaining)assert([Footer(c)containsString:@"1/1"]);
+  assert(requests.count==1);
+ }else if([mode isEqual:@"reappear"]||[mode isEqual:@"reload-reentry"]){
+  [c viewWillAppear:NO];[c viewWillAppear:NO];assert(requests.count==1);
+  if([mode isEqual:@"reload-reentry"]){__weak Controller *weak=c;c.onReload=^{Controller*owner=weak;owner.onReload=nil;[owner refreshLivePreviewIfNeeded];};}
+  Complete(0,@"old");assert(requests.count==2 && c.livePreviewRequestInFlight &&
+      "a refresh requested during a pending preview must execute after that reply");
+  Complete(1,@"new");assert(requests.count==2 && !c.livePreviewRequestInFlight && !c.livePreviewRefreshPending);
+  assert([((PSSpecifier*)Rows(c).firstObject).name containsString:@"new"]);
+ }else if([mode isEqual:@"added-member"]){
+  wx.blacklist=[NSSet setWithObjects:a,b,nil];Complete(0,@"old");
+  assert(requests.count==2 && [requests[1].blacklist isEqual:wx.blacklist]);Complete(1,@"new");assert(Rows(c).count==2);
+ }else if([mode isEqual:@"key-change"]||[mode isEqual:@"empty-key"]){
+  wx.keyID=[mode isEqual:@"empty-key"]?nil:NSUUID.UUID.UUIDString;wx.blacklist=[NSSet setWithObject:b];Complete(0,@"old");
+  if(wx.keyID){assert(requests.count==2 && [requests[1].key isEqual:wx.keyID]);Complete(1,@"new");assert(Rows(c).count==1);}
+  else assert(requests.count==1 && !c.livePreviewRequestInFlight && c.livePreviewItems.count==0 && Rows(c).count==0);
+ }else if([mode isEqual:@"unavailable"]){
+  requests[0].completion(@[]);
+  assert(requests.count==1 && !c.livePreviewRequestInFlight && !c.livePreviewRefreshPending && Rows(c).count==2 &&
+      "empty preview must leave individual placeholder rows without starting an idle retry loop");
+ }else if([mode isEqual:@"cached-membership"]){
+  Complete(0,@"cached");wx.blacklist=[NSSet setWithObject:b];[c viewWillAppear:NO];
+  assert(requests.count==2 && Rows(c).count==1 && [Footer(c)containsString:@"1/1"] &&
+      "rendering cached data must intersect current membership before the new request completes");
+  Complete(1,@"fresh");
+ }else if([mode isEqual:@"scope-change"]){
+  Complete(0,@"wechat");[c viewWillAppear:NO];assert(requests.count==2);
+  [c.specifier setProperty:@"com.tencent.mqq" forKey:MFConversationBlacklistPlatformBundleProperty];[c viewWillAppear:NO];
+  assert(Rows(c).count==1 && ![((PSSpecifier*)Rows(c).firstObject).name containsString:@"wechat"] &&
+      "cached preview must retain its platform identity even when key IDs coincide");
+  Complete(1,@"old-wechat");assert(requests.count==3 && [requests[2].bundle isEqual:@"com.tencent.mqq"]);
+  Complete(2,@"qq");assert([((PSSpecifier*)Rows(c).firstObject).name containsString:@"qq"]);
+ }else{assert([mode isEqual:@"current"]);Complete(0,@"current");assert(requests.count==1 && Rows(c).count==2 && [Footer(c)containsString:@"2/2"]);}
+ printf("PASS blacklist preview refresh %s\n",mode.UTF8String);
+}}

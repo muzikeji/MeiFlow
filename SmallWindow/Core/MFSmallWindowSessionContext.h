@@ -11,7 +11,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 @class MFSmallWindowShellPresenter;
 @class MFPassThroughWindow;
-@class MFStartupPlaceholderController;
 @class MFSmallWindowCoordinator;
 @class MFSmallWindowOpenTransaction;
 @class MFSmallWindowWorkspaceIssuanceGate;
@@ -30,7 +29,11 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
 
 // All mutable state that belongs to one bundle's owner/presentation lifecycle.
 // A context is never rebound to another bundle identifier.
+@class MFSmallWindowInteractiveShrink;
 @interface MFSmallWindowSessionContext : NSObject
+@property (nonatomic, strong, nullable) MFSmallWindowInteractiveShrink *interactiveShrink;
+@property (nonatomic, assign) uint64_t contentLayoutGeneration;
+@property (nonatomic, assign) NSInteger contentLayoutPID;
 
 @property (nonatomic, copy, readonly) NSString *bundleIdentifier;
 @property (nonatomic, copy, readonly) NSString *contextIdentifier;
@@ -63,6 +66,13 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
 @property (nonatomic, strong) dispatch_queue_t workspaceOpenQueue;
 @property (nonatomic, strong, nullable)
     MFSmallWindowWorkspaceIssuanceGate *bootstrapWorkspaceIssuanceGate;
+// Optional failure/close restoration has a separate lifetime from mandatory
+// presenter release. Only this gate may cross onto the Workspace queue.
+@property (nonatomic, strong, nullable)
+    MFSmallWindowWorkspaceIssuanceGate *pendingWorkspaceRestorationGate;
+@property (nonatomic, copy, nullable) void
+    (^pendingWorkspaceRestorationCancellation)(BOOL issuanceBegan,
+                                               NSString *reason);
 @property (nonatomic, assign) BOOL workspaceOpenMethodReturned;
 @property (nonatomic, assign) BOOL workspaceOpenReportedSuccess;
 @property (nonatomic, copy) NSString *workspaceOpenExceptionName;
@@ -71,8 +81,6 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
 @property (nonatomic, strong, nullable)
     NSMutableArray<NSDictionary<NSString *, id> *> *activeReportEvents;
 @property (nonatomic, assign) BOOL activeReportTerminal;
-@property (nonatomic, strong) MFStartupPlaceholderController
-    *startupPlaceholderController;
 @property (nonatomic, assign) NSUInteger surfaceReadinessGeneration;
 @property (nonatomic, assign) NSUInteger surfaceReadinessScheduleGeneration;
 @property (nonatomic, assign) NSUInteger surfaceReadinessPollIndex;
@@ -137,6 +145,10 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
 @property (nonatomic, assign) NSUInteger workspaceHandoffGeneration;
 @property (nonatomic, strong, nullable) MFWorkspaceHandoffTransaction
     *activeWorkspaceHandoff;
+// Bound to activeWorkspaceHandoff; clearing/replacing that owner revokes
+// only the not-yet-issued fullscreen Workspace request.
+@property (nonatomic, strong, nullable) MFSmallWindowWorkspaceIssuanceGate
+    *fullscreenWorkspaceIssuanceGate;
 // Exact session object preserved after Workspace adopts this bundle.  A
 // WorkspaceFull record is invalid unless this object is the same session that
 // owned the preceding floating presenter and its Scene/handle/process tokens
@@ -153,6 +165,7 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
 @property (nonatomic, assign) NSUInteger
     ownerResolutionStableFrontmostSampleCount;
 @property (nonatomic, assign) NSUInteger callbackGeneration;
+@property (nonatomic, assign) BOOL sceneDestructionInvalidated;
 @property (nonatomic, assign, getter=isTransitionInFlight) BOOL transitionInFlight;
 // Per-open intent. Current presentation remains owned by Coordinator/Registry;
 // these fields only carry the requested initial role through the asynchronous
@@ -166,6 +179,12 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
 // SmallWindow request/context contract.
 @property (nonatomic, copy, nullable) NSString
     *pendingNotificationConversationIdentifier;
+@property (nonatomic, copy, nullable) NSString *notificationRequestIdentifier;
+// The open operation is always identified, even when there is no notification
+// or external callback correlation. Router replay preserves this value.
+@property (nonatomic, copy, nullable) NSString *operationRequestIdentifier;
+@property (nonatomic, copy, nullable) NSString
+    *notificationActivationTransportRequestIdentifier;
 @property (nonatomic, assign) NSUInteger
     notificationConversationActivationGeneration;
 
@@ -174,6 +193,7 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
                           openTransaction:(MFSmallWindowOpenTransaction *)openTransaction
     NS_DESIGNATED_INITIALIZER;
 - (BOOL)matchesBundleIdentifier:(NSString *)bundleIdentifier;
+- (void)cancelPendingWorkspaceRestorationWithReason:(NSString *)reason;
 - (MFSmallWindowSurfaceLease *)surfaceLeasePointer;
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot;
 

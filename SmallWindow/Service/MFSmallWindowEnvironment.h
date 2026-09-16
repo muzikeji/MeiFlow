@@ -184,7 +184,6 @@ FOUNDATION_EXPORT UIWindowScene * _Nullable MFMainSpringBoardWindowScene(void);
 FOUNDATION_EXPORT CGFloat MFSmallWindowStablePresentationBaseWindowLevel(void);
 // Cold-start artwork sits immediately above its Interactive shell during the
 // crossfade, while remaining below Mounted and system overlay windows.
-FOUNDATION_EXPORT CGFloat MFSmallWindowStartupRepresentationWindowLevel(void);
 // TaskBridge installs the exact SBTransitionSwitcherModifierEvent description
 // observer and publishes its ABI contract here. Only a classified
 // app-switcher Prepare is positive occlusion evidence; an unavailable observer
@@ -253,6 +252,8 @@ FOUNDATION_EXPORT BOOL MFSystemWorkspaceOpenContractAvailable(void);
 FOUNDATION_EXPORT BOOL MFOpenApplicationWithSystemWorkspace(
     NSString *bundleIdentifier
 );
+FOUNDATION_EXPORT BOOL MFReturnToHomeScreenForLiveHandoff(
+    NSDictionary<NSString *, id> * _Nullable * _Nullable details);
 FOUNDATION_EXPORT BOOL MFReturnToHomeScreenWithCompletion(
     void (^ _Nullable completion)(void),
     NSDictionary<NSString *, id> * _Nullable * _Nullable details

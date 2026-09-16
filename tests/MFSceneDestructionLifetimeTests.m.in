@@ -1,0 +1,123 @@
+#import <Foundation/Foundation.h>
+#import "MFSmallWindowState.h"
+#include <assert.h>
+static NSString*MFSmallWindowObjectToken(id v){return v?@"token":@"";}
+static const NSUInteger MFSystemLockStateResolutionUnlocked=1;
+static NSUInteger MFResolveSystemLockState(void*p){(void)p;return MFSystemLockStateResolutionUnlocked;}
+@protocol MFHostedSceneSession<NSObject> @end
+@interface Session:NSObject<MFHostedSceneSession> @end
+@implementation Session @end
+@interface Presenter:NSObject
+@property NSUInteger detaches;
+- (void)detachHostViewForRequest:(id)r;
+@end
+@implementation Presenter
+- (void)detachHostViewForRequest:(id)r{(void)r;self.detaches++;}
+@end
+typedef Presenter MFSmallWindowShellPresenter;
+@interface Handoff:NSObject
+- (void)markRolledBackWithReason:(NSString*)r;
+@end
+@implementation Handoff
+- (void)markRolledBackWithReason:(NSString*)r{(void)r;}
+@end
+@interface MFSmallWindowCoordinator:NSObject
+@property NSUInteger state,closeCalls;
+@property id activeRequest;
+@property id<MFHostedSceneSession> activeSession;
+@property(copy) void(^cleanup)(id<MFHostedSceneSession>,NSError*);
+- (void)closeAfterWorkspaceCommitWithCompletion:(void(^)(id<MFHostedSceneSession>,NSError*))c;
+@end
+@implementation MFSmallWindowCoordinator
+- (void)closeAfterWorkspaceCommitWithCompletion:(void(^)(id<MFHostedSceneSession>,NSError*))c{self.closeCalls++;self.state=MFSmallWindowStateClosing;self.cleanup=c;}
+@end
+@interface MFSmallWindowSessionContext:NSObject
+@property NSString *bundleIdentifier,*notificationRequestIdentifier;
+@property BOOL transitionInFlight,ownerResolutionInFlight,sceneDestructionInvalidated;
+@property NSUInteger callbackGeneration,surfaceReadinessGeneration,surfaceTimelineGeneration,ownerResolutionGeneration,underlayHandoffGeneration,workspaceHandoffGeneration,closeOwnerGeneration;
+@property MFSmallWindowCoordinator *coordinator;
+@property Presenter *presenter;
+@property Handoff *activeWorkspaceHandoff;
+@end
+@implementation MFSmallWindowSessionContext @end
+@interface MFSmallWindowSessionRecord:NSObject
+@property NSString *bundleIdentifier;
+@property MFSmallWindowSessionContext *sessionContext;
+@property BOOL transitionInFlight;
+@end
+@implementation MFSmallWindowSessionRecord @end
+@interface Registry:NSObject
+@property NSMutableDictionary *records;
+- (MFSmallWindowSessionRecord*)recordForBundleIdentifier:(NSString*)b;
+- (BOOL)removeRecord:(MFSmallWindowSessionRecord*)record error:(NSError**)error;
+@end
+@implementation Registry
+- (MFSmallWindowSessionRecord*)recordForBundleIdentifier:(NSString*)b{return self.records[b];}
+- (BOOL)removeRecord:(MFSmallWindowSessionRecord*)r error:(NSError**)e{(void)e;if(self.records[r.bundleIdentifier]!=r)return NO;[self.records removeObjectForKey:r.bundleIdentifier];return YES;}
+@end
+@interface MFSmallWindowLockRecoveryWitness:NSObject
+@property id worker;
+@end
+@implementation MFSmallWindowLockRecoveryWitness @end
+@interface MFSceneTaskLifecycleBridge:NSObject
++ (instancetype)sharedBridge;
+- (void)stopProtectingSession:(id)s;
+@end
+@implementation MFSceneTaskLifecycleBridge
++ (instancetype)sharedBridge{static id b;if(!b)b=[self new];return b;}
+- (void)stopProtectingSession:(id)s{(void)s;}
+@end
+@interface Launcher:NSObject
+- (void)setHiddenForActiveWindow:(BOOL)b;
+- (void)setInputSuppressedForTransition:(BOOL)b;
+@end
+@implementation Launcher
+- (void)setHiddenForActiveWindow:(BOOL)b{(void)b;}
+- (void)setInputSuppressedForTransition:(BOOL)b{(void)b;}
+@end
+@interface MFSmallWindowService:NSObject
+@property BOOL routerMode,routerTransitionInFlight,lockStateRecoveryInFlight,lockStateRecoveryVisualFreezeActive;
+@property NSUInteger routerTransitionGeneration,lockStateRecoveryVisualFreezeSequence,lockStateDiagnosticSequence,finishes,reports;
+@property NSString *routerTransitionBundleIdentifier,*pendingInteractiveReplacementBundleIdentifier,*fullscreenTargetBundleIdentifier;
+@property id lockStateRecoveryWitnessWorker;
+@property NSMutableArray *pendingLockStateRecoveryWitnesses;
+@property MFSmallWindowSessionContext *context;
+@property Registry *sessionRegistry;
+@property NSMutableDictionary *workersByBundle,*retainedBackgroundTasks;
+@property Launcher *launcherController;
+@property(copy) dispatch_block_t recoveryAdvanceObserver;
+@end
+@implementation MFSmallWindowService
+- (void)clearLockStateRecoveryWitness{self.lockStateRecoveryWitnessWorker=nil;}
+- (BOOL)advanceToNextLockStateRecoveryWitnessForSequence:(NSUInteger)s{(void)s;if(self.recoveryAdvanceObserver)self.recoveryAdvanceObserver();return NO;}
+- (void)finishNotificationRequestWithIdentifier:(NSString*)i reason:(NSString*)r superseded:(BOOL)b{(void)i;(void)r;(void)b;}
+- (void)clearBootstrapUnderlayWithReason:(NSString*)r{(void)r;}
+- (void)replacePresenter:(id)p inContext:(MFSmallWindowSessionContext*)c{c.presenter=p;}
+- (void)recordReportEvent:(NSString*)e details:(NSDictionary*)d terminal:(BOOL)t{(void)e;(void)d;if(t)self.reports++;}
+- (void)persistRootActiveSessionIndex{}
+- (void)drainPendingRouterRequest{}
+- (void)finishRouterTransitionForBundleIdentifier:(NSString*)b reason:(NSString*)r{(void)r;if([self.routerTransitionBundleIdentifier isEqual:b]){self.finishes++;self.routerTransitionInFlight=NO;}}
+- (void)finishRouterTransitionForBundleIdentifier:(NSString*)b expectedGeneration:(NSUInteger)g reason:(NSString*)r{if(self.routerTransitionGeneration==g)[self finishRouterTransitionForBundleIdentifier:b reason:r];}
+/* INVALIDATION */
+@end
+static MFSmallWindowService*install(MFSmallWindowService*r){
+ MFSmallWindowService*w=[MFSmallWindowService new];w.context=[MFSmallWindowSessionContext new];w.context.bundleIdentifier=@"A";w.context.presenter=[Presenter new];w.context.coordinator=[MFSmallWindowCoordinator new];w.context.coordinator.state=MFSmallWindowStateLightweight;w.context.coordinator.activeRequest=@YES;w.context.coordinator.activeSession=[Session new];
+ MFSmallWindowSessionRecord*record=[MFSmallWindowSessionRecord new];record.bundleIdentifier=@"A";record.sessionContext=w.context;r.workersByBundle[@"A"]=w;r.sessionRegistry.records[@"A"]=record;return w;
+}
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);NSString*mode=@(argv[1]);MFSmallWindowService*r=[MFSmallWindowService new];r.routerMode=YES;r.workersByBundle=[NSMutableDictionary dictionary];r.retainedBackgroundTasks=[NSMutableDictionary dictionary];r.sessionRegistry=[Registry new];r.sessionRegistry.records=[NSMutableDictionary dictionary];r.pendingLockStateRecoveryWitnesses=[NSMutableArray array];r.launcherController=[Launcher new];r.routerTransitionInFlight=YES;r.routerTransitionBundleIdentifier=@"A";r.routerTransitionGeneration=1;
+ MFSmallWindowService*w=install(r);MFSmallWindowSessionRecord*oldRecord=r.sessionRegistry.records[@"A"];MFSmallWindowCoordinator*c=w.context.coordinator;
+ if([mode isEqual:@"claim-before-recovery"]){r.lockStateRecoveryWitnessWorker=w;r.recoveryAdvanceObserver=^{assert(oldRecord.transitionInFlight&&w.context.transitionInFlight);};}
+ [r invalidateWorkerForDestroyedScene:w sceneHandle:@"handle" scene:@"scene"];
+ assert(c.closeCalls==1&&c.cleanup!=nil);
+ if([mode isEqual:@"duplicate-destroy"]){[r invalidateWorkerForDestroyedScene:w sceneHandle:@"handle" scene:@"scene"];assert(r.workersByBundle[@"A"]==w&&c.closeCalls==1&&r.finishes==0);}
+ MFSmallWindowService*newWorker=nil;id retained=[NSObject new];
+ if([mode isEqual:@"stale-cleanup"]){newWorker=install(r);r.retainedBackgroundTasks[@"A"]=retained;r.routerTransitionGeneration=2;r.fullscreenTargetBundleIdentifier=@"A";}
+ if([mode isEqual:@"retained-replaced"])r.retainedBackgroundTasks[@"A"]=retained;
+ if([mode isEqual:@"router-replaced"]){r.routerTransitionGeneration=2;r.fullscreenTargetBundleIdentifier=@"A";}
+ void(^completion)(id<MFHostedSceneSession>,NSError*)=[c.cleanup copy];c.cleanup=nil;c.state=MFSmallWindowStateClosed;c.activeSession=nil;completion(nil,nil);
+ if(newWorker)assert(r.workersByBundle[@"A"]==newWorker&&r.sessionRegistry.records[@"A"]!=oldRecord&&r.retainedBackgroundTasks[@"A"]==retained&&r.routerTransitionInFlight&&r.finishes==0);
+ else if([mode isEqual:@"router-replaced"])assert(r.routerTransitionInFlight&&r.finishes==0&&[r.fullscreenTargetBundleIdentifier isEqual:@"A"]);
+ else {if([mode isEqual:@"retained-replaced"])assert(r.retainedBackgroundTasks[@"A"]==retained);assert(!r.workersByBundle[@"A"]&&!r.sessionRegistry.records[@"A"]&&r.finishes==1);if([mode isEqual:@"duplicate-completion"]){completion(nil,nil);assert(r.finishes==1);}}
+ printf("PASS Scene destruction lifetime %s\n",argv[1]);
+}}

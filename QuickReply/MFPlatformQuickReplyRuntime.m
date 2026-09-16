@@ -1,4 +1,7 @@
+#import "MFQuickReplyVisibleSurface.h"
 #import "MFPlatformQuickReplyRuntime.h"
+#import "MFPlatformObservedABIConstants.h"
+#import "MFPlatformNativeAccess.h"
 
 #import "MFPlatformQuickReplyTransport.h"
 #import "MFPlatformConversationABIDiagnosticProbe.h"
@@ -21,6 +24,7 @@
 
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
+#import <CommonCrypto/CommonDigest.h>
 #import <dlfcn.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -36,154 +40,6 @@
 extern void MSHookMessageEx(Class _class, SEL message, IMP hook, IMP *old);
 #endif
 
-
-static NSString * const MFObservedQQRecentControllerClass =
-    @"QQRecentController";
-static uint64_t const MFObservedQQListPartOffset = 2114740;
-static NSString * const MFObservedQQListPartClass =
-    @"NTMsgList.NTMsgListViewPartDeprecated";
-static uint64_t const MFObservedQQListPartViewOffset = 149963280;
-static uint64_t const MFObservedQQSessionRawDataOffset = 149965068;
-static uint64_t const MFObservedQQSessionIndexMapOffset = 149965516;
-static NSString * const MFObservedQQCurrentContactClass =
-    @"OCRecentContactInfo";
-static uint64_t const MFObservedQQCurrentIDOffset = 103705188;
-static uint64_t const MFObservedQQCurrentContactIDOffset = 103705208;
-static uint64_t const MFObservedQQCurrentDiffIdentifierOffset = 144557636;
-static uint64_t const MFObservedQQCurrentChatTypeOffset = 103705240;
-static uint64_t const MFObservedQQCurrentSessionTypeOffset = 103705684;
-static uint64_t const MFObservedQQCurrentPeerUIDOffset = 103705292;
-static uint64_t const MFObservedQQCurrentPeerUINOffset = 103705312;
-static uint64_t const MFObservedQQCurrentPeerNameOffset = 103705468;
-static uint64_t const MFObservedQQCurrentAvatarURLOffset = 103705528;
-static uint64_t const MFObservedQQCurrentAvatarPathOffset = 103705548;
-// Observed QQ global recent-contact service. Candidate 105 only invokes
-// the class/session/service getters and the synchronous read-only list getter;
-// the two jump methods are contract-checked but never called.
-static NSString * const MFObservedQQKernelWrapperClass =
-    @"QZNTKernelServiceWrapper";
-static uint64_t const MFObservedQQCurrentWrapperSessionOffset = 0xF1C7AA4;
-static NSString * const MFObservedQQWrapperSessionClass =
-    @"OCIQQNTWrapperSession";
-static uint64_t const MFObservedQQRecentServiceOffset = 0x622D110;
-static NSString * const MFObservedQQRecentServiceClass =
-    @"OCIKernelRecentContactService";
-static uint64_t const MFObservedQQRecentAddListenerOffset = 0x619B438;
-static NSString * const MFObservedQQRecentListenerProtocol =
-    @"OCIKernelRecentContactListener";
-static uint64_t const MFObservedQQUnreadCountOffset = 0x62E6CF0;
-static NSString * const MFObservedQQProAvatarViewClass =
-    @"_TtC9ProAvatar13ProAvatarView";
-static NSString * const MFObservedQQProAvatarServiceClass =
-    @"_TtC9ProAvatar16ProAvatarService";
-static uint64_t const MFObservedQQProAvatarListBindOffset = 157191448;
-static uint64_t const MFObservedQQProAvatarLoadOffset = 157186724;
-static uint64_t const MFObservedQQProAvatarGetImageOffset = 157187592;
-static uint64_t const MFObservedQQProAvatarMemoryOffset = 157156384;
-static uint64_t const MFObservedQQProAvatarAsyncLoadOffset = 157161168;
-static uint64_t const MFObservedQQProAvatarPathOffset = 157169508;
-static NSString * const MFObservedQQControllerOwner =
-    @"NTAIOChat.NTAIOChatViewController";
-static NSString * const MFObservedQQDataLineController =
-    @"DataLineAIOChat.DataLineAIOChatViewController";
-static uint64_t const MFObservedQQContextOffset = 134031840;
-static NSString * const MFObservedQQContextClass =
-    @"AIOChatParameter.AIOChatContext";
-static NSString * const MFObservedQQGroupRemoteNotificationHandlerClass =
-    @"GroupRemoteNotificationHandler";
-static uint64_t const MFObservedQQChatTypeOffset = 40668300;
-static uint64_t const MFObservedQQPeerUIDOffset = 40668380;
-static uint64_t const MFObservedQQPeerUINOffset = 40668464;
-static NSString * const MFObservedDouyinListController =
-    @"AWEIMChatListViewController";
-static NSString * const MFObservedDouyinListCellClass =
-    @"AWEIMChatListCommonCell";
-static uint64_t const MFObservedDouyinListCellAvatarContainerOffset =
-    523838148;
-static uint64_t const MFObservedDouyinSelectOffset = 524069020;
-static uint64_t const MFObservedDouyinChatListOffset = 524087788;
-static NSString * const MFObservedDouyinChatModelClass =
-    @"AWEIMChatModel";
-static uint64_t const MFObservedDouyinSessionIDOffset = 524127672;
-static uint64_t const MFObservedDouyinAvatarImageOffset = 524115272;
-static uint64_t const MFObservedDouyinAvatarOffset = 524117960;
-static uint64_t const MFObservedDouyinIsFromIMSDKOffset = 524098428;
-static uint64_t const MFObservedDouyinDSAvatarImageOffset = 524138148;
-static uint64_t const MFObservedDouyinModelTypeOffset = 524127680;
-static uint64_t const MFObservedDouyinServiceTypeOffset = 524127688;
-static uint64_t const MFObservedDouyinAvatarForKVOOffset = 524127736;
-static uint64_t const MFObservedDouyinUnreadCountOffset = 524127776;
-static uint64_t const MFObservedDouyinConversationOffset = 524127640;
-static NSString * const MFObservedDouyinConversationClass =
-    @"TIMXOConversation";
-static uint64_t const MFObservedDouyinConversationIdentifierOffset = 613281684;
-static uint64_t const MFObservedDouyinConversationShortIDOffset = 613281840;
-static uint64_t const MFObservedDouyinConversationTypeOffset = 613281712;
-static uint64_t const MFObservedDouyinConversationSortOrderOffset =
-    613282440;
-static uint64_t const MFObservedDouyinConversationNameOffset = 613282820;
-static uint64_t const MFObservedDouyinConversationIconOffset = 613282876;
-static NSString * const MFObservedDouyinCoreFactoryClass =
-    @"IESIMCoreServiceFactory";
-static uint64_t const MFObservedDouyinCoreFactorySharedOffset = 317802452;
-static uint64_t const MFObservedDouyinGlobalChatManagerOffset = 518151516;
-static NSString * const MFObservedDouyinGlobalChatManagerClass =
-    @"IESIMChatDataManager";
-static uint64_t const MFObservedDouyinGlobalChatDictionaryOffset = 518066020;
-static NSString * const MFObservedDouyinHighLevelTransferClass =
-    @"AWEIMTransferUtility";
-static uint64_t const MFObservedDouyinHighLevelTransferOffset = 522714060;
-static uint64_t const MFObservedDouyinAvatarURLModelOffset = 524127744;
-static uint64_t const MFObservedDouyinSecondaryAvatarURLModelOffset =
-    524127752;
-static uint64_t const MFObservedDouyinAvatarIconURLModelOffset = 524127760;
-static uint64_t const MFObservedDouyinCustomizedAvatarBlockOffset =
-    524090444;
-static NSString * const MFObservedDouyinAvatarUtilityClass =
-    @"AWEIMAvatarUtility";
-static uint64_t const MFObservedDouyinAvatarUtilitySharedOffset = 521445168;
-static uint64_t const MFObservedDouyinAvatarUtilityLoadOffset = 521445284;
-static NSString * const MFObservedDouyinAvatarCacheManagerClass =
-    @"AWEIMAvatarCacheManager";
-static uint64_t const MFObservedDouyinAvatarPlaceholderOffset = 521443972;
-static uint64_t const MFObservedDouyinAvatarCancelOffset = 521466820;
-static uint64_t const MFObservedDouyinListSetChatListOffset = 524033260;
-static uint64_t const MFObservedDouyinChatsUpdatedLegacyOffset = 518008152;
-static uint64_t const MFObservedDouyinChatsUpdatedOffset = 518009592;
-static uint64_t const MFObservedDouyinLoadSessionsOffset = 517997384;
-static uint64_t const MFObservedDouyinDidLoadAllOffset = 518020480;
-static NSString * const MFObservedDouyinBaseDataControllerClass =
-    @"AWEIMBaseDataController";
-static uint64_t const MFObservedDouyinBaseDataControllerSharedOffset = 523502468;
-static uint64_t const MFObservedDouyinBaseCreateChildrenOffset = 523504180;
-static uint64_t const MFObservedDouyinBaseSetupIMDataOffset = 523504856;
-static uint64_t const MFObservedDouyinBaseHasMoreChatOffset = 523508256;
-static uint64_t const MFObservedDouyinBaseLoadRemainingOffset = 523508328;
-static uint64_t const MFObservedDouyinBaseChatArrayOffset = 523512756;
-static uint64_t const MFObservedDouyinBaseChatDictionaryOffset = 523512828;
-static uint64_t const MFObservedDouyinBaseFinishedFirstPageOffset = 523513008;
-static uint64_t const MFObservedDouyinBaseChatDataControllerOffset = 523513056;
-static NSString * const MFObservedDouyinRefactorDataControllerClass =
-    @"AWEIMRefactorChatDataController";
-static uint64_t const MFObservedDouyinRefactorLoadOffset = 524492500;
-static uint64_t const MFObservedDouyinRefactorHasMoreOffset = 524494032;
-static uint64_t const MFObservedDouyinRefactorHasMoreRemoteOffset =
-    524494096;
-static uint64_t const MFObservedDouyinRefactorChatCountOffset = 524494160;
-static uint64_t const MFObservedDouyinRefactorChatDataManagerOffset =
-    524527556;
-static uint64_t const MFObservedDouyinRefactorConfigOffset = 524527636;
-static NSString * const MFObservedDouyinConversationUtilClass =
-    @"AWEIMCoreConversationUtil";
-static uint64_t const MFObservedDouyinConvertChatModelOffset = 521608152;
-static NSString * const MFObservedIESIMURLModelClass = @"IESIMURLModel";
-static uint64_t const MFObservedIESIMURLModelURLListOffset = 523465648;
-static NSString * const MFObservedDouyinChatController =
-    @"AWEIMMessageBaseViewController";
-static NSString * const MFObservedDouyinMessageController =
-    @"AWEIMMessageListViewController";
-static uint64_t const MFObservedDouyinConversationIDOffset = 513169468;
-static uint64_t const MFObservedDouyinShortIDOffset = 513169540;
 static NSUInteger const MFObservedMaximumSessions = 512;
 static NSUInteger const MFObservedMaximumAvatarDownloadBytes = 1024 * 1024;
 static NSUInteger const MFObservedMaximumAvatarURLCandidates = 4;
@@ -205,141 +61,6 @@ static NSTimeInterval const MFObservedQQLiveRefreshMaximumLatency = 1.0;
 static NSUInteger const MFObservedDouyinFullInventoryMaximumPages = 16;
 static NSTimeInterval const MFObservedDouyinFullInventoryPageTimeout = 8.0;
 static NSTimeInterval const MFObservedDouyinFullInventoryTotalTimeout = 60.0;
-
-static void MFPlatformABI189AddContractRow(
-    NSMutableArray<NSDictionary<NSString *, id> *> *rows,
-    NSString *phase,
-    NSString *gate,
-    NSString *className,
-    NSString *selectorName,
-    BOOL classMethod,
-    NSString *ownerName,
-    NSString *types,
-    NSUInteger argumentCount,
-    NSString *imageName,
-    NSNumber *offset
-) {
-    [rows addObject:@{
-        @"phase": phase,
-        @"gate": gate,
-        @"class": className,
-        @"selector": selectorName,
-        @"classMethod": @(classMethod),
-        @"owner": ownerName,
-        @"types": types,
-        @"arguments": @(argumentCount),
-        @"image": imageName,
-        @"offset": offset
-    }];
-}
-
-static void MFPlatformABI189AddClassRow(
-    NSMutableArray<NSDictionary<NSString *, id> *> *rows,
-    NSString *phase,
-    NSString *gate,
-    NSString *className
-) {
-    [rows addObject:@{
-        @"phase": phase,
-        @"gate": gate,
-        @"class": className,
-        @"classOnly": @YES
-    }];
-}
-
-NSArray<NSDictionary<NSString *, id> *> *
-MFPlatformABI189ExpectedContracts(MFQuickReplyPlatform platform) {
-    NSMutableArray<NSDictionary<NSString *, id> *> *rows =
-        [NSMutableArray array];
-    if (platform == MFQuickReplyPlatformQQ) {
-        MFPlatformABI189AddContractRow(rows, @"qq-list", @"qq-list-part", MFObservedQQRecentControllerClass, @"msgListViewPart", NO, MFObservedQQRecentControllerClass, @"@16@0:8", 2, @"QQ", @(MFObservedQQListPartOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-list", @"qq-list-part-view", MFObservedQQListPartClass, @"view", NO, MFObservedQQListPartClass, @"@16@0:8", 2, @"QQ", @(MFObservedQQListPartViewOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-list", @"qq-list-raw-data", MFObservedQQListPartClass, @"sessionRawData", NO, MFObservedQQListPartClass, @"@16@0:8", 2, @"QQ", @(MFObservedQQSessionRawDataOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-list", @"qq-list-index-map", MFObservedQQListPartClass, @"sessionIndexMap", NO, MFObservedQQListPartClass, @"@16@0:8", 2, @"QQ", @(MFObservedQQSessionIndexMapOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-contact", @"qq-contact-id", MFObservedQQCurrentContactClass, @"id", NO, MFObservedQQCurrentContactClass, @"@16@0:8", 2, @"QQ", @(MFObservedQQCurrentIDOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-contact", @"qq-contact-contact-id", MFObservedQQCurrentContactClass, @"contactId", NO, MFObservedQQCurrentContactClass, @"Q16@0:8", 2, @"QQ", @(MFObservedQQCurrentContactIDOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-contact", @"qq-contact-diff-identifier", MFObservedQQCurrentContactClass, @"diffIdentifier", NO, MFObservedQQCurrentContactClass, @"@16@0:8", 2, @"QQ", @(MFObservedQQCurrentDiffIdentifierOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-contact", @"qq-contact-chat-type", MFObservedQQCurrentContactClass, @"chatType", NO, MFObservedQQCurrentContactClass, @"i16@0:8", 2, @"QQ", @(MFObservedQQCurrentChatTypeOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-contact", @"qq-contact-session-type", MFObservedQQCurrentContactClass, @"sessionType", NO, MFObservedQQCurrentContactClass, @"I16@0:8", 2, @"QQ", @(MFObservedQQCurrentSessionTypeOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-contact", @"qq-contact-peer-uid", MFObservedQQCurrentContactClass, @"peerUid", NO, MFObservedQQCurrentContactClass, @"@16@0:8", 2, @"QQ", @(MFObservedQQCurrentPeerUIDOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-contact", @"qq-contact-peer-uin-signed", MFObservedQQCurrentContactClass, @"peerUin", NO, MFObservedQQCurrentContactClass, @"q16@0:8", 2, @"QQ", @(MFObservedQQCurrentPeerUINOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-contact", @"qq-contact-peer-uin-unsigned", MFObservedQQCurrentContactClass, @"peerUin", NO, MFObservedQQCurrentContactClass, @"Q16@0:8", 2, @"QQ", @(MFObservedQQCurrentPeerUINOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-contact", @"qq-contact-peer-name", MFObservedQQCurrentContactClass, @"peerName", NO, MFObservedQQCurrentContactClass, @"@16@0:8", 2, @"QQ", @(MFObservedQQCurrentPeerNameOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-contact", @"qq-contact-avatar-url", MFObservedQQCurrentContactClass, @"avatarUrl", NO, MFObservedQQCurrentContactClass, @"@16@0:8", 2, @"QQ", @(MFObservedQQCurrentAvatarURLOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-contact", @"qq-contact-avatar-path", MFObservedQQCurrentContactClass, @"avatarPath", NO, MFObservedQQCurrentContactClass, @"@16@0:8", 2, @"QQ", @(MFObservedQQCurrentAvatarPathOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-contact", @"qq-contact-unread-count", MFObservedQQCurrentContactClass, @"unreadCnt", NO, MFObservedQQCurrentContactClass, @"q16@0:8", 2, @"QQ", @(MFObservedQQUnreadCountOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-recent-service", @"qq-current-wrapper-session", MFObservedQQKernelWrapperClass, @"currentActiveWrapperSession", YES, MFObservedQQKernelWrapperClass, @"@16@0:8", 2, @"QQ", @(MFObservedQQCurrentWrapperSessionOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-recent-service", @"qq-recent-contact-service", MFObservedQQWrapperSessionClass, @"getRecentContactService", NO, MFObservedQQWrapperSessionClass, @"@16@0:8", 2, @"QQ", @(MFObservedQQRecentServiceOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-recent-service", @"qq-recent-add-listener", MFObservedQQRecentServiceClass, @"addKernelRecentContactListener:", NO, MFObservedQQRecentServiceClass, @"Q24@0:8@16", 3, @"QQ", @(MFObservedQQRecentAddListenerOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-avatar", @"qq-avatar-list-bind", MFObservedQQProAvatarViewClass, @"msgListCellSetDataWithPeerUin:chatType:", NO, MFObservedQQProAvatarViewClass, @"v28@0:8@16i24", 4, @"QQ", @(MFObservedQQProAvatarListBindOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-avatar", @"qq-avatar-view-load", MFObservedQQProAvatarViewClass, @"loadAvatarWithIdentity:type:sceneId:size:shape:param:", NO, MFObservedQQProAvatarViewClass, @"v64@0:8@16q24q32q40q48@56", 8, @"QQ", @(MFObservedQQProAvatarLoadOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-avatar", @"qq-avatar-shown-image", MFObservedQQProAvatarViewClass, @"getShowedImage", NO, MFObservedQQProAvatarViewClass, @"@16@0:8", 2, @"QQ", @(MFObservedQQProAvatarGetImageOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-avatar", @"qq-avatar-memory", MFObservedQQProAvatarServiceClass, @"loadAvatarImageInMemoryWithIdentity:type:size:shape:", YES, MFObservedQQProAvatarServiceClass, @"@48@0:8@16q24q32q40", 6, @"QQ", @(MFObservedQQProAvatarMemoryOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-avatar", @"qq-avatar-async-load", MFObservedQQProAvatarServiceClass, @"loadAvatarImageWithIdentity:type:size:shape:completeBlock:", YES, MFObservedQQProAvatarServiceClass, @"@56@0:8@16q24q32q40@?48", 7, @"QQ", @(MFObservedQQProAvatarAsyncLoadOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-avatar", @"qq-avatar-path", MFObservedQQProAvatarServiceClass, @"getAvatarPathWithIdentity:type:size:shape:", YES, MFObservedQQProAvatarServiceClass, @"@48@0:8@16q24q32q40", 6, @"QQ", @(MFObservedQQProAvatarPathOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-aio", @"qq-aio-context", MFObservedQQControllerOwner, @"getAIOChatContext", NO, MFObservedQQControllerOwner, @"@16@0:8", 2, @"QQ", @(MFObservedQQContextOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-aio", @"qq-aio-chat-type", MFObservedQQContextClass, @"chatType", NO, MFObservedQQContextClass, @"i16@0:8", 2, @"QQ", @(MFObservedQQChatTypeOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-aio", @"qq-aio-peer-uid", MFObservedQQContextClass, @"peerUid", NO, MFObservedQQContextClass, @"@16@0:8", 2, @"QQ", @(MFObservedQQPeerUIDOffset));
-        MFPlatformABI189AddContractRow(rows, @"qq-aio", @"qq-aio-peer-uin", MFObservedQQContextClass, @"peerUin", NO, MFObservedQQContextClass, @"@16@0:8", 2, @"QQ", @(MFObservedQQPeerUINOffset));
-        return [rows copy];
-    }
-    if (platform != MFQuickReplyPlatformDouyin) {
-        return @[];
-    }
-
-    MFPlatformABI189AddContractRow(rows, @"douyin-hooks", @"douyin-select-hook", MFObservedDouyinListController, @"adapter_tableView:didSelectRowAtIndexPath:isFromAvatar:", NO, MFObservedDouyinListController, @"v36@0:8@16@24B32", 5, @"AwemeCore", @(MFObservedDouyinSelectOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-hooks", @"douyin-set-chat-list-hook", MFObservedDouyinListController, @"setChatList:", NO, MFObservedDouyinListController, @"v24@0:8@16", 3, @"AwemeCore", @(MFObservedDouyinListSetChatListOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-hooks", @"douyin-chats-updated-legacy-hook", MFObservedDouyinGlobalChatManagerClass, @"p_notifyChatsUpdated:", NO, MFObservedDouyinGlobalChatManagerClass, @"v24@0:8@16", 3, @"AwemeCore", @(MFObservedDouyinChatsUpdatedLegacyOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-hooks", @"douyin-chats-updated-hook", MFObservedDouyinGlobalChatManagerClass, @"p_notifyChatsUpdated_new:", NO, MFObservedDouyinGlobalChatManagerClass, @"v24@0:8@16", 3, @"AwemeCore", @(MFObservedDouyinChatsUpdatedOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-hooks", @"douyin-did-load-all-hook", MFObservedDouyinGlobalChatManagerClass, @"conversationDataSource:didLoadAllConversations:", NO, MFObservedDouyinGlobalChatManagerClass, @"v32@0:8@16@24", 4, @"AwemeCore", @(MFObservedDouyinDidLoadAllOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-bootstrap", @"douyin-core-factory", MFObservedDouyinCoreFactoryClass, @"sharedInstance", YES, MFObservedDouyinCoreFactoryClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinCoreFactorySharedOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-bootstrap", @"douyin-global-manager", MFObservedDouyinCoreFactoryClass, @"chatDataManager", NO, MFObservedDouyinCoreFactoryClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinGlobalChatManagerOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-bootstrap", @"douyin-global-chat-dictionary", MFObservedDouyinGlobalChatManagerClass, @"chatDict", NO, MFObservedDouyinGlobalChatManagerClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinGlobalChatDictionaryOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-bootstrap", @"douyin-load-sessions", MFObservedDouyinGlobalChatManagerClass, @"loadSessions", NO, MFObservedDouyinGlobalChatManagerClass, @"v16@0:8", 2, @"AwemeCore", @(MFObservedDouyinLoadSessionsOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-chat-list", MFObservedDouyinListController, @"chatList", NO, MFObservedDouyinListController, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinChatListOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-model-conversation", MFObservedDouyinChatModelClass, @"conversation", NO, MFObservedDouyinChatModelClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinConversationOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-model-session-id", MFObservedDouyinChatModelClass, @"sessionId", NO, MFObservedDouyinChatModelClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinSessionIDOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-model-type", MFObservedDouyinChatModelClass, @"type", NO, MFObservedDouyinChatModelClass, @"q16@0:8", 2, @"AwemeCore", @(MFObservedDouyinModelTypeOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-model-service-type", MFObservedDouyinChatModelClass, @"serviceType", NO, MFObservedDouyinChatModelClass, @"q16@0:8", 2, @"AwemeCore", @(MFObservedDouyinServiceTypeOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-model-from-im", MFObservedDouyinChatModelClass, @"isFromIMSDK", NO, MFObservedDouyinChatModelClass, @"B16@0:8", 2, @"AwemeCore", @(MFObservedDouyinIsFromIMSDKOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-model-ds-avatar-image", MFObservedDouyinChatModelClass, @"dsAvatarImage", NO, MFObservedDouyinChatModelClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinDSAvatarImageOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-model-avatar-image", MFObservedDouyinChatModelClass, @"avatarImage", NO, MFObservedDouyinChatModelClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinAvatarImageOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-model-avatar", MFObservedDouyinChatModelClass, @"avatar", NO, MFObservedDouyinChatModelClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinAvatarOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-model-avatar-for-kvo", MFObservedDouyinChatModelClass, @"avatarForKVO", NO, MFObservedDouyinChatModelClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinAvatarForKVOOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-model-avatar-url-model", MFObservedDouyinChatModelClass, @"avatarURLModel", NO, MFObservedDouyinChatModelClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinAvatarURLModelOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-model-secondary-avatar-url-model", MFObservedDouyinChatModelClass, @"secondaryAvatarURLModel", NO, MFObservedDouyinChatModelClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinSecondaryAvatarURLModelOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-model-avatar-icon-url-model", MFObservedDouyinChatModelClass, @"avatarIconURLModel", NO, MFObservedDouyinChatModelClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinAvatarIconURLModelOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-model-customized-avatar-block", MFObservedDouyinChatModelClass, @"customizedAvatarGettingBlock", NO, MFObservedDouyinChatModelClass, @"@?16@0:8", 2, @"AwemeCore", @(MFObservedDouyinCustomizedAvatarBlockOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-model-unread-count", MFObservedDouyinChatModelClass, @"unreadCount", NO, MFObservedDouyinChatModelClass, @"q16@0:8", 2, @"AwemeCore", @(MFObservedDouyinUnreadCountOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-conversation-identifier", MFObservedDouyinConversationClass, @"identifier", NO, MFObservedDouyinConversationClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinConversationIdentifierOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-conversation-short-id", MFObservedDouyinConversationClass, @"shortID", NO, MFObservedDouyinConversationClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinConversationShortIDOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-conversation-type", MFObservedDouyinConversationClass, @"type", NO, MFObservedDouyinConversationClass, @"Q16@0:8", 2, @"AwemeCore", @(MFObservedDouyinConversationTypeOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-conversation-sort-order", MFObservedDouyinConversationClass, @"sortOrder", NO, MFObservedDouyinConversationClass, @"q16@0:8", 2, @"AwemeCore", @(MFObservedDouyinConversationSortOrderOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-conversation-name", MFObservedDouyinConversationClass, @"name", NO, MFObservedDouyinConversationClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinConversationNameOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-inventory", @"douyin-conversation-icon", MFObservedDouyinConversationClass, @"icon", NO, MFObservedDouyinConversationClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinConversationIconOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-base", @"douyin-base-shared", MFObservedDouyinBaseDataControllerClass, @"sharedInstance", YES, MFObservedDouyinBaseDataControllerClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinBaseDataControllerSharedOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-base", @"douyin-base-create-children", MFObservedDouyinBaseDataControllerClass, @"createChildDataControllersIfNeeded", NO, MFObservedDouyinBaseDataControllerClass, @"v16@0:8", 2, @"AwemeCore", @(MFObservedDouyinBaseCreateChildrenOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-base", @"douyin-base-setup", MFObservedDouyinBaseDataControllerClass, @"setupIMDataWithContext:", NO, MFObservedDouyinBaseDataControllerClass, @"v24@0:8@16", 3, @"AwemeCore", @(MFObservedDouyinBaseSetupIMDataOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-base", @"douyin-base-has-more", MFObservedDouyinBaseDataControllerClass, @"hasMoreChat", NO, MFObservedDouyinBaseDataControllerClass, @"B16@0:8", 2, @"AwemeCore", @(MFObservedDouyinBaseHasMoreChatOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-base", @"douyin-base-load-remaining", MFObservedDouyinBaseDataControllerClass, @"loadRemainingChatListWithCompletion:", NO, MFObservedDouyinBaseDataControllerClass, @"v24@0:8@?16", 3, @"AwemeCore", @(MFObservedDouyinBaseLoadRemainingOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-base", @"douyin-base-chat-array", MFObservedDouyinBaseDataControllerClass, @"chatArray", NO, MFObservedDouyinBaseDataControllerClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinBaseChatArrayOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-base", @"douyin-base-chat-dictionary", MFObservedDouyinBaseDataControllerClass, @"chatDict", NO, MFObservedDouyinBaseDataControllerClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinBaseChatDictionaryOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-base", @"douyin-base-finished-first-page", MFObservedDouyinBaseDataControllerClass, @"isFinishedLoadFirstPageData", NO, MFObservedDouyinBaseDataControllerClass, @"B16@0:8", 2, @"AwemeCore", @(MFObservedDouyinBaseFinishedFirstPageOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-base", @"douyin-base-chat-data-controller", MFObservedDouyinBaseDataControllerClass, @"chatDataController", NO, MFObservedDouyinBaseDataControllerClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinBaseChatDataControllerOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-refactor", @"douyin-refactor-load-remaining", MFObservedDouyinRefactorDataControllerClass, @"loadRemainingChatListWithCompletion:", NO, MFObservedDouyinRefactorDataControllerClass, @"v24@0:8@?16", 3, @"AwemeCore", @(MFObservedDouyinRefactorLoadOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-refactor", @"douyin-refactor-has-more", MFObservedDouyinRefactorDataControllerClass, @"hasMore", NO, MFObservedDouyinRefactorDataControllerClass, @"B16@0:8", 2, @"AwemeCore", @(MFObservedDouyinRefactorHasMoreOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-refactor", @"douyin-refactor-has-more-remote", MFObservedDouyinRefactorDataControllerClass, @"hasMoreRemoteChat", NO, MFObservedDouyinRefactorDataControllerClass, @"B16@0:8", 2, @"AwemeCore", @(MFObservedDouyinRefactorHasMoreRemoteOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-refactor", @"douyin-refactor-chat-count", MFObservedDouyinRefactorDataControllerClass, @"chatCount", NO, MFObservedDouyinRefactorDataControllerClass, @"q16@0:8", 2, @"AwemeCore", @(MFObservedDouyinRefactorChatCountOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-refactor", @"douyin-refactor-chat-data-manager", MFObservedDouyinRefactorDataControllerClass, @"chatDataManager", NO, MFObservedDouyinRefactorDataControllerClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinRefactorChatDataManagerOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-refactor", @"douyin-refactor-config", MFObservedDouyinRefactorDataControllerClass, @"config", NO, MFObservedDouyinRefactorDataControllerClass, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinRefactorConfigOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-route", @"douyin-convert-chat-model", MFObservedDouyinConversationUtilClass, @"awe_convertToChatModel:", YES, MFObservedDouyinConversationUtilClass, @"@24@0:8@16", 3, @"AwemeCore", @(MFObservedDouyinConvertChatModelOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-route", @"douyin-high-level-transfer", MFObservedDouyinHighLevelTransferClass, @"transferToMessageVCWithConversationID:conversationType:fromVC:extension:completion:", YES, MFObservedDouyinHighLevelTransferClass, @"v56@0:8@16Q24@32@40@?48", 7, @"AwemeCore", @(MFObservedDouyinHighLevelTransferOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-settled", @"douyin-message-conversation-id", MFObservedDouyinMessageController, @"msg_conversationID", NO, MFObservedDouyinMessageController, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinConversationIDOffset));
-    MFPlatformABI189AddContractRow(rows, @"douyin-settled", @"douyin-message-conversation-short-id", MFObservedDouyinMessageController, @"msg_conversationShortID", NO, MFObservedDouyinMessageController, @"@16@0:8", 2, @"AwemeCore", @(MFObservedDouyinShortIDOffset));
-    MFPlatformABI189AddClassRow(rows, @"douyin-settled", @"douyin-message-base-class", MFObservedDouyinChatController);
-    MFPlatformABI189AddClassRow(rows, @"douyin-settled", @"douyin-message-list-class", MFObservedDouyinMessageController);
-    return [rows copy];
-}
 
 typedef void (*MFObservedViewDidAppearIMP)(id, SEL, BOOL);
 typedef void (*MFObservedViewWillAppearIMP)(id, SEL, BOOL);
@@ -420,13 +141,6 @@ static void MFObservedDouyinDidLoadAllHook(id manager,
                                            SEL selector,
                                            id dataSource,
                                            id conversations);
-static BOOL MFObservedMethodContract(Class owner,
-                                     SEL selector,
-                                     const char *types,
-                                     NSString *imageName,
-                                     uint64_t offset,
-                                     IMP *implementation);
-
 typedef void (^MFObservedAvatarCaptureHandler)(UIImage *image);
 static const void *MFObservedAvatarCaptureHandlerKey =
     &MFObservedAvatarCaptureHandlerKey;
@@ -543,8 +257,10 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) uint64_t douyinTransferType;
 @property (nonatomic, assign) int64_t douyinModelType;
 @property (nonatomic, assign) int64_t douyinServiceType;
+// Native observation and remote delivery are independent facts.
 @property (nonatomic, assign) BOOL unreadStateKnown;
 @property (nonatomic, assign) BOOL hasUnread;
+@property (nonatomic, assign) BOOL unreadPublicationDirty;
 @property (nonatomic, assign) uint64_t qqDisplayInventoryRevision;
 @property (nonatomic, copy) NSArray<NSString *> *notificationIdentityCandidates;
 @end
@@ -582,6 +298,7 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
         *sessionsByHandle;
 @property (nonatomic, copy, nullable) NSString *selectedIdentity;
 @property (nonatomic, assign) BOOL publishInFlight;
+@property (nonatomic, assign) uint64_t clientConnectionRevision;
 @property (nonatomic, assign) BOOL publishPending;
 @property (nonatomic, strong) NSURLSession *avatarSession;
 @property (nonatomic, strong)
@@ -608,6 +325,8 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, strong, nullable)
     MFQQPseudonymKeyMaterial *qqPseudonymKeyMaterial;
 @property (nonatomic, assign) uint64_t qqDisplayInventoryRevision;
+@property (nonatomic, assign) BOOL qqLiveInventoryAvailable;
+@property (nonatomic, assign) BOOL lastCompletedLiveDisplayInventoryAvailable;
 @property (nonatomic, assign) uint64_t liveDisplayPublicationRevision;
 @property (nonatomic, assign) BOOL liveDisplayHasCompletedPublication;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *>
@@ -652,6 +371,7 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, strong, nullable) NSDate *qqLiveRefreshBatchStartedAt;
 @property (nonatomic, assign) BOOL unreadDeltaInFlight;
 @property (nonatomic, assign) BOOL unreadDeltaPending;
+@property (nonatomic, assign) NSUInteger unreadDeltaRetryCount;
 @property (nonatomic, copy, nullable) NSData *pendingAvatarData;
 @property (nonatomic, weak, nullable) id latestDouyinListController;
 @property (nonatomic, strong, nullable) NSIndexPath *pendingDouyinIndexPath;
@@ -661,6 +381,9 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
 @property (nonatomic, assign) BOOL douyinLoadSessionsInvoked;
 @property (nonatomic, assign) BOOL douyinListRefreshScheduled;
 @property (nonatomic, assign) NSUInteger douyinListRefreshEventCount;
+@property (nonatomic, assign) BOOL douyinGlobalRefreshScheduled;
+@property (nonatomic, assign) NSUInteger douyinGlobalRefreshEventCount;
+@property (nonatomic, weak, nullable) id latestDouyinGlobalManager;
 @property (nonatomic, assign) BOOL douyinFullInventoryLoadStarted;
 @property (nonatomic, assign) BOOL douyinFullInventoryLoadFinished;
 @property (nonatomic, assign) BOOL douyinFullInventoryLoadSucceeded;
@@ -715,6 +438,7 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
                             argumentPresent:(BOOL)argumentPresent;
 - (void)scheduleUnreadDiagnosticForSource:(NSString *)source;
 - (void)drainUnreadDiagnostic;
+- (void)scheduleUnreadDeltaRetry;
 - (void)publishUnreadChanges:
     (NSArray<NSDictionary<NSString *, id> *> *)changes
                     stateByIdentity:
@@ -782,6 +506,7 @@ static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {
     (UIViewController *)controller;
 - (BOOL)installQQNotificationIdentityHandler;
 - (void)publishQQLiveDisplaySessions;
+- (void)invalidateQQLiveDisplayInventory;
 - (uint64_t)observeQQGroupRemoteNotificationInvocationWithIsInGroupAssistant:
         (BOOL)isInGroupAssistant
     groupCode:(nullable id)groupCode
@@ -868,245 +593,6 @@ static void MFObservedQQGroupRemoteNotificationOpenHook(
     NSLog(@"[MeiFlow] qq-group-notification-parameter event=forwarded sequence=%llu originalForwarded=%d main=%d groupCodeValueLogged=0 identityLogged=0 payloadLogged=0 selectorInvokedByProbe=0 navigationMutated=0",
           (unsigned long long)sequence, originalReady,
           NSThread.isMainThread);
-}
-
-static const void *MFObservedNormalizedIMP(IMP implementation) {
-#if __has_feature(ptrauth_calls)
-    return ptrauth_strip((const void *)implementation,
-                         ptrauth_key_function_pointer);
-#else
-    return (const void *)implementation;
-#endif
-}
-
-static BOOL MFObservedIMPMatches(IMP left, IMP right) {
-    return left != NULL && right != NULL &&
-        MFObservedNormalizedIMP(left) == MFObservedNormalizedIMP(right);
-}
-
-static BOOL MFQQDisplayDispatchMatches(id receiver,
-                                       SEL selector,
-                                       IMP implementation) {
-    if (receiver == nil || selector == NULL || implementation == NULL) {
-        return NO;
-    }
-    IMP dispatch = class_getMethodImplementation(
-        object_getClass(receiver), selector);
-    return MFObservedIMPMatches(dispatch, implementation);
-}
-
-static id MFQQDisplayInvokeObjectGetter(id receiver,
-                                        Class expectedClass,
-                                        SEL selector,
-                                        IMP implementation) {
-    if (expectedClass == Nil ||
-        ![receiver isKindOfClass:expectedClass] ||
-        !MFQQDisplayDispatchMatches(receiver, selector, implementation)) {
-        return nil;
-    }
-    @try {
-        return ((MFQQDisplayObjectGetterIMP)(void *)implementation)(
-            receiver, selector);
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
-}
-
-static id MFQQDisplayInvokeClassObjectGetter(Class receiver,
-                                             SEL selector,
-                                             IMP implementation) {
-    if (receiver == Nil || selector == NULL || implementation == NULL ||
-        !MFQQDisplayDispatchMatches(receiver, selector, implementation)) {
-        return nil;
-    }
-    @try {
-        return ((MFQQDisplayClassObjectGetterIMP)(void *)implementation)(
-            receiver, selector);
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
-}
-
-static BOOL MFQQDisplayInvokeInt64(id receiver,
-                                   Class expectedClass,
-                                   SEL selector,
-                                   IMP implementation,
-                                   int64_t *valueOut) {
-    if (valueOut == NULL || expectedClass == Nil ||
-        ![receiver isKindOfClass:expectedClass] ||
-        !MFQQDisplayDispatchMatches(receiver, selector, implementation)) {
-        return NO;
-    }
-    @try {
-        *valueOut = ((MFQQDisplayInt64GetterIMP)(void *)implementation)(
-            receiver, selector);
-        return YES;
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
-}
-
-static BOOL MFQQDisplayInvokeInt32(id receiver,
-                                   Class expectedClass,
-                                   SEL selector,
-                                   IMP implementation,
-                                   int32_t *valueOut) {
-    if (valueOut == NULL || expectedClass == Nil ||
-        ![receiver isKindOfClass:expectedClass] ||
-        !MFQQDisplayDispatchMatches(receiver, selector, implementation)) {
-        return NO;
-    }
-    @try {
-        *valueOut = ((MFQQDisplayInt32GetterIMP)(void *)implementation)(
-            receiver, selector);
-        return YES;
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
-}
-
-static id MFQQDisplayInvokeAvatarValue(Class serviceClass,
-                                       SEL selector,
-                                       IMP implementation,
-                                       id identity,
-                                       int64_t type,
-                                       int64_t size,
-                                       int64_t shape) {
-    if (serviceClass == Nil || identity == nil || selector == NULL ||
-        implementation == NULL ||
-        !MFQQDisplayDispatchMatches(serviceClass, selector, implementation)) {
-        return nil;
-    }
-    @try {
-        return ((MFQQDisplayAvatarValueIMP)(void *)implementation)(
-            serviceClass, selector, identity, type, size, shape);
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
-}
-
-static Method MFObservedDirectMethod(Class cls, SEL selector) {
-    if (cls == Nil || selector == NULL) {
-        return NULL;
-    }
-    unsigned int count = 0;
-    Method *methods = class_copyMethodList(cls, &count);
-    Method result = NULL;
-    for (unsigned int index = 0; index < count; index += 1) {
-        if (method_getName(methods[index]) == selector) {
-            result = methods[index];
-            break;
-        }
-    }
-    free(methods);
-    return result;
-}
-
-static Class MFObservedMethodOwner(Class cls, SEL selector) {
-    for (Class current = cls; current != Nil;
-         current = class_getSuperclass(current)) {
-        if (MFObservedDirectMethod(current, selector) != NULL) {
-            return current;
-        }
-    }
-    return Nil;
-}
-
-static BOOL MFObservedMethodContract(Class owner,
-                                     SEL selector,
-                                     const char *types,
-                                     NSString *imageName,
-                                     uint64_t offset,
-                                     IMP *implementation) {
-    if ([imageName isEqualToString:@"AwemeCore"]) {
-        NSString *expectedTypes = types == NULL ? @"" :
-            [NSString stringWithUTF8String:types];
-        return MFDouyinRuntimeCapabilityResolve(
-            owner,
-            selector,
-            expectedTypes,
-            imageName,
-            @(offset),
-            implementation,
-            NULL);
-    }
-    Method method = MFObservedDirectMethod(owner, selector);
-    const char *actualTypes = method == NULL ? NULL :
-        method_getTypeEncoding(method);
-    IMP actualImplementation = method == NULL ? NULL :
-        method_getImplementation(method);
-    Dl_info info = {0};
-    const void *normalized = actualImplementation == NULL ? NULL :
-        MFObservedNormalizedIMP(actualImplementation);
-    BOOL located = normalized != NULL && dladdr(normalized, &info) != 0 &&
-        info.dli_fname != NULL && info.dli_fbase != NULL &&
-        (uintptr_t)normalized >= (uintptr_t)info.dli_fbase;
-    NSString *actualImage = located ?
-        [[NSString stringWithUTF8String:info.dli_fname]
-            lastPathComponent] : @"";
-    uint64_t actualOffset = located ?
-        (uint64_t)((uintptr_t)normalized - (uintptr_t)info.dli_fbase) : 0;
-    BOOL valid = method != NULL && actualTypes != NULL &&
-        strcmp(actualTypes, types) == 0 && located &&
-        [actualImage isEqualToString:imageName] && actualOffset == offset;
-    if (implementation != NULL) {
-        *implementation = valid ? actualImplementation : NULL;
-    }
-    return valid;
-}
-
-typedef struct {
-    Method method;
-    IMP implementation;
-    BOOL methodPresent;
-    BOOL directOwnerMatches;
-    BOOL typeMatches;
-    BOOL argumentCountMatches;
-    BOOL imageMatches;
-    BOOL dynamicContractReady;
-} MFObservedDynamicMethodEvidence;
-
-static MFObservedDynamicMethodEvidence
-MFObservedCollectDynamicMethodEvidence(Class owner,
-                                       SEL selector,
-                                       const char *expectedTypes,
-                                       unsigned int expectedArgumentCount,
-                                       NSString *expectedImage) {
-    MFObservedDynamicMethodEvidence evidence = {0};
-    if (owner == Nil || selector == NULL || expectedTypes == NULL ||
-        expectedImage.length == 0) {
-        return evidence;
-    }
-    Method method = class_getInstanceMethod(owner, selector);
-    const char *actualTypes = method == NULL ? NULL :
-        method_getTypeEncoding(method);
-    IMP implementation = method == NULL ? NULL :
-        method_getImplementation(method);
-    Dl_info info = {0};
-    const void *normalized = implementation == NULL ? NULL :
-        MFObservedNormalizedIMP(implementation);
-    BOOL located = normalized != NULL && dladdr(normalized, &info) != 0 &&
-        info.dli_fname != NULL && info.dli_fbase != NULL &&
-        (uintptr_t)normalized >= (uintptr_t)info.dli_fbase;
-    NSString *actualImage = located ?
-        [[NSString stringWithUTF8String:info.dli_fname]
-            lastPathComponent] : @"";
-    evidence.method = method;
-    evidence.implementation = implementation;
-    evidence.methodPresent = method != NULL;
-    evidence.directOwnerMatches = method != NULL &&
-        MFObservedMethodOwner(owner, selector) == owner;
-    evidence.typeMatches = actualTypes != NULL &&
-        strcmp(actualTypes, expectedTypes) == 0;
-    evidence.argumentCountMatches = method != NULL &&
-        method_getNumberOfArguments(method) == expectedArgumentCount;
-    evidence.imageMatches = located &&
-        [actualImage isEqualToString:expectedImage];
-    evidence.dynamicContractReady = evidence.methodPresent &&
-        evidence.directOwnerMatches && evidence.typeMatches &&
-        evidence.argumentCountMatches && evidence.imageMatches &&
-        implementation != NULL;
-    return evidence;
 }
 
 static BOOL MFObservedQQCommonUtilRouteContract(Class *routeClassOut,
@@ -1383,210 +869,6 @@ static NSString *MFObservedNormalizedNickname(id value) {
     return [nickname copy];
 }
 
-static id MFObservedInvokeObjectGetter(id receiver,
-                                       Class owner,
-                                       NSString *selectorName,
-                                       NSString *image,
-                                       uint64_t offset) {
-    IMP implementation = NULL;
-    SEL selector = NSSelectorFromString(selectorName);
-    if (receiver == nil || owner == Nil ||
-        ![receiver isKindOfClass:owner] || !MFObservedMethodContract(
-            owner, selector, "@16@0:8", image, offset,
-            &implementation)) {
-        return nil;
-    }
-    @try {
-        return ((id (*)(id, SEL))(void *)implementation)(receiver, selector);
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
-}
-
-static id MFObservedInvokeBlockGetter(id receiver,
-                                      Class owner,
-                                      NSString *selectorName,
-                                      NSString *image,
-                                      uint64_t offset) {
-    IMP implementation = NULL;
-    SEL selector = NSSelectorFromString(selectorName);
-    if (receiver == nil || owner == Nil ||
-        ![receiver isKindOfClass:owner] || !MFObservedMethodContract(
-            owner, selector, "@?16@0:8", image, offset,
-            &implementation)) {
-        return nil;
-    }
-    @try {
-        return ((id (*)(id, SEL))(void *)implementation)(receiver,
-                                                         selector);
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
-}
-
-static id MFObservedInvokeClassObjectGetter(Class ownerClass,
-                                            NSString *selectorName,
-                                            NSString *image,
-                                            uint64_t offset) {
-    Class metaClass = object_getClass(ownerClass);
-    IMP implementation = NULL;
-    SEL selector = NSSelectorFromString(selectorName);
-    if (ownerClass == Nil || metaClass == Nil || !MFObservedMethodContract(
-            metaClass, selector, "@16@0:8", image, offset,
-            &implementation)) {
-        return nil;
-    }
-    @try {
-        return ((id (*)(id, SEL))(void *)implementation)(ownerClass,
-                                                         selector);
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
-}
-
-static BOOL MFObservedInvokeSignedIntegerGetter(id receiver,
-                                                Class owner,
-                                                NSString *selectorName,
-                                                const char *types,
-                                                NSString *image,
-                                                uint64_t offset,
-                                                int64_t *valueOut) {
-    IMP implementation = NULL;
-    SEL selector = NSSelectorFromString(selectorName);
-    if (receiver == nil || owner == Nil || types == NULL ||
-        ![receiver isKindOfClass:owner] || !MFObservedMethodContract(
-            owner, selector, types, image, offset, &implementation)) {
-        return NO;
-    }
-    @try {
-        int64_t value = 0;
-        if (strcmp(types, "i16@0:8") == 0) {
-            value = ((int (*)(id, SEL))(void *)implementation)(
-                receiver, selector);
-        } else if (strcmp(types, "q16@0:8") == 0) {
-            value = ((int64_t (*)(id, SEL))(void *)implementation)(
-                receiver, selector);
-        } else {
-            return NO;
-        }
-        if (valueOut != NULL) {
-            *valueOut = value;
-        }
-        return YES;
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
-}
-
-static BOOL MFObservedInvokeUnsignedIntegerGetter(id receiver,
-                                                  Class owner,
-                                                  NSString *selectorName,
-                                                  NSString *image,
-                                                  uint64_t offset,
-                                                  uint64_t *valueOut) {
-    IMP implementation = NULL;
-    SEL selector = NSSelectorFromString(selectorName);
-    if (receiver == nil || owner == Nil || ![receiver isKindOfClass:owner] ||
-        !MFObservedMethodContract(owner, selector, "Q16@0:8", image,
-                                  offset, &implementation)) {
-        return NO;
-    }
-    @try {
-        uint64_t value = ((uint64_t (*)(id, SEL))(void *)implementation)(
-            receiver, selector);
-        if (valueOut != NULL) {
-            *valueOut = value;
-        }
-        return YES;
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
-}
-
-static BOOL MFObservedInvokeUnsignedIntegerGetterWithTypes(
-    id receiver,
-    Class owner,
-    NSString *selectorName,
-    const char *types,
-    NSString *image,
-    uint64_t offset,
-    uint64_t *valueOut
-) {
-    IMP implementation = NULL;
-    SEL selector = NSSelectorFromString(selectorName);
-    if (receiver == nil || owner == Nil || types == NULL ||
-        ![receiver isKindOfClass:owner] || !MFObservedMethodContract(
-            owner, selector, types, image, offset, &implementation)) {
-        return NO;
-    }
-    @try {
-        uint64_t value = 0;
-        if (strcmp(types, "I16@0:8") == 0) {
-            value = ((unsigned int (*)(id, SEL))(void *)implementation)(
-                receiver, selector);
-        } else if (strcmp(types, "Q16@0:8") == 0) {
-            value = ((uint64_t (*)(id, SEL))(void *)implementation)(
-                receiver, selector);
-        } else {
-            return NO;
-        }
-        if (valueOut != NULL) {
-            *valueOut = value;
-        }
-        return YES;
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
-}
-
-static BOOL MFObservedInvokeBoolGetter(id receiver,
-                                       Class owner,
-                                       NSString *selectorName,
-                                       NSString *image,
-                                       uint64_t offset,
-                                       BOOL *valueOut) {
-    IMP implementation = NULL;
-    SEL selector = NSSelectorFromString(selectorName);
-    if (receiver == nil || owner == Nil || ![receiver isKindOfClass:owner] ||
-        !MFObservedMethodContract(owner, selector, "B16@0:8", image,
-                                  offset, &implementation)) {
-        return NO;
-    }
-    @try {
-        BOOL value = ((BOOL (*)(id, SEL))(void *)implementation)(
-            receiver, selector);
-        if (valueOut != NULL) {
-            *valueOut = value;
-        }
-        return YES;
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
-}
-
-
-static BOOL MFObservedClassMatchesExpectedBase(id object,
-                                               Class expectedBase,
-                                               NSUInteger maximumDepth,
-                                               NSUInteger *depthOut) {
-    if (object == nil || expectedBase == Nil ||
-        ![object isKindOfClass:expectedBase]) {
-        return NO;
-    }
-    Class current = object_getClass(object);
-    for (NSUInteger depth = 0;
-         current != Nil && depth <= maximumDepth;
-         depth += 1, current = class_getSuperclass(current)) {
-        if (current == expectedBase) {
-            if (depthOut != NULL) {
-                *depthOut = depth;
-            }
-            return YES;
-        }
-    }
-    return NO;
-}
-
 static NSString *MFObservedHTTPSURLString(id value) {
     if (![value isKindOfClass:NSString.class] || [value length] == 0 ||
         [value length] > 2048) {
@@ -1670,40 +952,19 @@ static NSData *MFObservedNormalizedAvatarData(UIImage *image) {
 }
 
 static UIViewController *MFObservedCurrentVisibleController(void) {
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class] ||
-            scene.activationState != UISceneActivationStateForegroundActive) {
-            continue;
-        }
-        UIWindow *candidateWindow = nil;
-        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-            if (!window.hidden && window.alpha > 0.01 &&
-                window.windowLevel == UIWindowLevelNormal &&
-                (candidateWindow == nil || window.isKeyWindow)) {
-                candidateWindow = window;
-            }
-        }
-        UIViewController *controller = candidateWindow.rootViewController;
-        for (NSUInteger depth = 0; controller != nil && depth < 16;
-             depth += 1) {
-            UIViewController *next = controller.presentedViewController;
-            if (next == nil &&
-                [controller isKindOfClass:UINavigationController.class]) {
-                next = ((UINavigationController *)controller)
-                    .visibleViewController;
-            }
-            if (next == nil &&
-                [controller isKindOfClass:UITabBarController.class]) {
-                next = ((UITabBarController *)controller)
-                    .selectedViewController;
-            }
-            if (next == nil || next == controller) {
-                return controller;
-            }
-            controller = next;
-        }
-    }
-    return nil;
+    return MFQuickReplyCurrentVisibleController();
+}
+
+// QQ display selection and settle share visibility; native identity stays platform-specific.
+static BOOL MFObservedQQChatControllerIsCurrentVisible(UIViewController *controller) {
+    UIView *view = controller.viewIfLoaded;
+    UIWindow *window = view.window;
+    return controller != nil && view != nil && window != nil &&
+        !view.hidden && view.alpha > 0.01 && !window.hidden && window.alpha > 0.01 &&
+        window.windowScene != nil &&
+        UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
+        window.windowScene.activationState == UISceneActivationStateForegroundActive &&
+        MFObservedCurrentVisibleController() == controller;
 }
 
 static NSData *MFObservedAvatarDataFromLocalPath(NSString *path) {
@@ -2849,6 +2110,9 @@ static BOOL MFObservedControllerContainsDescendant(
         self.started = NO;
         return;
     }
+    [MFPlatformQuickReplyTransport observeClientConnectionChangesForObserver:self
+        selector:@selector(clientConnectionDidChange:)
+        foregroundNotificationName:UIApplicationDidBecomeActiveNotification];
     BOOL notificationIdentityHandlerReady =
         self.platform != MFQuickReplyPlatformQQ ||
         [self installQQNotificationIdentityHandler];
@@ -3095,6 +2359,13 @@ static BOOL MFObservedControllerContainsDescendant(
 #include "MFDouyinQuickReplyAdapter+Selection.inc"
 #include "MFQuickReplyAvatarPipeline.inc"
 #include "MFDouyinQuickReplyAdapter.inc"
+- (void)invalidateQQLiveDisplayInventory {
+    self.qqDisplayInventoryRevision += 1;
+    self.qqLiveInventoryAvailable = NO;
+    [self.sessionsByHandle removeAllObjects];
+    [self publishQQLiveDisplaySessions];
+}
+
 - (void)publishQQLiveDisplaySessions {
     if (self.qqPseudonymKeyMaterial.key.length != 32 ||
         [[NSUUID alloc] initWithUUIDString:
@@ -3133,9 +2404,7 @@ static BOOL MFObservedControllerContainsDescendant(
         MFObservedControllerContainsDescendant(
             selectedTab.selectedViewController, selectedNavigation);
     BOOL selectedSurfaceVisible = messagesTabSelected &&
-        selectedNavigationTop != nil &&
-        selectedNavigationTop.viewIfLoaded.window != nil &&
-        selectedNavigation.topViewController == selectedNavigationTop;
+        MFObservedQQChatControllerIsCurrentVisible(selectedNavigationTop);
     NSString *selectedPeerUIN = nil;
     int selectedChatType = -1;
     BOOL selectedChatTypeSupported = NO;
@@ -3159,8 +2428,7 @@ static BOOL MFObservedControllerContainsDescendant(
     for (MFPlatformQuickReplySession *session in sessions) {
         if (session.qqDisplayInventoryRevision !=
                 self.qqDisplayInventoryRevision ||
-            !session.nativeOrderKnown || session.avatarIsPlaceholder ||
-            session.avatarData.length == 0 ||
+            !session.nativeOrderKnown ||
             session.avatarData.length > MFQuickReplyAvatarByteLimit ||
             session.clientRecordID.length != 36) {
             continue;
@@ -3187,7 +2455,8 @@ static BOOL MFObservedControllerContainsDescendant(
             @"clientRecordID": session.clientRecordID,
             @"stableSessionPseudonym": session.stableSessionPseudonym,
             @"ordinal": @(ordinal++),
-            @"avatarData": session.avatarData,
+            @"avatarData": session.avatarIsPlaceholder ? [NSData data] :
+                (session.avatarData ?: [NSData data]),
             @"nickname": session.nickname ?: @"",
             @"selected": @(selected),
             @"hasUnread": session.unreadStateKnown && session.hasUnread ?
@@ -3196,7 +2465,16 @@ static BOOL MFObservedControllerContainsDescendant(
         }];
         submittedSessions[session.clientRecordID] = session;
     }
+    BOOL inventoryAvailable = self.qqLiveInventoryAvailable &&
+        (sessions.count == 0 || items.count > 0);
+    if (!inventoryAvailable) {
+        [items removeAllObjects];
+        [submittedSessions removeAllObjects];
+        [self.sessionsByHandle removeAllObjects];
+    }
     if (self.liveDisplayHasCompletedPublication &&
+        inventoryAvailable == self.lastCompletedLiveDisplayInventoryAvailable &&
+        (!inventoryAvailable || self.sessionsByHandle.count == items.count) &&
         [items isEqualToArray:self.lastCompletedLiveDisplayItems]) {
         return;
     }
@@ -3218,12 +2496,15 @@ static BOOL MFObservedControllerContainsDescendant(
     BOOL submittedGroupRouteCapabilityReady = groupRouteCapabilityReady;
     NSDictionary<NSString *, MFPlatformQuickReplySession *> *capturedSessions =
         [submittedSessions copy];
+    uint64_t connectionRevision = self.clientConnectionRevision;
     self.publishInFlight = YES;
+    self.liveDisplayHasCompletedPublication = NO;
     __weak typeof(self) weakSelf = self;
     [MFPlatformQuickReplyTransport
         publishLiveDisplayItems:submittedItems
         pseudonymKeyID:self.qqPseudonymKeyMaterial.keyID
         revision:publicationRevision
+        inventoryAvailable:inventoryAvailable
         completion:^(BOOL accepted,
                      NSArray<NSDictionary<NSString *, NSString *> *> *mappings,
                      NSString *reasonCode) {
@@ -3232,10 +2513,12 @@ static BOOL MFObservedControllerContainsDescendant(
             return;
         }
         BOOL current = accepted &&
+            strongSelf.clientConnectionRevision == connectionRevision &&
             [strongSelf.processGeneration isEqualToString:generation] &&
             [strongSelf.qqPseudonymKeyMaterial.keyID
                 isEqualToString:pseudonymKeyID] &&
             strongSelf.qqDisplayInventoryRevision == inventoryRevision &&
+            strongSelf.liveDisplayPublicationRevision == publicationRevision &&
             mappings.count == submittedItems.count;
         NSMutableDictionary<NSString *, NSString *> *handlesByRecordID =
             [NSMutableDictionary dictionary];
@@ -3274,6 +2557,7 @@ static BOOL MFObservedControllerContainsDescendant(
         if (current) {
             strongSelf.lastCompletedLiveDisplayItems = submittedItems;
             strongSelf.liveDisplayHasCompletedPublication = YES;
+            strongSelf.lastCompletedLiveDisplayInventoryAvailable = inventoryAvailable;
         }
         strongSelf.publishInFlight = NO;
         BOOL republish = strongSelf.publishPending;
@@ -3295,12 +2579,22 @@ static BOOL MFObservedControllerContainsDescendant(
     }];
 }
 
+- (void)clientConnectionDidChange:(NSNotification *)notification {
+    if ([notification.userInfo[@"initialConnection"] boolValue] && self.publishInFlight) return;
+    self.clientConnectionRevision += 1;
+    self.lastCompletedPublicationRecords = nil;
+    self.liveDisplayHasCompletedPublication = NO;
+    [self.sessionsByHandle removeAllObjects];
+    for (MFPlatformQuickReplySession *session in self.sessionsByIdentity.allValues) session.opaqueHandle = nil;
+    [self publishSessions];
+}
+
 - (void)publishSessions {
     if (self.platform == MFQuickReplyPlatformQQ) {
         [self publishQQLiveDisplaySessions];
         return;
     }
-    if (self.publishInFlight) {
+    if (self.publishInFlight || self.unreadDeltaInFlight) {
         self.publishPending = YES;
         return;
     }
@@ -3327,10 +2621,12 @@ static BOOL MFObservedControllerContainsDescendant(
             return [left.clientRecordID compare:right.clientRecordID];
         }];
     NSMutableArray *records = [NSMutableArray array];
+    NSMutableArray<MFPlatformQuickReplySession *> *publishedSessions = [NSMutableArray array];
     for (MFPlatformQuickReplySession *session in sessions) {
         if (session.avatarData.length == 0) {
             continue;
         }
+        [publishedSessions addObject:session];
         [records addObject:@{
             @"clientRecordID": session.clientRecordID,
             @"identity": session.identity,
@@ -3350,7 +2646,10 @@ static BOOL MFObservedControllerContainsDescendant(
     if ([records isEqualToArray:self.lastCompletedPublicationRecords]) {
         return;
     }
+    uint64_t connectionRevision = self.clientConnectionRevision;
     self.publishInFlight = YES;
+    // The server may apply this publication even if its reply is lost.
+    self.lastCompletedPublicationRecords = nil;
     __weak typeof(self) weakSelf = self;
     BOOL accepted = [MFPlatformQuickReplyTransport
         publishClientRecords:records
@@ -3359,7 +2658,8 @@ static BOOL MFObservedControllerContainsDescendant(
             if (strongSelf == nil) {
                 return;
             }
-            BOOL complete = mappings.count == records.count;
+            BOOL complete = strongSelf.clientConnectionRevision == connectionRevision &&
+                mappings.count == records.count;
             NSMutableDictionary *byRecordID = [NSMutableDictionary dictionary];
             for (NSDictionary *mapping in mappings) {
                 NSString *recordID = mapping[@"clientRecordID"];
@@ -3372,71 +2672,42 @@ static BOOL MFObservedControllerContainsDescendant(
                 }
                 byRecordID[recordID] = mapping;
             }
-            NSUInteger avatarCacheRealCount = 0;
+            NSMutableDictionary *nextByHandle = [NSMutableDictionary dictionary];
+            complete = complete && byRecordID.count == records.count;
+            if (complete) for (MFPlatformQuickReplySession *session in publishedSessions) {
+                NSString *handle = byRecordID[session.clientRecordID][@"opaqueHandle"];
+                if (strongSelf.sessionsByIdentity[session.identity] != session ||
+                    handle.length != 36 || nextByHandle[handle] != nil) {
+                    complete = NO;
+                    break;
+                }
+                nextByHandle[handle] = session;
+            }
+            NSUInteger avatarCacheRealCount = 0, publishedIndex = 0;
             if (complete) {
-                [strongSelf.sessionsByHandle removeAllObjects];
-                for (MFPlatformQuickReplySession *session in sessions) {
+                strongSelf.sessionsByHandle = nextByHandle;
+                for (MFPlatformQuickReplySession *session in publishedSessions) {
                     NSDictionary *mapping =
                         byRecordID[session.clientRecordID];
                     NSString *handle = mapping[@"opaqueHandle"];
-                    if (handle.length != 36) {
-                        complete = NO;
-                        break;
-                    }
                     BOOL avatarCacheReal =
                         [mapping[@"avatarCacheReal"] boolValue];
                     session.opaqueHandle = handle;
-                    session.avatarCacheReal = avatarCacheReal;
-                    strongSelf.sessionsByHandle[handle] = session;
-                    avatarCacheRealCount += avatarCacheReal;
-                    if (avatarCacheReal) {
-                        [strongSelf.avatarTasks[session.identity] cancel];
-                        if ([strongSelf.activeQQAvatarIdentities
-                                containsObject:session.identity]) {
-                            [strongSelf.activeQQAvatarIdentities
-                                removeObject:session.identity];
-                            if (strongSelf.activeAvatarLoadCount > 0) {
-                                strongSelf.activeAvatarLoadCount -= 1;
-                            }
-                        }
-                        UIView *captureView =
-                            strongSelf.nativeAvatarCaptureViews[
-                                session.identity];
-                        if (captureView != nil) {
-                            MFObservedCancelDouyinAvatarCaptureView(
-                                [captureView isKindOfClass:UIImageView.class] ?
-                                    (UIImageView *)captureView : nil);
-                            objc_setAssociatedObject(captureView,
-                                MFObservedAvatarCaptureHandlerKey, nil,
-                                OBJC_ASSOCIATION_COPY_NONATOMIC);
-                            [strongSelf.nativeAvatarCaptureViews
-                                removeObjectForKey:session.identity];
-                            if (strongSelf.activeAvatarLoadCount > 0) {
-                                strongSelf.activeAvatarLoadCount -= 1;
-                            }
-                        }
-                        [strongSelf.queuedAvatarIdentities
-                            removeObject:session.identity];
-                        NSIndexSet *queuedIndexes =
-                            [strongSelf.avatarLoadQueue
-                                indexesOfObjectsPassingTest:^BOOL(
-                                    MFPlatformQuickReplySession *candidate,
-                                    __unused NSUInteger index,
-                                    __unused BOOL *stop) {
-                                    return [candidate.identity
-                                        isEqualToString:session.identity];
-                                }];
-                        [strongSelf.avatarLoadQueue
-                            removeObjectsAtIndexes:queuedIndexes];
-                        session.avatarURLsExhausted = YES;
+                    NSDictionary *sentRecord = records[publishedIndex++];
+                    if (session.unreadStateKnown &&
+                        session.hasUnread == [sentRecord[@"hasUnread"] boolValue]) {
+                        session.unreadPublicationDirty = NO;
                     }
+                    session.avatarCacheReal = avatarCacheReal;
+                    avatarCacheRealCount += avatarCacheReal;
+                    // Cache acknowledgement describes the displayed fallback.
+                    // It must not cancel or exhaust this process's native load.
                 }
             }
             if (complete) {
                 strongSelf.lastCompletedPublicationRecords = [records copy];
-                for (MFPlatformQuickReplySession *session in sessions) {
-                    if (session.avatarIsPlaceholder &&
-                        !session.avatarCacheReal) {
+                for (MFPlatformQuickReplySession *session in publishedSessions) {
+                    if (session.avatarIsPlaceholder) {
                         [strongSelf enqueueAvatarLoadForSession:session];
                     }
                 }
@@ -3455,6 +2726,10 @@ static BOOL MFObservedControllerContainsDescendant(
             if (republish) {
                 [strongSelf publishSessions];
             }
+            if (strongSelf.unreadDeltaPending) {
+                strongSelf.unreadDeltaPending = NO;
+                [strongSelf scheduleUnreadDiagnosticForSource:@"pending-event"];
+            }
         }];
     if (!accepted) {
         self.publishInFlight = NO;
@@ -3465,7 +2740,6 @@ static BOOL MFObservedControllerContainsDescendant(
 
 #include "MFQuickReplyActivationPipeline.inc"
 #pragma clang diagnostic pop
-
 @end
 
 static void MFObservedViewWillAppearHook(UIViewController *controller,

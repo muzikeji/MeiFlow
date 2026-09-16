@@ -49,6 +49,17 @@ done
 
 [ "$(wc -l < "$MF_PLATFORM_ROOT")" -lt 3000 ] ||
     fail 'platform composition root regrew platform responsibility bodies'
+for owner in MFPlatformObservedABIContracts MFPlatformNativeAccess; do
+    [ -s "$MF_PROJECT_DIR/QuickReply/$owner.m" ] &&
+    [ -s "$MF_PROJECT_DIR/QuickReply/$owner.h" ] ||
+        fail "independent platform owner is missing: $owner"
+    grep -Fq "QuickReply/$owner.m" "$MF_PROJECT_DIR/Makefile" ||
+        fail "independent platform owner is not compiled: $owner"
+done
+if grep -Eq '^static (void MFPlatformABI189AddContractRow|BOOL MFObservedMethodContract|id MFObservedInvokeObjectGetter)\(' \
+        "$MF_PLATFORM_ROOT"; then
+    fail 'composition root regained ABI catalog or native-access implementation ownership'
+fi
 [ -s "$MF_ABI_DIAGNOSTIC" ] ||
     fail 'passive ABI observer implementation is missing or empty'
 grep -Fq 'startPassiveForPlatform:' "$MF_ABI_DIAGNOSTIC" ||

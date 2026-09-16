@@ -1,0 +1,105 @@
+#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
+#import <objc/message.h>
+#import <objc/runtime.h>
+#include <assert.h>
+static BOOL portFailed;
+static void (^onEndEditing)(UIWindow *);
+static CFMessagePortRef TestRemote(CFAllocatorRef allocator,CFStringRef name);
+static SInt32 TestSend(CFMessagePortRef port,SInt32 message,CFDataRef data,CFTimeInterval a,CFTimeInterval b,CFStringRef mode,CFDataRef *reply);
+static void TestPost(CFNotificationCenterRef center,CFStringRef name,const void *object,CFDictionaryRef info,Boolean immediate);
+#define CFMessagePortCreateRemote TestRemote
+#define CFMessagePortSendRequest TestSend
+#define CFNotificationCenterPostNotification TestPost
+#import "Runtime/MFInterprocessBridgeCore.m"
+#undef CFMessagePortCreateRemote
+#undef CFMessagePortSendRequest
+#undef CFNotificationCenterPostNotification
+#import "Runtime/MFKeyboardStateBridge.m"
+@interface Identity:NSObject
+@property(copy) NSString *value;
+- (NSString*)identifier;
+@end
+@implementation Identity
+- (NSString*)identifier{return self.value;}
+@end
+@implementation UIScene @end
+@implementation UIWindowScene
+- (id)_scene{return self.auditScene;}
+@end
+@interface UIWindow ()
+@property NSUInteger ended;
+@end
+@interface UIWindow (Dismissal)
+- (BOOL)endEditing:(BOOL)force;
+@end
+@implementation UIWindow
+- (BOOL)endEditing:(BOOL)force{assert(force);self.ended++;if(onEndEditing)onEndEditing(self);return YES;}
+@end
+@implementation UIApplication
++ (instancetype)sharedApplication{static id app;if(!app)app=[self new];return app;}
+@end
+@interface TestBundle:NSObject
++ (instancetype)mainBundle;
+- (NSString*)bundleIdentifier;
+@end
+@implementation TestBundle
++ (instancetype)mainBundle{static id bundle;if(!bundle)bundle=[self new];return bundle;}
+- (NSString*)bundleIdentifier{return @"com.example.keyboard";}
+@end
+#define NSBundle TestBundle
+/* CLIENT_METHODS */
+#undef NSBundle
+static CFMessagePortRef TestRemote(CFAllocatorRef allocator,CFStringRef name){
+ (void)allocator;(void)name;return portFailed?NULL:(CFMessagePortRef)CFBridgingRetain([NSObject new]);
+}
+static SInt32 TestSend(CFMessagePortRef port,SInt32 message,CFDataRef data,CFTimeInterval a,CFTimeInterval b,CFStringRef mode,CFDataRef *reply){
+ (void)port;(void)a;(void)b;(void)mode;assert(reply);*reply=MFBridgeServerCallback(NULL,message,data,NULL);return kCFMessagePortSuccess;
+}
+static void TestPost(CFNotificationCenterRef center,CFStringRef name,const void*object,CFDictionaryRef info,Boolean immediate){
+ (void)center;(void)name;(void)object;(void)info;(void)immediate; // Delivery is explicitly scheduled by the scenario.
+}
+static UIWindowScene *scene(NSString *name,UIWindow **out){
+ UIWindowScene *s=[UIWindowScene new];Identity *i=[Identity new];i.value=name;s.auditScene=i;
+ UIWindow *w=[UIWindow new];w.windowScene=s;s.windows=@[w];*out=w;return s;
+}
+static NSDictionary *state(NSString *sceneID,NSUInteger generation,NSString *server){
+ return @{@"active":@YES,@"bundleIdentifier":@"com.example.keyboard",@"sceneIdentifier":sceneID,
+  @"serverIdentifier":server,@"generation":@(generation),@"publishedAt":[NSDate date]};
+}
+static void pump(BOOL beforeMain,NSDictionary *newState){
+ MFInterprocessKeyboardDismissDarwinNotificationCallback(NULL,NULL,NULL,NULL,NULL);
+ dispatch_sync(MFInterprocessKeyboardClientFetchQueue,^{});
+ if(beforeMain)MFBridgeClientLatestKeyboardState=newState;
+ [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+}
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);NSString *mode=@(argv[1]);
+ assert(([@[@"current",@"retarget",@"new-generation",@"late-main",@"duplicate",@"fetch-failure",@"expired",@"server-replaced",@"mid-dismiss-retarget"] containsObject:mode]));
+ MFBridgeClientProfileApplied=YES;MFInterprocessKeyboardClientBundleIdentifier=@"com.example.keyboard";
+ MFInterprocessKeyboardClientFetchQueue=dispatch_queue_create("test.keyboard-dismiss",DISPATCH_QUEUE_SERIAL);
+ UIWindow *a,*b;UIWindowScene *sa=scene(@"scene-A",&a),*sb=scene(@"scene-B",&b);
+ UIApplication.sharedApplication.connectedScenes=[NSSet setWithObjects:sa,sb,nil];
+ NSString *server=NSUUID.UUID.UUIDString;
+ NSDictionary *first=state(@"scene-A",1,server),*next=state([mode isEqual:@"new-generation"]?@"scene-A":@"scene-B",2,server);
+ MFBridgeLatestKeyboardState=first;MFBridgeClientLatestKeyboardState=first;
+ UIWindow *extra=nil;
+ if([mode isEqual:@"mid-dismiss-retarget"]){
+  extra=[UIWindow new];extra.windowScene=sa;sa.windows=@[a,extra];
+  onEndEditing=^(UIWindow *window){if(window==a)MFBridgeClientLatestKeyboardState=state(@"scene-A",2,server);};
+ }
+ id token=[NSNotificationCenter.defaultCenter addObserverForName:MFKeyboardDismissalRequestedNotification object:nil queue:NSOperationQueue.mainQueue
+  usingBlock:^(NSNotification *note){/* DISMISS_CALL */}];(void)token;
+ [MFKeyboardStateBridge requestDismissalForActiveTarget];
+ if([mode isEqual:@"retarget"] || [mode isEqual:@"new-generation"])MFBridgeLatestKeyboardState=next;
+ if([mode isEqual:@"server-replaced"])MFBridgeLatestKeyboardState=state(@"scene-A",1,NSUUID.UUID.UUIDString);
+ if([mode isEqual:@"fetch-failure"]){portFailed=YES;MFBridgeClientLatestKeyboardState=next;}
+ if([mode isEqual:@"expired"])[NSThread sleepForTimeInterval:2.15];
+ pump([mode isEqual:@"late-main"],next);
+ if([mode isEqual:@"duplicate"])pump(NO,nil);
+ if([mode isEqual:@"mid-dismiss-retarget"]){assert(a.ended==1 && extra.ended==0 && b.ended==0 && "endEditing callbacks cannot retarget the rest of an old dismissal");}
+ else if([mode isEqual:@"current"] || [mode isEqual:@"duplicate"]){
+  assert(a.ended==1 && b.ended==0 && "one dismiss intent must end only its original target once");
+ }else assert(a.ended==0 && b.ended==0 && "an old/unavailable dismiss intent must never be retargeted to the latest keyboard owner");
+ printf("PASS keyboard dismissal intent %s\n",mode.UTF8String);
+}return 0;}

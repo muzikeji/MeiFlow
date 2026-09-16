@@ -1,0 +1,48 @@
+#import <Foundation/Foundation.h>
+#import "MFQuickReplyPseudonymPreferences.h"
+#import "MFQuickSessionDockInteractionPolicy.h"
+#include <assert.h>
+static NSMutableDictionary *values;
+static BOOL synchronizationSucceeds;
+static NSUInteger writes,synchronizations;
+static void PinSet(CFStringRef key,CFPropertyListRef value,CFStringRef domain){(void)domain;writes++;if(value)values[(__bridge NSString*)key]=(__bridge id)value;else[values removeObjectForKey:(__bridge NSString*)key];}
+static CFPropertyListRef PinCopy(CFStringRef key,CFStringRef domain){(void)domain;return CFBridgingRetain(values[(__bridge NSString*)key]);}
+static Boolean PinSync(CFStringRef domain){(void)domain;synchronizations++;return synchronizationSucceeds;}
+#define CFPreferencesSetAppValue PinSet
+#define CFPreferencesCopyAppValue PinCopy
+#define CFPreferencesAppSynchronize PinSync
+/* PREFERENCES */
+#undef CFPreferencesSetAppValue
+#undef CFPreferencesCopyAppValue
+#undef CFPreferencesAppSynchronize
+@interface Coordinator:NSObject
+@property NSString *bundleIdentifier,*pendingHandle,*pinnedHandle,*pseudonymKeyID;
+@property NSSet *blacklistedHandles,*blacklistedStableSessionPseudonyms;
+@property NSArray *rawItems;
+@property BOOL liveDisplayChannel,pseudonymPreferencesReady;
+@property NSData *pinnedStableSessionPseudonym;
+@property MFQuickReplyPseudonymPreferences *pseudonymPreferences;
+@property NSUInteger publishes;
+@end
+@implementation Coordinator
+- (void)publishPresentationAnimated:(BOOL)animated{(void)animated;self.publishes++;}
+/* PIN */
+@end
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);NSString*mode=@(argv[1]);values=[NSMutableDictionary dictionary];
+ NSString *a=@"AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",*b=@"BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB";
+ Coordinator*c=[Coordinator new];c.bundleIdentifier=@"com.ss.iphone.ugc.Aweme";c.pinnedHandle=a;c.blacklistedHandles=[NSSet set];c.rawItems=@[@{@"opaqueHandle":a},@{@"opaqueHandle":b}];
+ values[@"QuickReplyPinnedOpaqueHandle.Douyin"]=a;
+ if([mode isEqual:@"invalid-handle"]){
+  MFQuickReplyDockSavePinnedHandleForBundleIdentifier(@"invalid",c.bundleIdentifier);
+  assert(writes==0&&synchronizations==0&&[values[@"QuickReplyPinnedOpaqueHandle.Douyin"]isEqual:a]);
+ }else{
+  synchronizationSucceeds=[mode hasSuffix:@"success"];
+  BOOL unpin=[mode hasPrefix:@"unpin"];
+  BOOL accepted=[c pinHandle:unpin?a:b];
+  assert(accepted==synchronizationSucceeds&&synchronizations==1);
+  if(synchronizationSucceeds){assert(c.publishes==1);if(unpin)assert(!c.pinnedHandle);else assert([c.pinnedHandle isEqual:b]);}
+  else assert([c.pinnedHandle isEqual:a]&&c.publishes==0);
+ }
+ printf("PASS Dock pin persistence %s\n",argv[1]);
+}}

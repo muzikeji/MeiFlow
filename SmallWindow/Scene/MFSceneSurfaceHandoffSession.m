@@ -6,6 +6,7 @@
 #import "MFSceneSurfaceContainerView.h"
 #import "MFSceneSurfaceHandoff.h"
 #import "MFSmallWindowEnvironment.h"
+#import "MFSceneOwnerHandoffController.h"
 
 #import <QuartzCore/QuartzCore.h>
 #import <objc/message.h>
@@ -46,6 +47,7 @@ static NSUInteger MFHandoffSessionLayerCount(CALayer *root) {
 }
 
 @interface MFSceneSurfaceHandoffSession ()
+@property (nonatomic, strong) MFScenePreservationResult *preservationResult;
 @property (nonatomic, copy, readwrite) NSString *sessionIdentifier;
 @property (nonatomic, copy, readwrite) NSString *bundleIdentifier;
 @property (nonatomic, assign, readwrite) MFHostedSceneSessionPhase phase;
@@ -194,6 +196,7 @@ static NSUInteger MFHandoffSessionLayerCount(CALayer *root) {
     id sceneHandle = self.sceneHandle;
     id clientProcess = self.clientProcess;
     self.phase = MFHostedSceneSessionPhaseClosing;
+    self.preservationResult = nil;
     [self.hostView removeFromSuperview];
     [self.handoff closeWithReason:@"keepalive-close-v166"
                       completion:^(NSError *handoffError) {
@@ -202,6 +205,7 @@ static NSUInteger MFHandoffSessionLayerCount(CALayer *root) {
             if (completion != nil) completion(handoffError);
             return;
         }
+        [[MFSceneOwnerHandoffController sharedController] forgetClosedHandoff:self.handoff];
         self.hostView = nil;
         MFSceneSystemBackgroundTransitionPerform(
             scene,
@@ -210,11 +214,18 @@ static NSUInteger MFHandoffSessionLayerCount(CALayer *root) {
             1.5,
             ^(NSDictionary<NSString *, id> *details,
               NSError *backgroundError) {
+                BOOL backgroundVerified = backgroundError == nil &&
+                    [details[@"systemBackgroundReadback"] boolValue] &&
+                    [details[@"systemLifecycleReadback"] boolValue] &&
+                    [details[@"exactIdentityPreserved"] boolValue];
+                self.preservationResult = [MFScenePreservationResult resultWithDisposition:
+                    (backgroundVerified ? MFScenePreservationDispositionBackgrounded : MFScenePreservationDispositionFailed)
+                    scene:scene handle:sceneHandle clientProcess:clientProcess];
                 self.backgroundTransitionDetails = details ?: @{};
                 self.phase = backgroundError == nil ?
                     MFHostedSceneSessionPhaseBackgrounded :
                     MFHostedSceneSessionPhaseFailed;
-                NSLog(@"[MeiFlow] small-window handoff-close stage=%@ bundle=%@ route=%@ attempt=%@ elapsed=%@ exactIdentity=%d systemBackground=%d systemLifecycle=%d error=%@",
+                NSLog(@"[MeiFlow] small-window handoff-close stage=%@ bundle=%@ route=%@ attempt=%@ elapsed=%@ exactIdentity=%d systemBackground=%d systemLifecycle=%d verificationPerformed=%d settingsRouteAccepted=%d error=%@",
                       backgroundError == nil ?
                           @"background-committed-v167" :
                           @"background-rejected-v167",
@@ -225,9 +236,47 @@ static NSUInteger MFHandoffSessionLayerCount(CALayer *root) {
                       [details[@"exactIdentityPreserved"] boolValue],
                       [details[@"systemBackgroundReadback"] boolValue],
                       [details[@"systemLifecycleReadback"] boolValue],
+                  [details[@"boundedCompletionVerificationUsed"] boolValue],
+                  [details[@"settingsRouteAccepted"] boolValue],
                       backgroundError.localizedDescription ?: @"");
                 if (completion != nil) completion(backgroundError);
             });
+    }];
+}
+
+- (void)relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:
+        (MFHostedSceneSessionCloseCompletion)completion {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:completion];
+        });
+        return;
+    }
+    if (self.phase == MFHostedSceneSessionPhaseClosed) {
+        if (completion != nil) completion(nil);
+        return;
+    }
+    if (self.phase == MFHostedSceneSessionPhaseClosing) {
+        if (completion != nil) completion([NSError errorWithDomain:
+            @"com.xcode.meiflow.scene-surface-handoff-session" code:2
+            userInfo:@{NSLocalizedDescriptionKey:@"The floating handoff is already closing."}]);
+        return;
+    }
+    self.phase = MFHostedSceneSessionPhaseClosing;
+    [self.hostView removeFromSuperview];
+    [self.handoff closeWithReason:@"workspace-committed-floating-release"
+                      completion:^(NSError *error) {
+        self.hostView = nil;
+        self.phase = error == nil ? MFHostedSceneSessionPhaseClosed : MFHostedSceneSessionPhaseFailed;
+        if (error == nil) [[MFSceneOwnerHandoffController sharedController] forgetClosedHandoff:self.handoff];
+        // Workspace owns these native objects now. Retain their identity for
+        // the next role request; never background or destroy the adopted Scene.
+        NSLog(@"[MeiFlow] small-window handoff stage=workspace-floating-released-v298 bundle=%@ scene=%@ exactIdentityRetained=%d hostDetached=1 handoffClosed=%d executionActive=%d presentationActive=%d sceneBackgroundInvoked=0 error=%@",
+            self.bundleIdentifier, self.sceneIdentifierValue,
+            self.scene != nil && self.sceneHandle != nil && self.clientProcess != nil,
+            self.handoff.closed, self.handoff.executionLease.active,
+            self.handoff.presentationLease.active, error.localizedDescription ?: @"");
+        if (completion != nil) completion(error);
     }];
 }
 
@@ -256,6 +305,7 @@ static NSUInteger MFHandoffSessionLayerCount(CALayer *root) {
     [self.hostView removeFromSuperview];
     [self.handoff closeWithReason:@"hosted-session-close-v163"
                       completion:^(NSError *error) {
+        if (error == nil) [[MFSceneOwnerHandoffController sharedController] forgetClosedHandoff:self.handoff];
         self.hostView = nil;
         self.scene = nil;
         self.sceneHandle = nil;

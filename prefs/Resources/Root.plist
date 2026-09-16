@@ -223,6 +223,16 @@
             <string>MFConversationBlacklistPlatformsController</string>
         </dict>
         <dict>
+            <key>cell</key><string>PSGroupCell</string>
+            <key>label</key><string>恢复初始体验</string>
+            <key>footerText</key><string>重置魅流的全部设置及缓存，并重新加载桌面。相关 App 的原始数据会保留。</string>
+        </dict>
+        <dict>
+            <key>cell</key><string>PSButtonCell</string>
+            <key>label</key><string>重置所有设置</string>
+            <key>action</key><string>resetAllMeiFlowSettings</string>
+        </dict>
+        <dict>
             <key>cell</key>
             <string>PSGroupCell</string>
             <key>label</key>

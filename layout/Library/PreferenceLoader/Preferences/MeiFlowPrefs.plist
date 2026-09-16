@@ -10,8 +10,10 @@
         <string>PSLinkCell</string>
         <key>detail</key>
         <string>MFRootListController</string>
+        <key>id</key>
+        <string>com.xcode.meiflow.preferences</string>
         <key>icon</key>
-        <string>icon.png</string>
+        <string>icon-dark.png</string>
         <key>isController</key>
         <true/>
         <key>label</key>

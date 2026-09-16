@@ -1,0 +1,39 @@
+{
+  "date": "2026-09-05",
+  "source_baseline": "301a9b1",
+  "candidate": "0.8.8-259",
+  "full_test_exit": 0,
+  "top_level_script_count": 100,
+  "direct_compiled_program_count": 46,
+  "final_build_exit": 0,
+  "package": {
+    "filename": "com.xcode.meiflow_0.8.8-259_iphoneos-arm64e.deb",
+    "bytes": 877642,
+    "sha256": "72fc0ea7e3a8753849ae3e39e95704a24e28cae560d5725798ec6b6af3788a66",
+    "binaries": [
+      {
+        "name": "MeiFlow.dylib",
+        "architecture": "arm64e",
+        "uuid": "34642F17-84A0-3014-AB72-4A423FFF0D41"
+      },
+      {
+        "name": "MeiFlowPrefs",
+        "architecture": "arm64e",
+        "uuid": "5426BE49-E1A6-3B97-BFD8-C300751E9EAD"
+      }
+    ],
+    "plist_count": 9
+  },
+  "runtime_root_lines": 2980,
+  "device_validation": false,
+  "independent_review": {
+    "SmallWindow_and_barrage": "passed after replacement replay fix",
+    "Scene_and_native_access": "passed",
+    "QuickReply_inventory_and_transport": "passed after publication lookup order and dedup fixes"
+  },
+  "integration": {
+    "files_copied": 101,
+    "concurrent_conflicts": 0,
+    "original_checkout_verified": true
+  }
+}

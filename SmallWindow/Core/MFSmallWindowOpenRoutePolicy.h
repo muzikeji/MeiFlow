@@ -21,7 +21,11 @@ typedef enum {
     // Transfer an already-frontmost exact Scene to the floating owner. This
     // route is capability-gated and never serves as a generic cold-launch
     // fallback.
-    MFSmallWindowOpenRouteExactOwnerHandoff
+    MFSmallWindowOpenRouteExactOwnerHandoff,
+    // Preserve an existing Scene's native settings and resume it without
+    // submitting any application activation to the main Workspace.
+    MFSmallWindowOpenRouteDirectExistingScene,
+    MFSmallWindowOpenRouteDirectColdScene
 } MFSmallWindowOpenRoute;
 
 typedef struct {
@@ -34,6 +38,8 @@ typedef struct {
     bool exactBackgroundCrossAspectBootstrapEligible;
     bool authoritativeColdCrossAspectBootstrapEligible;
     bool crossAspectWorkspaceBootstrapRequired;
+    bool directExistingSceneContractAvailable;
+    bool directColdSceneContractAvailable;
 } MFSmallWindowOpenRouteInputs;
 
 MFSmallWindowOpenRoute MFSmallWindowResolveOpenRoute(
@@ -57,7 +63,7 @@ bool MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease(
 // same observation is part of that route's contract rather than an abort.
 bool MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition(
     MFSmallWindowOpenRoute route,
-    bool bootstrapSourceReleased
+    bool sourceOwnerReleased
 );
 
 const char *MFSmallWindowOpenRouteName(MFSmallWindowOpenRoute route);

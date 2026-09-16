@@ -78,7 +78,7 @@ contains "$MF_CATALOG" 'MFSmallWindowQuickItemAppPrefix = @"app:"' \
 contains "$MF_CATALOG" 'MFSmallWindowQuickItemFunctionPrefix = @"function:"' \
     "Function typed prefix is missing"
 contains "$MF_CATALOG" "MFSmallWindowMaximumQuickItemCount = 5" \
-    "five-item fan limit is not enforced by the catalog"
+    "five-item catalog limit is not enforced"
 contains "$MF_CATALOG" '@"quickItemIdentifiers": identifiers' \
     "mixed ordered identifiers are not persisted"
 
@@ -236,15 +236,15 @@ count_at_least "$MF_PANEL" "MFMorePanelCollectionBottomInset" 2 \
     "collection bottom inset token is declared but not consumed"
 contains "$MF_PANEL" "CGRectMake(14.0, 6.0" \
     "More title is not left-aligned with the Added header"
-contains "$MF_PANEL" "self.titleLabel.frame = CGRectMake(14.0, 0.0" \
+contains "$MF_PANEL" "self.titleLabel.frame = CGRectMake(14.0, 6.0" \
     "Added header no longer shares the More title's left edge"
-contains "$MF_PANEL" "panelWidth - 120.0, 32.0" \
+contains "$MF_PANEL" "panelWidth-120.0,32.0" \
     "compact title frame height was not applied"
 contains "$MF_PANEL" "UIControlContentHorizontalAlignmentRight" \
     "Manage text is not visually aligned to the panel's outer edge"
-contains "$MF_PANEL" "CGRectMake(panelWidth - 84.0, 0.0" \
+contains "$MF_PANEL" "CGRectMake(panelWidth-84.0,0.0" \
     "Manage right inset is not balanced with its visible top inset"
-contains "$MF_PANEL" "70.0, 44.0" \
+contains "$MF_PANEL" "70.0,44.0" \
     "Manage button no longer preserves its 44pt touch height"
 contains "$MF_PANEL" "MFMorePanelTabTouchExtent = 44.0" \
     "tab touch targets no longer preserve their 44pt extent"
@@ -272,7 +272,7 @@ contains "$MF_PANEL" "CGRectGetWidth(self.bounds) - 8.0" \
     "30pt icon cap is no longer bounded by the compact cell"
 contains "$MF_PANEL" "iconSize + 7.0" \
     "icon-to-name spacing no longer follows the balanced compact rhythm"
-contains "$MF_PANEL" "CGRectGetWidth(self.bounds) - 4.0, 18.0" \
+contains "$MF_PANEL" "CGRectGetWidth(self.bounds) - 4.0,MAX(18.0,CGRectGetHeight(self.bounds)-iconSize-8.0)" \
     "compact item names no longer preserve their readable label frame"
 
 # The A-Z rail occupies exactly the middle 20%-80% of the black panel.  Its
@@ -337,3 +337,6 @@ contains "$MF_SERVICE" "setSystemSwitcherVisuallyOccluded:occluded" \
     "Switcher occlusion is not forwarded to the launcher"
 
 echo "MFSmallWindowMorePanelSourceTests passed"
+
+contains "$MF_LAUNCHER" 'NSMakeRange(0,MIN((NSUInteger)5,quickItems.count))' \
+    "portrait fan must keep its five-item projection when the shared catalog grows"

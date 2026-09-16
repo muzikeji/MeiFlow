@@ -5,7 +5,6 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
 MF_REPORTING="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+Reporting.inc"
-MF_PLACEHOLDER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFStartupPlaceholderController.m"
 MF_POLICY="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowOpenRoutePolicy.c"
 MF_POLICY_HEADER="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowOpenRoutePolicy.h"
 MF_STARTUP_ROLE="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowStartupRoleGeometry.c"
@@ -91,17 +90,8 @@ require "$MF_OPEN" \
     '[self beginBootstrapHandoffForBundleIdentifier:bundleIdentifier' \
     "the gated route must enter the isolated bootstrap handoff slice"
 
-require "$MF_PLACEHOLDER" \
-    'window.passThroughBackgroundView = rootController.view;' \
-    "startup placeholder background must pass input to the real underlay"
-require "$MF_PLACEHOLDER" \
-    '@"visualScope"] = @"local-placeholder-only";' \
-    "startup pixels must remain local to the final small-window card"
-reject "$MF_PLACEHOLDER" \
-    'window.passThroughBackgroundView = obscuresWorkspace ? nil' \
-    "no startup route may turn the transparent full-screen root into an input owner"
-reject "$MF_PLACEHOLDER" 'snapshotViewAfterScreenUpdates:' \
-    "startup placeholder must not simulate Home with a full-screen snapshot"
+reject "$MF_OPEN" 'showStartupPlaceholderForBundleIdentifier:' \
+    "opening must use the real native Surface without a static startup card"
 
 for required in \
     'MFSmallWindowStartupRoleLightweight' \
@@ -110,7 +100,7 @@ for required in \
     'presentation.miniRoleScale' \
     'presentation.chromeHeight'; do
     require "$MF_STARTUP_ROLE" "$required" \
-        "Lightweight and Mini placeholders must share unified geometry: $required"
+        "Initial Lightweight and Mini must share unified geometry: $required"
 done
 
 echo "MFDirectSceneLaunchSourceTests passed"

@@ -636,3 +636,19 @@ MFSmallWindowInteractionRect MFKeyboardCarrierNativeKeyboardFrame(
     };
     return MFInteractionRectIntersection(nativeFrame, hostBounds);
 }
+
+MFSmallWindowInteractionRect MFKeyboardCarrierVisualFrameForReference(
+    MFSmallWindowInteractionRect display, MFSmallWindowInteractionRect reference,
+    MFSmallWindowInteractionRect keyboard) {
+    if (!MFInteractionRectHasPositiveFiniteSize(display) || !MFInteractionRectHasPositiveFiniteSize(reference) ||
+        !MFInteractionRectHasPositiveFiniteSize(keyboard)) return (MFSmallWindowInteractionRect){0};
+    if (display.width<display.height && reference.width<reference.height)
+        return MFKeyboardCarrierDefaultVisualFrame(display,keyboard);
+    double unit=fmin(display.width,display.height)/393.0;
+    double width=reference.width*(359.0/393.0);
+    double height=reference.width<reference.height ? reference.height*(231.0/852.0) : keyboard.height*width/reference.width;
+    double fit=fmin(1.0,fmin((display.width-34.0*unit)/width,(display.height-24.0*unit)/height));
+    width*=fit;height*=fit;
+    return (MFSmallWindowInteractionRect){display.x+display.width-17.0*unit-width,
+        display.y+display.height-12.0*unit-height,width,height};
+}

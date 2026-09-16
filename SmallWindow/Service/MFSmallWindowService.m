@@ -1,9 +1,16 @@
+#import "MFSmallWindowInterfaceOrientation.h"
+#import "Runtime/MFCandidateIdentity.h"
 #import "MFSmallWindowService.h"
+#import "Runtime/MFContentLayout.h"
 #import "MFVersion.h"
 #import "Runtime/MFSceneStateBridge.h"
+#import "Runtime/MFContentLayout.h"
+#import "Runtime/MFCameraAccessState.h"
+#import "Barrage/MFBarrageEventBridge.h"
 #import "Runtime/MFKeyboardStateBridge.h"
 #import "QuickReply/MFPlatformQuickReplyTransport.h"
 #import "QuickReply/MFQuickReplyPlatform.h"
+#import "QuickReply/MFQuickSessionDockCoordinator.h"
 
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
@@ -14,9 +21,11 @@
 
 #import "MFSmallWindowShellPresenter.h"
 #import "MFKeyboardCarrierController.h"
-#import "MFStartupPlaceholderController.h"
 #import "MFIOS17SceneSessionProvider.h"
 #import "MFSceneSurfaceHandoffSessionProvider.h"
+#import "MFSmallWindowInteractiveShrink.h"
+#import "MFFullscreenShrinkGestureRecognizer.h"
+#import "MFExistingSceneSessionProvider.h"
 #import "MFSceneSurfaceColdCandidate.h"
 #import "MFSceneSurfaceHandoffRegistry.h"
 #import "MFSceneOwnerHandoffController.h"
@@ -35,6 +44,7 @@
 #import "MFSmallWindowNativeSurfaceReadiness.h"
 #import "MFSmallWindowOrientationGeometry.h"
 #import "MFSmallWindowPresentationGeometry.h"
+#import "MFSmallWindowTransitionGeometry.h"
 #import "MFSmallWindowReportStore.h"
 #import "MFSmallWindowStartupRoleGeometry.h"
 #import "MFSmallWindowSessionContext.h"
@@ -43,6 +53,7 @@
 #import "MFSmallWindowSurfaceLease.h"
 #import "MFSmallWindowWorkspaceIssuanceGate.h"
 #import "MFSceneTaskLifecycleBridge.h"
+#import "Runtime/MFAsyncOperationPolicy.h"
 #import "MFSystemLockState.h"
 #import "MFWorkspaceHandoffTransaction.h"
 #import "MFWorkspaceRouteObserver.h"
@@ -157,17 +168,6 @@ static id MFSmallWindowInstalledApplicationForBundleIdentifier(
     }
 }
 
-static MFSmallWindowStartupRole MFSmallWindowStartupRoleForContext(
-        MFSmallWindowSessionContext *context) {
-    if (context.pendingInitialPresentation !=
-            MFSmallWindowInitialPresentationMini) {
-        return MFSmallWindowStartupRoleLightweight;
-    }
-    return context.pendingMiniAnchorSideValid &&
-        context.pendingMiniAnchorSide == MFSmallWindowMiniAnchorSideLeft
-            ? MFSmallWindowStartupRoleMiniLeft
-            : MFSmallWindowStartupRoleMiniRight;
-}
 
 static NSString *MFSmallWindowNativeLayerSignature(
     NSDictionary<NSString *, id> *sessionSnapshot
@@ -291,6 +291,7 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 @end
 
 @interface MFSmallWindowService ()
+- (void)reconcileContentLayoutForWorker:(MFSmallWindowService *)worker state:(nullable NSDictionary *)state;
 
 @property (nonatomic, strong) MFIOS17SceneSessionProvider *sessionProvider;
 @property (nonatomic, strong) MFSmallWindowLauncherController *launcherController;
@@ -308,6 +309,8 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 // immutable worker whose mutable owner/presentation state lives in `context`.
 // A worker is never rebound to another bundle identifier.
 @property (nonatomic, assign) BOOL routerMode;
+@property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *pendingRoleRequest;
+@property (nonatomic, assign) BOOL pendingFloatingIntentDrainScheduled;
 @property (nonatomic, weak, nullable) MFSmallWindowService *router;
 @property (nonatomic, strong, nullable) MFSmallWindowSessionRegistry
     *sessionRegistry;
@@ -325,6 +328,11 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 @property (nonatomic, assign) BOOL pendingLauncherIntentDrainScheduled;
 @property (nonatomic, assign) BOOL keepAliveCloseInFlight;
 @property (nonatomic, assign) BOOL keepAliveCloseSupersededByLauncher;
+@property (nonatomic, strong) MFSmallWindowRequestOutcome
+    *activeNotificationOutcome;
+@property (nonatomic, copy) NSString *routerTransitionNotificationRequestIdentifier;
+@property (nonatomic, copy) void (^notificationOutcomeHandler)(
+    NSDictionary<NSString *, id> *snapshot);
 @property (nonatomic, assign) BOOL routerTransitionInFlight;
 @property (nonatomic, copy, nullable) NSString *routerTransitionBundleIdentifier;
 @property (nonatomic, assign) NSUInteger routerTransitionGeneration;
@@ -338,6 +346,9 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 @property (nonatomic, copy, nullable) NSString
     *pendingInteractiveReplacementBundleIdentifier;
 @property (nonatomic, copy, nullable) NSString *fullscreenTargetBundleIdentifier;
+@property (nonatomic, strong) MFSmallWindowInteractiveShrink *interactiveShrink;
+@property (nonatomic, weak) MFFullscreenShrinkGestureRecognizer *lastFullscreenShrinkRecognizer;
+@property (nonatomic, assign) NSUInteger lastFullscreenShrinkIntentSequence;
 @property (nonatomic, copy, nullable) NSString
     *pendingInitialMiniBundleIdentifier;
 @property (nonatomic, assign) MFSmallWindowMiniAnchorSide
@@ -350,6 +361,7 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 @property (nonatomic, assign) NSUInteger lockStateRecoveryDebounceGeneration;
 @property (nonatomic, assign) BOOL lockStateRecoveryWitnessArmed;
 @property (nonatomic, assign) BOOL lockStateRecoveryInFlight;
+@property (nonatomic, assign) NSUInteger lockStateRecoveryOperationGeneration;
 @property (nonatomic, assign) BOOL lockStateRecoveryVisualFreezeActive;
 @property (nonatomic, assign) NSUInteger lockStateRecoveryVisualFreezeSequence;
 @property (nonatomic, assign) NSUInteger lockStateRecoveryWitnessSequence;
@@ -388,6 +400,25 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 - (void)stageNotificationConversationIdentifier:
     (nullable NSString *)conversationIdentifier
                                          forWorker:(MFSmallWindowService *)worker;
+- (void)routeOpenBundleIdentifier:(NSString *)bundleIdentifier
+                        fromSource:(MFSmallWindowRequestSource)source
+            conversationIdentifier:(nullable NSString *)conversationIdentifier
+     notificationRequestIdentifier:(nullable NSString *)requestIdentifier;
+- (void)routeOpenBundleIdentifier:(NSString *)bundleIdentifier
+                        fromSource:(MFSmallWindowRequestSource)source
+            conversationIdentifier:(nullable NSString *)conversationIdentifier
+     notificationRequestIdentifier:(nullable NSString *)requestIdentifier
+        operationRequestIdentifier:(nullable NSString *)operationIdentifier;
+- (void)publishNotificationRequestOutcome:(MFSmallWindowRequestOutcome *)outcome;
+- (void)prepareForUserDockSelectionFromWorker:(MFSmallWindowService *)worker;
+- (void)finishNotificationRequestWithIdentifier:(nullable NSString *)identifier
+                                        reason:(NSString *)reason
+                                    superseded:(BOOL)superseded;
+- (void)commitNotificationRequestForWorker:(MFSmallWindowService *)worker;
+- (void)finishNotificationConversationForWorker:(MFSmallWindowService *)worker
+                              requestIdentifier:(NSString *)identifier
+                                        success:(BOOL)success
+                                         reason:(NSString *)reason;
 - (void)attemptNotificationConversationActivationForWorker:
     (MFSmallWindowService *)worker
                                            opaqueHandle:(NSString *)opaqueHandle
@@ -414,6 +445,17 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 - (void)routeFullscreenShrinkBundleIdentifier:(NSString *)bundleIdentifier
                                    anchorSide:(MFSmallWindowMiniAnchorSide)side;
 - (void)rollbackPendingOpeningDemotionWithReason:(NSString *)reason;
+- (NSArray<NSValue *> *)globalInputExclusionRectsForPresenter:(MFSmallWindowShellPresenter *)presenter;
+- (void)requestRoleChangeForWorker:(MFSmallWindowService *)worker action:(MFSmallWindowRoleAction)action;
+- (BOOL)drainPendingRoleRequest;
+- (NSString *)floatingIntentDeferralReason;
+- (void)supersedePendingOpenContinuationsWithReason:(NSString *)reason;
+- (void)schedulePendingFloatingIntentDrain;
+- (void)executeRoleChangeForWorker:(MFSmallWindowService *)worker action:(MFSmallWindowRoleAction)action replay:(BOOL)replay;
+- (void)performMinimizeActiveWindow;
+- (void)performRestoreMinimizedActiveWindow;
+- (void)performHideActiveWindowAtEdge;
+
 - (void)requestCloseWorker:(MFSmallWindowService *)worker
                      reason:(NSString *)reason;
 - (void)invalidateWorkerForDestroyedScene:(MFSmallWindowService *)worker
@@ -478,6 +520,7 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 - (void)drainPendingRouterRequest;
 - (BOOL)enqueueLatestPendingOpenRequest:
     (NSDictionary<NSString *, id> *)request;
+- (void)enqueueCloseForRecord:(MFSmallWindowSessionRecord *)record reason:(NSString *)reason;
 - (BOOL)beginNextPendingRouterClose;
 - (BOOL)synchronizeRecordForWorker:(MFSmallWindowService *)worker
                         presentation:(MFSmallWindowSessionPresentation)presentation;
@@ -528,14 +571,6 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 - (void)restoreMinimizedActiveWindow;
 - (void)hideActiveWindowAtEdge;
 - (void)enterFullscreen;
-- (void)showStartupPlaceholderForBundleIdentifier:
-    (NSString *)bundleIdentifier;
-- (void)reconcileStartupPlaceholderForBundleIdentifier:(NSString *)bundleIdentifier
-                                  nativeHostSize:(CGSize)nativeHostSize
-                                       presenter:
-        (MFSmallWindowShellPresenter *)presenter;
-- (void)hideStartupPlaceholder;
-- (void)hideStartupPlaceholderAnimated:(BOOL)animated;
 - (void)waitForSurfaceForCoordinator:(MFSmallWindowCoordinator *)coordinator
                     bundleIdentifier:(NSString *)bundleIdentifier
                           generation:(NSUInteger)generation
@@ -705,7 +740,7 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
                                   session:
         (id<MFHostedSceneSession>)session
                                    reason:(NSString *)reason;
-- (void)requestUnderlayRestorationForKeepAliveCloseBundleIdentifier:
+- (void)preserveCurrentWorkspaceForKeepAliveCloseBundleIdentifier:
         (NSString *)bundleIdentifier
                                                             record:
         (nullable MFSmallWindowSessionRecord *)record;
@@ -746,17 +781,39 @@ static void MFSmallWindowServiceLockStateCallback(
 
 @implementation MFSmallWindowService
 
+// The worker owns feature integration; assigning a Context property does not
+// start or bind another business component.
+- (void)replacePresenter:(MFSmallWindowShellPresenter *)presenter
+              inContext:(MFSmallWindowSessionContext *)context {
+    NSAssert(NSThread.isMainThread, @"Presenter binding is main-thread-owned");
+    if (context == nil || context.presenter == presenter) return;
+    MFSmallWindowShellPresenter *previous = context.presenter;
+    BOOL ownsDock = MFQuickReplyPlatformFromBundleIdentifier(
+        context.bundleIdentifier) != MFQuickReplyPlatformUnknown;
+    MFQuickSessionDockCoordinator *dock = ownsDock ?
+        [MFQuickSessionDockCoordinator coordinatorForBundleIdentifier:
+            context.bundleIdentifier] : nil;
+    if (ownsDock) {
+        [dock start];
+        if (previous != nil) [dock detachPresenterIfCurrent:previous];
+    }
+    context.presenter = presenter;
+    if (ownsDock && presenter != nil) [dock attachPresenter:presenter];
+}
+
 // Responsibility slices remain in this translation unit so private state,
 // callback order, generation gates, and system-owner transactions stay unchanged.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wnullability-completeness"
 #include "MFSmallWindowService+LockRecovery.inc"
-#include "MFSmallWindowService+StartupPlaceholder.inc"
 #include "MFSmallWindowService+SurfaceReadiness.inc"
 #include "MFSmallWindowService+Reporting.inc"
+#include "MFSmallWindowService+Diagnostics.inc"
 #include "MFSmallWindowService+Lifecycle.inc"
 #include "MFSmallWindowService+OpenFailure.inc"
+#include "MFSmallWindowService+NotificationOutcome.inc"
 #include "MFSmallWindowService+Router.inc"
+#include "MFSmallWindowService+NativeApplication.inc"
 #include "MFSmallWindowService+ExternalHandoff.inc"
 #include "MFSmallWindowService+RoleContracts.inc"
 #include "MFSmallWindowService+BootstrapWorkspaceLaunch.inc"
@@ -764,6 +821,7 @@ static void MFSmallWindowServiceLockStateCallback(
 #include "MFSmallWindowService+ColdBootstrapHandoff.inc"
 #include "MFSmallWindowService+BootstrapHandoff.inc"
 #include "MFSmallWindowService+OpenPipeline.inc"
+#include "MFSmallWindowService+RoleInteraction.inc"
 #include "MFSmallWindowService+RolePresentation.inc"
 #include "MFSmallWindowService+FullscreenHandoff.inc"
 #include "MFSmallWindowService+Close.inc"

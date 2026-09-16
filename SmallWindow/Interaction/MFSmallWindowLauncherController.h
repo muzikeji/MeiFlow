@@ -163,10 +163,7 @@ typedef void (^MFSmallWindowLauncherInteractionHandler)(
     NSString *event,
     NSDictionary<NSString *, id> *details
 );
-typedef void (^MFSmallWindowFullscreenShrinkHandler)(
-    NSString *bundleIdentifier,
-    MFSmallWindowLauncherMiniAnchorSide side
-);
+
 
 // The persistent shells and visible Launcher controls share one narrow
 // MeiFlow tier above the verified FloatingDock level. Launcher baseline stays
@@ -228,18 +225,20 @@ static inline double MFSmallWindowLauncherWindowLevelForState(
         MFSmallWindowLauncherWindowLevelOffsetForState(state);
 }
 
+@class MFFullscreenShrinkGestureRecognizer;
 @interface MFSmallWindowLauncherController : NSObject
+@property (nonatomic, copy, nullable) void (^fullscreenShrinkProgressHandler)(MFFullscreenShrinkGestureRecognizer *gesture);
 
 @property (nonatomic, copy, nullable) MFSmallWindowLaunchHandler launchHandler;
+@property (nonatomic, copy, nullable) void (^appSelectionExpansionHandler)(BOOL expanded);
+@property (nonatomic, assign, readonly) BOOL appSelectionExpanded;
 @property (nonatomic, copy, nullable) MFSmallWindowLauncherInteractionHandler
     interactionEventHandler;
-// Fixed portrait Fullscreen -> Mini route. Gesture ownership remains delayed
-// until the diagonal classifier commits so an ordinary Home swipe can pass.
-@property (nonatomic, copy, nullable) MFSmallWindowFullscreenShrinkHandler
-    fullscreenShrinkHandler;
+
 
 - (void)start;
 - (void)reloadPreferences;
+- (NSArray<NSValue *> *)globalManagementInputRects;
 - (void)refreshOrientationForReason:(NSString *)reason;
 - (void)setHiddenForActiveWindow:(BOOL)hidden;
 - (void)setLandscapeQuickSessionDockVisible:(BOOL)visible;

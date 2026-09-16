@@ -7,13 +7,19 @@ MFSmallWindowOpenRoute MFSmallWindowResolveOpenRoute(
         return MFSmallWindowOpenRouteRejected;
     }
 
-    if (inputs.exactBackgroundCrossAspectBootstrapEligible) {
-        return MFSmallWindowOpenRouteCrossAspectBootstrapHandoff;
+    // Native capability includes exact retained background Scenes. A retained
+    // Scene without this capability does not gain a Workspace bootstrap path.
+    if (inputs.directExistingSceneContractAvailable) {
+        return inputs.exactSceneIdentityAvailable &&
+            inputs.interactiveUnderlayRequired && !inputs.targetIsCurrentWorkspaceOwner
+            ? MFSmallWindowOpenRouteDirectExistingScene : MFSmallWindowOpenRouteRejected;
     }
-
-    if (inputs.authoritativeColdCrossAspectBootstrapEligible) {
-        return MFSmallWindowOpenRouteCrossAspectColdBootstrapHandoff;
+    if (inputs.directColdSceneContractAvailable) {
+        return !inputs.exactSceneIdentityAvailable && inputs.interactiveUnderlayRequired &&
+            !inputs.targetIsCurrentWorkspaceOwner ? MFSmallWindowOpenRouteDirectColdScene : MFSmallWindowOpenRouteRejected;
     }
+    if (inputs.exactBackgroundCrossAspectBootstrapEligible) return MFSmallWindowOpenRouteCrossAspectBootstrapHandoff;
+    if (inputs.authoritativeColdCrossAspectBootstrapEligible) return MFSmallWindowOpenRouteCrossAspectColdBootstrapHandoff;
 
     if (inputs.crossAspectWorkspaceBootstrapRequired) {
         return MFSmallWindowOpenRouteRejected;
@@ -44,6 +50,8 @@ bool MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease(
 ) {
     switch (route) {
         case MFSmallWindowOpenRouteDirectSystemScene:
+        case MFSmallWindowOpenRouteDirectExistingScene:
+        case MFSmallWindowOpenRouteDirectColdScene:
             return !sourceOwnerLive;
         case MFSmallWindowOpenRouteCrossAspectBootstrapHandoff:
         case MFSmallWindowOpenRouteCrossAspectColdBootstrapHandoff:
@@ -58,15 +66,17 @@ bool MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease(
 
 bool MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition(
     MFSmallWindowOpenRoute route,
-    bool bootstrapSourceReleased
+    bool sourceOwnerReleased
 ) {
     switch (route) {
         case MFSmallWindowOpenRouteDirectSystemScene:
-        case MFSmallWindowOpenRouteExactOwnerHandoff:
+        case MFSmallWindowOpenRouteDirectExistingScene:
+        case MFSmallWindowOpenRouteDirectColdScene:
             return true;
+        case MFSmallWindowOpenRouteExactOwnerHandoff:
         case MFSmallWindowOpenRouteCrossAspectBootstrapHandoff:
         case MFSmallWindowOpenRouteCrossAspectColdBootstrapHandoff:
-            return bootstrapSourceReleased;
+            return sourceOwnerReleased;
         case MFSmallWindowOpenRouteRejected:
             return false;
     }
@@ -77,6 +87,10 @@ const char *MFSmallWindowOpenRouteName(MFSmallWindowOpenRoute route) {
     switch (route) {
         case MFSmallWindowOpenRouteDirectSystemScene:
             return "direct-system-scene";
+        case MFSmallWindowOpenRouteDirectExistingScene:
+            return "direct-existing-scene";
+        case MFSmallWindowOpenRouteDirectColdScene:
+            return "direct-cold-scene";
         case MFSmallWindowOpenRouteCrossAspectBootstrapHandoff:
             return "cross-aspect-bootstrap-handoff";
         case MFSmallWindowOpenRouteCrossAspectColdBootstrapHandoff:

@@ -19,7 +19,7 @@
         self.router.workersByBundle[context.bundleIdentifier] == self;
 }
 
-- (void)minimizeActiveWindow {
+- (void)performMinimizeActiveWindow {
     if (self.context.coordinator.state != MFSmallWindowStateLightweight) {
         return;
     }
@@ -38,44 +38,6 @@
                        terminal:NO];
         [self.router requestCloseWorker:self
                                  reason:@"minimize-source-contract-invalid"];
-        return;
-    }
-    MFSmallWindowSessionRecord *interactiveRecord =
-        [self.router.sessionRegistry recordForBundleIdentifier:
-            self.context.bundleIdentifier];
-    MFSmallWindowSessionRecord *mountedRecord =
-        self.router.sessionRegistry.mountedRecord;
-    if (mountedRecord != nil && mountedRecord != interactiveRecord) {
-        if (self.router.routerTransitionInFlight) {
-            [self recordReportEvent:@"minimize-role-exchange-rejected"
-                            details:@{@"reason": @"global-transition-in-flight"}
-                           terminal:NO];
-            return;
-        }
-        self.router.routerTransitionInFlight = YES;
-        self.router.routerTransitionBundleIdentifier =
-            self.context.bundleIdentifier;
-        self.router.routerTransitionGeneration += 1;
-        self.router.routerTransitionRequiresGeneration = NO;
-        [self.router reconcileKeyboardExternalizationStateForReason:
-            @"minimize-role-exchange-started"];
-        [self.router.launcherController setInputSuppressedForTransition:YES];
-        NSError *exchangeError = nil;
-        BOOL exchanged = [self.router
-            exchangeInteractiveRecord:interactiveRecord
-                     withMountedRecord:mountedRecord
-          preserveInteractivePendingAnchor:YES
-                                  error:&exchangeError];
-        [self recordReportEvent:(exchanged ? @"minimize-role-exchanged" :
-            @"minimize-role-exchange-failed")
-                        details:@{
-            @"mountedBundleIdentifier": mountedRecord.bundleIdentifier ?: @"",
-            @"error": exchangeError.localizedDescription ?: @""
-        }
-                       terminal:NO];
-        [self.router finishRouterTransitionForBundleIdentifier:
-            self.context.bundleIdentifier reason:(exchanged ?
-                @"minimize-role-exchanged" : @"minimize-role-exchange-failed")];
         return;
     }
     NSError *error = nil;
@@ -128,7 +90,7 @@
     }
 }
 
-- (void)restoreMinimizedActiveWindow {
+- (void)performRestoreMinimizedActiveWindow {
     if (self.context.coordinator.state != MFSmallWindowStateEdgeHidden) {
         return;
     }
@@ -203,7 +165,7 @@
     }
 }
 
-- (void)hideActiveWindowAtEdge {
+- (void)performHideActiveWindowAtEdge {
     if (self.context.coordinator.state != MFSmallWindowStateMini) {
         return;
     }
@@ -271,4 +233,14 @@
             }
         }
     }
+}
+
+- (void)minimizeActiveWindow {
+    [self.router requestRoleChangeForWorker:self action:MFSmallWindowRoleActionMinimize];
+}
+- (void)restoreMinimizedActiveWindow {
+    [self.router requestRoleChangeForWorker:self action:MFSmallWindowRoleActionRestoreMini];
+}
+- (void)hideActiveWindowAtEdge {
+    [self.router requestRoleChangeForWorker:self action:MFSmallWindowRoleActionHideAtEdge];
 }

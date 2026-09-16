@@ -1,4 +1,5 @@
 #import "MFSmallWindowDisplayCoordinateMapper.h"
+#import <QuartzCore/QuartzCore.h>
 
 #import "MFSmallWindowDisplayBasisGeometry.h"
 
@@ -70,4 +71,42 @@ BOOL MFSmallWindowResolveDisplayTransformForView(
         };
     }
     return YES;
+}
+
+CGRect MFSmallWindowPhysicalRectForView(UIView *view, CGRect rect) {
+    UIWindow *window = view.window;
+    if (window == nil || CGRectIsNull(rect) || CGRectIsEmpty(rect)) {
+        return CGRectZero;
+    }
+    CALayer *source = view.layer;
+    CALayer *destination = window.layer;
+    if (source.presentationLayer != nil && destination.presentationLayer != nil) {
+        source = source.presentationLayer;
+        destination = destination.presentationLayer;
+    }
+    CGRect local = [source convertRect:rect toLayer:destination];
+    return [window convertRect:local toCoordinateSpace:window.screen.coordinateSpace];
+}
+
+CGPoint MFSmallWindowPhysicalPointForView(UIView *view, CGPoint point) {
+    return [view convertPoint:point toCoordinateSpace:view.window.screen.coordinateSpace];
+}
+
+CGPoint MFSmallWindowViewPointForPhysicalPoint(UIView *view, CGPoint point) {
+    return [view convertPoint:point fromCoordinateSpace:view.window.screen.coordinateSpace];
+}
+
+CGPoint MFSmallWindowPhysicalVectorForView(UIView *view, CGPoint vector) {
+    CGPoint zero = MFSmallWindowPhysicalPointForView(view, CGPointZero);
+    CGPoint tip = MFSmallWindowPhysicalPointForView(view, vector);
+    return CGPointMake(tip.x - zero.x, tip.y - zero.y);
+}
+
+CGRect MFSmallWindowPhysicalSafeBoundsForView(UIView *view) {
+    CGRect display = view.window.screen.coordinateSpace.bounds;
+    CGRect local = view.safeAreaLayoutGuide.layoutFrame;
+    CGRect safe = CGRectIsEmpty(local) ? display :
+        [view convertRect:local toCoordinateSpace:view.window.screen.coordinateSpace];
+    CGRect intersection = CGRectIntersection(display, safe);
+    return CGRectIsEmpty(intersection) ? display : intersection;
 }

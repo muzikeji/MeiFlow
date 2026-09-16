@@ -1,0 +1,68 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#include <assert.h>
+static NSString *MFLauncherMoreItemIdentifier=@"more";
+static CGFloat MFLauncherAppIconSize=40;
+static CGFloat MFSmallWindowVerticalSlotPitch(CGFloat w,CGFloat h){(void)w;(void)h;return 48;}
+static NSString *NSStringFromCGRect(CGRect r){return [NSString stringWithFormat:@"%g,%g",r.origin.x,r.origin.y];}
+static NSString *NSStringFromCGPoint(CGPoint p){return [NSString stringWithFormat:@"%g,%g",p.x,p.y];}
+enum {UIControlEventTouchUpInside=1,MFSmallWindowRequestSourceFloatingOrb,MFSmallWindowLauncherMiniAnchorSideRight};
+@interface UIScreen:NSObject
+@property id coordinateSpace;
++ (instancetype)mainScreen;
+@end
+@implementation UIScreen
++ (instancetype)mainScreen{static id s;if(!s)s=[self new];return s;}
+@end
+@interface Scene:NSObject @property UIScreen*screen; @end
+@implementation Scene @end
+@interface UIView:NSObject
+@property CGRect frame,bounds;
+@property CGSize contentSize;
+@property CGPoint contentOffset;
+@property NSString *accessibilityIdentifier;
+@property(weak) UIView*superview;
+@property Scene*windowScene;
+- (void)removeFromSuperview;
+- (void)addSubview:(UIView *)view;
+- (void)addTarget:(id)target action:(SEL)action forControlEvents:(NSUInteger)events;
+- (CGPoint)convertPoint:(CGPoint)p toView:(id)view;
+- (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id)space;
+@end
+@implementation UIView
+- (void)removeFromSuperview{self.superview=nil;}
+- (void)addSubview:(UIView *)view{view.superview=self;}
+- (void)addTarget:(id)t action:(SEL)a forControlEvents:(NSUInteger)e{(void)t;(void)a;(void)e;}
+- (CGPoint)convertPoint:(CGPoint)p toView:(id)view{(void)view;return p;}
+- (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id)space{(void)space;return p;}
+@end
+@interface UIButton:UIView @end
+@implementation UIButton @end
+@interface Launcher:NSObject
+@property NSArray<NSString*> *configured,*landscapeRailItemIdentifiers;
+@property NSArray<UIButton*>*landscapeRailButtons;
+@property UIView *landscapeRailScrollView,*rootView,*window;
+@property NSString *landscapeRailHitContractSignature;
+@property NSUInteger selections,more;
+@end
+@implementation Launcher
+- (NSArray*)quickItemIdentifiers{return self.configured;}
+- (UIButton*)moreButtonWithSize:(CGFloat)size{(void)size;UIButton*b=[UIButton new];b.accessibilityIdentifier=MFLauncherMoreItemIdentifier;return b;}
+- (UIButton*)quickItemButtonForIdentifier:(NSString*)identifier size:(CGFloat)size{(void)size;UIButton*b=[UIButton new];b.accessibilityIdentifier=identifier;return b;}
+- (void)setLandscapeRailRequestedVisible:(BOOL)v animated:(BOOL)a reason:(NSString*)reason{(void)v;(void)a;(void)reason;}
+- (void)showAppPanelForSource:(NSUInteger)s preferredMiniSide:(NSUInteger)side anchorSideValid:(BOOL)v{(void)s;(void)side;(void)v;self.more++;}
+- (void)commitQuickItemIdentifier:(NSString*)identifier source:(NSUInteger)s preferredMiniSide:(NSUInteger)side anchorSideValid:(BOOL)v{(void)identifier;(void)s;(void)side;(void)v;self.selections++;}
+/* METHODS */
+@end
+int main(void){@autoreleasepool{
+ Launcher*l=[Launcher new];l.landscapeRailScrollView=[UIView new];l.rootView=[UIView new];l.window=[UIView new];l.configured=@[@"A",@"B"];[l rebuildLandscapeRailButtons];UIButton*old=l.landscapeRailButtons[0];
+ // Changes while hidden, including equal-count replacements and reordering.
+ l.configured=@[@"B",@"C"];[l synchronizeLandscapeRailCatalog];assert(([l.landscapeRailItemIdentifiers isEqual:@[@"B",@"C",@"more"]]));
+ [l landscapeRailButtonTapped:old];assert(l.selections==0);
+ UIButton*stable=l.landscapeRailButtons[0];[l synchronizeLandscapeRailCatalog];assert(l.landscapeRailButtons[0]==stable);
+ [l landscapeRailButtonTapped:stable];assert(l.selections==1);
+ l.configured=@[@"C",@"B"];[l synchronizeLandscapeRailCatalog];assert([l.landscapeRailButtons[0].accessibilityIdentifier isEqual:@"C"]);
+ UIButton*removed=l.landscapeRailButtons[0];l.configured=@[];[l landscapeRailButtonTapped:removed];assert(l.selections==1);
+ [l synchronizeLandscapeRailCatalog];assert(l.landscapeRailButtons.count==1);[l landscapeRailButtonTapped:l.landscapeRailButtons[0]];assert(l.more==1);
+ puts("PASS actual rail synchronization: hidden change, same-count replacement, order, stable cache and stale callback refusal");
+}}

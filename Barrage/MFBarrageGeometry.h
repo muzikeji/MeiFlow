@@ -16,4 +16,11 @@ double MFBarrageFollowingStartX(double baseStartX,
 size_t MFBarrageLaneWithEarliestStart(const double *candidateStartXs,
                                       size_t laneCount);
 
+// Admission bounds the active animations and the extra offscreen wait caused
+// by following another item. It does not change normal animation speed.
+int MFBarrageScheduleCanAdmit(size_t activeCount, size_t maximumActiveCount,
+                             double baseStartX, double candidateStartX,
+                             double pointsPerSecond,
+                             double maximumWaitSeconds);
+
 #endif

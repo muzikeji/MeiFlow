@@ -48,6 +48,27 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowSessionSelectionKind) {
 
 @end
 
+typedef NS_ENUM(NSUInteger, MFSmallWindowRoleAction) {
+    MFSmallWindowRoleActionMinimize = 0,
+    MFSmallWindowRoleActionYieldToWorkspace,
+    MFSmallWindowRoleActionHideAtEdge,
+    MFSmallWindowRoleActionRestoreMini,
+    MFSmallWindowRoleActionFullscreen
+};
+typedef NS_ENUM(NSUInteger, MFSmallWindowRoleChangeKind) {
+    MFSmallWindowRoleChangeRejected = 0,
+    MFSmallWindowRoleChangeMove,
+    MFSmallWindowRoleChangeExchange,
+    MFSmallWindowRoleChangeRetireThenMove,
+    MFSmallWindowRoleChangeEnterFullscreen
+};
+@interface MFSmallWindowRoleChangePlan : NSObject
+@property (nonatomic, assign, readonly) MFSmallWindowRoleChangeKind kind;
+@property (nonatomic, assign, readonly) MFSmallWindowSessionPresentation targetPresentation;
+@property (nonatomic, strong, readonly, nullable) MFSmallWindowSessionRecord *otherRecord;
+@property (nonatomic, copy, readonly) NSString *rejectionReason;
+@end
+
 // A plan is read-only and makes every required role change explicit. The
 // caller completes shell/owner work before committing registry mutations.
 @interface MFSmallWindowSessionSelectionPlan : NSObject
@@ -60,6 +81,7 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowSessionSelectionKind) {
     MFSmallWindowSessionRecord *interactiveRecordToMount;
 @property (nonatomic, strong, readonly, nullable)
     MFSmallWindowSessionRecord *interactiveRecordToReplace;
+@property (nonatomic, strong, readonly, nullable) MFSmallWindowSessionRecord *miniRecordToReplace;
 @property (nonatomic, assign, readonly) BOOL requiresAtomicRoleExchange;
 @property (nonatomic, copy, readonly) NSString *rejectionReason;
 
@@ -75,11 +97,20 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowSessionSelectionKind) {
 @property (nonatomic, strong, readonly, nullable)
     MFSmallWindowSessionRecord *interactiveRecord;
 @property (nonatomic, strong, readonly, nullable)
+    MFSmallWindowSessionRecord *miniRecord;
+@property (nonatomic, strong, readonly, nullable)
+    MFSmallWindowSessionRecord *edgeHiddenRecord;
+// Compatibility name for the Mini role only; EdgeHidden has its own slot.
+@property (nonatomic, strong, readonly, nullable)
     MFSmallWindowSessionRecord *mountedRecord;
 
 - (instancetype)init NS_UNAVAILABLE;
 - (instancetype)initWithMaximumFloatingSessionCount:(NSUInteger)maximumCount
     NS_DESIGNATED_INITIALIZER;
+
+// Intent, not display orientation, determines conflicts and retirement.
+- (MFSmallWindowRoleChangePlan *)roleChangePlanForRecord:
+    (MFSmallWindowSessionRecord *)record action:(MFSmallWindowRoleAction)action;
 
 - (nullable MFSmallWindowSessionRecord *)recordForBundleIdentifier:
     (NSString *)bundleIdentifier;
@@ -88,6 +119,8 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowSessionSelectionKind) {
 - (MFSmallWindowSessionSelectionPlan *)selectionPlanForBundleIdentifier:
     (NSString *)bundleIdentifier
                                              atDate:(NSDate *)date;
+
+- (MFSmallWindowSessionSelectionPlan *)miniSelectionPlanForBundleIdentifier:(NSString *)bundleIdentifier atDate:(NSDate *)date;
 
 // Admission creates a transaction-owned None record. The caller commits a
 // concrete presentation (or WorkspaceFull retention) before clearing
@@ -106,7 +139,7 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowSessionSelectionKind) {
          presentation:(MFSmallWindowSessionPresentation)presentation
                 error:(NSError **)error;
 
-// Commits Mini/EdgeHidden -> Lightweight and Lightweight -> Mini as one
+// Commits Mini -> Lightweight and Lightweight -> Mini as one
 // synchronous registry mutation. The caller performs both shell transitions
 // first, then commits their roles here so no invalid intermediate registry
 // state is observable.

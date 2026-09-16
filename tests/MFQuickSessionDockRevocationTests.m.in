@@ -1,0 +1,95 @@
+#import <Foundation/Foundation.h>
+#include <assert.h>
+#import "MFQuickSessionDockInteractionPolicy.h"
+static const NSUInteger UIAccessibilityTraitButton=1,UIAccessibilityTraitSelected=2,UIAccessibilityTraitNotEnabled=4;
+static NSUInteger const UIGestureRecognizerStateBegan=1,UIGestureRecognizerStateChanged=2;
+@interface Gesture:NSObject
+@property NSUInteger state;
+@property BOOL enabled;
+@end
+@implementation Gesture @end
+@interface Scroll:NSObject
+@property(getter=isDragging) BOOL dragging;
+@property(getter=isDecelerating) BOOL decelerating;
+@property(strong) Gesture *panGestureRecognizer;
+@end
+@implementation Scroll @end
+@interface MFQuickSessionDockItem:NSObject
+@property(strong) id avatarImage;
+@property(copy) NSString *opaqueSessionHandle;
+@property(getter=isSelected) BOOL selected;
+@property BOOL activationAvailable,preferenceActionsAvailable;
+@end
+@implementation MFQuickSessionDockItem @end
+@interface MFQuickSessionAvatarControl:NSObject
+@property BOOL hidden,enabled;
+@property double alpha;
+@property NSUInteger accessibilityTraits;
+@property(copy) NSString *accessibilityHint;
+@property(strong) Gesture *pinGesture,*blacklistGesture;
+@property(copy) NSString *opaqueSessionHandle;
+@end
+@implementation MFQuickSessionAvatarControl @end
+@interface MFQuickSessionDockSnapshot:NSObject<NSCopying>
+@property NSUInteger revision;
+@property(copy) NSArray *items;
+@property(copy) NSString *pendingOpaqueSessionHandle;
+@property BOOL interactionEnabled;
+@end
+@implementation MFQuickSessionDockSnapshot
+- (id)copyWithZone:(NSZone*)zone{(void)zone;return self;}
+@end
+enum {MFQuickSessionDockLayoutAxisHorizontal,MFQuickSessionDockLayoutAxisVertical};
+@interface Dock:NSObject
+@property NSUInteger layoutAxis;
+@property(strong) Scroll *scrollView;
+@property BOOL hasAppliedSnapshot,hasDeferredSnapshot,deferredSnapshotAnimated,interactionEnabled;
+@property NSUInteger latestAppliedRevision;
+@property(strong) MFQuickSessionDockSnapshot *deferredSnapshot;
+@property(copy) NSArray<MFQuickSessionDockItem *> *displayItems;
+@property(copy) NSDictionary<NSString*,MFQuickSessionDockItem*> *interactionItemsByHandle;
+@property(copy) NSArray<MFQuickSessionAvatarControl*> *controls;
+@property(copy) NSString *locallyPendingHandle;
+@property(copy) BOOL(^selectionRequestHandler)(NSString*);
+- (void)applySnapshot:(MFQuickSessionDockSnapshot*)s animated:(BOOL)a;
+- (void)updateControlEnabledStates;
+@end
+@implementation Dock
+- (BOOL)selectionRequestPending{return self.locallyPendingHandle.length>0;}
+- (void)reconcileControlsAnimated:(BOOL)animated {
+ (void)animated;NSMutableArray *controls=[NSMutableArray new];
+ for(MFQuickSessionDockItem *item in self.displayItems){MFQuickSessionAvatarControl*c=[MFQuickSessionAvatarControl new];c.opaqueSessionHandle=item.opaqueSessionHandle;c.pinGesture=[Gesture new];c.blacklistGesture=[Gesture new];[controls addObject:c];}
+ self.controls=controls;[self updateControlEnabledStates];
+}
+
+
+/* PRODUCTION_METHODS */
+
+@end
+
+static MFQuickSessionDockItem *item(NSString *h,BOOL activation,BOOL prefs) {
+ MFQuickSessionDockItem*i=[MFQuickSessionDockItem new];i.opaqueSessionHandle=h;i.avatarImage=[NSObject new];i.activationAvailable=activation;i.preferenceActionsAvailable=prefs;return i;
+}
+static MFQuickSessionDockSnapshot *snapshot(NSUInteger revision,NSArray *items,BOOL enabled) {
+ MFQuickSessionDockSnapshot*s=[MFQuickSessionDockSnapshot new];s.revision=revision;s.items=items;s.interactionEnabled=enabled;return s;
+}
+int main(void){@autoreleasepool{
+ Dock*d=[Dock new];d.scrollView=[Scroll new];d.scrollView.panGestureRecognizer=[Gesture new];
+ [d applySnapshot:snapshot(1,@[item(@"a",YES,YES),item(@"b",YES,YES)],YES) animated:NO];
+ MFQuickSessionAvatarControl*a=d.controls[0],*b=d.controls[1];
+ d.scrollView.decelerating=YES;
+ [d applySnapshot:snapshot(2,@[],NO) animated:NO];
+ assert(!d.interactionEnabled && ![d hasRenderableItems] && !a.enabled && !a.pinGesture.enabled && a.hidden);
+ __block NSUInteger dispatched=0;d.selectionRequestHandler=^BOOL(NSString*h){(void)h;dispatched++;return NO;};
+ [d handleAvatarTap:a];assert(dispatched==0);
+ // Recover capabilities immediately while keeping the previous slot layout.
+ [d applySnapshot:snapshot(3,@[item(@"a",NO,NO),item(@"b",YES,YES)],YES) animated:NO];
+ assert(d.displayItems.count==2 && !a.enabled && !a.pinGesture.enabled && b.enabled);
+ [d handleAvatarTap:a];assert(dispatched==0);
+ [d handleAvatarTap:b];assert(dispatched==1 && d.locallyPendingHandle==nil && "rejected admission cannot leave a local pending lock");
+ [d applySnapshot:snapshot(4,@[item(@"b",YES,YES)],YES) animated:NO];
+ assert(a.hidden && !a.enabled && !a.pinGesture.enabled && [d itemForHandle:@"a"]==nil);
+ [d applySnapshot:snapshot(2,@[],NO) animated:NO];assert(d.interactionEnabled && [d itemForHandle:@"b"]!=nil);
+ d.scrollView.decelerating=NO;[d applyDeferredSnapshotIfReady];assert(d.displayItems.count==1 && [d.displayItems[0].opaqueSessionHandle isEqual:@"b"]);
+ puts("MFQuickSessionDockRevocationTests passed: immediate revocation, partial capabilities, removal, stale snapshots, rejected admission, deferred layout");
+}}

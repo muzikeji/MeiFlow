@@ -16,16 +16,15 @@ require() {
 
 require "$MF_CONTROLLER" '#import "../QuickReply/MFQuickReplyPseudonymPreferences.h"' \
     'QQ settings do not import pseudonymous preferences'
-require "$MF_CONTROLLER" 'isEqualToString:@"com.tencent.mqq"' \
+require "$MF_CONTROLLER" 'MFQuickReplyPseudonymPreferencesForBundleIdentifier(bundleIdentifier)' \
     'QQ settings lack a platform-isolated branch'
 require "$MF_CONTROLLER" 'blacklistedPseudonymsForKeyID:' \
     'QQ settings do not read the stable blacklist count'
-require "$MF_CONTROLLER" '@"恢复全部 QQ 会话"' \
+require "$MF_CONTROLLER" 'MFConversationBlacklistRestoreAllProperty' \
     'QQ settings do not expose restore-all'
 require "$MF_CONTROLLER" 'clearBlacklistedPseudonymsForKeyID:' \
     'restore-all does not clear the QQ v2 blacklist'
-require "$MF_CONTROLLER" '不保存会话名称或头像' \
-    'QQ settings do not state the privacy boundary'
+# Persistent data shape is covered by MFQQPseudonymousDockPreferencesTests.
 require "$MF_CONTROLLER" 'storeForPlatformBundleIdentifier:bundleIdentifier' \
     'legacy Douyin individual restore path was removed'
 

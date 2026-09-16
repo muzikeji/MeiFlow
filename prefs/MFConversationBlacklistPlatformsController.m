@@ -52,11 +52,25 @@ static UIImage *MFLiveRoundedSquareAvatarImage(NSData *avatarData) {
     }];
 }
 
+static NSArray<NSDictionary<NSString *, id> *> *MFLivePreviewItemsForBlacklist(
+    NSArray<NSDictionary<NSString *, id> *> *items,
+    NSSet<NSData *> *blacklisted
+) {
+    NSMutableArray<NSDictionary<NSString *, id> *> *filtered = [NSMutableArray array];
+    for (NSDictionary<NSString *, id> *item in items) {
+        if ([blacklisted containsObject:item[@"stableSessionPseudonym"]])
+            [filtered addObject:item];
+    }
+    return [filtered copy];
+}
+
 @interface MFPlatformConversationBlacklistController : PSListController
 @property (nonatomic, copy)
     NSArray<NSDictionary<NSString *, id> *> *livePreviewItems;
 @property (nonatomic, copy) NSString *livePreviewKeyID;
+@property (nonatomic, copy) NSString *livePreviewBundleIdentifier;
 @property (nonatomic, assign) BOOL livePreviewRequestInFlight;
+@property (nonatomic, assign) BOOL livePreviewRefreshPending;
 @end
 
 @implementation MFPlatformConversationBlacklistController
@@ -82,24 +96,29 @@ static UIImage *MFLiveRoundedSquareAvatarImage(NSData *avatarData) {
         NSSet<NSData *> *blacklisted = keyID.length == 36 ?
             [preferences blacklistedPseudonymsForKeyID:keyID] : [NSSet set];
         NSArray<NSDictionary<NSString *, id> *> *liveItems =
+            [self.livePreviewBundleIdentifier isEqualToString:bundleIdentifier] &&
             [self.livePreviewKeyID isEqualToString:keyID] ?
-                self.livePreviewItems : @[];
+                MFLivePreviewItemsForBlacklist(self.livePreviewItems, blacklisted) : @[];
         NSArray<NSDictionary<NSString *, id> *> *rows =
             MFQQBlacklistSettingsRows(blacklisted, liveItems);
+        NSUInteger loadedCount = 0;
+        for (NSDictionary<NSString *, id> *row in rows) {
+            if ([row[@"liveDataAvailable"] boolValue]) loadedCount += 1;
+        }
         PSSpecifier *group = [PSSpecifier groupSpecifierWithName:
             [NSString stringWithFormat:@"%@会话黑名单", platformName]];
         [group setProperty:blacklisted.count == 0 ?
             [NSString stringWithFormat:
                 @"当前没有被隐藏的%@会话。在%@头像 Dock 中向下滑动头像并确认即可加入。",
                 platformName, platformName] :
-            (liveItems.count > 0 ?
+            (loadedCount > 0 ?
                 [NSString stringWithFormat:
                     @"点击具体会话即可单独恢复。头像和昵称来自%@当前实时快照，已加载 %lu/%lu 个。",
                     platformName,
-                    (unsigned long)liveItems.count,
+                    (unsigned long)loadedCount,
                     (unsigned long)blacklisted.count] :
                 [NSString stringWithFormat:
-                    @"当前隐藏 %lu 个%@会话。正在异步读取当前头像和昵称；若资料未就绪，请先启动%@。",
+                    @"当前隐藏 %lu 个%@会话。尚未取得当前头像和昵称；可先启动%@后返回本页刷新。",
                     (unsigned long)blacklisted.count,
                     platformName, platformName])
                   forKey:PSFooterTextGroupKey];
@@ -217,17 +236,21 @@ static UIImage *MFLiveRoundedSquareAvatarImage(NSData *avatarData) {
 }
 
 - (void)refreshLivePreviewIfNeeded {
+    if (self.livePreviewRequestInFlight) {
+        self.livePreviewRefreshPending = YES;
+        return;
+    }
+    self.livePreviewRefreshPending = NO;
     NSString *bundleIdentifier = [self.specifier
         propertyForKey:MFConversationBlacklistPlatformBundleProperty];
     MFQuickReplyPseudonymPreferences *preferences =
         MFQuickReplyPseudonymPreferencesForBundleIdentifier(bundleIdentifier);
-    if (preferences == nil || self.livePreviewRequestInFlight) {
-        return;
-    }
+    if (preferences == nil) return;
     NSString *keyID = [preferences boundPseudonymKeyID];
     NSSet<NSData *> *blacklisted = keyID.length == 36 ?
         [preferences blacklistedPseudonymsForKeyID:keyID] : [NSSet set];
     if (keyID.length != 36 || blacklisted.count == 0) {
+        self.livePreviewBundleIdentifier = bundleIdentifier;
         self.livePreviewKeyID = keyID ?: @"";
         self.livePreviewItems = @[];
         return;
@@ -238,22 +261,52 @@ static UIImage *MFLiveRoundedSquareAvatarImage(NSData *avatarData) {
         bundleIdentifier, keyID, blacklisted,
         ^(NSArray<NSDictionary<NSString *, id> *> *items) {
         typeof(self) strongSelf = weakSelf;
-        if (strongSelf == nil) {
-            return;
-        }
+        if (strongSelf == nil) return;
+        BOOL refreshAgain = strongSelf.livePreviewRefreshPending;
+        strongSelf.livePreviewRefreshPending = NO;
         strongSelf.livePreviewRequestInFlight = NO;
+        NSString *currentBundle = [strongSelf.specifier
+            propertyForKey:MFConversationBlacklistPlatformBundleProperty];
         MFQuickReplyPseudonymPreferences *currentPreferences =
-            MFQuickReplyPseudonymPreferencesForBundleIdentifier(
-                bundleIdentifier);
-        if (![[currentPreferences boundPseudonymKeyID]
-                isEqualToString:keyID]) {
-            return;
+            MFQuickReplyPseudonymPreferencesForBundleIdentifier(currentBundle);
+        NSString *currentKeyID = [currentPreferences boundPseudonymKeyID];
+        NSSet<NSData *> *currentBlacklist = currentKeyID.length == 36 ?
+            [currentPreferences blacklistedPseudonymsForKeyID:currentKeyID] : [NSSet set];
+        BOOL sameScope = [currentBundle isEqualToString:bundleIdentifier] &&
+            [currentKeyID isEqualToString:keyID];
+        refreshAgain = refreshAgain || !sameScope ||
+            ![currentBlacklist isSubsetOfSet:blacklisted];
+        if (!refreshAgain) {
+            strongSelf.livePreviewBundleIdentifier = bundleIdentifier;
+            strongSelf.livePreviewKeyID = keyID;
+            strongSelf.livePreviewItems =
+                MFLivePreviewItemsForBlacklist(items, currentBlacklist);
+        } else if (!sameScope) {
+            strongSelf.livePreviewBundleIdentifier = currentBundle;
+            strongSelf.livePreviewKeyID = currentKeyID ?: @"";
+            strongSelf.livePreviewItems = @[];
+        } else {
+            // Preserve eligible known data while the newer refresh runs.
+            strongSelf.livePreviewItems =
+                MFLivePreviewItemsForBlacklist(strongSelf.livePreviewItems, currentBlacklist);
         }
-        strongSelf.livePreviewKeyID = keyID;
-        strongSelf.livePreviewItems = items;
         strongSelf->_specifiers = nil;
         [strongSelf reloadSpecifiers];
+        // reloadSpecifiers may itself start the current refresh.
+        if (refreshAgain && !strongSelf.livePreviewRequestInFlight)
+            [strongSelf refreshLivePreviewIfNeeded];
     });
+}
+
+- (void)presentBlacklistRestoreFailure {
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:@"无法恢复会话"
+                         message:@"恢复操作未完成，请稍后重试。"
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"好"
+                                             style:UIAlertActionStyleDefault
+                                           handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)tableView:(UITableView *)tableView
@@ -268,26 +321,22 @@ static UIImage *MFLiveRoundedSquareAvatarImage(NSData *avatarData) {
     MFQuickReplyPseudonymPreferences *livePreferences =
         MFQuickReplyPseudonymPreferencesForBundleIdentifier(bundleIdentifier);
     if ([[specifier propertyForKey:
-            MFConversationBlacklistRestoreAllProperty] boolValue] &&
-        livePreferences == nil) {
+            MFConversationBlacklistRestoreAllProperty] boolValue]) {
         [tableView deselectRowAtIndexPath:indexPath animated:YES];
-        if (MFQuickReplyDockClearBlacklistedHandlesForBundleIdentifier(
-                bundleIdentifier)) {
-            _specifiers = nil;
-            [self reloadSpecifiers];
+        BOOL restored = NO;
+        if (livePreferences != nil) {
+            NSString *keyID = [livePreferences boundPseudonymKeyID];
+            restored = keyID.length == 36 &&
+                [livePreferences clearBlacklistedPseudonymsForKeyID:keyID];
+        } else {
+            restored = MFQuickReplyDockClearBlacklistedHandlesForBundleIdentifier(
+                bundleIdentifier);
         }
-        return;
-    }
-    if ([[specifier propertyForKey:
-            MFConversationBlacklistRestoreAllProperty] boolValue] &&
-        livePreferences != nil) {
-        [tableView deselectRowAtIndexPath:indexPath animated:YES];
-        MFQuickReplyPseudonymPreferences *preferences = livePreferences;
-        NSString *keyID = [preferences boundPseudonymKeyID];
-        if (keyID.length == 36) {
-            [preferences clearBlacklistedPseudonymsForKeyID:keyID];
+        if (!restored) {
+            [self presentBlacklistRestoreFailure];
+            return;
         }
-        self.livePreviewItems = @[];
+        if (livePreferences != nil) self.livePreviewItems = @[];
         _specifiers = nil;
         [self reloadSpecifiers];
         return;
@@ -300,14 +349,7 @@ static UIImage *MFLiveRoundedSquareAvatarImage(NSData *avatarData) {
         if (keyID.length != 36 ||
             ![preferences removeBlacklistedPseudonym:pseudonym
                                                 keyID:keyID]) {
-            UIAlertController *alert = [UIAlertController
-                alertControllerWithTitle:@"无法恢复会话"
-                                 message:@"黑名单偏好设置写入失败，请稍后重试。"
-                          preferredStyle:UIAlertControllerStyleAlert];
-            [alert addAction:[UIAlertAction actionWithTitle:@"好"
-                                                     style:UIAlertActionStyleDefault
-                                                   handler:nil]];
-            [self presentViewController:alert animated:YES completion:nil];
+            [self presentBlacklistRestoreFailure];
             return;
         }
         self.livePreviewItems = [self.livePreviewItems
@@ -326,11 +368,13 @@ static UIImage *MFLiveRoundedSquareAvatarImage(NSData *avatarData) {
         return;
     }
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (MFQuickReplyDockRemoveBlacklistedHandleForBundleIdentifier(
+    if (!MFQuickReplyDockRemoveBlacklistedHandleForBundleIdentifier(
             handle, bundleIdentifier)) {
-        _specifiers = nil;
-        [self reloadSpecifiers];
+        [self presentBlacklistRestoreFailure];
+        return;
     }
+    _specifiers = nil;
+    [self reloadSpecifiers];
 }
 
 @end

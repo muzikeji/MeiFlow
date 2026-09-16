@@ -1,0 +1,37 @@
+{
+  "candidate": "0.8.8-284",
+  "kind": "targeted avatar/inventory diagnostics",
+  "package": "packages/com.xcode.meiflow_0.8.8-284_iphoneos-arm64e.deb",
+  "sha256": "8821742b3298a2c8d81248ef8b384afd7e7e9849cdac204574b5b15469186054",
+  "size": 897116,
+  "binaries": [
+    {
+      "path": "Library/MobileSubstrate/DynamicLibraries/MeiFlow.dylib",
+      "uuid": "859ABDED-3DDD-3B64-AE0D-FE40E5120D0F",
+      "architecture": "arm64e"
+    },
+    {
+      "path": "Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs",
+      "uuid": "0D0B4151-05B1-3556-A663-6ED753234D7D",
+      "architecture": "arm64e"
+    }
+  ],
+  "plist_count": 9,
+  "build": {
+    "exit_code": 0,
+    "duration_seconds": 22.15,
+    "log": "/tmp/meiflow-284-build.log"
+  },
+  "focused_checks": [
+    "MFQQStableLivePublication225SourceTests",
+    "MFQQProductionAvatarLoader231SourceTests",
+    "MFGlobalDockProductionSourceTests",
+    "MFDouyinCurrentPrefixPublicationSourceTests",
+    "MFPlatformNativeAccessTests"
+  ],
+  "full_suite_rerun": false,
+  "device_functional_fix_claimed": false,
+  "baseline_candidate": "0.8.8-283",
+  "head": "301a9b1808d8e00462d4e9fe596b5f8bb2c43245",
+  "diagnostic_only": true
+}

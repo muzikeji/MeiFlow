@@ -11,6 +11,8 @@ NS_ASSUME_NONNULL_BEGIN
 // HostedSession and native Surface readiness validation.
 @interface MFIOS17SceneSessionProvider : NSObject <MFSceneSessionProviding>
 
+- (instancetype)initForNativeColdStart;
+
 @end
 
 NS_ASSUME_NONNULL_END

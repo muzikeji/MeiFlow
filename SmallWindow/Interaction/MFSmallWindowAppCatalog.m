@@ -246,17 +246,8 @@ static NSArray<NSString *> *MFSmallWindowQuickItemsForBundleIdentifiers(
 }
 
 - (NSArray<NSString *> *)defaultQuickItemIdentifiers {
-    NSMutableArray<NSString *> *identifiers = [NSMutableArray array];
-    for (NSDictionary<NSString *, NSString *> *application
-            in self.knownApplications) {
-        NSString *identifier =
-            application[MFSmallWindowAppCatalogBundleIdentifierKey];
-        if (identifier.length > 0) {
-            [identifiers addObject:
-                MFSmallWindowAppQuickItemIdentifier(identifier)];
-        }
-    }
-    return [identifiers copy];
+    // First launch and factory reset start with no selected apps or functions.
+    return @[];
 }
 
 - (void)applyQuickItemIdentifiers:(NSArray<NSString *> *)identifiers {
@@ -306,6 +297,11 @@ static NSArray<NSString *> *MFSmallWindowQuickItemsForBundleIdentifiers(
         [self applyQuickItemIdentifiers:
             identifiers ?: [self defaultQuickItemIdentifiers]];
         self.revision = revision;
+        if (identifiers.count > MFSmallWindowMaximumQuickItemCount) {
+            // Migrate old six/seven-item shelves once, preserving the first
+            // five in their existing order and broadcasting the committed result.
+            [self writeQuickItemIdentifiers:self.quickItemIdentifiers error:nil];
+        }
     }
 }
 
@@ -393,7 +389,7 @@ static NSArray<NSString *> *MFSmallWindowQuickItemsForBundleIdentifiers(
                     *error = [self errorWithCode:
                         MFSmallWindowAppCatalogErrorMaximumQuickItemsReached
                                      description:
-                        @"底角快捷项最多添加 5 个。"];
+                        @"快捷项最多添加 5 个，底角与熊猫使用相同列表。"];
                 }
                 return NO;
             }
@@ -436,7 +432,7 @@ static NSArray<NSString *> *MFSmallWindowQuickItemsForBundleIdentifiers(
         if (error != NULL) {
             *error = [self errorWithCode:
                 MFSmallWindowAppCatalogErrorMaximumQuickItemsReached
-                             description:@"底角快捷项最多添加 5 个。"];
+                             description:@"快捷项最多添加 5 个，底角与熊猫使用相同列表。"];
         }
         return NO;
     }

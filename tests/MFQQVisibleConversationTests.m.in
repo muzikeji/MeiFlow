@@ -1,0 +1,173 @@
+#import <Foundation/Foundation.h>
+#include <assert.h>
+static NSUInteger const UIApplicationStateActive=0,UISceneActivationStateForegroundActive=0;
+static double const UIWindowLevelNormal=0;
+@class UIWindow,UINavigationController,UITabBarController;
+@interface UIView:NSObject
+@property(strong) UIWindow *window;
+@property(strong) UIView *superview;
+@property BOOL hidden;
+@property double alpha;
+@end
+@implementation UIView @end
+@interface UIViewController:NSObject
+@property(strong) UIView *viewIfLoaded;
+@property(strong) UINavigationController *navigationController;
+@property(strong) UIViewController *presentedViewController;
+@end
+@implementation UIViewController @end
+@interface UINavigationController:UIViewController
+@property(strong) UIViewController *topViewController,*visibleViewController;
+@property(strong) UITabBarController *tabBarController;
+@end
+@implementation UINavigationController @end
+@interface UITabBarController:UIViewController
+@property(strong) UIViewController *selectedViewController;
+@end
+@implementation UITabBarController @end
+@interface UIScene:NSObject
+@property NSUInteger activationState;
+@end
+@implementation UIScene @end
+@interface UIWindowScene:UIScene
+@property(copy) NSArray *windows;
+@end
+@implementation UIWindowScene @end
+@interface UIWindow:UIView
+@property(strong) UIViewController *rootViewController;
+@property(strong) UIWindowScene *windowScene;
+@property BOOL isKeyWindow;
+@property double windowLevel;
+@end
+@implementation UIWindow @end
+@interface UIApplication:NSObject
+@property NSUInteger applicationState;
+@property(copy) NSSet *connectedScenes;
++ (instancetype)sharedApplication;
+@end
+@implementation UIApplication
++ (instancetype)sharedApplication{static id a;if(!a)a=[self new];return a;}
+@end
+@interface Session:NSObject
+@property int qqAvatarChatType;
+@property(copy) NSString *qqAvatarPeerUIN,*identity;
+@end
+@implementation Session @end
+static NSString *const MFObservedDouyinChatController=@"UnusedDouyin";
+static BOOL MFObservedControllerContainsDescendant(id a,id b){return a==b;}
+static UIViewController *qqIdentityController;
+static BOOL MFObservedQQControllerRouteValues(id c,void *a,NSString **peer,int *type){(void)a;if(c!=qqIdentityController)return NO;*peer=@"peer";*type=1;return YES;}
+static BOOL MFObservedClassMatchesExpectedBase(id o,Class c,NSUInteger limit,NSUInteger *depth){(void)o;(void)c;(void)limit;(void)depth;return NO;}
+static UIViewController *identityController;
+static __attribute__((unused)) NSString *MFObservedDouyinIdentityFromController(UIViewController *controller){ return controller==identityController ? @"douyin|target|short" : nil; }
+/* VISIBILITY_HELPERS */
+@interface Runtime:NSObject
+@property(strong) UIViewController *latestQQRecentController,*pendingDouyinSettledController;
+@property(copy) NSString *platformIdentifier,*pendingQQActivationPeerUIN,*pendingActivationIdentity;
+@property int pendingQQActivationChatType;
+@property uint64_t pendingActivationSequence;
+@property(copy) void(^pendingActivationAck)(BOOL,NSString*);
+@property NSUInteger finishes,nativeCalls,beginCalls;
+@property BOOL douyinGlobalRouteInvocationInFlight;
+- (BOOL)selectedForSession:(Session*)session;
+- (void)activateCurrentSession:(Session*)session;
+- (void)completePendingActivationWithIdentity:(NSString*)identity controller:(UIViewController*)controller;
+@end
+@implementation Runtime
+- (void)recordDouyinAvatarStateForSession:(Session *)session phase:(NSString *)phase {
+    (void)session; (void)phase; // The visibility harness does not inspect avatar diagnostics.
+}
+- (void)beginPendingActivationForSession:(Session*)session completion:(void(^)(BOOL,NSString*))ack navigationSurface:(UINavigationController*)nav {
+ (void)nav;self.beginCalls++;self.pendingQQActivationPeerUIN=session.qqAvatarPeerUIN;
+ self.pendingQQActivationChatType=session.qqAvatarChatType;self.pendingActivationAck=ack;self.pendingActivationIdentity=session.identity;
+}
+- (void)activateCurrentSession:(Session*)session {
+ NSString *peerUIN=session.qqAvatarPeerUIN;
+ UINavigationController *navigation=self.latestQQRecentController.navigationController;
+ void (^ack)(BOOL,NSString*)=^(BOOL ok,NSString *reason){(void)ok;(void)reason;};
+/* CURRENT_REQUEST_CONFIRMATION */
+ self.nativeCalls++;
+}
+- (void)finishPendingActivationSuccess:(BOOL)success reason:(NSString*)reason sequence:(uint64_t)sequence{
+ (void)reason;(void)sequence;assert(success);self.finishes++;self.pendingActivationAck=nil;
+}
+- (void)activateCurrentDouyin:(Session*)session {
+ (void)session;
+ void (^ack)(BOOL,NSString*)=^(BOOL ok,NSString *reason){(void)ok;(void)reason;};(void)ack;
+/* DOUYIN_CURRENT_CONFIRMATION */
+ self.nativeCalls++;
+}
+- (BOOL)selectedForSession:(Session*)session {
+/* SELECTION_PREDICATE */
+ (void)selectedChatTypeSupported;return selected;
+}
+/* NATIVE_SETTLE */
+@end
+int main(int argc,const char **argv){@autoreleasepool{
+ assert(argc==2);NSString *mode=[NSString stringWithUTF8String:argv[1]];
+ UIWindow *window=[UIWindow new];window.alpha=1;window.isKeyWindow=YES;
+ UIWindowScene *scene=[UIWindowScene new];scene.windows=@[window];window.windowScene=scene;
+ UIApplication.sharedApplication.applicationState=UIApplicationStateActive;
+ UIApplication.sharedApplication.connectedScenes=[NSSet setWithObject:scene];
+ UIViewController *chat=[UIViewController new];chat.viewIfLoaded=[UIView new];chat.viewIfLoaded.alpha=1;chat.viewIfLoaded.window=window;chat.viewIfLoaded.superview=window;
+ UINavigationController *nav=[UINavigationController new];nav.topViewController=chat;nav.visibleViewController=chat;chat.navigationController=nav;
+ UITabBarController *tab=[UITabBarController new];nav.tabBarController=tab;tab.selectedViewController=nav;window.rootViewController=tab;
+ UIViewController *recent=[UIViewController new];recent.navigationController=nav;
+ qqIdentityController=chat;
+ Runtime *r=[Runtime new];r.latestQQRecentController=recent;r.platformIdentifier=@"qq";
+ Session *session=[Session new];session.qqAvatarChatType=1;session.qqAvatarPeerUIN=@"peer";
+ if([mode isEqual:@"rootless-window"]){
+  UIWindow *empty=[UIWindow new];empty.alpha=1;empty.isKeyWindow=YES;empty.windowScene=scene;
+  window.isKeyWindow=NO;scene.windows=@[window,empty];
+  assert([r selectedForSession:session] && "a rootless key window must not shadow the actual conversation");
+  puts("PASS current visible surface ignores rootless key window");return 0;
+ }
+ assert([r selectedForSession:session]);
+ UIViewController *modal=[UIViewController new];modal.viewIfLoaded=[UIView new];modal.viewIfLoaded.window=window;modal.viewIfLoaded.superview=window;modal.viewIfLoaded.alpha=1;nav.presentedViewController=modal;
+ if([mode isEqual:@"douyin-settle"]){
+  r.platformIdentifier=@"douyin";r.pendingActivationIdentity=@"douyin|target|short";
+  r.pendingActivationAck=^(BOOL ok,NSString *why){(void)ok;(void)why;};
+  [r completePendingActivationWithIdentity:r.pendingActivationIdentity controller:chat];
+  assert(r.finishes==0 && r.pendingActivationAck!=nil && "a matching historical/covered Douyin controller cannot settle the current command");
+  nav.presentedViewController=nil;window.hidden=YES;
+  [r completePendingActivationWithIdentity:r.pendingActivationIdentity controller:chat];assert(r.finishes==0);
+  window.hidden=NO;scene.activationState=1;
+  [r completePendingActivationWithIdentity:r.pendingActivationIdentity controller:chat];assert(r.finishes==0);
+  scene.activationState=0;window.windowScene=nil;
+  [r completePendingActivationWithIdentity:r.pendingActivationIdentity controller:chat];assert(r.finishes==0 && "a missing Scene cannot be treated as foreground-active enum zero");
+  window.windowScene=scene;chat.viewIfLoaded.hidden=YES;
+  [r completePendingActivationWithIdentity:r.pendingActivationIdentity controller:chat];assert(r.finishes==0);
+  chat.viewIfLoaded.hidden=NO;
+  UIView *wrapper=[UIView new];wrapper.alpha=1;wrapper.window=window;wrapper.superview=window;wrapper.hidden=YES;chat.viewIfLoaded.superview=wrapper;
+  [r completePendingActivationWithIdentity:r.pendingActivationIdentity controller:chat];assert(r.finishes==0);
+  wrapper.hidden=NO;
+  UIViewController *child=[UIViewController new];child.viewIfLoaded=[UIView new];child.viewIfLoaded.alpha=1;child.viewIfLoaded.window=window;child.viewIfLoaded.superview=chat.viewIfLoaded;
+  [r completePendingActivationWithIdentity:r.pendingActivationIdentity controller:child];assert(r.finishes==1 && "visible native child inside the current surface must still settle");
+ }
+ else if([mode isEqual:@"douyin-entry"]){
+  r.platformIdentifier=@"douyin";session.identity=@"douyin|target|short";identityController=chat;
+  [r activateCurrentDouyin:session];assert(r.nativeCalls==1 && r.finishes==0);
+  nav.presentedViewController=nil;
+  [r activateCurrentDouyin:session];assert(r.nativeCalls==1 && r.finishes==1 && "current native target must confirm without a duplicate transfer");
+  window.hidden=YES;[r activateCurrentDouyin:session];assert(r.finishes==1);
+  window.hidden=NO;scene.activationState=1;[r activateCurrentDouyin:session];assert(r.finishes==1);
+  scene.activationState=0;UIApplication.sharedApplication.applicationState=1;
+  [r activateCurrentDouyin:session];assert(r.finishes==1);
+ }
+ else if([mode isEqual:@"activation-entry"]){
+  [r activateCurrentSession:session];assert(r.finishes==0 && r.nativeCalls==1 && r.beginCalls==0);
+  nav.presentedViewController=nil;
+  [r activateCurrentSession:session];assert(r.finishes==1 && r.nativeCalls==1 && r.beginCalls==1);
+ }
+ else if([mode isEqual:@"publication"]){assert(![r selectedForSession:session] && "covered chat is not current-visible selection");}
+ else {
+  r.pendingQQActivationPeerUIN=@"peer";r.pendingQQActivationChatType=1;r.pendingActivationAck=^(BOOL ok,NSString*why){(void)ok;(void)why;};
+  [r completePendingActivationWithIdentity:nil controller:chat];
+  assert(r.finishes==0 && r.pendingActivationAck!=nil && "a covered matching identity cannot ACK navigation success");
+  nav.presentedViewController=nil;
+  window.hidden=YES;[r completePendingActivationWithIdentity:nil controller:chat];assert(r.finishes==0);
+  window.hidden=NO;scene.activationState=1;[r completePendingActivationWithIdentity:nil controller:chat];assert(r.finishes==0);
+  scene.activationState=0;[r completePendingActivationWithIdentity:nil controller:chat];assert(r.finishes==1 && r.pendingActivationAck==nil);
+ }
+ printf("PASS QQ visible conversation %s\n",argv[1]);
+}}

@@ -2,11 +2,20 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+static inline NSString * _Nullable MFSmallWindowOptionalRequestIdentifier(id _Nullable value) {
+    return [value isKindOfClass:NSString.class] && [value length] > 0 ? value : nil;
+}
+
+static inline NSString *MFSmallWindowOperationRequestIdentifier(id _Nullable value) {
+    return [MFSmallWindowOptionalRequestIdentifier(value) copy] ?: NSUUID.UUID.UUIDString;
+}
+
 typedef NS_ENUM(NSUInteger, MFSmallWindowRequestSource) {
     MFSmallWindowRequestSourceBarrage = 0,
     MFSmallWindowRequestSourceNotificationAction,
     MFSmallWindowRequestSourceEdgeGesture,
-    MFSmallWindowRequestSourceFloatingOrb
+    MFSmallWindowRequestSourceFloatingOrb,
+    MFSmallWindowRequestSourceExternalApplication
 };
 
 FOUNDATION_EXPORT NSString *MFSmallWindowRequestSourceName(

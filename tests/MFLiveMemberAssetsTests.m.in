@@ -1,0 +1,145 @@
+#import <Foundation/Foundation.h>
+#import <objc/runtime.h>
+#import "MFQuickReplyLimits.h"
+#import "MFQuickReplyLiveDisplayState.h"
+#import "MFWeChatLiveDisplayItemBuilder.h"
+#import "MFWeChatAvatarProvider.h"
+#import "MFWeChatNicknameProvider.h"
+#import "MFQQBlacklistLivePreview.h"
+#include <assert.h>
+// Only native asset providers and UIKit image decoding are controlled. The
+// producer loops, builder, state, Dock projection and preview are production.
+@interface CContact : NSObject
+@property(copy) NSData *data;
+@end
+@implementation CContact @end
+@interface MFWeChatAvatarProviderResult ()
+@property(readwrite) BOOL avatarAccepted;
+@property(readwrite,copy) NSData *avatarData;
+@end
+@implementation MFWeChatAvatarProviderResult @end
+@implementation MFWeChatAvatarProviderCache
+- (MFWeChatAvatarProviderResult *)avatarForConversationObject:(CContact *)contact admittedImplementation:(IMP)implementation cacheKey:(NSString *)key {
+ (void)implementation;(void)key;MFWeChatAvatarProviderResult *r=[MFWeChatAvatarProviderResult new];r.avatarAccepted=contact.data.length>0;r.avatarData=contact.data;return r;
+}
+- (NSUInteger)retainOnlyCacheKeys:(NSSet *)keys {(void)keys;return 0;}
+@end
+@interface MFWeChatNicknameProviderResult ()
+@property(readwrite) BOOL nicknameAccepted;
+@property(readwrite,copy) NSString *nickname;
+@end
+@implementation MFWeChatNicknameProviderResult @end
+MFWeChatNicknameProviderResult *MFWeChatCopyConversationNicknameUsingImplementation(id contact,IMP imp){
+ (void)contact;(void)imp;MFWeChatNicknameProviderResult *r=[MFWeChatNicknameProviderResult new];r.nicknameAccepted=YES;r.nickname=@"Current name";return r;
+}
+@interface UIImage : NSObject
+@property void *CGImage;
++ (instancetype)imageWithData:(NSData *)data scale:(double)scale;
+@end
+@implementation UIImage
++ (instancetype)imageWithData:(NSData *)data scale:(double)scale {
+ (void)scale;if(!data.length || [data isEqual:[@"invalid" dataUsingEncoding:4]])return nil;UIImage *i=[self new];i.CGImage=(void*)1;return i;
+}
+@end
+@interface MFPlatformQuickReplySession : NSObject
+@property uint64_t qqDisplayInventoryRevision;
+@property BOOL nativeOrderKnown,avatarIsPlaceholder,qqAvatarBindingKnown,unreadStateKnown,hasUnread;
+@property int qqAvatarChatType;
+@property(copy) NSData *avatarData,*stableSessionPseudonym;
+@property(copy) NSString *clientRecordID,*qqAvatarPeerUIN,*nickname;
+@end
+@implementation MFPlatformQuickReplySession @end
+static NSUInteger const MFQuickSessionMaximumItemCount=4096;
+@interface Harness : NSObject
+@property(strong) MFWeChatAvatarProviderCache *avatarCache;
+@property(strong) MFWeChatLiveDisplayItemBuilder *itemBuilder;
+@property(copy) NSString *currentVisibleInternalUsername;
+@property BOOL invalidated,qqLiveInventoryAvailable;
+@property uint64_t qqDisplayInventoryRevision;
+@property(strong) NSMutableDictionary *sessionsByHandle;
+@end
+@implementation Harness
+- (void)invalidateInventory {self.invalidated=YES;}
+- (NSArray *)wechat:(NSArray *)candidates {
+ self.invalidated=NO;BOOL inventoryAvailable=YES,routeReady=YES;
+ Class contactClass=CContact.class;IMP avatarImplementation=NULL,nicknameImplementation=NULL;
+/* WECHAT_LOOP */
+ (void)avatarUnavailable;(void)avatarCacheHit;(void)avatarCacheExactImageHit;
+ (void)avatarCacheSharedCGImageHit;(void)avatarCacheSourceReleased;(void)avatarCacheCGImageChanged;
+ (void)avatarCacheColdMiss;(void)avatarCacheInvalid;(void)avatarEncoded;(void)nicknameUnavailable;(void)avatarCacheEvicted;
+ return items;
+}
+- (NSArray *)qq:(NSArray *)sessions {
+ NSMutableArray *items=[NSMutableArray array];NSMutableDictionary *submittedSessions=[NSMutableDictionary dictionary];
+ BOOL selectedRouteKeyReady=NO,c2cRouteCapabilityReady=YES,groupRouteCapabilityReady=YES;
+ int selectedChatType=1;NSString *selectedPeerUIN=@"";
+ uint32_t ordinal=0;NSUInteger activationAvailableCount=0,c2cActivationAvailableCount=0,groupActivationAvailableCount=0;
+/* QQ_LOOP */
+ (void)activationAvailableCount;(void)c2cActivationAvailableCount;(void)groupActivationAvailableCount;
+ return items;
+}
+- (NSArray *)dock:(NSArray *)incomingItems {
+ BOOL liveDisplayChannel=YES,pseudonymKeyIDValid=YES,incomingRebindComplete=YES;uint64_t incomingRevision=1;
+/* DOCK_PROJECTION */
+ return hasCompletedObservationSnapshot ? accepted : @[];
+}
+@end
+static NSDictionary *Candidate(NSString *key,NSData *data){
+ CContact *c=[CContact new];c.data=data;return @{@"contact":c,@"internalUsername":key,@"hasUnread":@YES,@"unreadStateKnown":@YES};
+}
+int main(int argc,const char **argv){@autoreleasepool{
+ assert(argc==2);NSString *mode=[NSString stringWithUTF8String:argv[1]];
+ NSData *data=[@"asset" dataUsingEncoding:4],*empty=[NSData data];
+ NSString *generation=NSUUID.UUID.UUIDString,*keyID=NSUUID.UUID.UUIDString;
+ Harness *h=[Harness new];h.avatarCache=[MFWeChatAvatarProviderCache new];h.itemBuilder=[[MFWeChatLiveDisplayItemBuilder alloc]initWithProcessGeneration:generation key:[NSMutableData dataWithLength:32] keyID:keyID];
+ NSArray *items;
+ if([mode isEqual:@"qq"]){
+  h.qqLiveInventoryAvailable=YES;h.qqDisplayInventoryRevision=1;h.sessionsByHandle=[NSMutableDictionary dictionary];
+  MFPlatformQuickReplySession *a=[MFPlatformQuickReplySession new],*b=[MFPlatformQuickReplySession new];
+  unsigned char seed=1;
+  for(MFPlatformQuickReplySession *s in @[a,b]){
+   s.qqDisplayInventoryRevision=1;s.nativeOrderKnown=YES;s.qqAvatarBindingKnown=YES;s.qqAvatarChatType=1;s.qqAvatarPeerUIN=@"peer";
+   s.clientRecordID=NSUUID.UUID.UUIDString;NSMutableData *pseudonym=[NSMutableData dataWithLength:32];
+   ((unsigned char *)pseudonym.mutableBytes)[0]=seed++;s.stableSessionPseudonym=pseudonym;s.unreadStateKnown=YES;s.hasUnread=YES;
+  }
+  a.avatarData=data;b.avatarIsPlaceholder=YES;
+  items=[h qq:@[a,b]];assert(items.count==2 && "QQ current member without an avatar must retain notification capability");
+  assert([items[1][@"avatarData"] length]==0 && [items[1][@"activationAvailable"] boolValue]);
+  a.avatarIsPlaceholder=YES;items=[h qq:@[a,b]];assert(items.count==2);
+  h.qqLiveInventoryAvailable=NO;assert(([h qq:@[a,b]].count==0));puts("PASS QQ metadata-only current members");return 0;
+ }
+ if([mode isEqual:@"wechat"]){
+  items=[h wechat:@[Candidate(@"a",data),Candidate(@"b",empty)]];
+  assert(items.count==2 && !h.invalidated && "WeChat avatar absence must not erase the notification target");
+  NSString *record=items[1][@"clientRecordID"];
+  assert([items[1][@"avatarData"] length]==0 && [items[1][@"activationAvailable"] boolValue]);
+  items=[h wechat:@[Candidate(@"a",empty),Candidate(@"b",empty)]];assert(items.count==2 && !h.invalidated);
+  items=[h wechat:@[Candidate(@"a",data),Candidate(@"b",data)]];assert([items[1][@"clientRecordID"] isEqual:record]);
+  puts("PASS WeChat metadata-only member and asset recovery");return 0;
+ }
+ // Real builder/state apply the same record without requiring asset bytes.
+ NSDictionary *value=@{@"internalUsername":@"b",@"nickname":@"B",@"avatarData":empty,@"ordinal":@0,@"selected":@NO,@"hasUnread":@YES,@"activationAvailable":@YES};
+ items=[h.itemBuilder buildItemsFromValues:@[value]];
+ assert(items.count==1 && "builder must admit explicit empty assets while retaining native metadata");
+ MFQuickReplyLiveDisplayState *state=[MFQuickReplyLiveDisplayState new];assert([state resetForProcessGeneration:generation]);
+ MFQuickReplyLiveDisplayPublishResult *result=[state applyRevision:1 items:items pseudonymKeyID:keyID error:NULL];
+ assert(result.mappings.count==1 && [state currentOpaqueHandleForClientRecordID:items[0][@"clientRecordID"]]!=nil);
+ NSString *handle=result.mappings[0][@"opaqueHandle"];
+ assert([h dock:result.snapshot[@"items"]].count==0);
+ NSMutableDictionary *ready=[items[0] mutableCopy];ready[@"avatarData"]=data;
+ result=[state applyRevision:2 items:@[ready] pseudonymKeyID:keyID error:NULL];
+ assert([result.mappings[0][@"opaqueHandle"] isEqual:handle] && [h dock:result.snapshot[@"items"]].count==1);
+ NSMutableDictionary *hidden=[result.snapshot[@"items"][0] mutableCopy];hidden[@"avatarData"]=empty;
+ hidden[@"opaqueHandle"]=NSUUID.UUID.UUIDString;NSMutableData *pseudo=[NSMutableData dataWithLength:32];((unsigned char*)pseudo.mutableBytes)[0]=9;
+ hidden[@"stableSessionPseudonym"]=pseudo;hidden[@"ordinal"]=@1;
+ NSArray *mixed=@[result.snapshot[@"items"][0],hidden];
+ assert([h dock:mixed].count==1 && "a metadata-only item must not invalidate other visible Dock members");
+ NSSet *blacklist=[NSSet setWithObjects:ready[@"stableSessionPseudonym"],pseudo,nil];
+ NSMutableDictionary *snapshot=[result.snapshot mutableCopy];snapshot[@"items"]=mixed;
+ NSArray *preview=MFQQBlacklistLivePreviewItemsFromSnapshot(snapshot,keyID,blacklist);
+ assert(preview.count==1 && "missing asset must not erase another blacklist preview");
+ NSArray *rows=MFQQBlacklistSettingsRows(blacklist,preview);assert(rows.count==2);
+ hidden[@"avatarData"]=[@"invalid" dataUsingEncoding:4];assert(([h dock:@[result.snapshot[@"items"][0],hidden]].count==0 && "nonempty corrupt bytes are not metadata-only assets"));
+ result=[state applyRevision:3 items:@[] pseudonymKeyID:keyID error:NULL];assert(result && [state currentOpaqueHandleForClientRecordID:items[0][@"clientRecordID"]]==nil);
+ puts("PASS mapping lifetime, Dock subset and blacklist preview");
+}return 0;}

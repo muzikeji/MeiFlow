@@ -7,6 +7,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface MFBarrageController : NSObject
 
 + (instancetype)sharedController;
+@property (nonatomic, copy, nullable) BOOL (^renderEligibilityHandler)(void);
 - (void)enqueueNotificationEvent:(MFNotificationEvent *)event
                     configuration:(nullable NSDictionary<NSString *, id> *)configuration;
 // Removes queued and currently animated labels when the host App loses its

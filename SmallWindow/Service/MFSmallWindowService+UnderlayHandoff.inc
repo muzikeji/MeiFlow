@@ -280,7 +280,9 @@
         context.bootstrapUnderlayRestoreIssued = YES;
         context.underlayWorkspaceIssuanceGate = nil;
         NSDictionary<NSString *, id> *homeDetails = nil;
-        BOOL issued = MFReturnToHomeScreenWithCompletion(nil, &homeDetails);
+        BOOL issued = context.interactiveShrink.sourceCaptured
+            ? MFReturnToHomeScreenForLiveHandoff(&homeDetails)
+            : MFReturnToHomeScreenWithCompletion(nil, &homeDetails);
         NSDictionary<NSString *, id> *result = @{
             @"route": @"home",
             @"issued": @(issued),
@@ -689,7 +691,15 @@
     BOOL sourceReleaseAuthority = makeBeforeBreak ?
         exactHandoffSourceReleaseObserved :
         [lifecycle[@"workspaceFullReleased"] boolValue];
-    BOOL releaseCandidate = exactTargetIdentity &&
+    BOOL liveDestinationCanvasReady=YES;
+    if(context.interactiveShrink.sourceCaptured && expectedUnderlayAuthoritative) {
+        [context.presenter reconcileDisplayWorkspaceForReason:@"live-handoff-destination-canvas"];
+        NSDictionary *canvas=[context.presenter displayWorkspaceContractDiagnosticSnapshot];
+        liveDestinationCanvasReady=[canvas[@"displayBasisStable"] boolValue] &&
+            [canvas[@"presentationCanvasReady"] boolValue] &&
+            (context.bootstrapUnderlayKind != MFSmallWindowBootstrapUnderlayKindHome || ![canvas[@"displayLandscape"] boolValue]);
+    }
+    BOOL releaseCandidate = exactTargetIdentity && liveDestinationCanvasReady &&
         expectedUnderlayAuthoritative && sourceReleaseAuthority &&
         (!makeBeforeBreak ||
          context.surfaceLease.transferPhase ==
@@ -709,6 +719,7 @@
         @"exactHandoffSourceReleaseObserved": @(
             exactHandoffSourceReleaseObserved),
         @"releaseCandidate": @(releaseCandidate),
+        @"liveDestinationCanvasReady": @(liveDestinationCanvasReady),
         @"consecutiveSamples": @(nextConsecutiveSamples),
         @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
             [context surfaceLeasePointer],
@@ -743,6 +754,7 @@
             }
             return;
         }
+        [context.interactiveShrink markUnderlayReady];
         context.activeRequestWorkspaceSourceBundleIdentifier =
             context.bootstrapUnderlayBundleIdentifier;
         [self recordReportEvent:@"workspace-full-owner-released-for-floating"
@@ -825,6 +837,19 @@
                                                         completion:
         (void (^)(BOOL issued,
                   NSDictionary<NSString *, id> *details))completion {
+    MFSmallWindowSessionContext *context = self.context;
+    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    if (root.pendingLauncherIntent != nil || root.pendingRoleRequest != nil ||
+        root.pendingOpenRequests.count > 0 || root.pendingCloseRequests.count > 0) {
+        if (completion != nil) {
+            completion(NO, @{
+                @"route": @"preserve-newer-window-intent",
+                @"issuanceBegan": @NO,
+                @"issuanceResultKnown": @YES
+            });
+        }
+        return;
+    }
     NSString *frontmostBundleIdentifier = @"";
     NSDictionary<NSString *, id> *frontmostDetails = nil;
     MFFrontmostApplicationResolutionState state =
@@ -875,7 +900,59 @@
         }
         return;
     }
-    [self requestExpectedBootstrapUnderlayForBundleIdentifier:
-            bundleIdentifier
-                                               completion:completion];
+    [context cancelPendingWorkspaceRestorationWithReason:
+        @"bootstrap-failure-restoration-replaced"];
+    NSUInteger generation = context.underlayHandoffGeneration;
+    __block BOOL completed = NO;
+    [self requestExpectedBootstrapUnderlayForBundleIdentifier:bundleIdentifier
+        completion:^(BOOL issued, NSDictionary<NSString *, id> *details) {
+        if (completed || self.context != context ||
+            context.underlayHandoffGeneration != generation) {
+            return;
+        }
+        completed = YES;
+        context.pendingWorkspaceRestorationGate = nil;
+        context.pendingWorkspaceRestorationCancellation = nil;
+        if (completion != nil) completion(issued, details);
+    }];
+    MFSmallWindowWorkspaceIssuanceGate *gate =
+        context.underlayWorkspaceIssuanceGate;
+    if (completed || gate == nil) {
+        return;
+    }
+    // Only failure restoration is optional. The existing normal Bootstrap
+    // owner-handoff path retains its own gate and completion contract.
+    context.pendingWorkspaceRestorationGate = gate;
+    __weak typeof(self) weakSelf = self;
+    __weak MFSmallWindowSessionContext *weakContext = context;
+    context.pendingWorkspaceRestorationCancellation =
+        ^(BOOL issuanceBegan, NSString *reason) {
+        MFSmallWindowService *owner = weakSelf;
+        MFSmallWindowSessionContext *ownerContext = weakContext;
+        if (completed || owner == nil || owner.context != ownerContext ||
+            ownerContext.underlayHandoffGeneration != generation) {
+            return;
+        }
+        completed = YES;
+        if (ownerContext.underlayWorkspaceIssuanceGate == gate) {
+            ownerContext.underlayWorkspaceIssuanceGate = nil;
+            if (!issuanceBegan) ownerContext.bootstrapUnderlayRestoreIssued = NO;
+        }
+        if (completion != nil) {
+            completion(NO, @{
+                @"route": @"bootstrap-failure-restoration-cancelled",
+                @"reason": reason,
+                @"issuanceBegan": @(issuanceBegan),
+                @"issuanceResultKnown": @(!issuanceBegan),
+                @"reportedReturnIsOwnerCompletion": @NO
+            });
+        }
+    };
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (context.pendingWorkspaceRestorationGate == gate) {
+            [context cancelPendingWorkspaceRestorationWithReason:
+                @"workspace-open-call-deadline-exceeded"];
+        }
+    });
 }

@@ -1,0 +1,111 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import "MFSmallWindowOpenRoutePolicy.h"
+#import "MFSmallWindowPresentationGeometry.h"
+#include <assert.h>
+#include <math.h>
+#define NSStringFromCGRect NSStringFromRect
+static CGAffineTransform animationStart, animationEnd;
+static NSUInteger animationCount;
+enum {UIViewAnimationOptionBeginFromCurrentState=1, UIViewAnimationOptionAllowUserInteraction=2};
+@interface UIView : NSObject
+- (void)removeFromSuperview;
+@property BOOL hidden,userInteractionEnabled;
+@property CGFloat alpha;
+@property CGPoint center;
+@property CGRect frame;
+@property CGAffineTransform transform;
++ (void)animateWithDuration:(double)duration delay:(double)delay usingSpringWithDamping:(CGFloat)damping initialSpringVelocity:(CGFloat)velocity options:(NSUInteger)options animations:(void(^)(void))animations completion:(void(^)(BOOL))completion;
+@end
+static UIView *animatedShell;
+@implementation UIView
+- (void)removeFromSuperview {}
++ (void)animateWithDuration:(double)duration delay:(double)delay usingSpringWithDamping:(CGFloat)damping initialSpringVelocity:(CGFloat)velocity options:(NSUInteger)options animations:(void(^)(void))animations completion:(void(^)(BOOL))completion {
+ (void)duration;(void)delay;(void)damping;(void)velocity;(void)options;
+ animationCount++; animationStart=animatedShell.transform; animations(); animationEnd=animatedShell.transform; if(completion)completion(YES);
+}
+@end
+@interface MFSmallWindowRequest : NSObject @end
+@implementation MFSmallWindowRequest @end
+static NSError *MFShellError(NSInteger code,NSString *message){return [NSError errorWithDomain:@"test" code:code userInfo:@{NSLocalizedDescriptionKey:message}];}
+static double MFShellAnimationDuration(double duration){return duration;}
+static CGFloat const MFSmallWindowCompactScale=.3;
+@interface MFSmallWindowShellPresenter : NSObject
+@property (nonatomic,strong) id interactiveShrink;
+@property BOOL defersInitialRevealUntilClientLayer,initialRevealPreservesGeometry,clientLayerRevealAuthorized,hostRevealed,edgeHidden,compact;
+@property BOOL compactOnLeft,launcherAppSelectionExpanded,nativeStartupStartsMinimized,nativeStartupMiniOnLeft;
+@property(strong) UIView *nativeStartupContentView,*hostView;
+@property(copy) NSString *nativeStartupRequestIdentifier;
+@property(strong) UIView *overlayWindow,*shellView,*edgeHiddenControl;
+@property MFSmallWindowPresentationGeometry presentationGeometry;
+@property CGFloat currentScale;
+@property CGPoint compactCenter,normalCenter;
+@property(copy) NSString *lastInteraction;
+- (void)setSystemSwitcherVisuallyOccluded:(BOOL)occluded reason:(NSString*)reason;
+- (BOOL)revealHostViewForRequest:(MFSmallWindowRequest*)request error:(NSError**)error;
+- (BOOL)revealClientLayerForRequest:(MFSmallWindowRequest*)request error:(NSError**)error;
+@end
+@implementation MFSmallWindowShellPresenter
+- (void)setSystemSwitcherVisuallyOccluded:(BOOL)occluded reason:(NSString*)reason{(void)occluded;(void)reason;}
+- (void)emitInteractionEvent:(NSString*)event details:(NSDictionary*)details{(void)event;(void)details;}
+- (void)updateInputOwnership{}
+- (void)updateEdgeHiddenControlFrame{}
+- (void)updateInteractionRegions{}
+- (void)updateQuickSessionDockVisibilityAndLayout{}
+- (void)updateCompactInputControlFrame{}
+- (CGPoint)compactCenterForLeft:(BOOL)left{(void)left;return CGPointMake(80,600);}
+- (CGAffineTransform)shellTransformForScale:(CGFloat)scale{return CGAffineTransformMakeScale(scale,scale);}
+/* REVEAL */
+@end
+enum {MFSmallWindowInitialPresentationMini=1, MFSmallWindowMiniAnchorSideLeft=0};
+@interface Context:NSObject
+@property NSUInteger pendingInitialPresentation,pendingMiniAnchorSide;
+@property BOOL pendingMiniAnchorSideValid;
+@property (nonatomic,strong) id interactiveShrink;
+@property BOOL activeOpenUsesBootstrapHandoff,workspaceRouteReacquiredDuringFloatingOpen;
+@property MFSmallWindowOpenRoute activeOpenRoute;
+@end
+@implementation Context @end
+@interface Service:NSObject
+@property(strong) Service *launcherController;
+@property BOOL appSelectionExpanded;
+@property(strong) Context *context;
+@property(weak) Service *router;
+@property BOOL switcherVisualOcclusionActive;
+@property BOOL nativeSurfaceOnly;
+@end
+@implementation Service
+- (void)recordReportEvent:(NSString*)event details:(NSDictionary*)details terminal:(BOOL)terminal{(void)terminal;if([event isEqual:@"startup-native-surface-only"]){self.nativeSurfaceOnly=YES;assert(![details[@"staticRepresentationUsed"]boolValue]);}}
+- (MFSmallWindowShellPresenter*)configureVisuals:(BOOL)exactSceneOnly {
+ NSString *bundleIdentifier=@"test.landscape.app";
+ (void)exactSceneOnly;
+/* OPEN_VISUAL */
+}
+@end
+int main(int argc,const char **argv){@autoreleasepool{
+ assert(argc==2);NSString *mode=@(argv[1]);
+ if([mode isEqual:@"reveal"]){
+  for(NSUInteger fixed=0;fixed<2;fixed++)for(NSUInteger mini=0;mini<2;mini++){
+   MFSmallWindowShellPresenter *p=[MFSmallWindowShellPresenter new];p.overlayWindow=[UIView new];p.shellView=[UIView new];animatedShell=p.shellView;
+   p.shellView.hidden=YES;p.defersInitialRevealUntilClientLayer=YES;p.initialRevealPreservesGeometry=fixed;p.currentScale=.87;p.compact=mini;p.normalCenter=CGPointMake(196.5,380);
+   animationCount=0;
+   assert([p revealHostViewForRequest:nil error:nil]);assert(!p.hostRevealed&&p.shellView.hidden&&animationCount==0);
+   assert([p revealClientLayerForRequest:nil error:nil]);assert(p.hostRevealed&&!p.shellView.hidden&&animationCount==1);
+   CGFloat target=mini?MFSmallWindowCompactScale:.87;
+   assert(fabs(animationStart.a-target*(fixed?1.0:.92))<.00001);
+   assert(fabs(animationEnd.a-target)<.00001&&p.shellView.alpha==1);
+   assert([p revealClientLayerForRequest:nil error:nil]);assert(animationCount==1);
+  }
+ }else{
+  Service*s=[Service new];s.context=[Context new];
+  BOOL cold=[mode isEqual:@"cold"],hot=[mode isEqual:@"hot"],bootstrap=[mode isEqual:@"bootstrap"];
+  s.context.activeOpenRoute=cold?MFSmallWindowOpenRouteDirectColdScene:hot?MFSmallWindowOpenRouteDirectExistingScene:MFSmallWindowOpenRouteDirectSystemScene;
+  s.context.activeOpenUsesBootstrapHandoff=bootstrap;
+  MFSmallWindowShellPresenter*p=[s configureVisuals:hot||bootstrap];
+  assert(p.defersInitialRevealUntilClientLayer);
+  assert(s.nativeSurfaceOnly && "all open routes must use the native Surface without a static launch card");
+  assert(p.initialRevealPreservesGeometry==cold);
+
+ }
+ printf("MFColdStartupPresentationTests passed: %s\n",argv[1]);
+}}

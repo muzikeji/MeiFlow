@@ -47,14 +47,13 @@ for required in \
 done
 
 for retained in \
-    'SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m' \
     'SmallWindow/Scene/MFWorkspaceApplicationContextBuilderObserver.m' \
     'SmallWindow/Scene/MFWorkspaceLayoutStateBuilderObserver.m' \
     'SmallWindow/Scene/MFWorkspaceTransactionFactoryObserver.m' \
     'SmallWindow/Scene/MFWorkspaceAppActivationTransactionObserver.m' \
     'SmallWindow/Scene/MFWorkspaceApplicationLaunchPreparationObserver.m'; do
-    require "$MF_MAKEFILE" "$retained" \
-        "180 must retain historical evidence source: $retained"
+    reject "$MF_MAKEFILE" "$retained" \
+        "Dormant historical observer must not enter production: $retained"
 done
 
 for retired_import in \

@@ -71,13 +71,13 @@ NSString *MFQuickReplyDockLoadPinnedHandleForBundleIdentifier(
         [object copy] : nil;
 }
 
-void MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
+BOOL MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
         NSString *handle,
         NSString *bundleIdentifier) {
     NSString *key = MFQuickReplyDockPlatformPreferenceKey(
         MFQuickReplyDockPinnedHandlePreferenceKey, bundleIdentifier);
-    if (key.length == 0) {
-        return;
+    if (key.length == 0 || (handle != nil && !MFQuickReplyDockPersistentHandleIsValid(handle))) {
+        return NO;
     }
     CFPreferencesSetAppValue(
         (__bridge CFStringRef)key,
@@ -85,7 +85,7 @@ void MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
             (__bridge CFPropertyListRef)handle : NULL,
         (__bridge CFStringRef)MFQuickReplyDockPreferenceDomain
     );
-    MFQuickReplyDockSynchronizePreferences();
+    return MFQuickReplyDockSynchronizePreferences();
 }
 
 NSSet<NSString *> *MFQuickReplyDockLoadBlacklistedHandles(void) {

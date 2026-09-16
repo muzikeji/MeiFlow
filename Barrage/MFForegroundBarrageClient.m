@@ -47,11 +47,20 @@ static BOOL MFHasActiveForegroundWindowScene(void) {
         MFForegroundBarrageClientStarted = YES;
         MFForegroundBarrageObserverTokens = [NSMutableArray array];
     }
+    [MFBarrageController sharedController].renderEligibilityHandler = ^BOOL {
+        return MFHasActiveForegroundWindowScene() && [MFBarrageEventBridge clientMayRender];
+    };
+    id eligibilityToken = [NSNotificationCenter.defaultCenter
+        addObserverForName:MFBarrageRenderEligibilityDidChangeNotification object:nil queue:NSOperationQueue.mainQueue
+        usingBlock:^(__unused NSNotification *note) {
+            if (![MFBarrageEventBridge clientMayRender]) [[MFBarrageController sharedController] cancelAndClear];
+        }];
+    [MFForegroundBarrageObserverTokens addObject:eligibilityToken];
     [MFBarrageEventBridge
         startForegroundClientWithEligibilityHandler:^BOOL{
         return MFHasActiveForegroundWindowScene();
     } eventHandler:^(NSDictionary<NSString *,id> *eventDictionary) {
-        if (!MFHasActiveForegroundWindowScene()) {
+        if (!MFHasActiveForegroundWindowScene() || ![MFBarrageEventBridge clientMayRender]) {
             return;
         }
 
@@ -87,7 +96,7 @@ static BOOL MFHasActiveForegroundWindowScene(void) {
                             object:nil
                              queue:NSOperationQueue.mainQueue
                         usingBlock:^(__unused NSNotification *notification) {
-        [[MFBarrageController sharedController] cancelAndClear];
+        [MFBarrageEventBridge invalidateClientRendering];
     }];
     [MFForegroundBarrageObserverTokens addObject:willResignActiveToken];
 }

@@ -37,6 +37,9 @@ fi
 MF_LIVE_PUBLISH_REGION=$(sed -n \
     '/static void MFPlatformClientPublishLiveDisplayAttempt(/,/static void MFPlatformClientPublishRecordsAttempt/p' \
     "$MF_TRANSPORT")
+MF_CLIENT_FINISH_REGION=$(sed -n \
+    '/static void MFPlatformClientFinishCommand(/,/static void MFPlatformClientFetchCommand(void) {/p' \
+    "$MF_TRANSPORT")
 MF_CLIENT_FETCH_REGION=$(sed -n \
     '/static void MFPlatformClientFetchCommand(void) {/,/static void MFPlatformCommandDarwinCallback/p' \
     "$MF_TRANSPORT")
@@ -46,7 +49,7 @@ for required in notificationLookupReady MFPlatformClientFetchCommand; do
     printf '%s\n' "$MF_CLIENT_FETCH_REGION" | grep -Fq -- "$required" ||
         fail "lookup ACK cannot directly drain an immediately resumed lookup: $required"
 done
-printf '%s\n' "$MF_CLIENT_FETCH_REGION" |
+printf '%s\n' "$MF_CLIENT_FINISH_REGION" |
     grep -Fq 'MFPlatformClientActiveRequestIdentifier = nil;' ||
     fail 'the active lookup must clear before direct retry fetch'
 

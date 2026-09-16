@@ -35,10 +35,24 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowShellInputContract) {
     MFSmallWindowShellInputContractPassThrough
 };
 
+@class MFSmallWindowInteractiveShrink;
 @interface MFSmallWindowShellPresenter : NSObject
     <MFSmallWindowPresenting, MFQuickSessionDockHosting>
 
+@property (nonatomic, strong, nullable) MFSmallWindowInteractiveShrink *interactiveShrink;
+- (BOOL)beginInteractiveShrinkPreview;
+@property (nonatomic, assign, readonly) BOOL liveDismissalStarted;
+- (void)animateLiveDismissalWithCompletion:(dispatch_block_t)completion;
 @property (nonatomic, copy, nullable) dispatch_block_t minimizeRequestHandler;
+@property (nonatomic, copy, nullable) dispatch_block_t yieldToWorkspaceRequestHandler;
+// System input/exclusion frames use the physical UIScreen coordinate space.
+@property (nonatomic, copy, nullable) NSArray<NSValue *> * (^globalInputExclusionRectsProvider)(void);
+- (NSArray<NSValue *> *)globalManagementInputRects;
+- (BOOL)hasPresentedInteraction;
++ (void)announceNotificationWindowFailure;
+- (void)presentNotificationConversationFailure;
+- (void)clearNotificationFailureMessage;
+
 @property (nonatomic, copy, nullable) dispatch_block_t restoreRequestHandler;
 @property (nonatomic, copy, nullable) dispatch_block_t restoreMinimizedRequestHandler;
 @property (nonatomic, copy, nullable) dispatch_block_t hideAtEdgeRequestHandler;
@@ -49,6 +63,11 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowShellInputContract) {
 @property (nonatomic, copy, nullable) MFSmallWindowInteractionEventHandler
     interactionEventHandler;
 @property (nonatomic, assign) BOOL defersInitialRevealUntilClientLayer;
+// The direct cold route fades in the one native surface at its final bounds;
+// it does not scale an estimated launch card into the live shell.
+@property (nonatomic, assign) BOOL initialRevealPreservesGeometry;
+// A user-expanded App selector temporarily owns the landscape accessory rail.
+@property (nonatomic, assign) BOOL launcherAppSelectionExpanded;
 @property (nonatomic, assign, readonly) MFSmallWindowShellPresentationMode
     presentationMode;
 @property (nonatomic, assign, readonly) MFSmallWindowShellInputContract
@@ -62,7 +81,7 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowShellInputContract) {
 // The Dock is a sibling accessory in this Presenter's existing transparent
 // overlay window. Platform routing and acknowledgement remain outside the
 // Presenter; these callbacks carry opaque process-local handles only.
-@property (nonatomic, copy, nullable) void
+@property (nonatomic, copy, nullable) BOOL
     (^quickSessionSelectionRequestHandler)(NSString *opaqueSessionHandle);
 @property (nonatomic, copy, nullable) BOOL
     (^quickSessionPinRequestHandler)(NSString *opaqueSessionHandle);
@@ -77,6 +96,11 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowShellInputContract) {
 @property (nonatomic, assign, getter=isQuickSessionDockTransitionActive)
     BOOL quickSessionDockTransitionActive;
 @property (nonatomic, assign, readonly) BOOL landscapeWorkspaceActive;
+@property (nonatomic, assign, readonly) BOOL liveFullscreenPresentation;
+@property (nonatomic, assign, readonly) BOOL fullscreenVisualReady;
+- (BOOL)animateLiveContentToFullscreenWithCompletion:(nullable dispatch_block_t)completion;
+- (void)restoreLiveLightweightAfterFullscreenFailureWithCompletion:(nullable dispatch_block_t)completion;
+
 
 - (void)applyQuickSessionDockSnapshot:
             (nullable MFQuickSessionDockSnapshot *)snapshot
@@ -104,6 +128,14 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowShellInputContract) {
 
 - (BOOL)revealClientLayerForRequest:(MFSmallWindowRequest *)request
                               error:(NSError **)error;
+@property (nonatomic, readonly) BOOL hasNativeStartupView;
+@property (nonatomic, assign) BOOL nativeStartupStartsMinimized;
+@property (nonatomic, assign) BOOL nativeStartupMiniOnLeft;
+
+// Router-owned, synchronous role exchange. Visual pose updates must not
+// overwrite another participant's process-wide input target mid-transaction.
+- (void)beginRoleInputTransition;
+- (void)endRoleInputTransition;
 // Rebuilds only the still-hidden shell geometry from the system presenter's
 // current native host bounds. This never rotates the hosted content and is
 // rejected after reveal or while another presentation role owns the shell.
@@ -120,6 +152,7 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowShellInputContract) {
 - (void)clearPendingMiniAnchorOverride;
 - (BOOL)isMiniAnchoredLeft;
 - (void)reconcileInteractionOwnership;
+- (void)queueContentLayout:(NSDictionary *)layout;
 // Property-list-safe decomposition of the executable input gate. The public
 // boolean above is derived from this exact snapshot so diagnostics cannot drift
 // from production admission behavior.

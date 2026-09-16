@@ -10,6 +10,8 @@ NSString *MFSmallWindowRequestSourceName(MFSmallWindowRequestSource source) {
             return @"edge-gesture";
         case MFSmallWindowRequestSourceFloatingOrb:
             return @"floating-orb";
+        case MFSmallWindowRequestSourceExternalApplication:
+            return @"external-application";
     }
     return @"unknown";
 }

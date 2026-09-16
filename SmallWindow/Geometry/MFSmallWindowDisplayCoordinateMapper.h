@@ -12,4 +12,11 @@ FOUNDATION_EXPORT BOOL MFSmallWindowResolveDisplayTransformForView(
     NSDictionary<NSString *, id> * _Nullable * _Nullable details
 );
 
+// Shared physical display contract for system input and presentation geometry.
+FOUNDATION_EXPORT CGRect MFSmallWindowPhysicalRectForView(UIView *view, CGRect rect);
+FOUNDATION_EXPORT CGPoint MFSmallWindowPhysicalPointForView(UIView *view, CGPoint point);
+FOUNDATION_EXPORT CGPoint MFSmallWindowViewPointForPhysicalPoint(UIView *view, CGPoint point);
+FOUNDATION_EXPORT CGPoint MFSmallWindowPhysicalVectorForView(UIView *view, CGPoint vector);
+FOUNDATION_EXPORT CGRect MFSmallWindowPhysicalSafeBoundsForView(UIView *view);
+
 NS_ASSUME_NONNULL_END

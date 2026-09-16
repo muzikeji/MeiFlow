@@ -1,0 +1,62 @@
+{
+  "candidate": "0.8.8-279",
+  "baseline_candidate": "0.8.8-278",
+  "head": "301a9b1808d8e00462d4e9fe596b5f8bb2c43245",
+  "checks": {
+    "source_files": 683,
+    "tests": {
+      "exit_code": 0,
+      "duration_seconds": 144.29,
+      "log": "/tmp/meiflow-279-full-tests.log"
+    },
+    "build": {
+      "exit_code": 0,
+      "duration_seconds": 20.26,
+      "log": "/tmp/meiflow-279-build.log"
+    },
+    "source_manifest_unchanged": true
+  },
+  "package": "packages/com.xcode.meiflow_0.8.8-279_iphoneos-arm64e.deb",
+  "size": 895674,
+  "sha256": "c5c59132c3026bd98324d60b2d0a43002116a0b5d9a7cfd239db42d7d2a225f8",
+  "binaries": [
+    {
+      "path": "Library/MobileSubstrate/DynamicLibraries/MeiFlow.dylib",
+      "architecture": "arm64e",
+      "uuid": "C641AA5C-46FA-38E2-9BD4-75933C616FE5"
+    },
+    {
+      "path": "Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs",
+      "architecture": "arm64e",
+      "uuid": "CBEB90E7-300B-34A8-8A50-EF8F55981286"
+    }
+  ],
+  "plist_count": 9,
+  "device_validation": false,
+  "checked_source_count": 683,
+  "log_sha256": {
+    "tests": "bdfe28318b752954699874aff5c2dc95601e4f0217af9948fc67cafe41c8cead",
+    "build": "8638621d4cdbd564754a6eaf62b102851bd8ff60322b215931db8df4902bbd69"
+  },
+  "documentation": {
+    "files": 9,
+    "local_links": 74,
+    "passed": true,
+    "errors": []
+  },
+  "git_diff_check": true,
+  "changed_source_and_build_inputs_from_278": [
+    "QuickReply/MFWeChatLiveDisplayProducer.m",
+    "control",
+    "tests/MFLivePublicationLookupOrderingTests.sh",
+    "tests/MFWeChatSelectionRecoveryTests.m.in",
+    "tests/MFWeChatSelectionRecoveryTests.sh",
+    "tests/run.sh",
+    "tests/run_live_inventory_publication_epoch.sh",
+    "tests/MFWeChatBindingRefreshTests.sh",
+    "tests/MFWeChatBindingRefreshTests.m.in"
+  ],
+  "new_behavior_scenarios": 5,
+  "branch": "codex/meiflow-stabilization-08859",
+  "git_status_entries": 238
+}

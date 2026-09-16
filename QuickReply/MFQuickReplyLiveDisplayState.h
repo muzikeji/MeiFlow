@@ -25,6 +25,8 @@ typedef NS_ENUM(NSInteger, MFQuickReplyLiveDisplayErrorCode) {
     MFQuickReplyLiveDisplayErrorUnknownSelectionRecord,
 };
 
+// Empty avatarData denotes current native membership without a display asset.
+// Missing/wrong-typed data and oversized values remain invalid.
 FOUNDATION_EXPORT NSArray<NSDictionary<NSString *, id> *> * _Nullable
 MFQuickReplyNormalizeLiveDisplayItems(
     id candidate,
@@ -50,6 +52,9 @@ MFQuickReplyNormalizeLiveDisplayItems(
 - (instancetype)init NS_UNAVAILABLE;
 - (nullable instancetype)initWithProcessGeneration:
     (NSString *)processGeneration NS_DESIGNATED_INITIALIZER;
+/// Atomically replace a validated complete inventory. Missing native keys are
+/// retired; reappearing keys receive new IDs. Invalid batches preserve state.
+- (BOOL)replaceCurrentNativeSessionKeys:(NSArray *)nativeSessionKeys;
 - (nullable NSString *)clientRecordIDForNativeSessionKey:
     (id<NSCopying>)nativeSessionKey
     createIfMissing:(BOOL)createIfMissing;
@@ -68,6 +73,14 @@ MFQuickReplyNormalizeLiveDisplayItems(
     (uint64_t)revision
     items:(NSArray<NSDictionary<NSString *, id> *> *)items
     pseudonymKeyID:(NSString *)pseudonymKeyID
+    error:(NSError * _Nullable * _Nullable)error;
+/// Unavailable requires empty items, advances revision, hides the exported
+/// inventory and retains internal mappings until a complete replacement.
+- (nullable MFQuickReplyLiveDisplayPublishResult *)applyRevision:
+    (uint64_t)revision
+    items:(NSArray<NSDictionary<NSString *, id> *> *)items
+    pseudonymKeyID:(NSString *)pseudonymKeyID
+    inventoryAvailable:(BOOL)inventoryAvailable
     error:(NSError * _Nullable * _Nullable)error;
 - (BOOL)applySelectedClientRecordID:
         (nullable NSString *)clientRecordID

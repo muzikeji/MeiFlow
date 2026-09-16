@@ -7,6 +7,10 @@
 #import "MFSmallWindowInstalledOrientationPolicy.h"
 #import "MFSmallWindowNativeSceneGeometry.h"
 #import "MFSmallWindowOrientationGeometry.h"
+#import "MFSmallWindowInterfaceOrientation.h"
+#import "MFColdSceneOrientation.h"
+#import "MFSceneSurfaceContainerView.h"
+#import "MFExistingSceneSessionProvider.h"
 #import "MFSmallWindowRequest.h"
 #import "MFVersion.h"
 
@@ -375,9 +379,8 @@ static void MFSceneSessionLogNativeScenePlan(
     MFSmallWindowOrientationAspect targetAspect =
         (MFSmallWindowOrientationAspect)[
             orientationPolicy[@"aspectValue"] integerValue];
-    BOOL currentOrientationResolved = currentOrientation >=
-            UIInterfaceOrientationPortrait &&
-        currentOrientation <= UIInterfaceOrientationLandscapeRight;
+    BOOL currentOrientationResolved =
+        MFSmallWindowInterfaceOrientationIsValid(currentOrientation);
     CGSize currentBounds = UIScreen.mainScreen.bounds.size;
     MFSmallWindowOrientationAspect currentAspect =
         currentOrientationResolved ?
@@ -2169,6 +2172,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
 
 @interface MFHostedSceneSessionIOS17 : NSObject <MFHostedSceneSession>
 
+@property (nonatomic, strong) MFScenePreservationResult *preservationResult;
 @property (nonatomic, copy, readwrite) NSString *sessionIdentifier;
 @property (nonatomic, copy, readwrite) NSString *bundleIdentifier;
 @property (nonatomic, assign, readwrite) MFHostedSceneSessionPhase phase;
@@ -2728,6 +2732,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
         expectedScene, @"clientProcess"
     );
     self.phase = MFHostedSceneSessionPhaseClosing;
+    self.preservationResult = nil;
     [self captureLifecycleSnapshotWithStage:
         @"keepalive-before-presenter-close"];
     if (directNativeHost) {
@@ -2800,6 +2805,13 @@ static BOOL MFSceneSessionCreatePresenterHostView(
             NSMutableDictionary<NSString *, id> *updatedDetails =
                 [self.hostDetails mutableCopy] ?:
                     [NSMutableDictionary dictionary];
+            BOOL backgroundVerified = backgroundError == nil &&
+                [details[@"systemBackgroundReadback"] boolValue] &&
+                [details[@"systemLifecycleReadback"] boolValue] &&
+                [details[@"exactIdentityPreserved"] boolValue];
+            self.preservationResult = [MFScenePreservationResult resultWithDisposition:
+                (backgroundVerified ? MFScenePreservationDispositionBackgrounded : MFScenePreservationDispositionFailed)
+                scene:expectedScene handle:expectedHandle clientProcess:expectedClientProcess];
             updatedDetails[@"keepAliveSystemBackground"] = details ?: @{};
             self.hostDetails = [updatedDetails copy];
             if (backgroundError == nil) {
@@ -2814,7 +2826,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
                 [self captureLifecycleSnapshotWithStage:
                     @"keepalive-system-background-rejected-v167"];
             }
-            NSLog(@"[MeiFlow] small-window scene-background stage=%@ bundle=%@ route=%@ attempt=%@ elapsed=%@ exactIdentity=%d systemBackground=%d systemLifecycle=%d error=%@",
+            NSLog(@"[MeiFlow] small-window scene-background stage=%@ bundle=%@ route=%@ attempt=%@ elapsed=%@ exactIdentity=%d systemBackground=%d systemLifecycle=%d verificationPerformed=%d settingsRouteAccepted=%d error=%@",
                   backgroundError == nil ? @"committed-v167" :
                       @"rejected-v167",
                   self.bundleIdentifier ?: @"",
@@ -2824,6 +2836,8 @@ static BOOL MFSceneSessionCreatePresenterHostView(
                   [details[@"exactIdentityPreserved"] boolValue],
                   [details[@"systemBackgroundReadback"] boolValue],
                   [details[@"systemLifecycleReadback"] boolValue],
+                  [details[@"boundedCompletionVerificationUsed"] boolValue],
+                  [details[@"settingsRouteAccepted"] boolValue],
                   backgroundError.localizedDescription ?: @"");
             if (completion != nil) completion(backgroundError);
         });
@@ -3526,6 +3540,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
     id processIdentity,
     NSDictionary<NSString *, id> *targetOrientationPolicy,
     id existingScene,
+    BOOL nativeColdOrientation,
     id *definitionOut,
     id *parametersOut,
     NSDictionary<NSString *, id> **detailsOut,
@@ -3611,6 +3626,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
     __block BOOL mutableSettingsContractComplete = NO;
     __block CGRect updatedFrame = CGRectZero;
     __block id updatedDisplayConfiguration = nil;
+    __block BOOL nativeColdSeedAccepted = !nativeColdOrientation;
+    __block NSDictionary *nativeColdSeedDetails = nil;
     @try {
         mutableParameters = MFSceneSessionExactObjectGetter(
             transitionParameters, @"mutableCopy", @"@16@0:8"
@@ -3645,10 +3662,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     existingSettings,
                     @"interfaceOrientation",
                     &existingInterfaceOrientation) &&
-                existingInterfaceOrientation >=
-                    UIInterfaceOrientationPortrait &&
-                existingInterfaceOrientation <=
-                    UIInterfaceOrientationLandscapeRight;
+                MFSmallWindowInterfaceOrientationIsValid(
+                    existingInterfaceOrientation);
             if (existingInterfaceOrientationReadable) {
                 targetAspect = UIInterfaceOrientationIsLandscape(
                     (UIInterfaceOrientation)existingInterfaceOrientation)
@@ -3713,6 +3728,15 @@ static BOOL MFSceneSessionBuildSceneInputs(
             nativeSceneGeometry.nativeSceneFrame.y,
             nativeSceneGeometry.nativeSceneFrame.width,
             nativeSceneGeometry.nativeSceneFrame.height);
+        if (nativeColdOrientation) {
+            if (existingScene != nil || MFSceneSessionObjectGetter(sceneHandle, @"sceneIfExists") != nil) {
+                if (error != NULL) *error = MFSceneSessionError(
+                    MFSceneSessionProviderErrorTargetSceneMismatch,
+                    @"Cold parameters cannot be applied to an existing Scene.");
+                return NO;
+            }
+            targetFrame = fixedDisplayBounds;
+        }
         displayConfiguration = MFSceneSessionExactObjectGetter(
             screen, @"displayConfiguration", @"@16@0:8"
         );
@@ -3777,6 +3801,14 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 NSSelectorFromString(@"setFrame:"),
                 targetFrame
             );
+            if (nativeColdOrientation) {
+                NSInteger workspaceOrientation = UIInterfaceOrientationUnknown;
+                MFResolveMainDisplayInterfaceOrientation(&workspaceOrientation, NULL);
+                nativeColdSeedAccepted = MFSeedColdSceneSettings(
+                    mutableSettings,
+                    [targetOrientationPolicy[@"orientationMask"] unsignedIntegerValue],
+                    workspaceOrientation, fixedDisplayBounds, &nativeColdSeedDetails);
+            }
             updatedDisplayConfiguration = getObject(
                 mutableSettings,
                 NSSelectorFromString(@"displayConfiguration")
@@ -3795,7 +3827,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
         assignedSettings = MFSceneSessionExactObjectGetter(
             mutableParameters, @"settings", @"@16@0:8"
         );
-        if (updateInvocationCount != 1 || !updateRanOnMainThread ||
+        if (updateInvocationCount != 1 || !updateRanOnMainThread || !nativeColdSeedAccepted ||
             !mutableSettingsContractComplete ||
             !CGRectEqualToRect(updatedFrame, targetFrame) ||
             updatedDisplayConfiguration != displayConfiguration ||
@@ -3885,12 +3917,13 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     existingInterfaceOrientationReadable),
                 @"existingInterfaceOrientation": @(
                     existingInterfaceOrientation),
-                @"sceneFramePolicy":
+                @"sceneFramePolicy": nativeColdOrientation ?
+                    @"natural-display-frame-with-native-content-orientation" :
                     @"target-native-aspect-from-fixed-display",
                 @"targetAspectReadOnly": @NO,
-                @"targetAspectAppliedToSceneFrame": @YES,
+                @"targetAspectAppliedToSceneFrame": @(!nativeColdOrientation),
                 @"usesFixedCoordinateSpace": @YES,
-                @"privateOrientationSetterUsed": @NO,
+                @"privateOrientationSetterUsed": @(nativeColdOrientation),
                 @"frameMutationVerified": @YES,
                 @"displayConfigurationMutationVerified": @YES,
                 @"parameterSettingsAssigned": @YES,
@@ -3900,7 +3933,9 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     MFSceneSessionClassName(displayConfiguration),
                 @"definitionClass": MFSceneSessionClassName(definition),
                 @"parametersClass":
-                    MFSceneSessionClassName(mutableParameters)
+                    MFSceneSessionClassName(mutableParameters),
+                @"nativeColdOrientationSeed": nativeColdSeedDetails ?: @{},
+                @"nativeColdOrientationApplied": @(nativeColdOrientation)
             };
         }
     } @catch (NSException *exception) {
@@ -3927,6 +3962,15 @@ static BOOL MFSceneSessionBuildSceneInputs(
 
 @interface MFIOS17SceneSessionProvider ()
 
+@property (nonatomic, assign) BOOL nativeColdOrientationEnabled;
+@property (nonatomic, assign) BOOL nativeColdCancelled;
+@property (nonatomic, assign) BOOL nativeColdFinishing;
+@property (nonatomic, assign) BOOL nativeColdCleanupDone;
+@property (nonatomic, strong) id nativeColdProcess;
+@property (nonatomic, strong) id<MFHostedSceneSession> nativeColdDeliveredSession;
+@property (nonatomic, copy) MFHostedSceneSessionCloseCompletion nativeColdCancellationCompletion;
+@property (nonatomic, strong) NSError *nativeColdCleanupError;
+
 @property (nonatomic, copy, nullable) NSString *activeToken;
 @property (nonatomic, strong, nullable) MFSmallWindowRequest *activeRequest;
 @property (nonatomic, copy, nullable) MFSceneSessionPreparationCompletion completion;
@@ -3948,6 +3992,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
 @property (nonatomic, strong, nullable) id sceneDefinition;
 @property (nonatomic, strong, nullable) id sceneParameters;
 @property (nonatomic, strong, nullable) id launchTransaction;
+@property (nonatomic, copy, nullable) MFSceneStartupPresentationHandler startupPresentationHandler;
 @property (nonatomic, strong, nullable) id updateSceneTransaction;
 @property (nonatomic, strong, nullable) id providerReturnedExecutionContext;
 @property (nonatomic, copy, nullable) NSString *sceneAcquisitionMode;
@@ -4005,6 +4050,65 @@ static BOOL MFSceneSessionBuildSceneInputs(
     return self;
 }
 
+- (instancetype)initForNativeColdStart {
+    self = [self init];
+    if (self != nil) _nativeColdOrientationEnabled = YES;
+    return self;
+}
+
+// Ask the same native provider used by SBSceneView for its launch content.
+// The temporary SceneView supplies the exact handle/display/orientation; it
+// stays in displayMode=0 and is invalidated before process issuance. It never
+// activates a second presenter. The returned system UIView is kept as-is;
+// MeiFlow does not load a storyboard, rasterize it, or substitute an App icon.
+- (UIView *)nativeStartupViewBeforeProcessLaunch {
+    id handle = self.sceneHandle;
+    id settings = MFSceneSessionObjectGetter(self.sceneParameters, @"settings");
+    NSInteger orientation = 0;
+    NSString *factory = @"newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:";
+    NSString *contextFactory = @"newScenePlaceholderContentContextWithActivationSettings:";
+    if (!MFSceneSessionIntegerGetter(settings, @"interfaceOrientation", &orientation) ||
+        !MFSmallWindowInterfaceOrientationIsValid(orientation) ||
+        MFSceneSessionObjectGetter(handle, @"sceneIfExists") != nil ||
+        !MFSceneSessionHasExactMethod([handle class], NO, factory, @"@56@0:8{CGSize=dd}16q32q40@48") ||
+        !MFSceneSessionHasExactMethod([handle class], NO, contextFactory, @"@24@0:8@16")) return nil;
+    CGSize fixedSize = UIScreen.mainScreen.fixedCoordinateSpace.bounds.size;
+    CGSize referenceSize = CGSizeMake(MIN(fixedSize.width, fixedSize.height), MAX(fixedSize.width, fixedSize.height));
+    id sceneView = nil;
+    UIView *result = nil;
+    @try {
+        sceneView = ((id (*)(id, SEL, CGSize, NSInteger, NSInteger, id))objc_msgSend)(
+            handle, NSSelectorFromString(factory), referenceSize, orientation, orientation, nil);
+        NSString *contentSelector = @"sceneView:requestsPlaceholderContentViewWithContext:";
+        id provider = MFSceneSessionObjectGetter(sceneView, @"placeholderContentProvider");
+        id activationSettings = MFSceneSessionObjectGetter(self.applicationContext, @"activationSettings");
+        id context = ((id (*)(id, SEL, id))objc_msgSend)(handle, NSSelectorFromString(contextFactory), activationSettings);
+        if ([sceneView isKindOfClass:UIView.class] && context != nil &&
+            MFSceneSessionObjectGetter(sceneView, @"sceneHandle") == handle &&
+            MFSceneSessionHasExactMethod([sceneView class], NO, @"invalidate", @"v16@0:8") &&
+            MFSceneSessionHasExactMethod([provider class], NO, contentSelector, @"@32@0:8@16@24")) {
+            id content = ((id (*)(id, SEL, id, id))objc_msgSend)(provider, NSSelectorFromString(contentSelector), sceneView, context);
+            if ([content isKindOfClass:UIView.class] && !CGRectIsEmpty([(UIView *)content bounds])) {
+                result = content;
+                result.userInteractionEnabled = NO;
+            }
+        }
+        NSLog(@"[MeiFlow] native-startup stage=system-view-created bundle=%@ available=%d viewClass=%@ bounds=%@ providerClass=%@ orientation=%ld sceneAbsent=%d presenterAllocated=%d localRasterization=0",
+              self.activeRequest.bundleIdentifier, result != nil, MFSceneSessionClassName(result),
+              result == nil ? @"" : NSStringFromCGRect(result.bounds), MFSceneSessionClassName(provider),
+              (long)orientation, MFSceneSessionObjectGetter(handle, @"sceneIfExists") == nil,
+              MFSceneSessionObjectGetter(sceneView, @"presenter") != nil);
+    } @catch (NSException *exception) {
+        NSLog(@"[MeiFlow] native-startup stage=system-view-unavailable exception=%@", exception.name);
+        result = nil;
+    } @finally {
+        // No process has been launched, so the temporary view cannot own the
+        // live Scene. Release its observer before the launch can create one.
+        if (sceneView != nil && !MFSceneSessionSendVoidExact(sceneView, @"invalidate", NULL)) result = nil;
+    }
+    return result;
+}
+
 - (void)appendEvent:(NSString *)stage details:(NSDictionary *)details {
     if (self.events == nil) {
         self.events = [NSMutableArray array];
@@ -4026,6 +4130,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
 
 - (void)clearPreparationState {
     self.completion = nil;
+    self.startupPresentationHandler = nil;
     self.activeToken = nil;
     self.activeRequest = nil;
     self.application = nil;
@@ -4068,6 +4173,24 @@ static BOOL MFSceneSessionBuildSceneInputs(
 
 - (void)finishWithSession:(id<MFHostedSceneSession>)session
                      error:(NSError *)error {
+    if (self.nativeColdFinishing) return;
+    if (self.nativeColdOrientationEnabled && session == nil && !self.nativeColdCleanupDone &&
+        self.updateSceneTransaction != nil && self.nativeColdProcess != nil) {
+        id scene = MFSceneSessionObjectGetter(self.sceneHandle, @"sceneIfExists");
+        if (scene != nil && MFSceneSessionObjectGetter(scene, @"clientProcess") == self.nativeColdProcess) {
+            self.nativeColdFinishing = YES;
+            MFBackgroundPreparedScene(scene, self.sceneHandle, self.nativeColdProcess, ^(NSError *cleanupError) {
+                self.nativeColdFinishing = NO;
+                self.nativeColdCleanupDone = YES;
+                self.nativeColdCleanupError = cleanupError;
+                [self appendEvent:@"cold-preparation-cleanup" details:@{
+                    @"error": cleanupError.localizedDescription ?: @"", @"workspaceActivation": @NO
+                }];
+                [self finishWithSession:nil error:error ?: cleanupError];
+            });
+            return;
+        }
+    }
     MFSceneSessionPreparationCompletion completion = self.completion;
     NSArray<NSDictionary<NSString *, id> *> *events = [self.events copy];
     NSString *bundleIdentifier = self.activeRequest.bundleIdentifier ?: @"";
@@ -4113,9 +4236,48 @@ static BOOL MFSceneSessionBuildSceneInputs(
         MFSceneSessionRuntimeContracts(bundleIdentifier);
     NSError *diagnosticError = resultError == nil ? nil :
         MFSceneSessionErrorByAddingDiagnostics(resultError, events, contracts);
+    MFHostedSceneSessionCloseCompletion cancellation = self.nativeColdCancellationCompletion;
+    self.nativeColdCancellationCompletion = nil;
+    if (self.nativeColdOrientationEnabled) self.nativeColdDeliveredSession = session;
     [self clearPreparationState];
     if (completion != nil) {
         completion(session, diagnosticError);
+    }
+    if (cancellation != nil) cancellation(self.nativeColdCleanupError);
+}
+
+- (void)cancelPreparationWithCompletion:(MFHostedSceneSessionCloseCompletion)completion {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self cancelPreparationWithCompletion:completion]; });
+        return;
+    }
+    if (!self.nativeColdOrientationEnabled) {
+        if (completion) completion(nil);
+        return;
+    }
+    self.nativeColdCancelled = YES;
+    if (self.activeToken == nil) {
+        id<MFHostedSceneSession> session = self.nativeColdDeliveredSession;
+        if (session == nil) { if (completion) completion(nil); return; }
+        id scene = session.sceneObject, handle = session.sceneHandleObject;
+        id process = MFSceneSessionObjectGetter(scene, @"clientProcess");
+        [session closeWithCompletion:^(__unused NSError *error) {
+            MFBackgroundPreparedScene(scene, handle, process, completion);
+        }];
+        return;
+    }
+    self.nativeColdCancellationCompletion = completion;
+    NSArray *transactions = @[self.launchTransaction ?: NSNull.null, self.updateSceneTransaction ?: NSNull.null];
+    for (id transaction in transactions) {
+        if (transaction == NSNull.null) continue;
+        BOOL interruptible = NO;
+        if (MFSceneSessionBoolGetter(transaction, @"isInterruptible", &interruptible) && interruptible) {
+            MFSceneSessionSendVoidExact(transaction, @"interrupt", NULL);
+        }
+    }
+    if (self.activeToken != nil && !self.processLaunchIssued && self.updateSceneTransaction == nil) {
+        [self finishWithSession:nil error:MFSceneSessionError(
+            MFSceneSessionProviderErrorUnsupportedRequest, @"Cold preparation cancelled before issuance.")];
     }
 }
 
@@ -4581,6 +4743,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
     self.activeToken = NSUUID.UUID.UUIDString;
     self.activeRequest = request;
     self.completion = completion;
+    self.nativeColdCancelled = NO;
+    self.nativeColdCleanupDone = NO;
+    self.nativeColdCleanupError = nil;
+    self.nativeColdProcess = nil;
+    self.nativeColdDeliveredSession = nil;
     self.events = [NSMutableArray array];
     self.targetLifecycleSnapshots = [NSMutableArray array];
     self.startedAt = [NSDate date];
@@ -5093,6 +5260,12 @@ static BOOL MFSceneSessionBuildSceneInputs(
     }
 
     if (existingTargetScene != nil) {
+        if (self.nativeColdOrientationEnabled) {
+            [self finishWithSession:nil error:MFSceneSessionError(
+                MFSceneSessionProviderErrorTargetSceneMismatch,
+                @"A Scene appeared before the native cold launch could be issued.")];
+            return;
+        }
         self.sceneHandle = existingTargetHandle;
         self.displayIdentity = MFSceneSessionExactObjectGetter(
             self.mainDisplaySceneManager,
@@ -5390,10 +5563,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 processManagerClass, YES, @"sharedInstance", @"@16@0:8") ||
              !MFSceneSessionHasExactMethod(
                 processManagerClass, NO, @"processForIdentity:",
-                @"@24@0:8@16") ||
-             !MFSceneSessionHasExactMethod(
-                processManagerClass, NO, @"launchProcessWithContext:",
-                @"Vv24@0:8@16"))) {
+                @"@24@0:8@16"))) {
             error = MFSceneSessionError(
                 MFSceneSessionProviderErrorProcessLaunchFailed,
                 @"The verified FrontBoard process manager ABI is unavailable."
@@ -5439,6 +5609,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 self.processIdentity,
                 self.targetOrientationPolicy,
                 nil,
+                self.nativeColdOrientationEnabled,
                 &sceneDefinition,
                 &sceneParameters,
                 &sceneInputDetails,
@@ -5454,49 +5625,32 @@ static BOOL MFSceneSessionBuildSceneInputs(
             self.sceneDefinition = sceneDefinition;
             self.sceneParameters = sceneParameters;
         }
-
-        Class sceneManagerClass = NSClassFromString(@"FBSceneManager");
-        if (error == nil &&
-            (!MFSceneSessionHasExactMethod(
-                sceneManagerClass, YES, @"sharedInstance", @"@16@0:8") ||
-             !MFSceneSessionHasExactMethod(
-                sceneManagerClass, NO,
-                @"createSceneWithDefinition:initialParameters:",
-                @"@32@0:8@16@24"))) {
-            error = MFSceneSessionError(
-                MFSceneSessionProviderErrorSceneTransactionFailed,
-                @"The owner-bound FrontBoard Scene factory ABI is unavailable."
-            );
-        }
-        if (error == nil) {
-            id sceneManager = MFSceneSessionExactClassObjectGetter(
-                sceneManagerClass, @"sharedInstance", @"@16@0:8"
-            );
-            id (*createScene)(id, SEL, id, id) = (void *)objc_msgSend;
-            id returnedTransaction = createScene(
-                sceneManager,
-                NSSelectorFromString(
-                    @"createSceneWithDefinition:initialParameters:"
-                ),
-                self.sceneDefinition,
-                self.sceneParameters
-            );
-            id scene = MFSceneSessionExactObjectGetter(
-                self.sceneHandle, @"sceneIfExists", @"@16@0:8"
-            );
-            if (returnedTransaction != nil || scene != nil) {
-                error = MFSceneSessionErrorWithContext(
-                    MFSceneSessionProviderErrorSceneTransactionFailed,
-                    @"The Scene factory returned an unexpected owner-handoff result.",
-                    @{
-                        @"returnedTransactionClass":
-                            MFSceneSessionClassName(returnedTransaction),
-                        @"sceneClass": MFSceneSessionClassName(scene)
-                    }
-                );
+        if (error == nil && self.nativeColdOrientationEnabled) {
+            NSString *clientHelper = @"_createApplicationSceneClientSettingsFromContext:entity:initialSceneSettings:";
+            id seededSettings = MFSceneSessionObjectGetter(self.sceneParameters, @"settings");
+            if (!MFSceneSessionHasExactMethod([self.sceneHandle class], NO, clientHelper, @"@40@0:8@16@24@32") ||
+                !MFSceneSessionHasExactMethod([self.sceneParameters class], NO, @"setClientSettings:", @"v24@0:8@16")) {
+                error = MFSceneSessionError(MFSceneSessionProviderErrorSceneTransactionFailed,
+                    @"The initial client-settings derivation ABI is unavailable.");
+            } else {
+                id initialClient = ((id (*)(id, SEL, id, id, id))objc_msgSend)(self.sceneHandle,
+                    NSSelectorFromString(clientHelper), self.applicationContext, self.sceneEntity, seededSettings);
+                if (initialClient == nil) {
+                    error = MFSceneSessionError(MFSceneSessionProviderErrorSceneTransactionFailed,
+                        @"The native handle did not derive initial client settings.");
+                } else {
+                    ((void (*)(id, SEL, id))objc_msgSend)(self.sceneParameters,
+                        NSSelectorFromString(@"setClientSettings:"), initialClient);
+                }
             }
+            NSLog(@"[MeiFlow] small-window cold-native stage=parameters-ready-v290 bundle=%@ seed=%@ clientDerived=%d workspaceActivation=0 sceneCreated=0",
+                  self.activeRequest.bundleIdentifier, sceneInputDetails[@"nativeColdOrientationSeed"] ?: @{}, error == nil);
         }
 
+
+        // FBUpdateSceneTransaction creates the owner-bound Scene after the
+        // process launch. A pre-process scene-factory call has no useful result
+        // for a remote application and must not be treated as a nil-success gate.
         Class launchClass = NSClassFromString(
             @"FBApplicationProcessLaunchTransaction"
         );
@@ -5515,84 +5669,22 @@ static BOOL MFSceneSessionBuildSceneInputs(
             );
         }
         if (error == nil) {
-            __weak typeof(self) weakSelf = self;
+            id suppliedContext = self.processExecutionContext;
+            Class contextClass = NSClassFromString(@"FBProcessExecutionContext");
+            if (contextClass == Nil || ![suppliedContext isKindOfClass:contextClass]) {
+                [self finishWithSession:nil error:MFSceneSessionError(
+                    MFSceneSessionProviderErrorProcessLaunchFailed,
+                    @"The native execution context is unavailable before process launch.")];
+                return;
+            }
+            self.providerReturnedExecutionContext = suppliedContext;
+            // The native launch transaction copies this context and launches the
+            // process itself. Never issue a second launch from this callback or
+            // read an object result from launchProcessWithContext:'s void ABI.
+            // An already issued transaction retains its valid context even if
+            // the higher-level request is cancelled before Scene creation.
             id (^executionContextProvider)(void) = [^id{
-                __strong typeof(weakSelf) self = weakSelf;
-                if (self == nil ||
-                    ![self.activeToken isEqualToString:token]) {
-                    return nil;
-                }
-                if (self.processLaunchIssued) {
-                    dispatch_async(dispatch_get_main_queue(), ^{
-                        __strong typeof(weakSelf) self = weakSelf;
-                        if (self != nil &&
-                            [self.activeToken isEqualToString:token]) {
-                            [self finishWithSession:nil error:
-                                MFSceneSessionError(
-                                    MFSceneSessionProviderErrorProcessLaunchFailed,
-                                    @"The process execution context provider ran more than once."
-                                )];
-                        }
-                    });
-                    return nil;
-                }
-                self.processLaunchIssued = YES;
-                id (*createProcessContext)(id, SEL, id, id) =
-                    (void *)objc_msgSend;
-                id context = createProcessContext(
-                    self.sceneHandle,
-                    NSSelectorFromString(
-                        @"_createProcessExecutionContextFromContext:entity:"
-                    ),
-                    self.applicationContext,
-                    self.sceneEntity
-                );
-                Method launchMethod = class_getInstanceMethod(
-                    [self.processManager class],
-                    NSSelectorFromString(@"launchProcessWithContext:")
-                );
-                id (*launchProcess)(id, SEL, id) =
-                    (void *)method_getImplementation(launchMethod);
-                id returnedContext = context == nil || launchProcess == NULL ?
-                    nil : launchProcess(
-                        self.processManager,
-                        NSSelectorFromString(@"launchProcessWithContext:"),
-                        context
-                    );
-                Class expectedClass = NSClassFromString(
-                    @"FBProcessExecutionContext"
-                );
-                if (returnedContext == nil || expectedClass == Nil ||
-                    ![returnedContext isKindOfClass:expectedClass]) {
-                    dispatch_async(dispatch_get_main_queue(), ^{
-                        __strong typeof(weakSelf) self = weakSelf;
-                        if (self != nil &&
-                            [self.activeToken isEqualToString:token]) {
-                            [self finishWithSession:nil error:
-                                MFSceneSessionErrorWithContext(
-                                    MFSceneSessionProviderErrorProcessLaunchFailed,
-                                    @"The process manager did not return the verified execution context.",
-                                    @{
-                                        @"producedContextClass":
-                                            MFSceneSessionClassName(context),
-                                        @"returnedContextClass":
-                                            MFSceneSessionClassName(
-                                                returnedContext
-                                            )
-                                    }
-                                )];
-                        }
-                    });
-                    return nil;
-                }
-                self.providerReturnedExecutionContext = returnedContext;
-                [self appendEvent:@"process-launch-issued" details:@{
-                    @"producedContextClass":
-                        MFSceneSessionClassName(context),
-                    @"returnedContextClass":
-                        MFSceneSessionClassName(returnedContext)
-                }];
-                return returnedContext;
+                return suppliedContext;
             } copy];
             id (*initializeLaunch)(id, SEL, id, id) = (void *)objc_msgSend;
             self.launchTransaction = initializeLaunch(
@@ -5649,18 +5741,58 @@ static BOOL MFSceneSessionBuildSceneInputs(
             return;
         }
         self.launchCompletionReceived = YES;
+        if (self.nativeColdCancelled) {
+            [self finishWithSession:nil error:MFSceneSessionError(
+                MFSceneSessionProviderErrorUnsupportedRequest, @"Cold process launch was cancelled before Scene creation.")];
+            return;
+        }
         if (self.providerReturnedExecutionContext == nil) {
             [self finishWithSession:nil error:MFSceneSessionError(
                 MFSceneSessionProviderErrorProcessLaunchFailed,
-                @"The process launch completed without the verified returned execution context."
+                @"The process launch completed without its supplied execution context."
             )];
             return;
         }
-        [self appendEvent:@"process-launch-completed" details:@{}];
+        BOOL failedLaunch = NO;
+        BOOL exited = NO;
+        id launchedProcess = MFSceneSessionObjectGetter(self.launchTransaction, @"process");
+        BOOL running = NO;
+        if (!MFSceneSessionBoolGetter(self.launchTransaction, @"failedLaunch", &failedLaunch) ||
+            !MFSceneSessionBoolGetter(self.launchTransaction, @"exited", &exited) ||
+            failedLaunch || exited || launchedProcess == nil ||
+            !MFSceneSessionBoolGetter(launchedProcess, @"isRunning", &running) || !running) {
+            [self finishWithSession:nil error:MFSceneSessionError(
+                MFSceneSessionProviderErrorProcessLaunchFailed,
+                @"The native process launch did not produce a running application.")];
+            return;
+        }
+        [self appendEvent:@"process-launch-completed" details:@{
+            @"processClass": MFSceneSessionClassName(launchedProcess),
+            @"processToken": MFSceneSessionObjectToken(launchedProcess),
+            @"manualProcessLaunchUsed": @NO
+        }];
+        if (self.nativeColdOrientationEnabled) self.nativeColdProcess = launchedProcess;
         [self beginUpdateSceneTransactionWithToken:token];
     } copy];
+    if (![self.activeToken isEqualToString:token]) return;
+    if (self.nativeColdCancelled) {
+        [self finishWithSession:nil error:MFSceneSessionError(
+            MFSceneSessionProviderErrorUnsupportedRequest, @"Cold launch cancelled before process issuance.")];
+        return;
+    }
     @try {
         id launchTransaction = self.launchTransaction;
+        if (self.nativeColdOrientationEnabled && self.startupPresentationHandler != nil) {
+            UIView *startupView = [self nativeStartupViewBeforeProcessLaunch];
+            BOOL staged = startupView != nil && self.startupPresentationHandler(startupView);
+            [self appendEvent:@"native-startup-view-staged" details:@{
+                @"available": @(startupView != nil), @"staged": @(staged),
+                @"beforeProcessLaunch": @YES, @"localRasterization": @NO
+            }];
+            NSLog(@"[MeiFlow] native-startup stage=prelaunch-staged bundle=%@ available=%d staged=%d processIssued=0",
+                  self.activeRequest.bundleIdentifier, startupView != nil, staged);
+            if (![self.activeToken isEqualToString:token] || self.nativeColdCancelled) return;
+        }
         void (*setCompletion)(id, SEL, id) = (void *)objc_msgSend;
         setCompletion(
             launchTransaction,
@@ -5668,6 +5800,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             launchCompletion
         );
         void (*begin)(id, SEL) = (void *)objc_msgSend;
+        self.processLaunchIssued = YES;
         begin(launchTransaction, NSSelectorFromString(@"begin"));
         if ([self.activeToken isEqualToString:token]) {
             [self appendEvent:@"process-launch-transaction-began" details:@{}];
@@ -6246,6 +6379,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 self.processIdentity,
                 self.targetOrientationPolicy,
                 scene,
+                NO,
                 &sceneDefinition,
                 &sceneParameters,
                 &sceneInputDetails,
@@ -6751,6 +6885,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
     if (![self.activeToken isEqualToString:token]) {
         return;
     }
+    if (self.nativeColdCancelled) {
+        [self finishWithSession:nil error:MFSceneSessionError(
+            MFSceneSessionProviderErrorUnsupportedRequest, @"Cold Scene creation was cancelled before issuance.")];
+        return;
+    }
     Class updateClass = NSClassFromString(@"FBUpdateSceneTransaction");
     Class transitionContextClass = NSClassFromString(
         @"FBSSceneTransitionContext"
@@ -6887,6 +7026,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
     if (![self.activeToken isEqualToString:token] || scene == nil) {
         return;
     }
+    if (self.nativeColdCancelled) {
+        [self finishWithSession:nil error:MFSceneSessionError(
+            MFSceneSessionProviderErrorUnsupportedRequest, @"Cold presentation was cancelled before presenter creation.")];
+        return;
+    }
     id identifierValue = MFSceneSessionObjectGetter(scene, @"identifier");
     NSString *sceneIdentifier =
         [identifierValue isKindOfClass:NSString.class] ? identifierValue : nil;
@@ -7001,11 +7145,9 @@ static BOOL MFSceneSessionBuildSceneInputs(
             prePresenterGeometry[@"frame"] ?: @"");
     CGSize referenceSize = referenceFrame.size;
     BOOL validContentOrientation = contentOrientationReadable &&
-        contentOrientation >= UIInterfaceOrientationPortrait &&
-        contentOrientation <= UIInterfaceOrientationLandscapeRight;
+        MFSmallWindowInterfaceOrientationIsValid(contentOrientation);
     BOOL validContainerOrientation = containerOrientationReadable &&
-        containerOrientation >= UIInterfaceOrientationPortrait &&
-        containerOrientation <= UIInterfaceOrientationLandscapeRight;
+        MFSmallWindowInterfaceOrientationIsValid(containerOrientation);
     BOOL crossOrientationPresentation =
         validContentOrientation && validContainerOrientation &&
         UIInterfaceOrientationIsPortrait(
@@ -7067,6 +7209,34 @@ static BOOL MFSceneSessionBuildSceneInputs(
             isKindOfClass:UIView.class] ? rootView : nil;
         nativeContentView = [contentView
             isKindOfClass:UIView.class] ? contentView : nil;
+    }
+
+    if (self.nativeColdOrientationEnabled) {
+        if (!validContentOrientation) {
+            MFSceneSessionDestroyPresenter(presenter);
+            [self finishWithSession:nil error:MFSceneSessionError(
+                MFSceneSessionProviderErrorPresentationViewUnavailable,
+                @"The cold Scene has no concrete native content orientation.")];
+            return;
+        }
+        MFSceneSurfaceContainerView *container = [[MFSceneSurfaceContainerView alloc] initWithPresentationView:hostView];
+        container.nativeContentOrientation = (UIInterfaceOrientation)contentOrientation;
+        if (!container.orientationNormalizationSupported) {
+            [hostView removeFromSuperview];
+            MFSceneSessionDestroyPresenter(presenter);
+            [self finishWithSession:nil error:MFSceneSessionError(
+                MFSceneSessionProviderErrorPresentationViewUnavailable,
+                @"The cold native presentation transform is unsupported.")];
+            return;
+        }
+        hostView = container;
+        NSMutableDictionary *nativeDetails = [hostDetails mutableCopy] ?: [NSMutableDictionary dictionary];
+        nativeDetails[@"sceneSurfaceContainerView"] = @YES;
+        nativeDetails[@"nativeColdScene"] = @YES;
+        nativeDetails[@"nativeContentOrientation"] = @(contentOrientation);
+        hostDetails = [nativeDetails copy];
+        NSLog(@"[MeiFlow] small-window cold-native stage=presenter-ready-v290 bundle=%@ scene=%@ orientation=%ld hostBounds=%@ workspaceActivation=0",
+              self.activeRequest.bundleIdentifier, sceneIdentifier, (long)contentOrientation, NSStringFromCGRect(hostView.bounds));
     }
 
     CGSize hostSize = hostView.bounds.size;

@@ -91,12 +91,16 @@ if printf '%s\n' "$close_region" | grep -Fq 'manual-control'; then
     fail "manual close must not retain a reason-specific delay branch"
 fi
 
+if printf '%s\n' "$close_region" | grep -Eq 'restoreExpectedUnderlayAfterBootstrapFailure|MFReturnToHomeScreenWithCompletion|MFOpenApplicationWithSystemWorkspace'; then
+    fail 'explicit close must preserve current workspace even without a coordinator'
+fi
+
 begin_region=$(method_definition_region "$MF_SERVICE" \
     'beginKeepAliveCloseForCoordinator:')
 stop_line=$(printf '%s\n' "$begin_region" |
     grep -n 'stopProtectingSession:session' | head -1 | cut -d: -f1)
 underlay_line=$(printf '%s\n' "$begin_region" |
-    grep -n 'requestUnderlayRestorationForKeepAliveCloseBundleIdentifier:' |
+    grep -n 'preserveCurrentWorkspaceForKeepAliveCloseBundleIdentifier:' |
     head -1 | cut -d: -f1)
 release_line=$(printf '%s\n' "$begin_region" |
     grep -n 'closePreservingApplicationTaskWithCompletion:' |
@@ -104,16 +108,14 @@ release_line=$(printf '%s\n' "$begin_region" |
 if [ -z "$stop_line" ] || [ -z "$underlay_line" ] ||
    [ -z "$release_line" ] || [ "$stop_line" -ge "$underlay_line" ] ||
    [ "$underlay_line" -ge "$release_line" ]; then
-    fail "close must unprotect, issue Workspace underlay, then release Presenter"
+    fail "close must unprotect, preserve current Workspace, then release Presenter"
 fi
 
 for required in 'keepAliveCloseInFlight' \
     'keepAliveCloseSupersededByLauncher' \
     '@"keepalive-close-superseded-by-launcher"' \
-    'requestUnderlayRestorationForKeepAliveCloseBundleIdentifier:' \
-    '@"close-underlay-restoration-requested"' \
-    'MFReturnToHomeScreenWithCompletion' \
-    'MFOpenApplicationWithSystemWorkspace' \
+    'preserveCurrentWorkspaceForKeepAliveCloseBundleIdentifier:' \
+    '@"close-current-workspace-preserved"' \
     '@"ownerObservationCompletedBeforeRouterUnlock": @YES' \
     '@"ownerObservationBlockingRouter": @NO' \
     '[self recordReportEvent:@"closed-keepalive"'; do
@@ -121,6 +123,10 @@ for required in 'keepAliveCloseInFlight' \
         fail "every keepalive close must support launcher supersede: $required"
     fi
 done
+preserve_region=$(method_definition_region "$MF_SERVICE" 'preserveCurrentWorkspaceForKeepAliveCloseBundleIdentifier:')
+if printf '%s\n' "$preserve_region" | grep -Eq 'MFReturnToHomeScreenWithCompletion|MFOpenApplicationWithSystemWorkspace'; then
+    fail 'ordinary close must not activate Home or its historical underlay'
+fi
 contains "$MF_SERVICE" \
     'if (transitionWorker.keepAliveCloseInFlight) {' \
     "same-bundle and different-bundle intents must share keepalive acceleration"
@@ -131,7 +137,7 @@ supersede_line=$(printf '%s\n' "$begin_region" |
     grep -n 'BOOL supersededByLauncher =' |
     head -1 | cut -d: -f1)
 release_line=$(printf '%s\n' "$begin_region" |
-    grep -n 'if (exactIdentity && systemBackgroundCommitted)' |
+    grep -n 'if (exactIdentity && (systemBackgroundCommitted || workspaceRetained))' |
     head -1 | cut -d: -f1)
 if [ -z "$supersede_line" ] || [ -z "$release_line" ] ||
    [ "$supersede_line" -le "$release_line" ]; then
@@ -193,7 +199,7 @@ contains "$MF_SERVICE" 'globalIdentityNotEnumerated' \
     "a completed background Scene may leave the active manager without becoming a different owner"
 
 for required in 'enqueueLatestPendingOpenRequest:' \
-    'removeObjectsAtIndexes:replaceableIndexes' \
+    'supersedePendingOpenContinuationsWithReason:' \
     '@"internalReplacementReplay": @YES' \
     'latestWins=1 pending=%lu'; do
     contains "$MF_SERVICE" "$required" \

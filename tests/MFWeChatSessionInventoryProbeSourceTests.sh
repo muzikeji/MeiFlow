@@ -357,8 +357,10 @@ contains "$MF_SOURCE" 'isChatSessionDiagnosticOnly=1' \
     "completion evidence must declare that session type is not an admission gate"
 contains "$MF_SOURCE" 'BOOL nonemptyVisibleInventory = reportedCount > 0 &&' \
     "an unexpected zero projection must preserve the previous complete store"
-contains "$MF_SOURCE" 'nonemptyVisibleInventory &&' \
-    "empty projection must not be admitted as complete identity mapping"
+contains "$MF_SOURCE" 'identityMappingComplete = enumerationComplete && reportedCount > 0 &&' \
+    "only a successful nonzero native enumeration may authorize an empty projection"
+contains "$MF_SOURCE" 'sharedProducer] invalidateInventory]' \
+    "unavailable inventory must invalidate old display capability"
 contains "$MF_SOURCE" 'MFInventoryMaximumClassChainDepth = 8' \
     "runtime class-chain evidence must be bounded"
 contains "$MF_SOURCE" 'MFInventoryMaximumSessionInfoMethodCount = 64' \

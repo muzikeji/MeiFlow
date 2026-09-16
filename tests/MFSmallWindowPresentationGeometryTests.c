@@ -84,9 +84,9 @@ int main(void) {
     assertAspect(landscapePortrait, portraitClient);
     assert(landscapePortrait.displayLandscape);
     assert(!landscapePortrait.targetLandscape);
-    assertNear(landscapePortrait.launcherRailFrame.width, 40.0);
-    assertNear(landscapePortrait.availableSlotFrame.x, 94.0);
-    assertNear(landscapePortrait.miniRoleScale, 0.34);
+    assertNear(landscapePortrait.launcherRailFrame.width, 52.0);
+    assertNear(landscapePortrait.availableSlotFrame.x, 122.0);
+    assertNear(landscapePortrait.miniRoleScale, 0.38);
 
     MFSmallWindowPresentationGeometry landscapeLandscape =
         MFSmallWindowCalculatePresentationGeometry(
@@ -97,7 +97,7 @@ int main(void) {
     assert(landscapeLandscape.targetLandscape);
     assert(landscapeLandscape.miniLeftCenter.x <
         landscapeLandscape.miniRightCenter.x);
-    assertNear(landscapeLandscape.miniRoleScale, 0.34);
+    assertNear(landscapeLandscape.miniRoleScale, 0.38);
 
     MFSmallWindowDisplayWorkspaceContractState workspaceState = {
         .displayBasisStable = true,

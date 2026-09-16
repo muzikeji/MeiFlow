@@ -26,8 +26,6 @@ MF_GEOMETRY_HEADER="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowInteractio
 MF_LIGHTWEIGHT_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowLightweightGeometry.c"
 MF_SURFACE_LEASE_SOURCE="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSurfaceLease.c"
 MF_PRESENTATION_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowPresentationGeometry.c"
-MF_LAUNCH_REPRESENTATION_SOURCE="$MF_PROJECT_DIR/SmallWindow/Presentation/MFStartupPlaceholderProvider.m"
-MF_STARTUP_PLACEHOLDER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Presentation/MFStartupPlaceholderController.m"
 MF_CORNER_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSystemCornerPanGestureRecognizer.m"
 MF_ENVIRONMENT_HEADER="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowEnvironment.h"
 MF_ENVIRONMENT_SOURCE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowEnvironment.m"
@@ -312,8 +310,8 @@ assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractDiagnosticSnapshot" 
     "windowsNeverMadeKey" \
     "Floating input windows must never become key windows"
 assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractDiagnosticSnapshot" \
-    "outsideTouchPassesThrough" \
-    "Lightweight must prove that every sampled outside hit passes through"
+    "lightweightSystemOwnerArmed" \
+    "Lightweight must prove that the system input owner is armed"
 assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractSatisfied" \
     "inputContractDiagnosticSnapshot" \
     "The executable input boolean must consume the same diagnostic snapshot"
@@ -345,11 +343,11 @@ assert_method_sequence "$MF_PRESENTER_SOURCE" "updateInteractionRegions" \
     "Lightweight geometry must scale locally and anchor corner arms to App content"
 assert_method_contains "$MF_PRESENTER_SOURCE" \
     "gestureRecognizer:" \
-    "bottomLeftResizeHorizontalInteractionView.frame" \
+    "bottomLeftResizeHorizontalInteractionView.bounds" \
     "Left resize admission must consume both arms of its L-shaped hot region"
 assert_method_contains "$MF_PRESENTER_SOURCE" \
     "gestureRecognizer:" \
-    "bottomRightResizeHorizontalInteractionView.frame" \
+    "bottomRightResizeHorizontalInteractionView.bounds" \
     "Right resize admission must consume both arms of its L-shaped hot region"
 assert_method_sequence "$MF_PRESENTER_SOURCE" "inputContractDiagnosticSnapshot" \
     "outsideTouchPassesThrough = YES;" \
@@ -368,55 +366,20 @@ assert_method_contains "$MF_PRESENTER_SOURCE" \
 assert_method_contains "$MF_PRESENTER_SOURCE" "inputContractDiagnosticSnapshot" \
     "bottomIndicatorDoubleTapArmed" \
     "Lightweight must prove that its white-bar double-tap recognizer is armed"
-assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
-    "UITapGestureRecognizer *bottomIndicatorDoubleTap" \
-    "Lightweight close must use a dedicated white-bar tap recognizer"
-assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
-    "bottomIndicatorDoubleTap.numberOfTapsRequired = 2;" \
-    "White-bar close must require exactly two taps"
-assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
-    "bottomIndicatorDoubleTap.cancelsTouchesInView = YES;" \
-    "A recognized white-bar double tap must cancel descendant content input"
-assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
-    "bottomIndicatorDoubleTap.delaysTouchesEnded = YES;" \
-    "The first white-bar tap must not deliver an App action before arbitration"
-assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
-    "addGestureRecognizer:bottomIndicatorDoubleTap" \
-    "The shell root must own the white-bar double-tap recognizer"
-assert_method_sequence "$MF_PRESENTER_SOURCE" "attachHostView:" \
-    "[bottomIndicatorDoubleTap requireGestureRecognizerToFail:bottomPan];" \
-    "[rootController.view addGestureRecognizer:bottomPan];" \
-    "[rootController.view addGestureRecognizer:bottomIndicatorDoubleTap];" \
-    "self.bottomIndicatorDoubleTapGesture = bottomIndicatorDoubleTap;" \
-    "A white-bar drag must resolve before the double tap can close"
-assert_file_excludes "$MF_PRESENTER_SOURCE" \
-    "backgroundDismissTapped:" \
-    "The removed outside-tap close entry point must not remain executable"
-assert_file_excludes "$MF_PRESENTER_SOURCE" \
-    "backgroundDismissView" \
-    "No full-screen outside-dismiss surface may consume background input"
-assert_method_excludes "$MF_PRESENTER_SOURCE" "attachHostView:" \
-    "UIControlEventTouchUpInside" \
-    "A white-bar pan must never be interpreted as TouchUpInside"
-assert_method_sequence "$MF_PRESENTER_SOURCE" \
-    "handleBottomIndicatorDoubleTap:" \
-    "self.presentationMode != MFSmallWindowShellPresentationModeLightweight" \
-    "[self lightweightPanTransitionActive]" \
-    "self.bottomIndicatorDoubleTapGesture.enabled = NO;" \
-    "self.closeRequestHandler();" \
-    "Only one stable Lightweight double tap may route a keepalive close"
-assert_method_contains "$MF_PRESENTER_SOURCE" \
-    "handleBottomIndicatorDoubleTap:" \
-    "lightweight-white-bar-double-tap-close-keepalive-requested" \
-    "White-bar double tap must report its keepalive close route"
-assert_method_contains "$MF_PRESENTER_SOURCE" \
-    "gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer" \
-    "gestureRecognizer == self.bottomIndicatorDoubleTapGesture" \
-    "Double-tap delegate must recognize only its exact owner"
-assert_method_contains "$MF_PRESENTER_SOURCE" \
-    "gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer" \
-    "[self bottomIndicatorDoubleTapHitFrame]" \
-    "Double-tap close input must use its dedicated white-bar chrome region"
+assert_method_contains "$MF_PRESENTER_SOURCE" "updateLightweightSystemInputPublication" \
+    "MFSystemLightweightGestureRecognizer sharedRecognizer" \
+    "Lightweight must use a separate registered system owner"
+assert_method_contains "$MF_PRESENTER_SOURCE" "updateLightweightSystemInputPublication" \
+    "publishTargetIdentity:identity generation:generation" \
+    "Lightweight input must bind an exact identity and generation"
+assert_method_contains "$MF_PRESENTER_SOURCE" "handleLightweightSystemGesture:" \
+    "MFSystemMiniGestureIntentClose" \
+    "The white bar must route close independently from background yield"
+assert_method_contains "$MF_PRESENTER_SOURCE" "handleLightweightSystemGesture:" \
+    "yieldToWorkspaceRequestHandler" \
+    "Background interaction must route a distinct role intent"
+assert_file_excludes "$MF_PRESENTER_SOURCE" "addGestureRecognizer:bottomIndicatorDoubleTap" \
+    "No local white-bar recognizer may compete with the system owner"
 assert_method_sequence "$MF_PRESENTER_SOURCE" \
     "bottomIndicatorDoubleTapLocalHitFrame" \
     "CGRectGetMaxY(contentLocalFrame)" \
@@ -529,10 +492,6 @@ assert_method_contains "$MF_SERVICE_SOURCE" \
     "setSystemSwitcherVisuallyOccluded:occluded" \
     "Switcher occlusion must use the Presenter final-window gate for every worker"
 assert_method_contains "$MF_SERVICE_SOURCE" \
-    "reconcileSwitcherVisualOcclusionForReason:" \
-    "worker.context.startupPlaceholderController" \
-    "An in-flight startup placeholder must obey the same visual suppression"
-assert_method_contains "$MF_SERVICE_SOURCE" \
     "start" \
     "UIWindowDidBecomeKeyNotification" \
     "Switcher occlusion must refresh when the evidenced system window becomes key even if it was already visible"
@@ -564,29 +523,15 @@ assert_method_excludes "$MF_SERVICE_SOURCE" \
     "bringPresentationToFrontWithError" \
     "Transparent AppSwitcher handling must not fall back to the disproven level-only path"
 assert_method_contains "$MF_SERVICE_SOURCE" \
-    "showStartupPlaceholderForBundleIdentifier:" \
-    "switcherVisualOcclusionActive" \
-    "A startup representation created during AppSwitcher must begin suppressed"
-assert_method_contains "$MF_SERVICE_SOURCE" \
     "rootActiveSessionIndexSnapshot" \
     '"switcherVisualOcclusionActive"' \
     "Persistent root diagnostics must expose AppSwitcher visual suppression"
-assert_method_contains "$MF_SERVICE_SOURCE" \
-    "sampleSurfaceTimelineForCoordinator:" \
-    "startupPlaceholderController diagnosticSnapshot" \
-    "Startup-placeholder diagnostics must distinguish visual suppression from removal"
 assert_file_sequence "$MF_SERVICE_SOURCE" \
     "MFSmallWindowShellPresenter *presenter = [MFSmallWindowShellPresenter new];" \
     "setSystemSwitcherVisuallyOccluded:" \
     "MFSmallWindowCoordinator *coordinator" \
-    "self.context.presenter = presenter;" \
+    "[self replacePresenter:presenter inContext:self.context];" \
     "A Presenter created while AppSwitcher is already visible must inherit suppression before attach"
-assert_file_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" \
-    "MFSmallWindowStartupRepresentationWindowLevel()" \
-    "Cold-start representation must share the NC/CC-safe window level"
-assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
-    "MFSmallWindowStablePresentationBaseWindowLevel() + 0.01" \
-    "Cold-start artwork must remain above Interactive during crossfade"
 assert_method_contains "$MF_LAUNCHER_SOURCE" \
     "reconcileLauncherWindowLevelForReason:" \
     "MFSmallWindowStablePresentationBaseWindowLevel()" \
@@ -600,7 +545,7 @@ assert_file_excludes "$MF_LAUNCHER_SOURCE" \
     "Launcher must not retain the obsolete Alert-relative level contract"
 assert_method_sequence "$MF_MINI_RECOGNIZER_SOURCE" \
     "gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer" \
-    'if (!CGRectContainsPoint(target.visualFrame, point))' \
+    'if (![self target:target admitsPoint:point])' \
     'MFSystemOverlayOccludesStablePresentations(' \
     '[self acquireSystemGestureDisableAssertion]' \
     'self.latchedTargetIdentity = target.identity;' \
@@ -716,8 +661,7 @@ assert_method_sequence "$MF_TASK_BRIDGE_SOURCE" \
     'beginProtectingSceneObject:' \
     'MFTaskSceneIdentifier(scene)' \
     'self.sceneProtectionLeases[token] = lease' \
-    '[self.protectedObjects addObject:scene]' \
-    '[self.protectedSceneIdentifiers addObject:sceneIdentifier]' \
+    '[self rebuildProtectionIndex]' \
     'stage=scene-protection-began-v160' \
     "160 must publish protection only after exact identity and token storage"
 assert_method_sequence "$MF_TASK_BRIDGE_SOURCE" \
@@ -725,9 +669,7 @@ assert_method_sequence "$MF_TASK_BRIDGE_SOURCE" \
     '[self.sceneProtectionLeases removeObjectForKey:token]' \
     'protectedByAnotherLease' \
     'protectedBySession' \
-    '[self.protectedObjects removeObject:scene]' \
-    '[self.protectedSceneIdentifiers removeObject:sceneIdentifier]' \
-    'stage=scene-protection-ended-v160' \
+    '[self rebuildProtectionIndex]' \
     "160 must end only its own lease without removing another live protection"
 assert_method_contains "$MF_TASK_BRIDGE_SOURCE" \
     "refreshProtectedSessionSnapshotsForTrigger:" \
@@ -786,9 +728,6 @@ assert_file_contains "$MF_TASK_BRIDGE_SOURCE" 'reasons = 0;' \
 assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
     'main-window-scene-unavailable-fail-closed' \
     "An unavailable SpringBoard main scene must not fail open Mini input"
-assert_file_contains "$MF_LAUNCH_REPRESENTATION_SOURCE" \
-    'UIViewAutoresizingFlexibleLeftMargin' \
-    "The startup icon fallback must remain centered after geometry reconcile"
 assert_file_excludes "$MF_PRESENTER_SOURCE" \
     "UIWindowLevelAlert - 1.0" \
     "Stable shells must not sit above CoverSheet or Control Center"
@@ -835,7 +774,7 @@ assert_method_contains "$MF_MINI_RECOGNIZER_SOURCE" \
     "Stable Mini must fail closed when SpringBoard lock ABI is unavailable"
 assert_method_sequence "$MF_MINI_RECOGNIZER_SOURCE" \
     "gestureRecognizer:" \
-    "CGRectContainsPoint(target.visualFrame, point)" \
+    "[self target:target admitsPoint:point]" \
     "[self acquireSystemGestureDisableAssertion]" \
     "self.latchedTargetIdentity = target.identity;" \
     "return YES;" \
@@ -925,8 +864,12 @@ assert_method_contains "$MF_PRESENTER_SOURCE" \
     "A later explicit Mini transition may retry the verified runtime contract"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "validateFloatingContractForWorker:" \
-    "presenter.inputContractSatisfied" \
+    '[inputContractDetails[@"satisfied"] boolValue]' \
     "Service stable commits must reject an unverified Presenter input owner"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "validateFloatingContractForWorker:" \
+    '[presenter inputContractDiagnosticSnapshot]' \
+    "Service must obtain the same real input snapshot used for its decision and diagnostics"
 
 # Stable floating state requires the exact live Scene/host/window binding.
 assert_method_contains "$MF_PRESENTER_SOURCE" \
@@ -1229,10 +1172,11 @@ for target_retention_fragment in \
     'transition isEqualToString:@"assign-presenter"' \
     '[identifier containsString:' \
     'uniqueContextIDs.count != 1' \
-    'rootBounds.size.width > rootBounds.size.height' \
+    'isfinite(rootBounds.size.width) && isfinite(rootBounds.size.height)' \
+    'rootBounds.size.width > 0.0 && rootBounds.size.height > 0.0' \
     'contextId > 0' \
     'MFSceneOwnerHandoffLayerTargetRetentionSecondsV153' \
-    'targetFactoryInvoked=1' \
+    'targetFactoryInvoked=%d' \
     'targetRetained=1' \
     'sourcePresenterRetained=0' \
     'layerTargetPresenterInvoked=0'
@@ -1377,7 +1321,7 @@ for active_handoff_fragment in \
     'exactIdentity' \
     'uniqueSceneLayerTarget' \
     'sourceHosts.count > 0' \
-    'sameLandscapeBounds' \
+    'sameNativeBounds' \
     'remaining >= 12.0' \
     'MFSceneOwnerHandoffSendVoidExactV162(' \
     'phase=activate-result' \
@@ -1811,11 +1755,10 @@ for takeover_generation_fragment in \
     'context.workspaceOpenGeneration += 1;' \
     'context.workspaceHandoffGeneration += 1;' \
     'context.closeOwnerGeneration += 1;' \
-    '[worker hideStartupPlaceholder];' \
     'context.callbackGeneration == takeoverCallbackGeneration' \
     'context.surfaceLeaseGeneration ==' \
     'context.workspaceOpenGeneration ==' \
-    'context.startupPlaceholderController.generation =='
+    'context.closeOwnerGeneration == takeoverCloseOwnerGeneration'
 do
     assert_method_contains "$MF_SERVICE_SOURCE" \
         "beginExternalPresenterTakeoverForWorker:" \
@@ -1875,7 +1818,7 @@ assert_method_sequence "$MF_SERVICE_SOURCE" \
     "NSString *expectedProcessToken =" \
     "[coordinator closePreservingApplicationTaskWithCompletion:" \
     "BOOL retainedIdentityExact =" \
-    "if (exactIdentity && systemBackgroundCommitted)" \
+    "if (exactIdentity && (systemBackgroundCommitted || workspaceRetained))" \
     "Keepalive close must carry one immutable process identity through the system background commit"
 assert_method_excludes "$MF_SERVICE_SOURCE" \
     "beginKeepAliveCloseForCoordinator:" \
@@ -1909,7 +1852,7 @@ assert_method_contains "$MF_SERVICE_SOURCE" \
 # draggable pseudo-state on screen.
 assert_method_sequence "$MF_PRESENTER_SOURCE" "handleSystemMiniGesture:" \
     "if (intent == MFSystemMiniGestureIntentClose)" \
-    "self.shellView.center = self.compactDragStartCenter;" \
+    "self.shellView.center = MFSmallWindowViewPointForPhysicalPoint(self.overlayWindow.rootViewController.view,self.compactDragStartCenter);" \
     "[self emitInteractionEvent:self.lastInteraction details:@{" \
     "self.closeRequestHandler();" \
     "Mini close must snap to its valid anchor before the void callback"
@@ -1929,7 +1872,7 @@ assert_method_sequence "$MF_PRESENTER_SOURCE" "handleSystemMiniGesture:" \
 assert_method_sequence "$MF_PRESENTER_SOURCE" "handleSystemMiniGesture:" \
     "self.compactDragStartCenter.x + translation.x" \
     "self.compactDragStartCenter.y + translation.y" \
-    "preferredY:releasedCenter.y" \
+    "preferredPhysicalY:releasedCenter.y" \
     "[self persistGeometry];" \
     "Mini drag must follow both axes and persist the snapped vertical position"
 assert_file_excludes "$MF_MINI_RECOGNIZER_SOURCE" \
@@ -1937,7 +1880,7 @@ assert_file_excludes "$MF_MINI_RECOGNIZER_SOURCE" \
     "Mini recognizer must not compress or reject downward movement"
 assert_method_sequence "$MF_PRESENTER_SOURCE" "handleEdgeHiddenDrag:" \
     "if (committed && self.restoreMinimizedRequestHandler != nil)" \
-    "self.edgeHiddenControl.center = self.edgeHiddenDragStartCenter;" \
+    "self.edgeHiddenControl.center = MFSmallWindowViewPointForPhysicalPoint(self.overlayWindow.rootViewController.view,self.edgeHiddenDragStartCenter);" \
     "self.lastInteraction = @\"edge-hidden-inward-drag-restore-mini\";" \
     "self.restoreMinimizedRequestHandler();" \
     "EdgeHidden restore must snap the capsule before the void callback"
@@ -2042,7 +1985,7 @@ assert_method_contains "$MF_LAUNCHER_SOURCE" \
     "Fixed Fullscreen -> Mini must still resolve the live frontmost App"
 assert_method_contains "$MF_LAUNCHER_SOURCE" \
     "handleFullscreenShrinkGesture:" \
-    'self.fullscreenShrinkHandler(latchedBundleIdentifier, side);' \
+    'self.fullscreenShrinkProgressHandler(gesture);' \
     "Committed Fullscreen -> Mini input must retain the production route"
 assert_file_contains "$MF_FULLSCREEN_SHRINK_RECOGNIZER_SOURCE" \
     '@"featureMode": @"fixed"' \
@@ -2146,14 +2089,6 @@ assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
 assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
     'self.currentScale = lightweightGeometry.scale;' \
     "Presenter scale must come from the shared Lightweight geometry"
-assert_method_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" \
-    "showForBundleIdentifier:" \
-    'MFPlaceholderPresentationGeometry(' \
-    "Cold-start artwork must use the unified presentation geometry"
-assert_method_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" \
-    "showForBundleIdentifier:" \
-    'MFSmallWindowResolveStartupRoleGeometry(' \
-    "Cold-start artwork must resolve Lightweight or Mini from one role geometry"
 assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
     'MFSmallWindowGlobalGeometryPreferenceCGFloat(' \
     "global geometry must own one legacy-aware read boundary"
@@ -2180,38 +2115,17 @@ assert_method_sequence "$MF_PRESENTER_SOURCE" \
     "self.compact = NO;" \
     "[self reloadGlobalLightweightGeometry];" \
     "CGPoint restoredCenter =" \
-    "self.shellView.center = restoredCenter;" \
+    "[self animateLiveToCenter:restoredCenter" \
     "Mounted to Interactive role exchange must reload the latest global geometry"
-assert_method_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" \
-    "showForBundleIdentifier:" \
-    'MFSmallWindowGlobalGeometryPreferenceKey(@"CenterXRatio")' \
-    "startup metadata must report the same global keys as Presenter"
-assert_file_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" \
-    '@"LandscapeMiniCenterYRatio"' \
-    "startup Mini geometry must read the dedicated landscape-target height"
 assert_file_contains "$MF_PRESENTER_SOURCE" \
     '@"geometryStorageScope": @"global"' \
     "Presenter diagnostics must identify global geometry ownership"
-assert_method_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" \
-    "reconcileForBundleIdentifier:" \
-    '[contentView.layer removeAllAnimations];' \
-    "Native-host arrival must align the existing startup card in place"
-assert_method_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" \
-    "reconcileForBundleIdentifier:" \
-    '@"createdSecondCard": @NO' \
-    "Startup reconciliation must not create an independently animated card"
-assert_method_contains "$MF_STARTUP_PLACEHOLDER_SOURCE" "hideAnimated:" \
-    'delay:0.0' \
-    "Startup placeholder removal must not add an artificial post-reveal delay"
 assert_file_excludes "$MF_SERVICE_SOURCE" \
     '@"SmallWindowCenterXRatio"' \
     "Startup must not read the retired global X-center preference"
 assert_file_excludes "$MF_SERVICE_SOURCE" \
     '@"SmallWindowCenterYRatio"' \
     "Startup must not read the retired global Y-center preference"
-assert_file_contains "$MF_LAUNCH_REPRESENTATION_SOURCE" \
-    '@"requestedFrame": NSStringFromCGRect(frame)' \
-    "Launch representation diagnostics must retain the exact requested frame"
 assert_file_contains "$MF_PRESENTATION_GEOMETRY_SOURCE" \
     'MF_SMALL_WINDOW_LIGHTWEIGHT_INDICATOR_TOP_SPACING +' \
     "Shared shell height must own the Lightweight chrome components"
@@ -2271,7 +2185,7 @@ assert_method_sequence "$MF_LAUNCHER_SOURCE" \
     "Fan level must resolve live Dock evidence before applying and reporting it"
 assert_method_sequence "$MF_LAUNCHER_SOURCE" "showFanMenuForLeftSide:" \
     'NSMutableArray<NSString *> *identifiers' \
-    '[identifiers addObjectsFromArray:[self quickItemIdentifiers]];' \
+    'NSMakeRange(0,MIN((NSUInteger)5,quickItems.count))'  \
     '[identifiers enumerateObjectsUsingBlock:^(' \
     '(unsigned long)index,' \
     "Launcher must map persisted Added order directly to App1...App5 geometry indexes"

@@ -1,0 +1,52 @@
+#import <Foundation/Foundation.h>
+#import <objc/runtime.h>
+#import <objc/message.h>
+#include <assert.h>
+static NSUInteger manualLaunches;
+static const NSInteger MFSceneSessionProviderErrorProcessLaunchFailed __attribute__((unused))=1;
+static __attribute__((unused)) NSError *MFSceneSessionError(NSInteger c,NSString *s){return [NSError errorWithDomain:@"test" code:c userInfo:@{NSLocalizedDescriptionKey:s}];}
+static __attribute__((unused)) NSError *MFSceneSessionErrorWithContext(NSInteger c,NSString *s,NSDictionary *d){(void)d;return MFSceneSessionError(c,s);}
+static __attribute__((unused)) NSString *MFSceneSessionClassName(id o){return o?NSStringFromClass([o class]):@"";}
+@interface FBProcessExecutionContext:NSObject @end
+@implementation FBProcessExecutionContext @end
+@interface ContextHandle:NSObject
+@property(strong) id context;
+- (id)_createProcessExecutionContextFromContext:(id)c entity:(id)e;
+@end
+@implementation ContextHandle
+- (id)_createProcessExecutionContextFromContext:(id)c entity:(id)e{(void)c;(void)e;return self.context;}
+@end
+@interface ProcessManager:NSObject
+- (oneway void)launchProcessWithContext:(id)c;
+@end
+@implementation ProcessManager
+- (oneway void)launchProcessWithContext:(id)c{(void)c;manualLaunches++;[NSException raise:@"ManualLaunch" format:@"context provider must not issue a second launch"] ;}
+@end
+@interface Provider:NSObject
+@property(copy) NSString *activeToken;
+@property BOOL processLaunchIssued;
+@property(strong) id processExecutionContext,sceneHandle,applicationContext,sceneEntity,processManager,providerReturnedExecutionContext;
+- (id)makeProvider;
+@end
+@implementation Provider
+- (void)finishWithSession:(id)s error:(NSError*)e{(void)s;(void)e;}
+- (void)appendEvent:(id)s details:(id)d{(void)s;(void)d;}
+- (id)makeProvider {
+    NSString *token=self.activeToken;__weak typeof(self) weakSelf=self;
+    id suppliedContext=self.processExecutionContext;
+    (void)token;(void)weakSelf;(void)suppliedContext;
+    /* PROVIDER */
+    return executionContextProvider;
+}
+@end
+int main(){@autoreleasepool{
+    Provider *p=[Provider new];p.activeToken=@"cold";p.processExecutionContext=[FBProcessExecutionContext new];
+    ContextHandle *h=[ContextHandle new];h.context=p.processExecutionContext;p.sceneHandle=h;p.processManager=[ProcessManager new];
+    id (^factory)(void)=[p makeProvider];id result=nil;
+    @try{result=factory();}@catch(__unused NSException *e){}
+    assert(manualLaunches==0 && "The system launch transaction must be the only process launcher");
+    assert(result==p.processExecutionContext);
+    p.activeToken=nil;
+    assert(factory()==p.processExecutionContext && "An already issued native launch must retain its context when the caller is superseded");
+    puts("MFColdProcessContextTests passed: context-only provider, no void return cast, context retained after caller supersession");
+}return 0;}

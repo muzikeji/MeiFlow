@@ -1,0 +1,83 @@
+#import <Foundation/Foundation.h>
+#import <objc/runtime.h>
+#include <assert.h>
+@interface UIImage : NSObject
+@property(copy) NSData *data;
+@end
+@implementation UIImage @end
+@interface UIImageView : NSObject @end
+@implementation UIImageView @end
+typedef void (^MFObservedAvatarCaptureHandler)(UIImage *);
+static const void *MFObservedAvatarCaptureHandlerKey=&MFObservedAvatarCaptureHandlerKey;
+static NSUInteger cancelled;
+static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {(void)view;cancelled++;}
+static NSData *MFObservedNormalizedAvatarData(UIImage *image) {return image.data;}
+@interface MFPlatformQuickReplySession : NSObject
+@property(copy) NSString *identity,*opaqueHandle;
+@property(copy) NSArray *avatarURLStrings;
+@property(copy) NSData *avatarData;
+@property BOOL avatarIsPlaceholder,avatarCacheReal,avatarURLsExhausted;
+@property BOOL douyinExactCellAvatarRequired,qqAvatarProviderKnown;
+@property(strong) id listController,listIndexPath;
+@property NSUInteger avatarURLAttempt;
+@end
+@implementation MFPlatformQuickReplySession @end
+@interface Probe : NSObject
+@property(copy) NSString *platformIdentifier;
+@property(strong) NSMutableDictionary *sessionsByIdentity,*avatarTasks,*nativeAvatarCaptureViews;
+@property(strong) NSMutableSet *activeQQAvatarIdentities,*queuedAvatarIdentities;
+@property(strong) NSMutableArray *avatarLoadQueue;
+@property NSUInteger activeAvatarLoadCount,drains,republishes;
+@property uint64_t avatarLoadGeneration;
+- (MFObservedAvatarCaptureHandler)handlerFor:(MFPlatformQuickReplySession *)session view:(UIImageView *)captureView;
+@end
+@implementation Probe
+- (void)drainAvatarLoadQueue {self.drains++;}
+- (void)scheduleAvatarRepublish {self.republishes++;}
+/* ENQUEUE */
+- (MFObservedAvatarCaptureHandler)handlerFor:(MFPlatformQuickReplySession *)session view:(UIImageView *)captureView {
+    __weak typeof(self) weakSelf=self;
+    __weak UIImageView *weakCaptureView=captureView;
+    uint64_t loadGeneration=self.avatarLoadGeneration;
+    NSString *identity=session.identity;
+    NSArray *candidateSnapshot=session.avatarURLStrings;
+    NSUInteger attempt=session.avatarURLAttempt;
+    NSData *placeholderData=[@"default" dataUsingEncoding:NSUTF8StringEncoding];
+/* NATIVE_CALLBACK */
+    return handler;
+}
+@end
+static MFPlatformQuickReplySession *Session(void) {
+    MFPlatformQuickReplySession *s=[MFPlatformQuickReplySession new];
+    s.identity=@"current-local-id";s.opaqueHandle=NSUUID.UUID.UUIDString;
+    s.avatarURLStrings=@[@"https://example.invalid/current-avatar"];
+    s.avatarIsPlaceholder=YES;s.avatarCacheReal=YES;s.avatarData=[@"local-placeholder" dataUsingEncoding:NSUTF8StringEncoding];return s;
+}
+int main(int argc,const char **argv) {@autoreleasepool {
+    assert(argc==2);NSString *mode=@(argv[1]);Probe *p=[Probe new];p.platformIdentifier=@"douyin";
+    p.sessionsByIdentity=[NSMutableDictionary new];p.avatarTasks=[NSMutableDictionary new];p.nativeAvatarCaptureViews=[NSMutableDictionary new];
+    p.activeQQAvatarIdentities=[NSMutableSet new];p.queuedAvatarIdentities=[NSMutableSet new];p.avatarLoadQueue=[NSMutableArray new];
+    MFPlatformQuickReplySession *a=Session();p.sessionsByIdentity[a.identity]=a;
+    if ([@[@"cached-url",@"cached-no-url",@"duplicate",@"queued-active"] containsObject:mode]) {
+        if ([mode isEqual:@"cached-no-url"]) {a.avatarURLStrings=@[];a.douyinExactCellAvatarRequired=YES;a.listController=[NSObject new];a.listIndexPath=@1;}
+        if ([mode isEqual:@"queued-active"]) p.nativeAvatarCaptureViews[a.identity]=[UIImageView new];
+        [p enqueueAvatarLoadForSession:a];
+        if ([mode isEqual:@"duplicate"]) [p enqueueAvatarLoadForSession:a];
+        BOOL expected=[mode isEqual:@"cached-url"] || [mode isEqual:@"duplicate"];
+        assert(p.avatarLoadQueue.count==(expected?1:0));
+    } else {
+        UIImageView *view=[UIImageView new];p.nativeAvatarCaptureViews[a.identity]=view;p.activeAvatarLoadCount=1;
+        MFObservedAvatarCaptureHandler handler=[p handlerFor:a view:view];
+        MFPlatformQuickReplySession *current=a;
+        if ([mode isEqual:@"retired-callback"]) {current=Session();p.sessionsByIdentity[a.identity]=current;current.avatarCacheReal=NO;}
+        if ([mode isEqual:@"old-generation"]) p.avatarLoadGeneration++;
+        UIImage *image=[UIImage new];image.data=[([mode isEqual:@"default-image"]?@"default":@"fresh-real") dataUsingEncoding:NSUTF8StringEncoding];
+        handler(image);[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+        BOOL expected=[mode isEqual:@"native-callback"];
+        assert((!current.avatarIsPlaceholder)==expected);
+        assert(p.republishes==(expected?1:0));
+        if(expected)assert([current.avatarData isEqualToData:image.data] && !current.avatarURLsExhausted && p.activeAvatarLoadCount==0 && cancelled==1);
+        if([mode isEqual:@"default-image"] || [mode isEqual:@"old-generation"])assert(p.activeAvatarLoadCount==1 && cancelled==0);
+    }
+    printf("MFDouyinCachedAvatarTests: %s passed\n",argv[1]);
+}return 0;}

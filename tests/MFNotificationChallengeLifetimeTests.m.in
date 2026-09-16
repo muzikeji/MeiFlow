@@ -1,0 +1,102 @@
+#import "MFNotificationUnreadQueue.h"
+#include "MFNotificationGesturePolicy.h"
+#import <Foundation/Foundation.h>
+#import "MFSmallWindowRequestOutcome.h"
+#import "MFPlatformQuickReplyTransport.h"
+#import "MFQuickReplyPlatform.h"
+#include <assert.h>
+static NSString *const MFNotificationWeChatBundleIdentifier=@"com.tencent.xin",*const MFNotificationQQBundleIdentifier=@"com.tencent.mqq",*const MFNotificationDouyinBundleIdentifier=@"com.ss.iphone.ugc.Aweme";
+typedef NSUInteger MFSystemLockStateResolution;
+static MFSystemLockStateResolution const MFSystemLockStateResolutionUnlocked=1,MFSystemLockStateResolutionUnresolved=2;
+static BOOL MFSmallWindowPreferenceBool(NSString *key,BOOL fallback){(void)key;return fallback;}
+static MFSystemLockStateResolution MFResolveSystemLockState(void *out){(void)out;return MFSystemLockStateResolutionUnlocked;}
+static id MFNotificationObjectByCallingSelector(NSDictionary *presenter,NSString *selector){return [selector isEqual:@"notificationRequest"]?presenter[@"request"]:nil;}
+static void (^lastOutcome)(NSDictionary*);
+static NSString *MFNotificationSectionIdentifierFromObject(NSDictionary *request){return request[@"bundle"];}
+static NSMutableArray *prepared;
+static NSTimeInterval const MFNotificationUnreadResolutionTimeToLive=4;
+static NSDictionary *MFRegisterNotificationIdentityChallenge(id request,NSString *section){
+ (void)request;NSString *identifier=[MFPlatformQuickReplyTransport registerNotificationIdentityChallengeForBundleIdentifier:section
+  challengeKey:[NSMutableData dataWithLength:32] candidateTokens:@[[NSMutableData dataWithLength:32]] timeToLive:12];
+ if(identifier)[prepared addObject:identifier];return identifier?@{@"challengeIdentifier":identifier}:@{};
+}
+
+static NSString *MFNotificationThreadIdentifierFromRequestPresenter(id r){(void)r;return nil;}
+@interface MFSmallWindowService:NSObject
+@property(strong) NSMutableArray *received;
+@property BOOL reject;
++ (instancetype)sharedService;
+- (BOOL)openNotificationBundleIdentifierIfAdmissible:(NSString*)bundle conversationIdentifier:(NSString*)identifier goal:(MFSmallWindowRequestGoal)goal outcomeHandler:(void(^)(NSDictionary*))handler;
+@end
+@implementation MFSmallWindowService
++ (instancetype)sharedService{static id s;if(!s){s=[self new];[s setReceived:[NSMutableArray new]];}return s;}
+- (BOOL)openNotificationBundleIdentifierIfAdmissible:(NSString*)bundle conversationIdentifier:(NSString*)identifier goal:(MFSmallWindowRequestGoal)goal outcomeHandler:(void(^)(NSDictionary*))handler{(void)bundle;(void)goal;lastOutcome=[handler copy];if(identifier)[self.received addObject:identifier];return !self.reject;}
+@end
+@interface Controller:NSObject
+@property MFNotificationUnreadQueue *unreadQueue;
+@property(copy) NSString *lastAdmittedBundleIdentifier;
+@property(weak) id lastAdmittedNotificationRequest;
+@property(strong) NSDate *lastAdmissionDate;
+@property NSUInteger lastAdmissionGeneration;
+@property(copy) NSDictionary *latestRequestOutcome;
+@end
+@implementation Controller
+/* BACKGROUND_OBSERVATION */
+/* BANNER_ADMISSION */
+@end
+@interface MFPlatformQuickReplyTransport(Boundary)
++ (CFDataRef)handleSpringBoardMessageID:(SInt32)message data:(CFDataRef)data expectedPlatform:(MFQuickReplyPlatform)platform CF_RETURNS_RETAINED;
+@end
+static NSDictionary *send(SInt32 message,NSDictionary *request){
+ NSData *wire=[NSPropertyListSerialization dataWithPropertyList:request format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+ CFDataRef reply=[MFPlatformQuickReplyTransport handleSpringBoardMessageID:message data:(__bridge CFDataRef)wire expectedPlatform:MFQuickReplyPlatformQQ];assert(reply);
+ return [NSPropertyListSerialization propertyListWithData:CFBridgingRelease(reply) options:0 format:NULL error:nil];
+}
+int main(int argc,const char **argv){@autoreleasepool{
+ assert(argc==2);NSString *mode=@(argv[1]);prepared=[NSMutableArray new];
+ NSMutableDictionary *auth=[@{@"protocolVersion":@1,@"op":@"hello",@"platform":@"qq",@"bundleIdentifier":@"com.tencent.mqq",@"processName":@"QQ",@"processGeneration":NSUUID.UUID.UUIDString,@"clientNonce":NSUUID.UUID.UUIDString}mutableCopy];
+ NSDictionary*h=send(100,auth);assert([h[@"status"]isEqual:@"ok"]);auth[@"serverNonce"]=h[@"serverNonce"];[auth removeObjectForKey:@"processName"];
+ NSMutableDictionary*p=[auth mutableCopy];p[@"op"]=@"publish-live-display-v2";p[@"revision"]=@1;p[@"pseudonymKeyID"]=NSUUID.UUID.UUIDString;p[@"rebindComplete"]=@YES;
+ p[@"items"]=@[@{@"clientRecordID":NSUUID.UUID.UUIDString,@"stableSessionPseudonym":[NSMutableData dataWithLength:32],@"ordinal":@0,@"avatarData":[NSData data],@"nickname":@"",@"selected":@NO,@"hasUnread":@NO,@"activationAvailable":@YES}];
+ NSDictionary *published=send(105,p);assert([published[@"status"]isEqual:@"ok"]);NSString *handle=published[@"mappings"][0][@"opaqueHandle"],*active=nil;
+ if([mode isEqual:@"busy"])active=[MFPlatformQuickReplyTransport enqueueActivationForBundleIdentifier:@"com.tencent.mqq" opaqueHandle:handle timeToLive:6 completion:^(__unused NSString*r,__unused BOOL a,__unused BOOL s,__unused NSString*why){}];
+ if([mode isEqual:@"unavailable"]){p[@"revision"]=@2;p[@"rebindComplete"]=@NO;p[@"items"]=@[];assert([send(105,p)[@"status"]isEqual:@"ok"]);}
+ Controller *c=[Controller new];
+ if([mode isEqual:@"terminal"] || [mode isEqual:@"stale-terminal"]){
+  void(^oldOutcome)(NSDictionary*)=nil;
+  for(NSUInteger i=0;i<([mode isEqual:@"terminal"]?8u:2u);i++){
+   assert(([c handleBannerTransitionForRequestPresenter:@{@"bundle":@"com.tencent.mqq",@"request":[NSObject new]} stage:1 trigger:6]));
+   if(i==0)oldOutcome=lastOutcome;
+   if([mode isEqual:@"terminal"])lastOutcome(@{@"terminal":@YES,@"success":@NO,@"bundleIdentifier":@"com.tencent.mqq"});
+  }
+  if([mode isEqual:@"stale-terminal"]){
+   oldOutcome(@{@"terminal":@YES,@"success":@NO,@"bundleIdentifier":@"com.tencent.mqq"});
+   assert(![MFPlatformQuickReplyTransport notificationIdentityChallengeExists:prepared[0] bundleIdentifier:@"com.tencent.mqq"] &&
+          [MFPlatformQuickReplyTransport notificationIdentityChallengeExists:prepared[1] bundleIdentifier:@"com.tencent.mqq"] &&
+          "a stale terminal outcome releases only its own prepared resource, even when its UI result is ignored");
+  }
+ }else if([mode isEqual:@"foreground-rejected"]){
+  MFSmallWindowService.sharedService.reject=YES;
+  for(NSUInteger i=0;i<8;i++)assert((![c handleBannerTransitionForRequestPresenter:@{@"bundle":@"com.tencent.mqq",@"request":[NSObject new]} stage:1 trigger:6]));
+ }else{
+  for(NSUInteger i=0;i<([mode isEqual:@"accepted"]?1u:8u);i++)[c observePublishedBulletin:[NSObject new] sectionIdentifier:@"com.tencent.mqq"];
+ }
+ if([mode isEqual:@"busy"] || [mode isEqual:@"unavailable"]){
+  assert(c.unreadQueue.count==6);
+  NSUInteger remaining=0;
+  for(NSString *identifier in prepared)remaining += [MFPlatformQuickReplyTransport notificationIdentityChallengeExists:identifier bundleIdentifier:@"com.tencent.mqq"];
+  assert(remaining==6);
+ }else if(![mode isEqual:@"stale-terminal"]){
+  for(NSString *identifier in prepared)assert(![MFPlatformQuickReplyTransport notificationIdentityChallengeExists:identifier bundleIdentifier:@"com.tencent.mqq"]);
+ }
+ NSString *foreground=MFRegisterNotificationIdentityChallenge([NSObject new],@"com.tencent.mqq")[@"challengeIdentifier"];
+ assert(foreground.length==36 && "rejected work must release its prepared challenges instead of starving later foreground notification admission");
+ if([mode isEqual:@"busy"]){auth[@"op"]=@"fetch";assert([send(102,auth)[@"requestID"]isEqual:active]);}
+ assert(![MFPlatformQuickReplyTransport discardNotificationIdentityChallenge:foreground bundleIdentifier:@"com.tencent.xin"]);
+ assert([MFPlatformQuickReplyTransport notificationIdentityChallengeExists:foreground bundleIdentifier:@"com.tencent.mqq"]);
+ if([mode isEqual:@"accepted"]){
+  assert(![MFPlatformQuickReplyTransport discardNotificationIdentityChallenge:prepared[0] bundleIdentifier:@"com.tencent.mqq"]);
+  auth[@"op"]=@"fetch";assert([send(102,auth)[@"commandKind"]isEqual:@"notification-lookup"]);
+ }
+ printf("PASS challenge lifetime %s\n",mode.UTF8String);
+}return 0;}

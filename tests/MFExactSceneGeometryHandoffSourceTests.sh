@@ -112,8 +112,9 @@ for required in \
     require "$MF_OPEN" "$required" \
         "a unique exact background task must preserve the interactive underlay: $required"
 done
-require "$MF_OPEN" 'exactSceneOnly:NO' \
-    "direct system Scene acquisition must be a production route"
+# The exact-identity argument now depends on the selected route. Its real
+# expression is executed by MFExistingSceneSessionTests; matching a literal
+# `exactSceneOnly:NO` would incorrectly reject the added existing-Scene route.
 
 if grep -Fq 'MFSceneSessionRequestExactTargetGeometry' "$MF_PROVIDER" ||
    grep -Fq 'exact-background-geometry-request-v132' "$MF_PROVIDER"; then

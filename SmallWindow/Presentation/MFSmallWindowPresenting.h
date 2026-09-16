@@ -14,6 +14,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 @optional
 
+- (BOOL)stageNativeStartupView:(UIView *)view
+                   forRequest:(MFSmallWindowRequest *)request
+                        error:(NSError **)error;
+
 // Presenters may stage an already-active system presentation view before
 // revealing the Flyme shell.
 - (BOOL)revealHostViewForRequest:(MFSmallWindowRequest *)request

@@ -1,0 +1,108 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#include <assert.h>
+#define NSStringFromCGPoint(p) NSStringFromPoint(NSPointFromCGPoint(p))
+static const double MFKeyboardCarrierReclaimStabilityInterval=3.0,MFKeyboardCarrierMinimumScale=.5,MFKeyboardCarrierMaximumScale=1.5;
+enum {UIGestureRecognizerStatePossible,UIGestureRecognizerStateBegan,UIGestureRecognizerStateChanged,UIGestureRecognizerStateEnded,UIGestureRecognizerStateCancelled};
+typedef NSUInteger UIGestureRecognizerState;
+typedef struct{double x,y;} MFSmallWindowInteractionPoint;
+static double MFSmallWindowScaleForDiagonalResize(BOOL left,MFSmallWindowInteractionPoint t,double w,double h,double start,double min,double max){(void)left;(void)t;(void)w;(void)h;(void)start;(void)min;(void)max;return 1.2;}
+static NSMutableArray<dispatch_block_t> *timers;
+#define dispatch_after(t,q,b) ((void)(t),(void)(q),[timers addObject:[b copy]])
+@class UIPanGestureRecognizer;
+@interface UIView:NSObject
+@property CGPoint center;
+@property CGRect bounds;
+@property CGAffineTransform transform;
+@property(weak) UIView *superview;
+- (void)removeFromSuperview;
+- (void)removeGestureRecognizer:(UIPanGestureRecognizer*)g;
+@end
+@interface UIPanGestureRecognizer:NSObject
+@property UIGestureRecognizerState state;
+@property(weak) UIView *view;
+@property CGPoint translation;
+- (CGPoint)translationInView:(UIView*)v;
+@end
+@implementation UIView
+- (void)removeFromSuperview{self.superview=nil;}
+- (void)removeGestureRecognizer:(UIPanGestureRecognizer*)g{g.view=nil;}
+@end
+@implementation UIPanGestureRecognizer
+- (CGPoint)translationInView:(UIView*)v{(void)v;return self.translation;}
+@end
+@interface Controller:NSObject
+@property UIView *view;
+@end
+@implementation Controller @end
+static CGPoint MFSmallWindowPhysicalPointForView(UIView*v,CGPoint p){(void)v;return p;}
+static CGPoint MFSmallWindowViewPointForPhysicalPoint(UIView*v,CGPoint p){(void)v;return p;}
+static CGPoint MFSmallWindowPhysicalVectorForView(UIView*v,CGPoint p){(void)v;return p;}
+static CGRect MFSmallWindowPhysicalRectForView(UIView*v,CGRect r){return CGRectMake(v.center.x-r.size.width*.5,v.center.y-r.size.height*.5,r.size.width,r.size.height);}
+@interface Carrier:NSObject
+@property NSDictionary *externalizationState,*keyboardFrameState;
+@property UIView *candidateHostView;
+@property UIView *mountedHostView,*carrierViewportView,*carrierWindow;
+@property Controller *carrierRootController;
+@property UIView *topInteractionView,*bottomLeftResizeVerticalView,*bottomLeftResizeHorizontalView,*bottomRightResizeVerticalView,*bottomRightResizeHorizontalView;
+@property UIPanGestureRecognizer *bottomLeftResizeGesture,*bottomRightResizeGesture;
+@property NSUInteger consecutiveSystemReclaimCount,persisted;
+@property BOOL carrierGeometryUserAdjusted,dragStartUserAdjusted,resizeStartUserAdjusted;
+@property(weak) UIView *activeTopDragViewport;
+@property(weak) UIPanGestureRecognizer *activeResizeGesture;
+@property CGPoint dragStartCenter,resizeStartCenter,resizeAnchor;
+@property CGSize resizeBaseVisualSize;
+@property double currentScale,resizeStartScale;
+@end
+@implementation Carrier
+- (void)invalidateSystemReclaimedHostReacquire{}
+- (void)scheduleReconcileForReason:(NSString*)reason{(void)reason;}
+- (void)updateCarrierInteractionGeometry{}
+- (CGPoint)clampedCarrierViewportCenter{return self.carrierViewportView.center;}
+- (void)persistCarrierGeometry{self.persisted++;}
+- (CGAffineTransform)viewportTransformForScale:(double)s{return CGAffineTransformMakeScale(s,s);}
+/* METHODS */
+@end
+static UIView* viewport(double x,double y){UIView*v=[UIView new];v.center=CGPointMake(x,y);v.bounds=CGRectMake(0,0,300,160);v.transform=CGAffineTransformIdentity;return v;}
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);NSString*mode=@(argv[1]);timers=[NSMutableArray array];Carrier*c=[Carrier new];c.currentScale=1;c.mountedHostView=[UIView new];c.carrierViewportView=viewport(180,660);c.mountedHostView.superview=c.carrierViewportView;c.carrierRootController=[Controller new];c.carrierRootController.view=[UIView new];c.carrierWindow=[UIView new];
+ BOOL custom=[mode hasSuffix:@"custom"];c.carrierGeometryUserAdjusted=custom;
+ if([mode hasSuffix:@"stability"]){
+  [c scheduleSystemReclaimStabilityResetForHost:c.mountedHostView];
+  c.consecutiveSystemReclaimCount=2;
+  if([mode isEqual:@"stale-stability"]){
+   [c teardownCarrierInteractionChrome];c.carrierViewportView=viewport(200,600);c.mountedHostView.superview=c.carrierViewportView;
+   [c scheduleSystemReclaimStabilityResetForHost:c.mountedHostView];timers[0]();assert(c.consecutiveSystemReclaimCount==2);
+   timers[1]();assert(c.consecutiveSystemReclaimCount==0);
+  }else{timers[0]();assert(c.consecutiveSystemReclaimCount==0);}
+ }else if([mode hasPrefix:@"cancelled-resize"]){
+  UIPanGestureRecognizer*g=[UIPanGestureRecognizer new];c.bottomLeftResizeGesture=g;g.state=UIGestureRecognizerStateBegan;[c handleCarrierCornerResize:g];
+  g.state=UIGestureRecognizerStateChanged;[c handleCarrierCornerResize:g];assert(c.carrierGeometryUserAdjusted&&c.currentScale>1);
+  g.state=UIGestureRecognizerStateCancelled;[c handleCarrierCornerResize:g];assert(c.carrierGeometryUserAdjusted==custom&&c.currentScale==1&&c.persisted==0);
+ }else{
+  [c applyCarrierTopDragState:UIGestureRecognizerStateBegan translation:CGPointZero inputRoute:@"test"];
+  if([mode isEqual:@"stale-drag"]){
+   [c teardownCarrierInteractionChrome];c.carrierViewportView=viewport(200,500);c.mountedHostView=[UIView new];c.mountedHostView.superview=c.carrierViewportView;
+  }
+  if([mode isEqual:@"revoked-drag"]){
+   c.externalizationState=@{@"bundleIdentifier":@"A",@"sceneIdentifier":@"A-scene",@"generation":@1,@"active":@YES};
+   [c handleExternalizationStateNotification:[NSNotification notificationWithName:@"state" object:nil userInfo:@{@"bundleIdentifier":@"B",@"sceneIdentifier":@"B-scene",@"generation":@2,@"active":@YES}]];
+  }
+  if([mode isEqual:@"rebased-drag"]){[c invalidateCarrierManipulation];c.carrierViewportView.center=CGPointMake(200,500);}
+  [c applyCarrierTopDragState:UIGestureRecognizerStateChanged translation:CGPointMake(30,20) inputRoute:@"test"];
+  if([mode isEqual:@"revoked-drag"]){
+   [c applyCarrierTopDragState:UIGestureRecognizerStateEnded translation:CGPointMake(30,20) inputRoute:@"test"];
+   assert(c.persisted==0&&CGPointEqualToPoint(c.carrierViewportView.center,CGPointMake(180,660)));
+  }else if([mode isEqual:@"stale-drag"]||[mode isEqual:@"rebased-drag"]){
+   [c applyCarrierTopDragState:UIGestureRecognizerStateEnded translation:CGPointMake(30,20) inputRoute:@"test"];
+   assert(CGPointEqualToPoint(c.carrierViewportView.center,CGPointMake(200,500))&&c.persisted==0);
+  }else if([mode hasPrefix:@"cancelled-drag"]){
+   [c applyCarrierTopDragState:UIGestureRecognizerStateCancelled translation:CGPointMake(30,20) inputRoute:@"test"];
+   assert(CGPointEqualToPoint(c.carrierViewportView.center,CGPointMake(180,660))&&c.carrierGeometryUserAdjusted==custom&&c.persisted==0);
+  }else{
+   [c applyCarrierTopDragState:UIGestureRecognizerStateEnded translation:CGPointMake(30,20) inputRoute:@"test"];
+   assert(c.persisted==1&&c.carrierGeometryUserAdjusted&&CGPointEqualToPoint(c.carrierViewportView.center,CGPointMake(210,680)));
+  }
+ }
+ printf("PASS keyboard mount lifetime %s\n",argv[1]);
+}}

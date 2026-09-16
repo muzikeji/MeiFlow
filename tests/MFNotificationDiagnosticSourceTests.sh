@@ -76,7 +76,7 @@ for contract in \
     'MFNotificationDouyinBundleIdentifier =' \
     '- (void)observePublishedBulletin:' \
     '- (BOOL)handleBannerTransitionForRequestPresenter:' \
-    'MFWeChatNotificationIdentityDiagnostic(' \
+    'MFRegisterNotificationIdentityChallenge(' \
     'systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 nicknameLogged=0 bodyLogged=0' \
     'opaqueHandleForNotificationThreadIdentifier:' \
     'openNotificationBundleIdentifierIfAdmissible:sectionIdentifier'
@@ -107,7 +107,7 @@ done
 for contract in \
     '- (BOOL)handleBannerTransitionForRequestPresenter:(id)requestPresenter' \
     'MFNotificationSectionIdentifierFromObject(requestPresenter)' \
-    'MFWeChatNotificationIdentityDiagnostic(' \
+    'MFRegisterNotificationIdentityChallenge(' \
     'requestPresenter,' \
     'bundleIdentifier:sectionIdentifier' \
     'openNotificationBundleIdentifierIfAdmissible:sectionIdentifier'

@@ -92,6 +92,21 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
     self.pendingOpenCompletion = completion;
 
     __weak typeof(self) weakSelf = self;
+    if ([self.sessionProvider respondsToSelector:@selector(setStartupPresentationHandler:)]) {
+        [self.sessionProvider setStartupPresentationHandler:^BOOL(UIView *view) {
+            __strong typeof(weakSelf) self = weakSelf;
+            if (!NSThread.isMainThread || self == nil ||
+                generation != self.operationGeneration ||
+                self.state != MFSmallWindowStateOpening ||
+                self.activeRequest != request ||
+                ![self.presenter respondsToSelector:@selector(stageNativeStartupView:forRequest:error:)]) return NO;
+            BOOL attached = [self.presenter stageNativeStartupView:view forRequest:request error:NULL];
+            // Failure/cancellation must detach this visual even before a real
+            // hosted session has been returned by the provider.
+            if (attached) self.hostViewPresented = YES;
+            return attached;
+        }];
+    }
     [self.sessionProvider prepareSessionForRequest:request
                                        completion:^(id<MFHostedSceneSession> session,
                                                     NSError *error) {
@@ -633,7 +648,11 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
         }
     };
     if (session == nil) {
-        finishClose(nil);
+        if ([self.sessionProvider respondsToSelector:@selector(cancelPreparationWithCompletion:)]) {
+            [self.sessionProvider cancelPreparationWithCompletion:finishClose];
+        } else {
+            finishClose(nil);
+        }
         return;
     }
     [session closeWithCompletion:^(NSError *sessionError) {

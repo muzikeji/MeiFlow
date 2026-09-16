@@ -1,0 +1,298 @@
+#import <Foundation/Foundation.h>
+#import <dispatch/dispatch.h>
+#import "MFSmallWindowWorkspaceIssuanceGate.h"
+#import "MFSmallWindowRequestOutcome.h"
+#import "MFSmallWindowBootstrapUnderlayPolicy.h"
+#include <stdatomic.h>
+#include <assert.h>
+
+static atomic_uint workspaceCalls;
+static dispatch_semaphore_t workspaceEntered;
+static dispatch_semaphore_t workspaceRelease;
+static BOOL blockWorkspace;
+static void (^homeCompletion)(void);
+static BOOL MFOpenApplicationWithSystemWorkspace(NSString *bundle) {
+    assert([bundle hasPrefix:@"old."]);
+    atomic_fetch_add(&workspaceCalls, 1);
+    if (blockWorkspace) {
+        dispatch_semaphore_signal(workspaceEntered);
+        dispatch_semaphore_wait(workspaceRelease, DISPATCH_TIME_FOREVER);
+    }
+    return YES;
+}
+static BOOL MFReturnToHomeScreenWithCompletion(void (^completion)(void), NSDictionary **details) {
+    (void)details;
+    homeCompletion = [completion copy];
+    return YES;
+}
+typedef NSUInteger MFFrontmostApplicationResolutionState;
+static MFFrontmostApplicationResolutionState const MFFrontmostApplicationResolutionStateApplication = 1;
+static MFFrontmostApplicationResolutionState const MFFrontmostApplicationResolutionStateUnresolved = 0;
+static MFFrontmostApplicationResolutionState const MFFrontmostApplicationResolutionStateHome = 2;
+static MFFrontmostApplicationResolutionState MFResolveFrontmostApplication(NSString **bundle, NSDictionary **details) {
+    *bundle = @"old.A"; if (details) *details = @{}; return MFFrontmostApplicationResolutionStateApplication;
+}
+typedef NSInteger MFSmallWindowMiniAnchorSide;
+static MFSmallWindowMiniAnchorSide const MFSmallWindowMiniAnchorSideLeft = -1;
+NSString *MFSmallWindowRequestSourceName(MFSmallWindowRequestSource source) {
+    (void)source; return @"launcher";
+}
+@interface NSObject (NotificationFeedbackBoundary)
+- (void)clearNotificationFailureMessage;
+@end
+@interface MFRestorationInteraction:NSObject
+@property BOOL sourceCaptured;
+@end
+@implementation MFRestorationInteraction @end
+static BOOL MFReturnToHomeScreenForLiveHandoff(NSDictionary **details) { return MFReturnToHomeScreenWithCompletion(nil, details); }
+@interface MFSmallWindowSessionContext : NSObject
+@property MFRestorationInteraction *interactiveShrink;
+@property(strong) id presenter;
+@property(nonatomic,strong) dispatch_queue_t workspaceOpenQueue;
+@property(nonatomic,assign) NSUInteger workspaceOpenGeneration;
+@property(nonatomic,assign) NSUInteger closeOwnerGeneration;
+@property(nonatomic,strong) MFSmallWindowWorkspaceIssuanceGate *pendingWorkspaceRestorationGate;
+@property(nonatomic,copy) void (^pendingWorkspaceRestorationCancellation)(BOOL, NSString *);
+@property(nonatomic,assign) MFSmallWindowBootstrapUnderlayKind bootstrapUnderlayKind;
+@property(nonatomic,copy) NSString *bootstrapUnderlayBundleIdentifier;
+@property(nonatomic,assign) BOOL bootstrapUnderlayRestoreIssued;
+@property(nonatomic,strong) MFSmallWindowWorkspaceIssuanceGate *underlayWorkspaceIssuanceGate;
+@property(nonatomic,assign) NSUInteger underlayHandoffGeneration;
+@end
+@interface MFSmallWindowSessionContext (Cancellation)
+- (void)cancelPendingWorkspaceRestorationWithReason:(NSString *)reason;
+@end
+@implementation MFSmallWindowSessionContext
+/* CONTEXT_METHOD */
+@end
+@interface MFSmallWindowSessionRecord : NSObject
+@property(nonatomic,copy) NSString *underlayBundleIdentifier;
+@end
+@implementation MFSmallWindowSessionRecord @end
+@interface MFSmallWindowService : NSObject
+@property(copy) NSString *pendingInitialMiniBundleIdentifier;
+@property(nonatomic,strong) MFSmallWindowSessionContext *context;
+@property(nonatomic,assign) BOOL keepAliveCloseInFlight;
+@property(nonatomic,assign) BOOL keepAliveCloseSupersededByLauncher;
+@property(nonatomic,assign) BOOL routerMode;
+@property(nonatomic,strong) MFSmallWindowService *router;
+@property(nonatomic,strong) NSMutableDictionary<NSString *, MFSmallWindowService *> *workersByBundle;
+@property(nonatomic,assign) NSUInteger pendingLauncherIntentGeneration;
+@property(nonatomic,copy) NSDictionary *pendingLauncherIntent;
+@property(nonatomic,strong) NSMutableArray<NSDictionary *> *pendingOpenRequests;
+@property(nonatomic,strong) NSMutableArray<NSDictionary *> *pendingCloseRequests;
+@property(nonatomic,strong) MFSmallWindowRequestOutcome *activeNotificationOutcome;
+@property(nonatomic,strong) NSMutableArray<NSString *> *events;
+- (void)recordReportEvent:(NSString *)event details:(NSDictionary *)details terminal:(BOOL)terminal;
+- (void)finishNotificationRequestWithIdentifier:(NSString *)identifier reason:(NSString *)reason superseded:(BOOL)superseded;
+- (void)restoreFullscreenAfterFloatingOpenFailureForBundleIdentifier:(NSString *)bundle reason:(NSString *)reason completion:(void (^)(NSDictionary<NSString *,id> *))completion;
+- (void)preserveCurrentWorkspaceForKeepAliveCloseBundleIdentifier:(NSString *)bundle record:(MFSmallWindowSessionRecord *)record;
+- (void)capturePendingLauncherIntentForBundleIdentifier:(NSString *)bundle fromSource:(MFSmallWindowRequestSource)source miniAnchorSide:(MFSmallWindowMiniAnchorSide)side anchorSideValid:(BOOL)valid reason:(NSString *)reason;
+- (NSDictionary *)bootstrapUnderlaySnapshot;
+@property(nonatomic,copy) NSDictionary *pendingRoleRequest;
+@end
+@implementation MFSmallWindowService
+- (NSDictionary *)bootstrapUnderlaySnapshot { return @{}; }
+- (void)finishNotificationRequestWithIdentifier:(NSString *)identifier reason:(NSString *)reason superseded:(BOOL)superseded {
+    (void)identifier; (void)reason; (void)superseded;
+}
+- (void)recordReportEvent:(NSString *)event details:(NSDictionary *)details terminal:(BOOL)terminal {
+    (void)details; (void)terminal; [self.events addObject:event];
+}
+/* RESTORATION_METHODS */
+@end
+static void DrainWorkspace(MFSmallWindowService *service, dispatch_block_t completion) {
+    dispatch_async(service.context.workspaceOpenQueue, ^{
+        dispatch_async(dispatch_get_main_queue(), completion);
+    });
+}
+static void Finish(NSString *name) {
+    printf("PASS %s\n", name.UTF8String);
+    exit(0);
+}
+static void NewLauncherIntent(MFSmallWindowService *root) {
+    [root capturePendingLauncherIntentForBundleIdentifier:@"new.user.B" fromSource:0 miniAnchorSide:-1 anchorSideValid:YES reason:@"router-transition"];
+}
+int main(int argc, const char **argv) {
+    @autoreleasepool {
+        assert(argc == 2);
+        NSString *name = [NSString stringWithUTF8String:argv[1]];
+        MFSmallWindowService *service = [MFSmallWindowService new];
+        service.context = [MFSmallWindowSessionContext new];
+        service.context.workspaceOpenQueue = dispatch_queue_create("test.workspace", DISPATCH_QUEUE_SERIAL);
+        service.events = [NSMutableArray array];
+        MFSmallWindowService *root = [MFSmallWindowService new];
+        root.routerMode = YES;
+        root.workersByBundle = [@{@"old.A": service} mutableCopy];
+        service.router = root;
+        MFSmallWindowSessionRecord *record = [MFSmallWindowSessionRecord new];
+        record.underlayBundleIdentifier = @"old.underlay";
+        __block NSUInteger completions = 0;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            fprintf(stderr, "FAIL %s: callback deadline exceeded\n", name.UTF8String); exit(2);
+        });
+        if ([name hasPrefix:@"new-intent-delayed-"]) {
+            BOOL role = [name containsString:@"-role"];
+            BOOL bootstrap = [name containsString:@"-bootstrap"];
+            if (role) root.pendingRoleRequest = @{@"bundleIdentifier":@"new.B"};
+            else root.pendingCloseRequests = [NSMutableArray arrayWithObject:@{@"bundleIdentifier":@"new.B"}];
+            service.context.bootstrapUnderlayKind = MFSmallWindowBootstrapUnderlayKindApplication;
+            service.context.bootstrapUnderlayBundleIdentifier = @"old.underlay";
+            service.context.underlayHandoffGeneration = 1;
+            if (bootstrap) {
+                [service restoreExpectedUnderlayAfterBootstrapFailureForBundleIdentifier:@"old.A" completion:^(BOOL issued, NSDictionary *details) {
+                    (void)details; assert(!issued); completions++;
+                }];
+            } else {
+                [service restoreFullscreenAfterFloatingOpenFailureForBundleIdentifier:@"old.A" reason:@"release-finally-completed" completion:^(NSDictionary *result) {
+                    assert(![result[@"issued"] boolValue]); completions++;
+                }];
+            }
+            DrainWorkspace(service, ^{
+                assert(atomic_load(&workspaceCalls) == 0 &&
+                    "new role or close must suppress old optional restoration created after delayed presenter release");
+                assert(completions == 1 && "mandatory failure cleanup still completes once");
+                Finish(name);
+            });
+        } else if ([name isEqualToString:@"bootstrap-cancel"] || [name isEqualToString:@"bootstrap-delayed"]) {
+            service.context.bootstrapUnderlayKind = MFSmallWindowBootstrapUnderlayKindApplication;
+            service.context.bootstrapUnderlayBundleIdentifier = @"old.underlay";
+            service.context.underlayHandoffGeneration = 1;
+            dispatch_suspend(service.context.workspaceOpenQueue);
+            if ([name isEqualToString:@"bootstrap-delayed"]) NewLauncherIntent(root);
+            [service restoreExpectedUnderlayAfterBootstrapFailureForBundleIdentifier:@"old.A" completion:^(BOOL issued, NSDictionary *details) {
+                (void)details; assert(!issued); completions += 1;
+            }];
+            if ([name isEqualToString:@"bootstrap-cancel"]) NewLauncherIntent(root);
+            assert(completions == 1 && "optional bootstrap failure cancellation must release terminal cleanup");
+            dispatch_resume(service.context.workspaceOpenQueue);
+            DrainWorkspace(service, ^{
+                assert(atomic_load(&workspaceCalls) == 0);
+                assert(completions == 1);
+                Finish(name);
+            });
+        } else if ([name isEqualToString:@"deadline"]) {
+            dispatch_suspend(service.context.workspaceOpenQueue);
+            [service restoreFullscreenAfterFloatingOpenFailureForBundleIdentifier:@"old.A" reason:@"open-failed" completion:^(NSDictionary *result) {
+                completions += 1;
+                assert([result[@"failure"] isEqual:@"workspace-open-call-deadline-exceeded"]);
+                assert(atomic_load(&workspaceCalls) == 0);
+                dispatch_resume(service.context.workspaceOpenQueue);
+                DrainWorkspace(service, ^{
+                    assert(atomic_load(&workspaceCalls) == 0 && "timed-out restoration must never issue later");
+                    assert(completions == 1);
+                    Finish(name);
+                });
+            }];
+        } else if ([name isEqualToString:@"issued-deadline"]) {
+            blockWorkspace = YES;
+            workspaceEntered = dispatch_semaphore_create(0);
+            workspaceRelease = dispatch_semaphore_create(0);
+            [service restoreFullscreenAfterFloatingOpenFailureForBundleIdentifier:@"old.A" reason:@"open-failed" completion:^(NSDictionary *result) {
+                completions += 1;
+                assert([result[@"failure"] isEqual:@"workspace-open-call-deadline-exceeded"]);
+                assert([result[@"issuanceBegan"] boolValue]);
+                assert(![result[@"issuanceResultKnown"] boolValue]);
+                assert(![result[@"issuanceCancelled"] boolValue]);
+                assert(atomic_load(&workspaceCalls) == 1);
+                dispatch_semaphore_signal(workspaceRelease);
+                DrainWorkspace(service, ^{
+                    assert(completions == 1 && "deadline owns cleanup; late Workspace return cannot repeat it");
+                    assert(atomic_load(&workspaceCalls) == 1);
+                    Finish(name);
+                });
+            }];
+            assert(dispatch_semaphore_wait(workspaceEntered, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC)) == 0);
+        } else if ([name isEqualToString:@"delayed-rollback"]) {
+            NewLauncherIntent(root);
+            [service restoreFullscreenAfterFloatingOpenFailureForBundleIdentifier:@"old.A" reason:@"release-finally-completed" completion:^(NSDictionary *result) {
+                completions += 1;
+                assert(![result[@"issued"] boolValue]);
+            }];
+            DrainWorkspace(service, ^{
+                assert(completions == 1 && "delayed rollback must still finish mandatory terminal cleanup");
+                assert(atomic_load(&workspaceCalls) == 0 && "B wins before A finishes releasing its presenter");
+                Finish(name);
+            });
+        } else if ([name isEqualToString:@"close-cancel"]) {
+            dispatch_suspend(service.context.workspaceOpenQueue);
+            service.keepAliveCloseInFlight = YES;
+            [service preserveCurrentWorkspaceForKeepAliveCloseBundleIdentifier:@"old.A" record:record];
+            NewLauncherIntent(root);
+            assert(service.keepAliveCloseInFlight && "new intent must not skip mandatory close cleanup");
+            dispatch_resume(service.context.workspaceOpenQueue);
+            DrainWorkspace(service, ^{
+                assert(atomic_load(&workspaceCalls) == 0 && "new B intent must cancel queued old underlay");
+                assert(service.events.count == 1 && "only synchronous close-preservation evidence is emitted");
+                Finish(name);
+            });
+        } else if ([name isEqualToString:@"rollback-intent"] || [name isEqualToString:@"already-issued"]) {
+            BOOL issuedFirst = [name isEqualToString:@"already-issued"];
+            blockWorkspace = issuedFirst;
+            if (issuedFirst) {
+                workspaceEntered = dispatch_semaphore_create(0);
+                workspaceRelease = dispatch_semaphore_create(0);
+            } else {
+                dispatch_suspend(service.context.workspaceOpenQueue);
+            }
+            [service restoreFullscreenAfterFloatingOpenFailureForBundleIdentifier:@"old.A" reason:@"open-failed" completion:^(NSDictionary *result) {
+                completions += 1;
+                assert([result[@"failure"] isEqual:@"superseded-by-launcher-intent"]);
+                assert([result[@"issuanceBegan"] boolValue] == issuedFirst);
+                assert([result[@"issuanceResultKnown"] boolValue] == !issuedFirst);
+                assert(![result[@"issued"] boolValue]);
+            }];
+            MFSmallWindowWorkspaceIssuanceGate *oldGate = service.context.pendingWorkspaceRestorationGate;
+            if (issuedFirst) {
+                assert(dispatch_semaphore_wait(workspaceEntered, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC)) == 0);
+            }
+            NewLauncherIntent(root);
+            assert(completions == 1 && "cancel must complete rollback cleanup immediately exactly once");
+            if (issuedFirst) {
+                assert(oldGate.issuanceBegan && !oldGate.cancelled);
+                dispatch_semaphore_signal(workspaceRelease);
+            } else {
+                assert(oldGate.cancelled && !oldGate.issuanceBegan);
+                dispatch_resume(service.context.workspaceOpenQueue);
+            }
+            MFSmallWindowWorkspaceIssuanceGate *newGate = [[MFSmallWindowWorkspaceIssuanceGate alloc] initWithGeneration:99 reservationIdentifier:@"new-request"];
+            service.context.pendingWorkspaceRestorationGate = newGate;
+            DrainWorkspace(service, ^{
+                assert(atomic_load(&workspaceCalls) == (issuedFirst ? 1u : 0u));
+                assert(completions == 1);
+                assert(service.context.pendingWorkspaceRestorationGate == newGate && "old return must not clear new owner");
+                Finish(name);
+            });
+        } else if ([name isEqualToString:@"stale-home"]) {
+            record.underlayBundleIdentifier = @"com.apple.springboard";
+            service.keepAliveCloseInFlight = YES;
+            [service preserveCurrentWorkspaceForKeepAliveCloseBundleIdentifier:@"old.A" record:record];
+            service.context.closeOwnerGeneration += 1;
+            assert(homeCompletion == nil && "ordinary close must not issue Home");
+            dispatch_async(dispatch_get_main_queue(), ^{
+                assert(service.events.count == 1 && "old Home callback must not report into a later close");
+                Finish(name);
+            });
+        } else if ([name isEqualToString:@"current-close"]) {
+            service.keepAliveCloseInFlight = YES;
+            [service preserveCurrentWorkspaceForKeepAliveCloseBundleIdentifier:@"old.A" record:record];
+            DrainWorkspace(service, ^{
+                assert(atomic_load(&workspaceCalls) == 0 && "ordinary close must not reopen its historical underlay");
+                assert(service.events.count == 1);
+                assert(service.context.pendingWorkspaceRestorationGate == nil);
+                Finish(name);
+            });
+        } else if ([name isEqualToString:@"current-rollback"]) {
+            [service restoreFullscreenAfterFloatingOpenFailureForBundleIdentifier:@"old.A" reason:@"open-failed" completion:^(NSDictionary *result) {
+                assert([result[@"issued"] boolValue]);
+                assert(![result[@"reportedReturnIsOwnerCompletion"] boolValue]);
+                assert(atomic_load(&workspaceCalls) == 1);
+                assert(service.context.pendingWorkspaceRestorationGate == nil);
+                Finish(name);
+            }];
+        } else {
+            abort();
+        }
+        [NSRunLoop.mainRunLoop run];
+    }
+}

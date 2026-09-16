@@ -1,7 +1,7 @@
 #import "MFWeChatAvatarProvider.h"
 #import "MFWeChatAvatarCachePolicy.h"
 #import "MFQuickReplyPlatform.h"
-#import "MFQuickReplyTransport.h"
+#import "MFQuickReplyLimits.h"
 
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
@@ -156,7 +156,7 @@ static NSData *MFWeChatAvatarEncodedData(UIImage *image) {
         return nil;
     }
     NSData *data = UIImageJPEGRepresentation(normalized, 0.84);
-    if (data.length > MFQuickReplyMaximumAvatarBytes) {
+    if (data.length > MFQuickReplyAvatarByteLimit) {
         data = UIImageJPEGRepresentation(normalized, 0.68);
     }
     return data;
@@ -239,7 +239,7 @@ MFWeChatCopyConversationAvatarUsingCache(
                 .currentCGImageIdentity = (uintptr_t)cgImage,
                 .cachedAvatarByteCount = entry.avatarData.length,
                 .maximumAvatarByteCount =
-                    MFQuickReplyMaximumAvatarBytes,
+                    MFQuickReplyAvatarByteLimit,
             });
         result.cacheDecision = cacheDecision;
         BOOL canReuse =
@@ -254,7 +254,7 @@ MFWeChatCopyConversationAvatarUsingCache(
         }
         NSData *avatarData = MFWeChatAvatarEncodedData(image);
         if (avatarData.length == 0 ||
-            avatarData.length > MFQuickReplyMaximumAvatarBytes) {
+            avatarData.length > MFQuickReplyAvatarByteLimit) {
             result.reason = avatarData.length == 0 ?
                 MFWeChatAvatarProviderReasonEncodingFailed :
                 MFWeChatAvatarProviderReasonPayloadTooLarge;
@@ -403,7 +403,7 @@ MFWeChatAvatarProviderResult *MFWeChatCopyConversationAvatar(
             result.reason = MFWeChatAvatarProviderReasonEncodingFailed;
             return result;
         }
-        if (avatarData.length > MFQuickReplyMaximumAvatarBytes) {
+        if (avatarData.length > MFQuickReplyAvatarByteLimit) {
             result.reason = MFWeChatAvatarProviderReasonPayloadTooLarge;
             return result;
         }

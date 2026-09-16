@@ -1,0 +1,82 @@
+#import <Foundation/Foundation.h>
+#include <assert.h>
+#define NSLog(...) ((void)0)
+/* CONSTANTS */
+static BOOL ready;
+static NSUInteger invalidations;
+static NSString *const UIApplicationDidBecomeActiveNotification=@"TestDidBecomeActive";
+@interface Task:NSObject
+@property(copy) dispatch_block_t block;
+@end
+@implementation Task @end
+static NSMutableArray<Task *> *tasks;
+static void CaptureAfter(dispatch_time_t time,dispatch_queue_t queue,dispatch_block_t block) {
+ (void)time;(void)queue;Task*t=[Task new];t.block=block;[tasks addObject:t];
+}
+#define dispatch_after CaptureAfter
+static BOOL MFInventoryHostMatches(void){return YES;}
+@interface MFWeChatLiveDisplayProducer:NSObject
++ (instancetype)sharedProducer;
+- (void)invalidateInventory;
+@end
+@implementation MFWeChatLiveDisplayProducer
++ (instancetype)sharedProducer{static id p;if(!p)p=[self new];return p;}
+- (void)invalidateInventory{invalidations++;}
+@end
+@interface Probe:NSObject
+@property BOOL started,invocationFinished,eventRefreshScheduled;
+@property NSUInteger inventoryAttemptGeneration;
+@property(copy) NSString *pendingRefreshReason;
+@property(strong) NSMutableArray *attempts;
+@property NSUInteger readyAttempts;
+- (void)start;
+- (void)runInventoryAttempt:(NSUInteger)attempt;
+- (void)scheduleInventoryAttempt:(NSUInteger)attempt delay:(NSTimeInterval)delay reason:(NSString *)reason;
+- (void)requestRefreshForReason:(NSString *)reason;
+- (void)applicationDidBecomeActive:(NSNotification *)notification;
+@end
+@implementation Probe
+- (void)runInventoryAttempt:(NSUInteger)attempt {
+ /* RUN_GUARD */
+ [self.attempts addObject:@(attempt)];
+ BOOL allContracts=ready;
+ /* NOT_READY */
+ BOOL identityMappingComplete=ready;
+ if(identityMappingComplete)self.readyAttempts++;
+ /* RUN_COMPLETION */
+}
+/* SCHEDULING */
+@end
+static void Run(NSUInteger index){
+ assert(index<tasks.count);Task*t=tasks[index];[tasks removeObjectAtIndex:index];t.block();
+}
+int main(int argc,const char **argv){@autoreleasepool{
+ assert(argc==2);NSString *mode=@(argv[1]);tasks=[NSMutableArray new];
+ Probe *p=[Probe new];p.attempts=[NSMutableArray new];
+ if([mode isEqual:@"old-final"] || [mode isEqual:@"startup-overlap"]){
+  if([mode isEqual:@"startup-overlap"])[p start];
+  else{p.started=YES;[p scheduleInventoryAttempt:MFInventoryMaximumStartupAttempts-1 delay:MFInventoryRetryDelay reason:@"previous-round"];}
+  assert(tasks.count==1);
+  [p applicationDidBecomeActive:nil];assert(tasks.count==2);
+  Run(1); // The new foreground refresh executes before the older retry.
+  assert(([p.attempts isEqual:@[@0]]) && tasks.count==2);
+  Run(0); // Older final/startup callback is delivered after the new round began.
+  ready=YES;
+  while(tasks.count)Run(0);
+  assert(([p.attempts isEqual:@[@0,@1]]) &&
+      "a retired retry must not consume or terminate a newer foreground inventory round");
+  assert(p.readyAttempts==1 && invalidations==1 && p.invocationFinished);
+ }else if([mode isEqual:@"coalesced"]){
+  p.started=YES;ready=YES;
+  [p requestRefreshForReason:@"one"];[p requestRefreshForReason:@"two"];[p applicationDidBecomeActive:nil];
+  assert(tasks.count==1 && [p.pendingRefreshReason isEqual:@"application-did-become-active"]);
+  Run(0);assert(tasks.count==0 && p.readyAttempts==1 && p.attempts.count==1 && !p.eventRefreshScheduled);
+ }else if([mode isEqual:@"bounded-recovery"]){
+  p.started=YES;[p requestRefreshForReason:@"unready"];NSUInteger deliveries=0;
+  while(tasks.count){assert(++deliveries<=MFInventoryMaximumStartupAttempts+1);Run(0);}
+  assert(p.invocationFinished && [p.attempts isEqual:(@[@0,@1,@2,@3,@4,@5])] && invalidations==6 && p.readyAttempts==0);
+  ready=YES;[p applicationDidBecomeActive:nil];assert(tasks.count==1);Run(0);
+  assert(p.readyAttempts==1 && p.attempts.count==7 && [p.attempts.lastObject isEqual:@0] && tasks.count==0);
+ }else abort();
+ printf("PASS WeChat inventory round %s\n",mode.UTF8String);
+}}

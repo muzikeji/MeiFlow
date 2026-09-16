@@ -4,6 +4,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 FOUNDATION_EXPORT NSNotificationName const
     MFPlatformQuickReplySnapshotDidChangeNotification;
+/// Main-thread notification on first successful connection or server session change.
+FOUNDATION_EXPORT NSNotificationName const
+    MFPlatformQuickReplyClientConnectionDidChangeNotification;
 FOUNDATION_EXPORT NSString * const
     MFPlatformQuickReplySnapshotUserInfoKey;
 FOUNDATION_EXPORT NSString * const
@@ -66,6 +69,11 @@ typedef void (^MFPlatformQuickReplyClientNotificationIdentityHandler)(
 @interface MFPlatformQuickReplyTransport : NSObject
 
 + (void)startSpringBoardServerState;
+/// Registers the connection consumer and its App foreground validation trigger.
++ (void)observeClientConnectionChangesForObserver:(id)observer
+    selector:(SEL)selector foregroundNotificationName:(NSNotificationName)name;
+/// Event-driven, coalesced hello validation; accepts App foreground notifications.
++ (void)revalidateClientConnection:(nullable NSNotification *)notification;
 
 + (BOOL)startClientWithProcessGeneration:(NSString *)processGeneration
                            commandHandler:
@@ -80,7 +88,10 @@ typedef void (^MFPlatformQuickReplyClientNotificationIdentityHandler)(
 // A record contains exactly clientRecordID, identity, nickname, avatarData,
 // activationCount, selected, hasUnread and avatarIsPlaceholder. Identity is
 // private to the exact platform channel and never appears in SpringBoard
-// snapshots or logs. Mapping responses include a value-free avatarCacheReal
+// snapshots or logs. The transport freezes a positive publicationRevision for
+// each logical batch; retries return the same receipt without rewriting state.
+// Both App and SpringBoard must support this envelope field.
+// Mapping responses include a value-free avatarCacheReal
 // boolean so the client can avoid reloading only an App-native-verified image.
 + (BOOL)publishClientRecords:
     (NSArray<NSDictionary<NSString *, id> *> *)records
@@ -108,6 +119,16 @@ typedef void (^MFPlatformQuickReplyClientNotificationIdentityHandler)(
                        completion:
     (nullable MFPlatformQuickReplyLiveDisplayCompletion)completion;
 
+// Unavailable publishes rebindComplete=NO with empty items. It hides the
+// exported inventory without retiring the last complete internal mappings.
++ (BOOL)publishLiveDisplayItems:
+    (NSArray<NSDictionary<NSString *, id> *> *)items
+                 pseudonymKeyID:(NSString *)pseudonymKeyID
+                         revision:(uint64_t)revision
+               inventoryAvailable:(BOOL)inventoryAvailable
+                       completion:
+    (nullable MFPlatformQuickReplyLiveDisplayCompletion)completion;
+
 // Store-free live-v2 current-surface selection delta (currently WeChat). A
 // clientRecordID selects one item; nil clears selection on a visible non-chat
 // surface. The operation never retransmits avatar/nickname data and does not
@@ -121,6 +142,12 @@ typedef void (^MFPlatformQuickReplyClientNotificationIdentityHandler)(
 + (nullable NSDictionary<NSString *, id> *)
     latestSpringBoardSnapshotForBundleIdentifier:
         (NSString *)bundleIdentifier;
+
+/// SpringBoard main-thread cancellation by exact request ID. Read-only
+/// lookups can be cancelled after fetch; activation only before it is handed
+/// to the App. A dispatched activation retains busy ownership through ACK/TTL.
++ (BOOL)cancelPendingRequestForBundleIdentifier:(NSString *)bundleIdentifier
+                            requestIdentifier:(NSString *)requestIdentifier;
 
 + (nullable NSString *)enqueueActivationForBundleIdentifier:
     (NSString *)bundleIdentifier
@@ -146,6 +173,14 @@ typedef void (^MFPlatformQuickReplyClientNotificationIdentityHandler)(
         (NSString *)challengeIdentifier
                                   bundleIdentifier:
         (NSString *)bundleIdentifier;
+/// Releases an unused prepared challenge; consumed commands are unaffected.
++ (BOOL)discardNotificationIdentityChallenge:(nullable NSString *)challengeIdentifier
+    bundleIdentifier:(NSString *)bundleIdentifier;
+/// Whether the existing challenge still has the minimum lookup lifetime.
+/// This does not require a ready inventory or claim the pending command slot.
++ (BOOL)notificationIdentityChallengeCanBeEnqueued:(NSString *)challengeIdentifier
+                                bundleIdentifier:(NSString *)bundleIdentifier;
+
 
 /// After the floating Surface is settled and a current live-v2 snapshot is
 /// complete, resolves the single-use challenge and then reuses normal native

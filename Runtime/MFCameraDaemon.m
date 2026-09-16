@@ -1,0 +1,72 @@
+#import <Foundation/Foundation.h>
+#import <objc/runtime.h>
+#import <objc/message.h>
+#import <substrate.h>
+#import "MFCameraAccessState.h"
+#import "MFRuntimeSupport.h"
+#import "MFCandidateIdentity.h"
+#import <stdatomic.h>
+static atomic_int MFCameraWarmOutcome;
+
+static id MFCameraIdentityGetter(id object,NSString *name) {
+    Method m=class_getInstanceMethod([object class],NSSelectorFromString(name));
+    if(!m||method_getNumberOfArguments(m)!=2)return nil;
+    NSMethodSignature *s=[NSMethodSignature signatureWithObjCTypes:method_getTypeEncoding(m)];
+    if(s.methodReturnType[0]!='@')return nil;
+    @try {id(*get)(id,SEL)=(void*)objc_msgSend;return get(object,NSSelectorFromString(name));} @catch(__unused NSException *e){return nil;}
+}
+static BOOL MFCameraClientAllowed(id client) {
+    NSMutableArray *ids=[NSMutableArray new];
+    for(NSString *name in @[@"applicationID",@"extensionRootHostApplicationID",@"applicationIDToInheritAppStateFrom"]) {
+        id v=MFCameraIdentityGetter(client,name);if([v isKindOfClass:NSString.class]&&[v length]>0)[ids addObject:v];
+    }
+    id conference=MFCameraIdentityGetter(client,@"avconferenceClientApplicationIDs");
+    if([conference isKindOfClass:NSArray.class]&&[conference count]<=16)
+        for(id v in conference)if([v isKindOfClass:NSString.class]&&[v length]>0)[ids addObject:v];
+    NSDictionary *state=[MFCameraAccessState readState];
+    BOOL alive=[MFCameraAccessState ownerIsAlive:state];
+    BOOL allowed=MFCameraAccessStateAllows(state,ids,NSDate.date,alive);
+    static NSMutableSet *logged;
+    @synchronized(MFCameraAccessState.class) {
+        if(!logged)logged=[NSMutableSet new];
+        NSString *key=[NSString stringWithFormat:@"%@:%@:%d:%d:%@",NSStringFromClass([client class]),state[@"generation"],alive,allowed,ids];
+        if(![logged containsObject:key]) {
+            if(logged.count>=64)[logged removeAllObjects];[logged addObject:key];
+            NSLog(@"[MeiFlow] camera-access-check client=%@ identities=%@ generation=%@ ownerAlive=%d allowed=%d statePresent=%d",NSStringFromClass([client class]),ids,state[@"generation"],alive,allowed,state!=nil);
+        }
+    }
+    return allowed;
+}
+static BOOL (*MFSessionOriginal)(id,SEL);
+static BOOL (*MFApplicationOriginal)(id,SEL);
+static BOOL MFSessionAccess(id self,SEL cmd){return MFCameraClientAllowed(self)?YES:MFSessionOriginal(self,cmd);}
+static BOOL MFApplicationAccess(id self,SEL cmd){return MFCameraClientAllowed(self)?YES:MFApplicationOriginal(self,cmd);}
+static void MFCameraInstall(void) {
+    NSArray *names=@[@"FigCaptureClientSessionMonitorClient",@"FigCaptureClientApplicationStateMonitorClient"];
+    for(NSUInteger i=0;i<names.count;i++) {
+        Class cls=NSClassFromString(names[i]);SEL sel=NSSelectorFromString(@"hasBackgroundCameraAccess");Method m=class_getInstanceMethod(cls,sel);
+        NSMethodSignature *sig=m?[NSMethodSignature signatureWithObjCTypes:method_getTypeEncoding(m)]:nil;
+        BOOL valid=sig&&sig.numberOfArguments==2&&(strcmp(sig.methodReturnType,"B")==0||strcmp(sig.methodReturnType,"c")==0);
+        if(valid)MSHookMessageEx(cls,sel,i?(IMP)MFApplicationAccess:(IMP)MFSessionAccess,i?(IMP*)&MFApplicationOriginal:(IMP*)&MFSessionOriginal);
+        NSLog(@"[MeiFlow] camera-access-hook class=%@ valid=%d types=%s",names[i],valid,m?method_getTypeEncoding(m):"");
+    }
+}
+__attribute__((constructor)) static void MFCameraModuleStart(void) {
+    @autoreleasepool {
+        if([NSProcessInfo.processInfo.processName isEqual:@"mediaserverd"]&&MFMeiFlowCurrentOperatingSystemIsSupported()) {
+            NSLog(@"[MeiFlow] camera-module-identity %@",MFMeiFlowCandidateIdentity());
+            MFCameraInstall();
+            NSLog(@"[MeiFlow] camera-transport-stage queued");
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
+                NSLog(@"[MeiFlow] camera-transport-stage warm-start");
+                NSDictionary *state=[MFCameraAccessState readState];
+                BOOL alive=[MFCameraAccessState ownerIsAlive:state];
+                atomic_store(&MFCameraWarmOutcome,state?(alive?2:1):-1);
+                NSLog(@"[MeiFlow] camera-transport-ready state=%d ownerAlive=%d",state!=nil,alive);
+            });
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(2*NSEC_PER_SEC)),dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
+                NSLog(@"[MeiFlow] camera-transport-stage delayed-outcome=%d",atomic_load(&MFCameraWarmOutcome));
+            });
+        }
+    }
+}

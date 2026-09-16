@@ -43,8 +43,7 @@ static BOOL MFRegistryPresentationIsKnown(
 static BOOL MFRegistryPresentationIsMounted(
     MFSmallWindowSessionPresentation presentation
 ) {
-    return presentation == MFSmallWindowSessionPresentationMini ||
-        presentation == MFSmallWindowSessionPresentationEdgeHidden;
+    return presentation == MFSmallWindowSessionPresentationMini;
 }
 
 @interface MFSmallWindowSessionRecord ()
@@ -93,6 +92,7 @@ static BOOL MFRegistryPresentationIsMounted(
     MFSmallWindowSessionRecord *interactiveRecordToMount;
 @property (nonatomic, strong, readwrite, nullable)
     MFSmallWindowSessionRecord *interactiveRecordToReplace;
+@property (nonatomic, strong, readwrite, nullable) MFSmallWindowSessionRecord *miniRecordToReplace;
 @property (nonatomic, assign, readwrite) BOOL requiresAtomicRoleExchange;
 @property (nonatomic, copy, readwrite) NSString *rejectionReason;
 
@@ -113,13 +113,22 @@ static BOOL MFRegistryPresentationIsMounted(
 @end
 
 
+@interface MFSmallWindowRoleChangePlan ()
+@property (nonatomic, assign, readwrite) MFSmallWindowRoleChangeKind kind;
+@property (nonatomic, assign, readwrite) MFSmallWindowSessionPresentation targetPresentation;
+@property (nonatomic, strong, readwrite, nullable) MFSmallWindowSessionRecord *otherRecord;
+@property (nonatomic, copy, readwrite) NSString *rejectionReason;
+@end
+@implementation MFSmallWindowRoleChangePlan
+@end
+
 @implementation MFSmallWindowSessionRegistry
 
 - (instancetype)initWithMaximumFloatingSessionCount:(NSUInteger)maximumCount {
     self = [super init];
     if (self != nil) {
         _maximumFloatingSessionCount = MIN(
-            (NSUInteger)2,
+            (NSUInteger)3,
             MAX((NSUInteger)1, maximumCount)
         );
         _recordsByBundle = [NSMutableDictionary dictionary];
@@ -176,8 +185,19 @@ static BOOL MFRegistryPresentationIsMounted(
     return [self interactiveRecordExcluding:nil];
 }
 
-- (MFSmallWindowSessionRecord *)mountedRecord {
+- (MFSmallWindowSessionRecord *)miniRecord {
     return [self mountedRecordExcluding:nil];
+}
+
+- (MFSmallWindowSessionRecord *)edgeHiddenRecord {
+    for (MFSmallWindowSessionRecord *record in self.records) {
+        if (record.presentation == MFSmallWindowSessionPresentationEdgeHidden) return record;
+    }
+    return nil;
+}
+
+- (MFSmallWindowSessionRecord *)mountedRecord {
+    return self.miniRecord;
 }
 
 - (NSUInteger)floatingRecordCount {
@@ -219,7 +239,7 @@ static BOOL MFRegistryPresentationIsMounted(
     MFSmallWindowSessionRecord *existing =
         [self recordForBundleIdentifier:bundleIdentifier];
     MFSmallWindowSessionRecord *interactive = self.interactiveRecord;
-    MFSmallWindowSessionRecord *mounted = self.mountedRecord;
+    MFSmallWindowSessionRecord *mounted = self.miniRecord;
     if (existing != nil) {
         plan.kind = MFSmallWindowSessionSelectionFocusExisting;
         plan.existingRecord = existing;
@@ -229,10 +249,12 @@ static BOOL MFRegistryPresentationIsMounted(
             plan.requiresAtomicRoleExchange = YES;
             return plan;
         }
-        if (existing.presentation == MFSmallWindowSessionPresentationNone &&
+        if ((existing.presentation == MFSmallWindowSessionPresentationNone ||
+             existing.presentation == MFSmallWindowSessionPresentationEdgeHidden) &&
             interactive != nil) {
-            if (mounted == nil && self.maximumFloatingSessionCount >= 2) {
+            if (self.maximumFloatingSessionCount >= 2) {
                 plan.interactiveRecordToMount = interactive;
+                plan.miniRecordToReplace = mounted;
             } else {
                 plan.interactiveRecordToReplace = interactive;
             }
@@ -242,19 +264,75 @@ static BOOL MFRegistryPresentationIsMounted(
 
     plan.kind = MFSmallWindowSessionSelectionAdmitNew;
     if (interactive != nil) {
-        if (mounted == nil && self.maximumFloatingSessionCount >= 2) {
+        if (self.maximumFloatingSessionCount >= 2) {
+            // The previous Lightweight becomes the new Mini. Retire an older
+            // Mini first; Service re-plans after its required cleanup succeeds.
             plan.interactiveRecordToMount = interactive;
+            plan.miniRecordToReplace = mounted;
         } else {
-            // Once both roles are occupied, a new selection replaces only the
-            // interactive record. The mounted App never participates in LRU.
+            // Explicit one-window registries cannot retain a Mini sibling.
             plan.interactiveRecordToReplace = interactive;
         }
     } else if ([self floatingRecordCount] >=
                self.maximumFloatingSessionCount) {
-        // This is reachable only for a one-slot registry. Production uses the
-        // two-role contract, where a lone mounted record leaves the main slot.
+        // Compatibility for explicitly restricted registries. Production uses
+        // three independent roles, leaving the Lightweight slot available.
         plan.interactiveRecordToReplace = mounted;
     }
+    return plan;
+}
+
+- (MFSmallWindowSessionSelectionPlan *)miniSelectionPlanForBundleIdentifier:(NSString *)bundleIdentifier atDate:(NSDate *)date {
+    MFSmallWindowSessionSelectionPlan *plan = [self selectionPlanForBundleIdentifier:bundleIdentifier atDate:date];
+    if (plan.kind == MFSmallWindowSessionSelectionRejected) return plan;
+    plan.interactiveRecordToMount=nil;
+    plan.interactiveRecordToReplace=nil;
+    plan.miniRecordToReplace=nil;
+    plan.requiresAtomicRoleExchange=NO;
+    MFSmallWindowSessionRecord *mini=self.miniRecord;
+    if (mini != nil && mini != plan.existingRecord) plan.miniRecordToReplace=mini;
+    return plan;
+}
+
+- (MFSmallWindowRoleChangePlan *)roleChangePlanForRecord:
+        (MFSmallWindowSessionRecord *)record action:(MFSmallWindowRoleAction)action {
+    MFSmallWindowRoleChangePlan *plan = [MFSmallWindowRoleChangePlan new];
+    plan.rejectionReason = @"invalid-or-busy-role";
+    if (![self containsExactRecord:record] || ![self validateInvariantsWithError:NULL]) return plan;
+    for (MFSmallWindowSessionRecord *candidate in self.records) {
+        if (candidate.isTransitionInFlight) return plan;
+    }
+    switch (action) {
+        case MFSmallWindowRoleActionMinimize:
+        case MFSmallWindowRoleActionYieldToWorkspace:
+            if (record.presentation != MFSmallWindowSessionPresentationLightweight) return plan;
+            plan.targetPresentation = MFSmallWindowSessionPresentationMini;
+            plan.otherRecord = self.miniRecord;
+            break;
+        case MFSmallWindowRoleActionHideAtEdge:
+            if (record.presentation != MFSmallWindowSessionPresentationMini) return plan;
+            plan.targetPresentation = MFSmallWindowSessionPresentationEdgeHidden;
+            plan.otherRecord = self.edgeHiddenRecord;
+            break;
+        case MFSmallWindowRoleActionFullscreen:
+            if (record.presentation != MFSmallWindowSessionPresentationLightweight) return plan;
+            // The native Workspace transaction owns the later None/retained
+            // commit. The intent itself neither evicts nor exchanges a slot.
+            plan.kind = MFSmallWindowRoleChangeEnterFullscreen;
+            plan.targetPresentation = MFSmallWindowSessionPresentationNone;
+            plan.rejectionReason = @"";
+            return plan;
+        case MFSmallWindowRoleActionRestoreMini:
+            if (record.presentation != MFSmallWindowSessionPresentationEdgeHidden) return plan;
+            plan.targetPresentation = MFSmallWindowSessionPresentationMini;
+            plan.otherRecord = self.miniRecord;
+            break;
+        default:
+            return plan;
+    }
+    plan.kind = plan.otherRecord == nil ? MFSmallWindowRoleChangeMove :
+        MFSmallWindowRoleChangeRetireThenMove;
+    plan.rejectionReason = @"";
     return plan;
 }
 
@@ -406,9 +484,18 @@ static BOOL MFRegistryPresentationIsMounted(
             if (error != NULL) {
                 *error = MFRegistryError(
                     MFSmallWindowSessionRegistryErrorMountedSessionConflict,
-                    @"Another Mini or EdgeHidden session already owns the mounted slot."
+                    @"Another Mini session already owns the Mini slot."
                 );
             }
+            return NO;
+        }
+    }
+    if (presentation == MFSmallWindowSessionPresentationEdgeHidden) {
+        MFSmallWindowSessionRecord *edge = self.edgeHiddenRecord;
+        if (edge != nil && edge != record) {
+            if (error != NULL) *error = MFRegistryError(
+                MFSmallWindowSessionRegistryErrorMountedSessionConflict,
+                @"Another EdgeHidden session already owns the edge slot.");
             return NO;
         }
     }
@@ -442,7 +529,7 @@ static BOOL MFRegistryPresentationIsMounted(
         if (error != NULL) {
             *error = MFRegistryError(
                 MFSmallWindowSessionRegistryErrorInvalidArgument,
-                @"Role exchange requires one Lightweight and one Mini or EdgeHidden record."
+                @"Role exchange requires one Lightweight and one Mini record."
             );
         }
         return NO;
@@ -593,6 +680,7 @@ static BOOL MFRegistryPresentationIsMounted(
     }
     NSUInteger interactiveCount = 0;
     NSUInteger mountedCount = 0;
+    NSUInteger edgeHiddenCount = 0;
     NSUInteger workspaceFullCount = 0;
     NSMutableSet<NSString *> *processTokens = [NSMutableSet set];
     NSMutableSet<NSString *> *sceneTokens = [NSMutableSet set];
@@ -641,6 +729,7 @@ static BOOL MFRegistryPresentationIsMounted(
         interactiveCount += record.isLargeInteractive ? 1 : 0;
         mountedCount += MFRegistryPresentationIsMounted(
             record.presentation) ? 1 : 0;
+        edgeHiddenCount += record.presentation == MFSmallWindowSessionPresentationEdgeHidden ? 1 : 0;
         for (NSArray *pair in @[
                 @[record.processToken ?: @"", processTokens],
                 @[record.sceneToken ?: @"", sceneTokens],
@@ -681,11 +770,11 @@ static BOOL MFRegistryPresentationIsMounted(
         }
         return NO;
     }
-    if (mountedCount > 1) {
+    if (mountedCount > 1 || edgeHiddenCount > 1) {
         if (error != NULL) {
             *error = MFRegistryError(
                 MFSmallWindowSessionRegistryErrorMountedSessionConflict,
-                @"At most one Mini or EdgeHidden mounted session is allowed."
+                @"At most one Mini and one EdgeHidden session are allowed."
             );
         }
         return NO;

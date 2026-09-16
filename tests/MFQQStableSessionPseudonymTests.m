@@ -47,6 +47,10 @@ static void MFTestGoldenPseudonym(void) {
         key, 1, @"uid-12345678", 123456789012345LL);
     NSData *group = MFQQStableSessionPseudonym(
         key, 2, @"uid-12345678", 123456789012345LL);
+    NSData *shortGroup = MFQQStableSessionPseudonym(key, 2, @"1234567", 1234567);
+    MFAssert(shortGroup.length == 32 && [shortGroup isEqualToData:
+        MFQQStableSessionPseudonym(key, 2, @"1234567", 1234567)],
+        @"native seven-character group UID must have a stable pseudonym");
     MFAssert(c2c.length == 32 && group.length == 32,
              @"HMAC output must be exactly 32 bytes");
     MFAssert([[MFHex(c2c) lowercaseString] isEqualToString:

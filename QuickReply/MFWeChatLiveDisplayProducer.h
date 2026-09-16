@@ -15,6 +15,8 @@ NS_ASSUME_NONNULL_BEGIN
                          capabilities:
     (MFWeChatDisplayCapabilityRegistry *)capabilities
                     routeManagerProxy:(nullable id)routeManagerProxy;
+/// Hide stale inventory on an unavailable native read without clearing preferences.
+- (void)invalidateInventory;
 - (void)observeViewControllerDidAppear:(id)controller;
 
 @end

@@ -48,7 +48,13 @@ rsync -a \
     --exclude .git \
     --exclude .theos \
     --exclude packages \
+    --exclude device-access \
+    --exclude outputs \
+    --exclude .playwright-cli \
+    --exclude __pycache__ \
     "$MF_PROJECT_DIR/" "$MF_BUILD_ROOT/project/"
+
+python3 "$MF_PROJECT_DIR/scripts/generate_build_identity.py" "$MF_PROJECT_DIR" "$MF_BUILD_ROOT/project/MFBuildIdentity.generated.h"
 
 CLANG_MODULE_CACHE_PATH="$MF_BUILD_ROOT/clang-cache" \
 THEOS="$MF_BUILD_ROOT/theos" \

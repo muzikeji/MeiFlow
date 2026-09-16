@@ -19,6 +19,9 @@
 
 @interface MFPlatformQuickReplyTransport (MFQuickReplyTransportBoundaryTests)
 
++ (BOOL)cancelPendingRequestForBundleIdentifier:(NSString *)bundleIdentifier
+    requestIdentifier:(NSString *)requestIdentifier;
+
 + (nullable CFDataRef)handleSpringBoardMessageID:(SInt32)messageID
                                              data:(nullable CFDataRef)data
                                  expectedPlatform:(MFQuickReplyPlatform)expectedPlatform
@@ -448,6 +451,134 @@ static void MFAssertQQLiveDisplayBoundary(void) {
                  [snapshot[@"items"] count] == 0 &&
                  [snapshot[@"rebindComplete"] isEqual:@YES],
              @"positive empty live publication must clear the Dock");
+
+    NSMutableDictionary *unavailable = [request mutableCopy];
+    unavailable[@"revision"] = @4;
+    unavailable[@"rebindComplete"] = @NO;
+    unavailable[@"items"] = @[];
+    NSDictionary *unavailableResponse = MFDecodePlatformReply(
+        MFPlatformQQReplyForRequest(105, unavailable, &exception));
+    snapshot = [MFPlatformQuickReplyTransport
+        latestSpringBoardSnapshotForBundleIdentifier:@"com.tencent.mqq"];
+    MFAssert([unavailableResponse[@"status"] isEqual:@"ok"] &&
+        [snapshot[@"rebindComplete"] isEqual:@NO] &&
+        [snapshot[@"items"] count] == 0,
+        @"authenticated unavailable inventory must hide the live Dock");
+    NSMutableDictionary *partialUnavailable = [unavailable mutableCopy];
+    partialUnavailable[@"revision"] = @5;
+    partialUnavailable[@"items"] = @[item];
+    NSDictionary *partialResponse = MFDecodePlatformReply(
+        MFPlatformQQReplyForRequest(105, partialUnavailable, &exception));
+    MFAssert([partialResponse[@"status"] isEqual:@"rejected"],
+        @"unavailable payload must not carry partial records");
+    NSMutableDictionary *divergent = [unavailable mutableCopy];
+    divergent[@"rebindComplete"] = @YES;
+    NSDictionary *divergentResponse = MFDecodePlatformReply(
+        MFPlatformQQReplyForRequest(105, divergent, &exception));
+    MFAssert([divergentResponse[@"status"] isEqual:@"rejected"],
+        @"same revision must not change unavailable into authoritative empty");
+    NSDictionary *lateResponse = MFDecodePlatformReply(
+        MFPlatformQQReplyForRequest(105, request, &exception));
+    MFAssert([lateResponse[@"status"] isEqual:@"rejected"],
+        @"late available publication cannot reenable invalidated inventory");
+
+    NSMutableDictionary *actionableItem = [item mutableCopy];
+    actionableItem[@"activationAvailable"] = @YES;
+    NSMutableDictionary *actionable = [request mutableCopy];
+    actionable[@"revision"] = @5;
+    actionable[@"items"] = @[actionableItem];
+    NSDictionary *actionableReply = MFDecodePlatformReply(
+        MFPlatformQQReplyForRequest(105, actionable, &exception));
+    NSString *actionableHandle = actionableReply[@"mappings"][0][@"opaqueHandle"];
+    __block BOOL pendingCompleted = NO, pendingSuccess = YES;
+    NSString *pendingID = [MFPlatformQuickReplyTransport
+        enqueueActivationForBundleIdentifier:@"com.tencent.mqq"
+        opaqueHandle:actionableHandle timeToLive:2.0
+        completion:^(__unused NSString *identifier, __unused BOOL acknowledged,
+            BOOL success, __unused NSString *reason) {
+            pendingCompleted = YES; pendingSuccess = success;
+        }];
+    MFAssert(pendingID.length == 36, @"current actionable handle must enqueue before invalidation");
+    unavailable[@"revision"] = @6;
+    MFDecodePlatformReply(MFPlatformQQReplyForRequest(105, unavailable, &exception));
+    NSMutableDictionary *lateAck = [request mutableCopy];
+    [lateAck removeObjectsForKeys:@[@"pseudonymKeyID",@"revision",@"rebindComplete",@"items"]];
+    lateAck[@"op"] = @"ack"; lateAck[@"requestID"] = pendingID;
+    lateAck[@"success"] = @YES; lateAck[@"reasonCode"] = @"completed";
+    NSDictionary *lateAckReply = MFDecodePlatformReply(
+        MFPlatformQQReplyForRequest(103, lateAck, &exception));
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+    MFAssert([lateAckReply[@"status"] isEqual:@"rejected"] && pendingCompleted && !pendingSuccess &&
+        ![MFPlatformQuickReplyTransport recordExistsForOpaqueHandle:actionableHandle
+            bundleIdentifier:@"com.tencent.mqq"],
+        @"unavailable must cancel pending activation and reject late positive ACK");
+
+    MFAssert([MFPlatformQuickReplyTransport respondsToSelector:
+        @selector(cancelPendingRequestForBundleIdentifier:requestIdentifier:)],
+        @"transport needs exact request cancellation before activation dispatch");
+    actionable[@"revision"] = @7;
+    actionableReply = MFDecodePlatformReply(MFPlatformQQReplyForRequest(105, actionable, &exception));
+    actionableHandle = actionableReply[@"mappings"][0][@"opaqueHandle"];
+    __block NSString *cancelReason = nil;
+    NSString *cancelID = [MFPlatformQuickReplyTransport
+        enqueueActivationForBundleIdentifier:@"com.tencent.mqq"
+        opaqueHandle:actionableHandle timeToLive:2.0
+        completion:^(__unused NSString *identifier, __unused BOOL acknowledged,
+            __unused BOOL success, NSString *reason) { cancelReason = reason; }];
+    MFAssert(![MFPlatformQuickReplyTransport cancelPendingRequestForBundleIdentifier:@"com.tencent.mqq"
+        requestIdentifier:NSUUID.UUID.UUIDString] &&
+        [MFPlatformQuickReplyTransport cancelPendingRequestForBundleIdentifier:@"com.tencent.mqq"
+        requestIdentifier:cancelID], @"wrong ID must not consume the cancellable request");
+    NSMutableDictionary *fetch = [lateAck mutableCopy];
+    [fetch removeObjectsForKeys:@[@"requestID",@"success",@"reasonCode"]];
+    fetch[@"op"] = @"fetch";
+    NSDictionary *afterCancel = MFDecodePlatformReply(MFPlatformQQReplyForRequest(102, fetch, &exception));
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+    MFAssert(![afterCancel[@"hasCommand"] boolValue] &&
+        [cancelReason isEqual:@"superseded-before-dispatch"],
+        @"cancelled unissued activation must disappear from fetch and complete once");
+
+    __block BOOL issuedCompleted = NO, issuedSuccess = YES;
+    NSString *issuedID = [MFPlatformQuickReplyTransport
+        enqueueActivationForBundleIdentifier:@"com.tencent.mqq"
+        opaqueHandle:actionableHandle timeToLive:2.0
+        completion:^(__unused NSString *identifier, __unused BOOL acknowledged,
+            BOOL success, __unused NSString *reason) { issuedCompleted = YES; issuedSuccess = success; }];
+    NSDictionary *issued = MFDecodePlatformReply(MFPlatformQQReplyForRequest(102, fetch, &exception));
+    MFAssert([issued[@"requestID"] isEqual:issuedID] &&
+        ![MFPlatformQuickReplyTransport cancelPendingRequestForBundleIdentifier:@"com.tencent.mqq"
+            requestIdentifier:issuedID], @"already-fetched activation cannot claim cancellation");
+    unavailable[@"revision"] = @8;
+    MFDecodePlatformReply(MFPlatformQQReplyForRequest(105, unavailable, &exception));
+    lateAck[@"requestID"] = issuedID;
+    NSDictionary *issuedAck = MFDecodePlatformReply(MFPlatformQQReplyForRequest(103, lateAck, &exception));
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+    MFAssert([issuedAck[@"status"] isEqual:@"ok"] && issuedCompleted && !issuedSuccess,
+        @"dispatched activation retains ACK ownership but cannot succeed after invalidation");
+
+    actionable[@"revision"] = @9;
+    MFDecodePlatformReply(MFPlatformQQReplyForRequest(105, actionable, &exception));
+    NSData *challenge = [NSMutableData dataWithLength:32];
+    NSString *challengeID = [MFPlatformQuickReplyTransport
+        registerNotificationIdentityChallengeForBundleIdentifier:@"com.tencent.mqq"
+        challengeKey:challenge candidateTokens:@[challenge] timeToLive:12.0];
+    NSString *lookupID = [MFPlatformQuickReplyTransport
+        enqueueNotificationActivationForBundleIdentifier:@"com.tencent.mqq"
+        challengeIdentifier:challengeID timeToLive:2.0
+        completion:^(__unused NSString *identifier, __unused BOOL acknowledged,
+            __unused BOOL success, __unused NSString *reason) {}];
+    NSDictionary *lookup = MFDecodePlatformReply(MFPlatformQQReplyForRequest(102, fetch, &exception));
+    MFAssert(lookupID.length == 36 && [lookup[@"commandKind"] isEqual:@"notification-lookup"] &&
+        [MFPlatformQuickReplyTransport cancelPendingRequestForBundleIdentifier:@"com.tencent.mqq"
+            requestIdentifier:lookupID], @"read-only lookup remains cancellable after fetch");
+    NSMutableDictionary *lookupAck = [fetch mutableCopy];
+    lookupAck[@"op"] = @"notification-lookup-ack"; lookupAck[@"requestID"] = lookupID;
+    lookupAck[@"clientRecordID"] = recordID; lookupAck[@"reasonCode"] = @"matched";
+    NSDictionary *lookupAckReply = MFDecodePlatformReply(MFPlatformQQReplyForRequest(108, lookupAck, &exception));
+    NSDictionary *afterLookupCancel = MFDecodePlatformReply(MFPlatformQQReplyForRequest(102, fetch, &exception));
+    MFAssert([lookupAckReply[@"status"] isEqual:@"rejected"] &&
+        ![afterLookupCancel[@"hasCommand"] boolValue],
+        @"late lookup ACK must not turn a cancelled request into activation");
 }
 
 static void MFAssertWeChatPlatformLiveDisplayBoundary(void) {
@@ -617,6 +748,8 @@ static void MFAssertQQLiveNotificationChallengeBoundary(void) {
                      notificationIdentityChallengeExists:challengeID
                      bundleIdentifier:@"com.tencent.mqq"],
              @"bounded notification challenge was not retained before routing");
+    MFAssert([MFPlatformQuickReplyTransport notificationIdentityChallengeCanBeEnqueued:challengeID bundleIdentifier:@"com.tencent.mqq"],
+        @"a prepared challenge must expose usable lifetime without consuming it");
 
     __block BOOL completionCalled = NO;
     __block BOOL completionSucceeded = NO;
@@ -635,6 +768,8 @@ static void MFAssertQQLiveNotificationChallengeBoundary(void) {
         }];
     MFAssert(requestID.length == 36,
              @"current generation did not admit the notification lookup");
+    MFAssert(![MFPlatformQuickReplyTransport notificationIdentityChallengeCanBeEnqueued:challengeID bundleIdentifier:@"com.tencent.mqq"],
+        @"a consumed challenge cannot be reused by a later waiting cycle");
 
     NSDictionary *authenticated = @{
         @"protocolVersion": @1,
@@ -694,10 +829,9 @@ static void MFAssertQQLiveNotificationChallengeBoundary(void) {
                 @"clientRecordID": recordID,
                 @"stableSessionPseudonym": pseudonym,
                 @"ordinal": @0,
-                @"avatarData": [@"avatar" dataUsingEncoding:
-                    NSUTF8StringEncoding],
+                @"avatarData": [NSData data],
                 @"nickname": @"QQ 通知目标",
-                @"selected": @NO,
+                @"selected": @YES,
                 @"hasUnread": @NO,
                 @"activationAvailable": @YES
             }]
@@ -738,7 +872,14 @@ static void MFAssertQQLiveNotificationChallengeBoundary(void) {
     MFAssert([lookupAckResponse[@"status"] isEqualToString:@"ok"] &&
                  [lookupAckResponse[@"nextCommand"]
                     isEqualToString:@"activation"],
-             @"current clientRecordID did not atomically expose the next activation command");
+             @"selected display state must still dispatch native activation for current-request confirmation");
+    NSDictionary *duplicateLookupAck = MFDecodePlatformReply(
+        MFPlatformQQReplyForRequest(108, lookupAck, &exception));
+    MFAssert([duplicateLookupAck[@"status"] isEqualToString:@"rejected"],
+        @"a lost lookup ACK reply must be reconciled by fetching the actual next phase");
+    MFAssert(!completionCalled && [[MFPlatformQuickReplyTransport
+        latestSpringBoardSnapshotForBundleIdentifier:@"com.tencent.mqq"][@"items"][0][@"hasUnread"] boolValue],
+        @"identity lookup must not complete navigation or clear unread from a cached selected flag");
 
     NSDictionary *activation = MFDecodePlatformReply(
         MFPlatformQQReplyForRequest(102, fetchRequest, &exception));
@@ -762,6 +903,23 @@ static void MFAssertQQLiveNotificationChallengeBoundary(void) {
     MFAssert(completionCalled && completionSucceeded &&
                  ![snapshot[@"items"][0][@"hasUnread"] boolValue],
              @"settled notification activation did not complete and clear unread");
+    MFAssert([snapshot[@"items"][0][@"selected"] boolValue],
+        @"confirmation fixture must retain its cached selected flag");
+    NSString *confirmation = [MFPlatformQuickReplyTransport
+        enqueueActivationForBundleIdentifier:@"com.tencent.mqq" opaqueHandle:handle
+        timeToLive:4 completion:^(__unused NSString *rid, __unused BOOL acknowledged,
+            __unused BOOL success, __unused NSString *reason) {}];
+    MFAssert(confirmation.length == 36,
+        @"cached selected must not prevent an explicit current native confirmation command");
+    NSDictionary *confirmationFetch = MFDecodePlatformReply(
+        MFPlatformQQReplyForRequest(102, fetchRequest, &exception));
+    MFAssert([confirmationFetch[@"requestID"] isEqual:confirmation] &&
+        [confirmationFetch[@"opaqueHandle"] isEqual:handle],
+        @"explicit confirmation must reach the App even for a selected snapshot");
+    activationAck[@"requestID"] = confirmation;
+    MFAssert([MFDecodePlatformReply(MFPlatformQQReplyForRequest(103,activationAck,&exception))[@"status"] isEqual:@"ok"],
+        @"confirmation command still requires its exact native ACK");
+
 }
 
 int main(void) {

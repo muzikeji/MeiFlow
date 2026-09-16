@@ -25,7 +25,7 @@ grep -Fq 'sampleIndex <= 2' "$MF_SOURCE" ||
     fail 'bounded 0/250/750ms sampling contract is missing'
 grep -Fq 'stateSemanticsApplied=1 behaviorMutated=0' "$MF_SOURCE" ||
     fail 'candidate 32 must label the verified lock-state semantics'
-sed -n '/- (void)handleLockStateDiagnosticNotification/,/- (void)showStartupPlaceholderForBundleIdentifier:/p' \
+sed -n '/- (void)handleLockStateDiagnosticNotification/,/- (void)waitForSurfaceForCoordinator:/p' \
     "$MF_SOURCE" > "$MF_LOCK_REGION"
 grep -Fq 'surfaceBindingSnapshotForSession:' "$MF_LOCK_REGION" ||
     fail 'lockstate diagnostics must capture exact live-surface binding'
@@ -48,8 +48,10 @@ grep -Fq 'freezeClientSurfaceWithReason:@"lock-state-witness-armed"' \
     fail 'lock witness must freeze the last exact live frame before layer loss'
 grep -Fq 'self.sessionRegistry.interactiveRecord' "$MF_LOCK_REGION" ||
     fail 'lock recovery must enumerate the Interactive role explicitly'
-grep -Fq 'self.sessionRegistry.mountedRecord' "$MF_LOCK_REGION" ||
-    fail 'lock recovery must enumerate the Mounted Mini or Edge role explicitly'
+grep -Fq 'self.sessionRegistry.miniRecord' "$MF_LOCK_REGION" ||
+    fail 'lock recovery must enumerate the Mini role explicitly'
+grep -Fq 'self.sessionRegistry.edgeHiddenRecord' "$MF_LOCK_REGION" ||
+    fail 'lock recovery must also enumerate the independent EdgeHidden role'
 grep -Fq 'capturePendingLockStateRecoveryWitnessForSequence:' \
     "$MF_LOCK_REGION" ||
     fail 'Mounted lock recovery must capture its own frozen exact witness'

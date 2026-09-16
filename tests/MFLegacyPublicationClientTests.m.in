@@ -1,0 +1,51 @@
+#import <Foundation/Foundation.h>
+#include <assert.h>
+typedef void(^MFPlatformQuickReplyPublishCompletion)(NSArray *);
+static BOOL MFPlatformClientStarted=YES;
+static dispatch_queue_t MFPlatformClientQueue;
+static NSString *MFPlatformClientIdentifier=@"douyin",*MFPlatformClientServerNonce;
+static SInt32 const MFPlatformQuickReplyPublishMessageID=101;
+static CFIndex const MFPlatformQuickReplyMaximumWireBytes=18*1024*1024;
+static NSUInteger const MFPlatformQuickReplyMaximumClientAttempts=4;
+static NSMutableArray *revisions;
+static BOOL exhaust;
+static NSUInteger completed;
+@interface MFPlatformQuickReplyTransport:NSObject
++ (BOOL)publishClientRecords:(NSArray *)records completion:(MFPlatformQuickReplyPublishCompletion)completion;
+@end
+static NSArray *MFPlatformNormalizeRecords(NSArray *records,NSString **reason) {(void)reason;return [records copy];}
+static BOOL MFPlatformClientHandshake(void){return YES;}
+static NSTimeInterval MFPlatformClientRetryDelay(NSUInteger attempt){(void)attempt;return .01;}
+static NSDictionary *MFPlatformClientAuthenticatedRequest(NSString *op,NSDictionary *extra){NSMutableDictionary *r=[extra mutableCopy];r[@"op"]=op;return r;}
+static NSDictionary *MFPlatformClientSend(SInt32 message,NSDictionary *request,CFIndex a,CFIndex b){
+ (void)a;(void)b;assert(message==101 && [request[@"op"]isEqual:@"publish"]);
+ NSNumber *revision=request[@"publicationRevision"];
+ assert([revision unsignedLongLongValue]>0 && "every logical full publication needs a frozen positive revision");
+ [revisions addObject:revision];
+ if(exhaust && revision.unsignedLongLongValue==1)return nil;
+ if([revisions filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == %@",revision]].count==1)return nil;
+ return @{@"status":@"ok",@"mappings":@[@{@"opaqueHandle":@"receipt"}]};
+}
+/* ATTEMPT */
+@implementation MFPlatformQuickReplyTransport
+/* PUBLISH */
+@end
+static void submit(NSArray *records){
+ assert([MFPlatformQuickReplyTransport publishClientRecords:records completion:^(NSArray *mapping){
+  completed++;assert(mapping.count==(exhaust && completed==1?0u:1u));
+  if(completed==1)submit(records);
+ }]);
+}
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);exhaust=[@(argv[1])isEqual:@"exhausted"];revisions=[NSMutableArray new];
+ MFPlatformClientQueue=dispatch_queue_create("test.legacy-publish",DISPATCH_QUEUE_SERIAL);
+ submit(@[@{@"same":@"content"}]);
+ NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:1];
+ while(completed<2 && deadline.timeIntervalSinceNow>0)[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];
+ assert(completed==2);
+ dispatch_sync(MFPlatformClientQueue,^{
+  NSArray *expected=exhaust?@[@1,@1,@1,@1,@2,@2]:@[@1,@1,@2,@2];
+  assert([revisions isEqual:expected] && "retries must keep a revision; the next logical publication must advance even after exhaustion");
+ });
+ printf("PASS legacy client revisions %s\n",argv[1]);
+}return 0;}

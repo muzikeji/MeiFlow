@@ -26,6 +26,14 @@ NSDictionary<NSString *, id> *MFKeyboardFrameAcceptedCandidate(
         candidate, keyboardState, receivedAt);
 }
 
+NSDictionary<NSString *, id> *MFKeyboardDismissalAcceptedCandidate(
+    NSDictionary<NSString *, id> *candidate, NSDictionary<NSString *, id> *keyboardState,
+    NSString *clientBundleIdentifier, NSDate *receivedAt
+) {
+    return MFInterprocessAcceptedKeyboardDismissalCandidate(
+        candidate, keyboardState, clientBundleIdentifier, receivedAt);
+}
+
 @implementation MFKeyboardStateBridge
 + (void)publishExternalizationState:(NSDictionary<NSString *, id> *)state {
     [MFInterprocessBridgeCore
@@ -35,6 +43,9 @@ NSDictionary<NSString *, id> *MFKeyboardFrameAcceptedCandidate(
     [MFInterprocessBridgeCore
         startKeyboardExternalizationClientForBundleIdentifier:
             bundleIdentifier];
+}
++ (void)refreshClientState {
+    [MFInterprocessBridgeCore refreshKeyboardExternalizationStateForClient];
 }
 + (void)publishFrame:(NSDictionary<NSString *, id> *)frame {
     [MFInterprocessBridgeCore publishKeyboardFrameDictionary:frame];

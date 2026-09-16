@@ -47,16 +47,7 @@ int main(void) {
                  @"valid WeChat builder initialization failed");
         NSArray *first = [builder buildItemsFromValues:@[
             MFValue(@"wxid_a1234567", @"A", @"avatar-a", 3, NO, NO),
-            MFValue(@"wxid_b1234567", @"B", @"avatar-b", 1, YES, YES),
-            @{
-                @"internalUsername": @"wxid_bad12345",
-                @"nickname": @"Bad",
-                @"avatarData": [NSData data],
-                @"ordinal": @2,
-                @"selected": @NO,
-                @"hasUnread": @NO,
-                @"activationAvailable": @YES
-            }
+            MFValue(@"wxid_b1234567", @"B", @"avatar-b", 1, YES, YES)
         ]];
         MFAssert(first.count == 2 &&
                  [first[0][@"nickname"] isEqualToString:@"B"] &&

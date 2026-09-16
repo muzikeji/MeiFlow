@@ -31,6 +31,22 @@ int main(void) {
         MFSmallWindowOpenRouteCrossAspectBootstrapHandoff, false));
     inputs.exactBackgroundCrossAspectBootstrapEligible = false;
 
+    // An already-existing exact Scene with its native resume contract must
+    // stage directly, without deliberately acquiring the target workspace.
+    inputs.exactBackgroundCrossAspectBootstrapEligible = true;
+    inputs.exactSceneIdentityAvailable = true;
+    inputs.directExistingSceneContractAvailable = true;
+    MFSmallWindowOpenRoute directExisting = MFSmallWindowResolveOpenRoute(inputs);
+    assert(strcmp(MFSmallWindowOpenRouteName(directExisting),
+                  "direct-existing-scene") == 0);
+    assert(MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease(directExisting, false));
+    assert(!MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease(directExisting, true));
+    assert(MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition(directExisting, false));
+    inputs.exactSceneIdentityAvailable = false;
+    assert(MFSmallWindowResolveOpenRoute(inputs) == MFSmallWindowOpenRouteRejected);
+    inputs.directExistingSceneContractAvailable = false;
+    inputs.exactBackgroundCrossAspectBootstrapEligible = false;
+
     // A cross-aspect request with an authoritative zero-Scene result uses the
     // normal Workspace cold launch, but cannot stage a Direct target.
     inputs.authoritativeColdCrossAspectBootstrapEligible = true;
@@ -45,6 +61,29 @@ int main(void) {
     assert(MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition(
         MFSmallWindowOpenRouteCrossAspectColdBootstrapHandoff, true));
     inputs.authoritativeColdCrossAspectBootstrapEligible = false;
+
+    inputs.authoritativeColdCrossAspectBootstrapEligible = true;
+    inputs.directColdSceneContractAvailable = true;
+    MFSmallWindowOpenRoute directCold = MFSmallWindowResolveOpenRoute(inputs);
+    assert(strcmp(MFSmallWindowOpenRouteName(directCold), "direct-cold-scene") == 0);
+    assert(MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease(directCold, false));
+    assert(!MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease(directCold, true));
+    assert(MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition(directCold, false));
+    inputs.exactSceneIdentityAvailable = true;
+    assert(MFSmallWindowResolveOpenRoute(inputs) == MFSmallWindowOpenRouteRejected);
+    inputs.exactSceneIdentityAvailable = false;
+    inputs.authoritativeColdCrossAspectBootstrapEligible = false;
+    inputs.directColdSceneContractAvailable = false;
+
+    // Native capability is independent of cross-aspect bootstrap eligibility.
+    inputs = MFValidInputs();
+    inputs.directColdSceneContractAvailable = true;
+    assert(MFSmallWindowResolveOpenRoute(inputs) == MFSmallWindowOpenRouteDirectColdScene);
+    inputs.directColdSceneContractAvailable = false;
+    inputs.directExistingSceneContractAvailable = true;
+    inputs.exactSceneIdentityAvailable = true;
+    assert(MFSmallWindowResolveOpenRoute(inputs) == MFSmallWindowOpenRouteDirectExistingScene);
+    inputs = MFValidInputs();
 
     // In production the requirement and one admitted Bootstrap fact are true
     // together. Admission must win before the no-Direct rejection guard.
@@ -106,7 +145,7 @@ int main(void) {
         MFSmallWindowOpenRouteCrossAspectBootstrapHandoff, true));
     assert(MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition(
         MFSmallWindowOpenRouteDirectSystemScene, false));
-    assert(MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition(
+    assert(!MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition(
         MFSmallWindowOpenRouteExactOwnerHandoff, false));
     assert(!MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition(
         MFSmallWindowOpenRouteRejected, true));
@@ -133,5 +172,9 @@ int main(void) {
     assert(strcmp(MFSmallWindowOpenRouteName(
         MFSmallWindowOpenRouteExactOwnerHandoff),
         "exact-owner-handoff") == 0);
+    /* A newly visible live preview still overlaps the source owner. A route
+     * update for that source is not evidence of a NEW fullscreen takeover. */
+    assert(!MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition(MFSmallWindowOpenRouteExactOwnerHandoff, false));
+    assert(MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition(MFSmallWindowOpenRouteExactOwnerHandoff, true));
     return 0;
 }

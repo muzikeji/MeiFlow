@@ -253,10 +253,6 @@
                 return;
             }
             self.context.stagedHostGeometryReconciled = YES;
-            [self reconcileStartupPlaceholderForBundleIdentifier:bundleIdentifier
-                                            nativeHostSize:nativeHostSize
-                                                 presenter:
-                self.context.presenter];
         } else if (self.context.presenter.presentationMode ==
                 MFSmallWindowShellPresentationModeStaged) {
             stagedGeometryReady = YES;
@@ -460,6 +456,15 @@
     BOOL firstClientLayerAvailable =
         [readiness[@"presenterReady"] boolValue] && layerCount > 0 &&
         liveSurfaceBinding && nativeSurfaceReady && stagedGeometryReady;
+    if (layerCount > 0 && liveSurfaceBinding && self.context.activeReport[@"firstRawRemoteLayerObservedAt"] == nil) {
+        self.context.activeReport[@"firstRawRemoteLayerObservedAt"] = [NSDate date];
+    }
+    if(firstClientLayerAvailable && self.context.activeReport[@"firstClientLayerObservedAt"]==nil) {
+        self.context.activeReport[@"firstClientLayerObservedAt"]=[NSDate date];
+        [self recordReportEvent:@"startup-first-live-layer-observed" details:@{
+            @"elapsed":@(-[self.context.activeReport[@"startedAt"] timeIntervalSinceNow]),
+            @"bootstrap":@(self.context.activeOpenUsesBootstrapHandoff),@"sourceReleased":@(self.context.surfaceLease.transferPhase==MFSmallWindowSurfaceTransferPhaseSourceReleased)} terminal:NO];
+    }
     NSDictionary<NSString *, id> *displayWorkspaceContract =
         [self.context.presenter displayWorkspaceContractDiagnosticSnapshot];
     BOOL bootstrapSourceReleased =
@@ -674,6 +679,7 @@
         MFSmallWindowBootstrapRevealDispositionUseDefaultReveal;
     BOOL revealAdmitted = firstClientLayerAvailable &&
         !self.context.activeHostRevealed &&
+        (!self.context.presenter.hasNativeStartupView || [readiness[@"ready"] boolValue]) &&
         (defaultReveal || bootstrapPreparedReveal);
     if (revealAdmitted) {
         NSError *revealError = nil;
@@ -703,6 +709,12 @@
             return;
         }
         self.context.activeHostRevealed = YES;
+        NSDate *rawLayerAt = self.context.activeReport[@"firstRawRemoteLayerObservedAt"];
+        NSLog(@"[MeiFlow] startup-timing bundle=%@ openToReveal=%.3f gateToReveal=%.3f rawLayerToReveal=%.3f bootstrap=%d nativeReadinessRequired=1",
+              bundleIdentifier, -[self.context.activeReport[@"startedAt"] timeIntervalSinceNow],
+              -[self.context.activeReport[@"firstClientLayerObservedAt"] timeIntervalSinceNow],
+              rawLayerAt == nil ? -1.0 : -rawLayerAt.timeIntervalSinceNow,
+              self.context.activeOpenUsesBootstrapHandoff);
         if (bootstrapPreparedReveal) {
             NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-atomic-reveal-v184 bundle=%@ poll=%lu sourceReleased=1 displayBasisStable=1 finalDisplayBasisMatches=1 finalPresentationCanvasReady=1 underlayAuthoritative=1 finalGeometryPrepared=1 hostRevealed=1 shell=%@ fullScreenCoverUsed=0 snapshotUsed=0 clientSurfaceRotationApplied=0 businessMutation=single-final-shell-reveal",
                   bundleIdentifier ?: @"",
@@ -727,8 +739,8 @@
                 displayCoordinateMappingReady),
             @"nativeSurfaceReady": @(nativeSurfaceReady),
             @"geometryReconciliation": geometryReconciliation,
-            @"representation": self.context.startupPlaceholderController.metadata ?: @{},
-            @"representationHeldUntilStableSurface": @YES,
+            @"representation": @{},
+            @"representationHeldUntilStableSurface": @NO,
             @"shell": [self.context.presenter diagnosticSnapshot]
         }
                        terminal:NO];
@@ -774,7 +786,7 @@
             @"nativeSurfaceReady": @(nativeSurfaceReady),
             @"geometryReconciliation": geometryReconciliation,
             @"displayWorkspaceContract": displayWorkspaceContract ?: @{},
-            @"representation": self.context.startupPlaceholderController.metadata ?: @{},
+            @"representation": @{},
             @"hostRevealed": @(self.context.activeHostRevealed)
         }
                        terminal:NO];
@@ -895,7 +907,7 @@
                 return;
                 }
                 [self.context.openTransaction markCommittedAtDate:[NSDate date]];
-                [self hideStartupPlaceholderAnimated:YES];
+
                 [self recordReportEvent:@"floating-surface-owner-committed"
                             details:@{
                 @"bundleIdentifier": bundleIdentifier,
@@ -1030,7 +1042,7 @@
             @"maximumWaitSeconds": @(maximumWaitSeconds),
             @"elapsedSeconds": @(elapsed),
             @"geometryReconciliation": geometryReconciliation,
-            @"representation": self.context.startupPlaceholderController.metadata ?: @{},
+            @"representation": @{},
             @"hostRevealed": @(self.context.activeHostRevealed)
         }
                        terminal:NO];

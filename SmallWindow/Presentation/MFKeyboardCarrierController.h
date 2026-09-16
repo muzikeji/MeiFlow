@@ -25,6 +25,12 @@ NS_ASSUME_NONNULL_BEGIN
 /// carrier is mounted. Shell and Mini gestures only use this query to yield.
 - (BOOL)ownsPriorityInteractionAtScreenPoint:(CGPoint)screenPoint;
 
+/// The mounted keyboard body and its management controls own these points.
+/// The caller supplies the point's coordinate space; the full-screen carrier
+/// window's empty area is excluded. This does not widen top-drag admission.
+- (BOOL)ownsKeyboardInteractionAtPoint:(CGPoint)point
+                    inCoordinateSpace:(id<UICoordinateSpace>)coordinateSpace;
+
 /// The display-level recognizer is the sole keyboard move entry. Geometry,
 /// clamping, persistence, and logs remain carrier-owned.
 - (void)handleSystemTopDragState:(UIGestureRecognizerState)state

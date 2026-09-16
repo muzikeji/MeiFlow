@@ -1,0 +1,174 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import <QuartzCore/QuartzCore.h>
+static BOOL UIAccessibilityIsReduceMotionEnabled(void){return NO;}
+static NSString *NSStringFromCGPoint(CGPoint p){return [NSString stringWithFormat:@"{%g,%g}",p.x,p.y];}
+#include <assert.h>
+#include <math.h>
+#import "MFSmallWindowInputPolicy.h"
+#import "MFSmallWindowVisualTransition.h"
+#import "MFSmallWindowPresentationGeometry.h"
+typedef NS_ENUM(NSUInteger,UIGestureRecognizerState){UIGestureRecognizerStatePossible,UIGestureRecognizerStateBegan,UIGestureRecognizerStateChanged,UIGestureRecognizerStateEnded,UIGestureRecognizerStateCancelled};
+typedef NS_ENUM(NSUInteger,MFSystemMiniGestureIntent){MFSystemMiniGestureIntentNone=0,MFSystemMiniGestureIntentClose,MFSystemMiniGestureIntentYieldToWorkspace,MFSystemMiniGestureIntentMinimizeLightweight,MFSystemMiniGestureIntentFullscreen};
+static NSUInteger const MFSmallWindowBottomThresholdStateNone=0;
+@interface UIView:NSObject
+@property CGAffineTransform transform;
+@property CGPoint center;
++ (void)animateWithDuration:(double)d delay:(double)t options:(NSUInteger)o animations:(void(^)(void))a completion:(void(^)(BOOL))c;
+- (void)prepare;
+@end
+@implementation UIView
++ (void)animateWithDuration:(double)d delay:(double)t options:(NSUInteger)o animations:(void(^)(void))a completion:(void(^)(BOOL))c{(void)d;(void)t;(void)o;a();if(c)c(YES);}
+- (void)prepare{}
+@end
+@interface MFSystemLightweightGestureRecognizer:NSObject
+@property UIGestureRecognizerState state;
+@property MFSmallWindowInputRegion latchedRegion;
+@property MFSystemMiniGestureIntent terminalIntent;
+@property CGPoint displayTranslation,displayVelocity;
+- (CGPoint)whiteBarProjectedVector:(CGPoint)v;
+@property(readonly) CGPoint whiteBarTranslation;
+@property CGPoint displayPoint;
+@property CGRect latchedDisplayBounds;
+@property(copy) NSString *latchedTargetIdentity;
+@property NSUInteger latchedTargetGeneration;
+@end
+@implementation MFSystemLightweightGestureRecognizer
+- (CGPoint)whiteBarTranslation{return self.displayTranslation;}
+- (CGPoint)whiteBarProjectedVector:(CGPoint)v{return v;}
+@end
+@interface Presenter:NSObject
+@property BOOL liveFullscreenPresentation,liveDismissalStarted;
+@property MFSmallWindowTransitionPose whiteBarSourcePose,whiteBarTargetPose;
+@property CGPoint whiteBarGrabOffset;
+@property double whiteBarAxisLength,whiteBarTravelDistance,lastLightweightDirectedVelocity,lastLightweightProgressLogTime;
+@property NSUInteger whiteBarVisualGeneration;
+@property BOOL whiteBarReleasePending;
+@property MFSmallWindowPresentationGeometry presentationGeometry;
+@property CGPoint normalCenter;
+@property(strong) MFSmallWindowVisualTransition *visualTransition;
+@property(strong) MFSystemLightweightGestureRecognizer *lightweightSystemGestureRecognizer;
+@property BOOL compact,edgeHidden,clientSurfaceFrozen,hostRevealed,whiteBarPreviewActive;
+@property(copy) NSString *lightweightSystemTargetIdentity;
+@property NSUInteger lightweightSystemTargetGeneration,bottomThresholdState;
+@property double currentScale;
+@property(strong) UIView *shellView,*bottomThresholdFeedback;
+@property(copy) void(^closeRequestHandler)(void),(^keyboardDismissRequestHandler)(void),(^yieldToWorkspaceRequestHandler)(void),(^minimizeRequestHandler)(void),(^fullscreenRequestHandler)(void);
+@property BOOL pendingCompactSideValid,pendingCompactOnLeft;
+- (void)handleLightweightSystemGesture:(MFSystemLightweightGestureRecognizer*)g;
+@end
+@implementation Presenter
+- (void)emitInteractionEvent:(NSString*)e details:(NSDictionary*)d{(void)e;(void)d;}
+- (void)updateQuickSessionDockVisibilityAndLayout{}
+- (void)updateBottomThresholdForTranslation:(CGPoint)p{(void)p;}
+- (void)captureWhiteBarTrackingForGesture:(MFSystemLightweightGestureRecognizer*)g {
+ self.whiteBarSourcePose=[self interruptVisualTransition];self.whiteBarGrabOffset=CGPointMake(0,350);
+ self.whiteBarAxisLength=CGRectGetHeight(g.latchedDisplayBounds);self.whiteBarTravelDistance=0;
+ self.whiteBarTargetPose=(MFSmallWindowTransitionPose){0};
+}
+- (CGAffineTransform)shellTransformForScale:(double)s{return CGAffineTransformMakeScale(s,s);}
+- (void)ensureVisualTransition {
+ if(self.visualTransition)return;
+ __weak typeof(self) weakSelf=self;
+ self.visualTransition=[[MFSmallWindowVisualTransition alloc] initWithApply:^(MFSmallWindowTransitionPose p){weakSelf.shellView.transform=CGAffineTransformMakeScale(p.scale,p.scale);weakSelf.shellView.center=CGPointMake(p.centerX,p.centerY);}];
+}
+- (MFSmallWindowTransitionPose)interruptVisualTransition{[self.visualTransition stopPreservingCurrentPose];return [self visualPoseForCenter:self.shellView.center transform:self.shellView.transform alpha:1];}
+- (MFSmallWindowTransitionPose)visualPoseForCenter:(CGPoint)c transform:(CGAffineTransform)t alpha:(double)a{return (MFSmallWindowTransitionPose){c.x,c.y,t.a,0,20,a};}
+- (MFSmallWindowTransitionPose)fullscreenTargetPose{return (MFSmallWindowTransitionPose){190,400,1.6,0,0,1};}
+- (CGPoint)compactCenterForLeft:(BOOL)left{return CGPointMake(left?50:340,100);}
+- (void)animateLiveToCenter:(CGPoint)c scale:(double)s alpha:(double)a duration:(double)d completion:(dispatch_block_t)completion {
+ (void)d;if([self continueWhiteBarTransitionToPose:[self visualPoseForCenter:c transform:CGAffineTransformMakeScale(s,s) alpha:a] completion:completion])return;MFSmallWindowTransitionPose source=[self interruptVisualTransition];[self ensureVisualTransition];[self.visualTransition beginFromPose:source toPose:[self visualPoseForCenter:c transform:CGAffineTransformMakeScale(s,s) alpha:a]];
+ [self.visualTransition settleToProgress:1 duration:0 completion:completion];
+}
+/* PRODUCTION_PREVIEW */
+/* PRODUCTION_CONTINUATION */
+/* PRODUCTION_HANDLER */
+
+@end
+@interface MFSmallWindowVisualTransition (TestClock)
+- (void)advanceAtTimestamp:(CFTimeInterval)t;
+@end
+int main(int argc, const char **argv){@autoreleasepool{
+ Presenter*p=[Presenter new];p.hostRevealed=YES;p.currentScale=.8;p.presentationGeometry=(MFSmallWindowPresentationGeometry){.miniRoleScale=.34};p.shellView=[UIView new];p.shellView.transform=CGAffineTransformMakeScale(.8,.8);p.shellView.center=CGPointMake(196,426);p.lightweightSystemTargetIdentity=@"A";p.lightweightSystemTargetGeneration=1;
+ MFSystemLightweightGestureRecognizer*g=[MFSystemLightweightGestureRecognizer new];p.lightweightSystemGestureRecognizer=g;g.latchedTargetIdentity=@"A";g.latchedTargetGeneration=1;g.latchedRegion=MFSmallWindowInputRegionWhiteBar;
+
+ assert(argc==2);NSString *mode=[NSString stringWithUTF8String:argv[1]];
+ g.latchedDisplayBounds=CGRectMake(0,0,393,852);
+ g.state=UIGestureRecognizerStateBegan;[p handleLightweightSystemGesture:g];
+ if ([mode isEqual:@"tap-jitter"]) {
+  __block NSUInteger closes=0;p.closeRequestHandler=^{closes+=1;};
+  for (NSUInteger tap=0;tap<2;tap++) {
+   g.state=UIGestureRecognizerStateBegan;[p handleLightweightSystemGesture:g];
+   g.state=UIGestureRecognizerStateChanged;g.displayTranslation=CGPointMake(6,10);
+   [p handleLightweightSystemGesture:g];
+   assert(!p.whiteBarPreviewActive && fabs(p.shellView.transform.a-.8)<.00001);
+   g.state=UIGestureRecognizerStateEnded;
+   g.terminalIntent=tap==1?MFSystemMiniGestureIntentClose:MFSystemMiniGestureIntentNone;
+   [p handleLightweightSystemGesture:g];
+  }
+  assert(closes==1);puts("PASS white-bar tap jitter: two taps, no preview, one close");return 0;
+ }
+ if ([mode isEqual:@"cross-midpoint"]) {
+  g.state=UIGestureRecognizerStateChanged;g.displayTranslation=CGPointMake(0,-180);
+  g.displayPoint=CGPointMake(CGRectGetMidX(g.latchedDisplayBounds)-.5,300);
+  [p handleLightweightSystemGesture:g];CGPoint before=p.shellView.center;
+  NSUInteger generation=p.visualTransition.generation;
+  g.displayPoint=CGPointMake(CGRectGetMidX(g.latchedDisplayBounds)+.5,300);
+  [p handleLightweightSystemGesture:g];
+  assert(hypot(p.shellView.center.x-before.x,p.shellView.center.y-before.y)<5 && "crossing one point at screen center must not jump between Mini anchors");
+  assert(generation==p.visualTransition.generation);
+  puts("PASS Mini midpoint target is continuous");return 0;
+ }
+ if ([mode isEqual:@"short-mini"]) {
+  __block NSUInteger calls=0;p.minimizeRequestHandler=^{calls++;};
+  g.state=UIGestureRecognizerStateChanged;g.displayTranslation=CGPointMake(0,-44);
+  [p handleLightweightSystemGesture:g];assert(p.visualTransition.progress<.5);
+  NSUInteger generation=p.visualTransition.generation;
+  [p handleLightweightSystemGesture:g];assert(p.visualTransition.generation==generation);
+  g.state=UIGestureRecognizerStateEnded;g.terminalIntent=MFSystemMiniGestureIntentMinimizeLightweight;
+  [p handleLightweightSystemGesture:g];assert(calls==0);
+  [p.visualTransition advanceAtTimestamp:CACurrentMediaTime()+2];
+  assert(fabs(p.shellView.transform.a-.8)<.00001);puts("PASS short Mini returns without committing");return 0;
+ }
+ if ([mode isEqual:@"accepted-mini"]) {
+  g.displayPoint=CGPointMake(330,300);g.state=UIGestureRecognizerStateChanged;
+  g.displayTranslation=CGPointMake(0,-300);g.displayVelocity=CGPointMake(0,-100);
+  [p handleLightweightSystemGesture:g];NSUInteger generation=p.visualTransition.generation;
+  __weak Presenter *weak=p;
+  p.minimizeRequestHandler=^{[weak animateLiveToCenter:CGPointMake(340,100) scale:.34 alpha:1 duration:.25 completion:nil];};
+  g.displayVelocity=CGPointMake(0,-50);g.state=UIGestureRecognizerStateEnded;
+  g.terminalIntent=MFSystemMiniGestureIntentMinimizeLightweight;
+  [p handleLightweightSystemGesture:g];assert(p.visualTransition.generation==generation);
+  assert(fabs(p.lastLightweightDirectedVelocity-50/p.whiteBarTravelDistance)<.0001);
+  [p.visualTransition advanceAtTimestamp:CACurrentMediaTime()+2];
+  assert(fabs(p.shellView.transform.a-.34)<.00001);puts("PASS accepted Mini keeps driver and final velocity");return 0;
+ }
+ g.state=UIGestureRecognizerStateChanged;g.displayTranslation=CGPointMake(0,350);[p handleLightweightSystemGesture:g];
+ g.state=UIGestureRecognizerStateEnded;
+ if ([mode isEqual:@"accepted-fullscreen"]) {
+  g.terminalIntent=MFSystemMiniGestureIntentFullscreen;
+  __weak Presenter *weakPresenter=p;
+  p.fullscreenRequestHandler=^{Presenter *owner=weakPresenter;assert(owner.shellView.transform.a>.8);owner.liveFullscreenPresentation=YES;[owner animateLiveToCenter:CGPointMake(190,400) scale:1.6 alpha:1 duration:0 completion:nil];};
+  [p handleLightweightSystemGesture:g];[p.visualTransition advanceAtTimestamp:CACurrentMediaTime()+2];assert(fabs(p.shellView.transform.a-1.6)<.00001);
+ } else if ([mode isEqual:@"rejected-fullscreen"] || [mode isEqual:@"rejected-minimize"]) {
+  p.fullscreenRequestHandler=^{};p.minimizeRequestHandler=^{};
+  g.terminalIntent=[mode isEqual:@"rejected-fullscreen"] ? MFSystemMiniGestureIntentFullscreen : MFSystemMiniGestureIntentMinimizeLightweight;
+  [p handleLightweightSystemGesture:g];[p.visualTransition advanceAtTimestamp:CACurrentMediaTime()+2];
+  assert(fabs(p.shellView.transform.a-.8)<.00001 && !p.whiteBarPreviewActive && p.currentScale==.8);
+ } else if ([mode isEqual:@"anchor-right"] || [mode isEqual:@"anchor-left"]) {
+  // Include a nonzero display origin so window-local assumptions cannot pass.
+  g.latchedDisplayBounds=CGRectMake(100,0,393,852);
+  BOOL left=[mode isEqual:@"anchor-left"];
+  g.displayPoint=CGPointMake(left?150:460,400);g.displayTranslation=CGPointMake(0,-350);
+  g.terminalIntent=MFSystemMiniGestureIntentMinimizeLightweight;
+  __block BOOL called=NO;p.minimizeRequestHandler=^{called=YES;};
+  [p handleLightweightSystemGesture:g];
+  assert(called && p.pendingCompactSideValid && p.pendingCompactOnLeft==left);
+ } else {
+  assert([mode isEqual:@"cancelled"]);
+  p.pendingCompactSideValid=NO;
+  g.state=UIGestureRecognizerStateCancelled;[p handleLightweightSystemGesture:g];[p.visualTransition advanceAtTimestamp:CACurrentMediaTime()+2];
+  assert(fabs(p.shellView.transform.a-.8)<.00001 && !p.pendingCompactSideValid);
+ }
+ printf("PASS white-bar completion %s\n",argv[1]);
+}}

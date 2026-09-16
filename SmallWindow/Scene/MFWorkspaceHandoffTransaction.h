@@ -50,6 +50,7 @@ typedef NS_ENUM(NSUInteger, MFWorkspaceHandoffPhase) {
 - (BOOL)observeWorkspaceRoute:(NSDictionary<NSString *, id> *)route;
 - (BOOL)observeFrontmostBundleIdentifier:(NSString *)bundleIdentifier;
 - (BOOL)consumeCurrentOwnershipObservation;
+- (void)deferOwnerAdoptionUntilSurfaceReady;
 - (void)markShellDetached;
 - (void)markCompleted;
 - (void)markRolledBackWithReason:(NSString *)reason;

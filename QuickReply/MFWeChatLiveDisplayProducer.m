@@ -1,3 +1,4 @@
+#import "MFQuickReplyVisibleSurface.h"
 #import "MFWeChatLiveDisplayProducer.h"
 
 #import "MFPlatformQuickReplyTransport.h"
@@ -11,6 +12,7 @@
 #import "MFWeChatNotificationIdentityMaterial.h"
 #import "MFWeChatSourceRelativeRoutePolicy.h"
 #import "MFWeChatSourceRelativeRouter.h"
+#import "MFWeChatSessionInventoryProbe.h"
 #import "MFWeChatStableSessionPseudonym.h"
 
 #import <UIKit/UIKit.h>
@@ -20,6 +22,27 @@
 
 typedef id (*MFWeChatLiveObjectGetterIMP)(id, SEL);
 
+static NSDictionary<NSString *, id> *MFWeChatLiveContactsByHandle(
+    NSArray<NSDictionary<NSString *, NSString *> *> *mappings,
+    NSDictionary<NSString *, id> *contactsByRecordID
+) {
+    if (mappings.count != contactsByRecordID.count) return nil;
+    NSMutableDictionary<NSString *, id> *contactsByHandle =
+        [NSMutableDictionary dictionaryWithCapacity:mappings.count];
+    NSMutableSet<NSString *> *seenRecordIDs = [NSMutableSet set];
+    for (NSDictionary<NSString *, NSString *> *mapping in mappings) {
+        NSString *recordID = mapping[@"clientRecordID"];
+        NSString *handle = mapping[@"opaqueHandle"];
+        id contact = contactsByRecordID[recordID];
+        if (recordID.length != 36 || handle.length != 36 ||
+            contact == nil || [seenRecordIDs containsObject:recordID] ||
+            contactsByHandle[handle] != nil) return nil;
+        [seenRecordIDs addObject:recordID];
+        contactsByHandle[handle] = contact;
+    }
+    return [contactsByHandle copy];
+}
+
 @interface MFWeChatLiveDisplayProducer ()
 @property (nonatomic, copy, readwrite) NSString *processGeneration;
 @property (nonatomic, strong) MFWeChatLiveDisplayItemBuilder *itemBuilder;
@@ -27,6 +50,11 @@ typedef id (*MFWeChatLiveObjectGetterIMP)(id, SEL);
 @property (nonatomic, assign) BOOL started;
 @property (nonatomic, assign) BOOL publishInFlight;
 @property (nonatomic, assign) BOOL publishPending;
+@property (nonatomic, assign) BOOL pendingInventoryAvailable;
+@property (nonatomic, assign) BOOL inventoryAvailable;
+@property (nonatomic, assign) BOOL lastPublishedInventoryAvailable;
+@property (nonatomic, assign) BOOL lastPublicationConfirmed;
+@property (nonatomic, assign) uint64_t inventoryEpoch;
 @property (nonatomic, copy)
     NSArray<NSDictionary<NSString *, id> *> *pendingInventoryCandidates;
 @property (nonatomic, strong, nullable)
@@ -35,6 +63,8 @@ typedef id (*MFWeChatLiveObjectGetterIMP)(id, SEL);
 @property (nonatomic, assign) uint64_t revision;
 @property (nonatomic, copy)
     NSArray<NSDictionary<NSString *, id> *> *lastPublishedItems;
+@property (nonatomic, copy)
+    NSArray<NSDictionary<NSString *, NSString *> *> *lastPublishedMappings;
 @property (nonatomic, strong, nullable) id routeManagerProxy;
 @property (nonatomic, copy) NSDictionary<NSString *, id> *contactsByHandle;
 @property (nonatomic, copy)
@@ -44,9 +74,19 @@ typedef id (*MFWeChatLiveObjectGetterIMP)(id, SEL);
 @property (nonatomic, assign) BOOL notificationIdentityMaterialReady;
 @property (nonatomic, copy, nullable) NSString *currentVisibleInternalUsername;
 @property (nonatomic, copy) NSString *desiredSelectionToken;
-@property (nonatomic, copy) NSString *appliedSelectionToken;
+// nil is unknown; @"" is a confirmed empty selection.
+@property (nonatomic, copy, nullable) NSString *appliedSelectionToken;
 @property (nonatomic, assign) BOOL selectionInFlight;
+@property (nonatomic, copy) NSString *selectionRetryToken;
+@property (nonatomic, assign) NSUInteger selectionRetryCount;
+@property (nonatomic, assign) NSUInteger selectionRetryGeneration;
+@property (nonatomic, assign) BOOL selectionRetryScheduled;
+- (void)publishInventoryCandidates:(NSArray<NSDictionary<NSString *, id> *> *)candidates
+    capabilities:(nullable MFWeChatDisplayCapabilityRegistry *)capabilities
+    routeManagerProxy:(nullable id)routeManagerProxy
+    inventoryAvailable:(BOOL)inventoryAvailable;
 - (void)drainSelectionDelta;
+- (void)scheduleSelectionDeltaRetry;
 - (void)drainPendingInventory;
 @end
 
@@ -66,41 +106,7 @@ static BOOL MFWeChatLiveGetterSignatureMatches(id receiver,
 }
 
 static UIViewController *MFWeChatLiveCurrentVisibleController(void) {
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class] ||
-            scene.activationState != UISceneActivationStateForegroundActive) {
-            continue;
-        }
-        UIWindow *candidateWindow = nil;
-        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-            if (!window.hidden && window.alpha > 0.01 &&
-                window.windowLevel == UIWindowLevelNormal &&
-                window.rootViewController != nil &&
-                (candidateWindow == nil || window.isKeyWindow)) {
-                candidateWindow = window;
-            }
-        }
-        UIViewController *controller = candidateWindow.rootViewController;
-        for (NSUInteger depth = 0; controller != nil && depth < 16;
-             depth += 1) {
-            UIViewController *next = controller.presentedViewController;
-            if (next == nil &&
-                [controller isKindOfClass:UINavigationController.class]) {
-                next = ((UINavigationController *)controller)
-                    .visibleViewController;
-            }
-            if (next == nil &&
-                [controller isKindOfClass:UITabBarController.class]) {
-                next = ((UITabBarController *)controller)
-                    .selectedViewController;
-            }
-            if (next == nil || next == controller) {
-                return controller;
-            }
-            controller = next;
-        }
-    }
-    return nil;
+    return MFQuickReplyCurrentVisibleController();
 }
 
 static NSString *MFWeChatLiveUsernameForVisibleChat(
@@ -237,6 +243,9 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
     }];
     self.started = transportStarted;
     if (transportStarted) {
+        [MFPlatformQuickReplyTransport observeClientConnectionChangesForObserver:self
+            selector:@selector(clientConnectionDidChange:)
+            foregroundNotificationName:UIApplicationDidBecomeActiveNotification];
         [MFPlatformQuickReplyTransport
             setClientNotificationIdentityHandler:^(
                 NSData *challengeKey,
@@ -280,14 +289,43 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
                          capabilities:
         (MFWeChatDisplayCapabilityRegistry *)capabilities
                     routeManagerProxy:(id)routeManagerProxy {
+    [self publishInventoryCandidates:candidates capabilities:capabilities
+        routeManagerProxy:routeManagerProxy inventoryAvailable:YES];
+}
+
+- (void)invalidateInventory {
+    [self publishInventoryCandidates:@[] capabilities:nil
+        routeManagerProxy:nil inventoryAvailable:NO];
+}
+
+- (void)publishInventoryCandidates:
+        (NSArray<NSDictionary<NSString *, id> *> *)candidates
+                         capabilities:(MFWeChatDisplayCapabilityRegistry *)capabilities
+                    routeManagerProxy:(id)routeManagerProxy
+                   inventoryAvailable:(BOOL)inventoryAvailable {
     NSParameterAssert(NSThread.isMainThread);
-    if (!self.started || ![candidates isKindOfClass:NSArray.class] ||
-        !capabilities.inventoryReady) {
+    if (!self.started) {
         return;
     }
+    if (inventoryAvailable &&
+        (![candidates isKindOfClass:NSArray.class] || !capabilities.inventoryReady)) {
+        [self invalidateInventory];
+        return;
+    }
+    self.inventoryEpoch += 1;
+    self.inventoryAvailable = inventoryAvailable;
+    if (!inventoryAvailable) {
+        self.contactsByHandle = @{};
+        self.notificationIdentityRecords = @[];
+        self.routeManagerProxy = nil;
+        self.desiredSelectionToken = @"";
+    }
     if (self.publishInFlight) {
+        self.contactsByHandle = @{};
+        self.notificationIdentityRecords = @[];
         self.publishPending = YES;
         self.pendingInventoryCandidates = [candidates copy];
+        self.pendingInventoryAvailable = inventoryAvailable;
         self.pendingCapabilities = capabilities;
         self.pendingRouteManagerProxy = routeManagerProxy;
         return;
@@ -336,7 +374,8 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
                 CFBooleanGetTypeID();
         if (candidate.count != 4 || contactClass == Nil || contact == nil ||
             contact == NSNull.null || object_getClass(contact) != contactClass ||
-            username.length == 0 || !booleansValid) {
+            username.length == 0 || !booleansValid ||
+            [activeAvatarCacheKeys containsObject:username]) {
             invalidCandidates += 1;
             continue;
         }
@@ -369,12 +408,15 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
             case MFWeChatAvatarCacheDecisionUnknown:
                 break;
         }
-        if (!avatar.avatarAccepted || avatar.avatarData.length == 0) {
+        NSData *avatarData = avatar.avatarAccepted ? avatar.avatarData : nil;
+        if (avatarData.length == 0) {
             avatarUnavailable += 1;
-            continue;
+        } else {
+            avatarCacheHit += avatar.cacheHit ? 1 : 0;
+            avatarEncoded += avatar.cacheHit ? 0 : 1;
         }
-        avatarCacheHit += avatar.cacheHit ? 1 : 0;
-        avatarEncoded += avatar.cacheHit ? 0 : 1;
+        // Asset readiness does not own native membership or notification routing.
+        // Empty bytes are explicit metadata-only membership, never a fake image.
         MFWeChatNicknameProviderResult *nickname =
             MFWeChatCopyConversationNicknameUsingImplementation(
                 contact, nicknameImplementation);
@@ -384,7 +426,7 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
         [values addObject:@{
             @"internalUsername": username,
             @"nickname": nicknameValue,
-            @"avatarData": avatar.avatarData,
+            @"avatarData": avatarData ?: [NSData data],
             @"ordinal": @(index),
             @"selected": @([username isEqualToString:
                 self.currentVisibleInternalUsername]),
@@ -397,8 +439,19 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
     }
     NSUInteger avatarCacheEvicted =
         [self.avatarCache retainOnlyCacheKeys:activeAvatarCacheKeys];
-    NSArray<NSDictionary<NSString *, id> *> *items =
-        [self.itemBuilder buildItemsFromValues:values];
+    if (inventoryAvailable && invalidCandidates > 0) {
+        [self invalidateInventory];
+        return;
+    }
+    NSArray<NSDictionary<NSString *, id> *> *items = inventoryAvailable ?
+        [self.itemBuilder buildItemsFromValues:values
+            currentNativeSessionKeys:activeAvatarCacheKeys.allObjects] : @[];
+    if (items == nil || (inventoryAvailable && candidates.count > 0 && items.count == 0)) {
+        // Nonempty native membership must serialize at least one item, including
+        // metadata-only members. An empty projection here is not authoritative.
+        [self invalidateInventory];
+        return;
+    }
     NSString *inventorySelectionToken = @"";
     for (NSDictionary<NSString *, id> *item in items) {
         if ([item[@"selected"] boolValue]) {
@@ -438,28 +491,45 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
     }
     long processingElapsedMilliseconds = (long)(
         (CFAbsoluteTimeGetCurrent() - processingStartedAt) * 1000.0);
-    if ([items isEqualToArray:self.lastPublishedItems]) {
-        NSLog(@"[MeiFlow] wechat-live-display event=unchanged incoming=%lu ready=%lu avatarUnavailable=%lu nicknameUnavailable=%lu invalid=%lu routeReady=%d avatarCacheHit=%lu avatarCacheExactImageHit=%lu avatarCacheSharedCGImageHit=%lu avatarCacheSourceReleased=%lu avatarCacheCGImageChanged=%lu avatarCacheColdMiss=%lu avatarCacheInvalid=%lu avatarEncoded=%lu avatarCacheEvicted=%lu processingMs=%ld identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
-              (unsigned long)candidates.count, (unsigned long)items.count,
-              (unsigned long)avatarUnavailable,
-              (unsigned long)nicknameUnavailable,
-              (unsigned long)invalidCandidates, routeReady,
-              (unsigned long)avatarCacheHit,
-              (unsigned long)avatarCacheExactImageHit,
-              (unsigned long)avatarCacheSharedCGImageHit,
-              (unsigned long)avatarCacheSourceReleased,
-              (unsigned long)avatarCacheCGImageChanged,
-              (unsigned long)avatarCacheColdMiss,
-              (unsigned long)avatarCacheInvalid,
-              (unsigned long)avatarEncoded,
-              (unsigned long)avatarCacheEvicted,
-              processingElapsedMilliseconds);
-        [self drainSelectionDelta];
-        return;
+    if (self.lastPublicationConfirmed &&
+        inventoryAvailable == self.lastPublishedInventoryAvailable &&
+        (!inventoryAvailable || self.contactsByHandle.count == items.count) &&
+        [items isEqualToArray:self.lastPublishedItems]) {
+        NSDictionary<NSString *, id> *currentContactsByHandle =
+            MFWeChatLiveContactsByHandle(self.lastPublishedMappings, contactsByRecordID);
+        if (currentContactsByHandle != nil) {
+            // UI equality does not preserve native object/manager identity.
+            self.contactsByHandle = currentContactsByHandle;
+            self.routeManagerProxy = routeReady ? routeManagerProxy : nil;
+            self.notificationIdentityRecords = [identityRecords copy];
+            NSLog(@"[MeiFlow] wechat-live-display event=unchanged incoming=%lu ready=%lu avatarUnavailable=%lu nicknameUnavailable=%lu invalid=%lu routeReady=%d avatarCacheHit=%lu avatarCacheExactImageHit=%lu avatarCacheSharedCGImageHit=%lu avatarCacheSourceReleased=%lu avatarCacheCGImageChanged=%lu avatarCacheColdMiss=%lu avatarCacheInvalid=%lu avatarEncoded=%lu avatarCacheEvicted=%lu processingMs=%ld nativeBindingsRefreshed=1 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+                  (unsigned long)candidates.count, (unsigned long)items.count,
+                  (unsigned long)avatarUnavailable,
+                  (unsigned long)nicknameUnavailable,
+                  (unsigned long)invalidCandidates, routeReady,
+                  (unsigned long)avatarCacheHit,
+                  (unsigned long)avatarCacheExactImageHit,
+                  (unsigned long)avatarCacheSharedCGImageHit,
+                  (unsigned long)avatarCacheSourceReleased,
+                  (unsigned long)avatarCacheCGImageChanged,
+                  (unsigned long)avatarCacheColdMiss,
+                  (unsigned long)avatarCacheInvalid,
+                  (unsigned long)avatarEncoded,
+                  (unsigned long)avatarCacheEvicted,
+                  processingElapsedMilliseconds);
+            [self drainSelectionDelta];
+            return;
+        }
     }
+    self.contactsByHandle = @{};
+    self.notificationIdentityRecords = @[];
     self.publishInFlight = YES;
+    // Until the current completion installs its mappings, the old local cache
+    // cannot prove which publication the server most recently accepted.
+    self.lastPublicationConfirmed = NO;
     self.revision += 1;
     uint64_t revision = self.revision;
+    uint64_t inventoryEpoch = self.inventoryEpoch;
     NSDictionary<NSString *, id> *capturedContactsByRecordID =
         [contactsByRecordID copy];
     NSArray<NSDictionary<NSString *, id> *> *capturedIdentityRecords =
@@ -471,6 +541,7 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
         publishLiveDisplayItems:items
         pseudonymKeyID:self.itemBuilder.pseudonymKeyID
         revision:revision
+        inventoryAvailable:inventoryAvailable
         completion:^(BOOL accepted,
                      NSArray<NSDictionary<NSString *, NSString *> *> *mappings,
                      NSString *reasonCode) {
@@ -479,31 +550,20 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
             return;
         }
         BOOL ownsFlight = strongSelf.revision == revision;
+        NSDictionary<NSString *, id> *nextContactsByHandle =
+            MFWeChatLiveContactsByHandle(mappings, capturedContactsByRecordID);
         BOOL current = accepted && ownsFlight &&
-            mappings.count == items.count &&
-            capturedContactsByRecordID.count == items.count;
-        NSMutableDictionary<NSString *, id> *nextContactsByHandle =
-            [NSMutableDictionary dictionaryWithCapacity:mappings.count];
-        NSMutableSet<NSString *> *seenRecordIDs = [NSMutableSet set];
-        for (NSDictionary<NSString *, NSString *> *mapping in mappings) {
-            NSString *recordID = mapping[@"clientRecordID"];
-            NSString *handle = mapping[@"opaqueHandle"];
-            id contact = capturedContactsByRecordID[recordID];
-            if (recordID.length != 36 || handle.length != 36 ||
-                contact == nil || [seenRecordIDs containsObject:recordID] ||
-                nextContactsByHandle[handle] != nil) {
-                current = NO;
-                break;
-            }
-            [seenRecordIDs addObject:recordID];
-            nextContactsByHandle[handle] = contact;
-        }
+            strongSelf.inventoryEpoch == inventoryEpoch &&
+            mappings.count == items.count && nextContactsByHandle != nil;
         if (ownsFlight) {
             strongSelf.publishInFlight = NO;
         }
         if (current) {
             strongSelf.lastPublishedItems = items;
-            strongSelf.contactsByHandle = [nextContactsByHandle copy];
+            strongSelf.lastPublishedMappings = [mappings copy];
+            strongSelf.lastPublishedInventoryAvailable = inventoryAvailable;
+            strongSelf.lastPublicationConfirmed = YES;
+            strongSelf.contactsByHandle = nextContactsByHandle;
             strongSelf.routeManagerProxy = capturedRouteManagerProxy;
             strongSelf.appliedSelectionToken = capturedSelectionToken;
             strongSelf.notificationIdentityRecords =
@@ -551,14 +611,16 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
     MFWeChatDisplayCapabilityRegistry *capabilities =
         self.pendingCapabilities;
     id routeManagerProxy = self.pendingRouteManagerProxy;
+    BOOL inventoryAvailable = self.pendingInventoryAvailable;
     self.publishPending = NO;
     self.pendingInventoryCandidates = @[];
     self.pendingCapabilities = nil;
     self.pendingRouteManagerProxy = nil;
-    if (candidates != nil && capabilities.inventoryReady) {
+    if (candidates != nil) {
         [self publishInventoryCandidates:candidates
                             capabilities:capabilities
-                       routeManagerProxy:routeManagerProxy];
+                       routeManagerProxy:routeManagerProxy
+                      inventoryAvailable:inventoryAvailable];
     }
 }
 
@@ -608,9 +670,36 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
     [self drainSelectionDelta];
 }
 
+- (void)clientConnectionDidChange:(NSNotification *)notification {
+    if ([notification.userInfo[@"initialConnection"] boolValue] && self.publishInFlight) return;
+    self.inventoryEpoch += 1;
+    self.inventoryAvailable = NO;
+    self.publishPending = NO;
+    self.pendingInventoryCandidates = @[];
+    self.pendingCapabilities = nil;
+    self.pendingRouteManagerProxy = nil;
+    self.lastPublicationConfirmed = NO;
+    self.lastPublishedMappings = @[];
+    self.contactsByHandle = @{};
+    self.notificationIdentityRecords = @[];
+    self.appliedSelectionToken = nil;
+    self.selectionRetryGeneration += 1;
+    self.selectionRetryScheduled = NO;
+    [[MFWeChatSessionInventoryProbe sharedProbe]
+        requestRefreshForReason:@"transport-connection-changed"];
+}
+
 - (void)drainSelectionDelta {
     NSParameterAssert(NSThread.isMainThread);
-    if (!self.started || self.publishInFlight || self.selectionInFlight ||
+    NSString *desiredToken = self.desiredSelectionToken ?: @"";
+    if (![self.selectionRetryToken isEqualToString:desiredToken]) {
+        self.selectionRetryToken = desiredToken;
+        self.selectionRetryCount = 0;
+        self.selectionRetryGeneration += 1;
+        self.selectionRetryScheduled = NO;
+    }
+    if (!self.started || !self.inventoryAvailable ||
+        self.publishInFlight || self.selectionInFlight ||
         self.itemBuilder == nil || self.lastPublishedItems.count == 0 ||
         [self.desiredSelectionToken
             isEqualToString:self.appliedSelectionToken]) {
@@ -618,6 +707,14 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
     }
     NSString *capturedToken = [self.desiredSelectionToken copy] ?: @"";
     self.selectionInFlight = YES;
+    uint64_t inventoryEpoch = self.inventoryEpoch;
+    uint64_t publicationRevision = self.revision;
+    NSString *previousAppliedToken = self.appliedSelectionToken;
+    BOOL publicationWasConfirmed = self.lastPublicationConfirmed;
+    // The server may apply this delta even if its reply never reaches us.
+    // Neither the old token nor full-snapshot dedup may claim it is confirmed.
+    self.appliedSelectionToken = nil;
+    self.lastPublicationConfirmed = NO;
     __weak typeof(self) weakSelf = self;
     BOOL submitted = [MFPlatformQuickReplyTransport
         publishLiveSelectionForClientRecordID:
@@ -629,7 +726,13 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
             return;
         }
         strongSelf.selectionInFlight = NO;
-        if (accepted) {
+        if (accepted && strongSelf.inventoryAvailable &&
+            strongSelf.inventoryEpoch == inventoryEpoch &&
+            strongSelf.revision == publicationRevision) {
+            strongSelf.lastPublicationConfirmed = publicationWasConfirmed;
+            strongSelf.selectionRetryCount = 0;
+            strongSelf.selectionRetryGeneration += 1;
+            strongSelf.selectionRetryScheduled = NO;
             strongSelf.appliedSelectionToken = capturedToken;
             NSMutableArray<NSDictionary<NSString *, id> *> *updatedItems =
                 [NSMutableArray arrayWithCapacity:
@@ -657,13 +760,43 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
               reasonCode ?: @"");
         if (superseded) {
             [strongSelf drainSelectionDelta];
+        } else if (!accepted || strongSelf.inventoryEpoch != inventoryEpoch) {
+            [strongSelf scheduleSelectionDeltaRetry];
         }
     }];
     if (!submitted) {
         self.selectionInFlight = NO;
+        // A rejected local submission never left the process.
+        self.appliedSelectionToken = previousAppliedToken;
+        self.lastPublicationConfirmed = publicationWasConfirmed;
+        [self scheduleSelectionDeltaRetry];
     }
     NSLog(@"[MeiFlow] wechat-live-selection event=delta-submitted submitted=%d clear=%d fullSnapshotRepublished=0 avatarBytesSent=0 recordIDLogged=0 identityLogged=0",
           submitted, capturedToken.length == 0);
+}
+
+
+- (void)scheduleSelectionDeltaRetry {
+    if (!self.started || !self.inventoryAvailable ||
+        self.selectionRetryScheduled || self.selectionRetryCount >= 2) return;
+    self.selectionRetryCount += 1;
+    self.selectionRetryScheduled = YES;
+    NSUInteger generation = self.selectionRetryGeneration;
+    uint64_t inventoryEpoch = self.inventoryEpoch;
+    uint64_t revision = self.revision;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(0.2 * self.selectionRetryCount * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil || strongSelf.selectionRetryGeneration != generation) return;
+        strongSelf.selectionRetryScheduled = NO;
+        if (strongSelf.inventoryEpoch != inventoryEpoch ||
+            strongSelf.revision != revision) return;
+        // Read the latest desired selection. Inventory invalidation and newer
+        // publications make this retry obsolete; a newer surface resets it.
+        [strongSelf drainSelectionDelta];
+    });
 }
 
 @end

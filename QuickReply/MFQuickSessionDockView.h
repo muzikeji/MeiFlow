@@ -98,7 +98,8 @@ typedef NS_ENUM(NSUInteger, MFQuickSessionDockLayoutAxis) {
 
 @end
 
-typedef void (^MFQuickSessionDockSelectionRequestHandler)(
+// YES means admitted; native navigation completion arrives in a later snapshot.
+typedef BOOL (^MFQuickSessionDockSelectionRequestHandler)(
     NSString *opaqueSessionHandle
 );
 typedef BOOL (^MFQuickSessionDockPinRequestHandler)(
@@ -122,6 +123,8 @@ typedef void (^MFQuickSessionDockBlacklistRequestHandler)(
 @property (nonatomic, assign, readonly) BOOL hasRenderableItems;
 @property (nonatomic, assign, readonly) BOOL selectionRequestPending;
 @property (nonatomic, assign) MFQuickSessionDockLayoutAxis layoutAxis;
+// Supplied from the same portrait Dock geometry and saved user scale.
+@property (nonatomic, assign) CGFloat verticalAvatarDiameter;
 
 - (void)applySnapshot:(nullable MFQuickSessionDockSnapshot *)snapshot
              animated:(BOOL)animated;

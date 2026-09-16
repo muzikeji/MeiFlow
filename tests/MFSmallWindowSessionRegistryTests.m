@@ -153,46 +153,46 @@ static void MFTestSecondSelectionMountsCurrentInteractive(void) {
     MFAssertValid(registry);
 }
 
-static void MFTestThirdSelectionReplacesOnlyInteractive(void) {
+static void MFTestNewSelectionsRotateLightweightIntoMini(void) {
     MFSmallWindowSessionRegistry *registry = MFRegistry();
-    MFSmallWindowSessionRecord *mountedA = MFAdmit(registry, @"app.a", 1.0);
-    MFSetPresentation(registry, mountedA,
-                      MFSmallWindowSessionPresentationMini);
-    MFSmallWindowSessionRecord *interactiveB = MFAdmit(
-        registry, @"app.b", 2.0);
-    MFSetPresentation(registry, interactiveB,
-                      MFSmallWindowSessionPresentationLightweight);
-
-    MFSmallWindowSessionSelectionPlan *plan = [registry
-        selectionPlanForBundleIdentifier:@"app.d" atDate:MFDate(3.0)];
-    NSCAssert(plan.kind == MFSmallWindowSessionSelectionAdmitNew &&
-              plan.interactiveRecordToReplace == interactiveB &&
-              plan.interactiveRecordToMount == nil,
-              @"A third App must replace the main slot, not the mounted slot.");
-
-    NSError *capacityError = nil;
-    NSCAssert([registry admitBundleIdentifier:@"app.d"
-                                       atDate:MFDate(3.0)
-                                        error:&capacityError] == nil,
-              @"Admission must wait for keepalive replacement of the main App.");
-    NSError *removeError = nil;
-    NSCAssert([registry removeRecord:interactiveB error:&removeError],
-              @"Main replacement prerequisite failed: %@", removeError);
-    MFSmallWindowSessionRecord *interactiveD = MFAdmit(
-        registry, @"app.d", 3.0);
-    MFSetPresentation(registry, interactiveD,
-                      MFSmallWindowSessionPresentationLightweight);
-    NSCAssert(registry.interactiveRecord == interactiveD &&
-              registry.mountedRecord == mountedA,
-              @"Third-App replacement changed the mounted App.");
-    MFAssertValid(registry);
+    MFSmallWindowSessionRecord *mini = MFAdmit(registry, @"app.a", 1.0);
+    MFSetPresentation(registry, mini, MFSmallWindowSessionPresentationMini);
+    MFSmallWindowSessionRecord *light = MFAdmit(registry, @"app.b", 2.0);
+    MFSetPresentation(registry, light, MFSmallWindowSessionPresentationLightweight);
+    for (NSString *next in @[@"app.c", @"app.d", @"app.e"]) {
+        MFSmallWindowSessionSelectionPlan *plan = [registry
+            selectionPlanForBundleIdentifier:next atDate:MFDate(3.0)];
+        NSCAssert(plan.kind == MFSmallWindowSessionSelectionAdmitNew &&
+                  plan.miniRecordToReplace == mini &&
+                  plan.interactiveRecordToMount == light &&
+                  plan.interactiveRecordToReplace == nil,
+                  @"New task must retire old Mini, preserve current Lightweight as next Mini.");
+        NSCAssert(registry.miniRecord == mini && registry.interactiveRecord == light,
+                  @"Computing the plan must not mutate roles.");
+        NSError *error = nil;
+        NSCAssert([registry admitBundleIdentifier:next atDate:MFDate(3.0) error:&error] == nil,
+                  @"Opening must wait for old Mini retirement.");
+        NSCAssert(![registry updateRecord:light presentation:MFSmallWindowSessionPresentationMini error:&error],
+                  @"Demotion must wait for old Mini retirement.");
+        NSCAssert([registry removeRecord:mini error:&error], @"Retirement failed: %@", error);
+        plan = [registry selectionPlanForBundleIdentifier:next atDate:MFDate(3.0)];
+        NSCAssert(plan.miniRecordToReplace == nil && plan.interactiveRecordToMount == light,
+                  @"After retirement, replay must demote the previous Lightweight.");
+        MFSetPresentation(registry, light, MFSmallWindowSessionPresentationMini);
+        mini = light;
+        light = MFAdmit(registry, next, 3.0);
+        MFSetPresentation(registry, light, MFSmallWindowSessionPresentationLightweight);
+        NSCAssert(registry.miniRecord == mini && registry.interactiveRecord == light,
+                  @"Repeated opens must keep the most recent two tasks in order.");
+        MFAssertValid(registry);
+    }
 }
 
 static void MFTestMountedSelectionUsesAtomicRoleExchange(void) {
     MFSmallWindowSessionRegistry *registry = MFRegistry();
     MFSmallWindowSessionRecord *mountedA = MFAdmit(registry, @"app.a", 1.0);
     MFSetPresentation(registry, mountedA,
-                      MFSmallWindowSessionPresentationEdgeHidden);
+                      MFSmallWindowSessionPresentationMini);
     MFSmallWindowSessionRecord *interactiveB = MFAdmit(
         registry, @"app.b", 2.0);
     MFSetPresentation(registry, interactiveB,
@@ -204,7 +204,7 @@ static void MFTestMountedSelectionUsesAtomicRoleExchange(void) {
               plan.existingRecord == mountedA &&
               plan.interactiveRecordToMount == interactiveB &&
               plan.requiresAtomicRoleExchange,
-              @"Selecting Mini/EdgeHidden must request an atomic role exchange.");
+              @"Selecting Mini must request an atomic role exchange.");
 
     NSError *exchangeError = nil;
     NSCAssert([registry exchangeInteractiveRecord:interactiveB
@@ -278,7 +278,7 @@ static void MFTestFullscreenHandoffLeavesMountedRecordUntouched(void) {
     MFAssertValid(registry);
 }
 
-static void MFTestRetainedFullscreenReplacesMainButKeepsMounted(void) {
+static void MFTestRetainedFullscreenRotatesCurrentRoles(void) {
     MFSmallWindowSessionRegistry *registry = MFRegistry();
     MFSmallWindowSessionRecord *retainedA = MFAdmit(registry, @"app.a", 1.0);
     MFCommitWorkspaceFullRetained(registry, retainedA);
@@ -294,11 +294,10 @@ static void MFTestRetainedFullscreenReplacesMainButKeepsMounted(void) {
         selectionPlanForBundleIdentifier:@"app.a" atDate:MFDate(4.0)];
     NSCAssert(plan.kind == MFSmallWindowSessionSelectionFocusExisting &&
               plan.existingRecord == retainedA &&
-              plan.interactiveRecordToReplace == interactiveC &&
-              plan.interactiveRecordToMount == nil,
-              @"Retained fullscreen recovery must replace only the main slot.");
-    NSCAssert(plan.interactiveRecordToReplace != mountedB,
-              @"Retained fullscreen recovery selected the mounted App.");
+              plan.miniRecordToReplace == mountedB &&
+              plan.interactiveRecordToMount == interactiveC &&
+              plan.interactiveRecordToReplace == nil,
+              @"Retained fullscreen recovery must retire old Mini and preserve the current Lightweight.");
     MFAssertValid(registry);
 }
 
@@ -336,12 +335,12 @@ static void MFTestTransitionFailsClosed(void) {
               @"Rejected plan mutated registry state.");
 }
 
-static void MFTestCapacityIsHardCappedAtTwoFloatingRoles(void) {
+static void MFTestCapacityIsHardCappedAtThreeFloatingRoles(void) {
     MFSmallWindowSessionRegistry *registry =
         [[MFSmallWindowSessionRegistry alloc]
             initWithMaximumFloatingSessionCount:9];
-    NSCAssert(registry.maximumFloatingSessionCount == 2,
-              @"Product registry allowed more than two floating roles.");
+    NSCAssert(registry.maximumFloatingSessionCount == 3,
+              @"Product registry allowed more than three floating roles.");
 }
 
 static void MFTestNoneRequiresTransactionOrWorkspaceRetention(void) {
@@ -460,7 +459,7 @@ static void MFTestExchangeRollbackRestoresEveryRegistryField(void) {
     MFSmallWindowSessionRecord *mounted = MFAdmit(
         registry, @"app.mounted", 2.0);
     MFSetPresentation(registry, mounted,
-                      MFSmallWindowSessionPresentationEdgeHidden);
+                      MFSmallWindowSessionPresentationMini);
 
     MFSmallWindowSessionRecord *originalFocused = registry.focusedRecord;
     NSUInteger originalInteractiveFocus = interactive.focusSequence;
@@ -477,7 +476,7 @@ static void MFTestExchangeRollbackRestoresEveryRegistryField(void) {
     NSCAssert(interactive.presentation ==
                   MFSmallWindowSessionPresentationLightweight &&
               mounted.presentation ==
-                  MFSmallWindowSessionPresentationEdgeHidden &&
+                  MFSmallWindowSessionPresentationMini &&
               registry.interactiveRecord == interactive &&
               registry.mountedRecord == mounted &&
               registry.focusedRecord == originalFocused &&
@@ -608,14 +607,14 @@ int main(void) {
     @autoreleasepool {
         MFTestDuplicateSelectionReusesInteractiveRecord();
         MFTestSecondSelectionMountsCurrentInteractive();
-        MFTestThirdSelectionReplacesOnlyInteractive();
+        MFTestNewSelectionsRotateLightweightIntoMini();
         MFTestMountedSelectionUsesAtomicRoleExchange();
         MFTestInteractivePushUsesSameAtomicExchange();
         MFTestFullscreenHandoffLeavesMountedRecordUntouched();
-        MFTestRetainedFullscreenReplacesMainButKeepsMounted();
+        MFTestRetainedFullscreenRotatesCurrentRoles();
         MFTestIdentityUniqueness();
         MFTestTransitionFailsClosed();
-        MFTestCapacityIsHardCappedAtTwoFloatingRoles();
+        MFTestCapacityIsHardCappedAtThreeFloatingRoles();
         MFTestNoneRequiresTransactionOrWorkspaceRetention();
         MFTestFloatingCommitClearsWorkspaceRetention();
         MFTestStableRoleValidationIsExactAndTyped();

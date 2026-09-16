@@ -27,9 +27,12 @@ typedef void (^MFSmallWindowMorePanelVisibilityHandler)(BOOL visible);
 @property (nonatomic, copy, nullable)
     MFSmallWindowMorePanelVisibilityHandler visibilityHandler;
 @property (nonatomic, assign, readonly, getter=isVisible) BOOL visible;
+@property (nonatomic, assign, readonly, getter=isAcceptingInput) BOOL acceptingInput;
 @property (nonatomic, assign, readonly, getter=isManaging) BOOL managing;
 @property (nonatomic, assign, readonly) MFSmallWindowMorePanelTab activeTab;
 @property (nonatomic, strong, readonly) UIControl *backdropView;
+@property (nonatomic, strong, readonly) UIView *panelView;
+@property (nonatomic, assign, readonly) NSUInteger visibilityGeneration;
 
 - (instancetype)initWithHostView:(UIView *)hostView;
 

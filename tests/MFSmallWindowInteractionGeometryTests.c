@@ -114,6 +114,22 @@ static void assertExpandedHitFrame(
 }
 
 int main(void) {
+    // App portrait keyboard coordinates stay portrait while the carrier lives
+    // in a landscape physical display. A full frame cannot become empty.
+    MFSmallWindowInteractionRect refPortrait = {0,0,393,852};
+    MFSmallWindowInteractionRect refLandscape = {0,0,852,393};
+    MFSmallWindowInteractionRect portraitKeyboard = {0,573.6666667,393,278.3333333};
+    MFSmallWindowInteractionRect external = MFKeyboardCarrierVisualFrameForReference(
+        refLandscape, refPortrait, portraitKeyboard);
+    assert(fabs(external.x-476)<.01 && fabs(external.y-150)<.01);
+    assert(fabs(external.width-359)<.01 && fabs(external.height-231)<.01);
+    MFSmallWindowInteractionRect nativeLandscapeKeyboard = {0,193,852,200};
+    external = MFKeyboardCarrierVisualFrameForReference(refLandscape, refLandscape, nativeLandscapeKeyboard);
+    assert(external.width > external.height && external.x>=0 && external.y>=0);
+    assert(external.x+external.width<=852 && external.y+external.height<=393);
+    external = MFKeyboardCarrierVisualFrameForReference(refPortrait, refLandscape, nativeLandscapeKeyboard);
+    assert(external.width<=393 && external.height>0);
+
     assertNear(MF_SMALL_WINDOW_LIGHTWEIGHT_MINIMUM_SCALE, 0.70);
     assertNear(MF_SMALL_WINDOW_MINI_SCALE, 0.34);
     assert(MF_SMALL_WINDOW_LIGHTWEIGHT_MINIMUM_SCALE >

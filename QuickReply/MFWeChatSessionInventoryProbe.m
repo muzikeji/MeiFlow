@@ -56,6 +56,7 @@ typedef int64_t (*MFInventoryUnreadCountIMP)(id, SEL, id);
 @interface MFWeChatSessionInventoryProbe ()
 @property (nonatomic, assign) BOOL started;
 @property (nonatomic, assign) BOOL invocationFinished;
+@property (nonatomic, assign) NSUInteger inventoryAttemptGeneration;
 @property (nonatomic, assign) BOOL abiMetadataEmitted;
 @property (nonatomic, assign) BOOL capability190MetadataEmitted;
 @property (nonatomic, strong, nullable) MFWeChatDisplayCapabilityRegistry *displayCapabilities;
@@ -927,6 +928,7 @@ static void MFInventoryEmitCapability190Metadata(void) {
         MFInventoryEmitCapability190Metadata();
     }
     if (!allContracts) {
+        [[MFWeChatLiveDisplayProducer sharedProducer] invalidateInventory];
         NSLog(@"[MeiFlow] quick-reply-session-inventory event=contract-rejected defaultCenter=%d getService=%d methodSignature=%d count=%d index=%d lookup=%d contact=%d username=%d isChatSession=%d isHidden=%d isInChatBox=%d sessionCountSafetyLimit=%u main=1 privateInvocation=0 objectClassRead=0 identityRead=0 contentCaptured=0",
               defaultCenterContract, getServiceContract,
               methodSignatureContract, countContract, indexContract,
@@ -1394,14 +1396,12 @@ static void MFInventoryEmitCapability190Metadata(void) {
         enumeratedCount == (NSUInteger)reportedCount && nilCount == 0 &&
         exactSessionInfoCount == (NSUInteger)reportedCount &&
         visibilityContractFailureCount == 0;
-    // Never interpret an unexpectedly empty projection as an authoritative
-    // request to erase SpringBoard's last complete inventory. A genuinely
-    // empty account remains fail-closed until a separately evidenced clear
-    // contract exists.
+    // A nonzero, completely read native list can prove an empty primary
+    // projection when every exact row is hidden/folded. Raw count zero still
+    // lacks evidence distinguishing an empty list from an unready manager.
     BOOL nonemptyVisibleInventory = reportedCount > 0 &&
         visiblePrimarySessionCount > 0 && rebindCandidates.count > 0;
-    BOOL identityMappingComplete = enumerationComplete &&
-        nonemptyVisibleInventory &&
+    BOOL identityMappingComplete = enumerationComplete && reportedCount > 0 &&
         rebindCandidates.count == visiblePrimarySessionCount;
     BOOL activationContextContract =
         activationNavigationController != nil && contextExactClass &&
@@ -1417,6 +1417,8 @@ static void MFInventoryEmitCapability190Metadata(void) {
             publishInventoryCandidates:rebindCandidates
             capabilities:displayCapabilities
             routeManagerProxy:routeManagerProxy];
+    } else {
+        [[MFWeChatLiveDisplayProducer sharedProducer] invalidateInventory];
     }
     NSLog(@"[MeiFlow] quick-reply-session-inventory event=completed defaultCenterReturned=%d contextExactClass=%d contextClassChain=%@ getServiceReturned=%d serviceWrapperExactClass=%d sessionManagerExactClass=%d sessionManagerClassFamily=%d sessionManagerClassChain=%@ countSignatureReturned=%d countSignatureMatches=%d countSignature=%@ indexSignatureReturned=%d indexSignatureMatches=%d indexSignature=%@ forwardingSignaturesMatch=%d invocationRoute=%@ countReturned=%d countWithinBound=%d reportedCount=%u enumeratedCount=%lu visiblePrimarySessionCount=%lu chatSessionCount=%lu nonChatSessionCount=%lu hiddenSessionCount=%lu inChatBoxCount=%lu visibilityContractFailureCount=%lu nilCount=%lu exactContactCount=%lu otherClassCount=%lu returnedClasses=%@ sessionInfoContactContract=%d sessionInfoContactReturnedCount=%lu sessionInfoContactNilCount=%lu sessionInfoContactExactClassCount=%lu sessionInfoContactOtherClassCount=%lu sessionInfoContactClasses=%@ sessionInfoUsernameContract=%d sessionInfoUsernameAttemptedCount=%lu sessionInfoUsernameNilCount=%lu sessionInfoUsernameStringCount=%lu sessionInfoUsernameNonStringCount=%lu sessionInfoUsernameEmptyCount=%lu sessionInfoUsernameLength1To16Count=%lu sessionInfoUsernameLength17To32Count=%lu sessionInfoUsernameLength33To64Count=%lu sessionInfoUsernameLength65To128Count=%lu sessionInfoUsernameLength129OrMoreCount=%lu usernameValueLogged=0 usernameDisplayed=0 usernamePersisted=0 usernameTransmitted=0 exceptionCount=%lu sessionCountSafetyLimit=%u enumeratedReportedCount=1 primaryListStructuralFilter=1 isChatSessionDiagnosticOnly=1 nonemptyVisibleInventory=%d maximumClassChainDepth=8 main=1 privateInvocation=1 objectClassRead=1 signatureRead=1 visibilityValueRead=1 contactObjectRead=1 usernameValueRead=1 contentCaptured=0 snapshotPublished=0 navigationMutated=0",
           defaultCenterReturned, contextExactClass, contextClassChain,
@@ -1502,12 +1504,16 @@ static void MFInventoryEmitCapability190Metadata(void) {
               (unsigned long)MFInventoryMaximumStartupAttempts);
         return;
     }
+    NSUInteger generation = self.inventoryAttemptGeneration;
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(
         DISPATCH_TIME_NOW,
         (int64_t)(MAX(0.0, delay) * NSEC_PER_SEC)),
         dispatch_get_main_queue(), ^{
-        [weakSelf runInventoryAttempt:attempt];
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil || strongSelf.inventoryAttemptGeneration != generation)
+            return;
+        [strongSelf runInventoryAttempt:attempt];
     });
     NSLog(@"[MeiFlow] quick-reply-session-inventory event=attempt-scheduled attempt=%lu delayMs=%lu reason=%@ maximumAttempts=%lu enumerateReportedCount=1 primaryListStructuralFilter=1 isChatSessionDiagnosticOnly=1 sessionCountSafetyLimit=%u main=1 privateInvocation=0 objectClassRead=0 identityRead=0 contentCaptured=0",
           (unsigned long)attempt,
@@ -1528,6 +1534,7 @@ static void MFInventoryEmitCapability190Metadata(void) {
         return;
     }
     self.started = YES;
+    self.inventoryAttemptGeneration += 1;
     [[NSNotificationCenter defaultCenter]
         addObserver:self
            selector:@selector(applicationDidBecomeActive:)
@@ -1566,6 +1573,9 @@ static void MFInventoryEmitCapability190Metadata(void) {
             return;
         }
         strongSelf.eventRefreshScheduled = NO;
+        // A fresh foreground/session event starts its own bounded attempt
+        // sequence. Timers from an older sequence cannot finish this one.
+        strongSelf.inventoryAttemptGeneration += 1;
         strongSelf.invocationFinished = NO;
         NSString *refreshReason = strongSelf.pendingRefreshReason ?: @"event";
         strongSelf.pendingRefreshReason = nil;

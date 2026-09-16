@@ -21,6 +21,10 @@
     if (!self.started) {
         return;
     }
+    if (![source isEqualToString:@"pending-event"] &&
+        ![source isEqualToString:@"unread-delta-retry"]) {
+        self.unreadDeltaRetryCount = 0;
+    }
     self.unreadDiagnosticSourceEventCount += 1;
     self.unreadDiagnosticLastSource = source.length > 0 ? source : @"unknown";
     if ([self.platformIdentifier isEqualToString:@"qq"]) {
@@ -90,62 +94,6 @@
         [NSMutableArray array];
     NSMutableDictionary<NSString *, NSNumber *> *stateByIdentity =
         [NSMutableDictionary dictionary];
-    if ([self.platformIdentifier isEqualToString:@"qq"]) {
-        UIViewController *controller = self.latestQQRecentController;
-        id part = nil;
-        NSArray *contacts = nil;
-        NSDictionary *indexMap = nil;
-        UICollectionView *collection = nil;
-        BOOL listReady = [self qqListContextFromController:controller
-                                                      part:&part
-                                                  contacts:&contacts
-                                                  indexMap:&indexMap
-                                                collection:&collection];
-        Class contactClass = NSClassFromString(
-            MFObservedQQCurrentContactClass);
-        NSUInteger unreadKnownCount = 0;
-        NSUInteger unreadPositiveCount = 0;
-        if (listReady) {
-            for (id contact in contacts) {
-                NSString *identity =
-                    MFObservedQQIdentityFromCurrentContact(contact);
-                MFPlatformQuickReplySession *session =
-                    self.sessionsByIdentity[identity];
-                int64_t unread = 0;
-                BOOL known = identity.length > 0 && session != nil &&
-                    MFObservedInvokeSignedIntegerGetter(
-                        contact, contactClass, @"unreadCnt", "q16@0:8",
-                        @"QQ", MFObservedQQUnreadCountOffset, &unread);
-                if (!known) {
-                    continue;
-                }
-                BOOL hasUnread = unread > 0;
-                unreadKnownCount += 1;
-                unreadPositiveCount += hasUnread;
-                stateByIdentity[identity] = @(hasUnread);
-                if (session.opaqueHandle.length > 0 &&
-                    (!session.unreadStateKnown ||
-                     session.hasUnread != hasUnread)) {
-                    [changes addObject:@{
-                        @"opaqueHandle": session.opaqueHandle,
-                        @"hasUnread": @(hasUnread)
-                    }];
-                }
-            }
-        }
-        NSLog(@"[MeiFlow] platform-quick-reply-unread event=foreground-scan platform=qq source=%@ sourceEvents=%lu debounceMilliseconds=%ld listReady=%d listCount=%lu unreadKnownCount=%lu unreadPositiveSessionCount=%lu changedCount=%lu syncListInvoked=0 unreadValuesLogged=0 identityLogged=0 contentCaptured=0",
-              source,
-              (unsigned long)sourceEventCount,
-              (long)llround(MFObservedUnreadDiagnosticDebounce * 1000.0),
-              listReady,
-              (unsigned long)contacts.count,
-              (unsigned long)unreadKnownCount,
-              (unsigned long)unreadPositiveCount,
-              (unsigned long)changes.count);
-        [self publishUnreadChanges:changes stateByIdentity:stateByIdentity];
-        return;
-    }
-
     Class baseClass = NSClassFromString(
         MFObservedDouyinBaseDataControllerClass);
     id baseController = MFObservedInvokeClassObjectGetter(
@@ -193,7 +141,8 @@
             unreadPositiveCount += hasUnread;
             stateByIdentity[identity] = @(hasUnread);
             if (session.opaqueHandle.length > 0 &&
-                (!session.unreadStateKnown || session.hasUnread != hasUnread)) {
+                (!session.unreadStateKnown || session.unreadPublicationDirty ||
+                 session.hasUnread != hasUnread)) {
                 [changes addObject:@{
                     @"opaqueHandle": session.opaqueHandle,
                     @"hasUnread": @(hasUnread)
@@ -219,50 +168,77 @@
         (NSArray<NSDictionary<NSString *, id> *> *)changes
                     stateByIdentity:
         (NSDictionary<NSString *, NSNumber *> *)stateByIdentity {
-    if (changes.count == 0) {
-        for (NSString *identity in stateByIdentity) {
-            MFPlatformQuickReplySession *session =
-                self.sessionsByIdentity[identity];
-            session.unreadStateKnown = YES;
-            session.hasUnread = [stateByIdentity[identity] boolValue];
+    // Always retain the latest native observation, even while either publication
+    // lane owns the transport. A transport ACK may confirm it, never replace it.
+    for (NSString *identity in stateByIdentity) {
+        MFPlatformQuickReplySession *session = self.sessionsByIdentity[identity];
+        BOOL hasUnread = [stateByIdentity[identity] boolValue];
+        if (!session.unreadStateKnown || session.hasUnread != hasUnread) {
+            session.unreadPublicationDirty = YES;
         }
-        return;
+        session.unreadStateKnown = YES;
+        session.hasUnread = hasUnread;
     }
-    if (self.unreadDeltaInFlight) {
+    if (self.unreadDeltaInFlight || self.publishInFlight) {
         self.unreadDeltaPending = YES;
         return;
     }
+    if (changes.count == 0) return;
+    // A delta also changes the server snapshot; an older full confirmation no
+    // longer proves that a later equal full snapshot can be skipped.
+    self.lastCompletedPublicationRecords = nil;
     self.unreadDeltaInFlight = YES;
     NSDictionary<NSString *, NSNumber *> *states = [stateByIdentity copy];
+    NSMutableDictionary<NSString *, NSDictionary *> *targets = [NSMutableDictionary dictionary];
+    for (NSString *identity in states) {
+        MFPlatformQuickReplySession *session = self.sessionsByIdentity[identity];
+        if (session == nil) continue;
+        targets[identity] = @{@"session": session, @"handle": session.opaqueHandle ?: @""};
+        // Unknown delivery must not erase known native unread state.
+        session.unreadPublicationDirty = YES;
+    }
     __weak typeof(self) weakSelf = self;
     BOOL submitted = [MFPlatformQuickReplyTransport
         publishClientUnreadStateChanges:changes
         completion:^(BOOL accepted) {
         typeof(self) strongSelf = weakSelf;
-        if (strongSelf == nil) {
-            return;
-        }
+        if (strongSelf == nil) return;
         strongSelf.unreadDeltaInFlight = NO;
-        if (accepted) {
-            for (NSString *identity in states) {
-                MFPlatformQuickReplySession *session =
-                    strongSelf.sessionsByIdentity[identity];
-                session.unreadStateKnown = YES;
-                session.hasUnread = [states[identity] boolValue];
+        for (NSString *identity in targets) {
+            MFPlatformQuickReplySession *session = strongSelf.sessionsByIdentity[identity];
+            NSDictionary *target = targets[identity];
+            if (session != target[@"session"] ||
+                ![(session.opaqueHandle ?: @"") isEqualToString:target[@"handle"]]) continue;
+            if (accepted && session.unreadStateKnown &&
+                session.hasUnread == [states[identity] boolValue]) {
+                session.unreadPublicationDirty = NO;
             }
         }
+        if (accepted) strongSelf.unreadDeltaRetryCount = 0;
         NSLog(@"[MeiFlow] platform-quick-reply-unread event=client-completed platform=%@ requested=%lu accepted=%d pending=%d identityLogged=0 contentCaptured=0",
-              strongSelf.platformIdentifier,
-              (unsigned long)changes.count,
-              accepted,
-              strongSelf.unreadDeltaPending);
+              strongSelf.platformIdentifier, (unsigned long)changes.count,
+              accepted, strongSelf.unreadDeltaPending);
+        if (strongSelf.publishPending) {
+            strongSelf.publishPending = NO;
+            [strongSelf publishSessions];
+        }
         if (strongSelf.unreadDeltaPending) {
             strongSelf.unreadDeltaPending = NO;
             [strongSelf scheduleUnreadDiagnosticForSource:@"pending-event"];
+        } else if (!accepted) {
+            [strongSelf scheduleUnreadDeltaRetry];
         }
     }];
     if (!submitted) {
         self.unreadDeltaInFlight = NO;
-        self.unreadDeltaPending = YES;
+        [self scheduleUnreadDeltaRetry];
     }
+}
+
+- (void)scheduleUnreadDeltaRetry {
+    if (!self.started || self.unreadDeltaRetryCount >= 2) return;
+    self.unreadDeltaRetryCount += 1;
+    // Rescan current native state after the existing debounce. Do not replay
+    // captured values or issue an unbounded retry loop.
+    [self scheduleUnreadDiagnosticForSource:@"unread-delta-retry"];
 }

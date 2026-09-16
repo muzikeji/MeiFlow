@@ -98,8 +98,9 @@ require "$MF_AVATAR" 'MFWeChatCopyConversationAvatarUsingCache' \
     'avatar provider lacks the conservative cache wrapper'
 require "$MF_NICKNAME" 'MFWeChatCopyConversationNicknameUsingImplementation' \
     'nickname provider lacks a versionless admitted-IMP entrypoint'
-require "$MF_COORDINATOR" 'legacy-wechat-snapshot-ignored' \
-    'SpringBoard does not explicitly reject the retired WeChat Store producer'
+if grep -Fq 'MFQuickReplyTransport' "$MF_COORDINATOR"; then
+    fail 'Dock must not reference the retired WeChat transport'
+fi
 if sed -n '/NSDictionary<NSString \*, id> \*snapshot =/,/if (snapshot != nil)/p' \
         "$MF_COORDINATOR" | grep -Fq \
             'MFQuickReplyTransport latestSpringBoardSnapshotDictionary'; then

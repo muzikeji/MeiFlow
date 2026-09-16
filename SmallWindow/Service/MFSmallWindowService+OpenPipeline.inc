@@ -140,7 +140,7 @@
         MFSmallWindowSessionProcessToken(retainedSession);
     NSString *targetProcessToken =
         MFSmallWindowObjectToken(targetClientProcess);
-    BOOL exactRetainedBackgroundTask = retainedSession != nil &&
+    BOOL retainedIdentityMatches = retainedSession != nil &&
         [retainedSession.bundleIdentifier isEqualToString:bundleIdentifier] &&
         uniqueIdentity && retainedScene == targetScene &&
         retainedHandle == targetHandle && retainedProcessToken.length > 0 &&
@@ -193,8 +193,7 @@
                 MFApplicationSceneHandlesResolutionStateName(handlesState),
             @"exactNilGetterSample": @(exactNilGetterSample),
             @"uniqueIdentityComplete": @(uniqueIdentity),
-            @"exactRetainedBackgroundTask": @(
-                exactRetainedBackgroundTask),
+            @"retainedIdentityMatches": @(retainedIdentityMatches),
             @"floatingPresenterCreated": @NO,
             @"openTransactionStarted": @NO,
             @"callsSceneEntityInitializer": @NO,
@@ -272,9 +271,13 @@
         );
     BOOL providerResolutionPending = ownerDisposition ==
         MFSmallWindowOwnerResolutionDispositionProviderPending;
+    // A retained object is only identity provenance. WorkspaceFull and
+    // running-background are current system facts, not properties of a cache.
+    BOOL exactRetainedBackgroundTask = retainedIdentityMatches &&
+        targetSceneSafelyNotForeground && ownerDisposition ==
+            MFSmallWindowOwnerResolutionDispositionExistingNotForeground;
     BOOL targetFullscreenOwner = ownerDisposition ==
-        MFSmallWindowOwnerResolutionDispositionWorkspaceFull &&
-        !exactRetainedBackgroundTask;
+        MFSmallWindowOwnerResolutionDispositionWorkspaceFull;
     BOOL exactExistingBackgroundTask =
         !exactRetainedBackgroundTask && uniqueIdentity &&
         targetSceneSafelyNotForeground && ownerDisposition ==
@@ -320,8 +323,8 @@
         @(targetSceneForeground);
     resolutionDetails[@"targetSceneSafelyNotForeground"] =
         @(targetSceneSafelyNotForeground);
-    resolutionDetails[@"targetFullscreenOwner"] =
-        @(targetFullscreenOwner);
+    resolutionDetails[@"targetFullscreenOwner"] = @(targetFullscreenOwner);
+    resolutionDetails[@"exactRetainedBackgroundTask"] = @(exactRetainedBackgroundTask);
     resolutionDetails[@"exactExistingBackgroundTask"] =
         @(exactExistingBackgroundTask);
     resolutionDetails[@"safeOrdinaryOwner"] = @(safeOrdinaryOwner);
@@ -370,9 +373,6 @@
     self.context.activeRequestWorkspaceSourceBundleIdentifier =
         frontmostState == MFFrontmostApplicationResolutionStateApplication ?
             frontmostBundleIdentifier : @"";
-    CGRect targetSceneFrame = CGRectFromString(
-        [lifecycle[@"sceneFrame"] isKindOfClass:NSString.class] ?
-            lifecycle[@"sceneFrame"] : @"");
     NSInteger currentMainOrientation = UIInterfaceOrientationUnknown;
     BOOL currentMainOrientationResolved =
         MFResolveMainDisplayInterfaceOrientation(
@@ -405,7 +405,7 @@
         targetOrientationAspect != currentMainAspect;
     NSDictionary<NSString *, id> *bootstrapUnderlayDetails = nil;
     BOOL bootstrapUnderlayCaptured = NO;
-    if (crossAspectWorkspaceBootstrapRequired) {
+    if (interactiveUnderlayRequired) {
         bootstrapUnderlayCaptured =
             [self captureBootstrapUnderlayForTargetBundleIdentifier:
                     bundleIdentifier
@@ -457,9 +457,26 @@
     };
     BOOL authoritativeColdCrossAspectBootstrapEligible =
         MFSmallWindowColdBootstrapIsEligible(coldEligibilityInputs);
+    // The source Surface leases and exact identity are verified by the handoff
+    // provider. A landscape Scene may keep a portrait native reference frame.
     BOOL exactOwnerHandoffCapabilityAvailable = targetFullscreenOwner &&
-        uniqueIdentity && !CGRectIsEmpty(targetSceneFrame) &&
-        CGRectGetWidth(targetSceneFrame) > CGRectGetHeight(targetSceneFrame);
+        uniqueIdentity && targetScene != nil && targetHandle != nil &&
+        targetClientProcess != nil;
+    BOOL directExistingSceneContractAvailable =
+        (exactExistingBackgroundTask || exactRetainedBackgroundTask) &&
+        uniqueIdentity && targetSceneSafelyNotForeground &&
+        ownerDisposition == MFSmallWindowOwnerResolutionDispositionExistingNotForeground &&
+        bootstrapUnderlayCaptured &&
+        [MFExistingSceneSessionProvider canResumeScene:targetScene
+                                                handle:targetHandle
+                                         clientProcess:targetClientProcess];
+    BOOL directColdSceneContractAvailable =
+        interactiveUnderlayRequired && bootstrapUnderlayCaptured &&
+        ownerDisposition == MFSmallWindowOwnerResolutionDispositionSceneAbsent &&
+        targetSceneAuthoritativelyAbsent && enumerationComplete &&
+        targetHandleCount == 0 && !uniqueIdentity && retainedSession == nil &&
+        [targetOrientationPolicy[@"resolved"] boolValue] &&
+        NSClassFromString(@"BSCanonicalOrientationMapResolver") != Nil;
     MFSmallWindowOpenRoute openRoute = MFSmallWindowResolveOpenRoute(
         (MFSmallWindowOpenRouteInputs){
             .requestValid = YES,
@@ -474,7 +491,10 @@
             .authoritativeColdCrossAspectBootstrapEligible =
                 authoritativeColdCrossAspectBootstrapEligible,
             .crossAspectWorkspaceBootstrapRequired =
-                crossAspectWorkspaceBootstrapRequired
+                crossAspectWorkspaceBootstrapRequired,
+            .directExistingSceneContractAvailable =
+                directExistingSceneContractAvailable,
+            .directColdSceneContractAvailable = directColdSceneContractAvailable
         }
     );
     if (openRoute == MFSmallWindowOpenRouteRejected) {
@@ -516,7 +536,7 @@
     MFSmallWindowUnderlayPolicy underlayPolicy =
         self.context.bootstrapUnderlayKind ==
             MFSmallWindowBootstrapUnderlayKindHome ||
-        targetFullscreenOwner || exactRetainedBackgroundTask
+        targetFullscreenOwner
             ? MFSmallWindowUnderlayPolicyHome
             : MFSmallWindowUnderlayPolicyPreserveCurrentApp;
     self.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
@@ -557,13 +577,19 @@
     NSString *ownerDecision = [NSString stringWithUTF8String:
         MFSmallWindowOpenRouteName(openRoute)] ?: @"rejected";
     resolutionDetails[@"ownerDecision"] = ownerDecision;
+    resolutionDetails[@"directExistingSceneContractAvailable"] = @(directExistingSceneContractAvailable);
+    resolutionDetails[@"directColdSceneContractAvailable"] = @(directColdSceneContractAvailable);
     resolutionDetails[@"ownerDecisionReason"] = usesExactOwnerHandoff ?
         @"exact-current-workspace-scene-capability-verified" :
         (usesWarmBootstrapHandoff ?
             @"exact-background-cross-aspect-bootstrap-handoff-v182" :
          (usesColdBootstrapHandoff ?
             @"authoritative-scene-absent-cold-bootstrap-handoff-v185" :
-            @"interactive-underlay-requires-direct-system-scene"));
+            (openRoute == MFSmallWindowOpenRouteDirectExistingScene ?
+                @"exact-background-scene-native-contract-resume" :
+                (openRoute == MFSmallWindowOpenRouteDirectColdScene ?
+                    @"cold-native-scene-without-workspace-activation" :
+                    @"interactive-underlay-requires-direct-system-scene"))));
     resolutionDetails[@"workspaceColdLaunchRequired"] = @(
         usesColdBootstrapHandoff);
     resolutionDetails[@"workspaceWarmActivationRequired"] = @(
@@ -603,7 +629,7 @@
     [self recordReportEvent:@"open-owner-classified"
                     details:[resolutionDetails copy]
                    terminal:NO];
-    NSLog(@"[MeiFlow] small-window route stage=selected-v182 contractRevision=186 bundle=%@ disposition=%lu route=%@ uniqueIdentity=%d retainedSession=%d exactRetained=%d exactExistingBackground=%d authoritativeSceneAbsent=%d sceneFrame=%@ scene=%@ handle=%@ process=%@ interactiveUnderlay=%d underlayKind=%ld underlayBundle=%@ underlayCaptured=%d crossAspectWorkspaceBootstrapRequired=%d exactHandoffCapability=%d warmCrossAspectBootstrapEligible=%d coldCrossAspectBootstrapEligible=%d currentMainOrientation=%ld currentMainBounds=%@ targetAspect=%ld workspaceWarmActivation=%d workspaceColdLaunch=%d workspaceActivation=%d assignmentTimeHandoff=1",
+    NSLog(@"[MeiFlow] small-window route stage=selected-v182 contractRevision=186 bundle=%@ disposition=%lu route=%@ uniqueIdentity=%d retainedSession=%d exactRetained=%d exactExistingBackground=%d authoritativeSceneAbsent=%d sceneFrame=%@ scene=%@ handle=%@ process=%@ interactiveUnderlay=%d underlayKind=%ld underlayBundle=%@ underlayCaptured=%d crossAspectWorkspaceBootstrapRequired=%d exactHandoffCapability=%d warmCrossAspectBootstrapEligible=%d coldCrossAspectBootstrapEligible=%d currentMainOrientation=%ld currentMainBounds=%@ targetAspect=%ld workspaceWarmActivation=%d workspaceColdLaunch=%d workspaceActivation=%d assignmentTimeHandoff=%d",
           bundleIdentifier,
           (unsigned long)ownerDisposition,
           ownerDecision,
@@ -629,7 +655,8 @@
           (long)targetOrientationAspect,
           usesWarmBootstrapHandoff,
           usesColdBootstrapHandoff,
-          usesAnyBootstrapHandoff);
+          usesAnyBootstrapHandoff,
+          usesAnyBootstrapHandoff || usesExactOwnerHandoff);
 
     if (usesWarmBootstrapHandoff) {
         [self.context.openTransaction advanceToState:
@@ -646,6 +673,20 @@
     }
 
     if (targetFullscreenOwner) {
+        if (stageTargetBeforeSourceRelease && usesExactOwnerHandoff && self.context.interactiveShrink == nil) {
+            MFSmallWindowInteractiveShrink *move=[MFSmallWindowInteractiveShrink new];
+            move.bundleIdentifier=bundleIdentifier;
+            move.ended=YES; // Programmatic Full -> floating uses the same live path.
+            self.context.interactiveShrink=move;
+        }
+        if (self.context.interactiveShrink != nil) {
+            id sourceView = [[MFSceneOwnerHandoffController sharedController]
+                nativeSourceViewForExactScene:self.context.expectedDemotionScene];
+            BOOL captured = [self.context.interactiveShrink captureSourceView:sourceView];
+            [self recordReportEvent:@"fullscreen-source-geometry-captured"
+                details:@{@"captured":@(captured), @"sourceViewPresent":@(sourceView!=nil),
+                    @"exactOwnerHandoff":@(usesExactOwnerHandoff)} terminal:NO];
+        }
         if (stageTargetBeforeSourceRelease) {
             [self.context.openTransaction advanceToState:
                 MFSmallWindowOpenTransactionStatePreparingPresenter
@@ -664,9 +705,10 @@
                   (long)self.context.surfaceLease.targetOwner,
                   (long)self.context.surfaceLease.transferPhase);
         }
-        [self beginBootstrapUnderlayRestorationForBundleIdentifier:
-                bundleIdentifier
-                                                       fromSource:source];
+        if (self.context.interactiveShrink == nil || !self.context.interactiveShrink.sourceCaptured) {
+            [self beginBootstrapUnderlayRestorationForBundleIdentifier:bundleIdentifier fromSource:source];
+        }
+
         return;
     }
     [self.context.openTransaction advanceToState:
@@ -674,7 +716,7 @@
                                 atDate:[NSDate date]];
     [self continueOpeningBundleIdentifier:bundleIdentifier
                                fromSource:source
-                          exactSceneOnly:NO];
+                          exactSceneOnly:openRoute == MFSmallWindowOpenRouteDirectExistingScene];
 }
 
 
@@ -720,51 +762,26 @@
           (long)self.context.surfaceLease.transferPhase,
           (unsigned long long)self.context.surfaceLease.generation);
     self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
-    if (exactSceneOnly &&
-        !self.context.activeOpenUsesBootstrapHandoff) {
-        [self hideStartupPlaceholder];
-        NSDictionary<NSString *, id> *skippedPlaceholder = @{
-            @"available": @NO,
-            @"route": @"not-used-for-exact-hot-scene-transfer",
-            @"reason": @"same-running-app-must-not-show-cold-launch-screen"
-        };
-        [self recordReportEvent:@"startup-representation-skipped-for-hot-transfer"
-                        details:@{
-            @"representation": skippedPlaceholder,
-            @"homeRemainsVisibleUntilFirstClientLayer": @YES
-        }
-                       terminal:NO];
-    } else if (exactSceneOnly &&
-               self.context.activeOpenUsesBootstrapHandoff) {
-        [self recordReportEvent:
-            @"startup-representation-skipped-for-bootstrap-handoff-v182"
-                        details:@{
-            @"representation": @{},
-            @"visualScope": @"none",
-            @"outsideInputPassThrough": @YES,
-            @"fullScreenCoverUsed": @NO,
-            @"largeStartupPlaceholderUsed": @NO,
-            @"reason": @"system-bootstrap-is-visible-feedback"
-        }
-                       terminal:NO];
-    } else if (!exactSceneOnly) {
-        [self showStartupPlaceholderForBundleIdentifier:bundleIdentifier];
-        [self recordReportEvent:(
-             self.context.startupPlaceholderController.window == nil ?
-             @"startup-representation-unavailable" :
-             @"startup-representation-shown")
-                        details:@{
-            @"representation":
-                self.context.startupPlaceholderController.metadata ?: @{}
-        }
-                       terminal:NO];
-    }
+    BOOL nativeColdPresentation = self.context.activeOpenRoute ==
+        MFSmallWindowOpenRouteDirectColdScene;
+    // Cold starts may stage the system's own launch UIView before issuance.
+    // No local LaunchScreen rasterization or icon substitution is used.
+    [self recordReportEvent:@"startup-native-surface-only" details:@{
+        @"bundleIdentifier":bundleIdentifier,
+        @"staticRepresentationUsed":@NO,
+        @"waitingDisplay":nativeColdPresentation ? @"system-native-startup-view-if-available" : @"existing-underlay"
+    } terminal:NO];
 
     MFSmallWindowShellPresenter *presenter = [MFSmallWindowShellPresenter new];
     [presenter setSystemSwitcherVisuallyOccluded:
         self.router.switcherVisualOcclusionActive
                                           reason:@"presenter-created"];
     presenter.defersInitialRevealUntilClientLayer = YES;
+    presenter.interactiveShrink = self.context.interactiveShrink;
+    presenter.launcherAppSelectionExpanded = self.launcherController.appSelectionExpanded;
+    presenter.initialRevealPreservesGeometry = nativeColdPresentation;
+    presenter.nativeStartupStartsMinimized = self.context.pendingInitialPresentation == MFSmallWindowInitialPresentationMini;
+    presenter.nativeStartupMiniOnLeft = self.context.pendingMiniAnchorSideValid && self.context.pendingMiniAnchorSide == MFSmallWindowMiniAnchorSideLeft;
     id<MFSceneSessionProviding> openingProvider = nil;
     if (exactSceneOnly &&
         self.context.activeOpenUsesSceneSurfaceHandoff) {
@@ -773,12 +790,20 @@
                     expectedHandle:self.context.expectedDemotionHandle
              expectedClientProcess:
                 self.context.expectedDemotionClientProcess];
+    } else if (self.context.activeOpenRoute == MFSmallWindowOpenRouteDirectExistingScene) {
+        openingProvider = [[MFExistingSceneSessionProvider alloc]
+            initWithExpectedScene:self.context.expectedDemotionScene
+            handle:self.context.expectedDemotionHandle
+            clientProcess:self.context.expectedDemotionClientProcess];
+    } else if (self.context.activeOpenRoute == MFSmallWindowOpenRouteDirectColdScene) {
+        openingProvider = [[MFIOS17SceneSessionProvider alloc] initForNativeColdStart];
     } else {
         openingProvider = self.sessionProvider;
     }
     MFSmallWindowCoordinator *coordinator = [[MFSmallWindowCoordinator alloc]
         initWithSessionProvider:openingProvider presenter:presenter];
-    self.context.presenter = presenter;
+    [self replacePresenter:presenter inContext:self.context];
+    [self.router reconcileContentLayoutForWorker:self state:nil];
     self.context.coordinator = coordinator;
     self.context.activeHostRevealed = NO;
     self.context.nativeOrientationPresenterRefreshAttempted = NO;
@@ -804,6 +829,19 @@
     __weak typeof(self) weakSelf = self;
     __weak MFSmallWindowSessionContext *weakCallbackContext = callbackContext;
     __weak MFSmallWindowCoordinator *weakCallbackCoordinator = coordinator;
+    __weak MFSmallWindowShellPresenter *weakInputPresenter = presenter;
+    presenter.globalInputExclusionRectsProvider = ^NSArray<NSValue *> *{
+        __strong typeof(weakSelf) self = weakSelf;
+        return [self.router globalInputExclusionRectsForPresenter:weakInputPresenter] ?: @[];
+    };
+    presenter.yieldToWorkspaceRequestHandler = ^{
+        __strong typeof(weakSelf) self = weakSelf;
+        MFSmallWindowSessionContext *context = weakCallbackContext;
+        MFSmallWindowCoordinator *callbackCoordinator = weakCallbackCoordinator;
+        if ([self validateCallbackContext:context generation:callbackGeneration coordinator:callbackCoordinator]) {
+            [self.router requestRoleChangeForWorker:self action:MFSmallWindowRoleActionYieldToWorkspace];
+        }
+    };
     presenter.minimizeRequestHandler = ^{
         __strong typeof(weakSelf) self = weakSelf;
         MFSmallWindowSessionContext *context = weakCallbackContext;
@@ -821,6 +859,9 @@
         if ([self validateCallbackContext:context
                                generation:callbackGeneration
                               coordinator:callbackCoordinator]) {
+            // Public open admission makes this tap a fresh user intent. The
+            // original source remains diagnostic provenance, never authority
+            // to resume the notification that originally created this window.
             [self.router openBundleIdentifier:context.bundleIdentifier
                                    fromSource:callbackCoordinator.activeRequest.source];
         }
@@ -852,7 +893,8 @@
         if ([self validateCallbackContext:context
                                generation:callbackGeneration
                               coordinator:callbackCoordinator]) {
-            [self enterFullscreen];
+            [self.router requestRoleChangeForWorker:self
+                action:MFSmallWindowRoleActionFullscreen];
         }
     };
     presenter.closeRequestHandler = ^{
@@ -886,6 +928,9 @@
         if ([self validateCallbackContext:context
                                generation:callbackGeneration
                               coordinator:callbackCoordinator]) {
+            if ([event isEqualToString:@"dock-user-conversation-selection"]) {
+                [self prepareForUserDockSelectionFromWorker:self];
+            }
             [self recordReportEvent:event details:details terminal:NO];
         }
     };
@@ -896,7 +941,7 @@
     };
 
     MFSmallWindowRequest *request = [[MFSmallWindowRequest alloc]
-        initWithRequestIdentifier:NSUUID.UUID.UUIDString
+        initWithRequestIdentifier:self.context.operationRequestIdentifier
                  bundleIdentifier:bundleIdentifier
            conversationIdentifier:
             self.context.pendingNotificationConversationIdentifier
@@ -913,7 +958,7 @@
             return;
         }
         if (error != nil || hostView == nil) {
-            [self hideStartupPlaceholder];
+
             NSLog(@"[MeiFlow] small-window stage=open-failed source=%@ error=%@",
                   MFSmallWindowRequestSourceName(source),
                   error);
@@ -1064,12 +1109,15 @@
                             details:@{@"anchorSide": anchorLeft ? @"left" : @"right"}
                            terminal:NO];
         }
-        // Initial Mini must reach its fixed left/right anchor before the local
-        // launch card is aligned. Lightweight and Mini then crossfade from the
-        // exact same unified role geometry as the live Shell.
-        [self reconcileStartupPlaceholderForBundleIdentifier:bundleIdentifier
-                                        nativeHostSize:hostView.bounds.size
-                                             presenter:context.presenter];
+        if (context.interactiveShrink.sourceCaptured && !context.bootstrapUnderlayRestoreIssued) {
+            if (![context.presenter beginInteractiveShrinkPreview]) {
+                [self abortFloatingOpenForCoordinator:callbackCoordinator bundleIdentifier:bundleIdentifier
+                    reason:@"interactive-live-preview-unavailable" details:@{} restoreFullscreen:YES];
+                return;
+            }
+            [self beginBootstrapUnderlayRestorationForBundleIdentifier:bundleIdentifier fromSource:source];
+        }
+        // Initial geometry/role belongs directly to the real native Host.
         [context.openTransaction advanceToState:
             MFSmallWindowOpenTransactionStateWaitingSurface
                                 atDate:[NSDate date]];
@@ -1096,11 +1144,11 @@
         context.surfaceReadinessScheduleGeneration += 1;
         context.surfaceReadinessPollIndex = 0;
         context.surfaceReadinessStartedAt = [NSDate date];
-        context.stagedHostGeometryReconciled = NO;
+        context.stagedHostGeometryReconciled = context.interactiveShrink.sourceCaptured && context.presenter.hostRevealed;
         [self recordReportEvent:@"client-surface-wait-started"
                         details:@{
             @"bundleIdentifier": bundleIdentifier,
-            @"representation": context.startupPlaceholderController.metadata ?: @{},
+            @"representation": @{},
             @"shell": [context.presenter diagnosticSnapshot]
         }
                        terminal:NO];

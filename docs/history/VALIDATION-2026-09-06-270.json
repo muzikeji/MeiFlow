@@ -1,0 +1,71 @@
+{
+  "candidate": "0.8.8-270",
+  "baseline_candidate": "0.8.8-269",
+  "head": "301a9b1808d8e00462d4e9fe596b5f8bb2c43245",
+  "checks": {
+    "tests": {
+      "exit_code": 0,
+      "duration_seconds": 120.98,
+      "log": "/tmp/meiflow-270-full-tests.log"
+    },
+    "source_files": 663,
+    "previous_tests": [
+      {
+        "exit_code": 1,
+        "duration_seconds": 61.61,
+        "log": "/tmp/meiflow-270-full-tests-attempt1.log"
+      },
+      {
+        "exit_code": 1,
+        "duration_seconds": 72.91,
+        "log": "/tmp/meiflow-270-full-tests-attempt2.log"
+      },
+      {
+        "exit_code": 0,
+        "duration_seconds": 121.52,
+        "log": "/tmp/meiflow-270-tests-before-auth-fix.log"
+      }
+    ],
+    "build": {
+      "exit_code": 0,
+      "duration_seconds": 19.54,
+      "log": "/tmp/meiflow-270-build.log"
+    },
+    "source_manifest_unchanged": true,
+    "previous_build": [
+      {
+        "exit_code": 0,
+        "duration_seconds": 19.82,
+        "log": "/tmp/meiflow-270-build-before-auth-fix.log"
+      }
+    ]
+  },
+  "package": "packages/com.xcode.meiflow_0.8.8-270_iphoneos-arm64e.deb",
+  "size": 891322,
+  "sha256": "694c02106d3ca5147294f704e2b0fede46512589ae97e288566d58ad1b77e20e",
+  "binaries": [
+    {
+      "path": "Library/MobileSubstrate/DynamicLibraries/MeiFlow.dylib",
+      "architecture": "arm64e",
+      "uuid": "F81D2ABE-AA45-3EB8-BB9B-B6AE15EAFD8D"
+    },
+    {
+      "path": "Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs",
+      "architecture": "arm64e",
+      "uuid": "E57AF453-D5F3-3565-887F-F4D925277B46"
+    }
+  ],
+  "plist_count": 9,
+  "device_validation": false,
+  "checked_source_count": 663,
+  "log_sha256": {
+    "tests": "9154413f6bf5a944854b06b0f23f44bee947ba7c16b7e2ebca32dc1b747816c8",
+    "build": "99c82aad59031b7b916e6c640e7587c3cae2dad9d7b86b5f3b19932e172af8d3"
+  },
+  "documentation": {
+    "files": 8,
+    "local_links": 71,
+    "passed": true,
+    "errors": []
+  }
+}

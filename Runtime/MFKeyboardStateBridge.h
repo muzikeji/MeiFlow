@@ -20,9 +20,18 @@ MFKeyboardFrameAcceptedCandidate(
     NSDate *receivedAt
 );
 
+/// A dismissal notification carries its original request/owner tuple in userInfo.
+FOUNDATION_EXPORT NSDictionary<NSString *, id> * _Nullable
+MFKeyboardDismissalAcceptedCandidate(
+    NSDictionary<NSString *, id> * _Nullable candidate,
+    NSDictionary<NSString *, id> * _Nullable keyboardState,
+    NSString *clientBundleIdentifier, NSDate *receivedAt
+);
+
 @interface MFKeyboardStateBridge : NSObject
 + (void)publishExternalizationState:(NSDictionary<NSString *, id> *)state;
 + (void)startClientForBundleIdentifier:(NSString *)bundleIdentifier;
++ (void)refreshClientState;
 + (void)publishFrame:(NSDictionary<NSString *, id> *)frame;
 + (void)requestDismissalForActiveTarget;
 + (nullable NSDictionary<NSString *, id> *)latestExternalizationState;

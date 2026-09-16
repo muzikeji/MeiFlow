@@ -1,3 +1,17 @@
+- (BOOL)allowsFullscreenBarrageForBundleIdentifier:(NSString *)bundleIdentifier {
+    if (!NSThread.isMainThread || !self.routerMode || bundleIdentifier.length == 0) return NO;
+    NSString *frontmost = nil;
+    if (MFResolveFrontmostApplication(&frontmost, NULL) != MFFrontmostApplicationResolutionStateApplication ||
+        ![frontmost isEqualToString:bundleIdentifier] ||
+        MFResolveMainDisplayOrientation(NULL) != MFMainDisplayOrientationResolutionStateLandscape) return NO;
+    BOOL switcherResolved = NO;
+    if (MFSystemAppSwitcherIsActive(&switcherResolved, NULL)) return NO;
+    MFSmallWindowService *worker = self.workersByBundle[bundleIdentifier];
+    if (worker == nil) return YES;
+    MFSmallWindowSessionRecord *record = [self.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
+    return record.workspaceFullRetained && !record.isTransitionInFlight && !worker.context.isTransitionInFlight;
+}
+
 + (instancetype)sharedService {
     static MFSmallWindowService *service;
     static dispatch_once_t onceToken;
@@ -12,7 +26,7 @@
                   maximumHistoryBytes:2 * 1024 * 1024
                 maximumHistoryEntries:8];
         service.sessionRegistry = [[MFSmallWindowSessionRegistry alloc]
-            initWithMaximumFloatingSessionCount:2];
+            initWithMaximumFloatingSessionCount:3];
         service.workersByBundle = [NSMutableDictionary dictionary];
         service.pendingOpenRequests = [NSMutableArray array];
         service.pendingCloseRequests = [NSMutableArray array];
@@ -60,19 +74,10 @@
                                                         reason:reason ?: @""];
     NSUInteger presenterCount = 0;
     NSUInteger appliedCount = 0;
-    NSUInteger startupPlaceholderCount = 0;
     NSMutableArray<NSDictionary<NSString *, id> *> *presenters =
         [NSMutableArray array];
     for (MFSmallWindowService *worker in
             [self.workersByBundle.allValues copy]) {
-        MFPassThroughWindow *startupPlaceholderWindow =
-            worker.context.startupPlaceholderController.window;
-        if (startupPlaceholderWindow != nil &&
-            !startupPlaceholderWindow.hidden) {
-            [worker.context.startupPlaceholderController
-                setSystemSwitcherVisuallyOccluded:occluded];
-            startupPlaceholderCount += 1;
-        }
         MFSmallWindowShellPresenter *presenter = worker.context.presenter;
         if (presenter == nil) {
             continue;
@@ -132,11 +137,13 @@
           (unsigned long)appliedCount,
           @{
               @"presenters": [presenters copy],
-              @"startupPlaceholderCount": @(startupPlaceholderCount),
+              @"startupPlaceholderCount": @0,
               @"authorityResolved": @(authorityResolved),
               @"authorityActive": @(authorityActive),
               @"authority": authorityDetails ?: @{}
           });
+    [self reconcileCameraAccessScope];
+    [self schedulePendingFloatingIntentDrain];
 }
 
 - (void)handleSystemAppSwitcherStateDidChangeNotification:
@@ -194,6 +201,9 @@
             MFSystemOverlayObserveCoverSheetHidden();
         }
     }
+    // CoverSheet/Control Center and keyboard windows also deliver these
+    // public visibility/key notifications. Recheck deferred actions later.
+    [self schedulePendingFloatingIntentDrain];
     if (!MFSmallWindowIsMainSwitcherWindow(window)) {
         return;
     }
@@ -309,6 +319,9 @@
                     MFSceneStateDidChangeNotification
                              object:nil];
     MFSmallWindowSynchronizePreferences();
+    [notificationCenter addObserver:self selector:@selector(handleAppDiagnosticPulse:) name:MFAppDiagnosticPulseDidReceiveNotification object:nil];
+    [notificationCenter addObserver:self selector:@selector(handleForegroundDisplayStateDidChangeNotification:)
+        name:MFContentLayoutDidChangeNotification object:nil];
     // Remove obsolete report keys from older releases; normal preferences are
     // intentionally left untouched.
     CFPreferencesSetAppValue(
@@ -449,16 +462,52 @@
                                           anchorSideValid:anchorSideValid
                                                   attempt:0];
     };
-    self.launcherController.fullscreenShrinkHandler = ^(
-        NSString *bundleIdentifier,
-        MFSmallWindowLauncherMiniAnchorSide side
-    ) {
-        MFSmallWindowMiniAnchorSide contextSide =
-            side == MFSmallWindowLauncherMiniAnchorSideLeft ?
-                MFSmallWindowMiniAnchorSideLeft :
-                MFSmallWindowMiniAnchorSideRight;
-        [weakSelf shrinkFullscreenBundleIdentifier:bundleIdentifier
-                                  toMiniAnchorSide:contextSide];
+    self.launcherController.appSelectionExpansionHandler = ^(BOOL expanded) {
+        __strong typeof(weakSelf) self = weakSelf;
+        for (MFSmallWindowService *worker in [self.workersByBundle.allValues copy]) {
+            worker.context.presenter.launcherAppSelectionExpanded = expanded;
+        }
+    };
+    self.launcherController.fullscreenShrinkProgressHandler = ^(MFFullscreenShrinkGestureRecognizer *gesture) {
+        __strong typeof(weakSelf) self = weakSelf;
+        BOOL sameIntent = self.lastFullscreenShrinkRecognizer == gesture &&
+            self.lastFullscreenShrinkIntentSequence == gesture.intentSequence;
+        if (!sameIntent && self.interactiveShrink != nil) {
+            [self.interactiveShrink publishProgress:self.interactiveShrink.progress ended:NO cancelled:YES];
+            self.interactiveShrink = nil;
+        }
+        BOOL begin = gesture.intentCommitted && gesture.latchedBundleIdentifier.length > 0 &&
+            (gesture.state == UIGestureRecognizerStateBegan || gesture.state == UIGestureRecognizerStateChanged ||
+             gesture.state == UIGestureRecognizerStateEnded) && self.interactiveShrink == nil && !sameIntent;
+        if (begin) {
+            // UIKit may coalesce Began/Ended in one input turn. The existing
+            // root router owns environmental deferral; do not drop its intent here.
+            self.lastFullscreenShrinkRecognizer = gesture;
+            self.lastFullscreenShrinkIntentSequence = gesture.intentSequence;
+            MFSmallWindowInteractiveShrink *interaction = [MFSmallWindowInteractiveShrink new];
+            interaction.bundleIdentifier = gesture.latchedBundleIdentifier;
+            CGFloat travel = MAX(1.0, gesture.displayStartPoint.y -
+                CGRectGetHeight(gesture.displayBounds) * 0.22);
+            interaction.progress = MFSmallWindowInteractiveTrackingProgress(
+                -gesture.displayTranslation.y, travel);
+            interaction.releaseVelocity = -gesture.displayVelocity.y / travel;
+            self.interactiveShrink = interaction;
+            [self shrinkFullscreenBundleIdentifier:interaction.bundleIdentifier
+                toMiniAnchorSide:gesture.targetSide == MFFullscreenShrinkTargetSideLeft
+                    ? MFSmallWindowMiniAnchorSideLeft : MFSmallWindowMiniAnchorSideRight];
+        }
+        MFSmallWindowInteractiveShrink *interaction = self.interactiveShrink;
+        if (![interaction.bundleIdentifier isEqualToString:gesture.latchedBundleIdentifier]) return;
+        CGFloat travel = MAX(1.0, gesture.displayStartPoint.y -
+            CGRectGetHeight(gesture.displayBounds) * 0.22);
+        CGFloat interactiveProgress = MFSmallWindowInteractiveTrackingProgress(
+            -gesture.displayTranslation.y,
+            travel);
+        interaction.releaseVelocity = -gesture.displayVelocity.y / travel;
+        [interaction publishProgress:interactiveProgress
+            ended:gesture.state == UIGestureRecognizerStateEnded
+            cancelled:gesture.state == UIGestureRecognizerStateCancelled || gesture.state == UIGestureRecognizerStateFailed];
+        if (interaction.ended || interaction.cancelled) self.interactiveShrink = nil;
     };
     self.launcherController.interactionEventHandler = ^(
         NSString *event,
@@ -624,6 +673,25 @@
                    terminal:NO];
 }
 
+- (void)reconcileContentLayoutForWorker:(MFSmallWindowService *)worker state:(NSDictionary *)state {
+    MFSmallWindowSessionContext *context=worker.context;
+    if(!context||context.sceneDestructionInvalidated||self.workersByBundle[context.bundleIdentifier]!=worker||context.presenter.liveDismissalStarted)return;
+    if(state&&![state[@"bundleIdentifier"]isEqual:context.bundleIdentifier])return;
+    id<MFHostedSceneSession> session=context.coordinator.activeSession;
+    id scene=[session respondsToSelector:@selector(sceneObject)]?session.sceneObject:context.expectedDemotionScene;
+    NSString *sceneID=MFContentLayoutObject(scene,@"identifier");NSInteger pid=MFContentLayoutScenePID(scene);
+    if(![sceneID isKindOfClass:NSString.class]||sceneID.length==0||pid<=0)return;
+    if(!state)state=[MFSceneStateBridge contentLayoutStateForBundle:context.bundleIdentifier scene:sceneID pid:pid];
+    NSDictionary *layout=state[@"contentLayout"];
+    if(!layout||![state[@"active"]boolValue]||![state[@"bundleIdentifier"]isEqual:context.bundleIdentifier]||
+       ![state[@"sceneIdentifier"]isEqual:sceneID]||[layout[@"sourcePID"]integerValue]!=pid)return;
+    uint64_t generation=[state[@"geometryGeneration"]unsignedLongLongValue];
+    if(context.contentLayoutPID==pid&&generation<=context.contentLayoutGeneration)return;
+    context.contentLayoutPID=pid;context.contentLayoutGeneration=generation;
+    NSLog(@"[MeiFlow] content-layout-owned bundle=%@ scene=%@ pid=%ld generation=%llu",context.bundleIdentifier,sceneID,(long)pid,(unsigned long long)generation);
+    [context.presenter queueContentLayout:layout];
+}
+
 - (void)handleForegroundDisplayStateDidChangeNotification:
         (NSNotification *)notification {
     if (![NSThread isMainThread]) {
@@ -634,12 +702,16 @@
         return;
     }
     if (!self.routerMode ||
-        ![notification.name isEqualToString:
-            MFSceneStateDidChangeNotification]) {
+        (![notification.name isEqualToString:MFSceneStateDidChangeNotification] &&
+         ![notification.name isEqualToString:MFContentLayoutDidChangeNotification])) {
         return;
     }
     for (MFSmallWindowService *worker in
             [self.workersByBundle.allValues copy]) {
+        if([notification.name isEqual:MFContentLayoutDidChangeNotification]) {
+            [self reconcileContentLayoutForWorker:worker state:notification.userInfo];
+            continue;
+        }
         [worker.context.presenter reconcileDisplayWorkspaceForReason:
             @"foreground-bridge-state-v129"];
         MFSmallWindowCoordinator *coordinator =

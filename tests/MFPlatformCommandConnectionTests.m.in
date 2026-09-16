@@ -1,0 +1,78 @@
+#import <Foundation/Foundation.h>
+#include <assert.h>
+typedef void(^MFPlatformQuickReplyClientCommandHandler)(NSString*,void(^)(BOOL,NSString*));
+typedef void(^MFPlatformQuickReplyClientNotificationIdentityHandler)(NSData*,NSArray*,void(^)(NSString*,NSString*));
+static NSString * const MFPlatformCommandKindActivation=@"activation",*const MFPlatformCommandKindNotificationLookup=@"notification-lookup";
+static int const MFPlatformQuickReplyFetchMessageID=1,MFPlatformQuickReplyAckMessageID=2,MFPlatformQuickReplyNotificationLookupAckMessageID=3;
+static CFIndex const MFPlatformQuickReplyMaximumControlBytes=4096;
+static dispatch_queue_t MFPlatformClientQueue;
+static NSString *MFPlatformClientServerNonce,*MFPlatformClientIdentifier=@"test",*MFPlatformClientActiveRequestIdentifier;
+static MFPlatformQuickReplyClientCommandHandler MFPlatformClientCommandHandlerBlock;
+static MFPlatformQuickReplyClientNotificationIdentityHandler MFPlatformClientNotificationIdentityHandlerBlock;
+static NSDictionary *command;
+static NSMutableArray *nativeCalls,*acknowledgements;
+static NSUInteger lookups;
+static void(^heldActivation)(BOOL,NSString*);
+static void(^heldLookup)(NSString*,NSString*);
+static NSString *oldID,*oldHandle,*newID,*newHandle,*mode;
+@interface MFPlatformQuickReplyTransport:NSObject
++ (void)revalidateClientConnection:(NSNotification*)notification;
+@end
+@implementation MFPlatformQuickReplyTransport
++ (void)revalidateClientConnection:(NSNotification*)notification {(void)notification;abort();}
+@end
+static BOOL MFPlatformClientHandshake(void){return YES;}
+static NSDictionary *MFPlatformClientAuthenticatedRequest(NSString *op,NSDictionary *extra){NSMutableDictionary *r=[extra mutableCopy];r[@"op"]=op;r[@"serverNonce"]=MFPlatformClientServerNonce;return r;}
+static BOOL MFPlatformIsUUID(id x){return [x isKindOfClass:NSString.class]&&[[NSUUID alloc]initWithUUIDString:x]!=nil;}
+static BOOL MFPlatformNotificationChallengeValuesValid(NSData*k,NSArray*t){return k.length==32&&t.count==1;}
+static BOOL MFPlatformNotificationLookupReasonValid(id x){return [x isEqual:@"not-found"];}
+static BOOL MFPlatformIsBoolean(id x){return x&&CFGetTypeID((__bridge CFTypeRef)x)==CFBooleanGetTypeID();}
+static BOOL MFPlatformBoundedString(id x,BOOL empty,NSUInteger a,NSUInteger b){(void)empty;(void)a;(void)b;return [x isKindOfClass:NSString.class];}
+static NSDictionary *MFPlatformClientSend(int message,NSDictionary *request,CFIndex a,CFIndex b){
+ (void)a;(void)b;if(message==1)return command?:@{@"status":@"ok",@"hasCommand":@NO};
+ [acknowledgements addObject:[request copy]];
+ if([request[@"requestID"]isEqual:command[@"requestID"]]){command=nil;return @{@"status":@"ok"};}
+ return @{@"status":@"rejected"};
+}
+/* COMMANDS */
+static NSDictionary *makeCommand(BOOL old,BOOL lookup,double ttl){
+ return @{@"status":@"ok",@"hasCommand":@YES,@"requestID":old?oldID:newID,@"opaqueHandle":old?oldHandle:newHandle,
+  @"commandKind":lookup?@"notification-lookup":@"activation",@"challengeKey":[NSMutableData dataWithLength:32],
+  @"candidateTokens":@[[NSMutableData dataWithLength:32]],@"expiresAt":[NSDate dateWithTimeIntervalSinceNow:ttl]};
+}
+static void pump(void){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.03]];}
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);mode=@(argv[1]);BOOL during=[mode hasPrefix:@"during"],expired=[mode hasPrefix:@"expired"],current=[mode isEqual:@"current"],lookup=[mode hasSuffix:@"lookup"];
+ oldID=NSUUID.UUID.UUIDString;newID=NSUUID.UUID.UUIDString;oldHandle=NSUUID.UUID.UUIDString;newHandle=NSUUID.UUID.UUIDString;
+ MFPlatformClientServerNonce=NSUUID.UUID.UUIDString;MFPlatformClientQueue=dispatch_queue_create("test.command-connection",DISPATCH_QUEUE_SERIAL);
+ nativeCalls=[NSMutableArray new];acknowledgements=[NSMutableArray new];
+ command=makeCommand(YES,lookup,expired?.01:3);
+ MFPlatformClientCommandHandlerBlock=^(NSString *handle,void(^done)(BOOL,NSString*)){
+  [nativeCalls addObject:handle];
+  if(during&&[handle isEqual:oldHandle])heldActivation=[done copy];else done(YES,@"completed");
+ };
+ MFPlatformClientNotificationIdentityHandlerBlock=^(__unused NSData*k,__unused NSArray*t,void(^done)(NSString*,NSString*)){
+  lookups++;if(during)heldLookup=[done copy];else done(nil,@"not-found");
+ };
+ // Hold the App main queue while the real client fetch schedules native work.
+ dispatch_sync(MFPlatformClientQueue,^{MFPlatformClientFetchCommand();});
+ if(current){pump();dispatch_sync(MFPlatformClientQueue,^{});assert(nativeCalls.count==1&&acknowledgements.count==1);puts("PASS current command");return 0;}
+ if(during)pump();
+ if(expired)[NSThread sleepForTimeInterval:.03];
+ dispatch_sync(MFPlatformClientQueue,^{
+  if(!expired)MFPlatformClientServerNonce=NSUUID.UUID.UUIDString;
+  command=makeCommand(NO,NO,3);MFPlatformClientFetchCommand();
+ });
+ if(during){
+  pump();assert(nativeCalls.count==(lookup?0u:1u) && "issued native work must keep its slot until it completes");
+  if(lookup)heldLookup(nil,@"not-found");else heldActivation(YES,@"completed");
+ }
+ for(NSUInteger i=0;i<8;i++){pump();dispatch_sync(MFPlatformClientQueue,^{});}
+ assert(nativeCalls.count==((during&&!lookup)?2u:1u) && [nativeCalls.lastObject isEqual:newHandle] &&
+        "an unissued command from a retired connection must not invoke the native handler");
+ assert(lookups==((during&&lookup)?1u:0u));
+ assert(acknowledgements.count==1 && [acknowledgements[0][@"requestID"]isEqual:newID] &&
+        "old work cannot acknowledge under the replacement connection's authentication");
+ assert(MFPlatformClientActiveRequestIdentifier==nil);
+ printf("PASS command connection %s\n",mode.UTF8String);
+}return 0;}

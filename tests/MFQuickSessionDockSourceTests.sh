@@ -153,9 +153,9 @@ assert_sequence_five "$MF_DOCK_SOURCE" \
     '(dockWidth - pitch * (CGFloat)renderableItemCount) * 0.5' \
     "one through four items must center while five fills the Dock"
 assert_sequence_five "$MF_DOCK_SOURCE" \
-    'CGFloat contentExtent = count > MFQuickSessionDockVisibleSlotCount' \
-    '? pitch * (CGFloat)count : extent;' \
+    'CGFloat contentExtent = MAX(extent,pitch*count);' \
     'self.scrollView.contentSize = vertical' \
+    'self.scrollView.scrollEnabled = count > slots;' \
     'control.frame = vertical' \
     'leadingInset + pitch * (CGFloat)index' \
     "six or more items must form one continuous strip on either axis"
@@ -376,15 +376,15 @@ assert_sequence_five "$MF_DOCK_SOURCE" \
     'UIPanGestureRecognizer *blacklistGesture =' \
     'blacklistGesture.delegate = self;' \
     'requireGestureRecognizerToFail:blacklistGesture' \
-    'translation.y < MFQuickSessionDockBlacklistMinimumTranslation' \
+    'if (outward < MFQuickSessionDockBlacklistMinimumTranslation' \
     'self.blacklistRequestHandler(item.opaqueSessionHandle);' \
     "downward blacklist must be direction locked and preserve horizontal scroll"
 assert_sequence "$MF_PRESENTER_SOURCE" \
+    'void (^requestHandler)(NSString *) = [self.quickSessionBlacklistRequestHandler copy];' \
     'alertControllerWithTitle:@"隐藏这个会话头像？"' \
     'actionWithTitle:@"加入黑名单"' \
-    'weakSelf.quickSessionBlacklistRequestHandler' \
-    'handler(handle);' \
-    "Presenter must confirm before emitting the blacklist mutation"
+    'requestHandler(handle);' \
+    "Presenter must confirm through the original guarded handler"
 excludes "$MF_PREFS_ROOT" '<string>QuickReplyFrequentSessionsEnabled</string>' \
     "settings must not expose the removed frequent-session switch"
 contains "$MF_PREFS_ROOT" '<string>MFConversationBlacklistPlatformsController</string>' \
@@ -526,11 +526,11 @@ assert_sequence_five "$MF_PRESENTER_SOURCE" \
     "all unstable Presenter modes must hide and disable Dock input"
 assert_sequence_five "$MF_DOCK_SOURCE" \
     '- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {' \
-    'self.displayItems.count >= MFQuickSessionDockVisibleSlotCount' \
-    'CGFloat leadingInset = self.displayItems.count >=' \
+    'if (self.displayItems.count >= slots) return YES;' \
+    'CGFloat leadingInset = vertical ? 0.0 :' \
     'pitch * (CGFloat)self.displayItems.count,' \
     'return CGRectContainsPoint(occupiedSlots, point);' \
-    "Dock ownership must cover all five-plus slots but only centered occupied slots below five"
+    "Dock ownership must follow occupied slots; vertical short lists start at the top"
 assert_sequence_five "$MF_PRESENTER_SOURCE" \
     '- (BOOL)quickSessionDockOwnsPointInOverlay:(CGPoint)point {' \
     'CGRectContainsPoint(hitFrame, point)' \
@@ -543,11 +543,14 @@ assert_sequence_five "$MF_PRESENTER_SOURCE" \
     'CGPoint location = [touch locationInView:self.overlayWindow];' \
     '[self quickSessionDockOwnsPointInOverlay:location]' \
     'return NO;' \
-    'gestureRecognizer == self.bottomIndicatorDoubleTapGesture' \
+    'gestureRecognizer == self.topDragGesture' \
     "owned Dock touches must be excluded before existing gestures arbitrate"
+contains "$MF_PRESENTER_SOURCE" \
+    'return [owner quickSessionDockOwnsPointInOverlay:overlayPoint];' \
+    "Lightweight system input must honor actual occupied Dock slots"
 assert_sequence_five "$MF_PRESENTER_SOURCE" \
     'CGPoint candidate = candidateValue.CGPointValue;' \
-    'CGRectContainsPoint(self.shellView.frame, candidate)' \
+    'CGRectContainsPoint(self.shellView.frame, chromePoint)' \
     '[self quickSessionDockOwnsPointInOverlay:candidate]' \
     'continue;' \
     'outsideCandidateCount += 1;' \

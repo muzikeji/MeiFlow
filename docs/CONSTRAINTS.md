@@ -1,9 +1,9 @@
 # MeiFlow 长期开发约束
 
-更新日期：2026-09-03
+更新日期：2026-09-13
 适用范围：源码、配置、测试、文档、构建、设备取证、发布和 Git 操作
 
-本文只保存跨候选持续生效的规则。当前实现见 [ARCHITECTURE.md](ARCHITECTURE.md)，当前问题见 [DEVELOPMENT.md](DEVELOPMENT.md)，失败方向见 [PITFALLS.md](PITFALLS.md)。包序号、SHA、临时目录、一次性日志时间线和旧候选状态不得写入本文。
+本文只保存跨候选持续生效的规则。当前实现见 [ARCHITECTURE.md](ARCHITECTURE.md)，当前动画合同见 [ANIMATION-DIAGNOSTICS-2026-09-11.md](history/ANIMATION-DIAGNOSTICS-2026-09-11.md)，当前问题见 [DEVELOPMENT.md](DEVELOPMENT.md)，失败方向见 [PITFALLS.md](PITFALLS.md)。包序号、SHA、临时目录、一次性日志时间线和旧候选状态不得写入本文。
 
 ## 1. 事实与证据
 
@@ -56,14 +56,11 @@
 - 当前 filter 允许 `SpringBoard + com.apple.UIKit` 广注入，并精确加入 `com.tencent.mqq.notificationService` 和 `com.tencent.xin.WeChatNotificationServiceExtension`。`%ctor` 必须维持按进程窄启动；两个 extension 分支均必须在任何普通 App/runtime 启动前返回。
 - 普通 App 只启动 Barrage/Scene/Keyboard client；不得启动 SpringBoard server 或 SmallWindow Service。
 - QuickReply 平台入口必须同时校验 exact bundle、process name 和非 extension。
-- QQ Notification Service 必须同时校验 exact bundle、`QQNotificationService` process 和 `.appex`；E0/E0.1 只允许只读 payload/`acme` shape probe，禁止启动 App/SpringBoard 运行时、修改 notification 或写共享 identity。
-- 微信 8.0.76.36 Notification Service 的 outer `NotificationService` 和 inner `ChatMessageIntentHandler` 合同只来自当前 UUID/SHA 二进制。255 E0 只允许精确 bundle/process/`.appex` 门和值无关、有界 inner 只读探针；原 content/userInfo/handler 必须原样转发一次。设备已确认好友 `userInfo[@"u"]` 为长度 19、群聊为长度 20 的非空无控制字符字符串；长度本身不得用于识别会话，原值只允许进入 notification pseudonym 计算。
-- 微信 256 E1a 中主微信是 `group.com.tencent.xin` material 唯一 writer，extension 只读；`wxnp1` notification HMAC 必须与长期 stable pseudonym 域隔离。最终 content 只能在副本增加 exact version/key ID/32-byte pseudonym，原 `u` 不得进入 envelope、IPC 或日志。SpringBoard 观察到微信 namespace 后禁止 generic fallback。好友与群聊冷启动样本均已在 263 条 current records 中唯一匹配。
-- 微信 257 E1b 只允许合法 current UUID 与 resolver `matched` 的一致组合返回原 `clientRecordID` 和 `activationAllowed=1`。零/多匹配、非法 UUID、无效 challenge、未知 record、record/reason 不一致、过期或 generation replacement 必须负终结；不得恢复 dry-run 与 activation 双 policy、长度识别或通用 token fallback。最终成功仍取决于 SourceRelativeRouter 的 contact/navigation/window/scene/stack/top settle，不能以 resolver 命中代替 route ACK。
-- QQ `acme` 的两段 protobuf、三段普通样本和至少四段 AV 合同必须分开；不得把 AV `%10` 群规则或两段 protobuf 字段套到三段消息。
-- QQ E1a 只允许主 QQ 把现有 key/key ID 镜像到 app group；extension 只能读取。最终 content 只能在副本中增加 version/key ID/32-byte pseudonym 三项，原始 `acme` 分量不得进入新增字段、IPC 或日志。
-- extension native recent list 已在 QQ 前台刷新后证实为空，相关读取已删除，不能通过 `getListReload` 恢复。QQ 好友/群聊都必须由主 QQ 当前 live inventory 的全类型唯一匹配和 `chatType` 判定完成。
-- 只有在 resolver reason 精确为 `matched`、record ID 仍属于当前 inventory 且对应 `chatType=1/2` 时才可返回 `clientRecordID`。C2C/group 必须走分立的已验证原生 route，settle 同时比对 `chatType + peerUIN`；多匹配、未知 record、reason/record 组合不一致和跨类型碰撞全部负 ACK。
+- QQ/微信通知扩展必须校验 exact bundle、process 和 `.appex`，原始 handler 不重复转发；不得启动 Barrage、Keyboard、SmallWindow 或完整平台 runtime。
+- 主 App 是其 notification key material 的唯一 writer，extension 只读取该 material。合法输入下，extension 只在最终 notification content 的副本中追加 version/key ID/32-byte pseudonym；失败原样转发。不得把当前实现描述成只读 E0 或旧 dry-run。
+- 微信 inner `userInfo[@"u"]` 只进入 notification pseudonym 计算，不能靠字符串长度识别会话。QQ 两段 protobuf、三段普通和至少四段 AV 合同分别处理；不能用 AV 类型推导替代主 QQ 当前 inventory 的 chatType。
+- notification HMAC 必须与长期 stable pseudonym 域隔离，SpringBoard 只消费唯一合法 envelope；不得把原始 u/acme/UIN/UID 放入新增 envelope 字段、IPC 或日志。微信 namespace 被观察到后不得退回 generic token；QQ同样只使用合法 envelope。
+- 只有 resolver 为 `matched` 且合法 current record ID/受支持会话类型一致时才允许激活；零/多匹配、非法 UUID、未知 record、负 reason 与非空 record 不一致、过期或 generation replacement 必须负终结。最终成功依赖平台原生 settle/ACK，不能以 identity 命中代替。
 - 一个组件 `start` 失败时不得把外层 `started=YES` 当成系统已经可用；需要重试的能力必须有有界、可观察的恢复机制。
 - dylib initializer、`+load` 或早期 `%ctor` 不得执行可能重入 UIKit/dyld/libSandy 的无界私有扫描或持锁外部调用。
 
@@ -87,13 +84,23 @@
 - QQ/微信 live-v2 可以传当前显示所需的头像、昵称、stable pseudonym、ordinal、selected、unread 和 activationAvailable；原始 username/UIN/UID 不进入 SpringBoard live snapshot、设置 UI 或日志。
 - QQ/微信通知只能传平台域隔离的一次性 HMAC token、随机 challenge key 和当前 generation `clientRecordID`；challenge 不持久化，最多 24 个 token、8 个待处理对象、12 秒生命周期，原始 identity 和 token 值不得写日志。冷启动 `not-found` 只能在同 request/TTL/generation 内等待严格更高 revision；同 revision 不得重复派发，更高 revision 必须通过服务端类型化 `notificationLookupReady` reply 驱动 App 直接 fetch。唯一正匹配转换为 activation 时，App 必须只在 ACK 精确包含 `nextCommand=activation` 后清除 lookup active request，并直接 fetch。Darwin 在两条转换中都不得成为唯一投递。`ambiguous`、无效数据、过期或 generation replacement 必须终结。
 - QQ/微信头像、昵称和当前 snapshot 不写入长期偏好；长期偏好只保存 pseudonym key ID、一个固定 pseudonym 和黑名单 pseudonym。
-- opaque handle 只在当前 process generation 有效；不得作为跨重启身份。
+- QQ/微信 live-v2 opaque handle 只在当前 process generation 有效；不得作为跨重启身份。抖音 legacy Store 目前保留其自身 opaque-handle 身份，仍需当前 App rebind 才可激活；不能把 live-v2 约束套成抖音当前实现。
 - 三个平台必须使用独立 endpoint、generation、nonce、pending request 和偏好 namespace。
 - request/reply 必须校验 endpoint、protocol、op、bundle/platform、generation、nonce、revision、TTL、数量、字段集合和总字节。
-- Darwin notification 只负责唤醒或表示状态可能变化，不能作为消息队列或成功 ACK。
+- Darwin notification 只负责唤醒或表示状态可能变化，不能作为消息队列或成功 ACK。键盘关闭必须消费绑定原 owner/request/期限的意图，不能把旧信号作用到最新目标；结果补发不得重复原生操作。
+- 状态发送去重应区分最后观察值与当前代的待发/transport 收据。失败耗尽不应吞掉后续真实生命周期事件；空闲不增加心跳，不刷新旧 capturedAt 冒充新样本。
 - transport 状态锁只保护内存状态和句柄；`dlopen`、`dlsym`、profile apply、UIKit 或私有调用不得在锁内执行。
 
 ## 6. QuickReply 与 Dock
+
+- 可复制 UI 回调必须绑定具体 host 和一次绑定代；将属性清为 nil 不能撤回已复制 block，同对象重新绑定也是新代。有效手动会话选择先终止旧通知意图，再尝试入队；已派发原生调用仍保留串行收束。
+
+- 完整 native membership 与 ready display assets 分离；未知/失败/原始零值不能授权 destructive clear。live-v2 的零长度 NSData avatarData 明确表示资料未就绪，保留当前成员和导航能力；只有 Dock 渲染投影过滤它。非空坏图、缺字段或错误类型仍为无效输入。
+- live-v2 unavailable 必须 `rebindComplete=NO` 且空 items；它停用当前操作，保留内部最后有效映射和长期偏好。权威空 `YES+[]` 是另一种状态。
+- publication completion 安装当前映射后才恢复 dependent lookup；去重资格必须与最新确认 publication 一致，不能忽略被服务端接受的过期 flight 造成的状态变化。
+- 当前 record/handle 目录要有回收合同；客户端成员、服务端当前成员项、在途请求与迟到 reply 必须共同处理。
+
+- 当前按单登录账号使用；没有账户切换检测/隔离，不得把 process generation 或容器 key 说成账户 generation。新增账户能力需另行建立可验证的身份合同。
 
 - 三平台只共享平台无关的值模型、transport 机制、Dock View 和纯投影策略；原生库存和激活归各平台。
 - QQ/微信 live-v2 snapshot 必须来自当前 App generation；SpringBoard 持久数据不能恢复为可点击当前头像。
@@ -111,18 +118,27 @@
 
 ## 7. SmallWindow
 
+- admission、真实窗口提交和确切会话到达是不同阶段；原 request ID/goal 必须贯穿队列、替换和结果。AppWindow 与 ConversationWindow 不可因缺少身份静默互换。
+- 必要 release 与可选旧 underlay/fullscreen 恢复分开；新用户意图只取消尚未发出的可选动作，已经发出的动作不得声称已撤回。
+- 成功关闭 replacement victim 不是目标请求的终态；只允许当前 exact request/bundle 的内部重放继续。
+- Dock attach/detach 由明确的 worker 集成点负责，状态 property setter 不启动跨业务单例。
+
 - SmallWindow 只承载真实 system-owned App Scene 和真实 remote client Surface。
-- Scene acquisition、owner handoff、Surface readiness、Shell presentation、输入区域、Registry 和报告分别负责，不得用一个“ready”Boolean合并。
-- 生产 Registry 最多一个 Interactive 与一个 Mounted；Mounted 不参与通用 LRU。
-- 跨方向请求只能进入已证明的 warm/cold Bootstrap 或明确拒绝；不能回落 Direct 黑 Shell。
+- Scene acquisition、owner handoff、Surface readiness、Shell presentation、输入区域、Registry 和报告分别负责，不得用一个“ready”Boolean合并。Coordinator 进入 Lightweight 不等于 open transaction 已 commit。
+- 生产 Registry 的 Lightweight、Mini、EdgeHidden 各最多一个，可三者共存；贴边不参与自动降级/恢复，轻量与迷你通过全局意图计划交换或替换。
+- 同向/跨向请求先按当前原生 existing/cold 能力及 exact identity/underlay/方向合同选路；旧 warm/cold Bootstrap 保留独立准入。强制跨方向合同不完整时必须拒绝，不回落泛用 Direct 黑 Shell，也不能用旧“只能 Bootstrap”规则否定已验证原生路线。
 - Bootstrap 的 consumer/reservation 必须早于 Workspace 激活；target、underlay、source release 和 Atomic Reveal 必须使用同一事务 generation。
 - 启动占位只允许覆盖最终小窗卡片、不可交互；它不能截图 Home、遮住整屏或冒充 live Surface。
-- App 保持自己的原生 Scene bounds；Shell 只做 aspect-fit 和角色几何，不旋转或重排 App 内部布局。
-- `MFPassThroughWindow` 在明确交互区域外必须返回 `nil`；不可用透明全屏根视图吞掉底层输入。
+- 已有 App 内容保持原生 Scene 几何；现有 Scene 恢复和首次 Scene 初始化各自按已核实合同处理 settings。Shell 只做 aspect-fit、显示基准转换和角色几何，不以变形/重排 App 内部内容解决方向问题。
+- `MFPassThroughWindow` 在明确交互区域外返回 `nil`；轻量系统 recognizer 独立消费窗外首个触摸序列，小白条首击即拥有输入。不得用透明全屏根视图或截图实现。原生内容、其他控件、键盘和系统界面各自拥有输入。
 - 键盘使用独立 viewport、generation 和 exact Scene identity；不能继承整张 App 卡片 transform。
 - AppSwitcher、锁屏和系统 owner 变化必须撤销对应视觉/输入，但不能仅凭 key window 或窗口可见性猜测 authority。
-- 关闭先同步撤销视觉和输入，再执行异步 Scene 后台/保留事务；不得用固定延时隐藏代替关闭。
+- 关闭先同步撤销视觉和输入，再执行异步 Scene 后台/保留事务；保持当前 Workspace，不打开历史 underlay 或 Home，不用固定延时隐藏代替关闭。
 - 失败不得杀 App、销毁无法证明归属的系统 Scene、恢复黑 Shell或无条件拉起全屏 App。
+
+- 全屏缩小的目标角色由用户意图确定，当前为 Mini；空位只影响旧槽位退休，不把目标改为轻量。
+- 视觉段重排/取消与业务事务终结分别管理；不得因替换动画 block 而丢失系统请求或永远占住 Root/input。当前实现缺口见 DEVELOPMENT，不把规则视为已完成证明。
+- 恢复默认只清魅流自有数据，区分请求、重新加载和清理完成；部分失败必须可观察，不能用成功日志掩盖残留。
 
 ## 8. 测试
 
@@ -130,14 +146,15 @@
 - 纯策略优先使用 C/Foundation 单测；私有调用链使用源码结构测试和设备证据组合。
 - 稳定行为测试不得硬编码一次性 `control` 候选版本、package hash 或临时路径。
 - 源码字符串测试只能保护局部结构；跨文件 transport、owner 和生命周期一致性必须有集成断言。
-- 不把同一个失败脚本重复运行多次；先读首个错误并定位根因。
+- 失败后先读首个错误并定位根因；修正测试或复现条件后才重跑。整套入口被早期失败阻塞时，可以独立执行后续检查，但必须保留原入口失败结论，不能把诊断性续跑称为全套通过。
+- 审查复现脚本可以把“故障成功复现”定义为退出 0，但必须在脚本/文档明确说明，不能混入产品通过统计。
 - 文档或纯注释改动只需链接/格式/事实核对和必要聚焦测试，不默认运行完整构建。
 - 发布候选在测试入口健康后运行一次完整 `tests/run.sh`、`git diff --check`、Final 构建和包审计。
 - 完整离线通过不等于目标设备 E2E。
 
 ## 9. 文档
 
-当前文档只保留四种职责：
+当前文档职责：
 
 | 文件 | 内容 |
 | --- | --- |
@@ -146,8 +163,9 @@
 | `CONSTRAINTS.md` | 长期不变量 |
 | `DEVELOPMENT.md` | 当前未解决事项 |
 | `PITFALLS.md` | 可复用的历史根因和禁止路线 |
+| `AUDIT-YYYY-MM-DD.md` / 附属结果 JSON | 有明确基线的审查范围、复现步骤、当次验证结果；不作为未来候选的当前状态 |
 
-模块 README 只解释本模块文件与边界。已经实施的设计、完成/否定的计划、逐包验证记录和完整 raw 时间线由 Git 历史承担，不继续留在当前导航中。
+模块 README 只解释本模块文件与边界。旧设计、计划、逐包验证和 raw 时间线不混入当前事实页；已有历史记录保留自己的候选/日期。不能假设未跟踪的设备证据已由 Git 保存，删除或归档前须核对引用和可恢复性。
 
 更新文档时必须：
 

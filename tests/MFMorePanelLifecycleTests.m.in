@@ -1,0 +1,113 @@
+#import <Foundation/Foundation.h>
+#include <assert.h>
+enum {UIViewAnimationOptionBeginFromCurrentState=1,UIViewAnimationOptionCurveEaseOut=2,UIControlStateNormal=0,MFSmallWindowMorePanelTabApplications=0,MFSmallWindowMorePanelTabFunctions=1,MFMoreAddedSection=0,MFSmallWindowQuickItemKindApplication=0,UINotificationFeedbackTypeWarning=0,UIImpactFeedbackStyleLight=0};
+static NSMutableArray<void(^)(BOOL)> *completions;
+static NSMutableArray<void(^)(NSArray*,NSDictionary*)> *discoveries;
+@interface UIView:NSObject
+@property BOOL hidden,userInteractionEnabled;
+@property double alpha;
+- (void)bringSubviewToFront:(UIView*)v;
++ (void)animateWithDuration:(double)d delay:(double)delay options:(NSUInteger)o animations:(void(^)(void))a completion:(void(^)(BOOL))c;
+@end
+@implementation UIView
+- (void)bringSubviewToFront:(UIView*)v{(void)v;}
++ (void)animateWithDuration:(double)d delay:(double)delay options:(NSUInteger)o animations:(void(^)(void))a completion:(void(^)(BOOL))c{(void)d;(void)delay;(void)o;a();if(c)[completions addObject:[c copy]];}
+@end
+@interface UIButton:UIView
+- (void)setTitle:(NSString*)s forState:(NSUInteger)n;
+@end
+@implementation UIButton
+- (void)setTitle:(NSString*)s forState:(NSUInteger)n{(void)s;(void)n;}
+@end
+@interface UICollectionView:UIView
+- (void)cancelInteractiveMovement;
+- (void)reloadData;
+@end
+@implementation UICollectionView
+- (void)cancelInteractiveMovement{}
+- (void)reloadData{}
+@end
+@interface NSIndexPath(UIKit)
+@property(readonly) NSInteger section;
+@end
+@implementation NSIndexPath(UIKit)
+- (NSInteger)section{return 0;}
+@end
+@interface UINotificationFeedbackGenerator:NSObject
+- (void)notificationOccurred:(NSUInteger)n;
+@end
+@implementation UINotificationFeedbackGenerator
+- (void)notificationOccurred:(NSUInteger)n{(void)n;}
+@end
+@interface UIImpactFeedbackGenerator:NSObject
+- (instancetype)initWithStyle:(NSUInteger)n;
+- (void)impactOccurred;
+@end
+@implementation UIImpactFeedbackGenerator
+- (instancetype)initWithStyle:(NSUInteger)n{(void)n;return [super init];}
+- (void)impactOccurred{}
+@end
+@interface MFSmallWindowQuickItem:NSObject
+@property NSString *identifier;
+@property NSUInteger kind;
+@end
+@implementation MFSmallWindowQuickItem @end
+@interface MFSmallWindowAppCatalog:NSObject
+@property NSArray *quickItemIdentifiers;
+@property NSUInteger writes;
++ (instancetype)sharedCatalog;
+- (void)reload;
+- (BOOL)setQuickItemIdentifier:(NSString*)i enabled:(BOOL)e error:(NSError**)err;
+@end
+@implementation MFSmallWindowAppCatalog
++ (instancetype)sharedCatalog{static id c;if(!c)c=[self new];return c;}
+- (void)reload{}
+- (BOOL)setQuickItemIdentifier:(NSString*)i enabled:(BOOL)e error:(NSError**)err{(void)i;(void)e;(void)err;self.writes++;return YES;}
+@end
+@interface MFSmallWindowQuickItemProvider:NSObject
++ (instancetype)sharedProvider;
+- (void)reloadApplicationsWithCompletion:(void(^)(NSArray*,NSDictionary*))c;
+@end
+@implementation MFSmallWindowQuickItemProvider
++ (instancetype)sharedProvider{static id c;if(!c)c=[self new];return c;}
+- (void)reloadApplicationsWithCompletion:(void(^)(NSArray*,NSDictionary*))c{[discoveries addObject:[c copy]];}
+@end
+@interface Panel:NSObject
+@property BOOL visible,dismissing,managing,movementActive,loadingApplications,pendingDataRebuild;
+@property NSUInteger activeTab,visibilityGeneration,rebuilds;
+@property NSArray *quickItemIdentifiers;
+@property NSString *highlightedIndexIdentifier;
+@property UIView *hostView,*backdropView;
+@property UICollectionView *collectionView;
+@property UIButton *manageButton;
+@property(copy) void(^visibilityHandler)(BOOL);
+@property(copy) void(^selectionHandler)(NSString*);
+@end
+@implementation Panel
+- (void)rebuildData{self.rebuilds++;}
+- (void)emitEvent:(NSString*)event details:(NSDictionary*)details{(void)event;(void)details;}
+- (MFSmallWindowQuickItem*)itemAtIndexPath:(NSIndexPath*)p{(void)p;MFSmallWindowQuickItem*i=[MFSmallWindowQuickItem new];i.identifier=@"app:A";return i;}
+/* METHODS */
+@end
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);NSString *mode=@(argv[1]);completions=[NSMutableArray array];discoveries=[NSMutableArray array];
+ Panel*p=[Panel new];p.hostView=[UIView new];p.backdropView=[UIView new];p.collectionView=[UICollectionView new];p.manageButton=[UIButton new];
+ __block NSUInteger selections=0,hiddenEvents=0;p.selectionHandler=^(NSString*i){(void)i;selections++;};p.visibilityHandler=^(BOOL v){if(!v)hiddenEvents++;};
+ [p showAnimated:NO];NSUInteger shownGeneration=p.visibilityGeneration;
+ [p manageTapped:nil];assert(p.managing);
+ [p dismissAnimated:YES];assert(completions.count==1);
+ if([mode isEqual:@"reopen"]){
+  [p showAnimated:NO];assert(discoveries.count==2 && p.visibilityGeneration>shownGeneration+1);
+  completions[0](YES);assert(p.visible && !p.backdropView.hidden && p.backdropView.alpha==1 && hiddenEvents==0);
+ }else if([mode isEqual:@"stale-selection"]){
+  [p collectionView:p.collectionView didSelectItemAtIndexPath:[NSIndexPath indexPathWithIndex:0]];
+  [p manageTapped:nil];assert(selections==0 && !p.managing && MFSmallWindowAppCatalog.sharedCatalog.writes==0);
+ }else if([mode isEqual:@"duplicate-dismiss"]){
+  [p dismissAnimated:YES];assert(completions.count==1);completions[0](YES);assert(!p.visible && hiddenEvents==1);
+ }else{
+  assert([mode isEqual:@"stale-discovery"]);NSUInteger count=p.rebuilds;
+  discoveries[0](@[],@{});assert(p.rebuilds==count);
+  completions[0](YES);assert(!p.visible);
+ }
+ printf("PASS More panel lifecycle %s\n",argv[1]);
+}}

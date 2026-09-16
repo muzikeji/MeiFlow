@@ -12,6 +12,7 @@ static id MFKeyboardClientDidChangeFrameObserver;
 static id MFKeyboardClientDidShowObserver;
 static id MFKeyboardClientHideObserver;
 static id MFKeyboardClientDismissObserver;
+static id MFKeyboardClientForegroundObserver;
 static NSUInteger MFKeyboardClientScreenReferenceLogCount;
 static NSUInteger MFKeyboardClientSceneReferenceLogCount;
 static NSUInteger MFKeyboardClientIntersectionLogCount;
@@ -124,14 +125,18 @@ static void MFKeyboardClientPublishFrame(NSNotification *notification) {
         return;
     }
     CGRect frame = frameValue.CGRectValue;
+    CGRect referenceBounds = matchedScene.screen.bounds;
     BOOL visible = ![notification.name isEqualToString:
         UIKeyboardWillHideNotification] && !CGRectIsEmpty(frame) &&
-        CGRectGetMinY(frame) < CGRectGetMaxY(matchedScene.screen.bounds) - 1.0;
+        CGRectGetMinY(frame) < CGRectGetMaxY(referenceBounds) - 1.0;
     [MFKeyboardStateBridge publishFrame:@{
         @"bundleIdentifier": state[@"bundleIdentifier"] ?: @"",
         @"sceneIdentifier": state[@"sceneIdentifier"] ?: @"",
         @"serverIdentifier": state[@"serverIdentifier"] ?: @"",
         @"visible": @(visible),
+        @"frameCoordinateSpace": @"client-keyboard-reference-v1",
+        @"referenceWidth": @(referenceBounds.size.width),
+        @"referenceHeight": @(referenceBounds.size.height),
         @"x": @(frame.origin.x),
         @"y": @(frame.origin.y),
         @"width": @(frame.size.width),
@@ -145,7 +150,7 @@ static void MFKeyboardClientPublishFrame(NSNotification *notification) {
     }];
 }
 
-static void MFKeyboardClientHandleDismissal(void) {
+static void MFKeyboardClientHandleDismissal(NSNotification *notification) {
     NSDictionary<NSString *, id> *state = [MFKeyboardStateBridge
         latestExternalizationState];
     NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier ?: @"";
@@ -157,13 +162,22 @@ static void MFKeyboardClientHandleDismissal(void) {
         ![state[@"bundleIdentifier"] isEqualToString:bundleIdentifier]) {
         return;
     }
+    NSDictionary *command = MFKeyboardDismissalAcceptedCandidate(notification.userInfo,
+        state, bundleIdentifier, [NSDate date]);
+    if (command == nil) return;
+    // Freeze the requested Scene; do not retarget while endEditing callbacks
+    // or a queued state update change the current keyboard owner.
+    targetScene = command[@"sceneIdentifier"];
     NSUInteger endedWindowCount = 0;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class] ||
-            !MFKeyboardClientMatchesScene((UIWindowScene *)scene)) {
+            ![MFKeyboardClientSceneIdentifier((UIWindowScene *)scene) isEqualToString:targetScene]) {
             continue;
         }
         for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (MFKeyboardDismissalAcceptedCandidate(command,
+                    [MFKeyboardStateBridge latestExternalizationState],
+                    bundleIdentifier, [NSDate date]) == nil) break;
             if ([window endEditing:YES]) {
                 endedWindowCount += 1;
             }
@@ -183,6 +197,12 @@ static void MFKeyboardClientHandleDismissal(void) {
     MFKeyboardClientStarted = YES;
     [MFKeyboardStateBridge startClientForBundleIdentifier:bundleIdentifier];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    MFKeyboardClientForegroundObserver = [center
+        addObserverForName:UIApplicationDidBecomeActiveNotification
+                    object:nil queue:NSOperationQueue.mainQueue
+                usingBlock:^(__unused NSNotification *notification) {
+        [MFKeyboardStateBridge refreshClientState];
+    }];
     MFKeyboardClientFrameChangeObserver = [center
         addObserverForName:UIKeyboardWillChangeFrameNotification
                     object:nil queue:NSOperationQueue.mainQueue
@@ -211,8 +231,8 @@ static void MFKeyboardClientHandleDismissal(void) {
         addObserverForName:MFKeyboardDismissalRequestedNotification
                     object:nil
                      queue:NSOperationQueue.mainQueue
-                usingBlock:^(__unused NSNotification *notification) {
-        MFKeyboardClientHandleDismissal();
+                usingBlock:^(NSNotification *notification) {
+        MFKeyboardClientHandleDismissal(notification);
     }];
 }
 

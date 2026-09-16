@@ -193,6 +193,22 @@ int main(void) {
                   @"exact current Scene keyboard frame must be accepted");
         MFRequire(acceptedFrame[@"notificationContent"] == nil,
                   @"keyboard frame must retain only geometry and identity");
+        keyboardFrame[@"frameCoordinateSpace"] = @"client-keyboard-reference-v1";
+        keyboardFrame[@"referenceWidth"] = @393;
+        keyboardFrame[@"referenceHeight"] = @852;
+        NSDictionary *qualified = MFInterprocessAcceptedKeyboardFrameCandidate(keyboardFrame, acceptedKeyboard, now);
+        MFRequire([qualified[@"referenceWidth"] isEqual:@393] &&
+                  [qualified[@"referenceHeight"] isEqual:@852] &&
+                  [qualified[@"frameCoordinateSpace"] isEqual:@"client-keyboard-reference-v1"],
+                  @"App keyboard reference space must survive the bridge unchanged");
+        keyboardFrame[@"referenceHeight"] = @0;
+        MFRequire(MFInterprocessAcceptedKeyboardFrameCandidate(keyboardFrame, acceptedKeyboard, now) == nil,
+                  @"zero reference size cannot qualify a keyboard frame");
+        keyboardFrame[@"referenceHeight"] = @852;
+        keyboardFrame[@"frameCoordinateSpace"] = @"unknown-space";
+        MFRequire(MFInterprocessAcceptedKeyboardFrameCandidate(keyboardFrame, acceptedKeyboard, now) == nil,
+                  @"unknown coordinate space must not silently become physical space");
+        keyboardFrame[@"frameCoordinateSpace"] = @"client-keyboard-reference-v1";
         keyboardFrame[@"sceneIdentifier"] = @"sceneID:other";
         MFRequire(MFInterprocessAcceptedKeyboardFrameCandidate(
             keyboardFrame, acceptedKeyboard, now) == nil,

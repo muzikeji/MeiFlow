@@ -6,12 +6,13 @@
 #import <objc/runtime.h>
 
 #import "Runtime/MFRuntimeSupport.h"
+#import "Runtime/MFFactoryReset.h"
 #import "Barrage/MFAppRegistry.h"
 #import "Barrage/MFBarrageEventBridge.h"
 #import "Runtime/MFKeyboardClientRuntime.h"
 #import "Barrage/MFForegroundBarrageClient.h"
 #import "Barrage/MFNotificationEvent.h"
-#import "QuickReply/MFQuickReplyTransport.h"
+#import "QuickReply/MFPlatformQuickReplyTransport.h"
 #import "QuickReply/MFQuickReplyPlatform.h"
 #import "QuickReply/MFQuickSessionDockCoordinator.h"
 #import "QuickReply/MFQQNotificationServiceIdentityProbe.h"
@@ -20,6 +21,14 @@
 #import "QuickReply/MFWeChatQuickReplyProbe.h"
 #import "SmallWindow/Presentation/MFKeyboardCarrierController.h"
 #import "SmallWindow/Service/MFSmallWindowService.h"
+#import "SmallWindow/Service/MFSmallWindowEnvironment.h"
+#import "Runtime/MFSceneStateBridge.h"
+#import "Runtime/MFAppClientPolicy.h"
+#import "Runtime/MFCameraAccessState.h"
+#import "Runtime/MFExternalApplicationDiagnostics.h"
+#import "Runtime/MFAppLifecycleDiagnostics.h"
+#import "Runtime/MFSystemPresentationDiagnostics.h"
+#import "Barrage/MFAppSceneStatePublisher.h"
 #import "SmallWindow/Interaction/MFNotificationSmallWindowController.h"
 #import "SmallWindow/Interaction/MFNormalAppLaunchObserver.h"
 
@@ -65,13 +74,18 @@ static NSString *MFSingleLine(NSString *value) {
         stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
 }
 
+static NSString *MFStableBulletinFallbackIdentifier(NSString *sectionID,
+                                                     NSDate *date) {
+    NSTimeInterval seconds = date != nil ? date.timeIntervalSince1970 :
+        NSDate.date.timeIntervalSince1970;
+    return [NSString stringWithFormat:@"%@-%0.0f", sectionID ?: @"",
+                                      floor(seconds * 1000.0)];
+}
+
 static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
-    if (bundleIdentifier.length == 0 ||
-        [bundleIdentifier hasPrefix:@"com.apple."] ||
-        [NSBundle.mainBundle.bundlePath.pathExtension isEqualToString:@"appex"]) {
-        return NO;
-    }
-    return NSClassFromString(@"UIApplication") != Nil;
+    return MFShouldStartApplicationSceneClient(bundleIdentifier,
+        NSBundle.mainBundle.bundlePath.pathExtension,NSClassFromString(@"UIApplication") != Nil) &&
+        ![bundleIdentifier hasPrefix:@"com.apple."];
 }
 
  static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations) {
@@ -104,9 +118,8 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
 
     NSString *eventIdentifier = bulletin.bulletinID;
     if (eventIdentifier.length == 0) {
-        eventIdentifier = [NSString stringWithFormat:@"%@-%@",
-                                                     sectionID,
-                                                     publicationDate ?: [NSDate date]];
+        eventIdentifier = MFStableBulletinFallbackIdentifier(
+            sectionID, publicationDate);
     }
 
     MFNotificationEvent *event = [[MFNotificationEvent alloc]
@@ -222,6 +235,30 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
 
 %end
 
+#include "Runtime/MFSettingsIconHooks.inc"
+
+%group MFSettingsIconHooks
+%hook PSTableCell
+
+- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier specifier:(PSSpecifier *)specifier {
+    PSTableCell *cell = %orig;
+    MFObserveSettingsIcon(cell);
+    return cell;
+}
+
+- (void)refreshCellContentsWithSpecifier:(PSSpecifier *)specifier {
+    %orig;
+    MFObserveSettingsIcon(self);
+}
+
+- (UIImage *)getLazyIcon {
+    UIImage *image = MFSettingsImageForCell(self);
+    return image ?: %orig;
+}
+
+%end
+%end
+
 %ctor {
     @autoreleasepool {
         if (!MFMeiFlowCurrentOperatingSystemIsSupported()) {
@@ -237,6 +274,7 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
             return;
         }
         NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier;
+        MFPrepareFactoryResetForProcess(bundleIdentifier ?: @"");
         if (![bundleIdentifier isEqualToString:@"com.apple.springboard"]) {
             NSString *processName =
                 NSProcessInfo.processInfo.processName ?: @"";
@@ -261,9 +299,18 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
             }
             if (MFShouldStartForegroundClient(bundleIdentifier)) {
                 [MFForegroundBarrageClient start];
+            }
+            if (MFShouldStartApplicationSceneClient(bundleIdentifier,bundlePathExtension,
+                    NSClassFromString(@"UIApplication") != Nil)) {
+                [MFAppSceneStatePublisher start];
+                [MFAppLifecycleDiagnostics start];
                 [MFKeyboardClientRuntime
                     startForBundleIdentifier:bundleIdentifier];
                 %init(MFUIKitKeyboardExternalizationHooks);
+            }
+            if ([bundleIdentifier isEqualToString:@"com.apple.Preferences"]) {
+                %init(MFSettingsIconHooks);
+                return;
             }
             switch (MFQuickReplyPlatformFromBundleIdentifier(
                         bundleIdentifier)) {
@@ -280,10 +327,21 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
             return;
         }
 
+        [MFCameraAccessState registerSpringBoardProvider];
+        [MFCameraAccessState publishEntries:@[] enabled:NO];
+        [MFExternalApplicationDiagnostics start];
         MFLoadedAt = [NSDate date];
         MFTargetSectionIDs = MFMonitoredSectionIdentifiers();
         [MFBarrageEventBridge startSpringBoardServer];
-        [MFQuickReplyTransport startSpringBoardServer];
+        [MFBarrageEventBridge setFullscreenEligibilityProvider:^BOOL(NSString *bundle) {
+            return [[MFSmallWindowService sharedService] allowsFullscreenBarrageForBundleIdentifier:bundle];
+        }];
+        for (NSNotificationName name in @[MFSystemMainTransitionPrepareDidObserveNotification,
+                MFSystemAppSwitcherActiveStateDidChangeNotification, MFSceneStateDidChangeNotification]) {
+            [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
+                usingBlock:^(__unused NSNotification *note) { [MFBarrageEventBridge refreshFullscreenEligibility]; }];
+        }
+        [MFPlatformQuickReplyTransport startSpringBoardServerState];
         [[MFQuickSessionDockCoordinator sharedCoordinator] start];
         [[MFKeyboardCarrierController sharedController] start];
         %init(MFSpringBoardHooks);
@@ -296,6 +354,10 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
                                      (int64_t)(2.0 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
             [[MFSmallWindowService sharedService] start];
+            [MFExternalApplicationDiagnostics setNativeRouter:[[MFNativeApplicationRouter alloc]
+                initWithHost:[MFSmallWindowService sharedService]]];
+            [MFExternalApplicationDiagnostics start];
+            [MFSystemPresentationDiagnostics writeSnapshot];
         });
 
         NSLog(@"[MeiFlow] loaded in %@; monitoring %@",

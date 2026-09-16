@@ -143,7 +143,8 @@ fi
 MF_DISMISS_HANDLER=$(sed -n \
     '/MFKeyboardClientHandleDismissal(/,/^}/p' "$MF_KEYBOARD_CLIENT")
 for required in 'state[@"active"] boolValue' \
-    'MFKeyboardClientMatchesScene(' \
+    'MFKeyboardDismissalAcceptedCandidate(notification.userInfo' \
+    'MFKeyboardClientSceneIdentifier((UIWindowScene *)scene)' \
     '[window endEditing:YES]' \
     'exactTarget=1'; do
     if ! printf '%s\n' "$MF_DISMISS_HANDLER" | grep -Fq "$required"; then
@@ -416,7 +417,8 @@ for required in \
     'snapshot[@"rebindComplete"]' \
     'enqueueNotificationActivationForBundleIdentifier:' \
     'notification-conversation event=activation-enqueued' \
-    'exactConversationRouted=1' \
+    'exactConversationRouted=%d' \
+    'current && acknowledged && success' \
     'systemActionExecuted=0' \
     'reconcileKeyboardExternalizationStateForReason:' \
     '@"KeyboardExternalizationEnabled", NO' \

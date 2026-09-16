@@ -1,0 +1,63 @@
+{
+  "candidate": "0.8.8-276",
+  "baseline_candidate": "0.8.8-275",
+  "head": "301a9b1808d8e00462d4e9fe596b5f8bb2c43245",
+  "checks": {
+    "source_files": 679,
+    "tests": {
+      "exit_code": 0,
+      "duration_seconds": 143.22,
+      "log": "/tmp/meiflow-276-full-tests.log"
+    },
+    "build": {
+      "exit_code": 0,
+      "duration_seconds": 20.67,
+      "log": "/tmp/meiflow-276-build.log"
+    },
+    "source_manifest_unchanged": true
+  },
+  "package": "packages/com.xcode.meiflow_0.8.8-276_iphoneos-arm64e.deb",
+  "size": 894286,
+  "sha256": "1b2f43db7fb839b6ced2baedd53eafa8f28e4c84a8ecd63d2465c049bd2cad5e",
+  "binaries": [
+    {
+      "path": "Library/MobileSubstrate/DynamicLibraries/MeiFlow.dylib",
+      "architecture": "arm64e",
+      "uuid": "293E0965-AC52-35C5-A9B8-0CB4FC0EF7C1"
+    },
+    {
+      "path": "Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs",
+      "architecture": "arm64e",
+      "uuid": "DCD1F7AD-606C-36F6-80CD-1A54A3E4D068"
+    }
+  ],
+  "plist_count": 9,
+  "device_validation": false,
+  "checked_source_count": 679,
+  "log_sha256": {
+    "tests": "123f43435a0f60b327fe596b97db2a7ee177d09c5a9c6a4c9b3c11448bcd3de6",
+    "build": "eb67609bf6de86edd28fe8e44c844255a9e9b773ff92739bea70c215c150f885"
+  },
+  "documentation": {
+    "files": 9,
+    "local_links": 78,
+    "passed": true,
+    "errors": []
+  },
+  "git_diff_check": true,
+  "changed_source_and_build_inputs_from_275": [
+    "SmallWindow/Service/MFSmallWindowService+OpenFailure.inc",
+    "SmallWindow/Service/MFSmallWindowService+RoleInteraction.inc",
+    "SmallWindow/Service/MFSmallWindowService+Router.inc",
+    "SmallWindow/Service/MFSmallWindowService+UnderlayHandoff.inc",
+    "control",
+    "tests/MFSmallWindowCloseIntentTests.m.in",
+    "tests/MFSmallWindowCloseIntentTests.sh",
+    "tests/MFSmallWindowRoleExecutionTests.sh",
+    "tests/MFSmallWindowWorkspaceRestorationTests.m.in",
+    "tests/MFSmallWindowWorkspaceRestorationTests.sh"
+  ],
+  "new_behavior_scenarios": 8,
+  "branch": "codex/meiflow-stabilization-08859",
+  "git_status_entries": 228
+}

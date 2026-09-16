@@ -1,0 +1,343 @@
+#import <Foundation/Foundation.h>
+#import "MFQuickReplyTransport.h"
+#import "MFQuickReplyPseudonymPreferences.h"
+#import "MFQuickReplyDockPreferences.h"
+#import "MFPlatformQuickReplyTransport.h"
+#import "MFQuickReplyPlatform.h"
+#import "MFQuickSessionDockInteractionPolicy.h"
+#import "MFSmallWindowRequestOutcome.h"
+#include <assert.h>
+static NSTimeInterval const MFQuickSessionActivationTimeToLive=4.0;
+@interface MFPlatformQuickReplyTransport (Boundary)
++ (CFDataRef)handleSpringBoardMessageID:(SInt32)messageID data:(CFDataRef)data expectedPlatform:(MFQuickReplyPlatform)platform CF_RETURNS_RETAINED;
+@end
+@protocol MFQuickSessionDockHosting <NSObject>
+@property(copy) BOOL(^quickSessionSelectionRequestHandler)(NSString*);
+@property(copy) BOOL(^quickSessionPinRequestHandler)(NSString*);
+@property(copy) void(^quickSessionBlacklistRequestHandler)(NSString*);
+@optional
+- (BOOL)isQuickSessionDockInteractionAvailable;
+- (void)prepareForUserConversationSelection;
+@end
+enum {UIAlertControllerStyleAlert,UIAlertActionStyleCancel,UIAlertActionStyleDestructive};
+@interface UIAlertAction:NSObject
+@property(copy) void(^handler)(UIAlertAction*);
++ (instancetype)actionWithTitle:(NSString*)title style:(NSInteger)style handler:(void(^)(UIAlertAction*))handler;
+@end
+@implementation UIAlertAction
++ (instancetype)actionWithTitle:(NSString*)title style:(NSInteger)style handler:(void(^)(UIAlertAction*))handler{(void)title;(void)style;UIAlertAction*a=[self new];a.handler=handler;return a;}
+@end
+@interface UIAlertController:NSObject
+@property(strong) NSMutableArray *actions;
++ (instancetype)alertControllerWithTitle:(NSString*)title message:(NSString*)message preferredStyle:(NSInteger)style;
+- (void)addAction:(UIAlertAction*)action;
+@end
+@implementation UIAlertController
++ (instancetype)alertControllerWithTitle:(NSString*)title message:(NSString*)message preferredStyle:(NSInteger)style{(void)title;(void)message;(void)style;UIAlertController*a=[self new];a.actions=[NSMutableArray new];return a;}
+- (void)addAction:(UIAlertAction*)action{[self.actions addObject:action];}
+@end
+@interface UIViewController:NSObject
+@property(strong) UIAlertController *presentedViewController;
+- (void)presentViewController:(UIAlertController*)controller animated:(BOOL)animated completion:(void(^)(void))completion;
+@end
+@implementation UIViewController
+- (void)presentViewController:(UIAlertController*)controller animated:(BOOL)animated completion:(void(^)(void))completion{(void)animated;self.presentedViewController=controller;if(completion)completion();}
+@end
+@interface Window:NSObject
+@property(strong) UIViewController *rootViewController;
+@end
+@implementation Window @end
+@interface Host:NSObject<MFQuickSessionDockHosting>
+@property(strong) Window *overlayWindow;
+@property BOOL interactionRevoked;
+@property(copy) void (^interactionEventHandler)(NSString *,NSDictionary *);
+@property(copy) BOOL(^quickSessionSelectionRequestHandler)(NSString*);
+@property(copy) BOOL(^quickSessionPinRequestHandler)(NSString*);
+@property(copy) void(^quickSessionBlacklistRequestHandler)(NSString*);
+@end
+@implementation Host
+- (BOOL)isQuickSessionDockInteractionAvailable{return !self.interactionRevoked;}
+/* CONFIRMATION */
+- (void)clearNotificationFailureMessage {}
+- (void)emitInteractionEvent:(NSString*)event details:(NSDictionary*)details {if(self.interactionEventHandler)self.interactionEventHandler(event,details);}
+/* SHELL_PREPARATION */
+@end
+@interface Coordinator:NSObject
+@property(strong) MFQuickReplyPseudonymPreferences *pseudonymPreferences;
+@property BOOL pseudonymPreferencesReady;
+@property(copy) NSString *pseudonymKeyID,*pinnedHandle;
+@property(copy) NSData *pinnedStableSessionPseudonym;
+@property(weak) id<MFQuickSessionDockHosting> presenter;
+@property(copy) NSString *bundleIdentifier,*pendingHandle,*pendingRequestIdentifier,*selectedHandle,*latestRemoteSelectedHandle;
+@property BOOL liveDisplayChannel,remoteSelectionObservedWhilePending;
+@property NSUInteger pinCalls,blacklistCalls,presenterBindingGeneration,selectionSubmissionGeneration;
+@property(copy) NSString *processGeneration;
+@property(copy) void (^onPublish)(void);
+@property(copy) NSSet *blacklistedHandles,*blacklistedStableSessionPseudonyms;
+@property(copy) NSArray *rawItems;
+- (void)attachPresenter:(id<MFQuickSessionDockHosting>)presenter;
+- (void)detachPresenterIfCurrent:(id<MFQuickSessionDockHosting>)presenter;
+- (BOOL)requestSelectionForHandle:(NSString*)handle;
+@end
+@implementation Coordinator
+- (void)publishPresentationAnimated:(BOOL)animated{(void)animated;if(self.onPublish)self.onPublish();}
+- (BOOL)pinHandle:(NSString*)h{(void)h;self.pinCalls++;return YES;}
+- (void)blacklistHandle:(NSString*)h{(void)h;self.blacklistCalls++;}
+/* COORDINATOR_METHODS */
+@end
+@interface MFSmallWindowCoordinator:NSObject
+@end
+@implementation MFSmallWindowCoordinator @end
+@interface MFSmallWindowSessionContext:NSObject
+@property BOOL transitionInFlight;
+@property(strong) MFSmallWindowCoordinator *coordinator;
+@property(copy) NSString *bundleIdentifier,*notificationRequestIdentifier,*notificationActivationTransportRequestIdentifier,*pendingNotificationConversationIdentifier;
+@property NSUInteger notificationConversationActivationGeneration;
+@end
+@implementation MFSmallWindowSessionContext @end
+@interface MFSmallWindowSessionRecord:NSObject
+@property BOOL transitionInFlight;
+@property(strong) MFSmallWindowSessionContext *sessionContext;
+@end
+@implementation MFSmallWindowSessionRecord @end
+@interface Registry:NSObject
+@property(strong) MFSmallWindowSessionRecord *record;
+- (MFSmallWindowSessionRecord*)recordForBundleIdentifier:(NSString*)bundle;
+@end
+@implementation Registry
+- (MFSmallWindowSessionRecord*)recordForBundleIdentifier:(NSString*)bundle{(void)bundle;return self.record;}
+@end
+@interface MFSmallWindowService:NSObject
+@property BOOL routerTransitionInFlight,routerTransitionRequiresGeneration;
+@property NSUInteger routerTransitionGeneration;
+@property(copy) NSString *routerTransitionBundleIdentifier;
+@property BOOL routerMode;
+@property(weak) MFSmallWindowService *router;
+@property(strong) MFSmallWindowSessionContext *context;
+@property(strong) MFSmallWindowRequestOutcome *activeNotificationOutcome;
+@property(strong) NSMutableDictionary *workersByBundle;
+@property(strong) NSMutableArray *pendingOpenRequests;
+@property(strong) Registry *sessionRegistry;
+@end
+@interface MFSmallWindowService (ProductionContract)
+- (void)prepareForUserDockSelectionFromWorker:(MFSmallWindowService*)worker;
+- (void)finishNotificationRequestWithIdentifier:(NSString*)identifier reason:(NSString*)reason superseded:(BOOL)superseded;
+@end
+@implementation MFSmallWindowService
+- (BOOL)validateCallbackContext:(MFSmallWindowSessionContext *)context generation:(NSUInteger)generation coordinator:(MFSmallWindowCoordinator *)coordinator {
+ return context==self.context && generation==1 && coordinator==context.coordinator;
+}
+- (void)recordReportEvent:(NSString*)event details:(NSDictionary*)details terminal:(BOOL)terminal {(void)event;(void)details;(void)terminal;}
+- (void)installInteractionHandler:(Host*)presenter {
+ __weak typeof(self) weakSelf=self;
+ __weak MFSmallWindowSessionContext *weakCallbackContext=self.context;
+ __weak MFSmallWindowCoordinator *weakCallbackCoordinator=self.context.coordinator;
+ NSUInteger callbackGeneration=1;
+ /* SHELL_INTERACTION_CALLBACK */
+}
+- (void)publishNotificationRequestOutcome:(MFSmallWindowRequestOutcome*)outcome {if(outcome.terminal)self.activeNotificationOutcome=nil;}
+- (void)reconcileKeyboardExternalizationStateForReason:(NSString *)reason {(void)reason;}
+- (void)claimExternalPresenterForWorker:(MFSmallWindowService *)worker {
+ MFSmallWindowSessionContext *context=worker.context;NSString *bundleIdentifier=context.bundleIdentifier;
+ MFSmallWindowSessionRecord *record=[self.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
+ /* EXTERNAL_CLAIM */
+ (void)ownedRouterGeneration;
+}
+- (void)claimDestroyedSceneForWorker:(MFSmallWindowService *)worker {
+ MFSmallWindowSessionContext *context=worker.context;
+ MFSmallWindowSessionRecord *record=[self.sessionRegistry recordForBundleIdentifier:context.bundleIdentifier];
+ /* DESTROY_CLAIM */
+}
+/* NOTIFICATION_OWNERSHIP */
+@end
+static NSDictionary *send(SInt32 message,NSDictionary *request){
+ NSData*wire=[NSPropertyListSerialization dataWithPropertyList:request format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+ CFDataRef data=[MFPlatformQuickReplyTransport handleSpringBoardMessageID:message data:(__bridge CFDataRef)wire expectedPlatform:MFQuickReplyPlatformQQ];
+ assert(data);NSData*reply=CFBridgingRelease(data);return [NSPropertyListSerialization propertyListWithData:reply options:0 format:NULL error:nil];
+}
+static void pump(void){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];}
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);NSString*mode=@(argv[1]);
+ NSMutableDictionary*auth=[@{@"protocolVersion":@1,@"op":@"hello",@"platform":@"qq",@"bundleIdentifier":@"com.tencent.mqq",@"processName":@"QQ",@"processGeneration":NSUUID.UUID.UUIDString,@"clientNonce":NSUUID.UUID.UUIDString} mutableCopy];
+ NSDictionary*hello=send(100,auth);assert([hello[@"status"]isEqual:@"ok"]);auth[@"serverNonce"]=hello[@"serverNonce"];[auth removeObjectForKey:@"processName"];
+ NSMutableDictionary*publication=[auth mutableCopy];publication[@"op"]=@"publish-live-display-v2";publication[@"revision"]=@1;publication[@"pseudonymKeyID"]=NSUUID.UUID.UUIDString;publication[@"rebindComplete"]=@YES;
+ publication[@"items"]=@[@{@"clientRecordID":NSUUID.UUID.UUIDString,@"stableSessionPseudonym":[NSMutableData dataWithLength:32],@"ordinal":@0,@"avatarData":[@"avatar" dataUsingEncoding:NSUTF8StringEncoding],@"nickname":@"",@"selected":@NO,@"hasUnread":@NO,@"activationAvailable":@YES}];
+ NSDictionary*published=send(105,publication);assert([published[@"status"]isEqual:@"ok"]);NSString*handle=published[@"mappings"][0][@"opaqueHandle"];
+ Coordinator*c=[Coordinator new];c.bundleIdentifier=@"com.tencent.mqq";c.processGeneration=auth[@"processGeneration"];c.liveDisplayChannel=YES;c.rawItems=@[@{@"opaqueHandle":handle,@"activationAvailable":@YES}];
+ Host*h=[Host new],*replacement=[Host new];[c attachPresenter:h];
+
+ if([mode hasPrefix:@"owner-"]){
+  MFSmallWindowService *root=[MFSmallWindowService new],*worker=[MFSmallWindowService new];root.routerMode=YES;
+  worker.context=[MFSmallWindowSessionContext new];worker.context.bundleIdentifier=c.bundleIdentifier;worker.router=root;
+  MFSmallWindowRequestOutcome *outcome=[[MFSmallWindowRequestOutcome alloc]initWithRequestIdentifier:NSUUID.UUID.UUIDString bundleIdentifier:c.bundleIdentifier goal:MFSmallWindowRequestGoalConversationWindow];
+  [outcome markWindowCommitted];root.activeNotificationOutcome=outcome;
+  worker.context.notificationRequestIdentifier=outcome.requestIdentifier;worker.context.pendingNotificationConversationIdentifier=@"resolved-notification";
+  root.workersByBundle=[@{c.bundleIdentifier:worker}mutableCopy];root.pendingOpenRequests=[NSMutableArray new];
+  root.sessionRegistry=[Registry new];root.sessionRegistry.record=[MFSmallWindowSessionRecord new];root.sessionRegistry.record.sessionContext=worker.context;
+  __block NSUInteger completions=0;__block BOOL transportSuccess=NO;
+  NSString *rid=[MFPlatformQuickReplyTransport enqueueActivationForBundleIdentifier:c.bundleIdentifier opaqueHandle:handle timeToLive:4 completion:^(__unused NSString *r,__unused BOOL a,BOOL success,__unused NSString *why){completions++;transportSuccess=success;}];assert(rid);
+  worker.context.notificationActivationTransportRequestIdentifier=rid;
+  BOOL issued=[mode hasSuffix:@"-issued"],destroyed=[mode containsString:@"-destroyed-"];
+  NSMutableDictionary *fetch=[auth mutableCopy];fetch[@"op"]=@"fetch";
+  if(issued)assert([send(102,fetch)[@"requestID"]isEqual:rid]);
+  if(destroyed)[root claimDestroyedSceneForWorker:worker];else [root claimExternalPresenterForWorker:worker];
+  assert(outcome.terminal && !outcome.success && !root.activeNotificationOutcome);
+  assert([outcome.snapshot[@"stage"]isEqual:destroyed?@"failed":@"superseded"]);
+  NSDictionary *after=send(102,fetch);
+  assert([after[@"hasCommand"]boolValue]==issued &&
+      "owner loss must remove unissued navigation while issued native work retains its transport slot");
+  if(issued){
+   assert(![MFPlatformQuickReplyTransport enqueueActivationForBundleIdentifier:c.bundleIdentifier opaqueHandle:handle timeToLive:4 completion:^(__unused NSString*r,__unused BOOL a,__unused BOOL ok,__unused NSString*why){}]);
+  }
+  NSMutableDictionary *ack=[auth mutableCopy];ack[@"op"]=@"ack";ack[@"requestID"]=rid;ack[@"success"]=@YES;ack[@"reasonCode"]=@"completed";
+  assert([send(103,ack)[@"status"]isEqual:issued?@"ok":@"rejected"]);
+  pump();assert(completions==1 && transportSuccess==issued && !outcome.success &&
+      "transport ACK acceptance does not revive an ended notification outcome");
+  NSString *next=[MFPlatformQuickReplyTransport enqueueActivationForBundleIdentifier:c.bundleIdentifier opaqueHandle:handle timeToLive:4 completion:^(__unused NSString*r,__unused BOOL a,__unused BOOL ok,__unused NSString*why){}];
+  assert(next && "the retained transport slot must be available again after its normal completion");
+  assert([MFPlatformQuickReplyTransport cancelPendingRequestForBundleIdentifier:c.bundleIdentifier requestIdentifier:next]);
+  printf("PASS notification owner transport %s\n",mode.UTF8String);return 0;
+ }
+ if([mode hasPrefix:@"preferences-"]){
+  NSString *domain=[@"com.xcode.meiflow.test." stringByAppendingString:NSUUID.UUID.UUIDString];
+  c.pseudonymPreferences=[[MFQuickReplyPseudonymPreferences alloc]initWithApplicationID:domain];
+  c.pseudonymKeyID=publication[@"pseudonymKeyID"];c.pseudonymPreferencesReady=[c.pseudonymPreferences bindPseudonymKeyID:c.pseudonymKeyID];assert(c.pseudonymPreferencesReady);
+  NSData *target=publication[@"items"][0][@"stableSessionPseudonym"];
+  c.rawItems=@[@{@"opaqueHandle":handle,@"activationAvailable":@YES,@"stableSessionPseudonym":target}];
+  assert(h.quickSessionSelectionRequestHandler(handle));NSString *rid=c.pendingRequestIdentifier;
+  NSMutableDictionary *fetch=[auth mutableCopy];fetch[@"op"]=@"fetch";
+  BOOL issued=[mode isEqual:@"preferences-issued"], unrelated=[mode isEqual:@"preferences-unrelated"];
+  if(issued)assert([send(102,fetch)[@"requestID"]isEqual:rid]);
+  NSData *hidden=unrelated?[@"abcdefghijklmnopqrstuvwxyz123456" dataUsingEncoding:4]:target;
+  assert([c.pseudonymPreferences addBlacklistedPseudonym:hidden keyID:c.pseudonymKeyID]);
+  [c reloadDockPreferences];
+  assert([c.blacklistedStableSessionPseudonyms containsObject:hidden]);
+  NSDictionary *after=send(102,fetch);
+  assert(([after[@"hasCommand"]boolValue]==(issued||unrelated)) &&
+      "reloading a newly hidden pending target must cancel it before native dispatch, while unrelated or issued work keeps its slot");
+  [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+  if(!issued&&!unrelated)assert(!c.pendingHandle && !c.pendingRequestIdentifier);
+  else assert([c.pendingRequestIdentifier isEqual:rid]);
+  CFPreferencesSetMultiple(NULL,(__bridge CFArrayRef)CFBridgingRelease(CFPreferencesCopyKeyList((__bridge CFStringRef)domain,kCFPreferencesCurrentUser,kCFPreferencesAnyHost)),(__bridge CFStringRef)domain,kCFPreferencesCurrentUser,kCFPreferencesAnyHost);
+  CFPreferencesAppSynchronize((__bridge CFStringRef)domain);
+  printf("PASS Dock preference interaction %s\n",mode.UTF8String);return 0;
+ }
+ if([mode isEqual:@"detach-during-publish"] || [mode isEqual:@"replace-during-publish"] || [mode isEqual:@"blacklist-during-publish"] || [mode isEqual:@"hidden-during-publish"]){
+  NSData *pseudonym=publication[@"items"][0][@"stableSessionPseudonym"];
+  c.rawItems=@[@{@"opaqueHandle":handle,@"activationAvailable":@YES,@"stableSessionPseudonym":pseudonym}];
+  __weak Coordinator *weakC=c;
+  c.onPublish=^{
+   Coordinator *owner=weakC;
+   if(owner.pendingHandle.length==0)return;owner.onPublish=nil;
+   if([mode isEqual:@"detach-during-publish"])[owner detachPresenterIfCurrent:h];
+   else if([mode isEqual:@"replace-during-publish"])[owner attachPresenter:replacement];
+   else if([mode isEqual:@"hidden-during-publish"])h.interactionRevoked=YES;
+   else owner.blacklistedStableSessionPseudonyms=[NSSet setWithObject:pseudonym];
+  };
+  BOOL admitted=h.quickSessionSelectionRequestHandler(handle);
+  NSMutableDictionary *fetch=[auth mutableCopy];fetch[@"op"]=@"fetch";
+  assert(!admitted && !c.pendingHandle && !c.pendingRequestIdentifier && ![send(102,fetch)[@"hasCommand"]boolValue] &&
+    "a pending-UI callback that revokes the host or target must not issue navigation or leave an orphan pending selection");
+  if([mode isEqual:@"replace-during-publish"])assert(replacement.quickSessionSelectionRequestHandler(handle));
+  printf("PASS Dock submission reentry %s\n",mode.UTF8String);return 0;
+ }
+ if([mode isEqual:@"new-selection-during-publish"]){
+  __block NSString *newHandle=nil;__block BOOL newAdmitted=NO;__weak Coordinator *weakC=c;
+  c.onPublish=^{
+   Coordinator *owner=weakC;if(owner.pendingHandle.length==0)return;owner.onPublish=nil;
+   NSMutableDictionary *nextAuth=[auth mutableCopy];nextAuth[@"op"]=@"hello";nextAuth[@"processName"]=@"QQ";nextAuth[@"processGeneration"]=NSUUID.UUID.UUIDString;nextAuth[@"clientNonce"]=NSUUID.UUID.UUIDString;[nextAuth removeObjectForKey:@"serverNonce"];
+   NSDictionary *nextHello=send(100,nextAuth);nextAuth[@"serverNonce"]=nextHello[@"serverNonce"];[nextAuth removeObjectForKey:@"processName"];
+   NSMutableDictionary *next=[publication mutableCopy];
+   for(NSString *key in @[@"processGeneration",@"clientNonce",@"serverNonce"])next[key]=nextAuth[key];
+   NSDictionary *result=send(105,next);newHandle=result[@"mappings"][0][@"opaqueHandle"];assert(newHandle.length==36);
+   // Snapshot-generation replacement is the controlled consumer boundary here.
+   owner.processGeneration=nextAuth[@"processGeneration"];owner.pendingHandle=nil;owner.pendingRequestIdentifier=nil;
+   owner.rawItems=@[@{@"opaqueHandle":newHandle,@"activationAvailable":@YES}];
+   newAdmitted=[owner requestSelectionForHandle:newHandle];
+  };
+  BOOL oldAdmitted=h.quickSessionSelectionRequestHandler(handle);
+  assert(!oldAdmitted && newAdmitted && [c.pendingHandle isEqual:newHandle] && c.pendingRequestIdentifier.length==36 &&
+      "a retired submission cannot clear a newer selection started during its UI callback");
+  puts("PASS newer selection survives retired submission cleanup");return 0;
+ }
+ if([mode hasPrefix:@"alert-"]){
+  h.overlayWindow=[Window new];h.overlayWindow.rootViewController=[UIViewController new];
+  [h presentQuickSessionBlacklistConfirmationForHandle:handle];
+  UIAlertAction *action=h.overlayWindow.rootViewController.presentedViewController.actions.lastObject;assert(action.handler);
+  if([mode isEqual:@"alert-rebound"]){[c detachPresenterIfCurrent:h];[c attachPresenter:h];}
+  action.handler(action);
+  assert(c.blacklistCalls==([mode isEqual:@"alert-current"]?1u:0u) &&
+      "a delayed alert confirmation must retain its original guarded handler, not acquire a new binding");
+  printf("PASS blacklist confirmation %s\n",mode.UTF8String);return 0;
+ }
+ if([mode isEqual:@"notification-selection"] || [mode isEqual:@"notification-waiting-revision"]){
+  NSString *challenge=[MFPlatformQuickReplyTransport registerNotificationIdentityChallengeForBundleIdentifier:c.bundleIdentifier
+   challengeKey:[NSMutableData dataWithLength:32] candidateTokens:@[[NSMutableData dataWithLength:32]] timeToLive:12];
+  NSString *oldCommand=[MFPlatformQuickReplyTransport enqueueNotificationActivationForBundleIdentifier:c.bundleIdentifier challengeIdentifier:challenge timeToLive:4
+   completion:^(__unused NSString *rid,__unused BOOL ack,__unused BOOL ok,__unused NSString *why){}];assert(oldCommand.length==36);
+  if([mode isEqual:@"notification-waiting-revision"]){
+   NSMutableDictionary *fetchOld=[auth mutableCopy];fetchOld[@"op"]=@"fetch";
+   assert([send(102,fetchOld)[@"requestID"] isEqual:oldCommand]);
+   NSMutableDictionary *notFound=[auth mutableCopy];notFound[@"op"]=@"notification-lookup-ack";notFound[@"requestID"]=oldCommand;
+   notFound[@"clientRecordID"]=@"";notFound[@"reasonCode"]=@"not-found";
+   assert([send(108,notFound)[@"status"] isEqual:@"ok"]);
+   assert(![send(102,fetchOld)[@"hasCommand"] boolValue] && "notification fixture must be waiting for a higher revision");
+  }
+  MFSmallWindowService *root=[MFSmallWindowService new],*worker=[MFSmallWindowService new];root.routerMode=YES;
+  worker.context=[MFSmallWindowSessionContext new];worker.context.bundleIdentifier=c.bundleIdentifier;worker.router=root;
+  MFSmallWindowRequestOutcome *outcome=[[MFSmallWindowRequestOutcome alloc]initWithRequestIdentifier:NSUUID.UUID.UUIDString bundleIdentifier:c.bundleIdentifier goal:MFSmallWindowRequestGoalConversationWindow];
+  [outcome markWindowCommitted];root.activeNotificationOutcome=outcome;
+  worker.context.notificationRequestIdentifier=outcome.requestIdentifier;
+  worker.context.notificationActivationTransportRequestIdentifier=oldCommand;
+  worker.context.pendingNotificationConversationIdentifier=challenge;worker.context.notificationConversationActivationGeneration=3;
+  root.workersByBundle=[@{c.bundleIdentifier:worker} mutableCopy];root.pendingOpenRequests=[NSMutableArray arrayWithObject:@{@"notificationRequestIdentifier":outcome.requestIdentifier}];
+  root.sessionRegistry=[Registry new];root.sessionRegistry.record=[MFSmallWindowSessionRecord new];root.sessionRegistry.record.sessionContext=worker.context;
+  worker.context.coordinator=[MFSmallWindowCoordinator new];
+  [worker installInteractionHandler:h];
+  MFSmallWindowSessionContext *currentContext=worker.context;
+  worker.context=[MFSmallWindowSessionContext new];
+  [h prepareForUserConversationSelection];
+  assert(!outcome.terminal && "an old Shell interaction callback cannot supersede current notification intent");
+  worker.context=currentContext;
+  assert(!h.quickSessionSelectionRequestHandler(NSUUID.UUID.UUIDString) && !outcome.terminal);
+  assert(h.quickSessionPinRequestHandler(handle) && !outcome.terminal && "preferences are not a new navigation intent");
+  assert(h.quickSessionSelectionRequestHandler(handle) && "a valid manual Dock target must supersede an old notification lookup");
+  assert(outcome.terminal && [outcome.snapshot[@"stage"] isEqual:@"superseded"] && !outcome.success);
+  assert(!worker.context.notificationRequestIdentifier && !worker.context.pendingNotificationConversationIdentifier && root.pendingOpenRequests.count==0);
+  assert(worker.context.notificationConversationActivationGeneration==4);
+  auth[@"op"]=@"fetch";NSDictionary *newCommand=send(102,auth);
+  assert([newCommand[@"requestID"] isEqual:c.pendingRequestIdentifier] && ![newCommand[@"requestID"] isEqual:oldCommand]);
+  NSMutableDictionary *late=[auth mutableCopy];late[@"op"]=@"notification-lookup-ack";late[@"requestID"]=oldCommand;
+  late[@"clientRecordID"]=publication[@"items"][0][@"clientRecordID"];late[@"reasonCode"]=@"matched";
+  assert(![send(108,late)[@"status"] isEqual:@"ok"]);
+  assert([send(102,auth)[@"requestID"] isEqual:c.pendingRequestIdentifier]);
+  puts("PASS manual Dock supersedes notification lookup, preserves preferences and rejects late lookup ACK");return 0;
+ }
+ if([mode isEqual:@"stale-callback"] || [mode isEqual:@"detached-callback"] || [mode isEqual:@"rebound-callback"]){
+  BOOL (^oldSelection)(NSString *)=[h.quickSessionSelectionRequestHandler copy];
+  BOOL (^oldPin)(NSString *)=[h.quickSessionPinRequestHandler copy];
+  void (^oldBlacklist)(NSString *)=[h.quickSessionBlacklistRequestHandler copy];
+  if([mode isEqual:@"stale-callback"])[c attachPresenter:replacement];else [c detachPresenterIfCurrent:h];
+  if([mode isEqual:@"rebound-callback"]){[c attachPresenter:h];replacement=h;}
+  assert(!oldPin(handle));oldBlacklist(handle);assert(c.pinCalls==0 && c.blacklistCalls==0);
+  assert(!oldSelection(handle) && "a captured old host callback must not navigate the replacement host");
+  auth[@"op"]=@"fetch";assert(![send(102,auth)[@"hasCommand"] boolValue]);
+  if(!c.presenter)[c attachPresenter:replacement];
+  assert(replacement.quickSessionPinRequestHandler(handle));replacement.quickSessionBlacklistRequestHandler(handle);
+  assert(c.pinCalls==1 && c.blacklistCalls==1);
+  assert(replacement.quickSessionSelectionRequestHandler(handle));
+  puts("PASS stale host selection callback revocation");return 0;
+ }
+ assert(h.quickSessionSelectionRequestHandler(handle));NSString*request=c.pendingRequestIdentifier;assert(request.length==36);auth[@"op"]=@"fetch";
+ if([mode isEqual:@"issued"]){NSDictionary*first=send(102,auth);assert([first[@"requestID"]isEqual:request]);}
+ if([mode isEqual:@"stale"]){[c detachPresenterIfCurrent:replacement];assert(c.presenter==h);}
+ else if([mode isEqual:@"replace"]){[c attachPresenter:replacement];assert(c.presenter==replacement && !h.quickSessionSelectionRequestHandler);}
+ else {[c detachPresenterIfCurrent:h];assert(!c.presenter && !h.quickSessionSelectionRequestHandler);}
+ NSDictionary*fetched=send(102,auth);pump();
+ if([mode isEqual:@"issued"] || [mode isEqual:@"stale"]){
+  assert([fetched[@"requestID"]isEqual:request] && [c.pendingRequestIdentifier isEqual:request]);
+ }else{
+  assert(![fetched[@"hasCommand"]boolValue] && !c.pendingHandle && !c.pendingRequestIdentifier && "detached host must revoke its unissued native navigation");
+ }
+ printf("PASS Dock host intent %s\n",argv[1]);
+}}

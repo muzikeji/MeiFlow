@@ -1,0 +1,40 @@
+#import <Foundation/Foundation.h>
+@protocol MFHostedSceneSession<NSObject>
+@property(readonly,strong) id sceneObject,sceneHandleObject,sceneEntityObject;
+@property(readonly,copy) NSString *sceneIdentifierValue;
+@end
+@interface Scene:NSObject
+@property(copy) NSString *identifier;
+@end
+@implementation Scene @end
+@interface Session:NSObject<MFHostedSceneSession>
+@property(strong) id sceneObject,sceneHandleObject,sceneEntityObject;
+@property(copy) NSString *sceneIdentifierValue;
+@end
+@implementation Session @end
+@interface MFTaskSceneProtectionLease:NSObject
+@property(strong) id scene;
+@property(copy) NSString *sceneIdentifier,*token;
+@end
+@implementation MFTaskSceneProtectionLease @end
+@interface MFSceneTaskLifecycleBridge:NSObject
+@property BOOL stableLifecycleHooksInstalled;
+@property(strong) NSHashTable *protectedObjects,*protectedSessions;
+@property(strong) NSMutableSet *protectedSceneIdentifiers;
+@property(strong) NSMutableDictionary *sceneProtectionLeases;
+@end
+static __weak MFSceneTaskLifecycleBridge *MFTaskBridgeInstance;
+static NSString *MFTaskSceneIdentifier(id o){return [o respondsToSelector:@selector(identifier)]?[o identifier]:@"";}
+static NSString *MFTaskObjectToken(id o){(void)o;return @"test-scene";}
+static BOOL MFTaskBridgeProtectsObject(id object) {
+    MFSceneTaskLifecycleBridge *bridge = MFTaskBridgeInstance;
+    if (bridge == nil || object == nil) {
+        return NO;
+    }
+    if ([bridge.protectedObjects containsObject:object]) {
+        return YES;
+    }
+    NSString *sceneIdentifier = MFTaskSceneIdentifier(object);
+    return sceneIdentifier.length > 0 &&
+        [bridge.protectedSceneIdentifiers containsObject:sceneIdentifier];
+}

@@ -1,0 +1,78 @@
+#import <Foundation/Foundation.h>
+#include <assert.h>
+typedef NSRect CGRect;
+#define CGRectMake NSMakeRect
+#define CGRectGetWidth NSWidth
+#define CGRectGetHeight NSHeight
+#define CGRectEqualToRect NSEqualRects
+#define NSStringFromCGRect NSStringFromRect
+static NSUInteger const UIViewAutoresizingFlexibleWidth=1,UIViewAutoresizingFlexibleHeight=2;
+@interface Layer:NSObject
+@property NSUInteger cancelled;
+- (void)removeAllAnimations;
+@end
+@implementation Layer
+- (void)removeAllAnimations{self.cancelled++;}
+@end
+@interface UIView:NSObject
+@property CGRect frame,bounds;
+@property(strong) id backgroundColor;
+@property BOOL opaque,clipsToBounds,userInteractionEnabled;
+@property NSUInteger autoresizingMask;
+@property(weak) UIView *superview;
+@property(strong) Layer *layer;
+@property(strong) NSMutableArray *children;
+- (instancetype)initWithFrame:(CGRect)frame;
+- (void)addSubview:(UIView*)view;
+- (void)removeFromSuperview;
+- (void)bringSubviewToFront:(UIView*)view;
+- (void)layoutSubviews;
+@end
+@implementation UIView
+- (instancetype)initWithFrame:(CGRect)frame{self=[super init];if(self){_frame=frame;_bounds=frame;_layer=[Layer new];_children=[NSMutableArray new];}return self;}
+- (void)addSubview:(UIView*)v{[v removeFromSuperview];v.superview=self;[self.children addObject:v];}
+- (void)removeFromSuperview{[self.superview.children removeObject:self];self.superview=nil;}
+- (void)bringSubviewToFront:(UIView*)v{(void)v;}
+- (void)layoutSubviews{}
+@end
+@interface UIWindow:UIView @end
+@implementation UIWindow @end
+@interface UIColor:NSObject
++ (id)clearColor;
+@end
+@implementation UIColor
++ (id)clearColor{return @0;}
+@end
+@interface MFActiveBarrageItem:NSObject
+@property(strong) UIView *label;
+@end
+@implementation MFActiveBarrageItem @end
+/* OVERLAY_CLASS */
+@interface Controller:NSObject
+@property(strong) NSMutableArray *queuedEvents,*activeBarrageItems;
+@property(strong) UIView *foregroundOverlayView;
+@property(weak) UIWindow *foregroundHostWindow;
+@property(strong) UIWindow *candidate;
+@property NSUInteger animationGeneration;
+@property(copy) BOOL (^renderEligibilityHandler)(void);
+- (UIView*)prepareForegroundOverlayView;
+- (void)cancelAndClear;
+@end
+@implementation Controller
+- (UIWindow*)foregroundHostWindowCandidate{return self.candidate;}
+/* CONTROLLER_METHODS */
+@end
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);NSString*mode=@(argv[1]);Controller*c=[Controller new];c.queuedEvents=[NSMutableArray new];c.activeBarrageItems=[NSMutableArray new];c.candidate=[[UIWindow alloc]initWithFrame:CGRectMake(0,0,844,390)];
+ c.renderEligibilityHandler=^BOOL{return YES;};
+ UIView*overlay=[c prepareForegroundOverlayView];assert(overlay);MFActiveBarrageItem*item=[MFActiveBarrageItem new];item.label=[[UIView alloc]initWithFrame:CGRectMake(900,40,200,30)];[overlay addSubview:item.label];[c.activeBarrageItems addObject:item];NSUInteger generation=c.animationGeneration;
+ if([mode isEqual:@"layout"]){c.candidate.bounds=CGRectMake(0,0,390,844);overlay.bounds=c.candidate.bounds;[overlay layoutSubviews];}
+ else if([mode isEqual:@"floating"]){c.renderEligibilityHandler=^BOOL{return NO;};[c.queuedEvents addObject:@"pending"];assert(![c prepareForegroundOverlayView] && c.queuedEvents.count==0);}
+ else if([mode isEqual:@"portrait"]){c.candidate.bounds=CGRectMake(0,0,390,844);assert(![c prepareForegroundOverlayView]);}
+ else if([mode isEqual:@"replacement"]){c.candidate=[[UIWindow alloc]initWithFrame:CGRectMake(0,0,844,390)];UIView*next=[c prepareForegroundOverlayView];assert(next && next!=overlay && next.superview==c.candidate);}
+ else if([mode isEqual:@"unchanged"]){[overlay layoutSubviews];assert([c prepareForegroundOverlayView]==overlay);assert(c.activeBarrageItems.count==1 && c.animationGeneration==generation);puts("PASS barrage stable host preserves animation");return 0;}
+ else abort();
+ assert(c.activeBarrageItems.count==0 && !item.label.superview && item.label.layer.cancelled==1 && c.animationGeneration>generation && "invalid geometry or changed host must clear old animation ownership");
+ if(![mode isEqual:@"replacement"])assert(!c.foregroundOverlayView && !overlay.superview);
+ printf("PASS barrage host lifecycle %s\n",argv[1]);
+}}

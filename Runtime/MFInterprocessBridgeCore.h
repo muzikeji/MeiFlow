@@ -18,6 +18,7 @@ typedef BOOL (^MFInterprocessClientEligibilityHandler)(void);
 /// by native small-window surface readiness.
 FOUNDATION_EXPORT NSNotificationName const
     MFInterprocessForegroundStateDidChangeNotification;
+FOUNDATION_EXPORT NSNotificationName const MFInterprocessContentLayoutDidChangeNotification;
 /// Posted in SpringBoard when it commits an authoritative Lightweight-scene
 /// keyboard state, and inside an injected UIKit App after that App fetches the
 /// same newer state.
@@ -70,27 +71,49 @@ MFInterprocessAcceptedKeyboardFrameCandidate(
     NSDate *receivedAt
 );
 
+/// Frozen dismissal intent matched against the current keyboard owner.
+FOUNDATION_EXPORT NSDictionary<NSString *, id> * _Nullable
+MFInterprocessAcceptedKeyboardDismissalCandidate(
+    NSDictionary<NSString *, id> * _Nullable candidate,
+    NSDictionary<NSString *, id> * _Nullable keyboardState,
+    NSString *clientBundleIdentifier, NSDate *receivedAt
+);
+
 @interface MFInterprocessBridgeCore : NSObject
 
 + (BOOL)startServer;
++ (void)setCameraAccessStateProvider:(NSDictionary *(^)(void))provider;
++ (nullable NSDictionary *)copyCameraAccessStateForClient;
++ (void)publishDiagnosticPulse:(NSDictionary *)pulse;
++ (void)setBarrageEligibilityProvider:(BOOL (^)(NSString *bundleIdentifier))provider;
++ (void)refreshBarrageEligibility;
++ (BOOL)clientMayRenderBarrage;
++ (void)invalidateClientBarrageRendering;
 + (void)publishEventDictionary:(NSDictionary<NSString *, id> *)eventDictionary;
 + (void)startClientWithEligibilityHandler:(MFInterprocessClientEligibilityHandler)eligibilityHandler
                              eventHandler:(MFInterprocessEventHandler)eventHandler;
 
 /// Foreground-App client -> SpringBoard.  This is deliberately a tiny
 /// property-list state sample, not a new UIKit/window owner.
+/// Registers the App's current-state sampler for an explicit receiver refresh request.
++ (void)startForegroundStateRefreshClientWithHandler:(void (^)(void))handler;
 + (void)publishForegroundStateDictionary:
     (NSDictionary<NSString *, id> *)stateDictionary;
+/// App-side transport receipt/pending status only, never native Scene readiness.
++ (BOOL)hasForegroundStateDeliveryForGeneration:(uint64_t)generation;
 
 /// SpringBoard-side last accepted sample.  Callers must validate `active`,
 /// `capturedAt`, and staleness before routing UI.
 + (nullable NSDictionary<NSString *, id> *)latestForegroundStateDictionary;
++ (nullable NSDictionary *)contentLayoutStateForBundle:(NSString *)bundle scene:(NSString *)scene pid:(NSInteger)pid;
 
 /// SpringBoard -> UIKit Apps. This property-list contract contains only
 /// bundle/scene identity and lifecycle state; it never carries notification
 /// content or a notification action.
 + (void)publishKeyboardExternalizationStateDictionary:
     (NSDictionary<NSString *, id> *)stateDictionary;
+/// Requests the latest keyboard owner with a coalesced, bounded retry cycle.
++ (void)refreshKeyboardExternalizationStateForClient;
 + (void)startKeyboardExternalizationClientForBundleIdentifier:
     (NSString *)bundleIdentifier;
 + (void)publishKeyboardFrameDictionary:

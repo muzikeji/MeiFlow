@@ -20,6 +20,12 @@
         self.workersByBundle[bundleIdentifier] != worker) {
         return;
     }
+    if (context.sceneDestructionInvalidated) return;
+    context.sceneDestructionInvalidated = YES;
+    // Claim the permanent loss before recovery or notification callbacks can
+    // reenter routing. Repeated destruction must wait for this same cleanup.
+    record.transitionInFlight = YES;
+    context.transitionInFlight = YES;
     NSIndexSet *pendingDestroyedIndexes =
         [self.pendingLockStateRecoveryWitnesses
             indexesOfObjectsPassingTest:
@@ -46,8 +52,10 @@
         }
     }
 
-    record.transitionInFlight = YES;
-    context.transitionInFlight = YES;
+    // This exact Scene no longer exists. Delayed teardown must not leave a
+    // cancellable navigation or successful late result attached to it.
+    [self finishNotificationRequestWithIdentifier:context.notificationRequestIdentifier
+        reason:@"exact-scene-destroyed" superseded:NO];
     context.callbackGeneration += 1;
     context.surfaceReadinessGeneration += 1;
     context.surfaceTimelineGeneration += 1;
@@ -81,21 +89,30 @@
     NSString *routerTransitionToFinish = ownedRouterTransition ?
         bundleIdentifier : (fulfilledPendingEviction ?
             self.routerTransitionBundleIdentifier : nil);
+    NSUInteger routerGeneration = self.routerTransitionGeneration;
+    id retainedTask = self.retainedBackgroundTasks[bundleIdentifier];
 
     void (^finishInvalidation)(NSError *) = ^(NSError *cleanupError) {
+        if (worker.context != context ||
+            self.workersByBundle[bundleIdentifier] != worker ||
+            [self.sessionRegistry recordForBundleIdentifier:bundleIdentifier] != record ||
+            record.sessionContext != context) return;
         [worker clearBootstrapUnderlayWithReason:
             @"exact-scene-destroyed"];
         context.coordinator = nil;
-        context.presenter = nil;
+        [self replacePresenter:nil inContext:context];
         context.transitionInFlight = NO;
         record.transitionInFlight = NO;
-        [self.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+        if (self.retainedBackgroundTasks[bundleIdentifier] == retainedTask)
+            [self.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
         [self.sessionRegistry removeRecord:record error:nil];
         [self.workersByBundle removeObjectForKey:bundleIdentifier];
-        if (fulfilledPendingEviction) {
+        BOOL sameRouterGeneration = self.routerTransitionGeneration == routerGeneration;
+        if (fulfilledPendingEviction && sameRouterGeneration &&
+            [self.pendingInteractiveReplacementBundleIdentifier isEqualToString:bundleIdentifier]) {
             self.pendingInteractiveReplacementBundleIdentifier = nil;
         }
-        if ([self.fullscreenTargetBundleIdentifier isEqualToString:
+        if (sameRouterGeneration && [self.fullscreenTargetBundleIdentifier isEqualToString:
                 bundleIdentifier]) {
             self.fullscreenTargetBundleIdentifier = nil;
         }
@@ -110,9 +127,10 @@
         }
                          terminal:YES];
         [self persistRootActiveSessionIndex];
-        if (routerTransitionToFinish.length > 0) {
+        if (routerTransitionToFinish.length > 0 && sameRouterGeneration) {
             [self finishRouterTransitionForBundleIdentifier:
-                routerTransitionToFinish reason:@"exact-scene-destroyed"];
+                routerTransitionToFinish expectedGeneration:routerGeneration
+                reason:@"exact-scene-destroyed"];
         } else if (!self.routerTransitionInFlight) {
             [self.launcherController setHiddenForActiveWindow:NO];
             [self.launcherController setInputSuppressedForTransition:NO];
@@ -243,8 +261,9 @@
             MFSmallWindowSurfaceTransferPhaseIdle &&
         [context.surfaceLeaseBundleIdentifier isEqualToString:
             context.bundleIdentifier];
-    BOOL inputContractSatisfied = presenter != nil &&
-        presenter.inputContractSatisfied;
+    NSDictionary<NSString *, id> *inputContractDetails = presenter == nil ? @{} :
+        [presenter inputContractDiagnosticSnapshot];
+    BOOL inputContractSatisfied = [inputContractDetails[@"satisfied"] boolValue];
     NSDictionary<NSString *, id> *displayWorkspaceContract =
         presenter == nil ? @{} :
             [presenter displayWorkspaceContractDiagnosticSnapshot];
@@ -320,6 +339,7 @@
         @"presenterStructureStable": @(presenterStructureStable),
         @"presenterStable": @(presenterStable),
         @"inputContractSatisfied": @(inputContractSatisfied),
+        @"inputContractDetails": inputContractDetails,
         @"displayWorkspaceContractRequired": @(
             displayWorkspaceContractRequired),
         @"displayWorkspaceStable": @(displayWorkspaceStable),
@@ -939,6 +959,7 @@
         @"contract": stableContract ?: @{}
     }
                      terminal:NO];
+    [self commitNotificationRequestForWorker:worker];
     NSString *conversationIdentifier =
         worker.context.pendingNotificationConversationIdentifier;
     if (committedPresentation ==
@@ -966,10 +987,23 @@
         return;
     }
     NSString *bundleIdentifier = worker.context.bundleIdentifier;
+    if ([self.pendingRoleRequest[@"retiringContextIdentifier"]
+            isEqualToString:worker.context.contextIdentifier] &&
+        ![event isEqualToString:@"closed"] && ![event isEqualToString:@"closed-keepalive"]) {
+        self.pendingRoleRequest = nil;
+    }
+
+    [self finishNotificationRequestWithIdentifier:
+        worker.context.notificationRequestIdentifier
+        reason:event superseded:NO];
     MFSmallWindowSessionRecord *record =
         [self.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
     if (record == nil || record.sessionContext != worker.context ||
         self.workersByBundle[bundleIdentifier] != worker) {
+        if ([self.pendingRoleRequest[@"retiringContextIdentifier"]
+                isEqualToString:worker.context.contextIdentifier]) {
+            self.pendingRoleRequest = nil;
+        }
         BOOL mappedWorkerIsExact =
             self.workersByBundle[bundleIdentifier] == worker;
         BOOL ownsRouterTransition = self.routerTransitionInFlight &&
@@ -988,6 +1022,7 @@
                 NSString *replacementBundleIdentifier =
                     self.routerTransitionBundleIdentifier ?: @"";
                 if (self.pendingOpenRequests.count > 0 &&
+                    [self.pendingOpenRequests.firstObject[@"internalReplacementReplay"] boolValue] &&
                     [self.pendingOpenRequests.firstObject[@"bundleIdentifier"]
                         isEqualToString:replacementBundleIdentifier]) {
                     [self.pendingOpenRequests removeObjectAtIndex:0];

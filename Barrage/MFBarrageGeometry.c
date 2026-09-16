@@ -39,3 +39,17 @@ size_t MFBarrageLaneWithEarliestStart(const double *candidateStartXs,
     }
     return selectedLane;
 }
+
+int MFBarrageScheduleCanAdmit(size_t activeCount, size_t maximumActiveCount,
+                             double baseStartX, double candidateStartX,
+                             double pointsPerSecond,
+                             double maximumWaitSeconds) {
+    if (activeCount >= maximumActiveCount ||
+        !isfinite(baseStartX) || !isfinite(candidateStartX) ||
+        !isfinite(pointsPerSecond) || pointsPerSecond <= 0.0 ||
+        !isfinite(maximumWaitSeconds) || maximumWaitSeconds < 0.0) {
+        return 0;
+    }
+    double wait = fmax(0.0, candidateStartX - baseStartX) / pointsPerSecond;
+    return wait <= maximumWaitSeconds;
+}

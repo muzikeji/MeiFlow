@@ -1,0 +1,62 @@
+#import <Foundation/Foundation.h>
+#include <assert.h>
+static NSMutableArray<dispatch_block_t> *scheduled;
+#define dispatch_after(t,q,b) ((void)(t),(void)(q),[scheduled addObject:[b copy]])
+static NSString *MFSmallWindowPresentationName(NSUInteger p){(void)p;return @"test-role";}
+@interface Record:NSObject
+@property NSUInteger presentation;
+@end
+@implementation Record @end
+@interface Coordinator:NSObject
+@property(copy) void(^completion)(NSError*);
+- (void)rebindActiveSurfaceWithCompletion:(void(^)(NSError*))completion;
+@end
+@implementation Coordinator
+- (void)rebindActiveSurfaceWithCompletion:(void(^)(NSError*))completion{self.completion=completion;}
+@end
+@interface Service:NSObject
+@property BOOL lockStateRecoveryInFlight,lockStateRecoveryWitnessArmed,lockStateRecoveryVisualFreezeActive;
+@property NSUInteger lockStateDiagnosticSequence,lockStateRecoveryWitnessSequence,lockStateRecoveryVisualFreezeSequence,lockStateRecoveryWitnessRecordGeneration,lockStateRecoveryWitnessCallbackGeneration,lockStateRecoveryOperationGeneration;
+@property Record *lockStateRecoveryWitnessRecord;
+@property id lockStateRecoveryWitnessWorker,lockStateRecoveryWitnessContext,lockStateRecoveryWitnessSession;
+@property Coordinator *lockStateRecoveryWitnessCoordinator;
+@property NSString *lockStateRecoveryWitnessRecordIdentifier,*lockStateRecoveryWitnessSessionIdentifier,*lockStateRecoveryWitnessSceneToken,*lockStateRecoveryWitnessHandleToken,*lockStateRecoveryWitnessProcessToken,*lockStateRecoveryWitnessRole;
+@property NSUInteger finishes;
+@end
+@implementation Service
+- (void)finishLockStateRecoveryForSequence:(NSUInteger)sequence rebindError:(NSError*)error attempt:(NSUInteger)attempt {
+ (void)sequence;(void)error;(void)attempt;self.finishes++;self.lockStateRecoveryInFlight=NO;[self clearLockStateRecoveryWitness];
+}
+- (void)startRecovery {
+ NSUInteger sequence=self.lockStateDiagnosticSequence;
+ Record *record=self.lockStateRecoveryWitnessRecord;Coordinator*coordinator=self.lockStateRecoveryWitnessCoordinator;
+ /* START */
+}
+- (void)scheduleReadinessRetry {
+ NSUInteger sequence=self.lockStateDiagnosticSequence,attempt=0;
+ NSError *rebindError=nil;BOOL sameIdentityAfter=YES;
+ /* RETRY */
+}
+/* CLEAR */
+@end
+static Coordinator*activate(Service*s){
+ s.lockStateRecoveryWitnessRecord=[Record new];s.lockStateRecoveryWitnessWorker=[NSObject new];s.lockStateRecoveryWitnessContext=[NSObject new];s.lockStateRecoveryWitnessSession=[NSObject new];
+ s.lockStateRecoveryWitnessCoordinator=[Coordinator new];s.lockStateRecoveryWitnessArmed=YES;s.lockStateRecoveryWitnessSequence=7;s.lockStateDiagnosticSequence=8;
+ s.lockStateRecoveryWitnessSessionIdentifier=@"session";s.lockStateRecoveryWitnessSceneToken=@"scene";s.lockStateRecoveryWitnessHandleToken=@"handle";s.lockStateRecoveryWitnessProcessToken=@"process";
+ [s startRecovery];return s.lockStateRecoveryWitnessCoordinator;
+}
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);NSString*mode=@(argv[1]);scheduled=[NSMutableArray array];Service*s=[Service new];Coordinator*a=activate(s);void(^oldCompletion)(NSError*)=[a.completion copy];
+ if([mode isEqual:@"stale-readiness"]||[mode isEqual:@"current-retry"])[s scheduleReadinessRetry];
+ if([mode hasPrefix:@"stale-"]){
+  // Destroying A clears its witness and starts B in the same unlock batch.
+  s.lockStateRecoveryInFlight=NO;[s clearLockStateRecoveryWitness];Coordinator*b=activate(s);
+  if([mode isEqual:@"stale-rebind"])oldCompletion([NSError errorWithDomain:@"old-A" code:1 userInfo:nil]);else scheduled[0]();
+  assert(s.finishes==0&&s.lockStateRecoveryInFlight&&s.lockStateRecoveryWitnessCoordinator==b);
+  b.completion(nil);assert(s.finishes==1);
+ }else if([mode isEqual:@"idle-completion"]){
+  s.lockStateRecoveryInFlight=NO;[s clearLockStateRecoveryWitness];oldCompletion(nil);assert(s.finishes==0);
+ }else if([mode isEqual:@"current-retry"]){scheduled[0]();assert(s.finishes==1);}
+ else {oldCompletion(nil);assert(s.finishes==1);if([mode isEqual:@"duplicate-completion"]){oldCompletion(nil);assert(s.finishes==1);}}
+ printf("PASS lock recovery callback lifetime %s\n",argv[1]);
+}}

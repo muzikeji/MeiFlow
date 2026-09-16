@@ -1,0 +1,116 @@
+#import <Foundation/Foundation.h>
+#import <dispatch/dispatch.h>
+#include <assert.h>
+
+typedef void (^MFSceneSystemBackgroundTransitionCompletion)(NSDictionary<NSString *,id> *, NSError *);
+static NSString *testMode;
+static NSDate *verificationStart;
+
+@interface UIScreen : NSObject
++ (instancetype)mainScreen;
+- (id)displayConfiguration;
+@end
+@implementation UIScreen
++ (instancetype)mainScreen { static UIScreen *screen; if (!screen) screen=[UIScreen new]; return screen; }
+- (id)displayConfiguration { static NSObject *configuration; if (!configuration) configuration=[NSObject new]; return configuration; }
+@end
+
+@interface TestSettings : NSObject
+@property(nonatomic,assign,getter=isForeground) BOOL foreground;
+@property(nonatomic,assign,getter=isBackgrounded) BOOL backgrounded;
+@property(nonatomic,strong) id displayConfiguration;
+@end
+@implementation TestSettings
+- (void)setDisplayConfiguration:(id)value {
+    if ([testMode isEqual:@"exception"]) [NSException raise:@"TestSettingsException" format:@"controlled failure"];
+    _displayConfiguration = [testMode isEqual:@"copied-display"] ? [NSObject new] : value;
+}
+@end
+
+@interface TestScene : NSObject
+@property(nonatomic,strong) TestSettings *settings;
+@property(nonatomic,strong) id clientProcess;
+@property(nonatomic,assign) NSUInteger updates;
+- (id)mutableSettings;
+- (void)updateSettings:(id)settings withTransitionContext:(id)context;
+- (void)updateSettingsWithBlock:(void (^)(id))block;
+@end
+@implementation TestScene
+- (id)mutableSettings {
+    if ([testMode isEqual:@"observed-background"] || [testMode isEqual:@"still-foreground"] ||
+        [testMode isEqual:@"diagnostic-unverified"] || [testMode isEqual:@"pending-lifecycle"] ||
+        [testMode isEqual:@"lifecycle-timeout"] || [testMode isEqual:@"identity-during"]) return nil;
+    return self.settings;
+}
+- (void)updateSettings:(id)settings withTransitionContext:(id)context {
+    (void)context; self.settings=settings; self.updates++;
+}
+- (void)updateSettingsWithBlock:(void (^)(id))block {
+    if ([testMode isEqual:@"copied-display"] || [testMode isEqual:@"normal"]) {
+        block(self.settings); self.updates++;
+    }
+}
+@end
+
+@interface TestHandle : NSObject
+@property(nonatomic,strong) id scene;
+- (id)sceneIfExists;
+@end
+@implementation TestHandle
+- (id)sceneIfExists {
+    if ([testMode isEqual:@"identity-during"] && -verificationStart.timeIntervalSinceNow > 0.025) return nil;
+    return self.scene;
+}
+@end
+
+static NSDictionary *MFApplicationSceneLifecycleSnapshot(TestScene *scene) {
+    BOOL released=scene.settings.backgrounded && !scene.settings.foreground;
+    if ([testMode isEqual:@"lifecycle-timeout"] || [testMode isEqual:@"identity-during"]) released=NO;
+    if ([testMode isEqual:@"pending-lifecycle"]) released=released && -verificationStart.timeIntervalSinceNow > 0.025;
+    return @{@"foregroundReadable":@YES, @"foreground":@(scene.settings.foreground),
+             @"backgroundedReadable":@YES, @"backgrounded":@(scene.settings.backgrounded),
+             @"workspaceFullReleased":@(released)};
+}
+
+/* PRODUCTION */
+
+int main(int argc, const char **argv) {
+    @autoreleasepool {
+        assert(argc==2); testMode=@(argv[1]); verificationStart=[NSDate date];
+        TestScene *scene=[TestScene new]; scene.settings=[TestSettings new]; scene.clientProcess=[NSObject new];
+        BOOL foreground=[@[@"normal",@"copied-display",@"still-foreground",@"diagnostic-unverified"] containsObject:testMode];
+        scene.settings.foreground=foreground; scene.settings.backgrounded=!foreground;
+        TestHandle *handle=[TestHandle new]; handle.scene=scene;
+        if ([testMode isEqual:@"identity-before"]) handle.scene=[TestScene new];
+        __block BOOL done=NO; __block NSError *failure=nil; __block NSDictionary *facts=nil; __block NSUInteger completions=0;
+        MFSceneSystemBackgroundTransitionPerform(scene,handle,scene.clientProcess,0.10,^(NSDictionary *details,NSError *error){
+            completions++; failure=error; facts=details; done=YES;
+        });
+        NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:0.5];
+        while (!done && deadline.timeIntervalSinceNow>0) [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.005]];
+        assert(done && completions==1);
+        BOOL success=[@[@"normal",@"observed-background",@"copied-display",@"pending-lifecycle"] containsObject:testMode];
+        if (success) {
+            if (failure) fprintf(stderr,"%s unexpectedly failed: %s\n",argv[1],failure.localizedDescription.UTF8String);
+            assert(failure==nil);
+            assert([facts[@"exactIdentityPreserved"] boolValue]);
+            assert([facts[@"systemLifecycleReadback"] boolValue]);
+            assert([facts[@"boundedCompletionVerificationUsed"] boolValue]);
+            if ([testMode isEqual:@"normal"]) assert([facts[@"settingsRouteAccepted"] boolValue]);
+            else assert(![facts[@"settingsRouteAccepted"] boolValue]);
+        } else {
+            assert(failure!=nil);
+            if ([testMode isEqual:@"lifecycle-timeout"] || [testMode isEqual:@"identity-during"]) {
+                assert(failure.code==3 && [facts[@"boundedCompletionVerificationUsed"] boolValue]);
+                assert([facts[@"verificationAttempt"] unsignedIntegerValue]>0);
+            } else {
+                assert(![facts[@"boundedCompletionVerificationUsed"] boolValue]);
+            }
+        }
+        if ([testMode isEqual:@"identity-before"]) assert(scene.updates==0 && failure.code==1);
+        if ([testMode isEqual:@"exception"]) assert([facts[@"exceptionName"] isEqual:@"TestSettingsException"]);
+        if ([testMode isEqual:@"diagnostic-unverified"]) assert([facts[@"boundedCompletionVerificationUsed"] isEqual:@NO]);
+        printf("MFSceneBackgroundReadbackTests: %s passed\n",argv[1]);
+    }
+    return 0;
+}

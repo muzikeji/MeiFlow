@@ -585,6 +585,10 @@
     // settled source contract even though the consumed capability is one-use.
     record.transitionInFlight = YES;
     context.transitionInFlight = YES;
+    // The accepted external owner ends this window's notification intent now,
+    // before asynchronous Presenter cleanup or a late activation ACK.
+    [self finishNotificationRequestWithIdentifier:context.notificationRequestIdentifier
+        reason:@"superseded-by-external-presenter-takeover" superseded:YES];
     if (routerWasIdle || preemptsSameBundleRouter) {
         self.routerTransitionInFlight = YES;
         self.routerTransitionBundleIdentifier = bundleIdentifier;
@@ -607,7 +611,7 @@
     if (ownedRouterGeneration > 0) {
         [self.launcherController setInputSuppressedForTransition:YES];
     }
-    [worker hideStartupPlaceholder];
+
     NSUInteger takeoverCallbackGeneration = context.callbackGeneration;
     NSUInteger takeoverSurfaceLeaseGeneration =
         context.surfaceLeaseGeneration;
@@ -623,8 +627,6 @@
         context.workspaceOpenGeneration;
     NSUInteger takeoverGeneration = context.workspaceHandoffGeneration;
     NSUInteger takeoverCloseOwnerGeneration = context.closeOwnerGeneration;
-    NSUInteger takeoverStartupCoverGeneration =
-        context.startupPlaceholderController.generation;
 
     [[MFSceneTaskLifecycleBridge sharedBridge]
         stopProtectingSession:expectedSession];
@@ -688,9 +690,7 @@
             context.workspaceOpenGeneration ==
                 takeoverWorkspaceOpenGeneration &&
             context.workspaceHandoffGeneration == takeoverGeneration &&
-            context.closeOwnerGeneration == takeoverCloseOwnerGeneration &&
-            context.startupPlaceholderController.generation ==
-                takeoverStartupCoverGeneration;
+            context.closeOwnerGeneration == takeoverCloseOwnerGeneration;
         BOOL mappingStillExact = generationMatches &&
             self.workersByBundle[bundleIdentifier] == worker &&
             [self.sessionRegistry recordForBundleIdentifier:bundleIdentifier]
@@ -734,7 +734,7 @@
         }
 
         context.coordinator = nil;
-        context.presenter = nil;
+        [self replacePresenter:nil inContext:context];
         context.workspaceFullRetainedSession = nil;
         context.activeWorkspaceHandoff = nil;
         context.activeHostRevealed = NO;

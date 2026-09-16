@@ -1,4 +1,6 @@
+#import "MFSmallWindowPresentationMetrics.h"
 #import "MFSmallWindowEnvironment.h"
+#import "MFSmallWindowInterfaceOrientation.h"
 
 #import <dlfcn.h>
 #import <objc/message.h>
@@ -36,10 +38,6 @@ CGFloat MFSmallWindowStablePresentationBaseWindowLevel(void) {
     // Center and LockScreen remain protected by the system-overlay gate;
     // AppSwitcher remains protected by its semantic visual gate.
     return 25.01;
-}
-
-CGFloat MFSmallWindowStartupRepresentationWindowLevel(void) {
-    return MFSmallWindowStablePresentationBaseWindowLevel() + 0.01;
 }
 
 static NSDictionary<NSString *, id> *MFSystemAppSwitcherStateDetails(void) {
@@ -830,6 +828,9 @@ CGFloat MFSmallWindowGlobalGeometryPreferenceCGFloat(
     NSString *legacyBundleIdentifier,
     CGFloat defaultValue
 ) {
+    if ([component isEqualToString:@"Scale"]) defaultValue = MF_SMALL_WINDOW_DEFAULT_SCALE;
+    else if ([component isEqualToString:@"CenterXRatio"]) defaultValue = MF_SMALL_WINDOW_DEFAULT_CENTER_X_RATIO;
+    else if ([component isEqualToString:@"CenterYRatio"]) defaultValue = MF_SMALL_WINDOW_DEFAULT_CENTER_Y_RATIO;
     NSString *globalKey =
         MFSmallWindowGlobalGeometryPreferenceKey(component);
     id globalValue = MFSmallWindowPreferenceValue(globalKey);
@@ -935,6 +936,65 @@ BOOL MFOpenApplicationWithSystemWorkspace(NSString *bundleIdentifier) {
     return sendBool(workspace,
                     NSSelectorFromString(@"openApplicationWithBundleID:"),
                     bundleIdentifier);
+}
+
+static BOOL MFNativeHomeMethodMatches(Method method, const char *result, NSArray<NSString *> *arguments) {
+    if(method==NULL)return NO;
+    NSMethodSignature *signature=[NSMethodSignature signatureWithObjCTypes:method_getTypeEncoding(method)];
+    if(signature.numberOfArguments!=arguments.count+2 || strcmp(signature.methodReturnType,result)!=0)return NO;
+    for(NSUInteger i=0;i<arguments.count;i++) {
+        if(strcmp([signature getArgumentTypeAtIndex:i+2],arguments[i].UTF8String)!=0)return NO;
+    }
+    return YES;
+}
+
+BOOL MFReturnToHomeScreenForLiveHandoff(NSDictionary<NSString *, id> **details) {
+    // iOS 17.1.1 21B91: the native content-controller delegate builds the
+    // Workspace request through its normal coordinator and validator. The
+    // old _returnToHomeScreen... helper instead drives a repeating command
+    // timer, which competes with the in-flight Home gesture's cancellation.
+    NSMutableDictionary *snapshot=[@{@"route":@"native-switcher-home-request",@"requestIssued":@NO,
+        @"nativeAnimationDisabled":@YES,@"completionIsOwnerEvidence":@NO} mutableCopy];
+    BOOL issued=NO;
+    @try {
+        Class coordinatorClass=NSClassFromString(@"SBMainSwitcherControllerCoordinator");
+        Class requestClass=NSClassFromString(@"SBSwitcherTransitionRequest");
+        SEL shared=NSSelectorFromString(@"sharedInstanceIfExists");
+        SEL factory=NSSelectorFromString(@"requestForActivatingHomeScreen");
+        SEL controllerSelector=NSSelectorFromString(@"switcherControllerForWindowScene:");
+        SEL contentSelector=NSSelectorFromString(@"contentViewController");
+        SEL animationSelector=NSSelectorFromString(@"setAnimationDisabled:");
+        SEL perform=NSSelectorFromString(@"switcherContentController:performTransitionWithRequest:gestureInitiated:");
+        BOOL factories=MFNativeHomeMethodMatches(class_getClassMethod(coordinatorClass,shared),"@",@[]) &&
+            MFNativeHomeMethodMatches(class_getClassMethod(requestClass,factory),"@",@[]);
+        id (*get)(id,SEL)=(void *)objc_msgSend;
+        id (*getWithObject)(id,SEL,id)=(void *)objc_msgSend;
+        id coordinator=factories ? get(coordinatorClass,shared) : nil;
+        id request=factories ? get(requestClass,factory) : nil;
+        id scene=MFMainSpringBoardWindowScene();
+        id controller=(coordinator && scene && MFNativeHomeMethodMatches(class_getInstanceMethod([coordinator class],controllerSelector),"@",@[@"@"]))
+            ? getWithObject(coordinator,controllerSelector,scene) : nil;
+        id content=(controller && MFNativeHomeMethodMatches(class_getInstanceMethod([controller class],contentSelector),"@",@[]))
+            ? get(controller,contentSelector) : nil;
+        BOOL exact=content && request &&
+            MFNativeHomeMethodMatches(class_getInstanceMethod([request class],animationSelector),"v",@[@"q"]) &&
+            MFNativeHomeMethodMatches(class_getInstanceMethod([coordinator class],perform),"v",@[@"@",@"@",@"B"]);
+        snapshot[@"contractComplete"]=@(exact);
+        if(exact) {
+            // BSSettingFlagIsYes(1) is verified in this device's BaseBoard.
+            // The native coordinator converts it to the Workspace BOOL flag.
+            void (*setFlag)(id,SEL,long long)=(void *)objc_msgSend;
+            void (*send)(id,SEL,id,id,BOOL)=(void *)objc_msgSend;
+            setFlag(request,animationSelector,1);
+            send(coordinator,perform,content,request,NO);
+            issued=YES;snapshot[@"requestIssued"]=@YES;
+        }
+    } @catch(NSException *exception) {
+        snapshot[@"exceptionName"]=exception.name ?: @"";
+    }
+    if(details)*details=[snapshot copy];
+    NSLog(@"[MeiFlow] small-window home-handoff nativeRequest=%d details=%@",issued,snapshot);
+    return issued;
 }
 
 BOOL MFReturnToHomeScreenWithCompletion(
@@ -1495,8 +1555,7 @@ BOOL MFResolveMainDisplayInterfaceOrientation(
     BOOL concrete = state !=
             MFMainDisplayOrientationResolutionStateUnresolved &&
         ![resolutionDetails[@"directionalConflict"] boolValue] &&
-        resolvedValue >= UIInterfaceOrientationPortrait &&
-        resolvedValue <= UIInterfaceOrientationLandscapeRight;
+        MFSmallWindowInterfaceOrientationIsValid(resolvedValue);
     if (concrete && orientation != NULL) {
         *orientation = resolvedValue;
     }

@@ -8,7 +8,8 @@ NS_ASSUME_NONNULL_BEGIN
 // but the QuickReply coordinator must not depend on a concrete shell class.
 @protocol MFQuickSessionDockHosting <NSObject>
 
-@property (nonatomic, copy, nullable) void
+// Admission only; a rejected request must release the View's optimistic pending state.
+@property (nonatomic, copy, nullable) BOOL
     (^quickSessionSelectionRequestHandler)(NSString *opaqueSessionHandle);
 @property (nonatomic, copy, nullable) BOOL
     (^quickSessionPinRequestHandler)(NSString *opaqueSessionHandle);
@@ -18,6 +19,12 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)applyQuickSessionDockSnapshot:
             (nullable MFQuickSessionDockSnapshot *)snapshot
                                animated:(BOOL)animated;
+
+@optional
+// Current visibility/role authority, independent of an item's pending state.
+- (BOOL)isQuickSessionDockInteractionAvailable;
+// Called after a valid user selection, before enqueueing its native command.
+- (void)prepareForUserConversationSelection;
 
 @end
 

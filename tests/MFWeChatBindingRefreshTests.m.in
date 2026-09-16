@@ -1,0 +1,87 @@
+#import <Foundation/Foundation.h>
+#import "MFQuickReplyLiveDisplayState.h"
+#include <assert.h>
+typedef void (^MFPlatformQuickReplyClientAcknowledgement)(BOOL,NSString *);
+typedef void (^Completion)(BOOL,NSArray<NSDictionary<NSString *,NSString *> *> *,NSString *);
+static MFQuickReplyLiveDisplayState *server;
+static NSUInteger sends;
+static BOOL loseReply;
+@interface MFPlatformQuickReplyTransport:NSObject
++ (BOOL)publishLiveDisplayItems:(NSArray *)items pseudonymKeyID:(NSString *)key revision:(uint64_t)revision inventoryAvailable:(BOOL)available completion:(Completion)completion;
+@end
+@implementation MFPlatformQuickReplyTransport
++ (BOOL)publishLiveDisplayItems:(NSArray *)items pseudonymKeyID:(NSString *)key revision:(uint64_t)revision inventoryAvailable:(BOOL)available completion:(Completion)completion {
+ sends++;MFQuickReplyLiveDisplayPublishResult *r=[server applyRevision:revision items:items pseudonymKeyID:key inventoryAvailable:available error:nil];assert(r);
+ BOOL accepted=!loseReply;dispatch_async(dispatch_get_main_queue(),^{completion(accepted,r.mappings,accepted?@"ok":@"lost-reply");});return YES;
+}
+@end
+static id routedContact,routedManager;
+@interface MFWeChatSourceRelativeRouter:NSObject
++ (instancetype)sharedRouter;
+- (void)activateOpaqueHandle:(NSString *)handle processGeneration:(NSString *)generation contact:(id)contact managerProxy:(id)manager completion:(MFPlatformQuickReplyClientAcknowledgement)completion;
+@end
+@implementation MFWeChatSourceRelativeRouter
++ (instancetype)sharedRouter{static id r;if(!r)r=[self new];return r;}
+- (void)activateOpaqueHandle:(NSString *)handle processGeneration:(NSString *)generation contact:(id)contact managerProxy:(id)manager completion:(MFPlatformQuickReplyClientAcknowledgement)completion {
+ (void)handle;(void)generation;routedContact=contact;routedManager=manager;completion(YES,@"captured-native-boundary");
+}
+@end
+@interface Builder:NSObject
+@property(copy) NSString *pseudonymKeyID;
+@end
+@implementation Builder @end
+/* HELPER */
+@interface Producer:NSObject
+@property BOOL publishInFlight,lastPublicationConfirmed,lastPublishedInventoryAvailable;
+@property uint64_t revision,inventoryEpoch;
+@property(copy) NSString *processGeneration,*appliedSelectionToken;
+@property(strong) Builder *itemBuilder;
+@property(copy) NSArray *lastPublishedItems,*lastPublishedMappings,*notificationIdentityRecords;
+@property(copy) NSDictionary *contactsByHandle;
+@property(strong) id routeManagerProxy;
+- (void)publish:(NSArray *)items contacts:(NSDictionary *)contactsByRecordID manager:(id)routeManagerProxy identities:(NSArray *)identityRecords;
+- (void)activate:(NSString *)handle;
+@end
+@implementation Producer
+- (void)drainPendingInventory{}
+- (void)drainSelectionDelta{}
+- (void)publish:(NSArray *)items contacts:(NSDictionary *)contactsByRecordID manager:(id)routeManagerProxy identities:(NSArray *)identityRecords {
+ self.inventoryEpoch++;
+ BOOL inventoryAvailable=YES,routeReady=routeManagerProxy!=nil;
+ NSArray *candidates=items;NSString *inventorySelectionToken=@"";
+ NSUInteger avatarUnavailable=0,nicknameUnavailable=0,invalidCandidates=0,avatarCacheHit=0,avatarCacheExactImageHit=0,avatarCacheSharedCGImageHit=0,avatarCacheSourceReleased=0,avatarCacheCGImageChanged=0,avatarCacheColdMiss=0,avatarCacheInvalid=0,avatarEncoded=0,avatarCacheEvicted=0;
+ long processingElapsedMilliseconds=0;
+ /* PUBLICATION_TAIL */
+}
+- (void)activate:(NSString *)handle {
+ __weak typeof(self) weakSelf=self;
+ void(^command)(NSString *,MFPlatformQuickReplyClientAcknowledgement)=/* COMMAND */;
+ command(handle,^(BOOL success,NSString *reason){(void)reason;assert(success);});
+}
+@end
+static void pump(void){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];}
+int main(int argc,const char **argv){@autoreleasepool{
+ assert(argc==2);NSString *mode=@(argv[1]);Producer *p=[Producer new];p.itemBuilder=[Builder new];p.itemBuilder.pseudonymKeyID=NSUUID.UUID.UUIDString;p.processGeneration=NSUUID.UUID.UUIDString;
+ server=[MFQuickReplyLiveDisplayState new];assert([server resetForProcessGeneration:p.processGeneration]);
+ NSString *recordID=NSUUID.UUID.UUIDString;
+ NSMutableDictionary *item=[@{@"clientRecordID":recordID,@"stableSessionPseudonym":[NSMutableData dataWithLength:32],@"ordinal":@0,@"nickname":@"same",@"avatarData":[@"asset" dataUsingEncoding:4],@"selected":@NO,@"hasUnread":@NO,@"activationAvailable":@YES}mutableCopy];
+ if([mode isEqual:@"metadata-only"])item[@"avatarData"]=[NSData data];
+ id oldContact=[NSObject new],oldManager=[NSObject new];
+ NSArray *identities=@[@{@"clientRecordID":recordID,@"identityCandidates":@[@"name"]}];
+ loseReply=[mode isEqual:@"unconfirmed"];
+ [p publish:@[[item copy]] contacts:@{recordID:oldContact} manager:oldManager identities:identities];pump();
+ NSString *handle=server.latestSnapshot[@"items"][0][@"opaqueHandle"];assert(handle);
+ id currentContact=[mode isEqual:@"manager"]?oldContact:[NSObject new];
+ id currentManager=[mode isEqual:@"contact"]?oldManager:[NSObject new];
+ if([mode isEqual:@"changed-display"])item[@"nickname"]=@"updated";
+ loseReply=NO;
+ [p publish:@[[item copy]] contacts:@{recordID:currentContact} manager:currentManager identities:identities];pump();
+ [p activate:handle];
+ assert(routedContact==currentContact && routedManager==currentManager &&
+    "unchanged display data must still replace the native Contact and route manager used by actual activation");
+ NSUInteger expected=([mode isEqual:@"changed-display"]||[mode isEqual:@"unconfirmed"])?2:1;
+ assert(sends==expected && "native binding refresh alone must not republish avatars or mint another inventory revision");
+ assert([server.latestSnapshot[@"items"][0][@"opaqueHandle"]isEqual:handle]);
+ assert([p.notificationIdentityRecords isEqual:identities]);
+ printf("PASS WeChat binding refresh %s\n",mode.UTF8String);
+}}

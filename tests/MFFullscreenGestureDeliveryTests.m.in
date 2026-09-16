@@ -1,0 +1,59 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import "MFSmallWindowTransitionGeometry.h"
+#include <assert.h>
+@interface UITouch:NSObject
+@property CGPoint point;
+@property NSTimeInterval timestamp;
+@end
+@implementation UITouch @end
+enum {UIGestureRecognizerStatePossible,UIGestureRecognizerStateBegan,UIGestureRecognizerStateChanged,UIGestureRecognizerStateEnded,UIGestureRecognizerStateCancelled,UIGestureRecognizerStateFailed};
+enum {MFFullscreenShrinkTargetSideLeft,MFSmallWindowMiniAnchorSideLeft,MFSmallWindowMiniAnchorSideRight};
+@interface MFFullscreenShrinkGestureRecognizer:NSObject
+@property NSInteger state,targetSide;
+@property BOOL intentCommitted;
+@property NSUInteger intentSequence;
+@property NSString *latchedBundleIdentifier;
+@property CGPoint displayTranslation,displayStartPoint;
+@property CGPoint displayVelocity,lastSamplePoint;
+@property NSTimeInterval lastSampleTimestamp;
+@property CGRect displayBounds;
+- (void)emitProgressSample;
+@end
+@implementation MFFullscreenShrinkGestureRecognizer
+- (void)emitProgressSample{}
+@end
+@interface MFSmallWindowInteractiveShrink:NSObject
+@property NSString *bundleIdentifier;
+@property CGFloat progress;
+@property BOOL ended,cancelled;
+@property CGFloat releaseVelocity;
+- (void)publishProgress:(CGFloat)p ended:(BOOL)e cancelled:(BOOL)c;
+@end
+@implementation MFSmallWindowInteractiveShrink
+- (void)publishProgress:(CGFloat)p ended:(BOOL)e cancelled:(BOOL)c{self.progress=p;self.ended=e;self.cancelled=c;}
+@end
+@interface Service:NSObject
+@property MFSmallWindowInteractiveShrink *interactiveShrink,*acceptedInteraction;
+@property BOOL blocked;
+@property(weak) MFFullscreenShrinkGestureRecognizer *lastFullscreenShrinkRecognizer;
+@property NSUInteger lastFullscreenShrinkIntentSequence;
+@property NSUInteger requests;
+@end
+@implementation Service
+- (NSString *)floatingIntentDeferralReason{return self.blocked?@"transient-owner":@"";}
+- (void)shrinkFullscreenBundleIdentifier:(NSString *)bundle toMiniAnchorSide:(NSUInteger)side{(void)bundle;(void)side;self.requests++;self.acceptedInteraction=self.interactiveShrink;}
+- (void)deliver:(MFFullscreenShrinkGestureRecognizer *)gesture {
+ __weak typeof(self) weakSelf=self;
+ void(^handler)(MFFullscreenShrinkGestureRecognizer *)=/* BLOCK */;
+ handler(gesture);
+}
+@end
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);NSString *mode=@(argv[1]);Service*s=[Service new];MFFullscreenShrinkGestureRecognizer*g=[MFFullscreenShrinkGestureRecognizer new];g.intentCommitted=YES;g.intentSequence=1;g.latchedBundleIdentifier=@"A";g.displayBounds=CGRectMake(0,0,393,852);g.displayStartPoint=CGPointMake(200,840);g.displayTranslation=CGPointMake(100,-400);
+ g.state=[mode isEqual:@"ended"]?UIGestureRecognizerStateEnded:[mode isEqual:@"cancelled"]?UIGestureRecognizerStateCancelled:UIGestureRecognizerStateBegan;
+ s.blocked=[mode isEqual:@"deferred"];[s deliver:g];
+ if([mode isEqual:@"cancelled"])assert(s.requests==0);
+ else{assert(s.requests==1);if([mode isEqual:@"ended"]){assert(s.acceptedInteraction.ended&&s.interactiveShrink==nil);[s deliver:g];assert(s.requests==1);g.intentSequence=2;[s deliver:g];assert(s.requests==2);}}
+ printf("PASS fullscreen delivery %s\n",argv[1]);
+}}

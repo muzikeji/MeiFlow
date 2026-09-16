@@ -1,0 +1,127 @@
+#import <Foundation/Foundation.h>
+#import <QuartzCore/QuartzCore.h>
+#import "MFSmallWindowPresentationGeometry.h"
+#include <assert.h>
+#include <math.h>
+static NSString *NSStringFromCGRect(CGRect x){return [NSString stringWithFormat:@"%g,%g,%g,%g",x.origin.x,x.origin.y,x.size.width,x.size.height];}
+static NSString *NSStringFromCGPoint(CGPoint x){return [NSString stringWithFormat:@"%g,%g",x.x,x.y];}
+static NSString *NSStringFromCGAffineTransform(CGAffineTransform x){(void)x;return @"transform";}
+@class UIView;
+@interface Controller:NSObject @property UIView *view; @end
+@implementation Controller @end
+@interface Space:NSObject @property CGRect bounds; @end
+@implementation Space @end
+@interface Screen:NSObject @property Space *coordinateSpace; @end
+@implementation Screen @end
+static BOOL animating;
+@interface UIView:NSObject
+@property UIView *window,*superview;
+@property id windowScene;
+@property CALayer *layer;
+@property CGRect bounds,frame,convertedFrame;
+@property CGPoint center;
+@property CGAffineTransform transform;
+@property(nonatomic) double alpha;
+@property BOOL hidden,userInteractionEnabled,animationBlocksHit,clientLive;
+@property Screen *screen;
+@property Controller *rootViewController;
+- (BOOL)isDescendantOfView:(UIView *)v;
+- (CGRect)convertRect:(CGRect)r toView:(UIView *)v;
++ (void)animateWithDuration:(double)d animations:(dispatch_block_t)block;
+@end
+@implementation UIView
+- (instancetype)init{self=[super init];if(self){_layer=[CALayer layer];_alpha=1;_clientLive=YES;}return self;}
+- (void)setAlpha:(double)a{if(animating&&fabs(a-_alpha)>.001)self.animationBlocksHit=YES;_alpha=a;}
+- (BOOL)isDescendantOfView:(UIView *)v{for(UIView*x=self;x;x=x.superview)if(x==v)return YES;return NO;}
+- (CGRect)convertRect:(CGRect)r toView:(UIView *)v{(void)r;(void)v;return self.convertedFrame;}
++ (void)animateWithDuration:(double)d animations:(dispatch_block_t)block{(void)d;animating=YES;block();animating=NO;}
+@end
+typedef UIView UIWindow;
+@interface MFSceneSurfaceContainerView:UIView @property UIView *presentationView; @end
+@implementation MFSceneSurfaceContainerView @end
+static NSString *MFShellObjectToken(id x){return x?[NSString stringWithFormat:@"%p",x]:@"";}
+static NSDictionary *MFShellLayerSnapshot(CALayer *layer,NSUInteger depth){(void)layer;(void)depth;return @{};}
+static BOOL MFShellClassDescribesClientSurface(Class c){(void)c;return NO;}
+static NSDictionary *MFShellClientSurfaceEvidence(UIView *v){return @{@"available":@(v!=nil),@"live":@(v.clientLive)};}
+@interface NativePresenter:NSObject @property UIView *presentationView; @end
+@implementation NativePresenter @end
+static UIView *MFShellReadPresentationView(id p,BOOL*a,BOOL*b,NSString**n,NSString**r){(void)n;(void)r;*a=p!=nil;*b=p!=nil;return [p presentationView];}
+static double MFShellAnimationDuration(double d){return d;}
+static double MFSmallWindowCompactScale=.34;
+static CGPoint MFSmallWindowPhysicalPointForView(UIView*v,CGPoint p){(void)v;return p;}
+static CGPoint MFSmallWindowViewPointForPhysicalPoint(UIView*v,CGPoint p){(void)v;return p;}
+static NSError *MFShellError(NSInteger code,NSString*s){return [NSError errorWithDomain:@"test" code:code userInfo:@{NSLocalizedDescriptionKey:s}];}
+@protocol MFHostedSceneSession<NSObject>
+@property(readonly) UIView *hostView;
+@property(readonly) NSInteger phase;
+@property(readonly) NSString *sessionIdentifier;
+- (id)scenePresenterObject;
+- (NSDictionary *)diagnosticSnapshot;
+@optional
+- (id)sceneViewControllerObject;
+- (UIView *)sceneViewControllerRootViewObject;
+- (UIView *)nativeContentViewObject;
+@end
+enum { MFHostedSceneSessionPhaseReady=1 };
+@interface Session:NSObject<MFHostedSceneSession>
+@property UIView *hostView;
+@property NSInteger phase;
+@property NSString *sessionIdentifier;
+@property NativePresenter *native;
+@end
+@implementation Session
+- (id)scenePresenterObject{return self.native;}
+- (NSDictionary *)diagnosticSnapshot{return @{};}
+@end
+@interface Driver:NSObject @property BOOL active; @end
+@implementation Driver @end
+@class MFSmallWindowRequest;
+@interface Presenter:NSObject
+@property UIView *hostView,*overlayWindow,*contentCardView,*shellView,*edgeHiddenControl,*edgeHiddenCapsuleView;
+@property Driver *visualTransition;
+@property BOOL compact,edgeHidden,compactOnLeft,persistedCompactSideValid,edgeRestoreIntentLatched,miniSystemInputFailClosed,hostRevealed,clientSurfaceFrozen,liveDismissalStarted;
+@property NSUInteger presentationTransitionGeneration;
+@property CGPoint compactCenter;
+@property MFSmallWindowPresentationGeometry presentationGeometry;
+@property double currentScale;
+@property NSString *lastInteraction;
+@property(copy) dispatch_block_t visualCompletion;
+@end
+@implementation Presenter (Harness)
+- (void)interruptVisualTransition{self.visualTransition.active=NO;}
+- (void)updateInteractionRegions{}
+- (void)updateInputOwnership{}
+- (void)setPrimaryInteractionRegionsHidden:(BOOL)b{(void)b;}
+- (void)applyWindowLevelForCurrentPresentationRole{}
+- (void)updateEdgeHiddenControlFrame{}
+- (void)persistGeometry{}
+- (CGPoint)compactCenterForLeft:(BOOL)l{return CGPointMake(l?50:343,180);}
+- (void)animateLiveToCenter:(CGPoint)c scale:(double)s alpha:(double)a duration:(double)d completion:(dispatch_block_t)b{(void)c;(void)s;(void)a;(void)d;self.visualTransition.active=YES;self.visualCompletion=b;}
+@end
+/* PRODUCTION */
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);Presenter*p=[Presenter new];p.visualTransition=[Driver new];p.shellView=[UIView new];p.shellView.bounds=CGRectMake(0,0,259,585);p.compact=YES;p.hostRevealed=YES;
+ p.overlayWindow=[UIView new];p.overlayWindow.bounds=CGRectMake(0,0,393,852);p.overlayWindow.windowScene=[NSObject new];p.overlayWindow.screen=[Screen new];p.overlayWindow.screen.coordinateSpace=[Space new];p.overlayWindow.screen.coordinateSpace.bounds=p.overlayWindow.bounds;p.overlayWindow.rootViewController=[Controller new];p.overlayWindow.rootViewController.view=[UIView new];
+ p.edgeHiddenControl=[UIView new];p.edgeHiddenControl.hidden=YES;p.edgeHiddenCapsuleView=[UIView new];
+ if([@(argv[1])isEqual:@"hide"]){
+  assert([p hideHostViewAtEdgeForRequest:nil error:nil]);
+  assert(!p.edgeHiddenControl.animationBlocksHit && p.edgeHiddenControl.alpha==1 && p.edgeHiddenControl.userInteractionEnabled && !p.edgeHiddenControl.hidden && "capsule hit target must be immediately available on first hide");
+  dispatch_block_t oldHide=p.visualCompletion;
+  assert([p restoreMinimizedHostViewForRequest:nil error:nil]);oldHide();assert(!p.shellView.hidden && "stale hide completion cannot hide a restored Mini");
+ }else{
+  p.contentCardView=[UIView new];p.contentCardView.superview=p.shellView;p.hostView=[UIView new];p.hostView.superview=p.contentCardView;p.hostView.window=p.overlayWindow;p.hostView.bounds=CGRectMake(0,0,259,560);p.hostView.layer.bounds=p.hostView.bounds;
+  p.hostView.convertedFrame=CGRectMake(-259,100,259,560);
+  Session*s=[Session new];s.hostView=p.hostView;s.phase=1;s.native=[NativePresenter new];s.native.presentationView=p.hostView;
+  p.visualTransition.active=YES;
+  NSDictionary*d=[p surfaceBindingSnapshotForSession:s];assert(![d[@"hostVisibleGeometry"]boolValue]);assert([d[@"clientSurfaceLive"]boolValue]&&[d[@"liveSurfaceBindingValid"]boolValue] && "a bound live remote surface may start its restoring animation offscreen");
+  p.visualTransition.active=NO;assert(![[p surfaceBindingSnapshotForSession:s][@"liveSurfaceBindingValid"]boolValue]);
+  p.visualTransition.active=YES;p.clientSurfaceFrozen=YES;assert(![[p surfaceBindingSnapshotForSession:s][@"liveSurfaceBindingValid"]boolValue]);p.clientSurfaceFrozen=NO;
+  p.hostView.layer.hidden=YES;assert(![[p surfaceBindingSnapshotForSession:s][@"liveSurfaceBindingValid"]boolValue]);p.hostView.layer.hidden=NO;
+  p.hostView.convertedFrame=CGRectMake(393,100,259,560);assert([[p surfaceBindingSnapshotForSession:s][@"liveSurfaceBindingValid"]boolValue]);
+  p.visualTransition.active=YES;p.hostView.clientLive=NO;assert(![[p surfaceBindingSnapshotForSession:s][@"liveSurfaceBindingValid"]boolValue]);p.hostView.clientLive=YES;
+  p.hostView.superview=nil;assert(![[p surfaceBindingSnapshotForSession:s][@"liveSurfaceBindingValid"]boolValue]);p.hostView.superview=p.contentCardView;
+  p.hostView.convertedFrame=CGRectNull;assert(![[p surfaceBindingSnapshotForSession:s][@"liveSurfaceBindingValid"]boolValue]);
+  p.hostView.convertedFrame=CGRectMake(100,100,88,190);p.visualTransition.active=NO;assert([[p surfaceBindingSnapshotForSession:s][@"liveSurfaceBindingValid"]boolValue]);
+ }
+ printf("PASS edge presentation %s\n",argv[1]);
+}}

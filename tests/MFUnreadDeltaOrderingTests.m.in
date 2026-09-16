@@ -1,0 +1,75 @@
+#import <Foundation/Foundation.h>
+#include <assert.h>
+static BOOL remoteUnread,autoReject,submissionRejected;
+static NSUInteger sends;
+static void(^pendingCompletion)(BOOL);
+@interface MFPlatformQuickReplyTransport:NSObject
++ (BOOL)publishClientUnreadStateChanges:(NSArray*)changes completion:(void(^)(BOOL))completion;
+@end
+@implementation MFPlatformQuickReplyTransport
++ (BOOL)publishClientUnreadStateChanges:(NSArray*)changes completion:(void(^)(BOOL))completion{
+ sends++;if(submissionRejected)return NO;remoteUnread=[changes[0][@"hasUnread"]boolValue];pendingCompletion=[completion copy];
+ if(autoReject)dispatch_async(dispatch_get_main_queue(), ^{completion(NO);});
+ return YES;
+}
+@end
+@interface MFPlatformQuickReplySession:NSObject
+@property BOOL hasUnread,unreadStateKnown,unreadPublicationDirty;
+@property(copy) NSString *opaqueHandle;
+@end
+@implementation MFPlatformQuickReplySession @end
+@interface Probe:NSObject
+@property BOOL publishInFlight,publishPending;
+@property(copy) NSArray *lastCompletedPublicationRecords;
+@property BOOL started,unreadDeltaInFlight,unreadDeltaPending,nativeUnread;
+@property NSUInteger unreadDeltaRetryCount,rescans;
+@property(copy) NSString *platformIdentifier;
+@property(strong) NSMutableDictionary *sessionsByIdentity;
+- (void)publishUnreadChanges:(NSArray*)changes stateByIdentity:(NSDictionary*)states;
+- (void)scheduleUnreadDiagnosticForSource:(NSString*)source;
+- (void)scheduleUnreadDeltaRetry;
+- (void)observe;
+@end
+@implementation Probe
+- (void)publishSessions {abort();}
+- (void)scheduleUnreadDiagnosticForSource:(NSString*)source{
+ (void)source;self.rescans++;
+ __weak typeof(self)weakSelf=self;dispatch_async(dispatch_get_main_queue(), ^{[weakSelf observe];});
+}
+- (void)observe{
+ if(!self.started)return;
+ NSString*identity=@"session";MFPlatformQuickReplySession*session=self.sessionsByIdentity[identity];BOOL hasUnread=self.nativeUnread;
+ NSMutableArray *changes=[NSMutableArray new];
+/* CHANGE_DETECTION */
+ [self publishUnreadChanges:changes stateByIdentity:@{identity:@(hasUnread)}];
+}
+/* PUBLICATION_METHODS */
+@end
+static Probe *fixture(void){
+ sends=0;remoteUnread=autoReject=submissionRejected=NO;pendingCompletion=nil;
+ Probe*p=[Probe new];p.started=YES;p.platformIdentifier=@"douyin";p.sessionsByIdentity=[NSMutableDictionary new];
+ MFPlatformQuickReplySession*s=[MFPlatformQuickReplySession new];s.opaqueHandle=NSUUID.UUID.UUIDString;s.unreadStateKnown=YES;s.hasUnread=NO;p.sessionsByIdentity[@"session"]=s;return p;
+}
+static void pump(void){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.03]];}
+static void complete(BOOL accepted){void(^callback)(BOOL)=pendingCompletion;pendingCompletion=nil;assert(callback);callback(accepted);}
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);NSString*mode=@(argv[1]);Probe*p=fixture();MFPlatformQuickReplySession*session=p.sessionsByIdentity[@"session"];
+ p.nativeUnread=YES;
+ if([mode isEqual:@"bounded-failure"]){autoReject=YES;[p observe];pump();assert(sends==3 && !p.unreadDeltaInFlight && session.unreadStateKnown && session.unreadPublicationDirty);pump();assert(sends==3);}
+ else if([mode isEqual:@"revert-during-flight"]){
+  [p observe];assert(sends==1 && remoteUnread);p.nativeUnread=NO;[p observe];complete(YES);pump();
+  assert(sends==2 && !remoteUnread && "a later read observation must not be lost while older unread is in flight");complete(YES);assert(session.unreadStateKnown && !session.hasUnread);
+ }else if([mode isEqual:@"ack-loss"]){
+  [p observe];complete(NO);p.nativeUnread=NO;[p observe];pump();
+  assert(sends==2 && !remoteUnread && "unconfirmed publication must invalidate old dedup evidence");complete(YES);
+ }else if([mode isEqual:@"replaced-session"] || [mode isEqual:@"rebound-handle"]){
+  [p observe];p.nativeUnread=NO;
+  if([mode isEqual:@"replaced-session"]){MFPlatformQuickReplySession*replacement=[MFPlatformQuickReplySession new];replacement.opaqueHandle=NSUUID.UUID.UUIDString;replacement.unreadStateKnown=YES;replacement.hasUnread=NO;p.sessionsByIdentity[@"session"]=replacement;}
+  else {session.opaqueHandle=NSUUID.UUID.UUIDString;session.unreadStateKnown=YES;session.hasUnread=NO;}
+  complete(YES);MFPlatformQuickReplySession*current=p.sessionsByIdentity[@"session"];
+  assert(!current.hasUnread && "old ACK must not write into a replaced session or rebound handle");
+ }else if([mode isEqual:@"local-rejection"]){submissionRejected=YES;[p observe];pump();assert(sends==3 && !p.unreadDeltaInFlight);}
+ else if([mode isEqual:@"success"]){[p observe];complete(YES);assert(session.hasUnread && session.unreadStateKnown);[p observe];assert(sends==1);}
+ else abort();
+ p.started=NO;printf("PASS unread delta ordering %s\n",argv[1]);
+}}

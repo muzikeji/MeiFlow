@@ -1,0 +1,47 @@
+{
+  "candidate": "0.8.8-272",
+  "baseline_candidate": "0.8.8-271",
+  "head": "301a9b1808d8e00462d4e9fe596b5f8bb2c43245",
+  "checks": {
+    "source_files": 675,
+    "tests": {
+      "exit_code": 0,
+      "duration_seconds": 133.3,
+      "log": "/tmp/meiflow-272-full-tests.log"
+    },
+    "build": {
+      "exit_code": 0,
+      "duration_seconds": 20.36,
+      "log": "/tmp/meiflow-272-build.log"
+    },
+    "source_manifest_unchanged": true
+  },
+  "package": "packages/com.xcode.meiflow_0.8.8-272_iphoneos-arm64e.deb",
+  "size": 892896,
+  "sha256": "50e77c7ad68cd447fbc53289b18f9a28a5c33a752849034269b86c04bb95c833",
+  "binaries": [
+    {
+      "path": "Library/MobileSubstrate/DynamicLibraries/MeiFlow.dylib",
+      "architecture": "arm64e",
+      "uuid": "DAA90982-42B3-32AA-A5E9-44EE3F46B258"
+    },
+    {
+      "path": "Library/PreferenceBundles/MeiFlowPrefs.bundle/MeiFlowPrefs",
+      "architecture": "arm64e",
+      "uuid": "72A155F1-4446-3261-971C-390417ED392A"
+    }
+  ],
+  "plist_count": 9,
+  "device_validation": false,
+  "checked_source_count": 675,
+  "log_sha256": {
+    "tests": "8d84653f4e302eafcca34c2e343749fa413e4820614223b20cf6da7e31d0c153",
+    "build": "755181446a19e8ee85f27bd3126b9c7b74f594c2765269e02b34bd1a0425b283"
+  },
+  "documentation": {
+    "files": 9,
+    "local_links": 76,
+    "passed": true,
+    "errors": []
+  }
+}

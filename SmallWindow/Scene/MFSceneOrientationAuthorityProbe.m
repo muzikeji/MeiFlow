@@ -2,6 +2,7 @@
 
 #import "Runtime/MFSceneStateBridge.h"
 #import "MFSceneOrientationEvidencePolicy.h"
+#import "MFSceneOrientationSystemObserver.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInstalledOrientationPolicy.h"
 #import "MFSmallWindowOrientationGeometry.h"
@@ -424,6 +425,7 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
         return;
     }
     self.started = YES;
+    MFSceneOrientationSystemObserverStart();
     [NSNotificationCenter.defaultCenter
         addObserver:self
            selector:@selector(handleMainTransitionPrepare:)
@@ -1015,6 +1017,7 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
 
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot {
     return @{
+        @"systemObserver": MFSceneOrientationSystemObserverDiagnosticSnapshot(),
         @"generation": @(self.generation),
         @"eligibleRouteCount": @(self.eligibleRouteCount),
         @"frontDisplayRendezvousCount": @(

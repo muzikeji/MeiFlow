@@ -1,0 +1,95 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import "MFSmallWindowPresentationGeometry.h"
+#include <assert.h>
+static BOOL mappingValid=YES;
+enum {MFQuickSessionDockLayoutAxisVertical,MFQuickSessionDockLayoutAxisHorizontal};
+@interface UIView:NSObject
+@property CGRect bounds,frame;
+@property CGPoint center;
+@property CGAffineTransform transform;
+@property BOOL hidden,userInteractionEnabled;
+@property CGFloat alpha;
+@property(weak) UIView *superview;
+- (void)setNeedsLayout;
+- (void)layoutIfNeeded;
+- (CGPoint)convertPoint:(CGPoint)point fromCoordinateSpace:(id)space;
+@end
+@implementation UIView
+- (void)setNeedsLayout{}
+- (void)layoutIfNeeded{}
+- (CGPoint)convertPoint:(CGPoint)point fromCoordinateSpace:(id)space{(void)space;return point;}
+@end
+@interface UIScreen:NSObject
+@property(strong) id coordinateSpace;
+@property(strong) UIView *fixedCoordinateSpace;
++ (instancetype)mainScreen;
+@end
+@implementation UIScreen
++ (instancetype)mainScreen{static id s;if(!s)s=[self new];return s;}
+@end
+@interface VC:NSObject
+@property(strong) UIView *view;
+@end
+@implementation VC @end
+@interface Window:UIView
+@property(strong) UIScreen *screen;
+@property(strong) VC *rootViewController;
+@end
+@implementation Window @end
+@interface MFQuickSessionDockView:UIView
+@property NSInteger layoutAxis;
+@property CGFloat verticalAvatarDiameter;
+@end
+@implementation MFQuickSessionDockView @end
+static BOOL MFSmallWindowResolveDisplayTransformForView(id view,id screen,CGAffineTransform *transform,NSDictionary **details){
+ (void)view;(void)screen;*transform=CGAffineTransformIdentity;*details=@{};return mappingValid;
+}
+static CGFloat MFQuickSessionDockSlotPitch(CGFloat width){return width>0?width/5:0;}
+static CGFloat MFQuickSessionDockAvatarDiameter(CGFloat width){return MFQuickSessionDockSlotPitch(width)*.8;}
+@interface Launcher:NSObject
+@property(nonatomic) BOOL landscapeQuickSessionDockVisible,landscapeRailRequestedVisible,hiddenForActiveWindow,systemSwitcherVisuallyOccluded,landscapeRailVisible;
+@property(strong) UIView *landscapeRailView;
+@end
+@implementation Launcher
+- (void)layoutLandscapeRail {
+/* LAUNCHER_POLICY */
+}
+- (void)reconcileLauncherWindowLevelForReason:(NSString*)reason{(void)reason;}
+- (void)reconcileVisualWindowVisibilityForReason:(NSString*)reason{(void)reason;}
+/* LAUNCHER_SETTER */
+@end
+@interface Host:NSObject
+@property(strong) MFQuickSessionDockView *quickSessionDockView;
+@property(strong) UIView *shellView;
+@property(strong) Window *overlayWindow;
+@property MFSmallWindowPresentationGeometry presentationGeometry;
+@property BOOL landscapeWorkspaceActive,lastPublishedQuickDockVisibility,wanted;
+@property(copy) NSDictionary *displayCoordinateMappingDetails;
+@property(copy) void(^quickSessionDockVisibilityHandler)(BOOL);
+@end
+@implementation Host
+- (MFSmallWindowPresentationGeometry)currentPresentationGeometryForDisplayBounds:(CGRect)b nativeContentSize:(CGSize)n{(void)b;(void)n;MFSmallWindowPresentationGeometry g={0};g.valid=true;g.shellVisualFrame.width=259;return g;}
+- (BOOL)shouldShowQuickSessionDock{return self.wanted;}
+/* VISIBILITY */
+@end
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);NSString *mode=@(argv[1]);
+ Launcher*l=[Launcher new];l.landscapeRailRequestedVisible=YES;l.landscapeRailView=[UIView new];[l layoutLandscapeRail];
+ Host*h=[Host new];h.quickSessionDockView=[MFQuickSessionDockView new];h.shellView=[UIView new];h.shellView.frame=CGRectMake(0,0,200,300);
+ h.overlayWindow=[Window new];h.overlayWindow.alpha=1;h.overlayWindow.rootViewController=[VC new];h.overlayWindow.rootViewController.view=[UIView new];h.quickSessionDockView.superview=h.overlayWindow.rootViewController.view;
+ h.landscapeWorkspaceActive=YES;h.wanted=YES;
+ MFSmallWindowPresentationGeometry geometry={0};geometry.quickDockRailFrame=(MFSmallWindowGeometryRect){0,0,50,200};h.presentationGeometry=geometry;
+ __block NSUInteger publications=0;h.quickSessionDockVisibilityHandler=^(BOOL visible){publications++;[l setLandscapeQuickSessionDockVisible:visible];};
+ if([mode isEqual:@"visible-then-failed"]){[h updateQuickSessionDockVisibilityAndLayout];assert(!h.quickSessionDockView.hidden&&!l.landscapeRailVisible);}
+ mappingValid=[mode isEqual:@"valid"];
+ if([mode isEqual:@"portrait-invalid"]){h.landscapeWorkspaceActive=NO;h.shellView.frame=CGRectZero;}
+ [h updateQuickSessionDockVisibilityAndLayout];
+ BOOL valid=[mode isEqual:@"valid"];
+ assert(h.quickSessionDockView.hidden==!valid && l.landscapeRailVisible==!valid &&
+        "a Dock hidden by final layout failure must not suppress the Launcher's App rail");
+ assert(h.lastPublishedQuickDockVisibility==valid && [h isQuickSessionDockInteractionAvailable]==valid);
+ if([mode isEqual:@"recovery"]){mappingValid=YES;[h updateQuickSessionDockVisibilityAndLayout];assert(!h.quickSessionDockView.hidden&&!l.landscapeRailVisible);}
+ NSUInteger previous=publications;[h updateQuickSessionDockVisibilityAndLayout];assert(publications==previous);
+ printf("PASS Dock visibility commit %s\n",mode.UTF8String);
+}return 0;}

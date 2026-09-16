@@ -19,7 +19,7 @@ FOUNDATION_EXPORT NSString * _Nullable
 MFQuickReplyDockLoadPinnedHandleForBundleIdentifier(
     NSString *bundleIdentifier
 );
-FOUNDATION_EXPORT void MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
+FOUNDATION_EXPORT BOOL MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
     NSString * _Nullable handle,
     NSString *bundleIdentifier
 );

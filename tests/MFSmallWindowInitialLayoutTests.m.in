@@ -1,0 +1,176 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import "MFSmallWindowPresentationGeometry.h"
+#import "MFSmallWindowPresentationMetrics.h"
+#import "MFSmallWindowInteractionGeometry.h"
+#include <assert.h>
+#include <math.h>
+typedef struct {CGFloat top,left,bottom,right;} UIEdgeInsets;
+static UIEdgeInsets UIEdgeInsetsMake(CGFloat t,CGFloat l,CGFloat b,CGFloat r){return (UIEdgeInsets){t,l,b,r};}
+static double MFClamp(double x,double a,double b){return fmin(fmax(x,a),b);}
+static const double MFSmallWindowMinimumScale=.70, MFSmallWindowMaximumScale=1.12;
+static CGFloat MFQuickSessionDockBelowShellExtent(CGFloat width){return width/5+20;}
+static double MFShellAnimationDuration(double d){return d;}
+@class UIWindow;
+@interface Space:NSObject @property CGRect bounds; @end
+@implementation Space @end
+@interface UIScreen:NSObject
+@property Space *coordinateSpace;
++ (instancetype)mainScreen;
+@end
+@implementation UIScreen
++ (instancetype)mainScreen{static id s;if(!s)s=[self new];return s;}
+@end
+@interface Guide:NSObject @property CGRect layoutFrame; @end
+@implementation Guide @end
+@interface UIView:NSObject
+@property CGRect frame,bounds;
+@property CGPoint center;
+@property CGAffineTransform physical;
+@property BOOL hidden,userInteractionEnabled;
+@property(weak) UIWindow *window;
+@property Guide *safeAreaLayoutGuide;
+@property(weak) UIView *superview;
+- (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id)s;
+- (CGPoint)convertPoint:(CGPoint)p fromCoordinateSpace:(id)s;
+- (CGRect)convertRect:(CGRect)r toCoordinateSpace:(id)s;
++ (void)animateWithDuration:(double)d animations:(dispatch_block_t)block;
+@end
+@implementation UIView
+- (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id)s{(void)s;return CGPointApplyAffineTransform(p,self.physical);}
+- (CGPoint)convertPoint:(CGPoint)p fromCoordinateSpace:(id)s{(void)s;return CGPointApplyAffineTransform(p,CGAffineTransformInvert(self.physical));}
+- (CGRect)convertRect:(CGRect)r toCoordinateSpace:(id)s{(void)s;return CGRectApplyAffineTransform(r,self.physical);}
++ (void)animateWithDuration:(double)d animations:(dispatch_block_t)block{(void)d;block();}
+@end
+@interface VC:NSObject @property UIView *view; @end
+@implementation VC @end
+@interface UIWindow:UIView
+@property UIScreen *screen;
+@property VC *rootViewController;
+@end
+@implementation UIWindow @end
+@interface Dock:UIView @property BOOL hasRenderableItems; @end
+@implementation Dock @end
+@interface UIGestureRecognizer:NSObject @end
+@implementation UIGestureRecognizer @end
+@interface UITouch:NSObject
+@property CGPoint physicalPoint;
+- (CGPoint)locationInView:(UIView *)view;
+@end
+@implementation UITouch
+- (CGPoint)locationInView:(UIView *)view{return CGPointApplyAffineTransform(self.physicalPoint,CGAffineTransformInvert(view.physical));}
+@end
+@interface MFKeyboardCarrierController:NSObject
++ (instancetype)sharedController;
+- (BOOL)ownsPriorityInteractionAtScreenPoint:(CGPoint)p;
+@end
+@implementation MFKeyboardCarrierController
++ (instancetype)sharedController{static id v;if(!v)v=[self new];return v;}
+- (BOOL)ownsPriorityInteractionAtScreenPoint:(CGPoint)p{(void)p;return NO;}
+@end
+static NSMutableDictionary *preferences;
+static NSUInteger writes;
+static NSString *MFSmallWindowGlobalGeometryPreferenceKey(NSString *key){return [@"global." stringByAppendingString:key];}
+static id MFSmallWindowPreferenceValue(NSString *key){return preferences[key];}
+static CGFloat MFSmallWindowPreferenceCGFloat(NSString *key,CGFloat fallback){return preferences[key]?[preferences[key] doubleValue]:fallback;}
+static void MFSetSmallWindowGlobalGeometryPreferenceCGFloat(NSString *key,CGFloat value){preferences[MFSmallWindowGlobalGeometryPreferenceKey(key)]=@(value);writes++;}
+/* PRODUCTION_PREF */
+/* PRODUCTION_MAPPER */
+/* PROFILE */
+@interface Driver:NSObject
+@property BOOL active;
+@end
+@implementation Driver @end
+@interface Presenter:NSObject
+@property NSDictionary *appliedContentLayout;
+@property NSMutableDictionary *contentLayoutProfiles;
+@property Driver *visualTransition;
+@property BOOL liveFullscreenPresentation,liveDismissalStarted,panActive;
+@property UIWindow *overlayWindow;
+@property UIView *shellView;
+@property Dock *quickSessionDockView;
+@property BOOL compact,edgeHidden,landscapeWorkspaceActive,portraitLandscapeCardActive,hostRevealed,clientSurfaceFrozen;
+@property CGFloat currentScale;
+@property CGPoint normalCenter,compactCenter;
+@property NSString *geometryBundleIdentifier;
+@property CGSize targetContentSize;
+@property MFSmallWindowPresentationGeometry presentationGeometry;
+@property BOOL persistedCompactSideValid,compactOnLeft;
+@property UIView *topInteractionView,*bottomLeftResizeInteractionView,*bottomLeftResizeHorizontalInteractionView,*bottomRightResizeInteractionView,*bottomRightResizeHorizontalInteractionView;
+@property UIGestureRecognizer *topDragGesture,*bottomLeftResizeGesture,*bottomRightResizeGesture,*edgeHiddenPanGesture,*edgeHiddenTapGesture;
+@end
+@implementation Presenter
+- (BOOL)lightweightPanTransitionActive{return self.panActive;}
+- (void)updateQuickSessionDockVisibilityAndLayout{}
+- (void)updateInteractionRegions{}
+- (CGFloat)physicalMiniCenterYRatio{return 0;}
+- (BOOL)quickSessionDockOwnsPointInOverlay:(CGPoint)p{(void)p;return NO;}
+/* METHODS */
+@end
+static void near(double a,double b){assert(fabs(a-b)<.001);}
+static Presenter *makePresenter(BOOL attached){
+ Presenter*p=[Presenter new];p.overlayWindow=[UIWindow new];p.overlayWindow.bounds=CGRectMake(0,0,393,852);p.overlayWindow.physical=CGAffineTransformIdentity;
+ p.overlayWindow.screen=[UIScreen new];p.overlayWindow.screen.coordinateSpace=[Space new];p.overlayWindow.screen.coordinateSpace.bounds=p.overlayWindow.bounds;
+ p.overlayWindow.rootViewController=[VC new];UIView *root=[UIView new];root.physical=CGAffineTransformIdentity;root.bounds=p.overlayWindow.bounds;root.safeAreaLayoutGuide=[Guide new];root.safeAreaLayoutGuide.layoutFrame=attached?CGRectMake(0,59,393,759):CGRectZero;
+ root.window=attached?p.overlayWindow:nil;p.overlayWindow.rootViewController.view=root;
+ p.quickSessionDockView=[Dock new];p.quickSessionDockView.hasRenderableItems=YES;
+ p.shellView=[UIView new];p.shellView.bounds=CGRectMake(0,0,259,259.0*852/393+24);p.shellView.superview=root;
+ p.currentScale=MF_SMALL_WINDOW_DEFAULT_SCALE;p.normalCenter=CGPointMake(393*MF_SMALL_WINDOW_DEFAULT_CENTER_X_RATIO,852*MF_SMALL_WINDOW_DEFAULT_CENTER_Y_RATIO);p.shellView.center=p.normalCenter;p.geometryBundleIdentifier=@"com.tencent.xin";
+ return p;
+}
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);NSString*mode=@(argv[1]);preferences=[NSMutableDictionary new];Presenter*p=makePresenter(![mode isEqual:@"unattached"]);
+ if([mode isEqual:@"unattached"]){
+  CGPoint desired=p.normalCenter;[p reconcileQuickSessionDockJointEnvelopeAnimated:NO];[p persistGeometry];
+  printf("unattached desiredY=%.3f actualY=%.3f writes=%lu\n",desired.y,p.normalCenter.y,(unsigned long)writes);fflush(stdout);
+  near(p.normalCenter.y,desired.y);assert(writes==0);
+  UIView *root=p.overlayWindow.rootViewController.view;root.window=p.overlayWindow;root.safeAreaLayoutGuide.layoutFrame=CGRectMake(0,59,393,759);
+  [p reconcileQuickSessionDockJointEnvelopeAnimated:NO];near(p.normalCenter.y,desired.y);
+ }else if([mode isEqual:@"top-reachable"]){
+  CGPoint clamped=[p clampedCenter:CGPointMake(200,-500) scale:p.currentScale];
+  double top=clamped.y-p.shellView.bounds.size.height*p.currentScale*.5;
+  MFSmallWindowInteractionRegions regions=MFSmallWindowInteractionRegionsForVisualFrames(
+   (MFSmallWindowInteractionRect){80,top,237,536},(MFSmallWindowInteractionRect){80,top,237,514},(MFSmallWindowInteractionRect){0,0,393,852},p.currentScale);
+  printf("clamped top=%.3f grabY=%.3f grabHeight=%.3f\n",top,regions.top.y,regions.top.height);fflush(stdout);
+  assert(top>=59&&regions.top.height>10);
+ }else if([mode isEqual:@"touch-root-offset"]){
+  p.hostRevealed=YES;p.topDragGesture=[UIGestureRecognizer new];p.topInteractionView=[UIView new];
+  p.topInteractionView.frame=CGRectMake(80,100,240,20);p.topInteractionView.bounds=CGRectMake(0,0,240,20);
+  p.topInteractionView.physical=CGAffineTransformMakeTranslation(80,170);
+  UITouch*t=[UITouch new];t.physicalPoint=CGPointMake(180,180);
+  assert([p gestureRecognizer:p.topDragGesture shouldReceiveTouch:t]);
+  t.physicalPoint=CGPointMake(180,145);assert(![p gestureRecognizer:p.topDragGesture shouldReceiveTouch:t]);
+  p.bottomLeftResizeGesture=[UIGestureRecognizer new];p.bottomRightResizeGesture=[UIGestureRecognizer new];
+  p.bottomLeftResizeInteractionView=[UIView new];p.bottomLeftResizeHorizontalInteractionView=[UIView new];
+  p.bottomRightResizeInteractionView=[UIView new];p.bottomRightResizeHorizontalInteractionView=[UIView new];
+  NSArray *controls=@[p.bottomLeftResizeInteractionView,p.bottomLeftResizeHorizontalInteractionView,p.bottomRightResizeInteractionView,p.bottomRightResizeHorizontalInteractionView];
+  CGPoint origins[]={{70,400},{70,430},{320,400},{290,430}};
+  for(NSUInteger i=0;i<4;i++){
+   UIView *v=controls[i];v.bounds=i%2?CGRectMake(0,0,40,10):CGRectMake(0,0,10,40);
+   v.frame=CGRectOffset(v.bounds,origins[i].x,origins[i].y-70);v.physical=CGAffineTransformMakeTranslation(origins[i].x,origins[i].y);
+  }
+  CGPoint points[]={{75,410},{95,435},{325,410},{305,435}};
+  for(NSUInteger i=0;i<4;i++){
+   t.physicalPoint=points[i];
+   assert([p gestureRecognizer:i<2?p.bottomLeftResizeGesture:p.bottomRightResizeGesture shouldReceiveTouch:t]);
+   assert(![p gestureRecognizer:i<2?p.bottomRightResizeGesture:p.bottomLeftResizeGesture shouldReceiveTouch:t]);
+  }
+ }else if([mode isEqual:@"drag-settle-persistence"]){
+  p.shellView.center=CGPointMake(200,-500); // visible start of the settling animation
+  [p persistGeometry];
+  near([preferences[@"global.CenterYRatio"] doubleValue],MF_SMALL_WINDOW_DEFAULT_CENTER_Y_RATIO);
+ }else if([mode isEqual:@"gesture-owns-pose"]){
+  CGPoint free=CGPointMake(220,-100);p.shellView.center=free;p.panActive=YES;
+  [p reconcileQuickSessionDockJointEnvelopeAnimated:NO];near(p.shellView.center.y,free.y);assert(writes==0);
+  p.panActive=NO;p.visualTransition=[Driver new];p.visualTransition.active=YES;
+  [p reconcileQuickSessionDockJointEnvelopeAnimated:NO];near(p.shellView.center.y,free.y);assert(writes==0);
+ }else if([mode isEqual:@"profiles"]){
+  p.overlayWindow.screen.coordinateSpace.bounds=CGRectMake(0,0,852,393);
+  p.landscapeWorkspaceActive=YES;p.targetContentSize=CGSizeMake(393,852);p.normalCenter=p.shellView.center=CGPointMake(200,150);p.currentScale=.8;[p persistGeometry];
+  p.overlayWindow.screen.coordinateSpace.bounds=CGRectMake(0,0,393,852);
+  p.landscapeWorkspaceActive=NO;[p reloadGlobalLightweightGeometry];
+  near(p.currentScale,MF_SMALL_WINDOW_DEFAULT_SCALE);near(p.normalCenter.x,393*.515);near(p.normalCenter.y,852*.475);
+  p.shellView.center=p.normalCenter;[p persistGeometry];near([preferences[@"global.CenterYRatio"]doubleValue],.475);
+ }
+ printf("PASS initial Shell geometry %s\n",mode.UTF8String);
+}}

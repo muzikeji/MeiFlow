@@ -1,0 +1,80 @@
+#import <Foundation/Foundation.h>
+#include <assert.h>
+static CFNotificationCallback stateCallback;
+static CFStringRef stateName;
+static NSUInteger attempts,failures;
+static CFMessagePortRef TestRemote(CFAllocatorRef allocator,CFStringRef name){(void)allocator;(void)name;return (CFMessagePortRef)CFBridgingRetain([NSObject new]);}
+static SInt32 TestSend(CFMessagePortRef port,SInt32 message,CFDataRef data,CFTimeInterval a,CFTimeInterval b,CFStringRef mode,CFDataRef *reply);
+static void TestAdd(CFNotificationCenterRef center,const void *observer,CFNotificationCallback callback,CFStringRef name,const void *object,CFNotificationSuspensionBehavior behavior){
+ (void)center;(void)observer;(void)object;(void)behavior;
+ if(CFEqual(name,CFSTR("com.xcode.meiflow.keyboard-state"))){stateCallback=callback;stateName=name;}
+}
+static void TestPost(CFNotificationCenterRef center,CFStringRef name,const void *object,CFDictionaryRef info,Boolean immediate){
+ (void)immediate;if(stateCallback&&CFEqual(name,stateName))stateCallback(center,NULL,name,object,info);
+}
+#define CFMessagePortCreateRemote TestRemote
+#define CFMessagePortSendRequest TestSend
+#define CFNotificationCenterAddObserver TestAdd
+#define CFNotificationCenterPostNotification TestPost
+#import "Runtime/MFInterprocessBridgeCore.m"
+#undef CFMessagePortCreateRemote
+#undef CFMessagePortSendRequest
+#undef CFNotificationCenterAddObserver
+#undef CFNotificationCenterPostNotification
+#import "Runtime/MFKeyboardStateBridge.m"
+static SInt32 TestSend(CFMessagePortRef port,SInt32 message,CFDataRef data,CFTimeInterval a,CFTimeInterval b,CFStringRef mode,CFDataRef *reply){
+ (void)port;(void)a;(void)b;(void)mode;assert(message==3&&reply);attempts++;
+ if(failures){failures--;return kCFMessagePortReceiveTimeout;}
+ *reply=MFBridgeServerCallback(NULL,message,data,NULL);return kCFMessagePortSuccess;
+}
+@interface TestBundle:NSObject
++ (instancetype)mainBundle;
+- (NSString*)bundleIdentifier;
+@end
+@implementation TestBundle
++ (instancetype)mainBundle{static id b;if(!b)b=[self new];return b;}
+- (NSString*)bundleIdentifier{return @"com.example.keyboard";}
+@end
+#define NSBundle TestBundle
+/* ACTIVE_PREDICATE */
+#undef NSBundle
+#define UIApplicationDidBecomeActiveNotification @"audit.app.active"
+static id MFKeyboardClientForegroundObserver;
+static NSDictionary *state(BOOL active,NSUInteger generation){
+ return @{@"bundleIdentifier":active?@"com.example.keyboard":@"",@"sceneIdentifier":active?@"scene-A":@"",
+  @"serverIdentifier":MFInterprocessKeyboardServerIdentifier,@"generation":@(generation),@"active":@(active),@"publishedAt":NSDate.date};
+}
+static void signalState(void){TestPost(CFNotificationCenterGetDarwinNotifyCenter(),stateName,NULL,NULL,true);}
+static void pump(double duration){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:duration]];dispatch_sync(MFInterprocessKeyboardClientFetchQueue,^{});}
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);NSString *mode=@(argv[1]);MFBridgeClientProfileApplied=YES;
+ MFInterprocessKeyboardServerIdentifier=NSUUID.UUID.UUIDString;MFBridgeLatestKeyboardState=state(YES,1);
+ [MFKeyboardStateBridge startClientForBundleIdentifier:@"com.example.keyboard"];pump(.02);
+ assert(MFKeyboardClientExternalizationActive());
+ NSNotificationCenter *center=NSNotificationCenter.defaultCenter;(void)center;
+/* FOREGROUND_REGISTRATION */
+ NSUInteger initial=attempts;
+ if([mode isEqual:@"restart"]){assert([MFInterprocessBridgeCore startServer]);pump(.05);}
+ else {
+  if(![mode isEqual:@"same-state"])MFBridgeLatestKeyboardState=state(NO,2);
+  if([mode isEqual:@"profile-busy"]){
+   MFBridgeClientProfileApplied=NO;MFBridgeClientProfileApplying=YES;
+   signalState();pump(.02);MFBridgeClientProfileApplied=YES;MFBridgeClientProfileApplying=NO;pump(.30);
+  }else if([mode isEqual:@"foreground"]){
+   failures=100;signalState();pump(.50);assert(MFKeyboardClientExternalizationActive());
+   failures=0;[center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];pump(.05);
+  }else if([mode isEqual:@"bounded"]){
+   failures=100;for(NSUInteger i=0;i<3;i++)signalState();pump(.50);
+   assert(attempts-initial==4 && "concurrent refreshes must share one bounded retry cycle");
+   NSUInteger stopped=attempts;pump(.20);assert(attempts==stopped);
+   failures=0;signalState();pump(.05);
+  }else{
+   failures=[mode isEqual:@"transient"]?1:0;signalState();pump(.30);
+  }
+ }
+ if([mode isEqual:@"same-state"])assert(MFKeyboardClientExternalizationActive() && attempts==initial+1);
+ else assert(!MFKeyboardClientExternalizationActive() && "a temporary missed state update must not leave the App using a retired keyboard owner");
+ NSUInteger stopped=attempts;pump(.20);assert(attempts==stopped);
+ if(MFKeyboardClientForegroundObserver)[center removeObserver:MFKeyboardClientForegroundObserver];
+ printf("PASS keyboard state delivery %s\n",mode.UTF8String);
+}return 0;}

@@ -1,4 +1,5 @@
 #import "MFSceneSurfaceContainerView.h"
+#import "../../Runtime/MFContentLayout.h"
 
 #include <math.h>
 
@@ -25,6 +26,8 @@ static BOOL MFSceneSurfaceTransformIsExactQuarterTurn(
 @interface MFSceneSurfaceContainerView ()
 @property (nonatomic, strong, readwrite) UIView *presentationView;
 @property (nonatomic, strong) UIView *orientationNormalizationView;
+@property (nonatomic, strong) UIView *sceneCanvasView;
+@property (nonatomic, copy, readwrite) NSDictionary *contentLayout;
 @property (nonatomic, assign, readwrite)
     BOOL orientationNormalizationSupported;
 @property (nonatomic, assign, readwrite)
@@ -82,9 +85,46 @@ static BOOL MFSceneSurfaceTransformIsExactQuarterTurn(
             CGRectGetMidX(normalizationView.bounds),
             CGRectGetMidY(normalizationView.bounds));
         [normalizationView addSubview:presentationView];
-        [self addSubview:normalizationView];
+        UIView *sceneCanvas=[[UIView alloc]initWithFrame:self.bounds];
+        sceneCanvas.bounds=self.bounds;
+        sceneCanvas.userInteractionEnabled=YES;
+        [sceneCanvas addSubview:normalizationView];
+        [self addSubview:sceneCanvas];
+        self.sceneCanvasView=sceneCanvas;
     }
     return self;
+}
+
+- (BOOL)canApplyContentLayout:(NSDictionary *)layout {
+    MFContentLayoutGeometry g=MFContentLayoutParse(layout);
+    CGRect native=self.presentationView.bounds;
+    CGAffineTransform t=self.presentationView.transform;
+    return g.valid && self.presentationView.superview==self.orientationNormalizationView &&
+        fabs(native.origin.x-g.sceneBounds.origin.x)<=.5 && fabs(native.origin.y-g.sceneBounds.origin.y)<=.5 &&
+        fabs(native.size.width-g.sceneBounds.size.width)<=.5 && fabs(native.size.height-g.sceneBounds.size.height)<=.5 &&
+        (MFSceneSurfaceTransformIsIdentity(t)||MFSceneSurfaceTransformIsExactQuarterTurn(t));
+}
+
+- (BOOL)applyContentLayout:(NSDictionary *)layout {
+    if(![self canApplyContentLayout:layout])return NO;
+    MFContentLayoutGeometry g=MFContentLayoutParse(layout);
+    CGAffineTransform native=self.presentationView.transform;
+    BOOL quarter=MFSceneSurfaceTransformIsExactQuarterTurn(native);
+    CGSize size=quarter?CGSizeMake(g.sceneBounds.size.height,g.sceneBounds.size.width):g.sceneBounds.size;
+    self.presentationTransform=native;self.orientationNormalizationSupported=YES;
+    self.orientationNormalizationApplied=quarter;
+    self.orientationNormalizationTransform=CGAffineTransformInvert(native);
+    self.orientationNormalizationView.bounds=CGRectMake(0,0,size.width,size.height);
+    self.orientationNormalizationView.center=CGPointMake(CGRectGetMidX(g.sceneBounds),CGRectGetMidY(g.sceneBounds));
+    self.orientationNormalizationView.transform=self.orientationNormalizationTransform;
+    self.presentationView.center=CGPointMake(size.width*.5,size.height*.5);
+    CGAffineTransform inverse=CGAffineTransformInvert(g.windowToScene);
+    self.bounds=g.windowBounds;
+    self.sceneCanvasView.bounds=g.sceneBounds;
+    self.sceneCanvasView.center=CGPointApplyAffineTransform(CGPointMake(CGRectGetMidX(g.sceneBounds),CGRectGetMidY(g.sceneBounds)),inverse);
+    self.sceneCanvasView.transform=CGAffineTransformMake(inverse.a,inverse.b,inverse.c,inverse.d,0,0);
+    self.contentLayout=[layout copy];
+    return YES;
 }
 
 @end

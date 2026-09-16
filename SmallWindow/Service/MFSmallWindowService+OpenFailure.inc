@@ -22,6 +22,26 @@
         }
         return;
     }
+    MFSmallWindowSessionContext *context = self.context;
+    [context cancelPendingWorkspaceRestorationWithReason:
+        @"restoration-replaced"];
+    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    if (root.pendingLauncherIntent != nil || root.pendingRoleRequest != nil ||
+        root.pendingOpenRequests.count > 0 || root.pendingCloseRequests.count > 0) {
+        // New role, close, or open intent may arrive while presenter release is still
+        // pending, before this optional restoration has even been scheduled.
+        if (completion != nil) {
+            completion(@{
+                @"issued": @NO,
+                @"issuanceBegan": @NO,
+                @"issuanceCancelled": @YES,
+                @"reportedReturnIsOwnerCompletion": @NO,
+                @"reason": reason ?: @"",
+                @"failure": @"superseded-by-pending-window-intent"
+            });
+        }
+        return;
+    }
     [self recordReportEvent:@"floating-open-rollback-fullscreen-requested"
                     details:@{
         @"bundleIdentifier": bundleIdentifier,
@@ -30,28 +50,50 @@
         @"createsSecondScene": @NO
     }
                    terminal:NO];
-    self.context.workspaceOpenGeneration += 1;
-    NSUInteger rollbackGeneration =
-        self.context.workspaceOpenGeneration;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-                                 (int64_t)(2.0 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
-        if (self.context.workspaceOpenGeneration != rollbackGeneration) {
+    context.workspaceOpenGeneration += 1;
+    NSUInteger rollbackGeneration = context.workspaceOpenGeneration;
+    MFSmallWindowWorkspaceIssuanceGate *issuanceGate =
+        [[MFSmallWindowWorkspaceIssuanceGate alloc]
+            initWithGeneration:rollbackGeneration
+            reservationIdentifier:NSUUID.UUID.UUIDString];
+    context.pendingWorkspaceRestorationGate = issuanceGate;
+    __weak typeof(self) weakSelf = self;
+    __weak MFSmallWindowSessionContext *weakContext = context;
+    context.pendingWorkspaceRestorationCancellation =
+        ^(BOOL issuanceBegan, NSString *failure) {
+        __strong typeof(weakSelf) owner = weakSelf;
+        MFSmallWindowSessionContext *ownerContext = weakContext;
+        if (owner == nil || owner.context != ownerContext ||
+            ownerContext.workspaceOpenGeneration != rollbackGeneration) {
             return;
         }
-        self.context.workspaceOpenGeneration += 1;
         if (completion != nil) {
             completion(@{
                 @"issued": @NO,
+                @"issuanceBegan": @(issuanceBegan),
+                @"issuanceCancelled": @(!issuanceBegan),
+                @"issuanceResultKnown": @(!issuanceBegan),
                 @"reportedReturnIsOwnerCompletion": @NO,
                 @"reason": reason ?: @"",
-                @"failure": @"workspace-open-call-deadline-exceeded",
+                @"failure": failure,
                 @"deadlineSeconds": @2.0,
                 @"ownerState": @"indeterminate-fail-closed"
             });
         }
+    };
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                 (int64_t)(2.0 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if (context.pendingWorkspaceRestorationGate != issuanceGate) {
+            return;
+        }
+        [context cancelPendingWorkspaceRestorationWithReason:
+            @"workspace-open-call-deadline-exceeded"];
     });
-    dispatch_async(self.context.workspaceOpenQueue, ^{
+    dispatch_async(context.workspaceOpenQueue, ^{
+        if (![issuanceGate beginIssuance]) {
+            return;
+        }
         @autoreleasepool {
             NSDate *startedAt = [NSDate date];
             BOOL issued = NO;
@@ -63,15 +105,20 @@
             }
             NSTimeInterval duration = -[startedAt timeIntervalSinceNow];
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (self.context.workspaceOpenGeneration !=
-                        rollbackGeneration) {
+                if (self.context != context ||
+                    context.pendingWorkspaceRestorationGate != issuanceGate ||
+                    context.workspaceOpenGeneration != rollbackGeneration) {
                     NSLog(@"[MeiFlow] small-window stage=late-rollback-workspace-open-return-ignored bundle=%@ duration=%.3f",
                           bundleIdentifier, duration);
                     return;
                 }
-                self.context.workspaceOpenGeneration += 1;
+                context.pendingWorkspaceRestorationGate = nil;
+                context.pendingWorkspaceRestorationCancellation = nil;
+                context.workspaceOpenGeneration += 1;
                 NSDictionary<NSString *, id> *result = @{
                     @"issued": @(issued),
+                    @"issuanceBegan": @YES,
+                    @"issuanceResultKnown": @YES,
                     @"reportedReturnIsOwnerCompletion": @NO,
                     @"durationSeconds": @(duration),
                     @"reason": reason ?: @"",
@@ -121,7 +168,15 @@
           (long)self.context.surfaceLease.transferPhase,
           (unsigned long)self.context.surfaceLease.generation,
           self.context.nativeSurfaceEvidenceSignature ?: @"");
-    [self hideStartupPlaceholder];
+
+    [self finishNotificationRequestWithIdentifier:
+        self.context.notificationRequestIdentifier
+        reason:reason ?: @"floating-open-aborted" superseded:NO];
+    // This abort already owns the required cleanup; an older rollback callback
+    // must not recursively finish a replaced transaction.
+    self.context.pendingWorkspaceRestorationCancellation = nil;
+    [self.context cancelPendingWorkspaceRestorationWithReason:
+        @"floating-open-aborted"];
     [self cancelAnyBootstrapHandoffWithReason:
         [NSString stringWithFormat:@"floating-open-abort:%@",
                                    reason ?: @"unknown"]];
@@ -165,7 +220,7 @@
             self.context.workspaceFullRetainedSession = nil;
         }
         self.context.coordinator = nil;
-        self.context.presenter = nil;
+        [self replacePresenter:nil inContext:self.context];
         // Initial-Mini is a one-request presentation intent. A failed exact
         // existing-Scene attempt may retain this worker/record for reuse, so
         // never let a later ordinary Launcher request inherit the old role or

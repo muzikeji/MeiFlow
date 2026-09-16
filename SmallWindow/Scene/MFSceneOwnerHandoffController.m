@@ -16,6 +16,7 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #include <float.h>
+#include <math.h>
 #import <stdio.h>
 #import <stdlib.h>
 #import <string.h>
@@ -1041,6 +1042,62 @@ MFSceneOwnerHandoffHostContextGetterEvidenceV157(id layer) {
     };
 }
 
+// Preserve the native presenter's complete layer selection. A video App may
+// own several full-size contexts; a single cached context is not the App.
+static id MFSceneOwnerHandoffNativeLayerTarget(
+    id presenter, id scene, uint32_t *representativeContextOut,
+    NSDictionary **detailsOut
+) {
+    if (representativeContextOut) *representativeContextOut = 0;
+    if (detailsOut) *detailsOut = @{@"valid":@NO, @"reason":@"native-source-unavailable"};
+    if (presenter == nil || scene == nil ||
+        MFSceneOwnerHandoffObjectGetter(presenter, @"scene", NULL) != scene) return nil;
+    id target = MFSceneOwnerHandoffObjectGetter(presenter, @"layerTarget", NULL);
+    id view = MFSceneOwnerHandoffObjectGetter(presenter, @"presentationView", NULL);
+    NSArray *hosts = MFSceneOwnerHandoffLayerHostCandidatesV157(view);
+    id manager = MFSceneOwnerHandoffObjectGetter(scene, @"layerManager", NULL);
+    id layers = MFSceneOwnerHandoffObjectGetter(manager, @"layers", NULL);
+    if (detailsOut) *detailsOut = @{@"valid":@NO, @"reason":@"native-source-unavailable", @"sourceHostCount":@(hosts.count)};
+    if (target == nil || hosts.count == 0 || hosts.count >= 12 ||
+        ![layers conformsToProtocol:@protocol(NSFastEnumeration)]) return nil;
+    NSMutableSet<NSNumber *> *sourceIDs = [NSMutableSet set];
+    BOOL complete = YES;
+    for (id host in hosts) {
+        NSDictionary *e = MFSceneOwnerHandoffIntegerGetterEvidenceV152(host, @"contextId");
+        if (![e[@"available"] boolValue] || ![e[@"types"] isEqual:@"I16@0:8"]) {complete=NO;break;}
+        uint32_t value = [e[@"value"] unsignedIntValue];
+        if (value > 0) [sourceIDs addObject:@(value)];
+    }
+    NSMutableSet<NSNumber *> *matchedIDs = [NSMutableSet set];
+    NSUInteger inspected = 0, matchedPositiveLayers = 0;
+    for (id layer in layers) {
+        if (++inspected > 16) {complete=NO;break;}
+        NSDictionary *e = MFSceneOwnerHandoffIntegerGetterEvidenceV152(layer, @"contextID");
+        if (![e[@"available"] boolValue] || ![e[@"types"] isEqual:@"I16@0:8"]) {complete=NO;break;}
+        BOOL invoked = NO;
+        NSString *exception = @"";
+        BOOL matched = MFSceneOwnerHandoffMatchLayerTargetV157(target, layer, NULL, &invoked, &exception, NULL);
+        if (!invoked || exception.length > 0) {complete=NO;break;}
+        uint32_t value = [e[@"value"] unsignedIntValue];
+        if (matched && value > 0) {matchedPositiveLayers++;[matchedIDs addObject:@(value)];}
+    }
+    BOOL valid = complete && sourceIDs.count > 0 &&
+        [sourceIDs isEqualToSet:matchedIDs] && matchedPositiveLayers == matchedIDs.count;
+    NSArray *sourceList = [sourceIDs.allObjects sortedArrayUsingSelector:@selector(compare:)];
+    if (detailsOut) *detailsOut = @{
+        @"valid":@(valid), @"complete":@(complete), @"sourceContextIDs":sourceList,
+        @"sourceHostCount":@(hosts.count),
+        @"matchedContextIDs":[matchedIDs.allObjects sortedArrayUsingSelector:@selector(compare:)],
+        @"matchedLayerCount":@(matchedPositiveLayers), @"observedLayerCount":@(inspected),
+        @"nativeTargetClass":NSStringFromClass([target class]),
+        @"reason":valid ? @"exact-native-source-layer-set" : @"native-source-layer-set-mismatch"
+    };
+    // This representative only names the generation in legacy diagnostics.
+    // The returned native target, not this ID, selects every verified App layer.
+    if (valid && representativeContextOut) *representativeContextOut = [sourceList.firstObject unsignedIntValue];
+    return valid ? target : nil;
+}
+
 static BOOL MFSceneOwnerHandoffEvidenceContainsContextV162(
     NSDictionary<NSString *, id> *presenterEvidence,
     uint32_t contextId,
@@ -1379,6 +1436,12 @@ MFSceneOwnerHandoffPresenterEvidenceV148(id presenter) {
 @property (nonatomic, assign) NSUInteger shadowCapabilityRejectedCount;
 @property (nonatomic, assign) NSUInteger handoffEvidenceCount;
 @property (nonatomic, assign) NSUInteger handoffFollowupCount;
+@property (nonatomic, assign) BOOL preparationWorker;
+@property (nonatomic, weak) MFSceneOwnerHandoffController *preparationObserver;
+@property (nonatomic, strong) id preparationScene;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, MFSceneOwnerHandoffController *> *preparationWorkers;
+@property (nonatomic, strong) NSMapTable *knownHandoffsByScene;
+@property (nonatomic, strong, nullable) NSDictionary *authorizedSourceRefreshObservation;
 @property (nonatomic, strong, nullable) id retainedLayerTargetV153;
 @property (nonatomic, assign) uint32_t retainedLayerTargetContextIdV153;
 @property (nonatomic, copy) NSString *retainedLayerTargetSceneTokenV153;
@@ -1471,6 +1534,9 @@ MFSceneOwnerHandoffPresenterEvidenceV148(id presenter) {
     (NSDictionary<NSString *, id> *)observation;
 - (void)recordNestedSetterInvocation;
 - (void)recordUnsafeNestedSetterInvocation;
+- (MFSceneOwnerHandoffController *)preparationWorkerForScene:(id)scene create:(BOOL)create;
+- (void)pruneIdlePreparationWorkers;
+- (void)consumePreparationObservation:(NSDictionary *)observation;
 - (BOOL)hasClaimedActiveSceneSurfaceHandoffV164ForScene:(nullable id)scene;
 - (void)maybeCreateRetainedLayerTargetV153ForObservation:
     (NSDictionary<NSString *, id> *)observation;
@@ -2471,14 +2537,56 @@ static void MFSceneOwnerHandoffInvokeHook(
     }
 }
 
+- (MFSceneOwnerHandoffController *)preparationWorkerForScene:(id)scene create:(BOOL)create {
+    NSAssert(NSThread.isMainThread, @"Scene preparations are main-thread serialized.");
+    if (scene == nil) return nil;
+    if (self.preparationWorker) {
+        return self.preparationScene == scene ? self :
+            [self.preparationObserver preparationWorkerForScene:scene create:create];
+    }
+    if (self.preparationWorkers == nil) self.preparationWorkers = [NSMutableDictionary dictionary];
+    if (self.knownHandoffsByScene == nil) self.knownHandoffsByScene = [NSMapTable weakToWeakObjectsMapTable];
+    NSString *key = MFSceneOwnerHandoffObjectToken(scene);
+    MFSceneOwnerHandoffController *worker = self.preparationWorkers[key];
+    if (worker == nil && create) {
+        worker = [MFSceneOwnerHandoffController new];
+        worker.preparationWorker = YES;
+        worker.preparationObserver = self;
+        worker.preparationScene = scene;
+        worker.shadowStates = self.shadowStates;
+        self.preparationWorkers[key] = worker;
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(35.0 * NSEC_PER_SEC)),
+            dispatch_get_main_queue(), ^{ [weakSelf pruneIdlePreparationWorkers]; });
+    }
+    return worker;
+}
+
+- (void)pruneIdlePreparationWorkers {
+    if (self.preparationWorker) {
+        [self.preparationObserver pruneIdlePreparationWorkers];
+        return;
+    }
+    for (NSString *key in self.preparationWorkers.allKeys) {
+        MFSceneOwnerHandoffController *worker = self.preparationWorkers[key];
+        BOOL idle = worker.retainedLayerTargetV153 == nil && worker.retainedLayerPresenterV154 == nil &&
+            worker.activeSceneSurfaceHandoffV163 == nil && worker.pendingLayerPresenterGenerationV154 == 0;
+#if !defined(MF_SMALL_WINDOW_TASK_BRIDGE_POLICY_ONLY)
+        idle = idle && ![[MFSceneSurfaceHandoffRegistry sharedRegistry] hasPendingClaimForScene:worker.preparationScene];
+#endif
+        if (idle) [self.preparationWorkers removeObjectForKey:key];
+    }
+}
+
 - (BOOL)hasClaimedActiveSceneSurfaceHandoffV164ForScene:(id)scene {
 #if !defined(MF_SMALL_WINDOW_TASK_BRIDGE_POLICY_ONLY)
     if (scene == nil) {
         return NO;
     }
     MFSceneSurfaceHandoff *handoff = nil;
+    MFSceneOwnerHandoffController *observer = self.preparationObserver ?: self;
     @synchronized (self) {
-        handoff = self.activeSceneSurfaceHandoffV163;
+        handoff = [observer.knownHandoffsByScene objectForKey:scene] ?: self.activeSceneSurfaceHandoffV163;
     }
     return handoff != nil &&
         handoff.claimed &&
@@ -2487,6 +2595,110 @@ static void MFSceneOwnerHandoffInvokeHook(
 #else
     return NO;
 #endif
+}
+
+- (void)forgetClosedHandoff:(MFSceneSurfaceHandoff *)handoff {
+#if !defined(MF_SMALL_WINDOW_TASK_BRIDGE_POLICY_ONLY)
+    NSAssert(NSThread.isMainThread, @"Handoff release is main-thread serialized.");
+    if (!self.preparationWorker) {
+        for (MFSceneOwnerHandoffController *worker in self.preparationWorkers.allValues) {
+            if (worker.activeSceneSurfaceHandoffV163 == handoff) [worker forgetClosedHandoff:handoff];
+        }
+        for (id scene in self.knownHandoffsByScene.keyEnumerator.allObjects) {
+            if ([self.knownHandoffsByScene objectForKey:scene] == handoff && handoff.closed &&
+                !handoff.executionLease.active && !handoff.presentationLease.active) {
+                [self.knownHandoffsByScene removeObjectForKey:scene];
+            }
+        }
+        [self pruneIdlePreparationWorkers];
+        return;
+    }
+    if (handoff == nil || handoff != self.activeSceneSurfaceHandoffV163 ||
+        !handoff.claimed || !handoff.closed || handoff.executionLease.active ||
+        handoff.presentationLease.active) return;
+    [self cleanupActiveOwnerV162ForGeneration:self.retainedLayerPresenterGenerationV154
+                                     reason:@"claimed-session-leases-released"];
+#else
+    (void)handoff;
+#endif
+}
+
+- (id)nativeSourceViewForExactScene:(id)scene {
+    if (!NSThread.isMainThread || scene == nil) return nil;
+    if (!self.preparationWorker) return [[self preparationWorkerForScene:scene create:YES] nativeSourceViewForExactScene:scene];
+    [self refreshSourceForExactScene:scene];
+    id owner=nil, presenter=nil; NSUInteger sequence=0;
+    if (![self resolveSourceOwnerV157:&owner presenter:&presenter sequence:&sequence] ||
+        MFSceneOwnerHandoffObjectGetter(presenter, @"scene", NULL) != scene) return nil;
+    return MFSceneOwnerHandoffObjectGetter(presenter, @"presentationView", NULL);
+}
+
+- (BOOL)activatePreparedHandoffForExactScene:(id)scene {
+#if !defined(MF_SMALL_WINDOW_TASK_BRIDGE_POLICY_ONLY)
+    if (!NSThread.isMainThread || scene == nil) return NO;
+    if (!self.preparationWorker) return [[self preparationWorkerForScene:scene create:NO] activatePreparedHandoffForExactScene:scene];
+    if (![[MFSceneSurfaceHandoffRegistry sharedRegistry] hasPendingClaimForScene:scene] ||
+        ![self.retainedLayerTargetSceneTokenV153 isEqualToString:MFSceneOwnerHandoffObjectToken(scene)]) return NO;
+    NSString *identifier = [@"interactive-" stringByAppendingString:NSUUID.UUID.UUIDString];
+    self.targetLayerMatchScheduledGenerationV157=self.retainedLayerPresenterGenerationV154;
+    self.targetLayerMatchTransitionIdentifierV157=identifier;
+    [self attemptActiveOwnerHandoffV162ForTransitionID:identifier
+        generation:self.retainedLayerPresenterGenerationV154 contextId:self.retainedLayerPresenterContextIdV154];
+    return [self hasClaimedActiveSceneSurfaceHandoffV164ForScene:scene];
+#else
+    return NO;
+#endif
+}
+
+- (BOOL)refreshSourceForExactScene:(id)scene {
+    if (!NSThread.isMainThread || scene == nil) return NO;
+    if (!self.preparationWorker) {
+        return [[self preparationWorkerForScene:scene create:YES] refreshSourceForExactScene:scene];
+    }
+    if (!NSThread.isMainThread || scene == nil ||
+        [self hasClaimedActiveSceneSurfaceHandoffV164ForScene:scene]) return NO;
+    NSDictionary *sourceEvidence = nil;
+    id sourcePresenter = nil;
+    NSUInteger matches = 0;
+    for (id owner in self.shadowStates.keyEnumerator) {
+        MFSceneOwnerHandoffShadowState *state = [self.shadowStates objectForKey:owner];
+        id presenter = state.lastPresenter;
+        if (!state.known || !state.continuityValid || state.sequence == 0 ||
+            presenter == nil || MFSceneOwnerHandoffObjectGetter(presenter, @"scene", NULL) != scene) continue;
+        NSDictionary *evidence = MFSceneOwnerHandoffPresenterEvidenceV148(presenter);
+        NSDictionary *view = evidence[@"viewEvidence"];
+        if (![evidence[@"relevantApplicationPresenter"] boolValue] ||
+            ![evidence[@"identifier"] containsString:@"SBDeviceApplicationSceneViewController"] ||
+            ![view[@"concreteRemoteLayerEvidence"] boolValue] ||
+            [view[@"rootWindowToken"] length] == 0) continue;
+        sourceEvidence = evidence;
+        sourcePresenter = presenter;
+        matches += 1;
+    }
+    if (matches != 1) {
+        NSLog(@"[MeiFlow] small-window handoff stage=source-refresh-v298 scene=%@ accepted=0 nativeOwnerCount=%lu route=current-setter-shadow",
+            MFSceneOwnerHandoffObjectToken(scene), (unsigned long)matches);
+        return NO;
+    }
+    NSDictionary *observation = @{
+        @"handoffTransition": @"verified-current-source-refresh",
+        @"sceneObject": scene, @"newPresenterEvidence": sourceEvidence,
+        @"newPresenterObject": sourcePresenter
+    };
+    NSDictionary *previous = self.authorizedSourceRefreshObservation;
+    self.authorizedSourceRefreshObservation = observation;
+    @try {
+        [self maybeCreateRetainedLayerTargetV153ForObservation:observation];
+        [self maybeCreateInactiveLayerPresenterV154ForObservation:observation];
+    } @finally {
+        self.authorizedSourceRefreshObservation = previous;
+    }
+    BOOL prepared = self.retainedLayerTargetV153 != nil &&
+        [self.retainedLayerTargetSceneTokenV153 isEqualToString:MFSceneOwnerHandoffObjectToken(scene)] &&
+        [self.retainedLayerTargetPresenterTokenV153 isEqualToString:sourceEvidence[@"presenterToken"]];
+    NSLog(@"[MeiFlow] small-window handoff stage=source-refresh-v298 scene=%@ accepted=%d nativeOwnerCount=1 route=current-setter-shadow setterSynthesized=0 getterReadbackClaimed=0",
+        MFSceneOwnerHandoffObjectToken(scene), prepared);
+    return prepared;
 }
 
 - (void)maybeCreateRetainedLayerTargetV153ForObservation:
@@ -2520,14 +2732,15 @@ static void MFSceneOwnerHandoffInvokeHook(
     CGRect rootBounds =
         MFSceneOwnerHandoffRectFromStringV153(rootBoundsValue);
     BOOL eligible =
-        [transition isEqualToString:@"assign-presenter"] &&
+        ([transition isEqualToString:@"assign-presenter"] ||
+         observation == self.authorizedSourceRefreshObservation) &&
         [identifier containsString:
             @"SBDeviceApplicationSceneViewController"] &&
         [newEvidence[@"relevantApplicationPresenter"] boolValue] &&
         [viewEvidence[@"concreteRemoteLayerEvidence"] boolValue] &&
         [viewEvidence[@"rootWindowToken"] length] > 0 &&
-        rootBounds.size.width > 0.0 && rootBounds.size.height > 0.0 &&
-        rootBounds.size.width > rootBounds.size.height;
+        isfinite(rootBounds.size.width) && isfinite(rootBounds.size.height) &&
+        rootBounds.size.width > 0.0 && rootBounds.size.height > 0.0;
     if (!eligible) {
         return;
     }
@@ -2558,14 +2771,25 @@ static void MFSceneOwnerHandoffInvokeHook(
             [uniqueContextIDs addObject:@(value.unsignedIntValue)];
         }
     }
-    if (uniqueContextIDs.count != 1) {
+    id nativePresenter = observation[@"newPresenterObject"];
+    nativePresenter = nativePresenter == NSNull.null ? nil : nativePresenter;
+    uint32_t nativeContextID = 0;
+    NSDictionary *nativeLayerDetails = nil;
+    id nativeTarget = MFSceneOwnerHandoffNativeLayerTarget(nativePresenter, observedScene,
+        &nativeContextID, &nativeLayerDetails);
+    if (uniqueContextIDs.count != 1 && nativeTarget == nil) {
+        NSLog(@"[MeiFlow] small-window handoff stage=native-layer-seed-rejected scene=%@ sourceContexts=%lu details=%@",
+            MFSceneOwnerHandoffObjectToken(observedScene), (unsigned long)uniqueContextIDs.count, nativeLayerDetails);
         return;
     }
-    uint32_t contextId = uniqueContextIDs.anyObject.unsignedIntValue;
+    uint32_t contextId = nativeTarget != nil ? nativeContextID : uniqueContextIDs.anyObject.unsignedIntValue;
     if (contextId > 0) {
         @synchronized (self) {
             if (self.retainedLayerTargetV153 != nil &&
-                self.retainedLayerTargetContextIdV153 == contextId) {
+                self.retainedLayerTargetContextIdV153 == contextId &&
+                (nativeTarget == nil || self.retainedLayerTargetV153 == nativeTarget) &&
+                [self.retainedLayerTargetSceneTokenV153 isEqualToString:newEvidence[@"sceneToken"]] &&
+                [self.retainedLayerTargetPresenterTokenV153 isEqualToString:newEvidence[@"presenterToken"]]) {
                 return;
             }
         }
@@ -2575,7 +2799,7 @@ static void MFSceneOwnerHandoffInvokeHook(
     NSString *factoryTypes = @"";
     NSString *exceptionName = @"";
     NSString *exceptionReason = @"";
-    id target = MFSceneOwnerHandoffCreateRetainedLayerTargetV153(
+    id target = nativeTarget ?: MFSceneOwnerHandoffCreateRetainedLayerTargetV153(
         contextId,
         &factoryClass,
         &factoryTypes,
@@ -2589,7 +2813,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         newEvidence[@"presenterToken"] : @"";
     NSUInteger generation = 0;
     @synchronized (self) {
-        self.layerTargetFactoryInvocationCountV153 += 1;
+        if (nativeTarget == nil) self.layerTargetFactoryInvocationCountV153 += 1;
         if (self.retainedLayerTargetV153 != nil) {
             self.layerTargetReleaseCountV153 += 1;
         }
@@ -2603,10 +2827,10 @@ static void MFSceneOwnerHandoffInvokeHook(
         self.retainedLayerTargetGenerationV153 += 1;
         generation = self.retainedLayerTargetGenerationV153;
         if (target != nil) {
-            self.layerTargetFactorySuccessCountV153 += 1;
+            if (nativeTarget == nil) self.layerTargetFactorySuccessCountV153 += 1;
         }
     }
-    NSLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-target-v153 phase=create-result transition=%@ identifier=%@ scene=%@ sourcePresenter=%@ sourceBounds=%@ sourceContextId=%u factoryClass=%@ factoryTypes=%@ targetEvidence=%@ exceptionName=%@ exceptionReason=%@ retentionSeconds=%.1f targetFactoryInvoked=1 targetRetained=%d sourcePresenterRetained=0 layerTargetPresenterInvoked=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=0",
+    NSLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-target-v153 phase=create-result transition=%@ identifier=%@ scene=%@ sourcePresenter=%@ sourceBounds=%@ sourceContextId=%u factoryClass=%@ factoryTypes=%@ targetEvidence=%@ exceptionName=%@ exceptionReason=%@ retentionSeconds=%.1f targetFactoryInvoked=%d targetRetained=%d sourcePresenterRetained=0 layerTargetPresenterInvoked=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=0",
           transition,
           identifier,
           sceneToken,
@@ -2619,7 +2843,10 @@ static void MFSceneOwnerHandoffInvokeHook(
           exceptionName,
           exceptionReason,
           MFSceneOwnerHandoffLayerTargetRetentionSecondsV153,
+          nativeTarget == nil,
           target != nil);
+    if (nativeTarget != nil) NSLog(@"[MeiFlow] small-window handoff stage=native-layer-set-seeded scene=%@ details=%@",
+        sceneToken, nativeLayerDetails);
 
     dispatch_after(dispatch_time(
         DISPATCH_TIME_NOW,
@@ -2713,7 +2940,8 @@ static void MFSceneOwnerHandoffInvokeHook(
     NSString *transition = [observation[@"handoffTransition"]
         isKindOfClass:NSString.class] ?
         observation[@"handoffTransition"] : @"";
-    if (![transition isEqualToString:@"assign-presenter"]) {
+    if (![transition isEqualToString:@"assign-presenter"] &&
+        observation != self.authorizedSourceRefreshObservation) {
         return;
     }
     id scene = observation[@"sceneObject"];
@@ -3549,6 +3777,16 @@ static void MFSceneOwnerHandoffInvokeHook(
 }
 
 - (void)handleMainTransitionPrepareV162:(NSNotification *)notification {
+    if (!self.preparationWorker) {
+        for (MFSceneOwnerHandoffController *worker in self.preparationWorkers.allValues) {
+#if !defined(MF_SMALL_WINDOW_TASK_BRIDGE_POLICY_ONLY)
+            if (![[MFSceneSurfaceHandoffRegistry sharedRegistry] hasPendingClaimForScene:worker.preparationScene]) continue;
+#endif
+            [worker handleMainTransitionPrepareV162:notification];
+        }
+        return;
+    }
+
     NSDictionary<NSString *, id> *info = notification.userInfo ?: @{};
     NSString *transitionIdentifier =
         [info[@"transitionIdentifier"] isKindOfClass:NSString.class] ?
@@ -3664,6 +3902,13 @@ static void MFSceneOwnerHandoffInvokeHook(
 
 - (void)capturePreSetterSceneLayerMatchV157ForPresenter:(id)presenter
                                               ownerToken:(NSString *)ownerToken {
+    if (!self.preparationWorker) {
+        id scene = MFSceneOwnerHandoffObjectGetter(presenter, @"scene", NULL);
+        [[self preparationWorkerForScene:scene create:NO]
+            capturePreSetterSceneLayerMatchV157ForPresenter:presenter ownerToken:ownerToken];
+        return;
+    }
+
     NSUInteger generation = 0;
     uint32_t contextId = 0;
     NSString *transitionIdentifier = @"";
@@ -3822,6 +4067,24 @@ static void MFSceneOwnerHandoffInvokeHook(
         currentContextId = eligibleContextIDs.firstObject.unsignedIntValue;
         selectedBy = @"single-current-layer";
     }
+    uint32_t nativeRepresentativeContextID = 0;
+    NSDictionary *nativeLayerSet = nil;
+    id nativeSourceTarget = MFSceneOwnerHandoffNativeLayerTarget(sourcePresenter, sourceScene,
+        &nativeRepresentativeContextID, &nativeLayerSet);
+    if (nativeSourceTarget != nil) {
+        NSUInteger index = [eligibleContextIDs indexOfObject:@(nativeRepresentativeContextID)];
+        currentLayer = index == NSNotFound ? nil : eligibleLayers[index];
+        currentContextId = currentLayer == nil ? 0 : nativeRepresentativeContextID;
+        selectedBy = @"native-source-layer-set";
+    } else if ([nativeLayerSet[@"sourceHostCount"] unsignedIntegerValue] > 1) {
+        // Do not silently shrink a multi-layer App to whichever single cached
+        // context happens to match. Its native whole-App selection must verify.
+        currentLayer = nil;
+        currentContextId = 0;
+        selectedBy = @"multi-layer-source-unverified";
+    }
+    NSLog(@"[MeiFlow] small-window handoff stage=native-layer-set-selection scene=%@ selectedBy=%@ details=%@",
+        MFSceneOwnerHandoffObjectToken(sourceScene), selectedBy, nativeLayerSet);
     BOOL contextGenerationChanged = currentContextId > 0 &&
         currentContextId != earlyContextId;
 
@@ -3830,17 +4093,18 @@ static void MFSceneOwnerHandoffInvokeHook(
     NSString *targetExceptionName = @"";
     NSString *targetExceptionReason = @"";
     id freshTarget = currentLayer != nil && currentContextId > 0 ?
-        MFSceneOwnerHandoffCreateRetainedLayerTargetV153(
+        (nativeSourceTarget ?: MFSceneOwnerHandoffCreateRetainedLayerTargetV153(
             currentContextId,
             &factoryClass,
             &factoryTypes,
             &targetExceptionName,
             &targetExceptionReason
-        ) : nil;
+        )) : nil;
     NSUInteger freshMatcherInvocationCount = 0;
     NSUInteger freshMatcherTrueCount = 0;
     NSUInteger freshMatcherExceptionCount = 0;
     id freshMatchedLayer = nil;
+    NSMutableSet<NSNumber *> *freshMatchedContextIDs = [NSMutableSet set];
     for (id layer in eligibleLayers) {
         NSString *types = @"";
         BOOL invoked = NO;
@@ -3858,17 +4122,24 @@ static void MFSceneOwnerHandoffInvokeHook(
         if (matched) {
             freshMatcherTrueCount += 1;
             freshMatchedLayer = layer;
+            NSUInteger index = [eligibleLayers indexOfObjectIdenticalTo:layer];
+            if (index != NSNotFound) [freshMatchedContextIDs addObject:eligibleContextIDs[index]];
         }
         if (exceptionName.length > 0) {
             freshMatcherExceptionCount += 1;
         }
     }
+    NSSet *nativeSourceIDs = [NSSet setWithArray:nativeLayerSet[@"sourceContextIDs"] ?: @[]];
+    BOOL exactLayerSelection = nativeSourceTarget != nil ?
+        (nativeSourceIDs.count > 0 && freshMatcherTrueCount == nativeSourceIDs.count &&
+         [freshMatchedContextIDs isEqualToSet:nativeSourceIDs]) :
+        (freshMatcherTrueCount == 1 && freshMatchedLayer == currentLayer);
     BOOL freshTargetExact = freshTarget != nil && currentLayer != nil &&
         eligibleLayerCount > 0 &&
         freshMatcherInvocationCount == eligibleLayerCount &&
-        freshMatcherTrueCount == 1 &&
+        exactLayerSelection &&
         freshMatcherExceptionCount == 0 &&
-        freshMatchedLayer == currentLayer;
+        (nativeSourceTarget != nil || freshMatchedLayer == currentLayer);
 
     NSString *presentationManagerTypes = @"";
     id presentationManager = MFSceneOwnerHandoffObjectGetter(
@@ -3911,10 +4182,10 @@ static void MFSceneOwnerHandoffInvokeHook(
             &presenterExceptionReason
         ) : nil;
     @synchronized (self) {
-        if (currentLayer != nil && currentContextId > 0) {
+        if (currentLayer != nil && currentContextId > 0 && nativeSourceTarget == nil) {
             self.layerTargetFactoryInvocationCountV153 += 1;
         }
-        if (freshTarget != nil) {
+        if (freshTarget != nil && nativeSourceTarget == nil) {
             self.layerTargetFactorySuccessCountV153 += 1;
         }
         if (createInvoked) {
@@ -3952,9 +4223,13 @@ static void MFSceneOwnerHandoffInvokeHook(
     CGFloat heightDelta = sourceBounds.size.height - freshBounds.size.height;
     if (widthDelta < 0.0) widthDelta = -widthDelta;
     if (heightDelta < 0.0) heightDelta = -heightDelta;
-    BOOL sameLandscapeBounds = sourceBounds.size.width >
-            sourceBounds.size.height &&
-        freshBounds.size.width > freshBounds.size.height &&
+    // Handoff preserves the native source geometry in either orientation.
+    // Scene identity, unique layer evidence and lifecycle ABI remain separate gates.
+    BOOL sameNativeBounds =
+        isfinite(sourceBounds.size.width) && isfinite(sourceBounds.size.height) &&
+        isfinite(freshBounds.size.width) && isfinite(freshBounds.size.height) &&
+        sourceBounds.size.width > 0.0 && sourceBounds.size.height > 0.0 &&
+        freshBounds.size.width > 0.0 && freshBounds.size.height > 0.0 &&
         widthDelta <= 0.5 && heightDelta <= 0.5;
     NSString *activateTypes = MFSceneOwnerHandoffMethodTypes(
         class_getInstanceMethod(
@@ -3982,7 +4257,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         freshPresentationView != nil && sourceHosts.count > 0 &&
         [sourcePresentationViewTypes isEqualToString:@"@16@0:8"] &&
         [freshPresentationViewTypes isEqualToString:@"@16@0:8"] &&
-        sameLandscapeBounds;
+        sameNativeBounds;
     BOOL lifecycleABIExact =
         [activateTypes isEqualToString:@"v16@0:8"] &&
         [deactivateTypes isEqualToString:@"v16@0:8"] &&
@@ -3992,7 +4267,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         freshIdentifierCanonical && freshIdentifierDistinct &&
         uniqueSceneLayerTarget && presentationReady &&
         lifecycleABIExact && remaining >= 12.0;
-    NSLog(@"[MeiFlow] small-window evidence stage=prepare-time-target-v162 phase=create-and-verify transitionID=%@ earlyGeneration=%lu earlyContextId=%u currentContextId=%u contextGenerationChanged=%d selectedBy=%@ observedLayerCount=%lu eligibleLayerCount=%lu earlyMatcherInvocationCount=%lu earlyMatcherTrueCount=%lu earlyMatcherExceptionCount=%lu currentLayer=%@ factoryClass=%@ factoryTypes=%@ freshTarget=%@ freshMatcherInvocationCount=%lu freshMatcherTrueCount=%lu freshMatcherExceptionCount=%lu freshMatchedLayer=%@ freshTargetExact=%d earlyIdentifier=%@ earlyIdentifierTypes=%@ freshIdentifier=%@ freshIdentifierCanonical=%d freshIdentifierDistinct=%d managerClass=%@ managerGetterTypes=%@ managerSceneTypes=%@ createTypes=%@ createInvoked=%d freshPresenter=%@ freshScene=%@ sourceScene=%@ sourceHostCount=%lu sourceBounds=%.0fx%.0f freshBounds=%.0fx%.0f sameLandscapeBounds=%d activateTypes=%@ deactivateTypes=%@ invalidateTypes=%@ remainingSeconds=%.3f gatePassed=%d targetExceptionName=%@ targetExceptionReason=%@ presenterExceptionName=%@ presenterExceptionReason=%@ earlyTargetUsedForSelectionOnly=1 earlyTargetActivated=0 FBUpdateSceneTransactionInvoked=0 shellAttached=0 hostRevealed=0",
+    NSLog(@"[MeiFlow] small-window evidence stage=prepare-time-target-v162 phase=create-and-verify transitionID=%@ earlyGeneration=%lu earlyContextId=%u currentContextId=%u contextGenerationChanged=%d selectedBy=%@ observedLayerCount=%lu eligibleLayerCount=%lu earlyMatcherInvocationCount=%lu earlyMatcherTrueCount=%lu earlyMatcherExceptionCount=%lu currentLayer=%@ factoryClass=%@ factoryTypes=%@ freshTarget=%@ freshMatcherInvocationCount=%lu freshMatcherTrueCount=%lu freshMatcherExceptionCount=%lu freshMatchedLayer=%@ freshTargetExact=%d earlyIdentifier=%@ earlyIdentifierTypes=%@ freshIdentifier=%@ freshIdentifierCanonical=%d freshIdentifierDistinct=%d managerClass=%@ managerGetterTypes=%@ managerSceneTypes=%@ createTypes=%@ createInvoked=%d freshPresenter=%@ freshScene=%@ sourceScene=%@ sourceHostCount=%lu sourceBounds=%.0fx%.0f freshBounds=%.0fx%.0f sameNativeBounds=%d activateTypes=%@ deactivateTypes=%@ invalidateTypes=%@ remainingSeconds=%.3f gatePassed=%d targetExceptionName=%@ targetExceptionReason=%@ presenterExceptionName=%@ presenterExceptionReason=%@ nativeSourceTargetRevalidated=%d earlyTargetActivated=0 FBUpdateSceneTransactionInvoked=0 shellAttached=0 hostRevealed=0",
           transitionID ?: @"",
           (unsigned long)generation,
           earlyContextId,
@@ -4031,7 +4306,7 @@ static void MFSceneOwnerHandoffInvokeHook(
           sourceBounds.size.height,
           freshBounds.size.width,
           freshBounds.size.height,
-          sameLandscapeBounds,
+          sameNativeBounds,
           activateTypes,
           deactivateTypes,
           invalidateTypes,
@@ -4040,7 +4315,8 @@ static void MFSceneOwnerHandoffInvokeHook(
           targetExceptionName,
           targetExceptionReason,
           presenterExceptionName,
-          presenterExceptionReason);
+          presenterExceptionReason,
+          nativeSourceTarget != nil);
     if (!gatePassed) {
         if (freshPresenter != nil) {
             BOOL invalidated =
@@ -4157,7 +4433,7 @@ static void MFSceneOwnerHandoffInvokeHook(
           oldInvalidateInvoked,
           oldInvalidateExceptionName,
           oldInvalidateExceptionReason);
-    NSLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=gate transitionID=%@ generation=%lu contextId=%u stateCurrent=1 uniqueSourceOwner=%d sourceSequence=%lu sourceOwner=%@ sourcePresenter=%@ retainedPresenter=%@ sourceScene=%@ retainedScene=%@ exactIdentity=%d layerManager=%@ layerManagerTypes=%@ layersClass=%@ layersTypes=%@ observedLayerCount=%lu eligibleLayerCount=%lu freshMatcherTrueCount=%lu freshMatcherExceptionCount=%lu currentLayer=%@ freshMatchedLayer=%@ uniqueSceneLayerTarget=%d sourceHostCount=%lu sourceBounds=%.0fx%.0f retainedBounds=%.0fx%.0f sameLandscapeBounds=%d activateTypes=%@ deactivateTypes=%@ invalidateTypes=%@ remainingSeconds=%.3f gatePassed=1 modifyPresentationContextInvoked=0 sceneMutationInvoked=0 frameMutationInvoked=0 hostRevealed=0 businessMutation=prepare-time-fresh-target-install-only",
+    NSLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=gate transitionID=%@ generation=%lu contextId=%u stateCurrent=1 uniqueSourceOwner=%d sourceSequence=%lu sourceOwner=%@ sourcePresenter=%@ retainedPresenter=%@ sourceScene=%@ retainedScene=%@ exactIdentity=%d layerManager=%@ layerManagerTypes=%@ layersClass=%@ layersTypes=%@ observedLayerCount=%lu eligibleLayerCount=%lu freshMatcherTrueCount=%lu freshMatcherExceptionCount=%lu currentLayer=%@ freshMatchedLayer=%@ uniqueSceneLayerTarget=%d sourceHostCount=%lu sourceBounds=%.0fx%.0f retainedBounds=%.0fx%.0f sameNativeBounds=%d activateTypes=%@ deactivateTypes=%@ invalidateTypes=%@ remainingSeconds=%.3f gatePassed=1 modifyPresentationContextInvoked=0 sceneMutationInvoked=0 frameMutationInvoked=0 hostRevealed=0 businessMutation=prepare-time-fresh-target-install-only",
           transitionID ?: @"",
           (unsigned long)generation,
           contextId,
@@ -4185,7 +4461,7 @@ static void MFSceneOwnerHandoffInvokeHook(
           sourceBounds.size.height,
           freshBounds.size.width,
           freshBounds.size.height,
-          sameLandscapeBounds,
+          sameNativeBounds,
           activateTypes,
           deactivateTypes,
           invalidateTypes,
@@ -4481,8 +4757,10 @@ static void MFSceneOwnerHandoffInvokeHook(
             self.activeOwnerTokenV162 = ownerToken;
             self.activeOwnerAssignmentCountV162 += 1;
 #if !defined(MF_SMALL_WINDOW_TASK_BRIDGE_POLICY_ONLY)
-            self.activeSceneSurfaceHandoffV163 = handoffPublished ?
-                handoff : nil;
+            self.activeSceneSurfaceHandoffV163 = handoffPublished ? handoff : nil;
+            if (handoffPublished) {
+                [self.preparationObserver.knownHandoffsByScene setObject:handoff forKey:expectedScene];
+            }
 #endif
             self.activeSceneProtectionLeaseTokenV162 =
                 protectionToken ?: @"";
@@ -4846,12 +5124,7 @@ static void MFSceneOwnerHandoffInvokeHook(
 }
 
 
-- (void)recordMainThreadObservation:
-        (NSDictionary<NSString *, id> *)observation {
-    NSAssert(NSThread.isMainThread,
-             @"Presenter owner observations must be delivered on main");
-    NSMutableDictionary<NSString *, id> *diagnosticObservation =
-        [observation mutableCopy];
+- (void)consumePreparationObservation:(NSDictionary *)diagnosticObservation {
     [self maybeCreateRetainedLayerTargetV153ForObservation:
         diagnosticObservation];
     [self maybeCreateInactiveLayerPresenterV154ForObservation:
@@ -4882,6 +5155,21 @@ static void MFSceneOwnerHandoffInvokeHook(
                 diagnosticObservation[@"ownerToken"] ?: @""];
         }
     }
+}
+
+- (void)recordMainThreadObservation:
+        (NSDictionary<NSString *, id> *)observation {
+    NSAssert(NSThread.isMainThread,
+             @"Presenter owner observations must be delivered on main");
+    NSMutableDictionary<NSString *, id> *diagnosticObservation =
+        [observation mutableCopy];
+    id scene = diagnosticObservation[@"sceneObject"];
+    if (scene == NSNull.null || scene == nil) scene = diagnosticObservation[@"shadowPreviousPresenterSceneObject"];
+    if (scene == NSNull.null) scene = nil;
+    BOOL relevant = [diagnosticObservation[@"newPresenterEvidence"][@"relevantApplicationPresenter"] boolValue] ||
+        [diagnosticObservation[@"prePreviousPresenterEvidence"][@"relevantApplicationPresenter"] boolValue];
+    MFSceneOwnerHandoffController *scope = [self preparationWorkerForScene:scene create:relevant];
+    [scope consumePreparationObservation:diagnosticObservation];
     [diagnosticObservation removeObjectForKey:@"sceneObject"];
     [diagnosticObservation removeObjectForKey:@"ownerSceneObject"];
     [diagnosticObservation removeObjectForKey:@"ownerObject"];
@@ -4921,14 +5209,14 @@ static void MFSceneOwnerHandoffInvokeHook(
         NSDictionary<NSString *, id> *newView =
             [newEvidence[@"viewEvidence"] isKindOfClass:NSDictionary.class] ?
                 newEvidence[@"viewEvidence"] : @{};
-        [self logRetainedLayerTargetV153WithPhase:@"setter-observation"
+        [scope logRetainedLayerTargetV153WithPhase:@"setter-observation"
                                        transition:
             diagnosticObservation[@"handoffTransition"] ?: @""
                                          sequence:
             [diagnosticObservation[@"shadowSequence"] unsignedIntegerValue]
                                       preEvidence:preEvidence
                                      postEvidence:postEvidence];
-        [self logRetainedLayerPresenterV154WithPhase:
+        [scope logRetainedLayerPresenterV154WithPhase:
             @"setter-observation"
                                                transition:
             diagnosticObservation[@"handoffTransition"] ?: @""
@@ -5071,8 +5359,17 @@ static void MFSceneOwnerHandoffInvokeHook(
 }
 
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot {
+    NSMutableArray *scopes = [NSMutableArray array];
+    if (!self.preparationWorker) {
+        for (MFSceneOwnerHandoffController *worker in self.preparationWorkers.allValues) {
+            [scopes addObject:[worker diagnosticSnapshot]];
+        }
+    }
     @synchronized (self) {
         return @{
+            @"preparationSceneToken": MFSceneOwnerHandoffObjectToken(self.preparationScene),
+            @"preparationScopes": scopes,
+            @"preparationIsSceneScoped": @YES,
             @"ownerClassName": MFSceneOwnerHandoffClassName,
             @"selector": MFSceneOwnerHandoffSetterName,
             @"expectedMethodTypes": [NSString stringWithUTF8String:

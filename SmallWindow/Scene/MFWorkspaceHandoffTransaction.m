@@ -463,6 +463,17 @@ static NSString *MFHandoffPhaseName(MFWorkspaceHandoffPhase phase) {
     return YES;
 }
 
+- (void)deferOwnerAdoptionUntilSurfaceReady {
+    if (self.phase != MFWorkspaceHandoffPhaseOwnerAdopted) {
+        return;
+    }
+    // Keep the issued Workspace request and route observations, but reopen the
+    // observation phase so a later poll can require a visible target surface.
+    self.phase = MFWorkspaceHandoffPhaseRequestMethodReturned;
+    self.consecutiveOwnerAdoptionSamples = 0;
+    self.ownerAdoptedAt = nil;
+}
+
 - (void)markShellDetached {
     if (self.phase != MFWorkspaceHandoffPhaseOwnerAdopted) {
         return;

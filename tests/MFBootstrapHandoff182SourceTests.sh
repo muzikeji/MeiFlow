@@ -54,7 +54,7 @@ for required in \
     'targetOrientationAspect != currentMainAspect' \
     'workspaceWarmActivationRequired' \
     'stage=selected-v182' \
-    'assignmentTimeHandoff=1' \
+    'assignmentTimeHandoff=%d' \
     '[self beginBootstrapHandoffForBundleIdentifier:bundleIdentifier'; do
     require "$MF_OPEN" "$required" \
         "only an exact underlay/background cross-aspect request may enter scheme A: $required"
@@ -133,8 +133,7 @@ require "$MF_BOOTSTRAP" 'issueBootstrapWorkspaceOpenForBundleIdentifier:' \
 for required in \
     'bootstrap-handoff-target-acquired-v182' \
     'underlayRestoreAfterTargetAcquired' \
-    'beginBootstrapUnderlayRestorationForBundleIdentifier:' \
-    'startup-representation-skipped-for-bootstrap-handoff-v182'; do
+    'beginBootstrapUnderlayRestorationForBundleIdentifier:'; do
     require "$MF_OPEN" "$required" \
         "the expected underlay must be restored only after target acquisition: $required"
 done

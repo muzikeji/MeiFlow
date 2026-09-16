@@ -17,9 +17,9 @@ int main(void) {
         // Closed, Opening, Lightweight, Mini, EdgeHidden, Closing
         {false, true,  false, false, false, false}, // Closed
         {false, false, true,  false, false, true }, // Opening
-        {false, false, false, true,  false, true }, // Lightweight
+        {false, false, false, true,  true,  true }, // Lightweight
         {false, false, true,  false, true,  true }, // Mini
-        {false, false, false, true,  false, true }, // EdgeHidden
+        {false, false, true,  true,  false, true }, // EdgeHidden
         {true,  false, true,  true,  true,  false}  // Closing
     };
 

@@ -1,0 +1,68 @@
+
+static MFKeyboardCarrierController *mountedCarrier(CGRect frame) {
+ MFKeyboardCarrierController *c=[MFKeyboardCarrierController sharedController];
+ c.carrierWindow=[MFKeyboardCarrierWindow new];c.carrierWindow.alpha=1;c.carrierWindow.userInteractionEnabled=YES;
+ c.carrierWindow.bounds=CGRectMake(0,0,393,852);
+ c.carrierWindow.interactiveKeyboardFrame=frame;
+ c.carrierWindow.interactionRegions=MFSmallWindowInteractionRegionsForVisualFrame(
+  (MFSmallWindowInteractionRect){frame.origin.x,frame.origin.y,frame.size.width,frame.size.height},
+  (MFSmallWindowInteractionRect){0,0,393,852},1);
+ c.carrierViewportView=[UIView new];c.carrierViewportView.alpha=1;c.carrierViewportView.userInteractionEnabled=YES;
+ c.mountedHostView=[UIView new];c.mountedHostView.alpha=1;c.mountedHostView.userInteractionEnabled=YES;
+ c.mountedHostView.superview=c.carrierViewportView;
+ return c;
+}
+static CGPoint middle(MFSmallWindowInteractionRect r){return CGPointMake(r.x+r.width*.5,r.y+r.height*.5);}
+int main(void) { @autoreleasepool {
+ MFKeyboardCarrierController *c=mountedCarrier(CGRectMake(30,640,330,170));
+ MFSystemLightweightGestureRecognizer *g=[MFSystemLightweightGestureRecognizer sharedRecognizer];
+ assert([g ensureSystemRegistrationWithDetails:nil]);
+ MFSystemLightweightGestureTarget *target=[[MFSystemLightweightGestureTarget alloc] initWithIdentity:@"a" generation:1
+  visualFrame:CGRectMake(90,150,220,450) displayBounds:CGRectMake(0,0,393,852) anchoredLeft:NO anchoredAtTop:NO];
+ target.contentFrame=CGRectMake(90,150,220,420);target.whiteBarFrame=CGRectMake(145,570,100,30);target.backgroundBounds=CGRectMake(8,20,377,798);
+ NSMutableArray *actions=[NSMutableArray new];assert([g publishTargetIdentity:@"a" generation:1 targetProvider:^MFSystemMiniGestureTarget*{return target;}
+  interactionHandler:^(MFSystemMiniGestureRecognizer *r){if(r.state==UIGestureRecognizerStateEnded)[actions addObject:@(r.terminalIntent)];}]);
+ // Generic window/view identities must still yield to the mounted keyboard.
+ assert(![g gestureRecognizer:g shouldReceiveTouch:touch(190,710,1)] && "keyboard body must not enter outside-yield");
+ MFSmallWindowInteractionRegions regions=c.carrierWindow.interactionRegions;
+ MFSmallWindowInteractionRect controls[]={regions.top,regions.bottomLeftResizeVertical,regions.bottomLeftResizeHorizontal,regions.bottomRightResizeVertical,regions.bottomRightResizeHorizontal};
+ for (NSUInteger i=0;i<5;i++) {CGPoint p=middle(controls[i]);assert(![g gestureRecognizer:g shouldReceiveTouch:touch(p.x,p.y,2+i)]);}
+ assert(![c ownsPriorityInteractionAtScreenPoint:CGPointMake(190,710)] && "typing must not become a top drag");
+ assert([c ownsPriorityInteractionAtScreenPoint:middle(regions.top)]);
+ assert(actions.count==0 && liveAssertions==0);
+ // Coordinate conversion is explicit, with distinct source/target origins.
+ InputSpace *space=[InputSpace new];space.offset=CGPointMake(-40,-20);
+ UITouch *t=touch(230,730,8);t.window=space;
+ assert(![g gestureRecognizer:g shouldReceiveTouch:t]);
+ t=touch(230,730,8.1);t.window=nil;t.view.window=space;
+ assert(![g gestureRecognizer:g shouldReceiveTouch:t]);
+ // Move/resize changes the active hit geometry; old occupied points are free.
+ c=mountedCarrier(CGRectMake(40,620,180,80));
+ assert(![g gestureRecognizer:g shouldReceiveTouch:touch(100,660,9)]);
+ t=touch(300,740,10);begin(g,t);t.timestamp=10.1;end(g,t);
+ assert(([actions isEqual:@[@(MFSystemMiniGestureIntentYieldToWorkspace)]]));[actions removeAllObjects];
+ // Hidden, detached, or non-interactive carriers must not reserve stale space.
+ c.carrierWindow.hidden=YES;t=touch(100,660,11);begin(g,t);end(g,t);assert(actions.count==1);[actions removeAllObjects];
+ c.carrierWindow.hidden=NO;c.mountedHostView.superview=nil;t=touch(100,660,12);begin(g,t);end(g,t);assert(actions.count==1);[actions removeAllObjects];
+ c.mountedHostView.superview=c.carrierViewportView;c.carrierWindow.userInteractionEnabled=NO;
+ t=touch(100,660,13);begin(g,t);end(g,t);assert(actions.count==1);[actions removeAllObjects];
+ c.carrierWindow.userInteractionEnabled=YES;
+ // The rest of the full-screen carrier window is ordinary workspace.
+ t=touch(340,500,14);begin(g,t);end(g,t);assert(actions.count==1);[actions removeAllObjects];
+ // Native lightweight content and both white-bar taps retain their contracts.
+ assert(![g gestureRecognizer:g shouldReceiveTouch:touch(190,400,15)]);
+ t=touch(190,585,16);begin(g,t);t.timestamp=16.1;end(g,t);assert(actions.count==1 && [actions[0]unsignedIntegerValue]==MFSystemMiniGestureIntentNone);[actions removeAllObjects];
+ t=touch(190,585,16.25);begin(g,t);t.timestamp=16.3;end(g,t);assert(([actions isEqual:@[@(MFSystemMiniGestureIntentClose)]]));
+ // A moved keyboard can cover a Mini. The shared system input path must
+ // respect the keyboard instead of restoring that Mini and swapping focus.
+ c=mountedCarrier(CGRectMake(30,70,330,180));
+ MFSystemMiniGestureRecognizer *m=[MFSystemMiniGestureRecognizer sharedRecognizer];
+ assert([m ensureSystemRegistrationWithDetails:nil]);
+ MFSystemMiniGestureTarget *mini=[[MFSystemMiniGestureTarget alloc] initWithIdentity:@"mini" generation:1
+  visualFrame:CGRectMake(40,90,80,100) displayBounds:CGRectMake(0,0,393,852) anchoredLeft:YES anchoredAtTop:YES];
+ assert([m publishTargetIdentity:@"mini" generation:1 targetProvider:^MFSystemMiniGestureTarget*{return mini;}
+  interactionHandler:^(MFSystemMiniGestureRecognizer *r){(void)r;}]);
+ assert(![m gestureRecognizer:m shouldReceiveTouch:touch(80,140,17)] && "keyboard covering Mini must keep typing ownership");
+ assert(liveAssertions==0);
+ puts("MFSmallWindowKeyboardOwnershipTests passed: body, top, four resize arms, conversion, changed geometry, teardown, outside yield, white bar");
+} }

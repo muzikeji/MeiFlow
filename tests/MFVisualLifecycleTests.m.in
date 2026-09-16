@@ -1,0 +1,124 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import <QuartzCore/QuartzCore.h>
+#import "MFSmallWindowVisualTransition.h"
+#import "MFSmallWindowPresentationGeometry.h"
+#import "MFSmallWindowPresentationMetrics.h"
+#include <assert.h>
+#include <math.h>
+@class MFSmallWindowRequest;
+@protocol UICoordinateSpace @end
+@interface Space:NSObject<UICoordinateSpace> @end
+@implementation Space @end
+@interface Screen:NSObject @property Space *fixedCoordinateSpace; @end
+@implementation Screen @end
+@class UIView;
+@interface Controller:NSObject @property UIView *view; @end
+@implementation Controller @end
+@interface UIView:NSObject
+@property CALayer *layer;
+@property CGRect frame,bounds;
+@property CGPoint center;
+@property CGAffineTransform transform;
+@property double alpha;
+@property BOOL hidden,userInteractionEnabled;
+@property Screen *screen;
+@property Controller *rootViewController;
+- (void)removeFromSuperview;
+- (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id)s;
+@end
+@implementation UIView
+- (instancetype)init{self=[super init];if(self){_layer=[CALayer layer];_transform=CGAffineTransformIdentity;}return self;}
+- (void)removeFromSuperview{}
+- (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id)s{(void)s;return p;}
+@end
+@interface Dock:UIView @property BOOL hasRenderableItems; @end
+@implementation Dock @end
+@interface MFSmallWindowInteractiveShrink:NSObject
+@property BOOL sourceCaptured,underlayReady,ended,cancelled;
+@property double sourceWidth,sourceRotation,sourceProgress,progress;
+@property double releaseVelocity;
+@property CGPoint sourceCenter;
+@property(copy) dispatch_block_t updateHandler;
+@end
+@implementation MFSmallWindowInteractiveShrink @end
+enum {UIGestureRecognizerStatePossible,UIGestureRecognizerStateBegan,UIGestureRecognizerStateChanged,UIGestureRecognizerStateEnded};
+enum {MFSmallWindowInputRegionWhiteBar=1};
+@interface Gesture:NSObject @property NSInteger state,latchedRegion; @end
+@implementation Gesture @end
+static BOOL __attribute__((unused)) MFGestureRecognizerIsInActiveTransition(Gesture*g){return g.state==1||g.state==2;}
+static BOOL UIAccessibilityIsReduceMotionEnabled(void){return NO;}
+@interface MFSmallWindowVisualTransition(ClockTest)
+- (void)advanceAtTimestamp:(CFTimeInterval)t;
+@end
+@interface Presenter:NSObject
+@property UIView *overlayWindow,*shellView,*contentCardView,*hostView;
+@property Dock *quickSessionDockView;
+@property BOOL landscapeWorkspaceActive,launcherAppSelectionExpanded,hostRevealed,compact,edgeHidden,clientSurfaceFrozen,liveFullscreenPresentation,liveDismissalStarted,quickSessionDockTransitionActive,systemSwitcherVisuallyOccluded,whiteBarPreviewActive,clientLayerRevealAuthorized,lastPublishedQuickDockVisibility;
+@property UIView *nativeStartupContentView;
+@property(copy) NSString *nativeStartupRequestIdentifier;
+@property Gesture *lightweightSystemGestureRecognizer;
+@property MFSmallWindowInteractiveShrink *interactiveShrink;
+@property MFSmallWindowVisualTransition *visualTransition;
+@property MFSmallWindowPresentationGeometry presentationGeometry;
+@property CGPoint compactCenter,normalCenter;
+@property double currentScale;
+@property NSUInteger presentationTransitionGeneration,resurrectionCount;
+@property(copy) void(^quickSessionDockVisibilityHandler)(BOOL);
+// State used by the production preview's idempotent owner/geometry gate.
+@property(weak) MFSmallWindowInteractiveShrink *interactiveShrinkPreviewOwner;
+@property MFSmallWindowTransitionPose interactiveShrinkPreviewSource,interactiveShrinkPreviewTarget;
+@property CGSize interactiveShrinkPreviewContentSize,interactiveShrinkPreviewShellSize;
+@property NSUInteger interactiveShrinkPreviewGeneration;
+@end
+@implementation Presenter
+- (void)ensureVisualTransition{
+ if(self.visualTransition)return;
+ __weak typeof(self) w=self;
+ self.visualTransition=[[MFSmallWindowVisualTransition alloc]initWithApply:^(MFSmallWindowTransitionPose p){
+  w.contentCardView.layer.cornerRadius=p.cornerRadius;
+  w.shellView.layer.position=CGPointMake(p.centerX,p.centerY);
+  w.shellView.layer.affineTransform=CGAffineTransformMakeScale(p.scale,p.scale);
+ }];
+}
+- (MFSmallWindowTransitionPose)interruptVisualTransition{MFSmallWindowTransitionPose p=[self currentVisiblePose];[self.visualTransition stopPreservingCurrentPose];return p;}
+- (CGAffineTransform)shellTransformForScale:(double)s{return CGAffineTransformMakeScale(s,s);}
+- (void)updateInteractionRegions{}
+- (void)emitInteractionEvent:(NSString*)e details:(NSDictionary*)d{(void)e;(void)d;}
+- (void)clearNotificationFailureMessage{}
+- (void)persistGeometry{}
+- (void)relinquishMiniSystemInputOwnership{if([self shouldShowQuickSessionDock])self.resurrectionCount++;}
+- (void)relinquishLightweightSystemInputOwnership{if([self shouldShowQuickSessionDock])self.resurrectionCount++;}
+- (void)commitQuickSessionDockVisibility:(BOOL)v{self.quickSessionDockView.hidden=!v;self.lastPublishedQuickDockVisibility=v;}
+/* METHODS */
+/* DETACH_PREFIX */
+@end
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);NSString*mode=@(argv[1]);Presenter*p=[Presenter new];
+ p.overlayWindow=[UIView new];p.overlayWindow.screen=[Screen new];p.overlayWindow.screen.fixedCoordinateSpace=[Space new];p.overlayWindow.rootViewController=[Controller new];p.overlayWindow.rootViewController.view=[UIView new];
+ p.shellView=[UIView new];p.shellView.bounds=CGRectMake(0,0,259,585);p.shellView.layer.affineTransform=CGAffineTransformIdentity;
+ p.contentCardView=[UIView new];p.contentCardView.bounds=p.contentCardView.frame=CGRectMake(0,0,259,561);p.contentCardView.layer.cornerRadius=18;
+ p.hostView=[UIView new];p.hostRevealed=YES;p.currentScale=.915;p.normalCenter=CGPointMake(202,405);
+ p.quickSessionDockView=[Dock new];p.quickSessionDockView.hasRenderableItems=YES;p.lightweightSystemGestureRecognizer=[Gesture new];
+ if([mode isEqual:@"taps"]){
+  for(int tap=0;tap<2;tap++){
+   p.lightweightSystemGestureRecognizer.latchedRegion=MFSmallWindowInputRegionWhiteBar;p.lightweightSystemGestureRecognizer.state=1;
+   assert([p shouldShowQuickSessionDock]);p.lightweightSystemGestureRecognizer.state=3;assert([p shouldShowQuickSessionDock]);
+  }
+  p.whiteBarPreviewActive=YES;assert(![p shouldShowQuickSessionDock]);p.whiteBarPreviewActive=NO;p.liveDismissalStarted=YES;assert(![p shouldShowQuickSessionDock]);
+ }else if([mode isEqual:@"teardown"]){
+  p.liveDismissalStarted=YES;[p detachHostViewForRequest:nil];assert(p.resurrectionCount==0);
+ }else{
+  p.interactiveShrink=[MFSmallWindowInteractiveShrink new];p.interactiveShrink.sourceCaptured=YES;
+  p.interactiveShrink.sourceWidth=393;p.interactiveShrink.sourceCenter=CGPointMake(196.5,426);p.interactiveShrink.progress=.5;p.compact=YES;p.compactCenter=CGPointMake(340,100);p.presentationGeometry=(MFSmallWindowPresentationGeometry){.miniRoleScale=.34};
+  assert([p beginInteractiveShrinkPreview]);NSUInteger g=p.visualTransition.generation;
+  assert(p.contentCardView.layer.cornerRadius==18);
+  assert([p beginInteractiveShrinkPreview]);
+  if([mode isEqual:@"repeated-preview"])assert(p.visualTransition.generation==g);
+  p.interactiveShrink.underlayReady=YES;p.interactiveShrink.ended=YES;p.interactiveShrink.updateHandler();
+  [p.visualTransition advanceAtTimestamp:CACurrentMediaTime()+1];assert(fabs(p.contentCardView.layer.cornerRadius-18)<.01);
+  // A subsequent normal-role target must remain round even after a fullscreen pose.
+  p.contentCardView.layer.cornerRadius=0;MFSmallWindowTransitionPose target=[p visualPoseForCenter:p.normalCenter transform:CGAffineTransformIdentity alpha:1];assert(target.cornerRadius==18);
+ }
+ printf("PASS visual lifecycle %s\n",argv[1]);
+}}

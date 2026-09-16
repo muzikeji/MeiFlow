@@ -9,18 +9,27 @@ typedef NS_ENUM(NSUInteger, MFSystemMiniGestureIntent) {
     MFSystemMiniGestureIntentSettleRight,
     MFSystemMiniGestureIntentHideLeft,
     MFSystemMiniGestureIntentHideRight,
-    MFSystemMiniGestureIntentClose
+    MFSystemMiniGestureIntentClose,
+    MFSystemMiniGestureIntentYieldToWorkspace,
+    MFSystemMiniGestureIntentMinimizeLightweight,
+    MFSystemMiniGestureIntentFullscreen
 };
 
-// One immutable display-space snapshot. The provider is evaluated both by the
+// All frames, exclusions, points and vectors use UIScreen.coordinateSpace.
+// One per-admission physical-display snapshot. The provider is evaluated both by the
 // stable-input contract and at touch-down so an in-flight CoreAnimation frame
 // is latched instead of a stale model-layer frame.
 @interface MFSystemMiniGestureTarget : NSObject
 
 @property (nonatomic, copy, readonly) NSString *identity;
+// Other explicitly owned controls take priority, including a separate Edge.
+@property (nonatomic, copy) NSArray<NSValue *> *excludedRects;
 @property (nonatomic, assign, readonly) NSUInteger generation;
 @property (nonatomic, assign, readonly) CGRect visualFrame;
 @property (nonatomic, assign, readonly) CGRect displayBounds;
+// A live Mini transition can start outside the display when restoring Edge.
+// Reserve its owner while hit testing still uses only the actual visualFrame.
+@property (nonatomic, assign) BOOL allowsOffscreenTransition;
 @property (nonatomic, assign, readonly, getter=isAnchoredLeft) BOOL anchoredLeft;
 @property (nonatomic, assign, readonly, getter=isAnchoredAtTop)
     BOOL anchoredAtTop;

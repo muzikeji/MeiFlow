@@ -1,44 +1,28 @@
 #import "MFSmallWindowSessionContext.h"
 #import "MFSmallWindowShellPresenter.h"
-#import "MFStartupPlaceholderController.h"
 #import "MFSmallWindowWorkspaceIssuanceGate.h"
-#import "QuickReply/MFQuickSessionDockCoordinator.h"
-#import "QuickReply/MFQuickReplyPlatform.h"
-
-static BOOL MFQuickReplyBundleOwnsDock(NSString *bundleIdentifier) {
-    return MFQuickReplyPlatformFromBundleIdentifier(bundleIdentifier) !=
-        MFQuickReplyPlatformUnknown;
-}
 
 @implementation MFSmallWindowSessionContext
 
 @synthesize presenter = _presenter;
 @synthesize transitionInFlight = _transitionInFlight;
+@synthesize activeWorkspaceHandoff = _activeWorkspaceHandoff;
 
 - (void)setPresenter:(MFSmallWindowShellPresenter *)presenter {
-    MFSmallWindowShellPresenter *previousPresenter = _presenter;
-    BOOL ownsQuickSessionDock =
-        MFQuickReplyBundleOwnsDock(self.bundleIdentifier);
-    MFQuickSessionDockCoordinator *dockCoordinator =
-        [MFQuickSessionDockCoordinator coordinatorForBundleIdentifier:
-            self.bundleIdentifier];
-    if (ownsQuickSessionDock) {
-        [dockCoordinator start];
-    }
-    if (ownsQuickSessionDock && previousPresenter != presenter &&
-        previousPresenter != nil) {
-        [dockCoordinator detachPresenterIfCurrent:previousPresenter];
-    }
     _presenter = presenter;
     _presenter.quickSessionDockTransitionActive = _transitionInFlight;
-    if (ownsQuickSessionDock && presenter != nil) {
-        [dockCoordinator attachPresenter:presenter];
-    }
 }
 
 - (void)setTransitionInFlight:(BOOL)transitionInFlight {
     _transitionInFlight = transitionInFlight;
     _presenter.quickSessionDockTransitionActive = transitionInFlight;
+}
+
+- (void)setActiveWorkspaceHandoff:(MFWorkspaceHandoffTransaction *)transaction {
+    if (_activeWorkspaceHandoff == transaction) return;
+    [_fullscreenWorkspaceIssuanceGate cancelBeforeIssuance];
+    _fullscreenWorkspaceIssuanceGate = nil;
+    _activeWorkspaceHandoff = transaction;
 }
 
 - (instancetype)initWithBundleIdentifier:(NSString *)bundleIdentifier
@@ -55,8 +39,6 @@ static BOOL MFQuickReplyBundleOwnsDock(NSString *bundleIdentifier) {
         _surfaceLeaseBundleIdentifier = [bundleIdentifier copy];
         _activeOpenRoute = MFSmallWindowOpenRouteRejected;
         _workspaceOpenExceptionName = @"";
-        _startupPlaceholderController =
-            [MFStartupPlaceholderController new];
         _nativeOrientationInitialLayerSignature = @"";
         _nativeOrientationReplacementLayerSignature = @"";
         _nativeSurfaceEvidenceSignature = @"";
@@ -87,6 +69,23 @@ static BOOL MFQuickReplyBundleOwnsDock(NSString *bundleIdentifier) {
 - (BOOL)matchesBundleIdentifier:(NSString *)bundleIdentifier {
     return bundleIdentifier.length > 0 &&
         [self.bundleIdentifier isEqualToString:bundleIdentifier];
+}
+
+- (void)cancelPendingWorkspaceRestorationWithReason:(NSString *)reason {
+    NSAssert(NSThread.isMainThread,
+             @"Workspace restoration ownership must change on main.");
+    MFSmallWindowWorkspaceIssuanceGate *gate =
+        self.pendingWorkspaceRestorationGate;
+    [gate cancelBeforeIssuance];
+    void (^completion)(BOOL, NSString *) =
+        self.pendingWorkspaceRestorationCancellation;
+    // Detach before notifying the owner: terminal cleanup may synchronously
+    // cancel again or admit another request on this same context.
+    self.pendingWorkspaceRestorationGate = nil;
+    self.pendingWorkspaceRestorationCancellation = nil;
+    if (completion != nil) {
+        completion(gate.issuanceBegan, reason ?: @"restoration-cancelled");
+    }
 }
 
 - (MFSmallWindowSurfaceLease *)surfaceLeasePointer {

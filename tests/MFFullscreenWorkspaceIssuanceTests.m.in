@@ -1,0 +1,170 @@
+#import <Foundation/Foundation.h>
+#import "MFSmallWindowWorkspaceIssuanceGate.h"
+#import "MFSmallWindowSurfaceLease.h"
+#include <assert.h>
+static NSDictionary *MFSmallWindowSurfaceLeaseSnapshot(MFSmallWindowSurfaceLease *lease,NSString *bundle){(void)lease;(void)bundle;return @{};}
+static NSMutableArray *workspaceCalls;
+static BOOL blockWorkspace;
+static dispatch_semaphore_t workspaceEntered,workspaceRelease;
+static BOOL MFOpenApplicationWithSystemWorkspace(NSString *bundle) {
+ @synchronized(workspaceCalls){[workspaceCalls addObject:bundle];}
+ if(blockWorkspace){dispatch_semaphore_signal(workspaceEntered);dispatch_semaphore_wait(workspaceRelease,DISPATCH_TIME_FOREVER);}
+ return YES;
+}
+static NSString *MFSmallWindowObjectToken(id value){return value?@"session":@"";}
+@protocol MFHostedSceneSession<NSObject>
+@property(copy,readonly) NSString *bundleIdentifier;
+- (NSDictionary *)diagnosticSnapshot;
+@end
+@interface Session:NSObject<MFHostedSceneSession>
+@property BOOL ready;
+@property(copy) NSString *bundleIdentifier;
+@end
+@implementation Session
+- (NSDictionary *)diagnosticSnapshot{return @{ @"presentationReadiness":@{@"ready":@(self.ready), @"layerCount":@(self.ready ? 1 : 0)} };}
+@end
+@interface Presenter:NSObject
+@property BOOL fullscreenVisualReady;
+@property NSUInteger restores;
+- (void)restoreLiveLightweightAfterFullscreenFailureWithCompletion:(dispatch_block_t)completion;
+@end
+@implementation Presenter
+- (void)restoreLiveLightweightAfterFullscreenFailureWithCompletion:(dispatch_block_t)completion{self.restores++;if(completion)completion();}
+@end
+@interface MFSceneTaskLifecycleBridge:NSObject
++ (instancetype)sharedBridge;
+- (void)stopProtectingSession:(id)session;
+@end
+@implementation MFSceneTaskLifecycleBridge
++ (instancetype)sharedBridge{static id v;if(!v)v=[self new];return v;}
+- (void)stopProtectingSession:(id)session{(void)session;}
+@end
+typedef NSInteger MFFrontmostApplicationResolutionState;
+enum {MFFrontmostApplicationResolutionStateHome=1,MFFrontmostApplicationResolutionStateApplication=2};
+static NSString *frontmostBundle;
+static MFFrontmostApplicationResolutionState frontmostState;
+static MFFrontmostApplicationResolutionState MFResolveFrontmostApplication(NSString **bundle,void *details){if(bundle)*bundle=frontmostBundle;(void)details;return frontmostState;}
+@interface MFWorkspaceHandoffTransaction:NSObject
+@property NSUInteger generation;
+@property(copy) NSString *handoffIdentifier,*sourceBundleIdentifier;
+@property BOOL adopted,rolledBack,completed;
+- (void)markRequestIssued;
+- (void)markRequestMethodReturned;
+- (BOOL)consumeCurrentOwnershipObservation;
+- (void)deferOwnerAdoptionUntilSurfaceReady;
+- (void)markShellDetached;
+- (void)markCompleted;
+- (void)markRolledBackWithReason:(NSString *)reason;
+- (NSDictionary *)diagnosticSnapshot;
+@end
+@implementation MFWorkspaceHandoffTransaction
+- (void)markRequestIssued{}
+- (void)markRequestMethodReturned{}
+- (BOOL)consumeCurrentOwnershipObservation{return self.adopted;}
+- (void)deferOwnerAdoptionUntilSurfaceReady{self.adopted=NO;}
+- (void)markShellDetached{}
+- (void)markCompleted{self.completed=YES;}
+- (void)markRolledBackWithReason:(NSString *)reason{(void)reason;self.rolledBack=YES;}
+- (NSDictionary *)diagnosticSnapshot{return @{};}
+@end
+@interface MFSmallWindowCoordinator:NSObject
+@property(strong) id<MFHostedSceneSession> activeSession;
+@property(copy) void (^cleanup)(id<MFHostedSceneSession>,NSError *);
+- (void)closeAfterWorkspaceCommitWithCompletion:(void(^)(id<MFHostedSceneSession>,NSError *))completion;
+@end
+@implementation MFSmallWindowCoordinator
+- (void)closeAfterWorkspaceCommitWithCompletion:(void(^)(id<MFHostedSceneSession>,NSError *))completion{self.cleanup=completion;}
+@end
+@interface MFSmallWindowSessionContext:NSObject
+@property(strong) Presenter *presenter;
+@property(copy) NSString *bootstrapUnderlayBundleIdentifier;
+@property(strong) dispatch_queue_t workspaceOpenQueue;
+@property(strong,nonatomic) MFWorkspaceHandoffTransaction *activeWorkspaceHandoff;
+@property(strong) MFSmallWindowWorkspaceIssuanceGate *fullscreenWorkspaceIssuanceGate;
+@property NSUInteger workspaceOpenGeneration,workspaceHandoffGeneration;
+@property BOOL workspaceOpenMethodReturned,workspaceOpenReportedSuccess,activeOpenUsesExactExistingScene;
+@property(copy) NSString *workspaceOpenExceptionName,*bundleIdentifier,*surfaceLeaseBundleIdentifier;
+@property(strong) MFSmallWindowCoordinator *coordinator;
+@property(strong) id<MFHostedSceneSession> workspaceFullRetainedSession;
+@property MFSmallWindowSurfaceLease surfaceLease;
+- (MFSmallWindowSurfaceLease *)surfaceLeasePointer;
+@end
+@implementation MFSmallWindowSessionContext
+@synthesize activeWorkspaceHandoff=_activeWorkspaceHandoff;
+/* HANDOFF_SETTER */
+- (MFSmallWindowSurfaceLease *)surfaceLeasePointer{return &_surfaceLease;}
+@end
+@interface Service:NSObject
+@property(weak) Service *router;
+- (void)cancelPreparedFullscreenForWorker:(id)worker reason:(NSString *)reason;
+@property(strong) MFSmallWindowSessionContext *context;
+@property(strong) NSMutableDictionary *retainedBackgroundTasks;
+@property(strong) NSMutableArray *events;
+- (void)submit:(MFWorkspaceHandoffTransaction *)transaction bundle:(NSString *)bundleIdentifier;
+- (void)pollFullscreenOwnerAdoptionForCoordinator:(MFSmallWindowCoordinator *)coordinator transaction:(MFWorkspaceHandoffTransaction *)transaction pollIndex:(NSUInteger)pollIndex;
+@end
+@implementation Service
+- (void)cancelPreparedFullscreenForWorker:(id)worker reason:(NSString *)reason{(void)worker;(void)reason;}
+- (void)recordReportEvent:(NSString *)event details:(NSDictionary *)details terminal:(BOOL)terminal{(void)details;(void)terminal;[self.events addObject:event];}
+- (void)replacePresenter:(id)presenter inContext:(MFSmallWindowSessionContext *)context{(void)presenter;(void)context;}
+- (void)submit:(MFWorkspaceHandoffTransaction *)transaction bundle:(NSString *)bundleIdentifier {
+ self.context.activeWorkspaceHandoff=transaction;
+ self.context.workspaceHandoffGeneration=transaction.generation;
+ MFSmallWindowCoordinator *coordinator=self.context.coordinator;
+ /* SUBMISSION */
+}
+/* POLL */
+@end
+static MFWorkspaceHandoffTransaction *Transaction(NSUInteger generation){
+ MFWorkspaceHandoffTransaction*t=[MFWorkspaceHandoffTransaction new];t.generation=generation;t.handoffIdentifier=NSUUID.UUID.UUIDString;return t;
+}
+static void Drain(Service *s,dispatch_block_t completion){
+ dispatch_async(s.context.workspaceOpenQueue,^{dispatch_async(dispatch_get_main_queue(),completion);});
+}
+int main(int argc,const char **argv){@autoreleasepool{
+ assert(argc==2);NSString *mode=@(argv[1]);workspaceCalls=[NSMutableArray new];
+ Service *s=[Service new];s.context=[MFSmallWindowSessionContext new];s.events=[NSMutableArray new];s.retainedBackgroundTasks=[NSMutableDictionary new];
+ s.context.presenter=[Presenter new];s.context.presenter.fullscreenVisualReady=YES;
+ s.context.workspaceOpenQueue=dispatch_queue_create("test.fullscreen.workspace",DISPATCH_QUEUE_SERIAL);
+ s.context.bundleIdentifier=@"old.A";s.context.surfaceLeaseBundleIdentifier=@"old.A";
+ s.context.coordinator=[MFSmallWindowCoordinator new];Session *session=[Session new];session.bundleIdentifier=@"old.A";s.context.coordinator.activeSession=session;
+ MFSmallWindowCoordinator *coordinator=s.context.coordinator;
+ MFWorkspaceHandoffTransaction *first=Transaction(1);
+ BOOL issued=[mode isEqual:@"issued-late-return"];
+ if(issued){blockWorkspace=YES;workspaceEntered=dispatch_semaphore_create(0);workspaceRelease=dispatch_semaphore_create(0);}
+ else dispatch_suspend(s.context.workspaceOpenQueue);
+ [s submit:first bundle:@"old.A"];
+ if(issued)assert(dispatch_semaphore_wait(workspaceEntered,dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC))==0);
+ if([mode isEqual:@"cleared"] || issued){s.context.activeWorkspaceHandoff=nil;}
+ else if([mode isEqual:@"same-assignment"]){s.context.activeWorkspaceHandoff=first;}
+ else if([mode isEqual:@"replacement"]){[s submit:Transaction(2) bundle:@"old.A"];}
+ else if([mode isEqual:@"deadline"]){[s pollFullscreenOwnerAdoptionForCoordinator:coordinator transaction:first pollIndex:299];assert(first.rolledBack && coordinator.cleanup);}
+ else if([mode hasPrefix:@"recover-"]){
+  first.sourceBundleIdentifier=@"underlay.B";session.ready=YES;
+  BOOL foreign=[mode isEqual:@"recover-foreign"];
+  frontmostState=MFFrontmostApplicationResolutionStateApplication;
+  frontmostBundle=foreign?@"historical.C":@"underlay.B";
+  s.context.bootstrapUnderlayBundleIdentifier=foreign?@"historical.C":@"";
+  [s pollFullscreenOwnerAdoptionForCoordinator:coordinator transaction:first pollIndex:299];
+  assert(s.context.presenter.restores==(foreign?0:1));
+  assert((coordinator.cleanup!=nil)==foreign);
+ }
+ else if([mode isEqual:@"adopted"]||[mode isEqual:@"adopted-relayout"]){
+  session.ready=YES;
+  if([mode isEqual:@"adopted-relayout"])s.context.presenter.fullscreenVisualReady=NO;
+  first.adopted=YES;[s pollFullscreenOwnerAdoptionForCoordinator:coordinator transaction:first pollIndex:1];assert(coordinator.cleanup);}
+ else assert([mode isEqual:@"current"]);
+ if(issued){blockWorkspace=NO;dispatch_semaphore_signal(workspaceRelease);}else dispatch_resume(s.context.workspaceOpenQueue);
+ Drain(s,^{
+  NSArray *expected=([mode isEqual:@"current"]||[mode isEqual:@"same-assignment"]||issued)?@[@"old.A"]:([mode isEqual:@"replacement"]?@[@"old.A"]:@[]);
+  assert([workspaceCalls isEqual:expected] &&
+      "a cleared, replaced, timed-out or already-adopted handoff must not issue old queued Workspace activation");
+  if(issued)assert(!s.context.workspaceOpenMethodReturned && ![s.events containsObject:@"fullscreen-open-method-returned"] &&
+      "already-issued work cannot be undone, but its late return cannot update retired ownership");
+  if([mode isEqual:@"current"]||[mode isEqual:@"same-assignment"]||[mode isEqual:@"replacement"])assert(s.context.workspaceOpenMethodReturned);
+  if(coordinator.cleanup){void(^cleanup)(id<MFHostedSceneSession>,NSError *)=coordinator.cleanup;coordinator.cleanup=nil;cleanup(session,nil);assert(s.context.activeWorkspaceHandoff==nil);}
+  printf("PASS fullscreen Workspace issuance %s\n",mode.UTF8String);exit(0);
+ });
+ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{fprintf(stderr,"FAIL timed out\n");exit(2);});
+ [NSRunLoop.mainRunLoop run];
+}}

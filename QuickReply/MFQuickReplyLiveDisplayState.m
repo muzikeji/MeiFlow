@@ -98,7 +98,6 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
             MFQuickReplyLiveDisplayIsBoolean(ordinalNumber) ||
             CFNumberIsFloatType((__bridge CFNumberRef)ordinalNumber) ||
             ![avatarData isKindOfClass:NSData.class] ||
-            avatarData.length == 0 ||
             avatarData.length > MFQuickReplyAvatarByteLimit ||
             !MFQuickReplyLiveDisplayNicknameIsValid(item[@"nickname"]) ||
             !MFQuickReplyLiveDisplayIsBoolean(item[@"selected"]) ||
@@ -217,6 +216,32 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
     }
 }
 
+- (BOOL)replaceCurrentNativeSessionKeys:(NSArray *)nativeSessionKeys {
+    if (![nativeSessionKeys isKindOfClass:NSArray.class] ||
+        nativeSessionKeys.count > MFQuickReplySessionCountSafetyLimit) {
+        return NO;
+    }
+    NSMutableSet *keys = [NSMutableSet setWithCapacity:nativeSessionKeys.count];
+    for (id key in nativeSessionKeys) {
+        if (![key conformsToProtocol:@protocol(NSCopying)]) {
+            return NO;
+        }
+        id copied = [key copy];
+        if (copied == nil || [keys containsObject:copied]) {
+            return NO;
+        }
+        [keys addObject:copied];
+    }
+    @synchronized (self) {
+        NSMutableDictionary *next = [NSMutableDictionary dictionaryWithCapacity:keys.count];
+        for (id key in keys) {
+            next[key] = self.recordIDsByNativeKey[key] ?: NSUUID.UUID.UUIDString;
+        }
+        self.recordIDsByNativeKey = next;
+    }
+    return YES;
+}
+
 - (nullable NSString *)clientRecordIDForNativeSessionKey:
         (id<NSCopying>)nativeSessionKey
         createIfMissing:(BOOL)createIfMissing {
@@ -255,6 +280,7 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
 @property (nonatomic, copy)
     NSArray<NSDictionary<NSString *, NSString *> *> *latestMappings;
 @property (nonatomic, copy, nullable) NSString *pseudonymKeyID;
+@property (nonatomic, assign) BOOL latestInventoryAvailable;
 @end
 
 @implementation MFQuickReplyLiveDisplayState
@@ -278,6 +304,7 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
     @synchronized (self) {
         self.processGeneration = processGeneration;
         self.latestRevision = 0;
+        self.latestInventoryAvailable = NO;
         self.handlesByRecordID = [NSMutableDictionary dictionary];
         self.latestInputItems = @[];
         self.latestMappings = @[];
@@ -300,12 +327,28 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
         items:(NSArray<NSDictionary<NSString *, id> *> *)items
         pseudonymKeyID:(NSString *)pseudonymKeyID
         error:(NSError **)error {
+    return [self applyRevision:revision items:items pseudonymKeyID:pseudonymKeyID
+        inventoryAvailable:YES error:error];
+}
+
+- (nullable MFQuickReplyLiveDisplayPublishResult *)applyRevision:
+        (uint64_t)revision
+        items:(NSArray<NSDictionary<NSString *, id> *> *)items
+        pseudonymKeyID:(NSString *)pseudonymKeyID
+        inventoryAvailable:(BOOL)inventoryAvailable
+        error:(NSError **)error {
     if (error != NULL) {
         *error = nil;
     }
     NSArray<NSDictionary<NSString *, id> *> *normalized =
         MFQuickReplyNormalizeLiveDisplayItems(items, error);
     if (normalized == nil) {
+        return nil;
+    }
+    if (!inventoryAvailable && normalized.count != 0) {
+        MFQuickReplySetLiveDisplayError(error,
+            MFQuickReplyLiveDisplayErrorInvalidItemCount,
+            @"unavailable inventory must not carry partial items");
         return nil;
     }
     if (!MFQuickReplyLiveDisplayIsUUID(pseudonymKeyID)) {
@@ -341,7 +384,8 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
             return nil;
         }
         if (revision == self.latestRevision) {
-            if (![normalized isEqualToArray:self.latestInputItems]) {
+            if (inventoryAvailable != self.latestInventoryAvailable ||
+                ![normalized isEqualToArray:self.latestInputItems]) {
                 MFQuickReplySetLiveDisplayError(error,
                     MFQuickReplyLiveDisplayErrorDivergentReplay,
                     @"same revision carried different content");
@@ -356,35 +400,19 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
             return retry;
         }
 
-        NSMutableSet<NSString *> *newRecordIDs = [NSMutableSet set];
-        for (NSDictionary<NSString *, id> *item in normalized) {
-            NSString *recordID = item[@"clientRecordID"];
-            if (self.handlesByRecordID[recordID] == nil) {
-                [newRecordIDs addObject:recordID];
-            }
-        }
-        if (newRecordIDs.count >
-            MFQuickReplySessionCountSafetyLimit -
-                self.handlesByRecordID.count) {
-            MFQuickReplySetLiveDisplayError(error,
-                MFQuickReplyLiveDisplayErrorGenerationMappingLimit,
-                @"generation handle catalog is full");
-            return nil;
-        }
-
         NSMutableDictionary<NSString *, NSString *> *nextHandles =
-            [self.handlesByRecordID mutableCopy];
+            [NSMutableDictionary dictionaryWithCapacity:normalized.count];
         NSMutableArray<NSDictionary<NSString *, NSString *> *> *mappings =
             [NSMutableArray arrayWithCapacity:normalized.count];
         NSMutableArray<NSDictionary<NSString *, id> *> *snapshotItems =
             [NSMutableArray arrayWithCapacity:normalized.count];
         for (NSDictionary<NSString *, id> *item in normalized) {
             NSString *recordID = item[@"clientRecordID"];
-            NSString *handle = nextHandles[recordID];
+            NSString *handle = self.handlesByRecordID[recordID];
             if (handle == nil) {
                 handle = NSUUID.UUID.UUIDString;
-                nextHandles[recordID] = handle;
             }
+            nextHandles[recordID] = handle;
             [mappings addObject:@{
                 @"clientRecordID": recordID,
                 @"opaqueHandle": handle
@@ -406,13 +434,16 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
             @"channel": MFQuickReplyLiveDisplayChannelIdentifier,
             @"processGeneration": self.processGeneration,
             @"revision": @(revision),
-            @"rebindComplete": @YES,
+            @"rebindComplete": @(inventoryAvailable),
             @"persistedInventoryComplete": @NO,
             @"pseudonymKeyID": pseudonymKeyID,
             @"items": [snapshotItems copy]
         };
         self.pseudonymKeyID = pseudonymKeyID;
-        self.handlesByRecordID = nextHandles;
+        if (inventoryAvailable) {
+            self.handlesByRecordID = nextHandles;
+        }
+        self.latestInventoryAvailable = inventoryAvailable;
         self.latestRevision = revision;
         self.latestInputItems = normalized;
         self.latestMappings = [mappings copy];
@@ -449,7 +480,7 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
         NSArray<NSDictionary<NSString *, id> *> *currentItems =
             [self.latestSnapshot[@"items"] isKindOfClass:NSArray.class] ?
                 self.latestSnapshot[@"items"] : nil;
-        if (self.latestRevision == 0 || currentItems == nil) {
+        if (self.latestRevision == 0 || !self.latestInventoryAvailable || currentItems == nil) {
             MFQuickReplySetLiveDisplayError(error,
                 MFQuickReplyLiveDisplayErrorUnknownSelectionRecord,
                 @"live display inventory is not ready");

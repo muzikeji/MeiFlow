@@ -8,6 +8,10 @@
 #import "MFNotificationEvent.h"
 
 static const NSUInteger MFMaximumQueuedEvents = 40;
+static const NSUInteger MFMaximumActiveEvents = 40;
+// Notifications lose their value when scheduled far beyond their arrival.
+static const NSTimeInterval MFMaximumAdditionalDisplayWait = 3.0;
+static const NSTimeInterval MFNoHostRetentionSeconds = 3.0;
 static const NSUInteger MFMaximumRecentEventIdentifiers = 128;
 static const NSUInteger MFDefaultLaneCount = 1;
 enum { MFMaximumLaneCount = 3 };
@@ -16,6 +20,23 @@ static const CGFloat MFDefaultMaximumWidthRatio = 0.68;
 static const CGFloat MFDefaultHeightPercent = 16.0;
 static const CGFloat MFBarrageFollowingSpacing = 28.0;
 static const CGFloat MFBarrageLaneSpacing = 8.0;
+
+// Lane positions and animation endpoints belong to one host geometry. UIKit
+// layout invalidates that geometry even when no new notification arrives.
+@interface MFBarrageOverlayView : UIView
+@property (nonatomic, assign) CGRect renderBounds;
+@property (nonatomic, copy) void (^geometryInvalidationHandler)(UIView *overlay);
+@end
+
+@implementation MFBarrageOverlayView
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (!CGRectEqualToRect(self.bounds, self.renderBounds) &&
+        self.geometryInvalidationHandler != nil) {
+        self.geometryInvalidationHandler(self);
+    }
+}
+@end
 
 @interface MFActiveBarrageItem : NSObject
 
@@ -41,6 +62,7 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
 @property (nonatomic, strong, nullable) UIView *foregroundOverlayView;
 @property (nonatomic, copy) NSDictionary<NSString *, id> *configuration;
 @property (nonatomic, assign) NSUInteger animationGeneration;
+@property (nonatomic, assign) BOOL noHostRetryScheduled;
 
 @end
 
@@ -219,10 +241,6 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
         return;
     }
 
-    [self.recentEventIdentifiers addObject:event.eventIdentifier];
-    if (self.recentEventIdentifiers.count > MFMaximumRecentEventIdentifiers) {
-        [self.recentEventIdentifiers removeObjectAtIndex:0];
-    }
     if (self.queuedEvents.count >= MFMaximumQueuedEvents) {
         [self.queuedEvents removeObjectAtIndex:0];
     }
@@ -284,19 +302,29 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
 - (UIView *)prepareForegroundOverlayView {
     NSAssert([NSThread isMainThread], @"Barrage UI must be updated on the main thread");
 
+    if (self.renderEligibilityHandler == nil || !self.renderEligibilityHandler()) {
+        [self cancelAndClear];
+        return nil;
+    }
     UIWindow *hostWindow = [self foregroundHostWindowCandidate];
     if (hostWindow == nil) {
+        [self cancelAndClear];
         NSLog(@"[MeiFlow] barrage event=skip reason=no-host-window process=%@",
               NSProcessInfo.processInfo.processName);
         return nil;
     }
     if (CGRectGetWidth(hostWindow.bounds) <= CGRectGetHeight(hostWindow.bounds)) {
+        [self cancelAndClear];
         NSLog(@"[MeiFlow] barrage event=skip reason=host-not-landscape process=%@ hostBounds=%@",
               NSProcessInfo.processInfo.processName,
               NSStringFromCGRect(hostWindow.bounds));
         return nil;
     }
 
+    if (self.foregroundOverlayView != nil &&
+        !CGSizeEqualToSize(self.foregroundOverlayView.bounds.size, hostWindow.bounds.size)) {
+        [self cancelAndClear];
+    }
     if (self.foregroundHostWindow == hostWindow &&
         self.foregroundOverlayView.superview == hostWindow) {
         self.foregroundOverlayView.frame = hostWindow.bounds;
@@ -304,8 +332,19 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
         return self.foregroundOverlayView;
     }
 
-    [self.foregroundOverlayView removeFromSuperview];
-    UIView *overlayView = [[UIView alloc] initWithFrame:hostWindow.bounds];
+    if (self.foregroundOverlayView != nil || self.activeBarrageItems.count > 0) {
+        [self cancelAndClear];
+    }
+    MFBarrageOverlayView *overlayView =
+        [[MFBarrageOverlayView alloc] initWithFrame:hostWindow.bounds];
+    overlayView.renderBounds = overlayView.bounds;
+    __weak typeof(self) weakSelf = self;
+    overlayView.geometryInvalidationHandler = ^(UIView *invalidatedOverlay) {
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf.foregroundOverlayView == invalidatedOverlay) {
+            [strongSelf cancelAndClear];
+        }
+    };
     overlayView.backgroundColor = UIColor.clearColor;
     overlayView.opaque = NO;
     overlayView.clipsToBounds = YES;
@@ -362,14 +401,43 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
     }
 
     MFNotificationEvent *event = self.queuedEvents.firstObject;
-    [self.queuedEvents removeObjectAtIndex:0];
+    if ([self.recentEventIdentifiers containsObject:event.eventIdentifier]) {
+        [self.queuedEvents removeObjectAtIndex:0];
+        [self displayNextEventIfPossible];
+        return;
+    }
     UIView *rootView = [self prepareForegroundOverlayView];
     UIWindow *hostWindow = self.foregroundHostWindow;
     if (rootView == nil || hostWindow == nil) {
-        NSLog(@"[MeiFlow] barrage event=drop id=%@ reason=no-landscape-host",
-              event.eventIdentifier);
-        [self displayNextEventIfPossible];
+        NSTimeInterval age = event.date == nil ? 0.0 :
+            -[event.date timeIntervalSinceNow];
+        if (age >= 0.0 && age <= MFNoHostRetentionSeconds) {
+            NSLog(@"[MeiFlow] barrage event=defer id=%@ reason=no-landscape-host ageMilliseconds=%.0f queue=%lu",
+                  event.eventIdentifier, age * 1000.0,
+                  (unsigned long)self.queuedEvents.count);
+            if (!self.noHostRetryScheduled) {
+                self.noHostRetryScheduled = YES;
+                __weak typeof(self) weakSelf = self;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                    (int64_t)(0.10 * NSEC_PER_SEC)),
+                    dispatch_get_main_queue(), ^{
+                    typeof(self) strongSelf = weakSelf;
+                    if (strongSelf == nil) return;
+                    strongSelf.noHostRetryScheduled = NO;
+                    [strongSelf displayNextEventIfPossible];
+                });
+            }
+            return;
+        }
+        [self.queuedEvents removeObjectAtIndex:0];
+        NSLog(@"[MeiFlow] barrage event=drop id=%@ reason=no-landscape-host-expired ageMilliseconds=%.0f",
+              event.eventIdentifier, age * 1000.0);
         return;
+    }
+    [self.queuedEvents removeObjectAtIndex:0];
+    [self.recentEventIdentifiers addObject:event.eventIdentifier];
+    if (self.recentEventIdentifiers.count > MFMaximumRecentEventIdentifiers) {
+        [self.recentEventIdentifiers removeObjectAtIndex:0];
     }
 
     UILabel *label = [[UILabel alloc] initWithFrame:CGRectZero];
@@ -429,6 +497,17 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
     NSUInteger selectedLane = MFBarrageLaneWithEarliestStart(candidateStartXs,
                                                               laneCount);
     CGFloat selectedStartX = (CGFloat)candidateStartXs[selectedLane];
+
+    if (!MFBarrageScheduleCanAdmit(self.activeBarrageItems.count,
+                                   MFMaximumActiveEvents,
+                                   baseStartX, selectedStartX,
+                                   pointsPerSecond,
+                                   MFMaximumAdditionalDisplayWait)) {
+        NSLog(@"[MeiFlow] barrage event=discard reason=display-backlog active=%lu",
+              (unsigned long)self.activeBarrageItems.count);
+        [self displayNextEventIfPossible];
+        return;
+    }
 
     CGFloat laneY = firstLaneY + selectedLane * (labelHeight + MFBarrageLaneSpacing);
     label.bounds = CGRectMake(0.0, 0.0, labelWidth, labelHeight);

@@ -28,6 +28,7 @@
     if (stateStatus == NOTIFY_STATUS_OK && sampleIndex == 0) {
         MFSystemOverlayObserveLockState(rawState == 0);
     }
+    [self reconcileCameraAccessScope];
     MFSmallWindowSessionRecord *record = self.sessionRegistry.focusedRecord;
     MFSmallWindowService *worker = record == nil ? nil :
         self.workersByBundle[record.bundleIdentifier ?: @""];
@@ -77,9 +78,10 @@
             MFSmallWindowSessionRecord *interactiveRecord =
                 self.sessionRegistry.interactiveRecord;
             MFSmallWindowSessionRecord *mountedRecord =
-                self.sessionRegistry.mountedRecord;
+                self.sessionRegistry.miniRecord;
+            MFSmallWindowSessionRecord *edgeRecord = self.sessionRegistry.edgeHiddenRecord;
             MFSmallWindowSessionRecord *primaryRecord = interactiveRecord ?:
-                mountedRecord;
+                mountedRecord ?: edgeRecord;
             MFSmallWindowService *primaryWorker = primaryRecord == nil ? nil :
                 self.workersByBundle[primaryRecord.bundleIdentifier ?: @""];
             MFSmallWindowSessionContext *primaryContext =
@@ -100,6 +102,10 @@
             if (mountedRecord != nil && mountedRecord != primaryRecord) {
                 [self capturePendingLockStateRecoveryWitnessForSequence:
                     sequence record:mountedRecord role:@"mounted"];
+            }
+            if (edgeRecord != nil && edgeRecord != primaryRecord) {
+                [self capturePendingLockStateRecoveryWitnessForSequence:
+                    sequence record:edgeRecord role:@"edge-hidden"];
             }
             if (!self.lockStateRecoveryWitnessArmed) {
                 [self promoteNextLockStateRecoveryWitnessForSequence:sequence];
@@ -215,8 +221,8 @@
     self.lockStateRecoveryWitnessProcessToken =
         MFSmallWindowSessionProcessToken(session);
     self.lockStateRecoveryWitnessRole =
-        record == self.sessionRegistry.mountedRecord ? @"mounted" :
-        @"interactive";
+        record == self.sessionRegistry.miniRecord ? @"mini" :
+        (record == self.sessionRegistry.edgeHiddenRecord ? @"edge-hidden" : @"interactive");
     NSError *freezeError = nil;
     BOOL alreadyFrozen = self.lockStateRecoveryVisualFreezeActive;
     BOOL visualFrozen = alreadyFrozen;
@@ -629,6 +635,7 @@
     }
 
     self.lockStateRecoveryInFlight = YES;
+    NSUInteger recoveryGeneration = ++self.lockStateRecoveryOperationGeneration;
     self.lockStateRecoveryWitnessArmed = NO;
     NSString *expectedSessionIdentifier =
         [self.lockStateRecoveryWitnessSessionIdentifier copy];
@@ -651,7 +658,8 @@
     __weak typeof(self) weakSelf = self;
     [coordinator rebindActiveSurfaceWithCompletion:^(NSError *error) {
         __strong typeof(weakSelf) self = weakSelf;
-        if (self == nil) {
+        if (self == nil || !self.lockStateRecoveryInFlight ||
+            self.lockStateRecoveryOperationGeneration != recoveryGeneration) {
             return;
         }
         [self finishLockStateRecoveryForSequence:sequence
@@ -694,6 +702,7 @@
                                     attempt:(NSUInteger)attempt {
     NSAssert(NSThread.isMainThread,
              @"Lock recovery visual completion must run on main.");
+    if (!self.lockStateRecoveryInFlight) return;
     MFSmallWindowSessionRecord *record =
         self.lockStateRecoveryWitnessRecord;
     MFSmallWindowService *worker = self.lockStateRecoveryWitnessWorker;
@@ -846,9 +855,12 @@
     }
 
     if (rebindError == nil && sameIdentityAfter && attempt < 6) {
+        NSUInteger recoveryGeneration = self.lockStateRecoveryOperationGeneration;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
             (int64_t)(0.05 * NSEC_PER_SEC)),
             dispatch_get_main_queue(), ^{
+            if (!self.lockStateRecoveryInFlight ||
+                self.lockStateRecoveryOperationGeneration != recoveryGeneration) return;
             [self finishLockStateRecoveryForSequence:sequence
                                          rebindError:nil
                                              attempt:attempt + 1];
@@ -880,6 +892,9 @@
 }
 
 - (void)clearLockStateRecoveryWitness {
+    // One lock/unlock batch may recover several windows. Its sequence cannot
+    // distinguish a retired window's completion from the next window's work.
+    self.lockStateRecoveryOperationGeneration += 1;
     self.lockStateRecoveryWitnessArmed = NO;
     self.lockStateRecoveryWitnessSequence = 0;
     self.lockStateRecoveryWitnessRecord = nil;

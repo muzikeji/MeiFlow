@@ -246,6 +246,8 @@ static void MFBackgroundVerify(id scene,
     details[@"verificationElapsedSeconds"] = @(elapsed);
     details[@"systemLifecycleReadback"] =
         verification[@"systemLifecycleReadback"] ?: @NO;
+    details[@"systemBackgroundReadback"] =
+        verification[@"settingsBackgrounded"] ?: @NO;
     details[@"exactIdentityPreserved"] =
         verification[@"exactIdentityPreserved"] ?: @NO;
     details[@"boundedCompletionVerificationUsed"] = @YES;
@@ -313,7 +315,8 @@ void MFSceneSystemBackgroundTransitionPerform(
             @"systemBackgroundReadback": @NO,
             @"systemLifecycleReadback": @NO,
             @"exactIdentityPreserved": @NO,
-            @"boundedCompletionVerificationUsed": @YES,
+            @"boundedCompletionVerificationUsed": @NO,
+            @"settingsRouteAccepted": @NO,
             @"recurringOwnerPollUsed": @NO
         };
         safeCompletion(details, MFBackgroundError(
@@ -429,12 +432,18 @@ void MFSceneSystemBackgroundTransitionPerform(
         ![after[@"foreground"] boolValue] &&
         [after[@"backgroundedReadable"] boolValue] &&
         [after[@"backgrounded"] boolValue];
-    BOOL requestCommitted = ![route isEqualToString:@"unavailable"] &&
-        exceptionName.length == 0 &&
+    BOOL settingsRouteAccepted = ![route isEqualToString:@"unavailable"];
+    // Presenter release or another system lifecycle step may already have
+    // backgrounded this exact Scene. Our settings route is not authority over
+    // that observed result. Require bounded identity/lifecycle verification
+    // even when no local settings route was accepted; never turn a mere
+    // attempted setter or a thrown exception into a successful close.
+    BOOL backgroundReadyForVerification = exceptionName.length == 0 &&
         [identityAfter[@"exactIdentityPreserved"] boolValue] &&
         systemBackgroundReadback;
     NSDictionary<NSString *, id> *initialDetails = @{
         @"route": route,
+        @"settingsRouteAccepted": @(settingsRouteAccepted),
         @"before": before,
         @"afterRequest": after,
         @"identityBefore": identityBefore,
@@ -453,15 +462,16 @@ void MFSceneSystemBackgroundTransitionPerform(
         @"mutableBackgroundedReadable": @(mutableBackgroundedReadable),
         @"mutableBackgrounded": @(mutableBackgrounded),
         @"systemBackgroundReadback": @(systemBackgroundReadback),
-        @"systemLifecycleReadback": @NO,
+        @"systemLifecycleReadback":
+            identityAfter[@"systemLifecycleReadback"] ?: @NO,
         @"exactIdentityPreserved":
             identityAfter[@"exactIdentityPreserved"] ?: @NO,
         @"exceptionName": exceptionName,
         @"exceptionReason": exceptionReason,
-        @"boundedCompletionVerificationUsed": @YES,
+        @"boundedCompletionVerificationUsed": @NO,
         @"recurringOwnerPollUsed": @NO
     };
-    if (!requestCommitted) {
+    if (!backgroundReadyForVerification) {
         safeCompletion(initialDetails, MFBackgroundError(
             2,
             @"The exact App Scene rejected the system background transaction.",

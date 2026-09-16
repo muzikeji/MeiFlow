@@ -1,39 +1,37 @@
-# MeiFlow 弹幕模块
+# Barrage
 
-长期工作规则见 [`CONSTRAINTS.md`](../docs/CONSTRAINTS.md)，当前运行关系见
-[`ARCHITECTURE.md`](../docs/ARCHITECTURE.md)；本文只保留 Barrage 模块边界和文件职责。
+Barrage 负责“系统通知 → 当前系统全屏横屏 App 的单行弹幕”。同目录的 `MFAppSceneStatePublisher` 只向 SpringBoard 发布活跃 Scene 和窗口几何样本，不拥有 Scene，也不管理小窗。
 
-`Barrage/` 只负责“系统通知 -> 前台 App 单行弹幕”，不负责真 App 小窗、Scene 生命周期或
-SpringBoard 小窗入口。
-
-## 文件职责
-
-| 文件 | 职责 |
-| --- | --- |
-| `MFAppRegistry` | section ID、应用显示名与支持列表 |
-| `MFNotificationEvent` | 将 BulletinBoard 对象标准化为不含系统对象引用的事件 |
-| `MFBarrageEventBridge` | Barrage 唯一可见的窄 IPC facade |
-| `MFForegroundBarrageClient` | 只在前台活跃 UIKit Scene 接收事件 |
-| `MFBarrageController` | 使用前台 App 现有 window 展示单行弹幕 |
-| `MFBarrageGeometry` | 不依赖 UIKit 的弹道起点、防追尾和 lane 选择算法 |
-
-## 依赖边界
+## 入口和调用链
 
 ```text
-Tweak.xm / BBBulletin
-  -> MFNotificationEvent
-  -> MFBarrageEventBridge
-  -> Runtime/MFInterprocessBridgeCore（内部实现）
-  -> MFForegroundBarrageClient
-  -> MFBarrageController
-  -> 前台 App 已有 host window
+Tweak.xm:%ctor
+  → MFForegroundBarrageClient（第三方 UIKit App）
+  → MFNotificationEventBridge / MFAppSceneStatePublisher
+  → com.xcode.meiflow.ipc（通用 CFMessagePort）
+  → SpringBoard Barrage server
+  → MFNotificationSmallWindowController
+  → 横屏全屏宿主的已有 window
 ```
 
-- 弹幕模块不依赖 `SmallWindow/`，也不持有 Scene owner。
-- 小窗入口后续只能发送统一 `MFSmallWindowRequest`，不能把 Scene 私有调用写进弹幕控制器。
-- renderer 不创建第二个 App `UIWindow`，不改变原 window、root controller 或方向。
-- 通知正文只在短生命周期内存事件中传输，诊断日志不得打印正文、联系人或标题。
+`MFAppRegistry` 定义通知 section 和来源能力，`MFNotificationEvent` 负责文本规范化，`MFBarrageEventBridge` 负责短时事件队列，`MFBarrageController` 负责准入、去重、动画和宿主生命周期，`MFBarrageGeometry` 负责纯几何计算。Runtime、Scene、Keyboard 和 Camera 状态也使用同一个底层 port，以 message ID 和状态域隔离；QuickReply 的三个平台端口完全独立。
 
-本地纯逻辑回归入口为 `tests/MFBarrageGeometryTests.c`，由 `tests/run.sh` 执行。当前完整
-测试入口存在与 Barrage 无关的历史候选版本断言问题；只修改 Barrage 时先运行聚焦几何和
-生命周期测试，不能把其他模块的已知入口失败归因于 Barrage。
+## 当前合同
+
+- 来源为微信、QQ、抖音和抖音极速版；来源列表只决定通知过滤，不限制通用 SmallWindow 的 App catalog。
+- SpringBoard 同时核对前台 App、系统显示方向、稳定 Workspace 全屏归属、宿主 window 和布局。Lightweight、Mini、EdgeHidden、转场、竖屏或资格不明时不渲染。
+- 事件和 Scene 样本都受 generation、capturedAt、接收新鲜度和有界期限约束。bridge 只保留最新待发样本；无端口或短暂发送失败会在期限内补发，不产生闲置心跳。
+- 当前宿主失去横屏资格、窗口替换或布局失效时执行 `cancelAndClear`，这是 fail-drop 语义；它不承诺旋转后自动补播。去重、准入和清理的业务边界见 [`../docs/BUSINESS-CONTRACTS.md`](../docs/BUSINESS-CONTRACTS.md) 与 [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md)。
+
+## 文件导航和验证
+
+生产接线由根目录 `Makefile`、`Tweak.xm` 和下列实现共同决定：`MFForegroundBarrageClient.m`、`MFBarrageEventBridge.m`、`MFBarrageController.m`、`MFAppSceneStatePublisher.m`、`MFNotificationEvent.m`、`MFAppRegistry.m`、`MFBarrageGeometry.c`。目录中未编译的旧文件不属于当前入口。
+
+```sh
+sh tests/MFBarrageBridgeDeliveryTests.sh
+sh tests/MFBarrageHostLifecycleTests.sh
+sh tests/MFSceneStateDeliveryTests.sh
+sh tests/run.sh
+```
+
+这些检查覆盖源码接线和受控边界；不证明设备上的 libSandy 授权、Darwin 通知、跨进程端口或 UIKit/私有 Scene 行为。

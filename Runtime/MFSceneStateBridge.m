@@ -3,6 +3,7 @@
 
 NSNotificationName const MFSceneStateDidChangeNotification =
     @"com.xcode.meiflow.foreground-state.changed";
+NSNotificationName const MFContentLayoutDidChangeNotification = @"com.xcode.meiflow.content-layout.changed";
 
 NSDictionary<NSString *, id> *MFSceneStateAcceptedCandidate(
     NSDictionary<NSString *, id> *candidate,
@@ -20,9 +21,20 @@ BOOL MFSceneStateSemanticallyEqual(
     return MFInterprocessForegroundStateSemanticallyEqual(first, second);
 }
 
+NSNotificationName const MFAppDiagnosticPulseDidReceiveNotification = @"com.xcode.meiflow.app-diagnostic-pulse";
 @implementation MFSceneStateBridge
++ (void)publishDiagnosticPulse:(NSDictionary *)pulse { [MFInterprocessBridgeCore publishDiagnosticPulse:pulse]; }
++ (NSDictionary *)contentLayoutStateForBundle:(NSString *)bundle scene:(NSString *)scene pid:(NSInteger)pid {
+    return [MFInterprocessBridgeCore contentLayoutStateForBundle:bundle scene:scene pid:pid];
+}
++ (void)startClientWithRefreshHandler:(void (^)(void))handler {
+    [MFInterprocessBridgeCore startForegroundStateRefreshClientWithHandler:handler];
+}
 + (void)publishForegroundState:(NSDictionary<NSString *, id> *)state {
     [MFInterprocessBridgeCore publishForegroundStateDictionary:state];
+}
++ (BOOL)hasForegroundStateDeliveryForGeneration:(uint64_t)generation {
+    return [MFInterprocessBridgeCore hasForegroundStateDeliveryForGeneration:generation];
 }
 + (NSDictionary<NSString *, id> *)latestForegroundState {
     return [MFInterprocessBridgeCore latestForegroundStateDictionary];

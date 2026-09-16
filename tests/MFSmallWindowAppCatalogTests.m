@@ -44,16 +44,8 @@ int main(void) {
                      notificationName:nil
                               storage:storage];
         assert(catalog.revision == 0);
-        assert(([catalog.quickItemIdentifiers isEqualToArray:@[
-            @"app:com.tencent.xin",
-            @"app:com.ss.iphone.ugc.Aweme",
-            @"app:com.tencent.mqq"
-        ]]));
-        assert(([catalog.quickBundleIdentifiers isEqualToArray:@[
-            @"com.tencent.xin",
-            @"com.ss.iphone.ugc.Aweme",
-            @"com.tencent.mqq"
-        ]]));
+        assert(catalog.quickItemIdentifiers.count == 0);
+        assert(catalog.quickBundleIdentifiers.count == 0);
         assert(catalog.knownApplications.count == 3);
 
         NSError *error = nil;
@@ -192,7 +184,7 @@ int main(void) {
         error = nil;
         assert((![reloaded replaceQuickItemIdentifiers:@[
             @"app:1", @"app:2", @"function:3", @"app:4",
-            @"function:5", @"app:6"
+            @"function:5", @"app:6", @"app:7", @"app:8"
         ] error:&error]));
         assert(error.code ==
             MFSmallWindowAppCatalogErrorMaximumQuickItemsReached);
@@ -231,7 +223,7 @@ int main(void) {
             @"schemaVersion": @1,
             @"quickBundleIdentifiers": @[
                 @"legacy.1", @"legacy.2", @"legacy.3",
-                @"legacy.4", @"legacy.5", @"legacy.6"
+                @"legacy.4", @"legacy.5", @"legacy.6", @"legacy.7", @"legacy.8"
             ],
             @"revision": @7
         };
@@ -244,6 +236,7 @@ int main(void) {
             @"app:legacy.1", @"app:legacy.2", @"app:legacy.3",
             @"app:legacy.4", @"app:legacy.5"
         ]]));
+        assert([storage.values[legacyOverflowDomain][@"quickItemIdentifiers"] count]==5);
 
         NSString *schemaTwoOverflowDomain =
             [domain stringByAppendingString:@".schema-two-overflow"];
@@ -252,7 +245,7 @@ int main(void) {
             @"quickItemIdentifiers": @[
                 @"app:current.1", @"function:current.2",
                 @"app:current.3", @"app:current.4",
-                @"function:current.5", @"app:current.6"
+                @"function:current.5", @"app:current.6", @"app:current.7", @"app:current.8"
             ],
             @"quickBundleIdentifiers": @[],
             @"revision": @8
@@ -267,6 +260,7 @@ int main(void) {
             @"app:current.3", @"app:current.4",
             @"function:current.5"
         ]]));
+        assert([storage.values[schemaTwoOverflowDomain][@"quickItemIdentifiers"] count]==5);
     }
     puts("MFSmallWindowAppCatalogTests passed");
     return 0;

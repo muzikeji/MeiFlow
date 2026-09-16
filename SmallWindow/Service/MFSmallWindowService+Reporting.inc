@@ -28,6 +28,8 @@
 }
 
 - (void)requestRootActiveSessionIndexPersist {
+    [MFBarrageEventBridge refreshFullscreenEligibility];
+    [self reconcileCameraAccessScope];
     MFSmallWindowService *root = self.routerMode ? self : self.router;
     if (root == nil) {
         return;
@@ -157,7 +159,7 @@
                 @"workspaceOpen": @(context.workspaceOpenGeneration),
                 @"workspaceHandoff": @(context.workspaceHandoffGeneration),
                 @"closeOwner": @(context.closeOwnerGeneration),
-                @"startupCover": @(context.startupPlaceholderController.generation)
+                @"startupCover": @0
             }
         },
         @"coordinator": @{
@@ -221,6 +223,7 @@
     return @{
         @"schemaVersion": MFMeiFlowReportSchema,
         @"packageVersion": MFMeiFlowVersion,
+        @"candidateIdentity": MFMeiFlowCandidateIdentity(),
         @"reportKind": @"root-active-session-index",
         @"generatedAt": [NSDate date],
         @"status": self.routerTransitionInFlight ?
@@ -368,6 +371,8 @@
 }
 
 - (void)persistRootActiveSessionIndex {
+    [MFBarrageEventBridge refreshFullscreenEligibility];
+    [self reconcileCameraAccessScope];
     if (!self.routerMode) {
         [self.router persistRootActiveSessionIndex];
         return;
@@ -388,13 +393,17 @@
 
 - (void)beginReportForBundleIdentifier:(NSString *)bundleIdentifier
                                 source:(MFSmallWindowRequestSource)source {
+    self.context.operationRequestIdentifier = MFSmallWindowOperationRequestIdentifier(
+        MFSmallWindowOptionalRequestIdentifier(self.context.operationRequestIdentifier) ?:
+            self.context.notificationRequestIdentifier);
     self.context.activeReportEvents = [NSMutableArray array];
     self.context.activeReportTerminal = NO;
     self.context.activeReport = [@{
         @"schemaVersion": MFMeiFlowReportSchema,
         @"packageVersion": MFMeiFlowVersion,
-        @"businessLogicBaseline": @"bundle-context-registry-two-floating-one-large-same-scene-owner-handoff",
-        @"requestIdentifier": NSUUID.UUID.UUIDString,
+        @"candidateIdentity": MFMeiFlowCandidateIdentity(),
+        @"businessLogicBaseline": @"bundle-context-three-independent-roles-current-workspace-close",
+        @"requestIdentifier": self.context.operationRequestIdentifier,
         @"source": MFSmallWindowRequestSourceName(source),
         @"targetBundleIdentifier": bundleIdentifier,
         @"startedAt": [NSDate date],
@@ -510,6 +519,11 @@
     }
     [self persistActiveReportTerminal:terminal];
     if (terminal) {
+        // Terminal cleanup is already owned here. Suppress the old rollback
+        // callback before cancelling its optional, not-yet-issued restoration.
+        self.context.pendingWorkspaceRestorationCancellation = nil;
+        [self.context cancelPendingWorkspaceRestorationWithReason:
+            @"request-terminal"];
         // Seal the request immediately after enqueueing its terminal snapshot.
         // Late Home/Workspace callbacks belong to the old generation and must
         // never overwrite the persisted terminal status.
@@ -572,7 +586,7 @@
             [presenter diagnosticSnapshot]
         ),
         @"startupPlaceholder":
-            [self.context.startupPlaceholderController diagnosticSnapshot]
+            @{@"available":@NO,@"policy":@"native-surface-only"}
     }];
     if (openCommitted) {
         // Preserve one final committed sample, then stop the production

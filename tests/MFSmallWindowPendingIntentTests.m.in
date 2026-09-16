@@ -1,0 +1,162 @@
+#import <Foundation/Foundation.h>
+#import "MFSmallWindowRequest.h"
+#include <assert.h>
+static BOOL MFSmallWindowPreferenceBool(NSString *key,BOOL fallback){(void)key;return fallback;}
+#import "MFSmallWindowRequestOutcome.h"
+static BOOL testLocked, testOverlay;
+static NSUInteger const MFSystemLockStateResolutionUnlocked=1;
+static NSUInteger MFResolveSystemLockState(void *out){(void)out;return testLocked?0:1;}
+static BOOL MFSystemOverlayOccludesStablePresentations(void *out){(void)out;return testOverlay;}
+typedef NSUInteger MFSmallWindowSessionPresentation;
+typedef NSInteger MFSmallWindowMiniAnchorSide;
+@interface NSObject (NotificationFeedbackBoundary)
+- (void)clearNotificationFailureMessage;
+@end
+@interface Context:NSObject
+@property(copy) NSString *bundleIdentifier;
+@property BOOL sceneDestructionInvalidated,transitionInFlight;
+@property(strong) id presenter;
+- (void)cancelPendingWorkspaceRestorationWithReason:(NSString*)reason;
+@end
+@implementation Context
+- (void)cancelPendingWorkspaceRestorationWithReason:(NSString*)reason{(void)reason;}
+@end
+@interface MFSmallWindowSessionRecord:NSObject
+@property(copy) NSString *bundleIdentifier;
+@property(strong) Context *sessionContext;
+@property BOOL transitionInFlight;
+@property NSUInteger presentation;
+@end
+@implementation MFSmallWindowSessionRecord @end
+@interface Registry:NSObject
+@property(strong) MFSmallWindowSessionRecord *focusedRecord;
+@end
+@implementation Registry
+- (MFSmallWindowSessionRecord*)recordForBundleIdentifier:(NSString*)b{return [self.focusedRecord.bundleIdentifier isEqual:b]?self.focusedRecord:nil;}
+@end
+@interface MFSmallWindowInteractiveShrink:NSObject
+@property(copy) NSString *bundleIdentifier;
+@end
+@implementation MFSmallWindowInteractiveShrink @end
+@interface MFSmallWindowService:NSObject
+@property(weak) MFSmallWindowService *router;
+@property(strong) MFSmallWindowInteractiveShrink *interactiveShrink;
+@property MFSmallWindowMiniAnchorSide pendingInitialMiniAnchorSide;
+@property(copy) NSString *pendingInitialMiniBundleIdentifier;
+@property BOOL lockStateRecoveryInFlight,lockStateRecoveryWitnessArmed,pendingFloatingIntentDrainScheduled;
+@property NSUInteger pendingLauncherIntentGeneration,closeRequests;
+@property(copy) NSDictionary *pendingRoleRequest,*pendingLauncherIntent;
+@property(strong) MFSmallWindowRequestOutcome *activeNotificationOutcome;
+@property BOOL routerMode,routerTransitionInFlight,switcherVisualOcclusionActive,simulateExistingFocus;
+@property(copy) NSString *routerTransitionBundleIdentifier;
+@property(strong) Context *context;
+@property(strong) Registry *sessionRegistry;
+@property(strong) NSMutableArray *pendingOpenRequests,*routed,*closed;
+@property(strong) NSMutableDictionary<NSString*,MFSmallWindowService*> *workersByBundle;
+- (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary*)request;
+- (void)drainPendingRouterRequest;
+- (void)routeOpenBundleIdentifier:(NSString*)bundleIdentifier fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString*)conversation notificationRequestIdentifier:(NSString*)requestID;
+- (void)routeOpenBundleIdentifier:(NSString*)bundleIdentifier fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString*)conversation notificationRequestIdentifier:(NSString*)requestID operationRequestIdentifier:(NSString*)operationIdentifier;
+@end
+@implementation MFSmallWindowService
+- (BOOL)beginNextPendingRouterClose{if(!self.closeRequests)return NO;self.closeRequests--;self.routerTransitionInFlight=YES;return YES;} // prior close has completed
+- (BOOL)drainPendingRoleRequest{return NO;} // no role request, only an open/restore request
+- (void)drainPendingLauncherIntentForReason:(NSString*)r{(void)r;}
+- (void)routeFullscreenShrinkBundleIdentifier:(NSString*)b anchorSide:(MFSmallWindowMiniAnchorSide)s{(void)b;(void)s;abort();}
+- (void)finishNotificationRequestWithIdentifier:(NSString*)i reason:(NSString*)r superseded:(BOOL)s{(void)i;(void)r;(void)s;}
+- (void)recordReportEvent:(NSString*)e details:(NSDictionary*)d terminal:(BOOL)t{(void)e;(void)d;(void)t;}
+- (BOOL)validateFloatingContractForWorker:(MFSmallWindowService*)w expectedPresentation:(MFSmallWindowSessionPresentation)p requireSettled:(BOOL)settled diagnostics:(NSDictionary**)d error:(NSError**)e{
+ (void)w;(void)p;(void)settled;(void)e;if(d)*d=@{};
+ // Native input boundary: the real Mini provider is unavailable while occluded.
+ return !self.switcherVisualOcclusionActive;
+}
+- (void)requestCloseWorker:(MFSmallWindowService*)w reason:(NSString*)reason{(void)w;[self.closed addObject:reason];}
+- (void)finishRouterTransitionForBundleIdentifier:(NSString*)b reason:(NSString*)r{(void)b;(void)r;self.routerTransitionInFlight=NO;}
+- (void)routeOpenBundleIdentifier:(NSString*)bundleIdentifier fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString*)conversation notificationRequestIdentifier:(NSString*)requestID operationRequestIdentifier:(NSString*)operationIdentifier {
+ NSString *conversationIdentifier=conversation,*requestIdentifier=requestID; (void)operationIdentifier;
+/* OPEN_ADMISSION */
+ [self.routed addObject:bundleIdentifier];self.routerTransitionInFlight=YES;
+ if(!self.simulateExistingFocus)return;
+ MFSmallWindowSessionRecord *record=self.sessionRegistry.focusedRecord;
+ MFSmallWindowService *worker=self.workersByBundle[bundleIdentifier];
+        MFSmallWindowSessionPresentation originalPresentation = record.presentation;
+        MFSmallWindowSessionRecord *previousFocusedRecord =
+            self.sessionRegistry.focusedRecord;
+        NSError *sourceContractError = nil;
+        NSDictionary<NSString *, id> *sourceContract = nil;
+        if (![self validateFloatingContractForWorker:worker
+                expectedPresentation:originalPresentation
+                     requireSettled:YES
+                         diagnostics:&sourceContract
+                                error:&sourceContractError]) {
+            [worker recordReportEvent:@"existing-focus-source-contract-rejected"
+                              details:@{
+                @"error": sourceContractError.localizedDescription ?: @"",
+                @"contract": sourceContract ?: @{}
+            }
+                             terminal:NO];
+            [self requestCloseWorker:worker
+                              reason:@"existing-source-contract-invalid"];
+            [self finishRouterTransitionForBundleIdentifier:bundleIdentifier
+                                                     reason:
+                @"existing-source-contract-invalid"];
+            return;
+        }
+
+ (void)previousFocusedRecord;
+}
+- (void)routeOpenBundleIdentifier:(NSString*)bundleIdentifier fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString*)conversation notificationRequestIdentifier:(NSString*)requestID {
+    [self routeOpenBundleIdentifier:bundleIdentifier fromSource:source conversationIdentifier:conversation notificationRequestIdentifier:requestID operationRequestIdentifier:NSUUID.UUID.UUIDString];
+}
+/* QUEUE_POLICIES */
+
+@end
+static MFSmallWindowService *root(void){MFSmallWindowService*r=[MFSmallWindowService new];r.routerMode=YES;r.pendingOpenRequests=[NSMutableArray new];r.routed=[NSMutableArray new];r.closed=[NSMutableArray new];r.workersByBundle=[NSMutableDictionary new];r.sessionRegistry=[Registry new];return r;}
+int main(void){@autoreleasepool{
+ MFSmallWindowService*r=root();
+ r.routerTransitionInFlight=YES;r.routerTransitionBundleIdentifier=@"D";
+ [r.pendingOpenRequests addObject:@{@"bundleIdentifier":@"D",@"source":@(MFSmallWindowRequestSourceEdgeGesture),@"internalReplacementReplay":@YES}];
+ [r enqueueLatestPendingOpenRequest:@{@"bundleIdentifier":@"B",@"source":@(MFSmallWindowRequestSourceEdgeGesture)}];
+ r.routerTransitionInFlight=NO;[r drainPendingRouterRequest];
+ assert(([r.routed isEqual:@[@"B"]]) && r.pendingOpenRequests.count==0);
+ puts("PASS newer B replaces optional D replay after required cleanup");
+ r=root();r.simulateExistingFocus=YES;r.switcherVisualOcclusionActive=YES;
+ r.sessionRegistry.focusedRecord=[MFSmallWindowSessionRecord new];r.sessionRegistry.focusedRecord.presentation=2;
+ MFSmallWindowService*b=[MFSmallWindowService new];b.context=[Context new];r.workersByBundle[@"B"]=b;
+ [r.pendingOpenRequests addObject:@{@"bundleIdentifier":@"B",@"source":@(MFSmallWindowRequestSourceEdgeGesture)}];
+ [r drainPendingRouterRequest];assert(r.closed.count==0 && r.routed.count==0 && r.pendingOpenRequests.count==1);
+ puts("PASS occluded restore remains queued without closing its valid window");
+ r.closed=[NSMutableArray new];r.switcherVisualOcclusionActive=NO;r.routerTransitionInFlight=NO;
+ [r schedulePendingFloatingIntentDrain];
+ NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:0.03];[NSRunLoop.mainRunLoop runUntilDate:deadline];
+ assert(r.closed.count==0 && r.routed.count==1 && r.pendingOpenRequests.count==0);
+ puts("PASS visibility wakeup resumes the queued open without requiring a role request");
+ r=root();testLocked=YES;
+ [r routeOpenBundleIdentifier:@"C" fromSource:MFSmallWindowRequestSourceEdgeGesture conversationIdentifier:nil notificationRequestIdentifier:nil];
+ assert(r.routed.count==0 && r.pendingOpenRequests.count==1);
+ r.closeRequests=1;[r drainPendingRouterRequest];assert(r.closeRequests==0 && r.routerTransitionInFlight);
+ testLocked=NO;r.routerTransitionInFlight=NO;testOverlay=YES;[r drainPendingRouterRequest];assert(r.routed.count==0);
+ testOverlay=NO;r.lockStateRecoveryWitnessArmed=YES;[r drainPendingRouterRequest];assert(r.routed.count==0);
+ r.lockStateRecoveryWitnessArmed=NO;[r drainPendingRouterRequest];assert(r.routed.count==1);
+ r=root();r.pendingLauncherIntent=@{@"bundleIdentifier":@"D"};[r.pendingOpenRequests addObject:@{@"bundleIdentifier":@"D",@"internalReplacementReplay":@YES}];
+ r.closeRequests=1;r.routerTransitionInFlight=YES;r.pendingInitialMiniBundleIdentifier=@"D";
+ [r supersedePendingOpenContinuationsWithReason:@"new-user-goal"];
+ assert(r.pendingInitialMiniBundleIdentifier==nil && r.pendingOpenRequests.count==0 && !r.pendingLauncherIntent && r.closeRequests==1 && r.routerTransitionInFlight);
+ puts("PASS all environment gates preserve mandatory cleanup and new goals revoke optional continuations");
+ r=root();MFSmallWindowService *destroying=[MFSmallWindowService new];destroying.context=[Context new];destroying.context.bundleIdentifier=@"A";destroying.context.sceneDestructionInvalidated=YES;destroying.context.transitionInFlight=YES;r.workersByBundle[@"A"]=destroying;
+ MFSmallWindowSessionRecord *dyingRecord=[MFSmallWindowSessionRecord new];dyingRecord.bundleIdentifier=@"A";dyingRecord.sessionContext=destroying.context;dyingRecord.transitionInFlight=YES;r.sessionRegistry.focusedRecord=dyingRecord;
+ assert([[r launcherIntentDeferralReason]isEqual:@"scene-destruction-cleanup"]);
+ [r routeOpenBundleIdentifier:@"B" fromSource:MFSmallWindowRequestSourceEdgeGesture conversationIdentifier:nil notificationRequestIdentifier:nil];
+ assert(r.routed.count==0&&r.pendingOpenRequests.count==1);
+ [r drainPendingRouterRequest];assert(r.routed.count==0&&r.pendingOpenRequests.count==1);
+ // The real invalidation completion removes this exact record/worker before drain.
+ r.sessionRegistry.focusedRecord=nil;[r.workersByBundle removeObjectForKey:@"A"];
+ [r drainPendingRouterRequest];assert(([r.routed isEqual:@[@"B"]])&&r.pendingOpenRequests.count==0);
+ puts("PASS new open waits for Scene cleanup then routes once");
+ r=root();r.workersByBundle[@"A"]=destroying;
+ assert([r launcherIntentDeferralReason].length==0);
+ [r routeOpenBundleIdentifier:@"B" fromSource:MFSmallWindowRequestSourceEdgeGesture conversationIdentifier:nil notificationRequestIdentifier:nil];
+ assert(r.routed.count==1&&r.pendingOpenRequests.count==0);
+ puts("PASS orphan cleanup context does not block unrelated opening");
+
+}}

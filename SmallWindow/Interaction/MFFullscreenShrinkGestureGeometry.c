@@ -12,11 +12,11 @@ static bool MFFullscreenShrinkPointIsFinite(MFFullscreenShrinkPoint point) {
     return isfinite(point.x) && isfinite(point.y);
 }
 
-static bool MFFullscreenShrinkDisplayIsPortrait(
+static bool MFFullscreenShrinkDisplayIsUsable(
     MFFullscreenShrinkDisplay display
 ) {
     return isfinite(display.width) && isfinite(display.height) &&
-        display.width > 0.0 && display.height > display.width;
+        display.width > 0.0 && display.height > 0.0;
 }
 
 bool MFFullscreenShrinkStartIsEligible(
@@ -26,7 +26,7 @@ bool MFFullscreenShrinkStartIsEligible(
     double excludedCornerRadius
 ) {
     if (!MFFullscreenShrinkPointIsFinite(start) ||
-        !MFFullscreenShrinkDisplayIsPortrait(display) ||
+        !MFFullscreenShrinkDisplayIsUsable(display) ||
         !isfinite(bottomBandHeight) || bottomBandHeight <= 0.0 ||
         !isfinite(excludedCornerRadius) || excludedCornerRadius < 0.0) {
         return false;
@@ -49,7 +49,7 @@ MFFullscreenShrinkIntent MFFullscreenShrinkIntentForMotion(
 ) {
     if (!MFFullscreenShrinkPointIsFinite(start) ||
         !MFFullscreenShrinkPointIsFinite(current) ||
-        !MFFullscreenShrinkDisplayIsPortrait(display)) {
+        !MFFullscreenShrinkDisplayIsUsable(display)) {
         return MFFullscreenShrinkIntentRejected;
     }
 
@@ -90,20 +90,10 @@ MFFullscreenShrinkIntent MFFullscreenShrinkIntentForMotion(
     bool leftDirection = deltaX <= -minimumHorizontalDistance;
     bool rightDirection = deltaX >= minimumHorizontalDistance;
 
-    // Starting near one side of the Home-indicator band and travelling nearly
-    // vertically can still clearly terminate in that side's top target. It is
-    // accepted only in the outer 28% and after a longer upward path.
-    bool longOuterLeft = current.x <= display.width * 0.28 &&
-        upwardDistance >= minimumUpwardDistance * 1.15;
-    bool longOuterRight = current.x >= display.width * 0.72 &&
-        upwardDistance >= minimumUpwardDistance * 1.15;
-
-    bool diagonalEnough = horizontalDistance >= upwardDistance * 0.30;
-    if (leftTarget && ((leftDirection && diagonalEnough) || longOuterLeft)) {
-        return MFFullscreenShrinkIntentCommitLeft;
-    }
-    if (rightTarget && ((rightDirection && diagonalEnough) || longOuterRight)) {
-        return MFFullscreenShrinkIntentCommitRight;
-    }
+    // Once the substantial upward path, lateral displacement and side target
+    // agree, further upward travel must not undo qualification. A vertical
+    // swipe near either edge still has no lateral intent and remains Home.
+    if (leftTarget && leftDirection) return MFFullscreenShrinkIntentCommitLeft;
+    if (rightTarget && rightDirection) return MFFullscreenShrinkIntentCommitRight;
     return MFFullscreenShrinkIntentPending;
 }

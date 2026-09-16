@@ -1,6 +1,7 @@
 #import "MFPlatformConversationABIDiagnosticProbe.h"
 #import "MFABICapabilityResolver.h"
 #import "MFABIContractMetadata.h"
+#import "MFPlatformObservedABIContracts.h"
 
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
@@ -19,9 +20,6 @@ static NSUInteger const MFPlatformProbeMaximumTopologyClasses = 4;
 static NSUInteger const MFPlatformProbeMaximumMethodsPerClass = 24;
 static NSUInteger const MFPlatformProbeMaximumPropertiesPerClass = 24;
 static NSUInteger const MFPlatformProbeMaximumClassChainDepth = 8;
-
-FOUNDATION_EXPORT NSArray<NSDictionary<NSString *, id> *> *
-MFPlatformABI189ExpectedContracts(MFQuickReplyPlatform platform);
 
 @interface MFPlatformConversationABIDiagnosticProbe ()
 

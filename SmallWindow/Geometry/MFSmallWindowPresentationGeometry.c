@@ -74,6 +74,7 @@ MFSmallWindowPresentationGeometry MFSmallWindowCalculatePresentationGeometry(
 
     bool displayLandscape = displayBounds.width > displayBounds.height;
     bool targetLandscape = nativeContentSize.width > nativeContentSize.height;
+    bool rightChrome = MFSmallWindowUsesRightSideChrome(displayLandscape, targetLandscape);
     double xReference = displayLandscape ? 852.0 : 393.0;
     double yReference = displayLandscape ? 393.0 : 852.0;
     double xScale = displayBounds.width / xReference;
@@ -95,9 +96,11 @@ MFSmallWindowPresentationGeometry MFSmallWindowCalculatePresentationGeometry(
         double top = displayBounds.y + 5.0 * yScale;
         double workspaceHeight = displayBounds.height - 10.0 * yScale;
         slot = (MFSmallWindowGeometryRect){
-            displayBounds.x + 94.0 * xScale,
+            displayBounds.x + 122.0 * xScale,
             top,
-            191.0 * xScale,
+            targetLandscape ? fmin(floor(displayBounds.width*0.66),displayBounds.width-134.0*xScale) :
+                fmin(workspaceHeight*nativeContentSize.width/nativeContentSize.height+chromeHeight,
+                     displayBounds.width-134.0*xScale),
             workspaceHeight
         };
         pandaRail = (MFSmallWindowGeometryRect){
@@ -107,9 +110,9 @@ MFSmallWindowPresentationGeometry MFSmallWindowCalculatePresentationGeometry(
             workspaceHeight
         };
         launcherRail = (MFSmallWindowGeometryRect){
-            displayBounds.x + 36.0 * xScale,
+            displayBounds.x + 58.0 * xScale,
             top,
-            40.0 * uniformScale,
+            52.0 * uniformScale,
             workspaceHeight
         };
         requestedCenterX = slot.x + slot.width * 0.5;
@@ -146,14 +149,17 @@ MFSmallWindowPresentationGeometry MFSmallWindowCalculatePresentationGeometry(
             : displayBounds.y + displayBounds.height * yRatio;
     }
 
-    double availableContentHeight = slot.height - chromeHeight;
+    double availableContentWidth = slot.width -
+        (rightChrome ? chromeHeight : 0.0);
+    double availableContentHeight = slot.height -
+        (rightChrome ? 0.0 : chromeHeight);
     double nativeToCardScale = fmin(
-        slot.width / nativeContentSize.width,
+        availableContentWidth / nativeContentSize.width,
         availableContentHeight / nativeContentSize.height);
     double contentWidth = nativeContentSize.width * nativeToCardScale;
     double contentHeight = nativeContentSize.height * nativeToCardScale;
-    double shellWidth = contentWidth;
-    double shellHeight = contentHeight + chromeHeight;
+    double shellWidth = contentWidth + (rightChrome ? chromeHeight : 0.0);
+    double shellHeight = contentHeight + (rightChrome ? 0.0 : chromeHeight);
     if (!isfinite(nativeToCardScale) || nativeToCardScale <= 0.0 ||
         contentWidth < 2.0 || contentHeight < 2.0 || shellHeight < 2.0) {
         return result;
@@ -165,8 +171,9 @@ MFSmallWindowPresentationGeometry MFSmallWindowCalculatePresentationGeometry(
     double minimumCenterX = physicalSafeBounds.x + halfVisualWidth * 0.72;
     double maximumCenterX = physicalSafeBounds.x +
         physicalSafeBounds.width - halfVisualWidth * 0.72;
-    double minimumCenterY = physicalSafeBounds.y + margin +
-        halfVisualHeight * 0.72;
+    double minimumCenterY = displayLandscape
+        ? physicalSafeBounds.y + margin + halfVisualHeight * 0.72
+        : physicalSafeBounds.y + fmax(margin, MF_SMALL_WINDOW_TOP_MOVE_OUTSIDE_DEPTH * lightweightScale) + halfVisualHeight;
     double maximumCenterY = physicalSafeBounds.y +
         physicalSafeBounds.height - margin - halfVisualHeight * 0.72;
     double centerX = MFPresentationClamp(
@@ -175,7 +182,7 @@ MFSmallWindowPresentationGeometry MFSmallWindowCalculatePresentationGeometry(
         requestedCenterY, minimumCenterY, fmax(minimumCenterY, maximumCenterY));
 
     bool portraitLandscapeMini = !displayLandscape && targetLandscape;
-    double miniScale = portraitLandscapeMini
+    double miniScale = displayLandscape ? MF_SMALL_WINDOW_LANDSCAPE_MINI_SCALE : portraitLandscapeMini
         ? MF_SMALL_WINDOW_PORTRAIT_LANDSCAPE_MINI_SCALE
         : MF_SMALL_WINDOW_MINI_SCALE;
     double miniHalfWidth = shellWidth * miniScale * 0.5;
@@ -213,7 +220,7 @@ MFSmallWindowPresentationGeometry MFSmallWindowCalculatePresentationGeometry(
     };
     result.lightweightCenter = (MFSmallWindowGeometryPoint){centerX, centerY};
     result.contentVisualFrame = (MFSmallWindowGeometryRect){
-        centerX - contentWidth * lightweightScale * 0.5,
+        centerX - shellWidth * lightweightScale * 0.5,
         centerY - shellHeight * lightweightScale * 0.5,
         contentWidth * lightweightScale,
         contentHeight * lightweightScale

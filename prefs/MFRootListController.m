@@ -1,10 +1,75 @@
+#import "../Runtime/MFFactoryReset.h"
 #import "MFRootListController.h"
 #import "../MFVersion.h"
 
 static CFStringRef const MFNormalAppLaunchObservationRequestNotification =
     CFSTR("com.xcode.meiflow.normal-app-launch-observation-request");
 
+@interface MFRootListController ()
+- (void)refreshFactoryResetResult;
+@end
+static void MFResetStatusChanged(CFNotificationCenterRef center,void *observer,CFStringRef name,const void *object,CFDictionaryRef info) {
+    (void)center;(void)name;(void)object;(void)info;
+    __weak MFRootListController *controller = (__bridge MFRootListController *)observer;
+    dispatch_async(dispatch_get_main_queue(), ^{[controller refreshFactoryResetResult];});
+}
+
 @implementation MFRootListController
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    CFNotificationCenterRemoveObserver(CFNotificationCenterGetDarwinNotifyCenter(),(__bridge const void *)self,MFFactoryResetStatusChangedNotification,NULL);
+    CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),(__bridge const void *)self,MFResetStatusChanged,
+        MFFactoryResetStatusChangedNotification,NULL,CFNotificationSuspensionBehaviorDeliverImmediately);
+    [self refreshFactoryResetResult];
+}
+
+- (void)viewWillDisappear:(BOOL)animated {
+    CFNotificationCenterRemoveObserver(CFNotificationCenterGetDarwinNotifyCenter(),(__bridge const void *)self,MFFactoryResetStatusChangedNotification,NULL);
+    [super viewWillDisappear:animated];
+}
+
+- (void)dealloc {
+    CFNotificationCenterRemoveObserver(CFNotificationCenterGetDarwinNotifyCenter(),(__bridge const void *)self,MFFactoryResetStatusChangedNotification,NULL);
+}
+
+- (void)refreshFactoryResetResult {
+    if (!self.isViewLoaded || self.view.window == nil) return;
+    CFStringRef domain = CFSTR("com.xcode.meiflow");
+    CFPreferencesAppSynchronize(domain);
+    id result = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("FactoryResetResult"),domain));
+    if (![result isKindOfClass:NSDictionary.class]) return;
+    NSString *identifier = result[@"resetIdentifier"];
+    NSString *status = result[@"status"];
+    if (![identifier isKindOfClass:NSString.class] || [status isEqual:@"requested"]) return;
+    NSString *receipt = [NSString stringWithFormat:@"%@/%@",identifier,status];
+    NSString *seen = [NSUserDefaults.standardUserDefaults stringForKey:@"com.xcode.meiflow.reset-result-seen"];
+    if ([receipt isEqual:seen] || self.presentedViewController != nil) return;
+    BOOL completed = [result[@"completed"] boolValue];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:completed ? @"重置已完成" : @"重置尚未完成"
+        message:completed ? @"已恢复默认大小和位置，快捷 App 列表已清空。" : @"部分数据或桌面重新加载未完成。请再次点“重置所有设置”重试。为保留您之后的新设置，下一次启动不会自动重复清理。"
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+    [NSUserDefaults.standardUserDefaults setObject:receipt forKey:@"com.xcode.meiflow.reset-result-seen"];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)resetAllMeiFlowSettings {
+    UIAlertController *alert=[UIAlertController alertControllerWithTitle:@"重置魅流？"
+        message:@"将恢复所有默认设置，清除应用列表、位置与尺寸、Dock 固定与黑名单、头像和会话缓存及诊断记录。桌面将重新加载，微信、QQ、抖音需要重新打开。不会删除这些 App 的聊天记录、账号或其他数据。"
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"重置所有设置与缓存" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
+        // Send only after the confirmation leaves the screen, so an immediate
+        // preflight failure can be presented instead of being hidden by this alert.
+        [self dismissViewControllerAnimated:YES completion:^{
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                CFSTR("com.xcode.meiflow.factory-reset.request"),NULL,NULL,true);
+        }];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 
 - (NSArray *)specifiers {
     if (_specifiers == nil) {

@@ -1,14 +1,18 @@
 #import <Foundation/Foundation.h>
 
 #import "MFSmallWindowRequest.h"
+#import "MFSmallWindowRequestOutcome.h"
 #import "MFSmallWindowSessionContext.h"
+#import "Runtime/MFNativeApplicationRouter.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface MFSmallWindowService : NSObject
+@interface MFSmallWindowService : NSObject <MFNativeApplicationHosting>
 
 + (instancetype)sharedService;
 - (void)start;
+/// SpringBoard authority for Barrage; content aspect never grants fullscreen ownership.
+- (BOOL)allowsFullscreenBarrageForBundleIdentifier:(NSString *)bundleIdentifier;
 - (void)openBundleIdentifier:(NSString *)bundleIdentifier
                   fromSource:(MFSmallWindowRequestSource)source;
 /// Synchronous SpringBoard admission boundary for notification gestures.
@@ -25,6 +29,16 @@ NS_ASSUME_NONNULL_BEGIN
     (NSString *)bundleIdentifier
                          conversationIdentifier:
     (nullable NSString *)conversationIdentifier;
+/// Preserves the user's goal even when no usable conversation challenge can
+/// be resolved. The handler receives immutable admission/commit/terminal
+/// snapshots asynchronously on main; YES still means admission only.
+- (BOOL)openNotificationBundleIdentifierIfAdmissible:
+    (NSString *)bundleIdentifier
+                         conversationIdentifier:
+    (nullable NSString *)conversationIdentifier
+                                           goal:(MFSmallWindowRequestGoal)goal
+                                 outcomeHandler:
+    (void (^ _Nullable)(NSDictionary<NSString *, id> *snapshot))outcomeHandler;
 - (void)shrinkFullscreenBundleIdentifier:(NSString *)bundleIdentifier
                          toMiniAnchorSide:(MFSmallWindowMiniAnchorSide)side;
 - (void)closeActiveWindow;

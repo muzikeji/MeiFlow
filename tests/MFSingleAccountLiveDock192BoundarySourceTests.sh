@@ -72,12 +72,7 @@ for forbidden in sessionIndexMap qqIndexPathForContact \
     fi
 done
 
-for protected in QuickReply/MFDouyinQuickReplyAdapter.inc \
-                 QuickReply/MFDouyinQuickReplyAdapter+Selection.inc \
-                 SmallWindow Tweak.xm MFVersion.h; do
-    git -C "$MF_PROJECT_DIR" diff --quiet \
-        554ad3f8ddea8e1d0c885bffb4371d231bb5f0f4 -- "$protected" ||
-        fail "candidate 192 changed protected path: $protected"
-done
+# Current boundaries above remain regression guards. The candidate-192
+# protected-path diff belongs to historical release evidence, not every build.
 
 echo 'MFSingleAccountLiveDock192 boundary source tests passed'

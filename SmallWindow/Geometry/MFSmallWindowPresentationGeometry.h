@@ -24,6 +24,7 @@ typedef struct {
     double nativeToCardScale;
     double lightweightRoleScale;
     double miniRoleScale;
+    // Chrome thickness: right only for portrait content in a landscape display.
     double chromeHeight;
 } MFSmallWindowPresentationGeometry;
 
@@ -43,6 +44,10 @@ typedef struct {
 // target Scene aspect. Display aspect selects only the product slot/rails;
 // nativeContentSize exclusively controls App content aspect. The result never
 // crops or non-uniformly scales the system presentation view.
+static inline bool MFSmallWindowUsesRightSideChrome(bool displayLandscape, bool targetLandscape) {
+    return displayLandscape && !targetLandscape;
+}
+
 MFSmallWindowPresentationGeometry MFSmallWindowCalculatePresentationGeometry(
     MFSmallWindowGeometryRect displayBounds,
     MFSmallWindowGeometryRect physicalSafeBounds,

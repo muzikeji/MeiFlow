@@ -239,4 +239,10 @@ MFSmallWindowInteractionRect MFSmallWindowLauncherItemFrame(
     double itemExtent
 );
 
+// Native keyboard crop uses the client reference; placement uses the physical display.
+MFSmallWindowInteractionRect MFKeyboardCarrierVisualFrameForReference(
+    MFSmallWindowInteractionRect displayBounds,
+    MFSmallWindowInteractionRect referenceBounds,
+    MFSmallWindowInteractionRect keyboardFrame);
+
 #endif

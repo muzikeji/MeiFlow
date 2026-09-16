@@ -47,6 +47,15 @@
         return;
     }
 
+    if (![session respondsToSelector:@selector(relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:)]) {
+        [self recordReportEvent:@"fullscreen-handoff-rejected" details:@{
+            @"reason": @"workspace-cleanup-session-contract-unavailable",
+            @"bundleIdentifier": bundleIdentifier,
+            @"workspaceActivationIssued": @NO
+        } terminal:NO];
+        return;
+    }
+
     NSError *targetPreparationError = nil;
     if (![self.router prepareTargetForFullscreenWorker:self
                                                    error:&targetPreparationError]) {
@@ -80,26 +89,6 @@
         return;
     }
 
-    NSError *freezeError = nil;
-    BOOL frozen = [self.context.presenter
-        freezeClientSurfaceWithReason:@"small-to-full-owner-handoff"
-                                error:&freezeError];
-    if (!frozen) {
-        MFSmallWindowSurfaceLeaseCancelTransfer(
-            [self.context surfaceLeasePointer], self.context.surfaceLease.generation);
-        [self recordReportEvent:@"fullscreen-handoff-rejected"
-                        details:@{
-            @"reason": @"last-live-frame-freeze-failed",
-            @"error": freezeError.localizedDescription ?: @"",
-            @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
-                [self.context surfaceLeasePointer], self.context.surfaceLeaseBundleIdentifier)
-        }
-                       terminal:NO];
-        [self.router cancelPreparedFullscreenForWorker:self
-                                                reason:@"fullscreen-target-freeze-failed"];
-        return;
-    }
-
     self.context.workspaceHandoffGeneration += 1;
     NSUInteger generation = self.context.workspaceHandoffGeneration;
     MFWorkspaceHandoffTransaction *transaction =
@@ -120,33 +109,84 @@
         @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
             [self.context surfaceLeasePointer], self.context.surfaceLeaseBundleIdentifier),
         @"openRunsOffSpringBoardMainThread": @YES,
-        @"lastLiveFrameFrozenUntilWorkspaceAdoption": @YES
+        @"liveSourceRetainedUntilWorkspaceAdoption": @YES
     }
                    terminal:NO];
 
-    // Keep the Flyme shell at its original frame and fully interactive while
-    // SpringBoard adopts the same Scene.  Preparing a full-screen overlay
-    // before owner adoption was the deterministic multi-second touch blocker.
-    // The task bridge protection is suspended for this generation so its
-    // background-pruning hooks cannot fight the Workspace's own adoption
-    // transaction. The LS call is made off SpringBoard's main thread; calling
-    // it synchronously on main caused the measured ~10 second self-block.
-    [[MFSceneTaskLifecycleBridge sharedBridge]
-        stopProtectingSession:session];
-    [self recordReportEvent:@"handoff-task-protection-suspended"
-                    details:@{
-        @"handoff": [transaction diagnosticSnapshot],
-        @"reason": @"allow-system-workspace-owner-transition"
+    // Keep the actual native host rendering while it expands. The generic
+    // Workspace animation begins underneath only after our live view fills
+    // its target canvas; no snapshot or empty full-screen shield is inserted.
+    BOOL started = [self.context.presenter animateLiveContentToFullscreenWithCompletion:nil];
+    if (started) {
+        [self awaitFullscreenVisualForCoordinator:coordinator transaction:transaction
+            deadline:[NSDate dateWithTimeIntervalSinceNow:3.0]];
     }
-                   terminal:NO];
+    if (!started) {
+        self.context.activeWorkspaceHandoff = nil;
+        MFSmallWindowSurfaceLeaseCancelTransfer([self.context surfaceLeasePointer], self.context.surfaceLease.generation);
+        [self.router cancelPreparedFullscreenForWorker:self reason:@"fullscreen-live-source-unavailable"];
+    }
+}
+
+// The transaction, not a replaceable animation completion, owns continuation.
+- (void)awaitFullscreenVisualForCoordinator:(MFSmallWindowCoordinator *)coordinator
+                               transaction:(MFWorkspaceHandoffTransaction *)transaction
+                                  deadline:(NSDate *)deadline {
+    MFSmallWindowSessionContext *context = self.context;
+    MFAsyncOperationValidation operationValidation =
+        MFValidateAsyncOperation(
+            (__bridge const void *)context,
+            (__bridge const void *)self.context,
+            context.workspaceHandoffGeneration,
+            transaction.generation,
+            NSDate.date.timeIntervalSinceReferenceDate,
+            deadline.timeIntervalSinceReferenceDate);
+    if (context.coordinator != coordinator || context.activeWorkspaceHandoff != transaction ||
+        operationValidation.identityMismatch ||
+        operationValidation.generationMismatch ||
+        transaction.phase != MFWorkspaceHandoffPhasePrepared) return;
+    if (operationValidation.expired) {
+        [transaction markRolledBackWithReason:@"fullscreen-visual-preparation-timeout"];
+        context.activeWorkspaceHandoff = nil;
+        MFSmallWindowSurfaceLeaseCancelTransfer([context surfaceLeasePointer], context.surfaceLease.generation);
+        [context.presenter restoreLiveLightweightAfterFullscreenFailureWithCompletion:nil];
+        // Recovery pose changes may also be interrupted; releasing the prepared
+        // global intent must not depend on another animation completion.
+        [self.router cancelPreparedFullscreenForWorker:self reason:@"fullscreen-visual-preparation-timeout"];
+        return;
+    }
+    if (context.presenter.fullscreenVisualReady) {
+        [self issueFullscreenWorkspaceForCoordinator:coordinator transaction:transaction];
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+            [self awaitFullscreenVisualForCoordinator:coordinator transaction:transaction deadline:deadline];
+        });
+}
+
+- (void)issueFullscreenWorkspaceForCoordinator:(MFSmallWindowCoordinator *)coordinator
+                                   transaction:(MFWorkspaceHandoffTransaction *)transaction {
+    NSString *bundleIdentifier = coordinator.activeRequest.bundleIdentifier;
     [transaction markRequestIssued];
     self.context.workspaceOpenGeneration += 1;
     NSUInteger openGeneration = self.context.workspaceOpenGeneration;
+    MFSmallWindowSessionContext *context = self.context;
+    MFSmallWindowWorkspaceIssuanceGate *issuanceGate =
+        [[MFSmallWindowWorkspaceIssuanceGate alloc]
+            initWithGeneration:openGeneration
+            reservationIdentifier:transaction.handoffIdentifier];
+    context.fullscreenWorkspaceIssuanceGate = issuanceGate;
     self.context.workspaceOpenMethodReturned = NO;
     self.context.workspaceOpenReportedSuccess = NO;
     self.context.workspaceOpenExceptionName = @"";
     __weak typeof(self) weakSelf = self;
-    dispatch_async(self.context.workspaceOpenQueue, ^{
+    dispatch_async(context.workspaceOpenQueue, ^{
+        if (![issuanceGate beginIssuance]) {
+            NSLog(@"[MeiFlow] small-window stage=fullscreen-workspace-open-skipped bundle=%@ cancelledBeforeIssuance=1 systemWorkspaceInvoked=0",
+                  bundleIdentifier);
+            return;
+        }
         @autoreleasepool {
             NSDate *startedAt = [NSDate date];
             __block BOOL reportedReturnValue = NO;
@@ -161,11 +201,13 @@
             NSTimeInterval duration = -[startedAt timeIntervalSinceNow];
             dispatch_async(dispatch_get_main_queue(), ^{
                 __strong typeof(weakSelf) self = weakSelf;
-                if (self == nil ||
-                    self.context.workspaceOpenGeneration != openGeneration ||
-                    self.context.activeWorkspaceHandoff != transaction) {
+                if (self == nil || self.context != context ||
+                    context.workspaceOpenGeneration != openGeneration ||
+                    context.activeWorkspaceHandoff != transaction ||
+                    context.fullscreenWorkspaceIssuanceGate != issuanceGate) {
                     return;
                 }
+                context.fullscreenWorkspaceIssuanceGate = nil;
                 self.context.workspaceOpenMethodReturned = YES;
                 self.context.workspaceOpenReportedSuccess = reportedReturnValue;
                 self.context.workspaceOpenExceptionName =
@@ -212,6 +254,40 @@
     }
     BOOL adopted = [transaction consumeCurrentOwnershipObservation];
     if (adopted) {
+        id<MFHostedSceneSession> expectedSession = coordinator.activeSession;
+        NSDictionary<NSString *, id> *sessionSnapshot =
+            expectedSession.diagnosticSnapshot ?: @{};
+        NSDictionary<NSString *, id> *presentationReadiness =
+            [sessionSnapshot[@"presentationReadiness"]
+                isKindOfClass:NSDictionary.class] ?
+                sessionSnapshot[@"presentationReadiness"] : @{};
+        BOOL targetSurfaceReady =
+            [presentationReadiness[@"ready"] boolValue] &&
+            [presentationReadiness[@"layerCount"] unsignedIntegerValue] > 0;
+        if (!targetSurfaceReady) {
+            [transaction deferOwnerAdoptionUntilSurfaceReady];
+            [self recordReportEvent:@"fullscreen-owner-adopted-awaiting-surface"
+                            details:@{
+                @"handoff": [transaction diagnosticSnapshot],
+                @"presentationReadiness": presentationReadiness,
+                @"floatingCleanupMayNotRollback": @NO
+            }
+                           terminal:NO];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                         (int64_t)(0.05 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                [self pollFullscreenOwnerAdoptionForCoordinator:coordinator
+                                                   transaction:transaction
+                                                      pollIndex:pollIndex + 1];
+            });
+            return;
+        }
+        // The visual preparation gate ran before Workspace issuance. Once
+        // the system owns this Scene, relayout cannot delay releasing the
+        // obsolete floating presenter or make it eligible for rollback.
+        // Ownership may arrive before the serial queue reaches our request.
+        // Do not issue a redundant activation after that authoritative fact.
+        [self.context.fullscreenWorkspaceIssuanceGate cancelBeforeIssuance];
         BOOL released = MFSmallWindowSurfaceLeaseReleaseSource(
             [self.context surfaceLeasePointer], self.context.surfaceLease.generation);
         BOOL committed = released && MFSmallWindowSurfaceLeaseCommitTarget(
@@ -234,7 +310,7 @@
             @"floatingCleanupMayNotRollback": @YES
         }
                        terminal:NO];
-        id<MFHostedSceneSession> expectedSession = coordinator.activeSession;
+        [[MFSceneTaskLifecycleBridge sharedBridge] stopProtectingSession:expectedSession];
         [coordinator closeAfterWorkspaceCommitWithCompletion:^(id<MFHostedSceneSession> preservedSession,
                                                                 NSError *cleanupError) {
             if (self.context.coordinator != coordinator ||
@@ -255,7 +331,7 @@
                 sameSessionRetained ? preservedSession : nil;
             self.context.activeWorkspaceHandoff = nil;
             self.context.coordinator = nil;
-            self.context.presenter = nil;
+            [self replacePresenter:nil inContext:self.context];
             self.context.activeOpenUsesExactExistingScene = NO;
             [self recordReportEvent:(sameSessionRetained ?
                 @"fullscreen-handoff-completed" :
@@ -285,9 +361,30 @@
                        terminal:NO];
     }
     if (pollIndex + 1 >= 300) {
+        // Revoke issuance at the timeout decision, not after delayed cleanup.
+        [self.context.fullscreenWorkspaceIssuanceGate cancelBeforeIssuance];
         NSDictionary<NSString *, id> *handoff =
             [transaction diagnosticSnapshot];
         id<MFHostedSceneSession> expectedSession = coordinator.activeSession;
+        NSDictionary *sourceReadiness = expectedSession.diagnosticSnapshot[@"presentationReadiness"];
+        NSString *frontmost = @"";
+        MFFrontmostApplicationResolutionState frontmostState = MFResolveFrontmostApplication(&frontmost, NULL);
+        BOOL originalUnderlay = frontmostState == MFFrontmostApplicationResolutionStateHome ||
+            (frontmostState == MFFrontmostApplicationResolutionStateApplication &&
+             [frontmost isEqualToString:transaction.sourceBundleIdentifier]);
+        if ([sourceReadiness[@"ready"] boolValue] && originalUnderlay) {
+            [transaction markRolledBackWithReason:@"workspace-not-adopted-source-still-live"];
+            MFSmallWindowSurfaceLeaseCancelTransfer([self.context surfaceLeasePointer], self.context.surfaceLease.generation);
+            self.context.activeWorkspaceHandoff = nil;
+            [self.context.presenter restoreLiveLightweightAfterFullscreenFailureWithCompletion:nil];
+            [self.router cancelPreparedFullscreenForWorker:self reason:@"fullscreen-live-source-recovered"];
+            [self recordReportEvent:@"fullscreen-handoff-recovery-started" details:@{
+                @"handoff": handoff, @"sourceRetained": @YES, @"sourceBackgrounded": @NO,
+                @"workspaceMethodReportedSuccess": @(self.context.workspaceOpenReportedSuccess)
+            } terminal:NO];
+            return;
+        }
+        [[MFSceneTaskLifecycleBridge sharedBridge] stopProtectingSession:expectedSession];
         [transaction markRolledBackWithReason:
             @"owner-adoption-indeterminate-fail-closed"];
         MFSmallWindowSurfaceLeaseReleaseSource(
@@ -310,7 +407,7 @@
             self.context.workspaceFullRetainedSession = nil;
             self.context.activeWorkspaceHandoff = nil;
             self.context.coordinator = nil;
-            self.context.presenter = nil;
+            [self replacePresenter:nil inContext:self.context];
             [self recordReportEvent:
                 @"fullscreen-handoff-indeterminate-failed-closed"
                             details:@{

@@ -1,0 +1,97 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import "MFSmallWindowTransitionGeometry.h"
+#include <assert.h>
+enum {UIGestureRecognizerStatePossible,UIGestureRecognizerStateBegan,UIGestureRecognizerStateChanged,UIGestureRecognizerStateEnded,UIGestureRecognizerStateCancelled,UIGestureRecognizerStateFailed};
+enum {MFFullscreenShrinkTargetSideLeft,MFSmallWindowMiniAnchorSideLeft,MFSmallWindowMiniAnchorSideRight};
+typedef NSUInteger MFSmallWindowRequestSource;
+typedef NSInteger MFSmallWindowMiniAnchorSide;
+static const MFSmallWindowRequestSource MFSmallWindowRequestSourceEdgeGesture=1;
+typedef NS_ENUM(NSUInteger,MFFrontmostApplicationResolutionState){MFFrontmostApplicationResolutionStateUnresolved,MFFrontmostApplicationResolutionStateSpringBoard,MFFrontmostApplicationResolutionStateApplication};
+static NSString *frontmost=@"A";
+static MFFrontmostApplicationResolutionState frontmostState=MFFrontmostApplicationResolutionStateApplication;
+static __attribute__((unused)) MFFrontmostApplicationResolutionState MFResolveFrontmostApplication(NSString **bundle,NSDictionary **details){if(bundle)*bundle=frontmost;(void)details;return frontmostState;}
+static BOOL MFSmallWindowPreferenceBool(NSString *key,BOOL fallback){(void)key;return fallback;}
+static NSString *MFSmallWindowOptionalRequestIdentifier(NSString *value){return value.length>0?value:nil;}
+@interface MFFullscreenShrinkGestureRecognizer:NSObject
+@property NSInteger state,targetSide;
+@property BOOL intentCommitted;
+@property NSUInteger intentSequence;
+@property NSString *latchedBundleIdentifier;
+@property CGPoint displayTranslation,displayStartPoint;
+@property CGPoint displayVelocity;
+@property CGRect displayBounds;
+@end
+@implementation MFFullscreenShrinkGestureRecognizer @end
+@interface MFSmallWindowInteractiveShrink:NSObject
+@property NSString *bundleIdentifier;
+@property CGFloat progress;
+@property BOOL ended,cancelled;
+@property CGFloat releaseVelocity;
+- (void)publishProgress:(CGFloat)p ended:(BOOL)e cancelled:(BOOL)c;
+@end
+@implementation MFSmallWindowInteractiveShrink
+- (void)publishProgress:(CGFloat)p ended:(BOOL)e cancelled:(BOOL)c{if(self.ended||self.cancelled)return;self.progress=p;self.ended=e;self.cancelled=c;}
+@end
+@interface MFSmallWindowSessionRecord:NSObject
+@property NSString *bundleIdentifier;
+@end
+@implementation MFSmallWindowSessionRecord @end
+@interface Service:NSObject
+@property BOOL routerMode,routerTransitionInFlight,blocked;
+@property NSMutableArray *pendingOpenRequests;
+@property NSDictionary *pendingRoleRequest;
+@property NSString *pendingInitialMiniBundleIdentifier,*pendingInteractiveReplacementBundleIdentifier;
+@property MFSmallWindowMiniAnchorSide pendingInitialMiniAnchorSide;
+@property MFSmallWindowInteractiveShrink *interactiveShrink,*acceptedInteraction;
+@property(weak) MFFullscreenShrinkGestureRecognizer *lastFullscreenShrinkRecognizer;
+@property NSUInteger lastFullscreenShrinkIntentSequence,opens,miniOpens;
+@end
+@implementation Service
+- (NSString*)floatingIntentDeferralReason{return self.blocked?@"system-overlay":@"";}
+- (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary*)request{[self.pendingOpenRequests removeAllObjects];[self.pendingOpenRequests addObject:request];return YES;}
+- (void)routeOpenBundleIdentifier:(NSString*)bundle fromSource:(NSUInteger)s{(void)bundle;(void)s;self.opens++;if([self.pendingInitialMiniBundleIdentifier isEqual:bundle])self.miniOpens++;self.acceptedInteraction=self.interactiveShrink;}
+- (void)routeOpenBundleIdentifier:(NSString*)b fromSource:(NSUInteger)s conversationIdentifier:(NSString*)c notificationRequestIdentifier:(NSString*)n{(void)c;(void)n;[self routeOpenBundleIdentifier:b fromSource:s];}
+- (void)routeOpenBundleIdentifier:(NSString*)b fromSource:(NSUInteger)s conversationIdentifier:(NSString*)c notificationRequestIdentifier:(NSString*)n operationRequestIdentifier:(NSString*)o{(void)c;(void)n;(void)o;[self routeOpenBundleIdentifier:b fromSource:s];}
+- (void)shrinkFullscreenBundleIdentifier:(NSString*)bundle toMiniAnchorSide:(NSInteger)side{[self routeFullscreenShrinkBundleIdentifier:bundle anchorSide:side];}
+- (BOOL)beginNextPendingRouterClose{return NO;}
+- (BOOL)drainPendingRoleRequest{return NO;}
+- (void)drainPendingLauncherIntentForReason:(NSString*)r{(void)r;}
+- (void)supersedePendingOpenContinuationsWithReason:(NSString*)r{(void)r;[self.pendingOpenRequests removeAllObjects];}
+- (void)deliver:(MFFullscreenShrinkGestureRecognizer*)gesture{
+ __weak typeof(self) weakSelf=self;
+ void(^handler)(MFFullscreenShrinkGestureRecognizer*)=/* BLOCK */;
+ handler(gesture);
+}
+- (void)captureReplacementForBundle:(NSString*)bundleIdentifier {
+ MFSmallWindowSessionRecord *replacementRecord=[MFSmallWindowSessionRecord new];replacementRecord.bundleIdentifier=@"old-mini";
+ MFSmallWindowRequestSource source=MFSmallWindowRequestSourceEdgeGesture;
+ NSString *conversationIdentifier=nil,*requestIdentifier=nil,*operationIdentifier=NSUUID.UUID.UUIDString;
+ /* REPLACEMENT */
+}
+/* METHODS */
+@end
+int main(int argc,const char**argv){@autoreleasepool{
+ assert(argc==2);NSString *mode=@(argv[1]);Service*s=[Service new];s.routerMode=YES;s.blocked=YES;s.pendingOpenRequests=[NSMutableArray array];
+ MFFullscreenShrinkGestureRecognizer*g=[MFFullscreenShrinkGestureRecognizer new];g.intentCommitted=YES;g.intentSequence=1;g.latchedBundleIdentifier=@"A";g.displayBounds=CGRectMake(0,0,393,852);g.displayStartPoint=CGPointMake(200,840);g.displayTranslation=CGPointMake(100,-400);g.state=UIGestureRecognizerStateBegan;
+ [s deliver:g];assert(s.pendingOpenRequests.count==1&&s.opens==0);MFSmallWindowInteractiveShrink *original=s.interactiveShrink;
+ g.state=UIGestureRecognizerStateEnded;[s deliver:g];assert(original.ended&&s.interactiveShrink==nil);
+ s.blocked=NO;
+ if([mode isEqual:@"replacement"]){
+  [s.pendingOpenRequests removeAllObjects];s.pendingInitialMiniBundleIdentifier=@"A";s.pendingInitialMiniAnchorSide=MFSmallWindowMiniAnchorSideRight;s.interactiveShrink=original;
+  [s captureReplacementForBundle:@"A"];
+  // Successful victim cleanup clears these transient Root fields before drain.
+  s.pendingInitialMiniBundleIdentifier=nil;s.interactiveShrink=nil;
+  [s drainPendingRouterRequest];
+  assert(s.miniOpens==1&&s.acceptedInteraction==original&&s.acceptedInteraction.ended&&s.pendingInitialMiniAnchorSide==MFSmallWindowMiniAnchorSideRight);
+  puts("PASS deferred fullscreen handoff replacement preserves Mini and gesture");return 0;
+ }
+
+ if([mode isEqual:@"changed-source"])frontmost=@"B";
+ else if([mode isEqual:@"unresolved-source"])frontmostState=MFFrontmostApplicationResolutionStateUnresolved;
+ else if([mode isEqual:@"home-source"]){frontmostState=MFFrontmostApplicationResolutionStateSpringBoard;frontmost=@"com.apple.springboard";}
+ [s drainPendingRouterRequest];
+ if([mode isEqual:@"released-handoff"]){assert(s.opens==1&&s.acceptedInteraction==original&&s.acceptedInteraction.ended);assert(s.interactiveShrink==nil);}
+ else assert(s.opens==0&&s.pendingInitialMiniBundleIdentifier==nil&&s.pendingOpenRequests.count==0);
+ printf("PASS deferred fullscreen handoff %s\n",argv[1]);
+}}

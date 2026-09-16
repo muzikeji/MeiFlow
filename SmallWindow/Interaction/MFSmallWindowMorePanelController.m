@@ -1,4 +1,6 @@
+#import "MFSmallWindowMorePanelGeometry.h"
 #import "MFSmallWindowMorePanelController.h"
+#import "MFSmallWindowLandscapeWorkspaceGeometry.h"
 
 #import <QuartzCore/QuartzCore.h>
 
@@ -206,8 +208,9 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
         iconSize,
         iconSize);
     self.iconView.layer.cornerRadius = MIN(10.0, iconSize * 0.25);
+    self.nameLabel.numberOfLines = CGRectGetHeight(self.bounds) > MFMorePanelGridItemHeight ? 2 : 1;
     self.nameLabel.frame = CGRectMake(2.0, iconSize + 7.0,
-                                      CGRectGetWidth(self.bounds) - 4.0, 18.0);
+        CGRectGetWidth(self.bounds) - 4.0,MAX(18.0,CGRectGetHeight(self.bounds)-iconSize-8.0));
     CGFloat badgeSize = 18.0;
     CGFloat badgeX = MIN(CGRectGetMaxX(self.iconView.frame) - 13.0,
         CGRectGetWidth(self.bounds) - badgeSize);
@@ -348,6 +351,7 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
 @property (nonatomic, copy) NSArray<MFSmallWindowQuickItem *> *addedItems;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *> *groups;
 @property (nonatomic, assign, readwrite, getter=isVisible) BOOL visible;
+@property (nonatomic, assign) BOOL dismissing;
 @property (nonatomic, assign, readwrite, getter=isManaging) BOOL managing;
 @property (nonatomic, assign, readwrite) MFSmallWindowMorePanelTab activeTab;
 @property (nonatomic, assign) BOOL loadingApplications;
@@ -356,6 +360,8 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
 @property (nonatomic, assign) BOOL movementActive;
 @property (nonatomic, copy) NSString *highlightedIndexIdentifier;
 @property (nonatomic, assign) BOOL landscape;
+@property (nonatomic, assign) CGSize portraitCanvasSize;
+@property (nonatomic, assign) CGFloat panelPresentationScale;
 @property (nonatomic, assign) BOOL preferredLeftSide;
 @property (nonatomic, assign) UIEdgeInsets safeInsets;
 
@@ -367,6 +373,10 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
     self = [super init];
     if (self != nil) {
         _hostView = hostView;
+        // The existing phone portrait design is 240x480; a portrait layout
+        // refines this reference for the actual available viewport.
+        _portraitCanvasSize = CGSizeMake(240.0,480.0);
+        _panelPresentationScale = 1.0;
         _quickItemIdentifiers = @[];
         _addedItems = @[];
         _groups = @[];
@@ -521,10 +531,8 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
         safeInsets.right - 2.0 * horizontalInset;
     CGFloat availableHeight = CGRectGetHeight(bounds) - safeInsets.top -
         safeInsets.bottom - (landscape ? 16.0 : 30.0);
-    CGFloat originalPanelWidth = landscape ? MIN(520.0, availableWidth) :
-        MIN(430.0, availableWidth);
-    CGFloat originalPanelHeight = landscape ? MIN(420.0, availableHeight) :
-        MIN(720.0, availableHeight);
+    CGFloat originalPanelWidth = MIN(430.0, availableWidth);
+    CGFloat originalPanelHeight = MIN(720.0, availableHeight);
     CGFloat panelWidth = originalPanelWidth;
     CGFloat panelHeight = originalPanelHeight;
     if (!landscape) {
@@ -545,17 +553,44 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
         safeInsets.top + MAX(8.0, (availableHeight - panelHeight) * 0.5) :
         safeInsets.top + 15.0 +
             MAX(0.0, (originalPanelHeight - panelHeight) * 0.5);
-    self.panelView.frame = CGRectMake(panelX, panelY,
-                                      panelWidth, panelHeight);
+    CGFloat presentationScale = 1.0;
+    CGFloat visualWidth = panelWidth, visualHeight = panelHeight;
+    if (landscape) {
+        MFSmallWindowLandscapeWorkspaceGeometry geometry =
+            MFSmallWindowCalculateLandscapeWorkspaceGeometry(
+                (MFSmallWindowGeometryRect){bounds.origin.x,bounds.origin.y,bounds.size.width,bounds.size.height},
+                (MFSmallWindowGeometrySize){393.0,852.0});
+        if (!geometry.valid) { [self dismissAnimated:NO]; return; }
+        panelWidth = self.portraitCanvasSize.width;
+        panelHeight = self.portraitCanvasSize.height;
+        MFSmallWindowGeometryRect available = {CGRectGetMinX(bounds)+safeInsets.left+12.0,
+            CGRectGetMinY(bounds)+safeInsets.top+8.0, availableWidth, availableHeight};
+        double scale = MIN(1.0,MIN(available.width/panelWidth,available.height/panelHeight));
+        double preferredX = preferredLeftSide ? geometry.shellSlotFrame.x :
+            CGRectGetMaxX(bounds)-(geometry.shellSlotFrame.x-CGRectGetMinX(bounds))-panelWidth*scale;
+        MFSmallWindowMorePanelGeometry fitted = MFSmallWindowFitMorePanelCanvas(
+            (MFSmallWindowGeometrySize){panelWidth,panelHeight},available,preferredX);
+        if(!fitted.valid){[self dismissAnimated:NO];return;}
+        presentationScale=fitted.scale;
+        panelX=fitted.frame.x;panelY=fitted.frame.y;
+        visualWidth=fitted.frame.width;visualHeight=fitted.frame.height;
+    } else {
+        self.portraitCanvasSize=CGSizeMake(panelWidth,panelHeight);
+    }
+    self.panelPresentationScale=presentationScale;
+    self.panelView.transform=CGAffineTransformIdentity;
+    self.panelView.bounds=CGRectMake(0,0,panelWidth,panelHeight);
+    self.panelView.center=CGPointMake(panelX+visualWidth*.5,panelY+visualHeight*.5);
+    self.panelView.transform=CGAffineTransformMakeScale(presentationScale,presentationScale);
     self.panelView.backgroundColor = landscape
         ? [UIColor colorWithWhite:0.08 alpha:0.96]
         : UIColor.systemBackgroundColor;
     self.titleLabel.textColor = landscape ? UIColor.whiteColor :
         UIColor.labelColor;
+    self.titleLabel.font = [UIFont systemFontOfSize:MFMorePanelTitleFontSize weight:UIFontWeightSemibold];
     self.titleLabel.frame = CGRectMake(14.0, 6.0,
-                                       panelWidth - 120.0, 32.0);
-    self.manageButton.frame = CGRectMake(panelWidth - 84.0, 0.0,
-                                         70.0, 44.0);
+        panelWidth-120.0,32.0);
+    self.manageButton.frame = CGRectMake(panelWidth-84.0,0.0,70.0,44.0);
     self.collectionView.frame = CGRectMake(0.0, MFMorePanelCollectionTop,
                                            panelWidth,
                                            panelHeight - MFMorePanelCollectionTop);
@@ -589,10 +624,15 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
     }];
 }
 
+- (BOOL)isAcceptingInput {
+    return self.visible && !self.dismissing;
+}
+
 - (void)showAnimated:(BOOL)animated {
-    if (self.visible) {
+    if (self.visible && !self.dismissing) {
         return;
     }
+    self.dismissing = NO;
     MFSmallWindowAppCatalog *catalog =
         MFSmallWindowAppCatalog.sharedCatalog;
     [catalog reload];
@@ -607,6 +647,7 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
     self.visibilityGeneration += 1;
     NSUInteger generation = self.visibilityGeneration;
     self.visible = YES;
+    self.backdropView.userInteractionEnabled = YES;
     self.backdropView.hidden = NO;
     self.backdropView.alpha = 0.0;
     [self.hostView bringSubviewToFront:self.backdropView];
@@ -651,9 +692,13 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
 }
 
 - (void)dismissAnimated:(BOOL)animated {
-    if (!self.visible) {
+    if (!self.visible || (self.dismissing && animated)) {
         return;
     }
+    // Retiring pixels may remain visible, but no longer own selections or edits.
+    // A new show increments the generation and supersedes this completion.
+    self.dismissing = YES;
+    self.backdropView.userInteractionEnabled = NO;
     self.visibilityGeneration += 1;
     NSUInteger generation = self.visibilityGeneration;
     self.managing = NO;
@@ -669,6 +714,7 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
         }
         self.backdropView.hidden = YES;
         self.visible = NO;
+        self.dismissing = NO;
         if (self.visibilityHandler != nil) {
             self.visibilityHandler(NO);
         }
@@ -690,7 +736,7 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
 }
 
 - (void)manageTapped:(__unused UIButton *)sender {
-    if (self.movementActive) {
+    if (!self.isAcceptingInput || self.movementActive) {
         return;
     }
     self.managing = !self.managing;
@@ -706,7 +752,7 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
 }
 
 - (void)tabTapped:(UIButton *)sender {
-    if (self.movementActive) {
+    if (!self.isAcceptingInput || self.movementActive) {
         return;
     }
     MFSmallWindowMorePanelTab tab =
@@ -954,10 +1000,9 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
         collectionView.adjustedContentInset.left -
         collectionView.adjustedContentInset.right -
         sectionInsets.left - sectionInsets.right;
-    CGFloat totalSpacing = MFMoreGridInteritemSpacing *
-        (MFMoreGridColumnCount - 1);
-    CGFloat itemWidth = floor((usableWidth - totalSpacing) /
-        MFMoreGridColumnCount);
+    NSUInteger columns = MFMoreGridColumnCount;
+    CGFloat totalSpacing = MFMoreGridInteritemSpacing * (columns-1);
+    CGFloat itemWidth = floor((usableWidth-totalSpacing)/columns);
     return CGSizeMake(MAX(MFMoreGridMinimumCellWidth, itemWidth),
                       MFMorePanelGridItemHeight);
 }
@@ -995,7 +1040,7 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
 
 - (void)collectionView:(__unused UICollectionView *)collectionView
         didSelectItemAtIndexPath:(NSIndexPath *)indexPath {
-    if (self.movementActive) {
+    if (!self.isAcceptingInput || self.movementActive) {
         return;
     }
     MFSmallWindowQuickItem *item = [self itemAtIndexPath:indexPath];
@@ -1039,13 +1084,14 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
 
 - (BOOL)collectionView:(__unused UICollectionView *)collectionView
         canMoveItemAtIndexPath:(NSIndexPath *)indexPath {
-    return self.managing && indexPath.section == MFMoreAddedSection;
+    return self.isAcceptingInput && self.managing && indexPath.section == MFMoreAddedSection;
 }
 
 - (void)collectionView:(__unused UICollectionView *)collectionView
         moveItemAtIndexPath:(NSIndexPath *)sourceIndexPath
                 toIndexPath:(NSIndexPath *)destinationIndexPath {
-    if (sourceIndexPath.section != MFMoreAddedSection ||
+    if (!self.isAcceptingInput || !self.managing ||
+        sourceIndexPath.section != MFMoreAddedSection ||
         destinationIndexPath.section != MFMoreAddedSection ||
         sourceIndexPath.item < 0 ||
         (NSUInteger)sourceIndexPath.item >= self.quickItemIdentifiers.count) {
@@ -1087,6 +1133,7 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
 }
 
 - (void)handleReorderGesture:(UILongPressGestureRecognizer *)gesture {
+    if (!self.isAcceptingInput) return;
     CGPoint location = [gesture locationInView:self.collectionView];
     if (gesture.state == UIGestureRecognizerStateBegan) {
         NSIndexPath *indexPath = [self.collectionView indexPathForItemAtPoint:
@@ -1143,7 +1190,8 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
 }
 
 - (void)indexRailGesture:(UIGestureRecognizer *)gesture {
-    if (self.activeTab != MFSmallWindowMorePanelTabApplications ||
+    if (!self.isAcceptingInput || self.movementActive ||
+        self.activeTab != MFSmallWindowMorePanelTabApplications ||
         self.indexIdentifiers.count == 0) {
         return;
     }
@@ -1272,6 +1320,8 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
         @"discovery": MFSmallWindowQuickItemProvider.sharedProvider
             .lastDiscoveryDetails ?: @{},
         @"maximumQuickItems": @(MFSmallWindowMaximumQuickItemCount),
+        @"portraitCanvasSize": NSStringFromCGSize(self.portraitCanvasSize),
+        @"panelPresentationScale": @(self.panelPresentationScale),
         @"gridColumnCount": @(MFMoreGridColumnCount),
         @"portraitPanelScale": @(MFMorePortraitPanelScale),
         @"addedLayoutIndependentOfTab": @YES,

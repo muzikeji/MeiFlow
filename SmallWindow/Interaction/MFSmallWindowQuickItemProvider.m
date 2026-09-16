@@ -189,7 +189,8 @@ static BOOL MFQuickItemInfoIsLaunchable(NSDictionary *info,
 @property (nonatomic, copy, readwrite)
     NSDictionary<NSString *, id> *lastDiscoveryDetails;
 @property (nonatomic, strong) dispatch_queue_t discoveryQueue;
-@property (nonatomic, assign) NSUInteger discoveryGeneration;
+// Main-thread requests invalidate work already queued on discoveryQueue.
+@property (atomic, assign) NSUInteger discoveryGeneration;
 
 @end
 
@@ -236,6 +237,7 @@ static BOOL MFQuickItemInfoIsLaunchable(NSDictionary *info,
     self.discoveryGeneration += 1;
     NSUInteger generation = self.discoveryGeneration;
     dispatch_async(self.discoveryQueue, ^{
+        if (generation != self.discoveryGeneration) return;
         CFAbsoluteTime startedAt = CFAbsoluteTimeGetCurrent();
         Class workspaceClass = NSClassFromString(@"LSApplicationWorkspace");
         if (workspaceClass == Nil) {
@@ -271,6 +273,9 @@ static BOOL MFQuickItemInfoIsLaunchable(NSDictionary *info,
         NSUInteger rejectedHiddenOrNonlaunchable = 0;
         NSUInteger rejectedProxyState = 0;
         for (id proxy in applications) {
+            // An issued runtime call finishes normally; obsolete work stops
+            // before reading the next App's bundle metadata.
+            if (generation != self.discoveryGeneration) return;
             NSString *bundleIdentifier =
                 MFQuickItemSendObjectGetter(proxy, @"bundleIdentifier");
             NSURL *bundleURL = MFQuickItemSendObjectGetter(proxy, @"bundleURL");

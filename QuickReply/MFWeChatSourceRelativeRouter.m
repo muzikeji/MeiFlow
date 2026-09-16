@@ -1,3 +1,4 @@
+#import "MFQuickReplyVisibleSurface.h"
 #import "MFWeChatSourceRelativeRouter.h"
 
 #import "MFQuickReplyPlatform.h"
@@ -159,41 +160,7 @@ static BOOL MFWeChatDirectPushOtherCapability(void) {
 }
 
 static UIViewController *MFWeChatCurrentVisibleController(void) {
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class] ||
-            scene.activationState != UISceneActivationStateForegroundActive) {
-            continue;
-        }
-        UIWindow *candidateWindow = nil;
-        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-            if (!window.hidden && window.alpha > 0.01 &&
-                window.windowLevel == UIWindowLevelNormal &&
-                window.rootViewController != nil &&
-                (candidateWindow == nil || window.isKeyWindow)) {
-                candidateWindow = window;
-            }
-        }
-        UIViewController *controller = candidateWindow.rootViewController;
-        for (NSUInteger depth = 0; controller != nil && depth < 16;
-             depth += 1) {
-            UIViewController *next = controller.presentedViewController;
-            if (next == nil &&
-                [controller isKindOfClass:UINavigationController.class]) {
-                next = ((UINavigationController *)controller)
-                    .visibleViewController;
-            }
-            if (next == nil &&
-                [controller isKindOfClass:UITabBarController.class]) {
-                next = ((UITabBarController *)controller)
-                    .selectedViewController;
-            }
-            if (next == nil || next == controller) {
-                return controller;
-            }
-            controller = next;
-        }
-    }
-    return nil;
+    return MFQuickReplyCurrentVisibleController();
 }
 
 static id MFWeChatContactForChatController(

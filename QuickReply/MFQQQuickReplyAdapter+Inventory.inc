@@ -459,6 +459,8 @@
         (UIViewController *)controller {
     if (![controller isKindOfClass:
             NSClassFromString(MFObservedQQRecentControllerClass)]) {
+        NSLog(@"[MeiFlow] qq-live-display event=inventory-unavailable stage=controller controllerPresent=%d controllerClass=%@ identityLogged=0", controller != nil, controller == nil ? @"" : NSStringFromClass(object_getClass(controller)));
+        [self invalidateQQLiveDisplayInventory];
         return NO;
     }
     MFQQDisplayCapabilityRegistry *capabilities = self.qqDisplayCapabilities;
@@ -482,6 +484,8 @@
               capabilities.unreadReady, capabilities.listEventsReady);
     }
     if (!providerReady) {
+        NSLog(@"[MeiFlow] qq-live-display event=inventory-unavailable stage=capability inventory=%d identity=%d localAvatar=%d nativeAvatar=%d identityLogged=0", capabilities.inventoryReady, capabilities.identityReady, capabilities.localAvatarReady, capabilities.nativeAvatarReady);
+        [self invalidateQQLiveDisplayInventory];
         return NO;
     }
 
@@ -498,13 +502,13 @@
         part, partClass, rawSelector,
         [capabilities implementationForCapability:
             MFQQDisplayCapabilitySessionRawData]);
-    if (![contacts isKindOfClass:NSArray.class] ||
+    if (![contacts isKindOfClass:NSArray.class] || contacts.count == 0 ||
         contacts.count > MFQuickReplySessionCountSafetyLimit) {
+        NSLog(@"[MeiFlow] qq-live-display event=inventory-unavailable stage=raw-inventory partPresent=%d partClass=%@ partExpected=%d rawArray=%d rawCount=%lu partDispatchMatches=%d rawDispatchMatches=%d identityLogged=0", part != nil, part == nil ? @"" : NSStringFromClass(object_getClass(part)), partClass != Nil && [part isKindOfClass:partClass], [contacts isKindOfClass:NSArray.class], (unsigned long)([contacts isKindOfClass:NSArray.class] ? contacts.count : 0), MFQQDisplayDispatchMatches(controller, partSelector, [capabilities implementationForCapability:MFQQDisplayCapabilityListPart]), MFQQDisplayDispatchMatches(part, rawSelector, [capabilities implementationForCapability:MFQQDisplayCapabilitySessionRawData]));
+        [self invalidateQQLiveDisplayInventory];
         return NO;
     }
 
-    self.qqDisplayInventoryRevision += 1;
-    uint64_t inventoryRevision = self.qqDisplayInventoryRevision;
     Class contactClass = NSClassFromString(MFObservedQQCurrentContactClass);
     SEL peerUIDSelector = NSSelectorFromString(@"peerUid");
     SEL peerUINSelector = NSSelectorFromString(@"peerUin");
@@ -525,6 +529,10 @@
         [NSMutableDictionary dictionary];
     NSUInteger invalidCount = 0;
     NSUInteger specialCount = 0;
+    int32_t firstInvalidChatType = -1;
+    NSUInteger firstInvalidUIDLength = 0;
+    BOOL firstInvalidPeerKnown = NO, firstInvalidTypeKnown = NO;
+    BOOL firstInvalidPositiveUIN = NO;
     for (id contact in contacts) {
         NSString *peerUID = MFQQDisplayInvokeObjectGetter(
             contact, contactClass, peerUIDSelector, peerUIDImplementation);
@@ -546,12 +554,51 @@
                            peerUID:peerUID
                            peerUIN:peerUIN] : nil;
         if (key == nil) {
+            if (invalidCount == 0) {
+                firstInvalidChatType = chatType;
+                firstInvalidUIDLength = [peerUID isKindOfClass:NSString.class] ? peerUID.length : 0;
+                firstInvalidPeerKnown = peerKnown;
+                firstInvalidTypeKnown = typeKnown;
+                firstInvalidPositiveUIN = peerUIN > 0;
+            }
             invalidCount += 1;
             continue;
         }
         counts[key] = @(counts[key].unsignedIntegerValue + 1);
         [rows addObject:@{@"key": key, @"contact": contact}];
     }
+
+    // Validate the entire identity projection before replacing any registry
+    // or session state. Known non-chat rows are a complete structural filter;
+    // malformed/duplicate identities and unready key material are unavailable.
+    NSMutableArray *currentNativeKeys = [NSMutableArray arrayWithCapacity:rows.count];
+    NSMutableDictionary *pseudonymsByNativeKey = [NSMutableDictionary dictionary];
+    BOOL projectionComplete = invalidCount == 0 &&
+        rows.count + specialCount == contacts.count;
+    BOOL duplicateRejected = NO, pseudonymRejected = NO;
+    for (NSDictionary *row in rows) {
+        MFQQLiveDisplayNativeKey *key = row[@"key"];
+        NSData *pseudonym = MFQQStableSessionPseudonym(
+            self.qqPseudonymKeyMaterial.key, key.chatType, key.peerUID, key.peerUIN);
+        if (counts[key].unsignedIntegerValue != 1 || pseudonym.length != 32) {
+            duplicateRejected = counts[key].unsignedIntegerValue != 1;
+            pseudonymRejected = pseudonym.length != 32;
+            projectionComplete = NO;
+            break;
+        }
+        [currentNativeKeys addObject:key];
+        pseudonymsByNativeKey[key] = pseudonym;
+    }
+    if (!projectionComplete ||
+        ![self.qqLiveClientRegistry replaceCurrentNativeSessionKeys:currentNativeKeys]) {
+        NSLog(@"[MeiFlow] qq-live-display event=inventory-unavailable stage=identity-projection rawCount=%lu normal=%lu special=%lu invalid=%lu firstInvalidChatType=%d firstInvalidUIDLength=%lu peerGetter=%d typeGetter=%d positiveUIN=%d duplicateRejected=%d pseudonymRejected=%d keyReady=%d projectionComplete=%d registryPresent=%d identityLogged=0", (unsigned long)contacts.count, (unsigned long)rows.count, (unsigned long)specialCount, (unsigned long)invalidCount, firstInvalidChatType, (unsigned long)firstInvalidUIDLength, firstInvalidPeerKnown, firstInvalidTypeKnown, firstInvalidPositiveUIN, duplicateRejected, pseudonymRejected, self.qqPseudonymKeyMaterial.key.length == 32, projectionComplete, self.qqLiveClientRegistry != nil);
+        [self invalidateQQLiveDisplayInventory];
+        return NO;
+    }
+    self.qqDisplayInventoryRevision += 1;
+    uint64_t inventoryRevision = self.qqDisplayInventoryRevision;
+    self.qqLiveInventoryAvailable = YES;
+    [self.sessionsByHandle removeAllObjects];
 
     NSMutableSet<NSString *> *currentRecordIDs = [NSMutableSet set];
     NSUInteger nativeIndex = 0;
@@ -580,17 +627,13 @@
             duplicateCount += 1;
             continue;
         }
-        NSData *stablePseudonym = MFQQStableSessionPseudonym(
-            self.qqPseudonymKeyMaterial.key,
-            key.chatType,
-            key.peerUID,
-            key.peerUIN);
+        NSData *stablePseudonym = pseudonymsByNativeKey[key];
         if (stablePseudonym.length != 32) {
             pseudonymUnavailableCount += 1;
             continue;
         }
         NSString *clientRecordID = [self.qqLiveClientRegistry
-            clientRecordIDForNativeSessionKey:key createIfMissing:YES];
+            clientRecordIDForNativeSessionKey:key createIfMissing:NO];
         if (clientRecordID.length == 0) {
             continue;
         }

@@ -9,14 +9,18 @@ bool MFSmallWindowCanTransition(MFSmallWindowState fromState,
             return toState == MFSmallWindowStateLightweight ||
                 toState == MFSmallWindowStateClosing;
         case MFSmallWindowStateLightweight:
-            return toState == MFSmallWindowStateMini ||
+            // Direct Edge rollback is authorized by the role transaction.
+            return toState == MFSmallWindowStateEdgeHidden ||
+                toState == MFSmallWindowStateMini ||
                 toState == MFSmallWindowStateClosing;
         case MFSmallWindowStateMini:
             return toState == MFSmallWindowStateLightweight ||
                 toState == MFSmallWindowStateEdgeHidden ||
                 toState == MFSmallWindowStateClosing;
         case MFSmallWindowStateEdgeHidden:
-            return toState == MFSmallWindowStateMini ||
+            // Explicit activation must not transiently take the Mini input slot.
+            return toState == MFSmallWindowStateLightweight ||
+                toState == MFSmallWindowStateMini ||
                 toState == MFSmallWindowStateClosing;
         case MFSmallWindowStateClosing:
             // A failed owner release returns to the exact floating mode that

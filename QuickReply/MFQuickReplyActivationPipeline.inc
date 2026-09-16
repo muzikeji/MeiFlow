@@ -113,11 +113,13 @@
               self.pendingQQActivationChatType,
               settledQQRouteKeyReady, settledChatType,
               pendingQQRouteKeyMatches);
-        if (!pendingQQRouteKeyMatches) {
+        if (!pendingQQRouteKeyMatches ||
+            !MFObservedQQChatControllerIsCurrentVisible(controller)) {
             return;
         }
     } else if (identity.length == 0 ||
-               ![identity isEqualToString:self.pendingActivationIdentity]) {
+               ![identity isEqualToString:self.pendingActivationIdentity] ||
+               !MFQuickReplyControllerIsOnCurrentVisibleSurface(controller)) {
         return;
     }
     if ([self.platformIdentifier isEqualToString:@"douyin"] &&
@@ -169,6 +171,8 @@
         MFPlatformQuickReplySession *session =
             self.sessionsByIdentity[identity];
         session.activationCount += 1;
+        session.unreadPublicationDirty |=
+            !session.unreadStateKnown || session.hasUnread;
         session.unreadStateKnown = YES;
         session.hasUnread = NO;
         if (![self.platformIdentifier isEqualToString:@"qq"]) {
@@ -198,7 +202,9 @@
                   completion:(MFPlatformQuickReplyClientAcknowledgement)ack {
     MFPlatformQuickReplySession *session =
         self.sessionsByHandle[opaqueHandle];
-    if (session == nil || ack == nil) {
+    if (session == nil || ack == nil ||
+        self.sessionsByIdentity[session.identity] != session ||
+        ![session.opaqueHandle isEqualToString:opaqueHandle]) {
         if (ack != nil) {
             ack(NO, @"unknown-session");
         }
@@ -273,6 +279,22 @@
             ack(NO, @"not-ready");
             return;
         }
+        UIViewController *currentController = MFObservedCurrentVisibleController();
+        NSString *currentPeerUIN = nil;
+        int currentChatType = -1;
+        BOOL alreadyCurrent = MFObservedQQChatControllerIsCurrentVisible(currentController) &&
+            MFObservedQQControllerRouteValues(currentController, NULL,
+                &currentPeerUIN, &currentChatType) &&
+            currentChatType == session.qqAvatarChatType &&
+            [currentPeerUIN isEqualToString:peerUIN];
+        if (alreadyCurrent) {
+            // Confirm on the App main thread for this exact command, without
+            // navigating to a duplicate chat or relying on published selection.
+            [self beginPendingActivationForSession:session completion:ack
+                                 navigationSurface:navigation];
+            [self completePendingActivationWithIdentity:nil controller:currentController];
+            return;
+        }
         globalDockNavigation = navigation;
         [globalCoordinator beginNavigationActivationForSurface:navigation];
         [self beginPendingActivationForSession:session
@@ -309,6 +331,23 @@
             self.douyinGlobalRouteInvocationInFlight) {
             NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-route-rejected reason=request-in-flight route=unique-high-level systemActionExecuted=0 identityLogged=0 contentCaptured=0");
             ack(NO, @"request-in-flight");
+            return;
+        }
+        UIViewController *currentController = MFObservedCurrentVisibleController();
+        NSString *currentIdentity = MFObservedDouyinIdentityFromController(currentController);
+        [self recordDouyinAvatarStateForSession:session phase:@"before-activation"];
+        __weak typeof(self) weakAvatarObserver = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [weakAvatarObserver recordDouyinAvatarStateForSession:session phase:@"after-activation"];
+        });
+        BOOL alreadyCurrent = MFQuickReplyControllerIsOnCurrentVisibleSurface(currentController) &&
+            currentIdentity.length > 0 && [currentIdentity isEqualToString:session.identity];
+        if (alreadyCurrent) {
+            // Confirm this command on the App main thread. Preserve the existing
+            // return transaction: no new transfer/source transaction is created.
+            [self beginPendingActivationForSession:session completion:ack
+                                 navigationSurface:nil];
+            [self completePendingActivationWithIdentity:currentIdentity controller:currentController];
             return;
         }
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-route-selected route=unique-high-level listNavigationInvoked=0 rowMaterialized=0 rootResetInvoked=0 identityLogged=0 contentCaptured=0");

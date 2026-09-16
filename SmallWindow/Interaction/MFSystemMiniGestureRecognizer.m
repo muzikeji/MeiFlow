@@ -1,3 +1,4 @@
+#import "MFSystemGestureABI.h"
 #import "MFSystemMiniGestureRecognizer.h"
 
 #import <objc/message.h>
@@ -14,42 +15,11 @@ static NSTimeInterval const MFSystemMiniTapMaximumDuration = 0.65;
 static NSTimeInterval const MFSystemMiniAssertionSoftWatchdogSeconds = 2.5;
 static NSTimeInterval const MFSystemMiniAssertionHardWatchdogSeconds = 12.0;
 
-static NSString *MFSystemMiniMethodTypes(Method method) {
-    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
-    return types == NULL ? @"" : [NSString stringWithUTF8String:types];
-}
+#define MFSystemMiniMethodTypes MFSystemGestureMethodTypes
+#define MFSystemMiniObjectGetter MFSystemGestureObjectGetter
+#define MFSystemMiniTwoObjectObjectMethod MFSystemGestureTwoObjectObjectMethod
+#define MFSystemMiniVoidNoArgumentMethod MFSystemGestureVoidNoArgumentMethod
 
-static BOOL MFSystemMiniObjectGetter(Method method) {
-    if (method == NULL) {
-        return NO;
-    }
-    NSMethodSignature *signature = [NSMethodSignature
-        signatureWithObjCTypes:method_getTypeEncoding(method)];
-    return signature != nil && signature.numberOfArguments == 2 &&
-        signature.methodReturnType[0] == '@';
-}
-
-static BOOL MFSystemMiniTwoObjectObjectMethod(Method method) {
-    if (method == NULL) {
-        return NO;
-    }
-    NSMethodSignature *signature = [NSMethodSignature
-        signatureWithObjCTypes:method_getTypeEncoding(method)];
-    return signature != nil && signature.numberOfArguments == 4 &&
-        signature.methodReturnType[0] == '@' &&
-        [signature getArgumentTypeAtIndex:2][0] == '@' &&
-        [signature getArgumentTypeAtIndex:3][0] == '@';
-}
-
-static BOOL MFSystemMiniVoidNoArgumentMethod(Method method) {
-    if (method == NULL) {
-        return NO;
-    }
-    NSMethodSignature *signature = [NSMethodSignature
-        signatureWithObjCTypes:method_getTypeEncoding(method)];
-    return signature != nil && signature.numberOfArguments == 2 &&
-        signature.methodReturnType[0] == 'v';
-}
 
 static BOOL MFSystemMiniRectIsUsable(CGRect rect) {
     return !CGRectIsNull(rect) && !CGRectIsInfinite(rect) &&
@@ -67,7 +37,11 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
     }
     CGRect intersection = CGRectIntersection(target.visualFrame,
                                               target.displayBounds);
-    return !CGRectIsNull(intersection) && !CGRectIsEmpty(intersection);
+    // Edge restoration starts with the real card entirely outside the display.
+    // Its running visual driver may reserve input ownership before the first
+    // tick. Touch admission still uses visualFrame, never the future anchor.
+    return target.allowsOffscreenTransition ||
+        (!CGRectIsNull(intersection) && !CGRectIsEmpty(intersection));
 }
 
 @implementation MFSystemMiniGestureTarget
@@ -83,6 +57,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
         return nil;
     }
     _identity = [identity copy] ?: @"";
+    _excludedRects = @[];
     _generation = generation;
     _visualFrame = visualFrame;
     _displayBounds = displayBounds;
@@ -254,30 +229,23 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
 }
 
 - (CGPoint)displayPointForTouch:(UITouch *)touch {
-    UIWindow *window = touch.window;
-    CGPoint point = [touch locationInView:window];
-    self.touchWindowClass = window == nil ? @"" :
-        NSStringFromClass(window.class);
-    self.touchWindowBounds = window == nil ? @"" :
-        NSStringFromCGRect(window.bounds);
-    UIWindowScene *mainScene = MFMainSpringBoardWindowScene();
-    if (window != nil && mainScene != nil) {
-        @try {
-            point = [mainScene.coordinateSpace
-                convertPoint:point
-                fromCoordinateSpace:window];
-            self.coordinateConversionRoute =
-                @"touch-window-to-main-display-coordinate-space";
-        } @catch (NSException *exception) {
-            self.coordinateConversionRoute =
-                @"touch-window-local-fallback-after-conversion-exception";
-            self.assertionExceptionName = exception.name ?: @"";
-        }
-    } else {
-        self.coordinateConversionRoute = @"touch-window-local-fallback";
+    UIWindow *window=touch.window ?: touch.view.window;
+    self.touchWindowClass=window ? NSStringFromClass(window.class) : @"";
+    self.touchWindowBounds=window ? NSStringFromCGRect(window.bounds) : @"";
+    if (!window) { self.coordinateConversionRoute=@"touch-window-missing";return CGPointMake(NAN,NAN); }
+    CGPoint point=[touch locationInView:window];
+    @try {
+        point=[UIScreen.mainScreen.coordinateSpace convertPoint:point fromCoordinateSpace:window];
+        self.coordinateConversionRoute=@"touch-window-to-physical-screen";
+    } @catch (NSException *exception) {
+        self.coordinateConversionRoute=@"physical-conversion-failed";
+        self.assertionExceptionName=exception.name ?: @"";
+        return CGPointMake(NAN,NAN);
     }
     return point;
 }
+
+- (BOOL)respectsKeyboardPriority { return YES; }
 
 - (BOOL)invalidateAssertionObject:(id)assertion
                             route:(NSString **)route {
@@ -621,6 +589,15 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
         target.generation == generation;
 }
 
+// Subclasses reuse the verified registration/assertion/cancellation machinery,
+// but choose their own input regions and terminal business intents.
+- (BOOL)target:(MFSystemMiniGestureTarget *)target admitsPoint:(CGPoint)point {
+    for (NSValue *value in target.excludedRects) {
+        if (CGRectContainsPoint(value.CGRectValue, point)) return NO;
+    }
+    return CGRectContainsPoint(target.visualFrame, point);
+}
+
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
        shouldReceiveTouch:(UITouch *)touch {
     if (gestureRecognizer != self || touch == nil ||
@@ -636,8 +613,26 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
         target.generation != self.publishedTargetGeneration) {
         return NO;
     }
+    // Both Mini and its Lightweight subclass yield to the current keyboard
+    // body and controls, including remotely delivered touches with generic
+    // window/view identities. Keep the keyboard's own top-drag query narrow.
+    CGRect visibleFrame = CGRectIntersection(target.visualFrame, target.displayBounds);
+    if (CGRectIsNull(visibleFrame) || CGRectIsEmpty(visibleFrame)) {
+        // A reserved animation owner is not a visible touch target. This also
+        // prevents Lightweight's outside-card gesture from claiming Home while
+        // an explicitly activated Edge is still entirely offscreen.
+        return NO;
+    }
+    UIWindow *touchWindow = touch.window ?: touch.view.window;
+    if ([self respectsKeyboardPriority] && touchWindow != nil &&
+        [[MFKeyboardCarrierController sharedController]
+            ownsKeyboardInteractionAtPoint:[touch locationInView:touchWindow]
+                         inCoordinateSpace:touchWindow]) {
+        self.rejectedOutsideTouchCount += 1;
+        return NO;
+    }
     CGPoint point = [self displayPointForTouch:touch];
-    if ([[MFKeyboardCarrierController sharedController]
+    if ([self respectsKeyboardPriority] && [[MFKeyboardCarrierController sharedController]
             ownsPriorityInteractionAtScreenPoint:point]) {
         self.rejectedOutsideTouchCount += 1;
         [self emitEvent:@"mini-system-input-touch-yielded"
@@ -649,7 +644,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
         }];
         return NO;
     }
-    if (!CGRectContainsPoint(target.visualFrame, point)) {
+    if (![self target:target admitsPoint:point]) {
         self.rejectedOutsideTouchCount += 1;
         return NO;
     }
@@ -987,6 +982,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
         @"publishedTargetIdentity": self.publishedTargetIdentity ?: @"",
         @"publishedTargetGeneration": @(self.publishedTargetGeneration),
         @"publishedTargetValid": @(targetValid),
+        @"allowsOffscreenTransition": @(target.allowsOffscreenTransition),
         @"publishedVisualFrame": target == nil ? @"" :
             NSStringFromCGRect(target.visualFrame),
         @"publishedDisplayBounds": target == nil ? @"" :

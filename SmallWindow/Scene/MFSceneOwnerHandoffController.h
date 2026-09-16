@@ -58,6 +58,8 @@ typedef void (^MFSceneOwnerHandoffObservationBlock)(
 // bounded lifetime. It
 // never modifies presentation context, Scene geometry, transforms,
 // orientation, or business shells.
+@class MFSceneSurfaceHandoff;
+
 @interface MFSceneOwnerHandoffController : NSObject
 
 @property (nonatomic, copy, nullable)
@@ -65,6 +67,14 @@ typedef void (^MFSceneOwnerHandoffObservationBlock)(
 
 + (instancetype)sharedController;
 - (void)installHook;
+// Drop only the observer metadata for the exact claimed handoff whose leases
+// have already closed. No second native teardown is issued.
+- (void)forgetClosedHandoff:(MFSceneSurfaceHandoff *)handoff;
+// Rebuild bounded preparation from the current main-thread setter shadow and
+// fresh native view/layer evidence. Does not synthesize a setter or getter readback.
+- (BOOL)refreshSourceForExactScene:(id)scene;
+- (id)nativeSourceViewForExactScene:(id)scene;
+- (BOOL)activatePreparedHandoffForExactScene:(id)scene;
 - (BOOL)consumeAuthoritativeShadowObservation:
     (NSDictionary<NSString *, id> *)observation;
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot;

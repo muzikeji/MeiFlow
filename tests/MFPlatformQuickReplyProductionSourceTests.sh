@@ -8,9 +8,12 @@ MF_ADAPTER=$(mktemp /private/tmp/mf-platform-production.XXXXXX)
 MF_SERVICE=$(mktemp /private/tmp/mf-platform-small-window.XXXXXX)
 MF_TRANSPORT_MUTATION=$(mktemp /private/tmp/mf-platform-transport-mutation.XXXXXX)
 trap 'rm -f "$MF_ADAPTER" "$MF_SERVICE" "$MF_TRANSPORT_MUTATION"' EXIT HUP INT TERM
+# Inspect the runtime and its explicit stateless native-access/catalog owners.
+cat "$MF_PROJECT_DIR/QuickReply/MFPlatformObservedABIContracts.m" \
+    "$MF_PROJECT_DIR/QuickReply/MFPlatformNativeAccess.m" > "$MF_ADAPTER"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m" \
-    > "$MF_ADAPTER"
+    >> "$MF_ADAPTER"
 MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
@@ -327,7 +330,7 @@ reject "$MF_DOUYIN_PROFILE" 'com.tencent.xin' \
     'Douyin profile grants WeChat access'
 reject "$MF_DOUYIN_PROFILE" 'com.tencent.mqq' \
     'Douyin profile grants QQ access'
-require "$MF_SESSION" 'MFQuickReplyPlatformFromBundleIdentifier' \
+require "$MF_SERVICE" 'MFQuickReplyPlatformFromBundleIdentifier' \
     "Dock ownership must use the shared platform mapping"
 
 require "$MF_MAKEFILE" 'QuickReply/MFPlatformQuickReplyRuntime.m' \
@@ -807,8 +810,8 @@ require "$MF_ADAPTER" 'structuralDigestChanged=%d stableAvatarChanged=%d publish
     'Douyin structural/avatar publication decision is not explicit'
 require "$MF_ADAPTER" 'if (publishRequested)' \
     'Douyin unchanged list snapshots still publish'
-require "$MF_ADAPTER" '!existingSession.avatarCacheReal' \
-    'Douyin retained real avatars can still be recaptured from dynamic cells'
+require "$MF_ADAPTER" 'existingSession.avatarIsPlaceholder' \
+    'Douyin native model refresh must not treat cached display as current avatar completion'
 require "$MF_ADAPTER" 'MFObservedMaximumConcurrentAvatarLoads = 2' \
     'platform avatar downloads lack a process-wide concurrency bound'
 if grep -Fq 'MFObservedDouyinAutomaticAvatarLoadLimit' "$MF_ADAPTER"; then
@@ -994,8 +997,12 @@ require "$MF_ADAPTER" 'if (self.pendingActivationAck == nil &&' \
     'Douyin manual list selection is not separated from Dock activation accounting'
 require "$MF_ADAPTER" '!self.douyinGlobalRouteInvocationInFlight' \
     'Douyin high-level Dock route can double-count a manual list selection'
-require "$MF_ADAPTER" 'if (![self.selectedIdentity isEqualToString:identity])' \
-    'Douyin conversation observation can still duplicate the settled activation publish'
+require "$MF_ADAPTER" 'if (![self.selectedIdentity isEqualToString:identity] ||' \
+    'Douyin conversation observation must compare the current selected identity'
+require "$MF_ADAPTER" 'observedSession.unreadPublicationDirty)' \
+    'Douyin selected conversation must also publish a newly observed read state'
+# MFDouyinPublicationLifecycleTests executes the real observation/publish methods
+# for unchanged selection and settled activation, proving no extra wire send.
 if grep -Fq 'douyinResolveCurrentIndexForSession' "$MF_ADAPTER" ||
    grep -Fq 'event=douyin-list-route-admission' "$MF_ADAPTER" ||
    grep -Fq 'event=douyin-root-reset' "$MF_ADAPTER" ||

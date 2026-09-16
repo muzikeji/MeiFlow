@@ -1,0 +1,34 @@
+#import <Foundation/Foundation.h>
+#include <assert.h>
+@protocol MFHostedSceneSession @end
+@interface Session:NSObject<MFHostedSceneSession> @end
+@implementation Session @end
+static NSMutableArray *timers;
+static void __attribute__((unused)) Schedule(dispatch_time_t t,dispatch_queue_t q,dispatch_block_t b){(void)t;(void)q;[timers addObject:[b copy]];}
+#define dispatch_after Schedule
+@interface MFSmallWindowCoordinator:NSObject @property id<MFHostedSceneSession> activeSession; @end
+@implementation MFSmallWindowCoordinator @end
+@interface Presenter:NSObject
+@property BOOL liveDismissalStarted;
+@property(copy) dispatch_block_t visualCompletion;
+- (void)animateLiveDismissalWithCompletion:(dispatch_block_t)b;
+@end
+@implementation Presenter
+- (void)animateLiveDismissalWithCompletion:(dispatch_block_t)b{self.liveDismissalStarted=YES;self.visualCompletion=b;}
+@end
+@interface Context:NSObject @property MFSmallWindowCoordinator*coordinator; @property Presenter*presenter; @end
+@implementation Context @end
+@interface Service:NSObject @property Context*context; @property BOOL keepAliveCloseInFlight; @property NSUInteger nativeCleanupCount; @end
+@implementation Service
+- (void)recordReportEvent:(NSString*)e details:(NSDictionary*)d terminal:(BOOL)t{(void)e;(void)d;(void)t;}
+/* PREFIX */
+@end
+int main(void){@autoreleasepool{
+ timers=[NSMutableArray new];Service*s=[Service new];s.context=[Context new];s.context.coordinator=[MFSmallWindowCoordinator new];s.context.coordinator.activeSession=[Session new];s.context.presenter=[Presenter new];
+ [s beginKeepAliveCloseForCoordinator:s.context.coordinator session:s.context.coordinator.activeSession reason:@"test"];
+ assert(s.nativeCleanupCount==0);
+ for(dispatch_block_t b in timers.copy)b();
+ assert(s.nativeCleanupCount==1 && "mandatory cleanup must not wait indefinitely for display-link completion");
+ s.context.presenter.visualCompletion();assert(s.nativeCleanupCount==1);
+ puts("PASS close visual deadline: paused display, exactly-once cleanup and late animation completion");
+}}

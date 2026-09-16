@@ -75,11 +75,39 @@ static BOOL MFWeChatBuilderOrdinal(id value, uint32_t *ordinalOut) {
     return self;
 }
 
-- (NSArray<NSDictionary<NSString *, id> *> *)buildItemsFromValues:
+- (nullable NSArray<NSDictionary<NSString *, id> *> *)buildItemsFromValues:
         (NSArray<NSDictionary<NSString *, id> *> *)values {
+    if (![values isKindOfClass:NSArray.class]) {
+        return nil;
+    }
+    NSMutableArray<NSString *> *keys = [NSMutableArray arrayWithCapacity:values.count];
+    for (id value in values) {
+        if (![value isKindOfClass:NSDictionary.class] ||
+            !MFWeChatBuilderText(value[@"internalUsername"], NO, 256, 512)) {
+            return nil;
+        }
+        [keys addObject:value[@"internalUsername"]];
+    }
+    return [self buildItemsFromValues:values currentNativeSessionKeys:keys];
+}
+
+- (nullable NSArray<NSDictionary<NSString *, id> *> *)buildItemsFromValues:
+        (NSArray<NSDictionary<NSString *, id> *> *)values
+        currentNativeSessionKeys:(NSArray<NSString *> *)nativeSessionKeys {
+    if (![nativeSessionKeys isKindOfClass:NSArray.class] ||
+        nativeSessionKeys.count > MFQuickReplySessionCountSafetyLimit) {
+        return nil;
+    }
+    NSMutableSet<NSString *> *membership = [NSMutableSet setWithCapacity:nativeSessionKeys.count];
+    for (id key in nativeSessionKeys) {
+        if (!MFWeChatBuilderText(key, NO, 256, 512) || [membership containsObject:key]) {
+            return nil;
+        }
+        [membership addObject:key];
+    }
     if (![values isKindOfClass:NSArray.class] ||
         values.count > MFQuickReplySessionCountSafetyLimit) {
-        return @[];
+        return nil;
     }
     NSSet *requiredKeys = [NSSet setWithArray:@[
         @"internalUsername", @"nickname", @"avatarData", @"ordinal",
@@ -87,6 +115,9 @@ static BOOL MFWeChatBuilderOrdinal(id value, uint32_t *ordinalOut) {
     ]];
     NSMutableArray<NSDictionary<NSString *, id> *> *items =
         [NSMutableArray arrayWithCapacity:values.count];
+    NSMutableArray<NSDictionary *> *acceptedValues = [NSMutableArray array];
+    NSUInteger totalAvatarBytes = 0;
+    NSUInteger selectedCount = 0;
     NSMutableSet<NSString *> *seenUsernames = [NSMutableSet set];
     NSMutableSet<NSNumber *> *seenOrdinals = [NSMutableSet set];
     for (id value in values) {
@@ -100,9 +131,9 @@ static BOOL MFWeChatBuilderOrdinal(id value, uint32_t *ordinalOut) {
             ![[NSSet setWithArray:candidate.allKeys]
                 isEqualToSet:requiredKeys] ||
             !MFWeChatBuilderText(username, NO, 256, 512) ||
+            ![membership containsObject:username] ||
             !MFWeChatBuilderText(nickname, YES, 256, 1024) ||
             ![avatarData isKindOfClass:NSData.class] ||
-            avatarData.length == 0 ||
             avatarData.length > MFQuickReplyAvatarByteLimit ||
             !MFWeChatBuilderOrdinal(candidate[@"ordinal"], &ordinal) ||
             !MFWeChatBuilderBoolean(candidate[@"selected"]) ||
@@ -110,18 +141,36 @@ static BOOL MFWeChatBuilderOrdinal(id value, uint32_t *ordinalOut) {
             !MFWeChatBuilderBoolean(candidate[@"activationAvailable"]) ||
             [seenUsernames containsObject:username] ||
             [seenOrdinals containsObject:@(ordinal)]) {
-            continue;
+            return nil;
         }
+        selectedCount += [candidate[@"selected"] boolValue] ? 1 : 0;
+        if (selectedCount > 1 || avatarData.length >
+            MFQuickReplyAggregateAvatarByteLimit - totalAvatarBytes) {
+            return nil;
+        }
+        totalAvatarBytes += avatarData.length;
         NSData *pseudonym = MFWeChatStableSessionPseudonym(
             self.key, username);
-        NSString *recordID = [self.registry
-            clientRecordIDForNativeSessionKey:username
-            createIfMissing:YES];
-        if (pseudonym.length != 32 || recordID.length != 36) {
-            continue;
+        if (pseudonym.length != 32) {
+            return nil;
         }
         [seenUsernames addObject:username];
         [seenOrdinals addObject:@(ordinal)];
+        NSMutableDictionary *accepted = [candidate mutableCopy];
+        accepted[@"stableSessionPseudonym"] = pseudonym;
+        [acceptedValues addObject:[accepted copy]];
+    }
+    if (![self.registry replaceCurrentNativeSessionKeys:membership.allObjects]) {
+        return nil;
+    }
+    for (NSDictionary *candidate in acceptedValues) {
+        NSString *username = candidate[@"internalUsername"];
+        NSString *nickname = candidate[@"nickname"];
+        NSData *avatarData = candidate[@"avatarData"];
+        NSData *pseudonym = candidate[@"stableSessionPseudonym"];
+        uint32_t ordinal = [candidate[@"ordinal"] unsignedIntValue];
+        NSString *recordID = [self.registry
+            clientRecordIDForNativeSessionKey:username createIfMissing:NO];
         [items addObject:@{
             @"clientRecordID": recordID,
             @"stableSessionPseudonym": pseudonym,

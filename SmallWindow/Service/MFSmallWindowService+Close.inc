@@ -1,63 +1,13 @@
-- (void)requestUnderlayRestorationForKeepAliveCloseBundleIdentifier:
-        (NSString *)bundleIdentifier
-                                                            record:
-        (MFSmallWindowSessionRecord *)record {
-    NSString *underlayBundleIdentifier =
-        record.underlayBundleIdentifier ?: @"";
-    BOOL homeUnderlay = underlayBundleIdentifier.length == 0 ||
-        [underlayBundleIdentifier isEqualToString:
-            @"com.apple.springboard"] ||
-        [underlayBundleIdentifier isEqualToString:bundleIdentifier];
-    if (homeUnderlay) {
-        NSDictionary<NSString *, id> *underlayDetails = nil;
-        __weak typeof(self) weakSelf = self;
-        BOOL issued = MFReturnToHomeScreenWithCompletion(^{
-            dispatch_async(dispatch_get_main_queue(), ^{
-                __strong typeof(weakSelf) self = weakSelf;
-                if (self == nil || !self.keepAliveCloseInFlight) {
-                    return;
-                }
-                [self recordReportEvent:
-                    @"close-underlay-restoration-completed"
-                                  details:@{
-                    @"route": @"home",
-                    @"frontmostBundleIdentifier":
-                        MFFrontmostApplicationBundleIdentifier() ?: @"",
-                    @"completionIsOwnerEvidence": @NO
-                }
-                                 terminal:NO];
-            });
-        }, &underlayDetails);
-        [self recordReportEvent:@"close-underlay-restoration-requested"
-                        details:@{
-            @"route": @"home",
-            @"issued": @(issued),
-            @"underlayBundleIdentifier": underlayBundleIdentifier,
-            @"details": underlayDetails ?: @{},
-            @"requestIsOwnerEvidence": @NO,
-            @"requestedBeforePresenterRelease": @YES
-        }
-                       terminal:NO];
-        return;
-    }
-
-    dispatch_async(self.context.workspaceOpenQueue, ^{
-        BOOL issued = MFOpenApplicationWithSystemWorkspace(
-            underlayBundleIdentifier
-        );
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self recordReportEvent:
-                @"close-underlay-restoration-requested"
-                              details:@{
-                @"route": @"application",
-                @"issued": @(issued),
-                @"underlayBundleIdentifier": underlayBundleIdentifier,
-                @"requestIsOwnerEvidence": @NO,
-                @"requestedBeforePresenterRelease": @YES
-            }
-                             terminal:NO];
-        });
-    });
+- (void)preserveCurrentWorkspaceForKeepAliveCloseBundleIdentifier:
+        (NSString *)bundleIdentifier record:(MFSmallWindowSessionRecord *)record {
+    // Closing or retiring a floating role is not an instruction to activate
+    // the App/Home that happened to be underneath when it was first opened.
+    [self recordReportEvent:@"close-current-workspace-preserved"
+                    details:@{
+        @"bundleIdentifier": bundleIdentifier ?: @"",
+        @"historicalUnderlayIgnored": @(record.underlayBundleIdentifier.length > 0),
+        @"workspaceMutationRequested": @NO
+    } terminal:NO];
 }
 
 - (void)beginKeepAliveCloseForCoordinator:
@@ -67,6 +17,24 @@
                                    reason:(NSString *)reason {
     if (self.context.coordinator != coordinator || session == nil ||
         coordinator.activeSession != session) {
+        return;
+    }
+    if(self.context.presenter != nil && !self.context.presenter.liveDismissalStarted) {
+        self.keepAliveCloseInFlight=YES;
+        __block BOOL continued=NO;
+        __weak typeof(self) weakSelf=self;
+        dispatch_block_t continueClose=^{
+            if(continued)return;
+            continued=YES;
+            __strong typeof(weakSelf) self=weakSelf;
+            if(self.context.coordinator==coordinator && coordinator.activeSession==session)
+                [self beginKeepAliveCloseForCoordinator:coordinator session:session reason:reason];
+        };
+        [self.context.presenter animateLiveDismissalWithCompletion:continueClose];
+        // A paused display or an interrupted visual driver cannot retain the
+        // required close forever. This is a cleanup deadline, not an owner ACK.
+        if(!continued) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.4*NSEC_PER_SEC)),
+            dispatch_get_main_queue(), continueClose);
         return;
     }
     NSString *bundleIdentifier = session.bundleIdentifier ?: @"";
@@ -108,7 +76,7 @@
     MFSmallWindowService *root = self.routerMode ? self : self.router;
     MFSmallWindowSessionRecord *record =
         [root.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
-    [self requestUnderlayRestorationForKeepAliveCloseBundleIdentifier:
+    [self preserveCurrentWorkspaceForKeepAliveCloseBundleIdentifier:
         bundleIdentifier record:record];
     [self recordReportEvent:@"close-owner-transition-started"
                     details:@{
@@ -135,6 +103,8 @@
             self.context.coordinator != coordinator) {
             return;
         }
+        [self.context cancelPendingWorkspaceRestorationWithReason:
+            @"close-owner-release-completed"];
         if (releaseError != nil) {
             MFSmallWindowService *root = self.routerMode ? self : self.router;
             [self.retainedBackgroundTasks removeObjectForKey:
@@ -142,7 +112,7 @@
             [root.retainedBackgroundTasks removeObjectForKey:
                 bundleIdentifier];
             self.context.coordinator = nil;
-            self.context.presenter = nil;
+            [self replacePresenter:nil inContext:self.context];
             self.context.activeHostRevealed = NO;
             self.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
                 MFSmallWindowSurfaceOwnerNone,
@@ -157,6 +127,10 @@
                 @"reason": reason ?: @"unknown",
                 @"releaseError":
                     releaseError.localizedDescription ?: @"",
+                @"backgroundTransition":
+                    [releaseError.userInfo[@"MFSceneSystemBackgroundTransitionDetails"]
+                        isKindOfClass:NSDictionary.class] ?
+                        releaseError.userInfo[@"MFSceneSystemBackgroundTransitionDetails"] : @{},
                 @"originState":
                     MFSmallWindowStateName(originPresentationState),
                 @"visualShellDetachedSynchronously": @YES,
@@ -171,7 +145,7 @@
 
         if (preservedSession != session) {
             self.context.coordinator = nil;
-            self.context.presenter = nil;
+            [self replacePresenter:nil inContext:self.context];
             self.context.activeHostRevealed = NO;
             self.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
                 MFSmallWindowSurfaceOwnerNone,
@@ -196,7 +170,7 @@
 
         id<MFHostedSceneSession> retainedSession = session;
         self.context.coordinator = nil;
-        self.context.presenter = nil;
+        [self replacePresenter:nil inContext:self.context];
         self.context.activeHostRevealed = NO;
         id scene = nil;
         id handle = nil;
@@ -210,18 +184,13 @@
             MFSmallWindowSessionProcessToken(retainedSession);
         NSString *observedProcessToken = unique ?
             MFSmallWindowObjectToken(clientProcess) : retainedProcessToken;
-        NSDictionary<NSString *, id> *sessionSnapshot =
-            [retainedSession respondsToSelector:
-                @selector(diagnosticSnapshot)] ?
-                retainedSession.diagnosticSnapshot : @{};
-        NSDictionary<NSString *, id> *hostDetails =
-            [sessionSnapshot[@"hostDetails"]
-                isKindOfClass:NSDictionary.class] ?
-                sessionSnapshot[@"hostDetails"] : @{};
-        NSDictionary<NSString *, id> *systemBackground =
-            [hostDetails[@"keepAliveSystemBackground"]
-                isKindOfClass:NSDictionary.class] ?
-                hostDetails[@"keepAliveSystemBackground"] : @{};
+        MFScenePreservationResult *preservation = [retainedSession respondsToSelector:@selector(preservationResult)] ?
+            retainedSession.preservationResult : nil;
+        BOOL preservationIdentityExact = [preservation isKindOfClass:MFScenePreservationResult.class] &&
+            preservation.scene == expectedScene && preservation.sceneHandle == expectedHandle &&
+            expectedProcessToken.length > 0 &&
+            [MFSmallWindowObjectToken(preservation.clientProcess) isEqualToString:expectedProcessToken];
+        NSDictionary *systemBackground = preservation.diagnosticSnapshot ?: @{};
         BOOL globalIdentityExact = unique && scene == expectedScene &&
             handle == expectedHandle && expectedProcessToken.length > 0 &&
             [MFSmallWindowObjectToken(clientProcess)
@@ -236,11 +205,18 @@
             [retainedProcessToken isEqualToString:expectedProcessToken];
         BOOL exactIdentity = retainedIdentityExact &&
             (globalIdentityExact || globalIdentityNotEnumerated);
-        BOOL systemBackgroundCommitted =
-            [systemBackground[@"systemBackgroundReadback"] boolValue] &&
-            [systemBackground[@"systemLifecycleReadback"] boolValue] &&
-            [systemBackground[@"exactIdentityPreserved"] boolValue] &&
+        BOOL systemBackgroundCommitted = preservationIdentityExact && preservation.backgroundCommitted &&
+            retainedSession.phase == MFHostedSceneSessionPhaseBackgrounded &&
+            [lifecycle[@"foregroundReadable"] boolValue] && ![lifecycle[@"foreground"] boolValue] &&
+            [lifecycle[@"backgroundedReadable"] boolValue] && [lifecycle[@"backgrounded"] boolValue] &&
             [lifecycle[@"workspaceFullReleased"] boolValue];
+        NSString *currentWorkspaceBundle = nil;
+        BOOL workspaceRetained = preservationIdentityExact &&
+            preservation.disposition == MFScenePreservationDispositionWorkspaceRetained &&
+            MFResolveFrontmostApplication(&currentWorkspaceBundle, NULL) == MFFrontmostApplicationResolutionStateApplication &&
+            [currentWorkspaceBundle isEqualToString:bundleIdentifier] &&
+            [lifecycle[@"foregroundReadable"] boolValue] && [lifecycle[@"foreground"] boolValue] &&
+            [lifecycle[@"backgroundedReadable"] boolValue] && ![lifecycle[@"backgrounded"] boolValue];
         NSDictionary<NSString *, id> *ownerEvidence = @{
             @"identity": identity ?: @{},
             @"lifecycle": lifecycle ?: @{},
@@ -253,12 +229,17 @@
             @"observedProcessToken": observedProcessToken ?: @"",
             @"systemBackground": systemBackground,
             @"systemBackgroundCommitted": @(systemBackgroundCommitted),
+            @"preservationIdentityExact": @(preservationIdentityExact),
+            @"workspaceRetained": @(workspaceRetained),
             @"recurringOwnerPollUsed": @NO
         };
-        if (exactIdentity && systemBackgroundCommitted) {
-            if (bundleIdentifier.length > 0) {
+        if (exactIdentity && (systemBackgroundCommitted || workspaceRetained)) {
+            if (systemBackgroundCommitted && bundleIdentifier.length > 0) {
                 self.retainedBackgroundTasks[bundleIdentifier] =
                     retainedSession;
+            } else {
+                [self.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+                [root.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
             }
             self.context.surfaceLeaseGeneration += 1;
             BOOL surfaceClosed = MFSmallWindowSurfaceLeaseClose(
@@ -287,7 +268,8 @@
                 @"bundleIdentifier": bundleIdentifier,
                 @"snapshot": switcherSnapshot ?: @{},
                 @"switcherOrderMutationAllowed": @NO,
-                @"sceneBackgroundAuthoritativelyCommitted": @YES,
+                @"sceneBackgroundAuthoritativelyCommitted": @(systemBackgroundCommitted),
+                @"workspaceRetained": @(workspaceRetained),
                 @"ownerEvidence": ownerEvidence,
                 @"ownerRetained": @YES,
                 @"supersededByLauncher": @(supersededByLauncher),
@@ -350,6 +332,11 @@
         return;
     }
     if (self.routerMode) {
+        // Explicit close/disable also owns dormant intent, even when no record
+        // exists yet. Mandatory teardown remains in the separate close queue.
+        self.pendingRoleRequest = nil;
+        [self supersedePendingOpenContinuationsWithReason:
+            reason ?: @"external-request"];
         NSArray<MFSmallWindowSessionRecord *> *records =
             self.sessionRegistry.records;
         if (records.count == 0) {
@@ -363,20 +350,22 @@
             records = focused == nil ? @[] : @[focused];
         }
         for (MFSmallWindowSessionRecord *record in records) {
-            [self.pendingCloseRequests addObject:@{
-                @"bundleIdentifier": record.bundleIdentifier,
-                @"reason": reason ?: @"external-request"
-            }];
+            [self enqueueCloseForRecord:record reason:reason];
         }
         if (!self.routerTransitionInFlight) {
             [self beginNextPendingRouterClose];
         }
         return;
     }
-    [self hideStartupPlaceholder];
-    BOOL cancelledBootstrapEvidence =
-        [self cancelAnyBootstrapHandoffWithReason:
-            @"close-active-window"];
+
+    [self finishNotificationRequestWithIdentifier:
+        self.context.notificationRequestIdentifier
+        reason:@"window-close-requested" superseded:NO];
+    // Explicit close now owns terminal cleanup for any replaced open failure.
+    self.context.pendingWorkspaceRestorationCancellation = nil;
+    [self.context cancelPendingWorkspaceRestorationWithReason:
+        @"close-active-window"];
+    [self cancelAnyBootstrapHandoffWithReason:@"close-active-window"];
     BOOL underlayIssuanceCancelled =
         [self.context.underlayWorkspaceIssuanceGate
             cancelBeforeIssuance];
@@ -404,19 +393,10 @@
         self.context.expectedDemotionScene = nil;
         self.context.expectedDemotionHandle = nil;
         self.context.expectedDemotionClientProcess = nil;
-        if (cancelledBootstrapEvidence) {
-            [self restoreExpectedUnderlayAfterBootstrapFailureForBundleIdentifier:
-                    self.context.bundleIdentifier
-                                                       completion:
-                ^(__unused BOOL issued,
-                  __unused NSDictionary<NSString *, id> *details) {
-                [self clearBootstrapUnderlayWithReason:
-                    @"close-without-active-coordinator"];
-            }];
-        } else {
-            [self clearBootstrapUnderlayWithReason:
-                @"close-without-active-coordinator"];
-        }
+        // Explicit close cancels an unfinished open as well. Historical
+        // underlay recovery belongs to open failure, never to this user intent.
+        [self clearBootstrapUnderlayWithReason:
+            @"close-without-active-coordinator"];
         if (self.context.openTransaction.isInFlight) {
             [self.context.openTransaction markCancelledWithReason:
                 @"close-requested-without-active-coordinator"
@@ -463,7 +443,7 @@
     }
     if (coordinator.state == MFSmallWindowStateClosed) {
         self.context.coordinator = nil;
-        self.context.presenter = nil;
+        [self replacePresenter:nil inContext:self.context];
         self.context.activeHostRevealed = NO;
         if (self.context.activeReport != nil) {
             [self recordReportEvent:@"closed"
@@ -543,7 +523,7 @@
                                           self.context.surfaceLeaseBundleIdentifier)}
                        terminal:YES];
         self.context.coordinator = nil;
-        self.context.presenter = nil;
+        [self replacePresenter:nil inContext:self.context];
         self.context.activeHostRevealed = NO;
     }];
 }

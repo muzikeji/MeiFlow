@@ -1,0 +1,152 @@
+#import <Foundation/Foundation.h>
+typedef NSInteger MFSmallWindowMiniAnchorSide;
+#import <dispatch/dispatch.h>
+#import "MFSmallWindowRequestOutcome.h"
+#include <assert.h>
+static BOOL MFSmallWindowPreferenceBool(NSString *key,BOOL fallback){(void)key;return fallback;}
+#import "MFSmallWindowRequest.h"
+static NSUInteger transportCancellationCalls;
+@interface MFPlatformQuickReplyTransport : NSObject
++ (BOOL)cancelPendingRequestForBundleIdentifier:(NSString *)bundle requestIdentifier:(NSString *)request;
+@end
+@implementation MFPlatformQuickReplyTransport
++ (BOOL)cancelPendingRequestForBundleIdentifier:(NSString *)bundle requestIdentifier:(NSString *)request {
+    assert([bundle isEqual:@"app.A"] && [request isEqual:@"native-request"]);
+    transportCancellationCalls += 1;
+    return YES;
+}
+@end
+@interface Request:NSObject
+@property NSUInteger source;
+@end
+@implementation Request @end
+@interface Presenter:NSObject
+@property(copy) void(^restoreRequestHandler)(void);
+- (void)clearNotificationFailureMessage;
+- (void)presentNotificationConversationFailure;
+@end
+@implementation Presenter
+- (void)clearNotificationFailureMessage {}
+- (void)presentNotificationConversationFailure {}
+@end
+@interface MFSmallWindowShellPresenter:NSObject
++ (void)announceNotificationWindowFailure;
+@end
+@implementation MFSmallWindowShellPresenter
++ (void)announceNotificationWindowFailure {}
+@end
+@interface MFSmallWindowCoordinator : NSObject
+@property(strong) Request *activeRequest;
+@property(nonatomic,assign) NSUInteger state;
+@end
+@implementation MFSmallWindowCoordinator @end
+@interface MFSmallWindowSessionContext : NSObject
+@property(nonatomic,copy) NSString *bundleIdentifier;
+@property(nonatomic,copy) NSString *notificationRequestIdentifier;
+@property(nonatomic,copy) NSString *notificationActivationTransportRequestIdentifier;
+@property(nonatomic,copy) NSString *pendingNotificationConversationIdentifier;
+@property(nonatomic,assign) NSUInteger notificationConversationActivationGeneration;
+@property(nonatomic,assign,getter=isTransitionInFlight) BOOL transitionInFlight;
+@property(nonatomic,strong) MFSmallWindowCoordinator *coordinator;
+@property(strong) Presenter *presenter;
+@end
+@implementation MFSmallWindowSessionContext @end
+@interface MFSmallWindowSessionRecord:NSObject
+@property(strong) MFSmallWindowSessionContext *sessionContext;
+@property(getter=isTransitionInFlight) BOOL transitionInFlight;
+@end
+@implementation MFSmallWindowSessionRecord @end
+@interface Registry:NSObject
+- (MFSmallWindowSessionRecord *)recordForBundleIdentifier:(NSString *)bundle;
+@end
+@implementation Registry
+- (MFSmallWindowSessionRecord *)recordForBundleIdentifier:(NSString *)bundle {(void)bundle;return nil;}
+@end
+@interface MFSmallWindowInteractiveShrink:NSObject
+@property(copy) NSString *bundleIdentifier;
+@end
+@implementation MFSmallWindowInteractiveShrink @end
+@interface MFSmallWindowService : NSObject
+@property(strong) MFSmallWindowInteractiveShrink *interactiveShrink;
+@property NSInteger pendingInitialMiniAnchorSide;
+@property(copy) NSString *pendingInitialMiniBundleIdentifier;
+@property(strong) Registry *sessionRegistry;
+@property(nonatomic,copy) NSDictionary *pendingRoleRequest,*pendingLauncherIntent;
+@property NSUInteger pendingLauncherIntentGeneration;
+@property(nonatomic,assign) BOOL routerMode;
+@property(nonatomic,assign) BOOL started;
+@property(nonatomic,assign) BOOL routerTransitionInFlight;
+@property(nonatomic,strong) MFSmallWindowService *router;
+@property(nonatomic,strong) MFSmallWindowSessionContext *context;
+@property(nonatomic,strong) NSMutableArray<NSDictionary *> *pendingOpenRequests;
+@property(nonatomic,strong) NSMutableDictionary<NSString *, MFSmallWindowService *> *workersByBundle;
+@property(nonatomic,strong) MFSmallWindowRequestOutcome *activeNotificationOutcome;
+@property(nonatomic,copy) void (^notificationOutcomeHandler)(NSDictionary<NSString *, id> *);
+@property(nonatomic,copy) NSString *routedRequestIdentifier;
+@property(nonatomic,copy) NSString *routedConversationIdentifier;
+- (void)openBundleIdentifier:(NSString*)bundle fromSource:(MFSmallWindowRequestSource)source;
+- (void)routeOpenBundleIdentifier:(NSString*)bundle fromSource:(MFSmallWindowRequestSource)source;
+- (void)performOpenBundleIdentifier:(NSString*)bundle fromSource:(MFSmallWindowRequestSource)source;
+- (void)drainPendingRouterRequest;
+- (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary*)request;
+- (void)installRestoreHandler:(Presenter*)presenter;
+- (void)routeOpenBundleIdentifier:(NSString *)bundle fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString *)conversation;
+- (void)routeOpenBundleIdentifier:(NSString *)bundle fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString *)conversation notificationRequestIdentifier:(NSString *)requestIdentifier;
+- (void)routeOpenBundleIdentifier:(NSString *)bundle fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString *)conversation notificationRequestIdentifier:(NSString *)requestIdentifier operationRequestIdentifier:(NSString *)operationIdentifier;
+@end
+@interface MFSmallWindowService (Outcomes)
+- (void)publishNotificationRequestOutcome:(MFSmallWindowRequestOutcome *)outcome;
+- (void)finishNotificationRequestWithIdentifier:(NSString *)identifier reason:(NSString *)reason superseded:(BOOL)superseded;
+- (void)commitNotificationRequestForWorker:(MFSmallWindowService *)worker;
+- (void)finishNotificationConversationForWorker:(MFSmallWindowService *)worker requestIdentifier:(NSString *)identifier success:(BOOL)success reason:(NSString *)reason;
+@end
+@implementation MFSmallWindowService
+- (NSString*)floatingIntentDeferralReason{return @"";}
+/* SUPERSEDE */
+
+- (void)performOpenBundleIdentifier:(NSString*)bundle fromSource:(MFSmallWindowRequestSource)source{(void)bundle;(void)source;abort();}
+- (void)drainPendingRouterRequest{}
+- (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary*)request{[self.pendingOpenRequests addObject:request];return YES;}
+- (void)routeOpenBundleIdentifier:(NSString*)bundle fromSource:(MFSmallWindowRequestSource)source{[self routeOpenBundleIdentifier:bundle fromSource:source conversationIdentifier:nil notificationRequestIdentifier:nil];}
+- (BOOL)validateCallbackContext:(MFSmallWindowSessionContext*)context generation:(NSUInteger)generation coordinator:(MFSmallWindowCoordinator*)coordinator{return self.context==context && self.context.coordinator==coordinator && generation==1;}
+- (void)installRestoreHandler:(Presenter*)presenter {
+ __weak typeof(self) weakSelf=self;
+ __weak MFSmallWindowSessionContext *weakCallbackContext=self.context;
+ __weak MFSmallWindowCoordinator *weakCallbackCoordinator=self.context.coordinator;
+ NSUInteger callbackGeneration=1;
+/* RESTORE_CALLBACK */
+}
+/* PUBLIC_OPEN */
+- (void)routeOpenBundleIdentifier:(NSString *)bundle fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString *)conversation {
+    (void)bundle; (void)source; (void)conversation;
+}
+- (void)routeOpenBundleIdentifier:(NSString *)bundleIdentifier
+                        fromSource:(MFSmallWindowRequestSource)source
+            conversationIdentifier:(NSString *)conversationIdentifier
+     notificationRequestIdentifier:(NSString *)requestIdentifier {
+    NSString *operationIdentifier=NSUUID.UUID.UUIDString;
+/* OPEN_ADMISSION */
+    self.routedRequestIdentifier=requestIdentifier;
+    self.routedConversationIdentifier=conversationIdentifier;
+}
+- (void)routeOpenBundleIdentifier:(NSString *)bundle fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString *)conversation notificationRequestIdentifier:(NSString *)requestIdentifier operationRequestIdentifier:(NSString *)operationIdentifier {
+    (void)operationIdentifier; [self routeOpenBundleIdentifier:bundle fromSource:source conversationIdentifier:conversation notificationRequestIdentifier:requestIdentifier];
+}
+
+/* OUTCOME_HELPERS */
+
+@end
+
+int main(void){@autoreleasepool{
+ MFSmallWindowService*root=[MFSmallWindowService new];root.routerMode=YES;root.started=YES;root.pendingOpenRequests=[NSMutableArray new];root.workersByBundle=[NSMutableDictionary new];
+ MFSmallWindowRequestOutcome*old=[[MFSmallWindowRequestOutcome alloc]initWithRequestIdentifier:NSUUID.UUID.UUIDString bundleIdentifier:@"app.A" goal:MFSmallWindowRequestGoalConversationWindow];[old markWindowCommitted];root.activeNotificationOutcome=old;
+ MFSmallWindowService*a=[MFSmallWindowService new];a.context=[MFSmallWindowSessionContext new];a.context.bundleIdentifier=@"app.A";a.context.notificationRequestIdentifier=old.requestIdentifier;a.context.notificationActivationTransportRequestIdentifier=@"native-request";a.context.pendingNotificationConversationIdentifier=@"challenge.A";root.workersByBundle[@"app.A"]=a;
+ MFSmallWindowService*b=[MFSmallWindowService new];b.router=root;b.context=[MFSmallWindowSessionContext new];b.context.bundleIdentifier=@"app.B";b.context.coordinator=[MFSmallWindowCoordinator new];
+ Request*notificationOrigin=[Request new];notificationOrigin.source=MFSmallWindowRequestSourceNotificationAction;b.context.coordinator.activeRequest=notificationOrigin;root.workersByBundle[@"app.B"]=b;
+ Presenter*p=[Presenter new];[b installRestoreHandler:p];p.restoreRequestHandler();
+ assert(root.activeNotificationOutcome==nil && old.terminal && transportCancellationCalls==1 && !a.context.pendingNotificationConversationIdentifier);
+ puts("PASS restoring a notification-origin Mini cancels the older notification command");
+ Request*gestureOrigin=[Request new];gestureOrigin.source=MFSmallWindowRequestSourceEdgeGesture;b.context.coordinator.activeRequest=gestureOrigin;p.restoreRequestHandler();
+ assert(root.activeNotificationOutcome==nil && old.terminal && transportCancellationCalls==1);
+ puts("PASS origin does not change user-restore cancellation semantics or repeat native cancellation");
+}}

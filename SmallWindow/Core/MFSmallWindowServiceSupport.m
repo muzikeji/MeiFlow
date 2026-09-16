@@ -339,6 +339,7 @@ NSDictionary<NSString *, id> *MFCompactSurfaceBindingDiagnostics(
             @"shellHostMatchesExpectedHost", @"hostAttachedToShell",
             @"hostWindowMatchesOverlay", @"hostWindowSceneMatchesOverlay",
             @"hostVisibleGeometry", @"hostLayerVisible",
+            @"hostGeometryAvailable", @"restoringOffscreenGeometry",
             @"structuralBindingValid",
             @"clientSurfaceEvidenceAvailable", @"clientSurfaceLive",
             @"prioritizedPresenterEvidenceAvailable",

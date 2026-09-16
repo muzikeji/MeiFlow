@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+MF_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+MF_TMP=$(mktemp -d /private/tmp/mf-scene-destruction.XXXXXX)
+trap 'rm -rf "$MF_TMP"' EXIT HUP INT TERM
+python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PY'
+from pathlib import Path
+import sys
+r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Service/MFSmallWindowService+RoleContracts.inc').read_text();end=s.index('\n- (BOOL)validateFloatingContractForWorker:')
+out.write_text((r/'tests/MFSceneDestructionLifetimeTests.m.in').read_text().replace('/* INVALIDATION */',s[:end]))
+PY
+cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT/SmallWindow/Core" "$MF_TMP/test.m" -o "$MF_TMP/test"
+if [ "$#" -eq 0 ]; then set -- duplicate-destroy stale-cleanup retained-replaced router-replaced claim-before-recovery current duplicate-completion; fi
+for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done

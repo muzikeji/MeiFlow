@@ -2,6 +2,7 @@
     Filter = {
         Bundles = (
             "com.apple.springboard",
+            "com.apple.Preferences",
             "com.apple.UIKit",
             "com.tencent.mqq.notificationService",
             "com.tencent.xin.WeChatNotificationServiceExtension"

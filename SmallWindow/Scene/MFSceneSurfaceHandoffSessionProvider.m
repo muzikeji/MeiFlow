@@ -5,6 +5,7 @@
 #import "MFSceneSurfaceHandoff.h"
 #import "MFSceneSurfaceHandoffRegistry.h"
 #import "MFSceneSurfaceHandoffSession.h"
+#import "MFSceneOwnerHandoffController.h"
 #import "MFSceneSurfaceContainerView.h"
 #import "MFSmallWindowRequest.h"
 
@@ -170,6 +171,23 @@ static id MFHandoffProviderExactClassObjectGetter(Class receiver,
                   surfaceContainer.orientationNormalizationTransform));
         completion(session, nil);
     }];
+    // Register the consumer first, then refresh bounded source preparation.
+    // A fullscreen return may have assigned its native presenter while the old
+    // floating handoff was still claimed; that skipped assignment is not reusable.
+    if (self.preparing) {
+        [[MFSceneOwnerHandoffController sharedController] refreshSourceForExactScene:self.expectedScene];
+        // A ready source may predate this request and receive no new owner
+        // assignment. The exact pending consumer owns activation; optional
+        // visual-source capture must not leave it waiting for a nonexistent event.
+        // Newly queued presenter construction runs before this activation turn.
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!self.preparing) return;
+            BOOL claimed = [[MFSceneOwnerHandoffController sharedController]
+                activatePreparedHandoffForExactScene:self.expectedScene];
+            NSLog(@"[MeiFlow] small-window handoff stage=consumer-prepared-activation scene=%p claimedSynchronously=%d stillPreparing=%d",
+                (__bridge void *)self.expectedScene, claimed, self.preparing);
+        });
+    }
 }
 
 @end

@@ -1,3 +1,4 @@
+#import "Runtime/MFCandidateIdentity.h"
 #import "MFNormalAppLaunchObserver.h"
 
 #import <UIKit/UIKit.h>
@@ -497,6 +498,7 @@ static void MFNormalLaunchObservationCallback(
     NSMutableDictionary<NSString *, id> *report = [@{
         @"schemaVersion": MFMeiFlowReportSchema,
         @"packageVersion": MFMeiFlowVersion,
+        @"candidateIdentity": MFMeiFlowCandidateIdentity(),
         @"businessLogicBaseline": @"system-owner-scene-provider-and-same-scene-surface-handoff",
         @"observationIdentifier": self.activeGeneration ?: @"",
         @"status": status,

@@ -1,9 +1,11 @@
+#import "MFSystemGestureABI.h"
 #import "MFFullscreenShrinkGestureRecognizer.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>
 
 #import "MFFullscreenShrinkGestureGeometry.h"
+#import "MFSmallWindowTransitionGeometry.h"
 #import "MFSmallWindowEnvironment.h"
 
 static CGFloat const MFFullscreenShrinkDefaultBottomBandHeight = 44.0;
@@ -11,42 +13,11 @@ static CGFloat const MFFullscreenShrinkDefaultExcludedCornerRadius = 84.0;
 static NSTimeInterval const MFFullscreenShrinkAssertionSoftWatchdog = 2.5;
 static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
 
-static NSString *MFFullscreenShrinkMethodTypes(Method method) {
-    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
-    return types == NULL ? @"" : [NSString stringWithUTF8String:types];
-}
+#define MFFullscreenShrinkMethodTypes MFSystemGestureMethodTypes
+#define MFFullscreenShrinkObjectGetter MFSystemGestureObjectGetter
+#define MFFullscreenShrinkTwoObjectObjectMethod MFSystemGestureTwoObjectObjectMethod
+#define MFFullscreenShrinkVoidNoArgumentMethod MFSystemGestureVoidNoArgumentMethod
 
-static BOOL MFFullscreenShrinkObjectGetter(Method method) {
-    if (method == NULL) {
-        return NO;
-    }
-    NSMethodSignature *signature = [NSMethodSignature
-        signatureWithObjCTypes:method_getTypeEncoding(method)];
-    return signature != nil && signature.numberOfArguments == 2 &&
-        signature.methodReturnType[0] == '@';
-}
-
-static BOOL MFFullscreenShrinkTwoObjectObjectMethod(Method method) {
-    if (method == NULL) {
-        return NO;
-    }
-    NSMethodSignature *signature = [NSMethodSignature
-        signatureWithObjCTypes:method_getTypeEncoding(method)];
-    return signature != nil && signature.numberOfArguments == 4 &&
-        signature.methodReturnType[0] == '@' &&
-        [signature getArgumentTypeAtIndex:2][0] == '@' &&
-        [signature getArgumentTypeAtIndex:3][0] == '@';
-}
-
-static BOOL MFFullscreenShrinkVoidNoArgumentMethod(Method method) {
-    if (method == NULL) {
-        return NO;
-    }
-    NSMethodSignature *signature = [NSMethodSignature
-        signatureWithObjCTypes:method_getTypeEncoding(method)];
-    return signature != nil && signature.numberOfArguments == 2 &&
-        signature.methodReturnType[0] == 'v';
-}
 
 @interface MFFullscreenShrinkGestureRecognizer ()
 
@@ -56,13 +27,19 @@ static BOOL MFFullscreenShrinkVoidNoArgumentMethod(Method method) {
 @property (nonatomic, assign, readwrite) CGPoint displayStartPoint;
 @property (nonatomic, assign, readwrite) CGPoint displayPoint;
 @property (nonatomic, assign, readwrite) CGPoint displayTranslation;
+@property (nonatomic, assign, readwrite) CGPoint displayVelocity;
 @property (nonatomic, assign, readwrite) CGRect displayBounds;
+@property (nonatomic, assign) CGAffineTransform displayToFixedTransform;
 @property (nonatomic, assign, readwrite) BOOL candidateActive;
 @property (nonatomic, assign, readwrite) BOOL intentCommitted;
 @property (nonatomic, assign) CGFloat bottomBandHeight;
 @property (nonatomic, assign) CGFloat excludedCornerRadius;
 @property (nonatomic, strong, nullable) id systemGestureDisableAssertion;
 @property (nonatomic, assign) NSUInteger assertionGeneration;
+@property (nonatomic, assign) CGPoint lastSamplePoint;
+@property (nonatomic, assign) NSTimeInterval lastSampleTimestamp;
+@property (nonatomic, assign) NSTimeInterval lastProgressLogTimestamp;
+@property (nonatomic, assign) NSUInteger progressSampleSequence;
 @property (nonatomic, assign) NSUInteger acceptedCandidateCount;
 @property (nonatomic, assign) NSUInteger committedIntentCount;
 @property (nonatomic, assign) NSUInteger rejectedIntentCount;
@@ -119,47 +96,34 @@ static BOOL MFFullscreenShrinkVoidNoArgumentMethod(Method method) {
     return self;
 }
 
+- (NSUInteger)intentSequence { return self.committedIntentCount; }
+
 - (BOOL)assertionActive {
     return self.systemGestureDisableAssertion != nil;
 }
 
 - (CGRect)currentMainDisplayBounds {
-    UIWindowScene *scene = MFMainSpringBoardWindowScene();
-    CGRect bounds = scene == nil ? UIScreen.mainScreen.bounds :
-        scene.coordinateSpace.bounds;
-    if (CGRectIsEmpty(bounds)) {
-        bounds = UIScreen.mainScreen.bounds;
-    }
-    return CGRectMake(0.0, 0.0,
-                      CGRectGetWidth(bounds), CGRectGetHeight(bounds));
+    return UIScreen.mainScreen.coordinateSpace.bounds;
 }
 
 - (CGPoint)displayPointForTouch:(UITouch *)touch {
-    UIWindow *window = touch.window;
-    CGPoint point = [touch locationInView:window];
-    self.touchWindowClass = window == nil ? @"" :
-        NSStringFromClass(window.class);
-    self.touchWindowBounds = window == nil ? @"" :
-        NSStringFromCGRect(window.bounds);
-    self.touchWindowSceneClass = window.windowScene == nil ? @"" :
-        NSStringFromClass(window.windowScene.class);
-    UIWindowScene *mainScene = MFMainSpringBoardWindowScene();
-    if (window != nil && mainScene != nil) {
-        @try {
-            point = [mainScene.coordinateSpace
-                convertPoint:point
-                fromCoordinateSpace:window];
-            self.coordinateConversionRoute =
-                @"touch-window-to-main-display-coordinate-space";
-        } @catch (NSException *exception) {
-            self.coordinateConversionRoute =
-                @"touch-window-local-fallback-after-conversion-exception";
-            self.assertionExceptionName = exception.name ?: @"";
-        }
-    } else {
-        self.coordinateConversionRoute = @"touch-window-local-fallback";
+    UIWindow *window = touch.window ?: touch.view.window;
+    self.touchWindowClass = window == nil ? @"" : NSStringFromClass(window.class);
+    self.touchWindowBounds = window == nil ? @"" : NSStringFromCGRect(window.bounds);
+    self.touchWindowSceneClass = window.windowScene == nil ? @"" : NSStringFromClass(window.windowScene.class);
+    if (window == nil || window.screen != UIScreen.mainScreen) {
+        self.coordinateConversionRoute=@"physical-display-unavailable";
+        return CGPointMake(NAN,NAN);
     }
-    return point;
+    @try {
+        self.coordinateConversionRoute=@"touch-window-to-physical-display";
+        return [window convertPoint:[touch locationInView:window]
+            toCoordinateSpace:UIScreen.mainScreen.coordinateSpace];
+    } @catch (NSException *exception) {
+        self.coordinateConversionRoute=@"physical-display-conversion-failed";
+        self.assertionExceptionName=exception.name ?: @"";
+        return CGPointMake(NAN,NAN);
+    }
 }
 
 - (void)updateDisplayPointForTouch:(UITouch *)touch {
@@ -167,11 +131,54 @@ static BOOL MFFullscreenShrinkVoidNoArgumentMethod(Method method) {
         return;
     }
     CGPoint point = [self displayPointForTouch:touch];
+    BOOL basisMatches = CGRectEqualToRect(self.displayBounds, [self currentMainDisplayBounds]) &&
+        CGAffineTransformEqualToTransform(self.displayToFixedTransform, [self currentDisplayToFixedTransform]);
+    if (!basisMatches || !isfinite(point.x) || !isfinite(point.y)) {
+        // Do not subtract points expressed in different display orientations.
+        // Once committed, only end input tracking; the existing handoff still
+        // owns its separate business completion.
+        self.candidateActive = NO;
+        if (self.intentCommitted) [self invalidateSystemGestureDisableAssertion];
+        self.state = self.intentCommitted ? UIGestureRecognizerStateCancelled : UIGestureRecognizerStateFailed;
+        [self emitEvent:@"fullscreen-shrink-input-basis-invalidated" details:@{
+            @"committed": @(self.intentCommitted), @"basisMatches": @(basisMatches)
+        }];
+        return;
+    }
     self.displayPoint = point;
+    NSTimeInterval timestamp = touch.timestamp;
+    NSTimeInterval delta = timestamp - self.lastSampleTimestamp;
+    if (delta > 0.001) {
+        self.displayVelocity = CGPointMake(
+            (point.x - self.lastSamplePoint.x) / delta,
+            (point.y - self.lastSamplePoint.y) / delta);
+    }
+    self.lastSamplePoint = point;
+    self.lastSampleTimestamp = timestamp;
     self.displayTranslation = CGPointMake(
         point.x - self.displayStartPoint.x,
         point.y - self.displayStartPoint.y
     );
+}
+
+- (CGAffineTransform)currentDisplayToFixedTransform {
+    id<UICoordinateSpace> display = UIScreen.mainScreen.coordinateSpace;
+    id<UICoordinateSpace> fixed = UIScreen.mainScreen.fixedCoordinateSpace;
+    CGAffineTransform invalid = CGAffineTransformMake(NAN,NAN,NAN,NAN,NAN,NAN);
+    if (display == nil || fixed == nil) return invalid;
+    @try {
+        CGPoint origin = [display convertPoint:CGPointZero toCoordinateSpace:fixed];
+        CGPoint x = [display convertPoint:CGPointMake(1,0) toCoordinateSpace:fixed];
+        CGPoint y = [display convertPoint:CGPointMake(0,1) toCoordinateSpace:fixed];
+        CGAffineTransform transform = CGAffineTransformMake(x.x-origin.x,x.y-origin.y,
+            y.x-origin.x,y.y-origin.y,origin.x,origin.y);
+        if (!isfinite(transform.a) || !isfinite(transform.b) || !isfinite(transform.c) ||
+            !isfinite(transform.d) || !isfinite(transform.tx) || !isfinite(transform.ty) ||
+            fabs(transform.a*transform.d-transform.b*transform.c)<0.0001) return invalid;
+        return transform;
+    } @catch (__unused NSException *exception) {
+        return invalid;
+    }
 }
 
 - (void)emitEvent:(NSString *)event
@@ -181,6 +188,41 @@ static BOOL MFFullscreenShrinkVoidNoArgumentMethod(Method method) {
     if (handler != nil && event.length > 0) {
         handler(event, details ?: @{});
     }
+}
+
+- (void)emitProgressSample {
+    if (!self.candidateActive) return;
+    CGFloat travel = MAX(1.0, self.displayStartPoint.y -
+        CGRectGetHeight(self.displayBounds) * 0.22);
+    double rawProgress = fmin(fmax(-self.displayTranslation.y / travel, 0), 1);
+    double easedProgress = MFSmallWindowInteractiveProgress(
+        -self.displayTranslation.y, -self.displayVelocity.y, travel);
+    double trackingProgress = MFSmallWindowInteractiveTrackingProgress(
+        -self.displayTranslation.y, travel);
+    NSTimeInterval timestamp = self.lastSampleTimestamp;
+    self.progressSampleSequence += 1;
+    BOOL terminal = self.state == UIGestureRecognizerStateEnded ||
+        self.state == UIGestureRecognizerStateCancelled ||
+        self.state == UIGestureRecognizerStateFailed;
+    if (!terminal && self.progressSampleSequence > 1 &&
+        timestamp - self.lastProgressLogTimestamp < 0.05) return;
+    self.lastProgressLogTimestamp = timestamp;
+    NSString *side = self.targetSide == MFFullscreenShrinkTargetSideLeft ?
+        @"left" : (self.targetSide == MFFullscreenShrinkTargetSideRight ?
+            @"right" : @"none");
+    [self emitEvent:@"fullscreen-shrink-progress" details:@{
+        @"rawTranslation": NSStringFromCGPoint(self.displayTranslation),
+        @"displayVelocity": NSStringFromCGPoint(self.displayVelocity),
+        @"rawProgress": @(rawProgress),
+        @"easedProgress": @(easedProgress),
+        @"trackingProgress": @(trackingProgress),
+        @"recognizerState": @(self.state),
+        @"intentCommitted": @(self.intentCommitted),
+        @"targetSide": side,
+        @"sampleSequence": @(self.progressSampleSequence),
+        @"sampleIntervalSeconds": @0.05,
+        @"identityLogged": @NO
+    }];
 }
 
 - (void)invalidateSystemGestureDisableAssertion {
@@ -336,9 +378,15 @@ static BOOL MFFullscreenShrinkVoidNoArgumentMethod(Method method) {
     if (!eligible) {
         return NO;
     }
+    CGAffineTransform displayToFixed = [self currentDisplayToFixedTransform];
+    if (!isfinite(displayToFixed.a)) return NO;
     self.displayBounds = bounds;
+    self.displayToFixedTransform = displayToFixed;
     self.displayStartPoint = point;
     self.displayPoint = point;
+    self.displayVelocity = CGPointZero;
+    self.lastSamplePoint = point;
+    self.lastSampleTimestamp = touch.timestamp;
     self.displayTranslation = CGPointZero;
     self.latchedBundleIdentifier = bundleIdentifier;
     self.targetSide = MFFullscreenShrinkTargetSideNone;
@@ -392,6 +440,17 @@ static BOOL MFFullscreenShrinkVoidNoArgumentMethod(Method method) {
         intent != MFFullscreenShrinkIntentCommitRight) {
         return;
     }
+    MFFullscreenShrinkTargetBundleProvider provider = self.targetBundleProvider;
+    NSString *currentTarget = provider == nil ? nil : provider();
+    if (![currentTarget isEqualToString:self.latchedBundleIdentifier]) {
+        self.candidateActive = NO;
+        self.rejectedIntentCount += 1;
+        self.state = UIGestureRecognizerStateFailed;
+        [self emitEvent:@"fullscreen-shrink-target-changed-before-ownership" details:@{
+            @"assertionWasAcquired": @NO
+        }];
+        return;
+    }
     self.targetSide = intent == MFFullscreenShrinkIntentCommitLeft
         ? MFFullscreenShrinkTargetSideLeft
         : MFFullscreenShrinkTargetSideRight;
@@ -418,9 +477,11 @@ static BOOL MFFullscreenShrinkVoidNoArgumentMethod(Method method) {
 - (void)touchesMoved:(NSSet<UITouch *> *)touches
             withEvent:(__unused UIEvent *)event {
     [self updateDisplayPointForTouch:touches.anyObject];
+    if (!self.candidateActive) return;
     [self evaluateCurrentMotion];
+    [self emitProgressSample];
     if (self.intentCommitted &&
-        self.state == UIGestureRecognizerStateBegan) {
+        (self.state == UIGestureRecognizerStateBegan || self.state == UIGestureRecognizerStateChanged)) {
         self.state = UIGestureRecognizerStateChanged;
     }
 }
@@ -428,11 +489,14 @@ static BOOL MFFullscreenShrinkVoidNoArgumentMethod(Method method) {
 - (void)touchesEnded:(NSSet<UITouch *> *)touches
             withEvent:(__unused UIEvent *)event {
     [self updateDisplayPointForTouch:touches.anyObject];
+    if (!self.candidateActive) return;
     [self evaluateCurrentMotion];
+    if (!self.candidateActive) return;
     if (self.intentCommitted &&
         (self.state == UIGestureRecognizerStateBegan ||
          self.state == UIGestureRecognizerStateChanged)) {
         self.state = UIGestureRecognizerStateEnded;
+        [self emitProgressSample];
         [self invalidateSystemGestureDisableAssertion];
         return;
     }
@@ -451,6 +515,7 @@ static BOOL MFFullscreenShrinkVoidNoArgumentMethod(Method method) {
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches
                 withEvent:(__unused UIEvent *)event {
     [self updateDisplayPointForTouch:touches.anyObject];
+    if (!self.candidateActive) return;
     if (self.intentCommitted &&
         (self.state == UIGestureRecognizerStateBegan ||
          self.state == UIGestureRecognizerStateChanged)) {
@@ -511,6 +576,11 @@ static BOOL MFFullscreenShrinkVoidNoArgumentMethod(Method method) {
     self.displayStartPoint = CGPointZero;
     self.displayPoint = CGPointZero;
     self.displayTranslation = CGPointZero;
+    self.displayVelocity = CGPointZero;
+    self.lastSamplePoint = CGPointZero;
+    self.lastSampleTimestamp = 0;
+    self.lastProgressLogTimestamp = 0;
+    self.progressSampleSequence = 0;
 }
 
 - (void)dealloc {

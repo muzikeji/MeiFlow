@@ -16,7 +16,7 @@ typedef void (^MFFullscreenShrinkInteractionHandler)(
     NSDictionary<NSString *, id> *details
 );
 
-// Fixed direct Fullscreen -> Mini recognizer. Unlike the bottom-corner launcher
+// Direct Fullscreen -> Mini recognizer in physical display coordinates. Unlike the bottom-corner launcher
 // recognizer, this object deliberately remains Possible without a system-
 // gesture assertion while the path could still be an ordinary Home swipe. It
 // takes ownership only after a conservative diagonal classifier has selected
@@ -24,6 +24,7 @@ typedef void (^MFFullscreenShrinkInteractionHandler)(
 @interface MFFullscreenShrinkGestureRecognizer
     : UIGestureRecognizer <UIGestureRecognizerDelegate>
 
+@property (nonatomic, assign, readonly) NSUInteger intentSequence;
 @property (nonatomic, copy, nullable) MFFullscreenShrinkTargetBundleProvider
     targetBundleProvider;
 @property (nonatomic, copy, nullable) MFFullscreenShrinkInteractionHandler
@@ -34,6 +35,7 @@ typedef void (^MFFullscreenShrinkInteractionHandler)(
 @property (nonatomic, assign, readonly) CGPoint displayStartPoint;
 @property (nonatomic, assign, readonly) CGPoint displayPoint;
 @property (nonatomic, assign, readonly) CGPoint displayTranslation;
+@property (nonatomic, assign, readonly) CGPoint displayVelocity;
 @property (nonatomic, assign, readonly) CGRect displayBounds;
 @property (nonatomic, assign, readonly) BOOL candidateActive;
 @property (nonatomic, assign, readonly) BOOL intentCommitted;

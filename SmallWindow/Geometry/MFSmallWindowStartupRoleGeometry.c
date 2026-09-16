@@ -31,10 +31,14 @@ MFSmallWindowStartupRoleGeometry MFSmallWindowResolveStartupRoleGeometry(
     double shellHeight = presentation.shellSize.height * scale;
     double contentWidth = presentation.contentSize.width * scale;
     double contentHeight = presentation.contentSize.height * scale;
-    // Content occupies the top of the Shell; the bottom chrome remains below
-    // it. Therefore the launch card center is offset upward from shellCenter.
+    // Content starts at the shell origin. Only portrait content on a landscape
+    // workspace puts chrome at the right; landscape content uses the bottom.
+    bool rightChrome = MFSmallWindowUsesRightSideChrome(
+        presentation.displayLandscape, presentation.targetLandscape);
+    double contentCenterX = shellCenter.x -
+        (rightChrome ? presentation.chromeHeight * scale * 0.5 : 0.0);
     double contentCenterY = shellCenter.y -
-        presentation.chromeHeight * scale * 0.5;
+        (rightChrome ? 0.0 : presentation.chromeHeight * scale * 0.5);
 
     result.valid = isfinite(shellCenter.x) &&
         isfinite(shellCenter.y) && isfinite(contentCenterY) &&
@@ -48,10 +52,10 @@ MFSmallWindowStartupRoleGeometry MFSmallWindowResolveStartupRoleGeometry(
     result.targetLandscape = presentation.targetLandscape;
     result.contentSize = presentation.contentSize;
     result.contentCenter = (MFSmallWindowGeometryPoint){
-        shellCenter.x, contentCenterY
+        contentCenterX, contentCenterY
     };
     result.contentVisualFrame = (MFSmallWindowGeometryRect){
-        shellCenter.x - contentWidth * 0.5,
+        contentCenterX - contentWidth * 0.5,
         contentCenterY - contentHeight * 0.5,
         contentWidth,
         contentHeight

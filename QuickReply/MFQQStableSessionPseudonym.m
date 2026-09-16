@@ -1,4 +1,5 @@
 #import "MFQQStableSessionPseudonym.h"
+#import "MFQQNativeSessionIdentity.h"
 
 #import <CommonCrypto/CommonDigest.h>
 #import <CommonCrypto/CommonHMAC.h>
@@ -292,15 +293,8 @@ NSData *MFQQStableSessionPseudonym(NSData *key,
                                    int32_t chatType,
                                    NSString *peerUID,
                                    int64_t peerUIN) {
-    NSData *peerUIDData = [peerUID
-        dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
-    if (key.length != MFQQPseudonymKeyLength ||
-        (chatType != 1 && chatType != 2) || peerUIN <= 0 ||
-        ![peerUID isKindOfClass:NSString.class] || peerUID.length < 8 ||
-        peerUID.length > 128 || peerUIDData.length == 0 ||
-        peerUIDData.length > 256 ||
-        [peerUID rangeOfCharacterFromSet:
-            NSCharacterSet.controlCharacterSet].location != NSNotFound) {
+    NSData *peerUIDData = MFQQValidatedNativeUIDData(chatType, peerUID, peerUIN);
+    if (key.length != MFQQPseudonymKeyLength || peerUIDData == nil) {
         return nil;
     }
     static const uint8_t magic[8] = {

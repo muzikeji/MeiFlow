@@ -279,7 +279,6 @@ MFQQBlacklistLivePreviewItemsFromSnapshot(
             !MFQQBlacklistPreviewPseudonym(pseudonym) ||
             !MFQQBlacklistPreviewOrdinal(item[@"ordinal"], &ordinal) ||
             ![avatarData isKindOfClass:NSData.class] ||
-            avatarData.length == 0 ||
             avatarData.length > MFQuickReplyAvatarByteLimit ||
             !MFQQBlacklistPreviewNickname(item[@"nickname"]) ||
             !MFQQBlacklistPreviewBoolean(item[@"selected"]) ||
@@ -295,7 +294,7 @@ MFQQBlacklistLivePreviewItemsFromSnapshot(
         [seenPseudonyms addObject:pseudonym];
         [seenOrdinals addObject:@(ordinal)];
         totalAvatarBytes += avatarData.length;
-        if ([blacklistedPseudonyms containsObject:pseudonym]) {
+        if (avatarData.length > 0 && [blacklistedPseudonyms containsObject:pseudonym]) {
             [previewItems addObject:@{
                 @"stableSessionPseudonym": [pseudonym copy],
                 @"avatarData": [avatarData copy],

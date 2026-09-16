@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+#import "MFScenePreservationResult.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -31,6 +32,7 @@ typedef void (^MFHostedSceneSessionPresentationRefreshCompletion)(
 // by the concrete adapter. Functional tests persist this instead of relying on
 // unified logging, which is not consistently available on RootHide devices.
 @optional
+@property (nonatomic, strong, readonly, nullable) MFScenePreservationResult *preservationResult;
 @property (nonatomic, copy, readonly) NSDictionary<NSString *, id> *diagnosticSnapshot;
 @property (nonatomic, strong, readonly) id sceneObject;
 @property (nonatomic, strong, readonly) id sceneHandleObject;

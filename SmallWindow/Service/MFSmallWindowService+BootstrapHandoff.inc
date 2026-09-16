@@ -123,20 +123,9 @@
             &mainOrientation, &orientationDetails);
     CGRect expectedDisplayBounds =
         UIScreen.mainScreen.coordinateSpace.bounds;
-    BOOL expectedBoundsUsable = !CGRectIsEmpty(expectedDisplayBounds) &&
-        CGRectGetWidth(expectedDisplayBounds) > 0.0 &&
-        CGRectGetHeight(expectedDisplayBounds) > 0.0 &&
-        fabs(CGRectGetWidth(expectedDisplayBounds) -
-             CGRectGetHeight(expectedDisplayBounds)) > 0.5;
-    BOOL expectedDisplayLandscape = expectedBoundsUsable &&
-        CGRectGetWidth(expectedDisplayBounds) >
-            CGRectGetHeight(expectedDisplayBounds);
-    BOOL expectedOrientationLandscape = mainOrientationResolved &&
-        UIInterfaceOrientationIsLandscape(
-            (UIInterfaceOrientation)mainOrientation);
+    BOOL expectedDisplayLandscape = CGRectGetWidth(expectedDisplayBounds)>CGRectGetHeight(expectedDisplayBounds);
     BOOL expectedDisplayBasisValid = mainOrientationResolved &&
-        expectedBoundsUsable &&
-        expectedOrientationLandscape == expectedDisplayLandscape;
+        MFSmallWindowDisplayBasisMatchesOrientation(expectedDisplayBounds,mainOrientation);
     self.context.bootstrapHandoffExpectedDisplayLandscape =
         expectedDisplayLandscape;
     self.context.bootstrapHandoffExpectedDisplayBasisValid =
@@ -598,7 +587,7 @@
                                              details:
         (NSDictionary<NSString *, id> *)details {
     BOOL wasActive = [self cancelAnyBootstrapHandoffWithReason:reason];
-    [self hideStartupPlaceholder];
+
     if (self.context.surfaceLease.transferPhase !=
             MFSmallWindowSurfaceTransferPhaseIdle) {
         MFSmallWindowSurfaceLeaseCancelTransfer(

@@ -25,15 +25,15 @@ require "$MF_PREFS_MAKEFILE" 'MFQQBlacklistLivePreviewClient.m' \
     'Preferences target does not compile the asynchronous preview client'
 require "$MF_PREFS_MAKEFILE" '../QuickReply/MFQQBlacklistLivePreview.m' \
     'Preferences target does not compile the strict preview contract'
-require "$MF_CONTROLLER" 'MFQQFetchBlacklistLivePreview(' \
+require "$MF_CONTROLLER" 'MFQuickReplyFetchBlacklistLivePreview(' \
     'QQ settings do not fetch the current avatar and nickname asynchronously'
 require "$MF_CONTROLLER" 'MFQQBlacklistSettingsRows(' \
     'QQ settings do not create one row per pseudonymous blacklist entry'
 require "$MF_CONTROLLER" 'row[@"nickname"]' \
     'QQ settings do not render the current nickname'
-require "$MF_CONTROLLER" 'MFQQRoundedSquareAvatarImage(row[@"avatarData"])' \
+require "$MF_CONTROLLER" 'MFLiveRoundedSquareAvatarImage(row[@"avatarData"])' \
     'QQ settings does not apply the approved avatar rendering helper'
-require "$MF_CONTROLLER" 'MFQQRoundedSquareAvatarImage' \
+require "$MF_CONTROLLER" 'MFLiveRoundedSquareAvatarImage' \
     'QQ settings do not normalize the live avatar for the native settings row'
 require "$MF_CONTROLLER" 'CGSizeMake(36.0, 36.0)' \
     'QQ settings avatar does not reserve vertical row spacing'
@@ -44,12 +44,12 @@ if grep -Fq 'bezierPathWithOvalInRect' "$MF_CONTROLLER"; then
 fi
 require "$MF_CONTROLLER" 'removeBlacklistedPseudonym:pseudonym' \
     'QQ settings do not restore only the selected pseudonym'
-require "$MF_CONTROLLER" '@"恢复全部 QQ 会话"' \
+require "$MF_CONTROLLER" 'MFConversationBlacklistRestoreAllProperty' \
     'QQ settings removed the restore-all fallback'
 
-restore_line=$(grep -n 'preferenceSpecifierNamed:@"恢复全部 QQ 会话"' \
+restore_line=$(grep -n '\[liveSpecifiers addObject:restoreAll\]' \
     "$MF_CONTROLLER" | head -n 1 | cut -d: -f1)
-rows_line=$(grep -n 'for (NSDictionary<NSString \*, id> \*row in rows)' \
+rows_line=$(grep -n '\[liveSpecifiers addObject:rowSpecifier\]' \
     "$MF_CONTROLLER" | head -n 1 | cut -d: -f1)
 [ -n "$restore_line" ] && [ -n "$rows_line" ] && \
     [ "$restore_line" -lt "$rows_line" ] || \
