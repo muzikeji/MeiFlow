@@ -73,4 +73,16 @@ bool MFSmallWindowShouldAwaitStableDisplayBasisBeforeBootstrapCommit(
     bool displayBasisStable
 );
 
+// Direct cold startup can receive SpringBoard's native placeholder before the
+// interface-orientation API becomes authoritative.  This admits only the
+// visual shell's provisional landscape layout; Scene/input readiness remains
+// governed by the normal stable-display contracts.
+bool MFSmallWindowShouldUseProvisionalColdLandscapeWorkspace(
+    bool directColdStartup,
+    bool displayBasisStable,
+    bool displayLandscape,
+    bool displayCoordinateMappingReady,
+    bool landscapeGeometryValid
+);
+
 #endif

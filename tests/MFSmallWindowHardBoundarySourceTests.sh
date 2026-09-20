@@ -9,6 +9,7 @@ MF_MINI_RECOGNIZER_HEADER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSystemMiniG
 MF_MINI_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSystemMiniGestureRecognizer.m"
 MF_PRESENTER_OWNER_OBSERVER_HEADER="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneOwnerHandoffController.h"
 MF_PRESENTER_OWNER_OBSERVER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneOwnerHandoffController.m"
+MF_PRESENTER_OWNER_PROBE="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneOwnerHandoffRuntimeProbe.m"
 MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
 MF_SERVICE_SOURCE=$(mktemp /private/tmp/mf-small-window-hard-boundary.XXXXXX)
 trap 'rm -f "$MF_SERVICE_SOURCE"' EXIT HUP INT TERM
@@ -984,7 +985,6 @@ do
 done
 for runtime_hook_fragment in \
     'objc_getClassList(NULL, 0)' \
-    'MFSceneOwnerHandoffDirectInstanceMethod(' \
     'MFSceneOwnerHandoffSetterContract(directSetter)' \
     'MFSceneOwnerHandoffActiveGetterContract(effectiveGetter)' \
     'imp_implementationWithBlock(' \
@@ -995,6 +995,9 @@ do
         "$runtime_hook_fragment" \
         "Runtime presenter-owner override coverage is missing: $runtime_hook_fragment"
 done
+assert_file_contains "$MF_PRESENTER_OWNER_PROBE" \
+    'MFSceneOwnerHandoffRuntimeDirectInstanceMethod(' \
+    "Runtime presenter-owner read-only probe is missing direct method ownership"
 assert_file_excludes "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
     'ForwardingPresentationScene' \
     "Runtime presenter-owner coverage must not guess a concrete private class"
@@ -1605,10 +1608,8 @@ for exact_takeover_fragment in \
     'presenterScene == sessionScene' \
     'ownerScene == sessionScene' \
     'shadowPreviousScene == sessionScene' \
-    'record.sceneToken isEqualToString:' \
-    'record.handleToken isEqualToString:' \
-    'record.processToken isEqualToString:' \
-    'MFSmallWindowSessionProcessToken(session)' \
+    'MFSmallWindowValidateIdentity(expectedIdentity, observedIdentity)' \
+    'identityResult.valid' \
     'MFSmallWindowSurfaceLeaseIsValid([context surfaceLeasePointer])' \
     'MFSmallWindowSurfaceOwnerMeiFlowFloating' \
     'MFSmallWindowSurfaceTransferPhaseIdle' \
@@ -1746,7 +1747,7 @@ assert_method_excludes "$MF_SERVICE_SOURCE" \
 # invalidated before cleanup. Completion may terminalize only while the exact
 # invalidated generations are still current.
 for takeover_generation_fragment in \
-    'context.callbackGeneration += 1;' \
+    'advanceCallbackGeneration' \
     'context.surfaceLeaseGeneration += 1;' \
     'context.surfaceReadinessGeneration += 1;' \
     'context.surfaceTimelineGeneration += 1;' \
@@ -1846,6 +1847,10 @@ assert_method_contains "$MF_SERVICE_SOURCE" \
     "handleSceneHandle:" \
     "exactObjectPairDestroyed" \
     "Scene destruction must match the Scene and Handle as one pair"
+assert_method_contains "$MF_SERVICE_SOURCE" \
+    "closeNativeRoutingState:" \
+    'current[@"context"]' \
+    "Native return close must retain exact context identity in addition to token validation"
 
 # Void transaction callbacks cannot report rejection.  Restore a typed stable
 # geometry before yielding control so a rejected request cannot leave a

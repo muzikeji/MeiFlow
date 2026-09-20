@@ -1,0 +1,26 @@
+#import <Foundation/Foundation.h>
+#include <assert.h>
+
+/* READINESS_HELPER */
+
+int main(void) {
+    @autoreleasepool {
+        assert([MFWeChatNotificationIdentityEmptyReason(NO, NO, NO, NO)
+            isEqualToString:@"not-ready"] &&
+            "a producer that has never established publication state is not ready");
+        assert([MFWeChatNotificationIdentityEmptyReason(YES, YES, NO, NO)
+            isEqualToString:@"not-found"] &&
+            "publication in flight must retain the notification request for the next revision");
+        assert([MFWeChatNotificationIdentityEmptyReason(YES, NO, YES, YES)
+            isEqualToString:@"not-found"] &&
+            "a confirmed available empty publication is an authoritative miss, not terminal unready");
+        assert([MFWeChatNotificationIdentityEmptyReason(YES, NO, YES, NO)
+            isEqualToString:@"not-ready"] &&
+            "a confirmed unavailable publication remains genuinely unready");
+        assert([MFWeChatNotificationIdentityEmptyReason(YES, NO, NO, YES)
+            isEqualToString:@"not-ready"] &&
+            "an unconfirmed producer remains genuinely unready");
+        puts("PASS WeChat notification lookup readiness");
+    }
+    return 0;
+}

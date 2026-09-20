@@ -80,7 +80,7 @@ require "$MF_PRODUCER" 'drainPendingInventory' \
 require "$MF_PRODUCER" 'BOOL ownsFlight = strongSelf.revision == revision;' \
     'a stale completion can still clear a newer in-flight publication'
 MF_PUBLISH_ENTRY=$(sed -n \
-    '/^- (void)publishInventoryCandidates:/,/CFAbsoluteTime processingStartedAt/p' \
+    '/^- (BOOL)publishInventoryCandidates:/,/CFAbsoluteTime processingStartedAt/p' \
     "$MF_PRODUCER")
 if printf '%s\n' "$MF_PUBLISH_ENTRY" |
         grep -Fq '!self.started || self.publishInFlight ||'; then

@@ -146,7 +146,9 @@ sed -n '/^NSArray<NSDictionary<NSString \*, id> \*> \*$/,/^}/p' \
 reject "$MF_EXACT_TABLE" '@"collectionView:didSelectItemAtIndexPath:"' \
     'exact table binds the Douyin selection offset to the stale collection selector'
 tr -d '[:space:]' < "$MF_EXACT_TABLE" > "$MF_EXACT_TABLE_COMPACT"
-cat "$MF_NATIVE_ACCESS" > "$MF_PRODUCTION"
+cat "$MF_NATIVE_ACCESS" \
+    "$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyHookCoordinator.m" \
+    > "$MF_PRODUCTION"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" "$MF_RUNTIME" \
     >> "$MF_PRODUCTION"
 sed '/^NSArray<NSDictionary<NSString \*, id> \*> \*$/,/^}/d' \

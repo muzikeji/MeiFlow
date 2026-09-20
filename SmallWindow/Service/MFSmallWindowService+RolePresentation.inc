@@ -1,22 +1,33 @@
 - (BOOL)validateCallbackContext:(MFSmallWindowSessionContext *)context
                      generation:(NSUInteger)generation
-                    coordinator:(MFSmallWindowCoordinator *)coordinator {
-    if (self == nil || self.routerMode || context == nil ||
-        self.context != context ||
-        ![context matchesBundleIdentifier:context.bundleIdentifier] ||
-        context.callbackGeneration != generation ||
-        context.coordinator != coordinator) {
+                     coordinator:(MFSmallWindowCoordinator *)coordinator {
+    MFSmallWindowWorker *typedWorker = self.workerComponent;
+    if (self == nil || self.routerMode || typedWorker == nil) {
+        return NO;
+    }
+    MFSmallWindowWorkerExecutionIdentityResult *localIdentity =
+        [typedWorker validateCurrentIdentityForContext:context
+                                           coordinator:coordinator
+                                            generation:generation];
+    if (!localIdentity.valid) {
+        return NO;
+    }
+    NSString *activeRequestBundleIdentifier =
+        coordinator.activeRequest.bundleIdentifier;
+    if (activeRequestBundleIdentifier.length > 0 &&
+        ![typedWorker.bundleIdentifier
+            isEqualToString:activeRequestBundleIdentifier]) {
         return NO;
     }
     MFSmallWindowSessionRecord *record =
         [self.router.sessionRegistry recordForBundleIdentifier:
             context.bundleIdentifier];
-    NSString *activeBundleIdentifier = coordinator.activeRequest.bundleIdentifier;
+    MFSmallWindowWorker *registeredWorker =
+        [self.router.routerComponent workerForBundleIdentifier:
+            context.bundleIdentifier];
     return record != nil && record.sessionContext == context &&
         record.operationGeneration == generation &&
-        (activeBundleIdentifier.length == 0 ||
-         [activeBundleIdentifier isEqualToString:context.bundleIdentifier]) &&
-        self.router.workersByBundle[context.bundleIdentifier] == self;
+        registeredWorker == typedWorker;
 }
 
 - (void)performMinimizeActiveWindow {
@@ -57,7 +68,12 @@
                          diagnostics:&targetContract
                                 error:&targetContractError];
         if (targetStable) {
-            [self recordReportEvent:@"minimized" details:nil terminal:NO];
+            // Route one role transition through the typed Worker execution
+            // command boundary; the bound handler still writes the existing
+            // façade-owned report store and terminal policy.
+            [self.workerComponent recordReportEvent:@"minimized"
+                                           details:nil
+                                          terminal:NO];
         } else {
             NSError *rollbackError = nil;
             BOOL presenterRolledBack = [self.context.coordinator

@@ -10,7 +10,7 @@ r,out=map(Path,sys.argv[1:]);src=Path(os.environ.get('MF_AVATAR_SOURCE_ROOT',r))
 s=(src/'QuickReply/MFQuickReplyAvatarPipeline.inc').read_text()
 a=s.index('- (void)enqueueAvatarLoadForSession:');b=s.index('- (void)drainAvatarLoadQueue',a)
 c=s.index('    MFObservedAvatarCaptureHandler handler =',s.index('- (void)startDouyinNativeAvatarLoadForSession:'))
-d=s.index('\n    objc_setAssociatedObject(captureView,',c)
+d=s.index('\n    [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]',c)
 out.write_text((r/'tests/MFDouyinCachedAvatarTests.m.in').read_text().replace('/* ENQUEUE */',s[a:b]).replace('/* NATIVE_CALLBACK */',s[c:d]))
 PYCODE
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation "$MF_TMP/test.m" -o "$MF_TMP/test"

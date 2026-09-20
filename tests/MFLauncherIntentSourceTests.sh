@@ -6,6 +6,7 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_HEADER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherController.h"
 MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherController.m"
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-launcher-intent.XXXXXX)
+MF_ROUTER="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowRouter.h"
 trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
@@ -65,7 +66,7 @@ done
 
 contains "$MF_LAUNCHER" 'self.pandaOrbButton.userInteractionEnabled = showPanda;' \
     "landscape Launcher intent must remain interactive during backend transactions"
-contains "$MF_SERVICE" '*pendingLauncherIntent;' \
+contains "$MF_ROUTER" 'pendingLauncherIntent;' \
     "root Router must own one pending Launcher intent"
 contains "$MF_SERVICE" 'root.pendingLauncherIntent = @{' \
     "a newer Launcher selection must replace the prior pending intent"

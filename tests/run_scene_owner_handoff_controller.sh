@@ -17,6 +17,7 @@ cc -fobjc-arc -Wall -Wextra -Werror \
     -DMF_SMALL_WINDOW_TASK_BRIDGE_POLICY_ONLY=1 \
     -framework Foundation \
     "$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneOwnerHandoffController.m" \
+    "$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneOwnerHandoffRuntimeProbe.m" \
     "$MF_TEST_DIR/MFSceneOwnerHandoffControllerTests.m" \
     -o "$MF_TEST_BINARY"
 "$MF_TEST_BINARY"

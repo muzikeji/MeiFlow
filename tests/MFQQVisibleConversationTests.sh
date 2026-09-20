@@ -7,10 +7,18 @@ python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PYCODE'
 from pathlib import Path
 import sys
 root,out=map(Path,sys.argv[1:]);s=(root/'QuickReply/MFPlatformQuickReplyRuntime.m').read_text()
-a=s.index('static UIViewController *MFObservedCurrentVisibleController(void) {');b=s.index('static NSData *MFObservedAvatarDataFromLocalPath',a);helpers=s[a:b]
+a=s.index('static UIViewController *MFObservedCurrentVisibleController(void) {');b=s.index('static BOOL MFObservedQQControllerRouteValues',a);helpers=s[a:b]
+value_probe=(root/'QuickReply/MFQuickReplyRuntimeValueProbe.m').read_text()
+value_probe='\n'.join([
+    value_probe[value_probe.index('BOOL MFQuickReplyIdentityComponentIsValid'):value_probe.index('BOOL MFQuickReplyAvatarImageHasVisualDetail')]
+])
+helpers=value_probe+helpers
 shared=root/'QuickReply/MFQuickReplyVisibleSurface.m'
 if shared.exists():
- common=shared.read_text();helpers=common[common.index('UIViewController *MFQuickReplyCurrentVisibleController'):]+helpers
+ common=shared.read_text()
+ host=(root/'Runtime/MFSceneHostSelection.h').read_text().replace('#import <UIKit/UIKit.h>', '')
+ common=common.replace('#import "../Runtime/MFSceneHostSelection.h"', host)
+ helpers=host+common[common.index('UIViewController *MFQuickReplyCurrentVisibleController'):]+helpers
 # Before the fix the existing helper is unused by the QQ predicate. Keep the
 # baseline compilable so the behavioral assertion, not a warning, fails.
 helpers=helpers.replace('static UIViewController *MFObservedCurrentVisibleController', 'static __attribute__((unused)) UIViewController *MFObservedCurrentVisibleController')

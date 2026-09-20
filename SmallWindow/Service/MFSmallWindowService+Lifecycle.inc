@@ -17,7 +17,9 @@
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         service = [self new];
-        service.routerMode = YES;
+        service.routerComponent =
+            [[MFSmallWindowRouter alloc] initWithMaximumFloatingSessionCount:3];
+        service.routerComponent.delegate = service;
         service.launcherController = [MFSmallWindowLauncherController new];
         service.reportStore = [[MFSmallWindowReportStore alloc]
             initWithCurrentReportPath:MFSmallWindowProductionReportPath
@@ -25,14 +27,8 @@
                   maximumCurrentBytes:512 * 1024
                   maximumHistoryBytes:2 * 1024 * 1024
                 maximumHistoryEntries:8];
-        service.sessionRegistry = [[MFSmallWindowSessionRegistry alloc]
-            initWithMaximumFloatingSessionCount:3];
-        service.workersByBundle = [NSMutableDictionary dictionary];
-        service.pendingOpenRequests = [NSMutableArray array];
-        service.pendingCloseRequests = [NSMutableArray array];
-        service.retainedBackgroundTasks = [NSMutableDictionary dictionary];
-        service.pendingLauncherInteractionEvents =
-            [NSMutableArray array];
+        // Keep the existing Service methods as a compatibility façade while
+        // the Router owns the registry and root queues.
     });
     return service;
 }
@@ -41,16 +37,32 @@
                                          router:(MFSmallWindowService *)router {
     self = [super init];
     if (self != nil) {
-        _routerMode = NO;
         _router = router;
-        _sessionProvider = [MFIOS17SceneSessionProvider new];
-        _launcherController = router.launcherController;
-        _reportStore = router.reportStore;
-        _context = [[MFSmallWindowSessionContext alloc]
+        MFSmallWindowWorker *workerComponent = [[MFSmallWindowWorker alloc]
             initWithBundleIdentifier:bundleIdentifier
-                      openTransaction:[MFSmallWindowOpenTransaction new]];
-        _retainedBackgroundTasks = [NSMutableDictionary dictionary];
-        _pendingLauncherInteractionEvents = [NSMutableArray array];
+                              router:router.routerComponent];
+        [workerComponent bindServiceFacade:self];
+        // Register before the constructor returns so Router becomes the
+        // canonical Worker owner. The façade/Worker pair is detached by
+        // Router after cleanup, not during the current call stack.
+        if (router.routerComponent != nil) {
+            [router.routerComponent registerWorker:workerComponent];
+        }
+        _workerComponent = workerComponent;
+        __weak MFSmallWindowService *weakSelf = self;
+        _workerComponent.execution.reportEventHandler =
+            ^(NSString *event,
+              NSDictionary<NSString *, id> *details,
+              BOOL terminal) {
+            __strong MFSmallWindowService *strongSelf = weakSelf;
+            [strongSelf recordReportEventDirect:event
+                                         details:details
+                                        terminal:terminal];
+        };
+        self.launcherController = router.launcherController;
+        self.reportStore = router.reportStore;
+        NSAssert(_workerComponent != nil,
+                 @"Worker composition must establish a bundle context");
     }
     return self;
 }

@@ -57,7 +57,7 @@ grep -Fq '#import "QuickReply/MFQQNotificationServiceIdentityProbe.h"' \
     "$MF_TWEAK" || fail 'the composition root does not import the E0 probe'
 
 MF_EXTENSION_REGION=$(sed -n \
-    '/MFQQNotificationServiceProcessIdentityMatches/,/MFShouldStartForegroundClient/p' \
+    '/MFQQNotificationServiceProcessIdentityMatches/,/MFShouldStartApplicationSceneClient/p' \
     "$MF_TWEAK")
 printf '%s\n' "$MF_EXTENSION_REGION" | grep -Fq \
     'MFQQNotificationServiceIdentityProbe sharedProbe' ||

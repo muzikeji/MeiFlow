@@ -6,6 +6,7 @@
 
 #import "MFBarrageGeometry.h"
 #import "MFNotificationEvent.h"
+#import "../Runtime/MFSceneHostSelection.h"
 
 static const NSUInteger MFMaximumQueuedEvents = 40;
 static const NSUInteger MFMaximumActiveEvents = 40;
@@ -292,28 +293,8 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
 }
 
 - (UIWindow *)foregroundHostWindowCandidate {
-    UIWindow *fallbackWindow = nil;
-    UIApplication *application = UIApplication.sharedApplication;
-    for (UIScene *scene in application.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class] ||
-            scene.activationState != UISceneActivationStateForegroundActive) {
-            continue;
-        }
-        for (UIWindow *candidate in ((UIWindowScene *)scene).windows) {
-            if (candidate.hidden || candidate.alpha <= 0.0 ||
-                candidate.rootViewController == nil) {
-                continue;
-            }
-            if (candidate.keyWindow) {
-                return candidate;
-            }
-            if (fallbackWindow == nil &&
-                fabs(candidate.windowLevel - UIWindowLevelNormal) < 0.5) {
-                fallbackWindow = candidate;
-            }
-        }
-    }
-    return fallbackWindow;
+    MFSceneHostSelectionResult selection = MFSceneHostSelection();
+    return selection.ambiguous ? nil : selection.window;
 }
 
 - (UIView *)prepareForegroundOverlayView {
@@ -425,30 +406,40 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
     }
     UIView *rootView = [self prepareForegroundOverlayView];
     UIWindow *hostWindow = self.foregroundHostWindow;
-    if (rootView == nil || hostWindow == nil) {
-        NSTimeInterval age = event.date == nil ? 0.0 :
-            -[event.date timeIntervalSinceNow];
-        if (age >= 0.0 && age <= MFNoHostRetentionSeconds) {
-            NSLog(@"[MeiFlow] barrage event=defer id=%@ reason=no-landscape-host ageMilliseconds=%.0f queue=%lu",
-                  event.eventIdentifier, age * 1000.0,
-                  (unsigned long)self.queuedEvents.count);
-            if (!self.noHostRetryScheduled) {
-                self.noHostRetryScheduled = YES;
-                __weak typeof(self) weakSelf = self;
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-                    (int64_t)(0.10 * NSEC_PER_SEC)),
-                    dispatch_get_main_queue(), ^{
-                    typeof(self) strongSelf = weakSelf;
-                    if (strongSelf == nil) return;
-                    strongSelf.noHostRetryScheduled = NO;
-                    [strongSelf displayNextEventIfPossible];
-                });
-            }
-            return;
+    if (self.queuedEvents.firstObject != event) {
+        // Preparing can invalidate queue ownership when eligibility, host, or
+        // geometry changes. Never dequeue the event captured before it.
+        if (self.queuedEvents.count > 0) {
+            [self displayNextEventIfPossible];
         }
+        return;
+    }
+
+    NSTimeInterval age = event.date == nil ? 0.0 :
+        -[event.date timeIntervalSinceNow];
+    if (age > MFNoHostRetentionSeconds) {
         [self.queuedEvents removeObjectAtIndex:0];
-        NSLog(@"[MeiFlow] barrage event=drop id=%@ reason=no-landscape-host-expired ageMilliseconds=%.0f",
+        NSLog(@"[MeiFlow] barrage event=drop id=%@ reason=display-expired ageMilliseconds=%.0f",
               event.eventIdentifier, age * 1000.0);
+        [self displayNextEventIfPossible];
+        return;
+    }
+    if (rootView == nil || hostWindow == nil) {
+        NSLog(@"[MeiFlow] barrage event=defer id=%@ reason=no-landscape-host ageMilliseconds=%.0f queue=%lu",
+              event.eventIdentifier, age * 1000.0,
+              (unsigned long)self.queuedEvents.count);
+        if (!self.noHostRetryScheduled) {
+            self.noHostRetryScheduled = YES;
+            __weak typeof(self) weakSelf = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                (int64_t)(0.10 * NSEC_PER_SEC)),
+                dispatch_get_main_queue(), ^{
+                typeof(self) strongSelf = weakSelf;
+                if (strongSelf == nil) return;
+                strongSelf.noHostRetryScheduled = NO;
+                [strongSelf displayNextEventIfPossible];
+            });
+        }
         return;
     }
     [self.queuedEvents removeObjectAtIndex:0];

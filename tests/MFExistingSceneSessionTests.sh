@@ -11,7 +11,7 @@ source=(root/'SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc').read_t
 expression=re.search(r'exactSceneOnly:(openRoute\s*==.*?)\];',source,re.S).group(1)
 shell=(root/'SmallWindow/Presentation/MFSmallWindowShellPresenter.m').read_text()
 a=shell.index('    NSInteger nativeContentOrientation =')
-b=shell.index('    BOOL portraitLandscapeCardActive',a)
+b=shell.index('    UIScreen *screen =',a)
 body=shell[a:b]
 Path(sys.argv[2]).write_text('static BOOL MFTestExactArgument(MFSmallWindowOpenRoute openRoute) { return '+expression+'; }\n'+
     'static NSDictionary *MFTestNativeCanvas(UIView *hostView, CGSize nativeHostSize, NSDictionary *installed) {\n'+

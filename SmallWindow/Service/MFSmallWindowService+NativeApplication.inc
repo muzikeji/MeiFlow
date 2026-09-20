@@ -82,9 +82,29 @@
 - (void)closeNativeRoutingState:(NSDictionary *)state {
     NSDictionary *current=[self nativeRoutingStateForBundleIdentifier:state[@"bundle"]];
     if(!current||[current[@"role"]isEqual:@"fullscreen"])return;
-    for(NSString *key in @[@"context",@"sceneToken",@"handleToken",@"processToken"])
-        if(![current[key]isEqual:state[key]])return;
-    if(state[@"operation"]&&![current[@"operation"]isEqual:state[@"operation"]])return;
+    if (![current[@"context"] isEqual:state[@"context"]]) return;
+    if (state[@"operation"] == nil || current[@"operation"] == nil) return;
+    MFSmallWindowIdentityValue *expected =
+        [[MFSmallWindowIdentityValue alloc]
+            initWithBundleIdentifier:state[@"bundle"]
+                           sceneToken:state[@"sceneToken"]
+                          handleToken:state[@"handleToken"]
+                         processToken:state[@"processToken"]
+                           generation:[state[@"operation"] unsignedIntegerValue]
+                                owner:MFSmallWindowValidationOwnerFloating
+                                phase:MFSmallWindowValidationPhaseNativeClose];
+    MFSmallWindowIdentityValue *observed =
+        [[MFSmallWindowIdentityValue alloc]
+            initWithBundleIdentifier:current[@"bundle"]
+                           sceneToken:current[@"sceneToken"]
+                          handleToken:current[@"handleToken"]
+                         processToken:current[@"processToken"]
+                           generation:[current[@"operation"] unsignedIntegerValue]
+                                owner:MFSmallWindowValidationOwnerFloating
+                                phase:MFSmallWindowValidationPhaseNativeClose];
+    MFSmallWindowValidationResult *identityResult =
+        MFSmallWindowValidateIdentity(expected, observed);
+    if(!identityResult.valid)return;
     if(state[@"pid"]&&![current[@"pid"]isEqual:state[@"pid"]])return;
     MFSmallWindowService *root=self.routerMode?self:self.router;
     [root requestCloseWorker:root.workersByBundle[state[@"bundle"]] reason:@"native-return-to-source"];

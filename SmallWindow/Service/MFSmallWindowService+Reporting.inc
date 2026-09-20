@@ -467,7 +467,7 @@
     [self recordReportEvent:@"request-received" details:nil terminal:NO];
 }
 
-- (void)recordReportEvent:(NSString *)event
+- (void)recordReportEventDirect:(NSString *)event
                   details:(NSDictionary<NSString *, id> *)details
                  terminal:(BOOL)terminal {
     if (self.context.activeReport == nil || self.context.activeReportTerminal ||

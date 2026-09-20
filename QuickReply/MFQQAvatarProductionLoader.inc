@@ -5,15 +5,17 @@
         ![peerUIN isKindOfClass:NSString.class]) {
         return;
     }
-    NSString *peerValue = MFObservedStringFromValue(peerUIN);
+    NSString *peerValue = MFQuickReplyStringFromValue(peerUIN);
     if (peerValue.length == 0) {
         return;
     }
-    objc_setAssociatedObject(view, MFObservedQQAvatarNaturalBindingKey,
-        @{
+    [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+        setAssociationValue:@{
             @"peerValue": peerValue,
             @"chatType": @(chatType),
-        }, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        forView:view
+        kind:MFPlatformQuickReplyHookAssociationKindQQAvatarNaturalBinding];
 }
 
 - (void)observeQQProductionAvatarNaturalLoadForView:(id)view
@@ -23,15 +25,17 @@
                                                 size:(int64_t)size
                                                shape:(int64_t)shape
                                            parameter:(id)parameter {
-    NSDictionary<NSString *, id> *binding = objc_getAssociatedObject(
-        view, MFObservedQQAvatarNaturalBindingKey);
+    NSDictionary<NSString *, id> *binding =
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            associationValueForView:view
+            kind:MFPlatformQuickReplyHookAssociationKindQQAvatarNaturalBinding];
     NSString *boundPeer = [binding[@"peerValue"]
         isKindOfClass:NSString.class] ? binding[@"peerValue"] : nil;
     int chatType = [binding[@"chatType"] intValue];
     if (boundPeer.length == 0 || (chatType != 1 && chatType != 2)) {
         return;
     }
-    NSString *identityValue = MFObservedStringFromValue(identity);
+    NSString *identityValue = MFQuickReplyStringFromValue(identity);
     BOOL identityMatchesBoundPeer =
         [identity isKindOfClass:NSString.class] &&
         identityValue.length > 0 &&
@@ -92,10 +96,10 @@
     if (self.platform != MFQuickReplyPlatformQQ ||
         UIApplication.sharedApplication.applicationState !=
             UIApplicationStateActive ||
-        !MFObservedQQAvatarListBindAdmission ||
-        !MFObservedQQAvatarLoadAdmission ||
-        MFObservedOriginalQQAvatarListBind == NULL ||
-        MFObservedOriginalQQAvatarLoad == NULL) {
+        ![[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            isAdmittedForHookKind:MFPlatformQuickReplyHookKindQQAvatarListBind] ||
+        ![[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            isAdmittedForHookKind:MFPlatformQuickReplyHookKindQQAvatarLoad]) {
         return;
     }
     Class viewClass = NSClassFromString(MFObservedQQProAvatarViewClass);
@@ -167,9 +171,9 @@
         if (task.chatType != chatType) {
             continue;
         }
-        objc_setAssociatedObject(task.view,
-            MFObservedQQAvatarProductionLoadKey, nil,
-            OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            clearAssociationForView:task.view
+            kind:MFPlatformQuickReplyHookAssociationKindQQAvatarProductionLoad];
         [self.qqAvatarLoadTasksByIdentity removeObjectForKey:identity];
         [self.nativeAvatarCaptureViews removeObjectForKey:identity];
         [self.activeQQAvatarIdentities removeObject:identity];
@@ -218,8 +222,10 @@
     BOOL ready = session != nil && session.avatarIsPlaceholder &&
         self.sessionsByIdentity[session.identity] == session &&
         viewClass != Nil && [viewClass isSubclassOfClass:UIButton.class] &&
-        MFObservedOriginalQQAvatarListBind != NULL &&
-        MFObservedOriginalQQAvatarLoad != NULL && tupleKnown &&
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            isAdmittedForHookKind:MFPlatformQuickReplyHookKindQQAvatarListBind] &&
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            isAdmittedForHookKind:MFPlatformQuickReplyHookKindQQAvatarLoad] && tupleKnown &&
         parameter != nil && validation >= 0 &&
         session.qqAvatarProviderIdentity.length > 0 &&
         [session.qqAvatarProviderIdentity
@@ -262,21 +268,19 @@
     self.nativeAvatarCaptureViews[task.identity] = view;
     [self.activeQQAvatarIdentities addObject:task.identity];
     self.activeAvatarLoadCount += 1;
-    objc_setAssociatedObject(view, MFObservedQQAvatarProductionLoadKey,
-        @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+        setAssociationValue:@YES
+        forView:view
+        kind:MFPlatformQuickReplyHookAssociationKindQQAvatarProductionLoad];
     BOOL exceptionCaught = NO;
     @try {
-        MFObservedOriginalQQAvatarListBind(
-            view,
-            NSSelectorFromString(
-                @"msgListCellSetDataWithPeerUin:chatType:"),
-            task.peerUIN, task.chatType);
-        MFObservedOriginalQQAvatarLoad(
-            view,
-            NSSelectorFromString(
-                @"loadAvatarWithIdentity:type:sceneId:size:shape:param:"),
-            task.peerUIN, providerType, sceneID, providerSize,
-            providerShape, parameter);
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            invokeAdmittedQQAvatarListBindForView:view
+            peerUIN:task.peerUIN chatType:task.chatType];
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            invokeAdmittedQQAvatarLoadForView:view
+            identity:task.peerUIN type:providerType sceneID:sceneID
+            size:providerSize shape:providerShape parameter:parameter];
     } @catch (__unused NSException *exception) {
         exceptionCaught = YES;
     }
@@ -338,7 +342,7 @@
         task.peerUIN, task.providerType,
         task.providerSize, task.providerShape);
     NSData *avatarData = [memoryImage isKindOfClass:UIImage.class] ?
-        MFObservedNormalizedAvatarData(memoryImage) : nil;
+        MFQuickReplyNormalizedAvatarData(memoryImage) : nil;
     NSString *source = avatarData.length > 0 ? @"memory" : nil;
     if (avatarData.length == 0) {
         id path = MFQQDisplayInvokeAvatarValue(
@@ -349,7 +353,7 @@
                 MFQQDisplayCapabilityAvatarPathProvider],
             task.peerUIN, task.providerType,
             task.providerSize, task.providerShape);
-        avatarData = MFObservedAvatarDataFromLocalPath(path);
+        avatarData = MFQuickReplyAvatarDataFromLocalPath(path);
         source = avatarData.length > 0 ? @"path" : nil;
     }
     if (avatarData.length > 0) {
@@ -384,8 +388,9 @@
     [self.qqAvatarLoadTasksByIdentity removeObjectForKey:task.identity];
     [self.nativeAvatarCaptureViews removeObjectForKey:task.identity];
     [self.activeQQAvatarIdentities removeObject:task.identity];
-    objc_setAssociatedObject(task.view, MFObservedQQAvatarProductionLoadKey,
-        nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+        clearAssociationForView:task.view
+        kind:MFPlatformQuickReplyHookAssociationKindQQAvatarProductionLoad];
     if (self.activeAvatarLoadCount > 0) {
         self.activeAvatarLoadCount -= 1;
     }

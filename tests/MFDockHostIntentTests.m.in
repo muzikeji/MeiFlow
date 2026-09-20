@@ -100,6 +100,12 @@ enum {UIAlertControllerStyleAlert,UIAlertActionStyleCancel,UIAlertActionStyleDes
 @property(strong) MFSmallWindowSessionContext *sessionContext;
 @end
 @implementation MFSmallWindowSessionRecord @end
+@interface MFSmallWindowWorker:NSObject
+- (NSUInteger)advanceCallbackGeneration;
+@end
+@implementation MFSmallWindowWorker
+- (NSUInteger)advanceCallbackGeneration{return 1;}
+@end
 @interface Registry:NSObject
 @property(strong) MFSmallWindowSessionRecord *record;
 - (MFSmallWindowSessionRecord*)recordForBundleIdentifier:(NSString*)bundle;
@@ -114,6 +120,7 @@ enum {UIAlertControllerStyleAlert,UIAlertActionStyleCancel,UIAlertActionStyleDes
 @property BOOL routerMode;
 @property(weak) MFSmallWindowService *router;
 @property(strong) MFSmallWindowSessionContext *context;
+@property(strong) MFSmallWindowWorker *workerComponent;
 @property(strong) MFSmallWindowRequestOutcome *activeNotificationOutcome;
 @property(strong) NSMutableDictionary *workersByBundle;
 @property(strong) NSMutableArray *pendingOpenRequests;
@@ -169,6 +176,7 @@ int main(int argc,const char**argv){@autoreleasepool{
  if([mode hasPrefix:@"owner-"]){
   MFSmallWindowService *root=[MFSmallWindowService new],*worker=[MFSmallWindowService new];root.routerMode=YES;
   worker.context=[MFSmallWindowSessionContext new];worker.context.bundleIdentifier=c.bundleIdentifier;worker.router=root;
+  worker.workerComponent=[MFSmallWindowWorker new];
   MFSmallWindowRequestOutcome *outcome=[[MFSmallWindowRequestOutcome alloc]initWithRequestIdentifier:NSUUID.UUID.UUIDString bundleIdentifier:c.bundleIdentifier goal:MFSmallWindowRequestGoalConversationWindow];
   [outcome markWindowCommitted];root.activeNotificationOutcome=outcome;
   worker.context.notificationRequestIdentifier=outcome.requestIdentifier;worker.context.pendingNotificationConversationIdentifier=@"resolved-notification";

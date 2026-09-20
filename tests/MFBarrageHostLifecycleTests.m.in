@@ -1,14 +1,38 @@
 #import <Foundation/Foundation.h>
 #include <assert.h>
+#include <math.h>
 typedef NSRect CGRect;
 #define CGRectMake NSMakeRect
 #define CGRectGetWidth NSWidth
 #define CGRectGetHeight NSHeight
+#define CGRectGetMinX NSMinX
+#define CGRectGetMaxX NSMaxX
+#define CGRectGetMinY NSMinY
 #define CGRectEqualToRect NSEqualRects
 #define NSStringFromCGRect NSStringFromRect
+#define CGRectZero NSZeroRect
+typedef struct { CGFloat top, left, bottom, right; } UIEdgeInsets;
+typedef NSUInteger UIViewAnimationOptions;
 static NSUInteger const UIViewAutoresizingFlexibleWidth=1,UIViewAutoresizingFlexibleHeight=2;
+static NSUInteger const UIViewAnimationOptionCurveLinear=1,UIViewAnimationOptionBeginFromCurrentState=2,UIViewAnimationOptionAllowUserInteraction=4;
+static NSUInteger const NSLineBreakByTruncatingTail=0;
+static const CGFloat UIFontWeightSemibold=.23;
+static NSString * const UIFontDescriptorTraitsAttribute=@"UIFontDescriptorTraitsAttribute";
+static NSString * const UIFontWeightTrait=@"UIFontWeightTrait";
+static NSString * const UIFontTextStyleSubheadline=@"UIFontTextStyleSubheadline";
+static const NSUInteger MFMaximumQueuedEvents=40,MFMaximumActiveEvents=40,MFMaximumRecentEventIdentifiers=128,MFDefaultLaneCount=1,MFDefaultMaximumCharacters=80;
+enum { MFMaximumLaneCount=3 };
+static const NSTimeInterval MFMaximumAdditionalDisplayWait=3.0,MFNoHostRetentionSeconds=3.0;
+static const CGFloat MFDefaultMaximumWidthRatio=.68,MFDefaultHeightPercent=16.0,MFBarrageFollowingSpacing=28.0,MFBarrageLaneSpacing=8.0;
+static CFTimeInterval CACurrentMediaTime(void){return NSDate.date.timeIntervalSinceReferenceDate;}
+static double MFBarrageFollowingStartX(double base,double start,double end,double priorWidth,double width,double elapsed,double oldSpeed,double speed,double spacing){(void)start;(void)end;(void)priorWidth;(void)width;(void)elapsed;(void)oldSpeed;(void)speed;(void)spacing;return base;}
+static NSUInteger MFBarrageLaneWithEarliestStart(const double *starts,NSUInteger count){(void)starts;(void)count;return 0;}
+static BOOL MFBarrageScheduleCanAdmit(NSUInteger active,NSUInteger maximum,double base,double start,double speed,double wait){(void)active;(void)maximum;(void)base;(void)start;(void)speed;(void)wait;return YES;}
 @interface Layer:NSObject
 @property NSUInteger cancelled;
+@property(strong) id shadowColor;
+@property CGFloat shadowOpacity,shadowRadius;
+@property CGSize shadowOffset;
 - (void)removeAllAnimations;
 @end
 @implementation Layer
@@ -16,17 +40,20 @@ static NSUInteger const UIViewAutoresizingFlexibleWidth=1,UIViewAutoresizingFlex
 @end
 @interface UIView:NSObject
 @property CGRect frame,bounds;
+@property CGPoint center;
 @property(strong) id backgroundColor;
 @property BOOL opaque,clipsToBounds,userInteractionEnabled;
 @property NSUInteger autoresizingMask;
 @property(weak) UIView *superview;
 @property(strong) Layer *layer;
 @property(strong) NSMutableArray *children;
+@property UIEdgeInsets safeAreaInsets;
 - (instancetype)initWithFrame:(CGRect)frame;
 - (void)addSubview:(UIView*)view;
 - (void)removeFromSuperview;
 - (void)bringSubviewToFront:(UIView*)view;
 - (void)layoutSubviews;
++ (void)animateWithDuration:(NSTimeInterval)duration delay:(NSTimeInterval)delay options:(UIViewAnimationOptions)options animations:(void (^)(void))animations completion:(void (^)(BOOL))completion;
 @end
 @implementation UIView
 - (instancetype)initWithFrame:(CGRect)frame{self=[super init];if(self){_frame=frame;_bounds=frame;_layer=[Layer new];_children=[NSMutableArray new];}return self;}
@@ -34,37 +61,110 @@ static NSUInteger const UIViewAutoresizingFlexibleWidth=1,UIViewAutoresizingFlex
 - (void)removeFromSuperview{[self.superview.children removeObject:self];self.superview=nil;}
 - (void)bringSubviewToFront:(UIView*)v{(void)v;}
 - (void)layoutSubviews{}
++ (void)animateWithDuration:(NSTimeInterval)duration delay:(NSTimeInterval)delay options:(UIViewAnimationOptions)options animations:(void (^)(void))animations completion:(void (^)(BOOL))completion{(void)duration;(void)delay;(void)options;animations();(void)completion;}
 @end
 @interface UIWindow:UIView @end
 @implementation UIWindow @end
 @interface UIColor:NSObject
-+ (id)clearColor;
+@property(readonly) id CGColor;
++ (UIColor *)clearColor;
++ (UIColor *)whiteColor;
++ (UIColor *)blackColor;
++ (UIColor *)colorWithHue:(CGFloat)hue saturation:(CGFloat)saturation brightness:(CGFloat)brightness alpha:(CGFloat)alpha;
 @end
 @implementation UIColor
-+ (id)clearColor{return @0;}
++ (UIColor *)clearColor{return [self new];}
++ (UIColor *)whiteColor{return [self new];}
++ (UIColor *)blackColor{return [self new];}
++ (UIColor *)colorWithHue:(CGFloat)hue saturation:(CGFloat)saturation brightness:(CGFloat)brightness alpha:(CGFloat)alpha{(void)hue;(void)saturation;(void)brightness;(void)alpha;return [self new];}
+- (id)CGColor{return self;}
+@end
+@interface UIFontDescriptor:NSObject
+- (UIFontDescriptor *)fontDescriptorByAddingAttributes:(NSDictionary *)attributes;
+@end
+@implementation UIFontDescriptor
+- (UIFontDescriptor *)fontDescriptorByAddingAttributes:(NSDictionary *)attributes{(void)attributes;return self;}
+@end
+@interface UIFont:NSObject
+@property(nonatomic,readonly) UIFontDescriptor *fontDescriptor;
+@property(nonatomic,readonly) CGFloat lineHeight;
+@property(nonatomic,readonly) NSString *fontName;
++ (UIFont *)preferredFontForTextStyle:(NSString *)style;
++ (UIFont *)fontWithDescriptor:(UIFontDescriptor *)descriptor size:(CGFloat)size;
+@end
+@implementation UIFont
++ (UIFont *)preferredFontForTextStyle:(NSString *)style{(void)style;return [self new];}
++ (UIFont *)fontWithDescriptor:(UIFontDescriptor *)descriptor size:(CGFloat)size{(void)descriptor;(void)size;return [self new];}
+- (UIFontDescriptor *)fontDescriptor{return [UIFontDescriptor new];}
+- (CGFloat)lineHeight{return 16.0;}
+- (NSString *)fontName{return @"fixture";}
+@end
+@interface UILabel:UIView
+@property(copy) NSString *text;
+@property(strong) NSAttributedString *attributedText;
+@property(strong) UIColor *textColor;
+@property(strong) UIFont *font;
+@property BOOL adjustsFontForContentSizeCategory;
+@property NSUInteger numberOfLines,lineBreakMode;
+- (CGSize)sizeThatFits:(CGSize)size;
+@end
+@implementation UILabel
+- (CGSize)sizeThatFits:(CGSize)size{(void)size;return CGSizeMake(MAX((CGFloat)120,self.text.length*8.0),24.0);}
 @end
 @interface MFActiveBarrageItem:NSObject
 @property(strong) UIView *label;
+@property NSUInteger laneIndex;
+@property CGFloat startX,endX,labelWidth,pointsPerSecond;
+@property CFTimeInterval startTime;
 @end
 @implementation MFActiveBarrageItem @end
+@interface Event:NSObject
+@property(copy) NSString *eventIdentifier,*sectionIdentifier,*title,*message,*appDisplayName;
+@property(strong) NSDate *date;
+@end
+@implementation Event @end
 /* OVERLAY_CLASS */
 @interface Controller:NSObject
-@property(strong) NSMutableArray *queuedEvents,*activeBarrageItems;
+@property(strong) NSMutableArray *queuedEvents;
+@property(strong) NSMutableOrderedSet<NSString *> *recentEventIdentifiers;
+@property(strong) NSMutableArray<MFActiveBarrageItem *> *activeBarrageItems;
 @property(strong) UIView *foregroundOverlayView;
 @property(weak) UIWindow *foregroundHostWindow;
 @property(strong) UIWindow *candidate;
+@property(copy) NSDictionary *configuration;
 @property NSUInteger animationGeneration;
+@property BOOL noHostRetryScheduled;
 @property(copy) BOOL (^renderEligibilityHandler)(void);
-- (UIView*)prepareForegroundOverlayView;
-- (void)cancelAndClear;
 @end
 @implementation Controller
 - (UIWindow*)foregroundHostWindowCandidate{return self.candidate;}
+- (NSAttributedString *)rainbowText:(NSString *)text font:(UIFont *)font{(void)font;return [[NSAttributedString alloc]initWithString:text];}
 /* CONTROLLER_METHODS */
 @end
 int main(int argc,const char**argv){@autoreleasepool{
- assert(argc==2);NSString*mode=@(argv[1]);Controller*c=[Controller new];c.queuedEvents=[NSMutableArray new];c.activeBarrageItems=[NSMutableArray new];c.candidate=[[UIWindow alloc]initWithFrame:CGRectMake(0,0,844,390)];
+ assert(argc==2);NSString*mode=@(argv[1]);Controller*c=[Controller new];c.queuedEvents=[NSMutableArray new];c.recentEventIdentifiers=[NSMutableOrderedSet orderedSet];c.activeBarrageItems=[NSMutableArray new];c.configuration=@{};c.candidate=[[UIWindow alloc]initWithFrame:CGRectMake(0,0,844,390)];
  c.renderEligibilityHandler=^BOOL{return YES;};
+ if([mode isEqual:@"enqueue-replacement"]||[mode isEqual:@"enqueue-size-change"]||[mode isEqual:@"enqueue-portrait"]||[mode isEqual:@"enqueue-ineligible"]){
+  Event*first=[Event new];first.eventIdentifier=@"first";first.title=@"first";first.appDisplayName=@"App";first.date=NSDate.date;
+  [c enqueueNotificationEvent:first configuration:@{}];assert(c.activeBarrageItems.count==1);
+  if([mode isEqual:@"enqueue-replacement"])c.candidate=[[UIWindow alloc]initWithFrame:CGRectMake(0,0,844,390)];
+  else if([mode isEqual:@"enqueue-size-change"])c.candidate.bounds=CGRectMake(0,0,1024,768);
+  else if([mode isEqual:@"enqueue-portrait"])c.candidate.bounds=CGRectMake(0,0,390,844);
+  else c.renderEligibilityHandler=^BOOL{return NO;};
+  Event*replacement=[Event new];replacement.eventIdentifier=@"replacement";replacement.title=@"replacement";replacement.appDisplayName=@"App";replacement.date=NSDate.date;
+  [c enqueueNotificationEvent:replacement configuration:@{}];
+  assert(c.queuedEvents.count==0 && c.activeBarrageItems.count==0 && "host, geometry, orientation, or eligibility invalidation fail-drops the captured queued event without dequeuing a cleared queue");
+  puts("PASS barrage enqueue host ownership");return 0;
+ }
+ if([mode isEqual:@"no-host-ttl"]){
+  c.candidate=nil;
+  for(NSString*identifier in @[@"expired-head",@"expired-tail",@"fresh"]){Event*event=[Event new];event.eventIdentifier=identifier;event.title=identifier;event.appDisplayName=@"App";event.date=[identifier isEqual:@"fresh"]?NSDate.date:[NSDate dateWithTimeIntervalSinceNow:-4.0];[c.queuedEvents addObject:event];}
+  [c displayNextEventIfPossible];
+  assert(c.queuedEvents.count==1 && [((Event*)c.queuedEvents.firstObject).eventIdentifier isEqual:@"fresh"] && c.noHostRetryScheduled && "expired heads drain and the fresh successor schedules a retry");
+  c.candidate=[[UIWindow alloc]initWithFrame:CGRectMake(0,0,844,390)];[c displayNextEventIfPossible];
+  assert(c.queuedEvents.count==0 && c.activeBarrageItems.count==1 && [((UILabel*)c.activeBarrageItems.firstObject.label).text isEqual:@"App · fresh"] && "host recovery only displays the nonexpired successor");
+  puts("PASS barrage no-host TTL drain");return 0;
+ }
  UIView*overlay=[c prepareForegroundOverlayView];assert(overlay);MFActiveBarrageItem*item=[MFActiveBarrageItem new];item.label=[[UIView alloc]initWithFrame:CGRectMake(900,40,200,30)];[overlay addSubview:item.label];[c.activeBarrageItems addObject:item];NSUInteger generation=c.animationGeneration;
  if([mode isEqual:@"layout"]){c.candidate.bounds=CGRectMake(0,0,390,844);overlay.bounds=c.candidate.bounds;[overlay layoutSubviews];}
  else if([mode isEqual:@"floating"]){c.renderEligibilityHandler=^BOOL{return NO;};[c.queuedEvents addObject:@"pending"];assert(![c prepareForegroundOverlayView] && c.queuedEvents.count==0);}

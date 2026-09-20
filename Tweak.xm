@@ -297,8 +297,9 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
                     installIfPossible];
                 return;
             }
-            if (MFShouldStartForegroundClient(bundleIdentifier)) {
-                [MFForegroundBarrageClient start];
+            if ([bundleIdentifier isEqualToString:@"com.apple.Preferences"]) {
+                %init(MFSettingsIconHooks);
+                return;
             }
             if (MFShouldStartApplicationSceneClient(bundleIdentifier,bundlePathExtension,
                     NSClassFromString(@"UIApplication") != Nil)) {
@@ -308,9 +309,8 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
                     startForBundleIdentifier:bundleIdentifier];
                 %init(MFUIKitKeyboardExternalizationHooks);
             }
-            if ([bundleIdentifier isEqualToString:@"com.apple.Preferences"]) {
-                %init(MFSettingsIconHooks);
-                return;
+            if (MFShouldStartForegroundClient(bundleIdentifier)) {
+                [MFForegroundBarrageClient start];
             }
             switch (MFQuickReplyPlatformFromBundleIdentifier(
                         bundleIdentifier)) {
@@ -329,7 +329,7 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
 
         [MFCameraAccessState registerSpringBoardProvider];
         [MFCameraAccessState publishEntries:@[] enabled:NO];
-        [MFExternalApplicationDiagnostics start];
+        [MFExternalApplicationDiagnostics installHooksIfNeeded];
         MFLoadedAt = [NSDate date];
         MFTargetSectionIDs = MFMonitoredSectionIdentifiers();
         [MFBarrageEventBridge startSpringBoardServer];
@@ -356,7 +356,7 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
             [[MFSmallWindowService sharedService] start];
             [MFExternalApplicationDiagnostics setNativeRouter:[[MFNativeApplicationRouter alloc]
                 initWithHost:[MFSmallWindowService sharedService]]];
-            [MFExternalApplicationDiagnostics start];
+            [MFExternalApplicationDiagnostics installHooksIfNeeded];
             [MFSystemPresentationDiagnostics writeSnapshot];
         });
 

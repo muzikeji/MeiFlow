@@ -7,6 +7,8 @@ python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PY'
 from pathlib import Path
 import sys
 r,out=map(Path,sys.argv[1:]);router=(r/'SmallWindow/Service/MFSmallWindowService+Router.inc').read_text()
+if router.count('setNextMiniEntryRestoresExistingCenter') != 4:
+ raise SystemExit('every existing-Mini rollback must arm the one-shot restore disposition')
 a=router.index('- (BOOL)exchangeInteractiveRecord:');b=router.index('\n- (',a+3)
 exchange=router[a:b]
 shell=(r/'SmallWindow/Presentation/MFSmallWindowShellPresenter.m').read_text();batch=''
@@ -24,6 +26,7 @@ static MFSmallWindowShellPresenter *miniOwner,*lightOwner;
 @property MFSmallWindowState mode;
 @property NSUInteger roleInputPublicationDepth;
 @property(copy) NSString *geometryBundleIdentifier;
+@property BOOL restoreExistingMiniPending,restoreExistingMiniConsumed;
 - (void)updateInteractionRegions;
 - (void)beginRoleInputTransition;
 - (void)endRoleInputTransition;
@@ -39,6 +42,8 @@ static MFSmallWindowShellPresenter *miniOwner,*lightOwner;
 - (void)emitInteractionEvent:(NSString*)event details:(NSDictionary*)details{(void)event;(void)details;}
 - (BOOL)isMiniAnchoredLeft{return YES;}
 - (void)setNextMiniAnchorOnLeft:(BOOL)left{(void)left;}
+- (void)setNextMiniEntryRestoresExistingCenter{self.restoreExistingMiniPending=YES;}
+- (void)clearPendingMiniAnchorOverride{self.restoreExistingMiniPending=NO;}
 - (BOOL)bringPresentationToFrontWithError:(NSError**)error{(void)error;return YES;}
 /* BATCH */
 @end
@@ -49,7 +54,7 @@ static MFSmallWindowShellPresenter *miniOwner,*lightOwner;
 @end
 @implementation MFSmallWindowCoordinator
 - (BOOL)minimizeWithError:(NSError**)error {
- (void)error;self.presenter.mode=MFSmallWindowStateMini;[self.presenter updateInteractionRegions];self.state=MFSmallWindowStateMini;return YES;
+ (void)error;if(self.presenter.restoreExistingMiniPending){self.presenter.restoreExistingMiniPending=NO;self.presenter.restoreExistingMiniConsumed=YES;}self.presenter.mode=MFSmallWindowStateMini;[self.presenter updateInteractionRegions];self.state=MFSmallWindowStateMini;return YES;
 }
 - (BOOL)restoreLightweightWithError:(NSError**)error {
  if(self.rejectNextRestore){self.rejectNextRestore=NO;if(error)*error=[NSError errorWithDomain:@"test" code:1 userInfo:nil];return NO;}
@@ -102,6 +107,8 @@ int main(void){@autoreleasepool{
  assert(![r exchangeInteractiveRecord:r.sessionRegistry.interactiveRecord withMountedRecord:r.sessionRegistry.miniRecord preserveInteractivePendingAnchor:NO error:nil]);
  assert([r.sessionRegistry.interactiveRecord.bundleIdentifier isEqual:@"A"]&&[r.sessionRegistry.miniRecord.bundleIdentifier isEqual:@"B"]&&r.closeCount==0);
  assert(lightOwner==[r.workersByBundle[@"A"] context].presenter&&miniOwner==[r.workersByBundle[@"B"] context].presenter);
+ assert([r.workersByBundle[@"B"] context].presenter.restoreExistingMiniConsumed &&
+     "role-exchange rollback must restore the existing Mini disposition");
  r=fixture();[r.workersByBundle[@"B"] context].coordinator.rejectNextRestore=YES;
  assert(![r exchangeInteractiveRecord:r.sessionRegistry.interactiveRecord withMountedRecord:r.sessionRegistry.miniRecord preserveInteractivePendingAnchor:NO error:nil]);assert(r.closeCount==0&&lightOwner==[r.workersByBundle[@"A"] context].presenter&&miniOwner==[r.workersByBundle[@"B"] context].presenter);
  puts("PASS real Router role exchange: repeated directions, target-contract rollback, rejected restore rollback");

@@ -8,6 +8,7 @@
 #import "../Runtime/MFSceneStateBridge.h"
 #import "../Runtime/MFCandidateIdentity.h"
 #import "../Runtime/MFContentLayout.h"
+#import "../Runtime/MFSceneHostSelection.h"
 
 static id MFGeometryNumber(CGFloat value) { return isfinite(value) ? @(value) : NSNull.null; }
 static NSArray *MFGeometryRect(CGRect r) {
@@ -152,27 +153,8 @@ static NSString *MFAppSceneStateExactIdentifier(UIWindowScene *windowScene) {
 }
 
 static UIWindow *MFAppSceneStateHostWindow(void) {
-    UIWindow *fallback = nil;
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class] ||
-            scene.activationState != UISceneActivationStateForegroundActive) {
-            continue;
-        }
-        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-            if (window.hidden || window.alpha <= 0.0 ||
-                window.rootViewController == nil) {
-                continue;
-            }
-            if (window.keyWindow) {
-                return window;
-            }
-            if (fallback == nil &&
-                fabs(window.windowLevel - UIWindowLevelNormal) < 0.5) {
-                fallback = window;
-            }
-        }
-    }
-    return fallback;
+    MFSceneHostSelectionResult selection = MFSceneHostSelection();
+    return selection.ambiguous ? nil : selection.window;
 }
 
 static void MFAppSceneStatePublishWithRefresh(BOOL forceInactive, BOOL forceRefresh) {

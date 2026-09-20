@@ -2,6 +2,7 @@
 
 #import "MFSmallWindowPresenting.h"
 #import "QuickReply/MFQuickSessionDockHosting.h"
+#import "../Geometry/MFSmallWindowShellInputContractPolicy.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -12,28 +13,6 @@ typedef void (^MFSmallWindowInteractionEventHandler)(
     NSString *event,
     NSDictionary<NSString *, id> *details
 );
-
-typedef NS_ENUM(NSUInteger, MFSmallWindowShellPresentationMode) {
-    MFSmallWindowShellPresentationModeDetached = 0,
-    MFSmallWindowShellPresentationModeStaged,
-    MFSmallWindowShellPresentationModeLightweight,
-    MFSmallWindowShellPresentationModeMini,
-    MFSmallWindowShellPresentationModeEdgeHidden,
-    MFSmallWindowShellPresentationModeTransition,
-    MFSmallWindowShellPresentationModeFrozenHandoff
-};
-
-typedef NS_ENUM(NSUInteger, MFSmallWindowShellInputContract) {
-    MFSmallWindowShellInputContractNone = 0,
-    MFSmallWindowShellInputContractLightweightClientAndShell,
-    // Kept at the existing enum value for the Service/reporting ABI. The
-    // executable contract is now the single system-global Mini recognizer,
-    // never a local UIKit shield.
-    MFSmallWindowShellInputContractMiniShield,
-    MFSmallWindowShellInputContractEdgeCapsule,
-    MFSmallWindowShellInputContractTransitionShield,
-    MFSmallWindowShellInputContractPassThrough
-};
 
 @class MFSmallWindowInteractiveShrink;
 @interface MFSmallWindowShellPresenter : NSObject
@@ -149,6 +128,10 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowShellInputContract) {
 // Used by an atomic main/Mini role swap. The next minimize consumes this side
 // exactly once, so the former main window inherits the mounted slot's corner.
 - (void)setNextMiniAnchorOnLeft:(BOOL)onLeft;
+// Rollback-only one-shot. The next Lightweight -> Mini transition restores
+// the previously mounted Mini's vertical center instead of using the fresh
+// landscape top-entry policy.
+- (void)setNextMiniEntryRestoresExistingCenter;
 - (void)clearPendingMiniAnchorOverride;
 - (BOOL)isMiniAnchoredLeft;
 - (void)reconcileInteractionOwnership;

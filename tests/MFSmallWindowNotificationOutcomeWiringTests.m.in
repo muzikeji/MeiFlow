@@ -82,6 +82,13 @@ static NSUInteger windowFailureAnnouncements;
 @property(nonatomic,assign,getter=isTransitionInFlight) BOOL transitionInFlight;
 @end
 @implementation MFSmallWindowSessionRecord @end
+@interface MFSmallWindowWorker : NSObject
+@property(nonatomic,strong) MFSmallWindowSessionContext *context;
+- (NSUInteger)advanceCallbackGeneration;
+@end
+@implementation MFSmallWindowWorker
+- (NSUInteger)advanceCallbackGeneration { return 1; }
+@end
 @interface MFSmallWindowSessionSelectionPlan : NSObject
 @property(nonatomic,assign) NSUInteger kind;
 @property(nonatomic,copy) NSString *rejectionReason;
@@ -108,6 +115,7 @@ static NSUInteger windowFailureAnnouncements;
 /* OWNER_CLAIM_PROPERTIES */
 @property(nonatomic,strong) MFSmallWindowService *router;
 @property(nonatomic,strong) MFSmallWindowSessionContext *context;
+@property(nonatomic,strong) MFSmallWindowWorker *workerComponent;
 @property(nonatomic,strong) MFSmallWindowSessionRegistry *sessionRegistry;
 @property(nonatomic,strong) NSMutableArray<NSDictionary *> *pendingOpenRequests;
 @property(nonatomic,strong) NSMutableDictionary<NSString *, MFSmallWindowService *> *workersByBundle;
@@ -159,6 +167,8 @@ int main(void) { @autoreleasepool {
     assert([root.routedRequestIdentifier isEqual:first.requestIdentifier]);
     MFSmallWindowService *worker = [MFSmallWindowService new];
     worker.context = [MFSmallWindowSessionContext new];
+    worker.workerComponent = [MFSmallWindowWorker new];
+    worker.workerComponent.context = worker.context;
     worker.context.bundleIdentifier = @"app.A";
     worker.context.notificationRequestIdentifier = first.requestIdentifier;
     worker.context.presenter = [MFSmallWindowShellPresenter new];

@@ -99,6 +99,24 @@ int main(void) {
         landscapeLandscape.miniRightCenter.x);
     assertNear(landscapeLandscape.miniRoleScale, 0.38);
 
+    // A direct cold launch may display the system placeholder before UIKit's
+    // interface-orientation query becomes authoritative.  When both physical
+    // display and its UIKit mapping are ready, a portrait-local SpringBoard
+    // canvas must still use the final physical landscape workspace instead of
+    // the persisted portrait Lightweight scale.
+    assert(MFSmallWindowShouldUseProvisionalColdLandscapeWorkspace(
+        true, false, true, true, true));
+    assert(!MFSmallWindowShouldUseProvisionalColdLandscapeWorkspace(
+        false, false, true, true, true));
+    assert(!MFSmallWindowShouldUseProvisionalColdLandscapeWorkspace(
+        true, true, true, true, true));
+    assert(!MFSmallWindowShouldUseProvisionalColdLandscapeWorkspace(
+        true, false, false, true, true));
+    assert(!MFSmallWindowShouldUseProvisionalColdLandscapeWorkspace(
+        true, false, true, false, true));
+    assert(!MFSmallWindowShouldUseProvisionalColdLandscapeWorkspace(
+        true, false, true, true, false));
+
     MFSmallWindowDisplayWorkspaceContractState workspaceState = {
         .displayBasisStable = true,
         .geometryValid = true,

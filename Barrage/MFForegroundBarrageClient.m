@@ -88,8 +88,6 @@ static BOOL MFHasActiveForegroundWindowScene(void) {
         [[MFBarrageController sharedController] enqueueNotificationEvent:event
                                                              configuration:configuration];
     }];
-    [MFAppSceneStatePublisher start];
-
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     id willResignActiveToken =
         [center addObserverForName:UIApplicationWillResignActiveNotification

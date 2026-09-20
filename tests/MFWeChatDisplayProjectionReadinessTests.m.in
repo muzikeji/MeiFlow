@@ -1,0 +1,19 @@
+#import <Foundation/Foundation.h>
+#include <assert.h>
+
+/* READINESS_HELPER */
+
+int main(void) {
+    @autoreleasepool {
+        assert(!MFWeChatDisplayProjectionReady(1, 0, NO) &&
+            "an exact username paired with a non-CContact candidate stays transiently unready");
+        assert(!MFWeChatDisplayProjectionReady(0, 1, YES) &&
+            "a submitted metadata-only member must keep bounded avatar recovery alive");
+        assert(MFWeChatDisplayProjectionReady(0, 0, YES) &&
+            "an exact contact with a real avatar completes projection readiness");
+        assert(!MFWeChatDisplayProjectionReady(0, 0, NO) &&
+            "ready assets cannot finish the round when the projection was not submitted");
+        puts("PASS WeChat display projection readiness");
+    }
+    return 0;
+}

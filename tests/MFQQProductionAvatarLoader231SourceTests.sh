@@ -30,8 +30,8 @@ for required in \
     'cancelQQProductionAvatarLoadsForChatType:' \
     'MFQQAvatarParameterForChatType' \
     'MFQQAvatarParameterMatchesBuilder' \
-    'MFObservedOriginalQQAvatarListBind(' \
-    'MFObservedOriginalQQAvatarLoad(' \
+    'invokeAdmittedQQAvatarListBindForView:' \
+    'invokeAdmittedQQAvatarLoadForView:' \
     'qqAvatarLoadTasksByIdentity' \
     'pollQQProductionAvatarLoadTask:' \
     'finishQQProductionAvatarLoadTask:' \

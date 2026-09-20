@@ -1,5 +1,6 @@
 #import "MFQuickReplyVisibleSurface.h"
 #import "MFWeChatSourceRelativeRouter.h"
+#import "MFWeChatIdentityReader.h"
 
 #import "MFQuickReplyPlatform.h"
 #import "MFWeChatSourceRelativeRoutePolicy.h"
@@ -16,13 +17,9 @@
 
 static NSString * const MFWeChatSourceRouteSelectorName =
     @"PushOtherBaseMsgControllerByContact:navigationController:animated:";
-static NSString * const MFWeChatChatContactSelectorName = @"GetContact";
-static NSString * const MFWeChatContactUsernameSelectorName = @"m_nsUsrName";
 static NSTimeInterval const MFWeChatSourceRouteTimeout = 2.0;
 
 typedef void (*MFWeChatSourcePushIMP)(id, SEL, id, id, BOOL);
-typedef id (*MFWeChatObjectGetterIMP)(id, SEL);
-
 static const void *MFWeChatSourceNormalizedIMP(IMP implementation) {
 #if __has_feature(ptrauth_calls)
     return ptrauth_strip((const void *)implementation,
@@ -100,15 +97,6 @@ static BOOL MFWeChatSignatureMatches(
     return YES;
 }
 
-static BOOL MFWeChatObjectGetterSignatureMatches(
-    id receiver,
-    NSString *selectorName
-) {
-    const char *arguments[] = {"@", ":"};
-    return MFWeChatSignatureMatches(
-        receiver, selectorName, "@", arguments, 2);
-}
-
 static BOOL MFWeChatPushOtherSignatureMatches(id managerProxy) {
     const char *arguments[] = {"@", ":", "@", "@", "B"};
     return MFWeChatSignatureMatches(
@@ -175,70 +163,13 @@ static UIViewController *MFWeChatCurrentVisibleController(void) {
     return MFQuickReplyCurrentVisibleController();
 }
 
-static id MFWeChatContactForChatController(
-    UIViewController *controller,
-    BOOL *contractExactOut
-) {
-    if (contractExactOut != NULL) {
-        *contractExactOut = NO;
-    }
-    Class chatClass = NSClassFromString(@"BaseMsgContentViewController");
-    if (chatClass == Nil || controller == nil ||
-        ![controller isKindOfClass:chatClass] ||
-        !MFWeChatObjectGetterSignatureMatches(
-            controller, MFWeChatChatContactSelectorName)) {
-        return nil;
-    }
-    id contact = nil;
-    @try {
-        MFWeChatObjectGetterIMP getter =
-            (MFWeChatObjectGetterIMP)(void *)objc_msgSend;
-        contact = getter(controller,
-            NSSelectorFromString(MFWeChatChatContactSelectorName));
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
-    Class contactClass = NSClassFromString(@"CContact");
-    BOOL exact = contactClass != Nil && contact != nil &&
-        [contact isKindOfClass:contactClass];
-    if (contractExactOut != NULL) {
-        *contractExactOut = exact;
-    }
-    return exact ? contact : nil;
-}
-
-static NSString *MFWeChatUsernameForContact(id contact) {
-    if (!MFWeChatObjectGetterSignatureMatches(
-            contact, MFWeChatContactUsernameSelectorName)) {
-        return nil;
-    }
-    id value = nil;
-    @try {
-        MFWeChatObjectGetterIMP getter =
-            (MFWeChatObjectGetterIMP)(void *)objc_msgSend;
-        value = getter(contact,
-            NSSelectorFromString(MFWeChatContactUsernameSelectorName));
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
-    if (![value isKindOfClass:NSString.class]) {
-        return nil;
-    }
-    NSString *username = value;
-    BOOL valid = username.length > 0 && username.length <= 256 &&
-        [username lengthOfBytesUsingEncoding:NSUTF8StringEncoding] <= 512 &&
-        [username rangeOfCharacterFromSet:
-            NSCharacterSet.controlCharacterSet].location == NSNotFound;
-    return valid ? username : nil;
-}
-
 static BOOL MFWeChatContactMatchesTarget(id contact,
                                          id targetContact,
                                          NSString *targetUsername) {
     if (contact == targetContact && contact != nil) {
         return YES;
     }
-    NSString *visibleUsername = MFWeChatUsernameForContact(contact);
+    NSString *visibleUsername = MFWeChatIdentityUsernameForContact(contact);
     return visibleUsername.length > 0 && targetUsername.length > 0 &&
         [visibleUsername isEqualToString:targetUsername];
 }
@@ -410,7 +341,7 @@ static BOOL MFWeChatStackHasIdentityPrefix(
     transaction.processGeneration = processGeneration;
     transaction.targetOpaqueHandle = opaqueHandle;
     transaction.targetContact = targetContact;
-    transaction.targetUsername = MFWeChatUsernameForContact(targetContact);
+    transaction.targetUsername = MFWeChatIdentityUsernameForContact(targetContact);
     transaction.sourceController = source;
     transaction.navigation = navigation;
     transaction.window = window;
@@ -651,7 +582,7 @@ static BOOL MFWeChatStackHasIdentityPrefix(
             return;
         }
         BOOL contactContractExact = NO;
-        id visibleContact = MFWeChatContactForChatController(
+        id visibleContact = MFWeChatIdentityContactForChatController(
             appearing, &contactContractExact);
         UINavigationController *navigation = pending.navigation;
         UIWindow *currentWindow = navigation.isViewLoaded ?

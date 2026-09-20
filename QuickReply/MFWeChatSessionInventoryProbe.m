@@ -1,6 +1,7 @@
 #import "MFWeChatSessionInventoryProbe.h"
 #import "MFABICapabilityResolver.h"
 #import "MFABIContractMetadata.h"
+#import "MFWeChatContextProvider.h"
 #import "MFWeChatDisplayCapabilityRegistry.h"
 #import "MFWeChatLiveDisplayProducer.h"
 #import "MFQuickReplyLimits.h"
@@ -840,13 +841,11 @@ static void MFInventoryEmitCapability190Metadata(void) {
             MFInventoryEmitActivationSurfaceSnapshot();
     }
 
-    Class serviceCenterClass = NSClassFromString(@"MMServiceCenter");
     Class contextClass = NSClassFromString(@"MMContext");
     Class serviceWrapperClass = NSClassFromString(@"MMServiceWrapper");
     Class sessionManagerClass = NSClassFromString(@"MMNewSessionMgr");
     Class logicManagerClass = NSClassFromString(@"MMMsgLogicManager");
     Class sessionInfoClass = NSClassFromString(@"MMSessionInfo");
-    SEL defaultCenterSelector = NSSelectorFromString(@"defaultCenter");
     SEL getServiceSelector = NSSelectorFromString(@"getService:");
     SEL countSelector = NSSelectorFromString(@"GetSessionCount");
     SEL indexSelector = NSSelectorFromString(@"GetSessionAtIndex:");
@@ -871,7 +870,6 @@ static void MFInventoryEmitCapability190Metadata(void) {
         displayCapabilities =
             [MFWeChatDisplayCapabilityRegistry resolveCurrentRuntime];
         if (displayCapabilities.inventoryReady &&
-            displayCapabilities.nicknameReady &&
             displayCapabilities.avatarReady) {
             self.displayCapabilities = displayCapabilities;
         }
@@ -918,7 +916,13 @@ static void MFInventoryEmitCapability190Metadata(void) {
         sessionInfoIsHiddenImplementation != NULL;
     BOOL sessionInfoIsInChatBoxContract =
         sessionInfoIsInChatBoxImplementation != NULL;
-    BOOL allContracts = displayCapabilities.inventoryReady;
+    MFWeChatContextProviderResult *contextProvider = nil;
+    if (displayCapabilities.inventoryReady) {
+        contextProvider = MFWeChatResolveContextProvider(displayCapabilities);
+    }
+    BOOL contextProviderReady = contextProvider.ready;
+    BOOL allContracts = displayCapabilities.inventoryReady &&
+        contextProviderReady;
     if (!self.abiMetadataEmitted) {
         self.abiMetadataEmitted = YES;
         MFInventoryEmitABI189Metadata();
@@ -929,9 +933,12 @@ static void MFInventoryEmitCapability190Metadata(void) {
     }
     if (!allContracts) {
         [[MFWeChatLiveDisplayProducer sharedProducer] invalidateInventory];
-        NSLog(@"[MeiFlow] quick-reply-session-inventory event=contract-rejected defaultCenter=%d getService=%d methodSignature=%d count=%d index=%d lookup=%d contact=%d username=%d isChatSession=%d isHidden=%d isInChatBox=%d sessionCountSafetyLimit=%u main=1 privateInvocation=0 objectClassRead=0 identityRead=0 contentCaptured=0",
-              defaultCenterContract, getServiceContract,
-              methodSignatureContract, countContract, indexContract,
+        NSLog(@"[MeiFlow] quick-reply-session-inventory event=contract-rejected defaultCenter=%d contextProviderReady=%d contextProviderRoute=%@ contextProviderReason=%@ getService=%d methodSignature=%d count=%d index=%d lookup=%d contact=%d username=%d isChatSession=%d isHidden=%d isInChatBox=%d sessionCountSafetyLimit=%u main=1 privateInvocation=0 objectClassRead=0 identityRead=0 contentCaptured=0",
+              defaultCenterContract, contextProviderReady,
+              contextProvider.route ?: @"none",
+              contextProvider.reason ?: @"unavailable",
+              getServiceContract, methodSignatureContract, countContract,
+              indexContract,
               lookupContract,
               sessionInfoContactContract, sessionInfoUsernameContract,
               sessionInfoIsChatSessionContract, sessionInfoIsHiddenContract,
@@ -946,7 +953,7 @@ static void MFInventoryEmitCapability190Metadata(void) {
     id context = nil;
     id sessionManager = nil;
     id logicManagerService = nil;
-    BOOL defaultCenterReturned = NO;
+    BOOL contextProviderReturned = NO;
     BOOL contextExactClass = NO;
     BOOL getServiceReturned = NO;
     BOOL serviceWrapperExactClass = NO;
@@ -1010,16 +1017,10 @@ static void MFInventoryEmitCapability190Metadata(void) {
     NSMutableArray<NSDictionary<NSString *, id> *> *rebindCandidates =
         [NSMutableArray arrayWithCapacity:(NSUInteger)reportedCount];
 
-    @try {
-        context = ((MFInventoryObjectIMP)(void *)
-            defaultCenterImplementation)(serviceCenterClass,
-                                          defaultCenterSelector);
-        defaultCenterReturned = context != nil;
-        contextExactClass = context != nil &&
-            object_getClass(context) == contextClass;
-    } @catch (__unused NSException *exception) {
-        exceptionCount += 1;
-    }
+    context = contextProvider.context;
+    contextProviderReturned = context != nil;
+    contextExactClass = context != nil &&
+        object_getClass(context) == contextClass;
     NSString *contextClassChain = MFInventoryClassChainSummary(context);
     if (contextExactClass) {
         @try {
@@ -1412,16 +1413,18 @@ static void MFInventoryEmitCapability190Metadata(void) {
         logicManagerServiceWrapperExactClass &&
         logicSourcePushSignatureMatches &&
         logicManagerExceptionCount == 0 ? logicManagerService : nil;
+    BOOL displayProjectionReady = NO;
     if (identityMappingComplete) {
-        [[MFWeChatLiveDisplayProducer sharedProducer]
+        displayProjectionReady = [[MFWeChatLiveDisplayProducer sharedProducer]
             publishInventoryCandidates:rebindCandidates
             capabilities:displayCapabilities
             routeManagerProxy:routeManagerProxy];
     } else {
         [[MFWeChatLiveDisplayProducer sharedProducer] invalidateInventory];
     }
-    NSLog(@"[MeiFlow] quick-reply-session-inventory event=completed defaultCenterReturned=%d contextExactClass=%d contextClassChain=%@ getServiceReturned=%d serviceWrapperExactClass=%d sessionManagerExactClass=%d sessionManagerClassFamily=%d sessionManagerClassChain=%@ countSignatureReturned=%d countSignatureMatches=%d countSignature=%@ indexSignatureReturned=%d indexSignatureMatches=%d indexSignature=%@ forwardingSignaturesMatch=%d invocationRoute=%@ countReturned=%d countWithinBound=%d reportedCount=%u enumeratedCount=%lu visiblePrimarySessionCount=%lu chatSessionCount=%lu nonChatSessionCount=%lu hiddenSessionCount=%lu inChatBoxCount=%lu visibilityContractFailureCount=%lu nilCount=%lu exactContactCount=%lu otherClassCount=%lu returnedClasses=%@ sessionInfoContactContract=%d sessionInfoContactReturnedCount=%lu sessionInfoContactNilCount=%lu sessionInfoContactExactClassCount=%lu sessionInfoContactOtherClassCount=%lu sessionInfoContactClasses=%@ sessionInfoUsernameContract=%d sessionInfoUsernameAttemptedCount=%lu sessionInfoUsernameNilCount=%lu sessionInfoUsernameStringCount=%lu sessionInfoUsernameNonStringCount=%lu sessionInfoUsernameEmptyCount=%lu sessionInfoUsernameLength1To16Count=%lu sessionInfoUsernameLength17To32Count=%lu sessionInfoUsernameLength33To64Count=%lu sessionInfoUsernameLength65To128Count=%lu sessionInfoUsernameLength129OrMoreCount=%lu usernameValueLogged=0 usernameDisplayed=0 usernamePersisted=0 usernameTransmitted=0 exceptionCount=%lu sessionCountSafetyLimit=%u enumeratedReportedCount=1 primaryListStructuralFilter=1 isChatSessionDiagnosticOnly=1 nonemptyVisibleInventory=%d maximumClassChainDepth=8 main=1 privateInvocation=1 objectClassRead=1 signatureRead=1 visibilityValueRead=1 contactObjectRead=1 usernameValueRead=1 contentCaptured=0 snapshotPublished=0 navigationMutated=0",
-          defaultCenterReturned, contextExactClass, contextClassChain,
+    NSLog(@"[MeiFlow] quick-reply-session-inventory event=completed contextProviderReturned=%d contextProviderRoute=%@ contextExactClass=%d contextClassChain=%@ getServiceReturned=%d serviceWrapperExactClass=%d sessionManagerExactClass=%d sessionManagerClassFamily=%d sessionManagerClassChain=%@ countSignatureReturned=%d countSignatureMatches=%d countSignature=%@ indexSignatureReturned=%d indexSignatureMatches=%d indexSignature=%@ forwardingSignaturesMatch=%d invocationRoute=%@ countReturned=%d countWithinBound=%d reportedCount=%u enumeratedCount=%lu visiblePrimarySessionCount=%lu chatSessionCount=%lu nonChatSessionCount=%lu hiddenSessionCount=%lu inChatBoxCount=%lu visibilityContractFailureCount=%lu nilCount=%lu exactContactCount=%lu otherClassCount=%lu returnedClasses=%@ sessionInfoContactContract=%d sessionInfoContactReturnedCount=%lu sessionInfoContactNilCount=%lu sessionInfoContactExactClassCount=%lu sessionInfoContactOtherClassCount=%lu sessionInfoContactClasses=%@ sessionInfoUsernameContract=%d sessionInfoUsernameAttemptedCount=%lu sessionInfoUsernameNilCount=%lu sessionInfoUsernameStringCount=%lu sessionInfoUsernameNonStringCount=%lu sessionInfoUsernameEmptyCount=%lu sessionInfoUsernameLength1To16Count=%lu sessionInfoUsernameLength17To32Count=%lu sessionInfoUsernameLength33To64Count=%lu sessionInfoUsernameLength65To128Count=%lu sessionInfoUsernameLength129OrMoreCount=%lu usernameValueLogged=0 usernameDisplayed=0 usernamePersisted=0 usernameTransmitted=0 exceptionCount=%lu sessionCountSafetyLimit=%u enumeratedReportedCount=1 primaryListStructuralFilter=1 isChatSessionDiagnosticOnly=1 nonemptyVisibleInventory=%d maximumClassChainDepth=8 main=1 privateInvocation=1 objectClassRead=1 signatureRead=1 visibilityValueRead=1 contactObjectRead=1 usernameValueRead=1 contentCaptured=0 snapshotPublished=0 navigationMutated=0",
+          contextProviderReturned, contextProvider.route ?: @"none",
+          contextExactClass, contextClassChain,
           getServiceReturned, serviceWrapperExactClass,
           sessionManagerExactClass,
           sessionManagerClassFamily, sessionManagerClassChain,
@@ -1477,13 +1480,13 @@ static void MFInventoryEmitCapability190Metadata(void) {
           capabilityCacheHit,
           activationSurfaceSampled,
           runtimeShapeMetadataEmittedNow);
-    if (identityMappingComplete) {
+    if (identityMappingComplete && displayProjectionReady) {
         self.invocationFinished = YES;
     } else {
         [self scheduleInventoryAttempt:attempt + 1
                                  delay:MFInventoryRetryDelay
                                 reason:identityMappingComplete ?
-            @"activation-context-not-ready" :
+            @"display-projection-not-ready" :
             @"identity-inventory-not-ready"];
     }
 }

@@ -48,16 +48,11 @@
         types != NULL && strcmp(types, "v32@0:8@16@24") == 0 &&
         method_getNumberOfArguments(method) == 4 && located &&
         [image isEqualToString:@"QQ"];
-    if (contract && MFObservedOriginalQQCollectionSelect == NULL) {
-        MSHookMessageEx(owner, selectionSelector,
-            (IMP)MFObservedQQCollectionSelectHook,
-            (IMP *)&MFObservedOriginalQQCollectionSelect);
-        Method installed = class_getInstanceMethod(owner, selectionSelector);
-        MFObservedQQCollectionSelectAdmission = MFObservedIMPMatches(
-                (IMP)MFObservedOriginalQQCollectionSelect,
-                implementation) && installed != NULL &&
-            MFObservedIMPMatches(method_getImplementation(installed),
-                (IMP)MFObservedQQCollectionSelectHook);
+    if (contract) {
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            ensureQQCollectionSelectionHookForDelegate:delegate
+            owner:owner selector:selectionSelector
+            implementation:implementation];
     }
     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-selection-hook phase=qq-public-topology gate=qq-collection-selection owner=%@ types=%@ arguments=%u image=%@ offsetKnown=%d offset=%llu contract=%d admitted=%d observerOnly=1 metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 URLLogged=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 navigationMutated=0",
           owner == Nil ? @"" : NSStringFromClass(owner),
@@ -67,5 +62,7 @@
           located,
           (unsigned long long)offset,
           contract,
-          MFObservedQQCollectionSelectAdmission);
+          [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+              isAdmittedForHookKind:
+                  MFPlatformQuickReplyHookKindQQCollectionSelection]);
 }

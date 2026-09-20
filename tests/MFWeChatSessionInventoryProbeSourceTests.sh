@@ -385,8 +385,8 @@ contains "$MF_SOURCE" 'reason:@"private-contract-not-ready"' \
     "private ABI readiness failure must defer without invoking unmatched methods"
 contains "$MF_SOURCE" '@"identity-inventory-not-ready"' \
     "incomplete identity enumeration must retry instead of becoming authoritative"
-contains "$MF_SOURCE" '@"activation-context-not-ready"' \
-    "a live Dock must wait for the exact activation context before enabling interaction"
+contains "$MF_SOURCE" '@"display-projection-not-ready"' \
+    "transient contact/avatar readiness must keep the bounded inventory round alive"
 contains "$MF_SOURCE" 'self.invocationFinished = YES;' \
     "the probe must settle after success or bounded retry exhaustion"
 excludes "$MF_SOURCE" 'delayMs=6000' \

@@ -3,6 +3,29 @@ set -eu
 MF_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 MF_TMP=$(mktemp -d /private/tmp/mf-external-diag.XXXXXX)
 trap 'rm -rf "$MF_TMP"' EXIT HUP INT TERM
+MF_HEADER="$MF_ROOT/Runtime/MFExternalApplicationDiagnostics.h"
+MF_IMPL="$MF_ROOT/Runtime/MFExternalApplicationDiagnostics.m"
+MF_TWEAK="$MF_ROOT/Tweak.xm"
+grep -Fq '+ (void)installHooksIfNeeded;' "$MF_HEADER"
+if grep -Fq '+ (void)start;' "$MF_HEADER"; then
+    echo 'diagnostics API must expose installHooksIfNeeded instead of ambiguous start' >&2
+    exit 1
+fi
+grep -Fq '+ (void)installHooksIfNeeded' "$MF_IMPL"
+if grep -Fq '+ (void)start' "$MF_IMPL"; then
+    echo 'diagnostics implementation must not retain ambiguous start selector' >&2
+    exit 1
+fi
+python3 - "$MF_TWEAK" <<'PY'
+from pathlib import Path
+import sys
+text = Path(sys.argv[1]).read_text()
+assert text.count('[MFExternalApplicationDiagnostics installHooksIfNeeded]') == 2
+router = text.index('[MFExternalApplicationDiagnostics setNativeRouter:')
+first = text.index('[MFExternalApplicationDiagnostics installHooksIfNeeded]')
+second = text.index('[MFExternalApplicationDiagnostics installHooksIfNeeded]', first + 1)
+assert first < router < second
+PY
 cat > "$MF_TMP/substrate.h" <<'EOF'
 #import <objc/runtime.h>
 void MSHookMessageEx(Class cls,SEL selector,IMP replacement,IMP *original);

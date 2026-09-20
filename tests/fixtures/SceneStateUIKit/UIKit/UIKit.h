@@ -41,6 +41,7 @@ static const CGFloat UIWindowLevelNormal = 0;
 @property CGFloat alpha;
 @property(strong) id rootViewController;
 @property BOOL keyWindow;
+@property BOOL isKeyWindow;
 @property CGFloat windowLevel;
 @property CGRect bounds;
 @property(weak) UIWindowScene *windowScene;

@@ -11,6 +11,7 @@
 #import "MFColdSceneOrientation.h"
 #import "MFSceneSurfaceContainerView.h"
 #import "MFExistingSceneSessionProvider.h"
+#import "MFSceneSessionRuntimeProbe.h"
 #import "MFSmallWindowRequest.h"
 #import "MFVersion.h"
 
@@ -97,97 +98,12 @@ static NSError *MFSceneSessionErrorByAddingDiagnostics(
                            userInfo:userInfo];
 }
 
-static Method MFSceneSessionMethod(id target, NSString *selectorName) {
-    return target == nil ? NULL : class_getInstanceMethod(
-        object_getClass(target),
-        NSSelectorFromString(selectorName)
-    );
-}
-
-static NSString *MFSceneSessionMethodTypes(
-    Class candidate,
-    BOOL classMethod,
-    NSString *selectorName
-) {
-    if (candidate == Nil) {
-        return @"";
-    }
-    Method method = classMethod ?
-        class_getClassMethod(candidate, NSSelectorFromString(selectorName)) :
-        class_getInstanceMethod(candidate, NSSelectorFromString(selectorName));
-    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
-    return types == NULL ? @"" : [NSString stringWithUTF8String:types];
-}
-
-static BOOL MFSceneSessionHasExactMethod(
-    Class candidate,
-    BOOL classMethod,
-    NSString *selectorName,
-    NSString *types
-) {
-    return [MFSceneSessionMethodTypes(candidate, classMethod, selectorName)
-        isEqualToString:types];
-}
-
-static BOOL MFSceneSessionHasAnyMethod(
-    Class candidate,
-    BOOL classMethod,
-    NSString *selectorName,
-    NSArray<NSString *> *types
-) {
-    NSString *actual = MFSceneSessionMethodTypes(
-        candidate, classMethod, selectorName
-    );
-    return [types containsObject:actual];
-}
-
-static id MFSceneSessionObjectGetter(id target, NSString *selectorName) {
-    Method method = MFSceneSessionMethod(target, selectorName);
-    if (method == NULL || method_getNumberOfArguments(method) != 2) {
-        return nil;
-    }
-    char *returnType = method_copyReturnType(method);
-    BOOL returnsObject = returnType != NULL &&
-        (returnType[0] == '@' || returnType[0] == '#');
-    free(returnType);
-    if (!returnsObject) {
-        return nil;
-    }
-    id (*sendObject)(id, SEL) = (void *)objc_msgSend;
-    return sendObject(target, NSSelectorFromString(selectorName));
-}
-
-static id MFSceneSessionExactObjectGetter(
-    id target,
-    NSString *selectorName,
-    NSString *types
-) {
-    if (target == nil || !MFSceneSessionHasExactMethod(
-            [target class], NO, selectorName, types)) {
-        return nil;
-    }
-    id (*sendObject)(id, SEL) = (void *)objc_msgSend;
-    return sendObject(target, NSSelectorFromString(selectorName));
-}
-
-static id MFSceneSessionExactClassObjectGetter(
-    Class candidate,
-    NSString *selectorName,
-    NSString *types
-) {
-    if (!MFSceneSessionHasExactMethod(candidate, YES, selectorName, types)) {
-        return nil;
-    }
-    id (*sendObject)(id, SEL) = (void *)objc_msgSend;
-    return sendObject(candidate, NSSelectorFromString(selectorName));
-}
-
 static BOOL MFSceneSessionBoolGetter(
     id target,
     NSString *selectorName,
     BOOL *value
 ) {
-    Method method = MFSceneSessionMethod(target, selectorName);
+    Method method = MFSceneSessionRuntimeMethod(target, selectorName);
     if (method == NULL || method_getNumberOfArguments(method) != 2) {
         return NO;
     }
@@ -207,7 +123,7 @@ static BOOL MFSceneSessionIntegerGetter(
     NSString *selectorName,
     NSInteger *value
 ) {
-    Method method = MFSceneSessionMethod(target, selectorName);
+    Method method = MFSceneSessionRuntimeMethod(target, selectorName);
     if (method == NULL || method_getNumberOfArguments(method) != 2) {
         return NO;
     }
@@ -277,7 +193,7 @@ static BOOL MFSceneSessionSetInteger(
     NSString *selectorName,
     NSInteger value
 ) {
-    Method method = MFSceneSessionMethod(target, selectorName);
+    Method method = MFSceneSessionRuntimeMethod(target, selectorName);
     if (method == NULL || method_getNumberOfArguments(method) != 3) {
         return NO;
     }
@@ -348,14 +264,6 @@ static BOOL MFSceneSessionSetInteger(
     }
 }
 
-static NSString *MFSceneSessionObjectToken(id object) {
-    return object == nil ? @"" : [NSString stringWithFormat:@"%p", object];
-}
-
-static NSString *MFSceneSessionClassName(id object) {
-    return object == nil ? @"" : NSStringFromClass([object class]);
-}
-
 static NSString *MFSceneSessionOrientationAspectName(
     MFSmallWindowOrientationAspect aspect
 ) {
@@ -409,7 +317,7 @@ static void MFSceneSessionLogNativeScenePlan(
 }
 
 static id MFSceneSessionManager(void) {
-    return MFSceneSessionExactClassObjectGetter(
+    return MFSceneSessionRuntimeExactClassObjectGetter(
         NSClassFromString(@"FBSceneManager"),
         @"sharedInstance",
         @"@16@0:8"
@@ -421,7 +329,7 @@ static id MFSceneSessionResolveIdentifier(NSString *identifier) {
         return nil;
     }
     id manager = MFSceneSessionManager();
-    if (manager == nil || !MFSceneSessionHasExactMethod(
+    if (manager == nil || !MFSceneSessionRuntimeHasExactMethod(
             [manager class], NO, @"sceneWithIdentifier:", @"@24@0:8@16")) {
         return nil;
     }
@@ -438,7 +346,7 @@ static NSDictionary<NSString *, id> *MFSceneSessionReadableValues(
     NSMutableDictionary<NSString *, id> *report =
         [NSMutableDictionary dictionary];
     for (NSString *selectorName in selectorNames) {
-        Method method = MFSceneSessionMethod(target, selectorName);
+        Method method = MFSceneSessionRuntimeMethod(target, selectorName);
         if (method == NULL || method_getNumberOfArguments(method) != 2) {
             report[selectorName] = @{
                 @"available": @NO,
@@ -511,8 +419,8 @@ static NSDictionary<NSString *, id> *MFSceneSessionReadableValues(
                         [value isKindOfClass:NSNumber.class]) {
                         entry[@"value"] = value;
                     } else if (value != nil) {
-                        entry[@"valueClass"] = MFSceneSessionClassName(value);
-                        entry[@"valueToken"] = MFSceneSessionObjectToken(value);
+                        entry[@"valueClass"] = MFSceneSessionRuntimeClassName(value);
+                        entry[@"valueToken"] = MFSceneSessionRuntimeObjectToken(value);
                     }
                     break;
                 }
@@ -532,10 +440,10 @@ static NSDictionary<NSString *, id> *MFSceneSessionReadableValues(
 }
 
 static NSDictionary<NSString *, id> *MFSceneSessionLayerSnapshot(id layer) {
-    id identifier = MFSceneSessionObjectGetter(layer, @"identifier");
+    id identifier = MFSceneSessionRuntimeObjectGetter(layer, @"identifier");
     return @{
-        @"class": MFSceneSessionClassName(layer),
-        @"token": MFSceneSessionObjectToken(layer),
+        @"class": MFSceneSessionRuntimeClassName(layer),
+        @"token": MFSceneSessionRuntimeObjectToken(layer),
         @"identifier": [identifier isKindOfClass:NSString.class] ?
             identifier : @"",
         @"values": MFSceneSessionReadableValues(layer, @[
@@ -555,9 +463,9 @@ static void MFSceneSessionLogLayerContextLifecycleV152(
     NSString *stage,
     id scene
 ) {
-    id layerManager = MFSceneSessionObjectGetter(scene, @"layerManager");
-    id layers = MFSceneSessionObjectGetter(layerManager, @"layers");
-    id settings = MFSceneSessionObjectGetter(scene, @"settings");
+    id layerManager = MFSceneSessionRuntimeObjectGetter(scene, @"layerManager");
+    id layers = MFSceneSessionRuntimeObjectGetter(layerManager, @"layers");
+    id settings = MFSceneSessionRuntimeObjectGetter(scene, @"settings");
     NSMutableArray<NSDictionary<NSString *, id> *> *snapshots =
         [NSMutableArray array];
     NSUInteger observedCount = 0;
@@ -573,20 +481,20 @@ static void MFSceneSessionLogLayerContextLifecycleV152(
     NSLog(@"[MeiFlow] small-window evidence stage=scene-layer-context-lifecycle-v152 bundle=%@ point=%@ scene=%@ sceneClass=%@ sceneValues=%@ settingsClass=%@ settingsValues=%@ layerManager=%@ layerManagerClass=%@ layersClass=%@ observedLayerCount=%lu capturedLayerCount=%lu layers=%@ readOnly=1 zeroArgumentGettersOnly=1 targetFactoryInvoked=0 layerTargetConstructed=0 createForLayerTargetInvoked=0 sceneMutationInvoked=0 businessMutation=0",
           bundleIdentifier ?: @"",
           stage ?: @"",
-          MFSceneSessionObjectToken(scene),
-          MFSceneSessionClassName(scene),
+          MFSceneSessionRuntimeObjectToken(scene),
+          MFSceneSessionRuntimeClassName(scene),
           MFSceneSessionReadableValues(scene, @[
               @"identifier", @"contentState", @"isForeground",
               @"foreground", @"isVisible", @"visible"
           ]),
-          MFSceneSessionClassName(settings),
+          MFSceneSessionRuntimeClassName(settings),
           MFSceneSessionReadableValues(settings, @[
               @"interfaceOrientation", @"isForeground",
               @"isBackgrounded", @"activationState"
           ]),
-          MFSceneSessionObjectToken(layerManager),
-          MFSceneSessionClassName(layerManager),
-          MFSceneSessionClassName(layers),
+          MFSceneSessionRuntimeObjectToken(layerManager),
+          MFSceneSessionRuntimeClassName(layerManager),
+          MFSceneSessionRuntimeClassName(layers),
           (unsigned long)observedCount,
           (unsigned long)snapshots.count,
           [snapshots copy]);
@@ -606,30 +514,30 @@ static NSDictionary<NSString *, id> *MFSceneSessionTargetLifecycleSnapshot(
             @(-[startedAt timeIntervalSinceNow]),
         @"observationPolicy": @"read-only-zero-argument-getters",
         @"callsSceneMutation": @NO,
-        @"sceneClass": MFSceneSessionClassName(scene),
-        @"sceneToken": MFSceneSessionObjectToken(scene),
-        @"handleClass": MFSceneSessionClassName(sceneHandle),
-        @"handleToken": MFSceneSessionObjectToken(sceneHandle),
-        @"applicationClass": MFSceneSessionClassName(application),
-        @"applicationToken": MFSceneSessionObjectToken(application)
+        @"sceneClass": MFSceneSessionRuntimeClassName(scene),
+        @"sceneToken": MFSceneSessionRuntimeObjectToken(scene),
+        @"handleClass": MFSceneSessionRuntimeClassName(sceneHandle),
+        @"handleToken": MFSceneSessionRuntimeObjectToken(sceneHandle),
+        @"applicationClass": MFSceneSessionRuntimeClassName(application),
+        @"applicationToken": MFSceneSessionRuntimeObjectToken(application)
     } mutableCopy];
     @try {
-        id identifier = MFSceneSessionObjectGetter(scene, @"identifier");
+        id identifier = MFSceneSessionRuntimeObjectGetter(scene, @"identifier");
         id resolvedScene = MFSceneSessionResolveIdentifier(
             [identifier isKindOfClass:NSString.class] ? identifier : nil
         );
-        id handleScene = MFSceneSessionExactObjectGetter(
+        id handleScene = MFSceneSessionRuntimeExactObjectGetter(
             sceneHandle, @"sceneIfExists", @"@16@0:8"
         );
-        id settings = MFSceneSessionObjectGetter(scene, @"settings");
-        id clientSettings = MFSceneSessionObjectGetter(
+        id settings = MFSceneSessionRuntimeObjectGetter(scene, @"settings");
+        id clientSettings = MFSceneSessionRuntimeObjectGetter(
             scene, @"clientSettings"
         );
-        id parameters = MFSceneSessionObjectGetter(scene, @"parameters");
-        id clientProcess = MFSceneSessionObjectGetter(scene, @"clientProcess");
-        id layerManager = MFSceneSessionObjectGetter(scene, @"layerManager");
-        id layers = MFSceneSessionObjectGetter(layerManager, @"layers");
-        id presentationManager = MFSceneSessionObjectGetter(
+        id parameters = MFSceneSessionRuntimeObjectGetter(scene, @"parameters");
+        id clientProcess = MFSceneSessionRuntimeObjectGetter(scene, @"clientProcess");
+        id layerManager = MFSceneSessionRuntimeObjectGetter(scene, @"layerManager");
+        id layers = MFSceneSessionRuntimeObjectGetter(layerManager, @"layers");
+        id presentationManager = MFSceneSessionRuntimeObjectGetter(
             scene, @"uiPresentationManager"
         );
         snapshot[@"sceneIdentifier"] =
@@ -654,8 +562,8 @@ static NSDictionary<NSString *, id> *MFSceneSessionTargetLifecycleSnapshot(
                 @"workspaceIdentifier"
             ]
         );
-        snapshot[@"settingsClass"] = MFSceneSessionClassName(settings);
-        snapshot[@"settingsToken"] = MFSceneSessionObjectToken(settings);
+        snapshot[@"settingsClass"] = MFSceneSessionRuntimeClassName(settings);
+        snapshot[@"settingsToken"] = MFSceneSessionRuntimeObjectToken(settings);
         snapshot[@"settingsValues"] = MFSceneSessionReadableValues(
             settings,
             @[
@@ -667,9 +575,9 @@ static NSDictionary<NSString *, id> *MFSceneSessionTargetLifecycleSnapshot(
             ]
         );
         snapshot[@"clientSettingsClass"] =
-            MFSceneSessionClassName(clientSettings);
+            MFSceneSessionRuntimeClassName(clientSettings);
         snapshot[@"clientSettingsToken"] =
-            MFSceneSessionObjectToken(clientSettings);
+            MFSceneSessionRuntimeObjectToken(clientSettings);
         snapshot[@"clientSettingsValues"] = MFSceneSessionReadableValues(
             clientSettings,
             @[
@@ -679,12 +587,12 @@ static NSDictionary<NSString *, id> *MFSceneSessionTargetLifecycleSnapshot(
                 @"visible", @"hostPid", @"processIdentifier"
             ]
         );
-        snapshot[@"parametersClass"] = MFSceneSessionClassName(parameters);
-        snapshot[@"parametersToken"] = MFSceneSessionObjectToken(parameters);
+        snapshot[@"parametersClass"] = MFSceneSessionRuntimeClassName(parameters);
+        snapshot[@"parametersToken"] = MFSceneSessionRuntimeObjectToken(parameters);
         snapshot[@"clientProcessClass"] =
-            MFSceneSessionClassName(clientProcess);
+            MFSceneSessionRuntimeClassName(clientProcess);
         snapshot[@"clientProcessToken"] =
-            MFSceneSessionObjectToken(clientProcess);
+            MFSceneSessionRuntimeObjectToken(clientProcess);
         snapshot[@"clientProcessValues"] = MFSceneSessionReadableValues(
             clientProcess,
             @[
@@ -694,13 +602,13 @@ static NSDictionary<NSString *, id> *MFSceneSessionTargetLifecycleSnapshot(
             ]
         );
         snapshot[@"layerManagerClass"] =
-            MFSceneSessionClassName(layerManager);
+            MFSceneSessionRuntimeClassName(layerManager);
         snapshot[@"layerManagerToken"] =
-            MFSceneSessionObjectToken(layerManager);
+            MFSceneSessionRuntimeObjectToken(layerManager);
         snapshot[@"presentationManagerClass"] =
-            MFSceneSessionClassName(presentationManager);
+            MFSceneSessionRuntimeClassName(presentationManager);
         snapshot[@"presentationManagerToken"] =
-            MFSceneSessionObjectToken(presentationManager);
+            MFSceneSessionRuntimeObjectToken(presentationManager);
 
         NSMutableArray<NSDictionary<NSString *, id> *> *layerSnapshots =
             [NSMutableArray array];
@@ -715,7 +623,7 @@ static NSDictionary<NSString *, id> *MFSceneSessionTargetLifecycleSnapshot(
                 }
             }
         }
-        snapshot[@"layersClass"] = MFSceneSessionClassName(layers);
+        snapshot[@"layersClass"] = MFSceneSessionRuntimeClassName(layers);
         snapshot[@"layerCount"] = @(layerCount);
         snapshot[@"layers"] = [layerSnapshots copy];
     } @catch (NSException *exception) {
@@ -728,10 +636,10 @@ static NSDictionary<NSString *, id> *MFSceneSessionTargetLifecycleSnapshot(
 static NSDictionary<NSString *, id> *MFSceneSessionPresentationReadiness(
     id scene
 ) {
-    id settings = MFSceneSessionObjectGetter(scene, @"settings");
-    id clientProcess = MFSceneSessionObjectGetter(scene, @"clientProcess");
-    id layerManager = MFSceneSessionObjectGetter(scene, @"layerManager");
-    id layers = MFSceneSessionObjectGetter(layerManager, @"layers");
+    id settings = MFSceneSessionRuntimeObjectGetter(scene, @"settings");
+    id clientProcess = MFSceneSessionRuntimeObjectGetter(scene, @"clientProcess");
+    id layerManager = MFSceneSessionRuntimeObjectGetter(scene, @"layerManager");
+    id layers = MFSceneSessionRuntimeObjectGetter(layerManager, @"layers");
     BOOL foreground = NO;
     BOOL backgrounded = YES;
     BOOL processRunning = NO;
@@ -791,8 +699,8 @@ static NSDictionary<NSString *, id> *MFSceneSessionPresentationReadiness(
         @"contentState": @(contentState),
         @"processVisibilityReadable": @(processVisibilityReadable),
         @"processVisibility": @(processVisibility),
-        @"clientProcessClass": MFSceneSessionClassName(clientProcess),
-        @"clientProcessToken": MFSceneSessionObjectToken(clientProcess),
+        @"clientProcessClass": MFSceneSessionRuntimeClassName(clientProcess),
+        @"clientProcessToken": MFSceneSessionRuntimeObjectToken(clientProcess),
         @"layerCount": @(layerCount),
         @"layers": [layerSnapshots copy]
     };
@@ -804,7 +712,7 @@ MFSceneSessionObjectArgumentsVoidMethod(
     NSString *selectorName,
     NSUInteger objectArgumentCount
 ) {
-    Method method = MFSceneSessionMethod(target, selectorName);
+    Method method = MFSceneSessionRuntimeMethod(target, selectorName);
     if (method == NULL ||
         method_getNumberOfArguments(method) != objectArgumentCount + 2) {
         return NO;
@@ -822,8 +730,8 @@ MFSceneSessionObjectArgumentsVoidMethod(
 }
 
 static NSString *MFSceneSessionLayerContextSignature(id scene) {
-    id layerManager = MFSceneSessionObjectGetter(scene, @"layerManager");
-    id layers = MFSceneSessionObjectGetter(layerManager, @"layers");
+    id layerManager = MFSceneSessionRuntimeObjectGetter(scene, @"layerManager");
+    id layers = MFSceneSessionRuntimeObjectGetter(layerManager, @"layers");
     NSMutableArray<NSString *> *identifiers = [NSMutableArray array];
     if ([layers conformsToProtocol:@protocol(NSFastEnumeration)]) {
         for (id layer in layers) {
@@ -858,7 +766,7 @@ MFSceneSessionSettingsGeometrySnapshot(id settings) {
         settings, @"interfaceOrientation", &interfaceOrientation);
     NSString *rectGetterTypes = [NSString stringWithFormat:
         @"%s16@0:8", @encode(CGRect)];
-    if (settings != nil && MFSceneSessionHasExactMethod(
+    if (settings != nil && MFSceneSessionRuntimeHasExactMethod(
             [settings class], NO, @"frame", rectGetterTypes)) {
         @try {
             Method method = class_getInstanceMethod(
@@ -874,9 +782,9 @@ MFSceneSessionSettingsGeometrySnapshot(id settings) {
             exceptionReason = exception.reason ?: @"";
         }
     }
-    id displayConfiguration = MFSceneSessionObjectGetter(
+    id displayConfiguration = MFSceneSessionRuntimeObjectGetter(
         settings, @"displayConfiguration");
-    id orientationMapResolver = MFSceneSessionObjectGetter(
+    id orientationMapResolver = MFSceneSessionRuntimeObjectGetter(
         settings, @"interfaceOrientationMapResolver");
     NSDictionary<NSString *, id> *orientationValues =
         MFSceneSessionReadableValues(settings, @[
@@ -890,31 +798,31 @@ MFSceneSessionSettingsGeometrySnapshot(id settings) {
     NSNumber *angleValue = [angleEntry[@"value"]
         isKindOfClass:NSNumber.class] ? angleEntry[@"value"] : nil;
     return @{
-        @"class": MFSceneSessionClassName(settings),
-        @"settingsClass": MFSceneSessionClassName(settings),
-        @"settingsToken": MFSceneSessionObjectToken(settings),
+        @"class": MFSceneSessionRuntimeClassName(settings),
+        @"settingsClass": MFSceneSessionRuntimeClassName(settings),
+        @"settingsToken": MFSceneSessionRuntimeObjectToken(settings),
         @"frameReadable": @(frameReadable),
         @"frame": frameReadable ? NSStringFromCGRect(frame) : @"",
         @"interfaceOrientationReadable": @(
             interfaceOrientationReadable),
         @"interfaceOrientation": @(interfaceOrientation),
         @"displayConfigurationClass":
-            MFSceneSessionClassName(displayConfiguration),
+            MFSceneSessionRuntimeClassName(displayConfiguration),
         @"displayConfigurationToken":
-            MFSceneSessionObjectToken(displayConfiguration),
+            MFSceneSessionRuntimeObjectToken(displayConfiguration),
         @"orientationMapResolverClass":
-            MFSceneSessionClassName(orientationMapResolver),
+            MFSceneSessionRuntimeClassName(orientationMapResolver),
         @"angleReadable": @(angleValue != nil),
         @"angle": angleValue ?: @0,
-        @"frameTypes": MFSceneSessionMethodTypes(
+        @"frameTypes": MFSceneSessionRuntimeMethodTypes(
             [settings class], NO, @"frame"),
-        @"frameGetterTypes": MFSceneSessionMethodTypes(
+        @"frameGetterTypes": MFSceneSessionRuntimeMethodTypes(
             [settings class], NO, @"frame"),
-        @"interfaceOrientationTypes": MFSceneSessionMethodTypes(
+        @"interfaceOrientationTypes": MFSceneSessionRuntimeMethodTypes(
             [settings class], NO, @"interfaceOrientation"),
-        @"displayConfigurationTypes": MFSceneSessionMethodTypes(
+        @"displayConfigurationTypes": MFSceneSessionRuntimeMethodTypes(
             [settings class], NO, @"displayConfiguration"),
-        @"orientationMapResolverTypes": MFSceneSessionMethodTypes(
+        @"orientationMapResolverTypes": MFSceneSessionRuntimeMethodTypes(
             [settings class], NO, @"interfaceOrientationMapResolver"),
         @"angleTypes": angleEntry[@"types"] ?: @"",
         @"exceptionName": exceptionName,
@@ -926,12 +834,12 @@ MFSceneSessionSettingsGeometrySnapshot(id settings) {
 static NSDictionary<NSString *, id> *MFSceneSessionGeometrySnapshot(
     id scene
 ) {
-    id settings = MFSceneSessionObjectGetter(scene, @"settings");
-    id clientSettings = MFSceneSessionObjectGetter(scene, @"clientSettings");
-    id parameters = MFSceneSessionObjectGetter(scene, @"parameters");
-    id parameterSettings = MFSceneSessionObjectGetter(
+    id settings = MFSceneSessionRuntimeObjectGetter(scene, @"settings");
+    id clientSettings = MFSceneSessionRuntimeObjectGetter(scene, @"clientSettings");
+    id parameters = MFSceneSessionRuntimeObjectGetter(scene, @"parameters");
+    id parameterSettings = MFSceneSessionRuntimeObjectGetter(
         parameters, @"settings");
-    id clientProcess = MFSceneSessionObjectGetter(scene, @"clientProcess");
+    id clientProcess = MFSceneSessionRuntimeObjectGetter(scene, @"clientProcess");
     NSDictionary<NSString *, id> *serverGeometry =
         MFSceneSessionSettingsGeometrySnapshot(settings);
     NSDictionary<NSString *, id> *clientGeometry =
@@ -939,9 +847,9 @@ static NSDictionary<NSString *, id> *MFSceneSessionGeometrySnapshot(
     NSDictionary<NSString *, id> *parameterGeometry =
         MFSceneSessionSettingsGeometrySnapshot(parameterSettings);
     return @{
-        @"sceneToken": MFSceneSessionObjectToken(scene),
+        @"sceneToken": MFSceneSessionRuntimeObjectToken(scene),
         @"settingsClass": serverGeometry[@"class"] ?: @"",
-        @"settingsToken": MFSceneSessionObjectToken(settings),
+        @"settingsToken": MFSceneSessionRuntimeObjectToken(settings),
         @"frameReadable": serverGeometry[@"frameReadable"] ?: @NO,
         @"frame": serverGeometry[@"frame"] ?: @"",
         @"interfaceOrientationReadable":
@@ -952,7 +860,7 @@ static NSDictionary<NSString *, id> *MFSceneSessionGeometrySnapshot(
             serverGeometry[@"displayConfigurationClass"] ?: @"",
         @"displayConfigurationToken":
             serverGeometry[@"displayConfigurationToken"] ?: @"",
-        @"clientProcessToken": MFSceneSessionObjectToken(clientProcess),
+        @"clientProcessToken": MFSceneSessionRuntimeObjectToken(clientProcess),
         @"layerContextSignature":
             MFSceneSessionLayerContextSignature(scene),
         @"serverSettingsGeometry": serverGeometry,
@@ -1052,7 +960,7 @@ static void MFSceneSessionLogTransitionSurfaceEvidenceV139(
     id applicationContext,
     id sceneTransitionContext
 ) {
-    id actions = MFSceneSessionObjectGetter(
+    id actions = MFSceneSessionRuntimeObjectGetter(
         sceneTransitionContext, @"actions");
     NSDictionary<NSString *, id> *transitionValues =
         MFSceneSessionReadableValues(sceneTransitionContext, @[
@@ -1064,9 +972,9 @@ static void MFSceneSessionLogTransitionSurfaceEvidenceV139(
             @"layoutState", @"previousLayoutState", @"interfaceOrientation",
             @"background", @"waitForScenes", @"display"
         ]);
-    id layoutState = MFSceneSessionObjectGetter(
+    id layoutState = MFSceneSessionRuntimeObjectGetter(
         applicationContext, @"layoutState");
-    id previousLayoutState = MFSceneSessionObjectGetter(
+    id previousLayoutState = MFSceneSessionRuntimeObjectGetter(
         applicationContext, @"previousLayoutState");
     NSDictionary<NSString *, id> *layoutValues =
         MFSceneSessionReadableValues(layoutState, @[
@@ -1103,21 +1011,21 @@ static void MFSceneSessionLogTransitionSurfaceEvidenceV139(
     NSLog(@"[MeiFlow] small-window evidence stage=transition-actions-v139 bundle=%@ point=%@ transitionClass=%@ actionsClass=%@ actionsCount=%lu lifecycleReadable=%d lifecycleValue=%@ animationClass=%@ applicationContextClass=%@ contextOrientationReadable=%d contextOrientation=%@ readOnly=1 candidateInvoked=0",
           bundleIdentifier ?: @"",
           stage ?: @"",
-          MFSceneSessionClassName(sceneTransitionContext),
-          MFSceneSessionClassName(actions),
+          MFSceneSessionRuntimeClassName(sceneTransitionContext),
+          MFSceneSessionRuntimeClassName(actions),
           (unsigned long)MFSceneSessionCollectionCount(actions),
           [transitionLifecycle[@"available"] boolValue],
           transitionLifecycle[@"value"] ?: @"",
           MFSceneSessionReadableEntry(
               transitionValues, @"animationSettings")[@"valueClass"] ?: @"",
-          MFSceneSessionClassName(applicationContext),
+          MFSceneSessionRuntimeClassName(applicationContext),
           [contextOrientation[@"available"] boolValue],
           contextOrientation[@"value"] ?: @"");
     NSLog(@"[MeiFlow] small-window evidence stage=transition-layout-v139 bundle=%@ point=%@ layoutStateClass=%@ previousLayoutStateClass=%@ layoutOrientationReadable=%d layoutOrientation=%@ primaryOrientationReadable=%d primaryOrientation=%@ spaceReadable=%d space=%@ layoutAttributesClass=%@ layoutAttributesCount=%lu entityClass=%@ entityRole=%@ entityContentOrientation=%@ readOnly=1",
           bundleIdentifier ?: @"",
           stage ?: @"",
-          MFSceneSessionClassName(layoutState),
-          MFSceneSessionClassName(previousLayoutState),
+          MFSceneSessionRuntimeClassName(layoutState),
+          MFSceneSessionRuntimeClassName(previousLayoutState),
           [layoutOrientation[@"available"] boolValue],
           layoutOrientation[@"value"] ?: @"",
           [primaryOrientation[@"available"] boolValue],
@@ -1126,8 +1034,8 @@ static void MFSceneSessionLogTransitionSurfaceEvidenceV139(
           spaceConfiguration[@"value"] ?: @"",
           layoutAttributes[@"valueClass"] ?: @"",
           (unsigned long)MFSceneSessionCollectionCount(
-              MFSceneSessionObjectGetter(layoutState, @"layoutAttributes")),
-          MFSceneSessionClassName(sceneEntity),
+              MFSceneSessionRuntimeObjectGetter(layoutState, @"layoutAttributes")),
+          MFSceneSessionRuntimeClassName(sceneEntity),
           entityLayoutRole[@"value"] ?: @"",
           entityContentOrientation[@"value"] ?: @"");
 
@@ -1136,7 +1044,7 @@ static void MFSceneSessionLogTransitionSurfaceEvidenceV139(
     NSString *clientOrientationSelector =
         @"_updateClientSettingsToInterfaceOrientation:withAnimationDuration:";
     NSString *presenterSelector = @"createPresenterWithIdentifier:";
-    id presentationManager = MFSceneSessionObjectGetter(
+    id presentationManager = MFSceneSessionRuntimeObjectGetter(
         scene, @"uiPresentationManager");
     NSArray<NSDictionary<NSString *, id> *> *candidates = @[
         @{ @"role": @"scene-handle", @"object": sceneHandle ?: NSNull.null },
@@ -1155,12 +1063,12 @@ static void MFSceneSessionLogTransitionSurfaceEvidenceV139(
               bundleIdentifier ?: @"",
               stage ?: @"",
               candidate[@"role"] ?: @"",
-              MFSceneSessionClassName(object),
-              MFSceneSessionMethodTypes(
+              MFSceneSessionRuntimeClassName(object),
+              MFSceneSessionRuntimeMethodTypes(
                   candidateClass, NO, nativeViewSelector),
-              MFSceneSessionMethodTypes(
+              MFSceneSessionRuntimeMethodTypes(
                   candidateClass, NO, clientOrientationSelector),
-              MFSceneSessionMethodTypes(
+              MFSceneSessionRuntimeMethodTypes(
                   candidateClass, NO, presenterSelector));
     }
 }
@@ -1280,8 +1188,8 @@ static void MFSceneSessionLogObjectABIV151(
           phase ?: @"",
           role ?: @"",
           object != nil,
-          MFSceneSessionObjectToken(object),
-          MFSceneSessionClassName(object),
+          MFSceneSessionRuntimeObjectToken(object),
+          MFSceneSessionRuntimeClassName(object),
           MFSceneSessionClassHierarchyV151([object class]),
           MFSceneSessionReadableValues(object, @[
               @"hostTransformer", @"layerPresentationOverrides",
@@ -1328,11 +1236,11 @@ static void MFSceneSessionLogContextHostContractV151(
     id layerPresentationOverrides = nil;
     id defaultPresentationContext = nil;
     @try {
-        hostTransformer = MFSceneSessionObjectGetter(
+        hostTransformer = MFSceneSessionRuntimeObjectGetter(
             context, @"hostTransformer");
-        layerPresentationOverrides = MFSceneSessionObjectGetter(
+        layerPresentationOverrides = MFSceneSessionRuntimeObjectGetter(
             context, @"layerPresentationOverrides");
-        defaultPresentationContext = MFSceneSessionObjectGetter(
+        defaultPresentationContext = MFSceneSessionRuntimeObjectGetter(
             context, @"_defaultPresentationContext");
     } @catch (__unused NSException *exception) {
         hostTransformer = nil;
@@ -1343,18 +1251,18 @@ static void MFSceneSessionLogContextHostContractV151(
           bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
           phase ?: @"",
-          MFSceneSessionClassName(context),
+          MFSceneSessionRuntimeClassName(context),
           MFSceneSessionReadableValues(context, @[
               @"hostTransformer", @"layerPresentationOverrides",
               @"_defaultPresentationContext", @"resizesHostedContext",
               @"presentedLayerTypes"
           ]),
-          MFSceneSessionObjectToken(hostTransformer),
-          MFSceneSessionClassName(hostTransformer),
-          MFSceneSessionObjectToken(layerPresentationOverrides),
-          MFSceneSessionClassName(layerPresentationOverrides),
-          MFSceneSessionObjectToken(defaultPresentationContext),
-          MFSceneSessionClassName(defaultPresentationContext));
+          MFSceneSessionRuntimeObjectToken(hostTransformer),
+          MFSceneSessionRuntimeClassName(hostTransformer),
+          MFSceneSessionRuntimeObjectToken(layerPresentationOverrides),
+          MFSceneSessionRuntimeClassName(layerPresentationOverrides),
+          MFSceneSessionRuntimeObjectToken(defaultPresentationContext),
+          MFSceneSessionRuntimeClassName(defaultPresentationContext));
     MFSceneSessionLogObjectABIV151(
         bundleIdentifier, sceneIdentifier, phase,
         @"host-transformer", hostTransformer);
@@ -1367,7 +1275,7 @@ static void MFSceneSessionLogContextHostContractV151(
 }
 
 static id MFSceneSessionFirstLayerHostV151(UIView *presentationView) {
-    id rootLayer = MFSceneSessionObjectGetter(presentationView, @"layer");
+    id rootLayer = MFSceneSessionRuntimeObjectGetter(presentationView, @"layer");
     if (rootLayer == nil) {
         return nil;
     }
@@ -1377,10 +1285,10 @@ static id MFSceneSessionFirstLayerHostV151(UIView *presentationView) {
          index += 1) {
         id layer = pending.firstObject;
         [pending removeObjectAtIndex:0];
-        if ([MFSceneSessionClassName(layer) containsString:@"LayerHost"]) {
+        if ([MFSceneSessionRuntimeClassName(layer) containsString:@"LayerHost"]) {
             return layer;
         }
-        id sublayers = MFSceneSessionObjectGetter(layer, @"sublayers");
+        id sublayers = MFSceneSessionRuntimeObjectGetter(layer, @"sublayers");
         if ([sublayers isKindOfClass:NSArray.class]) {
             [pending addObjectsFromArray:sublayers];
         }
@@ -1395,7 +1303,7 @@ static void MFSceneSessionLogPresenterLayerContractV151(
     id presenter,
     UIView *presentationView
 ) {
-    id rootLayer = MFSceneSessionObjectGetter(presentationView, @"layer");
+    id rootLayer = MFSceneSessionRuntimeObjectGetter(presentationView, @"layer");
     id firstLayerHost = MFSceneSessionFirstLayerHostV151(presentationView);
     NSArray<NSDictionary<NSString *, id> *> *objects = @[
         @{ @"role": @"presentation-manager",
@@ -1426,7 +1334,7 @@ static void MFSceneSessionLogPresenterLayerContractV151(
             ]) {
             id target = nil;
             @try {
-                target = MFSceneSessionObjectGetter(object, getterName);
+                target = MFSceneSessionRuntimeObjectGetter(object, getterName);
             } @catch (__unused NSException *exception) {
                 target = nil;
             }
@@ -1446,15 +1354,15 @@ static void MFSceneSessionLogPresenterLayerContractV151(
     NSLog(@"[MeiFlow] small-window evidence stage=presentation-layer-target-contract-v151 bundle=%@ scene=%@ managerClass=%@ presenterClass=%@ presentationViewClass=%@ rootLayerClass=%@ firstLayerHostClass=%@ createForLayerTargetTypes=%@ createForLayerTargetPriorityTypes=%@ readOnly=1 zeroArgumentGettersOnly=1 hostTransformerSetterInvoked=0 layerOverrideBlockInvoked=0 createForLayerTargetInvoked=0 presentationViewFrameMutated=0 clientOrientationMutated=0 hostRevealed=0 businessMutation=0",
           bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
-          MFSceneSessionClassName(presentationManager),
-          MFSceneSessionClassName(presenter),
-          MFSceneSessionClassName(presentationView),
-          MFSceneSessionClassName(rootLayer),
-          MFSceneSessionClassName(firstLayerHost),
-          MFSceneSessionMethodTypes(
+          MFSceneSessionRuntimeClassName(presentationManager),
+          MFSceneSessionRuntimeClassName(presenter),
+          MFSceneSessionRuntimeClassName(presentationView),
+          MFSceneSessionRuntimeClassName(rootLayer),
+          MFSceneSessionRuntimeClassName(firstLayerHost),
+          MFSceneSessionRuntimeMethodTypes(
               managerClass, NO,
               @"createPresenterForLayerTarget:identifier:"),
-          MFSceneSessionMethodTypes(
+          MFSceneSessionRuntimeMethodTypes(
               managerClass, NO,
               @"createPresenterForLayerTarget:identifier:priority:"));
 }
@@ -1483,24 +1391,24 @@ MFSceneSessionLogSceneViewControllerABIV147(
               className,
               candidate != Nil,
               [hierarchy componentsJoinedByString:@">"],
-              MFSceneSessionMethodTypes(candidate, NO,
+              MFSceneSessionRuntimeMethodTypes(candidate, NO,
                   @"initWithApplication:generatingNewPrimarySceneIfRequired:sceneHandleProvider:displayIdentity:"),
-              MFSceneSessionMethodTypes(candidate, NO,
+              MFSceneSessionRuntimeMethodTypes(candidate, NO,
                   @"initWithSceneView:"),
-              MFSceneSessionMethodTypes(candidate, NO, @"sceneView"),
-              MFSceneSessionMethodTypes(candidate, NO, @"setSceneView:"),
-              MFSceneSessionMethodTypes(candidate, NO,
+              MFSceneSessionRuntimeMethodTypes(candidate, NO, @"sceneView"),
+              MFSceneSessionRuntimeMethodTypes(candidate, NO, @"setSceneView:"),
+              MFSceneSessionRuntimeMethodTypes(candidate, NO,
                   @"applicationSceneView"),
-              MFSceneSessionMethodTypes(candidate, NO,
+              MFSceneSessionRuntimeMethodTypes(candidate, NO,
                   @"setApplicationSceneView:"),
-              MFSceneSessionMethodTypes(candidate, NO, @"sceneHandle"),
-              MFSceneSessionMethodTypes(candidate, NO,
+              MFSceneSessionRuntimeMethodTypes(candidate, NO, @"sceneHandle"),
+              MFSceneSessionRuntimeMethodTypes(candidate, NO,
                   @"setSceneHandle:"),
-              MFSceneSessionMethodTypes(candidate, NO,
+              MFSceneSessionRuntimeMethodTypes(candidate, NO,
                   @"applicationSceneHandle"),
-              MFSceneSessionMethodTypes(candidate, NO, @"view"),
-              MFSceneSessionMethodTypes(candidate, NO, @"loadView"),
-              MFSceneSessionMethodTypes(candidate, NO, @"invalidate"));
+              MFSceneSessionRuntimeMethodTypes(candidate, NO, @"view"),
+              MFSceneSessionRuntimeMethodTypes(candidate, NO, @"loadView"),
+              MFSceneSessionRuntimeMethodTypes(candidate, NO, @"invalidate"));
         NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-methods-v147 bundle=%@ className=%@ instanceMethods=%@ classMethods=%@ ivars=%@ readOnly=1",
               bundleIdentifier ?: @"",
               className,
@@ -1516,33 +1424,33 @@ static void MFSceneSessionLogPresentationManagerHandoffABIV148(
     id scene,
     id sceneHandle
 ) {
-    id presentationManager = MFSceneSessionExactObjectGetter(
+    id presentationManager = MFSceneSessionRuntimeExactObjectGetter(
         scene, @"uiPresentationManager", @"@16@0:8"
     );
     Class managerClass = [presentationManager class];
     NSLog(@"[MeiFlow] small-window evidence stage=presentation-manager-handoff-abi-v148 bundle=%@ scene=%@ sceneClass=%@ sceneHandleClass=%@ managerPresent=%d managerClass=%@ uiPresentationManagerTypes=%@ createPresenterTypes=%@ presentersTypes=%@ presentationSceneTypes=%@ sceneTypes=%@ ownerTypes=%@ activePresenterTypes=%@ invalidateTypes=%@ readOnly=1 createPresenterInvoked=0 ownerSetterInvoked=0 businessMutation=0",
           bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
-          MFSceneSessionClassName(scene),
-          MFSceneSessionClassName(sceneHandle),
+          MFSceneSessionRuntimeClassName(scene),
+          MFSceneSessionRuntimeClassName(sceneHandle),
           presentationManager != nil,
-          MFSceneSessionClassName(presentationManager),
-          MFSceneSessionMethodTypes(
+          MFSceneSessionRuntimeClassName(presentationManager),
+          MFSceneSessionRuntimeMethodTypes(
               [scene class], NO, @"uiPresentationManager"),
-          MFSceneSessionMethodTypes(
+          MFSceneSessionRuntimeMethodTypes(
               managerClass, NO, @"createPresenterWithIdentifier:"),
-          MFSceneSessionMethodTypes(
+          MFSceneSessionRuntimeMethodTypes(
               managerClass, NO, @"presenters"),
-          MFSceneSessionMethodTypes(
+          MFSceneSessionRuntimeMethodTypes(
               managerClass, NO, @"presentationScene"),
-          MFSceneSessionMethodTypes(managerClass, NO, @"scene"),
-          MFSceneSessionMethodTypes(managerClass, NO, @"owner"),
-          MFSceneSessionMethodTypes(
+          MFSceneSessionRuntimeMethodTypes(managerClass, NO, @"scene"),
+          MFSceneSessionRuntimeMethodTypes(managerClass, NO, @"owner"),
+          MFSceneSessionRuntimeMethodTypes(
               managerClass, NO, @"activePresenter"),
-          MFSceneSessionMethodTypes(managerClass, NO, @"invalidate"));
+          MFSceneSessionRuntimeMethodTypes(managerClass, NO, @"invalidate"));
     NSLog(@"[MeiFlow] small-window evidence stage=presentation-manager-handoff-methods-v148 bundle=%@ managerClass=%@ instanceMethods=%@ ivars=%@ readOnly=1 candidateInvoked=0 businessMutation=0",
           bundleIdentifier ?: @"",
-          MFSceneSessionClassName(presentationManager),
+          MFSceneSessionRuntimeClassName(presentationManager),
           MFSceneSessionFilteredMethodsV145(managerClass, NO),
           MFSceneSessionFilteredIvarsV145(managerClass));
 }
@@ -1619,7 +1527,7 @@ static void MFSceneSessionLogPresentationContextV149(
             @"scene", @"presentationView", @"viewController",
             @"sceneViewController"
         ]) {
-        NSString *types = MFSceneSessionMethodTypes(
+        NSString *types = MFSceneSessionRuntimeMethodTypes(
             contextClass, NO, selectorName
         );
         if (types.length > 0) {
@@ -1643,17 +1551,17 @@ static void MFSceneSessionLogPresentationContextV149(
     BOOL containerReadable = MFSceneSessionIntegerGetter(
         context, @"containerOrientation", &containerOrientation
     );
-    id displayConfiguration = MFSceneSessionObjectGetter(
+    id displayConfiguration = MFSceneSessionRuntimeObjectGetter(
         context, @"displayConfiguration"
     );
-    id contextScene = MFSceneSessionObjectGetter(context, @"scene");
-    id presentationView = MFSceneSessionObjectGetter(
+    id contextScene = MFSceneSessionRuntimeObjectGetter(context, @"scene");
+    id presentationView = MFSceneSessionRuntimeObjectGetter(
         context, @"presentationView"
     );
-    id viewController = MFSceneSessionObjectGetter(
+    id viewController = MFSceneSessionRuntimeObjectGetter(
         context, @"viewController"
     );
-    id sceneViewController = MFSceneSessionObjectGetter(
+    id sceneViewController = MFSceneSessionRuntimeObjectGetter(
         context, @"sceneViewController"
     );
     NSLog(@"[MeiFlow] small-window evidence stage=presentation-context-known-v149 bundle=%@ scene=%@ phase=%@ contextPresent=%d contextClass=%@ knownTypes=%@ contentReferenceSize=%@ referenceSize=%@ preferredContentSize=%@ size=%@ frame=%@ bounds=%@ appearanceReadable=%d appearance=%ld interfaceReadable=%d interface=%ld contentReadable=%d content=%ld containerReadable=%d container=%ld displayClass=%@ sceneClass=%@ presentationViewClass=%@ viewControllerClass=%@ sceneViewControllerClass=%@ contextMutationScope=%@ readOnly=1 newGeometrySetterInvoked=0 ownerSetterInvoked=0 presentationViewFrameMutated=0 clientOrientationMutated=0",
@@ -1661,7 +1569,7 @@ static void MFSceneSessionLogPresentationContextV149(
           sceneIdentifier ?: @"",
           phase ?: @"",
           context != nil,
-          MFSceneSessionClassName(context),
+          MFSceneSessionRuntimeClassName(context),
           [knownTypes componentsJoinedByString:@"|"],
           MFSceneSessionSizeGetterValueV149(
               context, @"contentReferenceSize"),
@@ -1679,17 +1587,17 @@ static void MFSceneSessionLogPresentationContextV149(
           (long)contentOrientation,
           containerReadable,
           (long)containerOrientation,
-          MFSceneSessionClassName(displayConfiguration),
-          MFSceneSessionClassName(contextScene),
-          MFSceneSessionClassName(presentationView),
-          MFSceneSessionClassName(viewController),
-          MFSceneSessionClassName(sceneViewController),
+          MFSceneSessionRuntimeClassName(displayConfiguration),
+          MFSceneSessionRuntimeClassName(contextScene),
+          MFSceneSessionRuntimeClassName(presentationView),
+          MFSceneSessionRuntimeClassName(viewController),
+          MFSceneSessionRuntimeClassName(sceneViewController),
           contextMutationScope ?: @"none-read-only");
     NSLog(@"[MeiFlow] small-window evidence stage=presentation-context-methods-v149 bundle=%@ scene=%@ phase=%@ contextClass=%@ instanceMethods=%@ ivars=%@ readOnly=1 newContextSetterInvoked=0 ownerSetterInvoked=0 businessMutation=0",
           bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
           phase ?: @"",
-          MFSceneSessionClassName(context),
+          MFSceneSessionRuntimeClassName(context),
           MFSceneSessionFilteredMethodsV145(contextClass, NO),
           MFSceneSessionFilteredIvarsV145(contextClass));
     MFSceneSessionLogContextHostContractV151(
@@ -1728,18 +1636,18 @@ MFSceneSessionCommitSystemBackground(
 ) {
     NSDictionary<NSString *, id> *before =
         MFSceneSessionPresentationReadiness(scene);
-    id expectedClientProcess = MFSceneSessionObjectGetter(
+    id expectedClientProcess = MFSceneSessionRuntimeObjectGetter(
         scene, @"clientProcess"
     );
-    NSString *sceneIdentifier = MFSceneSessionObjectGetter(
+    NSString *sceneIdentifier = MFSceneSessionRuntimeObjectGetter(
         scene, @"identifier"
     );
     id resolvedBefore = [sceneIdentifier isKindOfClass:NSString.class] ?
         MFSceneSessionResolveIdentifier(sceneIdentifier) : nil;
-    id mainScreen = MFSceneSessionExactClassObjectGetter(
+    id mainScreen = MFSceneSessionRuntimeExactClassObjectGetter(
         UIScreen.class, @"mainScreen", @"@16@0:8"
     );
-    id displayConfiguration = MFSceneSessionExactObjectGetter(
+    id displayConfiguration = MFSceneSessionRuntimeExactObjectGetter(
         mainScreen, @"displayConfiguration", @"@16@0:8"
     );
     __block NSUInteger settingsInvocationCount = 0;
@@ -1770,7 +1678,7 @@ MFSceneSessionCommitSystemBackground(
                 displayConfiguration
             );
             displayConfigurationSetterSucceeded = YES;
-            displayConfigurationPreserved = MFSceneSessionObjectGetter(
+            displayConfigurationPreserved = MFSceneSessionRuntimeObjectGetter(
                 mutableSettings, @"displayConfiguration"
             ) == displayConfiguration;
         }
@@ -1792,7 +1700,7 @@ MFSceneSessionCommitSystemBackground(
         if (scene != nil &&
             MFSceneSessionObjectArgumentsVoidMethod(
                 scene, @"updateSettings:withTransitionContext:", 2)) {
-            id mutableSettings = MFSceneSessionObjectGetter(
+            id mutableSettings = MFSceneSessionRuntimeObjectGetter(
                 scene, @"mutableSettings"
             );
             if (mutableSettings != nil) {
@@ -1853,7 +1761,7 @@ MFSceneSessionCommitSystemBackground(
 
     NSDictionary<NSString *, id> *after =
         MFSceneSessionPresentationReadiness(scene);
-    id observedClientProcess = MFSceneSessionObjectGetter(
+    id observedClientProcess = MFSceneSessionRuntimeObjectGetter(
         scene, @"clientProcess"
     );
     id resolvedAfter = [sceneIdentifier isKindOfClass:NSString.class] ?
@@ -1875,18 +1783,18 @@ MFSceneSessionCommitSystemBackground(
         @"route": route,
         @"sceneIdentifier": [sceneIdentifier isKindOfClass:NSString.class] ?
             sceneIdentifier : @"",
-        @"sceneToken": MFSceneSessionObjectToken(scene),
-        @"resolvedBeforeToken": MFSceneSessionObjectToken(resolvedBefore),
-        @"resolvedAfterToken": MFSceneSessionObjectToken(resolvedAfter),
+        @"sceneToken": MFSceneSessionRuntimeObjectToken(scene),
+        @"resolvedBeforeToken": MFSceneSessionRuntimeObjectToken(resolvedBefore),
+        @"resolvedAfterToken": MFSceneSessionRuntimeObjectToken(resolvedAfter),
         @"resolverAfterState": resolvedAfter == scene ? @"same-scene" :
             (resolvedAfter == nil ? @"not-enumerated" : @"replaced"),
         @"expectedClientProcessToken":
-            MFSceneSessionObjectToken(expectedClientProcess),
+            MFSceneSessionRuntimeObjectToken(expectedClientProcess),
         @"observedClientProcessToken":
-            MFSceneSessionObjectToken(observedClientProcess),
+            MFSceneSessionRuntimeObjectToken(observedClientProcess),
         @"settingsInvocationCount": @(settingsInvocationCount),
         @"displayConfigurationClass":
-            MFSceneSessionClassName(displayConfiguration),
+            MFSceneSessionRuntimeClassName(displayConfiguration),
         @"displayConfigurationSetterSucceeded":
             @(displayConfigurationSetterSucceeded),
         @"displayConfigurationPreserved":
@@ -1928,12 +1836,12 @@ MFSceneSessionSystemBackgroundLifecycleReadback(
 ) {
     NSDictionary<NSString *, id> *readiness =
         MFSceneSessionPresentationReadiness(scene);
-    id observedClientProcess = MFSceneSessionObjectGetter(
+    id observedClientProcess = MFSceneSessionRuntimeObjectGetter(
         scene, @"clientProcess"
     );
     id resolvedScene = sceneIdentifier.length > 0 ?
         MFSceneSessionResolveIdentifier(sceneIdentifier) : nil;
-    id handleScene = MFSceneSessionExactObjectGetter(
+    id handleScene = MFSceneSessionRuntimeExactObjectGetter(
         sceneHandle, @"sceneIfExists", @"@16@0:8"
     );
     BOOL resolverIdentityCompatible =
@@ -1965,14 +1873,14 @@ MFSceneSessionSystemBackgroundLifecycleReadback(
         @"resolverIdentityCompatible": @(resolverIdentityCompatible),
         @"resolverState": resolvedScene == scene ? @"same-scene" :
             (resolvedScene == nil ? @"not-enumerated" : @"replaced"),
-        @"sceneToken": MFSceneSessionObjectToken(scene),
-        @"handleToken": MFSceneSessionObjectToken(sceneHandle),
-        @"handleSceneToken": MFSceneSessionObjectToken(handleScene),
-        @"resolvedSceneToken": MFSceneSessionObjectToken(resolvedScene),
+        @"sceneToken": MFSceneSessionRuntimeObjectToken(scene),
+        @"handleToken": MFSceneSessionRuntimeObjectToken(sceneHandle),
+        @"handleSceneToken": MFSceneSessionRuntimeObjectToken(handleScene),
+        @"resolvedSceneToken": MFSceneSessionRuntimeObjectToken(resolvedScene),
         @"expectedClientProcessToken":
-            MFSceneSessionObjectToken(expectedClientProcess),
+            MFSceneSessionRuntimeObjectToken(expectedClientProcess),
         @"observedClientProcessToken":
-            MFSceneSessionObjectToken(observedClientProcess),
+            MFSceneSessionRuntimeObjectToken(observedClientProcess),
         @"settingsBackgrounded": @(settingsBackgrounded),
         @"processReleasedFromForeground": @(
             processReleasedFromForeground),
@@ -1990,7 +1898,7 @@ static NSDictionary<NSString *, id> *MFSceneSessionMethodContract(
     NSString *selectorName,
     NSString *requiredTypes
 ) {
-    NSString *actualTypes = MFSceneSessionMethodTypes(
+    NSString *actualTypes = MFSceneSessionRuntimeMethodTypes(
         candidate,
         classMethod,
         selectorName
@@ -2098,17 +2006,17 @@ static BOOL MFSceneSessionSendVoidExact(
     NSString *selectorName,
     NSError **error
 ) {
-    if (target == nil || !MFSceneSessionHasExactMethod(
+    if (target == nil || !MFSceneSessionRuntimeHasExactMethod(
             [target class], NO, selectorName, @"v16@0:8")) {
         if (error != NULL) {
             *error = MFSceneSessionErrorWithContext(
                 MFSceneSessionProviderErrorCloseFailed,
                 @"A presenter cleanup selector did not match its verified ABI.",
                 @{
-                    @"receiverClass": MFSceneSessionClassName(target),
+                    @"receiverClass": MFSceneSessionRuntimeClassName(target),
                     @"selector": selectorName,
                     @"actualTypes": target == nil ? @"" :
-                        MFSceneSessionMethodTypes(
+                        MFSceneSessionRuntimeMethodTypes(
                             [target class], NO, selectorName)
                 }
             );
@@ -2270,30 +2178,30 @@ static BOOL MFSceneSessionCreatePresenterHostView(
         @"bundleIdentifier": self.bundleIdentifier ?: @"",
         @"phase": @(self.phase),
         @"sceneIdentifier": self.sceneIdentifier ?: @"",
-        @"entityClass": MFSceneSessionClassName(self.sceneEntity),
-        @"entityToken": MFSceneSessionObjectToken(self.sceneEntity),
-        @"handleClass": MFSceneSessionClassName(self.sceneHandle),
-        @"handleToken": MFSceneSessionObjectToken(self.sceneHandle),
-        @"sceneClass": MFSceneSessionClassName(self.scene),
-        @"sceneToken": MFSceneSessionObjectToken(self.scene),
+        @"entityClass": MFSceneSessionRuntimeClassName(self.sceneEntity),
+        @"entityToken": MFSceneSessionRuntimeObjectToken(self.sceneEntity),
+        @"handleClass": MFSceneSessionRuntimeClassName(self.sceneHandle),
+        @"handleToken": MFSceneSessionRuntimeObjectToken(self.sceneHandle),
+        @"sceneClass": MFSceneSessionRuntimeClassName(self.scene),
+        @"sceneToken": MFSceneSessionRuntimeObjectToken(self.scene),
         @"presentationManagerClass":
-            MFSceneSessionClassName(self.presentationManager),
-        @"scenePresenterClass": MFSceneSessionClassName(self.scenePresenter),
+            MFSceneSessionRuntimeClassName(self.presentationManager),
+        @"scenePresenterClass": MFSceneSessionRuntimeClassName(self.scenePresenter),
         @"sceneViewControllerClass":
-            MFSceneSessionClassName(self.sceneViewController),
+            MFSceneSessionRuntimeClassName(self.sceneViewController),
         @"sceneViewControllerToken":
-            MFSceneSessionObjectToken(self.sceneViewController),
+            MFSceneSessionRuntimeObjectToken(self.sceneViewController),
         @"sceneViewControllerInvalidated": @(
             self.sceneViewControllerInvalidated),
         @"sceneViewControllerRootViewClass":
-            MFSceneSessionClassName(self.sceneViewControllerRootView),
+            MFSceneSessionRuntimeClassName(self.sceneViewControllerRootView),
         @"sceneViewControllerRootViewToken":
-            MFSceneSessionObjectToken(self.sceneViewControllerRootView),
+            MFSceneSessionRuntimeObjectToken(self.sceneViewControllerRootView),
         @"nativeContentViewClass":
-            MFSceneSessionClassName(self.nativeContentView),
+            MFSceneSessionRuntimeClassName(self.nativeContentView),
         @"nativeContentViewToken":
-            MFSceneSessionObjectToken(self.nativeContentView),
-        @"hostClass": MFSceneSessionClassName(self.hostView),
+            MFSceneSessionRuntimeObjectToken(self.nativeContentView),
+        @"hostClass": MFSceneSessionRuntimeClassName(self.hostView),
         @"hostBounds": self.hostView == nil ? @"" :
             NSStringFromCGRect(self.hostView.bounds),
         @"hostWindowAttached": @(self.hostView.window != nil),
@@ -2361,7 +2269,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
     id expectedScene = self.scene;
     id expectedHandle = self.sceneHandle;
     id expectedApplication = self.application;
-    id expectedClientProcess = MFSceneSessionObjectGetter(
+    id expectedClientProcess = MFSceneSessionRuntimeObjectGetter(
         expectedScene, @"clientProcess");
     UIView *oldHostView = self.hostView;
     id oldPresenter = self.scenePresenter;
@@ -2410,9 +2318,9 @@ static BOOL MFSceneSessionCreatePresenterHostView(
     dispatch_async(dispatch_get_main_queue(), ^{
         id resolvedScene = MFSceneSessionResolveIdentifier(
             self.sceneIdentifier);
-        id handleScene = MFSceneSessionExactObjectGetter(
+        id handleScene = MFSceneSessionRuntimeExactObjectGetter(
             expectedHandle, @"sceneIfExists", @"@16@0:8");
-        id observedClientProcess = MFSceneSessionObjectGetter(
+        id observedClientProcess = MFSceneSessionRuntimeObjectGetter(
             expectedScene, @"clientProcess");
         BOOL sameScene = self.scene == expectedScene &&
             resolvedScene == expectedScene;
@@ -2492,10 +2400,10 @@ static BOOL MFSceneSessionCreatePresenterHostView(
             @"opening-native-presenter-refresh-completed"];
         NSLog(@"[MeiFlow] small-window evidence stage=opening-refresh-result-v120 bundle=%@ sameScene=1 sameHandle=1 sameApplication=1 sameClientProcess=1 oldPresenter=%@ replacementPresenter=%@ oldHost=%@ replacementHost=%@ oldHostBounds=%@ replacementHostBounds=%@ systemBackgroundMutation=0 businessMutation=0",
               self.bundleIdentifier ?: @"",
-              MFSceneSessionObjectToken(oldPresenter),
-              MFSceneSessionObjectToken(replacementPresenter),
-              MFSceneSessionObjectToken(oldHostView),
-              MFSceneSessionObjectToken(replacementHost),
+              MFSceneSessionRuntimeObjectToken(oldPresenter),
+              MFSceneSessionRuntimeObjectToken(replacementPresenter),
+              MFSceneSessionRuntimeObjectToken(oldHostView),
+              MFSceneSessionRuntimeObjectToken(replacementHost),
               oldHostView == nil ? @"" :
                 NSStringFromCGRect(oldHostView.bounds),
               NSStringFromCGRect(replacementHost.bounds));
@@ -2728,7 +2636,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
     }
     id expectedScene = self.scene;
     id expectedHandle = self.sceneHandle;
-    id expectedClientProcess = MFSceneSessionObjectGetter(
+    id expectedClientProcess = MFSceneSessionRuntimeObjectGetter(
         expectedScene, @"clientProcess"
     );
     self.phase = MFHostedSceneSessionPhaseClosing;
@@ -2977,38 +2885,38 @@ MFSceneSessionCreateControllerOwnedHostView(
         UIInterfaceOrientationIsPortrait(
             (UIInterfaceOrientation)containerOrientation) &&
         controllerClass != Nil &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             controllerClass, NO, initSelector, @"@24@0:8@16") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             controllerClass, NO, geometrySelector,
             @"v48@0:8{CGSize=dd}16q32q40") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             controllerClass, NO, @"sceneHandle", @"@16@0:8") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             controllerClass, NO, @"view", @"@16@0:8") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             controllerClass, NO, @"_sceneView", @"@16@0:8") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             controllerClass, NO, @"invalidate", @"v16@0:8");
     NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-dual-canvas-input-v147 scene=%@ controllerClass=%@ handleClass=%@ referenceSize=%@ contentOrientation=%ld containerOrientation=%ld inputValid=%d initTypes=%@ geometryTypes=%@ handleTypes=%@ viewTypes=%@ ownedSceneViewTypes=%@ invalidateTypes=%@ createsSecondScene=0 clientSurfaceRotationApplied=0 hostRequesterNil=0 instanceCreated=0 candidateInvoked=0 evidenceOnly=1",
           sceneIdentifier ?: @"",
           NSStringFromClass(controllerClass) ?: @"",
-          MFSceneSessionClassName(sceneHandle),
+          MFSceneSessionRuntimeClassName(sceneHandle),
           NSStringFromCGSize(referenceSize),
           (long)contentOrientation,
           (long)containerOrientation,
           inputValid,
-          MFSceneSessionMethodTypes(
+          MFSceneSessionRuntimeMethodTypes(
               controllerClass, NO, initSelector),
-          MFSceneSessionMethodTypes(
+          MFSceneSessionRuntimeMethodTypes(
               controllerClass, NO, geometrySelector),
-          MFSceneSessionMethodTypes(
+          MFSceneSessionRuntimeMethodTypes(
               controllerClass, NO, @"sceneHandle"),
-          MFSceneSessionMethodTypes(
+          MFSceneSessionRuntimeMethodTypes(
               controllerClass, NO, @"view"),
-          MFSceneSessionMethodTypes(
+          MFSceneSessionRuntimeMethodTypes(
               controllerClass, NO, @"_sceneView"),
-          MFSceneSessionMethodTypes(
+          MFSceneSessionRuntimeMethodTypes(
               controllerClass, NO, @"invalidate"));
     if (!inputValid) {
         if (error != NULL) {
@@ -3018,13 +2926,13 @@ MFSceneSessionCreateControllerOwnedHostView(
                 @{
                     @"controllerClass":
                         NSStringFromClass(controllerClass) ?: @"",
-                    @"handleClass": MFSceneSessionClassName(sceneHandle),
+                    @"handleClass": MFSceneSessionRuntimeClassName(sceneHandle),
                     @"referenceSize": NSStringFromCGSize(referenceSize),
                     @"contentOrientation": @(contentOrientation),
                     @"containerOrientation": @(containerOrientation),
-                    @"initTypes": MFSceneSessionMethodTypes(
+                    @"initTypes": MFSceneSessionRuntimeMethodTypes(
                         controllerClass, NO, initSelector),
-                    @"geometryTypes": MFSceneSessionMethodTypes(
+                    @"geometryTypes": MFSceneSessionRuntimeMethodTypes(
                         controllerClass, NO, geometrySelector)
                 }
             );
@@ -3064,22 +2972,22 @@ MFSceneSessionCreateControllerOwnedHostView(
             containerOrientation
         );
 
-        id returnedHandle = MFSceneSessionExactObjectGetter(
+        id returnedHandle = MFSceneSessionRuntimeExactObjectGetter(
             sceneViewController, @"sceneHandle", @"@16@0:8"
         );
-        id controllerView = MFSceneSessionExactObjectGetter(
+        id controllerView = MFSceneSessionRuntimeExactObjectGetter(
             sceneViewController, @"view", @"@16@0:8"
         );
-        id ownedSceneView = MFSceneSessionExactObjectGetter(
+        id ownedSceneView = MFSceneSessionRuntimeExactObjectGetter(
             sceneViewController, @"_sceneView", @"@16@0:8"
         );
-        id ownedSceneHandle = MFSceneSessionExactObjectGetter(
+        id ownedSceneHandle = MFSceneSessionRuntimeExactObjectGetter(
             ownedSceneView, @"sceneHandle", @"@16@0:8"
         );
-        id ownedApplicationSceneHandle = MFSceneSessionExactObjectGetter(
+        id ownedApplicationSceneHandle = MFSceneSessionRuntimeExactObjectGetter(
             ownedSceneView, @"applicationSceneHandle", @"@16@0:8"
         );
-        id handleScene = MFSceneSessionExactObjectGetter(
+        id handleScene = MFSceneSessionRuntimeExactObjectGetter(
             sceneHandle, @"sceneIfExists", @"@16@0:8"
         );
         BOOL controllerViewIsUIView = [controllerView
@@ -3122,9 +3030,9 @@ MFSceneSessionCreateControllerOwnedHostView(
         NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-dual-canvas-result-v147 scene=%@ admitted=%d controllerClass=%@ controllerHandleExact=%d controllerViewClass=%@ controllerViewFrame=%@ controllerViewBounds=%@ controllerViewCenter=%@ controllerViewTransform=%@ controllerRootMatchesContainerAspect=%d controllerRootUnattached=%d ownedSceneViewClass=%@ ownedSceneViewFrame=%@ ownedSceneViewBounds=%@ ownedSceneViewCenter=%@ ownedSceneViewTransform=%@ ownedContentGeometryExact=%d ownedSceneViewBelongsToController=%d ownedSceneViewHandleExact=%d handleSceneExact=%d geometryMutationInvoked=1 hostRequesterNil=0 instanceCreated=1 candidateInvoked=1 controllerRetained=1 controllerInvalidated=0 hostAttached=0 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0 evidenceOnly=1",
               sceneIdentifier ?: @"",
               admitted,
-              MFSceneSessionClassName(sceneViewController),
+              MFSceneSessionRuntimeClassName(sceneViewController),
               returnedHandle == sceneHandle,
-              MFSceneSessionClassName(controllerView),
+              MFSceneSessionRuntimeClassName(controllerView),
               controllerViewIsUIView ? NSStringFromCGRect(
                   [(UIView *)controllerView frame]) : @"",
               controllerViewIsUIView ?
@@ -3135,7 +3043,7 @@ MFSceneSessionCreateControllerOwnedHostView(
                   [(UIView *)controllerView transform]) : @"",
               controllerRootMatchesContainerAspect,
               controllerRootUnattached,
-              MFSceneSessionClassName(ownedSceneView),
+              MFSceneSessionRuntimeClassName(ownedSceneView),
               ownedSceneViewIsUIView ? NSStringFromCGRect(
                   [(UIView *)ownedSceneView frame]) : @"",
               ownedSceneViewIsUIView ?
@@ -3168,7 +3076,7 @@ MFSceneSessionCreateControllerOwnedHostView(
                         @"controllerHandleExact": @(
                             returnedHandle == sceneHandle),
                         @"controllerViewClass":
-                            MFSceneSessionClassName(controllerView),
+                            MFSceneSessionRuntimeClassName(controllerView),
                         @"controllerViewBounds": controllerViewIsUIView ?
                             NSStringFromCGRect(controllerBounds) : @"",
                         @"controllerRootMatchesContainerAspect": @(
@@ -3176,7 +3084,7 @@ MFSceneSessionCreateControllerOwnedHostView(
                         @"controllerRootUnattached": @(
                             controllerRootUnattached),
                         @"ownedSceneViewClass":
-                            MFSceneSessionClassName(ownedSceneView),
+                            MFSceneSessionRuntimeClassName(ownedSceneView),
                         @"ownedSceneViewBounds": ownedSceneViewIsUIView ?
                             NSStringFromCGRect(ownedSceneViewBounds) : @"",
                         @"ownedContentGeometryExact": @(
@@ -3216,7 +3124,7 @@ MFSceneSessionCreateControllerOwnedHostView(
                     @"system-scene-view-controller-dual-canvas-evidence-envelope",
                 @"validatedSceneIdentifier": sceneIdentifier ?: @"",
                 @"presentationViewClass":
-                    MFSceneSessionClassName(hostView),
+                    MFSceneSessionRuntimeClassName(hostView),
                 @"presentationViewBounds":
                     NSStringFromCGRect(hostView.bounds),
                 @"presentationViewInitiallyAttached": @(
@@ -3229,17 +3137,17 @@ MFSceneSessionCreateControllerOwnedHostView(
                 @"sceneViewControllerHandleIdentityVerified": @YES,
                 @"sceneViewControllerSceneViewIdentityVerified": @YES,
                 @"sceneViewControllerClass":
-                    MFSceneSessionClassName(sceneViewController),
+                    MFSceneSessionRuntimeClassName(sceneViewController),
                 @"sceneViewControllerRootViewClass":
-                    MFSceneSessionClassName(controllerView),
+                    MFSceneSessionRuntimeClassName(controllerView),
                 @"sceneViewControllerRootViewBounds":
                     NSStringFromCGRect(controllerBounds),
                 @"ownedSceneViewClass":
-                    MFSceneSessionClassName(ownedSceneView),
+                    MFSceneSessionRuntimeClassName(ownedSceneView),
                 @"ownedSceneViewBounds":
                     NSStringFromCGRect(ownedSceneViewBounds),
                 @"attachmentEnvelopeClass":
-                    MFSceneSessionClassName(hostView),
+                    MFSceneSessionRuntimeClassName(hostView),
                 @"attachmentEnvelopeBounds":
                     NSStringFromCGRect(hostView.bounds),
                 @"fallbackToDefaultPresenterAllowed": @NO,
@@ -3298,9 +3206,9 @@ static BOOL MFSceneSessionCreatePresenterHostView(
     id presenter = nil;
     UIView *hostView = nil;
     @try {
-        presentationManager = MFSceneSessionExactObjectGetter(
+        presentationManager = MFSceneSessionRuntimeExactObjectGetter(
             scene, @"uiPresentationManager", @"@16@0:8");
-        if (presentationManager == nil || !MFSceneSessionHasExactMethod(
+        if (presentationManager == nil || !MFSceneSessionRuntimeHasExactMethod(
                 [presentationManager class], NO,
                 @"createPresenterWithIdentifier:", @"@24@0:8@16")) {
             if (error != NULL) {
@@ -3308,13 +3216,13 @@ static BOOL MFSceneSessionCreatePresenterHostView(
                     MFSceneSessionProviderErrorPresenterUnavailable,
                     @"The target Scene did not expose the verified presentation manager contract.",
                     @{
-                        @"sceneClass": MFSceneSessionClassName(scene),
+                        @"sceneClass": MFSceneSessionRuntimeClassName(scene),
                         @"managerClass":
-                            MFSceneSessionClassName(presentationManager),
+                            MFSceneSessionRuntimeClassName(presentationManager),
                         @"crossOrientationPresentation": @(
                             crossOrientationPresentation),
                         @"createPresenterTypes": presentationManager == nil ?
-                            @"" : MFSceneSessionMethodTypes(
+                            @"" : MFSceneSessionRuntimeMethodTypes(
                                 [presentationManager class], NO,
                                 @"createPresenterWithIdentifier:")
                     }
@@ -3328,7 +3236,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
             sceneIdentifier
         );
 
-        id defaultPresentationContext = MFSceneSessionExactObjectGetter(
+        id defaultPresentationContext = MFSceneSessionRuntimeExactObjectGetter(
             presentationManager,
             @"defaultPresentationContext",
             @"@16@0:8"
@@ -3337,12 +3245,12 @@ static BOOL MFSceneSessionCreatePresenterHostView(
               bundleIdentifier ?: @"",
               sceneIdentifier ?: @"",
               crossOrientationPresentation,
-              MFSceneSessionClassName(presentationManager),
-              MFSceneSessionMethodTypes(
+              MFSceneSessionRuntimeClassName(presentationManager),
+              MFSceneSessionRuntimeMethodTypes(
                   [presentationManager class], NO,
                   @"defaultPresentationContext"),
               defaultPresentationContext != nil,
-              MFSceneSessionClassName(defaultPresentationContext));
+              MFSceneSessionRuntimeClassName(defaultPresentationContext));
         MFSceneSessionLogPresentationContextV149(
             bundleIdentifier,
             sceneIdentifier,
@@ -3354,8 +3262,8 @@ static BOOL MFSceneSessionCreatePresenterHostView(
               bundleIdentifier ?: @"",
               sceneIdentifier ?: @"",
               crossOrientationPresentation,
-              MFSceneSessionClassName(presentationManager),
-              MFSceneSessionMethodTypes(
+              MFSceneSessionRuntimeClassName(presentationManager),
+              MFSceneSessionRuntimeMethodTypes(
                   [presentationManager class], NO,
                   @"createPresenterWithIdentifier:"));
 
@@ -3369,20 +3277,20 @@ static BOOL MFSceneSessionCreatePresenterHostView(
               bundleIdentifier ?: @"",
               sceneIdentifier ?: @"",
               crossOrientationPresentation,
-              MFSceneSessionClassName(presentationManager),
+              MFSceneSessionRuntimeClassName(presentationManager),
               presenter != nil,
-              MFSceneSessionClassName(presenter));
+              MFSceneSessionRuntimeClassName(presenter));
         BOOL presenterContractComplete = presenter != nil &&
-            MFSceneSessionHasExactMethod(
+            MFSceneSessionRuntimeHasExactMethod(
                 [presenter class], NO,
                 @"modifyPresentationContext:", @"v24@0:8@?16") &&
-            MFSceneSessionHasExactMethod(
+            MFSceneSessionRuntimeHasExactMethod(
                 [presenter class], NO, @"activate", @"v16@0:8") &&
-            MFSceneSessionHasExactMethod(
+            MFSceneSessionRuntimeHasExactMethod(
                 [presenter class], NO, @"presentationView", @"@16@0:8") &&
-            MFSceneSessionHasExactMethod(
+            MFSceneSessionRuntimeHasExactMethod(
                 [presenter class], NO, @"deactivate", @"v16@0:8") &&
-            MFSceneSessionHasExactMethod(
+            MFSceneSessionRuntimeHasExactMethod(
                 [presenter class], NO, @"invalidate", @"v16@0:8");
         if (!presenterContractComplete) {
             if (error != NULL) {
@@ -3390,16 +3298,16 @@ static BOOL MFSceneSessionCreatePresenterHostView(
                     MFSceneSessionProviderErrorPresenterUnavailable,
                     @"The created Scene presenter did not match the verified lifecycle ABI.",
                     @{
-                        @"presenterClass": MFSceneSessionClassName(presenter),
+                        @"presenterClass": MFSceneSessionRuntimeClassName(presenter),
                         @"modifyTypes": presenter == nil ? @"" :
-                            MFSceneSessionMethodTypes(
+                            MFSceneSessionRuntimeMethodTypes(
                                 [presenter class], NO,
                                 @"modifyPresentationContext:"),
                         @"activateTypes": presenter == nil ? @"" :
-                            MFSceneSessionMethodTypes(
+                            MFSceneSessionRuntimeMethodTypes(
                                 [presenter class], NO, @"activate"),
                         @"presentationViewTypes": presenter == nil ? @"" :
-                            MFSceneSessionMethodTypes(
+                            MFSceneSessionRuntimeMethodTypes(
                                 [presenter class], NO, @"presentationView")
                     }
                 );
@@ -3456,7 +3364,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
                     MFSceneSessionProviderErrorPresentationViewUnavailable,
                     @"The active Scene presenter did not provide a usable presentation view.",
                     @{
-                        @"viewClass": MFSceneSessionClassName(presentationView),
+                        @"viewClass": MFSceneSessionRuntimeClassName(presentationView),
                         @"viewBounds": [presentationView isKindOfClass:UIView.class] ?
                             NSStringFromCGRect([presentationView bounds]) : @""
                     }
@@ -3477,9 +3385,9 @@ static BOOL MFSceneSessionCreatePresenterHostView(
               bundleIdentifier ?: @"",
               sceneIdentifier ?: @"",
               crossOrientationPresentation,
-              MFSceneSessionClassName(presentationManager),
-              MFSceneSessionClassName(presenter),
-              MFSceneSessionClassName(hostView),
+              MFSceneSessionRuntimeClassName(presentationManager),
+              MFSceneSessionRuntimeClassName(presenter),
+              MFSceneSessionRuntimeClassName(hostView),
               NSStringFromCGRect(hostView.bounds),
               NSStringFromCGSize(referenceSize),
               (long)contentOrientation,
@@ -3512,9 +3420,9 @@ static BOOL MFSceneSessionCreatePresenterHostView(
         *detailsOut = @{
             @"hostStrategy": @"system-owner-ui-scene-presenter-view",
             @"validatedSceneIdentifier": sceneIdentifier ?: @"",
-            @"managerClass": MFSceneSessionClassName(presentationManager),
-            @"presenterClass": MFSceneSessionClassName(presenter),
-            @"presentationViewClass": MFSceneSessionClassName(hostView),
+            @"managerClass": MFSceneSessionRuntimeClassName(presentationManager),
+            @"presenterClass": MFSceneSessionRuntimeClassName(presenter),
+            @"presentationViewClass": MFSceneSessionRuntimeClassName(hostView),
             @"presentationViewBounds": NSStringFromCGRect(hostView.bounds),
             @"presentationViewInitiallyAttached": @(hostView.window != nil),
             @"appearanceStyle": @2,
@@ -3563,35 +3471,35 @@ static BOOL MFSceneSessionBuildSceneInputs(
         transitionParameters != nil && processIdentity != nil &&
         definitionClass != Nil && identityClass != Nil &&
         clientIdentityClass != Nil && specificationClass != Nil &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             [sceneHandle class], NO, @"sceneIdentifier", @"@16@0:8") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             definitionClass, YES, @"definition", @"@16@0:8") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             identityClass, YES, @"identityForIdentifier:", @"@24@0:8@16") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             clientIdentityClass, YES, @"identityForProcessIdentity:",
             @"@24@0:8@16") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             specificationClass, YES, @"specification", @"@16@0:8") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             definitionClass, NO, @"setIdentity:", @"v24@0:8@16") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             definitionClass, NO, @"setClientIdentity:", @"v24@0:8@16") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             definitionClass, NO, @"setSpecification:", @"v24@0:8@16") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             [transitionParameters class], NO, @"mutableCopy", @"@16@0:8") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             [transitionParameters class], NO, @"updateSettingsWithBlock:",
             @"v24@0:8@?16") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             [transitionParameters class], NO, @"settings", @"@16@0:8") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             screenClass, YES, @"mainScreen", @"@16@0:8") &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             screenClass, NO, @"bounds", rectGetterTypes) &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             screenClass, NO, @"displayConfiguration", @"@16@0:8");
     if (!baseContractsComplete) {
         if (error != NULL) {
@@ -3629,10 +3537,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
     __block BOOL nativeColdSeedAccepted = !nativeColdOrientation;
     __block NSDictionary *nativeColdSeedDetails = nil;
     @try {
-        mutableParameters = MFSceneSessionExactObjectGetter(
+        mutableParameters = MFSceneSessionRuntimeExactObjectGetter(
             transitionParameters, @"mutableCopy", @"@16@0:8"
         );
-        screen = MFSceneSessionExactClassObjectGetter(
+        screen = MFSceneSessionRuntimeExactClassObjectGetter(
             screenClass, @"mainScreen", @"@16@0:8"
         );
         Method boundsMethod = class_getInstanceMethod(
@@ -3655,7 +3563,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             targetAspect = declaredAspect;
             targetAspectSource = @"target-app-declared-constrained-mask";
         } else if (existingScene != nil) {
-            id existingSettings = MFSceneSessionObjectGetter(
+            id existingSettings = MFSceneSessionRuntimeObjectGetter(
                 existingScene, @"settings");
             existingInterfaceOrientationReadable =
                 MFSceneSessionIntegerGetter(
@@ -3729,7 +3637,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             nativeSceneGeometry.nativeSceneFrame.width,
             nativeSceneGeometry.nativeSceneFrame.height);
         if (nativeColdOrientation) {
-            if (existingScene != nil || MFSceneSessionObjectGetter(sceneHandle, @"sceneIfExists") != nil) {
+            if (existingScene != nil || MFSceneSessionRuntimeObjectGetter(sceneHandle, @"sceneIfExists") != nil) {
                 if (error != NULL) *error = MFSceneSessionError(
                     MFSceneSessionProviderErrorTargetSceneMismatch,
                     @"Cold parameters cannot be applied to an existing Scene.");
@@ -3737,7 +3645,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             }
             targetFrame = fixedDisplayBounds;
         }
-        displayConfiguration = MFSceneSessionExactObjectGetter(
+        displayConfiguration = MFSceneSessionRuntimeExactObjectGetter(
             screen, @"displayConfiguration", @"@16@0:8"
         );
         if (mutableParameters == nil || screen == nil ||
@@ -3758,16 +3666,16 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 return;
             }
             Class settingsClass = [mutableSettings class];
-            BOOL contractsComplete = MFSceneSessionHasExactMethod(
+            BOOL contractsComplete = MFSceneSessionRuntimeHasExactMethod(
                     settingsClass, NO, @"frame", rectGetterTypes) &&
-                MFSceneSessionHasExactMethod(
+                MFSceneSessionRuntimeHasExactMethod(
                     settingsClass, NO, @"setFrame:", rectSetterTypes) &&
-                MFSceneSessionHasAnyMethod(
+                MFSceneSessionRuntimeHasAnyMethod(
                     settingsClass, NO, @"displayConfiguration", @[
                         @"@16@0:8",
                         @"@\"FBSDisplayConfiguration\"16@0:8"
                     ]) &&
-                MFSceneSessionHasAnyMethod(
+                MFSceneSessionRuntimeHasAnyMethod(
                     settingsClass, NO, @"setDisplayConfiguration:", @[
                         @"v24@0:8@16",
                         @"v24@0:8@\"FBSDisplayConfiguration\"16"
@@ -3824,7 +3732,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             NSSelectorFromString(@"updateSettingsWithBlock:"),
             settingsBlock
         );
-        assignedSettings = MFSceneSessionExactObjectGetter(
+        assignedSettings = MFSceneSessionRuntimeExactObjectGetter(
             mutableParameters, @"settings", @"@16@0:8"
         );
         if (updateInvocationCount != 1 || !updateRanOnMainThread || !nativeColdSeedAccepted ||
@@ -3841,10 +3749,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
             return NO;
         }
 
-        NSString *sceneIdentifier = MFSceneSessionExactObjectGetter(
+        NSString *sceneIdentifier = MFSceneSessionRuntimeExactObjectGetter(
             sceneHandle, @"sceneIdentifier", @"@16@0:8"
         );
-        definition = MFSceneSessionExactClassObjectGetter(
+        definition = MFSceneSessionRuntimeExactClassObjectGetter(
             definitionClass, @"definition", @"@16@0:8"
         );
         id (*sendClassObject)(id, SEL, id) = (void *)objc_msgSend;
@@ -3858,7 +3766,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             NSSelectorFromString(@"identityForProcessIdentity:"),
             processIdentity
         );
-        specification = MFSceneSessionExactClassObjectGetter(
+        specification = MFSceneSessionRuntimeExactClassObjectGetter(
             specificationClass, @"specification", @"@16@0:8"
         );
         if (![sceneIdentifier isKindOfClass:NSString.class] ||
@@ -3885,10 +3793,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
             specification
         );
         BOOL readbackComplete =
-            MFSceneSessionObjectGetter(definition, @"identity") == identity &&
-            MFSceneSessionObjectGetter(definition, @"clientIdentity") ==
+            MFSceneSessionRuntimeObjectGetter(definition, @"identity") == identity &&
+            MFSceneSessionRuntimeObjectGetter(definition, @"clientIdentity") ==
                 clientIdentity &&
-            MFSceneSessionObjectGetter(definition, @"specification") ==
+            MFSceneSessionRuntimeObjectGetter(definition, @"specification") ==
                 specification;
         if (!readbackComplete) {
             if (error != NULL) {
@@ -3930,10 +3838,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 @"mutationReadbackStage":
                     @"transition-parameters-updateSettingsWithBlock",
                 @"displayConfigurationClass":
-                    MFSceneSessionClassName(displayConfiguration),
-                @"definitionClass": MFSceneSessionClassName(definition),
+                    MFSceneSessionRuntimeClassName(displayConfiguration),
+                @"definitionClass": MFSceneSessionRuntimeClassName(definition),
                 @"parametersClass":
-                    MFSceneSessionClassName(mutableParameters),
+                    MFSceneSessionRuntimeClassName(mutableParameters),
                 @"nativeColdOrientationSeed": nativeColdSeedDetails ?: @{},
                 @"nativeColdOrientationApplied": @(nativeColdOrientation)
             };
@@ -4063,15 +3971,15 @@ static BOOL MFSceneSessionBuildSceneInputs(
 // MeiFlow does not load a storyboard, rasterize it, or substitute an App icon.
 - (UIView *)nativeStartupViewBeforeProcessLaunch {
     id handle = self.sceneHandle;
-    id settings = MFSceneSessionObjectGetter(self.sceneParameters, @"settings");
+    id settings = MFSceneSessionRuntimeObjectGetter(self.sceneParameters, @"settings");
     NSInteger orientation = 0;
     NSString *factory = @"newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:";
     NSString *contextFactory = @"newScenePlaceholderContentContextWithActivationSettings:";
     if (!MFSceneSessionIntegerGetter(settings, @"interfaceOrientation", &orientation) ||
         !MFSmallWindowInterfaceOrientationIsValid(orientation) ||
-        MFSceneSessionObjectGetter(handle, @"sceneIfExists") != nil ||
-        !MFSceneSessionHasExactMethod([handle class], NO, factory, @"@56@0:8{CGSize=dd}16q32q40@48") ||
-        !MFSceneSessionHasExactMethod([handle class], NO, contextFactory, @"@24@0:8@16")) return nil;
+        MFSceneSessionRuntimeObjectGetter(handle, @"sceneIfExists") != nil ||
+        !MFSceneSessionRuntimeHasExactMethod([handle class], NO, factory, @"@56@0:8{CGSize=dd}16q32q40@48") ||
+        !MFSceneSessionRuntimeHasExactMethod([handle class], NO, contextFactory, @"@24@0:8@16")) return nil;
     CGSize fixedSize = UIScreen.mainScreen.fixedCoordinateSpace.bounds.size;
     CGSize referenceSize = CGSizeMake(MIN(fixedSize.width, fixedSize.height), MAX(fixedSize.width, fixedSize.height));
     id sceneView = nil;
@@ -4080,13 +3988,13 @@ static BOOL MFSceneSessionBuildSceneInputs(
         sceneView = ((id (*)(id, SEL, CGSize, NSInteger, NSInteger, id))objc_msgSend)(
             handle, NSSelectorFromString(factory), referenceSize, orientation, orientation, nil);
         NSString *contentSelector = @"sceneView:requestsPlaceholderContentViewWithContext:";
-        id provider = MFSceneSessionObjectGetter(sceneView, @"placeholderContentProvider");
-        id activationSettings = MFSceneSessionObjectGetter(self.applicationContext, @"activationSettings");
+        id provider = MFSceneSessionRuntimeObjectGetter(sceneView, @"placeholderContentProvider");
+        id activationSettings = MFSceneSessionRuntimeObjectGetter(self.applicationContext, @"activationSettings");
         id context = ((id (*)(id, SEL, id))objc_msgSend)(handle, NSSelectorFromString(contextFactory), activationSettings);
         if ([sceneView isKindOfClass:UIView.class] && context != nil &&
-            MFSceneSessionObjectGetter(sceneView, @"sceneHandle") == handle &&
-            MFSceneSessionHasExactMethod([sceneView class], NO, @"invalidate", @"v16@0:8") &&
-            MFSceneSessionHasExactMethod([provider class], NO, contentSelector, @"@32@0:8@16@24")) {
+            MFSceneSessionRuntimeObjectGetter(sceneView, @"sceneHandle") == handle &&
+            MFSceneSessionRuntimeHasExactMethod([sceneView class], NO, @"invalidate", @"v16@0:8") &&
+            MFSceneSessionRuntimeHasExactMethod([provider class], NO, contentSelector, @"@32@0:8@16@24")) {
             id content = ((id (*)(id, SEL, id, id))objc_msgSend)(provider, NSSelectorFromString(contentSelector), sceneView, context);
             if ([content isKindOfClass:UIView.class] && !CGRectIsEmpty([(UIView *)content bounds])) {
                 result = content;
@@ -4094,10 +4002,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
             }
         }
         NSLog(@"[MeiFlow] native-startup stage=system-view-created bundle=%@ available=%d viewClass=%@ bounds=%@ providerClass=%@ orientation=%ld sceneAbsent=%d presenterAllocated=%d localRasterization=0",
-              self.activeRequest.bundleIdentifier, result != nil, MFSceneSessionClassName(result),
-              result == nil ? @"" : NSStringFromCGRect(result.bounds), MFSceneSessionClassName(provider),
-              (long)orientation, MFSceneSessionObjectGetter(handle, @"sceneIfExists") == nil,
-              MFSceneSessionObjectGetter(sceneView, @"presenter") != nil);
+              self.activeRequest.bundleIdentifier, result != nil, MFSceneSessionRuntimeClassName(result),
+              result == nil ? @"" : NSStringFromCGRect(result.bounds), MFSceneSessionRuntimeClassName(provider),
+              (long)orientation, MFSceneSessionRuntimeObjectGetter(handle, @"sceneIfExists") == nil,
+              MFSceneSessionRuntimeObjectGetter(sceneView, @"presenter") != nil);
     } @catch (NSException *exception) {
         NSLog(@"[MeiFlow] native-startup stage=system-view-unavailable exception=%@", exception.name);
         result = nil;
@@ -4176,8 +4084,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
     if (self.nativeColdFinishing) return;
     if (self.nativeColdOrientationEnabled && session == nil && !self.nativeColdCleanupDone &&
         self.updateSceneTransaction != nil && self.nativeColdProcess != nil) {
-        id scene = MFSceneSessionObjectGetter(self.sceneHandle, @"sceneIfExists");
-        if (scene != nil && MFSceneSessionObjectGetter(scene, @"clientProcess") == self.nativeColdProcess) {
+        id scene = MFSceneSessionRuntimeObjectGetter(self.sceneHandle, @"sceneIfExists");
+        if (scene != nil && MFSceneSessionRuntimeObjectGetter(scene, @"clientProcess") == self.nativeColdProcess) {
             self.nativeColdFinishing = YES;
             MFBackgroundPreparedScene(scene, self.sceneHandle, self.nativeColdProcess, ^(NSError *cleanupError) {
                 self.nativeColdFinishing = NO;
@@ -4202,10 +4110,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
         id sessionHandle =
             [session respondsToSelector:@selector(sceneHandleObject)] ?
                 session.sceneHandleObject : nil;
-        id sessionProcess = MFSceneSessionExactObjectGetter(
+        id sessionProcess = MFSceneSessionRuntimeExactObjectGetter(
             sessionScene, @"clientProcess", @"@16@0:8"
         );
-        id handleScene = MFSceneSessionExactObjectGetter(
+        id handleScene = MFSceneSessionRuntimeExactObjectGetter(
             sessionHandle, @"sceneIfExists", @"@16@0:8"
         );
         BOOL exactIdentity = sessionScene == self.exactExpectedScene &&
@@ -4260,7 +4168,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
         id<MFHostedSceneSession> session = self.nativeColdDeliveredSession;
         if (session == nil) { if (completion) completion(nil); return; }
         id scene = session.sceneObject, handle = session.sceneHandleObject;
-        id process = MFSceneSessionObjectGetter(scene, @"clientProcess");
+        id process = MFSceneSessionRuntimeObjectGetter(scene, @"clientProcess");
         [session closeWithCompletion:^(__unused NSError *error) {
             MFBackgroundPreparedScene(scene, handle, process, completion);
         }];
@@ -4366,10 +4274,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
     NSString *token = self.activeToken;
     [self appendEvent:@"exact-existing-adoption-started" details:@{
         @"source": MFSmallWindowRequestSourceName(request.source),
-        @"expectedSceneToken": MFSceneSessionObjectToken(expectedScene),
-        @"expectedHandleToken": MFSceneSessionObjectToken(expectedHandle),
+        @"expectedSceneToken": MFSceneSessionRuntimeObjectToken(expectedScene),
+        @"expectedHandleToken": MFSceneSessionRuntimeObjectToken(expectedHandle),
         @"expectedClientProcessToken":
-            MFSceneSessionObjectToken(expectedClientProcess),
+            MFSceneSessionRuntimeObjectToken(expectedClientProcess),
         @"callsSceneEntityInitializer": @YES,
         @"sceneEntityInitializerIsConditional": @YES,
         @"callsProcessLaunch": @NO,
@@ -4393,10 +4301,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
         Class applicationControllerClass = NSClassFromString(
             @"SBApplicationController"
         );
-        id applicationController = MFSceneSessionExactClassObjectGetter(
+        id applicationController = MFSceneSessionRuntimeExactClassObjectGetter(
             applicationControllerClass, @"sharedInstance", @"@16@0:8"
         );
-        if (applicationController == nil || !MFSceneSessionHasExactMethod(
+        if (applicationController == nil || !MFSceneSessionRuntimeHasExactMethod(
                 [applicationController class], NO,
                 @"applicationWithBundleIdentifier:", @"@24@0:8@16")) {
             error = MFSceneSessionError(
@@ -4412,7 +4320,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 NSSelectorFromString(@"applicationWithBundleIdentifier:"),
                 bundleIdentifier
             );
-            id applicationBundleIdentifier = MFSceneSessionExactObjectGetter(
+            id applicationBundleIdentifier = MFSceneSessionRuntimeExactObjectGetter(
                 application, @"bundleIdentifier", @"@16@0:8"
             );
             if (application == nil ||
@@ -4424,7 +4332,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     @"SpringBoard did not return the exact requested system application.",
                     @{
                         @"applicationClass":
-                            MFSceneSessionClassName(application),
+                            MFSceneSessionRuntimeClassName(application),
                         @"expectedBundleIdentifier": bundleIdentifier,
                         @"actualBundleIdentifier":
                             [applicationBundleIdentifier
@@ -4435,7 +4343,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             }
         }
         if (error == nil) {
-            mainDisplaySceneManager = MFSceneSessionExactClassObjectGetter(
+            mainDisplaySceneManager = MFSceneSessionRuntimeExactClassObjectGetter(
                 NSClassFromString(@"SBSceneManagerCoordinator"),
                 @"mainDisplaySceneManager",
                 @"@16@0:8"
@@ -4448,13 +4356,13 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     @"The exact-existing path could not resolve the verified main-display Scene manager.",
                     @{
                         @"managerClass":
-                            MFSceneSessionClassName(mainDisplaySceneManager)
+                            MFSceneSessionRuntimeClassName(mainDisplaySceneManager)
                     }
                 );
             }
         }
         if (error == nil) {
-            id externalHandles = MFSceneSessionExactObjectGetter(
+            id externalHandles = MFSceneSessionRuntimeExactObjectGetter(
                 mainDisplaySceneManager,
                 @"externalApplicationSceneHandles",
                 @"@16@0:8"
@@ -4466,7 +4374,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     @"The exact-existing path could not enumerate the verified external Scene handles.",
                     @{
                         @"externalHandlesClass":
-                            MFSceneSessionClassName(externalHandles)
+                            MFSceneSessionRuntimeClassName(externalHandles)
                     }
                 );
             } else {
@@ -4475,10 +4383,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 ];
                 for (id candidateHandle in externalHandles) {
                     externalHandleCount += 1;
-                    id candidateScene = MFSceneSessionExactObjectGetter(
+                    id candidateScene = MFSceneSessionRuntimeExactObjectGetter(
                         candidateHandle, @"sceneIfExists", @"@16@0:8"
                     );
-                    id identifierValue = MFSceneSessionExactObjectGetter(
+                    id identifierValue = MFSceneSessionRuntimeExactObjectGetter(
                         candidateScene, @"identifier", @"@16@0:8"
                     );
                     if (![identifierValue isKindOfClass:NSString.class] ||
@@ -4489,7 +4397,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     matchedHandle = candidateHandle;
                     matchedScene = candidateScene;
                     matchedSceneIdentifier = identifierValue;
-                    matchedClientProcess = MFSceneSessionExactObjectGetter(
+                    matchedClientProcess = MFSceneSessionRuntimeExactObjectGetter(
                         candidateScene, @"clientProcess", @"@16@0:8"
                     );
                 }
@@ -4500,7 +4408,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 [matchedHandle isKindOfClass:NSClassFromString(
                     @"SBDeviceApplicationSceneHandle"
                 )];
-            id expectedHandleScene = MFSceneSessionExactObjectGetter(
+            id expectedHandleScene = MFSceneSessionRuntimeExactObjectGetter(
                 expectedHandle, @"sceneIfExists", @"@16@0:8"
             );
             id resolvedScene = MFSceneSessionResolveIdentifier(
@@ -4518,11 +4426,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 @"targetSceneCount": @(targetSceneCount),
                 @"sceneIdentifier": matchedSceneIdentifier ?: @"",
                 @"matchedSceneToken":
-                    MFSceneSessionObjectToken(matchedScene),
+                    MFSceneSessionRuntimeObjectToken(matchedScene),
                 @"matchedHandleToken":
-                    MFSceneSessionObjectToken(matchedHandle),
+                    MFSceneSessionRuntimeObjectToken(matchedHandle),
                 @"matchedClientProcessToken":
-                    MFSceneSessionObjectToken(matchedClientProcess),
+                    MFSceneSessionRuntimeObjectToken(matchedClientProcess),
                 @"sameScene": @(matchedScene == expectedScene),
                 @"sameHandle": @(matchedHandle == expectedHandle),
                 @"sameClientProcess":
@@ -4612,7 +4520,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
           self.targetOrientationPolicy[@"failureReason"] ?: @"");
     self.mainDisplaySceneManager = mainDisplaySceneManager;
     self.sceneHandle = matchedHandle;
-    self.displayIdentity = MFSceneSessionExactObjectGetter(
+    self.displayIdentity = MFSceneSessionRuntimeExactObjectGetter(
         mainDisplaySceneManager, @"displayIdentity", @"@16@0:8"
     );
     NSDictionary<NSString *, id> *readiness =
@@ -4650,7 +4558,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
 
     MFApplicationLifecycleRecord *record =
         [self.lifecycleStore recordForBundleIdentifier:bundleIdentifier];
-    id recordHandle = MFSceneSessionExactObjectGetter(
+    id recordHandle = MFSceneSessionRuntimeExactObjectGetter(
         record.sceneEntity, @"sceneHandle", @"@16@0:8"
     );
     BOOL exactOwnerRecord = record != nil &&
@@ -4781,9 +4689,9 @@ static BOOL MFSceneSessionBuildSceneInputs(
     __block NSUInteger existingTargetCount = 0;
     BOOL sceneEntityInitializerCalled = NO;
     @try {
-        id applicationController = MFSceneSessionExactClassObjectGetter(
+        id applicationController = MFSceneSessionRuntimeExactClassObjectGetter(
             applicationControllerClass, @"sharedInstance", @"@16@0:8");
-        if (applicationController == nil || !MFSceneSessionHasExactMethod(
+        if (applicationController == nil || !MFSceneSessionRuntimeHasExactMethod(
                 [applicationController class], NO,
                 @"applicationWithBundleIdentifier:", @"@24@0:8@16")) {
             error = MFSceneSessionError(
@@ -4799,7 +4707,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 self.activeRequest.bundleIdentifier
             );
             id applicationBundleIdentifier =
-                MFSceneSessionExactObjectGetter(
+                MFSceneSessionRuntimeExactObjectGetter(
                     self.application, @"bundleIdentifier", @"@16@0:8");
             if (self.application == nil ||
                 ![applicationBundleIdentifier isEqualToString:
@@ -4808,7 +4716,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     MFSceneSessionProviderErrorApplicationUnavailable,
                     @"SpringBoard did not return the requested SBApplication.",
                     @{
-                        @"applicationClass": MFSceneSessionClassName(
+                        @"applicationClass": MFSceneSessionRuntimeClassName(
                             self.application),
                         @"actualBundleIdentifier":
                             [applicationBundleIdentifier
@@ -4845,7 +4753,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
         }
         if (error == nil) {
             self.mainDisplaySceneManager =
-                MFSceneSessionExactClassObjectGetter(
+                MFSceneSessionRuntimeExactClassObjectGetter(
                     coordinatorClass,
                     @"mainDisplaySceneManager",
                     @"@16@0:8"
@@ -4858,14 +4766,14 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     MFSceneSessionProviderErrorOwnerObjectUnavailable,
                     @"The main-display Scene manager did not match the supported contract.",
                     @{
-                        @"managerClass": MFSceneSessionClassName(
+                        @"managerClass": MFSceneSessionRuntimeClassName(
                             self.mainDisplaySceneManager)
                     }
                 );
             }
         }
         if (error == nil) {
-            NSString *handlesGetterTypes = MFSceneSessionMethodTypes(
+            NSString *handlesGetterTypes = MFSceneSessionRuntimeMethodTypes(
                 [self.mainDisplaySceneManager class], NO,
                 @"externalApplicationSceneHandles"
             );
@@ -4943,7 +4851,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                         @"handlesGetterInvoked": @(handlesGetterInvoked),
                         @"handlesReturnedNil": @NO,
                         @"externalHandlesClass":
-                            MFSceneSessionClassName(externalHandles),
+                            MFSceneSessionRuntimeClassName(externalHandles),
                         @"enumerationCompleted": @NO,
                         @"callsSceneEntityInitializer": @NO
                     }
@@ -4959,17 +4867,17 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     BOOL handleContractComplete =
                         [handle isKindOfClass:NSClassFromString(
                             @"SBDeviceApplicationSceneHandle")] &&
-                        MFSceneSessionHasExactMethod(
+                        MFSceneSessionRuntimeHasExactMethod(
                             [handle class], NO,
                             @"sceneIdentifier", @"@16@0:8") &&
-                        MFSceneSessionHasExactMethod(
+                        MFSceneSessionRuntimeHasExactMethod(
                             [handle class], NO,
                             @"sceneIfExists", @"@16@0:8");
                     if (!handleContractComplete) {
                         handleContractFailureCount += 1;
                         continue;
                     }
-                    id handleIdentifier = MFSceneSessionExactObjectGetter(
+                    id handleIdentifier = MFSceneSessionRuntimeExactObjectGetter(
                         handle, @"sceneIdentifier", @"@16@0:8");
                     if (![handleIdentifier isKindOfClass:NSString.class]) {
                         handleContractFailureCount += 1;
@@ -4983,14 +4891,14 @@ static BOOL MFSceneSessionBuildSceneInputs(
                         existingTargetHandle = handle;
                         existingTargetIdentifier = handleIdentifier;
                     }
-                    id candidateScene = MFSceneSessionExactObjectGetter(
+                    id candidateScene = MFSceneSessionRuntimeExactObjectGetter(
                         handle, @"sceneIfExists", @"@16@0:8");
                     if (candidateScene == nil) {
                         continue;
                     }
-                    id sceneIdentifier = MFSceneSessionExactObjectGetter(
+                    id sceneIdentifier = MFSceneSessionRuntimeExactObjectGetter(
                         candidateScene, @"identifier", @"@16@0:8");
-                    id clientProcess = MFSceneSessionExactObjectGetter(
+                    id clientProcess = MFSceneSessionRuntimeExactObjectGetter(
                         candidateScene, @"clientProcess", @"@16@0:8");
                     if (![sceneIdentifier isEqual:handleIdentifier] ||
                         clientProcess == nil) {
@@ -5009,7 +4917,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     @"handlesGetterInvoked": @(handlesGetterInvoked),
                     @"handlesReturnedNil": @NO,
                     @"externalHandlesClass":
-                        MFSceneSessionClassName(externalHandles),
+                        MFSceneSessionRuntimeClassName(externalHandles),
                     @"externalHandleCount": @(handleCount),
                     @"existingTargetHandleCount": @(existingTargetCount),
                     @"existingTargetSceneCount":
@@ -5055,7 +4963,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             }
         }
         if (error == nil && existingTargetScene == nil) {
-            self.displayIdentity = MFSceneSessionExactObjectGetter(
+            self.displayIdentity = MFSceneSessionRuntimeExactObjectGetter(
                 self.mainDisplaySceneManager,
                 @"displayIdentity",
                 @"@16@0:8"
@@ -5067,21 +4975,21 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     MFSceneSessionProviderErrorOwnerObjectUnavailable,
                     @"The main-display identity did not match the supported contract.",
                     @{
-                        @"displayIdentityClass": MFSceneSessionClassName(
+                        @"displayIdentityClass": MFSceneSessionRuntimeClassName(
                             self.displayIdentity)
                     }
                 );
             }
         }
         if (error == nil && existingTargetScene == nil &&
-            !MFSceneSessionHasExactMethod(
+            !MFSceneSessionRuntimeHasExactMethod(
                 entityClass, NO, initializerName,
                 @"@44@0:8@16B24@28@36")) {
             error = MFSceneSessionErrorWithContext(
                 MFSceneSessionProviderErrorOwnerContractUnavailable,
                 @"The full system-owner Scene entity initializer ABI changed.",
                 @{
-                    @"actualTypes": MFSceneSessionMethodTypes(
+                    @"actualTypes": MFSceneSessionRuntimeMethodTypes(
                         entityClass, NO, initializerName)
                 }
             );
@@ -5107,16 +5015,16 @@ static BOOL MFSceneSessionBuildSceneInputs(
             }
         }
         if (error == nil && existingTargetScene == nil) {
-            self.sceneHandle = MFSceneSessionExactObjectGetter(
+            self.sceneHandle = MFSceneSessionRuntimeExactObjectGetter(
                 self.sceneEntity, @"sceneHandle", @"@16@0:8");
             BOOL handleMatches = self.sceneHandle != nil &&
                 [self.sceneHandle isKindOfClass:
                     NSClassFromString(@"SBDeviceApplicationSceneHandle")];
             BOOL handleContractComplete = handleMatches &&
-                MFSceneSessionHasExactMethod(
+                MFSceneSessionRuntimeHasExactMethod(
                     [self.sceneHandle class], NO,
                     @"sceneIdentifier", @"@16@0:8") &&
-                MFSceneSessionHasExactMethod(
+                MFSceneSessionRuntimeHasExactMethod(
                     [self.sceneHandle class], NO,
                     @"sceneIfExists", @"@16@0:8");
             if (!handleContractComplete) {
@@ -5124,16 +5032,16 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     MFSceneSessionProviderErrorSceneHandleUnavailable,
                     @"The system-owner entity did not return the verified Scene handle.",
                     @{
-                        @"entityClass": MFSceneSessionClassName(
+                        @"entityClass": MFSceneSessionRuntimeClassName(
                             self.sceneEntity),
-                        @"handleClass": MFSceneSessionClassName(
+                        @"handleClass": MFSceneSessionRuntimeClassName(
                             self.sceneHandle),
                         @"sceneIdentifierTypes": self.sceneHandle == nil ? @"" :
-                            MFSceneSessionMethodTypes(
+                            MFSceneSessionRuntimeMethodTypes(
                                 [self.sceneHandle class], NO,
                                 @"sceneIdentifier"),
                         @"sceneIfExistsTypes": self.sceneHandle == nil ? @"" :
-                            MFSceneSessionMethodTypes(
+                            MFSceneSessionRuntimeMethodTypes(
                                 [self.sceneHandle class], NO,
                                 @"sceneIfExists")
                     }
@@ -5145,14 +5053,14 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     @"The provider returned a different handle for an already observed target owner.",
                     @{
                         @"observedHandleToken":
-                            MFSceneSessionObjectToken(existingTargetHandle),
+                            MFSceneSessionRuntimeObjectToken(existingTargetHandle),
                         @"providerHandleToken":
-                            MFSceneSessionObjectToken(self.sceneHandle),
+                            MFSceneSessionRuntimeObjectToken(self.sceneHandle),
                         @"createsSecondScene": @NO
                     }
                 );
             } else {
-                id returnedIdentifier = MFSceneSessionExactObjectGetter(
+                id returnedIdentifier = MFSceneSessionRuntimeExactObjectGetter(
                     self.sceneHandle, @"sceneIdentifier", @"@16@0:8");
                 NSString *requiredPrefix = [NSString stringWithFormat:
                     @"sceneID:%@-", self.activeRequest.bundleIdentifier];
@@ -5170,15 +5078,15 @@ static BOOL MFSceneSessionBuildSceneInputs(
                         }
                     );
                 } else {
-                    id returnedScene = MFSceneSessionExactObjectGetter(
+                    id returnedScene = MFSceneSessionRuntimeExactObjectGetter(
                         self.sceneHandle, @"sceneIfExists", @"@16@0:8");
                     NSString *providerRoute = @"cold";
                     if (returnedScene != nil) {
                         id returnedSceneIdentifier =
-                            MFSceneSessionExactObjectGetter(
+                            MFSceneSessionRuntimeExactObjectGetter(
                                 returnedScene, @"identifier", @"@16@0:8");
                         id returnedClientProcess =
-                            MFSceneSessionExactObjectGetter(
+                            MFSceneSessionRuntimeExactObjectGetter(
                                 returnedScene, @"clientProcess", @"@16@0:8");
                         if (![returnedSceneIdentifier
                                 isEqual:returnedIdentifier] ||
@@ -5227,9 +5135,9 @@ static BOOL MFSceneSessionBuildSceneInputs(
                             @"sceneAcquisitionMode":
                                 self.sceneAcquisitionMode ?: @"",
                             @"sceneIdentifier": returnedIdentifier,
-                            @"handleToken": MFSceneSessionObjectToken(
+                            @"handleToken": MFSceneSessionRuntimeObjectToken(
                                 self.sceneHandle),
-                            @"sceneToken": MFSceneSessionObjectToken(
+                            @"sceneToken": MFSceneSessionRuntimeObjectToken(
                                 returnedScene),
                             @"callsSceneEntityInitializer":
                                 @(sceneEntityInitializerCalled),
@@ -5267,7 +5175,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             return;
         }
         self.sceneHandle = existingTargetHandle;
-        self.displayIdentity = MFSceneSessionExactObjectGetter(
+        self.displayIdentity = MFSceneSessionRuntimeExactObjectGetter(
             self.mainDisplaySceneManager,
             @"displayIdentity",
             @"@16@0:8"
@@ -5275,7 +5183,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
         MFApplicationLifecycleRecord *record =
             [self.lifecycleStore recordForBundleIdentifier:
                 self.activeRequest.bundleIdentifier];
-        id leasedHandle = MFSceneSessionExactObjectGetter(
+        id leasedHandle = MFSceneSessionRuntimeExactObjectGetter(
             record.sceneEntity, @"sceneHandle", @"@16@0:8"
         );
         BOOL leaseComplete = record != nil &&
@@ -5307,10 +5215,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
             [self appendEvent:@"system-existing-scene-selected" details:@{
                 @"sceneAcquisitionMode": self.sceneAcquisitionMode,
                 @"sceneIdentifier": existingTargetIdentifier ?: @"",
-                @"sceneToken": MFSceneSessionObjectToken(
+                @"sceneToken": MFSceneSessionRuntimeObjectToken(
                     existingTargetScene
                 ),
-                @"handleToken": MFSceneSessionObjectToken(
+                @"handleToken": MFSceneSessionRuntimeObjectToken(
                     existingTargetHandle
                 ),
                 @"readiness": readiness,
@@ -5341,14 +5249,14 @@ static BOOL MFSceneSessionBuildSceneInputs(
         [self appendEvent:@"hot-owner-scene-selected" details:@{
             @"sceneAcquisitionMode": self.sceneAcquisitionMode ?: @"",
             @"sceneIdentifier": existingTargetIdentifier ?: @"",
-            @"sceneClass": MFSceneSessionClassName(existingTargetScene),
-            @"sceneToken": MFSceneSessionObjectToken(existingTargetScene),
-            @"handleClass": MFSceneSessionClassName(existingTargetHandle),
-            @"handleToken": MFSceneSessionObjectToken(existingTargetHandle),
+            @"sceneClass": MFSceneSessionRuntimeClassName(existingTargetScene),
+            @"sceneToken": MFSceneSessionRuntimeObjectToken(existingTargetScene),
+            @"handleClass": MFSceneSessionRuntimeClassName(existingTargetHandle),
+            @"handleToken": MFSceneSessionRuntimeObjectToken(existingTargetHandle),
             @"callsEntityInitializer": @NO,
             @"callsProcessLaunch": @NO,
             @"callsUpdateSceneTransaction": @YES,
-            @"ownerLeaseEntityToken": MFSceneSessionObjectToken(
+            @"ownerLeaseEntityToken": MFSceneSessionRuntimeObjectToken(
                 self.sceneEntity
             ),
             @"ownerLeasePolicy": @"same-provider-cold-entity-and-handle",
@@ -5362,19 +5270,19 @@ static BOOL MFSceneSessionBuildSceneInputs(
 
     [self appendEvent:@"owner-chain-created" details:@{
         @"sceneAcquisitionMode": self.sceneAcquisitionMode ?: @"",
-        @"applicationClass": MFSceneSessionClassName(self.application),
-        @"applicationToken": MFSceneSessionObjectToken(self.application),
+        @"applicationClass": MFSceneSessionRuntimeClassName(self.application),
+        @"applicationToken": MFSceneSessionRuntimeObjectToken(self.application),
         @"generatingNewPrimarySceneIfRequired": @NO,
         @"sceneHandleProviderClass":
-            MFSceneSessionClassName(self.mainDisplaySceneManager),
+            MFSceneSessionRuntimeClassName(self.mainDisplaySceneManager),
         @"sceneHandleProviderToken":
-            MFSceneSessionObjectToken(self.mainDisplaySceneManager),
-        @"displayIdentityClass": MFSceneSessionClassName(self.displayIdentity),
-        @"displayIdentityToken": MFSceneSessionObjectToken(self.displayIdentity),
-        @"entityClass": MFSceneSessionClassName(self.sceneEntity),
-        @"entityToken": MFSceneSessionObjectToken(self.sceneEntity),
-        @"handleClass": MFSceneSessionClassName(self.sceneHandle),
-        @"handleToken": MFSceneSessionObjectToken(self.sceneHandle),
+            MFSceneSessionRuntimeObjectToken(self.mainDisplaySceneManager),
+        @"displayIdentityClass": MFSceneSessionRuntimeClassName(self.displayIdentity),
+        @"displayIdentityToken": MFSceneSessionRuntimeObjectToken(self.displayIdentity),
+        @"entityClass": MFSceneSessionRuntimeClassName(self.sceneEntity),
+        @"entityToken": MFSceneSessionRuntimeObjectToken(self.sceneEntity),
+        @"handleClass": MFSceneSessionRuntimeClassName(self.sceneHandle),
+        @"handleToken": MFSceneSessionRuntimeObjectToken(self.sceneHandle),
         @"callsSceneEntityInitializer": @(sceneEntityInitializerCalled),
         @"callsFrontBoardSceneFactory": @NO,
         @"createsSecondScene": @NO
@@ -5391,18 +5299,18 @@ static BOOL MFSceneSessionBuildSceneInputs(
     NSDictionary<NSString *, id> *sceneInputDetails = nil;
     @try {
         Class workspaceClass = NSClassFromString(@"SBMainWorkspace");
-        self.workspace = MFSceneSessionExactClassObjectGetter(
+        self.workspace = MFSceneSessionRuntimeExactClassObjectGetter(
             workspaceClass, @"sharedInstanceIfExists", @"@16@0:8"
         );
-        self.screen = MFSceneSessionExactClassObjectGetter(
+        self.screen = MFSceneSessionRuntimeExactClassObjectGetter(
             UIScreen.class, @"mainScreen", @"@16@0:8"
         );
-        self.displayConfiguration = MFSceneSessionExactObjectGetter(
+        self.displayConfiguration = MFSceneSessionRuntimeExactObjectGetter(
             self.screen, @"displayConfiguration", @"@16@0:8"
         );
         if (self.workspace == nil || self.screen == nil ||
             self.displayConfiguration == nil ||
-            !MFSceneSessionHasExactMethod(
+            !MFSceneSessionRuntimeHasExactMethod(
                 [self.workspace class], NO,
                 @"createRequestWithOptions:displayConfiguration:",
                 @"@32@0:8Q16@24")) {
@@ -5422,10 +5330,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 0,
                 self.displayConfiguration
             );
-            self.applicationContext = MFSceneSessionExactObjectGetter(
+            self.applicationContext = MFSceneSessionRuntimeExactObjectGetter(
                 self.workspaceRequest, @"applicationContext", @"@16@0:8"
             );
-            id requestDisplayIdentity = MFSceneSessionExactObjectGetter(
+            id requestDisplayIdentity = MFSceneSessionRuntimeExactObjectGetter(
                 self.workspaceRequest, @"displayIdentity", @"@16@0:8"
             );
             Class contextClass = NSClassFromString(
@@ -5440,9 +5348,9 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     @"The workspace request did not retain the verified application context and display identity.",
                     @{
                         @"requestClass":
-                            MFSceneSessionClassName(self.workspaceRequest),
+                            MFSceneSessionRuntimeClassName(self.workspaceRequest),
                         @"applicationContextClass":
-                            MFSceneSessionClassName(self.applicationContext),
+                            MFSceneSessionRuntimeClassName(self.applicationContext),
                         @"displayIdentityMatches": @(
                             requestDisplayIdentity == self.displayIdentity
                         )
@@ -5468,11 +5376,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
         NSString *processContextHelper =
             @"_createProcessExecutionContextFromContext:entity:";
         if (error == nil &&
-            (!MFSceneSessionHasExactMethod(
+            (!MFSceneSessionRuntimeHasExactMethod(
                 handleClass, NO, applicationContextHelper, @"@32@0:8@16@24") ||
-             !MFSceneSessionHasExactMethod(
+             !MFSceneSessionRuntimeHasExactMethod(
                 handleClass, NO, parametersHelper, @"@32@0:8@16@24") ||
-             !MFSceneSessionHasExactMethod(
+             !MFSceneSessionRuntimeHasExactMethod(
                 handleClass, NO, processContextHelper, @"@32@0:8@16@24"))) {
             error = MFSceneSessionError(
                 MFSceneSessionProviderErrorTransitionContextUnavailable,
@@ -5487,7 +5395,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 self.applicationContext,
                 self.sceneEntity
             );
-            id actions = MFSceneSessionObjectGetter(
+            id actions = MFSceneSessionRuntimeObjectGetter(
                 self.applicationSceneTransitionContext, @"actions"
             );
             self.transitionParameters = sendTwoObjects(
@@ -5502,7 +5410,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 self.applicationContext,
                 self.sceneEntity
             );
-            id scene = MFSceneSessionExactObjectGetter(
+            id scene = MFSceneSessionRuntimeExactObjectGetter(
                 self.sceneHandle, @"sceneIfExists", @"@16@0:8"
             );
             if (self.applicationSceneTransitionContext == nil ||
@@ -5512,21 +5420,21 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     MFSceneSessionProviderErrorTransitionContextUnavailable,
                     @"The prelaunch transition helpers did not produce the verified cold-state objects.",
                     @{
-                        @"transitionContextClass": MFSceneSessionClassName(
+                        @"transitionContextClass": MFSceneSessionRuntimeClassName(
                             self.applicationSceneTransitionContext),
-                        @"actionsClass": MFSceneSessionClassName(actions),
-                        @"parametersClass": MFSceneSessionClassName(
+                        @"actionsClass": MFSceneSessionRuntimeClassName(actions),
+                        @"parametersClass": MFSceneSessionRuntimeClassName(
                             self.transitionParameters),
-                        @"processContextClass": MFSceneSessionClassName(
+                        @"processContextClass": MFSceneSessionRuntimeClassName(
                             self.processExecutionContext),
-                        @"sceneClass": MFSceneSessionClassName(scene)
+                        @"sceneClass": MFSceneSessionRuntimeClassName(scene)
                     }
                 );
             }
         }
 
         Class processIdentityClass = NSClassFromString(@"RBSProcessIdentity");
-        if (error == nil && !MFSceneSessionHasExactMethod(
+        if (error == nil && !MFSceneSessionRuntimeHasExactMethod(
                 processIdentityClass,
                 YES,
                 @"identityForEmbeddedApplicationIdentifier:",
@@ -5556,12 +5464,12 @@ static BOOL MFSceneSessionBuildSceneInputs(
 
         Class processManagerClass = NSClassFromString(@"FBProcessManager");
         if (error == nil &&
-            (!MFSceneSessionHasExactMethod(
+            (!MFSceneSessionRuntimeHasExactMethod(
                 processManagerClass, YES, @"sharedInstanceIfExists",
                 @"@16@0:8") ||
-             !MFSceneSessionHasExactMethod(
+             !MFSceneSessionRuntimeHasExactMethod(
                 processManagerClass, YES, @"sharedInstance", @"@16@0:8") ||
-             !MFSceneSessionHasExactMethod(
+             !MFSceneSessionRuntimeHasExactMethod(
                 processManagerClass, NO, @"processForIdentity:",
                 @"@24@0:8@16"))) {
             error = MFSceneSessionError(
@@ -5570,12 +5478,12 @@ static BOOL MFSceneSessionBuildSceneInputs(
             );
         }
         if (error == nil) {
-            id processManagerIfExists = MFSceneSessionExactClassObjectGetter(
+            id processManagerIfExists = MFSceneSessionRuntimeExactClassObjectGetter(
                 processManagerClass,
                 @"sharedInstanceIfExists",
                 @"@16@0:8"
             );
-            self.processManager = MFSceneSessionExactClassObjectGetter(
+            self.processManager = MFSceneSessionRuntimeExactClassObjectGetter(
                 processManagerClass, @"sharedInstance", @"@16@0:8"
             );
             id (*processForIdentity)(id, SEL, id) = (void *)objc_msgSend;
@@ -5595,7 +5503,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                             self.processManager == processManagerIfExists
                         ),
                         @"existingProcessClass":
-                            MFSceneSessionClassName(existingProcess)
+                            MFSceneSessionRuntimeClassName(existingProcess)
                     }
                 );
             }
@@ -5627,9 +5535,9 @@ static BOOL MFSceneSessionBuildSceneInputs(
         }
         if (error == nil && self.nativeColdOrientationEnabled) {
             NSString *clientHelper = @"_createApplicationSceneClientSettingsFromContext:entity:initialSceneSettings:";
-            id seededSettings = MFSceneSessionObjectGetter(self.sceneParameters, @"settings");
-            if (!MFSceneSessionHasExactMethod([self.sceneHandle class], NO, clientHelper, @"@40@0:8@16@24@32") ||
-                !MFSceneSessionHasExactMethod([self.sceneParameters class], NO, @"setClientSettings:", @"v24@0:8@16")) {
+            id seededSettings = MFSceneSessionRuntimeObjectGetter(self.sceneParameters, @"settings");
+            if (!MFSceneSessionRuntimeHasExactMethod([self.sceneHandle class], NO, clientHelper, @"@40@0:8@16@24@32") ||
+                !MFSceneSessionRuntimeHasExactMethod([self.sceneParameters class], NO, @"setClientSettings:", @"v24@0:8@16")) {
                 error = MFSceneSessionError(MFSceneSessionProviderErrorSceneTransactionFailed,
                     @"The initial client-settings derivation ABI is unavailable.");
             } else {
@@ -5655,13 +5563,13 @@ static BOOL MFSceneSessionBuildSceneInputs(
             @"FBApplicationProcessLaunchTransaction"
         );
         if (error == nil &&
-            (!MFSceneSessionHasExactMethod(
+            (!MFSceneSessionRuntimeHasExactMethod(
                 launchClass, NO,
                 @"initWithProcessIdentity:executionContextProvider:",
                 @"@32@0:8@16@?24") ||
-             !MFSceneSessionHasExactMethod(
+             !MFSceneSessionRuntimeHasExactMethod(
                 launchClass, NO, @"setCompletionBlock:", @"v24@0:8@?16") ||
-             !MFSceneSessionHasExactMethod(
+             !MFSceneSessionRuntimeHasExactMethod(
                 launchClass, NO, @"begin", @"v16@0:8"))) {
             error = MFSceneSessionError(
                 MFSceneSessionProviderErrorProcessLaunchFailed,
@@ -5725,7 +5633,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
     [self appendEvent:@"verified-owner-launch-chain-ready" details:@{
         @"sceneInputs": sceneInputDetails ?: @{},
         @"launchTransactionClass":
-            MFSceneSessionClassName(self.launchTransaction)
+            MFSceneSessionRuntimeClassName(self.launchTransaction)
     }];
     __weak typeof(self) weakSelf = self;
     void (^launchCompletion)(void) = [^{
@@ -5755,7 +5663,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
         }
         BOOL failedLaunch = NO;
         BOOL exited = NO;
-        id launchedProcess = MFSceneSessionObjectGetter(self.launchTransaction, @"process");
+        id launchedProcess = MFSceneSessionRuntimeObjectGetter(self.launchTransaction, @"process");
         BOOL running = NO;
         if (!MFSceneSessionBoolGetter(self.launchTransaction, @"failedLaunch", &failedLaunch) ||
             !MFSceneSessionBoolGetter(self.launchTransaction, @"exited", &exited) ||
@@ -5767,8 +5675,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
             return;
         }
         [self appendEvent:@"process-launch-completed" details:@{
-            @"processClass": MFSceneSessionClassName(launchedProcess),
-            @"processToken": MFSceneSessionObjectToken(launchedProcess),
+            @"processClass": MFSceneSessionRuntimeClassName(launchedProcess),
+            @"processToken": MFSceneSessionRuntimeObjectToken(launchedProcess),
             @"manualProcessLaunchUsed": @NO
         }];
         if (self.nativeColdOrientationEnabled) self.nativeColdProcess = launchedProcess;
@@ -5831,7 +5739,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
         self.mainDisplaySceneManager != nil && self.displayIdentity != nil &&
         [self.displayIdentity isKindOfClass:
             NSClassFromString(@"FBSDisplayIdentity")] &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             entityClass, NO, initializerName, @"@44@0:8@16B24@28@36"
         );
     if (!contractsComplete) {
@@ -5840,11 +5748,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 MFSceneSessionProviderErrorOwnerContractUnavailable,
                 @"The existing Scene owner-reconciliation ABI was incomplete.",
                 @{
-                    @"entityInitializerTypes": MFSceneSessionMethodTypes(
+                    @"entityInitializerTypes": MFSceneSessionRuntimeMethodTypes(
                         entityClass, NO, initializerName
                     ),
                     @"displayIdentityClass":
-                        MFSceneSessionClassName(self.displayIdentity)
+                        MFSceneSessionRuntimeClassName(self.displayIdentity)
                 }
             );
         }
@@ -5874,13 +5782,13 @@ static BOOL MFSceneSessionBuildSceneInputs(
             self.mainDisplaySceneManager,
             self.displayIdentity
         );
-        reconciledHandle = MFSceneSessionExactObjectGetter(
+        reconciledHandle = MFSceneSessionRuntimeExactObjectGetter(
             reconciledEntity, @"sceneHandle", @"@16@0:8"
         );
-        reconciledScene = MFSceneSessionExactObjectGetter(
+        reconciledScene = MFSceneSessionRuntimeExactObjectGetter(
             reconciledHandle, @"sceneIfExists", @"@16@0:8"
         );
-        reconciledIdentifier = MFSceneSessionExactObjectGetter(
+        reconciledIdentifier = MFSceneSessionRuntimeExactObjectGetter(
             reconciledHandle, @"sceneIdentifier", @"@16@0:8"
         );
     } @catch (NSException *exception) {
@@ -5902,10 +5810,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
         @"callsProcessLaunch": @NO,
         @"callsSceneTransaction": @NO,
         @"callsDirectSceneActivation": @NO,
-        @"entityClass": MFSceneSessionClassName(reconciledEntity),
-        @"entityToken": MFSceneSessionObjectToken(reconciledEntity),
-        @"existingHandleToken": MFSceneSessionObjectToken(existingHandle),
-        @"reconciledHandleToken": MFSceneSessionObjectToken(reconciledHandle),
+        @"entityClass": MFSceneSessionRuntimeClassName(reconciledEntity),
+        @"entityToken": MFSceneSessionRuntimeObjectToken(reconciledEntity),
+        @"existingHandleToken": MFSceneSessionRuntimeObjectToken(existingHandle),
+        @"reconciledHandleToken": MFSceneSessionRuntimeObjectToken(reconciledHandle),
         @"handleIdentityMatches": @(reconciledHandle == existingHandle),
         @"sceneIdentityMatches": @(reconciledScene == scene),
         @"identifierMatches": @(
@@ -5921,7 +5829,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 MFSceneSessionProviderErrorOwnerContractUnavailable,
                 @"The reconstructed owner did not preserve the exact existing Scene handle.",
                 @{
-                    @"entityClass": MFSceneSessionClassName(reconciledEntity),
+                    @"entityClass": MFSceneSessionRuntimeClassName(reconciledEntity),
                     @"handleIdentityMatches": @(
                         reconciledHandle == existingHandle
                     ),
@@ -5953,8 +5861,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
     [self appendEvent:@"existing-owner-reconciliation-accepted"
                details:@{
         @"sceneIdentifier": sceneIdentifier,
-        @"entityToken": MFSceneSessionObjectToken(reconciledEntity),
-        @"handleToken": MFSceneSessionObjectToken(reconciledHandle),
+        @"entityToken": MFSceneSessionRuntimeObjectToken(reconciledEntity),
+        @"handleToken": MFSceneSessionRuntimeObjectToken(reconciledHandle),
         @"sameExistingScene": @YES,
         @"lifecycleRecordCapacity": @(self.lifecycleStore.capacity)
     }];
@@ -5968,14 +5876,14 @@ static BOOL MFSceneSessionBuildSceneInputs(
     }
     NSDictionary<NSString *, id> *readiness =
         MFSceneSessionPresentationReadiness(scene);
-    id handleScene = MFSceneSessionExactObjectGetter(
+    id handleScene = MFSceneSessionRuntimeExactObjectGetter(
         self.sceneHandle, @"sceneIfExists", @"@16@0:8"
     );
     [self appendEvent:@"existing-background-owner-contract-required"
                details:@{
         @"readiness": readiness,
-        @"sceneToken": MFSceneSessionObjectToken(scene),
-        @"handleToken": MFSceneSessionObjectToken(self.sceneHandle),
+        @"sceneToken": MFSceneSessionRuntimeObjectToken(scene),
+        @"handleToken": MFSceneSessionRuntimeObjectToken(self.sceneHandle),
         @"sameSceneFromHandle": @(handleScene == scene),
         @"lifecycleStore": [self.lifecycleStore diagnosticSnapshot],
         @"callsSystemWorkspaceOpen": @NO,
@@ -5988,8 +5896,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
         @"The existing background App Scene has no retained per-bundle Owner record; a verified SpringBoard Owner transition is required.",
         @{
             @"bundleIdentifier": self.activeRequest.bundleIdentifier ?: @"",
-            @"sceneToken": MFSceneSessionObjectToken(scene),
-            @"handleToken": MFSceneSessionObjectToken(self.sceneHandle),
+            @"sceneToken": MFSceneSessionRuntimeObjectToken(scene),
+            @"handleToken": MFSceneSessionRuntimeObjectToken(self.sceneHandle),
             @"sameSceneFromHandle": @(handleScene == scene),
             @"readiness": readiness,
             @"legacyWorkspaceOpenFallbackRemoved": @YES
@@ -6008,7 +5916,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
     id sceneClientProcess = nil;
     @try {
         Class processIdentityClass = NSClassFromString(@"RBSProcessIdentity");
-        if (error == nil && !MFSceneSessionHasExactMethod(
+        if (error == nil && !MFSceneSessionRuntimeHasExactMethod(
                 processIdentityClass,
                 YES,
                 @"identityForEmbeddedApplicationIdentifier:",
@@ -6038,12 +5946,12 @@ static BOOL MFSceneSessionBuildSceneInputs(
 
         Class processManagerClass = NSClassFromString(@"FBProcessManager");
         if (error == nil &&
-            (!MFSceneSessionHasExactMethod(
+            (!MFSceneSessionRuntimeHasExactMethod(
                 processManagerClass, YES, @"sharedInstanceIfExists",
                 @"@16@0:8") ||
-             !MFSceneSessionHasExactMethod(
+             !MFSceneSessionRuntimeHasExactMethod(
                 processManagerClass, YES, @"sharedInstance", @"@16@0:8") ||
-             !MFSceneSessionHasExactMethod(
+             !MFSceneSessionRuntimeHasExactMethod(
                 processManagerClass, NO, @"processForIdentity:",
                 @"@24@0:8@16"))) {
             error = MFSceneSessionError(
@@ -6052,12 +5960,12 @@ static BOOL MFSceneSessionBuildSceneInputs(
             );
         }
         if (error == nil) {
-            id processManagerIfExists = MFSceneSessionExactClassObjectGetter(
+            id processManagerIfExists = MFSceneSessionRuntimeExactClassObjectGetter(
                 processManagerClass,
                 @"sharedInstanceIfExists",
                 @"@16@0:8"
             );
-            self.processManager = MFSceneSessionExactClassObjectGetter(
+            self.processManager = MFSceneSessionRuntimeExactClassObjectGetter(
                 processManagerClass, @"sharedInstance", @"@16@0:8"
             );
             id (*processForIdentity)(id, SEL, id) = (void *)objc_msgSend;
@@ -6066,7 +5974,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 NSSelectorFromString(@"processForIdentity:"),
                 self.processIdentity
             );
-            sceneClientProcess = MFSceneSessionObjectGetter(
+            sceneClientProcess = MFSceneSessionRuntimeObjectGetter(
                 scene, @"clientProcess"
             );
             BOOL processRunning = NO;
@@ -6085,14 +5993,14 @@ static BOOL MFSceneSessionBuildSceneInputs(
                         @"singletonMatches": @(
                             self.processManager == processManagerIfExists
                         ),
-                        @"existingProcessClass": MFSceneSessionClassName(
+                        @"existingProcessClass": MFSceneSessionRuntimeClassName(
                             existingProcess
                         ),
-                        @"existingProcessToken": MFSceneSessionObjectToken(
+                        @"existingProcessToken": MFSceneSessionRuntimeObjectToken(
                             existingProcess
                         ),
                         @"sceneClientProcessToken":
-                            MFSceneSessionObjectToken(sceneClientProcess),
+                            MFSceneSessionRuntimeObjectToken(sceneClientProcess),
                         @"processRunning": @(processRunning)
                     }
                 );
@@ -6128,9 +6036,9 @@ static BOOL MFSceneSessionBuildSceneInputs(
         )];
     [self appendEvent:@"hot-owner-existing-process-ready" details:@{
         @"readiness": MFSceneSessionPresentationReadiness(scene),
-        @"existingProcessToken": MFSceneSessionObjectToken(existingProcess),
+        @"existingProcessToken": MFSceneSessionRuntimeObjectToken(existingProcess),
         @"sceneClientProcessToken":
-            MFSceneSessionObjectToken(sceneClientProcess),
+            MFSceneSessionRuntimeObjectToken(sceneClientProcess),
         @"ownerResumePolicy":
             @"retained-entity-handle-with-system-running-process",
         @"callsApplicationProcessLaunchTransaction": @NO,
@@ -6145,7 +6053,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
         return;
     }
 
-    NSString *sceneIdentifier = MFSceneSessionObjectGetter(
+    NSString *sceneIdentifier = MFSceneSessionRuntimeObjectGetter(
         scene, @"identifier"
     );
     NSString *requiredPrefix = [NSString stringWithFormat:
@@ -6165,8 +6073,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
             @"The hot-reuse Scene failed identity validation before its owner-definition transaction.",
             @{
                 @"sceneIdentifier": sceneIdentifier ?: @"",
-                @"sceneToken": MFSceneSessionObjectToken(scene),
-                @"resolvedSceneToken": MFSceneSessionObjectToken(resolvedScene),
+                @"sceneToken": MFSceneSessionRuntimeObjectToken(scene),
+                @"resolvedSceneToken": MFSceneSessionRuntimeObjectToken(resolvedScene),
                 @"legacy": @(legacy)
             }
         )];
@@ -6222,18 +6130,18 @@ static BOOL MFSceneSessionBuildSceneInputs(
     NSDictionary<NSString *, id> *transactionGeometryDetails = nil;
     @try {
         Class workspaceClass = NSClassFromString(@"SBMainWorkspace");
-        self.workspace = MFSceneSessionExactClassObjectGetter(
+        self.workspace = MFSceneSessionRuntimeExactClassObjectGetter(
             workspaceClass, @"sharedInstanceIfExists", @"@16@0:8"
         );
-        self.screen = MFSceneSessionExactClassObjectGetter(
+        self.screen = MFSceneSessionRuntimeExactClassObjectGetter(
             UIScreen.class, @"mainScreen", @"@16@0:8"
         );
-        self.displayConfiguration = MFSceneSessionExactObjectGetter(
+        self.displayConfiguration = MFSceneSessionRuntimeExactObjectGetter(
             self.screen, @"displayConfiguration", @"@16@0:8"
         );
         if (self.workspace == nil || self.screen == nil ||
             self.displayConfiguration == nil ||
-            !MFSceneSessionHasExactMethod(
+            !MFSceneSessionRuntimeHasExactMethod(
                 [self.workspace class], NO,
                 @"createRequestWithOptions:displayConfiguration:",
                 @"@32@0:8Q16@24")) {
@@ -6253,14 +6161,14 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 0,
                 self.displayConfiguration
             );
-            self.applicationContext = MFSceneSessionExactObjectGetter(
+            self.applicationContext = MFSceneSessionRuntimeExactObjectGetter(
                 self.workspaceRequest, @"applicationContext", @"@16@0:8"
             );
-            id requestDisplayIdentity = MFSceneSessionExactObjectGetter(
+            id requestDisplayIdentity = MFSceneSessionRuntimeExactObjectGetter(
                 self.workspaceRequest, @"displayIdentity", @"@16@0:8"
             );
             id currentManagerDisplayIdentity =
-                MFSceneSessionExactObjectGetter(
+                MFSceneSessionRuntimeExactObjectGetter(
                     self.mainDisplaySceneManager,
                     @"displayIdentity",
                     @"@16@0:8"
@@ -6279,9 +6187,9 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     @"The hot-reuse workspace request did not preserve the retained owner's display context.",
                     @{
                         @"requestClass":
-                            MFSceneSessionClassName(self.workspaceRequest),
+                            MFSceneSessionRuntimeClassName(self.workspaceRequest),
                         @"applicationContextClass":
-                            MFSceneSessionClassName(self.applicationContext),
+                            MFSceneSessionRuntimeClassName(self.applicationContext),
                         @"requestDisplayIdentityMatches": @(
                             requestDisplayIdentity == self.displayIdentity
                         ),
@@ -6309,10 +6217,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
             @"_createParametersFromTransitionContext:entity:";
         Class handleClass = [self.sceneHandle class];
         if (error == nil &&
-            (!MFSceneSessionHasExactMethod(
+            (!MFSceneSessionRuntimeHasExactMethod(
                 handleClass, NO, applicationContextHelper,
                 @"@32@0:8@16@24") ||
-             !MFSceneSessionHasExactMethod(
+             !MFSceneSessionRuntimeHasExactMethod(
                 handleClass, NO, parametersHelper,
                 @"@32@0:8@16@24"))) {
             error = MFSceneSessionError(
@@ -6328,7 +6236,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 self.applicationContext,
                 self.sceneEntity
             );
-            id actions = MFSceneSessionObjectGetter(
+            id actions = MFSceneSessionRuntimeObjectGetter(
                 self.applicationSceneTransitionContext, @"actions"
             );
             self.transitionParameters = sendTwoObjects(
@@ -6337,10 +6245,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 self.applicationContext,
                 self.sceneEntity
             );
-            id handleScene = MFSceneSessionExactObjectGetter(
+            id handleScene = MFSceneSessionRuntimeExactObjectGetter(
                 self.sceneHandle, @"sceneIfExists", @"@16@0:8"
             );
-            id handleIdentifier = MFSceneSessionExactObjectGetter(
+            id handleIdentifier = MFSceneSessionRuntimeExactObjectGetter(
                 self.sceneHandle, @"sceneIdentifier", @"@16@0:8"
             );
             BOOL helperOutputsComplete =
@@ -6354,11 +6262,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     MFSceneSessionProviderErrorTransitionContextUnavailable,
                     @"The retained owner helpers did not reproduce the existing Scene's exact transition inputs.",
                     @{
-                        @"transitionContextClass": MFSceneSessionClassName(
+                        @"transitionContextClass": MFSceneSessionRuntimeClassName(
                             self.applicationSceneTransitionContext
                         ),
-                        @"actionsClass": MFSceneSessionClassName(actions),
-                        @"parametersClass": MFSceneSessionClassName(
+                        @"actionsClass": MFSceneSessionRuntimeClassName(actions),
+                        @"parametersClass": MFSceneSessionRuntimeClassName(
                             self.transitionParameters
                         ),
                         @"handleSceneMatches": @(handleScene == scene),
@@ -6402,24 +6310,24 @@ static BOOL MFSceneSessionBuildSceneInputs(
                     sceneInputDetails[@"frame"] : @"");
             NSDictionary<NSString *, id> *currentGeometry =
                 MFSceneSessionGeometrySnapshot(scene);
-            id parameterSettings = MFSceneSessionObjectGetter(
+            id parameterSettings = MFSceneSessionRuntimeObjectGetter(
                 self.sceneParameters, @"settings");
             NSDictionary<NSString *, id> *parameterGeometry =
                 MFSceneSessionSettingsGeometrySnapshot(parameterSettings);
             BOOL parameterFrameMatch =
                 MFSceneSessionGeometrySnapshotMatchesFrame(
                     parameterGeometry, targetFrame);
-            BOOL parameterDisplayGetterMatch = MFSceneSessionObjectGetter(
+            BOOL parameterDisplayGetterMatch = MFSceneSessionRuntimeObjectGetter(
                 parameterSettings, @"displayConfiguration") ==
                     self.displayConfiguration;
             BOOL parameterDisplayMutationVerified =
                 [sceneInputDetails[
                     @"displayConfigurationMutationVerified"] boolValue];
-            id handleScene = MFSceneSessionExactObjectGetter(
+            id handleScene = MFSceneSessionRuntimeExactObjectGetter(
                 self.sceneHandle, @"sceneIfExists", @"@16@0:8");
             id resolvedScene = MFSceneSessionResolveIdentifier(
                 sceneIdentifier);
-            id clientProcess = MFSceneSessionObjectGetter(
+            id clientProcess = MFSceneSessionRuntimeObjectGetter(
                 scene, @"clientProcess");
             BOOL exactIdentity = handleScene == scene &&
                 resolvedScene == scene && clientProcess != nil;
@@ -6458,9 +6366,9 @@ static BOOL MFSceneSessionBuildSceneInputs(
                   parameterFrameMatch,
                   parameterDisplayGetterMatch,
                   parameterDisplayMutationVerified,
-                  MFSceneSessionObjectToken(scene),
-                  MFSceneSessionObjectToken(self.sceneHandle),
-                  MFSceneSessionObjectToken(clientProcess),
+                  MFSceneSessionRuntimeObjectToken(scene),
+                  MFSceneSessionRuntimeObjectToken(self.sceneHandle),
+                  MFSceneSessionRuntimeObjectToken(clientProcess),
                   exactIdentity);
             MFSceneSessionLogLayerContextLifecycleV152(
                 self.activeRequest.bundleIdentifier,
@@ -6490,15 +6398,15 @@ static BOOL MFSceneSessionBuildSceneInputs(
             self.sceneParameters != nil &&
             [self.applicationSceneTransitionContext
                 isKindOfClass:transitionContextClass] &&
-            MFSceneSessionHasExactMethod(
+            MFSceneSessionRuntimeHasExactMethod(
                 updateClass, NO,
                 @"initWithSceneDefinition:parameters:transitionContext:",
                 @"@40@0:8@16@24@32"
             ) &&
-            MFSceneSessionHasExactMethod(
+            MFSceneSessionRuntimeHasExactMethod(
                 updateClass, NO, @"setCompletionBlock:", @"v24@0:8@?16"
             ) &&
-            MFSceneSessionHasExactMethod(
+            MFSceneSessionRuntimeHasExactMethod(
                 updateClass, NO, @"begin", @"v16@0:8"
             );
         if (error == nil && !contractsComplete) {
@@ -6506,18 +6414,18 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 MFSceneSessionProviderErrorSceneTransactionFailed,
                 @"The verified existing-Scene owner-definition transaction contract was incomplete.",
                 @{
-                    @"definitionClass": MFSceneSessionClassName(
+                    @"definitionClass": MFSceneSessionRuntimeClassName(
                         self.sceneDefinition
                     ),
-                    @"parametersClass": MFSceneSessionClassName(
+                    @"parametersClass": MFSceneSessionRuntimeClassName(
                         self.sceneParameters
                     ),
                     @"transitionContextClass":
-                        MFSceneSessionClassName(
+                        MFSceneSessionRuntimeClassName(
                             self.applicationSceneTransitionContext
                         ),
                     @"transactionInitializerTypes":
-                        MFSceneSessionMethodTypes(
+                        MFSceneSessionRuntimeMethodTypes(
                             updateClass, NO,
                             @"initWithSceneDefinition:parameters:transitionContext:"
                         )
@@ -6568,11 +6476,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
         @"sceneInputs": sceneInputDetails ?: @{},
         @"exactOwnerTransactionGeometry":
             transactionGeometryDetails ?: @{},
-        @"transitionContextClass": MFSceneSessionClassName(
+        @"transitionContextClass": MFSceneSessionRuntimeClassName(
             self.applicationSceneTransitionContext
         ),
         @"transactionClass":
-            MFSceneSessionClassName(self.updateSceneTransaction),
+            MFSceneSessionRuntimeClassName(self.updateSceneTransaction),
         @"callsDirectSceneActivation": @NO,
         @"callsProcessLaunch": @NO,
         @"callsSceneFactory": @NO,
@@ -6601,7 +6509,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             return;
         }
         self.updateCompletionReceived = YES;
-        id handleScene = MFSceneSessionExactObjectGetter(
+        id handleScene = MFSceneSessionRuntimeExactObjectGetter(
             self.sceneHandle, @"sceneIfExists", @"@16@0:8"
         );
         id resolvedScene = MFSceneSessionResolveIdentifier(sceneIdentifier);
@@ -6611,11 +6519,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 @"The owner-definition transaction did not preserve the exact existing App Scene.",
                 @{
                     @"sceneIdentifier": sceneIdentifier,
-                    @"expectedSceneToken": MFSceneSessionObjectToken(scene),
+                    @"expectedSceneToken": MFSceneSessionRuntimeObjectToken(scene),
                     @"handleSceneToken":
-                        MFSceneSessionObjectToken(handleScene),
+                        MFSceneSessionRuntimeObjectToken(handleScene),
                     @"resolvedSceneToken":
-                        MFSceneSessionObjectToken(resolvedScene)
+                        MFSceneSessionRuntimeObjectToken(resolvedScene)
                 }
             )];
             return;
@@ -6669,7 +6577,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             self.activeRequest.bundleIdentifier,
             @"transaction-completion",
             scene,
-            MFSceneSessionObjectGetter(self.sceneParameters, @"settings"),
+            MFSceneSessionRuntimeObjectGetter(self.sceneParameters, @"settings"),
             nil);
         MFSceneSessionLogTransitionSurfaceEvidenceV139(
             self.activeRequest.bundleIdentifier,
@@ -6786,7 +6694,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             self.activeRequest.bundleIdentifier,
             @"foreground-lifecycle-ready",
             scene,
-            MFSceneSessionObjectGetter(self.sceneParameters, @"settings"),
+            MFSceneSessionRuntimeObjectGetter(self.sceneParameters, @"settings"),
             nil);
         [self finishReadyScene:scene token:token];
         return;
@@ -6839,13 +6747,13 @@ static BOOL MFSceneSessionBuildSceneInputs(
         self.updateCompletionReceived) {
         return;
     }
-    id scene = MFSceneSessionExactObjectGetter(
+    id scene = MFSceneSessionRuntimeExactObjectGetter(
         self.sceneHandle, @"sceneIfExists", @"@16@0:8"
     );
-    id manager = scene == nil ? nil : MFSceneSessionExactObjectGetter(
+    id manager = scene == nil ? nil : MFSceneSessionRuntimeExactObjectGetter(
         scene, @"uiPresentationManager", @"@16@0:8"
     );
-    BOOL managerReady = manager != nil && MFSceneSessionHasExactMethod(
+    BOOL managerReady = manager != nil && MFSceneSessionRuntimeHasExactMethod(
         [manager class], NO,
         @"createPresenterWithIdentifier:", @"@24@0:8@16"
     );
@@ -6853,9 +6761,9 @@ static BOOL MFSceneSessionBuildSceneInputs(
         [self appendEvent:@"cold-presentation-manager-ready-before-update-completion"
                    details:@{
             @"pollIndex": @(pollIndex),
-            @"sceneClass": MFSceneSessionClassName(scene),
-            @"sceneToken": MFSceneSessionObjectToken(scene),
-            @"managerClass": MFSceneSessionClassName(manager),
+            @"sceneClass": MFSceneSessionRuntimeClassName(scene),
+            @"sceneToken": MFSceneSessionRuntimeObjectToken(scene),
+            @"managerClass": MFSceneSessionRuntimeClassName(manager),
             @"callsPresenterBeforeUpdateCompletion": @YES,
             @"callsDirectSceneActivation": @NO
         }];
@@ -6866,8 +6774,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
         [self appendEvent:@"cold-presentation-manager-early-window-ended"
                    details:@{
             @"pollIndex": @(pollIndex),
-            @"sceneClass": MFSceneSessionClassName(scene),
-            @"managerClass": MFSceneSessionClassName(manager),
+            @"sceneClass": MFSceneSessionRuntimeClassName(scene),
+            @"managerClass": MFSceneSessionRuntimeClassName(manager),
             @"fallsBackToUpdateCompletion": @YES
         }];
         return;
@@ -6899,16 +6807,16 @@ static BOOL MFSceneSessionBuildSceneInputs(
         self.sceneParameters != nil &&
         [self.applicationSceneTransitionContext
             isKindOfClass:transitionContextClass] &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             updateClass,
             NO,
             @"initWithSceneDefinition:parameters:transitionContext:",
             @"@40@0:8@16@24@32"
         ) &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             updateClass, NO, @"setCompletionBlock:", @"v24@0:8@?16"
         ) &&
-        MFSceneSessionHasExactMethod(
+        MFSceneSessionRuntimeHasExactMethod(
             updateClass, NO, @"begin", @"v16@0:8"
         );
     if (!contractsComplete) {
@@ -6953,7 +6861,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
 
     [self appendEvent:@"update-scene-transaction-ready" details:@{
         @"transactionClass":
-            MFSceneSessionClassName(self.updateSceneTransaction)
+            MFSceneSessionRuntimeClassName(self.updateSceneTransaction)
     }];
     __weak typeof(self) weakSelf = self;
     void (^updateCompletion)(void) = [^{
@@ -6969,12 +6877,12 @@ static BOOL MFSceneSessionBuildSceneInputs(
             return;
         }
         self.updateCompletionReceived = YES;
-        id scene = MFSceneSessionExactObjectGetter(
+        id scene = MFSceneSessionRuntimeExactObjectGetter(
             self.sceneHandle, @"sceneIfExists", @"@16@0:8"
         );
         [self appendEvent:@"update-scene-transaction-completed" details:@{
-            @"sceneClass": MFSceneSessionClassName(scene),
-            @"sceneToken": MFSceneSessionObjectToken(scene)
+            @"sceneClass": MFSceneSessionRuntimeClassName(scene),
+            @"sceneToken": MFSceneSessionRuntimeObjectToken(scene)
         }];
         if (scene == nil) {
             [self finishWithSession:nil error:MFSceneSessionError(
@@ -6997,12 +6905,12 @@ static BOOL MFSceneSessionBuildSceneInputs(
         void (*begin)(id, SEL) = (void *)objc_msgSend;
         begin(updateTransaction, NSSelectorFromString(@"begin"));
         if ([self.activeToken isEqualToString:token]) {
-            id immediateScene = MFSceneSessionExactObjectGetter(
+            id immediateScene = MFSceneSessionRuntimeExactObjectGetter(
                 self.sceneHandle, @"sceneIfExists", @"@16@0:8"
             );
             [self appendEvent:@"update-scene-transaction-began" details:@{
                 @"immediateSceneClass":
-                    MFSceneSessionClassName(immediateScene)
+                    MFSceneSessionRuntimeClassName(immediateScene)
             }];
             if (immediateScene != nil) {
                 [self pollColdPresenterReadinessWithToken:token pollIndex:0];
@@ -7031,7 +6939,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             MFSceneSessionProviderErrorUnsupportedRequest, @"Cold presentation was cancelled before presenter creation.")];
         return;
     }
-    id identifierValue = MFSceneSessionObjectGetter(scene, @"identifier");
+    id identifierValue = MFSceneSessionRuntimeObjectGetter(scene, @"identifier");
     NSString *sceneIdentifier =
         [identifierValue isKindOfClass:NSString.class] ? identifierValue : nil;
     NSString *requiredPrefix = [NSString stringWithFormat:
@@ -7048,11 +6956,11 @@ static BOOL MFSceneSessionBuildSceneInputs(
             MFSceneSessionProviderErrorTargetSceneMismatch,
             @"The target Scene did not match the requested App identity contract.",
             @{
-                @"sceneClass": MFSceneSessionClassName(scene),
-                @"sceneToken": MFSceneSessionObjectToken(scene),
+                @"sceneClass": MFSceneSessionRuntimeClassName(scene),
+                @"sceneToken": MFSceneSessionRuntimeObjectToken(scene),
                 @"sceneIdentifier": sceneIdentifier ?: @"",
                 @"resolvedSceneToken":
-                    MFSceneSessionObjectToken(resolvedScene),
+                    MFSceneSessionRuntimeObjectToken(resolvedScene),
                 @"legacy": @(legacy)
             }
         )];
@@ -7060,10 +6968,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
     }
 
     if (self.exactExistingPreparationActive) {
-        id clientProcess = MFSceneSessionExactObjectGetter(
+        id clientProcess = MFSceneSessionRuntimeExactObjectGetter(
             scene, @"clientProcess", @"@16@0:8"
         );
-        id handleScene = MFSceneSessionExactObjectGetter(
+        id handleScene = MFSceneSessionRuntimeExactObjectGetter(
             self.sceneHandle, @"sceneIfExists", @"@16@0:8"
         );
         BOOL exactIdentity = scene == self.exactExpectedScene &&
@@ -7133,8 +7041,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
     NSError *presentationError = nil;
     NSInteger contentOrientation = UIInterfaceOrientationUnknown;
     NSInteger containerOrientation = UIInterfaceOrientationUnknown;
-    id sceneSettings = MFSceneSessionObjectGetter(scene, @"settings");
-    id layoutState = MFSceneSessionObjectGetter(
+    id sceneSettings = MFSceneSessionRuntimeObjectGetter(scene, @"settings");
+    id layoutState = MFSceneSessionRuntimeObjectGetter(
         self.applicationContext, @"layoutState");
     BOOL contentOrientationReadable = MFSceneSessionIntegerGetter(
         sceneSettings, @"interfaceOrientation", &contentOrientation);
@@ -7199,10 +7107,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
     UIView *sceneViewControllerRootView = nil;
     UIView *nativeContentView = nil;
     if (sceneViewController != nil) {
-        id rootView = MFSceneSessionExactObjectGetter(
+        id rootView = MFSceneSessionRuntimeExactObjectGetter(
             sceneViewController, @"view", @"@16@0:8"
         );
-        id contentView = MFSceneSessionExactObjectGetter(
+        id contentView = MFSceneSessionRuntimeExactObjectGetter(
             sceneViewController, @"_sceneView", @"@16@0:8"
         );
         sceneViewControllerRootView = [rootView
@@ -7263,7 +7171,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
         self.activeRequest.bundleIdentifier,
         @"first-presenter-created",
         scene,
-        MFSceneSessionObjectGetter(self.sceneParameters, @"settings"),
+        MFSceneSessionRuntimeObjectGetter(self.sceneParameters, @"settings"),
         hostView);
     MFSceneSessionLogTransitionSurfaceEvidenceV139(
         self.activeRequest.bundleIdentifier,
@@ -7354,10 +7262,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
         [self.lifecycleStore setRecord:record];
         [self appendEvent:@"cold-owner-lease-retained" details:@{
             @"sceneIdentifier": sceneIdentifier,
-            @"entityToken": MFSceneSessionObjectToken(
+            @"entityToken": MFSceneSessionRuntimeObjectToken(
                 record.sceneEntity
             ),
-            @"handleToken": MFSceneSessionObjectToken(
+            @"handleToken": MFSceneSessionRuntimeObjectToken(
                 record.sceneHandle
             ),
             @"leaseLifetime": @"bounded-per-bundle-lifecycle-record",
@@ -7370,10 +7278,10 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 self.activeRequest.bundleIdentifier];
         [self appendEvent:@"hot-owner-lease-active" details:@{
             @"sceneIdentifier": record.sceneIdentifier ?: @"",
-            @"entityToken": MFSceneSessionObjectToken(
+            @"entityToken": MFSceneSessionRuntimeObjectToken(
                 record.sceneEntity
             ),
-            @"handleToken": MFSceneSessionObjectToken(
+            @"handleToken": MFSceneSessionRuntimeObjectToken(
                 record.sceneHandle
             )
         }];

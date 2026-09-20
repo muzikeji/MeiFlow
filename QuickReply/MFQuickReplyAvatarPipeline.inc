@@ -14,7 +14,7 @@
     id placeholder = MFObservedInvokeClassObjectGetter(
         NSClassFromString(MFObservedDouyinAvatarCacheManagerClass),
         @"defaultAvatarPlaceholder", @"AwemeCore", MFObservedDouyinAvatarPlaceholderOffset);
-    NSData *defaultData = MFObservedNormalizedAvatarData(placeholder);
+    NSData *defaultData = MFQuickReplyNormalizedAvatarData(placeholder);
     MFObservedDouyinAvatarSources sources = {0};
     NSArray *currentURLs = MFObservedDouyinAvatarURLsFromModel(session.nativeAnchor, &sources);
     NSLog(@"[MeiFlow] douyin-avatar-state event=selected phase=%@ nativeOrder=%lu placeholder=%d cacheReal=%d exhausted=%d urlCount=%lu currentURLCount=%lu exactCellRequired=%d modelClass=%@ modelBytes=%lu defaultBytes=%lu modelMatchesDefault=%d sessionDigest=%@ modelDigest=%@ defaultDigest=%@ queued=%d activeCapture=%d getterOnly=1 identityLogged=0 URLLogged=0 avatarBytesLogged=0",
@@ -50,7 +50,7 @@
         session.activationCount = 0;
         self.sessionsByIdentity[identity] = session;
     }
-    NSString *normalizedNickname = MFObservedNormalizedNickname(nickname);
+    NSString *normalizedNickname = MFQuickReplyNormalizedNickname(nickname);
     if (normalizedNickname.length > 0) {
         session.nickname = normalizedNickname;
     } else if (session.nickname == nil) {
@@ -63,7 +63,7 @@
             session.avatarIsPlaceholder = !realAvatar;
         }
     } else if (session.avatarData == nil) {
-        session.avatarData = MFObservedPlaceholderAvatarData(
+        session.avatarData = MFQuickReplyPlaceholderAvatarData(
             self.platformIdentifier);
         session.avatarIsPlaceholder = YES;
     }
@@ -79,7 +79,7 @@
     NSMutableArray<NSString *> *validated = [NSMutableArray array];
     NSMutableSet<NSString *> *seen = [NSMutableSet set];
     for (id candidate in URLStrings) {
-        NSString *URLString = MFObservedHTTPSURLString(candidate);
+        NSString *URLString = MFQuickReplyHTTPSURLString(candidate);
         if (URLString.length == 0 || [seen containsObject:URLString]) {
             continue;
         }
@@ -109,9 +109,9 @@
             MFObservedCancelDouyinAvatarCaptureView(
                 [captureView isKindOfClass:UIImageView.class] ?
                     (UIImageView *)captureView : nil);
-            objc_setAssociatedObject(captureView,
-                MFObservedAvatarCaptureHandlerKey, nil,
-                OBJC_ASSOCIATION_COPY_NONATOMIC);
+            [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+                clearAssociationForView:captureView
+                kind:MFPlatformQuickReplyHookAssociationKindAvatarCaptureHandler];
             [self.nativeAvatarCaptureViews
                 removeObjectForKey:session.identity];
             if (self.activeAvatarLoadCount > 0) {
@@ -241,7 +241,7 @@
             } else if (HTTPResponse.statusCode < 200 ||
                        HTTPResponse.statusCode >= 300) {
                 failureReason = @"http-status";
-            } else if (MFObservedHTTPSURLString(
+            } else if (MFQuickReplyHTTPSURLString(
                            HTTPResponse.URL.absoluteString).length == 0) {
                 failureReason = @"redirect-rejected";
             } else if (![MIMEType hasPrefix:@"image/"]) {
@@ -286,7 +286,7 @@
                 NSData *normalized = nil;
                 if (resolvedFailureReason == nil) {
                     UIImage *image = [UIImage imageWithData:data];
-                    normalized = MFObservedNormalizedAvatarData(image);
+                    normalized = MFQuickReplyNormalizedAvatarData(image);
                     if (normalized.length == 0) {
                         resolvedFailureReason = @"decode";
                     }
@@ -420,7 +420,7 @@
     UIImage *placeholder = MFObservedInvokeClassObjectGetter(
         avatarCacheManagerClass, @"defaultAvatarPlaceholder", @"AwemeCore",
         MFObservedDouyinAvatarPlaceholderOffset);
-    NSData *placeholderData = MFObservedNormalizedAvatarData(placeholder);
+    NSData *placeholderData = MFQuickReplyNormalizedAvatarData(placeholder);
     SEL loadSelector = NSSelectorFromString(
         @"loadAvatarWithIMCacheWithImageView:URLArray:placeholder:shareModel:roundCornerRatio:trackScene:completion:");
     IMP loadImplementation = NULL;
@@ -472,15 +472,15 @@
                     strongCaptureView) {
                 return;
             }
-            NSData *normalized = MFObservedNormalizedAvatarData(image);
+            NSData *normalized = MFQuickReplyNormalizedAvatarData(image);
             if (normalized.length == 0 ||
                 [normalized isEqualToData:placeholderData]) {
                 return;
             }
             MFObservedCancelDouyinAvatarCaptureView(strongCaptureView);
-            objc_setAssociatedObject(strongCaptureView,
-                MFObservedAvatarCaptureHandlerKey, nil,
-                OBJC_ASSOCIATION_COPY_NONATOMIC);
+            [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+                clearAssociationForView:strongCaptureView
+                kind:MFPlatformQuickReplyHookAssociationKindAvatarCaptureHandler];
             [strongSelf.nativeAvatarCaptureViews removeObjectForKey:identity];
             if (strongSelf.activeAvatarLoadCount > 0) {
                 strongSelf.activeAvatarLoadCount -= 1;
@@ -504,9 +504,10 @@
             [strongSelf drainAvatarLoadQueue];
         });
     };
-    objc_setAssociatedObject(captureView,
-        MFObservedAvatarCaptureHandlerKey, handler,
-        OBJC_ASSOCIATION_COPY_NONATOMIC);
+    [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+        setAssociationValue:handler
+        forView:captureView
+        kind:MFPlatformQuickReplyHookAssociationKindAvatarCaptureHandler];
     @try {
         ((void (*)(id, SEL, id, id, id, id, double, id, id))(void *)
             loadImplementation)(
@@ -514,9 +515,9 @@
                 placeholder, nil, 0.5, nil, nil);
     } @catch (__unused NSException *exception) {
         MFObservedCancelDouyinAvatarCaptureView(captureView);
-        objc_setAssociatedObject(captureView,
-            MFObservedAvatarCaptureHandlerKey, nil,
-            OBJC_ASSOCIATION_COPY_NONATOMIC);
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            clearAssociationForView:captureView
+            kind:MFPlatformQuickReplyHookAssociationKindAvatarCaptureHandler];
         [self.nativeAvatarCaptureViews removeObjectForKey:identity];
         if (self.activeAvatarLoadCount > 0) {
             self.activeAvatarLoadCount -= 1;
@@ -540,9 +541,9 @@
             return;
         }
         MFObservedCancelDouyinAvatarCaptureView(strongCaptureView);
-        objc_setAssociatedObject(strongCaptureView,
-            MFObservedAvatarCaptureHandlerKey, nil,
-            OBJC_ASSOCIATION_COPY_NONATOMIC);
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            clearAssociationForView:strongCaptureView
+            kind:MFPlatformQuickReplyHookAssociationKindAvatarCaptureHandler];
         [strongSelf.nativeAvatarCaptureViews removeObjectForKey:identity];
         if (strongSelf.activeAvatarLoadCount > 0) {
             strongSelf.activeAvatarLoadCount -= 1;
@@ -573,12 +574,12 @@
         MFObservedCancelDouyinAvatarCaptureView(
             [captureView isKindOfClass:UIImageView.class] ?
                 (UIImageView *)captureView : nil);
-        objc_setAssociatedObject(captureView,
-            MFObservedAvatarCaptureHandlerKey, nil,
-            OBJC_ASSOCIATION_COPY_NONATOMIC);
-        objc_setAssociatedObject(captureView,
-            MFObservedQQAvatarProductionLoadKey, nil,
-            OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            clearAssociationForView:captureView
+            kind:MFPlatformQuickReplyHookAssociationKindAvatarCaptureHandler];
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            clearAssociationForView:captureView
+            kind:MFPlatformQuickReplyHookAssociationKindQQAvatarProductionLoad];
     }
     [self.nativeAvatarCaptureViews removeAllObjects];
     [self.qqAvatarLoadTasksByIdentity removeAllObjects];

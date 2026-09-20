@@ -429,7 +429,7 @@
             uint64_t transferConversationType =
                 session.douyinTransferType;
             BOOL transferReady =
-                MFObservedIdentityComponent(conversationID, 12) &&
+                MFQuickReplyIdentityComponentIsValid(conversationID, 12) &&
                 session.douyinTransferTypeKnown &&
                 transferConversationType <= 1 && routeEligible &&
                 fromController != nil && transferClass != Nil &&

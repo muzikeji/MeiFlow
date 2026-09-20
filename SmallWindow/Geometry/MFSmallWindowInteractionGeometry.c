@@ -533,17 +533,25 @@ MFSmallWindowInteractionRect MFKeyboardCarrierDefaultVisualFrame(
     double horizontalInset = screenBounds.width *
         (MF_KEYBOARD_CARRIER_REFERENCE_HORIZONTAL_INSET /
          MF_KEYBOARD_CARRIER_REFERENCE_SCREEN_WIDTH);
-    double maximumHeight = screenBounds.height *
-        (MF_KEYBOARD_CARRIER_REFERENCE_HEIGHT /
-         MF_KEYBOARD_CARRIER_REFERENCE_SCREEN_HEIGHT);
     double bottomInset = screenBounds.height *
         (MF_KEYBOARD_CARRIER_REFERENCE_BOTTOM_INSET /
          MF_KEYBOARD_CARRIER_REFERENCE_SCREEN_HEIGHT);
     double width = fmax(0.0, screenBounds.width - horizontalInset * 2.0);
-    // The App-reported frame is an admission signal only. Different clients
-    // report different logical intersection heights for the same system
-    // keyboard; letting that value size the carrier made each App appear to
-    // have its own keyboard. MeiFlow owns one fixed visual baseline instead.
+    // The viewport width and the native keyboard crop must use one uniform
+    // scale. The old fixed 231pt height was shorter than the 278.333pt
+    // native crop after the 359/393 width fit, so clipsToBounds cut off the
+    // bottom input row and microphone. Derive the baseline from the native
+    // crop aspect, then preserve a taller normalized frame when the bottom
+    // function row is present.
+    double referenceHeight = width *
+        (MF_KEYBOARD_CARRIER_REFERENCE_NATIVE_HEIGHT /
+         MF_KEYBOARD_CARRIER_REFERENCE_SCREEN_WIDTH);
+    double reportedAspectHeight = reportedKeyboardFrame.height * width /
+        reportedKeyboardFrame.width;
+    double maximumHeight = fmax(referenceHeight,
+                                isfinite(reportedAspectHeight)
+                                    ? reportedAspectHeight
+                                    : referenceHeight);
     double height = fmin(maximumHeight,
         fmax(0.0, screenBounds.height - bottomInset));
     MFSmallWindowInteractionRect target = {
@@ -602,8 +610,16 @@ MFSmallWindowInteractionRect MFKeyboardCarrierNormalizedSourceFrame(
     double referenceHeight = sourceWindowBounds.height *
         (MF_KEYBOARD_CARRIER_REFERENCE_NATIVE_HEIGHT /
          MF_KEYBOARD_CARRIER_REFERENCE_SCREEN_HEIGHT);
-    double normalizedHeight = fmin(sourceWindowBounds.height,
-                                   referenceHeight);
+    // The reported intersection can represent two valid keyboard layouts:
+    // a shorter frame when another tweak hides the bottom function row, and
+    // a taller frame when that row (language/send/microphone) is present.
+    // Use the native crop as the minimum so the hidden-row layout still gets
+    // a complete carrier, but preserve a taller runtime frame instead of
+    // cropping the restored function row back to the old baseline.
+    double normalizedHeight = fmin(
+        sourceWindowBounds.height,
+        fmax(visibleFrame.height, referenceHeight)
+    );
     double sourceMaximumY = sourceWindowBounds.y + sourceWindowBounds.height;
     return (MFSmallWindowInteractionRect){
         visibleFrame.x,
@@ -646,7 +662,16 @@ MFSmallWindowInteractionRect MFKeyboardCarrierVisualFrameForReference(
         return MFKeyboardCarrierDefaultVisualFrame(display,keyboard);
     double unit=fmin(display.width,display.height)/393.0;
     double width=reference.width*(359.0/393.0);
-    double height=reference.width<reference.height ? reference.height*(231.0/852.0) : keyboard.height*width/reference.width;
+    double referenceHeight = width *
+        (MF_KEYBOARD_CARRIER_REFERENCE_NATIVE_HEIGHT /
+         MF_KEYBOARD_CARRIER_REFERENCE_SCREEN_WIDTH);
+    double keyboardAspectHeight = keyboard.height * width / keyboard.width;
+    double height = reference.width<reference.height
+        ? fmax(referenceHeight,
+               isfinite(keyboardAspectHeight)
+                   ? keyboardAspectHeight
+                   : referenceHeight)
+        : keyboardAspectHeight;
     double fit=fmin(1.0,fmin((display.width-34.0*unit)/width,(display.height-24.0*unit)/height));
     width*=fit;height*=fit;
     return (MFSmallWindowInteractionRect){display.x+display.width-17.0*unit-width,

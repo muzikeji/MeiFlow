@@ -16,6 +16,9 @@ helper=''
 needle='static NSDictionary<NSString *, id> *MFWeChatLiveContactsByHandle('
 if needle in s:
  a=s.index(needle);b=s.index('\n}\n',a)+3;helper=s[a:b]
+needle='static BOOL MFWeChatDisplayProjectionReady('
+if needle in s:
+ a=s.index(needle);b=s.index('\n}\n',a)+3;helper=s[a:b]+'\n'+helper
 out.write_text((r/'tests/MFWeChatBindingRefreshTests.m.in').read_text().replace('/* HELPER */',helper).replace('/* PUBLICATION_TAIL */',body).replace('/* COMMAND */',command))
 PYCODE
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \

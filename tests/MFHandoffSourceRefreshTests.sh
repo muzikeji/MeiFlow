@@ -33,6 +33,7 @@ static NSUInteger seedCalls,presenterCalls,cleanupCalls;
 static id MFSceneOwnerHandoffObjectGetter(id o,NSString *key,id ignored){(void)ignored;return [o valueForKey:key];}
 static NSDictionary *MFSceneOwnerHandoffPresenterEvidenceV148(Presenter *p){return p.evidence;}
 static NSString *MFSceneOwnerHandoffObjectToken(id o){return [NSString stringWithFormat:@"%p",(__bridge void*)o];}
+static NSString *MFSceneOwnerHandoffRuntimeObjectToken(id o){return MFSceneOwnerHandoffObjectToken(o);}
 @class Controller;
 typedef Controller MFSceneOwnerHandoffController;
 @interface Controller:NSObject

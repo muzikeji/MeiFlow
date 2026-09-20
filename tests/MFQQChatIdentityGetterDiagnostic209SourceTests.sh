@@ -39,8 +39,8 @@ for required in \
     chatTypeNonnegative \
     identityWouldBuild \
     MFObservedMethodContract \
-    MFObservedStringFromValue \
-    MFObservedIdentityComponent \
+    MFQuickReplyStringFromValue \
+    MFQuickReplyIdentityComponentIsValid \
     object_getClass \
     isKindOfClass \
     'event=getter-diagnostic' \

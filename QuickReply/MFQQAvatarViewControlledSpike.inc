@@ -16,19 +16,20 @@
     if (peerKind == MFQQAvatarViewSpikePeerKindUnknown) {
         return;
     }
-    NSString *peerValue = MFObservedStringFromValue(peerUIN);
+    NSString *peerValue = MFQuickReplyStringFromValue(peerUIN);
     if (peerValue.length == 0) {
         return;
     }
     NSString *peerClassName = NSStringFromClass([peerUIN class]) ?: @"";
-    objc_setAssociatedObject(view,
-        MFObservedQQAvatarSpikeNaturalBindingKey,
-        @{
+    [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+        setAssociationValue:@{
             @"peerValue": peerValue,
             @"peerKind": @(peerKind),
             @"peerClass": peerClassName,
             @"chatType": @(chatType),
-        }, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        forView:view
+        kind:MFPlatformQuickReplyHookAssociationKindQQAvatarSpikeNaturalBinding];
     if (self.qqAvatarViewSpikePeerKind ==
             MFQQAvatarViewSpikePeerKindUnknown) {
         self.qqAvatarViewSpikePeerKind = peerKind;
@@ -45,8 +46,10 @@
                                           size:(int64_t)size
                                          shape:(int64_t)shape
                                      parameter:(id)parameter {
-    NSDictionary<NSString *, id> *binding = objc_getAssociatedObject(
-        view, MFObservedQQAvatarSpikeNaturalBindingKey);
+    NSDictionary<NSString *, id> *binding =
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            associationValueForView:view
+            kind:MFPlatformQuickReplyHookAssociationKindQQAvatarSpikeNaturalBinding];
     NSNumber *chatTypeValue = [binding[@"chatType"]
         isKindOfClass:NSNumber.class] ? binding[@"chatType"] : nil;
     NSString *boundPeer = [binding[@"peerValue"]
@@ -63,7 +66,7 @@
         [identity isKindOfClass:NSNumber.class] ?
             MFQQAvatarViewSpikePeerKindNumber :
             MFQQAvatarViewSpikePeerKindUnknown;
-    NSString *identityValue = MFObservedStringFromValue(identity);
+    NSString *identityValue = MFQuickReplyStringFromValue(identity);
     BOOL identityMatchesBoundPeer = identityValue.length > 0 &&
         [identityValue isEqualToString:boundPeer];
     NSString *identityClass = identity == nil ? @"" :
@@ -191,7 +194,7 @@
         session.qqAvatarProviderType, session.qqAvatarProviderSize,
         session.qqAvatarProviderShape);
     NSData *memoryData = [memoryImage isKindOfClass:UIImage.class] ?
-        MFObservedNormalizedAvatarData(memoryImage) : nil;
+        MFQuickReplyNormalizedAvatarData(memoryImage) : nil;
     id providerPath = MFQQDisplayInvokeAvatarValue(
         serviceClass,
         NSSelectorFromString(
@@ -199,10 +202,10 @@
         pathImplementation, session.qqAvatarProviderIdentity,
         session.qqAvatarProviderType, session.qqAvatarProviderSize,
         session.qqAvatarProviderShape);
-    NSData *pathData = MFObservedAvatarDataFromLocalPath(providerPath);
+    NSData *pathData = MFQuickReplyAvatarDataFromLocalPath(providerPath);
     UIImage *shownImage = view == nil ? nil :
         MFObservedQQShownImageForView(view);
-    NSData *shownData = MFObservedNormalizedAvatarData(shownImage);
+    NSData *shownData = MFQuickReplyNormalizedAvatarData(shownImage);
     BOOL shownReady = shownData.length > 0;
     BOOL shownChanged = shownReady &&
         (baseline.length == 0 || ![shownData isEqualToData:baseline]);
@@ -264,8 +267,9 @@
     if (!finalSample) {
         return;
     }
-    objc_setAssociatedObject(view, MFObservedQQAvatarControlledSpikeKey,
-        nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+        clearAssociationForView:view
+        kind:MFPlatformQuickReplyHookAssociationKindQQAvatarControlledSpike];
     self.qqAvatarViewSpikeView = nil;
     self.qqAvatarViewSpikeScheduled = NO;
     NSLog(@"[MeiFlow] qq-avatar-view-spike event=completed source=controlled-offscreen-explicit-load success=%d oneSession=1 offscreen=1 publishedBySpike=0 identityLogged=0 pathLogged=0 avatarBytesLogged=0",
@@ -279,10 +283,10 @@
     Class viewClass = NSClassFromString(MFObservedQQProAvatarViewClass);
     BOOL viewClassReady = viewClass != Nil &&
         [viewClass isSubclassOfClass:UIButton.class];
-    BOOL bindReady = MFObservedQQAvatarListBindAdmission &&
-        MFObservedOriginalQQAvatarListBind != NULL;
-    BOOL loadReady = MFObservedQQAvatarLoadAdmission &&
-        MFObservedOriginalQQAvatarLoad != NULL;
+    BOOL bindReady = [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+        isAdmittedForHookKind:MFPlatformQuickReplyHookKindQQAvatarListBind];
+    BOOL loadReady = [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+        isAdmittedForHookKind:MFPlatformQuickReplyHookKindQQAvatarLoad];
     NSArray<MFPlatformQuickReplySession *> *sessions =
         [self.sessionsByIdentity.allValues
             sortedArrayUsingComparator:^NSComparisonResult(
@@ -379,8 +383,10 @@
         return;
     }
     self.qqAvatarViewSpikeView = view;
-    objc_setAssociatedObject(view, MFObservedQQAvatarControlledSpikeKey,
-        @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+        setAssociationValue:@YES
+        forView:view
+        kind:MFPlatformQuickReplyHookAssociationKindQQAvatarControlledSpike];
 
     NSString *recordID = [target.clientRecordID copy];
     NSString *peerUIN = [target.qqAvatarPeerUIN copy];
@@ -406,18 +412,16 @@
           (long long)type, (long long)sceneID, (long long)size,
           (long long)shape);
     @try {
-        MFObservedOriginalQQAvatarListBind(
-            view,
-            NSSelectorFromString(
-                @"msgListCellSetDataWithPeerUin:chatType:"),
-            peerArgument, chatType);
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            invokeAdmittedQQAvatarListBindForView:view
+            peerUIN:peerArgument chatType:chatType];
     } @catch (__unused NSException *exception) {
         exceptionCaught = YES;
     }
     if (exceptionCaught) {
-        objc_setAssociatedObject(view,
-            MFObservedQQAvatarControlledSpikeKey, nil,
-            OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            clearAssociationForView:view
+            kind:MFPlatformQuickReplyHookAssociationKindQQAvatarControlledSpike];
         self.qqAvatarViewSpikeView = nil;
         self.qqAvatarViewSpikeScheduled = NO;
         NSLog(@"[MeiFlow] qq-avatar-view-spike event=completed source=controlled-offscreen-explicit-load success=0 exceptionCaught=1 failureStage=bind oneSession=1 offscreen=1 publishedBySpike=0 identityLogged=0 pathLogged=0 avatarBytesLogged=0");
@@ -425,21 +429,19 @@
     }
 
     UIImage *postBindImage = MFObservedQQShownImageForView(view);
-    NSData *baseline = MFObservedNormalizedAvatarData(postBindImage);
+    NSData *baseline = MFQuickReplyNormalizedAvatarData(postBindImage);
     @try {
-        MFObservedOriginalQQAvatarLoad(
-            view,
-            NSSelectorFromString(
-                @"loadAvatarWithIdentity:type:sceneId:size:shape:param:"),
-            identityArgument, type, sceneID, size, shape,
-            parameterTemplate);
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            invokeAdmittedQQAvatarLoadForView:view
+            identity:identityArgument type:type sceneID:sceneID size:size
+            shape:shape parameter:parameterTemplate];
     } @catch (__unused NSException *exception) {
         exceptionCaught = YES;
     }
     if (exceptionCaught) {
-        objc_setAssociatedObject(view,
-            MFObservedQQAvatarControlledSpikeKey, nil,
-            OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            clearAssociationForView:view
+            kind:MFPlatformQuickReplyHookAssociationKindQQAvatarControlledSpike];
         self.qqAvatarViewSpikeView = nil;
         self.qqAvatarViewSpikeScheduled = NO;
         NSLog(@"[MeiFlow] qq-avatar-view-spike event=completed source=controlled-offscreen-explicit-load success=0 exceptionCaught=1 failureStage=load oneSession=1 offscreen=1 publishedBySpike=0 identityLogged=0 pathLogged=0 avatarBytesLogged=0");

@@ -1,0 +1,168 @@
+#import "MFSmallWindowRouter.h"
+
+#import "MFSmallWindowWorker.h"
+
+// Delegate notifications implement MFSmallWindowRouterWorkerDelegate and
+// remain main-thread-only, matching the existing Service transaction owner.
+
+NS_ASSUME_NONNULL_BEGIN
+
+@implementation MFSmallWindowRouter
+
+- (instancetype)initWithMaximumFloatingSessionCount:(NSUInteger)maximumCount {
+    self = [super init];
+    if (self != nil) {
+        _workersByBundle = [NSMutableDictionary dictionary];
+        _sessionRegistry = [[MFSmallWindowSessionRegistry alloc]
+            initWithMaximumFloatingSessionCount:maximumCount];
+        _pendingOpenRequests = [NSMutableArray array];
+        _pendingCloseRequests = [NSMutableArray array];
+        _retainedBackgroundTasks = [NSMutableDictionary dictionary];
+        _pendingLauncherInteractionEvents = [NSMutableArray array];
+        _keyboardExternalizationFingerprint = @"";
+        _pendingLockStateRecoveryWitnesses = [NSMutableArray array];
+        _lockStateRecoveryWitnessRecordIdentifier = @"";
+        _lockStateRecoveryWitnessSessionIdentifier = @"";
+        _lockStateRecoveryWitnessSceneToken = @"";
+        _lockStateRecoveryWitnessHandleToken = @"";
+        _lockStateRecoveryWitnessProcessToken = @"";
+        _lockStateRecoveryWitnessRole = @"";
+        _pendingLauncherIntentGeneration = 0;
+        _pendingInitialMiniAnchorSide = 0;
+        _transitionGeneration = 0;
+    }
+    return self;
+}
+
+- (MFSmallWindowWorker * _Nullable)workerForBundleIdentifier:(NSString *)bundleIdentifier {
+    if (bundleIdentifier.length == 0) return nil;
+    MFSmallWindowWorker *worker = self.workersByBundle[bundleIdentifier];
+    return [worker matchesBundleIdentifier:bundleIdentifier] ? worker : nil;
+}
+
+- (id _Nullable)serviceFacadeForBundleIdentifier:(NSString *)bundleIdentifier {
+    MFSmallWindowWorker *worker =
+        [self workerForBundleIdentifier:bundleIdentifier];
+    return worker.serviceFacade;
+}
+
+- (NSArray<id> *)serviceFacadeWorkersSnapshot {
+    NSMutableArray<id> *facades = [NSMutableArray array];
+    for (MFSmallWindowWorker *worker in self.workersByBundle.allValues) {
+        id facade = worker.serviceFacade;
+        if (facade != nil) [facades addObject:facade];
+    }
+    return [facades copy];
+}
+
+- (NSArray<NSString *> *)serviceFacadeBundleIdentifiersSnapshot {
+    NSMutableArray<NSString *> *bundleIdentifiers = [NSMutableArray array];
+    for (MFSmallWindowWorker *worker in self.workersByBundle.allValues) {
+        if (worker.serviceFacade != nil && worker.bundleIdentifier.length > 0) {
+            [bundleIdentifiers addObject:worker.bundleIdentifier];
+        }
+    }
+    [bundleIdentifiers sortUsingSelector:@selector(compare:)];
+    return [bundleIdentifiers copy];
+}
+
+- (BOOL)detachWorker:(MFSmallWindowWorker *)worker {
+    if (worker == nil || ![NSThread isMainThread]) return NO;
+    NSString *bundleIdentifier = worker.bundleIdentifier;
+    if (self.workersByBundle[bundleIdentifier] != worker) return NO;
+    [self.workersByBundle removeObjectForKey:bundleIdentifier];
+    // Cleanup slices often remove the canonical entry and then synchronously
+    // emit a terminal report through the Service façade. Keep the pair alive
+    // until this main-loop turn completes, then break the intentional cycle.
+    id facade = worker.serviceFacade;
+    __weak MFSmallWindowRouter *weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        MFSmallWindowRouter *strongSelf = weakSelf;
+        if (strongSelf == nil ||
+            strongSelf.workersByBundle[bundleIdentifier] == worker) {
+            return;
+        }
+        if (worker.serviceFacade == facade) {
+            [worker bindServiceFacade:nil];
+        }
+    });
+    return YES;
+}
+
+- (BOOL)registerWorker:(MFSmallWindowWorker *)worker {
+    if (worker == nil || worker.bundleIdentifier.length == 0 ||
+        ![NSThread isMainThread]) return NO;
+    NSString *bundleIdentifier = worker.bundleIdentifier;
+    MFSmallWindowWorker *existing = self.workersByBundle[bundleIdentifier];
+    if (existing != nil && existing != worker) return NO;
+    BOOL newlyRegistered = existing == nil;
+    self.workersByBundle[bundleIdentifier] = worker;
+    if (newlyRegistered && [self.delegate respondsToSelector:
+             @selector(router:workerDidBecomeReady:)]) {
+        [self.delegate router:self workerDidBecomeReady:worker];
+    }
+    return YES;
+}
+
+- (BOOL)unregisterWorker:(MFSmallWindowWorker *)worker {
+    if (worker == nil || ![NSThread isMainThread]) return NO;
+    NSString *bundleIdentifier = worker.bundleIdentifier;
+    if (self.workersByBundle[bundleIdentifier] != worker) return NO;
+    [self detachWorker:worker];
+    [worker invalidateForReason:@"router-unregistered"];
+    if ([self.delegate respondsToSelector:
+             @selector(router:workerDidInvalidate:generation:)]) {
+        [self.delegate router:self
+            workerDidInvalidate:worker
+                    generation:worker.callbackGeneration];
+    }
+    return YES;
+}
+
+- (void)invalidateAllWorkersForReason:(NSString *)reason {
+    if (![NSThread isMainThread]) return;
+    NSArray<MFSmallWindowWorker *> *workers = self.workersByBundle.allValues.copy;
+    [self.workersByBundle removeAllObjects];
+    __weak MFSmallWindowRouter *weakSelf = self;
+    for (MFSmallWindowWorker *worker in workers) {
+        [worker invalidateForReason:reason ?: @"router-invalidated"];
+        id facade = worker.serviceFacade;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            MFSmallWindowRouter *strongSelf = weakSelf;
+            if (strongSelf != nil &&
+                strongSelf.workersByBundle[worker.bundleIdentifier] == worker) {
+                return;
+            }
+            if (worker.serviceFacade == facade) {
+                [worker bindServiceFacade:nil];
+            }
+        });
+        if ([self.delegate respondsToSelector:
+                 @selector(router:workerDidInvalidate:generation:)]) {
+            [self.delegate router:self
+                workerDidInvalidate:worker
+                        generation:worker.callbackGeneration];
+        }
+    }
+}
+
+- (NSDictionary<NSString *, id> *)diagnosticSnapshot {
+    NSMutableDictionary<NSString *, id> *snapshot = [@{
+        @"workerCount": @(self.workersByBundle.count),
+        @"workerBundleIdentifiers":
+            [[self.workersByBundle.allKeys sortedArrayUsingSelector:
+                @selector(compare:)] copy],
+        @"pendingOpenCount": @(self.pendingOpenRequests.count),
+        @"pendingCloseCount": @(self.pendingCloseRequests.count),
+        @"pendingLauncherIntentGeneration":
+            @(self.pendingLauncherIntentGeneration),
+        @"transitionInFlight": @(self.transitionInFlight),
+        @"transitionGeneration": @(self.transitionGeneration)
+    } mutableCopy];
+    snapshot[@"sessionRegistry"] = [self.sessionRegistry diagnosticSnapshot];
+    return [snapshot copy];
+}
+
+@end
+
+NS_ASSUME_NONNULL_END

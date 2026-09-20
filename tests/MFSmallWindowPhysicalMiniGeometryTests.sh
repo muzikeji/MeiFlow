@@ -8,6 +8,10 @@ from pathlib import Path
 import sys
 r=Path(sys.argv[1]);s=(r/'SmallWindow/Presentation/MFSmallWindowShellPresenter.m').read_text()
 a=s.index('- (CGFloat)minimumCompactPhysicalCenterY {');b=s.index('\n- (void)handleSystemMiniGesture:',a)
+ma=s.index('- (BOOL)minimizeHostViewForRequest:');mb=s.index('\n- (void)setNextMiniAnchorOnLeft:',ma)
+minimize=s[ma:mb]
+da=s.index('- (void)setNextMiniEntryRestoresExistingCenter');db=s.index('\n- (void)clearPendingMiniAnchorOverride',da)
+disposition=s[da:db]
 pa=s.index('static NSString *MFShellLandscapeGeometryComponent(');pb=s.index('static CGRect MFShellIndicatorFrame',pa);profile=s[pa:pb]
 ra=s.index('- (void)reloadGlobalLightweightGeometry {');rb=s.index('\n- (BOOL)attachHostView:',ra);reload=s[ra:rb]
 hs=s.index('- (void)handleSystemMiniGesture:');cs=s.index('if (gesture.state == UIGestureRecognizerStateCancelled ||',hs);cs=s.index('CGPoint anchor =',cs);ce=s.index('        return;',cs)
@@ -29,10 +33,13 @@ static CGFloat MFSmallWindowGlobalGeometryPreferenceCGFloat(NSString *key,NSStri
 @property CGRect bounds;
 @end
 @implementation Space @end
-@interface Screen:NSObject
+@interface UIScreen:NSObject
 @property(strong) Space *coordinateSpace;
++ (UIScreen *)mainScreen;
 @end
-@implementation Screen @end
+@implementation UIScreen
++ (UIScreen *)mainScreen{return nil;}
+@end
 @interface Layout:NSObject
 @property CGRect layoutFrame;
 @end
@@ -40,11 +47,14 @@ static CGFloat MFSmallWindowGlobalGeometryPreferenceCGFloat(NSString *key,NSStri
 @class Controller;
 @interface UIView:NSObject
 @property(strong) UIView *window;
-@property(strong) Screen *screen;
+@property(strong) UIScreen *screen;
 @property(strong) Layout *safeAreaLayoutGuide;
 @property(strong) Controller *rootViewController;
 @property CGRect bounds;
 @property CGPoint center;
+@property CGAffineTransform transform;
+@property CGFloat alpha;
+@property BOOL hidden;
 + (void)animateWithDuration:(double)d animations:(void (^)(void))animations;
 @property CGAffineTransform physical;
 - (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id)s;
@@ -57,6 +67,9 @@ static CGFloat MFSmallWindowGlobalGeometryPreferenceCGFloat(NSString *key,NSStri
 - (CGPoint)convertPoint:(CGPoint)p fromCoordinateSpace:(id)s{(void)s;return CGPointApplyAffineTransform(p,CGAffineTransformInvert(self.physical));}
 - (CGRect)convertRect:(CGRect)r toCoordinateSpace:(id)s{(void)s;return CGRectApplyAffineTransform(r,self.physical);}
 @end
+@interface MFSmallWindowRequest:NSObject @end
+@implementation MFSmallWindowRequest @end
+static NSError *MFShellError(NSInteger code,NSString *message){return [NSError errorWithDomain:@"test" code:code userInfo:@{NSLocalizedDescriptionKey:message}];}
 @interface Controller:NSObject
 @property(strong) UIView *view;
 @end
@@ -66,9 +79,14 @@ klass=r'''
 @interface Presenter:NSObject
 @property(strong) UIView *overlayWindow;
 @property(strong) UIView *shellView;
+@property(strong) UIView *hostView;
 @property MFSmallWindowPresentationGeometry presentationGeometry;
 @property CGPoint compactCenter,compactDragStartCenter;
-@property BOOL compactOnLeft;
+@property BOOL compactOnLeft,pendingCompactSideValid,pendingCompactOnLeft,persistedCompactSideValid;
+@property BOOL pendingMiniEntryRestoresExistingCenter;
+@property BOOL compact,edgeHidden,miniSystemInputFailClosed,hostRevealed;
+@property NSUInteger presentationTransitionGeneration;
+@property CGFloat lastLightweightDirectedVelocity;
 @property(copy) NSString *lastInteraction;
 @property(copy) NSString *geometryBundleIdentifier;
 @property BOOL portraitLandscapeCardActive,landscapeWorkspaceActive;
@@ -79,13 +97,24 @@ klass=r'''
 @implementation Presenter
 - (void)emitInteractionEvent:(NSString*)event details:(NSDictionary*)details{(void)event;(void)details;}
 - (CGPoint)clampedCenter:(CGPoint)c scale:(CGFloat)scale{(void)scale;return c;}
+- (MFSmallWindowPresentationGeometry)currentPresentationGeometryForDisplayBounds:(CGRect)bounds nativeContentSize:(CGSize)size{(void)bounds;(void)size;return self.presentationGeometry;}
+- (CGAffineTransform)shellTransformForScale:(CGFloat)scale{return CGAffineTransformMakeScale(scale,scale);}
+- (void)applyWindowLevelForCurrentPresentationRole{}
+- (void)animateLiveToCenter:(CGPoint)center scale:(CGFloat)scale alpha:(CGFloat)alpha duration:(NSTimeInterval)duration initialVelocity:(CGFloat)velocity completion:(dispatch_block_t)completion{(void)duration;(void)velocity;self.shellView.center=center;self.shellView.transform=[self shellTransformForScale:scale];self.shellView.alpha=alpha;if(completion)completion();}
+- (void)updateInteractionRegions{}
+- (void)updateCompactInputControlFrame{}
+- (void)persistGeometry{}
 '''
 main=r'''
+@end
+@interface Presenter (MiniEntryTarget)
+- (CGPoint)miniEntryCenterForLeft:(BOOL)left;
+- (void)setNextMiniEntryRestoresExistingCenter;
 @end
 static void near(double a,double b){assert(fabs(a-b)<.001);}
 int main(void){@autoreleasepool{
  for(int direction=0;direction<3;direction++){
-  Presenter*p=[Presenter new];UIView*w=[UIView new];w.window=w;w.screen=[Screen new];w.screen.coordinateSpace=[Space new];
+  Presenter*p=[Presenter new];UIView*w=[UIView new];w.window=w;w.screen=[UIScreen new];w.screen.coordinateSpace=[Space new];
   w.rootViewController=[Controller new];UIView*root=[UIView new];root.window=w;w.rootViewController.view=root;
   CGRect display=direction?CGRectMake(0,0,852,393):CGRectMake(0,0,393,852);w.screen.coordinateSpace.bounds=display;
   root.physical=direction==0?CGAffineTransformIdentity:direction==1?CGAffineTransformMake(0,-1,1,0,0,393):CGAffineTransformMake(0,1,-1,0,852,0);
@@ -101,12 +130,42 @@ int main(void){@autoreleasepool{
    CGPoint top=MFSmallWindowPhysicalPointForView(root,[p compactCenterForLeft:left preferredPhysicalY:-500]);
    near(top.y,[p minimumCompactPhysicalCenterY]);
    p.compactCenter=local;CGPoint again=MFSmallWindowPhysicalPointForView(root,[p compactCenterForLeft:left]);near(again.y,220);
+   assert([p respondsToSelector:@selector(miniEntryCenterForLeft:)] &&
+       "Presenter must distinguish a fresh Mini entry from an existing dragged Mini");
+   p.landscapeWorkspaceActive=direction!=0;
+   CGPoint entry=MFSmallWindowPhysicalPointForView(root,[p miniEntryCenterForLeft:left]);
+   near(entry.y,direction?[p minimumCompactPhysicalCenterY]:220);
    // A finger can interrupt restoration while only part of the Mini is visible.
    // Cancelling that finger must return to a legal edge anchor, not freeze the
    // intermediate, partly offscreen animation position.
    p.compactOnLeft=left;p.compactDragStartCenter=CGPointMake(left?-10:display.size.width+10,220);
    [p cancelMiniForTest];CGPoint cancelled=MFSmallWindowPhysicalPointForView(root,p.shellView.center);
    near(cancelled.x,left?48:display.size.width-48);near(cancelled.y,220);
+   if(direction){
+    p.hostView=[UIView new];p.hostView.bounds=CGRectMake(0,0,393,852);
+    p.targetContentSize=CGSizeMake(393,852);p.currentScale=.8;
+    p.compactCenter=local;p.pendingCompactSideValid=YES;p.pendingCompactOnLeft=left;
+    assert([p minimizeHostViewForRequest:nil error:nil]);
+    CGPoint minimized=MFSmallWindowPhysicalPointForView(root,p.compactCenter);
+    near(minimized.x,left?48:display.size.width-48);
+    near(minimized.y,[p minimumCompactPhysicalCenterY]);
+    p.compact=NO;p.compactCenter=local;
+    assert([p respondsToSelector:
+        @selector(setNextMiniEntryRestoresExistingCenter)] &&
+        "rollback must explicitly distinguish restoration from fresh entry");
+    [p setNextMiniEntryRestoresExistingCenter];
+    p.pendingCompactSideValid=YES;p.pendingCompactOnLeft=left;
+    assert([p minimizeHostViewForRequest:nil error:nil]);
+    CGPoint restored=MFSmallWindowPhysicalPointForView(root,p.compactCenter);
+    near(restored.y,220);
+    // The restoration disposition is one-shot; the next real entry is top.
+    p.compact=NO;p.compactCenter=local;
+    p.pendingCompactSideValid=YES;p.pendingCompactOnLeft=left;
+    assert([p minimizeHostViewForRequest:nil error:nil]);
+    CGPoint freshAgain=MFSmallWindowPhysicalPointForView(root,p.compactCenter);
+    near(freshAgain.y,[p minimumCompactPhysicalCenterY]);
+    p.compact=NO;p.compactCenter=local;
+   }
   }
   if(direction){
    preferences=[@{@"LandscapeWorkspaceCenterXRatio":@.487,@"LandscapeWorkspaceScale":@1} mutableCopy];
@@ -129,7 +188,7 @@ int main(void){@autoreleasepool{
  puts("MFSmallWindowPhysicalMiniGeometryTests passed: actual presenter anchors, free two-axis movement, both landscape bases, edge-independent top and physical vectors");
 }}
 '''
-Path(sys.argv[2]).write_text(head+profile+m+klass+reload+s[a:b]+cancel+main)
+Path(sys.argv[2]).write_text(head+profile+m+klass+reload+s[a:b]+minimize+disposition+cancel+main)
 PY
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics \
  -I "$MF_ROOT/SmallWindow/Geometry" "$MF_TMP/test.m" -o "$MF_TMP/test"

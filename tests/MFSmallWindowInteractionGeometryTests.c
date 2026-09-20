@@ -121,8 +121,18 @@ int main(void) {
     MFSmallWindowInteractionRect portraitKeyboard = {0,573.6666667,393,278.3333333};
     MFSmallWindowInteractionRect external = MFKeyboardCarrierVisualFrameForReference(
         refLandscape, refPortrait, portraitKeyboard);
-    assert(fabs(external.x-476)<.01 && fabs(external.y-150)<.01);
-    assert(fabs(external.width-359)<.01 && fabs(external.height-231)<.01);
+    assert(fabs(external.x-476)<.01 &&
+           fabs(external.y-126.7463953)<.01);
+    assert(fabs(external.width-359)<.01 &&
+           fabs(external.height-254.2536047)<.01);
+    external = MFKeyboardCarrierVisualFrameForReference(
+        refLandscape, refPortrait,
+        (MFSmallWindowInteractionRect){0,536,393,316}
+    );
+    assert(fabs(external.x-476)<.01 &&
+           fabs(external.y-92.3384224)<.01);
+    assert(fabs(external.width-359)<.01 &&
+           fabs(external.height-288.6615776)<.01);
     MFSmallWindowInteractionRect nativeLandscapeKeyboard = {0,193,852,200};
     external = MFKeyboardCarrierVisualFrameForReference(refLandscape, refLandscape, nativeLandscapeKeyboard);
     assert(external.width > external.height && external.x>=0 && external.y>=0);
@@ -401,7 +411,16 @@ int main(void) {
         MFKeyboardCarrierDefaultVisualFrame(
             screenBounds, reportedKeyboardFrame
         );
-    assertRect(keyboardTarget, 17.0, 609.0, 359.0, 231.0);
+    assertRect(keyboardTarget, 17.0, 585.7463953, 359.0,
+               254.2536047);
+    MFSmallWindowInteractionRect baselineKeyboardTarget = keyboardTarget;
+    MFSmallWindowInteractionRect restoredFunctionRowFrame =
+        (MFSmallWindowInteractionRect){0.0, 536.0, 393.0, 316.0};
+    keyboardTarget = MFKeyboardCarrierDefaultVisualFrame(
+        screenBounds, restoredFunctionRowFrame
+    );
+    assertRect(keyboardTarget, 17.0, 551.3384224, 359.0,
+               288.6615776);
     MFSmallWindowInteractionRect nativeKeyboardFrame =
         MFKeyboardCarrierNativeKeyboardFrame(
             screenBounds,
@@ -411,6 +430,12 @@ int main(void) {
         );
     assertRect(nativeKeyboardFrame, 0.0, 573.6666667, 393.0,
                278.3333333);
+    assertNear(baselineKeyboardTarget.height,
+               nativeKeyboardFrame.height * keyboardTarget.width /
+                   nativeKeyboardFrame.width);
+    assertNear(keyboardTarget.height,
+               restoredFunctionRowFrame.height * keyboardTarget.width /
+                   restoredFunctionRowFrame.width);
     nativeKeyboardFrame = MFKeyboardCarrierNativeKeyboardFrame(
         (MFSmallWindowInteractionRect){0.0, 0.0, 786.0, 1704.0},
         (MFSmallWindowInteractionRect){0.0, 1147.3333334, 786.0,
@@ -424,7 +449,8 @@ int main(void) {
     keyboardTarget = MFKeyboardCarrierDefaultVisualFrame(
         screenBounds, reportedKeyboardFrame
     );
-    assertRect(keyboardTarget, 17.0, 609.0, 359.0, 231.0);
+    assertRect(keyboardTarget, 17.0, 585.7463953, 359.0,
+               254.2536047);
     MFSmallWindowInteractionRect normalizedSourceFrame =
         MFKeyboardCarrierNormalizedSourceFrame(
             screenBounds, reportedKeyboardFrame
@@ -435,15 +461,26 @@ int main(void) {
         screenBounds,
         (MFSmallWindowInteractionRect){0.0, 552.0, 393.0, 300.0}
     );
-    assertRect(normalizedSourceFrame, 0.0, 573.6666667, 393.0,
-               278.3333333);
+    assertRect(normalizedSourceFrame, 0.0, 552.0, 393.0, 300.0);
+    normalizedSourceFrame = MFKeyboardCarrierNormalizedSourceFrame(
+        screenBounds,
+        restoredFunctionRowFrame
+    );
+    assertRect(normalizedSourceFrame, 0.0, 536.0, 393.0, 316.0);
+    keyboardTarget = MFKeyboardCarrierVisualFrameForReference(
+        (MFSmallWindowInteractionRect){0.0, 0.0, 393.0, 852.0},
+        (MFSmallWindowInteractionRect){0.0, 0.0, 393.0, 852.0},
+        normalizedSourceFrame
+    );
+    assertRect(keyboardTarget, 17.0, 551.3384224, 359.0,
+               288.6615776);
     normalizedSourceFrame = MFKeyboardCarrierNormalizedSourceFrame(
         screenBounds,
         (MFSmallWindowInteractionRect){0.0, 531.6666667, 393.0,
                                         320.3333333}
     );
-    assertRect(normalizedSourceFrame, 0.0, 573.6666667, 393.0,
-               278.3333333);
+    assertRect(normalizedSourceFrame, 0.0, 531.6666667, 393.0,
+               320.3333333);
     normalizedSourceFrame = MFKeyboardCarrierNormalizedSourceFrame(
         (MFSmallWindowInteractionRect){0.0, 0.0, 786.0, 1704.0},
         (MFSmallWindowInteractionRect){0.0, 1304.0, 786.0, 400.0}

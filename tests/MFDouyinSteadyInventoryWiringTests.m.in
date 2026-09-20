@@ -1,0 +1,206 @@
+#import <Foundation/Foundation.h>
+#include <assert.h>
+
+#import "MFDouyinInventoryRefreshPolicy.h"
+
+static NSString *const MFObservedDouyinGlobalChatManagerClass =
+    @"MFTestDouyinManager";
+static BOOL MFClearAccepted = YES;
+static NSUInteger MFClearCalls = 0;
+
+@interface MFTestDouyinManager : NSObject
+@end
+@implementation MFTestDouyinManager
+@end
+
+@interface MFPlatformQuickReplyTransport : NSObject
++ (BOOL)clearLegacyPublicationForCurrentGenerationWithCompletion:
+    (void (^)(NSArray<NSDictionary<NSString *, NSString *> *> *))completion;
+@end
+
+@implementation MFPlatformQuickReplyTransport
++ (BOOL)clearLegacyPublicationForCurrentGenerationWithCompletion:
+        (void (^)(NSArray<NSDictionary<NSString *, NSString *> *> *))completion {
+    MFClearCalls += 1;
+    if (MFClearAccepted && completion != nil) {
+        completion(@[]);
+    }
+    return MFClearAccepted;
+}
+@end
+
+@interface Probe : NSObject
+@property(nonatomic, copy) NSString *platformIdentifier;
+@property(nonatomic, strong) id latestDouyinGlobalManager;
+@property(nonatomic) NSUInteger douyinGlobalRefreshEventCount;
+@property(nonatomic) BOOL douyinGlobalRefreshScheduled;
+@property(nonatomic) BOOL douyinFullInventoryLoadStarted;
+@property(nonatomic) BOOL douyinFullInventoryLoadFinished;
+@property(nonatomic) BOOL douyinFullInventoryLoadSucceeded;
+@property(nonatomic) BOOL douyinGlobalBootstrapComplete;
+@property(nonatomic) BOOL douyinFullInventoryRetryScheduled;
+@property(nonatomic) NSUInteger douyinFullInventoryRetryCount;
+@property(nonatomic) uint64_t douyinFullInventoryLoadSequence;
+@property(nonatomic) MFDouyinInventoryRefreshState douyinInventoryRefreshState;
+@property(nonatomic, strong) NSMutableDictionary *sessionsByIdentity;
+@property(nonatomic, strong) NSMutableDictionary *sessionsByHandle;
+@property(nonatomic, copy) NSArray *lastDouyinInventoryStructure;
+@property(nonatomic) NSUInteger refreshCalls;
+@property(nonatomic) NSUInteger retryCalls;
+- (void)scheduleUnreadDiagnosticForSource:(NSString *)source;
+- (BOOL)refreshDouyinGlobalInventory;
+- (void)scheduleDouyinFullInventoryRetryAfterFailure;
+- (void)observeDouyinChatsDidUpdate:(id)manager source:(NSString *)source;
+- (BOOL)canCommitDouyinFullInventoryRefreshRevision:(uint64_t)revision;
+- (BOOL)finishDouyinFullInventoryRefreshRevision:(uint64_t)revision
+                                         committed:(BOOL)committed;
+- (BOOL)commitDouyinAuthoritativeEmptyIfPossibleForKnownEmptyDictionary:
+    (BOOL)dictionaryKnownEmpty;
+@end
+
+@implementation Probe
+- (instancetype)init {
+    self = [super init];
+    if (self != nil) {
+        _platformIdentifier = @"douyin";
+        _douyinInventoryRefreshState =
+            MFDouyinInventoryRefreshStateInitial();
+        _sessionsByIdentity = [NSMutableDictionary dictionary];
+        _sessionsByHandle = [NSMutableDictionary dictionary];
+        _lastDouyinInventoryStructure = @[];
+    }
+    return self;
+}
+- (void)scheduleUnreadDiagnosticForSource:(NSString *)source {
+    (void)source;
+}
+- (BOOL)refreshDouyinGlobalInventory {
+    self.refreshCalls += 1;
+    return YES;
+}
+- (void)scheduleDouyinFullInventoryRetryAfterFailure {
+    self.retryCalls += 1;
+}
+/* REFRESH_REVISION_METHODS */
+/* OBSERVE_METHOD */
+/* AUTHORITATIVE_EMPTY_METHOD */
+@end
+
+static MFDouyinInventoryRefreshState MFCommittedState(void) {
+    MFDouyinInventoryRefreshState state =
+        MFDouyinInventoryRefreshStateInitial();
+    uint64_t revision = UINT64_MAX;
+    assert(MFDouyinInventoryRefreshTryBegin(&state, &revision));
+    assert(MFDouyinInventoryRefreshFinish(&state, revision, true));
+    return state;
+}
+
+static void MFDrainDebounce(void) {
+    [[NSRunLoop mainRunLoop]
+        runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.15]];
+}
+
+int main(void) {
+    @autoreleasepool {
+        // This executes the production observe method. A successful bootstrap
+        // must no longer terminally suppress native update events.
+        Probe *observe = [Probe new];
+        observe.douyinInventoryRefreshState = MFCommittedState();
+        observe.douyinGlobalBootstrapComplete = YES;
+        observe.douyinFullInventoryLoadFinished = YES;
+        observe.douyinFullInventoryLoadSucceeded = YES;
+        MFTestDouyinManager *manager = [MFTestDouyinManager new];
+        [observe observeDouyinChatsDidUpdate:manager source:@"first"];
+        [observe observeDouyinChatsDidUpdate:manager source:@"second"];
+        assert(observe.douyinInventoryRefreshState.requestedRevision == 2);
+        MFDrainDebounce();
+        assert(observe.refreshCalls == 1);
+        assert(observe.douyinGlobalRefreshEventCount == 0);
+
+        // Updates coalesce while a full load is in flight but still advance
+        // the revision that invalidates that load's eventual result.
+        observe.douyinFullInventoryLoadStarted = YES;
+        uint64_t before =
+            observe.douyinInventoryRefreshState.requestedRevision;
+        [observe observeDouyinChatsDidUpdate:manager source:@"in-flight"];
+        MFDrainDebounce();
+        assert(observe.refreshCalls == 1);
+        assert(observe.douyinInventoryRefreshState.requestedRevision ==
+               before + 1);
+
+        // These execute the production revision wrappers used around the
+        // actual full-inventory commit in the terminal callback.
+        Probe *finish = [Probe new];
+        MFDouyinInventoryRefreshState finishState = MFCommittedState();
+        MFDouyinInventoryRefreshRequest(&finishState);
+        uint64_t staleRevision = UINT64_MAX;
+        assert(MFDouyinInventoryRefreshTryBegin(
+            &finishState, &staleRevision));
+        finish.douyinInventoryRefreshState = finishState;
+        assert([finish canCommitDouyinFullInventoryRefreshRevision:
+            staleRevision]);
+        finishState = finish.douyinInventoryRefreshState;
+        MFDouyinInventoryRefreshRequest(&finishState);
+        finish.douyinInventoryRefreshState = finishState;
+        assert(![finish canCommitDouyinFullInventoryRefreshRevision:
+            staleRevision]);
+        assert(![finish
+            finishDouyinFullInventoryRefreshRevision:staleRevision
+            committed:YES]);
+        assert(MFDouyinInventoryRefreshHasPendingWork(
+            finish.douyinInventoryRefreshState));
+        finishState = finish.douyinInventoryRefreshState;
+        uint64_t currentRevision = UINT64_MAX;
+        assert(MFDouyinInventoryRefreshTryBegin(
+            &finishState, &currentRevision));
+        finish.douyinInventoryRefreshState = finishState;
+        assert(![finish
+            finishDouyinFullInventoryRefreshRevision:staleRevision
+            committed:YES]);
+        assert([finish canCommitDouyinFullInventoryRefreshRevision:
+            currentRevision]);
+        assert([finish
+            finishDouyinFullInventoryRefreshRevision:currentRevision
+            committed:YES]);
+
+        // The production empty transition requires persistent prior-full
+        // evidence and preserves the old publication when submission fails.
+        Probe *empty = [Probe new];
+        assert(![empty
+            commitDouyinAuthoritativeEmptyIfPossibleForKnownEmptyDictionary:
+                YES]);
+        assert(MFClearCalls == 0);
+
+        empty.douyinInventoryRefreshState = MFCommittedState();
+        MFDouyinInventoryRefreshState emptyState =
+            empty.douyinInventoryRefreshState;
+        MFDouyinInventoryRefreshRequest(&emptyState);
+        empty.douyinInventoryRefreshState = emptyState;
+        empty.sessionsByIdentity[@"old"] = @1;
+        empty.sessionsByHandle[@"handle"] = @1;
+        empty.lastDouyinInventoryStructure = @[@"old"];
+        assert([empty
+            commitDouyinAuthoritativeEmptyIfPossibleForKnownEmptyDictionary:
+                YES]);
+        assert(MFClearCalls == 1);
+        assert(empty.sessionsByIdentity.count == 0);
+        assert(empty.sessionsByHandle.count == 0);
+        assert(empty.lastDouyinInventoryStructure.count == 0);
+        assert(!MFDouyinInventoryRefreshHasPendingWork(
+            empty.douyinInventoryRefreshState));
+
+        MFDouyinInventoryRefreshRequest(&emptyState);
+        empty.douyinInventoryRefreshState = emptyState;
+        empty.sessionsByIdentity[@"preserved"] = @1;
+        MFClearAccepted = NO;
+        assert(![empty
+            commitDouyinAuthoritativeEmptyIfPossibleForKnownEmptyDictionary:
+                YES]);
+        assert(empty.sessionsByIdentity.count == 1);
+        assert(empty.retryCalls == 1);
+        assert(MFDouyinInventoryRefreshHasPendingWork(
+            empty.douyinInventoryRefreshState));
+    }
+    puts("MFDouyinSteadyInventoryWiringTests passed");
+    return 0;
+}

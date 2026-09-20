@@ -19,7 +19,7 @@ require "$MF_INVENTORY" \
     'MFQQDisplayCapabilityPeerName' \
     'QQ live inventory does not resolve the versionless peerName capability'
 require "$MF_INVENTORY" \
-    'session.nickname = MFObservedNormalizedNickname(' \
+    'session.nickname = MFQuickReplyNormalizedNickname(' \
     'QQ live session does not retain the bounded current nickname'
 require "$MF_RUNTIME" \
     '@"nickname": session.nickname ?: @""' \

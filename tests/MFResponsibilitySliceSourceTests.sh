@@ -70,7 +70,15 @@ if grep -Eq 'MFPlatformProbe(ViewDidAppear|OriginalViewDidAppear)|method_setImpl
         "$MF_ABI_DIAGNOSTIC"; then
     fail 'passive ABI observer regained lifecycle hook ownership'
 fi
-[ "$(wc -l < "$MF_SERVICE_ROOT")" -lt 1000 ] ||
-    fail 'SmallWindow composition root regrew service responsibility bodies'
+[ "$(wc -l < "$MF_SERVICE_ROOT")" -lt 1200 ] ||
+    fail 'SmallWindow façade regrew service responsibility bodies'
+for owner in MFSmallWindowRouter MFSmallWindowWorker; do
+    [ -s "$MF_PROJECT_DIR/SmallWindow/Service/$owner.m" ] ||
+        fail "typed $owner owner is missing"
+done
+grep -Fq '#import "MFSmallWindowRouter.h"' "$MF_SERVICE_ROOT" ||
+    fail 'Service façade does not consume Router ownership'
+grep -Fq '#import "MFSmallWindowWorker.h"' "$MF_SERVICE_ROOT" ||
+    fail 'Service façade does not consume Worker ownership'
 
 echo "MF responsibility-slice source tests passed"

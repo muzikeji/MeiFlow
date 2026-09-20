@@ -119,9 +119,15 @@ static void MFExternalNativeResult(id self,SEL sel,id error) {
     [MFNativeRouter observeNativeResultForContext:self error:error];
 }
 @implementation MFExternalApplicationDiagnostics
-+ (void)setNativeRouter:(MFNativeApplicationRouter *)router { MFNativeRouter=router; }
-+ (void)start {
++ (void)setNativeRouter:(MFNativeApplicationRouter *)router {
+    MFNativeRouter=router;
+    NSLog(@"[MeiFlow] external-app-diagnostic phase=native-router-bound bound=%d",
+          router != nil);
+}
++ (void)installHooksIfNeeded {
     static BOOL installed[9];
+    NSLog(@"[MeiFlow] external-app-diagnostic phase=install-hooks routerBound=%d retryable=1",
+          MFNativeRouter != nil);
     Class cls=NSClassFromString(@"SBMainWorkspace");
     NSArray *names=@[@"_handleOpenApplicationRequest:options:activationSettings:origin:withResult:",@"_handleTrustedOpenRequestForApplication:options:activationSettings:origin:withResult:",@"_handleUntrustedOpenRequestForApplication:options:activationSettings:origin:withResult:"];
     IMP replacements[]={(IMP)MFExternalOpen,(IMP)MFExternalTrusted,(IMP)MFExternalUntrusted};

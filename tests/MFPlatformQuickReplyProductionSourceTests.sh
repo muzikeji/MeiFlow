@@ -4,16 +4,20 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
+MF_PLATFORM_ROOT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
 MF_ADAPTER=$(mktemp /private/tmp/mf-platform-production.XXXXXX)
 MF_SERVICE=$(mktemp /private/tmp/mf-platform-small-window.XXXXXX)
 MF_TRANSPORT_MUTATION=$(mktemp /private/tmp/mf-platform-transport-mutation.XXXXXX)
+MF_HOOK_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyHookCoordinator.m"
 trap 'rm -f "$MF_ADAPTER" "$MF_SERVICE" "$MF_TRANSPORT_MUTATION"' EXIT HUP INT TERM
 # Inspect the runtime and its explicit stateless native-access/catalog owners.
-cat "$MF_PROJECT_DIR/QuickReply/MFPlatformObservedABIContracts.m" \
+cat "$MF_PROJECT_DIR/QuickReply/MFQuickReplyRuntimeValueProbe.m" \
+    "$MF_PROJECT_DIR/QuickReply/MFPlatformObservedABIContracts.m" \
     "$MF_PROJECT_DIR/QuickReply/MFPlatformNativeAccess.m" > "$MF_ADAPTER"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m" \
     >> "$MF_ADAPTER"
+cat "$MF_HOOK_COORDINATOR" >> "$MF_ADAPTER"
 MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
@@ -351,37 +355,30 @@ require "$MF_ADAPTER" 'startPassiveForPlatform:self.platform' \
     'runtime does not start the passive ABI observer after platform selection'
 require "$MF_ADAPTER" 'observeViewControllerDidAppear:controller' \
     'unique lifecycle hook does not forward to the passive ABI observer'
-if [ "$(grep -Fc 'MSHookMessageEx(baseController, @selector(viewDidAppear:)' "$MF_ADAPTER")" -ne 1 ] ||
-   [ "$(grep -Fc 'static void MFObservedViewDidAppearHook(' "$MF_ADAPTER")" -ne 2 ]; then
-    echo 'MFPlatform QuickReply production source test failed: runtime must retain exactly one production UIViewController viewDidAppear hook declaration and installation' >&2
+if [ "$(grep -Fc 'MSHookMessageEx(UIViewController.class, @selector(viewDidAppear:)' "$MF_HOOK_COORDINATOR")" -ne 1 ] ||
+   [ "$(grep -Fc 'static void MFObservedViewDidAppearHook(' "$MF_HOOK_COORDINATOR")" -ne 1 ]; then
+    echo 'MFPlatform QuickReply production source test failed: coordinator must retain exactly one production UIViewController viewDidAppear hook declaration and installation' >&2
     exit 1
 fi
 
 awk '
-    /^static void MFObservedViewDidAppearHook\(UIViewController \*controller,/ {
-        signature = 1
-        next
-    }
-    signature && /;$/ {
-        signature = 0
-        next
-    }
-    signature && /\) \{$/ {
-        inHook = 1
-        signature = 0
-        next
-    }
-    inHook && /MFObservedOriginalViewDidAppear\(controller, selector, animated\);/ {
-        original = NR
-    }
-    inHook && /observeControllerDidAppear:controller/ { runtime = NR }
-    inHook && /observeViewControllerDidAppear:controller/ { passive = NR }
-    inHook && /^}/ {
-        exit !(original > 0 && runtime > original && passive > runtime)
-    }
-    END { exit !(original > 0 && runtime > original && passive > runtime) }
-' "$MF_ADAPTER" || {
-    echo 'MFPlatform QuickReply production source test failed: passive ABI observer must run after original viewDidAppear and existing runtime observation' >&2
+    /static void MFObservedViewDidAppearHook\(UIViewController \*controller,/ { inHook = 1 }
+    inHook && /MFObservedOriginalViewDidAppear\(controller, selector, animated\);/ { original = NR }
+    inHook && /didObserveViewControllerDidAppear:animated:/ { sink = NR }
+    inHook && /^}/ { exit !(original > 0 && sink > original) }
+    END { exit !(original > 0 && sink > original) }
+' "$MF_HOOK_COORDINATOR" || {
+    echo 'MFPlatform QuickReply production source test failed: coordinator must forward viewDidAppear only after the App original returns' >&2
+    exit 1
+}
+awk '
+    /- \(void\)hookCoordinator:\(id\)coordinator/ { inMethod = 1 }
+    inMethod && /\[self observeControllerDidAppear:controller\]/ { runtime = NR }
+    inMethod && /observeViewControllerDidAppear:controller/ { passive = NR }
+    inMethod && /^}/ && runtime > 0 { exit !(passive > runtime) }
+    END { exit !(runtime > 0 && passive > runtime) }
+' "$MF_PLATFORM_ROOT" 2>/dev/null || {
+    echo 'MFPlatform QuickReply production source test failed: passive ABI observer must remain after runtime observation' >&2
     exit 1
 }
 reject "$MF_ABI_DIAGNOSTIC" 'CFBundleShortVersionString' \
@@ -550,7 +547,7 @@ if grep -Fq '[self emitQQNativeDiagnosticForPart:' "$MF_ADAPTER" ||
     echo 'MFPlatform QuickReply production source test failed: 86 QQ diagnostic traversal remains active' >&2
     exit 1
 fi
-require "$MF_ADAPTER" 'MFObservedNormalizedNickname' \
+require "$MF_ADAPTER" 'MFQuickReplyNormalizedNickname' \
     'platform nicknames are not normalized to the transport contract'
 require "$MF_ADAPTER" 'event=qq-list-context' \
     'QQ current part/container shape is not logged value-free'
@@ -879,7 +876,7 @@ require "$MF_TRANSPORT" 'existing.avatarVerified' \
     'legacy avatar bytes can still be promoted to verified cache by inequality alone'
 require "$MF_TRANSPORT" '@"avatarVerified": @(avatarVerified)' \
     'platform App-native avatar provenance is not persisted with the stable record'
-require "$MF_ADAPTER" 'MFObservedAvatarImageHasVisualDetail' \
+require "$MF_ADAPTER" 'MFQuickReplyAvatarImageHasVisualDetail' \
     'blank or near-uniform native images are not rejected before publication'
 require "$MF_ADAPTER" 'qq-avatar-loader event=completed' \
     'QQ production ProAvatar loader does not update the stable platform session'

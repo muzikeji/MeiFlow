@@ -56,7 +56,7 @@
     // cancellable navigation or successful late result attached to it.
     [self finishNotificationRequestWithIdentifier:context.notificationRequestIdentifier
         reason:@"exact-scene-destroyed" superseded:NO];
-    context.callbackGeneration += 1;
+    (void)[worker.workerComponent advanceCallbackGeneration];
     context.surfaceReadinessGeneration += 1;
     context.surfaceTimelineGeneration += 1;
     context.ownerResolutionGeneration += 1;
@@ -248,11 +248,27 @@
             [self.sessionRegistry validateInvariantsWithError:&registryError]);
     BOOL contextStable = !requireSettled ||
         (!record.isTransitionInFlight && !context.isTransitionInFlight);
-    BOOL identityStable = scene != nil && handle != nil &&
-        processToken.length > 0 &&
-        [record.sceneToken isEqualToString:sceneToken] &&
-        [record.handleToken isEqualToString:handleToken] &&
-        [record.processToken isEqualToString:processToken];
+    MFSmallWindowIdentityValue *expectedIdentity =
+        [[MFSmallWindowIdentityValue alloc]
+            initWithBundleIdentifier:context.bundleIdentifier
+                           sceneToken:record.sceneToken
+                          handleToken:record.handleToken
+                         processToken:record.processToken
+                           generation:record.operationGeneration
+                                owner:MFSmallWindowValidationOwnerFloating
+                                phase:MFSmallWindowValidationPhaseRoleContract];
+    MFSmallWindowIdentityValue *observedIdentity =
+        [[MFSmallWindowIdentityValue alloc]
+            initWithBundleIdentifier:session.bundleIdentifier
+                           sceneToken:sceneToken
+                          handleToken:handleToken
+                         processToken:processToken
+                           generation:record.operationGeneration
+                                owner:MFSmallWindowValidationOwnerFloating
+                                phase:MFSmallWindowValidationPhaseRoleContract];
+    MFSmallWindowValidationResult *identityResult =
+        MFSmallWindowValidateIdentity(expectedIdentity, observedIdentity);
+    BOOL identityStable = identityResult.valid;
     BOOL leaseStable = context != nil &&
         MFSmallWindowSurfaceLeaseIsValid([context surfaceLeasePointer]) &&
         context.surfaceLease.owner ==
@@ -335,6 +351,7 @@
         @"registryValid": @(registryValid),
         @"contextStable": @(contextStable),
         @"identityStable": @(identityStable),
+        @"identityValidationFailure": @(identityResult.failureReason),
         @"leaseStable": @(leaseStable),
         @"presenterStructureStable": @(presenterStructureStable),
         @"presenterStable": @(presenterStable),
@@ -433,7 +450,6 @@
         MFSmallWindowUnderlayPolicyHome
     );
     context.transitionInFlight = NO;
-    [worker.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
     if (self.workersByBundle[bundleIdentifier] == worker) {
         [self.workersByBundle removeObjectForKey:bundleIdentifier];
     }
@@ -1136,7 +1152,13 @@
                 [record.processToken isEqualToString:retainedProcessToken];
             if (exactRetainedTask) {
                 self.retainedBackgroundTasks[bundleIdentifier] = retained;
+            } else {
+                [self.retainedBackgroundTasks removeObjectForKey:
+                    bundleIdentifier];
             }
+        } else {
+            [self.retainedBackgroundTasks removeObjectForKey:
+                bundleIdentifier];
         }
         NSError *removeError = nil;
         [self.sessionRegistry removeRecord:record error:&removeError];
@@ -1146,7 +1168,6 @@
             MFSmallWindowSurfaceOwnerNone,
             MFSmallWindowUnderlayPolicyHome
         );
-        [worker.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
         worker.context.transitionInFlight = NO;
         if ([self.pendingInteractiveReplacementBundleIdentifier
                 isEqualToString:bundleIdentifier]) {

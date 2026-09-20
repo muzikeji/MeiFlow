@@ -39,13 +39,13 @@ static id routedContact,routedManager;
 @property(copy) NSArray *lastPublishedItems,*lastPublishedMappings,*notificationIdentityRecords;
 @property(copy) NSDictionary *contactsByHandle;
 @property(strong) id routeManagerProxy;
-- (void)publish:(NSArray *)items contacts:(NSDictionary *)contactsByRecordID manager:(id)routeManagerProxy identities:(NSArray *)identityRecords;
+- (BOOL)publish:(NSArray *)items contacts:(NSDictionary *)contactsByRecordID manager:(id)routeManagerProxy identities:(NSArray *)identityRecords;
 - (void)activate:(NSString *)handle;
 @end
 @implementation Producer
 - (void)drainPendingInventory{}
 - (void)drainSelectionDelta{}
-- (void)publish:(NSArray *)items contacts:(NSDictionary *)contactsByRecordID manager:(id)routeManagerProxy identities:(NSArray *)identityRecords {
+- (BOOL)publish:(NSArray *)items contacts:(NSDictionary *)contactsByRecordID manager:(id)routeManagerProxy identities:(NSArray *)identityRecords {
  self.inventoryEpoch++;
  BOOL inventoryAvailable=YES,routeReady=routeManagerProxy!=nil;
  NSArray *candidates=items;NSString *inventorySelectionToken=@"";

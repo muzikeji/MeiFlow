@@ -75,7 +75,8 @@ static NSUInteger const MFSmallWindowBottomThresholdStateNone=0;
 - (MFSmallWindowTransitionPose)interruptVisualTransition{[self.visualTransition stopPreservingCurrentPose];return [self visualPoseForCenter:self.shellView.center transform:self.shellView.transform alpha:1];}
 - (MFSmallWindowTransitionPose)visualPoseForCenter:(CGPoint)c transform:(CGAffineTransform)t alpha:(double)a{return (MFSmallWindowTransitionPose){c.x,c.y,t.a,0,20,a};}
 - (MFSmallWindowTransitionPose)fullscreenTargetPose{return (MFSmallWindowTransitionPose){190,400,1.6,0,0,1};}
-- (CGPoint)compactCenterForLeft:(BOOL)left{return CGPointMake(left?50:340,100);}
+- (CGPoint)compactCenterForLeft:(BOOL)left{return CGPointMake(left?50:340,700);}
+- (CGPoint)miniEntryCenterForLeft:(BOOL)left{return CGPointMake(left?50:340,100);}
 - (void)animateLiveToCenter:(CGPoint)c scale:(double)s alpha:(double)a duration:(double)d completion:(dispatch_block_t)completion {
  (void)d;if([self continueWhiteBarTransitionToPose:[self visualPoseForCenter:c transform:CGAffineTransformMakeScale(s,s) alpha:a] completion:completion])return;MFSmallWindowTransitionPose source=[self interruptVisualTransition];[self ensureVisualTransition];[self.visualTransition beginFromPose:source toPose:[self visualPoseForCenter:c transform:CGAffineTransformMakeScale(s,s) alpha:a]];
  [self.visualTransition settleToProgress:1 duration:0 completion:completion];
@@ -112,6 +113,8 @@ int main(int argc, const char **argv){@autoreleasepool{
   g.state=UIGestureRecognizerStateChanged;g.displayTranslation=CGPointMake(0,-180);
   g.displayPoint=CGPointMake(CGRectGetMidX(g.latchedDisplayBounds)-.5,300);
   [p handleLightweightSystemGesture:g];CGPoint before=p.shellView.center;
+  assert(fabs(p.whiteBarTargetPose.centerY-100)<.00001 &&
+      "Mini preview must use the same top entry anchor as the committed transition");
   NSUInteger generation=p.visualTransition.generation;
   g.displayPoint=CGPointMake(CGRectGetMidX(g.latchedDisplayBounds)+.5,300);
   [p handleLightweightSystemGesture:g];

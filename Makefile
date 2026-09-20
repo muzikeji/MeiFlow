@@ -55,6 +55,7 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/MFWeChatNotificationIdentityEnvelope.m \
 	QuickReply/MFWeChatNotificationIdentityActivationPolicy.m \
 	QuickReply/MFDouyinRuntimeCapability.m \
+	QuickReply/MFDouyinInventoryRefreshPolicy.c \
 	QuickReply/MFNotificationIdentityChallenge.m \
 	QuickReply/MFQuickReplyLiveDisplayState.m \
 	QuickReply/MFQuickSessionDockInteractionPolicy.m \
@@ -65,6 +66,7 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/MFWeChatStableSessionPseudonym.m \
 	QuickReply/MFWeChatAvatarCachePolicy.c \
 	QuickReply/MFWeChatDisplayCapabilityRegistry.m \
+	QuickReply/MFWeChatContextProvider.m \
 	QuickReply/MFWeChatLiveDisplayItemBuilder.m \
 	QuickReply/MFWeChatLiveDisplayProducer.m \
 	QuickReply/MFWeChatSourceRelativeRoutePolicy.c \
@@ -84,6 +86,8 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/MFQuickReplyDockProjectionPolicy.m \
 	QuickReply/MFPlatformQuickReplyTransport.m \
 	QuickReply/MFPlatformQuickReplyRuntime.m \
+	QuickReply/MFPlatformQuickReplyHookCoordinator.m \
+	QuickReply/MFQuickReplyRuntimeValueProbe.m \
 	QuickReply/MFPlatformObservedABIContracts.m \
 	QuickReply/MFPlatformNativeAccess.m \
 	QuickReply/MFGlobalDockActivationPolicy.c \
@@ -99,6 +103,7 @@ MF_QUICK_REPLY_FILES = \
 MF_SMALL_WINDOW_CORE_FILES = \
 	SmallWindow/Core/MFSmallWindowState.c \
 	SmallWindow/Core/MFSmallWindowSurfaceLease.c \
+	SmallWindow/Core/MFSmallWindowIdentityValidator.m \
 	SmallWindow/Core/MFSmallWindowOpenRoutePolicy.c \
 	SmallWindow/Core/MFSmallWindowBootstrapUnderlayPolicy.c \
 	SmallWindow/Core/MFSmallWindowColdBootstrapPolicy.c \
@@ -125,6 +130,8 @@ MF_SMALL_WINDOW_GEOMETRY_FILES = \
 	SmallWindow/Geometry/MFSmallWindowNativeLandscapeGeometry.c \
 	SmallWindow/Geometry/MFSmallWindowNativeSurfaceReadiness.c \
 	SmallWindow/Geometry/MFSmallWindowLandscapeWorkspaceGeometry.c \
+	SmallWindow/Geometry/MFSmallWindowShellGeometryPlan.m \
+	SmallWindow/Geometry/MFSmallWindowShellInputContractPolicy.m \
 	SmallWindow/Geometry/MFSmallWindowOrientationGeometry.c \
 	SmallWindow/Geometry/MFSmallWindowDisplayBasisGeometry.c \
 	SmallWindow/Geometry/MFSmallWindowDisplayCoordinateMapper.m \
@@ -143,6 +150,8 @@ MF_SMALL_WINDOW_SCENE_FILES = \
 	SmallWindow/Scene/MFSceneSurfaceHandoffRegistry.m \
 	SmallWindow/Scene/MFSceneSurfaceHandoffSession.m \
 	SmallWindow/Scene/MFSceneSurfaceHandoffSessionProvider.m \
+	SmallWindow/Scene/MFSceneSessionRuntimeProbe.m \
+	SmallWindow/Scene/MFSceneOwnerHandoffRuntimeProbe.m \
 	SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m \
 	SmallWindow/Scene/MFSceneOrientationSystemObserver.m \
 	SmallWindow/Scene/MFExistingSceneSessionProvider.m \
@@ -159,6 +168,7 @@ MF_SMALL_WINDOW_PRESENTATION_FILES = \
 	SmallWindow/Presentation/MFSceneSurfaceContainerView.m \
 	SmallWindow/Presentation/MFPassThroughWindow.m \
 	SmallWindow/Presentation/MFKeyboardCarrierController.m \
+	SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m \
 	SmallWindow/Presentation/MFSmallWindowShellPresenter.m
 
 MF_SMALL_WINDOW_INTERACTION_FILES = \
@@ -181,6 +191,10 @@ MF_SMALL_WINDOW_SERVICE_FILES = \
 	SmallWindow/Service/MFSmallWindowEnvironment.m \
 	SmallWindow/Service/MFSystemLockState.m \
 	SmallWindow/Service/MFSmallWindowReportStore.m \
+	SmallWindow/Service/MFSmallWindowRouter.m \
+	SmallWindow/Service/MFSmallWindowWorker.m \
+	SmallWindow/Service/MFSmallWindowWorkerExecution.m \
+	SmallWindow/Service/MFSmallWindowFacadeLookup.m \
 	SmallWindow/Service/MFSmallWindowService.m
 
 MeiFlow_FILES = \

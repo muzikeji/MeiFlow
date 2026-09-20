@@ -177,10 +177,12 @@ MF_NORMALIZED_SOURCE=$(sed -n \
     '/MFKeyboardCarrierNormalizedSourceFrame(/,/^}/p' \
     "$MF_INTERACTION_GEOMETRY_SOURCE")
 if ! printf '%s\n' "$MF_NORMALIZED_SOURCE" |
-        grep -Fq 'double normalizedHeight = fmin(sourceWindowBounds.height,' ||
-   printf '%s\n' "$MF_NORMALIZED_SOURCE" |
+        grep -Fq 'double normalizedHeight = fmin(' ||
+   ! printf '%s\n' "$MF_NORMALIZED_SOURCE" |
+        grep -Fq 'sourceWindowBounds.height' ||
+   ! printf '%s\n' "$MF_NORMALIZED_SOURCE" |
         grep -Fq 'fmax(visibleFrame.height, referenceHeight)'; then
-    echo "all Apps must use one fixed native keyboard source crop" >&2
+    echo "all Apps must preserve a taller keyboard frame while filling the shorter native crop" >&2
     exit 1
 fi
 

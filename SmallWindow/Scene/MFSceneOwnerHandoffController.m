@@ -1,4 +1,5 @@
 #import "MFSceneOwnerHandoffController.h"
+#import "MFSceneOwnerHandoffRuntimeProbe.h"
 
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowColdBootstrapPolicy.h"
@@ -101,77 +102,6 @@ static _Thread_local BOOL MFSceneOwnerHandoffOutermostContinuityUnsafe = NO;
 @implementation MFSceneOwnerHandoffShadowState
 @end
 
-static char MFSceneOwnerHandoffUnqualifiedType(const char *type) {
-    if (type == NULL) {
-        return '\0';
-    }
-    while (*type == 'r' || *type == 'n' || *type == 'N' ||
-           *type == 'o' || *type == 'O' || *type == 'R' ||
-           *type == 'V') {
-        type += 1;
-    }
-    return *type;
-}
-
-static NSString *MFSceneOwnerHandoffMethodTypes(Method method) {
-    const char *types = method == NULL ? NULL :
-        method_getTypeEncoding(method);
-    return types == NULL ? @"" : [NSString stringWithUTF8String:types];
-}
-
-static Method MFSceneOwnerHandoffDirectInstanceMethod(Class candidate,
-                                                         SEL selector) {
-    if (candidate == Nil || selector == NULL) {
-        return NULL;
-    }
-    unsigned int methodCount = 0;
-    Method *methods = class_copyMethodList(candidate, &methodCount);
-    Method directMethod = NULL;
-    for (unsigned int index = 0; index < methodCount; index += 1) {
-        Method method = methods[index];
-        if (method_getName(method) == selector) {
-            directMethod = method;
-            break;
-        }
-    }
-    free(methods);
-    return directMethod;
-}
-
-static BOOL MFSceneOwnerHandoffClassIsSubclassOfClass(Class candidate,
-                                                         Class ancestor) {
-    if (candidate == Nil || ancestor == Nil) {
-        return NO;
-    }
-    for (Class current = candidate; current != Nil;
-         current = class_getSuperclass(current)) {
-        if (current == ancestor) {
-            return YES;
-        }
-    }
-    return NO;
-}
-
-static NSString *MFSceneOwnerHandoffClassRelationship(Class candidate,
-                                                         Class ownerClass) {
-    if (candidate != Nil && candidate == ownerClass) {
-        return @"owner-base";
-    }
-    if (MFSceneOwnerHandoffClassIsSubclassOfClass(candidate, ownerClass)) {
-        return @"owner-subclass";
-    }
-    return @"exact-selector-contract-fallback";
-}
-
-static NSString *MFSceneOwnerHandoffImplementationSource(
-        Method directMethod,
-        Method effectiveMethod) {
-    if (directMethod != NULL) {
-        return @"direct";
-    }
-    return effectiveMethod == NULL ? @"missing" : @"inherited";
-}
-
 static NSDictionary<NSString *, NSNumber *> *
 MFSceneOwnerHandoffSetterContractDetails(Method method) {
     const char *types = method == NULL ? NULL :
@@ -186,18 +116,18 @@ MFSceneOwnerHandoffSetterContractDetails(Method method) {
     BOOL presenterIsObject = NO;
     if (methodPresent) {
         char *returnType = method_copyReturnType(method);
-        returnIsVoid = MFSceneOwnerHandoffUnqualifiedType(returnType) == 'v';
+        returnIsVoid = MFSceneOwnerHandoffRuntimeUnqualifiedType(returnType) == 'v';
         free(returnType);
     }
     if (argumentCountMatches) {
         char *selfType = method_copyArgumentType(method, 0);
         char *commandType = method_copyArgumentType(method, 1);
         char *presenterType = method_copyArgumentType(method, 2);
-        selfIsObject = MFSceneOwnerHandoffUnqualifiedType(selfType) == '@';
+        selfIsObject = MFSceneOwnerHandoffRuntimeUnqualifiedType(selfType) == '@';
         commandIsSelector =
-            MFSceneOwnerHandoffUnqualifiedType(commandType) == ':';
+            MFSceneOwnerHandoffRuntimeUnqualifiedType(commandType) == ':';
         presenterIsObject =
-            MFSceneOwnerHandoffUnqualifiedType(presenterType) == '@';
+            MFSceneOwnerHandoffRuntimeUnqualifiedType(presenterType) == '@';
         free(selfType);
         free(commandType);
         free(presenterType);
@@ -239,9 +169,9 @@ static BOOL MFSceneOwnerHandoffObjectGetterContract(Method method) {
     char *returnType = method_copyReturnType(method);
     char *selfType = method_copyArgumentType(method, 0);
     char *commandType = method_copyArgumentType(method, 1);
-    BOOL safe = MFSceneOwnerHandoffUnqualifiedType(returnType) == '@' &&
-        MFSceneOwnerHandoffUnqualifiedType(selfType) == '@' &&
-        MFSceneOwnerHandoffUnqualifiedType(commandType) == ':';
+    BOOL safe = MFSceneOwnerHandoffRuntimeUnqualifiedType(returnType) == '@' &&
+        MFSceneOwnerHandoffRuntimeUnqualifiedType(selfType) == '@' &&
+        MFSceneOwnerHandoffRuntimeUnqualifiedType(commandType) == ':';
     free(returnType);
     free(selfType);
     free(commandType);
@@ -274,7 +204,7 @@ static id MFSceneOwnerHandoffObjectGetter(id object,
     SEL selector = NSSelectorFromString(selectorName);
     Method method = class_getInstanceMethod([object class], selector);
     if (typesOut != NULL) {
-        *typesOut = MFSceneOwnerHandoffMethodTypes(method);
+        *typesOut = MFSceneOwnerHandoffRuntimeMethodTypes(method);
     }
     if (!MFSceneOwnerHandoffObjectGetterContract(method)) {
         return nil;
@@ -285,20 +215,6 @@ static id MFSceneOwnerHandoffObjectGetter(id object,
     } @catch (__unused NSException *exception) {
         return nil;
     }
-}
-
-static NSString *MFSceneOwnerHandoffObjectToken(id object) {
-    return object == nil ? @"" :
-        [NSString stringWithFormat:@"%p", (__bridge void *)object];
-}
-
-static NSString *MFSceneOwnerHandoffClassToken(id object) {
-    return object == nil ? @"" : NSStringFromClass([object class]);
-}
-
-static NSString *MFSceneOwnerHandoffRuntimeClassToken(id object) {
-    Class runtimeClass = object == nil ? Nil : object_getClass(object);
-    return runtimeClass == Nil ? @"" : NSStringFromClass(runtimeClass);
 }
 
 static BOOL MFSceneOwnerHandoffRectValue(id object,
@@ -319,7 +235,7 @@ static BOOL MFSceneOwnerHandoffRectValue(id object,
     }
     SEL selector = NSSelectorFromString(selectorName);
     Method method = class_getInstanceMethod([object class], selector);
-    NSString *types = MFSceneOwnerHandoffMethodTypes(method);
+    NSString *types = MFSceneOwnerHandoffRuntimeMethodTypes(method);
     if (typesOut != NULL) {
         *typesOut = types;
     }
@@ -372,7 +288,7 @@ static NSString *MFSceneOwnerHandoffAffineTransformGetter(
     }
     SEL selector = NSSelectorFromString(selectorName);
     Method method = class_getInstanceMethod([object class], selector);
-    NSString *types = MFSceneOwnerHandoffMethodTypes(method);
+    NSString *types = MFSceneOwnerHandoffRuntimeMethodTypes(method);
     if (typesOut != NULL) {
         *typesOut = types;
     }
@@ -406,7 +322,7 @@ MFSceneOwnerHandoffIntegerGetterEvidenceV152(
     Method method = class_getInstanceMethod(
         [object class], NSSelectorFromString(selectorName)
     );
-    NSString *types = MFSceneOwnerHandoffMethodTypes(method);
+    NSString *types = MFSceneOwnerHandoffRuntimeMethodTypes(method);
     if (method == NULL || method_getNumberOfArguments(method) != 2) {
         return @{ @"available": @NO, @"types": types ?: @"" };
     }
@@ -512,13 +428,13 @@ MFSceneOwnerHandoffLayerContextEvidenceV152(id layer) {
         objectGetters[selectorName] = @{
             @"available": @(types.length > 0),
             @"types": types ?: @"",
-            @"valueToken": MFSceneOwnerHandoffObjectToken(value),
-            @"valueClass": MFSceneOwnerHandoffClassToken(value)
+            @"valueToken": MFSceneOwnerHandoffRuntimeObjectToken(value),
+            @"valueClass": MFSceneOwnerHandoffRuntimeClassToken(value)
         };
     }
     return @{
-        @"layerToken": MFSceneOwnerHandoffObjectToken(layer),
-        @"layerClass": MFSceneOwnerHandoffClassToken(layer),
+        @"layerToken": MFSceneOwnerHandoffRuntimeObjectToken(layer),
+        @"layerClass": MFSceneOwnerHandoffRuntimeClassToken(layer),
         @"frame": MFSceneOwnerHandoffRectGetter(
             layer, @"frame", NULL),
         @"bounds": MFSceneOwnerHandoffRectGetter(
@@ -650,14 +566,14 @@ MFSceneOwnerHandoffLayerTargetEvidenceV153(id target) {
         objectGetters[selectorName] = @{
             @"available": @(types.length > 0),
             @"types": types ?: @"",
-            @"valueToken": MFSceneOwnerHandoffObjectToken(value),
-            @"valueClass": MFSceneOwnerHandoffClassToken(value)
+            @"valueToken": MFSceneOwnerHandoffRuntimeObjectToken(value),
+            @"valueClass": MFSceneOwnerHandoffRuntimeClassToken(value)
         };
     }
     return @{
         @"targetPresent": @(target != nil),
-        @"targetToken": MFSceneOwnerHandoffObjectToken(target),
-        @"targetClass": MFSceneOwnerHandoffClassToken(target),
+        @"targetToken": MFSceneOwnerHandoffRuntimeObjectToken(target),
+        @"targetClass": MFSceneOwnerHandoffRuntimeClassToken(target),
         @"hierarchy": MFSceneOwnerHandoffClassHierarchyV153(
             [target class]),
         @"methods": MFSceneOwnerHandoffTargetMethodsV153(
@@ -681,7 +597,7 @@ static id MFSceneOwnerHandoffCreateRetainedLayerTargetV153(
     SEL selector = NSSelectorFromString(@"targetForContextID:");
     Method method = factoryClass == Nil ? NULL :
         class_getClassMethod(factoryClass, selector);
-    NSString *types = MFSceneOwnerHandoffMethodTypes(method);
+    NSString *types = MFSceneOwnerHandoffRuntimeMethodTypes(method);
     if (factoryClassOut != NULL) {
         *factoryClassOut = factoryClass == Nil ? @"" :
             NSStringFromClass(factoryClass);
@@ -730,38 +646,38 @@ MFSceneOwnerHandoffInactivePresenterEvidenceV154(id presenter) {
     Class presenterClass = [presenter class];
     return @{
         @"presenterPresent": @(presenter != nil),
-        @"presenterToken": MFSceneOwnerHandoffObjectToken(presenter),
-        @"presenterClass": MFSceneOwnerHandoffClassToken(presenter),
+        @"presenterToken": MFSceneOwnerHandoffRuntimeObjectToken(presenter),
+        @"presenterClass": MFSceneOwnerHandoffRuntimeClassToken(presenter),
         @"hierarchy": MFSceneOwnerHandoffClassHierarchyV153(
             presenterClass),
         @"identifier": [identifier isKindOfClass:NSString.class] ?
             identifier : @"",
         @"identifierTypes": identifierTypes ?: @"",
-        @"sceneToken": MFSceneOwnerHandoffObjectToken(scene),
-        @"sceneClass": MFSceneOwnerHandoffClassToken(scene),
+        @"sceneToken": MFSceneOwnerHandoffRuntimeObjectToken(scene),
+        @"sceneClass": MFSceneOwnerHandoffRuntimeClassToken(scene),
         @"sceneTypes": sceneTypes ?: @"",
-        @"layerTargetToken": MFSceneOwnerHandoffObjectToken(layerTarget),
-        @"layerTargetClass": MFSceneOwnerHandoffClassToken(layerTarget),
+        @"layerTargetToken": MFSceneOwnerHandoffRuntimeObjectToken(layerTarget),
+        @"layerTargetClass": MFSceneOwnerHandoffRuntimeClassToken(layerTarget),
         @"layerTargetTypes": targetTypes ?: @"",
         @"presentationViewGetterInvoked": @(presenter != nil),
         @"presentationViewToken":
-            MFSceneOwnerHandoffObjectToken(presentationView),
+            MFSceneOwnerHandoffRuntimeObjectToken(presentationView),
         @"presentationViewClass":
-            MFSceneOwnerHandoffClassToken(presentationView),
+            MFSceneOwnerHandoffRuntimeClassToken(presentationView),
         @"presentationViewBounds": MFSceneOwnerHandoffRectGetter(
             presentationView, @"bounds", NULL),
         @"presentationViewTypes": presentationViewTypes ?: @"",
-        @"activateTypes": MFSceneOwnerHandoffMethodTypes(
+        @"activateTypes": MFSceneOwnerHandoffRuntimeMethodTypes(
             class_getInstanceMethod(
                 presenterClass, sel_registerName("activate"))),
         @"modifyPresentationContextTypes":
-            MFSceneOwnerHandoffMethodTypes(class_getInstanceMethod(
+            MFSceneOwnerHandoffRuntimeMethodTypes(class_getInstanceMethod(
                 presenterClass,
                 sel_registerName("modifyPresentationContext:"))),
-        @"deactivateTypes": MFSceneOwnerHandoffMethodTypes(
+        @"deactivateTypes": MFSceneOwnerHandoffRuntimeMethodTypes(
             class_getInstanceMethod(
                 presenterClass, sel_registerName("deactivate"))),
-        @"invalidateTypes": MFSceneOwnerHandoffMethodTypes(
+        @"invalidateTypes": MFSceneOwnerHandoffRuntimeMethodTypes(
             class_getInstanceMethod(
                 presenterClass, sel_registerName("invalidate"))),
         @"methods": MFSceneOwnerHandoffTargetMethodsV153(
@@ -789,7 +705,7 @@ static BOOL MFSceneOwnerHandoffMatchLayerTargetV157(
     }
     SEL selector = sel_registerName("matchesLayer:");
     Method method = class_getInstanceMethod([target class], selector);
-    NSString *types = MFSceneOwnerHandoffMethodTypes(method);
+    NSString *types = MFSceneOwnerHandoffRuntimeMethodTypes(method);
     if (typesOut != NULL) {
         *typesOut = types ?: @"";
     }
@@ -832,7 +748,7 @@ static BOOL MFSceneOwnerHandoffSendVoidExactV162(
     }
     SEL selector = sel_registerName(selectorName);
     Method method = class_getInstanceMethod([presenter class], selector);
-    NSString *types = MFSceneOwnerHandoffMethodTypes(method);
+    NSString *types = MFSceneOwnerHandoffRuntimeMethodTypes(method);
     if (typesOut != NULL) {
         *typesOut = types ?: @"";
     }
@@ -873,9 +789,9 @@ static id MFSceneOwnerHandoffCreateInactiveLayerPresenterV154(
     Class managerClass = [presentationManager class];
     SEL selector = NSSelectorFromString(@"createPresenterForLayerTarget:identifier:");
     Method method = class_getInstanceMethod(managerClass, selector);
-    NSString *types = MFSceneOwnerHandoffMethodTypes(method);
+    NSString *types = MFSceneOwnerHandoffRuntimeMethodTypes(method);
     if (managerClassOut != NULL) {
-        *managerClassOut = MFSceneOwnerHandoffClassToken(
+        *managerClassOut = MFSceneOwnerHandoffRuntimeClassToken(
             presentationManager);
     }
     if (createTypesOut != NULL) {
@@ -918,7 +834,7 @@ static BOOL MFSceneOwnerHandoffInvalidateInactivePresenterV154(
     SEL selector = sel_registerName("invalidate");
     Method method = presenter == nil ? NULL :
         class_getInstanceMethod([presenter class], selector);
-    NSString *types = MFSceneOwnerHandoffMethodTypes(method);
+    NSString *types = MFSceneOwnerHandoffRuntimeMethodTypes(method);
     if (invalidateTypesOut != NULL) {
         *invalidateTypesOut = types ?: @"";
     }
@@ -947,7 +863,7 @@ static BOOL MFSceneOwnerHandoffClassNameContains(
     id object,
     NSArray<NSString *> *fragments
 ) {
-    NSString *className = MFSceneOwnerHandoffClassToken(object);
+    NSString *className = MFSceneOwnerHandoffRuntimeClassToken(object);
     for (NSString *fragment in fragments) {
         if ([className rangeOfString:fragment
                              options:NSCaseInsensitiveSearch].location !=
@@ -996,7 +912,7 @@ static NSArray *MFSceneOwnerHandoffLayerHostCandidatesV157(id rootView) {
         }
         [visitedLayers addObject:layer];
         layerCount += 1;
-        if ([MFSceneOwnerHandoffClassToken(layer)
+        if ([MFSceneOwnerHandoffRuntimeClassToken(layer)
                 containsString:@"LayerHost"]) {
             [candidates addObject:layer];
         }
@@ -1176,9 +1092,9 @@ MFSceneOwnerHandoffViewEvidenceV148(id rootView) {
         );
         if (candidate && candidateViewClasses.count < 12) {
             [candidateViewClasses addObject:
-                MFSceneOwnerHandoffClassToken(view)];
+                MFSceneOwnerHandoffRuntimeClassToken(view)];
         }
-        NSString *viewClass = MFSceneOwnerHandoffClassToken(view);
+        NSString *viewClass = MFSceneOwnerHandoffRuntimeClassToken(view);
         if (applicationSceneView == nil &&
             ([viewClass containsString:@"ApplicationSceneView"] ||
              [viewClass containsString:@"DeviceApplicationSceneView"])) {
@@ -1204,8 +1120,8 @@ MFSceneOwnerHandoffViewEvidenceV148(id rootView) {
         if (MFSceneOwnerHandoffClassNameContains(layer, layerFragments) &&
             candidateLayerClasses.count < 12) {
             [candidateLayerClasses addObject:
-                MFSceneOwnerHandoffClassToken(layer)];
-            if ([MFSceneOwnerHandoffClassToken(layer)
+                MFSceneOwnerHandoffRuntimeClassToken(layer)];
+            if ([MFSceneOwnerHandoffRuntimeClassToken(layer)
                     containsString:@"LayerHost"] &&
                 layerContextEvidence.count < 12) {
                 [layerContextEvidence addObject:
@@ -1260,8 +1176,8 @@ MFSceneOwnerHandoffViewEvidenceV148(id rootView) {
     );
     return @{
         @"available": @YES,
-        @"rootViewToken": MFSceneOwnerHandoffObjectToken(rootView),
-        @"rootViewClass": MFSceneOwnerHandoffClassToken(rootView),
+        @"rootViewToken": MFSceneOwnerHandoffRuntimeObjectToken(rootView),
+        @"rootViewClass": MFSceneOwnerHandoffRuntimeClassToken(rootView),
         @"rootFrame": MFSceneOwnerHandoffRectGetter(
             rootView, @"frame", &rootFrameTypes),
         @"rootFrameTypes": rootFrameTypes,
@@ -1271,9 +1187,9 @@ MFSceneOwnerHandoffViewEvidenceV148(id rootView) {
         @"rootTransform": MFSceneOwnerHandoffAffineTransformGetter(
             rootView, @"transform", &rootTransformTypes),
         @"rootTransformTypes": rootTransformTypes,
-        @"rootWindowToken": MFSceneOwnerHandoffObjectToken(rootWindow),
-        @"rootLayerToken": MFSceneOwnerHandoffObjectToken(rootLayer),
-        @"rootLayerClass": MFSceneOwnerHandoffClassToken(rootLayer),
+        @"rootWindowToken": MFSceneOwnerHandoffRuntimeObjectToken(rootWindow),
+        @"rootLayerToken": MFSceneOwnerHandoffRuntimeObjectToken(rootLayer),
+        @"rootLayerClass": MFSceneOwnerHandoffRuntimeClassToken(rootLayer),
         @"rootLayerFrame": MFSceneOwnerHandoffRectGetter(
             rootLayer, @"frame", NULL),
         @"rootLayerBounds": MFSceneOwnerHandoffRectGetter(
@@ -1294,9 +1210,9 @@ MFSceneOwnerHandoffViewEvidenceV148(id rootView) {
         @"concreteRemoteLayerEvidence": @(
             candidateLayerClasses.count > 0 || contentsLayerCount > 0),
         @"applicationSceneViewToken":
-            MFSceneOwnerHandoffObjectToken(applicationSceneView),
+            MFSceneOwnerHandoffRuntimeObjectToken(applicationSceneView),
         @"applicationSceneViewClass":
-            MFSceneOwnerHandoffClassToken(applicationSceneView),
+            MFSceneOwnerHandoffRuntimeClassToken(applicationSceneView),
         @"applicationSceneViewFrame":
             MFSceneOwnerHandoffRectGetter(
                 applicationSceneView, @"frame", &applicationFrameTypes),
@@ -1311,9 +1227,9 @@ MFSceneOwnerHandoffViewEvidenceV148(id rootView) {
                 &applicationTransformTypes),
         @"applicationSceneViewTransformTypes": applicationTransformTypes,
         @"applicationSceneViewWindowToken":
-            MFSceneOwnerHandoffObjectToken(applicationWindow),
-        @"sceneHandleToken": MFSceneOwnerHandoffObjectToken(exactHandle),
-        @"sceneHandleClass": MFSceneOwnerHandoffClassToken(exactHandle),
+            MFSceneOwnerHandoffRuntimeObjectToken(applicationWindow),
+        @"sceneHandleToken": MFSceneOwnerHandoffRuntimeObjectToken(exactHandle),
+        @"sceneHandleClass": MFSceneOwnerHandoffRuntimeClassToken(exactHandle),
         @"sceneHandleGetterTypes": handleTypes,
         @"applicationSceneHandleGetterTypes": applicationHandleTypes,
         @"sceneIdentifier":
@@ -1321,9 +1237,9 @@ MFSceneOwnerHandoffViewEvidenceV148(id rootView) {
                 sceneIdentifierValue : @"",
         @"sceneIdentifierGetterTypes": sceneIdentifierTypes,
         @"firstCandidateLayerToken":
-            MFSceneOwnerHandoffObjectToken(firstCandidateLayer),
+            MFSceneOwnerHandoffRuntimeObjectToken(firstCandidateLayer),
         @"firstCandidateLayerClass":
-            MFSceneOwnerHandoffClassToken(firstCandidateLayer),
+            MFSceneOwnerHandoffRuntimeClassToken(firstCandidateLayer),
         @"firstCandidateLayerFrame": MFSceneOwnerHandoffRectGetter(
             firstCandidateLayer, @"frame", NULL),
         @"firstCandidateLayerBounds": MFSceneOwnerHandoffRectGetter(
@@ -1374,27 +1290,27 @@ MFSceneOwnerHandoffPresenterEvidenceV148(id presenter) {
     Class presenterClass = [presenter class];
     return @{
         @"alive": @YES,
-        @"presenterToken": MFSceneOwnerHandoffObjectToken(presenter),
-        @"presenterClass": MFSceneOwnerHandoffClassToken(presenter),
+        @"presenterToken": MFSceneOwnerHandoffRuntimeObjectToken(presenter),
+        @"presenterClass": MFSceneOwnerHandoffRuntimeClassToken(presenter),
         @"identifier": identifier,
         @"identifierGetterTypes": identifierTypes,
-        @"sceneToken": MFSceneOwnerHandoffObjectToken(scene),
-        @"sceneClass": MFSceneOwnerHandoffClassToken(scene),
+        @"sceneToken": MFSceneOwnerHandoffRuntimeObjectToken(scene),
+        @"sceneClass": MFSceneOwnerHandoffRuntimeClassToken(scene),
         @"sceneGetterTypes": sceneTypes,
         @"presentationViewAvailable": @(presentationView != nil),
         @"presentationViewGetterTypes": presentationViewTypes,
         @"viewTraversalSkippedByIdentifier": @(!relevant),
         @"modifyPresentationContextTypes":
-            MFSceneOwnerHandoffMethodTypes(class_getInstanceMethod(
+            MFSceneOwnerHandoffRuntimeMethodTypes(class_getInstanceMethod(
                 presenterClass,
                 NSSelectorFromString(@"modifyPresentationContext:"))),
-        @"activateTypes": MFSceneOwnerHandoffMethodTypes(
+        @"activateTypes": MFSceneOwnerHandoffRuntimeMethodTypes(
             class_getInstanceMethod(
                 presenterClass, NSSelectorFromString(@"activate"))),
-        @"deactivateTypes": MFSceneOwnerHandoffMethodTypes(
+        @"deactivateTypes": MFSceneOwnerHandoffRuntimeMethodTypes(
             class_getInstanceMethod(
                 presenterClass, NSSelectorFromString(@"deactivate"))),
-        @"invalidateTypes": MFSceneOwnerHandoffMethodTypes(
+        @"invalidateTypes": MFSceneOwnerHandoffRuntimeMethodTypes(
             class_getInstanceMethod(
                 presenterClass, NSSelectorFromString(@"invalidate"))),
         @"relevantApplicationPresenter": @(relevant),
@@ -1609,7 +1525,7 @@ static void MFSceneOwnerHandoffInvokeHook(
             (__bridge void *)newPresenter &&
         outermostTargetClass != Nil && hookTargetClass != Nil &&
         outermostTargetClass != hookTargetClass &&
-        MFSceneOwnerHandoffClassIsSubclassOfClass(
+        MFSceneOwnerHandoffRuntimeClassIsSubclassOfClass(
             outermostTargetClass, hookTargetClass);
     BOOL unsafeNestedInvocation = !outermostInvocation &&
         !nestedSuperclassInvocation;
@@ -1651,7 +1567,7 @@ static void MFSceneOwnerHandoffInvokeHook(
             [observer capturePreSetterSceneLayerMatchV157ForPresenter:
                 previousPresenterWeakBox.object
                                                    ownerToken:
-                MFSceneOwnerHandoffObjectToken(owner)];
+                MFSceneOwnerHandoffRuntimeObjectToken(owner)];
         }
         originalSetter(owner, selector, newPresenter);
 
@@ -1753,7 +1669,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         Method method = ownerClass == Nil ? NULL :
             class_getInstanceMethod(ownerClass, setterSelector);
         self.observedMethodTypes =
-            MFSceneOwnerHandoffMethodTypes(method);
+            MFSceneOwnerHandoffRuntimeMethodTypes(method);
         self.contractDetails =
             MFSceneOwnerHandoffSetterContractDetails(method);
 
@@ -1802,7 +1718,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         for (NSString *className in runtimeClassNames) {
             Class candidate = objc_getClass(className.UTF8String);
             Method directSetter =
-                MFSceneOwnerHandoffDirectInstanceMethod(
+                MFSceneOwnerHandoffRuntimeDirectInstanceMethod(
                     candidate, setterSelector);
             if (directSetter == NULL) {
                 continue;
@@ -1812,7 +1728,7 @@ static void MFSceneOwnerHandoffInvokeHook(
             Method effectiveGetter = class_getInstanceMethod(
                 candidate, getterSelector);
             Method directGetter =
-                MFSceneOwnerHandoffDirectInstanceMethod(
+                MFSceneOwnerHandoffRuntimeDirectInstanceMethod(
                     candidate, getterSelector);
             BOOL setterContractValid =
                 MFSceneOwnerHandoffSetterContract(directSetter);
@@ -1822,7 +1738,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                 self.exactSetterContractCount += 1;
             }
             NSString *relationship =
-                MFSceneOwnerHandoffClassRelationship(
+                MFSceneOwnerHandoffRuntimeClassRelationship(
                     candidate, ownerClass);
             NSMutableDictionary<NSString *, id> *entry =
                 [@{
@@ -1833,13 +1749,13 @@ static void MFSceneOwnerHandoffInvokeHook(
                     @"ownerRelationship": relationship,
                     @"setterImplementation": @"direct",
                     @"setterTypes":
-                        MFSceneOwnerHandoffMethodTypes(directSetter),
+                        MFSceneOwnerHandoffRuntimeMethodTypes(directSetter),
                     @"setterContractValid": @(setterContractValid),
                     @"activeGetterImplementation":
-                        MFSceneOwnerHandoffImplementationSource(
+                        MFSceneOwnerHandoffRuntimeImplementationSource(
                             directGetter, effectiveGetter),
                     @"activeGetterTypes":
-                        MFSceneOwnerHandoffMethodTypes(effectiveGetter),
+                        MFSceneOwnerHandoffRuntimeMethodTypes(effectiveGetter),
                     @"activeGetterContractValid": @(getterContractValid)
                 } mutableCopy];
 
@@ -2026,7 +1942,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         owner == nil ? Nil : object_getClass(owner),
         NSSelectorFromString(MFSceneOwnerHandoffActiveGetterName));
     NSString *runtimeActiveGetterTypes =
-        MFSceneOwnerHandoffMethodTypes(runtimeActiveGetter);
+        MFSceneOwnerHandoffRuntimeMethodTypes(runtimeActiveGetter);
     BOOL runtimeActiveGetterContractValid =
         MFSceneOwnerHandoffActiveGetterContract(runtimeActiveGetter);
     BOOL shadowAuthorityCandidate =
@@ -2045,17 +1961,17 @@ static void MFSceneOwnerHandoffInvokeHook(
         @"hookTargetClassName": hookTargetClassName ?: @"",
         @"hookTargetRelationship": hookTargetRelationship ?: @"",
         @"actualReceiverRuntimeClass":
-            MFSceneOwnerHandoffRuntimeClassToken(owner),
+            MFSceneOwnerHandoffRuntimeClassNameToken(owner),
         @"observationMode": observationMode,
         @"authoritativeForTakeover": @(shadowAuthorityCandidate),
         @"mutationEligible": @(shadowAuthorityCandidate),
         @"ownerObject": owner ?: NSNull.null,
-        @"ownerToken": MFSceneOwnerHandoffObjectToken(owner),
-        @"ownerClass": MFSceneOwnerHandoffClassToken(owner),
+        @"ownerToken": MFSceneOwnerHandoffRuntimeObjectToken(owner),
+        @"ownerClass": MFSceneOwnerHandoffRuntimeClassToken(owner),
         @"newPresenterToken":
-            MFSceneOwnerHandoffObjectToken(newPresenter),
+            MFSceneOwnerHandoffRuntimeObjectToken(newPresenter),
         @"newPresenterClass":
-            MFSceneOwnerHandoffClassToken(newPresenter),
+            MFSceneOwnerHandoffRuntimeClassToken(newPresenter),
         @"newPresenterObject": newPresenter ?: NSNull.null,
         @"newPresenterIdentifier": newPresenterIdentifier,
         @"identifierGetterTypes": identifierGetterTypes ?: @"",
@@ -2076,18 +1992,18 @@ static void MFSceneOwnerHandoffInvokeHook(
         @"shadowPreviousPresenterObject":
             shadowPreviousPresenter ?: NSNull.null,
         @"shadowPreviousPresenterToken":
-            MFSceneOwnerHandoffObjectToken(shadowPreviousPresenter),
+            MFSceneOwnerHandoffRuntimeObjectToken(shadowPreviousPresenter),
         @"shadowPreviousPresenterClass":
-            MFSceneOwnerHandoffClassToken(shadowPreviousPresenter),
+            MFSceneOwnerHandoffRuntimeClassToken(shadowPreviousPresenter),
         @"shadowNewPresenterObject": newPresenter ?: NSNull.null,
         @"shadowNewPresenterToken":
-            MFSceneOwnerHandoffObjectToken(newPresenter),
+            MFSceneOwnerHandoffRuntimeObjectToken(newPresenter),
         @"shadowNewPresenterClass":
-            MFSceneOwnerHandoffClassToken(newPresenter),
+            MFSceneOwnerHandoffRuntimeClassToken(newPresenter),
         @"shadowPreviousPresenterSceneObject":
             previousScene ?: NSNull.null,
         @"shadowPreviousPresenterSceneToken":
-            MFSceneOwnerHandoffObjectToken(previousScene),
+            MFSceneOwnerHandoffRuntimeObjectToken(previousScene),
         @"shadowPreviousPresenterSceneGetterTypes":
             previousSceneGetterTypes,
         @"shadowKnownBefore": shadow[@"knownBefore"] ?: @NO,
@@ -2103,10 +2019,10 @@ static void MFSceneOwnerHandoffInvokeHook(
         @"shadowAuthorityCandidate": @(shadowAuthorityCandidate),
         @"shadowEvidenceAuthoritative": @(shadowAuthorityCandidate),
         @"shadowOwnerEpochObject": epoch ?: NSNull.null,
-        @"shadowOwnerEpochToken": MFSceneOwnerHandoffObjectToken(epoch),
+        @"shadowOwnerEpochToken": MFSceneOwnerHandoffRuntimeObjectToken(epoch),
         @"shadowCapabilityObject": capability ?: NSNull.null,
         @"shadowCapabilityToken":
-            MFSceneOwnerHandoffObjectToken(capability),
+            MFSceneOwnerHandoffRuntimeObjectToken(capability),
         @"shadowCapabilitySequence": shadowAuthorityCandidate ?
             (shadow[@"sequence"] ?: @0) : @0,
         @"shadowHookTargetClassObject":
@@ -2126,12 +2042,12 @@ static void MFSceneOwnerHandoffInvokeHook(
         @"postCurrentMatchesArgument": @NO,
         @"setterRanOnMainThread": @(setterRanOnMainThread),
         @"sceneObject": scene ?: NSNull.null,
-        @"sceneToken": MFSceneOwnerHandoffObjectToken(scene),
-        @"sceneClass": MFSceneOwnerHandoffClassToken(scene),
+        @"sceneToken": MFSceneOwnerHandoffRuntimeObjectToken(scene),
+        @"sceneClass": MFSceneOwnerHandoffRuntimeClassToken(scene),
         @"sceneGetterTypes": sceneGetterTypes ?: @"",
         @"ownerSceneObject": ownerScene ?: NSNull.null,
-        @"ownerSceneToken": MFSceneOwnerHandoffObjectToken(ownerScene),
-        @"ownerSceneClass": MFSceneOwnerHandoffClassToken(ownerScene),
+        @"ownerSceneToken": MFSceneOwnerHandoffRuntimeObjectToken(ownerScene),
+        @"ownerSceneClass": MFSceneOwnerHandoffRuntimeClassToken(ownerScene),
         @"ownerSceneGetterTypes": ownerSceneGetterTypes ?: @"",
         @"synchronousDelivery": @(setterRanOnMainThread),
         @"originalReturned": @YES,
@@ -2157,7 +2073,7 @@ static void MFSceneOwnerHandoffInvokeHook(
     if (handoffRelevant && newPresenter == nil) {
         [self scheduleHandoffFollowupsForWeakBox:previousPresenterWeakBox
                                       ownerToken:
-            MFSceneOwnerHandoffObjectToken(owner)
+            MFSceneOwnerHandoffRuntimeObjectToken(owner)
                                         sequence:
             [shadow[@"sequence"] unsignedIntegerValue]
                                        identifier:
@@ -2299,7 +2215,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         previousPresenter, @"scene", &previousSceneGetterTypes);
 
     Method targetDirectMethod =
-        MFSceneOwnerHandoffDirectInstanceMethod(hookTargetClass, selector);
+        MFSceneOwnerHandoffRuntimeDirectInstanceMethod(hookTargetClass, selector);
     IMP targetCurrentImplementation = targetDirectMethod == NULL ? NULL :
         method_getImplementation(targetDirectMethod);
     Class runtimeClass = object_getClass(owner);
@@ -2452,17 +2368,17 @@ static void MFSceneOwnerHandoffInvokeHook(
         previousPresenter == newPresenter ||
         observation[@"newPresenterObject"] != newPresenter ||
         ![observation[@"ownerToken"] isEqualToString:
-            MFSceneOwnerHandoffObjectToken(owner)] ||
+            MFSceneOwnerHandoffRuntimeObjectToken(owner)] ||
         ![observation[@"shadowPreviousPresenterToken"] isEqualToString:
-            MFSceneOwnerHandoffObjectToken(previousPresenter)] ||
+            MFSceneOwnerHandoffRuntimeObjectToken(previousPresenter)] ||
         ![observation[@"shadowNewPresenterToken"] isEqualToString:
-            MFSceneOwnerHandoffObjectToken(newPresenter)] ||
+            MFSceneOwnerHandoffRuntimeObjectToken(newPresenter)] ||
         ![observation[@"shadowCapabilityToken"] isEqualToString:
-            MFSceneOwnerHandoffObjectToken(capability)] ||
+            MFSceneOwnerHandoffRuntimeObjectToken(capability)] ||
         ![observation[@"shadowOwnerEpochToken"] isEqualToString:
-            MFSceneOwnerHandoffObjectToken(epoch)] ||
+            MFSceneOwnerHandoffRuntimeObjectToken(epoch)] ||
         ![observation[@"actualReceiverRuntimeClass"] isEqualToString:
-            MFSceneOwnerHandoffRuntimeClassToken(owner)] ||
+            MFSceneOwnerHandoffRuntimeClassNameToken(owner)] ||
         ![observation[@"hookTargetRelationship"] isEqualToString:
             @"owner-base"] ||
         ![observation[@"shadowTargetIntegrityValid"] boolValue] ||
@@ -2490,7 +2406,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         MFSceneOwnerHandoffShadowState *state =
             [self.shadowStates objectForKey:owner];
         Method directMethod =
-            MFSceneOwnerHandoffDirectInstanceMethod(
+            MFSceneOwnerHandoffRuntimeDirectInstanceMethod(
                 hookTargetClass, selector);
         Method runtimeMethod = class_getInstanceMethod(
             object_getClass(owner), selector);
@@ -2546,7 +2462,7 @@ static void MFSceneOwnerHandoffInvokeHook(
     }
     if (self.preparationWorkers == nil) self.preparationWorkers = [NSMutableDictionary dictionary];
     if (self.knownHandoffsByScene == nil) self.knownHandoffsByScene = [NSMapTable weakToWeakObjectsMapTable];
-    NSString *key = MFSceneOwnerHandoffObjectToken(scene);
+    NSString *key = MFSceneOwnerHandoffRuntimeObjectToken(scene);
     MFSceneOwnerHandoffController *worker = self.preparationWorkers[key];
     if (worker == nil && create) {
         worker = [MFSceneOwnerHandoffController new];
@@ -2638,7 +2554,7 @@ static void MFSceneOwnerHandoffInvokeHook(
     if (!NSThread.isMainThread || scene == nil) return NO;
     if (!self.preparationWorker) return [[self preparationWorkerForScene:scene create:NO] activatePreparedHandoffForExactScene:scene];
     if (![[MFSceneSurfaceHandoffRegistry sharedRegistry] hasPendingClaimForScene:scene] ||
-        ![self.retainedLayerTargetSceneTokenV153 isEqualToString:MFSceneOwnerHandoffObjectToken(scene)]) return NO;
+        ![self.retainedLayerTargetSceneTokenV153 isEqualToString:MFSceneOwnerHandoffRuntimeObjectToken(scene)]) return NO;
     NSString *identifier = [@"interactive-" stringByAppendingString:NSUUID.UUID.UUIDString];
     self.targetLayerMatchScheduledGenerationV157=self.retainedLayerPresenterGenerationV154;
     self.targetLayerMatchTransitionIdentifierV157=identifier;
@@ -2677,7 +2593,7 @@ static void MFSceneOwnerHandoffInvokeHook(
     }
     if (matches != 1) {
         NSLog(@"[MeiFlow] small-window handoff stage=source-refresh-v298 scene=%@ accepted=0 nativeOwnerCount=%lu route=current-setter-shadow",
-            MFSceneOwnerHandoffObjectToken(scene), (unsigned long)matches);
+            MFSceneOwnerHandoffRuntimeObjectToken(scene), (unsigned long)matches);
         return NO;
     }
     NSDictionary *observation = @{
@@ -2694,10 +2610,10 @@ static void MFSceneOwnerHandoffInvokeHook(
         self.authorizedSourceRefreshObservation = previous;
     }
     BOOL prepared = self.retainedLayerTargetV153 != nil &&
-        [self.retainedLayerTargetSceneTokenV153 isEqualToString:MFSceneOwnerHandoffObjectToken(scene)] &&
+        [self.retainedLayerTargetSceneTokenV153 isEqualToString:MFSceneOwnerHandoffRuntimeObjectToken(scene)] &&
         [self.retainedLayerTargetPresenterTokenV153 isEqualToString:sourceEvidence[@"presenterToken"]];
     NSLog(@"[MeiFlow] small-window handoff stage=source-refresh-v298 scene=%@ accepted=%d nativeOwnerCount=1 route=current-setter-shadow setterSynthesized=0 getterReadbackClaimed=0",
-        MFSceneOwnerHandoffObjectToken(scene), prepared);
+        MFSceneOwnerHandoffRuntimeObjectToken(scene), prepared);
     return prepared;
 }
 
@@ -2779,7 +2695,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         &nativeContextID, &nativeLayerDetails);
     if (uniqueContextIDs.count != 1 && nativeTarget == nil) {
         NSLog(@"[MeiFlow] small-window handoff stage=native-layer-seed-rejected scene=%@ sourceContexts=%lu details=%@",
-            MFSceneOwnerHandoffObjectToken(observedScene), (unsigned long)uniqueContextIDs.count, nativeLayerDetails);
+            MFSceneOwnerHandoffRuntimeObjectToken(observedScene), (unsigned long)uniqueContextIDs.count, nativeLayerDetails);
         return;
     }
     uint32_t contextId = nativeTarget != nil ? nativeContextID : uniqueContextIDs.anyObject.unsignedIntValue;
@@ -3138,7 +3054,7 @@ static void MFSceneOwnerHandoffInvokeHook(
             }
             NSLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=replaced-cleanup contextId=%u presenter=%@ activateWasInvoked=%d sceneProtectionWasActive=%d sceneProtectionEnded=%d deactivateTypes=%@ deactivateInvoked=%d deactivateSucceeded=%d deactivateExceptionName=%@ deactivateExceptionReason=%@ invalidateTypes=%@ invalidateInvoked=%d invalidateSucceeded=%d invalidateExceptionName=%@ invalidateExceptionReason=%@ businessMutation=bounded-scene-protection-owner-cleanup",
                   replacedPresenterContextId,
-                  MFSceneOwnerHandoffObjectToken(replacedPresenter),
+                  MFSceneOwnerHandoffRuntimeObjectToken(replacedPresenter),
                   replacedActivateInvoked,
                   replacedSceneProtectionActive,
                   sceneProtectionEnded,
@@ -3177,11 +3093,11 @@ static void MFSceneOwnerHandoffInvokeHook(
               createTypes,
               createInvoked,
               presenter != nil,
-              MFSceneOwnerHandoffObjectToken(presenter),
-              MFSceneOwnerHandoffClassToken(presenter),
+              MFSceneOwnerHandoffRuntimeObjectToken(presenter),
+              MFSceneOwnerHandoffRuntimeClassToken(presenter),
               identifier,
-              MFSceneOwnerHandoffObjectToken(createdPresentationView),
-              MFSceneOwnerHandoffClassToken(createdPresentationView),
+              MFSceneOwnerHandoffRuntimeObjectToken(createdPresentationView),
+              MFSceneOwnerHandoffRuntimeClassToken(createdPresentationView),
               MFSceneOwnerHandoffRectGetter(
                   createdPresentationView, @"bounds", NULL));
         NSLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-presenter-v154 phase=create-result sourceContextId=%u targetEvidence=%@ sourceScene=%@ sourcePresenter=%@ managerClass=%@ managerGetterTypes=%@ managerSceneTypes=%@ managerSceneExact=%d createTypes=%@ identifier=%@ presenterEvidence=%@ exceptionName=%@ exceptionReason=%@ retentionSeconds=%.1f presenterCreateInvoked=%d presenterRetained=%d presenterActivated=0 activateInvoked=0 modifyPresentationContextInvoked=0 presentationViewFrameMutated=0 sourcePresenterRetained=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=0",
@@ -3237,8 +3153,8 @@ static void MFSceneOwnerHandoffInvokeHook(
                   assignmentTransitionIdentifier,
                   (unsigned long)targetGeneration,
                   contextId,
-                  MFSceneOwnerHandoffObjectToken(exactScene),
-                  MFSceneOwnerHandoffObjectToken(presenter),
+                  MFSceneOwnerHandoffRuntimeObjectToken(exactScene),
+                  MFSceneOwnerHandoffRuntimeObjectToken(presenter),
                   current,
                   current ? @"assignment-time-owner-activation" : @"0");
             if (current) {
@@ -3270,7 +3186,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                     MFSceneOwnerHandoffObjectGetterContract(
                         clientProcessMethod);
                 NSString *clientProcessTypes =
-                    MFSceneOwnerHandoffMethodTypes(clientProcessMethod);
+                    MFSceneOwnerHandoffRuntimeMethodTypes(clientProcessMethod);
                 id clientProcess = clientProcessGetterValid ?
                     MFSceneOwnerHandoffObjectGetter(
                         exactScene, @"clientProcess", NULL) : nil;
@@ -3283,7 +3199,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                     MFSceneOwnerHandoffObjectGetterContract(
                         processBundleMethod);
                 NSString *processBundleTypes =
-                    MFSceneOwnerHandoffMethodTypes(processBundleMethod);
+                    MFSceneOwnerHandoffRuntimeMethodTypes(processBundleMethod);
                 id processBundleValue = processBundleGetterValid ?
                     MFSceneOwnerHandoffObjectGetter(
                         clientProcess, @"bundleIdentifier", NULL) : nil;
@@ -3297,7 +3213,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                     MFSceneOwnerHandoffObjectGetterContract(
                         sceneIdentifierMethod);
                 NSString *sceneIdentifierTypes =
-                    MFSceneOwnerHandoffMethodTypes(sceneIdentifierMethod);
+                    MFSceneOwnerHandoffRuntimeMethodTypes(sceneIdentifierMethod);
                 id sceneIdentifierValue = sceneIdentifierGetterValid ?
                     MFSceneOwnerHandoffObjectGetter(
                         exactScene, @"identifier", NULL) : nil;
@@ -3360,8 +3276,8 @@ static void MFSceneOwnerHandoffInvokeHook(
                     NSLog(@"[MeiFlow] small-window handoff stage=cold-bootstrap-candidate-rejected-v185 bundle=%@ generation=%lu scene=%@ presenter=%@ targetAspect=%ld clientProcessGetterValid=%d clientProcessTypes=%@ clientProcessPresent=%d processBundleGetterValid=%d processBundleTypes=%@ processBundleMatches=%d sceneIdentifierGetterValid=%d sceneIdentifierTypes=%@ sceneIdentifierMatches=%d presentationViewPresent=%d nativeBoundsValid=%d nativeBoundsTypes=%@ nativeWidth=%.3f nativeHeight=%.3f targetAspectMatches=%d candidateEligible=%d registryAccepted=0 ownerMutation=0 businessMutation=0",
                           pendingColdBundleIdentifier,
                           (unsigned long)targetGeneration,
-                          MFSceneOwnerHandoffObjectToken(exactScene),
-                          MFSceneOwnerHandoffObjectToken(presenter),
+                          MFSceneOwnerHandoffRuntimeObjectToken(exactScene),
+                          MFSceneOwnerHandoffRuntimeObjectToken(presenter),
                           (long)pendingColdTargetAspect,
                           clientProcessGetterValid,
                           clientProcessTypes,
@@ -3386,9 +3302,9 @@ static void MFSceneOwnerHandoffInvokeHook(
               assignmentTransitionIdentifier,
               (unsigned long)targetGeneration,
               contextId,
-              MFSceneOwnerHandoffObjectToken(exactScene),
+              MFSceneOwnerHandoffRuntimeObjectToken(exactScene),
               presenterToken,
-              MFSceneOwnerHandoffObjectToken(presenter),
+              MFSceneOwnerHandoffRuntimeObjectToken(presenter),
               MFSceneOwnerHandoffRectGetter(
                   createdPresentationView, @"bounds", NULL),
               assignmentSourceOffered,
@@ -3483,7 +3399,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                   transitionIdentifier,
                   (unsigned long)targetGeneration,
                   contextId,
-                  MFSceneOwnerHandoffObjectToken(retainedPresenter),
+                  MFSceneOwnerHandoffRuntimeObjectToken(retainedPresenter),
                   invalidateTypes,
                   invalidateInvoked,
                   invalidated,
@@ -3543,7 +3459,7 @@ static void MFSceneOwnerHandoffInvokeHook(
             id presenter = state.lastPresenter;
             if (!state.known || !state.continuityValid ||
                 owner == nil || presenter == nil ||
-                ![MFSceneOwnerHandoffObjectToken(presenter)
+                ![MFSceneOwnerHandoffRuntimeObjectToken(presenter)
                     isEqualToString:requiredPresenterToken]) {
                 continue;
             }
@@ -3656,7 +3572,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                 &exceptionReason
             ) : NO;
         if (!matcherEligible) {
-            types = MFSceneOwnerHandoffMethodTypes(
+            types = MFSceneOwnerHandoffRuntimeMethodTypes(
                 class_getInstanceMethod(
                     [target class], sel_registerName("matchesLayer:")));
         }
@@ -3682,13 +3598,13 @@ static void MFSceneOwnerHandoffInvokeHook(
               (unsigned long)generation,
               contextId,
               ownerToken ?: @"",
-              MFSceneOwnerHandoffObjectToken(presenter),
-              MFSceneOwnerHandoffObjectToken(scene),
-              MFSceneOwnerHandoffObjectToken(layerManager),
-              MFSceneOwnerHandoffObjectToken(target),
+              MFSceneOwnerHandoffRuntimeObjectToken(presenter),
+              MFSceneOwnerHandoffRuntimeObjectToken(scene),
+              MFSceneOwnerHandoffRuntimeObjectToken(layerManager),
+              MFSceneOwnerHandoffRuntimeObjectToken(target),
               (unsigned long)index,
-              MFSceneOwnerHandoffObjectToken(sceneLayer),
-              MFSceneOwnerHandoffClassToken(sceneLayer),
+              MFSceneOwnerHandoffRuntimeObjectToken(sceneLayer),
+              MFSceneOwnerHandoffRuntimeClassToken(sceneLayer),
               MFSceneOwnerHandoffClassHierarchyV153(
                   [sceneLayer class]),
               [identifier isKindOfClass:NSString.class] ? identifier : @"",
@@ -3725,8 +3641,8 @@ static void MFSceneOwnerHandoffInvokeHook(
               (unsigned long)generation,
               contextId,
               (unsigned long)index,
-              MFSceneOwnerHandoffObjectToken(hostLayer),
-              MFSceneOwnerHandoffClassToken(hostLayer),
+              MFSceneOwnerHandoffRuntimeObjectToken(hostLayer),
+              MFSceneOwnerHandoffRuntimeClassToken(hostLayer),
               MFSceneOwnerHandoffRectGetter(hostLayer, @"frame", NULL),
               MFSceneOwnerHandoffRectGetter(hostLayer, @"bounds", NULL),
               hostContext[@"name"] ?: @"",
@@ -3749,15 +3665,15 @@ static void MFSceneOwnerHandoffInvokeHook(
           contextId,
           generationCurrent,
           ownerToken ?: @"",
-          MFSceneOwnerHandoffObjectToken(presenter),
-          MFSceneOwnerHandoffObjectToken(target),
-          MFSceneOwnerHandoffClassToken(target),
-          MFSceneOwnerHandoffObjectToken(scene),
+          MFSceneOwnerHandoffRuntimeObjectToken(presenter),
+          MFSceneOwnerHandoffRuntimeObjectToken(target),
+          MFSceneOwnerHandoffRuntimeClassToken(target),
+          MFSceneOwnerHandoffRuntimeObjectToken(scene),
           sceneTypes,
-          MFSceneOwnerHandoffObjectToken(layerManager),
-          MFSceneOwnerHandoffClassToken(layerManager),
+          MFSceneOwnerHandoffRuntimeObjectToken(layerManager),
+          MFSceneOwnerHandoffRuntimeClassToken(layerManager),
           layerManagerTypes,
-          MFSceneOwnerHandoffClassToken(layers),
+          MFSceneOwnerHandoffRuntimeClassToken(layers),
           layersTypes,
           (unsigned long)observedSceneLayerCount,
           (unsigned long)sceneLayers.count,
@@ -3767,8 +3683,8 @@ static void MFSceneOwnerHandoffInvokeHook(
           (unsigned long)invokedCount,
           (unsigned long)matchedCount,
           (unsigned long)exceptionCount,
-          MFSceneOwnerHandoffObjectToken(presentationView),
-          MFSceneOwnerHandoffClassToken(presentationView),
+          MFSceneOwnerHandoffRuntimeObjectToken(presentationView),
+          MFSceneOwnerHandoffRuntimeClassToken(presentationView),
           MFSceneOwnerHandoffRectGetter(
               presentationView, @"bounds", NULL),
           presentationViewTypes,
@@ -3837,8 +3753,8 @@ static void MFSceneOwnerHandoffInvokeHook(
           contextId,
           uniqueSourceOwner,
           (unsigned long)sourceSequence,
-          MFSceneOwnerHandoffObjectToken(sourceOwner),
-          MFSceneOwnerHandoffObjectToken(sourcePresenter));
+          MFSceneOwnerHandoffRuntimeObjectToken(sourceOwner),
+          MFSceneOwnerHandoffRuntimeObjectToken(sourcePresenter));
     if (uniqueSourceOwner) {
         [self recordSceneLayerTargetMatchV157ForPresenter:sourcePresenter
                                               phase:@"prepare-sync"
@@ -3846,7 +3762,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                                          generation:generation
                                           contextId:contextId
                                          ownerToken:
-            MFSceneOwnerHandoffObjectToken(sourceOwner)];
+            MFSceneOwnerHandoffRuntimeObjectToken(sourceOwner)];
     }
     __weak typeof(self) weakSelf = self;
     for (NSNumber *delayValue in @[@0.0, @0.01, @0.025, @0.05,
@@ -3881,7 +3797,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                                                     generation:generation
                                                      contextId:contextId
                                                     ownerToken:
-                MFSceneOwnerHandoffObjectToken(owner)];
+                MFSceneOwnerHandoffRuntimeObjectToken(owner)];
             if (delay <= 0.0) {
                 [strongSelf attemptActiveOwnerHandoffV162ForTransitionID:
                     transitionIdentifier
@@ -3977,7 +3893,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         NSLog(@"[MeiFlow] small-window handoff stage=prepare-rejected-v163 transitionID=%@ generation=%lu scene=%@ reason=no-exact-scene-consumer ownerMutation=0 executionLease=0 shellAttached=0",
               transitionID ?: @"",
               (unsigned long)generation,
-              MFSceneOwnerHandoffObjectToken(sourceScene));
+              MFSceneOwnerHandoffRuntimeObjectToken(sourceScene));
         return;
     }
 #endif
@@ -4084,7 +4000,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         selectedBy = @"multi-layer-source-unverified";
     }
     NSLog(@"[MeiFlow] small-window handoff stage=native-layer-set-selection scene=%@ selectedBy=%@ details=%@",
-        MFSceneOwnerHandoffObjectToken(sourceScene), selectedBy, nativeLayerSet);
+        MFSceneOwnerHandoffRuntimeObjectToken(sourceScene), selectedBy, nativeLayerSet);
     BOOL contextGenerationChanged = currentContextId > 0 &&
         currentContextId != earlyContextId;
 
@@ -4231,22 +4147,22 @@ static void MFSceneOwnerHandoffInvokeHook(
         sourceBounds.size.width > 0.0 && sourceBounds.size.height > 0.0 &&
         freshBounds.size.width > 0.0 && freshBounds.size.height > 0.0 &&
         widthDelta <= 0.5 && heightDelta <= 0.5;
-    NSString *activateTypes = MFSceneOwnerHandoffMethodTypes(
+    NSString *activateTypes = MFSceneOwnerHandoffRuntimeMethodTypes(
         class_getInstanceMethod(
             [freshPresenter class], sel_registerName("activate")));
-    NSString *deactivateTypes = MFSceneOwnerHandoffMethodTypes(
+    NSString *deactivateTypes = MFSceneOwnerHandoffRuntimeMethodTypes(
         class_getInstanceMethod(
             [freshPresenter class], sel_registerName("deactivate")));
-    NSString *invalidateTypes = MFSceneOwnerHandoffMethodTypes(
+    NSString *invalidateTypes = MFSceneOwnerHandoffRuntimeMethodTypes(
         class_getInstanceMethod(
             [freshPresenter class], sel_registerName("invalidate")));
     NSTimeInterval remaining =
         MFSceneOwnerHandoffInactivePresenterRetentionSecondsV154;
     BOOL exactIdentity = uniqueSourceOwner && sourceSequence > 0 &&
-        [MFSceneOwnerHandoffObjectToken(sourcePresenter)
+        [MFSceneOwnerHandoffRuntimeObjectToken(sourcePresenter)
             isEqualToString:sourcePresenterToken] &&
         sourceScene != nil && sourceScene == freshScene &&
-        [MFSceneOwnerHandoffObjectToken(sourceScene)
+        [MFSceneOwnerHandoffRuntimeObjectToken(sourceScene)
             isEqualToString:sourceSceneToken] &&
         [sourceSceneTypes isEqualToString:@"@16@0:8"] &&
         [freshSceneTypes isEqualToString:@"@16@0:8"] &&
@@ -4279,14 +4195,14 @@ static void MFSceneOwnerHandoffInvokeHook(
           (unsigned long)earlyMatcherInvocationCount,
           (unsigned long)earlyMatcherTrueCount,
           (unsigned long)earlyMatcherExceptionCount,
-          MFSceneOwnerHandoffObjectToken(currentLayer),
+          MFSceneOwnerHandoffRuntimeObjectToken(currentLayer),
           factoryClass,
           factoryTypes,
-          MFSceneOwnerHandoffObjectToken(freshTarget),
+          MFSceneOwnerHandoffRuntimeObjectToken(freshTarget),
           (unsigned long)freshMatcherInvocationCount,
           (unsigned long)freshMatcherTrueCount,
           (unsigned long)freshMatcherExceptionCount,
-          MFSceneOwnerHandoffObjectToken(freshMatchedLayer),
+          MFSceneOwnerHandoffRuntimeObjectToken(freshMatchedLayer),
           freshTargetExact,
           earlyIdentifier,
           earlyIdentifierTypes,
@@ -4298,9 +4214,9 @@ static void MFSceneOwnerHandoffInvokeHook(
           managerSceneTypes,
           createTypes,
           createInvoked,
-          MFSceneOwnerHandoffObjectToken(freshPresenter),
-          MFSceneOwnerHandoffObjectToken(freshScene),
-          MFSceneOwnerHandoffObjectToken(sourceScene),
+          MFSceneOwnerHandoffRuntimeObjectToken(freshPresenter),
+          MFSceneOwnerHandoffRuntimeObjectToken(freshScene),
+          MFSceneOwnerHandoffRuntimeObjectToken(sourceScene),
           (unsigned long)sourceHosts.count,
           sourceBounds.size.width,
           sourceBounds.size.height,
@@ -4372,7 +4288,7 @@ static void MFSceneOwnerHandoffInvokeHook(
             self.activeOwnerCleanupStartedV162 = NO;
             self.activeOwnerSourceOwnerV162 = sourceOwner;
             self.activeOwnerSourceOwnerTokenV162 =
-                MFSceneOwnerHandoffObjectToken(sourceOwner);
+                MFSceneOwnerHandoffRuntimeObjectToken(sourceOwner);
             self.activeOwnerSourceReleasedV162 = NO;
             self.activeOwnerTokenV162 = @"";
             self.activeOwnerTransitionIdentifierV162 = transitionID ?: @"";
@@ -4424,10 +4340,10 @@ static void MFSceneOwnerHandoffInvokeHook(
           currentContextId,
           contextGenerationChanged,
           selectedBy,
-          MFSceneOwnerHandoffObjectToken(replacedTarget),
-          MFSceneOwnerHandoffObjectToken(freshTarget),
-          MFSceneOwnerHandoffObjectToken(replacedPresenter),
-          MFSceneOwnerHandoffObjectToken(freshPresenter),
+          MFSceneOwnerHandoffRuntimeObjectToken(replacedTarget),
+          MFSceneOwnerHandoffRuntimeObjectToken(freshTarget),
+          MFSceneOwnerHandoffRuntimeObjectToken(replacedPresenter),
+          MFSceneOwnerHandoffRuntimeObjectToken(freshPresenter),
           earlyPresenterInvalidated,
           oldInvalidateTypes,
           oldInvalidateInvoked,
@@ -4439,22 +4355,22 @@ static void MFSceneOwnerHandoffInvokeHook(
           contextId,
           uniqueSourceOwner,
           (unsigned long)sourceSequence,
-          MFSceneOwnerHandoffObjectToken(sourceOwner),
-          MFSceneOwnerHandoffObjectToken(sourcePresenter),
-          MFSceneOwnerHandoffObjectToken(retainedPresenter),
-          MFSceneOwnerHandoffObjectToken(sourceScene),
-          MFSceneOwnerHandoffObjectToken(freshScene),
+          MFSceneOwnerHandoffRuntimeObjectToken(sourceOwner),
+          MFSceneOwnerHandoffRuntimeObjectToken(sourcePresenter),
+          MFSceneOwnerHandoffRuntimeObjectToken(retainedPresenter),
+          MFSceneOwnerHandoffRuntimeObjectToken(sourceScene),
+          MFSceneOwnerHandoffRuntimeObjectToken(freshScene),
           exactIdentity,
-          MFSceneOwnerHandoffObjectToken(layerManager),
+          MFSceneOwnerHandoffRuntimeObjectToken(layerManager),
           layerManagerTypes,
-          MFSceneOwnerHandoffClassToken(layers),
+          MFSceneOwnerHandoffRuntimeClassToken(layers),
           layersTypes,
           (unsigned long)observedLayerCount,
           (unsigned long)eligibleLayerCount,
           (unsigned long)freshMatcherTrueCount,
           (unsigned long)freshMatcherExceptionCount,
-          MFSceneOwnerHandoffObjectToken(currentLayer),
-          MFSceneOwnerHandoffObjectToken(freshMatchedLayer),
+          MFSceneOwnerHandoffRuntimeObjectToken(currentLayer),
+          MFSceneOwnerHandoffRuntimeObjectToken(freshMatchedLayer),
           uniqueSceneLayerTarget,
           (unsigned long)sourceHosts.count,
           sourceBounds.size.width,
@@ -4516,8 +4432,8 @@ static void MFSceneOwnerHandoffInvokeHook(
         NSLog(@"[MeiFlow] small-window evidence stage=prepare-time-target-v162 phase=bounded-cleanup generation=%lu contextId=%u freshPresenter=%@ freshTarget=%@ active=0 presenterRetained=0 targetRetained=0 businessMutation=bounded-cleanup-only",
               (unsigned long)freshGeneration,
               currentContextId,
-              MFSceneOwnerHandoffObjectToken(freshPresenter),
-              MFSceneOwnerHandoffObjectToken(freshTarget));
+              MFSceneOwnerHandoffRuntimeObjectToken(freshPresenter),
+              MFSceneOwnerHandoffRuntimeObjectToken(freshTarget));
     });
 
     NSString *actualActivateTypes = @"";
@@ -4555,7 +4471,7 @@ static void MFSceneOwnerHandoffInvokeHook(
           transitionID ?: @"",
           (unsigned long)generation,
           contextId,
-          MFSceneOwnerHandoffObjectToken(retainedPresenter),
+          MFSceneOwnerHandoffRuntimeObjectToken(retainedPresenter),
           actualActivateTypes,
           activateInvoked,
           activateSucceeded,
@@ -4774,12 +4690,12 @@ static void MFSceneOwnerHandoffInvokeHook(
               contextId,
               ownerToken,
               sourceOwnerToken,
-              MFSceneOwnerHandoffObjectToken(previousPresenter),
-              MFSceneOwnerHandoffObjectToken(newPresenter),
+              MFSceneOwnerHandoffRuntimeObjectToken(previousPresenter),
+              MFSceneOwnerHandoffRuntimeObjectToken(newPresenter),
               transition,
-              MFSceneOwnerHandoffObjectToken(observedScene),
-              MFSceneOwnerHandoffObjectToken(expectedScene),
-              MFSceneOwnerHandoffObjectToken(ownerScene),
+              MFSceneOwnerHandoffRuntimeObjectToken(observedScene),
+              MFSceneOwnerHandoffRuntimeObjectToken(expectedScene),
+              MFSceneOwnerHandoffRuntimeObjectToken(ownerScene),
               sceneIdentifier,
               preRemote,
               preContext,
@@ -4789,7 +4705,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         NSLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=scene-protection-began generation=%lu contextId=%u scene=%@ sceneIdentifier=%@ leaseToken=%@ sceneProtectionActive=%d taskBridgeMutationInvoked=1 FBUpdateSceneTransactionInvoked=0 shellAttached=0 hostRevealed=0",
               (unsigned long)generation,
               contextId,
-              MFSceneOwnerHandoffObjectToken(expectedScene),
+              MFSceneOwnerHandoffRuntimeObjectToken(expectedScene),
               sceneIdentifier,
               protectionToken ?: @"",
               sceneProtectionActive);
@@ -4798,9 +4714,9 @@ static void MFSceneOwnerHandoffInvokeHook(
               self.activeOwnerTransitionIdentifierV162 ?: @"",
               (unsigned long)generation,
               contextId,
-              MFSceneOwnerHandoffObjectToken(expectedScene),
-              MFSceneOwnerHandoffObjectToken(retainedPresenter),
-              MFSceneOwnerHandoffObjectToken(presentationView),
+              MFSceneOwnerHandoffRuntimeObjectToken(expectedScene),
+              MFSceneOwnerHandoffRuntimeObjectToken(retainedPresenter),
+              MFSceneOwnerHandoffRuntimeObjectToken(presentationView),
               presentationViewTypes,
               executionLease.token ?: @"",
               handoff.identifier ?: @"",
@@ -4812,7 +4728,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         sourceOwnerToken.length > 0 &&
         [ownerToken isEqualToString:sourceOwnerToken] &&
         previousPresenter != nil &&
-        [MFSceneOwnerHandoffObjectToken(previousPresenter)
+        [MFSceneOwnerHandoffRuntimeObjectToken(previousPresenter)
             isEqualToString:sourcePresenterToken] &&
         newPresenter == nil &&
         [transition isEqualToString:@"release-to-nil"];
@@ -4837,9 +4753,9 @@ static void MFSceneOwnerHandoffInvokeHook(
               (unsigned long)generation,
               contextId,
               sourceOwnerToken,
-              MFSceneOwnerHandoffObjectToken(previousPresenter),
+              MFSceneOwnerHandoffRuntimeObjectToken(previousPresenter),
               targetOwnerToken,
-              MFSceneOwnerHandoffObjectToken(retainedPresenter),
+              MFSceneOwnerHandoffRuntimeObjectToken(retainedPresenter),
               transition,
               sceneProtectionActive,
               sceneProtectionLeaseToken,
@@ -4865,8 +4781,8 @@ static void MFSceneOwnerHandoffInvokeHook(
           (unsigned long)generation,
           contextId,
           ownerToken,
-          MFSceneOwnerHandoffObjectToken(previousPresenter),
-          MFSceneOwnerHandoffObjectToken(newPresenter),
+          MFSceneOwnerHandoffRuntimeObjectToken(previousPresenter),
+          MFSceneOwnerHandoffRuntimeObjectToken(newPresenter),
           activateInvoked,
           preRemote,
           preContext,
@@ -4922,7 +4838,7 @@ static void MFSceneOwnerHandoffInvokeHook(
           phase ?: @"",
           (unsigned long)generation,
           contextId,
-          MFSceneOwnerHandoffObjectToken(presenter),
+          MFSceneOwnerHandoffRuntimeObjectToken(presenter),
           [evidence[@"alive"] boolValue],
           activateInvoked,
           activateSucceeded,
@@ -5102,7 +5018,7 @@ static void MFSceneOwnerHandoffInvokeHook(
           transitionID,
           (unsigned long)generation,
           contextId,
-          MFSceneOwnerHandoffObjectToken(presenter),
+          MFSceneOwnerHandoffRuntimeObjectToken(presenter),
           activateInvoked,
           wasCurrentOwner,
           wasSceneProtectionActive,
@@ -5367,7 +5283,7 @@ static void MFSceneOwnerHandoffInvokeHook(
     }
     @synchronized (self) {
         return @{
-            @"preparationSceneToken": MFSceneOwnerHandoffObjectToken(self.preparationScene),
+            @"preparationSceneToken": MFSceneOwnerHandoffRuntimeObjectToken(self.preparationScene),
             @"preparationScopes": scopes,
             @"preparationIsSceneScoped": @YES,
             @"ownerClassName": MFSceneOwnerHandoffClassName,
@@ -5439,10 +5355,10 @@ static void MFSceneOwnerHandoffInvokeHook(
             @"retainedLayerTargetPresentV153":
                 @(self.retainedLayerTargetV153 != nil),
             @"retainedLayerTargetTokenV153":
-                MFSceneOwnerHandoffObjectToken(
+                MFSceneOwnerHandoffRuntimeObjectToken(
                     self.retainedLayerTargetV153),
             @"retainedLayerTargetClassV153":
-                MFSceneOwnerHandoffClassToken(
+                MFSceneOwnerHandoffRuntimeClassToken(
                     self.retainedLayerTargetV153),
             @"retainedLayerTargetSceneTokenV153":
                 self.retainedLayerTargetSceneTokenV153 ?: @"",
@@ -5467,10 +5383,10 @@ static void MFSceneOwnerHandoffInvokeHook(
             @"retainedLayerPresenterPresentV154":
                 @(self.retainedLayerPresenterV154 != nil),
             @"retainedLayerPresenterTokenV154":
-                MFSceneOwnerHandoffObjectToken(
+                MFSceneOwnerHandoffRuntimeObjectToken(
                     self.retainedLayerPresenterV154),
             @"retainedLayerPresenterClassV154":
-                MFSceneOwnerHandoffClassToken(
+                MFSceneOwnerHandoffRuntimeClassToken(
                     self.retainedLayerPresenterV154),
             @"retainedLayerPresenterIdentifierV154":
                 self.retainedLayerPresenterIdentifierV154 ?: @"",

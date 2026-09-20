@@ -189,15 +189,27 @@
              shadowPreviousScene == sessionScene);
         BOOL exactObservedScene = presenterSceneExact &&
             ownerSceneConsistent && shadowPreviousSceneConsistent;
-        BOOL exactIdentity = sessionScene != nil && sessionHandle != nil &&
-            record.sceneToken.length > 0 && record.handleToken.length > 0 &&
-            record.processToken.length > 0 &&
-            [record.sceneToken isEqualToString:
-                MFSmallWindowObjectToken(sessionScene)] &&
-            [record.handleToken isEqualToString:
-                MFSmallWindowObjectToken(sessionHandle)] &&
-            [record.processToken isEqualToString:
-                MFSmallWindowSessionProcessToken(session)];
+        MFSmallWindowIdentityValue *expectedIdentity =
+            [[MFSmallWindowIdentityValue alloc]
+                initWithBundleIdentifier:record.bundleIdentifier
+                               sceneToken:record.sceneToken
+                              handleToken:record.handleToken
+                             processToken:record.processToken
+                               generation:record.operationGeneration
+                                    owner:MFSmallWindowValidationOwnerFloating
+                                    phase:MFSmallWindowValidationPhaseExternalHandoff];
+        MFSmallWindowIdentityValue *observedIdentity =
+            [[MFSmallWindowIdentityValue alloc]
+                initWithBundleIdentifier:session.bundleIdentifier
+                               sceneToken:MFSmallWindowObjectToken(sessionScene)
+                              handleToken:MFSmallWindowObjectToken(sessionHandle)
+                             processToken:MFSmallWindowSessionProcessToken(session)
+                               generation:record.operationGeneration
+                                    owner:MFSmallWindowValidationOwnerFloating
+                                    phase:MFSmallWindowValidationPhaseExternalHandoff];
+        MFSmallWindowValidationResult *identityResult =
+            MFSmallWindowValidateIdentity(expectedIdentity, observedIdentity);
+        BOOL exactIdentity = identityResult.valid;
         BOOL exactObjectGraph = record != nil &&
             record.sessionContext == context &&
             self.workersByBundle[context.bundleIdentifier] == worker &&
@@ -598,7 +610,8 @@
         [self reconcileKeyboardExternalizationStateForReason:
             @"external-presenter-transition-started"];
     }
-    context.callbackGeneration += 1;
+    NSUInteger takeoverCallbackGeneration = [worker.workerComponent
+        advanceCallbackGeneration];
     context.surfaceLeaseGeneration += 1;
     context.surfaceReadinessGeneration += 1;
     context.surfaceTimelineGeneration += 1;
@@ -612,7 +625,6 @@
         [self.launcherController setInputSuppressedForTransition:YES];
     }
 
-    NSUInteger takeoverCallbackGeneration = context.callbackGeneration;
     NSUInteger takeoverSurfaceLeaseGeneration =
         context.surfaceLeaseGeneration;
     NSUInteger takeoverSurfaceReadinessGeneration =
@@ -740,7 +752,6 @@
         context.activeHostRevealed = NO;
         context.transitionInFlight = NO;
         record.transitionInFlight = NO;
-        [worker.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
         NSError *recordRemovalError = nil;
         BOOL floatingRecordRemoved =
             [self.sessionRegistry removeRecord:record

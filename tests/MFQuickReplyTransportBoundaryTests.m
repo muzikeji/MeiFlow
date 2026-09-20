@@ -922,6 +922,234 @@ static void MFAssertQQLiveNotificationChallengeBoundary(void) {
 
 }
 
+static void MFAssertWeChatLiveNotificationRecoveryBoundary(void) {
+    NSString *generation = NSUUID.UUID.UUIDString;
+    NSString *clientNonce = NSUUID.UUID.UUIDString;
+    NSException *exception = nil;
+    NSDictionary *hello = MFDecodePlatformReply(
+        MFPlatformWeChatReplyForRequest(100, @{
+            @"protocolVersion": @1,
+            @"op": @"hello",
+            @"platform": @"wechat",
+            @"bundleIdentifier": @"com.tencent.xin",
+            @"processName": @"WeChat",
+            @"processGeneration": generation,
+            @"clientNonce": clientNonce
+        }, &exception));
+    NSString *serverNonce = hello[@"serverNonce"];
+    MFAssert(exception == nil && serverNonce.length == 36,
+             @"WeChat notification recovery requires a current generation");
+    NSDictionary *auth = @{
+        @"protocolVersion": @1,
+        @"platform": @"wechat",
+        @"bundleIdentifier": @"com.tencent.xin",
+        @"processGeneration": generation,
+        @"clientNonce": clientNonce,
+        @"serverNonce": serverNonce
+    };
+    NSString *keyID = NSUUID.UUID.UUIDString;
+    NSDictionary *empty = MFDecodePlatformReply(
+        MFPlatformWeChatReplyForRequest(105, @{
+            @"protocolVersion": @1,
+            @"op": @"publish-live-display-v2",
+            @"platform": @"wechat",
+            @"bundleIdentifier": @"com.tencent.xin",
+            @"processGeneration": generation,
+            @"clientNonce": clientNonce,
+            @"serverNonce": serverNonce,
+            @"pseudonymKeyID": keyID,
+            @"revision": @1,
+            @"rebindComplete": @YES,
+            @"items": @[]
+        }, &exception));
+    MFAssert([empty[@"status"] isEqualToString:@"ok"],
+             @"WeChat revision 1 must retain a confirmed empty observation");
+
+    NSMutableData *challengeKey = [NSMutableData dataWithLength:32];
+    NSMutableData *challengeToken = [NSMutableData dataWithLength:32];
+    NSString *challengeID = [MFPlatformQuickReplyTransport
+        registerNotificationIdentityChallengeForBundleIdentifier:
+            @"com.tencent.xin"
+        challengeKey:challengeKey
+        candidateTokens:@[challengeToken]
+        timeToLive:2.0];
+    __block BOOL completionCalled = NO;
+    __block NSString *completionReason = nil;
+    __block NSString *requestID = nil;
+    requestID = [MFPlatformQuickReplyTransport
+        enqueueNotificationActivationForBundleIdentifier:@"com.tencent.xin"
+        challengeIdentifier:challengeID
+        timeToLive:1.0
+        completion:^(NSString *completedRequestID,
+                     BOOL acknowledged,
+                     BOOL success,
+                     NSString *reasonCode) {
+            completionCalled = [completedRequestID isEqualToString:requestID];
+            completionReason = reasonCode;
+            MFAssert(!acknowledged && !success,
+                     @"replacement must not complete stale native work");
+        }];
+    MFAssert(requestID.length == 36,
+             @"confirmed-empty WeChat revision did not admit lookup wait");
+    NSMutableDictionary *fetch = [auth mutableCopy];
+    fetch[@"op"] = @"fetch";
+    NSDictionary *lookup = MFDecodePlatformReply(
+        MFPlatformWeChatReplyForRequest(102, fetch, &exception));
+    MFAssert([lookup[@"requestID"] isEqualToString:requestID] &&
+                 [lookup[@"commandKind"]
+                    isEqualToString:@"notification-lookup"],
+             @"WeChat lookup did not reach the real transport");
+    NSMutableDictionary *notFound = [auth mutableCopy];
+    notFound[@"op"] = @"notification-lookup-ack";
+    notFound[@"requestID"] = requestID;
+    notFound[@"clientRecordID"] = @"";
+    notFound[@"reasonCode"] = @"not-found";
+    NSDictionary *deferred = MFDecodePlatformReply(
+        MFPlatformWeChatReplyForRequest(108, notFound, &exception));
+    MFAssert([deferred[@"status"] isEqualToString:@"ok"] &&
+                 !completionCalled,
+             @"WeChat not-found must wait for a newer revision");
+
+    NSString *recordID = NSUUID.UUID.UUIDString;
+    NSMutableData *pseudonym = [NSMutableData dataWithLength:32];
+    NSDictionary *published = MFDecodePlatformReply(
+        MFPlatformWeChatReplyForRequest(105, @{
+            @"protocolVersion": @1,
+            @"op": @"publish-live-display-v2",
+            @"platform": @"wechat",
+            @"bundleIdentifier": @"com.tencent.xin",
+            @"processGeneration": generation,
+            @"clientNonce": clientNonce,
+            @"serverNonce": serverNonce,
+            @"pseudonymKeyID": keyID,
+            @"revision": @2,
+            @"rebindComplete": @YES,
+            @"items": @[@{
+                @"clientRecordID": recordID,
+                @"stableSessionPseudonym": pseudonym,
+                @"ordinal": @0,
+                @"avatarData": [NSData data],
+                @"nickname": @"",
+                @"selected": @NO,
+                @"hasUnread": @YES,
+                @"activationAvailable": @YES
+            }]
+        }, &exception));
+    MFAssert([published[@"notificationLookupReady"] boolValue],
+             @"WeChat revision 2 did not resume the retained lookup");
+    lookup = MFDecodePlatformReply(
+        MFPlatformWeChatReplyForRequest(102, fetch, &exception));
+    MFAssert([lookup[@"requestID"] isEqualToString:requestID],
+             @"WeChat retained lookup changed identity after revision advance");
+
+    NSString *replacementGeneration = NSUUID.UUID.UUIDString;
+    NSString *replacementNonce = NSUUID.UUID.UUIDString;
+    NSDictionary *replacement = MFDecodePlatformReply(
+        MFPlatformWeChatReplyForRequest(100, @{
+            @"protocolVersion": @1,
+            @"op": @"hello",
+            @"platform": @"wechat",
+            @"bundleIdentifier": @"com.tencent.xin",
+            @"processName": @"WeChat",
+            @"processGeneration": replacementGeneration,
+            @"clientNonce": replacementNonce
+        }, &exception));
+    [[NSRunLoop currentRunLoop]
+        runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    MFAssert([replacement[@"status"] isEqualToString:@"ok"] &&
+                 completionCalled &&
+                 [completionReason isEqualToString:@"superseded"],
+             @"generation replacement revived or leaked the old WeChat request");
+
+    NSString *replacementServerNonce = replacement[@"serverNonce"];
+    NSDictionary *replacementAuth = @{
+        @"protocolVersion": @1,
+        @"platform": @"wechat",
+        @"bundleIdentifier": @"com.tencent.xin",
+        @"processGeneration": replacementGeneration,
+        @"clientNonce": replacementNonce,
+        @"serverNonce": replacementServerNonce
+    };
+    NSString *replacementKeyID = NSUUID.UUID.UUIDString;
+    empty = MFDecodePlatformReply(
+        MFPlatformWeChatReplyForRequest(105, @{
+            @"protocolVersion": @1,
+            @"op": @"publish-live-display-v2",
+            @"platform": @"wechat",
+            @"bundleIdentifier": @"com.tencent.xin",
+            @"processGeneration": replacementGeneration,
+            @"clientNonce": replacementNonce,
+            @"serverNonce": replacementServerNonce,
+            @"pseudonymKeyID": replacementKeyID,
+            @"revision": @1,
+            @"rebindComplete": @YES,
+            @"items": @[]
+        }, &exception));
+    MFAssert([empty[@"status"] isEqualToString:@"ok"],
+             @"replacement generation did not accept empty revision 1");
+    challengeID = [MFPlatformQuickReplyTransport
+        registerNotificationIdentityChallengeForBundleIdentifier:
+            @"com.tencent.xin"
+        challengeKey:challengeKey
+        candidateTokens:@[challengeToken]
+        timeToLive:1.0];
+    __block BOOL timeoutCalled = NO;
+    __block NSString *timeoutReason = nil;
+    __block NSString *timeoutRequestID = nil;
+    timeoutRequestID = [MFPlatformQuickReplyTransport
+        enqueueNotificationActivationForBundleIdentifier:@"com.tencent.xin"
+        challengeIdentifier:challengeID
+        timeToLive:0.55
+        completion:^(NSString *completedRequestID,
+                     BOOL acknowledged,
+                     BOOL success,
+                     NSString *reasonCode) {
+            timeoutCalled = [completedRequestID
+                isEqualToString:timeoutRequestID];
+            timeoutReason = reasonCode;
+            MFAssert(!acknowledged && !success,
+                     @"expired lookup must not report native completion");
+        }];
+    NSMutableDictionary *replacementFetch = [replacementAuth mutableCopy];
+    replacementFetch[@"op"] = @"fetch";
+    lookup = MFDecodePlatformReply(
+        MFPlatformWeChatReplyForRequest(
+            102, replacementFetch, &exception));
+    MFAssert([lookup[@"requestID"] isEqualToString:timeoutRequestID],
+             @"short-lived WeChat lookup was not issued");
+    notFound = [replacementAuth mutableCopy];
+    notFound[@"op"] = @"notification-lookup-ack";
+    notFound[@"requestID"] = timeoutRequestID;
+    notFound[@"clientRecordID"] = @"";
+    notFound[@"reasonCode"] = @"not-found";
+    deferred = MFDecodePlatformReply(
+        MFPlatformWeChatReplyForRequest(108, notFound, &exception));
+    MFAssert([deferred[@"status"] isEqualToString:@"ok"],
+             @"short-lived WeChat not-found was not deferred");
+    [[NSRunLoop currentRunLoop]
+        runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.65]];
+    MFAssert(timeoutCalled && [timeoutReason isEqualToString:@"timed-out"],
+             @"expired WeChat lookup remained live after its TTL");
+    NSMutableDictionary *latePublication = [@{
+        @"protocolVersion": @1,
+        @"op": @"publish-live-display-v2",
+        @"platform": @"wechat",
+        @"bundleIdentifier": @"com.tencent.xin",
+        @"processGeneration": replacementGeneration,
+        @"clientNonce": replacementNonce,
+        @"serverNonce": replacementServerNonce,
+        @"pseudonymKeyID": replacementKeyID,
+        @"revision": @2,
+        @"rebindComplete": @YES,
+        @"items": @[]
+    } mutableCopy];
+    NSDictionary *lateResponse = MFDecodePlatformReply(
+        MFPlatformWeChatReplyForRequest(
+            105, latePublication, &exception));
+    MFAssert(![lateResponse[@"notificationLookupReady"] boolValue],
+             @"a later revision revived the expired WeChat lookup");
+}
+
 int main(void) {
     @autoreleasepool {
         MFAssert([MFQuickReplyActivationReasonCompleted
@@ -976,6 +1204,7 @@ int main(void) {
         MFAssertQQLiveDisplayBoundary();
         MFAssertWeChatPlatformLiveDisplayBoundary();
         MFAssertQQLiveNotificationChallengeBoundary();
+        MFAssertWeChatLiveNotificationRecoveryBoundary();
         MFAssertWeChatTransportRejectsMalformedHelloStrings();
 
         BOOL typedUnread = items.count > 0 && avatar.length > 0;

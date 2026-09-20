@@ -10,6 +10,7 @@
 #import "MFWeChatNicknameProvider.h"
 #import "MFWeChatNotificationIdentityActivationPolicy.h"
 #import "MFWeChatNotificationIdentityMaterial.h"
+#import "MFWeChatIdentityReader.h"
 #import "MFWeChatSourceRelativeRoutePolicy.h"
 #import "MFWeChatSourceRelativeRouter.h"
 #import "MFWeChatSessionInventoryProbe.h"
@@ -22,7 +23,26 @@
 
 static const NSTimeInterval MFWeChatTransientInventoryRetentionSeconds = 3.0;
 
-typedef id (*MFWeChatLiveObjectGetterIMP)(id, SEL);
+static NSString *MFWeChatNotificationIdentityEmptyReason(
+    BOOL producerAvailable,
+    BOOL publicationInFlight,
+    BOOL publicationConfirmed,
+    BOOL publicationInventoryAvailable
+) {
+    if (!producerAvailable) return @"not-ready";
+    return publicationInFlight ||
+        (publicationConfirmed && publicationInventoryAvailable) ?
+        @"not-found" : @"not-ready";
+}
+
+static BOOL MFWeChatDisplayProjectionReady(
+    NSUInteger invalidCandidateCount,
+    NSUInteger avatarUnavailableCount,
+    BOOL projectionSubmittedOrConfirmed
+) {
+    return invalidCandidateCount == 0 && avatarUnavailableCount == 0 &&
+        projectionSubmittedOrConfirmed;
+}
 
 static NSDictionary<NSString *, id> *MFWeChatLiveContactsByHandle(
     NSArray<NSDictionary<NSString *, NSString *> *> *mappings,
@@ -84,7 +104,7 @@ static NSDictionary<NSString *, id> *MFWeChatLiveContactsByHandle(
 @property (nonatomic, assign) NSUInteger selectionRetryGeneration;
 @property (nonatomic, assign) BOOL selectionRetryScheduled;
 @property (nonatomic, assign) BOOL transientInventoryRetentionScheduled;
-- (void)publishInventoryCandidates:(NSArray<NSDictionary<NSString *, id> *> *)candidates
+- (BOOL)publishInventoryCandidates:(NSArray<NSDictionary<NSString *, id> *> *)candidates
     capabilities:(nullable MFWeChatDisplayCapabilityRegistry *)capabilities
     routeManagerProxy:(nullable id)routeManagerProxy
     inventoryAvailable:(BOOL)inventoryAvailable;
@@ -92,21 +112,6 @@ static NSDictionary<NSString *, id> *MFWeChatLiveContactsByHandle(
 - (void)scheduleSelectionDeltaRetry;
 - (void)drainPendingInventory;
 @end
-
-static BOOL MFWeChatLiveGetterSignatureMatches(id receiver,
-                                                NSString *selectorName) {
-    NSMethodSignature *signature = nil;
-    @try {
-        signature = [receiver methodSignatureForSelector:
-            NSSelectorFromString(selectorName)];
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
-    return signature != nil && signature.numberOfArguments == 2 &&
-        strcmp(signature.methodReturnType, "@") == 0 &&
-        strcmp([signature getArgumentTypeAtIndex:0], "@") == 0 &&
-        strcmp([signature getArgumentTypeAtIndex:1], ":") == 0;
-}
 
 static UIViewController *MFWeChatLiveCurrentVisibleController(void) {
     return MFQuickReplyCurrentVisibleController();
@@ -119,47 +124,8 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
     if (contactContractExactOut != NULL) {
         *contactContractExactOut = NO;
     }
-    Class chatClass = NSClassFromString(@"BaseMsgContentViewController");
-    if (chatClass == Nil || controller == nil ||
-        ![controller isKindOfClass:chatClass] ||
-        !MFWeChatLiveGetterSignatureMatches(controller, @"GetContact")) {
-        return nil;
-    }
-    id contact = nil;
-    @try {
-        MFWeChatLiveObjectGetterIMP getter =
-            (MFWeChatLiveObjectGetterIMP)(void *)objc_msgSend;
-        contact = getter(controller, NSSelectorFromString(@"GetContact"));
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
-    Class contactClass = NSClassFromString(@"CContact");
-    BOOL contactExact = contactClass != Nil && contact != nil &&
-        [contact isKindOfClass:contactClass] &&
-        MFWeChatLiveGetterSignatureMatches(contact, @"m_nsUsrName");
-    if (contactContractExactOut != NULL) {
-        *contactContractExactOut = contactExact;
-    }
-    if (!contactExact) {
-        return nil;
-    }
-    id value = nil;
-    @try {
-        MFWeChatLiveObjectGetterIMP getter =
-            (MFWeChatLiveObjectGetterIMP)(void *)objc_msgSend;
-        value = getter(contact, NSSelectorFromString(@"m_nsUsrName"));
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
-    if (![value isKindOfClass:NSString.class]) {
-        return nil;
-    }
-    NSString *username = value;
-    BOOL valid = username.length > 0 && username.length <= 256 &&
-        [username lengthOfBytesUsingEncoding:NSUTF8StringEncoding] <= 512 &&
-        [username rangeOfCharacterFromSet:
-            NSCharacterSet.controlCharacterSet].location == NSNotFound;
-    return valid ? username : nil;
+    return MFWeChatIdentityUsernameForChatController(
+        controller, contactContractExactOut);
 }
 
 @implementation MFWeChatLiveDisplayProducer
@@ -258,7 +224,11 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
                 typeof(self) strongSelf = weakSelf;
                 if (strongSelf == nil ||
                     strongSelf.notificationIdentityRecords.count == 0) {
-                    completion(nil, @"not-ready");
+                    completion(nil, MFWeChatNotificationIdentityEmptyReason(
+                        strongSelf != nil,
+                        strongSelf.publishInFlight,
+                        strongSelf.lastPublicationConfirmed,
+                        strongSelf.lastPublishedInventoryAvailable));
                     return;
                 }
                 NSString *reason = nil;
@@ -287,12 +257,12 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
     return transportStarted;
 }
 
-- (void)publishInventoryCandidates:
+- (BOOL)publishInventoryCandidates:
         (NSArray<NSDictionary<NSString *, id> *> *)candidates
                          capabilities:
         (MFWeChatDisplayCapabilityRegistry *)capabilities
                     routeManagerProxy:(id)routeManagerProxy {
-    [self publishInventoryCandidates:candidates capabilities:capabilities
+    return [self publishInventoryCandidates:candidates capabilities:capabilities
         routeManagerProxy:routeManagerProxy inventoryAvailable:YES];
 }
 
@@ -301,19 +271,19 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
         routeManagerProxy:nil inventoryAvailable:NO];
 }
 
-- (void)publishInventoryCandidates:
+- (BOOL)publishInventoryCandidates:
         (NSArray<NSDictionary<NSString *, id> *> *)candidates
                          capabilities:(MFWeChatDisplayCapabilityRegistry *)capabilities
                     routeManagerProxy:(id)routeManagerProxy
                    inventoryAvailable:(BOOL)inventoryAvailable {
     NSParameterAssert(NSThread.isMainThread);
     if (!self.started) {
-        return;
+        return NO;
     }
     if (inventoryAvailable &&
         (![candidates isKindOfClass:NSArray.class] || !capabilities.inventoryReady)) {
         [self invalidateInventory];
-        return;
+        return NO;
     }
     self.inventoryEpoch += 1;
     self.inventoryAvailable = inventoryAvailable;
@@ -331,7 +301,7 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
         self.pendingInventoryAvailable = inventoryAvailable;
         self.pendingCapabilities = capabilities;
         self.pendingRouteManagerProxy = routeManagerProxy;
-        return;
+        return NO;
     }
     CFAbsoluteTime processingStartedAt = CFAbsoluteTimeGetCurrent();
     Class contactClass = NSClassFromString(@"CContact");
@@ -471,10 +441,12 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
                   (unsigned long)invalidCandidates,
                   MFWeChatTransientInventoryRetentionSeconds,
                   (unsigned long long)retentionEpoch);
-            return;
+            return MFWeChatDisplayProjectionReady(
+                invalidCandidates, avatarUnavailable, NO);
         }
         [self invalidateInventory];
-        return;
+        return MFWeChatDisplayProjectionReady(
+            invalidCandidates, avatarUnavailable, NO);
     }
     NSArray<NSDictionary<NSString *, id> *> *items = inventoryAvailable ?
         [self.itemBuilder buildItemsFromValues:values
@@ -483,7 +455,7 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
         // Nonempty native membership must serialize at least one item, including
         // metadata-only members. An empty projection here is not authoritative.
         [self invalidateInventory];
-        return;
+        return NO;
     }
     NSString *inventorySelectionToken = @"";
     for (NSDictionary<NSString *, id> *item in items) {
@@ -551,7 +523,8 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
                   (unsigned long)avatarCacheEvicted,
                   processingElapsedMilliseconds);
             [self drainSelectionDelta];
-            return;
+            return MFWeChatDisplayProjectionReady(
+                invalidCandidates, avatarUnavailable, YES);
         }
     }
     self.contactsByHandle = @{};
@@ -632,6 +605,8 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
           (unsigned long)avatarEncoded,
           (unsigned long)avatarCacheEvicted,
           processingElapsedMilliseconds);
+    return MFWeChatDisplayProjectionReady(
+        invalidCandidates, avatarUnavailable, submitted);
 }
 
 - (void)drainPendingInventory {

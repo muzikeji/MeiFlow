@@ -1196,11 +1196,14 @@ contains "$MF_UNREAD" '#import "MFABICapabilityResolver.h"' \
     "WeChat unread observation must link the reviewed capability resolver"
 assert_sequence_five "$MF_INVENTORY" \
     'BOOL lookupContract = [displayCapabilities implementationForCapability:' \
-    'BOOL allContracts = displayCapabilities.inventoryReady;' \
+    'MFWeChatContextProviderResult *contextProvider = nil;' \
     'if (!self.abiMetadataEmitted)' \
     'MFInventoryEmitABI189Metadata();' \
     'if (!allContracts)' \
     "candidate-189 metadata must precede established inventory rejection without gating lookup"
+contains "$MF_INVENTORY" \
+    'BOOL allContracts = displayCapabilities.inventoryReady &&' \
+    "inventory admission must require leaf contracts and a selected context provider"
 count_fixed_occurrences "$MF_INVENTORY" 'MFInventoryEmitABI189Metadata();' 1 \
     "candidate-189 metadata must have one inventory call site"
 count_fixed_occurrences "$MF_INVENTORY" 'self.abiMetadataEmitted = YES;' 1 \

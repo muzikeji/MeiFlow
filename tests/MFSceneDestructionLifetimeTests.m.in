@@ -67,6 +67,13 @@ typedef Presenter MFSmallWindowShellPresenter;
 + (instancetype)sharedBridge{static id b;if(!b)b=[self new];return b;}
 - (void)stopProtectingSession:(id)s{(void)s;}
 @end
+@interface MFSmallWindowWorker:NSObject
+@property MFSmallWindowSessionContext *context;
+- (NSUInteger)advanceCallbackGeneration;
+@end
+@implementation MFSmallWindowWorker
+- (NSUInteger)advanceCallbackGeneration{self.context.callbackGeneration++;return self.context.callbackGeneration;}
+@end
 @interface Launcher:NSObject
 - (void)setHiddenForActiveWindow:(BOOL)b;
 - (void)setInputSuppressedForTransition:(BOOL)b;
@@ -76,18 +83,21 @@ typedef Presenter MFSmallWindowShellPresenter;
 - (void)setInputSuppressedForTransition:(BOOL)b{(void)b;}
 @end
 @interface MFSmallWindowService:NSObject
+- (BOOL)isRouterFacade;
 @property BOOL routerMode,routerTransitionInFlight,lockStateRecoveryInFlight,lockStateRecoveryVisualFreezeActive;
 @property NSUInteger routerTransitionGeneration,lockStateRecoveryVisualFreezeSequence,lockStateDiagnosticSequence,finishes,reports;
 @property NSString *routerTransitionBundleIdentifier,*pendingInteractiveReplacementBundleIdentifier,*fullscreenTargetBundleIdentifier;
 @property id lockStateRecoveryWitnessWorker;
 @property NSMutableArray *pendingLockStateRecoveryWitnesses;
 @property MFSmallWindowSessionContext *context;
+@property MFSmallWindowWorker *workerComponent;
 @property Registry *sessionRegistry;
 @property NSMutableDictionary *workersByBundle,*retainedBackgroundTasks;
 @property Launcher *launcherController;
 @property(copy) dispatch_block_t recoveryAdvanceObserver;
 @end
 @implementation MFSmallWindowService
+- (BOOL)isRouterFacade{return self.routerMode;}
 - (void)clearLockStateRecoveryWitness{self.lockStateRecoveryWitnessWorker=nil;}
 - (BOOL)advanceToNextLockStateRecoveryWitnessForSequence:(NSUInteger)s{(void)s;if(self.recoveryAdvanceObserver)self.recoveryAdvanceObserver();return NO;}
 - (void)finishNotificationRequestWithIdentifier:(NSString*)i reason:(NSString*)r superseded:(BOOL)b{(void)i;(void)r;(void)b;}
@@ -102,6 +112,7 @@ typedef Presenter MFSmallWindowShellPresenter;
 @end
 static MFSmallWindowService*install(MFSmallWindowService*r){
  MFSmallWindowService*w=[MFSmallWindowService new];w.context=[MFSmallWindowSessionContext new];w.context.bundleIdentifier=@"A";w.context.presenter=[Presenter new];w.context.coordinator=[MFSmallWindowCoordinator new];w.context.coordinator.state=MFSmallWindowStateLightweight;w.context.coordinator.activeRequest=@YES;w.context.coordinator.activeSession=[Session new];
+ w.workerComponent=[MFSmallWindowWorker new];w.workerComponent.context=w.context;
  MFSmallWindowSessionRecord*record=[MFSmallWindowSessionRecord new];record.bundleIdentifier=@"A";record.sessionContext=w.context;r.workersByBundle[@"A"]=w;r.sessionRegistry.records[@"A"]=record;return w;
 }
 int main(int argc,const char**argv){@autoreleasepool{

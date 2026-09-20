@@ -8,10 +8,21 @@
 @interface UIImageView : NSObject @end
 @implementation UIImageView @end
 typedef void (^MFObservedAvatarCaptureHandler)(UIImage *);
+typedef NS_ENUM(NSUInteger, MFPlatformQuickReplyHookAssociationKind) {
+    MFPlatformQuickReplyHookAssociationKindAvatarCaptureHandler = 0
+};
 static const void *MFObservedAvatarCaptureHandlerKey=&MFObservedAvatarCaptureHandlerKey;
 static NSUInteger cancelled;
 static void MFObservedCancelDouyinAvatarCaptureView(UIImageView *view) {(void)view;cancelled++;}
-static NSData *MFObservedNormalizedAvatarData(UIImage *image) {return image.data;}
+@interface MFPlatformQuickReplyHookCoordinator : NSObject
++ (instancetype)sharedCoordinator;
+- (void)clearAssociationForView:(id)view kind:(NSUInteger)kind;
+@end
+@implementation MFPlatformQuickReplyHookCoordinator
++ (instancetype)sharedCoordinator { static id value; if (value == nil) value=[self new]; return value; }
+- (void)clearAssociationForView:(id)view kind:(NSUInteger)kind { (void)view; (void)kind; }
+@end
+static NSData *MFQuickReplyNormalizedAvatarData(UIImage *image) {return image.data;}
 @interface MFPlatformQuickReplySession : NSObject
 @property(copy) NSString *identity,*opaqueHandle;
 @property(copy) NSArray *avatarURLStrings;

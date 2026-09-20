@@ -121,8 +121,9 @@
         indexMap.count > 0 && collection != nil &&
         collection.delegate != nil &&
         (id)collection.dataSource == (id)collection.delegate &&
-        MFObservedOriginalQQCollectionSelect != NULL &&
-        MFObservedQQCollectionSelectAdmission;
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            isAdmittedForHookKind:
+                MFPlatformQuickReplyHookKindQQCollectionSelection];
     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-context ready=%d partGetterContract=%d controllerKind=%d partKind=%d partPresent=%d partRuntimeClass=%@ expectedPartClassAvailable=%d partExact=%d rawDataPresent=%d rawDataRuntimeClass=%@ contactsArray=%d rawCount=%lu indexMapPresent=%d indexMapRuntimeClass=%@ indexMapDictionary=%d indexMapCount=%lu partViewPresent=%d partViewRuntimeClass=%@ collectionPresent=%d delegateSame=%d selectionReady=%d shapeOnly=1 existingProductionGetterResultsOnly=1 diagnosticPrivateInvocation=0 diagnosticGetterInvoked=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 URLLogged=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 navigationMutated=0",
           ready,
           partGetterContract,
@@ -145,8 +146,9 @@
           collection != nil,
           collection != nil &&
             (id)collection.dataSource == (id)collection.delegate,
-          MFObservedOriginalQQCollectionSelect != NULL &&
-            MFObservedQQCollectionSelectAdmission);
+          [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+              isAdmittedForHookKind:
+                  MFPlatformQuickReplyHookKindQQCollectionSelection]);
     if (!ready) {
         return NO;
     }
@@ -443,8 +445,12 @@
           (unsigned long)visibleAvatarCount,
           (unsigned long)remoteAvatarCandidateCount,
           (unsigned long)nativeAvatarBindingCount,
-          MFObservedQQAvatarListBindAdmission,
-          MFObservedQQAvatarLoadAdmission,
+          [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+              isAdmittedForHookKind:
+                  MFPlatformQuickReplyHookKindQQAvatarListBind],
+          [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+              isAdmittedForHookKind:
+                  MFPlatformQuickReplyHookKindQQAvatarLoad],
           (unsigned long)unsupportedClassCount,
           (unsigned long)invalidIdentityCount,
           (unsigned long)invalidRowCount,
@@ -650,7 +656,7 @@
         }
         id nickname = MFQQDisplayInvokeObjectGetter(
             contact, contactClass, peerNameSelector, peerNameImplementation);
-        session.nickname = MFObservedNormalizedNickname(nickname);
+        session.nickname = MFQuickReplyNormalizedNickname(nickname);
         session.nativeAnchor = contact;
         session.connectorAnchor = part;
         session.listController = controller;
@@ -691,7 +697,7 @@
         id localPath = MFQQDisplayInvokeObjectGetter(
             contact, contactClass, NSSelectorFromString(@"avatarPath"),
             avatarPathImplementation);
-        avatarData = MFObservedAvatarDataFromLocalPath(localPath);
+        avatarData = MFQuickReplyAvatarDataFromLocalPath(localPath);
         if (avatarData.length == 0 && memoryImplementation != NULL) {
             id image = MFQQDisplayInvokeAvatarValue(
                 avatarServiceClass,
@@ -701,7 +707,7 @@
                 session.qqAvatarProviderType, session.qqAvatarProviderSize,
                 session.qqAvatarProviderShape);
             if ([image isKindOfClass:UIImage.class]) {
-                avatarData = MFObservedNormalizedAvatarData(image);
+                avatarData = MFQuickReplyNormalizedAvatarData(image);
             }
         }
         if (avatarData.length == 0 && providerPathImplementation != NULL) {
@@ -712,7 +718,7 @@
                 providerPathImplementation, session.qqAvatarProviderIdentity,
                 session.qqAvatarProviderType, session.qqAvatarProviderSize,
                 session.qqAvatarProviderShape);
-            avatarData = MFObservedAvatarDataFromLocalPath(providerPath);
+            avatarData = MFQuickReplyAvatarDataFromLocalPath(providerPath);
         }
         if (avatarData.length > 0 &&
             avatarData.length <= MFQuickReplyAvatarByteLimit) {
@@ -830,7 +836,7 @@
 - (BOOL)observeQQAvatarListBindForView:(id)view
                                 peerUIN:(id)peerUIN
                                chatType:(int)chatType {
-    NSString *peerValue = MFObservedStringFromValue(peerUIN);
+    NSString *peerValue = MFQuickReplyStringFromValue(peerUIN);
     NSUInteger contactMatchCount = 0;
     NSDictionary<NSString *, id> *identitySources =
         MFObservedQQAvatarIdentitySourcesForBinding(
@@ -844,8 +850,10 @@
     if (identitySources != nil) {
         [context addEntriesFromDictionary:identitySources];
     }
-    objc_setAssociatedObject(view, MFObservedQQAvatarBindingContextKey,
-        [context copy], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+        setAssociationValue:[context copy]
+        forView:view
+        kind:MFPlatformQuickReplyHookAssociationKindQQAvatarBindingContext];
     NSString *peerClass = peerUIN == nil ? @"" :
         NSStringFromClass([peerUIN class]);
     NSString *signature = [NSString stringWithFormat:
@@ -880,11 +888,13 @@
                                size:(int64_t)size
                               shape:(int64_t)shape
                           parameter:(id)parameter {
-    NSDictionary *context = objc_getAssociatedObject(
-        view, MFObservedQQAvatarBindingContextKey);
+    NSDictionary *context =
+        [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
+            associationValueForView:view
+            kind:MFPlatformQuickReplyHookAssociationKindQQAvatarBindingContext];
     NSString *boundPeer = [context[@"peerValue"]
         isKindOfClass:NSString.class] ? context[@"peerValue"] : nil;
-    NSString *identityValue = MFObservedStringFromValue(identity);
+    NSString *identityValue = MFQuickReplyStringFromValue(identity);
     NSNumber *chatType = [context[@"chatType"]
         isKindOfClass:NSNumber.class] ? context[@"chatType"] : nil;
     BOOL identityMatchesBoundPeer = identityValue.length > 0 &&

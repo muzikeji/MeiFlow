@@ -1,6 +1,6 @@
 # MeiFlow 当前业务合同
 
-核对日期：2026-09-16；当前工作树候选为 `0.8.8-333`。本文从当前 Registry、Service、Presenter、QuickReply 和 Barrage 代码整理，日期验证文件只作为历史证据。
+核对日期：2026-09-19；当前工作树候选为 `0.8.8-340`。本文从当前 Registry、Router、Worker、Service façade、Presenter、QuickReply 和 Barrage 代码整理，日期验证文件只作为对应候选证据。338/339 状态修复见 [`AUDIT-2026-09-19-OFFLINE-STABILIZATION.md`](AUDIT-2026-09-19-OFFLINE-STABILIZATION.md)，340 横屏几何修复见 [`AUDIT-2026-09-19-LANDSCAPE-COLD-MINI.md`](AUDIT-2026-09-19-LANDSCAPE-COLD-MINI.md)。
 
 ## 小窗角色
 
@@ -11,11 +11,15 @@
 | EdgeHidden | 临时隐藏在边缘的角色 | 全局最多一个；胶囊点击/拖动恢复 |
 | WorkspaceFull | 系统 Workspace 中的全屏 Scene | retained 记录不占浮动槽位 |
 
-Lightweight、Mini、EdgeHidden 是三个业务角色，不是一个可任意连续缩放的列表。视觉上允许在角色之间连续过渡，但 Registry 只有在角色计划执行完成后才提交稳定角色。
+Lightweight、Mini、EdgeHidden 是三个业务角色，不是一个可任意连续缩放的列表。视觉上允许在角色之间连续过渡，但 Registry 只有在角色计划执行完成后才提交稳定角色。Lightweight 的稳定输入所有者是 lightweight 白条/double-tap owner；MiniShield 的稳定输入所有者才是 Mini recognizer。Mini target 为空时不得反过来要求 Mini owner armed。
+
+Preferences 不属于通用 App 小窗 admission；其注入分支只负责 Settings 图标 hook，避免为设置页启动 Scene/Lifecycle/Keyboard/Barrage client。通用 SmallWindow 的真实 App Scene 合同仍由 SpringBoard 侧请求和当前目标 App 的正常 UIKit admission 负责。
 
 ## 打开和角色交换
 
-普通打开先由 Root Service 生成稳定操作 ID，再由 Registry 生成计划。Worker 按 exact bundle、Scene、handle、process 和 owner 事实执行；打开成功必须经过 Surface readiness 和稳定角色同步。排队回放保持原操作 ID，通知或外部关联 ID 不能代替它。
+普通打开先由 Router/Service façade 生成稳定操作 ID，再由 Registry 生成计划。Worker Execution 按 exact bundle、Scene、handle、process 和 owner 事实执行；打开成功必须经过 Surface readiness 和稳定角色同步。排队回放保持原操作 ID，通知或外部关联 ID 不能代替它。
+
+Surface readiness 只接受内部可见路径上的 client candidate/content layer；hidden/alpha-zero UIView 祖先和 hidden/opacity-zero CALayer 祖先都否决其子孙证据。staging root 是否 reveal 是外层 Presenter 合同，不能在 descendant probe 重复判断。WorkspaceFull/keepalive retained session 只保存在 Router canonical map；exact identity 可以跨 Worker teardown 保留，mismatch 和普通关闭必须清理。
 
 当 Lightweight、Mini 已被占用时，Service 先完成必要的旧角色清理，再重算计划；旧角色的迟到视觉回调不能覆盖新目标。必要清理失败时保留失败结果，不把“动画结束”直接写成角色提交成功。
 
@@ -28,6 +32,10 @@ Lightweight、Mini、EdgeHidden 是三个业务角色，不是一个可任意连
 ```
 
 全屏缩小只提交到 Mini；如果已有 Mini，先按角色计划退休旧 Mini，再执行当前全屏 App 的 Mini 目标。具体输入/视觉合同见[当前动画合同](history/ANIMATION-DIAGNOSTICS-2026-09-11.md)。
+
+竖屏无历史纵向覆盖时的 Mini 默认位于左上或右上；340 将横屏 fresh Mini entry 也固定为物理左上或右上，不再复用历史底部 Y。左右侧仍按手势 pending side、已持久化侧、当前 Lightweight 所在侧的优先级选择。进入后用户可以继续纵向拖动；已存在 Mini 的取消、Edge 恢复和角色事务失败回滚显式保留当前 Y，restore disposition 只消费一次，不能污染下一次 fresh entry。本次没有全局重写竖屏的持久化规则。
+
+Direct Cold 等待画面采用 SpringBoard 针对目标 Scene 返回的原生 placeholder UIView，而不是 MeiFlow 自绘 LaunchScreen、截图或图标卡。MeiFlow 只请求、等比承载、禁止输入并在 live client layer ready 后移除它。其内部视觉来源由系统 provider 决定，不能承诺一定是目标 App storyboard。物理 display 已横屏且 UIKit display→root mapping 可解析时，root/Scene 仍为竖屏本地坐标或方向 API 暂时冲突不能再让 placeholder 先按竖屏 Lightweight scale 显示再重排。
 
 ## 轻量白条动作
 
@@ -43,16 +51,24 @@ Lightweight、Mini、EdgeHidden 是三个业务角色，不是一个可任意连
 
 ## Dock、未读和空列表
 
-微信和 QQ 的 live-v2 publication、selection、unread 和 activation ACK 各自隔离；抖音的 legacy publication 不等价于 live-v2。抖音当前 `sessionsByIdentity.count == 0` 或 `records.count == 0` 会停止发布，这不是微信/QQ 的权威空列表语义。
+微信和 QQ 的 live-v2 publication、selection、unread 和 activation ACK 各自隔离；抖音的 legacy publication 不等价于 live-v2。微信原生成员和真实头像 readiness 分离：metadata-only 成员仍可保留在内部 identity/membership 记录，Dock 视觉等待真实头像；当前 `avatarUnavailableCount > 0` 使 display projection 判定为未就绪并驱动 SessionInventoryProbe 的有界重试，但 Producer 仍提交 metadata-only items，activation 能力仍由 native route readiness 决定。约 3 秒 retention/invalidate 是 invalid native candidates 的路径，不是头像缺失本身。冷启动 contact/avatar 暂未 ready 时继续同一代的有界 inventory round。抖音首次启动的 raw empty 仍是未就绪；只有已有成功 full-commit 证据、且由 native update 触发的确定空字典才可作为 authoritative-empty 清理。
 
 `processGeneration` 表示 App 进程生命周期，不是账号生命周期。当前业务仍是单账号合同，没有现役的多账号切换隔离。
 
+UIKit host 选择由 QuickReply visible-surface、Scene publisher 和 Barrage 共用 `MFSceneHostSelectionResult`：结果包含 Scene/window identity、key/fallback 计数、ambiguity 和失败原因。多个 active key window 或（没有唯一 key 时）多个 normal fallback 统一拒绝，不按 connectedScenes 枚举顺序绑定 host。QQ remote-notification passive probe 与 GlobalDock activation 仍保留自己的导航/被动 surface chooser，当前只能把它们视为待统一的生产边界，不能承诺所有 QuickReply 路径都已具备同一 host 合同。
+
+SmallWindow 的 exact bundle/Scene/handle/process/generation/owner/phase 比较由无副作用 `MFSmallWindowIdentityValidator` 提供结构化结果；各阶段仍必须继续执行自己的 registry、surface、presenter、request 和 owner-transfer 条件，validator 不是新的通用状态机。
+
 ## 弹幕和媒体
 
-Barrage 只在系统确认的目标 App 全屏横屏资格成立时渲染，在 Lightweight、Mini、EdgeHidden、交接或资格撤销时清理当前和排队事件。它不创建第二个 App window，也不拥有 SmallWindow Scene。
+Barrage 只在系统确认的目标 App 全屏横屏资格成立时渲染，在 Lightweight、Mini、EdgeHidden、交接、资格撤销、竖屏、窗口替换或 geometry invalidation 时清理当前和排队事件。短暂没有 host window 时只清理视觉、保留队列最多 3 秒并重试；事件超过 TTL 才丢弃。事件只有在 host/eligibility 通过后才进入 recent 去重集合。它不创建第二个 App window，也不拥有 SmallWindow Scene。
+
+微信 inventory 的坏条目与短暂 ABI 不完整也不是同一状态：已有确认 publication 时保留 3 秒，但 activation 暂时不可用，之后仍未恢复才 invalidate。通知 lookup 中，publication in-flight 或 confirmed available empty 用 `not-found` 保留原 request 等待更高 revision；never-ready 和 confirmed unavailable 仍以 `not-ready` 终结，过期或 generation replacement 不得复活。抖音只有在完整 inventory 成功、计数对齐和分页结束后才允许 final-full 清理；可证明的完整空集合才走 authoritative-empty。
+
+抖音 full-load 失败会在当前进程代际内进行最多三次指数退避；进程代际替换会使旧 retry 失效。bootstrap 后每个 native chat update 都推进 refresh revision；load 期间的新 update 使旧 completion 失效并在当前 load 收束后启动最新 revision。稳态刷新保留上一 publication，不发布 current-prefix 半成品。失败 retry 不会生成 final-full，也不会把不完整数据升级成 authoritative-empty。
 
 媒体 target 只在 `mediaserverd` 中读取 SpringBoard 当前有效相机范围；文件存在、旧缓存或历史日志不能代替当前打开/角色事实。
 
 ## 证据边界
 
-源码接线、纯逻辑测试、包构建、同候选设备日志和私有 ABI 观察必须分别报告。333 已在本轮通过完整离线测试；最终包构建身份见 [`BASELINE.md`](BASELINE.md)。同候选设备视频复测尚未完成；330/331 的设备或包证据不能外推到 332。
+源码接线、纯逻辑测试、包构建、同候选设备日志和私有 ABI 观察必须分别报告。当前默认 Xcode license 已接受，340 工作树已在默认工具链下完成完整离线测试、Final 构建和包结构核对；旧 334 安装/reload/UUID 日志只作为历史设备证据，不能外推到 340。横屏冷启动和 Mini 位置仍需在安装 340 后进行设备复测。

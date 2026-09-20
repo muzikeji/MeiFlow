@@ -31,8 +31,8 @@ for required in \
     'peerUINEvidence.dynamicContractReady' \
     'chatTypeEvidence.dynamicContractReady' \
     object_getClass \
-    MFObservedStringFromValue \
-    MFObservedIdentityComponent; do
+    MFQuickReplyStringFromValue \
+    MFQuickReplyIdentityComponentIsValid; do
     grep -Fq "$required" "$MF_IDENTITY" ||
         fail "211 dynamic identity resolver is missing: $required"
 done

@@ -717,7 +717,13 @@
 
         BOOL mountedRestored = YES;
         if (mountedCoordinator.state == MFSmallWindowStateLightweight) {
+            [mountedWorker.context.presenter
+                setNextMiniEntryRestoresExistingCenter];
             mountedRestored = [mountedCoordinator minimizeWithError:&localError];
+            if (!mountedRestored) {
+                [mountedWorker.context.presenter
+                    clearPendingMiniAnchorOverride];
+            }
         }
         mountedRestored = mountedRestored &&
             mountedCoordinator.state == MFSmallWindowStateMini;
@@ -823,8 +829,13 @@
     beginInputBatch();
     NSError *mountedRollbackError = nil;
     NSError *interactiveRollbackError = nil;
+    [mountedWorker.context.presenter
+        setNextMiniEntryRestoresExistingCenter];
     BOOL mountedUIRolledBack = [mountedCoordinator
         minimizeWithError:&mountedRollbackError];
+    if (!mountedUIRolledBack) {
+        [mountedWorker.context.presenter clearPendingMiniAnchorOverride];
+    }
     BOOL interactiveUIRolledBack = [interactiveCoordinator
         restoreLightweightWithError:&interactiveRollbackError];
     NSError *registryRollbackError = nil;
@@ -1448,7 +1459,13 @@
                         restoreMinimizedWithError:&localError];
                 } else if (coordinator.state ==
                         MFSmallWindowStateLightweight) {
+                    [worker.context.presenter
+                        setNextMiniEntryRestoresExistingCenter];
                     uiRestored = [coordinator minimizeWithError:&localError];
+                    if (!uiRestored) {
+                        [worker.context.presenter
+                            clearPendingMiniAnchorOverride];
+                    }
                 }
             } else if (originalPresentation ==
                     MFSmallWindowSessionPresentationEdgeHidden) {
@@ -1606,6 +1623,9 @@
         self.pendingInitialMiniBundleIdentifier = nil;
     }
     self.workersByBundle[bundleIdentifier] = worker;
+    if (worker.workerComponent != nil) {
+        [self.routerComponent registerWorker:worker.workerComponent];
+    }
     worker.context.operationRequestIdentifier = operationIdentifier;
     worker.context.notificationRequestIdentifier = requestIdentifier;
     [self stageNotificationConversationIdentifier:conversationIdentifier
@@ -1759,8 +1779,16 @@
     BOOL sourceRestored = NO;
     NSError *sourceRestoreError = nil;
     if (!committed) {
-        BOOL presenterRestored = coordinator.state == MFSmallWindowStateMini ||
-            [coordinator minimizeWithError:&sourceRestoreError];
+        BOOL presenterRestored = coordinator.state == MFSmallWindowStateMini;
+        if (!presenterRestored) {
+            [worker.context.presenter
+                setNextMiniEntryRestoresExistingCenter];
+            presenterRestored = [coordinator
+                minimizeWithError:&sourceRestoreError];
+            if (!presenterRestored) {
+                [worker.context.presenter clearPendingMiniAnchorOverride];
+            }
+        }
         sourceRestored = presenterRestored &&
             [self synchronizeRecordForWorker:worker
                 presentation:MFSmallWindowSessionPresentationMini] &&

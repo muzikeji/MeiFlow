@@ -22,12 +22,12 @@ helpers += '\n' + role_policy[cleanup_start:cleanup_end]
 
 external = (root / 'SmallWindow/Service/MFSmallWindowService+ExternalHandoff.inc').read_text()
 a = external.index('    BOOL routerWasIdle =', external.index('- (void)beginExternalPresenterTakeoverForWorker:'))
-b = external.index('    context.callbackGeneration += 1;', a)
+b = external.index('    context.surfaceLeaseGeneration += 1;', a)
 destroy = (root / 'SmallWindow/Service/MFSmallWindowService+RoleContracts.inc').read_text()
 claim = destroy.index('    record.transitionInFlight = YES;', destroy.index('- (void)invalidateWorkerForDestroyedScene:'))
 claimEnd = destroy.index('    NSIndexSet *pendingDestroyedIndexes', claim)
 da = destroy.index('    // This exact Scene no longer exists.', claimEnd)
-db = destroy.index('    context.callbackGeneration += 1;', da)
+db = destroy.index('    context.surfaceReadinessGeneration += 1;', da)
 source = (root / 'tests/MFSmallWindowNotificationOutcomeWiringTests.m.in').read_text()
 owner_properties = '''@property BOOL routerTransitionRequiresGeneration;
 @property NSUInteger routerTransitionGeneration;
@@ -47,7 +47,10 @@ owner_methods = '''- (void)reconcileKeyboardExternalizationStateForReason:(NSStr
 }
 '''
 source = source.replace('/* OWNER_CLAIM_PROPERTIES */', owner_properties).replace('/* OWNER_CLAIM_METHODS */', owner_methods)
-source = source.replace('/* EXTERNAL_CLAIM */', external[a:b]).replace('/* DESTROY_CLAIM */', destroy[claim:claimEnd]+destroy[da:db])
+source = source.replace(
+    '/* EXTERNAL_CLAIM */',
+    external[a:b] + '\n    (void)takeoverCallbackGeneration;'
+).replace('/* DESTROY_CLAIM */', destroy[claim:claimEnd]+destroy[da:db])
 (out / 'outcome.m').write_text(source.replace('/* PRODUCTION */', helpers + admission + activation))
 PY
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \

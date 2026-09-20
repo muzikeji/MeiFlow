@@ -132,7 +132,6 @@ MFWeChatDisplayCapabilityDescriptors(void) {
             return safe[@(key)].pointerValue != NULL;
         };
         _inventoryReady =
-            has(MFWeChatDisplayCapabilityDefaultCenter) &&
             has(MFWeChatDisplayCapabilityContextGetService) &&
             has(MFWeChatDisplayCapabilityWrapperMethodSignature) &&
             has(MFWeChatDisplayCapabilitySessionCount) &&
@@ -164,6 +163,17 @@ MFWeChatDisplayCapabilityDescriptors(void) {
                 [descriptor[@"imagePolicy"] unsignedIntegerValue],
             descriptor[@"diagnosticOffset"], &implementation);
         NSNumber *key = descriptor[@"key"];
+        // Nickname ownership moved between the injected MiYou image and the
+        // WeChat image. Keep the historical descriptor above, but admit the
+        // current app-owned CContact implementation through the same runtime
+        // capability contract when the legacy image is absent.
+        if (implementation == NULL &&
+            [key unsignedIntegerValue] == MFWeChatDisplayCapabilityNickname) {
+            decision = MFABICapabilityResolve(
+                @"CContact", @"m_nsNickName", NO, @"CContact",
+                @"@16@0:8", 2, @"WeChat",
+                MFABICapabilityImagePolicyExact, nil, &implementation);
+        }
         decisions[key] = decision ?: @{};
         if (implementation != NULL) {
             implementations[key] = [NSValue valueWithPointer:

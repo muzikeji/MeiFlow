@@ -42,7 +42,6 @@ int main(void) {
                  @"WeChat capability keys are not unique");
 
         NSArray *inventoryKeys = @[
-            @(MFWeChatDisplayCapabilityDefaultCenter),
             @(MFWeChatDisplayCapabilityContextGetService),
             @(MFWeChatDisplayCapabilityWrapperMethodSignature),
             @(MFWeChatDisplayCapabilitySessionCount),
@@ -81,7 +80,7 @@ int main(void) {
         MFAssert(inventoryOnly.inventoryReady &&
                  !inventoryOnly.nicknameReady &&
                  !inventoryOnly.avatarReady,
-                 @"nickname/avatar incorrectly gate WeChat inventory");
+                 @"context root incorrectly gates WeChat leaf inventory");
         puts("MFWeChatDisplayCapabilityRegistry tests passed");
     }
     return 0;

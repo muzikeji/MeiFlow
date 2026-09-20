@@ -13,7 +13,10 @@ service=(root/'SmallWindow/Service/MFSmallWindowService.m').read_text()
 marker='- (void)replacePresenter:'
 helper=''
 if marker in service:
- a=service.index(marker); b=service.index('\n}\n',a)+3;helper=service[a:b]
+ a=service.index(marker)
+ direct=service.index('- (void)replacePresenterDirect:',a)
+ b=service.index('\n}\n',direct)+3
+ helper=service[a:b]
 head=r'''#import <Foundation/Foundation.h>
 #include <assert.h>
 static NSMutableArray *events;
@@ -49,7 +52,25 @@ static __attribute__((unused)) BOOL MFQuickReplyBundleOwnsDock(NSString *bundle)
 '''
 body=head+setter+'\n@end\n'
 if helper:
- body+='@interface AuditService:NSObject\n@end\n@implementation AuditService\n'+helper+'\n@end\n'
+ body+='''@interface MFSmallWindowWorkerExecution:NSObject
+- (BOOL)replacePresenter:(id)p inContext:(id)c reason:(id)r;
+@end
+@interface MFSmallWindowWorker:NSObject
+@property(nonatomic,strong) MFSmallWindowWorkerExecution *execution;
+@property(nonatomic,strong) MFSmallWindowSessionContext *context;
+- (BOOL)replacePresenter:(id)p inContext:(id)c reason:(id)r;
+@end
+@interface AuditService:NSObject
+@property(nonatomic,strong) MFSmallWindowWorker *workerComponent;
+@end
+@implementation MFSmallWindowWorkerExecution
+- (BOOL)replacePresenter:(id)p inContext:(id)c reason:(id)r {(void)p;(void)c;(void)r;return NO;}
+@end
+@implementation MFSmallWindowWorker
+- (BOOL)replacePresenter:(id)p inContext:(id)c reason:(id)r {(void)p;(void)c;(void)r;return NO;}
+@end
+@implementation AuditService
+'''+helper+'\n@end\n'
 body+=r'''int main(void) { @autoreleasepool {
  events=[NSMutableArray new]; MFSmallWindowSessionContext *c=[MFSmallWindowSessionContext new];c.bundleIdentifier=@"test.platform";c.transitionInFlight=YES;
  MFSmallWindowShellPresenter *first=[MFSmallWindowShellPresenter new];c.presenter=first;

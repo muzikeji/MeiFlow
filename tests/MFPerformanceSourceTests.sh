@@ -15,6 +15,7 @@ MF_BRIDGE="$MF_PROJECT_DIR/Runtime/MFInterprocessBridgeCore.m"
 MF_FOREGROUND="$MF_PROJECT_DIR/Barrage/MFForegroundBarrageClient.m"
 MF_SCENE_PUBLISHER="$MF_PROJECT_DIR/Barrage/MFAppSceneStatePublisher.m"
 MF_ABI_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
+MF_HOOK_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyHookCoordinator.m"
 
 fail() {
     echo "MFPerformanceSourceTests failed: $1" >&2
@@ -129,7 +130,7 @@ contains "$MF_SCENE_PUBLISHER" 'if (!changed && !forceRefresh && [MFSceneStateBr
     fail 'capability shadow must retain one diagnostic resolver call site'
 [ "$(grep -Fc 'abi-capability-190 event=shadow' "$MF_ABI_DIAGNOSTIC")" -eq 1 ] ||
     fail 'capability shadow must retain one diagnostic log call site'
-[ "$(grep -Fc 'MSHookMessageEx(baseController, @selector(viewDidAppear:)' "$MF_PLATFORM_ADAPTER")" -eq 1 ] ||
+[ "$(grep -Fc 'MSHookMessageEx(UIViewController.class, @selector(viewDidAppear:)' "$MF_HOOK_COORDINATOR")" -eq 1 ] ||
     fail 'capability shadow must not add a UIViewController hook install'
 
 echo "MFPerformanceSourceTests passed"

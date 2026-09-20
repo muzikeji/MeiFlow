@@ -3,6 +3,7 @@
 #define NSLog(...) ((void)0)
 /* CONSTANTS */
 static BOOL ready;
+static BOOL displayProjectionReady;
 static NSUInteger invalidations;
 static NSString *const UIApplicationDidBecomeActiveNotification=@"TestDidBecomeActive";
 @interface Task:NSObject
@@ -18,10 +19,17 @@ static BOOL MFInventoryHostMatches(void){return YES;}
 @interface MFWeChatLiveDisplayProducer:NSObject
 + (instancetype)sharedProducer;
 - (void)invalidateInventory;
+- (BOOL)publishInventoryCandidates:(NSArray *)candidates
+ capabilities:(id)capabilities routeManagerProxy:(id)routeManagerProxy;
 @end
 @implementation MFWeChatLiveDisplayProducer
 + (instancetype)sharedProducer{static id p;if(!p)p=[self new];return p;}
 - (void)invalidateInventory{invalidations++;}
+- (BOOL)publishInventoryCandidates:(NSArray *)candidates
+ capabilities:(id)capabilities routeManagerProxy:(id)routeManagerProxy {
+ (void)candidates;(void)capabilities;(void)routeManagerProxy;
+ return displayProjectionReady;
+}
 @end
 @interface Probe:NSObject
 @property BOOL started,invocationFinished,eventRefreshScheduled;
@@ -42,6 +50,9 @@ static BOOL MFInventoryHostMatches(void){return YES;}
  BOOL allContracts=ready;
  /* NOT_READY */
  BOOL identityMappingComplete=ready;
+ BOOL displayProjectionReady=identityMappingComplete ?
+  [[MFWeChatLiveDisplayProducer sharedProducer]
+   publishInventoryCandidates:@[] capabilities:nil routeManagerProxy:nil] : NO;
  if(identityMappingComplete)self.readyAttempts++;
  /* RUN_COMPLETION */
 }
@@ -52,6 +63,7 @@ static void Run(NSUInteger index){
 }
 int main(int argc,const char **argv){@autoreleasepool{
  assert(argc==2);NSString *mode=@(argv[1]);tasks=[NSMutableArray new];
+ displayProjectionReady=YES;
  Probe *p=[Probe new];p.attempts=[NSMutableArray new];
  if([mode isEqual:@"old-final"] || [mode isEqual:@"startup-overlap"]){
   if([mode isEqual:@"startup-overlap"])[p start];
@@ -77,6 +89,17 @@ int main(int argc,const char **argv){@autoreleasepool{
   assert(p.invocationFinished && [p.attempts isEqual:(@[@0,@1,@2,@3,@4,@5])] && invalidations==6 && p.readyAttempts==0);
   ready=YES;[p applicationDidBecomeActive:nil];assert(tasks.count==1);Run(0);
   assert(p.readyAttempts==1 && p.attempts.count==7 && [p.attempts.lastObject isEqual:@0] && tasks.count==0);
+ }else if([mode isEqual:@"contact-recovery"] || [mode isEqual:@"avatar-recovery"]){
+  p.started=YES;ready=YES;displayProjectionReady=NO;
+  [p requestRefreshForReason:@"cold-start"];
+  Run(0);
+  assert(!p.invocationFinished && tasks.count==1 &&
+      "exact identity with a transient contact/avatar miss must keep the bounded round alive");
+  displayProjectionReady=YES;
+  Run(0);
+  assert(p.invocationFinished && tasks.count==0 &&
+      [p.attempts isEqual:(@[@0,@1])] &&
+      "resource recovery must complete without a foreground/unread/connection event");
  }else abort();
  printf("PASS WeChat inventory round %s\n",mode.UTF8String);
 }}

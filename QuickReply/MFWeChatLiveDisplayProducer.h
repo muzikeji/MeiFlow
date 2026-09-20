@@ -10,7 +10,10 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, readonly) NSString *processGeneration;
 
 - (BOOL)start;
-- (void)publishInventoryCandidates:
+/// Publishes native membership immediately. Returns YES only when every exact
+/// member also has a real avatar and the display projection was submitted;
+/// NO keeps the caller's existing bounded inventory round alive.
+- (BOOL)publishInventoryCandidates:
     (NSArray<NSDictionary<NSString *, id> *> *)candidates
                          capabilities:
     (MFWeChatDisplayCapabilityRegistry *)capabilities

@@ -156,7 +156,21 @@ MFWeChatProbeCandidateContracts(void) {
     return @[
         @{@"class": @"MMServiceCenter", @"selector": @"defaultCenter"},
         @{@"class": @"MMServiceCenter", @"selector": @"getService:"},
+        // Context-root discovery is metadata-only. These candidates are
+        // intentionally not invoked here; the inventory probe must first
+        // validate owner, type, image, and returned object class.
+        @{@"class": @"MMServiceCenter", @"selector": @"initWithContext:"},
+        @{@"class": @"MMContextManager", @"selector": @"defaultManager"},
+        @{@"class": @"MMContextManager", @"selector": @"activeUserContext"},
+        @{@"class": @"MMContextManager", @"selector": @"allContexts"},
+        @{@"class": @"MMContextManager", @"selector": @"contextByUin:"},
         @{@"class": @"MMContext", @"selector": @"getService:"},
+        @{@"class": @"MMContext", @"selector": @"currentContext"},
+        @{@"class": @"MMContext", @"selector": @"lastContext"},
+        @{@"class": @"MMContext", @"selector": @"rootContext"},
+        @{@"class": @"MMContext", @"selector": @"activeUserContext"},
+        @{@"class": @"MMContext", @"selector": @"serviceCenter"},
+        @{@"class": @"MMContext", @"selector": @"mainController"},
         @{@"class": @"MMServiceWrapper", @"selector": @"GetSessionCount"},
         @{@"class": @"MMServiceWrapper", @"selector": @"GetSessionAtIndex:"},
         @{@"class": @"MMServiceWrapper", @"selector": @"methodSignatureForSelector:"},

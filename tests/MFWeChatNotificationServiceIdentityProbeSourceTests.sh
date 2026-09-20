@@ -64,7 +64,7 @@ grep -Fq '#import "QuickReply/MFWeChatNotificationServiceIdentityProbe.h"' \
     "$MF_TWEAK" || fail 'the composition root does not import the WeChat identity producer'
 
 MF_EXTENSION_REGION=$(sed -n \
-    '/MFWeChatNotificationServiceProcessIdentityMatches/,/MFShouldStartForegroundClient/p' \
+    '/MFWeChatNotificationServiceProcessIdentityMatches/,/MFShouldStartApplicationSceneClient/p' \
     "$MF_TWEAK")
 printf '%s\n' "$MF_EXTENSION_REGION" | grep -Fq \
     'MFWeChatNotificationServiceIdentityProbe sharedProbe' ||

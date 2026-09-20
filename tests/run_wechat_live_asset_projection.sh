@@ -7,7 +7,7 @@ MF_OUTPUT=$(mktemp -d /private/tmp/mf-wechat-asset-projection.XXXXXX)
 trap 'rm -rf "$MF_OUTPUT"' EXIT HUP INT TERM
 python3 - "$MF_PROJECT_DIR" "$MF_OUTPUT/test.m" <<'PY'
 from pathlib import Path
-import os, subprocess, sys
+import os, re, subprocess, sys
 root, output = map(Path,sys.argv[1:])
 path='QuickReply/MFWeChatLiveDisplayProducer.m'
 ref=os.environ.get('MF_LIVE_ASSET_BASELINE')
@@ -15,6 +15,14 @@ s=subprocess.check_output(['git','show',f'{ref}:{path}'],cwd=root,text=True) if 
 a=s.index('    NSUInteger avatarCacheEvicted =')
 b=s.index('    NSString *inventorySelectionToken',a)
 block=s[a:b]
+# The production method now returns display readiness to the bounded inventory
+# round. This fixture owns a void projection method and only exercises the
+# producer's membership/asset invalidation decision, so preserve the same
+# early-return control flow without importing the caller-facing return value.
+block=re.sub(
+    r'return MFWeChatDisplayProjectionReady\(\s*invalidCandidates,\s*avatarUnavailable,\s*NO\);',
+    'return;', block)
+block=block.replace('return NO;', 'return;')
 output.write_text('''#import <Foundation/Foundation.h>
 #import "MFWeChatLiveDisplayItemBuilder.h"
 #include <assert.h>

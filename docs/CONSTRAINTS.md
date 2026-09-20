@@ -1,6 +1,6 @@
 # MeiFlow 长期开发约束
 
-更新日期：2026-09-13
+更新日期：2026-09-19
 适用范围：源码、配置、测试、文档、构建、设备取证、发布和 Git 操作
 
 本文只保存跨候选持续生效的规则。当前实现见 [ARCHITECTURE.md](ARCHITECTURE.md)，当前动画合同见 [ANIMATION-DIAGNOSTICS-2026-09-11.md](history/ANIMATION-DIAGNOSTICS-2026-09-11.md)，当前问题见 [DEVELOPMENT.md](DEVELOPMENT.md)，失败方向见 [PITFALLS.md](PITFALLS.md)。包序号、SHA、临时目录、一次性日志时间线和旧候选状态不得写入本文。
@@ -54,7 +54,7 @@
 ## 3. 注入与启动
 
 - 当前 filter 允许 `SpringBoard + com.apple.UIKit` 广注入，并精确加入 `com.tencent.mqq.notificationService` 和 `com.tencent.xin.WeChatNotificationServiceExtension`。`%ctor` 必须维持按进程窄启动；两个 extension 分支均必须在任何普通 App/runtime 启动前返回。
-- 普通 App 只启动 Barrage/Scene/Keyboard client；不得启动 SpringBoard server 或 SmallWindow Service。
+- 普通非 Preferences UIKit App 只启动 Barrage/Scene/Keyboard client；Preferences 只安装设置图标 hook，不得因为设置页注入而启动通用 client；任何 App 都不得启动 SpringBoard server 或 SmallWindow Service。
 - QuickReply 平台入口必须同时校验 exact bundle、process name 和非 extension。
 - QQ/微信通知扩展必须校验 exact bundle、process 和 `.appex`，原始 handler 不重复转发；不得启动 Barrage、Keyboard、SmallWindow 或完整平台 runtime。
 - 主 App 是其 notification key material 的唯一 writer，extension 只读取该 material。合法输入下，extension 只在最终 notification content 的副本中追加 version/key ID/32-byte pseudonym；失败原样转发。不得把当前实现描述成只读 E0 或旧 dry-run。
@@ -106,7 +106,9 @@
 - QQ/微信 live-v2 snapshot 必须来自当前 App generation；SpringBoard 持久数据不能恢复为可点击当前头像。
 - 完整 snapshot 必须整体校验；任一 item 的 shape、Boolean、头像、handle、pseudonym 或 ordinal 无效时不得部分伪装成功。
 - in-flight publication 必须是 single-flight + pending replacement；新状态不能静默丢弃。
+- 微信 inventory 完成必须同时区分 identity mapping 与 display asset readiness。contact/avatar 暂未 ready 只能驱动有界、generation-bound recovery；不得删除 native membership、伪造头像或依赖永久 timer。notification lookup 的 confirmed available empty/in-flight 可以等待更高 revision，never-ready 和 confirmed unavailable 不得伪装为 authoritative empty。
 - 抖音 current-prefix 只能来自当前进程已完成 first-page 的 exact base-array native models，并逐项通过现有 identity/conversation/transfer 合同；不得从旧 Store 构造 session，不得调用未知 manager create/setup 或导航消息页。prefix 禁止清理缺失项；只有完整计数对齐且分页 exhausted 的 final-full 可以清理并收敛全部会话。两阶段必须共用同一 publication single-flight/pending。
+- 抖音首次 full commit 后的 native inventory update 仍必须推进平台专属 refresh revision。steady refresh 禁止发布 prefix 半成品；in-flight 更新必须使旧 completion 失效，确定空集合必须依赖历史 full-commit 证据。
 - 目标页面 settle 后才能正 ACK；timeout、generation replacement、未知 handle、合同不完整和返回栈异常都负 ACK。
 - 投影顺序固定为：平台黑名单过滤 → 一个固定项置顶 → 其余原生顺序 → 去重。
 - activation count、点击次数、selected 和 unread 不参与排序。
@@ -131,9 +133,12 @@
 - 启动占位只允许覆盖最终小窗卡片、不可交互；它不能截图 Home、遮住整屏或冒充 live Surface。
 - 已有 App 内容保持原生 Scene 几何；现有 Scene 恢复和首次 Scene 初始化各自按已核实合同处理 settings。Shell 只做 aspect-fit、显示基准转换和角色几何，不以变形/重排 App 内部内容解决方向问题。
 - `MFPassThroughWindow` 在明确交互区域外返回 `nil`；轻量系统 recognizer 独立消费窗外首个触摸序列，小白条首击即拥有输入。不得用透明全屏根视图或截图实现。原生内容、其他控件、键盘和系统界面各自拥有输入。
+- Lightweight 和 Mini 的输入 owner 必须分开：Lightweight 依赖 lightweight/bottom-double-tap owner 并要求 Mini target 为空；MiniShield 才要求 Mini owner armed。不得用一个角色的 owner 证明另一个角色稳定。
+- client Surface evidence 必须传播内部 UIView/CALayer 祖先的 hidden/alpha/opacity；staging root reveal 仍由外层 Presenter 合同负责。不得让隐藏容器下的 remote layer 证明 live，也不得因 root 尚在预热而提前否决内部 Surface。
 - 键盘使用独立 viewport、generation 和 exact Scene identity；不能继承整张 App 卡片 transform。
 - AppSwitcher、锁屏和系统 owner 变化必须撤销对应视觉/输入，但不能仅凭 key window 或窗口可见性猜测 authority。
 - 关闭先同步撤销视觉和输入，再执行异步 Scene 后台/保留事务；保持当前 Workspace，不打开历史 underlay 或 Home，不用固定延时隐藏代替关闭。
+- retained background task 只有 Router canonical map 一份；Worker façade 不拥有第二份存储。保存 exact retained session 后不得执行迁移前的 worker-side duplicate delete，普通关闭和 identity mismatch 仍必须清理 canonical entry。
 - 失败不得杀 App、销毁无法证明归属的系统 Scene、恢复黑 Shell或无条件拉起全屏 App。
 
 - 全屏缩小的目标角色由用户意图确定，当前为 Mini；空位只影响旧槽位退休，不把目标改为轻量。
@@ -150,6 +155,7 @@
 - 审查复现脚本可以把“故障成功复现”定义为退出 0，但必须在脚本/文档明确说明，不能混入产品通过统计。
 - 文档或纯注释改动只需链接/格式/事实核对和必要聚焦测试，不默认运行完整构建。
 - 发布候选在测试入口健康后运行一次完整 `tests/run.sh`、`git diff --check`、Final 构建和包审计。
+- `tests/run.sh` 是当前发布门槛；未被引用的历史/诊断 source script 不自动代表当前生产合同。发现旧脚本仍要求退役文件进入 Makefile 时，应先核对当前接线并修正文档/测试归属，不得为通过文本断言恢复已退役生产路径。
 - 完整离线通过不等于目标设备 E2E。
 
 ## 9. 文档

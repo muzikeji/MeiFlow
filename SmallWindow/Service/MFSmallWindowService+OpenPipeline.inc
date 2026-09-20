@@ -818,8 +818,8 @@
     [self.launcherController setHiddenForActiveWindow:NO];
 
     MFSmallWindowSessionContext *callbackContext = self.context;
-    callbackContext.callbackGeneration += 1;
-    NSUInteger callbackGeneration = callbackContext.callbackGeneration;
+    NSUInteger callbackGeneration = [self.workerComponent
+        advanceCallbackGeneration];
     MFSmallWindowSessionRecord *callbackRecord =
         [self.router.sessionRegistry recordForBundleIdentifier:
             callbackContext.bundleIdentifier];

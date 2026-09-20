@@ -83,7 +83,7 @@ for required in \
 done
 
 for required in \
-    MFObservedStringFromValue \
+    MFQuickReplyStringFromValue \
     'session.qqDisplayInventoryRevision ==' \
     self.qqDisplayInventoryRevision \
     session.qqAvatarBindingKnown \

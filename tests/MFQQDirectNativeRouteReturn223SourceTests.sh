@@ -7,6 +7,7 @@ MF_PIPELINE="$MF_PROJECT_DIR/QuickReply/MFQuickReplyActivationPipeline.inc"
 MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFGlobalDockActivationCoordinator.m"
 MF_COORDINATOR_HEADER="$MF_PROJECT_DIR/QuickReply/MFGlobalDockActivationCoordinator.h"
 MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
+MF_HOOK_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyHookCoordinator.m"
 MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/MFDouyinQuickReplyAdapter.inc"
 MF_WECHAT="$MF_PROJECT_DIR/QuickReply/MFWeChatConversationAdapter.m"
 
@@ -38,9 +39,9 @@ require "$MF_COORDINATOR" \
 require "$MF_COORDINATOR" \
     'event=native-route-context-prepared' \
     'the non-mutating preparation result is not observable'
-require "$MF_RUNTIME" 'MFObservedViewWillAppearHook' \
+require "$MF_HOOK_COORDINATOR" 'MFObservedViewWillAppearHook' \
     'QQ has no pre-render return observation'
-require "$MF_RUNTIME" '@selector(viewWillAppear:)' \
+require "$MF_HOOK_COORDINATOR" '@selector(viewWillAppear:)' \
     'the pre-render return observation is not installed'
 require "$MF_RUNTIME" 'restoreOriginIfNavigationWillRevealRoot:' \
     'QQ does not attempt to restore its origin before list display'

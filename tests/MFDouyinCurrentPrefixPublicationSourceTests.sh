@@ -60,11 +60,12 @@ printf '%s\n' "$MF_START_REGION" | grep -Fq \
 
 preflight_prefix_line=$(printf '%s\n' "$MF_START_REGION" |
     grep -nF 'prefixTrigger:@"preflight"' | head -n 1 | cut -d: -f1)
-page_start_line=$(printf '%s\n' "$MF_START_REGION" |
-    grep -nF 'self.douyinFullInventoryLoadStarted = YES;' |
+first_page_invocation_line=$(printf '%s\n' "$MF_START_REGION" |
+    grep -nF '    runPage();' |
     head -n 1 | cut -d: -f1)
-[ -n "$preflight_prefix_line" ] && [ -n "$page_start_line" ] &&
-    [ "$preflight_prefix_line" -lt "$page_start_line" ] ||
+[ -n "$preflight_prefix_line" ] &&
+    [ -n "$first_page_invocation_line" ] &&
+    [ "$preflight_prefix_line" -lt "$first_page_invocation_line" ] ||
     fail 'the initial prefix is not attempted before the first extra page'
 
 MF_COMMIT_REGION=$(sed -n \

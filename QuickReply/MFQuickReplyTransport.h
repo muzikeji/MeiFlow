@@ -54,9 +54,10 @@ typedef void (^MFQuickReplyClientRebindCompletion)(
 
 typedef void (^MFQuickReplyClientUnreadUpdateCompletion)(BOOL accepted);
 
-/// Legacy WeChat Store/rebind transport. It remains compiled and its
-/// SpringBoard bootstrap currently starts the per-platform transport server,
-/// but the current WeChat live-display producer and Dock use
+/// Retired legacy WeChat Store/rebind transport. It is kept for historical
+/// source fixtures and compatibility investigation, but it is not in the
+/// current MeiFlow Makefile and no production startup caller invokes it. The
+/// current WeChat live-display producer and Dock use
 /// MFPlatformQuickReplyTransport instead. New WeChat snapshot, unread, or
 /// activation code must not fall back to this channel. It deliberately does
 /// not share the Barrage port, buffers, schema, or libSandy profile.

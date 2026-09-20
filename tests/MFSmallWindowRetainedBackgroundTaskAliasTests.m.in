@@ -1,0 +1,262 @@
+#import <Foundation/Foundation.h>
+#include <assert.h>
+#import "MFSmallWindowSurfaceLease.h"
+
+@protocol MFHostedSceneSession <NSObject>
+@property(nonatomic,readonly) id sceneObject;
+@property(nonatomic,readonly) id sceneHandleObject;
+@property(nonatomic,readonly,copy) NSString *bundleIdentifier;
+@end
+
+@interface TestHostedSession : NSObject <MFHostedSceneSession>
+@property(nonatomic,strong) id sceneObject;
+@property(nonatomic,strong) id sceneHandleObject;
+@property(nonatomic,copy) NSString *bundleIdentifier;
+@property(nonatomic,copy) NSString *processToken;
+@end
+@implementation TestHostedSession @end
+
+static NSString *MFSmallWindowObjectToken(id value) {
+    return [value isKindOfClass:NSString.class] ? value : @"";
+}
+
+static NSString *MFSmallWindowSessionProcessToken(id value) {
+    return [value isKindOfClass:TestHostedSession.class]
+        ? ((TestHostedSession *)value).processToken : @"";
+}
+
+static NSUInteger const MFSmallWindowSessionPresentationNone = 0;
+
+@interface MFSmallWindowSessionContext : NSObject
+@property(nonatomic,strong) id<MFHostedSceneSession> workspaceFullRetainedSession;
+@property(nonatomic,assign) MFSmallWindowSurfaceLease surfaceLease;
+@property(nonatomic,assign) BOOL transitionInFlight;
+@property(nonatomic,strong) id coordinator;
+@property(nonatomic,strong) id activeWorkspaceHandoff;
+@property(nonatomic,assign) BOOL activeHostRevealed;
+@end
+@implementation MFSmallWindowSessionContext @end
+
+@interface MFSmallWindowSessionRecord : NSObject
+@property(nonatomic,copy) NSString *bundleIdentifier;
+@property(nonatomic,strong) MFSmallWindowSessionContext *sessionContext;
+@property(nonatomic,assign,getter=isTransitionInFlight) BOOL transitionInFlight;
+@property(nonatomic,assign) NSUInteger presentation;
+@property(nonatomic,assign) BOOL workspaceFullRetained;
+@property(nonatomic,copy) NSString *sceneToken;
+@property(nonatomic,copy) NSString *handleToken;
+@property(nonatomic,copy) NSString *processToken;
+@property(nonatomic,strong) id coordinator;
+@property(nonatomic,strong) id presenter;
+@property(nonatomic,strong) id openTransaction;
+@end
+@implementation MFSmallWindowSessionRecord @end
+
+@interface MFSmallWindowSessionRegistry : NSObject
+@property(nonatomic,strong) MFSmallWindowSessionRecord *record;
+- (BOOL)removeRecord:(MFSmallWindowSessionRecord *)record
+               error:(NSError **)error;
+@end
+@implementation MFSmallWindowSessionRegistry
+- (BOOL)removeRecord:(MFSmallWindowSessionRecord *)record
+               error:(NSError **)error {
+    (void)error;
+    assert(self.record == record);
+    self.record = nil;
+    return YES;
+}
+@end
+
+@interface MFSmallWindowService : NSObject
+@property(nonatomic,assign) BOOL routerMode;
+@property(nonatomic,strong) MFSmallWindowSessionContext *context;
+@property(nonatomic,strong) MFSmallWindowSessionRegistry *sessionRegistry;
+@property(nonatomic,strong) NSMutableDictionary<NSString *, MFSmallWindowService *> *workersByBundle;
+@property(nonatomic,strong) NSMutableDictionary<NSString *, id> *retainedBackgroundTasks;
+@property(nonatomic,copy) NSString *fullscreenTargetBundleIdentifier;
+@property(nonatomic,copy) NSString *pendingInteractiveReplacementBundleIdentifier;
+@property(nonatomic,copy) NSString *routerTransitionBundleIdentifier;
+- (void)retireWorkspaceFullRecordToBackgroundTask:
+    (MFSmallWindowSessionRecord *)record reason:(NSString *)reason;
+- (void)testTerminalKeepaliveForWorker:(MFSmallWindowService *)worker
+                                record:(MFSmallWindowSessionRecord *)record
+                                 event:(NSString *)event;
+- (void)testExternalTakeoverForWorker:(MFSmallWindowService *)worker
+                                record:(MFSmallWindowSessionRecord *)record
+                       expectedSession:(id<MFHostedSceneSession>)expectedSession
+                        expectedScene:(id)expectedScene
+                       expectedHandle:(id)expectedHandle
+                  expectedProcessToken:(NSString *)expectedProcessToken
+                      preservedSession:(id<MFHostedSceneSession>)preservedSession;
+- (void)clearBootstrapUnderlayWithReason:(NSString *)reason;
+- (void)finishRouterTransitionForBundleIdentifier:(NSString *)bundleIdentifier
+                                             reason:(NSString *)reason;
+- (void)replacePresenter:(id)presenter
+               inContext:(MFSmallWindowSessionContext *)context;
+@end
+
+@implementation MFSmallWindowService
+
+- (void)clearBootstrapUnderlayWithReason:(NSString *)reason { (void)reason; }
+- (void)finishRouterTransitionForBundleIdentifier:(NSString *)bundleIdentifier
+                                             reason:(NSString *)reason {
+    (void)bundleIdentifier;
+    (void)reason;
+}
+- (void)replacePresenter:(id)presenter
+               inContext:(MFSmallWindowSessionContext *)context {
+    (void)presenter;
+    (void)context;
+}
+
+/* RETIRE_METHOD */
+
+- (void)testTerminalKeepaliveForWorker:(MFSmallWindowService *)worker
+                                record:(MFSmallWindowSessionRecord *)record
+                                 event:(NSString *)event {
+    NSString *bundleIdentifier = record.bundleIdentifier;
+    BOOL keepaliveClosed = [event isEqualToString:@"closed-keepalive"];
+    BOOL presentationClosed = keepaliveClosed ||
+        [event isEqualToString:@"closed"];
+    BOOL indeterminateFullscreenPresentationGone = NO;
+/* TERMINAL_BLOCK */
+    abort();
+}
+
+- (void)testExternalTakeoverForWorker:(MFSmallWindowService *)worker
+                                record:(MFSmallWindowSessionRecord *)record
+                       expectedSession:(id<MFHostedSceneSession>)expectedSession
+                         expectedScene:(id)expectedScene
+                        expectedHandle:(id)expectedHandle
+                  expectedProcessToken:(NSString *)expectedProcessToken
+                      preservedSession:(id<MFHostedSceneSession>)preservedSession {
+    NSString *bundleIdentifier = record.bundleIdentifier;
+    MFSmallWindowSessionContext *context = worker.context;
+/* EXTERNAL_BLOCK */
+}
+
+@end
+
+static TestHostedSession *Session(NSString *bundleIdentifier,
+                                  NSString *sceneToken,
+                                  NSString *handleToken,
+                                  NSString *processToken) {
+    TestHostedSession *session = [TestHostedSession new];
+    session.bundleIdentifier = bundleIdentifier;
+    session.sceneObject = sceneToken;
+    session.sceneHandleObject = handleToken;
+    session.processToken = processToken;
+    return session;
+}
+
+static void Configure(MFSmallWindowService **rootOut,
+                      MFSmallWindowService **workerOut,
+                      MFSmallWindowSessionRecord **recordOut,
+                      NSMutableDictionary **sharedOut) {
+    NSString *bundleIdentifier = @"com.tencent.xin";
+    NSMutableDictionary *shared = [NSMutableDictionary dictionary];
+    MFSmallWindowService *root = [MFSmallWindowService new];
+    MFSmallWindowService *worker = [MFSmallWindowService new];
+    MFSmallWindowSessionContext *context = [MFSmallWindowSessionContext new];
+    MFSmallWindowSessionRecord *record = [MFSmallWindowSessionRecord new];
+    MFSmallWindowSessionRegistry *registry = [MFSmallWindowSessionRegistry new];
+    root.routerMode = YES;
+    root.retainedBackgroundTasks = shared;
+    worker.retainedBackgroundTasks = shared;
+    worker.context = context;
+    record.bundleIdentifier = bundleIdentifier;
+    record.sessionContext = context;
+    record.presentation = MFSmallWindowSessionPresentationNone;
+    record.workspaceFullRetained = YES;
+    record.sceneToken = @"scene-1";
+    record.handleToken = @"handle-1";
+    record.processToken = @"process-1";
+    registry.record = record;
+    root.sessionRegistry = registry;
+    root.workersByBundle = [NSMutableDictionary dictionaryWithObject:worker
+                                                              forKey:bundleIdentifier];
+    *rootOut = root;
+    *workerOut = worker;
+    *recordOut = record;
+    *sharedOut = shared;
+}
+
+static void AssertExactRetained(NSString *mode) {
+    MFSmallWindowService *root = nil;
+    MFSmallWindowService *worker = nil;
+    MFSmallWindowSessionRecord *record = nil;
+    NSMutableDictionary *shared = nil;
+    Configure(&root, &worker, &record, &shared);
+    TestHostedSession *exact = Session(record.bundleIdentifier,
+        record.sceneToken, record.handleToken, record.processToken);
+    shared[record.bundleIdentifier] = exact;
+    worker.context.workspaceFullRetainedSession = exact;
+
+    if ([mode isEqualToString:@"retire-exact"]) {
+        [root retireWorkspaceFullRecordToBackgroundTask:record reason:@"test"];
+    } else if ([mode isEqualToString:@"terminal-exact"]) {
+        [root testTerminalKeepaliveForWorker:worker record:record
+                                       event:@"closed-keepalive"];
+    } else if ([mode isEqualToString:@"external-exact"]) {
+        [root testExternalTakeoverForWorker:worker record:record
+                            expectedSession:exact
+                              expectedScene:exact.sceneObject
+                             expectedHandle:exact.sceneHandleObject
+                       expectedProcessToken:exact.processToken
+                           preservedSession:exact];
+    } else {
+        abort();
+    }
+    assert(root.retainedBackgroundTasks == worker.retainedBackgroundTasks);
+    assert(shared[record.bundleIdentifier] == exact &&
+        "the Router-owned exact retained task must survive worker teardown");
+}
+
+static void AssertMismatchCleared(NSString *mode) {
+    MFSmallWindowService *root = nil;
+    MFSmallWindowService *worker = nil;
+    MFSmallWindowSessionRecord *record = nil;
+    NSMutableDictionary *shared = nil;
+    Configure(&root, &worker, &record, &shared);
+    TestHostedSession *stale = Session(record.bundleIdentifier,
+        @"scene-old", @"handle-old", @"process-old");
+    TestHostedSession *mismatch = Session(record.bundleIdentifier,
+        @"scene-other", @"handle-other", @"process-other");
+    shared[record.bundleIdentifier] = stale;
+    worker.context.workspaceFullRetainedSession = mismatch;
+
+    if ([mode isEqualToString:@"retire-mismatch"]) {
+        [root retireWorkspaceFullRecordToBackgroundTask:record reason:@"test"];
+    } else if ([mode isEqualToString:@"terminal-mismatch"]) {
+        [root testTerminalKeepaliveForWorker:worker record:record
+                                       event:@"closed-keepalive"];
+    } else if ([mode isEqualToString:@"terminal-closed"]) {
+        worker.context.workspaceFullRetainedSession = nil;
+        [root testTerminalKeepaliveForWorker:worker record:record
+                                       event:@"closed"];
+    } else if ([mode isEqualToString:@"external-mismatch"]) {
+        TestHostedSession *expected = Session(record.bundleIdentifier,
+            record.sceneToken, record.handleToken, record.processToken);
+        [root testExternalTakeoverForWorker:worker record:record
+                            expectedSession:expected
+                              expectedScene:expected.sceneObject
+                             expectedHandle:expected.sceneHandleObject
+                       expectedProcessToken:expected.processToken
+                           preservedSession:mismatch];
+    } else {
+        abort();
+    }
+    assert(shared[record.bundleIdentifier] == nil &&
+        "an identity mismatch must clear the Router-owned retained task");
+}
+
+int main(int argc, const char *argv[]) { @autoreleasepool {
+    assert(argc == 2);
+    NSString *mode = [NSString stringWithUTF8String:argv[1]];
+    if ([mode hasSuffix:@"-exact"]) {
+        AssertExactRetained(mode);
+    } else {
+        AssertMismatchCleared(mode);
+    }
+    puts("MFSmallWindowRetainedBackgroundTaskAliasTests passed");
+} }

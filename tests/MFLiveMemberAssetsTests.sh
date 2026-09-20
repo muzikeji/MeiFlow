@@ -5,10 +5,12 @@ MF_TMP=$(mktemp -d /private/tmp/mf-live-member-assets.XXXXXX)
 trap 'rm -rf "$MF_TMP"' EXIT HUP INT TERM
 python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PYCODE'
 from pathlib import Path
-import sys
+import re,sys
 root,out=map(Path,sys.argv[1:]);w=(root/'QuickReply/MFWeChatLiveDisplayProducer.m').read_text()
 a=w.index('    NSMutableArray<NSDictionary<NSString *, id> *> *values =');b=w.index('    NSString *inventorySelectionToken',a)
-wechat=w[a:b].replace('return;', 'return nil;').replace('if (strongSelf == nil) return nil;', 'if (strongSelf == nil) return;')
+wechat=w[a:b]
+wechat=re.sub(r'return MFWeChatDisplayProjectionReady\(\s*invalidCandidates, avatarUnavailable, NO\);', 'return nil;', wechat)
+wechat=wechat.replace('return NO;', 'return nil;').replace('return;', 'return nil;').replace('if (strongSelf == nil) return nil;', 'if (strongSelf == nil) return;')
 q=(root/'QuickReply/MFPlatformQuickReplyRuntime.m').read_text();a=q.index('    for (MFPlatformQuickReplySession *session in sessions)',q.index('- (void)publishQQLiveDisplaySessions {'));b=q.index('    if (self.liveDisplayHasCompletedPublication',a)
 qq=q[a:b]
 d=(root/'QuickReply/MFQuickSessionDockCoordinator.m').read_text();a=d.index('    NSMutableArray<NSDictionary<NSString *, id> *> *accepted =',d.index('- (void)consumeTransportSnapshot:'));b=d.index('    self.liveDisplayChannel =',a)

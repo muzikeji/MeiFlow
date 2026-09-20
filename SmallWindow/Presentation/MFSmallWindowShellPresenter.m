@@ -21,6 +21,8 @@
 #import "MFSmallWindowInteractiveShrink.h"
 #import "MFSmallWindowNativeLandscapeGeometry.h"
 #import "MFSmallWindowPresentationGeometry.h"
+#import "MFSmallWindowShellGeometryPlan.h"
+#import "MFSmallWindowShellInputContractPolicy.h"
 #import "MFSmallWindowOrientationGeometry.h"
 #import "MFSmallWindowRequest.h"
 #import "MFSystemMiniGestureRecognizer.h"
@@ -139,261 +141,7 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
 
 @end
 
-static NSArray<NSString *> *MFSubviewClassNames(UIView *view) {
-    if (view == nil) {
-        return @[];
-    }
-    NSMutableArray<NSString *> *classNames = [NSMutableArray array];
-    for (UIView *subview in view.subviews) {
-        if (classNames.count >= 8) {
-            break;
-        }
-        [classNames addObject:NSStringFromClass(subview.class)];
-    }
-    return [classNames copy];
-}
-
-static NSString *MFShellObjectToken(id object) {
-    return object == nil ? @"" :
-        [NSString stringWithFormat:@"%p", (__bridge void *)object];
-}
-
-static NSDictionary<NSString *, id> *MFShellLayerSnapshot(CALayer *layer,
-                                                           NSUInteger depth) {
-    if (layer == nil) {
-        return @{};
-    }
-    CALayer *presentationLayer = layer.presentationLayer;
-    NSMutableDictionary<NSString *, id> *snapshot = [@{
-        @"class": NSStringFromClass(layer.class),
-        @"token": MFShellObjectToken(layer),
-        @"frame": NSStringFromCGRect(layer.frame),
-        @"bounds": NSStringFromCGRect(layer.bounds),
-        @"position": NSStringFromCGPoint(layer.position),
-        @"opacity": @(layer.opacity),
-        @"hidden": @(layer.hidden),
-        @"contentsAvailable": @(layer.contents != nil),
-        @"sublayerCount": @(layer.sublayers.count),
-        @"delegateClass": layer.delegate == nil ? @"" :
-            NSStringFromClass([layer.delegate class]),
-        @"presentationToken": MFShellObjectToken(presentationLayer),
-        @"presentationFrame": presentationLayer == nil ? @"" :
-            NSStringFromCGRect(presentationLayer.frame),
-        @"presentationOpacity": presentationLayer == nil ? @(-1) :
-            @(presentationLayer.opacity),
-        @"presentationHidden": presentationLayer == nil ? @NO :
-            @(presentationLayer.hidden),
-        @"presentationContentsAvailable": presentationLayer == nil ? @NO :
-            @(presentationLayer.contents != nil)
-    } mutableCopy];
-    if (depth > 0) {
-        NSMutableArray<NSDictionary<NSString *, id> *> *children =
-            [NSMutableArray array];
-        for (CALayer *child in layer.sublayers) {
-            if (children.count >= 6) {
-                break;
-            }
-            [children addObject:MFShellLayerSnapshot(child, depth - 1)];
-        }
-        snapshot[@"sublayers"] = [children copy];
-    }
-    return [snapshot copy];
-}
-
-static BOOL MFShellHasExactObjectGetter(id object, SEL selector) {
-    if (object == nil || selector == NULL) {
-        return NO;
-    }
-    Method method = class_getInstanceMethod([object class], selector);
-    if (method == NULL) {
-        return NO;
-    }
-    const char *types = method_getTypeEncoding(method);
-    return types != NULL && strcmp(types, "@16@0:8") == 0;
-}
-
-static UIView *MFShellReadPresentationView(id presenter,
-                                           BOOL *abiAvailable,
-                                           BOOL *readSucceeded,
-                                           NSString **exceptionName,
-                                           NSString **exceptionReason) {
-    SEL selector = NSSelectorFromString(@"presentationView");
-    BOOL abiMatches = MFShellHasExactObjectGetter(presenter, selector);
-    if (abiAvailable != NULL) {
-        *abiAvailable = abiMatches;
-    }
-    if (readSucceeded != NULL) {
-        *readSucceeded = NO;
-    }
-    if (!abiMatches) {
-        return nil;
-    }
-    @try {
-        id (*sendObject)(id, SEL) = (void *)objc_msgSend;
-        id value = sendObject(presenter, selector);
-        if (readSucceeded != NULL) {
-            *readSucceeded = [value isKindOfClass:UIView.class];
-        }
-        return [value isKindOfClass:UIView.class] ? value : nil;
-    } @catch (NSException *exception) {
-        if (exceptionName != NULL) {
-            *exceptionName = exception.name ?: @"";
-        }
-        if (exceptionReason != NULL) {
-            *exceptionReason = exception.reason ?: @"";
-        }
-        return nil;
-    }
-}
-
-static BOOL MFShellViewHasVisibleGeometry(UIView *view, UIWindow *window,
-                                          CGRect *frameInWindowOut) {
-    if (frameInWindowOut != NULL) {
-        *frameInWindowOut = CGRectNull;
-    }
-    if (view == nil || window == nil || view.window != window ||
-        CGRectIsEmpty(view.bounds) || CGRectIsNull(view.bounds) ||
-        CGRectIsInfinite(view.bounds)) {
-        return NO;
-    }
-    CGRect frameInWindow = [view convertRect:view.bounds toView:window];
-    if (frameInWindowOut != NULL) {
-        *frameInWindowOut = frameInWindow;
-    }
-    if (CGRectIsEmpty(frameInWindow) || CGRectIsNull(frameInWindow) ||
-        CGRectIsInfinite(frameInWindow)) {
-        return NO;
-    }
-    CGRect intersection = CGRectIntersection(frameInWindow, window.bounds);
-    return !CGRectIsEmpty(intersection) && !CGRectIsNull(intersection);
-}
-
-static BOOL MFShellClassDescribesClientSurface(Class candidateClass) {
-    if (candidateClass == Nil) {
-        return NO;
-    }
-    NSString *name = NSStringFromClass(candidateClass);
-    for (NSString *fragment in @[
-            @"Remote", @"Scene", @"LayerHost", @"Context", @"IOSurface"
-        ]) {
-        if ([name rangeOfString:fragment
-                        options:NSCaseInsensitiveSearch].location != NSNotFound) {
-            return YES;
-        }
-    }
-    return NO;
-}
-
-static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
-    UIView *hostView
-) {
-    if (hostView == nil) {
-        return @{
-            @"available": @NO,
-            @"live": @NO,
-            @"reason": @"host-view-unavailable"
-        };
-    }
-
-    static NSUInteger const maximumViews = 64;
-    static NSUInteger const maximumLayers = 128;
-    NSMutableArray<UIView *> *pendingViews =
-        [NSMutableArray arrayWithArray:hostView.subviews ?: @[]];
-    NSMutableArray<CALayer *> *pendingLayers =
-        [NSMutableArray arrayWithArray:hostView.layer.sublayers ?: @[]];
-    NSMutableArray<NSString *> *candidateViewClasses = [NSMutableArray array];
-    NSMutableArray<NSString *> *candidateLayerClasses = [NSMutableArray array];
-    NSUInteger viewCount = 0;
-    NSUInteger visibleViewCount = 0;
-    NSUInteger layerCount = 0;
-    NSUInteger visibleLayerCount = 0;
-    NSUInteger visibleCandidateCount = 0;
-    NSUInteger visibleCandidateViewCount = 0;
-    NSUInteger visibleCandidateLayerCount = 0;
-    NSUInteger visibleContentsLayerCount = 0;
-    BOOL viewTraversalTruncated = NO;
-    BOOL layerTraversalTruncated = NO;
-
-    while (pendingViews.count > 0) {
-        if (viewCount >= maximumViews) {
-            viewTraversalTruncated = YES;
-            break;
-        }
-        UIView *view = pendingViews.firstObject;
-        [pendingViews removeObjectAtIndex:0];
-        viewCount += 1;
-        BOOL visible = !view.hidden && view.alpha > 0.01 &&
-            !CGRectIsEmpty(view.bounds) && !CGRectIsNull(view.bounds) &&
-            !CGRectIsInfinite(view.bounds);
-        if (visible) {
-            visibleViewCount += 1;
-        }
-        if (MFShellClassDescribesClientSurface(view.class)) {
-            if (candidateViewClasses.count < 12) {
-                [candidateViewClasses addObject:NSStringFromClass(view.class)];
-            }
-            if (visible) {
-                visibleCandidateCount += 1;
-                visibleCandidateViewCount += 1;
-            }
-        }
-        [pendingViews addObjectsFromArray:view.subviews ?: @[]];
-    }
-
-    while (pendingLayers.count > 0) {
-        if (layerCount >= maximumLayers) {
-            layerTraversalTruncated = YES;
-            break;
-        }
-        CALayer *layer = pendingLayers.firstObject;
-        [pendingLayers removeObjectAtIndex:0];
-        layerCount += 1;
-        BOOL visible = !layer.hidden && layer.opacity > 0.01 &&
-            !CGRectIsEmpty(layer.bounds) && !CGRectIsNull(layer.bounds) &&
-            !CGRectIsInfinite(layer.bounds);
-        if (visible) {
-            visibleLayerCount += 1;
-        }
-        if (visible && layer.contents != nil) {
-            visibleContentsLayerCount += 1;
-        }
-        if (MFShellClassDescribesClientSurface(layer.class)) {
-            if (candidateLayerClasses.count < 12) {
-                [candidateLayerClasses addObject:NSStringFromClass(layer.class)];
-            }
-            if (visible) {
-                visibleCandidateCount += 1;
-                visibleCandidateLayerCount += 1;
-            }
-        }
-        [pendingLayers addObjectsFromArray:layer.sublayers ?: @[]];
-    }
-
-    BOOL available = hostView.layer != nil &&
-        (viewCount > 0 || layerCount > 0);
-    BOOL live = available &&
-        (visibleCandidateCount > 0 || visibleContentsLayerCount > 0);
-    return @{
-        @"available": @(available),
-        @"live": @(live),
-        @"descendantViewCount": @(viewCount),
-        @"visibleDescendantViewCount": @(visibleViewCount),
-        @"descendantLayerCount": @(layerCount),
-        @"visibleDescendantLayerCount": @(visibleLayerCount),
-        @"visibleClientCandidateCount": @(visibleCandidateCount),
-        @"visibleClientCandidateViewCount": @(
-            visibleCandidateViewCount),
-        @"visibleClientCandidateLayerCount": @(
-            visibleCandidateLayerCount),
-        @"visibleContentsLayerCount": @(visibleContentsLayerCount),
-        @"candidateViewClasses": [candidateViewClasses copy],
-        @"candidateLayerClasses": [candidateLayerClasses copy],
-        @"viewTraversalTruncated": @(viewTraversalTruncated),
-        @"layerTraversalTruncated": @(layerTraversalTruncated),
-        @"evidenceSource":
-            @"public-view-layer-hierarchy-and-visible-nonempty-client-candidates"
-    };
-}
+#import "MFSmallWindowSurfaceProbe.h"
 
 @interface MFSmallWindowShellPresenter () <UIGestureRecognizerDelegate>
 
@@ -436,6 +184,7 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 @property (nonatomic, assign) CGPoint resizeAnchor;
 @property (nonatomic, assign) BOOL pendingCompactSideValid;
 @property (nonatomic, assign) BOOL pendingCompactOnLeft;
+@property (nonatomic, assign) BOOL pendingMiniEntryRestoresExistingCenter;
 @property (nonatomic, assign) BOOL persistedCompactSideValid;
 @property (nonatomic, assign) MFSmallWindowBottomThresholdState
     bottomThresholdState;
@@ -515,6 +264,7 @@ static NSDictionary<NSString *, id> *MFShellClientSurfaceEvidence(
 
 - (CGPoint)compactCenterForLeft:(BOOL)left;
 - (CGPoint)compactCenterForLeft:(BOOL)left preferredPhysicalY:(CGFloat)preferredY;
+- (CGPoint)miniEntryCenterForLeft:(BOOL)left;
 - (CGPoint)clampedCompactPhysicalCenter:(CGPoint)center;
 - (CGFloat)minimumCompactPhysicalCenterY;
 - (void)reloadGlobalLightweightGeometry;
@@ -864,24 +614,10 @@ static NSString *MFSmallWindowInputContractName(
 }
 
 - (MFSmallWindowShellInputContract)inputContract {
-    if (self.nativeStartupContentView != nil) return MFSmallWindowShellInputContractNone;
-    if(self.liveDismissalStarted)return MFSmallWindowShellInputContractNone;
-    switch (self.presentationMode) {
-        case MFSmallWindowShellPresentationModeLightweight:
-            return MFSmallWindowShellInputContractLightweightClientAndShell;
-        case MFSmallWindowShellPresentationModeMini:
-            return MFSmallWindowShellInputContractMiniShield;
-        case MFSmallWindowShellPresentationModeEdgeHidden:
-            return MFSmallWindowShellInputContractEdgeCapsule;
-        case MFSmallWindowShellPresentationModeTransition:
-            return MFSmallWindowShellInputContractTransitionShield;
-        case MFSmallWindowShellPresentationModeFrozenHandoff:
-            return MFSmallWindowShellInputContractPassThrough;
-        case MFSmallWindowShellPresentationModeDetached:
-        case MFSmallWindowShellPresentationModeStaged:
-            return MFSmallWindowShellInputContractNone;
-    }
-    return MFSmallWindowShellInputContractNone;
+    return [MFSmallWindowShellInputContractPolicy
+        inputContractForPresentationMode:self.presentationMode
+        nativeStartupVisible:self.nativeStartupContentView != nil
+        liveDismissalStarted:self.liveDismissalStarted];
 }
 
 - (NSDictionary<NSString *, id> *)inputContractDiagnosticSnapshot {
@@ -1030,50 +766,30 @@ static NSString *MFSmallWindowInputContractName(
     BOOL windowVisualContractSatisfied = self.overlayWindow == nil ? YES :
         (self.systemSwitcherVisuallyOccluded ?
             switcherOcclusionApplied : normalWindowDeliveryReady);
-    BOOL satisfied = NO;
-    switch (contract) {
-        case MFSmallWindowShellInputContractNone:
-            satisfied = !hostInteractionEnabled &&
-                self.miniSystemTargetIdentity.length == 0 &&
-                windowsNeverMadeKey && windowVisualContractSatisfied;
-            break;
-        case MFSmallWindowShellInputContractLightweightClientAndShell:
-            satisfied = self.hostRevealed && hostInteractionEnabled &&
-                shellInteractionEnabled &&
-                self.miniSystemTargetIdentity.length == 0 &&
-                bottomIndicatorDoubleTapArmed &&
-                bottomIndicatorDoubleTapStaysOutsideContent &&
-                lightweightSystemOwnerArmed &&
-                windowsNeverMadeKey && windowVisualContractSatisfied;
-            break;
-        case MFSmallWindowShellInputContractMiniShield:
-            satisfied = !hostInteractionEnabled &&
-                !shellInteractionEnabled && self.hostRevealed &&
-                miniSystemOwnerArmed && windowsNeverMadeKey &&
-                windowVisualContractSatisfied;
-            break;
-        case MFSmallWindowShellInputContractEdgeCapsule:
-            satisfied = !hostInteractionEnabled &&
-                !shellInteractionEnabled &&
-                self.miniSystemTargetIdentity.length == 0 &&
-                self.hostRevealed &&
-                edgeCapsuleReady &&
-                (self.systemSwitcherVisuallyOccluded ||
-                    edgeCapsuleOwnsCenterHit) &&
-                windowsNeverMadeKey && windowVisualContractSatisfied;
-            break;
-        case MFSmallWindowShellInputContractTransitionShield:
-            // No stable transaction may commit a local transition shield.
-            satisfied = NO;
-            break;
-        case MFSmallWindowShellInputContractPassThrough:
-            satisfied = !hostInteractionEnabled &&
-                self.miniSystemTargetIdentity.length == 0 &&
-                !shellInteractionEnabled &&
-                outsideTouchPassesThrough && windowsNeverMadeKey &&
-                windowVisualContractSatisfied;
-            break;
-    }
+    MFSmallWindowShellInputFacts *inputFacts =
+        [[MFSmallWindowShellInputFacts alloc]
+            initWithContract:contract
+            hostRevealed:self.hostRevealed
+            hostInteractionEnabled:hostInteractionEnabled
+            shellInteractionEnabled:shellInteractionEnabled
+            miniTargetEmpty:self.miniSystemTargetIdentity.length == 0
+            miniSystemOwnerArmed:miniSystemOwnerArmed
+            edgeCapsuleReady:edgeCapsuleReady
+            edgeCapsuleOwnsCenterHit:edgeCapsuleOwnsCenterHit
+            bottomDoubleTapArmed:bottomIndicatorDoubleTapArmed &&
+                lightweightSystemOwnerArmed
+            bottomDoubleTapOutsideContent:
+                bottomIndicatorDoubleTapStaysOutsideContent
+            outsideTouchPassesThrough:outsideTouchPassesThrough
+            windowsNeverMadeKey:windowsNeverMadeKey
+            switcherVisuallyOccluded:self.systemSwitcherVisuallyOccluded
+            windowVisualContractSatisfied:windowVisualContractSatisfied];
+    MFSmallWindowShellInputContractEvaluation *inputEvaluation =
+        [MFSmallWindowShellInputContractPolicy evaluateFacts:inputFacts];
+    // EdgeHidden preserves the occlusion exception from the old inline gate:
+    // self.systemSwitcherVisuallyOccluded || edgeCapsuleOwnsCenterHit is
+    // evaluated by the pure policy after UIKit facts are sampled here.
+    BOOL satisfied = inputEvaluation.satisfied;
     return @{
         @"contract": MFSmallWindowInputContractName(contract),
         @"contractValue": @(contract),
@@ -1112,6 +828,7 @@ static NSString *MFSmallWindowInputContractName(
         @"normalWindowDeliveryReady": @(normalWindowDeliveryReady),
         @"windowVisualContractSatisfied": @(
             windowVisualContractSatisfied),
+        @"failureMask": @(inputEvaluation.failureMask),
         @"overlayHidden": @(self.overlayWindow == nil ? YES :
             self.overlayWindow.hidden),
         @"overlayAlpha": @(self.overlayWindow == nil ? -1.0 :
@@ -1168,7 +885,7 @@ static NSString *MFSmallWindowInputContractName(
                        details:@{
         @"reason": reason ?: @"unspecified",
         @"changed": @(changed),
-        @"overlayToken": MFShellObjectToken(self.overlayWindow),
+        @"overlayToken": MFSmallWindowSurfaceObjectToken(self.overlayWindow),
         @"overlayHidden": @(self.overlayWindow.hidden),
         @"overlayAlpha": @(self.overlayWindow.alpha),
         @"overlayInteractionEnabled": @(
@@ -1699,8 +1416,8 @@ static NSString *MFSmallWindowInputContractName(
         target=[self fullscreenTargetPose];
     } else {
         CGAffineTransform transform=[self shellTransformForScale:self.presentationGeometry.miniRoleScale];
-        MFSmallWindowTransitionPose left=[self visualPoseForCenter:[self compactCenterForLeft:YES] transform:transform alpha:1];
-        MFSmallWindowTransitionPose right=[self visualPoseForCenter:[self compactCenterForLeft:NO] transform:transform alpha:1];
+        MFSmallWindowTransitionPose left=[self visualPoseForCenter:[self miniEntryCenterForLeft:YES] transform:transform alpha:1];
+        MFSmallWindowTransitionPose right=[self visualPoseForCenter:[self miniEntryCenterForLeft:NO] transform:transform alpha:1];
         double width=CGRectGetWidth(gesture.latchedDisplayBounds);
         double side=fmin(fmax((gesture.displayPoint.x-CGRectGetMidX(gesture.latchedDisplayBounds))/MAX(1,width*.2)+.5,0),1);
         side=side*side*(3-2*side);
@@ -1848,8 +1565,8 @@ static NSString *MFSmallWindowInputContractName(
     }
     return [NSString stringWithFormat:
         @"presenter=%@;host=%@;bundle=%@",
-        MFShellObjectToken(self),
-        MFShellObjectToken(self.hostView),
+        MFSmallWindowSurfaceObjectToken(self),
+        MFSmallWindowSurfaceObjectToken(self.hostView),
         self.geometryBundleIdentifier];
 }
 
@@ -2463,8 +2180,57 @@ static NSString *MFSmallWindowInputContractName(
             targetContentSize = CGSizeMake(oriented.width, oriented.height);
         }
     }
+    UIScreen *screen = window.screen ?: UIScreen.mainScreen;
+    CGRect displayBounds = screen.coordinateSpace.bounds;
+    CGRect physicalSafeBounds = CGRectGetWidth(displayBounds) >
+            CGRectGetHeight(displayBounds)
+        ? displayBounds
+        : UIEdgeInsetsInsetRect(displayBounds, window.safeAreaInsets);
+    MFSmallWindowLandscapeWorkspaceGeometry landscapeGeometry =
+        MFSmallWindowCalculateLandscapeWorkspaceGeometry(
+            (MFSmallWindowGeometryRect){
+                displayBounds.origin.x,
+                displayBounds.origin.y,
+                displayBounds.size.width,
+                displayBounds.size.height
+            },
+            (MFSmallWindowGeometrySize){
+                targetContentSize.width,
+                targetContentSize.height
+            });
+    BOOL displayBoundsUsable = !CGRectIsEmpty(displayBounds) &&
+        CGRectGetWidth(displayBounds) > 0.0 &&
+        CGRectGetHeight(displayBounds) > 0.0 &&
+        fabs(CGRectGetWidth(displayBounds) -
+             CGRectGetHeight(displayBounds)) > 0.5;
+    BOOL displayLandscape = displayBoundsUsable &&
+        CGRectGetWidth(displayBounds) > CGRectGetHeight(displayBounds);
+    BOOL orientationLandscape = displayOrientationResolved &&
+        UIInterfaceOrientationIsLandscape(displayOrientation);
+    BOOL displayBasisStable = displayOrientationResolved &&
+        displayBoundsUsable && orientationLandscape == displayLandscape;
+    CGAffineTransform initialDisplayTransform = CGAffineTransformIdentity;
+    NSDictionary<NSString *, id> *initialDisplayMapping = nil;
+    BOOL displayCoordinateMappingReady = displayLandscape &&
+        MFSmallWindowResolveDisplayTransformForView(
+            rootController.view,
+            screen,
+            &initialDisplayTransform,
+            &initialDisplayMapping);
+    BOOL landscapeWorkspaceActive = displayBasisStable &&
+        displayLandscape && landscapeGeometry.valid;
+    BOOL provisionalColdLandscapeWorkspace =
+        MFSmallWindowShouldUseProvisionalColdLandscapeWorkspace(
+            self.initialRevealPreservesGeometry,
+            displayBasisStable,
+            displayLandscape,
+            displayCoordinateMappingReady,
+            landscapeGeometry.valid);
+    landscapeWorkspaceActive = landscapeWorkspaceActive ||
+        provisionalColdLandscapeWorkspace;
     BOOL portraitLandscapeCardActive = targetConstrained &&
         targetAspect == MFSmallWindowOrientationAspectLandscape &&
+        !landscapeWorkspaceActive &&
         (!displayOrientationResolved ||
          UIInterfaceOrientationIsPortrait(displayOrientation));
     MFSmallWindowLightweightGeometry lightweightGeometry =
@@ -2512,12 +2278,6 @@ static NSString *MFSmallWindowInputContractName(
         }
         return NO;
     }
-    UIScreen *screen = window.screen ?: UIScreen.mainScreen;
-    CGRect displayBounds = screen.coordinateSpace.bounds;
-    CGRect physicalSafeBounds = CGRectGetWidth(displayBounds) >
-            CGRectGetHeight(displayBounds)
-        ? displayBounds
-        : UIEdgeInsetsInsetRect(displayBounds, window.safeAreaInsets);
     BOOL usesPortraitLandscapeMiniProfile =
         CGRectGetWidth(displayBounds) < CGRectGetHeight(displayBounds) &&
         targetContentSize.width > targetContentSize.height;
@@ -2557,21 +2317,46 @@ static NSString *MFSmallWindowInputContractName(
         }
         return NO;
     }
-    MFSmallWindowLandscapeWorkspaceGeometry landscapeGeometry =
-        MFSmallWindowCalculateLandscapeWorkspaceGeometry(
-            (MFSmallWindowGeometryRect){
-                displayBounds.origin.x,
-                displayBounds.origin.y,
-                displayBounds.size.width,
-                displayBounds.size.height
-            },
-            (MFSmallWindowGeometrySize){
-                targetContentSize.width,
-                targetContentSize.height
-            });
-    BOOL landscapeWorkspaceActive = displayOrientationResolved &&
-        UIInterfaceOrientationIsLandscape(displayOrientation) &&
-        landscapeGeometry.valid;
+    MFSmallWindowShellGeometryPlanInput shellPlanInput = {0};
+    shellPlanInput.sceneBounds = sceneBounds;
+    shellPlanInput.displayBounds = displayBounds;
+    shellPlanInput.physicalSafeBounds = physicalSafeBounds;
+    shellPlanInput.safeInsets = (MFSmallWindowGeometryInsets){
+        window.safeAreaInsets.top,
+        window.safeAreaInsets.left,
+        window.safeAreaInsets.bottom,
+        window.safeAreaInsets.right
+    };
+    shellPlanInput.targetContentSize = targetContentSize;
+    shellPlanInput.requestedScale =
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"Scale", geometryBundleIdentifier, 1.0);
+    shellPlanInput.centerXRatio =
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"CenterXRatio", geometryBundleIdentifier, 0.50);
+    shellPlanInput.centerYRatio =
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"CenterYRatio", geometryBundleIdentifier, 0.50);
+    shellPlanInput.miniCenterYRatio =
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            miniCenterYComponent, geometryBundleIdentifier, -1.0);
+    shellPlanInput.landscapeWorkspaceActive = landscapeWorkspaceActive;
+    shellPlanInput.portraitLandscapeCardActive = portraitLandscapeCardActive &&
+        !retainedContentGeometry.valid;
+    shellPlanInput.miniProfileKey = miniCenterYComponent;
+    MFSmallWindowShellGeometryPlan *shellPlan =
+        [MFSmallWindowShellGeometryPlan planWithInput:shellPlanInput];
+    if (!shellPlan.valid) {
+        if (error != NULL) {
+            *error = MFShellError(
+                3, @"The pure shell geometry plan is invalid.");
+        }
+        return NO;
+    }
+    lightweightGeometry = shellPlan.lightweightGeometry;
+    presentationGeometry = shellPlan.presentationGeometry;
+    landscapeGeometry = shellPlan.landscapeWorkspaceGeometry;
+    landscapeWorkspaceActive = shellPlan.landscapeWorkspaceActive;
     CGFloat contentWidth = landscapeWorkspaceActive
         ? landscapeGeometry.contentSize.width
         : lightweightGeometry.contentSize.width;
@@ -2611,8 +2396,7 @@ static NSString *MFSmallWindowInputContractName(
     [shell addSubview:contentCard];
 
     UIView *bottomIndicator = [UIView new];
-    bottomIndicator.frame = MFShellIndicatorFrame(
-        CGSizeMake(contentWidth,contentHeight),landscapeWorkspaceActive);
+    bottomIndicator.frame = shellPlan.indicatorFrame;
     bottomIndicator.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin |
         UIViewAutoresizingFlexibleRightMargin |
         UIViewAutoresizingFlexibleTopMargin;
@@ -2770,6 +2554,8 @@ static NSString *MFSmallWindowInputContractName(
     self.landscapeDisplayBounds = displayBounds;
     self.landscapeWorkspaceGeometry = landscapeGeometry;
     self.presentationGeometry = presentationGeometry;
+    self.displayCoordinateMappingDetails = landscapeWorkspaceActive ?
+        (initialDisplayMapping ?: @{}) : @{};
     self.displayWorkspaceReflowPending = NO;
     self.hiddenBootstrapDisplayReflowAuthorized = NO;
     self.currentScale = lightweightGeometry.scale;
@@ -2834,11 +2620,14 @@ static NSString *MFSmallWindowInputContractName(
         [weakSelf updateForSceneSize:size reason:reason];
     };
 
-    NSLog(@"[MeiFlow] small-window shell stage=attached frame=%@ scale=%.3f center=%@ landscapeWorkspace=%d portraitLandscapeCard=%d displayOrientation=%ld displayBounds=%@ targetContentSize=%@ nativeHostSize=%@ nativeHostAspectMatches=%d clientSurfaceRotationApplied=0 interactionModel=flyme-aios2-small-window-6",
+    NSLog(@"[MeiFlow] small-window shell stage=attached frame=%@ scale=%.3f center=%@ landscapeWorkspace=%d provisionalColdLandscape=%d displayBasisStable=%d displayMappingReady=%d portraitLandscapeCard=%d displayOrientation=%ld displayBounds=%@ targetContentSize=%@ nativeHostSize=%@ nativeHostAspectMatches=%d clientSurfaceRotationApplied=0 interactionModel=flyme-aios2-small-window-6",
           NSStringFromCGRect(shell.frame),
           self.currentScale,
           NSStringFromCGPoint(shell.center),
           landscapeWorkspaceActive,
+          provisionalColdLandscapeWorkspace,
+          displayBasisStable,
+          displayCoordinateMappingReady,
           portraitLandscapeCardActive,
           (long)displayOrientation,
           NSStringFromCGRect(displayBounds),
@@ -3261,6 +3050,7 @@ static NSString *MFSmallWindowInputContractName(
         return;
     }
 
+    CGRect sceneBounds = self.overlayWindow.bounds;
     MFSmallWindowLandscapeWorkspaceGeometry landscapeGeometry = {0};
     MFSmallWindowLightweightGeometry lightweightGeometry = {0};
     CGAffineTransform displayTransform = CGAffineTransformIdentity;
@@ -3304,7 +3094,6 @@ static NSString *MFSmallWindowInputContractName(
             return;
         }
     } else {
-        CGRect sceneBounds = self.overlayWindow.bounds;
         lightweightGeometry = desiredPortraitLandscapeCard && !contentGeometry.valid ?
             MFSmallWindowCalculatePortraitLandscapeCardGeometry(
                 (MFSmallWindowGeometryRect){
@@ -3346,8 +3135,59 @@ static NSString *MFSmallWindowInputContractName(
         }
     }
 
-    NSString *shellTokenBefore = MFShellObjectToken(self.shellView);
-    NSString *hostTokenBefore = MFShellObjectToken(self.hostView);
+    CGRect physicalSafeBounds = CGRectGetWidth(displayBounds) >
+            CGRectGetHeight(displayBounds)
+        ? displayBounds
+        : UIEdgeInsetsInsetRect(displayBounds, self.overlayWindow.safeAreaInsets);
+    BOOL usesPortraitLandscapeMiniProfile =
+        CGRectGetWidth(displayBounds) < CGRectGetHeight(displayBounds) &&
+        targetContentSize.width > targetContentSize.height;
+    NSString *miniCenterYComponent =
+        CGRectGetWidth(displayBounds) > CGRectGetHeight(displayBounds)
+            ? MFShellLandscapeGeometryComponent(
+                @"MiniCenterYRatio", targetContentSize)
+            : usesPortraitLandscapeMiniProfile
+                ? @"LandscapeMiniCenterYRatio"
+                : @"MiniCenterYRatio";
+    MFSmallWindowShellGeometryPlanInput shellPlanInput = {0};
+    shellPlanInput.sceneBounds = sceneBounds;
+    shellPlanInput.displayBounds = displayBounds;
+    shellPlanInput.physicalSafeBounds = physicalSafeBounds;
+    shellPlanInput.safeInsets = (MFSmallWindowGeometryInsets){
+        self.overlayWindow.safeAreaInsets.top,
+        self.overlayWindow.safeAreaInsets.left,
+        self.overlayWindow.safeAreaInsets.bottom,
+        self.overlayWindow.safeAreaInsets.right
+    };
+    shellPlanInput.targetContentSize = targetContentSize;
+    shellPlanInput.requestedScale =
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"Scale", self.geometryBundleIdentifier, 1.0);
+    shellPlanInput.centerXRatio =
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"CenterXRatio", self.geometryBundleIdentifier, 0.50);
+    shellPlanInput.centerYRatio =
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            @"CenterYRatio", self.geometryBundleIdentifier, 0.50);
+    shellPlanInput.miniCenterYRatio =
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(
+            miniCenterYComponent, self.geometryBundleIdentifier, -1.0);
+    shellPlanInput.landscapeWorkspaceActive = desiredLandscapeWorkspace;
+    shellPlanInput.portraitLandscapeCardActive = desiredPortraitLandscapeCard &&
+        !contentGeometry.valid;
+    shellPlanInput.miniProfileKey = miniCenterYComponent;
+    MFSmallWindowShellGeometryPlan *shellPlan =
+        [MFSmallWindowShellGeometryPlan planWithInput:shellPlanInput];
+    if (!shellPlan.valid) {
+        self.displayWorkspaceReflowPending = YES;
+        return;
+    }
+    lightweightGeometry = shellPlan.lightweightGeometry;
+    presentationGeometry = shellPlan.presentationGeometry;
+    landscapeGeometry = shellPlan.landscapeWorkspaceGeometry;
+
+    NSString *shellTokenBefore = MFSmallWindowSurfaceObjectToken(self.shellView);
+    NSString *hostTokenBefore = MFSmallWindowSurfaceObjectToken(self.hostView);
     CGRect shellFrameBefore = self.shellView.frame;
     CGRect contentFrameBefore = [self.contentCardView
         convertRect:self.contentCardView.bounds toView:self.overlayWindow];
@@ -3491,9 +3331,9 @@ static NSString *MFSmallWindowInputContractName(
     CGRect contentFrameAfter = [self.contentCardView
         convertRect:self.contentCardView.bounds toView:self.overlayWindow];
     BOOL shellIdentityPreserved = [shellTokenBefore isEqualToString:
-        MFShellObjectToken(self.shellView)];
+        MFSmallWindowSurfaceObjectToken(self.shellView)];
     BOOL hostIdentityPreserved = [hostTokenBefore isEqualToString:
-        MFShellObjectToken(self.hostView)];
+        MFSmallWindowSurfaceObjectToken(self.hostView)];
     NSString *signature = [NSString stringWithFormat:
         @"committed;landscape=%d;orientation=%ld;bounds=%@;shell=%@;content=%@",
         desiredLandscapeWorkspace,
@@ -3895,7 +3735,7 @@ static NSString *MFSmallWindowInputContractName(
     // Visual-only staging: hostRevealed/clientLayerRevealAuthorized remain NO.
     // All input publication and Dock visibility retain their readiness gates.
     self.shellView.center = self.nativeStartupStartsMinimized ?
-        [self compactCenterForLeft:self.nativeStartupMiniOnLeft] : self.normalCenter;
+        [self miniEntryCenterForLeft:self.nativeStartupMiniOnLeft] : self.normalCenter;
     CGFloat startupScale = self.nativeStartupStartsMinimized ?
         self.presentationGeometry.miniRoleScale : self.currentScale;
     self.shellView.transform = [self shellTransformForScale:startupScale];
@@ -4196,7 +4036,7 @@ static NSString *MFSmallWindowInputContractName(
     [self applyWindowLevelForCurrentPresentationRole];
     self.lastInteraction = @"presentation-role-z-order-reconciled";
     [self emitInteractionEvent:self.lastInteraction details:@{
-        @"overlayToken": MFShellObjectToken(self.overlayWindow),
+        @"overlayToken": MFSmallWindowSurfaceObjectToken(self.overlayWindow),
         @"overlayLevel": @(self.overlayWindow.windowLevel),
         @"presentationRole": (self.compact || self.edgeHidden) ?
             @"mounted" : @"interactive",
@@ -4209,6 +4049,9 @@ static NSString *MFSmallWindowInputContractName(
 - (BOOL)minimizeHostViewForRequest:(MFSmallWindowRequest *)request
                              error:(NSError **)error {
     (void)request;
+    BOOL restoresExistingMiniCenter =
+        self.pendingMiniEntryRestoresExistingCenter;
+    self.pendingMiniEntryRestoresExistingCenter = NO;
     if (self.shellView == nil) {
         if (error != NULL) {
             *error = MFShellError(5, @"No shell is available to minimize.");
@@ -4248,7 +4091,9 @@ static NSString *MFSmallWindowInputContractName(
     self.edgeHidden = NO;
     self.compact = YES;
     self.compactOnLeft = minimizeLeft;
-    self.compactCenter = [self compactCenterForLeft:minimizeLeft];
+    self.compactCenter = restoresExistingMiniCenter
+        ? [self compactCenterForLeft:minimizeLeft]
+        : [self miniEntryCenterForLeft:minimizeLeft];
     CGFloat miniRoleScale = self.presentationGeometry.valid
         ? self.presentationGeometry.miniRoleScale
         : MFSmallWindowCompactScale;
@@ -4282,8 +4127,13 @@ static NSString *MFSmallWindowInputContractName(
     self.pendingCompactSideValid = YES;
 }
 
+- (void)setNextMiniEntryRestoresExistingCenter {
+    self.pendingMiniEntryRestoresExistingCenter = YES;
+}
+
 - (void)clearPendingMiniAnchorOverride {
     self.pendingCompactSideValid = NO;
+    self.pendingMiniEntryRestoresExistingCenter = NO;
 }
 
 - (BOOL)isMiniAnchoredLeft {
@@ -4496,6 +4346,7 @@ static NSString *MFSmallWindowInputContractName(
     self.edgeHidden = NO;
     self.compact = NO;
     self.pendingCompactSideValid = NO;
+    self.pendingMiniEntryRestoresExistingCenter = NO;
     self.clientLayerRevealAuthorized = NO;
     self.hostRevealed = NO;
     self.clientSurfaceFrozen = NO;
@@ -4691,6 +4542,16 @@ static NSString *MFSmallWindowInputContractName(
     CGFloat y=CGPointEqualToPoint(self.compactCenter,CGPointZero) ? NAN :
         MFSmallWindowPhysicalPointForView(root,self.compactCenter).y;
     return [self compactCenterForLeft:left preferredPhysicalY:y];
+}
+
+- (CGPoint)miniEntryCenterForLeft:(BOOL)left {
+    UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
+    CGRect displayBounds = screen.coordinateSpace.bounds;
+    if (CGRectGetWidth(displayBounds) <= CGRectGetHeight(displayBounds)) {
+        return [self compactCenterForLeft:left];
+    }
+    return [self compactCenterForLeft:left
+                   preferredPhysicalY:[self minimumCompactPhysicalCenterY]];
 }
 
 - (CGPoint)clampedCompactPhysicalCenter:(CGPoint)center {
@@ -5116,7 +4977,7 @@ static NSString *MFSmallWindowInputContractName(
     BOOL presentationViewReadSucceeded = NO;
     NSString *presentationViewExceptionName = @"";
     NSString *presentationViewExceptionReason = @"";
-    UIView *presenterPresentationView = MFShellReadPresentationView(
+    UIView *presenterPresentationView = MFSmallWindowSurfaceReadPresentationView(
         expectedPresenter,
         &presentationViewABIAvailable,
         &presentationViewReadSucceeded,
@@ -5145,7 +5006,7 @@ static NSString *MFSmallWindowInputContractName(
               toView:overlayWindow];
     }
     CGRect hostFrameInWindow = CGRectNull;
-    BOOL hostVisibleGeometry = MFShellViewHasVisibleGeometry(
+    BOOL hostVisibleGeometry = MFSmallWindowSurfaceViewHasVisibleGeometry(
         shellHost,
         overlayWindow,
         &hostFrameInWindow
@@ -5201,9 +5062,9 @@ static NSString *MFSmallWindowInputContractName(
         hostGeometryAvailable && hostLayerVisible;
 
     NSDictionary<NSString *, id> *clientSurfaceEvidence =
-        MFShellClientSurfaceEvidence(shellHost);
+        MFSmallWindowSurfaceClientSurfaceEvidence(shellHost);
     NSDictionary<NSString *, id> *nativeContentSurfaceEvidence =
-        MFShellClientSurfaceEvidence(expectedNativeContentView);
+        MFSmallWindowSurfaceClientSurfaceEvidence(expectedNativeContentView);
     BOOL nativeContentSurfaceEvidenceAvailable =
         [nativeContentSurfaceEvidence[@"available"] boolValue];
     NSDictionary<NSString *, id> *effectiveSurfaceEvidence =
@@ -5226,7 +5087,7 @@ static NSString *MFSmallWindowInputContractName(
     BOOL nativeRootLayerHasConcreteRemoteContent =
         nativeContentLayer != nil &&
         (nativeContentLayer.contents != nil ||
-         MFShellClassDescribesClientSurface(nativeContentLayer.class));
+         MFSmallWindowSurfaceClassDescribesClientSurface(nativeContentLayer.class));
     BOOL concreteRemoteLayerEvidence =
         visibleCandidateLayerCount > 0 ||
         visibleContentsLayerCount > 0 ||
@@ -5341,7 +5202,7 @@ static NSString *MFSmallWindowInputContractName(
         @"containerMatchesPresentationView": @(
             containerMatchesPresentationView),
         @"containedPresentationViewToken":
-            MFShellObjectToken(containedPresentationView),
+            MFSmallWindowSurfaceObjectToken(containedPresentationView),
         @"dualCanvasObjectsAvailable": @(dualCanvasObjectsAvailable),
         @"nativeContentBelongsToControllerRoot": @(
             nativeContentBelongsToControllerRoot),
@@ -5351,9 +5212,9 @@ static NSString *MFSmallWindowInputContractName(
             expectedSceneViewController == nil ? @"" :
                 NSStringFromClass([expectedSceneViewController class]),
         @"expectedSceneViewControllerToken":
-            MFShellObjectToken(expectedSceneViewController),
+            MFSmallWindowSurfaceObjectToken(expectedSceneViewController),
         @"expectedControllerRootViewToken":
-            MFShellObjectToken(expectedControllerRootView),
+            MFSmallWindowSurfaceObjectToken(expectedControllerRootView),
         @"expectedControllerRootViewClass":
             expectedControllerRootView == nil ? @"" :
                 NSStringFromClass(expectedControllerRootView.class),
@@ -5367,9 +5228,9 @@ static NSString *MFSmallWindowInputContractName(
             NSStringFromCGAffineTransform(
                 expectedControllerRootView.transform),
         @"controllerRootWindowToken":
-            MFShellObjectToken(controllerRootWindow),
+            MFSmallWindowSurfaceObjectToken(controllerRootWindow),
         @"nativeContentViewToken":
-            MFShellObjectToken(expectedNativeContentView),
+            MFSmallWindowSurfaceObjectToken(expectedNativeContentView),
         @"nativeContentViewClass": expectedNativeContentView == nil ? @"" :
             NSStringFromClass(expectedNativeContentView.class),
         @"nativeContentFrame": expectedNativeContentView == nil ? @"" :
@@ -5382,7 +5243,7 @@ static NSString *MFSmallWindowInputContractName(
             NSStringFromCGAffineTransform(
                 expectedNativeContentView.transform),
         @"nativeContentWindowToken":
-            MFShellObjectToken(nativeContentWindow),
+            MFSmallWindowSurfaceObjectToken(nativeContentWindow),
         @"nativeContentFrameInControllerRoot":
             CGRectIsNull(nativeContentFrameInControllerRoot) ? @"" :
                 NSStringFromCGRect(nativeContentFrameInControllerRoot),
@@ -5403,16 +5264,16 @@ static NSString *MFSmallWindowInputContractName(
             nativeContentSurfaceEvidenceAvailable),
         @"expectedPresenterClass": expectedPresenter == nil ? @"" :
             NSStringFromClass([expectedPresenter class]),
-        @"expectedPresenterToken": MFShellObjectToken(expectedPresenter),
-        @"expectedHostToken": MFShellObjectToken(expectedHost),
+        @"expectedPresenterToken": MFSmallWindowSurfaceObjectToken(expectedPresenter),
+        @"expectedHostToken": MFSmallWindowSurfaceObjectToken(expectedHost),
         @"presenterPresentationViewToken":
-            MFShellObjectToken(presenterPresentationView),
-        @"shellHostToken": MFShellObjectToken(shellHost),
-        @"expectedWindowToken": MFShellObjectToken(overlayWindow),
-        @"hostWindowToken": MFShellObjectToken(hostWindow),
-        @"expectedSuperviewToken": MFShellObjectToken(expectedSuperview),
-        @"hostSuperviewToken": MFShellObjectToken(hostSuperview),
-        @"shellToken": MFShellObjectToken(self.shellView),
+            MFSmallWindowSurfaceObjectToken(presenterPresentationView),
+        @"shellHostToken": MFSmallWindowSurfaceObjectToken(shellHost),
+        @"expectedWindowToken": MFSmallWindowSurfaceObjectToken(overlayWindow),
+        @"hostWindowToken": MFSmallWindowSurfaceObjectToken(hostWindow),
+        @"expectedSuperviewToken": MFSmallWindowSurfaceObjectToken(expectedSuperview),
+        @"hostSuperviewToken": MFSmallWindowSurfaceObjectToken(hostSuperview),
+        @"shellToken": MFSmallWindowSurfaceObjectToken(self.shellView),
         @"presentationViewGetterABIAvailable":
             @(presentationViewABIAvailable),
         @"presentationViewReadSucceeded":
@@ -5439,20 +5300,20 @@ static NSString *MFSmallWindowInputContractName(
         @"hostHidden": @(shellHost == nil ? YES : shellHost.hidden),
         @"hostAlpha": @(shellHost == nil ? -1.0 : shellHost.alpha),
         @"hostLayerVisible": @(hostLayerVisible),
-        @"hostLayerToken": MFShellObjectToken(hostLayer),
+        @"hostLayerToken": MFSmallWindowSurfaceObjectToken(hostLayer),
         @"hostLayerClass": hostLayer == nil ? @"" :
             NSStringFromClass(hostLayer.class),
         @"hostLayerSublayerCount": @(hostLayer.sublayers.count),
         @"hostLayerContentsAvailable": @(hostLayer.contents != nil),
         @"hostPresentationLayerToken":
-            MFShellObjectToken(hostPresentationLayer),
+            MFSmallWindowSurfaceObjectToken(hostPresentationLayer),
         @"hostPresentationLayerAvailable": @(hostPresentationLayer != nil),
         @"hostPresentationLayerFrame": hostPresentationLayer == nil ? @"" :
             NSStringFromCGRect(hostPresentationLayer.frame),
         @"hostPresentationLayerOpacity": hostPresentationLayer == nil ?
             @(-1) : @(hostPresentationLayer.opacity),
         @"hostLayerTree": hostLayer == nil ? @{} :
-            MFShellLayerSnapshot(hostLayer, 3),
+            MFSmallWindowSurfaceLayerSnapshot(hostLayer, 3),
         @"clientSurfaceEvidence": effectiveSurfaceEvidence,
         @"structuralBindingValid": @(structuralBindingValid),
         @"clientSurfaceEvidenceAvailable":
@@ -5547,7 +5408,7 @@ static NSString *MFSmallWindowInputContractName(
         @"sceneWindowCountBeforeAttach": @(self.sceneWindowCountBeforeAttach),
         @"sceneWindowCount": @(windowScene.windows.count),
         @"overlayAttached": @(self.overlayWindow != nil),
-        @"overlayToken": MFShellObjectToken(self.overlayWindow),
+        @"overlayToken": MFSmallWindowSurfaceObjectToken(self.overlayWindow),
         @"overlayHidden": @(self.overlayWindow == nil ? YES :
             self.overlayWindow.hidden),
         @"overlayAlpha": @(self.overlayWindow == nil ? -1.0 :
@@ -5756,7 +5617,7 @@ static NSString *MFSmallWindowInputContractName(
         @"contentCardFrame": self.contentCardView == nil ? @"" :
             NSStringFromCGRect(self.contentCardView.frame),
         @"hostClass": hostView == nil ? @"" : NSStringFromClass(hostView.class),
-        @"hostSubviewClasses": MFSubviewClassNames(hostView),
+        @"hostSubviewClasses": MFSmallWindowSurfaceSubviewClassNames(hostView),
         @"hostFrame": hostView == nil ? @"" : NSStringFromCGRect(hostView.frame),
         @"hostBounds": hostView == nil ? @"" : NSStringFromCGRect(hostView.bounds),
         @"hostWindowAttached": @(hostView.window != nil),
@@ -5766,11 +5627,11 @@ static NSString *MFSmallWindowInputContractName(
         @"hostHidden": @(hostView == nil ? YES : hostView.hidden),
         @"hostUserInteractionEnabled": @(hostInteractionEnabled),
         @"hostLayerTree": hostView == nil ? @{} :
-            MFShellLayerSnapshot(hostView.layer, 2),
+            MFSmallWindowSurfaceLayerSnapshot(hostView.layer, 2),
         @"contentCardLayerTree": self.contentCardView == nil ? @{} :
-            MFShellLayerSnapshot(self.contentCardView.layer, 1),
+            MFSmallWindowSurfaceLayerSnapshot(self.contentCardView.layer, 1),
         @"shellLayerTree": self.shellView == nil ? @{} :
-            MFShellLayerSnapshot(self.shellView.layer, 1)
+            MFSmallWindowSurfaceLayerSnapshot(self.shellView.layer, 1)
     };
 }
 

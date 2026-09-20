@@ -54,6 +54,17 @@ bool MFSmallWindowShouldAwaitStableDisplayBasisBeforeBootstrapCommit(
     return bootstrapHandoffActive && !displayBasisStable;
 }
 
+bool MFSmallWindowShouldUseProvisionalColdLandscapeWorkspace(
+    bool directColdStartup,
+    bool displayBasisStable,
+    bool displayLandscape,
+    bool displayCoordinateMappingReady,
+    bool landscapeGeometryValid
+) {
+    return directColdStartup && !displayBasisStable && displayLandscape &&
+        displayCoordinateMappingReady && landscapeGeometryValid;
+}
+
 MFSmallWindowPresentationGeometry MFSmallWindowCalculatePresentationGeometry(
     MFSmallWindowGeometryRect displayBounds,
     MFSmallWindowGeometryRect physicalSafeBounds,
