@@ -674,6 +674,28 @@ typedef NS_ENUM(NSUInteger, MFSceneSurfaceHandoffReservationMode) {
     }
 }
 
+- (BOOL)failPendingClaimForScene:(id)scene reason:(NSString *)reason {
+    NSAssert(NSThread.isMainThread, @"Scene Surface handoffs are main-thread serialized.");
+    MFSceneSurfaceHandoffWaiter *match = nil;
+    for (MFSceneSurfaceHandoffWaiter *waiter in self.waiters) {
+        if (waiter.scene != scene) continue;
+        if (match != nil) return NO;
+        match = waiter;
+    }
+    if (match == nil || match.preparingPresentation ||
+        match.preparedPresenter != nil || match.preparedHandoff != nil) {
+        return NO;
+    }
+    [self.waiters removeObjectIdenticalTo:match];
+    NSLog(@"[MeiFlow] small-window handoff stage=claim-failed-fast-v355 scene=%p reason=%@ waiterCountAfter=%lu",
+          (__bridge void *)scene, reason ?: @"", (unsigned long)self.waiters.count);
+    match.completion(nil, [NSError errorWithDomain:MFSceneSurfaceHandoffRegistryErrorDomain code:5
+        userInfo:@{NSLocalizedDescriptionKey:
+            @"The exact Scene source cannot be verified, so no handoff will be published.",
+            @"reason": reason ?: @""}]);
+    return YES;
+}
+
 - (void)discardHandoff:(MFSceneSurfaceHandoff *)handoff
                  reason:(NSString *)reason {
     if (!NSThread.isMainThread) {

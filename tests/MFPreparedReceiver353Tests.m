@@ -95,7 +95,7 @@ static NSMutableArray *Trace;
 static void Drain(void) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.15]]; }
 int main(void) {@autoreleasepool {
     WindowOwner=[NSObject new];
-    for(NSString *mode in @[@"prepared",@"legacy",@"rejected",@"stale",@"timeout",@"delayed"]) {
+    for(NSString *mode in @[@"prepared",@"legacy",@"rejected",@"stale",@"timeout",@"delayed",@"fast-fail",@"mounted-not-fast-failed"]) {
         Trace=[NSMutableArray new];
         Provider *p=[Provider new];p.registry=[MFSceneSurfaceHandoffRegistry new];p.scene=[NSObject new];p.presenter=[NSObject new];
         p.session=[Session new];p.session.hostView=[UIView new];p.session.bundleIdentifier=@"app";p.legacy=[mode isEqual:@"legacy"];
@@ -107,7 +107,19 @@ int main(void) {@autoreleasepool {
         [coordinator openRequest:r completion:^(UIView *v,NSError *e){completions++;failed=e!=nil;if(!e)assert(v==p.session.hostView);[Trace addObject:@"open-completed"];}];
         assert(coordinator.state==MFSmallWindowStateOpening);
         if ([mode isEqual:@"stale"]) [coordinator setValue:@99 forKey:@"operationGeneration"];
-        if (![mode isEqual:@"timeout"]) [p activate];
+        if ([mode isEqual:@"fast-fail"]) {
+            // 355: an unverifiable exact source ends the claim at once.
+            assert([p.registry failPendingClaimForScene:p.scene reason:@"test"]);
+            // Well inside the 0.1 s waiter timeout: the failure is not the timeout.
+            [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];
+            assert(completions==1 && failed && p.activationCount==0);
+            assert(![p.registry failPendingClaimForScene:p.scene reason:@"test"]);
+        } else if ([mode isEqual:@"mounted-not-fast-failed"]) {
+            // A claim whose receiver is already mounted belongs to activation.
+            assert([p.registry preparePresentationForScene:p.scene presenter:p.presenter view:p.session.hostView]);
+            assert(![p.registry failPendingClaimForScene:p.scene reason:@"test"]);
+            assert(completions==0);
+        } else if (![mode isEqual:@"timeout"]) [p activate];
         if ([mode isEqual:@"prepared"]) {
             assert(completions==1 && coordinator.activeSession==p.session);
             assert(([Trace isEqual:@[@"mount",@"activate",@"activate-returned",@"delivered",@"open-completed"]]));
@@ -116,7 +128,8 @@ int main(void) {@autoreleasepool {
         Drain();
         if ([mode isEqual:@"stale"]) assert(completions==0 && p.activationCount==0);
         else assert(completions==1);
-        if ([mode isEqual:@"rejected"]||[mode isEqual:@"timeout"]) assert(failed&&p.activationCount==0);
+        if ([mode isEqual:@"rejected"]||[mode isEqual:@"timeout"]||[mode isEqual:@"fast-fail"]||
+            [mode isEqual:@"mounted-not-fast-failed"]) assert(failed&&p.activationCount==0);
         printf("PASS prepared receiver: %s\n",mode.UTF8String);
     }
 }return 0;}

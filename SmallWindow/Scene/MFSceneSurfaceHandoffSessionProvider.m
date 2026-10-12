@@ -212,10 +212,22 @@ static id MFHandoffProviderExactClassObjectGetter(Class receiver,
         // Newly queued presenter construction runs before this activation turn.
         dispatch_async(dispatch_get_main_queue(), ^{
             if (!self.preparing) return;
-            BOOL claimed = [[MFSceneOwnerHandoffController sharedController]
+            MFSceneOwnerHandoffController *controller =
+                [MFSceneOwnerHandoffController sharedController];
+            BOOL claimed = [controller
                 activatePreparedHandoffForExactScene:self.expectedScene];
-            NSLog(@"[MeiFlow] small-window handoff stage=consumer-prepared-activation scene=%p claimedSynchronously=%d stillPreparing=%d",
-                (__bridge void *)self.expectedScene, claimed, self.preparing);
+            // An exact source whose App layers were rejected can never be
+            // published; fail now instead of holding the user for the 3 s
+            // waiter timeout before the same rollback (355).
+            BOOL sourceRejected = !claimed && self.preparing &&
+                [controller sourceRejectedForExactScene:self.expectedScene];
+            NSLog(@"[MeiFlow] small-window handoff stage=consumer-prepared-activation scene=%p claimedSynchronously=%d stillPreparing=%d sourceRejected=%d",
+                (__bridge void *)self.expectedScene, claimed, self.preparing, sourceRejected);
+            if (sourceRejected) {
+                [[MFSceneSurfaceHandoffRegistry sharedRegistry]
+                    failPendingClaimForScene:self.expectedScene
+                                      reason:@"exact-source-layers-unverified-v355"];
+            }
         });
     }
 }

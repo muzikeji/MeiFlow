@@ -78,6 +78,10 @@ typedef void (^MFSceneOwnerHandoffObservationBlock)(
 - (nullable id)currentNativePresenterForExactScene:(id)scene
                               excludingPresenter:(nullable id)sourcePresenter;
 - (BOOL)activatePreparedHandoffForExactScene:(id)scene;
+// YES only when the most recent source preparation for this exact Scene was
+// rejected because its App layers could not be verified. A pending consumer
+// cannot be satisfied by that source and should fail without the 3 s wait.
+- (BOOL)sourceRejectedForExactScene:(id)scene;
 - (BOOL)consumeAuthoritativeShadowObservation:
     (NSDictionary<NSString *, id> *)observation;
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot;
@@ -90,6 +94,10 @@ FOUNDATION_EXPORT BOOL MFSceneOwnerHandoffSetterContractForTesting(
 );
 FOUNDATION_EXPORT BOOL MFSceneOwnerHandoffActiveGetterContractForTesting(
     Method _Nullable method
+);
+FOUNDATION_EXPORT NSArray *MFSceneOwnerHandoffLayerHostCandidatesForTesting(
+    id _Nullable rootView,
+    NSUInteger * _Nullable excludedKeyboardHosts
 );
 #endif
 

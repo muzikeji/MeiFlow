@@ -65,6 +65,10 @@ typedef void (^MFSceneSurfaceColdCandidateHandler)(
                   completion:(MFSceneSurfaceHandoffClaimCompletion)completion;
 - (BOOL)preparePresentationForScene:(id)scene presenter:(id)presenter view:(nullable UIView *)view;
 - (void)finishPreparedActivationForScene:(id)scene presenter:(id)presenter succeeded:(BOOL)succeeded;
+// Ends the single waiting claim for `scene` immediately with error code 5 when
+// its source can never be published. A claim whose prepared presenter has been
+// mounted, or that is mid-preparation, is left to its activation result.
+- (BOOL)failPendingClaimForScene:(id)scene reason:(NSString *)reason;
 - (void)discardHandoff:(MFSceneSurfaceHandoff *)handoff
                  reason:(NSString *)reason;
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot;

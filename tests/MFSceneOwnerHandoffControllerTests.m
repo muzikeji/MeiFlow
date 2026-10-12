@@ -857,11 +857,79 @@ static void MFTestHookAndObservationContract(void) {
         unsignedIntegerValue] == 0);
 }
 
+@interface MFTestHostLayer : NSObject
+@property (nonatomic, strong) NSArray *sublayers;
+@end
+@implementation MFTestHostLayer
+@end
+@interface MFTestCALayerHost : MFTestHostLayer
+@end
+@implementation MFTestCALayerHost
+@end
+@interface MFTestHostView : NSObject
+@property (nonatomic, strong) id layer;
+@property (nonatomic, strong) NSArray *subviews;
+@end
+@implementation MFTestHostView
+@end
+@interface _MFTestUIKeyboardLayerHostView : MFTestHostView
+@end
+@implementation _MFTestUIKeyboardLayerHostView
+@end
+
+static MFTestHostView *MFTestHostTree(BOOL includeKeyboard,
+                                      MFTestCALayerHost **appHostOut) {
+    MFTestCALayerHost *appHost = [MFTestCALayerHost new];
+    MFTestHostLayer *appLayer = [MFTestHostLayer new];
+    appLayer.sublayers = @[appHost];
+    MFTestHostView *appView = [MFTestHostView new];
+    appView.layer = appLayer;
+    MFTestHostLayer *rootLayer = [MFTestHostLayer new];
+    MFTestHostView *root = [MFTestHostView new];
+    root.layer = rootLayer;
+    if (includeKeyboard) {
+        MFTestHostLayer *keyboardLayer = [MFTestHostLayer new];
+        keyboardLayer.sublayers = @[[MFTestCALayerHost new]];
+        _MFTestUIKeyboardLayerHostView *keyboardView =
+            [_MFTestUIKeyboardLayerHostView new];
+        keyboardView.layer = keyboardLayer;
+        // The keyboard layer is also reachable as a sublayer of the root
+        // layer, exactly as in a real UIView hierarchy.
+        rootLayer.sublayers = @[appLayer, keyboardLayer];
+        root.subviews = @[appView, keyboardView];
+    } else {
+        rootLayer.sublayers = @[appLayer];
+        root.subviews = @[appView];
+    }
+    if (appHostOut != NULL) {
+        *appHostOut = appHost;
+    }
+    return root;
+}
+
+// 355: an App that has shown a keyboard must still present exactly one App
+// layer host, so fullscreen -> Mini can verify its source.
+static void MFTestKeyboardLayerHostExcludedFromSource(void) {
+    MFTestCALayerHost *appHost = nil;
+    NSUInteger excluded = 99;
+    NSArray *plain = MFSceneOwnerHandoffLayerHostCandidatesForTesting(
+        MFTestHostTree(NO, &appHost), &excluded);
+    assert(plain.count == 1 && plain.firstObject == appHost && excluded == 0);
+    NSArray *withKeyboard = MFSceneOwnerHandoffLayerHostCandidatesForTesting(
+        MFTestHostTree(YES, &appHost), &excluded);
+    assert(withKeyboard.count == 1 && withKeyboard.firstObject == appHost);
+    assert(excluded == 1);
+    assert(MFSceneOwnerHandoffLayerHostCandidatesForTesting(nil, &excluded).count == 0 &&
+           excluded == 0);
+    puts("PASS keyboard layer host excluded from exact source layer hosts");
+}
+
 int main(void) {
     @autoreleasepool {
         MFTestStrictSetterContract();
         MFTestStrictActiveGetterContract();
         MFTestHookAndObservationContract();
+        MFTestKeyboardLayerHostExcludedFromSource();
     }
     return 0;
 }

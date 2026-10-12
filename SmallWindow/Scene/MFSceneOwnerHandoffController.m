@@ -875,7 +875,21 @@ static BOOL MFSceneOwnerHandoffClassNameContains(
     return NO;
 }
 
-static NSArray *MFSceneOwnerHandoffLayerHostCandidatesV157(id rootView) {
+// SpringBoard hosts the out-of-process keyboard inside the App Scene's
+// presentation view through `_UIKeyboardLayerHostView`. That host is not App
+// content: counting it turned every App that had shown a keyboard into an
+// unverifiable multi-layer source, so fullscreen -> Mini timed out (355).
+static BOOL MFSceneOwnerHandoffIsKeyboardHostViewV355(id view) {
+    return [MFSceneOwnerHandoffRuntimeClassToken(view)
+        containsString:@"KeyboardLayerHost"];
+}
+
+static NSArray *MFSceneOwnerHandoffLayerHostCandidatesExcludingKeyboardV355(
+    id rootView, NSUInteger *excludedKeyboardHostsOut
+) {
+    if (excludedKeyboardHostsOut != NULL) {
+        *excludedKeyboardHostsOut = 0;
+    }
     if (rootView == nil) {
         return @[];
     }
@@ -889,11 +903,21 @@ static NSArray *MFSceneOwnerHandoffLayerHostCandidatesV157(id rootView) {
     NSMutableArray *candidates = [NSMutableArray array];
     NSUInteger viewCount = 0;
     NSUInteger layerCount = 0;
+    NSUInteger excludedKeyboardHosts = 0;
     while (pendingViews.count > 0 && viewCount < maximumViews) {
         id view = pendingViews.firstObject;
         [pendingViews removeObjectAtIndex:0];
         viewCount += 1;
         id layer = MFSceneOwnerHandoffObjectGetter(view, @"layer", NULL);
+        if (MFSceneOwnerHandoffIsKeyboardHostViewV355(view)) {
+            // Marking the keyboard layer visited removes its whole layer
+            // subtree, including when it is reached as a parent's sublayer.
+            if (layer != nil) {
+                [visitedLayers addObject:layer];
+            }
+            excludedKeyboardHosts += 1;
+            continue;
+        }
         if (layer != nil && ![visitedLayers containsObject:layer]) {
             [pendingLayers addObject:layer];
         }
@@ -929,8 +953,25 @@ static NSArray *MFSceneOwnerHandoffLayerHostCandidatesV157(id rootView) {
             }
         }
     }
+    if (excludedKeyboardHostsOut != NULL) {
+        *excludedKeyboardHostsOut = excludedKeyboardHosts;
+    }
     return [candidates copy];
 }
+
+static NSArray *MFSceneOwnerHandoffLayerHostCandidatesV157(id rootView) {
+    return MFSceneOwnerHandoffLayerHostCandidatesExcludingKeyboardV355(
+        rootView, NULL);
+}
+
+#if defined(MF_SCENE_OWNER_HANDOFF_CONTROLLER_ENABLE_TEST_API)
+NSArray *MFSceneOwnerHandoffLayerHostCandidatesForTesting(
+    id rootView, NSUInteger *excludedKeyboardHosts
+) {
+    return MFSceneOwnerHandoffLayerHostCandidatesExcludingKeyboardV355(
+        rootView, excludedKeyboardHosts);
+}
+#endif
 
 static NSDictionary<NSString *, id> *
 MFSceneOwnerHandoffHostContextGetterEvidenceV157(id layer) {
@@ -974,7 +1015,14 @@ static id MFSceneOwnerHandoffNativeLayerTarget(
     NSArray *hosts = MFSceneOwnerHandoffLayerHostCandidatesV157(view);
     id manager = MFSceneOwnerHandoffObjectGetter(scene, @"layerManager", NULL);
     id layers = MFSceneOwnerHandoffObjectGetter(manager, @"layers", NULL);
-    if (detailsOut) *detailsOut = @{@"valid":@NO, @"reason":@"native-source-unavailable", @"sourceHostCount":@(hosts.count)};
+    NSMutableArray<NSString *> *hostClasses = [NSMutableArray array];
+    for (id host in hosts) {
+        if (hostClasses.count >= 12) break;
+        [hostClasses addObject:NSStringFromClass([host class]) ?: @""];
+    }
+    if (detailsOut) *detailsOut = @{@"valid":@NO, @"reason":@"native-source-unavailable", @"sourceHostCount":@(hosts.count),
+        @"sourceHostClasses":[hostClasses copy], @"layerTargetAvailable":@(target != nil),
+        @"sceneLayersEnumerable":@([layers conformsToProtocol:@protocol(NSFastEnumeration)])};
     if (target == nil || hosts.count == 0 || hosts.count >= 12 ||
         ![layers conformsToProtocol:@protocol(NSFastEnumeration)]) return nil;
     NSMutableSet<NSNumber *> *sourceIDs = [NSMutableSet set];
@@ -1082,6 +1130,9 @@ MFSceneOwnerHandoffViewEvidenceV148(id rootView) {
     NSUInteger viewCount = 0;
     NSUInteger layerCount = 0;
     NSUInteger contentsLayerCount = 0;
+    NSUInteger excludedKeyboardHostCount = 0;
+    NSHashTable *excludedKeyboardLayers = [NSHashTable hashTableWithOptions:
+        NSPointerFunctionsObjectPointerPersonality];
     id applicationSceneView = nil;
     id firstCandidateLayer = nil;
     while (pendingViews.count > 0 && viewCount < maximumViews) {
@@ -1094,6 +1145,18 @@ MFSceneOwnerHandoffViewEvidenceV148(id rootView) {
         if (candidate && candidateViewClasses.count < 12) {
             [candidateViewClasses addObject:
                 MFSceneOwnerHandoffRuntimeClassToken(view)];
+        }
+        if (MFSceneOwnerHandoffIsKeyboardHostViewV355(view)) {
+            // The keyboard host stays visible in candidateViewClasses for
+            // diagnostics but never contributes App source contexts.
+            id keyboardLayer = MFSceneOwnerHandoffObjectGetter(
+                view, @"layer", NULL
+            );
+            if (keyboardLayer != nil) {
+                [excludedKeyboardLayers addObject:keyboardLayer];
+            }
+            excludedKeyboardHostCount += 1;
+            continue;
         }
         NSString *viewClass = MFSceneOwnerHandoffRuntimeClassToken(view);
         if (applicationSceneView == nil &&
@@ -1117,6 +1180,9 @@ MFSceneOwnerHandoffViewEvidenceV148(id rootView) {
     while (pendingLayers.count > 0 && layerCount < maximumLayers) {
         id layer = pendingLayers.firstObject;
         [pendingLayers removeObjectAtIndex:0];
+        if ([excludedKeyboardLayers containsObject:layer]) {
+            continue;
+        }
         layerCount += 1;
         if (MFSceneOwnerHandoffClassNameContains(layer, layerFragments) &&
             candidateLayerClasses.count < 12) {
@@ -1206,6 +1272,7 @@ MFSceneOwnerHandoffViewEvidenceV148(id rootView) {
         @"candidateViewClasses": [candidateViewClasses copy],
         @"candidateLayerClasses": [candidateLayerClasses copy],
         @"layerContextEvidence": [layerContextEvidence copy],
+        @"excludedKeyboardHostCount": @(excludedKeyboardHostCount),
         @"candidateLayerCount": @(candidateLayerClasses.count),
         @"contentsLayerCount": @(contentsLayerCount),
         @"concreteRemoteLayerEvidence": @(
@@ -1363,6 +1430,7 @@ MFSceneOwnerHandoffPresenterEvidenceV148(id presenter) {
 @property (nonatomic, assign) uint32_t retainedLayerTargetContextIdV153;
 @property (nonatomic, copy) NSString *retainedLayerTargetSceneTokenV153;
 @property (nonatomic, copy) NSString *retainedLayerTargetPresenterTokenV153;
+@property (nonatomic, copy, nullable) NSString *seedRejectedSceneTokenV355;
 @property (nonatomic, assign) NSUInteger retainedLayerTargetGenerationV153;
 @property (nonatomic, assign) NSUInteger layerTargetFactoryInvocationCountV153;
 @property (nonatomic, assign) NSUInteger layerTargetFactorySuccessCountV153;
@@ -2586,6 +2654,18 @@ static void MFSceneOwnerHandoffInvokeHook(
 #endif
 }
 
+- (BOOL)sourceRejectedForExactScene:(id)scene {
+    if (!NSThread.isMainThread || scene == nil) return NO;
+    if (!self.preparationWorker) {
+        return [[self preparationWorkerForScene:scene create:NO]
+            sourceRejectedForExactScene:scene];
+    }
+    @synchronized (self) {
+        return [self.seedRejectedSceneTokenV355 isEqualToString:
+            MFSceneOwnerHandoffRuntimeObjectToken(scene)];
+    }
+}
+
 - (BOOL)refreshSourceForExactScene:(id)scene {
     if (!NSThread.isMainThread || scene == nil) return NO;
     if (!self.preparationWorker) {
@@ -2714,8 +2794,13 @@ static void MFSceneOwnerHandoffInvokeHook(
     id nativeTarget = MFSceneOwnerHandoffNativeLayerTarget(nativePresenter, observedScene,
         &nativeContextID, &nativeLayerDetails);
     if (uniqueContextIDs.count != 1 && nativeTarget == nil) {
-        NSLog(@"[MeiFlow] small-window handoff stage=native-layer-seed-rejected scene=%@ sourceContexts=%lu details=%@",
-            MFSceneOwnerHandoffRuntimeObjectToken(observedScene), (unsigned long)uniqueContextIDs.count, nativeLayerDetails);
+        NSLog(@"[MeiFlow] small-window handoff stage=native-layer-seed-rejected scene=%@ sourceContexts=%lu excludedKeyboardHosts=%@ candidateViewClasses=%@ details=%@",
+            MFSceneOwnerHandoffRuntimeObjectToken(observedScene), (unsigned long)uniqueContextIDs.count,
+            viewEvidence[@"excludedKeyboardHostCount"] ?: @0,
+            viewEvidence[@"candidateViewClasses"] ?: @[], nativeLayerDetails);
+        @synchronized (self) {
+            self.seedRejectedSceneTokenV355 = MFSceneOwnerHandoffRuntimeObjectToken(observedScene);
+        }
         return;
     }
     uint32_t contextId = nativeTarget != nil ? nativeContextID : uniqueContextIDs.anyObject.unsignedIntValue;
@@ -2754,6 +2839,9 @@ static void MFSceneOwnerHandoffInvokeHook(
             self.layerTargetReleaseCountV153 += 1;
         }
         self.retainedLayerTargetV153 = target;
+        if (target != nil) {
+            self.seedRejectedSceneTokenV355 = nil;
+        }
         self.retainedLayerTargetContextIdV153 =
             target == nil ? 0 : contextId;
         self.retainedLayerTargetSceneTokenV153 =
@@ -4018,6 +4106,9 @@ static void MFSceneOwnerHandoffInvokeHook(
         currentLayer = nil;
         currentContextId = 0;
         selectedBy = @"multi-layer-source-unverified";
+        @synchronized (self) {
+            self.seedRejectedSceneTokenV355 = sourceSceneToken;
+        }
     }
     NSLog(@"[MeiFlow] small-window handoff stage=native-layer-set-selection scene=%@ selectedBy=%@ details=%@",
         MFSceneOwnerHandoffRuntimeObjectToken(sourceScene), selectedBy, nativeLayerSet);
