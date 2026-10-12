@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+if [ "${1:-}" = configure ]; then
+    helper=$(command -v meiflow-diagnostics || true)
+    if [ -z "$helper" ] && command -v jbroot >/dev/null 2>&1; then
+        helper=$(jbroot /usr/bin/meiflow-diagnostics)
+    fi
+    if [ -z "$helper" ] || [ ! -x "$helper" ]; then
+        echo 'MeiFlow: diagnostic collector executable not found; service was not started.' >&2
+        exit 1
+    fi
+    # Check dyld / RootHide resolution before touching the launchd service.
+    # Failure remains visible to dpkg; do not turn an unstarted service into success.
+    "$helper" --preflight
+    "$helper" --install
+    echo 'MeiFlow: matching diagnostic service responded. Capture remains OFF until enabled in Settings.'
+fi
+exit 0

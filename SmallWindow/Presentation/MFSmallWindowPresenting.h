@@ -14,6 +14,15 @@ NS_ASSUME_NONNULL_BEGIN
 
 @optional
 
+- (BOOL)stagePreparedHostView:(UIView *)view
+                  forRequest:(MFSmallWindowRequest *)request
+                       error:(NSError **)error;
+
+// Synchronously groups native presentation release and shell detachment.
+// Implementations must not retain the block or hold a UI transaction across
+// an asynchronous completion. This is not a displayed-frame acknowledgement.
+- (void)performWorkspaceVisualTransfer:(dispatch_block_t)transfer;
+
 - (BOOL)stageNativeStartupView:(UIView *)view
                    forRequest:(MFSmallWindowRequest *)request
                         error:(NSError **)error;

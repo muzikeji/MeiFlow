@@ -3969,21 +3969,38 @@ static BOOL MFSceneSessionBuildSceneInputs(
 // stays in displayMode=0 and is invalidated before process issuance. It never
 // activates a second presenter. The returned system UIView is kept as-is;
 // MeiFlow does not load a storyboard, rasterize it, or substitute an App icon.
+- (void)recordNativeStartupOutcome:(NSString *)reason view:(UIView *)view orientation:(NSInteger)orientation {
+    NSDictionary *details=@{@"bundleIdentifier":self.activeRequest.bundleIdentifier ?: @"",
+        @"requestIdentifier":self.activeRequest.requestIdentifier ?: @"",@"reason":reason ?: @"unknown",
+        @"available":@(view != nil),@"viewClass":MFSceneSessionRuntimeClassName(view),
+        @"bounds":view ? NSStringFromCGRect(view.bounds) : @"",@"orientation":@(orientation),
+        @"policy":@"shared-system-native-provider",@"visualPixelsVerified":@NO,@"localRasterization":@NO};
+    [self appendEvent:@"native-startup-decision" details:details];
+    NSData *json=[NSJSONSerialization dataWithJSONObject:details options:0 error:NULL];
+    if (json) NSLog(@"[MeiFlow] native-startup-decision-v350 %@",[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding]);
+}
+
 - (UIView *)nativeStartupViewBeforeProcessLaunch {
     id handle = self.sceneHandle;
     id settings = MFSceneSessionRuntimeObjectGetter(self.sceneParameters, @"settings");
     NSInteger orientation = 0;
     NSString *factory = @"newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:";
     NSString *contextFactory = @"newScenePlaceholderContentContextWithActivationSettings:";
-    if (!MFSceneSessionIntegerGetter(settings, @"interfaceOrientation", &orientation) ||
-        !MFSmallWindowInterfaceOrientationIsValid(orientation) ||
-        MFSceneSessionRuntimeObjectGetter(handle, @"sceneIfExists") != nil ||
-        !MFSceneSessionRuntimeHasExactMethod([handle class], NO, factory, @"@56@0:8{CGSize=dd}16q32q40@48") ||
-        !MFSceneSessionRuntimeHasExactMethod([handle class], NO, contextFactory, @"@24@0:8@16")) return nil;
+    NSString *rejection=nil;
+    if (!MFSceneSessionIntegerGetter(settings,@"interfaceOrientation",&orientation) ||
+        !MFSmallWindowInterfaceOrientationIsValid(orientation)) rejection=@"orientation-unavailable";
+    else if (MFSceneSessionRuntimeObjectGetter(handle,@"sceneIfExists") != nil) rejection=@"scene-already-exists";
+    else if (!MFSceneSessionRuntimeHasExactMethod([handle class],NO,factory,@"@56@0:8{CGSize=dd}16q32q40@48")) rejection=@"scene-view-factory-abi-unavailable";
+    else if (!MFSceneSessionRuntimeHasExactMethod([handle class],NO,contextFactory,@"@24@0:8@16")) rejection=@"placeholder-context-factory-abi-unavailable";
+    if (rejection) {
+        [self recordNativeStartupOutcome:rejection view:nil orientation:orientation];
+        return nil;
+    }
     CGSize fixedSize = UIScreen.mainScreen.fixedCoordinateSpace.bounds.size;
     CGSize referenceSize = CGSizeMake(MIN(fixedSize.width, fixedSize.height), MAX(fixedSize.width, fixedSize.height));
     id sceneView = nil;
     UIView *result = nil;
+    NSString *outcome=@"scene-view-or-provider-contract-unavailable";
     @try {
         sceneView = ((id (*)(id, SEL, CGSize, NSInteger, NSInteger, id))objc_msgSend)(
             handle, NSSelectorFromString(factory), referenceSize, orientation, orientation, nil);
@@ -3991,14 +4008,17 @@ static BOOL MFSceneSessionBuildSceneInputs(
         id provider = MFSceneSessionRuntimeObjectGetter(sceneView, @"placeholderContentProvider");
         id activationSettings = MFSceneSessionRuntimeObjectGetter(self.applicationContext, @"activationSettings");
         id context = ((id (*)(id, SEL, id))objc_msgSend)(handle, NSSelectorFromString(contextFactory), activationSettings);
+        if (context == nil) outcome=@"placeholder-context-unavailable";
         if ([sceneView isKindOfClass:UIView.class] && context != nil &&
             MFSceneSessionRuntimeObjectGetter(sceneView, @"sceneHandle") == handle &&
             MFSceneSessionRuntimeHasExactMethod([sceneView class], NO, @"invalidate", @"v16@0:8") &&
             MFSceneSessionRuntimeHasExactMethod([provider class], NO, contentSelector, @"@32@0:8@16@24")) {
+            outcome=@"provider-returned-nil-or-invalid-bounds";
             id content = ((id (*)(id, SEL, id, id))objc_msgSend)(provider, NSSelectorFromString(contentSelector), sceneView, context);
             if ([content isKindOfClass:UIView.class] && !CGRectIsEmpty([(UIView *)content bounds])) {
                 result = content;
                 result.userInteractionEnabled = NO;
+                outcome=@"native-view-returned";
             }
         }
         NSLog(@"[MeiFlow] native-startup stage=system-view-created bundle=%@ available=%d viewClass=%@ bounds=%@ providerClass=%@ orientation=%ld sceneAbsent=%d presenterAllocated=%d localRasterization=0",
@@ -4008,12 +4028,17 @@ static BOOL MFSceneSessionBuildSceneInputs(
               MFSceneSessionRuntimeObjectGetter(sceneView, @"presenter") != nil);
     } @catch (NSException *exception) {
         NSLog(@"[MeiFlow] native-startup stage=system-view-unavailable exception=%@", exception.name);
+        outcome=@"provider-exception";
         result = nil;
     } @finally {
         // No process has been launched, so the temporary view cannot own the
         // live Scene. Release its observer before the launch can create one.
-        if (sceneView != nil && !MFSceneSessionSendVoidExact(sceneView, @"invalidate", NULL)) result = nil;
+        if (sceneView != nil && !MFSceneSessionSendVoidExact(sceneView, @"invalidate", NULL)) {
+            result = nil;
+            outcome=@"temporary-view-invalidation-failed";
+        }
     }
+    [self recordNativeStartupOutcome:outcome view:result orientation:orientation];
     return result;
 }
 

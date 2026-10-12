@@ -41,6 +41,13 @@
         coordinator.activeSession == nil) {
         return;
     }
+    if (self.context.interactiveShrink.sourceCaptured &&
+        !self.context.bootstrapUnderlayRestoreIssued &&
+        [self.context.presenter beginInteractiveShrinkPreviewForSession:coordinator.activeSession]) {
+        self.context.stagedHostGeometryReconciled = YES;
+        [self beginBootstrapUnderlayRestorationForBundleIdentifier:bundleIdentifier
+            fromSource:coordinator.activeRequest.source];
+    }
     NSDictionary<NSString *, id> *snapshot =
         coordinator.activeSession.diagnosticSnapshot;
     NSDictionary<NSString *, id> *readiness =

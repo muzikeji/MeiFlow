@@ -19,6 +19,7 @@ MeiFlow_CFLAGS = -fobjc-arc -Wall -Wextra \
 	-I$(THEOS_PROJECT_DIR)/SmallWindow/Service
 
 MF_RUNTIME_FILES = \
+	Runtime/Diagnostics/MFDiagnosticIdentityReporter.m \
 	Runtime/MFAsyncOperationPolicy.c \
 	Runtime/MFRuntimeSupport.m \
 	Runtime/MFInterprocessBridgeCore.m \
@@ -72,8 +73,6 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/MFWeChatSourceRelativeRoutePolicy.c \
 	QuickReply/MFWeChatSourceRelativeRouter.m \
 	QuickReply/MFQQDisplayCapabilityRegistry.m \
-	QuickReply/MFQQHighLevelRouteMetadataProbe.m \
-	QuickReply/MFQQHighLevelRoutePassiveProbe.m \
 	QuickReply/MFQQAvatarParameterBuilder.m \
 	QuickReply/MFQQRemoteNotificationRoutePassiveProbe.m \
 	QuickReply/MFPlatformConversationABIDiagnosticProbe.m \
@@ -141,6 +140,7 @@ MF_SMALL_WINDOW_SCENE_FILES = \
 	SmallWindow/Scene/MFApplicationLifecycleStore.m \
 	SmallWindow/Scene/MFWorkspaceRouteObserver.m \
 	SmallWindow/Scene/MFWorkspaceHandoffTransaction.m \
+	SmallWindow/Scene/MFWorkspaceVisualHandoff.m \
 	SmallWindow/Scene/MFSceneSystemBackgroundTransition.m \
 	SmallWindow/Scene/MFSceneOrientationEvidencePolicy.c \
 	SmallWindow/Scene/MFSceneExecutionLease.m \
@@ -169,7 +169,8 @@ MF_SMALL_WINDOW_PRESENTATION_FILES = \
 	SmallWindow/Presentation/MFPassThroughWindow.m \
 	SmallWindow/Presentation/MFKeyboardCarrierController.m \
 	SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m \
-	SmallWindow/Presentation/MFSmallWindowShellPresenter.m
+	SmallWindow/Presentation/MFSmallWindowShellPresenter.m \
+	SmallWindow/Presentation/MFWorkspaceVisualTransferMonitor.m
 
 MF_SMALL_WINDOW_INTERACTION_FILES = \
 	SmallWindow/Interaction/MFFullscreenShrinkGestureGeometry.c \
@@ -184,8 +185,7 @@ MF_SMALL_WINDOW_INTERACTION_FILES = \
 	SmallWindow/Interaction/MFSystemLightweightGestureRecognizer.m \
 	SmallWindow/Interaction/MFSmallWindowLauncherController.m \
 	SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m \
-	SmallWindow/Interaction/MFNotificationSmallWindowController.m \
-	SmallWindow/Interaction/MFNormalAppLaunchObserver.m
+	SmallWindow/Interaction/MFNotificationSmallWindowController.m
 
 MF_SMALL_WINDOW_SERVICE_FILES = \
 	SmallWindow/Service/MFSmallWindowEnvironment.m \
@@ -211,12 +211,12 @@ MeiFlow_FILES = \
 MeiFlow_CODESIGN_FLAGS = -S -Cadhoc
 MeiFlow_FRAMEWORKS = UIKit AVFoundation
 
-MeiFlowCamera_FILES = Runtime/MFCameraDaemon.m Runtime/MFCameraAccessState.m Runtime/MFRuntimeSupport.m Runtime/MFInterprocessBridgeCore.m
+MeiFlowCamera_FILES = Runtime/MFCameraDaemon.m Runtime/MFCameraAccessState.m Runtime/MFRuntimeSupport.m Runtime/MFInterprocessBridgeCore.m Runtime/Diagnostics/MFDiagnosticIdentityReporter.m
 MeiFlowCamera_CFLAGS = -fobjc-arc -Wall -Wextra -I$(THEOS_PROJECT_DIR)
 MeiFlowCamera_CODESIGN_FLAGS = -S -Cadhoc
 MeiFlowCamera_FRAMEWORKS = Foundation
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 
-SUBPROJECTS += prefs
+SUBPROJECTS += prefs Diagnostics
 include $(THEOS_MAKE_PATH)/aggregate.mk

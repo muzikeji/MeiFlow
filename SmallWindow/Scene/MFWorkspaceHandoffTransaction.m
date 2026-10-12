@@ -275,6 +275,8 @@ static NSString *MFHandoffPhaseName(MFWorkspaceHandoffPhase phase) {
 }
 
 @interface MFWorkspaceHandoffTransaction ()
+@property (nonatomic, assign) BOOL nativeAnimationPolicyConsumed;
+@property (nonatomic, copy) NSDictionary *nativeAnimationPolicyDecision;
 
 @property (nonatomic, copy, readwrite) NSString *handoffIdentifier;
 @property (nonatomic, assign, readwrite) NSUInteger generation;
@@ -366,6 +368,88 @@ static NSString *MFHandoffPhaseName(MFWorkspaceHandoffPhase phase) {
     }
     self.phase = MFWorkspaceHandoffPhaseRequestMethodReturned;
     self.requestMethodReturnedAt = [NSDate date];
+}
+
+- (NSDictionary<NSString *, id> *)prepareNativeFullscreenRequest:(id)request
+                                                       metadata:(NSDictionary *)metadata {
+    NSMutableDictionary *facts=[@{@"handoffIdentifier":self.handoffIdentifier ?: @"",
+        @"generation":@(self.generation),@"policy":@"exact-live-fullscreen-no-second-animation-v352",
+        @"applied":@NO,@"setterInvoked":@NO,@"originalRequestPreserved":@YES,
+        @"backgroundMutated":@NO,@"sceneMutated":@NO,@"additionalActivationIssued":@NO} mutableCopy];
+    NSDictionary *(^finish)(NSString *, BOOL)=^NSDictionary *(NSString *reason, BOOL applied) {
+        facts[@"reason"]=reason;facts[@"applied"]=@(applied);
+        self.nativeAnimationPolicyDecision=[facts copy];
+        return self.nativeAnimationPolicyDecision;
+    };
+    if (!NSThread.isMainThread || self.direction!=MFWorkspaceHandoffDirectionSmallWindowToFullscreen ||
+        (self.phase!=MFWorkspaceHandoffPhaseRequestIssued && self.phase!=MFWorkspaceHandoffPhaseRequestMethodReturned))
+        return finish(@"not-current-issued-fullscreen",NO);
+    if (self.nativeAnimationPolicyConsumed) {
+        facts[@"previousDecision"]=self.nativeAnimationPolicyDecision ?: @{};
+        facts[@"reason"]=@"already-consumed";
+        return [facts copy];
+    }
+    NSTimeInterval age=self.requestIssuedAt ? -self.requestIssuedAt.timeIntervalSinceNow : -1;
+    if (age<0 || age>=15.0) return finish(@"request-expired-or-unissued",NO);
+    if (![metadata[@"source"] isEqual:@"com.apple.springboard"] ||
+        ![metadata[@"target"] isEqual:self.targetBundleIdentifier] ||
+        ![metadata[@"actionCount"] isKindOfClass:NSNumber.class] ||
+        [metadata[@"actionCount"] unsignedIntegerValue]!=0 ||
+        ![metadata[@"scheme"] isKindOfClass:NSString.class] || [metadata[@"scheme"] length]!=0)
+        return finish(@"not-owned-plain-activation",NO);
+    id context=MFHandoffObjectGetter(request,@"applicationContext");
+    Class contextClass=NSClassFromString(@"SBWorkspaceApplicationSceneTransitionContext");
+    if (contextClass==Nil || ![context isKindOfClass:contextClass])
+        return finish(@"native-context-unavailable",NO);
+    id entities=MFHandoffObjectGetter(context,@"applicationSceneEntities");
+    if ([entities isKindOfClass:NSSet.class]) entities=[entities allObjects];
+    if (![entities isKindOfClass:NSArray.class] || [entities count]!=1)
+        return finish(@"ambiguous-native-entities",NO);
+    id entity=[entities firstObject];
+    id handle=MFHandoffObjectGetter(entity,@"sceneHandle");
+    id scene=MFHandoffObjectGetter(handle,@"sceneIfExists");
+    id process=MFHandoffObjectGetter(scene,@"clientProcess");
+    NSString *bundle=MFHandoffStringGetter(MFHandoffObjectGetter(entity,@"application"),@"bundleIdentifier");
+    if (scene==nil || process==nil || scene!=self.expectedScene || handle!=self.expectedHandle ||
+        process!=self.expectedClientProcess || ![bundle isEqual:self.targetBundleIdentifier] ||
+        ![MFHandoffStringGetter(scene,@"identifier") isEqual:self.expectedSceneIdentifier])
+        return finish(@"native-scene-handle-process-mismatch",NO);
+    id actions=MFHandoffObjectGetter(entity,@"actions");
+    if (actions!=nil && ((! [actions isKindOfClass:NSArray.class] && ![actions isKindOfClass:NSSet.class]) ||
+        [actions count]>0)) return finish(@"native-entity-has-actions",NO);
+    BOOL background=YES;
+    if (!MFHandoffBoolGetter(context,@"isBackground",&background) || background)
+        return finish(@"not-foreground-activation",NO);
+    NSString *getter=@"isAnimationDisabled";
+    BOOL before=NO;
+    if (!MFHandoffBoolGetter(context,getter,&before)) {
+        getter=@"animationDisabled";
+        if (!MFHandoffBoolGetter(context,getter,&before)) return finish(@"animation-readback-unavailable",NO);
+    }
+    Method setter=MFHandoffInstanceMethod(context,@"setAnimationDisabled:");
+    NSMethodSignature *signature=setter ? [NSMethodSignature signatureWithObjCTypes:method_getTypeEncoding(setter)] : nil;
+    if (signature==nil || signature.numberOfArguments!=3 || strcmp(signature.methodReturnType,"v")!=0 ||
+        (strcmp([signature getArgumentTypeAtIndex:2],"B")!=0 && strcmp([signature getArgumentTypeAtIndex:2],"c")!=0))
+        return finish(@"animation-setter-abi-unavailable",NO);
+    facts[@"context"]=MFHandoffObjectToken(context);facts[@"scene"]=MFHandoffObjectToken(scene);
+    facts[@"handle"]=MFHandoffObjectToken(handle);facts[@"process"]=MFHandoffObjectToken(process);
+    facts[@"beforeDisabled"]=@(before);facts[@"readbackGetter"]=getter;
+    // Consume before the native setter can reenter the execution hook. A
+    // duplicate request may still execute normally but cannot mutate twice.
+    self.nativeAnimationPolicyConsumed=YES;
+    @try {
+        if (!before) {
+            facts[@"setterInvoked"]=@YES;
+            ((void(*)(id,SEL,BOOL))objc_msgSend)(context,NSSelectorFromString(@"setAnimationDisabled:"),YES);
+        }
+        BOOL after=NO;
+        BOOL readable=MFHandoffBoolGetter(context,getter,&after);
+        facts[@"afterDisabled"]=@(after);facts[@"readbackSucceeded"]=@(readable);
+        return finish(readable&&after ? (before?@"already-disabled":@"disabled-exact-request") : @"readback-not-confirmed",readable&&after);
+    } @catch (NSException *exception) {
+        facts[@"exception"]=exception.name ?: @"";
+        return finish(@"native-setter-exception",NO);
+    }
 }
 
 - (BOOL)observeWorkspaceRoute:(NSDictionary<NSString *, id> *)route {
@@ -530,6 +614,7 @@ static NSString *MFHandoffPhaseName(MFWorkspaceHandoffPhase phase) {
         @"methodReturnIsCompletion": @NO,
         @"requiresAuthoritativeOwnerObservation": @YES
     } mutableCopy];
+    snapshot[@"nativeAnimationPolicy"]=self.nativeAnimationPolicyDecision ?: @{@"applied":@NO,@"reason":@"not-observed"};
     for (NSArray *pair in @[
         @[@"requestIssuedAt", self.requestIssuedAt ?: NSNull.null],
         @[@"requestMethodReturnedAt",

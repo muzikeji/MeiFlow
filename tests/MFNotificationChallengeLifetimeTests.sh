@@ -14,7 +14,7 @@ out.write_text((r/'tests/MFNotificationChallengeLifetimeTests.m.in').read_text()
 PYCODE
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
  -I "$MF_ROOT/SmallWindow/Interaction" -I "$MF_ROOT/QuickReply" -I "$MF_ROOT/SmallWindow/Core" "$MF_TMP/test.m" \
- "$MF_ROOT/QuickReply/MFNotificationUnreadQueue.m" "$MF_ROOT/QuickReply/MFQuickReplyPlatform.m" "$MF_ROOT/QuickReply/MFQuickReplyTransport.m" \
+ "$MF_ROOT/QuickReply/MFNotificationUnreadQueue.m" "$MF_ROOT/QuickReply/MFQuickReplyPlatform.m" \
  "$MF_ROOT/QuickReply/MFQuickReplyLiveDisplayState.m" "$MF_ROOT/QuickReply/MFQQBlacklistLivePreview.m" \
  "$MF_ROOT/QuickReply/MFPlatformQuickReplyTransport.m" "$MF_ROOT/QuickReply/MFQuickReplyDockPreferences.m" \
  "$MF_ROOT/QuickReply/MFQuickReplySpringBoardStore.m" -o "$MF_TMP/test"

@@ -1,0 +1,36 @@
+{
+  "auditDate": "2026-09-23",
+  "candidate": "0.8.8-353",
+  "productionSourceUnchanged": true,
+  "sourceSHA256": "200b029acf78836619683f2f30e4dc3beb77c3942bd94cf6cd0932a3643ab2f6",
+  "packageUnchanged": true,
+  "currentDocumentsChecked": 12,
+  "localLinksChecked": 58,
+  "brokenLinks": [],
+  "archivedOriginalDocuments": 9,
+  "gitDiffCheckExit": 0,
+  "existingTests": [
+    {"script":"tests/MFSmallWindowRouterWorkerSourceTests.sh","exit":0,"evidence":"source wiring only"},
+    {"script":"tests/MFSmallWindowWorkerExecutionSourceTests.sh","exit":0,"evidence":"source wiring only"},
+    {"script":"tests/MFSmallWindowWorkerExecutionFixtureTests.sh","exit":0,"evidence":"self-generated text fixture and API-name checks, not execution of WorkerExecution.m"},
+    {"script":"tests/MFPreparedReceiver353Tests.sh","exit":0,"evidence":"production Registry/Coordinator with controlled system boundary"},
+    {"script":"tests/MFVisualMonitor353Tests.sh","exit":0,"evidence":"controlled monitor test","warning":"CADisplayLink duplicate class in QuartzCore and test executable; runtime ambiguity retained"},
+    {"script":"tests/MFHandoffWorkspaceLifecycleTests.sh","exit":0,"evidence":"production coordinator/session/leases with controlled native boundary"},
+    {"script":"tests/MFFullscreenWorkspaceIssuanceTests.sh","exit":0,"evidence":"production submission/poll methods in controlled fixture"}
+  ],
+  "auditWitness": {
+    "script":"docs/evidence/ARCH353-router-lifetime.sh",
+    "exit":0,
+    "isProductPass":false,
+    "methodSource":"SmallWindow/Service/MFSmallWindowRouter.m:detachWorker:",
+    "normalPairRetained":false,
+    "routerGonePairRetained":true,
+    "sameWorkerReregisteredPairRetained":true,
+    "replacementOldPairRetained":false,
+    "deviceLeakProven":false
+  },
+  "fullSuiteRerun": false,
+  "newBuildPerformed": false,
+  "deviceOperationPerformed": false,
+  "gitCommitOrPushPerformed": false
+}

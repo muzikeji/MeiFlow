@@ -174,6 +174,18 @@
             <key>cell</key>
             <string>PSGroupCell</string>
             <key>label</key>
+            <string>横屏位置恢复</string>
+            <key>footerText</key>
+            <string>旧版保存的居中位置不会在升级时自动覆盖。先关闭所有小窗，再仅恢复横屏默认横向位置；保留大小、纵向位置与其他设置。</string>
+        </dict>
+        <dict>
+            <key>cell</key><string>PSButtonCell</string>
+            <key>label</key><string>恢复横屏默认横向位置</string>
+            <key>action</key><string>resetLandscapeHorizontalPlacement</string>
+        </dict>
+        <dict>
+            <key>cell</key><string>PSGroupCell</string>
+            <key>label</key>
             <string>键盘与通知</string>
             <key>footerText</key>
             <string>“下沉键盘”默认关闭，开启后由独立屏幕级窗口承载键盘。通知下拉会直接打开所属 App 的轻量小窗，不先执行系统通知 action。</string>
@@ -236,17 +248,29 @@
             <key>cell</key>
             <string>PSGroupCell</string>
             <key>label</key>
-            <string>开发诊断</string>
+            <string>诊断日志采集</string>
             <key>footerText</key>
-            <string>以下入口只采集本机运行证据，不修改小窗或会话业务状态。</string>
+            <string>打开后采集指定时段内可获取的设备统一日志及魅流事件；确认收到日志后再操作。关闭后归档，不设时长、大小或报告数量配额，不自动删除。可能包含隐私信息，分享前请检查；不录屏、不录音。</string>
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSButtonCell</string>
+            <string>PSSwitchCell</string>
             <key>label</key>
-            <string>采集小窗交接报告（60 秒）</string>
-            <key>action</key>
-            <string>captureNormalApplicationLaunchObservation</string>
+            <string>采集诊断日志</string>
+            <key>id</key><string>MFDiagnosticCaptureSwitch</string>
+            <key>get</key><string>diagnosticCaptureValue:</string>
+            <key>set</key><string>setDiagnosticCaptureValue:specifier:</string>
+            <key>default</key><false/>
+        </dict>
+        <dict>
+            <key>cell</key><string>PSButtonCell</string>
+            <key>label</key><string>诊断日志报告</string>
+            <key>action</key><string>showDiagnosticReports</string>
+        </dict>
+        <dict>
+            <key>cell</key><string>PSTitleValueCell</string>
+            <key>label</key><string>采集状态</string>
+            <key>get</key><string>diagnosticCaptureStatus:</string>
         </dict>
         <dict>
             <key>cell</key>

@@ -1697,11 +1697,12 @@ assert_method_sequence "$MF_SERVICE_SOURCE" \
     "External takeover must withdraw Mini input immediately before committed cleanup"
 assert_method_sequence "$MF_COORDINATOR_SOURCE" \
     "closeAfterWorkspaceCommitWithCompletion:" \
-    "[self.presenter detachHostViewForRequest:request];" \
-    "self.hostViewPresented = NO;" \
-    "self.hostView = nil;" \
-    "relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:" \
-    "Coordinator must synchronously detach and clear its host bookkeeping before asynchronous presenter release"
+    "dispatch_block_t transfer=^{" \
+    "[session relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:finishRelease];" \
+    "[sourcePresenter detachHostViewForRequest:request];" \
+    "self.hostViewPresented=NO;self.hostView=nil;" \
+    "[sourcePresenter performWorkspaceVisualTransfer:transfer];" \
+    "351 must release native presentation before detaching in one synchronous visual transfer; host bookkeeping is clear before the API returns"
 assert_method_sequence "$MF_SERVICE_SOURCE" \
     "beginExternalPresenterTakeoverForWorker:" \
     "[coordinator closeAfterWorkspaceCommitWithCompletion:" \

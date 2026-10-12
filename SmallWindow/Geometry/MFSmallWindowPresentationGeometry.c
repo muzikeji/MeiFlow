@@ -2,6 +2,7 @@
 
 #include "MFSmallWindowInteractionGeometry.h"
 #include "MFSmallWindowPresentationMetrics.h"
+#include "MFSmallWindowAccessoryLayout.h"
 
 #include <math.h>
 
@@ -21,6 +22,46 @@ static bool MFPresentationSizeValid(MFSmallWindowGeometrySize size) {
     return isfinite(size.width) && isfinite(size.height) &&
         size.width > 0.0 && size.height > 0.0 &&
         fabs(size.width - size.height) >= 0.5;
+}
+
+MFSmallWindowLandscapeRestoredPlacement MFSmallWindowResolveLandscapeRestoredPlacement(
+    MFSmallWindowPresentationGeometry geometry,
+    double savedCenterXRatio,
+    double roleScale,
+    double horizontalGapRevision
+) {
+    MFSmallWindowLandscapeRestoredPlacement result = {0};
+    if (!geometry.valid || !geometry.displayLandscape ||
+        !MFPresentationRectValid(geometry.displayBounds) ||
+        !isfinite(roleScale) || roleScale <= 0 ||
+        !isfinite(geometry.shellSize.width) || geometry.shellSize.width <= 0) return result;
+    MFSmallWindowGeometryRect display = geometry.displayBounds;
+    bool saved = isfinite(savedCenterXRatio) && savedCenterXRatio >= 0 && savedCenterXRatio <= 1;
+    result.valid = true;
+    double halfWidth = geometry.shellSize.width * roleScale * .5;
+    // A new/default placement anchors the visible left edge. Reusing the
+    // unscaled center would silently enlarge the requested gap at a saved scale.
+    result.centerX = saved ? display.x + display.width * savedCenterXRatio :
+        geometry.shellVisualFrame.x + halfWidth;
+    double avatarRight = geometry.quickDockRailFrame.x +
+        (geometry.quickDockRailFrame.width + geometry.landscapeDockAvatarDiameter) * .5;
+    result.previousVisibleGap = result.centerX - halfWidth - avatarRight;
+    result.visibleGap = result.previousVisibleGap;
+    if (!saved || (isfinite(horizontalGapRevision) && horizontalGapRevision >= 348)) return result;
+
+    double uniform = fmin(display.width / 852.0, display.height / 393.0);
+    double legacyCenter = display.x + 122.0 * display.width / 852.0 + geometry.availableSlotFrame.width * .5;
+    // The 346 physical default can have sub-point rounding. Do not reset
+    // arbitrary saved X values merely because the app upgraded.
+    if (fabs(result.centerX - legacyCenter) > fmax(.75 * uniform, .5) ||
+        result.previousVisibleGap <= 0) return result;
+    double minLeft = geometry.quickDockRailFrame.x + geometry.quickDockRailFrame.width + 2.0 * uniform;
+    double newLeft = fmin(result.centerX - halfWidth,
+        fmax(avatarRight + result.previousVisibleGap * .5, minLeft));
+    result.centerX = newLeft + halfWidth;
+    result.visibleGap = newLeft - avatarRight;
+    result.migratedLegacyDefault = result.visibleGap < result.previousVisibleGap;
+    return result;
 }
 
 bool MFSmallWindowDisplayWorkspaceContractSatisfied(
@@ -192,6 +233,31 @@ MFSmallWindowPresentationGeometry MFSmallWindowCalculatePresentationGeometry(
     double centerY = MFPresentationClamp(
         requestedCenterY, minimumCenterY, fmax(minimumCenterY, maximumCenterY));
 
+    double dockAvatarDiameter = 0.0;
+    double dockVisibleGap = 0.0;
+    if (displayLandscape) {
+        // Reuse the portrait geometry's scale/size contract, not a guessed px
+        // inset. This is a portrait call, so recursion terminates immediately.
+        MFSmallWindowGeometryRect portrait = {0,0,displayBounds.height,displayBounds.width};
+        MFSmallWindowPresentationGeometry reference = MFSmallWindowCalculatePresentationGeometry(
+            portrait,portrait,(MFSmallWindowGeometrySize){portrait.width,portrait.height},
+            requestedLightweightScale,0.5,0.5,-1.0);
+        double pitch = MFSmallWindowVerticalSlotPitch(launcherRail.width,launcherRail.height);
+        double desiredAvatar = reference.valid ? reference.shellVisualFrame.width / 5.0 * 0.8 : launcherRail.width * 0.8;
+        dockAvatarDiameter = fmin(desiredAvatar,fmin(launcherRail.width,pitch));
+        double avatarRight = launcherRail.x + (launcherRail.width + dockAvatarDiameter) * 0.5;
+        double oldLeft = centerX - halfVisualWidth;
+        double oldGap = fmax(0.0,oldLeft-avatarRight);
+        // Half the visible avatar-to-card gap. Keep hit rectangles disjoint at
+        // unusually small portrait scales; this is not a resize of App content.
+        double newLeft = fmax(avatarRight + oldGap * 0.5,
+                              launcherRail.x + launcherRail.width + uniformScale);
+        newLeft = fmin(oldLeft,newLeft);
+        slot.x += newLeft-oldLeft;
+        centerX += newLeft-oldLeft;
+        dockVisibleGap = newLeft-avatarRight;
+    }
+
     bool portraitLandscapeMini = !displayLandscape && targetLandscape;
     double miniScale = displayLandscape ? MF_SMALL_WINDOW_LANDSCAPE_MINI_SCALE : portraitLandscapeMini
         ? MF_SMALL_WINDOW_PORTRAIT_LANDSCAPE_MINI_SCALE
@@ -255,5 +321,7 @@ MFSmallWindowPresentationGeometry MFSmallWindowCalculatePresentationGeometry(
     result.lightweightRoleScale = lightweightScale;
     result.miniRoleScale = miniScale;
     result.chromeHeight = chromeHeight;
+    result.landscapeDockAvatarDiameter = dockAvatarDiameter;
+    result.landscapeDockVisibleGap = dockVisibleGap;
     return result;
 }

@@ -85,7 +85,9 @@ int main(void) {
     assert(landscapePortrait.displayLandscape);
     assert(!landscapePortrait.targetLandscape);
     assertNear(landscapePortrait.launcherRailFrame.width, 52.0);
-    assertNear(landscapePortrait.availableSlotFrame.x, 122.0);
+    assertNear(landscapePortrait.availableSlotFrame.x, 113.36);
+    assertNear(landscapePortrait.landscapeDockAvatarDiameter, 41.44);
+    assertNear(landscapePortrait.landscapeDockVisibleGap, 8.64);
     assertNear(landscapePortrait.miniRoleScale, 0.38);
 
     MFSmallWindowPresentationGeometry landscapeLandscape =

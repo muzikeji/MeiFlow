@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 r,out=map(Path,sys.argv[1:])
 s=(r/'SmallWindow/Service/MFSmallWindowService+FullscreenHandoff.inc').read_text()
-a=s.index('    [transaction markRequestIssued];');b=s.index('\n- (void)pollFullscreenOwnerAdoptionForCoordinator:',a)
+a=s.index('    [transaction markRequestIssued];');b=s.index('\n- (BOOL)yieldFullscreenCanvasWithEvidence:',a)
 submission=s[a:b];submission=submission[:submission.rfind('\n}')]
 poll=s[b:].strip()
 ctx=(r/'SmallWindow/Core/MFSmallWindowSessionContext.m').read_text()
@@ -23,5 +23,5 @@ cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
  -I "$MF_ROOT/SmallWindow/Core" "$MF_TMP/test.m" \
  "$MF_ROOT/SmallWindow/Core/MFSmallWindowWorkspaceIssuanceGate.m" \
  "$MF_ROOT/SmallWindow/Core/MFSmallWindowSurfaceLease.c" -o "$MF_TMP/test"
-if [ "$#" -eq 0 ]; then set -- current cleared same-assignment replacement deadline adopted adopted-relayout recover-underlay recover-foreign issued-late-return; fi
+if [ "$#" -eq 0 ]; then set -- current cleared same-assignment replacement deadline adopted adopted-relayout recover-underlay recover-foreign issued-late-return adopted-source-only adopted-target-only target-wait target-deadline early-yield; fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done

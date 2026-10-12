@@ -1,4 +1,5 @@
 #import "MFQuickReplyPseudonymPreferences.h"
+#import "../Runtime/MFConstants.h"
 
 #import "MFQuickReplyLimits.h"
 
@@ -8,7 +9,7 @@ NSString * const MFQuickReplyPseudonymPreferencesChangedNotification =
     @"com.xcode.meiflow.pseudonym-preferences.changed";
 
 static NSString * const MFQuickReplyPseudonymProductionDomain =
-    @"com.xcode.meiflow";
+    MF_NS(MF_PREFERENCES_DOMAIN);
 
 BOOL MFQuickReplyStablePseudonymIsValid(id value) {
     return [value isKindOfClass:NSData.class] &&

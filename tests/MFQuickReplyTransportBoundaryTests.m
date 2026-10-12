@@ -1,21 +1,12 @@
 #import <Foundation/Foundation.h>
 
-#import "../QuickReply/MFQuickReplyTransport.h"
 #import "../QuickReply/MFPlatformQuickReplyTransport.h"
 #import "../QuickReply/MFQuickReplyPlatform.h"
 
-// tests/run.sh links this boundary binary from the two transports; compile the
+// tests/run.sh links this boundary binary from the platform transport; compile the
 // shared production identity mapping into this target so the real handler is
 // exercised with the same endpoint configuration it uses in SpringBoard.
 #import "../QuickReply/MFQuickReplyPlatform.m"
-
-@interface MFQuickReplyTransport (MFQuickReplyTransportBoundaryTests)
-
-+ (nullable CFDataRef)handleServerMessageID:(SInt32)messageID
-                                        data:(nullable CFDataRef)data
-    CF_RETURNS_RETAINED;
-
-@end
 
 @interface MFPlatformQuickReplyTransport (MFQuickReplyTransportBoundaryTests)
 
@@ -104,111 +95,6 @@ static NSDictionary<NSString *, id> *MFDecodePlatformReply(CFDataRef reply) {
     MFAssert(error == nil && [decoded isKindOfClass:NSDictionary.class],
              @"platform reply must be a property-list dictionary");
     return decoded;
-}
-
-static CFDataRef MFWeChatReplyForRequest(
-    NSDictionary<NSString *, id> *request,
-    NSException **exceptionOut
-) {
-    NSError *error = nil;
-    NSData *wire = [NSPropertyListSerialization
-        dataWithPropertyList:request
-                      format:NSPropertyListBinaryFormat_v1_0
-                     options:0
-                       error:&error];
-    MFAssert(error == nil && wire.length > 0,
-             @"WeChat boundary request must serialize as a property list");
-    if (exceptionOut != NULL) {
-        *exceptionOut = nil;
-    }
-    @try {
-        return [MFQuickReplyTransport handleServerMessageID:1
-                                                        data:(__bridge CFDataRef)wire];
-    } @catch (NSException *exception) {
-        if (exceptionOut != NULL) {
-            *exceptionOut = exception;
-        }
-        return NULL;
-    }
-}
-
-static NSDictionary<NSString *, id> *MFWeChatHelloRequest(
-    NSString *generation,
-    NSString *clientNonce
-) {
-    return @{
-        @"protocolVersion": @1,
-        @"operation": @"hello",
-        @"bundleIdentifier": @"com.tencent.xin",
-        @"processName": @"WeChat",
-        @"processGeneration": generation,
-        @"clientNonce": clientNonce
-    };
-}
-
-static void MFAssertWeChatTransportRejectsMalformedHelloStrings(void) {
-    NSString *generation = NSUUID.UUID.UUIDString;
-    NSString *clientNonce = NSUUID.UUID.UUIDString;
-    NSDictionary<NSString *, id> *hello = MFWeChatHelloRequest(
-        generation,
-        clientNonce
-    );
-
-    NSException *exception = nil;
-    CFDataRef firstReply = MFWeChatReplyForRequest(hello, &exception);
-    MFAssert(exception == nil && firstReply != NULL,
-             @"valid WeChat hello must not throw and must return a response");
-    NSDictionary<NSString *, id> *firstResponse =
-        MFDecodePlatformReply(firstReply);
-    NSString *serverNonce = firstResponse[@"serverNonce"];
-    MFAssert([firstResponse[@"status"] isEqualToString:@"ok"] &&
-                 [serverNonce isKindOfClass:NSString.class] &&
-                 serverNonce.length == 36,
-             @"valid WeChat hello must establish a server nonce");
-
-    CFDataRef duplicateReply = MFWeChatReplyForRequest(hello, &exception);
-    MFAssert(exception == nil && duplicateReply != NULL,
-             @"duplicate WeChat hello must not throw and must return a response");
-    NSDictionary<NSString *, id> *duplicateResponse =
-        MFDecodePlatformReply(duplicateReply);
-    MFAssert([duplicateResponse[@"serverNonce"] isEqualToString:serverNonce],
-             @"duplicate WeChat hello must retain its same-session server nonce");
-
-    NSArray<NSString *> *stringFields = @[
-        @"bundleIdentifier", @"processName"
-    ];
-    NSArray *nonStringPropertyListValues = @[
-        @1, @[@"WeChat"]
-    ];
-    for (NSUInteger index = 0; index < stringFields.count; index += 1) {
-        NSMutableDictionary<NSString *, id> *malformed = [hello mutableCopy];
-        malformed[stringFields[index]] = nonStringPropertyListValues[index];
-        exception = nil;
-        CFDataRef malformedReply = MFWeChatReplyForRequest(
-            malformed,
-            &exception
-        );
-        MFAssert(exception == nil && malformedReply != NULL,
-                 [NSString stringWithFormat:
-                     @"malformed WeChat hello field %@ must not throw and must return a response (%@)",
-                     stringFields[index], exception.name ?: @"unknown"]);
-        MFAssert(CFDataGetLength(malformedReply) > 0 &&
-                     CFDataGetLength(malformedReply) <= 16 * 1024,
-                 @"malformed WeChat hello must receive a bounded response");
-        NSDictionary<NSString *, id> *malformedResponse =
-            MFDecodePlatformReply(malformedReply);
-        MFAssert([malformedResponse[@"status"] isEqualToString:@"invalid"],
-                 @"malformed WeChat hello must receive an invalid response");
-    }
-
-    CFDataRef stateNeutralReply = MFWeChatReplyForRequest(hello, &exception);
-    MFAssert(exception == nil && stateNeutralReply != NULL,
-             @"rejected malformed hello must not disrupt the WeChat session");
-    NSDictionary<NSString *, id> *stateNeutralResponse =
-        MFDecodePlatformReply(stateNeutralReply);
-    MFAssert([stateNeutralResponse[@"serverNonce"]
-                  isEqualToString:serverNonce],
-             @"rejected malformed hello must retain the WeChat server nonce");
 }
 
 static NSDictionary<NSString *, id> *MFQQHelloRequest(
@@ -1152,85 +1038,17 @@ static void MFAssertWeChatLiveNotificationRecoveryBoundary(void) {
 
 int main(void) {
     @autoreleasepool {
-        MFAssert([MFQuickReplyActivationReasonCompleted
-                     isEqualToString:@"completed"] &&
-                     [MFQuickReplyActivationReasonRejected
-                         isEqualToString:@"rejected"] &&
-                     [MFQuickReplyActivationReasonTimedOut
-                         isEqualToString:@"timed-out"] &&
-                     [MFQuickReplyActivationReasonSuperseded
-                         isEqualToString:@"superseded"],
-                 @"activation reasons must be bounded protocol values");
-
-        NSString *generation = NSUUID.UUID.UUIDString;
-        __block BOOL clientHandlerCalled = NO;
-        BOOL clientStarted = [MFQuickReplyTransport
-            startWeChatClientWithProcessGeneration:generation
-            commandHandler:^(__unused NSString *opaqueHandle,
-                             __unused MFQuickReplyClientActivationAcknowledgement
-                                 acknowledgement) {
-                clientHandlerCalled = YES;
-            }];
-        MFAssert(!clientStarted && !clientHandlerCalled,
-                 @"a non-WeChat test process must not start the client");
-
-        NSData *avatar = [@"not-an-avatar" dataUsingEncoding:
-            NSUTF8StringEncoding];
-        NSArray<NSDictionary<NSString *, id> *> *items = @[@{
-            @"opaqueHandle": @"opaque-test-handle",
-            @"avatarData": avatar,
-            @"activationCount": @1,
-            @"firstObservedSequence": @1,
-            @"selected": @NO
-        }];
-        MFAssert(![MFQuickReplyTransport publishClientSnapshotItems:items
-                                                        revision:1
-                                                 rebindComplete:NO],
-                 @"a non-WeChat test process must not publish snapshots");
-        __block BOOL unreadCompletionCalled = NO;
-        MFAssert(![MFQuickReplyTransport publishClientUnreadStateChanges:@[@{
-                    @"opaqueHandle": NSUUID.UUID.UUIDString,
-                    @"hasUnread": @YES
-                }]
-                completion:^(__unused BOOL accepted) {
-                    unreadCompletionCalled = YES;
-                }] &&
-            !unreadCompletionCalled,
-            @"a non-WeChat process must not publish unread deltas");
-        MFAssert(![MFQuickReplyTransport startSpringBoardServer],
-                 @"a non-SpringBoard test process must not own the server");
-
         MFAssertQQPlatformTransportRejectsMalformedStrings();
         MFAssertQQLiveDisplayBoundary();
         MFAssertWeChatPlatformLiveDisplayBoundary();
         MFAssertQQLiveNotificationChallengeBoundary();
         MFAssertWeChatLiveNotificationRecoveryBoundary();
-        MFAssertWeChatTransportRejectsMalformedHelloStrings();
 
-        BOOL typedUnread = items.count > 0 && avatar.length > 0;
+        BOOL typedUnread = NSUUID.UUID.UUIDString.length > 0;
         NSNumber *boxedUnread = @(typedUnread);
         MFAssert(CFGetTypeID((__bridge CFTypeRef)boxedUnread) ==
                      CFBooleanGetTypeID(),
                  @"a typed BOOL overlay must serialize as CFBoolean");
-
-        NSDictionary<NSString *, id> *snapshotBeforeWrongHostCall =
-            [MFQuickReplyTransport latestSpringBoardSnapshotDictionary];
-        __block BOOL completionCalled = NO;
-        NSString *requestIdentifier = [MFQuickReplyTransport
-            enqueueActivationForOpaqueSessionHandle:@"opaque-test-handle"
-            timeToLive:4.0
-            completion:^(__unused NSString *completedRequestIdentifier,
-                         __unused BOOL acknowledged,
-                         __unused BOOL success,
-                         __unused NSString *reasonCode) {
-                completionCalled = YES;
-            }];
-        MFAssert(requestIdentifier == nil && !completionCalled,
-                 @"a non-SpringBoard process must not enqueue activation");
-        MFAssert([MFQuickReplyTransport
-                     latestSpringBoardSnapshotDictionary] ==
-                     snapshotBeforeWrongHostCall,
-                 @"rejected wrong-host calls must not mutate existing server state");
 
         MFAssert(MFPlatformQuickReplyNotificationThreadMatchesIdentity(
                 @"qq-123456789-tail-x",

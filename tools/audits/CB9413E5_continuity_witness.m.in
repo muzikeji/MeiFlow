@@ -1,0 +1,76 @@
+#import <Foundation/Foundation.h>
+#import <QuartzCore/QuartzCore.h>
+#import <CoreGraphics/CoreGraphics.h>
+#include <assert.h>
+#include <math.h>
+
+@protocol UICoordinateSpace @end
+@interface Space:NSObject<UICoordinateSpace> @end
+@implementation Space @end
+@interface UIScreen:NSObject
+@property(strong) Space *fixedCoordinateSpace;
+@end
+@implementation UIScreen @end
+@class UIWindow;
+@interface UIView:NSObject
+@property CGRect bounds;
+@property(strong) CALayer *layer;
+@property(weak) UIWindow *window;
+@end
+@implementation UIView @end
+@interface UIWindow:UIView
+@property(strong) UIScreen *screen;
+- (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id<UICoordinateSpace>)space;
+@end
+@implementation UIWindow
+- (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id<UICoordinateSpace>)space {(void)space;return p;}
+@end
+@interface Capture:NSObject
+@property CGFloat progress,sourceProgress,sourceWidth,sourceRotation;
+@property CGPoint sourceCenter;
+@property BOOL sourceCaptured;
+@end
+@implementation Capture
+/* CAPTURE_METHOD */
+@end
+@interface Transition:NSObject @property BOOL active; @end
+@implementation Transition @end
+@interface Binding:NSObject
+@property(strong) Transition *visualTransition;
+@property BOOL hostRevealed,edgeHidden,clientSurfaceFrozen,liveDismissalStarted;
+- (BOOL)evaluateCurrentPredicate;
+@end
+@implementation Binding
+- (BOOL)evaluateCurrentPredicate {
+    BOOL hostGeometryAvailable=YES,structuralBindingValid=YES;
+    BOOL clientSurfaceEvidenceAvailable=YES,clientSurfaceLive=YES;
+    BOOL hostVisibleGeometry=NO,prioritizedPresenterEvidenceAvailable=NO,prioritizedPresenterMatches=NO;
+    /* OFFSCREEN_ASSIGNMENT */
+    /* VALIDITY_ASSIGNMENT */
+    return liveSurfaceBindingValid;
+}
+@end
+int main(void) {@autoreleasepool {
+    UIWindow *window=[UIWindow new]; window.screen=[UIScreen new];
+    window.screen.fixedCoordinateSpace=[Space new];window.layer=[CALayer layer];
+    window.layer.bounds=CGRectMake(0,0,393,852);
+    UIView *source=[UIView new];source.window=window;
+    source.bounds=CGRectMake(0,0,393,852);source.layer=[CALayer layer];
+    source.layer.bounds=source.bounds;source.layer.position=CGPointMake(196.5,-500);
+    [window.layer addSublayer:source.layer];
+    Capture *capture=[Capture new];BOOL accepted=[capture captureSourceView:source];
+    CGRect rect=CGRectMake(capture.sourceCenter.x-capture.sourceWidth*.5,
+        capture.sourceCenter.y-852*.5,capture.sourceWidth,852);
+    BOOL outside=CGRectIsEmpty(CGRectIntersection(rect,CGRectMake(0,0,393,852)));
+    assert(accepted && capture.sourceCaptured && outside);
+    printf("REPRODUCED actual captureSourceView accepts fully offscreen source: center=(%.3f,%.3f), width=%.3f\n",
+        capture.sourceCenter.x,capture.sourceCenter.y,capture.sourceWidth);
+    source.layer.position=CGPointMake(196.5,426);
+    Capture *onScreen=[Capture new];assert([onScreen captureSourceView:source]);
+    assert(fabs(onScreen.sourceCenter.y-426)<.001);
+    Binding *binding=[Binding new];binding.visualTransition=[Transition new];
+    binding.visualTransition.active=YES;binding.hostRevealed=YES;
+    assert([binding evaluateCurrentPredicate]);
+    binding.visualTransition.active=NO;assert(![binding evaluateCurrentPredicate]);
+    puts("REPRODUCED actual binding predicate accepts invisible geometry whenever a generic visual transition is active; onscreen capture control passed");
+}return 0;}

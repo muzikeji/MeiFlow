@@ -20,6 +20,7 @@ typedef void (^MFSmallWindowInteractionEventHandler)(
 
 @property (nonatomic, strong, nullable) MFSmallWindowInteractiveShrink *interactiveShrink;
 - (BOOL)beginInteractiveShrinkPreview;
+- (BOOL)beginInteractiveShrinkPreviewForSession:(id<MFHostedSceneSession>)session;
 @property (nonatomic, assign, readonly) BOOL liveDismissalStarted;
 - (void)animateLiveDismissalWithCompletion:(dispatch_block_t)completion;
 @property (nonatomic, copy, nullable) dispatch_block_t minimizeRequestHandler;
@@ -76,6 +77,9 @@ typedef void (^MFSmallWindowInteractionEventHandler)(
     BOOL quickSessionDockTransitionActive;
 @property (nonatomic, assign, readonly) BOOL landscapeWorkspaceActive;
 @property (nonatomic, assign, readonly) BOOL liveFullscreenPresentation;
+// Visual-only yield; the Scene and execution protection remain retained.
+- (BOOL)yieldEmptyFullscreenCanvasToNativeTarget;
+- (void)observeFullscreenVisualTransferUntil:(NSTimeInterval)uptimeDeadline evaluate:(BOOL (^)(void))evaluate;
 @property (nonatomic, assign, readonly) BOOL fullscreenVisualReady;
 - (BOOL)animateLiveContentToFullscreenWithCompletion:(nullable dispatch_block_t)completion;
 - (void)restoreLiveLightweightAfterFullscreenFailureWithCompletion:(nullable dispatch_block_t)completion;
@@ -178,6 +182,8 @@ typedef void (^MFSmallWindowInteractionEventHandler)(
             (NSDictionary<NSString *, id> * _Nullable * _Nullable)diagnostics;
 
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot;
+// Geometry/visibility facts only, never a claim that the native target displayed a frame.
+- (NSDictionary<NSString *, id> *)presentationContinuitySnapshot;
 
 @end
 

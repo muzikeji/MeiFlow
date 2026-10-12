@@ -1,6 +1,6 @@
 # MeiFlow 长期开发约束
 
-更新日期：2026-09-19
+更新日期：2026-09-23
 适用范围：源码、配置、测试、文档、构建、设备取证、发布和 Git 操作
 
 本文只保存跨候选持续生效的规则。当前实现见 [ARCHITECTURE.md](ARCHITECTURE.md)，当前动画合同见 [ANIMATION-DIAGNOSTICS-2026-09-11.md](history/ANIMATION-DIAGNOSTICS-2026-09-11.md)，当前问题见 [DEVELOPMENT.md](DEVELOPMENT.md)，失败方向见 [PITFALLS.md](PITFALLS.md)。包序号、SHA、临时目录、一次性日志时间线和旧候选状态不得写入本文。
@@ -77,7 +77,7 @@
 
 ## 5. IPC、数据和隐私
 
-- 所有跨进程数据必须是严格白名单、property-list-safe、有数量和字节上限的值。
+- 跨进程控制消息与每次读取分块必须是严格白名单、property-list-safe、有数量和字节上限的值。指定时间段的诊断原始归档不设产品总时长、累计字节、报告数量或导出配额；不能把分块边界误作截断报告总量的许可。
 - 不跨进程传递 Objective-C/Swift 原生对象、指针、navigation/controller、manager、Scene owner 或 closure。
 - Barrage 可以短暂传输通知标题/正文，但不得写入持久报告、QuickReply、黑名单或日志。
 - QuickReply 不传消息正文、URL、草稿、输入内容或原始联系人对象。
@@ -137,7 +137,7 @@
 - client Surface evidence 必须传播内部 UIView/CALayer 祖先的 hidden/alpha/opacity；staging root reveal 仍由外层 Presenter 合同负责。不得让隐藏容器下的 remote layer 证明 live，也不得因 root 尚在预热而提前否决内部 Surface。
 - 键盘使用独立 viewport、generation 和 exact Scene identity；不能继承整张 App 卡片 transform。
 - AppSwitcher、锁屏和系统 owner 变化必须撤销对应视觉/输入，但不能仅凭 key window 或窗口可见性猜测 authority。
-- 关闭先同步撤销视觉和输入，再执行异步 Scene 后台/保留事务；保持当前 Workspace，不打开历史 underlay 或 Home，不用固定延时隐藏代替关闭。
+- 普通关闭先同步撤销视觉和输入，再执行异步 Scene 后台/保留事务；保持当前 Workspace，不打开历史 underlay 或 Home，不用固定延时隐藏代替关闭。已确认 Workspace 全屏接管的清理是另一合同：不再背景化或销毁已被系统接管的 Scene；浮窗显示权释放和外壳撤下按受控视觉提交协调，不能把普通关闭顺序强套到该路径。
 - retained background task 只有 Router canonical map 一份；Worker façade 不拥有第二份存储。保存 exact retained session 后不得执行迁移前的 worker-side duplicate delete，普通关闭和 identity mismatch 仍必须清理 canonical entry。
 - 失败不得杀 App、销毁无法证明归属的系统 Scene、恢复黑 Shell或无条件拉起全屏 App。
 

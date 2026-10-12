@@ -57,5 +57,5 @@ int main(void){@autoreleasepool{
 }}
 ''')
 PY
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT" -I "$MF_TMP" "$MF_TMP/test.m" -o "$MF_TMP/test"
+cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT" -I "$MF_TMP" "$MF_TMP/test.m" "$MF_ROOT/Runtime/Diagnostics/MFDiagnosticIdentityReporter.m" -o "$MF_TMP/test"
 "$MF_TMP/test"

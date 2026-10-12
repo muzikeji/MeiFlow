@@ -1,0 +1,103 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import <objc/message.h>
+#import <objc/runtime.h>
+#include <assert.h>
+#define NSStringFromCGRect NSStringFromRect
+static NSString *DeniedSelector;
+static BOOL ReturnNil,ReturnZero,ThrowProvider,InvalidateOK;
+static NSUInteger Factories,Contents,Invalidations;
+@interface UIView:NSObject
+@property CGRect bounds;
+@property BOOL userInteractionEnabled;
+@end
+@implementation UIView @end
+@interface UIScreen:NSObject
+@property(strong) UIView *fixedCoordinateSpace;
++ (instancetype)mainScreen;
+@end
+@implementation UIScreen
++ (instancetype)mainScreen {static UIScreen *s; if(!s){s=[self new];s.fixedCoordinateSpace=[UIView new];s.fixedCoordinateSpace.bounds=CGRectMake(0,0,393,852);}return s;}
+@end
+@interface ContentProvider:NSObject
+- (id)sceneView:(id)view requestsPlaceholderContentViewWithContext:(id)context;
+@end
+@implementation ContentProvider
+- (id)sceneView:(id)view requestsPlaceholderContentViewWithContext:(id)context {
+    (void)view;(void)context;Contents++;
+    if(ThrowProvider)@throw [NSException exceptionWithName:@"FixtureFailure" reason:@"fixture" userInfo:nil];
+    if(ReturnNil)return nil;
+    UIView *v=[UIView new];v.bounds=ReturnZero?CGRectZero:CGRectMake(0,0,393,852);v.userInteractionEnabled=YES;return v;
+}
+@end
+@interface SceneView:UIView
+@property(strong) id sceneHandle,placeholderContentProvider,presenter;
+- (void)invalidate;
+@end
+@implementation SceneView
+- (void)invalidate {Invalidations++;}
+@end
+@interface MFTestHandle:NSObject
+@property(strong) id sceneIfExists;
+- (id)newSceneViewWithReferenceSize:(CGSize)s contentOrientation:(NSInteger)c containerOrientation:(NSInteger)o hostRequester:(id)r;
+- (id)newScenePlaceholderContentContextWithActivationSettings:(id)a;
+@end
+@implementation MFTestHandle
+- (id)newSceneViewWithReferenceSize:(CGSize)s contentOrientation:(NSInteger)c containerOrientation:(NSInteger)o hostRequester:(id)r {
+    (void)s;(void)c;(void)o;(void)r;Factories++;SceneView*v=[SceneView new];v.sceneHandle=self;v.placeholderContentProvider=[ContentProvider new];return v;
+}
+- (id)newScenePlaceholderContentContextWithActivationSettings:(id)a {(void)a;return @{};}
+@end
+static id MFSceneSessionRuntimeObjectGetter(id obj,NSString *key) {
+    if([obj isKindOfClass:NSDictionary.class])return obj[key];
+    SEL s=NSSelectorFromString(key);return [obj respondsToSelector:s]?((id(*)(id,SEL))objc_msgSend)(obj,s):nil;
+}
+static BOOL MFSceneSessionIntegerGetter(id obj,NSString*key,NSInteger*out) {id n=MFSceneSessionRuntimeObjectGetter(obj,key);if(![n isKindOfClass:NSNumber.class])return NO;*out=[n integerValue];return YES;}
+static BOOL MFSmallWindowInterfaceOrientationIsValid(NSInteger o){return o>=1&&o<=4;}
+// ABI facts are controlled here; the production decision and lifetime method run unchanged.
+static BOOL MFSceneSessionRuntimeHasExactMethod(Class c,BOOL classMethod,NSString *selector,NSString *types) {
+    (void)classMethod;(void)types;return ![selector isEqual:DeniedSelector] && class_getInstanceMethod(c,NSSelectorFromString(selector))!=NULL;
+}
+static BOOL MFSceneSessionSendVoidExact(id obj,NSString *selector,NSError **error){(void)error;((void(*)(id,SEL))objc_msgSend)(obj,NSSelectorFromString(selector));return InvalidateOK;}
+static NSString *MFSceneSessionRuntimeClassName(id o){return o?NSStringFromClass([o class]):@"";}
+@interface Request:NSObject
+@property(copy) NSString *bundleIdentifier,*requestIdentifier;
+@end
+@implementation Request @end
+@interface Provider:NSObject
+@property(strong) MFTestHandle *sceneHandle;
+@property(strong) id sceneParameters,applicationContext;
+@property(strong) Request *activeRequest;
+@property(strong) NSDictionary *decision;
+@end
+@implementation Provider
+- (void)appendEvent:(NSString*)event details:(NSDictionary*)d {assert([event isEqual:@"native-startup-decision"]);assert([NSJSONSerialization isValidJSONObject:d]);self.decision=d;}
+/* PRODUCTION */
+@end
+int main(void){@autoreleasepool{
+    for(NSString *bundle in @[@"com.tencent.xin",@"com.tencent.mqq",@"example.browser"]){
+        for(NSString *mode in @[@"success",@"orientation",@"existing",@"factory",@"context-abi",@"provider-abi",@"nil",@"zero",@"exception",@"invalidate"]){
+            DeniedSelector=nil;ReturnNil=ReturnZero=ThrowProvider=NO;InvalidateOK=YES;Factories=Contents=Invalidations=0;
+            Provider*p=[Provider new];p.sceneHandle=[MFTestHandle new];p.activeRequest=[Request new];p.activeRequest.bundleIdentifier=bundle;p.activeRequest.requestIdentifier=@"test-request";
+            p.sceneParameters=@{@"settings":@{@"interfaceOrientation":@1}};p.applicationContext=@{@"activationSettings":@{}};
+            NSString *expected=@"native-view-returned";
+            if([mode isEqual:@"orientation"]){p.sceneParameters=@{@"settings":@{}};expected=@"orientation-unavailable";}
+            if([mode isEqual:@"existing"]){p.sceneHandle.sceneIfExists=[NSObject new];expected=@"scene-already-exists";}
+            if([mode isEqual:@"factory"]){DeniedSelector=@"newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:";expected=@"scene-view-factory-abi-unavailable";}
+            if([mode isEqual:@"context-abi"]){DeniedSelector=@"newScenePlaceholderContentContextWithActivationSettings:";expected=@"placeholder-context-factory-abi-unavailable";}
+            if([mode isEqual:@"provider-abi"]){DeniedSelector=@"sceneView:requestsPlaceholderContentViewWithContext:";expected=@"scene-view-or-provider-contract-unavailable";}
+            if([mode isEqual:@"nil"]){ReturnNil=YES;expected=@"provider-returned-nil-or-invalid-bounds";}
+            if([mode isEqual:@"zero"]){ReturnZero=YES;expected=@"provider-returned-nil-or-invalid-bounds";}
+            if([mode isEqual:@"exception"]){ThrowProvider=YES;expected=@"provider-exception";}
+            if([mode isEqual:@"invalidate"]){InvalidateOK=NO;expected=@"temporary-view-invalidation-failed";}
+            UIView *v=[p nativeStartupViewBeforeProcessLaunch];
+            assert([p.decision[@"reason"] isEqual:expected]);
+            assert([p.decision[@"bundleIdentifier"] isEqual:bundle]);
+            assert((v!=nil)==[mode isEqual:@"success"]);
+            assert(![p.decision[@"visualPixelsVerified"] boolValue]);
+            assert(Invalidations==Factories);
+            if(v)assert(!v.userInteractionEnabled);
+        }
+    }
+    puts("PASS native startup decisions: actual provider method, same policy for WeChat/QQ/other, absent scene/ABI/provider/nil/exception/cleanup distinctions, no extra launch");
+}return 0;}

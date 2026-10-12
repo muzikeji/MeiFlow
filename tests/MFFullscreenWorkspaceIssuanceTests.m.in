@@ -23,12 +23,22 @@ static NSString *MFSmallWindowObjectToken(id value){return value?@"session":@"";
 @implementation Session
 - (NSDictionary *)diagnosticSnapshot{return @{ @"presentationReadiness":@{@"ready":@(self.ready), @"layerCount":@(self.ready ? 1 : 0)} };}
 @end
+static NSDictionary *visualOverride;
+static NSDictionary *MFWorkspaceVisualHandoffSnapshot(id s) {
+ return visualOverride ?: @{@"sourceDrawable":@([(Session *)s ready]),@"targetPrepared":@YES,@"targetDrawable":@([(Session *)s ready])};
+}
 @interface Presenter:NSObject
 @property BOOL fullscreenVisualReady;
 @property NSUInteger restores;
+@property NSUInteger yields;
+@property(copy) BOOL (^visualEvaluation)(void);
+- (void)observeFullscreenVisualTransferUntil:(NSTimeInterval)deadline evaluate:(BOOL (^)(void))evaluate;
+- (BOOL)yieldEmptyFullscreenCanvasToNativeTarget;
 - (void)restoreLiveLightweightAfterFullscreenFailureWithCompletion:(dispatch_block_t)completion;
 @end
 @implementation Presenter
+- (void)observeFullscreenVisualTransferUntil:(NSTimeInterval)deadline evaluate:(BOOL (^)(void))evaluate{(void)deadline;self.visualEvaluation=evaluate;}
+- (BOOL)yieldEmptyFullscreenCanvasToNativeTarget{if(self.yields)return NO;self.yields++;return YES;}
 - (void)restoreLiveLightweightAfterFullscreenFailureWithCompletion:(dispatch_block_t)completion{self.restores++;if(completion)completion();}
 @end
 @interface MFSceneTaskLifecycleBridge:NSObject
@@ -65,7 +75,7 @@ static MFFrontmostApplicationResolutionState MFResolveFrontmostApplication(NSStr
 - (void)markShellDetached{}
 - (void)markCompleted{self.completed=YES;}
 - (void)markRolledBackWithReason:(NSString *)reason{(void)reason;self.rolledBack=YES;}
-- (NSDictionary *)diagnosticSnapshot{return @{};}
+- (NSDictionary *)diagnosticSnapshot{return @{@"workspaceRouteObserved":@YES};}
 @end
 @interface MFSmallWindowCoordinator:NSObject
 @property(strong) id<MFHostedSceneSession> activeSession;
@@ -95,6 +105,7 @@ static MFFrontmostApplicationResolutionState MFResolveFrontmostApplication(NSStr
 - (MFSmallWindowSurfaceLease *)surfaceLeasePointer{return &_surfaceLease;}
 @end
 @interface Service:NSObject
+- (BOOL)yieldFullscreenCanvasWithEvidence:(NSDictionary *)visual transaction:(MFWorkspaceHandoffTransaction *)transaction reason:(NSString *)reason;
 @property(weak) Service *router;
 - (void)cancelPreparedFullscreenForWorker:(id)worker reason:(NSString *)reason;
 @property(strong) MFSmallWindowSessionContext *context;
@@ -153,6 +164,25 @@ int main(int argc,const char **argv){@autoreleasepool{
   session.ready=YES;
   if([mode isEqual:@"adopted-relayout"])s.context.presenter.fullscreenVisualReady=NO;
   first.adopted=YES;[s pollFullscreenOwnerAdoptionForCoordinator:coordinator transaction:first pollIndex:1];assert(coordinator.cleanup);}
+ else if([mode isEqual:@"adopted-source-only"]||[mode isEqual:@"adopted-target-only"]){
+  BOOL sourceOnly=[mode isEqual:@"adopted-source-only"];
+  visualOverride=@{@"sourceDrawable":@(sourceOnly),@"targetPrepared":@YES,@"targetDrawable":@(!sourceOnly)};
+  first.adopted=YES;[s pollFullscreenOwnerAdoptionForCoordinator:coordinator transaction:first pollIndex:1];assert(coordinator.cleanup);
+ }
+ else if([mode isEqual:@"target-wait"]||[mode isEqual:@"target-deadline"]){
+  BOOL deadline=[mode isEqual:@"target-deadline"];
+  visualOverride=@{@"sourceDrawable":@NO,@"targetPrepared":@NO,@"targetDrawable":@NO};
+  first.adopted=YES;[s pollFullscreenOwnerAdoptionForCoordinator:coordinator transaction:first pollIndex:deadline?299:1];
+  assert((coordinator.cleanup!=nil)==deadline);
+  if(deadline)assert([s.events containsObject:@"fullscreen-visual-evidence-deadline-v351"]);
+  else s.context.activeWorkspaceHandoff=nil;
+ }
+ else if([mode isEqual:@"early-yield"]){
+  visualOverride=@{@"sourceDrawable":@NO,@"targetPrepared":@YES,@"targetDrawable":@YES};
+  [s pollFullscreenOwnerAdoptionForCoordinator:coordinator transaction:first pollIndex:1];
+  assert(s.context.presenter.yields==1&&!coordinator.cleanup&&!first.completed);
+  s.context.activeWorkspaceHandoff=nil;
+ }
  else assert([mode isEqual:@"current"]);
  if(issued){blockWorkspace=NO;dispatch_semaphore_signal(workspaceRelease);}else dispatch_resume(s.context.workspaceOpenQueue);
  Drain(s,^{

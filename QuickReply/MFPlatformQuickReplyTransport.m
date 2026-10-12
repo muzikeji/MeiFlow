@@ -1,13 +1,14 @@
 #import "MFPlatformQuickReplyTransport.h"
+#import "../Runtime/MFConstants.h"
 
 #import "MFQuickReplyLimits.h"
 #import "MFQuickReplyPlatform.h"
 #import "MFQuickReplyLiveDisplayState.h"
 #import "MFQQBlacklistLivePreview.h"
 #import "MFQuickReplySpringBoardStore.h"
+#import "../Runtime/MFSandboxProfile.h"
 
 #import <CoreFoundation/CoreFoundation.h>
-#import <dlfcn.h>
 #include <math.h>
 
 NSNotificationName const MFPlatformQuickReplySnapshotDidChangeNotification =
@@ -18,11 +19,11 @@ NSString * const MFPlatformQuickReplySnapshotUserInfoKey = @"snapshot";
 NSString * const MFPlatformQuickReplyBundleIdentifierUserInfoKey =
     @"bundleIdentifier";
 static CFStringRef const MFPlatformQuickReplyQQPortName =
-    CFSTR("com.xcode.meiflow.quickreply.qq.ipc");
+    CFSTR(MF_PORT_QUICK_REPLY_QQ);
 static CFStringRef const MFPlatformQuickReplyDouyinPortName =
-    CFSTR("com.xcode.meiflow.quickreply.douyin.ipc");
+    CFSTR(MF_PORT_QUICK_REPLY_DOUYIN);
 static CFStringRef const MFPlatformQuickReplyWeChatPortName =
-    CFSTR("com.xcode.meiflow.quickreply.wechat.v2.ipc");
+    CFSTR(MF_PORT_QUICK_REPLY_WECHAT);
 static CFStringRef const MFPlatformQuickReplyCommandNotificationName =
     CFSTR("com.xcode.meiflow.platformquickreply.command");
 static CFStringRef const MFPlatformQuickReplyServerReadyNotificationName =
@@ -52,16 +53,16 @@ static NSString * const MFPlatformCommandKindNotificationLookup =
 static NSString * const MFPlatformNotificationActionActivate = @"activate";
 static NSString * const MFPlatformNotificationActionUnread = @"mark-unread";
 
-static NSString * const MFPlatformQQBundle = @"com.tencent.mqq";
-static NSString * const MFPlatformWeChatBundle = @"com.tencent.xin";
+static NSString * const MFPlatformQQBundle = MF_NS(MF_BUNDLE_ID_QQ);
+static NSString * const MFPlatformWeChatBundle = MF_NS(MF_BUNDLE_ID_WECHAT);
 static NSString * const MFPlatformDouyinBundle =
-    @"com.ss.iphone.ugc.Aweme";
+    MF_NS(MF_BUNDLE_ID_DOUYIN);
 static NSString * const MFPlatformQuickReplyQQProfileName =
-    @"MeiFlowQuickReplyQQ";
+    MF_NS(MF_SANDBOX_PROFILE_QUICK_REPLY_QQ);
 static NSString * const MFPlatformQuickReplyDouyinProfileName =
-    @"MeiFlowQuickReplyDouyin";
+    MF_NS(MF_SANDBOX_PROFILE_QUICK_REPLY_DOUYIN);
 static NSString * const MFPlatformQuickReplyWeChatProfileName =
-    @"MeiFlowQuickReplyWeChatV2";
+    MF_NS(MF_SANDBOX_PROFILE_QUICK_REPLY_WECHAT);
 
 typedef struct {
     MFQuickReplyPlatform platform;
@@ -74,7 +75,6 @@ static const MFPlatformQuickReplyServerEndpoint
 static const MFPlatformQuickReplyServerEndpoint
     MFPlatformQuickReplyWeChatEndpoint = { MFQuickReplyPlatformWeChat };
 
-typedef int (*MFPlatformLibSandyApplyProfileFunction)(const char *profileName);
 
 @interface MFPlatformNotificationIdentityChallenge : NSObject
 @property (nonatomic, copy) NSData *key;
@@ -174,7 +174,6 @@ static NSString *MFPlatformClientLastCompletedActivationHandle;
 static NSDictionary *MFPlatformClientLastCompletedActivationAcknowledgement;
 static BOOL MFPlatformClientProfileApplied;
 static BOOL MFPlatformClientProfileApplying;
-static void *MFPlatformLibSandyHandle;
 static CFStringRef MFPlatformClientPortName;
 static NSString *MFPlatformClientProfileName;
 
@@ -1004,53 +1003,20 @@ static BOOL MFPlatformEnsureClientProfile(void) {
         return NO;
     }
 
-    // Use the same RootHide-aware loader and exported symbol as the tested
-    // WeChat QuickReply transport. 78 incorrectly looked up the nonexistent
-    // `SandyApplyProfile`, so neither QQ nor Douyin could send hello.
-    void *handle = NULL;
+    // Shared RootHide-aware loader (Runtime/MFSandboxProfile.h); it resolves
+    // the device-proven `libSandy_applyProfile` export. 78 looked up the
+    // nonexistent `SandyApplyProfile`, so neither QQ nor Douyin could send hello.
+    MFSandboxProfileAttempt attempt;
+    BOOL success = MFSandboxApplyProfile(profileName.UTF8String, &attempt);
     @synchronized (MFPlatformQuickReplyTransport.class) {
-        handle = MFPlatformLibSandyHandle;
-    }
-    NSMutableArray<NSString *> *candidatePaths = [NSMutableArray array];
-    if (handle == NULL) {
-        Dl_info imageInfo = {0};
-        if (dladdr((const void *)&MFPlatformEnsureClientProfile,
-                   &imageInfo) != 0 && imageInfo.dli_fname != NULL) {
-            NSString *imagePath = [NSString
-                stringWithUTF8String:imageInfo.dli_fname];
-            NSString *usrLibDirectory =
-                [[imagePath stringByDeletingLastPathComponent]
-                    stringByDeletingLastPathComponent];
-            [candidatePaths addObject:[usrLibDirectory
-                stringByAppendingPathComponent:@"libsandy.dylib"]];
-        }
-        [candidatePaths addObject:@"/usr/lib/libsandy.dylib"];
-        for (NSString *path in candidatePaths) {
-            handle = dlopen(path.fileSystemRepresentation,
-                            RTLD_NOW | RTLD_LOCAL);
-            if (handle != NULL) {
-                break;
-            }
-        }
-    }
-    MFPlatformLibSandyApplyProfileFunction apply = handle == NULL ? NULL :
-        (MFPlatformLibSandyApplyProfileFunction)dlsym(
-            handle, "libSandy_applyProfile");
-    int result = apply == NULL ? -1 :
-        apply(profileName.UTF8String);
-    BOOL success = apply != NULL && result == 0;
-    @synchronized (MFPlatformQuickReplyTransport.class) {
-        if (handle != NULL) {
-            MFPlatformLibSandyHandle = handle;
-        }
         if (success) {
             MFPlatformClientProfileApplied = YES;
         }
         MFPlatformClientProfileApplying = NO;
     }
     NSLog(@"[MeiFlow] platform-quick-reply event=libsandy-profile platform=%@ result=%d loaded=%d symbolPresent=%d",
-          MFPlatformClientIdentifier ?: @"", result, handle != NULL,
-          apply != NULL);
+          MFPlatformClientIdentifier ?: @"", attempt.result,
+          attempt.libraryLoaded, attempt.symbolPresent);
     return success;
 }
 

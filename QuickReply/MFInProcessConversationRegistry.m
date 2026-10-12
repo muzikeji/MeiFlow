@@ -1,10 +1,11 @@
 #import "MFInProcessConversationRegistry.h"
+#import "../Runtime/MFConstants.h"
 
 NSErrorDomain const MFInProcessConversationRegistryErrorDomain =
     @"com.xcode.meiflow.quick-reply.in-process-registry";
 
 NSString * const MFConversationPlatformWeChatIdentifier =
-    @"com.tencent.xin";
+    MF_NS(MF_BUNDLE_ID_WECHAT);
 
 NSUInteger const MFQuickReplyMaximumRecordCount =
     MFQuickReplySessionCountSafetyLimit;

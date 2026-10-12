@@ -1,14 +1,15 @@
 #import "MFAppRegistry.h"
+#import "../Runtime/MFConstants.h"
 
 static NSDictionary<NSString *, NSString *> *MFApplicationNames(void) {
     static NSDictionary<NSString *, NSString *> *applicationNames;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         applicationNames = @{
-            @"com.tencent.xin": @"微信",
-            @"com.ss.iphone.ugc.Aweme": @"抖音",
-            @"com.ss.iphone.ugc.aweme.lite": @"抖音极速版",
-            @"com.tencent.mqq": @"QQ"
+            MF_NS(MF_BUNDLE_ID_WECHAT): @"微信",
+            MF_NS(MF_BUNDLE_ID_DOUYIN): @"抖音",
+            MF_NS(MF_BUNDLE_ID_DOUYIN_LITE): @"抖音极速版",
+            MF_NS(MF_BUNDLE_ID_QQ): @"QQ"
         };
     });
     return applicationNames;

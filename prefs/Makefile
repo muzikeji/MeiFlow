@@ -6,10 +6,11 @@ include $(THEOS)/makefiles/common.mk
 
 BUNDLE_NAME = MeiFlowPrefs
 
-MeiFlowPrefs_FILES = MFRootListController.m MFConversationBlacklistPlatformsController.m MFQQBlacklistLivePreviewClient.m ../QuickReply/MFQQBlacklistLivePreview.m ../QuickReply/MFQuickReplyDockPreferences.m ../QuickReply/MFQuickReplyPseudonymPreferences.m ../QuickReply/MFQuickReplySpringBoardStore.m
+MeiFlowPrefs_FILES = MFRootListController.m MFDiagnosticSettingsUI.m MFDiagnosticClientTransport.m ../Runtime/Diagnostics/MFDiagnosticPaths.m ../Runtime/Diagnostics/MFDiagnosticArchive.m ../Runtime/Diagnostics/MFDiagnosticIdentityReporter.m MFConversationBlacklistPlatformsController.m MFQQBlacklistLivePreviewClient.m ../QuickReply/MFQQBlacklistLivePreview.m ../QuickReply/MFQuickReplyDockPreferences.m ../QuickReply/MFQuickReplyPseudonymPreferences.m ../QuickReply/MFQuickReplySpringBoardStore.m
 MeiFlowPrefs_FRAMEWORKS = UIKit
 MeiFlowPrefs_INSTALL_PATH = /Library/PreferenceBundles
-MeiFlowPrefs_CFLAGS = -fobjc-arc -Wall -Wextra
+MeiFlowPrefs_CFLAGS = -fobjc-arc -Wall -Wextra -I$(THEOS_PROJECT_DIR)/..
 MeiFlowPrefs_LDFLAGS = -Wl,-undefined,dynamic_lookup
+MeiFlowPrefs_LIBRARIES = z
 
 include $(THEOS_MAKE_PATH)/bundle.mk

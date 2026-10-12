@@ -69,6 +69,17 @@ static NSUInteger MFHandoffSessionLayerCount(CALayer *root) {
                             clientProcess:(id)clientProcess
                               application:(id)application
                                   handoff:(MFSceneSurfaceHandoff *)handoff {
+    return [self initWithBundleIdentifier:bundleIdentifier scene:scene sceneHandle:sceneHandle
+        clientProcess:clientProcess application:application handoff:handoff preparedHost:nil];
+}
+
+- (instancetype)initWithBundleIdentifier:(NSString *)bundleIdentifier
+                                    scene:(id)scene
+                              sceneHandle:(id)sceneHandle
+                            clientProcess:(id)clientProcess
+                              application:(id)application
+                                  handoff:(MFSceneSurfaceHandoff *)handoff
+                             preparedHost:(MFSceneSurfaceContainerView *)preparedHost {
     NSParameterAssert(bundleIdentifier.length > 0);
     NSParameterAssert(scene != nil);
     NSParameterAssert(sceneHandle != nil);
@@ -83,7 +94,8 @@ static NSUInteger MFHandoffSessionLayerCount(CALayer *root) {
         _clientProcess = clientProcess;
         _application = application;
         _handoff = handoff;
-        _hostView = [[MFSceneSurfaceContainerView alloc]
+        NSParameterAssert(preparedHost == nil || preparedHost.presentationView == handoff.presentationLease.presentationView);
+        _hostView = preparedHost ?: [[MFSceneSurfaceContainerView alloc]
             initWithPresentationView:
                 handoff.presentationLease.presentationView];
         _phase = MFHostedSceneSessionPhaseReady;

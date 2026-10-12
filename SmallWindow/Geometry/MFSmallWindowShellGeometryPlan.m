@@ -116,6 +116,15 @@ static CGRect MFShellPlanIndicatorFrame(CGSize contentSize,
     plan.landscapeWorkspaceGeometry =
         MFSmallWindowCalculateLandscapeWorkspaceGeometry(
             displayBounds, targetSize);
+    // The legacy wrapper has no requestedScale argument. In production use the
+    // canonical presentation's rail-relative placement for the current scale.
+    if (plan.presentationGeometry.valid && plan.landscapeWorkspaceGeometry.valid) {
+        MFSmallWindowLandscapeWorkspaceGeometry aligned = plan.landscapeWorkspaceGeometry;
+        aligned.shellSlotFrame = plan.presentationGeometry.availableSlotFrame;
+        aligned.contentVisualFrame = plan.presentationGeometry.contentVisualFrame;
+        aligned.shellVisualFrame = plan.presentationGeometry.shellVisualFrame;
+        plan.landscapeWorkspaceGeometry = aligned;
+    }
 
     BOOL geometryValid = plan.presentationGeometry.valid &&
         (input.landscapeWorkspaceActive

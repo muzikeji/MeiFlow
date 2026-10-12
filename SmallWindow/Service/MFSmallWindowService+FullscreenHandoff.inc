@@ -237,9 +237,39 @@
             });
         }
     });
+    __weak MFSmallWindowSessionContext *weakVisualContext = context;
+    __weak MFSmallWindowCoordinator *weakVisualCoordinator = coordinator;
+    __weak MFWorkspaceHandoffTransaction *weakVisualTransaction = transaction;
+    [context.presenter observeFullscreenVisualTransferUntil:NSProcessInfo.processInfo.systemUptime + 15.0
+        evaluate:^BOOL {
+            __strong typeof(weakSelf) current = weakSelf;
+            MFSmallWindowSessionContext *observed = weakVisualContext;
+            MFWorkspaceHandoffTransaction *transfer = weakVisualTransaction;
+            MFSmallWindowCoordinator *owner = weakVisualCoordinator;
+            if (!current || !observed || !owner || !transfer || current.context != observed ||
+                observed.coordinator != owner || observed.activeWorkspaceHandoff != transfer ||
+                observed.workspaceHandoffGeneration != transfer.generation) return YES;
+            return [current yieldFullscreenCanvasWithEvidence:MFWorkspaceVisualHandoffSnapshot(owner.activeSession)
+                transaction:transfer reason:@"display-refresh-v353"];
+        }];
     [self pollFullscreenOwnerAdoptionForCoordinator:coordinator
                                        transaction:transaction
                                           pollIndex:0];
+}
+
+- (BOOL)yieldFullscreenCanvasWithEvidence:(NSDictionary *)visual
+                              transaction:(MFWorkspaceHandoffTransaction *)transaction
+                                   reason:(NSString *)reason {
+    if (self.context.activeWorkspaceHandoff != transaction ||
+        self.context.workspaceHandoffGeneration != transaction.generation) return NO;
+    NSDictionary *facts = transaction.diagnosticSnapshot;
+    if (![facts[@"workspaceRouteObserved"] boolValue] || ![visual[@"targetDrawable"] boolValue] ||
+        [visual[@"sourceDrawable"] boolValue] ||
+        ![self.context.presenter yieldEmptyFullscreenCanvasToNativeTarget]) return NO;
+    [self recordReportEvent:@"fullscreen-empty-source-canvas-yielded-v351"
+        details:@{@"visualHandoff":visual,@"handoff":facts,@"trigger":reason ?: @"",
+            @"sceneClosed":@NO,@"executionProtectionReleased":@NO} terminal:NO];
+    return YES;
 }
 
 - (void)pollFullscreenOwnerAdoptionForCoordinator:
@@ -252,24 +282,27 @@
         transaction.generation != self.context.workspaceHandoffGeneration) {
         return;
     }
+    NSDictionary *visual=MFWorkspaceVisualHandoffSnapshot(coordinator.activeSession);
+    NSDictionary *transactionFacts=[transaction diagnosticSnapshot];
+    NSDate *issuedAt=transactionFacts[@"requestIssuedAt"];
+    BOOL expired=pollIndex+1>=300 ||
+        ([issuedAt isKindOfClass:NSDate.class] && -issuedAt.timeIntervalSinceNow>=15.0);
+    [self yieldFullscreenCanvasWithEvidence:visual transaction:transaction reason:@"owner-poll-fallback"];
     BOOL adopted = [transaction consumeCurrentOwnershipObservation];
     if (adopted) {
         id<MFHostedSceneSession> expectedSession = coordinator.activeSession;
-        NSDictionary<NSString *, id> *sessionSnapshot =
-            expectedSession.diagnosticSnapshot ?: @{};
-        NSDictionary<NSString *, id> *presentationReadiness =
-            [sessionSnapshot[@"presentationReadiness"]
-                isKindOfClass:NSDictionary.class] ?
-                sessionSnapshot[@"presentationReadiness"] : @{};
-        BOOL targetSurfaceReady =
-            [presentationReadiness[@"ready"] boolValue] &&
-            [presentationReadiness[@"layerCount"] unsignedIntegerValue] > 0;
-        if (!targetSurfaceReady) {
+        // Native target preparation and its remote content are separate facts.
+        // A live independent source must release priority before the prepared
+        // native target can bind the same layer. Do not wait in a cycle.
+        BOOL visualReleaseReady=[visual[@"targetPrepared"] boolValue] &&
+            ([visual[@"targetDrawable"] boolValue] || [visual[@"sourceDrawable"] boolValue]);
+        if (!visualReleaseReady && !expired) {
             [transaction deferOwnerAdoptionUntilSurfaceReady];
             [self recordReportEvent:@"fullscreen-owner-adopted-awaiting-surface"
                             details:@{
                 @"handoff": [transaction diagnosticSnapshot],
-                @"presentationReadiness": presentationReadiness,
+                @"visualHandoff": visual,
+                @"readinessSource":@"paired-native-target-and-floating-view-v351",
                 @"floatingCleanupMayNotRollback": @NO
             }
                            terminal:NO];
@@ -281,6 +314,11 @@
                                                       pollIndex:pollIndex + 1];
             });
             return;
+        }
+        if (!visualReleaseReady) {
+            [self recordReportEvent:@"fullscreen-visual-evidence-deadline-v351"
+                details:@{@"visualHandoff":visual,@"ownerConfirmed":@YES,@"visualSuccessClaimed":@NO}
+                terminal:NO];
         }
         // The visual preparation gate ran before Workspace issuance. Once
         // the system owns this Scene, relayout cannot delay releasing the
@@ -307,15 +345,39 @@
             @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
                 [self.context surfaceLeasePointer], self.context.surfaceLeaseBundleIdentifier),
             @"modelCommitRequiredRepair": @(!committed),
-            @"floatingCleanupMayNotRollback": @YES
+            @"floatingCleanupMayNotRollback": @YES,
+            @"visualHandoff":visual,
+            @"visualEvidenceTimedOut":@(!visualReleaseReady)
         }
                        terminal:NO];
-        [[MFSceneTaskLifecycleBridge sharedBridge] stopProtectingSession:expectedSession];
         [coordinator closeAfterWorkspaceCommitWithCompletion:^(id<MFHostedSceneSession> preservedSession,
                                                                 NSError *cleanupError) {
+            [[MFSceneTaskLifecycleBridge sharedBridge] stopProtectingSession:expectedSession];
             if (self.context.coordinator != coordinator ||
                 self.context.activeWorkspaceHandoff != transaction) {
                 return;
+            }
+            [self logFullscreenTargetAfterRelease:expectedSession
+                expectedTarget:visual[@"targetPresenter"] ?: @""
+                expectedScene:visual[@"scene"] ?: @""
+                handoff:transaction.handoffIdentifier stage:@"immediate-after-native-release"];
+            __weak typeof(self) weakProbeSelf=self;
+            __weak id<MFHostedSceneSession> weakProbeSession=expectedSession;
+            __weak MFSmallWindowSessionContext *weakProbeContext=self.context;
+            NSUInteger probeGeneration=transaction.generation;
+            NSString *probeTarget=[visual[@"targetPresenter"] copy] ?: @"";
+            NSString *probeScene=[visual[@"scene"] copy] ?: @"";
+            NSString *probeHandoff=[transaction.handoffIdentifier copy];
+            for (NSNumber *delay in @[@0.0,@0.05,@0.20]) {
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(delay.doubleValue*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+                    __strong typeof(weakProbeSelf) current=weakProbeSelf;
+                    id<MFHostedSceneSession> retained=weakProbeSession;
+                    if (!current || !retained || current.context!=weakProbeContext ||
+                        current.context.workspaceHandoffGeneration!=probeGeneration || current.context.activeWorkspaceHandoff!=nil) return;
+                    [current logFullscreenTargetAfterRelease:retained expectedTarget:probeTarget
+                        expectedScene:probeScene handoff:probeHandoff
+                        stage:[NSString stringWithFormat:@"after-%.0fms",delay.doubleValue*1000.0]];
+                });
             }
             [transaction markShellDetached];
             [transaction markCompleted];
@@ -347,6 +409,9 @@
                     MFSmallWindowObjectToken(preservedSession),
                 @"cleanupError": cleanupError.localizedDescription ?: @"",
                 @"cleanupErrorDidNotReactivateFloating": @YES,
+                @"visualHandoffAfterRelease":MFWorkspaceVisualHandoffSnapshot(preservedSession),
+                @"visualEvidenceTimedOut":@(!visualReleaseReady),
+                @"targetFirstFrameProven":@NO,
                 @"shellDetached": @YES,
                 @"taskProtectionRestored": @NO,
                 @"failClosed": @(!sameSessionRetained)
@@ -356,11 +421,13 @@
         return;
     }
     if (pollIndex == 0 || pollIndex % 10 == 0) {
+        NSMutableDictionary *observation=[[transaction diagnosticSnapshot] mutableCopy];
+        observation[@"visualHandoff"]=visual;
         [self recordReportEvent:@"fullscreen-owner-observation"
-                        details:[transaction diagnosticSnapshot]
+                        details:observation
                        terminal:NO];
     }
-    if (pollIndex + 1 >= 300) {
+    if (expired) {
         // Revoke issuance at the timeout decision, not after delayed cleanup.
         [self.context.fullscreenWorkspaceIssuanceGate cancelBeforeIssuance];
         NSDictionary<NSString *, id> *handoff =
@@ -372,7 +439,7 @@
         BOOL originalUnderlay = frontmostState == MFFrontmostApplicationResolutionStateHome ||
             (frontmostState == MFFrontmostApplicationResolutionStateApplication &&
              [frontmost isEqualToString:transaction.sourceBundleIdentifier]);
-        if ([sourceReadiness[@"ready"] boolValue] && originalUnderlay) {
+        if ([sourceReadiness[@"ready"] boolValue] && [visual[@"sourceDrawable"] boolValue] && originalUnderlay) {
             [transaction markRolledBackWithReason:@"workspace-not-adopted-source-still-live"];
             MFSmallWindowSurfaceLeaseCancelTransfer([self.context surfaceLeasePointer], self.context.surfaceLease.generation);
             self.context.activeWorkspaceHandoff = nil;
@@ -441,4 +508,26 @@
                                            transaction:transaction
                                               pollIndex:pollIndex + 1];
     });
+}
+
+- (void)logFullscreenTargetAfterRelease:(id<MFHostedSceneSession>)session
+                         expectedTarget:(NSString *)expectedTarget
+                          expectedScene:(NSString *)expectedScene
+                                handoff:(NSString *)handoff
+                                  stage:(NSString *)stage {
+    // Read-only follow-ups stop at the next operation; neither native objects
+    // nor the Scene execution lease are retained for diagnostic observation.
+    @try {
+        NSDictionary *visual=MFWorkspaceVisualHandoffSnapshot(session);
+        NSDictionary *payload=@{@"handoffIdentifier":handoff ?: @"",@"stage":stage ?: @"",
+            @"uptime":@(NSProcessInfo.processInfo.systemUptime),
+            @"sameNativeTarget":@(expectedTarget.length>0 && [visual[@"targetPresenter"] isEqual:expectedTarget]),
+            @"sameScene":@(expectedScene.length>0 && [visual[@"scene"] isEqual:expectedScene]),
+            @"expectedTarget":expectedTarget ?: @"",@"visualHandoff":visual,
+            @"targetFirstFrameProven":@NO,@"readOnly":@YES};
+        NSData *data=[NSJSONSerialization dataWithJSONObject:payload options:0 error:NULL];
+        if (data) NSLog(@"[MeiFlow] fullscreen-postrelease-target-v352 %@",[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]);
+    } @catch (NSException *exception) {
+        NSLog(@"[MeiFlow] fullscreen-postrelease-target-v352 diagnosticException=%@ businessMutation=0",exception.name);
+    }
 }

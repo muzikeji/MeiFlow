@@ -307,17 +307,17 @@ for value in \
 done
 
 for value in com.tencent.xin com.tencent.mqq com.ss.iphone.ugc.Aweme; do
-    require "$MF_PLATFORM" "$value" "platform mapping omits $value"
-    require "$MF_SERVICE" "$value" "notification activation omits $value"
+    require "$MF_PROJECT_DIR/Runtime/MFConstants.h" "\"$value\"" \
+        "shared constants omit $value"
 done
-require "$MF_WECHAT_PROFILE" 'com.tencent.xin' \
-    'WeChat profile omits its exact bundle'
-require "$MF_WECHAT_PROFILE" 'com.xcode.meiflow.quickreply.ipc' \
-    'WeChat profile omits its exact port'
-reject "$MF_WECHAT_PROFILE" 'com.tencent.mqq' \
-    'WeChat profile grants QQ access'
-reject "$MF_WECHAT_PROFILE" 'com.ss.iphone.ugc.Aweme' \
-    'WeChat profile grants Douyin access'
+for value in MF_BUNDLE_ID_WECHAT MF_BUNDLE_ID_QQ MF_BUNDLE_ID_DOUYIN; do
+    require "$MF_PLATFORM" "MF_NS($value)" "platform mapping omits $value"
+    require "$MF_SERVICE" "MF_NS($value)" "notification activation omits $value"
+done
+if [ -e "$MF_WECHAT_PROFILE" ]; then
+    echo 'MFPlatform QuickReply production source test failed: retired legacy WeChat profile is still installed' >&2
+    exit 1
+fi
 require "$MF_QQ_PROFILE" 'com.tencent.mqq' \
     'QQ profile omits its exact bundle'
 require "$MF_QQ_PROFILE" 'com.xcode.meiflow.quickreply.qq.ipc' \
@@ -398,9 +398,11 @@ require "$MF_TRANSPORT" 'state.pendingRequestIdentifier.length > 0' \
     'single-flight activation gate is missing'
 require "$MF_TRANSPORT" '@"timed-out"' \
     'activation timeout terminal state is missing'
-require "$MF_TRANSPORT" '"libSandy_applyProfile"' \
-    'platform transport must use the device-proven libSandy symbol'
-if grep -Fq '"SandyApplyProfile"' "$MF_TRANSPORT"; then
+require "$MF_TRANSPORT" 'MFSandboxApplyProfile(profileName.UTF8String' \
+    'platform transport must use the shared libSandy loader'
+require "$MF_PROJECT_DIR/Runtime/MFSandboxProfile.h" '"libSandy_applyProfile"' \
+    'shared libSandy loader must use the device-proven libSandy symbol'
+if grep -Fq '"SandyApplyProfile"' "$MF_TRANSPORT" "$MF_PROJECT_DIR/Runtime/MFSandboxProfile.h"; then
     echo 'MFPlatform QuickReply production source test failed: 78 nonexistent libSandy symbol returned' >&2
     exit 1
 fi

@@ -10,6 +10,7 @@
 #include <assert.h>
 static NSUInteger nativeBackgroundCalls,detachCalls,executionStarts,executionStops,presenterStops,presenterInvalidations,observerReleases;
 static BOOL failPresenterRelease;
+static NSMutableArray *releaseSequence;
 @interface UIView (LayerForTest)
 @property(readonly) CALayer *layer;
 @end
@@ -34,7 +35,7 @@ static NSString *NSStringFromCGAffineTransform(CGAffineTransform t){return [NSSt
 @implementation MFSceneTaskLifecycleBridge
 + (instancetype)sharedBridge{static id b;if(!b)b=[self new];return b;}
 - (NSString *)beginProtectingSceneObject:(id)s sceneIdentifier:(NSString*)i reason:(NSString*)r{assert(s&&i.length&&r.length);executionStarts++;return NSUUID.UUID.UUIDString;}
-- (BOOL)stopProtectingSceneLeaseToken:(NSString*)t reason:(NSString*)r{assert(t.length&&r.length);executionStops++;return YES;}
+- (BOOL)stopProtectingSceneLeaseToken:(NSString*)t reason:(NSString*)r{assert(t.length&&r.length);[releaseSequence addObject:@"execution-end"];executionStops++;return YES;}
 @end
 @implementation MFSceneOwnerHandoffController
 + (instancetype)sharedController{static id c;if(!c)c=[self new];return c;}
@@ -54,13 +55,14 @@ void MFSceneSystemBackgroundTransitionPerform(id s,id h,id p,NSTimeInterval t,MF
 - (void)invalidate;
 @end
 @implementation NativePresenter
-- (void)deactivate{presenterStops++;if(failPresenterRelease)[NSException raise:@"native-release" format:@"controlled failure"];}
-- (void)invalidate{presenterInvalidations++;}
+- (void)deactivate{assert(executionStops<executionStarts);[releaseSequence addObject:@"native-deactivate"];presenterStops++;if(failPresenterRelease)[NSException raise:@"native-release" format:@"controlled failure"];}
+- (void)invalidate{[releaseSequence addObject:@"native-invalidate"];presenterInvalidations++;}
 @end
 @interface TestShell:NSObject<MFSmallWindowPresenting> @end
 @implementation TestShell
 - (BOOL)attachHostView:(UIView*)v forRequest:(MFSmallWindowRequest*)r error:(NSError**)e{(void)v;(void)r;(void)e;return YES;}
-- (void)detachHostViewForRequest:(MFSmallWindowRequest*)r{assert(r);detachCalls++;}
+- (void)detachHostViewForRequest:(MFSmallWindowRequest*)r{assert(r);[releaseSequence addObject:@"shell-detach"];detachCalls++;}
+- (void)performWorkspaceVisualTransfer:(dispatch_block_t)transfer{[releaseSequence addObject:@"transaction-begin"];transfer();[releaseSequence addObject:@"transaction-end"];}
 @end
 static void pump(BOOL(^done)(void)){
  NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:1];while(!done()&&deadline.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.002]];assert(done());
@@ -68,6 +70,7 @@ static void pump(BOOL(^done)(void)){
 int main(void){@autoreleasepool{
  NativeScene *scene=[NativeScene new];scene.identifier=@"scene:test";id handle=[NSObject new],process=[NSObject new],app=[NSObject new];
  for(int iteration=0;iteration<3;iteration++){
+  releaseSequence=[NSMutableArray new];
   BOOL fail=iteration==2;failPresenterRelease=fail;
   UIView *v=[UIView new];v.bounds=CGRectMake(0,0,393,852);NativePresenter *presenter=[NativePresenter new];
   MFScenePresentationLease *p=[[MFScenePresentationLease alloc] initWithScene:scene presenter:presenter presentationView:v contextIdentifier:10+iteration];
@@ -85,6 +88,7 @@ int main(void){@autoreleasepool{
   assert([session.sceneIdentifierValue isEqual:scene.identifier]&&handoff.closed);
   assert(nativeBackgroundCalls==0&&detachCalls==(NSUInteger)iteration+1&&executionStops==executionStarts);
   assert(presenterStops==(NSUInteger)iteration+1&&presenterInvalidations==(NSUInteger)iteration+1);
+  assert(([releaseSequence isEqual:@[@"transaction-begin",@"native-deactivate",@"native-invalidate",@"execution-end",@"shell-detach",@"transaction-end"]]));
   if(!fail){__block BOOL again=NO;[session relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:^(NSError*err){assert(!err);again=YES;}];assert(again);assert(executionStops==executionStarts&&presenterStops==(NSUInteger)iteration+1);}
  }
  assert(observerReleases==2);

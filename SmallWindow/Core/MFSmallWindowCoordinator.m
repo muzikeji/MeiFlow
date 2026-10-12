@@ -107,10 +107,21 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
             return attached;
         }];
     }
+    if ([self.sessionProvider respondsToSelector:@selector(setPreparedPresentationHandler:)]) {
+        [self.sessionProvider setPreparedPresentationHandler:^BOOL(UIView *view) {
+            __strong typeof(weakSelf) self = weakSelf;
+            if (!NSThread.isMainThread || self == nil || generation != self.operationGeneration ||
+                self.state != MFSmallWindowStateOpening || self.activeRequest != request ||
+                ![self.presenter respondsToSelector:@selector(stagePreparedHostView:forRequest:error:)]) return NO;
+            BOOL staged = [self.presenter stagePreparedHostView:view forRequest:request error:NULL];
+            if (staged) { self.hostViewPresented = YES; self.hostView = view; }
+            return staged;
+        }];
+    }
     [self.sessionProvider prepareSessionForRequest:request
                                        completion:^(id<MFHostedSceneSession> session,
                                                     NSError *error) {
-        dispatch_async(dispatch_get_main_queue(), ^{
+        dispatch_block_t finishPreparation = ^{
             __strong typeof(weakSelf) self = weakSelf;
             if (self == nil || generation != self.operationGeneration) {
                 if (session != nil) {
@@ -134,9 +145,10 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
                 return;
             }
 
+            BOOL alreadyMounted = self.hostViewPresented && self.hostView == hostView && hostView.window != nil;
             self.hostView = hostView;
             NSError *presentationError = nil;
-            if (![self.presenter attachHostView:hostView
+            if (!alreadyMounted && ![self.presenter attachHostView:hostView
                                      forRequest:request
                                           error:&presentationError]) {
                 [self.presenter detachHostViewForRequest:request];
@@ -173,7 +185,14 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
             if (callback != nil) {
                 callback(hostView, nil);
             }
-        });
+        };
+        // Only an exact pre-mounted receiver completes within this activation
+        // commit. Cold and ordinary providers keep asynchronous delivery.
+        __strong typeof(weakSelf) current = weakSelf;
+        BOOL exactPremount = NSThread.isMainThread && session != nil &&
+            current.hostViewPresented && current.hostView == session.hostView;
+        if (exactPremount) finishPreparation();
+        else dispatch_async(dispatch_get_main_queue(), finishPreparation);
     }];
 }
 
@@ -756,42 +775,23 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
     }
 
     self.operationGeneration += 1;
-    NSError *shellDetachError = nil;
-    if (self.hostViewPresented) {
-        @try {
-            [self.presenter detachHostViewForRequest:request];
-        } @catch (NSException *exception) {
-            shellDetachError = [self errorWithCode:
-                MFSmallWindowErrorPresentationFailed
-                                          description:
-                @"The Flyme shell raised an exception while detaching its committed host."
-                                       underlyingError:nil];
-            NSMutableDictionary<NSErrorUserInfoKey, id> *userInfo =
-                [shellDetachError.userInfo mutableCopy];
-            userInfo[@"exceptionName"] = exception.name ?: @"";
-            userInfo[@"exceptionReason"] = exception.reason ?: @"";
-            shellDetachError = [NSError errorWithDomain:
-                shellDetachError.domain
-                                                   code:shellDetachError.code
-                                               userInfo:[userInfo copy]];
-        }
-    }
-    self.hostViewPresented = NO;
-    self.hostView = nil;
-
+    NSUInteger cleanupGeneration=self.operationGeneration;
+    id<MFSmallWindowPresenting> sourcePresenter=self.presenter;
+    BOOL hadVisibleHost=self.hostViewPresented;
+    __block NSError *shellDetachError=nil;
+    __block BOOL finishDelivered=NO;
     MFSmallWindowOpenCompletion openCallback = self.pendingOpenCompletion;
     self.pendingOpenCompletion = nil;
-    if (openCallback != nil) {
-        openCallback(nil, [self errorWithCode:MFSmallWindowErrorCancelled
-                                  description:
-            @"Workspace committed while the floating open callback was pending."
-                               underlyingError:nil]);
-    }
-
-    [session
-        relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:
-        ^(NSError *sessionError) {
+    void (^finishRelease)(NSError *)=^(NSError *sessionError) {
         dispatch_async(dispatch_get_main_queue(), ^{
+            if (finishDelivered) return;
+            finishDelivered=YES;
+            if (self.operationGeneration!=cleanupGeneration || self.activeSession!=session) {
+                if (completion) completion(session,[self errorWithCode:MFSmallWindowErrorCancelled
+                    description:@"An obsolete Workspace cleanup cannot clear the current Scene."
+                    underlyingError:sessionError]);
+                return;
+            }
             // Workspace ownership is already authoritative. Cleanup failure
             // is diagnostic only and must never restore the floating surface.
             self.hostViewPresented = NO;
@@ -804,7 +804,33 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
                 completion(session, sessionError ?: shellDetachError);
             }
         });
-    }];
+    };
+    dispatch_block_t transfer=^{
+        // Let the prepared native target acquire the remote layer BEFORE the
+        // old shell disappears, in the same UIKit transaction where possible.
+        @try {
+            [session relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:finishRelease];
+        } @catch (NSException *exception) {
+            finishRelease([self errorWithCode:MFSmallWindowErrorPresentationFailed
+                description:exception.reason ?: @"Native presentation release raised an exception."
+                underlyingError:nil]);
+        }
+        @try {
+            if (hadVisibleHost) [sourcePresenter detachHostViewForRequest:request];
+        } @catch (NSException *exception) {
+            shellDetachError=[self errorWithCode:MFSmallWindowErrorPresentationFailed
+                description:exception.reason ?: @"Workspace shell detachment raised an exception."
+                underlyingError:nil];
+        }
+        if (self.operationGeneration==cleanupGeneration && self.activeSession==session) {
+            self.hostViewPresented=NO;self.hostView=nil;
+        }
+    };
+    if ([sourcePresenter respondsToSelector:@selector(performWorkspaceVisualTransfer:)])
+        [sourcePresenter performWorkspaceVisualTransfer:transfer];
+    else transfer();
+    if (openCallback) openCallback(nil,[self errorWithCode:MFSmallWindowErrorCancelled
+        description:@"Workspace committed while the floating open callback was pending." underlyingError:nil]);
 }
 
 @end

@@ -6,6 +6,7 @@
 #import "MFRuntimeSupport.h"
 #import "MFCandidateIdentity.h"
 #import <stdatomic.h>
+#import "Diagnostics/MFDiagnosticIdentityReporter.h"
 static atomic_int MFCameraWarmOutcome;
 
 static id MFCameraIdentityGetter(id object,NSString *name) {
@@ -54,6 +55,15 @@ static void MFCameraInstall(void) {
 __attribute__((constructor)) static void MFCameraModuleStart(void) {
     @autoreleasepool {
         if([NSProcessInfo.processInfo.processName isEqual:@"mediaserverd"]&&MFMeiFlowCurrentOperatingSystemIsSupported()) {
+            [NSNotificationCenter.defaultCenter addObserverForName:MFDiagnosticCaptureDidStartNotification object:nil queue:nil usingBlock:^(__unused NSNotification *note) {
+                for (NSString *name in @[@"FigCaptureClientSessionMonitorClient", @"FigCaptureClientApplicationStateMonitorClient"]) {
+                    Class cls = NSClassFromString(name);
+                    Method method = class_getInstanceMethod(cls, NSSelectorFromString(@"hasBackgroundCameraAccess"));
+                    IMP current = method ? method_getImplementation(method) : NULL;
+                    IMP expected = [name isEqual:@"FigCaptureClientSessionMonitorClient"] ? (IMP)MFSessionAccess : (IMP)MFApplicationAccess;
+                    NSLog(@"[MeiFlow] camera-hook-capture-snapshot class=%@ exists=%d method=%d currentIsMeiFlow=%d types=%s",name,cls!=Nil,method!=NULL,current==expected,method ? method_getTypeEncoding(method) : "");
+                }
+            }];
             NSLog(@"[MeiFlow] camera-module-identity %@",MFMeiFlowCandidateIdentity());
             MFCameraInstall();
             NSLog(@"[MeiFlow] camera-transport-stage queued");

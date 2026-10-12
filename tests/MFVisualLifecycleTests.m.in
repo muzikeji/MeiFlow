@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "Runtime/MFPresentationContinuityDiagnostics.h"
 #import <CoreGraphics/CoreGraphics.h>
 #import <QuartzCore/QuartzCore.h>
 #import "MFSmallWindowVisualTransition.h"
@@ -16,6 +17,7 @@
 @interface Controller:NSObject @property UIView *view; @end
 @implementation Controller @end
 @interface UIView:NSObject
+@property (weak) UIView *window;
 @property CALayer *layer;
 @property CGRect frame,bounds;
 @property CGPoint center;
@@ -42,6 +44,15 @@
 @property(copy) dispatch_block_t updateHandler;
 @end
 @implementation MFSmallWindowInteractiveShrink @end
+@protocol MFHostedSceneSession <NSObject>
+@property (readonly) UIView *hostView;
+@end
+@interface PreviewSession:NSObject<MFHostedSceneSession>
+@property UIView *hostView;
+@end
+@implementation PreviewSession @end
+static BOOL RemoteReady=YES;
+static NSDictionary *MFWorkspaceVisualHandoffSnapshot(id session) {(void)session;return @{@"sourceDrawable":@(RemoteReady)};}
 enum {UIGestureRecognizerStatePossible,UIGestureRecognizerStateBegan,UIGestureRecognizerStateChanged,UIGestureRecognizerStateEnded};
 enum {MFSmallWindowInputRegionWhiteBar=1};
 @interface Gesture:NSObject @property NSInteger state,latchedRegion; @end
@@ -55,6 +66,10 @@ static BOOL UIAccessibilityIsReduceMotionEnabled(void){return NO;}
 @property UIView *overlayWindow,*shellView,*contentCardView,*hostView;
 @property Dock *quickSessionDockView;
 @property BOOL landscapeWorkspaceActive,launcherAppSelectionExpanded,hostRevealed,compact,edgeHidden,clientSurfaceFrozen,liveFullscreenPresentation,liveDismissalStarted,quickSessionDockTransitionActive,systemSwitcherVisuallyOccluded,whiteBarPreviewActive,clientLayerRevealAuthorized,lastPublishedQuickDockVisibility;
+@property BOOL fullscreenCanvasYielded;
+@property id fullscreenTransferMonitor;
+@property (weak) id<MFHostedSceneSession> interactiveShrinkReadinessSession;
+@property (copy) NSString *preparedHandoffRequestIdentifier;
 @property UIView *nativeStartupContentView;
 @property(copy) NSString *nativeStartupRequestIdentifier;
 @property Gesture *lightweightSystemGestureRecognizer;
@@ -111,6 +126,12 @@ int main(int argc,const char**argv){@autoreleasepool{
  }else{
   p.interactiveShrink=[MFSmallWindowInteractiveShrink new];p.interactiveShrink.sourceCaptured=YES;
   p.interactiveShrink.sourceWidth=393;p.interactiveShrink.sourceCenter=CGPointMake(196.5,426);p.interactiveShrink.progress=.5;p.compact=YES;p.compactCenter=CGPointMake(340,100);p.presentationGeometry=(MFSmallWindowPresentationGeometry){.miniRoleScale=.34};
+  p.hostRevealed=NO;p.clientLayerRevealAuthorized=NO;
+  assert(![p beginInteractiveShrinkPreview]&&!p.hostRevealed&&!p.clientLayerRevealAuthorized);
+  PreviewSession *session=[PreviewSession new];session.hostView=p.hostView;
+  p.interactiveShrinkReadinessSession=session;p.hostView.window=p.overlayWindow;
+  RemoteReady=NO;assert(![p beginInteractiveShrinkPreview]&&!p.hostRevealed&&!p.clientLayerRevealAuthorized);
+  RemoteReady=YES;
   assert([p beginInteractiveShrinkPreview]);NSUInteger g=p.visualTransition.generation;
   assert(p.contentCardView.layer.cornerRadius==18);
   assert([p beginInteractiveShrinkPreview]);

@@ -9,7 +9,6 @@ MF_COORDINATOR_HEADER="$MF_PROJECT_DIR/QuickReply/MFGlobalDockActivationCoordina
 MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
 MF_HOOK_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyHookCoordinator.m"
 MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/MFDouyinQuickReplyAdapter.inc"
-MF_WECHAT="$MF_PROJECT_DIR/QuickReply/MFWeChatConversationAdapter.m"
 
 fail() {
     echo "MFQQDirectNativeRouteReturn223 source test failed: $1" >&2
@@ -58,7 +57,5 @@ reject "$MF_PIPELINE" 'popToRootViewControllerAnimated:' \
     'QQ reintroduced manual root reset'
 reject "$MF_PIPELINE" 'setViewControllers:' \
     'QQ reintroduced manual stack construction'
-require "$MF_WECHAT" '[globalCoordinator prepareNavigationSurface:' \
-    'the QQ-only change accidentally removed WeChat surface preparation'
 
 echo 'MFQQDirectNativeRouteReturn223 source tests passed'

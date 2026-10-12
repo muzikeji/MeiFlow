@@ -32,7 +32,6 @@ cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
  "$MF_ROOT/QuickReply/MFQuickSessionDockInteractionPolicy.m" \
  "$MF_ROOT/QuickReply/MFQuickReplyPseudonymPreferences.m" \
  "$MF_ROOT/QuickReply/MFQuickReplyPlatform.m" \
- "$MF_ROOT/QuickReply/MFQuickReplyTransport.m" \
  "$MF_ROOT/QuickReply/MFQuickReplyLiveDisplayState.m" \
  "$MF_ROOT/QuickReply/MFQQBlacklistLivePreview.m" \
  "$MF_ROOT/QuickReply/MFPlatformQuickReplyTransport.m" \

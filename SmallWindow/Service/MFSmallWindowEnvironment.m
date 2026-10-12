@@ -1,4 +1,5 @@
 #import "MFSmallWindowPresentationMetrics.h"
+#import "../../Runtime/MFConstants.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInterfaceOrientation.h"
 
@@ -9,7 +10,7 @@
 #include <string.h>
 
 static CFStringRef const MFSmallWindowEnvironmentPreferencesDomain =
-    CFSTR("com.xcode.meiflow");
+    CFSTR(MF_PREFERENCES_DOMAIN);
 
 NSNotificationName const MFSystemAppSwitcherActiveStateDidChangeNotification =
     @"MFSystemAppSwitcherActiveStateDidChangeNotification";
@@ -851,6 +852,20 @@ void MFSetSmallWindowGlobalGeometryPreferenceCGFloat(NSString *component,
                                                        CGFloat value) {
     MFSetSmallWindowPreferenceCGFloat(
         MFSmallWindowGlobalGeometryPreferenceKey(component), value);
+}
+
+BOOL MFSetSmallWindowGlobalGeometryPreferenceValues(NSDictionary<NSString *, NSNumber *> *values) {
+    if (![NSThread isMainThread] || values.count == 0) return NO;
+    NSMutableDictionary *batch = [NSMutableDictionary dictionaryWithCapacity:values.count];
+    for (NSString *component in values) {
+        NSNumber *value = values[component];
+        if (![component isKindOfClass:NSString.class] || component.length == 0 ||
+            ![value isKindOfClass:NSNumber.class] || !isfinite(value.doubleValue)) return NO;
+        batch[MFSmallWindowGlobalGeometryPreferenceKey(component)] = value;
+    }
+    CFPreferencesSetMultiple((__bridge CFDictionaryRef)batch, NULL,
+        MFSmallWindowEnvironmentPreferencesDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+    return CFPreferencesAppSynchronize(MFSmallWindowEnvironmentPreferencesDomain);
 }
 
 UIImage *MFApplicationIconImage(NSString *bundleIdentifier) {

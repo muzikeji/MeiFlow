@@ -1,0 +1,94 @@
+#import <Foundation/Foundation.h>
+#import <QuartzCore/QuartzCore.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import <objc/message.h>
+#import <objc/runtime.h>
+#include <assert.h>
+#include <math.h>
+#define NSStringFromCGRect NSStringFromRect
+@interface Space:NSObject @property CGRect bounds; @end
+@implementation Space @end
+@interface UIScreen:NSObject @property(strong) Space *coordinateSpace; @end
+@implementation UIScreen @end
+@class UIWindow;
+@interface UIView:NSObject
+@property CGRect bounds,frame;
+@property CGFloat alpha;
+@property BOOL hidden;
+@property(weak) UIView *superview;
+@property(weak) UIWindow *window;
+@property(strong) CALayer *layer;
+@end
+@implementation UIView
+- (instancetype)init {if((self=[super init])){_alpha=1;_bounds=CGRectMake(0,0,393,852);_frame=_bounds;_layer=[CALayer layer];_layer.bounds=_bounds;}return self;}
+@end
+@interface UIWindow:UIView @property(strong) UIScreen *screen; @end
+@implementation UIWindow @end
+static CGRect MFSmallWindowPhysicalRectForView(UIView *v,CGRect r){(void)r;return v.frame;}
+@interface FixtureLayerHost:CALayer @property uint32_t contextId; @end
+@implementation FixtureLayerHost @end
+static Class MFTestClassFromString(NSString*n){return [n isEqual:@"CALayerHost"]?FixtureLayerHost.class:NSClassFromString(n);}
+@interface SceneLayer:NSObject @property uint32_t contextID; @end
+@implementation SceneLayer @end
+@interface LayerManager:NSObject @property(strong) NSArray *layers; @end
+@implementation LayerManager @end
+@interface Scene:NSObject @property(strong) LayerManager *layerManager; @end
+@implementation Scene @end
+@interface NativePresenter:NSObject
+@property(strong) id scene;
+@property(copy) NSString *identifier;
+@property(strong) UIView *presentationView;
+@end
+@implementation NativePresenter @end
+@interface Session:NSObject
+@property(strong) id sceneObject,scenePresenterObject;
+@end
+@implementation Session @end
+@interface MFSceneOwnerHandoffShadowState:NSObject
+@property BOOL known,continuityValid;
+@property NSUInteger sequence;
+@property(strong) id lastPresenter;
+@end
+@implementation MFSceneOwnerHandoffShadowState @end
+@interface MFSceneOwnerHandoffController:NSObject
+@property(weak) MFSceneOwnerHandoffController *preparationObserver;
+@property(strong) NSMapTable *shadowStates;
++ (instancetype)sharedController;
+- (id)currentNativePresenterForExactScene:(id)scene excludingPresenter:(id)p;
+@end
+#define NSClassFromString MFTestClassFromString
+/* PROBE */
+#undef NSClassFromString
+static id MFSceneOwnerHandoffObjectGetter(id o,NSString*n,void*types){(void)types;return MFVisualObject(o,n);}
+@implementation MFSceneOwnerHandoffController
++ (instancetype)sharedController {static id c;if(!c)c=[self new];return c;}
+/* CANDIDATE */
+@end
+static FixtureLayerHost *attach(UIView*v,uint32_t cid){FixtureLayerHost*l=[FixtureLayerHost layer];l.contextId=cid;l.bounds=v.bounds;[v.layer addSublayer:l];return l;}
+int main(void){@autoreleasepool {
+ Scene*s=[Scene new];s.layerManager=[LayerManager new];SceneLayer*layer=[SceneLayer new];layer.contextID=42;s.layerManager.layers=@[layer];
+ UIWindow*w=[UIWindow new];w.screen=[UIScreen new];w.screen.coordinateSpace=[Space new];w.screen.coordinateSpace.bounds=w.bounds;
+ NativePresenter*src=[NativePresenter new];src.scene=s;src.identifier=@"meiflow-source";src.presentationView=[UIView new];src.presentationView.window=w;
+ NativePresenter*dst=[NativePresenter new];dst.scene=s;dst.identifier=@"SBDeviceApplicationSceneViewController:fixture";dst.presentationView=[UIView new];dst.presentationView.window=w;
+ MFSceneOwnerHandoffShadowState*state=[MFSceneOwnerHandoffShadowState new];state.known=state.continuityValid=YES;state.sequence=1;state.lastPresenter=dst;
+ MFSceneOwnerHandoffController*c=MFSceneOwnerHandoffController.sharedController;c.shadowStates=[NSMapTable strongToStrongObjectsMapTable];NSObject*owner=[NSObject new];[c.shadowStates setObject:state forKey:owner];
+ Session*session=[Session new];session.sceneObject=s;session.scenePresenterObject=src;
+ FixtureLayerHost*sourceLayer=attach(src.presentationView,42);
+ NSDictionary*f=MFWorkspaceVisualHandoffSnapshot(session);
+ assert([f[@"sourceDrawable"] boolValue]&&[f[@"targetPrepared"] boolValue]&&![f[@"targetDrawable"] boolValue]);
+ FixtureLayerHost*targetLayer=attach(dst.presentationView,42);[sourceLayer removeFromSuperlayer];
+ f=MFWorkspaceVisualHandoffSnapshot(session);assert(![f[@"sourceDrawable"] boolValue]&&[f[@"targetDrawable"] boolValue]);
+ assert(![f[@"targetFirstFrameProven"] boolValue]&&[NSJSONSerialization isValidJSONObject:f]);
+ dst.presentationView.window=nil;f=MFWorkspaceVisualHandoffSnapshot(session);assert(![f[@"targetPrepared"] boolValue]);dst.presentationView.window=w;
+ dst.presentationView.frame=CGRectMake(0,-900,393,852);assert(![MFWorkspaceVisualHandoffSnapshot(session)[@"targetDrawable"] boolValue]);dst.presentationView.frame=w.bounds;
+ w.hidden=YES;assert(![MFWorkspaceVisualHandoffSnapshot(session)[@"targetDrawable"] boolValue]);w.hidden=NO;
+ targetLayer.contextId=99;assert(![MFWorkspaceVisualHandoffSnapshot(session)[@"targetDrawable"] boolValue]);targetLayer.contextId=42;
+ dst.scene=[Scene new];assert(![MFWorkspaceVisualHandoffSnapshot(session)[@"targetPrepared"] boolValue]);dst.scene=s;
+ state.continuityValid=NO;assert(![MFWorkspaceVisualHandoffSnapshot(session)[@"targetPrepared"] boolValue]);state.continuityValid=YES;
+ MFSceneOwnerHandoffShadowState*other=[MFSceneOwnerHandoffShadowState new];other.known=other.continuityValid=YES;other.sequence=2;
+ NativePresenter*second=[NativePresenter new];second.scene=s;second.identifier=dst.identifier;second.presentationView=dst.presentationView;other.lastPresenter=second;
+ NSObject*otherOwner=[NSObject new];[c.shadowStates setObject:other forKey:otherOwner];assert(![MFWorkspaceVisualHandoffSnapshot(session)[@"targetPrepared"] boolValue]);[c.shadowStates removeObjectForKey:otherOwner];
+ session.scenePresenterObject=nil;assert([MFWorkspaceVisualHandoffSnapshot(session)[@"targetDrawable"] boolValue]);
+ assert(w.alpha==1&&!w.hidden&&dst.presentationView.window==w);
+ puts("PASS paired native probe: empty source is not Scene readiness; prepared target is not drawable; exact context/scene, visible window, unique shadow, read-only and after-release readback");
+}return 0;}

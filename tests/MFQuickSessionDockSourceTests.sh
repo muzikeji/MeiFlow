@@ -116,7 +116,7 @@ for file in "$MF_DOCK_HEADER" "$MF_DOCK_SOURCE" \
             "$MF_PROJECTION_HEADER" "$MF_PROJECTION_SOURCE" \
             "$MF_PREFERENCE_NOTIFICATION_POLICY_HEADER" \
             "$MF_PREFERENCE_NOTIFICATION_POLICY_SOURCE" \
-            "$MF_DOCK_PREFERENCES" "$MF_BLACKLIST_CONTROLLER" \
+            "$MF_DOCK_PREFERENCES" \
             "$MF_PRESENTER_HEADER" "$MF_PRESENTER_SOURCE" \
             "$MF_LIGHTWEIGHT_GEOMETRY_HEADER" "$MF_PREFS_ROOT"
 do
@@ -358,11 +358,11 @@ excludes "$MF_DOCK_PREFERENCES" 'QuickReplyFrequentSessionsEnabled' \
 contains "$MF_DOCK_PREFERENCES" 'QuickReplyDockBlacklistedOpaqueHandles' \
     "the blacklist must persist opaque handles only"
 assert_sequence_five "$MF_PROJECTION_SOURCE" \
+    '[result addObject:pinnedItem];' \
+    'if (item != pinnedItem) {' \
     '[blacklist containsObject:handle]' \
     '[nativeOrder addObject:item]' \
-    'if (pinnedItem != nil) {' \
-    '[result addObject:pinnedItem]' \
-    'for (NSDictionary<NSString *, id> *item in nativeOrder) {' \
+    'return MFQuickReplyPromotePinnedItem(nativeOrder, pinnedItem);' \
     "blacklist, one pin and the untouched native tail must stay in priority order"
 excludes "$MF_PROJECTION_SOURCE" 'activationCount' \
     "activity counters must never participate in Dock projection"
@@ -454,7 +454,8 @@ excludes "$MF_PREFS_MAKEFILE" 'MFSmallWindowAppListController.m' \
     "preferences bundle must not compile the removed application list"
 excludes "$MF_PREFS_MAKEFILE" '../SmallWindow/Interaction/MFSmallWindowAppCatalog.m' \
     "preferences bundle must not retain the removed application-list dependency"
-if [ -e "$MF_REMOVED_APP_LIST_HEADER" ] ||
+if [ -e "$MF_BLACKLIST_CONTROLLER" ] ||
+   [ -e "$MF_REMOVED_APP_LIST_HEADER" ] ||
    [ -e "$MF_REMOVED_APP_LIST_SOURCE" ]; then
     echo "removed small-window application settings sources must not remain in the tree" >&2
     exit 1

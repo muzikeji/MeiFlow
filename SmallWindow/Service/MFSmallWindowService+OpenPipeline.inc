@@ -685,6 +685,7 @@
             BOOL captured = [self.context.interactiveShrink captureSourceView:sourceView];
             [self recordReportEvent:@"fullscreen-source-geometry-captured"
                 details:@{@"captured":@(captured), @"sourceViewPresent":@(sourceView!=nil),
+                    @"captureFailureReason":self.context.interactiveShrink.captureFailureReason ?: @"",
                     @"exactOwnerHandoff":@(usesExactOwnerHandoff)} terminal:NO];
         }
         if (stageTargetBeforeSourceRelease) {
@@ -790,6 +791,8 @@
                     expectedHandle:self.context.expectedDemotionHandle
              expectedClientProcess:
                 self.context.expectedDemotionClientProcess];
+        ((MFSceneSurfaceHandoffSessionProvider *)openingProvider).preparesPresentationBeforeActivation =
+            self.context.activeRequestStartedFromTargetFullscreen && self.context.interactiveShrink.sourceCaptured;
     } else if (self.context.activeOpenRoute == MFSmallWindowOpenRouteDirectExistingScene) {
         openingProvider = [[MFExistingSceneSessionProvider alloc]
             initWithExpectedScene:self.context.expectedDemotionScene
@@ -1110,12 +1113,12 @@
                            terminal:NO];
         }
         if (context.interactiveShrink.sourceCaptured && !context.bootstrapUnderlayRestoreIssued) {
-            if (![context.presenter beginInteractiveShrinkPreview]) {
-                [self abortFloatingOpenForCoordinator:callbackCoordinator bundleIdentifier:bundleIdentifier
-                    reason:@"interactive-live-preview-unavailable" details:@{} restoreFullscreen:YES];
-                return;
+            if ([context.presenter beginInteractiveShrinkPreviewForSession:callbackCoordinator.activeSession]) {
+                [self beginBootstrapUnderlayRestorationForBundleIdentifier:bundleIdentifier fromSource:source];
+            } else {
+                [self recordReportEvent:@"prepared-receiver-awaiting-content-v353"
+                    details:@{@"geometryIsNotContentReady":@YES,@"underlayReleaseIssued":@NO} terminal:NO];
             }
-            [self beginBootstrapUnderlayRestorationForBundleIdentifier:bundleIdentifier fromSource:source];
         }
         // Initial geometry/role belongs directly to the real native Host.
         [context.openTransaction advanceToState:

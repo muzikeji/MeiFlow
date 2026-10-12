@@ -1,4 +1,6 @@
 #import "MFSmallWindowShellPresenter.h"
+#import "MFWorkspaceVisualHandoff.h"
+#import "MFWorkspaceVisualTransferMonitor.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -10,6 +12,7 @@
 #import "MFPassThroughWindow.h"
 #import "MFSceneSurfaceContainerView.h"
 #import "Runtime/MFContentLayout.h"
+#import "Runtime/MFPresentationContinuityDiagnostics.h"
 #import "MFSmallWindowInterfaceOrientation.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowDisplayCoordinateMapper.h"
@@ -144,6 +147,10 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
 #import "MFSmallWindowSurfaceProbe.h"
 
 @interface MFSmallWindowShellPresenter () <UIGestureRecognizerDelegate>
+@property (nonatomic, weak) id<MFHostedSceneSession> interactiveShrinkReadinessSession;
+@property (nonatomic, copy) NSString *preparedHandoffRequestIdentifier;
+- (MFSmallWindowTransitionPose)interactiveShrinkSourcePoseForTarget:(MFSmallWindowTransitionPose)target;
+@property (nonatomic, assign) NSUInteger edgeRestorationGeneration;
 
 @property (nonatomic, strong, nullable) MFPassThroughWindow *overlayWindow;
 @property (nonatomic, strong, nullable) UIView *shellView;
@@ -236,6 +243,8 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
 @property (nonatomic, assign) MFSmallWindowTransitionPose whiteBarSourcePose;
 @property (nonatomic, assign, readwrite) BOOL liveDismissalStarted;
 @property (nonatomic, assign, readwrite) BOOL liveFullscreenPresentation;
+@property (nonatomic, assign) BOOL fullscreenCanvasYielded;
+@property (nonatomic, strong) MFWorkspaceVisualTransferMonitor *fullscreenTransferMonitor;
 @property (nonatomic, assign) CGRect fullscreenDisplayBounds;
 @property (nonatomic, assign) MFSmallWindowTransitionPose fullscreenReturnPose;
 @property (nonatomic, weak) MFSmallWindowInteractiveShrink *interactiveShrinkPreviewOwner;
@@ -247,6 +256,7 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
 @property (nonatomic, assign) MFSmallWindowPresentationGeometry
     presentationGeometry;
 @property (nonatomic, assign) BOOL lastPublishedQuickDockVisibility;
+@property (nonatomic, copy) NSString *landscapeDockGeometrySignature;
 @property (nonatomic, copy) NSDictionary<NSString *, id>
     *targetOrientationPolicy;
 @property (nonatomic, assign) CGSize targetContentSize;
@@ -445,6 +455,7 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
     MFSmallWindowTransitionPose target=[self fullscreenTargetPose];
     if(!MFSmallWindowTransitionPoseIsValid(source)||!MFSmallWindowTransitionPoseIsValid(target))return NO;
     self.fullscreenReturnPose=[self visualPoseForCenter:self.normalCenter transform:[self shellTransformForScale:self.currentScale] alpha:1];
+    self.fullscreenCanvasYielded=NO;
     self.liveFullscreenPresentation=YES;self.fullscreenDisplayBounds=self.overlayWindow.screen.coordinateSpace.bounds;
     [self relinquishLightweightSystemInputOwnership];[self setPrimaryInteractionRegionsHidden:YES];
     self.quickSessionDockView.hidden=YES;
@@ -453,6 +464,28 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
     [self ensureVisualTransition];[self.visualTransition beginFromPose:source toPose:target];
     [self.visualTransition settleToProgress:1 duration:MFShellAnimationDuration(.25) completion:completion];
     return YES;
+}
+
+- (void)performWorkspaceVisualTransfer:(dispatch_block_t)transfer {
+    NSAssert(NSThread.isMainThread,@"Workspace visual transfer must be serialized on main.");
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    @try { if (transfer) transfer(); }
+    @finally { [CATransaction commit]; }
+}
+
+- (BOOL)yieldEmptyFullscreenCanvasToNativeTarget {
+    if (!NSThread.isMainThread || !self.liveFullscreenPresentation || self.fullscreenCanvasYielded) return NO;
+    self.fullscreenCanvasYielded=YES;
+    [self applySystemSwitcherVisualOcclusion];
+    [self setPrimaryInteractionRegionsHidden:YES];
+    return YES;
+}
+
+- (void)observeFullscreenVisualTransferUntil:(NSTimeInterval)uptimeDeadline evaluate:(BOOL (^)(void))evaluate {
+    [self.fullscreenTransferMonitor invalidate];
+    self.fullscreenTransferMonitor = [[MFWorkspaceVisualTransferMonitor alloc]
+        initWithDeadline:uptimeDeadline evaluate:evaluate];
 }
 
 - (BOOL)fullscreenVisualReady {
@@ -466,6 +499,13 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
 }
 
 - (void)restoreLiveLightweightAfterFullscreenFailureWithCompletion:(dispatch_block_t)completion {
+    [self.fullscreenTransferMonitor invalidate];
+    self.fullscreenTransferMonitor = nil;
+    self.fullscreenCanvasYielded=NO;
+    if (self.overlayWindow && !self.systemSwitcherVisuallyOccluded) {
+        self.overlayWindow.alpha=1;
+        self.overlayWindow.userInteractionEnabled=YES;
+    }
     MFSmallWindowTransitionPose current=[self interruptVisualTransition];
     MFSmallWindowTransitionPose target=self.fullscreenReturnPose;
     self.liveFullscreenPresentation=NO;
@@ -847,6 +887,11 @@ static NSString *MFSmallWindowInputContractName(
     if (self.overlayWindow == nil) {
         return;
     }
+    if (self.fullscreenCanvasYielded) {
+        self.overlayWindow.alpha=0;
+        self.overlayWindow.userInteractionEnabled=NO;
+        return;
+    }
     if (self.systemSwitcherVisuallyOccluded) {
         if (!self.switcherOcclusionWindowStateCaptured) {
             self.switcherOcclusionSavedWindowAlpha = self.overlayWindow.alpha;
@@ -1126,12 +1171,7 @@ static NSString *MFSmallWindowInputContractName(
         MFSmallWindowGeometryRect rail =
             self.presentationGeometry.quickDockRailFrame;
         UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
-        CGRect portraitBounds = screen.fixedCoordinateSpace.bounds;
-        MFSmallWindowPresentationGeometry portraitReference =
-            [self currentPresentationGeometryForDisplayBounds:portraitBounds
-                                           nativeContentSize:portraitBounds.size];
-        dockView.verticalAvatarDiameter = portraitReference.valid
-            ? MFQuickSessionDockAvatarDiameter(portraitReference.shellVisualFrame.width) : 0.0;
+        dockView.verticalAvatarDiameter = self.presentationGeometry.landscapeDockAvatarDiameter;
         CGPoint physicalCenter = CGPointMake(
             rail.x + rail.width * 0.5,
             rail.y + rail.height * 0.5);
@@ -1159,6 +1199,15 @@ static NSString *MFSmallWindowInputContractName(
         dockView.transform = displayTransform;
         [dockView setNeedsLayout];
         [dockView layoutIfNeeded];
+        CGRect actualContent = [self.contentCardView convertRect:self.contentCardView.bounds toCoordinateSpace:screen.coordinateSpace];
+        CGFloat avatarRight = rail.x + (rail.width + dockView.verticalAvatarDiameter) * .5;
+        CGFloat visibleGap = CGRectGetMinX(actualContent) - avatarRight;
+        NSString *signature = [NSString stringWithFormat:@"%.3f/%.3f/%.3f/%.3f/%.3f",CGRectGetMinX(actualContent),rail.x,rail.width,dockView.verticalAvatarDiameter,visibleGap];
+        if (isfinite(visibleGap) && ![signature isEqualToString:self.landscapeDockGeometrySignature]) {
+            self.landscapeDockGeometrySignature = signature;
+            NSLog(@"[MeiFlow] landscape-dock-spacing-v348 bundle=%@ contentLeftPt=%.4f avatarRightPt=%.4f visibleGapPt=%.4f visibleGapPx=%.4f screenScale=%.2f roleScale=%.4f defaultGapPt=%.4f",
+                self.geometryBundleIdentifier,CGRectGetMinX(actualContent),avatarRight,visibleGap,visibleGap*screen.scale,screen.scale,self.currentScale,self.presentationGeometry.landscapeDockVisibleGap);
+        }
         [self commitQuickSessionDockVisibility:YES];
         return;
     }
@@ -1721,6 +1770,14 @@ static NSString *MFSmallWindowInputContractName(
     if (event.length == 0) {
         return;
     }
+    if ([event hasPrefix:@"native-startup-"] || [event isEqual:@"shell-revealed"] ||
+        [event isEqual:@"client-surface-rebound"] || [event isEqual:@"interactive-shrink-live-preview"]) {
+        NSMutableDictionary *expanded=[details mutableCopy] ?: [NSMutableDictionary new];
+        NSDictionary *evidence=[self presentationContinuitySnapshot];
+        expanded[@"presentationContinuity"]=evidence;
+        details=expanded;
+        MFLogPresentationContinuity(event,evidence);
+    }
     NSLog(@"[MeiFlow] small-window interaction event=%@ details=%@",
           event,
           details ?: @{});
@@ -1729,6 +1786,50 @@ static NSString *MFSmallWindowInputContractName(
         handler(event, details ?: @{});
     }
     [self schedulePendingContentLayout];
+}
+
+- (NSDictionary<NSString *, id> *)presentationContinuitySnapshot {
+    if (![NSThread isMainThread]) return @{@"available":@NO,@"targetFirstFrameProven":@NO};
+    UIWindow *window=self.overlayWindow;
+    UIView *root=window.rootViewController.view;
+    UIScreen *screen=window.screen;
+    BOOL attached=root != nil && root.window == window;
+    BOOL mapped=attached && self.contentCardView.window==window;
+    CGRect model=mapped ? [self.contentCardView convertRect:self.contentCardView.bounds toCoordinateSpace:screen.coordinateSpace] : CGRectNull;
+    CGRect visible=mapped ? MFSmallWindowPhysicalRectForView(self.contentCardView,self.contentCardView.bounds) : CGRectNull;
+    NSString *xKey=self.landscapeWorkspaceActive ? MFShellLandscapeGeometryComponent(@"CenterXRatio",self.targetContentSize) : @"CenterXRatio";
+    NSString *yKey=self.landscapeWorkspaceActive ? MFShellLandscapeGeometryComponent(@"CenterYRatio",self.targetContentSize) : @"CenterYRatio";
+    NSString *scaleKey=self.landscapeWorkspaceActive ? MFShellLandscapeGeometryComponent(@"Scale",self.targetContentSize) : @"Scale";
+    double x=MFSmallWindowGlobalGeometryPreferenceCGFloat(xKey,self.geometryBundleIdentifier,NAN);
+    double y=MFSmallWindowGlobalGeometryPreferenceCGFloat(yKey,self.geometryBundleIdentifier,NAN);
+    double scale=MFSmallWindowGlobalGeometryPreferenceCGFloat(scaleKey,self.geometryBundleIdentifier,NAN);
+    return @{@"available":@(window!=nil),@"targetFirstFrameProven":@NO,
+        @"geometry":@{@"bundle":self.geometryBundleIdentifier ?: @"",
+            @"generation":@(self.presentationTransitionGeneration),
+            @"shell":MFSmallWindowSurfaceObjectToken(self.shellView),
+            @"host":MFSmallWindowSurfaceObjectToken(self.hostView),
+            @"display":NSStringFromCGRect(screen.coordinateSpace.bounds),
+            @"nativeContent":NSStringFromCGSize(self.targetContentSize),
+            @"modelPhysicalContent":NSStringFromCGRect(model),
+            @"presentationPhysicalContent":NSStringFromCGRect(visible),
+            @"plannedPhysicalContentX":@(self.presentationGeometry.contentVisualFrame.x),
+            @"roleScale":@(self.currentScale),@"attached":@(attached),
+            @"landscapeWorkspace":@(self.landscapeWorkspaceActive)},
+        @"profile":@{@"bundle":self.geometryBundleIdentifier ?: @"",@"xKey":xKey,@"yKey":yKey,@"scaleKey":scaleKey,
+            @"storedX":isfinite(x)?(id)@(x):@"unavailable",@"storedY":isfinite(y)?(id)@(y):@"unavailable",
+            @"storedScale":isfinite(scale)?(id)@(scale):@"unavailable",
+            @"lookupScope":@"global-then-legacy-bundle-then-default",
+            @"placementOwner":self.landscapeWorkspaceActive?@"landscape-default-or-persisted":@"portrait-placement",
+            @"storedValueProvesUserGesture":@NO},
+        @"visibility":@{@"bundle":self.geometryBundleIdentifier ?: @"",@"hostRevealed":@(self.hostRevealed),
+            @"nativeStartupVisible":@(self.nativeStartupContentView.superview!=nil),
+            @"overlayAlpha":@(self.overlayWindow.alpha),@"overlayHidden":@(self.overlayWindow.hidden),
+            @"fullscreenCanvasYielded":@(self.fullscreenCanvasYielded),
+            @"shellHidden":@(self.shellView.hidden),@"shellAlpha":@(self.shellView.alpha),
+            @"hostHidden":@(self.hostView.hidden),@"hostAlpha":@(self.hostView.alpha),
+            @"hostHasWindow":@(self.hostView.window!=nil),@"fullscreen":@(self.liveFullscreenPresentation),
+            @"clientInputAuthorized":@(self.clientLayerRevealAuthorized),
+            @"surfaceEvidenceScope":@"MeiFlow-source-host-not-native-target",@"targetFirstFrameProven":@NO}};
 }
 
 - (NSString *)nameForBottomThresholdState:
@@ -2030,6 +2131,11 @@ static NSString *MFSmallWindowInputContractName(
     }
     if (self.portraitLandscapeCardActive) return;
     if (self.landscapeWorkspaceActive) {
+        // The root is not yet attached during the first attachHostView pass.
+        // Its safe-area and conversion helpers then have no screen and used
+        // to clamp the already valid plan to 0.70. Keep that plan until the
+        // post-attachment pass can restore preferences in a real display basis.
+        if (![self hasStableGeometryCoordinateSpace]) return;
         CGRect bounds = self.overlayWindow.screen.coordinateSpace.bounds;
         CGPoint defaultCenter = MFSmallWindowPhysicalPointForView(
             self.overlayWindow.rootViewController.view, self.normalCenter);
@@ -2041,14 +2147,38 @@ static NSString *MFSmallWindowInputContractName(
         self.currentScale = MFClamp(MFSmallWindowGlobalGeometryPreferenceCGFloat(
             MFShellLandscapeGeometryComponent(@"Scale", self.targetContentSize), self.geometryBundleIdentifier, 1.0),
             MFSmallWindowMinimumScale, maximumScale);
-        CGFloat x = MFSmallWindowGlobalGeometryPreferenceCGFloat(MFShellLandscapeGeometryComponent(@"CenterXRatio", self.targetContentSize),
-            self.geometryBundleIdentifier, (defaultCenter.x - CGRectGetMinX(bounds)) / CGRectGetWidth(bounds));
+        NSString *xComponent = MFShellLandscapeGeometryComponent(@"CenterXRatio", self.targetContentSize);
+        NSString *revisionComponent = MFShellLandscapeGeometryComponent(@"HorizontalGapRevision", self.targetContentSize);
+        CGFloat savedX = MFSmallWindowGlobalGeometryPreferenceCGFloat(xComponent, self.geometryBundleIdentifier, NAN);
+        CGFloat revision = MFSmallWindowGlobalGeometryPreferenceCGFloat(revisionComponent, self.geometryBundleIdentifier, 0);
+        MFSmallWindowLandscapeRestoredPlacement placement = MFSmallWindowResolveLandscapeRestoredPlacement(
+            self.presentationGeometry, savedX, self.currentScale, revision);
+        CGFloat x = isfinite(savedX) ? savedX : (defaultCenter.x - CGRectGetMinX(bounds)) / CGRectGetWidth(bounds);
+        // The new default must also win when no X was saved. In that case
+        // placement accounts for the retained scale and anchors the left edge.
+        if (placement.valid) x = (placement.centerX - CGRectGetMinX(bounds)) / CGRectGetWidth(bounds);
         CGFloat y = MFSmallWindowGlobalGeometryPreferenceCGFloat(MFShellLandscapeGeometryComponent(@"CenterYRatio", self.targetContentSize),
             self.geometryBundleIdentifier, (defaultCenter.y - CGRectGetMinY(bounds)) / CGRectGetHeight(bounds));
         CGPoint requested = MFSmallWindowViewPointForPhysicalPoint(self.overlayWindow.rootViewController.view,
             CGPointMake(CGRectGetMinX(bounds) + MFClamp(x, 0.0, 1.0) * CGRectGetWidth(bounds),
                         CGRectGetMinY(bounds) + MFClamp(y, 0.0, 1.0) * CGRectGetHeight(bounds)));
         self.normalCenter = [self clampedCenter:requested scale:self.currentScale];
+        if (placement.valid && (!isfinite(revision) || revision < 348) && [self hasStableGeometryCoordinateSpace]) {
+            // Only X and its version marker change, never Scale/Y/Mini/portrait.
+            // The old value is retained for diagnosis rather than deleted.
+            CGPoint actual = MFSmallWindowPhysicalPointForView(self.overlayWindow.rootViewController.view,self.normalCenter);
+            // Commit X with its revision as one profile update even for an
+            // empty or legacy per-bundle profile; a global revision alone must
+            // not admit an old per-bundle X on the next App's first restore.
+            NSMutableDictionary *updates = [@{revisionComponent:@348,
+                xComponent:@((actual.x-CGRectGetMinX(bounds))/CGRectGetWidth(bounds))} mutableCopy];
+            if (placement.migratedLegacyDefault) {
+                updates[MFShellLandscapeGeometryComponent(@"LegacyCenterXBeforeGap348",self.targetContentSize)] = @(savedX);
+            }
+            BOOL written = MFSetSmallWindowGlobalGeometryPreferenceValues(updates);
+            NSLog(@"[MeiFlow] landscape-placement-restore-v348 bundle=%@ migrated=%d oldGapPt=%.4f requestedGapPt=%.4f profileCommitted=%d scale=%.4f",
+                self.geometryBundleIdentifier,placement.migratedLegacyDefault,placement.previousVisibleGap,placement.visibleGap,written,self.currentScale);
+        }
         return;
     }
     CGRect bounds = self.overlayWindow.screen.coordinateSpace.bounds;
@@ -2613,6 +2743,22 @@ static NSString *MFSmallWindowInputContractName(
         [self persistGeometry];
     }
     window.hidden = NO;
+    // Resolve saved/default geometry while the shell is still transparent,
+    // before either the native placeholder or the live surface is revealed.
+    [window.rootViewController.view layoutIfNeeded];
+    if (landscapeWorkspaceActive) {
+        // The first conversion ran before root.window existed. Reconstruct
+        // the default from the same physical plan, not that provisional local
+        // center, before applying any saved position in the attached basis.
+        self.normalCenter = [window.rootViewController.view
+            convertPoint:CGPointMake(self.presentationGeometry.lightweightCenter.x,
+                                     self.presentationGeometry.lightweightCenter.y)
+            fromCoordinateSpace:window.screen.coordinateSpace];
+        [self reloadGlobalLightweightGeometry];
+        shell.center = self.normalCenter;
+        shell.transform = [self shellTransformForScale:self.currentScale];
+        self.compactCenter = [self compactCenterForLeft:self.compactOnLeft];
+    }
     [self updateInputOwnership];
     [self applySystemSwitcherVisualOcclusion];
 
@@ -3285,7 +3431,11 @@ static NSString *MFSmallWindowInputContractName(
         [self reloadGlobalLightweightGeometry];
         self.shellView.center = self.normalCenter;
     }
-    if(contentGeometry.valid) {
+    // Landscape placement was fully resolved immediately above. The content
+    // mapping may change its native canvas, but must not overwrite that pose
+    // with a second .5/.5 fallback or a transient content-layout cache.
+    // User drag/resize positions already persist in the shape-specific profile.
+    if(contentGeometry.valid && !desiredLandscapeWorkspace) {
         NSString *key=[NSString stringWithFormat:@"%d:%d",desiredLandscapeWorkspace,targetContentSize.width>targetContentSize.height];
         NSDictionary *profile=self.contentLayoutProfiles[key];
         CGFloat x=profile?[profile[@"x"]doubleValue]:(!workspaceChanged&&!orientationChanged?(oldCenter.x-displayBounds.origin.x)/displayBounds.size.width:.5);
@@ -3315,13 +3465,18 @@ static NSString *MFSmallWindowInputContractName(
         self.shellView.transform = [self shellTransformForScale:self.currentScale];
     }
     self.shellView.hidden = self.edgeHidden;
-    self.shellView.alpha = self.hostRevealed && !self.edgeHidden ? 1.0 : 0.0;
+    // A native startup view is intentionally visible before live input is
+    // authorized. Reflow must not blank it while waiting for the first layer.
+    self.shellView.alpha = (self.hostRevealed || self.nativeStartupContentView != nil) && !self.edgeHidden ? 1.0 : 0.0;
+    [self layoutNativeStartupView];
     self.lastInteraction = @"native-presentation-reflow-v129";
     [self updateInteractionRegions];
     [self applyWindowLevelForCurrentPresentationRole];
     self.displayWorkspaceReflowPending = NO;
     self.displayWorkspaceReflowInProgress = NO;
     if(contentGeometry.valid) {
+        MFLogPresentationContinuity([@"reflow-commit:" stringByAppendingString:reason ?: @""],
+            [self presentationContinuitySnapshot]);
         [self rememberContentLayoutProfile];
         NSLog(@"[MeiFlow] small-window content-layout-applied bundle=%@ mode=%lu window=%@ scene=%@ matrix=%@ shell=%@",
             self.geometryBundleIdentifier,(unsigned long)self.presentationMode,layout[@"windowBounds"],layout[@"sceneBounds"],layout[@"windowToScene"],NSStringFromCGRect(self.shellView.frame));
@@ -3455,6 +3610,12 @@ static NSString *MFSmallWindowInputContractName(
             }
             return NO;
         }
+        // Keep reconciliation on the same scale-aware default rail placement
+        // as initial attach and display reflow. Retained user positions are
+        // still restored by reloadGlobalLightweightGeometry below.
+        geometry.shellSlotFrame = presentationGeometry.availableSlotFrame;
+        geometry.contentVisualFrame = presentationGeometry.contentVisualFrame;
+        geometry.shellVisualFrame = presentationGeometry.shellVisualFrame;
         CGSize beforeContentSize = self.contentCardView.bounds.size;
         CGSize beforeShellSize = self.shellView.bounds.size;
         CGSize contentSize = CGSizeMake(
@@ -3636,23 +3797,59 @@ static NSString *MFSmallWindowInputContractName(
         return YES;
 }
 
-- (BOOL)beginInteractiveShrinkPreview {
+- (MFSmallWindowTransitionPose)interactiveShrinkSourcePoseForTarget:(MFSmallWindowTransitionPose)target {
     MFSmallWindowInteractiveShrink *interaction = self.interactiveShrink;
-    if (!interaction.sourceCaptured || self.hostView == nil || self.edgeHidden || self.clientSurfaceFrozen) return NO;
-    CGFloat scale = self.compact ? self.presentationGeometry.miniRoleScale : self.currentScale;
-    CGPoint targetCenter = self.compact ? self.compactCenter : self.normalCenter;
-    MFSmallWindowTransitionPose target = [self visualPoseForCenter:targetCenter
-        transform:[self shellTransformForScale:scale] alpha:1];
     MFSmallWindowTransitionPose source = target;
     source.scale = interaction.sourceWidth / MAX(1.0, self.contentCardView.bounds.size.width);
     source.rotation = interaction.sourceRotation;
-    // The Shell includes an accessory strip. Match the content center, not
-    // that enlarged Shell's center, to the native source view.
     CGFloat dx=CGRectGetMidX(self.shellView.bounds)-CGRectGetMidX(self.contentCardView.frame);
     CGFloat dy=CGRectGetMidY(self.shellView.bounds)-CGRectGetMidY(self.contentCardView.frame);
     source.centerX=interaction.sourceCenter.x+source.scale*(cos(source.rotation)*dx-sin(source.rotation)*dy);
     source.centerY=interaction.sourceCenter.y+source.scale*(sin(source.rotation)*dx+cos(source.rotation)*dy);
     source.cornerRadius=MF_SMALL_WINDOW_CONTENT_CORNER_RADIUS; source.alpha=1;
+    return source;
+}
+
+- (BOOL)stagePreparedHostView:(UIView *)view forRequest:(MFSmallWindowRequest *)request error:(NSError **)error {
+    if (!NSThread.isMainThread || !self.interactiveShrink.sourceCaptured || self.overlayWindow != nil) return NO;
+    self.preparedHandoffRequestIdentifier = request.requestIdentifier;
+    if (![self attachHostView:view forRequest:request error:error]) {
+        [self detachHostViewForRequest:request];
+        self.preparedHandoffRequestIdentifier = nil;
+        return NO;
+    }
+    MFSmallWindowTransitionPose target = [self visualPoseForCenter:self.normalCenter
+        transform:[self shellTransformForScale:self.currentScale] alpha:1];
+    MFSmallWindowTransitionPose pose = [self interactiveShrinkSourcePoseForTarget:target];
+    if (!MFSmallWindowTransitionPoseIsValid(pose) || view.window != self.overlayWindow) {
+        [self detachHostViewForRequest:request];
+        return NO;
+    }
+    pose.alpha = 0;
+    [self applyVisualPose:pose];
+    self.preparedHandoffRequestIdentifier = request.requestIdentifier;
+    // Geometry and attachment are staged while the native source still owns
+    // its layer. No launch image, visible empty card or input is authorized.
+    MFLogPresentationContinuity(@"inactive-receiver-mounted-v353", MFPresentationContinuityEvidence(self));
+    return YES;
+}
+
+- (BOOL)beginInteractiveShrinkPreviewForSession:(id<MFHostedSceneSession>)session {
+    self.interactiveShrinkReadinessSession = session;
+    return [self beginInteractiveShrinkPreview];
+}
+
+- (BOOL)beginInteractiveShrinkPreview {
+    MFSmallWindowInteractiveShrink *interaction = self.interactiveShrink;
+    if (!interaction.sourceCaptured || self.hostView == nil || self.edgeHidden || self.clientSurfaceFrozen) return NO;
+    id<MFHostedSceneSession> session = self.interactiveShrinkReadinessSession;
+    if (session == nil || session.hostView != self.hostView || self.hostView.window != self.overlayWindow ||
+        ![MFWorkspaceVisualHandoffSnapshot(session)[@"sourceDrawable"] boolValue]) return NO;
+    CGFloat scale = self.compact ? self.presentationGeometry.miniRoleScale : self.currentScale;
+    CGPoint targetCenter = self.compact ? self.compactCenter : self.normalCenter;
+    MFSmallWindowTransitionPose target = [self visualPoseForCenter:targetCenter
+        transform:[self shellTransformForScale:scale] alpha:1];
+    MFSmallWindowTransitionPose source = [self interactiveShrinkSourcePoseForTarget:target];
     // Layout callbacks can repeat while the native source/underlay is joining.
     // An unchanged preview keeps its original driver and its original round target.
     if (self.interactiveShrinkPreviewOwner == interaction && self.visualTransition.active &&
@@ -3879,7 +4076,11 @@ static NSString *MFSmallWindowInputContractName(
         self.contentCardView.bounds.size.width / nativeSize.width,
         self.contentCardView.bounds.size.height / nativeSize.height
     );
-    [self.hostView removeFromSuperview];
+    // Keep the visible native placeholder mounted until live reveal. The new
+    // surface is inserted underneath; no transient remove/re-add is necessary.
+    if (self.hostView != self.nativeStartupContentView) {
+        [self.hostView removeFromSuperview];
+    }
     hostView.autoresizingMask = UIViewAutoresizingNone;
     hostView.center = CGPointMake(
         CGRectGetMidX(self.contentCardView.bounds),
@@ -4155,6 +4356,7 @@ static NSString *MFSmallWindowInputContractName(
     self.miniSystemInputFailClosed = NO;
     self.edgeHidden = NO;
     self.compact = YES;
+    self.edgeRestorationGeneration=generation;
     CGFloat miniRoleScale = self.presentationGeometry.valid
         ? self.presentationGeometry.miniRoleScale
         : MFSmallWindowCompactScale;
@@ -4189,6 +4391,7 @@ static NSString *MFSmallWindowInputContractName(
     MFSmallWindowTransitionPose visibleSource = [self interruptVisualTransition];
     self.edgeHiddenControl.hidden = YES;
     self.edgeHiddenControl.userInteractionEnabled = NO;
+    BOOL restoringFromEdge=self.edgeHidden;
     self.edgeHidden = NO;
     self.compact = NO;
     [self updateForSceneSize:self.overlayWindow.bounds.size
@@ -4196,6 +4399,7 @@ static NSString *MFSmallWindowInputContractName(
     [self reloadGlobalLightweightGeometry];
     self.presentationTransitionGeneration += 1;
     NSUInteger generation = self.presentationTransitionGeneration;
+    self.edgeRestorationGeneration=restoringFromEdge?generation:0;
     [self applyWindowLevelForCurrentPresentationRole];
     self.shellView.hidden = NO;
     self.shellView.alpha = 1.0;
@@ -4277,6 +4481,12 @@ static NSString *MFSmallWindowInputContractName(
 }
 
 - (void)detachHostViewForRequest:(MFSmallWindowRequest *)request {
+    [self.fullscreenTransferMonitor invalidate];
+    self.fullscreenTransferMonitor = nil;
+    self.preparedHandoffRequestIdentifier = nil;
+    self.interactiveShrinkReadinessSession = nil;
+    MFLogPresentationContinuity(@"before-shell-detach",MFPresentationContinuityEvidence(self));
+    self.fullscreenCanvasYielded=NO;
     // Revoke visual eligibility before any cleanup can reenter Dock publication.
     self.liveDismissalStarted=YES;self.hostRevealed=NO;
     self.clientLayerRevealAuthorized=NO;
@@ -4333,6 +4543,7 @@ static NSString *MFSmallWindowInputContractName(
     self.bottomIndicatorView = nil;
     self.quickSessionDockView = nil;
     self.quickSessionDockSnapshot = nil;
+    self.landscapeDockGeometrySignature = nil;
     self.bottomLeftResizeGesture = nil;
     self.bottomRightResizeGesture = nil;
     self.bottomThresholdFeedback = nil;
@@ -5018,6 +5229,8 @@ static NSString *MFSmallWindowInputContractName(
     // A live card can start Edge restoration entirely outside the display.
     // Keep attachment, remote-content evidence and visibility as distinct facts.
     BOOL restoringOffscreenGeometry = hostGeometryAvailable &&
+        self.edgeRestorationGeneration>0 &&
+        self.edgeRestorationGeneration==self.presentationTransitionGeneration &&
         self.visualTransition.active && self.hostRevealed && !self.edgeHidden &&
         !self.clientSurfaceFrozen && !self.liveDismissalStarted;
     CALayer *hostLayer = shellHost.layer;

@@ -55,6 +55,8 @@ static id MFHandoffProviderExactClassObjectGetter(Class receiver,
 @property (nonatomic, strong) id expectedHandle;
 @property (nonatomic, strong) id expectedClientProcess;
 @property (nonatomic, assign) BOOL preparing;
+@property (nonatomic, copy) MFSceneStartupPresentationHandler preparedPresentationHandler;
+@property (nonatomic, strong) MFSceneSurfaceContainerView *preparedHost;
 @end
 
 @implementation MFSceneSurfaceHandoffSessionProvider
@@ -92,9 +94,30 @@ static id MFHandoffProviderExactClassObjectGetter(Class receiver,
         return;
     }
     self.preparing = YES;
+    __weak typeof(self) weakSelf = self;
+    MFSceneSurfacePresentationPreparation preparation = nil;
+    if (self.preparesPresentationBeforeActivation && self.preparedPresentationHandler != nil) {
+        preparation = ^BOOL(id presenter, UIView *nativeView) {
+            __strong typeof(weakSelf) current = weakSelf;
+            if (!current || !current.preparing || current.preparedHost != nil ||
+                MFHandoffProviderExactObjectGetter(current.expectedHandle, @"sceneIfExists") != current.expectedScene ||
+                MFHandoffProviderExactObjectGetter(current.expectedScene, @"clientProcess") != current.expectedClientProcess ||
+                MFHandoffProviderExactObjectGetter(presenter, @"scene") != current.expectedScene ||
+                ![nativeView isKindOfClass:UIView.class] || nativeView.window != nil) return NO;
+            MFSceneSurfaceContainerView *host = [[MFSceneSurfaceContainerView alloc] initWithPresentationView:nativeView];
+            if (!host.orientationNormalizationSupported || !current.preparedPresentationHandler(host)) return NO;
+            current.preparedHost = host;
+            BOOL attached = nativeView.window != nil && nativeView.window == host.window;
+            NSLog(@"[MeiFlow] native-receiver-prepared-v353 request=%@ scene=%p presenter=%p host=%p mounted=%d activated=0 inputAuthorized=0",
+                request.requestIdentifier, (__bridge void *)current.expectedScene,
+                (__bridge void *)presenter, (__bridge void *)host, attached);
+            return attached;
+        };
+    }
     [[MFSceneSurfaceHandoffRegistry sharedRegistry]
         claimHandoffForScene:self.expectedScene
                      timeout:3.0
+         preparePresentation:preparation
                   completion:^(MFSceneSurfaceHandoff *handoff,
                                NSError *claimError) {
         self.preparing = NO;
@@ -111,7 +134,12 @@ static id MFHandoffProviderExactClassObjectGetter(Class receiver,
             clientProcess == self.expectedClientProcess &&
             [sceneIdentifier isKindOfClass:NSString.class] &&
             [sceneIdentifier length] > 0;
+        if (self.preparedHost != nil) {
+            exact = exact && self.preparedHost.presentationView == handoff.presentationLease.presentationView &&
+                self.preparedHost.window != nil;
+        }
         if (!exact) {
+            self.preparedHost = nil;
             [handoff closeWithReason:@"provider-identity-rejected-v163"
                           completion:^(__unused NSError *error) {}];
             NSError *error = claimError ?: [NSError errorWithDomain:
@@ -151,7 +179,9 @@ static id MFHandoffProviderExactClassObjectGetter(Class receiver,
                               sceneHandle:self.expectedHandle
                             clientProcess:self.expectedClientProcess
                               application:application
-                                  handoff:handoff];
+                                  handoff:handoff
+                             preparedHost:self.preparedHost];
+        self.preparedHost = nil;
         MFSceneSurfaceContainerView *surfaceContainer =
             [session.hostView isKindOfClass:
                 MFSceneSurfaceContainerView.class] ?

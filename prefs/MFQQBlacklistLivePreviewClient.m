@@ -3,16 +3,14 @@
 #import "../QuickReply/MFQQBlacklistLivePreview.h"
 
 #import <CoreFoundation/CoreFoundation.h>
-#import <dlfcn.h>
+#import "../Runtime/MFConstants.h"
+#import "../Runtime/MFSandboxProfile.h"
 
 static SInt32 const MFQQBlacklistPreviewMessageID = 106;
 static CFIndex const MFQQBlacklistPreviewMaximumRequestBytes = 32 * 1024;
 static CFIndex const MFQQBlacklistPreviewMaximumResponseBytes =
     18 * 1024 * 1024;
 
-typedef int (*MFQQBlacklistPreviewApplyProfileFunction)(const char *name);
-
-static void *MFQQBlacklistPreviewLibSandyHandle;
 static NSMutableSet<NSString *> *MFBlacklistPreviewAppliedProfiles;
 
 static NSObject *MFBlacklistPreviewProfileLock(void) {
@@ -35,42 +33,18 @@ static dispatch_queue_t MFQQBlacklistPreviewQueue(void) {
     return queue;
 }
 
-static NSArray<NSString *> *MFQQBlacklistPreviewLibSandyCandidates(void) {
-    NSMutableArray<NSString *> *paths = [NSMutableArray array];
-    Dl_info info = {0};
-    if (dladdr((const void *)&MFQQBlacklistPreviewLibSandyCandidates,
-               &info) != 0 && info.dli_fname != NULL) {
-        NSString *imagePath = [NSString stringWithUTF8String:info.dli_fname];
-        NSRange preferencesRange = [imagePath
-            rangeOfString:@"/Library/PreferenceBundles/"];
-        if (preferencesRange.location != NSNotFound) {
-            NSString *rootPrefix = [imagePath
-                substringToIndex:preferencesRange.location];
-            [paths addObject:[rootPrefix
-                stringByAppendingPathComponent:@"usr/lib/libsandy.dylib"]];
-        }
-        NSString *twoLevelsUp = [[imagePath stringByDeletingLastPathComponent]
-            stringByDeletingLastPathComponent];
-        [paths addObject:[twoLevelsUp
-            stringByAppendingPathComponent:@"libsandy.dylib"]];
-    }
-    [paths addObject:@"/var/jb/usr/lib/libsandy.dylib"];
-    [paths addObject:@"/usr/lib/libsandy.dylib"];
-    return paths;
-}
-
 static NSDictionary<NSString *, NSString *> *
 MFBlacklistPreviewConfiguration(NSString *bundleIdentifier) {
-    if ([bundleIdentifier isEqualToString:@"com.tencent.mqq"]) {
+    if ([bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_QQ)]) {
         return @{
-            @"port": @"com.xcode.meiflow.quickreply.qq.ipc",
-            @"profile": @"MeiFlowQuickReplyQQ"
+            @"port": MF_NS(MF_PORT_QUICK_REPLY_QQ),
+            @"profile": MF_NS(MF_SANDBOX_PROFILE_QUICK_REPLY_QQ)
         };
     }
-    if ([bundleIdentifier isEqualToString:@"com.tencent.xin"]) {
+    if ([bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_WECHAT)]) {
         return @{
-            @"port": @"com.xcode.meiflow.quickreply.wechat.v2.ipc",
-            @"profile": @"MeiFlowQuickReplyWeChatV2"
+            @"port": MF_NS(MF_PORT_QUICK_REPLY_WECHAT),
+            @"profile": MF_NS(MF_SANDBOX_PROFILE_QUICK_REPLY_WECHAT)
         };
     }
     return nil;
@@ -87,25 +61,8 @@ static BOOL MFQQBlacklistPreviewEnsureProfile(
             return YES;
         }
     }
-    void *handle = MFQQBlacklistPreviewLibSandyHandle;
-    if (handle == NULL) {
-        for (NSString *path in MFQQBlacklistPreviewLibSandyCandidates()) {
-            handle = dlopen(path.fileSystemRepresentation,
-                            RTLD_NOW | RTLD_LOCAL);
-            if (handle != NULL) {
-                break;
-            }
-        }
-    }
-    MFQQBlacklistPreviewApplyProfileFunction apply = handle == NULL ? NULL :
-        (MFQQBlacklistPreviewApplyProfileFunction)dlsym(
-            handle, "libSandy_applyProfile");
-    int result = apply == NULL ? -1 :
-        apply(profileName.UTF8String);
-    BOOL applied = apply != NULL && result == 0;
-    if (handle != NULL) {
-        MFQQBlacklistPreviewLibSandyHandle = handle;
-    }
+    MFSandboxProfileAttempt attempt;
+    BOOL applied = MFSandboxApplyProfile(profileName.UTF8String, &attempt);
     if (applied) {
         @synchronized (MFBlacklistPreviewProfileLock()) {
             if (MFBlacklistPreviewAppliedProfiles == nil) {
@@ -115,7 +72,7 @@ static BOOL MFQQBlacklistPreviewEnsureProfile(
         }
     }
     NSLog(@"[MeiFlow] blacklist-preview-client event=profile result=%d loaded=%d symbolPresent=%d platformProfile=%@",
-          result, handle != NULL, apply != NULL, profileName);
+          attempt.result, attempt.libraryLoaded, attempt.symbolPresent, profileName);
     return applied;
 }
 

@@ -1,9 +1,7 @@
 #import "../Runtime/MFFactoryReset.h"
+#import "../Runtime/MFLandscapeHorizontalReset.h"
 #import "MFRootListController.h"
-#import "../MFVersion.h"
-
-static CFStringRef const MFNormalAppLaunchObservationRequestNotification =
-    CFSTR("com.xcode.meiflow.normal-app-launch-observation-request");
+#import "MFDiagnosticSettings.h"
 
 @interface MFRootListController ()
 - (void)refreshFactoryResetResult;
@@ -22,6 +20,7 @@ static void MFResetStatusChanged(CFNotificationCenterRef center,void *observer,C
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),(__bridge const void *)self,MFResetStatusChanged,
         MFFactoryResetStatusChangedNotification,NULL,CFNotificationSuspensionBehaviorDeliverImmediately);
     [self refreshFactoryResetResult];
+    [self refreshDiagnosticCaptureState];
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
@@ -71,33 +70,32 @@ static void MFResetStatusChanged(CFNotificationCenterRef center,void *observer,C
 }
 
 
+- (void)resetLandscapeHorizontalPlacement {
+    UIAlertController *alert=[UIAlertController alertControllerWithTitle:@"恢复横屏默认横向位置？"
+        message:@"请先关闭所有轻量、迷你和贴边小窗。仅清除横屏工作区两种内容方向的横向位置，保留大小、纵向位置、竖屏/Mini 设置、Dock 和日志。下次打开小窗时应用靠近 Dock 的默认位置，不重载桌面。"
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"恢复横向位置" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        [self dismissViewControllerAnimated:YES completion:^{
+            NSDictionary *result=MFResetLandscapeHorizontalPosition(CFSTR("com.xcode.meiflow"));
+            BOOL success=[result[@"success"] boolValue];
+            if (success) CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                CFSTR("com.xcode.meiflow/preferences.changed"),NULL,NULL,true);
+            UIAlertController *done=[UIAlertController alertControllerWithTitle:success?@"横向位置已恢复":@"尚未确认保存成功"
+                message:success?@"现在重新打开横屏小窗。窗口大小与其他设置没有更改。":@"请保留日志并重试；未调用全部设置重置。"
+                preferredStyle:UIAlertControllerStyleAlert];
+            [done addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+            [self presentViewController:done animated:YES completion:nil];
+        }];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (NSArray *)specifiers {
     if (_specifiers == nil) {
         _specifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
     }
     return _specifiers;
-}
-
-- (void)captureNormalApplicationLaunchObservation {
-    UIAlertController *alert = [UIAlertController
-        alertControllerWithTitle:[NSString stringWithFormat:@"采集 %@ schema 68 报告？", MFMeiFlowVersion]
-                         message:@"本次只读观察 60 秒，不会主动打开 App 或创建 Scene。请录屏测试竖屏 Launcher、固定启用的全屏斜滑缩 Mini、Interactive/Mounted、A/B 原子交换、新 App 替换、主窗下拉全屏后 Mounted 保持及关闭后二开；同时确认普通竖直 Home 上滑仍正常返回桌面。重点核对 Coordinator、Presenter、Registry 与 SurfaceLease 的唯一 typed 稳定态、Mini 主显示级单一全局输入 owner 与内容禁触、Lightweight 缩放下限 0.70、标准 Mini 0.34、竖屏显示中的原生横屏 App Mini 0.45、sticky intent，以及失败回滚或 fail-closed。结束后回收 schema 68 current/history，核对角色 before/after、稳定态 commit、同一 Scene/handle/process、唯一 Surface owner及横屏 Mini 独立纵向位置。"
-                  preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"取消"
-                                             style:UIAlertActionStyleCancel
-                                           handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"开始并返回桌面"
-                                             style:UIAlertActionStyleDefault
-                                           handler:^(__unused UIAlertAction *action) {
-        CFNotificationCenterPostNotification(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            MFNormalAppLaunchObservationRequestNotification,
-            NULL,
-            NULL,
-            true
-        );
-    }]];
-    [self presentViewController:alert animated:YES completion:nil];
 }
 
 @end

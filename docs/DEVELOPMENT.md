@@ -1,74 +1,34 @@
-# MeiFlow 当前开发状态
+# MeiFlow 开发计划
 
-核对日期：2026-09-20。当前基线候选为 `0.8.8-341`；本页描述当前工作树和本次源码实施结果。完整的当前代码架构、重复逻辑、业务偏差和优化优先级见 [`AUDIT-2026-09-20-CURRENT-CODE.md`](AUDIT-2026-09-20-CURRENT-CODE.md)。旧候选、旧包和旧设备结论只通过 [`history/`](history/) 引用，不覆盖当前源码。
+更新：2026-10-12。合并 2026-09-23 的 P0–P5 计划与 [2026-10-12 审查](AUDIT-2026-10-12-CODE-REVIEW.md) 的新发现。原则：每个包只改一条可验证的行为边界；架构迁移不与未验收的全屏视觉改动混在同一个包里。
 
-## 当前基线
+## 当前状态
 
-- 支持范围：iOS `17.1.1`、RootHide、`arm64e`。
-- 主包身份：`com.xcode.meiflow`，主动态库 target 为 `MeiFlow`。
-- 独立媒体 target：`MeiFlowCamera`，仅注入 `mediaserverd`。
-- 设置 bundle：PreferenceLoader 子项目。
-- 主 IPC：`com.xcode.meiflow.ipc`；QuickReply 另有 QQ、微信、抖音三组平台端口。
-- SmallWindow：SpringBoard root/worker/registry，当前按 bundle 保存单一 Session 记录。
-- 当前平台边界：微信、QQ、抖音支持 QuickReply；抖音极速版仅作为 Barrage 来源。
-- Preferences：只走设置图标 hook 窄分支，不进入通用 Scene/Lifecycle/Keyboard/Barrage client admission。
+- 353 的全屏接收端预挂载已接入并通过离线测试，**尚缺同包实机录屏 + 日志验收**。
+- Mini ↔ Lightweight 无黑场已获用户确认，作为所有后续改动的回归基线。
+- 2026-10-12 执行了阶段 0 清理（删除死代码、合并 libSandy 加载与跨进程常量），工作树已不同于 353 包，尚未在 Mac 上构建和跑测试。
 
-精确接线见 [`ARCHITECTURE.md`](ARCHITECTURE.md)，业务状态和取消合同见 [`BUSINESS-CONTRACTS.md`](BUSINESS-CONTRACTS.md)，长期约束见 [`CONSTRAINTS.md`](CONSTRAINTS.md)。候选身份、源码摘要、验证和包信息见 [`BASELINE.md`](BASELINE.md)。
+## 待办（按优先级）
 
-## 本次源码审计结论
+| 编号 | 内容 | 来源 | 验收 |
+| --- | --- | --- | --- |
+| P0 | 353 原生全屏 → Mini / 轻量、轻量 → 全屏实机验收 | 353 发布记录 | 同包 loaded UUID；原生身份连续；逐帧无黑帧；输入正常；Mini↔轻量无回归 |
+| P0 | 在 Mac 上验证 2026-10-12 清理：`sh tests/run.sh`、`sh build.sh FINALPACKAGE=1`，重点看 `MFSceneStateDeliveryTests`（libSandy 加载）与 `MFQuickReplyTransportBoundaryTests` | 审查 §11 | 全绿；新包 loaded UUID 与 source SHA 记录进 BASELINE |
+| 已完成 | 死代码、旧 profile、不可达探针、开发采样、`MFMeiFlowBuild`；`MFConstants.h`、`MFSandboxProfile.h`、Dock 投影公共函数 | 审查 §11 | 待上一行验证 |
+| P2 | 余下公共设施：`MFPrivateABI`（getter + hook）、函数体内 bundle id 字面量、`activationCount` | 审查 R2、R3、§11 | 先完成测试改造再做；行为测试不变 |
+| P1 | 相机 scope 缓存 + Darwin 失效；热路径日志去重 | 审查 B1 | 非小窗 App 打开相机时 `mediaserverd` 不再发起 IPC |
+| P1 | 弹幕隐私：遵循系统预览设置、录屏 / 投屏时隐藏、开放显示格式 | 审查 B4b | 隐藏预览时只显示 App 名；`UIScreen.isCaptured` 时不绘制正文 |
+| P1 | 重置文案或清理范围与诊断报告对齐；确认文案注明会结束三款 App | 审查 B2 | 文案与实际删除项一致 |
+| P2 | 测试改造：删除失效脚本，接入或删除孤立脚本，用行为测试替换 grep 测试 | 审查 §1.5、BASELINE | 每个测试标注执行层级；`run.sh` 覆盖全部保留脚本 |
+| P2 | Router `detachWorker:` 在 Router 先释放时的引用环；retained map 带身份的 take / remove 接口 | 2026-09-23 审查 A05 / A06 | Router 先释放、同 bundle 重注册、迟到 close、WorkspaceFull retained 均有用例 |
+| P3 | 拆 `MFSmallWindowService`：worker 模式独立为 `MFSmallWindowBundleSession`，删除 `routerMode` / facade；Router 改命令接口；SessionRecord 不再持有运行时对象 | 审查 D1 | 每迁移一类事务一个包；三条回归路径（Mini↔轻量、全屏交接、普通关闭） |
+| P3 | 拆 `MFSmallWindowEnvironment` 为系统适配 / 偏好 / 遮挡状态 | 审查 D2 | 只移动不改逻辑；Scene / Presentation / Core 不再 import Service |
+| P4 | QuickReply：`MFConversationRouting` 协议收回通知会话逻辑；QQ / 抖音适配器拆类；抖音迁移 live-v2 + 假名并退役 Store；合并 QQ / 微信身份公共实现 | 审查 D3、D6、B3、R4–R7 | 三平台 Dock、通知下拉、黑名单回归；SpringBoard 不再落盘抖音原始标识 |
+| P5 | 产品补齐：弹幕点击开窗、诊断用量提醒与按需启动、固定位数量、横屏位置恢复走 SpringBoard、按开关安装 App 内 hooks、`os_log` | 审查 B4–B10 | 各自的用户可见行为验收 |
+| P5 | 业务空态：发现失败 / 旧快照、暂不可用 / 确认空 / 过滤空、卸载失效；多账号另立项 | 2026-09-23 计划 P5 | 用户提示与实际状态一致 |
 
-- 当前生产接线是 Makefile/filter plist/`Tweak.xm:%ctor`，不是目录中所有类和历史文档的并集。
-- 通用 IPC 是一个 `com.xcode.meiflow.ipc` CFMessagePort，以 message ID 分域；QuickReply 才是三平台独立 endpoint。
-- QQ、微信、抖音的 identity、inventory、unread、empty-state 和 native route 仍保持隔离；不能为了 DRY 合并平台 ABI 或 Store。
-- 338 ownership 拆分后暴露的 Lightweight owner 矛盾、retained map alias cleanup 和 Surface ancestor visibility 已由 339 的行为测试锁定并修复。
-- 微信冷启动 contact/avatar readiness 现在执行同代有界恢复；notification lookup 把可恢复 `not-found` 与真正 `not-ready` 分开。没有合并 producer、inventory、route 或平台 ABI 状态。
-- 抖音 bootstrap success 后的 native update 不再失效；新增/部分删除/全删通过平台专属 pure refresh revision policy 收敛，steady refresh 不发布 prefix 半成品。
-- Barrage 准备阶段清队列后不会再对旧 head 执行越界 dequeue；no-host 队列按事件时间 3 秒 TTL drain。
-- 335→338 已完成 HookCoordinator、Shell geometry/input/surface probes、Router typed root registry、WorkerExecution、无存储 façade lookup 和 typed lock witness。339 只修状态合同与覆盖，不把私有 ABI、UIKit mutation 或 Service 跨边界事务复制到新 owner。详见 [`AUDIT-2026-09-19-OFFLINE-STABILIZATION.md`](AUDIT-2026-09-19-OFFLINE-STABILIZATION.md)。
-- 340 保留 SpringBoard 原生 cold placeholder，只修方向未决时的首次横屏 workspace 选择；同时把横屏 fresh Mini entry/白条预览统一到左上或右上，保留已有 Mini 拖动 Y。详见 [`AUDIT-2026-09-19-LANDSCAPE-COLD-MINI.md`](AUDIT-2026-09-19-LANDSCAPE-COLD-MINI.md)。
-- 当前代码审计还发现：旧 `MeiFlowQuickReply.plist` 与旧 QuickReply endpoint 仍随 layout/旧 source tests 保留；QQ route passive probe 与 GlobalDock 有独立 host chooser；retained task 业务路径仍显式同时访问 façade 和 Router 属性；Camera scope 写入的 plist 不是生产读取源；App catalog 默认只内置微信、抖音、QQ 且默认 quick items 为空。详见 [`AUDIT-2026-09-20-CURRENT-CODE.md`](AUDIT-2026-09-20-CURRENT-CODE.md)。
+## 不做
 
-## 当前验证状态
-
-本轮已经执行：
-
-```text
-sh -n build.sh tests/run.sh
-git diff --check
-sh tests/MFAppClientPolicyTests.sh
-sh tests/MFExternalApplicationDiagnosticsTests.sh
-sh tests/MFSceneHostSelectionSourceTests.sh
-sh tests/MFSmallWindowIdentityValidatorTests.sh
-sh tests/MFSceneSessionRuntimeProbeSourceTests.sh
-sh tests/MFSceneOwnerHandoffRuntimeProbeSourceTests.sh
-sh tests/MFSmallWindowSurfaceProbeSourceTests.sh
-sh tests/MFQuickReplyRuntimeValueProbeSourceTests.sh
-sh tests/MFResponsibilitySliceSourceTests.sh
-sh tests/MFSmallWindowUnifiedArchitectureSourceTests.sh
-sh tests/MFSmallWindowHardBoundarySourceTests.sh
-sh tests/MFBarrageAdmissionDedupSourceTests.sh
-sh tests/MFSmallWindowShellPlanFixtureTests.sh
-sh tests/MFSmallWindowRetainedBackgroundTaskAliasTests.sh
-sh tests/MFSmallWindowSurfaceProbeTests.sh
-sh tests/MFWeChatDisplayProjectionReadinessTests.sh
-sh tests/MFWeChatNotificationLookupReadinessTests.sh
-sh tests/MFDouyinInventoryRefreshPolicyTests.sh
-sh tests/MFDouyinSteadyInventoryWiringTests.sh
-```
-
-2026-09-19 在已接受 Xcode/Apple SDK license 的默认环境下，340 的完整 `bash tests/run.sh` 退出 0，默认 `./build.sh FINALPACKAGE=1` 退出 0，包 SHA/UUID/payload/arm64e 已核对；335–340 Final 包身份见 [`BASELINE.md`](BASELINE.md)。`xcodebuild -checkFirstLaunchStatus` 单独返回 69，但 license check、clang、测试和真实构建均通过，因此它不是当前硬性 blocker。需要单独注意：当前 runner 中仍有旧 `MFQuickReplyTransport.m`/旧 profile source assertions；完整 suite 绿色不能证明 WeChat V2 profile 已被测试，也不能证明当前设备端口可达。
-
-## 仍然不能从本地构建推出的结论
-
-本地源码测试和包构建不能证明 RootHide/libSandy 授权、私有 Scene/FrontBoard ABI、真实 Surface 首帧、方向/输入 owner、跨 App 返回、相机私有 hook 或完整当前候选设备 E2E。此前 334 包已完成安装、SpringBoard reload、加载 UUID 核对和被动日志采集；当前没有独立核对 340 loaded UUID。横屏 cold placeholder 首帧、横屏 Mini 左上/右上、微信头像恢复、host ambiguity、Barrage host replacement、QQ/微信/Douyin route/Back 和 Douyin steady refresh 操作矩阵仍未执行。旧证据见 [`device-access/334-runtime-boundaries-20260918/verification.json`](../device-access/334-runtime-boundaries-20260918/verification.json)。
-
-## 优化顺序
-
-1. 设备恢复后先核对 340 包 SHA 与 loaded UUID，再复测视频中的横屏 Direct Cold 首帧尺寸、Lightweight→Mini 左上/右上，以及普通 App/微信冷启动、微信头像 Dock 和通知 lookup。
-2. 执行 host ambiguity、Barrage host replacement/no-host TTL、QQ/微信/Douyin route/Back，以及抖音新增/部分删除/全删/failure retry；无法自然触发的状态记录为未覆盖，不用静态结果代替。
-3. 先清理当前代码审计发现的口径风险：把旧 QuickReply profile/source tests 从 current runner 分离；用 Router exact API 收敛 retained task 的双重 façade/Router 清理；统一或明确 QQ route passive/GlobalDock host chooser；确认 Camera 持久 plist 是否只保留诊断用途。后续只在有设备证据时继续调整 `MFPlatformQuickReplyRuntime.m` 的私有 ABI/session pipeline、`MFSmallWindowShellPresenter.m` 的 UIKit mutation 和 `MFSmallWindowService` 的跨边界事务；当前 Router/Worker/Facade ownership 已完成可验证拆分，不把移动 `.inc` 文件误记成对象边界。
-4. 只有在多账号/多 Scene 成为明确产品需求后，才升级 Registry、transport、Dock、notification lookup 和 cleanup identity。
-
-## 测试拓扑说明
-
-`tests/run.sh` 是当前发布门槛；当前生产合同测试已接入且 HookCoordinator 不重复执行。`tests/` 中未被 runner 引用的旧 source scripts 可能对应已退出 Makefile 的实验 adapter/scanner，不能按文件名推断为当前覆盖，也不能为了让旧文本断言通过而重新接线生产代码。
+- 不把三平台原生 ABI 合成一个通用状态机。
+- 不把 Mini ↔ 轻量、全屏交接、普通关闭合成一个事务。
+- 不靠改 `.inc` 文件名或搬目录宣称解耦完成。

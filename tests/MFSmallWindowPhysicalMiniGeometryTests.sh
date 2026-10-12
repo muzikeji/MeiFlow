@@ -29,6 +29,7 @@ static NSString *NSStringFromCGPoint(CGPoint p){return [NSString stringWithForma
 static const double MFSmallWindowMinimumScale=.7,MFSmallWindowMaximumScale=1.35;
 static NSMutableDictionary *preferences;
 static CGFloat MFSmallWindowGlobalGeometryPreferenceCGFloat(NSString *key,NSString *legacy,CGFloat fallback){(void)legacy;NSNumber*n=preferences[key];return n?n.doubleValue:fallback;}
+static BOOL MFSetSmallWindowGlobalGeometryPreferenceValues(NSDictionary<NSString*,NSNumber*> *values){[preferences addEntriesFromDictionary:values];return YES;}
 @interface Space:NSObject
 @property CGRect bounds;
 @end
@@ -95,6 +96,7 @@ klass=r'''
 @property CGSize targetContentSize;
 @end
 @implementation Presenter
+- (BOOL)hasStableGeometryCoordinateSpace{return self.overlayWindow.rootViewController.view.window != nil;}
 - (void)emitInteractionEvent:(NSString*)event details:(NSDictionary*)details{(void)event;(void)details;}
 - (CGPoint)clampedCenter:(CGPoint)c scale:(CGFloat)scale{(void)scale;return c;}
 - (MFSmallWindowPresentationGeometry)currentPresentationGeometryForDisplayBounds:(CGRect)bounds nativeContentSize:(CGSize)size{(void)bounds;(void)size;return self.presentationGeometry;}
@@ -191,5 +193,5 @@ int main(void){@autoreleasepool{
 Path(sys.argv[2]).write_text(head+profile+m+klass+reload+s[a:b]+minimize+disposition+cancel+main)
 PY
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics \
- -I "$MF_ROOT/SmallWindow/Geometry" "$MF_TMP/test.m" -o "$MF_TMP/test"
+ -I "$MF_ROOT/SmallWindow/Geometry" "$MF_ROOT/SmallWindow/Geometry/MFSmallWindowPresentationGeometry.c" "$MF_TMP/test.m" -o "$MF_TMP/test"
 "$MF_TMP/test"

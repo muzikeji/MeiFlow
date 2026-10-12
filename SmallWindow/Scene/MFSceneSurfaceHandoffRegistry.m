@@ -31,6 +31,11 @@ static BOOL MFSceneSurfaceColdAspectMatchesSize(NSInteger aspectValue,
 @property (nonatomic, strong) id scene;
 @property (nonatomic, copy) NSString *identifier;
 @property (nonatomic, copy) MFSceneSurfaceHandoffClaimCompletion completion;
+@property (nonatomic, copy) MFSceneSurfacePresentationPreparation preparation;
+@property (nonatomic, strong) id preparedPresenter;
+@property (nonatomic, strong) MFSceneSurfaceHandoff *preparedHandoff;
+@property (nonatomic, assign) BOOL preparingPresentation;
+@property (nonatomic, assign) BOOL activationReturned;
 @end
 @implementation MFSceneSurfaceHandoffWaiter
 @end
@@ -474,7 +479,20 @@ typedef NS_ENUM(NSUInteger, MFSceneSurfaceHandoffReservationMode) {
             break;
         }
     }
+    if (matchedWaiter.preparedHandoff != nil) return NO;
     if (matchedWaiter != nil && [handoff claimForScene:scene]) {
+        if (matchedWaiter.preparedPresenter != nil) {
+            // The native setter is on the activate stack. Deliver the consumer
+            // only once activate returns, not from inside that setter.
+            matchedWaiter.preparedHandoff = handoff;
+            if (matchedWaiter.activationReturned) {
+                id presenter = matchedWaiter.preparedPresenter;
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [self finishPreparedActivationForScene:scene presenter:presenter succeeded:YES];
+                });
+            }
+            return YES;
+        }
         [self.waiters removeObjectIdenticalTo:matchedWaiter];
         matchedWaiter.completion(handoff, nil);
         return YES;
@@ -500,6 +518,13 @@ typedef NS_ENUM(NSUInteger, MFSceneSurfaceHandoffReservationMode) {
 
 - (void)claimHandoffForScene:(id)scene
                      timeout:(NSTimeInterval)timeout
+                  completion:(MFSceneSurfaceHandoffClaimCompletion)completion {
+    [self claimHandoffForScene:scene timeout:timeout preparePresentation:nil completion:completion];
+}
+
+- (void)claimHandoffForScene:(id)scene
+                     timeout:(NSTimeInterval)timeout
+         preparePresentation:(MFSceneSurfacePresentationPreparation)preparation
                   completion:(MFSceneSurfaceHandoffClaimCompletion)completion {
     NSAssert(NSThread.isMainThread,
              @"Scene Surface handoffs are main-thread serialized.");
@@ -556,6 +581,7 @@ typedef NS_ENUM(NSUInteger, MFSceneSurfaceHandoffReservationMode) {
     waiter.scene = scene;
     waiter.identifier = NSUUID.UUID.UUIDString;
     waiter.completion = completion;
+    waiter.preparation = preparation;
     [self.waiters addObject:waiter];
     if (matchedReservation != nil) {
         NSLog(@"[MeiFlow] small-window handoff stage=reservation-promoted-to-waiter-v182 scene=%p reservation=%@ waiterCountAfter=%lu sourceOffered=%d assignmentActivationScheduled=%d businessMutation=0",
@@ -586,6 +612,7 @@ typedef NS_ENUM(NSUInteger, MFSceneSurfaceHandoffReservationMode) {
             return;
         }
         [self.waiters removeObjectAtIndex:index];
+        [waiter.preparedHandoff closeWithReason:@"prepared-receiver-timeout-v353" completion:^(__unused NSError *error) {}];
         NSError *error = [NSError errorWithDomain:
             MFSceneSurfaceHandoffRegistryErrorDomain
             code:1
@@ -593,6 +620,58 @@ typedef NS_ENUM(NSUInteger, MFSceneSurfaceHandoffReservationMode) {
                 @"The exact Scene handoff was not published before timeout."}];
         waiter.completion(nil, error);
     });
+}
+
+- (BOOL)preparePresentationForScene:(id)scene presenter:(id)presenter view:(UIView *)view {
+    NSAssert(NSThread.isMainThread, @"Receiver preparation is main-thread serialized.");
+    MFSceneSurfaceHandoffWaiter *match = nil;
+    for (MFSceneSurfaceHandoffWaiter *waiter in self.waiters) {
+        if (waiter.scene != scene) continue;
+        if (match != nil) return NO;
+        match = waiter;
+    }
+    // Reservations and legacy consumers retain their existing activation path.
+    if (match.preparation == nil) return YES;
+    if (match.preparingPresentation || match.preparedPresenter != nil || !presenter || !view) return NO;
+    match.preparingPresentation = YES;
+    BOOL mounted = NO;
+    @try { mounted = match.preparation(presenter, view); }
+    @catch (__unused NSException *exception) { mounted = NO; }
+    match.preparingPresentation = NO;
+    if (![self.waiters containsObject:match]) return NO;
+    if (mounted) {
+        match.preparedPresenter = presenter;
+        return YES;
+    }
+    [self.waiters removeObjectIdenticalTo:match];
+    match.completion(nil, [NSError errorWithDomain:MFSceneSurfaceHandoffRegistryErrorDomain code:3
+        userInfo:@{NSLocalizedDescriptionKey:@"The exact inactive presentation could not be mounted before activation."}]);
+    return NO;
+}
+
+- (void)finishPreparedActivationForScene:(id)scene presenter:(id)presenter succeeded:(BOOL)succeeded {
+    NSAssert(NSThread.isMainThread, @"Receiver activation is main-thread serialized.");
+    for (MFSceneSurfaceHandoffWaiter *waiter in self.waiters.copy) {
+        if (waiter.scene != scene || waiter.preparedPresenter != presenter) continue;
+        waiter.activationReturned = YES;
+        // Some native owners assign after activate returns. The receiving view
+        // is already mounted; retain the existing bounded waiter, not a second
+        // activation, and deliver outside the later setter's stack.
+        if (succeeded && waiter.preparedHandoff == nil) return;
+        [self.waiters removeObjectIdenticalTo:waiter];
+        MFSceneSurfaceHandoff *handoff = waiter.preparedHandoff;
+        waiter.preparation = nil;
+        waiter.preparedHandoff = nil;
+        waiter.preparedPresenter = nil;
+        if (succeeded && handoff != nil && handoff.claimed && !handoff.closed) {
+            waiter.completion(handoff, nil);
+        } else {
+            [handoff closeWithReason:@"prepared-activation-failed-v353" completion:^(__unused NSError *error) {}];
+            waiter.completion(nil, [NSError errorWithDomain:MFSceneSurfaceHandoffRegistryErrorDomain code:4
+                userInfo:@{NSLocalizedDescriptionKey:@"Prepared activation did not publish an exact live handoff."}]);
+        }
+        return;
+    }
 }
 
 - (void)discardHandoff:(MFSceneSurfaceHandoff *)handoff

@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "Runtime/MFConstants.h"
 #import <UIKit/UIKit.h>
 #import <BulletinBoard/BBBulletin.h>
 #import <BulletinBoard/BBServer.h>
@@ -30,11 +31,10 @@
 #import "Runtime/MFSystemPresentationDiagnostics.h"
 #import "Barrage/MFAppSceneStatePublisher.h"
 #import "SmallWindow/Interaction/MFNotificationSmallWindowController.h"
-#import "SmallWindow/Interaction/MFNormalAppLaunchObserver.h"
 
 static NSSet<NSString *> *MFTargetSectionIDs;
 static NSDate *MFLoadedAt;
-static CFStringRef const MFPreferencesDomain = CFSTR("com.xcode.meiflow");
+static CFStringRef const MFPreferencesDomain = CFSTR(MF_PREFERENCES_DOMAIN);
 
 static NSDictionary<NSString *, id> *MFBarrageConfigurationSnapshot(void) {
     CFPreferencesAppSynchronize(MFPreferencesDomain);
@@ -348,7 +348,6 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
         if (NSClassFromString(@"_UIKeyboardLayerHostView") != Nil) {
             %init(MFSpringBoardKeyboardCarrierHooks);
         }
-        [[MFNormalAppLaunchObserver sharedObserver] start];
 
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
                                      (int64_t)(2.0 * NSEC_PER_SEC)),

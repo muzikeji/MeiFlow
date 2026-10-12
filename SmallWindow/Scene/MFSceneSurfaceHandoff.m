@@ -72,11 +72,14 @@
         return;
     }
     self.closed = YES;
-    BOOL executionEnded = [self.executionLease invalidateWithReason:
+    BOOL workspaceTransfer=[reason isEqualToString:@"workspace-committed-floating-release"];
+    BOOL executionEnded=NO;
+    if (!workspaceTransfer) executionEnded=[self.executionLease invalidateWithReason:
         reason ?: @"scene-surface-handoff-close"];
     NSError *presentationError = nil;
     BOOL presentationEnded = [self.presentationLease
         invalidateWithError:&presentationError];
+    if (workspaceTransfer) executionEnded=[self.executionLease invalidateWithReason:reason];
     NSError *error = presentationError;
     if (!executionEnded && error == nil) {
         error = [NSError errorWithDomain:

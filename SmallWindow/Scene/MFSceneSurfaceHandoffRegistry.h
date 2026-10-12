@@ -3,6 +3,7 @@
 
 @class MFSceneSurfaceHandoff;
 @class MFSceneSurfaceColdCandidate;
+@class UIView;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -10,6 +11,9 @@ typedef void (^MFSceneSurfaceHandoffClaimCompletion)(
     MFSceneSurfaceHandoff * _Nullable handoff,
     NSError * _Nullable error
 );
+// Prepare the receiving view without activating or closing a Scene. Only the
+// exact pending consumer may stage it. Complete delivery after activate returns.
+typedef BOOL (^MFSceneSurfacePresentationPreparation)(id presenter, UIView *view);
 typedef void (^MFSceneSurfaceHandoffSourceOfferHandler)(
     NSString *reservationIdentifier
 );
@@ -55,6 +59,12 @@ typedef void (^MFSceneSurfaceColdCandidateHandler)(
 - (void)claimHandoffForScene:(id)scene
                      timeout:(NSTimeInterval)timeout
                   completion:(MFSceneSurfaceHandoffClaimCompletion)completion;
+- (void)claimHandoffForScene:(id)scene
+                     timeout:(NSTimeInterval)timeout
+         preparePresentation:(nullable MFSceneSurfacePresentationPreparation)preparation
+                  completion:(MFSceneSurfaceHandoffClaimCompletion)completion;
+- (BOOL)preparePresentationForScene:(id)scene presenter:(id)presenter view:(nullable UIView *)view;
+- (void)finishPreparedActivationForScene:(id)scene presenter:(id)presenter succeeded:(BOOL)succeeded;
 - (void)discardHandoff:(MFSceneSurfaceHandoff *)handoff
                  reason:(NSString *)reason;
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot;

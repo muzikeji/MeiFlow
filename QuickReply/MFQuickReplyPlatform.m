@@ -1,11 +1,12 @@
 #import "MFQuickReplyPlatform.h"
+#import "../Runtime/MFConstants.h"
 
 static NSString * const MFQuickReplyWeChatBundleIdentifier =
-    @"com.tencent.xin";
+    MF_NS(MF_BUNDLE_ID_WECHAT);
 static NSString * const MFQuickReplyQQBundleIdentifier =
-    @"com.tencent.mqq";
+    MF_NS(MF_BUNDLE_ID_QQ);
 static NSString * const MFQuickReplyDouyinBundleIdentifier =
-    @"com.ss.iphone.ugc.Aweme";
+    MF_NS(MF_BUNDLE_ID_DOUYIN);
 
 MFQuickReplyPlatform MFQuickReplyPlatformFromBundleIdentifier(
     NSString *bundleIdentifier

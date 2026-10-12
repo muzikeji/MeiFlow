@@ -1,0 +1,45 @@
+#ifndef MF_CONSTANTS_H
+#define MF_CONSTANTS_H
+
+// Single source for identifiers that cross process, package or settings
+// boundaries. Values are C string literals so they work both as NSString
+// (MF_NS(...)) and CFString (CFSTR(...)) at file scope.
+//
+// Changing any value here is a protocol / installation change: the libSandy
+// profiles in layout/Library/libSandy and MeiFlow.plist filters must match.
+
+#define MF_NS(literal) @literal
+
+// Supported conversation platforms (QuickReply / Dock / notification routing).
+#define MF_BUNDLE_ID_WECHAT "com.tencent.xin"
+#define MF_BUNDLE_ID_QQ "com.tencent.mqq"
+#define MF_BUNDLE_ID_DOUYIN "com.ss.iphone.ugc.Aweme"
+// Barrage-only notification source; it has no conversation Dock.
+#define MF_BUNDLE_ID_DOUYIN_LITE "com.ss.iphone.ugc.aweme.lite"
+
+// Settings.
+#define MF_PREFERENCES_DOMAIN "com.xcode.meiflow"
+#define MF_PREFERENCES_CHANGED_NOTIFICATION "com.xcode.meiflow/preferences.changed"
+
+// Mach services (CFMessagePort names) and the libSandy profile that grants each.
+#define MF_PORT_GLOBAL_IPC "com.xcode.meiflow.ipc"
+#define MF_SANDBOX_PROFILE_GLOBAL "MeiFlow"
+#define MF_PORT_QUICK_REPLY_WECHAT "com.xcode.meiflow.quickreply.wechat.v2.ipc"
+#define MF_SANDBOX_PROFILE_QUICK_REPLY_WECHAT "MeiFlowQuickReplyWeChatV2"
+#define MF_PORT_QUICK_REPLY_QQ "com.xcode.meiflow.quickreply.qq.ipc"
+#define MF_SANDBOX_PROFILE_QUICK_REPLY_QQ "MeiFlowQuickReplyQQ"
+#define MF_PORT_QUICK_REPLY_DOUYIN "com.xcode.meiflow.quickreply.douyin.ipc"
+#define MF_SANDBOX_PROFILE_QUICK_REPLY_DOUYIN "MeiFlowQuickReplyDouyin"
+#define MF_PORT_DIAGNOSTICS "com.xcode.meiflow.diagnostics.ipc"
+#define MF_SANDBOX_PROFILE_DIAGNOSTICS "MeiFlowDiagnostics"
+
+// In-process NSNotification names posted by the global IPC core. The Scene and
+// Keyboard bridges re-export them under their own symbols; both must use the
+// same value.
+#define MF_NOTIFICATION_FOREGROUND_STATE_CHANGED "com.xcode.meiflow.foreground-state.changed"
+#define MF_NOTIFICATION_CONTENT_LAYOUT_CHANGED "com.xcode.meiflow.content-layout.changed"
+#define MF_NOTIFICATION_KEYBOARD_STATE_CHANGED "com.xcode.meiflow.keyboard-state.changed"
+#define MF_NOTIFICATION_KEYBOARD_FRAME_CHANGED "com.xcode.meiflow.keyboard-frame.changed"
+#define MF_NOTIFICATION_KEYBOARD_DISMISS_REQUESTED "com.xcode.meiflow.keyboard-dismiss.requested"
+
+#endif

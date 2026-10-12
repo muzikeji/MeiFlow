@@ -22,6 +22,9 @@ typedef BOOL (^MFSceneStartupPresentationHandler)(UIView *view);
 
 @optional
 - (void)setStartupPresentationHandler:(nullable MFSceneStartupPresentationHandler)handler;
+// Fullscreen handoff only: this is a real inactive native presentation, not a
+// launch placeholder. Returning YES means mounted, not visible or interactive.
+- (void)setPreparedPresentationHandler:(nullable MFSceneStartupPresentationHandler)handler;
 // Providers that issue a native resume keep cancellation serialized until
 // their bounded cleanup finishes; this does not revoke an issued transaction.
 - (void)cancelPreparationWithCompletion:(MFHostedSceneSessionCloseCompletion)completion;

@@ -15,6 +15,11 @@ FOUNDATION_EXPORT id _Nullable MFNativeApplicationTargetEntity(id context);
                                  outcomeHandler:(void (^)(NSDictionary *snapshot))handler;
 - (void)cancelExternalApplicationRequestIdentifier:(NSString *)identifier;
 - (void)closeNativeRoutingState:(NSDictionary *)state;
+@optional
+/// Adjust only an already-owned fullscreen handoff; never consumes or reissues
+/// the native request. Implementations must validate the exact Scene/operation.
+- (void)prepareOwnedFullscreenTransitionRequest:(id)request
+                                       metadata:(NSDictionary *)metadata;
 @end
 
 @interface MFNativeApplicationRouter : NSObject

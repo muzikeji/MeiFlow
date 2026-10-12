@@ -1,0 +1,211 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import "MFSmallWindowPresentationGeometry.h"
+#import "Runtime/MFPresentationContinuityDiagnostics.h"
+#include <assert.h>
+#include <math.h>
+#define NSStringFromCGRect NSStringFromRect
+#define NSStringFromCGPoint NSStringFromPoint
+#define NSStringFromCGSize NSStringFromSize
+static CGFloat const MFSmallWindowMinimumScale=.70,MFSmallWindowMaximumScale=1.12;
+static CGFloat MFClamp(CGFloat v,CGFloat lo,CGFloat hi){return fmin(fmax(v,lo),hi);}
+static NSMutableDictionary *Prefs;
+static NSUInteger Writes;
+enum {UIViewAutoresizingNone=0};
+@interface Space:NSObject @property CGRect bounds; @end
+@implementation Space @end
+@interface Screen:NSObject @property(strong) Space *coordinateSpace; @end
+@implementation Screen @end
+@interface Guide:NSObject @property CGRect layoutFrame; @end
+@implementation Guide @end
+@class Window;
+@interface UIView:NSObject
+@property CGRect bounds,frame;
+@property CGPoint center;
+@property CGAffineTransform transform,physical;
+@property CGFloat alpha;
+@property BOOL hidden,userInteractionEnabled;
+@property NSUInteger autoresizingMask,removalCount;
+@property(weak) Window *window;
+@property(weak) UIView *superview;
+@property(strong) Guide *safeAreaLayoutGuide;
+- (void)layoutIfNeeded;
+- (void)addSubview:(UIView *)v;
+- (void)insertSubview:(UIView *)v atIndex:(NSInteger)i;
+- (void)removeFromSuperview;
+- (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id)s;
+- (CGPoint)convertPoint:(CGPoint)p fromCoordinateSpace:(id)s;
+- (CGRect)convertRect:(CGRect)r toCoordinateSpace:(id)s;
+@end
+@implementation UIView
+- (instancetype)init {if((self=[super init])){_transform=CGAffineTransformIdentity;_physical=CGAffineTransformIdentity;_alpha=1;_safeAreaLayoutGuide=[Guide new];}return self;}
+- (CGRect)frame {CGRect r=CGRectApplyAffineTransform(CGRectMake(-self.bounds.size.width*.5,-self.bounds.size.height*.5,self.bounds.size.width,self.bounds.size.height),self.transform);return CGRectOffset(r,self.center.x,self.center.y);}
+- (void)setFrame:(CGRect)r {self.bounds=CGRectMake(0,0,r.size.width,r.size.height);self.center=CGPointMake(CGRectGetMidX(r),CGRectGetMidY(r));}
+- (void)layoutIfNeeded {}
+- (void)addSubview:(UIView*)v {v.superview=self;v.window=self.window;}
+- (void)insertSubview:(UIView*)v atIndex:(NSInteger)i {(void)i;[self addSubview:v];}
+- (void)removeFromSuperview {self.removalCount++;self.superview=nil;}
+- (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id)s {return s?CGPointApplyAffineTransform(p,self.physical):p;}
+- (CGPoint)convertPoint:(CGPoint)p fromCoordinateSpace:(id)s {return s?CGPointApplyAffineTransform(p,CGAffineTransformInvert(self.physical)):p;}
+- (CGRect)convertRect:(CGRect)r toCoordinateSpace:(id)s {return s?CGRectApplyAffineTransform(r,self.physical):r;}
+@end
+@interface Controller:NSObject @property(strong) UIView *view; @end
+@implementation Controller @end
+@interface Window:UIView
+@property(strong) Screen *screen;
+@property(strong) Controller *rootViewController;
+@end
+@implementation Window @end
+#define UIWindow Window
+#define UIScreen Screen
+/* MAPPER */
+static CGRect MFSmallWindowPhysicalRectForView(UIView *v,CGRect r){return [v convertRect:r toCoordinateSpace:v.window.screen.coordinateSpace];}
+static NSString *MFSmallWindowSurfaceObjectToken(id v){return v?[NSString stringWithFormat:@"%p",(__bridge void*)v]:@"";}
+static CGFloat MFSmallWindowGlobalGeometryPreferenceCGFloat(NSString*c,NSString*b,CGFloat d){(void)b;return Prefs[c]?[Prefs[c] doubleValue]:d;}
+static BOOL MFSetSmallWindowGlobalGeometryPreferenceValues(NSDictionary *v){[Prefs addEntriesFromDictionary:v];Writes++;return YES;}
+/* COMPONENT */
+static NSError *MFShellError(NSInteger code,NSString *m){return [NSError errorWithDomain:@"fixture" code:code userInfo:@{NSLocalizedDescriptionKey:m}];}
+@interface MFSmallWindowRequest:NSObject
+@property(copy) NSString *bundleIdentifier,*requestIdentifier;
+@end
+@implementation MFSmallWindowRequest @end
+@interface FaultyDiagnosticPresenter:NSObject
+- (NSDictionary *)presentationContinuitySnapshot;
+@end
+@implementation FaultyDiagnosticPresenter
+- (NSDictionary *)presentationContinuitySnapshot {
+    [NSException raise:@"fixture-diagnostic-read" format:@"isolated read failure"];
+    return nil;
+}
+@end
+@interface Presenter:NSObject
+@property(strong) Window *overlayWindow;
+@property(strong) UIView *shellView,*contentCardView,*hostView,*nativeStartupContentView;
+@property(copy) NSString *geometryBundleIdentifier,*nativeStartupRequestIdentifier,*lastInteraction,*placementSource;
+@property BOOL portraitLandscapeCardActive,landscapeWorkspaceActive,compact,edgeHidden,hostRevealed,compactOnLeft;
+@property BOOL nativeStartupStartsMinimized,nativeStartupMiniOnLeft,clientSurfaceFrozen,clientLayerRevealAuthorized;
+@property BOOL liveFullscreenPresentation,fullscreenCanvasYielded;
+@property NSUInteger presentationTransitionGeneration;
+@property CGPoint normalCenter,compactCenter;
+@property CGSize targetContentSize;
+@property CGFloat currentScale;
+@property MFSmallWindowPresentationGeometry presentationGeometry;
+@property(strong) NSMutableDictionary *contentLayoutProfiles;
+@property(strong) NSDictionary *appliedContentLayout,*pendingContentLayout;
+@end
+@implementation Presenter
+- (BOOL)hasStableGeometryCoordinateSpace {return self.overlayWindow.rootViewController.view.window==self.overlayWindow;}
+- (CGPoint)clampedCenter:(CGPoint)p scale:(CGFloat)s {(void)s;return p;}
+- (CGAffineTransform)shellTransformForScale:(CGFloat)s {CGAffineTransform t=CGAffineTransformInvert(self.overlayWindow.rootViewController.view.physical);t.tx=0;t.ty=0;return CGAffineTransformScale(t,s,s);}
+- (CGPoint)compactCenterForLeft:(BOOL)left {return [self miniEntryCenterForLeft:left];}
+- (CGPoint)compactCenterForLeft:(BOOL)left preferredPhysicalY:(CGFloat)y {(void)y;return [self miniEntryCenterForLeft:left];}
+- (CGPoint)miniEntryCenterForLeft:(BOOL)left {return MFSmallWindowViewPointForPhysicalPoint(self.overlayWindow.rootViewController.view,CGPointMake(left?50:802,90));}
+- (void)updateInputOwnership {}
+- (void)applySystemSwitcherVisualOcclusion {}
+- (void)emitInteractionEvent:(NSString*)e details:(NSDictionary*)d {(void)e;(void)d;}
+- (void)recordPresentationContinuityStage:(NSString*)s {(void)s;}
+- (void)updateQuickSessionDockVisibilityAndLayout {}
+/* RESTORE */
+/* SNAPSHOT */
+/* LAYOUT_STARTUP */
+// UIKit attach is simulated, but both pre-attachment restore and the actual
+// production post-attachment commit execute here, before the real stage method.
+- (BOOL)attachHostView:(UIView*)v forRequest:(MFSmallWindowRequest*)r error:(NSError**)error {
+    (void)r;(void)error;Window *window=self.overlayWindow;
+    UIView *shell=self.shellView;BOOL landscapeWorkspaceActive=self.landscapeWorkspaceActive;
+    window.rootViewController.view.window=nil;
+    // UIKit can return the supplied physical point before this root joins a
+    // window. Its basis changes on attachment: that old local value must not
+    // become the new default Y, even after the 0.70 scale defect is guarded.
+    self.normalCenter=CGPointMake(self.presentationGeometry.lightweightCenter.x,
+                                  self.presentationGeometry.lightweightCenter.y);
+    [self reloadGlobalLightweightGeometry];
+    self.shellView.center=self.normalCenter;self.shellView.transform=[self shellTransformForScale:self.currentScale];
+    window.rootViewController.view.window=window;
+    self.hostView=v;[self.contentCardView addSubview:v];
+    /* ATTACHED */
+    return YES;
+}
+/* STAGE */
+/* REPLACE */
+- (void)finalReflowWorkspaceChanged:(BOOL)workspaceChanged orientationChanged:(BOOL)orientationChanged {
+    CGRect displayBounds=self.overlayWindow.screen.coordinateSpace.bounds;
+    CGSize targetContentSize=self.targetContentSize,shellSize=self.shellView.bounds.size;
+    MFSmallWindowPresentationGeometry presentationGeometry=self.presentationGeometry;
+    CGPoint shellCenter=MFSmallWindowViewPointForPhysicalPoint(self.overlayWindow.rootViewController.view,
+        CGPointMake(presentationGeometry.lightweightCenter.x,presentationGeometry.lightweightCenter.y));
+    CGPoint oldCenter=CGPointMake(CGRectGetMidX(displayBounds),CGRectGetMidY(displayBounds));
+    CGFloat oldMiniY=90;
+    BOOL desiredLandscapeWorkspace=YES,desiredPortraitLandscapeCard=NO,contentChanged=YES;
+    struct {BOOL valid;} contentGeometry={YES};
+    /* FINAL_REFLOW */
+}
+@end
+static void near(double a,double b){if(fabs(a-b)>1e-5){fprintf(stderr,"actual %.8f expected %.8f\n",a,b);abort();}}
+static Presenter *make(BOOL wide,int basis) {
+    Prefs=[NSMutableDictionary new];Writes=0;Presenter*p=[Presenter new];
+    p.overlayWindow=[Window new];p.overlayWindow.screen=[Screen new];p.overlayWindow.screen.coordinateSpace=[Space new];
+    CGRect d=CGRectMake(0,0,852,393);p.overlayWindow.screen.coordinateSpace.bounds=d;
+    p.overlayWindow.rootViewController=[Controller new];UIView *root=[UIView new];p.overlayWindow.rootViewController.view=root;root.window=p.overlayWindow;
+    root.physical=basis?CGAffineTransformMake(0,1,-1,0,852,0):CGAffineTransformMake(0,-1,1,0,0,393);
+    root.safeAreaLayoutGuide.layoutFrame=CGRectZero;
+    p.targetContentSize=wide?CGSizeMake(852,393):CGSizeMake(393,852);
+    MFSmallWindowPresentationGeometry g=MFSmallWindowCalculatePresentationGeometry((MFSmallWindowGeometryRect){0,0,852,393},(MFSmallWindowGeometryRect){0,0,852,393},(MFSmallWindowGeometrySize){p.targetContentSize.width,p.targetContentSize.height},.88,.5,.5,-1);
+    p.presentationGeometry=g;p.landscapeWorkspaceActive=YES;p.geometryBundleIdentifier=@"fixture";
+    p.shellView=[UIView new];p.shellView.bounds=CGRectMake(0,0,g.shellSize.width,g.shellSize.height);p.shellView.window=p.overlayWindow;
+    p.contentCardView=[UIView new];p.contentCardView.bounds=CGRectMake(0,0,g.contentSize.width,g.contentSize.height);p.contentCardView.window=p.overlayWindow;
+    p.currentScale=1;p.normalCenter=MFSmallWindowViewPointForPhysicalPoint(root,CGPointMake(g.lightweightCenter.x,g.lightweightCenter.y));p.shellView.center=p.normalCenter;
+    p.shellView.transform=[p shellTransformForScale:1];p.contentLayoutProfiles=[NSMutableDictionary new];return p;
+}
+static double physicalLeft(Presenter*p){CGPoint c=MFSmallWindowPhysicalPointForView(p.overlayWindow.rootViewController.view,p.normalCenter);return c.x-p.shellView.bounds.size.width*p.currentScale*.5;}
+int main(int argc,const char **argv){@autoreleasepool{
+    assert(argc==2);NSString *mode=@(argv[1]);
+    for(int basis=0;basis<2;basis++)for(int wide=0;wide<2;wide++){
+        Presenter*p=make(wide,basis);double expected=p.presentationGeometry.shellVisualFrame.x;
+        if([mode isEqual:@"reflow"]){
+            p.hostRevealed=YES;
+            [p finalReflowWorkspaceChanged:YES orientationChanged:YES];near(physicalLeft(p),expected);near(p.currentScale,1);
+            [p finalReflowWorkspaceChanged:NO orientationChanged:NO];near(physicalLeft(p),expected);
+            // Opposite content shape memory must not leak into this one.
+            p.contentLayoutProfiles[[NSString stringWithFormat:@"1:%d",!wide]]=@{@"x":@.85,@"y":@.5,@"scale":@.8};
+            [p finalReflowWorkspaceChanged:YES orientationChanged:YES];near(physicalLeft(p),expected);
+            NSString*x=MFShellLandscapeGeometryComponent(@"CenterXRatio",p.targetContentSize);
+            Prefs[x]=@.65;Prefs[MFShellLandscapeGeometryComponent(@"Scale",p.targetContentSize)]=@.8;
+            [p finalReflowWorkspaceChanged:NO orientationChanged:NO];near(MFSmallWindowPhysicalPointForView(p.overlayWindow.rootViewController.view,p.normalCenter).x,852*.65);near(p.currentScale,.8);
+            p.compact=YES;[p finalReflowWorkspaceChanged:NO orientationChanged:NO];near(p.shellView.center.x,p.compactCenter.x);
+            p.compact=NO;[p finalReflowWorkspaceChanged:NO orientationChanged:NO];near(MFSmallWindowPhysicalPointForView(p.overlayWindow.rootViewController.view,p.normalCenter).x,852*.65);
+        }else if([mode isEqual:@"startup"]){
+            UIView *startup=[UIView new];startup.bounds=CGRectMake(0,0,p.targetContentSize.width,p.targetContentSize.height);
+            MFSmallWindowRequest*r=[MFSmallWindowRequest new];r.bundleIdentifier=@"fixture";r.requestIdentifier=@"one";
+            assert([p stageNativeStartupView:startup forRequest:r error:nil]);
+            near(p.currentScale,1);near(physicalLeft(p),expected);assert(p.shellView.alpha==1&&!p.hostRevealed&&!p.clientLayerRevealAuthorized);
+            near(MFSmallWindowPhysicalPointForView(p.overlayWindow.rootViewController.view,p.normalCenter).y,
+                 p.presentationGeometry.lightweightCenter.y);
+            CGPoint before=p.shellView.center;CGRect frame=p.shellView.frame;
+            [p finalReflowWorkspaceChanged:YES orientationChanged:YES];near(p.shellView.center.x,before.x);near(p.shellView.center.y,before.y);near(p.shellView.frame.size.width,frame.size.width);near(p.shellView.frame.size.height,frame.size.height);
+        }else if([mode isEqual:@"visibility"]){
+            p.nativeStartupContentView=[UIView new];p.nativeStartupContentView.bounds=CGRectMake(0,0,393,852);p.hostRevealed=NO;
+            [p finalReflowWorkspaceChanged:NO orientationChanged:NO];assert(p.shellView.alpha==1&&!p.hostRevealed&&!p.clientLayerRevealAuthorized);
+            p.edgeHidden=YES;[p finalReflowWorkspaceChanged:NO orientationChanged:NO];assert(p.shellView.alpha==0&&p.shellView.hidden);
+        }else if([mode isEqual:@"replacement"]){
+            UIView *startup=[UIView new];startup.bounds=CGRectMake(0,0,393,852);p.nativeStartupContentView=startup;p.hostView=startup;[p.contentCardView addSubview:startup];
+            UIView *live=[UIView new];live.bounds=CGRectMake(0,0,393,852);assert([p replaceHostView:live forRequest:nil error:nil]);assert(startup.removalCount==0&&startup.superview==p.contentCardView&&p.hostView==live);
+        }else if([mode isEqual:@"diagnostics"]){
+            NSDictionary *before=Prefs.copy;CGPoint center=p.normalCenter;CGFloat scale=p.currentScale;
+            NSDictionary *e=[p presentationContinuitySnapshot];
+            assert(![e[@"targetFirstFrameProven"] boolValue]);
+            assert([NSJSONSerialization isValidJSONObject:e]);
+            assert([NSPropertyListSerialization propertyList:e isValidForFormat:NSPropertyListBinaryFormat_v1_0]);
+            assert([Prefs isEqual:before]&&Writes==0);near(p.normalCenter.x,center.x);near(p.currentScale,scale);
+            assert([MFPresentationContinuityEvidence(p) isEqual:e]);
+            assert(![MFPresentationContinuityEvidence([NSObject new])[@"available"] boolValue]);
+            NSDictionary *failed=MFPresentationContinuityEvidence([FaultyDiagnosticPresenter new]);
+            assert(![failed[@"available"] boolValue] && [failed[@"diagnosticException"] isEqual:@"fixture-diagnostic-read"]);
+            // Bad optional diagnostics must not abort a business operation.
+            MFLogPresentationContinuity(@"invalid-fixture",@{@"session":@{@"date":NSDate.date}});
+            p.overlayWindow.rootViewController.view.window=nil;
+            assert(![[p presentationContinuitySnapshot][@"geometry"][@"attached"] boolValue]);
+        }
+    }
+    printf("PASS actual final reflow/restore/startup chain: %s; both landscape bases and content shapes\n",argv[1]);
+}return 0;}

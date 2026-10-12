@@ -1,0 +1,76 @@
+#import <Foundation/Foundation.h>
+#import <QuartzCore/QuartzCore.h>
+#import <CoreGraphics/CoreGraphics.h>
+#include <assert.h>
+#include <math.h>
+@protocol UICoordinateSpace
+@property(readonly) CGRect bounds;
+@end
+@interface Space:NSObject<UICoordinateSpace> @property CGRect bounds; @end
+@implementation Space @end
+@interface UIScreen:NSObject @property(strong) Space *fixedCoordinateSpace; @end
+@implementation UIScreen @end
+@class UIWindow;
+@interface UIView:NSObject
+@property CGRect bounds;
+@property(strong) CALayer *layer;
+@property(weak) UIWindow *window;
+@property(weak) UIView *superview;
+@property BOOL hidden;
+@property CGFloat alpha;
+@end
+@implementation UIView
+- (instancetype)init {if((self=[super init]))_alpha=1;return self;}
+@end
+@interface UIWindow:UIView
+@property(strong) UIScreen *screen;
+- (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id<UICoordinateSpace>)space;
+@end
+@implementation UIWindow
+- (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id<UICoordinateSpace>)space {(void)space;return p;}
+@end
+@interface Capture:NSObject
+@property CGFloat progress,sourceProgress,sourceWidth,sourceRotation;
+@property CGPoint sourceCenter;
+@property BOOL sourceCaptured;
+@property(copy) NSString *captureFailureReason;
+@end
+@implementation Capture
+/* CAPTURE */
+@end
+@interface Transition:NSObject @property BOOL active; @end
+@implementation Transition @end
+@interface Binding:NSObject
+@property(strong) Transition *visualTransition;
+@property BOOL hostRevealed,edgeHidden,clientSurfaceFrozen,liveDismissalStarted;
+@property NSUInteger edgeRestorationGeneration,presentationTransitionGeneration;
+@end
+@implementation Binding
+- (BOOL)evaluate {
+ BOOL hostGeometryAvailable=YES,structuralBindingValid=YES;
+ BOOL clientSurfaceEvidenceAvailable=YES,clientSurfaceLive=YES;
+ BOOL hostVisibleGeometry=NO,prioritizedPresenterEvidenceAvailable=NO,prioritizedPresenterMatches=NO;
+ /* OFFSCREEN */
+ /* BINDING */
+ return liveSurfaceBindingValid;
+}
+@end
+int main(void){@autoreleasepool {
+ UIWindow*w=[UIWindow new];w.screen=[UIScreen new];w.screen.fixedCoordinateSpace=[Space new];
+ w.screen.fixedCoordinateSpace.bounds=CGRectMake(0,0,393,852);w.layer=[CALayer layer];w.layer.bounds=w.screen.fixedCoordinateSpace.bounds;
+ UIView*v=[UIView new];v.window=w;v.superview=w;v.bounds=CGRectMake(0,0,393,852);v.layer=[CALayer layer];v.layer.bounds=v.bounds;[w.layer addSublayer:v.layer];
+ Capture*c=[Capture new];v.layer.position=CGPointMake(196.5,426);
+ assert([c captureSourceView:v]&&c.sourceCaptured);
+ v.layer.position=CGPointMake(196.5,-500);
+ assert(![c captureSourceView:v]&&!c.sourceCaptured&&"offscreen source must not authorize a Full->floating preview");
+ v.layer.position=CGPointMake(196.5,426);w.hidden=YES;assert(![c captureSourceView:v]);w.hidden=NO;
+ v.alpha=0;assert(![c captureSourceView:v]);v.alpha=1;
+ v.layer.position=CGPointMake(196.5,-200);assert([c captureSourceView:v]&&"partially visible gesture source remains valid");
+ v.window=nil;assert(![c captureSourceView:v]&&!c.sourceCaptured);
+ Binding*b=[Binding new];b.visualTransition=[Transition new];b.visualTransition.active=YES;b.hostRevealed=YES;b.presentationTransitionGeneration=7;
+ assert(![b evaluate]&&"generic active animation is not an Edge restore exception");
+ b.edgeRestorationGeneration=7;assert([b evaluate]);
+ b.presentationTransitionGeneration=8;assert(![b evaluate]);
+ b.presentationTransitionGeneration=7;b.visualTransition.active=NO;assert(![b evaluate]);
+ puts("PASS 351 actual source capture: visible/partial/hidden/offscreen/stale; only current Edge restore admits offscreen binding");
+}return 0;}

@@ -1,5 +1,7 @@
 # 2026-09-20 当前代码架构、重复逻辑与业务偏差审计
 
+> 历史快照：正文“当前工作树”只指 2026-09-20 核对时的状态，版本、未提交修改和验证结果不适用于之后的工作树。2026-09-21 的 341 源码核对已纠正 V2 profile 测试覆盖、动态应用发现、状态写入边界和弹幕链路等口径，见 [`AUDIT-2026-09-21-CODE-ARCHITECTURE.md`](AUDIT-2026-09-21-CODE-ARCHITECTURE.md)。持续更新的当前身份和架构以 [`BASELINE.md`](BASELINE.md)、[`ARCHITECTURE.md`](ARCHITECTURE.md) 为准。原审计结论保留；本工作树未提供下文 device-access 原始材料，因此只保留历史路径，不以失效链接暗示当前证据可读取。
+
 核对对象是当前工作树，不是 `HEAD`、旧候选包或历史文档。生产行为按 `control`、两个 filter plist、`Makefile`、`Tweak.xm:%ctor` 和实际调用链确认；源码文件存在、测试文件存在或类名相似都不等于运行时可达。当前工作树有大量未提交修改，因此 340 包的 SHA/UUID 只能作为历史本地产物身份，不能反向代表这棵工作树。
 
 ## 当前真实接线
@@ -108,15 +110,15 @@ Camera server 通过 `MFCameraAccessState` 从 SpringBoard 当前有效范围读
 
 ## 2026-09-20 实机版本与微信 ABI 补充
 
-重新通过 USB InstallationProxy 查询的设备是 `<device-udid>`（iPhone16,1，iOS 17.1.1），当前安装的 `com.tencent.xin` 是 **8.0.78 / 8.0.78.34**。此前 `device-access/baseline-20260907-101838/WeChat-Info.plist` 中的 8.0.76.36 只代表 9 月 7 日的历史采集，不能继续当作当前设备版本。当前查询原文保存在 [`device-access/live-20260920-120620/current-wechat-install-info.txt`](../device-access/live-20260920-120620/current-wechat-install-info.txt)，完整 InstallationProxy plist 保存在 [`device-access/current-device-20260920-1238/wechat-installation.txt`](../device-access/current-device-20260920-1238/wechat-installation.txt)。
+重新通过 USB InstallationProxy 查询的设备是 `<device-udid>`（iPhone16,1，iOS 17.1.1），当前安装的 `com.tencent.xin` 是 **8.0.78 / 8.0.78.34**。此前 `device-access/baseline-20260907-101838/WeChat-Info.plist` 中的 8.0.76.36 只代表 9 月 7 日的历史采集，不能继续当作当前设备版本。当时查询原文路径为 `device-access/live-20260920-120620/current-wechat-install-info.txt`，完整 InstallationProxy plist 路径为 `device-access/current-device-20260920-1238/wechat-installation.txt`；原始文件不在本工作树中。
 
-设备 crash report 的 `usedImages` 还确认了当前 8.0.78 主 Mach-O：UUID `9CD58B8E-B7AB-3487-ADBD-2AC0AA16A5DE`、大小 `492716032`；同一安装的进程报告列出了 `GMLite-90786a3f84f28c65-MiYou.dylib`。因此“MiYou 一定没有加载”不是已证实的根因。当前 12:09 日志实际证实的是：`MMServiceCenter +defaultCenter` 没有直接 class method；`MMContext -getService:`、`MMServiceWrapper`、`MMNewSessionMgr` 的 owner/type/image 仍匹配；历史 offset 整体变化但被代码标为 diagnostic-only；`CContact m_nsNickName` 的实现已落在 WeChat，旧 descriptor 对 MiYou 的 image 约束因此单独失败。详细过程见 [`device-access/live-20260920-120620/analysis.md`](../device-access/live-20260920-120620/analysis.md)。
+设备 crash report 的 `usedImages` 还确认了当前 8.0.78 主 Mach-O：UUID `9CD58B8E-B7AB-3487-ADBD-2AC0AA16A5DE`、大小 `492716032`；同一安装的进程报告列出了 `GMLite-90786a3f84f28c65-MiYou.dylib`。因此“MiYou 一定没有加载”不是已证实的根因。当前 12:09 日志实际证实的是：`MMServiceCenter +defaultCenter` 没有直接 class method；`MMContext -getService:`、`MMServiceWrapper`、`MMNewSessionMgr` 的 owner/type/image 仍匹配；历史 offset 整体变化但被代码标为 diagnostic-only；`CContact m_nsNickName` 的实现已落在 WeChat，旧 descriptor 对 MiYou 的 image 约束因此单独失败。当时分析路径为 `device-access/live-20260920-120620/analysis.md`，原始文件不在本工作树中。
 
 这次设备服务最初只提供了安装元数据和 crash report；恢复临时 Device Access 后，已经通过 root SSH 直接导出当前 8.0.78 的 `WeChat.app/WeChat`。导出 Mach-O UUID 为 `9CD58B8E-B7AB-3487-ADBD-2AC0AA16A5DE`，文件大小 `567459632`，SHA256 为 `ae00a8b3bce882404a2e8b9568a17ef4cbed10a2a9d2572c604500ef45503423`。ObjC 方法表确认主 WeChat 自身没有 `MMServiceCenter +defaultCenter`，但 `MMContext +activeUserContext`、`MMContextManager +defaultManager/-activeUserContext` 等 app-owned context 入口存在。新的候选已安装并在 8.0.78 实机上命中 `MMContext +activeUserContext`：inventory 268 条、头像编码 268 条、SpringBoard `incoming=268`，过渡结束后 Dock `visible=1`。工作区的 `WeChat_8069_官替_赞助版_v911.ipa` 仍只作为 8.0.69.33 历史参考。旧 `defaultCenter` descriptor 保留，生产选择按运行时 capability，不按微信版本号；没有可靠 context/session manager 时仍 fail-closed。
 
 ## 键盘承载裁切根因
 
-当前设备日志把截图中的“键盘内容比承载大、底部下沉被裁掉”量化出来了：`MFKeyboardCarrierResolvedGeometry` 的 `nativeKeyboardFrame` 是 `393×278.333`，但旧 `physicalTarget`/viewport 是 `359×231`，`hostFitScale=0.9135`。按宽度缩放后 native 内容高度实际为 `278.333×359/393=254.254`，比旧 viewport 高 `23.254pt`；而 carrier 明确设置了 `viewportView.clipsToBounds=YES`，所以底部输入行/麦克风必然被截断。证据见历史实机日志 [`live.log:3924-3925`](../device-access/296-keyboard-chrome-20260908-121152/live.log:3924)。
+当前设备日志把截图中的“键盘内容比承载大、底部下沉被裁掉”量化出来了：`MFKeyboardCarrierResolvedGeometry` 的 `nativeKeyboardFrame` 是 `393×278.333`，但旧 `physicalTarget`/viewport 是 `359×231`，`hostFitScale=0.9135`。按宽度缩放后 native 内容高度实际为 `278.333×359/393=254.254`，比旧 viewport 高 `23.254pt`；而 carrier 明确设置了 `viewportView.clipsToBounds=YES`，所以底部输入行/麦克风必然被截断。历史实机日志路径为 `device-access/296-keyboard-chrome-20260908-121152/live.log` 第 3924–3925 行，原始文件不在本工作树中。
 
 当前代码按两种运行态处理这一个业务场景：`MFKeyboardCarrierNormalizedSourceFrame` 以 `278.333pt` native crop 为下限，底部功能区被其他插件隐藏、系统只报告短帧时补回完整基线；系统恢复语言/发送/麦克风功能区、报告出约 `316pt` 长帧时保留实际高度，不再压回基线。`MFKeyboardCarrierDefaultVisualFrame` 和横屏 `MFKeyboardCarrierVisualFrameForReference` 再按实际 source height 与 viewport width 的统一比例推导承载，因此 316pt 会得到约 `288.662pt` 的 target，`hostFitScale=359/393` 时 source 与 viewport 高度一致。相关回归测试同时覆盖短帧、300/316/320.333pt 长帧和 portrait/landscape physical target；旧的 `231pt` 固定高度已不再参与生产几何。
 

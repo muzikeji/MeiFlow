@@ -1,83 +1,64 @@
-# MeiFlow 340 基线
+# MeiFlow 当前基线
 
-核对日期：2026-09-19。
+更新：2026-10-12。只记录可复算的身份与统计；架构见 [ARCHITECTURE](ARCHITECTURE.md)，问题见 [2026-10-12 审查](AUDIT-2026-10-12-CODE-REVIEW.md)。
 
-本文是当前工作树的单一基线入口。生产接线以 `Makefile`、`MeiFlow.plist`、`MeiFlowCamera.plist`、`control`、`Tweak.xm:%ctor` 和实际调用链为准；335→338 架构演进见 [`OWNERSHIP-MIGRATION-2026-09-18.md`](OWNERSHIP-MIGRATION-2026-09-18.md)，339 回归修复见 [`AUDIT-2026-09-19-OFFLINE-STABILIZATION.md`](AUDIT-2026-09-19-OFFLINE-STABILIZATION.md)，340 横屏冷启动和 Mini 几何修复见 [`AUDIT-2026-09-19-LANDSCAPE-COLD-MINI.md`](AUDIT-2026-09-19-LANDSCAPE-COLD-MINI.md)。
+## 身份
 
-## 项目身份
+| 项目 | 值 | 复算方式 |
+| --- | --- | --- |
+| control 版本 | `0.8.8-353` | `control` |
+| `MFVersion.h` | `0.8.8` / report schema `68`（未使用的 build `808` 已于清理时删除） | 手写常量，与 control 不同步 |
+| 支持环境 | iOS 17.1.1 / RootHide / arm64e | `MFRuntimeSupport.m`、`control` |
+| HEAD | `24d9935dfd011858a2cc9ef2aa88e7a961d42f84`（工作树另有 136 处未提交改动） | `git rev-parse HEAD`、`git status --short` |
+| 工作树 source SHA-256 | `200b029acf78836619683f2f30e4dc3beb77c3942bd94cf6cd0932a3643ab2f6` | `scripts/generate_build_identity.py` 的同一算法（483 个文件） |
+| 353 deb SHA-256 | `de05c4098d9e34930a93134cd4795aa57239d8feb8e7b735a0b4b305a2cc7ecc` | `shasum -a 256 packages/*.deb` |
+| 主插件 UUID | `FAFBD709-5197-3287-9AD4-8C7C258F49C7` | 沿用 353 发布记录 |
 
-| 项目 | 当前值 |
-|---|---|
-| Package | `com.xcode.meiflow` |
-| Product | `MeiFlow (魅流)` |
-| Package version | `0.8.8-341` |
-| Architecture | `iphoneos-arm64e` |
-| RootHide scheme | `roothide` |
-| Deployment target | iOS 17.1 |
-| Runtime gate | 精确 iOS 17.1.1 |
-| Main injection | SpringBoard、Preferences、UIKit、QQ/微信通知扩展 |
-| Camera injection | `mediaserverd` |
-| Report schema | 68 |
+2026-10-12 文档重写时重新计算 source SHA，与 353 包一致。随后同日执行了阶段 0 清理（见下文“清理后”与审查报告 §11），工作树源码已不再等于 353 包，下一次 `build.sh` 会生成新的 source SHA。
 
-## 当前生产接线
+## 构建统计
 
-`Tweak.xm:%ctor` 先检查 17.1.1，再按 bundle/process/extension 身份分派：通知扩展只安装 exact identity probe 后返回；`com.apple.Preferences` 走窄分支并返回；其他非 SpringBoard UIKit App 才进入 Scene/Lifecycle/Keyboard/Barrage client；微信、QQ、抖音主进程进入各自平台 runtime；SpringBoard 启动全局服务并延迟准备 SmallWindow root/native router。Diagnostics 的两阶段安装由 `installHooksIfNeeded` + `setNativeRouter` 表达，不是两个诊断服务。
+| 指标 | 数值 |
+| --- | ---: |
+| `MeiFlow.dylib` 编译输入 | 166（审查脚本不计 `Tweak.xm`；含它为 167） |
+| `MeiFlowCamera.dylib` / `MeiFlowPrefs` / `meiflow-diagnostics` | 5 / 12 / 5 |
+| 四目标去重编译单元 | 178 |
+| 引号 include 闭包 | 407 文件 / 108,206 行 |
+| `MFSmallWindowService` 本体 + 20 个 `.inc` | 1,182 + 13,204 = 14,386 行 |
+| `MFPlatformQuickReplyRuntime` 本体 + 8 个 `.inc` | 2,355 + 5,164 = 7,519 行 |
+| 产品目录内未编译的源文件 | 21 个 / 12,742 行 |
+| 未被 include 的 `.inc` | 1 个 / 492 行 |
+| 编译但无调用方的源文件 | 2 个 / 510 行 |
+| 主 dylib 中 `NSLog` 调用 | 678 |
 
-`Makefile` 显式列出 Runtime、Barrage、QuickReply、SmallWindow、factory-reset 和 camera target。`.inc` 通过所属 `.m` 进入生产代码；文件存在不等于生产接线。
+前四行由 `python3 tools/audit_current_architecture.py` 输出；其余由审查报告 §10 的命令复算。
 
-## 当前 ownership 与稳定性合同
+## 测试现状
 
-- QuickReply：`MFPlatformQuickReplyHookCoordinator` 唯一持有 hook/original IMP/admission/associated keys；Runtime 只作为 sink。`MFQuickReplyRuntimeValueProbe` 是无状态值策略。
-- Shell：`MFSmallWindowShellGeometryPlan`、`MFSmallWindowShellInputContractPolicy` 和 `MFSmallWindowSurfaceProbe` 只负责纯计划/evaluator/read-only observation；Presenter 仍是 UIKit mutation owner。
-- Router：唯一持有 typed `workersByBundle`、Registry、root queues、retained tasks 和 generation。
-- Worker：单 bundle `SessionContext`/Coordinator/Presenter/Scene provider/callback generation；`MFSmallWindowWorkerExecution` 负责 local identity、Presenter binding 和 report command。
-- Service：façade 与跨边界协调；旧 `workersByBundle` 下标通过独立 `MFSmallWindowFacadeLookup` 派生，不保存第二份 map。lock witness 使用 typed Worker。
-- Lightweight 使用自己的 input owner；MiniShield 才要求 Mini owner。两者不能交叉作为稳定合同。
-- Router 的 retained task 是唯一 canonical map；Worker façade teardown 不执行第二份 map cleanup。
-- SurfaceProbe 传播内部 view/layer 祖先可见性；staging root reveal 由 Presenter 外层合同负责。
-- 微信 contact/avatar 暂未 ready 会继续当前 generation 的有界 inventory round；notification lookup 区分 never-ready、confirmed unavailable、in-flight 和 confirmed empty。
-- 抖音 native inventory update 使用 requested/active/committed revision 做稳态 final-full 收敛；首次空值不能清理，已有完整提交后的确定空值才是 authoritative-empty。
-- Direct Cold 的等待内容由 SpringBoard Scene placeholder provider 生成；MeiFlow 不读取目标 App storyboard、不截图、不生成图标卡，只承载系统返回的 UIView 并在 live client layer ready 后原位交接。display basis 暂未稳定、但物理 display 已横屏且 UIKit display→root mapping 可解析时，首次可见壳体直接采用横屏 Workspace 几何；root/Scene 仍是竖屏本地坐标不会被误判为物理竖屏。
-- 横屏从 Lightweight 新进入 Mini 时固定使用物理安全区上边，左右仍由 pending/persisted/current-side 规则决定；已经处于 Mini 的自由拖动、取消、Edge 恢复和失败回滚通过显式 one-shot restore disposition 保留原 Y。
+| 指标 | 数值 |
+| --- | ---: |
+| `tests/*.sh` | 286（含 `run.sh`） |
+| 其中编译真实源码的脚本 | 约 174 |
+| 只对源码做 grep / sed 文本检查的脚本 | 约 111 |
+| 未被 `tests/run.sh` 调用的脚本 | 49 |
+| 依赖已不在 `packages/` 的历史 deb（213–221）的脚本 | 9 |
 
-## 证据标签
+本轮未运行测试、未构建、未安装。设备验收状态沿用 353 发布记录：Mini ↔ Lightweight 无黑场已获用户确认；原生全屏边界的 353 修补仍待同包实机录屏验收。
 
-- **源码接线**：当前 Makefile/filter/`%ctor`/调用链存在。
-- **聚焦离线通过**：指定 source guard/fixture 退出 0。
-- **完整离线通过**：`unset DEVELOPER_DIR; bash tests/run.sh` 退出 0。
-- **构建通过**：`./build.sh FINALPACKAGE=1` 退出 0。
-- **包结构通过**：SHA/UUID/payload/架构已检查。
-- **当前真机通过**：同一候选包有设备安装、loaded UUID、日志和操作结果。
+## 2026-10-12 清理后
 
-不能把其中一种标签升级成另一种标签。
+| 指标 | 清理前 | 清理后 |
+| --- | ---: | ---: |
+| `MeiFlow.dylib` 编译输入（审查脚本口径） | 166 | 163 |
+| 四目标去重编译单元 | 178 | 175 |
+| 引号 include 闭包 | 407 文件 / 108,206 行 | 403 文件 / 106,983 行 |
+| 产品目录内未编译源文件 | 21 / 12,742 行 | 0 |
+| 未被 include 的 `.inc` / 无调用方的编译单元 | 1 / 2 | 0 / 0 |
+| 主 dylib 中 `NSLog` | 678 | 666 |
+| `tests/*.sh`（含 `run.sh`） | 286 | 252 |
+| 未被 `run.sh` 调用的脚本 | 49 | 15 |
+| 依赖缺失历史 deb 的脚本 | 9 | 0 |
 
-## 335–340 本地产物
+清理后工作树 source SHA-256（同一算法，434 个文件）：`c51b4035e7ae7d11a78277166692b56887d2079861187f1ce123710397f39578`。
 
-| 版本 | SHA256 | `MeiFlow.dylib` UUID | `MeiFlowCamera.dylib` UUID |
-|---|---|---|---|
-| 335 | `064abb816a3b48c2563f406ec8b647fec2def0aeff18c2b8ba81449e686c0d32` | `8F4C8D71-61AD-3302-ACAD-DCD47FA1B535` | `FA3FBDC0-97B2-36E1-AAA6-A190AC34BD8F` |
-| 336 | `969e9e2222f0d43e69cb67a86df33363995edb2f8217fa220b8b3a086c9e29e1` | `00ACD216-8E98-3740-9B97-C6A0E6D2950A` | `23CA7157-BCB6-31AC-8827-CB765CE01FB0` |
-| 337 | `e8ad7a2894e50d8d9e10332f30061835e1f1f6faeea4013f05ee0e129811280a` | `AF73F477-1DC2-37EC-A241-9A4B2FCD04DD` | `424C166B-BBD0-3B35-8B40-36CF5F38687F` |
-| 338 | `d20c4c3f589649e6680fe079c0fa8bc75ad7d42a728da522fac74afc2e864d5d` | `710D9F9F-BF7C-3E86-B68E-349BBCC45BDE` | `80623C26-23B4-3DF1-A3F8-F08F226039DC` |
-| 339 | `a9b4de6bb63888b2c27fd544d421be2fdccf9a25843e499baabaf8b0264e1955` | `C5BC2A46-A493-3D80-97DF-3AD95E7F3CDB` | `1CEC5092-1C76-307F-8C1B-ECE61109D5D8` |
-| 340 | `4aa6a9f692a3bcadd32ac21db588155e2874b791b59897fa6ca203eb4ab49242` | `0C8A38C0-B468-3B43-9878-FD5DE01A52CE` | `AA76005E-5566-340B-AACC-5418516F26C6` |
-
-这些是本地产物身份，不是设备 loaded 证据。
-
-340 的嵌入式 production source SHA256 为 `2c6992c450783df3629113d16628c6df9b662f6cc8ff8b047b2bb98039c9747a`，与当前排除 docs/tests/artifacts 后的生产输入重新计算值一致。Preference bundle 可执行文件同样为 arm64e，UUID 为 `37367202-7683-3624-9208-9CEAE1BC834B`；包内 control、payload 路径和 10 个 plist 均已通过 archive/语法结构核对。
-
-当前工作树审计还发现：340 包的 `Library/libSandy` payload 仍包含旧 `MeiFlowQuickReply.plist`（端口 `com.xcode.meiflow.quickreply.ipc`），而当前 Transport 使用 QQ、抖音和 WeChat V2 三个端口；旧 profile 与旧 source-test 断言属于待清理的历史资源，不能当作当前 WeChat QuickReply 接线证据。V2/QQ/Douyin profile 还保留 `com.apple.Preferences` 的 AllowedProcesses 条目，但 `%ctor` 的 Preferences 分支只安装设置图标 hook；是否需要继续保留该授权需单独核对。
-
-## 验证与设备边界
-
-340 当前已在默认工具链下完成：
-
-```text
-unset DEVELOPER_DIR; bash tests/run.sh       # exit 0
-./build.sh FINALPACKAGE=1                    # exit 0
-git diff --check                              # exit 0
-```
-
-Xcode/Apple SDK license 已由用户接受；`xcodebuild -license check`、`xcrun --find clang`、`xcodebuild -version`、完整测试和 Final 构建均退出 0。`xcodebuild -checkFirstLaunchStatus` 单独仍返回 69 且无错误文本，因此不能再把它等同于 license 未接受或项目无法构建；真实构建链已经通过。这个事实不证明 RootHide/libSandy、私有 Scene/FrontBoard ABI 或设备 E2E。
-
-此前 `device-access/334-runtime-boundaries-20260918/verification.json` 记录的是旧候选 334 的安装/reload/loaded UUID。用户表示已自行安装过此前最新包，但当前没有独立核对 340 包对应的设备 loaded UUID、横屏冷启动首帧、横屏 Mini 上角、QQ/微信/抖音 native route、Barrage 旋转或多 Scene/多账号矩阵，因此当前 340 不能标记为真机通过。
+清理后未在 Mac 上构建或运行 `tests/run.sh`；这是下一步的必做项。

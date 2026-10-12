@@ -7,13 +7,16 @@ TRANS="$MF_ROOT/SmallWindow/Scene/MFWorkspaceHandoffTransaction.m"
 VISUAL="$MF_ROOT/SmallWindow/Presentation/MFSmallWindowVisualTransition.m"
 LIFECYCLE="$MF_ROOT/SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
 
-# Fullscreen must preserve the curved content card and must not detach the
-# floating host until a visible target surface is ready after owner adoption.
+# Preserve curved content and distinguish actual source/target views. A prepared
+# native canvas may need the independent source to release layer priority.
 if rg -n '(^|[[:space:]])(source|target)\.cornerRadius[[:space:]]*=[[:space:]]*0' "$PRESENTER"; then
   echo "fullscreen corner radius must not be forced to zero" >&2
   exit 1
 fi
-rg -n 'presentationReadiness|targetSurfaceReady|layerCount' "$HANDOFF" >/dev/null
+rg -n 'MFWorkspaceVisualHandoffSnapshot' "$HANDOFF" >/dev/null
+rg -n 'targetPrepared' "$HANDOFF" >/dev/null
+rg -n 'targetDrawable' "$HANDOFF" >/dev/null
+rg -n 'fullscreen-empty-source-canvas-yielded-v351' "$HANDOFF" >/dev/null
 rg -n 'closeAfterWorkspaceCommitWithCompletion' "$HANDOFF" >/dev/null
 rg -n 'lightweight-progress|displayVelocity|trackingProgress|easedProgress' "$PRESENTER" >/dev/null
 rg -n 'initialVelocity|settleToProgress:.*initialVelocity' "$PRESENTER" "$HANDOFF" "$TRANS" "$VISUAL" >/dev/null

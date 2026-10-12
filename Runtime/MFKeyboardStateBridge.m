@@ -1,12 +1,13 @@
 #import "MFKeyboardStateBridge.h"
+#import "MFConstants.h"
 #import "MFInterprocessBridgeCore.h"
 
 NSNotificationName const MFKeyboardExternalizationStateDidChangeNotification =
-    @"com.xcode.meiflow.keyboard-state.changed";
+    MF_NS(MF_NOTIFICATION_KEYBOARD_STATE_CHANGED);
 NSNotificationName const MFKeyboardFrameDidChangeNotification =
-    @"com.xcode.meiflow.keyboard-frame.changed";
+    MF_NS(MF_NOTIFICATION_KEYBOARD_FRAME_CHANGED);
 NSNotificationName const MFKeyboardDismissalRequestedNotification =
-    @"com.xcode.meiflow.keyboard-dismiss.requested";
+    MF_NS(MF_NOTIFICATION_KEYBOARD_DISMISS_REQUESTED);
 
 NSDictionary<NSString *, id> *MFKeyboardStateAcceptedCandidate(
     NSDictionary<NSString *, id> *candidate,

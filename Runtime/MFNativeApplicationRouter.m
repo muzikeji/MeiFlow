@@ -230,6 +230,14 @@ static NSString *MFNativeTarget(id context) {
 }
 - (BOOL)interceptTransitionRequest:(id)request metadata:(NSDictionary *)metadata execute:(BOOL (^)(id))execute {
     if(!NSThread.isMainThread||!request||!execute)return NO;
+    if ([self.host respondsToSelector:@selector(prepareOwnedFullscreenTransitionRequest:metadata:)]) {
+        @try {
+            [self.host prepareOwnedFullscreenTransitionRequest:request metadata:metadata];
+        } @catch (NSException *exception) {
+            // Preparation must not suppress delivery of the original request.
+            NSLog(@"[MeiFlow] fullscreen-native-animation-policy-v352 preparationException=%@ originalRequestPreserved=1", exception.name);
+        }
+    }
     if([self.seenRequests containsObject:request])return YES;
     id context=MFContentLayoutObject(request,@"applicationContext");
     NSString *target=MFNativeTarget(context);

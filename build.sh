@@ -54,7 +54,24 @@ rsync -a \
     --exclude __pycache__ \
     "$MF_PROJECT_DIR/" "$MF_BUILD_ROOT/project/"
 
+xcrun --sdk macosx clang -fobjc-arc -Wall -Wextra -Werror \
+    -framework Foundation -framework CoreGraphics -framework ImageIO \
+    "$MF_PROJECT_DIR/tools/render_settings_icons.m" -o "$MF_BUILD_ROOT/bin/render-settings-icons"
+"$MF_BUILD_ROOT/bin/render-settings-icons" "$MF_PROJECT_DIR/prefs/Artwork" "$MF_BUILD_ROOT/project/prefs/Resources"
+
 python3 "$MF_PROJECT_DIR/scripts/generate_build_identity.py" "$MF_PROJECT_DIR" "$MF_BUILD_ROOT/project/MFBuildIdentity.generated.h"
+
+# Maintainer scripts enter DEBIAN during packaging, not the earlier stage hook.
+# Normalize modes only in this isolated build copy, never in the user's tree.
+for MF_SCRIPT in postinst prerm; do
+    MF_SCRIPT_PATH="$MF_BUILD_ROOT/project/layout/DEBIAN/$MF_SCRIPT"
+    if [ -f "$MF_SCRIPT_PATH" ]; then chmod 0755 "$MF_SCRIPT_PATH"; fi
+done
+
+# Runtime and dpkg lifecycle use the same launchd policy, not duplicated rules.
+mkdir -p "$MF_BUILD_ROOT/project/layout/usr/libexec"
+cp "$MF_BUILD_ROOT/project/layout/DEBIAN/prerm" "$MF_BUILD_ROOT/project/layout/usr/libexec/meiflow-service-control"
+chmod 0755 "$MF_BUILD_ROOT/project/layout/usr/libexec/meiflow-service-control"
 
 CLANG_MODULE_CACHE_PATH="$MF_BUILD_ROOT/clang-cache" \
 THEOS="$MF_BUILD_ROOT/theos" \

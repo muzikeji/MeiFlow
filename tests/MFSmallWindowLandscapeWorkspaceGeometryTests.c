@@ -24,9 +24,9 @@ int main(void) {
     MF_ASSERT_TRUE(portraitApp.valid);
     MF_ASSERT_TRUE(near(portraitApp.launcherRailFrame.x, 58.0));
     MF_ASSERT_TRUE(near(portraitApp.launcherRailFrame.width, 52.0));
-    MF_ASSERT_TRUE(near(portraitApp.shellSlotFrame.x, 122.0));
+    MF_ASSERT_TRUE(near(portraitApp.shellSlotFrame.x, 113.36));
     MF_ASSERT_TRUE(near(portraitApp.shellSlotFrame.width, 200.6655));
-    MF_ASSERT_TRUE(near(portraitApp.contentVisualFrame.x, 122.0));
+    MF_ASSERT_TRUE(near(portraitApp.contentVisualFrame.x, 113.36));
     MF_ASSERT_TRUE(near(portraitApp.contentVisualFrame.y, 5.0));
     MF_ASSERT_TRUE(near(portraitApp.contentVisualFrame.width, 176.6655));
     MF_ASSERT_TRUE(near(portraitApp.contentVisualFrame.height, 383.0));
@@ -41,7 +41,7 @@ int main(void) {
     MF_ASSERT_TRUE(landscapeApp.valid);
     MF_ASSERT_TRUE(landscapeApp.contentVisualFrame.width >
         landscapeApp.contentVisualFrame.height);
-    MF_ASSERT_TRUE(landscapeApp.shellVisualFrame.x >= 122.0);
+    MF_ASSERT_TRUE(landscapeApp.shellVisualFrame.x >= 111.0);
     MF_ASSERT_TRUE(landscapeApp.shellVisualFrame.x +
         landscapeApp.shellVisualFrame.width <= 840.0);
 

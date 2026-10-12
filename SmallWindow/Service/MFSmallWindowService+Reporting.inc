@@ -474,6 +474,31 @@
         event.length == 0) {
         return;
     }
+    if ([event hasPrefix:@"fullscreen-"] || [event isEqual:@"workspace-full-surface-owner-committed"] ||
+        [event isEqual:@"open-owner-classified"] || [event isEqual:@"initial-host-geometry-reconciled"]) {
+        NSMutableDictionary *evidence=[MFPresentationContinuityEvidence(self.context.presenter) mutableCopy];
+        id<MFHostedSceneSession> observedSession=self.context.coordinator.activeSession;
+        NSDictionary *sessionFacts=observedSession.diagnosticSnapshot ?: @{};
+        evidence[@"session"]=@{@"bundle":self.context.bundleIdentifier ?: @"",
+            @"token":MFSmallWindowObjectToken(observedSession),
+            @"scene":sessionFacts[@"sceneIdentifier"] ?: @"",
+            @"sceneToken":sessionFacts[@"sceneToken"] ?: @"",
+            @"processToken":sessionFacts[@"clientProcessToken"] ?: @"",
+            @"readiness":sessionFacts[@"presentationReadiness"] ?: @{},
+            @"readinessScope":@"hosted-session-not-target-first-frame"};
+        NSDictionary *handoff=[details[@"handoff"] isKindOfClass:NSDictionary.class] ? details[@"handoff"] : @{};
+        evidence[@"operation"]=@{@"requestIdentifier":self.context.activeReport[@"requestIdentifier"] ?: @"",
+            @"bundle":self.context.bundleIdentifier ?: @"",@"event":event,
+            @"handoffIdentifier":handoff[@"handoffIdentifier"] ?: @"",
+            @"handoffGeneration":handoff[@"generation"] ?: @0,
+            @"handoffPhase":handoff[@"phase"] ?: @"",
+            @"targetFirstFrameProven":@NO};
+        NSMutableDictionary *expanded=[details mutableCopy] ?: [NSMutableDictionary new];
+        expanded[@"presentationContinuity"]=evidence;
+        expanded[@"readinessEvidenceScope"]=@"hosted-session-structural-not-target-first-frame";
+        details=expanded;
+        MFLogPresentationContinuity(event,evidence);
+    }
     NSMutableDictionary<NSString *, id> *entry = [@{
         @"event": event,
         @"date": [NSDate date],

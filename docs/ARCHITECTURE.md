@@ -1,82 +1,230 @@
-# MeiFlow 当前运行架构
+# MeiFlow 实际架构（按代码核对）
 
-核对日期：2026-09-20。当前工作树候选为 `com.xcode.meiflow` / `0.8.8-341`。基线身份和验证结果见 [`BASELINE.md`](BASELINE.md)；当前工作树的重复逻辑、旧资源/测试错接和业务偏差见 [`AUDIT-2026-09-20-CURRENT-CODE.md`](AUDIT-2026-09-20-CURRENT-CODE.md)。本文只描述当前源码接线；日期命名的验证文件是对应候选的证据快照，不能反向定义未来代码。339 稳定性修复见[离线稳定性审计](AUDIT-2026-09-19-OFFLINE-STABILIZATION.md)，340 横屏冷启动/Mini 修复见[横屏几何审计](AUDIT-2026-09-19-LANDSCAPE-COLD-MINI.md)。
+核对日期：2026-10-12。依据：工作树源码（与 `0.8.8-353` 包 source SHA-256 `200b029a…` 一致）、`Makefile`、`prefs/Makefile`、`Diagnostics/Makefile`、`layout/`、`Tweak.xm` 的 `%ctor`。本文只写代码里能找到的事实；问题与建议统一放在 [2026-10-12 审查](AUDIT-2026-10-12-CODE-REVIEW.md)。
 
-## 编译和注入
+> 文中引用尽量使用“文件 + 函数/方法名”，不写行号；行号在每次修改后都会漂移，是旧文档失真的主要原因之一。
 
-`Makefile` 的主 target 是 RootHide `arm64e` tweak，deployment target 17.1；运行时由 [`Runtime/MFRuntimeSupport.m`](../Runtime/MFRuntimeSupport.m) 精确接受 iOS 17.1.1。`MeiFlowCamera` 是独立的 `mediaserverd` target，只复用 Foundation/IPC 状态，不启动 UIKit 小窗客户端。主过滤器见 [`MeiFlow.plist`](../MeiFlow.plist)，媒体过滤器见 [`MeiFlowCamera.plist`](../MeiFlowCamera.plist)。
+## 1. 交付物与注入范围
 
-## `%ctor` 实际分派
+| 交付物 | 构建定义 | 注入 / 运行位置 | 编译输入 |
+| --- | --- | --- | --- |
+| `MeiFlow.dylib` | 根 `Makefile` 的 `MeiFlow_FILES` | `MeiFlow.plist`：`com.apple.springboard`、`com.apple.Preferences`、**所有链接 UIKit 的进程**（`com.apple.UIKit`）、QQ 通知扩展 `com.tencent.mqq.notificationService`、微信通知扩展 `com.tencent.xin.WeChatNotificationServiceExtension` | 164 个（`Tweak.xm` + Runtime 14 + Barrage 7 + QuickReply 56 + SmallWindow 86；`tools/audit_current_architecture.py` 不计 `.xm`，显示 163） |
+| `MeiFlowCamera.dylib` | `MeiFlowCamera_FILES` | `MeiFlowCamera.plist`：仅 `mediaserverd` | 5 个（`MFCameraDaemon.m`、`MFCameraAccessState.m`、`MFRuntimeSupport.m`、`MFInterprocessBridgeCore.m`、`MFDiagnosticIdentityReporter.m`） |
+| `MeiFlowPrefs.bundle` | `prefs/Makefile` | 设置 App 内的 PreferenceLoader 页面 | 12 个（含 4 个直接引用的 QuickReply 源文件与 3 个 Runtime/Diagnostics 源文件） |
+| `meiflow-diagnostics` | `Diagnostics/Makefile` | `/usr/bin/meiflow-diagnostics`，由 `com.xcode.meiflow.diagnostics` LaunchDaemon 以 **root**、`RunAtLoad`+`KeepAlive` 常驻 | 5 个 |
 
-```text
-Tweak.xm:%ctor
- ├─ OS 17.1.1 gate + factory-reset preparation
- ├─ QQ/微信通知扩展：安装 exact identity probe 后返回
- ├─ com.apple.Preferences：只安装设置图标 hook 后返回
- ├─ 其他非 SpringBoard UIKit .app：先由 `%ctor` 启动 Scene/Lifecycle/Keyboard client，再按能力启动 Barrage client
- ├─ 微信主进程：MFWeChatQuickReplyProbe
- ├─ QQ/抖音主进程：MFPlatformQuickReplyRuntime，各自 adapter
- └─ SpringBoard：Runtime/Barrage/Platform transport、Dock、Keyboard、诊断
-     └─ 延迟约 2 秒启动 MFSmallWindowService(root) 与 native router
-```
+其他打包内容（`layout/`）：
 
-包中存在一个类或 `.inc` 文件，不等于它会被 `%ctor` 启动；`Makefile` 决定生产编译集合，`Tweak.xm` 决定运行时分支。Preferences 是设置图标专用分支，不进入通用 Scene/Lifecycle/Keyboard admission，也不启动 Barrage。
+- `Library/libSandy/*.plist`：6 个沙盒例外配置（见 §4.3）。
+- `Library/LaunchDaemons/com.xcode.meiflow.diagnostics.plist`。
+- `DEBIAN/postinst`：执行 `meiflow-diagnostics --preflight` 与 `--install`；`DEBIAN/prerm` 同时被 `build.sh` 复制为 `/usr/libexec/meiflow-service-control`，dpkg 与运行时共用一份 launchd 控制脚本。
+- `Library/Application Support/MeiFlow/MeiFlowPandaOrb.png`：横屏“小熊猫”悬浮入口图。
 
-## SmallWindow 所有权
+运行版本门槛：`Runtime/MFRuntimeSupport.m` 只接受 iOS 17.1.1，`control` 依赖 `firmware (>= 17.1.1), (<< 17.1.2)`；部署目标 17.1 不代表放宽。
 
-SmallWindow 现在有三个明确边界：
+构建：`build.sh` 把工作树 rsync 到临时目录 → 渲染设置图标 → `scripts/generate_build_identity.py` 生成 `MFBuildIdentity.generated.h`（包版本、source SHA、git HEAD、dirty）→ Theos 打包 → 拷回 `packages/`。运行时通过 `Runtime/MFCandidateIdentity.h` 报告上述身份和已加载镜像的 LC_UUID。另有一套手写版本 `MFVersion.h`（`0.8.8` / build `808` / report schema `68`），两套版本身份并存。
 
-- `MFSmallWindowRouter` 是唯一 root owner：typed `workersByBundle`、SessionRegistry、open/close/launcher/transition/lock queues、retained tasks 和 generation 都在这里；它不执行 UIKit/private ABI mutation。
-- `MFSmallWindowWorker` 绑定一个不可重绑定的 bundle，持有 `MFSmallWindowSessionContext`、Coordinator、Presenter、Scene provider、callback generation，以及 `MFSmallWindowWorkerExecution`。Execution contract 负责 bundle-local identity gate、Presenter binding 和 report command。
-- `MFSmallWindowService` 是 façade/cross-boundary coordinator。旧 `.inc` 下标接口通过 `MFSmallWindowFacadeLookup` 投影到 Router typed registry，不再有第二份 `legacyWorkersByBundle` map；`routerMode` 只是无状态兼容 selector，不是存储字段。
-
-`Service/*.inc` 仍然是 façade 的跨边界协调实现，不应被误读为第二个 Context owner；Context/Coordinator/Presenter 的可变状态只由 Worker/Execution 和现有 UIKit owner 持有。`MFSmallWindowIdentityValidator` 统一提供无副作用的 bundle/Scene/handle/process/generation/owner/phase 结果；RoleContracts、ExternalHandoff 和 NativeApplication close 仍保留各自阶段的额外业务条件。Lock recovery witness 也通过 typed Worker 引用，不再以裸 `id` 作为 root identity。
-
-Router 的 `retainedBackgroundTasks` 只有一份。root Service 与 Worker façade 都投影到同一个 Router map，因此保存 exact background session 后不得再执行“worker 侧第二份 map cleanup”；普通关闭和 identity mismatch 则必须显式清理 canonical entry。
-
-Scene provider 的 `MFSceneSessionRuntimeProbe` 与 OwnerHandoff controller 的 `MFSceneOwnerHandoffRuntimeProbe` 已成为独立编译单元，分别拥有只读 ABI/value observation；`MFSmallWindowSurfaceProbe` 独立拥有 Shell 的 bounded layer/presentation/surface readback，并沿内部 view/layer 路径传播 ancestor visibility；Scene/session 资源、hook predecessor、owner transaction、staging root reveal、UIKit mutation 和异步生命周期仍由原 owner 持有。这样拆的是可验证的 observation ownership，不是把同一组 UIKit 可变状态复制到多个 Presenter。
+## 2. `%ctor` 进程分派（`Tweak.xm`）
 
 ```text
-用户意图
-  → Root role plan / request outcome
-  → Worker exact Scene/handle/process resolution
-  → OpenTransaction / Provider / OwnerHandoff
-  → HostedSession + Surface readiness
-  → Presenter Shell / VisualTransition
-  → Registry stable role commit
+任意被注入进程
+ ├─ 非 iOS 17.1.1 → 记录日志后直接返回（fail-closed）
+ ├─ MFPrepareFactoryResetForProcess(bundle)          ← 所有进程都会执行
+ │
+ ├─ 非 SpringBoard：
+ │   ├─ QQ 通知扩展      → MFQQNotificationServiceIdentityProbe installIfPossible；返回
+ │   ├─ 微信通知扩展     → MFWeChatNotificationServiceIdentityProbe installIfPossible；返回
+ │   ├─ 设置 App         → 只启用 MFSettingsIconHooks（PSTableCell 图标）；返回
+ │   ├─ 普通 UIKit .app  → MFAppSceneStatePublisher / MFAppLifecycleDiagnostics /
+ │   │                     MFKeyboardClientRuntime + UIKit 键盘 hooks
+ │   ├─ 非 com.apple.* 的 .app → MFForegroundBarrageClient（弹幕客户端）
+ │   └─ 按 bundle 选择会话运行时：
+ │        微信 → MFWeChatQuickReplyProbe；QQ / 抖音 → MFPlatformQuickReplyRuntime
+ │
+ └─ SpringBoard：
+     ├─ MFCameraAccessState 注册 provider，并发布空 scope
+     ├─ MFExternalApplicationDiagnostics 安装 SBMainWorkspace / SpringBoard 打开应用 hooks
+     ├─ MFBarrageEventBridge startSpringBoardServer   ← 实际启动的是全局 IPC 端口 com.xcode.meiflow.ipc
+     ├─ 设置弹幕全屏资格 provider = MFSmallWindowService allowsFullscreenBarrage…
+     ├─ MFPlatformQuickReplyTransport startSpringBoardServerState（三个平台端口）
+     ├─ MFQuickSessionDockCoordinator / MFKeyboardCarrierController start
+     ├─ %hook BBServer publishBulletin / SBNotificationBannerDestination / _UIKeyboardLayerHostView
+     └─ 2 秒后：MFSmallWindowService start → 设置 MFNativeApplicationRouter → 再次安装外部应用 hooks
 ```
 
-Lightweight、Mini、EdgeHidden 是独立角色，各自最多一个；Registry 的浮动记录总上限由实现限制为 3。底层记录按 bundle key 保存，因此同一 App 当前只能有一个 Session/浮窗记录，不能表达多 Scene 或多账号并存。WorkspaceFull retained 不占浮动槽位。计划、视觉状态、系统 owner、Surface readiness 和业务会话到达是不同事实，不能互相替代。
+另有两个 `__attribute__((constructor))`，不经过 `%ctor`：
 
-Direct Cold 的启动占位不是 MeiFlow 自绘卡片。`MFIOS17SceneSessionProvider` 使用目标 Scene handle 建立临时 `SBSceneView`，请求其 SpringBoard placeholder provider 返回 UIView；临时 SceneView 在进程发射前失效，返回的 View 禁止交互并由 Shell 暂时承载。系统 provider 内部使用 LaunchScreen 表示还是其他恢复表示不由本项目决定，文档不能写死。若 interface orientation 与物理 display 尚未形成稳定 basis，但 Direct Cold、物理 display 横屏、UIKit display→root mapping 可解析且 landscape geometry 有效，Presenter 只为视觉壳体采用 provisional landscape workspace；portrait-local root canvas 本身不是否决理由，Surface/input/owner 的稳定合同仍不放宽。
+- `MFDiagnosticIdentityReporter.m`：编进主 dylib、Camera dylib 和设置 bundle，在每个被注入进程注册 `com.xcode.meiflow.diagnostics.identity-request` 监听，收到后打印本进程的构建身份。
+- `MFCameraDaemon.m`：仅在 `mediaserverd` 中安装相机资格 hook。
 
-## 当前动画接线
+## 3. 目录与模块职责
 
-轻量白条由 [`MFSystemLightweightGestureRecognizer`](../SmallWindow/Interaction/MFSystemLightweightGestureRecognizer.m) 负责触点归属和方向候选；[`MFSmallWindowShellPresenter.m`](../SmallWindow/Presentation/MFSmallWindowShellPresenter.m) 负责 source/target pose、动态行程、tracking progress、释放判定和 driver 接续；Root/worker 负责最终角色提交。Lightweight 的稳定输入合同要求 lightweight/bottom-double-tap owner 且 Mini target 为空，不要求 Mini owner；MiniShield 才要求 Mini owner。历史动画诊断见[动画合同](history/ANIMATION-DIAGNOSTICS-2026-09-11.md)，不覆盖当前候选的设备验收边界。
+数量为 `Makefile` 实际编译的文件；`.inc` 被 `#include` 进单个 `.m`，不是独立编译单元。
 
-FullscreenShrink 使用独立 recognizer、`MFSmallWindowInteractiveShrink` 和相同的 VisualTransition 进度域；手势输入不直接决定 Registry 角色，Service 仍需核对当前 bundle、generation 和 owner。
+| 目录 | 编译文件 / 行数 | 实际职责 |
+| --- | --- | --- |
+| `Runtime/` | 13 / 3,219 | 全局 IPC（`MFInterprocessBridgeCore`）及其窄封装（Scene / Keyboard bridge）、系统版本门槛、恢复出厂、键盘客户端、相机资格、原生跨 App 打开路由、若干诊断 hooks；共享头 `MFConstants.h`（跨进程标识）、`MFSandboxProfile.h`（libSandy 加载） |
+| `Runtime/Diagnostics/` | 主 dylib 只编 1 个 | 诊断服务与设置页共用的路径、会话存储、归档、日志源；仅 `MFDiagnosticIdentityReporter` 进入主 dylib |
+| `Barrage/` | 7 / 1,133 | 通知弹幕：SpringBoard 发布 → App 内绘制；另含与弹幕无关的 `MFAppSceneStatePublisher`（App → SpringBoard 的 Scene/几何上报） |
+| `QuickReply/` | 56 / 24,133（另 8 个 `.inc` 5,164 行） | 微信 / QQ / 抖音的会话清单、头像、未读、原生导航，SpringBoard 端存储与 Dock UI，通知身份解析 |
+| `SmallWindow/Core` | 16 / 3,630 | Coordinator 状态机、SessionRegistry 角色槽位、OpenTransaction、各类纯 C 策略、SurfaceLease |
+| `SmallWindow/Geometry` | 18 / 2,380 | 显示基准、方向、轻量 / Mini / 横屏工作区布局、输入合同等几何计算（大多纯 C） |
+| `SmallWindow/Scene` | 24 / 21,335 | 真实 Scene 获取与交接：iOS17 provider、existing provider、prepared-receiver provider、OwnerHandoff、Task 生命周期 hooks、Workspace 路由观察、方向探测 |
+| `SmallWindow/Presentation` | 7 / 8,316 | 小窗壳体 `MFSmallWindowShellPresenter`、键盘承载 `MFKeyboardCarrierController`、远程 Surface 容器、视觉过渡 |
+| `SmallWindow/Interaction` | 13 / 8,173 | Launcher（小熊猫 / 边角手势）、更多面板、应用目录、系统级手势、通知下拉开窗、微信 / QQ 通知身份遍历 |
+| `SmallWindow/Service` | 8 / 4,290（另 20 个 `.inc` 13,204 行） | 根编排 `MFSmallWindowService`、Router / Worker / WorkerExecution、`MFSmallWindowEnvironment`（SpringBoard 私有 API 与偏好读写集合）、报告存储、锁屏状态 |
+| `prefs/` | 5 个自有 `.m` | 设置根页、会话黑名单页、QQ/微信黑名单实时预览客户端、诊断设置与客户端 |
+| `Diagnostics/` | 2 + 3 共用 | 诊断服务进程 `main.m`（CFMessagePort 服务、launchctl 安装）和 `MFNativeLogStream`（LoggingSupport 日志流） |
 
-`MFSmallWindowVisualTransition` 是可接续的单一 pose writer。手指拖动期间写 tracking pose，释放后用有符号速度 spring settle；系统 Workspace animator 没有在当前代码中被复制或直接接管。全屏交接还会读取当前 activeSession 的 presentationReadiness 后再清理浮动 host；此读数不是系统目标 Surface 首帧已呈现的证明。
+2026-10-12 清理后，产品目录内没有未编译的源文件、未被 include 的 `.inc` 或无调用方的编译单元（清理记录见审查报告 §11）。跨进程标识（三平台 bundle id、偏好域、端口、libSandy profile、IPC 通知名）统一定义在 `Runtime/MFConstants.h`；libSandy 加载统一在 `Runtime/MFSandboxProfile.h`。
 
-进入 Mini 与已经处于 Mini 后的自由拖动是两种几何语义。横屏 Lightweight→Mini、初始 Mini 和白条预览使用同一个 top-entry target，物理 Y 为安全区顶部加 Mini 半高和 12 pt；pending/persisted/current side 仍决定左或右。通用 `compactCenterForLeft:preferredPhysicalY:` 继续保留已有 Mini 的 Y。Router 在四个既有 Mini 回滚点显式设置一次性 `RestoreExistingMini` disposition，Presenter 同步消费并清除，因此取消、拖动、Edge 恢复和失败回滚不会被错误吸回顶部，之后的普通 fresh entry 仍回到上角。
+## 4. 进程间通信
 
-## QuickReply、Barrage 和媒体
+### 4.1 全局端口 `com.xcode.meiflow.ipc`（`Runtime/MFInterprocessBridgeCore.m`）
 
-- Runtime、Barrage、Scene 和 Keyboard 共用 `com.xcode.meiflow.ipc` 底层 CFMessagePort，以 message ID 和状态域隔离；PlatformQuickReplyTransport 才是按平台分开的端口组。
-- 微信、QQ、抖音共用 Dock 显示外壳，但各自的 inventory、identity、unread、native route 和空列表语义保持隔离。
-- `processGeneration` 只表示当前 App 进程代际；源码没有现役多账号切换隔离合同。
-- QuickReply visible-surface、Scene publisher、Barrage 共用 `Runtime/MFSceneHostSelection.h` 的结构化 `MFSceneHostSelectionResult`；结果同时携带 Scene/window identity、key/fallback 计数、ambiguity 和失败原因。多个 active key window 或（没有唯一 key 时）多个 normal fallback 统一 fail-closed，不按枚举顺序猜测。QQ remote-notification passive probe 与 GlobalDock activation 仍有自己的被动/导航 surface chooser，不能把它们描述成已经完全共用该规则。
-- Barrage 只在系统确认的目标 App 全屏横屏资格成立时渲染，不创建第二个 App window。
-- `MeiFlowCamera` 从 SpringBoard 当前有效范围读取相机资格；不以文件存在或旧缓存代替实时状态。
-- Barrage 在资格撤销、竖屏、窗口替换或 geometry invalidation 时 fail-drop 并清空队列；暂时没有 host 时只清视觉、保留事件最多 3 秒并重试，超时后丢弃。这不是无限期的旋转后重试。
-- 微信 identity 读取集中在 `MFWeChatIdentityReader.h`；inventory 把 native membership 与 display readiness 分开，contact/avatar 暂未 ready 时内部保留 metadata-only membership 并继续有界 generation-bound 启动轮次。`avatarUnavailableCount > 0` 会使 display projection 判定为未就绪并驱动 inventory retry，但 Producer 仍可提交 metadata-only items，activation 能力仍由 native route readiness 决定；约 3 秒 retention/invalidate 只针对 invalid native candidates。通知 lookup 的 in-flight/confirmed-empty 返回 `not-found` 等待更高 revision，never-ready/confirmed-unavailable 仍返回 `not-ready`。
-- 抖音 `MFDouyinInventoryRefreshPolicy` 以 requested/active/committed revision 管理 bootstrap 后的稳态全量刷新。native update 不再因首次 full success 被忽略；steady refresh 不发布 prefix 半成品，只有 final-full 或具备历史 full-commit 证据的 authoritative-empty 才收敛 Store。
-- QuickReply 的 `MFQuickReplyRuntimeValueProbe` 独立编译 identity/string/URL 归一化、头像视觉细节/编码、占位图等无状态策略；`MFPlatformQuickReplyHookCoordinator` 独占 hook/original IMP/admission，`MFPlatformQuickReplyRuntime` 只保留私有 ABI reader 和 QQ/抖音 session/pipeline mutable state。
-- Shell 的 `MFSmallWindowSurfaceProbe` 独立编译 token、layer snapshot、presentationView ABI 读取、可见几何和 client-surface evidence；Presenter 仍是唯一的 window/gesture/transition mutation owner。
-- SpringBoard diagnostics 使用 `installHooksIfNeeded` 表达两阶段、可重试的 hook 安装；`setNativeRouter` 只负责绑定 router，不再用一个含义宽泛的 `start` 名称代表两个阶段。
+SpringBoard 创建本地 `CFMessagePort`；App、`mediaserverd` 作为客户端。推送靠 Darwin 通知唤醒，数据靠客户端主动请求。
 
-模块职责和源码入口见 [`SmallWindow/README.md`](../SmallWindow/README.md)、[`QuickReply/README.md`](../QuickReply/README.md)、[`Barrage/README.md`](../Barrage/README.md)。
+| message ID | 方向 | 内容 | 上层封装 |
+| --- | --- | --- | --- |
+| 1 FetchEvents | App → SB 拉取 | 弹幕事件缓冲（最多 40 条、3 秒有效） | `MFBarrageEventBridge` / `MFForegroundBarrageClient` |
+| 2 PublishForegroundState | App → SB | 前台 Scene 身份、方向、尺寸、内容布局（≤4 KB） | `MFSceneStateBridge` / `MFAppSceneStatePublisher` |
+| 3 FetchKeyboardState | App → SB 拉取 | 键盘外置目标（bundle + scene + generation） | `MFKeyboardStateBridge` / `MFKeyboardClientRuntime` |
+| 4 PublishKeyboardFrame | App → SB | 键盘 frame | 同上 |
+| 5 FetchKeyboardDismissal | App → SB 拉取 | 拖动小窗时的收键盘请求 | 同上 |
+| 6 DiagnosticPulse | App → SB | 生命周期 / 相机 / URL 事件脉冲（白名单 19 种 reason） | `MFAppLifecycleDiagnostics` |
+| 7 CameraAccessState | mediaserverd → SB 拉取 | 当前允许后台用相机的 bundle 列表 | `MFCameraAccessState` |
 
-## 当前限制
+Darwin 通知：`com.xcode.meiflow.barrage-event`、`…barrage-revoke.<bundle>`、`…keyboard-state`、`…keyboard-dismiss`、`…foreground-state-request`。客户端在首次通信前通过 `dlopen` libSandy 并应用 `MeiFlow` profile 获得 mach-lookup 权限；该 profile 的 `AllowedProcesses` 为 `*`。
 
-源码、focused tests、Final 包和历史设备记录必须分层报告。当前机器的 Xcode license check、clang、完整 `tests/run.sh` 和 `./build.sh FINALPACKAGE=1` 均退出 0；单独的 `xcodebuild -checkFirstLaunchStatus` 返回 69 不是当前构建 blocker。340 包身份见 [`BASELINE.md`](BASELINE.md)；此前设备回执仍属于旧候选，不能外推为 340 loaded。横屏冷启动首帧、横屏 Mini 上角、host ambiguity、完整 Scene/Surface、方向输入、跨 App 返回和多 Scene 操作矩阵仍需继续执行。
+### 4.2 会话端口（`QuickReply/MFPlatformQuickReplyTransport.m`）
+
+SpringBoard 为每个平台创建一个服务端口，App 内运行时是客户端：
+
+| 端口 | 客户端进程 | libSandy profile | 协议 |
+| --- | --- | --- | --- |
+| `com.xcode.meiflow.quickreply.wechat.v2.ipc` | 微信、设置 | `MeiFlowQuickReplyWeChatV2` | live-v2：假名化条目 + revision + 黑名单预览 |
+| `com.xcode.meiflow.quickreply.qq.ipc` | QQ、设置 | `MeiFlowQuickReplyQQ` | live-v2 |
+| `com.xcode.meiflow.quickreply.douyin.ipc` | 抖音 | `MeiFlowQuickReplyDouyin` | 旧“records”协议：原始 identity + 昵称 + 头像字节，由 SpringBoard 落盘 |
+
+SpringBoard 下发命令时发 Darwin `com.xcode.meiflow.platformquickreply.command`，客户端随后拉取；服务端就绪时发 `…server-ready`。命令种类包括会话激活、通知身份挑战解析、未读同步，均带 TTL、nonce、processGeneration 与 ACK。
+
+旧 WeChat 传输及其 `MeiFlowQuickReply.plist`（端口 `com.xcode.meiflow.quickreply.ipc`）已于 2026-10-12 删除。
+
+### 4.3 诊断端口
+
+`com.xcode.meiflow.diagnostics.ipc` 由 `meiflow-diagnostics` 创建，只允许设置 App 通过 `MeiFlowDiagnostics` profile 访问。操作：`status / start / stop / reports / report / read / delete`。状态变化通过 `notify_post("com.xcode.meiflow.diagnostics.changed")` 通知设置页。
+
+### 4.4 Darwin 通知（偏好与控制）
+
+| 名称 | 发出方 | 接收方 |
+| --- | --- | --- |
+| `com.xcode.meiflow/preferences.changed` | 设置页 | SmallWindowService（重载 Launcher、键盘外置、关闭全部窗口）、AppCatalog、Dock 偏好 |
+| `com.xcode.meiflow.pseudonym-preferences.changed` | 黑名单 / 固定操作 | Dock 协调器 |
+| `com.xcode.meiflow.factory-reset.request` → `…factory-reset.clients` | 设置页 → SpringBoard → 三个会话 App | SpringBoard 清理存储；会话 App 清理 defaults 后 `_exit(0)` |
+| `com.apple.springboard.lockstate` | 系统 | SmallWindowService、Launcher |
+
+## 5. 持久化
+
+| 位置 | 写入方 | 内容 |
+| --- | --- | --- |
+| CFPreferences 域 `com.xcode.meiflow` | 设置页、SpringBoard | 用户开关、弹幕参数、`SmallWindowGeometry.Global.*` / `SmallWindowGeometry.<bundle>.*` 位置与尺寸、`SmallWindowAppCatalog` 快捷栏、Dock 固定 / 黑名单（handle 版）、重置状态 |
+| `/var/mobile/Library/Preferences/com.xcode.meiflow.production-report.plist`、`…production-history.plist` | `MFSmallWindowReportStore` | 小窗操作报告与历史（串行队列，50 ms 合并） |
+| `/var/mobile/Library/Preferences/com.xcode.meiflow.camera-state.plist` | `MFCameraAccessState publishEntries` | 相机 scope 副本；实际读取走 IPC，文件只被诊断归档收集 |
+| `…/Application Support/MeiFlowQuickReplySpringBoard/sessions-{v2,qq-v1,douyin-v1}.plist` | `MFQuickReplySpringBoardStore` | 旧协议会话记录：opaqueHandle、internalUsername、昵称、头像、activationCount、未读；实际只有抖音在用 |
+| 假名偏好（`MFQuickReplyPseudonymPreferences`） | Dock / 设置页 | QQ、微信按 pseudonym keyID 绑定的固定与黑名单 |
+| App Group `meiflow-{qq,wechat}-notification-identity-v1.bin` | 两个通知扩展 | 通知身份信封，供 App 解析 SpringBoard 发出的身份挑战 |
+| `/var/mobile/Library/Logs/MeiFlowDiagnostics/` | 诊断服务 | 诊断会话：原始日志、索引、状态、快照 |
+| `/var/mobile/MeiFlow-<ver>-launch-contrast-report.plist` | 旧版本 `MFNormalAppLaunchObserver`（已删除） | 历史启动对照报告；重置仍会清理残留文件 |
+
+## 6. SmallWindow 运行结构
+
+### 6.1 对象关系
+
+```text
+MFSmallWindowService (sharedService, routerMode = YES)   ← 根编排
+ ├─ MFSmallWindowRouter          60 个属性的状态容器：Worker 表、待处理队列、全局过渡、锁屏恢复见证……
+ │   ├─ MFSmallWindowSessionRegistry   每 bundle 一条记录；Lightweight / Mini / EdgeHidden 各 1 槽，上限 3
+ │   └─ workersByBundle → MFSmallWindowWorker
+ │          ├─ MFSmallWindowSessionContext   98 个属性的 bundle 局部状态（含十余个 generation 计数）
+ │          ├─ MFSmallWindowWorkerExecution  身份校验、Presenter 替换、报告转发
+ │          ├─ MFIOS17SceneSessionProvider
+ │          └─ serviceFacade = 另一个 MFSmallWindowService 实例 (routerMode = NO)
+ │                                ↑ 同一个类以“worker 模式”承担 bundle 级开窗流程
+ ├─ MFSmallWindowLauncherController   小熊猫 / 边角 / 更多面板入口
+ └─ MFSmallWindowReportStore
+Context.coordinator → MFSmallWindowCoordinator（Closed/Opening/Lightweight/Mini/EdgeHidden/Closing）
+                        ├─ id<MFSceneSessionProviding>   iOS17 / Existing / SurfaceHandoff(prepared receiver)
+                        └─ id<MFSmallWindowPresenting>   MFSmallWindowShellPresenter
+```
+
+`MFSmallWindowService` 的 20 个 `.inc`（Router、OpenPipeline、SurfaceReadiness、FullscreenHandoff、BootstrapHandoff、ColdBootstrapHandoff、UnderlayHandoff、ExternalHandoff、RoleContracts、RoleInteraction、RolePresentation、Close、OpenFailure、LockRecovery、Lifecycle、Reporting、NotificationOutcome、NativeApplication、Diagnostics、BootstrapWorkspaceLaunch）都编进同一个类，同时服务根实例与 worker 实例，方法内部用 `self.routerMode` 区分（共 58 处）。
+
+### 6.2 打开流程（简化）
+
+1. 入口：`openBundleIdentifier:fromSource:`。来源枚举有 5 种，实际使用 4 种：边角手势、小熊猫、通知下拉、外部 App 打开；`Barrage` 来源从未被使用。
+2. 根实例 `admitApplicationBundleIdentifier`：检查 `SmallWindowEnabled`、锁屏、Switcher、全局过渡；忙时进入 `pendingOpenRequests` / `pendingLauncherIntent`。
+3. `SessionRegistry selectionPlanForBundleIdentifier` 得出“聚焦已有 / 新建 / 替换轻量 / 替换 Mini / 原子交换”。
+4. 取得或创建该 bundle 的 Worker，调用 worker 实例的 `performOpenBundleIdentifier`。
+5. `resolveOpenOwnerForBundleIdentifier`：多次采样前台 App（最多 5 次、间隔 40 ms），再由纯函数 `MFSmallWindowResolveOpenRoute` 选择路线：
+   `DirectSystemScene`、`DirectExistingScene`、`DirectColdScene`、`ExactOwnerHandoff`（全屏 → 浮窗）、`CrossAspectBootstrapHandoff`、`CrossAspectColdBootstrapHandoff`。
+6. `continueOpeningBundleIdentifier` → `Coordinator openRequest` → provider `prepareSessionForRequest` 返回 `id<MFHostedSceneSession>` 与宿主视图。全屏 → 浮窗在准确源已捕获时先通过 prepared handler 挂载未激活接收视图，再激活（353 路线）。
+7. `ShellPresenter` 挂载 / 揭示宿主视图；`SurfaceReadiness` 用 App 通过 IPC 上报的前台样本确认准确 Scene 已按目标方向布局。
+8. 记录提交为 Lightweight（或 Mini），写报告，发布键盘外置与相机 scope，刷新弹幕资格。
+
+### 6.3 角色变化与关闭
+
+- Mini ↔ Lightweight / EdgeHidden：`RoleInteraction` + `RolePresentation`，保留同一 `activeSession`，只改 pose 与输入归属；`SessionRegistry exchangeInteractiveRecord…` 原子提交。
+- 浮窗 → 全屏：`FullscreenHandoff.inc` 先放大 live 内容，再发系统激活，轮询 Workspace 所有权；成功后记录变为 `workspaceFullRetained`，不占浮动槽位。
+- 普通关闭：`Close.inc`，按保留策略后台化或保留准确实例；关闭开关（`SmallWindowEnabled = NO`）会关闭全部记录。
+- 锁屏恢复：`LockRecovery.inc` 维护“见证”对象，解锁后核对同一 Scene/handle/process 再解冻。
+
+### 6.4 输入与手势
+
+系统级手势识别器经 `SBSystemGestureManager` 注册：`MFSystemCornerPanGestureRecognizer`（竖屏左右下角呼出 Launcher）、`MFFullscreenShrinkGestureRecognizer`（全屏 App 斜滑缩成 Mini）、`MFSystemMiniGestureRecognizer`（Mini 唯一输入 owner）、`MFSystemLightweightGestureRecognizer`、`MFSystemMorePanelDismissGestureRecognizer`。键盘：开启“下沉键盘”后，`MFKeyboardCarrierController` 把轻量窗口所属 Scene 的键盘 layer host 移到同 Scene 的兄弟窗口，App 内 `MFKeyboardClientRuntime` 改写键盘参考尺寸与遮挡高度。
+
+## 7. QuickReply 运行结构
+
+```text
+                 SpringBoard                                         App 进程
+ ┌──────────────────────────────────────────┐     ┌────────────────────────────────────────────┐
+ │ MFPlatformQuickReplyTransport（服务端）     │◀───▶│ 微信：MFWeChatQuickReplyProbe               │
+ │  ├─ 每平台 ServerState、待处理命令、挑战表     │     │   ├─ MFWeChatSessionInventoryProbe（清单）   │
+ │  └─ 抖音：MFQuickReplySpringBoardStore 落盘  │     │   ├─ MFWeChatLiveDisplayProducer（live-v2）  │
+ │ MFQuickSessionDockCoordinator（每平台一个）   │     │   ├─ MFWeChatUnreadEventProbe（未读）        │
+ │  ├─ Projection：黑名单 → 1 个固定 → 原生顺序   │     │   └─ MFWeChatSourceRelativeRouter（导航）    │
+ │  └─ 通过 MFQuickSessionDockHosting 挂到 Shell │     │ QQ / 抖音：MFPlatformQuickReplyRuntime        │
+ │ MFNotificationSmallWindowController          │     │   ├─ HookCoordinator（列表 / 头像 / 选择 hooks）│
+ │  （位于 SmallWindow/Interaction）             │     │   ├─ QQ：live-v2 + 假名；GlobalDockActivation │
+ └──────────────────────────────────────────┘     │   └─ 抖音：records + prefix/final-full 收敛     │
+                                                   └────────────────────────────────────────────┘
+ 通知扩展（QQ / 微信）：hook didReceiveNotificationRequest → 把身份信封写入 App Group
+```
+
+- Dock 点击：`requestSelectionForHandle` → Shell `prepareForUserConversationSelection` → Transport `enqueueActivation` → App 原生导航 → ACK。插件不发送消息，输入和发送由原 App 完成。
+- 通知下拉：`SBNotificationBannerDestination` hook → 判断下拉手势、解锁、开关 → 微信 / QQ 从通知对象遍历出候选 token 注册“身份挑战”，抖音按 thread id 查 opaque handle → `openNotificationBundleIdentifierIfAdmissible:conversationIdentifier:goal:outcomeHandler:` → 小窗提交后发送通知激活命令 → App 用通知扩展写入的信封解析出具体会话。
+- 新通知：`BBServer publishBulletin` hook 同时驱动通知未读标记（`observePublishedBulletin`）和弹幕。
+
+## 8. Barrage、相机、外部应用路由
+
+- **弹幕**：`Tweak.xm` 的 `MFLogBulletin` 过滤 4 个来源（微信、QQ、抖音、抖音极速版），跳过只进通知中心和加载前的通知，每条通知同步读取 7 个弹幕偏好，打包进事件，经 IPC 缓冲。前台 App 的 `MFForegroundBarrageClient` 拉取，`MFBarrageController` 在该 App 现有窗口上加不可交互的覆盖层绘制（最多 3 条轨道）。SpringBoard 用 `allowsFullscreenBarrageForBundleIdentifier` 判定系统全屏横屏资格，资格撤销时发 `barrage-revoke.<bundle>`。
+- **相机**：SpringBoard 在小窗角色变化时发布允许 bundle（轻量 / Mini，以及 30 秒内的 opening）。`mediaserverd` 中的 hook 改写 `FigCaptureClient{Session,ApplicationState}MonitorClient hasBackgroundCameraAccess`：每次调用都同步 IPC 询问 SpringBoard（超时各 0.1 s），允许则返回 YES，否则走原实现。
+- **外部应用打开**：`MFExternalApplicationDiagnostics` hook `SBMainWorkspace` 三个打开应用入口、`_openURLCore…`、`_executeApplicationTransitionRequest:`、`_handleUserActionRequest…` 等；其中 `_executeApplicationTransitionRequest:` 交给 `MFNativeApplicationRouter`，在“小窗内 App 打开另一 App”时把目标也放进小窗或调整全屏交接。`MFWorkspaceRouteObserver`（SmallWindow/Scene）对同样三个打开入口另装一套 hook 用于路由观察。
+
+## 9. 设置页与诊断
+
+- 根页 `Root.plist` + `MFRootListController`：弹幕 4 项、小窗 3 个开关、横屏位置恢复、下沉键盘、通知下拉开窗、会话黑名单、重置、诊断开关与报告。
+- 黑名单页 `MFConversationBlacklistPlatformsController`：QQ / 微信经 SpringBoard 会话端口获取实时预览；抖音直接读取 SpringBoard 的 `sessions-douyin-v1.plist`。
+- 诊断：设置页 `MFDiagnosticSettingsUI` / `MFDiagnosticClientTransport` ↔ `meiflow-diagnostics`。开始后通过 LoggingSupport 采集全部进程统一日志，停止时排空并归档；导出在设置侧按分块读取并打 ZIP64 包。无时长、字节、数量配额，不自动删除。
+
+## 10. 模块依赖（引号 import 统计）
+
+| 方向 | 次数 | 代表 |
+| --- | ---: | --- |
+| SmallWindow → QuickReply | 12 | Service 直接调用 `MFPlatformQuickReplyTransport`、`MFQuickSessionDockCoordinator`；通知开窗控制器内含三平台身份逻辑 |
+| SmallWindow → Runtime | 16 | Scene / Keyboard bridge、Camera、NativeRouter |
+| QuickReply → SmallWindow | 1 | `MFQuickSessionDockView` → `MFSmallWindowAccessoryLayout.h` |
+| SmallWindow → Barrage | 1 | Service 刷新弹幕资格 |
+| prefs → QuickReply | 7 | 直接编译 Store / Preferences / LivePreview 源文件 |
+| SmallWindow 子目录 → `Service/MFSmallWindowEnvironment.h` | 约 20 | Scene 10、Interaction 7、Presentation 2、Core 1 |
+
+SmallWindow 内部 Core、Scene、Presentation、Service 之间存在双向引用（Core → Presentation / Service，Scene → Presentation / Service，Presentation → Service / Interaction），目录分层并不对应依赖方向。详细评估见审查报告 §5。

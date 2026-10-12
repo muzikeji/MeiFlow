@@ -1,5 +1,4 @@
 #import <Foundation/Foundation.h>
-#import "MFQuickReplyTransport.h"
 #import "MFQuickReplyPseudonymPreferences.h"
 #import "MFQuickReplyDockPreferences.h"
 #import "MFPlatformQuickReplyTransport.h"

@@ -1,0 +1,145 @@
+#import <Foundation/Foundation.h>
+#import <objc/runtime.h>
+#import <objc/message.h>
+#import "Runtime/MFNativeApplicationRouter.h"
+#include <assert.h>
+#include <string.h>
+/* HELPERS */
+enum {MFWorkspaceHandoffDirectionSmallWindowToFullscreen=1,
+    MFWorkspaceHandoffPhaseRequestIssued=1,MFWorkspaceHandoffPhaseRequestMethodReturned=2,
+    MFSystemLockStateResolutionUnlocked=1};
+static BOOL unlocked=YES;
+static NSInteger MFResolveSystemLockState(void *details){(void)details;return unlocked?1:0;}
+@interface Scene:NSObject
+@property(strong) id clientProcess;
+@property(copy) NSString *identifier;
+@end
+@implementation Scene @end
+@interface SceneHandle:NSObject @property(strong) Scene *sceneIfExists; @end
+@implementation SceneHandle @end
+@interface App:NSObject @property(copy) NSString *bundleIdentifier; @end
+@implementation App @end
+@interface Entity:NSObject
+@property(strong) SceneHandle *sceneHandle;
+@property(strong) App *application;
+@property(strong) id actions;
+@end
+@implementation Entity @end
+@interface SBWorkspaceApplicationSceneTransitionContext:NSObject
+@property(strong) id applicationSceneEntities;
+@property(nonatomic,getter=isBackground) BOOL background;
+@property(nonatomic,getter=isAnimationDisabled) BOOL animationDisabled;
+@property NSUInteger animationSets;
+@property BOOL throws,ignores;
+@end
+@implementation SBWorkspaceApplicationSceneTransitionContext
+- (void)setAnimationDisabled:(BOOL)value {
+    self.animationSets++;
+    if(self.throws)[NSException raise:@"fixture" format:@"setter failed"];
+    if(!self.ignores)_animationDisabled=value;
+}
+@end
+@interface Request:NSObject @property(strong) id applicationContext; @end
+@implementation Request @end
+@interface MFWorkspaceHandoffTransaction:NSObject
+@property(copy) NSString *handoffIdentifier,*targetBundleIdentifier,*expectedSceneIdentifier;
+@property(strong) id expectedScene,expectedHandle,expectedClientProcess;
+@property NSUInteger generation,direction,phase;
+@property(strong) NSDate *requestIssuedAt;
+@property BOOL nativeAnimationPolicyConsumed;
+@property(copy) NSDictionary *nativeAnimationPolicyDecision;
+@end
+@implementation MFWorkspaceHandoffTransaction
+- (NSDictionary *)diagnosticSnapshot{return self.nativeAnimationPolicyDecision ?: @{};}
+/* POLICY */
+@end
+@interface Presenter:NSObject @property BOOL liveFullscreenPresentation,fullscreenVisualReady; @end
+@implementation Presenter @end
+@interface Coordinator:NSObject @property(strong) id activeSession; @end
+@implementation Coordinator @end
+@interface MFSmallWindowSessionContext:NSObject
+@property(strong) MFWorkspaceHandoffTransaction *activeWorkspaceHandoff;
+@property(strong) Presenter *presenter;
+@property(strong) Coordinator *coordinator;
+@property NSUInteger workspaceHandoffGeneration;
+@property BOOL sceneDestructionInvalidated;
+@end
+@implementation MFSmallWindowSessionContext @end
+@interface MFSmallWindowService:NSObject<MFNativeApplicationHosting>
+@property BOOL routerMode,started;
+@property(strong) MFSmallWindowSessionContext *context;
+@property(weak) MFSmallWindowService *router;
+@property(strong) NSMutableDictionary *workersByBundle;
+@property(strong) NSDictionary *lastDecision;
+@property NSUInteger externalOpenCalls;
+@end
+@implementation MFSmallWindowService
+- (BOOL)acceptsNativeApplicationSource:(NSString*)s target:(NSString*)t{(void)s;(void)t;return NO;}
+- (NSDictionary*)nativeRoutingStateForBundleIdentifier:(NSString*)b{(void)b;return nil;}
+- (NSArray*)nativeRoutingSourceCandidates{return @[];}
+- (BOOL)openExternalApplicationBundleIdentifier:(NSString*)b outcomeHandler:(void(^)(NSDictionary*))h{(void)b;(void)h;self.externalOpenCalls++;return NO;}
+- (void)cancelExternalApplicationRequestIdentifier:(NSString*)i{(void)i;}
+- (void)closeNativeRoutingState:(NSDictionary*)s{(void)s;}
+- (void)recordReportEvent:(NSString*)event details:(NSDictionary*)details terminal:(BOOL)terminal{(void)event;(void)terminal;self.lastDecision=details[@"nativeAnimationPolicy"];}
+/* HOST */
+@end
+static void WrongSetter(id self,SEL cmd,NSInteger v){(void)self;(void)cmd;(void)v;}
+static void WrongGetter(id self,SEL cmd){(void)self;(void)cmd;}
+int main(void){@autoreleasepool{
+    NSArray *cases=@[@"exact",@"set-entities",@"duplicate",@"already-disabled",@"scene",@"handle",@"process",@"scene-name",@"bundle",@"source",@"payload",@"actions",@"ambiguous",@"background",@"expired",@"phase",@"unissued",@"locked",@"generation",@"not-fullscreen",@"visual-not-ready",@"invalidated",@"throws",@"ignored",@"bad-setter",@"bad-getter"];
+    Class badSetter=objc_allocateClassPair(SBWorkspaceApplicationSceneTransitionContext.class,"BadAnimationSetter",0);
+    class_addMethod(badSetter,@selector(setAnimationDisabled:),(IMP)WrongSetter,"v24@0:8q16");objc_registerClassPair(badSetter);
+    Class badGetter=objc_allocateClassPair(SBWorkspaceApplicationSceneTransitionContext.class,"BadAnimationGetter",0);
+    class_addMethod(badGetter,@selector(isAnimationDisabled),(IMP)WrongGetter,"v16@0:8");objc_registerClassPair(badGetter);
+    for(NSString *mode in cases){
+        Scene *scene=[Scene new];scene.identifier=@"sceneID:app.test-default";scene.clientProcess=[NSObject new];
+        SceneHandle *handle=[SceneHandle new];handle.sceneIfExists=scene;
+        Entity *entity=[Entity new];entity.sceneHandle=handle;entity.application=[App new];entity.application.bundleIdentifier=@"app.test";
+        Class cls=[mode isEqual:@"bad-setter"]?badSetter:[mode isEqual:@"bad-getter"]?badGetter:SBWorkspaceApplicationSceneTransitionContext.class;
+        SBWorkspaceApplicationSceneTransitionContext *native=[cls new];native.applicationSceneEntities=@[entity];
+        Request *request=[Request new];request.applicationContext=native;
+        MFWorkspaceHandoffTransaction *t=[MFWorkspaceHandoffTransaction new];t.handoffIdentifier=@"one";t.generation=7;t.phase=1;t.direction=1;t.requestIssuedAt=NSDate.date;
+        t.targetBundleIdentifier=@"app.test";t.expectedSceneIdentifier=scene.identifier;t.expectedScene=scene;t.expectedHandle=handle;t.expectedClientProcess=scene.clientProcess;
+        MFSmallWindowService *root=[MFSmallWindowService new],*worker=[MFSmallWindowService new];root.routerMode=YES;root.started=YES;
+        root.workersByBundle=[@{@"app.test":worker} mutableCopy];worker.context=[MFSmallWindowSessionContext new];worker.context.activeWorkspaceHandoff=t;worker.context.workspaceHandoffGeneration=7;
+        worker.context.coordinator=[Coordinator new];worker.context.coordinator.activeSession=[NSObject new];worker.context.presenter=[Presenter new];worker.context.presenter.liveFullscreenPresentation=YES;worker.context.presenter.fullscreenVisualReady=YES;
+        NSMutableDictionary *metadata=[@{@"source":@"com.apple.springboard",@"target":@"app.test",@"scheme":@"",@"actionCount":@0} mutableCopy];
+        unlocked=YES;
+        if([mode isEqual:@"set-entities"])native.applicationSceneEntities=[NSSet setWithObject:entity];
+        if([mode isEqual:@"scene"])handle.sceneIfExists=[Scene new];
+        if([mode isEqual:@"handle"]){entity.sceneHandle=[SceneHandle new];entity.sceneHandle.sceneIfExists=scene;}
+        if([mode isEqual:@"process"])scene.clientProcess=[NSObject new];
+        if([mode isEqual:@"scene-name"])scene.identifier=@"other-scene";
+        if([mode isEqual:@"bundle"])entity.application.bundleIdentifier=@"other.app";
+        if([mode isEqual:@"source"])metadata[@"source"]=@"other.app";
+        if([mode isEqual:@"payload"])metadata[@"scheme"]=@"weixin";
+        if([mode isEqual:@"actions"])entity.actions=@[[NSObject new]];
+        if([mode isEqual:@"ambiguous"])native.applicationSceneEntities=@[entity,[Entity new]];
+        if([mode isEqual:@"background"])native.background=YES;
+        if([mode isEqual:@"expired"])t.requestIssuedAt=[NSDate dateWithTimeIntervalSinceNow:-16];
+        if([mode isEqual:@"phase"])t.phase=3;
+        if([mode isEqual:@"unissued"])t.requestIssuedAt=nil;
+        if([mode isEqual:@"locked"])unlocked=NO;
+        if([mode isEqual:@"generation"])worker.context.workspaceHandoffGeneration=8;
+        if([mode isEqual:@"not-fullscreen"])worker.context.presenter.liveFullscreenPresentation=NO;
+        if([mode isEqual:@"visual-not-ready"])worker.context.presenter.fullscreenVisualReady=NO;
+        if([mode isEqual:@"invalidated"])worker.context.sceneDestructionInvalidated=YES;
+        if([mode isEqual:@"throws"])native.throws=YES;
+        if([mode isEqual:@"ignored"])native.ignores=YES;
+        if([mode isEqual:@"already-disabled"]){native.animationDisabled=YES;native.animationSets=0;}
+        BOOL beforeBackground=native.background;
+        MFNativeApplicationRouter *router=[[MFNativeApplicationRouter alloc]initWithHost:root];
+        __block NSUInteger executions=0;
+        BOOL(^execute)(id)=^BOOL(id r){assert(r==request);executions++;return YES;};
+        BOOL consumed=[router interceptTransitionRequest:request metadata:metadata execute:execute];
+        assert(!consumed && executions==0);execute(request);
+        BOOL expected=[@[@"exact",@"set-entities",@"duplicate",@"already-disabled"] containsObject:mode];
+        assert([worker.lastDecision[@"applied"] boolValue]==expected);
+        assert(native.background==beforeBackground&&executions==1&&root.externalOpenCalls==0);
+        if([mode isEqual:@"duplicate"]){assert(![router interceptTransitionRequest:request metadata:metadata execute:execute]);assert(native.animationSets==1);}
+        if(!expected && !native.throws && !native.ignores)assert(native.animationSets==0);
+        if(expected)assert(native.isAnimationDisabled);
+        if([mode isEqual:@"already-disabled"])assert(native.animationSets==0);
+        printf("PASS exact fullscreen animation policy: %s\n",mode.UTF8String);
+    }
+}return 0;}

@@ -1,47 +1,34 @@
 # SmallWindow
 
-SmallWindow 在 SpringBoard 承载真实 App Scene/remote Surface，管理 Lightweight、Mini、EdgeHidden 和 Workspace 全屏交接。它是通用小窗运行时；快捷 App catalog 只是 Launcher 的入口投影，不是 SmallWindow 的平台能力白名单。
+更新：2026-10-12。在 SpringBoard 中托管真实 App Scene，提供轻量 / Mini / 贴边三种浮动角色以及与系统全屏的双向交接。全部代码运行在 SpringBoard。
 
-## 代码分层
+## 子目录
 
-| 目录 | 当前责任 |
-| --- | --- |
-| `Core` | Request/Outcome、SessionRegistry、Coordinator、SurfaceLease、`MFSmallWindowIdentityValidator`、角色计划和操作代际 |
-| `Geometry` | 显示/物理坐标、方向、比例、输入分类、transition pose 的纯值策略 |
-| `Scene` | iOS 17/Existing provider、Scene owner/source 会合、真实资源 lease、task lifecycle |
-| `Presentation` | Shell、VisualTransition、remote Surface container、键盘承载和 pass-through |
-| `Interaction` | Launcher、MorePanel、通知小窗、系统手势、App catalog 和外部原生请求 |
-| `Service` | `MFSmallWindowRouter` root registry/queues/generation、`MFSmallWindowWorker` 单 bundle state/execution、`MFSmallWindowFacadeLookup` 兼容视图，以及保留跨边界协调的 Service façade |
+| 目录 | 编译文件 / 行数 | 主要类型 |
+| --- | --- | --- |
+| `Service/` | 8 / 4,290 + 20 个 `.inc` 13,204 | `MFSmallWindowService`（根编排，同类实例兼作每 bundle 的 worker 外观）、`MFSmallWindowRouter`（状态容器）、`MFSmallWindowWorker` / `WorkerExecution`、`MFSmallWindowFacadeLookup`、`MFSmallWindowEnvironment`（SpringBoard 私有 API + 偏好 + 遮挡状态）、`MFSmallWindowReportStore`、`MFSystemLockState` |
+| `Core/` | 16 / 3,630 | `MFSmallWindowCoordinator`（Closed → Opening → Lightweight / Mini / EdgeHidden → Closing）、`MFSmallWindowSessionRegistry`（角色槽位与计划）、`MFSmallWindowSessionContext`（bundle 局部状态）、`MFSmallWindowOpenTransaction`、`MFSmallWindowSurfaceLease`、开窗路线 / bootstrap 纯 C 策略 |
+| `Scene/` | 24 / 21,335 | `MFIOS17SceneSessionProvider`（主 provider）、`MFExistingSceneSessionProvider`、`MFSceneSurfaceHandoffSessionProvider` + Registry / Session（353 预挂载接收端）、`MFSceneOwnerHandoffController`（显示权交接）、`MFSceneTaskLifecycleBridge`（任务 / 过渡 hooks）、`MFWorkspaceRouteObserver`、`MFWorkspaceHandoffTransaction`、执行 / 显示 lease、方向探测 |
+| `Presentation/` | 7 / 8,316 | `MFSmallWindowShellPresenter`（壳体、姿态、白条、缩放、Dock 宿主、输入发布、内容布局、失败提示）、`MFKeyboardCarrierController`、`MFSceneSurfaceContainerView`、`MFSmallWindowVisualTransition` |
+| `Geometry/` | 18 / 2,380 | 显示基准、方向、轻量 / Mini / 横屏工作区布局、交互几何、输入合同（多为纯 C，可单测） |
+| `Interaction/` | 13 / 8,173 | `MFSmallWindowLauncherController`、`MorePanel`、`AppCatalog`、`QuickItemProvider`、系统手势识别器 ×5、`MFNotificationSmallWindowController`（通知下拉）、`MFWeChatNotificationIdentityProbe` |
 
-`MFSmallWindowIdentityValidator` 只负责无副作用的值比较和结构化失败原因；它不替代 Router 的 Registry、Surface、Presenter、Workspace owner 或业务 request gate。Scene provider、OwnerHandoff controller 和 Shell surface readback 已分别独立成编译单元：`MFSceneSessionRuntimeProbe`、`MFSceneOwnerHandoffRuntimeProbe`、`MFSmallWindowSurfaceProbe`。SurfaceProbe 的 descendant evidence 会传播内部 view/layer 祖先可见性，但不重复判断 staging root reveal。`MFSmallWindowWorkerExecution` 负责 bundle-local identity/Presenter/report command，`MFSmallWindowFacadeLookup` 只做从 typed Worker registry 派生的兼容投影；Presenter 的 UIKit mutation和 Service 的跨边界事务仍保留在唯一 owner。这是真实的 state/observation ownership 边界，不是把 `.inc` 机械搬成假对象。
+## 关键事实
 
-Router 跨 bundle 持有 Registry、角色计划、全局队列、retained tasks 和 generation；Worker 绑定单一 bundle 的 Context、Coordinator、Presenter 和 Workspace 事务。Service façade 的旧 `workersByBundle` 下标没有自己的 map，所有读写都投影回 Router typed registry。`retainedBackgroundTasks` 同样只有 Router 一份，Worker 属性只是同一 canonical map 的 façade；exact retained session 在 Worker teardown 后继续保留，普通关闭和 identity mismatch 则清理。Registry 当前以 `bundleIdentifier` 为键，因此一个 App 只有一个 Session/浮窗记录；多 Scene 或多账号并存不属于现行合同。
+- 角色上限：Lightweight / Mini / EdgeHidden 各 1，浮动记录总数 3；每 bundle 1 条记录；系统全屏保留的记录不占槽位。
+- 开窗路线（`MFSmallWindowResolveOpenRoute`）：DirectSystemScene、DirectExistingScene、DirectColdScene、ExactOwnerHandoff、CrossAspectBootstrapHandoff、CrossAspectColdBootstrapHandoff。
+- 三类事务分开：Mini ↔ 轻量（同一 activeSession，只改 pose / 输入）、浮窗 ↔ 系统全屏（显示权交接）、普通关闭（后台化 / 保留）。
+- 开窗成功以“App 通过 IPC 上报的准确前台样本已按目标方向布局”为准，而不是 provider 返回或视图存在。
 
-## 入口和角色合同
+## 已知结构问题
 
-```text
-Tweak.xm:%ctor
-  → SpringBoard MFSmallWindowService
-  → Root role plan / bundle worker
-  → Scene provider + owner/Surface readiness
-  → Shell / input lease
-  → stable role commit or explicit outcome
-```
+一类两角的 Service、Router 只存不管、Environment 被下层依赖、Interaction 内含三平台会话身份逻辑、Dock 绑定逻辑重复——详见 [审查 D1–D3、R10–R12](../docs/AUDIT-2026-10-12-CODE-REVIEW.md)。
 
-普通 Launcher、通知和系统原生跨 App 请求按当前 owner、Scene、generation、Surface readiness 和业务来源进入队列。Lightweight、Mini、EdgeHidden 各自最多一个；WorkspaceFull retained 不占浮动槽位。全屏缩小固定目标为 Mini；已有 Mini 先按角色计划退休，不能因此误触发 Home。已发出的系统调用不伪称可取消，视觉动画结束也不等于 Workspace owner 或 Surface 首帧完成。
-
-方向和显示方向分离：客户端内容几何、物理显示 basis 和当前角色分别验证；统一纯策略位于 `Geometry`，平台私有路由不参与方向推断。原生启动视图、Surface readiness、输入授权和最终 owner 提交是不同门槛。Lightweight 使用 lightweight/bottom-double-tap owner 且 Mini target 为空；MiniShield 才要求 Mini owner，不能把两个输入 owner 合并成同一 gate。Exact bundle/Scene/handle/process/generation/owner/phase 的纯值比较由 `MFSmallWindowIdentityValidator` 返回 typed failure result，各阶段仍保留自己的业务门槛。
-
-Direct Cold 的等待 UIView 由 SpringBoard Scene placeholder provider 返回。MeiFlow 不读取目标 App 的 LaunchScreen storyboard、不截图、不生成图标卡；只在目标进程发射前请求该系统 View、禁止其交互、放入 Shell，并在真实 client layer ready 后原位移除。display basis 未稳定但物理 display 已横屏、display→root mapping 可解析且 landscape geometry 有效时，纯策略允许视觉 Shell 先采用最终横屏 workspace；portrait-local root canvas 不被当成物理竖屏，输入、Surface 和 owner 仍按稳定合同 fail-closed。
-
-fresh Mini entry 与已存在 Mini 的拖动位置分离：横屏进入 Mini 和白条预览固定到物理左上/右上，侧别选择规则不变；Mini 出现后的自由拖动、取消、Edge 恢复和失败回滚继续保留当前纵向位置。回滚 restore disposition 是同步 one-shot，不会改变后续 fresh entry。
-
-## 通用 App 与验证
-
-App catalog 从当前可枚举的安装/快捷项中生成，按显示能力和安全准入投影；微信、QQ、抖音会话支持由 QuickReply 单独决定。Preferences 进程只安装设置图标 hook，不进入通用 UIKit Scene client；其他系统相机、扫一扫和 UIKit App 的小窗能力仍需通过明确的通用 Scene/FrontBoard 合同判定，不能按入口名称猜测。
+## 验证入口（项目根运行）
 
 ```sh
+sh tests/MFPreparedReceiver353Tests.sh
+sh tests/MFHandoffWorkspaceLifecycleTests.sh
+sh tests/MFFullscreenWorkspaceIssuanceTests.sh
 sh tests/run.sh
 ```
-
-当前源码、启动责任和 IPC 拓扑见 [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md)，业务合同见 [`../docs/BUSINESS-CONTRACTS.md`](../docs/BUSINESS-CONTRACTS.md)，历史设备和 ABI 资料见 [`../docs/history/`](../docs/history/)。离线检查不替代私有 Scene/FrontBoard ABI、远程 Surface 首帧、方向/输入或同候选设备 E2E。

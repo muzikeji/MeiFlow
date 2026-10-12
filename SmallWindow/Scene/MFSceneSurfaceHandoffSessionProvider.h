@@ -9,6 +9,8 @@ NS_ASSUME_NONNULL_BEGIN
 @interface MFSceneSurfaceHandoffSessionProvider : NSObject
     <MFSceneSessionProviding>
 
+@property (nonatomic, assign) BOOL preparesPresentationBeforeActivation;
+
 - (instancetype)init NS_UNAVAILABLE;
 - (instancetype)initWithExpectedScene:(id)scene
                          expectedHandle:(id)handle

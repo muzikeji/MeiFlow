@@ -14,13 +14,16 @@ enum {MFQuickSessionDockLayoutAxisVertical,MFQuickSessionDockLayoutAxisHorizonta
 - (void)setNeedsLayout;
 - (void)layoutIfNeeded;
 - (CGPoint)convertPoint:(CGPoint)point fromCoordinateSpace:(id)space;
+- (CGRect)convertRect:(CGRect)rect toCoordinateSpace:(id)space;
 @end
 @implementation UIView
 - (void)setNeedsLayout{}
 - (void)layoutIfNeeded{}
 - (CGPoint)convertPoint:(CGPoint)point fromCoordinateSpace:(id)space{(void)space;return point;}
+- (CGRect)convertRect:(CGRect)rect toCoordinateSpace:(id)space{(void)space;return CGRectOffset(rect,self.frame.origin.x,self.frame.origin.y);}
 @end
 @interface UIScreen:NSObject
+@property CGFloat scale;
 @property(strong) id coordinateSpace;
 @property(strong) UIView *fixedCoordinateSpace;
 + (instancetype)mainScreen;
@@ -60,6 +63,9 @@ static CGFloat MFQuickSessionDockAvatarDiameter(CGFloat width){return MFQuickSes
 /* LAUNCHER_SETTER */
 @end
 @interface Host:NSObject
+@property(strong) UIView *contentCardView;
+@property(copy) NSString *landscapeDockGeometrySignature,*geometryBundleIdentifier;
+@property CGFloat currentScale;
 @property(strong) MFQuickSessionDockView *quickSessionDockView;
 @property(strong) UIView *shellView;
 @property(strong) Window *overlayWindow;
@@ -77,9 +83,11 @@ int main(int argc,const char**argv){@autoreleasepool{
  assert(argc==2);NSString *mode=@(argv[1]);
  Launcher*l=[Launcher new];l.landscapeRailRequestedVisible=YES;l.landscapeRailView=[UIView new];[l layoutLandscapeRail];
  Host*h=[Host new];h.quickSessionDockView=[MFQuickSessionDockView new];h.shellView=[UIView new];h.shellView.frame=CGRectMake(0,0,200,300);
+ h.contentCardView=[UIView new];h.contentCardView.bounds=CGRectMake(0,0,180,300);h.contentCardView.frame=CGRectMake(110,0,180,300);
+ h.geometryBundleIdentifier=@"fixture";h.currentScale=1;UIScreen.mainScreen.scale=3;
  h.overlayWindow=[Window new];h.overlayWindow.alpha=1;h.overlayWindow.rootViewController=[VC new];h.overlayWindow.rootViewController.view=[UIView new];h.quickSessionDockView.superview=h.overlayWindow.rootViewController.view;
  h.landscapeWorkspaceActive=YES;h.wanted=YES;
- MFSmallWindowPresentationGeometry geometry={0};geometry.quickDockRailFrame=(MFSmallWindowGeometryRect){0,0,50,200};h.presentationGeometry=geometry;
+ MFSmallWindowPresentationGeometry geometry={0};geometry.quickDockRailFrame=(MFSmallWindowGeometryRect){0,0,50,200};geometry.landscapeDockAvatarDiameter=40;geometry.landscapeDockVisibleGap=65;h.presentationGeometry=geometry;
  __block NSUInteger publications=0;h.quickSessionDockVisibilityHandler=^(BOOL visible){publications++;[l setLandscapeQuickSessionDockVisible:visible];};
  if([mode isEqual:@"visible-then-failed"]){[h updateQuickSessionDockVisibilityAndLayout];assert(!h.quickSessionDockView.hidden&&!l.landscapeRailVisible);}
  mappingValid=[mode isEqual:@"valid"];
@@ -89,6 +97,7 @@ int main(int argc,const char**argv){@autoreleasepool{
  assert(h.quickSessionDockView.hidden==!valid && l.landscapeRailVisible==!valid &&
         "a Dock hidden by final layout failure must not suppress the Launcher's App rail");
  assert(h.lastPublishedQuickDockVisibility==valid && [h isQuickSessionDockInteractionAvailable]==valid);
+ if(valid)assert([h.landscapeDockGeometrySignature isEqual:@"110.000/0.000/50.000/40.000/65.000"]);
  if([mode isEqual:@"recovery"]){mappingValid=YES;[h updateQuickSessionDockVisibilityAndLayout];assert(!h.quickSessionDockView.hidden&&!l.landscapeRailVisible);}
  NSUInteger previous=publications;[h updateQuickSessionDockVisibilityAndLayout];assert(publications==previous);
  printf("PASS Dock visibility commit %s\n",mode.UTF8String);

@@ -74,6 +74,7 @@ static NSString *MFSmallWindowGlobalGeometryPreferenceKey(NSString *key){return 
 static id MFSmallWindowPreferenceValue(NSString *key){return preferences[key];}
 static CGFloat MFSmallWindowPreferenceCGFloat(NSString *key,CGFloat fallback){return preferences[key]?[preferences[key] doubleValue]:fallback;}
 static void MFSetSmallWindowGlobalGeometryPreferenceCGFloat(NSString *key,CGFloat value){preferences[MFSmallWindowGlobalGeometryPreferenceKey(key)]=@(value);writes++;}
+static BOOL MFSetSmallWindowGlobalGeometryPreferenceValues(NSDictionary<NSString*,NSNumber*> *values){for(NSString*key in values)preferences[MFSmallWindowGlobalGeometryPreferenceKey(key)]=values[key];writes++;return YES;}
 /* PRODUCTION_PREF */
 /* PRODUCTION_MAPPER */
 /* PROFILE */

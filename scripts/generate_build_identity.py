@@ -3,9 +3,9 @@
 from pathlib import Path
 import hashlib,json,os,subprocess,sys
 root,out=map(Path,sys.argv[1:])
-excluded={'.git','.theos','packages','device-access','docs','tests'}
+excluded={'.git','.theos','packages','device-access','docs','tests','outputs','__pycache__','.playwright-cli'}
 paths=sorted(p for p in root.rglob('*') if p.is_file() and not excluded.intersection(p.relative_to(root).parts)
-    and (p.suffix in {'.m','.c','.h','.xm','.inc','.plist'} or p.name in {'Makefile','control','build.sh'})
+    and (p.suffix in {'.m','.c','.h','.xm','.inc','.plist','.png'} or p.name in {'Makefile','control','build.sh','postinst','prerm','generate_build_identity.py'})
     and p.name!='MFBuildIdentity.generated.h')
 digest=hashlib.sha256()
 for path in paths:

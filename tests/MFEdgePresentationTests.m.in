@@ -81,6 +81,7 @@ enum { MFHostedSceneSessionPhaseReady=1 };
 @property Driver *visualTransition;
 @property BOOL compact,edgeHidden,compactOnLeft,persistedCompactSideValid,edgeRestoreIntentLatched,miniSystemInputFailClosed,hostRevealed,clientSurfaceFrozen,liveDismissalStarted;
 @property NSUInteger presentationTransitionGeneration;
+@property NSUInteger edgeRestorationGeneration;
 @property CGPoint compactCenter;
 @property MFSmallWindowPresentationGeometry presentationGeometry;
 @property double currentScale;
@@ -113,6 +114,8 @@ int main(int argc,const char**argv){@autoreleasepool{
   p.hostView.convertedFrame=CGRectMake(-259,100,259,560);
   Session*s=[Session new];s.hostView=p.hostView;s.phase=1;s.native=[NativePresenter new];s.native.presentationView=p.hostView;
   p.visualTransition.active=YES;
+  assert(![[p surfaceBindingSnapshotForSession:s][@"liveSurfaceBindingValid"] boolValue]);
+  p.edgeHidden=YES;assert([p restoreMinimizedHostViewForRequest:nil error:nil]);
   NSDictionary*d=[p surfaceBindingSnapshotForSession:s];assert(![d[@"hostVisibleGeometry"]boolValue]);assert([d[@"clientSurfaceLive"]boolValue]&&[d[@"liveSurfaceBindingValid"]boolValue] && "a bound live remote surface may start its restoring animation offscreen");
   p.visualTransition.active=NO;assert(![[p surfaceBindingSnapshotForSession:s][@"liveSurfaceBindingValid"]boolValue]);
   p.visualTransition.active=YES;p.clientSurfaceFrozen=YES;assert(![[p surfaceBindingSnapshotForSession:s][@"liveSurfaceBindingValid"]boolValue]);p.clientSurfaceFrozen=NO;

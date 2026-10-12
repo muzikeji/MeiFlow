@@ -5,7 +5,7 @@ MF_TMP=$(mktemp /private/tmp/mf-live-unread-authority.XXXXXX)
 trap 'rm -f "$MF_TMP"' EXIT HUP INT TERM
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
  -I "$MF_ROOT/QuickReply" "$MF_ROOT/tests/MFLiveUnreadAuthorityTests.m" \
- "$MF_ROOT/QuickReply/MFQuickReplyPlatform.m" "$MF_ROOT/QuickReply/MFQuickReplyTransport.m" \
+ "$MF_ROOT/QuickReply/MFQuickReplyPlatform.m" \
  "$MF_ROOT/QuickReply/MFQuickReplyLiveDisplayState.m" "$MF_ROOT/QuickReply/MFQQBlacklistLivePreview.m" \
  "$MF_ROOT/QuickReply/MFPlatformQuickReplyTransport.m" "$MF_ROOT/QuickReply/MFQuickReplyDockPreferences.m" \
  "$MF_ROOT/QuickReply/MFQuickReplySpringBoardStore.m" -o "$MF_TMP"

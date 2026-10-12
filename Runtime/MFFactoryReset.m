@@ -1,4 +1,5 @@
 #import "MFFactoryReset.h"
+#import "MFConstants.h"
 #include <spawn.h>
 #include <unistd.h>
 #include <sys/wait.h>
@@ -9,7 +10,7 @@
 
 CFStringRef const MFFactoryResetRequestNotification = CFSTR("com.xcode.meiflow.factory-reset.request");
 static CFStringRef const MFResetClientNotification = CFSTR("com.xcode.meiflow.factory-reset.clients");
-static CFStringRef const MFResetDomain = CFSTR("com.xcode.meiflow");
+static CFStringRef const MFResetDomain = CFSTR(MF_PREFERENCES_DOMAIN);
 static CFStringRef const MFResetPendingKey = CFSTR("FactoryResetPending");
 static CFStringRef const MFResetIdentifierKey = CFSTR("FactoryResetIdentifier");
 static CFStringRef const MFResetResultKey = CFSTR("FactoryResetResult");

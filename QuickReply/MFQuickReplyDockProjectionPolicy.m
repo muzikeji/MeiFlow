@@ -12,6 +12,28 @@ BOOL MFQuickReplyRecordIsEligibleForDockProjection(
         record.dockEligibility == MFQuickReplyDockEligibilityEligible;
 }
 
+// Shared ordering contract for both projections: the single pinned item (if it
+// survived filtering) moves to index zero; every other accepted item keeps its
+// native relative order. Callers have already removed blacklisted and
+// duplicate items, so identity comparison is sufficient here.
+static NSArray<NSDictionary<NSString *, id> *> *MFQuickReplyPromotePinnedItem(
+    NSArray<NSDictionary<NSString *, id> *> *accepted,
+    NSDictionary<NSString *, id> *pinnedItem
+) {
+    if (pinnedItem == nil) {
+        return [accepted copy];
+    }
+    NSMutableArray<NSDictionary<NSString *, id> *> *result =
+        [NSMutableArray arrayWithCapacity:accepted.count];
+    [result addObject:pinnedItem];
+    for (NSDictionary<NSString *, id> *item in accepted) {
+        if (item != pinnedItem) {
+            [result addObject:item];
+        }
+    }
+    return [result copy];
+}
+
 NSArray<NSDictionary<NSString *, id> *> *
 MFQuickReplyProjectTransportDockItems(
     NSArray<NSDictionary<NSString *, id> *> *items,
@@ -42,23 +64,7 @@ MFQuickReplyProjectTransportDockItems(
             pinnedItem = item;
         }
     }
-
-    NSMutableArray<NSDictionary<NSString *, id> *> *result =
-        [NSMutableArray arrayWithCapacity:nativeOrder.count];
-    NSMutableSet<NSString *> *emittedHandles = [NSMutableSet set];
-    if (pinnedItem != nil) {
-        [result addObject:pinnedItem];
-        [emittedHandles addObject:pinnedOpaqueHandle];
-    }
-    for (NSDictionary<NSString *, id> *item in nativeOrder) {
-        NSString *handle = item[@"opaqueHandle"];
-        if ([emittedHandles containsObject:handle]) {
-            continue;
-        }
-        [result addObject:item];
-        [emittedHandles addObject:handle];
-    }
-    return [result copy];
+    return MFQuickReplyPromotePinnedItem(nativeOrder, pinnedItem);
 }
 
 NSArray<NSDictionary<NSString *, id> *> *
@@ -108,15 +114,5 @@ MFQuickReplyProjectPseudonymousLiveDockItems(
             pinnedItem = item;
         }
     }
-    if (pinnedItem == nil) {
-        return [accepted copy];
-    }
-    NSMutableArray<NSDictionary<NSString *, id> *> *result =
-        [NSMutableArray arrayWithObject:pinnedItem];
-    for (NSDictionary<NSString *, id> *item in accepted) {
-        if (item != pinnedItem) {
-            [result addObject:item];
-        }
-    }
-    return [result copy];
+    return MFQuickReplyPromotePinnedItem(accepted, pinnedItem);
 }

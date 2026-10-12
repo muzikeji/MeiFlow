@@ -1,38 +1,39 @@
-# QuickReply 与会话头像 Dock
+# QuickReply
 
-QuickReply 在 SpringBoard 提供会话头像 Dock、固定/黑名单、未读状态和原生会话跳转。它没有文本编辑或消息发送入口。微信、QQ、抖音共享 Dock 外壳和值协议，但各自的 identity、inventory、unread、Store、空列表和 native route 保持隔离。
+更新：2026-10-12。为微信、QQ、抖音提供原生会话清单、头像、未读、导航，以及 SpringBoard 端的会话 Dock 与通知身份解析。不提供发送消息接口。
 
-## 启动责任
+## 进程与组件
 
-| 进程 | 生产入口 | 责任 |
+| 进程 | 平台 | 组件 |
 | --- | --- | --- |
-| SpringBoard | `MFPlatformQuickReplyTransport startSpringBoardServerState` | 启动 QQ、微信、抖音三个独立 endpoint，维护 server state、mapping 和 Dock coordinator |
-| 微信主 App | `MFWeChatQuickReplyProbe start` | 读取当前联系人/会话、发布 live-v2、未读和微信原生导航 |
-| QQ 主 App | `MFPlatformQuickReplyRuntime start` 的 QQ 分支 | 读取 inventory、头像、未读、live-v2 和 C2C/group route |
-| 抖音主 App | 同一 Runtime 的抖音分支 | current-prefix/final-full 会话发布、头像、未读和高层 transfer route |
+| 微信 App | 微信 | `MFWeChatQuickReplyProbe` → `MFWeChatSessionInventoryProbe`（清单）、`MFWeChatLiveDisplayProducer` / `ItemBuilder`（live-v2 发布）、`MFWeChatAvatarProvider` / `NicknameProvider`、`MFWeChatUnreadEventProbe`、`MFWeChatSourceRelativeRouter`（导航）、`MFWeChatStableSessionPseudonym` |
+| QQ App | QQ | `MFPlatformQuickReplyRuntime`（与抖音共用一个类）+ `MFPlatformQuickReplyHookCoordinator` + `.inc`：`MFQQQuickReplyAdapter+Inventory/Topology`、`MFQQAvatarProductionLoader`；`MFGlobalDockActivationCoordinator`（导航面准备）、`MFQQStableSessionPseudonym`、`MFQQDisplayCapabilityRegistry` |
+| 抖音 App | 抖音 | 同一个 `MFPlatformQuickReplyRuntime` + `MFDouyinQuickReplyAdapter(.inc / +Selection.inc)`；旧 records 协议 |
+| QQ / 微信通知扩展 | QQ / 微信 | `MF{QQ,WeChat}NotificationServiceIdentityProbe`：hook `didReceiveNotificationRequest:`，把身份信封写入 App Group |
+| SpringBoard | 三平台 | `MFPlatformQuickReplyTransport`（三个服务端口）、`MFQuickSessionDockCoordinator`（每平台一个）、`MFQuickSessionDockView`、`MFQuickReplyDockProjectionPolicy`、`MFQuickReplySpringBoardStore`（仅抖音实际使用）、`MFQuickReplyDockPreferences`（handle 版）/ `MFQuickReplyPseudonymPreferences`（假名版） |
+| 设置 | QQ / 微信 / 抖音 | 编译了 Store、两套偏好、`MFQQBlacklistLivePreview`（实际 QQ / 微信共用） |
 
-通知扩展只安装各自 exact identity probe 后返回，不启动主 App 业务。抖音极速版当前只有 Barrage 来源，没有 QuickReply Dock 或会话导航。
+三平台共用部分：`MFQuickReplyPlatform`（bundle / 进程识别）、`MFInProcessConversationRegistry`、`MFQuickReplyLiveDisplayState`、`MFABIContractMetadata` / `MFABICapabilityResolver` / `MFPlatformNativeAccess`（私有 ABI 能力门控）、`MFNotificationIdentityChallenge`、`MFQuickReplyVisibleSurface`。
 
-## 状态和传输
+## 两代协议
 
-`MFPlatformQuickReplyTransport.m` 为三平台分别维护端口、profile、generation、nonce、revision 和 pending command。QQ/微信使用 current-generation live-v2；抖音在自身 legacy Store 上维护 current-prefix/final-full。共享字段只表示值状态，不代表共享平台策略。
+| | live-v2（微信、QQ） | records（抖音） |
+| --- | --- | --- |
+| App → SpringBoard | 假名 + 当前代 handle + 头像 + revision | 原始 identity + 昵称 + 头像 |
+| SpringBoard 持久化 | 不持久化会话；偏好按假名 keyID | `sessions-douyin-v1.plist` 明文落盘 |
+| 成员收敛 | 每次 revision 全量 | prefix / final-full / authoritative-empty |
 
-`MFQuickReplyRuntimeValueProbe` 是独立编译的无状态策略单元，负责 identity/string/HTTPS URL 归一化、头像视觉细节与编码、头像占位图；它不持有 session、hook、私有 ABI 或 transport 状态。`MFPlatformQuickReplyHookCoordinator` 是 hook/original IMP/admission/associated-key 的唯一 owner，Runtime 只实现 sink 和平台 adapter composition；QQ/抖音 mutable pipeline 与私有 ABI observation 仍保持平台隔离。
+## 关键规则
 
-当前流程为：App 读取原生会话 → 完整 inventory/identity 校验 → publication → SpringBoard 生成当前 handle → notification lookup 或 Dock selection → 原生 activation → 页面 settle。身份匹配、原生调用发起和目标页面到达是三个独立结果；动画、头像存在或 ACK 单独不能证明会话已到达。微信的 `GetContact`/`m_nsUsrName` 读取集中在 `MFWeChatIdentityReader.h`；首轮 exact contact/avatar 暂未 ready 时，Probe 根据 Producer 的 display readiness 继续同一 generation 的有界轮次。抖音 full-load 和 bootstrap 后 steady refresh 都由 `MFDouyinInventoryRefreshPolicy` 绑定 refresh revision，失败在当前 process generation 内执行有界退避，不能把失败状态升级成 final-full。QQ remote-notification passive probe 与 GlobalDock activation 仍有独立的前台窗口选择逻辑，不能只按 `MFSceneHostSelection` 的 fail-closed 结论推导所有 route 已具备同一 host 合同。
+- Dock：黑名单 → 1 个固定项 → 原生顺序，可见 5 个；未读和点击次数不参与排序。只在该 App 的轻量小窗显示。
+- 点击会话 = SpringBoard 下发激活命令，App 原生导航后 ACK；带 processGeneration、nonce、TTL。
+- 通知下拉：微信 / QQ 用一次性身份挑战（12 秒），抖音用 thread id → handle。
+- 每平台单账号；processGeneration 是进程级 UUID，不感知进程内换号。
 
-头像资料和 native membership 分离。无图成员可以保留在内部 membership/identity 记录中，Dock 只投影可解码头像。当前 `MFWeChatDisplayProjectionReady` 把 `avatarUnavailableCount > 0` 视为 display-not-ready，主要驱动 SessionInventoryProbe 的有界重试；Producer 仍会提交包含 metadata-only 成员的 live-v2 items，并按 native route readiness 填充 activation 能力。真正的 3 秒 retention/invalidate 分支针对 invalid native candidates，不能把“头像未就绪”直接写成“通知路由已禁用”。raw zero、读取失败、重复或不完整枚举不会授权破坏性清理。微信 lookup 仅在 publication in-flight 或 confirmed available empty 时用 `not-found` 等待更高 revision；never-ready/confirmed-unavailable 不伪装成空 inventory。当前每个 App 仅支持一个登录账号和一个 bundle Session，`processGeneration` 不等于账号代际。
+## 非生产文件
 
-## 平台边界
+2026-10-12 已删除：20 个未编译的 `.m/.c` 及其头文件（旧 `MFQuickReplyTransport`、`MFWeChatConversationAdapter`、各类 Passive / Metadata 探针）、未被 include 的 `MFQQAvatarViewControlledSpike.inc`、编译了却无人调用的 `MFQQHighLevelRoute*Probe`，以及对应的旧测试。需要时可从 git 历史找回。记录见 [审查 §11](../docs/AUDIT-2026-10-12-CODE-REVIEW.md)。
 
-- 微信：`MFWeChatLiveDisplayProducer`、`MFWeChatSessionInventoryProbe` 和 `MFWeChatSourceRelativeRouter` 只读取微信私有对象并执行微信原生栈返回。
-- QQ：`MFQQQuickReplyAdapter+Inventory.inc`、`MFQQAvatarProductionLoader.inc` 和 QQ route 分支分别验证 native UID、会话类型和 transfer binding。
-- 抖音：`MFDouyinQuickReplyAdapter.inc` 仅接受当前可见且 identity 可证明的 model；prefix 只用于首次 bootstrap 快速显示，full 用于最终收敛和清理。已有 full commit 后的 steady refresh 保留旧 publication，禁止再次发布 prefix 半成品。
+## 已知结构问题
 
-旧 `MFQuickReplyTransport.m`、`MFAccountScopeMetadataScanner.m`、`MFWeChatConversationAdapter.m`、`MFQQAccountScopeMetadataProbe.m` 和 `MFDouyinAccountScopeMetadataProbe.m` 未进入当前主 target。`MFQQHighLevelRouteMetadataProbe.m` 与 `MFQQHighLevelRoutePassiveProbe.m` 虽在 `Makefile` 中，但当前非测试调用链没有 caller；`MFQQRemoteNotificationRoutePassiveProbe.m` 才由 Runtime 导入、安装并参与 route readiness。不能按 `PassiveProbe` 或 `MetadataProbe` 文件名一概判断是否休眠；源文件存在也不等于可达。完整架构和业务合同见 [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) 与 [`../docs/BUSINESS-CONTRACTS.md`](../docs/BUSINESS-CONTRACTS.md)。
-
-```sh
-sh tests/run.sh
-```
-
-离线测试和包检查不等于私有 ABI、跨进程 transport、原生路由、Back 返回或设备 Dock 视觉验收。历史候选资料统一在 [`../docs/history/`](../docs/history/)。
+QQ / 抖音共用一个 158 属性的运行时类、两代协议与两套偏好并存、QQ / 微信身份实现高度相似、通知身份逻辑落在 SmallWindow——见 [审查 D3、D6、R4–R7、B3](../docs/AUDIT-2026-10-12-CODE-REVIEW.md)。

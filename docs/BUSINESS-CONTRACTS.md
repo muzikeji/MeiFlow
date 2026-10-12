@@ -1,74 +1,151 @@
-# MeiFlow 当前业务合同
+# MeiFlow 业务行为（按代码核对）
 
-核对日期：2026-09-19；当前工作树候选为 `0.8.8-340`。本文从当前 Registry、Router、Worker、Service façade、Presenter、QuickReply 和 Barrage 代码整理，日期验证文件只作为对应候选证据。338/339 状态修复见 [`AUDIT-2026-09-19-OFFLINE-STABILIZATION.md`](AUDIT-2026-09-19-OFFLINE-STABILIZATION.md)，340 横屏几何修复见 [`AUDIT-2026-09-19-LANDSCAPE-COLD-MINI.md`](AUDIT-2026-09-19-LANDSCAPE-COLD-MINI.md)。
+核对日期：2026-10-12。本文描述代码**实际**提供的用户能力、规则和限制。与产品预期不一致的地方在每节末尾标“偏差”，详细分析见 [2026-10-12 审查](AUDIT-2026-10-12-CODE-REVIEW.md) §7。
 
-## 小窗角色
+## 1. 适用范围
 
-| 角色 | 当前含义 | 关键限制 |
+- 仅 iOS 17.1.1、RootHide、arm64e。其他系统版本上所有进程分支都会直接退出（`MFMeiFlowCurrentOperatingSystemIsSupported`）。
+- 不是独立 App，不提供消息发送接口；会话里的输入、发送由原 App 完成。
+- 会话相关功能只支持三款 App：微信 `com.tencent.xin`、QQ `com.tencent.mqq`、抖音 `com.ss.iphone.ugc.Aweme`。弹幕来源另含抖音极速版 `com.ss.iphone.ugc.aweme.lite`。小窗本身对所有可启动的已安装 App 开放。
+
+## 2. 功能与入口一览
+
+| 功能 | 用户入口 | 代码入口 |
 | --- | --- | --- |
-| Lightweight | 可交互的实时 App Surface | 全局最多一个；持有顶部/白条等系统输入区域 |
-| Mini | 贴边缩小的实时 App Surface | 全局最多一个；点击可恢复为 Lightweight |
-| EdgeHidden | 临时隐藏在边缘的角色 | 全局最多一个；胶囊点击/拖动恢复 |
-| WorkspaceFull | 系统 Workspace 中的全屏 Scene | retained 记录不占浮动槽位 |
+| 打开 App 小窗 | 竖屏：屏幕左右下角斜划（`EdgeGestureEnabled`）；横屏：小熊猫悬浮球（`FloatingOrbEnabled`）；Launcher 快捷栏 / “更多”面板 | `MFSmallWindowLauncherController`、`MFSystemCornerPanGestureRecognizer`、`MFSmallWindowMorePanelController` |
+| 全屏 App 缩成 Mini | 竖屏全屏 App 中，从底部 Home 指示条区域（两个底角之间）向左上 / 右上斜划；普通竖直上滑仍回桌面 | `MFFullscreenShrinkGestureRecognizer` → `shrinkFullscreenBundleIdentifier:toMiniAnchorSide:` |
+| 通知下拉开小窗 | 在横幅上下拉（`NotificationDownSwipeEnabledV2`） | `SBNotificationBannerDestination` hook → `MFNotificationSmallWindowController` |
+| 会话头像 Dock | 微信 / QQ / 抖音的轻量小窗旁 | `MFQuickSessionDockCoordinator` + `MFQuickSessionDockView` |
+| 通知弹幕 | 全屏横屏 App 中自动出现 | `Tweak.xm MFLogBulletin` → `MFBarrageController` |
+| 小窗内相机 | 自动 | `MFCameraAccessState` + `MFCameraDaemon` |
+| 下沉键盘 | 设置开关 `KeyboardExternalizationEnabled` | `MFKeyboardCarrierController` + `MFKeyboardClientRuntime` |
+| 小窗内打开其他 App | 在小窗 App 内触发跳转 | `MFNativeApplicationRouter` |
+| 诊断日志采集 | 设置页开关 | `meiflow-diagnostics` |
 
-Lightweight、Mini、EdgeHidden 是三个业务角色，不是一个可任意连续缩放的列表。视觉上允许在角色之间连续过渡，但 Registry 只有在角色计划执行完成后才提交稳定角色。Lightweight 的稳定输入所有者是 lightweight 白条/double-tap owner；MiniShield 的稳定输入所有者才是 Mini recognizer。Mini target 为空时不得反过来要求 Mini owner armed。
+## 3. 设置项
 
-Preferences 不属于通用 App 小窗 admission；其注入分支只负责 Settings 图标 hook，避免为设置页启动 Scene/Lifecycle/Keyboard/Barrage client。通用 SmallWindow 的真实 App Scene 合同仍由 SpringBoard 侧请求和当前目标 App 的正常 UIKit admission 负责。
+| 键 | 设置页标签 | 默认 | 读取方 | 生效 |
+| --- | --- | --- | --- | --- |
+| `BarrageLaneCount` | 弹幕轨道数 | 1（1–3） | `MFBarrageController` | 下一条通知 |
+| `BarrageSpeedMode` | 弹幕滚动速度 | normal（70 / 95 / 120 / 155 / 195 pt/s） | 同上 | 下一条通知 |
+| `BarrageColorMode` | 弹幕内容颜色 | white（white / rainbow） | 同上 | 下一条通知 |
+| `BarrageHeightPercent` | 弹幕高度（%） | 16（5–70） | 同上 | 下一条通知 |
+| `BarrageMaximumCharacters` | 无界面 | 80（20–160） | 同上 | — |
+| `BarrageMaximumWidthRatio` | 无界面 | 0.68 | 同上 | — |
+| `BarrageDisplayFormat` | 无界面 | “App · 发送者：内容”；可选 `message-only`、`sender-message` | 同上 | — |
+| `SmallWindowEnabled` | 启用真 App 小窗 | 开 | SmallWindowService（11 处检查） | 立即；关闭时关掉全部小窗 |
+| `FloatingOrbEnabled` | 横屏显示小熊猫入口 | 开 | Launcher | 立即 |
+| `EdgeGestureEnabled` | 竖屏左右下角入口 | 开 | Launcher | 立即 |
+| `KeyboardExternalizationEnabled` | 下沉键盘 | 关 | `Service+Reporting reconcileKeyboardExternalizationStateForReason:` | 立即（App 内 hooks 总是安装） |
+| `NotificationDownSwipeEnabledV2` | 通知下拉打开对应 App 小窗 | 开 | `MFNotificationSmallWindowController` | 立即 |
+| `SmallWindowAppCatalog` | Launcher 快捷栏编辑 | 空（最多 5 项） | `MFSmallWindowAppCatalog` | 立即 |
+| `SmallWindowGeometry.Global.*` | 拖动 / 缩放小窗时写入 | 默认计划 | ShellPresenter | 下次布局 |
 
-## 打开和角色交换
+所有设置写入 CFPreferences 域 `com.xcode.meiflow`，设置页通过 Darwin 通知 `com.xcode.meiflow/preferences.changed` 广播变化。
 
-普通打开先由 Router/Service façade 生成稳定操作 ID，再由 Registry 生成计划。Worker Execution 按 exact bundle、Scene、handle、process 和 owner 事实执行；打开成功必须经过 Surface readiness 和稳定角色同步。排队回放保持原操作 ID，通知或外部关联 ID 不能代替它。
+## 4. 小窗
 
-Surface readiness 只接受内部可见路径上的 client candidate/content layer；hidden/alpha-zero UIView 祖先和 hidden/opacity-zero CALayer 祖先都否决其子孙证据。staging root 是否 reveal 是外层 Presenter 合同，不能在 descendant probe 重复判断。WorkspaceFull/keepalive retained session 只保存在 Router canonical map；exact identity 可以跨 Worker teardown 保留，mismatch 和普通关闭必须清理。
+### 4.1 角色与数量
 
-当 Lightweight、Mini 已被占用时，Service 先完成必要的旧角色清理，再重算计划；旧角色的迟到视觉回调不能覆盖新目标。必要清理失败时保留失败结果，不把“动画结束”直接写成角色提交成功。
+| 角色 | 全局上限 | 说明 |
+| --- | ---: | --- |
+| Lightweight（轻量） | 1 | 可交互的主小窗，显示 Dock、白条、缩放角 |
+| Mini | 1 | 缩小悬浮；Mini 有唯一的系统级输入 owner，内容区不可触 |
+| EdgeHidden（贴边） | 1 | 隐藏在屏幕边缘，点按 / 拖出恢复 |
+| WorkspaceFull retained | 不占槽位 | 小窗已放大为系统全屏，记录保留以便再缩回 |
 
-典型轮换如下：
+`MFSmallWindowSessionRegistry` 每个 bundle 只有一条记录，浮动记录总数上限 3。同一 App 不能同时开两个小窗；多 Scene 并存不支持。
 
-```text
-打开 A → A=Lightweight
-打开 B → A=Mini, B=Lightweight
-打开 C → A=后台/退休, B=Mini, C=Lightweight
-```
+### 4.2 打开规则
 
-全屏缩小只提交到 Mini；如果已有 Mini，先按角色计划退休旧 Mini，再执行当前全屏 App 的 Mini 目标。具体输入/视觉合同见[当前动画合同](history/ANIMATION-DIAGNOSTICS-2026-09-11.md)。
+- 目标 App 已在某个角色里：聚焦或恢复它，不新建。
+- 已有轻量窗口时打开另一个 App：旧轻量降为 Mini（若已有 Mini，旧 Mini 退出），新 App 成为轻量。Registry 先给出计划，各视图过渡完成后一次性提交。
+- 系统忙（全局过渡中、锁屏、App Switcher 打开）时请求排队；Launcher 意图最长保留 10 秒。
+- 路线由代码自动选择：已有后台 Scene 直接恢复；没有 Scene 时冷启动并显示系统启动占位；目标正是当前全屏 App 时做“全屏 → 浮窗”交接；方向与当前画布不同时走 bootstrap 交接。
+- 打开成功的判定是：准确的 Scene 已挂载、App 上报的前台样本证明内容已按目标方向布局，然后才提交角色。
 
-竖屏无历史纵向覆盖时的 Mini 默认位于左上或右上；340 将横屏 fresh Mini entry 也固定为物理左上或右上，不再复用历史底部 Y。左右侧仍按手势 pending side、已持久化侧、当前 Lightweight 所在侧的优先级选择。进入后用户可以继续纵向拖动；已存在 Mini 的取消、Edge 恢复和角色事务失败回滚显式保留当前 Y，restore disposition 只消费一次，不能污染下一次 fresh entry。本次没有全局重写竖屏的持久化规则。
+### 4.3 关闭、全屏与锁屏
 
-Direct Cold 等待画面采用 SpringBoard 针对目标 Scene 返回的原生 placeholder UIView，而不是 MeiFlow 自绘 LaunchScreen、截图或图标卡。MeiFlow 只请求、等比承载、禁止输入并在 live client layer ready 后移除它。其内部视觉来源由系统 provider 决定，不能承诺一定是目标 App storyboard。物理 display 已横屏且 UIKit display→root mapping 可解析时，root/Scene 仍为竖屏本地坐标或方向 API 暂时冲突不能再让 placeholder 先按竖屏 Lightweight scale 显示再重排。
+- 普通关闭：撤下显示与输入，按保留策略把 App 送回后台或保留实例。
+- 放大为全屏：先放大 live 内容再交给系统；成功后小窗资源释放，Scene 身份保留，后续可以用斜划手势缩回 Mini。
+- 锁屏：冻结当前小窗视觉并记录 Scene / handle / 进程“见证”，解锁后核对一致才恢复。
+- App Switcher 打开时所有 MeiFlow 表层让位（视觉遮挡）。
 
-## 轻量白条动作
+### 4.4 位置与尺寸
 
-识别器只负责白条触点归属、方向候选和双击关闭。Presenter 在手指移动期间以当前 source pose、target pose 和动态行程更新视觉；当前识别器以 12 pt 点按容差提供方向候选，触觉反馈在动态行程的 50% 处触发；固定 44 pt 已退出该活动路径。
+- 位置、缩放保存在 `SmallWindowGeometry.Global.*`（旧版本按 bundle 保存的键仍可读取作为回退）。
+- 轻量缩放下限 0.70；Mini 标准缩放 0.34，竖屏显示横屏原生 App 的 Mini 为 0.45。
+- 设置页“恢复横屏默认横向位置”只删除横屏工作区两种内容方向的横向位置键，保留大小、纵向、Mini 和竖屏设置；要求用户先关闭所有小窗（代码不校验）。
 
-释放时，只有动态行程进度和释放速度共同满足条件才提交 Mini 或全屏；短滑、拖回起点和反向释放会从当前 pose 回弹。被接受的收尾继续使用同一个 VisualTransition，并携带释放速度。系统 Workspace 的私有 animator 不属于魅流业务合同，也没有被复制。
+偏差：横向位置恢复在设置进程里直接改 SpringBoard 使用中的键，窗口未关时可能被写回（审查 B7）。
 
-## 通知和会话
+## 5. 会话 Dock
 
-通知小窗的三个事实分开：请求已受理、窗口已提交、已到达当前会话。微信/QQ 通过短时 challenge 和当前 live-v2 inventory 解析身份；抖音使用自己的 Store、handle 和 native route。任何平台都不能用旧 Store 快照、用户名或 bundle 前缀代替当前 exact identity。
+- **显示条件**：只在微信 / QQ / 抖音的**轻量**小窗中显示；Mini、贴边、全屏过渡、冻结或横屏 Launcher 展开时隐藏。
+- **内容来源**：App 进程内读取原生会话列表与头像，经平台端口发布到 SpringBoard。微信、QQ 用 live-v2（假名 + revision）；抖音用旧 records 协议。
+- **排序**：先去掉黑名单 → 最多 1 个固定项置顶 → 其余保持 App 原生顺序并去重；未读、点击次数不参与排序。可见位 5 个。
+- **点击**：发命令让原 App 导航到该会话，等待 App ACK；SpringBoard 只负责小窗与命令，不代发消息。
+- **手势**：长按头像 = 固定（替换已有固定项）；拖动头像 = 加入黑名单（弹出确认）。
+- **黑名单管理**：设置 → 会话黑名单，按平台列出；QQ / 微信黑名单按当前账号的假名密钥（keyID）绑定，换账号后不串用；抖音按 opaque handle 保存。
+- **未读**：来自 App 内未读事件，以及 SpringBoard 收到新通知时的标记。
+- **账号**：每平台按当前登录的一个账号处理；进程内换号不会被识别为新代。
 
-普通下拉 trigger 只有系统确认的受理路径才进入通知小窗；其他系统展开动作交回系统。通知失败、过期、ACK 丢失和会话替换都按 request/generation/identity 归属，迟到结果不得修改替代会话。
+偏差：`activationCount` 在 App、传输和抖音 Store 中都被维护但从不使用（审查 B6）；抖音会话的原始标识、昵称和头像由 SpringBoard 明文落盘，QQ / 微信不落盘（审查 B3）。
 
-## Dock、未读和空列表
+## 6. 通知下拉开小窗
 
-微信和 QQ 的 live-v2 publication、selection、unread 和 activation ACK 各自隔离；抖音的 legacy publication 不等价于 live-v2。微信原生成员和真实头像 readiness 分离：metadata-only 成员仍可保留在内部 identity/membership 记录，Dock 视觉等待真实头像；当前 `avatarUnavailableCount > 0` 使 display projection 判定为未就绪并驱动 SessionInventoryProbe 的有界重试，但 Producer 仍提交 metadata-only items，activation 能力仍由 native route readiness 决定。约 3 秒 retention/invalidate 是 invalid native candidates 的路径，不是头像缺失本身。冷启动 contact/avatar 暂未 ready 时继续同一代的有界 inventory round。抖音首次启动的 raw empty 仍是未就绪；只有已有成功 full-commit 证据、且由 native update 触发的确定空字典才可作为 authoritative-empty 清理。
+1. 只响应横幅上的下拉手势，且要求：小窗开关、下拉开关均开启，设备已解锁；同一通知 1 秒内只受理一次。
+2. 微信 / QQ：从通知对象中遍历出身份候选，生成有时效（12 秒）的身份挑战；抖音：用通知 thread id 查当前 opaque handle；其他 App：只打开 App 小窗。
+3. 受理后吞掉系统的下拉动作（不再展开通知），打开对应 App 小窗；小窗提交后再让 App 导航到具体会话（激活 TTL 4 秒，最多重试 48 次、间隔 0.25 秒）。
+4. 定位不到会话时，小窗内提示“已打开应用，暂未定位到会话。请重新下拉通知重试。”
 
-`processGeneration` 表示 App 进程生命周期，不是账号生命周期。当前业务仍是单账号合同，没有现役的多账号切换隔离。
+微信 / QQ 的通知扩展在收到推送时把身份信封写入 App Group，App 用它解析 SpringBoard 发来的挑战；SpringBoard 本身不读取聊天内容。
 
-UIKit host 选择由 QuickReply visible-surface、Scene publisher 和 Barrage 共用 `MFSceneHostSelectionResult`：结果包含 Scene/window identity、key/fallback 计数、ambiguity 和失败原因。多个 active key window 或（没有唯一 key 时）多个 normal fallback 统一拒绝，不按 connectedScenes 枚举顺序绑定 host。QQ remote-notification passive probe 与 GlobalDock activation 仍保留自己的导航/被动 surface chooser，当前只能把它们视为待统一的生产边界，不能承诺所有 QuickReply 路径都已具备同一 host 合同。
+## 7. 通知弹幕
 
-SmallWindow 的 exact bundle/Scene/handle/process/generation/owner/phase 比较由无副作用 `MFSmallWindowIdentityValidator` 提供结构化结果；各阶段仍必须继续执行自己的 registry、surface、presenter、request 和 owner-transfer 条件，validator 不是新的通用状态机。
+- 来源：微信、QQ、抖音、抖音极速版的通知（`Barrage/MFAppRegistry.m`），只进通知中心（`destinations == 2`）的和插件加载前发布的通知不显示。
+- 显示位置：当前前台 App 自己的窗口上方的覆盖层，只在 SpringBoard 判定为系统全屏、横屏、非小窗、非过渡时绘制；资格撤销时立即清空。
+- 队列：最多 40 条排队、40 条同时滚动；到达后最多再等 3 秒，没有宿主窗口时保留 3 秒；128 条事件 id 去重。
+- 文本：默认“App 名 · 发送者：内容”，截断到 80 个字符。
 
-## 弹幕和媒体
+偏差：弹幕不可点击（覆盖层不接收触摸），`RequestSourceBarrage` 从未使用（审查 B4）；不遵循系统“显示预览”设置、录屏 / 投屏时不隐藏（审查 B4b）；每条通知都同步读取偏好（审查 B8）。
 
-Barrage 只在系统确认的目标 App 全屏横屏资格成立时渲染，在 Lightweight、Mini、EdgeHidden、交接、资格撤销、竖屏、窗口替换或 geometry invalidation 时清理当前和排队事件。短暂没有 host window 时只清理视觉、保留队列最多 3 秒并重试；事件超过 TTL 才丢弃。事件只有在 host/eligibility 通过后才进入 recent 去重集合。它不创建第二个 App window，也不拥有 SmallWindow Scene。
+## 8. 相机
 
-微信 inventory 的坏条目与短暂 ABI 不完整也不是同一状态：已有确认 publication 时保留 3 秒，但 activation 暂时不可用，之后仍未恢复才 invalidate。通知 lookup 中，publication in-flight 或 confirmed available empty 用 `not-found` 保留原 request 等待更高 revision；never-ready 和 confirmed unavailable 仍以 `not-ready` 终结，过期或 generation replacement 不得复活。抖音只有在完整 inventory 成功、计数对齐和分页结束后才允许 final-full 清理；可证明的完整空集合才走 authoritative-empty。
+处于轻量或 Mini（以及打开过程中 30 秒内）的小窗 App，在设备解锁、小窗开关开启、Switcher 未遮挡时，可以在“非前台”状态下继续使用相机。贴边隐藏和全屏保留状态不在名单内。最多同时 3 个 bundle。
 
-抖音 full-load 失败会在当前进程代际内进行最多三次指数退避；进程代际替换会使旧 retry 失效。bootstrap 后每个 native chat update 都推进 refresh revision；load 期间的新 update 使旧 completion 失效并在当前 load 收束后启动最新 revision。稳态刷新保留上一 publication，不发布 current-prefix 半成品。失败 retry 不会生成 final-full，也不会把不完整数据升级成 authoritative-empty。
+偏差：`mediaserverd` 中的检查对所有相机客户端都同步询问 SpringBoard（审查 B1）。
 
-媒体 target 只在 `mediaserverd` 中读取 SpringBoard 当前有效相机范围；文件存在、旧缓存或历史日志不能代替当前打开/角色事实。
+## 9. 下沉键盘
 
-## 证据边界
+开启后，只对处于稳定轻量状态、Scene 已就绪、无过渡的小窗生效：键盘从小窗缩放中剥离，以物理屏幕尺寸显示在同一 Scene 的独立窗口里；拖动小窗会先收起键盘。关闭时 App 使用原生键盘行为。
 
-源码接线、纯逻辑测试、包构建、同候选设备日志和私有 ABI 观察必须分别报告。当前默认 Xcode license 已接受，340 工作树已在默认工具链下完成完整离线测试、Final 构建和包结构核对；旧 334 安装/reload/UUID 日志只作为历史设备证据，不能外推到 340。横屏冷启动和 Mini 位置仍需在安装 340 后进行设备复测。
+## 10. 小窗内打开其他 App
+
+小窗里的 App 发起打开另一 App（分享、跳转、URL）时，`MFNativeApplicationRouter` 拦截系统的应用切换请求：来源是可见浮窗（或可识别的浮窗候选）且宿主接受时，目标也在浮窗中打开，并记录“来源 → 目标”关系，目标 App 返回来源时按原角色恢复（来源一直全屏时以后台动作回调，不再触发一次启动动画）；其他情况原样交给系统。
+
+## 11. 重置
+
+“重置所有设置”（需确认）：清空偏好域，删除 `com.xcode.meiflow.*.plist`、QuickReply 身份 / 诊断 / SpringBoard 存储目录、各 App 容器里的 MeiFlow 文件和 App Group 身份信封，重载桌面；微信、QQ、抖音收到通知后清理自身 defaults 并立即退出进程。
+
+偏差：确认文案说会清除诊断记录，但诊断服务的报告目录 `/var/mobile/Library/Logs/MeiFlowDiagnostics` 不在清理范围（审查 B2）。
+
+## 12. 诊断日志
+
+- 开关打开后，`meiflow-diagnostics` 通过 LoggingSupport 采集**全部进程**的统一日志与 MeiFlow 事件，离开设置页不停止；关闭时排空尾部并归档。
+- 报告列表、导出（分块读取后在设置侧生成 ZIP64）、删除都在设置页完成。
+- 无时长 / 字节 / 数量配额，不自动删除，不自动上传，不录屏录音。原始日志可能包含其他 App 的个人信息，分享前需要用户自行检查。
+- 服务以 root 常驻（`KeepAlive`），未开启采集时只空转。
+
+偏差：无上限采集缺少提醒（审查 B5）。
+
+## 13. 本地数据与隐私
+
+| 数据 | 存放 | 含个人信息 |
+| --- | --- | --- |
+| 设置、小窗位置、快捷栏 | CFPreferences `com.xcode.meiflow` | 否 |
+| QQ / 微信 Dock 偏好 | 假名偏好（按 keyID） | 仅假名 |
+| 抖音会话缓存 | `MeiFlowQuickReplySpringBoard/sessions-douyin-v1.plist` | 是：内部用户名、昵称、头像 |
+| 通知身份信封 | QQ / 微信 App Group | 加密信封 |
+| 小窗操作报告 | `com.xcode.meiflow.production-*.plist` | bundle id 与状态，无聊天内容 |
+| 诊断报告 | `Logs/MeiFlowDiagnostics` | 可能含任意进程日志 |

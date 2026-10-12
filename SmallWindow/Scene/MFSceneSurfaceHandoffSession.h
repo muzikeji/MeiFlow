@@ -3,6 +3,7 @@
 #import "MFHostedSceneSession.h"
 
 @class MFSceneSurfaceHandoff;
+@class MFSceneSurfaceContainerView;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -16,7 +17,14 @@ NS_ASSUME_NONNULL_BEGIN
                               sceneHandle:(id)sceneHandle
                             clientProcess:(id)clientProcess
                               application:(nullable id)application
+                                  handoff:(MFSceneSurfaceHandoff *)handoff;
+- (instancetype)initWithBundleIdentifier:(NSString *)bundleIdentifier
+                                    scene:(id)scene
+                              sceneHandle:(id)sceneHandle
+                            clientProcess:(id)clientProcess
+                              application:(nullable id)application
                                   handoff:(MFSceneSurfaceHandoff *)handoff
+                             preparedHost:(nullable MFSceneSurfaceContainerView *)preparedHost
     NS_DESIGNATED_INITIALIZER;
 
 @end

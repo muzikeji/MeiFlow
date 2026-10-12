@@ -1,10 +1,11 @@
 #import "MFQuickReplyDockPreferences.h"
+#import "../Runtime/MFConstants.h"
 
 #import "MFQuickReplyLimits.h"
 
-NSString * const MFQuickReplyDockPreferenceDomain = @"com.xcode.meiflow";
+NSString * const MFQuickReplyDockPreferenceDomain = MF_NS(MF_PREFERENCES_DOMAIN);
 NSString * const MFQuickReplyDockPreferencesChangedNotification =
-    @"com.xcode.meiflow/preferences.changed";
+    MF_NS(MF_PREFERENCES_CHANGED_NOTIFICATION);
 NSString * const MFQuickReplyDockPinnedHandlePreferenceKey =
     @"QuickReplyPinnedOpaqueHandle";
 NSString * const MFQuickReplyDockBlacklistPreferenceKey =

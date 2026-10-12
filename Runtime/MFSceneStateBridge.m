@@ -1,9 +1,10 @@
 #import "MFSceneStateBridge.h"
+#import "MFConstants.h"
 #import "MFInterprocessBridgeCore.h"
 
 NSNotificationName const MFSceneStateDidChangeNotification =
-    @"com.xcode.meiflow.foreground-state.changed";
-NSNotificationName const MFContentLayoutDidChangeNotification = @"com.xcode.meiflow.content-layout.changed";
+    MF_NS(MF_NOTIFICATION_FOREGROUND_STATE_CHANGED);
+NSNotificationName const MFContentLayoutDidChangeNotification = MF_NS(MF_NOTIFICATION_CONTENT_LAYOUT_CHANGED);
 
 NSDictionary<NSString *, id> *MFSceneStateAcceptedCandidate(
     NSDictionary<NSString *, id> *candidate,

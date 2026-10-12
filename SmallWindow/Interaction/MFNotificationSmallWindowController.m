@@ -1,4 +1,5 @@
 #import "MFNotificationGesturePolicy.h"
+#import "../../Runtime/MFConstants.h"
 #import "QuickReply/MFNotificationUnreadQueue.h"
 #import "MFNotificationSmallWindowController.h"
 
@@ -16,10 +17,10 @@
 #import "QuickReply/MFQQNotificationIdentityEnvelope.h"
 #import "QuickReply/MFWeChatNotificationIdentityEnvelope.h"
 
-static NSString *const MFNotificationWeChatBundleIdentifier = @"com.tencent.xin";
-static NSString *const MFNotificationQQBundleIdentifier = @"com.tencent.mqq";
+static NSString *const MFNotificationWeChatBundleIdentifier = MF_NS(MF_BUNDLE_ID_WECHAT);
+static NSString *const MFNotificationQQBundleIdentifier = MF_NS(MF_BUNDLE_ID_QQ);
 static NSString *const MFNotificationDouyinBundleIdentifier =
-    @"com.ss.iphone.ugc.Aweme";
+    MF_NS(MF_BUNDLE_ID_DOUYIN);
 static NSTimeInterval const MFNotificationIdentityChallengeTimeToLive = 12.0;
 static NSTimeInterval const MFNotificationUnreadResolutionTimeToLive = 4.0;
 

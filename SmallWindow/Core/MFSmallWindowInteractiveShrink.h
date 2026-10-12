@@ -12,6 +12,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) BOOL ended;
 @property (nonatomic, assign) BOOL cancelled;
 @property (nonatomic, assign) BOOL sourceCaptured;
+@property (nonatomic, copy, readonly) NSString *captureFailureReason;
 @property (nonatomic, assign, readonly) BOOL underlayReady;
 - (void)markUnderlayReady;
 @property (nonatomic, assign) CGPoint sourceCenter;

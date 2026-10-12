@@ -1,11 +1,13 @@
 #import "MFInterprocessBridgeCore.h"
+#import "MFConstants.h"
 #import "MFContentLayout.h"
+#import "MFSandboxProfile.h"
 
 #import <dlfcn.h>
 #include <math.h>
 #include <stdlib.h>
 
-static CFStringRef const MFBridgePortName = CFSTR("com.xcode.meiflow.ipc");
+static CFStringRef const MFBridgePortName = CFSTR(MF_PORT_GLOBAL_IPC);
 static CFStringRef const MFBridgeForegroundRefreshNotificationName =
     CFSTR("com.xcode.meiflow.foreground-state-request");
 static void (^MFBridgeClientForegroundRefreshHandler)(void);
@@ -51,7 +53,6 @@ static NSMutableArray<NSDictionary<NSString *, id> *> *MFBridgeBufferedEvents;
 static uint64_t MFBridgeNextSequence;
 static MFInterprocessEventHandler MFBridgeClientEventHandler;
 static MFInterprocessClientEligibilityHandler MFInterprocessClientEligibilityHandlerBlock;
-static void *MFBridgeLibSandyHandle;
 static BOOL MFBridgeClientProfileApplied;
 // Dynamic loading/profile application must not run while the bridge state
 // lock is held. It can enter dyld/libSandy and re-enter injected code.
@@ -83,7 +84,7 @@ static BOOL MFBridgeBarrageAllowed(NSString *bundle) {
 }
 static NSDictionary<NSString *, id> *MFBridgeLatestForegroundState;
 static NSMutableDictionary<NSArray *,NSDictionary *> *MFBridgeContentLayouts;
-NSNotificationName const MFInterprocessContentLayoutDidChangeNotification = @"com.xcode.meiflow.content-layout.changed";
+NSNotificationName const MFInterprocessContentLayoutDidChangeNotification = MF_NS(MF_NOTIFICATION_CONTENT_LAYOUT_CHANGED);
 static dispatch_queue_t MFBridgeClientStateQueue;
 // The bridge lock protects only this latest-value mailbox and scheduling
 // ownership. The state queue performs loading and IPC outside that lock.
@@ -106,14 +107,14 @@ static NSUInteger const MFBridgeKeyboardStateMaximumFetchAttempts = 4;
 static NSTimeInterval const MFBridgeKeyboardStateFetchRetryInterval = 0.10;
 
 NSNotificationName const MFInterprocessForegroundStateDidChangeNotification =
-    @"com.xcode.meiflow.foreground-state.changed";
+    MF_NS(MF_NOTIFICATION_FOREGROUND_STATE_CHANGED);
 NSNotificationName const
     MFInterprocessKeyboardExternalizationStateDidChangeNotification =
-        @"com.xcode.meiflow.keyboard-state.changed";
+        MF_NS(MF_NOTIFICATION_KEYBOARD_STATE_CHANGED);
 NSNotificationName const MFInterprocessKeyboardFrameDidChangeNotification =
-    @"com.xcode.meiflow.keyboard-frame.changed";
+    MF_NS(MF_NOTIFICATION_KEYBOARD_FRAME_CHANGED);
 NSNotificationName const MFInterprocessKeyboardDismissalRequestedNotification =
-    @"com.xcode.meiflow.keyboard-dismiss.requested";
+    MF_NS(MF_NOTIFICATION_KEYBOARD_DISMISS_REQUESTED);
 static CFStringRef const MFInterprocessKeyboardDismissDarwinNotificationName =
     CFSTR("com.xcode.meiflow.keyboard-dismiss");
 
@@ -124,7 +125,6 @@ static const NSTimeInterval MFBridgeForegroundDeliveryRetryInterval = 0.10;
 static const double MFBridgeForegroundMaximumDimension = 10000.0;
 static const NSTimeInterval MFInterprocessKeyboardMaximumFutureSkew = 0.5;
 static const NSTimeInterval MFInterprocessKeyboardDismissalLifetime = 2.0;
-typedef int (*MFLibSandyApplyProfileFunction)(const char *profileName);
 
 static BOOL MFBridgeBooleanNumberIsValid(NSNumber *value) {
     if (![value isKindOfClass:NSNumber.class]) {
@@ -554,62 +554,25 @@ static BOOL MFBridgeEnsureClientProfileApplied(void) {
 
     // Keep dynamic loading and profile application outside the bridge state
     // lock. dyld/libSandy may execute constructors or re-enter injected code.
-    void *loadedHandle = NULL;
-    MFLibSandyApplyProfileFunction applyProfile = NULL;
-    int result = -1;
-    @synchronized (MFInterprocessBridgeCore.class) {
-        loadedHandle = MFBridgeLibSandyHandle;
-    }
-    NSMutableArray<NSString *> *candidatePaths = [NSMutableArray array];
-    if (loadedHandle == NULL) {
-        Dl_info imageInfo = {0};
-        if (dladdr((const void *)&MFBridgeEnsureClientProfileApplied,
-                   &imageInfo) != 0 &&
-            imageInfo.dli_fname != NULL) {
-            NSString *imagePath = [NSString stringWithUTF8String:
-                imageInfo.dli_fname];
-            NSString *usrLibDirectory =
-                [[imagePath stringByDeletingLastPathComponent]
-                    stringByDeletingLastPathComponent];
-            [candidatePaths addObject:[usrLibDirectory
-                stringByAppendingPathComponent:@"libsandy.dylib"]];
-        }
-        [candidatePaths addObject:@"/usr/lib/libsandy.dylib"];
-
-        for (NSString *candidatePath in candidatePaths) {
-            if(cameraProcess)NSLog(@"[MeiFlow] camera-transport-stage loader-enter path=%@",candidatePath);
-            loadedHandle = dlopen(candidatePath.fileSystemRepresentation,
-                                   RTLD_NOW | RTLD_LOCAL);
-            if(cameraProcess)NSLog(@"[MeiFlow] camera-transport-stage loader-return loaded=%d",loadedHandle!=NULL);
-            if (loadedHandle != NULL) {
-                break;
-            }
-        }
-    }
-    applyProfile = loadedHandle == NULL ? NULL :
-        (MFLibSandyApplyProfileFunction)dlsym(
-            loadedHandle, "libSandy_applyProfile");
-    if(cameraProcess)NSLog(@"[MeiFlow] camera-transport-stage apply-enter symbol=%d",applyProfile!=NULL);
-    result = applyProfile == NULL ? -1 : applyProfile("MeiFlow");
-    if(cameraProcess)NSLog(@"[MeiFlow] camera-transport-stage apply-return result=%d",result);
-    BOOL applied = applyProfile != NULL && result == 0;
+    if(cameraProcess)NSLog(@"[MeiFlow] camera-transport-stage loader-enter");
+    MFSandboxProfileAttempt attempt;
+    BOOL applied = MFSandboxApplyProfile(MF_SANDBOX_PROFILE_GLOBAL, &attempt);
+    if(cameraProcess)NSLog(@"[MeiFlow] camera-transport-stage apply-return loaded=%d symbol=%d result=%d",
+        attempt.libraryLoaded, attempt.symbolPresent, attempt.result);
 
     @synchronized (MFInterprocessBridgeCore.class) {
-        if (loadedHandle != NULL) {
-            MFBridgeLibSandyHandle = loadedHandle;
-        }
         MFBridgeClientProfileApplied = applied;
         MFBridgeClientProfileApplying = NO;
     }
-    if (loadedHandle == NULL) {
+    if (!attempt.libraryLoaded) {
         NSLog(@"[MeiFlow] bridge event=libsandy-load-failed error=%s",
               dlerror());
-    } else if (applyProfile == NULL) {
+    } else if (!attempt.symbolPresent) {
         NSLog(@"[MeiFlow] bridge event=libsandy-symbol-missing error=%s",
               dlerror());
     } else {
         NSLog(@"[MeiFlow] bridge event=libsandy-profile result=%d process=%@",
-              result,
+              attempt.result,
               NSProcessInfo.processInfo.processName);
     }
     return applied;

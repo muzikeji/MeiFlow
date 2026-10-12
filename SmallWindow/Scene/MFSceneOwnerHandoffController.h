@@ -74,6 +74,9 @@ typedef void (^MFSceneOwnerHandoffObservationBlock)(
 // fresh native view/layer evidence. Does not synthesize a setter or getter readback.
 - (BOOL)refreshSourceForExactScene:(id)scene;
 - (id)nativeSourceViewForExactScene:(id)scene;
+// Read the existing setter shadow only. No preparation, activation or new map.
+- (nullable id)currentNativePresenterForExactScene:(id)scene
+                              excludingPresenter:(nullable id)sourcePresenter;
 - (BOOL)activatePreparedHandoffForExactScene:(id)scene;
 - (BOOL)consumeAuthoritativeShadowObservation:
     (NSDictionary<NSString *, id> *)observation;

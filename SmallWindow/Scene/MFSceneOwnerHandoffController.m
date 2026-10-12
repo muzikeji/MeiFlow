@@ -9,6 +9,7 @@
 #import "MFScenePresentationLease.h"
 #import "MFSceneSurfaceHandoff.h"
 #import "MFSceneSurfaceHandoffRegistry.h"
+#import <QuartzCore/QuartzCore.h>
 #else
 @class MFSceneSurfaceHandoff;
 #endif
@@ -2549,6 +2550,25 @@ static void MFSceneOwnerHandoffInvokeHook(
     return MFSceneOwnerHandoffObjectGetter(presenter, @"presentationView", NULL);
 }
 
+- (id)currentNativePresenterForExactScene:(id)scene excludingPresenter:(id)sourcePresenter {
+    if (!NSThread.isMainThread || scene==nil) return nil;
+    MFSceneOwnerHandoffController *observer=self.preparationObserver ?: self;
+    id match=nil;
+    for (id owner in observer.shadowStates.keyEnumerator) {
+        MFSceneOwnerHandoffShadowState *state=[observer.shadowStates objectForKey:owner];
+        id presenter=state.lastPresenter;
+        if (!state.known || !state.continuityValid || state.sequence==0 || presenter==nil ||
+            presenter==sourcePresenter || MFSceneOwnerHandoffObjectGetter(presenter,@"scene",NULL)!=scene) continue;
+        id identifier=MFSceneOwnerHandoffObjectGetter(presenter,@"identifier",NULL);
+        if (![identifier isKindOfClass:NSString.class] ||
+            ![identifier hasPrefix:@"SBDeviceApplicationSceneViewController:"]) continue;
+        if (MFSceneOwnerHandoffObjectGetter(presenter,@"presentationView",NULL)==nil) continue;
+        if (match!=nil && match!=presenter) return nil;
+        match=presenter;
+    }
+    return match;
+}
+
 - (BOOL)activatePreparedHandoffForExactScene:(id)scene {
 #if !defined(MF_SMALL_WINDOW_TASK_BRIDGE_POLICY_ONLY)
     if (!NSThread.isMainThread || scene == nil) return NO;
@@ -4440,6 +4460,16 @@ static void MFSceneOwnerHandoffInvokeHook(
     BOOL activateInvoked = NO;
     NSString *exceptionName = @"";
     NSString *exceptionReason = @"";
+#if !defined(MF_SMALL_WINDOW_TASK_BRIDGE_POLICY_ONLY)
+    MFSceneSurfaceHandoffRegistry *receiverRegistry = [MFSceneSurfaceHandoffRegistry sharedRegistry];
+    id inactiveView = MFSceneOwnerHandoffObjectGetter(retainedPresenter, @"presentationView", NULL);
+    if (![receiverRegistry preparePresentationForScene:sourceScene presenter:retainedPresenter view:inactiveView]) {
+        [self cleanupActiveOwnerV162ForGeneration:generation reason:@"receiver-mount-rejected-v353"];
+        return;
+    }
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+#endif
     BOOL activateSucceeded = MFSceneOwnerHandoffSendVoidExactV162(
         retainedPresenter,
         "activate",
@@ -4467,6 +4497,12 @@ static void MFSceneOwnerHandoffInvokeHook(
                 self.activeSceneProtectionActiveV162;
         }
     }
+#if !defined(MF_SMALL_WINDOW_TASK_BRIDGE_POLICY_ONLY)
+    @try {
+        [receiverRegistry finishPreparedActivationForScene:sourceScene presenter:retainedPresenter
+            succeeded:activateInvoked && activateSucceeded];
+    } @finally { [CATransaction commit]; }
+#endif
     NSLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=activate-result transitionID=%@ generation=%lu contextId=%u presenter=%@ activateTypes=%@ activateInvoked=%d activateSucceeded=%d ownerAssignedSynchronously=%d sceneProtectionActiveSynchronously=%d exceptionName=%@ exceptionReason=%@ modifyPresentationContextInvoked=0 sceneMutationInvoked=0 frameMutationInvoked=0 hostRevealed=0 businessMutation=owner-activate-plus-exact-scene-protection",
           transitionID ?: @"",
           (unsigned long)generation,

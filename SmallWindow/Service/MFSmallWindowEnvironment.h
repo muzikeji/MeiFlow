@@ -245,6 +245,10 @@ FOUNDATION_EXPORT void MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
     NSString *component,
     CGFloat value
 );
+// Commit a related placement and its migration marker as one preference batch.
+FOUNDATION_EXPORT BOOL MFSetSmallWindowGlobalGeometryPreferenceValues(
+    NSDictionary<NSString *, NSNumber *> *values
+);
 FOUNDATION_EXPORT UIImage * _Nullable MFApplicationIconImage(
     NSString *bundleIdentifier
 );

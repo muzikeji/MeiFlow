@@ -1,11 +1,12 @@
 #import "MFSmallWindowAppCatalog.h"
+#import "../../Runtime/MFConstants.h"
 
 NSString * const MFSmallWindowAppCatalogPreferencesDomain =
-    @"com.xcode.meiflow";
+    MF_NS(MF_PREFERENCES_DOMAIN);
 NSString * const MFSmallWindowAppCatalogPreferenceKey =
     @"SmallWindowAppCatalog";
 NSString * const MFSmallWindowAppCatalogChangedNotification =
-    @"com.xcode.meiflow/preferences.changed";
+    MF_NS(MF_PREFERENCES_CHANGED_NOTIFICATION);
 NSString * const MFSmallWindowAppCatalogBundleIdentifierKey =
     @"bundleIdentifier";
 NSString * const MFSmallWindowAppCatalogDisplayNameKey =

@@ -1,6 +1,8 @@
 #import "MFSmallWindowInterfaceOrientation.h"
+#import "../../Runtime/MFConstants.h"
 #import "Runtime/MFCandidateIdentity.h"
 #import "MFSmallWindowService.h"
+#import "Runtime/MFPresentationContinuityDiagnostics.h"
 #import "Runtime/MFContentLayout.h"
 #import "MFVersion.h"
 #import "Runtime/MFSceneStateBridge.h"
@@ -57,6 +59,7 @@
 #import "Runtime/MFAsyncOperationPolicy.h"
 #import "MFSystemLockState.h"
 #import "MFWorkspaceHandoffTransaction.h"
+#import "MFWorkspaceVisualHandoff.h"
 #import "MFWorkspaceRouteObserver.h"
 #import "MFSmallWindowRouter.h"
 #import "MFSmallWindowWorker.h"
@@ -64,11 +67,11 @@
 #import "MFSmallWindowFacadeLookup.h"
 
 static CFStringRef const MFSmallWindowPreferencesChangedNotification =
-    CFSTR("com.xcode.meiflow/preferences.changed");
+    CFSTR(MF_PREFERENCES_CHANGED_NOTIFICATION);
 static CFStringRef const MFSmallWindowLockStateNotification =
     CFSTR("com.apple.springboard.lockstate");
 static CFStringRef const MFSmallWindowPreferencesDomain =
-    CFSTR("com.xcode.meiflow");
+    CFSTR(MF_PREFERENCES_DOMAIN);
 static CFStringRef const MFSmallWindowProductionReportKey =
     CFSTR("SmallWindowProductionReport");
 static CFStringRef const MFSmallWindowProductionReportHistoryKey =
@@ -79,10 +82,10 @@ static NSString * const MFSmallWindowProductionReportHistoryPath =
     @"/var/mobile/Library/Preferences/com.xcode.meiflow.production-history.plist";
 static NSUInteger const MFSmallWindowMaximumOwnerResolutionRetries = 5;
 static NSTimeInterval const MFSmallWindowOwnerResolutionRetryInterval = 0.04;
-static NSString * const MFSmallWindowWeChatBundleIdentifier = @"com.tencent.xin";
-static NSString * const MFSmallWindowQQBundleIdentifier = @"com.tencent.mqq";
+static NSString * const MFSmallWindowWeChatBundleIdentifier = MF_NS(MF_BUNDLE_ID_WECHAT);
+static NSString * const MFSmallWindowQQBundleIdentifier = MF_NS(MF_BUNDLE_ID_QQ);
 static NSString * const MFSmallWindowDouyinBundleIdentifier =
-    @"com.ss.iphone.ugc.Aweme";
+    MF_NS(MF_BUNDLE_ID_DOUYIN);
 static NSTimeInterval const
     MFSmallWindowNotificationConversationActivationRetryInterval = 0.25;
 static NSUInteger const
@@ -401,6 +404,9 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 - (void)invalidateWorkerForDestroyedScene:(MFSmallWindowService *)worker
                                sceneHandle:(id)sceneHandle
                                      scene:(id)scene;
+- (BOOL)yieldFullscreenCanvasWithEvidence:(NSDictionary *)visual
+                              transaction:(MFWorkspaceHandoffTransaction *)transaction
+                                   reason:(NSString *)reason;
 - (void)handleScenePresenterOwnerObservation:
     (NSDictionary<NSString *, id> *)observation;
 - (void)beginExternalPresenterTakeoverForWorker:

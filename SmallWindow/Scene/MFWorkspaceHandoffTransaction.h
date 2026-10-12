@@ -47,6 +47,10 @@ typedef NS_ENUM(NSUInteger, MFWorkspaceHandoffPhase) {
 
 - (void)markRequestIssued;
 - (void)markRequestMethodReturned;
+// Only the exact, live SmallWindow->Fullscreen request may disable its second
+// native launch animation. No Scene/background/activation-result mutation.
+- (NSDictionary<NSString *, id> *)prepareNativeFullscreenRequest:(id)request
+                                                       metadata:(NSDictionary *)metadata;
 - (BOOL)observeWorkspaceRoute:(NSDictionary<NSString *, id> *)route;
 - (BOOL)observeFrontmostBundleIdentifier:(NSString *)bundleIdentifier;
 - (BOOL)consumeCurrentOwnershipObservation;

@@ -1,0 +1,95 @@
+#!/bin/sh
+# Canonical policy; build.sh also installs this exact file as service-control.
+set -eu
+LC_ALL=C
+export LC_ALL
+case "${1:-}" in
+    remove|upgrade|deconfigure|failed-upgrade|--stop|--bootstrap) ;;
+    *) exit 0 ;;
+esac
+if [ "${1:-}" = --bootstrap ]; then
+    [ "$#" = 2 ] && [ -f "$2" ] || { echo 'MeiFlow: missing launchd definition.' >&2; exit 64; }
+fi
+launcher=$(command -v launchctl || true)
+if [ -z "$launcher" ] && command -v jbroot >/dev/null 2>&1; then
+    launcher=$(jbroot /bin/launchctl)
+fi
+if [ -z "$launcher" ] || [ ! -x "$launcher" ]; then
+    echo 'MeiFlow: launchctl unavailable; service state was not changed.' >&2; exit 1
+fi
+# The supported device advertises user/foreground. Permission failures are
+# not a reason to silently switch domains. Only unsupported-domain codes fall back.
+domain=user/foreground
+if detail=$("$launcher" print "$domain" 2>&1 >/dev/null); then :; else
+    code=$?
+    case "$code" in
+        64|113)
+            domain=system
+            if detail=$("$launcher" print "$domain" 2>&1 >/dev/null); then :; else
+                code=$?; printf 'MeiFlow: domain unavailable (%s): %s\n' "$code" "$detail" >&2; exit "$code"
+            fi ;;
+        *) printf 'MeiFlow: cannot inspect %s (%s): %s\n' "$domain" "$code" "$detail" >&2; exit "$code" ;;
+    esac
+fi
+service="$domain/com.xcode.meiflow.diagnostics"
+lookup_service() {
+    service_state=unknown
+    if lookup_detail=$("$launcher" print "$service" 2>&1 >/dev/null); then
+        service_state=present; return 0
+    else
+        lookup_code=$?
+    fi
+    case "$lookup_code" in
+        3) ;; # ESRCH, checked against an accessible domain below.
+        113)
+            # Observed on the supported RootHide device. Do not accept every
+            # 113: the diagnostic must name this exact missing service.
+            case "$lookup_detail" in
+                *'Could not find service "com.xcode.meiflow.diagnostics" in domain '*) ;;
+                *) printf 'MeiFlow: unrecognized service lookup (113): %s\n' "$lookup_detail" >&2; return 113 ;;
+            esac ;;
+        *) printf 'MeiFlow: service lookup failed (%s): %s\n' "$lookup_code" "$lookup_detail" >&2; return "$lookup_code" ;;
+    esac
+    # A missing service is different from a missing/inaccessible launchd domain.
+    # Keep state separate from numeric statuses so a domain ESRCH is not absence.
+    if domain_detail=$("$launcher" print "$domain" 2>&1 >/dev/null); then
+        service_state=absent; return 0
+    else
+        domain_code=$?
+        printf 'MeiFlow: cannot confirm service absence; domain lookup failed (%s): %s\n' "$domain_code" "$domain_detail" >&2
+        return "$domain_code"
+    fi
+}
+lookup_service
+if [ "$service_state" = present ]; then
+    if detail=$("$launcher" bootout "$service" 2>&1); then :; else
+        code=$?
+        case "$code" in
+            3|113)
+                # A concurrent stop is success only after authoritative absence.
+                stop_code=$code; stop_detail=$detail
+                lookup_service
+                if [ "$service_state" != absent ]; then
+                    printf 'MeiFlow: stop failed and service is still registered (%s): %s\n' "$stop_code" "$stop_detail" >&2; exit "$stop_code"
+                fi ;;
+            *) printf 'MeiFlow: cannot stop service (%s): %s\n' "$code" "$detail" >&2; exit "$code" ;;
+        esac
+    fi
+    attempts=0
+    while :; do
+        lookup_service
+        [ "$service_state" = present ] || break
+        attempts=$((attempts + 1))
+        if [ "$attempts" -ge 5 ]; then echo 'MeiFlow: service remains registered after stop.' >&2; exit 1; fi
+        sleep 1
+    done
+    printf 'MeiFlow: diagnostic service stopped in %s.\n' "$domain"
+else
+    printf 'MeiFlow: diagnostic service already absent in %s.\n' "$domain"
+fi
+if [ "${1:-}" = --bootstrap ]; then
+    "$launcher" bootstrap "$domain" "$2"
+    printf 'MeiFlow: registered diagnostic service in %s; checking matching process next.\n' "$domain"
+fi
+# Never execute an old diagnostic binary or delete user reports during upgrade.
+exit 0

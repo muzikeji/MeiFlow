@@ -26,7 +26,28 @@ typedef struct {
     double miniRoleScale;
     // Chrome thickness: right only for portrait content in a landscape display.
     double chromeHeight;
+    // Effective portrait-reference avatar size on the physical landscape rail.
+    // Used by both placement and rendering so visible spacing has one definition.
+    double landscapeDockAvatarDiameter;
+    double landscapeDockVisibleGap;
 } MFSmallWindowPresentationGeometry;
+
+// Upgrade only saved positions matching the old default slot. Hand-dragged
+// positions and already migrated profiles remain authoritative.
+typedef struct {
+    bool valid;
+    bool migratedLegacyDefault;
+    double centerX;
+    double previousVisibleGap;
+    double visibleGap;
+} MFSmallWindowLandscapeRestoredPlacement;
+
+MFSmallWindowLandscapeRestoredPlacement MFSmallWindowResolveLandscapeRestoredPlacement(
+    MFSmallWindowPresentationGeometry geometry,
+    double savedCenterXRatio,
+    double roleScale,
+    double horizontalGapRevision
+);
 
 typedef struct {
     bool displayBasisStable;

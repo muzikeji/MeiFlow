@@ -1,0 +1,100 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#include "MFSmallWindowPresentationGeometry.h"
+#include <assert.h>
+#include <math.h>
+static NSMutableDictionary *Prefs;
+static CGRect Display;
+static NSUInteger Writes;
+static BOOL Stable=YES;
+static CGFloat const MFSmallWindowMinimumScale=.4,MFSmallWindowMaximumScale=1.12;
+static CGFloat MFClamp(CGFloat v,CGFloat lo,CGFloat hi){return fmin(fmax(v,lo),hi);}
+@interface View:NSObject
+@property CGRect bounds;
+@end
+@implementation View @end
+@interface Screen:NSObject
+@property(strong) View *coordinateSpace;
+@end
+@implementation Screen @end
+@interface Controller:NSObject
+@property(strong) View *view;
+@end
+@implementation Controller @end
+@interface Window:NSObject
+@property(strong) Screen *screen;
+@property(strong) Controller *rootViewController;
+@end
+@implementation Window @end
+static CGPoint MFSmallWindowPhysicalPointForView(View*v,CGPoint p){(void)v;return p;}
+static CGPoint MFSmallWindowViewPointForPhysicalPoint(View*v,CGPoint p){(void)v;return p;}
+static CGRect MFSmallWindowPhysicalSafeBoundsForView(View*v){(void)v;return Display;}
+static CGFloat MFSmallWindowGlobalGeometryPreferenceCGFloat(NSString*c,NSString*b,CGFloat d){(void)b;return Prefs[c]?[Prefs[c] doubleValue]:d;}
+static BOOL MFSetSmallWindowGlobalGeometryPreferenceValues(NSDictionary<NSString*,NSNumber*>*v){[Prefs addEntriesFromDictionary:v];Writes++;return YES;}
+/* LANDSCAPE_COMPONENT */
+@interface Presenter:NSObject
+@property(strong) Window *overlayWindow;
+@property(strong) View *shellView;
+@property(copy) NSString *geometryBundleIdentifier;
+@property BOOL portraitLandscapeCardActive,landscapeWorkspaceActive;
+@property CGPoint normalCenter;
+@property CGSize targetContentSize;
+@property CGFloat currentScale;
+@property MFSmallWindowPresentationGeometry presentationGeometry;
+@end
+@implementation Presenter
+- (BOOL)hasStableGeometryCoordinateSpace{return Stable;}
+- (CGPoint)clampedCenter:(CGPoint)p scale:(CGFloat)s{(void)s;return p;}
+/* RELOAD_METHOD */
+@end
+static void nearAt(double actual,double expected,int line){if(fabs(actual-expected)>.0001){fprintf(stderr,"FAIL line=%d actual=%.8f expected=%.8f\n",line,actual,expected);abort();}}
+#define near(actual,expected) nearAt((actual),(expected),__LINE__)
+int main(void){@autoreleasepool{
+  for(int origin=0;origin<2;origin++)for(int target=0;target<2;target++)for(int scaleIndex=0;scaleIndex<2;scaleIndex++){
+    Display=CGRectMake(origin*23,origin*17,852,393);
+    MFSmallWindowGeometryRect d={Display.origin.x,Display.origin.y,852,393};
+    MFSmallWindowGeometrySize n=target?(MFSmallWindowGeometrySize){852,393}:(MFSmallWindowGeometrySize){393,852};
+    MFSmallWindowPresentationGeometry g=MFSmallWindowCalculatePresentationGeometry(d,d,n,.891,.5,.5,-1);
+    Presenter*p=[Presenter new];p.overlayWindow=[Window new];p.overlayWindow.screen=[Screen new];p.overlayWindow.screen.coordinateSpace=[View new];
+    p.overlayWindow.screen.coordinateSpace.bounds=Display;p.overlayWindow.rootViewController=[Controller new];p.overlayWindow.rootViewController.view=[View new];
+    p.shellView=[View new];p.shellView.bounds=CGRectMake(0,0,g.shellSize.width,g.shellSize.height);
+    p.geometryBundleIdentifier=@"com.tencent.xin";p.landscapeWorkspaceActive=YES;p.targetContentSize=CGSizeMake(n.width,n.height);p.presentationGeometry=g;
+    NSString*xKey=MFShellLandscapeGeometryComponent(@"CenterXRatio",p.targetContentSize);
+    NSString*yKey=MFShellLandscapeGeometryComponent(@"CenterYRatio",p.targetContentSize);
+    NSString*sKey=MFShellLandscapeGeometryComponent(@"Scale",p.targetContentSize);
+    NSString*rKey=MFShellLandscapeGeometryComponent(@"HorizontalGapRevision",p.targetContentSize);
+    double legacy=d.x+122+g.availableSlotFrame.width*.5;
+    double avatarRight=g.quickDockRailFrame.x+(g.quickDockRailFrame.width+g.landscapeDockAvatarDiameter)*.5;
+    double roleScale=scaleIndex?.8:1;
+    double oldGap=legacy-g.shellSize.width*roleScale*.5-avatarRight;
+    Prefs=[@{xKey:@((legacy-d.x)/d.width),yKey:@.42,sKey:@(roleScale),@"CenterXRatio":@.7,@"MiniCenterYRatio":@.8} mutableCopy];Writes=0;
+    p.normalCenter=CGPointMake(g.lightweightCenter.x,g.lightweightCenter.y);
+    [p reloadGlobalLightweightGeometry];
+    near(p.normalCenter.x-g.shellSize.width*roleScale*.5-avatarRight,oldGap*.5);
+    near(p.currentScale,roleScale);near(p.normalCenter.y,d.y+d.height*.42);
+    near([Prefs[@"CenterXRatio"] doubleValue],.7);near([Prefs[@"MiniCenterYRatio"] doubleValue],.8);
+    assert([Prefs[rKey] intValue]==348 && Writes==1);
+    double once=p.normalCenter.x;[p reloadGlobalLightweightGeometry];near(p.normalCenter.x,once);assert(Writes==1);
+    // An intentional edit, including a move back to the former position, stays put.
+    Prefs[xKey]=@((legacy-d.x)/d.width);[p reloadGlobalLightweightGeometry];near(p.normalCenter.x,legacy);
+    Prefs=[@{xKey:@.65,yKey:@.42,sKey:@(roleScale)} mutableCopy];Writes=0;[p reloadGlobalLightweightGeometry];
+    near(p.normalCenter.x,d.x+d.width*.65);assert([Prefs[rKey] intValue]==348);
+    // A 347 placement that already took effect is not halved a second time.
+    Prefs=[@{xKey:@((g.lightweightCenter.x-d.x)/d.width),sKey:@1} mutableCopy];Writes=0;[p reloadGlobalLightweightGeometry];near(p.normalCenter.x,g.lightweightCenter.x);
+    // New/empty settings use the new default; no reset of portrait/Mini profiles.
+    Prefs=[NSMutableDictionary new];Writes=0;p.normalCenter=CGPointMake(g.lightweightCenter.x,g.lightweightCenter.y);[p reloadGlobalLightweightGeometry];near(p.normalCenter.x,g.lightweightCenter.x);
+    // A retained scale without a saved X must use the new visible LEFT edge,
+    // not a center calculated for scale=1 which would widen the gap again.
+    Prefs=[@{sKey:@(roleScale),yKey:@.42} mutableCopy];Writes=0;
+    p.normalCenter=CGPointMake(g.lightweightCenter.x,g.lightweightCenter.y);
+    [p reloadGlobalLightweightGeometry];
+    near(p.normalCenter.x-g.shellSize.width*roleScale*.5-avatarRight,g.landscapeDockVisibleGap);
+    near(p.normalCenter.y,d.y+d.height*.42);
+    assert(Prefs[xKey]!=nil && [Prefs[rKey] intValue]==348 && Writes==1);
+    double newDefault=p.normalCenter.x;
+    [p reloadGlobalLightweightGeometry];near(p.normalCenter.x,newDefault);assert(Writes==1);
+    // Provisional display geometry cannot persist a migration.
+    Prefs=[@{xKey:@((legacy-d.x)/d.width)} mutableCopy];Writes=0;Stable=NO;[p reloadGlobalLightweightGeometry];assert(Writes==0);Stable=YES;
+  }
+  puts("PASS actual Presenter restore: saved 346 default gap halves, scale/Y/portrait/Mini preserved, 347 not re-halved, user moves preserved, repeat/reopen idempotent, provisional write rejected");
+}return 0;}

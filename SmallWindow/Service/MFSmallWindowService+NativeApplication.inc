@@ -1,3 +1,19 @@
+- (void)prepareOwnedFullscreenTransitionRequest:(id)request metadata:(NSDictionary *)metadata {
+    if (!NSThread.isMainThread || ![metadata[@"source"] isEqual:@"com.apple.springboard"]) return;
+    NSString *bundle=[metadata[@"target"] isKindOfClass:NSString.class] ? metadata[@"target"] : nil;
+    MFSmallWindowService *root=self.routerMode?self:self.router;
+    if (!bundle.length || !root.started || MFResolveSystemLockState(NULL)!=MFSystemLockStateResolutionUnlocked) return;
+    MFSmallWindowService *worker=root.workersByBundle[bundle];
+    MFSmallWindowSessionContext *context=worker.context;
+    MFWorkspaceHandoffTransaction *handoff=context.activeWorkspaceHandoff;
+    if (handoff==nil || handoff.generation!=context.workspaceHandoffGeneration ||
+        context.sceneDestructionInvalidated || context.coordinator.activeSession==nil ||
+        !context.presenter.liveFullscreenPresentation || !context.presenter.fullscreenVisualReady) return;
+    NSDictionary *decision=[handoff prepareNativeFullscreenRequest:request metadata:metadata];
+    [worker recordReportEvent:@"fullscreen-native-animation-policy-v352"
+        details:@{@"handoff":[handoff diagnosticSnapshot],@"nativeAnimationPolicy":decision} terminal:NO];
+}
+
 - (BOOL)acceptsNativeApplicationSource:(NSString *)source target:(NSString *)target {
     MFSmallWindowService *root=self.routerMode?self:self.router;
     return NSThread.isMainThread&&root.started&&source.length&&target.length&&
