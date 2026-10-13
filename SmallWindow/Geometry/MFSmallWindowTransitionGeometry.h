@@ -8,11 +8,24 @@ typedef struct {
     double cornerRadius, alpha;
 } MFSmallWindowTransitionPose;
 
+// The content card a shell pose draws, in the pose's fixed space: center,
+// visible width, rotation and visible corner radius.
+typedef struct {
+    double centerX, centerY;
+    double width, rotation, visibleRadius;
+} MFSmallWindowTransitionCard;
+
 bool MFSmallWindowTransitionPoseMatches(MFSmallWindowTransitionPose current, MFSmallWindowTransitionPose target);
 bool MFSmallWindowTransitionPoseIsValid(MFSmallWindowTransitionPose pose);
 MFSmallWindowTransitionPose MFSmallWindowInterpolateTransitionPose(
     MFSmallWindowTransitionPose source, MFSmallWindowTransitionPose target, double progress);
 double MFSmallWindowTransitionSettlingProgress(double elapsed, double duration);
+// `cardOffsetX/Y` is the card center minus the shell center and `cardWidth`
+// the card width, both in unscaled shell space.
+MFSmallWindowTransitionCard MFSmallWindowTransitionCardForPose(MFSmallWindowTransitionPose pose,
+    double cardOffsetX, double cardOffsetY, double cardWidth);
+bool MFSmallWindowTransitionCardIsValid(MFSmallWindowTransitionCard card);
+
 // Historical velocity projection, retained for diagnostics only.
 double MFSmallWindowInteractiveProgress(double directedTranslation,
                                         double directedVelocity,

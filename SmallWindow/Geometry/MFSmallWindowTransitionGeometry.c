@@ -24,6 +24,23 @@ MFSmallWindowTransitionPose MFSmallWindowInterpolateTransitionPose(
     };
 }
 
+MFSmallWindowTransitionCard MFSmallWindowTransitionCardForPose(MFSmallWindowTransitionPose pose,
+    double cardOffsetX, double cardOffsetY, double cardWidth) {
+    if (!MFSmallWindowTransitionPoseIsValid(pose) || !isfinite(cardOffsetX) || !isfinite(cardOffsetY) ||
+        !isfinite(cardWidth) || cardWidth <= 0) return (MFSmallWindowTransitionCard){0};
+    double c = cos(pose.rotation) * pose.scale, s = sin(pose.rotation) * pose.scale;
+    return (MFSmallWindowTransitionCard){
+        pose.centerX + c * cardOffsetX - s * cardOffsetY,
+        pose.centerY + s * cardOffsetX + c * cardOffsetY,
+        cardWidth * pose.scale, pose.rotation, pose.cornerRadius * pose.scale
+    };
+}
+
+bool MFSmallWindowTransitionCardIsValid(MFSmallWindowTransitionCard card) {
+    return isfinite(card.centerX) && isfinite(card.centerY) && isfinite(card.width) && card.width > 1 &&
+        isfinite(card.rotation) && isfinite(card.visibleRadius) && card.visibleRadius >= 0;
+}
+
 double MFSmallWindowTransitionSettlingProgress(double elapsed, double duration) {
     if (!isfinite(elapsed) || !isfinite(duration) || elapsed <= 0) return 0;
     if (duration <= 0 || elapsed >= duration) return 1;

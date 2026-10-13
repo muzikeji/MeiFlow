@@ -1,0 +1,123 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import <QuartzCore/QuartzCore.h>
+#include <assert.h>
+#include <math.h>
+// The replica of a committed Full -> floating card (MFFullscreenShrinkTakeover)
+// moves on trajectories the render server plays while SpringBoard's main
+// thread is busy. Where it is drawn must come from those trajectories, never
+// from the layer tree: before SpringBoard commits, the model holds a
+// trajectory's end pose (363: the replica first appeared ~110 pt ahead).
+@interface NSValue (MFReplicaTestGeometry)
++ (NSValue *)valueWithCGPoint:(CGPoint)point;
+@property (readonly) CGPoint CGPointValue;
+@end
+@implementation NSValue (MFReplicaTestGeometry)
++ (NSValue *)valueWithCGPoint:(CGPoint)point { return [NSValue valueWithBytes:&point objCType:@encode(CGPoint)]; }
+- (CGPoint)CGPointValue { CGPoint point; [self getValue:&point]; return point; }
+@end
+@interface FakeLayer : CALayer
+@property BOOL drawn;
+@property NSMutableDictionary<NSString *, CAAnimation *> *added;
+@end
+@implementation FakeLayer
+// Core Animation has no presentation layer for a layer never committed.
+- (id)presentationLayer { return self.drawn ? self : nil; }
+// Off screen, Core Animation drops animations at commit; keep what was handed over.
+- (void)addAnimation:(CAAnimation *)animation forKey:(NSString *)key {
+    if (self.added == nil) self.added = [NSMutableDictionary dictionary];
+    self.added[key] = [animation copy];
+    [super addAnimation:animation forKey:key];
+}
+@end
+@interface UIView : NSObject
+@property FakeLayer *layer;
+@property CGPoint center;
+@property CGAffineTransform transform;
+@end
+@implementation UIView
+- (instancetype)init { self = [super init]; if (self) _layer = [FakeLayer layer]; return self; }
+@end
+@interface MFSmallWindowInteractiveShrink : NSObject
+@property CGPoint center, velocity;
+@property CGFloat width;
+@property BOOL grabReleased;
+@end
+@implementation MFSmallWindowInteractiveShrink
+- (CGPoint)grabCenterAtTime:(CFTimeInterval)t { (void)t; return self.center; }
+- (CGFloat)grabWidthAtTime:(CFTimeInterval)t { (void)t; return self.width; }
+- (CGPoint)grabVelocityAtTime:(CFTimeInterval)t { (void)t; return self.velocity; }
+@end
+/* CONSTANTS */
+@interface Takeover : NSObject
+@property UIView *replicaView;
+@property MFSmallWindowInteractiveShrink *interaction;
+@property (copy) NSArray<NSValue *> *trajectoryCenters;
+@property (copy) NSArray<NSNumber *> *trajectoryWidths;
+@property CFTimeInterval trajectoryAnchor;
+@property NSUInteger heldBeforeCommitCount;
+@end
+@implementation Takeover
+- (BOOL)replicaCenter:(CGPoint *)center transform:(CGAffineTransform *)transform
+       forFixedCenter:(CGPoint)fixed width:(CGFloat)width {
+    *center = fixed; *transform = CGAffineTransformMakeScale(width / 100, width / 100); return YES;
+}
+/* METHODS */
+@end
+static BOOL Near(CGPoint a, CGPoint b, double tolerance) { return hypot(a.x - b.x, a.y - b.y) < tolerance; }
+int main(int argc, const char **argv) { @autoreleasepool {
+    assert(argc == 2); NSString *mode = @(argv[1]);
+    Takeover *k = [Takeover new]; k.replicaView = [UIView new];
+    MFSmallWindowInteractiveShrink *finger = [MFSmallWindowInteractiveShrink new];
+    finger.center = CGPointMake(100, 500); finger.width = 300; finger.velocity = CGPointMake(0, -1000);
+    k.interaction = finger;
+    // Core Animation drops an animation whose time has passed: test on the real clock.
+    CFTimeInterval t0 = CACurrentMediaTime();
+    // The commit: planned from the system card's pose, it starts on SpringBoard's next commit.
+    [k retargetReplicaAtTime:t0];
+    assert(k.trajectoryAnchor == 0 && Near(k.trajectoryCenters[0].CGPointValue, CGPointMake(100, 500), 1e-9));
+    assert(k.replicaView.center.y < 400 && "the model holds the glide's end, which is not drawn");
+    // Touches arrive before SpringBoard commits: the plan stands.
+    finger.center = CGPointMake(100, 380);
+    [k retargetReplicaAtTime:t0 + 0.02];
+    assert(k.heldBeforeCommitCount == 1 && Near(k.trajectoryCenters[0].CGPointValue, CGPointMake(100, 500), 1e-9));
+    CGPoint c; CGFloat w;
+    assert([k drawnReplicaCenter:&c width:&w atTime:t0 + 0.06]);
+    assert(Near(c, CGPointMake(100, 500), 1e-9) && fabs(w - 300) < 1e-9 && "it appears where the system card was");
+    if ([mode isEqual:@"before-commit"]) { printf("PASS shrink replica %s\n", argv[1]); return 0; }
+    // SpringBoard commits; the trajectory starts then.
+    k.replicaView.layer.drawn = YES;
+    CFTimeInterval t1 = t0 + 0.08;
+    assert([k drawnReplicaCenter:&c width:&w atTime:t1] && Near(c, CGPointMake(100, 500), 1e-9) && k.trajectoryAnchor == t1);
+    // Every tick re-plans; a plan that agrees with the drawn motion changes
+    // nothing (the glide is memoryless), so ticks never disturb it.
+    double tau = 0.18;
+    CGPoint drawn;
+    assert([k drawnReplicaCenter:&drawn width:&w atTime:t1 + 0.016] && drawn.y < 500);
+    NSArray<NSValue *> *before = k.trajectoryCenters;
+    finger.center = drawn; finger.velocity = CGPointMake(0, -1000 * exp(-0.016 / tau));
+    [k retargetReplicaAtTime:t1 + 0.016];
+    assert(k.trajectoryAnchor == t1 + 0.016);
+    CAAnimation *position = k.replicaView.layer.added[MFFullscreenShrinkTakeoverPositionKey];
+    assert(fabs(position.beginTime - (t1 + 0.016)) < 1e-9 && "a re-plan is pinned to the clock, not to SpringBoard's next commit");
+    for (NSUInteger i = 0; i < k.trajectoryCenters.count; i++) {
+        CGPoint old;
+        double elapsed = 0.016 + MFFullscreenShrinkTakeoverTrajectoryDuration * i / MFFullscreenShrinkTakeoverTrajectorySteps;
+        double pos = fmin(elapsed / (MFFullscreenShrinkTakeoverTrajectoryDuration / (before.count - 1)), before.count - 1);
+        NSUInteger j = MIN((NSUInteger)floor(pos), before.count - 2);
+        CGPoint p0 = before[j].CGPointValue, p1 = before[j + 1].CGPointValue;
+        old = CGPointMake(p0.x + (p1.x - p0.x) * (pos - j), p0.y + (p1.y - p0.y) * (pos - j));
+        if (elapsed <= MFFullscreenShrinkTakeoverTrajectoryDuration) assert(Near(k.trajectoryCenters[i].CGPointValue, old, 0.6));
+    }
+    // Coalesced touches deliver a finger far from the drawn card: the re-plan
+    // still starts exactly where the replica is drawn, then joins the finger.
+    CFTimeInterval t2 = t1 + 0.032;
+    assert([k drawnReplicaCenter:&drawn width:&w atTime:t2]);
+    finger.center = CGPointMake(100, 300); finger.velocity = CGPointMake(0, -1000);
+    [k retargetReplicaAtTime:t2];
+    assert(Near(k.trajectoryCenters[0].CGPointValue, drawn, 1e-6) && "a re-plan starts exactly where the replica is drawn");
+    double t = 0.2;
+    assert([k drawnReplicaCenter:&c width:&w atTime:t2 + t]);
+    assert(fabs(c.y - (300 - 1000 * tau * (1 - exp(-t / tau)))) < 1 && fabs(w - 300) < 1e-6);
+    printf("PASS shrink replica %s\n", argv[1]);
+}}

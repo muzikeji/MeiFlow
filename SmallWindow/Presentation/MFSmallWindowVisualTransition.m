@@ -26,7 +26,7 @@
 @property (nonatomic, assign) NSUInteger settlingSequence;
 @property (nonatomic, copy) dispatch_block_t completion;
 @property (nonatomic, assign) MFSmallWindowTransitionPose previousAppliedPose;
-@property (nonatomic, assign) BOOL trajectoryPlaying;
+@property (nonatomic, assign, readwrite) BOOL trajectoryPlaying;
 @property (nonatomic, assign) CFTimeInterval previousAppliedAt, lastAppliedAt;
 - (void)advanceAtTimestamp:(CFTimeInterval)timestamp;
 @end

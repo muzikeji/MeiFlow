@@ -22,6 +22,13 @@ static CFTimeInterval const MFFullscreenShrinkTakeoverRestoreDeadline = 1.6;
 // Visible shadow of the floating card at the commit size, in points.
 static CGFloat const MFFullscreenShrinkTakeoverShadowRadius = 16.0;
 static CGFloat const MFFullscreenShrinkTakeoverShadowOffset = 7.0;
+// Each replica trajectory: its length, sampling, and how fast it blends from
+// the motion already drawn onto the finger model.
+static CFTimeInterval const MFFullscreenShrinkTakeoverTrajectoryDuration = 0.40;
+static NSUInteger const MFFullscreenShrinkTakeoverTrajectorySteps = 48;
+static CFTimeInterval const MFFullscreenShrinkTakeoverTrajectoryConverge = 0.05;
+static NSString *const MFFullscreenShrinkTakeoverPositionKey = @"mf-takeover-position";
+static NSString *const MFFullscreenShrinkTakeoverTransformKey = @"mf-takeover-transform";
 
 @interface MFFullscreenShrinkTakeoverTickTarget : NSObject
 @property (nonatomic, weak) MFFullscreenShrinkTakeover *owner;
@@ -61,6 +68,13 @@ static CGFloat const MFFullscreenShrinkTakeoverShadowOffset = 7.0;
 @property (nonatomic, assign) CFTimeInterval lastTickAt;
 @property (nonatomic, assign) CFTimeInterval maxFrameGap;
 @property (nonatomic, assign) NSUInteger slowFrameCount, frameCount;
+// The replica's motion as handed to the render server, in fixed space: sample
+// i is drawn at trajectoryAnchor + i * step. A zero anchor means it starts on
+// SpringBoard's next commit, which has not happened yet.
+@property (nonatomic, copy, nullable) NSArray<NSValue *> *trajectoryCenters;
+@property (nonatomic, copy, nullable) NSArray<NSNumber *> *trajectoryWidths;
+@property (nonatomic, assign) CFTimeInterval trajectoryAnchor;
+@property (nonatomic, assign) NSUInteger heldBeforeCommitCount;
 - (void)tick:(CADisplayLink *)link;
 @end
 
@@ -215,6 +229,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     self.cardRoute = route;
     self.beganAt = CACurrentMediaTime();
     self.lastTickAt = 0;self.maxFrameGap = 0;self.slowFrameCount = 0;self.frameCount = 0;
+    self.trajectoryCenters = nil;self.trajectoryWidths = nil;self.trajectoryAnchor = 0;self.heldBeforeCommitCount = 0;
     self.systemGestureRelease = nil;self.endedHandler = nil;self.continuesHome = NO;
     self.phase = MFFullscreenShrinkTakeoverPhaseTracking;
     self.active = YES;
@@ -328,75 +343,131 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     if (![self replicaCenter:&center transform:&transform
               forFixedCenter:[interaction grabCenterAtTime:time]
                        width:[interaction grabWidthAtTime:time]]) return;
-    [self.replicaView.layer removeAnimationForKey:@"mf-takeover-position"];
-    [self.replicaView.layer removeAnimationForKey:@"mf-takeover-transform"];
+    [self.replicaView.layer removeAnimationForKey:MFFullscreenShrinkTakeoverPositionKey];
+    [self.replicaView.layer removeAnimationForKey:MFFullscreenShrinkTakeoverTransformKey];
     self.replicaView.center = center;
     self.replicaView.transform = transform;
 }
 
+// The trajectory's own record of where the replica is at `elapsed` seconds
+// after its first sample.
+- (BOOL)trajectorySampleAtElapsed:(double)elapsed center:(CGPoint *)centerOut width:(CGFloat *)widthOut {
+    NSArray<NSValue *> *centers = self.trajectoryCenters;
+    NSArray<NSNumber *> *widths = self.trajectoryWidths;
+    if (centers.count < 2 || widths.count != centers.count || !isfinite(elapsed)) return NO;
+    double step = MFFullscreenShrinkTakeoverTrajectoryDuration / (centers.count - 1);
+    double position = fmin(fmax(elapsed, 0) / step, centers.count - 1);
+    NSUInteger i = MIN((NSUInteger)floor(position), centers.count - 2);
+    double f = position - i;
+    CGPoint a = centers[i].CGPointValue, b = centers[i + 1].CGPointValue;
+    *centerOut = CGPointMake(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f);
+    *widthOut = widths[i].doubleValue + (widths[i + 1].doubleValue - widths[i].doubleValue) * f;
+    return YES;
+}
+
+// A trajectory added without a begin time starts on the commit that carries
+// it. Once SpringBoard has committed, its start is known (Core Animation
+// stamps the commit time on it; otherwise the first time we see it drawn).
+- (void)resolveTrajectoryAnchorAtTime:(CFTimeInterval)time {
+    CALayer *layer = self.replicaView.layer;
+    if (self.trajectoryAnchor > 0 || self.trajectoryCenters == nil || layer.presentationLayer == nil) return;
+    CAAnimation *animation = [layer animationForKey:MFFullscreenShrinkTakeoverPositionKey];
+    CFTimeInterval begin = animation.beginTime > 0 ? [layer convertTime:animation.beginTime toLayer:nil] : 0;
+    self.trajectoryAnchor = begin > 0 && begin <= time ? begin : time;
+}
+
+// Where the replica is drawn at `time`, in fixed space - from the trajectory
+// itself, never from the layer tree: SpringBoard may not have committed the
+// last trajectory yet, and then the model holds its end pose and the
+// presentation tree a pose from before it.
+- (BOOL)drawnReplicaCenter:(CGPoint *)centerOut width:(CGFloat *)widthOut atTime:(CFTimeInterval)time {
+    [self resolveTrajectoryAnchorAtTime:time];
+    double elapsed = self.trajectoryAnchor > 0 ? time - self.trajectoryAnchor : 0;
+    if ([self trajectorySampleAtElapsed:elapsed center:centerOut width:widthOut]) return YES;
+    MFSmallWindowInteractiveShrink *interaction = self.interaction;
+    if (interaction == nil) return NO;
+    *centerOut = [interaction grabCenterAtTime:time];
+    *widthOut = [interaction grabWidthAtTime:time];
+    return isfinite(centerOut->x) && isfinite(centerOut->y) && isfinite(*widthOut) && *widthOut > 1;
+}
+
 // SpringBoard's main thread may not run for tens of ms while the live window
-// is built, so the replica's motion is handed to the render server: from where
-// it is drawn now it converges onto the finger within two frames and keeps
-// gliding with the finger's momentum. Every touch or tick retargets it.
+// is built, so the replica's motion is handed to the render server: it keeps
+// the motion already drawn, blends onto the finger within a few frames and
+// glides on with the finger's momentum. Every touch or tick re-plans it.
 - (void)retargetReplicaAtTime:(CFTimeInterval)time {
     UIView *replica = self.replicaView;
     MFSmallWindowInteractiveShrink *interaction = self.interaction;
     if (replica == nil || interaction == nil) return;
-    CALayer *drawn = replica.layer.presentationLayer ?: replica.layer;
-    CGPoint fromCenter = drawn.position;
-    CGAffineTransform fromTransform = drawn.affineTransform;
+    BOOL committed = replica.layer.presentationLayer != nil;
+    // Until SpringBoard commits the frame that swaps its card for the replica,
+    // the first trajectory has not started; it stays as planned (363: plans
+    // made then started from the end of the previous one, a 110 pt jump).
+    if (!committed && self.trajectoryCenters != nil) {
+        self.heldBeforeCommitCount += 1;
+        return;
+    }
+    [self resolveTrajectoryAnchorAtTime:time];
+    double drawnElapsed = self.trajectoryAnchor > 0 ? time - self.trajectoryAnchor : 0;
+    BOOL continues = self.trajectoryCenters != nil;
     CGPoint finger = [interaction grabCenterAtTime:time];
     CGFloat width = [interaction grabWidthAtTime:time];
     CGPoint velocity = [interaction grabVelocityAtTime:time];
     // A held finger keeps most of its speed through a stall; a released card
     // glides exactly like the grab model.
-    double const duration = 0.40, converge = 0.032, tau = interaction.grabReleased ? 0.10 : 0.18;
-    NSUInteger const steps = 20;
+    double const tau = interaction.grabReleased ? 0.10 : 0.18;
+    NSUInteger const steps = MFFullscreenShrinkTakeoverTrajectorySteps;
+    NSMutableArray<NSValue *> *centers = [NSMutableArray arrayWithCapacity:steps + 1];
+    NSMutableArray<NSNumber *> *widths = [NSMutableArray arrayWithCapacity:steps + 1];
     NSMutableArray<NSValue *> *positions = [NSMutableArray arrayWithCapacity:steps + 1];
     NSMutableArray<NSValue *> *transforms = [NSMutableArray arrayWithCapacity:steps + 1];
-    CGPoint lastCenter = fromCenter;CGAffineTransform lastTransform = fromTransform;
+    CGPoint lastCenter = CGPointZero;CGAffineTransform lastTransform = CGAffineTransformIdentity;
     for (NSUInteger i = 0; i <= steps; i++) {
-        double t = duration * i / steps;
+        double t = MFFullscreenShrinkTakeoverTrajectoryDuration * i / steps;
         double glide = tau * (1 - exp(-t / tau));
-        CGPoint predicted = CGPointMake(finger.x + velocity.x * glide, finger.y + velocity.y * glide);
-        CGPoint center = CGPointZero;CGAffineTransform transform = CGAffineTransformIdentity;
-        if (![self replicaCenter:&center transform:&transform forFixedCenter:predicted width:width]) return;
-        double u = fmin(t / converge, 1);
-        double blend = u * u * (3 - 2 * u);
-        lastCenter = CGPointMake(fromCenter.x + (center.x - fromCenter.x) * blend,
-                                 fromCenter.y + (center.y - fromCenter.y) * blend);
-        lastTransform = CGAffineTransformMake(
-            fromTransform.a + (transform.a - fromTransform.a) * blend,
-            fromTransform.b + (transform.b - fromTransform.b) * blend,
-            fromTransform.c + (transform.c - fromTransform.c) * blend,
-            fromTransform.d + (transform.d - fromTransform.d) * blend, 0, 0);
+        CGPoint target = CGPointMake(finger.x + velocity.x * glide, finger.y + velocity.y * glide);
+        CGPoint center = target;CGFloat sampleWidth = width;
+        CGPoint drawn = CGPointZero;CGFloat drawnWidth = 0;
+        // Continue the drawn motion (position and speed) and blend onto the finger.
+        if (continues && [self trajectorySampleAtElapsed:drawnElapsed + t center:&drawn width:&drawnWidth]) {
+            double u = fmin(t / MFFullscreenShrinkTakeoverTrajectoryConverge, 1);
+            double blend = u * u * (3 - 2 * u);
+            center = CGPointMake(drawn.x + (target.x - drawn.x) * blend, drawn.y + (target.y - drawn.y) * blend);
+            sampleWidth = drawnWidth + (width - drawnWidth) * blend;
+        }
+        if (![self replicaCenter:&lastCenter transform:&lastTransform forFixedCenter:center width:sampleWidth]) return;
+        [centers addObject:[NSValue valueWithCGPoint:center]];
+        [widths addObject:@(sampleWidth)];
         [positions addObject:[NSValue valueWithCGPoint:lastCenter]];
         [transforms addObject:[NSValue valueWithCATransform3D:CATransform3DMakeAffineTransform(lastTransform)]];
     }
+    // Once drawn, a trajectory is pinned to the clock: whenever SpringBoard
+    // commits it, the screen shows the pose planned for that moment.
+    CFTimeInterval beginTime = committed ? [replica.layer convertTime:time fromLayer:nil] : 0;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     replica.center = lastCenter;
     replica.transform = lastTransform;
     CAKeyframeAnimation *position = [CAKeyframeAnimation animationWithKeyPath:@"position"];
-    position.values = positions;position.duration = duration;position.calculationMode = kCAAnimationLinear;
+    position.values = positions;position.calculationMode = kCAAnimationLinear;
     CAKeyframeAnimation *transform = [CAKeyframeAnimation animationWithKeyPath:@"transform"];
-    transform.values = transforms;transform.duration = duration;transform.calculationMode = kCAAnimationLinear;
-    [replica.layer addAnimation:position forKey:@"mf-takeover-position"];
-    [replica.layer addAnimation:transform forKey:@"mf-takeover-transform"];
+    transform.values = transforms;transform.calculationMode = kCAAnimationLinear;
+    for (CAKeyframeAnimation *animation in @[position, transform]) {
+        animation.duration = MFFullscreenShrinkTakeoverTrajectoryDuration;
+        animation.beginTime = beginTime;
+    }
+    [replica.layer addAnimation:position forKey:MFFullscreenShrinkTakeoverPositionKey];
+    [replica.layer addAnimation:transform forKey:MFFullscreenShrinkTakeoverTransformKey];
     [CATransaction commit];
+    self.trajectoryCenters = centers;
+    self.trajectoryWidths = widths;
+    self.trajectoryAnchor = committed ? time : 0;
 }
 
 // Where the replica is drawn right now, in fixed display coordinates.
 - (BOOL)drawnReplicaCenter:(CGPoint *)centerOut width:(CGFloat *)widthOut {
-    UIView *replica = self.replicaView;
-    UIView *root = self.window.rootViewController.view;
-    id<UICoordinateSpace> fixed = self.window.screen.fixedCoordinateSpace;
-    if (replica == nil || root == nil || fixed == nil) return NO;
-    CALayer *drawn = replica.layer.presentationLayer ?: replica.layer;
-    CGAffineTransform t = drawn.affineTransform;
-    *centerOut = [root convertPoint:drawn.position toCoordinateSpace:fixed];
-    *widthOut = hypot(t.a, t.b) * replica.bounds.size.width;
-    return isfinite(centerOut->x) && isfinite(centerOut->y) && isfinite(*widthOut) && *widthOut > 1;
+    if (self.replicaView == nil) return NO;
+    return [self drawnReplicaCenter:centerOut width:widthOut atTime:CACurrentMediaTime()];
 }
 
 - (void)refreshReplica {
@@ -473,16 +544,18 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     [self.replicaView removeFromSuperview];
     self.replicaView = nil;
     self.replicaClipView = nil;
+    self.trajectoryCenters = nil;self.trajectoryWidths = nil;self.trajectoryAnchor = 0;
     self.window.hidden = YES;
     self.phase = MFFullscreenShrinkTakeoverPhaseHandedOver;
     self.handedOverAt = CACurrentMediaTime();
     self.handoverCount += 1;
     // The live card is on screen: SpringBoard may now finish its gesture.
     [self releaseSystemGestureContinuingHome:self.continuesHome reason:@"handed-over"];
-    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=handed-over-v358 bundle=%@ afterMs=%.0f released=%d rehidden=%lu continuesHome=%d frames=%lu maxFrameGapMs=%.1f slowFrames=%lu",
+    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=handed-over-v358 bundle=%@ afterMs=%.0f released=%d rehidden=%lu continuesHome=%d frames=%lu maxFrameGapMs=%.1f slowFrames=%lu heldBeforeCommit=%lu",
           interaction.bundleIdentifier ?: @"", (self.handedOverAt - self.beganAt) * 1000.0,
           interaction.grabReleased, (unsigned long)self.rehiddenCount, self.continuesHome,
-          (unsigned long)self.frameCount, self.maxFrameGap * 1000.0, (unsigned long)self.slowFrameCount);
+          (unsigned long)self.frameCount, self.maxFrameGap * 1000.0, (unsigned long)self.slowFrameCount,
+          (unsigned long)self.heldBeforeCommitCount);
 }
 
 - (void)tick:(CADisplayLink *)link {
@@ -572,6 +645,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     [self.replicaView removeFromSuperview];
     self.replicaView = nil;
     self.replicaClipView = nil;
+    self.trajectoryCenters = nil;self.trajectoryWidths = nil;self.trajectoryAnchor = 0;
     if (self.window.rootViewController.view.subviews.count == 0) self.window.hidden = YES;
     MFSmallWindowInteractiveShrink *interaction = self.interaction;
     if (interaction.liveHandoverHandler != nil) interaction.liveHandoverHandler = nil;

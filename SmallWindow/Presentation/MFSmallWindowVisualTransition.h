@@ -24,6 +24,9 @@ NS_ASSUME_NONNULL_BEGIN
 // drawing now; an interrupted settle continues from there, not from its last
 // main-thread tick.
 @property (nonatomic, copy, nullable) MFSmallWindowTransitionPose (^trajectoryInterruptHandler)(void);
+// The render server is playing the current settle: only the presentation
+// tree knows where the card is drawn; otherwise currentPose is.
+@property (nonatomic, readonly) BOOL trajectoryPlaying;
 // The settle reached its rest pose: the model holds it exactly.
 @property (nonatomic, copy, nullable) dispatch_block_t trajectoryEndHandler;
 - (BOOL)beginFromPose:(MFSmallWindowTransitionPose)source toPose:(MFSmallWindowTransitionPose)target;

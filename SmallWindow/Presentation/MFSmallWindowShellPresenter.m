@@ -3182,6 +3182,9 @@ static NSString *MFSmallWindowInputContractName(
     }
     BOOL preserveLiveSource=self.interactiveShrink.sourceCaptured &&
         !self.interactiveShrink.underlayReady && self.hostRevealed;
+    MFSmallWindowTransitionCard shrinkCard;CGPoint shrinkVelocity;NSUInteger shrinkGeneration;
+    BOOL shrinkPreviewOwned=[self captureShrinkPreviewForReflowCard:&shrinkCard velocity:&shrinkVelocity
+                                                         generation:&shrinkGeneration];
     @try {
     CGSize previousSceneSize = self.overlayWindow.bounds.size;
     if (!CGSizeEqualToSize(previousSceneSize, size)) {
@@ -3661,15 +3664,11 @@ static NSString *MFSmallWindowInputContractName(
     } @finally {
         // The reflow wrote resting geometry to the model. A card in motion must
         // be redrawn at its in-flight pose in this same transaction, or that
-        // resting pose shows for one frame (the 360 landing jump).
-        BOOL shrinkPreviewInFlight = [self interactiveShrinkPreviewOwnsVisualTransition] &&
-            self.visualTransition.active;
-        if((preserveLiveSource && self.interactiveShrink.sourceCaptured && !self.interactiveShrink.underlayReady) ||
-           shrinkPreviewInFlight) {
-            [self beginInteractiveShrinkPreview];
-        } else if (self.visualTransition.active) {
-            [self.visualTransition updateProgress:self.visualTransition.progress];
-        }
+        // resting pose shows (the 360 landing jump; in 363 the card stayed
+        // there and no longer followed the finger).
+        [self resumeShrinkPreviewAfterReflowOwned:shrinkPreviewOwned generation:shrinkGeneration
+                                             card:shrinkCard velocity:shrinkVelocity
+                               preserveLiveSource:preserveLiveSource];
     }
 
 }
@@ -3991,28 +3990,52 @@ static NSString *MFSmallWindowInputContractName(
                           visibleRadius:visibleRadius template:target];
 }
 
-// The content card as last drawn on screen (presentation tree, fixed space).
-// A reflow writes resting geometry to the model; the screen still shows this.
-- (BOOL)drawnContentCardCenter:(CGPoint *)centerOut width:(CGFloat *)widthOut
-                      rotation:(double *)rotationOut visibleRadius:(CGFloat *)radiusOut {
-    UIView *card = self.contentCardView;
-    __typeof(card.window) window = card.window;
-    id<UICoordinateSpace> fixed = window.screen.fixedCoordinateSpace;
-    if (card == nil || window == nil || fixed == nil || CGRectIsEmpty(card.bounds)) return NO;
-    CALayer *cardLayer = card.layer.presentationLayer ?: card.layer;
-    CALayer *windowLayer = window.layer.presentationLayer ?: window.layer;
-    CGRect bounds = cardLayer.bounds;
-    CGPoint (^toFixed)(CGPoint) = ^CGPoint(CGPoint point) {
-        return [window convertPoint:[cardLayer convertPoint:point toLayer:windowLayer] toCoordinateSpace:fixed];
-    };
-    CGPoint c = toFixed(CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds)));
-    CGPoint a = toFixed(CGPointMake(CGRectGetMinX(bounds), CGRectGetMinY(bounds)));
-    CGPoint b = toFixed(CGPointMake(CGRectGetMaxX(bounds), CGRectGetMinY(bounds)));
-    CGFloat width = hypot(b.x - a.x, b.y - a.y);
-    if (!isfinite(c.x) || !isfinite(c.y) || !isfinite(width) || width <= 1) return NO;
-    *centerOut = c;*widthOut = width;*rotationOut = atan2(b.y - a.y, b.x - a.x);
-    *radiusOut = cardLayer.cornerRadius * width / MAX(bounds.size.width, 1);
+// The content card where the driver drew it, in the current shell geometry.
+// A pose applied in the open transaction is not on the presentation tree yet
+// (SpringBoard may not commit for 100 ms), so the driver's own pose is the
+// truth, except while the render server plays its settle.
+- (MFSmallWindowTransitionCard)drawnShrinkCard {
+    MFSmallWindowVisualTransition *driver = self.visualTransition;
+    MFSmallWindowTransitionPose pose = driver.currentPose;
+    if (driver == nil || driver.trajectoryPlaying || !MFSmallWindowTransitionPoseIsValid(pose)) {
+        pose = [self currentVisiblePose];
+    }
+    CGRect card = self.contentCardView.frame;
+    return MFSmallWindowTransitionCardForPose(pose,
+        CGRectGetMidX(card) - CGRectGetMidX(self.shellView.bounds),
+        CGRectGetMidY(card) - CGRectGetMidY(self.shellView.bounds),
+        self.contentCardView.bounds.size.width);
+}
+
+// A reflow stops the driver to write resting geometry, then resumes a
+// Full -> floating preview it found on the driver. The drawn card is read
+// before the reflow, in the geometry it was drawn with.
+- (BOOL)captureShrinkPreviewForReflowCard:(MFSmallWindowTransitionCard *)cardOut
+                                 velocity:(CGPoint *)velocityOut
+                               generation:(NSUInteger *)generationOut {
+    *cardOut = (MFSmallWindowTransitionCard){0};*velocityOut = CGPointZero;
+    *generationOut = self.visualTransition.generation;
+    if (![self interactiveShrinkPreviewOwnsVisualTransition]) return NO;
+    *cardOut = [self drawnShrinkCard];
+    *velocityOut = self.visualTransition.currentCenterVelocity;
     return YES;
+}
+
+- (void)resumeShrinkPreviewAfterReflowOwned:(BOOL)owned
+                                 generation:(NSUInteger)generation
+                                       card:(MFSmallWindowTransitionCard)card
+                                   velocity:(CGPoint)velocity
+                         preserveLiveSource:(BOOL)preserveLiveSource {
+    // The reflow's own stop keeps the preview; any other motion begun in the
+    // meantime (white bar, role change, fullscreen) has taken the driver.
+    BOOL stopped = self.visualTransition.generation == generation + 1;
+    if (owned && stopped && self.interactiveShrinkPreviewOwner == self.interactiveShrink) {
+        [self beginInteractiveShrinkPreviewFromDrawnCard:card velocity:velocity afterReflow:YES];
+    } else if (preserveLiveSource && self.interactiveShrink.sourceCaptured && !self.interactiveShrink.underlayReady) {
+        [self beginInteractiveShrinkPreview];
+    } else if (self.visualTransition.active) {
+        [self.visualTransition updateProgress:self.visualTransition.progress];
+    }
 }
 
 // Re-anchors the finger model so the held card continues from the drawn card;
@@ -4071,6 +4094,16 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
 }
 
 - (BOOL)beginInteractiveShrinkPreview {
+    return [self beginInteractiveShrinkPreviewFromDrawnCard:(MFSmallWindowTransitionCard){0}
+                                                   velocity:CGPointZero afterReflow:NO];
+}
+
+// After a reflow that stopped this preview's driver, `drawnCard` is where the
+// card was drawn before the reflow changed the shell geometry, and the preview
+// is always rebuilt from it. Otherwise a re-entry reads the card now.
+- (BOOL)beginInteractiveShrinkPreviewFromDrawnCard:(MFSmallWindowTransitionCard)drawnCard
+                                          velocity:(CGPoint)drawnVelocity
+                                       afterReflow:(BOOL)reflowed {
     MFSmallWindowInteractiveShrink *interaction = self.interactiveShrink;
     if (!interaction.sourceCaptured || self.hostView == nil || self.edgeHidden || self.clientSurfaceFrozen) return NO;
     id<MFHostedSceneSession> session = self.interactiveShrinkReadinessSession;
@@ -4083,20 +4116,25 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
     // Layout passes re-enter while the native source/underlay is joining. An
     // unchanged preview keeps its driver, in flight or landed.
     BOOL reentry = self.interactiveShrinkPreviewOwner == interaction;
+    reflowed = reflowed && reentry;
     // Once any other motion (white bar, role change, fullscreen) has taken the
     // driver, this Full -> floating preview is over and never restarts.
-    if (reentry && ![self interactiveShrinkPreviewOwnsVisualTransition]) return NO;
-    if (reentry && self.visualTransition.generation == self.interactiveShrinkPreviewGeneration &&
+    if (reentry && !reflowed && ![self interactiveShrinkPreviewOwnsVisualTransition]) return NO;
+    if (reentry && !reflowed && self.visualTransition.generation == self.interactiveShrinkPreviewGeneration &&
         CGSizeEqualToSize(self.interactiveShrinkPreviewContentSize,self.contentCardView.bounds.size) &&
         CGSizeEqualToSize(self.interactiveShrinkPreviewShellSize,self.shellView.bounds.size) &&
         MFSmallWindowTransitionPoseMatches(target,self.interactiveShrinkPreviewTarget)) return YES;
     // Start from where the takeover's replica is drawn, not where the finger
     // model says it should be (the replica glides through main-thread stalls).
     if (!reentry) [interaction prepareLiveHandover];
-    CGPoint drawnVelocity = reentry ? self.visualTransition.currentCenterVelocity : CGPointZero;
-    CGPoint drawnCenter = CGPointZero;CGFloat drawnWidth = 0, drawnRadius = 0;double drawnRotation = 0;
-    BOOL drawn = reentry && [self drawnContentCardCenter:&drawnCenter width:&drawnWidth
-                                                rotation:&drawnRotation visibleRadius:&drawnRadius];
+    if (reentry && !MFSmallWindowTransitionCardIsValid(drawnCard)) {
+        drawnCard = [self drawnShrinkCard];
+        drawnVelocity = self.visualTransition.currentCenterVelocity;
+    }
+    BOOL drawn = reentry && MFSmallWindowTransitionCardIsValid(drawnCard);
+    // A released card already settling keeps its own speed; a held one stays
+    // on the finger.
+    BOOL resumedSettle = drawn && (interaction.ended || interaction.cancelled);
     [self interruptVisualTransition];
     MFSmallWindowTransitionPose source = [self interactiveShrinkSourcePoseForTarget:target];
     // A changed layout never sends a card that is already on screen back to
@@ -4104,9 +4142,10 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
     // even when the reflow changed the card's own bounds.
     BOOL rebased = drawn;
     if (rebased) {
-        [self rebaseInteractiveShrinkGrabOntoCardCenter:drawnCenter width:drawnWidth];
-        source = [self shellPoseForCardCenter:drawnCenter width:drawnWidth rotation:drawnRotation
-                                visibleRadius:drawnRadius template:target];
+        CGPoint drawnCenter = CGPointMake(drawnCard.centerX, drawnCard.centerY);
+        [self rebaseInteractiveShrinkGrabOntoCardCenter:drawnCenter width:drawnCard.width];
+        source = [self shellPoseForCardCenter:drawnCenter width:drawnCard.width rotation:drawnCard.rotation
+                                visibleRadius:drawnCard.visibleRadius template:target];
     }
     self.shellView.hidden=NO; self.hostView.hidden=NO;
     self.hostRevealed=YES; self.clientLayerRevealAuthorized=YES;
@@ -4143,7 +4182,7 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
             };
             if (UIAccessibilityIsReduceMotionEnabled()) {
                 [self.visualTransition settleToProgress:1 duration:0 completion:completion];
-            } else if (rebased) {
+            } else if (resumedSettle) {
                 [self.visualTransition springToProgress:1
                     initialVelocity:MFShellPathVelocity(drawnVelocity, source, target)
                     completion:completion];
@@ -4152,6 +4191,10 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
                 [self.visualTransition updateTrackingSourcePose:[self interactiveShrinkSourcePoseForTarget:target]];
                 [self.visualTransition springToProgress:1
                     initialVelocity:[self interactiveShrinkReleaseVelocityTowardPose:target]
+                    completion:completion];
+            } else if (rebased) {
+                [self.visualTransition springToProgress:1
+                    initialVelocity:MFShellPathVelocity(drawnVelocity, source, target)
                     completion:completion];
             } else {
                 [self.visualTransition springToProgress:1
@@ -4173,6 +4216,8 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
         @"released": @(interaction.ended),
         @"held": @(interaction.grabActive),
         @"rebasedFromDrawnPose": @(rebased),
+        @"afterReflow": @(reflowed),
+        @"resumedSettle": @(resumedSettle),
         @"systemCardHidden": @(interaction.systemCardHidden),
         @"trackingOnly": @YES
     }];
