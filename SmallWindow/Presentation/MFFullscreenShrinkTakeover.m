@@ -287,6 +287,13 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     dispatch_async(dispatch_get_main_queue(), release);
 }
 
+- (void)prewarm {
+    if (!NSThread.isMainThread || self.active) return;
+    MFPassThroughWindow *window = [self ensureWindow];
+    window.hidden = YES;
+    [MFHomeGestureContinuation isAvailable];
+}
+
 - (MFSmallWindowInteractiveShrink *)interactionForRecognizer:(id)recognizer
                                               intentSequence:(NSUInteger)intentSequence {
     if (!self.active || self.phase != MFFullscreenShrinkTakeoverPhaseTracking ||
@@ -341,7 +348,9 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     CGPoint finger = [interaction grabCenterAtTime:time];
     CGFloat width = [interaction grabWidthAtTime:time];
     CGPoint velocity = [interaction grabVelocityAtTime:time];
-    double const duration = 0.32, converge = 0.032, tau = 0.10;
+    // A held finger keeps most of its speed through a stall; a released card
+    // glides exactly like the grab model.
+    double const duration = 0.40, converge = 0.032, tau = interaction.grabReleased ? 0.10 : 0.18;
     NSUInteger const steps = 20;
     NSMutableArray<NSValue *> *positions = [NSMutableArray arrayWithCapacity:steps + 1];
     NSMutableArray<NSValue *> *transforms = [NSMutableArray arrayWithCapacity:steps + 1];

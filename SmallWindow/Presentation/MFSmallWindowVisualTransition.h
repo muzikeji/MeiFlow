@@ -14,6 +14,18 @@ NS_ASSUME_NONNULL_BEGIN
 // last two applied frames; zero when unknown.
 @property (nonatomic, readonly) CGPoint currentCenterVelocity;
 - (instancetype)initWithApply:(void (^)(MFSmallWindowTransitionPose pose))apply;
+// Every timed settle is also handed over as its full sampled trajectory, so
+// the owner can let the render server play it: SpringBoard's main thread may
+// stall for a few hundred ms exactly when a card lands. Ticks still apply each
+// pose to the model for hit testing and bookkeeping.
+@property (nonatomic, copy, nullable) void (^trajectoryHandler)(NSArray<NSValue *> *poses,
+                                                                NSTimeInterval duration);
+// Ends a trajectory the render server is playing and returns the pose it is
+// drawing now; an interrupted settle continues from there, not from its last
+// main-thread tick.
+@property (nonatomic, copy, nullable) MFSmallWindowTransitionPose (^trajectoryInterruptHandler)(void);
+// The settle reached its rest pose: the model holds it exactly.
+@property (nonatomic, copy, nullable) dispatch_block_t trajectoryEndHandler;
 - (BOOL)beginFromPose:(MFSmallWindowTransitionPose)source toPose:(MFSmallWindowTransitionPose)target;
 - (void)updateProgress:(double)progress;
 - (void)updateTrackingTargetPose:(MFSmallWindowTransitionPose)target;

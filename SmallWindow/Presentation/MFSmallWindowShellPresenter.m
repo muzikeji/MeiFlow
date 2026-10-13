@@ -410,12 +410,87 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
     self.visualTransition=[[MFSmallWindowVisualTransition alloc] initWithApply:^(MFSmallWindowTransitionPose pose) {
         [weakSelf applyVisualPose:pose];
     }];
+    self.visualTransition.trajectoryHandler=^(NSArray<NSValue *> *poses, NSTimeInterval duration) {
+        [weakSelf playVisualTrajectory:poses duration:duration];
+    };
+    self.visualTransition.trajectoryEndHandler=^{
+        [weakSelf removeVisualTrajectory];
+    };
+    self.visualTransition.trajectoryInterruptHandler=^MFSmallWindowTransitionPose{
+        __strong typeof(weakSelf) self=weakSelf;
+        if (self == nil) return (MFSmallWindowTransitionPose){0};
+        MFSmallWindowTransitionPose drawn=[self currentVisiblePose];
+        [self removeVisualTrajectory];
+        if (MFSmallWindowTransitionPoseIsValid(drawn)) [self applyVisualPose:drawn];
+        return drawn;
+    };
+}
+
+static NSString *const MFShellTrajectoryPositionKey = @"mf-trajectory-position";
+static NSString *const MFShellTrajectoryTransformKey = @"mf-trajectory-transform";
+static NSString *const MFShellTrajectoryOpacityKey = @"mf-trajectory-opacity";
+static NSString *const MFShellTrajectoryCornerKey = @"mf-trajectory-corner";
+static NSString *const MFShellTrajectoryShadowKey = @"mf-trajectory-shadow";
+static NSString *const MFShellTrajectoryBackdropKey = @"mf-trajectory-backdrop";
+
+- (void)removeVisualTrajectory {
+    for (NSString *key in @[MFShellTrajectoryPositionKey, MFShellTrajectoryTransformKey,
+                            MFShellTrajectoryOpacityKey, MFShellTrajectoryShadowKey]) {
+        [self.shellView.layer removeAnimationForKey:key];
+    }
+    [self.contentCardView.layer removeAnimationForKey:MFShellTrajectoryCornerKey];
+    [self.fullscreenBackdropView.layer removeAnimationForKey:MFShellTrajectoryBackdropKey];
+}
+
+// Plays a settle in the render server: identical poses to the main-thread
+// ticks (same mapping as applyVisualPose), but they keep moving while
+// SpringBoard's main thread is busy - which is when cards land.
+- (void)playVisualTrajectory:(NSArray<NSValue *> *)poses duration:(NSTimeInterval)duration {
+    UIView *root = self.overlayWindow.rootViewController.view;
+    id<UICoordinateSpace> fixed = self.overlayWindow.screen.fixedCoordinateSpace;
+    if (root == nil || fixed == nil || self.shellView == nil || poses.count < 2 || duration <= 0) return;
+    CGPoint origin = [root convertPoint:CGPointZero fromCoordinateSpace:fixed];
+    BOOL chrome = self.fullscreenChromeActive;
+    double fullscreenScale = chrome ? [self fullscreenContentScale] : 0;
+    NSMutableArray *positions=[NSMutableArray array], *transforms=[NSMutableArray array], *opacities=[NSMutableArray array];
+    NSMutableArray *corners=[NSMutableArray array], *shadows=[NSMutableArray array], *backdrops=[NSMutableArray array];
+    for (NSValue *value in poses) {
+        MFSmallWindowTransitionPose pose;[value getValue:&pose];
+        double a=cos(pose.rotation)*pose.scale,b=sin(pose.rotation)*pose.scale;
+        CGPoint x=[root convertPoint:CGPointMake(a,b) fromCoordinateSpace:fixed];
+        CGPoint y=[root convertPoint:CGPointMake(-b,a) fromCoordinateSpace:fixed];
+        CGAffineTransform transform=CGAffineTransformMake(x.x-origin.x,x.y-origin.y,y.x-origin.x,y.y-origin.y,0,0);
+        [positions addObject:[NSValue valueWithCGPoint:[root convertPoint:CGPointMake(pose.centerX,pose.centerY) fromCoordinateSpace:fixed]]];
+        [transforms addObject:[NSValue valueWithCATransform3D:CATransform3DMakeAffineTransform(transform)]];
+        [opacities addObject:@(pose.alpha)];
+        [corners addObject:@(pose.cornerRadius)];
+        double fullness=chrome ? MFSmallWindowMotionFullness(pose.scale,self.currentScale,fullscreenScale) : 0;
+        [shadows addObject:@(MFSmallWindowMotionShadowOpacity(fullness))];
+        [backdrops addObject:@(MFSmallWindowMotionBackdropAlpha(fullness))];
+    }
+    CAKeyframeAnimation *(^keyframes)(NSString *, NSArray *) = ^CAKeyframeAnimation *(NSString *path, NSArray *values) {
+        CAKeyframeAnimation *animation=[CAKeyframeAnimation animationWithKeyPath:path];
+        animation.values=values;animation.duration=duration;animation.calculationMode=kCAAnimationLinear;
+        return animation;
+    };
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [self.shellView.layer addAnimation:keyframes(@"position",positions) forKey:MFShellTrajectoryPositionKey];
+    [self.shellView.layer addAnimation:keyframes(@"transform",transforms) forKey:MFShellTrajectoryTransformKey];
+    [self.shellView.layer addAnimation:keyframes(@"opacity",opacities) forKey:MFShellTrajectoryOpacityKey];
+    [self.contentCardView.layer addAnimation:keyframes(@"cornerRadius",corners) forKey:MFShellTrajectoryCornerKey];
+    if (chrome) {
+        [self.shellView.layer addAnimation:keyframes(@"shadowOpacity",shadows) forKey:MFShellTrajectoryShadowKey];
+        [self.fullscreenBackdropView.layer addAnimation:keyframes(@"opacity",backdrops) forKey:MFShellTrajectoryBackdropKey];
+    }
+    [CATransaction commit];
 }
 
 - (MFSmallWindowTransitionPose)interruptVisualTransition {
     MFSmallWindowTransitionPose visible=[self currentVisiblePose];
     [self.visualTransition stopPreservingCurrentPose];
     [self.shellView.layer removeAllAnimations];
+    [self removeVisualTrajectory];
     if (MFSmallWindowTransitionPoseIsValid(visible)) [self applyVisualPose:visible];
     return visible;
 }

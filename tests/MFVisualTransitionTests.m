@@ -43,6 +43,22 @@ int main(void){@autoreleasepool{
  [driver advanceAtTimestamp:start+.00001];
  assert(driver.progress>.4 && "cancel must initially retain motion away from the return destination");
  [driver advanceAtTimestamp:start+1.2];assert(driver.progress==0);
+ // Render-server trajectory: the whole spring is published once, an
+ // interruption continues from the drawn pose, completion ends it.
+ __block NSArray<NSValue *> *trajectory=nil;__block NSTimeInterval trajectoryDuration=0;__block NSUInteger ends=0;
+ driver.trajectoryHandler=^(NSArray<NSValue *> *poses,NSTimeInterval duration){trajectory=poses;trajectoryDuration=duration;};
+ driver.trajectoryEndHandler=^{ends++;};
+ MFSmallWindowTransitionPose drawnPose=a;drawnPose.centerX=77;
+ driver.trajectoryInterruptHandler=^MFSmallWindowTransitionPose{return drawnPose;};
+ [driver beginFromPose:a toPose:b];[driver settleToProgress:1 duration:.3 completion:nil];
+ assert(trajectory.count>8&&trajectoryDuration>0.25&&trajectoryDuration<0.4);
+ MFSmallWindowTransitionPose first,last;[trajectory.firstObject getValue:&first];[trajectory.lastObject getValue:&last];
+ assert(fabs(first.centerX-a.centerX)<.001&&MFSmallWindowTransitionPoseMatches(last,b));
+ MFSmallWindowTransitionPose stopped=[driver stopPreservingCurrentPose];
+ assert(fabs(stopped.centerX-77)<.001&&"an interrupted render-server settle continues from where it is drawn");
+ trajectory=nil;[driver beginFromPose:a toPose:b];[driver springToProgress:1 initialVelocity:0 completion:nil];
+ assert(trajectory!=nil);start=[[driver valueForKey:@"settlingStartedAt"] doubleValue];
+ [driver advanceAtTimestamp:start+1.3];assert(ends==1&&!driver.active);
  driver=nil;assert(applied>3);
  puts("MFVisualTransitionTests passed: current pose retention, cancellation and reentrant generation ownership");
 }}

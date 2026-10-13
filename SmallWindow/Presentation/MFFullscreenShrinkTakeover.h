@@ -24,6 +24,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, assign, readonly, getter=isActive) BOOL active;
 
+// Builds the replica window and installs the Home-gesture hooks ahead of the
+// first gesture, so no one-time setup lands inside a swipe.
+- (void)prewarm;
+
 // Must run before the system Home gesture is cancelled. The interaction must
 // have captured `sourceView` and begun its grab.
 - (BOOL)beginWithInteraction:(MFSmallWindowInteractiveShrink *)interaction

@@ -367,6 +367,18 @@ static void MFFullscreenShrinkFixedFingerSample(
         return;
     }
     self.started = YES;
+    if (self.routerMode) {
+        // One-time setup (replica window, Home-gesture hooks, LaunchServices
+        // orientation records) must not land inside the first Full -> Mini.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [[MFFullscreenShrinkTakeover sharedTakeover] prewarm];
+            for (NSString *bundle in @[MFSmallWindowWeChatBundleIdentifier, MFSmallWindowQQBundleIdentifier,
+                                       MFSmallWindowDouyinBundleIdentifier]) {
+                (void)MFSmallWindowInstalledOrientationPolicy(bundle, UIInterfaceOrientationPortrait);
+            }
+        });
+    }
     NSNotificationCenter *notificationCenter =
         NSNotificationCenter.defaultCenter;
     [notificationCenter addObserver:self

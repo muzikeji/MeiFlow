@@ -26,6 +26,7 @@
 @property (nonatomic, assign) NSUInteger settlingSequence;
 @property (nonatomic, copy) dispatch_block_t completion;
 @property (nonatomic, assign) MFSmallWindowTransitionPose previousAppliedPose;
+@property (nonatomic, assign) BOOL trajectoryPlaying;
 @property (nonatomic, assign) CFTimeInterval previousAppliedAt, lastAppliedAt;
 - (void)advanceAtTimestamp:(CFTimeInterval)timestamp;
 @end
@@ -92,6 +93,7 @@
     if (!self.active || !isfinite(progress)) return;
     self.settlingSequence++;
     [self.displayLink invalidate];self.displayLink=nil;
+    self.trajectoryPlaying=NO;
     self.completion=[completion copy];
     self.settlingSourceProgress=self.progress;
     self.settlingTargetProgress=fmin(fmax(progress,0),1);
@@ -104,6 +106,24 @@
     }
     self.displayLink=[CADisplayLink displayLinkWithTarget:self.tickTarget selector:@selector(tick:)];
     [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    [self publishTrajectory];
+}
+// The same spring, sampled until it rests (~120 Hz).
+- (void)publishTrajectory {
+    if (self.trajectoryHandler==nil || !isfinite(self.settlingOmega) || self.settlingOmega<=0) return;
+    double duration=fmin(1.2, (8.4+fmax(0,-self.settlingInitialVelocity)/self.settlingOmega)/self.settlingOmega);
+    NSUInteger steps=MAX((NSUInteger)8, (NSUInteger)ceil(duration*120));
+    NSMutableArray<NSValue *> *poses=[NSMutableArray arrayWithCapacity:steps+1];
+    for (NSUInteger i=0;i<=steps;i++) {
+        double elapsed=duration*i/steps;
+        double t=i==steps?1:MFSmallWindowMotionSpringProgress(elapsed,self.settlingInitialVelocity,self.settlingOmega);
+        double progress=fmin(fmax(self.settlingSourceProgress+(self.settlingTargetProgress-self.settlingSourceProgress)*t,0),1);
+        MFSmallWindowTransitionPose pose=MFSmallWindowInterpolateTransitionPose(self.sourcePose,self.targetPose,progress);
+        if (!MFSmallWindowTransitionPoseIsValid(pose)) return;
+        [poses addObject:[NSValue valueWithBytes:&pose objCType:@encode(MFSmallWindowTransitionPose)]];
+    }
+    self.trajectoryPlaying=YES;
+    self.trajectoryHandler(poses,duration);
 }
 - (void)advanceAtTimestamp:(CFTimeInterval)timestamp {
     if (!self.active) return;
@@ -118,6 +138,8 @@
     if (generation != self.generation || settlingSequence != self.settlingSequence || !self.active) return;
     if(t>=1){
         [self.displayLink invalidate];self.displayLink=nil;self.active=NO;
+        if (self.trajectoryPlaying && self.trajectoryEndHandler) self.trajectoryEndHandler();
+        self.trajectoryPlaying=NO;
         dispatch_block_t completion=self.completion;self.completion=nil;
         if(completion)completion();
     }
@@ -130,7 +152,15 @@
     return CGPointMake((self.currentPose.centerX-self.previousAppliedPose.centerX)/dt,
                        (self.currentPose.centerY-self.previousAppliedPose.centerY)/dt);
 }
+- (void)endTrajectoryAtDrawnPose {
+    if (!self.trajectoryPlaying) return;
+    self.trajectoryPlaying=NO;
+    if (self.trajectoryInterruptHandler==nil) return;
+    MFSmallWindowTransitionPose drawn=self.trajectoryInterruptHandler();
+    if (MFSmallWindowTransitionPoseIsValid(drawn)) self.currentPose=drawn;
+}
 - (MFSmallWindowTransitionPose)stopPreservingCurrentPose {
+    [self endTrajectoryAtDrawnPose];
     [self.displayLink invalidate];self.displayLink=nil;self.completion=nil;self.active=NO;self.generation++;self.settlingSequence++;
     return self.currentPose;
 }
