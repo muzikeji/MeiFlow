@@ -303,6 +303,15 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
                                               y.x - origin.x, y.y - origin.y, 0, 0);
 }
 
+- (void)refreshReplica {
+    if (!NSThread.isMainThread || !self.active ||
+        self.phase != MFFullscreenShrinkTakeoverPhaseTracking) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [self applyReplicaAtTime:CACurrentMediaTime()];
+    [CATransaction commit];
+}
+
 - (void)hideLayerOfView:(UIView *)view {
     CALayer *layer = view.layer;
     if (layer == nil) return;

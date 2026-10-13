@@ -29,17 +29,18 @@ void MSHookMessageEx(Class cls, SEL selector, IMP hook, IMP *old) {
 @property SBHomeGestureFinalDestinationSwitcherModifier *finalDestinationModifier;
 @property unsigned long response;
 @property BOOL sawCanceled;
-- (void)_updateForGestureDidEndWithEvent:(SBGestureSwitcherModifierEvent *)event;
+- (id)_updateForGestureDidEndWithEvent:(SBGestureSwitcherModifierEvent *)event;
 - (BOOL)_hasPausedEnoughForFlyIn;
 - (BOOL)_inMultitaskingForLocation:(CGPoint)location translation:(CGPoint)translation;
 @end
 @implementation SBHomeGestureSwitcherModifier
 // Mirrors 21B91: the destination comes from the child modifier, and a
 // cancelled gesture stays in the current layout (0).
-- (void)_updateForGestureDidEndWithEvent:(SBGestureSwitcherModifierEvent *)event {
+- (id)_updateForGestureDidEndWithEvent:(SBGestureSwitcherModifierEvent *)event {
     unsigned long destination = [self.finalDestinationModifier currentFinalDestination];
     self.sawCanceled = event.isCanceled;
     self.response = event.isCanceled ? 0 : destination;
+    return @(self.response);
 }
 - (BOOL)_hasPausedEnoughForFlyIn { return YES; }
 - (BOOL)_inMultitaskingForLocation:(CGPoint)location translation:(CGPoint)translation {
@@ -67,8 +68,9 @@ int main(void) { @autoreleasepool {
     // Armed: no App Switcher fly-in, and the shrink's cancellation lands Home.
     assert([MFHomeGestureContinuation armForBundleIdentifier:@"app"] && [MFHomeGestureContinuation isArmed]);
     assert(![modifier _hasPausedEnoughForFlyIn] && ![modifier _inMultitaskingForLocation:CGPointZero translation:CGPointZero]);
-    event.canceled = YES;[modifier _updateForGestureDidEndWithEvent:event];
+    event.canceled = YES;id response = [modifier _updateForGestureDidEndWithEvent:event];
     assert(modifier.response == 4 && !modifier.sawCanceled && "a continued gesture finishes as HomeScreen");
+    assert([response isEqual:@4] && "SpringBoard's response object is returned");
     assert(![MFHomeGestureContinuation isArmed] && "one gesture end consumes the continuation");
     assert([MFHomeGestureContinuation continuedToHomeForBundleIdentifier:@"app" within:1]);
     assert(![MFHomeGestureContinuation continuedToHomeForBundleIdentifier:@"other" within:1]);

@@ -41,6 +41,9 @@ NS_ASSUME_NONNULL_BEGIN
 // The interaction started for this exact recognizer intent, if still tracked.
 - (nullable MFSmallWindowInteractiveShrink *)interactionForRecognizer:(id)recognizer
                                                         intentSequence:(NSUInteger)intentSequence;
+// Re-poses the replica from the grab model now (a touch arrived). Display
+// ticks alone stall whenever SpringBoard's main thread is busy.
+- (void)refreshReplica;
 // Restores the system card and fades the replica. A nil bundle cancels any.
 - (void)cancelForBundleIdentifier:(nullable NSString *)bundleIdentifier
                             reason:(NSString *)reason;

@@ -22,7 +22,8 @@ static unsigned long const MFHomeGestureFinalDestinationHomeScreen = 4;
 // An armed continuation that no gesture end consumes must not linger.
 static CFTimeInterval const MFHomeGestureContinuationArmLifetime = 2.0;
 
-typedef void (*MFHomeGestureEndImplementation)(id, SEL, id);
+// Returns the modifier response for the gesture end.
+typedef id (*MFHomeGestureEndImplementation)(id, SEL, id);
 typedef unsigned long (*MFHomeGestureDestinationImplementation)(id, SEL);
 typedef BOOL (*MFHomeGestureBoolImplementation)(id, SEL);
 typedef BOOL (*MFHomeGestureMultitaskingImplementation)(id, SEL, CGPoint, CGPoint);
@@ -55,13 +56,12 @@ static BOOL MFContinuationArmedNow(void) {
     return YES;
 }
 
-static void MFHookedGestureEnd(id self, SEL _cmd, id event) {
+static id MFHookedGestureEnd(id self, SEL _cmd, id event) {
     SEL isCanceled = NSSelectorFromString(@"isCanceled");
     SEL setCanceled = NSSelectorFromString(@"setCanceled:");
     if (!NSThread.isMainThread || !MFContinuationArmedNow() ||
         ![event respondsToSelector:isCanceled] || ![event respondsToSelector:setCanceled]) {
-        MFOriginalGestureEnd(self, _cmd, event);
-        return;
+        return MFOriginalGestureEnd(self, _cmd, event);
     }
     BOOL wasCanceled = ((BOOL (*)(id, SEL))objc_msgSend)(event, isCanceled);
     // The shrink owns the App now; SpringBoard keeps the motion it was already
@@ -69,7 +69,7 @@ static void MFHookedGestureEnd(id self, SEL _cmd, id event) {
     if (wasCanceled) ((void (*)(id, SEL, BOOL))objc_msgSend)(event, setCanceled, NO);
     MFContinuationArmed = NO;
     MFContinuationForcingEnd = YES;
-    MFOriginalGestureEnd(self, _cmd, event);
+    id response = MFOriginalGestureEnd(self, _cmd, event);
     MFContinuationForcingEnd = NO;
     MFContinuationContinuedCount += 1;
     MFContinuationLastBundle = MFContinuationBundle;
@@ -77,6 +77,7 @@ static void MFHookedGestureEnd(id self, SEL _cmd, id event) {
     NSLog(@"[MeiFlow] home-gesture-continuation stage=continued-home-v358 bundle=%@ wasCanceled=%d armedForMs=%.0f",
           MFContinuationBundle ?: @"", wasCanceled,
           (MFContinuationLastContinuedAt - MFContinuationArmedAt) * 1000.0);
+    return response;
 }
 
 static unsigned long MFHookedFinalDestination(id self, SEL _cmd) {
@@ -121,7 +122,7 @@ static Method MFContinuationMethod(Class cls, NSString *selector, NSArray<NSStri
     Class event = NSClassFromString(@"SBGestureSwitcherModifierEvent");
     NSMutableArray<NSString *> *mismatches = [NSMutableArray array];
     Method gestureEnd = MFContinuationMethod(modifier, @"_updateForGestureDidEndWithEvent:",
-        @[@"v24@0:8@16"], mismatches);
+        @[@"@24@0:8@16"], mismatches);
     Method finalDestination = MFContinuationMethod(destination, @"currentFinalDestination",
         @[@"Q16@0:8", @"q16@0:8"], mismatches);
     Method pausedForFlyIn = MFContinuationMethod(modifier, @"_hasPausedEnoughForFlyIn",

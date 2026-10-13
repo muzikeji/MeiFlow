@@ -45,11 +45,13 @@ static NSString *MFSmallWindowOptionalRequestIdentifier(NSString *value){return 
 @property(weak) id recognizer;
 @property NSUInteger sequence;
 + (instancetype)sharedTakeover;
+- (void)refreshReplica;
 @property NSUInteger cancels;
 - (MFSmallWindowInteractiveShrink*)interactionForRecognizer:(id)r intentSequence:(NSUInteger)s;
 - (void)cancelForBundleIdentifier:(NSString*)b reason:(NSString*)r;
 @end
 @implementation MFFullscreenShrinkTakeover
+- (void)refreshReplica{}
 + (instancetype)sharedTakeover{static MFFullscreenShrinkTakeover*t;if(!t)t=[self new];return t;}
 - (MFSmallWindowInteractiveShrink*)interactionForRecognizer:(id)r intentSequence:(NSUInteger)s{return r==self.recognizer&&s==self.sequence?self.committed:nil;}
 - (void)cancelForBundleIdentifier:(NSString*)b reason:(NSString*)r{assert([b isEqual:@"A"]&&r.length>0);self.cancels++;}

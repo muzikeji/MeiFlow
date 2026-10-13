@@ -41,9 +41,11 @@ enum {MFFullscreenShrinkTargetSideLeft,MFSmallWindowMiniAnchorSideLeft,MFSmallWi
 // No system card was available: delivery creates its own interaction.
 @interface MFFullscreenShrinkTakeover:NSObject
 + (instancetype)sharedTakeover;
+- (void)refreshReplica;
 - (MFSmallWindowInteractiveShrink*)interactionForRecognizer:(id)r intentSequence:(NSUInteger)s;
 @end
 @implementation MFFullscreenShrinkTakeover
+- (void)refreshReplica{}
 + (instancetype)sharedTakeover{return [self new];}
 - (MFSmallWindowInteractiveShrink*)interactionForRecognizer:(id)r intentSequence:(NSUInteger)s{(void)r;(void)s;return nil;}
 @end

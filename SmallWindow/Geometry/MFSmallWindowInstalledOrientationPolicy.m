@@ -98,32 +98,48 @@ static UIInterfaceOrientationMask MFInstalledOrientationMask(
     return 0;
 }
 
-NSDictionary<NSString *, id> *MFSmallWindowInstalledOrientationPolicy(
-    NSString *bundleIdentifier,
-    NSInteger currentInterfaceOrientation
-) {
-    NSMutableDictionary<NSString *, id> *result = [@{
-        @"resolved": @NO,
-        @"constrained": @NO,
-        @"aspect": @"unresolved",
-        @"aspectValue": @(MFSmallWindowOrientationAspectUnresolved),
-        @"orientationMask": @0,
-        @"preferredOrientation": @(UIInterfaceOrientationUnknown),
-        @"supportsPortrait": @NO,
-        @"supportsLandscape": @NO,
-        @"source": @"LSApplicationProxy.bundleURL-NSBundle-Info.plist",
-        @"sourceKey": @"",
-        @"bundleIdentityMatches": @NO,
-        @"declaredOrientationCount": @0,
-        @"failureReason": @"application-proxy-unavailable",
-        @"readOnly": @YES,
-        @"privateOrientationSetterUsed": @NO
-    } mutableCopy];
-    if (bundleIdentifier.length == 0) {
-        result[@"failureReason"] = @"bundle-identifier-empty";
-        return [result copy];
-    }
+// The Info.plist declaration of one installed App. Building the
+// LaunchServices proxy reads hundreds of record properties on the caller's
+// thread (tens of ms, inside the Full -> floating gesture), so a verified
+// declaration is reused while its exact Info.plist is unchanged on disk.
+@interface MFInstalledOrientationDeclaration : NSObject
+@property (nonatomic, copy) NSString *infoPlistPath;
+@property (nonatomic, strong) NSDate *infoPlistModificationDate;
+@property (nonatomic, copy) NSArray *values;
+@property (nonatomic, copy) NSString *sourceKey;
+@end
+@implementation MFInstalledOrientationDeclaration
+@end
 
+static NSDate *MFInstalledOrientationModificationDate(NSString *path) {
+    if (path.length == 0) return nil;
+    NSDictionary *attributes = [NSFileManager.defaultManager attributesOfItemAtPath:path error:NULL];
+    id date = attributes[NSFileModificationDate];
+    return [date isKindOfClass:NSDate.class] ? date : nil;
+}
+
+static NSMutableDictionary<NSString *, MFInstalledOrientationDeclaration *> *MFInstalledOrientationCache(void) {
+    static NSMutableDictionary *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ cache = [NSMutableDictionary dictionary]; });
+    return cache;
+}
+
+static NSString *MFInstalledOrientationResolveDeclaration(NSString *bundleIdentifier,
+                                                          NSMutableDictionary *result,
+                                                          NSArray **valuesOut,
+                                                          NSString **sourceKeyOut,
+                                                          BOOL *cacheHitOut) {
+    NSMutableDictionary *cache = MFInstalledOrientationCache();
+    MFInstalledOrientationDeclaration *cached = nil;
+    @synchronized (cache) { cached = cache[bundleIdentifier]; }
+    NSDate *cachedDate = MFInstalledOrientationModificationDate(cached.infoPlistPath);
+    if (cached != nil && cachedDate != nil &&
+        [cachedDate isEqualToDate:cached.infoPlistModificationDate]) {
+        result[@"bundleIdentityMatches"] = @YES;
+        *valuesOut = cached.values;*sourceKeyOut = cached.sourceKey;*cacheHitOut = YES;
+        return nil;
+    }
     Class proxyClass = NSClassFromString(@"LSApplicationProxy");
     if (proxyClass == Nil) {
         dlopen("/System/Library/Frameworks/MobileCoreServices.framework/MobileCoreServices",
@@ -178,8 +194,7 @@ NSDictionary<NSString *, id> *MFSmallWindowInstalledOrientationPolicy(
         [bundleURL isKindOfClass:NSURL.class] &&
         [bundleURL.pathExtension.lowercaseString isEqualToString:@"app"];
     if (!proxyIdentityMatches) {
-        result[@"failureReason"] = @"application-proxy-identity-mismatch";
-        return [result copy];
+        return @"application-proxy-identity-mismatch";
     }
 
     NSBundle *bundle = [NSBundle bundleWithURL:bundleURL];
@@ -187,8 +202,7 @@ NSDictionary<NSString *, id> *MFSmallWindowInstalledOrientationPolicy(
         [bundle.bundleIdentifier isEqualToString:bundleIdentifier];
     result[@"bundleIdentityMatches"] = @(bundleMatches);
     if (!bundleMatches) {
-        result[@"failureReason"] = @"application-bundle-identity-mismatch";
-        return [result copy];
+        return @"application-bundle-identity-mismatch";
     }
 
     NSString *deviceSuffix = UIDevice.currentDevice.userInterfaceIdiom ==
@@ -202,7 +216,57 @@ NSDictionary<NSString *, id> *MFSmallWindowInstalledOrientationPolicy(
             ? baseValue : nil);
     NSString *sourceKey = [deviceValue isKindOfClass:NSArray.class]
         ? deviceKey : @"UISupportedInterfaceOrientations";
-    result[@"sourceKey"] = sourceKey;
+    if (values.count > 0) {
+        MFInstalledOrientationDeclaration *declaration = [MFInstalledOrientationDeclaration new];
+        declaration.infoPlistPath = [bundle.bundlePath stringByAppendingPathComponent:@"Info.plist"];
+        declaration.infoPlistModificationDate =
+            MFInstalledOrientationModificationDate(declaration.infoPlistPath);
+        declaration.values = values;declaration.sourceKey = sourceKey;
+        if (declaration.infoPlistModificationDate != nil) {
+            @synchronized (cache) { cache[bundleIdentifier] = declaration; }
+        }
+    }
+    *valuesOut = values;*sourceKeyOut = sourceKey;*cacheHitOut = NO;
+    return nil;
+}
+
+NSDictionary<NSString *, id> *MFSmallWindowInstalledOrientationPolicy(
+    NSString *bundleIdentifier,
+    NSInteger currentInterfaceOrientation
+) {
+    NSMutableDictionary<NSString *, id> *result = [@{
+        @"resolved": @NO,
+        @"constrained": @NO,
+        @"aspect": @"unresolved",
+        @"aspectValue": @(MFSmallWindowOrientationAspectUnresolved),
+        @"orientationMask": @0,
+        @"preferredOrientation": @(UIInterfaceOrientationUnknown),
+        @"supportsPortrait": @NO,
+        @"supportsLandscape": @NO,
+        @"source": @"LSApplicationProxy.bundleURL-NSBundle-Info.plist",
+        @"sourceKey": @"",
+        @"bundleIdentityMatches": @NO,
+        @"declaredOrientationCount": @0,
+        @"failureReason": @"application-proxy-unavailable",
+        @"readOnly": @YES,
+        @"privateOrientationSetterUsed": @NO
+    } mutableCopy];
+    if (bundleIdentifier.length == 0) {
+        result[@"failureReason"] = @"bundle-identifier-empty";
+        return [result copy];
+    }
+
+    NSArray *values = nil;
+    NSString *sourceKey = @"";
+    BOOL cacheHit = NO;
+    NSString *declarationFailure = MFInstalledOrientationResolveDeclaration(
+        bundleIdentifier, result, &values, &sourceKey, &cacheHit);
+    result[@"declarationCacheHit"] = @(cacheHit);
+    if (declarationFailure != nil) {
+        result[@"failureReason"] = declarationFailure;
+        return [result copy];
+    }
+    result[@"sourceKey"] = sourceKey ?: @"";
     result[@"declaredOrientationCount"] = @(values.count);
     if (values.count == 0) {
         result[@"failureReason"] = @"orientation-array-unavailable";

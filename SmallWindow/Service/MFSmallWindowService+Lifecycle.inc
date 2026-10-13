@@ -603,6 +603,7 @@ static void MFFullscreenShrinkFixedFingerSample(
                                            upwardTravel:-gesture.displayTranslation.y
                                           fixedVelocity:velocity];
             if (ended || cancelled) [interaction releaseGrabWithFixedVelocity:velocity];
+            [[MFFullscreenShrinkTakeover sharedTakeover] refreshReplica];
         }
         [interaction publishProgress:interactiveProgress
             ended:ended
