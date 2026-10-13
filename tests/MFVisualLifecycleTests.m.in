@@ -9,7 +9,7 @@
 #include <math.h>
 @class MFSmallWindowRequest;
 @protocol UICoordinateSpace @end
-@interface Space:NSObject<UICoordinateSpace> @end
+@interface Space:NSObject<UICoordinateSpace> @property CGRect bounds; @end
 @implementation Space @end
 @interface Screen:NSObject @property Space *fixedCoordinateSpace; @end
 @implementation Screen @end
@@ -60,8 +60,11 @@ static CFTimeInterval const MFInteractiveShrinkPlanDuration = 0.40;
 - (BOOL)trajectoryCoversTime:(CFTimeInterval)t;
 - (NSArray<NSValue *> *)planTrajectoryAtTime:(CFTimeInterval)t;
 - (void)performLiveHandover;
+- (void)setPathTargetCenter:(CGPoint)center width:(CGFloat)width axisLength:(CGFloat)axis;
+@property CGPoint pathTarget;@property CGFloat pathWidth;
 @end
 @implementation MFSmallWindowInteractiveShrink
+- (void)setPathTargetCenter:(CGPoint)center width:(CGFloat)width axisLength:(CGFloat)axis{(void)axis;self.pathTarget=center;self.pathWidth=width;}
 - (CGPoint)grabCenterAtTime:(CFTimeInterval)t{(void)t;return self.heldCenter;}
 - (CGFloat)grabWidthAtTime:(CFTimeInterval)t{(void)t;return self.heldWidth;}
 - (CGPoint)grabVelocityAtTime:(CFTimeInterval)t{(void)t;return self.heldVelocity;}
@@ -141,7 +144,7 @@ static BOOL UIAccessibilityIsReduceMotionEnabled(void){return NO;}
 @end
 int main(int argc,const char**argv){@autoreleasepool{
  assert(argc==2);NSString*mode=@(argv[1]);Presenter*p=[Presenter new];
- p.overlayWindow=[UIView new];p.overlayWindow.screen=[Screen new];p.overlayWindow.screen.fixedCoordinateSpace=[Space new];p.overlayWindow.rootViewController=[Controller new];p.overlayWindow.rootViewController.view=[UIView new];
+ p.overlayWindow=[UIView new];p.overlayWindow.screen=[Screen new];p.overlayWindow.screen.fixedCoordinateSpace=[Space new];p.overlayWindow.screen.fixedCoordinateSpace.bounds=CGRectMake(0,0,393,852);p.overlayWindow.rootViewController=[Controller new];p.overlayWindow.rootViewController.view=[UIView new];
  p.shellView=[UIView new];p.shellView.bounds=CGRectMake(0,0,259,585);p.shellView.layer.affineTransform=CGAffineTransformIdentity;
  p.contentCardView=[UIView new];p.contentCardView.bounds=p.contentCardView.frame=CGRectMake(0,0,259,561);p.contentCardView.layer.cornerRadius=18;
  // Layer tree as UIKit builds it: window > shell > content card.

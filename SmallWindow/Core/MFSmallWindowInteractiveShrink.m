@@ -17,9 +17,11 @@ static CFTimeInterval const MFInteractiveShrinkHeldGlideTau = 0.10;
 static CGFloat const MFInteractiveShrinkHeldGlideLimit = 120.0;
 // Release glide time constant; a flick travels velocity * tau before resting.
 static CFTimeInterval const MFInteractiveShrinkGlideTau = 0.10;
-// Smallest visible card width, as a fraction of the display, while held:
-// clearly larger than Mini, so the landing shrink happens on release.
-static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.30;
+// The path length is the grab point's travel between the poses, bounded as in
+// the Lightweight -> Mini drag: a nearby anchor never makes a small drag
+// complete the whole transform, a far one stays reachable.
+static double const MFInteractiveShrinkPathMinimumAxisFraction = 0.25;
+static double const MFInteractiveShrinkPathMaximumAxisFraction = 0.75;
 
 static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) && isfinite(p.y); }
 
@@ -29,9 +31,12 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
 @property (nonatomic, assign, readwrite) BOOL grabActive;
 @property (nonatomic, assign, readwrite) BOOL grabReleased;
 @property (nonatomic, weak, readwrite) UIView *grabSourceView;
-@property (nonatomic, assign) CGPoint grabStartFinger, grabStartCenter, grabFinger, grabVelocity;
-@property (nonatomic, assign) CGFloat grabFullWidth, grabStartScale, grabScaleRate, grabStartTravel, grabTravel, grabTravelRate;
-@property (nonatomic, assign) CGPoint sourceVelocity;
+@property (nonatomic, assign) CGPoint grabStartFinger, grabStartCenter, grabFinger, grabVelocity, grabOffset;
+@property (nonatomic, assign) CGFloat grabStartWidth;
+@property (nonatomic, assign, readwrite) BOOL pathValid;
+@property (nonatomic, assign, readwrite) CGPoint pathTargetCenter, pathDirection;
+@property (nonatomic, assign, readwrite) CGFloat pathTargetWidth, pathDistance;
+@property (nonatomic, assign, readwrite) CGPoint sourceVelocity;
 @property (nonatomic, assign) CGFloat sourceWidthRate;
 @property (nonatomic, assign) CGPoint glideCenter, glideVelocity;
 @property (nonatomic, assign) CGFloat glideWidth;
@@ -114,22 +119,39 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
                 fixedFingerPoint:(CGPoint)finger
                     upwardTravel:(CGFloat)travel
                        fullWidth:(CGFloat)fullWidth {
+    (void)travel;
     [self endGrab];
     if (!self.sourceCaptured || sourceView == nil || !isfinite(finger.x) || !isfinite(finger.y) ||
-        !isfinite(travel) || !isfinite(fullWidth) || fullWidth <= 1) return NO;
-    CGFloat scale = fmin(fmax(self.sourceWidth / fullWidth, 0.01), 1);
+        !isfinite(fullWidth) || fullWidth <= 1 || self.sourceWidth <= 1) return NO;
     self.grabSourceView = sourceView;
-    self.grabFullWidth = fullWidth;
     self.grabStartFinger = finger;self.grabFinger = finger;self.grabVelocity = CGPointZero;
     self.grabStartCenter = self.sourceCenter;
-    self.grabStartScale = scale;
-    // Continue the system card's own shrink rate so the hand-over keeps its
-    // velocity. A card captured before it shrank keeps its size.
-    self.grabScaleRate = travel > 1 ? fmin(fmax((1 - scale) / travel, 0), 0.004) : 0;
-    self.grabStartTravel = travel;self.grabTravel = travel;self.grabTravelRate = 0;
+    self.grabStartWidth = self.sourceWidth;
+    // The finger's point of the card, as a fraction of the card's width, so
+    // the same point can be found on the card at any size.
+    self.grabOffset = CGPointMake((finger.x - self.sourceCenter.x) / self.sourceWidth,
+                                  (finger.y - self.sourceCenter.y) / self.sourceWidth);
     self.grabReleased = NO;
     self.grabActive = YES;
     return YES;
+}
+
+- (void)setPathTargetCenter:(CGPoint)center width:(CGFloat)width axisLength:(CGFloat)axisLength {
+    if (!self.grabActive || !MFInteractiveShrinkPointIsFinite(center) || !isfinite(width) || width <= 1) return;
+    CGPoint grabSource = self.grabStartFinger;
+    CGPoint grabTarget = CGPointMake(center.x + self.grabOffset.x * width, center.y + self.grabOffset.y * width);
+    double travel = hypot(grabTarget.x - grabSource.x, grabTarget.y - grabSource.y);
+    double distance = travel;
+    if (isfinite(axisLength) && axisLength > 0) {
+        distance = fmin(fmax(travel, axisLength * MFInteractiveShrinkPathMinimumAxisFraction),
+                        axisLength * MFInteractiveShrinkPathMaximumAxisFraction);
+    }
+    self.pathTargetCenter = center;
+    self.pathTargetWidth = width;
+    self.pathDistance = fmax(distance, 1);
+    self.pathDirection = travel > 1 ? CGPointMake((grabTarget.x - grabSource.x) / travel, (grabTarget.y - grabSource.y) / travel)
+                                    : CGPointMake(0, -1);
+    self.pathValid = YES;
 }
 
 - (void)setSourceVelocity:(CGPoint)velocity widthRate:(CGFloat)widthRate {
@@ -148,11 +170,10 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
                           upwardTravel:(CGFloat)travel
                          fixedVelocity:(CGPoint)velocity
                             travelRate:(CGFloat)travelRate {
-    if (!self.grabActive || self.grabReleased || !isfinite(finger.x) || !isfinite(finger.y) ||
-        !isfinite(travel)) return;
-    self.grabFinger = finger;self.grabTravel = travel;
+    (void)travel;(void)travelRate;
+    if (!self.grabActive || self.grabReleased || !isfinite(finger.x) || !isfinite(finger.y)) return;
+    self.grabFinger = finger;
     self.grabVelocity = MFInteractiveShrinkPointIsFinite(velocity) ? velocity : CGPointZero;
-    self.grabTravelRate = isfinite(travelRate) ? travelRate : 0;
 }
 
 - (void)releaseGrabWithFixedVelocity:(CGPoint)velocity {
@@ -172,24 +193,28 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
     self.grabActive = NO;self.grabReleased = NO;self.grabSourceView = nil;
     self.trajectory = nil;self.trajectoryAnchor = 0;self.previousTrajectoryAnchor = 0;
     self.sourceVelocity = CGPointZero;self.sourceWidthRate = 0;
+    self.pathValid = NO;self.pathDistance = 0;self.pathDirection = CGPointZero;
 }
 
-// Anchored at the commit: the first held frame is exactly the captured card.
-// Further travel shrinks it at the system card's rate at first, easing into
-// the held minimum without a kink; travel back grows it again.
-- (CGFloat)heldScaleForTravel:(CGFloat)travel {
-    CGFloat floor = MIN(MFInteractiveShrinkMinimumGrabScale, self.grabStartScale);
-    CGFloat span = self.grabStartScale - floor;
-    CGFloat distance = travel - self.grabStartTravel;
-    if (span <= 0.0005 || self.grabScaleRate <= 0) return fmin(self.grabStartScale, 1);
-    return fmin(floor + span * exp(-self.grabScaleRate / span * distance), 1);
+// Progress along the path for a finger position: the finger's travel since
+// the commit, projected on the path, over the path length. Like the
+// Lightweight -> Mini drag, the card moves 1:1 with the finger and rests at
+// the target once the finger has travelled the path.
+- (double)pathProgressForFinger:(CGPoint)finger {
+    if (!self.pathValid || !MFInteractiveShrinkPointIsFinite(finger)) return 0;
+    double directed = (finger.x - self.grabStartFinger.x) * self.pathDirection.x +
+        (finger.y - self.grabStartFinger.y) * self.pathDirection.y;
+    return fmin(fmax(directed / self.pathDistance, 0), 1);
 }
 
-// The finger keeps the same point of the card under it as the card shrinks.
-- (CGPoint)modelCenterForFinger:(CGPoint)finger travel:(CGFloat)travel {
-    CGFloat ratio = [self heldScaleForTravel:travel] / self.grabStartScale;
-    return CGPointMake(finger.x + (self.grabStartCenter.x - self.grabStartFinger.x) * ratio,
-                       finger.y + (self.grabStartCenter.y - self.grabStartFinger.y) * ratio);
+- (MFInteractiveShrinkCardSample)pathSampleForProgress:(double)progress {
+    MFInteractiveShrinkCardSample sample = {self.grabStartCenter, self.grabStartWidth};
+    if (!self.pathValid) return sample;
+    double p = fmin(fmax(progress, 0), 1);
+    sample.center = CGPointMake(self.grabStartCenter.x + (self.pathTargetCenter.x - self.grabStartCenter.x) * p,
+                                self.grabStartCenter.y + (self.pathTargetCenter.y - self.grabStartCenter.y) * p);
+    sample.width = self.grabStartWidth + (self.pathTargetWidth - self.grabStartWidth) * p;
+    return sample;
 }
 
 - (BOOL)drawnCardAtTime:(CFTimeInterval)time
@@ -243,7 +268,6 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
     else if ([self trajectoryCoversTime:time + 0.001]) {
         widthRate = ([self grabWidthAtTime:time + 0.001] - w0) / 0.001;
     }
-    CGFloat minimumWidth = self.grabFullWidth * MIN(MFInteractiveShrinkMinimumGrabScale, self.grabStartScale);
     double staleness = self.trajectory == nil ? 1 :
         fmin(fmax((time - self.trajectoryAnchor) / MFInteractiveShrinkStaleAfter, 0), 1);
     double converge = MFInteractiveShrinkFreshConvergeDuration +
@@ -261,25 +285,20 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
                                         self.glideCenter.y + self.glideVelocity.y * travel);
             sample.width = self.glideWidth;
         } else {
+            // The finger's momentum carries the progress on for a while.
             double glide = MFInteractiveShrinkHeldGlideTau * (1 - exp(-t / MFInteractiveShrinkHeldGlideTau));
-            CGPoint displacement = CGPointMake(self.grabVelocity.x * glide, self.grabVelocity.y * glide);
-            double magnitude = hypot(displacement.x, displacement.y);
-            if (magnitude > MFInteractiveShrinkHeldGlideLimit) {
-                displacement.x *= MFInteractiveShrinkHeldGlideLimit / magnitude;
-                displacement.y *= MFInteractiveShrinkHeldGlideLimit / magnitude;
-            }
-            CGPoint finger = CGPointMake(self.grabFinger.x + displacement.x, self.grabFinger.y + displacement.y);
-            CGFloat travel = self.grabTravel + self.grabTravelRate * glide;
-            CGPoint model = [self modelCenterForFinger:finger travel:travel];
-            CGFloat modelWidth = self.grabFullWidth * [self heldScaleForTravel:travel];
+            double directedVelocity = self.grabVelocity.x * self.pathDirection.x + self.grabVelocity.y * self.pathDirection.y;
+            double ahead = fmin(fmax(directedVelocity * glide, -MFInteractiveShrinkHeldGlideLimit), MFInteractiveShrinkHeldGlideLimit);
+            double progress = [self pathProgressForFinger:self.grabFinger] + (self.pathValid ? ahead / self.pathDistance : 0);
+            MFInteractiveShrinkCardSample model = [self pathSampleForProgress:progress];
             // Continue the drawn motion, then join the finger model.
             CGPoint continued = CGPointMake(p0.x + v0.x * t, p0.y + v0.y * t);
-            CGFloat continuedWidth = fmin(fmax(w0 + widthRate * t, minimumWidth), self.grabFullWidth);
+            CGFloat continuedWidth = fmax(w0 + widthRate * t, 1);
             double u = fmin(t / converge, 1);
             double blend = u * u * (3 - 2 * u);
-            sample.center = CGPointMake(continued.x + (model.x - continued.x) * blend,
-                                        continued.y + (model.y - continued.y) * blend);
-            sample.width = continuedWidth + (modelWidth - continuedWidth) * blend;
+            sample.center = CGPointMake(continued.x + (model.center.x - continued.x) * blend,
+                                        continued.y + (model.center.y - continued.y) * blend);
+            sample.width = continuedWidth + (model.width - continuedWidth) * blend;
         }
         if (!MFInteractiveShrinkPointIsFinite(sample.center) || !isfinite(sample.width)) return nil;
         [samples addObject:[NSValue valueWithBytes:&sample objCType:@encode(MFInteractiveShrinkCardSample)]];

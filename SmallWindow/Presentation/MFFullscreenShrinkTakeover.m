@@ -6,8 +6,11 @@
 #import "MFHomeGestureContinuation.h"
 #import "MFPassThroughWindow.h"
 #import "MFSmallWindowEnvironment.h"
+#import "MFSmallWindowInstalledOrientationPolicy.h"
 #import "MFSmallWindowInteractiveShrink.h"
 #import "MFSmallWindowMotion.h"
+#import "MFSmallWindowOrientationGeometry.h"
+#import "MFSmallWindowPresentationGeometry.h"
 
 typedef NS_ENUM(NSUInteger, MFFullscreenShrinkTakeoverPhase) {
     MFFullscreenShrinkTakeoverPhaseIdle = 0,
@@ -181,10 +184,50 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     return self.window;
 }
 
+// The Mini card this gesture lands on, from the same geometry the live window
+// will use, before that window exists. The live window corrects it exactly.
+- (BOOL)predictMiniCardForBundleIdentifier:(NSString *)bundleIdentifier
+                                anchorLeft:(BOOL)left
+                                    center:(CGPoint *)centerOut
+                                     width:(CGFloat *)widthOut
+                                axisLength:(CGFloat *)axisOut {
+    UIWindow *window = [self ensureWindow];
+    UIScreen *screen = window.screen ?: UIScreen.mainScreen;
+    CGRect display = screen.fixedCoordinateSpace.bounds;
+    if (window == nil || CGRectIsEmpty(display) || CGRectGetWidth(display) >= CGRectGetHeight(display)) return NO;
+    CGRect safe = UIEdgeInsetsInsetRect(display, window.safeAreaInsets);
+    CGSize content = display.size;
+    NSDictionary *policy = MFSmallWindowInstalledOrientationPolicy(bundleIdentifier, UIInterfaceOrientationPortrait);
+    MFSmallWindowOrientationAspect aspect = (MFSmallWindowOrientationAspect)[policy[@"aspectValue"] integerValue];
+    if ([policy[@"constrained"] boolValue] && aspect != MFSmallWindowOrientationAspectUnresolved) {
+        MFSmallWindowOrientationSize oriented = MFSmallWindowOrientationSizeForAspect(
+            (MFSmallWindowOrientationSize){display.size.width, display.size.height}, aspect);
+        if (oriented.width > 0 && oriented.height > 0) content = CGSizeMake(oriented.width, oriented.height);
+    }
+    NSString *miniKey = content.width > content.height ? @"LandscapeMiniCenterYRatio" : @"MiniCenterYRatio";
+    MFSmallWindowPresentationGeometry geometry = MFSmallWindowCalculatePresentationGeometry(
+        (MFSmallWindowGeometryRect){display.origin.x, display.origin.y, display.size.width, display.size.height},
+        (MFSmallWindowGeometryRect){safe.origin.x, safe.origin.y, safe.size.width, safe.size.height},
+        (MFSmallWindowGeometrySize){content.width, content.height},
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(@"Scale", bundleIdentifier, 1.0),
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(@"CenterXRatio", bundleIdentifier, 0.50),
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(@"CenterYRatio", bundleIdentifier, 0.50),
+        MFSmallWindowGlobalGeometryPreferenceCGFloat(miniKey, bundleIdentifier, -1.0));
+    if (!geometry.valid || geometry.miniRoleScale <= 0) return NO;
+    MFSmallWindowGeometryPoint shellCenter = left ? geometry.miniLeftCenter : geometry.miniRightCenter;
+    // The content card sits at the shell's top; the chrome below it.
+    *centerOut = CGPointMake(shellCenter.x + (geometry.contentSize.width - geometry.shellSize.width) * geometry.miniRoleScale * 0.5,
+                             shellCenter.y + (geometry.contentSize.height - geometry.shellSize.height) * geometry.miniRoleScale * 0.5);
+    *widthOut = geometry.contentSize.width * geometry.miniRoleScale;
+    *axisOut = CGRectGetHeight(display);
+    return isfinite(centerOut->x) && isfinite(centerOut->y) && isfinite(*widthOut) && *widthOut > 1;
+}
+
 - (BOOL)beginWithInteraction:(MFSmallWindowInteractiveShrink *)interaction
                   sourceView:(UIView *)sourceView
                   recognizer:(id)recognizer
-              intentSequence:(NSUInteger)intentSequence {
+              intentSequence:(NSUInteger)intentSequence
+              miniAnchorLeft:(BOOL)miniAnchorLeft {
     if (!NSThread.isMainThread) return NO;
     if (self.active) [self finishWithReason:@"superseded"];
     if (!interaction.grabActive || interaction.grabSourceView != sourceView || sourceView.window == nil) return NO;
@@ -231,6 +274,10 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     self.lastTickAt = 0;self.maxFrameGap = 0;self.slowFrameCount = 0;self.frameCount = 0;
     self.planCount = 0;
     [self adoptSourceVelocityForView:sourceView interaction:interaction];
+    CGPoint miniCenter = CGPointZero;CGFloat miniWidth = 0, axisLength = 0;
+    BOOL predicted = [self predictMiniCardForBundleIdentifier:interaction.bundleIdentifier anchorLeft:miniAnchorLeft
+                                                       center:&miniCenter width:&miniWidth axisLength:&axisLength];
+    if (predicted) [interaction setPathTargetCenter:miniCenter width:miniWidth axisLength:axisLength];
     self.systemGestureRelease = nil;self.endedHandler = nil;self.continuesHome = NO;
     self.phase = MFFullscreenShrinkTakeoverPhaseTracking;
     self.active = YES;
@@ -263,10 +310,11 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     [self.displayLink invalidate];
     self.displayLink = [CADisplayLink displayLinkWithTarget:self.tickTarget selector:@selector(tick:)];
     [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=began-v358 bundle=%@ cardRoute=%@ cardClass=%@ visibleWidth=%.1f visibleRadius=%.1f center=%@ sourceSamples=%lu ancestry=%@",
+    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=began-v358 bundle=%@ cardRoute=%@ cardClass=%@ visibleWidth=%.1f visibleRadius=%.1f center=%@ sourceVelocity=(%.0f,%.0f) miniPredicted=%d mini=(%.1f,%.1f,%.1f) pathDistance=%.0f ancestry=%@",
           interaction.bundleIdentifier ?: @"", route, NSStringFromClass(cardRoot.class),
           interaction.sourceWidth, visibleRadius, NSStringFromCGPoint(interaction.sourceCenter),
-          (unsigned long)self.sourceSampleCount, MFFullscreenShrinkTakeoverAncestry(sourceView));
+          interaction.sourceVelocity.x, interaction.sourceVelocity.y, predicted, miniCenter.x, miniCenter.y, miniWidth,
+          interaction.pathDistance, MFFullscreenShrinkTakeoverAncestry(sourceView));
     return YES;
 }
 

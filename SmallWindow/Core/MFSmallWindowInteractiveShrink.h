@@ -25,10 +25,12 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)publishProgress:(CGFloat)progress ended:(BOOL)ended cancelled:(BOOL)cancelled;
 
 // Grab model in fixed display coordinates, started at intent commit from the
-// captured system card. While the finger is down the card keeps its relation
-// to the finger and keeps shrinking at the rate the system card had; after
-// release it glides with the finger's velocity until the live window springs
-// it into place.
+// captured system card. Like the Lightweight -> Mini drag, the card is on a
+// path from the captured pose to the Mini pose: the finger's travel along the
+// path, over the path length, is its progress; center and width interpolate
+// linearly, and the card rests at Mini once the finger has travelled the
+// path. After release it glides with the finger's velocity until the live
+// window springs it into place.
 //
 // The model is drawn by trajectories the render server plays, so the card
 // keeps moving while SpringBoard's main thread is busy. Each plan starts from
@@ -60,10 +62,21 @@ extern NSUInteger const MFInteractiveShrinkPlanSteps;
 // How the system card was moving when it was captured: the first plan
 // continues that motion before it joins the finger.
 - (void)setSourceVelocity:(CGPoint)velocity widthRate:(CGFloat)widthRate;
+@property (nonatomic, assign, readonly) CGPoint sourceVelocity;
+// The path's end: the Mini card in fixed space (center and visible width).
+// `axisLength` is the display's extent along the gesture, which bounds the
+// path length. Set at the commit from a prediction and again, exactly, by
+// the live window; the next plan re-aims smoothly.
+- (void)setPathTargetCenter:(CGPoint)center width:(CGFloat)width axisLength:(CGFloat)axisLength;
+@property (nonatomic, assign, readonly) BOOL pathValid;
+@property (nonatomic, assign, readonly) CGFloat pathDistance;
+@property (nonatomic, assign, readonly) CGPoint pathDirection;
+- (double)pathProgressForFinger:(CGPoint)finger;
 - (void)updateGrabWithFixedFingerPoint:(CGPoint)finger
                           upwardTravel:(CGFloat)travel
                          fixedVelocity:(CGPoint)velocity;
-// `travelRate` is the upward travel's rate (display points per second).
+// `travel` and `travelRate` are accepted for compatibility; the path model
+// needs only the finger and its velocity.
 - (void)updateGrabWithFixedFingerPoint:(CGPoint)finger
                           upwardTravel:(CGFloat)travel
                          fixedVelocity:(CGPoint)velocity

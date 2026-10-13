@@ -325,7 +325,8 @@ static void MFFullscreenShrinkFixedFingerSample(
                                                fixedVelocity:velocity];
     MFFullscreenShrinkTakeover *takeover = [MFFullscreenShrinkTakeover sharedTakeover];
     BOOL takeoverStarted = grabbed && [takeover beginWithInteraction:interaction sourceView:sourceView
-                                                          recognizer:gesture intentSequence:gesture.intentSequence];
+                                                          recognizer:gesture intentSequence:gesture.intentSequence
+                                                      miniAnchorLeft:gesture.targetSide == MFFullscreenShrinkTargetSideLeft];
     // SpringBoard may only finish Home while this exact Scene is protected:
     // the App stays foreground for the floating hand-over.
     NSString *sceneIdentifier = [MFContentLayoutObject(scene, @"identifier") isKindOfClass:NSString.class] ?

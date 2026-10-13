@@ -4194,6 +4194,19 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
     self.hostRevealed=YES; self.clientLayerRevealAuthorized=YES;
     [self ensureVisualTransition];
     [self.visualTransition beginFromPose:source toPose:target];
+    // The path's end is now known exactly: the Mini card of this very shell.
+    if (interaction.grabActive) {
+        CGRect card = self.contentCardView.frame;
+        MFSmallWindowTransitionCard mini = MFSmallWindowTransitionCardForPose(target,
+            CGRectGetMidX(card) - CGRectGetMidX(self.shellView.bounds),
+            CGRectGetMidY(card) - CGRectGetMidY(self.shellView.bounds),
+            self.contentCardView.bounds.size.width);
+        CGRect fixedBounds = self.overlayWindow.screen.fixedCoordinateSpace.bounds;
+        if (MFSmallWindowTransitionCardIsValid(mini)) {
+            [interaction setPathTargetCenter:CGPointMake(mini.centerX, mini.centerY) width:mini.width
+                                  axisLength:CGRectGetHeight(fixedBounds)];
+        }
+    }
     // The takeover's replica of this card leaves in the same transaction in
     // which the live card first draws, and the live card continues the plan
     // the replica was playing (the update handler below re-plans from the

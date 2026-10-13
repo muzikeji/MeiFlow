@@ -33,10 +33,13 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)sampleSourceCardView:(UIView *)view;
 // Must run before the system Home gesture is cancelled. The interaction must
 // have captured `sourceView` and begun its grab.
+// `miniAnchorLeft` is the side the gesture lands on; the path's end is
+// predicted from it until the live window supplies the exact Mini pose.
 - (BOOL)beginWithInteraction:(MFSmallWindowInteractiveShrink *)interaction
                   sourceView:(UIView *)sourceView
                   recognizer:(id)recognizer
-                intentSequence:(NSUInteger)intentSequence;
+                intentSequence:(NSUInteger)intentSequence
+                miniAnchorLeft:(BOOL)miniAnchorLeft;
 // SpringBoard's Home gesture stays in flight behind the takeover. `release`
 // ends it exactly once, on the main queue: after the hand-over it continues
 // Home (MFHomeGestureContinuation); on a cancellation the continuation is
