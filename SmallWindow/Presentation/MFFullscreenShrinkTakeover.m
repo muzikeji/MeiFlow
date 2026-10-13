@@ -4,6 +4,7 @@
 #include <math.h>
 
 #import "MFHomeGestureContinuation.h"
+#import "MFOpenTimeline.h"
 #import "MFPassThroughWindow.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInstalledOrientationPolicy.h"
@@ -229,6 +230,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
               intentSequence:(NSUInteger)intentSequence
               miniAnchorLeft:(BOOL)miniAnchorLeft {
     if (!NSThread.isMainThread) return NO;
+    MFOpenTimelineBegin(interaction.bundleIdentifier ?: @"");
     if (self.active) [self finishWithReason:@"superseded"];
     if (!interaction.grabActive || interaction.grabSourceView != sourceView || sourceView.window == nil) return NO;
     NSString *route = @"";
@@ -310,6 +312,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     [self.displayLink invalidate];
     self.displayLink = [CADisplayLink displayLinkWithTarget:self.tickTarget selector:@selector(tick:)];
     [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    MFOpenTimelineMark(@"takeover-began");
     NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=began-v358 bundle=%@ cardRoute=%@ cardClass=%@ visibleWidth=%.1f visibleRadius=%.1f center=%@ sourceVelocity=(%.0f,%.0f) miniPredicted=%d mini=(%.1f,%.1f,%.1f) pathDistance=%.0f ancestry=%@",
           interaction.bundleIdentifier ?: @"", route, NSStringFromClass(cardRoot.class),
           interaction.sourceWidth, visibleRadius, NSStringFromCGPoint(interaction.sourceCenter),
@@ -570,6 +573,8 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     // The live card is on screen: SpringBoard may now finish its gesture.
     [self releaseSystemGestureContinuingHome:self.continuesHome reason:@"handed-over"];
     [self logTraceStage:@"handover" atTime:self.handedOverAt];
+    MFOpenTimelineMark(@"handover");
+    MFOpenTimelineFlush(@"handover");
     NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=handed-over-v358 bundle=%@ afterMs=%.0f released=%d rehidden=%lu continuesHome=%d frames=%lu maxFrameGapMs=%.1f slowFrames=%lu plans=%lu",
           interaction.bundleIdentifier ?: @"", (self.handedOverAt - self.beganAt) * 1000.0,
           interaction.grabReleased, (unsigned long)self.rehiddenCount, self.continuesHome,
@@ -625,6 +630,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     if (bundleIdentifier.length > 0 &&
         ![self.interaction.bundleIdentifier isEqualToString:bundleIdentifier]) return;
     self.cancelCount += 1;
+    MFOpenTimelineFlush([@"takeover-cancelled:" stringByAppendingString:reason ?: @""]);
     UIView *replica = self.replicaView;
     UIWindow *window = self.window;
     MFSmallWindowInteractiveShrink *interaction = self.interaction;

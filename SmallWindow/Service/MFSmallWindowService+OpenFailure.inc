@@ -1,4 +1,5 @@
 - (void)finishOpenTransactionWithFailureReason:(NSString *)reason {
+    MFOpenTimelineFlush([@"open-failed:" stringByAppendingString:reason ?: @""]);
     // A failed open never leaves SpringBoard's own card hidden.
     [[MFFullscreenShrinkTakeover sharedTakeover]
         cancelForBundleIdentifier:self.context.bundleIdentifier

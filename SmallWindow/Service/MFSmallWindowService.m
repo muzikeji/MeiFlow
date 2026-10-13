@@ -1,4 +1,5 @@
 #import "MFSmallWindowInterfaceOrientation.h"
+#import "MFOpenTimeline.h"
 #import "../../Runtime/MFConstants.h"
 #import "Runtime/MFCandidateIdentity.h"
 #import "MFSmallWindowService.h"

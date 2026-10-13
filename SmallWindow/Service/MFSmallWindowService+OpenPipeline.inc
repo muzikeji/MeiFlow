@@ -6,6 +6,7 @@
         });
         return;
     }
+    MFOpenTimelineMark(@"worker-open");
     if (self.routerMode || bundleIdentifier.length == 0 ||
         ![self.context matchesBundleIdentifier:bundleIdentifier]) {
         NSLog(@"[MeiFlow] small-window worker stage=bundle-context-rejected requested=%@ context=%@",
@@ -629,6 +630,7 @@
     [self recordReportEvent:@"open-owner-classified"
                     details:[resolutionDetails copy]
                    terminal:NO];
+    MFOpenTimelineMark(@"route-selected");
     NSLog(@"[MeiFlow] small-window route stage=selected-v182 contractRevision=186 bundle=%@ disposition=%lu route=%@ uniqueIdentity=%d retainedSession=%d exactRetained=%d exactExistingBackground=%d authoritativeSceneAbsent=%d sceneFrame=%@ scene=%@ handle=%@ process=%@ interactiveUnderlay=%d underlayKind=%ld underlayBundle=%@ underlayCaptured=%d crossAspectWorkspaceBootstrapRequired=%d exactHandoffCapability=%d warmCrossAspectBootstrapEligible=%d coldCrossAspectBootstrapEligible=%d currentMainOrientation=%ld currentMainBounds=%@ targetAspect=%ld workspaceWarmActivation=%d workspaceColdLaunch=%d workspaceActivation=%d assignmentTimeHandoff=%d",
           bundleIdentifier,
           (unsigned long)ownerDisposition,
@@ -789,6 +791,7 @@
         @"waitingDisplay":nativeColdPresentation ? @"system-native-startup-view-if-available" : @"existing-underlay"
     } terminal:NO];
 
+    MFOpenTimelineMark(@"presenter-create");
     MFSmallWindowShellPresenter *presenter = [MFSmallWindowShellPresenter new];
     [presenter setSystemSwitcherVisuallyOccluded:
         self.router.switcherVisualOcclusionActive
@@ -822,7 +825,9 @@
     MFSmallWindowCoordinator *coordinator = [[MFSmallWindowCoordinator alloc]
         initWithSessionProvider:openingProvider presenter:presenter];
     [self replacePresenter:presenter inContext:self.context];
+    MFOpenTimelineMark(@"presenter-created");
     [self.router reconcileContentLayoutForWorker:self state:nil];
+    MFOpenTimelineMark(@"content-layout-reconciled");
     self.context.coordinator = coordinator;
     self.context.activeHostRevealed = NO;
     self.context.nativeOrientationPresenterRefreshAttempted = NO;
@@ -995,6 +1000,7 @@
                 context.activeRequestStartedFromTargetFullscreen];
             return;
         }
+        MFOpenTimelineMark(@"host-staged");
         NSLog(@"[MeiFlow] small-window stage=host-staged source=%@ host=%@",
               MFSmallWindowRequestSourceName(source),
               NSStringFromClass(hostView.class));
@@ -1129,6 +1135,7 @@
                            terminal:NO];
         }
         if (context.interactiveShrink.sourceCaptured && !context.bootstrapUnderlayRestoreIssued) {
+            MFOpenTimelineMark(@"live-preview");
             if ([context.presenter beginInteractiveShrinkPreviewForSession:callbackCoordinator.activeSession]) {
                 [self beginBootstrapUnderlayRestorationForBundleIdentifier:bundleIdentifier fromSource:source];
             } else {

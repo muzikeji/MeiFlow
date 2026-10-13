@@ -1,4 +1,6 @@
 #import <Foundation/Foundation.h>
+static inline __attribute__((unused)) void MFOpenTimelineMark(NSString *name){(void)name;}
+static inline __attribute__((unused)) void MFOpenTimelineFlush(NSString *reason){(void)reason;}
 #import <CoreGraphics/CoreGraphics.h>
 #import "MFSmallWindowOpenRoutePolicy.h"
 #import "MFSmallWindowPresentationGeometry.h"

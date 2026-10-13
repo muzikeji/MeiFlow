@@ -168,6 +168,7 @@ MF_SMALL_WINDOW_PRESENTATION_FILES = \
 	SmallWindow/Presentation/MFFullscreenHandoffCurtain.m \
 	SmallWindow/Interaction/MFHomeGestureContinuation.m \
 	SmallWindow/Core/MFSmallWindowInteractiveShrink.m \
+	SmallWindow/Core/MFOpenTimeline.m \
 	SmallWindow/Presentation/MFSceneSurfaceContainerView.m \
 	SmallWindow/Presentation/MFPassThroughWindow.m \
 	SmallWindow/Presentation/MFKeyboardCarrierController.m \

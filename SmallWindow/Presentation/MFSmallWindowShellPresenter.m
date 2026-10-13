@@ -1,4 +1,5 @@
 #import "MFSmallWindowShellPresenter.h"
+#import "MFOpenTimeline.h"
 #import "MFFullscreenHandoffCurtain.h"
 #import "MFWorkspaceVisualHandoff.h"
 #import "MFWorkspaceVisualTransferMonitor.h"
@@ -2913,6 +2914,7 @@ static NSString *MFSmallWindowInputContractName(
         [weakSelf updateForSceneSize:size reason:reason];
     };
 
+    MFOpenTimelineMark(@"shell-attached");
     NSLog(@"[MeiFlow] small-window shell stage=attached frame=%@ scale=%.3f center=%@ landscapeWorkspace=%d provisionalColdLandscape=%d displayBasisStable=%d displayMappingReady=%d portraitLandscapeCard=%d displayOrientation=%ld displayBounds=%@ targetContentSize=%@ nativeHostSize=%@ nativeHostAspectMatches=%d clientSurfaceRotationApplied=0 interactionModel=flyme-aios2-small-window-6",
           NSStringFromCGRect(shell.frame),
           self.currentScale,
@@ -4110,8 +4112,11 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
 
 - (BOOL)stagePreparedHostView:(UIView *)view forRequest:(MFSmallWindowRequest *)request error:(NSError **)error {
     if (!NSThread.isMainThread || !self.interactiveShrink.sourceCaptured || self.overlayWindow != nil) return NO;
+    MFOpenTimelineMark(@"host-stage");
     self.preparedHandoffRequestIdentifier = request.requestIdentifier;
-    if (![self attachHostView:view forRequest:request error:error]) {
+    BOOL attached = [self attachHostView:view forRequest:request error:error];
+    MFOpenTimelineMark(@"host-attached");
+    if (!attached) {
         [self detachHostViewForRequest:request];
         self.preparedHandoffRequestIdentifier = nil;
         return NO;

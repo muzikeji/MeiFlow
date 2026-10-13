@@ -1,4 +1,5 @@
 #import "MFSceneOwnerHandoffController.h"
+#import "MFOpenTimeline.h"
 #import "MFSceneOwnerHandoffRuntimeProbe.h"
 
 #import "MFSmallWindowEnvironment.h"
@@ -4616,6 +4617,7 @@ static void MFSceneOwnerHandoffInvokeHook(
           oldInvalidateInvoked,
           oldInvalidateExceptionName,
           oldInvalidateExceptionReason);
+    MFOpenTimelineMark(@"owner-gate");
     NSLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=gate transitionID=%@ generation=%lu contextId=%u stateCurrent=1 uniqueSourceOwner=%d sourceSequence=%lu sourceOwner=%@ sourcePresenter=%@ retainedPresenter=%@ sourceScene=%@ retainedScene=%@ exactIdentity=%d layerManager=%@ layerManagerTypes=%@ layersClass=%@ layersTypes=%@ observedLayerCount=%lu eligibleLayerCount=%lu freshMatcherTrueCount=%lu freshMatcherExceptionCount=%lu currentLayer=%@ freshMatchedLayer=%@ uniqueSceneLayerTarget=%d sourceHostCount=%lu sourceBounds=%.0fx%.0f retainedBounds=%.0fx%.0f sameNativeBounds=%d activateTypes=%@ deactivateTypes=%@ invalidateTypes=%@ remainingSeconds=%.3f gatePassed=1 modifyPresentationContextInvoked=0 sceneMutationInvoked=0 frameMutationInvoked=0 hostRevealed=0 businessMutation=prepare-time-fresh-target-install-only",
           transitionID ?: @"",
           (unsigned long)generation,

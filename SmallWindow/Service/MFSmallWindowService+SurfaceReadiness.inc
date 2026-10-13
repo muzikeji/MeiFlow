@@ -43,7 +43,7 @@
     }
     if (self.context.interactiveShrink.sourceCaptured &&
         !self.context.bootstrapUnderlayRestoreIssued &&
-        [self.context.presenter beginInteractiveShrinkPreviewForSession:coordinator.activeSession]) {
+        (MFOpenTimelineMark(@"live-preview"), [self.context.presenter beginInteractiveShrinkPreviewForSession:coordinator.activeSession])) {
         self.context.stagedHostGeometryReconciled = YES;
         [self beginBootstrapUnderlayRestorationForBundleIdentifier:bundleIdentifier
             fromSource:coordinator.activeRequest.source];

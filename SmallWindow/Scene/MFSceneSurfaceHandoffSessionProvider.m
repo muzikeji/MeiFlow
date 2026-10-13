@@ -1,4 +1,5 @@
 #import "MFSceneSurfaceHandoffSessionProvider.h"
+#import "MFOpenTimeline.h"
 
 #import "MFSceneExecutionLease.h"
 #import "MFScenePresentationLease.h"
@@ -108,6 +109,7 @@ static id MFHandoffProviderExactClassObjectGetter(Class receiver,
             if (!host.orientationNormalizationSupported || !current.preparedPresentationHandler(host)) return NO;
             current.preparedHost = host;
             BOOL attached = nativeView.window != nil && nativeView.window == host.window;
+            MFOpenTimelineMark(@"receiver-prepared");
             NSLog(@"[MeiFlow] native-receiver-prepared-v353 request=%@ scene=%p presenter=%p host=%p mounted=%d activated=0 inputAuthorized=0",
                 request.requestIdentifier, (__bridge void *)current.expectedScene,
                 (__bridge void *)presenter, (__bridge void *)host, attached);
@@ -186,6 +188,7 @@ static id MFHandoffProviderExactClassObjectGetter(Class receiver,
             [session.hostView isKindOfClass:
                 MFSceneSurfaceContainerView.class] ?
                 (MFSceneSurfaceContainerView *)session.hostView : nil;
+        MFOpenTimelineMark(@"session-ready");
         NSLog(@"[MeiFlow] small-window handoff stage=session-ready-v165 bundle=%@ scene=%p handle=%p process=%p handoff=%@ host=%p normalizationSupported=%d normalizationApplied=%d presentationTransform=%@ normalizationTransform=%@ makeBeforeBreak=1 legacyFallback=0",
               request.bundleIdentifier ?: @"",
               (__bridge void *)self.expectedScene,
