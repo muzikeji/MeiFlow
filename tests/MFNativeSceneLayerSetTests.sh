@@ -42,6 +42,22 @@ int main(void){@autoreleasepool{
  p=source(ids,ids);[p[@"scene"][@"layerManager"][@"layers"] addObject:@{@"contextID":@8,@"badABI":@YES}];assert(!valid(p));
  p=source(ids,ids);for(int i=0;i<17;i++)[p[@"scene"][@"layerManager"][@"layers"] addObject:@{@"contextID":@0}];assert(!valid(p));
  puts("PASS native Scene layer set: whole-App target, single-layer compatibility, stale/subset/extra/wrong-scene/ABI/duplicate/truncation rejection");
+ // 356: iOS 17.1.1 presenters have no layerTarget; verify whole-Scene sets structurally.
+ NSDictionary*w=nil;
+ p=source(@[@7,@8],@[]);[p removeObjectForKey:@"layerTarget"];
+ NSArray*ids2=MFSceneOwnerHandoffWholeSceneContextIDsV356(p,p[@"scene"],&w);
+ assert([ids2 isEqual:(@[@7,@8])]&&[w[@"valid"]boolValue]); // contextID 0 layer ignored
+ assert(MFSceneOwnerHandoffWholeSceneContextIDsV356(source(@[@7],@[]),source(@[@7],@[])[@"scene"],NULL)==nil); // single host uses the single path
+ p=source(@[@7,@8],@[]);[p[@"scene"][@"layerManager"][@"layers"] addObject:@{@"contextID":@9}];
+ assert(MFSceneOwnerHandoffWholeSceneContextIDsV356(p,p[@"scene"],&w)==nil&&![w[@"valid"]boolValue]); // unhosted Scene layer
+ p=source(@[@7,@8],@[]);[p[@"presentationView"][@"hosts"] addObject:@{@"contextId":@10}];
+ assert(MFSceneOwnerHandoffWholeSceneContextIDsV356(p,p[@"scene"],NULL)==nil); // foreign host
+ p=source(@[@7,@8],@[]);[p[@"presentationView"][@"hosts"] addObject:@{@"contextId":@0}];
+ assert(MFSceneOwnerHandoffWholeSceneContextIDsV356(p,p[@"scene"],NULL)==nil); // unnamed host
+ p=source(@[@7,@8],@[]);assert(MFSceneOwnerHandoffWholeSceneContextIDsV356(p,@{},NULL)==nil); // wrong Scene
+ p=source(@[@7,@8],@[]);[p[@"scene"][@"layerManager"][@"layers"] addObject:@{@"contextID":@8}];
+ assert(MFSceneOwnerHandoffWholeSceneContextIDsV356(p,p[@"scene"],NULL)==nil); // duplicate Scene layer
+ puts("PASS whole-Scene context set: exact host/Scene equality, single-host, unhosted, foreign, unnamed, wrong-scene and duplicate rejection");
 }}
 ''')
 PY

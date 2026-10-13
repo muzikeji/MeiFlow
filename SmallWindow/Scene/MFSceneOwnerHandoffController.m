@@ -822,6 +822,47 @@ static id MFSceneOwnerHandoffCreateInactiveLayerPresenterV154(
     }
 }
 
+// Whole-Scene presenter for a structurally verified multi-context App. This is
+// the same native factory SpringBoard and the direct-existing route use; the
+// presenter hosts every App context instead of one targeted context (356).
+static id MFSceneOwnerHandoffCreateWholeScenePresenterV356(
+    id presentationManager,
+    NSString *identifier,
+    NSString **createTypesOut,
+    BOOL *createInvokedOut,
+    NSString **exceptionNameOut,
+    NSString **exceptionReasonOut
+) {
+    if (createInvokedOut != NULL) {
+        *createInvokedOut = NO;
+    }
+    SEL selector = NSSelectorFromString(@"createPresenterWithIdentifier:");
+    Method method = class_getInstanceMethod([presentationManager class], selector);
+    NSString *types = MFSceneOwnerHandoffRuntimeMethodTypes(method);
+    if (createTypesOut != NULL) {
+        *createTypesOut = types ?: @"";
+    }
+    if (presentationManager == nil || identifier.length == 0 ||
+        ![types isEqualToString:@"@24@0:8@16"]) {
+        return nil;
+    }
+    @try {
+        id (*sendCreate)(id, SEL, id) = (void *)objc_msgSend;
+        if (createInvokedOut != NULL) {
+            *createInvokedOut = YES;
+        }
+        return sendCreate(presentationManager, selector, identifier);
+    } @catch (NSException *exception) {
+        if (exceptionNameOut != NULL) {
+            *exceptionNameOut = exception.name ?: @"";
+        }
+        if (exceptionReasonOut != NULL) {
+            *exceptionReasonOut = exception.reason ?: @"";
+        }
+        return nil;
+    }
+}
+
 static BOOL MFSceneOwnerHandoffInvalidateInactivePresenterV154(
     id presenter,
     NSString **invalidateTypesOut,
@@ -1061,6 +1102,51 @@ static id MFSceneOwnerHandoffNativeLayerTarget(
     // The returned native target, not this ID, selects every verified App layer.
     if (valid && representativeContextOut) *representativeContextOut = [sourceList.firstObject unsignedIntValue];
     return valid ? target : nil;
+}
+
+// iOS 17.1.1 `_UIScenePresenter` has no `layerTarget`, so a multi-context App
+// (WeChat after any text input owns two App contexts) can never pass the native
+// whole-App target check above and fullscreen -> Mini always failed. Verify the
+// same fact structurally: every App layer host under the exact source presenter
+// belongs to the exact Scene's own layer set, and every positive Scene layer is
+// hosted. The caller then presents the whole Scene, never a single context (356).
+static NSArray<NSNumber *> *MFSceneOwnerHandoffWholeSceneContextIDsV356(
+    id presenter, id scene, NSDictionary **detailsOut
+) {
+    if (detailsOut) *detailsOut = @{@"valid":@NO, @"reason":@"whole-scene-source-unavailable"};
+    if (presenter == nil || scene == nil ||
+        MFSceneOwnerHandoffObjectGetter(presenter, @"scene", NULL) != scene) return nil;
+    id view = MFSceneOwnerHandoffObjectGetter(presenter, @"presentationView", NULL);
+    NSArray *hosts = MFSceneOwnerHandoffLayerHostCandidatesV157(view);
+    id manager = MFSceneOwnerHandoffObjectGetter(scene, @"layerManager", NULL);
+    id layers = MFSceneOwnerHandoffObjectGetter(manager, @"layers", NULL);
+    if (hosts.count < 2 || hosts.count >= 12 ||
+        ![layers conformsToProtocol:@protocol(NSFastEnumeration)]) return nil;
+    NSMutableSet<NSNumber *> *hostIDs = [NSMutableSet set];
+    for (id host in hosts) {
+        NSDictionary *e = MFSceneOwnerHandoffIntegerGetterEvidenceV152(host, @"contextId");
+        uint32_t value = [e[@"value"] unsignedIntValue];
+        if (![e[@"available"] boolValue] || ![e[@"types"] isEqual:@"I16@0:8"] || value == 0) return nil;
+        [hostIDs addObject:@(value)];
+    }
+    NSMutableSet<NSNumber *> *sceneIDs = [NSMutableSet set];
+    NSUInteger inspected = 0, positiveLayers = 0;
+    for (id layer in layers) {
+        if (++inspected > 16) return nil;
+        NSDictionary *e = MFSceneOwnerHandoffIntegerGetterEvidenceV152(layer, @"contextID");
+        if (![e[@"available"] boolValue] || ![e[@"types"] isEqual:@"I16@0:8"]) return nil;
+        uint32_t value = [e[@"value"] unsignedIntValue];
+        if (value > 0) {positiveLayers++;[sceneIDs addObject:@(value)];}
+    }
+    BOOL valid = hostIDs.count == hosts.count && positiveLayers == sceneIDs.count &&
+        [hostIDs isEqualToSet:sceneIDs];
+    NSArray<NSNumber *> *sorted = [hostIDs.allObjects sortedArrayUsingSelector:@selector(compare:)];
+    if (detailsOut) *detailsOut = @{
+        @"valid":@(valid), @"sourceContextIDs":sorted, @"sourceHostCount":@(hosts.count),
+        @"sceneContextIDs":[sceneIDs.allObjects sortedArrayUsingSelector:@selector(compare:)],
+        @"reason":valid ? @"whole-scene-context-set" : @"whole-scene-context-set-mismatch"
+    };
+    return valid ? sorted : nil;
 }
 
 static BOOL MFSceneOwnerHandoffEvidenceContainsContextV162(
@@ -2793,17 +2879,30 @@ static void MFSceneOwnerHandoffInvokeHook(
     NSDictionary *nativeLayerDetails = nil;
     id nativeTarget = MFSceneOwnerHandoffNativeLayerTarget(nativePresenter, observedScene,
         &nativeContextID, &nativeLayerDetails);
+    NSArray<NSNumber *> *wholeSceneContextIDs = nil;
     if (uniqueContextIDs.count != 1 && nativeTarget == nil) {
-        NSLog(@"[MeiFlow] small-window handoff stage=native-layer-seed-rejected scene=%@ sourceContexts=%lu excludedKeyboardHosts=%@ candidateViewClasses=%@ details=%@",
-            MFSceneOwnerHandoffRuntimeObjectToken(observedScene), (unsigned long)uniqueContextIDs.count,
-            viewEvidence[@"excludedKeyboardHostCount"] ?: @0,
-            viewEvidence[@"candidateViewClasses"] ?: @[], nativeLayerDetails);
-        @synchronized (self) {
-            self.seedRejectedSceneTokenV355 = MFSceneOwnerHandoffRuntimeObjectToken(observedScene);
+        NSDictionary *wholeSceneDetails = nil;
+        wholeSceneContextIDs = MFSceneOwnerHandoffWholeSceneContextIDsV356(
+            nativePresenter, observedScene, &wholeSceneDetails);
+        if (wholeSceneContextIDs == nil) {
+            NSLog(@"[MeiFlow] small-window handoff stage=native-layer-seed-rejected scene=%@ sourceContexts=%lu excludedKeyboardHosts=%@ candidateViewClasses=%@ details=%@ wholeScene=%@",
+                MFSceneOwnerHandoffRuntimeObjectToken(observedScene), (unsigned long)uniqueContextIDs.count,
+                viewEvidence[@"excludedKeyboardHostCount"] ?: @0,
+                viewEvidence[@"candidateViewClasses"] ?: @[], nativeLayerDetails, wholeSceneDetails);
+            @synchronized (self) {
+                self.seedRejectedSceneTokenV355 = MFSceneOwnerHandoffRuntimeObjectToken(observedScene);
+            }
+            return;
         }
-        return;
+        // The seed names one verified context of the whole-Scene set; the
+        // eventual presenter still hosts every context of the Scene.
+        NSLog(@"[MeiFlow] small-window handoff stage=whole-scene-seed-accepted-v356 scene=%@ contexts=%lu",
+            MFSceneOwnerHandoffRuntimeObjectToken(observedScene),
+            (unsigned long)wholeSceneContextIDs.count);
     }
-    uint32_t contextId = nativeTarget != nil ? nativeContextID : uniqueContextIDs.anyObject.unsignedIntValue;
+    uint32_t contextId = nativeTarget != nil ? nativeContextID :
+        (wholeSceneContextIDs != nil ? wholeSceneContextIDs.firstObject.unsignedIntValue :
+            uniqueContextIDs.anyObject.unsignedIntValue);
     if (contextId > 0) {
         @synchronized (self) {
             if (self.retainedLayerTargetV153 != nil &&
@@ -4100,18 +4199,35 @@ static void MFSceneOwnerHandoffInvokeHook(
         currentLayer = index == NSNotFound ? nil : eligibleLayers[index];
         currentContextId = currentLayer == nil ? 0 : nativeRepresentativeContextID;
         selectedBy = @"native-source-layer-set";
-    } else if ([nativeLayerSet[@"sourceHostCount"] unsignedIntegerValue] > 1) {
+    }
+    BOOL wholeSceneSelection = NO;
+    NSDictionary *wholeSceneDetails = nil;
+    if (nativeSourceTarget == nil &&
+        [nativeLayerSet[@"sourceHostCount"] unsignedIntegerValue] > 1) {
         // Do not silently shrink a multi-layer App to whichever single cached
-        // context happens to match. Its native whole-App selection must verify.
-        currentLayer = nil;
-        currentContextId = 0;
-        selectedBy = @"multi-layer-source-unverified";
-        @synchronized (self) {
-            self.seedRejectedSceneTokenV355 = sourceSceneToken;
+        // context happens to match: present the structurally verified whole
+        // Scene instead, or reject when the host and Scene sets differ (356).
+        NSArray<NSNumber *> *wholeSceneContextIDs =
+            MFSceneOwnerHandoffWholeSceneContextIDsV356(
+                sourcePresenter, sourceScene, &wholeSceneDetails);
+        NSUInteger index = wholeSceneContextIDs == nil ? NSNotFound :
+            [eligibleContextIDs indexOfObject:wholeSceneContextIDs.firstObject];
+        if (index != NSNotFound && eligibleContextIDs.count == wholeSceneContextIDs.count) {
+            wholeSceneSelection = YES;
+            currentLayer = eligibleLayers[index];
+            currentContextId = wholeSceneContextIDs.firstObject.unsignedIntValue;
+            selectedBy = @"whole-scene-context-set-v356";
+        } else {
+            currentLayer = nil;
+            currentContextId = 0;
+            selectedBy = @"multi-layer-source-unverified";
+            @synchronized (self) {
+                self.seedRejectedSceneTokenV355 = sourceSceneToken;
+            }
         }
     }
-    NSLog(@"[MeiFlow] small-window handoff stage=native-layer-set-selection scene=%@ selectedBy=%@ details=%@",
-        MFSceneOwnerHandoffRuntimeObjectToken(sourceScene), selectedBy, nativeLayerSet);
+    NSLog(@"[MeiFlow] small-window handoff stage=native-layer-set-selection scene=%@ selectedBy=%@ details=%@ wholeScene=%@",
+        MFSceneOwnerHandoffRuntimeObjectToken(sourceScene), selectedBy, nativeLayerSet, wholeSceneDetails);
     BOOL contextGenerationChanged = currentContextId > 0 &&
         currentContextId != earlyContextId;
 
@@ -4196,8 +4312,16 @@ static void MFSceneOwnerHandoffInvokeHook(
     BOOL createInvoked = NO;
     NSString *presenterExceptionName = @"";
     NSString *presenterExceptionReason = @"";
-    id freshPresenter = freshTargetExact && managerScene == sourceScene &&
-            freshIdentifierCanonical && freshIdentifierDistinct ?
+    BOOL presenterCreationAdmitted = freshTargetExact && managerScene == sourceScene &&
+        freshIdentifierCanonical && freshIdentifierDistinct;
+    if (presenterCreationAdmitted && wholeSceneSelection) {
+        managerClass = MFSceneOwnerHandoffRuntimeClassToken(presentationManager);
+    }
+    id freshPresenter = presenterCreationAdmitted && wholeSceneSelection ?
+        MFSceneOwnerHandoffCreateWholeScenePresenterV356(
+            presentationManager, freshIdentifier, &createTypes, &createInvoked,
+            &presenterExceptionName, &presenterExceptionReason) :
+        presenterCreationAdmitted ?
         MFSceneOwnerHandoffCreateInactiveLayerPresenterV154(
             presentationManager,
             freshTarget,
@@ -4294,7 +4418,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         freshIdentifierCanonical && freshIdentifierDistinct &&
         uniqueSceneLayerTarget && presentationReady &&
         lifecycleABIExact && remaining >= 12.0;
-    NSLog(@"[MeiFlow] small-window evidence stage=prepare-time-target-v162 phase=create-and-verify transitionID=%@ earlyGeneration=%lu earlyContextId=%u currentContextId=%u contextGenerationChanged=%d selectedBy=%@ observedLayerCount=%lu eligibleLayerCount=%lu earlyMatcherInvocationCount=%lu earlyMatcherTrueCount=%lu earlyMatcherExceptionCount=%lu currentLayer=%@ factoryClass=%@ factoryTypes=%@ freshTarget=%@ freshMatcherInvocationCount=%lu freshMatcherTrueCount=%lu freshMatcherExceptionCount=%lu freshMatchedLayer=%@ freshTargetExact=%d earlyIdentifier=%@ earlyIdentifierTypes=%@ freshIdentifier=%@ freshIdentifierCanonical=%d freshIdentifierDistinct=%d managerClass=%@ managerGetterTypes=%@ managerSceneTypes=%@ createTypes=%@ createInvoked=%d freshPresenter=%@ freshScene=%@ sourceScene=%@ sourceHostCount=%lu sourceBounds=%.0fx%.0f freshBounds=%.0fx%.0f sameNativeBounds=%d activateTypes=%@ deactivateTypes=%@ invalidateTypes=%@ remainingSeconds=%.3f gatePassed=%d targetExceptionName=%@ targetExceptionReason=%@ presenterExceptionName=%@ presenterExceptionReason=%@ nativeSourceTargetRevalidated=%d earlyTargetActivated=0 FBUpdateSceneTransactionInvoked=0 shellAttached=0 hostRevealed=0",
+    NSLog(@"[MeiFlow] small-window evidence stage=prepare-time-target-v162 phase=create-and-verify transitionID=%@ earlyGeneration=%lu earlyContextId=%u currentContextId=%u contextGenerationChanged=%d selectedBy=%@ observedLayerCount=%lu eligibleLayerCount=%lu earlyMatcherInvocationCount=%lu earlyMatcherTrueCount=%lu earlyMatcherExceptionCount=%lu currentLayer=%@ factoryClass=%@ factoryTypes=%@ freshTarget=%@ freshMatcherInvocationCount=%lu freshMatcherTrueCount=%lu freshMatcherExceptionCount=%lu freshMatchedLayer=%@ freshTargetExact=%d earlyIdentifier=%@ earlyIdentifierTypes=%@ freshIdentifier=%@ freshIdentifierCanonical=%d freshIdentifierDistinct=%d managerClass=%@ managerGetterTypes=%@ managerSceneTypes=%@ createTypes=%@ createInvoked=%d freshPresenter=%@ freshScene=%@ sourceScene=%@ sourceHostCount=%lu sourceBounds=%.0fx%.0f freshBounds=%.0fx%.0f sameNativeBounds=%d activateTypes=%@ deactivateTypes=%@ invalidateTypes=%@ remainingSeconds=%.3f gatePassed=%d targetExceptionName=%@ targetExceptionReason=%@ presenterExceptionName=%@ presenterExceptionReason=%@ nativeSourceTargetRevalidated=%d wholeSceneSelection=%d earlyTargetActivated=0 FBUpdateSceneTransactionInvoked=0 shellAttached=0 hostRevealed=0",
           transitionID ?: @"",
           (unsigned long)generation,
           earlyContextId,
@@ -4343,7 +4467,7 @@ static void MFSceneOwnerHandoffInvokeHook(
           targetExceptionReason,
           presenterExceptionName,
           presenterExceptionReason,
-          nativeSourceTarget != nil);
+          nativeSourceTarget != nil, wholeSceneSelection);
     if (!gatePassed) {
         if (freshPresenter != nil) {
             BOOL invalidated =
