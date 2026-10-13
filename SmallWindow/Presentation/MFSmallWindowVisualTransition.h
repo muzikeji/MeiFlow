@@ -18,8 +18,11 @@ NS_ASSUME_NONNULL_BEGIN
 // the owner can let the render server play it: SpringBoard's main thread may
 // stall for a few hundred ms exactly when a card lands. Ticks still apply each
 // pose to the model for hit testing and bookkeeping.
+// `startedAt` is the settle's start on the media clock; the owner pins the
+// playback to it so the model and the screen keep one timeline.
 @property (nonatomic, copy, nullable) void (^trajectoryHandler)(NSArray<NSValue *> *poses,
-                                                                NSTimeInterval duration);
+                                                                NSTimeInterval duration,
+                                                                CFTimeInterval startedAt);
 // Ends a trajectory the render server is playing and returns the pose it is
 // drawing now; an interrupted settle continues from there, not from its last
 // main-thread tick.

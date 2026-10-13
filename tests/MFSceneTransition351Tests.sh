@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 r,out=map(Path,sys.argv[1:])
 s=(r/'SmallWindow/Core/MFSmallWindowInteractiveShrink.m').read_text()
-a=s.index('- (BOOL)captureSourceView:');b=s.index('\n- (void)publishProgress:',a)
+a=s.index('+ (BOOL)measureSourceView:');b=s.index('\n- (void)publishProgress:',a)
 p=(r/'SmallWindow/Presentation/MFSmallWindowShellPresenter.m').read_text()
 def assignment(name):
  a=p.index('    BOOL '+name+' =');return p[a:p.index(';',a)+1]

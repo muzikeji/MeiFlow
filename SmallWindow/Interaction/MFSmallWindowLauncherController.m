@@ -2101,7 +2101,11 @@ static BOOL MFLauncherPandaDisplayGeometry(
 #pragma mark - Portrait corner fan
 
 - (void)handleFullscreenShrinkGesture:(MFFullscreenShrinkGestureRecognizer *)gesture {
-    if(gesture!=self.fullscreenShrinkPan || !gesture.intentCommitted)return;
+    if(gesture!=self.fullscreenShrinkPan)return;
+    if(!gesture.intentCommitted){
+        if(gesture.latchedBundleIdentifier.length>0&&self.fullscreenShrinkCandidateSampleHandler)self.fullscreenShrinkCandidateSampleHandler(gesture);
+        return;
+    }
     if(self.fullscreenShrinkProgressHandler)self.fullscreenShrinkProgressHandler(gesture);
 }
 

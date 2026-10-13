@@ -4,10 +4,12 @@
 #include <assert.h>
 #include <math.h>
 // The replica of a committed Full -> floating card (MFFullscreenShrinkTakeover)
-// moves on trajectories the render server plays while SpringBoard's main
-// thread is busy. Where it is drawn must come from those trajectories, never
-// from the layer tree: before SpringBoard commits, the model holds a
-// trajectory's end pose (363: the replica first appeared ~110 pt ahead).
+// renders the interaction's plan as keyframes pinned to the clock, and reads
+// where the replica is drawn from that record, never from the layer tree.
+// Before the commit it samples the system card so the first plan continues
+// the card's own motion.
+typedef struct { CGPoint center; CGFloat width; } MFInteractiveShrinkCardSample;
+static CFTimeInterval const MFInteractiveShrinkPlanDuration = 0.40;
 @interface NSValue (MFReplicaTestGeometry)
 + (NSValue *)valueWithCGPoint:(CGPoint)point;
 @property (readonly) CGPoint CGPointValue;
@@ -17,12 +19,9 @@
 - (CGPoint)CGPointValue { CGPoint point; [self getValue:&point]; return point; }
 @end
 @interface FakeLayer : CALayer
-@property BOOL drawn;
 @property NSMutableDictionary<NSString *, CAAnimation *> *added;
 @end
 @implementation FakeLayer
-// Core Animation has no presentation layer for a layer never committed.
-- (id)presentationLayer { return self.drawn ? self : nil; }
 // Off screen, Core Animation drops animations at commit; keep what was handed over.
 - (void)addAnimation:(CAAnimation *)animation forKey:(NSString *)key {
     if (self.added == nil) self.added = [NSMutableDictionary dictionary];
@@ -34,28 +33,49 @@
 @property FakeLayer *layer;
 @property CGPoint center;
 @property CGAffineTransform transform;
+@property CGFloat width;
 @end
 @implementation UIView
 - (instancetype)init { self = [super init]; if (self) _layer = [FakeLayer layer]; return self; }
 @end
 @interface MFSmallWindowInteractiveShrink : NSObject
-@property CGPoint center, velocity;
-@property CGFloat width;
-@property BOOL grabReleased;
+@property CGPoint center, velocity, sourceVelocity;
+@property CGFloat width, sourceWidthRate;
+@property BOOL grabReleased, grabActive;
+@property NSUInteger plans;
+@property CFTimeInterval lastPlanTime;
 @end
 @implementation MFSmallWindowInteractiveShrink
-- (CGPoint)grabCenterAtTime:(CFTimeInterval)t { (void)t; return self.center; }
-- (CGFloat)grabWidthAtTime:(CFTimeInterval)t { (void)t; return self.width; }
-- (CGPoint)grabVelocityAtTime:(CFTimeInterval)t { (void)t; return self.velocity; }
++ (BOOL)measureSourceView:(UIView *)view center:(CGPoint *)c width:(CGFloat *)w rotation:(double *)r failure:(NSString **)f {
+    (void)f; if (view == nil || view.width <= 1) return NO;
+    if (c) *c = view.center; if (w) *w = view.width; if (r) *r = 0; return YES;
+}
+- (NSArray<NSValue *> *)planTrajectoryAtTime:(CFTimeInterval)time {
+    if (!self.grabActive) return nil;
+    self.plans++; self.lastPlanTime = time;
+    MFInteractiveShrinkCardSample a = {self.center, self.width};
+    MFInteractiveShrinkCardSample b = {CGPointMake(self.center.x + self.velocity.x * MFInteractiveShrinkPlanDuration,
+                                                   self.center.y + self.velocity.y * MFInteractiveShrinkPlanDuration), self.width};
+    return @[[NSValue valueWithBytes:&a objCType:@encode(MFInteractiveShrinkCardSample)],
+             [NSValue valueWithBytes:&b objCType:@encode(MFInteractiveShrinkCardSample)]];
+}
+- (BOOL)drawnCardAtTime:(CFTimeInterval)time center:(CGPoint *)c width:(CGFloat *)w velocity:(CGPoint *)v {
+    (void)time; if (c) *c = self.center; if (w) *w = self.width; if (v) *v = self.velocity; return YES;
+}
+- (void)setSourceVelocity:(CGPoint)velocity widthRate:(CGFloat)widthRate { self.sourceVelocity = velocity; self.sourceWidthRate = widthRate; }
 @end
+enum { MFFullscreenShrinkTakeoverSourceSampleCount = 3 };
 /* CONSTANTS */
-@interface Takeover : NSObject
+@interface Takeover : NSObject {
+    CFTimeInterval _sourceSampleTimes[MFFullscreenShrinkTakeoverSourceSampleCount];
+    CGPoint _sourceSampleCenters[MFFullscreenShrinkTakeoverSourceSampleCount];
+    CGFloat _sourceSampleWidths[MFFullscreenShrinkTakeoverSourceSampleCount];
+}
 @property UIView *replicaView;
 @property MFSmallWindowInteractiveShrink *interaction;
-@property (copy) NSArray<NSValue *> *trajectoryCenters;
-@property (copy) NSArray<NSNumber *> *trajectoryWidths;
-@property CFTimeInterval trajectoryAnchor;
-@property NSUInteger heldBeforeCommitCount;
+@property NSUInteger planCount, sourceSampleCount;
+@property BOOL active;
+@property (weak) UIView *sourceSampleView;
 @end
 @implementation Takeover
 - (BOOL)replicaCenter:(CGPoint *)center transform:(CGAffineTransform *)transform
@@ -68,56 +88,59 @@ static BOOL Near(CGPoint a, CGPoint b, double tolerance) { return hypot(a.x - b.
 int main(int argc, const char **argv) { @autoreleasepool {
     assert(argc == 2); NSString *mode = @(argv[1]);
     Takeover *k = [Takeover new]; k.replicaView = [UIView new];
-    MFSmallWindowInteractiveShrink *finger = [MFSmallWindowInteractiveShrink new];
-    finger.center = CGPointMake(100, 500); finger.width = 300; finger.velocity = CGPointMake(0, -1000);
-    k.interaction = finger;
+    MFSmallWindowInteractiveShrink *card = [MFSmallWindowInteractiveShrink new];
+    card.center = CGPointMake(100, 500); card.width = 300; card.velocity = CGPointMake(0, -1000); card.grabActive = YES;
+    k.interaction = card;
     // Core Animation drops an animation whose time has passed: test on the real clock.
     CFTimeInterval t0 = CACurrentMediaTime();
-    // The commit: planned from the system card's pose, it starts on SpringBoard's next commit.
-    [k retargetReplicaAtTime:t0];
-    assert(k.trajectoryAnchor == 0 && Near(k.trajectoryCenters[0].CGPointValue, CGPointMake(100, 500), 1e-9));
-    assert(k.replicaView.center.y < 400 && "the model holds the glide's end, which is not drawn");
-    // Touches arrive before SpringBoard commits: the plan stands.
-    finger.center = CGPointMake(100, 380);
-    [k retargetReplicaAtTime:t0 + 0.02];
-    assert(k.heldBeforeCommitCount == 1 && Near(k.trajectoryCenters[0].CGPointValue, CGPointMake(100, 500), 1e-9));
-    CGPoint c; CGFloat w;
-    assert([k drawnReplicaCenter:&c width:&w atTime:t0 + 0.06]);
-    assert(Near(c, CGPointMake(100, 500), 1e-9) && fabs(w - 300) < 1e-9 && "it appears where the system card was");
-    if ([mode isEqual:@"before-commit"]) { printf("PASS shrink replica %s\n", argv[1]); return 0; }
-    // SpringBoard commits; the trajectory starts then.
-    k.replicaView.layer.drawn = YES;
-    CFTimeInterval t1 = t0 + 0.08;
-    assert([k drawnReplicaCenter:&c width:&w atTime:t1] && Near(c, CGPointMake(100, 500), 1e-9) && k.trajectoryAnchor == t1);
-    // Every tick re-plans; a plan that agrees with the drawn motion changes
-    // nothing (the glide is memoryless), so ticks never disturb it.
-    double tau = 0.18;
-    CGPoint drawn;
-    assert([k drawnReplicaCenter:&drawn width:&w atTime:t1 + 0.016] && drawn.y < 500);
-    NSArray<NSValue *> *before = k.trajectoryCenters;
-    finger.center = drawn; finger.velocity = CGPointMake(0, -1000 * exp(-0.016 / tau));
-    [k retargetReplicaAtTime:t1 + 0.016];
-    assert(k.trajectoryAnchor == t1 + 0.016);
-    CAAnimation *position = k.replicaView.layer.added[MFFullscreenShrinkTakeoverPositionKey];
-    assert(fabs(position.beginTime - (t1 + 0.016)) < 1e-9 && "a re-plan is pinned to the clock, not to SpringBoard's next commit");
-    for (NSUInteger i = 0; i < k.trajectoryCenters.count; i++) {
-        CGPoint old;
-        double elapsed = 0.016 + MFFullscreenShrinkTakeoverTrajectoryDuration * i / MFFullscreenShrinkTakeoverTrajectorySteps;
-        double pos = fmin(elapsed / (MFFullscreenShrinkTakeoverTrajectoryDuration / (before.count - 1)), before.count - 1);
-        NSUInteger j = MIN((NSUInteger)floor(pos), before.count - 2);
-        CGPoint p0 = before[j].CGPointValue, p1 = before[j + 1].CGPointValue;
-        old = CGPointMake(p0.x + (p1.x - p0.x) * (pos - j), p0.y + (p1.y - p0.y) * (pos - j));
-        if (elapsed <= MFFullscreenShrinkTakeoverTrajectoryDuration) assert(Near(k.trajectoryCenters[i].CGPointValue, old, 0.6));
+    if ([mode isEqual:@"pinned-plan"]) {
+        [k retargetReplicaAtTime:t0];
+        assert(card.plans == 1 && card.lastPlanTime == t0 && k.planCount == 1);
+        CAKeyframeAnimation *position = (CAKeyframeAnimation *)k.replicaView.layer.added[MFFullscreenShrinkTakeoverPositionKey];
+        CAKeyframeAnimation *transform = (CAKeyframeAnimation *)k.replicaView.layer.added[MFFullscreenShrinkTakeoverTransformKey];
+        assert(position != nil && transform != nil && "position and size play in the render server");
+        assert(fabs(position.beginTime - t0) < 1e-9 && fabs(transform.beginTime - t0) < 1e-9 && "pinned to the plan's time");
+        assert(position.duration == MFInteractiveShrinkPlanDuration && position.values.count == 2);
+        assert(Near([position.values[0] CGPointValue], CGPointMake(100, 500), 1e-9) && Near([position.values[1] CGPointValue], CGPointMake(100, 100), 1e-9));
+        assert(Near(k.replicaView.center, CGPointMake(100, 100), 1e-9) && "the model rests at the plan's end");
+        CGPoint c; CGFloat w;
+        assert([k drawnReplicaCenter:&c width:&w] && Near(c, CGPointMake(100, 500), 1e-9) && w == 300 && "drawn pose comes from the record");
+        card.grabActive = NO;
+        [k retargetReplicaAtTime:t0 + 0.1];
+        assert(k.planCount == 1 && "no grab, no plan");
+        printf("PASS shrink replica %s\n", argv[1]); return 0;
     }
-    // Coalesced touches deliver a finger far from the drawn card: the re-plan
-    // still starts exactly where the replica is drawn, then joins the finger.
-    CFTimeInterval t2 = t1 + 0.032;
-    assert([k drawnReplicaCenter:&drawn width:&w atTime:t2]);
-    finger.center = CGPointMake(100, 300); finger.velocity = CGPointMake(0, -1000);
-    [k retargetReplicaAtTime:t2];
-    assert(Near(k.trajectoryCenters[0].CGPointValue, drawn, 1e-6) && "a re-plan starts exactly where the replica is drawn");
-    double t = 0.2;
-    assert([k drawnReplicaCenter:&c width:&w atTime:t2 + t]);
-    assert(fabs(c.y - (300 - 1000 * tau * (1 - exp(-t / tau)))) < 1 && fabs(w - 300) < 1e-6);
+    // Pre-commit samples: 50 ms apart on the same view give the card's velocity
+    // at the commit; a sample on another view starts over; too-close samples
+    // are ignored; the commit consumes them.
+    UIView *source = [UIView new]; source.center = CGPointMake(196, 426); source.width = 393;
+    UIView *other = [UIView new]; other.center = CGPointMake(0, 0); other.width = 50;
+    [k sampleSourceCardView:other];
+    assert(k.sourceSampleCount == 1);
+    [k sampleSourceCardView:source];
+    assert(k.sourceSampleCount == 1 && "a different card starts over");
+    [k sampleSourceCardView:source];
+    assert(k.sourceSampleCount == 1 && "samples within a frame are one sample");
+    [NSThread sleepForTimeInterval:0.05];
+    source.center = CGPointMake(206, 406); source.width = 373;
+    [k sampleSourceCardView:source];
+    assert(k.sourceSampleCount == 2);
+    [NSThread sleepForTimeInterval:0.05];
+    source.center = CGPointMake(216, 386); source.width = 353;
+    [k sampleSourceCardView:source];
+    [NSThread sleepForTimeInterval:0.05];
+    source.center = CGPointMake(226, 366); source.width = 333;
+    [k sampleSourceCardView:source];
+    assert(k.sourceSampleCount == 3 && "only the latest three are kept");
+    [k adoptSourceVelocityForView:source interaction:card];
+    assert(k.sourceSampleCount == 0 && "the commit consumes the samples");
+    assert(card.sourceVelocity.x > 100 && card.sourceVelocity.x < 300 && card.sourceVelocity.y < -200 && card.sourceVelocity.y > -600 &&
+           card.sourceWidthRate < -200 && card.sourceWidthRate > -600 && "about 10 pt right, 20 pt up and 20 pt narrower per 50 ms");
+    [k sampleSourceCardView:source];
+    [k adoptSourceVelocityForView:other interaction:card];
+    card.sourceVelocity = CGPointZero;
+    [k sampleSourceCardView:source];
+    [k adoptSourceVelocityForView:source interaction:card];
+    assert(Near(card.sourceVelocity, CGPointZero, 1e-9) && "one sample is no velocity");
     printf("PASS shrink replica %s\n", argv[1]);
 }}

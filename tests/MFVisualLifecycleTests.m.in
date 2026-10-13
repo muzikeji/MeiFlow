@@ -36,32 +36,42 @@
 @end
 @interface Dock:UIView @property BOOL hasRenderableItems; @end
 @implementation Dock @end
+typedef struct { CGPoint center; CGFloat width; } MFInteractiveShrinkCardSample;
+static CFTimeInterval const MFInteractiveShrinkPlanDuration = 0.40;
 @interface MFSmallWindowInteractiveShrink:NSObject
 @property BOOL sourceCaptured,underlayReady,ended,cancelled;
 @property double sourceWidth,sourceRotation,sourceProgress,progress,sourceCornerRadius;
 @property double releaseVelocity;
 @property CGPoint sourceCenter;
 @property(copy) dispatch_block_t updateHandler;
-// Grab model double: the held card's pose is set directly by the test.
+// Grab model double: the held card's drawn pose is set directly by the test;
+// every plan is that pose, held.
 @property BOOL grabActive,grabReleased,systemCardHidden;
 @property CGPoint heldCenter,heldVelocity;
 @property double heldWidth;
-@property NSUInteger handovers;
+@property NSUInteger handovers,plans;
+@property BOOL handedOver;
+@property(copy) NSArray<NSValue *> *currentTrajectory;
+@property CFTimeInterval trajectoryAnchor;
 - (CGPoint)grabCenterAtTime:(CFTimeInterval)t;
 - (CGFloat)grabWidthAtTime:(CFTimeInterval)t;
 - (CGPoint)grabVelocityAtTime:(CFTimeInterval)t;
+- (BOOL)drawnCardAtTime:(CFTimeInterval)t center:(CGPoint *)c width:(CGFloat *)w velocity:(CGPoint *)v;
+- (BOOL)trajectoryCoversTime:(CFTimeInterval)t;
+- (NSArray<NSValue *> *)planTrajectoryAtTime:(CFTimeInterval)t;
 - (void)performLiveHandover;
-- (void)prepareLiveHandover;
-- (void)beginHandoverOffsetFromCenter:(CGPoint)center width:(CGFloat)width;
-@property NSUInteger prepares,rebases;
 @end
 @implementation MFSmallWindowInteractiveShrink
-- (void)prepareLiveHandover{self.prepares++;}
-- (void)beginHandoverOffsetFromCenter:(CGPoint)center width:(CGFloat)width{self.rebases++;self.heldCenter=center;self.heldWidth=width;}
 - (CGPoint)grabCenterAtTime:(CFTimeInterval)t{(void)t;return self.heldCenter;}
 - (CGFloat)grabWidthAtTime:(CFTimeInterval)t{(void)t;return self.heldWidth;}
 - (CGPoint)grabVelocityAtTime:(CFTimeInterval)t{(void)t;return self.heldVelocity;}
-- (void)performLiveHandover{self.handovers++;}
+- (BOOL)drawnCardAtTime:(CFTimeInterval)t center:(CGPoint *)c width:(CGFloat *)w velocity:(CGPoint *)v{(void)t;if(c)*c=self.heldCenter;if(w)*w=self.heldWidth;if(v)*v=self.heldVelocity;return self.heldWidth>1;}
+- (BOOL)trajectoryCoversTime:(CFTimeInterval)t{return self.currentTrajectory!=nil&&t>=self.trajectoryAnchor&&t-self.trajectoryAnchor<MFInteractiveShrinkPlanDuration;}
+- (NSArray<NSValue *> *)planTrajectoryAtTime:(CFTimeInterval)t{
+ if(!self.grabActive)return nil;self.plans++;MFInteractiveShrinkCardSample s={self.heldCenter,self.heldWidth};
+ NSValue *v=[NSValue valueWithBytes:&s objCType:@encode(MFInteractiveShrinkCardSample)];self.currentTrajectory=@[v,v];self.trajectoryAnchor=t;return self.currentTrajectory;}
+// As in production: the hand-over handler runs once and is consumed.
+- (void)performLiveHandover{if(!self.handedOver){self.handedOver=YES;self.handovers++;}}
 @end
 @protocol MFHostedSceneSession <NSObject>
 @property (readonly) UIView *hostView;
@@ -97,7 +107,8 @@ static BOOL UIAccessibilityIsReduceMotionEnabled(void){return NO;}
 @property MFSmallWindowPresentationGeometry presentationGeometry;
 @property CGPoint compactCenter,normalCenter;
 @property double currentScale;
-@property NSUInteger presentationTransitionGeneration,resurrectionCount;
+@property NSUInteger presentationTransitionGeneration,resurrectionCount,trajectoriesPlayed;
+@property CFTimeInterval lastTrajectoryStart;
 @property(copy) void(^quickSessionDockVisibilityHandler)(BOOL);
 // State used by the production preview's idempotent owner/geometry gate.
 @property(weak) MFSmallWindowInteractiveShrink *interactiveShrinkPreviewOwner;
@@ -116,6 +127,7 @@ static BOOL UIAccessibilityIsReduceMotionEnabled(void){return NO;}
  }];
 }
 - (MFSmallWindowTransitionPose)interruptVisualTransition{MFSmallWindowTransitionPose p=[self currentVisiblePose];[self.visualTransition stopPreservingCurrentPose];return p;}
+- (void)playVisualTrajectory:(NSArray<NSValue *> *)poses duration:(NSTimeInterval)duration startingAt:(CFTimeInterval)startedAt{(void)poses;(void)duration;self.trajectoriesPlayed++;self.lastTrajectoryStart=startedAt;}
 - (CGAffineTransform)shellTransformForScale:(double)s{return CGAffineTransformMakeScale(s,s);}
 - (void)updateInteractionRegions{}
 - (void)emitInteractionEvent:(NSString*)e details:(NSDictionary*)d{(void)e;(void)d;}
@@ -165,9 +177,9 @@ int main(int argc,const char**argv){@autoreleasepool{
    // before Home is ready, then leaves with the finger's own velocity.
    MFSmallWindowInteractiveShrink *held=p.interactiveShrink;
    assert(held.handovers==1&&"the replica leaves in the live card's first transaction");
-   assert(held.prepares>=1&&"the drawn replica pose is read before the live card's first pose");
    held.grabActive=YES;held.systemCardHidden=YES;held.sourceCornerRadius=27;
-   held.heldCenter=CGPointMake(250,300);held.heldWidth=200;held.updateHandler();
+   held.heldCenter=CGPointMake(250,300);held.heldWidth=200;NSUInteger played=p.trajectoriesPlayed;held.updateHandler();
+   assert(held.plans>=1&&p.trajectoriesPlayed==played+1&&p.lastTrajectoryStart==held.trajectoryAnchor&&"a held touch re-plans and plays the plan pinned to its time");
    assert(fabs(p.visualTransition.currentPose.scale-200.0/259.0)<.001&&fabs(p.visualTransition.currentPose.centerX-250)<1.5);
    assert(fabs(p.contentCardView.layer.cornerRadius*p.visualTransition.currentPose.scale-27*200.0/393.0)<.01&&"visible corner continues the system card");
    assert(!p.visualTransition.isActive||p.visualTransition.progress==0);
@@ -201,7 +213,7 @@ int main(int argc,const char**argv){@autoreleasepool{
    };
    MFSmallWindowTransitionCard after=drawnCard();
    assert(fabs(after.centerX-250)<.5&&fabs(after.centerY-300)<.5&&fabs(after.width-200)<.5&&"the reflow never moves the card");
-   assert([p interactiveShrinkPreviewOwnsVisualTransition]&&held.prepares==1&&"the reflow's own stop keeps the preview");
+   assert([p interactiveShrinkPreviewOwnsVisualTransition]&&held.handovers==1&&"the reflow's own stop keeps the preview");
    held.heldCenter=CGPointMake(300,200);held.heldWidth=120;held.updateHandler();
    after=drawnCard();
    assert(fabs(after.centerX-300)<.5&&fabs(after.centerY-200)<.5&&fabs(after.width-120)<.5&&"it follows the finger again");
@@ -216,7 +228,7 @@ int main(int argc,const char**argv){@autoreleasepool{
    assert(![p captureShrinkPreviewForReflowCard:&card velocity:&velocity generation:&generation]);
    [p.visualTransition stopPreservingCurrentPose];
    [p resumeShrinkPreviewAfterReflowOwned:NO generation:generation card:card velocity:velocity preserveLiveSource:NO];
-   assert(p.visualTransition.generation==dragGeneration+1&&held.prepares==1&&"the shrink preview stays over");
+   assert(p.visualTransition.generation==dragGeneration+1&&held.handovers==1&&"the shrink preview stays over");
    printf("PASS visual lifecycle %s\n",argv[1]);return 0;
   }
   if([mode isEqual:@"landed-reentry"]){
@@ -230,7 +242,7 @@ int main(int argc,const char**argv){@autoreleasepool{
    assert([p beginInteractiveShrinkPreview]&&p.visualTransition.generation==generation&&"an unchanged landed preview is left alone");
    // A changed target (safe area moved the Mini anchor) continues from the drawn card.
    p.compactCenter=CGPointMake(340,130);
-   assert([p beginInteractiveShrinkPreview]&&landed.prepares==1&&"the replica hand-over is read only once");
+   assert([p beginInteractiveShrinkPreview]&&landed.handovers==1&&"the replica hand-over happens only once");
    assert(fabs(p.visualTransition.currentPose.centerX-rest.centerX)<.01&&fabs(p.visualTransition.currentPose.centerY-rest.centerY)<.01&&
           "re-entry starts where the card is drawn, never at the captured source");
    [p.visualTransition advanceAtTimestamp:CACurrentMediaTime()+1.3];

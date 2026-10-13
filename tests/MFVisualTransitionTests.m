@@ -46,7 +46,7 @@ int main(void){@autoreleasepool{
  // Render-server trajectory: the whole spring is published once, an
  // interruption continues from the drawn pose, completion ends it.
  __block NSArray<NSValue *> *trajectory=nil;__block NSTimeInterval trajectoryDuration=0;__block NSUInteger ends=0;
- driver.trajectoryHandler=^(NSArray<NSValue *> *poses,NSTimeInterval duration){trajectory=poses;trajectoryDuration=duration;};
+ driver.trajectoryHandler=^(NSArray<NSValue *> *poses,NSTimeInterval duration,CFTimeInterval startedAt){(void)startedAt;trajectory=poses;trajectoryDuration=duration;};
  driver.trajectoryEndHandler=^{ends++;};
  MFSmallWindowTransitionPose drawnPose=a;drawnPose.centerX=77;
  driver.trajectoryInterruptHandler=^MFSmallWindowTransitionPose{return drawnPose;};

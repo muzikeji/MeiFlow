@@ -410,8 +410,8 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
     self.visualTransition=[[MFSmallWindowVisualTransition alloc] initWithApply:^(MFSmallWindowTransitionPose pose) {
         [weakSelf applyVisualPose:pose];
     }];
-    self.visualTransition.trajectoryHandler=^(NSArray<NSValue *> *poses, NSTimeInterval duration) {
-        [weakSelf playVisualTrajectory:poses duration:duration];
+    self.visualTransition.trajectoryHandler=^(NSArray<NSValue *> *poses, NSTimeInterval duration, CFTimeInterval startedAt) {
+        [weakSelf playVisualTrajectory:poses duration:duration startingAt:startedAt];
     };
     self.visualTransition.trajectoryEndHandler=^{
         [weakSelf removeVisualTrajectory];
@@ -442,13 +442,17 @@ static NSString *const MFShellTrajectoryBackdropKey = @"mf-trajectory-backdrop";
     [self.fullscreenBackdropView.layer removeAnimationForKey:MFShellTrajectoryBackdropKey];
 }
 
-// Plays a settle in the render server: identical poses to the main-thread
+// Plays a trajectory in the render server: identical poses to the main-thread
 // ticks (same mapping as applyVisualPose), but they keep moving while
-// SpringBoard's main thread is busy - which is when cards land.
-- (void)playVisualTrajectory:(NSArray<NSValue *> *)poses duration:(NSTimeInterval)duration {
+// SpringBoard's main thread is busy - which is when cards land. Pinned to
+// `startedAt` on the media clock, so a late commit shows the pose planned for
+// that moment and the model's own timing never drifts from the screen.
+- (void)playVisualTrajectory:(NSArray<NSValue *> *)poses duration:(NSTimeInterval)duration
+                  startingAt:(CFTimeInterval)startedAt {
     UIView *root = self.overlayWindow.rootViewController.view;
     id<UICoordinateSpace> fixed = self.overlayWindow.screen.fixedCoordinateSpace;
     if (root == nil || fixed == nil || self.shellView == nil || poses.count < 2 || duration <= 0) return;
+    CFTimeInterval beginTime = startedAt > 0 ? [self.shellView.layer convertTime:startedAt fromLayer:nil] : 0;
     CGPoint origin = [root convertPoint:CGPointZero fromCoordinateSpace:fixed];
     BOOL chrome = self.fullscreenChromeActive;
     double fullscreenScale = chrome ? [self fullscreenContentScale] : 0;
@@ -471,6 +475,7 @@ static NSString *const MFShellTrajectoryBackdropKey = @"mf-trajectory-backdrop";
     CAKeyframeAnimation *(^keyframes)(NSString *, NSArray *) = ^CAKeyframeAnimation *(NSString *path, NSArray *values) {
         CAKeyframeAnimation *animation=[CAKeyframeAnimation animationWithKeyPath:path];
         animation.values=values;animation.duration=duration;animation.calculationMode=kCAAnimationLinear;
+        animation.beginTime=beginTime;
         return animation;
     };
     [CATransaction begin];
@@ -3995,6 +4000,17 @@ static NSString *MFSmallWindowInputContractName(
 // (SpringBoard may not commit for 100 ms), so the driver's own pose is the
 // truth, except while the render server plays its settle.
 - (MFSmallWindowTransitionCard)drawnShrinkCard {
+    MFSmallWindowInteractiveShrink *interaction = self.interactiveShrink;
+    CFTimeInterval now = CACurrentMediaTime();
+    // A held or gliding card is drawn by the interaction's own plan.
+    if (interaction.grabActive && [interaction trajectoryCoversTime:now]) {
+        CGPoint center = CGPointZero;CGFloat width = 0;
+        if ([interaction drawnCardAtTime:now center:&center width:&width velocity:NULL]) {
+            CGFloat radius = interaction.sourceCornerRadius > 0 && interaction.sourceWidth > 0 ?
+                interaction.sourceCornerRadius * width / interaction.sourceWidth : 0;
+            return (MFSmallWindowTransitionCard){center.x, center.y, width, interaction.sourceRotation, radius};
+        }
+    }
     MFSmallWindowVisualTransition *driver = self.visualTransition;
     MFSmallWindowTransitionPose pose = driver.currentPose;
     if (driver == nil || driver.trajectoryPlaying || !MFSmallWindowTransitionPoseIsValid(pose)) {
@@ -4017,7 +4033,10 @@ static NSString *MFSmallWindowInputContractName(
     *generationOut = self.visualTransition.generation;
     if (![self interactiveShrinkPreviewOwnsVisualTransition]) return NO;
     *cardOut = [self drawnShrinkCard];
-    *velocityOut = self.visualTransition.currentCenterVelocity;
+    MFSmallWindowInteractiveShrink *interaction = self.interactiveShrink;
+    if (!(interaction.grabActive && [interaction drawnCardAtTime:CACurrentMediaTime() center:NULL width:NULL velocity:velocityOut])) {
+        *velocityOut = self.visualTransition.currentCenterVelocity;
+    }
     return YES;
 }
 
@@ -4038,14 +4057,6 @@ static NSString *MFSmallWindowInputContractName(
     }
 }
 
-// Re-anchors the finger model so the held card continues from the drawn card;
-// the offset then fades back onto the finger.
-- (void)rebaseInteractiveShrinkGrabOntoCardCenter:(CGPoint)center width:(CGFloat)width {
-    MFSmallWindowInteractiveShrink *interaction = self.interactiveShrink;
-    if (!interaction.grabActive) return;
-    [interaction beginHandoverOffsetFromCenter:center width:width];
-}
-
 // Path-fraction velocity toward `target` for a drawn center velocity.
 static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose from,
                                   MFSmallWindowTransitionPose target) {
@@ -4062,6 +4073,39 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
 - (double)interactiveShrinkReleaseVelocityTowardPose:(MFSmallWindowTransitionPose)target {
     return MFShellPathVelocity([self.interactiveShrink grabVelocityAtTime:CACurrentMediaTime()],
                                self.visualTransition.currentPose, target);
+}
+
+// The live card plays the interaction's record (the plan the replica was
+// playing, or a new one), pinned to the clock. The model rests at the plan's
+// end, where the keyframes leave it if nothing re-plans within the plan.
+- (BOOL)playHeldShrinkTrajectory:(NSArray<NSValue *> *)samples anchoredAt:(CFTimeInterval)anchor
+                         target:(MFSmallWindowTransitionPose)target {
+    MFSmallWindowInteractiveShrink *interaction = self.interactiveShrink;
+    if (samples.count < 2 || self.visualTransition == nil) return NO;
+    NSMutableArray<NSValue *> *poses = [NSMutableArray arrayWithCapacity:samples.count];
+    MFSmallWindowTransitionPose last = (MFSmallWindowTransitionPose){0};
+    for (NSValue *value in samples) {
+        MFInteractiveShrinkCardSample sample;[value getValue:&sample];
+        CGFloat radius = interaction.sourceCornerRadius > 0 && interaction.sourceWidth > 0 ?
+            interaction.sourceCornerRadius * sample.width / interaction.sourceWidth : 0;
+        last = [self shellPoseForCardCenter:sample.center width:sample.width rotation:interaction.sourceRotation
+                              visibleRadius:radius template:target];
+        if (!MFSmallWindowTransitionPoseIsValid(last)) return NO;
+        [poses addObject:[NSValue valueWithBytes:&last objCType:@encode(MFSmallWindowTransitionPose)]];
+    }
+    [self.visualTransition updateTrackingSourcePose:last];
+    [self playVisualTrajectory:poses duration:MFInteractiveShrinkPlanDuration startingAt:anchor];
+    return YES;
+}
+
+// One line per live update, to lay a screen recording over the model.
+- (void)logShrinkTraceStage:(NSString *)stage {
+    MFSmallWindowInteractiveShrink *interaction = self.interactiveShrink;
+    CFTimeInterval now = CACurrentMediaTime();
+    CGPoint center = CGPointZero, velocity = CGPointZero;CGFloat width = 0;
+    [interaction drawnCardAtTime:now center:&center width:&width velocity:&velocity];
+    NSLog(@"[MeiFlow] shrink-trace stage=%@ t=%.3f released=%d drawn=(%.1f,%.1f,%.1f) v=(%.0f,%.0f)",
+          stage, now, interaction.grabReleased, center.x, center.y, width, velocity.x, velocity.y);
 }
 
 - (BOOL)stagePreparedHostView:(UIView *)view forRequest:(MFSmallWindowRequest *)request error:(NSError **)error {
@@ -4124,35 +4168,36 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
         CGSizeEqualToSize(self.interactiveShrinkPreviewContentSize,self.contentCardView.bounds.size) &&
         CGSizeEqualToSize(self.interactiveShrinkPreviewShellSize,self.shellView.bounds.size) &&
         MFSmallWindowTransitionPoseMatches(target,self.interactiveShrinkPreviewTarget)) return YES;
-    // Start from where the takeover's replica is drawn, not where the finger
-    // model says it should be (the replica glides through main-thread stalls).
-    if (!reentry) [interaction prepareLiveHandover];
     if (reentry && !MFSmallWindowTransitionCardIsValid(drawnCard)) {
         drawnCard = [self drawnShrinkCard];
-        drawnVelocity = self.visualTransition.currentCenterVelocity;
+        if (!(interaction.grabActive && [interaction drawnCardAtTime:CACurrentMediaTime() center:NULL width:NULL velocity:&drawnVelocity])) {
+            drawnVelocity = self.visualTransition.currentCenterVelocity;
+        }
     }
     BOOL drawn = reentry && MFSmallWindowTransitionCardIsValid(drawnCard);
     // A released card already settling keeps its own speed; a held one stays
     // on the finger.
     BOOL resumedSettle = drawn && (interaction.ended || interaction.cancelled);
     [self interruptVisualTransition];
+    // Where the takeover's replica is drawn right now: the interaction's own
+    // record, which glides through main-thread stalls.
     MFSmallWindowTransitionPose source = [self interactiveShrinkSourcePoseForTarget:target];
     // A changed layout never sends a card that is already on screen back to
     // its captured source: it continues from where it is drawn, at its speed,
     // even when the reflow changed the card's own bounds.
-    BOOL rebased = drawn;
+    BOOL rebased = drawn && !interaction.grabActive;
     if (rebased) {
-        CGPoint drawnCenter = CGPointMake(drawnCard.centerX, drawnCard.centerY);
-        [self rebaseInteractiveShrinkGrabOntoCardCenter:drawnCenter width:drawnCard.width];
-        source = [self shellPoseForCardCenter:drawnCenter width:drawnCard.width rotation:drawnCard.rotation
-                                visibleRadius:drawnCard.visibleRadius template:target];
+        source = [self shellPoseForCardCenter:CGPointMake(drawnCard.centerX, drawnCard.centerY) width:drawnCard.width
+                                     rotation:drawnCard.rotation visibleRadius:drawnCard.visibleRadius template:target];
     }
     self.shellView.hidden=NO; self.hostView.hidden=NO;
     self.hostRevealed=YES; self.clientLayerRevealAuthorized=YES;
     [self ensureVisualTransition];
     [self.visualTransition beginFromPose:source toPose:target];
     // The takeover's replica of this card leaves in the same transaction in
-    // which the live card first draws: there is one card on screen throughout.
+    // which the live card first draws, and the live card continues the plan
+    // the replica was playing (the update handler below re-plans from the
+    // drawn pose): there is one card, in one motion, throughout.
     [interaction performLiveHandover];
     NSUInteger visualGeneration=self.visualTransition.generation;
     self.interactiveShrinkPreviewOwner=interaction;
@@ -4187,11 +4232,12 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
                     initialVelocity:MFShellPathVelocity(drawnVelocity, source, target)
                     completion:completion];
             } else if (current.grabActive) {
-                // Leave from where the finger let go, at the card's own speed.
+                // Leave from where the card is drawn, at the flick's own speed.
                 [self.visualTransition updateTrackingSourcePose:[self interactiveShrinkSourcePoseForTarget:target]];
                 [self.visualTransition springToProgress:1
                     initialVelocity:[self interactiveShrinkReleaseVelocityTowardPose:target]
                     completion:completion];
+                [self logShrinkTraceStage:@"live-release"];
             } else if (rebased) {
                 [self.visualTransition springToProgress:1
                     initialVelocity:MFShellPathVelocity(drawnVelocity, source, target)
@@ -4202,7 +4248,12 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
                     completion:completion];
             }
         } else if (current.grabActive) {
-            [self.visualTransition updateTrackingSourcePose:[self interactiveShrinkSourcePoseForTarget:target]];
+            // A touch arrived: re-plan from what is drawn toward the finger.
+            CFTimeInterval now = CACurrentMediaTime();
+            if (![self playHeldShrinkTrajectory:[current planTrajectoryAtTime:now] anchoredAt:now target:target]) {
+                [self.visualTransition updateTrackingSourcePose:[self interactiveShrinkSourcePoseForTarget:target]];
+            }
+            [self logShrinkTraceStage:@"live-plan"];
         } else {
             [self.visualTransition updateProgress:(current.progress-current.sourceProgress) / MAX(0.01,1-current.sourceProgress)];
         }

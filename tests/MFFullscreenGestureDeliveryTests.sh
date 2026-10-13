@@ -10,6 +10,6 @@ r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Service/MFSmallWindowService+Life
 a=s.index('    self.launcherController.fullscreenShrinkProgressHandler =');a=s.index('^',a);b=s.index('\n    self.launcherController.interactionEventHandler',a);block=s[a:b].strip().rstrip(';')
 out.write_text((r/'tests/MFFullscreenGestureDeliveryTests.m.in').read_text().replace('/* BLOCK */',block))
 PY
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics -I "$MF_ROOT/SmallWindow/Geometry" "$MF_TMP/test.m" "$MF_ROOT/SmallWindow/Geometry/MFSmallWindowTransitionGeometry.c" -lm -o "$MF_TMP/test"
+cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics -framework QuartzCore -I "$MF_ROOT/SmallWindow/Geometry" "$MF_TMP/test.m" "$MF_ROOT/SmallWindow/Geometry/MFSmallWindowTransitionGeometry.c" -lm -o "$MF_TMP/test"
 if [ "$#" -eq 0 ]; then set -- ended deferred cancelled; fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done

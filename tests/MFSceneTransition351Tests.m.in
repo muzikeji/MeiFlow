@@ -29,9 +29,15 @@
 @implementation UIWindow
 - (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id<UICoordinateSpace>)space {(void)space;return p;}
 @end
+typedef struct { CGPoint center; CGFloat width; } MFInteractiveShrinkCardSample;
+static CFTimeInterval const MFInteractiveShrinkPlanDuration = 0.40;
+static NSUInteger const MFInteractiveShrinkPlanSteps = 48;
+static CFTimeInterval const MFInteractiveShrinkConvergeDuration = 0.15;
+static CFTimeInterval const MFInteractiveShrinkHeldGlideTau = 0.10;
+static CGFloat const MFInteractiveShrinkHeldGlideLimit = 120.0;
 static CFTimeInterval const MFInteractiveShrinkGlideTau = 0.10;
-static CFTimeInterval const MFInteractiveShrinkHandoverOffsetTau = 0.08;
 static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
+static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) && isfinite(p.y); }
 @interface Capture:NSObject
 @property CGFloat progress,sourceProgress,sourceWidth,sourceRotation;
 @property CGPoint sourceCenter;
@@ -41,15 +47,15 @@ static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
 @property BOOL grabActive,grabReleased;
 @property(weak) UIView *grabSourceView;
 @property CGPoint grabStartFinger,grabStartCenter,grabFinger,grabVelocity;
-@property CGFloat grabFullWidth,grabStartScale,grabScaleRate,grabStartTravel,grabTravel;
+@property CGFloat grabFullWidth,grabStartScale,grabScaleRate,grabStartTravel,grabTravel,grabTravelRate;
+@property CGPoint sourceVelocity;
+@property CGFloat sourceWidthRate;
+@property(copy) NSArray<NSValue *> *trajectory;
+@property CFTimeInterval trajectoryAnchor;
 @property CGPoint glideCenter,glideVelocity;
 @property CGFloat glideWidth;
 @property CFTimeInterval glideStartedAt;
 @property(copy) void (^liveHandoverHandler)(void);
-@property(copy) void (^liveHandoverPrepareHandler)(void);
-@property CGPoint handoverCenterOffset;
-@property CGFloat handoverWidthOffset;
-@property CFTimeInterval handoverOffsetStartedAt;
 @end
 @implementation Capture
 /* CAPTURE */
@@ -57,43 +63,79 @@ static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
 static void near(double a,double b,double e){assert(fabs(a-b)<e);}
 // The commit-time card is kept exactly; it then follows the finger, keeps the
 // system card's shrink rate, and glides on release with decaying velocity.
+static MFInteractiveShrinkCardSample Sample(NSArray<NSValue *> *plan,NSUInteger i){MFInteractiveShrinkCardSample s;[plan[i] getValue:&s];return s;}
+// The commit-time card is kept exactly and first continues the system card's
+// own motion; within a short blend it is on the finger model, which keeps the
+// system card's shrink rate and the finger's point of the card. A stopped
+// finger is never overrun. On release the card glides from where it is drawn
+// and any re-plan draws the same glide.
 static void GrabModel(UIView *source){
  Capture*c=[Capture new];source.layer.position=CGPointMake(196.5,426);source.layer.affineTransform=CGAffineTransformMakeScale(.6,.6);
  assert([c captureSourceView:source]);near(c.sourceWidth,393*.6,.001);
  CGPoint finger=CGPointMake(230,640);
  assert([c beginGrabWithSourceView:source fixedFingerPoint:finger upwardTravel:200 fullWidth:393]&&c.grabActive);
- CFTimeInterval now=CACurrentMediaTime();
- near([c grabCenterAtTime:now].x,196.5,.001);near([c grabCenterAtTime:now].y,426,.001);near([c grabWidthAtTime:now],393*.6,.001);
- // 100 pt further up at the observed rate (0.4 / 200 pt): the card is 0.4 wide,
- // and the finger keeps the same point of the card under it.
- [c updateGrabWithFixedFingerPoint:CGPointMake(280,540) upwardTravel:300 fixedVelocity:CGPointMake(500,-1000)];
- near([c grabWidthAtTime:now],393*.4,.001);
- near([c grabCenterAtTime:now].x,280+(196.5-230)*(.4/.6),.001);near([c grabCenterAtTime:now].y,540+(426-640)*(.4/.6),.001);
+ CFTimeInterval t0=1000;
+ near([c grabCenterAtTime:t0].x,196.5,.001);near([c grabCenterAtTime:t0].y,426,.001);near([c grabWidthAtTime:t0],393*.6,.001);
+ // Captured while SpringBoard's card moved up-right and shrank: the first plan
+ // continues that, then rests on the (still) finger.
+ [c setSourceVelocity:CGPointMake(100,-300) widthRate:-200];
+ NSArray<NSValue *> *plan=[c planTrajectoryAtTime:t0];assert(plan.count==MFInteractiveShrinkPlanSteps+1&&c.trajectoryAnchor==t0);
+ double step=MFInteractiveShrinkPlanDuration/MFInteractiveShrinkPlanSteps;
+ near(Sample(plan,0).center.x,196.5,.001);near(Sample(plan,0).width,393*.6,.001);
+ near(Sample(plan,1).center.y,426-300*step,0.5);near(Sample(plan,1).width,393*.6-200*step,0.5);
+ near(Sample(plan,MFInteractiveShrinkPlanSteps).center.x,196.5,.001);near(Sample(plan,MFInteractiveShrinkPlanSteps).width,393*.6,.001);
+ near([c grabVelocityAtTime:t0].y,-300,5);
+ // 100 pt further up at the observed rate (0.4 / 200 pt): the card is 0.4 wide
+ // and the finger keeps the same point of the card under it. The plan reaches
+ // that model, and beyond it the finger's momentum (glide tau) carries on.
+ CFTimeInterval t1=t0+0.1;
+ CGPoint drawn=[c grabCenterAtTime:t1];
+ [c updateGrabWithFixedFingerPoint:CGPointMake(280,540) upwardTravel:300 fixedVelocity:CGPointZero travelRate:0];
+ plan=[c planTrajectoryAtTime:t1];
+ near(Sample(plan,0).center.x,drawn.x,.001);near(Sample(plan,0).center.y,drawn.y,.001);
+ MFInteractiveShrinkCardSample end=Sample(plan,MFInteractiveShrinkPlanSteps);
+ near(end.width,393*.4,.001);near(end.center.x,280+(196.5-230)*(.4/.6),.001);near(end.center.y,540+(426-640)*(.4/.6),.001);
+ NSUInteger joined=(NSUInteger)ceil(MFInteractiveShrinkConvergeDuration/step);
+ near(Sample(plan,joined).width,393*.4,.01);
+ // A moving finger: the model is predicted along its velocity, never beyond
+ // the limit, and the width follows the predicted travel.
+ [c updateGrabWithFixedFingerPoint:CGPointMake(280,540) upwardTravel:300 fixedVelocity:CGPointMake(0,-5000) travelRate:5000];
+ plan=[c planTrajectoryAtTime:t1+0.1];end=Sample(plan,MFInteractiveShrinkPlanSteps);
+ near(end.width,393*.22,.001);
+ near(end.center.y,(540-MFInteractiveShrinkHeldGlideLimit)+(426-640)*(.22/.6),.5);
+ [c updateGrabWithFixedFingerPoint:CGPointMake(280,540) upwardTravel:300 fixedVelocity:CGPointMake(500,-1000) travelRate:1000];
+ plan=[c planTrajectoryAtTime:t1+0.2];end=Sample(plan,MFInteractiveShrinkPlanSteps);
+ double glide=MFInteractiveShrinkHeldGlideTau*(1-exp(-MFInteractiveShrinkPlanDuration/MFInteractiveShrinkHeldGlideTau));
+ double scale=fmax(.6-.002*(300+1000*glide-200),.22);
+ near(end.width,393*scale,.01);near(end.center.x,280+500*glide+(196.5-230)*(scale/.6),.01);
  // Far beyond the display the card stops at its minimum held size.
- [c updateGrabWithFixedFingerPoint:CGPointMake(300,100) upwardTravel:5000 fixedVelocity:CGPointZero];
- near([c grabWidthAtTime:now],393*.22,.001);
- [c updateGrabWithFixedFingerPoint:CGPointMake(280,540) upwardTravel:300 fixedVelocity:CGPointMake(500,-1000)];
- CGPoint before=[c grabCenterAtTime:CACurrentMediaTime()];
+ [c updateGrabWithFixedFingerPoint:CGPointMake(300,100) upwardTravel:5000 fixedVelocity:CGPointZero travelRate:0];
+ plan=[c planTrajectoryAtTime:t1+0.3];near(Sample(plan,MFInteractiveShrinkPlanSteps).width,393*.22,.001);
+ [c updateGrabWithFixedFingerPoint:CGPointMake(280,540) upwardTravel:300 fixedVelocity:CGPointMake(500,-1000) travelRate:1000];
+ // Release: the glide starts where the card is drawn, with the flick's speed.
+ CFTimeInterval tr=CACurrentMediaTime();[c planTrajectoryAtTime:tr];
+ [NSThread sleepForTimeInterval:0.02];
  [c releaseGrabWithFixedVelocity:CGPointMake(500,-1000)];assert(c.grabReleased);
+ // The held plan is still the record: where it drew the card at the release.
+ CGPoint before=[c grabCenterAtTime:c.glideStartedAt];
  CFTimeInterval released=CACurrentMediaTime();
- CGPoint start=[c grabCenterAtTime:released];near(start.x,before.x,1);near(start.y,before.y,2);
+ plan=[c planTrajectoryAtTime:released];
+ CGPoint start=[c grabCenterAtTime:released];near(start.x,before.x,.5);near(start.y,before.y,1);
+ // The record covers one plan; beyond it the card rests at the plan's end.
  CGPoint rest=[c grabCenterAtTime:released+5];
- near(rest.x,start.x+500*MFInteractiveShrinkGlideTau,.5);near(rest.y,start.y-1000*MFInteractiveShrinkGlideTau,1);
+ double glided=MFInteractiveShrinkGlideTau*(1-exp(-MFInteractiveShrinkPlanDuration/MFInteractiveShrinkGlideTau));
+ near(rest.x,start.x+500*glided,.5);near(rest.y,start.y-1000*glided,1);
  near([c grabVelocityAtTime:released+5].x,0,.001);
+ // A later plan draws the very same glide.
+ CGPoint mid=[c grabCenterAtTime:released+0.15];
+ [c planTrajectoryAtTime:released+0.05];near([c grabCenterAtTime:released+0.15].x,mid.x,.05);near([c grabCenterAtTime:released+0.15].y,mid.y,.05);
  // Updates after release do not move a gliding card.
- [c updateGrabWithFixedFingerPoint:CGPointMake(0,0) upwardTravel:0 fixedVelocity:CGPointZero];
- near([c grabCenterAtTime:released+5].x,rest.x,.001);
- // The live card starts where the replica is drawn and fades onto the model.
- CFTimeInterval h=CACurrentMediaTime();CGPoint model=[c modelGrabCenterAtTime:h];CGFloat modelWidth=[c modelGrabWidthAtTime:h];
- [c beginHandoverOffsetFromCenter:CGPointMake(model.x+30,model.y-20) width:modelWidth+10];
- CFTimeInterval h2=c.handoverOffsetStartedAt;
- near([c grabCenterAtTime:h2].x,[c modelGrabCenterAtTime:h2].x+30,.01);near([c grabWidthAtTime:h2],[c modelGrabWidthAtTime:h2]+10,.01);
- near([c grabCenterAtTime:h2+2].x,[c modelGrabCenterAtTime:h2+2].x,.01);
- assert([c grabVelocityAtTime:h2].x<[c modelGrabVelocityAtTime:h2].x&&"the fading offset carries its own velocity");
- __block NSUInteger prepares=0;c.liveHandoverPrepareHandler=^{prepares++;};[c prepareLiveHandover];[c prepareLiveHandover];assert(prepares==1);
+ CGPoint later=[c grabCenterAtTime:released+0.3];
+ [c updateGrabWithFixedFingerPoint:CGPointMake(0,0) upwardTravel:0 fixedVelocity:CGPointZero travelRate:0];
+ [c planTrajectoryAtTime:released+0.1];near([c grabCenterAtTime:released+0.3].x,later.x,.05);near([c grabCenterAtTime:released+0.3].y,later.y,.05);
  __block NSUInteger handovers=0;c.liveHandoverHandler=^{handovers++;};
  [c performLiveHandover];[c performLiveHandover];assert(handovers==1&&"the replica hands over once");
- [c endGrab];assert(!c.grabActive&&c.grabSourceView==nil);near([c grabCenterAtTime:now].x,c.sourceCenter.x,.001);
+ [c endGrab];assert(!c.grabActive&&c.grabSourceView==nil&&c.trajectory==nil);near([c grabCenterAtTime:t0].x,c.sourceCenter.x,.001);
  // A source that was not captured never starts a grab.
  Capture*fresh=[Capture new];assert(![fresh beginGrabWithSourceView:source fixedFingerPoint:finger upwardTravel:200 fullWidth:393]);
  source.layer.affineTransform=CGAffineTransformIdentity;
@@ -133,5 +175,5 @@ int main(void){@autoreleasepool {
  b.edgeRestorationGeneration=7;assert([b evaluate]);
  b.presentationTransitionGeneration=8;assert(![b evaluate]);
  b.presentationTransitionGeneration=7;b.visualTransition.active=NO;assert(![b evaluate]);
- puts("PASS 351 actual source capture: visible/partial/hidden/offscreen/stale; grab model keeps the commit pose, finger relation, shrink rate and release glide; only current Edge restore admits offscreen binding");
+ puts("PASS 351 actual source capture: visible/partial/hidden/offscreen/stale; grab model continues the system card, joins the finger model, never overruns a stopped finger, glides on release; only current Edge restore admits offscreen binding");
 }return 0;}

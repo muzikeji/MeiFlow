@@ -1,12 +1,22 @@
 #import "MFSmallWindowInteractiveShrink.h"
 #include <math.h>
 #import <QuartzCore/QuartzCore.h>
+// Each plan covers this long; a renderer that is never re-planned (SpringBoard's
+// main thread busy) keeps moving until the plan rests.
+CFTimeInterval const MFInteractiveShrinkPlanDuration = 0.40;
+NSUInteger const MFInteractiveShrinkPlanSteps = 48;
+// A plan leaves the drawn motion and joins the finger model over this long.
+static CFTimeInterval const MFInteractiveShrinkConvergeDuration = 0.15;
+// A held finger is predicted to keep moving for this time constant, but never
+// further than the limit: a finger that stops is not overrun by a screen.
+static CFTimeInterval const MFInteractiveShrinkHeldGlideTau = 0.10;
+static CGFloat const MFInteractiveShrinkHeldGlideLimit = 120.0;
 // Release glide time constant; a flick travels velocity * tau before resting.
 static CFTimeInterval const MFInteractiveShrinkGlideTau = 0.10;
-// The hand-over offset fades with this time constant.
-static CFTimeInterval const MFInteractiveShrinkHandoverOffsetTau = 0.08;
 // Smallest visible card width, as a fraction of the display, while held.
 static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
+
+static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) && isfinite(p.y); }
 
 @interface MFSmallWindowInteractiveShrink ()
 @property (nonatomic, assign, readwrite) BOOL underlayReady;
@@ -15,13 +25,14 @@ static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
 @property (nonatomic, assign, readwrite) BOOL grabReleased;
 @property (nonatomic, weak, readwrite) UIView *grabSourceView;
 @property (nonatomic, assign) CGPoint grabStartFinger, grabStartCenter, grabFinger, grabVelocity;
-@property (nonatomic, assign) CGFloat grabFullWidth, grabStartScale, grabScaleRate, grabStartTravel, grabTravel;
+@property (nonatomic, assign) CGFloat grabFullWidth, grabStartScale, grabScaleRate, grabStartTravel, grabTravel, grabTravelRate;
+@property (nonatomic, assign) CGPoint sourceVelocity;
+@property (nonatomic, assign) CGFloat sourceWidthRate;
 @property (nonatomic, assign) CGPoint glideCenter, glideVelocity;
 @property (nonatomic, assign) CGFloat glideWidth;
 @property (nonatomic, assign) CFTimeInterval glideStartedAt;
-@property (nonatomic, assign) CGPoint handoverCenterOffset;
-@property (nonatomic, assign) CGFloat handoverWidthOffset;
-@property (nonatomic, assign) CFTimeInterval handoverOffsetStartedAt;
+@property (nonatomic, copy, nullable, readwrite) NSArray<NSValue *> *trajectory;
+@property (nonatomic, assign, readwrite) CFTimeInterval trajectoryAnchor;
 @end
 @implementation MFSmallWindowInteractiveShrink
 - (void)markUnderlayReady {
@@ -29,45 +40,68 @@ static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
     self.underlayReady=YES;
     if(self.updateHandler)self.updateHandler();
 }
++ (BOOL)measureSourceView:(UIView *)view
+                   center:(nullable CGPoint *)centerOut
+                    width:(nullable CGFloat *)widthOut
+                 rotation:(nullable double *)rotationOut
+                  failure:(NSString * _Nullable __autoreleasing * _Nullable)failureOut {
+    NSString *failure = @"source-not-attached";
+    CGPoint c = CGPointZero; CGFloat width = 0; double rotation = 0; BOOL ok = NO;
+    if ([view isKindOfClass:UIView.class] && view.window != nil && !CGRectIsEmpty(view.bounds)) {
+        failure=@"source-not-visible";
+        BOOL visible = !view.window.hidden && view.window.alpha > 0.01;
+        for (UIView *ancestor=view;visible && ancestor!=nil;ancestor=ancestor.superview) {
+            if (ancestor.hidden || ancestor.alpha<=0.01) visible = NO;
+        }
+        id<UICoordinateSpace> fixed = view.window.screen.fixedCoordinateSpace;
+        CGRect display=fixed.bounds;
+        if (visible && !CGRectIsEmpty(display) && !CGRectIsNull(display) && !CGRectIsInfinite(display)) {
+            BOOL presentationPair=view.layer.presentationLayer!=nil && view.window.layer.presentationLayer!=nil;
+            CALayer *sourceLayer=presentationPair?view.layer.presentationLayer:view.layer;
+            CALayer *windowLayer=presentationPair?view.window.layer.presentationLayer:view.window.layer;
+            CGPoint (^convert)(CGPoint)=^CGPoint(CGPoint p) {
+                CGPoint windowPoint=[sourceLayer convertPoint:p toLayer:windowLayer];
+                return [view.window convertPoint:windowPoint toCoordinateSpace:fixed];
+            };
+            c=convert(CGPointMake(CGRectGetMidX(view.bounds),CGRectGetMidY(view.bounds)));
+            CGPoint a=convert(CGPointMake(CGRectGetMinX(view.bounds),CGRectGetMinY(view.bounds)));
+            CGPoint b=convert(CGPointMake(CGRectGetMaxX(view.bounds),CGRectGetMinY(view.bounds)));
+            CGPoint d=convert(CGPointMake(CGRectGetMinX(view.bounds),CGRectGetMaxY(view.bounds)));
+            CGPoint e=convert(CGPointMake(CGRectGetMaxX(view.bounds),CGRectGetMaxY(view.bounds)));
+            failure=@"source-nonfinite-geometry";
+            BOOL finite = YES;
+            for (NSUInteger i=0;i<5;i++) {
+                CGPoint p=((CGPoint[]){a,b,c,d,e})[i];
+                if (!isfinite(p.x)||!isfinite(p.y)) finite = NO;
+            }
+            if (finite) {
+                CGFloat minX=MIN(MIN(a.x,b.x),MIN(d.x,e.x)),maxX=MAX(MAX(a.x,b.x),MAX(d.x,e.x));
+                CGFloat minY=MIN(MIN(a.y,b.y),MIN(d.y,e.y)),maxY=MAX(MAX(a.y,b.y),MAX(d.y,e.y));
+                failure=@"source-outside-display";
+                if (!CGRectIsEmpty(CGRectIntersection(CGRectMake(minX,minY,maxX-minX,maxY-minY),display))) {
+                    width = hypot(b.x-a.x,b.y-a.y);
+                    rotation=atan2(b.y-a.y,b.x-a.x);
+                    ok = isfinite(width) && width > 1;
+                    if (ok) failure = @"";
+                }
+            }
+        }
+    }
+    if (centerOut) *centerOut = c;
+    if (widthOut) *widthOut = width;
+    if (rotationOut) *rotationOut = rotation;
+    if (failureOut) *failureOut = failure;
+    return ok;
+}
 - (BOOL)captureSourceView:(UIView *)view {
     // Reject stale Home-card poses without closing or relaunching the Scene.
     self.sourceCaptured=NO;self.sourceWidth=0;
-    self.captureFailureReason=@"source-not-attached";
-    if (![view isKindOfClass:UIView.class] || view.window == nil || CGRectIsEmpty(view.bounds)) return NO;
-    self.captureFailureReason=@"source-not-visible";
-    for (UIView *ancestor=view;ancestor!=nil;ancestor=ancestor.superview) {
-        if (ancestor.hidden || ancestor.alpha<=0.01) return NO;
-    }
-    if (view.window.hidden || view.window.alpha<=0.01) return NO;
-    id<UICoordinateSpace> fixed = view.window.screen.fixedCoordinateSpace;
-    CGRect display=fixed.bounds;
-    if (CGRectIsEmpty(display) || CGRectIsNull(display) || CGRectIsInfinite(display)) return NO;
-    BOOL presentationPair=view.layer.presentationLayer!=nil && view.window.layer.presentationLayer!=nil;
-    CALayer *sourceLayer=presentationPair?view.layer.presentationLayer:view.layer;
-    CALayer *windowLayer=presentationPair?view.window.layer.presentationLayer:view.window.layer;
-    CGPoint (^convert)(CGPoint)=^CGPoint(CGPoint p) {
-        CGPoint windowPoint=[sourceLayer convertPoint:p toLayer:windowLayer];
-        return [view.window convertPoint:windowPoint toCoordinateSpace:fixed];
-    };
-    CGPoint c=convert(CGPointMake(CGRectGetMidX(view.bounds),CGRectGetMidY(view.bounds)));
-    CGPoint a=convert(CGPointMake(CGRectGetMinX(view.bounds),CGRectGetMinY(view.bounds)));
-    CGPoint b=convert(CGPointMake(CGRectGetMaxX(view.bounds),CGRectGetMinY(view.bounds)));
-    CGPoint d=convert(CGPointMake(CGRectGetMinX(view.bounds),CGRectGetMaxY(view.bounds)));
-    CGPoint e=convert(CGPointMake(CGRectGetMaxX(view.bounds),CGRectGetMaxY(view.bounds)));
-    self.captureFailureReason=@"source-nonfinite-geometry";
-    for (NSUInteger i=0;i<5;i++) {
-        CGPoint p=((CGPoint[]){a,b,c,d,e})[i];
-        if (!isfinite(p.x)||!isfinite(p.y)) return NO;
-    }
-    CGFloat minX=MIN(MIN(a.x,b.x),MIN(d.x,e.x)),maxX=MAX(MAX(a.x,b.x),MAX(d.x,e.x));
-    CGFloat minY=MIN(MIN(a.y,b.y),MIN(d.y,e.y)),maxY=MAX(MAX(a.y,b.y),MAX(d.y,e.y));
-    self.captureFailureReason=@"source-outside-display";
-    if (CGRectIsEmpty(CGRectIntersection(CGRectMake(minX,minY,maxX-minX,maxY-minY),display))) return NO;
-    CGFloat width = hypot(b.x-a.x,b.y-a.y);
-    if (!isfinite(width) || width <= 1) return NO;
+    CGPoint c = CGPointZero; CGFloat width = 0; double rotation = 0; NSString *failure = nil;
+    BOOL ok = [self.class measureSourceView:view center:&c width:&width rotation:&rotation failure:&failure];
+    self.captureFailureReason = failure ?: @"";
+    if (!ok) return NO;
     self.sourceProgress=self.progress; self.sourceCenter=c; self.sourceWidth=width;
-    self.sourceRotation=atan2(b.y-a.y,b.x-a.x); self.sourceCaptured=YES;
-    self.captureFailureReason=@"";
+    self.sourceRotation=rotation; self.sourceCaptured=YES;
     return YES;
 }
 - (BOOL)beginGrabWithSourceView:(UIView *)sourceView
@@ -86,110 +120,162 @@ static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
     // Continue the system card's own shrink rate so the hand-over keeps its
     // velocity. A card captured before it shrank keeps its size.
     self.grabScaleRate = travel > 1 ? fmin(fmax((1 - scale) / travel, 0), 0.004) : 0;
-    self.grabStartTravel = travel;self.grabTravel = travel;
+    self.grabStartTravel = travel;self.grabTravel = travel;self.grabTravelRate = 0;
     self.grabReleased = NO;
     self.grabActive = YES;
     return YES;
 }
 
+- (void)setSourceVelocity:(CGPoint)velocity widthRate:(CGFloat)widthRate {
+    self.sourceVelocity = MFInteractiveShrinkPointIsFinite(velocity) ? velocity : CGPointZero;
+    self.sourceWidthRate = isfinite(widthRate) ? widthRate : 0;
+}
+
 - (void)updateGrabWithFixedFingerPoint:(CGPoint)finger
                           upwardTravel:(CGFloat)travel
                          fixedVelocity:(CGPoint)velocity {
+    [self updateGrabWithFixedFingerPoint:finger upwardTravel:travel fixedVelocity:velocity
+                              travelRate:MFInteractiveShrinkPointIsFinite(velocity) ? -velocity.y : 0];
+}
+
+- (void)updateGrabWithFixedFingerPoint:(CGPoint)finger
+                          upwardTravel:(CGFloat)travel
+                         fixedVelocity:(CGPoint)velocity
+                            travelRate:(CGFloat)travelRate {
     if (!self.grabActive || self.grabReleased || !isfinite(finger.x) || !isfinite(finger.y) ||
         !isfinite(travel)) return;
     self.grabFinger = finger;self.grabTravel = travel;
-    self.grabVelocity = isfinite(velocity.x) && isfinite(velocity.y) ? velocity : CGPointZero;
+    self.grabVelocity = MFInteractiveShrinkPointIsFinite(velocity) ? velocity : CGPointZero;
+    self.grabTravelRate = isfinite(travelRate) ? travelRate : 0;
 }
 
 - (void)releaseGrabWithFixedVelocity:(CGPoint)velocity {
     if (!self.grabActive || self.grabReleased) return;
     CFTimeInterval now = CACurrentMediaTime();
-    // The model glides; a fading hand-over offset stays layered on top.
-    self.glideCenter = [self modelGrabCenterAtTime:now];
-    self.glideWidth = [self modelGrabWidthAtTime:now];
-    self.glideVelocity = isfinite(velocity.x) && isfinite(velocity.y) ? velocity : self.grabVelocity;
+    // The card leaves from where it is drawn, with the flick's own speed.
+    CGPoint center = CGPointZero, drawnVelocity = CGPointZero;CGFloat width = 0;
+    [self drawnCardAtTime:now center:&center width:&width velocity:&drawnVelocity];
+    self.glideCenter = center;
+    self.glideWidth = width;
+    self.glideVelocity = MFInteractiveShrinkPointIsFinite(velocity) ? velocity : drawnVelocity;
     self.glideStartedAt = now;
     self.grabReleased = YES;
 }
 
 - (void)endGrab {
     self.grabActive = NO;self.grabReleased = NO;self.grabSourceView = nil;
-    self.handoverOffsetStartedAt = 0;self.handoverCenterOffset = CGPointZero;self.handoverWidthOffset = 0;
+    self.trajectory = nil;self.trajectoryAnchor = 0;
+    self.sourceVelocity = CGPointZero;self.sourceWidthRate = 0;
 }
 
-- (CGFloat)heldScale {
+- (CGFloat)heldScaleForTravel:(CGFloat)travel {
     // Anchored at the commit: the first held frame is exactly the captured card.
-    CGFloat scale = self.grabStartScale - self.grabScaleRate * (self.grabTravel - self.grabStartTravel);
+    CGFloat scale = self.grabStartScale - self.grabScaleRate * (travel - self.grabStartTravel);
     return fmin(fmax(scale, MIN(MFInteractiveShrinkMinimumGrabScale, self.grabStartScale)), 1);
 }
 
-- (double)handoverOffsetDecayAtTime:(CFTimeInterval)time {
-    if (self.handoverOffsetStartedAt <= 0) return 0;
-    return exp(-fmax(time - self.handoverOffsetStartedAt, 0) / MFInteractiveShrinkHandoverOffsetTau);
+// The finger keeps the same point of the card under it as the card shrinks.
+- (CGPoint)modelCenterForFinger:(CGPoint)finger travel:(CGFloat)travel {
+    CGFloat ratio = [self heldScaleForTravel:travel] / self.grabStartScale;
+    return CGPointMake(finger.x + (self.grabStartCenter.x - self.grabStartFinger.x) * ratio,
+                       finger.y + (self.grabStartCenter.y - self.grabStartFinger.y) * ratio);
 }
 
-- (void)beginHandoverOffsetFromCenter:(CGPoint)drawnCenter width:(CGFloat)drawnWidth {
-    if (!self.grabActive || !isfinite(drawnCenter.x) || !isfinite(drawnCenter.y) ||
-        !isfinite(drawnWidth) || drawnWidth <= 1) return;
-    CFTimeInterval now = CACurrentMediaTime();
-    self.handoverOffsetStartedAt = 0;
-    CGPoint model = [self grabCenterAtTime:now];
-    CGFloat width = [self grabWidthAtTime:now];
-    self.handoverCenterOffset = CGPointMake(drawnCenter.x - model.x, drawnCenter.y - model.y);
-    self.handoverWidthOffset = drawnWidth - width;
-    self.handoverOffsetStartedAt = now;
+- (BOOL)drawnCardAtTime:(CFTimeInterval)time
+                 center:(CGPoint *)centerOut
+                  width:(CGFloat *)widthOut
+               velocity:(CGPoint *)velocityOut {
+    NSArray<NSValue *> *trajectory = self.trajectory;
+    CGPoint center = self.sourceCenter, velocity = CGPointZero;CGFloat width = self.sourceWidth;
+    if (trajectory.count >= 2 && isfinite(time)) {
+        double step = MFInteractiveShrinkPlanDuration / (trajectory.count - 1);
+        double position = fmin(fmax(time - self.trajectoryAnchor, 0) / step, trajectory.count - 1);
+        NSUInteger i = MIN((NSUInteger)floor(position), trajectory.count - 2);
+        double f = position - i;
+        MFInteractiveShrinkCardSample a, b;
+        [trajectory[i] getValue:&a];[trajectory[i + 1] getValue:&b];
+        center = CGPointMake(a.center.x + (b.center.x - a.center.x) * f, a.center.y + (b.center.y - a.center.y) * f);
+        width = a.width + (b.width - a.width) * f;
+        // The plan rests at its end.
+        BOOL resting = time - self.trajectoryAnchor >= MFInteractiveShrinkPlanDuration;
+        velocity = resting ? CGPointZero : CGPointMake((b.center.x - a.center.x) / step, (b.center.y - a.center.y) / step);
+    } else if (self.grabActive && !self.grabReleased) {
+        // Nothing drawn yet: the captured card, moving as the system card did.
+        velocity = self.sourceVelocity;
+    }
+    if (centerOut) *centerOut = center;
+    if (widthOut) *widthOut = width;
+    if (velocityOut) *velocityOut = velocity;
+    return MFInteractiveShrinkPointIsFinite(center) && isfinite(width) && width > 1;
 }
 
 - (CGPoint)grabCenterAtTime:(CFTimeInterval)time {
-    CGPoint center = [self modelGrabCenterAtTime:time];
-    double decay = [self handoverOffsetDecayAtTime:time];
-    return CGPointMake(center.x + self.handoverCenterOffset.x * decay,
-                       center.y + self.handoverCenterOffset.y * decay);
+    CGPoint center = CGPointZero;[self drawnCardAtTime:time center:&center width:NULL velocity:NULL];return center;
 }
-
 - (CGFloat)grabWidthAtTime:(CFTimeInterval)time {
-    return [self modelGrabWidthAtTime:time] + self.handoverWidthOffset * [self handoverOffsetDecayAtTime:time];
+    CGFloat width = 0;[self drawnCardAtTime:time center:NULL width:&width velocity:NULL];return width;
 }
-
 - (CGPoint)grabVelocityAtTime:(CFTimeInterval)time {
-    CGPoint velocity = [self modelGrabVelocityAtTime:time];
-    double decay = [self handoverOffsetDecayAtTime:time] / MFInteractiveShrinkHandoverOffsetTau;
-    return CGPointMake(velocity.x - self.handoverCenterOffset.x * decay,
-                       velocity.y - self.handoverCenterOffset.y * decay);
+    CGPoint velocity = CGPointZero;[self drawnCardAtTime:time center:NULL width:NULL velocity:&velocity];return velocity;
 }
 
-- (CGPoint)modelGrabCenterAtTime:(CFTimeInterval)time {
-    if (!self.grabActive) return self.sourceCenter;
-    if (self.grabReleased) {
-        double dt = fmax(time - self.glideStartedAt, 0);
-        double travel = MFInteractiveShrinkGlideTau * (1 - exp(-dt / MFInteractiveShrinkGlideTau));
-        return CGPointMake(self.glideCenter.x + self.glideVelocity.x * travel,
-                           self.glideCenter.y + self.glideVelocity.y * travel);
+- (BOOL)trajectoryCoversTime:(CFTimeInterval)time {
+    return self.trajectory.count >= 2 && time >= self.trajectoryAnchor &&
+        time - self.trajectoryAnchor < MFInteractiveShrinkPlanDuration;
+}
+
+- (NSArray<NSValue *> *)planTrajectoryAtTime:(CFTimeInterval)time {
+    if (!self.grabActive || !isfinite(time)) return nil;
+    CGPoint p0 = CGPointZero, v0 = CGPointZero;CGFloat w0 = 0, widthRate = 0;
+    if (![self drawnCardAtTime:time center:&p0 width:&w0 velocity:&v0]) return nil;
+    if (self.trajectory == nil) widthRate = self.sourceWidthRate;
+    else if ([self trajectoryCoversTime:time + 0.001]) {
+        widthRate = ([self grabWidthAtTime:time + 0.001] - w0) / 0.001;
     }
-    // The finger keeps the same point of the card under it as the card shrinks.
-    CGFloat ratio = [self heldScale] / self.grabStartScale;
-    return CGPointMake(self.grabFinger.x + (self.grabStartCenter.x - self.grabStartFinger.x) * ratio,
-                       self.grabFinger.y + (self.grabStartCenter.y - self.grabStartFinger.y) * ratio);
+    CGFloat minimumWidth = self.grabFullWidth * MIN(MFInteractiveShrinkMinimumGrabScale, self.grabStartScale);
+    NSUInteger const steps = MFInteractiveShrinkPlanSteps;
+    NSMutableArray<NSValue *> *samples = [NSMutableArray arrayWithCapacity:steps + 1];
+    for (NSUInteger i = 0; i <= steps; i++) {
+        double t = MFInteractiveShrinkPlanDuration * i / steps;
+        MFInteractiveShrinkCardSample sample;
+        if (self.grabReleased) {
+            // The glide, timed from the release, so a re-plan draws the same curve.
+            double e = fmax(time - self.glideStartedAt, 0) + t;
+            double travel = MFInteractiveShrinkGlideTau * (1 - exp(-e / MFInteractiveShrinkGlideTau));
+            sample.center = CGPointMake(self.glideCenter.x + self.glideVelocity.x * travel,
+                                        self.glideCenter.y + self.glideVelocity.y * travel);
+            sample.width = self.glideWidth;
+        } else {
+            double glide = MFInteractiveShrinkHeldGlideTau * (1 - exp(-t / MFInteractiveShrinkHeldGlideTau));
+            CGPoint displacement = CGPointMake(self.grabVelocity.x * glide, self.grabVelocity.y * glide);
+            double magnitude = hypot(displacement.x, displacement.y);
+            if (magnitude > MFInteractiveShrinkHeldGlideLimit) {
+                displacement.x *= MFInteractiveShrinkHeldGlideLimit / magnitude;
+                displacement.y *= MFInteractiveShrinkHeldGlideLimit / magnitude;
+            }
+            CGPoint finger = CGPointMake(self.grabFinger.x + displacement.x, self.grabFinger.y + displacement.y);
+            CGFloat travel = self.grabTravel + self.grabTravelRate * glide;
+            CGPoint model = [self modelCenterForFinger:finger travel:travel];
+            CGFloat modelWidth = self.grabFullWidth * [self heldScaleForTravel:travel];
+            // Continue the drawn motion, then join the finger model.
+            CGPoint continued = CGPointMake(p0.x + v0.x * t, p0.y + v0.y * t);
+            CGFloat continuedWidth = fmin(fmax(w0 + widthRate * t, minimumWidth), self.grabFullWidth);
+            double u = fmin(t / MFInteractiveShrinkConvergeDuration, 1);
+            double blend = u * u * (3 - 2 * u);
+            sample.center = CGPointMake(continued.x + (model.x - continued.x) * blend,
+                                        continued.y + (model.y - continued.y) * blend);
+            sample.width = continuedWidth + (modelWidth - continuedWidth) * blend;
+        }
+        if (!MFInteractiveShrinkPointIsFinite(sample.center) || !isfinite(sample.width)) return nil;
+        [samples addObject:[NSValue valueWithBytes:&sample objCType:@encode(MFInteractiveShrinkCardSample)]];
+    }
+    self.trajectory = samples;
+    self.trajectoryAnchor = time;
+    return samples;
 }
 
-- (CGFloat)modelGrabWidthAtTime:(CFTimeInterval)time {
-    (void)time;
-    if (!self.grabActive) return self.sourceWidth;
-    if (self.grabReleased) return self.glideWidth;
-    return self.grabFullWidth * [self heldScale];
-}
-
-- (CGPoint)modelGrabVelocityAtTime:(CFTimeInterval)time {
-    if (!self.grabActive) return CGPointZero;
-    if (!self.grabReleased) return self.grabVelocity;
-    double decay = exp(-fmax(time - self.glideStartedAt, 0) / MFInteractiveShrinkGlideTau);
-    return CGPointMake(self.glideVelocity.x * decay, self.glideVelocity.y * decay);
-}
-
-- (void)prepareLiveHandover {
-    void (^handler)(void) = self.liveHandoverPrepareHandler;
-    self.liveHandoverPrepareHandler = nil;
-    if (handler) handler();
+- (NSArray<NSValue *> *)currentTrajectory {
+    return self.trajectory;
 }
 
 - (void)performLiveHandover {

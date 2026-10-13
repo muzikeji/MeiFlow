@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import <QuartzCore/QuartzCore.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import "MFSmallWindowTransitionGeometry.h"
 #include <assert.h>
@@ -32,11 +33,13 @@ static NSString *MFSmallWindowOptionalRequestIdentifier(NSString *value){return 
 @property NSUInteger grabUpdates;
 - (void)publishProgress:(CGFloat)p ended:(BOOL)e cancelled:(BOOL)c;
 - (void)updateGrabWithFixedFingerPoint:(CGPoint)f upwardTravel:(CGFloat)t fixedVelocity:(CGPoint)v;
+- (void)updateGrabWithFixedFingerPoint:(CGPoint)f upwardTravel:(CGFloat)t fixedVelocity:(CGPoint)v travelRate:(CGFloat)r;
 - (void)releaseGrabWithFixedVelocity:(CGPoint)v;
 @end
 @implementation MFSmallWindowInteractiveShrink
 - (void)publishProgress:(CGFloat)p ended:(BOOL)e cancelled:(BOOL)c{if(self.ended||self.cancelled)return;self.progress=p;self.ended=e;self.cancelled=c;}
 - (void)updateGrabWithFixedFingerPoint:(CGPoint)f upwardTravel:(CGFloat)t fixedVelocity:(CGPoint)v{(void)f;(void)t;(void)v;assert(!self.ended&&"grab updates precede the terminal publish");self.grabUpdates++;}
+- (void)updateGrabWithFixedFingerPoint:(CGPoint)f upwardTravel:(CGFloat)t fixedVelocity:(CGPoint)v travelRate:(CGFloat)r{(void)r;[self updateGrabWithFixedFingerPoint:f upwardTravel:t fixedVelocity:v];}
 - (void)releaseGrabWithFixedVelocity:(CGPoint)v{(void)v;self.grabReleased=YES;}
 @end
 // The takeover owns the interaction captured at intent commit.

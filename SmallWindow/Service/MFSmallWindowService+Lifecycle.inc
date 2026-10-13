@@ -566,6 +566,15 @@ static void MFFullscreenShrinkFixedFingerSample(
     self.launcherController.fullscreenShrinkIntentWillCommitHandler = ^BOOL(MFFullscreenShrinkGestureRecognizer *gesture) {
         return [weakSelf beginFullscreenShrinkTakeoverForGesture:gesture];
     };
+    // Every touch of a latched, uncommitted candidate: the system card is
+    // sampled so the commit continues its motion.
+    self.launcherController.fullscreenShrinkCandidateSampleHandler = ^(MFFullscreenShrinkGestureRecognizer *gesture) {
+        NSString *bundleIdentifier = gesture.latchedBundleIdentifier;
+        if (bundleIdentifier.length == 0) return;
+        UIView *sourceView = [[MFSceneOwnerHandoffController sharedController]
+            systemPresentationViewForBundleIdentifier:bundleIdentifier scene:NULL];
+        [[MFFullscreenShrinkTakeover sharedTakeover] sampleSourceCardView:sourceView];
+    };
     self.launcherController.fullscreenShrinkProgressHandler = ^(MFFullscreenShrinkGestureRecognizer *gesture) {
         __strong typeof(weakSelf) self = weakSelf;
         BOOL sameIntent = self.lastFullscreenShrinkRecognizer == gesture &&
@@ -613,8 +622,12 @@ static void MFFullscreenShrinkFixedFingerSample(
             MFFullscreenShrinkFixedFingerSample(gesture, &finger, &velocity);
             [interaction updateGrabWithFixedFingerPoint:finger
                                            upwardTravel:-gesture.displayTranslation.y
-                                          fixedVelocity:velocity];
+                                          fixedVelocity:velocity
+                                             travelRate:-gesture.displayVelocity.y];
             if (ended || cancelled) [interaction releaseGrabWithFixedVelocity:velocity];
+            NSLog(@"[MeiFlow] shrink-trace stage=touch t=%.3f state=%ld finger=(%.1f,%.1f) v=(%.0f,%.0f) travel=%.1f",
+                  CACurrentMediaTime(), (long)gesture.state, finger.x, finger.y, velocity.x, velocity.y,
+                  -gesture.displayTranslation.y);
             [[MFFullscreenShrinkTakeover sharedTakeover] refreshReplica];
         }
         [interaction publishProgress:interactiveProgress

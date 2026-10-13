@@ -28,6 +28,9 @@ NS_ASSUME_NONNULL_BEGIN
 // first gesture, so no one-time setup lands inside a swipe.
 - (void)prewarm;
 
+// A pre-commit touch while the candidate is latched: the system card's pose
+// now, so the commit knows how it was moving.
+- (void)sampleSourceCardView:(UIView *)view;
 // Must run before the system Home gesture is cancelled. The interaction must
 // have captured `sourceView` and begun its grab.
 - (BOOL)beginWithInteraction:(MFSmallWindowInteractiveShrink *)interaction

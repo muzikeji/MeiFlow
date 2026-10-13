@@ -123,7 +123,7 @@
         [poses addObject:[NSValue valueWithBytes:&pose objCType:@encode(MFSmallWindowTransitionPose)]];
     }
     self.trajectoryPlaying=YES;
-    self.trajectoryHandler(poses,duration);
+    self.trajectoryHandler(poses,duration,self.settlingStartedAt);
 }
 - (void)advanceAtTimestamp:(CFTimeInterval)timestamp {
     if (!self.active) return;
