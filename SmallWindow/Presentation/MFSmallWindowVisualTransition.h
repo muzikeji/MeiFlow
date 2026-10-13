@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
 #import "MFSmallWindowTransitionGeometry.h"
 
 NS_ASSUME_NONNULL_BEGIN
@@ -9,6 +10,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) double progress;
 @property (nonatomic, readonly, getter=isActive) BOOL active;
 @property (nonatomic, readonly) NSUInteger generation;
+// Velocity of the drawn card center (points per second, pose space) over the
+// last two applied frames; zero when unknown.
+@property (nonatomic, readonly) CGPoint currentCenterVelocity;
 - (instancetype)initWithApply:(void (^)(MFSmallWindowTransitionPose pose))apply;
 - (BOOL)beginFromPose:(MFSmallWindowTransitionPose)source toPose:(MFSmallWindowTransitionPose)target;
 - (void)updateProgress:(double)progress;

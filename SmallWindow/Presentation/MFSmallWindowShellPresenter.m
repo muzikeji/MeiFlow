@@ -3584,8 +3584,17 @@ static NSString *MFSmallWindowInputContractName(
           hostIdentityPreserved,
           self.inputContractSatisfied);
     } @finally {
-        if(preserveLiveSource && self.interactiveShrink.sourceCaptured && !self.interactiveShrink.underlayReady)
+        // The reflow wrote resting geometry to the model. A card in motion must
+        // be redrawn at its in-flight pose in this same transaction, or that
+        // resting pose shows for one frame (the 360 landing jump).
+        BOOL shrinkPreviewInFlight = self.interactiveShrinkPreviewOwner != nil &&
+            self.interactiveShrinkPreviewOwner == self.interactiveShrink && self.visualTransition.active;
+        if((preserveLiveSource && self.interactiveShrink.sourceCaptured && !self.interactiveShrink.underlayReady) ||
+           shrinkPreviewInFlight) {
             [self beginInteractiveShrinkPreview];
+        } else if (self.visualTransition.active) {
+            [self.visualTransition updateProgress:self.visualTransition.progress];
+        }
     }
 
 }
@@ -3864,6 +3873,25 @@ static NSString *MFSmallWindowInputContractName(
         return YES;
 }
 
+// Shell pose that draws the content card centered at `center` (fixed space)
+// with visible `width`, using the current shell/card geometry.
+- (MFSmallWindowTransitionPose)shellPoseForCardCenter:(CGPoint)center width:(CGFloat)width
+                                             rotation:(double)rotation
+                                        visibleRadius:(CGFloat)visibleRadius
+                                             template:(MFSmallWindowTransitionPose)target {
+    MFSmallWindowTransitionPose pose = target;
+    pose.scale = width / MAX(1.0, self.contentCardView.bounds.size.width);
+    pose.rotation = rotation;
+    CGFloat dx=CGRectGetMidX(self.shellView.bounds)-CGRectGetMidX(self.contentCardView.frame);
+    CGFloat dy=CGRectGetMidY(self.shellView.bounds)-CGRectGetMidY(self.contentCardView.frame);
+    pose.centerX=center.x+pose.scale*(cos(rotation)*dx-sin(rotation)*dy);
+    pose.centerY=center.y+pose.scale*(sin(rotation)*dx+cos(rotation)*dy);
+    pose.cornerRadius = visibleRadius > 0 ? visibleRadius / MAX(0.01, pose.scale) :
+        MF_SMALL_WINDOW_CONTENT_CORNER_RADIUS;
+    pose.alpha=1;
+    return pose;
+}
+
 - (MFSmallWindowTransitionPose)interactiveShrinkSourcePoseForTarget:(MFSmallWindowTransitionPose)target {
     MFSmallWindowInteractiveShrink *interaction = self.interactiveShrink;
     // A held card follows the finger on the shared grab model; otherwise the
@@ -3872,32 +3900,61 @@ static NSString *MFSmallWindowInputContractName(
     BOOL held = interaction.grabActive;
     CGPoint center = held ? [interaction grabCenterAtTime:now] : interaction.sourceCenter;
     CGFloat width = held ? [interaction grabWidthAtTime:now] : interaction.sourceWidth;
-    MFSmallWindowTransitionPose source = target;
-    source.scale = width / MAX(1.0, self.contentCardView.bounds.size.width);
-    source.rotation = interaction.sourceRotation;
-    CGFloat dx=CGRectGetMidX(self.shellView.bounds)-CGRectGetMidX(self.contentCardView.frame);
-    CGFloat dy=CGRectGetMidY(self.shellView.bounds)-CGRectGetMidY(self.contentCardView.frame);
-    source.centerX=center.x+source.scale*(cos(source.rotation)*dx-sin(source.rotation)*dy);
-    source.centerY=center.y+source.scale*(sin(source.rotation)*dx+cos(source.rotation)*dy);
     // Continue the system card's visible corner; the spring morphs it home.
     CGFloat visibleRadius = interaction.sourceCornerRadius > 0 && interaction.sourceWidth > 0 ?
         interaction.sourceCornerRadius * width / interaction.sourceWidth : 0;
-    source.cornerRadius = visibleRadius > 0 ? visibleRadius / MAX(0.01, source.scale) :
-        MF_SMALL_WINDOW_CONTENT_CORNER_RADIUS;
-    source.alpha=1;
-    return source;
+    return [self shellPoseForCardCenter:center width:width rotation:interaction.sourceRotation
+                          visibleRadius:visibleRadius template:target];
+}
+
+// The content card as last drawn on screen (presentation tree, fixed space).
+// A reflow writes resting geometry to the model; the screen still shows this.
+- (BOOL)drawnContentCardCenter:(CGPoint *)centerOut width:(CGFloat *)widthOut
+                      rotation:(double *)rotationOut visibleRadius:(CGFloat *)radiusOut {
+    UIView *card = self.contentCardView;
+    __typeof(card.window) window = card.window;
+    id<UICoordinateSpace> fixed = window.screen.fixedCoordinateSpace;
+    if (card == nil || window == nil || fixed == nil || CGRectIsEmpty(card.bounds)) return NO;
+    CALayer *cardLayer = card.layer.presentationLayer ?: card.layer;
+    CALayer *windowLayer = window.layer.presentationLayer ?: window.layer;
+    CGRect bounds = cardLayer.bounds;
+    CGPoint (^toFixed)(CGPoint) = ^CGPoint(CGPoint point) {
+        return [window convertPoint:[cardLayer convertPoint:point toLayer:windowLayer] toCoordinateSpace:fixed];
+    };
+    CGPoint c = toFixed(CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds)));
+    CGPoint a = toFixed(CGPointMake(CGRectGetMinX(bounds), CGRectGetMinY(bounds)));
+    CGPoint b = toFixed(CGPointMake(CGRectGetMaxX(bounds), CGRectGetMinY(bounds)));
+    CGFloat width = hypot(b.x - a.x, b.y - a.y);
+    if (!isfinite(c.x) || !isfinite(c.y) || !isfinite(width) || width <= 1) return NO;
+    *centerOut = c;*widthOut = width;*rotationOut = atan2(b.y - a.y, b.x - a.x);
+    *radiusOut = cardLayer.cornerRadius * width / MAX(bounds.size.width, 1);
+    return YES;
+}
+
+// Re-anchors the finger model so the held card continues from the drawn card;
+// the offset then fades back onto the finger.
+- (void)rebaseInteractiveShrinkGrabOntoCardCenter:(CGPoint)center width:(CGFloat)width {
+    MFSmallWindowInteractiveShrink *interaction = self.interactiveShrink;
+    if (!interaction.grabActive) return;
+    [interaction beginHandoverOffsetFromCenter:center width:width];
+}
+
+// Path-fraction velocity toward `target` for a drawn center velocity.
+static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose from,
+                                  MFSmallWindowTransitionPose target) {
+    double dx = target.centerX - from.centerX, dy = target.centerY - from.centerY;
+    double distanceSquared = dx * dx + dy * dy;
+    if (!isfinite(velocity.x) || !isfinite(velocity.y) || distanceSquared < 1) return 0;
+    // The driver never runs a path backwards, so motion away starts from rest.
+    return fmax((velocity.x * dx + velocity.y * dy) / distanceSquared, 0);
 }
 
 // The held card's own velocity along its path to `target`, in path fractions
 // per second, so the release spring leaves at the finger's speed. The driver
 // never runs a path backwards, so a throw away from Mini starts from rest.
 - (double)interactiveShrinkReleaseVelocityTowardPose:(MFSmallWindowTransitionPose)target {
-    CGPoint velocity = [self.interactiveShrink grabVelocityAtTime:CACurrentMediaTime()];
-    MFSmallWindowTransitionPose current = self.visualTransition.currentPose;
-    double dx = target.centerX - current.centerX, dy = target.centerY - current.centerY;
-    double distanceSquared = dx * dx + dy * dy;
-    if (!isfinite(velocity.x) || !isfinite(velocity.y) || distanceSquared < 1) return 0;
-    return fmax((velocity.x * dx + velocity.y * dy) / distanceSquared, 0);
+    return MFShellPathVelocity([self.interactiveShrink grabVelocityAtTime:CACurrentMediaTime()],
+                               self.visualTransition.currentPose, target);
 }
 
 - (BOOL)stagePreparedHostView:(UIView *)view forRequest:(MFSmallWindowRequest *)request error:(NSError **)error {
@@ -3939,20 +3996,31 @@ static NSString *MFSmallWindowInputContractName(
     CGPoint targetCenter = self.compact ? self.compactCenter : self.normalCenter;
     MFSmallWindowTransitionPose target = [self visualPoseForCenter:targetCenter
         transform:[self shellTransformForScale:scale] alpha:1];
-    // Start from where the takeover's replica is drawn, not where the finger
-    // model says it should be (the replica glides through main-thread stalls).
-    [interaction prepareLiveHandover];
-    MFSmallWindowTransitionPose source = [self interactiveShrinkSourcePoseForTarget:target];
-    // Layout callbacks can repeat while the native source/underlay is joining.
-    // An unchanged preview keeps its original driver and its original round
-    // target; a held card's source moves with the finger and is not identity.
-    if (self.interactiveShrinkPreviewOwner == interaction && self.visualTransition.active &&
-        self.visualTransition.generation == self.interactiveShrinkPreviewGeneration &&
+    // Layout passes re-enter while the native source/underlay is joining. An
+    // unchanged preview keeps its driver, in flight or landed.
+    BOOL reentry = self.interactiveShrinkPreviewOwner == interaction;
+    if (reentry && self.visualTransition.generation == self.interactiveShrinkPreviewGeneration &&
         CGSizeEqualToSize(self.interactiveShrinkPreviewContentSize,self.contentCardView.bounds.size) &&
         CGSizeEqualToSize(self.interactiveShrinkPreviewShellSize,self.shellView.bounds.size) &&
-        (interaction.grabActive || MFSmallWindowTransitionPoseMatches(source,self.interactiveShrinkPreviewSource)) &&
         MFSmallWindowTransitionPoseMatches(target,self.interactiveShrinkPreviewTarget)) return YES;
+    // Start from where the takeover's replica is drawn, not where the finger
+    // model says it should be (the replica glides through main-thread stalls).
+    if (!reentry) [interaction prepareLiveHandover];
+    CGPoint drawnVelocity = reentry ? self.visualTransition.currentCenterVelocity : CGPointZero;
+    CGPoint drawnCenter = CGPointZero;CGFloat drawnWidth = 0, drawnRadius = 0;double drawnRotation = 0;
+    BOOL drawn = reentry && [self drawnContentCardCenter:&drawnCenter width:&drawnWidth
+                                                rotation:&drawnRotation visibleRadius:&drawnRadius];
     [self interruptVisualTransition];
+    MFSmallWindowTransitionPose source = [self interactiveShrinkSourcePoseForTarget:target];
+    // A changed layout never sends a card that is already on screen back to
+    // its captured source: it continues from where it is drawn, at its speed,
+    // even when the reflow changed the card's own bounds.
+    BOOL rebased = drawn;
+    if (rebased) {
+        [self rebaseInteractiveShrinkGrabOntoCardCenter:drawnCenter width:drawnWidth];
+        source = [self shellPoseForCardCenter:drawnCenter width:drawnWidth rotation:drawnRotation
+                                visibleRadius:drawnRadius template:target];
+    }
     self.shellView.hidden=NO; self.hostView.hidden=NO;
     self.hostRevealed=YES; self.clientLayerRevealAuthorized=YES;
     [self ensureVisualTransition];
@@ -3988,6 +4056,10 @@ static NSString *MFSmallWindowInputContractName(
             };
             if (UIAccessibilityIsReduceMotionEnabled()) {
                 [self.visualTransition settleToProgress:1 duration:0 completion:completion];
+            } else if (rebased) {
+                [self.visualTransition springToProgress:1
+                    initialVelocity:MFShellPathVelocity(drawnVelocity, source, target)
+                    completion:completion];
             } else if (current.grabActive) {
                 // Leave from where the finger let go, at the card's own speed.
                 [self.visualTransition updateTrackingSourcePose:[self interactiveShrinkSourcePoseForTarget:target]];
@@ -4013,6 +4085,7 @@ static NSString *MFSmallWindowInputContractName(
         @"releaseVelocity": @(interaction.releaseVelocity),
         @"released": @(interaction.ended),
         @"held": @(interaction.grabActive),
+        @"rebasedFromDrawnPose": @(rebased),
         @"systemCardHidden": @(interaction.systemCardHidden),
         @"trackingOnly": @YES
     }];

@@ -25,6 +25,8 @@
 @property (nonatomic, assign) double settlingOmega;
 @property (nonatomic, assign) NSUInteger settlingSequence;
 @property (nonatomic, copy) dispatch_block_t completion;
+@property (nonatomic, assign) MFSmallWindowTransitionPose previousAppliedPose;
+@property (nonatomic, assign) CFTimeInterval previousAppliedAt, lastAppliedAt;
 - (void)advanceAtTimestamp:(CFTimeInterval)timestamp;
 @end
 @implementation MFVisualTransitionTickTarget
@@ -43,7 +45,12 @@
 - (void)updateProgress:(double)progress {
     if(!self.active||!isfinite(progress))return;
     self.progress=fmin(fmax(progress,0),1);
+    MFSmallWindowTransitionPose previous=self.currentPose;
     self.currentPose=MFSmallWindowInterpolateTransitionPose(self.sourcePose,self.targetPose,self.progress);
+    CFTimeInterval now=CACurrentMediaTime();
+    if (MFSmallWindowTransitionPoseIsValid(previous) && now-self.lastAppliedAt>0.002) {
+        self.previousAppliedPose=previous;self.previousAppliedAt=self.lastAppliedAt;self.lastAppliedAt=now;
+    }
     [CATransaction begin];[CATransaction setDisableActions:YES];
     if(self.apply)self.apply(self.currentPose);
     [CATransaction commit];
@@ -114,6 +121,14 @@
         dispatch_block_t completion=self.completion;self.completion=nil;
         if(completion)completion();
     }
+}
+- (CGPoint)currentCenterVelocity {
+    double dt=self.lastAppliedAt-self.previousAppliedAt;
+    // Older than a few frames: the card is not moving under this driver.
+    if (self.previousAppliedAt<=0 || dt<=0 || dt>0.1 || CACurrentMediaTime()-self.lastAppliedAt>0.1 ||
+        !MFSmallWindowTransitionPoseIsValid(self.previousAppliedPose)) return CGPointZero;
+    return CGPointMake((self.currentPose.centerX-self.previousAppliedPose.centerX)/dt,
+                       (self.currentPose.centerY-self.previousAppliedPose.centerY)/dt);
 }
 - (MFSmallWindowTransitionPose)stopPreservingCurrentPose {
     [self.displayLink invalidate];self.displayLink=nil;self.completion=nil;self.active=NO;self.generation++;self.settlingSequence++;

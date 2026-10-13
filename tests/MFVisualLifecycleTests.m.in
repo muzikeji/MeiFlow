@@ -52,10 +52,12 @@
 - (CGPoint)grabVelocityAtTime:(CFTimeInterval)t;
 - (void)performLiveHandover;
 - (void)prepareLiveHandover;
-@property NSUInteger prepares;
+- (void)beginHandoverOffsetFromCenter:(CGPoint)center width:(CGFloat)width;
+@property NSUInteger prepares,rebases;
 @end
 @implementation MFSmallWindowInteractiveShrink
 - (void)prepareLiveHandover{self.prepares++;}
+- (void)beginHandoverOffsetFromCenter:(CGPoint)center width:(CGFloat)width{self.rebases++;self.heldCenter=center;self.heldWidth=width;}
 - (CGPoint)grabCenterAtTime:(CFTimeInterval)t{(void)t;return self.heldCenter;}
 - (CGFloat)grabWidthAtTime:(CFTimeInterval)t{(void)t;return self.heldWidth;}
 - (CGPoint)grabVelocityAtTime:(CFTimeInterval)t{(void)t;return self.heldVelocity;}
@@ -130,6 +132,11 @@ int main(int argc,const char**argv){@autoreleasepool{
  p.overlayWindow=[UIView new];p.overlayWindow.screen=[Screen new];p.overlayWindow.screen.fixedCoordinateSpace=[Space new];p.overlayWindow.rootViewController=[Controller new];p.overlayWindow.rootViewController.view=[UIView new];
  p.shellView=[UIView new];p.shellView.bounds=CGRectMake(0,0,259,585);p.shellView.layer.affineTransform=CGAffineTransformIdentity;
  p.contentCardView=[UIView new];p.contentCardView.bounds=p.contentCardView.frame=CGRectMake(0,0,259,561);p.contentCardView.layer.cornerRadius=18;
+ // Layer tree as UIKit builds it: window > shell > content card.
+ p.overlayWindow.layer.bounds=CGRectMake(0,0,393,852);[p.overlayWindow.layer addSublayer:p.shellView.layer];
+ p.shellView.layer.bounds=p.shellView.bounds;[p.shellView.layer addSublayer:p.contentCardView.layer];
+ p.contentCardView.layer.bounds=p.contentCardView.bounds;p.contentCardView.layer.position=CGPointMake(129.5,280.5);
+ p.contentCardView.window=p.overlayWindow;
  p.hostView=[UIView new];p.hostRevealed=YES;p.currentScale=.915;p.normalCenter=CGPointMake(202,405);
  p.quickSessionDockView=[Dock new];p.quickSessionDockView.hasRenderableItems=YES;p.lightweightSystemGestureRecognizer=[Gesture new];
  if([mode isEqual:@"taps"]){
@@ -171,6 +178,25 @@ int main(int argc,const char**argv){@autoreleasepool{
    [p.visualTransition advanceAtTimestamp:start+1.3];
    assert(fabs(p.visualTransition.currentPose.centerX-340)<.01&&fabs(p.visualTransition.currentPose.scale-.34)<.001);
    assert(fabs(p.contentCardView.layer.cornerRadius-18)<.01);
+   printf("PASS visual lifecycle %s\n",argv[1]);return 0;
+  }
+  if([mode isEqual:@"landed-reentry"]){
+   // 360 device recording: after the card landed, a layout reflow re-entered
+   // the preview and drew it back at its captured source for two frames.
+   MFSmallWindowInteractiveShrink *landed=p.interactiveShrink;
+   landed.systemCardHidden=YES;landed.ended=YES;landed.updateHandler();
+   [p.visualTransition advanceAtTimestamp:CACurrentMediaTime()+1.3];
+   MFSmallWindowTransitionPose rest=p.visualTransition.currentPose;assert(fabs(rest.centerX-340)<.01);
+   NSUInteger generation=p.visualTransition.generation;
+   assert([p beginInteractiveShrinkPreview]&&p.visualTransition.generation==generation&&"an unchanged landed preview is left alone");
+   // A changed target (safe area moved the Mini anchor) continues from the drawn card.
+   p.compactCenter=CGPointMake(340,130);
+   assert([p beginInteractiveShrinkPreview]&&landed.prepares==1&&"the replica hand-over is read only once");
+   assert(fabs(p.visualTransition.currentPose.centerX-rest.centerX)<.01&&fabs(p.visualTransition.currentPose.centerY-rest.centerY)<.01&&
+          "re-entry starts where the card is drawn, never at the captured source");
+   [p.visualTransition advanceAtTimestamp:CACurrentMediaTime()+1.3];
+   assert(MFSmallWindowTransitionPoseMatches(p.visualTransition.currentPose,p.interactiveShrinkPreviewTarget)&&
+          fabs(p.visualTransition.currentPose.centerY-rest.centerY-30)<.01&&"it then settles on the new anchor");
    printf("PASS visual lifecycle %s\n",argv[1]);return 0;
   }
   p.interactiveShrink.underlayReady=YES;p.interactiveShrink.ended=YES;p.interactiveShrink.updateHandler();
