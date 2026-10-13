@@ -3587,8 +3587,8 @@ static NSString *MFSmallWindowInputContractName(
         // The reflow wrote resting geometry to the model. A card in motion must
         // be redrawn at its in-flight pose in this same transaction, or that
         // resting pose shows for one frame (the 360 landing jump).
-        BOOL shrinkPreviewInFlight = self.interactiveShrinkPreviewOwner != nil &&
-            self.interactiveShrinkPreviewOwner == self.interactiveShrink && self.visualTransition.active;
+        BOOL shrinkPreviewInFlight = [self interactiveShrinkPreviewOwnsVisualTransition] &&
+            self.visualTransition.active;
         if((preserveLiveSource && self.interactiveShrink.sourceCaptured && !self.interactiveShrink.underlayReady) ||
            shrinkPreviewInFlight) {
             [self beginInteractiveShrinkPreview];
@@ -3873,6 +3873,15 @@ static NSString *MFSmallWindowInputContractName(
         return YES;
 }
 
+// The Full -> floating preview still drives the visible pose: no other
+// transition has begun on the driver since it started (landed counts).
+- (BOOL)interactiveShrinkPreviewOwnsVisualTransition {
+    return self.interactiveShrinkPreviewOwner != nil &&
+        self.interactiveShrinkPreviewOwner == self.interactiveShrink &&
+        self.visualTransition != nil &&
+        self.visualTransition.generation == self.interactiveShrinkPreviewGeneration;
+}
+
 // Shell pose that draws the content card centered at `center` (fixed space)
 // with visible `width`, using the current shell/card geometry.
 - (MFSmallWindowTransitionPose)shellPoseForCardCenter:(CGPoint)center width:(CGFloat)width
@@ -3999,6 +4008,9 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
     // Layout passes re-enter while the native source/underlay is joining. An
     // unchanged preview keeps its driver, in flight or landed.
     BOOL reentry = self.interactiveShrinkPreviewOwner == interaction;
+    // Once any other motion (white bar, role change, fullscreen) has taken the
+    // driver, this Full -> floating preview is over and never restarts.
+    if (reentry && ![self interactiveShrinkPreviewOwnsVisualTransition]) return NO;
     if (reentry && self.visualTransition.generation == self.interactiveShrinkPreviewGeneration &&
         CGSizeEqualToSize(self.interactiveShrinkPreviewContentSize,self.contentCardView.bounds.size) &&
         CGSizeEqualToSize(self.interactiveShrinkPreviewShellSize,self.shellView.bounds.size) &&

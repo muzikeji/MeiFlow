@@ -9,7 +9,7 @@ import sys
 r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Presentation/MFSmallWindowShellPresenter.m').read_text()
 def method(name):
  a=s.index(name,s.index('@implementation MFSmallWindowShellPresenter'));b=s.find('\n- (',a+2);return s[a:b if b>=0 else len(s)]
-body='\n'.join(method(n) for n in ['- (MFSmallWindowTransitionPose)visualPoseForCenter:', '- (MFSmallWindowTransitionPose)currentVisiblePose', '- (BOOL)shouldShowQuickSessionDock {','- (MFSmallWindowTransitionPose)shellPoseForCardCenter:', '- (MFSmallWindowTransitionPose)interactiveShrinkSourcePoseForTarget:', '- (BOOL)drawnContentCardCenter:', '- (void)rebaseInteractiveShrinkGrabOntoCardCenter:', '- (double)interactiveShrinkReleaseVelocityTowardPose:', '- (BOOL)beginInteractiveShrinkPreview {'])
+body='\n'.join(method(n) for n in ['- (MFSmallWindowTransitionPose)visualPoseForCenter:', '- (MFSmallWindowTransitionPose)currentVisiblePose', '- (BOOL)shouldShowQuickSessionDock {','- (BOOL)interactiveShrinkPreviewOwnsVisualTransition', '- (MFSmallWindowTransitionPose)shellPoseForCardCenter:', '- (MFSmallWindowTransitionPose)interactiveShrinkSourcePoseForTarget:', '- (BOOL)drawnContentCardCenter:', '- (void)rebaseInteractiveShrinkGrabOntoCardCenter:', '- (double)interactiveShrinkReleaseVelocityTowardPose:', '- (BOOL)beginInteractiveShrinkPreview {'])
 close=method('- (void)detachHostViewForRequest:');close=close[:close.index('    [self.frozenSnapshotView removeFromSuperview]')]+'}\n'
 out.write_text((r/'tests/MFVisualLifecycleTests.m.in').read_text().replace('/* METHODS */',body).replace('/* DETACH_PREFIX */',close))
 PY

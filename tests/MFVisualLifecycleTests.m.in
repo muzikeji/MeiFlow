@@ -195,8 +195,18 @@ int main(int argc,const char**argv){@autoreleasepool{
    assert(fabs(p.visualTransition.currentPose.centerX-rest.centerX)<.01&&fabs(p.visualTransition.currentPose.centerY-rest.centerY)<.01&&
           "re-entry starts where the card is drawn, never at the captured source");
    [p.visualTransition advanceAtTimestamp:CACurrentMediaTime()+1.3];
+   MFSmallWindowTransitionPose landedTarget=p.interactiveShrinkPreviewTarget;
    assert(MFSmallWindowTransitionPoseMatches(p.visualTransition.currentPose,p.interactiveShrinkPreviewTarget)&&
           fabs(p.visualTransition.currentPose.centerY-rest.centerY-30)<.01&&"it then settles on the new anchor");
+   // 361 regression: a later white-bar drag toward fullscreen owns the driver.
+   // Layout passes during it must never restart the finished shrink preview.
+   MFSmallWindowTransitionPose drag=landedTarget;drag.scale=1.2;
+   MFSmallWindowTransitionPose from=p.visualTransition.currentPose;
+   assert([p.visualTransition beginFromPose:from toPose:drag]);[p.visualTransition updateProgress:.5];
+   NSUInteger dragGeneration=p.visualTransition.generation;MFSmallWindowTransitionPose dragPose=p.visualTransition.currentPose;
+   p.compactCenter=CGPointMake(300,200);
+   assert(![p beginInteractiveShrinkPreview]&&"a finished shrink preview never takes the driver back");
+   assert(p.visualTransition.generation==dragGeneration&&MFSmallWindowTransitionPoseMatches(p.visualTransition.currentPose,dragPose));
    printf("PASS visual lifecycle %s\n",argv[1]);return 0;
   }
   p.interactiveShrink.underlayReady=YES;p.interactiveShrink.ended=YES;p.interactiveShrink.updateHandler();
