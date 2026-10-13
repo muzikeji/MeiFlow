@@ -20,5 +20,5 @@ block=lifecycle[a:b].strip().rstrip(';')
 out.write_text((root/'tests/MFFullscreenDeferredHandoffTests.m.in').read_text().replace('/* METHODS */','\n'.join(methods)).replace('/* BLOCK */',block).replace('/* REPLACEMENT */',replacement))
 PY
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics -I "$MF_ROOT/SmallWindow/Geometry" "$MF_TMP/test.m" "$MF_ROOT/SmallWindow/Geometry/MFSmallWindowTransitionGeometry.c" -lm -o "$MF_TMP/test"
-if [ "$#" -eq 0 ]; then set -- released-handoff replacement changed-source unresolved-source home-source; fi
+if [ "$#" -eq 0 ]; then set -- released-handoff takeover-interaction replacement changed-source unresolved-source home-source; fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done

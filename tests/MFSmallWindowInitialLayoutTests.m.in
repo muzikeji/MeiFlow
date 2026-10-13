@@ -35,12 +35,16 @@ static double MFShellAnimationDuration(double d){return d;}
 - (CGPoint)convertPoint:(CGPoint)p fromCoordinateSpace:(id)s;
 - (CGRect)convertRect:(CGRect)r toCoordinateSpace:(id)s;
 + (void)animateWithDuration:(double)d animations:(dispatch_block_t)block;
++ (void)animateWithDuration:(double)d delay:(double)t usingSpringWithDamping:(double)damping initialSpringVelocity:(double)v options:(NSUInteger)o animations:(dispatch_block_t)block completion:(void(^)(BOOL))completion;
 @end
+enum {UIViewAnimationOptionAllowUserInteraction=1<<1,UIViewAnimationOptionBeginFromCurrentState=1<<2};
 @implementation UIView
 - (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id)s{(void)s;return CGPointApplyAffineTransform(p,self.physical);}
 - (CGPoint)convertPoint:(CGPoint)p fromCoordinateSpace:(id)s{(void)s;return CGPointApplyAffineTransform(p,CGAffineTransformInvert(self.physical));}
 - (CGRect)convertRect:(CGRect)r toCoordinateSpace:(id)s{(void)s;return CGRectApplyAffineTransform(r,self.physical);}
 + (void)animateWithDuration:(double)d animations:(dispatch_block_t)block{(void)d;block();}
++ (void)animateWithDuration:(double)d delay:(double)t usingSpringWithDamping:(double)damping initialSpringVelocity:(double)v options:(NSUInteger)o animations:(dispatch_block_t)block completion:(void(^)(BOOL))completion{
+ (void)t;(void)v;(void)o;assert(damping==1.0&&d==MF_SMALL_WINDOW_MOTION_SETTLE_DURATION&&"settles share the critically damped motion spec");block();if(completion)completion(YES);}
 @end
 @interface VC:NSObject @property UIView *view; @end
 @implementation VC @end

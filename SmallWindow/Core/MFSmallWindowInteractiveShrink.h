@@ -18,8 +18,40 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) CGPoint sourceCenter;
 @property (nonatomic, assign) CGFloat sourceWidth;
 @property (nonatomic, assign) CGFloat sourceRotation;
+// Visible corner radius of the captured system card, in points (0: unknown).
+@property (nonatomic, assign) CGFloat sourceCornerRadius;
 @property (nonatomic, copy, nullable) void (^updateHandler)(void);
 - (BOOL)captureSourceView:(UIView *)view;
 - (void)publishProgress:(CGFloat)progress ended:(BOOL)ended cancelled:(BOOL)cancelled;
+
+// Grab model in fixed display coordinates, started at intent commit from the
+// captured system card. While the finger is down the card keeps its relation
+// to the finger and keeps shrinking at the rate the system card had; after
+// release it glides with the finger's velocity until the live window springs
+// it into place. One model drives both the takeover replica and the live
+// window, so their hand-over cannot move the card.
+@property (nonatomic, assign, readonly) BOOL grabActive;
+@property (nonatomic, assign, readonly) BOOL grabReleased;
+@property (nonatomic, weak, readonly, nullable) UIView *grabSourceView;
+- (BOOL)beginGrabWithSourceView:(UIView *)sourceView
+                fixedFingerPoint:(CGPoint)finger
+                    upwardTravel:(CGFloat)travel
+                       fullWidth:(CGFloat)fullWidth;
+- (void)updateGrabWithFixedFingerPoint:(CGPoint)finger
+                          upwardTravel:(CGFloat)travel
+                         fixedVelocity:(CGPoint)velocity;
+- (void)releaseGrabWithFixedVelocity:(CGPoint)velocity;
+- (void)endGrab;
+- (CGPoint)grabCenterAtTime:(CFTimeInterval)time;
+- (CGFloat)grabWidthAtTime:(CFTimeInterval)time;
+- (CGPoint)grabVelocityAtTime:(CFTimeInterval)time;
+
+// The visual takeover hid the cancelled system card, so nothing behind the
+// moving card can spring back into view before the Home underlay is ready.
+@property (nonatomic, assign) BOOL systemCardHidden;
+// Called once, in the same transaction in which the live window becomes the
+// visible card.
+@property (nonatomic, copy, nullable) void (^liveHandoverHandler)(void);
+- (void)performLiveHandover;
 @end
 NS_ASSUME_NONNULL_END

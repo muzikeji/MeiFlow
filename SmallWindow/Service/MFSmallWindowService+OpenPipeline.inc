@@ -658,6 +658,11 @@
           usesAnyBootstrapHandoff,
           usesAnyBootstrapHandoff || usesExactOwnerHandoff);
 
+    if (!usesExactOwnerHandoff) {
+        // Only the exact live hand-over adopts the takeover's card.
+        [[MFFullscreenShrinkTakeover sharedTakeover] cancelForBundleIdentifier:bundleIdentifier
+                                                                         reason:@"route-not-live-handoff"];
+    }
     if (usesWarmBootstrapHandoff) {
         [self.context.openTransaction advanceToState:
             MFSmallWindowOpenTransactionStateWaitingWorkspaceRelease
@@ -680,12 +685,23 @@
             self.context.interactiveShrink=move;
         }
         if (self.context.interactiveShrink != nil) {
+            MFSmallWindowInteractiveShrink *interaction = self.context.interactiveShrink;
             id sourceView = [[MFSceneOwnerHandoffController sharedController]
                 nativeSourceViewForExactScene:self.context.expectedDemotionScene];
-            BOOL captured = [self.context.interactiveShrink captureSourceView:sourceView];
+            // The commit-time capture is the pose the user last saw; SpringBoard
+            // is already springing its cancelled card back by now.
+            BOOL commitCapture = usesExactOwnerHandoff && interaction.grabActive &&
+                interaction.grabSourceView == sourceView;
+            if (!commitCapture && interaction.grabActive) {
+                [[MFFullscreenShrinkTakeover sharedTakeover] cancelForBundleIdentifier:bundleIdentifier
+                    reason:usesExactOwnerHandoff ? @"route-source-differs" : @"route-not-live-handoff"];
+                [interaction endGrab];
+            }
+            BOOL captured = commitCapture || [interaction captureSourceView:sourceView];
             [self recordReportEvent:@"fullscreen-source-geometry-captured"
                 details:@{@"captured":@(captured), @"sourceViewPresent":@(sourceView!=nil),
-                    @"captureFailureReason":self.context.interactiveShrink.captureFailureReason ?: @"",
+                    @"captureFailureReason":interaction.captureFailureReason ?: @"",
+                    @"commitTimeCapture":@(commitCapture),
                     @"exactOwnerHandoff":@(usesExactOwnerHandoff)} terminal:NO];
         }
         if (stageTargetBeforeSourceRelease) {

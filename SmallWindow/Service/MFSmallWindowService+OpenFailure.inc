@@ -1,4 +1,8 @@
 - (void)finishOpenTransactionWithFailureReason:(NSString *)reason {
+    // A failed open never leaves SpringBoard's own card hidden.
+    [[MFFullscreenShrinkTakeover sharedTakeover]
+        cancelForBundleIdentifier:self.context.bundleIdentifier
+                           reason:reason.length > 0 ? reason : @"open-failed"];
     if (self.context.openTransaction.isInFlight) {
         [self.context.openTransaction markFailedWithReason:
             (reason.length > 0 ? reason : @"unknown-open-failure")
@@ -139,6 +143,9 @@
                                     reason:(NSString *)reason
                                    details:(NSDictionary<NSString *, id> *)details
                          restoreFullscreen:(BOOL)restoreFullscreen {
+    [[MFFullscreenShrinkTakeover sharedTakeover]
+        cancelForBundleIdentifier:bundleIdentifier
+                           reason:reason.length > 0 ? reason : @"floating-open-aborted"];
     BOOL preserveExactApplicationTask =
         self.context.activeOpenUsesExactExistingScene ||
         self.context.workspaceRouteReacquiredDuringFloatingOpen;

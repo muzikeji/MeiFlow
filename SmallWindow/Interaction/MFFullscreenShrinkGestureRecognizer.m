@@ -456,6 +456,9 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
         : MFFullscreenShrinkTargetSideRight;
     self.intentCommitted = YES;
     self.committedIntentCount += 1;
+    MFFullscreenShrinkIntentWillCommitHandler willCommit =
+        self.intentWillCommitHandler;
+    if (willCommit != nil) willCommit(self);
     [self acquireSystemGestureDisableAssertion];
     [self emitEvent:@"fullscreen-shrink-intent-committed"
              details:@{

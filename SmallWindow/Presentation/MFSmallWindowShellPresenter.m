@@ -87,6 +87,18 @@ static NSTimeInterval MFShellAnimationDuration(NSTimeInterval duration) {
     return UIAccessibilityIsReduceMotionEnabled() ? 0.0 : duration;
 }
 
+// The physical display's own corner radius, so a card landing in fullscreen
+// meets the screen's corners instead of morphing to a square (0: unknown).
+static CGFloat MFShellDisplayCornerRadius(UIScreen *screen) {
+    SEL selector = NSSelectorFromString(@"_displayCornerRadius");
+    Method method = screen == nil ? NULL : class_getInstanceMethod(screen.class, selector);
+    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
+    if (types == NULL || strcmp(types, "d16@0:8") != 0) return 0;
+    double (*send)(id, SEL) = (void *)objc_msgSend;
+    double radius = send(screen, selector);
+    return isfinite(radius) && radius > 0 && radius < 200 ? radius : 0;
+}
+
 static CGFloat MFClamp(CGFloat value, CGFloat minimum, CGFloat maximum) {
     return MIN(MAX(value, minimum), maximum);
 }
@@ -247,6 +259,10 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
 @property (nonatomic, strong) MFWorkspaceVisualTransferMonitor *fullscreenTransferMonitor;
 @property (nonatomic, assign) CGRect fullscreenDisplayBounds;
 @property (nonatomic, assign) MFSmallWindowTransitionPose fullscreenReturnPose;
+// Chrome follows fullness only while the card moves to or from fullscreen.
+@property (nonatomic, assign) BOOL fullscreenChromeActive;
+@property (nonatomic, strong, nullable) UIView *fullscreenBackdropView;
+@property (nonatomic, strong, nullable) UIView *fullscreenFreezeFrameView;
 @property (nonatomic, weak) MFSmallWindowInteractiveShrink *interactiveShrinkPreviewOwner;
 @property (nonatomic, assign) MFSmallWindowTransitionPose interactiveShrinkPreviewSource, interactiveShrinkPreviewTarget;
 @property (nonatomic, assign) CGSize interactiveShrinkPreviewContentSize, interactiveShrinkPreviewShellSize;
@@ -384,6 +400,7 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
     self.shellView.center=[root convertPoint:CGPointMake(pose.centerX,pose.centerY) fromCoordinateSpace:fixed];
     self.shellView.transform=CGAffineTransformMake(x.x-origin.x,x.y-origin.y,y.x-origin.x,y.y-origin.y,0,0);
     self.shellView.alpha=pose.alpha;self.contentCardView.layer.cornerRadius=pose.cornerRadius;
+    [self applyMotionChromeForPose:pose];
     [self updateInteractionRegions];
 }
 
@@ -415,6 +432,7 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
                  completion:(dispatch_block_t)completion {
     MFSmallWindowTransitionPose target=[self visualPoseForCenter:center transform:[self shellTransformForScale:scale] alpha:alpha];
     if ([self continueWhiteBarTransitionToPose:target completion:completion]) return;
+    self.fullscreenChromeActive=NO;
     MFSmallWindowTransitionPose source=[self interruptVisualTransition];
     [self ensureVisualTransition];
     if (![self.visualTransition beginFromPose:source toPose:target]) {
@@ -445,8 +463,49 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
     // The content card remains curved during the Workspace handoff. The
     // system-owned fullscreen surface supplies its own screen clipping after
     // the floating shell has detached; forcing this value to zero creates the
-    // visible corner-to-square morph captured in the 330 video.
-    target.cornerRadius=MF_SMALL_WINDOW_CONTENT_CORNER_RADIUS;return target;
+    // visible corner-to-square morph captured in the 330 video. Landing on the
+    // display's own corner radius makes the card become the screen exactly.
+    CGFloat displayRadius=MFShellDisplayCornerRadius(screen);
+    target.cornerRadius=displayRadius>0 ? displayRadius/MAX(scale,0.01) : MF_SMALL_WINDOW_CONTENT_CORNER_RADIUS;
+    return target;
+}
+
+// Content scale at which the card fills the display (aspect fit).
+- (CGFloat)fullscreenContentScale {
+    CGRect display=(self.overlayWindow.screen ?: UIScreen.mainScreen).coordinateSpace.bounds;
+    CGSize content=self.contentCardView.bounds.size;
+    if(content.width<=0||content.height<=0)return 0;
+    return MIN(display.size.width/content.width,display.size.height/content.height);
+}
+
+// A card growing toward fullscreen sheds its floating shadow and lets what is
+// behind it recede; every other motion keeps the floating chrome.
+- (void)applyMotionChromeForPose:(MFSmallWindowTransitionPose)pose {
+    double fullness=self.fullscreenChromeActive ?
+        MFSmallWindowMotionFullness(pose.scale,self.currentScale,[self fullscreenContentScale]) : 0;
+    self.shellView.layer.shadowOpacity=MFSmallWindowMotionShadowOpacity(fullness);
+    self.fullscreenBackdropView.alpha=MFSmallWindowMotionBackdropAlpha(fullness);
+}
+
+// Keeps the last native frame beneath the live host while Workspace adopts the
+// Scene. Whichever presenter is drawing the App at a given frame, the
+// fullscreen canvas never exposes its empty card background.
+- (BOOL)armFullscreenFreezeFrame {
+    if(!self.liveFullscreenPresentation||self.hostView==nil||self.contentCardView==nil||
+       self.hostView.superview!=self.contentCardView)return NO;
+    [self.fullscreenFreezeFrameView removeFromSuperview];
+    UIView *frame=[self.hostView snapshotViewAfterScreenUpdates:NO];
+    if(frame==nil)return NO;
+    frame.userInteractionEnabled=NO;
+    frame.bounds=self.hostView.bounds;frame.center=self.hostView.center;frame.transform=self.hostView.transform;
+    [self.contentCardView insertSubview:frame belowSubview:self.hostView];
+    self.fullscreenFreezeFrameView=frame;
+    return YES;
+}
+
+- (void)clearFullscreenFreezeFrame {
+    [self.fullscreenFreezeFrameView removeFromSuperview];
+    self.fullscreenFreezeFrameView=nil;
 }
 
 - (BOOL)animateLiveContentToFullscreenWithCompletion:(dispatch_block_t)completion {
@@ -459,10 +518,11 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
     self.liveFullscreenPresentation=YES;self.fullscreenDisplayBounds=self.overlayWindow.screen.coordinateSpace.bounds;
     [self relinquishLightweightSystemInputOwnership];[self setPrimaryInteractionRegionsHidden:YES];
     self.quickSessionDockView.hidden=YES;
+    self.fullscreenChromeActive=YES;
     if ([self continueWhiteBarTransitionToPose:target completion:completion]) return YES;
     source=[self interruptVisualTransition];
     [self ensureVisualTransition];[self.visualTransition beginFromPose:source toPose:target];
-    [self.visualTransition settleToProgress:1 duration:MFShellAnimationDuration(.25) completion:completion];
+    [self.visualTransition settleToProgress:1 duration:MFShellAnimationDuration(MF_SMALL_WINDOW_MOTION_EXPAND_DURATION) completion:completion];
     return YES;
 }
 
@@ -502,6 +562,7 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
     [self.fullscreenTransferMonitor invalidate];
     self.fullscreenTransferMonitor = nil;
     self.fullscreenCanvasYielded=NO;
+    [self clearFullscreenFreezeFrame];
     if (self.overlayWindow && !self.systemSwitcherVisuallyOccluded) {
         self.overlayWindow.alpha=1;
         self.overlayWindow.userInteractionEnabled=YES;
@@ -512,7 +573,7 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
     target.cornerRadius=MF_SMALL_WINDOW_CONTENT_CORNER_RADIUS;
     [self ensureVisualTransition];
     if(![self.visualTransition beginFromPose:current toPose:target]){if(completion)completion();return;}
-    [self.visualTransition settleToProgress:1 duration:MFShellAnimationDuration(.25) completion:^{
+    [self.visualTransition settleToProgress:1 duration:MFShellAnimationDuration(MF_SMALL_WINDOW_MOTION_EXPAND_DURATION) completion:^{
         [self reconcileDisplayWorkspaceForReason:@"fullscreen-live-recovery"];
         [self updateInteractionRegions];if(completion)completion();
     }];
@@ -1296,8 +1357,14 @@ static NSString *MFSmallWindowInputContractName(
         [self updateQuickSessionDockVisibilityAndLayout];
     };
     if (animated && self.hostRevealed) {
-        [UIView animateWithDuration:MFShellAnimationDuration(0.18)
-                         animations:changes];
+        [UIView animateWithDuration:MFShellAnimationDuration(MF_SMALL_WINDOW_MOTION_SETTLE_DURATION)
+                              delay:0.0
+             usingSpringWithDamping:1.0
+              initialSpringVelocity:0.0
+                            options:UIViewAnimationOptionBeginFromCurrentState |
+                                UIViewAnimationOptionAllowUserInteraction
+                         animations:changes
+                         completion:nil];
     } else {
         changes();
     }
@@ -1461,6 +1528,7 @@ static NSString *MFSmallWindowInputContractName(
 - (BOOL)updateWhiteBarPreviewForGesture:(MFSystemLightweightGestureRecognizer *)gesture {
     BOOL fullscreen=gesture.whiteBarTranslation.y>=0;
     MFSmallWindowTransitionPose target;
+    if (fullscreen) self.fullscreenChromeActive=YES;
     if (fullscreen) {
         target=[self fullscreenTargetPose];
     } else {
@@ -2502,7 +2570,7 @@ static NSString *MFSmallWindowInputContractName(
         initWithFrame:CGRectMake(0.0, 0.0, shellWidth, shellHeight)];
     shell.backgroundColor = UIColor.clearColor;
     shell.layer.shadowColor = UIColor.blackColor.CGColor;
-    shell.layer.shadowOpacity = 0.30;
+    shell.layer.shadowOpacity = MF_SMALL_WINDOW_MOTION_SHADOW_OPACITY;
     shell.layer.shadowRadius = 18.0;
     shell.layer.shadowOffset = CGSizeMake(0.0, 8.0);
 
@@ -2643,6 +2711,14 @@ static NSString *MFSmallWindowInputContractName(
         [weakSelf presentQuickSessionBlacklistConfirmationForHandle:
             opaqueHandle];
     };
+    // Behind the card: what it covers recedes as it grows toward fullscreen.
+    UIView *fullscreenBackdrop = [[UIView alloc] initWithFrame:rootController.view.bounds];
+    fullscreenBackdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth |
+        UIViewAutoresizingFlexibleHeight;
+    fullscreenBackdrop.backgroundColor = UIColor.blackColor;
+    fullscreenBackdrop.alpha = 0.0;
+    fullscreenBackdrop.userInteractionEnabled = NO;
+    [rootController.view addSubview:fullscreenBackdrop];
     [rootController.view addSubview:shell];
     [rootController.view addSubview:topInteractionView];
     [rootController.view addSubview:bottomInteractionView];
@@ -2654,6 +2730,7 @@ static NSString *MFSmallWindowInputContractName(
     [rootController.view addSubview:quickSessionDock];
 
     self.overlayWindow = window;
+    self.fullscreenBackdropView = fullscreenBackdrop;
     self.shellView = shell;
     self.contentCardView = contentCard;
     self.bottomIndicatorView = bottomIndicator;
@@ -3056,7 +3133,7 @@ static NSString *MFSmallWindowInputContractName(
             MFSmallWindowTransitionPose target=[self fullscreenTargetPose];
             [self ensureVisualTransition];
             if([self.visualTransition beginFromPose:current toPose:target])
-                [self.visualTransition settleToProgress:1 duration:MFShellAnimationDuration(.20) completion:nil];
+                [self.visualTransition settleToProgress:1 duration:MFShellAnimationDuration(MF_SMALL_WINDOW_MOTION_SETTLE_DURATION) completion:nil];
         }
         return;
     }
@@ -3799,15 +3876,38 @@ static NSString *MFSmallWindowInputContractName(
 
 - (MFSmallWindowTransitionPose)interactiveShrinkSourcePoseForTarget:(MFSmallWindowTransitionPose)target {
     MFSmallWindowInteractiveShrink *interaction = self.interactiveShrink;
+    // A held card follows the finger on the shared grab model; otherwise the
+    // pose is the one captured from the system card.
+    CFTimeInterval now = CACurrentMediaTime();
+    BOOL held = interaction.grabActive;
+    CGPoint center = held ? [interaction grabCenterAtTime:now] : interaction.sourceCenter;
+    CGFloat width = held ? [interaction grabWidthAtTime:now] : interaction.sourceWidth;
     MFSmallWindowTransitionPose source = target;
-    source.scale = interaction.sourceWidth / MAX(1.0, self.contentCardView.bounds.size.width);
+    source.scale = width / MAX(1.0, self.contentCardView.bounds.size.width);
     source.rotation = interaction.sourceRotation;
     CGFloat dx=CGRectGetMidX(self.shellView.bounds)-CGRectGetMidX(self.contentCardView.frame);
     CGFloat dy=CGRectGetMidY(self.shellView.bounds)-CGRectGetMidY(self.contentCardView.frame);
-    source.centerX=interaction.sourceCenter.x+source.scale*(cos(source.rotation)*dx-sin(source.rotation)*dy);
-    source.centerY=interaction.sourceCenter.y+source.scale*(sin(source.rotation)*dx+cos(source.rotation)*dy);
-    source.cornerRadius=MF_SMALL_WINDOW_CONTENT_CORNER_RADIUS; source.alpha=1;
+    source.centerX=center.x+source.scale*(cos(source.rotation)*dx-sin(source.rotation)*dy);
+    source.centerY=center.y+source.scale*(sin(source.rotation)*dx+cos(source.rotation)*dy);
+    // Continue the system card's visible corner; the spring morphs it home.
+    CGFloat visibleRadius = interaction.sourceCornerRadius > 0 && interaction.sourceWidth > 0 ?
+        interaction.sourceCornerRadius * width / interaction.sourceWidth : 0;
+    source.cornerRadius = visibleRadius > 0 ? visibleRadius / MAX(0.01, source.scale) :
+        MF_SMALL_WINDOW_CONTENT_CORNER_RADIUS;
+    source.alpha=1;
     return source;
+}
+
+// The held card's own velocity along its path to `target`, in path fractions
+// per second, so the release spring leaves at the finger's speed. The driver
+// never runs a path backwards, so a throw away from Mini starts from rest.
+- (double)interactiveShrinkReleaseVelocityTowardPose:(MFSmallWindowTransitionPose)target {
+    CGPoint velocity = [self.interactiveShrink grabVelocityAtTime:CACurrentMediaTime()];
+    MFSmallWindowTransitionPose current = self.visualTransition.currentPose;
+    double dx = target.centerX - current.centerX, dy = target.centerY - current.centerY;
+    double distanceSquared = dx * dx + dy * dy;
+    if (!isfinite(velocity.x) || !isfinite(velocity.y) || distanceSquared < 1) return 0;
+    return fmax((velocity.x * dx + velocity.y * dy) / distanceSquared, 0);
 }
 
 - (BOOL)stagePreparedHostView:(UIView *)view forRequest:(MFSmallWindowRequest *)request error:(NSError **)error {
@@ -3851,18 +3951,22 @@ static NSString *MFSmallWindowInputContractName(
         transform:[self shellTransformForScale:scale] alpha:1];
     MFSmallWindowTransitionPose source = [self interactiveShrinkSourcePoseForTarget:target];
     // Layout callbacks can repeat while the native source/underlay is joining.
-    // An unchanged preview keeps its original driver and its original round target.
+    // An unchanged preview keeps its original driver and its original round
+    // target; a held card's source moves with the finger and is not identity.
     if (self.interactiveShrinkPreviewOwner == interaction && self.visualTransition.active &&
         self.visualTransition.generation == self.interactiveShrinkPreviewGeneration &&
         CGSizeEqualToSize(self.interactiveShrinkPreviewContentSize,self.contentCardView.bounds.size) &&
         CGSizeEqualToSize(self.interactiveShrinkPreviewShellSize,self.shellView.bounds.size) &&
-        MFSmallWindowTransitionPoseMatches(source,self.interactiveShrinkPreviewSource) &&
+        (interaction.grabActive || MFSmallWindowTransitionPoseMatches(source,self.interactiveShrinkPreviewSource)) &&
         MFSmallWindowTransitionPoseMatches(target,self.interactiveShrinkPreviewTarget)) return YES;
     [self interruptVisualTransition];
     self.shellView.hidden=NO; self.hostView.hidden=NO;
     self.hostRevealed=YES; self.clientLayerRevealAuthorized=YES;
     [self ensureVisualTransition];
     [self.visualTransition beginFromPose:source toPose:target];
+    // The takeover's replica of this card leaves in the same transaction in
+    // which the live card first draws: there is one card on screen throughout.
+    [interaction performLiveHandover];
     NSUInteger visualGeneration=self.visualTransition.generation;
     self.interactiveShrinkPreviewOwner=interaction;
     self.interactiveShrinkPreviewGeneration=visualGeneration;
@@ -3878,7 +3982,9 @@ static NSString *MFSmallWindowInputContractName(
             current.updateHandler=nil;
             return;
         }
-        if(!current.underlayReady)return;
+        // Until Home is the underlay, the card leaves its source only when the
+        // takeover hid SpringBoard's cancelled card behind it.
+        if(!current.underlayReady && !current.systemCardHidden)return;
         if (current.ended || current.cancelled) {
             current.updateHandler=nil;
             dispatch_block_t completion=^{
@@ -3889,11 +3995,19 @@ static NSString *MFSmallWindowInputContractName(
             };
             if (UIAccessibilityIsReduceMotionEnabled()) {
                 [self.visualTransition settleToProgress:1 duration:0 completion:completion];
+            } else if (current.grabActive) {
+                // Leave from where the finger let go, at the card's own speed.
+                [self.visualTransition updateTrackingSourcePose:[self interactiveShrinkSourcePoseForTarget:target]];
+                [self.visualTransition springToProgress:1
+                    initialVelocity:[self interactiveShrinkReleaseVelocityTowardPose:target]
+                    completion:completion];
             } else {
                 [self.visualTransition springToProgress:1
                     initialVelocity:current.releaseVelocity / MAX(0.01,1-current.sourceProgress)
                     completion:completion];
             }
+        } else if (current.grabActive) {
+            [self.visualTransition updateTrackingSourcePose:[self interactiveShrinkSourcePoseForTarget:target]];
         } else {
             [self.visualTransition updateProgress:(current.progress-current.sourceProgress) / MAX(0.01,1-current.sourceProgress)];
         }
@@ -3905,6 +4019,8 @@ static NSString *MFSmallWindowInputContractName(
         @"progress": @(interaction.progress),
         @"releaseVelocity": @(interaction.releaseVelocity),
         @"released": @(interaction.ended),
+        @"held": @(interaction.grabActive),
+        @"systemCardHidden": @(interaction.systemCardHidden),
         @"trackingOnly": @YES
     }];
     return YES;
@@ -4001,10 +4117,10 @@ static NSString *MFSmallWindowInputContractName(
     self.shellView.hidden = NO;
     self.shellView.transform = [self shellTransformForScale:
         targetScale * (self.initialRevealPreservesGeometry ? 1.0 : 0.92)];
-    [UIView animateWithDuration:MFShellAnimationDuration(0.24)
+    [UIView animateWithDuration:MFShellAnimationDuration(MF_SMALL_WINDOW_MOTION_ROLE_DURATION)
                           delay:0.0
-         usingSpringWithDamping:0.82
-          initialSpringVelocity:0.25
+         usingSpringWithDamping:1.0
+          initialSpringVelocity:0.0
                         options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
                      animations:^{
         self.shellView.alpha = 1.0;
@@ -4304,7 +4420,7 @@ static NSString *MFSmallWindowInputContractName(
     if (self.hostRevealed) {
         CGFloat releaseVelocity = self.lastLightweightDirectedVelocity;
         [self animateLiveToCenter:self.compactCenter scale:miniRoleScale alpha:1.0
-                         duration:0.25 initialVelocity:releaseVelocity completion:nil];
+                         duration:MF_SMALL_WINDOW_MOTION_ROLE_DURATION initialVelocity:releaseVelocity completion:nil];
         self.lastLightweightDirectedVelocity = 0;
     } else {
         // Initial Mini is staged before the first live client layer. Keep the
@@ -4366,8 +4482,8 @@ static NSString *MFSmallWindowInputContractName(
     self.edgeHiddenControl.userInteractionEnabled=NO;
     [self setPrimaryInteractionRegionsHidden:YES];
     [self updateInputOwnership];
-    [UIView animateWithDuration:MFShellAnimationDuration(0.22) animations:^{ self.edgeHiddenCapsuleView.alpha=0; }];
-    [self animateLiveToCenter:self.compactCenter scale:miniRoleScale alpha:1 duration:0.22 completion:^{
+    [UIView animateWithDuration:MFShellAnimationDuration(MF_SMALL_WINDOW_MOTION_FADE_DURATION) animations:^{ self.edgeHiddenCapsuleView.alpha=0; }];
+    [self animateLiveToCenter:self.compactCenter scale:miniRoleScale alpha:1 duration:MF_SMALL_WINDOW_MOTION_ROLE_DURATION completion:^{
         if(self.presentationTransitionGeneration!=generation)return;
         self.edgeHiddenControl.hidden=YES;self.edgeHiddenControl.alpha=1;
         self.edgeHiddenCapsuleView.alpha=1;
@@ -4412,7 +4528,7 @@ static NSString *MFSmallWindowInputContractName(
     // not from a later animation completion.
     [self updateInteractionRegions];
     [self applyVisualPose:visibleSource];
-    [self animateLiveToCenter:restoredCenter scale:self.currentScale alpha:1.0 duration:0.27 completion:^{
+    [self animateLiveToCenter:restoredCenter scale:self.currentScale alpha:1.0 duration:MF_SMALL_WINDOW_MOTION_ROLE_DURATION completion:^{
         if (self.presentationTransitionGeneration == generation) [self updateInteractionRegions];
     }];
     self.lastInteraction = @"restored";
@@ -4459,8 +4575,8 @@ static NSString *MFSmallWindowInputContractName(
     CGFloat halfWidth=self.shellView.bounds.size.width*hiddenScale*0.5;
     physical.x=hideLeft ? -halfWidth : CGRectGetMaxX(bounds)+halfWidth;
     CGPoint outside=MFSmallWindowViewPointForPhysicalPoint(self.overlayWindow.rootViewController.view,physical);
-    [UIView animateWithDuration:MFShellAnimationDuration(0.24) animations:^{ self.edgeHiddenCapsuleView.alpha=1; }];
-    [self animateLiveToCenter:outside scale:hiddenScale alpha:1 duration:0.24 completion:^{
+    [UIView animateWithDuration:MFShellAnimationDuration(MF_SMALL_WINDOW_MOTION_FADE_DURATION) animations:^{ self.edgeHiddenCapsuleView.alpha=1; }];
+    [self animateLiveToCenter:outside scale:hiddenScale alpha:1 duration:MF_SMALL_WINDOW_MOTION_ROLE_DURATION completion:^{
         if(self.presentationTransitionGeneration==generation && self.edgeHidden) self.shellView.hidden=YES;
     }];
     self.lastInteraction = hideLeft ? @"edge-hidden-left" : @"edge-hidden-right";
@@ -4477,7 +4593,7 @@ static NSString *MFSmallWindowInputContractName(
     [self relinquishMiniSystemInputOwnership];[self relinquishLightweightSystemInputOwnership];
     [self ensureVisualTransition];
     if(![self.visualTransition beginFromPose:source toPose:target]){if(completion)completion();return;}
-    [self.visualTransition settleToProgress:1 duration:MFShellAnimationDuration(0.16) completion:completion];
+    [self.visualTransition settleToProgress:1 duration:MFShellAnimationDuration(MF_SMALL_WINDOW_MOTION_FADE_DURATION) completion:completion];
 }
 
 - (void)detachHostViewForRequest:(MFSmallWindowRequest *)request {
@@ -4719,9 +4835,16 @@ static NSString *MFSmallWindowInputContractName(
         self.restoreMinimizedRequestHandler();
         return;
     }
-    [UIView animateWithDuration:MFShellAnimationDuration(0.16) animations:^{
+    [UIView animateWithDuration:MFShellAnimationDuration(MF_SMALL_WINDOW_MOTION_SETTLE_DURATION)
+                          delay:0.0
+         usingSpringWithDamping:1.0
+          initialSpringVelocity:0.0
+                        options:UIViewAnimationOptionBeginFromCurrentState |
+                            UIViewAnimationOptionAllowUserInteraction
+                     animations:^{
         self.edgeHiddenControl.center = MFSmallWindowViewPointForPhysicalPoint(self.overlayWindow.rootViewController.view,self.edgeHiddenDragStartCenter);
-    }];
+    }
+                     completion:nil];
     self.lastInteraction = @"edge-hidden-inward-drag-cancelled";
     [self schedulePendingContentLayout];
 }
@@ -4826,9 +4949,8 @@ static NSString *MFSmallWindowInputContractName(
         CGPoint anchor = [self compactCenterForLeft:self.compactOnLeft
             preferredPhysicalY:self.compactDragStartCenter.y];
         self.compactCenter = anchor;
-        [UIView animateWithDuration:MFShellAnimationDuration(0.18) animations:^{
-            self.shellView.center = anchor;
-        }];
+        [self animateLiveToCenter:anchor scale:self.presentationGeometry.miniRoleScale alpha:1.0
+                         duration:MF_SMALL_WINDOW_MOTION_SETTLE_DURATION completion:nil];
         self.lastInteraction = @"mini-system-owner-cancelled";
         [self emitInteractionEvent:self.lastInteraction details:@{
             @"targetIdentity": identity,
@@ -4902,7 +5024,7 @@ static NSString *MFSmallWindowInputContractName(
     self.compactOnLeft = targetLeft;
     self.persistedCompactSideValid = YES;
     self.compactCenter = anchor;
-    [self animateLiveToCenter:anchor scale:self.presentationGeometry.miniRoleScale alpha:1.0 duration:0.18 completion:nil];
+    [self animateLiveToCenter:anchor scale:self.presentationGeometry.miniRoleScale alpha:1.0 duration:MF_SMALL_WINDOW_MOTION_SETTLE_DURATION completion:nil];
     self.lastInteraction = targetLeft
         ? @"mini-settled-left" : @"mini-settled-right";
     [self emitInteractionEvent:self.lastInteraction details:@{
@@ -4944,7 +5066,7 @@ static NSString *MFSmallWindowInputContractName(
         return;
     }
     if (gesture.state == UIGestureRecognizerStateCancelled) {
-        [self animateLiveToCenter:self.normalCenter scale:self.currentScale alpha:1 duration:0.18 completion:nil];
+        [self animateLiveToCenter:self.normalCenter scale:self.currentScale alpha:1 duration:MF_SMALL_WINDOW_MOTION_SETTLE_DURATION completion:nil];
         self.lastInteraction = @"lightweight-top-drag-cancelled";
         [self updateInteractionRegions];
         [self emitInteractionEvent:self.lastInteraction details:@{}];
@@ -4952,7 +5074,7 @@ static NSString *MFSmallWindowInputContractName(
     }
     CGPoint clamped = [self clampedCenter:self.shellView.center
                                      scale:self.currentScale];
-    [self animateLiveToCenter:clamped scale:self.currentScale alpha:1 duration:0.18 completion:nil];
+    [self animateLiveToCenter:clamped scale:self.currentScale alpha:1 duration:MF_SMALL_WINDOW_MOTION_SETTLE_DURATION completion:nil];
     self.normalCenter = clamped;
     self.lastInteraction = @"lightweight-top-drag-moved";
     [self updateInteractionRegions];
@@ -5021,7 +5143,7 @@ static NSString *MFSmallWindowInputContractName(
     }
     if (gesture.state == UIGestureRecognizerStateCancelled) {
         self.currentScale = self.resizeStartScale;
-        [self animateLiveToCenter:self.resizeStartCenter scale:self.resizeStartScale alpha:1 duration:0.18 completion:nil];
+        [self animateLiveToCenter:self.resizeStartCenter scale:self.resizeStartScale alpha:1 duration:MF_SMALL_WINDOW_MOTION_SETTLE_DURATION completion:nil];
         self.lastInteraction = @"lightweight-corner-resize-cancelled";
     } else {
         CGPoint clamped = [self clampedCenter:self.shellView.center

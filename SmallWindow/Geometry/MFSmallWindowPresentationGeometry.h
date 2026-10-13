@@ -2,6 +2,8 @@
 #define MF_SMALL_WINDOW_PRESENTATION_GEOMETRY_H
 
 #include "MFSmallWindowGeometryTypes.h"
+// Motion is the time half of the presentation contract.
+#include "MFSmallWindowMotion.h"
 
 typedef struct {
     bool valid;

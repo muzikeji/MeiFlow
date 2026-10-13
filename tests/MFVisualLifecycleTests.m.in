@@ -38,12 +38,26 @@
 @implementation Dock @end
 @interface MFSmallWindowInteractiveShrink:NSObject
 @property BOOL sourceCaptured,underlayReady,ended,cancelled;
-@property double sourceWidth,sourceRotation,sourceProgress,progress;
+@property double sourceWidth,sourceRotation,sourceProgress,progress,sourceCornerRadius;
 @property double releaseVelocity;
 @property CGPoint sourceCenter;
 @property(copy) dispatch_block_t updateHandler;
+// Grab model double: the held card's pose is set directly by the test.
+@property BOOL grabActive,grabReleased,systemCardHidden;
+@property CGPoint heldCenter,heldVelocity;
+@property double heldWidth;
+@property NSUInteger handovers;
+- (CGPoint)grabCenterAtTime:(CFTimeInterval)t;
+- (CGFloat)grabWidthAtTime:(CFTimeInterval)t;
+- (CGPoint)grabVelocityAtTime:(CFTimeInterval)t;
+- (void)performLiveHandover;
 @end
-@implementation MFSmallWindowInteractiveShrink @end
+@implementation MFSmallWindowInteractiveShrink
+- (CGPoint)grabCenterAtTime:(CFTimeInterval)t{(void)t;return self.heldCenter;}
+- (CGFloat)grabWidthAtTime:(CFTimeInterval)t{(void)t;return self.heldWidth;}
+- (CGPoint)grabVelocityAtTime:(CFTimeInterval)t{(void)t;return self.heldVelocity;}
+- (void)performLiveHandover{self.handovers++;}
+@end
 @protocol MFHostedSceneSession <NSObject>
 @property (readonly) UIView *hostView;
 @end
@@ -136,6 +150,25 @@ int main(int argc,const char**argv){@autoreleasepool{
   assert(p.contentCardView.layer.cornerRadius==18);
   assert([p beginInteractiveShrinkPreview]);
   if([mode isEqual:@"repeated-preview"])assert(p.visualTransition.generation==g);
+  if([mode isEqual:@"held-handover"]){
+   // The takeover hid SpringBoard's card: the held card follows the finger
+   // before Home is ready, then leaves with the finger's own velocity.
+   MFSmallWindowInteractiveShrink *held=p.interactiveShrink;
+   assert(held.handovers==1&&"the replica leaves in the live card's first transaction");
+   held.grabActive=YES;held.systemCardHidden=YES;held.sourceCornerRadius=27;
+   held.heldCenter=CGPointMake(250,300);held.heldWidth=200;held.updateHandler();
+   assert(fabs(p.visualTransition.currentPose.scale-200.0/259.0)<.001&&fabs(p.visualTransition.currentPose.centerX-250)<1.5);
+   assert(fabs(p.contentCardView.layer.cornerRadius*p.visualTransition.currentPose.scale-27*200.0/393.0)<.01&&"visible corner continues the system card");
+   assert(!p.visualTransition.isActive||p.visualTransition.progress==0);
+   held.heldVelocity=CGPointMake(400,-800);held.grabReleased=YES;held.ended=YES;held.updateHandler();
+   CFTimeInterval start=CACurrentMediaTime();
+   [p.visualTransition advanceAtTimestamp:start+.004];
+   assert(p.visualTransition.progress>0&&"release moves immediately toward Mini");
+   [p.visualTransition advanceAtTimestamp:start+1.3];
+   assert(fabs(p.visualTransition.currentPose.centerX-340)<.01&&fabs(p.visualTransition.currentPose.scale-.34)<.001);
+   assert(fabs(p.contentCardView.layer.cornerRadius-18)<.01);
+   printf("PASS visual lifecycle %s\n",argv[1]);return 0;
+  }
   p.interactiveShrink.underlayReady=YES;p.interactiveShrink.ended=YES;p.interactiveShrink.updateHandler();
   [p.visualTransition advanceAtTimestamp:CACurrentMediaTime()+1];assert(fabs(p.contentCardView.layer.cornerRadius-18)<.01);
   // A subsequent normal-role target must remain round even after a fullscreen pose.

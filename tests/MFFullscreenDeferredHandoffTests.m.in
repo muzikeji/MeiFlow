@@ -28,11 +28,33 @@ static NSString *MFSmallWindowOptionalRequestIdentifier(NSString *value){return 
 @property CGFloat progress;
 @property BOOL ended,cancelled;
 @property CGFloat releaseVelocity;
+@property BOOL grabActive,grabReleased;
+@property NSUInteger grabUpdates;
 - (void)publishProgress:(CGFloat)p ended:(BOOL)e cancelled:(BOOL)c;
+- (void)updateGrabWithFixedFingerPoint:(CGPoint)f upwardTravel:(CGFloat)t fixedVelocity:(CGPoint)v;
+- (void)releaseGrabWithFixedVelocity:(CGPoint)v;
 @end
 @implementation MFSmallWindowInteractiveShrink
 - (void)publishProgress:(CGFloat)p ended:(BOOL)e cancelled:(BOOL)c{if(self.ended||self.cancelled)return;self.progress=p;self.ended=e;self.cancelled=c;}
+- (void)updateGrabWithFixedFingerPoint:(CGPoint)f upwardTravel:(CGFloat)t fixedVelocity:(CGPoint)v{(void)f;(void)t;(void)v;assert(!self.ended&&"grab updates precede the terminal publish");self.grabUpdates++;}
+- (void)releaseGrabWithFixedVelocity:(CGPoint)v{(void)v;self.grabReleased=YES;}
 @end
+// The takeover owns the interaction captured at intent commit.
+@interface MFFullscreenShrinkTakeover:NSObject
+@property MFSmallWindowInteractiveShrink *committed;
+@property(weak) id recognizer;
+@property NSUInteger sequence;
++ (instancetype)sharedTakeover;
+@property NSUInteger cancels;
+- (MFSmallWindowInteractiveShrink*)interactionForRecognizer:(id)r intentSequence:(NSUInteger)s;
+- (void)cancelForBundleIdentifier:(NSString*)b reason:(NSString*)r;
+@end
+@implementation MFFullscreenShrinkTakeover
++ (instancetype)sharedTakeover{static MFFullscreenShrinkTakeover*t;if(!t)t=[self new];return t;}
+- (MFSmallWindowInteractiveShrink*)interactionForRecognizer:(id)r intentSequence:(NSUInteger)s{return r==self.recognizer&&s==self.sequence?self.committed:nil;}
+- (void)cancelForBundleIdentifier:(NSString*)b reason:(NSString*)r{assert([b isEqual:@"A"]&&r.length>0);self.cancels++;}
+@end
+static void MFFullscreenShrinkFixedFingerSample(MFFullscreenShrinkGestureRecognizer *g,CGPoint *f,CGPoint *v){(void)g;if(f)*f=CGPointZero;if(v)*v=CGPointZero;}
 @interface MFSmallWindowSessionRecord:NSObject
 @property NSString *bundleIdentifier;
 @end
@@ -74,8 +96,15 @@ static NSString *MFSmallWindowOptionalRequestIdentifier(NSString *value){return 
 int main(int argc,const char**argv){@autoreleasepool{
  assert(argc==2);NSString *mode=@(argv[1]);Service*s=[Service new];s.routerMode=YES;s.blocked=YES;s.pendingOpenRequests=[NSMutableArray array];
  MFFullscreenShrinkGestureRecognizer*g=[MFFullscreenShrinkGestureRecognizer new];g.intentCommitted=YES;g.intentSequence=1;g.latchedBundleIdentifier=@"A";g.displayBounds=CGRectMake(0,0,393,852);g.displayStartPoint=CGPointMake(200,840);g.displayTranslation=CGPointMake(100,-400);g.state=UIGestureRecognizerStateBegan;
+ MFSmallWindowInteractiveShrink *committed=nil;
+ if([mode isEqual:@"takeover-interaction"]){
+  committed=[MFSmallWindowInteractiveShrink new];committed.grabActive=YES;
+  MFFullscreenShrinkTakeover*t=[MFFullscreenShrinkTakeover sharedTakeover];t.committed=committed;t.recognizer=g;t.sequence=1;
+ }
  [s deliver:g];assert(s.pendingOpenRequests.count==1&&s.opens==0);MFSmallWindowInteractiveShrink *original=s.interactiveShrink;
+ if(committed)assert(original==committed&&[original.bundleIdentifier isEqual:@"A"]&&original.grabUpdates==1&&"the commit-time takeover interaction is the one routed");
  g.state=UIGestureRecognizerStateEnded;[s deliver:g];assert(original.ended&&s.interactiveShrink==nil);
+ if(committed)assert(committed.grabReleased&&committed.grabUpdates==2);
  s.blocked=NO;
  if([mode isEqual:@"replacement"]){
   [s.pendingOpenRequests removeAllObjects];s.pendingInitialMiniBundleIdentifier=@"A";s.pendingInitialMiniAnchorSide=MFSmallWindowMiniAnchorSideRight;s.interactiveShrink=original;
@@ -91,7 +120,8 @@ int main(int argc,const char**argv){@autoreleasepool{
  else if([mode isEqual:@"unresolved-source"])frontmostState=MFFrontmostApplicationResolutionStateUnresolved;
  else if([mode isEqual:@"home-source"]){frontmostState=MFFrontmostApplicationResolutionStateSpringBoard;frontmost=@"com.apple.springboard";}
  [s drainPendingRouterRequest];
- if([mode isEqual:@"released-handoff"]){assert(s.opens==1&&s.acceptedInteraction==original&&s.acceptedInteraction.ended);assert(s.interactiveShrink==nil);}
- else assert(s.opens==0&&s.pendingInitialMiniBundleIdentifier==nil&&s.pendingOpenRequests.count==0);
+ if([mode isEqual:@"released-handoff"]||[mode isEqual:@"takeover-interaction"]){assert(s.opens==1&&s.acceptedInteraction==original&&s.acceptedInteraction.ended);assert(s.interactiveShrink==nil);}
+ else assert(s.opens==0&&s.pendingInitialMiniBundleIdentifier==nil&&s.pendingOpenRequests.count==0&&
+  [MFFullscreenShrinkTakeover sharedTakeover].cancels==1&&"a dropped shrink returns SpringBoard's card at once");
  printf("PASS deferred fullscreen handoff %s\n",argv[1]);
 }}

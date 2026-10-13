@@ -168,6 +168,11 @@
 - (void)issueFullscreenWorkspaceForCoordinator:(MFSmallWindowCoordinator *)coordinator
                                    transaction:(MFWorkspaceHandoffTransaction *)transaction {
     NSString *bundleIdentifier = coordinator.activeRequest.bundleIdentifier;
+    // Workspace may take the App layers a few frames before its own canvas is
+    // drawable; the frozen last frame covers that gap (no black flash).
+    BOOL freezeFrameArmed = [self.context.presenter armFullscreenFreezeFrame];
+    NSLog(@"[MeiFlow] small-window fullscreen stage=freeze-frame-armed-v357 bundle=%@ armed=%d",
+          bundleIdentifier ?: @"", freezeFrameArmed);
     [transaction markRequestIssued];
     self.context.workspaceOpenGeneration += 1;
     NSUInteger openGeneration = self.context.workspaceOpenGeneration;

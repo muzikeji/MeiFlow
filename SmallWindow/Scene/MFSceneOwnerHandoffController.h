@@ -3,6 +3,8 @@
 #import <objc/runtime.h>
 #endif
 
+@class UIView;
+
 NS_ASSUME_NONNULL_BEGIN
 
 typedef void (^MFSceneOwnerHandoffObservationBlock)(
@@ -74,6 +76,10 @@ typedef void (^MFSceneOwnerHandoffObservationBlock)(
 // fresh native view/layer evidence. Does not synthesize a setter or getter readback.
 - (BOOL)refreshSourceForExactScene:(id)scene;
 - (id)nativeSourceViewForExactScene:(id)scene;
+// Read-only, from the existing setter shadow: the presentation view of the one
+// SpringBoard application presenter currently showing `bundleIdentifier`. A
+// visual reference for the Full -> floating takeover, never a handoff identity.
+- (nullable UIView *)systemPresentationViewForBundleIdentifier:(NSString *)bundleIdentifier;
 // Read the existing setter shadow only. No preparation, activation or new map.
 - (nullable id)currentNativePresenterForExactScene:(id)scene
                               excludingPresenter:(nullable id)sourcePresenter;

@@ -15,6 +15,13 @@ typedef void (^MFFullscreenShrinkInteractionHandler)(
     NSString *event,
     NSDictionary<NSString *, id> *details
 );
+@class MFFullscreenShrinkGestureRecognizer;
+// Runs once per intent, after the target side is latched and immediately
+// before the system-gesture assertion cancels SpringBoard's Home gesture: the
+// last moment the system card still sits exactly under the finger.
+typedef void (^MFFullscreenShrinkIntentWillCommitHandler)(
+    MFFullscreenShrinkGestureRecognizer *gesture
+);
 
 // Direct Fullscreen -> Mini recognizer in physical display coordinates. Unlike the bottom-corner launcher
 // recognizer, this object deliberately remains Possible without a system-
@@ -29,6 +36,8 @@ typedef void (^MFFullscreenShrinkInteractionHandler)(
     targetBundleProvider;
 @property (nonatomic, copy, nullable) MFFullscreenShrinkInteractionHandler
     interactionEventHandler;
+@property (nonatomic, copy, nullable) MFFullscreenShrinkIntentWillCommitHandler
+    intentWillCommitHandler;
 @property (nonatomic, copy, readonly) NSString *latchedBundleIdentifier;
 @property (nonatomic, assign, readonly) MFFullscreenShrinkTargetSide
     targetSide;

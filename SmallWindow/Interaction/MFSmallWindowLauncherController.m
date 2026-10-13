@@ -747,6 +747,12 @@ static BOOL MFLauncherPandaDisplayGeometry(
     ) {
         [weakSelf emitInteractionEvent:event details:details];
     };
+    recognizer.intentWillCommitHandler = ^(MFFullscreenShrinkGestureRecognizer *gesture) {
+        __strong typeof(weakSelf) self = weakSelf;
+        if (gesture == self.fullscreenShrinkPan && self.fullscreenShrinkIntentWillCommitHandler) {
+            self.fullscreenShrinkIntentWillCommitHandler(gesture);
+        }
+    };
     NSDictionary<NSString *, id> *registrationDetails = nil;
     BOOL registered = MFRegisterSystemGlobalGestureRecognizer(
         recognizer, &registrationDetails);

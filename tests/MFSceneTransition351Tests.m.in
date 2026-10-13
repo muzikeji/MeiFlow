@@ -29,15 +29,62 @@
 @implementation UIWindow
 - (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id<UICoordinateSpace>)space {(void)space;return p;}
 @end
+static CFTimeInterval const MFInteractiveShrinkGlideTau = 0.10;
+static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
 @interface Capture:NSObject
 @property CGFloat progress,sourceProgress,sourceWidth,sourceRotation;
 @property CGPoint sourceCenter;
 @property BOOL sourceCaptured;
 @property(copy) NSString *captureFailureReason;
+// Grab model state, as declared by the production class extension.
+@property BOOL grabActive,grabReleased;
+@property(weak) UIView *grabSourceView;
+@property CGPoint grabStartFinger,grabStartCenter,grabFinger,grabVelocity;
+@property CGFloat grabFullWidth,grabStartScale,grabScaleRate,grabStartTravel,grabTravel;
+@property CGPoint glideCenter,glideVelocity;
+@property CGFloat glideWidth;
+@property CFTimeInterval glideStartedAt;
+@property(copy) void (^liveHandoverHandler)(void);
 @end
 @implementation Capture
 /* CAPTURE */
 @end
+static void near(double a,double b,double e){assert(fabs(a-b)<e);}
+// The commit-time card is kept exactly; it then follows the finger, keeps the
+// system card's shrink rate, and glides on release with decaying velocity.
+static void GrabModel(UIView *source){
+ Capture*c=[Capture new];source.layer.position=CGPointMake(196.5,426);source.layer.affineTransform=CGAffineTransformMakeScale(.6,.6);
+ assert([c captureSourceView:source]);near(c.sourceWidth,393*.6,.001);
+ CGPoint finger=CGPointMake(230,640);
+ assert([c beginGrabWithSourceView:source fixedFingerPoint:finger upwardTravel:200 fullWidth:393]&&c.grabActive);
+ CFTimeInterval now=CACurrentMediaTime();
+ near([c grabCenterAtTime:now].x,196.5,.001);near([c grabCenterAtTime:now].y,426,.001);near([c grabWidthAtTime:now],393*.6,.001);
+ // 100 pt further up at the observed rate (0.4 / 200 pt): the card is 0.4 wide,
+ // and the finger keeps the same point of the card under it.
+ [c updateGrabWithFixedFingerPoint:CGPointMake(280,540) upwardTravel:300 fixedVelocity:CGPointMake(500,-1000)];
+ near([c grabWidthAtTime:now],393*.4,.001);
+ near([c grabCenterAtTime:now].x,280+(196.5-230)*(.4/.6),.001);near([c grabCenterAtTime:now].y,540+(426-640)*(.4/.6),.001);
+ // Far beyond the display the card stops at its minimum held size.
+ [c updateGrabWithFixedFingerPoint:CGPointMake(300,100) upwardTravel:5000 fixedVelocity:CGPointZero];
+ near([c grabWidthAtTime:now],393*.22,.001);
+ [c updateGrabWithFixedFingerPoint:CGPointMake(280,540) upwardTravel:300 fixedVelocity:CGPointMake(500,-1000)];
+ CGPoint before=[c grabCenterAtTime:CACurrentMediaTime()];
+ [c releaseGrabWithFixedVelocity:CGPointMake(500,-1000)];assert(c.grabReleased);
+ CFTimeInterval released=CACurrentMediaTime();
+ CGPoint start=[c grabCenterAtTime:released];near(start.x,before.x,1);near(start.y,before.y,2);
+ CGPoint rest=[c grabCenterAtTime:released+5];
+ near(rest.x,start.x+500*MFInteractiveShrinkGlideTau,.5);near(rest.y,start.y-1000*MFInteractiveShrinkGlideTau,1);
+ near([c grabVelocityAtTime:released+5].x,0,.001);
+ // Updates after release do not move a gliding card.
+ [c updateGrabWithFixedFingerPoint:CGPointMake(0,0) upwardTravel:0 fixedVelocity:CGPointZero];
+ near([c grabCenterAtTime:released+5].x,rest.x,.001);
+ __block NSUInteger handovers=0;c.liveHandoverHandler=^{handovers++;};
+ [c performLiveHandover];[c performLiveHandover];assert(handovers==1&&"the replica hands over once");
+ [c endGrab];assert(!c.grabActive&&c.grabSourceView==nil);near([c grabCenterAtTime:now].x,c.sourceCenter.x,.001);
+ // A source that was not captured never starts a grab.
+ Capture*fresh=[Capture new];assert(![fresh beginGrabWithSourceView:source fixedFingerPoint:finger upwardTravel:200 fullWidth:393]);
+ source.layer.affineTransform=CGAffineTransformIdentity;
+}
 @interface Transition:NSObject @property BOOL active; @end
 @implementation Transition @end
 @interface Binding:NSObject
@@ -59,6 +106,7 @@ int main(void){@autoreleasepool {
  UIWindow*w=[UIWindow new];w.screen=[UIScreen new];w.screen.fixedCoordinateSpace=[Space new];
  w.screen.fixedCoordinateSpace.bounds=CGRectMake(0,0,393,852);w.layer=[CALayer layer];w.layer.bounds=w.screen.fixedCoordinateSpace.bounds;
  UIView*v=[UIView new];v.window=w;v.superview=w;v.bounds=CGRectMake(0,0,393,852);v.layer=[CALayer layer];v.layer.bounds=v.bounds;[w.layer addSublayer:v.layer];
+ GrabModel(v);
  Capture*c=[Capture new];v.layer.position=CGPointMake(196.5,426);
  assert([c captureSourceView:v]&&c.sourceCaptured);
  v.layer.position=CGPointMake(196.5,-500);
@@ -72,5 +120,5 @@ int main(void){@autoreleasepool {
  b.edgeRestorationGeneration=7;assert([b evaluate]);
  b.presentationTransitionGeneration=8;assert(![b evaluate]);
  b.presentationTransitionGeneration=7;b.visualTransition.active=NO;assert(![b evaluate]);
- puts("PASS 351 actual source capture: visible/partial/hidden/offscreen/stale; only current Edge restore admits offscreen binding");
+ puts("PASS 351 actual source capture: visible/partial/hidden/offscreen/stale; grab model keeps the commit pose, finger relation, shrink rate and release glide; only current Edge restore admits offscreen binding");
 }return 0;}

@@ -24,7 +24,7 @@ head=r'''#import <Foundation/Foundation.h>
 #include <math.h>
 static double MFClamp(double x,double a,double b){return fmin(fmax(x,a),b);}
 static const double MFSmallWindowCompactScale=.34;
-static double MFShellAnimationDuration(double d){return d;}
+static __attribute__((unused)) double MFShellAnimationDuration(double d){return d;}
 static NSString *NSStringFromCGPoint(CGPoint p){return [NSString stringWithFormat:@"%g,%g",p.x,p.y];}
 static const double MFSmallWindowMinimumScale=.7,MFSmallWindowMaximumScale=1.35;
 static NSMutableDictionary *preferences;
@@ -103,6 +103,7 @@ klass=r'''
 - (CGAffineTransform)shellTransformForScale:(CGFloat)scale{return CGAffineTransformMakeScale(scale,scale);}
 - (void)applyWindowLevelForCurrentPresentationRole{}
 - (void)animateLiveToCenter:(CGPoint)center scale:(CGFloat)scale alpha:(CGFloat)alpha duration:(NSTimeInterval)duration initialVelocity:(CGFloat)velocity completion:(dispatch_block_t)completion{(void)duration;(void)velocity;self.shellView.center=center;self.shellView.transform=[self shellTransformForScale:scale];self.shellView.alpha=alpha;if(completion)completion();}
+- (void)animateLiveToCenter:(CGPoint)center scale:(CGFloat)scale alpha:(CGFloat)alpha duration:(NSTimeInterval)duration completion:(dispatch_block_t)completion{[self animateLiveToCenter:center scale:scale alpha:alpha duration:duration initialVelocity:0 completion:completion];}
 - (void)updateInteractionRegions{}
 - (void)updateCompactInputControlFrame{}
 - (void)persistGeometry{}

@@ -38,7 +38,7 @@ static NSUInteger const MFSmallWindowBottomThresholdStateNone=0;
 - (CGPoint)whiteBarProjectedVector:(CGPoint)v{return v;}
 @end
 @interface Presenter:NSObject
-@property BOOL liveFullscreenPresentation,liveDismissalStarted;
+@property BOOL liveFullscreenPresentation,liveDismissalStarted,fullscreenChromeActive;
 @property MFSmallWindowTransitionPose whiteBarSourcePose,whiteBarTargetPose;
 @property CGPoint whiteBarGrabOffset;
 @property double whiteBarAxisLength,whiteBarTravelDistance,lastLightweightDirectedVelocity,lastLightweightProgressLogTime;
@@ -147,6 +147,7 @@ int main(int argc, const char **argv){@autoreleasepool{
   assert(fabs(p.shellView.transform.a-.34)<.00001);puts("PASS accepted Mini keeps driver and final velocity");return 0;
  }
  g.state=UIGestureRecognizerStateChanged;g.displayTranslation=CGPointMake(0,350);[p handleLightweightSystemGesture:g];
+ assert(p.fullscreenChromeActive&&"a card dragged toward fullscreen sheds its floating chrome");
  g.state=UIGestureRecognizerStateEnded;
  if ([mode isEqual:@"accepted-fullscreen"]) {
   g.terminalIntent=MFSystemMiniGestureIntentFullscreen;

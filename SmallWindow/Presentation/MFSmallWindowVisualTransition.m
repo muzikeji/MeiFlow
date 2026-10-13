@@ -1,4 +1,5 @@
 #import "MFSmallWindowVisualTransition.h"
+#import "MFSmallWindowMotion.h"
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #include <math.h>
@@ -20,9 +21,8 @@
 @property (nonatomic, strong) MFVisualTransitionTickTarget *tickTarget;
 @property (nonatomic, assign) CFTimeInterval settlingStartedAt;
 @property (nonatomic, assign) double settlingSourceProgress, settlingTargetProgress;
-@property (nonatomic, assign) NSTimeInterval settlingDuration;
 @property (nonatomic, assign) double settlingInitialVelocity;
-@property (nonatomic, assign) BOOL springSettling;
+@property (nonatomic, assign) double settlingOmega;
 @property (nonatomic, assign) NSUInteger settlingSequence;
 @property (nonatomic, copy) dispatch_block_t completion;
 - (void)advanceAtTimestamp:(CFTimeInterval)timestamp;
@@ -52,6 +52,11 @@
     if (!self.active || self.displayLink!=nil || !MFSmallWindowTransitionPoseIsValid(target)) return;
     self.targetPose=target;
 }
+- (void)updateTrackingSourcePose:(MFSmallWindowTransitionPose)source {
+    if (!self.active || self.displayLink!=nil || !MFSmallWindowTransitionPoseIsValid(source)) return;
+    self.sourcePose=source;
+    [self updateProgress:self.progress];
+}
 - (void)settleToProgress:(double)progress duration:(NSTimeInterval)duration completion:(dispatch_block_t)completion {
     [self settleToProgress:progress duration:duration initialVelocity:0 completion:completion];
 }
@@ -59,31 +64,35 @@
                 duration:(NSTimeInterval)duration
          initialVelocity:(double)initialVelocity
               completion:(dispatch_block_t)completion {
-    [self.displayLink invalidate];self.displayLink=nil;
-    if(!self.active||!isfinite(progress))return;
-    self.settlingSequence++;
-    self.springSettling=NO;
-    self.completion=[completion copy];self.settlingSourceProgress=self.progress;
-    self.settlingTargetProgress=fmin(fmax(progress,0),1);self.settlingDuration=fmax(duration,0);
-    self.settlingInitialVelocity=isfinite(initialVelocity) ? initialVelocity : 0;
-    self.settlingStartedAt=CACurrentMediaTime();
-    if(duration<=0){[self advanceAtTimestamp:self.settlingStartedAt+1];return;}
-    self.displayLink=[CADisplayLink displayLinkWithTarget:self.tickTarget selector:@selector(tick:)];
-    [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    // Every timed settle is the shared critically damped spring that comes to
+    // rest at `duration`; a zero duration (Reduce Motion) lands immediately.
+    [self beginSettlingToProgress:progress
+                            omega:MFSmallWindowMotionOmegaForDuration(fmax(duration,0))
+                  initialVelocity:initialVelocity
+                       completion:completion];
 }
 - (void)springToProgress:(double)progress initialVelocity:(double)velocity
               completion:(dispatch_block_t)completion {
+    [self beginSettlingToProgress:progress
+                            omega:MFSmallWindowMotionOmegaForDuration(MF_SMALL_WINDOW_MOTION_EXPAND_DURATION)
+                  initialVelocity:velocity
+                       completion:completion];
+}
+// Velocity is in the original 0...1 path; the spring runs over the remaining
+// segment, so a release with 60% left keeps its physical speed.
+- (void)beginSettlingToProgress:(double)progress omega:(double)omega
+                initialVelocity:(double)velocity completion:(dispatch_block_t)completion {
     if (!self.active || !isfinite(progress)) return;
     self.settlingSequence++;
     [self.displayLink invalidate];self.displayLink=nil;
-    self.springSettling=YES;
     self.completion=[completion copy];
     self.settlingSourceProgress=self.progress;
     self.settlingTargetProgress=fmin(fmax(progress,0),1);
+    self.settlingOmega=omega;
     double remaining=self.settlingTargetProgress-self.settlingSourceProgress;
     self.settlingInitialVelocity=fabs(remaining)>.0001 && isfinite(velocity) ? velocity/remaining : 0;
     self.settlingStartedAt=CACurrentMediaTime();
-    if (fabs(remaining)<.0001) {
+    if (fabs(remaining)<.0001 || !isfinite(omega)) {
         [self advanceAtTimestamp:self.settlingStartedAt+1.2];return;
     }
     self.displayLink=[CADisplayLink displayLinkWithTarget:self.tickTarget selector:@selector(tick:)];
@@ -94,11 +103,10 @@
     NSUInteger generation = self.generation;
     NSUInteger settlingSequence = self.settlingSequence;
     double elapsed=timestamp-self.settlingStartedAt;
-    double t=self.springSettling ? MFSmallWindowTransitionSpringProgress(elapsed,self.settlingInitialVelocity) :
-        MFSmallWindowTransitionSettlingProgressWithVelocity(elapsed,self.settlingDuration,self.settlingInitialVelocity);
+    double t=MFSmallWindowMotionSpringProgress(elapsed,self.settlingInitialVelocity,self.settlingOmega);
     // Settle by remaining error rather than a fixed gesture duration. The
     // deadline bounds completion even when the run loop was suspended.
-    if (self.springSettling && (1-t<.0005 || elapsed>=1.2)) t=1;
+    if (1-t<MF_SMALL_WINDOW_MOTION_RESIDUAL || elapsed>=1.2) t=1;
     [self updateProgress:self.settlingSourceProgress+(self.settlingTargetProgress-self.settlingSourceProgress)*t];
     if (generation != self.generation || settlingSequence != self.settlingSequence || !self.active) return;
     if(t>=1){

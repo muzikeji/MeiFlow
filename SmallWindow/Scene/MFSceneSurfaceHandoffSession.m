@@ -264,7 +264,8 @@ static NSUInteger MFHandoffSessionLayerCount(CALayer *root) {
         });
         return;
     }
-    if (self.phase == MFHostedSceneSessionPhaseClosed) {
+    if (self.phase == MFHostedSceneSessionPhaseClosed ||
+        (self.phase == MFHostedSceneSessionPhaseBackgrounded && self.handoff.closed)) {
         if (completion != nil) completion(nil);
         return;
     }
@@ -279,7 +280,9 @@ static NSUInteger MFHandoffSessionLayerCount(CALayer *root) {
     [self.handoff closeWithReason:@"workspace-committed-floating-release"
                       completion:^(NSError *error) {
         self.hostView = nil;
-        self.phase = error == nil ? MFHostedSceneSessionPhaseClosed : MFHostedSceneSessionPhaseFailed;
+        // Same contract as every provider: the floating presenter is gone and
+        // the exact task is retained by Workspace (WorkspaceFull keep-alive).
+        self.phase = error == nil ? MFHostedSceneSessionPhaseBackgrounded : MFHostedSceneSessionPhaseFailed;
         if (error == nil) [[MFSceneOwnerHandoffController sharedController] forgetClosedHandoff:self.handoff];
         // Workspace owns these native objects now. Retain their identity for
         // the next role request; never background or destroy the adopted Scene.

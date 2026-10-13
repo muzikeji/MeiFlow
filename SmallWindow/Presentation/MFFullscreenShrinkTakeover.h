@@ -1,0 +1,43 @@
+#import <UIKit/UIKit.h>
+
+@class MFSmallWindowInteractiveShrink;
+
+NS_ASSUME_NONNULL_BEGIN
+
+// Visual owner of a committed Full -> floating gesture, from the intent commit
+// until the live window's first frame.
+//
+// Before the commit SpringBoard's Home gesture moves the app card. Committing
+// cancels that gesture and SpringBoard springs its card back to fullscreen.
+// The takeover freezes the card's exact pose into a replica above SpringBoard,
+// hides the system card so the cancellation spring is never seen, and moves
+// the replica on the interaction's grab model until the live window adopts
+// the same pose (MFSmallWindowInteractiveShrink performLiveHandover). The
+// system card stays hidden until SpringBoard leaves it (Home underlay), and is
+// restored on every other ending.
+//
+// It never touches Scene, presenter or layer ownership; it only snapshots the
+// system card and toggles the visibility of the card's container layer.
+@interface MFFullscreenShrinkTakeover : NSObject
+
++ (instancetype)sharedTakeover;
+
+@property (nonatomic, assign, readonly, getter=isActive) BOOL active;
+
+// Must run before the system Home gesture is cancelled. The interaction must
+// have captured `sourceView` and begun its grab.
+- (BOOL)beginWithInteraction:(MFSmallWindowInteractiveShrink *)interaction
+                  sourceView:(UIView *)sourceView
+                  recognizer:(id)recognizer
+                intentSequence:(NSUInteger)intentSequence;
+// The interaction started for this exact recognizer intent, if still tracked.
+- (nullable MFSmallWindowInteractiveShrink *)interactionForRecognizer:(id)recognizer
+                                                        intentSequence:(NSUInteger)intentSequence;
+// Restores the system card and fades the replica. A nil bundle cancels any.
+- (void)cancelForBundleIdentifier:(nullable NSString *)bundleIdentifier
+                            reason:(NSString *)reason;
+- (NSDictionary<NSString *, id> *)diagnosticSnapshot;
+
+@end
+
+NS_ASSUME_NONNULL_END

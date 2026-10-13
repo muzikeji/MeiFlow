@@ -28,11 +28,26 @@ enum {MFFullscreenShrinkTargetSideLeft,MFSmallWindowMiniAnchorSideLeft,MFSmallWi
 @property CGFloat progress;
 @property BOOL ended,cancelled;
 @property CGFloat releaseVelocity;
+@property BOOL grabActive;
 - (void)publishProgress:(CGFloat)p ended:(BOOL)e cancelled:(BOOL)c;
+- (void)updateGrabWithFixedFingerPoint:(CGPoint)f upwardTravel:(CGFloat)t fixedVelocity:(CGPoint)v;
+- (void)releaseGrabWithFixedVelocity:(CGPoint)v;
 @end
 @implementation MFSmallWindowInteractiveShrink
 - (void)publishProgress:(CGFloat)p ended:(BOOL)e cancelled:(BOOL)c{self.progress=p;self.ended=e;self.cancelled=c;}
+- (void)updateGrabWithFixedFingerPoint:(CGPoint)f upwardTravel:(CGFloat)t fixedVelocity:(CGPoint)v{(void)f;(void)t;(void)v;}
+- (void)releaseGrabWithFixedVelocity:(CGPoint)v{(void)v;}
 @end
+// No system card was available: delivery creates its own interaction.
+@interface MFFullscreenShrinkTakeover:NSObject
++ (instancetype)sharedTakeover;
+- (MFSmallWindowInteractiveShrink*)interactionForRecognizer:(id)r intentSequence:(NSUInteger)s;
+@end
+@implementation MFFullscreenShrinkTakeover
++ (instancetype)sharedTakeover{return [self new];}
+- (MFSmallWindowInteractiveShrink*)interactionForRecognizer:(id)r intentSequence:(NSUInteger)s{(void)r;(void)s;return nil;}
+@end
+static void MFFullscreenShrinkFixedFingerSample(MFFullscreenShrinkGestureRecognizer *g,CGPoint *f,CGPoint *v){(void)g;if(f)*f=CGPointZero;if(v)*v=CGPointZero;}
 @interface Service:NSObject
 @property MFSmallWindowInteractiveShrink *interactiveShrink,*acceptedInteraction;
 @property BOOL blocked;

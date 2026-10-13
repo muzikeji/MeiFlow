@@ -89,6 +89,7 @@ int main(void){@autoreleasepool{
   assert(nativeBackgroundCalls==0&&detachCalls==(NSUInteger)iteration+1&&executionStops==executionStarts);
   assert(presenterStops==(NSUInteger)iteration+1&&presenterInvalidations==(NSUInteger)iteration+1);
   assert(([releaseSequence isEqual:@[@"transaction-begin",@"native-deactivate",@"native-invalidate",@"execution-end",@"shell-detach",@"transaction-end"]]));
+  if(!fail)assert(session.phase==MFHostedSceneSessionPhaseBackgrounded&&"a Workspace-retained task satisfies the WorkspaceFull keep-alive contract");
   if(!fail){__block BOOL again=NO;[session relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:^(NSError*err){assert(!err);again=YES;}];assert(again);assert(executionStops==executionStarts&&presenterStops==(NSUInteger)iteration+1);}
  }
  assert(observerReleases==2);

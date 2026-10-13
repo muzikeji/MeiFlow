@@ -2704,6 +2704,34 @@ static void MFSceneOwnerHandoffInvokeHook(
     return MFSceneOwnerHandoffObjectGetter(presenter, @"presentationView", NULL);
 }
 
+- (UIView *)systemPresentationViewForBundleIdentifier:(NSString *)bundleIdentifier {
+    if (!NSThread.isMainThread || bundleIdentifier.length == 0) return nil;
+    MFSceneOwnerHandoffController *observer=self.preparationObserver ?: self;
+    NSString *scenePrefix=[NSString stringWithFormat:@"sceneID:%@-",bundleIdentifier];
+    id match=nil;
+    @synchronized (observer) {
+        for (id owner in observer.shadowStates.keyEnumerator) {
+            MFSceneOwnerHandoffShadowState *state=[observer.shadowStates objectForKey:owner];
+            id presenter=state.lastPresenter;
+            if (!state.known || !state.continuityValid || presenter==nil) continue;
+            id identifier=MFSceneOwnerHandoffObjectGetter(presenter,@"identifier",NULL);
+            if (![identifier isKindOfClass:NSString.class] ||
+                ![identifier hasPrefix:@"SBDeviceApplicationSceneViewController:"]) continue;
+            id scene=MFSceneOwnerHandoffObjectGetter(presenter,@"scene",NULL);
+            id sceneIdentifier=MFSceneOwnerHandoffObjectGetter(scene,@"identifier",NULL);
+            if (![sceneIdentifier isKindOfClass:NSString.class] || ![sceneIdentifier hasPrefix:scenePrefix]) continue;
+            id view=MFSceneOwnerHandoffObjectGetter(presenter,@"presentationView",NULL);
+            Class viewClass=NSClassFromString(@"UIView");
+            if (viewClass==Nil || ![view isKindOfClass:viewClass] ||
+                MFSceneOwnerHandoffObjectGetter(view,@"window",NULL)==nil) continue;
+            // Two visible presenters for one App are ambiguous; take neither.
+            if (match!=nil && match!=view) return nil;
+            match=view;
+        }
+    }
+    return match;
+}
+
 - (id)currentNativePresenterForExactScene:(id)scene excludingPresenter:(id)sourcePresenter {
     if (!NSThread.isMainThread || scene==nil) return nil;
     MFSceneOwnerHandoffController *observer=self.preparationObserver ?: self;

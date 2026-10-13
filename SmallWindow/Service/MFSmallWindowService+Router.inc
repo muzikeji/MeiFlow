@@ -484,6 +484,8 @@
         // A delayed shrink is not permission to reopen an App the user has left.
         NSLog(@"[MeiFlow] small-window router stage=fullscreen-shrink-source-no-longer-current bundle=%@ frontmostState=%lu sceneMutation=0",
               bundleIdentifier, (unsigned long)frontmostState);
+        [[MFFullscreenShrinkTakeover sharedTakeover] cancelForBundleIdentifier:bundleIdentifier
+                                                                         reason:@"shrink-source-no-longer-current"];
         return;
     }
 

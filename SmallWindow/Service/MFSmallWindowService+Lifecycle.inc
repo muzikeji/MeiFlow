@@ -285,6 +285,34 @@
                                                  level:priorLevel];
 }
 
+// Runs before the shrink intent cancels SpringBoard's Home gesture: freeze the
+// system card where the finger holds it, so the whole Full -> floating motion
+// is one continuous card (see MFFullscreenShrinkTakeover).
+- (void)beginFullscreenShrinkTakeoverForGesture:(MFFullscreenShrinkGestureRecognizer *)gesture {
+    NSString *bundleIdentifier = gesture.latchedBundleIdentifier;
+    if (!NSThread.isMainThread || bundleIdentifier.length == 0) return;
+    UIView *sourceView = [[MFSceneOwnerHandoffController sharedController]
+        systemPresentationViewForBundleIdentifier:bundleIdentifier];
+    MFSmallWindowInteractiveShrink *interaction = [MFSmallWindowInteractiveShrink new];
+    interaction.bundleIdentifier = bundleIdentifier;
+    CGPoint finger = CGPointZero, velocity = CGPointZero;
+    MFFullscreenShrinkFixedFingerSample(gesture, &finger, &velocity);
+    BOOL captured = sourceView != nil && [interaction captureSourceView:sourceView];
+    BOOL grabbed = captured && [interaction beginGrabWithSourceView:sourceView
+                                                   fixedFingerPoint:finger
+                                                       upwardTravel:-gesture.displayTranslation.y
+                                                       fullWidth:sourceView.bounds.size.width];
+    if (grabbed) [interaction updateGrabWithFixedFingerPoint:finger
+                                                upwardTravel:-gesture.displayTranslation.y
+                                               fixedVelocity:velocity];
+    BOOL takeover = grabbed && [[MFFullscreenShrinkTakeover sharedTakeover]
+        beginWithInteraction:interaction sourceView:sourceView
+                  recognizer:gesture intentSequence:gesture.intentSequence];
+    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=intent-will-commit-v357 bundle=%@ sourceView=%d captured=%d grabbed=%d takeover=%d captureFailure=%@",
+          bundleIdentifier, sourceView != nil, captured, grabbed, takeover,
+          interaction.captureFailureReason ?: @"");
+}
+
 - (void)start {
     if (![NSThread isMainThread]) {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -480,6 +508,9 @@
             worker.context.presenter.launcherAppSelectionExpanded = expanded;
         }
     };
+    self.launcherController.fullscreenShrinkIntentWillCommitHandler = ^(MFFullscreenShrinkGestureRecognizer *gesture) {
+        [weakSelf beginFullscreenShrinkTakeoverForGesture:gesture];
+    };
     self.launcherController.fullscreenShrinkProgressHandler = ^(MFFullscreenShrinkGestureRecognizer *gesture) {
         __strong typeof(weakSelf) self = weakSelf;
         BOOL sameIntent = self.lastFullscreenShrinkRecognizer == gesture &&
@@ -496,7 +527,10 @@
             // root router owns environmental deferral; do not drop its intent here.
             self.lastFullscreenShrinkRecognizer = gesture;
             self.lastFullscreenShrinkIntentSequence = gesture.intentSequence;
-            MFSmallWindowInteractiveShrink *interaction = [MFSmallWindowInteractiveShrink new];
+            // The takeover already captured the system card for this intent.
+            MFSmallWindowInteractiveShrink *interaction = [[MFFullscreenShrinkTakeover sharedTakeover]
+                interactionForRecognizer:gesture intentSequence:gesture.intentSequence] ?:
+                [MFSmallWindowInteractiveShrink new];
             interaction.bundleIdentifier = gesture.latchedBundleIdentifier;
             CGFloat travel = MAX(1.0, gesture.displayStartPoint.y -
                 CGRectGetHeight(gesture.displayBounds) * 0.22);
@@ -516,9 +550,20 @@
             -gesture.displayTranslation.y,
             travel);
         interaction.releaseVelocity = -gesture.displayVelocity.y / travel;
+        BOOL ended = gesture.state == UIGestureRecognizerStateEnded;
+        BOOL cancelled = gesture.state == UIGestureRecognizerStateCancelled ||
+            gesture.state == UIGestureRecognizerStateFailed;
+        if (interaction.grabActive) {
+            CGPoint finger = CGPointZero, velocity = CGPointZero;
+            MFFullscreenShrinkFixedFingerSample(gesture, &finger, &velocity);
+            [interaction updateGrabWithFixedFingerPoint:finger
+                                           upwardTravel:-gesture.displayTranslation.y
+                                          fixedVelocity:velocity];
+            if (ended || cancelled) [interaction releaseGrabWithFixedVelocity:velocity];
+        }
         [interaction publishProgress:interactiveProgress
-            ended:gesture.state == UIGestureRecognizerStateEnded
-            cancelled:gesture.state == UIGestureRecognizerStateCancelled || gesture.state == UIGestureRecognizerStateFailed];
+            ended:ended
+            cancelled:cancelled];
         if (interaction.ended || interaction.cancelled) self.interactiveShrink = nil;
     };
     self.launcherController.interactionEventHandler = ^(

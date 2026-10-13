@@ -21,6 +21,14 @@ static MFFrontmostApplicationResolutionState MFResolveFrontmostApplication(NSStr
 @property(nonatomic,copy) NSString *bundleIdentifier;
 @end
 @implementation MFSmallWindowInteractiveShrink @end
+@interface MFFullscreenShrinkTakeover:NSObject
++ (instancetype)sharedTakeover;
+- (void)cancelForBundleIdentifier:(NSString *)bundle reason:(NSString *)reason;
+@end
+@implementation MFFullscreenShrinkTakeover
++ (instancetype)sharedTakeover{return [self new];}
+- (void)cancelForBundleIdentifier:(NSString *)bundle reason:(NSString *)reason{(void)bundle;(void)reason;}
+@end
 static NSUInteger homeCalls, openCalls, demotionCalls;
 static BOOL demotionSucceeds = YES, environmentBlocked;
 static NSUInteger queued;

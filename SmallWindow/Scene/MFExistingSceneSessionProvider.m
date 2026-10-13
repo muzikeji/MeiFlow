@@ -362,7 +362,8 @@ void MFBackgroundPreparedScene(id scene, id handle, id process,
     if(!NSThread.isMainThread){dispatch_async(dispatch_get_main_queue(),^{[self relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:completion];});return;}
     [self.hostView removeFromSuperview];self.hostView=nil;
     NSError *error=nil;[self.presentationLease invalidateWithError:&error];
-    self.phase=MFHostedSceneSessionPhaseClosed;if(completion)completion(error);
+    // Workspace retains the exact task; never reactivate this presenter.
+    self.phase=MFHostedSceneSessionPhaseBackgrounded;if(completion)completion(error);
 }
 @end
 
