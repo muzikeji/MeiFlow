@@ -3939,6 +3939,9 @@ static NSString *MFSmallWindowInputContractName(
     CGPoint targetCenter = self.compact ? self.compactCenter : self.normalCenter;
     MFSmallWindowTransitionPose target = [self visualPoseForCenter:targetCenter
         transform:[self shellTransformForScale:scale] alpha:1];
+    // Start from where the takeover's replica is drawn, not where the finger
+    // model says it should be (the replica glides through main-thread stalls).
+    [interaction prepareLiveHandover];
     MFSmallWindowTransitionPose source = [self interactiveShrinkSourcePoseForTarget:target];
     // Layout callbacks can repeat while the native source/underlay is joining.
     // An unchanged preview keeps its original driver and its original round

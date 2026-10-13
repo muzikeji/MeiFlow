@@ -3,6 +3,8 @@
 #import <QuartzCore/QuartzCore.h>
 // Release glide time constant; a flick travels velocity * tau before resting.
 static CFTimeInterval const MFInteractiveShrinkGlideTau = 0.10;
+// The hand-over offset fades with this time constant.
+static CFTimeInterval const MFInteractiveShrinkHandoverOffsetTau = 0.08;
 // Smallest visible card width, as a fraction of the display, while held.
 static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
 
@@ -17,6 +19,9 @@ static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
 @property (nonatomic, assign) CGPoint glideCenter, glideVelocity;
 @property (nonatomic, assign) CGFloat glideWidth;
 @property (nonatomic, assign) CFTimeInterval glideStartedAt;
+@property (nonatomic, assign) CGPoint handoverCenterOffset;
+@property (nonatomic, assign) CGFloat handoverWidthOffset;
+@property (nonatomic, assign) CFTimeInterval handoverOffsetStartedAt;
 @end
 @implementation MFSmallWindowInteractiveShrink
 - (void)markUnderlayReady {
@@ -99,8 +104,9 @@ static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
 - (void)releaseGrabWithFixedVelocity:(CGPoint)velocity {
     if (!self.grabActive || self.grabReleased) return;
     CFTimeInterval now = CACurrentMediaTime();
-    self.glideCenter = [self grabCenterAtTime:now];
-    self.glideWidth = [self grabWidthAtTime:now];
+    // The model glides; a fading hand-over offset stays layered on top.
+    self.glideCenter = [self modelGrabCenterAtTime:now];
+    self.glideWidth = [self modelGrabWidthAtTime:now];
     self.glideVelocity = isfinite(velocity.x) && isfinite(velocity.y) ? velocity : self.grabVelocity;
     self.glideStartedAt = now;
     self.grabReleased = YES;
@@ -108,6 +114,7 @@ static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
 
 - (void)endGrab {
     self.grabActive = NO;self.grabReleased = NO;self.grabSourceView = nil;
+    self.handoverOffsetStartedAt = 0;self.handoverCenterOffset = CGPointZero;self.handoverWidthOffset = 0;
 }
 
 - (CGFloat)heldScale {
@@ -116,7 +123,42 @@ static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
     return fmin(fmax(scale, MIN(MFInteractiveShrinkMinimumGrabScale, self.grabStartScale)), 1);
 }
 
+- (double)handoverOffsetDecayAtTime:(CFTimeInterval)time {
+    if (self.handoverOffsetStartedAt <= 0) return 0;
+    return exp(-fmax(time - self.handoverOffsetStartedAt, 0) / MFInteractiveShrinkHandoverOffsetTau);
+}
+
+- (void)beginHandoverOffsetFromCenter:(CGPoint)drawnCenter width:(CGFloat)drawnWidth {
+    if (!self.grabActive || !isfinite(drawnCenter.x) || !isfinite(drawnCenter.y) ||
+        !isfinite(drawnWidth) || drawnWidth <= 1) return;
+    CFTimeInterval now = CACurrentMediaTime();
+    self.handoverOffsetStartedAt = 0;
+    CGPoint model = [self grabCenterAtTime:now];
+    CGFloat width = [self grabWidthAtTime:now];
+    self.handoverCenterOffset = CGPointMake(drawnCenter.x - model.x, drawnCenter.y - model.y);
+    self.handoverWidthOffset = drawnWidth - width;
+    self.handoverOffsetStartedAt = now;
+}
+
 - (CGPoint)grabCenterAtTime:(CFTimeInterval)time {
+    CGPoint center = [self modelGrabCenterAtTime:time];
+    double decay = [self handoverOffsetDecayAtTime:time];
+    return CGPointMake(center.x + self.handoverCenterOffset.x * decay,
+                       center.y + self.handoverCenterOffset.y * decay);
+}
+
+- (CGFloat)grabWidthAtTime:(CFTimeInterval)time {
+    return [self modelGrabWidthAtTime:time] + self.handoverWidthOffset * [self handoverOffsetDecayAtTime:time];
+}
+
+- (CGPoint)grabVelocityAtTime:(CFTimeInterval)time {
+    CGPoint velocity = [self modelGrabVelocityAtTime:time];
+    double decay = [self handoverOffsetDecayAtTime:time] / MFInteractiveShrinkHandoverOffsetTau;
+    return CGPointMake(velocity.x - self.handoverCenterOffset.x * decay,
+                       velocity.y - self.handoverCenterOffset.y * decay);
+}
+
+- (CGPoint)modelGrabCenterAtTime:(CFTimeInterval)time {
     if (!self.grabActive) return self.sourceCenter;
     if (self.grabReleased) {
         double dt = fmax(time - self.glideStartedAt, 0);
@@ -130,18 +172,24 @@ static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
                        self.grabFinger.y + (self.grabStartCenter.y - self.grabStartFinger.y) * ratio);
 }
 
-- (CGFloat)grabWidthAtTime:(CFTimeInterval)time {
+- (CGFloat)modelGrabWidthAtTime:(CFTimeInterval)time {
     (void)time;
     if (!self.grabActive) return self.sourceWidth;
     if (self.grabReleased) return self.glideWidth;
     return self.grabFullWidth * [self heldScale];
 }
 
-- (CGPoint)grabVelocityAtTime:(CFTimeInterval)time {
+- (CGPoint)modelGrabVelocityAtTime:(CFTimeInterval)time {
     if (!self.grabActive) return CGPointZero;
     if (!self.grabReleased) return self.grabVelocity;
     double decay = exp(-fmax(time - self.glideStartedAt, 0) / MFInteractiveShrinkGlideTau);
     return CGPointMake(self.glideVelocity.x * decay, self.glideVelocity.y * decay);
+}
+
+- (void)prepareLiveHandover {
+    void (^handler)(void) = self.liveHandoverPrepareHandler;
+    self.liveHandoverPrepareHandler = nil;
+    if (handler) handler();
 }
 
 - (void)performLiveHandover {

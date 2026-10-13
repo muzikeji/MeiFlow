@@ -30,6 +30,7 @@
 - (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id<UICoordinateSpace>)space {(void)space;return p;}
 @end
 static CFTimeInterval const MFInteractiveShrinkGlideTau = 0.10;
+static CFTimeInterval const MFInteractiveShrinkHandoverOffsetTau = 0.08;
 static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
 @interface Capture:NSObject
 @property CGFloat progress,sourceProgress,sourceWidth,sourceRotation;
@@ -45,6 +46,10 @@ static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
 @property CGFloat glideWidth;
 @property CFTimeInterval glideStartedAt;
 @property(copy) void (^liveHandoverHandler)(void);
+@property(copy) void (^liveHandoverPrepareHandler)(void);
+@property CGPoint handoverCenterOffset;
+@property CGFloat handoverWidthOffset;
+@property CFTimeInterval handoverOffsetStartedAt;
 @end
 @implementation Capture
 /* CAPTURE */
@@ -78,6 +83,14 @@ static void GrabModel(UIView *source){
  // Updates after release do not move a gliding card.
  [c updateGrabWithFixedFingerPoint:CGPointMake(0,0) upwardTravel:0 fixedVelocity:CGPointZero];
  near([c grabCenterAtTime:released+5].x,rest.x,.001);
+ // The live card starts where the replica is drawn and fades onto the model.
+ CFTimeInterval h=CACurrentMediaTime();CGPoint model=[c modelGrabCenterAtTime:h];CGFloat modelWidth=[c modelGrabWidthAtTime:h];
+ [c beginHandoverOffsetFromCenter:CGPointMake(model.x+30,model.y-20) width:modelWidth+10];
+ CFTimeInterval h2=c.handoverOffsetStartedAt;
+ near([c grabCenterAtTime:h2].x,[c modelGrabCenterAtTime:h2].x+30,.01);near([c grabWidthAtTime:h2],[c modelGrabWidthAtTime:h2]+10,.01);
+ near([c grabCenterAtTime:h2+2].x,[c modelGrabCenterAtTime:h2+2].x,.01);
+ assert([c grabVelocityAtTime:h2].x<[c modelGrabVelocityAtTime:h2].x&&"the fading offset carries its own velocity");
+ __block NSUInteger prepares=0;c.liveHandoverPrepareHandler=^{prepares++;};[c prepareLiveHandover];[c prepareLiveHandover];assert(prepares==1);
  __block NSUInteger handovers=0;c.liveHandoverHandler=^{handovers++;};
  [c performLiveHandover];[c performLiveHandover];assert(handovers==1&&"the replica hands over once");
  [c endGrab];assert(!c.grabActive&&c.grabSourceView==nil);near([c grabCenterAtTime:now].x,c.sourceCenter.x,.001);

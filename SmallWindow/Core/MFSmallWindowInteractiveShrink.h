@@ -53,5 +53,13 @@ NS_ASSUME_NONNULL_BEGIN
 // visible card.
 @property (nonatomic, copy, nullable) void (^liveHandoverHandler)(void);
 - (void)performLiveHandover;
+// Called once, just before the live window reads its first pose: the
+// takeover reports where its replica is actually drawn.
+@property (nonatomic, copy, nullable) void (^liveHandoverPrepareHandler)(void);
+- (void)prepareLiveHandover;
+// The drawn replica may lead or trail the finger (it glides while
+// SpringBoard's main thread is busy). The live window starts exactly there and
+// this offset fades so the card settles back onto the finger.
+- (void)beginHandoverOffsetFromCenter:(CGPoint)drawnCenter width:(CGFloat)drawnWidth;
 @end
 NS_ASSUME_NONNULL_END

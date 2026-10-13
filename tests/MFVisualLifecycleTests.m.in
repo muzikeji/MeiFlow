@@ -51,8 +51,11 @@
 - (CGFloat)grabWidthAtTime:(CFTimeInterval)t;
 - (CGPoint)grabVelocityAtTime:(CFTimeInterval)t;
 - (void)performLiveHandover;
+- (void)prepareLiveHandover;
+@property NSUInteger prepares;
 @end
 @implementation MFSmallWindowInteractiveShrink
+- (void)prepareLiveHandover{self.prepares++;}
 - (CGPoint)grabCenterAtTime:(CFTimeInterval)t{(void)t;return self.heldCenter;}
 - (CGFloat)grabWidthAtTime:(CFTimeInterval)t{(void)t;return self.heldWidth;}
 - (CGPoint)grabVelocityAtTime:(CFTimeInterval)t{(void)t;return self.heldVelocity;}
@@ -155,6 +158,7 @@ int main(int argc,const char**argv){@autoreleasepool{
    // before Home is ready, then leaves with the finger's own velocity.
    MFSmallWindowInteractiveShrink *held=p.interactiveShrink;
    assert(held.handovers==1&&"the replica leaves in the live card's first transaction");
+   assert(held.prepares>=1&&"the drawn replica pose is read before the live card's first pose");
    held.grabActive=YES;held.systemCardHidden=YES;held.sourceCornerRadius=27;
    held.heldCenter=CGPointMake(250,300);held.heldWidth=200;held.updateHandler();
    assert(fabs(p.visualTransition.currentPose.scale-200.0/259.0)<.001&&fabs(p.visualTransition.currentPose.centerX-250)<1.5);

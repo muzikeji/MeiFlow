@@ -238,8 +238,19 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     [replica.layer addAnimation:shadow forKey:@"mf-takeover-shadow"];
 
     interaction.systemCardHidden = YES;
+    [self retargetReplicaAtTime:CACurrentMediaTime()];
     __weak typeof(self) weakSelf = self;
     __weak MFSmallWindowInteractiveShrink *weakInteraction = interaction;
+    interaction.liveHandoverPrepareHandler = ^{
+        __strong typeof(weakSelf) self = weakSelf;
+        MFSmallWindowInteractiveShrink *current = weakInteraction;
+        CGPoint center = CGPointZero;CGFloat width = 0;
+        if (self.active && self.phase == MFFullscreenShrinkTakeoverPhaseTracking &&
+            current == self.interaction && [self drawnReplicaCenter:&center width:&width]) {
+            // The live window first draws exactly where the replica is drawn.
+            [current beginHandoverOffsetFromCenter:center width:width];
+        }
+    };
     interaction.liveHandoverHandler = ^{
         [weakSelf handOverInteraction:weakInteraction];
     };
@@ -284,32 +295,105 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     return self.interaction;
 }
 
-- (void)applyReplicaAtTime:(CFTimeInterval)time {
+// Replica geometry for a fixed-space card center and visible width.
+- (BOOL)replicaCenter:(CGPoint *)centerOut transform:(CGAffineTransform *)transformOut
+       forFixedCenter:(CGPoint)center width:(CGFloat)width {
     UIView *replica = self.replicaView;
     UIView *root = self.window.rootViewController.view;
     id<UICoordinateSpace> fixed = self.window.screen.fixedCoordinateSpace;
-    MFSmallWindowInteractiveShrink *interaction = self.interaction;
-    if (replica == nil || root == nil || fixed == nil || interaction == nil) return;
-    CGPoint center = [interaction grabCenterAtTime:time];
-    CGFloat scale = [interaction grabWidthAtTime:time] / MAX(replica.bounds.size.width, 1);
-    double rotation = interaction.sourceRotation;
-    if (!isfinite(center.x) || !isfinite(center.y) || !isfinite(scale) || scale <= 0) return;
+    CGFloat scale = width / MAX(replica.bounds.size.width, 1);
+    double rotation = self.interaction.sourceRotation;
+    if (replica == nil || root == nil || fixed == nil || !isfinite(center.x) || !isfinite(center.y) ||
+        !isfinite(scale) || scale <= 0) return NO;
     CGPoint origin = [root convertPoint:CGPointZero fromCoordinateSpace:fixed];
     double a = cos(rotation) * scale, b = sin(rotation) * scale;
     CGPoint x = [root convertPoint:CGPointMake(a, b) fromCoordinateSpace:fixed];
     CGPoint y = [root convertPoint:CGPointMake(-b, a) fromCoordinateSpace:fixed];
-    replica.center = [root convertPoint:center fromCoordinateSpace:fixed];
-    replica.transform = CGAffineTransformMake(x.x - origin.x, x.y - origin.y,
-                                              y.x - origin.x, y.y - origin.y, 0, 0);
+    *centerOut = [root convertPoint:center fromCoordinateSpace:fixed];
+    *transformOut = CGAffineTransformMake(x.x - origin.x, x.y - origin.y,
+                                          y.x - origin.x, y.y - origin.y, 0, 0);
+    return YES;
+}
+
+- (void)applyReplicaAtTime:(CFTimeInterval)time {
+    MFSmallWindowInteractiveShrink *interaction = self.interaction;
+    CGPoint center = CGPointZero;CGAffineTransform transform = CGAffineTransformIdentity;
+    if (![self replicaCenter:&center transform:&transform
+              forFixedCenter:[interaction grabCenterAtTime:time]
+                       width:[interaction grabWidthAtTime:time]]) return;
+    [self.replicaView.layer removeAnimationForKey:@"mf-takeover-position"];
+    [self.replicaView.layer removeAnimationForKey:@"mf-takeover-transform"];
+    self.replicaView.center = center;
+    self.replicaView.transform = transform;
+}
+
+// SpringBoard's main thread may not run for tens of ms while the live window
+// is built, so the replica's motion is handed to the render server: from where
+// it is drawn now it converges onto the finger within two frames and keeps
+// gliding with the finger's momentum. Every touch or tick retargets it.
+- (void)retargetReplicaAtTime:(CFTimeInterval)time {
+    UIView *replica = self.replicaView;
+    MFSmallWindowInteractiveShrink *interaction = self.interaction;
+    if (replica == nil || interaction == nil) return;
+    CALayer *drawn = replica.layer.presentationLayer ?: replica.layer;
+    CGPoint fromCenter = drawn.position;
+    CGAffineTransform fromTransform = drawn.affineTransform;
+    CGPoint finger = [interaction grabCenterAtTime:time];
+    CGFloat width = [interaction grabWidthAtTime:time];
+    CGPoint velocity = [interaction grabVelocityAtTime:time];
+    double const duration = 0.32, converge = 0.032, tau = 0.10;
+    NSUInteger const steps = 20;
+    NSMutableArray<NSValue *> *positions = [NSMutableArray arrayWithCapacity:steps + 1];
+    NSMutableArray<NSValue *> *transforms = [NSMutableArray arrayWithCapacity:steps + 1];
+    CGPoint lastCenter = fromCenter;CGAffineTransform lastTransform = fromTransform;
+    for (NSUInteger i = 0; i <= steps; i++) {
+        double t = duration * i / steps;
+        double glide = tau * (1 - exp(-t / tau));
+        CGPoint predicted = CGPointMake(finger.x + velocity.x * glide, finger.y + velocity.y * glide);
+        CGPoint center = CGPointZero;CGAffineTransform transform = CGAffineTransformIdentity;
+        if (![self replicaCenter:&center transform:&transform forFixedCenter:predicted width:width]) return;
+        double u = fmin(t / converge, 1);
+        double blend = u * u * (3 - 2 * u);
+        lastCenter = CGPointMake(fromCenter.x + (center.x - fromCenter.x) * blend,
+                                 fromCenter.y + (center.y - fromCenter.y) * blend);
+        lastTransform = CGAffineTransformMake(
+            fromTransform.a + (transform.a - fromTransform.a) * blend,
+            fromTransform.b + (transform.b - fromTransform.b) * blend,
+            fromTransform.c + (transform.c - fromTransform.c) * blend,
+            fromTransform.d + (transform.d - fromTransform.d) * blend, 0, 0);
+        [positions addObject:[NSValue valueWithCGPoint:lastCenter]];
+        [transforms addObject:[NSValue valueWithCATransform3D:CATransform3DMakeAffineTransform(lastTransform)]];
+    }
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    replica.center = lastCenter;
+    replica.transform = lastTransform;
+    CAKeyframeAnimation *position = [CAKeyframeAnimation animationWithKeyPath:@"position"];
+    position.values = positions;position.duration = duration;position.calculationMode = kCAAnimationLinear;
+    CAKeyframeAnimation *transform = [CAKeyframeAnimation animationWithKeyPath:@"transform"];
+    transform.values = transforms;transform.duration = duration;transform.calculationMode = kCAAnimationLinear;
+    [replica.layer addAnimation:position forKey:@"mf-takeover-position"];
+    [replica.layer addAnimation:transform forKey:@"mf-takeover-transform"];
+    [CATransaction commit];
+}
+
+// Where the replica is drawn right now, in fixed display coordinates.
+- (BOOL)drawnReplicaCenter:(CGPoint *)centerOut width:(CGFloat *)widthOut {
+    UIView *replica = self.replicaView;
+    UIView *root = self.window.rootViewController.view;
+    id<UICoordinateSpace> fixed = self.window.screen.fixedCoordinateSpace;
+    if (replica == nil || root == nil || fixed == nil) return NO;
+    CALayer *drawn = replica.layer.presentationLayer ?: replica.layer;
+    CGAffineTransform t = drawn.affineTransform;
+    *centerOut = [root convertPoint:drawn.position toCoordinateSpace:fixed];
+    *widthOut = hypot(t.a, t.b) * replica.bounds.size.width;
+    return isfinite(centerOut->x) && isfinite(centerOut->y) && isfinite(*widthOut) && *widthOut > 1;
 }
 
 - (void)refreshReplica {
     if (!NSThread.isMainThread || !self.active ||
         self.phase != MFFullscreenShrinkTakeoverPhaseTracking) return;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    [self applyReplicaAtTime:CACurrentMediaTime()];
-    [CATransaction commit];
+    [self retargetReplicaAtTime:CACurrentMediaTime()];
 }
 
 - (void)hideLayerOfView:(UIView *)view {
@@ -417,10 +501,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
             return;
         }
         [self keepSystemCardHidden];
-        [CATransaction begin];
-        [CATransaction setDisableActions:YES];
-        [self applyReplicaAtTime:now];
-        [CATransaction commit];
+        [self retargetReplicaAtTime:now];
         return;
     }
     if ([self systemCardLeftScreen]) {
@@ -447,6 +528,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     UIWindow *window = self.window;
     MFSmallWindowInteractiveShrink *interaction = self.interaction;
     interaction.liveHandoverHandler = nil;
+    interaction.liveHandoverPrepareHandler = nil;
     interaction.systemCardHidden = NO;
     // Without a live card SpringBoard must keep the App: never continue Home.
     if (self.phase == MFFullscreenShrinkTakeoverPhaseTracking) {

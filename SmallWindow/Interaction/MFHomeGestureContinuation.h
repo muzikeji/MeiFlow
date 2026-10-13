@@ -18,8 +18,9 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL)armForBundleIdentifier:(NSString *)bundleIdentifier;
 + (void)disarmWithReason:(NSString *)reason;
 + (BOOL)isArmed;
-// The armed gesture for `bundleIdentifier` ended as a Home transition within
-// the last `interval` seconds; SpringBoard is already animating Home.
+// SpringBoard is animating, or is about to animate, Home for this App's
+// gesture: armed for it now, or it continued Home within `interval` seconds.
+// A Home request of our own would cut that animation short.
 + (BOOL)continuedToHomeForBundleIdentifier:(NSString *)bundleIdentifier
                                     within:(NSTimeInterval)interval;
 + (NSDictionary<NSString *, id> *)diagnosticSnapshot;

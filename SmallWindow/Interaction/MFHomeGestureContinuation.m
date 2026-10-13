@@ -181,7 +181,11 @@ static Method MFContinuationMethod(Class cls, NSString *selector, NSArray<NSStri
 
 + (BOOL)continuedToHomeForBundleIdentifier:(NSString *)bundleIdentifier
                                     within:(NSTimeInterval)interval {
-    return bundleIdentifier.length > 0 && [MFContinuationLastBundle isEqualToString:bundleIdentifier] &&
+    if (bundleIdentifier.length == 0) return NO;
+    // The live hand-over releases the gesture on the next main-queue turn;
+    // the pipeline asks in between.
+    if (MFContinuationArmedNow() && [MFContinuationBundle isEqualToString:bundleIdentifier]) return YES;
+    return [MFContinuationLastBundle isEqualToString:bundleIdentifier] &&
         MFContinuationLastContinuedAt > 0 &&
         CACurrentMediaTime() - MFContinuationLastContinuedAt <= interval;
 }

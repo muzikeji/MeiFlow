@@ -66,7 +66,11 @@ int main(void) { @autoreleasepool {
     assert([[SBHomeGestureFinalDestinationSwitcherModifier new] currentFinalDestination] == 0);
 
     // Armed: no App Switcher fly-in, and the shrink's cancellation lands Home.
+    assert(![MFHomeGestureContinuation continuedToHomeForBundleIdentifier:@"app" within:1]);
     assert([MFHomeGestureContinuation armForBundleIdentifier:@"app"] && [MFHomeGestureContinuation isArmed]);
+    assert([MFHomeGestureContinuation continuedToHomeForBundleIdentifier:@"app" within:1] &&
+           "an armed gesture already owns Home: no second, non-animated Home request");
+    assert(![MFHomeGestureContinuation continuedToHomeForBundleIdentifier:@"other" within:1]);
     assert(![modifier _hasPausedEnoughForFlyIn] && ![modifier _inMultitaskingForLocation:CGPointZero translation:CGPointZero]);
     event.canceled = YES;id response = [modifier _updateForGestureDidEndWithEvent:event];
     assert(modifier.response == 4 && !modifier.sawCanceled && "a continued gesture finishes as HomeScreen");
@@ -85,6 +89,7 @@ int main(void) { @autoreleasepool {
     // A takeover cancelled before its hand-over disarms: the App springs back.
     assert([MFHomeGestureContinuation armForBundleIdentifier:@"app"]);
     [MFHomeGestureContinuation disarmWithReason:@"test"];
+    assert(![MFHomeGestureContinuation continuedToHomeForBundleIdentifier:@"app" within:0]);
     SBHomeGestureSwitcherModifier *rollback = Modifier();
     event.canceled = YES;[rollback _updateForGestureDidEndWithEvent:event];
     assert(rollback.response == 0 && [rollback _hasPausedEnoughForFlyIn]);
