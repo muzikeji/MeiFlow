@@ -5,18 +5,21 @@
 // main thread busy) keeps moving until the plan rests.
 CFTimeInterval const MFInteractiveShrinkPlanDuration = 0.40;
 NSUInteger const MFInteractiveShrinkPlanSteps = 48;
-// A plan leaves the drawn motion and joins the finger model over this long:
-// briefly when the previous plan is fresh (the finger is known), longer after
-// a stall, where the finger may be far from where the card is drawn.
-static CFTimeInterval const MFInteractiveShrinkFreshConvergeDuration = 0.06;
-static CFTimeInterval const MFInteractiveShrinkStaleConvergeDuration = 0.15;
+// A plan approaches the finger model from the drawn pose as a first-order lag
+// (it can never pass the model, so plans cannot chase each other into a
+// bounce): a short time constant when the previous plan is fresh, longer
+// after a stall, where the finger may be far from where the card is drawn.
+static CFTimeInterval const MFInteractiveShrinkFreshLagTau = 0.03;
+static CFTimeInterval const MFInteractiveShrinkStaleLagTau = 0.08;
 static CFTimeInterval const MFInteractiveShrinkStaleAfter = 0.20;
-// A held finger is predicted to keep moving for this time constant, never
-// further than the limit, and not at all below the dead-band. A flick that
-// ends as the intent commits must not be overrun (the card would come back),
-// and the jitter of a resting finger must not move the card at all.
-static CFTimeInterval const MFInteractiveShrinkHeldGlideTau = 0.06;
-static CGFloat const MFInteractiveShrinkHeldGlideLimit = 48.0;
+// Only the first plan carries momentum (the system card's), decaying.
+static CFTimeInterval const MFInteractiveShrinkMomentumTau = 0.06;
+// A held finger is predicted to keep moving for this time constant, at no
+// more than this speed (so at most tau * limit ahead), and not at all below
+// the dead-band: a flick that ends as the intent commits is not overrun, and
+// the jitter of a resting finger never moves the card.
+static CFTimeInterval const MFInteractiveShrinkHeldGlideTau = 0.08;
+static CGFloat const MFInteractiveShrinkHeldGlideVelocityLimit = 600.0;
 static CGFloat const MFInteractiveShrinkHeldGlideDeadband = 80.0;
 // Release glide time constant; a flick travels velocity * tau before resting.
 static CFTimeInterval const MFInteractiveShrinkGlideTau = 0.10;
@@ -271,10 +274,28 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
     else if ([self trajectoryCoversTime:time + 0.001]) {
         widthRate = ([self grabWidthAtTime:time + 0.001] - w0) / 0.001;
     }
-    double staleness = self.trajectory == nil ? 1 :
+    BOOL firstPlan = self.trajectory == nil;
+    double staleness = firstPlan ? 1 :
         fmin(fmax((time - self.trajectoryAnchor) / MFInteractiveShrinkStaleAfter, 0), 1);
-    double converge = MFInteractiveShrinkFreshConvergeDuration +
-        (MFInteractiveShrinkStaleConvergeDuration - MFInteractiveShrinkFreshConvergeDuration) * staleness;
+    double lagTau = MFInteractiveShrinkFreshLagTau + (MFInteractiveShrinkStaleLagTau - MFInteractiveShrinkFreshLagTau) * staleness;
+    double directedVelocity = self.grabVelocity.x * self.pathDirection.x + self.grabVelocity.y * self.pathDirection.y;
+    if (fabs(directedVelocity) < MFInteractiveShrinkHeldGlideDeadband) directedVelocity = 0;
+    directedVelocity = fmin(fmax(directedVelocity, -MFInteractiveShrinkHeldGlideVelocityLimit), MFInteractiveShrinkHeldGlideVelocityLimit);
+    double baseProgress = [self pathProgressForFinger:self.grabFinger];
+    MFInteractiveShrinkCardSample model0 = [self pathSampleForProgress:baseProgress];
+    // The model's own speed at the plan's start; the first plan carries only
+    // what the system card had beyond it.
+    double probe = 0.002;
+    double aheadProbe = self.pathValid ? directedVelocity * MFInteractiveShrinkHeldGlideTau * (1 - exp(-probe / MFInteractiveShrinkHeldGlideTau)) / self.pathDistance : 0;
+    MFInteractiveShrinkCardSample modelProbe = [self pathSampleForProgress:baseProgress + aheadProbe];
+    CGPoint momentum = CGPointZero;CGFloat widthMomentum = 0;
+    if (firstPlan) {
+        momentum = CGPointMake(v0.x - (modelProbe.center.x - model0.center.x) / probe,
+                               v0.y - (modelProbe.center.y - model0.center.y) / probe);
+        widthMomentum = widthRate - (modelProbe.width - model0.width) / probe;
+    }
+    CGPoint error = CGPointMake(p0.x - model0.center.x, p0.y - model0.center.y);
+    CGFloat widthError = w0 - model0.width;
     NSUInteger const steps = MFInteractiveShrinkPlanSteps;
     NSMutableArray<NSValue *> *samples = [NSMutableArray arrayWithCapacity:steps + 1];
     for (NSUInteger i = 0; i <= steps; i++) {
@@ -290,19 +311,14 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
         } else {
             // The finger's momentum carries the progress on for a while.
             double glide = MFInteractiveShrinkHeldGlideTau * (1 - exp(-t / MFInteractiveShrinkHeldGlideTau));
-            double directedVelocity = self.grabVelocity.x * self.pathDirection.x + self.grabVelocity.y * self.pathDirection.y;
-            if (fabs(directedVelocity) < MFInteractiveShrinkHeldGlideDeadband) directedVelocity = 0;
-            double ahead = fmin(fmax(directedVelocity * glide, -MFInteractiveShrinkHeldGlideLimit), MFInteractiveShrinkHeldGlideLimit);
-            double progress = [self pathProgressForFinger:self.grabFinger] + (self.pathValid ? ahead / self.pathDistance : 0);
+            double progress = baseProgress + (self.pathValid ? directedVelocity * glide / self.pathDistance : 0);
             MFInteractiveShrinkCardSample model = [self pathSampleForProgress:progress];
-            // Continue the drawn motion, then join the finger model.
-            CGPoint continued = CGPointMake(p0.x + v0.x * t, p0.y + v0.y * t);
-            CGFloat continuedWidth = fmax(w0 + widthRate * t, 1);
-            double u = fmin(t / converge, 1);
-            double blend = u * u * (3 - 2 * u);
-            sample.center = CGPointMake(continued.x + (model.center.x - continued.x) * blend,
-                                        continued.y + (model.center.y - continued.y) * blend);
-            sample.width = continuedWidth + (model.width - continuedWidth) * blend;
+            // Approach the model from the drawn pose; the momentum fades.
+            double lag = exp(-t / lagTau);
+            double carry = t * exp(-t / MFInteractiveShrinkMomentumTau);
+            sample.center = CGPointMake(model.center.x + error.x * lag + momentum.x * carry,
+                                        model.center.y + error.y * lag + momentum.y * carry);
+            sample.width = fmax(model.width + widthError * lag + widthMomentum * carry, 1);
         }
         if (!MFInteractiveShrinkPointIsFinite(sample.center) || !isfinite(sample.width)) return nil;
         [samples addObject:[NSValue valueWithBytes:&sample objCType:@encode(MFInteractiveShrinkCardSample)]];

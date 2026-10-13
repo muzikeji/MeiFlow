@@ -32,11 +32,12 @@
 typedef struct { CGPoint center; CGFloat width; } MFInteractiveShrinkCardSample;
 static CFTimeInterval const MFInteractiveShrinkPlanDuration = 0.40;
 static NSUInteger const MFInteractiveShrinkPlanSteps = 48;
-static CFTimeInterval const MFInteractiveShrinkFreshConvergeDuration = 0.06;
-static CFTimeInterval const MFInteractiveShrinkStaleConvergeDuration = 0.15;
+static CFTimeInterval const MFInteractiveShrinkFreshLagTau = 0.03;
+static CFTimeInterval const MFInteractiveShrinkStaleLagTau = 0.08;
 static CFTimeInterval const MFInteractiveShrinkStaleAfter = 0.20;
-static CFTimeInterval const MFInteractiveShrinkHeldGlideTau = 0.06;
-static CGFloat const MFInteractiveShrinkHeldGlideLimit = 48.0;
+static CFTimeInterval const MFInteractiveShrinkMomentumTau = 0.06;
+static CFTimeInterval const MFInteractiveShrinkHeldGlideTau = 0.08;
+static CGFloat const MFInteractiveShrinkHeldGlideVelocityLimit = 600.0;
 static CGFloat const MFInteractiveShrinkHeldGlideDeadband = 80.0;
 static CFTimeInterval const MFInteractiveShrinkGlideTau = 0.10;
 static double const MFInteractiveShrinkPathMinimumAxisFraction = 0.25;
@@ -111,51 +112,55 @@ static void GrabModel(UIView *source){
  double step=MFInteractiveShrinkPlanDuration/MFInteractiveShrinkPlanSteps;
  near(Sample(plan,0).center.x,196.5,.001);near(Sample(plan,0).width,393*.6,.001);
  near(Sample(plan,1).center.y,426-300*step,0.5);near(Sample(plan,1).width,393*.6-200*step,0.5);
- near(Sample(plan,MFInteractiveShrinkPlanSteps).center.x,196.5,.001);near(Sample(plan,MFInteractiveShrinkPlanSteps).width,393*.6,.001);
- near([c grabVelocityAtTime:t0].y,-300,5);
- // Half way along the path, still: the plan reaches the half-way pose
- // (center and width interpolated) within the blend, which is short when
- // the last plan is fresh.
+ near(Sample(plan,MFInteractiveShrinkPlanSteps).center.x,196.5,.2);near(Sample(plan,MFInteractiveShrinkPlanSteps).width,393*.6,.2);
+ near([c grabVelocityAtTime:t0].y,-300,45);
+ assert(Sample(plan,6).center.y<Sample(plan,3).center.y&&Sample(plan,7).center.y<Sample(plan,24).center.y&&Sample(plan,24).center.y<426&&"the momentum carries the card on, then fades");
+ // Half way along the path, still: the plan approaches the half-way pose
+ // (center and width interpolated) as a first-order lag and never passes it.
  CFTimeInterval t1=t0+0.1;
  CGPoint drawn=[c grabCenterAtTime:t1];
  [c updateGrabWithFixedFingerPoint:half upwardTravel:300 fixedVelocity:CGPointZero travelRate:0];
  plan=[c planTrajectoryAtTime:t1];
  near(Sample(plan,0).center.x,drawn.x,.001);near(Sample(plan,0).center.y,drawn.y,.001);
  MFInteractiveShrinkCardSample end=Sample(plan,MFInteractiveShrinkPlanSteps);
- near(end.width,(393*.6+88)*.5,.001);near(end.center.x,(196.5+338)*.5,.001);near(end.center.y,(426+160)*.5,.001);
- double converge=MFInteractiveShrinkFreshConvergeDuration+(MFInteractiveShrinkStaleConvergeDuration-MFInteractiveShrinkFreshConvergeDuration)*fmin(0.1/MFInteractiveShrinkStaleAfter,1);
- NSUInteger joined=(NSUInteger)ceil(converge/step);
- near(Sample(plan,joined).width,(393*.6+88)*.5,.01);
- assert(fabs(Sample(plan,joined/2).width-(393*.6+88)*.5)>.5&&"before the blend ends the card is still on its way");
+ double halfWidth=(393*.6+88)*.5,halfX=(196.5+338)*.5,halfY=(426+160)*.5;
+ near(end.width,halfWidth,.2);near(end.center.x,halfX,.2);near(end.center.y,halfY,.2);
+ double e0=Sample(plan,0).width-halfWidth;
+ for(NSUInteger i=1;i<=MFInteractiveShrinkPlanSteps;i++){
+  double e=Sample(plan,i).width-halfWidth,prev=Sample(plan,i-1).width-halfWidth;
+  assert(e*e0>=0&&fabs(e)<=fabs(prev)+1e-9&&"the error only shrinks and never changes sign");
+ }
+ double lagTau=MFInteractiveShrinkFreshLagTau+(MFInteractiveShrinkStaleLagTau-MFInteractiveShrinkFreshLagTau)*fmin(0.1/MFInteractiveShrinkStaleAfter,1);
+ near(Sample(plan,24).width-halfWidth,e0*exp(-0.2/lagTau),fabs(e0)*.01+.01);
  // A moving finger: progress is predicted along the finger's velocity on the
- // path, never beyond the limit, and rests at the target.
+ // path, at no more than the speed limit, and rests at the target.
  CGPoint fast=CGPointMake(c.pathDirection.x*5000,c.pathDirection.y*5000);
  [c updateGrabWithFixedFingerPoint:half upwardTravel:300 fixedVelocity:fast travelRate:5000];
  plan=[c planTrajectoryAtTime:t1+0.1];end=Sample(plan,MFInteractiveShrinkPlanSteps);
  double glide=MFInteractiveShrinkHeldGlideTau*(1-exp(-MFInteractiveShrinkPlanDuration/MFInteractiveShrinkHeldGlideTau));
- double limited=fmin(.5+MFInteractiveShrinkHeldGlideLimit/distance,1);
+ double limited=fmin(.5+MFInteractiveShrinkHeldGlideVelocityLimit*glide/distance,1);
  assert(limited<1&&"a flick never carries the card to the end of the path by itself");
- near(end.width,393*.6+(88-393*.6)*limited,.01);near(end.center.y,426+(160-426)*limited,.5);
+ near(end.width,393*.6+(88-393*.6)*limited,.2);near(end.center.y,426+(160-426)*limited,.5);
  // Backwards along the path the same limit holds.
  [c updateGrabWithFixedFingerPoint:half upwardTravel:300 fixedVelocity:CGPointMake(-fast.x,-fast.y) travelRate:0];
  plan=[c planTrajectoryAtTime:t1+0.15];end=Sample(plan,MFInteractiveShrinkPlanSteps);
- near(end.width,393*.6+(88-393*.6)*(.5-MFInteractiveShrinkHeldGlideLimit/distance),.01);
+ near(end.width,393*.6+(88-393*.6)*(.5-MFInteractiveShrinkHeldGlideVelocityLimit*glide/distance),.2);
  CGPoint ahead=CGPointMake(c.pathDirection.x*1000,c.pathDirection.y*1000);
  [c updateGrabWithFixedFingerPoint:half upwardTravel:300 fixedVelocity:ahead travelRate:1000];
  plan=[c planTrajectoryAtTime:t1+0.2];end=Sample(plan,MFInteractiveShrinkPlanSteps);
- double p=fmin(.5+fmin(1000*glide,MFInteractiveShrinkHeldGlideLimit)/distance,1);
- near(end.width,393*.6+(88-393*.6)*p,.01);near(end.center.x,196.5+(338-196.5)*p,.01);
+ double p=fmin(.5+fmin(1000,MFInteractiveShrinkHeldGlideVelocityLimit)*glide/distance,1);
+ near(end.width,393*.6+(88-393*.6)*p,.2);near(end.center.x,196.5+(338-196.5)*p,.2);
  // A resting finger's jitter never moves the card: below the dead-band the
  // plan ends exactly on the model.
  [c updateGrabWithFixedFingerPoint:half upwardTravel:300 fixedVelocity:CGPointMake(c.pathDirection.x*50,c.pathDirection.y*50) travelRate:0];
  plan=[c planTrajectoryAtTime:t1+0.25];end=Sample(plan,MFInteractiveShrinkPlanSteps);
- near(end.width,(393*.6+88)*.5,.001);near(end.center.y,(426+160)*.5,.001);
+ near(end.width,(393*.6+88)*.5,.2);near(end.center.y,(426+160)*.5,.2);
  // Past the end of the path the card rests at Mini while the finger goes on.
  [c updateGrabWithFixedFingerPoint:CGPointMake(230+c.pathDirection.x*5000,640+c.pathDirection.y*5000) upwardTravel:5000 fixedVelocity:CGPointZero travelRate:0];
- plan=[c planTrajectoryAtTime:t1+0.3];near(Sample(plan,MFInteractiveShrinkPlanSteps).width,88,.001);near(Sample(plan,MFInteractiveShrinkPlanSteps).center.x,338,.001);
+ plan=[c planTrajectoryAtTime:t1+0.3];near(Sample(plan,MFInteractiveShrinkPlanSteps).width,88,.2);near(Sample(plan,MFInteractiveShrinkPlanSteps).center.x,338,.2);
  // A corrected target re-aims the path; progress stays a fraction of it.
  [c setPathTargetCenter:CGPointMake(338,166) width:88 axisLength:852];
- plan=[c planTrajectoryAtTime:t1+0.4];near(Sample(plan,MFInteractiveShrinkPlanSteps).center.y,166,.001);
+ plan=[c planTrajectoryAtTime:t1+0.4];near(Sample(plan,MFInteractiveShrinkPlanSteps).center.y,166,.2);
  [c updateGrabWithFixedFingerPoint:half upwardTravel:300 fixedVelocity:CGPointMake(500,-1000) travelRate:1000];
  // Release: the glide starts where the card is drawn, with the flick's speed.
  CFTimeInterval tr=CACurrentMediaTime();[c planTrajectoryAtTime:tr];
