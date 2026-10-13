@@ -32,6 +32,7 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
 @property (nonatomic, assign) CGAffineTransform displayToFixedTransform;
 @property (nonatomic, assign, readwrite) BOOL candidateActive;
 @property (nonatomic, assign, readwrite) BOOL intentCommitted;
+@property (nonatomic, assign, readwrite) BOOL systemGestureAssertionDeferred;
 @property (nonatomic, assign) CGFloat bottomBandHeight;
 @property (nonatomic, assign) CGFloat excludedCornerRadius;
 @property (nonatomic, strong, nullable) id systemGestureDisableAssertion;
@@ -458,8 +459,12 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
     self.committedIntentCount += 1;
     MFFullscreenShrinkIntentWillCommitHandler willCommit =
         self.intentWillCommitHandler;
-    if (willCommit != nil) willCommit(self);
-    [self acquireSystemGestureDisableAssertion];
+    self.systemGestureAssertionDeferred = willCommit != nil && willCommit(self);
+    if (self.systemGestureAssertionDeferred) {
+        self.assertionRoute = @"system-gesture-assertion-deferred-to-live-handover";
+    } else {
+        [self acquireSystemGestureDisableAssertion];
+    }
     [self emitEvent:@"fullscreen-shrink-intent-committed"
              details:@{
         @"bundleIdentifier": self.latchedBundleIdentifier ?: @"",
@@ -470,6 +475,15 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
         @"competition": @"committed-may-prevent-home"
     }];
     self.state = UIGestureRecognizerStateBegan;
+}
+
+- (void)acquireDeferredSystemGestureAssertion {
+    if (!self.systemGestureAssertionDeferred) return;
+    self.systemGestureAssertionDeferred = NO;
+    if (!self.candidateActive || !self.intentCommitted ||
+        (self.state != UIGestureRecognizerStateBegan &&
+         self.state != UIGestureRecognizerStateChanged)) return;
+    [self acquireSystemGestureDisableAssertion];
 }
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches
@@ -574,6 +588,7 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
     [self invalidateSystemGestureDisableAssertion];
     self.candidateActive = NO;
     self.intentCommitted = NO;
+    self.systemGestureAssertionDeferred = NO;
     self.targetSide = MFFullscreenShrinkTargetSideNone;
     self.latchedBundleIdentifier = @"";
     self.displayStartPoint = CGPointZero;
@@ -614,6 +629,7 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
         @"coordinateConversionRoute":
             self.coordinateConversionRoute ?: @"",
         @"assertionActive": @(self.assertionActive),
+        @"systemGestureAssertionDeferred": @(self.systemGestureAssertionDeferred),
         @"assertionRoute": self.assertionRoute ?: @"",
         @"assertionExceptionName": self.assertionExceptionName ?: @"",
         @"managerGetterTypes": self.managerGetterTypes ?: @"",

@@ -30,6 +30,14 @@ NS_ASSUME_NONNULL_BEGIN
                   sourceView:(UIView *)sourceView
                   recognizer:(id)recognizer
                 intentSequence:(NSUInteger)intentSequence;
+// SpringBoard's Home gesture stays in flight behind the takeover. `release`
+// ends it exactly once, on the main queue: after the hand-over it continues
+// Home (MFHomeGestureContinuation); on a cancellation the continuation is
+// disarmed first, so SpringBoard springs the App back as before. `ended` runs
+// once when the takeover finishes.
+- (void)adoptSystemGestureWithRelease:(dispatch_block_t)release
+                         continuesHome:(BOOL)continuesHome
+                                 ended:(nullable dispatch_block_t)ended;
 // The interaction started for this exact recognizer intent, if still tracked.
 - (nullable MFSmallWindowInteractiveShrink *)interactionForRecognizer:(id)recognizer
                                                         intentSequence:(NSUInteger)intentSequence;

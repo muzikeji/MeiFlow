@@ -45,6 +45,15 @@ NSString *MFSmallWindowRequestSourceName(MFSmallWindowRequestSource source) {
 @end
 @implementation MFRestorationInteraction @end
 static BOOL MFReturnToHomeScreenForLiveHandoff(NSDictionary **details) { return MFReturnToHomeScreenWithCompletion(nil, details); }
+// No Home gesture was continued: the explicit Home request is still issued.
+@interface MFHomeGestureContinuation : NSObject
++ (BOOL)continuedToHomeForBundleIdentifier:(NSString *)bundleIdentifier within:(NSTimeInterval)interval;
+@end
+@implementation MFHomeGestureContinuation
++ (BOOL)continuedToHomeForBundleIdentifier:(NSString *)bundleIdentifier within:(NSTimeInterval)interval {
+    (void)bundleIdentifier;(void)interval;return NO;
+}
+@end
 @interface MFSmallWindowSessionContext : NSObject
 @property MFRestorationInteraction *interactiveShrink;
 @property(strong) id presenter;

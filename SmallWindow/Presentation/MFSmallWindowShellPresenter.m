@@ -1,4 +1,5 @@
 #import "MFSmallWindowShellPresenter.h"
+#import "MFFullscreenHandoffCurtain.h"
 #import "MFWorkspaceVisualHandoff.h"
 #import "MFWorkspaceVisualTransferMonitor.h"
 
@@ -262,7 +263,6 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
 // Chrome follows fullness only while the card moves to or from fullscreen.
 @property (nonatomic, assign) BOOL fullscreenChromeActive;
 @property (nonatomic, strong, nullable) UIView *fullscreenBackdropView;
-@property (nonatomic, strong, nullable) UIView *fullscreenFreezeFrameView;
 @property (nonatomic, weak) MFSmallWindowInteractiveShrink *interactiveShrinkPreviewOwner;
 @property (nonatomic, assign) MFSmallWindowTransitionPose interactiveShrinkPreviewSource, interactiveShrinkPreviewTarget;
 @property (nonatomic, assign) CGSize interactiveShrinkPreviewContentSize, interactiveShrinkPreviewShellSize;
@@ -487,25 +487,13 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
     self.fullscreenBackdropView.alpha=MFSmallWindowMotionBackdropAlpha(fullness);
 }
 
-// Keeps the last native frame beneath the live host while Workspace adopts the
-// Scene. Whichever presenter is drawing the App at a given frame, the
-// fullscreen canvas never exposes its empty card background.
-- (BOOL)armFullscreenFreezeFrame {
-    if(!self.liveFullscreenPresentation||self.hostView==nil||self.contentCardView==nil||
-       self.hostView.superview!=self.contentCardView)return NO;
-    [self.fullscreenFreezeFrameView removeFromSuperview];
-    UIView *frame=[self.hostView snapshotViewAfterScreenUpdates:NO];
-    if(frame==nil)return NO;
-    frame.userInteractionEnabled=NO;
-    frame.bounds=self.hostView.bounds;frame.center=self.hostView.center;frame.transform=self.hostView.transform;
-    [self.contentCardView insertSubview:frame belowSubview:self.hostView];
-    self.fullscreenFreezeFrameView=frame;
-    return YES;
-}
-
-- (void)clearFullscreenFreezeFrame {
-    [self.fullscreenFreezeFrameView removeFromSuperview];
-    self.fullscreenFreezeFrameView=nil;
+// Before Workspace adopts the Scene, a still of this fullscreen card covers
+// the screen: neither the floating canvas losing its layers nor SpringBoard's
+// canvas before its first frame can show (the black flash).
+- (BOOL)raiseFullscreenHandoffCurtain {
+    if(!self.liveFullscreenPresentation||self.overlayWindow==nil||self.visualTransition.active)return NO;
+    return [[MFFullscreenHandoffCurtain sharedCurtain] raiseWithStillOfWindow:self.overlayWindow
+                                                                       reason:@"workspace-issue"];
 }
 
 - (BOOL)animateLiveContentToFullscreenWithCompletion:(dispatch_block_t)completion {
@@ -538,6 +526,8 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
     if (!NSThread.isMainThread || !self.liveFullscreenPresentation || self.fullscreenCanvasYielded) return NO;
     self.fullscreenCanvasYielded=YES;
     [self applySystemSwitcherVisualOcclusion];
+    // SpringBoard's canvas is structurally ready; give it frames to draw.
+    [[MFFullscreenHandoffCurtain sharedCurtain] lowerAfterDelay:0.08 reason:@"canvas-yielded"];
     [self setPrimaryInteractionRegionsHidden:YES];
     return YES;
 }
@@ -562,7 +552,7 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
     [self.fullscreenTransferMonitor invalidate];
     self.fullscreenTransferMonitor = nil;
     self.fullscreenCanvasYielded=NO;
-    [self clearFullscreenFreezeFrame];
+    [[MFFullscreenHandoffCurtain sharedCurtain] dropWithReason:@"fullscreen-live-recovery"];
     if (self.overlayWindow && !self.systemSwitcherVisuallyOccluded) {
         self.overlayWindow.alpha=1;
         self.overlayWindow.userInteractionEnabled=YES;
@@ -4630,6 +4620,10 @@ static NSString *MFSmallWindowInputContractName(
     self.lastPublishedQuickDockVisibility = NO;
     [self.frozenSnapshotView removeFromSuperview];
     self.frozenSnapshotView = nil;
+    // A fullscreen hand-over that never yielded first still ends under cover.
+    if ([MFFullscreenHandoffCurtain sharedCurtain].raised) {
+        [[MFFullscreenHandoffCurtain sharedCurtain] lowerAfterDelay:0.08 reason:@"shell-detached"];
+    }
     self.hostView.userInteractionEnabled = NO;
     [self.hostView removeFromSuperview];
     [self.bottomIndicatorView removeFromSuperview];

@@ -79,7 +79,8 @@ typedef void (^MFSceneOwnerHandoffObservationBlock)(
 // Read-only, from the existing setter shadow: the presentation view of the one
 // SpringBoard application presenter currently showing `bundleIdentifier`. A
 // visual reference for the Full -> floating takeover, never a handoff identity.
-- (nullable UIView *)systemPresentationViewForBundleIdentifier:(NSString *)bundleIdentifier;
+- (nullable UIView *)systemPresentationViewForBundleIdentifier:(NSString *)bundleIdentifier
+                                                         scene:(id _Nullable * _Nullable)sceneOut;
 // Read the existing setter shadow only. No preparation, activation or new map.
 - (nullable id)currentNativePresenterForExactScene:(id)scene
                               excludingPresenter:(nullable id)sourcePresenter;

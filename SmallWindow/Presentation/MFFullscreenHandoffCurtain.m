@@ -1,0 +1,187 @@
+#import "MFFullscreenHandoffCurtain.h"
+
+#import <QuartzCore/QuartzCore.h>
+
+#import "MFPassThroughWindow.h"
+#import "MFSmallWindowEnvironment.h"
+#import "MFSmallWindowMotion.h"
+
+// Every curtain comes down even if neither a yield nor a detach is observed.
+static NSTimeInterval const MFFullscreenHandoffCurtainLifetime = 1.5;
+
+typedef struct {
+    double luma;
+    double alpha;
+} MFFullscreenHandoffCurtainSample;
+
+// Mean colour of the still, so the log proves whether the App's remote layers
+// were captured (a transparent or black still would hide nothing).
+static MFFullscreenHandoffCurtainSample MFFullscreenHandoffCurtainSampleImage(UIImage *image) {
+    MFFullscreenHandoffCurtainSample sample = {0, 0};
+    CGImageRef cgImage = image.CGImage;
+    if (cgImage == NULL) return sample;
+    uint8_t pixels[8 * 8 * 4] = {0};
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(pixels, 8, 8, 8, 8 * 4, space,
+        kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(space);
+    if (context == NULL) return sample;
+    CGContextDrawImage(context, CGRectMake(0, 0, 8, 8), cgImage);
+    CGContextRelease(context);
+    double luma = 0, alpha = 0;
+    for (NSUInteger i = 0; i < 64; i++) {
+        uint8_t *p = pixels + i * 4;
+        luma += 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+        alpha += p[3];
+    }
+    sample.luma = luma / 64.0 / 255.0;
+    sample.alpha = alpha / 64.0 / 255.0;
+    return sample;
+}
+
+@interface MFFullscreenHandoffCurtain ()
+@property (nonatomic, assign, readwrite, getter=isRaised) BOOL raised;
+@property (nonatomic, strong, nullable) MFPassThroughWindow *window;
+@property (nonatomic, strong, nullable) UIImageView *stillView;
+@property (nonatomic, assign) NSUInteger generation;
+@property (nonatomic, assign) CFTimeInterval raisedAt;
+@property (nonatomic, assign) NSUInteger raiseCount, rejectedCount, lowerCount, dropCount;
+@property (nonatomic, copy) NSString *lastReason;
+@property (nonatomic, assign) MFFullscreenHandoffCurtainSample lastSample;
+@end
+
+@implementation MFFullscreenHandoffCurtain
+
++ (instancetype)sharedCurtain {
+    static MFFullscreenHandoffCurtain *curtain;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ curtain = [self new]; });
+    return curtain;
+}
+
+- (instancetype)init {
+    self = [super init];
+    if (self != nil) _lastReason = @"";
+    return self;
+}
+
+- (MFPassThroughWindow *)ensureWindowForScene:(UIWindowScene *)scene {
+    if (scene == nil) return nil;
+    if (self.window == nil || self.window.windowScene != scene) {
+        MFPassThroughWindow *window = [[MFPassThroughWindow alloc] initWithWindowScene:scene];
+        window.backgroundColor = UIColor.clearColor;
+        window.userInteractionEnabled = NO;
+        UIViewController *root = [UIViewController new];
+        root.view.backgroundColor = UIColor.clearColor;
+        root.view.userInteractionEnabled = NO;
+        window.rootViewController = root;
+        window.passThroughBackgroundView = root.view;
+        self.window = window;
+    }
+    self.window.frame = scene.coordinateSpace.bounds;
+    // Above the floating shell, which shares the stable presentation level.
+    self.window.windowLevel = MFSmallWindowStablePresentationBaseWindowLevel() + 1.0;
+    return self.window;
+}
+
+- (BOOL)raiseWithStillOfWindow:(UIWindow *)source reason:(NSString *)reason {
+    if (!NSThread.isMainThread || source == nil || source.hidden || CGRectIsEmpty(source.bounds)) return NO;
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = source.screen.scale > 0 ? source.screen.scale : UIScreen.mainScreen.scale;
+    format.opaque = NO;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc]
+        initWithBounds:source.bounds format:format];
+    __block BOOL drawn = NO;
+    UIImage *still = [renderer imageWithActions:^(__unused UIGraphicsImageRendererContext *context) {
+        drawn = [source drawViewHierarchyInRect:source.bounds afterScreenUpdates:NO];
+    }];
+    MFFullscreenHandoffCurtainSample sample = MFFullscreenHandoffCurtainSampleImage(still);
+    self.lastSample = sample;
+    // A still without the App's pixels would itself be the flash.
+    BOOL usable = drawn && still != nil && sample.alpha > 0.85;
+    MFPassThroughWindow *window = usable ? [self ensureWindowForScene:source.windowScene] : nil;
+    if (window == nil) {
+        self.rejectedCount += 1;
+        NSLog(@"[MeiFlow] fullscreen-handoff-curtain stage=rejected-v358 reason=%@ drawn=%d alpha=%.2f luma=%.2f",
+              reason ?: @"", drawn, sample.alpha, sample.luma);
+        return NO;
+    }
+    [self.stillView removeFromSuperview];
+    UIImageView *stillView = [[UIImageView alloc] initWithImage:still];
+    stillView.frame = window.rootViewController.view.bounds;
+    stillView.userInteractionEnabled = NO;
+    [window.rootViewController.view addSubview:stillView];
+    self.stillView = stillView;
+    [window.layer removeAllAnimations];
+    window.alpha = 1;
+    window.hidden = NO;
+    self.generation += 1;
+    self.raised = YES;
+    self.raisedAt = CACurrentMediaTime();
+    self.raiseCount += 1;
+    self.lastReason = reason ?: @"";
+    NSUInteger generation = self.generation;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MFFullscreenHandoffCurtainLifetime * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if (self.raised && self.generation == generation) [self lowerAfterDelay:0 reason:@"lifetime"];
+    });
+    NSLog(@"[MeiFlow] fullscreen-handoff-curtain stage=raised-v358 reason=%@ alpha=%.2f luma=%.2f",
+          reason ?: @"", sample.alpha, sample.luma);
+    return YES;
+}
+
+- (void)lowerAfterDelay:(NSTimeInterval)delay reason:(NSString *)reason {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self lowerAfterDelay:delay reason:reason]; });
+        return;
+    }
+    if (!self.raised) return;
+    NSUInteger generation = self.generation;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MAX(delay, 0) * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if (!self.raised || self.generation != generation) return;
+        self.raised = NO;
+        self.lowerCount += 1;
+        UIWindow *window = self.window;
+        UIView *still = self.stillView;
+        NSLog(@"[MeiFlow] fullscreen-handoff-curtain stage=lowered-v358 reason=%@ shownMs=%.0f",
+              reason ?: @"", (CACurrentMediaTime() - self.raisedAt) * 1000.0);
+        [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled() ? 0 : MF_SMALL_WINDOW_MOTION_FADE_DURATION
+                              delay:0
+                            options:UIViewAnimationOptionBeginFromCurrentState
+                         animations:^{ window.alpha = 0; }
+                         completion:^(__unused BOOL finished) {
+            if (self.raised || self.generation != generation) return;
+            [still removeFromSuperview];
+            if (self.stillView == still) self.stillView = nil;
+            window.hidden = YES;
+        }];
+    });
+}
+
+- (void)dropWithReason:(NSString *)reason {
+    if (!NSThread.isMainThread || !self.raised) return;
+    self.raised = NO;
+    self.generation += 1;
+    self.dropCount += 1;
+    [self.window.layer removeAllAnimations];
+    [self.stillView removeFromSuperview];
+    self.stillView = nil;
+    self.window.hidden = YES;
+    NSLog(@"[MeiFlow] fullscreen-handoff-curtain stage=dropped-v358 reason=%@", reason ?: @"");
+}
+
+- (NSDictionary<NSString *, id> *)diagnosticSnapshot {
+    return @{
+        @"raised": @(self.raised),
+        @"raiseCount": @(self.raiseCount),
+        @"rejectedCount": @(self.rejectedCount),
+        @"lowerCount": @(self.lowerCount),
+        @"dropCount": @(self.dropCount),
+        @"lastReason": self.lastReason ?: @"",
+        @"lastAlpha": @(self.lastSample.alpha),
+        @"lastLuma": @(self.lastSample.luma)
+    };
+}
+
+@end

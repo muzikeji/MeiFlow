@@ -2704,11 +2704,13 @@ static void MFSceneOwnerHandoffInvokeHook(
     return MFSceneOwnerHandoffObjectGetter(presenter, @"presentationView", NULL);
 }
 
-- (UIView *)systemPresentationViewForBundleIdentifier:(NSString *)bundleIdentifier {
+- (UIView *)systemPresentationViewForBundleIdentifier:(NSString *)bundleIdentifier
+                                                 scene:(id *)sceneOut {
+    if (sceneOut != NULL) *sceneOut = nil;
     if (!NSThread.isMainThread || bundleIdentifier.length == 0) return nil;
     MFSceneOwnerHandoffController *observer=self.preparationObserver ?: self;
     NSString *scenePrefix=[NSString stringWithFormat:@"sceneID:%@-",bundleIdentifier];
-    id match=nil;
+    id match=nil, matchScene=nil;
     @synchronized (observer) {
         for (id owner in observer.shadowStates.keyEnumerator) {
             MFSceneOwnerHandoffShadowState *state=[observer.shadowStates objectForKey:owner];
@@ -2727,8 +2729,10 @@ static void MFSceneOwnerHandoffInvokeHook(
             // Two visible presenters for one App are ambiguous; take neither.
             if (match!=nil && match!=view) return nil;
             match=view;
+            matchScene=scene;
         }
     }
+    if (sceneOut != NULL) *sceneOut = matchScene;
     return match;
 }
 

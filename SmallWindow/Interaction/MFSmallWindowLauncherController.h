@@ -228,8 +228,9 @@ static inline double MFSmallWindowLauncherWindowLevelForState(
 @class MFFullscreenShrinkGestureRecognizer;
 @interface MFSmallWindowLauncherController : NSObject
 @property (nonatomic, copy, nullable) void (^fullscreenShrinkProgressHandler)(MFFullscreenShrinkGestureRecognizer *gesture);
-// Before the Home gesture is cancelled for a committed shrink intent.
-@property (nonatomic, copy, nullable) void (^fullscreenShrinkIntentWillCommitHandler)(MFFullscreenShrinkGestureRecognizer *gesture);
+// Before the Home gesture is cancelled for a committed shrink intent. YES
+// defers that cancellation to the takeover's live hand-over.
+@property (nonatomic, copy, nullable) BOOL (^fullscreenShrinkIntentWillCommitHandler)(MFFullscreenShrinkGestureRecognizer *gesture);
 
 @property (nonatomic, copy, nullable) MFSmallWindowLaunchHandler launchHandler;
 @property (nonatomic, copy, nullable) void (^appSelectionExpansionHandler)(BOOL expanded);

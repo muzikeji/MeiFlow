@@ -18,8 +18,10 @@ typedef void (^MFFullscreenShrinkInteractionHandler)(
 @class MFFullscreenShrinkGestureRecognizer;
 // Runs once per intent, after the target side is latched and immediately
 // before the system-gesture assertion cancels SpringBoard's Home gesture: the
-// last moment the system card still sits exactly under the finger.
-typedef void (^MFFullscreenShrinkIntentWillCommitHandler)(
+// last moment the system card still sits exactly under the finger. Returning
+// YES defers that assertion until acquireDeferredSystemGestureAssertion, so
+// SpringBoard's gesture keeps drawing the Home screen behind the takeover.
+typedef BOOL (^MFFullscreenShrinkIntentWillCommitHandler)(
     MFFullscreenShrinkGestureRecognizer *gesture
 );
 
@@ -59,6 +61,11 @@ typedef void (^MFFullscreenShrinkIntentWillCommitHandler)(
                          action:(nullable SEL)action;
 - (instancetype)init NS_UNAVAILABLE;
 - (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE;
+
+@property (nonatomic, assign, readonly) BOOL systemGestureAssertionDeferred;
+// Takes the deferred assertion while the committed touch is still down. A
+// touch that already ended needs none: SpringBoard ended its gesture itself.
+- (void)acquireDeferredSystemGestureAssertion;
 
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot;
 

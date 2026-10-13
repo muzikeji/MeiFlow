@@ -3,6 +3,7 @@
 #import <QuartzCore/QuartzCore.h>
 #include <math.h>
 
+#import "MFHomeGestureContinuation.h"
 #import "MFPassThroughWindow.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInteractiveShrink.h"
@@ -54,6 +55,12 @@ static CGFloat const MFFullscreenShrinkTakeoverShadowOffset = 7.0;
 @property (nonatomic, copy) NSString *cardRoute;
 @property (nonatomic, copy) NSString *lastEndReason;
 @property (nonatomic, assign) NSUInteger beganCount, handoverCount, cancelCount, rehiddenCount;
+@property (nonatomic, copy, nullable) dispatch_block_t systemGestureRelease;
+@property (nonatomic, copy, nullable) dispatch_block_t endedHandler;
+@property (nonatomic, assign) BOOL continuesHome;
+@property (nonatomic, assign) CFTimeInterval lastTickAt;
+@property (nonatomic, assign) CFTimeInterval maxFrameGap;
+@property (nonatomic, assign) NSUInteger slowFrameCount, frameCount;
 - (void)tick:(CADisplayLink *)link;
 @end
 
@@ -172,7 +179,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     UIView *snapshot = cardRoot == nil ? nil : [sourceView snapshotViewAfterScreenUpdates:NO];
     MFPassThroughWindow *window = snapshot == nil ? nil : [self ensureWindow];
     if (window == nil) {
-        NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=unavailable-v357 cardRoute=%@ snapshot=%d window=0 ancestry=%@",
+        NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=unavailable-v358 cardRoute=%@ snapshot=%d window=0 ancestry=%@",
               route, snapshot != nil, MFFullscreenShrinkTakeoverAncestry(sourceView));
         return NO;
     }
@@ -207,6 +214,8 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     self.replicaClipView = clip;
     self.cardRoute = route;
     self.beganAt = CACurrentMediaTime();
+    self.lastTickAt = 0;self.maxFrameGap = 0;self.slowFrameCount = 0;self.frameCount = 0;
+    self.systemGestureRelease = nil;self.endedHandler = nil;self.continuesHome = NO;
     self.phase = MFFullscreenShrinkTakeoverPhaseTracking;
     self.active = YES;
     self.beganCount += 1;
@@ -237,11 +246,34 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     [self.displayLink invalidate];
     self.displayLink = [CADisplayLink displayLinkWithTarget:self.tickTarget selector:@selector(tick:)];
     [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=began-v357 bundle=%@ cardRoute=%@ cardClass=%@ visibleWidth=%.1f visibleRadius=%.1f center=%@ ancestry=%@",
+    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=began-v358 bundle=%@ cardRoute=%@ cardClass=%@ visibleWidth=%.1f visibleRadius=%.1f center=%@ ancestry=%@",
           interaction.bundleIdentifier ?: @"", route, NSStringFromClass(cardRoot.class),
           interaction.sourceWidth, visibleRadius, NSStringFromCGPoint(interaction.sourceCenter),
           MFFullscreenShrinkTakeoverAncestry(sourceView));
     return YES;
+}
+
+- (void)adoptSystemGestureWithRelease:(dispatch_block_t)release
+                         continuesHome:(BOOL)continuesHome
+                                 ended:(dispatch_block_t)ended {
+    if (!self.active) {
+        if (ended) ended();
+        if (release) release();
+        return;
+    }
+    self.systemGestureRelease = release;
+    self.continuesHome = continuesHome;
+    self.endedHandler = ended;
+}
+
+// Ends SpringBoard's gesture once, outside the caller's stack: SpringBoard runs
+// its own transition synchronously from the assertion.
+- (void)releaseSystemGestureContinuingHome:(BOOL)continuingHome reason:(NSString *)reason {
+    dispatch_block_t release = self.systemGestureRelease;
+    self.systemGestureRelease = nil;
+    if (!continuingHome) [MFHomeGestureContinuation disarmWithReason:reason];
+    if (release == nil) return;
+    dispatch_async(dispatch_get_main_queue(), release);
 }
 
 - (MFSmallWindowInteractiveShrink *)interactionForRecognizer:(id)recognizer
@@ -321,7 +353,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     [self hideLayerOfView:cardRoot];
     [CATransaction commit];
     self.rehiddenCount += 1;
-    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=card-rehidden-v357 phase=%lu route=%@ cardClass=%@ ancestry=%@",
+    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=card-rehidden-v358 phase=%lu route=%@ cardClass=%@ ancestry=%@",
           (unsigned long)self.phase, route, NSStringFromClass(cardRoot.class),
           MFFullscreenShrinkTakeoverAncestry(source));
 }
@@ -343,9 +375,12 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     self.phase = MFFullscreenShrinkTakeoverPhaseHandedOver;
     self.handedOverAt = CACurrentMediaTime();
     self.handoverCount += 1;
-    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=handed-over-v357 bundle=%@ afterMs=%.0f released=%d rehidden=%lu",
+    // The live card is on screen: SpringBoard may now finish its gesture.
+    [self releaseSystemGestureContinuingHome:self.continuesHome reason:@"handed-over"];
+    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=handed-over-v358 bundle=%@ afterMs=%.0f released=%d rehidden=%lu continuesHome=%d frames=%lu maxFrameGapMs=%.1f slowFrames=%lu",
           interaction.bundleIdentifier ?: @"", (self.handedOverAt - self.beganAt) * 1000.0,
-          interaction.grabReleased, (unsigned long)self.rehiddenCount);
+          interaction.grabReleased, (unsigned long)self.rehiddenCount, self.continuesHome,
+          (unsigned long)self.frameCount, self.maxFrameGap * 1000.0, (unsigned long)self.slowFrameCount);
 }
 
 - (void)tick:(CADisplayLink *)link {
@@ -357,6 +392,13 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     }
     CFTimeInterval now = CACurrentMediaTime();
     if (self.phase == MFFullscreenShrinkTakeoverPhaseTracking) {
+        if (self.lastTickAt > 0) {
+            CFTimeInterval gap = now - self.lastTickAt;
+            self.maxFrameGap = MAX(self.maxFrameGap, gap);
+            if (gap > 0.025) self.slowFrameCount += 1;
+        }
+        self.lastTickAt = now;
+        self.frameCount += 1;
         if (!self.interaction.grabActive) {
             [self cancelForBundleIdentifier:nil reason:@"grab-ended-before-handover"];
             return;
@@ -397,7 +439,11 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     MFSmallWindowInteractiveShrink *interaction = self.interaction;
     interaction.liveHandoverHandler = nil;
     interaction.systemCardHidden = NO;
-    if (self.phase == MFFullscreenShrinkTakeoverPhaseTracking) [interaction endGrab];
+    // Without a live card SpringBoard must keep the App: never continue Home.
+    if (self.phase == MFFullscreenShrinkTakeoverPhaseTracking) {
+        [self releaseSystemGestureContinuingHome:NO reason:reason ?: @"cancelled"];
+        [interaction endGrab];
+    }
     self.replicaView = nil;
     self.replicaClipView = nil;
     [self finishWithReason:reason ?: @"cancelled"];
@@ -415,6 +461,12 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
 
 - (void)finishWithReason:(NSString *)reason {
     [self restoreHiddenLayers];
+    if (self.systemGestureRelease != nil) {
+        [self releaseSystemGestureContinuingHome:NO reason:reason ?: @"finished"];
+    }
+    dispatch_block_t ended = self.endedHandler;
+    self.endedHandler = nil;
+    if (ended) ended();
     [self.displayLink invalidate];
     self.displayLink = nil;
     [self.replicaView removeFromSuperview];
@@ -423,7 +475,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     if (self.window.rootViewController.view.subviews.count == 0) self.window.hidden = YES;
     MFSmallWindowInteractiveShrink *interaction = self.interaction;
     if (interaction.liveHandoverHandler != nil) interaction.liveHandoverHandler = nil;
-    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=finished-v357 bundle=%@ phase=%lu reason=%@ elapsedMs=%.0f",
+    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=finished-v358 bundle=%@ phase=%lu reason=%@ elapsedMs=%.0f",
           interaction.bundleIdentifier ?: @"", (unsigned long)self.phase, reason ?: @"",
           (CACurrentMediaTime() - self.beganAt) * 1000.0);
     self.lastEndReason = reason ?: @"";
@@ -444,6 +496,8 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
         @"handoverCount": @(self.handoverCount),
         @"cancelCount": @(self.cancelCount),
         @"rehiddenCount": @(self.rehiddenCount),
+        @"continuesHome": @(self.continuesHome),
+        @"homeGestureContinuation": [MFHomeGestureContinuation diagnosticSnapshot],
         @"lastEndReason": self.lastEndReason ?: @""
     };
 }

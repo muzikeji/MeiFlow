@@ -280,7 +280,12 @@
         context.bootstrapUnderlayRestoreIssued = YES;
         context.underlayWorkspaceIssuanceGate = nil;
         NSDictionary<NSString *, id> *homeDetails = nil;
-        BOOL issued = context.interactiveShrink.sourceCaptured
+        // SpringBoard is already animating Home from the user's own gesture;
+        // a second, non-animated Home request would snap that animation.
+        BOOL continuedHome = [MFHomeGestureContinuation
+            continuedToHomeForBundleIdentifier:bundleIdentifier within:1.5];
+        if (continuedHome) homeDetails = @{@"route": @"system-home-gesture-continued-v358"};
+        BOOL issued = continuedHome ? YES : context.interactiveShrink.sourceCaptured
             ? MFReturnToHomeScreenForLiveHandoff(&homeDetails)
             : MFReturnToHomeScreenWithCompletion(nil, &homeDetails);
         NSDictionary<NSString *, id> *result = @{

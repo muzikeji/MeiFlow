@@ -165,6 +165,8 @@ MF_SMALL_WINDOW_SCENE_FILES = \
 MF_SMALL_WINDOW_PRESENTATION_FILES = \
 	SmallWindow/Presentation/MFSmallWindowVisualTransition.m \
 	SmallWindow/Presentation/MFFullscreenShrinkTakeover.m \
+	SmallWindow/Presentation/MFFullscreenHandoffCurtain.m \
+	SmallWindow/Interaction/MFHomeGestureContinuation.m \
 	SmallWindow/Core/MFSmallWindowInteractiveShrink.m \
 	SmallWindow/Presentation/MFSceneSurfaceContainerView.m \
 	SmallWindow/Presentation/MFPassThroughWindow.m \

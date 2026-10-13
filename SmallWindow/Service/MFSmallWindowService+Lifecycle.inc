@@ -285,14 +285,32 @@
                                                  level:priorLevel];
 }
 
+// The shrink gesture samples in display space; poses live in the fixed space.
+static void MFFullscreenShrinkFixedFingerSample(
+    MFFullscreenShrinkGestureRecognizer *gesture,
+    CGPoint *fingerOut,
+    CGPoint *velocityOut
+) {
+    id<UICoordinateSpace> display = UIScreen.mainScreen.coordinateSpace;
+    id<UICoordinateSpace> fixed = UIScreen.mainScreen.fixedCoordinateSpace;
+    CGPoint finger = [display convertPoint:gesture.displayPoint toCoordinateSpace:fixed];
+    CGPoint origin = [display convertPoint:CGPointZero toCoordinateSpace:fixed];
+    CGPoint tip = [display convertPoint:gesture.displayVelocity toCoordinateSpace:fixed];
+    if (fingerOut != NULL) *fingerOut = finger;
+    if (velocityOut != NULL) *velocityOut = CGPointMake(tip.x - origin.x, tip.y - origin.y);
+}
+
 // Runs before the shrink intent cancels SpringBoard's Home gesture: freeze the
 // system card where the finger holds it, so the whole Full -> floating motion
-// is one continuous card (see MFFullscreenShrinkTakeover).
-- (void)beginFullscreenShrinkTakeoverForGesture:(MFFullscreenShrinkGestureRecognizer *)gesture {
+// is one continuous card (see MFFullscreenShrinkTakeover). Returns YES when
+// SpringBoard's gesture should stay in flight until the live hand-over and
+// then finish as its own Home animation (MFHomeGestureContinuation).
+- (BOOL)beginFullscreenShrinkTakeoverForGesture:(MFFullscreenShrinkGestureRecognizer *)gesture {
     NSString *bundleIdentifier = gesture.latchedBundleIdentifier;
-    if (!NSThread.isMainThread || bundleIdentifier.length == 0) return;
+    if (!NSThread.isMainThread || bundleIdentifier.length == 0) return NO;
+    id scene = nil;
     UIView *sourceView = [[MFSceneOwnerHandoffController sharedController]
-        systemPresentationViewForBundleIdentifier:bundleIdentifier];
+        systemPresentationViewForBundleIdentifier:bundleIdentifier scene:&scene];
     MFSmallWindowInteractiveShrink *interaction = [MFSmallWindowInteractiveShrink new];
     interaction.bundleIdentifier = bundleIdentifier;
     CGPoint finger = CGPointZero, velocity = CGPointZero;
@@ -301,16 +319,41 @@
     BOOL grabbed = captured && [interaction beginGrabWithSourceView:sourceView
                                                    fixedFingerPoint:finger
                                                        upwardTravel:-gesture.displayTranslation.y
-                                                       fullWidth:sourceView.bounds.size.width];
+                                                          fullWidth:sourceView.bounds.size.width];
     if (grabbed) [interaction updateGrabWithFixedFingerPoint:finger
                                                 upwardTravel:-gesture.displayTranslation.y
                                                fixedVelocity:velocity];
-    BOOL takeover = grabbed && [[MFFullscreenShrinkTakeover sharedTakeover]
-        beginWithInteraction:interaction sourceView:sourceView
-                  recognizer:gesture intentSequence:gesture.intentSequence];
-    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=intent-will-commit-v357 bundle=%@ sourceView=%d captured=%d grabbed=%d takeover=%d captureFailure=%@",
-          bundleIdentifier, sourceView != nil, captured, grabbed, takeover,
-          interaction.captureFailureReason ?: @"");
+    MFFullscreenShrinkTakeover *takeover = [MFFullscreenShrinkTakeover sharedTakeover];
+    BOOL takeoverStarted = grabbed && [takeover beginWithInteraction:interaction sourceView:sourceView
+                                                          recognizer:gesture intentSequence:gesture.intentSequence];
+    // SpringBoard may only finish Home while this exact Scene is protected:
+    // the App stays foreground for the floating hand-over.
+    NSString *sceneIdentifier = [MFContentLayoutObject(scene, @"identifier") isKindOfClass:NSString.class] ?
+        MFContentLayoutObject(scene, @"identifier") : @"";
+    BOOL continuesHome = takeoverStarted && sceneIdentifier.length > 0 &&
+        [MFHomeGestureContinuation armForBundleIdentifier:bundleIdentifier];
+    NSString *leaseToken = continuesHome ? [[MFSceneTaskLifecycleBridge sharedBridge]
+        beginProtectingSceneObject:scene sceneIdentifier:sceneIdentifier
+                            reason:@"fullscreen-shrink-home-continuation-v358"] : nil;
+    if (continuesHome && leaseToken.length == 0) {
+        [MFHomeGestureContinuation disarmWithReason:@"scene-protection-unavailable"];
+        continuesHome = NO;
+    }
+    if (takeoverStarted) {
+        __weak MFFullscreenShrinkGestureRecognizer *weakGesture = gesture;
+        [takeover adoptSystemGestureWithRelease:^{
+            [weakGesture acquireDeferredSystemGestureAssertion];
+        } continuesHome:continuesHome ended:^{
+            if (leaseToken.length > 0) {
+                [[MFSceneTaskLifecycleBridge sharedBridge] stopProtectingSceneLeaseToken:leaseToken
+                    reason:@"fullscreen-shrink-takeover-ended"];
+            }
+        }];
+    }
+    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=intent-will-commit-v358 bundle=%@ sourceView=%d captured=%d grabbed=%d takeover=%d continuesHome=%d sceneProtected=%d captureFailure=%@",
+          bundleIdentifier, sourceView != nil, captured, grabbed, takeoverStarted, continuesHome,
+          leaseToken.length > 0, interaction.captureFailureReason ?: @"");
+    return continuesHome;
 }
 
 - (void)start {
@@ -508,8 +551,8 @@
             worker.context.presenter.launcherAppSelectionExpanded = expanded;
         }
     };
-    self.launcherController.fullscreenShrinkIntentWillCommitHandler = ^(MFFullscreenShrinkGestureRecognizer *gesture) {
-        [weakSelf beginFullscreenShrinkTakeoverForGesture:gesture];
+    self.launcherController.fullscreenShrinkIntentWillCommitHandler = ^BOOL(MFFullscreenShrinkGestureRecognizer *gesture) {
+        return [weakSelf beginFullscreenShrinkTakeoverForGesture:gesture];
     };
     self.launcherController.fullscreenShrinkProgressHandler = ^(MFFullscreenShrinkGestureRecognizer *gesture) {
         __strong typeof(weakSelf) self = weakSelf;

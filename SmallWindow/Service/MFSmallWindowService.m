@@ -28,6 +28,7 @@
 #import "MFSmallWindowInteractiveShrink.h"
 #import "MFFullscreenShrinkGestureRecognizer.h"
 #import "MFFullscreenShrinkTakeover.h"
+#import "MFHomeGestureContinuation.h"
 #import "MFExistingSceneSessionProvider.h"
 #import "MFSceneSurfaceColdCandidate.h"
 #import "MFSceneSurfaceHandoffRegistry.h"
@@ -697,21 +698,6 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
                                                             record:
         (nullable MFSmallWindowSessionRecord *)record;
 @end
-
-// The shrink gesture samples in display space; poses live in the fixed space.
-static void MFFullscreenShrinkFixedFingerSample(
-    MFFullscreenShrinkGestureRecognizer *gesture,
-    CGPoint *fingerOut,
-    CGPoint *velocityOut
-) {
-    id<UICoordinateSpace> display = UIScreen.mainScreen.coordinateSpace;
-    id<UICoordinateSpace> fixed = UIScreen.mainScreen.fixedCoordinateSpace;
-    CGPoint finger = [display convertPoint:gesture.displayPoint toCoordinateSpace:fixed];
-    CGPoint origin = [display convertPoint:CGPointZero toCoordinateSpace:fixed];
-    CGPoint tip = [display convertPoint:gesture.displayVelocity toCoordinateSpace:fixed];
-    if (fingerOut != NULL) *fingerOut = finger;
-    if (velocityOut != NULL) *velocityOut = CGPointMake(tip.x - origin.x, tip.y - origin.y);
-}
 
 static void MFSmallWindowServicePreferencesCallback(
     __unused CFNotificationCenterRef center,

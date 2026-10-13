@@ -79,9 +79,9 @@ typedef void (^MFSmallWindowInteractionEventHandler)(
 @property (nonatomic, assign, readonly) BOOL liveFullscreenPresentation;
 // Visual-only yield; the Scene and execution protection remain retained.
 - (BOOL)yieldEmptyFullscreenCanvasToNativeTarget;
-// Before Workspace adopts the Scene: the last native frame stays beneath the
-// live host so no frame of the fullscreen hand-over shows an empty canvas.
-- (BOOL)armFullscreenFreezeFrame;
+// Before Workspace adopts the Scene: a still of the fullscreen card covers the
+// screen until SpringBoard has drawn (MFFullscreenHandoffCurtain).
+- (BOOL)raiseFullscreenHandoffCurtain;
 - (void)observeFullscreenVisualTransferUntil:(NSTimeInterval)uptimeDeadline evaluate:(BOOL (^)(void))evaluate;
 @property (nonatomic, assign, readonly) BOOL fullscreenVisualReady;
 - (BOOL)animateLiveContentToFullscreenWithCompletion:(nullable dispatch_block_t)completion;
