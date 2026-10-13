@@ -2867,12 +2867,14 @@ static NSString *MFSmallWindowInputContractName(
     MFOpenTimelineMark(@"attach:placed");
     CGFloat miniOnLeft = MFSmallWindowGlobalGeometryPreferenceCGFloat(
         landscapeWorkspaceActive ? MFShellLandscapeGeometryComponent(@"MiniOnLeft", self.targetContentSize) : @"MiniOnLeft", geometryBundleIdentifier, -1.0);
+    MFOpenTimelineMark(@"attach:side-read");
     self.persistedCompactSideValid = miniOnLeft >= 0.0 && miniOnLeft <= 1.0;
     if (self.persistedCompactSideValid) {
         self.compactOnLeft = miniOnLeft >= 0.5;
     }
     self.compactCenter = [self compactCenterForLeft:self.compactOnLeft];
     shell.transform = [self shellTransformForScale:self.currentScale];
+    MFOpenTimelineMark(@"attach:transform");
     shell.alpha = 0.0;
     self.clientLayerRevealAuthorized = NO;
     self.hostRevealed = NO;
@@ -2881,6 +2883,7 @@ static NSString *MFSmallWindowInputContractName(
     self.edgeRestoreIntentLatched = NO;
     self.bottomThresholdFeedback = [[UIImpactFeedbackGenerator alloc]
         initWithStyle:UIImpactFeedbackStyleMedium];
+    MFOpenTimelineMark(@"attach:haptics");
     self.lastInteraction = @"attached";
     self.miniSystemTargetIdentity = @"";
     self.miniSystemTargetGeneration = 0;
@@ -2890,8 +2893,11 @@ static NSString *MFSmallWindowInputContractName(
         ? MFQuickSessionDockLayoutAxisVertical
         : MFQuickSessionDockLayoutAxisHorizontal;
     [quickSessionDock applySnapshot:self.quickSessionDockSnapshot animated:NO];
+    MFOpenTimelineMark(@"attach:dock-snapshot");
     [self reconcileQuickSessionDockJointEnvelopeAnimated:NO];
+    MFOpenTimelineMark(@"attach:dock-envelope");
     [self applyWindowLevelForCurrentPresentationRole];
+    MFOpenTimelineMark(@"attach:level");
     // This is also the one-time per-bundle -> global migration commit. Once
     // seeded, every subsequent App reads the exact same geometry components.
     if (!landscapeWorkspaceActive) {
