@@ -2381,6 +2381,7 @@ static NSString *MFSmallWindowInputContractName(
     }
 
     self.sceneWindowCountBeforeAttach = windowScene.windows.count;
+    MFOpenTimelineMark(@"attach:start");
     MFPassThroughWindow *window = [[MFPassThroughWindow alloc]
         initWithWindowScene:windowScene];
     window.frame = sceneBounds;
@@ -2393,6 +2394,7 @@ static NSString *MFSmallWindowInputContractName(
     rootController.view.frame = window.bounds;
     window.rootViewController = rootController;
     window.passThroughBackgroundView = rootController.view;
+    MFOpenTimelineMark(@"attach:window");
 
     NSString *geometryBundleIdentifier = request.bundleIdentifier ?: @"";
     NSInteger displayOrientationValue = UIInterfaceOrientationUnknown;
@@ -2622,6 +2624,7 @@ static NSString *MFSmallWindowInputContractName(
         }
         return NO;
     }
+    MFOpenTimelineMark(@"attach:geometry");
     lightweightGeometry = shellPlan.lightweightGeometry;
     presentationGeometry = shellPlan.presentationGeometry;
     landscapeGeometry = shellPlan.landscapeWorkspaceGeometry;
@@ -2663,6 +2666,7 @@ static NSString *MFSmallWindowInputContractName(
         presentationScale, presentationScale);
     [contentCard addSubview:hostView];
     [shell addSubview:contentCard];
+    MFOpenTimelineMark(@"attach:views");
 
     UIView *bottomIndicator = [UIView new];
     bottomIndicator.frame = shellPlan.indicatorFrame;
@@ -2764,6 +2768,7 @@ static NSString *MFSmallWindowInputContractName(
     edgeHiddenPan.delegate = self;
     edgeHiddenPan.cancelsTouchesInView = YES;
     [edgeHiddenControl addGestureRecognizer:edgeHiddenPan];
+    MFOpenTimelineMark(@"attach:gestures");
 
     __weak typeof(self) weakSelf = self;
     MFQuickSessionDockView *quickSessionDock =
@@ -2799,6 +2804,7 @@ static NSString *MFSmallWindowInputContractName(
     [rootController.view addSubview:bottomRightResizeHorizontalInteractionView];
     [rootController.view addSubview:edgeHiddenControl];
     [rootController.view addSubview:quickSessionDock];
+    MFOpenTimelineMark(@"attach:dock");
 
     self.overlayWindow = window;
     self.fullscreenBackdropView = fullscreenBackdrop;
@@ -2858,6 +2864,7 @@ static NSString *MFSmallWindowInputContractName(
         [self reloadGlobalLightweightGeometry];
         shell.center = self.normalCenter;
     }
+    MFOpenTimelineMark(@"attach:placed");
     CGFloat miniOnLeft = MFSmallWindowGlobalGeometryPreferenceCGFloat(
         landscapeWorkspaceActive ? MFShellLandscapeGeometryComponent(@"MiniOnLeft", self.targetContentSize) : @"MiniOnLeft", geometryBundleIdentifier, -1.0);
     self.persistedCompactSideValid = miniOnLeft >= 0.0 && miniOnLeft <= 1.0;
@@ -2890,10 +2897,13 @@ static NSString *MFSmallWindowInputContractName(
     if (!landscapeWorkspaceActive) {
         [self persistGeometry];
     }
+    MFOpenTimelineMark(@"attach:persisted");
     window.hidden = NO;
+    MFOpenTimelineMark(@"attach:shown");
     // Resolve saved/default geometry while the shell is still transparent,
     // before either the native placeholder or the live surface is revealed.
     [window.rootViewController.view layoutIfNeeded];
+    MFOpenTimelineMark(@"attach:laid-out");
     if (landscapeWorkspaceActive) {
         // The first conversion ran before root.window existed. Reconstruct
         // the default from the same physical plan, not that provisional local
