@@ -160,6 +160,9 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
         point.x - self.displayStartPoint.x,
         point.y - self.displayStartPoint.y
     );
+    if (!self.intentCommitted && self.latchedBundleIdentifier.length > 0 && self.candidateSampleHandler) {
+        self.candidateSampleHandler(self);
+    }
 }
 
 - (CGAffineTransform)currentDisplayToFixedTransform {

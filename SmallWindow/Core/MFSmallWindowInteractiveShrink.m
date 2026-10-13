@@ -11,10 +11,13 @@ NSUInteger const MFInteractiveShrinkPlanSteps = 48;
 static CFTimeInterval const MFInteractiveShrinkFreshConvergeDuration = 0.06;
 static CFTimeInterval const MFInteractiveShrinkStaleConvergeDuration = 0.15;
 static CFTimeInterval const MFInteractiveShrinkStaleAfter = 0.20;
-// A held finger is predicted to keep moving for this time constant, but never
-// further than the limit: a finger that stops is not overrun by a screen.
-static CFTimeInterval const MFInteractiveShrinkHeldGlideTau = 0.10;
-static CGFloat const MFInteractiveShrinkHeldGlideLimit = 120.0;
+// A held finger is predicted to keep moving for this time constant, never
+// further than the limit, and not at all below the dead-band. A flick that
+// ends as the intent commits must not be overrun (the card would come back),
+// and the jitter of a resting finger must not move the card at all.
+static CFTimeInterval const MFInteractiveShrinkHeldGlideTau = 0.06;
+static CGFloat const MFInteractiveShrinkHeldGlideLimit = 48.0;
+static CGFloat const MFInteractiveShrinkHeldGlideDeadband = 80.0;
 // Release glide time constant; a flick travels velocity * tau before resting.
 static CFTimeInterval const MFInteractiveShrinkGlideTau = 0.10;
 // The path length is the grab point's travel between the poses, bounded as in
@@ -288,6 +291,7 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
             // The finger's momentum carries the progress on for a while.
             double glide = MFInteractiveShrinkHeldGlideTau * (1 - exp(-t / MFInteractiveShrinkHeldGlideTau));
             double directedVelocity = self.grabVelocity.x * self.pathDirection.x + self.grabVelocity.y * self.pathDirection.y;
+            if (fabs(directedVelocity) < MFInteractiveShrinkHeldGlideDeadband) directedVelocity = 0;
             double ahead = fmin(fmax(directedVelocity * glide, -MFInteractiveShrinkHeldGlideLimit), MFInteractiveShrinkHeldGlideLimit);
             double progress = [self pathProgressForFinger:self.grabFinger] + (self.pathValid ? ahead / self.pathDistance : 0);
             MFInteractiveShrinkCardSample model = [self pathSampleForProgress:progress];

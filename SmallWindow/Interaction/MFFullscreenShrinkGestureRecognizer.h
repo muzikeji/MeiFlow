@@ -40,6 +40,10 @@ typedef BOOL (^MFFullscreenShrinkIntentWillCommitHandler)(
     interactionEventHandler;
 @property (nonatomic, copy, nullable) MFFullscreenShrinkIntentWillCommitHandler
     intentWillCommitHandler;
+// Runs on every touch of a latched candidate before its intent commits. The
+// recognizer stays Possible until then, so its action cannot carry this.
+@property (nonatomic, copy, nullable) void (^candidateSampleHandler)(
+    MFFullscreenShrinkGestureRecognizer *gesture);
 @property (nonatomic, copy, readonly) NSString *latchedBundleIdentifier;
 @property (nonatomic, assign, readonly) MFFullscreenShrinkTargetSide
     targetSide;

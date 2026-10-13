@@ -35,8 +35,9 @@ static NSUInteger const MFInteractiveShrinkPlanSteps = 48;
 static CFTimeInterval const MFInteractiveShrinkFreshConvergeDuration = 0.06;
 static CFTimeInterval const MFInteractiveShrinkStaleConvergeDuration = 0.15;
 static CFTimeInterval const MFInteractiveShrinkStaleAfter = 0.20;
-static CFTimeInterval const MFInteractiveShrinkHeldGlideTau = 0.10;
-static CGFloat const MFInteractiveShrinkHeldGlideLimit = 120.0;
+static CFTimeInterval const MFInteractiveShrinkHeldGlideTau = 0.06;
+static CGFloat const MFInteractiveShrinkHeldGlideLimit = 48.0;
+static CGFloat const MFInteractiveShrinkHeldGlideDeadband = 80.0;
 static CFTimeInterval const MFInteractiveShrinkGlideTau = 0.10;
 static double const MFInteractiveShrinkPathMinimumAxisFraction = 0.25;
 static double const MFInteractiveShrinkPathMaximumAxisFraction = 0.75;
@@ -144,6 +145,11 @@ static void GrabModel(UIView *source){
  plan=[c planTrajectoryAtTime:t1+0.2];end=Sample(plan,MFInteractiveShrinkPlanSteps);
  double p=fmin(.5+fmin(1000*glide,MFInteractiveShrinkHeldGlideLimit)/distance,1);
  near(end.width,393*.6+(88-393*.6)*p,.01);near(end.center.x,196.5+(338-196.5)*p,.01);
+ // A resting finger's jitter never moves the card: below the dead-band the
+ // plan ends exactly on the model.
+ [c updateGrabWithFixedFingerPoint:half upwardTravel:300 fixedVelocity:CGPointMake(c.pathDirection.x*50,c.pathDirection.y*50) travelRate:0];
+ plan=[c planTrajectoryAtTime:t1+0.25];end=Sample(plan,MFInteractiveShrinkPlanSteps);
+ near(end.width,(393*.6+88)*.5,.001);near(end.center.y,(426+160)*.5,.001);
  // Past the end of the path the card rests at Mini while the finger goes on.
  [c updateGrabWithFixedFingerPoint:CGPointMake(230+c.pathDirection.x*5000,640+c.pathDirection.y*5000) upwardTravel:5000 fixedVelocity:CGPointZero travelRate:0];
  plan=[c planTrajectoryAtTime:t1+0.3];near(Sample(plan,MFInteractiveShrinkPlanSteps).width,88,.001);near(Sample(plan,MFInteractiveShrinkPlanSteps).center.x,338,.001);

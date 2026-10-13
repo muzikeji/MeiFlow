@@ -50,6 +50,7 @@ typedef BOOL(^MFFullscreenShrinkIntentWillCommitHandler)(id gesture);
 @property NSUInteger targetSide,acceptedCandidateCount,rejectedIntentCount,committedIntentCount,ordinaryHomePassThroughCount,assertions,invalidations;
 @property(copy) MFFullscreenShrinkTargetBundleProvider targetBundleProvider;
 @property(copy) MFFullscreenShrinkIntentWillCommitHandler intentWillCommitHandler;
+@property(copy) void (^candidateSampleHandler)(id gesture);
 @property BOOL systemGestureAssertionDeferred;
 - (void)emitProgressSample;
 @end
