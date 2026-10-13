@@ -5,16 +5,21 @@
 // main thread busy) keeps moving until the plan rests.
 CFTimeInterval const MFInteractiveShrinkPlanDuration = 0.40;
 NSUInteger const MFInteractiveShrinkPlanSteps = 48;
-// A plan leaves the drawn motion and joins the finger model over this long.
-static CFTimeInterval const MFInteractiveShrinkConvergeDuration = 0.15;
+// A plan leaves the drawn motion and joins the finger model over this long:
+// briefly when the previous plan is fresh (the finger is known), longer after
+// a stall, where the finger may be far from where the card is drawn.
+static CFTimeInterval const MFInteractiveShrinkFreshConvergeDuration = 0.06;
+static CFTimeInterval const MFInteractiveShrinkStaleConvergeDuration = 0.15;
+static CFTimeInterval const MFInteractiveShrinkStaleAfter = 0.20;
 // A held finger is predicted to keep moving for this time constant, but never
 // further than the limit: a finger that stops is not overrun by a screen.
 static CFTimeInterval const MFInteractiveShrinkHeldGlideTau = 0.10;
 static CGFloat const MFInteractiveShrinkHeldGlideLimit = 120.0;
 // Release glide time constant; a flick travels velocity * tau before resting.
 static CFTimeInterval const MFInteractiveShrinkGlideTau = 0.10;
-// Smallest visible card width, as a fraction of the display, while held.
-static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.22;
+// Smallest visible card width, as a fraction of the display, while held:
+// clearly larger than Mini, so the landing shrink happens on release.
+static CGFloat const MFInteractiveShrinkMinimumGrabScale = 0.30;
 
 static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) && isfinite(p.y); }
 
@@ -33,6 +38,7 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
 @property (nonatomic, assign) CFTimeInterval glideStartedAt;
 @property (nonatomic, copy, nullable, readwrite) NSArray<NSValue *> *trajectory;
 @property (nonatomic, assign, readwrite) CFTimeInterval trajectoryAnchor;
+@property (nonatomic, assign) CFTimeInterval previousTrajectoryAnchor;
 @end
 @implementation MFSmallWindowInteractiveShrink
 - (void)markUnderlayReady {
@@ -164,14 +170,19 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
 
 - (void)endGrab {
     self.grabActive = NO;self.grabReleased = NO;self.grabSourceView = nil;
-    self.trajectory = nil;self.trajectoryAnchor = 0;
+    self.trajectory = nil;self.trajectoryAnchor = 0;self.previousTrajectoryAnchor = 0;
     self.sourceVelocity = CGPointZero;self.sourceWidthRate = 0;
 }
 
+// Anchored at the commit: the first held frame is exactly the captured card.
+// Further travel shrinks it at the system card's rate at first, easing into
+// the held minimum without a kink; travel back grows it again.
 - (CGFloat)heldScaleForTravel:(CGFloat)travel {
-    // Anchored at the commit: the first held frame is exactly the captured card.
-    CGFloat scale = self.grabStartScale - self.grabScaleRate * (travel - self.grabStartTravel);
-    return fmin(fmax(scale, MIN(MFInteractiveShrinkMinimumGrabScale, self.grabStartScale)), 1);
+    CGFloat floor = MIN(MFInteractiveShrinkMinimumGrabScale, self.grabStartScale);
+    CGFloat span = self.grabStartScale - floor;
+    CGFloat distance = travel - self.grabStartTravel;
+    if (span <= 0.0005 || self.grabScaleRate <= 0) return fmin(self.grabStartScale, 1);
+    return fmin(floor + span * exp(-self.grabScaleRate / span * distance), 1);
 }
 
 // The finger keeps the same point of the card under it as the card shrinks.
@@ -233,6 +244,10 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
         widthRate = ([self grabWidthAtTime:time + 0.001] - w0) / 0.001;
     }
     CGFloat minimumWidth = self.grabFullWidth * MIN(MFInteractiveShrinkMinimumGrabScale, self.grabStartScale);
+    double staleness = self.trajectory == nil ? 1 :
+        fmin(fmax((time - self.trajectoryAnchor) / MFInteractiveShrinkStaleAfter, 0), 1);
+    double converge = MFInteractiveShrinkFreshConvergeDuration +
+        (MFInteractiveShrinkStaleConvergeDuration - MFInteractiveShrinkFreshConvergeDuration) * staleness;
     NSUInteger const steps = MFInteractiveShrinkPlanSteps;
     NSMutableArray<NSValue *> *samples = [NSMutableArray arrayWithCapacity:steps + 1];
     for (NSUInteger i = 0; i <= steps; i++) {
@@ -260,7 +275,7 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
             // Continue the drawn motion, then join the finger model.
             CGPoint continued = CGPointMake(p0.x + v0.x * t, p0.y + v0.y * t);
             CGFloat continuedWidth = fmin(fmax(w0 + widthRate * t, minimumWidth), self.grabFullWidth);
-            double u = fmin(t / MFInteractiveShrinkConvergeDuration, 1);
+            double u = fmin(t / converge, 1);
             double blend = u * u * (3 - 2 * u);
             sample.center = CGPointMake(continued.x + (model.x - continued.x) * blend,
                                         continued.y + (model.y - continued.y) * blend);
@@ -269,6 +284,7 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
         if (!MFInteractiveShrinkPointIsFinite(sample.center) || !isfinite(sample.width)) return nil;
         [samples addObject:[NSValue valueWithBytes:&sample objCType:@encode(MFInteractiveShrinkCardSample)]];
     }
+    self.previousTrajectoryAnchor = self.trajectoryAnchor;
     self.trajectory = samples;
     self.trajectoryAnchor = time;
     return samples;

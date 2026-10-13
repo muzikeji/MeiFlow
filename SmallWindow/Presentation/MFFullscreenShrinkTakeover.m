@@ -23,9 +23,10 @@ static CFTimeInterval const MFFullscreenShrinkTakeoverRestoreDeadline = 1.6;
 static CGFloat const MFFullscreenShrinkTakeoverShadowRadius = 16.0;
 static CGFloat const MFFullscreenShrinkTakeoverShadowOffset = 7.0;
 // Pre-commit samples of the system card, for its velocity at the commit.
-enum { MFFullscreenShrinkTakeoverSourceSampleCount = 3 };
-static CFTimeInterval const MFFullscreenShrinkTakeoverSourceSampleMinimumGap = 0.008;
-static CFTimeInterval const MFFullscreenShrinkTakeoverSourceSampleMaximumGap = 0.16;
+enum { MFFullscreenShrinkTakeoverSourceSampleCount = 4 };
+// Samples closer than two frames read the same drawn pose (zero velocity).
+static CFTimeInterval const MFFullscreenShrinkTakeoverSourceSampleMinimumGap = 0.03;
+static CFTimeInterval const MFFullscreenShrinkTakeoverSourceSampleMaximumGap = 0.25;
 static NSString *const MFFullscreenShrinkTakeoverPositionKey = @"mf-takeover-position";
 static NSString *const MFFullscreenShrinkTakeoverTransformKey = @"mf-takeover-transform";
 
@@ -432,11 +433,12 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     NSUInteger count = self.sourceSampleCount;
     self.sourceSampleCount = 0;
     if (view == nil || self.sourceSampleView != view || count < 2) return;
-    CFTimeInterval dt = _sourceSampleTimes[count - 1] - _sourceSampleTimes[count - 2];
+    // Over the whole window the velocity is a mean across several frames.
+    CFTimeInterval dt = _sourceSampleTimes[count - 1] - _sourceSampleTimes[0];
     if (dt < MFFullscreenShrinkTakeoverSourceSampleMinimumGap || dt > MFFullscreenShrinkTakeoverSourceSampleMaximumGap) return;
-    CGPoint a = _sourceSampleCenters[count - 2], b = _sourceSampleCenters[count - 1];
+    CGPoint a = _sourceSampleCenters[0], b = _sourceSampleCenters[count - 1];
     [interaction setSourceVelocity:CGPointMake((b.x - a.x) / dt, (b.y - a.y) / dt)
-                         widthRate:(_sourceSampleWidths[count - 1] - _sourceSampleWidths[count - 2]) / dt];
+                         widthRate:(_sourceSampleWidths[count - 1] - _sourceSampleWidths[0]) / dt];
 }
 
 - (void)refreshReplica {
