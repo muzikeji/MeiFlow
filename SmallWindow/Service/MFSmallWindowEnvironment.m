@@ -1,4 +1,5 @@
 #import "MFSmallWindowPresentationMetrics.h"
+#include <stdatomic.h>
 #import "../../Runtime/MFConstants.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInterfaceOrientation.h"
@@ -804,8 +805,37 @@ CGFloat MFSmallWindowPreferenceCGFloat(NSString *key, CGFloat defaultValue) {
         : defaultValue;
 }
 
+// A synchronize is a round trip to cfprefsd and a plist write (10-20 ms on
+// SpringBoard's main thread). Writes coalesce into one synchronize shortly
+// after, off the main thread; the in-process value is current at once.
+static dispatch_queue_t MFSmallWindowPreferenceSynchronizeQueue(void) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        queue = dispatch_queue_create("com.xcode.meiflow.preferences.synchronize", DISPATCH_QUEUE_SERIAL);
+    });
+    return queue;
+}
+
+static void MFSmallWindowSchedulePreferenceSynchronize(void) {
+    static atomic_int pending;
+    int expected = 0;
+    if (!atomic_compare_exchange_strong(&pending, &expected, 1)) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)),
+                   MFSmallWindowPreferenceSynchronizeQueue(), ^{
+        atomic_store(&pending, 0);
+        CFPreferencesAppSynchronize(MFSmallWindowEnvironmentPreferencesDomain);
+    });
+}
+
 void MFSetSmallWindowPreferenceCGFloat(NSString *key, CGFloat value) {
     if (key.length == 0 || !isfinite(value)) {
+        return;
+    }
+    // Opening re-persists the geometry it just loaded: an unchanged value is
+    // no write at all.
+    id current = MFSmallWindowPreferenceValue(key);
+    if ([current respondsToSelector:@selector(doubleValue)] && fabs([current doubleValue] - value) < 1e-9) {
         return;
     }
     CFPreferencesSetAppValue(
@@ -813,7 +843,7 @@ void MFSetSmallWindowPreferenceCGFloat(NSString *key, CGFloat value) {
         (__bridge CFPropertyListRef)@(value),
         MFSmallWindowEnvironmentPreferencesDomain
     );
-    CFPreferencesAppSynchronize(MFSmallWindowEnvironmentPreferencesDomain);
+    MFSmallWindowSchedulePreferenceSynchronize();
 }
 
 NSString *MFSmallWindowGlobalGeometryPreferenceKey(NSString *component) {
