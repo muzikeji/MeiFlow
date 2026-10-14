@@ -263,6 +263,9 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
 @property (nonatomic, assign) MFSmallWindowTransitionPose fullscreenReturnPose;
 // Chrome follows fullness only while the card moves to or from fullscreen.
 @property (nonatomic, assign) BOOL fullscreenChromeActive;
+// The Dock's snapshot waits for an idle main thread: 275 avatar controls are
+// 45 ms, which the commit-to-hand-over window and a held card cannot spend.
+@property (nonatomic, assign) BOOL quickSessionDockSnapshotApplyPending;
 @property (nonatomic, strong, nullable) UIView *fullscreenBackdropView;
 @property (nonatomic, weak) MFSmallWindowInteractiveShrink *interactiveShrinkPreviewOwner;
 @property (nonatomic, assign) MFSmallWindowTransitionPose interactiveShrinkPreviewSource, interactiveShrinkPreviewTarget;
@@ -573,7 +576,9 @@ static NSString *const MFShellTrajectoryBackdropKey = @"mf-trajectory-backdrop";
 // canvas before its first frame can show (the black flash).
 - (BOOL)raiseFullscreenHandoffCurtain {
     if(!self.liveFullscreenPresentation||self.overlayWindow==nil||self.visualTransition.active)return NO;
+    CGRect cardFrame=[self.contentCardView convertRect:self.contentCardView.bounds toView:self.overlayWindow];
     return [[MFFullscreenHandoffCurtain sharedCurtain] raiseWithStillOfWindow:self.overlayWindow
+                                                                 contentFrame:cardFrame
                                                                        reason:@"workspace-issue"];
 }
 
@@ -1150,6 +1155,12 @@ static NSString *MFSmallWindowInputContractName(
         return;
     }
     self.quickSessionDockSnapshot = [snapshot copy];
+    if ([self quickSessionDockSnapshotApplyMustWait]) {
+        self.quickSessionDockSnapshotApplyPending = YES;
+        [self updateQuickSessionDockVisibilityAndLayout];
+        return;
+    }
+    self.quickSessionDockSnapshotApplyPending = NO;
     [self.quickSessionDockView applySnapshot:self.quickSessionDockSnapshot
                                     animated:animated];
     [self reconcileQuickSessionDockJointEnvelopeAnimated:animated];
@@ -1274,6 +1285,22 @@ static NSString *MFSmallWindowInputContractName(
         !self.shellView.hidden;
 }
 
+// A held or moving card, or a shell that is not revealed yet, must not pay
+// for the Dock; the first idle visibility update after the landing does.
+- (BOOL)quickSessionDockSnapshotApplyMustWait {
+    MFSmallWindowInteractiveShrink *shrink = self.interactiveShrink;
+    return self.quickSessionDockView == nil || self.overlayWindow == nil || !self.hostRevealed ||
+        self.visualTransition.active || self.liveDismissalStarted ||
+        (shrink.grabActive && !shrink.ended && !shrink.cancelled);
+}
+
+- (void)flushPendingQuickSessionDockSnapshot {
+    if (!self.quickSessionDockSnapshotApplyPending || [self quickSessionDockSnapshotApplyMustWait]) return;
+    self.quickSessionDockSnapshotApplyPending = NO;
+    [self.quickSessionDockView applySnapshot:self.quickSessionDockSnapshot animated:NO];
+    [self reconcileQuickSessionDockJointEnvelopeAnimated:NO];
+}
+
 - (void)commitQuickSessionDockVisibility:(BOOL)visible {
     visible = visible && [self isQuickSessionDockInteractionAvailable];
     self.quickSessionDockView.hidden = !visible;
@@ -1287,6 +1314,7 @@ static NSString *MFSmallWindowInputContractName(
 }
 
 - (void)updateQuickSessionDockVisibilityAndLayout {
+    [self flushPendingQuickSessionDockSnapshot];
     MFQuickSessionDockView *dockView = self.quickSessionDockView;
     if (dockView == nil) {
         [self commitQuickSessionDockVisibility:NO];
@@ -2892,7 +2920,7 @@ static NSString *MFSmallWindowInputContractName(
     quickSessionDock.layoutAxis = landscapeWorkspaceActive
         ? MFQuickSessionDockLayoutAxisVertical
         : MFQuickSessionDockLayoutAxisHorizontal;
-    [quickSessionDock applySnapshot:self.quickSessionDockSnapshot animated:NO];
+    self.quickSessionDockSnapshotApplyPending = self.quickSessionDockSnapshot != nil;
     MFOpenTimelineMark(@"attach:dock-snapshot");
     [self reconcileQuickSessionDockJointEnvelopeAnimated:NO];
     MFOpenTimelineMark(@"attach:dock-envelope");

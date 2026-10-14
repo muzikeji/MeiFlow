@@ -77,6 +77,7 @@ static CGFloat MFQuickSessionDockAvatarDiameter(CGFloat width){return MFQuickSes
 @implementation Host
 - (MFSmallWindowPresentationGeometry)currentPresentationGeometryForDisplayBounds:(CGRect)b nativeContentSize:(CGSize)n{(void)b;(void)n;MFSmallWindowPresentationGeometry g={0};g.valid=true;g.shellVisualFrame.width=259;return g;}
 - (BOOL)shouldShowQuickSessionDock{return self.wanted;}
+- (void)flushPendingQuickSessionDockSnapshot{}
 /* VISIBILITY */
 @end
 int main(int argc,const char**argv){@autoreleasepool{

@@ -16,18 +16,28 @@ typedef struct {
 
 // Mean colour of the still, so the log proves whether the App's remote layers
 // were captured (a transparent or black still would hide nothing).
-static MFFullscreenHandoffCurtainSample MFFullscreenHandoffCurtainSampleImage(UIImage *image) {
+static MFFullscreenHandoffCurtainSample MFFullscreenHandoffCurtainSampleImage(UIImage *image, CGRect region) {
     MFFullscreenHandoffCurtainSample sample = {0, 0};
     CGImageRef cgImage = image.CGImage;
     if (cgImage == NULL) return sample;
+    // Judge only the region the App's card occupies.
+    CGFloat scale = image.scale > 0 ? image.scale : 1;
+    CGRect pixelRegion = CGRectIntegral(CGRectMake(region.origin.x * scale, region.origin.y * scale,
+                                                   region.size.width * scale, region.size.height * scale));
+    CGRect full = CGRectMake(0, 0, CGImageGetWidth(cgImage), CGImageGetHeight(cgImage));
+    pixelRegion = CGRectIntersection(pixelRegion, full);
+    CGImageRef cropped = CGRectIsEmpty(pixelRegion) || CGRectEqualToRect(pixelRegion, full) ? NULL :
+        CGImageCreateWithImageInRect(cgImage, pixelRegion);
+    if (cropped != NULL) cgImage = cropped;
     uint8_t pixels[8 * 8 * 4] = {0};
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
     CGContextRef context = CGBitmapContextCreate(pixels, 8, 8, 8, 8 * 4, space,
         kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
     CGColorSpaceRelease(space);
-    if (context == NULL) return sample;
+    if (context == NULL) { if (cropped != NULL) CGImageRelease(cropped); return sample; }
     CGContextDrawImage(context, CGRectMake(0, 0, 8, 8), cgImage);
     CGContextRelease(context);
+    if (cropped != NULL) CGImageRelease(cropped);
     double luma = 0, alpha = 0;
     for (NSUInteger i = 0; i < 64; i++) {
         uint8_t *p = pixels + i * 4;
@@ -84,8 +94,11 @@ static MFFullscreenHandoffCurtainSample MFFullscreenHandoffCurtainSampleImage(UI
     return self.window;
 }
 
-- (BOOL)raiseWithStillOfWindow:(UIWindow *)source reason:(NSString *)reason {
+- (BOOL)raiseWithStillOfWindow:(UIWindow *)source
+                  contentFrame:(CGRect)contentFrame
+                        reason:(NSString *)reason {
     if (!NSThread.isMainThread || source == nil || source.hidden || CGRectIsEmpty(source.bounds)) return NO;
+    if (CGRectIsNull(contentFrame) || CGRectIsEmpty(contentFrame)) contentFrame = source.bounds;
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
     format.scale = source.screen.scale > 0 ? source.screen.scale : UIScreen.mainScreen.scale;
     format.opaque = NO;
@@ -95,15 +108,15 @@ static MFFullscreenHandoffCurtainSample MFFullscreenHandoffCurtainSampleImage(UI
     UIImage *still = [renderer imageWithActions:^(__unused UIGraphicsImageRendererContext *context) {
         drawn = [source drawViewHierarchyInRect:source.bounds afterScreenUpdates:NO];
     }];
-    MFFullscreenHandoffCurtainSample sample = MFFullscreenHandoffCurtainSampleImage(still);
+    MFFullscreenHandoffCurtainSample sample = MFFullscreenHandoffCurtainSampleImage(still, contentFrame);
     self.lastSample = sample;
     // A still without the App's pixels would itself be the flash.
     BOOL usable = drawn && still != nil && sample.alpha > 0.85;
     MFPassThroughWindow *window = usable ? [self ensureWindowForScene:source.windowScene] : nil;
     if (window == nil) {
         self.rejectedCount += 1;
-        NSLog(@"[MeiFlow] fullscreen-handoff-curtain stage=rejected-v358 reason=%@ drawn=%d alpha=%.2f luma=%.2f",
-              reason ?: @"", drawn, sample.alpha, sample.luma);
+        NSLog(@"[MeiFlow] fullscreen-handoff-curtain stage=rejected-v358 reason=%@ drawn=%d alpha=%.2f luma=%.2f contentFrame=%@",
+              reason ?: @"", drawn, sample.alpha, sample.luma, NSStringFromCGRect(contentFrame));
         return NO;
     }
     [self.stillView removeFromSuperview];
