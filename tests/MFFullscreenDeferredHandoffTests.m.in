@@ -107,6 +107,10 @@ int main(int argc,const char**argv){@autoreleasepool{
   MFFullscreenShrinkTakeover*t=[MFFullscreenShrinkTakeover sharedTakeover];t.committed=committed;t.recognizer=g;t.sequence=1;
  }
  [s deliver:g];assert(s.pendingOpenRequests.count==1&&s.opens==0);MFSmallWindowInteractiveShrink *original=s.interactiveShrink;
+ // The live hand-over cannot happen while deferred: SpringBoard's gesture
+ // (and any Home continuation) is released at once; the queued request
+ // opens the ordinary way when drained.
+ assert([MFFullscreenShrinkTakeover sharedTakeover].cancels==1&&"a deferred shrink releases SpringBoard's gesture at once");
  if(committed)assert(original==committed&&[original.bundleIdentifier isEqual:@"A"]&&original.grabUpdates==1&&"the commit-time takeover interaction is the one routed");
  g.state=UIGestureRecognizerStateEnded;[s deliver:g];assert(original.ended&&s.interactiveShrink==nil);
  if(committed)assert(committed.grabReleased&&committed.grabUpdates==2);
@@ -127,6 +131,6 @@ int main(int argc,const char**argv){@autoreleasepool{
  [s drainPendingRouterRequest];
  if([mode isEqual:@"released-handoff"]||[mode isEqual:@"takeover-interaction"]){assert(s.opens==1&&s.acceptedInteraction==original&&s.acceptedInteraction.ended);assert(s.interactiveShrink==nil);}
  else assert(s.opens==0&&s.pendingInitialMiniBundleIdentifier==nil&&s.pendingOpenRequests.count==0&&
-  [MFFullscreenShrinkTakeover sharedTakeover].cancels==1&&"a dropped shrink returns SpringBoard's card at once");
+  [MFFullscreenShrinkTakeover sharedTakeover].cancels==2&&"a dropped shrink returns SpringBoard's card at once");
  printf("PASS deferred fullscreen handoff %s\n",argv[1]);
 }}

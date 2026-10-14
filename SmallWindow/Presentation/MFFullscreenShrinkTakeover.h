@@ -23,6 +23,9 @@ NS_ASSUME_NONNULL_BEGIN
 + (instancetype)sharedTakeover;
 
 @property (nonatomic, assign, readonly, getter=isActive) BOOL active;
+// Whether SpringBoard's Home gesture had already moved the card at the commit.
+// Only then is there a gesture end to continue Home from.
+@property (nonatomic, assign, readonly) BOOL systemGestureInFlight;
 
 // Builds the replica window and installs the Home-gesture hooks ahead of the
 // first gesture, so no one-time setup lands inside a swipe.

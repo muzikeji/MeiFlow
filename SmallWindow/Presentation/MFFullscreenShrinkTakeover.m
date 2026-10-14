@@ -73,6 +73,7 @@ static NSString *const MFFullscreenShrinkTakeoverTransformKey = @"mf-takeover-tr
 @property (nonatomic, assign) CFTimeInterval maxFrameGap;
 @property (nonatomic, assign) NSUInteger slowFrameCount, frameCount;
 @property (nonatomic, assign) NSUInteger planCount;
+@property (nonatomic, assign, readwrite) BOOL systemGestureInFlight;
 @property (nonatomic, weak, nullable) UIView *sourceSampleView;
 @property (nonatomic, assign) NSUInteger sourceSampleCount;
 - (void)tick:(CADisplayLink *)link;
@@ -194,16 +195,23 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
                                 axisLength:(CGFloat *)axisOut {
     UIWindow *window = [self ensureWindow];
     UIScreen *screen = window.screen ?: UIScreen.mainScreen;
-    CGRect display = screen.fixedCoordinateSpace.bounds;
-    if (window == nil || CGRectIsEmpty(display) || CGRectGetWidth(display) >= CGRectGetHeight(display)) return NO;
-    CGRect safe = UIEdgeInsetsInsetRect(display, window.safeAreaInsets);
-    CGSize content = display.size;
+    // The geometry works in the display's current orientation; the path
+    // model lives in the fixed space. Portrait content for a landscape
+    // display is the fixed size; otherwise the display's own size.
+    CGRect display = screen.coordinateSpace.bounds;
+    CGRect fixedBounds = screen.fixedCoordinateSpace.bounds;
+    if (window == nil || CGRectIsEmpty(display) || CGRectIsEmpty(fixedBounds)) return NO;
+    BOOL displayLandscape = CGRectGetWidth(display) > CGRectGetHeight(display);
+    CGRect safe = displayLandscape ? display : UIEdgeInsetsInsetRect(display, window.safeAreaInsets);
+    CGSize content = fixedBounds.size;
     NSDictionary *policy = MFSmallWindowInstalledOrientationPolicy(bundleIdentifier, UIInterfaceOrientationPortrait);
     MFSmallWindowOrientationAspect aspect = (MFSmallWindowOrientationAspect)[policy[@"aspectValue"] integerValue];
     if ([policy[@"constrained"] boolValue] && aspect != MFSmallWindowOrientationAspectUnresolved) {
         MFSmallWindowOrientationSize oriented = MFSmallWindowOrientationSizeForAspect(
-            (MFSmallWindowOrientationSize){display.size.width, display.size.height}, aspect);
+            (MFSmallWindowOrientationSize){fixedBounds.size.width, fixedBounds.size.height}, aspect);
         if (oriented.width > 0 && oriented.height > 0) content = CGSizeMake(oriented.width, oriented.height);
+    } else if (displayLandscape) {
+        content = CGSizeMake(fixedBounds.size.height, fixedBounds.size.width);
     }
     NSString *miniKey = content.width > content.height ? @"LandscapeMiniCenterYRatio" : @"MiniCenterYRatio";
     MFSmallWindowPresentationGeometry geometry = MFSmallWindowCalculatePresentationGeometry(
@@ -217,8 +225,9 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     if (!geometry.valid || geometry.miniRoleScale <= 0) return NO;
     MFSmallWindowGeometryPoint shellCenter = left ? geometry.miniLeftCenter : geometry.miniRightCenter;
     // The content card sits at the shell's top; the chrome below it.
-    *centerOut = CGPointMake(shellCenter.x + (geometry.contentSize.width - geometry.shellSize.width) * geometry.miniRoleScale * 0.5,
-                             shellCenter.y + (geometry.contentSize.height - geometry.shellSize.height) * geometry.miniRoleScale * 0.5);
+    CGPoint displayCenter = CGPointMake(shellCenter.x + (geometry.contentSize.width - geometry.shellSize.width) * geometry.miniRoleScale * 0.5,
+                                        shellCenter.y + (geometry.contentSize.height - geometry.shellSize.height) * geometry.miniRoleScale * 0.5);
+    *centerOut = [screen.coordinateSpace convertPoint:displayCenter toCoordinateSpace:screen.fixedCoordinateSpace];
     *widthOut = geometry.contentSize.width * geometry.miniRoleScale;
     *axisOut = CGRectGetHeight(display);
     return isfinite(centerOut->x) && isfinite(centerOut->y) && isfinite(*widthOut) && *widthOut > 1;
@@ -244,6 +253,11 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     }
     CGRect bounds = sourceView.bounds;
     CGFloat startScale = MAX(interaction.sourceWidth / MAX(bounds.size.width, 1), 0.01);
+    // SpringBoard's Home gesture is in flight only if it has already shrunk
+    // the card. An App that defers system gestures (games) shows only the
+    // home indicator on the first swipe: nothing of SpringBoard's is moving,
+    // and there is no gesture end to continue Home from.
+    self.systemGestureInFlight = startScale < 0.97;
     CGFloat visibleRadius = MFFullscreenShrinkTakeoverVisibleCornerRadius(sourceView, cardRoot);
     interaction.sourceCornerRadius = visibleRadius;
     CGFloat localRadius = visibleRadius > 0 ? visibleRadius / startScale : 0;
@@ -313,9 +327,9 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     self.displayLink = [CADisplayLink displayLinkWithTarget:self.tickTarget selector:@selector(tick:)];
     [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     MFOpenTimelineMark(@"takeover-began");
-    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=began-v358 bundle=%@ cardRoute=%@ cardClass=%@ visibleWidth=%.1f visibleRadius=%.1f center=%@ sourceVelocity=(%.0f,%.0f) miniPredicted=%d mini=(%.1f,%.1f,%.1f) pathDistance=%.0f ancestry=%@",
+    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=began-v358 bundle=%@ cardRoute=%@ cardClass=%@ visibleWidth=%.1f visibleRadius=%.1f center=%@ systemGestureInFlight=%d sourceVelocity=(%.0f,%.0f) miniPredicted=%d mini=(%.1f,%.1f,%.1f) pathDistance=%.0f ancestry=%@",
           interaction.bundleIdentifier ?: @"", route, NSStringFromClass(cardRoot.class),
-          interaction.sourceWidth, visibleRadius, NSStringFromCGPoint(interaction.sourceCenter),
+          interaction.sourceWidth, visibleRadius, NSStringFromCGPoint(interaction.sourceCenter), self.systemGestureInFlight,
           interaction.sourceVelocity.x, interaction.sourceVelocity.y, predicted, miniCenter.x, miniCenter.y, miniWidth,
           interaction.pathDistance, MFFullscreenShrinkTakeoverAncestry(sourceView));
     return YES;

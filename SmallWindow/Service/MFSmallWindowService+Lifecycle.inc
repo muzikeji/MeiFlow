@@ -331,7 +331,10 @@ static void MFFullscreenShrinkFixedFingerSample(
     // the App stays foreground for the floating hand-over.
     NSString *sceneIdentifier = [MFContentLayoutObject(scene, @"identifier") isKindOfClass:NSString.class] ?
         MFContentLayoutObject(scene, @"identifier") : @"";
-    BOOL continuesHome = takeoverStarted && sceneIdentifier.length > 0 &&
+    // Without SpringBoard's gesture in flight the pipeline issues its own
+    // Home request (requestExpectedBootstrapUnderlay); an armed continuation
+    // would wait for a gesture end that never comes.
+    BOOL continuesHome = takeoverStarted && takeover.systemGestureInFlight && sceneIdentifier.length > 0 &&
         [MFHomeGestureContinuation armForBundleIdentifier:bundleIdentifier];
     NSString *leaseToken = continuesHome ? [[MFSceneTaskLifecycleBridge sharedBridge]
         beginProtectingSceneObject:scene sceneIdentifier:sceneIdentifier
@@ -351,8 +354,8 @@ static void MFFullscreenShrinkFixedFingerSample(
             }
         }];
     }
-    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=intent-will-commit-v358 bundle=%@ sourceView=%d captured=%d grabbed=%d takeover=%d continuesHome=%d sceneProtected=%d captureFailure=%@",
-          bundleIdentifier, sourceView != nil, captured, grabbed, takeoverStarted, continuesHome,
+    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=intent-will-commit-v358 bundle=%@ sourceView=%d captured=%d grabbed=%d takeover=%d systemGestureInFlight=%d continuesHome=%d sceneProtected=%d captureFailure=%@",
+          bundleIdentifier, sourceView != nil, captured, grabbed, takeoverStarted, takeover.systemGestureInFlight, continuesHome,
           leaseToken.length > 0, interaction.captureFailureReason ?: @"");
     return continuesHome;
 }

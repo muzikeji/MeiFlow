@@ -470,7 +470,13 @@
         return;
     }
     if (!MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)) return;
-    if ([self floatingIntentDeferralReason].length > 0) {
+    NSString *shrinkDeferralReason = [self floatingIntentDeferralReason];
+    if (shrinkDeferralReason.length > 0) {
+        // The live hand-over cannot happen now; the queued request opens the
+        // ordinary way. The takeover must not keep SpringBoard's gesture
+        // (nor a Home continuation) waiting for it.
+        [[MFFullscreenShrinkTakeover sharedTakeover] cancelForBundleIdentifier:bundleIdentifier
+            reason:[@"shrink-deferred:" stringByAppendingString:shrinkDeferralReason]];
         [self enqueueLatestPendingOpenRequest:
             [self fullscreenShrinkPendingRequestForBundleIdentifier:bundleIdentifier anchorSide:side]];
         return;
@@ -1283,8 +1289,12 @@
             ? [self.sessionRegistry miniSelectionPlanForBundleIdentifier:bundleIdentifier atDate:[NSDate date]]
             : [self.sessionRegistry selectionPlanForBundleIdentifier:bundleIdentifier atDate:[NSDate date]];
     if (plan.kind == MFSmallWindowSessionSelectionRejected) {
-        NSLog(@"[MeiFlow] small-window router stage=request-rejected bundle=%@ reason=%@",
-              bundleIdentifier, plan.rejectionReason);
+        NSError *invariantError = nil;
+        [self.sessionRegistry validateInvariantsWithError:&invariantError];
+        NSLog(@"[MeiFlow] small-window router stage=request-rejected bundle=%@ reason=%@ invariant=%@",
+              bundleIdentifier, plan.rejectionReason, invariantError.localizedDescription ?: @"");
+        [[MFFullscreenShrinkTakeover sharedTakeover] cancelForBundleIdentifier:bundleIdentifier
+            reason:[@"request-rejected:" stringByAppendingString:plan.rejectionReason ?: @""]];
         [self rollbackPendingOpeningDemotionWithReason:
             @"selection-plan-rejected"];
         [self finishNotificationRequestWithIdentifier:requestIdentifier
