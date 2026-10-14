@@ -8,7 +8,7 @@
 // where the replica is drawn from that record, never from the layer tree.
 // Before the commit it samples the system card so the first plan continues
 // the card's own motion.
-typedef struct { CGPoint center; CGFloat width; } MFInteractiveShrinkCardSample;
+typedef struct { CGPoint center; CGFloat width; double rotation; } MFInteractiveShrinkCardSample;
 static CFTimeInterval const MFInteractiveShrinkPlanDuration = 0.40;
 @interface NSValue (MFReplicaTestGeometry)
 + (NSValue *)valueWithCGPoint:(CGPoint)point;
@@ -53,9 +53,9 @@ static CFTimeInterval const MFInteractiveShrinkPlanDuration = 0.40;
 - (NSArray<NSValue *> *)planTrajectoryAtTime:(CFTimeInterval)time {
     if (!self.grabActive) return nil;
     self.plans++; self.lastPlanTime = time;
-    MFInteractiveShrinkCardSample a = {self.center, self.width};
+    MFInteractiveShrinkCardSample a = {self.center, self.width, 0};
     MFInteractiveShrinkCardSample b = {CGPointMake(self.center.x + self.velocity.x * MFInteractiveShrinkPlanDuration,
-                                                   self.center.y + self.velocity.y * MFInteractiveShrinkPlanDuration), self.width};
+                                                   self.center.y + self.velocity.y * MFInteractiveShrinkPlanDuration), self.width, 0};
     return @[[NSValue valueWithBytes:&a objCType:@encode(MFInteractiveShrinkCardSample)],
              [NSValue valueWithBytes:&b objCType:@encode(MFInteractiveShrinkCardSample)]];
 }
@@ -79,8 +79,8 @@ enum { MFFullscreenShrinkTakeoverSourceSampleCount = 3 };
 @end
 @implementation Takeover
 - (BOOL)replicaCenter:(CGPoint *)center transform:(CGAffineTransform *)transform
-       forFixedCenter:(CGPoint)fixed width:(CGFloat)width {
-    *center = fixed; *transform = CGAffineTransformMakeScale(width / 100, width / 100); return YES;
+       forFixedCenter:(CGPoint)fixed width:(CGFloat)width rotation:(double)rotation {
+    (void)rotation; *center = fixed; *transform = CGAffineTransformMakeScale(width / 100, width / 100); return YES;
 }
 /* METHODS */
 @end

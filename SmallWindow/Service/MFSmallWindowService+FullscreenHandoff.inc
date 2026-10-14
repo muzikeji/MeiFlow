@@ -128,6 +128,22 @@
     }
 }
 
+// The hosted App's own status bar preference (UIApplicationSceneClientSettings
+// statusBarHidden), read without retaining anything; NO when unreadable.
+static BOOL MFHostedSceneClientHidesStatusBar(id<MFHostedSceneSession> session) {
+    id scene = [session respondsToSelector:@selector(sceneObject)] ? session.sceneObject : nil;
+    id client = MFSceneSessionRuntimeObjectGetter(scene, @"clientSettings");
+    if (client == nil ||
+        !MFSceneSessionRuntimeHasAnyMethod([client class], NO, @"statusBarHidden", @[@"B16@0:8", @"c16@0:8"])) {
+        return NO;
+    }
+    @try {
+        return ((BOOL (*)(id, SEL))objc_msgSend)(client, NSSelectorFromString(@"statusBarHidden"));
+    } @catch (__unused NSException *exception) {
+        return NO;
+    }
+}
+
 // The transaction, not a replaceable animation completion, owns continuation.
 - (void)awaitFullscreenVisualForCoordinator:(MFSmallWindowCoordinator *)coordinator
                                transaction:(MFWorkspaceHandoffTransaction *)transaction
@@ -169,10 +185,12 @@
                                    transaction:(MFWorkspaceHandoffTransaction *)transaction {
     NSString *bundleIdentifier = coordinator.activeRequest.bundleIdentifier;
     // Workspace takes the App layers before its own canvas has drawn; a still
-    // of the fullscreen card covers that gap (no black flash).
-    BOOL curtainRaised = [self.context.presenter raiseFullscreenHandoffCurtain];
-    NSLog(@"[MeiFlow] small-window fullscreen stage=handoff-curtain-v358 bundle=%@ raised=%d",
-          bundleIdentifier ?: @"", curtainRaised);
+    // of the fullscreen card covers that gap (no black flash). An App that
+    // hides the status bar gets the curtain above SpringBoard's bar too.
+    BOOL statusBarHidden = MFHostedSceneClientHidesStatusBar(coordinator.activeSession);
+    BOOL curtainRaised = [self.context.presenter raiseFullscreenHandoffCurtainCoveringStatusBar:statusBarHidden];
+    NSLog(@"[MeiFlow] small-window fullscreen stage=handoff-curtain-v358 bundle=%@ raised=%d statusBarHidden=%d",
+          bundleIdentifier ?: @"", curtainRaised, statusBarHidden);
     [transaction markRequestIssued];
     self.context.workspaceOpenGeneration += 1;
     NSUInteger openGeneration = self.context.workspaceOpenGeneration;

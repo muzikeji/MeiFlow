@@ -15,6 +15,7 @@
 @property (nonatomic, assign, readwrite) BOOL windowsNeverMadeKey;
 @property (nonatomic, assign, readwrite) BOOL switcherVisuallyOccluded;
 @property (nonatomic, assign, readwrite) BOOL windowVisualContractSatisfied;
+@property (nonatomic, assign, readwrite) BOOL clientInputSettling;
 @end
 
 @implementation MFSmallWindowShellInputFacts
@@ -33,8 +34,34 @@
                   windowsNeverMadeKey:(BOOL)windowsNeverMadeKey
                   switcherVisuallyOccluded:(BOOL)switcherVisuallyOccluded
           windowVisualContractSatisfied:(BOOL)windowVisualContractSatisfied {
+    return [self initWithContract:contract hostRevealed:hostRevealed
+           hostInteractionEnabled:hostInteractionEnabled shellInteractionEnabled:shellInteractionEnabled
+                  miniTargetEmpty:miniTargetEmpty miniSystemOwnerArmed:miniSystemOwnerArmed
+                 edgeCapsuleReady:edgeCapsuleReady edgeCapsuleOwnsCenterHit:edgeCapsuleOwnsCenterHit
+             bottomDoubleTapArmed:bottomDoubleTapArmed bottomDoubleTapOutsideContent:bottomDoubleTapOutsideContent
+        outsideTouchPassesThrough:outsideTouchPassesThrough windowsNeverMadeKey:windowsNeverMadeKey
+         switcherVisuallyOccluded:switcherVisuallyOccluded windowVisualContractSatisfied:windowVisualContractSatisfied
+              clientInputSettling:NO];
+}
+
+- (instancetype)initWithContract:(MFSmallWindowShellInputContract)contract
+                     hostRevealed:(BOOL)hostRevealed
+          hostInteractionEnabled:(BOOL)hostInteractionEnabled
+         shellInteractionEnabled:(BOOL)shellInteractionEnabled
+                 miniTargetEmpty:(BOOL)miniTargetEmpty
+           miniSystemOwnerArmed:(BOOL)miniSystemOwnerArmed
+                edgeCapsuleReady:(BOOL)edgeCapsuleReady
+          edgeCapsuleOwnsCenterHit:(BOOL)edgeCapsuleOwnsCenterHit
+             bottomDoubleTapArmed:(BOOL)bottomDoubleTapArmed
+      bottomDoubleTapOutsideContent:(BOOL)bottomDoubleTapOutsideContent
+                  outsideTouchPassesThrough:(BOOL)outsideTouchPassesThrough
+                  windowsNeverMadeKey:(BOOL)windowsNeverMadeKey
+                  switcherVisuallyOccluded:(BOOL)switcherVisuallyOccluded
+          windowVisualContractSatisfied:(BOOL)windowVisualContractSatisfied
+             clientInputSettling:(BOOL)clientInputSettling {
     self = [super init];
     if (self != nil) {
+        _clientInputSettling = clientInputSettling;
         _contract = contract;
         _hostRevealed = hostRevealed;
         _hostInteractionEnabled = hostInteractionEnabled;
@@ -171,7 +198,9 @@ static NSString *MFContractName(MFSmallWindowShellInputContract contract) {
         case MFSmallWindowShellInputContractLightweightClientAndShell:
             MFRequire(facts.hostRevealed,
                       MFSmallWindowShellInputFailureHostReveal, &failures);
-            MFRequire(facts.hostInteractionEnabled,
+            // The client is interactive exactly when the card is not still
+            // growing out of Mini.
+            MFRequire(facts.hostInteractionEnabled == !facts.clientInputSettling,
                       MFSmallWindowShellInputFailureHostInteraction, &failures);
             MFRequire(facts.shellInteractionEnabled,
                       MFSmallWindowShellInputFailureShellInteraction, &failures);
@@ -242,6 +271,7 @@ static NSString *MFContractName(MFSmallWindowShellInputContract contract) {
         @"switcherOccluded": @(facts.switcherVisuallyOccluded),
         @"windowVisualContractSatisfied":
             @(facts.windowVisualContractSatisfied),
+        @"clientInputSettling": @(facts.clientInputSettling),
         @"failureMask": @(failures),
         @"satisfied": @(satisfied)
     };

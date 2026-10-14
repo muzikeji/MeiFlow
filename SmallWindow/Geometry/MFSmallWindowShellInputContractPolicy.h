@@ -61,6 +61,9 @@ typedef NS_OPTIONS(NSUInteger, MFSmallWindowShellInputFailureMask) {
 @property (nonatomic, assign, readonly) BOOL windowsNeverMadeKey;
 @property (nonatomic, assign, readonly) BOOL switcherVisuallyOccluded;
 @property (nonatomic, assign, readonly) BOOL windowVisualContractSatisfied;
+// Lightweight only: the card is still growing out of Mini, so the hosted
+// client is deliberately not interactive yet (the shell already is).
+@property (nonatomic, assign, readonly) BOOL clientInputSettling;
 
 - (instancetype)init NS_UNAVAILABLE;
 - (instancetype)initWithContract:(MFSmallWindowShellInputContract)contract
@@ -77,7 +80,22 @@ typedef NS_OPTIONS(NSUInteger, MFSmallWindowShellInputFailureMask) {
                   windowsNeverMadeKey:(BOOL)windowsNeverMadeKey
                   switcherVisuallyOccluded:(BOOL)switcherVisuallyOccluded
           windowVisualContractSatisfied:(BOOL)windowVisualContractSatisfied
+             clientInputSettling:(BOOL)clientInputSettling
     NS_DESIGNATED_INITIALIZER;
+- (instancetype)initWithContract:(MFSmallWindowShellInputContract)contract
+                     hostRevealed:(BOOL)hostRevealed
+          hostInteractionEnabled:(BOOL)hostInteractionEnabled
+         shellInteractionEnabled:(BOOL)shellInteractionEnabled
+                 miniTargetEmpty:(BOOL)miniTargetEmpty
+           miniSystemOwnerArmed:(BOOL)miniSystemOwnerArmed
+                edgeCapsuleReady:(BOOL)edgeCapsuleReady
+          edgeCapsuleOwnsCenterHit:(BOOL)edgeCapsuleOwnsCenterHit
+             bottomDoubleTapArmed:(BOOL)bottomDoubleTapArmed
+      bottomDoubleTapOutsideContent:(BOOL)bottomDoubleTapOutsideContent
+                  outsideTouchPassesThrough:(BOOL)outsideTouchPassesThrough
+                  windowsNeverMadeKey:(BOOL)windowsNeverMadeKey
+                  switcherVisuallyOccluded:(BOOL)switcherVisuallyOccluded
+          windowVisualContractSatisfied:(BOOL)windowVisualContractSatisfied;
 
 @end
 

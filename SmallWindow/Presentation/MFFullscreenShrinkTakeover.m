@@ -49,8 +49,38 @@ static NSString *const MFFullscreenShrinkTakeoverTransformKey = @"mf-takeover-tr
 @implementation MFFullscreenShrinkTakeoverHiddenLayer
 @end
 
+// Without SpringBoard's Home gesture in flight the pipeline asks for Home
+// itself, and SpringBoard turns its Home screen to portrait with the bare
+// window rotation while the system card is already hidden: the uncovered
+// part of the screen is black. A still of the App, pinned to the physical
+// screen, stays under the card through that turn and then fades to Home.
+static CFTimeInterval const MFFullscreenShrinkTakeoverBackdropHold = 0.45;
+static CFTimeInterval const MFFullscreenShrinkTakeoverBackdropFade = 0.25;
+
+static CGAffineTransform MFFullscreenShrinkTakeoverAffine(id<UICoordinateSpace> from, id<UICoordinateSpace> to) {
+    CGPoint o = [from convertPoint:CGPointZero toCoordinateSpace:to];
+    CGPoint x = [from convertPoint:CGPointMake(1, 0) toCoordinateSpace:to];
+    CGPoint y = [from convertPoint:CGPointMake(0, 1) toCoordinateSpace:to];
+    return CGAffineTransformMake(x.x - o.x, x.y - o.y, y.x - o.x, y.y - o.y, o.x, o.y);
+}
+
+// The takeover window's root view: it may turn with the display, and says so.
+@interface MFFullscreenShrinkTakeoverCanvas : UIView
+@property (nonatomic, copy, nullable) void (^layoutHandler)(MFFullscreenShrinkTakeoverCanvas *canvas);
+@end
+@implementation MFFullscreenShrinkTakeoverCanvas
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (self.layoutHandler) self.layoutHandler(self);
+}
+@end
+
 @interface MFFullscreenShrinkTakeover ()
 @property (nonatomic, assign, readwrite, getter=isActive) BOOL active;
+@property (nonatomic, strong, nullable) UIView *backdropView;
+@property (nonatomic, assign) CGAffineTransform backdropSourceToFixed;
+@property (nonatomic, assign) CGRect backdropSourceBounds;
+@property (nonatomic, assign) NSUInteger backdropGeneration;
 @property (nonatomic, assign) MFFullscreenShrinkTakeoverPhase phase;
 @property (nonatomic, strong, nullable) MFPassThroughWindow *window;
 @property (nonatomic, strong, nullable) UIView *replicaView;
@@ -175,15 +205,77 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
         window.backgroundColor = UIColor.clearColor;
         window.userInteractionEnabled = NO;
         UIViewController *root = [UIViewController new];
-        root.view.backgroundColor = UIColor.clearColor;
-        root.view.userInteractionEnabled = NO;
+        MFFullscreenShrinkTakeoverCanvas *canvas =
+            [[MFFullscreenShrinkTakeoverCanvas alloc] initWithFrame:scene.coordinateSpace.bounds];
+        canvas.backgroundColor = UIColor.clearColor;
+        canvas.userInteractionEnabled = NO;
+        __weak typeof(self) weakSelf = self;
+        canvas.layoutHandler = ^(MFFullscreenShrinkTakeoverCanvas *laidOut) { [weakSelf layoutBackdropInCanvas:laidOut]; };
+        root.view = canvas;
         window.rootViewController = root;
-        window.passThroughBackgroundView = root.view;
+        window.passThroughBackgroundView = canvas;
         self.window = window;
     }
     self.window.frame = scene.coordinateSpace.bounds;
     self.window.windowLevel = MFSmallWindowStablePresentationBaseWindowLevel();
     return self.window;
+}
+
+// Keeps the backdrop's pixels on the physical screen area they came from,
+// whatever the canvas's orientation now is (as the hand-off curtain does).
+- (void)layoutBackdropInCanvas:(UIView *)canvas {
+    UIView *backdrop = self.backdropView;
+    UIScreen *screen = self.window.screen;
+    if (backdrop == nil || canvas == nil || screen == nil || backdrop.superview != canvas) return;
+    CGAffineTransform m = CGAffineTransformConcat(self.backdropSourceToFixed,
+        MFFullscreenShrinkTakeoverAffine(screen.fixedCoordinateSpace, canvas));
+    CGRect bounds = self.backdropSourceBounds;
+    backdrop.bounds = bounds;
+    backdrop.transform = CGAffineTransformMake(m.a, m.b, m.c, m.d, 0, 0);
+    backdrop.center = CGPointApplyAffineTransform(CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds)), m);
+}
+
+- (void)installBackdropFromSourceView:(UIView *)sourceView inCanvas:(UIView *)canvas {
+    UIView *backdrop = [sourceView snapshotViewAfterScreenUpdates:NO];
+    if (backdrop == nil) return;
+    backdrop.userInteractionEnabled = NO;
+    self.backdropSourceToFixed = MFFullscreenShrinkTakeoverAffine(sourceView, sourceView.window.screen.fixedCoordinateSpace);
+    self.backdropSourceBounds = sourceView.bounds;
+    self.backdropView = backdrop;
+    self.backdropGeneration += 1;
+    [canvas insertSubview:backdrop atIndex:0];
+    [self layoutBackdropInCanvas:canvas];
+}
+
+- (void)dropBackdropAnimated:(BOOL)animated reason:(NSString *)reason {
+    UIView *backdrop = self.backdropView;
+    if (backdrop == nil) return;
+    self.backdropView = nil;
+    self.backdropGeneration += 1;
+    UIWindow *window = self.window;
+    void (^removed)(void) = ^{
+        [backdrop removeFromSuperview];
+        if (!self.active && window.rootViewController.view.subviews.count == 0) window.hidden = YES;
+    };
+    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=backdrop-dropped-v379 reason=%@ animated=%d", reason ?: @"", animated);
+    MFOpenTimelineMark(@"backdrop-drop");
+    if (!animated || UIAccessibilityIsReduceMotionEnabled()) { removed(); return; }
+    [UIView animateWithDuration:MFFullscreenShrinkTakeoverBackdropFade animations:^{ backdrop.alpha = 0; }
+                     completion:^(__unused BOOL finished) { removed(); }];
+}
+
+// After the hand-over the backdrop outlives the Home screen's turn, then
+// fades to it.
+- (void)scheduleBackdropFadeAfterHandover {
+    if (self.backdropView == nil) return;
+    NSUInteger generation = self.backdropGeneration;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MFFullscreenShrinkTakeoverBackdropHold * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) self = weakSelf;
+        if (self == nil || self.backdropGeneration != generation) return;
+        [self dropBackdropAnimated:YES reason:@"home-settled"];
+    });
 }
 
 // The Mini card this gesture lands on, from the same geometry the live window
@@ -192,6 +284,8 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
                                 anchorLeft:(BOOL)left
                                     center:(CGPoint *)centerOut
                                      width:(CGFloat *)widthOut
+                                  rotation:(double *)rotationOut
+                            sourceRotation:(double)sourceRotation
                                 axisLength:(CGFloat *)axisOut {
     UIWindow *window = [self ensureWindow];
     UIScreen *screen = window.screen ?: UIScreen.mainScreen;
@@ -229,6 +323,9 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
                                         shellCenter.y + (geometry.contentSize.height - geometry.shellSize.height) * geometry.miniRoleScale * 0.5);
     *centerOut = [screen.coordinateSpace convertPoint:displayCenter toCoordinateSpace:screen.fixedCoordinateSpace];
     *widthOut = geometry.contentSize.width * geometry.miniRoleScale;
+    // A landscape workspace keeps the card as the scene is turned; the
+    // portrait Home screen shows it upright.
+    *rotationOut = displayLandscape ? sourceRotation : 0;
     *axisOut = CGRectGetHeight(display);
     return isfinite(centerOut->x) && isfinite(centerOut->y) && isfinite(*widthOut) && *widthOut > 1;
 }
@@ -241,6 +338,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     if (!NSThread.isMainThread) return NO;
     MFOpenTimelineBegin(interaction.bundleIdentifier ?: @"");
     if (self.active) [self finishWithReason:@"superseded"];
+    [self dropBackdropAnimated:NO reason:@"superseded"];
     if (!interaction.grabActive || interaction.grabSourceView != sourceView || sourceView.window == nil) return NO;
     NSString *route = @"";
     UIView *cardRoot = MFFullscreenShrinkTakeoverCardRoot(sourceView, &route);
@@ -290,10 +388,11 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     self.lastTickAt = 0;self.maxFrameGap = 0;self.slowFrameCount = 0;self.frameCount = 0;
     self.planCount = 0;
     [self adoptSourceVelocityForView:sourceView interaction:interaction];
-    CGPoint miniCenter = CGPointZero;CGFloat miniWidth = 0, axisLength = 0;
+    CGPoint miniCenter = CGPointZero;CGFloat miniWidth = 0, axisLength = 0;double miniRotation = 0;
     BOOL predicted = [self predictMiniCardForBundleIdentifier:interaction.bundleIdentifier anchorLeft:miniAnchorLeft
-                                                       center:&miniCenter width:&miniWidth axisLength:&axisLength];
-    if (predicted) [interaction setPathTargetCenter:miniCenter width:miniWidth axisLength:axisLength];
+                                                       center:&miniCenter width:&miniWidth rotation:&miniRotation
+                                               sourceRotation:interaction.sourceRotation axisLength:&axisLength];
+    if (predicted) [interaction setPathTargetCenter:miniCenter width:miniWidth rotation:miniRotation axisLength:axisLength];
     self.systemGestureRelease = nil;self.endedHandler = nil;self.continuesHome = NO;
     self.phase = MFFullscreenShrinkTakeoverPhaseTracking;
     self.active = YES;
@@ -303,6 +402,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     // stops drawing the system card draws its exact copy.
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    if (!self.systemGestureInFlight) [self installBackdropFromSourceView:sourceView inCanvas:window.rootViewController.view];
     [window.rootViewController.view addSubview:replica];
     window.hidden = NO;
     [self applyReplicaAtTime:self.beganAt];
@@ -327,11 +427,12 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     self.displayLink = [CADisplayLink displayLinkWithTarget:self.tickTarget selector:@selector(tick:)];
     [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     MFOpenTimelineMark(@"takeover-began");
-    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=began-v358 bundle=%@ cardRoute=%@ cardClass=%@ visibleWidth=%.1f visibleRadius=%.1f center=%@ systemGestureInFlight=%d sourceVelocity=(%.0f,%.0f) miniPredicted=%d mini=(%.1f,%.1f,%.1f) pathDistance=%.0f ancestry=%@",
+    NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=began-v358 bundle=%@ cardRoute=%@ cardClass=%@ visibleWidth=%.1f visibleRadius=%.1f center=%@ systemGestureInFlight=%d sourceVelocity=(%.0f,%.0f) miniPredicted=%d mini=(%.1f,%.1f,%.1f) pathDistance=%.0f sourceRotation=%.2f frontLandscape=%ld backdrop=%d ancestry=%@",
           interaction.bundleIdentifier ?: @"", route, NSStringFromClass(cardRoot.class),
           interaction.sourceWidth, visibleRadius, NSStringFromCGPoint(interaction.sourceCenter), self.systemGestureInFlight,
           interaction.sourceVelocity.x, interaction.sourceVelocity.y, predicted, miniCenter.x, miniCenter.y, miniWidth,
-          interaction.pathDistance, MFFullscreenShrinkTakeoverAncestry(sourceView));
+          interaction.pathDistance, (double)interaction.sourceRotation, (long)MFLastLandscapeMainDisplayInterfaceOrientation(),
+          self.backdropView != nil, MFFullscreenShrinkTakeoverAncestry(sourceView));
     return YES;
 }
 
@@ -375,12 +476,12 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
 
 // Replica geometry for a fixed-space card center and visible width.
 - (BOOL)replicaCenter:(CGPoint *)centerOut transform:(CGAffineTransform *)transformOut
-       forFixedCenter:(CGPoint)center width:(CGFloat)width {
+       forFixedCenter:(CGPoint)center width:(CGFloat)width rotation:(double)rotation {
     UIView *replica = self.replicaView;
     UIView *root = self.window.rootViewController.view;
     id<UICoordinateSpace> fixed = self.window.screen.fixedCoordinateSpace;
     CGFloat scale = width / MAX(replica.bounds.size.width, 1);
-    double rotation = self.interaction.sourceRotation;
+    if (!isfinite(rotation)) rotation = self.interaction.sourceRotation;
     if (replica == nil || root == nil || fixed == nil || !isfinite(center.x) || !isfinite(center.y) ||
         !isfinite(scale) || scale <= 0) return NO;
     CGPoint origin = [root convertPoint:CGPointZero fromCoordinateSpace:fixed];
@@ -398,7 +499,8 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     CGPoint center = CGPointZero;CGAffineTransform transform = CGAffineTransformIdentity;
     if (![self replicaCenter:&center transform:&transform
               forFixedCenter:[interaction grabCenterAtTime:time]
-                       width:[interaction grabWidthAtTime:time]]) return;
+                       width:[interaction grabWidthAtTime:time]
+                    rotation:[interaction grabRotationAtTime:time]]) return;
     [self.replicaView.layer removeAnimationForKey:MFFullscreenShrinkTakeoverPositionKey];
     [self.replicaView.layer removeAnimationForKey:MFFullscreenShrinkTakeoverTransformKey];
     self.replicaView.center = center;
@@ -416,7 +518,8 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     CGPoint lastCenter = CGPointZero;CGAffineTransform lastTransform = CGAffineTransformIdentity;
     for (NSValue *value in samples) {
         MFInteractiveShrinkCardSample sample;[value getValue:&sample];
-        if (![self replicaCenter:&lastCenter transform:&lastTransform forFixedCenter:sample.center width:sample.width]) return;
+        if (![self replicaCenter:&lastCenter transform:&lastTransform forFixedCenter:sample.center width:sample.width
+                        rotation:sample.rotation]) return;
         [positions addObject:[NSValue valueWithCGPoint:lastCenter]];
         [transforms addObject:[NSValue valueWithCATransform3D:CATransform3DMakeAffineTransform(lastTransform)]];
     }
@@ -580,7 +683,8 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     [self.replicaView removeFromSuperview];
     self.replicaView = nil;
     self.replicaClipView = nil;
-    self.window.hidden = YES;
+    if (self.backdropView == nil) self.window.hidden = YES;
+    else [self scheduleBackdropFadeAfterHandover];
     self.phase = MFFullscreenShrinkTakeoverPhaseHandedOver;
     self.handedOverAt = CACurrentMediaTime();
     self.handoverCount += 1;
@@ -589,6 +693,9 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     [self logTraceStage:@"handover" atTime:self.handedOverAt];
     MFOpenTimelineMark(@"handover");
     MFOpenTimelineFlush(@"handover");
+    // From here SpringBoard animates Home behind the landing card; the main
+    // thread must stay free for it.
+    MFOpenTimelineBegin([@"landing:" stringByAppendingString:interaction.bundleIdentifier ?: @""]);
     NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=handed-over-v358 bundle=%@ afterMs=%.0f released=%d rehidden=%lu continuesHome=%d frames=%lu maxFrameGapMs=%.1f slowFrames=%lu plans=%lu",
           interaction.bundleIdentifier ?: @"", (self.handedOverAt - self.beganAt) * 1000.0,
           interaction.grabReleased, (unsigned long)self.rehiddenCount, self.continuesHome,
@@ -658,6 +765,8 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     self.replicaView = nil;
     self.replicaClipView = nil;
     [self finishWithReason:reason ?: @"cancelled"];
+    // The restored system card is underneath; the copies fade off it.
+    [self dropBackdropAnimated:YES reason:reason ?: @"cancelled"];
     if (replica == nil) return;
     // The restored system card is underneath; the copy fades off it.
     [window.rootViewController.view addSubview:replica];
@@ -671,13 +780,16 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
 }
 
 - (void)finishWithReason:(NSString *)reason {
+    MFOpenTimelineMark(@"takeover-finish");
     [self restoreHiddenLayers];
+    MFOpenTimelineMark(@"layers-restored");
     if (self.systemGestureRelease != nil) {
         [self releaseSystemGestureContinuingHome:NO reason:reason ?: @"finished"];
     }
     dispatch_block_t ended = self.endedHandler;
     self.endedHandler = nil;
     if (ended) ended();
+    MFOpenTimelineMark(@"takeover-ended-handler");
     [self.displayLink invalidate];
     self.displayLink = nil;
     [self.replicaView removeFromSuperview];
@@ -689,6 +801,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=finished-v358 bundle=%@ phase=%lu reason=%@ elapsedMs=%.0f",
           interaction.bundleIdentifier ?: @"", (unsigned long)self.phase, reason ?: @"",
           (CACurrentMediaTime() - self.beganAt) * 1000.0);
+    MFOpenTimelineMark([@"takeover-finished:" stringByAppendingString:reason ?: @""]);
     self.lastEndReason = reason ?: @"";
     self.interaction = nil;
     self.recognizer = nil;

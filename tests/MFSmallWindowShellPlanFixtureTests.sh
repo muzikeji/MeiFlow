@@ -152,6 +152,59 @@ int main(void) {
                 lightweightFacts];
         assert(lightweightEvaluation.satisfied);
         assert(lightweightEvaluation.failureMask == 0);
+        assert(![lightweightEvaluation.diagnostics[@"clientInputSettling"] boolValue]);
+
+        // Growing out of Mini: the shell is interactive, the client is not
+        // yet, and that is the satisfied Lightweight contract. A client that
+        // is already interactive while settling, or still not interactive
+        // once settled, both fail on the host interaction fact.
+        MFSmallWindowShellInputFacts *settlingFacts =
+            [[MFSmallWindowShellInputFacts alloc]
+                initWithContract:
+                    MFSmallWindowShellInputContractLightweightClientAndShell
+                hostRevealed:YES hostInteractionEnabled:NO
+                shellInteractionEnabled:YES miniTargetEmpty:YES
+                miniSystemOwnerArmed:NO edgeCapsuleReady:NO
+                edgeCapsuleOwnsCenterHit:NO bottomDoubleTapArmed:YES
+                bottomDoubleTapOutsideContent:YES
+                outsideTouchPassesThrough:YES windowsNeverMadeKey:YES
+                switcherVisuallyOccluded:NO
+                windowVisualContractSatisfied:YES
+                clientInputSettling:YES];
+        MFSmallWindowShellInputContractEvaluation *settlingEvaluation =
+            [MFSmallWindowShellInputContractPolicy evaluateFacts:settlingFacts];
+        assert(settlingEvaluation.satisfied);
+        assert([settlingEvaluation.diagnostics[@"clientInputSettling"] boolValue]);
+        MFSmallWindowShellInputFacts *leakingFacts =
+            [[MFSmallWindowShellInputFacts alloc]
+                initWithContract:
+                    MFSmallWindowShellInputContractLightweightClientAndShell
+                hostRevealed:YES hostInteractionEnabled:YES
+                shellInteractionEnabled:YES miniTargetEmpty:YES
+                miniSystemOwnerArmed:NO edgeCapsuleReady:NO
+                edgeCapsuleOwnsCenterHit:NO bottomDoubleTapArmed:YES
+                bottomDoubleTapOutsideContent:YES
+                outsideTouchPassesThrough:YES windowsNeverMadeKey:YES
+                switcherVisuallyOccluded:NO
+                windowVisualContractSatisfied:YES
+                clientInputSettling:YES];
+        assert(![MFSmallWindowShellInputContractPolicy evaluateFacts:leakingFacts].satisfied);
+        assert([MFSmallWindowShellInputContractPolicy evaluateFacts:leakingFacts].failureMask ==
+               MFSmallWindowShellInputFailureHostInteraction);
+        MFSmallWindowShellInputFacts *deadClientFacts =
+            [[MFSmallWindowShellInputFacts alloc]
+                initWithContract:
+                    MFSmallWindowShellInputContractLightweightClientAndShell
+                hostRevealed:YES hostInteractionEnabled:NO
+                shellInteractionEnabled:YES miniTargetEmpty:YES
+                miniSystemOwnerArmed:NO edgeCapsuleReady:NO
+                edgeCapsuleOwnsCenterHit:NO bottomDoubleTapArmed:YES
+                bottomDoubleTapOutsideContent:YES
+                outsideTouchPassesThrough:YES windowsNeverMadeKey:YES
+                switcherVisuallyOccluded:NO
+                windowVisualContractSatisfied:YES];
+        assert([MFSmallWindowShellInputContractPolicy evaluateFacts:deadClientFacts].failureMask ==
+               MFSmallWindowShellInputFailureHostInteraction);
 
         MFSmallWindowShellInputFacts *miniFacts =
             [[MFSmallWindowShellInputFacts alloc]

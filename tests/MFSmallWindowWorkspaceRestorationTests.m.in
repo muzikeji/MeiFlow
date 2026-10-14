@@ -42,9 +42,10 @@ NSString *MFSmallWindowRequestSourceName(MFSmallWindowRequestSource source) {
 @end
 @interface MFRestorationInteraction:NSObject
 @property BOOL sourceCaptured;
+@property CGFloat sourceRotation;
 @end
 @implementation MFRestorationInteraction @end
-static BOOL MFReturnToHomeScreenForLiveHandoff(NSDictionary **details) { return MFReturnToHomeScreenWithCompletion(nil, details); }
+static BOOL MFReturnToHomeScreenForLiveHandoffAnimated(BOOL animated, NSDictionary **details) { (void)animated; return MFReturnToHomeScreenWithCompletion(nil, details); }
 // No Home gesture was continued: the explicit Home request is still issued.
 @interface MFHomeGestureContinuation : NSObject
 + (BOOL)continuedToHomeForBundleIdentifier:(NSString *)bundleIdentifier within:(NSTimeInterval)interval;

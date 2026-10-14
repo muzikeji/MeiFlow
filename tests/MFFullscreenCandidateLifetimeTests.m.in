@@ -90,7 +90,14 @@ int main(int argc,const char**argv){@autoreleasepool{
  assert(willCommits==([mode isEqual:@"valid-diagonal"]||defer?1u:0u));
  if([mode isEqual:@"valid-diagonal"]||defer)assert(g.committedIntentCount==1&&g.assertions==1&&g.state==UIGestureRecognizerStateEnded);
  else if([mode isEqual:@"ordinary-home"])assert(g.committedIntentCount==0&&g.assertions==0&&g.ordinaryHomePassThroughCount==1);
- else if([mode isEqual:@"committed-rotation"])assert(g.state==UIGestureRecognizerStateCancelled&&g.invalidations==1&&g.ordinaryHomePassThroughCount==0);
+ else if([mode isEqual:@"committed-rotation"]){
+  // The display turned under the committed gesture: the finger keeps driving
+  // it, with its own points re-expressed in the new display space. The start
+  // (200,840) is fixed (200,840); the flipped display reads it as (193,12).
+  assert(g.state==UIGestureRecognizerStateEnded&&g.ordinaryHomePassThroughCount==0);
+  assert(fabs(g.displayStartPoint.x-193)<.01&&fabs(g.displayStartPoint.y-12)<.01);
+  assert(fabs(g.displayTranslation.x-107)<.01&&fabs(g.displayTranslation.y-288)<.01);
+ }
  else assert(g.committedIntentCount==0&&g.assertions==0&&g.state==UIGestureRecognizerStateFailed);
  printf("PASS fullscreen candidate lifetime %s\n",argv[1]);
 }}

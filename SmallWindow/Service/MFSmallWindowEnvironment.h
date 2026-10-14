@@ -258,6 +258,10 @@ FOUNDATION_EXPORT BOOL MFOpenApplicationWithSystemWorkspace(
 );
 FOUNDATION_EXPORT BOOL MFReturnToHomeScreenForLiveHandoff(
     NSDictionary<NSString *, id> * _Nullable * _Nullable details);
+// `animated` lets SpringBoard's switcher carry the App to Home the way its
+// own gesture would, including the display's turn back to portrait.
+FOUNDATION_EXPORT BOOL MFReturnToHomeScreenForLiveHandoffAnimated(
+    BOOL animated, NSDictionary<NSString *, id> * _Nullable * _Nullable details);
 FOUNDATION_EXPORT BOOL MFReturnToHomeScreenWithCompletion(
     void (^ _Nullable completion)(void),
     NSDictionary<NSString *, id> * _Nullable * _Nullable details
@@ -290,6 +294,13 @@ FOUNDATION_EXPORT BOOL MFResolveMainDisplayInterfaceOrientation(
     NSInteger * _Nullable orientation,
     NSDictionary<NSString *, id> * _Nullable * _Nullable details
 );
+// The last landscape orientation the resolver above returned (3 or 4), or 0.
+// SpringBoard's UIDevice orientation is not maintained; this is what the main
+// display was last turned to, which a landscape App returns to.
+FOUNDATION_EXPORT NSInteger MFLastLandscapeMainDisplayInterfaceOrientation(void);
+// Called with every resolved main-display orientation (the launcher refreshes
+// on each front-display change).
+FOUNDATION_EXPORT void MFNoteMainDisplayInterfaceOrientation(NSInteger orientation);
 FOUNDATION_EXPORT NSDictionary<NSString *, id> *
 MFApplicationSceneLifecycleSnapshot(id _Nullable scene);
 FOUNDATION_EXPORT id _Nullable MFMainDisplayIdentity(void);

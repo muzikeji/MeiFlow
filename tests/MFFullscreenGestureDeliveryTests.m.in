@@ -3,6 +3,7 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import "MFSmallWindowTransitionGeometry.h"
 #include <assert.h>
+static inline __attribute__((unused)) void MFOpenTimelineMark(NSString *name) { (void)name; }
 @interface UITouch:NSObject
 @property CGPoint point;
 @property NSTimeInterval timestamp;

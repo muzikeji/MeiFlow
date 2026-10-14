@@ -132,9 +132,18 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
         return;
     }
     CGPoint point = [self displayPointForTouch:touch];
-    BOOL basisMatches = CGRectEqualToRect(self.displayBounds, [self currentMainDisplayBounds]) &&
-        CGAffineTransformEqualToTransform(self.displayToFixedTransform, [self currentDisplayToFixedTransform]);
-    if (!basisMatches || !isfinite(point.x) || !isfinite(point.y)) {
+    CGRect currentBounds = [self currentMainDisplayBounds];
+    CGAffineTransform currentToFixed = [self currentDisplayToFixedTransform];
+    BOOL basisMatches = CGRectEqualToRect(self.displayBounds, currentBounds) &&
+        CGAffineTransformEqualToTransform(self.displayToFixedTransform, currentToFixed);
+    BOOL finite = isfinite(point.x) && isfinite(point.y);
+    // A committed gesture outlives the display's turn (a landscape App on its
+    // way Home): its own points move to the new display space, and the finger
+    // keeps driving the card through the turn.
+    BOOL rebase = !basisMatches && finite && self.intentCommitted &&
+        isfinite(currentToFixed.a) && isfinite(currentToFixed.d) &&
+        isfinite(currentToFixed.tx) && isfinite(currentToFixed.ty);
+    if (!basisMatches && !rebase) {
         // Do not subtract points expressed in different display orientations.
         // Once committed, only end input tracking; the existing handoff still
         // owns its separate business completion.
@@ -145,6 +154,20 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
             @"committed": @(self.intentCommitted), @"basisMatches": @(basisMatches)
         }];
         return;
+    }
+    if (rebase) {
+        CGAffineTransform oldToNew = CGAffineTransformConcat(self.displayToFixedTransform,
+                                                             CGAffineTransformInvert(currentToFixed));
+        CGAffineTransform linear = CGAffineTransformMake(oldToNew.a, oldToNew.b, oldToNew.c, oldToNew.d, 0, 0);
+        self.displayStartPoint = CGPointApplyAffineTransform(self.displayStartPoint, oldToNew);
+        self.lastSamplePoint = CGPointApplyAffineTransform(self.lastSamplePoint, oldToNew);
+        self.displayVelocity = CGPointApplyAffineTransform(self.displayVelocity, linear);
+        self.displayBounds = currentBounds;
+        self.displayToFixedTransform = currentToFixed;
+        [self emitEvent:@"fullscreen-shrink-input-basis-rebased" details:@{
+            @"displayBounds": NSStringFromCGRect(currentBounds),
+            @"displayStartPoint": NSStringFromCGPoint(self.displayStartPoint)
+        }];
     }
     self.displayPoint = point;
     NSTimeInterval timestamp = touch.timestamp;

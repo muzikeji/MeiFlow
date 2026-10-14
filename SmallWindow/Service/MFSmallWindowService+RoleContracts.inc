@@ -825,6 +825,39 @@
         worker.context.bundleIdentifier reason:reason];
 }
 
+// A Mini tap while this window's floating owner is still being committed:
+// SpringBoard is finishing Home behind the live card (0.5-1.3 s), and the
+// router queues the restore until then. The role switches now instead, so the
+// commit records Lightweight and the queued open finds nothing left to do.
+- (BOOL)restoreLightweightBeforeFloatingCommitForCoordinator:(MFSmallWindowCoordinator *)coordinator {
+    MFSmallWindowSessionContext *context = self.context;
+    MFSmallWindowSessionRegistry *registry = self.router.sessionRegistry;
+    if (!NSThread.isMainThread || context == nil || coordinator == nil ||
+        context.coordinator != coordinator || !context.isTransitionInFlight ||
+        context.pendingInitialPresentation != MFSmallWindowInitialPresentationMini ||
+        coordinator.state != MFSmallWindowStateMini ||
+        context.presenter.presentationMode != MFSmallWindowShellPresentationModeMini) {
+        return NO;
+    }
+    MFSmallWindowSessionRecord *record =
+        [registry recordForBundleIdentifier:context.bundleIdentifier];
+    MFSmallWindowSessionRecord *interactive = registry.interactiveRecord;
+    NSString *refusal = nil;
+    if (record == nil || record.sessionContext != context) refusal = @"record-mismatch";
+    // Another Lightweight window would have to be demoted first; that is the
+    // router's exchange once the commit is through, not an early switch.
+    else if (interactive != nil && interactive != record) refusal = @"other-lightweight-window";
+    NSError *error = nil;
+    BOOL restored = refusal == nil && [coordinator restoreLightweightWithError:&error];
+    if (restored) {
+        context.pendingInitialPresentation = MFSmallWindowInitialPresentationLightweight;
+        context.pendingMiniAnchorSideValid = NO;
+    }
+    NSLog(@"[MeiFlow] small-window router stage=mini-tap-before-commit-v378 bundle=%@ restored=%d refusal=%@ error=%@",
+          context.bundleIdentifier ?: @"", restored, refusal ?: @"", error.localizedDescription ?: @"");
+    return restored;
+}
+
 - (BOOL)workerDidCommitFloatingPresentation:(MFSmallWindowService *)worker {
     if (!self.routerMode || worker == nil) {
         return NO;
@@ -842,6 +875,7 @@
             MFSmallWindowInitialPresentationMini ?
                 MFSmallWindowSessionPresentationMini :
                 MFSmallWindowSessionPresentationLightweight;
+    MFOpenTimelineMark(@"commit-begin");
     if (![self synchronizeRecordForWorker:worker
                               presentation:committedPresentation]) {
         [worker recordReportEvent:@"session-registry-floating-commit-rejected"
@@ -890,7 +924,7 @@
     }
     NSDictionary<NSString *, id> *inputContract =
         [worker.context.presenter inputContractDiagnosticSnapshot] ?: @{};
-    NSLog(@"[MeiFlow] small-window evidence stage=input-contract-state-v129 bundle=%@ presentation=%@ contract=%@ satisfied=%d hostRevealed=%d hostInput=%d shellInput=%d miniTargetEmpty=%d miniOwner=%d edgeReady=%d edgeCenterHit=%d doubleTapArmed=%d doubleTapOutsideContent=%d whiteBarPhysicalEdge=%@ whiteBarGeometrySpace=%@ localDoubleTapFrame=%@ outsidePassThrough=%d outsideCandidates=%lu ownedInteractionCandidates=%lu outsideFailurePoint=%@ outsideFailureHit=%@ neverKey=%d switcherOccluded=%d switcherApplied=%d normalWindowDelivery=%d windowVisualContract=%d overlayHidden=%d overlayAlpha=%.3f overlayInput=%d doubleTapFrame=%@ contentFrame=%@ businessMutation=owned-interaction-sample-exclusion",
+    NSLog(@"[MeiFlow] small-window evidence stage=input-contract-state-v129 bundle=%@ presentation=%@ contract=%@ satisfied=%d hostRevealed=%d hostInput=%d shellInput=%d clientSettling=%d miniTargetEmpty=%d miniOwner=%d edgeReady=%d edgeCenterHit=%d doubleTapArmed=%d doubleTapOutsideContent=%d whiteBarPhysicalEdge=%@ whiteBarGeometrySpace=%@ localDoubleTapFrame=%@ outsidePassThrough=%d outsideCandidates=%lu ownedInteractionCandidates=%lu outsideFailurePoint=%@ outsideFailureHit=%@ neverKey=%d switcherOccluded=%d switcherApplied=%d normalWindowDelivery=%d windowVisualContract=%d overlayHidden=%d overlayAlpha=%.3f overlayInput=%d doubleTapFrame=%@ contentFrame=%@ businessMutation=owned-interaction-sample-exclusion",
           record.bundleIdentifier ?: @"",
           MFSmallWindowPresentationName(committedPresentation),
           inputContract[@"contract"] ?: @"",
@@ -898,6 +932,7 @@
           [inputContract[@"hostRevealed"] boolValue],
           [inputContract[@"hostInteractionEnabled"] boolValue],
           [inputContract[@"shellInteractionEnabled"] boolValue],
+          [inputContract[@"clientInputSettling"] boolValue],
           [inputContract[@"miniTargetEmpty"] boolValue],
           [inputContract[@"miniSystemOwnerArmed"] boolValue],
           [inputContract[@"edgeCapsuleReady"] boolValue],
@@ -992,8 +1027,11 @@
     worker.context.pendingInitialPresentation =
         MFSmallWindowInitialPresentationLightweight;
     worker.context.pendingMiniAnchorSideValid = NO;
+    MFOpenTimelineMark(@"committed");
     [self finishRouterTransitionForBundleIdentifier:record.bundleIdentifier
                                              reason:@"floating-owner-committed"];
+    MFOpenTimelineMark(@"transition-finished");
+    MFOpenTimelineFlush(@"landed");
     return YES;
 }
 

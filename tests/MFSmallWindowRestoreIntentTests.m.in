@@ -90,6 +90,8 @@ static NSUInteger transportCancellationCalls;
 - (void)drainPendingRouterRequest;
 - (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary*)request;
 - (void)installRestoreHandler:(Presenter*)presenter;
+// The early Mini -> Lightweight switch is the worker's; here the commit is never pending.
+- (BOOL)restoreLightweightBeforeFloatingCommitForCoordinator:(MFSmallWindowCoordinator*)coordinator;
 - (void)routeOpenBundleIdentifier:(NSString *)bundle fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString *)conversation;
 - (void)routeOpenBundleIdentifier:(NSString *)bundle fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString *)conversation notificationRequestIdentifier:(NSString *)requestIdentifier;
 - (void)routeOpenBundleIdentifier:(NSString *)bundle fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString *)conversation notificationRequestIdentifier:(NSString *)requestIdentifier operationRequestIdentifier:(NSString *)operationIdentifier;
@@ -106,6 +108,7 @@ static NSUInteger transportCancellationCalls;
 
 - (void)performOpenBundleIdentifier:(NSString*)bundle fromSource:(MFSmallWindowRequestSource)source{(void)bundle;(void)source;abort();}
 - (void)drainPendingRouterRequest{}
+- (BOOL)restoreLightweightBeforeFloatingCommitForCoordinator:(MFSmallWindowCoordinator*)coordinator{(void)coordinator;return NO;}
 - (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary*)request{[self.pendingOpenRequests addObject:request];return YES;}
 - (void)routeOpenBundleIdentifier:(NSString*)bundle fromSource:(MFSmallWindowRequestSource)source{[self routeOpenBundleIdentifier:bundle fromSource:source conversationIdentifier:nil notificationRequestIdentifier:nil];}
 - (BOOL)validateCallbackContext:(MFSmallWindowSessionContext*)context generation:(NSUInteger)generation coordinator:(MFSmallWindowCoordinator*)coordinator{return self.context==context && self.context.coordinator==coordinator && generation==1;}

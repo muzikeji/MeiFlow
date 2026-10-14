@@ -733,8 +733,8 @@ assert_file_excludes "$MF_PRESENTER_SOURCE" \
     "UIWindowLevelAlert - 1.0" \
     "Stable shells must not sit above CoverSheet or Control Center"
 assert_method_contains "$MF_PRESENTER_SOURCE" "updateInputOwnership" \
-    "self.hostView.userInteractionEnabled = lightweightInput;" \
-    "Only Lightweight may enable the hosted App input path"
+    "self.hostView.userInteractionEnabled = lightweightInput && !self.clientInputSettling;" \
+    "Only a settled Lightweight may enable the hosted App input path"
 assert_method_contains "$MF_PRESENTER_SOURCE" "updateInputOwnership" \
     "[self updateMiniSystemInputPublication];" \
     "Mini must publish through the single system-global owner"

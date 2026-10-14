@@ -12,7 +12,8 @@ fixture='''#import <Foundation/Foundation.h>
 #import <objc/message.h>
 #include <assert.h>
 static BOOL controllerAvailable=YES;
-static NSUInteger calls;
+static NSUInteger calls;static long long lastAnimationFlag;
+BOOL MFReturnToHomeScreenForLiveHandoffAnimated(BOOL animated, NSDictionary<NSString *, id> **details);
 static id MFMainSpringBoardWindowScene(void){static id value;if(!value)value=[NSObject new];return value;}
 @interface SBSwitcherTransitionRequest:NSObject
 @property long long animationDisabled;
@@ -37,13 +38,16 @@ static id MFMainSpringBoardWindowScene(void){static id value;if(!value)value=[NS
 - (id)switcherControllerForWindowScene:(id)scene{assert(scene==MFMainSpringBoardWindowScene());return controllerAvailable?[TestSwitcher new]:nil;}
 - (void)switcherContentController:(id)content performTransitionWithRequest:(id)request gestureInitiated:(_Bool)gesture {
  assert([content isKindOfClass:TestSwitcher.class]);assert([request isKindOfClass:SBSwitcherTransitionRequest.class]);
- assert([request animationDisabled]==1 && !gesture);calls++;
+ lastAnimationFlag=[request animationDisabled];assert(!gesture);calls++;
 }
 @end
 '''
 main='''int main(void){@autoreleasepool{
  NSDictionary *details=nil;assert(MFReturnToHomeScreenForLiveHandoff(&details));assert(calls==1 && [details[@"requestIssued"] boolValue]);
- controllerAvailable=NO;assert(!MFReturnToHomeScreenForLiveHandoff(&details));assert(calls==1 && ![details[@"requestIssued"] boolValue]);
+ assert(lastAnimationFlag==1 && [details[@"nativeAnimationDisabled"] boolValue]);
+ // A landscape App's own Home rides the animated switcher transition (BSSettingFlagIsNo).
+ assert(MFReturnToHomeScreenForLiveHandoffAnimated(YES,&details));assert(calls==2 && lastAnimationFlag==2 && ![details[@"nativeAnimationDisabled"] boolValue]);
+ controllerAvailable=NO;assert(!MFReturnToHomeScreenForLiveHandoff(&details));assert(calls==2 && ![details[@"requestIssued"] boolValue]);
  assert(![details[@"completionIsOwnerEvidence"] boolValue]);
  puts("MFNativeHomeHandoffTests passed: native Home request, resolved display controller, no gesture timer, method return not owner commit");
 }}

@@ -1,5 +1,6 @@
 #import "MFSmallWindowInterfaceOrientation.h"
 #import "MFOpenTimeline.h"
+#import "MFSceneSessionRuntimeProbe.h"
 #import "../../Runtime/MFConstants.h"
 #import "Runtime/MFCandidateIdentity.h"
 #import "MFSmallWindowService.h"
@@ -517,6 +518,7 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
                      generation:(NSUInteger)generation
                     coordinator:(MFSmallWindowCoordinator *)coordinator;
 - (void)minimizeActiveWindow;
+- (BOOL)restoreLightweightBeforeFloatingCommitForCoordinator:(MFSmallWindowCoordinator *)coordinator;
 - (void)restoreMinimizedActiveWindow;
 - (void)hideActiveWindowAtEdge;
 - (void)enterFullscreen;

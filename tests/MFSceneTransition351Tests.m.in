@@ -29,7 +29,7 @@
 @implementation UIWindow
 - (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id<UICoordinateSpace>)space {(void)space;return p;}
 @end
-typedef struct { CGPoint center; CGFloat width; } MFInteractiveShrinkCardSample;
+typedef struct { CGPoint center; CGFloat width; double rotation; } MFInteractiveShrinkCardSample;
 static CFTimeInterval const MFInteractiveShrinkPlanDuration = 0.40;
 static NSUInteger const MFInteractiveShrinkPlanSteps = 48;
 static CFTimeInterval const MFInteractiveShrinkFreshLagTau = 0.03;
@@ -53,6 +53,7 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
 @property(weak) UIView *grabSourceView;
 @property CGPoint grabStartFinger,grabStartCenter,grabFinger,grabVelocity,grabOffset;
 @property CGFloat grabStartWidth;
+@property double grabStartRotation,pathTargetRotation,glideRotation;
 @property BOOL pathValid;
 @property CGPoint pathTargetCenter,pathDirection;
 @property CGFloat pathTargetWidth,pathDistance;
@@ -158,9 +159,21 @@ static void GrabModel(UIView *source){
  // Past the end of the path the card rests at Mini while the finger goes on.
  [c updateGrabWithFixedFingerPoint:CGPointMake(230+c.pathDirection.x*5000,640+c.pathDirection.y*5000) upwardTravel:5000 fixedVelocity:CGPointZero travelRate:0];
  plan=[c planTrajectoryAtTime:t1+0.3];near(Sample(plan,MFInteractiveShrinkPlanSteps).width,88,.2);near(Sample(plan,MFInteractiveShrinkPlanSteps).center.x,338,.2);
- // A corrected target re-aims the path; progress stays a fraction of it.
- [c setPathTargetCenter:CGPointMake(338,166) width:88 axisLength:852];
- plan=[c planTrajectoryAtTime:t1+0.4];near(Sample(plan,MFInteractiveShrinkPlanSteps).center.y,166,.2);
+ // A corrected target moves only the path's end: the gesture's frame (its
+ // direction and length) is fixed at the commit, so a display that rotates
+ // underneath the finger cannot send the card back. The card also turns to
+ // the target's rotation along the way.
+ CGPoint dirBefore=c.pathDirection;CGFloat distBefore=c.pathDistance;
+ [c setPathTargetCenter:CGPointMake(60,700) width:88 rotation:-M_PI_2 axisLength:852];
+ near(c.pathDirection.x,dirBefore.x,1e-12);near(c.pathDirection.y,dirBefore.y,1e-12);near(c.pathDistance,distBefore,1e-9);
+ // (the far target leaves a larger, still decaying, residual at the plan's end)
+ plan=[c planTrajectoryAtTime:t1+0.4];near(Sample(plan,MFInteractiveShrinkPlanSteps).center.x,60,.6);near(Sample(plan,MFInteractiveShrinkPlanSteps).center.y,700,.6);
+ near(Sample(plan,MFInteractiveShrinkPlanSteps).rotation,-M_PI_2,.005);
+ [c updateGrabWithFixedFingerPoint:half upwardTravel:300 fixedVelocity:CGPointZero travelRate:0];
+ plan=[c planTrajectoryAtTime:t1+0.5];near(Sample(plan,MFInteractiveShrinkPlanSteps).rotation,-M_PI_4,.005);
+ near([c grabRotationAtTime:t1+0.9],-M_PI_4,.005);
+ [c setPathTargetCenter:CGPointMake(338,166) width:88 rotation:0 axisLength:852];
+ plan=[c planTrajectoryAtTime:t1+0.6];near(Sample(plan,MFInteractiveShrinkPlanSteps).center.y,(426+166)*.5,.2);near(Sample(plan,MFInteractiveShrinkPlanSteps).rotation,0,.005);
  [c updateGrabWithFixedFingerPoint:half upwardTravel:300 fixedVelocity:CGPointMake(500,-1000) travelRate:1000];
  // Release: the glide starts where the card is drawn, with the flick's speed.
  CFTimeInterval tr=CACurrentMediaTime();[c planTrajectoryAtTime:tr];

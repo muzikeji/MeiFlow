@@ -82,6 +82,9 @@ typedef void (^MFSmallWindowInteractionEventHandler)(
 // Before Workspace adopts the Scene: a still of the fullscreen card covers the
 // screen until SpringBoard has drawn (MFFullscreenHandoffCurtain).
 - (BOOL)raiseFullscreenHandoffCurtain;
+// `coversStatusBar`: the App hides its status bar (the curtain then covers
+// SpringBoard's, which would otherwise linger over the App's first frames).
+- (BOOL)raiseFullscreenHandoffCurtainCoveringStatusBar:(BOOL)coversStatusBar;
 - (void)observeFullscreenVisualTransferUntil:(NSTimeInterval)uptimeDeadline evaluate:(BOOL (^)(void))evaluate;
 @property (nonatomic, assign, readonly) BOOL fullscreenVisualReady;
 - (BOOL)animateLiveContentToFullscreenWithCompletion:(nullable dispatch_block_t)completion;

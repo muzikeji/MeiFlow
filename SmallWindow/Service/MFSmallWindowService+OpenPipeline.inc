@@ -886,6 +886,10 @@
             // Public open admission makes this tap a fresh user intent. The
             // original source remains diagnostic provenance, never authority
             // to resume the notification that originally created this window.
+            // While the floating owner is still being committed the router
+            // would hold this tap; the role changes now and the queued open
+            // only focuses.
+            [self restoreLightweightBeforeFloatingCommitForCoordinator:callbackCoordinator];
             [self.router openBundleIdentifier:context.bundleIdentifier
                                    fromSource:callbackCoordinator.activeRequest.source];
         }

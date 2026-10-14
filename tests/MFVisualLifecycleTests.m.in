@@ -36,7 +36,7 @@
 @end
 @interface Dock:UIView @property BOOL hasRenderableItems; @end
 @implementation Dock @end
-typedef struct { CGPoint center; CGFloat width; } MFInteractiveShrinkCardSample;
+typedef struct { CGPoint center; CGFloat width; double rotation; } MFInteractiveShrinkCardSample;
 static CFTimeInterval const MFInteractiveShrinkPlanDuration = 0.40;
 @interface MFSmallWindowInteractiveShrink:NSObject
 @property BOOL sourceCaptured,underlayReady,ended,cancelled;
@@ -57,21 +57,27 @@ static CFTimeInterval const MFInteractiveShrinkPlanDuration = 0.40;
 - (CGFloat)grabWidthAtTime:(CFTimeInterval)t;
 - (CGPoint)grabVelocityAtTime:(CFTimeInterval)t;
 - (BOOL)drawnCardAtTime:(CFTimeInterval)t center:(CGPoint *)c width:(CGFloat *)w velocity:(CGPoint *)v;
+- (BOOL)drawnCardAtTime:(CFTimeInterval)t center:(CGPoint *)c width:(CGFloat *)w rotation:(double *)r velocity:(CGPoint *)v;
+- (double)grabRotationAtTime:(CFTimeInterval)t;
 - (BOOL)trajectoryCoversTime:(CFTimeInterval)t;
 - (NSArray<NSValue *> *)planTrajectoryAtTime:(CFTimeInterval)t;
 - (void)performLiveHandover;
 - (void)setPathTargetCenter:(CGPoint)center width:(CGFloat)width axisLength:(CGFloat)axis;
+- (void)setPathTargetCenter:(CGPoint)center width:(CGFloat)width rotation:(double)rotation axisLength:(CGFloat)axis;
 @property CGPoint pathTarget;@property CGFloat pathWidth;
 @end
 @implementation MFSmallWindowInteractiveShrink
 - (void)setPathTargetCenter:(CGPoint)center width:(CGFloat)width axisLength:(CGFloat)axis{(void)axis;self.pathTarget=center;self.pathWidth=width;}
+- (void)setPathTargetCenter:(CGPoint)center width:(CGFloat)width rotation:(double)rotation axisLength:(CGFloat)axis{(void)rotation;[self setPathTargetCenter:center width:width axisLength:axis];}
+- (BOOL)drawnCardAtTime:(CFTimeInterval)t center:(CGPoint *)c width:(CGFloat *)w rotation:(double *)r velocity:(CGPoint *)v{if(r)*r=self.sourceRotation;return [self drawnCardAtTime:t center:c width:w velocity:v];}
+- (double)grabRotationAtTime:(CFTimeInterval)t{(void)t;return self.sourceRotation;}
 - (CGPoint)grabCenterAtTime:(CFTimeInterval)t{(void)t;return self.heldCenter;}
 - (CGFloat)grabWidthAtTime:(CFTimeInterval)t{(void)t;return self.heldWidth;}
 - (CGPoint)grabVelocityAtTime:(CFTimeInterval)t{(void)t;return self.heldVelocity;}
 - (BOOL)drawnCardAtTime:(CFTimeInterval)t center:(CGPoint *)c width:(CGFloat *)w velocity:(CGPoint *)v{(void)t;if(c)*c=self.heldCenter;if(w)*w=self.heldWidth;if(v)*v=self.heldVelocity;return self.heldWidth>1;}
 - (BOOL)trajectoryCoversTime:(CFTimeInterval)t{return self.currentTrajectory!=nil&&t>=self.trajectoryAnchor&&t-self.trajectoryAnchor<MFInteractiveShrinkPlanDuration;}
 - (NSArray<NSValue *> *)planTrajectoryAtTime:(CFTimeInterval)t{
- if(!self.grabActive)return nil;self.plans++;MFInteractiveShrinkCardSample s={self.heldCenter,self.heldWidth};
+ if(!self.grabActive)return nil;self.plans++;MFInteractiveShrinkCardSample s={self.heldCenter,self.heldWidth,self.sourceRotation};
  NSValue *v=[NSValue valueWithBytes:&s objCType:@encode(MFInteractiveShrinkCardSample)];self.currentTrajectory=@[v,v];self.trajectoryAnchor=t;return self.currentTrajectory;}
 // As in production: the hand-over handler runs once and is consumed.
 - (void)performLiveHandover{if(!self.handedOver){self.handedOver=YES;self.handovers++;}}
@@ -96,6 +102,7 @@ static BOOL UIAccessibilityIsReduceMotionEnabled(void){return NO;}
 @end
 @interface Presenter:NSObject
 @property UIView *overlayWindow,*shellView,*contentCardView,*hostView;
+@property double lastLandscapeSourceRotation;
 @property Dock *quickSessionDockView;
 @property BOOL landscapeWorkspaceActive,launcherAppSelectionExpanded,hostRevealed,compact,edgeHidden,clientSurfaceFrozen,liveFullscreenPresentation,liveDismissalStarted,quickSessionDockTransitionActive,systemSwitcherVisuallyOccluded,whiteBarPreviewActive,clientLayerRevealAuthorized,lastPublishedQuickDockVisibility;
 @property BOOL fullscreenCanvasYielded;

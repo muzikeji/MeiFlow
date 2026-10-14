@@ -39,6 +39,7 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
 @property (nonatomic, weak, readwrite) UIView *grabSourceView;
 @property (nonatomic, assign) CGPoint grabStartFinger, grabStartCenter, grabFinger, grabVelocity, grabOffset;
 @property (nonatomic, assign) CGFloat grabStartWidth;
+@property (nonatomic, assign) double grabStartRotation, pathTargetRotation, glideRotation;
 @property (nonatomic, assign, readwrite) BOOL pathValid;
 @property (nonatomic, assign, readwrite) CGPoint pathTargetCenter, pathDirection;
 @property (nonatomic, assign, readwrite) CGFloat pathTargetWidth, pathDistance;
@@ -133,6 +134,7 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
     self.grabStartFinger = finger;self.grabFinger = finger;self.grabVelocity = CGPointZero;
     self.grabStartCenter = self.sourceCenter;
     self.grabStartWidth = self.sourceWidth;
+    self.grabStartRotation = self.sourceRotation;
     // The finger's point of the card, as a fraction of the card's width, so
     // the same point can be found on the card at any size.
     self.grabOffset = CGPointMake((finger.x - self.sourceCenter.x) / self.sourceWidth,
@@ -143,7 +145,21 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
 }
 
 - (void)setPathTargetCenter:(CGPoint)center width:(CGFloat)width axisLength:(CGFloat)axisLength {
+    [self setPathTargetCenter:center width:width rotation:self.pathValid ? self.pathTargetRotation : self.grabStartRotation
+                   axisLength:axisLength];
+}
+
+- (void)setPathTargetCenter:(CGPoint)center width:(CGFloat)width rotation:(double)rotation
+                 axisLength:(CGFloat)axisLength {
     if (!self.grabActive || !MFInteractiveShrinkPointIsFinite(center) || !isfinite(width) || width <= 1) return;
+    if (!isfinite(rotation)) rotation = self.grabStartRotation;
+    if (self.pathValid) {
+        // The gesture's frame stays; only where the path ends moves.
+        self.pathTargetCenter = center;
+        self.pathTargetWidth = width;
+        self.pathTargetRotation = rotation;
+        return;
+    }
     CGPoint grabSource = self.grabStartFinger;
     CGPoint grabTarget = CGPointMake(center.x + self.grabOffset.x * width, center.y + self.grabOffset.y * width);
     double travel = hypot(grabTarget.x - grabSource.x, grabTarget.y - grabSource.y);
@@ -154,6 +170,7 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
     }
     self.pathTargetCenter = center;
     self.pathTargetWidth = width;
+    self.pathTargetRotation = rotation;
     self.pathDistance = fmax(distance, 1);
     self.pathDirection = travel > 1 ? CGPointMake((grabTarget.x - grabSource.x) / travel, (grabTarget.y - grabSource.y) / travel)
                                     : CGPointMake(0, -1);
@@ -186,10 +203,11 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
     if (!self.grabActive || self.grabReleased) return;
     CFTimeInterval now = CACurrentMediaTime();
     // The card leaves from where it is drawn, with the flick's own speed.
-    CGPoint center = CGPointZero, drawnVelocity = CGPointZero;CGFloat width = 0;
-    [self drawnCardAtTime:now center:&center width:&width velocity:&drawnVelocity];
+    CGPoint center = CGPointZero, drawnVelocity = CGPointZero;CGFloat width = 0;double rotation = 0;
+    [self drawnCardAtTime:now center:&center width:&width rotation:&rotation velocity:&drawnVelocity];
     self.glideCenter = center;
     self.glideWidth = width;
+    self.glideRotation = rotation;
     self.glideVelocity = MFInteractiveShrinkPointIsFinite(velocity) ? velocity : drawnVelocity;
     self.glideStartedAt = now;
     self.grabReleased = YES;
@@ -214,12 +232,15 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
 }
 
 - (MFInteractiveShrinkCardSample)pathSampleForProgress:(double)progress {
-    MFInteractiveShrinkCardSample sample = {self.grabStartCenter, self.grabStartWidth};
+    MFInteractiveShrinkCardSample sample = {self.grabStartCenter, self.grabStartWidth, self.grabStartRotation};
     if (!self.pathValid) return sample;
     double p = fmin(fmax(progress, 0), 1);
     sample.center = CGPointMake(self.grabStartCenter.x + (self.pathTargetCenter.x - self.grabStartCenter.x) * p,
                                 self.grabStartCenter.y + (self.pathTargetCenter.y - self.grabStartCenter.y) * p);
     sample.width = self.grabStartWidth + (self.pathTargetWidth - self.grabStartWidth) * p;
+    // The shorter way round: a landscape card turns upright as it shrinks.
+    double turn = atan2(sin(self.pathTargetRotation - self.grabStartRotation), cos(self.pathTargetRotation - self.grabStartRotation));
+    sample.rotation = self.grabStartRotation + turn * p;
     return sample;
 }
 
@@ -227,8 +248,17 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
                  center:(CGPoint *)centerOut
                   width:(CGFloat *)widthOut
                velocity:(CGPoint *)velocityOut {
+    return [self drawnCardAtTime:time center:centerOut width:widthOut rotation:NULL velocity:velocityOut];
+}
+
+- (BOOL)drawnCardAtTime:(CFTimeInterval)time
+                 center:(CGPoint *)centerOut
+                  width:(CGFloat *)widthOut
+               rotation:(double *)rotationOut
+               velocity:(CGPoint *)velocityOut {
     NSArray<NSValue *> *trajectory = self.trajectory;
     CGPoint center = self.sourceCenter, velocity = CGPointZero;CGFloat width = self.sourceWidth;
+    double rotation = self.sourceRotation;
     if (trajectory.count >= 2 && isfinite(time)) {
         double step = MFInteractiveShrinkPlanDuration / (trajectory.count - 1);
         double position = fmin(fmax(time - self.trajectoryAnchor, 0) / step, trajectory.count - 1);
@@ -238,6 +268,7 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
         [trajectory[i] getValue:&a];[trajectory[i + 1] getValue:&b];
         center = CGPointMake(a.center.x + (b.center.x - a.center.x) * f, a.center.y + (b.center.y - a.center.y) * f);
         width = a.width + (b.width - a.width) * f;
+        rotation = a.rotation + (b.rotation - a.rotation) * f;
         // The plan rests at its end.
         BOOL resting = time - self.trajectoryAnchor >= MFInteractiveShrinkPlanDuration;
         velocity = resting ? CGPointZero : CGPointMake((b.center.x - a.center.x) / step, (b.center.y - a.center.y) / step);
@@ -247,8 +278,13 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
     }
     if (centerOut) *centerOut = center;
     if (widthOut) *widthOut = width;
+    if (rotationOut) *rotationOut = rotation;
     if (velocityOut) *velocityOut = velocity;
     return MFInteractiveShrinkPointIsFinite(center) && isfinite(width) && width > 1;
+}
+
+- (double)grabRotationAtTime:(CFTimeInterval)time {
+    double rotation = 0;[self drawnCardAtTime:time center:NULL width:NULL rotation:&rotation velocity:NULL];return rotation;
 }
 
 - (CGPoint)grabCenterAtTime:(CFTimeInterval)time {
@@ -268,8 +304,8 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
 
 - (NSArray<NSValue *> *)planTrajectoryAtTime:(CFTimeInterval)time {
     if (!self.grabActive || !isfinite(time)) return nil;
-    CGPoint p0 = CGPointZero, v0 = CGPointZero;CGFloat w0 = 0, widthRate = 0;
-    if (![self drawnCardAtTime:time center:&p0 width:&w0 velocity:&v0]) return nil;
+    CGPoint p0 = CGPointZero, v0 = CGPointZero;CGFloat w0 = 0, widthRate = 0;double r0 = 0;
+    if (![self drawnCardAtTime:time center:&p0 width:&w0 rotation:&r0 velocity:&v0]) return nil;
     if (self.trajectory == nil) widthRate = self.sourceWidthRate;
     else if ([self trajectoryCoversTime:time + 0.001]) {
         widthRate = ([self grabWidthAtTime:time + 0.001] - w0) / 0.001;
@@ -296,6 +332,7 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
     }
     CGPoint error = CGPointMake(p0.x - model0.center.x, p0.y - model0.center.y);
     CGFloat widthError = w0 - model0.width;
+    double rotationError = atan2(sin(r0 - model0.rotation), cos(r0 - model0.rotation));
     NSUInteger const steps = MFInteractiveShrinkPlanSteps;
     NSMutableArray<NSValue *> *samples = [NSMutableArray arrayWithCapacity:steps + 1];
     for (NSUInteger i = 0; i <= steps; i++) {
@@ -308,6 +345,7 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
             sample.center = CGPointMake(self.glideCenter.x + self.glideVelocity.x * travel,
                                         self.glideCenter.y + self.glideVelocity.y * travel);
             sample.width = self.glideWidth;
+            sample.rotation = self.glideRotation;
         } else {
             // The finger's momentum carries the progress on for a while.
             double glide = MFInteractiveShrinkHeldGlideTau * (1 - exp(-t / MFInteractiveShrinkHeldGlideTau));
@@ -319,8 +357,9 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
             sample.center = CGPointMake(model.center.x + error.x * lag + momentum.x * carry,
                                         model.center.y + error.y * lag + momentum.y * carry);
             sample.width = fmax(model.width + widthError * lag + widthMomentum * carry, 1);
+            sample.rotation = model.rotation + rotationError * lag;
         }
-        if (!MFInteractiveShrinkPointIsFinite(sample.center) || !isfinite(sample.width)) return nil;
+        if (!MFInteractiveShrinkPointIsFinite(sample.center) || !isfinite(sample.width) || !isfinite(sample.rotation)) return nil;
         [samples addObject:[NSValue valueWithBytes:&sample objCType:@encode(MFInteractiveShrinkCardSample)]];
     }
     self.previousTrajectoryAnchor = self.trajectoryAnchor;

@@ -159,6 +159,22 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
 @end
 
 #import "MFSmallWindowSurfaceProbe.h"
+#import <UIKit/UIGestureRecognizerSubclass.h>
+
+// Diagnostic only: sees every touch that reaches the hosted client and never
+// claims one (it fails at once), so the log shows when the App took a touch
+// relative to the role switch.
+@interface MFClientTouchObserver : UIGestureRecognizer
+@property (nonatomic, copy, nullable) void (^touchHandler)(CGPoint point);
+@end
+@implementation MFClientTouchObserver
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [super touchesBegan:touches withEvent:event];
+    UITouch *touch = touches.anyObject;
+    if (self.touchHandler && touch != nil) self.touchHandler([touch locationInView:self.view]);
+    self.state = UIGestureRecognizerStateFailed;
+}
+@end
 
 @interface MFSmallWindowShellPresenter () <UIGestureRecognizerDelegate>
 @property (nonatomic, weak) id<MFHostedSceneSession> interactiveShrinkReadinessSession;
@@ -219,6 +235,14 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
 @property (nonatomic, assign) BOOL hostRevealed;
 @property (nonatomic, assign) BOOL clientSurfaceFrozen;
 @property (nonatomic, assign) NSUInteger presentationTransitionGeneration;
+// The role transition whose growing card keeps the hosted client
+// non-interactive (0: none). Any later transition supersedes it.
+@property (nonatomic, assign) NSUInteger clientInputSettleGeneration;
+@property (nonatomic, assign) CFTimeInterval clientInputSettleBeganAt;
+@property (nonatomic, strong, nullable) MFClientTouchObserver *clientTouchObserver;
+// The landscape the App last had on screen (the shrink's source rotation),
+// for a card that must turn back to it without the device saying which.
+@property (nonatomic, assign) double lastLandscapeSourceRotation;
 @property (nonatomic, copy) NSString *geometryBundleIdentifier;
 @property (nonatomic, copy) NSString *lastInteraction;
 @property (nonatomic, strong, nullable) MFSystemMiniGestureRecognizer
@@ -535,15 +559,20 @@ static NSString *const MFShellTrajectoryBackdropKey = @"mf-trajectory-backdrop";
     CGRect display=screen.coordinateSpace.bounds;
     CGSize content=self.contentCardView.bounds.size;
     if(content.width<=0||content.height<=0)return (MFSmallWindowTransitionPose){0};
-    CGFloat scale=MIN(display.size.width/content.width,display.size.height/content.height);
+    double turn=[self portraitLandscapeFullscreenTurn];
+    CGFloat scale=[self fullscreenContentScale];
     CGRect frame=self.contentCardView.frame;
     CGPoint offset=CGPointMake(CGRectGetMidX(self.shellView.bounds)-CGRectGetMidX(frame),
                                CGRectGetMidY(self.shellView.bounds)-CGRectGetMidY(frame));
-    CGPoint physical=CGPointMake(CGRectGetMidX(display)+offset.x*scale,CGRectGetMidY(display)+offset.y*scale);
+    // The content card lands on the display's centre; the shell's own offset
+    // from it turns with the card.
+    CGPoint turned=CGPointMake(cos(turn)*offset.x-sin(turn)*offset.y,sin(turn)*offset.x+cos(turn)*offset.y);
+    CGPoint physical=CGPointMake(CGRectGetMidX(display)+turned.x*scale,CGRectGetMidY(display)+turned.y*scale);
     CGPoint center=[root convertPoint:physical fromCoordinateSpace:screen.coordinateSpace];
     CGAffineTransform basis=CGAffineTransformIdentity;
     if(!MFSmallWindowResolveDisplayTransformForView(root,screen,&basis,NULL))return (MFSmallWindowTransitionPose){0};
-    MFSmallWindowTransitionPose target=[self visualPoseForCenter:center transform:CGAffineTransformScale(basis,scale,scale) alpha:1.0];
+    MFSmallWindowTransitionPose target=[self visualPoseForCenter:center
+        transform:CGAffineTransformScale(CGAffineTransformRotate(basis,turn),scale,scale) alpha:1.0];
     // The content card remains curved during the Workspace handoff. The
     // system-owned fullscreen surface supplies its own screen clipping after
     // the floating shell has detached; forcing this value to zero creates the
@@ -554,12 +583,60 @@ static NSString *const MFShellTrajectoryBackdropKey = @"mf-trajectory-backdrop";
     return target;
 }
 
-// Content scale at which the card fills the display (aspect fit).
+- (void)installClientTouchObserver {
+    UIView *host = self.hostView;
+    if (host == nil) return;
+    if (self.clientTouchObserver == nil) {
+        MFClientTouchObserver *observer = [[MFClientTouchObserver alloc] initWithTarget:nil action:NULL];
+        observer.cancelsTouchesInView = NO;
+        observer.delaysTouchesBegan = NO;
+        observer.delaysTouchesEnded = NO;
+        __weak typeof(self) weakSelf = self;
+        observer.touchHandler = ^(CGPoint point) {
+            __strong typeof(weakSelf) self = weakSelf;
+            if (self == nil) return;
+            CFTimeInterval since = self.clientInputSettleBeganAt > 0 ? CACurrentMediaTime() - self.clientInputSettleBeganAt : -1;
+            NSLog(@"[MeiFlow] client-touch-v379 bundle=%@ point=(%.0f,%.0f) sinceRestoreMs=%.0f settling=%d hostInput=%d mode=%lu",
+                  self.geometryBundleIdentifier ?: @"", point.x, point.y, since * 1000.0, self.clientInputSettling,
+                  self.hostView.userInteractionEnabled, (unsigned long)self.presentationMode);
+        };
+        self.clientTouchObserver = observer;
+    }
+    if (self.clientTouchObserver.view != host) [host addGestureRecognizer:self.clientTouchObserver];
+}
+
+// A landscape App's card on the portrait Home screen (portraitLandscapeCard)
+// becomes fullscreen by turning a quarter to the landscape the App will take
+// and filling the physical screen; SpringBoard's own turn of the display then
+// changes nothing on screen. The landscape this card's App was last seen in
+// decides (the shrink's source rotation), else the one the main display was
+// last turned to. 0 for every other card.
+// This turns the shell's transition pose only; the hosted client layer keeps
+// its own layout (MFSmallWindowLandscapeWorkspaceSourceTests).
+- (double)portraitLandscapeFullscreenTurn {
+    if (!self.portraitLandscapeCardActive) return 0;
+    CGRect display=(self.overlayWindow.screen ?: UIScreen.mainScreen).coordinateSpace.bounds;
+    if (display.size.width > display.size.height) return 0;
+    double quarter = M_PI * 0.5;
+    double last = self.lastLandscapeSourceRotation;
+    if (fabs(last) > 0.1) return last > 0 ? quarter : -quarter;
+    // Interface LandscapeRight (3; home indicator on the right): content up
+    // is the portrait screen's +x, a positive quarter turn.
+    NSInteger front = MFLastLandscapeMainDisplayInterfaceOrientation();
+    if (front == UIInterfaceOrientationLandscapeLeft) return -quarter;
+    return quarter;
+}
+
+// Content scale at which the card fills the display (aspect fit, after the
+// quarter turn a landscape card takes).
 - (CGFloat)fullscreenContentScale {
     CGRect display=(self.overlayWindow.screen ?: UIScreen.mainScreen).coordinateSpace.bounds;
     CGSize content=self.contentCardView.bounds.size;
     if(content.width<=0||content.height<=0)return 0;
-    return MIN(display.size.width/content.width,display.size.height/content.height);
+    BOOL turned=[self portraitLandscapeFullscreenTurn]!=0;
+    CGFloat fitWidth=turned ? display.size.height : display.size.width;
+    CGFloat fitHeight=turned ? display.size.width : display.size.height;
+    return MIN(fitWidth/content.width,fitHeight/content.height);
 }
 
 // A card growing toward fullscreen sheds its floating shadow and lets what is
@@ -575,10 +652,15 @@ static NSString *const MFShellTrajectoryBackdropKey = @"mf-trajectory-backdrop";
 // the screen: neither the floating canvas losing its layers nor SpringBoard's
 // canvas before its first frame can show (the black flash).
 - (BOOL)raiseFullscreenHandoffCurtain {
+    return [self raiseFullscreenHandoffCurtainCoveringStatusBar:NO];
+}
+
+- (BOOL)raiseFullscreenHandoffCurtainCoveringStatusBar:(BOOL)coversStatusBar {
     if(!self.liveFullscreenPresentation||self.overlayWindow==nil||self.visualTransition.active)return NO;
     CGRect cardFrame=[self.contentCardView convertRect:self.contentCardView.bounds toView:self.overlayWindow];
     return [[MFFullscreenHandoffCurtain sharedCurtain] raiseWithStillOfWindow:self.overlayWindow
                                                                  contentFrame:cardFrame
+                                                              coversStatusBar:coversStatusBar
                                                                        reason:@"workspace-issue"];
 }
 
@@ -588,6 +670,10 @@ static NSString *const MFShellTrajectoryBackdropKey = @"mf-trajectory-backdrop";
     MFSmallWindowTransitionPose target=[self fullscreenTargetPose];
     if(!MFSmallWindowTransitionPoseIsValid(source)||!MFSmallWindowTransitionPoseIsValid(target))return NO;
     self.fullscreenReturnPose=[self visualPoseForCenter:self.normalCenter transform:[self shellTransformForScale:self.currentScale] alpha:1];
+    NSLog(@"[MeiFlow] small-window fullscreen stage=target-v379 bundle=%@ turn=%.2f scale=%.2f rotation=%.2f center=(%.0f,%.0f) portraitLandscapeCard=%d frontLandscape=%ld lastSourceRotation=%.2f",
+          self.geometryBundleIdentifier ?: @"", [self portraitLandscapeFullscreenTurn], target.scale, target.rotation,
+          target.centerX, target.centerY, self.portraitLandscapeCardActive,
+          (long)MFLastLandscapeMainDisplayInterfaceOrientation(), self.lastLandscapeSourceRotation);
     self.fullscreenCanvasYielded=NO;
     self.liveFullscreenPresentation=YES;self.fullscreenDisplayBounds=self.overlayWindow.screen.coordinateSpace.bounds;
     [self relinquishLightweightSystemInputOwnership];[self setPrimaryInteractionRegionsHidden:YES];
@@ -797,6 +883,27 @@ static NSString *MFSmallWindowInputContractName(
         liveDismissalStarted:self.liveDismissalStarted];
 }
 
+// Restored from Mini by a tap, the card grows for a moment before the client
+// takes touches: the restoring tap must not land in the App, nor a second one
+// on a card that is still moving.
+- (BOOL)clientInputSettling {
+    return self.clientInputSettleGeneration != 0 &&
+        self.clientInputSettleGeneration == self.presentationTransitionGeneration &&
+        self.presentationMode == MFSmallWindowShellPresentationModeLightweight;
+}
+
+- (void)finishClientInputSettleForGeneration:(NSUInteger)generation reason:(NSString *)reason {
+    if (generation == 0 || self.clientInputSettleGeneration != generation) return;
+    self.clientInputSettleGeneration = 0;
+    if (self.presentationTransitionGeneration != generation) return;
+    [self updateInteractionRegions];
+    [self emitInteractionEvent:@"lightweight-client-input-settled" details:@{
+        @"reason": reason ?: @"",
+        @"settleMs": @((CACurrentMediaTime() - self.clientInputSettleBeganAt) * 1000.0),
+        @"hostInteractionEnabled": @(self.hostView.userInteractionEnabled)
+    }];
+}
+
 - (NSDictionary<NSString *, id> *)inputContractDiagnosticSnapshot {
     MFSmallWindowShellInputContract contract = self.inputContract;
     BOOL hostInteractionEnabled = self.hostView != nil &&
@@ -960,7 +1067,8 @@ static NSString *MFSmallWindowInputContractName(
             outsideTouchPassesThrough:outsideTouchPassesThrough
             windowsNeverMadeKey:windowsNeverMadeKey
             switcherVisuallyOccluded:self.systemSwitcherVisuallyOccluded
-            windowVisualContractSatisfied:windowVisualContractSatisfied];
+            windowVisualContractSatisfied:windowVisualContractSatisfied
+            clientInputSettling:self.clientInputSettling];
     MFSmallWindowShellInputContractEvaluation *inputEvaluation =
         [MFSmallWindowShellInputContractPolicy evaluateFacts:inputFacts];
     // EdgeHidden preserves the occlusion exception from the old inline gate:
@@ -973,6 +1081,7 @@ static NSString *MFSmallWindowInputContractName(
         @"hostRevealed": @(self.hostRevealed),
         @"hostInteractionEnabled": @(hostInteractionEnabled),
         @"shellInteractionEnabled": @(shellInteractionEnabled),
+        @"clientInputSettling": @(self.clientInputSettling),
         @"miniTargetEmpty": @(self.miniSystemTargetIdentity.length == 0),
         @"miniSystemOwnerArmed": @(miniSystemOwnerArmed),
         @"edgeCapsuleReady": @(edgeCapsuleReady),
@@ -1095,8 +1204,9 @@ static NSString *MFSmallWindowInputContractName(
     BOOL lightweightInput = contract ==
         MFSmallWindowShellInputContractLightweightClientAndShell;
 
-    self.hostView.userInteractionEnabled = lightweightInput;
+    self.hostView.userInteractionEnabled = lightweightInput && !self.clientInputSettling;
     self.shellView.userInteractionEnabled = lightweightInput;
+    [self installClientTouchObserver];
     [self updateMiniSystemInputPublication];
     [self updateLightweightSystemInputPublication];
 }
@@ -1297,8 +1407,10 @@ static NSString *MFSmallWindowInputContractName(
 - (void)flushPendingQuickSessionDockSnapshot {
     if (!self.quickSessionDockSnapshotApplyPending || [self quickSessionDockSnapshotApplyMustWait]) return;
     self.quickSessionDockSnapshotApplyPending = NO;
+    MFOpenTimelineMark(@"dock-snapshot-apply");
     [self.quickSessionDockView applySnapshot:self.quickSessionDockSnapshot animated:NO];
     [self reconcileQuickSessionDockJointEnvelopeAnimated:NO];
+    MFOpenTimelineMark(@"dock-snapshot-applied");
 }
 
 - (void)commitQuickSessionDockVisibility:(BOOL)visible {
@@ -4034,10 +4146,11 @@ static NSString *MFSmallWindowInputContractName(
     BOOL held = interaction.grabActive;
     CGPoint center = held ? [interaction grabCenterAtTime:now] : interaction.sourceCenter;
     CGFloat width = held ? [interaction grabWidthAtTime:now] : interaction.sourceWidth;
+    double rotation = held ? [interaction grabRotationAtTime:now] : interaction.sourceRotation;
     // Continue the system card's visible corner; the spring morphs it home.
     CGFloat visibleRadius = interaction.sourceCornerRadius > 0 && interaction.sourceWidth > 0 ?
         interaction.sourceCornerRadius * width / interaction.sourceWidth : 0;
-    return [self shellPoseForCardCenter:center width:width rotation:interaction.sourceRotation
+    return [self shellPoseForCardCenter:center width:width rotation:rotation
                           visibleRadius:visibleRadius template:target];
 }
 
@@ -4050,11 +4163,11 @@ static NSString *MFSmallWindowInputContractName(
     CFTimeInterval now = CACurrentMediaTime();
     // A held or gliding card is drawn by the interaction's own plan.
     if (interaction.grabActive && [interaction trajectoryCoversTime:now]) {
-        CGPoint center = CGPointZero;CGFloat width = 0;
-        if ([interaction drawnCardAtTime:now center:&center width:&width velocity:NULL]) {
+        CGPoint center = CGPointZero;CGFloat width = 0;double rotation = 0;
+        if ([interaction drawnCardAtTime:now center:&center width:&width rotation:&rotation velocity:NULL]) {
             CGFloat radius = interaction.sourceCornerRadius > 0 && interaction.sourceWidth > 0 ?
                 interaction.sourceCornerRadius * width / interaction.sourceWidth : 0;
-            return (MFSmallWindowTransitionCard){center.x, center.y, width, interaction.sourceRotation, radius};
+            return (MFSmallWindowTransitionCard){center.x, center.y, width, rotation, radius};
         }
     }
     MFSmallWindowVisualTransition *driver = self.visualTransition;
@@ -4134,7 +4247,7 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
         MFInteractiveShrinkCardSample sample;[value getValue:&sample];
         CGFloat radius = interaction.sourceCornerRadius > 0 && interaction.sourceWidth > 0 ?
             interaction.sourceCornerRadius * sample.width / interaction.sourceWidth : 0;
-        last = [self shellPoseForCardCenter:sample.center width:sample.width rotation:interaction.sourceRotation
+        last = [self shellPoseForCardCenter:sample.center width:sample.width rotation:sample.rotation
                               visibleRadius:radius template:target];
         if (!MFSmallWindowTransitionPoseIsValid(last)) return NO;
         [poses addObject:[NSValue valueWithBytes:&last objCType:@encode(MFSmallWindowTransitionPose)]];
@@ -4199,6 +4312,7 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
                                        afterReflow:(BOOL)reflowed {
     MFSmallWindowInteractiveShrink *interaction = self.interactiveShrink;
     if (!interaction.sourceCaptured || self.hostView == nil || self.edgeHidden || self.clientSurfaceFrozen) return NO;
+    if (fabs(interaction.sourceRotation) > 0.1) self.lastLandscapeSourceRotation = interaction.sourceRotation;
     id<MFHostedSceneSession> session = self.interactiveShrinkReadinessSession;
     if (session == nil || session.hostView != self.hostView || self.hostView.window != self.overlayWindow ||
         ![MFWorkspaceVisualHandoffSnapshot(session)[@"sourceDrawable"] boolValue]) return NO;
@@ -4253,7 +4367,7 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
         CGRect fixedBounds = self.overlayWindow.screen.fixedCoordinateSpace.bounds;
         if (MFSmallWindowTransitionCardIsValid(mini)) {
             [interaction setPathTargetCenter:CGPointMake(mini.centerX, mini.centerY) width:mini.width
-                                  axisLength:CGRectGetHeight(fixedBounds)];
+                                    rotation:mini.rotation axisLength:CGRectGetHeight(fixedBounds)];
         }
     }
     // The takeover's replica of this card leaves in the same transaction in
@@ -4835,13 +4949,24 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
                                            scale:self.currentScale];
     // The synchronous API must return with the target input contract already
     // active. Switch ownership before starting the visual expansion: the Mini
-    // input window disappears and the hosted client becomes interactive now,
-    // not from a later animation completion.
+    // input owner disappears and the shell is interactive now. The hosted
+    // client itself takes touches only once the card has grown (the contract
+    // carries this as clientInputSettling), so neither the restoring tap nor a
+    // second one on a moving card reaches the App.
+    self.clientInputSettleGeneration = generation;
+    self.clientInputSettleBeganAt = CACurrentMediaTime();
     [self updateInteractionRegions];
     [self applyVisualPose:visibleSource];
     [self animateLiveToCenter:restoredCenter scale:self.currentScale alpha:1.0 duration:MF_SMALL_WINDOW_MOTION_ROLE_DURATION completion:^{
-        if (self.presentationTransitionGeneration == generation) [self updateInteractionRegions];
+        [self finishClientInputSettleForGeneration:generation reason:@"role-animation-completed"];
     }];
+    // An interrupted animation may never complete; the client is never left
+    // non-interactive in a settled Lightweight card.
+    __weak typeof(self) weakSettle = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)((MF_SMALL_WINDOW_MOTION_ROLE_DURATION + 0.25) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [weakSettle finishClientInputSettleForGeneration:generation reason:@"deadline"];
+    });
     self.lastInteraction = @"restored";
     return YES;
 }

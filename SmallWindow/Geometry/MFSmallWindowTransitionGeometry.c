@@ -14,11 +14,15 @@ MFSmallWindowTransitionPose MFSmallWindowInterpolateTransitionPose(
     if (p <= 0) return a;
     if (p >= 1) return b;
     double angle = atan2(sin(b.rotation - a.rotation), cos(b.rotation - a.rotation));
+    // The turn (shortest way round) is done well before the growth: a card
+    // that fills the screen while still a few degrees off shows the screen's
+    // corners, and a spring's tail spends its last tenth there.
+    double turn = 1 - (1-p)*(1-p)*(1-p);
     return (MFSmallWindowTransitionPose){
         a.centerX + (b.centerX-a.centerX)*p,
         a.centerY + (b.centerY-a.centerY)*p,
         a.scale + (b.scale-a.scale)*p,
-        a.rotation + angle*p,
+        a.rotation + angle*turn,
         a.cornerRadius + (b.cornerRadius-a.cornerRadius)*p,
         a.alpha + (b.alpha-a.alpha)*p
     };

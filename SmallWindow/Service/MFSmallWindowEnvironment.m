@@ -994,12 +994,16 @@ static BOOL MFNativeHomeMethodMatches(Method method, const char *result, NSArray
 }
 
 BOOL MFReturnToHomeScreenForLiveHandoff(NSDictionary<NSString *, id> **details) {
+    return MFReturnToHomeScreenForLiveHandoffAnimated(NO, details);
+}
+
+BOOL MFReturnToHomeScreenForLiveHandoffAnimated(BOOL animated, NSDictionary<NSString *, id> **details) {
     // iOS 17.1.1 21B91: the native content-controller delegate builds the
     // Workspace request through its normal coordinator and validator. The
     // old _returnToHomeScreen... helper instead drives a repeating command
     // timer, which competes with the in-flight Home gesture's cancellation.
     NSMutableDictionary *snapshot=[@{@"route":@"native-switcher-home-request",@"requestIssued":@NO,
-        @"nativeAnimationDisabled":@YES,@"completionIsOwnerEvidence":@NO} mutableCopy];
+        @"nativeAnimationDisabled":@(!animated),@"completionIsOwnerEvidence":@NO} mutableCopy];
     BOOL issued=NO;
     @try {
         Class coordinatorClass=NSClassFromString(@"SBMainSwitcherControllerCoordinator");
@@ -1030,7 +1034,8 @@ BOOL MFReturnToHomeScreenForLiveHandoff(NSDictionary<NSString *, id> **details) 
             // The native coordinator converts it to the Workspace BOOL flag.
             void (*setFlag)(id,SEL,long long)=(void *)objc_msgSend;
             void (*send)(id,SEL,id,id,BOOL)=(void *)objc_msgSend;
-            setFlag(request,animationSelector,1);
+            // BSSettingFlagIsNo is 2 in this device's BaseBoard.
+            setFlag(request,animationSelector,animated ? 2 : 1);
             send(coordinator,perform,content,request,NO);
             issued=YES;snapshot[@"requestIssued"]=@YES;
         }
@@ -1583,6 +1588,18 @@ MFMainDisplayOrientationResolutionState MFResolveMainDisplayOrientation(
         };
     }
     return state;
+}
+
+static NSInteger MFLastLandscapeMainDisplayOrientation;
+
+NSInteger MFLastLandscapeMainDisplayInterfaceOrientation(void) {
+    return MFLastLandscapeMainDisplayOrientation;
+}
+
+void MFNoteMainDisplayInterfaceOrientation(NSInteger orientation) {
+    if (UIInterfaceOrientationIsLandscape((UIInterfaceOrientation)orientation)) {
+        MFLastLandscapeMainDisplayOrientation = orientation;
+    }
 }
 
 BOOL MFResolveMainDisplayInterfaceOrientation(

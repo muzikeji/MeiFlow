@@ -20,6 +20,13 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)raiseWithStillOfWindow:(UIWindow *)window
                   contentFrame:(CGRect)contentFrame
                         reason:(NSString *)reason;
+// `coversStatusBar`: the App hides the status bar, so the curtain sits above
+// SpringBoard's and stays up until SpringBoard has hidden its bar (within
+// 0.8 s): neither the bar nor the Dock shows over the App's first frames.
+- (BOOL)raiseWithStillOfWindow:(UIWindow *)window
+                  contentFrame:(CGRect)contentFrame
+               coversStatusBar:(BOOL)coversStatusBar
+                        reason:(NSString *)reason;
 // Fades the curtain out after `delay`.
 - (void)lowerAfterDelay:(NSTimeInterval)delay reason:(NSString *)reason;
 // The hand-over failed: the live floating card is shown again at once.

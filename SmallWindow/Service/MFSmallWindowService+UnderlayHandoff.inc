@@ -285,8 +285,14 @@
         BOOL continuedHome = [MFHomeGestureContinuation
             continuedToHomeForBundleIdentifier:bundleIdentifier within:1.5];
         if (continuedHome) homeDetails = @{@"route": @"system-home-gesture-continued-v358"};
+        // A landscape App's card (the Home gesture was not in flight, so the
+        // pipeline asks for Home itself) rides SpringBoard's animated switcher
+        // transition: an instant Home turns the display with the bare rotation
+        // animation, whose uncovered corners flash black.
+        BOOL landscapeSource = context.interactiveShrink.sourceCaptured &&
+            fabs(context.interactiveShrink.sourceRotation) > 0.1;
         BOOL issued = continuedHome ? YES : context.interactiveShrink.sourceCaptured
-            ? MFReturnToHomeScreenForLiveHandoff(&homeDetails)
+            ? MFReturnToHomeScreenForLiveHandoffAnimated(landscapeSource, &homeDetails)
             : MFReturnToHomeScreenWithCompletion(nil, &homeDetails);
         NSDictionary<NSString *, id> *result = @{
             @"route": @"home",
@@ -698,8 +704,10 @@
         [lifecycle[@"workspaceFullReleased"] boolValue];
     BOOL liveDestinationCanvasReady=YES;
     if(context.interactiveShrink.sourceCaptured && expectedUnderlayAuthoritative) {
+        MFOpenTimelineMark(@"underlay-reconcile");
         [context.presenter reconcileDisplayWorkspaceForReason:@"live-handoff-destination-canvas"];
         NSDictionary *canvas=[context.presenter displayWorkspaceContractDiagnosticSnapshot];
+        MFOpenTimelineMark(@"underlay-reconciled");
         liveDestinationCanvasReady=[canvas[@"displayBasisStable"] boolValue] &&
             [canvas[@"presentationCanvasReady"] boolValue] &&
             (context.bootstrapUnderlayKind != MFSmallWindowBootstrapUnderlayKindHome || ![canvas[@"displayLandscape"] boolValue]);
@@ -731,10 +739,12 @@
             context.surfaceLeaseBundleIdentifier)
     };
     if (pollIndex == 0 || pollIndex % 10 == 0 || releaseCandidate) {
+        MFOpenTimelineMark(@"underlay-report");
         [self recordReportEvent:
             @"bootstrap-underlay-authority-sample-v186"
                         details:sample
                        terminal:NO];
+        MFOpenTimelineMark(@"underlay-reported");
     }
     if (nextConsecutiveSamples >= 2) {
         [self recordReportEvent:
@@ -760,6 +770,7 @@
             return;
         }
         [context.interactiveShrink markUnderlayReady];
+        MFOpenTimelineMark(@"source-owner-released");
         context.activeRequestWorkspaceSourceBundleIdentifier =
             context.bootstrapUnderlayBundleIdentifier;
         [self recordReportEvent:@"workspace-full-owner-released-for-floating"

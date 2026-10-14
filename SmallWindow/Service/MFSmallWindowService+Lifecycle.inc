@@ -449,8 +449,10 @@ static void MFFullscreenShrinkFixedFingerSample(
         if (self == nil) {
             return;
         }
+        MFOpenTimelineMark(@"front-display");
         [self.launcherController refreshOrientationForReason:
             @"front-display-did-change"];
+        MFOpenTimelineMark(@"front-display:launcher");
         NSString *frontmostBundleIdentifier = @"";
         MFFrontmostApplicationResolutionState frontmostState =
             MFResolveFrontmostApplication(
@@ -461,6 +463,7 @@ static void MFFullscreenShrinkFixedFingerSample(
            frontmostApplication:
                 frontmostState ==
                     MFFrontmostApplicationResolutionStateApplication];
+        MFOpenTimelineMark(@"front-display:probe");
         if (!self.routerTransitionInFlight &&
             frontmostState ==
                 MFFrontmostApplicationResolutionStateApplication &&
@@ -628,7 +631,10 @@ static void MFFullscreenShrinkFixedFingerSample(
                                            upwardTravel:-gesture.displayTranslation.y
                                           fixedVelocity:velocity
                                              travelRate:-gesture.displayVelocity.y];
-            if (ended || cancelled) [interaction releaseGrabWithFixedVelocity:velocity];
+            if (ended || cancelled) {
+                [interaction releaseGrabWithFixedVelocity:velocity];
+                MFOpenTimelineMark(@"live-release");
+            }
             NSLog(@"[MeiFlow] shrink-trace stage=touch t=%.3f state=%ld finger=(%.1f,%.1f) v=(%.0f,%.0f) travel=%.1f",
                   CACurrentMediaTime(), (long)gesture.state, finger.x, finger.y, velocity.x, velocity.y,
                   -gesture.displayTranslation.y);
@@ -836,14 +842,18 @@ static void MFFullscreenShrinkFixedFingerSample(
          ![notification.name isEqualToString:MFContentLayoutDidChangeNotification])) {
         return;
     }
+    MFOpenTimelineMark([notification.name isEqual:MFContentLayoutDidChangeNotification] ?
+        @"content-layout-change" : @"foreground-bridge");
     for (MFSmallWindowService *worker in
             [self.workersByBundle.allValues copy]) {
         if([notification.name isEqual:MFContentLayoutDidChangeNotification]) {
             [self reconcileContentLayoutForWorker:worker state:notification.userInfo];
+            MFOpenTimelineMark(@"content-layout-reconciled");
             continue;
         }
         [worker.context.presenter reconcileDisplayWorkspaceForReason:
             @"foreground-bridge-state-v129"];
+        MFOpenTimelineMark(@"foreground-bridge:reconciled");
         MFSmallWindowCoordinator *coordinator =
             worker.context.coordinator;
         if (coordinator != nil && coordinator.activeSession != nil &&

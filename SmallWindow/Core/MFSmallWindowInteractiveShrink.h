@@ -41,6 +41,7 @@ NS_ASSUME_NONNULL_BEGIN
 typedef struct {
     CGPoint center;
     CGFloat width;
+    double rotation;
 } MFInteractiveShrinkCardSample;
 extern CFTimeInterval const MFInteractiveShrinkPlanDuration;
 extern NSUInteger const MFInteractiveShrinkPlanSteps;
@@ -63,10 +64,14 @@ extern NSUInteger const MFInteractiveShrinkPlanSteps;
 // continues that motion before it joins the finger.
 - (void)setSourceVelocity:(CGPoint)velocity widthRate:(CGFloat)widthRate;
 @property (nonatomic, assign, readonly) CGPoint sourceVelocity;
-// The path's end: the Mini card in fixed space (center and visible width).
-// `axisLength` is the display's extent along the gesture, which bounds the
-// path length. Set at the commit from a prediction and again, exactly, by
-// the live window; the next plan re-aims smoothly.
+// The path's end: the Mini card in fixed space (center, visible width and
+// rotation). `axisLength` is the display's extent along the gesture, which
+// bounds the path length. The first target fixes the gesture's frame (the
+// path's direction and length, so the finger keeps meaning the same thing
+// when the display rotates underneath it); a later, exact target from the
+// live window only moves the end.
+- (void)setPathTargetCenter:(CGPoint)center width:(CGFloat)width rotation:(double)rotation
+                 axisLength:(CGFloat)axisLength;
 - (void)setPathTargetCenter:(CGPoint)center width:(CGFloat)width axisLength:(CGFloat)axisLength;
 @property (nonatomic, assign, readonly) BOOL pathValid;
 @property (nonatomic, assign, readonly) CGFloat pathDistance;
@@ -95,9 +100,15 @@ extern NSUInteger const MFInteractiveShrinkPlanSteps;
 - (BOOL)drawnCardAtTime:(CFTimeInterval)time
                  center:(nullable CGPoint *)centerOut
                   width:(nullable CGFloat *)widthOut
+               rotation:(nullable double *)rotationOut
+               velocity:(nullable CGPoint *)velocityOut;
+- (BOOL)drawnCardAtTime:(CFTimeInterval)time
+                 center:(nullable CGPoint *)centerOut
+                  width:(nullable CGFloat *)widthOut
                velocity:(nullable CGPoint *)velocityOut;
 - (CGPoint)grabCenterAtTime:(CFTimeInterval)time;
 - (CGFloat)grabWidthAtTime:(CFTimeInterval)time;
+- (double)grabRotationAtTime:(CFTimeInterval)time;
 - (CGPoint)grabVelocityAtTime:(CFTimeInterval)time;
 
 // The visual takeover hid the cancelled system card, so nothing behind the

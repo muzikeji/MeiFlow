@@ -1276,6 +1276,7 @@ static BOOL MFLauncherPandaDisplayGeometry(
     self.orientationRouteResolved = resolved;
     self.landscapeMode = landscape;
     self.resolvedDisplayOrientation = interfaceOrientation;
+    MFNoteMainDisplayInterfaceOrientation(interfaceOrientation);
     if (routeChanged) {
         [self hideFanMenuAnimated:NO];
         [self.morePanelController dismissAnimated:NO];
