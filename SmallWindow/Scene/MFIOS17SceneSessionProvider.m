@@ -13,7 +13,7 @@
 #import "MFExistingSceneSessionProvider.h"
 #import "MFSceneSessionRuntimeProbe.h"
 #import "MFSmallWindowRequest.h"
-#import "MFVersion.h"
+#import "Runtime/MFCandidateIdentity.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -1921,7 +1921,7 @@ static NSDictionary<NSString *, id> *MFSceneSessionRuntimeContracts(
     Class applicationControllerClass = NSClassFromString(@"SBApplicationController");
     return @{
         @"implementation": @"system-scene-resolver-plus-owner-cold-launch",
-        @"packageVersion": MFMeiFlowVersion,
+        @"packageVersion": MFCandidatePackageVersion,
         @"runtimeEvidence": @"0.8.8-offline-contracts-device-runtime-pending",
         @"ownerInputContractComplete": @YES,
         @"targetBundleIdentifier": bundleIdentifier ?: @"",

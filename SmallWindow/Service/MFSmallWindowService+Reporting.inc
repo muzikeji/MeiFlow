@@ -222,7 +222,7 @@
         self.sessionRegistry.diagnosticSnapshot ?: @{};
     return @{
         @"schemaVersion": MFMeiFlowReportSchema,
-        @"packageVersion": MFMeiFlowVersion,
+        @"packageVersion": MFCandidatePackageVersion,
         @"candidateIdentity": MFMeiFlowCandidateIdentity(),
         @"reportKind": @"root-active-session-index",
         @"generatedAt": [NSDate date],
@@ -400,7 +400,7 @@
     self.context.activeReportTerminal = NO;
     self.context.activeReport = [@{
         @"schemaVersion": MFMeiFlowReportSchema,
-        @"packageVersion": MFMeiFlowVersion,
+        @"packageVersion": MFCandidatePackageVersion,
         @"candidateIdentity": MFMeiFlowCandidateIdentity(),
         @"businessLogicBaseline": @"bundle-context-three-independent-roles-current-workspace-close",
         @"requestIdentifier": self.context.operationRequestIdentifier,

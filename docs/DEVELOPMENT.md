@@ -11,9 +11,9 @@
 - 403：402 的代码 + 文档按代码重写 + 失效测试清理 + 版本号；完整 `tests/run.sh` 在 403 上通过（也是 402 代码首次完整通过）。
 - 404–409：审查后的阶段 A 清理与 B1、B2、B11、B12、B14 修复，每包完整离线通过；409 包已由用户确认功能验收通过（见下节）。
 
-## 审查后已提交（404–409）
+## 审查后已提交（404 起）
 
-2026-10-15 用户确认 `0.8.8-409` 包功能验收通过（该包包含下表全部改动）。验收结论来自用户反馈，未附同包日志对时；下表“验收要点”仍是复测时的检查项。
+2026-10-15 用户确认 `0.8.8-409` 包功能验收通过（含 404–409）；410 起待验收。验收结论来自用户反馈，未附同包日志对时；下表“验收要点”仍是复测时的检查项。
 
 | 版本 | 内容 | 验收要点 |
 | --- | --- | --- |
@@ -23,6 +23,7 @@
 | 407 | 审查 B1：SpringBoard 发布相机名单时设置 notify 状态 `com.xcode.meiflow.camera-scope`（可授权为非零）；`mediaserverd` 读到 0 时直接走系统原判断，不再对每个相机客户端发 IPC；非零或读不到时保持原有的实时请求与存活校验；相机 stage 日志改受详细日志开关控制 | 无小窗时打开任意 App 相机，日志中无 `camera-transport-stage` 请求；小窗（轻量 / Mini）里的 App 仍可在非前台使用相机；关闭小窗后立即失去后台相机。注意：相机 dylib 在 `mediaserverd` 重启后才加载新代码 |
 | 408 | 审查 B12：QQ / 微信后台通知只在该 App 本次已完成 hello（`hasLiveClientGenerationForBundleIdentifier:`）时遍历通知、登记挑战并排队未读；从未连接的 App 直接跳过，不再每 0.25 秒重试到挑战过期 | QQ / 微信未启动时收通知：日志为 `skipped=no-client-generation`，无重试；App 运行时 Dock 未读点照常 |
 | 409 | 审查 B11：小窗组新增“全屏斜划缩成迷你”（`FullscreenShrinkGestureEnabledV2`，默认开）；它或“启用小窗”关闭时，识别器在触点按下时拒绝，不参与竞争（此前“启用小窗”关闭时手势仍可能先接管画面）。测试中的规则 FULLSCREEN-MINI-01 由“固定入口、不提供开关”改为“独立开关 + 跟随总开关，旧诊断键不得恢复” | 关闭任一开关后全屏 App 底部斜划 / 上滑完全是系统行为（含游戏）；重新打开后斜划照常缩成 Mini |
+| 410 | 审查 R13：小窗报告与 iOS17 provider 诊断的 `packageVersion` 改为生成的包版本（`MFCandidatePackageVersion`，即 `control` Version）；`MFVersion.h` 只留报告 schema `68` | 报告 plist 的 `packageVersion` 为 `0.8.8-410`，与设置页脚注、`candidateIdentity.packageVersion` 一致 |
 
 ## 待办（按优先级）
 
@@ -34,7 +35,6 @@
 | P1 | 弹幕：在“显示预览 = 从不”的 App 上确认只显示应用名 | 387–390 | 日志 `previewAllowed=0`，屏上为“App · 新消息” |
 | P1 | 全屏激活后 SpringBoard 约 0.5 秒才收起状态栏与 Dock；帘幕盖这么久会让 App 帧停住 | 设备观察 2026-10-14 | 找到可用的“系统 chrome 已收起”信号（见 PITFALLS §4.13），或接受为已知残余并写入 BUSINESS-CONTRACTS |
 | P1 | 小窗相机：2026-09-21 对照中轻量小窗约 2 秒后停帧（`capture-interrupted`），根因未闭合 | 历史排查（`git show 7f9e8e8:docs/CAMERA-BLACKSCREEN-2026-09-21.md`） | 同一采集窗口内关联相机 dylib 身份、hook 命中、scope、IPC 结果与中断原因 |
-| P2 | 阶段 A：第 1–4 项（删兼容遗留、弹幕管线移出 `Tweak.xm` 为 `Barrage/MFBarrageSpringBoardPipeline`、`Makefile` 分组对齐目录、`RequestSourceFullscreenShrink`）已随 404 提交、完整离线通过并打包（未真机）；第 5 项统一版本身份（R13）未做 | 审查 §9-A | 构建后包内符号只少不多、主 dylib 编译单元 171；报告与设置脚注用同一包身份 |
 | P2 | 阶段 B 测试改造：101 个文本切片测试改为链接真实编译单元；67 个 grep 测试只留护栏；测试名与 reason 去掉候选号 | 审查 §9-B | 每个测试标注层级；`run.sh` 覆盖全部保留脚本 |
 | P2 | 下拉 / 点按弹幕在有效期内复用发布时为同一通知登记的挑战 | 审查 B12 余项 | 同一通知只遍历一次对象图 |
 | P2 | 日志门继续收口：403 已把 49 处逐帧 / 证据日志改为 `MFVerboseLog`，常开 `NSLog` 还有 661 处（含相机、IPC、每次打开应用的 JSON 日志） | 审查 B10 | 默认配置下诊断采集中 MeiFlow 行数明显下降，决策级事件保留 |

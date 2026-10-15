@@ -22,7 +22,7 @@
 | `MFFactoryReset` | 全部 | 设置页触发的全量重置；会话 App 清理后退出 | 不清理诊断服务报告；仍清理旧版本才会写的路径（启动对照报告、旧身份 / 诊断目录） |
 | `MFLandscapeHorizontalReset.h` | 设置 | 删除横屏横向位置键 | 直接改 SpringBoard 使用中的偏好 |
 | `MFSystemPresentationDiagnostics`、`MFPresentationContinuityDiagnostics.h` | SpringBoard | 启动快照与连续性日志 | |
-| `MFCandidateIdentity.h` | 全部 | 构建身份 + 已加载镜像 UUID | 与手写 `MFVersion.h` 并存 |
+| `MFCandidateIdentity.h` | 全部 | 构建身份（包版本 = `control` Version、source SHA、git HEAD、dirty）+ 已加载镜像 UUID | 唯一的包身份来源；根目录 `MFVersion.h` 只保留报告 schema |
 | `MFAsyncOperationPolicy` | SpringBoard | 异步操作代际判定（纯 C） | 单测：`tests/run_c_policy_units.sh` |
 | `MFSettingsIconHooks.inc` | 设置 | 设置列表图标 | 被 `Tweak.xm` include |
 | `Diagnostics/` | 设置、诊断服务（`MFDiagnosticIdentityReporter` 进所有被注入进程） | 诊断路径、会话存储、归档、日志源 | 实际属于诊断模块 |

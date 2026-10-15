@@ -17,7 +17,7 @@
 
 版本门槛：`Runtime/MFRuntimeSupport.m` 只接受 iOS 17.1.1；`control` 依赖 `firmware (>= 17.1.1), (<< 17.1.2)`；Makefile 的 deployment target 17.1 不是支持声明。
 
-构建：`build.sh` 把工作树 rsync 到 `mktemp` 目录 → 用 `tools/render_settings_icons.m` 渲染设置图标 → `scripts/generate_build_identity.py` 生成 `MFBuildIdentity.generated.h`（包版本、source SHA、git HEAD、dirty）→ Theos 打包 → 拷回 `packages/`。运行时 `Runtime/MFCandidateIdentity.h` 报告这些身份与已加载镜像的 LC_UUID。手写的 `MFVersion.h`（`0.8.8` / report schema `68`）仍被小窗报告与 iOS17 provider 使用，两套版本身份并存。
+构建：`build.sh` 把工作树 rsync 到 `mktemp` 目录 → 用 `tools/render_settings_icons.m` 渲染设置图标 → `scripts/generate_build_identity.py` 生成 `MFBuildIdentity.generated.h`（包版本、source SHA、git HEAD、dirty）→ Theos 打包 → 拷回 `packages/`。运行时 `Runtime/MFCandidateIdentity.h` 报告这些身份与已加载镜像的 LC_UUID。根目录 `MFVersion.h` 只保留报告 schema（`68`）；小窗报告与 iOS17 provider 诊断里的 `packageVersion` 都取生成的包版本（410 起）。设置页脚注的 `0.8.8` 只是 plist 占位，由控制器替换为包版本。
 
 ## 2. 进程分派（`Tweak.xm` 的 `%ctor`）
 
