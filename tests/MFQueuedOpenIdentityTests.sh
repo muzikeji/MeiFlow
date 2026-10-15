@@ -36,7 +36,10 @@ int main(void){@autoreleasepool{
  b.context.notificationRequestIdentifier=@"";b.context.operationRequestIdentifier=@"open-operation-1";
  MFSmallWindowRequest *request=[b build];assert(request.isValid);
  assert([request.requestIdentifier isEqual:@"open-operation-1"] && "Coordinator must receive the operation ID already assigned before queue replay");
- puts("PASS queued identity: empty correlation normalized, real correlation preserved, operation ID reused");
+ // A queued Full -> Mini replay reports its own source, not the corner gesture's.
+ assert([MFSmallWindowRequestSourceName(MFSmallWindowRequestSourceFullscreenShrink) isEqual:@"fullscreen-shrink"] &&
+        [MFSmallWindowRequestSourceName(MFSmallWindowRequestSourceEdgeGesture) isEqual:@"edge-gesture"]);
+ puts("PASS queued identity: empty correlation normalized, real correlation preserved, operation ID reused, shrink source named");
 }return 0;}
 '''
 out.write_text(head+construction+tail.replace('EXPRESSION',expression))

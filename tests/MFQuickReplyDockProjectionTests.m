@@ -128,8 +128,6 @@ static void MFTestPseudonymousLiveProjection(void) {
 
 int main(void) {
     @autoreleasepool {
-        MFAssert(MFQuickReplyDockVisibleSlotCount == 5,
-                 @"Dock visible slot count must remain five");
         MFAssert(MFQuickReplyDockMaximumPinnedSlotCount == 1,
                  @"projection must allow one optional pin");
         MFTestProductionTransportProjection();

@@ -37,6 +37,7 @@ MF_BARRAGE_FILES = \
 	Barrage/MFBarrageComposer.m \
 	Barrage/MFBarragePreferences.m \
 	Barrage/MFBarrageCoalescer.m \
+	Barrage/MFBarrageSpringBoardPipeline.m \
 	Barrage/MFNotificationEvent.m \
 	Barrage/MFBarrageController.m \
 	Barrage/MFBarrageGeometry.c \
@@ -117,7 +118,8 @@ MF_SMALL_WINDOW_CORE_FILES = \
 	SmallWindow/Core/MFSmallWindowRequest.m \
 	SmallWindow/Core/MFSmallWindowRequestOutcome.m \
 	SmallWindow/Core/MFSmallWindowCoordinator.m \
-	SmallWindow/Core/MFSmallWindowServiceSupport.m
+	SmallWindow/Core/MFSmallWindowServiceSupport.m \
+	SmallWindow/Core/MFOpenTimeline.m
 
 MF_SMALL_WINDOW_GEOMETRY_FILES = \
 	SmallWindow/Geometry/MFSmallWindowDisplayBasisPolicy.c \
@@ -169,9 +171,7 @@ MF_SMALL_WINDOW_PRESENTATION_FILES = \
 	SmallWindow/Presentation/MFSmallWindowVisualTransition.m \
 	SmallWindow/Presentation/MFFullscreenShrinkTakeover.m \
 	SmallWindow/Presentation/MFFullscreenHandoffCurtain.m \
-	SmallWindow/Interaction/MFHomeGestureContinuation.m \
-	SmallWindow/Core/MFSmallWindowInteractiveShrink.m \
-	SmallWindow/Core/MFOpenTimeline.m \
+	SmallWindow/Presentation/MFSmallWindowInteractiveShrink.m \
 	SmallWindow/Presentation/MFSceneSurfaceContainerView.m \
 	SmallWindow/Presentation/MFPassThroughWindow.m \
 	SmallWindow/Presentation/MFKeyboardCarrierController.m \
@@ -182,6 +182,7 @@ MF_SMALL_WINDOW_PRESENTATION_FILES = \
 MF_SMALL_WINDOW_INTERACTION_FILES = \
 	SmallWindow/Interaction/MFFullscreenShrinkGestureGeometry.c \
 	SmallWindow/Interaction/MFFullscreenShrinkGestureRecognizer.m \
+	SmallWindow/Interaction/MFHomeGestureContinuation.m \
 	SmallWindow/Interaction/MFSmallWindowAppCatalog.m \
 	SmallWindow/Interaction/MFSmallWindowQuickItem.m \
 	SmallWindow/Interaction/MFSmallWindowQuickItemProvider.m \

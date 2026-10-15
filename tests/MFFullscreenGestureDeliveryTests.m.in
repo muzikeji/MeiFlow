@@ -35,14 +35,12 @@ enum {MFFullscreenShrinkTargetSideLeft,MFSmallWindowMiniAnchorSideLeft,MFSmallWi
 @property CGFloat releaseVelocity;
 @property BOOL grabActive;
 - (void)publishProgress:(CGFloat)p ended:(BOOL)e cancelled:(BOOL)c;
-- (void)updateGrabWithFixedFingerPoint:(CGPoint)f upwardTravel:(CGFloat)t fixedVelocity:(CGPoint)v;
-- (void)updateGrabWithFixedFingerPoint:(CGPoint)f upwardTravel:(CGFloat)t fixedVelocity:(CGPoint)v travelRate:(CGFloat)r;
+- (void)updateGrabWithFixedFingerPoint:(CGPoint)f fixedVelocity:(CGPoint)v;
 - (void)releaseGrabWithFixedVelocity:(CGPoint)v;
 @end
 @implementation MFSmallWindowInteractiveShrink
 - (void)publishProgress:(CGFloat)p ended:(BOOL)e cancelled:(BOOL)c{self.progress=p;self.ended=e;self.cancelled=c;}
-- (void)updateGrabWithFixedFingerPoint:(CGPoint)f upwardTravel:(CGFloat)t fixedVelocity:(CGPoint)v{(void)f;(void)t;(void)v;}
-- (void)updateGrabWithFixedFingerPoint:(CGPoint)f upwardTravel:(CGFloat)t fixedVelocity:(CGPoint)v travelRate:(CGFloat)r{(void)r;[self updateGrabWithFixedFingerPoint:f upwardTravel:t fixedVelocity:v];}
+- (void)updateGrabWithFixedFingerPoint:(CGPoint)f fixedVelocity:(CGPoint)v{(void)f;(void)v;}
 - (void)releaseGrabWithFixedVelocity:(CGPoint)v{(void)v;}
 @end
 // No system card was available: delivery creates its own interaction.

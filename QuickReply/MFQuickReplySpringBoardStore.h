@@ -7,7 +7,7 @@ NS_ASSUME_NONNULL_BEGIN
 FOUNDATION_EXPORT NSErrorDomain const MFQuickReplySpringBoardStoreErrorDomain;
 FOUNDATION_EXPORT NSUInteger const MFQuickReplySpringBoardMaximumRecordCount;
 
-// Value-only long-term state owned by SpringBoard. Native WeChat objects and
+// Value-only long-term state owned by SpringBoard. Native App objects and
 // process-generation data are deliberately excluded from this type.
 @interface MFQuickReplySpringBoardRecord : NSObject <NSCopying>
 
@@ -17,9 +17,8 @@ FOUNDATION_EXPORT NSUInteger const MFQuickReplySpringBoardMaximumRecordCount;
 @property (nonatomic, copy, readonly) NSData *avatarData;
 @property (nonatomic, assign, readonly) uint64_t activationCount;
 @property (nonatomic, assign, readonly) uint64_t createdOrder;
-// Platform-isolated stores persist whether avatarData came from a
-// version-locked App-native provider. Legacy QQ/Douyin records migrate to NO;
-// the established WeChat store remains verified by its synchronous provider.
+// Whether avatarData came from a version-locked App-native provider. Records
+// from an older schema, and writes that do not say, are NO.
 @property (nonatomic, assign, readonly) BOOL avatarVerified;
 // Value-only unread presentation state. The Store never persists a message,
 // notification payload, username-derived unread key, or native session object.
@@ -31,16 +30,17 @@ FOUNDATION_EXPORT NSUInteger const MFQuickReplySpringBoardMaximumRecordCount;
 
 @interface MFQuickReplySpringBoardStore : NSObject
 
-+ (instancetype)sharedStore;
+// Douyin's records-protocol sessions (sessions-douyin-v1.plist); nil for
+// every other bundle. WeChat and QQ publish live-v2 snapshots and keep no
+// SpringBoard file.
 + (nullable instancetype)storeForPlatformBundleIdentifier:
     (NSString *)bundleIdentifier;
 
 - (instancetype)init NS_UNAVAILABLE;
 
-// The injectable initializer is also the single production constructor for
-// the three explicitly whitelisted, platform-isolated files. WeChat keeps its
-// existing sessions-v2.plist unchanged; QQ and Douyin use independent v1
-// files in the same protected SpringBoard-owned directory.
+// The injectable initializer is also the production constructor; the only
+// accepted file is sessions-douyin-v1.plist in the protected SpringBoard-owned
+// directory. Records written without native provenance start unverified.
 - (nullable instancetype)initWithDirectoryURL:(NSURL *)directoryURL
                                       fileName:(NSString *)fileName
     NS_DESIGNATED_INITIALIZER;
@@ -65,8 +65,8 @@ FOUNDATION_EXPORT NSUInteger const MFQuickReplySpringBoardMaximumRecordCount;
 
 // Atomic bounded batch form used by the authenticated rebind request. A value
 // dictionary contains internalUsername, nickname, avatarData, and
-// activationCount. Platform adapters additionally supply avatarVerified. A
-// current WeChat inventory supplies the paired CFBooleans
+// activationCount. Platform adapters additionally supply avatarVerified, and
+// a current native inventory the paired CFBooleans
 // hasUnread/unreadStateKnown. Unknown unread state preserves the existing
 // value; duplicate usernames reject the whole batch.
 - (nullable NSArray<MFQuickReplySpringBoardRecord *> *)upsertValues:

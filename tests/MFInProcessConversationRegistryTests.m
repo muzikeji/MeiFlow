@@ -54,8 +54,6 @@ static void MFTestPlatformAndKeyContracts(void) {
     MFAssert(MFQuickReplyMaximumRecordCount ==
             MFQuickReplySessionCountSafetyLimit,
         @"candidate pool must follow the complete-session safety ceiling");
-    MFAssert(MFQuickReplyDockVisibleSlotCount == 5,
-        @"linear Dock must expose five visible slots");
     MFAssert(MFQuickReplyDockMaximumPinnedSlotCount == 1,
         @"Dock projection must allow one pin");
 

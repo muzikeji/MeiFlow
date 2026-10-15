@@ -2,7 +2,7 @@
 
 面向 **iOS 17.1.1 / RootHide / arm64e** 的越狱插件（Theos），在 SpringBoard 中把真实 App 以小窗形式托管，并为微信、QQ、抖音提供会话头像 Dock、通知下拉直达会话和横屏全屏通知弹幕。不是独立 App，不代发消息。
 
-当前版本 `0.8.8-403`（身份与统计见 [BASELINE](docs/BASELINE.md)）。
+当前版本 `0.8.8-404`（身份与统计见 [BASELINE](docs/BASELINE.md)）。
 
 ## 能力
 
@@ -29,7 +29,7 @@
 
 | 目录 | 职责 |
 | --- | --- |
-| `Tweak.xm` | 唯一 `%ctor`：按进程分派各模块；另含弹幕的 SpringBoard 管线 |
+| `Tweak.xm` | 唯一 `%ctor`：按进程分派各模块并做跨模块接线；hook 只转交给各模块（如 `BBServer` → `Barrage/MFBarrageSpringBoardPipeline`） |
 | `Runtime/` | 全局 IPC、版本门槛、重置、键盘客户端、相机资格、外部 App 路由 |
 | `SmallWindow/` | 小窗：Service / Core / Scene / Presentation / Geometry / Interaction |
 | `QuickReply/` | 三平台会话清单、传输、Dock、通知身份 |

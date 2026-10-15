@@ -299,11 +299,11 @@ assert_platform_protocol_string_gates() {
     done
 }
 
-for value in \
-    'sessions-v2.plist' \
-    'sessions-qq-v1.plist' \
-    'sessions-douyin-v1.plist'; do
-    require "$MF_STORE" "$value" "platform Store file is missing: $value"
+# Only Douyin's records protocol persists in SpringBoard; WeChat and QQ are
+# live-v2 and their former Store files have no writer.
+require "$MF_STORE" 'sessions-douyin-v1.plist' "platform Store file is missing: sessions-douyin-v1.plist"
+for value in 'sessions-v2.plist' 'sessions-qq-v1.plist'; do
+    reject "$MF_STORE" "$value" "retired platform Store file is back: $value"
 done
 
 for value in com.tencent.xin com.tencent.mqq com.ss.iphone.ugc.Aweme; do

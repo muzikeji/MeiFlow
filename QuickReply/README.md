@@ -1,6 +1,6 @@
 # QuickReply
 
-更新：2026-10-15（基线 `0.8.8-403`）。为微信、QQ、抖音提供原生会话清单、头像、未读、导航，以及 SpringBoard 端的会话 Dock 与通知身份解析。不提供发送消息接口。
+更新：2026-10-15（基线 `0.8.8-404`）。为微信、QQ、抖音提供原生会话清单、头像、未读、导航，以及 SpringBoard 端的会话 Dock 与通知身份解析。不提供发送消息接口。
 
 ## 进程与组件
 
@@ -32,9 +32,8 @@
 
 ## 遗留与死分支
 
-- `MFQuickReplySpringBoardStore` 仍保留微信 `sessions-v2.plist`、QQ `sessions-qq-v1.plist` 两个文件名分支，live-v2 之后已无写入方；只有抖音 `sessions-douyin-v1.plist` 在用。
+- `MFQuickReplySpringBoardStore` 只接受抖音 `sessions-douyin-v1.plist`；微信 / QQ 走 live-v2，`storeForPlatformBundleIdentifier:` 对它们返回 nil。设备上旧版本留下的 `sessions-v2.plist`、`sessions-qq-v1.plist` 不再被读取。
 - `activationCount` 在 App、Transport、Store 中维护（66 处），排序从不使用。
-- `MFQuickReplyDockVisibleSlotCount` 未被使用，Dock 实际用 `MFQuickSessionDockVisibleSlotCount`。
 
 ## 已知结构问题
 

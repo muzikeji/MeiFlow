@@ -11,6 +11,7 @@ fail() { echo "$1" >&2; exit 1; }
 contains() { grep -Fq -- "$2" "$1" || fail "missing in $(basename "$1"): $3"; }
 excludes() { if grep -Fq -- "$2" "$1"; then fail "$3"; fi; }
 TWEAK="$MF_ROOT/Tweak.xm"
+PIPELINE="$MF_ROOT/Barrage/MFBarrageSpringBoardPipeline.m"
 BRIDGE="$MF_ROOT/Runtime/MFInterprocessBridgeCore.m"
 CONTROLLER="$MF_ROOT/Barrage/MFBarrageController.m"
 CLIENT="$MF_ROOT/Barrage/MFForegroundBarrageClient.m"
@@ -31,10 +32,11 @@ contains "$BRIDGE" 'BOOL eligible = request != nil && MFBridgeBarrageAllowed(req
 contains "$BRIDGE" 'if (age > MFBridgeBarrageOpenMaximumAgeSeconds || age < -MFBridgeBarrageOpenMaximumAgeSeconds) return nil;' 'stale requests are dropped'
 contains "$BRIDGE" 'dispatch_async(MFBridgeBarrageOpenQueue, ^{' 'the App sends off the main thread'
 # SpringBoard: recall the bulletin, never run the notification action.
-contains "$TWEAK" 'MFBarrageRememberBulletin(eventIdentifier, bulletin, sectionID, YES);' 'a published barrage keeps its bulletin'
-contains "$TWEAK" 'MFBarrageRememberBulletin(eventIdentifier, latestPayload, sectionID, sender.length > 0);' 'a summary keeps its latest bulletin; an App-level one opens the App only'
-contains "$TWEAK" '[MFBarrageEventBridge setOpenRequestHandler:^(NSDictionary<NSString *, id> *request) {' 'SpringBoard handles tap requests'
-contains "$TWEAK" 'BOOL known = entry != nil && [section isEqualToString:request[@"sectionIdentifier"]];' 'unknown identifiers are ignored'
+contains "$PIPELINE" 'MFBarrageRememberBulletin(eventIdentifier, bulletin, sectionID, YES);' 'a published barrage keeps its bulletin'
+contains "$PIPELINE" 'MFBarrageRememberBulletin(eventIdentifier, latestPayload, sectionID, sender.length > 0);' 'a summary keeps its latest bulletin; an App-level one opens the App only'
+contains "$PIPELINE" '[MFBarrageEventBridge setOpenRequestHandler:^(NSDictionary<NSString *, id> *request) {' 'SpringBoard handles tap requests'
+contains "$PIPELINE" 'BOOL known = entry != nil && [section isEqualToString:request[@"sectionIdentifier"]];' 'unknown identifiers are ignored'
+contains "$TWEAK" '[MFBarrageSpringBoardPipeline setOpenHandler:^(id bulletin, NSString *sectionIdentifier, BOOL conversationGoal) {' 'the entry wires the tap to the notification controller'
 contains "$TWEAK" 'openBarrageBulletin:bulletin' 'the notification controller opens the conversation'
 contains "$NOTIFICATION" '- (BOOL)openBarrageBulletin:(id)bulletin' 'barrage entry on the notification controller'
 contains "$NOTIFICATION" 'openBarrageBundleIdentifierIfAdmissible:sectionIdentifier' 'admission goes through the service'

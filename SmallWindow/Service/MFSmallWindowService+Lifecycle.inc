@@ -318,11 +318,8 @@ static void MFFullscreenShrinkFixedFingerSample(
     BOOL captured = sourceView != nil && [interaction captureSourceView:sourceView];
     BOOL grabbed = captured && [interaction beginGrabWithSourceView:sourceView
                                                    fixedFingerPoint:finger
-                                                       upwardTravel:-gesture.displayTranslation.y
                                                           fullWidth:sourceView.bounds.size.width];
-    if (grabbed) [interaction updateGrabWithFixedFingerPoint:finger
-                                                upwardTravel:-gesture.displayTranslation.y
-                                               fixedVelocity:velocity];
+    if (grabbed) [interaction updateGrabWithFixedFingerPoint:finger fixedVelocity:velocity];
     MFFullscreenShrinkTakeover *takeover = [MFFullscreenShrinkTakeover sharedTakeover];
     BOOL takeoverStarted = grabbed && [takeover beginWithInteraction:interaction sourceView:sourceView
                                                           recognizer:gesture intentSequence:gesture.intentSequence
@@ -627,10 +624,7 @@ static void MFFullscreenShrinkFixedFingerSample(
         if (interaction.grabActive) {
             CGPoint finger = CGPointZero, velocity = CGPointZero;
             MFFullscreenShrinkFixedFingerSample(gesture, &finger, &velocity);
-            [interaction updateGrabWithFixedFingerPoint:finger
-                                           upwardTravel:-gesture.displayTranslation.y
-                                          fixedVelocity:velocity
-                                             travelRate:-gesture.displayVelocity.y];
+            [interaction updateGrabWithFixedFingerPoint:finger fixedVelocity:velocity];
             if (ended || cancelled) {
                 [interaction releaseGrabWithFixedVelocity:velocity];
                 MFOpenTimelineMark(@"live-release");

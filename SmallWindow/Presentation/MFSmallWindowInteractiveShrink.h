@@ -58,7 +58,6 @@ extern NSUInteger const MFInteractiveShrinkPlanSteps;
                   failure:(NSString * _Nullable __autoreleasing * _Nullable)failureOut;
 - (BOOL)beginGrabWithSourceView:(UIView *)sourceView
                 fixedFingerPoint:(CGPoint)finger
-                    upwardTravel:(CGFloat)travel
                        fullWidth:(CGFloat)fullWidth;
 // How the system card was moving when it was captured: the first plan
 // continues that motion before it joins the finger.
@@ -78,14 +77,7 @@ extern NSUInteger const MFInteractiveShrinkPlanSteps;
 @property (nonatomic, assign, readonly) CGPoint pathDirection;
 - (double)pathProgressForFinger:(CGPoint)finger;
 - (void)updateGrabWithFixedFingerPoint:(CGPoint)finger
-                          upwardTravel:(CGFloat)travel
                          fixedVelocity:(CGPoint)velocity;
-// `travel` and `travelRate` are accepted for compatibility; the path model
-// needs only the finger and its velocity.
-- (void)updateGrabWithFixedFingerPoint:(CGPoint)finger
-                          upwardTravel:(CGFloat)travel
-                         fixedVelocity:(CGPoint)velocity
-                            travelRate:(CGFloat)travelRate;
 - (void)releaseGrabWithFixedVelocity:(CGPoint)velocity;
 - (void)endGrab;
 // Replaces the record with a plan that starts at `time`, as the renderers

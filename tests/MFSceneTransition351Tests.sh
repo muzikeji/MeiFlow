@@ -7,7 +7,7 @@ python3 - "$ROOT" "$TMP/test.m" <<'PY'
 from pathlib import Path
 import sys
 r,out=map(Path,sys.argv[1:])
-s=(r/'SmallWindow/Core/MFSmallWindowInteractiveShrink.m').read_text()
+s=(r/'SmallWindow/Presentation/MFSmallWindowInteractiveShrink.m').read_text()
 a=s.index('+ (BOOL)measureSourceView:');b=s.index('\n- (void)publishProgress:',a)
 p=(r/'SmallWindow/Presentation/MFSmallWindowShellPresenter.m').read_text()
 def assignment(name):

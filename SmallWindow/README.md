@@ -1,17 +1,17 @@
 # SmallWindow
 
-更新：2026-10-15（基线 `0.8.8-403`）。在 SpringBoard 中托管真实 App Scene，提供轻量 / Mini / 贴边三种浮动角色，以及与系统全屏的双向交接。全部代码运行在 SpringBoard。
+更新：2026-10-15（基线 `0.8.8-404`）。在 SpringBoard 中托管真实 App Scene，提供轻量 / Mini / 贴边三种浮动角色，以及与系统全屏的双向交接。全部代码运行在 SpringBoard。
 
 ## 子目录
 
-数量为主 dylib 实际编译的文件；`Makefile` 的分组与目录不完全一致（见“已知结构问题”）。
+数量为主 dylib 实际编译的文件；`Makefile` 的 `MF_SMALL_WINDOW_*_FILES` 分组与目录一一对应。
 
 | 目录 | 编译文件 / 行数 | 主要类型 |
 | --- | --- | --- |
-| `Service/` | 8 / 4,350 + 21 个 `.inc` 13,563 | `MFSmallWindowService`（根编排；同一个类的实例兼作每 bundle 的 worker 外观）、`MFSmallWindowRouter`（状态容器）、`MFSmallWindowWorker` / `WorkerExecution`、`MFSmallWindowFacadeLookup`、`MFSmallWindowEnvironment`（SpringBoard 私有 API + 偏好 + 遮挡状态）、`MFSmallWindowReportStore`、`MFSystemLockState` |
-| `Core/` | 17 / 4,177 | `MFSmallWindowCoordinator`（Closed → Opening → Lightweight / Mini / EdgeHidden → Closing）、`MFSmallWindowSessionRegistry`（角色槽位与计划）、`MFSmallWindowSessionContext`、`MFSmallWindowOpenTransaction`、`MFSmallWindowSurfaceLease`、开窗路线 / bootstrap 纯 C 策略；`MFSmallWindowInteractiveShrink`（Full → Mini 手指路径模型）、`MFOpenTimeline`（开窗主线程时间线日志） |
+| `Service/` | 8 / 4,350 + 21 个 `.inc` 13,556 | `MFSmallWindowService`（根编排；同一个类的实例兼作每 bundle 的 worker 外观）、`MFSmallWindowRouter`（状态容器）、`MFSmallWindowWorker` / `WorkerExecution`、`MFSmallWindowFacadeLookup`、`MFSmallWindowEnvironment`（SpringBoard 私有 API + 偏好 + 遮挡状态）、`MFSmallWindowReportStore`、`MFSystemLockState` |
+| `Core/` | 16 / 3,792 | `MFSmallWindowCoordinator`（Closed → Opening → Lightweight / Mini / EdgeHidden → Closing）、`MFSmallWindowSessionRegistry`（角色槽位与计划）、`MFSmallWindowSessionContext`、`MFSmallWindowOpenTransaction`、`MFSmallWindowSurfaceLease`、`MFSmallWindowRequest`（请求与来源）、开窗路线 / bootstrap 纯 C 策略；`MFOpenTimeline`（开窗主线程时间线日志） |
 | `Scene/` | 24 / 21,714 | `MFIOS17SceneSessionProvider`（主 provider）、`MFExistingSceneSessionProvider`、`MFSceneSurfaceHandoffSessionProvider` + Registry / Session（预挂载接收端）、`MFSceneOwnerHandoffController`（显示权交接）、`MFSceneTaskLifecycleBridge`（任务 / 过渡 hook、Scene 保护）、`MFWorkspaceRouteObserver`、`MFWorkspaceHandoffTransaction`、执行 / 显示 lease、方向探测 |
-| `Presentation/` | 9 / 10,136 | `MFSmallWindowShellPresenter`（壳体、姿态、白条、缩放、Dock 宿主、输入发布、失败提示）、`MFKeyboardCarrierController`、`MFFullscreenShrinkTakeover`（Full → Mini 替身卡片）、`MFFullscreenHandoffCurtain`（浮窗 → 全屏帘幕）、`MFSceneSurfaceContainerView`、`MFSmallWindowVisualTransition`、`MFSmallWindowSurfaceProbe`、`MFPassThroughWindow` |
+| `Presentation/` | 10 / 10,511 | `MFSmallWindowShellPresenter`（壳体、姿态、白条、缩放、Dock 宿主、输入发布、失败提示）、`MFKeyboardCarrierController`、`MFSmallWindowInteractiveShrink`（Full → Mini 手指路径模型与渲染服务器轨迹）、`MFFullscreenShrinkTakeover`（Full → Mini 替身卡片）、`MFFullscreenHandoffCurtain`（浮窗 → 全屏帘幕）、`MFSceneSurfaceContainerView`、`MFSmallWindowVisualTransition`、`MFSmallWindowSurfaceProbe`、`MFPassThroughWindow` |
 | `Geometry/` | 18 / 2,495 | 显示基准、方向、轻量 / Mini / 横屏工作区布局、交互几何、输入合同、过渡几何、`MFSmallWindowMotion.h`（统一动效参数）——多为纯 C，可单测 |
 | `Interaction/` | 14 / 8,502 | `MFSmallWindowLauncherController`、`MorePanel`、`AppCatalog`、`QuickItemProvider`、系统手势识别器 ×5、`MFHomeGestureContinuation`（让 SpringBoard 的 Home 手势收尾）、`MFNotificationSmallWindowController`（通知下拉）、`MFWeChatNotificationIdentityProbe`（通知对象图遍历） |
 
@@ -21,12 +21,13 @@
 - 开窗路线（`MFSmallWindowResolveOpenRoute`）：DirectSystemScene、DirectExistingScene、DirectColdScene、ExactOwnerHandoff、CrossAspectBootstrapHandoff、CrossAspectColdBootstrapHandoff。
 - 四类事务分开：Mini ↔ 轻量（同一 activeSession，只改姿态 / 输入）、全屏 → Mini（连续卡片 + 显示权交接）、浮窗 → 全屏（放大 + 帘幕 + 显示权交接）、普通关闭（后台化 / 保留）。
 - 开窗成功以“App 通过 IPC 上报的准确前台样本已按目标方向布局”为准，而不是 provider 返回或视图存在。
+- 请求来源（`MFSmallWindowRequestSource`）：弹幕点按、通知下拉、底角手势、小熊猫、外部 App 打开、全屏缩小。全屏缩小排队时只靠来源 `FullscreenShrink` 识别，出队后回到 `routeFullscreenShrinkBundleIdentifier:anchorSide:`。
 - Full → Mini 流程见 [ARCHITECTURE §6.3](../docs/ARCHITECTURE.md)：手势开始先让 App 收起键盘；ExactOwnerHandoff 在交接当下从当前 Scene 取目标（多层 App 用基础层）；落位后 `Service+HandoffNormalization.inc` 在冻结快照下换成标准整 Scene presenter（`MFSmallWindowCoordinator replaceActiveSessionUsingProvider:`），失败则关闭该小窗。
 - 弹幕点按与通知下拉共用准入（`openBarrageBundleIdentifierIfAdmissible:…`，来源 `barrage`）。
 
 ## 已知结构问题
 
-一类两角的 Service（59 处 `routerMode`）、Router 只存不管、Environment 被 Scene / Interaction / Presentation / Core 共 21 个文件 import、Interaction 内含三平台会话身份逻辑、Dock 绑定逻辑两份、Full → Mini 组件跨三个目录且 `Makefile` 分组不一致、全屏缩小请求复用 `EdgeGesture` 来源；worker 模式切片已增至 21 个——详见 [审查 §6、§9](../docs/AUDIT-2026-10-15-CODE-REVIEW.md)。
+一类两角的 Service（59 处 `routerMode`）、Router 只存不管、Environment 被 Scene / Interaction / Presentation / Core 共 21 个文件 import、Interaction 内含三平台会话身份逻辑、Dock 绑定逻辑两份、Full → Mini 组件（InteractiveShrink、Takeover、HomeGestureContinuation、Curtain）都是进程级对象，生命周期由 Service 的 Lifecycle 切片串起；worker 模式切片已增至 21 个——详见 [审查 §6、§9](../docs/AUDIT-2026-10-15-CODE-REVIEW.md)。
 
 ## 验证入口（项目根运行）
 

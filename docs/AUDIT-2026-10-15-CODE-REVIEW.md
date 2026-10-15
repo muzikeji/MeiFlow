@@ -270,3 +270,14 @@ sh tests/run.sh
 | 落位后把接管用的单层 presenter 换成标准整 Scene presenter；多层 App 用基础层交接 | `Service+HandoffNormalization.inc`（第 21 个切片）、`MFSmallWindowCoordinator replaceActiveSessionUsingProvider:`、`MFSceneOwnerHandoffController` | D1 又多一个 worker 模式切片（Service 本体 + 21 个 `.inc` = 14,757 行，`routerMode` 仍为 59 处） |
 
 403 重新统计：主 dylib 编译单元仍为 170（`.inc` 不计）；引号 include 闭包 422 文件 / 112,259 行；`self.context` / `worker.context` 直接赋值 262 处；`Tweak.xm` 602 行；`MFSceneOwnerHandoffController` 5,851 行；`tests/*.sh` 250 个（含 `run.sh`）。
+
+## 13. 0.8.8-404：阶段 A 第 1–4 项
+
+在 403 上完成 §9 阶段 A 的第 1–4 项，零行为变化：
+
+- 删除兼容遗留：App 端弹幕旧合成路径与 `MFNotificationEvent` 的 title / message（R17 的一半；App 端二次截断仍在）；IPC 拉取的数组响应分支；未使用的 `MFQuickReplyDockVisibleSlotCount`（R18）；Store 的微信 / QQ 文件名分支与 `sharedStore`（Store 只接受 `sessions-douyin-v1.plist`）；`MFSmallWindowInteractiveShrink` 的 `travel / travelRate` 兼容参数。
+- D8 解决：弹幕 SpringBoard 管线（section 预览私有 ABI、过滤、合成、洪峰准入与汇总、点按回查表）原样移入 `Barrage/MFBarrageSpringBoardPipeline`，`Tweak.xm` 从 602 行降到 268 行，只做分派与接线；新增编译真实代码的 `tests/MFBarrageSpringBoardPipelineTests.sh`。
+- D9 部分解决：`MFSmallWindowInteractiveShrink` 移到 Presentation，`MFOpenTimeline` 归 Core 组，`MFHomeGestureContinuation` 归 Interaction 组，`Makefile` 各 SmallWindow 分组与目录一一对应。过渡对象化（§9-D3）未做。
+- D10 解决：新增 `MFSmallWindowRequestSourceFullscreenShrink`，替代 `EdgeGesture + routeKind`；报告里全屏缩小的来源从 `edge-gesture` 变为 `fullscreen-shrink`（唯一的可见差异，只在日志 / 报告中）。
+
+阶段 A 第 5 项（统一版本身份，R13）未做。404 上完整离线测试通过。

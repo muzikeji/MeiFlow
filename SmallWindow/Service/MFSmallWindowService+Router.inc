@@ -464,8 +464,7 @@
         (NSString *)bundleIdentifier anchorSide:(MFSmallWindowMiniAnchorSide)side {
     NSMutableDictionary *request = [@{
         @"bundleIdentifier": bundleIdentifier,
-        @"source": @(MFSmallWindowRequestSourceEdgeGesture),
-        @"routeKind": @"fullscreen-shrink",
+        @"source": @(MFSmallWindowRequestSourceFullscreenShrink),
         @"anchorSide": @(side)
     } mutableCopy];
     if ([self.interactiveShrink.bundleIdentifier isEqualToString:bundleIdentifier]) {
@@ -520,7 +519,7 @@
     self.pendingInitialMiniAnchorSide = side;
 
     [self routeOpenBundleIdentifier:bundleIdentifier
-                         fromSource:MFSmallWindowRequestSourceEdgeGesture];
+                         fromSource:MFSmallWindowRequestSourceFullscreenShrink];
 }
 
 - (BOOL)demoteRecordToMini:(MFSmallWindowSessionRecord *)record
@@ -1876,7 +1875,7 @@
     NSString *conversationIdentifier =
         [request[@"conversationIdentifier"] isKindOfClass:NSString.class] ?
             request[@"conversationIdentifier"] : nil;
-    if ([request[@"routeKind"] isEqualToString:@"fullscreen-shrink"]) {
+    if (source == MFSmallWindowRequestSourceFullscreenShrink) {
         MFSmallWindowInteractiveShrink *previousInteraction = self.interactiveShrink;
         MFSmallWindowInteractiveShrink *queuedInteraction =
             [request[@"interactiveShrink"] isKindOfClass:MFSmallWindowInteractiveShrink.class]

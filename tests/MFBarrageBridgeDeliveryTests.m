@@ -47,11 +47,13 @@ int main(int argc,const char **argv){@autoreleasepool{
  [MFInterprocessBridgeCore setBarrageEligibilityProvider:^BOOL(NSString *bundle){return fullscreen && [bundle isEqual:@"app"];}];
  MFBridgeClientEventHandler=^(NSDictionary *event){[delivered addObject:event[@"eventIdentifier"]];};
  resetServer();MFBridgeNextSequence=100;publish(@"old");
- if([mode isEqual:@"legacy-request"]){
+ if([mode isEqual:@"bare-request"]){
+  // A request without a server identity or bundle still gets the envelope, and nothing to render.
   NSData *request=[NSPropertyListSerialization dataWithPropertyList:@{@"lastSequence":@0} format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
   CFDataRef reply=MFBridgeServerCallback(NULL,1,(__bridge CFDataRef)request,NULL);assert(reply);
   id value=[NSPropertyListSerialization propertyListWithData:CFBridgingRelease(reply) options:0 format:NULL error:nil];
-  assert([value isKindOfClass:NSArray.class]&&[value count]==0);
+  assert([value isKindOfClass:NSDictionary.class]&&[value[@"events"] isKindOfClass:NSArray.class]&&[value[@"events"] count]==0&&
+         ![value[@"renderAllowed"] boolValue]);
  }else if([mode isEqual:@"denied"]){
   fullscreen=NO;fetch();drainMain();assert(delivered.count==0 && ![MFInterprocessBridgeCore clientMayRenderBarrage]);
   fullscreen=YES;fetch();drainMain();assert(delivered.count==0 && "floating-period events must not replay");

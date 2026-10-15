@@ -15,7 +15,9 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowRequestSource) {
     MFSmallWindowRequestSourceNotificationAction,
     MFSmallWindowRequestSourceEdgeGesture,
     MFSmallWindowRequestSourceFloatingOrb,
-    MFSmallWindowRequestSourceExternalApplication
+    MFSmallWindowRequestSourceExternalApplication,
+    // The Full -> Mini gesture on a fullscreen App (and its queued replay).
+    MFSmallWindowRequestSourceFullscreenShrink
 };
 
 FOUNDATION_EXPORT NSString *MFSmallWindowRequestSourceName(

@@ -1,6 +1,6 @@
 # MeiFlow 业务行为（按代码核对）
 
-核对日期：2026-10-15，基线 `0.8.8-403`。本文描述代码**实际**提供的用户能力、规则和限制。与产品预期不一致的地方在每节末尾标“偏差”，编号对应 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) §8。
+核对日期：2026-10-15，基线 `0.8.8-404`。本文描述代码**实际**提供的用户能力、规则和限制。与产品预期不一致的地方在每节末尾标“偏差”，编号对应 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) §8。
 
 ## 1. 适用范围
 
@@ -18,7 +18,7 @@
 | 轻量小窗的白条 | 下拉 = 放大为全屏；上推 = 缩成 Mini（左右取决于手指所在半屏）；双击 = 关闭（保留 App 实例） | `MFSmallWindowShellPresenter` 白条手势 → `Service+FullscreenHandoff` / `RoleInteraction` / `Close` |
 | 通知下拉开小窗 | 在横幅上下拉（`NotificationDownSwipeEnabledV2`） | `SBNotificationBannerDestination` hook → `MFNotificationSmallWindowController` |
 | 会话头像 Dock | 微信 / QQ / 抖音的轻量小窗旁 | `MFQuickSessionDockCoordinator` + `MFQuickSessionDockView` |
-| 通知弹幕 | 横屏全屏 App 中自动出现；点按滚动中的文字打开对应会话的轻量小窗 | `Tweak.xm MFLogBulletin` → `MFBarrageController`；点按 → `MFNotificationSmallWindowController openBarrageBulletin:…` |
+| 通知弹幕 | 横屏全屏 App 中自动出现；点按滚动中的文字打开对应会话的轻量小窗 | `Barrage/MFBarrageSpringBoardPipeline` → `MFBarrageController`；点按 → `MFNotificationSmallWindowController openBarrageBulletin:…` |
 | 小窗内相机 | 自动 | `MFCameraAccessState` + `MFCameraDaemon` |
 | 下沉键盘 | 设置开关 `KeyboardExternalizationEnabled` | `MFKeyboardCarrierController` + `MFKeyboardClientRuntime` |
 | 小窗内打开其他 App | 在小窗 App 内触发跳转 | `MFNativeApplicationRouter` |

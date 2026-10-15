@@ -201,30 +201,9 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
 
 - (NSString *)displayTextForEvent:(MFNotificationEvent *)event {
     // SpringBoard composed the line; a captured screen gets the App-name-only one.
-    if (event.displayLine.length > 0) {
-        BOOL captured = UIScreen.mainScreen.isCaptured && [self hidesContentWhenCaptured];
-        NSString *line = captured && event.privateLine.length > 0 ? event.privateLine : event.displayLine;
-        return [self truncatedText:line maximumCharacters:[self configuredMaximumCharacters]];
-    }
-    NSString *sender = event.title.length > 0 ? event.title : event.appDisplayName;
-    NSString *format = [self preferenceValueForKey:@"BarrageDisplayFormat"];
-    NSString *text = nil;
-
-    if ([format isEqualToString:@"message-only"]) {
-        text = event.message.length > 0 ? event.message : sender;
-    } else if ([format isEqualToString:@"sender-message"]) {
-        text = event.message.length > 0
-            ? [NSString stringWithFormat:@"%@：%@", sender, event.message]
-            : sender;
-    } else {
-        text = event.message.length > 0
-            ? [NSString stringWithFormat:@"%@ · %@：%@",
-                                         event.appDisplayName,
-                                         sender,
-                                         event.message]
-            : [NSString stringWithFormat:@"%@ · %@", event.appDisplayName, sender];
-    }
-    return [self truncatedText:text maximumCharacters:[self configuredMaximumCharacters]];
+    BOOL captured = UIScreen.mainScreen.isCaptured && [self hidesContentWhenCaptured];
+    NSString *line = captured && event.privateLine.length > 0 ? event.privateLine : event.displayLine;
+    return [self truncatedText:line maximumCharacters:[self configuredMaximumCharacters]];
 }
 
 - (NSAttributedString *)rainbowText:(NSString *)text font:(UIFont *)font {

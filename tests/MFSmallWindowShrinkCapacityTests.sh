@@ -42,7 +42,7 @@ static NSUInteger homeCalls, openCalls, demotionCalls;
 static BOOL demotionSucceeds = YES, environmentBlocked;
 static NSUInteger queued;
 static BOOL __attribute__((unused)) MFReturnToHomeScreenWithCompletion(void (^completion)(void), NSDictionary **details) { (void)completion; (void)details; homeCalls++; return YES; }
-static NSUInteger const MFSmallWindowRequestSourceEdgeGesture = 1;
+static NSUInteger const MFSmallWindowRequestSourceFullscreenShrink = 5;
 typedef NSInteger MFSmallWindowMiniAnchorSide;
 @interface Presenter : NSObject
 - (void)clearPendingMiniAnchorOverride;

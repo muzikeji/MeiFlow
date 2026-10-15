@@ -10,9 +10,6 @@ NSUInteger const MFQuickReplySpringBoardMaximumRecordCount =
 
 static NSString * const MFQuickReplySpringBoardDirectoryPath =
     @"/private/var/mobile/Library/Application Support/MeiFlowQuickReplySpringBoard";
-static NSString * const MFQuickReplySpringBoardFileName = @"sessions-v2.plist";
-static NSString * const MFQuickReplyQQSpringBoardFileName =
-    @"sessions-qq-v1.plist";
 static NSString * const MFQuickReplyDouyinSpringBoardFileName =
     @"sessions-douyin-v1.plist";
 static NSUInteger const MFQuickReplySpringBoardSchemaVersion = 4;
@@ -153,14 +150,6 @@ static BOOL MFQuickReplySpringBoardSetNoBackup(NSURL *url) {
     return result && error == nil;
 }
 
-static BOOL MFQuickReplySpringBoardStoreRequiresAvatarVerification(
-    NSURL *fileURL
-) {
-    NSString *name = fileURL.lastPathComponent;
-    return [name isEqualToString:MFQuickReplyQQSpringBoardFileName] ||
-        [name isEqualToString:MFQuickReplyDouyinSpringBoardFileName];
-}
-
 @interface MFQuickReplySpringBoardRecord ()
 @property (nonatomic, copy, readwrite) NSString *opaqueHandle;
 @property (nonatomic, copy, readwrite) NSString *internalUsername;
@@ -235,73 +224,26 @@ static BOOL MFQuickReplySpringBoardStoreRequiresAvatarVerification(
 
 @implementation MFQuickReplySpringBoardStore
 
-+ (nullable NSString *)fileNameForPlatformBundleIdentifier:
++ (nullable instancetype)storeForPlatformBundleIdentifier:
         (NSString *)bundleIdentifier {
-    if ([bundleIdentifier isEqualToString:@"com.tencent.xin"]) {
-        return MFQuickReplySpringBoardFileName;
+    if (![bundleIdentifier isEqualToString:@"com.ss.iphone.ugc.Aweme"]) {
+        return nil;
     }
-    if ([bundleIdentifier isEqualToString:@"com.tencent.mqq"]) {
-        return MFQuickReplyQQSpringBoardFileName;
-    }
-    if ([bundleIdentifier isEqualToString:
-            @"com.ss.iphone.ugc.Aweme"]) {
-        return MFQuickReplyDouyinSpringBoardFileName;
-    }
-    return nil;
-}
-
-+ (instancetype)sharedStore {
     static MFQuickReplySpringBoardStore *store;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         NSURL *directoryURL = [NSURL fileURLWithPath:
             MFQuickReplySpringBoardDirectoryPath isDirectory:YES];
         store = [[self alloc] initWithDirectoryURL:directoryURL
-                                          fileName:MFQuickReplySpringBoardFileName];
+                                          fileName:MFQuickReplyDouyinSpringBoardFileName];
     });
     return store;
 }
 
-+ (nullable instancetype)storeForPlatformBundleIdentifier:
-        (NSString *)bundleIdentifier {
-    NSString *fileName = [self fileNameForPlatformBundleIdentifier:
-        bundleIdentifier];
-    if (fileName.length == 0) {
-        return nil;
-    }
-    if ([bundleIdentifier isEqualToString:@"com.tencent.xin"]) {
-        return [self sharedStore];
-    }
-    static NSMutableDictionary<NSString *, MFQuickReplySpringBoardStore *>
-        *stores;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        stores = [NSMutableDictionary dictionary];
-    });
-    @synchronized (stores) {
-        MFQuickReplySpringBoardStore *store = stores[bundleIdentifier];
-        if (store == nil) {
-            NSURL *directoryURL = [NSURL fileURLWithPath:
-                MFQuickReplySpringBoardDirectoryPath isDirectory:YES];
-            store = [[self alloc] initWithDirectoryURL:directoryURL
-                                               fileName:fileName];
-            if (store != nil) {
-                stores[bundleIdentifier] = store;
-            }
-        }
-        return store;
-    }
-}
-
 - (nullable instancetype)initWithDirectoryURL:(NSURL *)directoryURL
                                       fileName:(NSString *)fileName {
-    NSSet<NSString *> *allowedFileNames = [NSSet setWithObjects:
-        MFQuickReplySpringBoardFileName,
-        MFQuickReplyQQSpringBoardFileName,
-        MFQuickReplyDouyinSpringBoardFileName,
-        nil];
     if (![directoryURL isFileURL] ||
-        ![allowedFileNames containsObject:fileName]) {
+        ![fileName isEqualToString:MFQuickReplyDouyinSpringBoardFileName]) {
         return nil;
     }
     self = [super init];
@@ -408,9 +350,7 @@ static BOOL MFQuickReplySpringBoardStoreRequiresAvatarVerification(
                 activationCount:activationCount
                 createdOrder:createdOrder
                 avatarVerified:carriesAvatarVerification ?
-                    [entry[@"avatarVerified"] boolValue] :
-                    !MFQuickReplySpringBoardStoreRequiresAvatarVerification(
-                        self.fileURL)
+                    [entry[@"avatarVerified"] boolValue] : NO
                 hasUnread:carriesUnreadState ?
                     [entry[@"hasUnread"] boolValue] : NO];
         if (record == nil || loaded[record.internalUsername] != nil ||
@@ -748,9 +688,7 @@ static BOOL MFQuickReplySpringBoardStoreRequiresAvatarVerification(
                 [value[@"hasUnread"] boolValue] : existing.hasUnread;
             BOOL avatarVerified = value[@"avatarVerified"] != nil ?
                 [value[@"avatarVerified"] boolValue] :
-                (existing != nil ? existing.avatarVerified :
-                    !MFQuickReplySpringBoardStoreRequiresAvatarVerification(
-                        self.fileURL));
+                (existing != nil ? existing.avatarVerified : NO);
             MFQuickReplySpringBoardRecord *record =
                 [[MFQuickReplySpringBoardRecord alloc]
                     initWithOpaqueHandle:handle

@@ -11,7 +11,7 @@ enum {UIGestureRecognizerStatePossible,UIGestureRecognizerStateBegan,UIGestureRe
 enum {MFFullscreenShrinkTargetSideLeft,MFSmallWindowMiniAnchorSideLeft,MFSmallWindowMiniAnchorSideRight};
 typedef NSUInteger MFSmallWindowRequestSource;
 typedef NSInteger MFSmallWindowMiniAnchorSide;
-static const MFSmallWindowRequestSource MFSmallWindowRequestSourceEdgeGesture=1;
+static const MFSmallWindowRequestSource MFSmallWindowRequestSourceFullscreenShrink=5;
 typedef NS_ENUM(NSUInteger,MFFrontmostApplicationResolutionState){MFFrontmostApplicationResolutionStateUnresolved,MFFrontmostApplicationResolutionStateSpringBoard,MFFrontmostApplicationResolutionStateApplication};
 static NSString *frontmost=@"A";
 static MFFrontmostApplicationResolutionState frontmostState=MFFrontmostApplicationResolutionStateApplication;
@@ -42,14 +42,12 @@ static NSString *MFSmallWindowOptionalRequestIdentifier(NSString *value){return 
 @property BOOL grabActive,grabReleased;
 @property NSUInteger grabUpdates;
 - (void)publishProgress:(CGFloat)p ended:(BOOL)e cancelled:(BOOL)c;
-- (void)updateGrabWithFixedFingerPoint:(CGPoint)f upwardTravel:(CGFloat)t fixedVelocity:(CGPoint)v;
-- (void)updateGrabWithFixedFingerPoint:(CGPoint)f upwardTravel:(CGFloat)t fixedVelocity:(CGPoint)v travelRate:(CGFloat)r;
+- (void)updateGrabWithFixedFingerPoint:(CGPoint)f fixedVelocity:(CGPoint)v;
 - (void)releaseGrabWithFixedVelocity:(CGPoint)v;
 @end
 @implementation MFSmallWindowInteractiveShrink
 - (void)publishProgress:(CGFloat)p ended:(BOOL)e cancelled:(BOOL)c{if(self.ended||self.cancelled)return;self.progress=p;self.ended=e;self.cancelled=c;}
-- (void)updateGrabWithFixedFingerPoint:(CGPoint)f upwardTravel:(CGFloat)t fixedVelocity:(CGPoint)v{(void)f;(void)t;(void)v;assert(!self.ended&&"grab updates precede the terminal publish");self.grabUpdates++;}
-- (void)updateGrabWithFixedFingerPoint:(CGPoint)f upwardTravel:(CGFloat)t fixedVelocity:(CGPoint)v travelRate:(CGFloat)r{(void)r;[self updateGrabWithFixedFingerPoint:f upwardTravel:t fixedVelocity:v];}
+- (void)updateGrabWithFixedFingerPoint:(CGPoint)f fixedVelocity:(CGPoint)v{(void)f;(void)v;assert(!self.ended&&"grab updates precede the terminal publish");self.grabUpdates++;}
 - (void)releaseGrabWithFixedVelocity:(CGPoint)v{(void)v;self.grabReleased=YES;}
 @end
 // The takeover owns the interaction captured at intent commit.
@@ -102,7 +100,7 @@ static void MFFullscreenShrinkFixedFingerSample(MFFullscreenShrinkGestureRecogni
 }
 - (void)captureReplacementForBundle:(NSString*)bundleIdentifier {
  MFSmallWindowSessionRecord *replacementRecord=[MFSmallWindowSessionRecord new];replacementRecord.bundleIdentifier=@"old-mini";
- MFSmallWindowRequestSource source=MFSmallWindowRequestSourceEdgeGesture;
+ MFSmallWindowRequestSource source=MFSmallWindowRequestSourceFullscreenShrink;
  NSString *conversationIdentifier=nil,*requestIdentifier=nil,*operationIdentifier=NSUUID.UUID.UUIDString;
  /* REPLACEMENT */
 }
@@ -117,6 +115,9 @@ int main(int argc,const char**argv){@autoreleasepool{
   MFFullscreenShrinkTakeover*t=[MFFullscreenShrinkTakeover sharedTakeover];t.committed=committed;t.recognizer=g;t.sequence=1;
  }
  [s deliver:g];assert(s.pendingOpenRequests.count==1&&s.opens==0);MFSmallWindowInteractiveShrink *original=s.interactiveShrink;
+ // The queued request names the shrink as its source; nothing else marks it.
+ assert([s.pendingOpenRequests.firstObject[@"source"] isEqual:@(MFSmallWindowRequestSourceFullscreenShrink)]&&
+        s.pendingOpenRequests.firstObject[@"routeKind"]==nil&&"a queued shrink carries its own source");
  // The live hand-over cannot happen while deferred: SpringBoard's gesture
  // (and any Home continuation) is released at once; the queued request
  // opens the ordinary way when drained.

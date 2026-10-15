@@ -4,7 +4,6 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-FOUNDATION_EXPORT NSUInteger const MFQuickReplyDockVisibleSlotCount;
 FOUNDATION_EXPORT NSUInteger const MFQuickReplyDockMaximumPinnedSlotCount;
 
 FOUNDATION_EXPORT BOOL MFQuickReplyRecordIsEligibleForDockProjection(

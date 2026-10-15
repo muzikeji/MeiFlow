@@ -12,6 +12,8 @@ NSString *MFSmallWindowRequestSourceName(MFSmallWindowRequestSource source) {
             return @"floating-orb";
         case MFSmallWindowRequestSourceExternalApplication:
             return @"external-application";
+        case MFSmallWindowRequestSourceFullscreenShrink:
+            return @"fullscreen-shrink";
     }
     return @"unknown";
 }

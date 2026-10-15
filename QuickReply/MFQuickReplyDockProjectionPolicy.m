@@ -1,6 +1,5 @@
 #import "MFQuickReplyDockProjectionPolicy.h"
 
-NSUInteger const MFQuickReplyDockVisibleSlotCount = 5;
 NSUInteger const MFQuickReplyDockMaximumPinnedSlotCount = 1;
 
 BOOL MFQuickReplyRecordIsEligibleForDockProjection(

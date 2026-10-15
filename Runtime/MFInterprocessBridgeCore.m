@@ -891,7 +891,6 @@ static CFDataRef MFBridgeServerCallback(__unused CFMessagePortRef local,
     }
 
     uint64_t lastSequence = 0;
-    BOOL wantsEnvelope = NO;
     NSString *clientServerIdentifier = nil;
     NSString *clientBundle = nil;
     if (data != NULL) {
@@ -904,14 +903,13 @@ static CFDataRef MFBridgeServerCallback(__unused CFMessagePortRef local,
             [request[@"lastSequence"] isKindOfClass:NSNumber.class]) {
             lastSequence = [request[@"lastSequence"] unsignedLongLongValue];
             clientBundle = [request[@"bundleIdentifier"] isKindOfClass:NSString.class] ? request[@"bundleIdentifier"] : nil;
-            wantsEnvelope = request[@"serverIdentifier"] != nil;
             clientServerIdentifier = [request[@"serverIdentifier"] isKindOfClass:NSString.class]
                 ? request[@"serverIdentifier"] : nil;
         }
     }
 
     BOOL renderAllowed = MFBridgeBarrageAllowed(clientBundle);
-    if (wantsEnvelope && ![clientServerIdentifier isEqualToString:MFInterprocessKeyboardServerIdentifier]) {
+    if (![clientServerIdentifier isEqualToString:MFInterprocessKeyboardServerIdentifier]) {
         lastSequence = 0;
     }
     NSMutableArray<NSDictionary<NSString *, id> *> *events = [NSMutableArray array];
@@ -926,12 +924,12 @@ static CFDataRef MFBridgeServerCallback(__unused CFMessagePortRef local,
         }
     }
 
-    id response = wantsEnvelope ? @{
+    NSDictionary<NSString *, id> *response = @{
         @"serverIdentifier": MFInterprocessKeyboardServerIdentifier ?: @"",
         @"events": events,
         @"renderAllowed": @(renderAllowed),
         @"lastSequence": @(MFBridgeNextSequence)
-    } : (id)events; // Older clients retain their array response shape.
+    };
     NSData *reply = [NSPropertyListSerialization dataWithPropertyList:response
                                                                 format:NSPropertyListBinaryFormat_v1_0
                                                                options:0

@@ -124,9 +124,7 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
 }
 - (BOOL)beginGrabWithSourceView:(UIView *)sourceView
                 fixedFingerPoint:(CGPoint)finger
-                    upwardTravel:(CGFloat)travel
                        fullWidth:(CGFloat)fullWidth {
-    (void)travel;
     [self endGrab];
     if (!self.sourceCaptured || sourceView == nil || !isfinite(finger.x) || !isfinite(finger.y) ||
         !isfinite(fullWidth) || fullWidth <= 1 || self.sourceWidth <= 1) return NO;
@@ -183,17 +181,7 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
 }
 
 - (void)updateGrabWithFixedFingerPoint:(CGPoint)finger
-                          upwardTravel:(CGFloat)travel
                          fixedVelocity:(CGPoint)velocity {
-    [self updateGrabWithFixedFingerPoint:finger upwardTravel:travel fixedVelocity:velocity
-                              travelRate:MFInteractiveShrinkPointIsFinite(velocity) ? -velocity.y : 0];
-}
-
-- (void)updateGrabWithFixedFingerPoint:(CGPoint)finger
-                          upwardTravel:(CGFloat)travel
-                         fixedVelocity:(CGPoint)velocity
-                            travelRate:(CGFloat)travelRate {
-    (void)travel;(void)travelRate;
     if (!self.grabActive || self.grabReleased || !isfinite(finger.x) || !isfinite(finger.y)) return;
     self.grabFinger = finger;
     self.grabVelocity = MFInteractiveShrinkPointIsFinite(velocity) ? velocity : CGPointZero;

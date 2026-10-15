@@ -11,7 +11,7 @@ static void MFAssert(BOOL condition, NSString *message) {
     }
 }
 
-static void MFTestEmptyV2StableHandleAndNoV1Migration(void) {
+static void MFTestEmptyStoreStableHandleAndNoV1Migration(void) {
     NSString *directoryName = [NSString stringWithFormat:
         @"meiflow-springboard-store-%@", NSUUID.UUID.UUIDString];
     NSURL *directoryURL = [NSURL fileURLWithPath:
@@ -41,13 +41,13 @@ static void MFTestEmptyV2StableHandleAndNoV1Migration(void) {
     MFQuickReplySpringBoardStore *store =
         [[MFQuickReplySpringBoardStore alloc]
             initWithDirectoryURL:directoryURL
-                         fileName:@"sessions-v2.plist"];
+                         fileName:@"sessions-douyin-v1.plist"];
     MFAssert(store != nil && store.records.count == 0,
-        @"v2 must start empty and must not migrate the v1 fixture");
+        @"the store must start empty and must not migrate the v1 fixture");
 
     NSData *avatarA = [NSData dataWithBytes:"avatar-a" length:8];
     MFQuickReplySpringBoardRecord *first = [store
-        upsertInternalUsername:@"wxid_internal_a"
+        upsertInternalUsername:@"user_internal_a"
         nickname:@"nickname A"
         avatarData:avatarA
         activationCount:2
@@ -56,13 +56,13 @@ static void MFTestEmptyV2StableHandleAndNoV1Migration(void) {
         @"first observation must allocate a UUID opaque handle");
     MFAssert(!first.hasUnread,
         @"legacy callers without unread evidence must default to read");
-    MFAssert(first.avatarVerified,
-        @"the established WeChat provider must remain verified by default");
+    MFAssert(!first.avatarVerified,
+        @"a write without native provenance must start unverified");
     NSString *firstHandle = first.opaqueHandle;
 
     NSData *avatarB = [NSData dataWithBytes:"avatar-b" length:8];
     MFQuickReplySpringBoardRecord *updated = [store
-        upsertInternalUsername:@"wxid_internal_a"
+        upsertInternalUsername:@"user_internal_a"
         nickname:@"nickname B"
         avatarData:avatarB
         activationCount:1
@@ -76,7 +76,7 @@ static void MFTestEmptyV2StableHandleAndNoV1Migration(void) {
 
     NSArray<MFQuickReplySpringBoardRecord *> *knownUnread = [store
         upsertValues:@[@{
-            @"internalUsername": @"wxid_internal_a",
+            @"internalUsername": @"user_internal_a",
             @"nickname": @"nickname B",
             @"avatarData": avatarB,
             @"activationCount": @2,
@@ -88,7 +88,7 @@ static void MFTestEmptyV2StableHandleAndNoV1Migration(void) {
         @"authoritative inventory unread state must be stored");
     NSArray<MFQuickReplySpringBoardRecord *> *unknownUnread = [store
         upsertValues:@[@{
-            @"internalUsername": @"wxid_internal_a",
+            @"internalUsername": @"user_internal_a",
             @"nickname": @"nickname B",
             @"avatarData": avatarB,
             @"activationCount": @2,
@@ -121,9 +121,9 @@ static void MFTestEmptyV2StableHandleAndNoV1Migration(void) {
     MFQuickReplySpringBoardStore *reloaded =
         [[MFQuickReplySpringBoardStore alloc]
             initWithDirectoryURL:directoryURL
-                         fileName:@"sessions-v2.plist"];
+                         fileName:@"sessions-douyin-v1.plist"];
     MFQuickReplySpringBoardRecord *roundTrip =
-        [reloaded recordForInternalUsername:@"wxid_internal_a"];
+        [reloaded recordForInternalUsername:@"user_internal_a"];
     MFAssert(roundTrip != nil &&
         [roundTrip.opaqueHandle isEqualToString:firstHandle] &&
         [roundTrip.nickname isEqualToString:@"nickname B"] &&
@@ -135,13 +135,13 @@ static void MFTestEmptyV2StableHandleAndNoV1Migration(void) {
 
     NSArray *batch = @[
         @{
-            @"internalUsername": @"wxid_batch_b",
+            @"internalUsername": @"user_batch_b",
             @"nickname": @"nickname batch B",
             @"avatarData": avatarA,
             @"activationCount": @3
         },
         @{
-            @"internalUsername": @"wxid_batch_c",
+            @"internalUsername": @"user_batch_c",
             @"nickname": @"nickname batch C",
             @"avatarData": avatarB,
             @"activationCount": @4
@@ -164,7 +164,7 @@ static void MFTestEmptyV2StableHandleAndNoV1Migration(void) {
     for (NSUInteger index = 0; index < 40; index += 1) {
         [moreThanLegacyLimit addObject:@{
             @"internalUsername": [NSString stringWithFormat:
-                @"wxid_all_visible_%lu", (unsigned long)index],
+                @"user_all_visible_%lu", (unsigned long)index],
             @"nickname": @"visible session",
             @"avatarData": avatarA,
             @"activationCount": @0
@@ -250,7 +250,7 @@ static void MFTestEmptyV2StableHandleAndNoV1Migration(void) {
     MFQuickReplySpringBoardStore *activityReloaded =
         [[MFQuickReplySpringBoardStore alloc]
             initWithDirectoryURL:directoryURL
-                         fileName:@"sessions-v2.plist"];
+                         fileName:@"sessions-douyin-v1.plist"];
     MFAssert([activityReloaded
             recordForOpaqueHandle:preservedHandle].activationCount == 9 &&
         [activityReloaded recordForOpaqueHandle:preservedHandle].hasUnread,
@@ -264,7 +264,7 @@ static void MFTestEmptyV2StableHandleAndNoV1Migration(void) {
 
     NSMutableData *oversizedAvatar = [NSMutableData dataWithLength:
         MFQuickReplyAvatarByteLimit + 1];
-    MFAssert([store upsertInternalUsername:@"wxid_too_large"
+    MFAssert([store upsertInternalUsername:@"user_too_large"
         nickname:@"n"
         avatarData:oversizedAvatar
         activationCount:0
@@ -298,7 +298,7 @@ static void MFTestSchema2MigratesUnreadToFalse(void) {
         @"nextCreatedOrder": @2,
         @"entries": @[@{
             @"opaqueHandle": handle,
-            @"internalUsername": @"wxid_schema2",
+            @"internalUsername": @"user_schema2",
             @"nickname": @"schema 2",
             @"avatarData": [NSData dataWithBytes:"v2" length:2],
             @"activationCount": @1,
@@ -311,7 +311,7 @@ static void MFTestSchema2MigratesUnreadToFalse(void) {
                      options:0
                        error:&error];
     NSURL *fileURL = [directoryURL
-        URLByAppendingPathComponent:@"sessions-v2.plist"];
+        URLByAppendingPathComponent:@"sessions-douyin-v1.plist"];
     MFAssert([data writeToURL:fileURL options:NSDataWritingAtomic error:&error],
         @"v2 migration fixture must write");
     MFAssert([NSFileManager.defaultManager setAttributes:
@@ -321,7 +321,7 @@ static void MFTestSchema2MigratesUnreadToFalse(void) {
     MFQuickReplySpringBoardStore *store =
         [[MFQuickReplySpringBoardStore alloc]
             initWithDirectoryURL:directoryURL
-                         fileName:@"sessions-v2.plist"];
+                         fileName:@"sessions-douyin-v1.plist"];
     MFQuickReplySpringBoardRecord *record =
         [store recordForOpaqueHandle:handle];
     MFAssert(record != nil && !record.hasUnread,
@@ -331,69 +331,61 @@ static void MFTestSchema2MigratesUnreadToFalse(void) {
     MFQuickReplySpringBoardStore *reloaded =
         [[MFQuickReplySpringBoardStore alloc]
             initWithDirectoryURL:directoryURL
-                         fileName:@"sessions-v2.plist"];
+                         fileName:@"sessions-douyin-v1.plist"];
     MFAssert([reloaded recordForOpaqueHandle:handle].hasUnread,
         @"the first migrated write must persist current schema unread state");
     [NSFileManager.defaultManager removeItemAtURL:directoryURL error:nil];
 }
 
-static void MFTestPlatformFilesAreIsolated(void) {
+static void MFTestOnlyTheDouyinFileIsAccepted(void) {
     NSString *directoryName = [NSString stringWithFormat:
         @"meiflow-platform-store-%@", NSUUID.UUID.UUIDString];
     NSURL *directoryURL = [NSURL fileURLWithPath:
         [NSTemporaryDirectory() stringByAppendingPathComponent:directoryName]
                                       isDirectory:YES];
-    MFQuickReplySpringBoardStore *qq = [[MFQuickReplySpringBoardStore alloc]
-        initWithDirectoryURL:directoryURL fileName:@"sessions-qq-v1.plist"];
     MFQuickReplySpringBoardStore *douyin =
         [[MFQuickReplySpringBoardStore alloc]
             initWithDirectoryURL:directoryURL
                          fileName:@"sessions-douyin-v1.plist"];
-    MFAssert(qq != nil && douyin != nil &&
-        ![qq.fileURL isEqual:douyin.fileURL],
-        @"QQ and Douyin must own different Store files");
+    MFAssert(douyin != nil, @"the Douyin Store file must be accepted");
     NSData *avatar = [NSData dataWithBytes:"avatar" length:6];
     NSError *error = nil;
-    MFQuickReplySpringBoardRecord *qqRecord = [qq
-        upsertInternalUsername:@"qq|1|uid12345678|123456789"
-        nickname:@"QQ session" avatarData:avatar activationCount:1
-        error:&error];
     MFQuickReplySpringBoardRecord *douyinRecord = [douyin
         upsertInternalUsername:
             @"douyin|0:1:1234567890123456789|1234567890123456789"
         nickname:@"Douyin session" avatarData:avatar activationCount:1
         error:&error];
-    MFAssert(qqRecord != nil && douyinRecord != nil &&
-        ![qqRecord.opaqueHandle isEqualToString:douyinRecord.opaqueHandle],
-        @"equal-purpose platform records must never share an opaque handle");
-    MFAssert(!qqRecord.avatarVerified && !douyinRecord.avatarVerified,
+    MFAssert(douyinRecord != nil && !douyinRecord.avatarVerified,
         @"legacy platform writes without native provenance must fail closed");
-    NSArray<MFQuickReplySpringBoardRecord *> *verifiedQQ = [qq
+    NSArray<MFQuickReplySpringBoardRecord *> *verified = [douyin
         upsertValues:@[@{
-            @"internalUsername": @"qq|1|uid12345678|123456789",
-            @"nickname": @"QQ session",
+            @"internalUsername":
+                @"douyin|0:1:1234567890123456789|1234567890123456789",
+            @"nickname": @"Douyin session",
             @"avatarData": avatar,
             @"activationCount": @1,
             @"avatarVerified": @YES
         }] error:&error];
-    MFAssert(verifiedQQ.count == 1 &&
-        verifiedQQ.firstObject.avatarVerified,
+    MFAssert(verified.count == 1 && verified.firstObject.avatarVerified,
         @"an App-native platform avatar must persist its verification");
-    MFQuickReplySpringBoardStore *qqReloaded =
+    MFQuickReplySpringBoardStore *reloaded =
         [[MFQuickReplySpringBoardStore alloc]
             initWithDirectoryURL:directoryURL
-                         fileName:@"sessions-qq-v1.plist"];
-    MFAssert([qqReloaded recordForInternalUsername:
-            @"qq|1|uid12345678|123456789"].avatarVerified,
+                         fileName:@"sessions-douyin-v1.plist"];
+    MFAssert([reloaded recordForInternalUsername:
+            @"douyin|0:1:1234567890123456789|1234567890123456789"].avatarVerified,
         @"platform avatar verification must survive SpringBoard reload");
-    MFAssert(qq.records.count == 1 && douyin.records.count == 1 &&
-        [qq recordForOpaqueHandle:douyinRecord.opaqueHandle] == nil &&
-        [douyin recordForOpaqueHandle:qqRecord.opaqueHandle] == nil,
-        @"platform Store lookups must remain isolated");
-    MFAssert([[MFQuickReplySpringBoardStore alloc]
-        initWithDirectoryURL:directoryURL
-                     fileName:@"sessions-untrusted.plist"] == nil,
-        @"arbitrary Store filenames must remain rejected");
+    for (NSString *fileName in @[@"sessions-v2.plist", @"sessions-qq-v1.plist",
+                                 @"sessions-untrusted.plist"]) {
+        MFAssert([[MFQuickReplySpringBoardStore alloc]
+            initWithDirectoryURL:directoryURL fileName:fileName] == nil,
+            @"retired and arbitrary Store filenames must be rejected");
+    }
+    MFAssert([MFQuickReplySpringBoardStore
+            storeForPlatformBundleIdentifier:@"com.tencent.xin"] == nil &&
+        [MFQuickReplySpringBoardStore
+            storeForPlatformBundleIdentifier:@"com.tencent.mqq"] == nil,
+        @"WeChat and QQ keep no SpringBoard Store");
     [NSFileManager.defaultManager removeItemAtURL:directoryURL error:nil];
 }
 
@@ -415,8 +407,9 @@ static void MFTestLegacyPlatformAvatarMigratesUnverified(void) {
         @"nextCreatedOrder": @2,
         @"entries": @[@{
             @"opaqueHandle": handle,
-            @"internalUsername": @"qq|1|uid12345678|123456789",
-            @"nickname": @"legacy QQ",
+            @"internalUsername":
+                @"douyin|0:1:1234567890123456789|1234567890123456789",
+            @"nickname": @"legacy Douyin",
             @"avatarData": [NSData dataWithBytes:"legacy" length:6],
             @"activationCount": @7,
             @"createdOrder": @1,
@@ -429,7 +422,7 @@ static void MFTestLegacyPlatformAvatarMigratesUnverified(void) {
                      options:0
                        error:&error];
     NSURL *fileURL = [directoryURL
-        URLByAppendingPathComponent:@"sessions-qq-v1.plist"];
+        URLByAppendingPathComponent:@"sessions-douyin-v1.plist"];
     MFAssert([data writeToURL:fileURL options:NSDataWritingAtomic error:&error],
         @"legacy platform store fixture must write");
     MFAssert([NSFileManager.defaultManager setAttributes:
@@ -439,7 +432,7 @@ static void MFTestLegacyPlatformAvatarMigratesUnverified(void) {
     MFQuickReplySpringBoardStore *store =
         [[MFQuickReplySpringBoardStore alloc]
             initWithDirectoryURL:directoryURL
-                         fileName:@"sessions-qq-v1.plist"];
+                         fileName:@"sessions-douyin-v1.plist"];
     MFQuickReplySpringBoardRecord *record =
         [store recordForOpaqueHandle:handle];
     MFAssert(record != nil && !record.avatarVerified &&
@@ -450,9 +443,9 @@ static void MFTestLegacyPlatformAvatarMigratesUnverified(void) {
 
 int main(void) {
     @autoreleasepool {
-        MFTestEmptyV2StableHandleAndNoV1Migration();
+        MFTestEmptyStoreStableHandleAndNoV1Migration();
         MFTestSchema2MigratesUnreadToFalse();
-        MFTestPlatformFilesAreIsolated();
+        MFTestOnlyTheDouyinFileIsAccepted();
         MFTestLegacyPlatformAvatarMigratesUnverified();
         NSLog(@"MFQuickReplySpringBoardStoreTests passed");
     }

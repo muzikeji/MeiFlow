@@ -7,11 +7,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, readonly) NSString *eventIdentifier;
 @property (nonatomic, copy, readonly) NSString *sectionIdentifier;
 @property (nonatomic, copy, readonly) NSString *appDisplayName;
-@property (nonatomic, copy, readonly) NSString *title;
-@property (nonatomic, copy, readonly) NSString *message;
 @property (nonatomic, copy, readonly) NSDate *date;
 // Composed in SpringBoard: the line to show, and the App-name-only line for
-// a captured screen. Empty on events from an older SpringBoard.
+// a captured screen.
 @property (nonatomic, copy, readonly) NSString *displayLine;
 @property (nonatomic, copy, readonly) NSString *privateLine;
 
@@ -20,15 +18,9 @@ NS_ASSUME_NONNULL_BEGIN
                           appDisplayName:(NSString *)appDisplayName
                              displayLine:(NSString *)displayLine
                              privateLine:(NSString *)privateLine
-                                    date:(NSDate *)date;
+                                    date:(nullable NSDate *)date NS_DESIGNATED_INITIALIZER;
 
 - (instancetype)init NS_UNAVAILABLE;
-- (instancetype)initWithEventIdentifier:(NSString *)eventIdentifier
-                       sectionIdentifier:(NSString *)sectionIdentifier
-                          appDisplayName:(NSString *)appDisplayName
-                                   title:(nullable NSString *)title
-                                 message:(nullable NSString *)message
-                                    date:(nullable NSDate *)date NS_DESIGNATED_INITIALIZER;
 
 @end
 

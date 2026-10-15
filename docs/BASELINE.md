@@ -6,37 +6,38 @@
 
 | 项目 | 值 | 复算方式 |
 | --- | --- | --- |
-| control 版本 | `0.8.8-403` | `control` |
-| 组成 | `7f9e8e8`（391）→ `7a76856`（392–402）→ 文档重写、测试清理与版本号提交 | `git log --oneline -3` |
+| control 版本 | `0.8.8-404` | `control` |
+| 组成 | `7f9e8e8`（391）→ `7a76856`（392–402）→ `46a3019`（403：文档重写、测试清理）→ 阶段 A 清理（404） | `git log --oneline -4` |
 | `MFVersion.h` | `0.8.8` / report schema `68` | 手写常量，与 control 不同步；仍被小窗报告使用 |
 | 支持环境 | iOS 17.1.1 / RootHide / arm64e | `Runtime/MFRuntimeSupport.m`、`control` |
-| 403 source SHA-256 | `71e4d3b004bcfebb9617b29beb487abbb1af0c0abe3d3bec5e689fe92455c721`（454 个文件） | `scripts/generate_build_identity.py` 的同一算法（不含 `docs/`、`tests/`） |
+| 404 source SHA-256 | `9c2880a4b1912fa6dfe4a3f19cb7806197e859133f7a97ac0a2a868ada2ec500`（456 个文件） | `scripts/generate_build_identity.py` 的同一算法（不含 `docs/`、`tests/`） |
+| 403 source SHA-256（对照） | `71e4d3b004bcfebb9617b29beb487abbb1af0c0abe3d3bec5e689fe92455c721`（454 个文件） | 同上 |
 | 391 source SHA-256（对照） | `ffbfe0899c1b8c8abfffee9ee6d30a844a4a1a75ea7d7a9e8863ad797f8229b1`（453 个文件） | 同上，对 `git archive 7f9e8e8` 计算 |
 
 deb SHA 与 loaded UUID 不进仓库：deb SHA 用 `shasum -a 256 packages/*.deb` 复算，loaded UUID 以安装后诊断服务的 identity 报告（`com.xcode.meiflow.diagnostics.identity-request`）为准。
 
-## 构建统计（403）
+## 构建统计（404）
 
 | 指标 | 数值 |
 | --- | ---: |
-| `MeiFlow.dylib` / `MeiFlowCamera.dylib` / `MeiFlowPrefs` / `meiflow-diagnostics` 编译单元 | 170 / 5 / 13 / 5 |
-| 四目标去重编译单元 | 183 |
-| 引号 include 闭包 | 422 文件 / 112,259 行 |
-| 主 dylib 编译单元行数（不含 `.inc`） | 81,134 |
-| `.inc` 切片 | SmallWindow/Service 21 个 / 13,563 行；QuickReply 8 个 / 5,164 行；Runtime 1 个 / 38 行 |
-| `MFSmallWindowService` 本体 + 21 个 `.inc` | 14,757 行 |
+| `MeiFlow.dylib` / `MeiFlowCamera.dylib` / `MeiFlowPrefs` / `meiflow-diagnostics` 编译单元 | 171 / 5 / 13 / 5 |
+| 四目标去重编译单元 | 184 |
+| 引号 include 闭包 | 424 文件 / 112,181 行 |
+| 主 dylib 编译单元行数（不含 `.inc`） | 81,043 |
+| `.inc` 切片 | SmallWindow/Service 21 个 / 13,556 行；QuickReply 8 个 / 5,164 行；Runtime 1 个 / 38 行 |
+| `MFSmallWindowService` 本体 + 21 个 `.inc` | 14,750 行 |
 | 产品目录内未进入闭包的源文件 | 0 |
 | 主 dylib 中常开 `NSLog` / 受开关控制的 `MFVerboseLog`（编译单元 + `.inc`） | 661 / 49 |
 
 “编译单元 / 闭包 / 未进入闭包 / Service 行数”由 `python3 tools/audit_current_architecture.py` 输出；其余由审查报告 §11 的命令复算。
 
-## 测试现状（403）
+## 测试现状（404）
 
 | 指标 | 数值 |
 | --- | ---: |
-| `tests/` 文件 | 431 |
-| `tests/*.sh`（含 `run.sh`） | 250 |
-| 其中编译真实源码 | 177（101 个先从生产源码切片出函数体） |
+| `tests/` 文件 | 433 |
+| `tests/*.sh`（含 `run.sh`） | 251 |
+| 其中编译真实源码 | 178（101 个先从生产源码切片出函数体） |
 | 只对源码做文本检查 | 72 |
 | 未被 `run.sh` 触达的脚本 | 0（3 个 `.m.in` 模板由 `MFBusinessIntentRegressionTests.sh` 按名字循环使用） |
 | 完整 `sh tests/run.sh` | 2026-10-15 通过（约 5–7 分钟） |
