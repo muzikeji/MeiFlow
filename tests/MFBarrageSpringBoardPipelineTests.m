@@ -47,6 +47,7 @@ static void (^MFTestOpenRequestHandler)(NSDictionary<NSString *, id> *);
 @end
 
 static BOOL MFTestSourceEnabled = YES;
+static BOOL MFTestTapOpenEnabled = YES;
 @implementation MFBarragePreferences
 + (instancetype)sharedPreferences {
     static MFBarragePreferences *shared;
@@ -57,6 +58,7 @@ static BOOL MFTestSourceEnabled = YES;
 - (instancetype)initWithDomain:(NSString *)domain { (void)domain; return [super init]; }
 - (BOOL)enabled { return YES; }
 - (BOOL)hidesWhenCaptured { return YES; }
+- (BOOL)tapOpenEnabled { return MFTestTapOpenEnabled; }
 - (MFBarrageDisplayFormat)displayFormat { return MFBarrageDisplayFormatFollowSystem; }
 - (NSUInteger)maximumCharacters { return 80; }
 - (NSUInteger)reloadCount { return 1; }
@@ -148,7 +150,14 @@ int main(void) {
         MFTestOpenRequestHandler(@{@"eventIdentifier": summary[@"eventIdentifier"], @"sectionIdentifier": @"com.tencent.xin"});
         assert(opened.count == 2 && opened[1][0] == third && [opened[1][2] boolValue] &&
                "a sender's summary opens that conversation with its latest bulletin");
-        NSLog(@"PASS barrage SpringBoard pipeline: filtering, SpringBoard-composed line, preview permission, burst summary, tap recall");
+        // With "tap to open" off, a request still in flight opens nothing.
+        MFTestTapOpenEnabled = NO;
+        MFTestOpenRequestHandler(@{@"eventIdentifier": @"first", @"sectionIdentifier": @"com.tencent.xin"});
+        assert(opened.count == 2 && "a switched-off tap opens nothing");
+        MFTestTapOpenEnabled = YES;
+        MFTestOpenRequestHandler(@{@"eventIdentifier": @"first", @"sectionIdentifier": @"com.tencent.xin"});
+        assert(opened.count == 3 && "switching it back on restores the recall");
+        NSLog(@"PASS barrage SpringBoard pipeline: filtering, SpringBoard-composed line, preview permission, burst summary, tap recall, tap-open switch");
     }
     return 0;
 }

@@ -16,6 +16,7 @@
 | --- | --- | --- |
 | 404 | 阶段 A 清理（弹幕管线移出 `Tweak.xm`、兼容遗留删除、`Makefile` 分组、`RequestSourceFullscreenShrink`），零行为变化 | 弹幕显示 / 合并 / 点按、全屏 → Mini 与 403 一致；报告中全屏缩小来源为 `fullscreen-shrink` |
 | 405 | 审查 B2：重置确认文案与分组说明改为与实际一致——不删除诊断日志报告（root 所有、SpringBoard 无权删除），并写明会立即结束正在运行的微信 / QQ / 抖音 | 设置页文案显示正确；重置行为与 404 相同 |
+| 406 | 审查 B14：弹幕组新增“点按弹幕打开会话”（`BarrageTapOpenEnabled`，默认开，随事件下发给 App）；关闭时覆盖层不命中任何触摸，SpringBoard 也忽略在途请求 | 关闭后在游戏中点按弹幕文字，触摸直接到达游戏、不开小窗；打开后点按照常开窗 |
 
 ## 待办（按优先级）
 
@@ -39,7 +40,6 @@
 | P3 | Full → Mini 过渡对象化（一个对象拥有 InteractiveShrink / Takeover / Continuation / Curtain 的单次生命周期） | 审查 D9 | 全屏 ↔ 浮窗验收矩阵不回归 |
 | P3 | Runtime IPC handler 注册 + `MFRuntimeServer`；单一 Workspace hook 多处订阅 | 审查 D4、R5 | 消息域互不引用静态状态 |
 | P4 | QuickReply：`MFConversationRouting` 协议收回通知会话逻辑；QQ / 抖音适配器拆类；抖音迁 live-v2 + 假名并退役 Store；合并 QQ / 微信身份公共实现 | 审查 D3、D6、B3、R4、R6、R7 | 三平台 Dock、通知下拉、黑名单回归；设备上不再有 `MeiFlowQuickReplySpringBoard/` 明文数据 |
-| P5 | “点按弹幕打开会话”开关（默认开），或让点按受通知下拉开关约束 | 审查 B14 | 关闭后点按文字不再开窗，触摸照常到达 App |
 | P5 | Dock 产品决定：保持“1 固定 + 原生顺序”并删除 `activationCount` 全链路，或按“App 内打开次数（防抖、衰减）”设计常用区并扩到 3 个固定位 | 审查 B6、2026-10-12 规划 | 决定写入 CONSTRAINTS §6 后再实现 |
 | P5 | Dock 空态：同步中 / 暂不支持此版本 / 无会话 / 全部已隐藏 / 同步超时；App → SpringBoard 的能力上报 | 2026-10-12 规划 | 用户提示与实际状态一致 |
 | P5 | 横屏位置恢复改为向 SpringBoard 发命令执行 | 审查 B7 | 小窗未关时也立即生效、不被写回 |

@@ -33,7 +33,7 @@ App          MFForegroundBarrageClient 拉取 → 检查前台活跃 + SpringBoa
 
 点按弹幕：App 端 `MFBarrageController` 命中滚动文字 → `MFBarrageEventBridge requestOpenForEventIdentifier:sectionIdentifier:`（IPC 消息 8，只带事件 id / 来源 / 自身 bundle）→ SpringBoard 校验弹幕资格 → `MFBarrageSpringBoardPipeline` 从保留表（64 条、120 秒）取回通知 → `Tweak.xm` 接到 `MFNotificationSmallWindowController openBarrageBulletin:…`，打开轻量小窗并定位会话。
 
-设置键与规则见 [BUSINESS-CONTRACTS §7](../docs/BUSINESS-CONTRACTS.md)。已知问题（[审查](../docs/AUDIT-2026-10-15-CODE-REVIEW.md) R17、B14）：最大字数在 SpringBoard 合成时截断一次，App 绘制前按同一设置再截断一次；点按开窗没有独立开关。
+设置键与规则见 [BUSINESS-CONTRACTS §7](../docs/BUSINESS-CONTRACTS.md)。已知问题（[审查](../docs/AUDIT-2026-10-15-CODE-REVIEW.md) R17）：最大字数在 SpringBoard 合成时截断一次，App 绘制前按同一设置再截断一次。点按开窗受 `BarrageTapOpenEnabled` 控制（默认开）：关闭时 App 端覆盖层不命中任何触摸，SpringBoard 也忽略在途请求。
 
 ```sh
 sh tests/MFBarrageComposerTests.sh

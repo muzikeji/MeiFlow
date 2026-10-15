@@ -34,6 +34,7 @@
 | `BarrageSource.<bundle>` | 弹幕通知 › 弹幕来源 ›（微信 / QQ / 抖音 / 抖音极速版） | 开 | 同上 | 下一条通知 |
 | `BarrageDisplayFormat` | 弹幕通知 › 显示内容 | `follow-system`（跟随系统：该 App 关闭“显示预览”时只显示“微信 · 新消息”）；可选 `full`、`sender-only`、`app-only`；旧值 `message-only`、`sender-message`、`app-sender-message` 仍接受 | SpringBoard `MFBarrageComposer` | 下一条通知 |
 | `BarrageHideWhenCaptured` | 弹幕通知 › 录屏 / 投屏时隐藏内容 | 开（`UIScreen.isCaptured` 时只显示“App · 新消息”，开始录屏时清掉屏上内容） | App `MFBarrageController` | 立即 |
+| `BarrageTapOpenEnabled` | 弹幕通知 › 点按弹幕打开会话 | 开（关闭后覆盖层不拦截任何触摸，SpringBoard 也忽略在途的点按请求） | App `MFBarrageController`（随事件下发）；SpringBoard `MFBarrageSpringBoardPipeline` | 下一条弹幕 |
 | `BarrageLaneCount` | 弹幕样式 › 轨道数 | 1（1–3） | App `MFBarrageController` | 下一条通知 |
 | `BarrageHeightPercent` | 弹幕样式 › 高度（%） | 16（5–70） | 同上 | 下一条通知 |
 | `BarrageSpeedMode` | 弹幕样式 › 滚动速度 | `normal`（`very-slow` 70 / `slow` 95 / `normal` 120 / `fast` 155 / `very-fast` 195 pt/s） | 同上 | 下一条通知 |
@@ -125,9 +126,9 @@
 - **文本**：SpringBoard 按 `BarrageDisplayFormat` 与该 App 的“显示预览”（`BBServer _sectionInfoForSectionID:effective:` → `showsMessagePreview`，不可读时视为允许）合成一行，默认“App 名 · 发送者：内容”，截断到 80 个字符；另附只含应用名的一行供录屏时使用。标题与正文本身不经 IPC 下发。
 - **洪峰合并**（`MFBarrageCoalescer`）：同一 App 同一发送者（通知标题；群聊即群名）2.5 秒内只发布第一条，其余吸收；窗口结束补发“App 名 · 发送者 · N 条新消息”（仅吸收一条时直接显示该条）。同一 App 2.5 秒内已发布 4 条后，新的发送者并入“App 名 · N 条新消息”。汇总遵守当时的显示格式与预览许可；关闭总开关或该来源后待发汇总作废。
 - **队列**（App）：最多 40 条排队、24 条同时滚动（3 轨 × 8）；到达后最多再等 3 秒，没有宿主窗口时保留 3 秒；128 个事件 id 去重。
-- **点按**：覆盖层只在滚动中的文字上响应点按（按呈现层位置判定），其余触摸原样到达 App。App 只上报事件 id、来源与自身 bundle；SpringBoard 校验载荷大小（≤2 KB）、时效（10 秒）与该 bundle 的弹幕资格后，取回为该弹幕保留的通知（最多 64 条、120 秒，只在内存），按与通知下拉相同的一次性身份挑战打开所属 App 的轻量小窗并定位会话（微信 / QQ / 抖音；App 级汇总只打开 App），请求来源记为 `barrage`，系统通知动作不执行。要求设备已解锁、小窗开关开启；没有单独的开关。
+- **点按**：覆盖层只在滚动中的文字上响应点按（按呈现层位置判定），其余触摸原样到达 App。App 只上报事件 id、来源与自身 bundle；SpringBoard 校验载荷大小（≤2 KB）、时效（10 秒）与该 bundle 的弹幕资格后，取回为该弹幕保留的通知（最多 64 条、120 秒，只在内存），按与通知下拉相同的一次性身份挑战打开所属 App 的轻量小窗并定位会话（微信 / QQ / 抖音；App 级汇总只打开 App），请求来源记为 `barrage`，系统通知动作不执行。要求设备已解锁、小窗开关与 `BarrageTapOpenEnabled` 开启（406 起，审查 B14）；关闭后所有触摸都交给当前 App。
 
-偏差：点按开窗没有独立开关，`NotificationDownSwipeEnabledV2` 也不约束它（B14）；拉取方只能自报 bundle，SpringBoard 以前台资格为准，无法核验调用进程身份。
+偏差：拉取方只能自报 bundle，SpringBoard 以前台资格为准，无法核验调用进程身份。
 
 ## 8. 相机
 

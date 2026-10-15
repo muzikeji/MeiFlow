@@ -17,7 +17,8 @@ def group(label):
     end = next((i for i in groups if i > start), len(items))
     return items[start + 1:end]
 barrage = group('弹幕通知')
-assert [s.get('key') or s.get('label') for s in barrage] == ['BarrageEnabled', '弹幕来源', 'BarrageDisplayFormat', '弹幕样式', 'BarrageHideWhenCaptured']
+assert [s.get('key') or s.get('label') for s in barrage] == ['BarrageEnabled', '弹幕来源', 'BarrageDisplayFormat', '弹幕样式', 'BarrageHideWhenCaptured', 'BarrageTapOpenEnabled']
+assert next(s for s in barrage if s.get('key') == 'BarrageTapOpenEnabled')['default'] is True, 'tap to open stays on by default'
 links = {s['label']: s for s in barrage if s['cell'] == 'PSLinkCell'}
 assert links['弹幕来源']['detail'] == 'MFSettingsSubpageController' and links['弹幕来源']['MFPlistName'] == 'BarrageSources'
 assert links['弹幕样式']['detail'] == 'MFSettingsSubpageController' and links['弹幕样式']['MFPlistName'] == 'BarrageStyle'

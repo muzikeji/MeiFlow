@@ -22,6 +22,7 @@ contains "$CONTROLLER" '- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)
 contains "$CONTROLLER" 'return self.itemAtPoint(point) != nil ? self : nil;' 'touches off a label fall through to the App'
 contains "$CONTROLLER" 'CALayer *layer = item.label.layer.presentationLayer ?: item.label.layer;' 'hits are read from the presentation layer'
 contains "$CONTROLLER" 'activeItem.event = event;' 'each scrolling label remembers its event'
+contains "$CONTROLLER" 'id tapOpen = [strongSelf preferenceValueForKey:@"BarrageTapOpenEnabled"];' 'with tap-to-open off the overlay hits nothing'
 contains "$CONTROLLER" 'if (self.tapHandler != nil) self.tapHandler(event);' 'the tap reaches the handler'
 contains "$CONTROLLER" 'barrage event=tap id=%@ section=%@ handler=%d' 'the tap log carries identifiers only'
 contains "$CLIENT" 'requestOpenForEventIdentifier:event.eventIdentifier' 'the client forwards the event identifier'

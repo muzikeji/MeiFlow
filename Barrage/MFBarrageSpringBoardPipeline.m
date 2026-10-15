@@ -267,6 +267,13 @@ static MFBarrageCoalescer *MFBarrageCoalescerShared(void) {
     MFBarrageOpenHandler openHandler = [handler copy];
     [MFBarrageEventBridge setOpenRequestHandler:^(NSDictionary<NSString *, id> *request) {
         NSString *eventIdentifier = request[@"eventIdentifier"];
+        // The App stops intercepting taps once the switch is off; a request
+        // still in flight from before is ignored here.
+        if (!MFBarragePreferences.sharedPreferences.tapOpenEnabled) {
+            NSLog(@"[MeiFlow] barrage event=open-request id=%@ section=%@ skipped=tap-open-off",
+                  MFSingleLine(eventIdentifier), request[@"sectionIdentifier"]);
+            return;
+        }
         NSDictionary *entry = MFBarrageRecalledBulletin(eventIdentifier);
         NSString *section = entry[@"section"];
         BOOL known = entry != nil && [section isEqualToString:request[@"sectionIdentifier"]];

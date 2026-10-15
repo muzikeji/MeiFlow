@@ -12,7 +12,7 @@
             <key>label</key>
             <string>弹幕通知</string>
             <key>footerText</key>
-            <string>弹幕只出现在横屏全屏 App 中。“显示内容”跟随系统时，该 App 关闭“显示预览”则只显示应用名。修改从下一条弹幕开始生效。</string>
+            <string>弹幕只出现在横屏全屏 App 中。“显示内容”跟随系统时，该 App 关闭“显示预览”则只显示应用名。“点按弹幕打开会话”开启时，点按滚动中的文字会以轻量小窗打开对应会话；关闭后所有触摸都交给当前 App。修改从下一条弹幕开始生效。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -87,6 +87,20 @@
             <string>com.xcode.meiflow</string>
             <key>key</key>
             <string>BarrageHideWhenCaptured</string>
+            <key>default</key>
+            <true/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>点按弹幕打开会话</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>BarrageTapOpenEnabled</string>
             <key>default</key>
             <true/>
             <key>PostNotification</key>

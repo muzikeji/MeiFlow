@@ -257,7 +257,7 @@ SpringBoard 在小窗角色变化时发布允许的 bundle（轻量 / Mini，以
 
 ## 9. 设置页与诊断
 
-- 根页 `Root.plist` + `MFRootListController`，六组：弹幕通知（总开关、弹幕来源 ›、显示内容、弹幕样式 ›、录屏 / 投屏时隐藏内容）、小窗（5 个开关）、头像 Dock（会话黑名单 ›）、恢复与重置（两个按钮）、诊断日志（采集开关、报告、状态、详细诊断日志开关）、版本脚注（控制器把 plist 中的 `0.8.8` 替换为 `MFCandidatePackageVersion`）。
+- 根页 `Root.plist` + `MFRootListController`，六组：弹幕通知（总开关、弹幕来源 ›、显示内容、弹幕样式 ›、录屏 / 投屏时隐藏内容、点按弹幕打开会话）、小窗（5 个开关）、头像 Dock（会话黑名单 ›）、恢复与重置（两个按钮）、诊断日志（采集开关、报告、状态、详细诊断日志开关）、版本脚注（控制器把 plist 中的 `0.8.8` 替换为 `MFCandidatePackageVersion`）。
 - 二级页 `MFSettingsSubpageController` 按链接条目的 `MFPlistName` 加载 `BarrageSources.plist`、`BarrageStyle.plist`。
 - 黑名单页 `MFConversationBlacklistPlatformsController`：QQ / 微信经 SpringBoard 会话端口拉取实时预览（`MFQQBlacklistLivePreviewClient`，两平台共用），抖音直接读 SpringBoard 的 Store 文件。
 - 详细日志：`DiagnosticsVerboseLogging`（默认关）经 `Runtime/MFVerboseLogging.h` 控制主 dylib 中 49 处 `MFVerboseLog`（逐帧轨迹、证据转储）；各进程缓存取值，`preferences.changed` 时重读。决策级 `NSLog`（主 dylib 661 处）不受影响。

@@ -17,13 +17,15 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, assign, readonly) BOOL enabled;                       // BarrageEnabled, YES
 @property (nonatomic, assign, readonly) BOOL hidesWhenCaptured;             // BarrageHideWhenCaptured, YES
+@property (nonatomic, assign, readonly) BOOL tapOpenEnabled;                // BarrageTapOpenEnabled, YES
 @property (nonatomic, assign, readonly) MFBarrageDisplayFormat displayFormat; // BarrageDisplayFormat, follow-system
 @property (nonatomic, assign, readonly) NSUInteger maximumCharacters;       // BarrageMaximumCharacters, 80
 @property (nonatomic, assign, readonly) NSUInteger reloadCount;
 // BarrageSource.<bundle>, YES when unset.
 - (BOOL)sourceEnabledForSectionIdentifier:(NSString *)sectionIdentifier;
 // The keys the App renders with (lanes, speed, colour, height, width ratio,
-// maximum characters, the capture rule); never the sources or the switch.
+// maximum characters, the capture rule, whether a tap opens the conversation);
+// never the sources or the master switch.
 - (NSDictionary<NSString *, id> *)renderingConfiguration;
 - (void)reload;
 

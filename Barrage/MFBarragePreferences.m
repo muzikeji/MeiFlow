@@ -80,6 +80,10 @@ static void MFBarragePreferencesChanged(__unused CFNotificationCenterRef center,
     return [self boolForPreference:@"BarrageHideWhenCaptured" defaultValue:YES];
 }
 
+- (BOOL)tapOpenEnabled {
+    return [self boolForPreference:@"BarrageTapOpenEnabled" defaultValue:YES];
+}
+
 - (MFBarrageDisplayFormat)displayFormat {
     return MFBarrageDisplayFormatFromPreference([self valueForPreference:@"BarrageDisplayFormat"]);
 }
@@ -103,6 +107,7 @@ static void MFBarragePreferencesChanged(__unused CFNotificationCenterRef center,
         if (value != nil) configuration[key] = value;
     }
     configuration[@"BarrageHideWhenCaptured"] = @(self.hidesWhenCaptured);
+    configuration[@"BarrageTapOpenEnabled"] = @(self.tapOpenEnabled);
     return [configuration copy];
 }
 

@@ -45,8 +45,11 @@ int main(void) { @autoreleasepool {
            ![preferences sourceEnabledForSectionIdentifier:@""]);
     assert([preferences.renderingConfiguration[@"BarrageHideWhenCaptured"] boolValue] &&
            preferences.renderingConfiguration[@"BarrageLaneCount"] == nil);
+    assert(preferences.tapOpenEnabled && [preferences.renderingConfiguration[@"BarrageTapOpenEnabled"] boolValue] &&
+           "tap to open is on by default and the App learns it with each event");
     CFPreferencesSetAppValue(CFSTR("BarrageEnabled"), kCFBooleanFalse, cfDomain);
     CFPreferencesSetAppValue(CFSTR("BarrageHideWhenCaptured"), kCFBooleanFalse, cfDomain);
+    CFPreferencesSetAppValue(CFSTR("BarrageTapOpenEnabled"), kCFBooleanFalse, cfDomain);
     CFPreferencesSetAppValue(CFSTR("BarrageDisplayFormat"), CFSTR("sender-only"), cfDomain);
     CFPreferencesSetAppValue(CFSTR("BarrageMaximumCharacters"), (__bridge CFNumberRef)@120, cfDomain);
     CFPreferencesSetAppValue(CFSTR("BarrageLaneCount"), (__bridge CFNumberRef)@3, cfDomain);
@@ -63,8 +66,10 @@ int main(void) { @autoreleasepool {
     NSDictionary *rendering = preferences.renderingConfiguration;
     assert([rendering[@"BarrageLaneCount"] integerValue] == 3 && [rendering[@"BarrageMaximumCharacters"] integerValue] == 120 &&
            ![rendering[@"BarrageHideWhenCaptured"] boolValue] && rendering[@"BarrageEnabled"] == nil &&
+           !preferences.tapOpenEnabled && rendering[@"BarrageTapOpenEnabled"] != nil &&
+           ![rendering[@"BarrageTapOpenEnabled"] boolValue] &&
            rendering[@"SmallWindowEnabled"] == nil && rendering[@"BarrageSource.com.tencent.xin"] == nil);
-    for (NSString *key in @[@"BarrageEnabled", @"BarrageHideWhenCaptured", @"BarrageDisplayFormat", @"BarrageMaximumCharacters",
+    for (NSString *key in @[@"BarrageEnabled", @"BarrageHideWhenCaptured", @"BarrageTapOpenEnabled", @"BarrageDisplayFormat", @"BarrageMaximumCharacters",
                             @"BarrageLaneCount", @"BarrageSource.com.tencent.xin", @"SmallWindowEnabled"]) {
         CFPreferencesSetAppValue((__bridge CFStringRef)key, NULL, cfDomain);
     }

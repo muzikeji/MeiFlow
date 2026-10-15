@@ -361,6 +361,9 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
     overlayView.userInteractionEnabled = YES;
     overlayView.itemAtPoint = ^MFActiveBarrageItem *(CGPoint point) {
         typeof(self) strongSelf = weakSelf;
+        // With "tap to open" off nothing is hit: every touch reaches the App.
+        id tapOpen = [strongSelf preferenceValueForKey:@"BarrageTapOpenEnabled"];
+        if ([tapOpen respondsToSelector:@selector(boolValue)] && ![tapOpen boolValue]) return nil;
         return [strongSelf activeItemAtPoint:point];
     };
     [self installTapHandlingOnOverlay:overlayView];
@@ -396,6 +399,8 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
 
 - (void)handleOverlayTap:(UITapGestureRecognizer *)recognizer {
     if (recognizer.state != UIGestureRecognizerStateEnded) return;
+    id tapOpen = [self preferenceValueForKey:@"BarrageTapOpenEnabled"];
+    if ([tapOpen respondsToSelector:@selector(boolValue)] && ![tapOpen boolValue]) return;
     MFActiveBarrageItem *item = [self activeItemAtPoint:[recognizer locationInView:recognizer.view]];
     MFNotificationEvent *event = item.event;
     if (item == nil || event == nil) return;
