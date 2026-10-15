@@ -40,8 +40,6 @@
 | P0 | 弹幕点按的会话定位：微信已由用户确认（2026-10-15）；QQ / 抖音、App 级汇总只开 App、非文字区域触摸照常到达游戏待验 | 400–402 | 同包 loaded UUID；录屏 + 日志对时；日志中查询重发次数与最终 ACK 一致 |
 | P1 | 下拉进会话已由用户在 416 确认；继续观察抖音与冷启动的长尾情况（新消息到达瞬间下拉） | 设备 2026-10-15 | 日志 `wechat-local-notification-identity event=add-request envelopeAttached=1`，下拉时 `tokens=1`、`resolverMatched=1`；冷 / 热各连续 5 次进入会话 |
 | P1 | 弹幕：在“显示预览 = 从不”的 App 上确认只显示应用名 | 387–390 | 日志 `previewAllowed=0`，屏上为“App · 新消息” |
-| P1 | 全屏激活后 SpringBoard 约 0.5 秒才收起状态栏与 Dock；帘幕盖这么久会让 App 帧停住 | 设备观察 2026-10-14 | 找到可用的“系统 chrome 已收起”信号（见 PITFALLS §4.13），或接受为已知残余并写入 BUSINESS-CONTRACTS |
-| P1 | 小窗相机：2026-09-21 对照中轻量小窗约 2 秒后停帧（`capture-interrupted`），根因未闭合 | 历史排查（`git show 7f9e8e8:docs/CAMERA-BLACKSCREEN-2026-09-21.md`） | 同一采集窗口内关联相机 dylib 身份、hook 命中、scope、IPC 结果与中断原因 |
 | P2 | 阶段 B 测试改造：101 个文本切片测试改为链接真实编译单元；67 个 grep 测试只留护栏；测试名与 reason 去掉候选号 | 审查 §9-B | 每个测试标注层级；`run.sh` 覆盖全部保留脚本 |
 | P2 | 日志门继续收口：403 已把 49 处逐帧 / 证据日志改为 `MFVerboseLog`，常开 `NSLog` 还有 661 处（含相机、IPC、每次打开应用的 JSON 日志） | 审查 B10 | 默认配置下诊断采集中 MeiFlow 行数明显下降，决策级事件保留 |
 | P2 | Router `detachWorker:` 在 Router 先释放时的引用环；retained map 带身份的 take / remove 接口 | 2026-09-23 ARCH353 审查 A05 / A06（`git show 7f9e8e8:docs/AUDIT-2026-09-23-ARCH353.md`） | Router 先释放、同 bundle 重注册、迟到 close、WorkspaceFull retained 均有用例 |
@@ -58,6 +56,8 @@
 
 ## 不做
 
+- 全屏激活后状态栏与 Dock 约 0.5 秒才收起：用户确认是系统自身行为，2026-10-15 封存，不再找“系统 chrome 已收起”信号（已知残余见 BUSINESS-CONTRACTS §4.3）。
+- 小窗相机约 2 秒停帧：来自 2026-09-21（0.8.8-341）的遗留排查，媒体服务当时把小窗客户端判为后台；2026-10-15 用户在 416 上未复现，关闭。再出现时按 `git show 7f9e8e8:docs/CAMERA-BLACKSCREEN-2026-09-21.md` 的采集方法重开。
 - 不让下拉 / 点按弹幕复用通知发布时登记的身份挑战（审查 B12 余项，2026-10-15 评估）：挑战一次性、入队即删，发布时的挑战通常已被未读查询用掉；复用要么放宽一次性，要么在 SpringBoard 保留原始身份材料，换来的只是每次用户操作少一次 ≤28 个节点的对象图遍历。
 - 不把三平台原生 ABI 合成一个通用状态机。
 - 不把 Mini ↔ 轻量、全屏 ↔ 浮窗、普通关闭合成一个事务。
