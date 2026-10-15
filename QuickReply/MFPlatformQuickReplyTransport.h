@@ -148,6 +148,12 @@ typedef void (^MFPlatformQuickReplyClientNotificationIdentityHandler)(
     latestSpringBoardSnapshotForBundleIdentifier:
         (NSString *)bundleIdentifier;
 
+/// SpringBoard main thread. YES once a client of this App has completed hello
+/// in this SpringBoard session (its process generation is known); NO for an
+/// App that has not connected, where a notification lookup could never be
+/// answered.
++ (BOOL)hasLiveClientGenerationForBundleIdentifier:(NSString *)bundleIdentifier;
+
 /// SpringBoard main-thread cancellation by exact request ID. Read-only
 /// lookups can be cancelled after fetch; activation only before it is handed
 /// to the App. A dispatched activation retains busy ownership through ACK/TTL.

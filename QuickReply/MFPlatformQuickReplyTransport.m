@@ -2650,6 +2650,13 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
     return [MFPlatformServerStates[bundleIdentifier].latestSnapshot copy];
 }
 
++ (BOOL)hasLiveClientGenerationForBundleIdentifier:(NSString *)bundleIdentifier {
+    if (!NSThread.isMainThread) return NO;
+    [self startSpringBoardServerState];
+    MFPlatformQuickReplyServerState *state = MFPlatformServerStates[bundleIdentifier];
+    return state != nil && MFPlatformIsUUID(state.generation);
+}
+
 + (NSString *)registerNotificationIdentityChallengeForBundleIdentifier:
         (NSString *)bundleIdentifier
                                             challengeKey:(NSData *)challengeKey

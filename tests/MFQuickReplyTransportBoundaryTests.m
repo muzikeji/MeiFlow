@@ -119,10 +119,18 @@ static void MFAssertQQPlatformTransportRejectsMalformedStrings(void) {
         generation, clientNonce
     );
 
+    MFAssert(![MFPlatformQuickReplyTransport
+                 hasLiveClientGenerationForBundleIdentifier:@"com.tencent.mqq"],
+             @"before hello QQ has no client generation");
     NSException *exception = nil;
     CFDataRef firstReply = MFPlatformQQReplyForRequest(
         100, hello, &exception
     );
+    MFAssert([MFPlatformQuickReplyTransport
+                 hasLiveClientGenerationForBundleIdentifier:@"com.tencent.mqq"] &&
+             ![MFPlatformQuickReplyTransport
+                 hasLiveClientGenerationForBundleIdentifier:@"com.ss.iphone.ugc.Aweme"],
+             @"a valid QQ hello establishes only QQ's client generation");
     MFAssert(exception == nil && firstReply != NULL,
              @"valid QQ hello must not throw and must return a response");
     NSDictionary<NSString *, id> *firstResponse =

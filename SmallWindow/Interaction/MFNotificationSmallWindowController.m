@@ -312,6 +312,15 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
         [sectionIdentifier isEqualToString:
             MFNotificationWeChatBundleIdentifier];
     if (liveIdentityPlatform) {
+        // An App that has not connected since SpringBoard started cannot
+        // answer the lookup; its own inventory reports unread when it does.
+        if (![MFPlatformQuickReplyTransport
+                hasLiveClientGenerationForBundleIdentifier:sectionIdentifier]) {
+            NSLog(@"[MeiFlow] platform-quick-reply-unread event=background-bulletin platform=%@ skipped=no-client-generation challengeRegistered=0 systemActionExecuted=0 identityLogged=0",
+                  [sectionIdentifier isEqualToString:
+                    MFNotificationQQBundleIdentifier] ? @"qq" : @"wechat");
+            return;
+        }
         NSDictionary<NSString *, id> *challenge =
             MFRegisterNotificationIdentityChallenge(
                 bulletin, sectionIdentifier);
