@@ -37,7 +37,6 @@
 | P1 | 全屏激活后 SpringBoard 约 0.5 秒才收起状态栏与 Dock；帘幕盖这么久会让 App 帧停住 | 设备观察 2026-10-14 | 找到可用的“系统 chrome 已收起”信号（见 PITFALLS §4.13），或接受为已知残余并写入 BUSINESS-CONTRACTS |
 | P1 | 小窗相机：2026-09-21 对照中轻量小窗约 2 秒后停帧（`capture-interrupted`），根因未闭合 | 历史排查（`git show 7f9e8e8:docs/CAMERA-BLACKSCREEN-2026-09-21.md`） | 同一采集窗口内关联相机 dylib 身份、hook 命中、scope、IPC 结果与中断原因 |
 | P2 | 阶段 B 测试改造：101 个文本切片测试改为链接真实编译单元；67 个 grep 测试只留护栏；测试名与 reason 去掉候选号 | 审查 §9-B | 每个测试标注层级；`run.sh` 覆盖全部保留脚本 |
-| P2 | 下拉 / 点按弹幕在有效期内复用发布时为同一通知登记的挑战 | 审查 B12 余项 | 同一通知只遍历一次对象图 |
 | P2 | 日志门继续收口：403 已把 49 处逐帧 / 证据日志改为 `MFVerboseLog`，常开 `NSLog` 还有 661 处（含相机、IPC、每次打开应用的 JSON 日志） | 审查 B10 | 默认配置下诊断采集中 MeiFlow 行数明显下降，决策级事件保留 |
 | P2 | Router `detachWorker:` 在 Router 先释放时的引用环；retained map 带身份的 take / remove 接口 | 2026-09-23 ARCH353 审查 A05 / A06（`git show 7f9e8e8:docs/AUDIT-2026-09-23-ARCH353.md`） | Router 先释放、同 bundle 重注册、迟到 close、WorkspaceFull retained 均有用例 |
 | P3 | 拆 `MFSmallWindowEnvironment` 为系统适配 / 偏好 / 遮挡状态 | 审查 D2 | 只移动不改逻辑；Scene / Presentation / Core / Interaction 不再 import `Service/` |
@@ -53,6 +52,7 @@
 
 ## 不做
 
+- 不让下拉 / 点按弹幕复用通知发布时登记的身份挑战（审查 B12 余项，2026-10-15 评估）：挑战一次性、入队即删，发布时的挑战通常已被未读查询用掉；复用要么放宽一次性，要么在 SpringBoard 保留原始身份材料，换来的只是每次用户操作少一次 ≤28 个节点的对象图遍历。
 - 不把三平台原生 ABI 合成一个通用状态机。
 - 不把 Mini ↔ 轻量、全屏 ↔ 浮窗、普通关闭合成一个事务。
 - 不靠改 `.inc` 文件名或搬目录宣称解耦完成。
