@@ -30,5 +30,11 @@ FOUNDATION_EXPORT id _Nullable MFNativeApplicationTargetEntity(id context);
 - (void)observeNativeResultForContext:(id)context error:(nullable id)error;
 /// Scoped copy for a real visible floating source; unrelated callers keep their settings.
 - (id)activationSettingsForUserAction:(id)settings origin:(id)origin target:(NSString *)target;
+/// A More-panel function (WeChat scan, Alipay pay ...) is about to ask the
+/// system to open `target` with a URL from SpringBoard itself. The next such
+/// request within `lifetime` seconds opens `target` in a Lightweight window
+/// and receives its URL there, exactly like an App-to-App open; one request
+/// consumes the expectation. No return relation is recorded for SpringBoard.
+- (void)expectFunctionOpenForTarget:(NSString *)target lifetime:(NSTimeInterval)lifetime;
 @end
 NS_ASSUME_NONNULL_END

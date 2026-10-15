@@ -14,6 +14,7 @@
 | 功能 | 用户入口 | 代码入口 |
 | --- | --- | --- |
 | 打开 App 小窗 | 竖屏：屏幕左右下角斜划（`EdgeGestureEnabled`）；横屏：小熊猫悬浮球（`FloatingOrbEnabled`；图标可在设置里换成 jpg / png / gif 动图，默认小熊猫）；Launcher 快捷栏 / “更多”面板 | `MFSmallWindowLauncherController`、`MFSystemCornerPanGestureRecognizer`、`MFSmallWindowMorePanelController` |
+| “更多”面板 › 功能 | 底角手势 / 小熊猫展开后的“更多” › 功能：微信、QQ、支付宝各有“扫一扫”与“收付款”（目标 App 未安装则不显示；可加入快捷栏） | `MFSmallWindowFunctionCatalog`（链接表）→ `MFSmallWindowLauncherController commitFunctionIdentifier:` → `MFNativeApplicationRouter expectFunctionOpenForTarget:`：SpringBoard 发出的这次打开（3 秒内、仅一次）先把目标 App 开成轻量小窗，再以后台、无动画方式交付链接，App 在小窗内跳到扫一扫 / 收付款页（419 起；此前微信扫一扫直接全屏）。链接为各 App 的非官方链接：微信扫一扫 `weixin://scanqrcode/`、微信收付款 `weixin://widget/pay`、QQ 扫一扫 `mqqapi://qrcode/scan_qrcode`、QQ 收付款 `mqqapi://wallet/open`（进入 QQ 钱包页）、支付宝扫一扫 / 收付款 `alipays://platformapi/startapp?saId=10000007 / 20000056`，每版在设备上核对 |
 | 全屏 App 缩成 Mini | 全屏 App（竖屏或横屏）中，从底部 Home 指示条区域（两个底角之间）向左上 / 右上斜划；卡片跟手连续缩到 Mini，普通竖直上滑仍回桌面。开关 `FullscreenShrinkGestureEnabledV2`（默认开）；关闭它或关闭“启用小窗”时识别器不参与竞争，底部手势完全交给系统 | `MFFullscreenShrinkGestureRecognizer` → `MFFullscreenShrinkTakeover` → `shrinkFullscreenBundleIdentifier:toMiniAnchorSide:` |
 | 轻量小窗的白条 | 下拉 = 放大为全屏；上推 = 缩成 Mini（左右取决于手指所在半屏）；双击 = 关闭（保留 App 实例） | `MFSmallWindowShellPresenter` 白条手势 → `Service+FullscreenHandoff` / `RoleInteraction` / `Close` |
 | 通知下拉开小窗 | 在横幅上下拉（`NotificationDownSwipeEnabledV2`） | `SBNotificationBannerDestination` hook → `MFNotificationSmallWindowController` |

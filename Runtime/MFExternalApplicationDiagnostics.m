@@ -124,6 +124,11 @@ static void MFExternalNativeResult(id self,SEL sel,id error) {
     NSLog(@"[MeiFlow] external-app-diagnostic phase=native-router-bound bound=%d",
           router != nil);
 }
++ (BOOL)expectFunctionOpenForTarget:(NSString *)target {
+    if(!MFNativeRouter)return NO;
+    [MFNativeRouter expectFunctionOpenForTarget:target lifetime:3.0];
+    return YES;
+}
 + (void)installHooksIfNeeded {
     static BOOL installed[9];
     NSLog(@"[MeiFlow] external-app-diagnostic phase=install-hooks routerBound=%d retryable=1",

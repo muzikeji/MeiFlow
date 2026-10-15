@@ -8,7 +8,6 @@
 #import <objc/runtime.h>
 #include <string.h>
 
-NSString * const MFSmallWindowFunctionWeChatScan = @"wechat.scan";
 
 static BOOL MFQuickItemObjectGetterContract(Class candidate,
                                             NSString *selectorName,
@@ -209,16 +208,16 @@ static BOOL MFQuickItemInfoIsLaunchable(NSDictionary *info,
     self = [super init];
     if (self != nil) {
         _applicationItems = @[];
-        _functionItems = @[
-            [MFSmallWindowQuickItem functionWithIdentifier:
-                MFSmallWindowFunctionQuickItemIdentifier(
-                    MFSmallWindowFunctionWeChatScan)
-                                      functionIdentifier:
-                MFSmallWindowFunctionWeChatScan
-                                             displayName:@"扫一扫"
-                                       sectionIdentifier:@"微信"
-                                         systemImageName:@"qrcode.viewfinder"]
-        ];
+        NSMutableArray<MFSmallWindowQuickItem *> *functions = [NSMutableArray array];
+        for (MFSmallWindowFunctionSpec *spec in MFSmallWindowFunctionSpecs()) {
+            [functions addObject:[MFSmallWindowQuickItem
+                functionWithIdentifier:MFSmallWindowFunctionQuickItemIdentifier(spec.functionIdentifier)
+                    functionIdentifier:spec.functionIdentifier
+                           displayName:spec.displayName
+                     sectionIdentifier:spec.sectionIdentifier
+                       systemImageName:spec.systemImageName]];
+        }
+        _functionItems = [functions copy];
         _lastDiscoveryDetails = @{
             @"state": @"not-loaded",
             @"readOnlyEnumeration": @YES
@@ -228,6 +227,24 @@ static BOOL MFQuickItemInfoIsLaunchable(NSDictionary *info,
             DISPATCH_QUEUE_SERIAL);
     }
     return self;
+}
+
+// Only functions whose target App is installed, once Apps were discovered.
+- (NSArray<MFSmallWindowQuickItem *> *)functionItems {
+    NSArray<MFSmallWindowQuickItem *> *applications = self.applicationItems;
+    if (applications.count == 0) return _functionItems;
+    NSMutableSet<NSString *> *installed = [NSMutableSet set];
+    for (MFSmallWindowQuickItem *item in applications) {
+        if (item.bundleIdentifier.length > 0) [installed addObject:item.bundleIdentifier];
+    }
+    NSMutableArray<MFSmallWindowQuickItem *> *visible = [NSMutableArray array];
+    for (MFSmallWindowQuickItem *item in _functionItems) {
+        MFSmallWindowFunctionSpec *spec = MFSmallWindowFunctionSpecForIdentifier(item.functionIdentifier);
+        if (spec == nil || [installed containsObject:spec.targetBundleIdentifier]) {
+            [visible addObject:item];
+        }
+    }
+    return [visible copy];
 }
 
 - (void)reloadApplicationsWithCompletion:
@@ -443,7 +460,8 @@ static BOOL MFQuickItemInfoIsLaunchable(NSDictionary *info,
             return item;
         }
     }
-    for (MFSmallWindowQuickItem *item in self.functionItems) {
+    // Added items resolve even when their App is not installed right now.
+    for (MFSmallWindowQuickItem *item in _functionItems) {
         if ([item.identifier isEqualToString:identifier]) {
             return item;
         }

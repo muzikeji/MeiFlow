@@ -160,7 +160,30 @@ int main(void){@autoreleasepool{
  visible[@"role"]=@"fullscreen";assert([router activationSettingsForUserAction:settings origin:origin target:@"app.a"]==settings);
  visible[@"role"]=@"lightweight";h.accepts=NO;assert([router activationSettingsForUserAction:settings origin:origin target:@"app.a"]==settings);h.accepts=YES;
  assert([router activationSettingsForUserAction:settings origin:origin target:@"app.b"]==settings);
- puts("PASS native request waits for exact window, dispatches once, preserves request/actions, rejects stale scene, reports failure once, routes extensions");
+ // A More-panel function: SpringBoard opens the App itself, expected just before.
+ Host *fnHost=[Host new];fnHost.accepts=NO;fnHost.states=[NSMutableDictionary new];fnHost.completions=[NSMutableArray new];fnHost.closed=[NSMutableArray new];
+ MFNativeApplicationRouter *fnRouter=[[MFNativeApplicationRouter alloc]initWithHost:fnHost];
+ NSDictionary *(^sbMeta)(NSString *,NSString *)=^NSDictionary *(NSString *src,NSString *target){return @{@"source":src,@"target":target,@"scheme":@"weixin",@"actionCount":@1};};
+ assert(![fnRouter interceptTransitionRequest:request(@"func.a") metadata:sbMeta(@"",@"func.a") execute:^BOOL(id v){(void)v;abort();}]);
+ assert(![fnRouter interceptTransitionRequest:request(@"func.a") metadata:sbMeta(@"com.apple.springboard",@"func.a") execute:^BOOL(id v){(void)v;abort();}]);
+ [fnRouter expectFunctionOpenForTarget:@"func.a" lifetime:3.0];
+ Request *scan=request(@"func.a");__block NSUInteger scans=0;
+ assert([fnRouter interceptTransitionRequest:scan metadata:sbMeta(@"",@"func.a") execute:^BOOL(id v){assert(v==scan&&scan.applicationContext.background&&scan.applicationContext.animationDisabled);scans++;return YES;}]);
+ flush();assert(fnHost.opens==1&&scans==0);
+ fnHost.states[@"func.a"]=state(scan,@"lightweight");complete(fnHost,0,YES);
+ assert(scans==1&&scan.applicationContext.results==0&&[[fnRouter valueForKey:@"relations"]count]==0);
+ // One request consumes the expectation; the next goes to the system untouched.
+ assert(![fnRouter interceptTransitionRequest:request(@"func.a") metadata:sbMeta(@"",@"func.a") execute:^BOOL(id v){(void)v;abort();}]);
+ // An expectation for another App, or an expired one, changes nothing.
+ [fnRouter expectFunctionOpenForTarget:@"func.b" lifetime:3.0];
+ assert(![fnRouter interceptTransitionRequest:request(@"func.c") metadata:sbMeta(@"",@"func.c") execute:^BOOL(id v){(void)v;abort();}]);
+ [fnRouter expectFunctionOpenForTarget:@"func.d" lifetime:0.01];
+ [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+ assert(![fnRouter interceptTransitionRequest:request(@"func.d") metadata:sbMeta(@"com.apple.springboard",@"func.d") execute:^BOOL(id v){(void)v;abort();}]);
+ // A floating App's own request is not taken over by an expectation without host acceptance.
+ [fnRouter expectFunctionOpenForTarget:@"func.e" lifetime:3.0];
+ assert(![fnRouter interceptTransitionRequest:request(@"func.e") metadata:sbMeta(@"app.other",@"func.e") execute:^BOOL(id v){(void)v;abort();}]);
+ puts("PASS native request waits for exact window, dispatches once, preserves request/actions, rejects stale scene, reports failure once, routes extensions; SpringBoard function opens use a one-shot expectation");
 }}
 EOF
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT" \

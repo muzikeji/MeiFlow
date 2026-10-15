@@ -1143,15 +1143,18 @@ if grep -Fq 'recordConversationDiagnosticNotificationThread' \
     exit 1
 fi
 
-# The verified WeChat Scan function remains a single typed URL dispatch. It
-# must not carry a target-App version/build claim in its event metadata.
+# Function items (WeChat Scan and the rest of MFSmallWindowFunctionCatalog)
+# remain a single typed URL dispatch, opened in a small window through the
+# router's one-shot expectation. They must not carry a target-App
+# version/build claim in their event metadata.
 MF_WECHAT_SCAN_REGION=$(sed -n \
     '/- (void)commitFunctionIdentifier:/,/^}/p' "$MF_LAUNCHER")
 for required in \
-    'weixin://scanqrcode/' \
+    'MFSmallWindowFunctionSpecForIdentifier(functionIdentifier)' \
+    'expectFunctionOpenForTarget:spec.targetBundleIdentifier' \
     'launcher-function-committed' \
     'launcher-function-open-url-completed' \
-    'accepted-does-not-prove-wechat-scan-screen-visible'
+    'accepted-does-not-prove-the-function-page-is-visible'
 do
     if ! printf '%s\n' "$MF_WECHAT_SCAN_REGION" | grep -Fq -- "$required"; then
         echo "MFPlatform QuickReply production source test failed: WeChat Scan function lost required behavior: $required" >&2

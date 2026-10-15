@@ -187,6 +187,7 @@ MF_SMALL_WINDOW_INTERACTION_FILES = \
 	SmallWindow/Interaction/MFHomeGestureContinuation.m \
 	SmallWindow/Interaction/MFSmallWindowAppCatalog.m \
 	SmallWindow/Interaction/MFSmallWindowQuickItem.m \
+	SmallWindow/Interaction/MFSmallWindowFunctionCatalog.m \
 	SmallWindow/Interaction/MFSmallWindowQuickItemProvider.m \
 	SmallWindow/Interaction/MFSmallWindowMorePanelController.m \
 	SmallWindow/Interaction/MFSystemCornerPanGestureRecognizer.m \

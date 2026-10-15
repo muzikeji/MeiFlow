@@ -3,6 +3,8 @@
 #import "MFSmallWindowLandscapeWorkspaceGeometry.h"
 
 #import <QuartzCore/QuartzCore.h>
+#include <float.h>
+#include <stdlib.h>
 
 #import "MFSmallWindowAppCatalog.h"
 #import "MFSmallWindowEnvironment.h"
@@ -1250,14 +1252,27 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
     if (attributes == nil) {
         return;
     }
-    CGFloat maximumY = MAX(-self.collectionView.adjustedContentInset.top,
+    CGFloat top = self.collectionView.adjustedContentInset.top;
+    CGFloat maximumY = MAX(-top,
         self.collectionView.contentSize.height -
             CGRectGetHeight(self.collectionView.bounds) +
             self.collectionView.adjustedContentInset.bottom);
-    CGFloat targetY = MIN(MAX(attributes.frame.origin.y,
-        -self.collectionView.adjustedContentInset.top), maximumY);
+    // Content headers land just below the pinned tabs bar, not under it.
+    CGFloat pinnedHeight = section >= MFMoreFirstContentSection ?
+        [self pinnedTabsHeaderHeight] : 0.0;
+    CGFloat targetY = (CGFloat)MFSmallWindowMoreIndexScrollTargetY(
+        attributes.frame.origin.y - top, pinnedHeight, -top, maximumY);
     [self.collectionView setContentOffset:CGPointMake(0.0, targetY)
                                  animated:NO];
+}
+
+- (CGFloat)pinnedTabsHeaderHeight {
+    UICollectionViewLayoutAttributes *pinned =
+        [self.collectionView.collectionViewLayout
+            layoutAttributesForSupplementaryViewOfKind:MFMoreHeaderKind
+                                             atIndexPath:[NSIndexPath indexPathForItem:0
+                                                                             inSection:MFMoreTabsSection]];
+    return pinned == nil ? 0.0 : CGRectGetHeight(pinned.frame);
 }
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
@@ -1265,20 +1280,30 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
         self.activeTab != MFSmallWindowMorePanelTabApplications) {
         return;
     }
+    // The section under the first point below the pinned tabs bar; items
+    // hidden behind the bar no longer decide the highlighted letter.
     NSString *highlight = @"★";
-    NSArray<NSIndexPath *> *visible =
-        [self.collectionView.indexPathsForVisibleItems sortedArrayUsingSelector:
-            @selector(compare:)];
-    for (NSIndexPath *path in visible) {
-        if (path.section >= MFMoreFirstContentSection) {
-            NSInteger index = path.section - MFMoreFirstContentSection;
-            if (index >= 0 && index < (NSInteger)self.groups.count) {
-                NSString *title = self.groups[index][@"title"];
-                if ([self.indexIdentifiers containsObject:title]) {
-                    highlight = title;
-                }
+    NSUInteger count = self.groups.count;
+    if (count > 0) {
+        double *headerYs = calloc(count, sizeof(double));
+        UICollectionViewLayout *layout = self.collectionView.collectionViewLayout;
+        for (NSUInteger index = 0; index < count; index += 1) {
+            UICollectionViewLayoutAttributes *header =
+                [layout layoutAttributesForSupplementaryViewOfKind:MFMoreHeaderKind
+                    atIndexPath:[NSIndexPath indexPathForItem:0
+                                                    inSection:MFMoreFirstContentSection + index]];
+            headerYs[index] = header == nil ? (index == 0 ? DBL_MAX : headerYs[index - 1]) :
+                header.frame.origin.y;
+        }
+        double probeY = scrollView.contentOffset.y + scrollView.adjustedContentInset.top +
+            [self pinnedTabsHeaderHeight];
+        long found = MFSmallWindowMoreIndexSectionAtProbe(headerYs, (long)count, probeY);
+        free(headerYs);
+        if (found >= 0) {
+            NSString *title = self.groups[(NSUInteger)found][@"title"];
+            if ([self.indexIdentifiers containsObject:title]) {
+                highlight = title;
             }
-            break;
         }
     }
     if (![highlight isEqualToString:self.highlightedIndexIdentifier]) {

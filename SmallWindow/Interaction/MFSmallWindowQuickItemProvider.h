@@ -1,10 +1,9 @@
 #import <Foundation/Foundation.h>
 
+#import "MFSmallWindowFunctionCatalog.h"
 #import "MFSmallWindowQuickItem.h"
 
 NS_ASSUME_NONNULL_BEGIN
-
-FOUNDATION_EXPORT NSString * const MFSmallWindowFunctionWeChatScan;
 
 typedef void (^MFSmallWindowQuickItemProviderCompletion)(
     NSArray<MFSmallWindowQuickItem *> *applicationItems,
@@ -17,6 +16,8 @@ typedef void (^MFSmallWindowQuickItemProviderCompletion)(
 
 @property (nonatomic, copy, readonly)
     NSArray<MFSmallWindowQuickItem *> *applicationItems;
+/// Function items (MFSmallWindowFunctionSpecs) whose target App is installed;
+/// all of them until the first App discovery finishes.
 @property (nonatomic, copy, readonly)
     NSArray<MFSmallWindowQuickItem *> *functionItems;
 @property (nonatomic, copy, readonly)

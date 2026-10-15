@@ -5,6 +5,7 @@
 #import "MFLauncherPandaInteraction.h"
 #import "../../Runtime/MFConstants.h"
 #import "../../Runtime/MFLauncherOrbImageStore.h"
+#import "../../Runtime/MFExternalApplicationDiagnostics.h"
 
 #import <QuartzCore/QuartzCore.h>
 #import <roothide.h>
@@ -2135,8 +2136,10 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
         [self isSpringBoardLocked]) {
         return;
     }
-    if (![functionIdentifier isEqualToString:
-            MFSmallWindowFunctionWeChatScan]) {
+    MFSmallWindowFunctionSpec *spec =
+        MFSmallWindowFunctionSpecForIdentifier(functionIdentifier);
+    NSURL *URL = spec.URL;
+    if (spec == nil || URL == nil) {
         [self emitInteractionEvent:@"launcher-function-unavailable"
                            details:@{
             @"functionIdentifier": functionIdentifier,
@@ -2145,17 +2148,19 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
         }];
         return;
     }
-    NSURL *URL = [NSURL URLWithString:@"weixin://scanqrcode/"];
-    if (URL == nil) {
-        return;
-    }
+    // The router opens the App in a Lightweight window and hands it the URL
+    // there (like an App-to-App open); without the router the system opens
+    // it fullscreen as before.
+    BOOL smallWindow = [MFExternalApplicationDiagnostics
+        expectFunctionOpenForTarget:spec.targetBundleIdentifier];
     [self emitInteractionEvent:@"launcher-function-committed"
                        details:@{
         @"functionIdentifier": functionIdentifier,
         @"source": MFSmallWindowRequestSourceName(source),
         @"executionBoundary": @"typed-function-open-url",
-        @"targetBundleIdentifier": @"com.tencent.xin",
-        @"targetURLScheme": @"weixin"
+        @"targetBundleIdentifier": spec.targetBundleIdentifier,
+        @"targetURLScheme": URL.scheme ?: @"",
+        @"smallWindowExpected": @(smallWindow)
     }];
     __weak typeof(self) weakSelf = self;
     [UIApplication.sharedApplication openURL:URL
@@ -2167,7 +2172,7 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
             @"functionIdentifier": functionIdentifier,
             @"acceptedBySystem": @(accepted),
             @"postcondition":
-                @"accepted-does-not-prove-wechat-scan-screen-visible"
+                @"accepted-does-not-prove-the-function-page-is-visible"
         }];
         if (!accepted) {
             UINotificationFeedbackGenerator *feedback =

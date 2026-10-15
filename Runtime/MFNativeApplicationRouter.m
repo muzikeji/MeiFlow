@@ -78,7 +78,7 @@ static NSString *MFNativeTarget(id context) {
 @property NSDictionary *sourceState,*returnRelation;
 @property NSArray<NSDictionary *> *sourceCandidates;
 @property NSString *returnCaller;
-@property BOOL finished,hadTargetWindow;
+@property BOOL finished,hadTargetWindow,functionOpen;
 @property(copy) BOOL (^execute)(id);
 @end
 @implementation MFNativeApplicationTransaction @end
@@ -89,6 +89,7 @@ static NSString *MFNativeTarget(id context) {
 @property NSMutableDictionary<NSString *,NSDictionary *> *relations;
 @property NSHashTable *seenRequests;
 @property NSMapTable *nativeResults;
+@property NSMutableDictionary<NSString *,NSDate *> *functionExpectations;
 @end
 
 @implementation MFNativeApplicationRouter
@@ -97,6 +98,7 @@ static NSString *MFNativeTarget(id context) {
         _host=host;_pending=[NSMutableDictionary new];_relations=[NSMutableDictionary new];
         _seenRequests=[NSHashTable hashTableWithOptions:NSPointerFunctionsWeakMemory|NSPointerFunctionsObjectPointerPersonality];
         _nativeResults=[NSMapTable mapTableWithKeyOptions:NSPointerFunctionsWeakMemory|NSPointerFunctionsObjectPointerPersonality valueOptions:NSPointerFunctionsStrongMemory];
+        _functionExpectations=[NSMutableDictionary new];
     }
     return self;
 }
@@ -138,6 +140,11 @@ static NSString *MFNativeTarget(id context) {
             source,target,(long)pid,state[@"role"]);
         return scoped;
     } @catch(__unused NSException *e) {return settings;}
+}
+- (void)expectFunctionOpenForTarget:(NSString *)target lifetime:(NSTimeInterval)lifetime {
+    if(!NSThread.isMainThread||![target isKindOfClass:NSString.class]||!target.length||lifetime<=0)return;
+    self.functionExpectations[target]=[NSDate dateWithTimeIntervalSinceNow:MIN(lifetime,10.0)];
+    NSLog(@"[MeiFlow] native-app-route stage=function-expected target=%@ lifetimeMs=%.0f",target,MIN(lifetime,10.0)*1000.0);
 }
 - (void)log:(NSString *)stage transaction:(MFNativeApplicationTransaction *)t reason:(NSString *)reason {
     NSLog(@"[MeiFlow] native-app-route stage=%@ transaction=%@ source=%@ target=%@ reason=%@",
@@ -243,17 +250,23 @@ static NSString *MFNativeTarget(id context) {
     NSString *target=MFNativeTarget(context);
     NSString *source=[metadata[@"source"]isKindOfClass:NSString.class]?metadata[@"source"]:@"";
     BOOL payload=[metadata[@"scheme"]length]>0 || [metadata[@"actionCount"]unsignedIntegerValue]>0;
-    if(!source.length||!target.length||[source isEqual:target]||[source isEqual:@"com.apple.springboard"]||
+    // A More-panel function opened by SpringBoard itself, expected moments ago.
+    NSDate *expectation=target.length?self.functionExpectations[target]:nil;
+    if(expectation&&[expectation timeIntervalSinceNow]<=0){[self.functionExpectations removeObjectForKey:target];expectation=nil;}
+    BOOL functionOpen=expectation!=nil&&payload&&(!source.length||[source isEqual:@"com.apple.springboard"]);
+    if(!target.length||
+       (!functionOpen&&(!source.length||[source isEqual:target]||[source isEqual:@"com.apple.springboard"]))||
        MFNativeBool(context,@"isBackground")!=NO||!MFNativeApplicationTargetEntity(context)||
        ([metadata[@"target"]length]&&![metadata[@"target"]isEqual:target])||
-       ![self.host acceptsNativeApplicationSource:source target:target]||
+       (!functionOpen&&![self.host acceptsNativeApplicationSource:source target:target])||
        !MFNativeMethod(context,@"setBackground:",YES)||!MFNativeMethod(context,@"setAnimationDisabled:",YES)||
        !MFNativeMethod(context,@"sendActivationResultError:",NO))return NO;
+    if(functionOpen)[self.functionExpectations removeObjectForKey:target];
     MFNativeApplicationTransaction *t=[MFNativeApplicationTransaction new];
     t.identifier=NSUUID.UUID.UUIDString;t.request=request;t.context=context;t.entity=MFNativeApplicationTargetEntity(context);
-    t.source=source;t.target=target;t.execute=execute;
-    t.sourceState=[self.host nativeRoutingStateForBundleIdentifier:source];
-    t.sourceCandidates=t.sourceState?@[t.sourceState]:[self.host nativeRoutingSourceCandidates];
+    t.source=functionOpen?@"com.apple.springboard":source;t.target=target;t.execute=execute;t.functionOpen=functionOpen;
+    t.sourceState=functionOpen?nil:[self.host nativeRoutingStateForBundleIdentifier:source];
+    t.sourceCandidates=functionOpen?@[]:(t.sourceState?@[t.sourceState]:[self.host nativeRoutingSourceCandidates]);
     NSDictionary *targetState=[self.host nativeRoutingStateForBundleIdentifier:target];
     t.hadTargetWindow=targetState&&![targetState[@"role"]isEqual:@"fullscreen"];
     NSMutableArray *returnMatches=[NSMutableArray new];
@@ -289,7 +302,7 @@ static NSString *MFNativeTarget(id context) {
     // visible source or a captured return relation supplies the user context.
     if(!payload&&!t.sourceState&&!t.returnRelation)return NO;
     [self.seenRequests addObject:request];self.pending[t.identifier]=t;
-    [self log:@"received" transaction:t reason:@"native-transition-request"];
+    [self log:@"received" transaction:t reason:functionOpen?@"springboard-function":@"native-transition-request"];
     __weak typeof(self) weakSelf=self;__weak MFNativeApplicationTransaction *weakTransaction=t;
     dispatch_async(dispatch_get_main_queue(),^{
         MFNativeApplicationRouter *self=weakSelf;MFNativeApplicationTransaction *t=weakTransaction;

@@ -6,4 +6,8 @@
 /// the native router exists and once after the router is bound.
 + (void)installHooksIfNeeded;
 + (void)setNativeRouter:(MFNativeApplicationRouter *)router;
+/// The next SpringBoard-issued open of `target` (a More-panel function) opens
+/// in a Lightweight window; see -[MFNativeApplicationRouter expectFunctionOpenForTarget:lifetime:].
+/// NO when the native router is not bound yet.
++ (BOOL)expectFunctionOpenForTarget:(NSString *)target;
 @end
