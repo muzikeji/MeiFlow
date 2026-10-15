@@ -6,7 +6,7 @@
 
 // Logged for the first few pull-downs of a SpringBoard session, in short lines
 // so the relay keeps them. Names and type encodings only.
-static NSUInteger const MFNotificationBannerDiagnosticCalls = 3;
+static NSUInteger const MFNotificationBannerDiagnosticCalls = 1;
 static NSUInteger const MFNotificationBannerTransitionLogLimit = 40;
 static NSUInteger const MFNotificationBannerLogChunk = 4;
 
@@ -210,6 +210,105 @@ static BOOL MFBannerRevoke(id requestPresenter, id destination, NSString **route
     return NO;
 }
 
+static BOOL MFBannerWithdraw(id requestPresenter, id destination);
+
+// A banner the finger has dragged is "sticky": the destination keeps it until
+// its own timer. SpringBoard's destination can dismiss its presented banner
+// even then (iOS 17.1.1: -_dismissPresentedBannerAnimated:reason:forceIfSticky:).
+static NSString * const MFBannerDestinationDismissSelector =
+    @"_dismissPresentedBannerAnimated:reason:forceIfSticky:";
+static NSTimeInterval const MFBannerDragWaitInterval = 0.05;
+static NSUInteger const MFBannerDragWaitMaximumAttempts = 20;
+
+static BOOL MFBannerReadBool(id object, NSString *selectorName, BOOL *value) {
+    SEL selector = NSSelectorFromString(selectorName);
+    Method method = object == nil ? NULL :
+        class_getInstanceMethod([object class], selector);
+    char returnType[4] = {0};
+    if (method != NULL) method_getReturnType(method, returnType, sizeof(returnType));
+    if (method == NULL || method_getNumberOfArguments(method) != 2 ||
+        (returnType[0] != 'B' && returnType[0] != 'c')) {
+        return NO;
+    }
+    @try {
+        *value = ((BOOL (*)(id, SEL))(void *)objc_msgSend)(object, selector);
+    } @catch (__unused NSException *exception) {
+        return NO;
+    }
+    return YES;
+}
+
+// "dismissed", "not-presented" (another banner, or none, is on screen now),
+// or "unavailable" when the selectors do not match this build.
+static NSString *MFBannerDestinationDismiss(id requestPresenter, id destination) {
+    SEL dismiss = NSSelectorFromString(MFBannerDestinationDismissSelector);
+    Method method = class_getInstanceMethod([destination class], dismiss);
+    char returnType[4] = {0};
+    if (method != NULL) method_getReturnType(method, returnType, sizeof(returnType));
+    if (method == NULL || returnType[0] != 'v' ||
+        ![MFBannerArgumentTypes(destination, dismiss) isEqualToString:@"B,@,B"]) {
+        return @"unavailable";
+    }
+    // Only the banner that was pulled down: compare its request with the one
+    // the destination presents now.
+    id pulledRequest = MFBannerReadObject(requestPresenter, @"notificationRequest");
+    id presented = MFBannerReadObject(destination, @"presentedBanner");
+    SEL requestFromPresentable = NSSelectorFromString(@"_requestFromPresentable:");
+    id presentedRequest = nil;
+    if (presented != nil &&
+        [MFBannerArgumentTypes(destination, requestFromPresentable) isEqualToString:@"@"]) {
+        @try {
+            presentedRequest = ((id (*)(id, SEL, id))(void *)objc_msgSend)(
+                destination, requestFromPresentable, presented);
+        } @catch (__unused NSException *exception) {
+            presentedRequest = nil;
+        }
+    }
+    if (presented == nil || pulledRequest == nil || presentedRequest == nil ||
+        !(presentedRequest == pulledRequest || [presentedRequest isEqual:pulledRequest])) {
+        return @"not-presented";
+    }
+    @try {
+        ((void (*)(id, SEL, BOOL, id, BOOL))(void *)objc_msgSend)(
+            destination, dismiss, YES, @"MeiFlowPullDown", YES);
+    } @catch (__unused NSException *exception) {
+        return @"unavailable";
+    }
+    return @"dismissed";
+}
+
+static void MFBannerDismissAfterRelease(id requestPresenter, id destination,
+                                        CFTimeInterval consumedAt, NSUInteger attempt) {
+    BOOL dragging = NO;
+    BOOL draggingKnown = MFBannerReadBool(destination, @"_isPresentedBannerBeingDragged", &dragging);
+    if (draggingKnown && dragging && attempt < MFBannerDragWaitMaximumAttempts) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+            (int64_t)(MFBannerDragWaitInterval * NSEC_PER_SEC)),
+            dispatch_get_main_queue(), ^{
+            MFBannerDismissAfterRelease(requestPresenter, destination, consumedAt, attempt + 1);
+        });
+        return;
+    }
+    BOOL sticky = NO;
+    BOOL stickyKnown = MFBannerReadBool(destination, @"_isPresentingStickyBanner", &sticky);
+    NSString *destinationResult = MFBannerDestinationDismiss(requestPresenter, destination);
+    NSString *route = nil;
+    BOOL revoked = NO;
+    BOOL withdrawn = NO;
+    if ([destinationResult isEqualToString:@"unavailable"]) {
+        @try {
+            revoked = MFBannerRevoke(requestPresenter, destination, &route);
+        } @catch (__unused NSException *exception) {
+            revoked = NO;
+        }
+        withdrawn = !revoked && MFBannerWithdraw(requestPresenter, destination);
+    }
+    NSLog(@"[MeiFlow] notification-small-window stage=banner-dismissed destination=%@ sticky=%@ dragWaits=%lu revoked=%d withdrawn=%d afterConsumeMs=%.0f route=%@ systemActionExecuted=0",
+          destinationResult, stickyKnown ? (sticky ? @"1" : @"0") : @"?",
+          (unsigned long)attempt, revoked, withdrawn,
+          (CACurrentMediaTime() - consumedAt) * 1000.0, route ?: @"");
+}
+
 static BOOL MFBannerWithdraw(id requestPresenter, id destination) {
     id notificationRequest = MFBannerReadObject(requestPresenter, @"notificationRequest");
     SEL withdraw = NSSelectorFromString(@"withdrawNotificationRequest:");
@@ -252,19 +351,10 @@ void MFNotificationBannerDismissConsumed(id requestPresenter, id destination) {
         }
     }
     CFTimeInterval consumedAt = CACurrentMediaTime();
-    // The declined expansion finishes first; the banner leaves on the next turn.
+    // The declined expansion finishes first; the banner leaves on the next
+    // turn, or as soon as the finger lets go of it (bounded wait).
     dispatch_async(dispatch_get_main_queue(), ^{
-        NSString *route = nil;
-        BOOL revoked = NO;
-        @try {
-            revoked = MFBannerRevoke(requestPresenter, destination, &route);
-        } @catch (__unused NSException *exception) {
-            revoked = NO;
-        }
-        BOOL withdrawn = !revoked && MFBannerWithdraw(requestPresenter, destination);
-        NSLog(@"[MeiFlow] notification-small-window stage=banner-dismissed revoked=%d withdrawn=%d afterConsumeMs=%.0f route=%@ systemActionExecuted=0",
-              revoked, withdrawn, (CACurrentMediaTime() - consumedAt) * 1000.0,
-              route ?: @"");
+        MFBannerDismissAfterRelease(requestPresenter, destination, consumedAt, 0);
     });
 }
 

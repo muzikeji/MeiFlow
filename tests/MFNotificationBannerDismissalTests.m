@@ -101,6 +101,41 @@ static void MFDrainMain(void) {
 }
 @end
 
+// The iOS 17.1.1 banner destination: dismisses its presented banner, even a
+// sticky one, and reports whether the banner is still being dragged.
+@interface MFFakeSpringBoardDestination : NSObject
+@property (nonatomic, strong) id presented;
+@property (nonatomic, strong) id presentedRequest;
+@property (nonatomic, assign) NSUInteger dragReadsRemaining;
+@property (nonatomic, assign) NSUInteger dismissCalls;
+@property (nonatomic, assign) BOOL lastAnimated;
+@property (nonatomic, assign) BOOL lastForce;
+@property (nonatomic, assign) NSUInteger withdrawCalls;
+@end
+
+@implementation MFFakeSpringBoardDestination
+- (id)presentedBanner { return self.presented; }
+- (id)_requestFromPresentable:(id)presentable {
+    return presentable == self.presented ? self.presentedRequest : nil;
+}
+- (BOOL)_isPresentedBannerBeingDragged {
+    if (self.dragReadsRemaining == 0) return NO;
+    self.dragReadsRemaining -= 1;
+    return YES;
+}
+- (BOOL)_isPresentingStickyBanner { return YES; }
+- (void)_dismissPresentedBannerAnimated:(BOOL)animated reason:(NSString *)reason forceIfSticky:(BOOL)force {
+    (void)reason;
+    self.dismissCalls += 1;
+    self.lastAnimated = animated;
+    self.lastForce = force;
+}
+- (void)withdrawNotificationRequest:(id)request {
+    (void)request;
+    self.withdrawCalls += 1;
+}
+@end
+
 static MFFakePresenter *MFPresenter(void) {
     MFFakePresenter *presenter = [MFFakePresenter new];
     presenter.requesterIdentifier = @"com.apple.springboard.notifications";
@@ -153,6 +188,37 @@ int main(void) {
         MFDrainMain();
         MFAssert(unused.revokeCalls == 0 && plain.withdrawCalls == 1,
                  @"without a request identifier only the withdraw may run");
+
+        // SpringBoard's own dismissal: the pulled banner leaves animated, sticky or not.
+        MFFakeSpringBoardDestination *springBoard = [MFFakeSpringBoardDestination new];
+        springBoard.presented = @"presentable";
+        springBoard.presentedRequest = @"notification-request";
+        MFNotificationBannerDismissConsumed(MFPresenter(), springBoard);
+        MFDrainMain();
+        MFAssert(springBoard.dismissCalls == 1 && springBoard.lastAnimated && springBoard.lastForce &&
+                     springBoard.withdrawCalls == 0,
+                 @"the presented pulled banner must be dismissed animated and forced past sticky");
+
+        // Still under the finger: wait for the release, then dismiss once.
+        MFFakeSpringBoardDestination *dragged = [MFFakeSpringBoardDestination new];
+        dragged.presented = @"presentable";
+        dragged.presentedRequest = @"notification-request";
+        dragged.dragReadsRemaining = 3;
+        MFNotificationBannerDismissConsumed(MFPresenter(), dragged);
+        MFDrainMain();
+        MFAssert(dragged.dismissCalls == 0, @"a banner still being dragged must not be dismissed yet");
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.4]];
+        MFAssert(dragged.dismissCalls == 1 && dragged.dragReadsRemaining == 0,
+                 @"the banner must be dismissed once the finger lets go");
+
+        // Another banner is on screen now: leave it alone.
+        MFFakeSpringBoardDestination *replaced = [MFFakeSpringBoardDestination new];
+        replaced.presented = @"other-presentable";
+        replaced.presentedRequest = @"other-notification-request";
+        MFNotificationBannerDismissConsumed(MFPresenter(), replaced);
+        MFDrainMain();
+        MFAssert(replaced.dismissCalls == 0 && replaced.withdrawCalls == 0,
+                 @"a different presented banner must not be dismissed");
 
         // Transition logging reads an object stage and survives an integer one.
         MFNotificationBannerLogTransition(destination, (__bridge const void *)@"BNPresentableStageLongLook", 6, YES);

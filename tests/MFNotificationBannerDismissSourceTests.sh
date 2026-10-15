@@ -21,21 +21,34 @@ printf '%s' "$MF_HOOK" | grep -q 'MFNotificationBannerLogTransition(self,(constv
 grep -q 'SmallWindow/Interaction/MFNotificationBannerDismissal.m' "$MF_PROJECT_DIR/Makefile" ||
     fail "Makefile must build the banner dismissal"
 
-# BannerKit revoke only with the exact signature, then withdraw; on the next
-# turn; never a notification action.
+# SpringBoard's own dismissal of its presented banner, forced past sticky,
+# only for the banner that was pulled down and after the finger lets go.
+grep -q '@"_dismissPresentedBannerAnimated:reason:forceIfSticky:"' "$MF_DISMISSAL" &&
+    grep -q '\[MFBannerArgumentTypes(destination, dismiss) isEqualToString:@"B,@,B"\]' "$MF_DISMISSAL" ||
+    fail "the destination dismissal must be checked against its exact signature"
+grep -q 'destination, dismiss, YES, @"MeiFlowPullDown", YES);' "$MF_DISMISSAL" ||
+    fail "the pulled banner must be dismissed animated and forced past sticky"
+grep -q '(presentedRequest == pulledRequest || \[presentedRequest isEqual:pulledRequest\])' "$MF_DISMISSAL" ||
+    fail "only the banner that was pulled down may be dismissed"
+grep -q '@"_isPresentedBannerBeingDragged"' "$MF_DISMISSAL" &&
+    grep -q 'MFBannerDragWaitMaximumAttempts = 20;' "$MF_DISMISSAL" ||
+    fail "a banner still under the finger must be waited for, bounded"
+
+# BannerKit revoke only with the exact signature, then withdraw, as fallbacks
+# when the destination dismissal is unavailable; never a notification action.
 grep -q '\[managerTypes isEqualToString:@"@,@,Q,B,@,^@"\]' "$MF_DISMISSAL" ||
     fail "the identification revoke must be checked against its exact signature"
 grep -q '\[sourceTypes isEqualToString:@"@,@,B,@,^@"\]' "$MF_DISMISSAL" ||
     fail "the request revoke must be checked against its exact signature"
-grep -q 'BOOL withdrawn = !revoked && MFBannerWithdraw(requestPresenter, destination);' "$MF_DISMISSAL" ||
+grep -q 'withdrawn = !revoked && MFBannerWithdraw(requestPresenter, destination);' "$MF_DISMISSAL" ||
     fail "withdraw is the fallback when nothing was revoked"
 grep -q 'dispatch_async(dispatch_get_main_queue()' "$MF_DISMISSAL" ||
     fail "the banner must leave after the declined expansion returns"
 if grep -i -E 'defaultAction|performAction|_executeAction|launch' "$MF_DISMISSAL" | grep -v '^ *//' | grep -q .; then
     fail "dismissing the banner must not run a notification action"
 fi
-grep -q 'MFNotificationBannerDiagnosticCalls = 3;' "$MF_DISMISSAL" &&
+grep -q 'MFNotificationBannerDiagnosticCalls = 1;' "$MF_DISMISSAL" &&
     grep -q 'MFNotificationBannerTransitionLogLimit = 40;' "$MF_DISMISSAL" ||
     fail "runtime diagnostics must stay bounded per SpringBoard session"
 
-echo "PASS notification banner dismiss: consumed pull-down declines the quick reply, then BannerKit revoke (exact signature) or withdraw on the next turn, bounded diagnostics"
+echo "PASS notification banner dismiss: consumed pull-down declines the quick reply, then the destination dismisses that banner (forced past sticky, after release); revoke / withdraw fallbacks; bounded diagnostics"

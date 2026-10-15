@@ -1,6 +1,6 @@
 # MeiFlow 开发计划
 
-更新：2026-10-15，基线 `0.8.8-415`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) 的新发现。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
+更新：2026-10-15，基线 `0.8.8-416`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) 的新发现。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
 
 ## 当前状态
 
@@ -29,6 +29,7 @@
 | 413 | 设备反馈（2026-10-15）：下拉接管后横幅还停留约 1.5 秒才消失。此前只拒绝展开（`completionBlock(NO)`），横幅等自身计时或 App 切到前台才走。现在接管后在下一轮主循环调用横幅位的 `withdrawNotificationRequest:`（先校验签名；不可用时记日志不调用），并一次性记录横幅位可用的 dismiss / revoke / withdraw 方法名 | 桌面下拉微信横幅：横幅立即收起、小窗打开；日志 `banner-withdrawn withdrawn=1`；通知中心里该通知仍在（或随微信已读消失） |
 | 414 | 设备排查（2026-10-15，三家共用规则）：下拉进会话的偶发失败不在认会话，而在“确认到达”过严与清单刷新竞态。改为：认会话仍严格；`not-ready` 与“匹配到的会话 SpringBoard 尚未收到”同 `not-found` 一样等下一次清单版本重发；QQ / 抖音按 SpringBoard 下发的句柄 → 记录对照找会话，微信发布期间不清空映射；确认到达为“目标聊天页在屏幕上且是导航栈顶层”，3 秒内每 0.1 秒检查，未就绪先等最多 1.5 秒，目标已打开直接算到达，微信过时返回上下文直接丢弃；激活 TTL 4 → 6 秒；已执行跳转但未确认不再提示“暂未定位到会话” | 新消息到达后立即下拉 QQ / 微信 / 抖音横幅：进入会话且不再出现“进去了却提示未定位”；日志 `qq-production-settle-observed ... settledOnScreen=1`、`activation-handle-recovered`、`notification-lookup-deferred reason=not-ready / record-not-published` 后最终 `conversation-reached` |
 | 415 | 设备反馈（2026-10-15）：413 后横幅仍停留约 1.5 秒（日志 `withdrawn=1` 但不生效）。下拉本是系统快捷回复的展开手势，拒绝展开后横幅弹回并重新计时。接管后在下一轮主循环用 BannerKit 撤销该横幅的展示（在横幅位持有的 banner / manager / source 对象上找 `revokePresentablesWithIdentification:reason:options:animated:userInfo:error:` 或 `revokePresentableWithRequestIdentifier:...`，签名完全吻合才调用），未撤销到再 withdraw；每次 SpringBoard 运行的前 3 次下拉以分段短日志记录横幅位 / 横幅 / SBBannerManager 的相关方法与成员名，前 40 次横幅阶段切换记录阶段值 | 下拉后横幅立即收起；日志 `banner-dismissed revoked=1`；若仍 `revoked=0`，看 `notification-banner-runtime` 分段与 `route=` 选下一种方式 |
+| 416 | 设备反馈（2026-10-15）：415 后横幅仍停留。415 的分段日志拿到了横幅位的方法表：横幅对象没有 BannerKit 标识、横幅位不持有 `SBBannerManager`，revoke 没有执行；而横幅位自带 `_dismissPresentedBannerAnimated:reason:forceIfSticky:`，被手指拖过的横幅是“粘住”状态（`_isPresentingStickyBanner`），这就是停留的原因。接管后：比对当前呈现的请求就是被下拉的那条，手指仍在拖动时每 50 ms 看一次（最多 1 秒），然后带动画、强制越过粘住收起；revoke / withdraw 留作兜底；运行时诊断每次 SpringBoard 运行只记 1 次 | 桌面下拉微信 / QQ / 抖音横幅：横幅随松手立即收起、小窗打开；日志 `banner-dismissed destination=dismissed sticky=1` |
 
 ## 待办（按优先级）
 
