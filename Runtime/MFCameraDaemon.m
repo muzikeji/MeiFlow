@@ -17,6 +17,9 @@ static id MFCameraIdentityGetter(id object,NSString *name) {
     @try {id(*get)(id,SEL)=(void*)objc_msgSend;return get(object,NSSelectorFromString(name));} @catch(__unused NSException *e){return nil;}
 }
 static BOOL MFCameraClientAllowed(id client) {
+    // Every App that uses the camera passes through here. While SpringBoard's
+    // scope grants nobody (no small window), answer without the request.
+    if(![MFCameraAccessState scopeMayGrant])return NO;
     NSMutableArray *ids=[NSMutableArray new];
     for(NSString *name in @[@"applicationID",@"extensionRootHostApplicationID",@"applicationIDToInheritAppStateFrom"]) {
         id v=MFCameraIdentityGetter(client,name);if([v isKindOfClass:NSString.class]&&[v length]>0)[ids addObject:v];

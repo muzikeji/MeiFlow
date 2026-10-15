@@ -31,6 +31,10 @@
 #define MF_PORT_QUICK_REPLY_DOUYIN "com.xcode.meiflow.quickreply.douyin.ipc"
 #define MF_SANDBOX_PROFILE_QUICK_REPLY_DOUYIN "MeiFlowQuickReplyDouyin"
 #define MF_PORT_DIAGNOSTICS "com.xcode.meiflow.diagnostics.ipc"
+
+// notify(3) state, not a message: SpringBoard stores a nonzero value while the
+// published camera scope can grant any App, mediaserverd reads it per check.
+#define MF_NOTIFY_CAMERA_SCOPE_HINT "com.xcode.meiflow.camera-scope"
 #define MF_SANDBOX_PROFILE_DIAGNOSTICS "MeiFlowDiagnostics"
 
 // In-process NSNotification names posted by the global IPC core. The Scene and

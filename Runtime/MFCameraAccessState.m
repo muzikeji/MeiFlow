@@ -1,5 +1,8 @@
 #import "MFCameraAccessState.h"
 #import "MFInterprocessBridgeCore.h"
+#import "MFConstants.h"
+#import "MFVerboseLogging.h"
+#include <notify.h>
 static NSDictionary *MFCameraPublishedState;
 #import <dlfcn.h>
 #import <unistd.h>
@@ -37,14 +40,28 @@ BOOL MFCameraAccessStateAllows(NSDictionary *state, NSArray<NSString *> *identit
     // Small event-only control record. Publication/revocation finishes before
     // returning to scene lifecycle work; no per-frame or periodic writer.
     MFCameraPublishedState=[state copy];
+    // After the provider holds the new scope, so a nonzero hint always meets
+    // a live reply that grants; a stale nonzero hint only costs a request.
+    static int hintToken=NOTIFY_TOKEN_INVALID;static uint32_t hintRegistration=UINT32_MAX;
+    if(hintToken==NOTIFY_TOKEN_INVALID)hintRegistration=notify_register_check(MF_NOTIFY_CAMERA_SCOPE_HINT,&hintToken);
+    uint32_t hintStatus=hintRegistration==NOTIFY_STATUS_OK ?
+        notify_set_state(hintToken,enabled&&entries.count>0 ? (uint64_t)generation : 0) : hintRegistration;
     BOOL written=[state writeToFile:MFCameraAccessStatePath atomically:YES];
     if(written)last=scope;
-    NSLog(@"[MeiFlow] camera-scope-published generation=%lu entries=%lu enabled=%d written=%d",(unsigned long)generation,(unsigned long)entries.count,enabled,written);
+    NSLog(@"[MeiFlow] camera-scope-published generation=%lu entries=%lu enabled=%d written=%d hintStatus=%u",(unsigned long)generation,(unsigned long)entries.count,enabled,written,hintStatus);
 }
 // Media service and SpringBoard can have different RootHide filesystem views.
 // The live state comes from the local server port, not a path.
++ (BOOL)scopeMayGrant {
+    static int token=NOTIFY_TOKEN_INVALID;static uint32_t registration=UINT32_MAX;static dispatch_once_t once;
+    dispatch_once(&once,^{registration=notify_register_check(MF_NOTIFY_CAMERA_SCOPE_HINT,&token);
+        NSLog(@"[MeiFlow] camera-scope-hint registration=%u",registration);});
+    if(registration!=NOTIFY_STATUS_OK)return YES;
+    uint64_t state=0;
+    return notify_get_state(token,&state)!=NOTIFY_STATUS_OK || state!=0;
+}
 + (NSDictionary *)readState {
-    NSLog(@"[MeiFlow] camera-transport-stage state-read-entry");
+    MFVerboseLog(@"[MeiFlow] camera-transport-stage state-read-entry");
     return [MFInterprocessBridgeCore copyCameraAccessStateForClient];
 }
 + (BOOL)ownerIsAlive:(NSDictionary *)state {

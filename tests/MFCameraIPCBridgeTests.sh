@@ -27,7 +27,16 @@ int main(void){@autoreleasepool{
  unavailable=YES;assert([MFCameraAccessState readState]==nil&&"no stale cached/file grant after server disappears");
  assert(![MFCameraAccessState ownerIsAlive:state]&&"file state alone cannot prove a live publisher");
  assert(!MFBridgeLatestForegroundState&&!MFBridgeLatestKeyboardState&&!MFBridgeContentLayouts);
- puts("PASS camera IPC: live provider, revoke, server disappearance, no filesystem fallback or unrelated state mutation");
+ [MFCameraAccessState publishEntries:@[@{@"bundle":@"camera",@"role":@"lightweight"}] enabled:YES];
+ assert([MFCameraAccessState scopeMayGrant]&&"a scope that grants sets a nonzero hint");
+ [MFCameraAccessState publishEntries:@[] enabled:YES];
+ assert(![MFCameraAccessState scopeMayGrant]&&"an empty scope clears the hint");
+ [MFCameraAccessState publishEntries:@[@{@"bundle":@"camera",@"role":@"mini"}] enabled:NO];
+ assert(![MFCameraAccessState scopeMayGrant]&&"a disabled scope grants nobody");
+ [MFCameraAccessState publishEntries:@[@{@"bundle":@"camera",@"role":@"mini"}] enabled:YES];
+ assert([MFCameraAccessState scopeMayGrant]);
+ [MFCameraAccessState publishEntries:@[] enabled:NO];
+ puts("PASS camera IPC: live provider, revoke, server disappearance, no filesystem fallback or unrelated state mutation, scope hint follows publication");
 }}
 EOF
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT" "$MF_TMP/test.m" -o "$MF_TMP/test"

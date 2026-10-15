@@ -15,10 +15,11 @@ out.write_text(r'''#import <Foundation/Foundation.h>
 #import "Runtime/MFCameraAccessState.h"
 #include <assert.h>
 #include <math.h>
-static NSDictionary *testState;static BOOL ownerAlive=YES,originalValue;static NSUInteger originalCalls,hooks;
+static NSDictionary *testState;static BOOL ownerAlive=YES,originalValue,mayGrant=YES;static NSUInteger originalCalls,hooks,stateReads;
 @implementation MFCameraAccessState
 + (void)registerSpringBoardProvider{}
-+ (NSDictionary*)readState{return testState;}
++ (NSDictionary*)readState{stateReads++;return testState;}
++ (BOOL)scopeMayGrant{return mayGrant;}
 + (BOOL)ownerIsAlive:(NSDictionary*)s{(void)s;return ownerAlive;}
 + (void)publishEntries:(NSArray*)e enabled:(BOOL)b{(void)e;(void)b;}
 @end
@@ -53,7 +54,11 @@ int main(void){@autoreleasepool{
  c.avconferenceClientApplicationIDs=@[@"owned"];assert([c hasBackgroundCameraAccess]);ownerAlive=NO;assert(![c hasBackgroundCameraAccess]);ownerAlive=YES;
  FigCaptureClientApplicationStateMonitorClient *a=[FigCaptureClientApplicationStateMonitorClient new];a.applicationID=@"owned";assert([a hasBackgroundCameraAccess]);
  testState=@{@"version":@1,@"enabled":@NO,@"entries":@[]};assert(![a hasBackgroundCameraAccess]);
- puts("PASS media hooks: native boolean ABI, own App/host aliases only, original result preserved for unrelated/revoked/dead scopes");
+ testState=@{@"version":@1,@"enabled":@YES,@"entries":@[@{@"bundle":@"owned",@"role":@"lightweight"}]};
+ NSUInteger reads=stateReads,calls=originalCalls;mayGrant=NO;
+ assert(![a hasBackgroundCameraAccess]&&stateReads==reads&&originalCalls==calls+1&&"an empty published scope answers without the live request, through the original");
+ mayGrant=YES;assert([a hasBackgroundCameraAccess]&&stateReads==reads+1&&"a scope that may grant still asks SpringBoard live");
+ puts("PASS media hooks: native boolean ABI, own App/host aliases only, original result preserved for unrelated/revoked/dead scopes, empty-scope shortcut skips the request");
 }}
 ''')
 PY

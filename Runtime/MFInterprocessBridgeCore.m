@@ -2,6 +2,7 @@
 #import "MFConstants.h"
 #import "MFContentLayout.h"
 #import "MFSandboxProfile.h"
+#import "MFVerboseLogging.h"
 
 #import <dlfcn.h>
 #include <math.h>
@@ -1221,14 +1222,14 @@ static void MFBridgeForegroundRefreshDarwinCallback(
     @synchronized(self){MFBridgeCameraStateProvider=[provider copy];}
 }
 + (NSDictionary *)copyCameraAccessStateForClient {
-    NSLog(@"[MeiFlow] camera-transport-stage copy-entry");
+    MFVerboseLog(@"[MeiFlow] camera-transport-stage copy-entry");
     if(!MFBridgeEnsureClientProfileApplied())return nil;
-    NSLog(@"[MeiFlow] camera-transport-stage profile-ready");
+    MFVerboseLog(@"[MeiFlow] camera-transport-stage profile-ready");
     CFMessagePortRef port=CFMessagePortCreateRemote(kCFAllocatorDefault,MFBridgePortName);
-    NSLog(@"[MeiFlow] camera-transport-stage port-return available=%d",port!=NULL);if(!port)return nil;
+    MFVerboseLog(@"[MeiFlow] camera-transport-stage port-return available=%d",port!=NULL);if(!port)return nil;
     CFDataRef reply=NULL;
     SInt32 status=CFMessagePortSendRequest(port,MFBridgeCameraAccessStateMessageID,NULL,.10,.10,kCFRunLoopDefaultMode,&reply);
-    NSLog(@"[MeiFlow] camera-transport-stage reply status=%d present=%d",(int)status,reply!=NULL);
+    MFVerboseLog(@"[MeiFlow] camera-transport-stage reply status=%d present=%d",(int)status,reply!=NULL);
     CFRelease(port);
     if(status!=kCFMessagePortSuccess||!reply){if(reply)CFRelease(reply);return nil;}
     NSData *data=CFBridgingRelease(reply);if(data.length>16384)return nil;

@@ -2,6 +2,9 @@
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
 #include <assert.h>
+// Compiled before the Darwin-observer fakes below: the verbose-log switch
+// registers its own observer, which must not take the fake's single slot.
+#import "Runtime/MFVerboseLogging.h"
 
 static BOOL MFTestPortAvailable;
 static SInt32 MFTestSendStatus;

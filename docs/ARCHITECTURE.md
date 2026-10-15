@@ -249,7 +249,7 @@ App          MFForegroundBarrageClient 拉取 → 前台活跃 + SpringBoard 资
 
 ### 8.2 相机
 
-SpringBoard 在小窗角色变化时发布允许的 bundle（轻量 / Mini，以及 30 秒内的 opening，最多 3 个）。`mediaserverd` 中 `MFCameraDaemon` 替换 `FigCaptureClient{Session,ApplicationState}MonitorClient hasBackgroundCameraAccess`：每次调用都同步 IPC 询问 SpringBoard（发 / 收超时各 0.1 秒），允许则返回 YES，否则走原实现。
+SpringBoard 在小窗角色变化时发布允许的 bundle（轻量 / Mini，以及 30 秒内的 opening，最多 3 个）。`mediaserverd` 中 `MFCameraDaemon` 替换 `FigCaptureClient{Session,ApplicationState}MonitorClient hasBackgroundCameraAccess`：先读 SpringBoard 发布名单时一并设置的 notify(3) 状态 `com.xcode.meiflow.camera-scope`（名单可授权时为非零 generation，否则为 0）。为 0 时直接走原实现，不发请求；非零或读不到时，像以前一样同步 IPC 询问 SpringBoard（发 / 收超时各 0.1 秒），回复 0.5 秒内有效且 SpringBoard 存活才允许，否则走原实现。
 
 ### 8.3 外部应用打开
 

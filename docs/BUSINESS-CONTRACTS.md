@@ -134,7 +134,7 @@
 
 处于轻量或 Mini（以及打开过程中 30 秒内）的小窗 App，在设备解锁、小窗开关开启、Switcher 未遮挡时，可以在“非前台”状态下继续使用相机。贴边隐藏和全屏保留状态不在名单内。最多同时 3 个 bundle。
 
-偏差：`mediaserverd` 中的检查对所有相机客户端都同步询问 SpringBoard（B1）。
+没有小窗时（SpringBoard 发布的名单为空或功能关闭），`mediaserverd` 只读一个 notify 状态值就交还系统原判断，不再向 SpringBoard 发请求；有小窗时仍每次实时询问，SpringBoard 不在则不授权（407 起，审查 B1）。
 
 ## 9. 下沉键盘
 
