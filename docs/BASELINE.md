@@ -15,6 +15,8 @@
 | 403 source SHA-256（对照） | `71e4d3b004bcfebb9617b29beb487abbb1af0c0abe3d3bec5e689fe92455c721`（454 个文件） | 同上 |
 | 391 source SHA-256（对照） | `ffbfe0899c1b8c8abfffee9ee6d30a844a4a1a75ea7d7a9e8863ad797f8229b1`（453 个文件） | 同上，对 `git archive 7f9e8e8` 计算 |
 
+设备验收：2026-10-15 用户确认 `0.8.8-409` 包功能验收通过（未附日志对时）。
+
 deb SHA 与 loaded UUID 不进仓库：deb SHA 用 `shasum -a 256 packages/*.deb` 复算，loaded UUID 以安装后诊断服务的 identity 报告（`com.xcode.meiflow.diagnostics.identity-request`）为准。
 
 ## 构建统计（404；之后各包只改了少量文件，见 DEVELOPMENT“审查后已提交”）
