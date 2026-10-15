@@ -30,39 +30,116 @@
 #import "Runtime/MFAppLifecycleDiagnostics.h"
 #import "Runtime/MFSystemPresentationDiagnostics.h"
 #import "Barrage/MFAppSceneStatePublisher.h"
+#import "Barrage/MFBarrageComposer.h"
+#import "Barrage/MFBarrageCoalescer.h"
+#import "Barrage/MFBarragePreferences.h"
 #import "SmallWindow/Interaction/MFNotificationSmallWindowController.h"
 
 static NSSet<NSString *> *MFTargetSectionIDs;
 static NSDate *MFLoadedAt;
-static CFStringRef const MFPreferencesDomain = CFSTR(MF_PREFERENCES_DOMAIN);
 
-static NSDictionary<NSString *, id> *MFBarrageConfigurationSnapshot(void) {
-    CFPreferencesAppSynchronize(MFPreferencesDomain);
-    NSArray<NSString *> *keys = @[
-        @"BarrageLaneCount",
-        @"BarrageSpeedMode",
-        @"BarrageColorMode",
-        @"BarrageHeightPercent",
-        @"BarrageMaximumCharacters",
-        @"BarrageMaximumWidthRatio",
-        @"BarrageDisplayFormat"
-    ];
-    NSMutableDictionary<NSString *, id> *configuration = [NSMutableDictionary dictionary];
-    for (NSString *key in keys) {
-        CFPropertyListRef value = CFPreferencesCopyAppValue(
-            (__bridge CFStringRef)key,
-            MFPreferencesDomain
-        );
-        if (value == NULL) {
-            continue;
-        }
-        id bridgedValue = CFBridgingRelease(value);
-        if ([bridgedValue isKindOfClass:NSString.class] ||
-            [bridgedValue isKindOfClass:NSNumber.class]) {
-            configuration[key] = bridgedValue;
+// The App's own "Show Previews" (BBSectionInfo showsMessagePreview) when
+// BulletinBoard exposes it with the expected ABI; previews are assumed
+// allowed otherwise, and the route is logged once.
+// The names BulletinBoard gives the section-info accessor and the preview
+// flag differ between iOS releases; every candidate is checked by type
+// encoding before it is called, and the route taken is logged.
+static id MFBulletinSectionInfo(BBServer *server, NSString *sectionID, NSString **routeOut) {
+    if (server == nil || sectionID == nil) {
+        if (routeOut) *routeOut = @"no-server";
+        return nil;
+    }
+    Class serverClass = [server class];
+    // iOS 17.1.1 BBServer (probed on the test device): _sectionInfoForSectionID:effective:,
+    // _sectionInfoForSectionID:, ivar _sectionInfoByID. The effective info resolves a
+    // per-App "default" preview setting against the global one, so it comes first.
+    SEL effectiveSelector = sel_registerName("_sectionInfoForSectionID:effective:");
+    Method effectiveMethod = class_getInstanceMethod(serverClass, effectiveSelector);
+    const char *effectiveTypes = effectiveMethod == NULL ? NULL : method_getTypeEncoding(effectiveMethod);
+    if (effectiveTypes != NULL && (strcmp(effectiveTypes, "@28@0:8@16B24") == 0 || strcmp(effectiveTypes, "@28@0:8@16c24") == 0)) {
+        id info = ((id (*)(id, SEL, id, BOOL))objc_msgSend)(server, effectiveSelector, sectionID, YES);
+        if (info != nil) {
+            if (routeOut) *routeOut = @"effective";
+            return info;
         }
     }
-    return [configuration copy];
+    static const char *const singleArgSelectors[] = {
+        "_sectionInfoForSectionID:", "sectionInfoForSectionID:", "_effectiveSectionInfoForSectionID:",
+    };
+    for (size_t index = 0; index < sizeof(singleArgSelectors) / sizeof(singleArgSelectors[0]); index++) {
+        SEL selector = sel_registerName(singleArgSelectors[index]);
+        Method method = class_getInstanceMethod(serverClass, selector);
+        if (method == NULL || strcmp(method_getTypeEncoding(method), "@24@0:8@16") != 0) continue;
+        id info = ((id (*)(id, SEL, id))objc_msgSend)(server, selector, sectionID);
+        if (info != nil) {
+            if (routeOut) *routeOut = @(singleArgSelectors[index]);
+            return info;
+        }
+    }
+    static const char *const ivarNames[] = { "_sectionInfoByID", "_sectionInfosByID", "_sectionInfoBySectionID" };
+    for (size_t index = 0; index < sizeof(ivarNames) / sizeof(ivarNames[0]); index++) {
+        Ivar ivar = class_getInstanceVariable(serverClass, ivarNames[index]);
+        const char *types = ivar == NULL ? NULL : ivar_getTypeEncoding(ivar);
+        if (types == NULL || types[0] != '@') continue;
+        id table = object_getIvar(server, ivar);
+        if (![table isKindOfClass:NSDictionary.class]) continue;
+        id info = ((NSDictionary *)table)[sectionID];
+        if (info != nil) {
+            if (routeOut) *routeOut = @(ivarNames[index]);
+            return info;
+        }
+    }
+    if (routeOut) *routeOut = @"section-info-unavailable";
+    return nil;
+}
+
+static NSInteger MFSectionInfoContentPreviewSetting(id info) {
+    SEL selector = sel_registerName("contentPreviewSetting");
+    Method method = info == nil ? NULL : class_getInstanceMethod([info class], selector);
+    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
+    if (types == NULL || (strcmp(types, "q16@0:8") != 0 && strcmp(types, "i16@0:8") != 0)) return -1;
+    return ((NSInteger (*)(id, SEL))objc_msgSend)(info, selector);
+}
+
+static BOOL MFSectionInfoShowsPreview(id info, NSString **routeOut) {
+    SEL previewSelector = sel_registerName("showsMessagePreview");
+    Method previewMethod = info == nil ? NULL : class_getInstanceMethod([info class], previewSelector);
+    const char *types = previewMethod == NULL ? NULL : method_getTypeEncoding(previewMethod);
+    if (types != NULL && (strcmp(types, "B16@0:8") == 0 || strcmp(types, "c16@0:8") == 0)) {
+        if (routeOut) *routeOut = @"showsMessagePreview";
+        return ((BOOL (*)(id, SEL))objc_msgSend)(info, previewSelector);
+    }
+    SEL settingsSelector = sel_registerName("sectionInfoSettings");
+    Method settingsMethod = info == nil ? NULL : class_getInstanceMethod([info class], settingsSelector);
+    if (settingsMethod != NULL && strcmp(method_getTypeEncoding(settingsMethod), "@16@0:8") == 0) {
+        id settings = ((id (*)(id, SEL))objc_msgSend)(info, settingsSelector);
+        Method nested = settings == nil ? NULL : class_getInstanceMethod([settings class], previewSelector);
+        const char *nestedTypes = nested == NULL ? NULL : method_getTypeEncoding(nested);
+        if (nestedTypes != NULL && (strcmp(nestedTypes, "B16@0:8") == 0 || strcmp(nestedTypes, "c16@0:8") == 0)) {
+            if (routeOut) *routeOut = @"sectionInfoSettings.showsMessagePreview";
+            return ((BOOL (*)(id, SEL))objc_msgSend)(settings, previewSelector);
+        }
+    }
+    if (routeOut) *routeOut = @"preview-getter-unavailable";
+    return YES;
+}
+
+// The route names the section-info source and the preview getter, then the
+// content preview setting as a number (-1 when unreadable).
+static BOOL MFBulletinSectionShowsPreview(BBServer *server, NSString *sectionID, NSString **routeOut) {
+    NSString *infoRoute = @"";
+    id info = MFBulletinSectionInfo(server, sectionID, &infoRoute);
+    if (info == nil) {
+        if (routeOut) *routeOut = infoRoute;
+        return YES;
+    }
+    NSString *previewRoute = @"";
+    BOOL shows = MFSectionInfoShowsPreview(info, &previewRoute);
+    if (routeOut) {
+        *routeOut = [NSString stringWithFormat:@"%@/%@/setting=%ld", infoRoute, previewRoute,
+                     (long)MFSectionInfoContentPreviewSetting(info)];
+    }
+    return shows;
 }
 
 static NSString *MFSingleLine(NSString *value) {
@@ -88,9 +165,85 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
         ![bundleIdentifier hasPrefix:@"com.apple."];
 }
 
- static void MFLogBulletin(BBBulletin *bulletin, unsigned long long destinations) {
+// Burst coalescing: a sender's first notification publishes at once, the
+// ones inside the window become one summary; an App that published four
+// barrages inside the window summarizes further senders as a whole.
+static const NSTimeInterval MFBarrageCoalesceWindowSeconds = 2.5;
+static const NSUInteger MFBarrageMaximumSendersPerWindow = 4;
+
+// The preview permission seen with each App's latest notification, read by a
+// summary that publishes later, off BBServer's queue.
+static NSMutableDictionary<NSString *, NSNumber *> *MFBarragePreviewBySection(void) {
+    static NSMutableDictionary<NSString *, NSNumber *> *previews;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ previews = [NSMutableDictionary dictionary]; });
+    return previews;
+}
+
+static void MFPublishBarrageSummary(NSString *sectionID, NSString *sender, NSUInteger count,
+                                    NSString *latestDisplayLine, NSString *latestPrivateLine, NSDate *latestDate) {
+    MFBarragePreferences *preferences = MFBarragePreferences.sharedPreferences;
+    if (!preferences.enabled || ![preferences sourceEnabledForSectionIdentifier:sectionID]) {
+        NSLog(@"[MeiFlow] barrage event=summary-skip section=%@ count=%lu reason=%@", sectionID,
+              (unsigned long)count, preferences.enabled ? @"source-off" : @"disabled");
+        return;
+    }
+    BOOL previewAllowed = YES;
+    @synchronized (MFBarragePreviewBySection()) {
+        NSNumber *cached = MFBarragePreviewBySection()[sectionID];
+        if (cached != nil) previewAllowed = cached.boolValue;
+    }
+    NSString *appDisplayName = MFDisplayNameForSectionIdentifier(sectionID);
+    // A lone follow-up shows its own line; two or more become a count.
+    BOOL single = count == 1 && latestDisplayLine.length > 0;
+    NSString *displayLine = single ? latestDisplayLine
+        : MFBarrageComposeSummaryLine(appDisplayName, sender, count, preferences.displayFormat,
+                                      previewAllowed, preferences.maximumCharacters);
+    NSString *privateLine = single && latestPrivateLine.length > 0 ? latestPrivateLine
+        : MFBarragePrivateLineWithCount(appDisplayName, count);
+    NSDate *now = [NSDate date];
+    NSString *eventIdentifier = [NSString stringWithFormat:@"%@/summary/%0.0f", sectionID,
+                                 floor(now.timeIntervalSince1970 * 1000.0)];
+    NSLog(@"[MeiFlow] barrage event=summary section=%@ count=%lu senderShown=%d single=%d lineChars=%lu latestAgeMilliseconds=%.0f",
+          sectionID, (unsigned long)count, (int)(sender.length > 0), (int)single, (unsigned long)displayLine.length,
+          latestDate != nil ? [now timeIntervalSinceDate:latestDate] * 1000.0 : 0.0);
+    [MFBarrageEventBridge publishEvent:@{
+        @"eventIdentifier": eventIdentifier,
+        @"sectionIdentifier": sectionID,
+        @"appDisplayName": appDisplayName,
+        @"displayLine": displayLine,
+        @"privateLine": privateLine,
+        @"date": now,
+        @"barrageConfiguration": [preferences renderingConfiguration]
+    }];
+}
+
+static MFBarrageCoalescer *MFBarrageCoalescerShared(void) {
+    static MFBarrageCoalescer *shared;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dispatch_queue_t queue = dispatch_queue_create("com.xcode.meiflow.barrage-coalescer", DISPATCH_QUEUE_SERIAL);
+        shared = [[MFBarrageCoalescer alloc] initWithWindow:MFBarrageCoalesceWindowSeconds
+                                   maximumSendersPerWindow:MFBarrageMaximumSendersPerWindow
+                                                     queue:queue
+                                              flushHandler:^(NSString *sectionID, NSString *sender, NSUInteger count,
+                                                             NSString *latestDisplayLine, NSString *latestPrivateLine,
+                                                             NSDate *latestDate) {
+            MFPublishBarrageSummary(sectionID, sender, count, latestDisplayLine, latestPrivateLine, latestDate);
+        }];
+    });
+    return shared;
+}
+
+static void MFLogBulletin(BBServer *server, BBBulletin *bulletin, unsigned long long destinations) {
     NSString *sectionID = bulletin.sectionID;
     if (![MFTargetSectionIDs containsObject:sectionID]) {
+        return;
+    }
+    MFBarragePreferences *preferences = MFBarragePreferences.sharedPreferences;
+    if (!preferences.enabled || ![preferences sourceEnabledForSectionIdentifier:sectionID]) {
+        NSLog(@"[MeiFlow] barrage event=skip bulletinID=%@ reason=%@ section=%@",
+              MFSingleLine(bulletin.bulletinID), preferences.enabled ? @"source-off" : @"disabled", sectionID);
         return;
     }
 
@@ -122,22 +275,40 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
             sectionID, publicationDate);
     }
 
-    MFNotificationEvent *event = [[MFNotificationEvent alloc]
-        initWithEventIdentifier:eventIdentifier
-        sectionIdentifier:sectionID
-        appDisplayName:MFDisplayNameForSectionIdentifier(sectionID)
-        title:bulletin.title
-        message:bulletin.message
-        date:publicationDate];
-    NSDictionary<NSString *, id> *configuration = MFBarrageConfigurationSnapshot();
+    // SpringBoard composes the one line the App will show; the title and
+    // message themselves never leave this process.
+    NSString *previewRoute = @"";
+    BOOL previewAllowed = MFBulletinSectionShowsPreview(server, sectionID, &previewRoute);
+    NSString *appDisplayName = MFDisplayNameForSectionIdentifier(sectionID);
+    NSString *displayLine = MFBarrageComposeLine(appDisplayName, bulletin.title, bulletin.message,
+                                                 preferences.displayFormat, previewAllowed,
+                                                 preferences.maximumCharacters);
+    NSString *privateLine = MFBarragePrivateLine(appDisplayName);
+    NSLog(@"[MeiFlow] barrage event=compose bulletinID=%@ section=%@ format=%@ previewAllowed=%d previewRoute=%@ lineChars=%lu",
+          MFSingleLine(eventIdentifier), sectionID, MFBarrageDisplayFormatName(preferences.displayFormat),
+          previewAllowed, previewRoute, (unsigned long)displayLine.length);
+    @synchronized (MFBarragePreviewBySection()) {
+        MFBarragePreviewBySection()[sectionID] = @(previewAllowed);
+    }
+    NSString *sender = [MFSingleLine(bulletin.title)
+        stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (![MFBarrageCoalescerShared() admitSectionIdentifier:sectionID
+                                                    sender:sender.length > 0 ? sender : appDisplayName
+                                               displayLine:displayLine
+                                               privateLine:privateLine
+                                                      date:[NSDate date]]) {
+        NSLog(@"[MeiFlow] barrage event=coalesce bulletinID=%@ section=%@ pending=%lu",
+              MFSingleLine(eventIdentifier), sectionID, (unsigned long)MFBarrageCoalescerShared().pendingCount);
+        return;
+    }
     [MFBarrageEventBridge publishEvent:@{
-        @"eventIdentifier": event.eventIdentifier,
-        @"sectionIdentifier": event.sectionIdentifier,
-        @"appDisplayName": event.appDisplayName,
-        @"title": event.title,
-        @"message": event.message,
-        @"date": event.date,
-        @"barrageConfiguration": configuration
+        @"eventIdentifier": eventIdentifier,
+        @"sectionIdentifier": sectionID,
+        @"appDisplayName": appDisplayName,
+        @"displayLine": displayLine,
+        @"privateLine": privateLine,
+        @"date": publicationDate ?: [NSDate date],
+        @"barrageConfiguration": [preferences renderingConfiguration]
     }];
 }
 
@@ -187,7 +358,7 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
     [[MFNotificationSmallWindowController sharedController]
         observePublishedBulletin:bulletin
         sectionIdentifier:bulletin.sectionID];
-    MFLogBulletin(bulletin, destinations);
+    MFLogBulletin(self, bulletin, destinations);
 }
 
 %end
@@ -332,6 +503,9 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
         [MFExternalApplicationDiagnostics installHooksIfNeeded];
         MFLoadedAt = [NSDate date];
         MFTargetSectionIDs = MFMonitoredSectionIdentifiers();
+        // Loads the cache and starts observing the settings page's change notice.
+        (void)MFBarragePreferences.sharedPreferences;
+    (void)MFBarrageCoalescerShared();
         [MFBarrageEventBridge startSpringBoardServer];
         [MFBarrageEventBridge setFullscreenEligibilityProvider:^BOOL(NSString *bundle) {
             return [[MFSmallWindowService sharedService] allowsFullscreenBarrageForBundleIdentifier:bundle];

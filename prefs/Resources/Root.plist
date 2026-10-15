@@ -12,7 +12,65 @@
             <key>label</key>
             <string>弹幕通知</string>
             <key>footerText</key>
-            <string>调整横屏弹幕的轨道、速度、颜色与垂直位置；修改从下一条弹幕开始生效。</string>
+            <string>通知弹幕只出现在横屏全屏 App 中。显示内容“跟随系统”时，该 App 关闭“显示预览”则只显示应用名；录屏或投屏时同样只显示应用名。修改从下一条弹幕开始生效。</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>通知弹幕</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>BarrageEnabled</string>
+            <key>default</key>
+            <true/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSLinkListCell</string>
+            <key>label</key>
+            <string>显示内容</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>BarrageDisplayFormat</string>
+            <key>default</key>
+            <string>follow-system</string>
+            <key>detail</key>
+            <string>PSListItemsController</string>
+            <key>validValues</key>
+            <array>
+                <string>follow-system</string>
+                <string>full</string>
+                <string>sender-only</string>
+                <string>app-only</string>
+            </array>
+            <key>validTitles</key>
+            <array>
+                <string>跟随系统</string>
+                <string>完整</string>
+                <string>仅发送者</string>
+                <string>仅应用名</string>
+            </array>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>录屏 / 投屏时隐藏内容</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>BarrageHideWhenCaptured</string>
+            <key>default</key>
+            <true/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -116,6 +174,70 @@
             <key>max</key>
             <integer>70</integer>
             <key>showValue</key>
+            <true/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>label</key>
+            <string>弹幕来源</string>
+            <key>footerText</key>
+            <string>关闭的来源不再产生弹幕；通知本身不受影响。</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>微信</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>BarrageSource.com.tencent.xin</string>
+            <key>default</key>
+            <true/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>QQ</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>BarrageSource.com.tencent.mqq</string>
+            <key>default</key>
+            <true/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>抖音</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>BarrageSource.com.ss.iphone.ugc.Aweme</string>
+            <key>default</key>
+            <true/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>抖音极速版</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>BarrageSource.com.ss.iphone.ugc.aweme.lite</string>
+            <key>default</key>
             <true/>
             <key>PostNotification</key>
             <string>com.xcode.meiflow/preferences.changed</string>

@@ -639,4 +639,5 @@ sh "$MF_TEST_DIR/run_transition_geometry.sh"
 sh "$MF_TEST_DIR/MFFactoryResetTests.sh"
 
 sh "$MF_TEST_DIR/MFNativeHomeHandoffTests.sh"
+sh "$MF_TEST_DIR/MFBarrageComposerTests.sh"
 sh "$MF_TEST_DIR/MFDiagnosticCaptureTests.sh"

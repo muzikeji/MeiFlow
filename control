@@ -1,6 +1,6 @@
 Package: com.xcode.meiflow
 Name: MeiFlow (魅流)
-Version: 0.8.8-386
+Version: 0.8.8-390
 Architecture: iphoneos-arm64e
 Description: Flyme-inspired notification barrage and interactive real app small windows for Relaxin RootHide.
 Maintainer: 张小生

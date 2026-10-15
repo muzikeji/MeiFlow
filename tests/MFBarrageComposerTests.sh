@@ -1,0 +1,131 @@
+#!/bin/sh
+# The barrage line is composed in SpringBoard from the display format and the
+# App's preview permission; the cached preferences drive the switch, the
+# sources and the rendering configuration.
+set -eu
+MF_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+MF_TMP=$(mktemp -d /private/tmp/mf-barrage-composer.XXXXXX)
+trap 'rm -rf "$MF_TMP"' EXIT HUP INT TERM
+cat > "$MF_TMP/test.m" <<'EOF'
+#import <Foundation/Foundation.h>
+#include <assert.h>
+#import "MFBarrageComposer.h"
+#import "MFBarragePreferences.h"
+#import "MFBarrageCoalescer.h"
+static void eq(NSString *a, NSString *b) { if (![a isEqualToString:b]) { NSLog(@"got %@ want %@", a, b); abort(); } }
+int main(void) { @autoreleasepool {
+    // Formats.
+    eq(MFBarrageComposeLine(@"微信", @"张三", @"晚上吃饭吗", MFBarrageDisplayFormatFull, NO, 80), @"微信 · 张三：晚上吃饭吗");
+    eq(MFBarrageComposeLine(@"微信", @"张三", @"晚上吃饭吗", MFBarrageDisplayFormatSenderMessage, NO, 80), @"张三：晚上吃饭吗");
+    eq(MFBarrageComposeLine(@"微信", @"张三", @"晚上吃饭吗", MFBarrageDisplayFormatMessageOnly, NO, 80), @"晚上吃饭吗");
+    eq(MFBarrageComposeLine(@"微信", @"张三", @"晚上吃饭吗", MFBarrageDisplayFormatSenderOnly, NO, 80), @"微信 · 张三");
+    eq(MFBarrageComposeLine(@"微信", @"张三", @"晚上吃饭吗", MFBarrageDisplayFormatAppOnly, YES, 80), @"微信 · 新消息");
+    // Follow the system: previews allowed -> full, refused -> the App only.
+    eq(MFBarrageComposeLine(@"QQ", @"李四", @"收到", MFBarrageDisplayFormatFollowSystem, YES, 80), @"QQ · 李四：收到");
+    eq(MFBarrageComposeLine(@"QQ", @"李四", @"收到", MFBarrageDisplayFormatFollowSystem, NO, 80), @"QQ · 新消息");
+    // Missing pieces fall back; newlines flatten; truncation keeps composed characters.
+    eq(MFBarrageComposeLine(@"抖音", nil, nil, MFBarrageDisplayFormatFull, YES, 80), @"抖音 · 抖音");
+    eq(MFBarrageComposeLine(@"抖音", @"", @"第一行\n第二行", MFBarrageDisplayFormatMessageOnly, YES, 80), @"第一行 第二行");
+    eq(MFBarrageComposeLine(@"微信", @"张三", @"一二三四五六七八九十", MFBarrageDisplayFormatMessageOnly, YES, 20), @"一二三四五六七八九十");
+    eq(MFBarrageComposeLine(@"微信", @"张三", @"一二三四五六七八九十", MFBarrageDisplayFormatMessageOnly, YES, 4), @"一二三四…");
+    eq(MFBarragePrivateLine(@""), @"新消息 · 新消息");
+    assert(MFBarrageDisplayFormatFromPreference(nil) == MFBarrageDisplayFormatFollowSystem);
+    assert(MFBarrageDisplayFormatFromPreference(@"app-sender-message") == MFBarrageDisplayFormatFull);
+    assert(MFBarrageDisplayFormatFromPreference(@"message-only") == MFBarrageDisplayFormatMessageOnly);
+    assert(MFBarrageClampedMaximumCharacters(nil) == 80 && MFBarrageClampedMaximumCharacters(@5) == 20 &&
+           MFBarrageClampedMaximumCharacters(@999) == 160 && MFBarrageClampedMaximumCharacters(@"abc") == 80);
+
+    // Preferences: defaults, then every key read from the domain, then a reload.
+    NSString *domain = [NSString stringWithFormat:@"com.xcode.meiflow.tests.barrage.%d", getpid()];
+    CFStringRef cfDomain = (__bridge CFStringRef)domain;
+    MFBarragePreferences *preferences = [[MFBarragePreferences alloc] initWithDomain:domain];
+    assert(preferences.enabled && preferences.hidesWhenCaptured && preferences.maximumCharacters == 80 &&
+           preferences.displayFormat == MFBarrageDisplayFormatFollowSystem &&
+           [preferences sourceEnabledForSectionIdentifier:@"com.tencent.xin"] &&
+           ![preferences sourceEnabledForSectionIdentifier:@""]);
+    assert([preferences.renderingConfiguration[@"BarrageHideWhenCaptured"] boolValue] &&
+           preferences.renderingConfiguration[@"BarrageLaneCount"] == nil);
+    CFPreferencesSetAppValue(CFSTR("BarrageEnabled"), kCFBooleanFalse, cfDomain);
+    CFPreferencesSetAppValue(CFSTR("BarrageHideWhenCaptured"), kCFBooleanFalse, cfDomain);
+    CFPreferencesSetAppValue(CFSTR("BarrageDisplayFormat"), CFSTR("sender-only"), cfDomain);
+    CFPreferencesSetAppValue(CFSTR("BarrageMaximumCharacters"), (__bridge CFNumberRef)@120, cfDomain);
+    CFPreferencesSetAppValue(CFSTR("BarrageLaneCount"), (__bridge CFNumberRef)@3, cfDomain);
+    CFPreferencesSetAppValue(CFSTR("BarrageSource.com.tencent.xin"), kCFBooleanFalse, cfDomain);
+    CFPreferencesSetAppValue(CFSTR("SmallWindowEnabled"), kCFBooleanFalse, cfDomain);
+    CFPreferencesAppSynchronize(cfDomain);
+    // Not yet reloaded: the cache answers from before.
+    assert(preferences.enabled && preferences.reloadCount == 1);
+    [preferences reload];
+    assert(!preferences.enabled && !preferences.hidesWhenCaptured && preferences.reloadCount == 2 &&
+           preferences.displayFormat == MFBarrageDisplayFormatSenderOnly && preferences.maximumCharacters == 120 &&
+           ![preferences sourceEnabledForSectionIdentifier:@"com.tencent.xin"] &&
+           [preferences sourceEnabledForSectionIdentifier:@"com.tencent.mqq"]);
+    NSDictionary *rendering = preferences.renderingConfiguration;
+    assert([rendering[@"BarrageLaneCount"] integerValue] == 3 && [rendering[@"BarrageMaximumCharacters"] integerValue] == 120 &&
+           ![rendering[@"BarrageHideWhenCaptured"] boolValue] && rendering[@"BarrageEnabled"] == nil &&
+           rendering[@"SmallWindowEnabled"] == nil && rendering[@"BarrageSource.com.tencent.xin"] == nil);
+    for (NSString *key in @[@"BarrageEnabled", @"BarrageHideWhenCaptured", @"BarrageDisplayFormat", @"BarrageMaximumCharacters",
+                            @"BarrageLaneCount", @"BarrageSource.com.tencent.xin", @"SmallWindowEnabled"]) {
+        CFPreferencesSetAppValue((__bridge CFStringRef)key, NULL, cfDomain);
+    }
+    CFPreferencesAppSynchronize(cfDomain);
+
+    // Summaries.
+    eq(MFBarrageComposeSummaryLine(@"微信", @"张三", 3, MFBarrageDisplayFormatFull, YES, 80), @"微信 · 张三 · 3 条新消息");
+    eq(MFBarrageComposeSummaryLine(@"微信", @"张三", 3, MFBarrageDisplayFormatFollowSystem, YES, 80), @"微信 · 张三 · 3 条新消息");
+    eq(MFBarrageComposeSummaryLine(@"微信", @"张三", 3, MFBarrageDisplayFormatFollowSystem, NO, 80), @"微信 · 3 条新消息");
+    eq(MFBarrageComposeSummaryLine(@"微信", @"张三", 2, MFBarrageDisplayFormatSenderMessage, YES, 80), @"张三 · 2 条新消息");
+    eq(MFBarrageComposeSummaryLine(@"微信", @"", 5, MFBarrageDisplayFormatFull, YES, 80), @"微信 · 5 条新消息");
+    eq(MFBarragePrivateLineWithCount(@"微信", 1), @"微信 · 新消息");
+    eq(MFBarragePrivateLineWithCount(@"微信", 4), @"微信 · 4 条新消息");
+
+    // Coalescing: a sender's first publishes, the followers wait for the window.
+    NSMutableArray<NSString *> *flushes = [NSMutableArray array];
+    MFBarrageCoalescer *coalescer = [[MFBarrageCoalescer alloc] initWithWindow:2.5 maximumSendersPerWindow:4 queue:nil
+        flushHandler:^(NSString *section, NSString *sender, NSUInteger count, NSString *line, NSString *privateLine, NSDate *date) {
+            (void)privateLine; (void)date;
+            [flushes addObject:[NSString stringWithFormat:@"%@|%@|%lu|%@", section, sender, (unsigned long)count, line]];
+        }];
+    NSDate *t0 = [NSDate dateWithTimeIntervalSince1970:1000.0];
+#define ADMIT(sec, who, line, s) [coalescer admitSectionIdentifier:sec sender:who displayLine:line privateLine:@"P" date:[t0 dateByAddingTimeInterval:(s)]]
+    assert(ADMIT(@"wx", @"A", @"a1", 0.0));
+    assert(!ADMIT(@"wx", @"A", @"a2", 0.5));
+    assert(!ADMIT(@"wx", @"A", @"a3", 1.0));
+    assert(ADMIT(@"wx", @"B", @"b1", 0.2));   // another sender is not held back
+    assert(ADMIT(@"qq", @"A", @"q1", 0.3));   // nor another App
+    assert(coalescer.pendingCount == 2);
+    [coalescer flushDueAtDate:[t0 dateByAddingTimeInterval:2.4]];
+    assert(flushes.count == 0);
+    [coalescer flushDueAtDate:[t0 dateByAddingTimeInterval:2.5]];
+    assert(flushes.count == 1 && coalescer.pendingCount == 0);
+    eq(flushes[0], @"wx|A|2|a3");
+    // The summary counts as a publish: the next follower waits another window; a lone one keeps its own line.
+    assert(!ADMIT(@"wx", @"A", @"a4", 2.6));
+    [coalescer flushDueAtDate:[t0 dateByAddingTimeInterval:4.9]];
+    assert(flushes.count == 1);
+    [coalescer flushDueAtDate:[t0 dateByAddingTimeInterval:5.0]];
+    assert(flushes.count == 2);
+    eq(flushes[1], @"wx|A|1|a4");
+    // Past the window the sender publishes directly again.
+    assert(ADMIT(@"wx", @"A", @"a5", 8.0));
+    // App cap: the fifth sender inside a window joins the App summary, due when the oldest publish leaves the window.
+    assert(ADMIT(@"dy", @"S1", @"1", 100.0) && ADMIT(@"dy", @"S2", @"2", 100.1) &&
+           ADMIT(@"dy", @"S3", @"3", 100.2) && ADMIT(@"dy", @"S4", @"4", 100.3));
+    assert(!ADMIT(@"dy", @"S5", @"5", 100.4) && !ADMIT(@"dy", @"S6", @"6", 100.5));
+    assert(!ADMIT(@"dy", @"S1", @"1b", 100.6));   // a known sender inside its window keeps its own summary
+    assert(coalescer.pendingCount == 3);
+    [coalescer flushDueAtDate:[t0 dateByAddingTimeInterval:102.49]];
+    assert(flushes.count == 2);
+    [coalescer flushDueAtDate:[t0 dateByAddingTimeInterval:102.5]];
+    assert(flushes.count == 4);
+    eq(flushes[2], @"dy||2|6");
+    eq(flushes[3], @"dy|S1|1|1b");
+    assert(ADMIT(@"dy", @"S7", @"7", 106.0));   // the burst over, a new sender publishes directly
+#undef ADMIT
+    puts("PASS barrage composer: formats, follow-system preview, fallbacks, truncation, summaries; cached preferences: defaults, keys, reload, rendering subset; coalescer: sender window, lone follow-up, App cap");
+} return 0; }
+EOF
+cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreFoundation \
+    -I "$MF_ROOT/Barrage" -I "$MF_ROOT/Runtime" \
+    "$MF_ROOT/Barrage/MFBarrageComposer.m" "$MF_ROOT/Barrage/MFBarragePreferences.m" "$MF_ROOT/Barrage/MFBarrageCoalescer.m" "$MF_TMP/test.m" -o "$MF_TMP/test"
+"$MF_TMP/test"

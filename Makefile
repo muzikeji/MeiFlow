@@ -34,6 +34,9 @@ MF_RUNTIME_FILES = \
 
 MF_BARRAGE_FILES = \
 	Barrage/MFAppRegistry.m \
+	Barrage/MFBarrageComposer.m \
+	Barrage/MFBarragePreferences.m \
+	Barrage/MFBarrageCoalescer.m \
 	Barrage/MFNotificationEvent.m \
 	Barrage/MFBarrageController.m \
 	Barrage/MFBarrageGeometry.c \

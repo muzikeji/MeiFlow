@@ -17,7 +17,7 @@ names=[
  '- (NSUInteger)configuredMaximumCharacters', '- (CGFloat)configuredMaximumWidthRatio',
  '- (CGFloat)configuredPointsPerSecond', '- (CGFloat)configuredHeightRatio',
  '- (NSString *)configuredColorMode', '- (UIFont *)currentDeviceBarrageFont',
- '- (NSString *)truncatedText:', '- (NSString *)displayTextForEvent:',
+ '- (NSString *)truncatedText:', '- (BOOL)hidesContentWhenCaptured', '- (NSString *)displayTextForEvent:',
  '- (void)enqueueNotificationEvent:', '- (void)cancelAndClear',
  '- (void)cancelVisualsKeepingQueuedEvents', '- (UIView *)prepareForegroundOverlayView',
  '- (MFActiveBarrageItem *)lastActiveItemInLane:', '- (NSUInteger)availableLaneCountForRootView:',

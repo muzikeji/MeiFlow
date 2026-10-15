@@ -369,7 +369,7 @@ assert_sequence "$MF_TWEAK" \
     '- (void)publishBulletin:' \
     '%orig;' \
     'observePublishedBulletin:bulletin' \
-    'MFLogBulletin(bulletin, destinations);' \
+    'MFLogBulletin(self, bulletin, destinations);' \
     "notification observation must remain after the original publish call"
 contains "$MF_NOTIFICATION_CONTROLLER" \
     'MFWeChatNotificationIdentityDiagnostic(' \

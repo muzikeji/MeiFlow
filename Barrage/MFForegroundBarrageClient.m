@@ -74,13 +74,20 @@ static BOOL MFHasActiveForegroundWindowScene(void) {
         NSDate *date = [eventDictionary[@"date"] isKindOfClass:NSDate.class]
             ? eventDictionary[@"date"]
             : [NSDate date];
-        MFNotificationEvent *event = [[MFNotificationEvent alloc]
-            initWithEventIdentifier:eventIdentifier
-            sectionIdentifier:sectionIdentifier
-            appDisplayName:appDisplayName
-            title:MFBridgeString(eventDictionary, @"title")
-            message:MFBridgeString(eventDictionary, @"message")
-            date:date];
+        NSString *displayLine = MFBridgeString(eventDictionary, @"displayLine");
+        MFNotificationEvent *event = displayLine.length > 0
+            ? [[MFNotificationEvent alloc] initWithEventIdentifier:eventIdentifier
+                                                 sectionIdentifier:sectionIdentifier
+                                                    appDisplayName:appDisplayName
+                                                       displayLine:displayLine
+                                                       privateLine:MFBridgeString(eventDictionary, @"privateLine")
+                                                              date:date]
+            : [[MFNotificationEvent alloc] initWithEventIdentifier:eventIdentifier
+                                                 sectionIdentifier:sectionIdentifier
+                                                    appDisplayName:appDisplayName
+                                                             title:MFBridgeString(eventDictionary, @"title")
+                                                           message:MFBridgeString(eventDictionary, @"message")
+                                                              date:date];
         NSDictionary<NSString *, id> *configuration =
             [eventDictionary[@"barrageConfiguration"] isKindOfClass:NSDictionary.class]
                 ? eventDictionary[@"barrageConfiguration"]

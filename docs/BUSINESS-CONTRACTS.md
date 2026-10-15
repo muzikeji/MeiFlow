@@ -32,7 +32,10 @@
 | `BarrageHeightPercent` | 弹幕高度（%） | 16（5–70） | 同上 | 下一条通知 |
 | `BarrageMaximumCharacters` | 无界面 | 80（20–160） | 同上 | — |
 | `BarrageMaximumWidthRatio` | 无界面 | 0.68 | 同上 | — |
-| `BarrageDisplayFormat` | 无界面 | “App · 发送者：内容”；可选 `message-only`、`sender-message` | 同上 | — |
+| `BarrageDisplayFormat` | 显示内容 | `follow-system`（跟随系统：该 App 关闭“显示预览”时只显示“微信 · 新消息”）；可选 `full`、`sender-only`、`app-only`；旧值 `message-only`、`sender-message` 仍接受 | SpringBoard 合成（`Barrage/MFBarrageComposer`） | 下一条通知 |
+| `BarrageEnabled` | 通知弹幕 | 开 | SpringBoard `MFLogBulletin` | 下一条通知 |
+| `BarrageSource.<bundle>` | 弹幕来源（微信 / QQ / 抖音 / 抖音极速版） | 开 | 同上 | 下一条通知 |
+| `BarrageHideWhenCaptured` | 录屏 / 投屏时隐藏内容 | 开（`UIScreen.isCaptured` 时只显示“App · 新消息”，开始录屏时清掉屏上内容） | App `MFBarrageController` | 立即 |
 | `SmallWindowEnabled` | 启用真 App 小窗 | 开 | SmallWindowService（11 处检查） | 立即；关闭时关掉全部小窗 |
 | `FloatingOrbEnabled` | 横屏显示小熊猫入口 | 开 | Launcher | 立即 |
 | `EdgeGestureEnabled` | 竖屏左右下角入口 | 开 | Launcher | 立即 |
@@ -103,12 +106,14 @@
 
 ## 7. 通知弹幕
 
-- 来源：微信、QQ、抖音、抖音极速版的通知（`Barrage/MFAppRegistry.m`），只进通知中心（`destinations == 2`）的和插件加载前发布的通知不显示。
+- 来源：微信、QQ、抖音、抖音极速版的通知（`Barrage/MFAppRegistry.m`），只进通知中心（`destinations == 2`）的和插件加载前发布的通知不显示；总开关或该来源关闭时不发布。
+- 文本在 SpringBoard 合成：按 `BarrageDisplayFormat` 与该 App 的“显示预览”（iOS 17.1.1：`BBServer _sectionInfoForSectionID:effective:` 取有效 section info 后读 `showsMessagePreview`，日志 `previewRoute` 记录读法与 `contentPreviewSetting` 数值；不可读时视为允许）生成一行 `displayLine`，另附只含应用名的 `privateLine`；标题与正文本身不经 IPC 下发。偏好在 SpringBoard 缓存（`MFBarragePreferences`），收到 `com.xcode.meiflow/preferences.changed` 再重读，不再每条通知同步读取。
 - 显示位置：当前前台 App 自己的窗口上方的覆盖层，只在 SpringBoard 判定为系统全屏、横屏、非小窗、非过渡时绘制；资格撤销时立即清空。
-- 队列：最多 40 条排队、40 条同时滚动；到达后最多再等 3 秒，没有宿主窗口时保留 3 秒；128 条事件 id 去重。
-- 文本：默认“App 名 · 发送者：内容”，截断到 80 个字符。
+- 洪峰合并（SpringBoard，`Barrage/MFBarrageCoalescer`）：同一 App 同一发送者（通知标题；群聊即群名）2.5 秒内只发布第一条，其余吸收；窗口结束时补发一条汇总“App 名 · 发送者 · N 条新消息”（仅一条时直接显示该条原文），汇总本身也算一次发布，下一条再等一个窗口。同一 App 在 2.5 秒内已发布 4 条后，新的发送者并入 App 级汇总“App 名 · N 条新消息”，待最早那条发布离开窗口时补发。汇总遵守当时的显示格式与预览许可；关闭总开关或该来源后待发的汇总作废。
+- 队列（App）：最多 40 条排队、24 条同时滚动（3 轨 × 8）；到达后最多再等 3 秒，没有宿主窗口时保留 3 秒；128 条事件 id 去重。
+- 文本：默认跟随系统，允许预览时为“App 名 · 发送者：内容”，截断到 80 个字符；录屏 / 投屏时 App 端改显示 `privateLine`。
 
-偏差：弹幕不可点击（覆盖层不接收触摸），`RequestSourceBarrage` 从未使用（审查 B4）；不遵循系统“显示预览”设置、录屏 / 投屏时不隐藏（审查 B4b）；每条通知都同步读取偏好（审查 B8）。
+偏差：弹幕不可点击（覆盖层不接收触摸），`RequestSourceBarrage` 从未使用（审查 B4）；拉取方只能自报 bundle，SpringBoard 无法核验调用进程身份（资格判定以前台 App 为准）。
 
 ## 8. 相机
 

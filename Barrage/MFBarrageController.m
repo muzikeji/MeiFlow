@@ -9,13 +9,15 @@
 #import "../Runtime/MFSceneHostSelection.h"
 
 static const NSUInteger MFMaximumQueuedEvents = 40;
-static const NSUInteger MFMaximumActiveEvents = 40;
+enum { MFMaximumLaneCount = 3 };
+// Three lanes hold about eight items each between the far edge and the
+// admitted offscreen wait; more than that is a backlog, not a display.
+static const NSUInteger MFMaximumActiveEvents = MFMaximumLaneCount * 8;
 // Notifications lose their value when scheduled far beyond their arrival.
 static const NSTimeInterval MFMaximumAdditionalDisplayWait = 3.0;
 static const NSTimeInterval MFNoHostRetentionSeconds = 3.0;
 static const NSUInteger MFMaximumRecentEventIdentifiers = 128;
 static const NSUInteger MFDefaultLaneCount = 1;
-enum { MFMaximumLaneCount = 3 };
 static const NSUInteger MFDefaultMaximumCharacters = 80;
 static const CGFloat MFDefaultMaximumWidthRatio = 0.68;
 static const CGFloat MFDefaultHeightPercent = 16.0;
@@ -86,8 +88,22 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
         _recentEventIdentifiers = [NSMutableOrderedSet orderedSet];
         _activeBarrageItems = [NSMutableArray array];
         _configuration = @{};
+        // A recording or mirroring that starts mid-flight must not carry the
+        // content already on screen.
+        [NSNotificationCenter.defaultCenter addObserverForName:UIScreenCapturedDidChangeNotification
+                                                        object:nil queue:NSOperationQueue.mainQueue
+                                                    usingBlock:^(__unused NSNotification *note) {
+            if (UIScreen.mainScreen.isCaptured && [self hidesContentWhenCaptured]) {
+                [self cancelVisualsKeepingQueuedEvents];
+            }
+        }];
     }
     return self;
+}
+
+- (BOOL)hidesContentWhenCaptured {
+    id value = [self preferenceValueForKey:@"BarrageHideWhenCaptured"];
+    return [value respondsToSelector:@selector(boolValue)] ? [value boolValue] : YES;
 }
 
 - (instancetype)init {
@@ -173,6 +189,12 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
 }
 
 - (NSString *)displayTextForEvent:(MFNotificationEvent *)event {
+    // SpringBoard composed the line; a captured screen gets the App-name-only one.
+    if (event.displayLine.length > 0) {
+        BOOL captured = UIScreen.mainScreen.isCaptured && [self hidesContentWhenCaptured];
+        NSString *line = captured && event.privateLine.length > 0 ? event.privateLine : event.displayLine;
+        return [self truncatedText:line maximumCharacters:[self configuredMaximumCharacters]];
+    }
     NSString *sender = event.title.length > 0 ? event.title : event.appDisplayName;
     NSString *format = [self preferenceValueForKey:@"BarrageDisplayFormat"];
     NSString *text = nil;
