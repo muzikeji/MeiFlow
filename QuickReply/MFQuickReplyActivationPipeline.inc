@@ -25,8 +25,8 @@
         session.qqAvatarChatType : -1;
     self.pendingActivationAck = [ack copy];
     self.pendingGlobalDockNavigation = navigationSurface;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-pending platform=%@ deadlineMilliseconds=2000 pendingQQRouteKeyReady=%d pendingQQChatType=%d identityLogged=0",
-          self.platformIdentifier, pendingQQRouteKeyReady,
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-pending platform=%@ deadlineMilliseconds=%.0f pendingQQRouteKeyReady=%d pendingQQChatType=%d identityLogged=0",
+          self.platformIdentifier, MFObservedActivationDeadlineSeconds * 1000.0, pendingQQRouteKeyReady,
           self.pendingQQActivationChatType);
     if (superseded != nil) {
         [[MFGlobalDockActivationCoordinator sharedCoordinator]
@@ -34,53 +34,60 @@
                                           accepted:NO];
         superseded(NO, @"superseded");
     }
+    [self schedulePendingActivationSweepForSequence:sequence
+                                           attempt:0];
+}
+
+// The native route settles on its own time (push animation, AIO load), so
+// look again every 0.1 s until the deadline instead of only at its two ends.
+static NSTimeInterval const MFObservedActivationSweepInterval = 0.1;
+
+- (void)schedulePendingActivationSweepForSequence:(uint64_t)sequence
+                                         attempt:(NSUInteger)attempt {
+    NSUInteger lastAttempt = (NSUInteger)llround(
+        MFObservedActivationDeadlineSeconds / MFObservedActivationSweepInterval);
     __weak typeof(self) weakSelf = self;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        typeof(self) strongSelf = weakSelf;
-        if (strongSelf.pendingActivationSequence != sequence) {
-            return;
-        }
-        for (UIViewController *controller in
-                MFObservedContainedControllers()) {
-            NSString *identity =
-                [strongSelf.platformIdentifier isEqualToString:@"qq"] ?
-                    MFObservedQQIdentityFromController(controller) :
-                    MFObservedDouyinIdentityFromController(controller);
-            [strongSelf completePendingActivationWithIdentity:identity
-                                                    controller:controller];
-            if (strongSelf.pendingActivationSequence != sequence ||
-                strongSelf.pendingActivationAck == nil) {
-                break;
-            }
-        }
-    });
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-        (int64_t)(MFObservedActivationDeadlineSeconds * NSEC_PER_SEC)),
-        dispatch_get_main_queue(), ^{
+    dispatch_time_t when = attempt == 0 ? DISPATCH_TIME_NOW :
+        dispatch_time(DISPATCH_TIME_NOW,
+            (int64_t)(MFObservedActivationSweepInterval * NSEC_PER_SEC));
+    dispatch_after(when, dispatch_get_main_queue(), ^{
         typeof(self) strongSelf = weakSelf;
         if (strongSelf == nil ||
             strongSelf.pendingActivationSequence != sequence ||
             strongSelf.pendingActivationAck == nil) {
             return;
         }
-        for (UIViewController *controller in
-                MFObservedContainedControllers()) {
-            NSString *identity =
-                [strongSelf.platformIdentifier isEqualToString:@"qq"] ?
-                    MFObservedQQIdentityFromController(controller) :
-                    MFObservedDouyinIdentityFromController(controller);
-            [strongSelf completePendingActivationWithIdentity:identity
-                                                    controller:controller];
-            if (strongSelf.pendingActivationAck == nil) {
-                return;
-            }
+        if ([strongSelf sweepPendingActivationForSequence:sequence]) {
+            return;
         }
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-deadline platform=%@ settledIdentityPresent=0 matched=0 identityLogged=0",
-              strongSelf.platformIdentifier);
+        if (attempt < lastAttempt) {
+            [strongSelf schedulePendingActivationSweepForSequence:sequence
+                                                         attempt:attempt + 1];
+            return;
+        }
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-deadline platform=%@ settledIdentityPresent=0 matched=0 sweeps=%lu identityLogged=0",
+              strongSelf.platformIdentifier, (unsigned long)attempt + 1);
         [strongSelf finishPendingActivationSuccess:NO
                                              reason:@"settle-failed"
                                            sequence:sequence];
     });
+}
+
+// YES once this sequence's activation has been answered.
+- (BOOL)sweepPendingActivationForSequence:(uint64_t)sequence {
+    for (UIViewController *controller in MFObservedContainedControllers()) {
+        NSString *identity =
+            [self.platformIdentifier isEqualToString:@"qq"] ?
+                MFObservedQQIdentityFromController(controller) :
+                MFObservedDouyinIdentityFromController(controller);
+        [self completePendingActivationWithIdentity:identity
+                                         controller:controller];
+        if (self.pendingActivationSequence != sequence ||
+            self.pendingActivationAck == nil) {
+            return YES;
+        }
+    }
+    return NO;
 }
 
 - (void)completePendingActivationWithIdentity:(NSString *)identity
@@ -108,18 +115,24 @@
         [self.pendingQQActivationPeerUIN
             isEqualToString:settledPeerUIN];
     if (qqActivation) {
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-production-settle-observed pendingQQRouteKeyReady=%d pendingQQChatType=%d settledQQRouteKeyReady=%d settledQQChatType=%d pendingQQRouteKeyMatches=%d identityLogged=0",
+        // Only chat controllers are evidence; the sweep visits every controller.
+        if (!settledQQRouteKeyReady) {
+            return;
+        }
+        BOOL currentVisible = MFObservedQQChatControllerIsCurrentVisible(controller);
+        BOOL settledOnScreen = MFQuickReplyControllerIsSettledOnScreen(controller);
+        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-production-settle-observed pendingQQRouteKeyReady=%d pendingQQChatType=%d settledQQRouteKeyReady=%d settledQQChatType=%d pendingQQRouteKeyMatches=%d currentVisible=%d settledOnScreen=%d identityLogged=0",
               pendingQQRouteKeyReady,
               self.pendingQQActivationChatType,
               settledQQRouteKeyReady, settledChatType,
-              pendingQQRouteKeyMatches);
-        if (!pendingQQRouteKeyMatches ||
-            !MFObservedQQChatControllerIsCurrentVisible(controller)) {
+              pendingQQRouteKeyMatches, currentVisible, settledOnScreen);
+        if (!pendingQQRouteKeyMatches || !(currentVisible || settledOnScreen)) {
             return;
         }
     } else if (identity.length == 0 ||
                ![identity isEqualToString:self.pendingActivationIdentity] ||
-               !MFQuickReplyControllerIsOnCurrentVisibleSurface(controller)) {
+               !(MFQuickReplyControllerIsOnCurrentVisibleSurface(controller) ||
+                 MFQuickReplyControllerIsSettledOnScreen(controller))) {
         return;
     }
     if ([self.platformIdentifier isEqualToString:@"douyin"] &&
@@ -198,10 +211,102 @@
     ack(success, reason);
 }
 
+- (void)rememberServerHandleMappings:(NSArray<NSDictionary<NSString *, id> *> *)mappings {
+    NSMutableDictionary<NSString *, NSString *> *next =
+        [NSMutableDictionary dictionaryWithCapacity:mappings.count];
+    for (NSDictionary<NSString *, id> *mapping in mappings) {
+        if (![mapping isKindOfClass:NSDictionary.class]) continue;
+        NSString *recordID = mapping[@"clientRecordID"];
+        NSString *handle = mapping[@"opaqueHandle"];
+        if ([recordID isKindOfClass:NSString.class] && recordID.length == 36 &&
+            [handle isKindOfClass:NSString.class] && handle.length == 36) {
+            next[handle] = recordID;
+        }
+    }
+    self.recordIDsByServerHandle = next;
+}
+
+// The session SpringBoard means by `opaqueHandle`. The confirmed handle map is
+// adopted only after a publication whose inventory did not move meanwhile; a
+// notification that arrives during that window still names a live record.
+- (nullable MFPlatformQuickReplySession *)sessionForServerHandle:(NSString *)opaqueHandle {
+    MFPlatformQuickReplySession *session = self.sessionsByHandle[opaqueHandle];
+    if (session != nil && self.sessionsByIdentity[session.identity] == session &&
+        [session.opaqueHandle isEqualToString:opaqueHandle]) {
+        return session;
+    }
+    NSString *recordID = self.recordIDsByServerHandle[opaqueHandle];
+    if (recordID.length != 36) {
+        return nil;
+    }
+    MFPlatformQuickReplySession *live = nil;
+    for (MFPlatformQuickReplySession *candidate in self.sessionsByIdentity.allValues) {
+        if ([candidate.clientRecordID isEqualToString:recordID]) {
+            if (live != nil) return nil;
+            live = candidate;
+        }
+    }
+    if (live == nil || self.sessionsByIdentity[live.identity] != live) {
+        return nil;
+    }
+    MFPlatformQuickReplySession *holder = self.sessionsByHandle[opaqueHandle];
+    if (holder != nil && holder != live) {
+        [self.sessionsByHandle removeObjectForKey:opaqueHandle];
+    }
+    if (live.opaqueHandle.length > 0 && ![live.opaqueHandle isEqualToString:opaqueHandle] &&
+        self.sessionsByHandle[live.opaqueHandle] == live) {
+        [self.sessionsByHandle removeObjectForKey:live.opaqueHandle];
+    }
+    live.opaqueHandle = opaqueHandle;
+    self.sessionsByHandle[opaqueHandle] = live;
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-handle-recovered platform=%@ confirmedMapStale=1 identityLogged=0",
+          self.platformIdentifier);
+    return live;
+}
+
 - (void)activateOpaqueHandle:(NSString *)opaqueHandle
                   completion:(MFPlatformQuickReplyClientAcknowledgement)ack {
+    [self activateOpaqueHandle:opaqueHandle attempt:0 completion:ack];
+}
+
+// Every "not-ready" below is answered before any route runs: a Scene still
+// becoming foreground or a route surface still loading. Look again for a short
+// while instead of failing the notification the user just pulled down.
+static NSTimeInterval const MFObservedActivationReadyRetryInterval = 0.1;
+static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
+
+- (void)activateOpaqueHandle:(NSString *)opaqueHandle
+                     attempt:(NSUInteger)attempt
+                  completion:(MFPlatformQuickReplyClientAcknowledgement)finalAck {
+    if (finalAck == nil) {
+        return;
+    }
+    __block BOOL answered = NO;
+    __weak typeof(self) weakSelf = self;
+    MFPlatformQuickReplyClientAcknowledgement ack = ^(BOOL success, NSString *reason) {
+        if (answered) {
+            return;
+        }
+        answered = YES;
+        if (!success && [reason isEqualToString:@"not-ready"] &&
+            attempt < MFObservedActivationReadyMaximumRetries) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                (int64_t)(MFObservedActivationReadyRetryInterval * NSEC_PER_SEC)),
+                dispatch_get_main_queue(), ^{
+                [weakSelf activateOpaqueHandle:opaqueHandle
+                                       attempt:attempt + 1
+                                    completion:finalAck];
+            });
+            return;
+        }
+        if (attempt > 0) {
+            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-ready-wait attempts=%lu success=%d reason=%@ identityLogged=0",
+                  (unsigned long)attempt, success, reason ?: @"");
+        }
+        finalAck(success, reason);
+    };
     MFPlatformQuickReplySession *session =
-        self.sessionsByHandle[opaqueHandle];
+        [self sessionForServerHandle:opaqueHandle];
     if (session == nil || ack == nil ||
         self.sessionsByIdentity[session.identity] != session ||
         ![session.opaqueHandle isEqualToString:opaqueHandle]) {

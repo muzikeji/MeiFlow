@@ -60,7 +60,7 @@
 - 主 App 是其 notification key material 的唯一 writer，extension 只读取该 material。合法输入下，extension 只在最终 notification content 的副本中追加 version/key ID/32-byte pseudonym；失败原样转发。微信主 App 自己发的本地通知按同一规则处理：在 `addNotificationRequest:` 时用相同 identifier / trigger 的请求副本追加同一信封，已有信封、没有 `u` 或 material 不可用时原样添加。不得把当前实现描述成只读 E0 或旧 dry-run。
 - 微信 inner `userInfo[@"u"]` 只进入 notification pseudonym 计算，不能靠字符串长度识别会话。QQ 两段 protobuf、三段普通和至少四段 AV 合同分别处理；不能用 AV 类型推导替代主 QQ 当前 inventory 的 chatType。
 - notification HMAC 必须与长期 stable pseudonym 域隔离，SpringBoard 只消费唯一合法 envelope；不得把原始 u/acme/UIN/UID 放入新增 envelope 字段、IPC 或日志。微信 namespace 被观察到后不得退回 generic token；QQ同样只使用合法 envelope。
-- 只有 resolver 为 `matched` 且合法 current record ID/受支持会话类型一致时才允许激活；零/多匹配、非法 UUID、未知 record、负 reason 与非空 record 不一致、过期或 generation replacement 必须负终结。最终成功依赖平台原生 settle/ACK，不能以 identity 命中代替。
+- 只有 resolver 为 `matched` 且合法 current record ID/受支持会话类型一致时才允许激活；零/多匹配、非法 UUID、未知 record、负 reason 与非空 record 不一致、过期或 generation replacement 必须负终结。最终成功依赖平台原生 settle/ACK，不能以 identity 命中代替。settle 的含义是目标会话页在屏幕上且位于所在导航栈顶层、无覆盖（414 起三家统一，不再要求“恰好是自选的当前可见页”或“栈正好多一层”）；原生跳转已执行但未确认属于“已路由未确认”，不显示失败提示。
 - 一个组件 `start` 失败时不得把外层 `started=YES` 当成系统已经可用；需要重试的能力必须有有界、可观察的恢复机制。
 - dylib initializer、`+load` 或早期 `%ctor` 不得执行可能重入 UIKit/dyld/libSandy 的无界私有扫描或持锁外部调用。
 
@@ -109,7 +109,7 @@
 - 微信 inventory 完成必须同时区分 identity mapping 与 display asset readiness。contact/avatar 暂未 ready 只能驱动有界、generation-bound recovery；不得删除 native membership、伪造头像或依赖永久 timer。notification lookup 的 confirmed available empty/in-flight 可以等待更高 revision，never-ready 和 confirmed unavailable 不得伪装为 authoritative empty。
 - 抖音 current-prefix 只能来自当前进程已完成 first-page 的 exact base-array native models，并逐项通过现有 identity/conversation/transfer 合同；不得从旧 Store 构造 session，不得调用未知 manager create/setup 或导航消息页。prefix 禁止清理缺失项；只有完整计数对齐且分页 exhausted 的 final-full 可以清理并收敛全部会话。两阶段必须共用同一 publication single-flight/pending。
 - 抖音首次 full commit 后的 native inventory update 仍必须推进平台专属 refresh revision。steady refresh 禁止发布 prefix 半成品；in-flight 更新必须使旧 completion 失效，确定空集合必须依赖历史 full-commit 证据。
-- 目标页面 settle 后才能正 ACK；timeout、generation replacement、未知 handle、合同不完整和返回栈异常都负 ACK。
+- 目标页面 settle 后才能正 ACK；timeout、generation replacement、未知 handle、合同不完整和返回栈异常都负 ACK。“未知 handle”只在 SpringBoard 下发的句柄 → 记录对照里也找不到当前会话时成立；清单发布进行中不得清空已接受的句柄映射。
 - 投影顺序固定为：平台黑名单过滤 → 一个固定项置顶 → 其余原生顺序 → 去重。
 - activation count、点击次数、selected 和 unread 不参与排序。
 - 固定和黑名单必须使用当前平台正确的稳定身份：QQ/微信用 pseudonym，抖音 legacy 路线使用其现有 Store 身份。

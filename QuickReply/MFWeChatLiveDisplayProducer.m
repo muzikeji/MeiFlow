@@ -527,8 +527,9 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
                 invalidCandidates, avatarUnavailable, YES);
         }
     }
-    self.contactsByHandle = @{};
-    self.notificationIdentityRecords = @[];
+    // The last accepted handle and identity maps stay usable while this
+    // publication is in flight: SpringBoard keeps each record's handle, so a
+    // pull-down racing a new message still resolves and opens its chat.
     self.publishInFlight = YES;
     // Until the current completion installs its mappings, the old local cache
     // cannot prove which publication the server most recently accepted.
@@ -574,6 +575,16 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
             strongSelf.appliedSelectionToken = capturedSelectionToken;
             strongSelf.notificationIdentityRecords =
                 capturedIdentityRecords;
+        } else if (accepted && nextContactsByHandle != nil &&
+                   strongSelf.inventoryEpoch == inventoryEpoch) {
+            // SpringBoard applied this publication even though a newer
+            // inventory is already queued: its handles are what SpringBoard
+            // will send, and these contacts are still the same chats.
+            strongSelf.contactsByHandle = nextContactsByHandle;
+            if (capturedRouteManagerProxy != nil) {
+                strongSelf.routeManagerProxy = capturedRouteManagerProxy;
+            }
+            strongSelf.notificationIdentityRecords = capturedIdentityRecords;
         }
         NSLog(@"[MeiFlow] wechat-live-display event=publish-completed revision=%llu accepted=%d current=%d items=%lu mappings=%lu routeReady=%d reason=%@ identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
               (unsigned long long)revision, accepted, current,

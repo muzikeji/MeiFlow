@@ -2030,15 +2030,19 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
                 MFPlatformQuickReplyMaximumControlBytes);
         }
         if (!positive) {
-            if ([reasonCode isEqualToString:@"not-found"]) {
+            // "not-ready": the App is between inventory publications and
+            // answers from an empty record set. Like "not-found", the answer
+            // can change with the next revision, so wait for it.
+            if ([reasonCode isEqualToString:@"not-found"] ||
+                [reasonCode isEqualToString:@"not-ready"]) {
                 uint64_t issuedRevision =
                     state.pendingNotificationLookupRevision;
                 state.pendingNotificationLookupAwaitingRevision = YES;
                 BOOL resumedImmediately =
                     MFPlatformResumeNotificationLookupAfterRevisionAdvance(
                         state);
-                NSLog(@"[MeiFlow] platform-quick-reply event=notification-lookup-deferred platform=%@ reason=not-found issuedRevision=%llu currentRevision=%llu waitingForNewerRevision=%d resumedImmediately=%d requestRetained=1 currentGeneration=1 identityLogged=0 tokenLogged=0",
-                      state.platformIdentifier,
+                NSLog(@"[MeiFlow] platform-quick-reply event=notification-lookup-deferred platform=%@ reason=%@ issuedRevision=%llu currentRevision=%llu waitingForNewerRevision=%d resumedImmediately=%d requestRetained=1 currentGeneration=1 identityLogged=0 tokenLogged=0",
+                      state.platformIdentifier, reasonCode,
                       (unsigned long long)
                           issuedRevision,
                       (unsigned long long)
@@ -2073,10 +2077,24 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
             }
         }
         if (handle.length == 0 || matchedItem == nil) {
-            MFPlatformCompletePendingCommand(
-                state, YES, NO, @"unknown-session");
+            // The App matched a record SpringBoard has not received yet (its
+            // publication is still in flight); wait for that revision instead
+            // of failing a conversation the App already identified.
+            uint64_t issuedRevision = state.pendingNotificationLookupRevision;
+            state.pendingNotificationLookupAwaitingRevision = YES;
+            BOOL resumedImmediately =
+                MFPlatformResumeNotificationLookupAfterRevisionAdvance(state);
+            NSLog(@"[MeiFlow] platform-quick-reply event=notification-lookup-deferred platform=%@ reason=record-not-published issuedRevision=%llu currentRevision=%llu waitingForNewerRevision=%d resumedImmediately=%d requestRetained=1 currentGeneration=1 identityLogged=0 tokenLogged=0",
+                  state.platformIdentifier,
+                  (unsigned long long)issuedRevision,
+                  (unsigned long long)
+                      [state.latestSnapshot[@"revision"] unsignedLongLongValue],
+                  state.pendingNotificationLookupAwaitingRevision,
+                  resumedImmediately);
             return MFPlatformRetainedReply(
-                MFPlatformResponse(@"ok", state, @{}),
+                MFPlatformResponse(@"ok", state, @{
+                    @"notificationLookupReady": @(resumedImmediately)
+                }),
                 MFPlatformQuickReplyMaximumControlBytes);
         }
 

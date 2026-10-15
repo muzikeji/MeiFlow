@@ -50,7 +50,7 @@ static NSUInteger const MFObservedMaximumConcurrentAvatarLoads = 2;
 static NSUInteger const MFQQProductionMaximumConcurrentAvatarLoads = 4;
 static NSUInteger const MFObservedQQAvatarDiagnosticMaximumEvents = 128;
 static NSUInteger const MFObservedDouyinBootstrapMaximumAttempts = 10;
-static NSTimeInterval const MFObservedActivationDeadlineSeconds = 2.0;
+static NSTimeInterval const MFObservedActivationDeadlineSeconds = 3.0;
 static NSTimeInterval const MFObservedAvatarRepublishDebounce = 0.75;
 static NSTimeInterval const MFObservedAvatarRepublishMaximumLatency = 2.0;
 static NSTimeInterval const MFObservedDouyinNativeAvatarTimeout = 12.0;
@@ -149,6 +149,12 @@ typedef struct {
 @property (nonatomic, strong)
     NSMutableDictionary<NSString *, MFPlatformQuickReplySession *>
         *sessionsByHandle;
+// SpringBoard's latest handle -> clientRecordID mappings, kept from every
+// reply even when the local inventory moved on meanwhile. SpringBoard keeps a
+// record's handle for as long as the record exists, so an activation that
+// races a publication can still find its session.
+@property (nonatomic, copy)
+    NSDictionary<NSString *, NSString *> *recordIDsByServerHandle;
 @property (nonatomic, copy, nullable) NSString *selectedIdentity;
 @property (nonatomic, assign) BOOL publishInFlight;
 @property (nonatomic, assign) uint64_t clientConnectionRevision;
@@ -1771,6 +1777,7 @@ static BOOL MFObservedControllerContainsDescendant(
                 initWithProcessGeneration:_processGeneration];
         _sessionsByIdentity = [NSMutableDictionary dictionary];
         _sessionsByHandle = [NSMutableDictionary dictionary];
+        _recordIDsByServerHandle = @{};
         _avatarTasks = [NSMutableDictionary dictionary];
         _nativeAvatarCaptureViews = [NSMutableDictionary dictionary];
         _avatarLoadQueue = [NSMutableArray array];
@@ -1975,6 +1982,7 @@ static BOOL MFObservedControllerContainsDescendant(
     self.qqDisplayInventoryRevision += 1;
     self.qqLiveInventoryAvailable = NO;
     [self.sessionsByHandle removeAllObjects];
+    self.recordIDsByServerHandle = @{};
     [self publishQQLiveDisplaySessions];
 }
 
@@ -2083,6 +2091,7 @@ static BOOL MFObservedControllerContainsDescendant(
         [items removeAllObjects];
         [submittedSessions removeAllObjects];
         [self.sessionsByHandle removeAllObjects];
+        self.recordIDsByServerHandle = @{};
     }
     if (self.liveDisplayHasCompletedPublication &&
         inventoryAvailable == self.lastCompletedLiveDisplayInventoryAvailable &&
@@ -2123,6 +2132,9 @@ static BOOL MFObservedControllerContainsDescendant(
         typeof(self) strongSelf = weakSelf;
         if (strongSelf == nil) {
             return;
+        }
+        if (accepted && strongSelf.clientConnectionRevision == connectionRevision) {
+            [strongSelf rememberServerHandleMappings:mappings];
         }
         BOOL current = accepted &&
             strongSelf.clientConnectionRevision == connectionRevision &&
@@ -2197,6 +2209,7 @@ static BOOL MFObservedControllerContainsDescendant(
     self.lastCompletedPublicationRecords = nil;
     self.liveDisplayHasCompletedPublication = NO;
     [self.sessionsByHandle removeAllObjects];
+    self.recordIDsByServerHandle = @{};
     for (MFPlatformQuickReplySession *session in self.sessionsByIdentity.allValues) session.opaqueHandle = nil;
     [self publishSessions];
 }
@@ -2269,6 +2282,9 @@ static BOOL MFObservedControllerContainsDescendant(
             typeof(self) strongSelf = weakSelf;
             if (strongSelf == nil) {
                 return;
+            }
+            if (strongSelf.clientConnectionRevision == connectionRevision) {
+                [strongSelf rememberServerHandleMappings:mappings];
             }
             BOOL complete = strongSelf.clientConnectionRevision == connectionRevision &&
                 mappings.count == records.count;

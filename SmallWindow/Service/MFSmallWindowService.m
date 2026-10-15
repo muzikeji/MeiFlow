@@ -97,8 +97,9 @@ static NSTimeInterval const
     MFSmallWindowNotificationConversationActivationRetryInterval = 0.25;
 static NSUInteger const
     MFSmallWindowNotificationConversationActivationMaximumAttempts = 48;
+// Covers the App's ready wait (<= 1.5 s) plus its settle deadline (3 s).
 static NSTimeInterval const
-    MFSmallWindowNotificationConversationActivationTimeToLive = 4.0;
+    MFSmallWindowNotificationConversationActivationTimeToLive = 6.0;
 static NSTimeInterval const MFLauncherIntentMaximumAgeSeconds = 10.0;
 static NSTimeInterval const MFLauncherIntentRecheckInterval = 0.10;
 static NSTimeInterval const MFBootstrapHandoffMaximumDuration = 8.0;

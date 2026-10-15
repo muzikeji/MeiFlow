@@ -17,7 +17,10 @@
 
 static NSString * const MFWeChatSourceRouteSelectorName =
     @"PushOtherBaseMsgControllerByContact:navigationController:animated:";
-static NSTimeInterval const MFWeChatSourceRouteTimeout = 2.0;
+static NSTimeInterval const MFWeChatSourceRouteTimeout = 3.0;
+// A Scene that is still becoming foreground is waited for, not refused.
+static NSTimeInterval const MFWeChatSourceRouteReadyRetryInterval = 0.1;
+static NSUInteger const MFWeChatSourceRouteReadyMaximumRetries = 15;
 
 typedef void (*MFWeChatSourcePushIMP)(id, SEL, id, id, BOOL);
 static const void *MFWeChatSourceNormalizedIMP(IMP implementation) {
@@ -231,12 +234,28 @@ static BOOL MFWeChatStackHasIdentityPrefix(
                 managerProxy:(id)managerProxy
                   completion:
         (MFWeChatSourceRelativeRouteCompletion)completion {
+    [self activateOpaqueHandle:opaqueHandle
+             processGeneration:processGeneration
+                       contact:targetContact
+                  managerProxy:managerProxy
+                       attempt:0
+                    completion:completion];
+}
+
+- (void)activateOpaqueHandle:(NSString *)opaqueHandle
+           processGeneration:(NSString *)processGeneration
+                     contact:(id)targetContact
+                managerProxy:(id)managerProxy
+                     attempt:(NSUInteger)attempt
+                  completion:
+        (MFWeChatSourceRelativeRouteCompletion)completion {
     if (!NSThread.isMainThread) {
         dispatch_async(dispatch_get_main_queue(), ^{
             [self activateOpaqueHandle:opaqueHandle
                      processGeneration:processGeneration
                                contact:targetContact
                           managerProxy:managerProxy
+                               attempt:attempt
                             completion:completion];
         });
         return;
@@ -265,6 +284,19 @@ static BOOL MFWeChatStackHasIdentityPrefix(
     Class wrapperClass = NSClassFromString(@"MMServiceWrapper");
     NSArray<UIViewController *> *sourceStack =
         navigation.viewControllers ?: @[];
+    // The target chat already on screen is the destination; pushing it again
+    // would show nothing new and wait for an appearance that never comes.
+    BOOL sourceContactExact = NO;
+    id sourceContact = source == nil ? nil :
+        MFWeChatIdentityContactForChatController(source, &sourceContactExact);
+    if (self.pendingTransaction == nil && sourceContactExact &&
+        MFWeChatContactMatchesTarget(sourceContact, targetContact,
+            MFWeChatIdentityUsernameForContact(targetContact)) &&
+        MFQuickReplyControllerIsSettledOnScreen(source)) {
+        NSLog(@"[MeiFlow] wechat-source-route event=already-current pushOtherInvoked=0 identityLogged=0 contentCaptured=0");
+        completion(YES, @"completed");
+        return;
+    }
     MFWeChatSourceRouteTransaction *activeReturn = self.returnTransaction;
     NSArray<UIViewController *> *originalPrefix =
         activeReturn.sourceStackSnapshot ?: @[];
@@ -294,6 +326,15 @@ static BOOL MFWeChatStackHasIdentityPrefix(
     };
     BOOL nestedRouteEligible =
         MFWeChatNestedRoutePreflightAccepts(nestedPreflight);
+    if (activeReturn != nil && !nestedRouteEligible &&
+        self.pendingTransaction == nil) {
+        // A return context that no longer describes the screen (the user moved
+        // on, or WeChat rebuilt its stack) is dropped instead of refusing the
+        // new conversation; the route then runs as a plain single push.
+        self.returnTransaction = nil;
+        activeReturn = nil;
+        NSLog(@"[MeiFlow] wechat-source-route event=return-context-dropped reason=not-nested-eligible identityLogged=0 contentCaptured=0");
+    }
     MFWeChatSourceRoutePreflightInput preflight = {
         .main_thread = NSThread.isMainThread,
         .host_matched = MFQuickReplyCurrentProcessMatchesPlatform(
@@ -332,6 +373,21 @@ static BOOL MFWeChatStackHasIdentityPrefix(
             @"request-in-flight" :
             (self.returnTransaction != nil ? @"return-context-active" :
                 @"not-ready");
+        if ([reason isEqualToString:@"not-ready"] &&
+            attempt < MFWeChatSourceRouteReadyMaximumRetries) {
+            __weak typeof(self) weakSelf = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                (int64_t)(MFWeChatSourceRouteReadyRetryInterval * NSEC_PER_SEC)),
+                dispatch_get_main_queue(), ^{
+                [weakSelf activateOpaqueHandle:opaqueHandle
+                             processGeneration:processGeneration
+                                       contact:targetContact
+                                  managerProxy:managerProxy
+                                       attempt:attempt + 1
+                                    completion:completion];
+            });
+            return;
+        }
         completion(NO, reason);
         return;
     }
@@ -606,7 +662,15 @@ static BOOL MFWeChatStackHasIdentityPrefix(
             .target_in_window = appearing.isViewLoaded &&
                 appearing.viewIfLoaded.window == pending.window,
         };
-        BOOL accepted = MFWeChatSourceRouteSettleAccepts(settle);
+        BOOL exactSettle = MFWeChatSourceRouteSettleAccepts(settle);
+        // The business goal is the target chat on screen. The exact stack shape
+        // only decides whether the return / nested bookkeeping can be kept.
+        BOOL onScreenSettle = !exactSettle &&
+            settle.native_invocation_returned &&
+            settle.appearing_controller_is_pending_target &&
+            settle.target_contact_matches &&
+            MFQuickReplyControllerIsSettledOnScreen(appearing);
+        BOOL accepted = exactSettle || onScreenSettle;
         if (contactContractExact || appearing == pending.sourceController) {
             NSLog(@"[MeiFlow] wechat-source-route event=settle-observed accepted=%d targetController=%d targetContact=%d sameNavigation=%d sameWindow=%d sameScene=%d stackPlusOne=%d targetTop=%d targetInWindow=%d identityLogged=0 contentCaptured=0",
                   accepted,
@@ -616,6 +680,18 @@ static BOOL MFWeChatStackHasIdentityPrefix(
                   settle.stack_incremented_by_one,
                   settle.target_is_navigation_top,
                   settle.target_in_window);
+        }
+        if (onScreenSettle) {
+            MFWeChatSourceRelativeRouteCompletion completion =
+                pending.completion;
+            pending.completion = nil;
+            self.pendingTransaction = nil;
+            self.returnTransaction = nil;
+            if (completion != nil) {
+                completion(YES, @"completed");
+            }
+            NSLog(@"[MeiFlow] wechat-source-route event=transaction-committed-on-screen stackShapeExact=0 returnContextKept=0 identityLogged=0 contentCaptured=0");
+            return;
         }
         if (accepted) {
             pending.targetController = appearing;

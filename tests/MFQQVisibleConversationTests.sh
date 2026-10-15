@@ -34,5 +34,5 @@ douyinEntry=p[da:db]
 out.write_text((root/'tests/MFQQVisibleConversationTests.m.in').read_text().replace('/* VISIBILITY_HELPERS */',helpers).replace('/* SELECTION_PREDICATE */',predicate).replace('/* NATIVE_SETTLE */',p[a:b]).replace('/* CURRENT_REQUEST_CONFIRMATION */',entry).replace('/* DOUYIN_CURRENT_CONFIRMATION */',douyinEntry))
 PYCODE
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation "$MF_TMP/test.m" -o "$MF_TMP/test"
-if [ "$#" -eq 0 ]; then set -- publication settle activation-entry rootless-window multi-scene-ambiguous douyin-entry douyin-settle; fi
+if [ "$#" -eq 0 ]; then set -- publication settle activation-entry rootless-window multi-scene-ambiguous douyin-entry douyin-settle qq-container-settle; fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done

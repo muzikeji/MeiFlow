@@ -1,6 +1,6 @@
 # MeiFlow 开发计划
 
-更新：2026-10-15，基线 `0.8.8-413`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) 的新发现。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
+更新：2026-10-15，基线 `0.8.8-414`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) 的新发现。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
 
 ## 当前状态
 
@@ -27,6 +27,7 @@
 | 411 | 审查 B7：“恢复横屏默认横向位置”改为设置页写请求、SpringBoard 执行（`MFLandscapeHorizontalResetRequest`）：无浮动小窗时立即删键；有小窗时待全部关闭后执行，避免打开中的窗口关闭时写回旧位置；结果回显到设置页，待执行请求跨 SpringBoard 重启 | 先开一个横屏轻量小窗再点恢复：提示“将在关闭小窗后恢复”；关闭后重新打开横屏小窗，位置为默认；无小窗时点恢复提示“已恢复” |
 | 412 | 设备排查（2026-10-15）：微信后台运行时的新消息由微信进程发本地通知，不经过通知扩展，没有身份信封，下拉只能用通用字段令牌，微信匹配不到会话（“暂未定位到会话”）。微信主进程 hook `UNUserNotificationCenter addNotificationRequest:`，给带 `u` 的本地通知请求追加与扩展相同的信封（`MFWeChatLocalNotificationIdentityProducer`）；没有 `u` 时原样添加，日志记录键名 | 微信在后台时收消息、桌面下拉：日志 `envelopeAttached=1`，SpringBoard `tokens=1`，微信 `resolverMatched=1`，进入会话；微信未运行时照常 |
 | 413 | 设备反馈（2026-10-15）：下拉接管后横幅还停留约 1.5 秒才消失。此前只拒绝展开（`completionBlock(NO)`），横幅等自身计时或 App 切到前台才走。现在接管后在下一轮主循环调用横幅位的 `withdrawNotificationRequest:`（先校验签名；不可用时记日志不调用），并一次性记录横幅位可用的 dismiss / revoke / withdraw 方法名 | 桌面下拉微信横幅：横幅立即收起、小窗打开；日志 `banner-withdrawn withdrawn=1`；通知中心里该通知仍在（或随微信已读消失） |
+| 414 | 设备排查（2026-10-15，三家共用规则）：下拉进会话的偶发失败不在认会话，而在“确认到达”过严与清单刷新竞态。改为：认会话仍严格；`not-ready` 与“匹配到的会话 SpringBoard 尚未收到”同 `not-found` 一样等下一次清单版本重发；QQ / 抖音按 SpringBoard 下发的句柄 → 记录对照找会话，微信发布期间不清空映射；确认到达为“目标聊天页在屏幕上且是导航栈顶层”，3 秒内每 0.1 秒检查，未就绪先等最多 1.5 秒，目标已打开直接算到达，微信过时返回上下文直接丢弃；激活 TTL 4 → 6 秒；已执行跳转但未确认不再提示“暂未定位到会话” | 新消息到达后立即下拉 QQ / 微信 / 抖音横幅：进入会话且不再出现“进去了却提示未定位”；日志 `qq-production-settle-observed ... settledOnScreen=1`、`activation-handle-recovered`、`notification-lookup-deferred reason=not-ready / record-not-published` 后最终 `conversation-reached` |
 
 ## 待办（按优先级）
 
@@ -35,7 +36,7 @@
 | P0 | 全屏 ↔ 浮窗正式验收：竖屏 / 横屏 App、推迟系统手势的游戏（首次上滑只显示 Home 条）、`sbreload` 后首次激活（约 1 秒）、普通 App 连续多次 | 354–386 | 同包 loaded UUID；录屏逐帧无回弹 / 黑帧；输入正常；Mini ↔ 轻量无回归 |
 | P0 | 横屏轻量小窗验收（弹幕点按开窗依赖它） | 产品决定 2026-10-14 | 横屏全屏 App 中打开、拖动、缩放、Dock、关闭全部正常 |
 | P0 | 弹幕点按的会话定位：微信已由用户确认（2026-10-15）；QQ / 抖音、App 级汇总只开 App、非文字区域触摸照常到达游戏待验 | 400–402 | 同包 loaded UUID；录屏 + 日志对时；日志中查询重发次数与最终 ACK 一致 |
-| P0 | 微信后台运行时的通知下拉定位到会话（412 起本地通知带信封） | 设备 2026-10-15 | 日志 `wechat-local-notification-identity event=add-request envelopeAttached=1`，下拉时 `tokens=1`、`resolverMatched=1`；冷 / 热各连续 5 次进入会话 |
+| P0 | 下拉进会话（412 微信本地通知信封，用户多次测试通过；414 三家共用规则放宽）：QQ / 抖音设备复测 | 设备 2026-10-15 | 日志 `wechat-local-notification-identity event=add-request envelopeAttached=1`，下拉时 `tokens=1`、`resolverMatched=1`；冷 / 热各连续 5 次进入会话 |
 | P1 | 弹幕：在“显示预览 = 从不”的 App 上确认只显示应用名 | 387–390 | 日志 `previewAllowed=0`，屏上为“App · 新消息” |
 | P1 | 全屏激活后 SpringBoard 约 0.5 秒才收起状态栏与 Dock；帘幕盖这么久会让 App 帧停住 | 设备观察 2026-10-14 | 找到可用的“系统 chrome 已收起”信号（见 PITFALLS §4.13），或接受为已知残余并写入 BUSINESS-CONTRACTS |
 | P1 | 小窗相机：2026-09-21 对照中轻量小窗约 2 秒后停帧（`capture-interrupted`），根因未闭合 | 历史排查（`git show 7f9e8e8:docs/CAMERA-BLACKSCREEN-2026-09-21.md`） | 同一采集窗口内关联相机 dylib 身份、hook 命中、scope、IPC 结果与中断原因 |

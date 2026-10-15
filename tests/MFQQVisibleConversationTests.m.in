@@ -14,6 +14,7 @@ static double const UIWindowLevelNormal=0;
 @property(strong) UIView *viewIfLoaded;
 @property(strong) UINavigationController *navigationController;
 @property(strong) UIViewController *presentedViewController;
+@property(strong) UIViewController *parentViewController;
 @end
 @implementation UIViewController @end
 @interface UINavigationController:UIViewController
@@ -160,6 +161,21 @@ int main(int argc,const char **argv){@autoreleasepool{
   window.hidden=NO;scene.activationState=1;[r activateCurrentDouyin:session];assert(r.finishes==1);
   scene.activationState=0;UIApplication.sharedApplication.applicationState=1;
   [r activateCurrentDouyin:session];assert(r.finishes==1);
+ }
+ else if([mode isEqual:@"qq-container-settle"]){
+  // QQ shows its chat inside a container controller: the container is the
+  // navigation top and the current visible controller, the chat is its child.
+  nav.presentedViewController=nil;
+  UIViewController *container=[UIViewController new];container.viewIfLoaded=[UIView new];container.viewIfLoaded.alpha=1;container.viewIfLoaded.window=window;container.viewIfLoaded.superview=window;container.navigationController=nav;
+  chat.viewIfLoaded.superview=container.viewIfLoaded;chat.parentViewController=container;
+  nav.topViewController=container;nav.visibleViewController=container;
+  r.pendingQQActivationPeerUIN=@"peer";r.pendingQQActivationChatType=1;r.pendingActivationAck=^(BOOL ok,NSString*why){(void)ok;(void)why;};
+  UIViewController *pushed=[UIViewController new];nav.topViewController=pushed;nav.visibleViewController=pushed;
+  [r completePendingActivationWithIdentity:nil controller:chat];
+  assert(r.finishes==0 && "a chat under another pushed controller is not settled");
+  nav.topViewController=container;nav.visibleViewController=container;
+  [r completePendingActivationWithIdentity:nil controller:chat];
+  assert(r.finishes==1 && r.pendingActivationAck==nil && "the chat inside the top container is on screen and settles");
  }
  else if([mode isEqual:@"activation-entry"]){
   [r activateCurrentSession:session];assert(r.finishes==0 && r.nativeCalls==1 && r.beginCalls==0);

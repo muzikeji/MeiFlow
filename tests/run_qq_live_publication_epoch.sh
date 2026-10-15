@@ -44,13 +44,16 @@ output.write_text('''#import <Foundation/Foundation.h>
 @property(copy) NSArray *lastCompletedLiveDisplayItems;
 @property(strong) NSMutableDictionary<NSString *,MFPlatformQuickReplySession *> *sessionsByIdentity;
 @property(strong) NSMutableDictionary<NSString *,MFPlatformQuickReplySession *> *sessionsByHandle;
+@property(copy) NSDictionary *recordIDsByServerHandle;
 - (void)publishQQLiveDisplaySessions;
+- (void)rememberServerHandleMappings:(NSArray *)mappings;
 - (void)beginFlight;
 - (BOOL)canSkip:(NSArray *)items available:(BOOL)inventoryAvailable;
 - (BOOL)run;
 @end
 @implementation Harness
 - (void)publishQQLiveDisplaySessions {}
+- (void)rememberServerHandleMappings:(NSArray *)mappings {(void)mappings;}
 - (void)beginFlight {
 '''+submission+'''
 }

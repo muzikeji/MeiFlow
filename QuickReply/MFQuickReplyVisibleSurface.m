@@ -46,3 +46,32 @@ BOOL MFQuickReplyControllerIsOnCurrentVisibleSurface(UIViewController *controlle
     }
     return NO;
 }
+
+BOOL MFQuickReplyControllerIsSettledOnScreen(UIViewController *controller) {
+    if (controller == nil ||
+        UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return NO;
+    UIView *view = controller.viewIfLoaded;
+    UIWindow *window = view.window;
+    if (view == nil || window == nil || window.hidden || window.alpha <= 0.01 ||
+        window.windowScene == nil ||
+        window.windowScene.activationState != UISceneActivationStateForegroundActive) return NO;
+    UIView *ancestor = view;
+    for (NSUInteger depth = 0; ancestor != nil && ancestor != window; depth += 1) {
+        if (depth >= 64 || ancestor.hidden || ancestor.alpha <= 0.01) return NO;
+        ancestor = ancestor.superview;
+    }
+    if (ancestor != window) return NO;
+    UINavigationController *navigation = controller.navigationController;
+    if (navigation == nil) return NO;
+    UIViewController *top = navigation.topViewController;
+    BOOL insideTop = NO;
+    UIViewController *node = controller;
+    for (NSUInteger depth = 0; node != nil && depth < 16; depth += 1) {
+        if (node == top) {
+            insideTop = YES;
+            break;
+        }
+        node = node.parentViewController;
+    }
+    return insideTop && navigation.presentedViewController == nil;
+}

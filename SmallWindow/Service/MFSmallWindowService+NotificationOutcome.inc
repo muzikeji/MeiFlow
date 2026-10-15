@@ -10,8 +10,16 @@
         [snapshot[@"stage"] isEqualToString:@"failed"] &&
         ![snapshot[@"reason"] isEqualToString:@"window-close-requested"] &&
         MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)) {
+        // The App ran its own route to the identified chat but did not confirm
+        // the arrival in time: it is usually there by now, so no notice over it.
+        BOOL routedUnconfirmed =
+            [snapshot[@"reason"] isEqualToString:@"settle-failed"] ||
+            [snapshot[@"reason"] isEqualToString:@"settle-timeout"];
         if (!outcome.windowCommitted) {
             [MFSmallWindowShellPresenter announceNotificationWindowFailure];
+        } else if (routedUnconfirmed) {
+            NSLog(@"[MeiFlow] notification-small-window stage=conversation-routed-unconfirmed bundle=%@ reason=%@ noticeShown=0",
+                  outcome.bundleIdentifier, snapshot[@"reason"]);
         } else {
             MFSmallWindowService *worker = self.workersByBundle[outcome.bundleIdentifier];
             MFSmallWindowSessionRecord *record = [self.sessionRegistry

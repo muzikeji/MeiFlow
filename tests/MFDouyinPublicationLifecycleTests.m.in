@@ -44,6 +44,7 @@ static BOOL remoteUnread, cachedAvatarReply;
 @property NSUInteger unreadDeltaRetryCount,rescans;
 @property(copy) NSArray *lastCompletedPublicationRecords;
 @property(strong) NSMutableDictionary *sessionsByIdentity,*sessionsByHandle,*avatarTasks,*nativeAvatarCaptureViews;
+@property(copy) NSDictionary *recordIDsByServerHandle;
 @property(strong) NSMutableSet *activeQQAvatarIdentities,*queuedAvatarIdentities;
 @property(strong) NSMutableArray *avatarLoadQueue;
 - (void)publishSessions;
@@ -52,6 +53,10 @@ static BOOL remoteUnread, cachedAvatarReply;
 - (void)scheduleUnreadDeltaRetry;
 @end
 @implementation Probe
+// The handle fallback is covered by its own test; here a handle resolves only
+// through the confirmed map, as before.
+- (id)sessionForServerHandle:(NSString *)handle { return self.sessionsByHandle[handle]; }
+- (void)rememberServerHandleMappings:(NSArray *)mappings { (void)mappings; }
 - (void)publishQQLiveDisplaySessions{abort();}
 - (void)enqueueAvatarLoadForSession:(id)session{(void)session;self.avatarEnqueues++;}
 - (void)activateOpaqueHandle:(NSString*)opaqueHandle completion:(MFPlatformQuickReplyClientAcknowledgement)ack{

@@ -64,6 +64,7 @@ static NSUInteger const MFQuickSessionMaximumItemCount=4096;
 @property(copy) NSString *desiredSelectionToken;
 @property uint64_t qqDisplayInventoryRevision;
 @property(strong) NSMutableDictionary *sessionsByHandle;
+@property(copy) NSDictionary *recordIDsByServerHandle;
 @end
 @implementation Harness
 - (void)invalidateInventory {self.invalidated=YES;self.inventoryAvailable=NO;}
