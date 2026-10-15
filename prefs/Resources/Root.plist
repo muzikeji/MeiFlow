@@ -12,7 +12,7 @@
             <key>label</key>
             <string>弹幕通知</string>
             <key>footerText</key>
-            <string>通知弹幕只出现在横屏全屏 App 中。显示内容“跟随系统”时，该 App 关闭“显示预览”则只显示应用名；录屏或投屏时同样只显示应用名。修改从下一条弹幕开始生效。</string>
+            <string>弹幕只出现在横屏全屏 App 中。“显示内容”跟随系统时，该 App 关闭“显示预览”则只显示应用名。修改从下一条弹幕开始生效。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -27,6 +27,16 @@
             <true/>
             <key>PostNotification</key>
             <string>com.xcode.meiflow/preferences.changed</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSLinkCell</string>
+            <key>label</key>
+            <string>弹幕来源</string>
+            <key>detail</key>
+            <string>MFSettingsSubpageController</string>
+            <key>MFPlistName</key>
+            <string>BarrageSources</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -60,6 +70,16 @@
         </dict>
         <dict>
             <key>cell</key>
+            <string>PSLinkCell</string>
+            <key>label</key>
+            <string>弹幕样式</string>
+            <key>detail</key>
+            <string>MFSettingsSubpageController</string>
+            <key>MFPlistName</key>
+            <string>BarrageStyle</string>
+        </dict>
+        <dict>
+            <key>cell</key>
             <string>PSSwitchCell</string>
             <key>label</key>
             <string>录屏 / 投屏时隐藏内容</string>
@@ -74,187 +94,17 @@
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSLinkListCell</string>
-            <key>label</key>
-            <string>弹幕轨道数</string>
-            <key>defaults</key>
-            <string>com.xcode.meiflow</string>
-            <key>key</key>
-            <string>BarrageLaneCount</string>
-            <key>default</key>
-            <integer>1</integer>
-            <key>detail</key>
-            <string>PSListItemsController</string>
-            <key>validValues</key>
-            <array>
-                <integer>1</integer>
-                <integer>2</integer>
-                <integer>3</integer>
-            </array>
-            <key>validTitles</key>
-            <array>
-                <string>1 条</string>
-                <string>2 条</string>
-                <string>3 条</string>
-            </array>
-            <key>PostNotification</key>
-            <string>com.xcode.meiflow/preferences.changed</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSLinkListCell</string>
-            <key>label</key>
-            <string>弹幕滚动速度</string>
-            <key>defaults</key>
-            <string>com.xcode.meiflow</string>
-            <key>key</key>
-            <string>BarrageSpeedMode</string>
-            <key>default</key>
-            <string>normal</string>
-            <key>detail</key>
-            <string>PSListItemsController</string>
-            <key>validValues</key>
-            <array>
-                <string>very-slow</string>
-                <string>slow</string>
-                <string>normal</string>
-                <string>fast</string>
-                <string>very-fast</string>
-            </array>
-            <key>validTitles</key>
-            <array>
-                <string>极慢</string>
-                <string>慢</string>
-                <string>正常</string>
-                <string>快</string>
-                <string>超快</string>
-            </array>
-            <key>PostNotification</key>
-            <string>com.xcode.meiflow/preferences.changed</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSLinkListCell</string>
-            <key>label</key>
-            <string>弹幕内容颜色</string>
-            <key>defaults</key>
-            <string>com.xcode.meiflow</string>
-            <key>key</key>
-            <string>BarrageColorMode</string>
-            <key>default</key>
-            <string>white</string>
-            <key>detail</key>
-            <string>PSListItemsController</string>
-            <key>validValues</key>
-            <array>
-                <string>white</string>
-                <string>rainbow</string>
-            </array>
-            <key>validTitles</key>
-            <array>
-                <string>纯白色</string>
-                <string>彩虹渐变</string>
-            </array>
-            <key>PostNotification</key>
-            <string>com.xcode.meiflow/preferences.changed</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSSliderCell</string>
-            <key>label</key>
-            <string>弹幕高度（%）</string>
-            <key>defaults</key>
-            <string>com.xcode.meiflow</string>
-            <key>key</key>
-            <string>BarrageHeightPercent</string>
-            <key>default</key>
-            <integer>16</integer>
-            <key>min</key>
-            <integer>5</integer>
-            <key>max</key>
-            <integer>70</integer>
-            <key>showValue</key>
-            <true/>
-            <key>PostNotification</key>
-            <string>com.xcode.meiflow/preferences.changed</string>
-        </dict>
-        <dict>
-            <key>cell</key>
             <string>PSGroupCell</string>
             <key>label</key>
-            <string>弹幕来源</string>
+            <string>小窗</string>
             <key>footerText</key>
-            <string>关闭的来源不再产生弹幕；通知本身不受影响。</string>
+            <string>以系统真实 App 内容承载轻量与迷你小窗。横屏用小熊猫入口、竖屏用左右下角手势打开；通知下拉直接打开所属 App 的小窗。“下沉键盘”默认关闭，开启后键盘由独立的屏幕级窗口承载。</string>
         </dict>
         <dict>
             <key>cell</key>
             <string>PSSwitchCell</string>
             <key>label</key>
-            <string>微信</string>
-            <key>defaults</key>
-            <string>com.xcode.meiflow</string>
-            <key>key</key>
-            <string>BarrageSource.com.tencent.xin</string>
-            <key>default</key>
-            <true/>
-            <key>PostNotification</key>
-            <string>com.xcode.meiflow/preferences.changed</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSSwitchCell</string>
-            <key>label</key>
-            <string>QQ</string>
-            <key>defaults</key>
-            <string>com.xcode.meiflow</string>
-            <key>key</key>
-            <string>BarrageSource.com.tencent.mqq</string>
-            <key>default</key>
-            <true/>
-            <key>PostNotification</key>
-            <string>com.xcode.meiflow/preferences.changed</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSSwitchCell</string>
-            <key>label</key>
-            <string>抖音</string>
-            <key>defaults</key>
-            <string>com.xcode.meiflow</string>
-            <key>key</key>
-            <string>BarrageSource.com.ss.iphone.ugc.Aweme</string>
-            <key>default</key>
-            <true/>
-            <key>PostNotification</key>
-            <string>com.xcode.meiflow/preferences.changed</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSSwitchCell</string>
-            <key>label</key>
-            <string>抖音极速版</string>
-            <key>defaults</key>
-            <string>com.xcode.meiflow</string>
-            <key>key</key>
-            <string>BarrageSource.com.ss.iphone.ugc.aweme.lite</string>
-            <key>default</key>
-            <true/>
-            <key>PostNotification</key>
-            <string>com.xcode.meiflow/preferences.changed</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSGroupCell</string>
-            <key>label</key>
-            <string>真 App 小窗</string>
-            <key>footerText</key>
-            <string>使用系统真实 App 内容承载轻量与迷你小窗。当前稳定范围以已完成的实机验收为准；未验收的横横、横竖组合不在本页宣称可用。</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSSwitchCell</string>
-            <key>label</key>
-            <string>启用真 App 小窗</string>
+            <string>启用小窗</string>
             <key>defaults</key>
             <string>com.xcode.meiflow</string>
             <key>key</key>
@@ -294,23 +144,17 @@
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSGroupCell</string>
+            <string>PSSwitchCell</string>
             <key>label</key>
-            <string>横屏位置恢复</string>
-            <key>footerText</key>
-            <string>旧版保存的居中位置不会在升级时自动覆盖。先关闭所有小窗，再仅恢复横屏默认横向位置；保留大小、纵向位置与其他设置。</string>
-        </dict>
-        <dict>
-            <key>cell</key><string>PSButtonCell</string>
-            <key>label</key><string>恢复横屏默认横向位置</string>
-            <key>action</key><string>resetLandscapeHorizontalPlacement</string>
-        </dict>
-        <dict>
-            <key>cell</key><string>PSGroupCell</string>
-            <key>label</key>
-            <string>键盘与通知</string>
-            <key>footerText</key>
-            <string>“下沉键盘”默认关闭，开启后由独立屏幕级窗口承载键盘。通知下拉会直接打开所属 App 的轻量小窗，不先执行系统通知 action。</string>
+            <string>通知下拉打开对应 App 小窗</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>NotificationDownSwipeEnabledV2</string>
+            <key>default</key>
+            <true/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -328,25 +172,11 @@
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSSwitchCell</string>
-            <key>label</key>
-            <string>通知下拉打开对应 App 小窗</string>
-            <key>defaults</key>
-            <string>com.xcode.meiflow</string>
-            <key>key</key>
-            <string>NotificationDownSwipeEnabledV2</string>
-            <key>default</key>
-            <true/>
-            <key>PostNotification</key>
-            <string>com.xcode.meiflow/preferences.changed</string>
-        </dict>
-        <dict>
-            <key>cell</key>
             <string>PSGroupCell</string>
             <key>label</key>
             <string>头像 Dock</string>
             <key>footerText</key>
-            <string>QQ、微信和抖音均按平台原生会话顺序显示；长按头像 3 秒可固定到首位，再次长按取消。向下滑动并确认可隐藏会话，进入“会话黑名单”可单独或全部恢复。</string>
+            <string>按平台原生会话顺序显示。长按头像 3 秒固定到首位，再次长按取消；向下滑动并确认可隐藏会话，隐藏的会话在“会话黑名单”中单独或全部恢复。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -357,42 +187,66 @@
             <string>MFConversationBlacklistPlatformsController</string>
         </dict>
         <dict>
-            <key>cell</key><string>PSGroupCell</string>
-            <key>label</key><string>恢复初始体验</string>
-            <key>footerText</key><string>重置魅流的全部设置及缓存，并重新加载桌面。相关 App 的原始数据会保留。</string>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>label</key>
+            <string>恢复与重置</string>
+            <key>footerText</key>
+            <string>“恢复横屏默认横向位置”只清除横屏小窗保存的横向位置，保留大小与其他设置，请先关闭所有小窗。“重置所有设置”清空魅流的全部设置与缓存并重新加载桌面，相关 App 自身的数据不受影响。</string>
         </dict>
         <dict>
-            <key>cell</key><string>PSButtonCell</string>
-            <key>label</key><string>重置所有设置</string>
-            <key>action</key><string>resetAllMeiFlowSettings</string>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>恢复横屏默认横向位置</string>
+            <key>action</key>
+            <string>resetLandscapeHorizontalPlacement</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>重置所有设置</string>
+            <key>action</key>
+            <string>resetAllMeiFlowSettings</string>
         </dict>
         <dict>
             <key>cell</key>
             <string>PSGroupCell</string>
             <key>label</key>
-            <string>诊断日志采集</string>
+            <string>诊断日志</string>
             <key>footerText</key>
-            <string>打开后采集指定时段内可获取的设备统一日志及魅流事件；确认收到日志后再操作。关闭后归档，不设时长、大小或报告数量配额，不自动删除。可能包含隐私信息，分享前请检查；不录屏、不录音。</string>
+            <string>开启后采集这段时间内可获取的设备统一日志与魅流事件，关闭后归档为一份报告；不限时长与数量，不自动删除。报告可能包含隐私信息，分享前请检查；不录屏、不录音。</string>
         </dict>
         <dict>
             <key>cell</key>
             <string>PSSwitchCell</string>
             <key>label</key>
             <string>采集诊断日志</string>
-            <key>id</key><string>MFDiagnosticCaptureSwitch</string>
-            <key>get</key><string>diagnosticCaptureValue:</string>
-            <key>set</key><string>setDiagnosticCaptureValue:specifier:</string>
-            <key>default</key><false/>
+            <key>id</key>
+            <string>MFDiagnosticCaptureSwitch</string>
+            <key>get</key>
+            <string>diagnosticCaptureValue:</string>
+            <key>set</key>
+            <string>setDiagnosticCaptureValue:specifier:</string>
+            <key>default</key>
+            <false/>
         </dict>
         <dict>
-            <key>cell</key><string>PSButtonCell</string>
-            <key>label</key><string>诊断日志报告</string>
-            <key>action</key><string>showDiagnosticReports</string>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>诊断日志报告</string>
+            <key>action</key>
+            <string>showDiagnosticReports</string>
         </dict>
         <dict>
-            <key>cell</key><string>PSTitleValueCell</string>
-            <key>label</key><string>采集状态</string>
-            <key>get</key><string>diagnosticCaptureStatus:</string>
+            <key>cell</key>
+            <string>PSTitleValueCell</string>
+            <key>label</key>
+            <string>采集状态</string>
+            <key>get</key>
+            <string>diagnosticCaptureStatus:</string>
         </dict>
         <dict>
             <key>cell</key>

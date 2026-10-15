@@ -26,17 +26,17 @@
 
 | 键 | 设置页标签 | 默认 | 读取方 | 生效 |
 | --- | --- | --- | --- | --- |
-| `BarrageLaneCount` | 弹幕轨道数 | 1（1–3） | `MFBarrageController` | 下一条通知 |
-| `BarrageSpeedMode` | 弹幕滚动速度 | normal（70 / 95 / 120 / 155 / 195 pt/s） | 同上 | 下一条通知 |
-| `BarrageColorMode` | 弹幕内容颜色 | white（white / rainbow） | 同上 | 下一条通知 |
-| `BarrageHeightPercent` | 弹幕高度（%） | 16（5–70） | 同上 | 下一条通知 |
+| `BarrageLaneCount` | 弹幕样式 › 轨道数 | 1（1–3） | `MFBarrageController` | 下一条通知 |
+| `BarrageSpeedMode` | 弹幕样式 › 滚动速度 | normal（70 / 95 / 120 / 155 / 195 pt/s） | 同上 | 下一条通知 |
+| `BarrageColorMode` | 弹幕样式 › 内容颜色 | white（white / rainbow） | 同上 | 下一条通知 |
+| `BarrageHeightPercent` | 弹幕样式 › 高度（%） | 16（5–70） | 同上 | 下一条通知 |
 | `BarrageMaximumCharacters` | 无界面 | 80（20–160） | 同上 | — |
 | `BarrageMaximumWidthRatio` | 无界面 | 0.68 | 同上 | — |
 | `BarrageDisplayFormat` | 显示内容 | `follow-system`（跟随系统：该 App 关闭“显示预览”时只显示“微信 · 新消息”）；可选 `full`、`sender-only`、`app-only`；旧值 `message-only`、`sender-message` 仍接受 | SpringBoard 合成（`Barrage/MFBarrageComposer`） | 下一条通知 |
 | `BarrageEnabled` | 通知弹幕 | 开 | SpringBoard `MFLogBulletin` | 下一条通知 |
-| `BarrageSource.<bundle>` | 弹幕来源（微信 / QQ / 抖音 / 抖音极速版） | 开 | 同上 | 下一条通知 |
+| `BarrageSource.<bundle>` | 弹幕来源 › 微信 / QQ / 抖音 / 抖音极速版（二级页） | 开 | 同上 | 下一条通知 |
 | `BarrageHideWhenCaptured` | 录屏 / 投屏时隐藏内容 | 开（`UIScreen.isCaptured` 时只显示“App · 新消息”，开始录屏时清掉屏上内容） | App `MFBarrageController` | 立即 |
-| `SmallWindowEnabled` | 启用真 App 小窗 | 开 | SmallWindowService（11 处检查） | 立即；关闭时关掉全部小窗 |
+| `SmallWindowEnabled` | 启用小窗 | 开 | SmallWindowService（11 处检查） | 立即；关闭时关掉全部小窗 |
 | `FloatingOrbEnabled` | 横屏显示小熊猫入口 | 开 | Launcher | 立即 |
 | `EdgeGestureEnabled` | 竖屏左右下角入口 | 开 | Launcher | 立即 |
 | `KeyboardExternalizationEnabled` | 下沉键盘 | 关 | `Service+Reporting reconcileKeyboardExternalizationStateForReason:` | 立即（App 内 hooks 总是安装） |

@@ -640,4 +640,5 @@ sh "$MF_TEST_DIR/MFFactoryResetTests.sh"
 
 sh "$MF_TEST_DIR/MFNativeHomeHandoffTests.sh"
 sh "$MF_TEST_DIR/MFBarrageComposerTests.sh"
+sh "$MF_TEST_DIR/MFSettingsLayoutTests.sh"
 sh "$MF_TEST_DIR/MFDiagnosticCaptureTests.sh"

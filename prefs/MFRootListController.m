@@ -2,6 +2,8 @@
 #import "../Runtime/MFLandscapeHorizontalReset.h"
 #import "MFRootListController.h"
 #import "MFDiagnosticSettings.h"
+#import "../Runtime/MFCandidateIdentity.h"
+#import <Preferences/PSSpecifier.h>
 
 @interface MFRootListController ()
 - (void)refreshFactoryResetResult;
@@ -94,6 +96,14 @@ static void MFResetStatusChanged(CFNotificationCenterRef center,void *observer,C
 - (NSArray *)specifiers {
     if (_specifiers == nil) {
         _specifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
+        // The plist carries the product version; the installed package adds its build.
+        for (PSSpecifier *specifier in _specifiers) {
+            NSString *footer = [specifier propertyForKey:@"footerText"];
+            if ([footer isKindOfClass:NSString.class] && [footer hasPrefix:@"开发者："]) {
+                [specifier setProperty:[NSString stringWithFormat:@"开发者：张小生\n版本：%@", MFCandidatePackageVersion]
+                                forKey:@"footerText"];
+            }
+        }
     }
     return _specifiers;
 }

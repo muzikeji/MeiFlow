@@ -1,0 +1,61 @@
+#!/bin/sh
+# The settings root stays short: barrage sources and style live on plist-driven
+# second-level pages, the small-window switches share one group, recovery
+# actions share one group, and every preference cell posts the change notice.
+set -eu
+MF_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+python3 - "$MF_ROOT" <<'PY'
+import pathlib, plistlib, re, sys
+r = pathlib.Path(sys.argv[1])
+def load(name): return plistlib.loads((r / 'prefs/Resources' / f'{name}.plist').read_bytes())
+root, sources, style = load('Root'), load('BarrageSources'), load('BarrageStyle')
+items = root['items']
+groups = [i for i, s in enumerate(items) if s['cell'] == 'PSGroupCell']
+assert [items[i].get('label') for i in groups] == ['弹幕通知', '小窗', '头像 Dock', '恢复与重置', '诊断日志', None], 'six groups in order'
+def group(label):
+    start = next(i for i in groups if items[i].get('label') == label)
+    end = next((i for i in groups if i > start), len(items))
+    return items[start + 1:end]
+barrage = group('弹幕通知')
+assert [s.get('key') or s.get('label') for s in barrage] == ['BarrageEnabled', '弹幕来源', 'BarrageDisplayFormat', '弹幕样式', 'BarrageHideWhenCaptured']
+links = {s['label']: s for s in barrage if s['cell'] == 'PSLinkCell'}
+assert links['弹幕来源']['detail'] == 'MFSettingsSubpageController' and links['弹幕来源']['MFPlistName'] == 'BarrageSources'
+assert links['弹幕样式']['detail'] == 'MFSettingsSubpageController' and links['弹幕样式']['MFPlistName'] == 'BarrageStyle'
+assert [s['key'] for s in group('小窗')] == ['SmallWindowEnabled', 'FloatingOrbEnabled', 'EdgeGestureEnabled', 'NotificationDownSwipeEnabledV2', 'KeyboardExternalizationEnabled']
+assert [s['detail'] for s in group('头像 Dock')] == ['MFConversationBlacklistPlatformsController']
+assert [s['action'] for s in group('恢复与重置')] == ['resetLandscapeHorizontalPlacement', 'resetAllMeiFlowSettings']
+assert [s.get('id') or s.get('action') or s.get('get') for s in group('诊断日志')] == ['MFDiagnosticCaptureSwitch', 'showDiagnosticReports', 'diagnosticCaptureStatus:']
+assert items[-1]['footerText'] == '开发者：张小生\n版本：0.8.8', 'the plist carries the product version; the controller appends the build'
+# Sub-pages.
+assert sources['title'] == '弹幕来源' and style['title'] == '弹幕样式'
+assert [s['key'] for s in sources['items'] if s['cell'] == 'PSSwitchCell'] == [
+    'BarrageSource.com.tencent.xin', 'BarrageSource.com.tencent.mqq',
+    'BarrageSource.com.ss.iphone.ugc.Aweme', 'BarrageSource.com.ss.iphone.ugc.aweme.lite']
+assert all(s['default'] is True for s in sources['items'] if s['cell'] == 'PSSwitchCell')
+style_keys = {s['key']: s for s in style['items'] if 'key' in s}
+assert set(style_keys) == {'BarrageLaneCount', 'BarrageHeightPercent', 'BarrageSpeedMode', 'BarrageColorMode'}
+assert style_keys['BarrageLaneCount']['validValues'] == [1, 2, 3] and style_keys['BarrageLaneCount']['default'] == 1
+assert (style_keys['BarrageHeightPercent']['min'], style_keys['BarrageHeightPercent']['max'], style_keys['BarrageHeightPercent']['default']) == (5, 70, 16)
+# Nothing moved to a sub-page is still on the root, and no key appears twice.
+all_keys = [s['key'] for plist in (root, sources, style) for s in plist['items'] if 'key' in s]
+assert len(all_keys) == len(set(all_keys)), 'no duplicate preference keys across pages'
+assert not any(k.startswith('BarrageSource.') or k in style_keys for k in (s['key'] for s in items if 'key' in s))
+# Every preference cell names the domain and posts the change notice.
+for plist in (root, sources, style):
+    for s in plist['items']:
+        if 'key' in s:
+            assert s['defaults'] == 'com.xcode.meiflow' and s['PostNotification'] == 'com.xcode.meiflow/preferences.changed', s['key']
+# Every key is documented in the contracts table.
+contracts = (r / 'docs/BUSINESS-CONTRACTS.md').read_text()
+for key in all_keys:
+    documented = re.sub(r'\.com\..*$', '.<bundle>', key) if key.startswith('BarrageSource.') else key
+    assert f'`{documented}`' in contracts, f'{key} missing from BUSINESS-CONTRACTS'
+# The sub-page controller is built and reads the plist name from its specifier.
+make = (r / 'prefs/Makefile').read_text()
+assert 'MFSettingsSubpageController.m' in make
+controller = (r / 'prefs/MFSettingsSubpageController.m').read_text()
+assert 'propertyForKey:@"MFPlistName"' in controller and 'loadSpecifiersFromPlistName:' in controller
+root_controller = (r / 'prefs/MFRootListController.m').read_text()
+assert 'MFCandidatePackageVersion' in root_controller and '版本：%@' in root_controller
+print('PASS settings layout: six groups, barrage sources/style sub-pages, small-window group, recovery group, diagnostics order, change notices, documented keys, build in footer')
+PY
