@@ -6,17 +6,18 @@
 
 | 项目 | 值 | 复算方式 |
 | --- | --- | --- |
-| control 版本 | `0.8.8-404` | `control` |
-| 组成 | `7f9e8e8`（391）→ `7a76856`（392–402）→ `46a3019`（403：文档重写、测试清理）→ 阶段 A 清理（404） | `git log --oneline -4` |
+| control 版本 | `0.8.8-405` | `control` |
+| 组成 | `7f9e8e8`（391）→ `7a76856`（392–402）→ `46a3019`（403）→ `fcbf91c`（404）→ 审查后逐项修复（405 起，见 DEVELOPMENT） | `git log --oneline` |
 | `MFVersion.h` | `0.8.8` / report schema `68` | 手写常量，与 control 不同步；仍被小窗报告使用 |
 | 支持环境 | iOS 17.1.1 / RootHide / arm64e | `Runtime/MFRuntimeSupport.m`、`control` |
-| 404 source SHA-256 | `9c2880a4b1912fa6dfe4a3f19cb7806197e859133f7a97ac0a2a868ada2ec500`（456 个文件） | `scripts/generate_build_identity.py` 的同一算法（不含 `docs/`、`tests/`） |
+| 当前 source SHA-256 | `b11714807d0ae5e8a3a3e0aa6aa4aac43f3a65d71d56c117f3880aadea847e5f`（456 个文件） | `scripts/generate_build_identity.py` 的同一算法（不含 `docs/`、`tests/`） |
+| 404 source SHA-256（对照） | `9c2880a4b1912fa6dfe4a3f19cb7806197e859133f7a97ac0a2a868ada2ec500`（456 个文件） | 同上 |
 | 403 source SHA-256（对照） | `71e4d3b004bcfebb9617b29beb487abbb1af0c0abe3d3bec5e689fe92455c721`（454 个文件） | 同上 |
 | 391 source SHA-256（对照） | `ffbfe0899c1b8c8abfffee9ee6d30a844a4a1a75ea7d7a9e8863ad797f8229b1`（453 个文件） | 同上，对 `git archive 7f9e8e8` 计算 |
 
 deb SHA 与 loaded UUID 不进仓库：deb SHA 用 `shasum -a 256 packages/*.deb` 复算，loaded UUID 以安装后诊断服务的 identity 报告（`com.xcode.meiflow.diagnostics.identity-request`）为准。
 
-## 构建统计（404）
+## 构建统计（404；之后各包只改了少量文件，见 DEVELOPMENT“审查后已提交”）
 
 | 指标 | 数值 |
 | --- | ---: |

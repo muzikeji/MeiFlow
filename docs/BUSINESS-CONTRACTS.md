@@ -147,7 +147,7 @@
 
 “重置所有设置”（需确认）：清空偏好域，删除 `com.xcode.meiflow.*.plist`、QuickReply 身份 / 诊断 / SpringBoard 存储目录、各 App 容器里的 MeiFlow 文件和 App Group 身份信封，重载桌面；微信、QQ、抖音收到通知后清理自身 defaults 并立即退出进程。部分失败会在设置页提示，可再次重置。
 
-偏差：确认文案说会清除诊断记录，但诊断服务的报告目录 `/var/mobile/Library/Logs/MeiFlowDiagnostics` 不在清理范围；文案只说三款 App “需要重新打开”，没说明会被立即结束（B2）。
+诊断服务的报告目录 `/var/mobile/Library/Logs/MeiFlowDiagnostics`（root 所有、0700）不在清理范围，确认文案与分组说明都写明这一点，报告可在“诊断日志报告”中单独删除；文案也写明正在运行的三款 App 会被立即结束（405 起，审查 B2）。
 
 ## 12. 诊断日志
 

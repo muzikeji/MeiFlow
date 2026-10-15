@@ -57,7 +57,7 @@ static void MFResetStatusChanged(CFNotificationCenterRef center,void *observer,C
 
 - (void)resetAllMeiFlowSettings {
     UIAlertController *alert=[UIAlertController alertControllerWithTitle:@"重置魅流？"
-        message:@"将恢复所有默认设置，清除应用列表、位置与尺寸、Dock 固定与黑名单、头像和会话缓存及诊断记录。桌面将重新加载，微信、QQ、抖音需要重新打开。不会删除这些 App 的聊天记录、账号或其他数据。"
+        message:@"将恢复所有默认设置，清除应用列表、位置与尺寸、Dock 固定与黑名单、头像和会话缓存。桌面将重新加载；正在运行的微信、QQ、抖音会被立即结束，需要重新打开。不会删除这些 App 的聊天记录、账号或其他数据，也不会删除已保存的诊断日志报告（可在“诊断日志报告”中删除）。"
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"重置所有设置与缓存" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
