@@ -6,11 +6,11 @@
 
 | 项目 | 值 | 复算方式 |
 | --- | --- | --- |
-| control 版本 | `0.8.8-411` | `control` |
-| 组成 | `7f9e8e8`（391）→ `7a76856`（392–402）→ `46a3019`（403）→ `fcbf91c`（404）→ 审查后逐项修复（405 起，见 DEVELOPMENT） | `git log --oneline` |
+| control 版本 | `0.8.8-412` | `control` |
+| 组成 | `7f9e8e8`（391）→ `7a76856`（392–402）→ `46a3019`（403）→ `fcbf91c`（404）→ 审查后逐项修复（405–411）→ 设备排查修复（412 起，见 DEVELOPMENT） | `git log --oneline` |
 | `MFVersion.h` | report schema `68` | 只剩报告 schema；报告与诊断里的 `packageVersion` 一律是生成的包版本（410 起） |
 | 支持环境 | iOS 17.1.1 / RootHide / arm64e | `Runtime/MFRuntimeSupport.m`、`control` |
-| 当前 source SHA-256 | `7201757aa9c243a97bea49ccebbf3bce157c31cc6b8a3d2af211c74f64e53832`（458 个文件） | `scripts/generate_build_identity.py` 的同一算法（不含 `docs/`、`tests/`） |
+| 当前 source SHA-256 | `8cc8ff7b5d3efa5c1e0f1dd0e2f26ad7d221deadb02814e00e35fa0044e8c026`（460 个文件） | `scripts/generate_build_identity.py` 的同一算法（不含 `docs/`、`tests/`） |
 | 404 source SHA-256（对照） | `9c2880a4b1912fa6dfe4a3f19cb7806197e859133f7a97ac0a2a868ada2ec500`（456 个文件） | 同上 |
 | 403 source SHA-256（对照） | `71e4d3b004bcfebb9617b29beb487abbb1af0c0abe3d3bec5e689fe92455c721`（454 个文件） | 同上 |
 | 391 source SHA-256（对照） | `ffbfe0899c1b8c8abfffee9ee6d30a844a4a1a75ea7d7a9e8863ad797f8229b1`（453 个文件） | 同上，对 `git archive 7f9e8e8` 计算 |

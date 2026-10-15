@@ -1,4 +1,5 @@
 #import "MFWeChatQuickReplyProbe.h"
+#import "MFWeChatLocalNotificationIdentityProducer.h"
 #import "MFWeChatLiveDisplayProducer.h"
 #import "MFWeChatSessionInventoryProbe.h"
 #import "MFWeChatSourceRelativeRouter.h"
@@ -276,6 +277,9 @@ MFWeChatProbeCandidateContracts(void) {
             MFQuickReplyPlatformWeChat)) {
         return;
     }
+    // Local notifications posted while WeChat runs get the identity envelope
+    // even if the live-display producer below is not ready yet.
+    [MFWeChatLocalNotificationIdentityProducer installIfPossible];
     @synchronized (self) {
         if (self.started || self.starting) {
             return;

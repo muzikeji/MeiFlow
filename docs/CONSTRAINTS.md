@@ -57,7 +57,7 @@
 - 普通非 Preferences UIKit App 只启动 Barrage/Scene/Keyboard client；Preferences 只安装设置图标 hook，不得因为设置页注入而启动通用 client；任何 App 都不得启动 SpringBoard server 或 SmallWindow Service。
 - QuickReply 平台入口必须同时校验 exact bundle、process name 和非 extension。
 - QQ/微信通知扩展必须校验 exact bundle、process 和 `.appex`，原始 handler 不重复转发；不得启动 Barrage、Keyboard、SmallWindow 或完整平台 runtime。
-- 主 App 是其 notification key material 的唯一 writer，extension 只读取该 material。合法输入下，extension 只在最终 notification content 的副本中追加 version/key ID/32-byte pseudonym；失败原样转发。不得把当前实现描述成只读 E0 或旧 dry-run。
+- 主 App 是其 notification key material 的唯一 writer，extension 只读取该 material。合法输入下，extension 只在最终 notification content 的副本中追加 version/key ID/32-byte pseudonym；失败原样转发。微信主 App 自己发的本地通知按同一规则处理：在 `addNotificationRequest:` 时用相同 identifier / trigger 的请求副本追加同一信封，已有信封、没有 `u` 或 material 不可用时原样添加。不得把当前实现描述成只读 E0 或旧 dry-run。
 - 微信 inner `userInfo[@"u"]` 只进入 notification pseudonym 计算，不能靠字符串长度识别会话。QQ 两段 protobuf、三段普通和至少四段 AV 合同分别处理；不能用 AV 类型推导替代主 QQ 当前 inventory 的 chatType。
 - notification HMAC 必须与长期 stable pseudonym 域隔离，SpringBoard 只消费唯一合法 envelope；不得把原始 u/acme/UIN/UID 放入新增 envelope 字段、IPC 或日志。微信 namespace 被观察到后不得退回 generic token；QQ同样只使用合法 envelope。
 - 只有 resolver 为 `matched` 且合法 current record ID/受支持会话类型一致时才允许激活；零/多匹配、非法 UUID、未知 record、负 reason 与非空 record 不一致、过期或 generation replacement 必须负终结。最终成功依赖平台原生 settle/ACK，不能以 identity 命中代替。
