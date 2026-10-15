@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>title</key>
+    <string>横屏图标显示配置</string>
+    <key>items</key>
+    <array>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>footerText</key>
+            <string>横屏时屏幕边缘的悬浮图标，向内滑动展开应用选择。默认是小熊猫；可换成相册或文件中的 jpg、png 或 gif 动图，按圆形显示，动图循环播放。</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>显示横屏图标</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>FloatingOrbEnabled</string>
+            <key>default</key>
+            <true/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>更换图标</string>
+            <key>action</key>
+            <string>chooseLauncherOrbImage</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>恢复默认小熊猫</string>
+            <key>action</key>
+            <string>resetLauncherOrbImage</string>
+        </dict>
+    </array>
+</dict>
+</plist>

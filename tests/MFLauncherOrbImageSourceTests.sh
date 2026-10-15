@@ -5,7 +5,7 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_ROOT=$(dirname "$MF_TEST_DIR")
 MF_LAUNCHER="$MF_ROOT/SmallWindow/Interaction/MFSmallWindowLauncherController.m"
 MF_PICKER="$MF_ROOT/prefs/MFLauncherOrbImagePicker.m"
-MF_ROOT_LIST="$MF_ROOT/prefs/MFRootListController.m"
+MF_ROOT_LIST="$MF_ROOT/prefs/MFLauncherOrbSettingsController.m"
 
 fail() {
     echo "FAIL launcher orb image: $1" >&2
@@ -26,11 +26,11 @@ grep -q '\[UIImage animatedImageWithImages:images' "$MF_LAUNCHER" ||
 grep -q 'UIViewContentModeScaleAspectFill : UIViewContentModeScaleAspectFit' "$MF_LAUNCHER" ||
     fail "a custom image fills the round orb; the panda keeps its fit"
 
-# Settings: two actions under the panda switch; Photos keeps the original file
+# Settings: the orb page (switch, change, back to the panda); Photos keeps the original file
 # (GIF stays GIF), Files offers jpg / png / gif; normalizing runs off main.
-grep -q -- '- (void)chooseLauncherOrbImage:(PSSpecifier \*)specifier' "$MF_ROOT_LIST" &&
-    grep -q -- '- (void)resetLauncherOrbImage:(PSSpecifier \*)specifier' "$MF_ROOT_LIST" ||
-    fail "Settings must implement both orb image actions"
+grep -q -- '^- (void)chooseLauncherOrbImage {' "$MF_ROOT_LIST" &&
+    grep -q -- '^- (void)resetLauncherOrbImage {' "$MF_ROOT_LIST" ||
+    fail "Settings must implement both orb image actions with the plist's exact selectors"
 grep -q 'PHPickerConfigurationAssetRepresentationModeCurrent' "$MF_PICKER" ||
     fail "Photos must hand over the original file so a GIF stays animated"
 grep -q 'initForOpeningContentTypes:@\[UTTypeJPEG, UTTypePNG, UTTypeGIF\] asCopy:YES' "$MF_PICKER" ||
@@ -45,7 +45,7 @@ grep -q '\[name isEqualToString:@"com.xcode.meiflow.launcher-orb.png"\]' "$MF_RO
     grep -q '\[name isEqualToString:@"com.xcode.meiflow.launcher-orb.gif"\]' "$MF_ROOT/Runtime/MFFactoryReset.m" ||
     fail "reset all settings must remove the custom orb image"
 grep -q 'Runtime/MFLauncherOrbImageStore.m' "$MF_ROOT/Makefile" &&
-    grep -q 'MFLauncherOrbImagePicker.m ../Runtime/MFLauncherOrbImageStore.m' "$MF_ROOT/prefs/Makefile" ||
+    grep -q 'MFLauncherOrbSettingsController.m MFLauncherOrbImagePicker.m ../Runtime/MFLauncherOrbImageStore.m' "$MF_ROOT/prefs/Makefile" ||
     fail "both the tweak and the settings bundle must build the image store"
 
 echo "PASS launcher orb image: stored image applied at build and on change, panda fallback, animated GIF, Photos / Files pick off main, reset removes it"

@@ -1,6 +1,6 @@
 # MeiFlow 开发计划
 
-更新：2026-10-15，基线 `0.8.8-417`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) 的新发现。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
+更新：2026-10-15，基线 `0.8.8-418`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) 的新发现。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
 
 ## 当前状态
 
@@ -31,6 +31,7 @@
 | 415 | 设备反馈（2026-10-15）：413 后横幅仍停留约 1.5 秒（日志 `withdrawn=1` 但不生效）。下拉本是系统快捷回复的展开手势，拒绝展开后横幅弹回并重新计时。接管后在下一轮主循环用 BannerKit 撤销该横幅的展示（在横幅位持有的 banner / manager / source 对象上找 `revokePresentablesWithIdentification:reason:options:animated:userInfo:error:` 或 `revokePresentableWithRequestIdentifier:...`，签名完全吻合才调用），未撤销到再 withdraw；每次 SpringBoard 运行的前 3 次下拉以分段短日志记录横幅位 / 横幅 / SBBannerManager 的相关方法与成员名，前 40 次横幅阶段切换记录阶段值 | 下拉后横幅立即收起；日志 `banner-dismissed revoked=1`；若仍 `revoked=0`，看 `notification-banner-runtime` 分段与 `route=` 选下一种方式 |
 | 416 | 设备反馈（2026-10-15）：415 后横幅仍停留。415 的分段日志拿到了横幅位的方法表：横幅对象没有 BannerKit 标识、横幅位不持有 `SBBannerManager`，revoke 没有执行；而横幅位自带 `_dismissPresentedBannerAnimated:reason:forceIfSticky:`，被手指拖过的横幅是“粘住”状态（`_isPresentingStickyBanner`），这就是停留的原因。接管后：比对当前呈现的请求就是被下拉的那条，手指仍在拖动时每 50 ms 看一次（最多 1 秒），然后带动画、强制越过粘住收起；revoke / withdraw 留作兜底；运行时诊断每次 SpringBoard 运行只记 1 次 | 桌面下拉微信 / QQ / 抖音横幅：横幅随松手立即收起、小窗打开；日志 `banner-dismissed destination=dismissed sticky=1` |
 | 417 | 用户需求（2026-10-15）：横屏小熊猫悬浮球图标可在设置里替换。“小窗”组新增“更换小熊猫图标”（相册 / 文件，jpg / png / gif 动图）与“恢复默认小熊猫”；设置页规范化后存到 `/var/mobile/Library/Preferences/com.xcode.meiflow.launcher-orb.{png,gif}`，SpringBoard 收到通知当场换图，自定义图铺满圆形、gif 循环播放；没有自定义图仍为小熊猫；“重置所有设置”一并删除。同批：GitHub 历史中的设备 UDID、真实微信号、本机用户路径与 SSH 密钥名已改写为占位符（当前文件本就不含） | 设置 › 小窗 › 更换小熊猫图标：选相册 jpg / png / gif 各一次，横屏悬浮球立即换图、gif 动起来；恢复默认后回到小熊猫；“重置所有设置”后也回到小熊猫 |
+| 418 | 设备反馈（2026-10-15）：417 点“更换小熊猫图标”没有任何反应。Root.plist 的按钮 action 写的是 `chooseLauncherOrbImage`（无冒号），代码里定义成了 `chooseLauncherOrbImage:`（带参数），Preferences 找不到同名方法就不响应；“恢复默认小熊猫”同理。改为与本页其他按钮一致的无参数方法，按钮用 `buttonAction` 定位；新增 `MFSettingsActionSelectorTests`：设置页所有 plist 的 action / get / set 必须在代码里有完全同名的方法。同包按用户要求把开关和两个按钮收进二级页：“小窗”组只留“横屏图标显示配置”，页内为“显示横屏图标”开关、“更换图标”（带当前图标预览）、“恢复默认小熊猫”（`LauncherOrb.plist` + `MFLauncherOrbSettingsController`） | 设置 › 小窗 › 横屏图标显示配置：开关可隐藏 / 显示悬浮球；点“更换图标”弹出“从相册选择 / 从文件选择”，选图后悬浮球立即换图；“恢复默认小熊猫”弹出确认后还原 |
 
 ## 待办（按优先级）
 

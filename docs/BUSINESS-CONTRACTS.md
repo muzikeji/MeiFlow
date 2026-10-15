@@ -43,8 +43,8 @@
 | `BarrageMaximumWidthRatio` | 无界面 | 0.68（0.35–0.80） | App | — |
 | `DiagnosticsVerboseLogging` | 诊断日志 › 详细诊断日志 | 关（逐帧轨迹与证据日志只在开启时输出；决策级日志不受影响） | 各进程 `Runtime/MFVerboseLogging.h`（缓存，`preferences.changed` 时重读） | 立即 |
 | `SmallWindowEnabled` | 小窗 › 启用小窗 | 开 | SmallWindowService（16 处检查） | 立即；关闭时关掉全部小窗 |
-| `FloatingOrbEnabled` | 小窗 › 横屏显示小熊猫入口 | 开 | Launcher | 立即 |
-| （按钮）更换小熊猫图标 / 恢复默认小熊猫 | 小窗 | 小熊猫 | Launcher 悬浮球图片（`MFLauncherOrbImageStore`） | 立即（Darwin `com.xcode.meiflow.launcher-orb-image.changed`） |
+| `FloatingOrbEnabled` | 小窗 › 横屏图标显示配置 › 显示横屏图标 | 开 | Launcher | 立即 |
+| （按钮）更换图标 / 恢复默认小熊猫 | 小窗 › 横屏图标显示配置 | 小熊猫 | Launcher 悬浮球图片（`MFLauncherOrbImageStore`） | 立即（Darwin `com.xcode.meiflow.launcher-orb-image.changed`） |
 | `EdgeGestureEnabled` | 小窗 › 竖屏左右下角入口 | 开 | Launcher | 立即 |
 | `FullscreenShrinkGestureEnabledV2` | 小窗 › 全屏斜划缩成迷你 | 开 | Launcher `eligibleFullscreenShrinkBundleIdentifier`（触点按下时读取） | 下一次手势 |
 | `NotificationDownSwipeEnabledV2` | 小窗 › 通知下拉打开对应 App 小窗 | 开 | `MFNotificationSmallWindowController` | 立即 |

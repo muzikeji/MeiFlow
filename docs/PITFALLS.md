@@ -200,6 +200,12 @@
 - **后果**：下拉是系统“展开为快捷回复”的手势；回答 NO 只是拒绝展开，横幅弹回并按“刚被操作过”重新计时，约 1.5 秒后才走（用户在未装 MeiFlow 时下拉会直接看到快捷回复，可对照）。413 只调横幅位的 `withdrawNotificationRequest:`，日志 `withdrawn=1` 但横幅照旧停留，说明该接口不收起正在显示的横幅。
 - **当前规则**：拒绝展开后须让横幅位收起被下拉的那条横幅，并强制越过“粘住”（416：`_dismissPresentedBannerAnimated:reason:forceIfSticky:`，精确签名校验、比对当前呈现的请求、等手指松开）。415 的 BannerKit revoke 在 iOS 17.1.1 上用不上：横幅对象 `NCNotificationShortLookViewController` 没有 requester / request 标识，横幅位也不持有 `SBBannerManager`。设备日志确认下拉请求的阶段是 `notificationViewController.presentingStage.longLook`，上滑划掉横幅不经过这个入口。运行时可用的方法与成员名以有界分段日志记录，单行长日志容易被采集丢失。
 
+### 3.18 设置页按钮的 action 必须和方法名逐字一致
+
+- **错误认识**：plist 写 `action = foo`，代码里写 `- (void)foo:(PSSpecifier *)specifier` 也能被调用。
+- **后果**：417 的“更换小熊猫图标 / 恢复默认小熊猫”点了没有任何反应：`foo` 与 `foo:` 是两个不同的选择子，Preferences 找不到就静默忽略，不报错也不崩溃；源码测试只查了“方法存在”。
+- **当前规则**：本页按钮一律用无参数方法、plist 不带冒号；`MFSettingsActionSelectorTests` 校验所有 plist 的 action / get / set 都有完全同名的方法。
+
 ## 4. Scene、Surface 与窗口
 
 ### 4.1 App 启动、Scene foreground 和 live Surface 是三件事

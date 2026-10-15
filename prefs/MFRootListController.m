@@ -2,12 +2,10 @@
 #import "../Runtime/MFConstants.h"
 #import "MFRootListController.h"
 #import "MFDiagnosticSettings.h"
-#import "MFLauncherOrbImagePicker.h"
 #import "../Runtime/MFCandidateIdentity.h"
 #import <Preferences/PSSpecifier.h>
 
 @interface MFRootListController ()
-@property (nonatomic, strong, nullable) MFLauncherOrbImagePicker *orbImagePicker;
 - (void)refreshFactoryResetResult;
 @end
 static void MFResetStatusChanged(CFNotificationCenterRef center,void *observer,CFStringRef name,const void *object,CFDictionaryRef info) {
@@ -135,47 +133,6 @@ static void MFResetStatusChanged(CFNotificationCenterRef center,void *observer,C
     [self presentViewController:done animated:YES completion:nil];
 }
 
-// The landscape orb ("小熊猫") image: Photos / Files jpg, png or gif, or back
-// to the panda. The cell shows the current image as its icon.
-- (PSSpecifier *)launcherOrbChooseSpecifier {
-    for (PSSpecifier *specifier in _specifiers) {
-        if ([[specifier propertyForKey:@"action"] isEqual:@"chooseLauncherOrbImage"]) return specifier;
-    }
-    return nil;
-}
-
-- (void)refreshLauncherOrbPreview {
-    PSSpecifier *specifier = [self launcherOrbChooseSpecifier];
-    if (specifier == nil) return;
-    [specifier setProperty:[MFLauncherOrbImagePicker currentPreviewImage] forKey:@"iconImage"];
-    [self reloadSpecifier:specifier animated:NO];
-}
-
-- (UIView *)sourceViewForSpecifier:(PSSpecifier *)specifier {
-    return [self respondsToSelector:@selector(cachedCellForSpecifier:)] ?
-        [self cachedCellForSpecifier:specifier] : nil;
-}
-
-- (void)chooseLauncherOrbImage:(PSSpecifier *)specifier {
-    if (self.orbImagePicker != nil) return;
-    __weak typeof(self) weakSelf = self;
-    self.orbImagePicker = [[MFLauncherOrbImagePicker alloc] initWithPresenter:self completion:^(BOOL changed) {
-        weakSelf.orbImagePicker = nil;
-        if (changed) [weakSelf refreshLauncherOrbPreview];
-    }];
-    [self.orbImagePicker presentFromSourceView:[self sourceViewForSpecifier:specifier]];
-}
-
-- (void)resetLauncherOrbImage:(PSSpecifier *)specifier {
-    if (self.orbImagePicker != nil) return;
-    __weak typeof(self) weakSelf = self;
-    self.orbImagePicker = [[MFLauncherOrbImagePicker alloc] initWithPresenter:self completion:^(BOOL changed) {
-        weakSelf.orbImagePicker = nil;
-        if (changed) [weakSelf refreshLauncherOrbPreview];
-    }];
-    [self.orbImagePicker confirmResetFromSourceView:[self sourceViewForSpecifier:specifier]];
-}
-
 - (NSArray *)specifiers {
     if (_specifiers == nil) {
         _specifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
@@ -185,9 +142,6 @@ static void MFResetStatusChanged(CFNotificationCenterRef center,void *observer,C
             if ([footer isKindOfClass:NSString.class] && [footer hasPrefix:@"开发者："]) {
                 [specifier setProperty:[NSString stringWithFormat:@"开发者：张小生\n版本：%@", MFCandidatePackageVersion]
                                 forKey:@"footerText"];
-            }
-            if ([[specifier propertyForKey:@"action"] isEqual:@"chooseLauncherOrbImage"]) {
-                [specifier setProperty:[MFLauncherOrbImagePicker currentPreviewImage] forKey:@"iconImage"];
             }
         }
     }
