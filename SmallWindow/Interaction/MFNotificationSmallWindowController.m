@@ -235,6 +235,72 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
     return controller;
 }
 
+// The banner destination's own dismiss / revoke / withdraw selectors, names
+// only, logged once so a build that cannot withdraw shows what it could use.
+static NSString *MFNotificationBannerDestinationSelectorNames(id destination) {
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (Class cls = [destination class]; cls != Nil && cls != NSObject.class;
+         cls = class_getSuperclass(cls)) {
+        unsigned int count = 0;
+        Method *methods = class_copyMethodList(cls, &count);
+        for (unsigned int index = 0; index < count && names.count < 24; index += 1) {
+            NSString *name = NSStringFromSelector(method_getName(methods[index]));
+            NSString *lowered = name.lowercaseString;
+            if ([lowered containsString:@"dismiss"] || [lowered containsString:@"revoke"] ||
+                [lowered containsString:@"withdraw"]) {
+                [names addObject:name];
+            }
+        }
+        free(methods);
+    }
+    [names sortUsingSelector:@selector(compare:)];
+    return [names componentsJoinedByString:@","];
+}
+
+- (void)withdrawConsumedBannerForRequestPresenter:(id)requestPresenter
+                                      destination:(id)destination {
+    if (!NSThread.isMainThread || requestPresenter == nil || destination == nil) {
+        return;
+    }
+    static dispatch_once_t selectorsLogged;
+    dispatch_once(&selectorsLogged, ^{
+        NSLog(@"[MeiFlow] notification-small-window stage=banner-destination-selectors class=%@ names=%@",
+              NSStringFromClass([destination class]),
+              MFNotificationBannerDestinationSelectorNames(destination));
+    });
+    id notificationRequest = MFNotificationObjectByCallingSelector(
+        requestPresenter, @"notificationRequest");
+    SEL withdraw = NSSelectorFromString(@"withdrawNotificationRequest:");
+    Method method = class_getInstanceMethod([destination class], withdraw);
+    char returnType[8] = {0};
+    char argumentType[8] = {0};
+    if (method != NULL) {
+        method_getReturnType(method, returnType, sizeof(returnType));
+        method_getArgumentType(method, 2, argumentType, sizeof(argumentType));
+    }
+    BOOL available = notificationRequest != nil && method != NULL &&
+        method_getNumberOfArguments(method) == 3 &&
+        strcmp(returnType, "v") == 0 && strcmp(argumentType, "@") == 0;
+    if (!available) {
+        NSLog(@"[MeiFlow] notification-small-window stage=banner-withdraw-skipped requestPresent=%d withdrawAvailable=%d systemActionExecuted=0",
+              notificationRequest != nil, method != NULL);
+        return;
+    }
+    CFTimeInterval consumedAt = CACurrentMediaTime();
+    // The declined transition finishes first; the banner leaves on the next turn.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        BOOL withdrawn = YES;
+        @try {
+            ((void (*)(id, SEL, id))(void *)objc_msgSend)(
+                destination, withdraw, notificationRequest);
+        } @catch (__unused NSException *exception) {
+            withdrawn = NO;
+        }
+        NSLog(@"[MeiFlow] notification-small-window stage=banner-withdrawn withdrawn=%d afterConsumeMs=%.0f systemActionExecuted=0",
+              withdrawn, (CACurrentMediaTime() - consumedAt) * 1000.0);
+    });
+}
+
 - (BOOL)openBarrageBulletin:(id)bulletin
           sectionIdentifier:(NSString *)sectionIdentifier
            conversationGoal:(BOOL)conversationGoal {

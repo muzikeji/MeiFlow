@@ -23,6 +23,12 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)handleBannerTransitionForRequestPresenter:(id)requestPresenter
                                             stage:(NSInteger)stage
                                           trigger:(NSInteger)trigger;
+/// After an admitted pull-down: removes the banner from the banner
+/// destination on the next main-loop turn, so it leaves at once instead of
+/// sitting until its own timer. No notification action runs, and the
+/// notification itself stays wherever else the system keeps it.
+- (void)withdrawConsumedBannerForRequestPresenter:(id)requestPresenter
+                                      destination:(id)destination;
 
 @end
 

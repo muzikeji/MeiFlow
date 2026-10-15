@@ -105,6 +105,9 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
     if (completionBlock != nil) {
         completionBlock(NO);
     }
+    [[MFNotificationSmallWindowController sharedController]
+        withdrawConsumedBannerForRequestPresenter:requestPresenter
+                                      destination:self];
 }
 
 %end
