@@ -1,5 +1,5 @@
 #import "../Runtime/MFFactoryReset.h"
-#import "../Runtime/MFLandscapeHorizontalReset.h"
+#import "../Runtime/MFConstants.h"
 #import "MFRootListController.h"
 #import "MFDiagnosticSettings.h"
 #import "../Runtime/MFCandidateIdentity.h"
@@ -74,23 +74,63 @@ static void MFResetStatusChanged(CFNotificationCenterRef center,void *observer,C
 
 - (void)resetLandscapeHorizontalPlacement {
     UIAlertController *alert=[UIAlertController alertControllerWithTitle:@"恢复横屏默认横向位置？"
-        message:@"请先关闭所有轻量、迷你和贴边小窗。仅清除横屏工作区两种内容方向的横向位置，保留大小、纵向位置、竖屏/Mini 设置、Dock 和日志。下次打开小窗时应用靠近 Dock 的默认位置，不重载桌面。"
+        message:@"仅清除横屏工作区两种内容方向的横向位置，保留大小、纵向位置、竖屏/Mini 设置、Dock 和日志。由桌面执行：没有打开的小窗时立即生效，否则在关闭全部轻量、迷你和贴边小窗后生效；之后打开的横屏小窗靠近 Dock 显示，不重载桌面。"
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"恢复横向位置" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
         [self dismissViewControllerAnimated:YES completion:^{
-            NSDictionary *result=MFResetLandscapeHorizontalPosition(CFSTR("com.xcode.meiflow"));
-            BOOL success=[result[@"success"] boolValue];
-            if (success) CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-                CFSTR("com.xcode.meiflow/preferences.changed"),NULL,NULL,true);
-            UIAlertController *done=[UIAlertController alertControllerWithTitle:success?@"横向位置已恢复":@"尚未确认保存成功"
-                message:success?@"现在重新打开横屏小窗。窗口大小与其他设置没有更改。":@"请保留日志并重试；未调用全部设置重置。"
-                preferredStyle:UIAlertControllerStyleAlert];
-            [done addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
-            [self presentViewController:done animated:YES completion:nil];
+            // SpringBoard owns the keys: an open window would write its position
+            // back if Settings removed them here.
+            CFStringRef domain=CFSTR(MF_PREFERENCES_DOMAIN);
+            NSString *identifier=NSUUID.UUID.UUIDString;
+            CFPreferencesSetAppValue(CFSTR("LandscapeHorizontalResetRequest"),(__bridge CFStringRef)identifier,domain);
+            if (!CFPreferencesAppSynchronize(domain)) {
+                [self presentLandscapeResetStatus:@"failed"];
+                return;
+            }
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                CFSTR(MF_NOTIFY_LANDSCAPE_HORIZONTAL_RESET_REQUEST),NULL,NULL,true);
+            [self awaitLandscapeResetResult:identifier deadline:[NSDate dateWithTimeIntervalSinceNow:3.0]];
         }];
     }]];
     [self presentViewController:alert animated:YES completion:nil];
+}
+
+// SpringBoard answers in the preferences; poll briefly instead of holding a
+// Darwin observer on a controller that may already be gone.
+- (void)awaitLandscapeResetResult:(NSString *)identifier deadline:(NSDate *)deadline {
+    CFStringRef domain=CFSTR(MF_PREFERENCES_DOMAIN);
+    CFPreferencesAppSynchronize(domain);
+    NSDictionary *result=CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("LandscapeHorizontalResetResult"),domain));
+    if ([result isKindOfClass:NSDictionary.class] && [result[@"requestIdentifier"] isEqual:identifier] &&
+        [result[@"status"] isKindOfClass:NSString.class]) {
+        [self presentLandscapeResetStatus:result[@"status"]];
+        return;
+    }
+    if ([deadline timeIntervalSinceNow] <= 0) {
+        [self presentLandscapeResetStatus:@"no-answer"];
+        return;
+    }
+    __weak typeof(self) weakSelf=self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.2*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        [weakSelf awaitLandscapeResetResult:identifier deadline:deadline];
+    });
+}
+
+- (void)presentLandscapeResetStatus:(NSString *)status {
+    if (self.view.window == nil || self.presentedViewController != nil) return;
+    NSString *title=@"尚未确认保存成功", *message=@"请保留日志并重试；未调用全部设置重置。";
+    if ([status isEqual:@"completed"] || [status isEqual:@"already-default"]) {
+        title=@"横向位置已恢复";message=@"现在重新打开横屏小窗。窗口大小与其他设置没有更改。";
+    } else if ([status isEqual:@"pending"]) {
+        title=@"将在关闭小窗后恢复";message=@"有小窗正在显示。关闭全部轻量、迷你和贴边小窗后，桌面会恢复横向位置。";
+    } else if ([status isEqual:@"no-answer"]) {
+        title=@"桌面没有回应";message=@"请求已保存，桌面加载魅流后会执行。若一直没有生效，请重新打开设置再试。";
+    }
+    UIAlertController *done=[UIAlertController alertControllerWithTitle:title message:message
+        preferredStyle:UIAlertControllerStyleAlert];
+    [done addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:done animated:YES completion:nil];
 }
 
 - (NSArray *)specifiers {

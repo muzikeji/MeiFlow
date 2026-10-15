@@ -711,6 +711,17 @@ static void MFFullscreenShrinkFixedFingerSample(
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
     NSLog(@"[MeiFlow] small-window service stage=started fullscreenContract=%@",
           MFSystemWorkspaceOpenContractAvailable() ? @"available" : @"unavailable");
+    if (self.routerMode) {
+        // A floating window writes its landscape position back when it
+        // closes, minimizes or hides; the Settings reset waits for none.
+        __weak typeof(self) weakRoot = self;
+        [[MFLandscapeHorizontalResetRequest sharedRequest] startWithFloatingActive:^BOOL{
+            __strong typeof(weakRoot) root = weakRoot;
+            MFSmallWindowSessionRegistry *registry = root.sessionRegistry;
+            return root == nil || root.routerTransitionInFlight || registry.interactiveRecord != nil ||
+                registry.miniRecord != nil || registry.edgeHiddenRecord != nil;
+        }];
+    }
     [self persistRootActiveSessionIndex];
 }
 

@@ -71,6 +71,7 @@
 #import "MFSmallWindowWorker.h"
 #import "MFSmallWindowWorkerExecution.h"
 #import "MFSmallWindowFacadeLookup.h"
+#import "MFLandscapeHorizontalResetRequest.h"
 
 static CFStringRef const MFSmallWindowPreferencesChangedNotification =
     CFSTR(MF_PREFERENCES_CHANGED_NOTIFICATION);

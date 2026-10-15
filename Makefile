@@ -203,6 +203,7 @@ MF_SMALL_WINDOW_SERVICE_FILES = \
 	SmallWindow/Service/MFSmallWindowWorker.m \
 	SmallWindow/Service/MFSmallWindowWorkerExecution.m \
 	SmallWindow/Service/MFSmallWindowFacadeLookup.m \
+	SmallWindow/Service/MFLandscapeHorizontalResetRequest.m \
 	SmallWindow/Service/MFSmallWindowService.m
 
 MeiFlow_FILES = \

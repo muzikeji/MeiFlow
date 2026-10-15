@@ -35,6 +35,11 @@
 // notify(3) state, not a message: SpringBoard stores a nonzero value while the
 // published camera scope can grant any App, mediaserverd reads it per check.
 #define MF_NOTIFY_CAMERA_SCOPE_HINT "com.xcode.meiflow.camera-scope"
+
+// Settings -> SpringBoard: run the landscape horizontal-position reset; the
+// result comes back in the preferences with the status notification.
+#define MF_NOTIFY_LANDSCAPE_HORIZONTAL_RESET_REQUEST "com.xcode.meiflow.landscape-horizontal-reset.request"
+#define MF_NOTIFY_LANDSCAPE_HORIZONTAL_RESET_STATUS "com.xcode.meiflow.landscape-horizontal-reset.status-changed"
 #define MF_SANDBOX_PROFILE_DIAGNOSTICS "MeiFlowDiagnostics"
 
 // In-process NSNotification names posted by the global IPC core. The Scene and

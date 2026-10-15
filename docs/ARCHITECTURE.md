@@ -69,7 +69,7 @@
 | `SmallWindow/Scene`（24 / 21,714） | 真实 Scene 获取与交接：`MFIOS17SceneSessionProvider`、`MFExistingSceneSessionProvider`、`MFSceneSurfaceHandoffSessionProvider`（预挂载接收端）、`MFSceneOwnerHandoffController`（显示权交接）、`MFSceneTaskLifecycleBridge`（任务 / 过渡 hook）、Workspace 路由观察与交接事务、执行 / 显示 lease、方向探测 |
 | `SmallWindow/Presentation`（10 / 10,511） | `MFSmallWindowShellPresenter`（壳体、姿态、白条、缩放、Dock 宿主、输入发布、失败提示）、`MFKeyboardCarrierController`、`MFSmallWindowInteractiveShrink`（Full → Mini 手指路径模型与轨迹）、`MFFullscreenShrinkTakeover`、`MFFullscreenHandoffCurtain`、`MFSceneSurfaceContainerView`、`MFSmallWindowVisualTransition`、`MFPassThroughWindow` 等 |
 | `SmallWindow/Interaction`（14 / 8,502） | Launcher（小熊猫 / 底角）、更多面板、应用目录与快捷项、5 个系统手势识别器、`MFHomeGestureContinuation`、通知下拉开窗 `MFNotificationSmallWindowController`、`MFWeChatNotificationIdentityProbe`（通用通知对象图遍历） |
-| `SmallWindow/Service`（8 / 4,350，另 21 个 `.inc` 13,556 行） | 根编排 `MFSmallWindowService`、`MFSmallWindowRouter` / `Worker` / `WorkerExecution` / `FacadeLookup`、`MFSmallWindowEnvironment`（SpringBoard 私有 API + 偏好 + 遮挡状态）、`MFSmallWindowReportStore`、`MFSystemLockState` |
+| `SmallWindow/Service`（9 个编译单元，另 21 个 `.inc` 13,556 行） | 根编排 `MFSmallWindowService`、`MFSmallWindowRouter` / `Worker` / `WorkerExecution` / `FacadeLookup`、`MFSmallWindowEnvironment`（SpringBoard 私有 API + 偏好 + 遮挡状态）、`MFSmallWindowReportStore`、`MFSystemLockState` |
 | `prefs/` | 设置根页、二级页、会话黑名单、诊断 UI 与客户端 |
 | `Diagnostics/` | 诊断服务进程 `main.m` 与 `MFNativeLogStream` |
 
@@ -115,6 +115,7 @@ SpringBoard 下发命令时发 Darwin `com.xcode.meiflow.platformquickreply.comm
 | `com.xcode.meiflow/preferences.changed` | 设置页（每个偏好单元的 `PostNotification`） | SmallWindowService、AppCatalog、Dock 偏好、`MFBarragePreferences` |
 | `com.xcode.meiflow.pseudonym-preferences.changed` | 黑名单 / 固定操作 | Dock 协调器 |
 | `com.xcode.meiflow.factory-reset.request` → `…factory-reset.clients` → `…factory-reset.status-changed` | 设置页 → SpringBoard → 三个会话 App / 设置页 | SpringBoard 清理存储并 `sbreload`；会话 App 清理 defaults 后 `_exit(0)` |
+| `com.xcode.meiflow.landscape-horizontal-reset.request` → `…status-changed` | 设置页 → SpringBoard | `MFLandscapeHorizontalResetRequest`：无浮动小窗时删除横屏横向位置键，否则待全部关闭后执行；结果写入 `LandscapeHorizontalResetResult` |
 | `com.apple.springboard.lockstate` | 系统 | SmallWindowService、Launcher |
 
 ## 5. 持久化

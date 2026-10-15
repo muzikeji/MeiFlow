@@ -24,6 +24,7 @@
 | 408 | 审查 B12：QQ / 微信后台通知只在该 App 本次已完成 hello（`hasLiveClientGenerationForBundleIdentifier:`）时遍历通知、登记挑战并排队未读；从未连接的 App 直接跳过，不再每 0.25 秒重试到挑战过期 | QQ / 微信未启动时收通知：日志为 `skipped=no-client-generation`，无重试；App 运行时 Dock 未读点照常 |
 | 409 | 审查 B11：小窗组新增“全屏斜划缩成迷你”（`FullscreenShrinkGestureEnabledV2`，默认开）；它或“启用小窗”关闭时，识别器在触点按下时拒绝，不参与竞争（此前“启用小窗”关闭时手势仍可能先接管画面）。测试中的规则 FULLSCREEN-MINI-01 由“固定入口、不提供开关”改为“独立开关 + 跟随总开关，旧诊断键不得恢复” | 关闭任一开关后全屏 App 底部斜划 / 上滑完全是系统行为（含游戏）；重新打开后斜划照常缩成 Mini |
 | 410 | 审查 R13：小窗报告与 iOS17 provider 诊断的 `packageVersion` 改为生成的包版本（`MFCandidatePackageVersion`，即 `control` Version）；`MFVersion.h` 只留报告 schema `68` | 报告 plist 的 `packageVersion` 为 `0.8.8-410`，与设置页脚注、`candidateIdentity.packageVersion` 一致 |
+| 411 | 审查 B7：“恢复横屏默认横向位置”改为设置页写请求、SpringBoard 执行（`MFLandscapeHorizontalResetRequest`）：无浮动小窗时立即删键；有小窗时待全部关闭后执行，避免打开中的窗口关闭时写回旧位置；结果回显到设置页，待执行请求跨 SpringBoard 重启 | 先开一个横屏轻量小窗再点恢复：提示“将在关闭小窗后恢复”；关闭后重新打开横屏小窗，位置为默认；无小窗时点恢复提示“已恢复” |
 
 ## 待办（按优先级）
 
@@ -46,7 +47,6 @@
 | P4 | QuickReply：`MFConversationRouting` 协议收回通知会话逻辑；QQ / 抖音适配器拆类；抖音迁 live-v2 + 假名并退役 Store；合并 QQ / 微信身份公共实现 | 审查 D3、D6、B3、R4、R6、R7 | 三平台 Dock、通知下拉、黑名单回归；设备上不再有 `MeiFlowQuickReplySpringBoard/` 明文数据 |
 | P5 | Dock 产品决定：保持“1 固定 + 原生顺序”并删除 `activationCount` 全链路，或按“App 内打开次数（防抖、衰减）”设计常用区并扩到 3 个固定位 | 审查 B6、2026-10-12 规划 | 决定写入 CONSTRAINTS §6 后再实现 |
 | P5 | Dock 空态：同步中 / 暂不支持此版本 / 无会话 / 全部已隐藏 / 同步超时；App → SpringBoard 的能力上报 | 2026-10-12 规划 | 用户提示与实际状态一致 |
-| P5 | 横屏位置恢复改为向 SpringBoard 发命令执行 | 审查 B7 | 小窗未关时也立即生效、不被写回 |
 | P5 | 诊断：超过 2 小时或 1 GB 提醒并可一键停止；服务按端口按需启动 | 审查 B5 | 未采集时不常驻 |
 | P5 | 下沉键盘与弹幕客户端按开关决定是否安装 App 内 hook | 审查 B9 | 关闭时新启动的 App 不再安装键盘 hook |
 | P5 | 设置页状态卡（版本、系统支持、各平台连接 / 适配状态） | 2026-10-12 规划 | 失败时显示“状态不可用”，不阻塞设置页 |

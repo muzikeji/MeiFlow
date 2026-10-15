@@ -20,7 +20,7 @@
 | `MFExternalApplicationDiagnostics` | SpringBoard | hook `SBMainWorkspace` 打开应用 / 用户动作、`_openURLCore…`、过渡上下文、`_executeApplicationTransitionRequest:`；把过渡交给原生路由 | 名为诊断，实为生产路由入口；每个打开请求输出一条 JSON 日志；与 `MFWorkspaceRouteObserver` 重复 hook 三个打开入口 |
 | `MFNativeApplicationRouter` | SpringBoard | 小窗内 App 打开另一 App 时的浮窗路由与返回关系 | 宿主协议 `MFNativeApplicationHosting` 由 `MFSmallWindowService` 实现 |
 | `MFFactoryReset` | 全部 | 设置页触发的全量重置；会话 App 清理后退出 | 不清理诊断服务报告；仍清理旧版本才会写的路径（启动对照报告、旧身份 / 诊断目录） |
-| `MFLandscapeHorizontalReset.h` | 设置 | 删除横屏横向位置键 | 直接改 SpringBoard 使用中的偏好 |
+| `MFLandscapeHorizontalReset.h` | SpringBoard | 删除横屏横向位置键并留回执 | 由 `SmallWindow/Service/MFLandscapeHorizontalResetRequest` 在无浮动小窗时调用（411 起；设置页不再直接改键） |
 | `MFSystemPresentationDiagnostics`、`MFPresentationContinuityDiagnostics.h` | SpringBoard | 启动快照与连续性日志 | |
 | `MFCandidateIdentity.h` | 全部 | 构建身份（包版本 = `control` Version、source SHA、git HEAD、dirty）+ 已加载镜像 UUID | 唯一的包身份来源；根目录 `MFVersion.h` 只保留报告 schema |
 | `MFAsyncOperationPolicy` | SpringBoard | 异步操作代际判定（纯 C） | 单测：`tests/run_c_policy_units.sh` |

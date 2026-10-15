@@ -377,6 +377,8 @@
         [self.router persistRootActiveSessionIndex];
         return;
     }
+    // Floating roles just changed: a deferred landscape reset may now run.
+    [[MFLandscapeHorizontalResetRequest sharedRequest] runPendingIfIdle];
     // Explicit stable/terminal state writes supersede any pending diagnostic
     // coalescing window. The delayed block observes the new generation and
     // cannot overwrite this newer state.
