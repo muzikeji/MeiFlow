@@ -29,6 +29,7 @@ MF_RUNTIME_FILES = \
 	Runtime/MFAppLifecycleDiagnostics.m \
 	Runtime/MFSystemPresentationDiagnostics.m \
 	Runtime/MFCameraAccessState.m \
+	Runtime/MFLauncherOrbImageStore.m \
 	Runtime/MFNativeApplicationRouter.m \
 	Runtime/MFExternalApplicationDiagnostics.m
 
@@ -220,7 +221,7 @@ MeiFlow_FILES = \
 	$(MF_SMALL_WINDOW_INTERACTION_FILES) \
 	$(MF_SMALL_WINDOW_SERVICE_FILES)
 MeiFlow_CODESIGN_FLAGS = -S -Cadhoc
-MeiFlow_FRAMEWORKS = UIKit AVFoundation
+MeiFlow_FRAMEWORKS = UIKit AVFoundation ImageIO
 
 MeiFlowCamera_FILES = Runtime/MFCameraDaemon.m Runtime/MFCameraAccessState.m Runtime/MFRuntimeSupport.m Runtime/MFInterprocessBridgeCore.m Runtime/Diagnostics/MFDiagnosticIdentityReporter.m
 MeiFlowCamera_CFLAGS = -fobjc-arc -Wall -Wextra -I$(THEOS_PROJECT_DIR)

@@ -13,7 +13,7 @@
 
 | 功能 | 用户入口 | 代码入口 |
 | --- | --- | --- |
-| 打开 App 小窗 | 竖屏：屏幕左右下角斜划（`EdgeGestureEnabled`）；横屏：小熊猫悬浮球（`FloatingOrbEnabled`）；Launcher 快捷栏 / “更多”面板 | `MFSmallWindowLauncherController`、`MFSystemCornerPanGestureRecognizer`、`MFSmallWindowMorePanelController` |
+| 打开 App 小窗 | 竖屏：屏幕左右下角斜划（`EdgeGestureEnabled`）；横屏：小熊猫悬浮球（`FloatingOrbEnabled`；图标可在设置里换成 jpg / png / gif 动图，默认小熊猫）；Launcher 快捷栏 / “更多”面板 | `MFSmallWindowLauncherController`、`MFSystemCornerPanGestureRecognizer`、`MFSmallWindowMorePanelController` |
 | 全屏 App 缩成 Mini | 全屏 App（竖屏或横屏）中，从底部 Home 指示条区域（两个底角之间）向左上 / 右上斜划；卡片跟手连续缩到 Mini，普通竖直上滑仍回桌面。开关 `FullscreenShrinkGestureEnabledV2`（默认开）；关闭它或关闭“启用小窗”时识别器不参与竞争，底部手势完全交给系统 | `MFFullscreenShrinkGestureRecognizer` → `MFFullscreenShrinkTakeover` → `shrinkFullscreenBundleIdentifier:toMiniAnchorSide:` |
 | 轻量小窗的白条 | 下拉 = 放大为全屏；上推 = 缩成 Mini（左右取决于手指所在半屏）；双击 = 关闭（保留 App 实例） | `MFSmallWindowShellPresenter` 白条手势 → `Service+FullscreenHandoff` / `RoleInteraction` / `Close` |
 | 通知下拉开小窗 | 在横幅上下拉（`NotificationDownSwipeEnabledV2`） | `SBNotificationBannerDestination` hook → `MFNotificationSmallWindowController` |
@@ -44,6 +44,7 @@
 | `DiagnosticsVerboseLogging` | 诊断日志 › 详细诊断日志 | 关（逐帧轨迹与证据日志只在开启时输出；决策级日志不受影响） | 各进程 `Runtime/MFVerboseLogging.h`（缓存，`preferences.changed` 时重读） | 立即 |
 | `SmallWindowEnabled` | 小窗 › 启用小窗 | 开 | SmallWindowService（16 处检查） | 立即；关闭时关掉全部小窗 |
 | `FloatingOrbEnabled` | 小窗 › 横屏显示小熊猫入口 | 开 | Launcher | 立即 |
+| （按钮）更换小熊猫图标 / 恢复默认小熊猫 | 小窗 | 小熊猫 | Launcher 悬浮球图片（`MFLauncherOrbImageStore`） | 立即（Darwin `com.xcode.meiflow.launcher-orb-image.changed`） |
 | `EdgeGestureEnabled` | 小窗 › 竖屏左右下角入口 | 开 | Launcher | 立即 |
 | `FullscreenShrinkGestureEnabledV2` | 小窗 › 全屏斜划缩成迷你 | 开 | Launcher `eligibleFullscreenShrinkBundleIdentifier`（触点按下时读取） | 下一次手势 |
 | `NotificationDownSwipeEnabledV2` | 小窗 › 通知下拉打开对应 App 小窗 | 开 | `MFNotificationSmallWindowController` | 立即 |
@@ -171,3 +172,4 @@
 | 小窗操作报告 | `com.xcode.meiflow.production-*.plist` | bundle id 与状态，无聊天内容 |
 | 诊断报告 | `Logs/MeiFlowDiagnostics` | 可能含任意进程日志 |
 | 弹幕 | 不落盘；跨进程只传合成后的一行 | 视显示格式而定 |
+| 横屏悬浮球自定义图标 | `/var/mobile/Library/Preferences/com.xcode.meiflow.launcher-orb.{png,gif}`（设置页选图后缩到 174 px；静态图存 png，gif 保留动画、最多 48 帧；“重置所有设置”会删除） | 用户自选图片 |

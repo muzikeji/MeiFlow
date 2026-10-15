@@ -40,6 +40,8 @@
 // result comes back in the preferences with the status notification.
 #define MF_NOTIFY_LANDSCAPE_HORIZONTAL_RESET_REQUEST "com.xcode.meiflow.landscape-horizontal-reset.request"
 #define MF_NOTIFY_LANDSCAPE_HORIZONTAL_RESET_STATUS "com.xcode.meiflow.landscape-horizontal-reset.status-changed"
+// Settings saved or cleared the custom landscape launcher orb image.
+#define MF_NOTIFY_LAUNCHER_ORB_IMAGE_CHANGED "com.xcode.meiflow.launcher-orb-image.changed"
 #define MF_SANDBOX_PROFILE_DIAGNOSTICS "MeiFlowDiagnostics"
 
 // In-process NSNotification names posted by the global IPC core. The Scene and

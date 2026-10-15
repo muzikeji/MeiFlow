@@ -3,6 +3,8 @@
 #import "MFSmallWindowLauncherController.h"
 #import "MFSmallWindowAccessoryLayout.h"
 #import "MFLauncherPandaInteraction.h"
+#import "../../Runtime/MFConstants.h"
+#import "../../Runtime/MFLauncherOrbImageStore.h"
 
 #import <QuartzCore/QuartzCore.h>
 #import <roothide.h>
@@ -109,6 +111,59 @@ static UIImage *MFLauncherPandaImage(void) {
         }
     }
     return nil;
+}
+
+// The image Settings stored for the orb (jpg / png become a PNG, gif stays
+// animated), or nil for the bundled panda.
+static UIImage *MFLauncherCustomOrbImage(void) {
+    BOOL animated = NO;
+    NSString *path = MFLauncherOrbImageCurrentPath(MFLauncherOrbImageDefaultDirectory(), &animated);
+    NSData *data = path == nil ? nil : [NSData dataWithContentsOfFile:path];
+    if (data.length == 0) return nil;
+    CGFloat scale = UIScreen.mainScreen.scale > 0.0 ? UIScreen.mainScreen.scale : 3.0;
+    if (animated) {
+        NSTimeInterval duration = 0.0;
+        NSArray *frames = MFLauncherOrbImageAnimationFrames(data, &duration);
+        if (frames.count >= 2) {
+            NSMutableArray<UIImage *> *images = [NSMutableArray arrayWithCapacity:frames.count];
+            for (id frame in frames) {
+                [images addObject:[UIImage imageWithCGImage:(__bridge CGImageRef)frame
+                                                      scale:scale
+                                                orientation:UIImageOrientationUp]];
+            }
+            return [UIImage animatedImageWithImages:images
+                                           duration:duration > 0.0 ? duration : 0.1 * images.count];
+        }
+    }
+    return [UIImage imageWithData:data scale:scale];
+}
+
+// Custom image filling the round orb, else the panda as before, else the emoji.
+static BOOL MFLauncherApplyOrbImage(UIButton *orb) {
+    UIImage *custom = MFLauncherCustomOrbImage();
+    UIImage *image = custom ?: MFLauncherPandaImage();
+    [orb setTitle:nil forState:UIControlStateNormal];
+    orb.backgroundColor = nil;
+    if (image != nil) {
+        [orb setImage:image forState:UIControlStateNormal];
+        orb.contentHorizontalAlignment = custom != nil ?
+            UIControlContentHorizontalAlignmentFill : UIControlContentHorizontalAlignmentCenter;
+        orb.contentVerticalAlignment = custom != nil ?
+            UIControlContentVerticalAlignmentFill : UIControlContentVerticalAlignmentCenter;
+        orb.imageView.contentMode = custom != nil ?
+            UIViewContentModeScaleAspectFill : UIViewContentModeScaleAspectFit;
+        orb.imageView.layer.cornerRadius = custom != nil ? MFLauncherPandaOrbSize * 0.5 : 0.0;
+        orb.imageView.clipsToBounds = custom != nil;
+    } else {
+        [orb setImage:nil forState:UIControlStateNormal];
+        [orb setTitle:@"🐼" forState:UIControlStateNormal];
+        orb.titleLabel.font = [UIFont systemFontOfSize:36.0];
+        orb.backgroundColor = [UIColor colorWithRed:1.0
+                                              green:0.91
+                                               blue:0.55
+                                              alpha:0.98];
+    }
+    return custom != nil;
 }
 
 static CGFloat MFLauncherClamp(CGFloat value,
@@ -472,6 +527,20 @@ static BOOL MFLauncherPandaDisplayGeometry(
 - (void)reconcileVisualWindowVisibilityForReason:(NSString *)reason;
 
 @end
+
+// Settings saved or cleared the custom orb image; swap it in place.
+static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, void *observer,
+                                      __unused CFNotificationName name, __unused const void *object,
+                                      __unused CFDictionaryRef userInfo) {
+    __weak MFSmallWindowLauncherController *controller =
+        (__bridge MFSmallWindowLauncherController *)observer;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIButton *orb = controller.pandaOrbButton;
+        if (orb == nil) return;
+        BOOL custom = MFLauncherApplyOrbImage(orb);
+        NSLog(@"[MeiFlow] launcher event=orb-image-applied custom=%d reason=settings-changed", custom);
+    });
+}
 
 @implementation MFSmallWindowLauncherController
 
@@ -1133,18 +1202,8 @@ static BOOL MFLauncherPandaDisplayGeometry(
                                  0.0,
                                  MFLauncherPandaOrbSize,
                                  MFLauncherPandaOrbSize);
-    UIImage *pandaImage = MFLauncherPandaImage();
-    if (pandaImage != nil) {
-        [pandaOrb setImage:pandaImage forState:UIControlStateNormal];
-        pandaOrb.imageView.contentMode = UIViewContentModeScaleAspectFit;
-    } else {
-        [pandaOrb setTitle:@"🐼" forState:UIControlStateNormal];
-        pandaOrb.titleLabel.font = [UIFont systemFontOfSize:36.0];
-        pandaOrb.backgroundColor = [UIColor colorWithRed:1.0
-                                                   green:0.91
-                                                    blue:0.55
-                                                   alpha:0.98];
-    }
+    BOOL customOrbImage = MFLauncherApplyOrbImage(pandaOrb);
+    NSLog(@"[MeiFlow] launcher event=orb-image-applied custom=%d reason=start", customOrbImage);
     pandaOrb.layer.cornerRadius = MFLauncherPandaOrbSize * 0.5;
     pandaOrb.layer.shadowColor = UIColor.blackColor.CGColor;
     pandaOrb.layer.shadowOpacity = 0.26;
@@ -1161,6 +1220,10 @@ static BOOL MFLauncherPandaDisplayGeometry(
     self.window = window;
     self.rootView = rootController.view;
     self.pandaOrbButton = pandaOrb;
+    CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
+        (__bridge const void *)self, MFLauncherOrbImageChanged,
+        CFSTR(MF_NOTIFY_LAUNCHER_ORB_IMAGE_CHANGED), NULL,
+        CFNotificationSuspensionBehaviorDeliverImmediately);
     MFSmallWindowMorePanelController *morePanel =
         [[MFSmallWindowMorePanelController alloc]
             initWithHostView:rootController.view];

@@ -112,7 +112,7 @@
             <key>label</key>
             <string>小窗</string>
             <key>footerText</key>
-            <string>以系统真实 App 内容承载轻量与迷你小窗。横屏用小熊猫入口、竖屏用左右下角手势打开；全屏 App 中从底部 Home 条向左上或右上斜划可缩成迷你，关闭后底部手势完全交给系统；通知下拉直接打开所属 App 的小窗。“下沉键盘”默认关闭，开启后键盘由独立的屏幕级窗口承载。</string>
+            <string>以系统真实 App 内容承载轻量与迷你小窗。横屏用小熊猫入口、竖屏用左右下角手势打开；小熊猫图标可换成相册或文件中的 jpg、png 或 gif 动图（圆形显示，动图循环播放），“恢复默认小熊猫”即可还原；全屏 App 中从底部 Home 条向左上或右上斜划可缩成迷你，关闭后底部手势完全交给系统；通知下拉直接打开所属 App 的小窗。“下沉键盘”默认关闭，开启后键盘由独立的屏幕级窗口承载。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -141,6 +141,22 @@
             <true/>
             <key>PostNotification</key>
             <string>com.xcode.meiflow/preferences.changed</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>更换小熊猫图标</string>
+            <key>action</key>
+            <string>chooseLauncherOrbImage</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>恢复默认小熊猫</string>
+            <key>action</key>
+            <string>resetLauncherOrbImage</string>
         </dict>
         <dict>
             <key>cell</key>

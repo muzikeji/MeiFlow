@@ -14,3 +14,7 @@
 | `Artwork/`、`Resources/icon*.png` | 设置图标源图与 `build.sh` 渲染结果 |
 
 编译清单见 `prefs/Makefile`：6 个本目录 `.m` + 4 个 QuickReply 源文件 + 3 个 `Runtime/Diagnostics` 源文件。libSandy 加载走 `Runtime/MFSandboxProfile.h`，端口与 profile 名来自 `Runtime/MFConstants.h`。
+
+## 横屏悬浮球图标（417）
+
+“小窗”组里“更换小熊猫图标”弹出“从相册选择 / 从文件选择”：相册用 `PHPickerViewController`（保留原始格式，gif 不会被转成静态图），文件用 `UIDocumentPickerViewController`（jpg / png / gif）。`MFLauncherOrbImagePicker` 在后台线程用 `MFLauncherOrbImageStore` 规范化（最长边 174 px；静态图存 png，gif 保留动画、最多 48 帧且总时长不变；超过 20 MB 或无法识别时提示原因），写入 `/var/mobile/Library/Preferences/com.xcode.meiflow.launcher-orb.{png,gif}` 并发 Darwin 通知，SpringBoard 当场换图。按钮左侧显示当前图标的预览。“恢复默认小熊猫”删除自定义图标。

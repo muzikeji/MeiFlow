@@ -23,8 +23,11 @@ NSArray<NSString *> *MFFactoryResetOwnedContainerPaths(void) {
              @"Library/Caches/com.xcode.meiflow"];
 }
 BOOL MFFactoryResetOwnsPreferenceName(NSString *name) {
+    // The custom landscape orb image goes too: reset brings back the panda.
     return [name isEqualToString:@"com.xcode.meiflow.plist"] ||
-        ([name hasPrefix:@"com.xcode.meiflow."] && [name hasSuffix:@".plist"]);
+        ([name hasPrefix:@"com.xcode.meiflow."] && [name hasSuffix:@".plist"]) ||
+        [name isEqualToString:@"com.xcode.meiflow.launcher-orb.png"] ||
+        [name isEqualToString:@"com.xcode.meiflow.launcher-orb.gif"];
 }
 static BOOL MFResetConversationClient(NSString *bundle) {
     return [bundle isEqualToString:@"com.ss.iphone.ugc.Aweme"] ||
