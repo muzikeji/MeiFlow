@@ -194,6 +194,7 @@ MF_SMALL_WINDOW_INTERACTION_FILES = \
 	SmallWindow/Interaction/MFSystemLightweightGestureRecognizer.m \
 	SmallWindow/Interaction/MFSmallWindowLauncherController.m \
 	SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m \
+	SmallWindow/Interaction/MFNotificationBannerDismissal.m \
 	SmallWindow/Interaction/MFNotificationSmallWindowController.m
 
 MF_SMALL_WINDOW_SERVICE_FILES = \

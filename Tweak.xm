@@ -30,6 +30,7 @@
 #import "Barrage/MFAppSceneStatePublisher.h"
 #import "Barrage/MFBarrageSpringBoardPipeline.h"
 #import "SmallWindow/Interaction/MFNotificationSmallWindowController.h"
+#import "SmallWindow/Interaction/MFNotificationBannerDismissal.h"
 
 static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
     return MFShouldStartApplicationSceneClient(bundleIdentifier,
@@ -98,16 +99,20 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
         handleBannerTransitionForRequestPresenter:requestPresenter
                                             stage:stage
                                           trigger:trigger];
+    MFNotificationBannerLogTransition(self, (const void *)(intptr_t)stage,
+                                      (long)trigger, consumed);
     if (!consumed) {
         %orig;
         return;
     }
+    // Declining the quick-reply expansion leaves the banner resting on screen;
+    // take it away so only the small window remains.
     if (completionBlock != nil) {
         completionBlock(NO);
     }
     [[MFNotificationSmallWindowController sharedController]
-        withdrawConsumedBannerForRequestPresenter:requestPresenter
-                                      destination:self];
+        dismissConsumedBannerForRequestPresenter:requestPresenter
+                                     destination:self];
 }
 
 %end
