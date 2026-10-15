@@ -24,7 +24,8 @@ assert links['弹幕样式']['detail'] == 'MFSettingsSubpageController' and link
 assert [s['key'] for s in group('小窗')] == ['SmallWindowEnabled', 'FloatingOrbEnabled', 'EdgeGestureEnabled', 'NotificationDownSwipeEnabledV2', 'KeyboardExternalizationEnabled']
 assert [s['detail'] for s in group('头像 Dock')] == ['MFConversationBlacklistPlatformsController']
 assert [s['action'] for s in group('恢复与重置')] == ['resetLandscapeHorizontalPlacement', 'resetAllMeiFlowSettings']
-assert [s.get('id') or s.get('action') or s.get('get') for s in group('诊断日志')] == ['MFDiagnosticCaptureSwitch', 'showDiagnosticReports', 'diagnosticCaptureStatus:']
+assert [s.get('id') or s.get('action') or s.get('get') or s.get('key') for s in group('诊断日志')] == ['MFDiagnosticCaptureSwitch', 'showDiagnosticReports', 'diagnosticCaptureStatus:', 'DiagnosticsVerboseLogging']
+assert next(s for s in group('诊断日志') if s.get('key') == 'DiagnosticsVerboseLogging')['default'] is False, 'verbose logging stays off by default'
 assert items[-1]['footerText'] == '开发者：张小生\n版本：0.8.8', 'the plist carries the product version; the controller appends the build'
 # Sub-pages.
 assert sources['title'] == '弹幕来源' and style['title'] == '弹幕样式'

@@ -27,7 +27,7 @@
 
 - Dock：黑名单 → 1 个固定项 → 原生顺序，可见 5 个；未读和点击次数不参与排序。只在该 App 的轻量小窗显示。
 - 点击会话 = SpringBoard 下发激活命令，App 原生导航后 ACK；带 processGeneration、nonce、TTL。
-- 通知下拉：微信 / QQ 用一次性身份挑战（12 秒），抖音用 thread id → handle。
+- 通知下拉：微信 / QQ 用一次性身份挑战（30 秒，覆盖冷启动），抖音用 thread id → handle。
 - 每平台单账号；processGeneration 是进程级 UUID，不感知进程内换号。
 
 ## 非生产文件

@@ -1,4 +1,5 @@
 #import "MFFullscreenShrinkTakeover.h"
+#import "../../Runtime/MFVerboseLogging.h"
 
 #import <QuartzCore/QuartzCore.h>
 #include <math.h>
@@ -566,7 +567,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     MFSmallWindowInteractiveShrink *interaction = self.interaction;
     CGPoint center = CGPointZero, velocity = CGPointZero;CGFloat width = 0;
     [interaction drawnCardAtTime:time center:&center width:&width velocity:&velocity];
-    NSLog(@"[MeiFlow] shrink-trace stage=%@ t=%.3f released=%d drawn=(%.1f,%.1f,%.1f) v=(%.0f,%.0f) plans=%lu",
+    MFVerboseLog(@"[MeiFlow] shrink-trace stage=%@ t=%.3f released=%d drawn=(%.1f,%.1f,%.1f) v=(%.0f,%.0f) plans=%lu",
           stage, time, interaction.grabReleased, center.x, center.y, width, velocity.x, velocity.y,
           (unsigned long)self.planCount);
 }

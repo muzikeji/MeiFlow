@@ -16,6 +16,9 @@ for selector in ['- (void)beginRoleInputTransition','- (void)endRoleInputTransit
  if selector in shell:
   a=shell.index(selector);b=shell.index('\n- (',a+3);batch+=shell[a:b]+'\n'
 head=r'''#import <Foundation/Foundation.h>
+#ifndef MFVerboseLog
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
+#endif
 #import "MFSmallWindowSessionRegistry.h"
 #import "MFSmallWindowState.h"
 #import "MFSmallWindowSurfaceLease.h"

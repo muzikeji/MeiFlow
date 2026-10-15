@@ -105,6 +105,7 @@ static NSUInteger MFHandoffSessionLayerCount(CALayer *root) {
 
 - (id)sceneObject { return self.scene; }
 - (id)sceneHandleObject { return self.sceneHandle; }
+- (id)clientProcessObject { return self.clientProcess; }
 - (id)scenePresenterObject {
     return self.handoff.presentationLease.presenter;
 }

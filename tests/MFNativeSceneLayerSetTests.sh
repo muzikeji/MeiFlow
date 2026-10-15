@@ -9,6 +9,9 @@ import sys
 r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Scene/MFSceneOwnerHandoffController.m').read_text()
 a=s.index('static id MFSceneOwnerHandoffNativeLayerTarget(');b=s.index('static BOOL MFSceneOwnerHandoffEvidenceContainsContextV162(',a)
 out.write_text(r'''#import <Foundation/Foundation.h>
+#ifndef MFVerboseLog
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
+#endif
 #include <assert.h>
 static id MFSceneOwnerHandoffObjectGetter(id object,NSString *key,NSString **types){if(types)*types=@"@16@0:8";return object[key];}
 static NSArray *MFSceneOwnerHandoffLayerHostCandidatesV157(id view){return view[@"hosts"] ?: @[];}

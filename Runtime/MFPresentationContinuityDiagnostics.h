@@ -1,6 +1,7 @@
 #pragma once
 #import <Foundation/Foundation.h>
 #import <objc/message.h>
+#import "MFVerboseLogging.h"
 
 // Optional read-only protocol of our own Presenter, not a private UIKit call.
 static inline NSDictionary *MFPresentationContinuityEvidence(id presenter) {
@@ -20,6 +21,7 @@ static inline NSDictionary *MFPresentationContinuityEvidence(id presenter) {
 
 static inline void MFLogPresentationContinuity(NSString *stage, NSDictionary *evidence) {
     // No timers, files, screenshots, navigation, or layout mutation.
+    if (!MFVerboseLoggingEnabled()) return;
     for (NSString *part in @[@"geometry",@"profile",@"visibility",@"session",@"operation"]) {
         if (!evidence[part]) continue;
         NSDictionary *payload=@{@"stage":stage ?: @"",@"part":part,

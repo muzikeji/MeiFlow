@@ -18,6 +18,9 @@ hs=s.index('- (void)handleSystemMiniGesture:');cs=s.index('if (gesture.state == 
 cancel='- (void)cancelMiniForTest { CGPoint translation=CGPointZero; NSString *identity=@"test"; NSUInteger generation=1;\n'+s[cs:ce]+'}\n'
 m=(r/'SmallWindow/Geometry/MFSmallWindowDisplayCoordinateMapper.m').read_text();m=m[m.index('CGPoint MFSmallWindowPhysicalPointForView('):]
 head=r'''#import <Foundation/Foundation.h>
+#ifndef MFVerboseLog
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
+#endif
 #import <CoreGraphics/CoreGraphics.h>
 #import "MFSmallWindowPresentationGeometry.h"
 #include <assert.h>

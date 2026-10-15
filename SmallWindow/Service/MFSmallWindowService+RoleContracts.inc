@@ -1032,6 +1032,16 @@
                                              reason:@"floating-owner-committed"];
     MFOpenTimelineMark(@"transition-finished");
     MFOpenTimelineFlush(@"landed");
+    // activeOpenUsesSceneSurfaceHandoff is already cleared at floating-committed;
+    // the route survives the whole open.
+    if (worker.context.activeOpenRoute == MFSmallWindowOpenRouteExactOwnerHandoff) {
+        // The hand-over presenter cannot host the keyboard; replace it now that
+        // the window has landed, outside this commit's call stack.
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [worker normalizeHandoffPresenterAfterLandingWithReason:
+                @"floating-owner-committed"];
+        });
+    }
     return YES;
 }
 

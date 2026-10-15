@@ -1,4 +1,5 @@
 #import "MFSceneTaskLifecycleBridge.h"
+#import "../../Runtime/MFVerboseLogging.h"
 #import "MFSmallWindowEnvironment.h"
 
 #import <objc/message.h>
@@ -393,7 +394,7 @@ static void MFTaskSetDeactivation(id self,
     if (protected) {
         MFTaskBridgeInstance.clearedDeactivationCount += 1;
         reasons = 0;
-        NSLog(@"[MeiFlow] task-bridge stage=scene-deactivation-suppressed-v160 scene=%@ sceneIdentifier=%@ originalReasons=%llu forwardedReasons=0 leaseCount=%lu protectedSessionCount=%lu mutation=exact-scene-deactivation-reasons-cleared",
+        MFVerboseLog(@"[MeiFlow] task-bridge stage=scene-deactivation-suppressed-v160 scene=%@ sceneIdentifier=%@ originalReasons=%llu forwardedReasons=0 leaseCount=%lu protectedSessionCount=%lu mutation=exact-scene-deactivation-reasons-cleared",
               MFTaskObjectToken(scene),
               MFTaskSceneIdentifier(scene),
               originalReasons,

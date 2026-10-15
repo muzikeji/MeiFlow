@@ -7,7 +7,8 @@ NS_ASSUME_NONNULL_BEGIN
 // absorbed lines let a lone follow-up show its own text instead of a count.
 typedef void (^MFBarrageCoalescerFlushHandler)(NSString *sectionIdentifier, NSString *sender,
                                                NSUInteger count, NSString *latestDisplayLine,
-                                               NSString *latestPrivateLine, NSDate *date);
+                                               NSString *latestPrivateLine, id _Nullable latestPayload,
+                                               NSDate *date);
 
 // SpringBoard-side burst coalescing. A sender's first notification publishes
 // at once; the ones that follow inside `window` are absorbed and summarized
@@ -22,11 +23,13 @@ typedef void (^MFBarrageCoalescerFlushHandler)(NSString *sectionIdentifier, NSSt
        maximumSendersPerWindow:(NSUInteger)maximumSendersPerWindow
                          queue:(nullable dispatch_queue_t)queue
                   flushHandler:(MFBarrageCoalescerFlushHandler)flushHandler;
-// YES: publish this notification now. NO: absorbed; a summary follows.
+// YES: publish this notification now. NO: absorbed; a summary follows. The
+// payload is opaque to the coalescer and comes back with the summary.
 - (BOOL)admitSectionIdentifier:(NSString *)sectionIdentifier
                         sender:(nullable NSString *)sender
                    displayLine:(NSString *)displayLine
                    privateLine:(NSString *)privateLine
+                       payload:(nullable id)payload
                           date:(NSDate *)date;
 // Emits every summary whose window has closed at `date`; the timers call it.
 - (void)flushDueAtDate:(NSDate *)date;

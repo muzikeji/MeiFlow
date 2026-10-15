@@ -415,6 +415,8 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
 @property (nonatomic, assign) int lockStateNotifyToken;
 @property (nonatomic, assign) NSUInteger reconcileSequence;
 @property (nonatomic, assign) NSUInteger diagnosticLogCount;
+// bundle|generation of the keyboard state whose stale window was already collapsed.
+@property (nonatomic, copy) NSString *selfHealDismissalKey;
 @property (nonatomic, assign) NSUInteger systemReclaimReacquireSequence;
 @property (nonatomic, assign) NSUInteger consecutiveSystemReclaimCount;
 @property (nonatomic, copy) NSString *pendingReason;
@@ -1594,6 +1596,22 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
                   mountabilityReason ?: @"unknown",
                   MFKeyboardCarrierObjectToken(hostView),
                   (unsigned long)self.reconcileSequence);
+        }
+        // The App reports a visible keyboard but UIKit never created a layer host
+        // for this presentation: the keyboard window predates the hand-over (a
+        // shrink with the keyboard up, device 395). Collapse it once; the next
+        // focus adds a fresh layer, and with it a host this carrier can mount.
+        if ([mountabilityReason isEqualToString:@"host-detached"] &&
+            [self.keyboardFrameState[@"visible"] boolValue]) {
+            NSString *key = [NSString stringWithFormat:@"%@|%@",
+                self.keyboardFrameState[@"bundleIdentifier"] ?: @"",
+                self.keyboardFrameState[@"generation"] ?: @0];
+            if (![key isEqualToString:self.selfHealDismissalKey]) {
+                self.selfHealDismissalKey = key;
+                [MFKeyboardStateBridge requestDismissalForActiveTarget];
+                NSLog(@"[MeiFlow] keyboard-carrier stage=self-heal-dismiss reason=keyboard-visible-without-host generation=%@",
+                      self.keyboardFrameState[@"generation"] ?: @0);
+            }
         }
         return;
     }

@@ -41,7 +41,7 @@
         @"role":context.coordinator?MFSmallWindowStateName(context.coordinator.state):@"no-coordinator",
         @"transition":@(context.isTransitionInFlight)};
     NSData *data=[NSJSONSerialization dataWithJSONObject:summary options:NSJSONWritingSortedKeys error:nil];
-    NSLog(@"[MeiFlow] app-lifecycle-server data=%@",[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding]);
+    MFVerboseLog(@"[MeiFlow] app-lifecycle-server data=%@",[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding]);
     if(!matches||![pulse[@"reason"] hasPrefix:@"capture-"])return;
     NSDictionary *life=MFApplicationSceneLifecycleSnapshot(scene);
     id presenter=[session respondsToSelector:@selector(scenePresenterObject)]?session.scenePresenterObject:nil;

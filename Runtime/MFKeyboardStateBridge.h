@@ -34,6 +34,10 @@ MFKeyboardDismissalAcceptedCandidate(
 + (void)refreshClientState;
 + (void)publishFrame:(NSDictionary<NSString *, id> *)frame;
 + (void)requestDismissalForActiveTarget;
+/// Fullscreen -> Mini: collapse the App's keyboard before the hand-over.
++ (void)requestDismissalForBundleIdentifier:(NSString *)bundleIdentifier
+                            sceneIdentifier:(nullable NSString *)sceneIdentifier
+                                     reason:(NSString *)reason;
 + (nullable NSDictionary<NSString *, id> *)latestExternalizationState;
 @end
 

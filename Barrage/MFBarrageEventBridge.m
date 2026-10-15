@@ -18,6 +18,14 @@ NSNotificationName const MFBarrageRenderEligibilityDidChangeNotification = @"com
     [MFInterprocessBridgeCore publishEventDictionary:event];
 }
 
++ (void)setOpenRequestHandler:(void (^)(NSDictionary<NSString *, id> *))handler {
+    [MFInterprocessBridgeCore setBarrageOpenRequestHandler:handler];
+}
+
++ (void)requestOpenForEventIdentifier:(NSString *)eventIdentifier sectionIdentifier:(NSString *)sectionIdentifier {
+    [MFInterprocessBridgeCore requestBarrageOpenWithEventIdentifier:eventIdentifier sectionIdentifier:sectionIdentifier];
+}
+
 + (void)startForegroundClientWithEligibilityHandler:
         (MFBarrageClientEligibilityHandler)eligibilityHandler
                                        eventHandler:

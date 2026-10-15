@@ -46,6 +46,12 @@ typedef void (^MFSmallWindowSurfaceRebindCompletion)(NSError * _Nullable error);
 - (BOOL)hideAtEdgeWithError:(NSError **)error;
 - (void)rebindActiveSurfaceWithCompletion:
     (MFSmallWindowSurfaceRebindCompletion)completion;
+/// Replaces the active session's presenter with one prepared by `provider` for
+/// the same Scene, handle and client process (object identity), keeping the App
+/// task alive across the swap. A fullscreen hand-over uses it to move from the
+/// single-layer presenter to the standard whole-Scene presenter.
+- (void)replaceActiveSessionUsingProvider:(id<MFSceneSessionProviding>)provider
+                               completion:(MFSmallWindowSurfaceRebindCompletion)completion;
 - (void)refreshOpeningNativeOrientationSurfaceWithCompletion:
     (MFSmallWindowSurfaceRebindCompletion)completion;
 - (void)closeWithCompletion:(nullable MFSmallWindowCloseCompletion)completion;

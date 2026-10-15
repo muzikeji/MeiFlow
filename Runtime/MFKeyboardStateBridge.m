@@ -54,6 +54,13 @@ NSDictionary<NSString *, id> *MFKeyboardDismissalAcceptedCandidate(
 + (void)requestDismissalForActiveTarget {
     [MFInterprocessBridgeCore requestKeyboardDismissalForActiveTarget];
 }
++ (void)requestDismissalForBundleIdentifier:(NSString *)bundleIdentifier
+                            sceneIdentifier:(NSString *)sceneIdentifier
+                                     reason:(NSString *)reason {
+    [MFInterprocessBridgeCore requestKeyboardDismissalForBundleIdentifier:bundleIdentifier
+                                                          sceneIdentifier:sceneIdentifier
+                                                                   reason:reason];
+}
 + (NSDictionary<NSString *, id> *)latestExternalizationState {
     return [MFInterprocessBridgeCore
         latestKeyboardExternalizationStateDictionary];

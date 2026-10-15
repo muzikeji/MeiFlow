@@ -11,6 +11,9 @@ trap 'rm -rf "$MF_AUDIT_TMP"' EXIT HUP INT TERM
 mkdir -p "$MF_AUDIT_TMP/UIKit"
 cat > "$MF_AUDIT_TMP/UIKit/UIKit.h" <<'HEADER'
 #import <Foundation/Foundation.h>
+#ifndef MFVerboseLog
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
+#endif
 #import <CoreGraphics/CoreGraphics.h>
 typedef NSInteger UIInterfaceOrientation;
 enum { UIInterfaceOrientationUnknown = 0, UIInterfaceOrientationPortrait = 1,

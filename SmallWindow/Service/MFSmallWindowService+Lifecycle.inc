@@ -441,7 +441,7 @@ static void MFFullscreenShrinkFixedFingerSample(
     MFSceneOrientationAuthorityProbe *orientationAuthorityProbe =
         [MFSceneOrientationAuthorityProbe sharedProbe];
     [orientationAuthorityProbe start];
-    NSLog(@"[MeiFlow] small-window evidence stage=workspace-orientation-clean-control-v180 activeWorkspaceEvidenceHooks=0 retainedOrientationTimeline=1 sceneLaunchProbeStarted=0 applicationContextBuilderStarted=0 layoutStateBuilderStarted=0 transactionFactoryStarted=0 appActivationTransactionStarted=0 launchPreparationStarted=0 workspaceCommitted=0 businessMutation=0");
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=workspace-orientation-clean-control-v180 activeWorkspaceEvidenceHooks=0 retainedOrientationTimeline=1 sceneLaunchProbeStarted=0 applicationContextBuilderStarted=0 layoutStateBuilderStarted=0 transactionFactoryStarted=0 appActivationTransactionStarted=0 launchPreparationStarted=0 workspaceCommitted=0 businessMutation=0");
     MFSceneTaskLifecycleBridge *taskBridge =
         [MFSceneTaskLifecycleBridge sharedBridge];
     taskBridge.frontDisplayDidChangeObserver = ^(id frontDisplay) {
@@ -635,7 +635,7 @@ static void MFFullscreenShrinkFixedFingerSample(
                 [interaction releaseGrabWithFixedVelocity:velocity];
                 MFOpenTimelineMark(@"live-release");
             }
-            NSLog(@"[MeiFlow] shrink-trace stage=touch t=%.3f state=%ld finger=(%.1f,%.1f) v=(%.0f,%.0f) travel=%.1f",
+            MFVerboseLog(@"[MeiFlow] shrink-trace stage=touch t=%.3f state=%ld finger=(%.1f,%.1f) v=(%.0f,%.0f) travel=%.1f",
                   CACurrentMediaTime(), (long)gesture.state, finger.x, finger.y, velocity.x, velocity.y,
                   -gesture.displayTranslation.y);
             [[MFFullscreenShrinkTakeover sharedTakeover] refreshReplica];

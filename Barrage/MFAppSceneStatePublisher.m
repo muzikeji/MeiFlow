@@ -1,4 +1,5 @@
 #import "MFAppSceneStatePublisher.h"
+#import "../Runtime/MFVerboseLogging.h"
 
 #import <UIKit/UIKit.h>
 #include <math.h>
@@ -86,7 +87,7 @@ static NSDictionary *MFRecordAppWindowSceneGeometry(UIWindow *window, NSString *
         NSMutableDictionary *identity=[MFMeiFlowCandidateIdentity() mutableCopy];
         identity[@"bundleIdentifier"]=bundle;identity[@"pid"]=@(NSProcessInfo.processInfo.processIdentifier);
         NSData *data=[NSJSONSerialization dataWithJSONObject:identity options:NSJSONWritingSortedKeys error:nil];
-        NSLog(@"[MeiFlow] window-scene-geometry-identity %@",[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding]);
+        MFVerboseLog(@"[MeiFlow] window-scene-geometry-identity %@",[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding]);
         identityLogged=YES;
     }
     sequence++;
@@ -100,7 +101,7 @@ static NSDictionary *MFRecordAppWindowSceneGeometry(UIWindow *window, NSString *
         NSMutableDictionary *record=[NSMutableDictionary dictionary];
         for(NSString *key in groups[part]) if(snapshot[key]) record[key]=snapshot[key];
         NSData *data=[NSJSONSerialization dataWithJSONObject:record options:NSJSONWritingSortedKeys error:nil];
-        NSLog(@"[MeiFlow] window-scene-geometry sample=%llu part=%lu data=%@",(unsigned long long)sequence,(unsigned long)part,
+        MFVerboseLog(@"[MeiFlow] window-scene-geometry sample=%llu part=%lu data=%@",(unsigned long long)sequence,(unsigned long)part,
             [[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding]);
     }
     return snapshot;

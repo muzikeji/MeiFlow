@@ -17,5 +17,5 @@ out.write_text((root/'tests/MFKeyboardDismissalIntentTests.m.in').read_text().re
 PYCODE
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics \
  -I "$MF_ROOT/tests/fixtures/SceneStateUIKit" -I "$MF_ROOT" "$MF_TMP/test.m" -o "$MF_TMP/test"
-if [ "$#" -eq 0 ]; then set -- current retarget new-generation late-main duplicate fetch-failure expired server-replaced mid-dismiss-retarget; fi
+if [ "$#" -eq 0 ]; then set -- current retarget new-generation late-main duplicate fetch-failure expired server-replaced mid-dismiss-retarget fullscreen-shrink fullscreen-shrink-other-bundle; fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done

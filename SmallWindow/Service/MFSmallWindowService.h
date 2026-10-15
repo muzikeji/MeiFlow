@@ -39,6 +39,15 @@ NS_ASSUME_NONNULL_BEGIN
                                            goal:(MFSmallWindowRequestGoal)goal
                                  outcomeHandler:
     (void (^ _Nullable)(NSDictionary<NSString *, id> *snapshot))outcomeHandler;
+/// A barrage tap's admission: the notification boundary above, recorded with
+/// the barrage source. YES means admission only.
+- (BOOL)openBarrageBundleIdentifierIfAdmissible:
+    (NSString *)bundleIdentifier
+                    conversationIdentifier:
+    (nullable NSString *)conversationIdentifier
+                                      goal:(MFSmallWindowRequestGoal)goal
+                            outcomeHandler:
+    (void (^ _Nullable)(NSDictionary<NSString *, id> *snapshot))outcomeHandler;
 - (void)shrinkFullscreenBundleIdentifier:(NSString *)bundleIdentifier
                          toMiniAnchorSide:(MFSmallWindowMiniAnchorSide)side;
 - (void)closeActiveWindow;

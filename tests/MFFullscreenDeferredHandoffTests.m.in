@@ -1,4 +1,7 @@
 #import <Foundation/Foundation.h>
+#ifndef MFVerboseLog
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
+#endif
 #import <QuartzCore/QuartzCore.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import "MFSmallWindowTransitionGeometry.h"
@@ -14,6 +17,12 @@ static NSString *frontmost=@"A";
 static MFFrontmostApplicationResolutionState frontmostState=MFFrontmostApplicationResolutionStateApplication;
 static __attribute__((unused)) MFFrontmostApplicationResolutionState MFResolveFrontmostApplication(NSString **bundle,NSDictionary **details){if(bundle)*bundle=frontmost;(void)details;return frontmostState;}
 static BOOL MFSmallWindowPreferenceBool(NSString *key,BOOL fallback){(void)key;return fallback;}
+@interface MFKeyboardStateBridge:NSObject
++ (void)requestDismissalForBundleIdentifier:(NSString *)bundle sceneIdentifier:(NSString *)scene reason:(NSString *)reason;
+@end
+@implementation MFKeyboardStateBridge
++ (void)requestDismissalForBundleIdentifier:(NSString *)bundle sceneIdentifier:(NSString *)scene reason:(NSString *)reason{(void)bundle;(void)scene;(void)reason;}
+@end
 static NSString *MFSmallWindowOptionalRequestIdentifier(NSString *value){return value.length>0?value:nil;}
 @interface MFFullscreenShrinkGestureRecognizer:NSObject
 @property NSInteger state,targetSide;

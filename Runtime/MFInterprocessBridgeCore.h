@@ -90,6 +90,14 @@ MFInterprocessAcceptedKeyboardDismissalCandidate(
 + (BOOL)clientMayRenderBarrage;
 + (void)invalidateClientBarrageRendering;
 + (void)publishEventDictionary:(NSDictionary<NSString *, id> *)eventDictionary;
+/// SpringBoard: the handler for a tapped barrage, called on the main thread
+/// with {eventIdentifier, sectionIdentifier, bundleIdentifier, sentAt} once the
+/// sending bundle passed the barrage eligibility check.
++ (void)setBarrageOpenRequestHandler:(void (^ _Nullable)(NSDictionary<NSString *, id> *request))handler;
+/// Foreground App: asks SpringBoard to open the conversation behind a tapped
+/// barrage. Fire-and-forget off the main thread; never carries content.
++ (void)requestBarrageOpenWithEventIdentifier:(NSString *)eventIdentifier
+                            sectionIdentifier:(NSString *)sectionIdentifier;
 + (void)startClientWithEligibilityHandler:(MFInterprocessClientEligibilityHandler)eligibilityHandler
                              eventHandler:(MFInterprocessEventHandler)eventHandler;
 
@@ -119,6 +127,13 @@ MFInterprocessAcceptedKeyboardDismissalCandidate(
 + (void)publishKeyboardFrameDictionary:
     (NSDictionary<NSString *, id> *)frameDictionary;
 + (void)requestKeyboardDismissalForActiveTarget;
+/// SpringBoard: asks the App behind a fullscreen -> Mini shrink to collapse its
+/// keyboard before the hand-over. Unlike the active-target request it needs no
+/// externalization session: the command carries `scope` = fullscreen-shrink and
+/// the exact bundle; an empty scene means every window scene of that App.
++ (void)requestKeyboardDismissalForBundleIdentifier:(NSString *)bundleIdentifier
+                                    sceneIdentifier:(nullable NSString *)sceneIdentifier
+                                             reason:(NSString *)reason;
 + (nullable NSDictionary<NSString *, id> *)
     latestKeyboardExternalizationStateDictionary;
 

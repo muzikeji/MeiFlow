@@ -17,6 +17,8 @@
 
 - 角色上限：Lightweight / Mini / EdgeHidden 各 1，浮动记录总数 3；每 bundle 1 条记录；系统全屏保留的记录不占槽位。
 - 开窗路线（`MFSmallWindowResolveOpenRoute`）：DirectSystemScene、DirectExistingScene、DirectColdScene、ExactOwnerHandoff、CrossAspectBootstrapHandoff、CrossAspectColdBootstrapHandoff。
+- ExactOwnerHandoff 的目标选择（`MFSceneOwnerHandoffController`，393）：iOS 17.1.1 上 App 每次回前台会重建窗口 context，早期捕获的目标很少再匹配，系统宿主的 context 也只在同一次前台会话内等于某一层；多层 App（设置、输入过文字的微信）因此选不出目标而回滚全屏。现在单层 App 选唯一层；多层 App 选"基础层"走已验证的单层 presenter：活宿主正在显示的层 → 窗口 level 最低的层 → 第一层。整 Scene presenter（356）激活后收不到 owner 赋值，395 起不再选用，只保留宿主↔层相关性诊断。
+- 接管后的 presenter 归一化（`MFSmallWindowService+HandoffNormalization.inc`，398）：单层 presenter 不会被 UIKit 挂键盘宿主层，小窗落位后在冻结快照下换成 `MFExistingSceneSessionProvider` 的标准整 Scene presenter（`MFSmallWindowCoordinator replaceActiveSessionUsingProvider:`），之后键盘与 Dock 打开的小窗一致。
 - 三类事务分开：Mini ↔ 轻量（同一 activeSession，只改 pose / 输入）、浮窗 ↔ 系统全屏（显示权交接）、普通关闭（后台化 / 保留）。
 - 开窗成功以“App 通过 IPC 上报的准确前台样本已按目标方向布局”为准，而不是 provider 返回或视图存在。
 

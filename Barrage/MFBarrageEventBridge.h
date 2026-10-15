@@ -13,6 +13,10 @@ FOUNDATION_EXPORT NSNotificationName const MFBarrageRenderEligibilityDidChangeNo
 + (void)invalidateClientRendering;
 + (BOOL)startSpringBoardServer;
 + (void)publishEvent:(NSDictionary<NSString *, id> *)event;
+// SpringBoard: a tapped barrage, {eventIdentifier, sectionIdentifier, bundleIdentifier}, on main.
++ (void)setOpenRequestHandler:(void (^ _Nullable)(NSDictionary<NSString *, id> *request))handler;
+// App: ask SpringBoard to open what the tapped barrage announced.
++ (void)requestOpenForEventIdentifier:(NSString *)eventIdentifier sectionIdentifier:(NSString *)sectionIdentifier;
 + (void)startForegroundClientWithEligibilityHandler:
         (MFBarrageClientEligibilityHandler)eligibilityHandler
                                        eventHandler:

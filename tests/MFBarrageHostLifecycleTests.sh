@@ -20,13 +20,13 @@ names=[
  '- (NSString *)truncatedText:', '- (BOOL)hidesContentWhenCaptured', '- (NSString *)displayTextForEvent:',
  '- (void)enqueueNotificationEvent:', '- (void)cancelAndClear',
  '- (void)cancelVisualsKeepingQueuedEvents', '- (UIView *)prepareForegroundOverlayView',
- '- (MFActiveBarrageItem *)lastActiveItemInLane:', '- (NSUInteger)availableLaneCountForRootView:',
+ '- (MFActiveBarrageItem *)activeItemAtPoint:', '- (MFActiveBarrageItem *)lastActiveItemInLane:', '- (NSUInteger)availableLaneCountForRootView:',
  '- (void)displayNextEventIfPossible',
 ]
 body='\n'.join(method(name) for name in names).replace('MFNotificationEvent', 'Event')
 fixture=(r/'tests/MFBarrageHostLifecycleTests.m.in').read_text();out.write_text(fixture.replace('/* OVERLAY_CLASS */',overlay).replace('/* CONTROLLER_METHODS */',body))
 PY
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation "$MF_TMP/test.m" -o "$MF_TMP/test"
+cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics "$MF_TMP/test.m" -o "$MF_TMP/test"
 if [ "$#" -gt 0 ]; then "$MF_TMP/test" "$1"; else
  for MF_CASE in layout portrait replacement unchanged floating no-host-retain enqueue-replacement enqueue-size-change enqueue-portrait enqueue-ineligible no-host-ttl; do "$MF_TMP/test" "$MF_CASE"; done
 fi

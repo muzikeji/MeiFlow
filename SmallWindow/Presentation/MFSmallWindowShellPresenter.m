@@ -15,6 +15,7 @@
 #import "MFSceneSurfaceContainerView.h"
 #import "Runtime/MFContentLayout.h"
 #import "Runtime/MFPresentationContinuityDiagnostics.h"
+#import "Runtime/MFVerboseLogging.h"
 #import "MFSmallWindowInterfaceOrientation.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowDisplayCoordinateMapper.h"
@@ -3285,7 +3286,7 @@ static NSString *MFSmallWindowInputContractName(
     if (diagnostics != NULL) {
         *diagnostics = result;
     }
-    NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-hidden-geometry-prepared-v184 bundle=%@ prepared=%d retryable=%d expectedDisplayLandscape=%d shellFrame=%@ contentFrame=%@ displayWorkspace=%@ hostRevealed=0 shellAlpha=%.3f clientSurfaceRotationApplied=0 businessMutation=hidden-presenter-layout-only",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-hidden-geometry-prepared-v184 bundle=%@ prepared=%d retryable=%d expectedDisplayLandscape=%d shellFrame=%@ contentFrame=%@ displayWorkspace=%@ hostRevealed=0 shellAlpha=%.3f clientSurfaceRotationApplied=0 businessMutation=hidden-presenter-layout-only",
           request.bundleIdentifier ?: @"",
           prepared,
           retryable,
@@ -3395,7 +3396,7 @@ static NSString *MFSmallWindowInputContractName(
         if (![signature isEqualToString:
                 self.displayWorkspaceEvidenceSignature ?: @""]) {
             self.displayWorkspaceEvidenceSignature = signature;
-            NSLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=0 stableDisplayBasis=0 orientationResolved=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ failure=orientation-bounds-transitional clientSurfaceRotationApplied=0 businessMutation=0",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=0 stableDisplayBasis=0 orientationResolved=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ failure=orientation-bounds-transitional clientSurfaceRotationApplied=0 businessMutation=0",
                   reason ?: @"unknown",
                   orientationResolved,
                   (long)orientation,
@@ -3431,7 +3432,7 @@ static NSString *MFSmallWindowInputContractName(
         if (![signature isEqualToString:
                 self.displayWorkspaceEvidenceSignature ?: @""]) {
             self.displayWorkspaceEvidenceSignature = signature;
-            NSLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ presentation=%lu compact=%d edgeHidden=%d clientSurfaceFrozen=%d quickDockTransition=%d panTransition=%d miniTransition=%d failure=presentation-role-defers-reflow clientSurfaceRotationApplied=0 businessMutation=0",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ presentation=%lu compact=%d edgeHidden=%d clientSurfaceFrozen=%d quickDockTransition=%d panTransition=%d miniTransition=%d failure=presentation-role-defers-reflow clientSurfaceRotationApplied=0 businessMutation=0",
                   reason ?: @"unknown",
                   (long)orientation,
                   NSStringFromCGRect(displayBounds),
@@ -3536,7 +3537,7 @@ static NSString *MFSmallWindowInputContractName(
             if (![signature isEqualToString:
                     self.displayWorkspaceEvidenceSignature ?: @""]) {
                 self.displayWorkspaceEvidenceSignature = signature;
-                NSLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ geometryReady=%d mappingReady=%d mapping=%@ failure=landscape-geometry-or-coordinate-mapping-unavailable clientSurfaceRotationApplied=0 businessMutation=0",
+                MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ geometryReady=%d mappingReady=%d mapping=%@ failure=landscape-geometry-or-coordinate-mapping-unavailable clientSurfaceRotationApplied=0 businessMutation=0",
                       reason ?: @"unknown",
                       (long)orientation,
                       NSStringFromCGRect(displayBounds),
@@ -3805,7 +3806,7 @@ static NSString *MFSmallWindowInputContractName(
         NSStringFromCGRect(shellFrameAfter),
         NSStringFromCGRect(contentFrameAfter)];
     self.displayWorkspaceEvidenceSignature = signature;
-    NSLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=1 stableDisplayBasis=1 oldLandscapeWorkspace=%d newLandscapeWorkspace=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ targetContentSize=%@ nativeHostSize=%@ shellBefore=%@ shellAfter=%@ contentBefore=%@ contentAfter=%@ presentationScale=%.6f mappingReady=%d shellIdentityPreserved=%d hostIdentityPreserved=%d inputContractSatisfied=%d clientSurfaceRotationApplied=0 businessMutation=presenter-layout-only",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=1 stableDisplayBasis=1 oldLandscapeWorkspace=%d newLandscapeWorkspace=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ targetContentSize=%@ nativeHostSize=%@ shellBefore=%@ shellAfter=%@ contentBefore=%@ contentAfter=%@ presentationScale=%.6f mappingReady=%d shellIdentityPreserved=%d hostIdentityPreserved=%d inputContractSatisfied=%d clientSurfaceRotationApplied=0 businessMutation=presenter-layout-only",
           reason ?: @"unknown",
           oldLandscapeWorkspace,
           desiredLandscapeWorkspace,
@@ -4263,7 +4264,7 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
     CFTimeInterval now = CACurrentMediaTime();
     CGPoint center = CGPointZero, velocity = CGPointZero;CGFloat width = 0;
     [interaction drawnCardAtTime:now center:&center width:&width velocity:&velocity];
-    NSLog(@"[MeiFlow] shrink-trace stage=%@ t=%.3f released=%d drawn=(%.1f,%.1f,%.1f) v=(%.0f,%.0f)",
+    MFVerboseLog(@"[MeiFlow] shrink-trace stage=%@ t=%.3f released=%d drawn=(%.1f,%.1f,%.1f) v=(%.0f,%.0f)",
           stage, now, interaction.grabReleased, center.x, center.y, width, velocity.x, velocity.y);
 }
 

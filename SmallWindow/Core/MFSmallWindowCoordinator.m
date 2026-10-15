@@ -498,6 +498,133 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
     }];
 }
 
+- (void)replaceActiveSessionUsingProvider:(id<MFSceneSessionProviding>)provider
+                               completion:(MFSmallWindowSurfaceRebindCompletion)completion {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self replaceActiveSessionUsingProvider:provider completion:completion];
+        });
+        return;
+    }
+    id<MFHostedSceneSession> session = self.activeSession;
+    MFSmallWindowRequest *request = self.activeRequest;
+    BOOL presentationStateAllowsReplacement =
+        self.state == MFSmallWindowStateLightweight ||
+        self.state == MFSmallWindowStateMini ||
+        self.state == MFSmallWindowStateEdgeHidden;
+    if (provider == nil || !presentationStateAllowsReplacement || session == nil ||
+        request == nil ||
+        ![session respondsToSelector:@selector(preserveApplicationTaskWithCompletion:)] ||
+        ![session respondsToSelector:@selector(sceneObject)] ||
+        ![session respondsToSelector:@selector(sceneHandleObject)] ||
+        ![self.presenter respondsToSelector:@selector(replaceHostView:forRequest:error:)]) {
+        if (completion != nil) {
+            completion([self errorWithCode:MFSmallWindowErrorPresentationFailed
+                               description:@"The active Scene session cannot be replaced through another provider."
+                            underlyingError:nil]);
+        }
+        return;
+    }
+    NSUInteger generation = self.operationGeneration;
+    id expectedScene = session.sceneObject;
+    id expectedHandle = session.sceneHandleObject;
+    NSDictionary<NSString *, id> *expectedSnapshot =
+        [session respondsToSelector:@selector(diagnosticSnapshot)] ? session.diagnosticSnapshot : @{};
+    NSString *expectedProcessToken =
+        [expectedSnapshot[@"clientProcessToken"] isKindOfClass:NSString.class] ?
+            expectedSnapshot[@"clientProcessToken"] : @"";
+    if (expectedScene == nil || expectedHandle == nil || expectedProcessToken.length == 0) {
+        if (completion != nil) {
+            completion([self errorWithCode:MFSmallWindowErrorPresentationFailed
+                               description:@"The active Scene identity was incomplete before the presenter replacement."
+                            underlyingError:nil]);
+        }
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    [session preserveApplicationTaskWithCompletion:^(NSError *preserveError) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) self = weakSelf;
+            if (self == nil || generation != self.operationGeneration ||
+                self.activeSession != session || self.activeRequest != request) {
+                if (completion != nil) {
+                    completion([self errorWithCode:MFSmallWindowErrorCancelled
+                                       description:@"The presenter replacement was superseded by another small-window operation."
+                                    underlyingError:nil]);
+                }
+                return;
+            }
+            if (preserveError != nil) {
+                if (completion != nil) {
+                    completion([self errorWithCode:MFSmallWindowErrorPresentationFailed
+                                       description:@"The hand-over presenter could not be released while preserving the App task."
+                                    underlyingError:preserveError]);
+                }
+                return;
+            }
+            [provider prepareSessionForRequest:request
+                                    completion:^(id<MFHostedSceneSession> replacementSession, NSError *sessionError) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    __strong typeof(weakSelf) self = weakSelf;
+                    if (self == nil || generation != self.operationGeneration ||
+                        self.activeSession != session || self.activeRequest != request) {
+                        if (replacementSession != nil) {
+                            [replacementSession closeWithCompletion:^(__unused NSError *closeError) {}];
+                        }
+                        if (completion != nil) {
+                            completion([self errorWithCode:MFSmallWindowErrorCancelled
+                                               description:@"The presenter replacement was superseded by another small-window operation."
+                                            underlyingError:nil]);
+                        }
+                        return;
+                    }
+                    UIView *hostView = replacementSession.hostView;
+                    NSDictionary<NSString *, id> *replacementSnapshot =
+                        [replacementSession respondsToSelector:@selector(diagnosticSnapshot)] ?
+                            replacementSession.diagnosticSnapshot : @{};
+                    NSString *replacementProcessToken =
+                        [replacementSnapshot[@"clientProcessToken"] isKindOfClass:NSString.class] ?
+                            replacementSnapshot[@"clientProcessToken"] : @"";
+                    BOOL exactIdentity = replacementSession != nil &&
+                        [replacementSession respondsToSelector:@selector(sceneObject)] &&
+                        replacementSession.sceneObject == expectedScene &&
+                        [replacementSession respondsToSelector:@selector(sceneHandleObject)] &&
+                        replacementSession.sceneHandleObject == expectedHandle &&
+                        [replacementProcessToken isEqualToString:expectedProcessToken];
+                    if (sessionError != nil || hostView == nil || !exactIdentity) {
+                        if (replacementSession != nil) {
+                            [replacementSession closeWithCompletion:^(__unused NSError *closeError) {}];
+                        }
+                        if (completion != nil) {
+                            completion([self errorWithCode:MFSmallWindowErrorPresentationFailed
+                                               description:exactIdentity ?
+                                @"The replacement provider returned no presentation view." :
+                                @"The replacement did not preserve the exact App Scene, handle and process."
+                                            underlyingError:sessionError]);
+                        }
+                        return;
+                    }
+                    NSError *replacementError = nil;
+                    if (![self.presenter replaceHostView:hostView forRequest:request error:&replacementError]) {
+                        [replacementSession closeWithCompletion:^(__unused NSError *closeError) {}];
+                        if (completion != nil) {
+                            completion([self errorWithCode:MFSmallWindowErrorPresentationFailed
+                                               description:@"The shell rejected the replacement presentation view."
+                                            underlyingError:replacementError]);
+                        }
+                        return;
+                    }
+                    self.sessionProvider = provider;
+                    self.activeSession = replacementSession;
+                    self.hostView = hostView;
+                    self.hostViewPresented = YES;
+                    if (completion != nil) completion(nil);
+                });
+            }];
+        });
+    }];
+}
+
 - (void)refreshOpeningNativeOrientationSurfaceWithCompletion:
         (MFSmallWindowSurfaceRebindCompletion)completion {
     if (![NSThread isMainThread]) {

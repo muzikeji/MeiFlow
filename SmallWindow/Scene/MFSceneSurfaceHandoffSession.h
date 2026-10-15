@@ -26,6 +26,9 @@ NS_ASSUME_NONNULL_BEGIN
                                   handoff:(MFSceneSurfaceHandoff *)handoff
                              preparedHost:(nullable MFSceneSurfaceContainerView *)preparedHost
     NS_DESIGNATED_INITIALIZER;
+/// The exact client process this session was claimed for; with -sceneObject and
+/// -sceneHandleObject it lets a same-identity provider replace the presenter.
+- (id)clientProcessObject;
 
 @end
 

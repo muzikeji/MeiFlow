@@ -12,8 +12,17 @@ s = (root / 'SmallWindow/Service/MFSmallWindowService+Router.inc').read_text()
 a = s.index('- (NSDictionary<NSString *, id> *)fullscreenShrinkPendingRequestForBundleIdentifier:')
 b = s.index('\n- (', s.index('- (void)routeFullscreenShrinkBundleIdentifier:', a) + 2)
 header = r'''#import <Foundation/Foundation.h>
+#ifndef MFVerboseLog
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
+#endif
 #include <assert.h>
 static BOOL MFSmallWindowPreferenceBool(NSString *key,BOOL fallback){(void)key;return fallback;}
+@interface MFKeyboardStateBridge:NSObject
++ (void)requestDismissalForBundleIdentifier:(NSString *)bundle sceneIdentifier:(NSString *)scene reason:(NSString *)reason;
+@end
+@implementation MFKeyboardStateBridge
++ (void)requestDismissalForBundleIdentifier:(NSString *)bundle sceneIdentifier:(NSString *)scene reason:(NSString *)reason{(void)bundle;(void)scene;(void)reason;}
+@end
 typedef NSUInteger MFFrontmostApplicationResolutionState;
 static const MFFrontmostApplicationResolutionState MFFrontmostApplicationResolutionStateApplication=2;
 static MFFrontmostApplicationResolutionState MFResolveFrontmostApplication(NSString **bundle,NSDictionary **details){if(bundle)*bundle=@"fullscreen.C";(void)details;return MFFrontmostApplicationResolutionStateApplication;}

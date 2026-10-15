@@ -45,6 +45,18 @@
         source:MFSmallWindowRequestSourceNotificationAction outcomeHandler:outcomeHandler];
 }
 
+- (BOOL)openBarrageBundleIdentifierIfAdmissible:
+        (NSString *)bundleIdentifier
+                    conversationIdentifier:
+        (NSString *)conversationIdentifier
+                                      goal:(MFSmallWindowRequestGoal)goal
+                            outcomeHandler:
+        (void (^)(NSDictionary<NSString *, id> *snapshot))outcomeHandler {
+    return [self admitApplicationBundleIdentifier:bundleIdentifier
+        conversationIdentifier:conversationIdentifier goal:goal
+        source:MFSmallWindowRequestSourceBarrage outcomeHandler:outcomeHandler];
+}
+
 - (BOOL)admitApplicationBundleIdentifier:(NSString *)bundleIdentifier
                   conversationIdentifier:(NSString *)conversationIdentifier
                                     goal:(MFSmallWindowRequestGoal)goal
@@ -470,6 +482,13 @@
         return;
     }
     if (!MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)) return;
+    // A keyboard that is up stays bound to the fullscreen presentation's layer
+    // host: after the hand-over nothing shows it while the App still believes
+    // it is up (device, 394). Collapse it first, as the small-window drag does;
+    // a later focus shows it again under the new presenter.
+    [MFKeyboardStateBridge requestDismissalForBundleIdentifier:bundleIdentifier
+                                               sceneIdentifier:nil
+                                                        reason:@"fullscreen-shrink"];
     NSString *shrinkDeferralReason = [self floatingIntentDeferralReason];
     if (shrinkDeferralReason.length > 0) {
         // The live hand-over cannot happen now; the queued request opens the

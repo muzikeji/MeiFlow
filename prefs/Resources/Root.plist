@@ -216,7 +216,7 @@
             <key>label</key>
             <string>诊断日志</string>
             <key>footerText</key>
-            <string>开启后采集这段时间内可获取的设备统一日志与魅流事件，关闭后归档为一份报告；不限时长与数量，不自动删除。报告可能包含隐私信息，分享前请检查；不录屏、不录音。</string>
+            <string>开启后采集这段时间内可获取的设备统一日志与魅流事件，关闭后归档为一份报告；不限时长与数量，不自动删除。报告可能包含隐私信息，分享前请检查；不录屏、不录音。“详细诊断日志”默认关闭：逐帧轨迹与证据日志会明显占用桌面主线程，只在排查时打开。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -247,6 +247,20 @@
             <string>采集状态</string>
             <key>get</key>
             <string>diagnosticCaptureStatus:</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>详细诊断日志</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>DiagnosticsVerboseLogging</string>
+            <key>default</key>
+            <false/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
         </dict>
         <dict>
             <key>cell</key>

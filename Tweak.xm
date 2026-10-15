@@ -180,8 +180,50 @@ static NSMutableDictionary<NSString *, NSNumber *> *MFBarragePreviewBySection(vo
     return previews;
 }
 
+// The bulletins behind the barrages on screen, kept briefly so a tap can route
+// to the conversation with the same identity challenge the pull-down uses.
+static const NSTimeInterval MFBarrageRecentBulletinSeconds = 120.0;
+static const NSUInteger MFBarrageRecentBulletinLimit = 64;
+static NSMutableDictionary<NSString *, NSDictionary *> *MFBarrageRecentBulletins(void) {
+    static NSMutableDictionary<NSString *, NSDictionary *> *table;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ table = [NSMutableDictionary dictionary]; });
+    return table;
+}
+
+static void MFBarrageRememberBulletin(NSString *eventIdentifier, id bulletin, NSString *sectionID, BOOL conversationGoal) {
+    if (eventIdentifier.length == 0 || sectionID.length == 0) return;
+    NSDate *now = [NSDate date];
+    NSMutableDictionary<NSString *, NSDictionary *> *table = MFBarrageRecentBulletins();
+    @synchronized (table) {
+        for (NSString *key in table.allKeys) {
+            if ([now timeIntervalSinceDate:table[key][@"date"]] > MFBarrageRecentBulletinSeconds) [table removeObjectForKey:key];
+        }
+        while (table.count >= MFBarrageRecentBulletinLimit) {
+            NSString *oldest = nil;
+            for (NSString *key in table) {
+                if (oldest == nil || [table[key][@"date"] compare:table[oldest][@"date"]] == NSOrderedAscending) oldest = key;
+            }
+            [table removeObjectForKey:oldest];
+        }
+        table[eventIdentifier] = @{@"section": sectionID, @"date": now, @"conversationGoal": @(conversationGoal),
+                                   @"bulletin": bulletin ?: NSNull.null};
+    }
+}
+
+static NSDictionary *MFBarrageRecalledBulletin(NSString *eventIdentifier) {
+    if (eventIdentifier.length == 0) return nil;
+    NSMutableDictionary<NSString *, NSDictionary *> *table = MFBarrageRecentBulletins();
+    @synchronized (table) {
+        NSDictionary *entry = table[eventIdentifier];
+        if (entry == nil || [[NSDate date] timeIntervalSinceDate:entry[@"date"]] > MFBarrageRecentBulletinSeconds) return nil;
+        return entry;
+    }
+}
+
 static void MFPublishBarrageSummary(NSString *sectionID, NSString *sender, NSUInteger count,
-                                    NSString *latestDisplayLine, NSString *latestPrivateLine, NSDate *latestDate) {
+                                    NSString *latestDisplayLine, NSString *latestPrivateLine,
+                                    id latestPayload, NSDate *latestDate) {
     MFBarragePreferences *preferences = MFBarragePreferences.sharedPreferences;
     if (!preferences.enabled || ![preferences sourceEnabledForSectionIdentifier:sectionID]) {
         NSLog(@"[MeiFlow] barrage event=summary-skip section=%@ count=%lu reason=%@", sectionID,
@@ -216,6 +258,8 @@ static void MFPublishBarrageSummary(NSString *sectionID, NSString *sender, NSUIn
         @"date": now,
         @"barrageConfiguration": [preferences renderingConfiguration]
     }];
+    // One sender's summary opens that conversation; an App-level one opens the App.
+    MFBarrageRememberBulletin(eventIdentifier, latestPayload, sectionID, sender.length > 0);
 }
 
 static MFBarrageCoalescer *MFBarrageCoalescerShared(void) {
@@ -228,8 +272,8 @@ static MFBarrageCoalescer *MFBarrageCoalescerShared(void) {
                                                      queue:queue
                                               flushHandler:^(NSString *sectionID, NSString *sender, NSUInteger count,
                                                              NSString *latestDisplayLine, NSString *latestPrivateLine,
-                                                             NSDate *latestDate) {
-            MFPublishBarrageSummary(sectionID, sender, count, latestDisplayLine, latestPrivateLine, latestDate);
+                                                             id latestPayload, NSDate *latestDate) {
+            MFPublishBarrageSummary(sectionID, sender, count, latestDisplayLine, latestPrivateLine, latestPayload, latestDate);
         }];
     });
     return shared;
@@ -296,11 +340,13 @@ static void MFLogBulletin(BBServer *server, BBBulletin *bulletin, unsigned long 
                                                     sender:sender.length > 0 ? sender : appDisplayName
                                                displayLine:displayLine
                                                privateLine:privateLine
+                                                   payload:bulletin
                                                       date:[NSDate date]]) {
         NSLog(@"[MeiFlow] barrage event=coalesce bulletinID=%@ section=%@ pending=%lu",
               MFSingleLine(eventIdentifier), sectionID, (unsigned long)MFBarrageCoalescerShared().pendingCount);
         return;
     }
+    MFBarrageRememberBulletin(eventIdentifier, bulletin, sectionID, YES);
     [MFBarrageEventBridge publishEvent:@{
         @"eventIdentifier": eventIdentifier,
         @"sectionIdentifier": sectionID,
@@ -509,6 +555,22 @@ static void MFLogBulletin(BBServer *server, BBBulletin *bulletin, unsigned long 
         [MFBarrageEventBridge startSpringBoardServer];
         [MFBarrageEventBridge setFullscreenEligibilityProvider:^BOOL(NSString *bundle) {
             return [[MFSmallWindowService sharedService] allowsFullscreenBarrageForBundleIdentifier:bundle];
+        }];
+        // A tapped barrage: the notification behind it opens its conversation in a
+        // Lightweight window; the system notification action never runs.
+        [MFBarrageEventBridge setOpenRequestHandler:^(NSDictionary<NSString *, id> *request) {
+            NSString *eventIdentifier = request[@"eventIdentifier"];
+            NSDictionary *entry = MFBarrageRecalledBulletin(eventIdentifier);
+            NSString *section = entry[@"section"];
+            BOOL known = entry != nil && [section isEqualToString:request[@"sectionIdentifier"]];
+            id bulletin = [entry[@"bulletin"] isKindOfClass:NSNull.class] ? nil : entry[@"bulletin"];
+            BOOL conversationGoal = [entry[@"conversationGoal"] boolValue] && bulletin != nil;
+            NSLog(@"[MeiFlow] barrage event=open-request id=%@ section=%@ known=%d conversationGoal=%d",
+                  MFSingleLine(eventIdentifier), request[@"sectionIdentifier"], (int)known, (int)conversationGoal);
+            if (!known) return;
+            [[MFNotificationSmallWindowController sharedController] openBarrageBulletin:bulletin
+                                                                      sectionIdentifier:section
+                                                                       conversationGoal:conversationGoal];
         }];
         for (NSNotificationName name in @[MFSystemMainTransitionPrepareDidObserveNotification,
                 MFSystemAppSwitcherActiveStateDidChangeNotification, MFSceneStateDidChangeNotification]) {

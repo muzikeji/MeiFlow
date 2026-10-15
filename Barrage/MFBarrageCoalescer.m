@@ -11,6 +11,7 @@ static const NSTimeInterval MFBarrageCoalescerMinimumTimerDelay = 0.01;
 @property (nonatomic, assign) NSUInteger pending;
 @property (nonatomic, copy) NSString *latestDisplayLine;
 @property (nonatomic, copy) NSString *latestPrivateLine;
+@property (nonatomic, strong) id latestPayload;
 @property (nonatomic, strong) NSDate *latestDate;
 @end
 
@@ -77,10 +78,11 @@ static NSString *MFBarrageCoalescerKey(NSString *sectionIdentifier, NSString *se
 
 // Callers hold the lock.
 - (void)absorbIntoEntry:(MFBarrageCoalescerEntry *)entry displayLine:(NSString *)displayLine
-            privateLine:(NSString *)privateLine date:(NSDate *)date dueDate:(NSDate *)dueDate {
+            privateLine:(NSString *)privateLine payload:(id)payload date:(NSDate *)date dueDate:(NSDate *)dueDate {
     entry.pending += 1;
     entry.latestDisplayLine = displayLine;
     entry.latestPrivateLine = privateLine;
+    entry.latestPayload = payload;
     entry.latestDate = date;
     if (entry.dueDate == nil || [dueDate compare:entry.dueDate] == NSOrderedAscending) {
         entry.dueDate = dueDate;
@@ -108,7 +110,8 @@ static NSString *MFBarrageCoalescerKey(NSString *sectionIdentifier, NSString *se
 }
 
 - (BOOL)admitSectionIdentifier:(NSString *)sectionIdentifier sender:(NSString *)sender
-                   displayLine:(NSString *)displayLine privateLine:(NSString *)privateLine date:(NSDate *)date {
+                   displayLine:(NSString *)displayLine privateLine:(NSString *)privateLine
+                       payload:(id)payload date:(NSDate *)date {
     NSString *section = sectionIdentifier ?: @"";
     NSString *who = [sender isKindOfClass:NSString.class]
         ? [sender stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] : @"";
@@ -116,7 +119,7 @@ static NSString *MFBarrageCoalescerKey(NSString *sectionIdentifier, NSString *se
     @synchronized (self) {
         MFBarrageCoalescerEntry *entry = [self entryForSectionIdentifier:section sender:who];
         if (entry.lastPublishDate != nil && [date timeIntervalSinceDate:entry.lastPublishDate] < self.window) {
-            [self absorbIntoEntry:entry displayLine:displayLine privateLine:privateLine date:date
+            [self absorbIntoEntry:entry displayLine:displayLine privateLine:privateLine payload:payload date:date
                           dueDate:[entry.lastPublishDate dateByAddingTimeInterval:self.window]];
             return NO;
         }
@@ -130,7 +133,7 @@ static NSString *MFBarrageCoalescerKey(NSString *sectionIdentifier, NSString *se
                     dueDate = afterLast;
                 }
             }
-            [self absorbIntoEntry:sectionEntry displayLine:displayLine privateLine:privateLine date:date dueDate:dueDate];
+            [self absorbIntoEntry:sectionEntry displayLine:displayLine privateLine:privateLine payload:payload date:date dueDate:dueDate];
             return NO;
         }
         entry.lastPublishDate = date;
@@ -154,12 +157,14 @@ static NSString *MFBarrageCoalescerKey(NSString *sectionIdentifier, NSString *se
                     snapshot.pending = entry.pending;
                     snapshot.latestDisplayLine = entry.latestDisplayLine;
                     snapshot.latestPrivateLine = entry.latestPrivateLine;
+                    snapshot.latestPayload = entry.latestPayload;
                     snapshot.latestDate = entry.latestDate ?: date;
                     [due addObject:snapshot];
                     entry.pending = 0;
                     entry.dueDate = nil;
                     entry.latestDisplayLine = nil;
                     entry.latestPrivateLine = nil;
+                    entry.latestPayload = nil;
                     entry.latestDate = nil;
                     entry.lastPublishDate = date;
                     [[self recentPublishDatesForSectionIdentifier:entry.sectionIdentifier date:date] addObject:date];
@@ -178,7 +183,8 @@ static NSString *MFBarrageCoalescerKey(NSString *sectionIdentifier, NSString *se
     }];
     for (MFBarrageCoalescerEntry *snapshot in due) {
         self.flushHandler(snapshot.sectionIdentifier, snapshot.sender, snapshot.pending,
-                          snapshot.latestDisplayLine ?: @"", snapshot.latestPrivateLine ?: @"", snapshot.latestDate);
+                          snapshot.latestDisplayLine ?: @"", snapshot.latestPrivateLine ?: @"",
+                          snapshot.latestPayload, snapshot.latestDate);
     }
 }
 

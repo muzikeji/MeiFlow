@@ -1,4 +1,5 @@
 #import "MFSceneOwnerHandoffController.h"
+#import "../../Runtime/MFVerboseLogging.h"
 #import "MFOpenTimeline.h"
 #import "MFSceneOwnerHandoffRuntimeProbe.h"
 
@@ -1004,6 +1005,29 @@ static NSArray *MFSceneOwnerHandoffLayerHostCandidatesExcludingKeyboardV355(
 static NSArray *MFSceneOwnerHandoffLayerHostCandidatesV157(id rootView) {
     return MFSceneOwnerHandoffLayerHostCandidatesExcludingKeyboardV355(
         rootView, NULL);
+}
+
+// A type-checked double getter (FBSceneLayer `level`): `availableOut` is NO
+// unless the selector exists, takes no arguments and returns a double.
+static double MFSceneOwnerHandoffDoubleGetterV393(id object, NSString *selectorName, BOOL *availableOut) {
+    if (availableOut != NULL) *availableOut = NO;
+    if (object == nil || selectorName.length == 0) return 0.0;
+    SEL selector = NSSelectorFromString(selectorName);
+    Method method = class_getInstanceMethod([object class], selector);
+    if (method == NULL || method_getNumberOfArguments(method) != 2) return 0.0;
+    char *returnType = method_copyReturnType(method);
+    BOOL isDouble = returnType != NULL && returnType[0] == 'd' && returnType[1] == '\0';
+    free(returnType);
+    if (!isDouble) return 0.0;
+    double value = 0.0;
+    @try {
+        double (*send)(id, SEL) = (void *)objc_msgSend;
+        value = send(object, selector);
+        if (availableOut != NULL) *availableOut = YES;
+    } @catch (__unused NSException *exception) {
+        value = 0.0;
+    }
+    return value;
 }
 
 #if defined(MF_SCENE_OWNER_HANDOFF_CONTROLLER_ENABLE_TEST_API)
@@ -2256,7 +2280,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                 [evidence[@"viewEvidence"]
                     isKindOfClass:NSDictionary.class] ?
                     evidence[@"viewEvidence"] : @{};
-            NSLog(@"[MeiFlow] small-window evidence stage=presenter-handoff-followup-v148 owner=%@ sequence=%lu delay=%.2f presenterAlive=%d presenter=%@ identifier=%@ presentationViewAvailable=%d presentationView=%@ viewBounds=%@ applicationSceneView=%@ applicationBounds=%@ applicationWindow=%@ sceneHandle=%@ sceneIdentifier=%@ candidateLayers=%@ layerContexts=%@ contentsLayers=%@ concreteRemoteLayer=%d observerOnly=1 ownerStateMutated=0",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=presenter-handoff-followup-v148 owner=%@ sequence=%lu delay=%.2f presenterAlive=%d presenter=%@ identifier=%@ presentationViewAvailable=%d presentationView=%@ viewBounds=%@ applicationSceneView=%@ applicationBounds=%@ applicationWindow=%@ sceneHandle=%@ sceneIdentifier=%@ candidateLayers=%@ layerContexts=%@ contentsLayers=%@ concreteRemoteLayer=%d observerOnly=1 ownerStateMutated=0",
                   ownerToken ?: @"",
                   (unsigned long)sequence,
                   delay,
@@ -2845,7 +2869,7 @@ static void MFSceneOwnerHandoffInvokeHook(
     observedScene = observedScene == NSNull.null ? nil : observedScene;
     if ([self hasClaimedActiveSceneSurfaceHandoffV164ForScene:
             observedScene]) {
-        NSLog(@"[MeiFlow] small-window evidence stage=claimed-handoff-seed-skipped-v164 kind=layer-target reason=business-session-owns-exact-scene-handoff targetFactoryInvoked=0 presenterCreateInvoked=0 sceneProtectionEnded=0 presenterInvalidated=0 businessMutation=0");
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=claimed-handoff-seed-skipped-v164 kind=layer-target reason=business-session-owns-exact-scene-handoff targetFactoryInvoked=0 presenterCreateInvoked=0 sceneProtectionEnded=0 presenterInvalidated=0 businessMutation=0");
         return;
     }
     NSString *transition = [observation[@"handoffTransition"]
@@ -2986,7 +3010,7 @@ static void MFSceneOwnerHandoffInvokeHook(
             if (nativeTarget == nil) self.layerTargetFactorySuccessCountV153 += 1;
         }
     }
-    NSLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-target-v153 phase=create-result transition=%@ identifier=%@ scene=%@ sourcePresenter=%@ sourceBounds=%@ sourceContextId=%u factoryClass=%@ factoryTypes=%@ targetEvidence=%@ exceptionName=%@ exceptionReason=%@ retentionSeconds=%.1f targetFactoryInvoked=%d targetRetained=%d sourcePresenterRetained=0 layerTargetPresenterInvoked=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-target-v153 phase=create-result transition=%@ identifier=%@ scene=%@ sourcePresenter=%@ sourceBounds=%@ sourceContextId=%u factoryClass=%@ factoryTypes=%@ targetEvidence=%@ exceptionName=%@ exceptionReason=%@ retentionSeconds=%.1f targetFactoryInvoked=%d targetRetained=%d sourcePresenterRetained=0 layerTargetPresenterInvoked=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=0",
           transition,
           identifier,
           sceneToken,
@@ -3029,7 +3053,7 @@ static void MFSceneOwnerHandoffInvokeHook(
             }
         }
         if (released) {
-            NSLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-target-v153 phase=bounded-release sourceContextId=%u targetEvidence=%@ retentionSeconds=%.1f targetFactoryInvoked=0 targetRetained=0 sourcePresenterRetained=0 layerTargetPresenterInvoked=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=0",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-target-v153 phase=bounded-release sourceContextId=%u targetEvidence=%@ retentionSeconds=%.1f targetFactoryInvoked=0 targetRetained=0 sourcePresenterRetained=0 layerTargetPresenterInvoked=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=0",
                   retainedContextId,
                   MFSceneOwnerHandoffLayerTargetEvidenceV153(
                       retainedTarget),
@@ -3067,7 +3091,7 @@ static void MFSceneOwnerHandoffInvokeHook(
     NSDictionary<NSString *, id> *postView =
         [postEvidence[@"viewEvidence"] isKindOfClass:NSDictionary.class] ?
             postEvidence[@"viewEvidence"] : @{};
-    NSLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-target-v153 phase=%@ transition=%@ sequence=%lu generation=%lu sourceScene=%@ sourcePresenter=%@ sourceContextId=%u targetEvidence=%@ prePresenter=%@ preView=%@ preBounds=%@ preRemote=%d preLayerContexts=%@ postPresenter=%@ postView=%@ postBounds=%@ postRemote=%d postLayerContexts=%@ targetFactoryInvoked=0 targetRetained=1 sourcePresenterRetained=0 layerTargetPresenterInvoked=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-target-v153 phase=%@ transition=%@ sequence=%lu generation=%lu sourceScene=%@ sourcePresenter=%@ sourceContextId=%u targetEvidence=%@ prePresenter=%@ preView=%@ preBounds=%@ preRemote=%d preLayerContexts=%@ postPresenter=%@ postView=%@ postBounds=%@ postRemote=%d postLayerContexts=%@ targetFactoryInvoked=0 targetRetained=1 sourcePresenterRetained=0 layerTargetPresenterInvoked=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=0",
           phase ?: @"",
           transition ?: @"",
           (unsigned long)sequence,
@@ -3103,7 +3127,7 @@ static void MFSceneOwnerHandoffInvokeHook(
     id scene = observation[@"sceneObject"];
     scene = scene == NSNull.null ? nil : scene;
     if ([self hasClaimedActiveSceneSurfaceHandoffV164ForScene:scene]) {
-        NSLog(@"[MeiFlow] small-window evidence stage=claimed-handoff-seed-skipped-v164 kind=inactive-presenter reason=business-session-owns-exact-scene-handoff targetFactoryInvoked=0 presenterCreateInvoked=0 sceneProtectionEnded=0 presenterInvalidated=0 businessMutation=0");
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=claimed-handoff-seed-skipped-v164 kind=inactive-presenter reason=business-session-owns-exact-scene-handoff targetFactoryInvoked=0 presenterCreateInvoked=0 sceneProtectionEnded=0 presenterInvalidated=0 businessMutation=0");
         return;
     }
     NSDictionary<NSString *, id> *newEvidence =
@@ -3169,7 +3193,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                     self.pendingLayerPresenterGenerationV154 = 0;
                 }
             }
-            NSLog(@"[MeiFlow] small-window evidence stage=claimed-handoff-seed-skipped-v164 kind=inactive-presenter-next-turn reason=business-session-owns-exact-scene-handoff targetFactoryInvoked=0 presenterCreateInvoked=0 sceneProtectionEnded=0 presenterInvalidated=0 businessMutation=0");
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=claimed-handoff-seed-skipped-v164 kind=inactive-presenter-next-turn reason=business-session-owns-exact-scene-handoff targetFactoryInvoked=0 presenterCreateInvoked=0 sceneProtectionEnded=0 presenterInvalidated=0 businessMutation=0");
             return;
         }
 
@@ -3292,7 +3316,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                     self.layerPresenterInvalidateFailureCountV154 += 1;
                 }
             }
-            NSLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=replaced-cleanup contextId=%u presenter=%@ activateWasInvoked=%d sceneProtectionWasActive=%d sceneProtectionEnded=%d deactivateTypes=%@ deactivateInvoked=%d deactivateSucceeded=%d deactivateExceptionName=%@ deactivateExceptionReason=%@ invalidateTypes=%@ invalidateInvoked=%d invalidateSucceeded=%d invalidateExceptionName=%@ invalidateExceptionReason=%@ businessMutation=bounded-scene-protection-owner-cleanup",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=replaced-cleanup contextId=%u presenter=%@ activateWasInvoked=%d sceneProtectionWasActive=%d sceneProtectionEnded=%d deactivateTypes=%@ deactivateInvoked=%d deactivateSucceeded=%d deactivateExceptionName=%@ deactivateExceptionReason=%@ invalidateTypes=%@ invalidateInvoked=%d invalidateSucceeded=%d invalidateExceptionName=%@ invalidateExceptionReason=%@ businessMutation=bounded-scene-protection-owner-cleanup",
                   replacedPresenterContextId,
                   MFSceneOwnerHandoffRuntimeObjectToken(replacedPresenter),
                   replacedActivateInvoked,
@@ -3308,7 +3332,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                   invalidated,
                   invalidateExceptionName,
                   invalidateExceptionReason);
-            NSLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-presenter-v154 phase=replaced-cleanup sourceContextId=%u presenterEvidence=%@ invalidateTypes=%@ invalidateSucceeded=%d invalidateExceptionName=%@ invalidateExceptionReason=%@ exactInvalidateInvoked=%d presenterCreateInvoked=0 presenterRetained=0 presenterActivated=0 activateInvoked=0 modifyPresentationContextInvoked=0 sourcePresenterRetained=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=0",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-presenter-v154 phase=replaced-cleanup sourceContextId=%u presenterEvidence=%@ invalidateTypes=%@ invalidateSucceeded=%d invalidateExceptionName=%@ invalidateExceptionReason=%@ exactInvalidateInvoked=%d presenterCreateInvoked=0 presenterRetained=0 presenterActivated=0 activateInvoked=0 modifyPresentationContextInvoked=0 sourcePresenterRetained=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=0",
                   replacedPresenterContextId,
                   MFSceneOwnerHandoffInactivePresenterEvidenceV154(
                       replacedPresenter),
@@ -3321,7 +3345,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         id createdPresentationView = MFSceneOwnerHandoffObjectGetter(
             presenter, @"presentationView", NULL
         );
-        NSLog(@"[MeiFlow] small-window evidence stage=scene-layer-target-match-v157 phase=presenter-retained kind=summary generation=%lu contextId=%u sourceScene=%@ sourcePresenter=%@ managerClass=%@ managerGetterTypes=%@ managerSceneTypes=%@ managerSceneExact=%d createTypes=%@ createInvoked=%d createSucceeded=%d presenter=%@ presenterClass=%@ identifier=%@ presentationView=%@ presentationViewClass=%@ presentationViewBounds=%@ activateInvoked=0 deactivateInvoked=0 ownerSetterInvoked=0 businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=scene-layer-target-match-v157 phase=presenter-retained kind=summary generation=%lu contextId=%u sourceScene=%@ sourcePresenter=%@ managerClass=%@ managerGetterTypes=%@ managerSceneTypes=%@ managerSceneExact=%d createTypes=%@ createInvoked=%d createSucceeded=%d presenter=%@ presenterClass=%@ identifier=%@ presentationView=%@ presentationViewClass=%@ presentationViewBounds=%@ activateInvoked=0 deactivateInvoked=0 ownerSetterInvoked=0 businessMutation=0",
               (unsigned long)targetGeneration,
               contextId,
               sceneToken,
@@ -3340,7 +3364,7 @@ static void MFSceneOwnerHandoffInvokeHook(
               MFSceneOwnerHandoffRuntimeClassToken(createdPresentationView),
               MFSceneOwnerHandoffRectGetter(
                   createdPresentationView, @"bounds", NULL));
-        NSLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-presenter-v154 phase=create-result sourceContextId=%u targetEvidence=%@ sourceScene=%@ sourcePresenter=%@ managerClass=%@ managerGetterTypes=%@ managerSceneTypes=%@ managerSceneExact=%d createTypes=%@ identifier=%@ presenterEvidence=%@ exceptionName=%@ exceptionReason=%@ retentionSeconds=%.1f presenterCreateInvoked=%d presenterRetained=%d presenterActivated=0 activateInvoked=0 modifyPresentationContextInvoked=0 presentationViewFrameMutated=0 sourcePresenterRetained=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-presenter-v154 phase=create-result sourceContextId=%u targetEvidence=%@ sourceScene=%@ sourcePresenter=%@ managerClass=%@ managerGetterTypes=%@ managerSceneTypes=%@ managerSceneExact=%d createTypes=%@ identifier=%@ presenterEvidence=%@ exceptionName=%@ exceptionReason=%@ retentionSeconds=%.1f presenterCreateInvoked=%d presenterRetained=%d presenterActivated=0 activateInvoked=0 modifyPresentationContextInvoked=0 presentationViewFrameMutated=0 sourcePresenterRetained=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=0",
               contextId,
               MFSceneOwnerHandoffLayerTargetEvidenceV153(exactTarget),
               sceneToken,
@@ -3635,7 +3659,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                     self.activeSceneProtectionActiveV162 = NO;
                 }
             }
-            NSLog(@"[MeiFlow] small-window evidence stage=scene-layer-target-match-v157 phase=bounded-cleanup kind=summary transitionID=%@ generation=%lu contextId=%u presenter=%@ activateInvoked=0 deactivateInvoked=0 invalidateTypes=%@ invalidateInvoked=%d invalidateSucceeded=%d invalidateExceptionName=%@ invalidateExceptionReason=%@ presenterRetained=0 ownerSetterInvoked=0 businessMutation=bounded-cleanup-only",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=scene-layer-target-match-v157 phase=bounded-cleanup kind=summary transitionID=%@ generation=%lu contextId=%u presenter=%@ activateInvoked=0 deactivateInvoked=0 invalidateTypes=%@ invalidateInvoked=%d invalidateSucceeded=%d invalidateExceptionName=%@ invalidateExceptionReason=%@ presenterRetained=0 ownerSetterInvoked=0 businessMutation=bounded-cleanup-only",
                   transitionIdentifier,
                   (unsigned long)targetGeneration,
                   contextId,
@@ -3645,7 +3669,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                   invalidated,
                   invalidateExceptionName,
                   invalidateExceptionReason);
-            NSLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-presenter-v154 phase=bounded-invalidate sourceContextId=%u presenterEvidence=%@ invalidateTypes=%@ invalidateSucceeded=%d invalidateExceptionName=%@ invalidateExceptionReason=%@ retentionSeconds=%.1f exactInvalidateInvoked=%d presenterCreateInvoked=0 presenterRetained=0 presenterActivated=0 activateInvoked=0 modifyPresentationContextInvoked=0 presentationViewFrameMutated=0 sourcePresenterRetained=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=bounded-cleanup-only",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-presenter-v154 phase=bounded-invalidate sourceContextId=%u presenterEvidence=%@ invalidateTypes=%@ invalidateSucceeded=%d invalidateExceptionName=%@ invalidateExceptionReason=%@ retentionSeconds=%.1f exactInvalidateInvoked=%d presenterCreateInvoked=0 presenterRetained=0 presenterActivated=0 activateInvoked=0 modifyPresentationContextInvoked=0 presentationViewFrameMutated=0 sourcePresenterRetained=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=bounded-cleanup-only",
                   contextId,
                   beforeEvidence,
                   invalidateTypes,
@@ -3672,7 +3696,7 @@ static void MFSceneOwnerHandoffInvokeHook(
     if (presenter == nil || generation == 0) {
         return;
     }
-    NSLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-presenter-v154 phase=%@ transition=%@ sequence=%lu generation=%lu identifier=%@ presenterEvidence=%@ presenterCreateInvoked=0 presenterRetained=1 presenterActivated=0 activateInvoked=0 modifyPresentationContextInvoked=0 presentationViewFrameMutated=0 sourcePresenterRetained=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=pre-release-layer-presenter-v154 phase=%@ transition=%@ sequence=%lu generation=%lu identifier=%@ presenterEvidence=%@ presenterCreateInvoked=0 presenterRetained=1 presenterActivated=0 activateInvoked=0 modifyPresentationContextInvoked=0 presentationViewFrameMutated=0 sourcePresenterRetained=0 ownerSetterInvoked=0 sceneMutationInvoked=0 hostRevealed=0 businessMutation=0",
           phase ?: @"",
           transition ?: @"",
           (unsigned long)sequence,
@@ -3832,7 +3856,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         id identifier = MFSceneOwnerHandoffObjectGetter(
             sceneLayer, @"identifier", &identifierTypes
         );
-        NSLog(@"[MeiFlow] small-window evidence stage=scene-layer-target-match-v157 phase=%@ kind=scene-layer-candidate transitionID=%@ generation=%lu contextId=%u owner=%@ sourcePresenter=%@ scene=%@ layerManager=%@ target=%@ index=%lu sceneLayer=%@ sceneLayerClass=%@ hierarchy=%@ identifier=%@ identifierTypes=%@ contextIDAvailable=%d contextIDTypes=%@ contextIDValue=%llu contextIDExact=%d contextIdAvailable=%d contextIdTypes=%@ contextIdValue=%llu matcherEligible=%d matchesLayerTypes=%@ matchesLayerInvoked=%d matchesLayer=%d exceptionName=%@ exceptionReason=%@ activateInvoked=0 deactivateInvoked=0 ownerSetterInvoked=0 sceneMutationInvoked=0 frameMutationInvoked=0 hostRevealed=0 businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=scene-layer-target-match-v157 phase=%@ kind=scene-layer-candidate transitionID=%@ generation=%lu contextId=%u owner=%@ sourcePresenter=%@ scene=%@ layerManager=%@ target=%@ index=%lu sceneLayer=%@ sceneLayerClass=%@ hierarchy=%@ identifier=%@ identifierTypes=%@ contextIDAvailable=%d contextIDTypes=%@ contextIDValue=%llu contextIDExact=%d contextIdAvailable=%d contextIdTypes=%@ contextIdValue=%llu matcherEligible=%d matchesLayerTypes=%@ matchesLayerInvoked=%d matchesLayer=%d exceptionName=%@ exceptionReason=%@ activateInvoked=0 deactivateInvoked=0 ownerSetterInvoked=0 sceneMutationInvoked=0 frameMutationInvoked=0 hostRevealed=0 businessMutation=0",
               phase ?: @"",
               transitionID ?: @"",
               (unsigned long)generation,
@@ -3875,7 +3899,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         if (hostContextExact) {
             exactHostContextCount += 1;
         }
-        NSLog(@"[MeiFlow] small-window evidence stage=scene-layer-target-match-v157 phase=%@ kind=host-correlation transitionID=%@ generation=%lu contextId=%u index=%lu hostLayer=%@ hostClass=%@ frame=%@ bounds=%@ contextGetter=%@ contextTypes=%@ contextAvailable=%d contextValue=%llu contextExact=%d matchesLayerInvoked=0 matchesLayer=0 exceptionName= exceptionReason= activateInvoked=0 deactivateInvoked=0 ownerSetterInvoked=0 businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=scene-layer-target-match-v157 phase=%@ kind=host-correlation transitionID=%@ generation=%lu contextId=%u index=%lu hostLayer=%@ hostClass=%@ frame=%@ bounds=%@ contextGetter=%@ contextTypes=%@ contextAvailable=%d contextValue=%llu contextExact=%d matchesLayerInvoked=0 matchesLayer=0 exceptionName= exceptionReason= activateInvoked=0 deactivateInvoked=0 ownerSetterInvoked=0 businessMutation=0",
               phase ?: @"",
               transitionID ?: @"",
               (unsigned long)generation,
@@ -3898,7 +3922,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         self.targetLayerMatchTrueCountV157 += matchedCount;
         self.targetLayerMatchExceptionCountV157 += exceptionCount;
     }
-    NSLog(@"[MeiFlow] small-window evidence stage=scene-layer-target-match-v157 phase=%@ kind=summary transitionID=%@ generation=%lu contextId=%u generationCurrent=%d owner=%@ sourcePresenter=%@ target=%@ targetClass=%@ scene=%@ sceneTypes=%@ layerManager=%@ layerManagerClass=%@ layerManagerTypes=%@ layersClass=%@ layersTypes=%@ observedSceneLayerCount=%lu capturedSceneLayerCount=%lu contextIDExactCount=%lu matcherEligibleCount=%lu matchesLayerTypes=%@ matchesLayerInvocationCount=%lu matchesLayerTrueCount=%lu matcherExceptionCount=%lu presentationView=%@ presentationViewClass=%@ viewBounds=%@ presentationViewTypes=%@ hostCandidateCount=%lu hostContextExactCount=%lu activateInvoked=0 deactivateInvoked=0 ownerSetterInvoked=0 sceneMutationInvoked=0 frameMutationInvoked=0 hostRevealed=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=scene-layer-target-match-v157 phase=%@ kind=summary transitionID=%@ generation=%lu contextId=%u generationCurrent=%d owner=%@ sourcePresenter=%@ target=%@ targetClass=%@ scene=%@ sceneTypes=%@ layerManager=%@ layerManagerClass=%@ layerManagerTypes=%@ layersClass=%@ layersTypes=%@ observedSceneLayerCount=%lu capturedSceneLayerCount=%lu contextIDExactCount=%lu matcherEligibleCount=%lu matchesLayerTypes=%@ matchesLayerInvocationCount=%lu matchesLayerTrueCount=%lu matcherExceptionCount=%lu presentationView=%@ presentationViewClass=%@ viewBounds=%@ presentationViewTypes=%@ hostCandidateCount=%lu hostContextExactCount=%lu activateInvoked=0 deactivateInvoked=0 ownerSetterInvoked=0 sceneMutationInvoked=0 frameMutationInvoked=0 hostRevealed=0 businessMutation=0",
           phase ?: @"",
           transitionID ?: @"",
           (unsigned long)generation,
@@ -3987,7 +4011,7 @@ static void MFSceneOwnerHandoffInvokeHook(
     BOOL uniqueSourceOwner = [self resolveSourceOwnerV157:&sourceOwner
                                                  presenter:&sourcePresenter
                                                   sequence:&sourceSequence];
-    NSLog(@"[MeiFlow] small-window evidence stage=scene-layer-target-match-v157 phase=prepare-admission kind=summary transitionID=%@ generation=%lu contextId=%u uniqueSourceOwner=%d sourceSequence=%lu sourceOwner=%@ sourcePresenter=%@ sourceMainThread=1 readOnly=1 activateInvoked=0 deactivateInvoked=0 ownerSetterInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=scene-layer-target-match-v157 phase=prepare-admission kind=summary transitionID=%@ generation=%lu contextId=%u uniqueSourceOwner=%d sourceSequence=%lu sourceOwner=%@ sourcePresenter=%@ sourceMainThread=1 readOnly=1 activateInvoked=0 deactivateInvoked=0 ownerSetterInvoked=0 businessMutation=0",
           transitionIdentifier,
           (unsigned long)generation,
           contextId,
@@ -4022,7 +4046,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                                                     presenter:&presenter
                                                      sequence:&sequence];
             if (!unique) {
-                NSLog(@"[MeiFlow] small-window evidence stage=scene-layer-target-match-v157 phase=%@ kind=summary transitionID=%@ generation=%lu contextId=%u uniqueSourceOwner=0 sourceSequence=%lu capturedSceneLayerCount=0 matchesLayerInvocationCount=0 matchesLayerTrueCount=0 activateInvoked=0 deactivateInvoked=0 ownerSetterInvoked=0 businessMutation=0",
+                MFVerboseLog(@"[MeiFlow] small-window evidence stage=scene-layer-target-match-v157 phase=%@ kind=summary transitionID=%@ generation=%lu contextId=%u uniqueSourceOwner=0 sourceSequence=%lu capturedSceneLayerCount=0 matchesLayerInvocationCount=0 matchesLayerTrueCount=0 activateInvoked=0 deactivateInvoked=0 ownerSetterInvoked=0 businessMutation=0",
                       phase,
                       transitionIdentifier,
                       (unsigned long)generation,
@@ -4237,30 +4261,93 @@ static void MFSceneOwnerHandoffInvokeHook(
     NSDictionary *wholeSceneDetails = nil;
     if (nativeSourceTarget == nil &&
         [nativeLayerSet[@"sourceHostCount"] unsignedIntegerValue] > 1) {
-        // Do not silently shrink a multi-layer App to whichever single cached
-        // context happens to match: present the structurally verified whole
-        // Scene instead, or reject when the host and Scene sets differ (356).
-        NSArray<NSNumber *> *wholeSceneContextIDs =
-            MFSceneOwnerHandoffWholeSceneContextIDsV356(
-                sourcePresenter, sourceScene, &wholeSceneDetails);
-        NSUInteger index = wholeSceneContextIDs == nil ? NSNotFound :
-            [eligibleContextIDs indexOfObject:wholeSceneContextIDs.firstObject];
-        if (index != NSNotFound && eligibleContextIDs.count == wholeSceneContextIDs.count) {
-            wholeSceneSelection = YES;
-            currentLayer = eligibleLayers[index];
-            currentContextId = wholeSceneContextIDs.firstObject.unsignedIntValue;
-            selectedBy = @"whole-scene-context-set-v356";
-        } else {
-            currentLayer = nil;
-            currentContextId = 0;
-            selectedBy = @"multi-layer-source-unverified";
-            @synchronized (self) {
-                self.seedRejectedSceneTokenV355 = sourceSceneToken;
+        // Diagnostics only (device, 395): when host and Scene sets do match, the
+        // whole-Scene presenter (356) activates but never receives an owner
+        // assignment on iOS 17.1.1 (owner-assignment-timeout, then rollback), so a
+        // multi-layer App always takes the primary-layer path below.
+        (void)MFSceneOwnerHandoffWholeSceneContextIDsV356(
+            sourcePresenter, sourceScene, &wholeSceneDetails);
+    }
+    NSDictionary *primaryLayerDetails = nil;
+    // Layers without a positive contextID (WeChat's remote keyboard window while
+    // the keyboard is up: 3 observed, 2 eligible) are not hostable App layers and
+    // do not disqualify the eligible ones; only a truncated enumeration does.
+    if (nativeSourceTarget == nil && !wholeSceneSelection && currentLayer == nil &&
+        eligibleLayerCount >= 2 && earlyMatcherExceptionCount == 0 &&
+        observedLayerCount < 16 &&
+        [NSSet setWithArray:eligibleContextIDs].count == eligibleLayerCount) {
+        // iOS 17.1.1 (device, 392/393): an App re-creates its window contexts
+        // between foreground sessions, so the early target rarely matches, and
+        // the system host's context matches a Scene layer only within the same
+        // session (Settings: host 7620524 against layers {3179617845,
+        // 3825611416}). A multi-layer App (Settings always; WeChat once its
+        // keyboard window exists) therefore failed every shrink until relaunch,
+        // and the whole-Scene presenter (356) activates without ever receiving
+        // an owner assignment. Pick the App's base layer for the proven
+        // per-layer presenter: the layer the live host shows if any, else the
+        // lowest window level (the main window), else the first layer.
+        id sourcePresentationViewForHosts = MFSceneOwnerHandoffObjectGetter(
+            sourcePresenter, @"presentationView", NULL);
+        NSMutableArray<NSNumber *> *liveHostContextIDs = [NSMutableArray array];
+        for (id host in MFSceneOwnerHandoffLayerHostCandidatesV157(sourcePresentationViewForHosts)) {
+            NSDictionary *evidence = MFSceneOwnerHandoffIntegerGetterEvidenceV152(host, @"contextId");
+            if ([evidence[@"available"] boolValue] && [evidence[@"types"] isEqual:@"I16@0:8"] &&
+                [evidence[@"value"] unsignedIntValue] > 0) {
+                [liveHostContextIDs addObject:@([evidence[@"value"] unsignedIntValue])];
             }
         }
+        NSUInteger selectedIndex = NSNotFound;
+        NSString *primaryReason = @"";
+        for (NSNumber *hostContextID in liveHostContextIDs) {
+            NSUInteger index = [eligibleContextIDs indexOfObject:hostContextID];
+            if (index != NSNotFound) {
+                selectedIndex = index;
+                primaryReason = @"live-host-layer";
+                break;
+            }
+        }
+        NSMutableArray<NSNumber *> *levels = [NSMutableArray array];
+        if (selectedIndex == NSNotFound) {
+            BOOL levelsComplete = YES;
+            double lowestLevel = 0.0;
+            for (NSUInteger index = 0; index < eligibleLayers.count; index++) {
+                BOOL levelAvailable = NO;
+                double level = MFSceneOwnerHandoffDoubleGetterV393(
+                    eligibleLayers[index], @"level", &levelAvailable);
+                if (!levelAvailable) { levelsComplete = NO; break; }
+                [levels addObject:@(level)];
+                if (selectedIndex == NSNotFound || level < lowestLevel) {
+                    selectedIndex = index;
+                    lowestLevel = level;
+                }
+            }
+            if (!levelsComplete) {
+                selectedIndex = 0;
+                primaryReason = @"first-layer";
+            } else {
+                primaryReason = @"lowest-level-layer";
+            }
+        }
+        currentLayer = eligibleLayers[selectedIndex];
+        currentContextId = eligibleContextIDs[selectedIndex].unsignedIntValue;
+        selectedBy = [@"primary-layer-v393:" stringByAppendingString:primaryReason];
+        primaryLayerDetails = @{@"selectedIndex": @(selectedIndex), @"layerCount": @(eligibleLayerCount),
+                                @"ineligibleLayerCount": @(observedLayerCount - eligibleLayerCount),
+                                @"liveHostContextCount": @(liveHostContextIDs.count),
+                                @"liveHostMatchesLayer": @([primaryReason isEqualToString:@"live-host-layer"]),
+                                @"levels": [levels copy]};
     }
-    NSLog(@"[MeiFlow] small-window handoff stage=native-layer-set-selection scene=%@ selectedBy=%@ details=%@ wholeScene=%@",
-        MFSceneOwnerHandoffRuntimeObjectToken(sourceScene), selectedBy, nativeLayerSet, wholeSceneDetails);
+    if (currentLayer == nil && nativeSourceTarget == nil && !wholeSceneSelection &&
+        [selectedBy isEqualToString:@"none"]) {
+        // Nothing can be published for this source; let the consumer fail fast
+        // (355) instead of holding the user for the 3 s waiter timeout.
+        selectedBy = @"layer-set-unverified";
+        @synchronized (self) {
+            self.seedRejectedSceneTokenV355 = sourceSceneToken;
+        }
+    }
+    NSLog(@"[MeiFlow] small-window handoff stage=native-layer-set-selection scene=%@ selectedBy=%@ details=%@ wholeScene=%@ primaryLayer=%@",
+        MFSceneOwnerHandoffRuntimeObjectToken(sourceScene), selectedBy, nativeLayerSet, wholeSceneDetails, primaryLayerDetails);
     BOOL contextGenerationChanged = currentContextId > 0 &&
         currentContextId != earlyContextId;
 
@@ -4451,7 +4538,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         freshIdentifierCanonical && freshIdentifierDistinct &&
         uniqueSceneLayerTarget && presentationReady &&
         lifecycleABIExact && remaining >= 12.0;
-    NSLog(@"[MeiFlow] small-window evidence stage=prepare-time-target-v162 phase=create-and-verify transitionID=%@ earlyGeneration=%lu earlyContextId=%u currentContextId=%u contextGenerationChanged=%d selectedBy=%@ observedLayerCount=%lu eligibleLayerCount=%lu earlyMatcherInvocationCount=%lu earlyMatcherTrueCount=%lu earlyMatcherExceptionCount=%lu currentLayer=%@ factoryClass=%@ factoryTypes=%@ freshTarget=%@ freshMatcherInvocationCount=%lu freshMatcherTrueCount=%lu freshMatcherExceptionCount=%lu freshMatchedLayer=%@ freshTargetExact=%d earlyIdentifier=%@ earlyIdentifierTypes=%@ freshIdentifier=%@ freshIdentifierCanonical=%d freshIdentifierDistinct=%d managerClass=%@ managerGetterTypes=%@ managerSceneTypes=%@ createTypes=%@ createInvoked=%d freshPresenter=%@ freshScene=%@ sourceScene=%@ sourceHostCount=%lu sourceBounds=%.0fx%.0f freshBounds=%.0fx%.0f sameNativeBounds=%d activateTypes=%@ deactivateTypes=%@ invalidateTypes=%@ remainingSeconds=%.3f gatePassed=%d targetExceptionName=%@ targetExceptionReason=%@ presenterExceptionName=%@ presenterExceptionReason=%@ nativeSourceTargetRevalidated=%d wholeSceneSelection=%d earlyTargetActivated=0 FBUpdateSceneTransactionInvoked=0 shellAttached=0 hostRevealed=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=prepare-time-target-v162 phase=create-and-verify transitionID=%@ earlyGeneration=%lu earlyContextId=%u currentContextId=%u contextGenerationChanged=%d selectedBy=%@ observedLayerCount=%lu eligibleLayerCount=%lu earlyMatcherInvocationCount=%lu earlyMatcherTrueCount=%lu earlyMatcherExceptionCount=%lu currentLayer=%@ factoryClass=%@ factoryTypes=%@ freshTarget=%@ freshMatcherInvocationCount=%lu freshMatcherTrueCount=%lu freshMatcherExceptionCount=%lu freshMatchedLayer=%@ freshTargetExact=%d earlyIdentifier=%@ earlyIdentifierTypes=%@ freshIdentifier=%@ freshIdentifierCanonical=%d freshIdentifierDistinct=%d managerClass=%@ managerGetterTypes=%@ managerSceneTypes=%@ createTypes=%@ createInvoked=%d freshPresenter=%@ freshScene=%@ sourceScene=%@ sourceHostCount=%lu sourceBounds=%.0fx%.0f freshBounds=%.0fx%.0f sameNativeBounds=%d activateTypes=%@ deactivateTypes=%@ invalidateTypes=%@ remainingSeconds=%.3f gatePassed=%d targetExceptionName=%@ targetExceptionReason=%@ presenterExceptionName=%@ presenterExceptionReason=%@ nativeSourceTargetRevalidated=%d wholeSceneSelection=%d earlyTargetActivated=0 FBUpdateSceneTransactionInvoked=0 shellAttached=0 hostRevealed=0",
           transitionID ?: @"",
           (unsigned long)generation,
           earlyContextId,
@@ -4601,7 +4688,7 @@ static void MFSceneOwnerHandoffInvokeHook(
     generation = freshGeneration;
     contextId = currentContextId;
     id retainedPresenter = freshPresenter;
-    NSLog(@"[MeiFlow] small-window evidence stage=prepare-time-target-v162 phase=installed transitionID=%@ generation=%lu earlyContextId=%u currentContextId=%u contextGenerationChanged=%d selectedBy=%@ replacedTarget=%@ freshTarget=%@ replacedPresenter=%@ freshPresenter=%@ freshTargetInstalled=1 earlyPresenterInvalidated=%d oldInvalidateTypes=%@ oldInvalidateInvoked=%d oldInvalidateExceptionName=%@ oldInvalidateExceptionReason=%@ earlyTargetActivated=0 activeAuthority=prepare-time-fresh-only",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=prepare-time-target-v162 phase=installed transitionID=%@ generation=%lu earlyContextId=%u currentContextId=%u contextGenerationChanged=%d selectedBy=%@ replacedTarget=%@ freshTarget=%@ replacedPresenter=%@ freshPresenter=%@ freshTargetInstalled=1 earlyPresenterInvalidated=%d oldInvalidateTypes=%@ oldInvalidateInvoked=%d oldInvalidateExceptionName=%@ oldInvalidateExceptionReason=%@ earlyTargetActivated=0 activeAuthority=prepare-time-fresh-only",
           transitionID ?: @"",
           (unsigned long)generation,
           earlyContextId,
@@ -4618,7 +4705,7 @@ static void MFSceneOwnerHandoffInvokeHook(
           oldInvalidateExceptionName,
           oldInvalidateExceptionReason);
     MFOpenTimelineMark(@"owner-gate");
-    NSLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=gate transitionID=%@ generation=%lu contextId=%u stateCurrent=1 uniqueSourceOwner=%d sourceSequence=%lu sourceOwner=%@ sourcePresenter=%@ retainedPresenter=%@ sourceScene=%@ retainedScene=%@ exactIdentity=%d layerManager=%@ layerManagerTypes=%@ layersClass=%@ layersTypes=%@ observedLayerCount=%lu eligibleLayerCount=%lu freshMatcherTrueCount=%lu freshMatcherExceptionCount=%lu currentLayer=%@ freshMatchedLayer=%@ uniqueSceneLayerTarget=%d sourceHostCount=%lu sourceBounds=%.0fx%.0f retainedBounds=%.0fx%.0f sameNativeBounds=%d activateTypes=%@ deactivateTypes=%@ invalidateTypes=%@ remainingSeconds=%.3f gatePassed=1 modifyPresentationContextInvoked=0 sceneMutationInvoked=0 frameMutationInvoked=0 hostRevealed=0 businessMutation=prepare-time-fresh-target-install-only",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=gate transitionID=%@ generation=%lu contextId=%u stateCurrent=1 uniqueSourceOwner=%d sourceSequence=%lu sourceOwner=%@ sourcePresenter=%@ retainedPresenter=%@ sourceScene=%@ retainedScene=%@ exactIdentity=%d layerManager=%@ layerManagerTypes=%@ layersClass=%@ layersTypes=%@ observedLayerCount=%lu eligibleLayerCount=%lu freshMatcherTrueCount=%lu freshMatcherExceptionCount=%lu currentLayer=%@ freshMatchedLayer=%@ uniqueSceneLayerTarget=%d sourceHostCount=%lu sourceBounds=%.0fx%.0f retainedBounds=%.0fx%.0f sameNativeBounds=%d activateTypes=%@ deactivateTypes=%@ invalidateTypes=%@ remainingSeconds=%.3f gatePassed=1 modifyPresentationContextInvoked=0 sceneMutationInvoked=0 frameMutationInvoked=0 hostRevealed=0 businessMutation=prepare-time-fresh-target-install-only",
           transitionID ?: @"",
           (unsigned long)generation,
           contextId,
@@ -4698,7 +4785,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                 self.retainedLayerTargetPresenterTokenV153 = @"";
             }
         }
-        NSLog(@"[MeiFlow] small-window evidence stage=prepare-time-target-v162 phase=bounded-cleanup generation=%lu contextId=%u freshPresenter=%@ freshTarget=%@ active=0 presenterRetained=0 targetRetained=0 businessMutation=bounded-cleanup-only",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=prepare-time-target-v162 phase=bounded-cleanup generation=%lu contextId=%u freshPresenter=%@ freshTarget=%@ active=0 presenterRetained=0 targetRetained=0 businessMutation=bounded-cleanup-only",
               (unsigned long)freshGeneration,
               currentContextId,
               MFSceneOwnerHandoffRuntimeObjectToken(freshPresenter),
@@ -4752,7 +4839,7 @@ static void MFSceneOwnerHandoffInvokeHook(
             succeeded:activateInvoked && activateSucceeded];
     } @finally { [CATransaction commit]; }
 #endif
-    NSLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=activate-result transitionID=%@ generation=%lu contextId=%u presenter=%@ activateTypes=%@ activateInvoked=%d activateSucceeded=%d ownerAssignedSynchronously=%d sceneProtectionActiveSynchronously=%d exceptionName=%@ exceptionReason=%@ modifyPresentationContextInvoked=0 sceneMutationInvoked=0 frameMutationInvoked=0 hostRevealed=0 businessMutation=owner-activate-plus-exact-scene-protection",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=activate-result transitionID=%@ generation=%lu contextId=%u presenter=%@ activateTypes=%@ activateInvoked=%d activateSucceeded=%d ownerAssignedSynchronously=%d sceneProtectionActiveSynchronously=%d exceptionName=%@ exceptionReason=%@ modifyPresentationContextInvoked=0 sceneMutationInvoked=0 frameMutationInvoked=0 hostRevealed=0 businessMutation=owner-activate-plus-exact-scene-protection",
           transitionID ?: @"",
           (unsigned long)generation,
           contextId,
@@ -4970,7 +5057,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                 self.activeSceneProtectionBeginCountV162 += 1;
             }
         }
-        NSLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=owner-assignment generation=%lu contextId=%u owner=%@ sourceOwner=%@ previousPresenter=%@ newPresenter=%@ transition=%@ ownerDistinctFromSource=1 observedScene=%@ expectedScene=%@ ownerScene=%@ sceneIdentifier=%@ preRemote=%d preContextPresent=%d newRemote=%d newContextPresent=%d viewTraversalSkippedByIdentifier=0 freshOwnerAssignment=1 setterMain=1 setterIntegrity=1 ownerAssigned=1 sceneProtectionActive=%d businessMutation=owner-activate-plus-exact-scene-protection",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=owner-assignment generation=%lu contextId=%u owner=%@ sourceOwner=%@ previousPresenter=%@ newPresenter=%@ transition=%@ ownerDistinctFromSource=1 observedScene=%@ expectedScene=%@ ownerScene=%@ sceneIdentifier=%@ preRemote=%d preContextPresent=%d newRemote=%d newContextPresent=%d viewTraversalSkippedByIdentifier=0 freshOwnerAssignment=1 setterMain=1 setterIntegrity=1 ownerAssigned=1 sceneProtectionActive=%d businessMutation=owner-activate-plus-exact-scene-protection",
               (unsigned long)generation,
               contextId,
               ownerToken,
@@ -4987,7 +5074,7 @@ static void MFSceneOwnerHandoffInvokeHook(
               newRemote,
               newContext,
               sceneProtectionActive);
-        NSLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=scene-protection-began generation=%lu contextId=%u scene=%@ sceneIdentifier=%@ leaseToken=%@ sceneProtectionActive=%d taskBridgeMutationInvoked=1 FBUpdateSceneTransactionInvoked=0 shellAttached=0 hostRevealed=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=scene-protection-began generation=%lu contextId=%u scene=%@ sceneIdentifier=%@ leaseToken=%@ sceneProtectionActive=%d taskBridgeMutationInvoked=1 FBUpdateSceneTransactionInvoked=0 shellAttached=0 hostRevealed=0",
               (unsigned long)generation,
               contextId,
               MFSceneOwnerHandoffRuntimeObjectToken(expectedScene),
@@ -5034,7 +5121,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         businessHandoffNotified = [businessHandoff
             observeSourceOwnerReleaseForScene:expectedScene];
 #endif
-        NSLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=source-owner-release-observed generation=%lu contextId=%u sourceOwner=%@ sourcePresenter=%@ targetOwner=%@ targetPresenter=%@ transition=%@ targetOwnerCurrent=1 sourceOwnerReleased=1 sceneProtectionActive=%d sceneProtectionLeaseToken=%@ businessHandoffNotified=%d businessMutation=exact-scene-protection-remains-active",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=source-owner-release-observed generation=%lu contextId=%u sourceOwner=%@ sourcePresenter=%@ targetOwner=%@ targetPresenter=%@ transition=%@ targetOwnerCurrent=1 sourceOwnerReleased=1 sceneProtectionActive=%d sceneProtectionLeaseToken=%@ businessHandoffNotified=%d businessMutation=exact-scene-protection-remains-active",
               (unsigned long)generation,
               contextId,
               sourceOwnerToken,
@@ -5061,7 +5148,7 @@ static void MFSceneOwnerHandoffInvokeHook(
     @synchronized (self) {
         self.activeOwnerCurrentV162 = NO;
     }
-    NSLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=%@ generation=%lu contextId=%u owner=%@ previousPresenter=%@ replacementPresenter=%@ activateInvoked=%d preRemote=%d preContextPresent=%d newRemote=%d newContextPresent=%d ownerTransferred=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=%@ generation=%lu contextId=%u owner=%@ previousPresenter=%@ replacementPresenter=%@ activateInvoked=%d preRemote=%d preContextPresent=%d newRemote=%d newContextPresent=%d ownerTransferred=0 businessMutation=0",
           activeReleased ? @"owner-release" : @"owner-replace",
           (unsigned long)generation,
           contextId,
@@ -5119,7 +5206,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         );
     NSUInteger hostCount =
         [viewEvidence[@"layerContextEvidence"] count];
-    NSLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=%@ generation=%lu contextId=%u presenter=%@ presenterAlive=%d activateInvoked=%d activateSucceeded=%d currentOwner=%d owner=%@ sourceOwner=%@ sourceOwnerReleased=%d sceneProtectionActive=%d sceneProtectionLeaseToken=%@ presentationView=%@ viewBounds=%@ remote=%d hostCount=%lu sourceContextPresent=%d cleanupStarted=0 modifyPresentationContextInvoked=0 sceneMutationInvoked=0 frameMutationInvoked=0 hostRevealed=0 businessMutation=exact-scene-protection-only",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=%@ generation=%lu contextId=%u presenter=%@ presenterAlive=%d activateInvoked=%d activateSucceeded=%d currentOwner=%d owner=%@ sourceOwner=%@ sourceOwnerReleased=%d sceneProtectionActive=%d sceneProtectionLeaseToken=%@ presentationView=%@ viewBounds=%@ remote=%d hostCount=%lu sourceContextPresent=%d cleanupStarted=0 modifyPresentationContextInvoked=0 sceneMutationInvoked=0 frameMutationInvoked=0 hostRevealed=0 businessMutation=exact-scene-protection-only",
           phase ?: @"",
           (unsigned long)generation,
           contextId,
@@ -5298,7 +5385,7 @@ static void MFSceneOwnerHandoffInvokeHook(
             }
         }
     }
-    NSLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=cleanup reason=%@ transitionID=%@ generation=%lu contextId=%u presenter=%@ activateWasInvoked=%d wasCurrentOwner=%d wasSceneProtectionActive=%d sceneProtectionLeaseToken=%@ sceneProtectionEndInvoked=%d sceneProtectionEnded=%d deactivateTypes=%@ deactivateInvoked=%d deactivateSucceeded=%d deactivateExceptionName=%@ deactivateExceptionReason=%@ invalidateTypes=%@ invalidateInvoked=%d invalidateSucceeded=%d invalidateExceptionName=%@ invalidateExceptionReason=%@ presenterRetained=0 handoffClaimed=%d cleanupAuthority=%@ businessMutation=bounded-scene-protection-owner-cleanup",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=active-owner-handoff-v162 phase=cleanup reason=%@ transitionID=%@ generation=%lu contextId=%u presenter=%@ activateWasInvoked=%d wasCurrentOwner=%d wasSceneProtectionActive=%d sceneProtectionLeaseToken=%@ sceneProtectionEndInvoked=%d sceneProtectionEnded=%d deactivateTypes=%@ deactivateInvoked=%d deactivateSucceeded=%d deactivateExceptionName=%@ deactivateExceptionReason=%@ invalidateTypes=%@ invalidateInvoked=%d invalidateSucceeded=%d invalidateExceptionName=%@ invalidateExceptionReason=%@ presenterRetained=0 handoffClaimed=%d cleanupAuthority=%@ businessMutation=bounded-scene-protection-owner-cleanup",
           reason ?: @"",
           transitionID,
           (unsigned long)generation,
@@ -5424,7 +5511,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                                                  sequence:
             [diagnosticObservation[@"shadowSequence"]
                 unsignedIntegerValue]];
-        NSLog(@"[MeiFlow] small-window evidence stage=presenter-handoff-setter-v148 transition=%@ owner=%@ ownerClass=%@ sequence=%@ setterMain=%@ preAlive=%d prePresenter=%@ preIdentifier=%@ preView=%@ preViewBounds=%@ preRemote=%d postAlive=%d postPresenter=%@ postView=%@ postRemote=%d newAlive=%d newPresenter=%@ newIdentifier=%@ newView=%@ newRemote=%d observerOnly=1 argumentsMutated=0 ownerStateMutated=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=presenter-handoff-setter-v148 transition=%@ owner=%@ ownerClass=%@ sequence=%@ setterMain=%@ preAlive=%d prePresenter=%@ preIdentifier=%@ preView=%@ preViewBounds=%@ preRemote=%d postAlive=%d postPresenter=%@ postView=%@ postRemote=%d newAlive=%d newPresenter=%@ newIdentifier=%@ newView=%@ newRemote=%d observerOnly=1 argumentsMutated=0 ownerStateMutated=0",
               diagnosticObservation[@"handoffTransition"] ?: @"",
               diagnosticObservation[@"ownerToken"] ?: @"",
               diagnosticObservation[@"actualReceiverRuntimeClass"] ?: @"",
@@ -5445,7 +5532,7 @@ static void MFSceneOwnerHandoffInvokeHook(
               newEvidence[@"identifier"] ?: @"",
               newView[@"rootViewToken"] ?: @"",
               [newView[@"concreteRemoteLayerEvidence"] boolValue]);
-        NSLog(@"[MeiFlow] small-window evidence stage=presenter-handoff-view-v148 transition=%@ owner=%@ sequence=%@ preApplicationView=%@ preApplicationBounds=%@ preApplicationWindow=%@ preHandle=%@ preSceneIdentifier=%@ preCandidateLayers=%@ preContentsLayers=%@ postApplicationView=%@ postApplicationBounds=%@ postApplicationWindow=%@ postHandle=%@ postCandidateLayers=%@ postContentsLayers=%@ newApplicationView=%@ newApplicationBounds=%@ newHandle=%@ newSceneIdentifier=%@ newCandidateLayers=%@ newContentsLayers=%@ observerOnly=1",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=presenter-handoff-view-v148 transition=%@ owner=%@ sequence=%@ preApplicationView=%@ preApplicationBounds=%@ preApplicationWindow=%@ preHandle=%@ preSceneIdentifier=%@ preCandidateLayers=%@ preContentsLayers=%@ postApplicationView=%@ postApplicationBounds=%@ postApplicationWindow=%@ postHandle=%@ postCandidateLayers=%@ postContentsLayers=%@ newApplicationView=%@ newApplicationBounds=%@ newHandle=%@ newSceneIdentifier=%@ newCandidateLayers=%@ newContentsLayers=%@ observerOnly=1",
               diagnosticObservation[@"handoffTransition"] ?: @"",
               diagnosticObservation[@"ownerToken"] ?: @"",
               diagnosticObservation[@"shadowSequence"] ?: @0,
@@ -5480,7 +5567,7 @@ static void MFSceneOwnerHandoffInvokeHook(
             NSDictionary<NSString *, id> *viewEvidence =
                 [evidence[@"viewEvidence"] isKindOfClass:NSDictionary.class] ?
                     evidence[@"viewEvidence"] : @{};
-            NSLog(@"[MeiFlow] small-window evidence stage=presenter-geometry-v149 transition=%@ phase=%@ presenter=%@ identifier=%@ presentationView=%@ rootFrame=%@ rootBounds=%@ rootTransform=%@ rootWindow=%@ rootLayer=%@ rootLayerFrame=%@ rootLayerBounds=%@ rootLayerAffine=%@ applicationView=%@ applicationFrame=%@ applicationBounds=%@ applicationTransform=%@ applicationWindow=%@ firstCandidateLayer=%@ firstCandidateClass=%@ firstCandidateFrame=%@ firstCandidateBounds=%@ firstCandidateAffine=%@ candidateLayers=%@ contentsLayers=%@ concreteRemoteLayer=%d observerOnly=1 newGeometrySetterInvoked=0 ownerSetterInvoked=0 presentationViewFrameMutated=0 clientOrientationMutated=0",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=presenter-geometry-v149 transition=%@ phase=%@ presenter=%@ identifier=%@ presentationView=%@ rootFrame=%@ rootBounds=%@ rootTransform=%@ rootWindow=%@ rootLayer=%@ rootLayerFrame=%@ rootLayerBounds=%@ rootLayerAffine=%@ applicationView=%@ applicationFrame=%@ applicationBounds=%@ applicationTransform=%@ applicationWindow=%@ firstCandidateLayer=%@ firstCandidateClass=%@ firstCandidateFrame=%@ firstCandidateBounds=%@ firstCandidateAffine=%@ candidateLayers=%@ contentsLayers=%@ concreteRemoteLayer=%d observerOnly=1 newGeometrySetterInvoked=0 ownerSetterInvoked=0 presentationViewFrameMutated=0 clientOrientationMutated=0",
                   diagnosticObservation[@"handoffTransition"] ?: @"",
                   entry[@"phase"] ?: @"",
                   evidence[@"presenterToken"] ?: @"",
@@ -5507,7 +5594,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                   viewEvidence[@"candidateLayerClasses"] ?: @[],
                   viewEvidence[@"contentsLayerCount"] ?: @0,
                   [viewEvidence[@"concreteRemoteLayerEvidence"] boolValue]);
-            NSLog(@"[MeiFlow] small-window evidence stage=presenter-layer-context-v152 transition=%@ phase=%@ presenter=%@ identifier=%@ scene=%@ sceneHandle=%@ presentationView=%@ viewBounds=%@ layerContexts=%@ readOnly=1 zeroArgumentGettersOnly=1 targetFactoryInvoked=0 layerTargetConstructed=0 createForLayerTargetInvoked=0 ownerStateMutated=0 businessMutation=0",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=presenter-layer-context-v152 transition=%@ phase=%@ presenter=%@ identifier=%@ scene=%@ sceneHandle=%@ presentationView=%@ viewBounds=%@ layerContexts=%@ readOnly=1 zeroArgumentGettersOnly=1 targetFactoryInvoked=0 layerTargetConstructed=0 createForLayerTargetInvoked=0 ownerStateMutated=0 businessMutation=0",
                   diagnosticObservation[@"handoffTransition"] ?: @"",
                   entry[@"phase"] ?: @"",
                   evidence[@"presenterToken"] ?: @"",

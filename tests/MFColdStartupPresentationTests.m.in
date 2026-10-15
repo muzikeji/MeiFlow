@@ -1,4 +1,7 @@
 #import <Foundation/Foundation.h>
+#ifndef MFVerboseLog
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
+#endif
 static inline __attribute__((unused)) void MFOpenTimelineMark(NSString *name){(void)name;}
 static inline __attribute__((unused)) void MFOpenTimelineFlush(NSString *reason){(void)reason;}
 #import <CoreGraphics/CoreGraphics.h>

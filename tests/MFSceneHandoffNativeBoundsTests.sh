@@ -10,6 +10,9 @@ r=Path(sys.argv[1]);s=(r/'SmallWindow/Scene/MFSceneOwnerHandoffController.m').re
 a=s.index('    BOOL eligible =',s.index('- (void)maybeCreateRetainedLayerTargetV153ForObservation:',s.index('@implementation')));b=s.index('    if (!eligible)',a);seed=s[a:b]
 a=s.index('    CGFloat widthDelta = sourceBounds.size.width - freshBounds.size.width;');b=s.index('    NSString *activateTypes',a);bounds=s[a:b];result=re.search(r'BOOL (same\w+Bounds) =',bounds).group(1)
 head='''#import <Foundation/Foundation.h>
+#ifndef MFVerboseLog
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
+#endif
 #import <CoreGraphics/CoreGraphics.h>
 #include <assert.h>
 #include <math.h>

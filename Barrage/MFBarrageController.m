@@ -24,11 +24,15 @@ static const CGFloat MFDefaultHeightPercent = 16.0;
 static const CGFloat MFBarrageFollowingSpacing = 28.0;
 static const CGFloat MFBarrageLaneSpacing = 8.0;
 
+@class MFActiveBarrageItem;
+
 // Lane positions and animation endpoints belong to one host geometry. UIKit
 // layout invalidates that geometry even when no new notification arrives.
 @interface MFBarrageOverlayView : UIView
 @property (nonatomic, assign) CGRect renderBounds;
 @property (nonatomic, copy) void (^geometryInvalidationHandler)(UIView *overlay);
+// The scrolling label under a point, read from the presentation layer.
+@property (nonatomic, copy) MFActiveBarrageItem *(^itemAtPoint)(CGPoint point);
 @end
 
 @implementation MFBarrageOverlayView
@@ -39,11 +43,18 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
         self.geometryInvalidationHandler(self);
     }
 }
+// Only a scrolling label is tappable; everywhere else the touch reaches the App.
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    (void)event;
+    if (!self.userInteractionEnabled || self.itemAtPoint == nil) return nil;
+    return self.itemAtPoint(point) != nil ? self : nil;
+}
 @end
 
 @interface MFActiveBarrageItem : NSObject
 
 @property (nonatomic, strong) UILabel *label;
+@property (nonatomic, strong) MFNotificationEvent *event;
 @property (nonatomic, assign) NSUInteger laneIndex;
 @property (nonatomic, assign) CGFloat startX;
 @property (nonatomic, assign) CGFloat endX;
@@ -368,7 +379,12 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
     overlayView.backgroundColor = UIColor.clearColor;
     overlayView.opaque = NO;
     overlayView.clipsToBounds = YES;
-    overlayView.userInteractionEnabled = NO;
+    overlayView.userInteractionEnabled = YES;
+    overlayView.itemAtPoint = ^MFActiveBarrageItem *(CGPoint point) {
+        typeof(self) strongSelf = weakSelf;
+        return [strongSelf activeItemAtPoint:point];
+    };
+    [self installTapHandlingOnOverlay:overlayView];
     overlayView.autoresizingMask = UIViewAutoresizingFlexibleWidth |
         UIViewAutoresizingFlexibleHeight;
     [hostWindow addSubview:overlayView];
@@ -380,6 +396,41 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
           NSStringFromClass(hostWindow.class),
           NSStringFromCGRect(hostWindow.bounds));
     return overlayView;
+}
+
+// The label animates on its presentation layer; the model frame already sits
+// at the end of the run. A small margin makes a thin label easy to hit.
+- (MFActiveBarrageItem *)activeItemAtPoint:(CGPoint)point {
+    for (MFActiveBarrageItem *item in self.activeBarrageItems.reverseObjectEnumerator) {
+        CALayer *layer = item.label.layer.presentationLayer ?: item.label.layer;
+        if (CGRectContainsPoint(CGRectInset(layer.frame, -6.0, -8.0), point)) return item;
+    }
+    return nil;
+}
+
+- (void)installTapHandlingOnOverlay:(UIView *)overlay {
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc]
+        initWithTarget:self action:@selector(handleOverlayTap:)];
+    tap.cancelsTouchesInView = NO;
+    [overlay addGestureRecognizer:tap];
+}
+
+- (void)handleOverlayTap:(UITapGestureRecognizer *)recognizer {
+    if (recognizer.state != UIGestureRecognizerStateEnded) return;
+    MFActiveBarrageItem *item = [self activeItemAtPoint:[recognizer locationInView:recognizer.view]];
+    MFNotificationEvent *event = item.event;
+    if (item == nil || event == nil) return;
+    // A brief dip acknowledges the tap; SpringBoard decides what opens.
+    UILabel *label = item.label;
+    label.alpha = 0.45;
+    [UIView animateWithDuration:0.25 delay:0.0
+                        options:UIViewAnimationOptionBeginFromCurrentState |
+                                UIViewAnimationOptionAllowUserInteraction
+                     animations:^{ label.alpha = 1.0; }
+                     completion:nil];
+    NSLog(@"[MeiFlow] barrage event=tap id=%@ section=%@ handler=%d",
+          event.eventIdentifier, event.sectionIdentifier, self.tapHandler != nil);
+    if (self.tapHandler != nil) self.tapHandler(event);
 }
 
 - (MFActiveBarrageItem *)lastActiveItemInLane:(NSUInteger)laneIndex
@@ -546,6 +597,7 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
 
     MFActiveBarrageItem *activeItem = [[MFActiveBarrageItem alloc] init];
     activeItem.label = label;
+    activeItem.event = event;
     activeItem.laneIndex = selectedLane;
     activeItem.startX = selectedStartX;
     activeItem.endX = endX;

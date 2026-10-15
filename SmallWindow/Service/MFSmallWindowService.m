@@ -5,6 +5,7 @@
 #import "Runtime/MFCandidateIdentity.h"
 #import "MFSmallWindowService.h"
 #import "Runtime/MFPresentationContinuityDiagnostics.h"
+#import "Runtime/MFVerboseLogging.h"
 #import "Runtime/MFContentLayout.h"
 #import "MFVersion.h"
 #import "Runtime/MFSceneStateBridge.h"
@@ -32,6 +33,7 @@
 #import "MFFullscreenShrinkTakeover.h"
 #import "MFHomeGestureContinuation.h"
 #import "MFExistingSceneSessionProvider.h"
+#import "MFSceneSurfaceHandoffSession.h"
 #import "MFSceneSurfaceColdCandidate.h"
 #import "MFSceneSurfaceHandoffRegistry.h"
 #import "MFSceneOwnerHandoffController.h"
@@ -337,6 +339,9 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 // Latest user-owned Launcher selection only. Backend owner transactions remain
 // serialized; a newer gesture intentionally replaces an older pending intent.
 - (void)closeActiveWindowWithReason:(NSString *)reason;
+// After a fullscreen hand-over lands: swap the single-layer presenter for the
+// standard whole-Scene presenter (keyboard hosting). One attempt per open.
+- (void)normalizeHandoffPresenterAfterLandingWithReason:(NSString *)reason;
 - (void)performOpenBundleIdentifier:(NSString *)bundleIdentifier
                          fromSource:(MFSmallWindowRequestSource)source;
 - (void)routeOpenBundleIdentifier:(NSString *)bundleIdentifier
@@ -1183,6 +1188,7 @@ static void MFSmallWindowServiceLockStateCallback(
 #include "MFSmallWindowService+RoleInteraction.inc"
 #include "MFSmallWindowService+RolePresentation.inc"
 #include "MFSmallWindowService+FullscreenHandoff.inc"
+#include "MFSmallWindowService+HandoffNormalization.inc"
 #include "MFSmallWindowService+Close.inc"
 #pragma clang diagnostic pop
 @end

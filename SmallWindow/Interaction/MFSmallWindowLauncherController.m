@@ -1,4 +1,5 @@
 #import "MFSmallWindowPresentationMetrics.h"
+#import "../../Runtime/MFVerboseLogging.h"
 #import "MFSmallWindowLauncherController.h"
 #import "MFSmallWindowAccessoryLayout.h"
 #import "MFLauncherPandaInteraction.h"
@@ -600,9 +601,12 @@ static BOOL MFLauncherPandaDisplayGeometry(
     if (event.length == 0) {
         return;
     }
-    NSLog(@"[MeiFlow] launcher interaction event=%@ details=%@",
-          event,
-          details ?: @{});
+    // Per-frame progress is verbose diagnostics; the other events stay.
+    if (MFVerboseLoggingEnabled() || ![event isEqualToString:@"fullscreen-shrink-progress"]) {
+        NSLog(@"[MeiFlow] launcher interaction event=%@ details=%@",
+              event,
+              details ?: @{});
+    }
     MFSmallWindowLauncherInteractionHandler handler =
         self.interactionEventHandler;
     if (handler != nil) {

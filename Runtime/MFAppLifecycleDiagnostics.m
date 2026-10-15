@@ -1,4 +1,5 @@
 #import "MFAppLifecycleDiagnostics.h"
+#import "MFVerboseLogging.h"
 #import "MFSceneStateBridge.h"
 #import "MFContentLayout.h"
 #import "MFCandidateIdentity.h"
@@ -13,7 +14,7 @@ static NSString *MFDiagnosticToken(id obj) { return obj ? [NSString stringWithFo
 
 static void MFDiagnosticJSON(NSString *part, NSUInteger sequence, NSDictionary *data) {
     NSData *json=[NSJSONSerialization dataWithJSONObject:data options:NSJSONWritingSortedKeys error:nil];
-    if(json) NSLog(@"[MeiFlow] app-lifecycle-diagnostic sequence=%lu part=%@ data=%@",(unsigned long)sequence,part,[[NSString alloc]initWithData:json encoding:NSUTF8StringEncoding]);
+    if(json) MFVerboseLog(@"[MeiFlow] app-lifecycle-diagnostic sequence=%lu part=%@ data=%@",(unsigned long)sequence,part,[[NSString alloc]initWithData:json encoding:NSUTF8StringEncoding]);
 }
 
 static NSDictionary *MFDiagnosticCapture(AVCaptureSession *session) {
@@ -153,7 +154,7 @@ static BOOL MFDiagnosticInstall(Class cls,SEL selector,IMP replacement,IMP *orig
     static dispatch_once_t once;
     dispatch_once(&once,^{
         MFDiagnosticStart=CFAbsoluteTimeGetCurrent();MFDiagnosticObservers=[NSMutableArray new];
-        NSLog(@"[MeiFlow] app-lifecycle-diagnostic-identity %@",MFMeiFlowCandidateIdentity());
+        MFVerboseLog(@"[MeiFlow] app-lifecycle-diagnostic-identity %@",MFMeiFlowCandidateIdentity());
         BOOL cameraStart=MFDiagnosticInstall(AVCaptureSession.class,@selector(startRunning),(IMP)MFCaptureStart,(IMP *)&MFOriginalCaptureStart,"v",2);
         BOOL cameraStop=MFDiagnosticInstall(AVCaptureSession.class,@selector(stopRunning),(IMP)MFCaptureStop,(IMP *)&MFOriginalCaptureStop,"v",2);
         BOOL url=MFDiagnosticInstall(UIApplication.class,@selector(openURL:options:completionHandler:),(IMP)MFOpenURL,(IMP *)&MFOriginalOpenURL,"v",5);

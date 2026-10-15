@@ -8,6 +8,9 @@ from pathlib import Path
 import sys
 r=Path(sys.argv[1]);s=(r/'SmallWindow/Scene/MFSceneOwnerHandoffController.m').read_text();a=s.index('- (BOOL)refreshSourceForExactScene:');b=s.index('\n- (',a+3);fa=s.index('- (void)forgetClosedHandoff:');fb=s.index('\n- (',fa+3)
 head='''#import <Foundation/Foundation.h>
+#ifndef MFVerboseLog
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
+#endif
 #include <assert.h>
 static NSUInteger seedCalls,presenterCalls,cleanupCalls;
 @interface Lease:NSObject

@@ -9,6 +9,9 @@ import sys
 r=Path(sys.argv[1]);s=(r/'SmallWindow/Presentation/MFSmallWindowShellPresenter.m').read_text();a=s.index('- (CGRect)inputRect:(CGRect)rect inView:(UIView *)view {');b=s.index('\n- (CGRect)inputRectForView:',a);body=s[a:b]
 m=(r/'SmallWindow/Geometry/MFSmallWindowDisplayCoordinateMapper.m').read_text();ma=m.index('CGRect MFSmallWindowPhysicalRectForView(');mb=m.index('CGPoint MFSmallWindowPhysicalPointForView(',ma);mapper=m[ma:mb]
 head=r'''#import <Foundation/Foundation.h>
+#ifndef MFVerboseLog
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
+#endif
 #import <QuartzCore/QuartzCore.h>
 #include <assert.h>
 #include <math.h>

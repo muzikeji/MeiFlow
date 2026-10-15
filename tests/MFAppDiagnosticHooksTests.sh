@@ -8,6 +8,9 @@ from pathlib import Path
 import sys
 r,out=map(Path,sys.argv[1:]);s=(r/'Runtime/MFAppLifecycleDiagnostics.m').read_text();a=s.index('static void (*MFOriginalCaptureStart)');b=s.index('@implementation MFAppLifecycleDiagnostics',a)
 out.write_text(r'''#import <Foundation/Foundation.h>
+#ifndef MFVerboseLog
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
+#endif
 #import <objc/runtime.h>
 #include <assert.h>
 static NSMutableArray *events,*jobs;static NSUInteger starts,stops,opens,callbacks;

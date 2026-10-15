@@ -50,6 +50,10 @@ static BOOL MFHasActiveForegroundWindowScene(void) {
     [MFBarrageController sharedController].renderEligibilityHandler = ^BOOL {
         return MFHasActiveForegroundWindowScene() && [MFBarrageEventBridge clientMayRender];
     };
+    [MFBarrageController sharedController].tapHandler = ^(MFNotificationEvent *event) {
+        [MFBarrageEventBridge requestOpenForEventIdentifier:event.eventIdentifier
+                                          sectionIdentifier:event.sectionIdentifier];
+    };
     id eligibilityToken = [NSNotificationCenter.defaultCenter
         addObserverForName:MFBarrageRenderEligibilityDidChangeNotification object:nil queue:NSOperationQueue.mainQueue
         usingBlock:^(__unused NSNotification *note) {

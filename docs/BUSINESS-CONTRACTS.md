@@ -36,6 +36,7 @@
 | `BarrageEnabled` | 通知弹幕 | 开 | SpringBoard `MFLogBulletin` | 下一条通知 |
 | `BarrageSource.<bundle>` | 弹幕来源 › 微信 / QQ / 抖音 / 抖音极速版（二级页） | 开 | 同上 | 下一条通知 |
 | `BarrageHideWhenCaptured` | 录屏 / 投屏时隐藏内容 | 开（`UIScreen.isCaptured` 时只显示“App · 新消息”，开始录屏时清掉屏上内容） | App `MFBarrageController` | 立即 |
+| `DiagnosticsVerboseLogging` | 详细诊断日志 | 关（逐帧 `shrink-trace`、`presentation-continuity`、`small-window evidence`、`scene-deactivation-suppressed`、`fullscreen-shrink-progress`、App 端 `app-lifecycle-diagnostic` / `window-scene-geometry` 只在开启时输出；决策级日志不受影响） | `Runtime/MFVerboseLogging.h`（各进程缓存，`preferences.changed` 重读） | 立即 |
 | `SmallWindowEnabled` | 启用小窗 | 开 | SmallWindowService（11 处检查） | 立即；关闭时关掉全部小窗 |
 | `FloatingOrbEnabled` | 横屏显示小熊猫入口 | 开 | Launcher | 立即 |
 | `EdgeGestureEnabled` | 竖屏左右下角入口 | 开 | Launcher | 立即 |
@@ -98,7 +99,7 @@
 ## 6. 通知下拉开小窗
 
 1. 只响应横幅上的下拉手势，且要求：小窗开关、下拉开关均开启，设备已解锁；同一通知 1 秒内只受理一次。
-2. 微信 / QQ：从通知对象中遍历出身份候选，生成有时效（12 秒）的身份挑战；抖音：用通知 thread id 查当前 opaque handle；其他 App：只打开 App 小窗。
+2. 微信 / QQ：从通知对象中遍历出身份候选，生成有时效（30 秒；冷启动的微信约 7 秒才提交窗口、库存更晚就绪，12 秒曾在定位前过期）的身份挑战；下发给 App 的会话查询若被回答"未找到"，不再只等库存版本更新，而是在命令有效期内每秒重发一次（最多 8 次），覆盖库存未变与客户端重握手丢命令两种情形；抖音：用通知 thread id 查当前 opaque handle；其他 App：只打开 App 小窗。
 3. 受理后吞掉系统的下拉动作（不再展开通知），打开对应 App 小窗；小窗提交后再让 App 导航到具体会话（激活 TTL 4 秒，最多重试 48 次、间隔 0.25 秒）。
 4. 定位不到会话时，小窗内提示“已打开应用，暂未定位到会话。请重新下拉通知重试。”
 
@@ -113,7 +114,9 @@
 - 队列（App）：最多 40 条排队、24 条同时滚动（3 轨 × 8）；到达后最多再等 3 秒，没有宿主窗口时保留 3 秒；128 条事件 id 去重。
 - 文本：默认跟随系统，允许预览时为“App 名 · 发送者：内容”，截断到 80 个字符；录屏 / 投屏时 App 端改显示 `privateLine`。
 
-偏差：弹幕不可点击（覆盖层不接收触摸），`RequestSourceBarrage` 从未使用（审查 B4）；拉取方只能自报 bundle，SpringBoard 无法核验调用进程身份（资格判定以前台 App 为准）。
+- 点按弹幕（`Barrage/MFBarrageController` → `MFInterprocessBridgeCore` 消息 8 → `Tweak.xm` → `MFNotificationSmallWindowController openBarrageBulletin:`）：覆盖层只在滚动中的文字上响应点按（按呈现层位置判定），其余触摸原样到达 App；App 只上报事件 id、来源与自身 bundle，SpringBoard 校验 payload 大小、时效与该 bundle 的弹幕资格后，取回为该弹幕保留的通知（最多 64 条、120 秒），按与通知下拉相同的一次性身份质询打开所属 App 的轻量小窗并定位会话（微信 / QQ / 抖音；App 级汇总只开 App），请求来源记为 `barrage`，系统通知 action 不执行。
+
+偏差：拉取方只能自报 bundle，SpringBoard 无法核验调用进程身份（资格判定以前台 App 为准）。
 
 ## 8. 相机
 
@@ -124,6 +127,10 @@
 ## 9. 下沉键盘
 
 开启后，只对处于稳定轻量状态、Scene 已就绪、无过渡的小窗生效：键盘从小窗缩放中剥离，以物理屏幕尺寸显示在同一 Scene 的独立窗口里；拖动小窗会先收起键盘。关闭时 App 使用原生键盘行为。
+
+全屏 → 迷你接管用的单层 presenter（`_UISceneLayerTargetWithContext`）不会被 UIKit 挂上键盘宿主层，因此接管得到的小窗里键盘永远不显示（Dock 打开的小窗走标准 presenter，正常）。小窗落位后（`workerDidCommitFloatingPresentation:`），worker 在冻结快照后用 `MFExistingSceneSessionProvider` 为同一 Scene / handle / 进程重建标准整 Scene presenter 并替换宿主视图（`MFSmallWindowCoordinator replaceActiveSessionUsingProvider:`，与锁屏恢复同一套 keep-alive 关闭 + 重新准备流程），每次打开只尝试一次，失败则关闭该小窗。
+
+全屏 → 迷你手势开始时，SpringBoard 先让该 App 收起键盘（无论下沉键盘开关）：键盘宿主绑定在全屏呈现上，接管后不再显示而 App 仍认为键盘在，之后在小窗里点输入框会重新弹出。该请求带 `scope=fullscreen-shrink`，只校验精确 bundle 与时效，不需要下沉键盘会话（`MFKeyboardStateBridge requestDismissalForBundleIdentifier:`）；App 端取命令时在 2 秒有效期内最多重试 5 次，因为手势期间桌面主线程繁忙。兜底：小窗里 App 上报键盘可见而载体找不到任何键盘宿主（键盘窗口早于接管创建），载体对同一代键盘状态只发一次收起请求，下一次点输入框会重建键盘层与宿主。
 
 ## 10. 小窗内打开其他 App
 

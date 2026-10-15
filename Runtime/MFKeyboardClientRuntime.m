@@ -154,6 +154,30 @@ static void MFKeyboardClientHandleDismissal(NSNotification *notification) {
     NSDictionary<NSString *, id> *state = [MFKeyboardStateBridge
         latestExternalizationState];
     NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier ?: @"";
+    if ([notification.userInfo[@"scope"] isEqual:@"fullscreen-shrink"]) {
+        // SpringBoard is about to shrink this fullscreen App to Mini. A keyboard
+        // that stays up would remain bound to the fullscreen presentation's
+        // layer host and never show again in the small window; collapse it now
+        // so a later focus brings it back under the new presenter. No
+        // externalization session is required; the bundle is exact.
+        NSDictionary *command = MFKeyboardDismissalAcceptedCandidate(notification.userInfo,
+            nil, bundleIdentifier, [NSDate date]);
+        if (command == nil) return;
+        NSString *requestedScene = command[@"sceneIdentifier"];
+        NSUInteger endedWindowCount = 0, sceneCount = 0;
+        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+            if (![scene isKindOfClass:UIWindowScene.class]) continue;
+            if (requestedScene.length > 0 &&
+                ![MFKeyboardClientSceneIdentifier((UIWindowScene *)scene) isEqualToString:requestedScene]) continue;
+            sceneCount += 1;
+            for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+                if ([window endEditing:YES]) endedWindowCount += 1;
+            }
+        }
+        NSLog(@"[MeiFlow] keyboard-client route=dismiss-shrink bundle=%@ scenes=%lu endedWindows=%lu exactTarget=1",
+              bundleIdentifier, (unsigned long)sceneCount, (unsigned long)endedWindowCount);
+        return;
+    }
     NSString *targetScene =
         [state[@"sceneIdentifier"] isKindOfClass:NSString.class] ?
             state[@"sceneIdentifier"] : @"";

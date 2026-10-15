@@ -108,6 +108,9 @@ typedef NS_ENUM(NSInteger, MFSmallWindowMiniAnchorSide) {
 // Exact owner handoff is a separate capability-gated route. DirectSystemScene
 // acquisition must leave this false even when it reuses an existing Scene.
 @property (nonatomic, assign) BOOL activeOpenUsesSceneSurfaceHandoff;
+// The landed hand-over presenter was (or could not be) replaced by the
+// standard whole-Scene presenter; one attempt per open.
+@property (nonatomic, assign) BOOL handoffPresenterNormalizationAttempted;
 // Scheme A state for an exact background Scene whose declared aspect differs
 // from the current Home canvas. It is never set for cold Scene creation,
 // same-aspect DirectSystemScene, or an already-frontmost handoff.

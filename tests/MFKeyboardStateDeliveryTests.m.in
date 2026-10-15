@@ -1,4 +1,7 @@
 #import <Foundation/Foundation.h>
+#ifndef MFVerboseLog
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
+#endif
 #include <assert.h>
 static CFNotificationCallback stateCallback;
 static CFStringRef stateName;

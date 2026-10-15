@@ -1,4 +1,7 @@
 #import <Foundation/Foundation.h>
+#ifndef MFVerboseLog
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
+#endif
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -75,7 +78,8 @@ static void pump(BOOL beforeMain,NSDictionary *newState){
 }
 int main(int argc,const char**argv){@autoreleasepool{
  assert(argc==2);NSString *mode=@(argv[1]);
- assert(([@[@"current",@"retarget",@"new-generation",@"late-main",@"duplicate",@"fetch-failure",@"expired",@"server-replaced",@"mid-dismiss-retarget"] containsObject:mode]));
+ assert(([@[@"current",@"retarget",@"new-generation",@"late-main",@"duplicate",@"fetch-failure",@"expired",@"server-replaced",@"mid-dismiss-retarget",@"fullscreen-shrink",@"fullscreen-shrink-other-bundle"] containsObject:mode]));
+ BOOL shrink=[mode hasPrefix:@"fullscreen-shrink"];
  MFBridgeClientProfileApplied=YES;MFInterprocessKeyboardClientBundleIdentifier=@"com.example.keyboard";
  MFInterprocessKeyboardClientFetchQueue=dispatch_queue_create("test.keyboard-dismiss",DISPATCH_QUEUE_SERIAL);
  UIWindow *a,*b;UIWindowScene *sa=scene(@"scene-A",&a),*sb=scene(@"scene-B",&b);
@@ -90,14 +94,21 @@ int main(int argc,const char**argv){@autoreleasepool{
  }
  id token=[NSNotificationCenter.defaultCenter addObserverForName:MFKeyboardDismissalRequestedNotification object:nil queue:NSOperationQueue.mainQueue
   usingBlock:^(NSNotification *note){/* DISMISS_CALL */}];(void)token;
- [MFKeyboardStateBridge requestDismissalForActiveTarget];
+ if(shrink){
+  // No externalization session: the fullscreen App has not been a small window yet.
+  MFBridgeLatestKeyboardState=nil;MFBridgeClientLatestKeyboardState=nil;
+  [MFKeyboardStateBridge requestDismissalForBundleIdentifier:[mode isEqual:@"fullscreen-shrink"]?@"com.example.keyboard":@"com.example.other"
+   sceneIdentifier:nil reason:@"test"];
+ } else [MFKeyboardStateBridge requestDismissalForActiveTarget];
  if([mode isEqual:@"retarget"] || [mode isEqual:@"new-generation"])MFBridgeLatestKeyboardState=next;
  if([mode isEqual:@"server-replaced"])MFBridgeLatestKeyboardState=state(@"scene-A",1,NSUUID.UUID.UUIDString);
  if([mode isEqual:@"fetch-failure"]){portFailed=YES;MFBridgeClientLatestKeyboardState=next;}
  if([mode isEqual:@"expired"])[NSThread sleepForTimeInterval:2.15];
  pump([mode isEqual:@"late-main"],next);
  if([mode isEqual:@"duplicate"])pump(NO,nil);
- if([mode isEqual:@"mid-dismiss-retarget"]){assert(a.ended==1 && extra.ended==0 && b.ended==0 && "endEditing callbacks cannot retarget the rest of an old dismissal");}
+ if([mode isEqual:@"fullscreen-shrink"]){assert(a.ended==1 && b.ended==1 && "a shrink-scoped dismissal collapses every window scene of the exact bundle without an externalization session");}
+ else if([mode isEqual:@"fullscreen-shrink-other-bundle"]){assert(a.ended==0 && b.ended==0 && "a shrink-scoped dismissal for another bundle must be ignored");}
+ else if([mode isEqual:@"mid-dismiss-retarget"]){assert(a.ended==1 && extra.ended==0 && b.ended==0 && "endEditing callbacks cannot retarget the rest of an old dismissal");}
  else if([mode isEqual:@"current"] || [mode isEqual:@"duplicate"]){
   assert(a.ended==1 && b.ended==0 && "one dismiss intent must end only its original target once");
  }else assert(a.ended==0 && b.ended==0 && "an old/unavailable dismiss intent must never be retargeted to the latest keyboard owner");

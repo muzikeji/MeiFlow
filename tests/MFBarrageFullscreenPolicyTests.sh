@@ -8,6 +8,9 @@ from pathlib import Path
 import sys
 r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Service/MFSmallWindowService+Lifecycle.inc').read_text();a=s.index('- (BOOL)allowsFullscreenBarrageForBundleIdentifier:');b=s.index('\n+ (instancetype)sharedService',a)
 out.write_text(r'''#import <Foundation/Foundation.h>
+#ifndef MFVerboseLog
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
+#endif
 #include <assert.h>
 enum {MFFrontmostApplicationResolutionStateApplication=2,MFMainDisplayOrientationResolutionStateLandscape=2};
 static NSString *front;

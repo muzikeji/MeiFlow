@@ -5,6 +5,13 @@ NS_ASSUME_NONNULL_BEGIN
 @interface MFNotificationSmallWindowController : NSObject
 
 + (instancetype)sharedController;
+/// Barrage tap. Opens the Lightweight window of the notification's App and,
+/// for WeChat/QQ/Douyin with `conversationGoal`, routes to the conversation
+/// through the same one-time identity challenge the pull-down uses. The
+/// system notification action never runs. YES means admission only.
+- (BOOL)openBarrageBulletin:(nullable id)bulletin
+          sectionIdentifier:(NSString *)sectionIdentifier
+           conversationGoal:(BOOL)conversationGoal;
 /// SpringBoard bulletin-publish observer. A uniquely matched WeChat identity
 /// marks only its existing opaque Dock record unread; system actions and
 /// notification presentation remain untouched.

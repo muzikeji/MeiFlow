@@ -1,4 +1,7 @@
 #import <Foundation/Foundation.h>
+#ifndef MFVerboseLog
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
+#endif
 @protocol MFHostedSceneSession<NSObject>
 @property(readonly,strong) id sceneObject,sceneHandleObject,sceneEntityObject;
 @property(readonly,copy) NSString *sceneIdentifierValue;

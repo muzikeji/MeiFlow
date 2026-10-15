@@ -42,7 +42,7 @@ static CFIndex const MFPlatformQuickReplyMaximumControlBytes = 32 * 1024;
 static CFIndex const MFPlatformQuickReplyMaximumWireBytes = 18 * 1024 * 1024;
 static NSTimeInterval const MFPlatformQuickReplyMinimumTTL = 0.50;
 static NSTimeInterval const MFPlatformQuickReplyMaximumTTL = 8.0;
-static NSTimeInterval const MFPlatformQuickReplyMaximumChallengeTTL = 15.0;
+static NSTimeInterval const MFPlatformQuickReplyMaximumChallengeTTL = 45.0;
 static NSUInteger const MFPlatformQuickReplyMaximumClientAttempts = 4;
 static NSUInteger const MFPlatformQuickReplyMaximumNotificationTokens = 24;
 static NSUInteger const MFPlatformQuickReplyMaximumPreparedChallenges = 8;
@@ -935,6 +935,42 @@ static void MFPlatformExpirePending(MFPlatformQuickReplyServerState *state) {
     }
     MFPlatformCompletePendingCommand(
         state, NO, NO, @"timed-out");
+}
+
+// A not-found lookup waits for a newer inventory revision, but an unchanged
+// inventory never produces one, and a client that re-handshaked right then can
+// drop the command without an acknowledgement (device, 401: both ended in
+// "timed-out"). While the lookup is pending, re-issue it once a second, bounded
+// by its own lifetime; a client whose records have not changed answers
+// not-found again at little cost.
+static NSTimeInterval const MFPlatformNotificationLookupReissueInterval = 1.0;
+static NSUInteger const MFPlatformNotificationLookupMaximumReissues = 8;
+static void MFPlatformScheduleNotificationLookupReissue(
+    MFPlatformQuickReplyServerState *state, NSString *requestIdentifier, NSUInteger attempt
+) {
+    if (attempt >= MFPlatformNotificationLookupMaximumReissues) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(MFPlatformNotificationLookupReissueInterval * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+        MFPlatformExpirePending(state);
+        if (![state.pendingRequestIdentifier isEqualToString:requestIdentifier] ||
+            ![state.pendingCommandKind isEqualToString:MFPlatformCommandKindNotificationLookup] ||
+            [state.pendingExpiration timeIntervalSinceNow] <= 0.0) {
+            return;
+        }
+        BOOL wasAwaitingRevision = state.pendingNotificationLookupAwaitingRevision;
+        state.pendingNotificationLookupAwaitingRevision = NO;
+        state.pendingNotificationLookupRevision =
+            [state.latestSnapshot[@"revision"] unsignedLongLongValue];
+        CFNotificationCenterPostNotification(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            MFPlatformQuickReplyCommandNotificationName,
+            NULL, NULL, true);
+        NSLog(@"[MeiFlow] platform-quick-reply event=notification-lookup-reissued platform=%@ attempt=%lu wasAwaitingRevision=%d remainingMs=%.0f currentGeneration=1 identityLogged=0 tokenLogged=0",
+              state.platformIdentifier, (unsigned long)(attempt + 1), wasAwaitingRevision,
+              [state.pendingExpiration timeIntervalSinceNow] * 1000.0);
+        MFPlatformScheduleNotificationLookupReissue(state, requestIdentifier, attempt + 1);
+    });
 }
 
 static BOOL MFPlatformResumeNotificationLookupAfterRevisionAdvance(
@@ -2806,6 +2842,7 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
         CFNotificationCenterGetDarwinNotifyCenter(),
         MFPlatformQuickReplyCommandNotificationName,
         NULL, NULL, true);
+    MFPlatformScheduleNotificationLookupReissue(state, requestID, 0);
     NSLog(@"[MeiFlow] platform-quick-reply event=notification-lookup-enqueued platform=%@ action=%@ tokens=%lu currentGeneration=1 identityLogged=0 tokenLogged=0",
           state.platformIdentifier, action,
           (unsigned long)challenge.tokens.count);

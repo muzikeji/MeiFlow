@@ -9,7 +9,7 @@ SpringBoard  BBServer publishBulletin（Tweak.xm hook）
         → MFBarrageCoalescer 洪峰合并（同发送者 2.5 s 一条，窗口结束补“N 条新消息”）→ MFBarrageEventBridge publishEvent
         → 全局 IPC 缓冲（40 条，3 秒）+ Darwin barrage-event
 App          MFForegroundBarrageClient 拉取 → 检查前台活跃 + SpringBoard 资格
-        → MFBarrageController 在该 App 现有窗口加不可交互覆盖层绘制
+        → MFBarrageController 在该 App 现有窗口加覆盖层绘制（只在滚动文字上可点按）
 资格         SpringBoard：MFSmallWindowService allowsFullscreenBarrageForBundleIdentifier（系统全屏、横屏、非小窗、非过渡）
              撤销时 Darwin barrage-revoke.<bundle> → 客户端立即清空
 ```
@@ -27,7 +27,7 @@ App          MFForegroundBarrageClient 拉取 → 检查前台活跃 + SpringBoa
 | `MFBarrageGeometry` | 轨道与动画几何（纯 C） |
 | `MFAppSceneStatePublisher` | **与弹幕无关**：App → SpringBoard 的 Scene / 几何 / 内容布局上报，供小窗使用 |
 
-设置键与规则见 [BUSINESS-CONTRACTS §7](../docs/BUSINESS-CONTRACTS.md)。已知问题：弹幕不可点击（审查 B4）。
+设置键与规则见 [BUSINESS-CONTRACTS §7](../docs/BUSINESS-CONTRACTS.md)。点按弹幕：App 端 `MFBarrageController` 命中滚动文字 → `MFBarrageEventBridge requestOpenForEventIdentifier:` → SpringBoard 取回保留的通知 → `MFNotificationSmallWindowController openBarrageBulletin:` 打开轻量小窗并定位会话。
 
 ```sh
 sh tests/MFBarrageComposerTests.sh

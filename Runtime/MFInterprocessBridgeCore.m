@@ -24,6 +24,9 @@ static const CFIndex MFBridgePublishKeyboardFrameMessageID = 4;
 static const CFIndex MFBridgeFetchKeyboardDismissalMessageID = 5;
 static const CFIndex MFBridgeDiagnosticPulseMessageID = 6;
 static const CFIndex MFBridgeCameraAccessStateMessageID = 7;
+static const CFIndex MFBridgeBarrageOpenMessageID = 8;
+static const CFIndex MFBridgeMaximumBarrageOpenPayloadBytes = 2048;
+static const NSTimeInterval MFBridgeBarrageOpenMaximumAgeSeconds = 10.0;
 static NSDictionary *(^MFBridgeCameraStateProvider)(void);
 static dispatch_queue_t MFBridgeDiagnosticQueue;
 static NSUInteger MFBridgeDiagnosticPending;
@@ -70,6 +73,26 @@ static BOOL MFBridgeBarrageRefreshScheduled;
 static BOOL MFBridgeClientBarrageRenderAllowed;
 static NSString *MFBridgeClientBarrageBundleIdentifier;
 static NSUInteger MFBridgeClientBarrageRenderGeneration;
+static void (^MFBridgeBarrageOpenRequestHandler)(NSDictionary<NSString *, id> *);
+static dispatch_queue_t MFBridgeBarrageOpenQueue;
+static NSUInteger MFBridgeBarrageOpenPending;
+// A tapped barrage names only identifiers; anything else, or a stale sample, is dropped.
+static NSDictionary<NSString *, id> *MFBridgeAcceptedBarrageOpenRequest(id decoded, NSDate *now) {
+    if (![decoded isKindOfClass:NSDictionary.class]) return nil;
+    NSDictionary *candidate = decoded;
+    NSString *eventIdentifier = candidate[@"eventIdentifier"];
+    NSString *sectionIdentifier = candidate[@"sectionIdentifier"];
+    NSString *bundleIdentifier = candidate[@"bundleIdentifier"];
+    NSDate *sentAt = candidate[@"sentAt"];
+    if (![eventIdentifier isKindOfClass:NSString.class] || eventIdentifier.length == 0 || eventIdentifier.length > 256 ||
+        ![sectionIdentifier isKindOfClass:NSString.class] || sectionIdentifier.length == 0 || sectionIdentifier.length > 255 ||
+        ![bundleIdentifier isKindOfClass:NSString.class] || bundleIdentifier.length == 0 || bundleIdentifier.length > 255 ||
+        ![sentAt isKindOfClass:NSDate.class]) return nil;
+    NSTimeInterval age = [now timeIntervalSinceDate:sentAt];
+    if (age > MFBridgeBarrageOpenMaximumAgeSeconds || age < -MFBridgeBarrageOpenMaximumAgeSeconds) return nil;
+    return @{@"eventIdentifier": eventIdentifier, @"sectionIdentifier": sectionIdentifier,
+             @"bundleIdentifier": bundleIdentifier, @"sentAt": sentAt};
+}
 static NSString *MFBridgeBarrageInvalidationName(NSString *bundle) {
     return [@"com.xcode.meiflow.barrage-revoke." stringByAppendingString:bundle ?: @""];
 }
@@ -125,6 +148,9 @@ static const NSTimeInterval MFBridgeForegroundDeliveryRetryInterval = 0.10;
 static const double MFBridgeForegroundMaximumDimension = 10000.0;
 static const NSTimeInterval MFInterprocessKeyboardMaximumFutureSkew = 0.5;
 static const NSTimeInterval MFInterprocessKeyboardDismissalLifetime = 2.0;
+// A dismissal issued for a fullscreen App about to shrink: no externalization
+// session exists yet, so the command is validated by bundle and freshness only.
+static NSString *const MFInterprocessKeyboardDismissalShrinkScope = @"fullscreen-shrink";
 
 static BOOL MFBridgeBooleanNumberIsValid(NSNumber *value) {
     if (![value isKindOfClass:NSNumber.class]) {
@@ -485,25 +511,32 @@ NSDictionary<NSString *, id> *MFInterprocessAcceptedKeyboardDismissalCandidate(
     NSString *clientBundleIdentifier, NSDate *receivedAt
 ) {
     if (![candidate isKindOfClass:NSDictionary.class] ||
-        ![keyboardState isKindOfClass:NSDictionary.class] ||
-        ![receivedAt isKindOfClass:NSDate.class] || clientBundleIdentifier.length == 0 ||
-        !MFBridgeBooleanNumberIsValid(keyboardState[@"active"]) ||
-        ![keyboardState[@"active"] boolValue]) return nil;
-    NSSet *keys = [NSSet setWithArray:@[@"requestIdentifier", @"bundleIdentifier",
+        ![receivedAt isKindOfClass:NSDate.class] || clientBundleIdentifier.length == 0) return nil;
+    BOOL shrinkScope = [candidate[@"scope"] isKindOfClass:NSString.class] &&
+        [candidate[@"scope"] isEqualToString:MFInterprocessKeyboardDismissalShrinkScope];
+    if (!shrinkScope &&
+        (![keyboardState isKindOfClass:NSDictionary.class] ||
+         !MFBridgeBooleanNumberIsValid(keyboardState[@"active"]) ||
+         ![keyboardState[@"active"] boolValue])) return nil;
+    NSMutableSet *keys = [NSMutableSet setWithArray:@[@"requestIdentifier", @"bundleIdentifier",
         @"sceneIdentifier", @"serverIdentifier", @"generation", @"requestedAt", @"expiresAt"]];
+    if (shrinkScope) [keys addObject:@"scope"];
     if (![[NSSet setWithArray:candidate.allKeys] isEqual:keys]) return nil;
     for (NSString *key in @[@"requestIdentifier", @"bundleIdentifier", @"sceneIdentifier", @"serverIdentifier"]) {
         id value = candidate[key];
-        if (![value isKindOfClass:NSString.class] || [value length] == 0 || [value length] > 512) return nil;
+        BOOL emptyAllowed = shrinkScope && [key isEqualToString:@"sceneIdentifier"];
+        if (![value isKindOfClass:NSString.class] || ([value length] == 0 && !emptyAllowed) || [value length] > 512) return nil;
     }
     if ([candidate[@"requestIdentifier"] length] != 36 ||
         [[NSUUID alloc] initWithUUIDString:candidate[@"requestIdentifier"]] == nil ||
         ![candidate[@"bundleIdentifier"] isEqual:clientBundleIdentifier]) return nil;
-    for (NSString *key in @[@"bundleIdentifier", @"sceneIdentifier", @"serverIdentifier"]) {
-        if (![candidate[key] isEqual:keyboardState[key]]) return nil;
+    if (!shrinkScope) {
+        for (NSString *key in @[@"bundleIdentifier", @"sceneIdentifier", @"serverIdentifier"]) {
+            if (![candidate[key] isEqual:keyboardState[key]]) return nil;
+        }
     }
     NSNumber *generation = candidate[@"generation"];
-    NSNumber *currentGeneration = keyboardState[@"generation"];
+    NSNumber *currentGeneration = shrinkScope ? generation : keyboardState[@"generation"];
     if (![generation isKindOfClass:NSNumber.class] || ![currentGeneration isKindOfClass:NSNumber.class]) return nil;
     double value = generation.doubleValue;
     if (!isfinite(value) || value < 0 || value > 9007199254740991.0 ||
@@ -688,6 +721,20 @@ static CFDataRef MFBridgeServerCallback(__unused CFMessagePortRef local,
                                         SInt32 messageID,
                                         CFDataRef data,
                                         __unused void *info) {
+    if (messageID == MFBridgeBarrageOpenMessageID) {
+        // Main run loop: the eligibility provider and the handler are main-thread owned.
+        if (data == NULL || CFDataGetLength(data) > MFBridgeMaximumBarrageOpenPayloadBytes) return NULL;
+        id decoded = [NSPropertyListSerialization propertyListWithData:(__bridge NSData *)data
+            options:NSPropertyListImmutable format:NULL error:NULL];
+        NSDictionary<NSString *, id> *request = MFBridgeAcceptedBarrageOpenRequest(decoded, [NSDate date]);
+        void (^handler)(NSDictionary<NSString *, id> *) = nil;
+        @synchronized (MFInterprocessBridgeCore.class) { handler = [MFBridgeBarrageOpenRequestHandler copy]; }
+        BOOL eligible = request != nil && MFBridgeBarrageAllowed(request[@"bundleIdentifier"]);
+        NSLog(@"[MeiFlow] bridge event=barrage-open-request accepted=%d eligible=%d bundle=%@ section=%@",
+              request != nil, eligible, request[@"bundleIdentifier"] ?: @"", request[@"sectionIdentifier"] ?: @"");
+        if (eligible && handler != nil) handler(request);
+        return NULL;
+    }
     if(messageID == MFBridgeCameraAccessStateMessageID) {
         NSDictionary *(^provider)(void);@synchronized(MFInterprocessBridgeCore.class){provider=[MFBridgeCameraStateProvider copy];}
         NSDictionary *state=provider?provider():nil;if(!state)return NULL;
@@ -735,9 +782,16 @@ static CFDataRef MFBridgeServerCallback(__unused CFMessagePortRef local,
     if (messageID == MFBridgeFetchKeyboardDismissalMessageID) {
         NSDictionary *command = nil;
         @synchronized (MFInterprocessBridgeCore.class) {
+            // A shrink-scoped command names its own bundle; the fetching client
+            // verifies that it is that bundle. The active-target command is
+            // bound to the externalization owner as before.
+            NSString *pendingBundle = [MFBridgeLatestKeyboardDismissal[@"scope"]
+                    isEqual:MFInterprocessKeyboardDismissalShrinkScope] ?
+                MFBridgeLatestKeyboardDismissal[@"bundleIdentifier"] :
+                MFBridgeLatestKeyboardState[@"bundleIdentifier"];
             command = MFInterprocessAcceptedKeyboardDismissalCandidate(
                 MFBridgeLatestKeyboardDismissal, MFBridgeLatestKeyboardState,
-                MFBridgeLatestKeyboardState[@"bundleIdentifier"] ?: @"", [NSDate date]);
+                pendingBundle ?: @"", [NSDate date]);
             if (command == nil) MFBridgeLatestKeyboardDismissal = nil;
         }
         NSData *reply = command == nil ? nil : [NSPropertyListSerialization
@@ -1075,7 +1129,19 @@ static void MFInterprocessKeyboardDismissDarwinNotificationCallback(
     dispatch_async(MFInterprocessKeyboardClientFetchQueue, ^{
         if (!MFBridgeEnsureClientProfileApplied()) return;
         MFBridgeFetchKeyboardStateForClient();
-        NSDictionary *candidate = MFBridgeCopyKeyboardPayloadFromServer(MFBridgeFetchKeyboardDismissalMessageID);
+        // SpringBoard answers this port from its main run loop, which a shrink
+        // gesture keeps busy for hundreds of milliseconds; the command lives 2 s,
+        // so a few short retries land it instead of losing the dismissal.
+        NSDictionary *candidate = nil;
+        NSUInteger attempts = 0;
+        while (candidate == nil && attempts < 5) {
+            if (attempts > 0) usleep(150000);
+            attempts += 1;
+            candidate = MFBridgeCopyKeyboardPayloadFromServer(MFBridgeFetchKeyboardDismissalMessageID);
+        }
+        if (candidate == nil) {
+            NSLog(@"[MeiFlow] keyboard-client route=dismiss-fetch-exhausted attempts=%lu", (unsigned long)attempts);
+        }
         NSDictionary *command = nil;
         @synchronized (MFInterprocessBridgeCore.class) {
             command = MFInterprocessAcceptedKeyboardDismissalCandidate(candidate,
@@ -1191,6 +1257,39 @@ static void MFBridgeForegroundRefreshDarwinCallback(
             if(MFBridgeDiagnosticPulse(pulse,NSDate.date))CFMessagePortSendRequest(port,MFBridgeDiagnosticPulseMessageID,(__bridge CFDataRef)data,.20,0,NULL,NULL);
             CFRelease(port);
         } @finally { @synchronized(self) {MFBridgeDiagnosticPending--;} }
+    });
+}
+
++ (void)setBarrageOpenRequestHandler:(void (^)(NSDictionary<NSString *, id> *))handler {
+    @synchronized (self) { MFBridgeBarrageOpenRequestHandler = [handler copy]; }
+}
+
++ (void)requestBarrageOpenWithEventIdentifier:(NSString *)eventIdentifier
+                            sectionIdentifier:(NSString *)sectionIdentifier {
+    if (eventIdentifier.length == 0 || sectionIdentifier.length == 0) return;
+    NSDictionary *request = @{@"eventIdentifier": eventIdentifier, @"sectionIdentifier": sectionIdentifier,
+                              @"bundleIdentifier": NSBundle.mainBundle.bundleIdentifier ?: @"", @"sentAt": [NSDate date]};
+    @synchronized (self) {
+        if (MFBridgeBarrageOpenPending >= 2) return;
+        if (!MFBridgeBarrageOpenQueue) MFBridgeBarrageOpenQueue = dispatch_queue_create("com.xcode.meiflow.barrage-open", DISPATCH_QUEUE_SERIAL);
+        MFBridgeBarrageOpenPending++;
+    }
+    dispatch_async(MFBridgeBarrageOpenQueue, ^{
+        @try {
+            if (!MFBridgeEnsureClientProfileApplied()) {
+                NSLog(@"[MeiFlow] barrage event=open-send-failed reason=no-profile section=%@", sectionIdentifier);
+                return;
+            }
+            NSData *data = [NSPropertyListSerialization dataWithPropertyList:request format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+            CFMessagePortRef port = CFMessagePortCreateRemote(kCFAllocatorDefault, MFBridgePortName);
+            if (!port) {
+                NSLog(@"[MeiFlow] barrage event=open-send-failed reason=no-port section=%@", sectionIdentifier);
+                return;
+            }
+            SInt32 status = CFMessagePortSendRequest(port, MFBridgeBarrageOpenMessageID, (__bridge CFDataRef)data, .25, 0, NULL, NULL);
+            NSLog(@"[MeiFlow] barrage event=open-sent status=%d section=%@", (int)status, sectionIdentifier);
+            CFRelease(port);
+        } @finally { @synchronized (self) { MFBridgeBarrageOpenPending--; } }
     });
 }
 
@@ -1660,6 +1759,34 @@ static void MFBridgeForegroundRefreshDarwinCallback(
           state[@"bundleIdentifier"] ?: @"",
           state[@"sceneIdentifier"] ?: @"",
           state[@"generation"] ?: @0);
+}
+
++ (void)requestKeyboardDismissalForBundleIdentifier:(NSString *)bundleIdentifier
+                                    sceneIdentifier:(NSString *)sceneIdentifier
+                                             reason:(NSString *)reason {
+    if (bundleIdentifier.length == 0 || bundleIdentifier.length > 255) return;
+    NSDate *requestedAt = [NSDate date];
+    @synchronized (self) {
+        MFBridgeLatestKeyboardDismissal = @{
+            @"requestIdentifier": NSUUID.UUID.UUIDString,
+            @"bundleIdentifier": bundleIdentifier,
+            @"sceneIdentifier": sceneIdentifier ?: @"",
+            @"serverIdentifier": MFInterprocessKeyboardServerIdentifier ?: @"springboard",
+            @"generation": @0,
+            @"requestedAt": requestedAt,
+            @"expiresAt": [requestedAt dateByAddingTimeInterval:MFInterprocessKeyboardDismissalLifetime],
+            @"scope": MFInterprocessKeyboardDismissalShrinkScope
+        };
+    }
+    CFNotificationCenterPostNotification(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        MFInterprocessKeyboardDismissDarwinNotificationName,
+        NULL,
+        NULL,
+        true
+    );
+    NSLog(@"[MeiFlow] bridge event=keyboard-dismiss-requested scope=%@ bundle=%@ scene=%@ reason=%@",
+          MFInterprocessKeyboardDismissalShrinkScope, bundleIdentifier, sceneIdentifier ?: @"", reason ?: @"");
 }
 
 + (NSDictionary<NSString *, id> *)

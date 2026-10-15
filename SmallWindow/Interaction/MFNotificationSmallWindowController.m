@@ -21,7 +21,10 @@ static NSString *const MFNotificationWeChatBundleIdentifier = MF_NS(MF_BUNDLE_ID
 static NSString *const MFNotificationQQBundleIdentifier = MF_NS(MF_BUNDLE_ID_QQ);
 static NSString *const MFNotificationDouyinBundleIdentifier =
     MF_NS(MF_BUNDLE_ID_DOUYIN);
-static NSTimeInterval const MFNotificationIdentityChallengeTimeToLive = 12.0;
+// A cold WeChat launch reaches window-committed about 7 s after admission and
+// its session inventory follows later; the one-time challenge must outlive that
+// plus the activation wait (device, 400: expired at 11.6 s, "暂未定位到会话").
+static NSTimeInterval const MFNotificationIdentityChallengeTimeToLive = 30.0;
 static NSTimeInterval const MFNotificationUnreadResolutionTimeToLive = 4.0;
 
 static NSDictionary<NSString *, id> *
@@ -230,6 +233,66 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
         controller = [self new];
     });
     return controller;
+}
+
+- (BOOL)openBarrageBulletin:(id)bulletin
+          sectionIdentifier:(NSString *)sectionIdentifier
+           conversationGoal:(BOOL)conversationGoal {
+    if (![NSThread isMainThread] || sectionIdentifier.length == 0 ||
+        !MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)) {
+        return NO;
+    }
+    MFSystemLockStateResolution lockState = MFResolveSystemLockState(NULL);
+    if (lockState != MFSystemLockStateResolutionUnlocked) {
+        NSLog(@"[MeiFlow] barrage-open stage=admission-rejected reason=%@ systemActionExecuted=0 failClosed=1",
+              lockState == MFSystemLockStateResolutionUnresolved ? @"lock-state-unresolved" : @"locked");
+        return NO;
+    }
+    BOOL liveIdentityPlatform =
+        [sectionIdentifier isEqualToString:MFNotificationWeChatBundleIdentifier] ||
+        [sectionIdentifier isEqualToString:MFNotificationQQBundleIdentifier];
+    BOOL douyin = [sectionIdentifier isEqualToString:MFNotificationDouyinBundleIdentifier];
+    // The same opaque material as the pull-down: a one-time challenge for
+    // WeChat/QQ, a current opaque handle for Douyin; never a raw identity.
+    NSString *conversationIdentifier = nil;
+    if (conversationGoal && bulletin != nil && liveIdentityPlatform) {
+        conversationIdentifier = MFRegisterNotificationIdentityChallenge(
+            bulletin, sectionIdentifier)[@"challengeIdentifier"];
+    } else if (conversationGoal && bulletin != nil && douyin) {
+        NSString *threadIdentifier =
+            MFNotificationThreadIdentifierFromRequestPresenter(bulletin);
+        conversationIdentifier = threadIdentifier.length > 0 ?
+            [MFPlatformQuickReplyTransport
+                opaqueHandleForNotificationThreadIdentifier:threadIdentifier
+                bundleIdentifier:sectionIdentifier] : nil;
+    }
+    MFSmallWindowRequestGoal goal = conversationGoal && (liveIdentityPlatform || douyin) ?
+        MFSmallWindowRequestGoalConversationWindow : MFSmallWindowRequestGoalAppWindow;
+    NSString *challenge = liveIdentityPlatform ? conversationIdentifier : nil;
+    BOOL admitted = [[MFSmallWindowService sharedService]
+        openBarrageBundleIdentifierIfAdmissible:sectionIdentifier
+                         conversationIdentifier:conversationIdentifier
+                                           goal:goal
+                                 outcomeHandler:^(NSDictionary<NSString *, id> *snapshot) {
+        if (challenge.length > 0 && [snapshot[@"terminal"] boolValue]) {
+            [MFPlatformQuickReplyTransport discardNotificationIdentityChallenge:challenge
+                bundleIdentifier:sectionIdentifier];
+        }
+        NSLog(@"[MeiFlow] barrage-open stage=request-outcome bundle=%@ goal=%@ outcome=%@ windowCommitted=%d terminal=%d success=%d reason=%@ exactConversationRouted=%d identityLogged=0",
+              snapshot[@"bundleIdentifier"], snapshot[@"goal"], snapshot[@"stage"],
+              [snapshot[@"windowCommitted"] boolValue], [snapshot[@"terminal"] boolValue],
+              [snapshot[@"success"] boolValue], snapshot[@"reason"],
+              [snapshot[@"stage"] isEqualToString:@"conversation-reached"]);
+    }];
+    if (!admitted && challenge.length > 0) {
+        [MFPlatformQuickReplyTransport discardNotificationIdentityChallenge:challenge
+            bundleIdentifier:sectionIdentifier];
+    }
+    NSLog(@"[MeiFlow] barrage-open stage=%@ section=%@ goal=%@ challengeReady=%d presentation=lightweight systemActionExecuted=0 exactConversationRouted=0 identityLogged=0",
+          admitted ? @"admitted" : @"admission-rejected", sectionIdentifier,
+          goal == MFSmallWindowRequestGoalConversationWindow ? @"conversation-window" : @"app-window",
+          conversationIdentifier.length > 0);
+    return admitted;
 }
 
 - (void)observePublishedBulletin:(id)bulletin

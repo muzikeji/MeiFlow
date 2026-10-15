@@ -1,4 +1,7 @@
 #import <Foundation/Foundation.h>
+#ifndef MFVerboseLog
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
+#endif
 #include <assert.h>
 #include <math.h>
 typedef NSRect CGRect;
@@ -33,11 +36,17 @@ static BOOL MFBarrageScheduleCanAdmit(NSUInteger active,NSUInteger maximum,doubl
 @property(strong) id shadowColor;
 @property CGFloat shadowOpacity,shadowRadius;
 @property CGSize shadowOffset;
+@property CGRect frame;
 - (void)removeAllAnimations;
+- (Layer *)presentationLayer;
 @end
 @implementation Layer
 - (void)removeAllAnimations{self.cancelled++;}
+- (Layer *)presentationLayer{return self;}
 @end
+@compatibility_alias CALayer Layer;
+@interface UIEvent:NSObject @end
+@implementation UIEvent @end
 @interface UIView:NSObject
 @property CGRect frame,bounds;
 @property CGPoint center;
@@ -119,8 +128,10 @@ static BOOL MFBarrageScheduleCanAdmit(NSUInteger active,NSUInteger maximum,doubl
 @implementation UILabel
 - (CGSize)sizeThatFits:(CGSize)size{(void)size;return CGSizeMake(MAX((CGFloat)120,self.text.length*8.0),24.0);}
 @end
+@class Event;
 @interface MFActiveBarrageItem:NSObject
 @property(strong) UIView *label;
+@property(strong) Event *event;
 @property NSUInteger laneIndex;
 @property CGFloat startX,endX,labelWidth,pointsPerSecond;
 @property CFTimeInterval startTime;
@@ -143,8 +154,11 @@ static BOOL MFBarrageScheduleCanAdmit(NSUInteger active,NSUInteger maximum,doubl
 @property NSUInteger animationGeneration;
 @property BOOL noHostRetryScheduled;
 @property(copy) BOOL (^renderEligibilityHandler)(void);
+@property(copy) void (^tapHandler)(Event *event);
+- (void)installTapHandlingOnOverlay:(UIView *)overlay;
 @end
 @implementation Controller
+- (void)installTapHandlingOnOverlay:(UIView *)overlay{(void)overlay;}
 - (UIWindow*)foregroundHostWindowCandidate{return self.candidate;}
 - (NSAttributedString *)rainbowText:(NSString *)text font:(UIFont *)font{(void)font;return [[NSAttributedString alloc]initWithString:text];}
 /* CONTROLLER_METHODS */

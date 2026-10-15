@@ -76,7 +76,8 @@ NSNotificationName const MFSmallWindowRequestOutcomeDidChangeNotification =
 - (NSDictionary<NSString *, id> *)snapshot {
     return @{
         @"requestIdentifier": self.requestIdentifier,
-        @"source": self.source==MFSmallWindowRequestSourceExternalApplication ? @"external-application" : @"notification-action",
+        @"source": self.source==MFSmallWindowRequestSourceExternalApplication ? @"external-application" :
+            (self.source==MFSmallWindowRequestSourceBarrage ? @"barrage" : @"notification-action"),
         @"bundleIdentifier": self.bundleIdentifier,
         @"goal": self.goal == MFSmallWindowRequestGoalConversationWindow ?
             @"conversation-window" : @"app-window",
