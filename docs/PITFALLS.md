@@ -1,8 +1,8 @@
 # MeiFlow 踩坑与当前规则
 
-更新日期：2026-09-08
+更新日期：2026-10-15
 
-本文只保留对当前开发仍有约束力的历史根因。它不是旧版本流水账、当前架构说明或待办列表；当前实现见 [ARCHITECTURE.md](ARCHITECTURE.md)，当前缺陷见 [DEVELOPMENT.md](DEVELOPMENT.md)。完整旧时间线、包哈希和实施计划按各历史文件或已确认的 Git 记录查询；未跟踪证据不假定已进入 Git。
+本文只保留对当前开发仍有约束力的历史根因。它不是旧版本流水账、当前架构说明或待办列表；当前实现见 [ARCHITECTURE.md](ARCHITECTURE.md)，当前缺陷见 [DEVELOPMENT.md](DEVELOPMENT.md)。完整旧时间线、包哈希和实施计划已于 2026-10-15 移出工作树，按 Git 历史查询（`git show 7f9e8e8:docs/history/<文件>`）；未跟踪证据不假定已进入 Git。
 
 每条由“错误认识 → 已观察后果 → 当前规则”组成。没有当前源码或设备证据支持的新猜测不得加入本文。
 
@@ -10,11 +10,11 @@
 
 ### 原生 UID 长度与头像缓存不是可用性结论
 
-284 新样本中，一个 7 字符 QQ 群 UID 被两处“至少 8 字符”校验拒绝，导致整批 76 项不可用；抖音目标有原生 URL，但 cache-real 回执取消加载并设置 exhausted。285 将 QQ 原生值检查共用且不猜测最短 UID 长度；抖音缓存用于显示，有原生 URL 时继续独立读取，缓存 ACK 不等于加载结束。成员完整性、ABI 与实际加载结果仍分别验证，见[285 记录](history/VALIDATION-2026-09-07-285.md)。
+284 新样本中，一个 7 字符 QQ 群 UID 被两处“至少 8 字符”校验拒绝，导致整批 76 项不可用；抖音目标有原生 URL，但 cache-real 回执取消加载并设置 exhausted。285 将 QQ 原生值检查共用且不猜测最短 UID 长度；抖音缓存用于显示，有原生 URL 时继续独立读取，缓存 ACK 不等于加载结束。成员完整性、ABI 与实际加载结果仍分别验证，见285 记录（`git show 7f9e8e8:docs/history/VALIDATION-2026-09-07-285.md`）。
 
 ### 本地调用路线不是系统最终状态
 
-282 新安装后的微信样本中，系统已记录 BackgroundRunning，用户看到小窗正常消失，魅流仍因 route=unavailable 提前报告关闭失败。该分支的 systemLifecycle=0 是默认值，不代表验证后失败。283 将本地 settings 路线与最终后台读回分开，复用 exact identity 和有界生命周期确认；诊断必须标明是否实际执行验证。历史证据见[282 设备记录](history/DEVICE-2026-09-07-282.md)和[修正记录](history/VALIDATION-2026-09-07-283.md)。
+282 新安装后的微信样本中，系统已记录 BackgroundRunning，用户看到小窗正常消失，魅流仍因 route=unavailable 提前报告关闭失败。该分支的 systemLifecycle=0 是默认值，不代表验证后失败。283 将本地 settings 路线与最终后台读回分开，复用 exact identity 和有界生命周期确认；诊断必须标明是否实际执行验证。历史证据见282 设备记录（`git show 7f9e8e8:docs/history/DEVICE-2026-09-07-282.md`）和修正记录（`git show 7f9e8e8:docs/history/VALIDATION-2026-09-07-283.md`）。
 
 ### 1.1 文档、类名和 selector 不等于运行路径
 
@@ -45,6 +45,12 @@
 - **错误认识**：事后截图、用户描述或另一个时间段的日志可以拼成同一轮证据。
 - **后果**：加载身份、操作和结果可能属于不同进程 generation 或不同候选。
 - **当前规则**：采集必须覆盖操作前后；不覆盖就标记证据缺口，不从其他材料推断缺失事件。
+
+### 1.6 USB 实时日志会丢行
+
+- **错误认识**：`idevicesyslog` 管道采到的 `[MeiFlow]` 行就是这段时间的全部日志。
+- **后果**：2026-10-14 的多次录屏对照中，本应约 2000 行 / 分钟的窗口只收到 3–34 行；`sbreload` 后采集还会停住。多次分析因此对着空窗口推理。
+- **当前规则**：分析前先数该窗口每分钟的 `[MeiFlow]` 行数，只有几十行就判定采集丢失、请用户重做；`sbreload` 后重启采集。需要完整证据时用诊断服务（LoggingSupport）采集。
 
 ## 2. 进程、锁与 IPC
 
@@ -250,6 +256,18 @@
 - **后果**：通知下拉、Launcher 或输入可能在锁屏状态接管。
 - **当前规则**：锁状态为 unlocked/locked/unresolved 三态，只有明确 unlocked 才允许新交互。
 
+### 4.13 SpringBoard 里的几个“看起来可用”的信号并不可用
+
+- **错误认识**：可以用 `UIDevice.currentDevice.orientation`、SpringBoard 主 Scene 的 `statusBarManager.statusBarHidden`，或 `SBFloatingDockWindow` 是否可见，判断显示方向、状态栏和 Dock 是否已收起。
+- **后果**：2026-10-14 调试 376–386 时逐一试过，均失败：SpringBoard 内的 `UIDevice` 方向恒为竖屏；全屏 App 隐藏状态栏时 `statusBarHidden` 也不变；`SBFloatingDockWindow`（level 25，内容视图是全屏 `SBFTouchPassThroughView`）在全屏 App 下始终 `hidden=NO alpha=1`。另：MeiFlow 的无动画全屏激活后，SpringBoard 约 0.5 秒才收起状态栏和 Dock，用帘幕盖住这么久会让 App 帧停住；`sbreload` 后首次激活约 1 秒；推迟系统手势的游戏中第一次上滑只显示 Home 条，此时没有进行中的系统 Home 手势。
+- **当前规则**：方向用 MeiFlow 自己观察到的横屏主显示方向（`MFLastLandscapeMainDisplayInterfaceOrientation`）或缩小手势的 `sourceRotation`；“系统 chrome 是否收起”目前没有可用信号，帘幕保持短；Full → Mini 只有在系统手势确实在进行时才续接 Home（`MFFullscreenShrinkTakeover systemGestureInFlight`），否则自己请求回桌面。
+
+### 4.14 Scene 交接目标要在同一次前台会话内取
+
+- **错误认识**：早先捕获的 layer target 或系统宿主的 context，可以在之后的交接中直接匹配 `FBSceneLayer.contextID`。
+- **后果**：App 每次回前台都会重建窗口 context，早期目标很少再匹配；系统宿主的 context 只在同一次前台会话内等于某一层。整 Scene presenter（`createPresenterWithIdentifier:`）能激活，但收不到 `_UIScenePresenterOwner` 赋值（约 0.56 秒超时）；该版本的 `_UIScenePresenter` 也没有 `layerTarget`。
+- **当前规则**：多层 App 走基础层的单层 presenter（活宿主正在显示的层 → level 最低的层 → 第一层）；目标在交接当下从当前 Scene 读取。
+
 ## 5. 键盘
 
 ### 5.1 键盘不能继承 App 卡片整体 transform
@@ -408,11 +426,11 @@ pending snapshot 会调用宿主并触发布局/可见性工作。274 在这些�
 
 ### 7.27 视觉重排不能吞掉业务事务的完成权
 
-301 当前分支的受控复现表明：全屏放大动画中发生显示 bounds 变化，VisualTransition 停止时清除旧 completion，新动画以 nil completion 收束，Service 的 Workspace 请求续作不再执行。驱动层“取消后不调用旧 block”本身合理，调用者却必须把原业务意图接到下一视觉段或明确终结。事务结果/期限应独立持有，重排只更新姿态；301 缺陷见[审计 A01](history/AUDIT-2026-09-08.md)；302 由事务准备期限/就绪检查取代动画 completion 的业务所有权，详见[302](history/VALIDATION-2026-09-08-302.md)。
+301 当前分支的受控复现表明：全屏放大动画中发生显示 bounds 变化，VisualTransition 停止时清除旧 completion，新动画以 nil completion 收束，Service 的 Workspace 请求续作不再执行。驱动层“取消后不调用旧 block”本身合理，调用者却必须把原业务意图接到下一视觉段或明确终结。事务结果/期限应独立持有，重排只更新姿态；301 缺陷见审计 A01（`git show 7f9e8e8:docs/history/AUDIT-2026-09-08.md`）；302 由事务准备期限/就绪检查取代动画 completion 的业务所有权，详见302（`git show 7f9e8e8:docs/history/VALIDATION-2026-09-08-302.md`）。
 
 ### 7.28 重置请求被清除不代表所有自有数据都已清理
 
-301 持久重置的受控失败样本为 completed=0、残留缓存仍在、pending=0。清 domain 会一起清掉 pending，而后续删除可能失败。必须区分发起、重载和清理完成，以一次 reset 的明确结果和可重试项目收束；301 失败反馈未闭环，见[审计 A04](history/AUDIT-2026-09-08.md)；302 已加入同 ID 部分失败/重试和设置页结果。该复现仅在临时目录和独立测试偏好域执行，不是设备重置验收。
+301 持久重置的受控失败样本为 completed=0、残留缓存仍在、pending=0。清 domain 会一起清掉 pending，而后续删除可能失败。必须区分发起、重载和清理完成，以一次 reset 的明确结果和可重试项目收束；301 失败反馈未闭环，见审计 A04（`git show 7f9e8e8:docs/history/AUDIT-2026-09-08.md`）；302 已加入同 ID 部分失败/重试和设置页结果。该复现仅在临时目录和独立测试偏好域执行，不是设备重置验收。
 
 ### RootHide 的 SSH 路径不等于 SpringBoard 的可执行路径
 

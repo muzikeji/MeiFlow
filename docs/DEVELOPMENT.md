@@ -1,34 +1,49 @@
 # MeiFlow 开发计划
 
-更新：2026-10-12。合并 2026-09-23 的 P0–P5 计划与 [2026-10-12 审查](AUDIT-2026-10-12-CODE-REVIEW.md) 的新发现。原则：每个包只改一条可验证的行为边界；架构迁移不与未验收的全屏视觉改动混在同一个包里。
+更新：2026-10-15，基线 `0.8.8-403`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) 的新发现。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
 
 ## 当前状态
 
-- 353 的全屏接收端预挂载已接入并通过离线测试，**尚缺同包实机录屏 + 日志验收**。
-- Mini ↔ Lightweight 无黑场已获用户确认，作为所有后续改动的回归基线。
-- 2026-10-12 执行了阶段 0 清理（删除死代码、合并 libSandy 加载与跨进程常量），工作树已不同于 353 包，尚未在 Mac 上构建和跑测试。
+- 354–386：全屏 ↔ 浮窗改为一张连续卡片（竖屏、横屏同一路径）；开发过程中逐包上机调试，**正式验收矩阵尚未记录在仓库**。
+- 387–390：弹幕在 SpringBoard 合成、跟随系统预览、录屏隐藏、洪峰合并、App 同时滚动上限 24；已在目标设备看到合成到 App 开始动画约 7 ms、6 条连发合并为 1 条 + “N 条新消息”、有效“显示预览”读取成功。尚未在设备上观察“显示预览 = 从不”的 App（预期 `previewAllowed=0`）。
+- 391：设置页六组 + 弹幕二级页。
+- 392–402（提交 `7a76856`）：多层 App 的接管选层（393/394）与接管后键盘（399）已在目标设备验证；详细诊断日志开关（397）；弹幕点按开窗——小窗能打开，会话定位尚未验证通过，402 为此加了 30 秒挑战与查询每秒重发。该提交时完整测试最后一次通过是 401，402 只跑了传输层针对性测试。
+- 403：402 的代码 + 文档按代码重写 + 失效测试清理 + 版本号；完整 `tests/run.sh` 在 403 上通过（也是 402 代码首次完整通过）。
 
 ## 待办（按优先级）
 
 | 编号 | 内容 | 来源 | 验收 |
 | --- | --- | --- | --- |
-| P0 | 353 原生全屏 → Mini / 轻量、轻量 → 全屏实机验收 | 353 发布记录 | 同包 loaded UUID；原生身份连续；逐帧无黑帧；输入正常；Mini↔轻量无回归 |
-| P0 | 在 Mac 上验证 2026-10-12 清理：`sh tests/run.sh`、`sh build.sh FINALPACKAGE=1`，重点看 `MFSceneStateDeliveryTests`（libSandy 加载）与 `MFQuickReplyTransportBoundaryTests` | 审查 §11 | 全绿；新包 loaded UUID 与 source SHA 记录进 BASELINE |
-| 已完成 | 死代码、旧 profile、不可达探针、开发采样、`MFMeiFlowBuild`；`MFConstants.h`、`MFSandboxProfile.h`、Dock 投影公共函数 | 审查 §11 | 待上一行验证 |
-| P2 | 余下公共设施：`MFPrivateABI`（getter + hook）、函数体内 bundle id 字面量、`activationCount` | 审查 R2、R3、§11 | 先完成测试改造再做；行为测试不变 |
-| P1 | 相机 scope 缓存 + Darwin 失效；热路径日志去重 | 审查 B1 | 非小窗 App 打开相机时 `mediaserverd` 不再发起 IPC |
-| P1 | 弹幕隐私：遵循系统预览设置、录屏 / 投屏时隐藏、开放显示格式 | 审查 B4b | 隐藏预览时只显示 App 名；`UIScreen.isCaptured` 时不绘制正文 |
-| P1 | 重置文案或清理范围与诊断报告对齐；确认文案注明会结束三款 App | 审查 B2 | 文案与实际删除项一致 |
-| P2 | 测试改造：删除失效脚本，接入或删除孤立脚本，用行为测试替换 grep 测试 | 审查 §1.5、BASELINE | 每个测试标注执行层级；`run.sh` 覆盖全部保留脚本 |
-| P2 | Router `detachWorker:` 在 Router 先释放时的引用环；retained map 带身份的 take / remove 接口 | 2026-09-23 审查 A05 / A06 | Router 先释放、同 bundle 重注册、迟到 close、WorkspaceFull retained 均有用例 |
-| P3 | 拆 `MFSmallWindowService`：worker 模式独立为 `MFSmallWindowBundleSession`，删除 `routerMode` / facade；Router 改命令接口；SessionRecord 不再持有运行时对象 | 审查 D1 | 每迁移一类事务一个包；三条回归路径（Mini↔轻量、全屏交接、普通关闭） |
-| P3 | 拆 `MFSmallWindowEnvironment` 为系统适配 / 偏好 / 遮挡状态 | 审查 D2 | 只移动不改逻辑；Scene / Presentation / Core 不再 import Service |
-| P4 | QuickReply：`MFConversationRouting` 协议收回通知会话逻辑；QQ / 抖音适配器拆类；抖音迁移 live-v2 + 假名并退役 Store；合并 QQ / 微信身份公共实现 | 审查 D3、D6、B3、R4–R7 | 三平台 Dock、通知下拉、黑名单回归；SpringBoard 不再落盘抖音原始标识 |
-| P5 | 产品补齐：弹幕点击开窗、诊断用量提醒与按需启动、固定位数量、横屏位置恢复走 SpringBoard、按开关安装 App 内 hooks、`os_log` | 审查 B4–B10 | 各自的用户可见行为验收 |
-| P5 | 业务空态：发现失败 / 旧快照、暂不可用 / 确认空 / 过滤空、卸载失效；多账号另立项 | 2026-09-23 计划 P5 | 用户提示与实际状态一致 |
+| P0 | 全屏 ↔ 浮窗正式验收：竖屏 / 横屏 App、推迟系统手势的游戏（首次上滑只显示 Home 条）、`sbreload` 后首次激活（约 1 秒）、普通 App 连续多次 | 354–386 | 同包 loaded UUID；录屏逐帧无回弹 / 黑帧；输入正常；Mini ↔ 轻量无回归 |
+| P0 | 横屏轻量小窗验收（弹幕点按开窗依赖它） | 产品决定 2026-10-14 | 横屏全屏 App 中打开、拖动、缩放、Dock、关闭全部正常 |
+| P0 | 弹幕点按的会话定位（微信 / QQ / 抖音；App 级汇总只开 App；非文字区域触摸照常到达游戏），以及冷启动微信的通知下拉在 30 秒挑战内定位到会话 | 400–402 | 同包 loaded UUID；录屏 + 日志对时；日志中查询重发次数与最终 ACK 一致 |
+| P1 | 弹幕：在“显示预览 = 从不”的 App 上确认只显示应用名 | 387–390 | 日志 `previewAllowed=0`，屏上为“App · 新消息” |
+| P1 | 全屏激活后 SpringBoard 约 0.5 秒才收起状态栏与 Dock；帘幕盖这么久会让 App 帧停住 | 设备观察 2026-10-14 | 找到可用的“系统 chrome 已收起”信号（见 PITFALLS §4.13），或接受为已知残余并写入 BUSINESS-CONTRACTS |
+| P1 | 小窗相机：2026-09-21 对照中轻量小窗约 2 秒后停帧（`capture-interrupted`），根因未闭合 | 历史排查（`git show 7f9e8e8:docs/CAMERA-BLACKSCREEN-2026-09-21.md`） | 同一采集窗口内关联相机 dylib 身份、hook 命中、scope、IPC 结果与中断原因 |
+| P1 | 相机 scope 在 `mediaserverd` 缓存 + Darwin 失效；热路径日志去重 | 审查 B1 | 非小窗 App 打开相机时不再发起 IPC |
+| P1 | 全屏缩小手势开关（默认开） | 审查 B11 | 关闭后识别器不参与竞争，系统 Home 手势不受影响 |
+| P1 | 重置：通知诊断服务删除报告，或改文案；文案注明会立即结束三款 App | 审查 B2 | 文案与实际删除项一致 |
+| P2 | 阶段 A 清理：删兼容遗留（弹幕 App 端旧合成、IPC 数组响应、未用常量、Store 的微信 / QQ 分支、`travel` 兼容参数）；弹幕管线移出 `Tweak.xm`；`Makefile` 分组对齐目录；`RequestSourceFullscreenShrink`；统一版本身份 | 审查 §9-A | 完整离线通过；包内符号只少不多 |
+| P2 | 阶段 B 测试改造：101 个文本切片测试改为链接真实编译单元；67 个 grep 测试只留护栏；测试名与 reason 去掉候选号 | 审查 §9-B | 每个测试标注层级；`run.sh` 覆盖全部保留脚本 |
+| P2 | 通知未读只在该平台有当前 live generation 时排队；下拉在有效期内复用发布时的挑战 | 审查 B12 | App 未运行时收通知不再产生重试；同一通知只遍历一次对象图 |
+| P2 | 日志门继续收口：403 已把 49 处逐帧 / 证据日志改为 `MFVerboseLog`，常开 `NSLog` 还有 661 处（含相机、IPC、每次打开应用的 JSON 日志） | 审查 B10 | 默认配置下诊断采集中 MeiFlow 行数明显下降，决策级事件保留 |
+| P2 | Router `detachWorker:` 在 Router 先释放时的引用环；retained map 带身份的 take / remove 接口 | 2026-09-23 ARCH353 审查 A05 / A06（`git show 7f9e8e8:docs/AUDIT-2026-09-23-ARCH353.md`） | Router 先释放、同 bundle 重注册、迟到 close、WorkspaceFull retained 均有用例 |
+| P3 | 拆 `MFSmallWindowEnvironment` 为系统适配 / 偏好 / 遮挡状态 | 审查 D2 | 只移动不改逻辑；Scene / Presentation / Core / Interaction 不再 import `Service/` |
+| P3 | worker 模式独立为 `MFSmallWindowBundleSession`，删除 `routerMode` / facade；Router 改命令接口；SessionRecord 不再持有运行时对象 | 审查 D1 | 每迁移一类事务一个包；三条回归路径 |
+| P3 | Full → Mini 过渡对象化（一个对象拥有 InteractiveShrink / Takeover / Continuation / Curtain 的单次生命周期） | 审查 D9 | 全屏 ↔ 浮窗验收矩阵不回归 |
+| P3 | Runtime IPC handler 注册 + `MFRuntimeServer`；单一 Workspace hook 多处订阅 | 审查 D4、R5 | 消息域互不引用静态状态 |
+| P4 | QuickReply：`MFConversationRouting` 协议收回通知会话逻辑；QQ / 抖音适配器拆类；抖音迁 live-v2 + 假名并退役 Store；合并 QQ / 微信身份公共实现 | 审查 D3、D6、B3、R4、R6、R7 | 三平台 Dock、通知下拉、黑名单回归；设备上不再有 `MeiFlowQuickReplySpringBoard/` 明文数据 |
+| P5 | “点按弹幕打开会话”开关（默认开），或让点按受通知下拉开关约束 | 审查 B14 | 关闭后点按文字不再开窗，触摸照常到达 App |
+| P5 | Dock 产品决定：保持“1 固定 + 原生顺序”并删除 `activationCount` 全链路，或按“App 内打开次数（防抖、衰减）”设计常用区并扩到 3 个固定位 | 审查 B6、2026-10-12 规划 | 决定写入 CONSTRAINTS §6 后再实现 |
+| P5 | Dock 空态：同步中 / 暂不支持此版本 / 无会话 / 全部已隐藏 / 同步超时；App → SpringBoard 的能力上报 | 2026-10-12 规划 | 用户提示与实际状态一致 |
+| P5 | 横屏位置恢复改为向 SpringBoard 发命令执行 | 审查 B7 | 小窗未关时也立即生效、不被写回 |
+| P5 | 诊断：超过 2 小时或 1 GB 提醒并可一键停止；服务按端口按需启动 | 审查 B5 | 未采集时不常驻 |
+| P5 | 下沉键盘与弹幕客户端按开关决定是否安装 App 内 hook | 审查 B9 | 关闭时新启动的 App 不再安装键盘 hook |
+| P5 | 设置页状态卡（版本、系统支持、各平台连接 / 适配状态） | 2026-10-12 规划 | 失败时显示“状态不可用”，不阻塞设置页 |
 
 ## 不做
 
 - 不把三平台原生 ABI 合成一个通用状态机。
-- 不把 Mini ↔ 轻量、全屏交接、普通关闭合成一个事务。
+- 不把 Mini ↔ 轻量、全屏 ↔ 浮窗、普通关闭合成一个事务。
 - 不靠改 `.inc` 文件名或搬目录宣称解耦完成。
+- 不把弹幕扩展到竖屏 App（产品决定 2026-10-14）。

@@ -1,9 +1,9 @@
 # MeiFlow 长期开发约束
 
-更新日期：2026-09-23
+更新日期：2026-10-15
 适用范围：源码、配置、测试、文档、构建、设备取证、发布和 Git 操作
 
-本文只保存跨候选持续生效的规则。当前实现见 [ARCHITECTURE.md](ARCHITECTURE.md)，当前动画合同见 [ANIMATION-DIAGNOSTICS-2026-09-11.md](history/ANIMATION-DIAGNOSTICS-2026-09-11.md)，当前问题见 [DEVELOPMENT.md](DEVELOPMENT.md)，失败方向见 [PITFALLS.md](PITFALLS.md)。包序号、SHA、临时目录、一次性日志时间线和旧候选状态不得写入本文。
+本文只保存跨候选持续生效的规则。当前实现见 [ARCHITECTURE.md](ARCHITECTURE.md)（全屏 ↔ 浮窗的连续卡片模型见其 §6.3），当前问题见 [DEVELOPMENT.md](DEVELOPMENT.md)，失败方向见 [PITFALLS.md](PITFALLS.md)。包序号、SHA、临时目录、一次性日志时间线和旧候选状态不得写入本文。
 
 ## 1. 事实与证据
 
@@ -53,7 +53,7 @@
 
 ## 3. 注入与启动
 
-- 当前 filter 允许 `SpringBoard + com.apple.UIKit` 广注入，并精确加入 `com.tencent.mqq.notificationService` 和 `com.tencent.xin.WeChatNotificationServiceExtension`。`%ctor` 必须维持按进程窄启动；两个 extension 分支均必须在任何普通 App/runtime 启动前返回。
+- 当前 `MeiFlow.plist` 允许 `SpringBoard + com.apple.Preferences + com.apple.UIKit` 广注入，并精确加入 `com.tencent.mqq.notificationService` 和 `com.tencent.xin.WeChatNotificationServiceExtension`；相机 dylib 由 `MeiFlowCamera.plist` 只注入 `mediaserverd`。`%ctor` 必须维持按进程窄启动；两个 extension 分支均必须在任何普通 App/runtime 启动前返回。
 - 普通非 Preferences UIKit App 只启动 Barrage/Scene/Keyboard client；Preferences 只安装设置图标 hook，不得因为设置页注入而启动通用 client；任何 App 都不得启动 SpringBoard server 或 SmallWindow Service。
 - QuickReply 平台入口必须同时校验 exact bundle、process name 和非 extension。
 - QQ/微信通知扩展必须校验 exact bundle、process 和 `.appex`，原始 handler 不重复转发；不得启动 Barrage、Keyboard、SmallWindow 或完整平台 runtime。
@@ -82,7 +82,7 @@
 - Barrage 可以短暂传输通知标题/正文，但不得写入持久报告、QuickReply、黑名单或日志。
 - QuickReply 不传消息正文、URL、草稿、输入内容或原始联系人对象。
 - QQ/微信 live-v2 可以传当前显示所需的头像、昵称、stable pseudonym、ordinal、selected、unread 和 activationAvailable；原始 username/UIN/UID 不进入 SpringBoard live snapshot、设置 UI 或日志。
-- QQ/微信通知只能传平台域隔离的一次性 HMAC token、随机 challenge key 和当前 generation `clientRecordID`；challenge 不持久化，最多 24 个 token、8 个待处理对象、12 秒生命周期，原始 identity 和 token 值不得写日志。冷启动 `not-found` 只能在同 request/TTL/generation 内等待严格更高 revision；同 revision 不得重复派发，更高 revision 必须通过服务端类型化 `notificationLookupReady` reply 驱动 App 直接 fetch。唯一正匹配转换为 activation 时，App 必须只在 ACK 精确包含 `nextCommand=activation` 后清除 lookup active request，并直接 fetch。Darwin 在两条转换中都不得成为唯一投递。`ambiguous`、无效数据、过期或 generation replacement 必须终结。
+- QQ/微信通知只能传平台域隔离的一次性 HMAC token、随机 challenge key 和当前 generation `clientRecordID`；challenge 不持久化，最多 24 个 token、8 个待处理对象、30 秒生命周期（403 起；冷启动的微信约 7 秒才提交窗口），原始 identity 和 token 值不得写日志。冷启动 `not-found` 只能在同 request/TTL/generation 内处理：更高 revision 必须通过服务端类型化 `notificationLookupReady` reply 驱动 App 直接 fetch；同一查询可在命令有效期内每秒重发、最多 8 次（覆盖库存未变与客户端重握手丢命令），不得跨 request、TTL 或 generation 重发。唯一正匹配转换为 activation 时，App 必须只在 ACK 精确包含 `nextCommand=activation` 后清除 lookup active request，并直接 fetch。Darwin 在两条转换中都不得成为唯一投递。`ambiguous`、无效数据、过期或 generation replacement 必须终结。
 - QQ/微信头像、昵称和当前 snapshot 不写入长期偏好；长期偏好只保存 pseudonym key ID、一个固定 pseudonym 和黑名单 pseudonym。
 - QQ/微信 live-v2 opaque handle 只在当前 process generation 有效；不得作为跨重启身份。抖音 legacy Store 目前保留其自身 opaque-handle 身份，仍需当前 App rebind 才可激活；不能把 live-v2 约束套成抖音当前实现。
 - 三个平台必须使用独立 endpoint、generation、nonce、pending request 和偏好 namespace。
@@ -165,13 +165,15 @@
 | 文件 | 内容 |
 | --- | --- |
 | `README.md` | 项目入口和快速事实 |
-| `ARCHITECTURE.md` | 当前实际实现 |
-| `CONSTRAINTS.md` | 长期不变量 |
-| `DEVELOPMENT.md` | 当前未解决事项 |
-| `PITFALLS.md` | 可复用的历史根因和禁止路线 |
-| `AUDIT-YYYY-MM-DD.md` / 附属结果 JSON | 有明确基线的审查范围、复现步骤、当次验证结果；不作为未来候选的当前状态 |
+| `docs/ARCHITECTURE.md` | 当前实际实现 |
+| `docs/BUSINESS-CONTRACTS.md` | 用户可见行为、设置键、隐私数据 |
+| `docs/CONSTRAINTS.md` | 长期不变量 |
+| `docs/DEVELOPMENT.md` | 当前未解决事项与待验收项 |
+| `docs/PITFALLS.md` | 可复用的历史根因和禁止路线 |
+| `docs/BASELINE.md` | 可复算的身份与统计 |
+| `docs/AUDIT-YYYY-MM-DD-*.md` | 有明确基线的审查；新审查取代旧审查，旧审查从工作树删除 |
 
-模块 README 只解释本模块文件与边界。旧设计、计划、逐包验证和 raw 时间线不混入当前事实页；已有历史记录保留自己的候选/日期。不能假设未跟踪的设备证据已由 Git 保存，删除或归档前须核对引用和可恢复性。
+模块 README 只解释本模块文件与边界。逐包发布记录、排查流水和 raw 时间线不再单独成文：结论进 PITFALLS / DEVELOPMENT，过程留在提交说明里。2026-10-15 已把此前的历史文件移出工作树（可由 Git 恢复）。不能假设未跟踪的设备证据已由 Git 保存，删除前须核对引用和可恢复性。
 
 更新文档时必须：
 

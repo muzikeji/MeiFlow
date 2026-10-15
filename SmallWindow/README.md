@@ -1,36 +1,39 @@
 # SmallWindow
 
-更新：2026-10-12。在 SpringBoard 中托管真实 App Scene，提供轻量 / Mini / 贴边三种浮动角色以及与系统全屏的双向交接。全部代码运行在 SpringBoard。
+更新：2026-10-15（基线 `0.8.8-403`）。在 SpringBoard 中托管真实 App Scene，提供轻量 / Mini / 贴边三种浮动角色，以及与系统全屏的双向交接。全部代码运行在 SpringBoard。
 
 ## 子目录
 
+数量为主 dylib 实际编译的文件；`Makefile` 的分组与目录不完全一致（见“已知结构问题”）。
+
 | 目录 | 编译文件 / 行数 | 主要类型 |
 | --- | --- | --- |
-| `Service/` | 8 / 4,290 + 20 个 `.inc` 13,204 | `MFSmallWindowService`（根编排，同类实例兼作每 bundle 的 worker 外观）、`MFSmallWindowRouter`（状态容器）、`MFSmallWindowWorker` / `WorkerExecution`、`MFSmallWindowFacadeLookup`、`MFSmallWindowEnvironment`（SpringBoard 私有 API + 偏好 + 遮挡状态）、`MFSmallWindowReportStore`、`MFSystemLockState` |
-| `Core/` | 16 / 3,630 | `MFSmallWindowCoordinator`（Closed → Opening → Lightweight / Mini / EdgeHidden → Closing）、`MFSmallWindowSessionRegistry`（角色槽位与计划）、`MFSmallWindowSessionContext`（bundle 局部状态）、`MFSmallWindowOpenTransaction`、`MFSmallWindowSurfaceLease`、开窗路线 / bootstrap 纯 C 策略 |
-| `Scene/` | 24 / 21,335 | `MFIOS17SceneSessionProvider`（主 provider）、`MFExistingSceneSessionProvider`、`MFSceneSurfaceHandoffSessionProvider` + Registry / Session（353 预挂载接收端）、`MFSceneOwnerHandoffController`（显示权交接）、`MFSceneTaskLifecycleBridge`（任务 / 过渡 hooks）、`MFWorkspaceRouteObserver`、`MFWorkspaceHandoffTransaction`、执行 / 显示 lease、方向探测 |
-| `Presentation/` | 7 / 8,316 | `MFSmallWindowShellPresenter`（壳体、姿态、白条、缩放、Dock 宿主、输入发布、内容布局、失败提示）、`MFKeyboardCarrierController`、`MFSceneSurfaceContainerView`、`MFSmallWindowVisualTransition` |
-| `Geometry/` | 18 / 2,380 | 显示基准、方向、轻量 / Mini / 横屏工作区布局、交互几何、输入合同（多为纯 C，可单测） |
-| `Interaction/` | 13 / 8,173 | `MFSmallWindowLauncherController`、`MorePanel`、`AppCatalog`、`QuickItemProvider`、系统手势识别器 ×5、`MFNotificationSmallWindowController`（通知下拉）、`MFWeChatNotificationIdentityProbe` |
+| `Service/` | 8 / 4,350 + 21 个 `.inc` 13,563 | `MFSmallWindowService`（根编排；同一个类的实例兼作每 bundle 的 worker 外观）、`MFSmallWindowRouter`（状态容器）、`MFSmallWindowWorker` / `WorkerExecution`、`MFSmallWindowFacadeLookup`、`MFSmallWindowEnvironment`（SpringBoard 私有 API + 偏好 + 遮挡状态）、`MFSmallWindowReportStore`、`MFSystemLockState` |
+| `Core/` | 17 / 4,177 | `MFSmallWindowCoordinator`（Closed → Opening → Lightweight / Mini / EdgeHidden → Closing）、`MFSmallWindowSessionRegistry`（角色槽位与计划）、`MFSmallWindowSessionContext`、`MFSmallWindowOpenTransaction`、`MFSmallWindowSurfaceLease`、开窗路线 / bootstrap 纯 C 策略；`MFSmallWindowInteractiveShrink`（Full → Mini 手指路径模型）、`MFOpenTimeline`（开窗主线程时间线日志） |
+| `Scene/` | 24 / 21,714 | `MFIOS17SceneSessionProvider`（主 provider）、`MFExistingSceneSessionProvider`、`MFSceneSurfaceHandoffSessionProvider` + Registry / Session（预挂载接收端）、`MFSceneOwnerHandoffController`（显示权交接）、`MFSceneTaskLifecycleBridge`（任务 / 过渡 hook、Scene 保护）、`MFWorkspaceRouteObserver`、`MFWorkspaceHandoffTransaction`、执行 / 显示 lease、方向探测 |
+| `Presentation/` | 9 / 10,136 | `MFSmallWindowShellPresenter`（壳体、姿态、白条、缩放、Dock 宿主、输入发布、失败提示）、`MFKeyboardCarrierController`、`MFFullscreenShrinkTakeover`（Full → Mini 替身卡片）、`MFFullscreenHandoffCurtain`（浮窗 → 全屏帘幕）、`MFSceneSurfaceContainerView`、`MFSmallWindowVisualTransition`、`MFSmallWindowSurfaceProbe`、`MFPassThroughWindow` |
+| `Geometry/` | 18 / 2,495 | 显示基准、方向、轻量 / Mini / 横屏工作区布局、交互几何、输入合同、过渡几何、`MFSmallWindowMotion.h`（统一动效参数）——多为纯 C，可单测 |
+| `Interaction/` | 14 / 8,502 | `MFSmallWindowLauncherController`、`MorePanel`、`AppCatalog`、`QuickItemProvider`、系统手势识别器 ×5、`MFHomeGestureContinuation`（让 SpringBoard 的 Home 手势收尾）、`MFNotificationSmallWindowController`（通知下拉）、`MFWeChatNotificationIdentityProbe`（通知对象图遍历） |
 
 ## 关键事实
 
-- 角色上限：Lightweight / Mini / EdgeHidden 各 1，浮动记录总数 3；每 bundle 1 条记录；系统全屏保留的记录不占槽位。
+- 角色上限：Lightweight / Mini / EdgeHidden 各 1；每 bundle 1 条记录；系统全屏保留的记录不占槽位。
 - 开窗路线（`MFSmallWindowResolveOpenRoute`）：DirectSystemScene、DirectExistingScene、DirectColdScene、ExactOwnerHandoff、CrossAspectBootstrapHandoff、CrossAspectColdBootstrapHandoff。
-- ExactOwnerHandoff 的目标选择（`MFSceneOwnerHandoffController`，393）：iOS 17.1.1 上 App 每次回前台会重建窗口 context，早期捕获的目标很少再匹配，系统宿主的 context 也只在同一次前台会话内等于某一层；多层 App（设置、输入过文字的微信）因此选不出目标而回滚全屏。现在单层 App 选唯一层；多层 App 选"基础层"走已验证的单层 presenter：活宿主正在显示的层 → 窗口 level 最低的层 → 第一层。整 Scene presenter（356）激活后收不到 owner 赋值，395 起不再选用，只保留宿主↔层相关性诊断。
-- 接管后的 presenter 归一化（`MFSmallWindowService+HandoffNormalization.inc`，398）：单层 presenter 不会被 UIKit 挂键盘宿主层，小窗落位后在冻结快照下换成 `MFExistingSceneSessionProvider` 的标准整 Scene presenter（`MFSmallWindowCoordinator replaceActiveSessionUsingProvider:`），之后键盘与 Dock 打开的小窗一致。
-- 三类事务分开：Mini ↔ 轻量（同一 activeSession，只改 pose / 输入）、浮窗 ↔ 系统全屏（显示权交接）、普通关闭（后台化 / 保留）。
+- 四类事务分开：Mini ↔ 轻量（同一 activeSession，只改姿态 / 输入）、全屏 → Mini（连续卡片 + 显示权交接）、浮窗 → 全屏（放大 + 帘幕 + 显示权交接）、普通关闭（后台化 / 保留）。
 - 开窗成功以“App 通过 IPC 上报的准确前台样本已按目标方向布局”为准，而不是 provider 返回或视图存在。
+- Full → Mini 流程见 [ARCHITECTURE §6.3](../docs/ARCHITECTURE.md)：手势开始先让 App 收起键盘；ExactOwnerHandoff 在交接当下从当前 Scene 取目标（多层 App 用基础层）；落位后 `Service+HandoffNormalization.inc` 在冻结快照下换成标准整 Scene presenter（`MFSmallWindowCoordinator replaceActiveSessionUsingProvider:`），失败则关闭该小窗。
+- 弹幕点按与通知下拉共用准入（`openBarrageBundleIdentifierIfAdmissible:…`，来源 `barrage`）。
 
 ## 已知结构问题
 
-一类两角的 Service、Router 只存不管、Environment 被下层依赖、Interaction 内含三平台会话身份逻辑、Dock 绑定逻辑重复——详见 [审查 D1–D3、R10–R12](../docs/AUDIT-2026-10-12-CODE-REVIEW.md)。
+一类两角的 Service（59 处 `routerMode`）、Router 只存不管、Environment 被 Scene / Interaction / Presentation / Core 共 21 个文件 import、Interaction 内含三平台会话身份逻辑、Dock 绑定逻辑两份、Full → Mini 组件跨三个目录且 `Makefile` 分组不一致、全屏缩小请求复用 `EdgeGesture` 来源；worker 模式切片已增至 21 个——详见 [审查 §6、§9](../docs/AUDIT-2026-10-15-CODE-REVIEW.md)。
 
 ## 验证入口（项目根运行）
 
 ```sh
 sh tests/MFPreparedReceiver353Tests.sh
 sh tests/MFHandoffWorkspaceLifecycleTests.sh
-sh tests/MFFullscreenWorkspaceIssuanceTests.sh
+sh tests/MFFullscreenShrinkReplicaTests.sh
+sh tests/MFHomeGestureContinuationTests.sh
 sh tests/run.sh
 ```

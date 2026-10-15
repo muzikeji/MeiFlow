@@ -1,6 +1,6 @@
 # QuickReply
 
-更新：2026-10-12。为微信、QQ、抖音提供原生会话清单、头像、未读、导航，以及 SpringBoard 端的会话 Dock 与通知身份解析。不提供发送消息接口。
+更新：2026-10-15（基线 `0.8.8-403`）。为微信、QQ、抖音提供原生会话清单、头像、未读、导航，以及 SpringBoard 端的会话 Dock 与通知身份解析。不提供发送消息接口。
 
 ## 进程与组件
 
@@ -27,13 +27,15 @@
 
 - Dock：黑名单 → 1 个固定项 → 原生顺序，可见 5 个；未读和点击次数不参与排序。只在该 App 的轻量小窗显示。
 - 点击会话 = SpringBoard 下发激活命令，App 原生导航后 ACK；带 processGeneration、nonce、TTL。
-- 通知下拉：微信 / QQ 用一次性身份挑战（30 秒，覆盖冷启动），抖音用 thread id → handle。
+- 通知下拉与弹幕点按：微信 / QQ 用一次性身份挑战（30 秒，覆盖冷启动；App 回答“未找到”时每秒重发查询、最多 8 次），抖音用 thread id → handle。
 - 每平台单账号；processGeneration 是进程级 UUID，不感知进程内换号。
 
-## 非生产文件
+## 遗留与死分支
 
-2026-10-12 已删除：20 个未编译的 `.m/.c` 及其头文件（旧 `MFQuickReplyTransport`、`MFWeChatConversationAdapter`、各类 Passive / Metadata 探针）、未被 include 的 `MFQQAvatarViewControlledSpike.inc`、编译了却无人调用的 `MFQQHighLevelRoute*Probe`，以及对应的旧测试。需要时可从 git 历史找回。记录见 [审查 §11](../docs/AUDIT-2026-10-12-CODE-REVIEW.md)。
+- `MFQuickReplySpringBoardStore` 仍保留微信 `sessions-v2.plist`、QQ `sessions-qq-v1.plist` 两个文件名分支，live-v2 之后已无写入方；只有抖音 `sessions-douyin-v1.plist` 在用。
+- `activationCount` 在 App、Transport、Store 中维护（66 处），排序从不使用。
+- `MFQuickReplyDockVisibleSlotCount` 未被使用，Dock 实际用 `MFQuickSessionDockVisibleSlotCount`。
 
 ## 已知结构问题
 
-QQ / 抖音共用一个 158 属性的运行时类、两代协议与两套偏好并存、QQ / 微信身份实现高度相似、通知身份逻辑落在 SmallWindow——见 [审查 D3、D6、R4–R7、B3](../docs/AUDIT-2026-10-12-CODE-REVIEW.md)。
+QQ / 抖音共用一个 158 属性的运行时类；两代协议与两套偏好并存；QQ / 微信通知身份 Envelope / Material 成对实现（8 行窗口重复 131 / 116 处）；通知会话逻辑落在 `SmallWindow/Interaction/MFNotificationSmallWindowController`；每条 QQ / 微信通知都会登记一次身份挑战并排队未读解析（App 未运行时在挑战有效期内反复重试）——见 [审查 §6–§8](../docs/AUDIT-2026-10-15-CODE-REVIEW.md)。

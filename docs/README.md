@@ -1,17 +1,17 @@
 # MeiFlow 文档入口
 
-更新：2026-10-12。现行文档全部按实际代码重写；旧文档原文见 [2026-10-12 重写前快照](history/2026-10-12-pre-rewrite/)。
+更新：2026-10-15。现行文档按 `0.8.8-403` 的代码核对（审查报告 §1–§11 的数字以 391 为准，403 的变化见其 §12）。
 
 ## 现行文档
 
 | 文档 | 内容 |
 | --- | --- |
-| [项目说明](../README.md) | 是什么、目标、模块一览、维护命令 |
-| [ARCHITECTURE](ARCHITECTURE.md) | 交付物、`%ctor` 分派、目录职责、IPC 端口表、持久化、SmallWindow / QuickReply 结构与主流程、依赖 |
-| [BUSINESS-CONTRACTS](BUSINESS-CONTRACTS.md) | 用户能力、入口、设置键、规则与限制、隐私数据 |
-| [2026-10-12 审查](AUDIT-2026-10-12-CODE-REVIEW.md) | 文档不符项、死代码、解耦、重复逻辑、业务偏差、分阶段优化 |
+| [项目说明](../README.md) | 是什么、交付物、目录、维护命令 |
+| [ARCHITECTURE](ARCHITECTURE.md) | 交付物、`%ctor` 分派、目录职责、IPC 端口表、持久化、SmallWindow / QuickReply / Barrage 结构与主流程、依赖 |
+| [BUSINESS-CONTRACTS](BUSINESS-CONTRACTS.md) | 用户能力、入口、设置键、规则与限制、隐私数据（`tests/MFSettingsLayoutTests.sh` 校验其中的设置键） |
+| [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) | 文档不符项、上一轮问题状态、解耦、重复逻辑、业务偏差、优化方案、本次清理记录 |
 | [DEVELOPMENT](DEVELOPMENT.md) | 待办优先级与验收标准 |
-| [BASELINE](BASELINE.md) | 版本、hash、构建与测试统计 |
+| [BASELINE](BASELINE.md) | 版本、source SHA、构建与测试统计 |
 | [CONSTRAINTS](CONSTRAINTS.md) | 跨版本长期约束 |
 | [PITFALLS](PITFALLS.md) | 已知失败方向与禁止回退的路线 |
 
@@ -19,11 +19,18 @@
 
 ## 历史记录
 
-`RELEASE-0.8.8-*`（344–353 各候选的交付记录）、`AUDIT-2026-09-*`、`ARCHITECTURE-REVIEW-0.8.8-347.md`、`CAMERA-BLACKSCREEN-2026-09-21.md`、`DIAGNOSTIC-CAPTURE-2026-09-21.md`、`OWNERSHIP-MIGRATION-2026-09-18.md`、`evidence/`、`history/` 保留当时的结论和证据，不代表当前代码。2026-09-23 的 [ARCH353 审查](AUDIT-2026-09-23-ARCH353.md) 中 A01–A06 等仍成立的条目已在新审查和开发计划中引用。
+2026-10-15 起不再在仓库里保留逐包发布记录、旧审查、旧计划和设备证据快照（共 165 个文件，见审查 §10）。需要时从 Git 历史读取，例如：
+
+```sh
+git show 7f9e8e8:docs/RELEASE-0.8.8-353-PREPARED-RECEIVER.md
+git show 7f9e8e8:docs/AUDIT-2026-10-12-CODE-REVIEW.md
+git ls-tree -r --name-only 7f9e8e8 docs/history
+```
 
 ## 维护规则
 
-1. 改构建或运行接线 → 更新 ARCHITECTURE；改用户可见行为或设置键 → 更新 BUSINESS-CONTRACTS；出新包 → 更新 BASELINE 并新增一份 `RELEASE-*`。
+1. 改构建或运行接线 → 更新 ARCHITECTURE；改用户可见行为或设置键 → 更新 BUSINESS-CONTRACTS；出新包 → 更新 BASELINE；当前缺陷与待验收项 → DEVELOPMENT。
 2. 引用代码用“文件 + 函数 / 方法名”，不写行号。
-3. 文中的数量（文件数、行数、测试数）必须能用 BASELINE 或审查报告 §10 的命令复算。
+3. 文中的数量必须能用 BASELINE 或审查报告 §11 的命令复算。
 4. 测试要标明层级：编译并执行真实代码 / 自建模型 / 源码文本检查。
+5. 一次性的发布记录、排查记录写进提交说明或 PITFALLS，不再新增独立文件。
