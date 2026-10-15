@@ -142,6 +142,7 @@
 - 失败不得杀 App、销毁无法证明归属的系统 Scene、恢复黑 Shell或无条件拉起全屏 App。
 
 - 全屏缩小的目标角色由用户意图确定，当前为 Mini；空位只影响旧槽位退休，不把目标改为轻量。
+- 全屏缩小有独立开关 `FullscreenShrinkGestureEnabledV2`（默认开），并跟随 `SmallWindowEnabled`；两者在触点按下时由目标 provider 判定，任一关闭时识别器不得参与与系统 Home 手势的竞争。默认关闭的旧诊断键 `FullscreenShrinkGestureEnabled` 不得恢复（规则 FULLSCREEN-MINI-01，409 改写）。
 - 视觉段重排/取消与业务事务终结分别管理；不得因替换动画 block 而丢失系统请求或永远占住 Root/input。当前实现缺口见 DEVELOPMENT，不把规则视为已完成证明。
 - 恢复默认只清魅流自有数据，区分请求、重新加载和清理完成；部分失败必须可观察，不能用成功日志掩盖残留。
 

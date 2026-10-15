@@ -4,7 +4,7 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `Resources/Root.plist` | 根页六组：弹幕通知（总开关、弹幕来源 ›、显示内容、弹幕样式 ›、录屏隐藏、点按弹幕打开会话）、小窗（5 个开关）、头像 Dock（会话黑名单 ›）、恢复与重置（两个按钮）、诊断日志（含“详细诊断日志”开关）、版本脚注（键与默认值见 [BUSINESS-CONTRACTS §3](../docs/BUSINESS-CONTRACTS.md)） |
+| `Resources/Root.plist` | 根页六组：弹幕通知（总开关、弹幕来源 ›、显示内容、弹幕样式 ›、录屏隐藏、点按弹幕打开会话）、小窗（6 个开关，含“全屏斜划缩成迷你”）、头像 Dock（会话黑名单 ›）、恢复与重置（两个按钮）、诊断日志（含“详细诊断日志”开关）、版本脚注（键与默认值见 [BUSINESS-CONTRACTS §3](../docs/BUSINESS-CONTRACTS.md)） |
 | `Resources/BarrageSources.plist`、`Resources/BarrageStyle.plist` | 弹幕来源（4 个开关）与弹幕样式（轨道数、高度、滚动速度、内容颜色）二级页 |
 | `MFSettingsSubpageController` | 通用二级页：按链接条目的 `MFPlistName` 加载同名 plist |
 | `MFRootListController` | 根页；脚注版本由 `MFCandidatePackageVersion`（control 的 Version，含构建号）替换 plist 中的 0.8.8；“重置所有设置”（发 `factory-reset.request`）、“恢复横屏默认横向位置”（本进程直接改偏好） |

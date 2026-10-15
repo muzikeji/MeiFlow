@@ -1973,18 +1973,32 @@ assert_method_sequence "$MF_LAUNCHER_SOURCE" \
     'MFSmallWindowLauncherPortraitCornerGestureAllowed(' \
     "Corner touch-down must self-heal then reject system occlusion before policy gates"
 
-# FULLSCREEN-MINI-01: this is a fixed product input, not a diagnostic
-# preference. Keep its conservative Home pass-through classifier and route
-# installed while removing every settings gate that could silently disable it.
+# FULLSCREEN-MINI-01 (rewritten in 0.8.8-409 at the user's request): Full ->
+# Mini is a product input with its own settings switch,
+# FullscreenShrinkGestureEnabledV2, default on, and it also follows the
+# master SmallWindowEnabled switch. Both are read when a touch lands, so a
+# switched-off gesture never joins the competition with the system Home
+# gesture. The recognizer stays installed with its conservative Home
+# pass-through classifier and its route. The old diagnostic key
+# FullscreenShrinkGestureEnabled (default off) silently disabled the input
+# and must not come back.
+assert_method_contains "$MF_LAUNCHER_SOURCE" \
+    "eligibleFullscreenShrinkBundleIdentifier" \
+    'MFSmallWindowPreferenceBool(@"FullscreenShrinkGestureEnabledV2", YES)' \
+    "Fullscreen -> Mini must follow its own default-on switch"
+assert_method_contains "$MF_LAUNCHER_SOURCE" \
+    "eligibleFullscreenShrinkBundleIdentifier" \
+    'MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)' \
+    "Fullscreen -> Mini must stop with the master small-window switch"
 assert_file_excludes "$MF_LAUNCHER_SOURCE" \
-    'FullscreenShrinkGestureEnabled' \
-    "Fixed Fullscreen -> Mini must not depend on a preference"
+    'FullscreenShrinkGestureEnabled"' \
+    "The retired default-off diagnostic key must not gate Fullscreen -> Mini"
 assert_file_excludes "$MF_PREFERENCES_ROOT" \
-    'FullscreenShrinkGestureEnabled' \
-    "Preferences must not expose a switch for the fixed Fullscreen -> Mini input"
+    '<string>FullscreenShrinkGestureEnabled</string>' \
+    "Preferences must not bring back the retired diagnostic key"
 assert_method_contains "$MF_LAUNCHER_SOURCE" \
     "start" '[self ensureFullscreenShrinkGestureRecognizerInstalled];' \
-    "Launcher startup must install the fixed Fullscreen -> Mini recognizer"
+    "Launcher startup must install the Fullscreen -> Mini recognizer"
 assert_method_contains "$MF_LAUNCHER_SOURCE" \
     "eligibleFullscreenShrinkBundleIdentifier" \
     'MFResolveFrontmostApplication(&bundleIdentifier, NULL);' \
@@ -1994,8 +2008,8 @@ assert_method_contains "$MF_LAUNCHER_SOURCE" \
     'self.fullscreenShrinkProgressHandler(gesture);' \
     "Committed Fullscreen -> Mini input must retain the production route"
 assert_file_contains "$MF_FULLSCREEN_SHRINK_RECOGNIZER_SOURCE" \
-    '@"featureMode": @"fixed"' \
-    "Fullscreen -> Mini diagnostics must publish the fixed-feature contract"
+    '@"featureMode": @"provider-gated"' \
+    "Fullscreen -> Mini diagnostics must say the target provider gates the input"
 assert_file_contains "$MF_FULLSCREEN_SHRINK_RECOGNIZER_SOURCE" \
     '@"ordinaryHomePassThroughCount"' \
     "Fixed recognizer must retain ordinary Home pass-through evidence"

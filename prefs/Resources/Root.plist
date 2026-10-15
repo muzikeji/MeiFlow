@@ -112,7 +112,7 @@
             <key>label</key>
             <string>小窗</string>
             <key>footerText</key>
-            <string>以系统真实 App 内容承载轻量与迷你小窗。横屏用小熊猫入口、竖屏用左右下角手势打开；通知下拉直接打开所属 App 的小窗。“下沉键盘”默认关闭，开启后键盘由独立的屏幕级窗口承载。</string>
+            <string>以系统真实 App 内容承载轻量与迷你小窗。横屏用小熊猫入口、竖屏用左右下角手势打开；全屏 App 中从底部 Home 条向左上或右上斜划可缩成迷你，关闭后底部手势完全交给系统；通知下拉直接打开所属 App 的小窗。“下沉键盘”默认关闭，开启后键盘由独立的屏幕级窗口承载。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -151,6 +151,20 @@
             <string>com.xcode.meiflow</string>
             <key>key</key>
             <string>EdgeGestureEnabled</string>
+            <key>default</key>
+            <true/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>全屏斜划缩成迷你</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>FullscreenShrinkGestureEnabledV2</string>
             <key>default</key>
             <true/>
             <key>PostNotification</key>

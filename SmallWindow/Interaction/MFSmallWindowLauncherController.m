@@ -642,8 +642,9 @@ static BOOL MFLauncherPandaDisplayGeometry(
         @"cornerShape": @"flyme-adaptive-bottom-corner-quarter-circle",
         @"recognizer": recognizer,
         @"fullscreenShrinkGesture": @{
-            @"featureMode": @"fixed",
-            @"runtimeEnabled": @YES,
+            @"featureMode": @"switch",
+            @"runtimeEnabled": @(MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES) &&
+                MFSmallWindowPreferenceBool(@"FullscreenShrinkGestureEnabledV2", YES)),
             @"registered": @(self.fullscreenShrinkGestureRouterInstalled),
             @"registrationDetails":
                 self.fullscreenShrinkGestureRegistrationDetails ?: @{},
@@ -706,11 +707,17 @@ static BOOL MFLauncherPandaDisplayGeometry(
         @"quickBundleIdentifiers": catalog.quickBundleIdentifiers ?: @[],
         @"catalogRevision": @(catalog.revision),
         @"inputContract":
-            @"portrait-single-stroke-arc-landscape-two-stage-panda;fixed-fullscreen-shrink"
+            @"portrait-single-stroke-arc-landscape-two-stage-panda;switched-fullscreen-shrink"
     };
 }
 
 - (NSString *)eligibleFullscreenShrinkBundleIdentifier {
+    // Both switches are read at touch-down: when either is off the recognizer
+    // never joins the competition, so the system Home gesture is untouched.
+    if (!MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES) ||
+        !MFSmallWindowPreferenceBool(@"FullscreenShrinkGestureEnabledV2", YES)) {
+        return nil;
+    }
     if (!self.orientationRouteResolved ||
         self.inputSuppressedForTransition || self.hiddenForActiveWindow ||
         self.fullscreenShrinkProgressHandler == nil ||
@@ -768,8 +775,7 @@ static BOOL MFLauncherPandaDisplayGeometry(
     self.fullscreenShrinkGestureRegistrationDetails = @{
         @"registered": @(registered),
         @"registration": registrationDetails ?: @{},
-        @"featureMode": @"fixed",
-        @"runtimeEnabled": @YES,
+        @"featureMode": @"switch",
         @"ownershipModel":
             @"delayed-intent-before-system-gesture-assertion",
         @"ordinaryHomeModel":

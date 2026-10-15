@@ -14,7 +14,7 @@
 | 功能 | 用户入口 | 代码入口 |
 | --- | --- | --- |
 | 打开 App 小窗 | 竖屏：屏幕左右下角斜划（`EdgeGestureEnabled`）；横屏：小熊猫悬浮球（`FloatingOrbEnabled`）；Launcher 快捷栏 / “更多”面板 | `MFSmallWindowLauncherController`、`MFSystemCornerPanGestureRecognizer`、`MFSmallWindowMorePanelController` |
-| 全屏 App 缩成 Mini | 全屏 App（竖屏或横屏）中，从底部 Home 指示条区域（两个底角之间）向左上 / 右上斜划；卡片跟手连续缩到 Mini，普通竖直上滑仍回桌面。**没有开关** | `MFFullscreenShrinkGestureRecognizer` → `MFFullscreenShrinkTakeover` → `shrinkFullscreenBundleIdentifier:toMiniAnchorSide:` |
+| 全屏 App 缩成 Mini | 全屏 App（竖屏或横屏）中，从底部 Home 指示条区域（两个底角之间）向左上 / 右上斜划；卡片跟手连续缩到 Mini，普通竖直上滑仍回桌面。开关 `FullscreenShrinkGestureEnabledV2`（默认开）；关闭它或关闭“启用小窗”时识别器不参与竞争，底部手势完全交给系统 | `MFFullscreenShrinkGestureRecognizer` → `MFFullscreenShrinkTakeover` → `shrinkFullscreenBundleIdentifier:toMiniAnchorSide:` |
 | 轻量小窗的白条 | 下拉 = 放大为全屏；上推 = 缩成 Mini（左右取决于手指所在半屏）；双击 = 关闭（保留 App 实例） | `MFSmallWindowShellPresenter` 白条手势 → `Service+FullscreenHandoff` / `RoleInteraction` / `Close` |
 | 通知下拉开小窗 | 在横幅上下拉（`NotificationDownSwipeEnabledV2`） | `SBNotificationBannerDestination` hook → `MFNotificationSmallWindowController` |
 | 会话头像 Dock | 微信 / QQ / 抖音的轻量小窗旁 | `MFQuickSessionDockCoordinator` + `MFQuickSessionDockView` |
@@ -45,6 +45,7 @@
 | `SmallWindowEnabled` | 小窗 › 启用小窗 | 开 | SmallWindowService（16 处检查） | 立即；关闭时关掉全部小窗 |
 | `FloatingOrbEnabled` | 小窗 › 横屏显示小熊猫入口 | 开 | Launcher | 立即 |
 | `EdgeGestureEnabled` | 小窗 › 竖屏左右下角入口 | 开 | Launcher | 立即 |
+| `FullscreenShrinkGestureEnabledV2` | 小窗 › 全屏斜划缩成迷你 | 开 | Launcher `eligibleFullscreenShrinkBundleIdentifier`（触点按下时读取） | 下一次手势 |
 | `NotificationDownSwipeEnabledV2` | 小窗 › 通知下拉打开对应 App 小窗 | 开 | `MFNotificationSmallWindowController` | 立即 |
 | `KeyboardExternalizationEnabled` | 小窗 › 下沉键盘 | 关 | `Service+Reporting reconcileKeyboardExternalizationStateForReason:` | 立即（App 内键盘 hook 总是安装） |
 | `SmallWindowAppCatalog` | Launcher 快捷栏编辑（不在设置页） | 空（最多 5 项） | `MFSmallWindowAppCatalog` | 立即 |
@@ -52,7 +53,7 @@
 
 设置页根页六组：弹幕通知、小窗、头像 Dock（会话黑名单 ›）、恢复与重置（恢复横屏默认横向位置、重置所有设置）、诊断日志（采集开关、报告、状态、详细诊断日志）、版本脚注。
 
-偏差：全屏缩 Mini 没有开关（B11）；下沉键盘关闭时 App 内 hook 仍安装（B9）。
+偏差：下沉键盘关闭时 App 内 hook 仍安装（B9）。
 
 ## 4. 小窗
 

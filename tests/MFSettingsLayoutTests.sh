@@ -22,7 +22,8 @@ assert next(s for s in barrage if s.get('key') == 'BarrageTapOpenEnabled')['defa
 links = {s['label']: s for s in barrage if s['cell'] == 'PSLinkCell'}
 assert links['弹幕来源']['detail'] == 'MFSettingsSubpageController' and links['弹幕来源']['MFPlistName'] == 'BarrageSources'
 assert links['弹幕样式']['detail'] == 'MFSettingsSubpageController' and links['弹幕样式']['MFPlistName'] == 'BarrageStyle'
-assert [s['key'] for s in group('小窗')] == ['SmallWindowEnabled', 'FloatingOrbEnabled', 'EdgeGestureEnabled', 'NotificationDownSwipeEnabledV2', 'KeyboardExternalizationEnabled']
+assert [s['key'] for s in group('小窗')] == ['SmallWindowEnabled', 'FloatingOrbEnabled', 'EdgeGestureEnabled', 'FullscreenShrinkGestureEnabledV2', 'NotificationDownSwipeEnabledV2', 'KeyboardExternalizationEnabled']
+assert next(s for s in group('小窗') if s['key'] == 'FullscreenShrinkGestureEnabledV2')['default'] is True, 'the Full -> Mini gesture stays on by default'
 assert [s['detail'] for s in group('头像 Dock')] == ['MFConversationBlacklistPlatformsController']
 assert [s['action'] for s in group('恢复与重置')] == ['resetLandscapeHorizontalPlacement', 'resetAllMeiFlowSettings']
 assert [s.get('id') or s.get('action') or s.get('get') or s.get('key') for s in group('诊断日志')] == ['MFDiagnosticCaptureSwitch', 'showDiagnosticReports', 'diagnosticCaptureStatus:', 'DiagnosticsVerboseLogging']

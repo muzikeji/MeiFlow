@@ -19,6 +19,7 @@
 | 406 | 审查 B14：弹幕组新增“点按弹幕打开会话”（`BarrageTapOpenEnabled`，默认开，随事件下发给 App）；关闭时覆盖层不命中任何触摸，SpringBoard 也忽略在途请求 | 关闭后在游戏中点按弹幕文字，触摸直接到达游戏、不开小窗；打开后点按照常开窗 |
 | 407 | 审查 B1：SpringBoard 发布相机名单时设置 notify 状态 `com.xcode.meiflow.camera-scope`（可授权为非零）；`mediaserverd` 读到 0 时直接走系统原判断，不再对每个相机客户端发 IPC；非零或读不到时保持原有的实时请求与存活校验；相机 stage 日志改受详细日志开关控制 | 无小窗时打开任意 App 相机，日志中无 `camera-transport-stage` 请求；小窗（轻量 / Mini）里的 App 仍可在非前台使用相机；关闭小窗后立即失去后台相机。注意：相机 dylib 在 `mediaserverd` 重启后才加载新代码 |
 | 408 | 审查 B12：QQ / 微信后台通知只在该 App 本次已完成 hello（`hasLiveClientGenerationForBundleIdentifier:`）时遍历通知、登记挑战并排队未读；从未连接的 App 直接跳过，不再每 0.25 秒重试到挑战过期 | QQ / 微信未启动时收通知：日志为 `skipped=no-client-generation`，无重试；App 运行时 Dock 未读点照常 |
+| 409 | 审查 B11：小窗组新增“全屏斜划缩成迷你”（`FullscreenShrinkGestureEnabledV2`，默认开）；它或“启用小窗”关闭时，识别器在触点按下时拒绝，不参与竞争（此前“启用小窗”关闭时手势仍可能先接管画面）。测试中的规则 FULLSCREEN-MINI-01 由“固定入口、不提供开关”改为“独立开关 + 跟随总开关，旧诊断键不得恢复” | 关闭任一开关后全屏 App 底部斜划 / 上滑完全是系统行为（含游戏）；重新打开后斜划照常缩成 Mini |
 
 ## 待办（按优先级）
 
@@ -30,7 +31,6 @@
 | P1 | 弹幕：在“显示预览 = 从不”的 App 上确认只显示应用名 | 387–390 | 日志 `previewAllowed=0`，屏上为“App · 新消息” |
 | P1 | 全屏激活后 SpringBoard 约 0.5 秒才收起状态栏与 Dock；帘幕盖这么久会让 App 帧停住 | 设备观察 2026-10-14 | 找到可用的“系统 chrome 已收起”信号（见 PITFALLS §4.13），或接受为已知残余并写入 BUSINESS-CONTRACTS |
 | P1 | 小窗相机：2026-09-21 对照中轻量小窗约 2 秒后停帧（`capture-interrupted`），根因未闭合 | 历史排查（`git show 7f9e8e8:docs/CAMERA-BLACKSCREEN-2026-09-21.md`） | 同一采集窗口内关联相机 dylib 身份、hook 命中、scope、IPC 结果与中断原因 |
-| P1 | 全屏缩小手势开关（默认开） | 审查 B11 | 关闭后识别器不参与竞争，系统 Home 手势不受影响 |
 | P2 | 阶段 A：第 1–4 项（删兼容遗留、弹幕管线移出 `Tweak.xm` 为 `Barrage/MFBarrageSpringBoardPipeline`、`Makefile` 分组对齐目录、`RequestSourceFullscreenShrink`）已随 404 提交、完整离线通过并打包（未真机）；第 5 项统一版本身份（R13）未做 | 审查 §9-A | 构建后包内符号只少不多、主 dylib 编译单元 171；报告与设置脚注用同一包身份 |
 | P2 | 阶段 B 测试改造：101 个文本切片测试改为链接真实编译单元；67 个 grep 测试只留护栏；测试名与 reason 去掉候选号 | 审查 §9-B | 每个测试标注层级；`run.sh` 覆盖全部保留脚本 |
 | P2 | 下拉 / 点按弹幕在有效期内复用发布时为同一通知登记的挑战 | 审查 B12 余项 | 同一通知只遍历一次对象图 |

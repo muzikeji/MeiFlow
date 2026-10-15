@@ -634,8 +634,8 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot {
     return @{
         @"recognizerClass": NSStringFromClass(self.class),
-        @"featureMode": @"fixed",
-        @"runtimeEnabled": @YES,
+        // The launcher's target provider applies the settings switches.
+        @"featureMode": @"provider-gated",
         @"ownershipModel":
             @"delayed-intent-before-system-gesture-assertion",
         @"latchedBundleIdentifier":
