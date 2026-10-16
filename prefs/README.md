@@ -10,11 +10,11 @@
 | `MFIntegerSliderCell` | 整数滑块：按整数取值，右侧自带足够宽的数值标签（427，弹幕高度；系统 `showValue` 标签宽度固定、显示小数会被截断） |
 | `MFRootListController` | 根页；脚注版本由 `MFCandidatePackageVersion`（control 的 Version，含构建号）替换 plist 中的 0.8.8；“重置所有设置”（发 `factory-reset.request`）、“恢复横屏默认横向位置”（写请求 `LandscapeHorizontalResetRequest` 并发通知，由 SpringBoard 执行，轮询 3 秒显示结果） |
 | `MFConversationBlacklistPlatformsController` | 三平台会话黑名单，按假名偏好列出并恢复（429 起只有假名路径）；名字与头像经 SpringBoard 会话端口实时预览 |
-| `MFQQBlacklistLivePreviewClient` | 黑名单预览客户端（名字带 QQ，实际 QQ / 微信共用）。没有抖音的端口配置，抖音的 libSandy profile 也不允许设置 App，抖音黑名单取不到名字和头像（审查 B16） |
+| `MFQQBlacklistLivePreviewClient` | 黑名单预览客户端（名字带 QQ，实际三平台共用）：`MFBlacklistPreviewConfiguration` 按平台给出端口与 libSandy profile（抖音 430 起；各 profile 都允许设置 App） |
 | `MFDiagnosticSettingsUI`、`MFDiagnosticClientTransport` | 诊断开关、状态、报告列表、导出 |
 | `Artwork/`、`Resources/icon*.png` | 设置图标源图与 `build.sh` 渲染结果 |
 
-编译清单见 `prefs/Makefile`：9 个本目录 `.m` + 2 个 QuickReply 源文件（`MFQQBlacklistLivePreview`、`MFQuickReplyPseudonymPreferences`）+ `Runtime/MFLauncherOrbImageStore` + 3 个 `Runtime/Diagnostics` 源文件，共 15 个编译单元。libSandy 加载走 `Runtime/MFSandboxProfile.h`，端口与 profile 名来自 `Runtime/MFConstants.h`。
+编译清单见 `prefs/Makefile`：9 个本目录 `.m` + 3 个 QuickReply 源文件（`MFQQBlacklistLivePreview`、`MFQuickReplyPseudonymPreferences`、`MFQuickReplyPlatform`）+ `Runtime/MFLauncherOrbImageStore` + 3 个 `Runtime/Diagnostics` 源文件，共 16 个编译单元。libSandy 加载走 `Runtime/MFSandboxProfile.h`，端口与 profile 名来自 `Runtime/MFConstants.h`。
 
 ## 横屏悬浮球图标（417–418）
 

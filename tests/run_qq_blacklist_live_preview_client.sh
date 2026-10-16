@@ -12,13 +12,15 @@ if [ -f "$MF_CLIENT" ]; then
     xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
         -framework Foundation \
         "$MF_SHARED" "$MF_CLIENT" \
+        "$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m" \
         "$MF_TEST_DIR/MFQQBlacklistLivePreviewClientTests.m" \
         -o "$MF_OUTPUT"
 else
     xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
         -framework Foundation \
         "$MF_SHARED" \
+        "$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m" \
         "$MF_TEST_DIR/MFQQBlacklistLivePreviewClientTests.m" \
         -o "$MF_OUTPUT"
 fi
-"$MF_OUTPUT"
+"$MF_OUTPUT" "$MF_PROJECT_DIR"

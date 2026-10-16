@@ -110,7 +110,7 @@
 
 已解决：`activationCount`（B6）与抖音明文 Store（B3）在 429 全链路删除；设备上 429 前留下的 `MeiFlowQuickReplySpringBoard/` 目录与按句柄的固定 / 黑名单键由 SpringBoard 启动时删除。
 
-偏差：设置页的预览客户端只配置了 QQ / 微信端口，抖音的 libSandy profile 也不允许设置 App 连接，抖音黑名单页永远只显示“会话资料未就绪”（恢复可用；B16，425 起）。
+425–429 抖音黑名单页取不到名字和头像（预览客户端缺抖音端口、profile 不允许设置 App），430 修复（B16）。
 
 ## 6. 通知下拉开小窗
 

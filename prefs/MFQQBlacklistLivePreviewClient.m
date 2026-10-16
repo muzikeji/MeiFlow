@@ -33,21 +33,29 @@ static dispatch_queue_t MFQQBlacklistPreviewQueue(void) {
     return queue;
 }
 
-static NSDictionary<NSString *, NSString *> *
+// The platform port and the libSandy profile that lets Settings look it up.
+// Each profile in layout/Library/libSandy must list com.apple.Preferences.
+NSDictionary<NSString *, NSString *> *
 MFBlacklistPreviewConfiguration(NSString *bundleIdentifier) {
-    if ([bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_QQ)]) {
-        return @{
-            @"port": MF_NS(MF_PORT_QUICK_REPLY_QQ),
-            @"profile": MF_NS(MF_SANDBOX_PROFILE_QUICK_REPLY_QQ)
+    static NSDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *table;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        table = @{
+            MF_NS(MF_BUNDLE_ID_QQ): @{
+                @"port": MF_NS(MF_PORT_QUICK_REPLY_QQ),
+                @"profile": MF_NS(MF_SANDBOX_PROFILE_QUICK_REPLY_QQ)
+            },
+            MF_NS(MF_BUNDLE_ID_WECHAT): @{
+                @"port": MF_NS(MF_PORT_QUICK_REPLY_WECHAT),
+                @"profile": MF_NS(MF_SANDBOX_PROFILE_QUICK_REPLY_WECHAT)
+            },
+            MF_NS(MF_BUNDLE_ID_DOUYIN): @{
+                @"port": MF_NS(MF_PORT_QUICK_REPLY_DOUYIN),
+                @"profile": MF_NS(MF_SANDBOX_PROFILE_QUICK_REPLY_DOUYIN)
+            }
         };
-    }
-    if ([bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_WECHAT)]) {
-        return @{
-            @"port": MF_NS(MF_PORT_QUICK_REPLY_WECHAT),
-            @"profile": MF_NS(MF_SANDBOX_PROFILE_QUICK_REPLY_WECHAT)
-        };
-    }
-    return nil;
+    });
+    return bundleIdentifier.length > 0 ? table[bundleIdentifier] : nil;
 }
 
 static BOOL MFQQBlacklistPreviewEnsureProfile(

@@ -19,6 +19,7 @@ PYCODE
 cc -fobjc-arc -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT/QuickReply" \
  "$MF_TMP/test.m" "$MF_ROOT/QuickReply/MFQuickReplyLiveDisplayState.m" \
  "$MF_ROOT/QuickReply/MFWeChatStableSessionPseudonym.m" "$MF_ROOT/QuickReply/MFWeChatLiveDisplayItemBuilder.m" \
- "$MF_ROOT/QuickReply/MFQQBlacklistLivePreview.m" -o "$MF_TMP/test"
+ "$MF_ROOT/QuickReply/MFQQBlacklistLivePreview.m" \
+ "$MF_ROOT/QuickReply/MFQuickReplyPlatform.m" -o "$MF_TMP/test"
 if [ "$#" -eq 0 ]; then set -- wechat qq mapping; fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done

@@ -10,7 +10,7 @@
 | --- | --- | --- | ---: |
 | `MeiFlow.dylib` | 根 `Makefile` 的 `MeiFlow_FILES` | `MeiFlow.plist`：`com.apple.springboard`、`com.apple.Preferences`、所有链接 UIKit 的进程（`com.apple.UIKit`）、QQ 通知扩展 `com.tencent.mqq.notificationService`、微信通知扩展 `com.tencent.xin.WeChatNotificationServiceExtension` | 179 |
 | `MeiFlowCamera.dylib` | `MeiFlowCamera_FILES` | `MeiFlowCamera.plist`：仅 `mediaserverd` | 5 |
-| `MeiFlowPrefs.bundle` | `prefs/Makefile` | 设置 App 内的 PreferenceLoader 页面 | 15（9 个本目录 `.m` + 2 个 QuickReply + `Runtime/MFLauncherOrbImageStore` + 3 个 `Runtime/Diagnostics`） |
+| `MeiFlowPrefs.bundle` | `prefs/Makefile` | 设置 App 内的 PreferenceLoader 页面 | 16（9 个本目录 `.m` + 3 个 QuickReply + `Runtime/MFLauncherOrbImageStore` + 3 个 `Runtime/Diagnostics`） |
 | `meiflow-diagnostics` | `Diagnostics/Makefile` | `/usr/bin/meiflow-diagnostics`，LaunchDaemon `com.xcode.meiflow.diagnostics` 以 root、`RunAtLoad` + `KeepAlive` 常驻 | 5 |
 
 `layout/` 另外打包：5 个 libSandy profile（§4）、LaunchDaemon plist、`DEBIAN/postinst`（`meiflow-diagnostics --preflight` 与 `--install`）、`DEBIAN/prerm`（`build.sh` 同时复制为 `/usr/libexec/meiflow-service-control`）、横屏入口图 `MeiFlowPandaOrb.png`。
@@ -108,7 +108,7 @@ Darwin 通知：`com.xcode.meiflow.barrage-event`、`…barrage-revoke.<bundle>`
 | --- | --- | --- | --- |
 | `com.xcode.meiflow.quickreply.wechat.v2.ipc` | 微信；设置（黑名单预览） | `MeiFlowQuickReplyWeChatV2` | live-v2：假名 + 当前代 handle + 头像 + revision |
 | `com.xcode.meiflow.quickreply.qq.ipc` | QQ；设置（黑名单预览） | `MeiFlowQuickReplyQQ` | live-v2 |
-| `com.xcode.meiflow.quickreply.douyin.ipc` | 仅抖音 | `MeiFlowQuickReplyDouyin` | live-v2（425 起）：假名 + 昵称 + 头像，只在 SpringBoard 内存。设置 App 不在 `AllowedProcesses` 里，预览客户端也没有抖音配置，抖音黑名单预览发不出去（审查 B16） |
+| `com.xcode.meiflow.quickreply.douyin.ipc` | 抖音；设置（黑名单预览，430 起） | `MeiFlowQuickReplyDouyin` | live-v2（425 起）：假名 + 昵称 + 头像，只在 SpringBoard 内存 |
 
 SpringBoard 下发命令时发 Darwin `com.xcode.meiflow.platformquickreply.command`，客户端随后拉取；服务端就绪时发 `…server-ready`。命令：会话激活、通知身份挑战解析、未读同步，均带 TTL、nonce、processGeneration 与 ACK。消息号 100 hello、102 拉取、103 激活 ACK、104 未读增量、105 live-v2 发布、106 黑名单预览、107 选中增量、108 通知查找 ACK；101（明文 records 整表发布）429 起不再受理。
 
@@ -279,7 +279,7 @@ SpringBoard 在小窗角色变化时发布允许的 bundle（轻量 / Mini，以
 
 - 根页 `Root.plist` + `MFRootListController`，六组：弹幕通知（总开关、弹幕来源 ›、显示内容、弹幕样式 ›、录屏 / 投屏时隐藏内容、点按弹幕打开会话）、小窗（5 个开关 + “横屏图标显示配置 ›”二级页）、头像 Dock（会话黑名单 ›）、恢复与重置（两个按钮）、诊断日志（采集开关、报告、状态、详细诊断日志开关）、版本脚注（控制器把 plist 中的 `0.8.8` 替换为 `MFCandidatePackageVersion`）。
 - 二级页 `MFSettingsSubpageController` 按链接条目的 `MFPlistName` 加载 `BarrageSources.plist`、`BarrageStyle.plist`；横屏图标页 `MFLauncherOrbSettingsController`（`LauncherOrb.plist`）；弹幕高度滑块用 `MFIntegerSliderCell`（整数取值）。
-- 黑名单页 `MFConversationBlacklistPlatformsController`：三平台都按假名偏好列出被隐藏的会话（按句柄的旧列表 429 删除），并经 SpringBoard 会话端口拉取名字与头像（`MFQQBlacklistLivePreviewClient`）。预览客户端只配置了 QQ / 微信端口，抖音的预览发不出去，页面只显示“会话资料未就绪”（审查 B16）。
+- 黑名单页 `MFConversationBlacklistPlatformsController`：三平台都按假名偏好列出被隐藏的会话（按句柄的旧列表 429 删除），并经 SpringBoard 会话端口拉取名字与头像（`MFQQBlacklistLivePreviewClient` 按平台查端口与 profile；抖音 430 起，此前取不到）。
 - 详细日志：`DiagnosticsVerboseLogging`（默认关）经 `Runtime/MFVerboseLogging.h` 控制主 dylib 中 59 处 `MFVerboseLog`（逐帧轨迹、证据转储）以及 QQ / 抖音接口普查、方向事实读取（428）；各进程缓存取值，`preferences.changed` 时重读。常开 `NSLog`（主 dylib 674 处）不受影响；方向权威探针、启动布局探针、App 内生命周期诊断也不受它控制（审查 D12 / B15）。
 - 诊断：`MFDiagnosticSettingsUI` / `MFDiagnosticClientTransport` ↔ `meiflow-diagnostics`。开始后通过 LoggingSupport 采集全部进程统一日志，停止时排空并归档；导出在设置侧分块读取并打 ZIP64 包。无时长、字节、数量配额，不自动删除。
 

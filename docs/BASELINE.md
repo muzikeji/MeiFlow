@@ -6,11 +6,11 @@
 
 | 项目 | 值 | 复算方式 |
 | --- | --- | --- |
-| control 版本 | `0.8.8-429` | `control` |
-| 组成 | `7f9e8e8`（391）→ `7a76856`（392–402）→ `46a3019`（403）→ `fcbf91c`（404）→ 审查后逐项修复（405–411）→ 设备排查修复（412–416）→ 横屏悬浮球自定义图标（417–418）→ 更多面板索引与功能小窗（419–420）→ 功能快捷操作请求加固（421）→ 诊断日志收口（422）→ 抖音弹幕定位会话与提示居中（423）→ 通知 → 会话查找收口（424）→ 抖音会话假名化（425）→ 抖音冷启动完整 Dock（426）→ 弹幕高度滑块整数显示（427）→ 接口取证日志收口（428）→ 删除明文会话 Store 与按句柄偏好（429，见 DEVELOPMENT） | `git log --oneline` |
+| control 版本 | `0.8.8-430` | `control` |
+| 组成 | `7f9e8e8`（391）→ `7a76856`（392–402）→ `46a3019`（403）→ `fcbf91c`（404）→ 审查后逐项修复（405–411）→ 设备排查修复（412–416）→ 横屏悬浮球自定义图标（417–418）→ 更多面板索引与功能小窗（419–420）→ 功能快捷操作请求加固（421）→ 诊断日志收口（422）→ 抖音弹幕定位会话与提示居中（423）→ 通知 → 会话查找收口（424）→ 抖音会话假名化（425）→ 抖音冷启动完整 Dock（426）→ 弹幕高度滑块整数显示（427）→ 接口取证日志收口（428）→ 删除明文会话 Store 与按句柄偏好（429）→ 抖音黑名单预览（430，见 DEVELOPMENT） | `git log --oneline` |
 | `MFVersion.h` | report schema `68` | 只剩报告 schema；报告与诊断里的 `packageVersion` 一律是生成的包版本（410 起） |
 | 支持环境 | iOS 17.1.1 / RootHide / arm64e | `Runtime/MFRuntimeSupport.m`、`control` |
-| 当前 source SHA-256 | `e6baba203779cb422178a5f0ba38494bade2b0b50a42e9f2f54d4a9640e42e4c`（481 个文件） | `scripts/generate_build_identity.py` 的同一算法（不含 `docs/`、`tests/`） |
+| 当前 source SHA-256 | `d838b633ecaad5f123484066f0e7613d429096eda80437485dff6103785eb883`（481 个文件） | `scripts/generate_build_identity.py` 的同一算法（不含 `docs/`、`tests/`） |
 | 404 source SHA-256（对照） | `9c2880a4b1912fa6dfe4a3f19cb7806197e859133f7a97ac0a2a868ada2ec500`（456 个文件） | 同上 |
 | 403 source SHA-256（对照） | `71e4d3b004bcfebb9617b29beb487abbb1af0c0abe3d3bec5e689fe92455c721`（454 个文件） | 同上 |
 | 391 source SHA-256（对照） | `ffbfe0899c1b8c8abfffee9ee6d30a844a4a1a75ea7d7a9e8863ad797f8229b1`（453 个文件） | 同上，对 `git archive 7f9e8e8` 计算 |
@@ -19,13 +19,13 @@
 
 deb SHA 与 loaded UUID 不进仓库：deb SHA 用 `shasum -a 256 packages/*.deb` 复算，loaded UUID 以安装后诊断服务的 identity 报告（`com.xcode.meiflow.diagnostics.identity-request`）为准。
 
-## 构建统计（429）
+## 构建统计（430）
 
 | 指标 | 数值 |
 | --- | ---: |
-| `MeiFlow.dylib` / `MeiFlowCamera.dylib` / `MeiFlowPrefs` / `meiflow-diagnostics` 编译单元 | 179 / 5 / 15 / 5 |
+| `MeiFlow.dylib` / `MeiFlowCamera.dylib` / `MeiFlowPrefs` / `meiflow-diagnostics` 编译单元 | 179 / 5 / 16 / 5 |
 | 四目标去重编译单元 | 195 |
-| 引号 include 闭包 | 448 文件 / 112,421 行 |
+| 引号 include 闭包 | 448 文件 / 112,435 行 |
 | 主 dylib 编译单元行数（不含 `.inc`） | 80,419 |
 | `.inc` 切片 | SmallWindow/Service 21 个 / 13,577 行；QuickReply 9 个 / 5,608 行；Runtime 1 个 / 38 行 |
 | `MFSmallWindowService` 本体 + 21 个 `.inc` | 14,776 行 |

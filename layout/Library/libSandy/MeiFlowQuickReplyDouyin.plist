@@ -5,6 +5,7 @@
     <key>AllowedProcesses</key>
     <array>
         <string>com.ss.iphone.ugc.Aweme</string>
+        <string>com.apple.Preferences</string>
     </array>
     <key>Extensions</key>
     <array>

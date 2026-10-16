@@ -122,9 +122,12 @@ int main(void) {
                     isEqualToString:@"com.tencent.xin"] &&
                  [wechatRequest[@"blacklistedPseudonyms"]
                     isEqualToArray:@[pseudonymB, pseudonymC]] &&
+                 [MFQuickReplyBlacklistLivePreviewRequestForBundleIdentifier(
+                    @"com.ss.iphone.ugc.Aweme", keyID, blacklist)[@"platform"]
+                        isEqualToString:@"douyin"] &&
                  MFQuickReplyBlacklistLivePreviewRequestForBundleIdentifier(
-                    @"com.ss.iphone.ugc.Aweme", keyID, blacklist) == nil,
-                 @"live preview request is not isolated to QQ and WeChat");
+                    @"com.example.other", keyID, blacklist) == nil,
+                 @"live preview request must name the conversation platform (Douyin since 425) and nothing else");
 
         NSArray *preview = MFQQBlacklistLivePreviewItemsFromSnapshot(
             snapshot, keyID, blacklist);

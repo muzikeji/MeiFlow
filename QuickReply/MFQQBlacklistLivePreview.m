@@ -1,6 +1,7 @@
 #import "MFQQBlacklistLivePreview.h"
 
 #import "MFQuickReplyLimits.h"
+#import "MFQuickReplyPlatform.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -99,14 +100,14 @@ MFQuickReplyBlacklistLivePreviewRequestForBundleIdentifier(
         !MFQQBlacklistPreviewBlacklistIsValid(blacklistedPseudonyms)) {
         return nil;
     }
-    NSString *platform = nil;
-    if ([bundleIdentifier isEqualToString:@"com.tencent.mqq"]) {
-        platform = @"qq";
-    } else if ([bundleIdentifier isEqualToString:@"com.tencent.xin"]) {
-        platform = @"wechat";
-    } else {
+    // Every conversation platform keeps its blacklist by pseudonym (Douyin
+    // since 425); the request names the platform its endpoint serves.
+    MFQuickReplyPlatform quickReplyPlatform =
+        MFQuickReplyPlatformFromBundleIdentifier(bundleIdentifier);
+    if (quickReplyPlatform == MFQuickReplyPlatformUnknown) {
         return nil;
     }
+    NSString *platform = MFQuickReplyPlatformIdentifier(quickReplyPlatform);
     NSArray<NSData *> *ordered = [blacklistedPseudonyms.allObjects
         sortedArrayUsingComparator:^NSComparisonResult(
             NSData *left, NSData *right) {

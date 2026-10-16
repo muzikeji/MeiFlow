@@ -36,4 +36,9 @@ FOUNDATION_EXPORT void MFQuickReplyFetchBlacklistLivePreview(
     MFQQBlacklistLivePreviewCompletion completion
 );
 
+// Port and libSandy profile Settings uses for one conversation platform's
+// preview; nil for any other bundle.
+FOUNDATION_EXPORT NSDictionary<NSString *, NSString *> * _Nullable
+MFBlacklistPreviewConfiguration(NSString *bundleIdentifier);
+
 NS_ASSUME_NONNULL_END

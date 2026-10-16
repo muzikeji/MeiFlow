@@ -8,7 +8,7 @@ MF_OUTPUT=$(mktemp /private/tmp/mf-qq-blacklist-live-preview.XXXXXX)
 trap 'rm -f "$MF_OUTPUT"' EXIT HUP INT TERM
 
 if [ -f "$MF_SOURCE" ]; then
-    set -- "$MF_SOURCE"
+    set -- "$MF_SOURCE" "$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m"
 else
     set --
 fi

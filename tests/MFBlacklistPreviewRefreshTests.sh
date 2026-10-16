@@ -21,6 +21,7 @@ fixture=(r/'tests/MFBlacklistPreviewRefreshTests.m.in').read_text()
 out.write_text(fixture.replace('/* CONSTANTS */','\n'.join(constants)).replace('/* FILTER */',helper).replace('/* LIVE_RENDER */',render).replace('/* METHODS */',methods))
 PYCODE
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT/QuickReply" \
- "$MF_TMP/test.m" "$MF_ROOT/QuickReply/MFQQBlacklistLivePreview.m" -o "$MF_TMP/test"
+ "$MF_TMP/test.m" "$MF_ROOT/QuickReply/MFQQBlacklistLivePreview.m" \
+ "$MF_ROOT/QuickReply/MFQuickReplyPlatform.m" -o "$MF_TMP/test"
 if [ "$#" -eq 0 ]; then set -- current reappear restore-one restore-all added-member key-change empty-key scope-change reload-reentry unavailable cached-membership; fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done
