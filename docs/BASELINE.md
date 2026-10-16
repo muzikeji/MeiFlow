@@ -1,6 +1,6 @@
 # MeiFlow 当前基线
 
-更新：2026-10-16。只记录可复算的身份与统计；架构见 [ARCHITECTURE](ARCHITECTURE.md)，问题见 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md)。
+更新：2026-10-16。只记录可复算的身份与统计；架构见 [ARCHITECTURE](ARCHITECTURE.md)，问题见 [2026-10-16 审查](AUDIT-2026-10-16-CODE-REVIEW.md)。
 
 ## 身份
 
@@ -19,30 +19,32 @@
 
 deb SHA 与 loaded UUID 不进仓库：deb SHA 用 `shasum -a 256 packages/*.deb` 复算，loaded UUID 以安装后诊断服务的 identity 报告（`com.xcode.meiflow.diagnostics.identity-request`）为准。
 
-## 构建统计（404；之后各包只改了少量文件，见 DEVELOPMENT“审查后已提交”）
+## 构建统计（429）
 
 | 指标 | 数值 |
 | --- | ---: |
-| `MeiFlow.dylib` / `MeiFlowCamera.dylib` / `MeiFlowPrefs` / `meiflow-diagnostics` 编译单元 | 171 / 5 / 13 / 5 |
-| 四目标去重编译单元 | 184 |
-| 引号 include 闭包 | 424 文件 / 112,181 行 |
-| 主 dylib 编译单元行数（不含 `.inc`） | 81,043 |
-| `.inc` 切片 | SmallWindow/Service 21 个 / 13,556 行；QuickReply 8 个 / 5,164 行；Runtime 1 个 / 38 行 |
-| `MFSmallWindowService` 本体 + 21 个 `.inc` | 14,750 行 |
+| `MeiFlow.dylib` / `MeiFlowCamera.dylib` / `MeiFlowPrefs` / `meiflow-diagnostics` 编译单元 | 179 / 5 / 15 / 5 |
+| 四目标去重编译单元 | 195 |
+| 引号 include 闭包 | 448 文件 / 112,421 行 |
+| 主 dylib 编译单元行数（不含 `.inc`） | 80,419 |
+| `.inc` 切片 | SmallWindow/Service 21 个 / 13,577 行；QuickReply 9 个 / 5,608 行；Runtime 1 个 / 38 行 |
+| `MFSmallWindowService` 本体 + 21 个 `.inc` | 14,776 行 |
 | 产品目录内未进入闭包的源文件 | 0 |
-| 主 dylib 中常开 `NSLog` / 受开关控制的 `MFVerboseLog`（编译单元 + `.inc`） | 661 / 49 |
+| 主 dylib 中常开 `NSLog` / 受开关控制的 `MFVerboseLog`（编译单元 + `.inc`） | 674 / 59 |
 
-“编译单元 / 闭包 / 未进入闭包 / Service 行数”由 `python3 tools/audit_current_architecture.py` 输出；其余由审查报告 §11 的命令复算。
+“编译单元 / 闭包 / 未进入闭包 / Service 行数”由 `python3 tools/audit_current_architecture.py` 输出；依赖边与重复窗口由 `python3 tools/audit_coupling.py` 输出；其余由审查报告 §11 的命令复算。
 
-## 测试现状（404）
+## 测试现状（429）
 
 | 指标 | 数值 |
 | --- | ---: |
-| `tests/` 文件 | 433 |
-| `tests/*.sh`（含 `run.sh`） | 251 |
-| 其中编译真实源码 | 178（101 个先从生产源码切片出函数体） |
-| 只对源码做文本检查 | 72 |
+| `tests/` 文件 | 458 |
+| `tests/*.sh`（含 `run.sh`） | 270 |
+| 其中编译真实源码 | 163（83 个先从生产源码文本切出函数体） |
+| 只对源码做文本检查 | 106 |
 | 未被 `run.sh` 触达的脚本 | 0（3 个 `.m.in` 模板由 `MFBusinessIntentRegressionTests.sh` 按名字循环使用） |
-| 完整 `sh tests/run.sh` | 2026-10-15 通过（约 5–7 分钟） |
+| 完整 `sh tests/run.sh` | 2026-10-16 在 429 上通过（约 6 分钟） |
+
+“编译真实源码 / 文本检查”按脚本是否调用 `cc` / `clang` 编译划分，切片按脚本是否先读取生产源码并 `index` / `sed` 截取判断；与 404 的统计口径不完全相同。
 
 构建：`sh build.sh FINALPACKAGE=1`（默认 Theos 路径 `../theos-roothide`，可用 `THEOS_ROOTHIDE` 覆盖）。本机 Theos 2026-10-16 重装在仓库外的 `~/Documents/theos-roothide`（roothide/theos + Xcode 的 iPhoneOS SDK），`vendor/logos` 固定在 `a623700`，原因见 PITFALLS“新版 Logos”。

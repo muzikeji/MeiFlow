@@ -31,4 +31,8 @@
 
 ## 已知结构问题
 
-QQ / 抖音共用一个运行时类（类扩展中 111 个 `@property`）；QQ / 微信通知身份 Envelope / Material 成对实现（8 行窗口重复 131 / 116 处）；通知会话逻辑落在 `SmallWindow/Interaction/MFNotificationSmallWindowController`；每条 QQ / 微信通知都会登记一次身份挑战并排队未读解析（App 未运行时在挑战有效期内反复重试）——见 [审查 §6–§8](../docs/AUDIT-2026-10-15-CODE-REVIEW.md)。
+QQ / 抖音共用一个运行时类（类扩展中 111 个 `@property`）；QQ / 微信通知身份 Envelope / Material 成对实现（8 行窗口重复 131 / 116 处）；通知会话逻辑落在 `SmallWindow/Interaction/MFNotificationSmallWindowController`；每条 QQ / 微信通知都会登记一次身份挑战并排队未读解析（App 未运行时在挑战有效期内反复重试）；QQ / 抖音的 live 发布两份（425 照 QQ 写了抖音的）；假名密钥三份实现（QQ、微信各一份，通用 `MFQuickReplyPseudonymKeyMaterial` 只有抖音在用）——见 [审查 §6–§7](../docs/AUDIT-2026-10-16-CODE-REVIEW.md)。
+
+## 名字与职责
+
+名字带 Probe 的类多数是生产组件：`MFWeChatSessionInventoryProbe`（微信会话清单）、`MFWeChatUnreadEventProbe`（未读）、`MFWeChatQuickReplyProbe`（微信入口）、`MF{QQ,WeChat}NotificationServiceIdentityProbe` 与 `MFQQNotificationServiceProtobufProbe`（通知扩展写信封）、`MFQuickReplyRuntimeValueProbe`（取值策略）——删了功能就断。真正的开发期取证只有 `MFPlatformConversationABIDiagnosticProbe`（428 起只在详细模式运行）与 `MFQQRemoteNotificationRoutePassiveProbe`（其 `isBasicRouteInstalled` 被 QQ 路由就绪判断读取）。`MFAppShortcutPerformer` 与会话无关：它在 QQ 进程里执行“更多”面板“收付款”的快捷操作，并引用 `SmallWindow/Interaction/MFSmallWindowFunctionCatalog.h`（审查 D13）。

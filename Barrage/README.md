@@ -1,6 +1,6 @@
 # Barrage
 
-更新：2026-10-15（基线 `0.8.8-404`）。把微信、QQ、抖音、抖音极速版的通知，以弹幕形式绘制在当前全屏横屏 App 的窗口上。
+更新：2026-10-16（基线 `0.8.8-429`）。把微信、QQ、抖音、抖音极速版的通知，以弹幕形式绘制在当前全屏横屏 App 的窗口上。
 
 ```text
 SpringBoard  BBServer publishBulletin（Tweak.xm hook）
@@ -26,14 +26,14 @@ App          MFForegroundBarrageClient 拉取 → 检查前台活跃 + SpringBoa
 | `MFBarrageSpringBoardPipeline` | SpringBoard 端管线：过滤、读取 section 预览许可（私有 ABI，按类型编码逐个校验三套 selector 与三个 ivar）、合成、洪峰准入与汇总发布、为点按保留通知；`Tweak.xm` 只调 `start`、`setOpenHandler:` 与 `handlePublishedBulletin:server:destinations:` |
 | `MFNotificationEvent` | 事件值对象：SpringBoard 合成的 `displayLine` 与录屏用 `privateLine`；不含标题和正文 |
 | `MFBarrageEventBridge` | 对 `MFInterprocessBridgeCore` 的弹幕封装；**也负责启动 SpringBoard 全局 IPC 服务** |
-| `MFForegroundBarrageClient` | App 端接收与资格判断 |
+| `MFForegroundBarrageClient` | App 端接收与资格判断；在每个非 Apple App 启动，不看 `BarrageEnabled`（审查 B9） |
 | `MFBarrageController` | 队列、轨道（1–3）、速度、颜色、截断、绘制 |
 | `MFBarrageGeometry` | 轨道与动画几何（纯 C） |
 | `MFAppSceneStatePublisher` | **与弹幕无关**：App → SpringBoard 的 Scene / 几何 / 内容布局上报，供小窗使用 |
 
 点按弹幕：App 端 `MFBarrageController` 命中滚动文字 → `MFBarrageEventBridge requestOpenForEventIdentifier:sectionIdentifier:`（IPC 消息 8，只带事件 id / 来源 / 自身 bundle）→ SpringBoard 校验弹幕资格 → `MFBarrageSpringBoardPipeline` 从保留表（64 条、120 秒）取回通知 → `Tweak.xm` 接到 `MFNotificationSmallWindowController openBarrageBulletin:…`，打开轻量小窗并定位会话。
 
-设置键与规则见 [BUSINESS-CONTRACTS §7](../docs/BUSINESS-CONTRACTS.md)。已知问题（[审查](../docs/AUDIT-2026-10-15-CODE-REVIEW.md) R17）：最大字数在 SpringBoard 合成时截断一次，App 绘制前按同一设置再截断一次。点按开窗受 `BarrageTapOpenEnabled` 控制（默认开）：关闭时 App 端覆盖层不命中任何触摸，SpringBoard 也忽略在途请求。
+设置键与规则见 [BUSINESS-CONTRACTS §7](../docs/BUSINESS-CONTRACTS.md)。已知问题（[审查](../docs/AUDIT-2026-10-16-CODE-REVIEW.md) R17）：最大字数在 SpringBoard 合成时截断一次，App 绘制前按同一设置再截断一次。点按开窗受 `BarrageTapOpenEnabled` 控制（默认开）：关闭时 App 端覆盖层不命中任何触摸，SpringBoard 也忽略在途请求。
 
 ```sh
 sh tests/MFBarrageComposerTests.sh

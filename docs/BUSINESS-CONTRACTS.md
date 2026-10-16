@@ -1,6 +1,6 @@
 # MeiFlow 业务行为（按代码核对）
 
-核对日期：2026-10-15，基线 `0.8.8-404`。本文描述代码**实际**提供的用户能力、规则和限制。与产品预期不一致的地方在每节末尾标“偏差”，编号对应 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) §8。
+核对日期：2026-10-16，基线 `0.8.8-429`。本文描述代码**实际**提供的用户能力、规则和限制。与产品预期不一致的地方在每节末尾标“偏差”，编号对应 [2026-10-16 审查](AUDIT-2026-10-16-CODE-REVIEW.md) §8。
 
 ## 1. 适用范围
 
@@ -43,7 +43,7 @@
 | `BarrageMaximumCharacters` | 无界面 | 80（20–160） | SpringBoard 合成与 App 绘制各截断一次 | — |
 | `BarrageMaximumWidthRatio` | 无界面 | 0.68（0.35–0.80） | App | — |
 | `DiagnosticsVerboseLogging` | 诊断日志 › 详细诊断日志 | 关（逐帧轨迹与证据日志只在开启时输出；决策级日志不受影响） | 各进程 `Runtime/MFVerboseLogging.h`（缓存，`preferences.changed` 时重读） | 立即 |
-| `SmallWindowEnabled` | 小窗 › 启用小窗 | 开 | SmallWindowService（16 处检查） | 立即；关闭时关掉全部小窗 |
+| `SmallWindowEnabled` | 小窗 › 启用小窗 | 开 | SmallWindowService、Launcher、通知开窗、全屏缩小识别器 | 立即；关闭时关掉全部小窗 |
 | `FloatingOrbEnabled` | 小窗 › 横屏图标显示配置 › 显示横屏图标 | 开 | Launcher | 立即 |
 | （按钮）更换图标 / 恢复默认小熊猫 | 小窗 › 横屏图标显示配置 | 小熊猫 | Launcher 悬浮球图片（`MFLauncherOrbImageStore`） | 立即（Darwin `com.xcode.meiflow.launcher-orb-image.changed`） |
 | `EdgeGestureEnabled` | 小窗 › 竖屏左右下角入口 | 开 | Launcher | 立即 |
@@ -55,7 +55,7 @@
 
 设置页根页六组：弹幕通知、小窗、头像 Dock（会话黑名单 ›）、恢复与重置（恢复横屏默认横向位置、重置所有设置）、诊断日志（采集开关、报告、状态、详细诊断日志）、版本脚注。
 
-偏差：下沉键盘关闭时 App 内 hook 仍安装（B9）。
+偏差：下沉键盘关闭时 App 内键盘 hook 仍安装，弹幕关闭时每个非 Apple App 仍启动弹幕客户端（B9）；诊断采集关闭时每个第三方 App 仍装生命周期诊断 hook 并经 IPC 上报（B15，见 §12）。
 
 ## 4. 小窗
 
@@ -104,11 +104,13 @@
 - **排序**：先去掉黑名单 → 最多 1 个固定项置顶 → 其余保持 App 原生顺序并去重；未读不参与排序，点击次数不记录（429 起）。可见 5 个，可横向滚动。
 - **点击**：发命令让原 App 导航到该会话，等待 App ACK；SpringBoard 只负责小窗与命令，不代发消息。
 - **手势**：长按头像 3 秒 = 固定到首位（替换已有固定项），再次长按取消；向 Dock 外侧拖动头像并确认 = 加入黑名单。
-- **黑名单管理**：设置 › 会话黑名单，按平台列出，可单独或全部恢复；按各 App 自持假名密钥（keyID）绑定，换账号不串用；抖音 425 起同样按假名（此前按 opaque handle，旧条目清空不迁移；429 起 SpringBoard 启动时删除这些旧键）。
+- **黑名单管理**：设置 › 会话黑名单，按平台列出，可单独或全部恢复；按各 App 自持假名密钥（keyID）绑定，换账号不串用；抖音 425 起同样按假名（此前按 opaque handle，旧条目清空不迁移；429 起 SpringBoard 启动时删除这些旧键）。被隐藏会话的名字与头像经 SpringBoard 会话端口实时取得，App 未运行时显示“会话资料未就绪”。
 - **未读**：来自 App 内未读事件，以及 SpringBoard 收到新通知时的标记。
 - **同步状态**：新的 App 进程代际完成重绑前，Dock 保留旧头像但不可点。
 
 已解决：`activationCount`（B6）与抖音明文 Store（B3）在 429 全链路删除；设备上 429 前留下的 `MeiFlowQuickReplySpringBoard/` 目录与按句柄的固定 / 黑名单键由 SpringBoard 启动时删除。
+
+偏差：设置页的预览客户端只配置了 QQ / 微信端口，抖音的 libSandy profile 也不允许设置 App 连接，抖音黑名单页永远只显示“会话资料未就绪”（恢复可用；B16，425 起）。
 
 ## 6. 通知下拉开小窗
 
@@ -159,19 +161,22 @@
 - 报告列表、导出（分块读取后在设置侧生成 ZIP64）、删除都在设置页完成。
 - 无时长 / 字节 / 数量配额，不自动删除，不自动上传，不录屏录音。原始日志可能包含其他 App 的个人信息，分享前需要用户自行检查。
 - 服务以 root 常驻（`KeepAlive`），未开启采集时空转。
+- 与采集无关、一直运行的诊断：每个第三方 App 装相机 start/stop 与 openURL hook、监听 12 种生命周期 / 相机通知并把窗口快照写进日志、经全局 IPC（消息 6）发给 SpringBoard；SpringBoard 每次启动写一份私有类清单 `com.xcode.meiflow.presentation-abi.plist`，并在每次前台显示变化时运行方向取证。
 
-偏差：无上限采集缺少提醒、服务常驻（B5）。
+偏差：无上限采集缺少提醒、服务常驻（B5）；上一条的常开诊断不受采集开关或“详细诊断日志”控制（B15）。
 
 ## 13. 本地数据与隐私
 
 | 数据 | 存放 | 含个人信息 |
 | --- | --- | --- |
 | 设置、小窗位置、快捷栏 | CFPreferences `com.xcode.meiflow` | 否 |
-| 三平台 Dock 偏好 | 假名偏好（按 keyID） | 仅假名。抖音的假名密钥在抖音自己的容器中（`MeiFlowQuickReplyIdentity/douyin-pseudonym-material-v1.bin`） |
+| 三平台 Dock 偏好 | 假名偏好（按 keyID） | 仅假名。各 App 的假名密钥在自己的容器中（`MeiFlowQuickReplyIdentity/{qq,wechat,douyin}-pseudonym-material-v1.bin`） |
 | 抖音会话缓存（SpringBoard） | 无。429 前的 `MeiFlowQuickReplySpringBoard/sessions-douyin-v1.plist` 由 SpringBoard 启动时删除 | — |
 | 抖音会话清单（抖音容器内） | 抖音容器 `Library/Application Support/MeiFlowQuickReplyIdentity/douyin-inventory-v1.plist` | 是：会话 ID、昵称、头像、未读，只在抖音进程内读写（426 起）；“重置所有设置”删除 |
 | 通知身份信封 | QQ / 微信 App Group | 加密信封 |
 | 小窗操作报告 | `com.xcode.meiflow.production-*.plist` | bundle id 与状态，无聊天内容 |
 | 诊断报告 | `Logs/MeiFlowDiagnostics` | 可能含任意进程日志 |
+| 私有类清单 | `/var/mobile/Library/Preferences/com.xcode.meiflow.presentation-abi.plist`（每次 SpringBoard 启动写） | 否 |
+| App 生命周期诊断 | 只进系统日志（窗口类名、尺寸、场景状态） | 否；不含页面内容 |
 | 弹幕 | 不落盘；跨进程只传合成后的一行 | 视显示格式而定 |
 | 横屏悬浮球自定义图标 | `/var/mobile/Library/Preferences/com.xcode.meiflow.launcher-orb.{png,gif}`（设置页选图后缩到 174 px；静态图存 png，gif 保留动画、最多 48 帧；“重置所有设置”会删除） | 用户自选图片 |

@@ -1,6 +1,6 @@
 # MeiFlow 开发计划
 
-更新：2026-10-16，基线 `0.8.8-429`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) 的新发现。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
+更新：2026-10-16，基线 `0.8.8-429`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 2026-10-15、[2026-10-16 审查](AUDIT-2026-10-16-CODE-REVIEW.md) 的发现（下表“来源”里的 D / R / B / F 编号指 2026-10-16 审查）。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
 
 ## 当前状态
 
@@ -52,17 +52,24 @@
 | P0 | 横屏轻量小窗验收（弹幕点按开窗依赖它） | 产品决定 2026-10-14 | 横屏全屏 App 中打开、拖动、缩放、Dock、关闭全部正常 |
 | P1 | 下拉进会话已由用户在 416 确认；继续观察抖音与冷启动的长尾情况（新消息到达瞬间下拉） | 设备 2026-10-15 | 日志 `wechat-local-notification-identity event=add-request envelopeAttached=1`，下拉时 `tokens=1`、`resolverMatched=1`；冷 / 热各连续 5 次进入会话 |
 | P1 | 弹幕：在“显示预览 = 从不”的 App 上确认只显示应用名 | 387–390 | 日志 `previewAllowed=0`，屏上为“App · 新消息” |
-| P2 | 阶段 B 测试改造：101 个文本切片测试改为链接真实编译单元；67 个 grep 测试只留护栏；测试名与 reason 去掉候选号 | 审查 §9-B | 每个测试标注层级；`run.sh` 覆盖全部保留脚本 |
-| P2 | 日志门继续收口：403 已把 49 处逐帧 / 证据日志改为 `MFVerboseLog`，428 又把接口普查与形状取证改为只在详细模式运行；常开 `NSLog` 还有约 650 处（含相机、IPC、每次打开应用的 JSON 日志） | 审查 B10 | 默认配置下诊断采集中 MeiFlow 行数明显下降，决策级事件保留 |
+| P1 | 抖音黑名单预览：设置页预览客户端加抖音端口与 profile，`MeiFlowQuickReplyDouyin.plist` 的 `AllowedProcesses` 加 `com.apple.Preferences`；补“预览客户端三平台配置齐全且与 profile 一致”的测试 | 审查 B16 / F1（425 起） | 设置 › 会话黑名单 › 抖音：被隐藏的会话显示名字与头像，单个 / 全部恢复照常 |
+| P2 | 取证代码分家：方向权威探针、启动布局探针、`presentation-abi.plist` 快照、App 内生命周期诊断（相机 / openURL hook、12 种通知、IPC 6）只在“详细诊断日志”打开时启动；`MFQQRemoteNotificationRoutePassiveProbe` 中被 QQ 路由就绪读取的部分先拆到生产类 | 审查 D12、B15 | 详细日志关闭时：第三方 App 不装诊断 hook、不发 IPC 6；SpringBoard 不写 `presentation-abi.plist`、不出现 `orientation-authority` 等取证行；功能不变 |
+| P2 | 删除死代码：通知激活的非挑战分支、`MFQuickSessionDockUsesPlatformActivationTransport` | 审查 F2、F3 | 完整离线测试 |
+| P2 | 测试改造：83 个“先切源码文本再编译”的测试改为链接真实编译单元；106 个文本检查只留“禁止回退”护栏；测试名与 reason 去掉候选号 | 审查 §10 阶段 3、D11 | 每个测试标注层级；`run.sh` 覆盖全部保留脚本 |
+| P2 | 日志门继续收口：主 dylib 常开 `NSLog` 674 处，取证行进 `MFVerboseLog`，决策级保留 | 审查 B10 | 默认配置下诊断采集中 MeiFlow 行数明显下降 |
 | P2 | Router `detachWorker:` 在 Router 先释放时的引用环；retained map 带身份的 take / remove 接口 | 2026-09-23 ARCH353 审查 A05 / A06（`git show 7f9e8e8:docs/AUDIT-2026-09-23-ARCH353.md`） | Router 先释放、同 bundle 重注册、迟到 close、WorkspaceFull retained 均有用例 |
-| P3 | 拆 `MFSmallWindowEnvironment` 为系统适配 / 偏好 / 遮挡状态 | 审查 D2 | 只移动不改逻辑；Scene / Presentation / Core / Interaction 不再 import `Service/` |
-| P3 | worker 模式独立为 `MFSmallWindowBundleSession`，删除 `routerMode` / facade；Router 改命令接口；SessionRecord 不再持有运行时对象 | 审查 D1 | 每迁移一类事务一个包；三条回归路径 |
-| P3 | Full → Mini 过渡对象化（一个对象拥有 InteractiveShrink / Takeover / Continuation / Curtain 的单次生命周期） | 审查 D9 | 全屏 ↔ 浮窗验收矩阵不回归 |
-| P3 | Runtime IPC handler 注册 + `MFRuntimeServer`；单一 Workspace hook 多处订阅 | 审查 D4、R5 | 消息域互不引用静态状态 |
-| P4 | QuickReply：`MFConversationRouting` 协议收回通知会话逻辑（424 已先把三个入口的查找收成 `MFNotificationConversationLookup`；425 抖音已迁 live-v2 + 假名，426 冷启动完整 Dock，429 删除 records 协议、Store、按句柄偏好与 `activationCount`）；QQ / 抖音适配器拆类；合并 QQ / 微信身份公共实现 | 审查 D3、D6、R4、R6、R7 | 三平台 Dock、通知下拉、黑名单回归 |
-| P5 | Dock 空态：同步中 / 暂不支持此版本 / 无会话 / 全部已隐藏 / 同步超时；App → SpringBoard 的能力上报 | 2026-10-12 规划 | 用户提示与实际状态一致 |
+| P3 | QQ / 抖音共享 live 发布器（revision、在途合并、映射记忆、过期应答丢弃），随后 `MFPlatformQuickReplyRuntime` 按平台拆成两个适配器 | 审查 R19、D6 | QQ / 抖音 Dock、通知下拉、弹幕点按、未读回归 |
+| P3 | 假名密钥统一：QQ / 微信改用 `MFQuickReplyPseudonymKeyMaterial`，沿用现有文件与格式，keyID 不变 | 审查 R20、R4d | 升级后已有固定 / 黑名单仍生效 |
+| P3 | 通知身份信封统一：QQ / 微信 Envelope、Material、DisplayCapabilityRegistry 平台参数化 | 审查 R4a–c、R21 | 两平台下拉、弹幕点按、后台未读回归 |
+| P3 | 生产组件按职责改名（`MFWeChatSessionInventoryProbe` 等）；`MFAppShortcutPerformer` 与功能目录共享的请求名挪到中立位置，去掉 QuickReply → SmallWindow 的反向边 | 审查 D12、D13 | 只改名 / 搬移，完整离线测试 |
+| P4 | 通知模块独立：`MFNotificationSmallWindowController`、`MFNotificationConversationLookup`、`MFNotificationBannerDismissal`、通知对象图遍历移出 `SmallWindow/Interaction`，SmallWindow 只经协议提供开窗 | 审查 D3 | 三平台下拉、弹幕点按、后台未读回归 |
+| P4 | 拆 `MFSmallWindowEnvironment` 为系统适配 / 偏好 / 遮挡状态 | 审查 D2 | 只移动不改逻辑；Scene / Presentation / Core / Interaction 不再 import `Service/` |
+| P4 | worker 模式独立为 `MFSmallWindowBundleSession`，删除 `routerMode` / facade / Dock 绑定回退分支；Router 改命令接口；SessionRecord 不再持有运行时对象 | 审查 D1、R12 | 每迁移一类事务一个包；三条回归路径 |
+| P4 | Full → Mini 过渡对象化（一个对象拥有 InteractiveShrink / Takeover / Continuation / Curtain 的单次生命周期） | 审查 D9 | 全屏 ↔ 浮窗验收矩阵不回归 |
+| P4 | Runtime IPC handler 注册 + `MFRuntimeServer`；单一 Workspace hook 多处订阅；统一 hook 安装与签名校验 | 审查 D4、R5、R2 | 消息域互不引用静态状态 |
 | P5 | 诊断：超过 2 小时或 1 GB 提醒并可一键停止；服务按端口按需启动 | 审查 B5 | 未采集时不常驻 |
 | P5 | 下沉键盘与弹幕客户端按开关决定是否安装 App 内 hook | 审查 B9 | 关闭时新启动的 App 不再安装键盘 hook |
+| P5 | Dock 空态：同步中 / 暂不支持此版本 / 无会话 / 全部已隐藏 / 同步超时；App → SpringBoard 的能力上报 | 2026-10-12 规划 | 用户提示与实际状态一致 |
 | P5 | 设置页状态卡（版本、系统支持、各平台连接 / 适配状态） | 2026-10-12 规划 | 失败时显示“状态不可用”，不阻塞设置页 |
 
 ## 不做

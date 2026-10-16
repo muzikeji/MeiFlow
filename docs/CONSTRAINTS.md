@@ -1,6 +1,6 @@
 # MeiFlow 长期开发约束
 
-更新日期：2026-10-15
+更新日期：2026-10-16
 适用范围：源码、配置、测试、文档、构建、设备取证、发布和 Git 操作
 
 本文只保存跨候选持续生效的规则。当前实现见 [ARCHITECTURE.md](ARCHITECTURE.md)（全屏 ↔ 浮窗的连续卡片模型见其 §6.3），当前问题见 [DEVELOPMENT.md](DEVELOPMENT.md)，失败方向见 [PITFALLS.md](PITFALLS.md)。包序号、SHA、临时目录、一次性日志时间线和旧候选状态不得写入本文。
@@ -82,7 +82,7 @@
 - Barrage 可以短暂传输通知标题/正文，但不得写入持久报告、QuickReply、黑名单或日志。
 - QuickReply 不传消息正文、URL、草稿、输入内容或原始联系人对象。
 - QQ/微信 live-v2 可以传当前显示所需的头像、昵称、stable pseudonym、ordinal、selected、unread 和 activationAvailable；原始 username/UIN/UID 不进入 SpringBoard live snapshot、设置 UI 或日志。
-- QQ/微信通知只能传平台域隔离的一次性 HMAC token、随机 challenge key 和当前 generation `clientRecordID`；challenge 不持久化，最多 24 个 token、8 个待处理对象、30 秒生命周期（403 起；冷启动的微信约 7 秒才提交窗口），原始 identity 和 token 值不得写日志。冷启动 `not-found` 只能在同 request/TTL/generation 内处理：更高 revision 必须通过服务端类型化 `notificationLookupReady` reply 驱动 App 直接 fetch；同一查询可在命令有效期内每秒重发、最多 8 次（覆盖库存未变与客户端重握手丢命令），不得跨 request、TTL 或 generation 重发。唯一正匹配转换为 activation 时，App 必须只在 ACK 精确包含 `nextCommand=activation` 后清除 lookup active request，并直接 fetch。Darwin 在两条转换中都不得成为唯一投递。`ambiguous`、无效数据、过期或 generation replacement 必须终结。
+- 三平台（微信、QQ，425 起抖音）的通知只能传平台域隔离的一次性 HMAC token、随机 challenge key 和当前 generation `clientRecordID`；challenge 不持久化，最多 24 个 token、8 个待处理对象、30 秒生命周期（403 起；冷启动的微信约 7 秒才提交窗口），原始 identity 和 token 值不得写日志。冷启动 `not-found` 只能在同 request/TTL/generation 内处理：更高 revision 必须通过服务端类型化 `notificationLookupReady` reply 驱动 App 直接 fetch；同一查询可在命令有效期内每秒重发、最多 8 次（覆盖库存未变与客户端重握手丢命令），不得跨 request、TTL 或 generation 重发。唯一正匹配转换为 activation 时，App 必须只在 ACK 精确包含 `nextCommand=activation` 后清除 lookup active request，并直接 fetch。Darwin 在两条转换中都不得成为唯一投递。`ambiguous`、无效数据、过期或 generation replacement 必须终结。
 - QQ/微信头像、昵称和当前 snapshot 不写入长期偏好；长期偏好只保存 pseudonym key ID、一个固定 pseudonym 和黑名单 pseudonym。
 - live-v2 opaque handle（微信、QQ，425 起抖音）只在当前 process generation 有效；不得作为跨重启身份。
 - 三个平台必须使用独立 endpoint、generation、nonce、pending request 和偏好 namespace。
@@ -115,7 +115,7 @@
 - 固定和黑名单一律按 pseudonym（App 自持密钥的 HMAC）保存，三平台相同；抖音 425 前按 Store handle 保存的旧条目按用户决定直接清空，不迁移；429 起 SpringBoard 启动时删除这些旧键与 `MeiFlowQuickReplySpringBoard/` 目录，代码中不再有按句柄的偏好或会话 Store。
 - Dock coordinator、通知下拉和后台通知未读必须查询同一个当前生产 transport；禁止新旧 transport split-brain。
 - QQ/微信通知必须先打开并稳定真实 SmallWindow Surface，再等待当前 `processGeneration + revision>0 + rebindComplete`；该三项只是可开始 lookup，不能把空/部分 inventory 上的 `not-found` 误当终态。通知到达时不存在的 handle 不得提前猜测或跨 generation 保存。
-- 没有当前 QQ/微信 live generation 时，后台通知未读失败关闭，不启动 App 只为制造 Dock 状态，也不回退 legacy Store。
+- 没有当前 live generation 时（三平台相同），后台通知未读失败关闭，不启动 App 只为制造 Dock 状态；429 起不再有可回退的 Store。
 - 微信路由不 reset tab/root、不程序化选择列表行、不构造聊天 controller；抖音和 QQ 也只能调用各自已验证的原生入口。
 
 ## 7. SmallWindow

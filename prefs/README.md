@@ -1,20 +1,20 @@
 # prefs（MeiFlowPrefs.bundle）
 
-更新：2026-10-15。设置 App 中的 MeiFlow 页面。
+更新：2026-10-16。设置 App 中的 MeiFlow 页面。
 
 | 文件 | 职责 |
 | --- | --- |
-| `Resources/Root.plist` | 根页六组：弹幕通知（总开关、弹幕来源 ›、显示内容、弹幕样式 ›、录屏隐藏、点按弹幕打开会话）、小窗（6 个开关，含“全屏斜划缩成迷你”）、头像 Dock（会话黑名单 ›）、恢复与重置（两个按钮）、诊断日志（含“详细诊断日志”开关）、版本脚注（键与默认值见 [BUSINESS-CONTRACTS §3](../docs/BUSINESS-CONTRACTS.md)） |
+| `Resources/Root.plist` | 根页六组：弹幕通知（总开关、弹幕来源 ›、显示内容、弹幕样式 ›、录屏隐藏、点按弹幕打开会话）、小窗（5 个开关，含“全屏斜划缩成迷你”；另有“横屏图标显示配置 ›”二级页）、头像 Dock（会话黑名单 ›）、恢复与重置（两个按钮）、诊断日志（含“详细诊断日志”开关）、版本脚注（键与默认值见 [BUSINESS-CONTRACTS §3](../docs/BUSINESS-CONTRACTS.md)） |
 | `Resources/BarrageSources.plist`、`Resources/BarrageStyle.plist` | 弹幕来源（4 个开关）与弹幕样式（轨道数、高度、滚动速度、内容颜色）二级页 |
 | `MFSettingsSubpageController` | 通用二级页：按链接条目的 `MFPlistName` 加载同名 plist |
 | `MFIntegerSliderCell` | 整数滑块：按整数取值，右侧自带足够宽的数值标签（427，弹幕高度；系统 `showValue` 标签宽度固定、显示小数会被截断） |
 | `MFRootListController` | 根页；脚注版本由 `MFCandidatePackageVersion`（control 的 Version，含构建号）替换 plist 中的 0.8.8；“重置所有设置”（发 `factory-reset.request`）、“恢复横屏默认横向位置”（写请求 `LandscapeHorizontalResetRequest` 并发通知，由 SpringBoard 执行，轮询 3 秒显示结果） |
-| `MFConversationBlacklistPlatformsController` | 三平台会话黑名单；都经 SpringBoard 会话端口拉取实时预览（抖音 425 起，此前直接读 SpringBoard 的 Store 文件） |
-| `MFQQBlacklistLivePreviewClient` | 黑名单预览客户端（名字带 QQ，实际 QQ / 微信共用） |
+| `MFConversationBlacklistPlatformsController` | 三平台会话黑名单，按假名偏好列出并恢复（429 起只有假名路径）；名字与头像经 SpringBoard 会话端口实时预览 |
+| `MFQQBlacklistLivePreviewClient` | 黑名单预览客户端（名字带 QQ，实际 QQ / 微信共用）。没有抖音的端口配置，抖音的 libSandy profile 也不允许设置 App，抖音黑名单取不到名字和头像（审查 B16） |
 | `MFDiagnosticSettingsUI`、`MFDiagnosticClientTransport` | 诊断开关、状态、报告列表、导出 |
 | `Artwork/`、`Resources/icon*.png` | 设置图标源图与 `build.sh` 渲染结果 |
 
-编译清单见 `prefs/Makefile`：6 个本目录 `.m` + 4 个 QuickReply 源文件 + 3 个 `Runtime/Diagnostics` 源文件。libSandy 加载走 `Runtime/MFSandboxProfile.h`，端口与 profile 名来自 `Runtime/MFConstants.h`。
+编译清单见 `prefs/Makefile`：9 个本目录 `.m` + 2 个 QuickReply 源文件（`MFQQBlacklistLivePreview`、`MFQuickReplyPseudonymPreferences`）+ `Runtime/MFLauncherOrbImageStore` + 3 个 `Runtime/Diagnostics` 源文件，共 15 个编译单元。libSandy 加载走 `Runtime/MFSandboxProfile.h`，端口与 profile 名来自 `Runtime/MFConstants.h`。
 
 ## 横屏悬浮球图标（417–418）
 
