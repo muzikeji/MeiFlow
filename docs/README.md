@@ -29,7 +29,7 @@ git ls-tree -r --name-only 7f9e8e8 docs/history
 
 ## 维护规则
 
-1. 改构建或运行接线 → 更新 ARCHITECTURE；改用户可见行为或设置键 → 更新 BUSINESS-CONTRACTS；出新包 → 更新 BASELINE；当前缺陷与待验收项 → DEVELOPMENT。
+1. 改构建或运行接线 → 更新 ARCHITECTURE；改用户可见行为或设置键 → 更新 BUSINESS-CONTRACTS；出新包 → `python3 scripts/bump.py <版本> [组成]` 更新 `control` 与 BASELINE 的身份行；当前缺陷与待验收项 → DEVELOPMENT。
 2. 引用代码用“文件 + 函数 / 方法名”，不写行号。
 3. 文中的数量必须能用 BASELINE 或审查报告 §11 的命令复算。
 4. 测试要标明层级：编译并执行真实代码 / 自建模型 / 源码文本检查。

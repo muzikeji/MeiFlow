@@ -48,6 +48,7 @@
 ```sh
 python3 tools/audit_current_architecture.py   # 编译集合与依赖闭包统计
 sh tests/run.sh                               # 离线测试（约 5–7 分钟）
+python3 scripts/bump.py 0.8.8-430 '<组成>'     # 改 control 版本并刷新 BASELINE 的 source SHA（组成可省略）
 sh build.sh FINALPACKAGE=1                    # 隔离目录构建并打包到 packages/
 ```
 
