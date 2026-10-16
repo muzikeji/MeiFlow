@@ -3,7 +3,6 @@
 /* CONSTANTS */
 static BOOL writeSucceeds;
 static NSUInteger writes;
-static NSString *writeBundle;
 @interface MFQuickReplyPseudonymPreferences:NSObject
 @property(copy) NSString *keyID;
 - (NSString *)boundPseudonymKeyID;
@@ -16,14 +15,12 @@ static NSString *writeBundle;
 - (BOOL)removeBlacklistedPseudonym:(NSData *)pseudonym keyID:(NSString *)keyID{assert(pseudonym.length==32);return [self clearBlacklistedPseudonymsForKeyID:keyID];}
 @end
 static MFQuickReplyPseudonymPreferences *preferences;
+// All three platforms keep the blacklist by pseudonym (Douyin since 425; the
+// per-handle path is gone since 429).
 static MFQuickReplyPseudonymPreferences *MFQuickReplyPseudonymPreferencesForBundleIdentifier(NSString *bundle){
- if([bundle isEqual:@"com.ss.iphone.ugc.Aweme"])return nil;
- assert([bundle isEqual:@"com.tencent.xin"]||[bundle isEqual:@"com.tencent.mqq"]);return preferences;
+ assert([bundle isEqual:@"com.tencent.xin"]||[bundle isEqual:@"com.tencent.mqq"]||[bundle isEqual:@"com.ss.iphone.ugc.Aweme"]);return preferences;
 }
 static BOOL MFQuickReplyStablePseudonymIsValid(id value){return [value isKindOfClass:NSData.class] && [value length]==32;}
-static BOOL MFQuickReplyDockPersistentHandleIsValid(id value){return [value isKindOfClass:NSString.class] && [value length]==36;}
-static BOOL MFQuickReplyDockClearBlacklistedHandlesForBundleIdentifier(NSString *bundle){writeBundle=bundle;writes++;return writeSucceeds;}
-static BOOL MFQuickReplyDockRemoveBlacklistedHandleForBundleIdentifier(NSString *handle,NSString *bundle){assert(handle.length==36);return MFQuickReplyDockClearBlacklistedHandlesForBundleIdentifier(bundle);}
 enum{UIAlertControllerStyleAlert,UIAlertActionStyleDefault};
 @interface UIAlertAction:NSObject
 + (instancetype)actionWithTitle:(NSString *)title style:(NSInteger)style handler:(void(^)(UIAlertAction *))handler;
@@ -78,12 +75,12 @@ enum{UIAlertControllerStyleAlert,UIAlertActionStyleDefault};
 /* SELECTION */
 @end
 int main(int argc,const char **argv){@autoreleasepool{
- assert(argc==2);NSString *mode=@(argv[1]);BOOL legacy=[mode hasPrefix:@"douyin"],all=[mode containsString:@"-all-"],missing=[mode hasSuffix:@"missing-key"];
+ assert(argc==2);NSString *mode=@(argv[1]);BOOL all=[mode containsString:@"-all-"],missing=[mode hasSuffix:@"missing-key"];
  writeSucceeds=[mode hasSuffix:@"success"];preferences=[MFQuickReplyPseudonymPreferences new];preferences.keyID=missing?nil:NSUUID.UUID.UUIDString;
- NSString *bundle=legacy?@"com.ss.iphone.ugc.Aweme":([mode hasPrefix:@"qq"]?@"com.tencent.mqq":@"com.tencent.xin");
+ NSString *bundle=[mode hasPrefix:@"douyin"]?@"com.ss.iphone.ugc.Aweme":([mode hasPrefix:@"qq"]?@"com.tencent.mqq":@"com.tencent.xin");
  Controller*c=[Controller new];c.specifier=[PSSpecifier new];c.specifier.properties=@{MFConversationBlacklistPlatformBundleProperty:bundle};
  NSData *target=[NSMutableData dataWithLength:32];NSMutableData *other=[NSMutableData dataWithLength:32];((uint8_t *)other.mutableBytes)[0]=1;
- c.row=[PSSpecifier new];c.row.properties=@{MFConversationBlacklistRestoreAllProperty:@(all),MFConversationBlacklistHandleProperty:NSUUID.UUID.UUIDString,MFConversationBlacklistPseudonymProperty:target};
+ c.row=[PSSpecifier new];c.row.properties=@{MFConversationBlacklistRestoreAllProperty:@(all),MFConversationBlacklistPseudonymProperty:target};
  NSArray *preview=@[@{@"stableSessionPseudonym":target},@{@"stableSessionPseudonym":other}];c.livePreviewItems=preview;NSArray *specifiers=@[c.row];c->_specifiers=specifiers;
  UITableView *table=[UITableView new];[c tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathWithIndex:0]];
  assert(table.deselections==1 && writes==(missing?0u:1u));
@@ -94,8 +91,7 @@ int main(int argc,const char **argv){@autoreleasepool{
       "a reported failed restore must preserve the current preview instead of following success cleanup");
  }else{
   assert(c.alerts==0 && c.reloads==1);
-  if(!legacy)assert(c.livePreviewItems.count==(all?0u:1u));
+  assert(c.livePreviewItems.count==(all?0u:1u));
  }
- if(legacy)assert([writeBundle isEqual:bundle]);
  printf("PASS blacklist restore interaction %s\n",mode.UTF8String);
 }}

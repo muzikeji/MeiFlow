@@ -2,11 +2,6 @@
 
 #import "../QuickReply/MFQuickSessionDockInteractionPolicy.h"
 
-extern NSString * _Nullable MFQuickSessionDockNextPinnedHandle(
-    NSString * _Nullable currentPinnedHandle,
-    NSString *requestedHandle
-);
-
 extern NSString * _Nullable MFQuickSessionDockSelectionAfterCompletion(
     BOOL liveDisplayChannel,
     BOOL acknowledged,
@@ -81,13 +76,6 @@ int main(void) {
                      YES, YES, handleB, nil),
                  @"only an authoritative exact pending-target selection may "
                   "move the blue ring before activation ACK");
-        MFAssert([[MFQuickSessionDockNextPinnedHandle(nil, handleA)
-                    uppercaseString] isEqualToString:handleA] &&
-                 [MFQuickSessionDockNextPinnedHandle(handleA, handleA)
-                    length] == 0 &&
-                 [MFQuickSessionDockNextPinnedHandle(handleA, handleB)
-                    isEqualToString:handleB],
-                 @"legacy pin interaction is not the same toggle contract as QQ live-v2");
         MFAssert([MFQuickSessionDockSelectionAfterCompletion(
                         YES, YES, YES, handleB, handleA, YES)
                     isEqualToString:handleA] &&

@@ -34,8 +34,6 @@ cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
  "$MF_ROOT/QuickReply/MFQuickReplyPlatform.m" \
  "$MF_ROOT/QuickReply/MFQuickReplyLiveDisplayState.m" \
  "$MF_ROOT/QuickReply/MFQQBlacklistLivePreview.m" \
- "$MF_ROOT/QuickReply/MFPlatformQuickReplyTransport.m" \
- "$MF_ROOT/QuickReply/MFQuickReplyDockPreferences.m" \
- "$MF_ROOT/QuickReply/MFQuickReplySpringBoardStore.m" -o "$MF_TMP/test"
+ "$MF_ROOT/QuickReply/MFPlatformQuickReplyTransport.m" -o "$MF_TMP/test"
 if [ "$#" -eq 0 ]; then set -- detach replace stale issued stale-callback detached-callback rebound-callback notification-selection notification-waiting-revision detach-during-publish replace-during-publish blacklist-during-publish hidden-during-publish alert-current alert-rebound new-selection-during-publish preferences-revoked preferences-issued preferences-unrelated owner-external-unissued owner-external-issued owner-destroyed-unissued owner-destroyed-issued; fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done

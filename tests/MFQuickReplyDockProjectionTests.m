@@ -1,6 +1,5 @@
 #import <Foundation/Foundation.h>
 
-#import "../QuickReply/MFInProcessConversationRegistry.h"
 #import "../QuickReply/MFQuickReplyDockProjectionPolicy.h"
 
 static void MFAssert(BOOL condition, NSString *message) {
@@ -8,18 +7,6 @@ static void MFAssert(BOOL condition, NSString *message) {
         NSLog(@"MFQuickReplyDockProjectionTests failed: %@", message);
         exit(1);
     }
-}
-
-static NSDictionary<NSString *, id> *MFTransportItem(
-    NSString *handle,
-    uint64_t activationCount,
-    uint64_t firstObservedSequence
-) {
-    return @{
-        @"opaqueHandle": handle,
-        @"activationCount": @(activationCount),
-        @"firstObservedSequence": @(firstObservedSequence)
-    };
 }
 
 static NSArray<NSString *> *MFTransportHandles(
@@ -31,50 +18,6 @@ static NSArray<NSString *> *MFTransportHandles(
         [handles addObject:item[@"opaqueHandle"]];
     }
     return [handles copy];
-}
-
-static void MFTestProductionTransportProjection(void) {
-    NSArray<NSDictionary<NSString *, id> *> *items = @[
-        MFTransportItem(@"native-a", 1, 1),
-        MFTransportItem(@"native-b", 8, 2),
-        MFTransportItem(@"native-c", 6, 3),
-        MFTransportItem(@"native-d", 4, 4),
-        MFTransportItem(@"native-e", 2, 5),
-        MFTransportItem(@"native-b", 99, 6)
-    ];
-    NSArray<NSString *> *projected = MFTransportHandles(
-        MFQuickReplyProjectTransportDockItems(
-            items,
-            @"native-d",
-            [NSSet setWithObject:@"native-e"]
-        )
-    );
-    MFAssert([projected isEqualToArray:@[
-        @"native-d", @"native-a", @"native-b", @"native-c"
-    ]], @"legacy frequent preference must not reorder the platform-native sequence after the pin");
-
-    projected = MFTransportHandles(
-        MFQuickReplyProjectTransportDockItems(
-            items,
-            nil,
-            [NSSet setWithObject:@"native-e"]
-        )
-    );
-    MFAssert([projected isEqualToArray:@[
-        @"native-a", @"native-b", @"native-c", @"native-d"
-    ]], @"disabling frequent ranking must preserve filtered native order");
-
-    NSArray<NSDictionary<NSString *, id> *> *zeroAndTieItems = @[
-        MFTransportItem(@"native-z", 0, 99),
-        MFTransportItem(@"native-y", 3, 80),
-        MFTransportItem(@"native-x", 3, 1),
-        MFTransportItem(@"native-w", 0, 2)
-    ];
-    projected = MFTransportHandles(MFQuickReplyProjectTransportDockItems(
-        zeroAndTieItems, nil, [NSSet set]));
-    MFAssert([projected isEqualToArray:@[
-        @"native-z", @"native-y", @"native-x", @"native-w"
-    ]], @"activation counts must never change the platform-native order");
 }
 
 static NSData *MFStablePseudonym(uint8_t byte) {
@@ -130,7 +73,6 @@ int main(void) {
     @autoreleasepool {
         MFAssert(MFQuickReplyDockMaximumPinnedSlotCount == 1,
                  @"projection must allow one optional pin");
-        MFTestProductionTransportProjection();
         MFTestPseudonymousLiveProjection();
         NSLog(@"MFQuickReplyDockProjectionTests passed");
     }

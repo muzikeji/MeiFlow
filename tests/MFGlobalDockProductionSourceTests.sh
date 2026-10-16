@@ -118,12 +118,12 @@ require "$MF_TRANSPORT" 'MFPlatformQuickReplyUnreadMessageID = 104' \
     'platform unread delta message is missing'
 require "$MF_HEADER" 'publishClientUnreadStateChanges:' \
     'platform handle-only client unread API is missing'
-require "$MF_HEADER" 'setSpringBoardUnreadState:' \
+require "$MF_HEADER" 'enqueueNotificationUnreadForBundleIdentifier:' \
     'platform background notification unread API is missing'
 require "$MF_TRANSPORT" 'MFPlatformNormalizeUnreadChanges' \
     'unread changes are not all-or-none normalized'
-require "$MF_TRANSPORT" 'setUnreadStatesByOpaqueHandle:states' \
-    'unread Store update is not atomic'
+require "$MF_TRANSPORT" 'state.liveUnreadOverridesByHandle[change[@"opaqueHandle"]] =' \
+    'unread changes do not reach the live snapshot overrides'
 require "$MF_TRANSPORT" 'event=no-change' \
     'same unread state still republishes snapshots'
 require "$MF_TRANSPORT" 'selectedUnreadCleared=' \
@@ -143,9 +143,11 @@ require "$MF_PLATFORM" '@"unreadCount", "q16@0:8"' \
     'Douyin unreadCount getter is missing'
 require "$MF_PLATFORM" 'publishClientUnreadStateChanges:changes' \
     'foreground model changes do not reach the handle-only transport'
-require "$MF_PLATFORM" '@"hasUnread": (session.unreadStateKnown &&' \
+# Live-v2 items (QQ and Douyin) carry the current unread bit (429: the
+# record publication is gone).
+require "$MF_PLATFORM" '@"hasUnread": session.unreadStateKnown && session.hasUnread ?' \
     'full platform snapshots discard current unread state'
-require "$MF_PLATFORM" 'session.hasUnread) ? @YES : @NO' \
+require "$MF_PLATFORM" 'session.hasUnread ? @YES : @NO' \
     'full platform snapshots do not emit a strict CFBoolean unread value'
 if grep -Fq '@"hasUnread": @(session.unreadStateKnown &&' "$MF_PLATFORM"; then
     echo 'MF global Dock production source test failed: logical AND is boxed as an integer instead of CFBoolean' >&2

@@ -102,7 +102,7 @@ Darwin 通知：`com.xcode.meiflow.barrage-event`、`…barrage-revoke.<bundle>`
 | `com.xcode.meiflow.quickreply.qq.ipc` | QQ、设置 | `MeiFlowQuickReplyQQ` | live-v2 |
 | `com.xcode.meiflow.quickreply.douyin.ipc` | 抖音 | `MeiFlowQuickReplyDouyin` | live-v2（425 起）：假名 + 昵称 + 头像，只在 SpringBoard 内存 |
 
-SpringBoard 下发命令时发 Darwin `com.xcode.meiflow.platformquickreply.command`，客户端随后拉取；服务端就绪时发 `…server-ready`。命令：会话激活、通知身份挑战解析、未读同步，均带 TTL、nonce、processGeneration 与 ACK。
+SpringBoard 下发命令时发 Darwin `com.xcode.meiflow.platformquickreply.command`，客户端随后拉取；服务端就绪时发 `…server-ready`。命令：会话激活、通知身份挑战解析、未读同步，均带 TTL、nonce、processGeneration 与 ACK。消息号 100 hello、102 拉取、103 激活 ACK、104 未读增量、105 live-v2 发布、106 黑名单预览、107 选中增量、108 通知查找 ACK；101（明文 records 整表发布）429 起不再受理。
 
 ### 4.3 诊断端口
 
@@ -122,10 +122,10 @@ SpringBoard 下发命令时发 Darwin `com.xcode.meiflow.platformquickreply.comm
 
 | 位置 | 写入方 | 内容 |
 | --- | --- | --- |
-| CFPreferences `com.xcode.meiflow` | 设置页、SpringBoard | 开关与弹幕参数、`SmallWindowGeometry.Global.*` / `SmallWindowGeometry.<bundle>.*`、`SmallWindowAppCatalog`、Dock 固定 / 黑名单（handle 版 `QuickReplyPinnedOpaqueHandle` 等，假名版 `QuickReplyPseudonymKeyID.<平台>` 等）、重置状态 |
+| CFPreferences `com.xcode.meiflow` | 设置页、SpringBoard | 开关与弹幕参数、`SmallWindowGeometry.Global.*` / `SmallWindowGeometry.<bundle>.*`、`SmallWindowAppCatalog`、Dock 固定 / 黑名单（按假名，`QuickReplyPseudonymKeyID.<平台>` 等；429 前按句柄的 `QuickReplyPinnedOpaqueHandle[.QQ/.Douyin]`、`QuickReplyDockBlacklistedOpaqueHandles[.QQ/.Douyin]` 由 SpringBoard 启动时删除）、重置状态 |
 | `/var/mobile/Library/Preferences/com.xcode.meiflow.production-report.plist`、`…production-history.plist` | `MFSmallWindowReportStore` | 小窗操作报告与历史 |
 | `/var/mobile/Library/Preferences/com.xcode.meiflow.camera-state.plist` | `MFCameraAccessState publishEntries:enabled:` | 相机 scope 副本；读取走 IPC，文件只被诊断归档收集 |
-| `…/Application Support/MeiFlowQuickReplySpringBoard/sessions-douyin-v1.plist` | `MFQuickReplySpringBoardStore` | 425 前的抖音会话明文缓存；425 起不再写入，427 删除 |
+| ~~`…/Application Support/MeiFlowQuickReplySpringBoard/`~~ | 无（429 删除 `MFQuickReplySpringBoardStore`） | 425 前的抖音会话明文缓存；SpringBoard 启动时 `MFQuickReplyRemoveRetiredSpringBoardData` 删除整个目录 |
 | 抖音容器 `…/Application Support/MeiFlowQuickReplyIdentity/douyin-inventory-v1.plist` | `MFDouyinInventoryCache`（抖音进程） | 抖音上次的会话清单，冷启动先发布；只在抖音进程内读写（426） |
 | App Group `meiflow-{qq,wechat}-notification-identity-v1.bin` | 两个通知扩展 | 通知身份信封 |
 | `/var/mobile/Library/Logs/MeiFlowDiagnostics/` | 诊断服务 | 诊断会话：原始日志、索引、状态、快照 |
@@ -262,7 +262,7 @@ SpringBoard 在小窗角色变化时发布允许的 bundle（轻量 / Mini，以
 
 - 根页 `Root.plist` + `MFRootListController`，六组：弹幕通知（总开关、弹幕来源 ›、显示内容、弹幕样式 ›、录屏 / 投屏时隐藏内容、点按弹幕打开会话）、小窗（6 个开关）、头像 Dock（会话黑名单 ›）、恢复与重置（两个按钮）、诊断日志（采集开关、报告、状态、详细诊断日志开关）、版本脚注（控制器把 plist 中的 `0.8.8` 替换为 `MFCandidatePackageVersion`）。
 - 二级页 `MFSettingsSubpageController` 按链接条目的 `MFPlistName` 加载 `BarrageSources.plist`、`BarrageStyle.plist`。
-- 黑名单页 `MFConversationBlacklistPlatformsController`：三平台都经 SpringBoard 会话端口拉取实时预览（`MFQQBlacklistLivePreviewClient`；抖音 425 起，此前直接读 SpringBoard 的 Store 文件）。
+- 黑名单页 `MFConversationBlacklistPlatformsController`：三平台都按假名偏好列出被隐藏的会话，并经 SpringBoard 会话端口拉取实时预览（`MFQQBlacklistLivePreviewClient`；抖音 425 起，按句柄的旧列表 429 删除）。
 - 详细日志：`DiagnosticsVerboseLogging`（默认关）经 `Runtime/MFVerboseLogging.h` 控制主 dylib 中 49 处 `MFVerboseLog`（逐帧轨迹、证据转储）；各进程缓存取值，`preferences.changed` 时重读。决策级 `NSLog`（主 dylib 661 处）不受影响。
 - 诊断：`MFDiagnosticSettingsUI` / `MFDiagnosticClientTransport` ↔ `meiflow-diagnostics`。开始后通过 LoggingSupport 采集全部进程统一日志，停止时排空并归档；导出在设置侧分块读取并打 ZIP64 包。无时长、字节、数量配额，不自动删除。
 
@@ -276,7 +276,7 @@ SpringBoard 在小窗角色变化时发布允许的 bundle（轻量 / Mini，以
 | SW/Interaction → QuickReply | 5 | 通知开窗控制器 |
 | SW/Service → QuickReply / Barrage | 5 / 1 | Transport、Dock；弹幕资格 |
 | QuickReply → SW/Geometry | 1 | `MFQuickSessionDockView` → `MFSmallWindowAccessoryLayout.h` |
-| prefs → QuickReply / Runtime | 5 / 9 | 直接编译 Store、偏好与预览源文件 |
-| `Tweak.xm` → Runtime / Barrage / QuickReply / SmallWindow | 11 / 4 / 7 / 4 | Barrage 只剩管线、事件桥、App 端客户端与 Scene 上报 |
+| prefs → QuickReply / Runtime | 3 / 9 | 直接编译假名偏好与预览源文件（Store 与按句柄偏好 429 删除） |
+| `Tweak.xm` → Runtime / Barrage / QuickReply / SmallWindow | 11 / 4 / 8 / 4 | Barrage 只剩管线、事件桥、App 端客户端与 Scene 上报 |
 
 SmallWindow 内部 Core、Scene、Presentation、Interaction、Service 之间存在双向引用，目录分层不对应依赖方向。评估与拆分建议见审查报告 §6、§9。

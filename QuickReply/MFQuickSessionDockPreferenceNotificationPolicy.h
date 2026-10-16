@@ -5,7 +5,7 @@
 
 typedef enum {
     MFQuickSessionDockPreferenceNotificationUnknown = 0,
-    MFQuickSessionDockPreferenceNotificationLegacy = 1,
+    // 1 was the per-handle Douyin preference notification, retired in 429.
     MFQuickSessionDockPreferenceNotificationPseudonym = 2,
 } MFQuickSessionDockPreferenceNotification;
 

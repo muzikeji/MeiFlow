@@ -100,15 +100,15 @@
 ## 5. 会话 Dock
 
 - **显示条件**：只在微信 / QQ / 抖音的**轻量**小窗旁显示；Mini、贴边、全屏过渡、冻结或横屏 Launcher 展开时隐藏。Dock 快照在小窗落位之后才应用。
-- **内容来源**：App 进程内读取原生会话列表与头像，经平台端口发布到 SpringBoard。三平台都用 live-v2（假名 + revision，只在 SpringBoard 内存中，不落盘；抖音 425 起，此前用 records 协议并由 SpringBoard 明文落盘）。Dock 只在该 App 的轻量小窗中出现，此时 App 正在运行并会重新发布，所以 SpringBoard 重启后不需要任何持久化。抖音自己先只加载约 20 个会话：426 起抖音进程把上次的会话清单（两个 ID、跳转类型、昵称、头像、未读）存在抖音自己的容器里（`MeiFlowQuickReplyIdentity/douyin-inventory-v1.plist`，0600、不进备份、绑定假名密钥、“重置所有设置”删除，从不发给 SpringBoard），冷启动时先发布这份清单，Dock 立即完整、头像可点；之后抖音每加载一页就合并进来（读不懂的单个会话跳过，不再整份放弃），只有抖音报告列表已全部加载时才移除已不存在的会话。
-- **排序**：先去掉黑名单 → 最多 1 个固定项置顶 → 其余保持 App 原生顺序并去重；未读、点击次数不参与排序。可见 5 个，可横向滚动。
+- **内容来源**：App 进程内读取原生会话列表与头像，经平台端口发布到 SpringBoard。三平台都用 live-v2（假名 + revision，只在 SpringBoard 内存中，不落盘；抖音 425 起，此前用 records 协议并由 SpringBoard 明文落盘，该协议 429 删除）。Dock 只在该 App 的轻量小窗中出现，此时 App 正在运行并会重新发布，所以 SpringBoard 重启后不需要任何持久化。抖音自己先只加载约 20 个会话：426 起抖音进程把上次的会话清单（两个 ID、跳转类型、昵称、头像、未读）存在抖音自己的容器里（`MeiFlowQuickReplyIdentity/douyin-inventory-v1.plist`，0600、不进备份、绑定假名密钥、“重置所有设置”删除，从不发给 SpringBoard），冷启动时先发布这份清单，Dock 立即完整、头像可点；之后抖音每加载一页就合并进来（读不懂的单个会话跳过，不再整份放弃），只有抖音报告列表已全部加载时才移除已不存在的会话。
+- **排序**：先去掉黑名单 → 最多 1 个固定项置顶 → 其余保持 App 原生顺序并去重；未读不参与排序，点击次数不记录（429 起）。可见 5 个，可横向滚动。
 - **点击**：发命令让原 App 导航到该会话，等待 App ACK；SpringBoard 只负责小窗与命令，不代发消息。
 - **手势**：长按头像 3 秒 = 固定到首位（替换已有固定项），再次长按取消；向 Dock 外侧拖动头像并确认 = 加入黑名单。
-- **黑名单管理**：设置 › 会话黑名单，按平台列出，可单独或全部恢复；按各 App 自持假名密钥（keyID）绑定，换账号不串用；抖音 425 起同样按假名（此前按 opaque handle，旧条目清空不迁移）。
+- **黑名单管理**：设置 › 会话黑名单，按平台列出，可单独或全部恢复；按各 App 自持假名密钥（keyID）绑定，换账号不串用；抖音 425 起同样按假名（此前按 opaque handle，旧条目清空不迁移；429 起 SpringBoard 启动时删除这些旧键）。
 - **未读**：来自 App 内未读事件，以及 SpringBoard 收到新通知时的标记。
 - **同步状态**：新的 App 进程代际完成重绑前，Dock 保留旧头像但不可点。
 
-偏差：`activationCount` 在 App、传输和抖音 Store 中都被维护但从不使用（B6，427 删除）。B3（抖音明文落盘）425 起不再写入，旧文件 427 删除。
+已解决：`activationCount`（B6）与抖音明文 Store（B3）在 429 全链路删除；设备上 429 前留下的 `MeiFlowQuickReplySpringBoard/` 目录与按句柄的固定 / 黑名单键由 SpringBoard 启动时删除。
 
 ## 6. 通知下拉开小窗
 
@@ -167,8 +167,8 @@
 | 数据 | 存放 | 含个人信息 |
 | --- | --- | --- |
 | 设置、小窗位置、快捷栏 | CFPreferences `com.xcode.meiflow` | 否 |
-| QQ / 微信 Dock 偏好 | 假名偏好（按 keyID） | 仅假名 |
-| 抖音会话缓存（SpringBoard） | `MeiFlowQuickReplySpringBoard/sessions-douyin-v1.plist` | 425 起不再写入；427 删除。抖音的假名密钥在抖音自己的容器中（`MeiFlowQuickReplyIdentity/douyin-pseudonym-material-v1.bin`） |
+| 三平台 Dock 偏好 | 假名偏好（按 keyID） | 仅假名。抖音的假名密钥在抖音自己的容器中（`MeiFlowQuickReplyIdentity/douyin-pseudonym-material-v1.bin`） |
+| 抖音会话缓存（SpringBoard） | 无。429 前的 `MeiFlowQuickReplySpringBoard/sessions-douyin-v1.plist` 由 SpringBoard 启动时删除 | — |
 | 抖音会话清单（抖音容器内） | 抖音容器 `Library/Application Support/MeiFlowQuickReplyIdentity/douyin-inventory-v1.plist` | 是：会话 ID、昵称、头像、未读，只在抖音进程内读写（426 起）；“重置所有设置”删除 |
 | 通知身份信封 | QQ / 微信 App Group | 加密信封 |
 | 小窗操作报告 | `com.xcode.meiflow.production-*.plist` | bundle id 与状态，无聊天内容 |

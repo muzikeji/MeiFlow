@@ -1,6 +1,5 @@
 #import "MFQuickSessionDockCoordinator.h"
 
-#import "MFQuickReplyDockPreferences.h"
 #import "MFQuickReplyDockProjectionPolicy.h"
 #import "MFQuickReplyLiveDisplayState.h"
 #import "MFQuickReplyPseudonymPreferences.h"
@@ -51,22 +50,6 @@ static void MFQuickSessionDockReloadPreferenceTargets(
     });
 }
 
-static void MFQuickSessionDockPreferencesDidChange(
-    CFNotificationCenterRef center,
-    void *observer,
-    CFStringRef name,
-    const void *object,
-    CFDictionaryRef userInfo
-) {
-    (void)center;
-    (void)observer;
-    (void)name;
-    (void)object;
-    (void)userInfo;
-    MFQuickSessionDockReloadPreferenceTargets(
-        MFQuickSessionDockPreferenceNotificationLegacy);
-}
-
 static void MFQuickSessionDockPseudonymPreferencesDidChange(
     CFNotificationCenterRef center,
     void *observer,
@@ -92,20 +75,12 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
         CFNotificationCenterAddObserver(
             center,
             &observerToken,
-            MFQuickSessionDockPreferencesDidChange,
-            (__bridge CFStringRef)
-                MFQuickReplyDockPreferencesChangedNotification,
-            NULL,
-            CFNotificationSuspensionBehaviorDeliverImmediately);
-        CFNotificationCenterAddObserver(
-            center,
-            &observerToken,
             MFQuickSessionDockPseudonymPreferencesDidChange,
             (__bridge CFStringRef)
                 MFQuickReplyPseudonymPreferencesChangedNotification,
             NULL,
             CFNotificationSuspensionBehaviorDeliverImmediately);
-        NSLog(@"[MeiFlow] quick-session-dock event=preference-observers-installed legacy=1 pseudonym=1 processGlobal=1 identityLogged=0");
+        NSLog(@"[MeiFlow] quick-session-dock event=preference-observers-installed pseudonym=1 processGlobal=1 identityLogged=0");
     });
 }
 
@@ -121,8 +96,6 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
 @property (nonatomic, assign) BOOL rebindingGeneration;
 @property (nonatomic, copy, nullable) NSString *selectedHandle;
 @property (nonatomic, copy, nullable) NSString *latestRemoteSelectedHandle;
-@property (nonatomic, copy, nullable) NSString *pinnedHandle;
-@property (nonatomic, copy) NSSet<NSString *> *blacklistedHandles;
 @property (nonatomic, copy, nullable) NSString *pendingHandle;
 @property (nonatomic, copy, nullable) NSString *pendingRequestIdentifier;
 @property (nonatomic, assign) BOOL remoteSelectionObservedWhilePending;
@@ -179,17 +152,6 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
         _processGeneration = @"";
         _rawItems = @[];
         _rebindingGeneration = NO;
-        _pinnedHandle =
-            MFQuickReplyDockLoadPinnedHandleForBundleIdentifier(
-                bundleIdentifier);
-        _blacklistedHandles =
-            MFQuickReplyDockLoadBlacklistedHandlesForBundleIdentifier(
-                bundleIdentifier);
-        if ([_blacklistedHandles containsObject:_pinnedHandle]) {
-            _pinnedHandle = nil;
-            MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
-                nil, bundleIdentifier);
-        }
         _blacklistedStableSessionPseudonyms = [NSSet set];
         _pseudonymPreferences =
             MFQuickReplyPseudonymPreferencesForBundleIdentifier(
@@ -309,33 +271,19 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
         });
         return;
     }
-    if (self.liveDisplayChannel) {
-        if (self.pseudonymPreferencesReady &&
-            self.pseudonymKeyID.length == 36) {
-            self.pinnedStableSessionPseudonym =
-                [self.pseudonymPreferences
-                    pinnedPseudonymForKeyID:self.pseudonymKeyID];
-            self.blacklistedStableSessionPseudonyms =
-                [self.pseudonymPreferences
-                    blacklistedPseudonymsForKeyID:self.pseudonymKeyID];
-            if ([self.blacklistedStableSessionPseudonyms
-                    containsObject:self.pinnedStableSessionPseudonym]) {
-                [self.pseudonymPreferences
-                    clearPinnedPseudonymForKeyID:self.pseudonymKeyID];
-                self.pinnedStableSessionPseudonym = nil;
-            }
-        }
-    } else {
-        self.blacklistedHandles =
-            MFQuickReplyDockLoadBlacklistedHandlesForBundleIdentifier(
-                self.bundleIdentifier);
-        self.pinnedHandle =
-            MFQuickReplyDockLoadPinnedHandleForBundleIdentifier(
-                self.bundleIdentifier);
-        if ([self.blacklistedHandles containsObject:self.pinnedHandle]) {
-            self.pinnedHandle = nil;
-            MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
-                nil, self.bundleIdentifier);
+    if (self.liveDisplayChannel && self.pseudonymPreferencesReady &&
+        self.pseudonymKeyID.length == 36) {
+        self.pinnedStableSessionPseudonym =
+            [self.pseudonymPreferences
+                pinnedPseudonymForKeyID:self.pseudonymKeyID];
+        self.blacklistedStableSessionPseudonyms =
+            [self.pseudonymPreferences
+                blacklistedPseudonymsForKeyID:self.pseudonymKeyID];
+        if ([self.blacklistedStableSessionPseudonyms
+                containsObject:self.pinnedStableSessionPseudonym]) {
+            [self.pseudonymPreferences
+                clearPinnedPseudonymForKeyID:self.pseudonymKeyID];
+            self.pinnedStableSessionPseudonym = nil;
         }
     }
     if (self.pendingRequestIdentifier.length > 0 &&
@@ -387,8 +335,6 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
     uint64_t incomingRevision = [snapshot[@"revision"] unsignedLongLongValue];
     BOOL incomingRebindComplete =
         [snapshot[@"rebindComplete"] boolValue];
-    BOOL persistedInventoryComplete =
-        [snapshot[@"persistedInventoryComplete"] boolValue];
     BOOL liveDisplayChannel = [snapshot[@"channel"]
         isEqualToString:MFQuickReplyLiveDisplayChannelIdentifier];
     NSString *incomingPseudonymKeyID =
@@ -424,7 +370,7 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
         NSData *stablePseudonym = [item[@"stableSessionPseudonym"]
             isKindOfClass:NSData.class] ?
                 item[@"stableSessionPseudonym"] : nil;
-        BOOL liveValuesValid = !liveDisplayChannel ||
+        BOOL liveValuesValid = liveDisplayChannel &&
             (selectedValue != nil && activationValue != nil &&
              ordinal != nil && stablePseudonym.length == 32 &&
              ![seenPseudonyms containsObject:stablePseudonym] &&
@@ -433,7 +379,7 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
              CFGetTypeID((__bridge CFTypeRef)activationValue) ==
                  CFBooleanGetTypeID());
         if (handle.length == 0 || handle.length > 128 ||
-            avatarData == nil || (!liveDisplayChannel && avatarData.length == 0) ||
+            avatarData == nil ||
             avatarData.length > MFQuickReplyAvatarByteLimit ||
             unreadValue == nil ||
             CFGetTypeID((__bridge CFTypeRef)unreadValue) !=
@@ -442,10 +388,8 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
             continue;
         }
         [seen addObject:handle];
-        if (liveDisplayChannel) {
-            [seenPseudonyms addObject:stablePseudonym];
-        }
-        if (liveDisplayChannel && avatarData.length == 0) {
+        [seenPseudonyms addObject:stablePseudonym];
+        if (avatarData.length == 0) {
             // The server retains this current member for notification routing.
             // Only display assets decide which members occupy visible Dock slots.
             metadataOnlyCount += 1;
@@ -457,57 +401,47 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
         }
         [accepted addObject:@{
             @"opaqueHandle": handle,
-            @"stableSessionPseudonym":
-                stablePseudonym ?: [NSData data],
+            @"stableSessionPseudonym": stablePseudonym,
             @"avatarImage": image,
-            @"activationCount": item[@"activationCount"] ?: @0,
-            @"firstObservedSequence":
-                item[@"firstObservedSequence"] ?: @0,
-            @"ordinal": ordinal ?: @0,
+            @"ordinal": ordinal,
             @"selected": @([selectedValue boolValue]),
             @"hasUnread": @([unreadValue boolValue]),
-            @"activationAvailable": liveDisplayChannel ?
-                @([activationValue boolValue]) : @YES
+            @"activationAvailable": @([activationValue boolValue])
         }];
     }
-    if (liveDisplayChannel) {
-        [accepted sortUsingComparator:^NSComparisonResult(
-            NSDictionary<NSString *, id> *left,
-            NSDictionary<NSString *, id> *right) {
-            return [left[@"ordinal"] compare:right[@"ordinal"]];
-        }];
-    }
+    [accepted sortUsingComparator:^NSComparisonResult(
+        NSDictionary<NSString *, id> *left,
+        NSDictionary<NSString *, id> *right) {
+        return [left[@"ordinal"] compare:right[@"ordinal"]];
+    }];
     // Transport hello emits revision=0/items=[] as a generation reset. The
     // first client publication may also have a positive revision while only
     // one native observation has completed. `rebindComplete` is therefore
     // necessary but not sufficient for a Dock projection. This UI boundary
-    // accepts only a fully decoded snapshot from the current client process;
-    // a positive live empty snapshot is an authoritative clear. Persisted
-    // Store values never stand in for a live projection.
-    BOOL hasCompletedObservationSnapshot = incomingRevision > 0 &&
-        incomingRebindComplete && accepted.count + metadataOnlyCount == incomingItems.count &&
-        (liveDisplayChannel || incomingItems.count > 0) &&
-        (!liveDisplayChannel || pseudonymKeyIDValid);
-    self.liveDisplayChannel = liveDisplayChannel &&
-        hasCompletedObservationSnapshot;
+    // accepts only a fully decoded live-v2 snapshot from the current client
+    // process; a positive empty one is an authoritative clear. Nothing is
+    // persisted on this side (429 removed the record Store).
+    BOOL hasCompletedObservationSnapshot = liveDisplayChannel &&
+        pseudonymKeyIDValid && incomingRevision > 0 &&
+        incomingRebindComplete &&
+        accepted.count + metadataOnlyCount == incomingItems.count;
+    self.liveDisplayChannel = hasCompletedObservationSnapshot;
     if (hasCompletedObservationSnapshot) {
         self.rawItems = [accepted copy];
         self.rebindingGeneration = NO;
-        if (liveDisplayChannel) {
-            self.pseudonymKeyID = incomingPseudonymKeyID;
-            self.pseudonymPreferencesReady =
+        self.pseudonymKeyID = incomingPseudonymKeyID;
+        self.pseudonymPreferencesReady =
+            [self.pseudonymPreferences
+                bindPseudonymKeyID:incomingPseudonymKeyID];
+        self.pinnedStableSessionPseudonym =
+            self.pseudonymPreferencesReady ?
                 [self.pseudonymPreferences
-                    bindPseudonymKeyID:incomingPseudonymKeyID];
-            self.pinnedStableSessionPseudonym =
-                self.pseudonymPreferencesReady ?
-                    [self.pseudonymPreferences
-                        pinnedPseudonymForKeyID:incomingPseudonymKeyID] : nil;
-            self.blacklistedStableSessionPseudonyms =
-                self.pseudonymPreferencesReady ?
-                    [self.pseudonymPreferences
-                        blacklistedPseudonymsForKeyID:
-                            incomingPseudonymKeyID] : [NSSet set];
-        }
+                    pinnedPseudonymForKeyID:incomingPseudonymKeyID] : nil;
+        self.blacklistedStableSessionPseudonyms =
+            self.pseudonymPreferencesReady ?
+                [self.pseudonymPreferences
+                    blacklistedPseudonymsForKeyID:
+                        incomingPseudonymKeyID] : [NSSet set];
     } else {
         // Fail visibly while the client is absent, rebinding, empty, or
         // malformed. Do not retain or bootstrap Store-backed avatar visuals.
@@ -518,22 +452,10 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
         self.remoteSelectionObservedWhilePending = NO;
         self.latestRemoteSelectedHandle = nil;
         self.selectedHandle = nil;
-        if (liveDisplayChannel) {
-            self.pseudonymKeyID = nil;
-            self.pseudonymPreferencesReady = NO;
-            self.pinnedStableSessionPseudonym = nil;
-            self.blacklistedStableSessionPseudonyms = [NSSet set];
-        }
-    }
-    // The complete persisted inventory may retire a pin that no longer exists,
-    // but it is metadata evidence only and is never rendered by this class.
-    BOOL pinRetirementEligible = persistedInventoryComplete &&
-        incomingItems.count > 0 && accepted.count == incomingItems.count;
-    if (pinRetirementEligible && self.pinnedHandle.length > 0 &&
-        ![seen containsObject:self.pinnedHandle]) {
-        self.pinnedHandle = nil;
-        MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
-            nil, self.bundleIdentifier);
+        self.pseudonymKeyID = nil;
+        self.pseudonymPreferencesReady = NO;
+        self.pinnedStableSessionPseudonym = nil;
+        self.blacklistedStableSessionPseudonyms = [NSSet set];
     }
     NSString *remoteSelected = hasCompletedObservationSnapshot
         ? [self selectedHandleInItems:accepted] : self.latestRemoteSelectedHandle;
@@ -558,7 +480,7 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
     if (confirmedPendingSelection) {
         NSLog(@"[MeiFlow] quick-session-dock event=pending-selection-confirmed earlyApplied=1 requestStillPending=1 identityLogged=0 contentCaptured=0");
     }
-    NSLog(@"[MeiFlow] quick-session-dock event=snapshot-consumed bundle=%@ revision=%llu incoming=%lu accepted=%lu authoritative=%d liveDisplay=%d pseudonymKeyIDValid=%d pseudonymPreferencesReady=%d stablePseudonymCount=%lu pinnedStablePresent=%d blacklistedStableCount=%lu generationChanged=%d rebindComplete=%d persistedInventoryComplete=%d pinRetirementEligible=%d raw=%lu projected=%lu rebinding=%d presenterAttached=%d keyIDLogged=0 stablePseudonymLogged=0 identityLogged=0 avatarBytesLogged=0",
+    NSLog(@"[MeiFlow] quick-session-dock event=snapshot-consumed bundle=%@ revision=%llu incoming=%lu accepted=%lu authoritative=%d liveDisplay=%d pseudonymKeyIDValid=%d pseudonymPreferencesReady=%d stablePseudonymCount=%lu pinnedStablePresent=%d blacklistedStableCount=%lu generationChanged=%d rebindComplete=%d raw=%lu projected=%lu rebinding=%d presenterAttached=%d keyIDLogged=0 stablePseudonymLogged=0 identityLogged=0 avatarBytesLogged=0",
           self.bundleIdentifier,
           (unsigned long long)incomingRevision,
           (unsigned long)incomingItems.count,
@@ -572,8 +494,6 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
           (unsigned long)self.blacklistedStableSessionPseudonyms.count,
           generationChanged,
           incomingRebindComplete,
-          persistedInventoryComplete,
-          pinRetirementEligible,
           (unsigned long)self.rawItems.count,
           (unsigned long)self.projectedItems.count,
           self.rebindingGeneration,
@@ -583,17 +503,13 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
 }
 
 - (NSArray<NSDictionary<NSString *, id> *> *)projectedItems {
-    if (self.liveDisplayChannel) {
-        return MFQuickReplyProjectPseudonymousLiveDockItems(
-            self.rawItems ?: @[],
-            self.pinnedStableSessionPseudonym,
-            self.blacklistedStableSessionPseudonyms ?: [NSSet set]);
+    if (!self.liveDisplayChannel) {
+        return @[];
     }
-    return MFQuickReplyProjectTransportDockItems(
+    return MFQuickReplyProjectPseudonymousLiveDockItems(
         self.rawItems ?: @[],
-        self.pinnedHandle,
-        self.blacklistedHandles ?: [NSSet set]
-    );
+        self.pinnedStableSessionPseudonym,
+        self.blacklistedStableSessionPseudonyms ?: [NSSet set]);
 }
 
 - (void)publishPresentationAnimated:(BOOL)animated {
@@ -602,13 +518,10 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
         return;
     }
     NSMutableArray<MFQuickSessionDockItem *> *items = [NSMutableArray array];
-    BOOL preferenceActionsAvailable = self.liveDisplayChannel ?
-        self.pseudonymPreferencesReady : YES;
+    BOOL preferenceActionsAvailable = self.pseudonymPreferencesReady;
     for (NSDictionary<NSString *, id> *value in [self projectedItems]) {
-        BOOL pinned = self.liveDisplayChannel ?
-            [value[@"stableSessionPseudonym"]
-                isEqual:self.pinnedStableSessionPseudonym] :
-            [value[@"opaqueHandle"] isEqualToString:self.pinnedHandle];
+        BOOL pinned = [value[@"stableSessionPseudonym"]
+            isEqual:self.pinnedStableSessionPseudonym];
         MFQuickSessionDockItem *item = [[MFQuickSessionDockItem alloc]
             initWithOpaqueSessionHandle:value[@"opaqueHandle"]
             avatarImage:value[@"avatarImage"]
@@ -635,126 +548,72 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
 
 - (BOOL)pinHandle:(NSString *)handle {
     if (!NSThread.isMainThread || handle.length == 0 ||
-        self.pendingHandle.length > 0 ||
-        (!self.liveDisplayChannel &&
-         [self.blacklistedHandles containsObject:handle])) {
+        self.pendingHandle.length > 0 || !self.liveDisplayChannel ||
+        !self.pseudonymPreferencesReady) {
         return NO;
     }
-    if (self.liveDisplayChannel) {
-        if (!self.pseudonymPreferencesReady) {
-            return NO;
-        }
-        NSData *stablePseudonym = nil;
-        for (NSDictionary<NSString *, id> *item in self.rawItems) {
-            if ([item[@"opaqueHandle"] isEqualToString:handle]) {
-                stablePseudonym = item[@"stableSessionPseudonym"];
-                break;
-            }
-        }
-        if (stablePseudonym.length != 32 ||
-            [self.blacklistedStableSessionPseudonyms
-                containsObject:stablePseudonym]) {
-            return NO;
-        }
-        BOOL pinnedAfter = NO;
-        if (![self.pseudonymPreferences
-                togglePinnedPseudonym:stablePseudonym
-                keyID:self.pseudonymKeyID
-                pinnedAfter:&pinnedAfter]) {
-            return NO;
-        }
-        self.pinnedStableSessionPseudonym = pinnedAfter ?
-            stablePseudonym : nil;
-        [self publishPresentationAnimated:YES];
-        NSLog(@"[MeiFlow] quick-session-dock event=pseudonymous-pin-mutated pinned=%d keyIDLogged=0 stablePseudonymLogged=0 identityLogged=0",
-              pinnedAfter);
-        return YES;
-    }
-    BOOL found = NO;
+    NSData *stablePseudonym = nil;
     for (NSDictionary<NSString *, id> *item in self.rawItems) {
         if ([item[@"opaqueHandle"] isEqualToString:handle]) {
-            found = YES;
+            stablePseudonym = item[@"stableSessionPseudonym"];
             break;
         }
     }
-    if (!found) {
+    if (stablePseudonym.length != 32 ||
+        [self.blacklistedStableSessionPseudonyms
+            containsObject:stablePseudonym]) {
         return NO;
     }
-    NSString *nextPinnedHandle = MFQuickSessionDockNextPinnedHandle(
-        self.pinnedHandle, handle);
-    if (!MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
-            nextPinnedHandle, self.bundleIdentifier)) return NO;
-    self.pinnedHandle = nextPinnedHandle;
+    BOOL pinnedAfter = NO;
+    if (![self.pseudonymPreferences
+            togglePinnedPseudonym:stablePseudonym
+            keyID:self.pseudonymKeyID
+            pinnedAfter:&pinnedAfter]) {
+        return NO;
+    }
+    self.pinnedStableSessionPseudonym = pinnedAfter ?
+        stablePseudonym : nil;
     [self publishPresentationAnimated:YES];
+    NSLog(@"[MeiFlow] quick-session-dock event=pseudonymous-pin-mutated pinned=%d keyIDLogged=0 stablePseudonymLogged=0 identityLogged=0",
+          pinnedAfter);
     return YES;
 }
 
 - (void)blacklistHandle:(NSString *)handle {
     if (!NSThread.isMainThread || handle.length == 0 ||
-        self.pendingHandle.length > 0 ||
-        (!self.liveDisplayChannel &&
-         (!MFQuickReplyDockPersistentHandleIsValid(handle) ||
-          [self.blacklistedHandles containsObject:handle]))) {
+        self.pendingHandle.length > 0 || !self.liveDisplayChannel ||
+        !self.pseudonymPreferencesReady) {
         return;
     }
-    if (self.liveDisplayChannel) {
-        if (!self.pseudonymPreferencesReady) {
-            return;
-        }
-        NSData *stablePseudonym = nil;
-        for (NSDictionary<NSString *, id> *item in self.rawItems) {
-            if ([item[@"opaqueHandle"] isEqualToString:handle]) {
-                stablePseudonym = item[@"stableSessionPseudonym"];
-                break;
-            }
-        }
-        if (stablePseudonym.length != 32 ||
-            ![self.pseudonymPreferences
-                addBlacklistedPseudonym:stablePseudonym
-                keyID:self.pseudonymKeyID]) {
-            return;
-        }
-        NSMutableSet<NSData *> *blacklist =
-            [self.blacklistedStableSessionPseudonyms mutableCopy];
-        [blacklist addObject:stablePseudonym];
-        self.blacklistedStableSessionPseudonyms = [blacklist copy];
-        if ([self.pinnedStableSessionPseudonym
-                isEqualToData:stablePseudonym]) {
-            [self.pseudonymPreferences
-                clearPinnedPseudonymForKeyID:self.pseudonymKeyID];
-            self.pinnedStableSessionPseudonym = nil;
-        }
-        [self publishPresentationAnimated:YES];
-        NSLog(@"[MeiFlow] quick-session-dock event=pseudonymous-blacklist-mutated blacklisted=1 keyIDLogged=0 stablePseudonymLogged=0 identityLogged=0");
-        return;
-    }
-    BOOL found = NO;
+    NSData *stablePseudonym = nil;
     for (NSDictionary<NSString *, id> *item in self.rawItems) {
         if ([item[@"opaqueHandle"] isEqualToString:handle]) {
-            found = YES;
+            stablePseudonym = item[@"stableSessionPseudonym"];
             break;
         }
     }
-    if (!found ||
-        !MFQuickReplyDockAddBlacklistedHandleForBundleIdentifier(
-            handle, self.bundleIdentifier)) {
+    if (stablePseudonym.length != 32 ||
+        ![self.pseudonymPreferences
+            addBlacklistedPseudonym:stablePseudonym
+            keyID:self.pseudonymKeyID]) {
         return;
     }
-    NSMutableSet<NSString *> *blacklisted =
-        [self.blacklistedHandles mutableCopy];
-    [blacklisted addObject:handle];
-    self.blacklistedHandles = [blacklisted copy];
-    if ([self.pinnedHandle isEqualToString:handle]) {
-        self.pinnedHandle = nil;
-        MFQuickReplyDockSavePinnedHandleForBundleIdentifier(
-            nil, self.bundleIdentifier);
+    NSMutableSet<NSData *> *blacklist =
+        [self.blacklistedStableSessionPseudonyms mutableCopy];
+    [blacklist addObject:stablePseudonym];
+    self.blacklistedStableSessionPseudonyms = [blacklist copy];
+    if ([self.pinnedStableSessionPseudonym
+            isEqualToData:stablePseudonym]) {
+        [self.pseudonymPreferences
+            clearPinnedPseudonymForKeyID:self.pseudonymKeyID];
+        self.pinnedStableSessionPseudonym = nil;
     }
     [self publishPresentationAnimated:YES];
+    NSLog(@"[MeiFlow] quick-session-dock event=pseudonymous-blacklist-mutated blacklisted=1 keyIDLogged=0 stablePseudonymLogged=0 identityLogged=0");
 }
 
 - (BOOL)isSelectionTargetAvailable:(NSString *)handle {
-    if (handle.length == 0 || (!self.liveDisplayChannel &&
-        [self.blacklistedHandles containsObject:handle])) return NO;
+    if (handle.length == 0 || !self.liveDisplayChannel) return NO;
     BOOL found = NO;
     BOOL activationAvailable = NO;
     BOOL pseudonymBlacklisted = NO;
@@ -762,9 +621,8 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
         if ([item[@"opaqueHandle"] isEqualToString:handle]) {
             found = YES;
             activationAvailable = [item[@"activationAvailable"] boolValue];
-            pseudonymBlacklisted = self.liveDisplayChannel &&
-                [self.blacklistedStableSessionPseudonyms
-                    containsObject:item[@"stableSessionPseudonym"]];
+            pseudonymBlacklisted = [self.blacklistedStableSessionPseudonyms
+                containsObject:item[@"stableSessionPseudonym"]];
             break;
         }
     }

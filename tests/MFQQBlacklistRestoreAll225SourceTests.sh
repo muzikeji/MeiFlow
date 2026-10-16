@@ -25,7 +25,11 @@ require "$MF_CONTROLLER" 'MFConversationBlacklistRestoreAllProperty' \
 require "$MF_CONTROLLER" 'clearBlacklistedPseudonymsForKeyID:' \
     'restore-all does not clear the QQ v2 blacklist'
 # Persistent data shape is covered by MFQQPseudonymousDockPreferencesTests.
-require "$MF_CONTROLLER" 'storeForPlatformBundleIdentifier:bundleIdentifier' \
-    'legacy Douyin individual restore path was removed'
+# Douyin restores by pseudonym like QQ / WeChat; the per-handle Store path is
+# gone (429).
+if grep -Fq 'storeForPlatformBundleIdentifier' "$MF_CONTROLLER" ||
+   grep -Fq 'MFQuickReplyDock' "$MF_CONTROLLER"; then
+    fail 'the retired per-handle Douyin restore path is back'
+fi
 
 echo 'MFQQBlacklistRestoreAll225 source tests passed'

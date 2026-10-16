@@ -184,9 +184,6 @@
         return;
     }
     if (changes.count == 0) return;
-    // A delta also changes the server snapshot; an older full confirmation no
-    // longer proves that a later equal full snapshot can be skipped.
-    self.lastCompletedPublicationRecords = nil;
     self.unreadDeltaInFlight = YES;
     NSDictionary<NSString *, NSNumber *> *states = [stateByIdentity copy];
     NSMutableDictionary<NSString *, NSDictionary *> *targets = [NSMutableDictionary dictionary];

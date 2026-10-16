@@ -736,12 +736,29 @@ static void MFAssertQQLiveNotificationChallengeBoundary(void) {
                  handle.length == 36 &&
                  [MFPlatformQuickReplyTransport
                      recordExistsForOpaqueHandle:handle
-                     bundleIdentifier:@"com.tencent.mqq"] &&
-                 [MFPlatformQuickReplyTransport
-                     setSpringBoardUnreadState:YES
-                     forOpaqueHandle:handle
                      bundleIdentifier:@"com.tencent.mqq"],
              @"newer live-v2 snapshot must provide the current target handle");
+    // The App's own unread delta (message 104) applies to the live snapshot;
+    // there is no Store behind it (429).
+    NSMutableDictionary *unreadRequest = [authenticated mutableCopy];
+    unreadRequest[@"op"] = @"unread-update";
+    unreadRequest[@"changes"] = @[@{@"opaqueHandle": handle, @"hasUnread": @YES}];
+    NSDictionary *unreadReply = MFDecodePlatformReply(
+        MFPlatformQQReplyForRequest(104, unreadRequest, &exception));
+    MFAssert([unreadReply[@"status"] isEqualToString:@"ok"],
+             @"a current-generation unread delta must be accepted");
+    NSMutableDictionary *unknownUnread = [unreadRequest mutableCopy];
+    unknownUnread[@"changes"] = @[@{@"opaqueHandle": NSUUID.UUID.UUIDString, @"hasUnread": @NO}];
+    MFAssert([MFDecodePlatformReply(MFPlatformQQReplyForRequest(
+                 104, unknownUnread, &exception))[@"status"] isEqualToString:@"rejected"],
+             @"an unread delta for a handle outside the live snapshot must be rejected");
+    NSMutableDictionary *retiredPublish = [authenticated mutableCopy];
+    retiredPublish[@"op"] = @"publish";
+    retiredPublish[@"records"] = @[];
+    retiredPublish[@"publicationRevision"] = @1;
+    MFAssert(MFPlatformQQReplyForRequest(101, retiredPublish, &exception) == NULL &&
+                 exception == nil,
+             @"the retired record publication (101) must get no reply");
     NSDictionary *snapshot = [MFPlatformQuickReplyTransport
         latestSpringBoardSnapshotForBundleIdentifier:@"com.tencent.mqq"];
     MFAssert([snapshot[@"items"][0][@"hasUnread"] boolValue],
@@ -1057,44 +1074,6 @@ int main(void) {
         MFAssert(CFGetTypeID((__bridge CFTypeRef)boxedUnread) ==
                      CFBooleanGetTypeID(),
                  @"a typed BOOL overlay must serialize as CFBoolean");
-
-        MFAssert(MFPlatformQuickReplyNotificationThreadMatchesIdentity(
-                @"qq-123456789-tail-x",
-                @"qq|1|uid123456789012345678901|123456789",
-                @"com.tencent.mqq"),
-            @"QQ thread must match a bounded native peer component");
-        MFAssert(MFPlatformQuickReplyNotificationThreadMatchesIdentity(
-                @"im:1234567890123456789",
-                @"douyin|0:1:1234567890123456789|1234567890123456789",
-                @"com.ss.iphone.ugc.Aweme"),
-            @"Douyin thread must match the verified short identity component");
-        MFAssert(!MFPlatformQuickReplyNotificationThreadMatchesIdentity(
-                @"unrelated-thread",
-                @"qq|1|uid123456789012345678901|123456789",
-                @"com.tencent.mqq") &&
-            !MFPlatformQuickReplyNotificationThreadMatchesIdentity(
-                @"qq-123456789-tail-x",
-                @"qq|1|uid123456789012345678901|123456789",
-                @"com.ss.iphone.ugc.Aweme"),
-            @"notification identity matching must reject unrelated and cross-platform values");
-        NSString *qqStoredIdentity =
-            @"qq|1|uid123456789012345678901|123456789";
-        MFAssert(
-            MFPlatformQuickReplyNotificationCandidateMatchesStoredIdentity(
-                @"uid123456789012345678901", qqStoredIdentity,
-                @"com.tencent.mqq") &&
-            MFPlatformQuickReplyNotificationCandidateMatchesStoredIdentity(
-                @"123456789", qqStoredIdentity,
-                @"com.tencent.mqq"),
-            @"QQ notification object graph must exact-match either stable peer component");
-        MFAssert(
-            !MFPlatformQuickReplyNotificationCandidateMatchesStoredIdentity(
-                @"prefix-123456789", qqStoredIdentity,
-                @"com.tencent.mqq") &&
-            !MFPlatformQuickReplyNotificationCandidateMatchesStoredIdentity(
-                @"123456789", qqStoredIdentity,
-                @"com.ss.iphone.ugc.Aweme"),
-            @"QQ object-graph candidates must reject partial and cross-platform matches");
 
         NSLog(@"MFQuickReplyTransportBoundaryTests passed");
     }

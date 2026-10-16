@@ -8,10 +8,10 @@ from pathlib import Path
 import re,sys
 r,out=map(Path,sys.argv[1:]);s=(r/'prefs/MFConversationBlacklistPlatformsController.m').read_text()
 a=s.index('- (void)viewWillAppear:');b=s.index('\n@end',a);methods=s[a:b]
-a=s.index('    MFQuickReplyPseudonymPreferences *livePreferences =',s.index('- (NSArray *)specifiers'))
-b=s.index('\n    PSSpecifier *group =',a);render=s[a:b]
+a=s.index('    MFQuickReplyPseudonymPreferences *preferences =',s.index('- (NSArray *)specifiers'))
+b=s.index('\n}\n',a);render=s[a:b]
 constants=[]
-for name in ['MFConversationBlacklistPlatformBundleProperty','MFConversationBlacklistHandleProperty','MFConversationBlacklistPseudonymProperty','MFConversationBlacklistRestoreAllProperty']:
+for name in ['MFConversationBlacklistPlatformBundleProperty','MFConversationBlacklistPseudonymProperty','MFConversationBlacklistRestoreAllProperty']:
  constants.append(re.search(r'static NSString \* const '+name+r'\s*=\s*@"[^"]+";',s).group(0))
 helper=''
 needle='static NSArray<NSDictionary<NSString *, id> *> *MFLivePreviewItemsForBlacklist('

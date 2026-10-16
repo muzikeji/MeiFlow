@@ -85,7 +85,6 @@ typedef struct {
 @property (nonatomic, copy) NSString *nickname;
 @property (nonatomic, copy) NSData *avatarData;
 @property (nonatomic, assign) BOOL avatarIsPlaceholder;
-@property (nonatomic, assign) uint64_t activationCount;
 @property (nonatomic, copy, nullable) NSString *opaqueHandle;
 @property (nonatomic, copy, nullable) NSData *stableSessionPseudonym;
 @property (nonatomic, weak, nullable) id nativeAnchor;
@@ -99,7 +98,6 @@ typedef struct {
 @property (nonatomic, copy) NSArray<NSString *> *avatarURLStrings;
 @property (nonatomic, assign) NSUInteger avatarURLAttempt;
 @property (nonatomic, assign) BOOL avatarURLsExhausted;
-@property (nonatomic, assign) BOOL avatarCacheReal;
 @property (nonatomic, copy, nullable) NSString *qqAvatarPeerUIN;
 @property (nonatomic, assign) int qqAvatarChatType;
 @property (nonatomic, assign) BOOL qqAvatarBindingKnown;
@@ -179,8 +177,6 @@ typedef struct {
 @property (nonatomic, assign) uint64_t avatarRepublishBatchSequence;
 @property (nonatomic, assign) uint64_t avatarRepublishDirtySequence;
 @property (nonatomic, strong, nullable) NSDate *avatarRepublishBatchStartedAt;
-@property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *>
-    *lastCompletedPublicationRecords;
 @property (nonatomic, strong, nullable)
     MFQQDisplayCapabilityRegistry *qqDisplayCapabilities;
 @property (nonatomic, assign) BOOL qqDisplayCapabilitySummaryLogged;
@@ -1810,7 +1806,6 @@ static BOOL MFObservedControllerContainsDescendant(
         _qqAvatarNaturalContractSignatures = [NSMutableSet set];
         _qqAvatarBuilderValidationByChatType =
             [NSMutableDictionary dictionary];
-        _lastCompletedPublicationRecords = @[];
         _lastCompletedLiveDisplayItems = @[];
         _lastDouyinInventoryStructure = @[];
         _douyinInventoryRefreshState =
@@ -2241,7 +2236,6 @@ static BOOL MFObservedControllerContainsDescendant(
 - (void)clientConnectionDidChange:(NSNotification *)notification {
     if ([notification.userInfo[@"initialConnection"] boolValue] && self.publishInFlight) return;
     self.clientConnectionRevision += 1;
-    self.lastCompletedPublicationRecords = nil;
     self.liveDisplayHasCompletedPublication = NO;
     [self.sessionsByHandle removeAllObjects];
     self.recordIDsByServerHandle = @{};
@@ -2254,159 +2248,13 @@ static BOOL MFObservedControllerContainsDescendant(
     return MFDouyinInventoryCacheDefaultDirectory();
 }
 
+// QQ and Douyin are the only platforms this runtime serves; both publish the
+// pseudonymous live inventory. The legacy plaintext record path is gone (429).
 - (void)publishSessions {
     if (self.platform == MFQuickReplyPlatformQQ) {
         [self publishQQLiveDisplaySessions];
-        return;
-    }
-    if (self.platform == MFQuickReplyPlatformDouyin) {
+    } else if (self.platform == MFQuickReplyPlatformDouyin) {
         [self publishDouyinLiveDisplaySessions];
-        return;
-    }
-    if (self.publishInFlight || self.unreadDeltaInFlight) {
-        self.publishPending = YES;
-        return;
-    }
-    if (self.sessionsByIdentity.count == 0) {
-        return;
-    }
-    NSArray<MFPlatformQuickReplySession *> *sessions =
-        [self.sessionsByIdentity.allValues
-            sortedArrayUsingComparator:^NSComparisonResult(
-                MFPlatformQuickReplySession *left,
-                MFPlatformQuickReplySession *right) {
-            if (left.nativeOrderKnown && !right.nativeOrderKnown) {
-                return NSOrderedAscending;
-            }
-            if (!left.nativeOrderKnown && right.nativeOrderKnown) {
-                return NSOrderedDescending;
-            }
-            if (left.nativeOrder < right.nativeOrder) {
-                return NSOrderedAscending;
-            }
-            if (left.nativeOrder > right.nativeOrder) {
-                return NSOrderedDescending;
-            }
-            return [left.clientRecordID compare:right.clientRecordID];
-        }];
-    NSMutableArray *records = [NSMutableArray array];
-    NSMutableArray<MFPlatformQuickReplySession *> *publishedSessions = [NSMutableArray array];
-    for (MFPlatformQuickReplySession *session in sessions) {
-        if (session.avatarData.length == 0) {
-            continue;
-        }
-        [publishedSessions addObject:session];
-        [records addObject:@{
-            @"clientRecordID": session.clientRecordID,
-            @"identity": session.identity,
-            @"nickname": session.nickname ?: @"",
-            @"avatarData": session.avatarData,
-            @"activationCount": @(session.activationCount),
-            @"selected": @([session.identity
-                isEqualToString:self.selectedIdentity]),
-            @"hasUnread": (session.unreadStateKnown &&
-                session.hasUnread) ? @YES : @NO,
-            @"avatarIsPlaceholder": @(session.avatarIsPlaceholder)
-        }];
-    }
-    if (records.count == 0) {
-        return;
-    }
-    if ([records isEqualToArray:self.lastCompletedPublicationRecords]) {
-        return;
-    }
-    uint64_t connectionRevision = self.clientConnectionRevision;
-    self.publishInFlight = YES;
-    // The server may apply this publication even if its reply is lost.
-    self.lastCompletedPublicationRecords = nil;
-    __weak typeof(self) weakSelf = self;
-    BOOL accepted = [MFPlatformQuickReplyTransport
-        publishClientRecords:records
-        completion:^(NSArray<NSDictionary<NSString *, id> *> *mappings) {
-            typeof(self) strongSelf = weakSelf;
-            if (strongSelf == nil) {
-                return;
-            }
-            if (strongSelf.clientConnectionRevision == connectionRevision) {
-                [strongSelf rememberServerHandleMappings:mappings];
-            }
-            BOOL complete = strongSelf.clientConnectionRevision == connectionRevision &&
-                mappings.count == records.count;
-            NSMutableDictionary *byRecordID = [NSMutableDictionary dictionary];
-            for (NSDictionary *mapping in mappings) {
-                NSString *recordID = mapping[@"clientRecordID"];
-                id avatarCacheReal = mapping[@"avatarCacheReal"];
-                if (recordID.length == 0 || avatarCacheReal == nil ||
-                    CFGetTypeID((__bridge CFTypeRef)avatarCacheReal) !=
-                        CFBooleanGetTypeID()) {
-                    complete = NO;
-                    continue;
-                }
-                byRecordID[recordID] = mapping;
-            }
-            NSMutableDictionary *nextByHandle = [NSMutableDictionary dictionary];
-            complete = complete && byRecordID.count == records.count;
-            if (complete) for (MFPlatformQuickReplySession *session in publishedSessions) {
-                NSString *handle = byRecordID[session.clientRecordID][@"opaqueHandle"];
-                if (strongSelf.sessionsByIdentity[session.identity] != session ||
-                    handle.length != 36 || nextByHandle[handle] != nil) {
-                    complete = NO;
-                    break;
-                }
-                nextByHandle[handle] = session;
-            }
-            NSUInteger avatarCacheRealCount = 0, publishedIndex = 0;
-            if (complete) {
-                strongSelf.sessionsByHandle = nextByHandle;
-                for (MFPlatformQuickReplySession *session in publishedSessions) {
-                    NSDictionary *mapping =
-                        byRecordID[session.clientRecordID];
-                    NSString *handle = mapping[@"opaqueHandle"];
-                    BOOL avatarCacheReal =
-                        [mapping[@"avatarCacheReal"] boolValue];
-                    session.opaqueHandle = handle;
-                    NSDictionary *sentRecord = records[publishedIndex++];
-                    if (session.unreadStateKnown &&
-                        session.hasUnread == [sentRecord[@"hasUnread"] boolValue]) {
-                        session.unreadPublicationDirty = NO;
-                    }
-                    session.avatarCacheReal = avatarCacheReal;
-                    avatarCacheRealCount += avatarCacheReal;
-                    // Cache acknowledgement describes the displayed fallback.
-                    // It must not cancel or exhaust this process's native load.
-                }
-            }
-            if (complete) {
-                strongSelf.lastCompletedPublicationRecords = [records copy];
-                for (MFPlatformQuickReplySession *session in publishedSessions) {
-                    if (session.avatarIsPlaceholder) {
-                        [strongSelf enqueueAvatarLoadForSession:session];
-                    }
-                }
-            }
-            strongSelf.publishInFlight = NO;
-            BOOL republish = strongSelf.publishPending;
-            strongSelf.publishPending = NO;
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=publish-completed platform=%@ records=%lu mappings=%lu complete=%d avatarCacheReal=%lu activeAvatarLoads=%lu queuedAvatarLoads=%lu identityLogged=0 avatarBytesLogged=0",
-                  strongSelf.platformIdentifier,
-                  (unsigned long)records.count,
-                  (unsigned long)mappings.count,
-                  complete,
-                  (unsigned long)avatarCacheRealCount,
-                  (unsigned long)strongSelf.activeAvatarLoadCount,
-                  (unsigned long)strongSelf.avatarLoadQueue.count);
-            if (republish) {
-                [strongSelf publishSessions];
-            }
-            if (strongSelf.unreadDeltaPending) {
-                strongSelf.unreadDeltaPending = NO;
-                [strongSelf scheduleUnreadDiagnosticForSource:@"pending-event"];
-            }
-        }];
-    if (!accepted) {
-        self.publishInFlight = NO;
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=publish-rejected platform=%@ records=%lu synchronous=1 identityLogged=0 avatarBytesLogged=0",
-              self.platformIdentifier, (unsigned long)records.count);
     }
 }
 

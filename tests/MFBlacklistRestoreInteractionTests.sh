@@ -13,7 +13,7 @@ needle='- (void)presentBlacklistRestoreFailure'
 if needle in s:
  a=s.index(needle);b=s.index('\n- (',a+2);helper=s[a:b]
 constants=[]
-for name in ['MFConversationBlacklistPlatformBundleProperty','MFConversationBlacklistHandleProperty','MFConversationBlacklistPseudonymProperty','MFConversationBlacklistRestoreAllProperty']:
+for name in ['MFConversationBlacklistPlatformBundleProperty','MFConversationBlacklistPseudonymProperty','MFConversationBlacklistRestoreAllProperty']:
  constants.append(re.search(r'static NSString \* const '+name+r'\s*=\s*@"[^"]+";',s).group(0))
 fixture=(r/'tests/MFBlacklistRestoreInteractionTests.m.in').read_text()
 out.write_text(fixture.replace('/* CONSTANTS */','\n'.join(constants)).replace('/* SELECTION */',helper+selection))

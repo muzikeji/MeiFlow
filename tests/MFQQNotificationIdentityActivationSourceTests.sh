@@ -35,7 +35,7 @@ if printf '%s\n' "$MF_HANDLER_REGION" | grep -Fq 'dry-run-c2c-match'; then
 fi
 
 MF_LIVE_PUBLISH_REGION=$(sed -n \
-    '/static void MFPlatformClientPublishLiveDisplayAttempt(/,/static void MFPlatformClientPublishRecordsAttempt/p' \
+    '/static void MFPlatformClientPublishLiveDisplayAttempt(/,/static NSDictionary \*MFPlatformClientAuthenticatedRequest(NSString \*op,/p' \
     "$MF_TRANSPORT")
 MF_CLIENT_FINISH_REGION=$(sed -n \
     '/static void MFPlatformClientFinishCommand(/,/static void MFPlatformClientFetchCommand(void) {/p' \

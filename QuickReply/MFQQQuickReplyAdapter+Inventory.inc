@@ -952,7 +952,7 @@
             session.qqAvatarProviderShape = shape;
             session.qqAvatarProviderKnown = YES;
             if (session.opaqueHandle.length > 0 &&
-                session.avatarIsPlaceholder && !session.avatarCacheReal) {
+                session.avatarIsPlaceholder) {
                 session.avatarURLsExhausted = NO;
                 [self enqueueAvatarLoadForSession:session];
             }

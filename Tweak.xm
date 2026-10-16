@@ -13,6 +13,7 @@
 #import "Barrage/MFForegroundBarrageClient.h"
 #import "QuickReply/MFPlatformQuickReplyTransport.h"
 #import "QuickReply/MFQuickReplyPlatform.h"
+#import "QuickReply/MFQuickReplyRetiredData.h"
 #import "QuickReply/MFQuickSessionDockCoordinator.h"
 #import "QuickReply/MFQQNotificationServiceIdentityProbe.h"
 #import "QuickReply/MFWeChatNotificationServiceIdentityProbe.h"
@@ -251,6 +252,8 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
             [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
                 usingBlock:^(__unused NSNotification *note) { [MFBarrageEventBridge refreshFullscreenEligibility]; }];
         }
+        // 429: delete the retired plaintext Store and per-handle Dock keys.
+        MFQuickReplyRemoveRetiredSpringBoardData();
         [MFPlatformQuickReplyTransport startSpringBoardServerState];
         [[MFQuickSessionDockCoordinator sharedCoordinator] start];
         [[MFKeyboardCarrierController sharedController] start];

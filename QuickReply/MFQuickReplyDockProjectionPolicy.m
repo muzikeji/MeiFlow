@@ -2,19 +2,10 @@
 
 NSUInteger const MFQuickReplyDockMaximumPinnedSlotCount = 1;
 
-BOOL MFQuickReplyRecordIsEligibleForDockProjection(
-    MFQuickReplySessionRecord *record
-) {
-    return record != nil &&
-        record.dockEligibilityEvidenceState ==
-            MFQuickReplyEvidenceStateVerified &&
-        record.dockEligibility == MFQuickReplyDockEligibilityEligible;
-}
-
-// Shared ordering contract for both projections: the single pinned item (if it
-// survived filtering) moves to index zero; every other accepted item keeps its
-// native relative order. Callers have already removed blacklisted and
-// duplicate items, so identity comparison is sufficient here.
+// The single pinned item (if it survived filtering) moves to index zero;
+// every other accepted item keeps its native relative order. The caller has
+// already removed blacklisted and duplicate items, so identity comparison is
+// sufficient here.
 static NSArray<NSDictionary<NSString *, id> *> *MFQuickReplyPromotePinnedItem(
     NSArray<NSDictionary<NSString *, id> *> *accepted,
     NSDictionary<NSString *, id> *pinnedItem
@@ -31,39 +22,6 @@ static NSArray<NSDictionary<NSString *, id> *> *MFQuickReplyPromotePinnedItem(
         }
     }
     return [result copy];
-}
-
-NSArray<NSDictionary<NSString *, id> *> *
-MFQuickReplyProjectTransportDockItems(
-    NSArray<NSDictionary<NSString *, id> *> *items,
-    NSString *pinnedOpaqueHandle,
-    NSSet<NSString *> *blacklistedOpaqueHandles
-) {
-    NSArray<NSDictionary<NSString *, id> *> *input =
-        [items isKindOfClass:NSArray.class] ? items : @[];
-    NSSet<NSString *> *blacklist =
-        [blacklistedOpaqueHandles isKindOfClass:NSSet.class] ?
-            blacklistedOpaqueHandles : [NSSet set];
-    NSMutableArray<NSDictionary<NSString *, id> *> *nativeOrder =
-        [NSMutableArray arrayWithCapacity:input.count];
-    NSMutableSet<NSString *> *acceptedHandles = [NSMutableSet set];
-    NSDictionary<NSString *, id> *pinnedItem = nil;
-    for (id candidate in input) {
-        NSDictionary<NSString *, id> *item =
-            [candidate isKindOfClass:NSDictionary.class] ? candidate : nil;
-        NSString *handle = [item[@"opaqueHandle"]
-            isKindOfClass:NSString.class] ? item[@"opaqueHandle"] : @"";
-        if (handle.length == 0 || [blacklist containsObject:handle] ||
-            [acceptedHandles containsObject:handle]) {
-            continue;
-        }
-        [acceptedHandles addObject:handle];
-        [nativeOrder addObject:item];
-        if ([handle isEqualToString:pinnedOpaqueHandle]) {
-            pinnedItem = item;
-        }
-    }
-    return MFQuickReplyPromotePinnedItem(nativeOrder, pinnedItem);
 }
 
 NSArray<NSDictionary<NSString *, id> *> *

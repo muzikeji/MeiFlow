@@ -11,6 +11,12 @@ static NSDictionary *send(SInt32 message,NSDictionary *request){
  CFDataRef data=[MFPlatformQuickReplyTransport handleSpringBoardMessageID:message data:(__bridge CFDataRef)wire expectedPlatform:platform];assert(data);
  return [NSPropertyListSerialization propertyListWithData:CFBridgingRelease(data) options:0 format:NULL error:nil];
 }
+// The App's unread delta (message 104) is the only writer besides the
+// SpringBoard notification path; both apply to the live snapshot (429).
+static BOOL markUnread(NSDictionary *auth,NSString *handle){
+ NSMutableDictionary*request=[auth mutableCopy];request[@"op"]=@"unread-update";request[@"changes"]=@[@{@"opaqueHandle":handle,@"hasUnread":@YES}];
+ return [send(104,request)[@"status"]isEqual:@"ok"];
+}
 int main(int argc,const char**argv){@autoreleasepool{
  assert(argc==2);NSString*mode=@(argv[1]);BOOL wechat=[mode hasPrefix:@"selection"] || [mode hasPrefix:@"wechat-"];if([mode hasPrefix:@"wechat-"])mode=[mode substringFromIndex:7];platform=wechat?MFQuickReplyPlatformWeChat:MFQuickReplyPlatformQQ;
  NSString*bundle=wechat?@"com.tencent.xin":@"com.tencent.mqq";NSString*record=NSUUID.UUID.UUIDString;
@@ -27,7 +33,7 @@ int main(int argc,const char**argv){@autoreleasepool{
  }
  NSDictionary*published=send(105,publication);assert([published[@"status"]isEqual:@"ok"]);NSString*handle=published[@"mappings"][0][@"opaqueHandle"];
  __block NSDictionary*observed=[MFPlatformQuickReplyTransport latestSpringBoardSnapshotForBundleIdentifier:bundle];id token=[NSNotificationCenter.defaultCenter addObserverForName:MFPlatformQuickReplySnapshotDidChangeNotification object:MFPlatformQuickReplyTransport.class queue:nil usingBlock:^(NSNotification*n){observed=n.userInfo[MFPlatformQuickReplySnapshotUserInfoKey];}];
- assert([MFPlatformQuickReplyTransport setSpringBoardUnreadState:YES forOpaqueHandle:handle bundleIdentifier:bundle]);assert([observed[@"items"][0][@"hasUnread"]boolValue]);
+ assert(markUnread(auth,handle));assert([observed[@"items"][0][@"hasUnread"]boolValue]);
  BOOL expectUnread=YES;
  if([mode isEqual:@"replay"]){assert([send(105,publication)[@"status"]isEqual:@"ok"]);}
  else if([mode hasPrefix:@"selection"]){NSMutableDictionary*selection=[auth mutableCopy];selection[@"op"]=@"publish-live-selection-v1";selection[@"selectedClientRecordID"]=record;assert([send(107,selection)[@"status"]isEqual:@"ok"]);}
@@ -36,7 +42,7 @@ int main(int argc,const char**argv){@autoreleasepool{
   NSString*rid=[MFPlatformQuickReplyTransport enqueueActivationForBundleIdentifier:bundle opaqueHandle:handle timeToLive:2 completion:^(__unused NSString*i,__unused BOOL a,__unused BOOL s,__unused NSString*r){}];assert(rid);
   NSMutableDictionary*fetch=[auth mutableCopy];fetch[@"op"]=@"fetch";assert([send(102,fetch)[@"requestID"]isEqual:rid]);
   if([mode hasPrefix:@"ack-new-unread"] || [mode isEqual:@"ack-new-request"]){
-   assert([MFPlatformQuickReplyTransport setSpringBoardUnreadState:YES forOpaqueHandle:handle bundleIdentifier:bundle]);
+   assert(markUnread(auth,handle));
    if([mode hasSuffix:@"refetch"])assert([send(102,fetch)[@"requestID"]isEqual:rid]);
   }
   if([mode isEqual:@"ack-new-full"]){
@@ -45,7 +51,7 @@ int main(int argc,const char**argv){@autoreleasepool{
   }
   if([mode isEqual:@"ack-other-notification"]){
    NSString *other=published[@"mappings"][1][@"opaqueHandle"];
-   assert([MFPlatformQuickReplyTransport setSpringBoardUnreadState:YES forOpaqueHandle:other bundleIdentifier:bundle]);
+   assert(markUnread(auth,other));
   }
   NSMutableDictionary*ack=[auth mutableCopy];ack[@"op"]=@"ack";ack[@"requestID"]=rid;ack[@"success"]=@YES;ack[@"reasonCode"]=@"completed";assert([send(103,ack)[@"status"]isEqual:@"ok"]);expectUnread=NO;
   if([mode hasPrefix:@"ack-new-unread"] || [mode isEqual:@"ack-new-full"])expectUnread=YES;

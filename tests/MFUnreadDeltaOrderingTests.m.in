@@ -20,7 +20,6 @@ static void(^pendingCompletion)(BOOL);
 @implementation MFPlatformQuickReplySession @end
 @interface Probe:NSObject
 @property BOOL publishInFlight,publishPending;
-@property(copy) NSArray *lastCompletedPublicationRecords;
 @property BOOL started,unreadDeltaInFlight,unreadDeltaPending,nativeUnread;
 @property NSUInteger unreadDeltaRetryCount,rescans;
 @property(copy) NSString *platformIdentifier;

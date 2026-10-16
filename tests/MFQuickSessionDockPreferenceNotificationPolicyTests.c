@@ -4,9 +4,10 @@
 #include <stdio.h>
 
 int main(void) {
+    /* 1 was the per-handle Douyin notification, retired in 429. */
     assert(MFQuickSessionDockPreferenceReloadTargetsForNotification(
-               MFQuickSessionDockPreferenceNotificationLegacy) ==
-           MFQuickSessionDockPreferenceReloadDouyin);
+               (MFQuickSessionDockPreferenceNotification)1) ==
+           MFQuickSessionDockPreferenceReloadNone);
     assert(MFQuickSessionDockPreferenceReloadTargetsForNotification(
                MFQuickSessionDockPreferenceNotificationPseudonym) ==
            (MFQuickSessionDockPreferenceReloadQQ |

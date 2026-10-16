@@ -112,7 +112,7 @@
 - 目标页面 settle 后才能正 ACK；timeout、generation replacement、未知 handle、合同不完整和返回栈异常都负 ACK。“未知 handle”只在 SpringBoard 下发的句柄 → 记录对照里也找不到当前会话时成立；清单发布进行中不得清空已接受的句柄映射。
 - 投影顺序固定为：平台黑名单过滤 → 一个固定项置顶 → 其余原生顺序 → 去重。
 - activation count、点击次数、selected 和 unread 不参与排序。
-- 固定和黑名单一律按 pseudonym（App 自持密钥的 HMAC）保存，三平台相同；抖音 425 前按 Store handle 保存的旧条目按用户决定直接清空，不迁移。
+- 固定和黑名单一律按 pseudonym（App 自持密钥的 HMAC）保存，三平台相同；抖音 425 前按 Store handle 保存的旧条目按用户决定直接清空，不迁移；429 起 SpringBoard 启动时删除这些旧键与 `MeiFlowQuickReplySpringBoard/` 目录，代码中不再有按句柄的偏好或会话 Store。
 - Dock coordinator、通知下拉和后台通知未读必须查询同一个当前生产 transport；禁止新旧 transport split-brain。
 - QQ/微信通知必须先打开并稳定真实 SmallWindow Surface，再等待当前 `processGeneration + revision>0 + rebindComplete`；该三项只是可开始 lookup，不能把空/部分 inventory 上的 `not-found` 误当终态。通知到达时不存在的 handle 不得提前猜测或跨 generation 保存。
 - 没有当前 QQ/微信 live generation 时，后台通知未读失败关闭，不启动 App 只为制造 Dock 状态，也不回退 legacy Store。

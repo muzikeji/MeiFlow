@@ -27,11 +27,9 @@ void MFNotificationConversationReferenceDiscard(MFNotificationConversationRefere
 NSString *MFNotificationThreadIdentifier(id object){(void)object;return nil;}
 @interface MFPlatformQuickReplyTransport:NSObject
 + (BOOL)discardNotificationIdentityChallenge:(NSString*)c bundleIdentifier:(NSString*)b;
-+ (NSString*)opaqueHandleForNotificationThreadIdentifier:(NSString*)t bundleIdentifier:(NSString*)b;
 @end
 @implementation MFPlatformQuickReplyTransport
 + (BOOL)discardNotificationIdentityChallenge:(NSString*)c bundleIdentifier:(NSString*)b{(void)c;(void)b;return NO;}
-+ (NSString*)opaqueHandleForNotificationThreadIdentifier:(NSString*)t bundleIdentifier:(NSString*)b{(void)t;(void)b;return nil;}
 @end
 @interface MFSmallWindowService:NSObject
 @property(strong) NSMutableArray *received;

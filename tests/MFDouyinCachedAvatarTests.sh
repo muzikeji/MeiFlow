@@ -14,5 +14,5 @@ d=s.index('\n    [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]',c)
 out.write_text((r/'tests/MFDouyinCachedAvatarTests.m.in').read_text().replace('/* ENQUEUE */',s[a:b]).replace('/* NATIVE_CALLBACK */',s[c:d]))
 PYCODE
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation "$MF_TMP/test.m" -o "$MF_TMP/test"
-if [ "$#" -eq 0 ]; then set -- cached-url cached-no-url duplicate queued-active native-callback default-image retired-callback old-generation; fi
+if [ "$#" -eq 0 ]; then set -- cached-url cached-no-url no-url-no-cell duplicate queued-active native-callback default-image retired-callback old-generation; fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done

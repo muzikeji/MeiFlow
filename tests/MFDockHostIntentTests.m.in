@@ -3,7 +3,6 @@
 #define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #endif
 #import "MFQuickReplyPseudonymPreferences.h"
-#import "MFQuickReplyDockPreferences.h"
 #import "MFPlatformQuickReplyTransport.h"
 #import "MFQuickReplyPlatform.h"
 #import "MFQuickSessionDockInteractionPolicy.h"
@@ -67,7 +66,7 @@ enum {UIAlertControllerStyleAlert,UIAlertActionStyleCancel,UIAlertActionStyleDes
 @interface Coordinator:NSObject
 @property(strong) MFQuickReplyPseudonymPreferences *pseudonymPreferences;
 @property BOOL pseudonymPreferencesReady;
-@property(copy) NSString *pseudonymKeyID,*pinnedHandle;
+@property(copy) NSString *pseudonymKeyID;
 @property(copy) NSData *pinnedStableSessionPseudonym;
 @property(weak) id<MFQuickSessionDockHosting> presenter;
 @property(copy) NSString *bundleIdentifier,*pendingHandle,*pendingRequestIdentifier,*selectedHandle,*latestRemoteSelectedHandle;
@@ -75,7 +74,7 @@ enum {UIAlertControllerStyleAlert,UIAlertActionStyleCancel,UIAlertActionStyleDes
 @property NSUInteger pinCalls,blacklistCalls,presenterBindingGeneration,selectionSubmissionGeneration;
 @property(copy) NSString *processGeneration;
 @property(copy) void (^onPublish)(void);
-@property(copy) NSSet *blacklistedHandles,*blacklistedStableSessionPseudonyms;
+@property(copy) NSSet *blacklistedStableSessionPseudonyms;
 @property(copy) NSArray *rawItems;
 - (void)attachPresenter:(id<MFQuickSessionDockHosting>)presenter;
 - (void)detachPresenterIfCurrent:(id<MFQuickSessionDockHosting>)presenter;

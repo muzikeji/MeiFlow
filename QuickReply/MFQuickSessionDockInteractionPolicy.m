@@ -32,18 +32,6 @@ BOOL MFQuickSessionDockShouldApplyConfirmedPendingSelection(
         [pendingHandle isEqualToString:remoteSelectedHandle];
 }
 
-NSString *MFQuickSessionDockNextPinnedHandle(
-    NSString *currentPinnedHandle,
-    NSString *requestedHandle
-) {
-    if (![requestedHandle isKindOfClass:NSString.class] ||
-        requestedHandle.length == 0) {
-        return nil;
-    }
-    return [currentPinnedHandle isEqualToString:requestedHandle] ? nil :
-        [requestedHandle copy];
-}
-
 NSString *MFQuickSessionDockSelectionAfterCompletion(
     BOOL liveDisplayChannel,
     BOOL acknowledged,

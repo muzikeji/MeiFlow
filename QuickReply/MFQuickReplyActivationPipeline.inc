@@ -184,7 +184,6 @@ static NSTimeInterval const MFObservedActivationSweepInterval = 0.1;
     if (success) {
         MFPlatformQuickReplySession *session =
             self.sessionsByIdentity[identity];
-        session.activationCount += 1;
         session.unreadPublicationDirty |=
             !session.unreadStateKnown || session.hasUnread;
         session.unreadStateKnown = YES;

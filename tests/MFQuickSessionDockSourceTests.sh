@@ -6,7 +6,6 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_DOCK_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockView.h"
 MF_DOCK_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockView.m"
 MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockCoordinator.m"
-MF_DOCK_PREFERENCES="$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockPreferences.m"
 MF_PREFERENCE_NOTIFICATION_POLICY_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockPreferenceNotificationPolicy.h"
 MF_PREFERENCE_NOTIFICATION_POLICY_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockPreferenceNotificationPolicy.c"
 MF_PROJECTION_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockProjectionPolicy.h"
@@ -116,7 +115,6 @@ for file in "$MF_DOCK_HEADER" "$MF_DOCK_SOURCE" \
             "$MF_PROJECTION_HEADER" "$MF_PROJECTION_SOURCE" \
             "$MF_PREFERENCE_NOTIFICATION_POLICY_HEADER" \
             "$MF_PREFERENCE_NOTIFICATION_POLICY_SOURCE" \
-            "$MF_DOCK_PREFERENCES" \
             "$MF_PRESENTER_HEADER" "$MF_PRESENTER_SOURCE" \
             "$MF_LIGHTWEIGHT_GEOMETRY_HEADER" "$MF_PREFS_ROOT"
 do
@@ -274,13 +272,13 @@ contains "$MF_COORDINATOR" \
     'self.rebindingGeneration = YES;' \
     "generation replacement must enter a fail-visible rebind state"
 contains "$MF_COORDINATOR" \
-    'BOOL hasCompletedObservationSnapshot = incomingRevision > 0 &&' \
+    'pseudonymKeyIDValid && incomingRevision > 0 &&' \
     "only a completed-observation revision may publish live avatars"
 contains "$MF_COORDINATOR" 'incomingRebindComplete' \
     "generation rebind must require the explicit completion marker"
-contains "$MF_COORDINATOR" 'incomingItems.count > 0 &&' \
-    "an empty early observation must not become an authoritative Dock snapshot"
-contains "$MF_COORDINATOR" 'accepted.count == incomingItems.count;' \
+contains "$MF_COORDINATOR" 'BOOL hasCompletedObservationSnapshot = liveDisplayChannel &&' \
+    "only a live-v2 snapshot may become an authoritative Dock snapshot"
+contains "$MF_COORDINATOR" 'accepted.count + metadataOnlyCount == incomingItems.count;' \
     "every live Dock item must pass local decoding before publication"
 contains "$MF_COORDINATOR" 'self.rawItems = @[];' \
     "non-authoritative snapshots must clear stale visuals instead of projecting Store state"
@@ -342,27 +340,26 @@ contains "$MF_COORDINATOR" \
 
 # Runtime ordering is owned by the pure production policy and consumed by the
 # SpringBoard coordinator: blacklist first, one optional persisted pin, then
-# every remaining conversation in the platform-native relative order.
-contains "$MF_DOCK_PREFERENCES" 'QuickReplyPinnedOpaqueHandle' \
+# every remaining conversation in the platform-native relative order. Pin and
+# blacklist persist by stable pseudonym on every platform (429 removed the
+# per-handle keys).
+contains "$MF_COORDINATOR" 'togglePinnedPseudonym:stablePseudonym' \
     "the single pin must persist across SpringBoard and client generations"
-contains "$MF_COORDINATOR" 'MFQuickReplyDockLoadPinnedHandleForBundleIdentifier' \
+contains "$MF_COORDINATOR" 'pinnedPseudonymForKeyID:incomingPseudonymKeyID' \
     "the coordinator must restore the persisted pin"
-contains "$MF_COORDINATOR" 'pinRetirementEligible = persistedInventoryComplete &&' \
-    "an empty process hello must never retire the persistent pin"
-contains "$MF_COORDINATOR" 'incomingItems.count > 0 && accepted.count == incomingItems.count' \
-    "pin retirement must require a nonempty completely decoded inventory"
-contains "$MF_COORDINATOR" 'MFQuickReplyDockSavePinnedHandleForBundleIdentifier(' \
-    "a successful three-second pin must be persisted per platform"
-excludes "$MF_DOCK_PREFERENCES" 'QuickReplyFrequentSessionsEnabled' \
-    "the removed frequent preference must not remain readable"
-contains "$MF_DOCK_PREFERENCES" 'QuickReplyDockBlacklistedOpaqueHandles' \
-    "the blacklist must persist opaque handles only"
+contains "$MF_COORDINATOR" 'addBlacklistedPseudonym:stablePseudonym' \
+    "the blacklist must persist stable pseudonyms only"
+for retired in QuickReplyPinnedOpaqueHandle QuickReplyDockBlacklistedOpaqueHandles \
+               QuickReplyFrequentSessionsEnabled pinnedHandle blacklistedHandles; do
+    excludes "$MF_COORDINATOR" "$retired" \
+        "the retired per-handle Dock preference is back: $retired"
+done
 assert_sequence_five "$MF_PROJECTION_SOURCE" \
     '[result addObject:pinnedItem];' \
     'if (item != pinnedItem) {' \
-    '[blacklist containsObject:handle]' \
-    '[nativeOrder addObject:item]' \
-    'return MFQuickReplyPromotePinnedItem(nativeOrder, pinnedItem);' \
+    '[blacklist containsObject:pseudonym]' \
+    '[accepted addObject:item];' \
+    'return MFQuickReplyPromotePinnedItem(accepted, pinnedItem);' \
     "blacklist, one pin and the untouched native tail must stay in priority order"
 excludes "$MF_PROJECTION_SOURCE" 'activationCount' \
     "activity counters must never participate in Dock projection"
@@ -411,13 +408,6 @@ contains "$MF_BLACKLIST_PLATFORMS_CONTROLLER" \
 contains "$MF_BLACKLIST_PLATFORMS_CONTROLLER" \
     'MFQuickReplyFetchBlacklistLivePreview(' \
     "QQ and WeChat live-v2 pages must load current avatar and nickname previews"
-MF_LEGACY_CHANGE_CALLBACK=$(awk '
-    /static void MFQuickSessionDockPreferencesDidChange\(/ {
-        inside = 1
-    }
-    inside { print }
-    inside && /^}/ { exit }
-' "$MF_COORDINATOR")
 MF_PSEUDONYM_CHANGE_CALLBACK=$(awk '
     /static void MFQuickSessionDockPseudonymPreferencesDidChange\(/ {
         inside = 1
@@ -425,9 +415,8 @@ MF_PSEUDONYM_CHANGE_CALLBACK=$(awk '
     inside { print }
     inside && /^}/ { exit }
 ' "$MF_COORDINATOR")
-printf '%s\n' "$MF_LEGACY_CHANGE_CALLBACK" |
-    grep -Fq 'MFQuickSessionDockPreferenceNotificationLegacy' ||
-    fail "legacy preference changes must use the tested Douyin reload policy"
+excludes "$MF_COORDINATOR" 'MFQuickSessionDockPreferencesDidChange(' \
+    "the retired per-handle preference notification is observed again"
 printf '%s\n' "$MF_PSEUDONYM_CHANGE_CALLBACK" |
     grep -Fq 'MFQuickSessionDockPreferenceNotificationPseudonym' ||
     fail "pseudonym preference changes must use the tested QQ/WeChat reload policy"
@@ -443,8 +432,8 @@ assert_method_excludes "$MF_COORDINATOR" \
     '- (void)attachPresenter:' \
     'CFNotificationCenterAddObserver(' \
     "individual coordinators must not register duplicate Darwin observers"
-count_exactly "$MF_COORDINATOR" 'CFNotificationCenterAddObserver(' 2 \
-    "the global observer hub must register exactly the two preference channels"
+count_exactly "$MF_COORDINATOR" 'CFNotificationCenterAddObserver(' 1 \
+    "the global observer hub must register exactly the pseudonym preference channel"
 count_exactly "$MF_MAKEFILE" \
     'QuickReply/MFQuickSessionDockPreferenceNotificationPolicy.c' 1 \
     "Makefile must link the tested preference notification routing policy once"
@@ -559,9 +548,9 @@ assert_sequence_five "$MF_PRESENTER_SOURCE" \
 
 # Projection is one globally deduplicated native-order list with no selected or
 # page input. A single optional pin is the only ordering override.
-contains "$MF_PROJECTION_HEADER" 'MFQuickReplyProjectTransportDockItems(' \
+contains "$MF_PROJECTION_HEADER" 'MFQuickReplyProjectPseudonymousLiveDockItems(' \
     "production transport projection must be a pure tested policy"
-contains "$MF_COORDINATOR" 'MFQuickReplyProjectTransportDockItems(' \
+contains "$MF_COORDINATOR" 'MFQuickReplyProjectPseudonymousLiveDockItems(' \
     "SpringBoard Coordinator must call the production projection policy"
 excludes "$MF_COORDINATOR" 'sortedArrayUsingComparator:' \
     "SpringBoard Coordinator must not duplicate production ranking"

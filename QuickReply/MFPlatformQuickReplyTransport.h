@@ -12,18 +12,6 @@ FOUNDATION_EXPORT NSString * const
 FOUNDATION_EXPORT NSString * const
     MFPlatformQuickReplyBundleIdentifierUserInfoKey;
 
-FOUNDATION_EXPORT BOOL MFPlatformQuickReplyNotificationThreadMatchesIdentity(
-    NSString *threadIdentifier,
-    NSString *storedIdentity,
-    NSString *bundleIdentifier
-);
-FOUNDATION_EXPORT BOOL
-MFPlatformQuickReplyNotificationCandidateMatchesStoredIdentity(
-    NSString *candidate,
-    NSString *storedIdentity,
-    NSString *bundleIdentifier
-);
-
 typedef void (^MFPlatformQuickReplyClientAcknowledgement)(
     BOOL success,
     NSString *reasonCode
@@ -31,9 +19,6 @@ typedef void (^MFPlatformQuickReplyClientAcknowledgement)(
 typedef void (^MFPlatformQuickReplyClientCommandHandler)(
     NSString *opaqueHandle,
     MFPlatformQuickReplyClientAcknowledgement acknowledgement
-);
-typedef void (^MFPlatformQuickReplyPublishCompletion)(
-    NSArray<NSDictionary<NSString *, id> *> *mappings
 );
 typedef void (^MFPlatformQuickReplyUnreadCompletion)(BOOL accepted);
 typedef void (^MFPlatformQuickReplySelectionCompletion)(
@@ -63,9 +48,10 @@ typedef void (^MFPlatformQuickReplyClientNotificationIdentityHandler)(
 
 // Current per-platform transport for WeChat, QQ, and Douyin. Each platform has
 // a dedicated Mach endpoint, server state, generation, nonce, pending command,
-// and callback-bound SpringBoard handler. QQ and WeChat can publish Store-free
-// live-display-v2 snapshots; Douyin currently uses the legacy record Store on
-// its own platform endpoint. No native App object crosses this boundary.
+// and callback-bound SpringBoard handler. All three publish Store-free
+// live-display-v2 snapshots held only in SpringBoard memory (Douyin since 425;
+// the plaintext record protocol and its Store are gone since 429). No native
+// App object crosses this boundary.
 @interface MFPlatformQuickReplyTransport : NSObject
 
 + (void)startSpringBoardServerState;
@@ -79,34 +65,16 @@ typedef void (^MFPlatformQuickReplyClientNotificationIdentityHandler)(
                            commandHandler:
     (MFPlatformQuickReplyClientCommandHandler)commandHandler;
 
-/// Installs the App-local resolver used only by QQ/WeChat notification lookup.
+/// Installs the App-local resolver used by notification lookup (all three).
 /// The handler compares one-time tokens with current native identities and
 /// returns a current-generation clientRecordID; raw identities never cross IPC.
 + (BOOL)setClientNotificationIdentityHandler:
     (MFPlatformQuickReplyClientNotificationIdentityHandler)handler;
 
-// A record contains exactly clientRecordID, identity, nickname, avatarData,
-// activationCount, selected, hasUnread and avatarIsPlaceholder. Identity is
-// private to the exact platform channel and never appears in SpringBoard
-// snapshots or logs. The transport freezes a positive publicationRevision for
-// each logical batch; retries return the same receipt without rewriting state.
-// Both App and SpringBoard must support this envelope field.
-// Mapping responses include a value-free avatarCacheReal
-// boolean so the client can avoid reloading only an App-native-verified image.
-+ (BOOL)publishClientRecords:
-    (NSArray<NSDictionary<NSString *, id> *> *)records
-                    completion:
-    (MFPlatformQuickReplyPublishCompletion)completion;
-
-// Douyin-only, authenticated authoritative-empty publication. This is the
-// only legacy path allowed to send an empty inventory and clear old handles.
-+ (BOOL)clearLegacyPublicationForCurrentGenerationWithCompletion:
-    (MFPlatformQuickReplyPublishCompletion)completion;
-
-// Current-generation legacy-record client (currently Douyin). Every entry
-// contains exactly a stable opaqueHandle UUID and hasUnread CFBoolean.
-// SpringBoard validates the whole nonempty batch before one Store write and
-// one snapshot publication. QQ/WeChat live-v2 selection does not use this API.
+// Current-generation unread deltas against the live-v2 snapshot (QQ /
+// Douyin). Every entry contains exactly a current opaqueHandle UUID and a
+// hasUnread CFBoolean; SpringBoard validates the whole nonempty batch and
+// republishes the snapshot once. Nothing is persisted.
 + (BOOL)publishClientUnreadStateChanges:
     (NSArray<NSDictionary<NSString *, id> *> *)changes
                               completion:
@@ -218,28 +186,9 @@ typedef void (^MFPlatformQuickReplyClientNotificationIdentityHandler)(
                                                     completion:
         (MFPlatformQuickReplyActivationCompletion)completion;
 
-// Legacy notification identity admission retained only for Douyin. QQ/WeChat
-// use registerNotificationIdentityChallenge... and never read legacy records.
-+ (nullable NSString *)opaqueHandleForNotificationThreadIdentifier:
-    (NSString *)threadIdentifier
-                                                   bundleIdentifier:
-    (NSString *)bundleIdentifier;
-
-// Legacy Store candidate lookup retained for Douyin object-graph fallback.
-+ (nullable NSString *)opaqueHandleForNotificationIdentityCandidate:
-    (NSString *)candidate
-                                                   bundleIdentifier:
-    (NSString *)bundleIdentifier;
-
+// Whether the current live-v2 snapshot of this App contains the handle.
 + (BOOL)recordExistsForOpaqueHandle:(NSString *)opaqueHandle
                    bundleIdentifier:(NSString *)bundleIdentifier;
-
-// SpringBoard notification producer. QQ/WeChat handles are resolved from the
-// current live-v2 state; Douyin handles remain Store-backed. No notification
-// identity or payload is retained.
-+ (BOOL)setSpringBoardUnreadState:(BOOL)hasUnread
-                  forOpaqueHandle:(NSString *)opaqueHandle
-                 bundleIdentifier:(NSString *)bundleIdentifier;
 
 @end
 

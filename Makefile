@@ -87,9 +87,7 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/MFQQRemoteNotificationRoutePassiveProbe.m \
 	QuickReply/MFPlatformConversationABIDiagnosticProbe.m \
 	QuickReply/MFQuickReplyPlatform.m \
-	QuickReply/MFInProcessConversationRegistry.m \
-	QuickReply/MFQuickReplySpringBoardStore.m \
-	QuickReply/MFQuickReplyDockPreferences.m \
+	QuickReply/MFQuickReplyRetiredData.m \
 	QuickReply/MFQuickReplyPseudonymPreferences.m \
 	QuickReply/MFQQBlacklistLivePreview.m \
 	QuickReply/MFQuickReplyDockProjectionPolicy.m \

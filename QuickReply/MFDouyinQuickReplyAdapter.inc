@@ -338,7 +338,6 @@
                 session.connectorAnchor = self.latestQQListPart;
             }
             session.listController = self.latestQQRecentController;
-            session.activationCount += 1;
             self.pendingQQContact = nil;
             self.pendingAvatarData = nil;
         }
@@ -356,7 +355,6 @@
             session.nativeAnchor = self.pendingQQContact;
             session.connectorAnchor = self.latestQQListPart;
             session.listController = self.latestQQRecentController;
-            session.activationCount += 1;
         } else {
             identity = nil;
         }

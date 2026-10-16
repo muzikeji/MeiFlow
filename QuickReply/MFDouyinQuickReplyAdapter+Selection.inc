@@ -17,19 +17,6 @@
             id model = chatList[(NSUInteger)indexPath.row];
             self.pendingDouyinListIdentity =
                 MFObservedDouyinSessionIDFromModel(model);
-            if (self.pendingActivationAck == nil &&
-                !self.douyinGlobalRouteInvocationInFlight) {
-                NSDictionary<NSString *, id> *values =
-                    [self douyinIdentityValuesFromModel:model];
-                NSString *identity = values == nil ? nil :
-                    [NSString stringWithFormat:@"douyin|%@|%@",
-                        values[@"conversationID"], values[@"shortID"]];
-                MFPlatformQuickReplySession *session =
-                    self.sessionsByIdentity[identity];
-                if (session != nil) {
-                    session.activationCount += 1;
-                }
-            }
             NSData *modelAvatar =
                 MFObservedDouyinAvatarDataFromModel(model);
             if (modelAvatar.length > 0) {

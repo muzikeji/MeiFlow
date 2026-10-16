@@ -31,7 +31,9 @@ fi
 #    and WeChat keeps its last accepted maps while a publication is in flight.
 grep -q '\[self sessionForServerHandle:opaqueHandle\]' "$MF_PIPELINE" ||
     fail "QQ / Douyin activation must resolve the handle through SpringBoard's mappings"
-[ "$(grep -c 'rememberServerHandleMappings:mappings' "$MF_RUNTIME")" = 2 ] ||
+# QQ (runtime) and Douyin (+Live.inc) live replies; the record reply is gone (429).
+[ "$(grep -c 'rememberServerHandleMappings:mappings' "$MF_RUNTIME")" = 1 ] &&
+    [ "$(grep -c 'rememberServerHandleMappings:mappings' "$(dirname "$MF_RUNTIME")/MFDouyinQuickReplyAdapter+Live.inc")" = 1 ] ||
     fail "both publication replies must remember SpringBoard's handle mappings"
 awk '/self.publishInFlight = YES;/{exit} {print}' "$MF_PRODUCER" | tail -6 |
     grep -q 'self.contactsByHandle = @{};' &&

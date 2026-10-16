@@ -16,7 +16,6 @@ cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
  -I "$MF_ROOT/SmallWindow/Interaction" -I "$MF_ROOT/QuickReply" -I "$MF_ROOT/SmallWindow/Core" "$MF_TMP/test.m" \
  "$MF_ROOT/QuickReply/MFNotificationUnreadQueue.m" "$MF_ROOT/QuickReply/MFQuickReplyPlatform.m" \
  "$MF_ROOT/QuickReply/MFQuickReplyLiveDisplayState.m" "$MF_ROOT/QuickReply/MFQQBlacklistLivePreview.m" \
- "$MF_ROOT/QuickReply/MFPlatformQuickReplyTransport.m" "$MF_ROOT/QuickReply/MFQuickReplyDockPreferences.m" \
- "$MF_ROOT/QuickReply/MFQuickReplySpringBoardStore.m" -o "$MF_TMP/test"
+ "$MF_ROOT/QuickReply/MFPlatformQuickReplyTransport.m" -o "$MF_TMP/test"
 if [ "$#" -eq 0 ]; then set -- busy unavailable foreground-rejected terminal stale-terminal accepted; fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done

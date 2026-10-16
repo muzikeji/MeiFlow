@@ -34,16 +34,6 @@ static NSArray<NSData *> *MFRegisteredTokens;
     [MFDiscardedChallenges addObject:challengeIdentifier];
     return YES;
 }
-+ (NSString *)opaqueHandleForNotificationThreadIdentifier:(NSString *)threadIdentifier
-                                         bundleIdentifier:(NSString *)bundleIdentifier {
-    return [threadIdentifier isEqualToString:@"thread-0123456789-abcd"] &&
-        [bundleIdentifier isEqualToString:@"com.ss.iphone.ugc.Aweme"] ? @"handle-by-thread" : nil;
-}
-+ (NSString *)opaqueHandleForNotificationIdentityCandidate:(NSString *)candidate
-                                          bundleIdentifier:(NSString *)bundleIdentifier {
-    (void)bundleIdentifier;
-    return [candidate isEqualToString:@"conversation-7654321098"] ? @"handle-by-field" : nil;
-}
 @end
 
 // A pulled banner: request presenter -> NCNotificationRequest.threadIdentifier.

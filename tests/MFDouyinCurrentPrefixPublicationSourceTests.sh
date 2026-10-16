@@ -6,6 +6,7 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
 MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/MFDouyinQuickReplyAdapter.inc"
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
+MF_LIVE_STATE="$MF_PROJECT_DIR/QuickReply/MFQuickReplyLiveDisplayState.m"
 
 fail() {
     echo "MFDouyinCurrentPrefixPublication source test failed: $1" >&2
@@ -96,10 +97,14 @@ require "$MF_RUNTIME" 'if (self.publishInFlight)' \
     'prefix/final publication lost the shared single-flight guard'
 require "$MF_RUNTIME" 'self.publishPending = YES;' \
     'prefix/final overlap no longer retains the latest publication'
-require "$MF_TRANSPORT" '@"rebindComplete": @YES' \
+# Douyin publishes live-v2 (425); the record Store path is gone (429).
+require "$MF_LIVE_STATE" '@"rebindComplete": @(inventoryAvailable)' \
     'the current prefix cannot become an interactive current-generation snapshot'
-require "$MF_TRANSPORT" '@"persistedInventoryComplete": @NO' \
+require "$MF_LIVE_STATE" '@"persistedInventoryComplete": @NO' \
     'a prefix could incorrectly retire an off-page pinned item'
+if grep -Fq 'MFPlatformQuickReplyPublishMessageID' "$MF_TRANSPORT"; then
+    fail 'the retired record publication (101) is still served'
+fi
 
 for forbidden in \
     'createChildDataControllersIfNeeded),(' \

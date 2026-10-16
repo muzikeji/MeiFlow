@@ -23,7 +23,7 @@ MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationCo
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
 MF_SESSION="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.m"
-MF_STORE="$MF_PROJECT_DIR/QuickReply/MFQuickReplySpringBoardStore.m"
+MF_RETIRED_DATA="$MF_PROJECT_DIR/QuickReply/MFQuickReplyRetiredData.m"
 MF_PLATFORM="$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m"
 MF_PLATFORM_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.h"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
@@ -300,11 +300,20 @@ assert_platform_protocol_string_gates() {
     done
 }
 
-# Only Douyin's records protocol persists in SpringBoard; WeChat and QQ are
-# live-v2 and their former Store files have no writer.
-require "$MF_STORE" 'sessions-douyin-v1.plist' "platform Store file is missing: sessions-douyin-v1.plist"
-for value in 'sessions-v2.plist' 'sessions-qq-v1.plist'; do
-    reject "$MF_STORE" "$value" "retired platform Store file is back: $value"
+# No platform persists conversations in SpringBoard (429): the record Store is
+# gone and SpringBoard start deletes what older builds left behind.
+if [ -e "$MF_PROJECT_DIR/QuickReply/MFQuickReplySpringBoardStore.m" ]; then
+    echo 'MFPlatform QuickReply production source test failed: the SpringBoard record Store is back' >&2
+    exit 1
+fi
+require "$MF_RETIRED_DATA" 'MeiFlowQuickReplySpringBoard' \
+    "retired Store directory is not removed at SpringBoard start"
+for value in 'sessions-douyin-v1.plist' 'sessions-v2.plist' 'sessions-qq-v1.plist'; do
+    if git -C "$MF_PROJECT_DIR" grep -q -F "$value" -- '*.m' '*.h' '*.inc' '*.xm' '*.c' \
+            ':!tests' ':!QuickReply/MFQuickReplyRetiredData.*'; then
+        echo "MFPlatform QuickReply production source test failed: a production file still names $value" >&2
+        exit 1
+    fi
 done
 
 for value in com.tencent.xin com.tencent.mqq com.ss.iphone.ugc.Aweme; do
@@ -389,11 +398,13 @@ reject "$MF_ABI_DIAGNOSTIC" 'CFBundleVersion' \
 
 require "$MF_TRANSPORT" 'MFPlatformQuickReplyHelloMessageID = 100' \
     'isolated protocol range is missing'
-require "$MF_TRANSPORT" 'opaqueHandleForNotificationThreadIdentifier' \
-    'unique notification identity resolver is missing'
-require "$MF_TRANSPORT" 'opaqueHandleForNotificationIdentityCandidate' \
-    'QQ object-graph identity candidate resolver is missing'
-require "$MF_TRANSPORT" 'if (matches.count > 1)' \
+# Notifications resolve only through one-time challenges answered by the App
+# (all three since 425); the Store-backed thread / candidate lookups are gone.
+reject "$MF_TRANSPORT" 'opaqueHandleForNotificationThreadIdentifier' \
+    'the Store-backed notification thread lookup is back'
+reject "$MF_TRANSPORT" 'opaqueHandleForNotificationIdentityCandidate' \
+    'the Store-backed notification candidate lookup is back'
+require "$MF_TRANSPORT" '@"ambiguous"' \
     'ambiguous notification identity is not fail-closed'
 require "$MF_TRANSPORT" 'state.pendingRequestIdentifier.length > 0' \
     'single-flight activation gate is missing'
@@ -411,12 +422,8 @@ require "$MF_TRANSPORT" 'MFPlatformQuickReplyMaximumClientAttempts = 4' \
     'startup profile/hello retry must remain bounded'
 require "$MF_TRANSPORT" 'MFPlatformClientPrepareHandshakeAttempt(attempt + 1)' \
     'hello must retry after a startup profile race'
-require "$MF_TRANSPORT" 'MFPlatformClientPublishRecordsAttempt(records, completion,' \
+require "$MF_TRANSPORT" 'items, pseudonymKeyID, revision, inventoryAvailable, completion, attempt + 1);' \
     'publish must retry rather than permanently drop the first inventory'
-require "$MF_TRANSPORT" 'client-publish-normalize-rejected' \
-    'client record normalization failures are not diagnosable'
-require "$MF_TRANSPORT" 'normalizationReason' \
-    'client normalization does not return a value-free reason'
 for obsolete in \
     MFPlatformQQVersion \
     MFPlatformQQBuild \
@@ -832,8 +839,6 @@ require "$MF_ADAPTER" 'event=avatar-loads-cancelled' \
     'backgrounding does not terminate queued platform avatar work'
 require "$MF_ADAPTER" 'event=avatar-batch-publish' \
     'avatar completions are not consolidated before publication'
-require "$MF_ADAPTER" 'lastCompletedPublicationRecords' \
-    'identical platform snapshots can still rewrite Store and Dock'
 require "$MF_ADAPTER" 'session.nativeOrder = (NSUInteger)indexPath.row;' \
     'Douyin visible list does not refresh the homepage native order'
 require "$MF_ADAPTER" 'session.nativeOrder = nativeOrder++;' \
@@ -871,14 +876,6 @@ require "$MF_ADAPTER" 'immediateNegativeAck=%d' \
     'Douyin high-level completion errors are not terminal immediately'
 require "$MF_ADAPTER" 'reason:@"native-failed"' \
     'Douyin high-level completion errors lack a bounded negative ACK'
-require "$MF_TRANSPORT" '@"avatarIsPlaceholder"' \
-    'platform transport cannot distinguish placeholders from real avatars'
-require "$MF_TRANSPORT" '@"avatarCacheReal"' \
-    'platform transport does not preserve a retained real avatar cache'
-require "$MF_TRANSPORT" 'existing.avatarVerified' \
-    'legacy avatar bytes can still be promoted to verified cache by inequality alone'
-require "$MF_TRANSPORT" '@"avatarVerified": @(avatarVerified)' \
-    'platform App-native avatar provenance is not persisted with the stable record'
 require "$MF_ADAPTER" 'MFQuickReplyAvatarImageHasVisualDetail' \
     'blank or near-uniform native images are not rejected before publication'
 require "$MF_ADAPTER" 'qq-avatar-loader event=completed' \
@@ -993,16 +990,15 @@ require "$MF_ADAPTER" 'event=douyin-visible-selection-reconciled' \
     'Douyin selected ring is not reconciled with the current visible surface'
 require "$MF_ADAPTER" 'strongSelf.selectedIdentity = visibleIdentity;' \
     'Douyin selected ring cannot clear when the chat surface disappears'
-require "$MF_ADAPTER" 'if (self.pendingActivationAck == nil &&' \
-    'Douyin manual list selection is not separated from Dock activation accounting'
-require "$MF_ADAPTER" '!self.douyinGlobalRouteInvocationInFlight' \
-    'Douyin high-level Dock route can double-count a manual list selection'
+# Opening counts were never used for ordering and are gone (429).
+reject "$MF_ADAPTER" 'activationCount' \
+    'platform runtime still counts conversation opens'
 require "$MF_ADAPTER" 'if (![self.selectedIdentity isEqualToString:identity] ||' \
     'Douyin conversation observation must compare the current selected identity'
 require "$MF_ADAPTER" 'observedSession.unreadPublicationDirty)' \
     'Douyin selected conversation must also publish a newly observed read state'
-# MFDouyinPublicationLifecycleTests executes the real observation/publish methods
-# for unchanged selection and settled activation, proving no extra wire send.
+# Unchanged selection and settled activation must not add a list route or a
+# root reset of their own.
 if grep -Fq 'douyinResolveCurrentIndexForSession' "$MF_ADAPTER" ||
    grep -Fq 'event=douyin-list-route-admission' "$MF_ADAPTER" ||
    grep -Fq 'event=douyin-root-reset' "$MF_ADAPTER" ||

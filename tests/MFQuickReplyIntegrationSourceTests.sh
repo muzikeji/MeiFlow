@@ -5,8 +5,6 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockCoordinator.m"
 MF_PLATFORM_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.h"
-MF_REGISTRY_HEADER="$MF_PROJECT_DIR/QuickReply/MFInProcessConversationRegistry.h"
-MF_REGISTRY_SOURCE="$MF_PROJECT_DIR/QuickReply/MFInProcessConversationRegistry.m"
 MF_AVATAR_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatAvatarProvider.h"
 MF_AVATAR="$MF_PROJECT_DIR/QuickReply/MFWeChatAvatarProvider.m"
 MF_NICKNAME_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatNicknameProvider.h"
@@ -27,7 +25,7 @@ sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
 MF_NOTIFICATION_CONTROLLER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
 MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationConversationLookup.m"
-MF_SPRINGBOARD_STORE="$MF_PROJECT_DIR/QuickReply/MFQuickReplySpringBoardStore.m"
+MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
@@ -348,7 +346,7 @@ assert_sequence_five() {
 for file in "$MF_COORDINATOR" "$MF_AVATAR" \
             "$MF_PROBE" "$MF_INVENTORY" \
             "$MF_SESSION_CONTEXT" "$MF_SERVICE" \
-            "$MF_NOTIFICATION_CONTROLLER" "$MF_SPRINGBOARD_STORE" \
+            "$MF_NOTIFICATION_CONTROLLER" \
             "$MF_TWEAK" "$MF_MAKEFILE"
 do
     [ -f "$file" ] || fail "required production file is missing: $file"
@@ -381,12 +379,11 @@ contains "$MF_NOTIFICATION_CONTROLLER" \
 contains "$MF_NOTIFICATION_CONTROLLER" \
     'systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 recordIDLogged=0' \
     "bulletin unread observation must remain action-free and content-free"
-contains "$MF_SPRINGBOARD_STORE" \
-    'BOOL hasUnread = unreadStateKnown ?' \
-    "authoritative native unread must replace persisted state"
-contains "$MF_SPRINGBOARD_STORE" \
-    '[value[@"hasUnread"] boolValue] : existing.hasUnread;' \
-    "unknown native unread must preserve a notification fast-path mark"
+# Unread marks live only in SpringBoard memory as overrides on the live-v2
+# snapshot (429: no persisted Store); a newer native inventory reconciles them.
+contains "$MF_TRANSPORT" \
+    '(!override.boolValue && [item[@"hasUnread"] boolValue])' \
+    "a newer native unread must replace a stale read override"
 
 # Coordinator is platform-neutral value/UI glue: weak Presenter, no native
 # contact object, no names, bounded avatar decode, and ACK-driven selection.
@@ -398,12 +395,12 @@ excludes "$MF_COORDINATOR" \
     "QuickReply coordinator must depend on its host protocol, not SmallWindow"
 assert_sequence "$MF_COORDINATOR" \
     'handle.length == 0 || handle.length > 128' \
-    'avatarData == nil || (!liveDisplayChannel && avatarData.length == 0)' \
+    'avatarData == nil ||' \
     'avatarData.length > MFQuickReplyAvatarByteLimit' \
     '[seen containsObject:handle]' \
     "Coordinator must reject missing, oversized or duplicate values"
 assert_sequence "$MF_COORDINATOR" \
-    'if (liveDisplayChannel && avatarData.length == 0)' \
+    'if (avatarData.length == 0) {' \
     'metadataOnlyCount += 1;' \
     'UIImage *image = [UIImage imageWithData:avatarData scale:1.0];' \
     'image == nil || image.CGImage == NULL' \
@@ -411,15 +408,14 @@ assert_sequence "$MF_COORDINATOR" \
 assert_sequence "$MF_COORDINATOR" \
     'BOOL generationChanged =' \
     'self.processGeneration = generation;' \
-    'BOOL hasCompletedObservationSnapshot = incomingRevision > 0 &&' \
-    'accepted.count + metadataOnlyCount == incomingItems.count &&' \
+    'BOOL hasCompletedObservationSnapshot = liveDisplayChannel &&' \
+    'accepted.count + metadataOnlyCount == incomingItems.count;' \
     "a new client generation must reach a fully decoded live snapshot"
-contains "$MF_COORDINATOR" \
-    '(liveDisplayChannel || incomingItems.count > 0) &&' \
-    "legacy projection must remain nonempty while live display accepts an authoritative clear"
+# Only live-v2 snapshots exist (429); a positive empty one is an
+# authoritative clear.
 assert_sequence "$MF_COORDINATOR" \
-    'BOOL hasCompletedObservationSnapshot = incomingRevision > 0 &&' \
-    '(liveDisplayChannel || incomingItems.count > 0) &&' \
+    'BOOL hasCompletedObservationSnapshot = liveDisplayChannel &&' \
+    'pseudonymKeyIDValid && incomingRevision > 0 &&' \
     'self.rawItems = [accepted copy];' \
     'self.rebindingGeneration = NO;' \
     "only a fully decoded authoritative snapshot may replace Dock visuals"
@@ -529,7 +525,7 @@ for obsolete in MFWeChatNicknameBundleIdentifier MFWeChatNicknameVersion \
     excludes "$MF_NICKNAME" "$obsolete" \
         "nickname provider must not retain version admission token $obsolete"
 done
-for header in "$MF_PLATFORM_HEADER" "$MF_REGISTRY_HEADER" \
+for header in "$MF_PLATFORM_HEADER" \
               "$MF_AVATAR_HEADER" "$MF_NICKNAME_HEADER"; do
     excludes "$header" '8.0.75' \
         "compiled header must not retain a hard-coded App version"
@@ -540,8 +536,6 @@ for header in "$MF_PLATFORM_HEADER" "$MF_REGISTRY_HEADER" \
 done
 excludes "$MF_NICKNAME_HEADER" 'Exact CBaseContact value getter proven on WeChat' \
     "nickname header must describe the capability contract, not an App build"
-excludes "$MF_REGISTRY_SOURCE" 'version-pinned' \
-    "registry restore path must not direct future App-version admission"
 for forbidden in m_nsUsrName m_nsNickName displayName userName valueForKey \
                  object_getIvar sqlite WCDB FMDatabase messageText m_nsContent
 do
@@ -654,7 +648,7 @@ count_fixed_occurrences "$MF_UNREAD" \
     'resultConsumedByProduction=0' 1 \
     "WeChat unread capability result must be log-only"
 for behavior_owner in "$MF_COORDINATOR" \
-                      "$MF_SPRINGBOARD_STORE" "$MF_PROBE" \
+                      "$MF_PROBE" \
                       "$MF_WECHAT_SOURCE_ROUTER"
 do
     excludes "$behavior_owner" 'MFABICapabilityResolve' \

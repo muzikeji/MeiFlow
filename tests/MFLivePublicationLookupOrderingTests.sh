@@ -11,7 +11,7 @@ import sys
 root,out=map(Path,sys.argv[1:])
 transport=(root/'QuickReply/MFPlatformQuickReplyTransport.m').read_text()
 a=transport.index('static void MFPlatformClientPublishLiveDisplayAttempt(',transport.index('static void MFPlatformClientPublishLiveDisplayAttempt(')+1)
-b=transport.index('static void MFPlatformClientPublishRecordsAttempt(',a)
+b=transport.index('static NSDictionary *MFPlatformClientAuthenticatedRequest(NSString *op,',a)
 attempt=transport[a:b]
 producer=(root/'QuickReply/MFWeChatLiveDisplayProducer.m').read_text()
 a=producer.index('        completion:^(BOOL accepted,',producer.index('publishLiveDisplayItems:items'))

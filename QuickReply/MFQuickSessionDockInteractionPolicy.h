@@ -26,11 +26,6 @@ MFQuickSessionDockShouldApplyConfirmedPendingSelection(
     NSString * _Nullable remoteSelectedHandle
 );
 
-FOUNDATION_EXPORT NSString * _Nullable MFQuickSessionDockNextPinnedHandle(
-    NSString * _Nullable currentPinnedHandle,
-    NSString * _Nonnull requestedHandle
-);
-
 FOUNDATION_EXPORT NSString * _Nullable
 MFQuickSessionDockSelectionAfterCompletion(
     BOOL liveDisplayChannel,

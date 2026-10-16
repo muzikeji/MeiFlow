@@ -24,9 +24,6 @@ static UIImage *MFLiveRoundedSquareAvatarImage(NSData *data){(void)data;return n
 static NSDictionary *preferencesByBundle;
 static MFQuickReplyPseudonymPreferences *MFQuickReplyPseudonymPreferencesForBundleIdentifier(NSString *bundle){return preferencesByBundle[bundle];}
 static BOOL MFQuickReplyStablePseudonymIsValid(id value){return [value isKindOfClass:NSData.class]&&[value length]==32;}
-static BOOL MFQuickReplyDockPersistentHandleIsValid(id value){return [value isKindOfClass:NSString.class]&&[value length]==36;}
-static BOOL MFQuickReplyDockClearBlacklistedHandlesForBundleIdentifier(NSString *bundle){(void)bundle;abort();}
-static BOOL MFQuickReplyDockRemoveBlacklistedHandleForBundleIdentifier(NSString *handle,NSString *bundle){(void)handle;(void)bundle;abort();}
 enum{UIAlertControllerStyleAlert,UIAlertActionStyleDefault};
 @interface UIAlertAction:NSObject
 + (instancetype)actionWithTitle:(NSString *)title style:(NSInteger)style handler:(void(^)(UIAlertAction *))handler;

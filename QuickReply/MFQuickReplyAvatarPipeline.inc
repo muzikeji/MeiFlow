@@ -17,9 +17,9 @@
     NSData *defaultData = MFQuickReplyNormalizedAvatarData(placeholder);
     MFObservedDouyinAvatarSources sources = {0};
     NSArray *currentURLs = MFObservedDouyinAvatarURLsFromModel(session.nativeAnchor, &sources);
-    NSLog(@"[MeiFlow] douyin-avatar-state event=selected phase=%@ nativeOrder=%lu placeholder=%d cacheReal=%d exhausted=%d urlCount=%lu currentURLCount=%lu exactCellRequired=%d modelClass=%@ modelBytes=%lu defaultBytes=%lu modelMatchesDefault=%d sessionDigest=%@ modelDigest=%@ defaultDigest=%@ queued=%d activeCapture=%d getterOnly=1 identityLogged=0 URLLogged=0 avatarBytesLogged=0",
+    NSLog(@"[MeiFlow] douyin-avatar-state event=selected phase=%@ nativeOrder=%lu placeholder=%d exhausted=%d urlCount=%lu currentURLCount=%lu exactCellRequired=%d modelClass=%@ modelBytes=%lu defaultBytes=%lu modelMatchesDefault=%d sessionDigest=%@ modelDigest=%@ defaultDigest=%@ queued=%d activeCapture=%d getterOnly=1 identityLogged=0 URLLogged=0 avatarBytesLogged=0",
           phase, (unsigned long)session.nativeOrder, session.avatarIsPlaceholder,
-          session.avatarCacheReal, session.avatarURLsExhausted,
+          session.avatarURLsExhausted,
           (unsigned long)session.avatarURLStrings.count, (unsigned long)currentURLs.count,
           session.douyinExactCellAvatarRequired,
           session.nativeAnchor == nil ? @"" : NSStringFromClass(object_getClass(session.nativeAnchor)),
@@ -47,7 +47,6 @@
         session = [MFPlatformQuickReplySession new];
         session.identity = identity;
         session.clientRecordID = NSUUID.UUID.UUIDString;
-        session.activationCount = 0;
         self.sessionsByIdentity[identity] = session;
     }
     NSString *normalizedNickname = MFQuickReplyNormalizedNickname(nickname);
@@ -130,7 +129,6 @@
         session.avatarURLStrings = URLs;
         session.avatarURLAttempt = 0;
         session.avatarURLsExhausted = NO;
-        session.avatarCacheReal = NO;
     }
     if (session.opaqueHandle.length > 0) {
         [self enqueueAvatarLoadForSession:session];
@@ -146,7 +144,6 @@
         session.douyinExactCellAvatarRequired &&
         session.listController != nil && session.listIndexPath != nil;
     if (session == nil || !session.avatarIsPlaceholder ||
-        (session.avatarCacheReal && !douyinNativeURL) ||
         session.avatarURLsExhausted ||
         (qq && !session.qqAvatarProviderKnown) ||
         (douyin && !douyinNativeURL && !douyinExactCell) ||
@@ -278,7 +275,7 @@
                     [strongSelf drainAvatarLoadQueue];
                     return;
                 }
-                if (!current.avatarIsPlaceholder || current.avatarCacheReal) {
+                if (!current.avatarIsPlaceholder) {
                     [strongSelf drainAvatarLoadQueue];
                     return;
                 }
