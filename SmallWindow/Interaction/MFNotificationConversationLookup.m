@@ -6,6 +6,7 @@
 #include <stdlib.h>
 
 #import "MFWeChatNotificationIdentityProbe.h"
+#import "QuickReply/MFDouyinSessionIdentity.h"
 #import "QuickReply/MFNotificationIdentityChallenge.h"
 #import "QuickReply/MFPlatformQuickReplyTransport.h"
 #import "QuickReply/MFQQNotificationIdentityEnvelope.h"
@@ -78,20 +79,51 @@ NSString *MFNotificationThreadIdentifier(id notificationObject) {
 MFNotificationConversationReferenceKind
 MFNotificationConversationReferenceKindForBundleIdentifier(NSString *bundleIdentifier) {
     if ([bundleIdentifier isEqualToString:MFLookupWeChatBundleIdentifier] ||
-        [bundleIdentifier isEqualToString:MFLookupQQBundleIdentifier]) {
+        [bundleIdentifier isEqualToString:MFLookupQQBundleIdentifier] ||
+        [bundleIdentifier isEqualToString:MFLookupDouyinBundleIdentifier]) {
         return MFNotificationConversationReferenceKindChallenge;
-    }
-    if ([bundleIdentifier isEqualToString:MFLookupDouyinBundleIdentifier]) {
-        return MFNotificationConversationReferenceKindOpaqueHandle;
     }
     return MFNotificationConversationReferenceKindNone;
 }
 
-// WeChat / QQ: the identity candidates the notification carries become HMAC
-// tokens under a fresh key; the App answers the challenge from its inventory.
+// Douyin: the thread and its short-ID windows, then the generic field tokens;
+// Douyin matches them against each conversation's own candidates.
+static NSArray<NSData *> *MFLookupDouyinTokens(id rootObject, NSData *challengeKey,
+                                                NSString *bundleIdentifier,
+                                                NSDictionary<NSString *, id> **diagnosticOut,
+                                                BOOL *threadPresent) {
+    NSString *threadIdentifier = MFNotificationThreadIdentifier(rootObject);
+    *threadPresent = threadIdentifier.length > 0;
+    NSMutableOrderedSet<NSData *> *tokens = [NSMutableOrderedSet orderedSet];
+    for (NSString *candidate in MFDouyinNotificationThreadCandidates(threadIdentifier)) {
+        NSData *token = MFNotificationIdentityChallengeToken(challengeKey, candidate, bundleIdentifier);
+        if (token != nil) [tokens addObject:token];
+    }
+    NSDictionary<NSString *, id> *diagnostic = MFNotificationIdentityChallengeDiagnostic(
+        rootObject,
+        ^NSArray<NSData *> *(NSString *candidate, NSString *path) {
+            (void)path;
+            NSData *exact = MFNotificationIdentityChallengeToken(
+                challengeKey, candidate, bundleIdentifier);
+            return exact == nil ? @[] : @[exact];
+        });
+    NSArray *fieldTokens = [diagnostic[@"candidateTokens"] isKindOfClass:NSArray.class] ?
+        diagnostic[@"candidateTokens"] : @[];
+    // The thread first; a challenge carries at most 24 tokens.
+    for (NSData *token in fieldTokens) {
+        if (tokens.count >= 24) break;
+        [tokens addObject:token];
+    }
+    *diagnosticOut = diagnostic;
+    return tokens.array;
+}
+
+// The identity candidates the notification carries become HMAC tokens under a
+// fresh key; the App answers the challenge from its inventory.
 static MFNotificationConversationReference *MFLookupChallenge(id rootObject, NSString *bundleIdentifier) {
     BOOL qq = [bundleIdentifier isEqualToString:MFLookupQQBundleIdentifier];
-    NSString *platform = qq ? @"qq" : @"wechat";
+    BOOL douyin = [bundleIdentifier isEqualToString:MFLookupDouyinBundleIdentifier];
+    NSString *platform = qq ? @"qq" : (douyin ? @"douyin" : @"wechat");
     if (rootObject == nil) {
         return [[MFNotificationConversationReference alloc]
             initWithKind:MFNotificationConversationReferenceKindChallenge
@@ -104,7 +136,14 @@ static MFNotificationConversationReference *MFLookupChallenge(id rootObject, NSS
     NSUInteger envelopeCount = 0;
     NSUInteger validEnvelopeCount = 0;
     BOOL envelopeAmbiguous = NO;
-    if (qq) {
+    BOOL threadPresent = NO;
+    if (douyin) {
+        candidateTokens = MFLookupDouyinTokens(rootObject, challengeKey, bundleIdentifier,
+                                               &diagnostic, &threadPresent);
+        NSLog(@"[MeiFlow] platform-notification-identity event=douyin-tokens-prepared threadPresent=%d tokens=%lu fieldTokens=%@ candidateLogged=0 tokenLogged=0 identityLogged=0",
+              threadPresent, (unsigned long)candidateTokens.count,
+              @([diagnostic[@"candidateTokens"] count]));
+    } else if (qq) {
         MFQQNotificationIdentityEnvelopeResolution *resolution =
             MFQQResolveNotificationIdentityEnvelope(rootObject);
         envelopeCount = resolution.envelopeCount;
@@ -186,41 +225,8 @@ static MFNotificationConversationReference *MFLookupChallenge(id rootObject, NSS
         @"candidateShapes": diagnostic[@"candidateShapes"] ?: @[],
         @"envelopeCount": @(envelopeCount),
         @"validEnvelopeCount": @(validEnvelopeCount),
-        @"envelopeAmbiguous": @(envelopeAmbiguous)
-    }];
-}
-
-// Douyin: the stored conversation whose identity the notification's thread
-// carries; otherwise a unique one among the notification's string fields.
-static MFNotificationConversationReference *MFLookupDouyinHandle(id rootObject, NSString *bundleIdentifier) {
-    NSString *threadIdentifier = MFNotificationThreadIdentifier(rootObject);
-    NSString *handle = threadIdentifier.length > 0 ?
-        [MFPlatformQuickReplyTransport
-            opaqueHandleForNotificationThreadIdentifier:threadIdentifier
-            bundleIdentifier:bundleIdentifier] : nil;
-    NSDictionary<NSString *, id> *diagnostic = handle.length > 0 || rootObject == nil ? @{} :
-        MFWeChatNotificationIdentityDiagnostic(
-            rootObject,
-            ^NSString *(NSString *candidate) {
-                return [MFPlatformQuickReplyTransport
-                    opaqueHandleForNotificationIdentityCandidate:candidate
-                    bundleIdentifier:bundleIdentifier];
-            });
-    BOOL fallbackUsed = NO;
-    if (handle.length == 0 &&
-        [diagnostic[@"matchedOpaqueHandle"] isKindOfClass:NSString.class]) {
-        handle = diagnostic[@"matchedOpaqueHandle"];
-        fallbackUsed = handle.length > 0;
-    }
-    return [[MFNotificationConversationReference alloc]
-        initWithKind:MFNotificationConversationReferenceKindOpaqueHandle
-            platform:@"douyin"
-          identifier:handle
-             details:@{
-        @"threadPresent": @(threadIdentifier.length > 0),
-        @"fallbackVisitedNodes": diagnostic[@"visitedNodeCount"] ?: @0,
-        @"fallbackUniqueMatches": diagnostic[@"uniqueMatchCount"] ?: @0,
-        @"fallbackUsed": @(fallbackUsed)
+        @"envelopeAmbiguous": @(envelopeAmbiguous),
+        @"threadPresent": @(threadPresent)
     }];
 }
 
@@ -231,8 +237,6 @@ MFNotificationConversationReference *MFNotificationConversationReferenceResolve(
     switch (MFNotificationConversationReferenceKindForBundleIdentifier(bundleIdentifier)) {
         case MFNotificationConversationReferenceKindChallenge:
             return MFLookupChallenge(notificationObject, bundleIdentifier);
-        case MFNotificationConversationReferenceKindOpaqueHandle:
-            return MFLookupDouyinHandle(notificationObject, bundleIdentifier);
         case MFNotificationConversationReferenceKindNone:
             break;
     }

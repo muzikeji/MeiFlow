@@ -6,7 +6,7 @@
 #import "MFQuickReplyPlatform.h"
 #import "MFNotificationConversationLookup.h"
 #include <assert.h>
-static NSString *const MFNotificationQQBundleIdentifier=@"com.tencent.mqq";
+static NSString *const MFNotificationQQBundleIdentifier=@"com.tencent.mqq",*const MFNotificationDouyinBundleIdentifier=@"com.ss.iphone.ugc.Aweme";
 typedef NSUInteger MFSystemLockStateResolution;
 static MFSystemLockStateResolution const MFSystemLockStateResolutionUnlocked=1,MFSystemLockStateResolutionUnresolved=2;
 static BOOL MFSmallWindowPreferenceBool(NSString *key,BOOL fallback){(void)key;return fallback;}

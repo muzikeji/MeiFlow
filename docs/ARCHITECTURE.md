@@ -100,7 +100,7 @@ Darwin 通知：`com.xcode.meiflow.barrage-event`、`…barrage-revoke.<bundle>`
 | --- | --- | --- | --- |
 | `com.xcode.meiflow.quickreply.wechat.v2.ipc` | 微信、设置 | `MeiFlowQuickReplyWeChatV2` | live-v2：假名 + 当前代 handle + 头像 + revision |
 | `com.xcode.meiflow.quickreply.qq.ipc` | QQ、设置 | `MeiFlowQuickReplyQQ` | live-v2 |
-| `com.xcode.meiflow.quickreply.douyin.ipc` | 抖音 | `MeiFlowQuickReplyDouyin` | records：原始 identity + 昵称 + 头像，由 SpringBoard 落盘 |
+| `com.xcode.meiflow.quickreply.douyin.ipc` | 抖音 | `MeiFlowQuickReplyDouyin` | live-v2（425 起）：假名 + 昵称 + 头像，只在 SpringBoard 内存 |
 
 SpringBoard 下发命令时发 Darwin `com.xcode.meiflow.platformquickreply.command`，客户端随后拉取；服务端就绪时发 `…server-ready`。命令：会话激活、通知身份挑战解析、未读同步，均带 TTL、nonce、processGeneration 与 ACK。
 
@@ -125,7 +125,7 @@ SpringBoard 下发命令时发 Darwin `com.xcode.meiflow.platformquickreply.comm
 | CFPreferences `com.xcode.meiflow` | 设置页、SpringBoard | 开关与弹幕参数、`SmallWindowGeometry.Global.*` / `SmallWindowGeometry.<bundle>.*`、`SmallWindowAppCatalog`、Dock 固定 / 黑名单（handle 版 `QuickReplyPinnedOpaqueHandle` 等，假名版 `QuickReplyPseudonymKeyID.<平台>` 等）、重置状态 |
 | `/var/mobile/Library/Preferences/com.xcode.meiflow.production-report.plist`、`…production-history.plist` | `MFSmallWindowReportStore` | 小窗操作报告与历史 |
 | `/var/mobile/Library/Preferences/com.xcode.meiflow.camera-state.plist` | `MFCameraAccessState publishEntries:enabled:` | 相机 scope 副本；读取走 IPC，文件只被诊断归档收集 |
-| `…/Application Support/MeiFlowQuickReplySpringBoard/sessions-douyin-v1.plist` | `MFQuickReplySpringBoardStore` | 抖音会话：opaqueHandle、internalUsername、昵称、头像、activationCount、未读（Store 只接受这一个文件名） |
+| `…/Application Support/MeiFlowQuickReplySpringBoard/sessions-douyin-v1.plist` | `MFQuickReplySpringBoardStore` | 425 前的抖音会话明文缓存；425 起不再写入，426 删除 |
 | App Group `meiflow-{qq,wechat}-notification-identity-v1.bin` | 两个通知扩展 | 通知身份信封 |
 | `/var/mobile/Library/Logs/MeiFlowDiagnostics/` | 诊断服务 | 诊断会话：原始日志、索引、状态、快照 |
 
@@ -207,21 +207,21 @@ ExactOwnerHandoff 的接收目标在交接当下从当前 Scene 读取：单层 
  ┌──────────────────────────────────────────┐     ┌────────────────────────────────────────────┐
  │ MFPlatformQuickReplyTransport（服务端）     │◀───▶│ 微信：MFWeChatQuickReplyProbe               │
  │  ├─ 每平台 ServerState、待处理命令、挑战表     │     │   ├─ MFWeChatSessionInventoryProbe（清单）   │
- │  └─ 抖音：MFQuickReplySpringBoardStore 落盘  │     │   ├─ MFWeChatLiveDisplayProducer（live-v2）  │
+ │  └─ 三平台 live-v2，只在内存（抖音 425 起）  │     │   ├─ MFWeChatLiveDisplayProducer（live-v2）  │
  │ MFQuickSessionDockCoordinator（每平台一个）   │     │   ├─ MFWeChatUnreadEventProbe（未读）        │
  │  ├─ Projection：黑名单 → 1 个固定 → 原生顺序   │     │   └─ MFWeChatSourceRelativeRouter（导航）    │
  │  └─ 经 MFQuickSessionDockHosting 挂到 Shell   │     │ QQ / 抖音：MFPlatformQuickReplyRuntime        │
  │ MFNotificationSmallWindowController + Lookup │     │   ├─ HookCoordinator（列表 / 头像 / 选择 hook）│
  │  （位于 SmallWindow/Interaction）             │     │   ├─ QQ：live-v2 + 假名；GlobalDockActivation │
- └──────────────────────────────────────────┘     │   └─ 抖音：records + prefix / final-full 收敛  │
+ └──────────────────────────────────────────┘     │   └─ 抖音：live-v2 + 假名；prefix / full 收敛  │
                                                    └────────────────────────────────────────────┘
  通知扩展（QQ / 微信）：hook didReceiveNotificationRequest → 把身份信封写入 App Group
 ```
 
 - Dock 点击：`requestSelectionForHandle` → Shell `prepareForUserConversationSelection` → Transport `enqueueActivationForBundleIdentifier:…` → App 原生导航 → ACK。插件不发送消息。
-- 通知下拉：`SBNotificationBannerDestination` hook → 下拉、解锁、两个开关 → 微信 / QQ 从通知对象图取出身份候选并注册一次性挑战（30 秒；App 回答“未找到”时在命令有效期内每秒重发一次，最多 8 次），抖音按 thread id 查 opaque handle → `openNotificationBundleIdentifierIfAdmissible:conversationIdentifier:goal:outcomeHandler:` → 小窗提交后发送通知激活命令（TTL 4 秒，最多 48 次 × 0.25 秒）→ App 用通知扩展写入的信封解析出会话。
-- 新通知：`BBServer publishBulletin` hook 先驱动 `observePublishedBulletin:sectionIdentifier:`（QQ / 微信注册挑战并排队未读解析，抖音直接标记未读），再进入弹幕管线。
-- 通知 → 会话：下拉（横幅的 request presenter）、点按弹幕与后台新通知（`BBBulletin`）三处都只调 `MFNotificationConversationReferenceResolve`，拿到带类型的引用：微信 / QQ 是一次性挑战（请求终止或未受理时由 `MFNotificationConversationReferenceDiscard` 释放），抖音是会话句柄（先按 thread：`threadIdentifier` / `threadID`，查不到再在通知自身字段中找唯一匹配）。入口只保留各自的门槛与日志（后台未读的“App 本次已连接”检查等）。
+- 通知下拉：`SBNotificationBannerDestination` hook → 下拉、解锁、两个开关 → 从通知对象图取出身份候选并注册一次性挑战（三平台，30 秒；App 回答“未找到”时在命令有效期内每秒重发一次，最多 8 次）→ `openNotificationBundleIdentifierIfAdmissible:conversationIdentifier:goal:outcomeHandler:` → 小窗提交后发送通知激活命令（TTL 4 秒，最多 48 次 × 0.25 秒）→ App 在自己的清单中匹配挑战（QQ / 微信借助通知扩展写入的信封，抖音用会话短 ID）。
+- 新通知：`BBServer publishBulletin` hook 先驱动 `observePublishedBulletin:sectionIdentifier:`（App 本次已连接时注册挑战并排队未读解析，三平台相同），再进入弹幕管线。
+- 通知 → 会话：下拉（横幅的 request presenter）、点按弹幕与后台新通知（`BBBulletin`）三处都只调 `MFNotificationConversationReferenceResolve`，拿到一次性挑战（请求终止或未受理时由 `MFNotificationConversationReferenceDiscard` 释放）。抖音的令牌取自 thread（`threadIdentifier` / `threadID`）及其 19 位窗口与通用字段（425 起；424 时抖音仍是 SpringBoard 端句柄查找）。入口只保留各自的门槛与日志（后台未读的“App 本次已连接”检查等）。
 
 ## 8. Barrage、相机、外部应用路由
 
@@ -261,7 +261,7 @@ SpringBoard 在小窗角色变化时发布允许的 bundle（轻量 / Mini，以
 
 - 根页 `Root.plist` + `MFRootListController`，六组：弹幕通知（总开关、弹幕来源 ›、显示内容、弹幕样式 ›、录屏 / 投屏时隐藏内容、点按弹幕打开会话）、小窗（6 个开关）、头像 Dock（会话黑名单 ›）、恢复与重置（两个按钮）、诊断日志（采集开关、报告、状态、详细诊断日志开关）、版本脚注（控制器把 plist 中的 `0.8.8` 替换为 `MFCandidatePackageVersion`）。
 - 二级页 `MFSettingsSubpageController` 按链接条目的 `MFPlistName` 加载 `BarrageSources.plist`、`BarrageStyle.plist`。
-- 黑名单页 `MFConversationBlacklistPlatformsController`：QQ / 微信经 SpringBoard 会话端口拉取实时预览（`MFQQBlacklistLivePreviewClient`，两平台共用），抖音直接读 SpringBoard 的 Store 文件。
+- 黑名单页 `MFConversationBlacklistPlatformsController`：三平台都经 SpringBoard 会话端口拉取实时预览（`MFQQBlacklistLivePreviewClient`；抖音 425 起，此前直接读 SpringBoard 的 Store 文件）。
 - 详细日志：`DiagnosticsVerboseLogging`（默认关）经 `Runtime/MFVerboseLogging.h` 控制主 dylib 中 49 处 `MFVerboseLog`（逐帧轨迹、证据转储）；各进程缓存取值，`preferences.changed` 时重读。决策级 `NSLog`（主 dylib 661 处）不受影响。
 - 诊断：`MFDiagnosticSettingsUI` / `MFDiagnosticClientTransport` ↔ `meiflow-diagnostics`。开始后通过 LoggingSupport 采集全部进程统一日志，停止时排空并归档；导出在设置侧分块读取并打 ZIP64 包。无时长、字节、数量配额，不自动删除。
 

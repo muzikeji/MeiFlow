@@ -5,22 +5,22 @@ NS_ASSUME_NONNULL_BEGIN
 // Which conversation a notification names, as the opaque value a request can
 // carry. One answer for the three entry points: a pulled banner (its request
 // presenter), a tapped barrage and a published bulletin (both a BBBulletin).
-// WeChat / QQ: a one-time identity challenge registered with the transport
-// from the notification's identity envelope (WeChat without an envelope falls
-// back to generic field tokens). Douyin: the current opaque handle, by the
-// notification's thread or, failing that, a unique stored conversation among
-// the notification's own string fields. Never a raw identity. Main thread.
+// Always a one-time identity challenge registered with the transport; the App
+// matches it against its own inventory. Its tokens come from the QQ / WeChat
+// identity envelope (WeChat without one falls back to generic field tokens),
+// or for Douyin from the notification's thread and its short-ID windows plus
+// the generic field tokens (425; Douyin used to be matched by SpringBoard
+// against plaintext identities). Never a raw identity. Main thread.
 typedef NS_ENUM(NSUInteger, MFNotificationConversationReferenceKind) {
-    MFNotificationConversationReferenceKindNone = 0,     // not a conversation platform
-    MFNotificationConversationReferenceKindChallenge,    // WeChat, QQ
-    MFNotificationConversationReferenceKindOpaqueHandle, // Douyin
+    MFNotificationConversationReferenceKindNone = 0,  // not a conversation platform
+    MFNotificationConversationReferenceKindChallenge, // WeChat, QQ, Douyin
 };
 
 @interface MFNotificationConversationReference : NSObject
 @property (nonatomic, assign, readonly) MFNotificationConversationReferenceKind kind;
 // "wechat", "qq" or "douyin"; "" for other Apps.
 @property (nonatomic, copy, readonly) NSString *platform;
-// The challenge identifier or opaque handle; nil when nothing resolved.
+// The challenge identifier; nil when nothing was registered.
 @property (nonatomic, copy, readonly, nullable) NSString *identifier;
 // Counts and flags for logs only (visitedNodeCount, tokenCount, threadPresent…).
 @property (nonatomic, copy, readonly) NSDictionary<NSString *, id> *details;
@@ -39,7 +39,7 @@ MFNotificationConversationReferenceResolve(id _Nullable notificationObject,
                                            NSString *bundleIdentifier);
 
 // A challenge is one-time material: release it once its request is terminal
-// or was not admitted. Nothing to release for the other kinds.
+// or was not admitted.
 FOUNDATION_EXPORT void MFNotificationConversationReferenceDiscard(
     MFNotificationConversationReference * _Nullable reference,
     NSString *bundleIdentifier);

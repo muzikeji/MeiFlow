@@ -1130,8 +1130,8 @@ done
 require "$MF_ADAPTER" 'matched=%d identityLogged=0' \
     'completion ACK does not log its value-free match result'
 
-require "$MF_NOTIFICATION" 'platform-notification-identity event=resolved' \
-    'QQ/Douyin notification resolver is not connected'
+require "$MF_NOTIFICATION_LOOKUP" 'event=douyin-tokens-prepared' \
+    'Douyin notifications are not turned into challenge tokens'
 require "$MF_NOTIFICATION" 'event=challenge-registered platform=%@' \
     'QQ/WeChat notification must register a bounded object-graph challenge'
 require "$MF_NOTIFICATION_LOOKUP" 'MFNotificationIdentityChallengeDiagnostic(' \

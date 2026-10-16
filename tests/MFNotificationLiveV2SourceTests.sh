@@ -67,8 +67,10 @@ reject "$MF_SERVICE" '[MFQuickReplyTransport latestSpringBoardSnapshotDictionary
 reject "$MF_SERVICE" '[MFQuickReplyTransport enqueueActivationForOpaqueSessionHandle:' \
     'post-surface WeChat activation still uses the retired transport'
 
-require "$MF_NOTIFICATION_LOOKUP" 'opaqueHandleForNotificationThreadIdentifier:' \
-    'Douyin legacy notification identity route was removed'
+reject "$MF_NOTIFICATION_LOOKUP" 'opaqueHandleForNotificationThreadIdentifier:' \
+    'Douyin notifications must not be matched against SpringBoard-held identities (425)'
+require "$MF_NOTIFICATION_LOOKUP" 'MFDouyinNotificationThreadCandidates(threadIdentifier)' \
+    'Douyin notifications must become one-time challenge tokens'
 reject "$MF_DOUYIN" 'NSSelectorFromString(@"create")' \
     'Douyin factory lifecycle was guessed from selector existence'
 

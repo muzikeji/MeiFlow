@@ -1,4 +1,6 @@
 #import "../SmallWindow/Interaction/MFNotificationConversationLookup.h"
+#import "../QuickReply/MFDouyinSessionIdentity.h"
+#import "../QuickReply/MFNotificationIdentityChallenge.h"
 
 #import <Foundation/Foundation.h>
 
@@ -6,6 +8,8 @@
 static NSMutableArray<NSString *> *MFRegisteredChallenges;
 static NSMutableArray<NSString *> *MFDiscardedChallenges;
 static NSUInteger MFRegisteredTokenCount;
+static NSData *MFRegisteredKey;
+static NSArray<NSData *> *MFRegisteredTokens;
 
 @interface MFPlatformQuickReplyTransport : NSObject
 @end
@@ -19,6 +23,8 @@ static NSUInteger MFRegisteredTokenCount;
     NSString *identifier = [NSString stringWithFormat:@"challenge-%lu",
                             (unsigned long)MFRegisteredChallenges.count + 1];
     MFRegisteredTokenCount = candidateTokens.count;
+    MFRegisteredKey = challengeKey;
+    MFRegisteredTokens = candidateTokens;
     [MFRegisteredChallenges addObject:identifier];
     return identifier;
 }
@@ -76,12 +82,12 @@ int main(void) {
                  MFNotificationConversationReferenceKindForBundleIdentifier(@"com.tencent.mqq") ==
                      MFNotificationConversationReferenceKindChallenge &&
                  MFNotificationConversationReferenceKindForBundleIdentifier(douyin) ==
-                     MFNotificationConversationReferenceKindOpaqueHandle &&
+                     MFNotificationConversationReferenceKindChallenge &&
                  MFNotificationConversationReferenceKindForBundleIdentifier(@"com.apple.MobileSMS") ==
                      MFNotificationConversationReferenceKindNone &&
                  MFNotificationConversationReferenceKindForBundleIdentifier(nil) ==
                      MFNotificationConversationReferenceKindNone,
-                 @"WeChat / QQ take a challenge, Douyin a handle, other Apps nothing");
+                 @"WeChat, QQ and Douyin take a challenge, other Apps nothing");
 
         // The thread, in both object shapes.
         MFFakePresenter *banner = [MFFakePresenter new];
@@ -101,28 +107,54 @@ int main(void) {
                      MFNotificationThreadIdentifier(@"not-a-notification") == nil,
                  @"absent or malformed threads resolve to nothing");
 
-        // Douyin by thread: the same handle from a pulled banner and a barrage.
-        MFNotificationConversationReference *fromBanner = MFNotificationConversationReferenceResolve(banner, douyin);
-        MFNotificationConversationReference *fromBulletin = MFNotificationConversationReferenceResolve(bulletin, douyin);
-        MFAssert(fromBanner.kind == MFNotificationConversationReferenceKindOpaqueHandle &&
-                     [fromBanner.platform isEqualToString:@"douyin"] &&
-                     [fromBanner.identifier isEqualToString:@"handle-by-thread"] &&
-                     [fromBulletin.identifier isEqualToString:@"handle-by-thread"] &&
-                     [fromBulletin.details[@"threadPresent"] boolValue] &&
-                     ![fromBulletin.details[@"fallbackUsed"] boolValue],
-                 @"Douyin resolves by thread in both object shapes");
-
-        // Douyin fallback: no usable thread, a unique stored conversation among the fields.
+        // Douyin (425): SpringBoard turns the thread into one-time tokens; Douyin
+        // matches them against its own conversations, in both object shapes.
+        NSArray *douyinRecords = @[
+            @{@"clientRecordID": @"11111111-1111-1111-1111-111111111111",
+              @"identityCandidates": MFDouyinNotificationIdentityCandidates(@"0:1:1001:2002", @"7300000000000000001")},
+            @{@"clientRecordID": @"22222222-2222-2222-2222-222222222222",
+              @"identityCandidates": MFDouyinNotificationIdentityCandidates(@"0:1:1001:2003", @"7300000000000000002")}
+        ];
+        MFFakePresenter *douyinBanner = [MFFakePresenter new];
+        douyinBanner.notificationRequest = [MFFakeRequest new];
+        douyinBanner.notificationRequest.threadIdentifier = @"0:07300000000000000001";
+        MFFakeBulletin *douyinBulletin = [MFFakeBulletin new];
+        douyinBulletin.threadID = @"0:07300000000000000002";
+        for (NSArray *pair in @[@[douyinBanner, @"11111111-1111-1111-1111-111111111111"],
+                                @[douyinBulletin, @"22222222-2222-2222-2222-222222222222"]]) {
+            MFNotificationConversationReference *reference =
+                MFNotificationConversationReferenceResolve(pair[0], douyin);
+            NSString *reason = nil;
+            NSString *matched = MFNotificationIdentityResolveUniqueClientRecordID(
+                MFRegisteredKey, MFRegisteredTokens, douyinRecords, douyin, &reason);
+            MFAssert(reference.kind == MFNotificationConversationReferenceKindChallenge &&
+                         [reference.platform isEqualToString:@"douyin"] &&
+                         reference.identifier.length > 0 &&
+                         [reference.details[@"threadPresent"] boolValue] &&
+                         [matched isEqualToString:pair[1]] && [reason isEqualToString:@"matched"],
+                     @"a Douyin thread names exactly its conversation inside Douyin");
+        }
+        MFFakeBulletin *strangerBulletin = [MFFakeBulletin new];
+        strangerBulletin.threadID = @"0:07300000000000000009";
+        MFNotificationConversationReference *stranger =
+            MFNotificationConversationReferenceResolve(strangerBulletin, douyin);
+        NSString *strangerReason = nil;
+        MFAssert(stranger.identifier.length > 0 &&
+                     MFNotificationIdentityResolveUniqueClientRecordID(
+                         MFRegisteredKey, MFRegisteredTokens, douyinRecords, douyin, &strangerReason) == nil &&
+                     [strangerReason isEqualToString:@"not-found"],
+                 @"an unknown Douyin thread matches nothing");
+        // Field fallback: a notification without a thread still offers its fields.
         MFFakeBulletin *fieldOnly = [MFFakeBulletin new];
-        fieldOnly.context = @{@"conversationID": @"conversation-7654321098"};
+        fieldOnly.context = @{@"conversationID": @"7300000000000000002"};
         MFNotificationConversationReference *byField = MFNotificationConversationReferenceResolve(fieldOnly, douyin);
-        MFAssert([byField.identifier isEqualToString:@"handle-by-field"] &&
-                     ![byField.details[@"threadPresent"] boolValue] &&
-                     [byField.details[@"fallbackUsed"] boolValue],
+        NSString *fieldReason = nil;
+        MFAssert(byField.identifier.length > 0 && ![byField.details[@"threadPresent"] boolValue] &&
+                     [MFNotificationIdentityResolveUniqueClientRecordID(
+                         MFRegisteredKey, MFRegisteredTokens, douyinRecords, douyin, &fieldReason)
+                         isEqualToString:@"22222222-2222-2222-2222-222222222222"],
                  @"Douyin falls back to the notification's own fields");
-        MFNotificationConversationReference *unknown = MFNotificationConversationReferenceResolve([MFFakeBulletin new], douyin);
-        MFAssert(unknown.kind == MFNotificationConversationReferenceKindOpaqueHandle && unknown.identifier == nil,
-                 @"an unknown Douyin conversation keeps the kind, without an identifier");
+        [MFRegisteredChallenges removeAllObjects];
 
         // WeChat without an envelope: generic field tokens become a challenge.
         MFFakeBulletin *wechatBulletin = [MFFakeBulletin new];
@@ -155,7 +187,7 @@ int main(void) {
         // Only a registered challenge has material to release.
         MFNotificationConversationReferenceDiscard(wechat, @"com.tencent.xin");
         MFNotificationConversationReferenceDiscard(qq, @"com.tencent.mqq");
-        MFNotificationConversationReferenceDiscard(fromBulletin, douyin);
+        MFNotificationConversationReferenceDiscard(other, @"com.apple.MobileSMS");
         MFNotificationConversationReferenceDiscard(nil, douyin);
         MFAssert([MFDiscardedChallenges isEqualToArray:@[@"challenge-1"]],
                  @"discard releases exactly the registered challenge");

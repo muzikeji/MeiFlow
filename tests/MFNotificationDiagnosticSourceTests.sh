@@ -77,7 +77,7 @@ for contract in \
     '- (void)observePublishedBulletin:' \
     '- (BOOL)handleBannerTransitionForRequestPresenter:' \
     'MFNotificationConversationReferenceResolve(' \
-    'systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 nicknameLogged=0 bodyLogged=0' \
+    'systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 recordIDLogged=0' \
     'openNotificationBundleIdentifierIfAdmissible:sectionIdentifier'
 do
     contains "$MF_NOTIFICATION" "$contract" \
@@ -91,8 +91,8 @@ for contract in \
     '[bundleIdentifier isEqualToString:MFLookupQQBundleIdentifier]' \
     '[bundleIdentifier isEqualToString:MFLookupDouyinBundleIdentifier]' \
     'MFLookupDouyinBundleIdentifier = MF_NS(MF_BUNDLE_ID_DOUYIN)' \
-    'opaqueHandleForNotificationThreadIdentifier:' \
-    'MFWeChatNotificationIdentityDiagnostic(' \
+    'MFDouyinNotificationThreadCandidates(threadIdentifier)' \
+    'MFNotificationIdentityChallengeDiagnostic(' \
     'registerNotificationIdentityChallengeForBundleIdentifier:'
 do
     contains "$MF_NOTIFICATION_LOOKUP" "$contract" \
@@ -101,17 +101,16 @@ done
 
 for contract in \
     'MFNotificationConversationReferenceResolve(bulletin, sectionIdentifier)' \
-    'bundleIdentifier:sectionIdentifier' \
-    'event=background-bulletin platform=%@' \
-    'event=background-bulletin platform=douyin'
+    'hasLiveClientGenerationForBundleIdentifier:sectionIdentifier]' \
+    'event=background-bulletin platform=%@'
 do
     region_contains "$MF_BULLETIN_REGION" "$contract" \
         "bulletin source is disconnected from its section identity: $contract"
 done
 for contract in \
     '[sectionIdentifierisEqualToString:MFNotificationQQBundleIdentifier]' \
-    'kind==MFNotificationConversationReferenceKindChallenge' \
-    'kind==MFNotificationConversationReferenceKindOpaqueHandle'
+    '[sectionIdentifierisEqualToString:MFNotificationDouyinBundleIdentifier]' \
+    'kind==MFNotificationConversationReferenceKindChallenge'
 do
     region_contains_compact "$MF_BULLETIN_REGION" "$contract" \
         "bulletin platform admission is not an exact section comparison: $contract"
@@ -128,8 +127,7 @@ do
         "banner source is disconnected from its section identity: $contract"
 done
 for contract in \
-    'reference.kind==MFNotificationConversationReferenceKindChallenge' \
-    'reference.kind==MFNotificationConversationReferenceKindOpaqueHandle'
+    'reference.kind==MFNotificationConversationReferenceKindChallenge'
 do
     region_contains_compact "$MF_BANNER_REGION" "$contract" \
         "banner platform admission is not an exact section comparison: $contract"

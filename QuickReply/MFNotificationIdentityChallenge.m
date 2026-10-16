@@ -15,6 +15,9 @@ static NSString *MFNotificationChallengeDomain(NSString *bundleIdentifier) {
     if ([bundleIdentifier isEqualToString:@"com.tencent.mqq"]) {
         return @"com.xcode.meiflow.notification-identity.qq.v1";
     }
+    if ([bundleIdentifier isEqualToString:@"com.ss.iphone.ugc.Aweme"]) {
+        return @"com.xcode.meiflow.notification-identity.douyin.v1";
+    }
     return nil;
 }
 

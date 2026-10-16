@@ -10,7 +10,8 @@ int main(void) {
     assert(MFQuickSessionDockPreferenceReloadTargetsForNotification(
                MFQuickSessionDockPreferenceNotificationPseudonym) ==
            (MFQuickSessionDockPreferenceReloadQQ |
-            MFQuickSessionDockPreferenceReloadWeChat));
+            MFQuickSessionDockPreferenceReloadWeChat |
+            MFQuickSessionDockPreferenceReloadDouyin));
     assert(MFQuickSessionDockPreferenceReloadTargetsForNotification(
                MFQuickSessionDockPreferenceNotificationUnknown) ==
            MFQuickSessionDockPreferenceReloadNone);

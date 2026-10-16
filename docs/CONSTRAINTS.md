@@ -84,7 +84,7 @@
 - QQ/微信 live-v2 可以传当前显示所需的头像、昵称、stable pseudonym、ordinal、selected、unread 和 activationAvailable；原始 username/UIN/UID 不进入 SpringBoard live snapshot、设置 UI 或日志。
 - QQ/微信通知只能传平台域隔离的一次性 HMAC token、随机 challenge key 和当前 generation `clientRecordID`；challenge 不持久化，最多 24 个 token、8 个待处理对象、30 秒生命周期（403 起；冷启动的微信约 7 秒才提交窗口），原始 identity 和 token 值不得写日志。冷启动 `not-found` 只能在同 request/TTL/generation 内处理：更高 revision 必须通过服务端类型化 `notificationLookupReady` reply 驱动 App 直接 fetch；同一查询可在命令有效期内每秒重发、最多 8 次（覆盖库存未变与客户端重握手丢命令），不得跨 request、TTL 或 generation 重发。唯一正匹配转换为 activation 时，App 必须只在 ACK 精确包含 `nextCommand=activation` 后清除 lookup active request，并直接 fetch。Darwin 在两条转换中都不得成为唯一投递。`ambiguous`、无效数据、过期或 generation replacement 必须终结。
 - QQ/微信头像、昵称和当前 snapshot 不写入长期偏好；长期偏好只保存 pseudonym key ID、一个固定 pseudonym 和黑名单 pseudonym。
-- QQ/微信 live-v2 opaque handle 只在当前 process generation 有效；不得作为跨重启身份。抖音 legacy Store 目前保留其自身 opaque-handle 身份，仍需当前 App rebind 才可激活；不能把 live-v2 约束套成抖音当前实现。
+- live-v2 opaque handle（微信、QQ，425 起抖音）只在当前 process generation 有效；不得作为跨重启身份。
 - 三个平台必须使用独立 endpoint、generation、nonce、pending request 和偏好 namespace。
 - request/reply 必须校验 endpoint、protocol、op、bundle/platform、generation、nonce、revision、TTL、数量、字段集合和总字节。
 - Darwin notification 只负责唤醒或表示状态可能变化，不能作为消息队列或成功 ACK。键盘关闭必须消费绑定原 owner/request/期限的意图，不能把旧信号作用到最新目标；结果补发不得重复原生操作。
@@ -112,7 +112,7 @@
 - 目标页面 settle 后才能正 ACK；timeout、generation replacement、未知 handle、合同不完整和返回栈异常都负 ACK。“未知 handle”只在 SpringBoard 下发的句柄 → 记录对照里也找不到当前会话时成立；清单发布进行中不得清空已接受的句柄映射。
 - 投影顺序固定为：平台黑名单过滤 → 一个固定项置顶 → 其余原生顺序 → 去重。
 - activation count、点击次数、selected 和 unread 不参与排序。
-- 固定和黑名单必须使用当前平台正确的稳定身份：QQ/微信用 pseudonym，抖音 legacy 路线使用其现有 Store 身份。
+- 固定和黑名单一律按 pseudonym（App 自持密钥的 HMAC）保存，三平台相同；抖音 425 前按 Store handle 保存的旧条目按用户决定直接清空，不迁移。
 - Dock coordinator、通知下拉和后台通知未读必须查询同一个当前生产 transport；禁止新旧 transport split-brain。
 - QQ/微信通知必须先打开并稳定真实 SmallWindow Surface，再等待当前 `processGeneration + revision>0 + rebindComplete`；该三项只是可开始 lookup，不能把空/部分 inventory 上的 `not-found` 误当终态。通知到达时不存在的 handle 不得提前猜测或跨 generation 保存。
 - 没有当前 QQ/微信 live generation 时，后台通知未读失败关闭，不启动 App 只为制造 Dock 状态，也不回退 legacy Store。

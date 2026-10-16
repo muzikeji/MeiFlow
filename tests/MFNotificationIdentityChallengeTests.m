@@ -35,9 +35,14 @@ static void MFTestDomainSeparatedTokens(void) {
                  [NSMutableData dataWithLength:31], @"wxid-current",
                  @"com.tencent.xin") == nil &&
              MFNotificationIdentityChallengeToken(
-                 key, @"wxid-current",
-                 @"com.ss.iphone.ugc.Aweme") == nil,
-             @"malformed values and Douyin must fail closed");
+                 key, @"wxid-current", @"com.example.other") == nil,
+             @"malformed values and other Apps must fail closed");
+    // Douyin answers challenges too (425), in its own domain.
+    NSData *douyin = MFNotificationIdentityChallengeToken(
+        key, @"wxid-current", @"com.ss.iphone.ugc.Aweme");
+    MFAssert(douyin.length == 32 && ![douyin isEqualToData:first] &&
+             ![douyin isEqualToData:qq],
+             @"Douyin tokens must be domain separated from QQ and WeChat");
 }
 
 static void MFTestUniqueCurrentRecordResolution(void) {

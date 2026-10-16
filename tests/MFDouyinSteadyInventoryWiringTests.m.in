@@ -5,28 +5,11 @@
 
 static NSString *const MFObservedDouyinGlobalChatManagerClass =
     @"MFTestDouyinManager";
-static BOOL MFClearAccepted = YES;
-static NSUInteger MFClearCalls = 0;
+static NSUInteger MFPublishCalls = 0;
 
 @interface MFTestDouyinManager : NSObject
 @end
 @implementation MFTestDouyinManager
-@end
-
-@interface MFPlatformQuickReplyTransport : NSObject
-+ (BOOL)clearLegacyPublicationForCurrentGenerationWithCompletion:
-    (void (^)(NSArray<NSDictionary<NSString *, NSString *> *> *))completion;
-@end
-
-@implementation MFPlatformQuickReplyTransport
-+ (BOOL)clearLegacyPublicationForCurrentGenerationWithCompletion:
-        (void (^)(NSArray<NSDictionary<NSString *, NSString *> *> *))completion {
-    MFClearCalls += 1;
-    if (MFClearAccepted && completion != nil) {
-        completion(@[]);
-    }
-    return MFClearAccepted;
-}
 @end
 
 @interface Probe : NSObject
@@ -47,6 +30,9 @@ static NSUInteger MFClearCalls = 0;
 @property(nonatomic, copy) NSArray *lastDouyinInventoryStructure;
 @property(nonatomic) NSUInteger refreshCalls;
 @property(nonatomic) NSUInteger retryCalls;
+@property(nonatomic, strong) id douyinPseudonymKeyMaterial;
+@property(nonatomic) BOOL douyinLiveInventoryKnown;
+- (void)publishSessions;
 - (void)scheduleUnreadDiagnosticForSource:(NSString *)source;
 - (BOOL)refreshDouyinGlobalInventory;
 - (void)scheduleDouyinFullInventoryRetryAfterFailure;
@@ -80,6 +66,9 @@ static NSUInteger MFClearCalls = 0;
 }
 - (void)scheduleDouyinFullInventoryRetryAfterFailure {
     self.retryCalls += 1;
+}
+- (void)publishSessions {
+    MFPublishCalls += 1;
 }
 /* REFRESH_REVISION_METHODS */
 /* OBSERVE_METHOD */
@@ -164,12 +153,14 @@ int main(void) {
             committed:YES]);
 
         // The production empty transition requires persistent prior-full
-        // evidence and preserves the old publication when submission fails.
+        // evidence, publishes an empty live inventory (425), and preserves
+        // the old one while the pseudonym key is unavailable.
         Probe *empty = [Probe new];
+        empty.douyinPseudonymKeyMaterial = [NSObject new];
         assert(![empty
             commitDouyinAuthoritativeEmptyIfPossibleForKnownEmptyDictionary:
                 YES]);
-        assert(MFClearCalls == 0);
+        assert(MFPublishCalls == 0);
 
         empty.douyinInventoryRefreshState = MFCommittedState();
         MFDouyinInventoryRefreshState emptyState =
@@ -182,7 +173,7 @@ int main(void) {
         assert([empty
             commitDouyinAuthoritativeEmptyIfPossibleForKnownEmptyDictionary:
                 YES]);
-        assert(MFClearCalls == 1);
+        assert(MFPublishCalls == 1 && empty.douyinLiveInventoryKnown);
         assert(empty.sessionsByIdentity.count == 0);
         assert(empty.sessionsByHandle.count == 0);
         assert(empty.lastDouyinInventoryStructure.count == 0);
@@ -192,7 +183,7 @@ int main(void) {
         MFDouyinInventoryRefreshRequest(&emptyState);
         empty.douyinInventoryRefreshState = emptyState;
         empty.sessionsByIdentity[@"preserved"] = @1;
-        MFClearAccepted = NO;
+        empty.douyinPseudonymKeyMaterial = nil;
         assert(![empty
             commitDouyinAuthoritativeEmptyIfPossibleForKnownEmptyDictionary:
                 YES]);

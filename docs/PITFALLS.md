@@ -213,6 +213,12 @@
 - **后果**：422 上点按抖音弹幕只打开抖音，提示“暂未定位到会话”：抖音按 thread 找会话，读的是 `threadIdentifier`，`BBBulletin` 上同一个值叫 `threadID`，读不到就退成只开 App。QQ / 微信走身份信封的通用遍历，所以只有抖音出问题。
 - **当前规则**：取通知字段时同时考虑这两种对象（423：先 `threadIdentifier` 再 `threadID`），并保留与后台通知相同的兜底匹配；新增入口时用 `BBBulletin` 形状的假对象做行为测试（`MFNotificationThreadIdentifierTests`）。
 
+### 3.20 平台能力散在多处白名单里，加一个平台要逐处放开
+
+- **错误认识**：服务端接受了抖音的实时清单，抖音就用上了整套 live-v2 与挑战链路。
+- **后果**：425 开发中，抖音需要放开的平台判断分散在 7 处：服务端实时发布、黑名单预览、挑战登记，客户端发布与应答，挑战域（`MFNotificationChallengeDomain`），以及小窗服务的“按挑战激活”（`MFSmallWindowBundleUsesLiveNotificationChallenge`）。挑战域漏了，抖音就生成不出令牌；小窗那处漏了，挑战 ID 会被当成句柄去查。两处都不会崩溃，只会表现为“暂未定位到会话”。
+- **当前规则**：加平台或改平台能力时，按“只认微信 / QQ”的写法全仓搜一遍；用跨两端的往返测试锁住（SpringBoard 生成令牌 → App 端匹配，`run_notification_conversation_lookup.sh`），这比单元测试更容易抓到漏掉的白名单。
+
 ## 4. Scene、Surface 与窗口
 
 ### 4.1 App 启动、Scene foreground 和 live Surface 是三件事

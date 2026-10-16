@@ -8,8 +8,10 @@ MFQuickSessionDockPreferenceReloadTargetsForNotification(
         case MFQuickSessionDockPreferenceNotificationLegacy:
             return MFQuickSessionDockPreferenceReloadDouyin;
         case MFQuickSessionDockPreferenceNotificationPseudonym:
+            // Douyin keeps its pin / blacklist by pseudonym too (425).
             return MFQuickSessionDockPreferenceReloadQQ |
-                MFQuickSessionDockPreferenceReloadWeChat;
+                MFQuickSessionDockPreferenceReloadWeChat |
+                MFQuickSessionDockPreferenceReloadDouyin;
         case MFQuickSessionDockPreferenceNotificationUnknown:
             return MFQuickSessionDockPreferenceReloadNone;
     }

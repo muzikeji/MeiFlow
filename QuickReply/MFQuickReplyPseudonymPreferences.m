@@ -39,6 +39,9 @@ MFQuickReplyPseudonymPreferencesForBundleIdentifier(
     if ([bundleIdentifier isEqualToString:@"com.tencent.xin"]) {
         return [MFQuickReplyPseudonymPreferences weChatProductionPreferences];
     }
+    if ([bundleIdentifier isEqualToString:@"com.ss.iphone.ugc.Aweme"]) {
+        return [MFQuickReplyPseudonymPreferences douyinProductionPreferences];
+    }
     return nil;
 }
 
@@ -97,6 +100,17 @@ MFQuickReplyPseudonymPreferencesForBundleIdentifier(
         preferences = [[self alloc]
             initWithApplicationID:MFQuickReplyPseudonymProductionDomain
               preferenceNamespace:@"WeChat.v2"];
+    });
+    return preferences;
+}
+
++ (instancetype)douyinProductionPreferences {
+    static MFQuickReplyPseudonymPreferences *preferences;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        preferences = [[self alloc]
+            initWithApplicationID:MFQuickReplyPseudonymProductionDomain
+              preferenceNamespace:@"Douyin.v2"];
     });
     return preferences;
 }

@@ -156,11 +156,15 @@ require "$MF_NOTIFICATION" 'enqueueNotificationUnreadForBundleIdentifier:' \
     'QQ background unread producer is missing'
 require "$MF_NOTIFICATION" 'MFNotificationQQBundleIdentifier] ? @"qq"' \
     'QQ background unread completion is not platform isolated'
-require "$MF_NOTIFICATION" 'event=background-bulletin platform=douyin' \
-    'Douyin background unread producer is missing'
-require "$MF_NOTIFICATION_LOOKUP" 'opaqueHandleForNotificationIdentityCandidate' \
+# Douyin's background unread goes through the same challenge queue (425);
+# SpringBoard no longer marks a stored record itself.
+require "$MF_NOTIFICATION" '@"douyin" : @"wechat"' \
+    'Douyin background unread is not routed through the challenge queue'
+require "$MF_NOTIFICATION_LOOKUP" 'MFNotificationIdentityChallengeDiagnostic(' \
     'Douyin has no bounded object-graph fallback'
-require "$MF_NOTIFICATION" 'setSpringBoardUnreadState:YES' \
-    'background producers do not write the platform Store'
+if grep -Fq 'setSpringBoardUnreadState:YES' "$MF_NOTIFICATION"; then
+    echo 'MF global Dock production source test failed: notification code still writes the legacy Store' >&2
+    exit 1
+fi
 
 echo 'MF global Dock production source tests passed.'

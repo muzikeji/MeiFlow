@@ -1164,6 +1164,7 @@
               (unsigned long)prunedMissingSessions);
     }
     self.lastDouyinInventoryStructure = [structure copy];
+    self.douyinLiveInventoryKnown = YES;
     [self publishSessions];
     return YES;
 }
@@ -2060,22 +2061,17 @@
             refreshState, dictionaryKnownEmpty)) {
         return NO;
     }
-    BOOL clearSubmitted =
-        [MFPlatformQuickReplyTransport
-            clearLegacyPublicationForCurrentGenerationWithCompletion:
-            ^(NSArray<NSDictionary<NSString *, NSString *> *> *mappings) {
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-authoritative-empty-completed accepted=%d mappings=%lu identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
-              mappings != nil,
-              (unsigned long)mappings.count);
-    }];
-    if (!clearSubmitted) {
+    if (self.douyinPseudonymKeyMaterial == nil) {
         [self scheduleDouyinFullInventoryRetryAfterFailure];
         return NO;
     }
+    // An empty live inventory: SpringBoard shows no Douyin conversation.
     NSUInteger retiredCount = self.sessionsByIdentity.count;
     [self.sessionsByIdentity removeAllObjects];
     [self.sessionsByHandle removeAllObjects];
     self.lastDouyinInventoryStructure = @[];
+    self.douyinLiveInventoryKnown = YES;
+    [self publishSessions];
     BOOL committed = MFDouyinInventoryRefreshCommitAuthoritativeEmpty(
         &refreshState);
     self.douyinInventoryRefreshState = refreshState;
@@ -2086,7 +2082,7 @@
     self.douyinFullInventoryRetryCount = 0;
     self.douyinFullInventoryRetryScheduled = NO;
     uint64_t sequence = ++self.douyinFullInventoryLoadSequence;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-authoritative-empty retiredSessions=%lu generation=%llu refreshRevision=%llu storePublishRequested=1 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-authoritative-empty retiredSessions=%lu generation=%llu refreshRevision=%llu livePublishRequested=1 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
           (unsigned long)retiredCount,
           (unsigned long long)sequence,
           (unsigned long long)refreshState.committedRevision);

@@ -123,7 +123,14 @@ int main(void) {
                     MFQuickReplyPseudonymPreferencesForBundleIdentifier(
                      @"com.tencent.xin") &&
                  MFQuickReplyPseudonymPreferencesForBundleIdentifier(
-                     @"com.ss.iphone.ugc.Aweme") == nil,
+                     @"com.ss.iphone.ugc.Aweme") ==
+                    [MFQuickReplyPseudonymPreferences douyinProductionPreferences] &&
+                 MFQuickReplyPseudonymPreferencesForBundleIdentifier(
+                     @"com.ss.iphone.ugc.Aweme") !=
+                    MFQuickReplyPseudonymPreferencesForBundleIdentifier(
+                     @"com.tencent.mqq") &&
+                 MFQuickReplyPseudonymPreferencesForBundleIdentifier(
+                     @"com.apple.MobileSMS") == nil,
                  @"live-v2 preference owner selection is not platform exact");
 
         NSLog(@"MFQQPseudonymousDockPreferencesTests passed");

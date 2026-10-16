@@ -8,7 +8,7 @@
 | `Resources/BarrageSources.plist`、`Resources/BarrageStyle.plist` | 弹幕来源（4 个开关）与弹幕样式（轨道数、高度、滚动速度、内容颜色）二级页 |
 | `MFSettingsSubpageController` | 通用二级页：按链接条目的 `MFPlistName` 加载同名 plist |
 | `MFRootListController` | 根页；脚注版本由 `MFCandidatePackageVersion`（control 的 Version，含构建号）替换 plist 中的 0.8.8；“重置所有设置”（发 `factory-reset.request`）、“恢复横屏默认横向位置”（写请求 `LandscapeHorizontalResetRequest` 并发通知，由 SpringBoard 执行，轮询 3 秒显示结果） |
-| `MFConversationBlacklistPlatformsController` | 三平台会话黑名单；QQ / 微信经 SpringBoard 会话端口拉取实时预览，抖音直接读 SpringBoard 的 Store 文件 |
+| `MFConversationBlacklistPlatformsController` | 三平台会话黑名单；都经 SpringBoard 会话端口拉取实时预览（抖音 425 起，此前直接读 SpringBoard 的 Store 文件） |
 | `MFQQBlacklistLivePreviewClient` | 黑名单预览客户端（名字带 QQ，实际 QQ / 微信共用） |
 | `MFDiagnosticSettingsUI`、`MFDiagnosticClientTransport` | 诊断开关、状态、报告列表、导出 |
 | `Artwork/`、`Resources/icon*.png` | 设置图标源图与 `build.sh` 渲染结果 |

@@ -10,6 +10,8 @@
 #import "MFABIContractMetadata.h"
 #import "MFABICapabilityResolver.h"
 #import "MFDouyinInventoryRefreshPolicy.h"
+#import "MFDouyinSessionIdentity.h"
+#import "MFQuickReplyPseudonymKeyMaterial.h"
 #import "MFDouyinRuntimeCapability.h"
 #import "MFNotificationIdentityChallenge.h"
 #import "MFQQNotificationIdentityActivationPolicy.h"
@@ -186,6 +188,11 @@ typedef struct {
 @property (nonatomic, strong, nullable)
     MFQQPseudonymKeyMaterial *qqPseudonymKeyMaterial;
 @property (nonatomic, assign) uint64_t qqDisplayInventoryRevision;
+@property (nonatomic, strong, nullable)
+    MFQuickReplyPseudonymKeyMaterial *douyinPseudonymKeyMaterial;
+// Douyin has committed an inventory (or an authoritative empty one) in this
+// process, so a live publication describes its whole current list.
+@property (nonatomic, assign) BOOL douyinLiveInventoryKnown;
 @property (nonatomic, assign) BOOL qqLiveInventoryAvailable;
 @property (nonatomic, assign) BOOL lastCompletedLiveDisplayInventoryAvailable;
 @property (nonatomic, assign) uint64_t liveDisplayPublicationRevision;
@@ -381,6 +388,8 @@ typedef struct {
     (UIViewController *)controller;
 - (BOOL)installQQNotificationIdentityHandler;
 - (void)publishQQLiveDisplaySessions;
+- (BOOL)installDouyinNotificationIdentityHandler;
+- (void)publishDouyinLiveDisplaySessions;
 - (void)invalidateQQLiveDisplayInventory;
 - (uint64_t)observeQQGroupRemoteNotificationInvocationWithIsInGroupAssistant:
         (BOOL)isInGroupAssistant
@@ -1921,6 +1930,14 @@ static BOOL MFObservedControllerContainsDescendant(
               self.qqPseudonymKeyMaterial != nil,
               (long)mirrorError.code);
     }
+    if (platform == MFQuickReplyPlatformDouyin) {
+        // Douyin's pseudonym key stays in its own container (425).
+        NSError *keyError = nil;
+        self.douyinPseudonymKeyMaterial = [MFQuickReplyPseudonymKeyMaterial
+            loadOrCreateNamedInCurrentContainer:@"douyin" error:&keyError];
+        NSLog(@"[MeiFlow] douyin-pseudonym event=key-ready ready=%d reason=%ld keyValueLogged=0 keyIDLogged=0 identityLogged=0",
+              self.douyinPseudonymKeyMaterial != nil, (long)keyError.code);
+    }
     self.started = YES;
     __weak typeof(self) weakSelf = self;
     BOOL transportStarted = [MFPlatformQuickReplyTransport
@@ -1937,8 +1954,10 @@ static BOOL MFObservedControllerContainsDescendant(
         selector:@selector(clientConnectionDidChange:)
         foregroundNotificationName:UIApplicationDidBecomeActiveNotification];
     BOOL notificationIdentityHandlerReady =
-        self.platform != MFQuickReplyPlatformQQ ||
-        [self installQQNotificationIdentityHandler];
+        self.platform == MFQuickReplyPlatformQQ ?
+            [self installQQNotificationIdentityHandler] :
+        self.platform == MFQuickReplyPlatformDouyin ?
+            [self installDouyinNotificationIdentityHandler] : YES;
     [NSNotificationCenter.defaultCenter
         addObserver:self
            selector:@selector(cancelAvatarLoadsForBackground:)
@@ -1983,6 +2002,7 @@ static BOOL MFObservedControllerContainsDescendant(
 #include "MFDouyinQuickReplyAdapter+Selection.inc"
 #include "MFQuickReplyAvatarPipeline.inc"
 #include "MFDouyinQuickReplyAdapter.inc"
+#include "MFDouyinQuickReplyAdapter+Live.inc"
 - (void)invalidateQQLiveDisplayInventory {
     self.qqDisplayInventoryRevision += 1;
     self.qqLiveInventoryAvailable = NO;
@@ -2222,6 +2242,10 @@ static BOOL MFObservedControllerContainsDescendant(
 - (void)publishSessions {
     if (self.platform == MFQuickReplyPlatformQQ) {
         [self publishQQLiveDisplaySessions];
+        return;
+    }
+    if (self.platform == MFQuickReplyPlatformDouyin) {
+        [self publishDouyinLiveDisplaySessions];
         return;
     }
     if (self.publishInFlight || self.unreadDeltaInFlight) {

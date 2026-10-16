@@ -1,7 +1,9 @@
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 #include <assert.h>
-static NSUInteger const MFQuickReplyPlatformQQ=1;
+// The legacy records publication below is retired for Douyin (425) and
+// stays covered here until 426 removes it; platform 0 reaches it.
+static NSUInteger const MFQuickReplyPlatformQQ=1,MFQuickReplyPlatformDouyin=3;
 typedef void(^MFPlatformQuickReplyClientAcknowledgement)(BOOL,NSString*);
 @interface UIView:NSObject @end
 @implementation UIView @end
@@ -58,6 +60,7 @@ static BOOL remoteUnread, cachedAvatarReply;
 - (id)sessionForServerHandle:(NSString *)handle { return self.sessionsByHandle[handle]; }
 - (void)rememberServerHandleMappings:(NSArray *)mappings { (void)mappings; }
 - (void)publishQQLiveDisplaySessions{abort();}
+- (void)publishDouyinLiveDisplaySessions{abort();}
 - (void)enqueueAvatarLoadForSession:(id)session{(void)session;self.avatarEnqueues++;}
 - (void)activateOpaqueHandle:(NSString*)opaqueHandle completion:(MFPlatformQuickReplyClientAcknowledgement)ack{
 /* ACTIVATION_ADMISSION */

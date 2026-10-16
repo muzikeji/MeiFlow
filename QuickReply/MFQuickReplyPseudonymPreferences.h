@@ -22,6 +22,7 @@ MFQuickReplyPseudonymPreferencesForBundleIdentifier(
     NS_DESIGNATED_INITIALIZER;
 + (instancetype)qqProductionPreferences;
 + (instancetype)weChatProductionPreferences;
++ (instancetype)douyinProductionPreferences;
 
 - (nullable NSString *)boundPseudonymKeyID;
 - (BOOL)bindPseudonymKeyID:(NSString *)keyID;

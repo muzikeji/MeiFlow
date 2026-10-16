@@ -16,6 +16,7 @@
 #import "QuickReply/MFPlatformQuickReplyTransport.h"
 
 static NSString *const MFNotificationQQBundleIdentifier = MF_NS(MF_BUNDLE_ID_QQ);
+static NSString *const MFNotificationDouyinBundleIdentifier = MF_NS(MF_BUNDLE_ID_DOUYIN);
 static NSTimeInterval const MFNotificationUnreadResolutionTimeToLive = 4.0;
 
 static id MFNotificationObjectByCallingSelector(id object,
@@ -131,13 +132,6 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
     MFNotificationConversationReference *reference = conversationGoal && bulletin != nil ?
         MFNotificationConversationReferenceResolve(bulletin, sectionIdentifier) : nil;
     NSString *conversationIdentifier = reference.identifier;
-    if (reference.kind == MFNotificationConversationReferenceKindOpaqueHandle) {
-        NSLog(@"[MeiFlow] barrage-open stage=douyin-identity threadPresent=%d fallbackVisitedNodes=%@ fallbackUniqueMatches=%@ uniqueHandle=%d identityLogged=0",
-              [reference.details[@"threadPresent"] boolValue],
-              reference.details[@"fallbackVisitedNodes"] ?: @0,
-              reference.details[@"fallbackUniqueMatches"] ?: @0,
-              conversationIdentifier.length > 0);
-    }
     MFSmallWindowRequestGoal goal = conversationGoal && conversationPlatform ?
         MFSmallWindowRequestGoalConversationWindow : MFSmallWindowRequestGoalAppWindow;
     BOOL admitted = [[MFSmallWindowService sharedService]
@@ -180,7 +174,9 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
         MFNotificationConversationReferenceKindForBundleIdentifier(sectionIdentifier);
     if (kind == MFNotificationConversationReferenceKindChallenge) {
         NSString *platform = [sectionIdentifier isEqualToString:
-            MFNotificationQQBundleIdentifier] ? @"qq" : @"wechat";
+            MFNotificationQQBundleIdentifier] ? @"qq" :
+            ([sectionIdentifier isEqualToString:MFNotificationDouyinBundleIdentifier] ?
+                @"douyin" : @"wechat");
         // An App that has not connected since SpringBoard started cannot
         // answer the lookup; its own inventory reports unread when it does.
         if (![MFPlatformQuickReplyTransport
@@ -213,20 +209,6 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
               challengeIdentifier.length > 0,
               requestQueued);
         return;
-    }
-    if (kind == MFNotificationConversationReferenceKindOpaqueHandle) {
-        MFNotificationConversationReference *reference =
-            MFNotificationConversationReferenceResolve(bulletin, sectionIdentifier);
-        NSString *handle = reference.identifier;
-        BOOL markedUnread = handle.length > 0 &&
-            [MFPlatformQuickReplyTransport setSpringBoardUnreadState:YES
-                forOpaqueHandle:handle bundleIdentifier:sectionIdentifier];
-        NSLog(@"[MeiFlow] platform-quick-reply-unread event=background-bulletin platform=douyin threadPresent=%d fallbackVisitedNodes=%@ fallbackUniqueMatches=%@ uniqueHandle=%d markedUnread=%d systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 nicknameLogged=0 bodyLogged=0",
-              [reference.details[@"threadPresent"] boolValue],
-              reference.details[@"fallbackVisitedNodes"] ?: @0,
-              reference.details[@"fallbackUniqueMatches"] ?: @0,
-              handle.length > 0,
-              markedUnread);
     }
 }
 
@@ -278,11 +260,6 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
               reference.details[@"URLComponentCandidateCount"] ?: @0,
               reference.details[@"tokenCount"] ?: @0,
               reference.details[@"candidateShapes"] ?: @[],
-              conversationIdentifier.length > 0);
-    } else if (reference.kind == MFNotificationConversationReferenceKindOpaqueHandle) {
-        NSLog(@"[MeiFlow] platform-notification-identity event=resolved platform=douyin threadPresent=%d fallbackUniqueMatches=%@ uniqueHandle=%d exactConversationRouted=0 systemActionExecuted=0 identityLogged=0 nicknameLogged=0 bodyLogged=0",
-              [reference.details[@"threadPresent"] boolValue],
-              reference.details[@"fallbackUniqueMatches"] ?: @0,
               conversationIdentifier.length > 0);
     }
 

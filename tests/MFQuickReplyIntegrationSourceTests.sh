@@ -373,13 +373,13 @@ assert_sequence "$MF_TWEAK" \
     '[MFBarrageSpringBoardPipeline handlePublishedBulletin:bulletin server:self destinations:destinations];' \
     "notification observation must remain after the original publish call"
 contains "$MF_NOTIFICATION_LOOKUP" \
-    'MFWeChatNotificationIdentityDiagnostic(' \
+    'MFNotificationIdentityChallengeDiagnostic(' \
     "bulletin unread must reuse the bounded exact-identity probe"
 contains "$MF_NOTIFICATION_CONTROLLER" \
-    'setSpringBoardUnreadState:YES' \
-    "a uniquely matched WeChat bulletin must mark its opaque session unread"
+    'enqueueNotificationUnreadForBundleIdentifier:bundle' \
+    "a published bulletin must ask its App, by challenge, which conversation is unread"
 contains "$MF_NOTIFICATION_CONTROLLER" \
-    'systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 nicknameLogged=0 bodyLogged=0' \
+    'systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 recordIDLogged=0' \
     "bulletin unread observation must remain action-free and content-free"
 contains "$MF_SPRINGBOARD_STORE" \
     'BOOL hasUnread = unreadStateKnown ?' \

@@ -1807,7 +1807,8 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
         }
         BOOL accepted =
             (expectedPlatform == MFQuickReplyPlatformQQ ||
-             expectedPlatform == MFQuickReplyPlatformWeChat) &&
+             expectedPlatform == MFQuickReplyPlatformWeChat ||
+             expectedPlatform == MFQuickReplyPlatformDouyin) &&
             exactRequest &&
             [request[@"op"]
                 isEqualToString:MFQQBlacklistLivePreviewOperation] &&
@@ -1891,7 +1892,8 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
         uint64_t revision = 0;
         BOOL liveDisplayPlatform =
             expectedPlatform == MFQuickReplyPlatformWeChat ||
-            expectedPlatform == MFQuickReplyPlatformQQ;
+            expectedPlatform == MFQuickReplyPlatformQQ ||
+            expectedPlatform == MFQuickReplyPlatformDouyin;
         if (!liveDisplayPlatform || !exactRequest ||
             !MFPlatformAuthenticatedRequest(request, state,
                                             @"publish-live-display-v2") ||
@@ -2487,7 +2489,8 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
     @synchronized (self) {
         BOOL liveIdentityPlatform =
             [MFPlatformClientIdentifier isEqualToString:@"qq"] ||
-            [MFPlatformClientIdentifier isEqualToString:@"wechat"];
+            [MFPlatformClientIdentifier isEqualToString:@"wechat"] ||
+            [MFPlatformClientIdentifier isEqualToString:@"douyin"];
         if (!MFPlatformClientStarted || !liveIdentityPlatform ||
             !MFPlatformIsUUID(MFPlatformClientGeneration)) {
             return NO;
@@ -2567,7 +2570,8 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
         !MFPlatformIsUUID(pseudonymKeyID) || revision == 0 || !MFPlatformClientStarted ||
         MFPlatformClientQueue == nil ||
         (![MFPlatformClientIdentifier isEqualToString:@"wechat"] &&
-         ![MFPlatformClientIdentifier isEqualToString:@"qq"])) {
+         ![MFPlatformClientIdentifier isEqualToString:@"qq"] &&
+         ![MFPlatformClientIdentifier isEqualToString:@"douyin"])) {
         NSString *reason = normalized == nil ? @"normalization" :
             @"not-started";
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -2696,7 +2700,8 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
     }
     BOOL liveIdentityPlatform =
         [bundleIdentifier isEqualToString:MFPlatformQQBundle] ||
-        [bundleIdentifier isEqualToString:MFPlatformWeChatBundle];
+        [bundleIdentifier isEqualToString:MFPlatformWeChatBundle] ||
+        [bundleIdentifier isEqualToString:MFPlatformDouyinBundle];
     if (!liveIdentityPlatform ||
         !MFPlatformNotificationChallengeValuesValid(
             challengeKey, candidateTokens) ||
