@@ -2507,24 +2507,4 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
     return requestID;
 }
 
-+ (BOOL)recordExistsForOpaqueHandle:(NSString *)opaqueHandle
-                   bundleIdentifier:(NSString *)bundleIdentifier {
-    if (!MFPlatformIsUUID(opaqueHandle)) {
-        return NO;
-    }
-    [self startSpringBoardServerState];
-    MFPlatformQuickReplyServerState *state =
-        MFPlatformServerStates[bundleIdentifier];
-    if (!MFPlatformStateUsesLiveDisplay(state)) {
-        return NO;
-    }
-    for (NSDictionary<NSString *, id> *item in
-            state.latestSnapshot[@"items"]) {
-        if ([item[@"opaqueHandle"] isEqualToString:opaqueHandle]) {
-            return YES;
-        }
-    }
-    return NO;
-}
-
 @end

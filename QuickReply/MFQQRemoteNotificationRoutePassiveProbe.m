@@ -1,4 +1,5 @@
 #import "MFQQRemoteNotificationRoutePassiveProbe.h"
+#import "../Runtime/MFVerboseLogging.h"
 
 #import <dlfcn.h>
 #import <objc/runtime.h>
@@ -212,10 +213,15 @@ static void MFQQRemoteHookFull(Class receiver, SEL selector,
          (IMP)MFQQRemoteHookFull, (IMP *)&MFQQRemoteOriginalFull},
     };
 
+    // The basic route is production: MFObservedQQCommonUtilRouteContract
+    // requires its hook before a C2C activation calls through it. The body
+    // and full routes are evidence only, installed with verbose diagnostics
+    // (431; App relaunch to change).
+    NSUInteger expectedCount = MFVerboseLoggingEnabled() ? 3 : 1;
     NSUInteger admittedCount = 0;
     NSUInteger installedCount = 0;
     for (NSUInteger index = 0;
-         index < sizeof(descriptors) / sizeof(descriptors[0]);
+         index < expectedCount;
          index += 1) {
         SEL selector = NSSelectorFromString(descriptors[index].selectorName);
         Method method = routeMetaClass == Nil ? NULL :
@@ -254,9 +260,10 @@ static void MFQQRemoteHookFull(Class receiver, SEL selector,
             }
         }
     }
-    NSLog(@"[MeiFlow] qq-remote-notification-route-passive event=installed owner=RemoteNotificationCommonUtil admitted=%lu installed=%lu expected=3 main=%d observerOnly=1 versionRead=0 offsetGated=0 identityLogged=0 contentLogged=0 selectorInvokedByProbe=0 navigationMutated=0",
+    NSLog(@"[MeiFlow] qq-remote-notification-route-passive event=installed owner=RemoteNotificationCommonUtil admitted=%lu installed=%lu expected=%lu main=%d observerOnly=1 versionRead=0 offsetGated=0 identityLogged=0 contentLogged=0 selectorInvokedByProbe=0 navigationMutated=0",
           (unsigned long)admittedCount,
           (unsigned long)installedCount,
+          (unsigned long)expectedCount,
           NSThread.isMainThread);
 }
 
@@ -269,6 +276,10 @@ static void MFQQRemoteHookFull(Class receiver, SEL selector,
                 originType:(uint64_t)originType
                       body:(id)body
                   userInfo:(id)userInfo {
+    // Sequence 0: nothing recorded, nothing to settle (431).
+    if (!MFVerboseLoggingEnabled()) {
+        return 0;
+    }
     UIViewController *beforeTop = MFQQRemoteCurrentTopController();
     uint64_t sequence = 0;
     @synchronized (self) {
@@ -301,6 +312,9 @@ static void MFQQRemoteHookFull(Class receiver, SEL selector,
 }
 
 - (void)noteForwarded:(NSString *)candidate sequence:(uint64_t)sequence {
+    if (sequence == 0) {
+        return;
+    }
     NSLog(@"[MeiFlow] qq-remote-notification-route-passive event=forwarded candidate=%@ sequence=%llu originalForwarded=1 observerOnly=1 versionRead=0 offsetGated=0 identityLogged=0 contentLogged=0 selectorInvokedByProbe=0 navigationMutated=0",
           candidate, (unsigned long long)sequence);
 }
@@ -321,7 +335,7 @@ static void MFQQRemoteHookFull(Class receiver, SEL selector,
 }
 
 - (void)observeViewControllerDidAppear:(UIViewController *)controller {
-    if (controller == nil) {
+    if (controller == nil || !MFVerboseLoggingEnabled()) {
         return;
     }
     NSString *controllerClass = NSStringFromClass(controller.class);

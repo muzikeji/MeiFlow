@@ -22,6 +22,7 @@ MF_RUNTIME_FILES = \
 	Runtime/Diagnostics/MFDiagnosticIdentityReporter.m \
 	Runtime/MFAsyncOperationPolicy.c \
 	Runtime/MFRuntimeSupport.m \
+	Runtime/MFAppClientFlags.m \
 	Runtime/MFInterprocessBridgeCore.m \
 	Runtime/MFSceneStateBridge.m \
 	Runtime/MFKeyboardStateBridge.m \

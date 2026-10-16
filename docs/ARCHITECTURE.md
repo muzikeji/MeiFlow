@@ -1,6 +1,6 @@
 # MeiFlow 实际架构（按代码核对）
 
-核对日期：2026-10-16。基线：`main` = `ab8706e`（`control` = `0.8.8-429`，与 v0.8.8-429 安装包同一份源码）、`Makefile`、`prefs/Makefile`、`Diagnostics/Makefile`、`layout/`、`Tweak.xm` 的 `%ctor`。本文只写代码里能找到的事实；问题、重复与建议统一放在 [2026-10-16 审查](AUDIT-2026-10-16-CODE-REVIEW.md)，待办在 [DEVELOPMENT](DEVELOPMENT.md)。
+核对日期：2026-10-16。基线：`main` = `ab8706e`（`control` = `0.8.8-429`，与 v0.8.8-429 安装包同一份源码），430 起随每个包同步（当前 `0.8.8-431`）、`Makefile`、`prefs/Makefile`、`Diagnostics/Makefile`、`layout/`、`Tweak.xm` 的 `%ctor`。本文只写代码里能找到的事实；问题、重复与建议统一放在 [2026-10-16 审查](AUDIT-2026-10-16-CODE-REVIEW.md)，待办在 [DEVELOPMENT](DEVELOPMENT.md)。
 
 > 引用一律用“文件 + 函数 / 方法名”，不写行号。数量能用 [BASELINE](BASELINE.md) 中的命令复算。
 
@@ -8,7 +8,7 @@
 
 | 交付物 | 构建定义 | 注入 / 运行位置 | 编译单元 |
 | --- | --- | --- | ---: |
-| `MeiFlow.dylib` | 根 `Makefile` 的 `MeiFlow_FILES` | `MeiFlow.plist`：`com.apple.springboard`、`com.apple.Preferences`、所有链接 UIKit 的进程（`com.apple.UIKit`）、QQ 通知扩展 `com.tencent.mqq.notificationService`、微信通知扩展 `com.tencent.xin.WeChatNotificationServiceExtension` | 179 |
+| `MeiFlow.dylib` | 根 `Makefile` 的 `MeiFlow_FILES` | `MeiFlow.plist`：`com.apple.springboard`、`com.apple.Preferences`、所有链接 UIKit 的进程（`com.apple.UIKit`）、QQ 通知扩展 `com.tencent.mqq.notificationService`、微信通知扩展 `com.tencent.xin.WeChatNotificationServiceExtension` | 180 |
 | `MeiFlowCamera.dylib` | `MeiFlowCamera_FILES` | `MeiFlowCamera.plist`：仅 `mediaserverd` | 5 |
 | `MeiFlowPrefs.bundle` | `prefs/Makefile` | 设置 App 内的 PreferenceLoader 页面 | 16（9 个本目录 `.m` + 3 个 QuickReply + `Runtime/MFLauncherOrbImageStore` + 3 个 `Runtime/Diagnostics`） |
 | `meiflow-diagnostics` | `Diagnostics/Makefile` | `/usr/bin/meiflow-diagnostics`，LaunchDaemon `com.xcode.meiflow.diagnostics` 以 root、`RunAtLoad` + `KeepAlive` 常驻 | 5 |
@@ -30,14 +30,16 @@
  │   ├─ QQ 通知扩展     → MFQQNotificationServiceIdentityProbe installIfPossible；返回
  │   ├─ 微信通知扩展    → MFWeChatNotificationServiceIdentityProbe installIfPossible；返回
  │   ├─ 设置 App        → %init(MFSettingsIconHooks)（PSTableCell 图标）；返回
- │   ├─ 普通 UIKit .app → MFAppSceneStatePublisher（Scene / 几何上报）
- │   │                    MFAppLifecycleDiagnostics（相机 start/stop 与 openURL hook、12 种通知
- │   │                      → 窗口快照日志 + IPC 6 脉冲；与诊断采集开关无关）
+ │   ├─ 普通 UIKit .app → 读 SpringBoard 发布的 App 开关快照（MFAppClientFlagsRead，431）
+ │   │                    MFAppSceneStatePublisher（Scene / 几何上报）
+ │   │                    详细诊断日志打开时：MFAppLifecycleDiagnostics（相机 start/stop 与
+ │   │                      openURL hook、12 种通知 → 窗口快照日志 + IPC 6 脉冲）
  │   │                    MFKeyboardClientRuntime + 三个 UIKit 键盘 hook（与下沉键盘开关无关）
  │   ├─ 非 com.apple.* 的 .app → MFForegroundBarrageClient（与弹幕开关无关）
  │   └─ 会话平台：微信 → MFWeChatQuickReplyProbe；QQ / 抖音 → MFPlatformQuickReplyRuntime
  │
  └─ SpringBoard：
+     ├─ MFAppClientFlagsStartPublishing（App 开关快照，之后每次 preferences.changed 重发）
      ├─ MFCameraAccessState 注册 provider，发布空 scope
      ├─ MFExternalApplicationDiagnostics installHooksIfNeeded（首次，路由器未绑定）
      ├─ MFBarrageSpringBoardPipeline start（加载时间、来源、偏好缓存、洪峰合并器）
@@ -55,8 +57,8 @@
      ├─ %hook SBNotificationBannerDestination（下拉 → 通知开窗；受理后 completionBlock(NO)，
      │   再由 MFNotificationBannerDismissal 收起这条横幅）、_UIKeyboardLayerHostView（下沉键盘）
      └─ 2 秒后：MFSmallWindowService start → 绑定 MFNativeApplicationRouter →
-                再次 installHooksIfNeeded → MFSystemPresentationDiagnostics writeSnapshot
-                （每次启动写 presentation-abi.plist，只是私有类清单）
+                再次 installHooksIfNeeded → 详细诊断日志打开时 MFSystemPresentationDiagnostics
+                writeSnapshot（私有类清单 presentation-abi.plist），关闭时删除旧快照
 ```
 
 另有两个不经过 `%ctor` 的 constructor：`Runtime/Diagnostics/MFDiagnosticIdentityReporter.m`（编进主 dylib、相机 dylib 和设置 bundle，收到 `com.xcode.meiflow.diagnostics.identity-request` 时打印本进程构建身份）、`Runtime/MFCameraDaemon.m`（仅 `mediaserverd`，安装相机资格 hook）。
@@ -68,7 +70,7 @@
 | 目录（主 dylib 编译单元 / 行数） | 实际职责 |
 | --- | --- |
 | `Tweak.xm`（1 / 279） | 进程分派与跨模块接线（弹幕资格 provider、弹幕点按 → 通知开窗控制器）；各 `%hook` 只转交给模块，`BBServer publishBulletin` 交给 `MFBarrageSpringBoardPipeline` |
-| `Runtime/`（14 / 3,608，含 `MFFactoryReset`） | 全局 IPC `MFInterprocessBridgeCore` 及窄封装（Scene / Keyboard bridge）、版本门槛、恢复出厂、键盘客户端、相机资格、原生跨 App 打开路由（入口类名为 `MFExternalApplicationDiagnostics`）、App 内生命周期诊断、横屏悬浮球图片存储 `MFLauncherOrbImageStore`；头文件 `MFConstants.h`（跨进程标识）、`MFSandboxProfile.h`（libSandy 加载）、`MFVerboseLogging.h`（详细日志门）、`MFSceneHostSelection.h`、`MFContentLayout.h` |
+| `Runtime/`（15 / 3,681，含 `MFFactoryReset`） | 全局 IPC `MFInterprocessBridgeCore` 及窄封装（Scene / Keyboard bridge）、版本门槛、恢复出厂、App 开关快照 `MFAppClientFlags`、键盘客户端、相机资格、原生跨 App 打开路由（入口类名为 `MFExternalApplicationDiagnostics`）、App 内生命周期诊断、横屏悬浮球图片存储 `MFLauncherOrbImageStore`；头文件 `MFConstants.h`（跨进程标识）、`MFSandboxProfile.h`（libSandy 加载）、`MFVerboseLogging.h`（详细日志门）、`MFSceneHostSelection.h`、`MFContentLayout.h` |
 | `Runtime/Diagnostics/` | 诊断路径、会话存储、归档、日志源；主 dylib 只编 `MFDiagnosticIdentityReporter` |
 | `Barrage/`（11 / 1,994） | 弹幕：SpringBoard 管线 `MFBarrageSpringBoardPipeline`（section 预览私有 ABI、过滤、合成、洪峰准入与汇总发布、点按回查）、偏好缓存、合成、洪峰合并、事件桥、App 端客户端与绘制；另含与弹幕无关的 `MFAppSceneStatePublisher`（App → SpringBoard 的 Scene / 几何上报） |
 | `QuickReply/`（59 / 22,350，另 9 个 `.inc` 5,608 行） | 三平台会话清单、头像、未读、原生导航；SpringBoard 端传输与 Dock（只在内存，429 起不持久化任何会话）；通知身份信封与挑战；另含与会话无关的 `MFAppShortcutPerformer`（QQ 进程里执行“更多”面板的“收付款”快捷操作） |
@@ -77,7 +79,7 @@
 | `SmallWindow/Scene`（24 / 21,719） | 真实 Scene 获取与交接：`MFIOS17SceneSessionProvider`、`MFExistingSceneSessionProvider`、`MFSceneSurfaceHandoffSessionProvider`（预挂载接收端）、`MFSceneOwnerHandoffController`（显示权交接）、`MFSceneTaskLifecycleBridge`（任务 / 过渡 hook）、Workspace 路由观察与交接事务、执行 / 显示 lease、方向探测 |
 | `SmallWindow/Presentation`（10 / 10,515） | `MFSmallWindowShellPresenter`（壳体、姿态、白条、缩放、Dock 宿主、输入发布、失败提示）、`MFKeyboardCarrierController`、`MFSmallWindowInteractiveShrink`（Full → Mini 手指路径模型与轨迹）、`MFFullscreenShrinkTakeover`、`MFFullscreenHandoffCurtain`、`MFSceneSurfaceContainerView`、`MFSmallWindowVisualTransition`、`MFPassThroughWindow` 等 |
 | `SmallWindow/Interaction`（17 / 9,170） | Launcher（小熊猫 / 底角）、更多面板、应用目录与快捷项、`MFSmallWindowFunctionCatalog`（更多面板“功能”直达：扫一扫 / 收付款）、5 个系统手势识别器、`MFNotificationBannerDismissal`（下拉后收起横幅）、`MFHomeGestureContinuation`、通知下拉开窗 `MFNotificationSmallWindowController`、`MFNotificationConversationLookup`（通知 → 会话查找，下拉 / 弹幕 / 后台未读共用，424 起）、`MFWeChatNotificationIdentityProbe`（通用通知对象图遍历） |
-| `SmallWindow/Service`（9 个编译单元 4,480 行，另 21 个 `.inc` 13,577 行） | 根编排 `MFSmallWindowService`、`MFSmallWindowRouter` / `Worker` / `WorkerExecution` / `FacadeLookup`、`MFSmallWindowEnvironment`（SpringBoard 私有 API + 偏好 + 遮挡状态）、`MFSmallWindowReportStore`、`MFSystemLockState` |
+| `SmallWindow/Service`（9 个编译单元 4,464 行，另 21 个 `.inc` 13,555 行） | 根编排 `MFSmallWindowService`、`MFSmallWindowRouter` / `Worker` / `WorkerExecution` / `FacadeLookup`、`MFSmallWindowEnvironment`（SpringBoard 私有 API + 偏好 + 遮挡状态）、`MFSmallWindowReportStore`、`MFSystemLockState` |
 | `prefs/` | 设置根页、二级页、会话黑名单、诊断 UI 与客户端 |
 | `Diagnostics/` | 诊断服务进程 `main.m` 与 `MFNativeLogStream` |
 
@@ -126,6 +128,7 @@ SpringBoard 下发命令时发 Darwin `com.xcode.meiflow.platformquickreply.comm
 | `com.xcode.meiflow.landscape-horizontal-reset.request` → `…status-changed` | 设置页 → SpringBoard | `MFLandscapeHorizontalResetRequest`：无浮动小窗时删除横屏横向位置键，否则待全部关闭后执行；结果写入 `LandscapeHorizontalResetResult` |
 | `com.xcode.meiflow.launcher-orb-image.changed` | 设置页（更换 / 恢复横屏悬浮球图标） | Launcher 当场换图 |
 | notify 状态 `com.xcode.meiflow.camera-scope` | SpringBoard 发布相机名单时设置 | `mediaserverd` 的 `MFCameraDaemon`（为 0 时不发 IPC） |
+| notify 状态 + Darwin `com.xcode.meiflow.app-client-flags` | SpringBoard（`%ctor` 最先、每次 `preferences.changed` 后；431） | App 端：启动时读一次（取证 hook 是否安装）；`MFVerboseLogging.h` 随通知更新。高 32 位为签名，未发布时 App 保持旧行为 |
 | notify 状态 + Darwin `com.xcode.meiflow.app-shortcut.<功能 id>`（目前只有 `qq.pay`） | SpringBoard（功能直达交付后） | 小窗里的 QQ（`MFAppShortcutPerformer`，补读 3 秒内的请求、同一请求只执行一次） |
 | `com.xcode.meiflow.diagnostics.identity-request` | 诊断服务 | 每个被注入进程的 `MFDiagnosticIdentityReporter`（打印本进程构建身份） |
 | `com.apple.springboard.lockstate` | 系统 | SmallWindowService、Launcher |
@@ -137,7 +140,7 @@ SpringBoard 下发命令时发 Darwin `com.xcode.meiflow.platformquickreply.comm
 | CFPreferences `com.xcode.meiflow` | 设置页、SpringBoard | 开关与弹幕参数、`SmallWindowGeometry.Global.*` / `SmallWindowGeometry.<bundle>.*`、`SmallWindowAppCatalog`、Dock 固定 / 黑名单（按假名，`QuickReplyPseudonymKeyID.<平台>` 等；429 前按句柄的 `QuickReplyPinnedOpaqueHandle[.QQ/.Douyin]`、`QuickReplyDockBlacklistedOpaqueHandles[.QQ/.Douyin]` 由 SpringBoard 启动时删除）、重置状态 |
 | `/var/mobile/Library/Preferences/com.xcode.meiflow.production-report.plist`、`…production-history.plist` | `MFSmallWindowReportStore` | 小窗操作报告与历史 |
 | `/var/mobile/Library/Preferences/com.xcode.meiflow.camera-state.plist` | `MFCameraAccessState publishEntries:enabled:` | 相机 scope 副本；读取走 IPC，文件只被诊断归档收集 |
-| `/var/mobile/Library/Preferences/com.xcode.meiflow.presentation-abi.plist` | `MFSystemPresentationDiagnostics writeSnapshot`（每次 SpringBoard 启动） | 私有呈现类与方法清单，只供诊断 |
+| `/var/mobile/Library/Preferences/com.xcode.meiflow.presentation-abi.plist` | `MFSystemPresentationDiagnostics writeSnapshot`（详细诊断日志打开时每次 SpringBoard 启动写，关闭时删除；431） | 私有呈现类与方法清单，只供诊断 |
 | `/var/mobile/Library/Preferences/com.xcode.meiflow.launcher-orb.{png,gif}` | 设置页 `MFLauncherOrbImageStore` | 自定义横屏悬浮球图片 |
 | `/var/mobile/Library/Preferences/com.xcode.meiflow.reset-result.plist`；各 App 容器 `Library/Preferences/com.xcode.meiflow.reset-receipt.plist` | `MFFactoryReset` | 重置结果与各进程回执 |
 | `/var/mobile/Library/Preferences/com.xcode.meiflow.diagnostics-control.json` | 诊断服务 | 采集控制状态 |
@@ -280,7 +283,7 @@ SpringBoard 在小窗角色变化时发布允许的 bundle（轻量 / Mini，以
 - 根页 `Root.plist` + `MFRootListController`，六组：弹幕通知（总开关、弹幕来源 ›、显示内容、弹幕样式 ›、录屏 / 投屏时隐藏内容、点按弹幕打开会话）、小窗（5 个开关 + “横屏图标显示配置 ›”二级页）、头像 Dock（会话黑名单 ›）、恢复与重置（两个按钮）、诊断日志（采集开关、报告、状态、详细诊断日志开关）、版本脚注（控制器把 plist 中的 `0.8.8` 替换为 `MFCandidatePackageVersion`）。
 - 二级页 `MFSettingsSubpageController` 按链接条目的 `MFPlistName` 加载 `BarrageSources.plist`、`BarrageStyle.plist`；横屏图标页 `MFLauncherOrbSettingsController`（`LauncherOrb.plist`）；弹幕高度滑块用 `MFIntegerSliderCell`（整数取值）。
 - 黑名单页 `MFConversationBlacklistPlatformsController`：三平台都按假名偏好列出被隐藏的会话（按句柄的旧列表 429 删除），并经 SpringBoard 会话端口拉取名字与头像（`MFQQBlacklistLivePreviewClient` 按平台查端口与 profile；抖音 430 起，此前取不到）。
-- 详细日志：`DiagnosticsVerboseLogging`（默认关）经 `Runtime/MFVerboseLogging.h` 控制主 dylib 中 59 处 `MFVerboseLog`（逐帧轨迹、证据转储）以及 QQ / 抖音接口普查、方向事实读取（428）；各进程缓存取值，`preferences.changed` 时重读。常开 `NSLog`（主 dylib 674 处）不受影响；方向权威探针、启动布局探针、App 内生命周期诊断也不受它控制（审查 D12 / B15）。
+- 详细日志：`DiagnosticsVerboseLogging`（默认关）经 `Runtime/MFVerboseLogging.h` 控制主 dylib 中的 `MFVerboseLog`（逐帧轨迹、证据转储）、QQ / 抖音接口普查与方向事实读取（428），以及 431 起的方向权威探针、启动布局探针、`presentation-abi.plist` 快照、App 内生命周期诊断、QQ 通知路由取证。SpringBoard 与设置缓存偏好值、`preferences.changed` 时重读；沙盒 App 读不到偏好域，改读 SpringBoard 发布的 App 开关快照（`Runtime/MFAppClientFlags`，随其通知更新；App 内 hook 类取证在 App 重开后才随开关变化）。常开 `NSLog` 不受影响（审查 B10）。
 - 诊断：`MFDiagnosticSettingsUI` / `MFDiagnosticClientTransport` ↔ `meiflow-diagnostics`。开始后通过 LoggingSupport 采集全部进程统一日志，停止时排空并归档；导出在设置侧分块读取并打 ZIP64 包。无时长、字节、数量配额，不自动删除。
 
 ## 10. 模块依赖（引号 import 跨模块边）
@@ -299,7 +302,7 @@ SpringBoard 在小窗角色变化时发布允许的 bundle（轻量 / Mini，以
 | SW/Presentation → QuickReply | 2 | Dock 宿主协议与 Dock 视图 |
 | QuickReply → SW/Geometry / SW/Interaction | 1 / 1 | `MFQuickSessionDockView` → `MFSmallWindowAccessoryLayout.h`；`MFAppShortcutPerformer` → `MFSmallWindowFunctionCatalog.h` |
 | prefs → QuickReply / Runtime | 3 / 10 | 假名偏好与黑名单预览 |
-| `Tweak.xm` → Runtime / Barrage / QuickReply / SmallWindow | 11 / 4 / 8 / 5 | 只做分派与接线 |
+| `Tweak.xm` → Runtime / Barrage / QuickReply / SmallWindow | 13 / 4 / 8 / 5 | 只做分派与接线 |
 
 SmallWindow 内部 Core、Scene、Presentation、Interaction、Service 之间存在双向引用，目录分层不对应依赖方向。评估与拆分建议见审查报告 §6、§10。
 
@@ -309,7 +312,6 @@ SmallWindow 内部 Core、Scene、Presentation、Interaction、Service 之间存
 
 | 类别 | 文件 | 运行条件 |
 | --- | --- | --- |
-| 生产组件（名字误导，不能删） | `MFWeChatSessionInventoryProbe`（微信会话清单）、`MFWeChatUnreadEventProbe`（未读）、`MFWeChatQuickReplyProbe`（微信入口）、`MF{QQ,WeChat}NotificationServiceIdentityProbe` 与 `MFQQNotificationServiceProtobufProbe`（通知扩展写信封）、`MFWeChatNotificationIdentityProbe`（三平台通知对象图遍历）、`MFQuickReplyRuntimeValueProbe`、`MFSmallWindowSurfaceProbe`、`MFExternalApplicationDiagnostics`（应用打开路由入口） | 常开 |
-| 开发期取证 | `MFSceneOrientationAuthorityProbe`（SpringBoard 启动即开始，每次前台显示变化观察）、`MFSceneLaunchLayoutContextProbe`（每次冷启动开窗）、`MFSystemPresentationDiagnostics`（启动快照）、`MFAppLifecycleDiagnostics`（每个第三方 App） | 常开（不受详细日志开关控制） |
-| 开发期取证，已受开关控制 | `MFPlatformConversationABIDiagnosticProbe`（428 起只在详细模式启动）、`MFSceneOrientationSystemObserver` 的取证读取（428） | 详细诊断日志打开时 |
+| 生产组件（名字误导，不能删） | `MFWeChatSessionInventoryProbe`（微信会话清单）、`MFWeChatUnreadEventProbe`（未读）、`MFWeChatQuickReplyProbe`（微信入口）、`MF{QQ,WeChat}NotificationServiceIdentityProbe` 与 `MFQQNotificationServiceProtobufProbe`（通知扩展写信封）、`MFWeChatNotificationIdentityProbe`（三平台通知对象图遍历）、`MFQuickReplyRuntimeValueProbe`、`MFQQRemoteNotificationRoutePassiveProbe` 的基础路由 hook（QQ 单聊激活经它调用）、`MFSmallWindowSurfaceProbe`、`MFExternalApplicationDiagnostics`（应用打开路由入口） | 常开 |
+| 开发期取证，受详细日志开关控制 | `MFPlatformConversationABIDiagnosticProbe`、`MFSceneOrientationSystemObserver` 的取证读取（428）；`MFSceneOrientationAuthorityProbe`（含 3 个系统方向 hook）、`MFSceneLaunchLayoutContextProbe`、`MFSystemPresentationDiagnostics`（启动快照）、`MFAppLifecycleDiagnostics`（App 内 4 个 hook 与 IPC 6 脉冲）、`MFQQRemoteNotificationRoutePassiveProbe` 的两个取证 hook 与调用记录（431） | 详细诊断日志打开时（App 内的需重开 App） |
 | 诊断服务本身 | `Runtime/Diagnostics/*`、`Diagnostics/` | 设置页开始采集时 |

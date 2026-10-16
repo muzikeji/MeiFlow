@@ -435,9 +435,13 @@ static void MFFullscreenShrinkFixedFingerSample(
     NSLog(@"[MeiFlow] small-window report-store stage=legacy-keys-cleared synchronized=%@",
           legacyReportKeysRemoved ? @"yes" : @"no");
     __weak typeof(self) weakSelf = self;
+    // Development evidence: started with verbose diagnostics, or at the first
+    // front-display change after they are switched on (431).
     MFSceneOrientationAuthorityProbe *orientationAuthorityProbe =
         [MFSceneOrientationAuthorityProbe sharedProbe];
-    [orientationAuthorityProbe start];
+    if (MFVerboseLoggingEnabled()) {
+        [orientationAuthorityProbe start];
+    }
     MFVerboseLog(@"[MeiFlow] small-window evidence stage=workspace-orientation-clean-control-v180 activeWorkspaceEvidenceHooks=0 retainedOrientationTimeline=1 sceneLaunchProbeStarted=0 applicationContextBuilderStarted=0 layoutStateBuilderStarted=0 transactionFactoryStarted=0 appActivationTransactionStarted=0 launchPreparationStarted=0 workspaceCommitted=0 businessMutation=0");
     MFSceneTaskLifecycleBridge *taskBridge =
         [MFSceneTaskLifecycleBridge sharedBridge];
@@ -454,12 +458,15 @@ static void MFFullscreenShrinkFixedFingerSample(
         MFFrontmostApplicationResolutionState frontmostState =
             MFResolveFrontmostApplication(
                 &frontmostBundleIdentifier, NULL);
-        [orientationAuthorityProbe
-            observeFrontDisplay:frontDisplay
-               bundleIdentifier:frontmostBundleIdentifier ?: @""
-           frontmostApplication:
-                frontmostState ==
-                    MFFrontmostApplicationResolutionStateApplication];
+        if (MFVerboseLoggingEnabled()) {
+            [orientationAuthorityProbe start];
+            [orientationAuthorityProbe
+                observeFrontDisplay:frontDisplay
+                   bundleIdentifier:frontmostBundleIdentifier ?: @""
+               frontmostApplication:
+                    frontmostState ==
+                        MFFrontmostApplicationResolutionStateApplication];
+        }
         MFOpenTimelineMark(@"front-display:probe");
         if (!self.routerTransitionInFlight &&
             frontmostState ==

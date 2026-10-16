@@ -186,10 +186,6 @@ typedef void (^MFPlatformQuickReplyClientNotificationIdentityHandler)(
                                                     completion:
         (MFPlatformQuickReplyActivationCompletion)completion;
 
-// Whether the current live-v2 snapshot of this App contains the handle.
-+ (BOOL)recordExistsForOpaqueHandle:(NSString *)opaqueHandle
-                   bundleIdentifier:(NSString *)bundleIdentifier;
-
 @end
 
 NS_ASSUME_NONNULL_END

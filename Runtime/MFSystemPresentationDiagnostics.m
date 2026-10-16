@@ -34,9 +34,15 @@ static NSArray *MFPresentationMethods(Class cls) {
     return @{@"candidateIdentity":MFMeiFlowCandidateIdentity(),@"createdAt":NSDate.date,
         @"classes":entries,@"classCount":@(entries.count),@"privateSelectorsInvoked":@NO,@"businessStateWritten":@NO};
 }
+static NSString *const MFPresentationSnapshotPath=@"/var/mobile/Library/Preferences/com.xcode.meiflow.presentation-abi.plist";
 + (void)writeSnapshot {
     NSDictionary *data=[self snapshot];
-    BOOL written=[data writeToFile:@"/var/mobile/Library/Preferences/com.xcode.meiflow.presentation-abi.plist" atomically:YES];
+    BOOL written=[data writeToFile:MFPresentationSnapshotPath atomically:YES];
     NSLog(@"[MeiFlow] presentation-abi-inventory classes=%@ written=%d privateSelectorsInvoked=0 businessStateWritten=0",data[@"classCount"],written);
+}
++ (void)removeSnapshot {
+    if(![NSFileManager.defaultManager fileExistsAtPath:MFPresentationSnapshotPath])return;
+    NSError *error=nil;BOOL removed=[NSFileManager.defaultManager removeItemAtPath:MFPresentationSnapshotPath error:&error];
+    NSLog(@"[MeiFlow] presentation-abi-inventory event=removed removed=%d error=%ld",removed,(long)error.code);
 }
 @end

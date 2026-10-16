@@ -117,33 +117,17 @@ static BOOL MFSmallWindowBundleSupportsConversation(
         MFQuickReplyPlatformUnknown;
 }
 
-// Every conversation platform names a notification's conversation by a
-// one-time challenge (Douyin too since 425).
-static BOOL MFSmallWindowBundleUsesLiveNotificationChallenge(
-    NSString *bundleIdentifier
-) {
-    return [bundleIdentifier isEqualToString:
-                MFSmallWindowWeChatBundleIdentifier] ||
-        [bundleIdentifier isEqualToString:MFSmallWindowQQBundleIdentifier] ||
-        [bundleIdentifier isEqualToString:MFSmallWindowDouyinBundleIdentifier];
-}
-
 static BOOL MFSmallWindowConversationHandleExists(
     NSString *bundleIdentifier,
     NSString *opaqueHandle
 ) {
-    if (opaqueHandle.length == 0 ||
-        !MFSmallWindowBundleSupportsConversation(bundleIdentifier)) {
-        return NO;
-    }
-    if (MFSmallWindowBundleUsesLiveNotificationChallenge(bundleIdentifier)) {
-        return [MFPlatformQuickReplyTransport
+    // Every conversation platform names a notification's conversation by a
+    // one-time challenge (Douyin too since 425).
+    return opaqueHandle.length > 0 &&
+        MFSmallWindowBundleSupportsConversation(bundleIdentifier) &&
+        [MFPlatformQuickReplyTransport
             notificationIdentityChallengeExists:opaqueHandle
             bundleIdentifier:bundleIdentifier];
-    }
-    return [MFPlatformQuickReplyTransport
-        recordExistsForOpaqueHandle:opaqueHandle
-        bundleIdentifier:bundleIdentifier];
 }
 
 static NSDictionary<NSString *, id> *MFSmallWindowConversationSnapshot(

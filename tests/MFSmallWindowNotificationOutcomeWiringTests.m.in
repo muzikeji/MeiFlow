@@ -4,7 +4,6 @@
 #include <assert.h>
 #include <math.h>
 static BOOL handleExists = YES;
-static BOOL liveChallengeMode = YES;
 static NSTimeInterval challengeRemaining=12;
 static BOOL contractValid = YES;
 static BOOL environmentBlocked;
@@ -17,7 +16,6 @@ static BOOL MFSmallWindowPreferenceBool(NSString *key, BOOL fallback) { return [
 static id MFSmallWindowInstalledApplicationForBundleIdentifier(NSString *bundle) { return bundle.length ? @YES : nil; }
 static BOOL MFSmallWindowConversationHandleExists(NSString *bundle, NSString *handle) { (void)bundle; return handle.length && handleExists; }
 static NSDictionary *MFSmallWindowConversationSnapshot(NSString *bundle) { (void)bundle; return conversationSnapshot; }
-static BOOL MFSmallWindowBundleUsesLiveNotificationChallenge(NSString *bundle) { (void)bundle; return liveChallengeMode; }
 static NSUInteger const MFSmallWindowSessionSelectionRejected = 0;
 static NSUInteger const MFSmallWindowStateLightweight = 1;
 static NSUInteger const MFSmallWindowSessionPresentationLightweight = 1;
@@ -30,7 +28,6 @@ typedef void (^MFPlatformQuickReplyActivationCompletion)(NSString *, BOOL, BOOL,
 + (BOOL)notificationIdentityChallengeExists:(NSString *)handle bundleIdentifier:(NSString *)bundle;
 + (BOOL)notificationIdentityChallengeCanBeEnqueued:(NSString *)handle bundleIdentifier:(NSString *)bundle;
 + (NSString *)enqueueNotificationActivationForBundleIdentifier:(NSString *)bundle challengeIdentifier:(NSString *)handle timeToLive:(NSTimeInterval)ttl completion:(MFPlatformQuickReplyActivationCompletion)completion;
-+ (NSString *)enqueueActivationForBundleIdentifier:(NSString *)bundle opaqueHandle:(NSString *)handle timeToLive:(NSTimeInterval)ttl completion:(MFPlatformQuickReplyActivationCompletion)completion;
 @end
 @implementation MFPlatformQuickReplyTransport
 + (BOOL)cancelPendingRequestForBundleIdentifier:(NSString *)bundle requestIdentifier:(NSString *)request {
@@ -44,9 +41,6 @@ typedef void (^MFPlatformQuickReplyActivationCompletion)(NSString *, BOOL, BOOL,
     (void)bundle; (void)handle; (void)ttl; transportCompletion = [completion copy];
     if (synchronousActivationCompletion) completion(@"native-request", YES, YES, @"sync-ok");
     return @"native-request";
-}
-+ (NSString *)enqueueActivationForBundleIdentifier:(NSString *)bundle opaqueHandle:(NSString *)handle timeToLive:(NSTimeInterval)ttl completion:(MFPlatformQuickReplyActivationCompletion)completion {
-    return [self enqueueNotificationActivationForBundleIdentifier:bundle challengeIdentifier:handle timeToLive:ttl completion:completion];
 }
 @end
 static NSUInteger windowFailureAnnouncements;
@@ -222,7 +216,6 @@ int main(void) { @autoreleasepool {
     worker.context.notificationRequestIdentifier = app.requestIdentifier;
     [root stageNotificationConversationIdentifier:nil forWorker:worker];
     assert(app.windowCommitted && app.success && app.terminal);
-    liveChallengeMode = NO;
     transportCompletion = nil;
     conversationSnapshot = @{@"items": @[@{@"opaqueHandle":@"selected-handle",@"selected":@YES}], @"rebindComplete": @YES, @"processGeneration": @"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", @"revision": @2};
     assert([root openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:@"selected-handle"]);
@@ -232,7 +225,6 @@ int main(void) { @autoreleasepool {
     assert(cachedSelected.windowCommitted && !cachedSelected.terminal && transportCompletion != nil && "cached selected cannot complete the current native conversation request");
     transportCompletion(@"native-request",YES,YES,@"current-native-confirmed");
     assert(cachedSelected.success);
-    liveChallengeMode = YES;
     assert([root openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:@"expiring-challenge"]);
     MFSmallWindowRequestOutcome *expired = root.activeNotificationOutcome;
     worker.context.notificationRequestIdentifier = expired.requestIdentifier;
@@ -331,7 +323,6 @@ int main(void) { @autoreleasepool {
         [envRoot stageNotificationConversationIdentifier:@"waiting-target" forWorker:envWorker];
         assert(value.windowCommitted&&!value.terminal);return value;
     };
-    liveChallengeMode=YES;
     MFSmallWindowRequestOutcome *disabledWaiting=prepareWaiting(@"environment-disabled");
     smallWindowEnabled=NO;
     conversationSnapshot=@{@"items":@[],@"rebindComplete":@YES,@"processGeneration":@"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",@"revision":@1};
@@ -360,7 +351,7 @@ int main(void) { @autoreleasepool {
     [envRoot attemptNotificationConversationActivationForWorker:envWorker opaqueHandle:@"waiting-target" generation:envWorker.context.notificationConversationActivationGeneration attempt:1];
     assert(waiting.terminal&&!waiting.success&&[waiting.snapshot[@"reason"]isEqual:@"conversation-identity-expired"]&&transportCompletion==nil);
     puts("PASS notification environment: original challenge expiry is not extended");
-    liveChallengeMode=NO;waiting=prepareWaiting(@"environment-budget");environmentBlocked=YES;contractValid=NO;
+    waiting=prepareWaiting(@"environment-budget");environmentBlocked=YES;contractValid=NO;
     [envRoot attemptNotificationConversationActivationForWorker:envWorker opaqueHandle:@"waiting-target" generation:envWorker.context.notificationConversationActivationGeneration attempt:MFSmallWindowNotificationConversationActivationMaximumAttempts];
     assert(waiting.terminal&&!waiting.success&&[waiting.snapshot[@"reason"]isEqual:@"conversation-environment-timeout"]&&transportCompletion==nil);
     environmentBlocked=NO;contractValid=YES;

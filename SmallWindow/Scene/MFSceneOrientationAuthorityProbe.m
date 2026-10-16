@@ -1,6 +1,7 @@
 #import "MFSceneOrientationAuthorityProbe.h"
 
 #import "Runtime/MFSceneStateBridge.h"
+#import "Runtime/MFVerboseLogging.h"
 #import "MFSceneOrientationEvidencePolicy.h"
 #import "MFSceneOrientationSystemObserver.h"
 #import "MFSmallWindowEnvironment.h"
@@ -434,6 +435,9 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
 }
 
 - (void)handleMainTransitionPrepare:(NSNotification *)notification {
+    if (!MFVerboseLoggingEnabled()) {
+        return;
+    }
     NSDictionary<NSString *, id> *info = notification.userInfo ?: @{};
     NSString *transitionIdentifier = [info[@"transitionIdentifier"]
         isKindOfClass:NSString.class] ? info[@"transitionIdentifier"] : @"";
@@ -501,6 +505,11 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
 - (void)observeFrontDisplay:(id)frontDisplay
            bundleIdentifier:(NSString *)bundleIdentifier
        frontmostApplication:(BOOL)frontmostApplication {
+    // Development evidence: nothing before start, nothing without verbose
+    // diagnostics (431).
+    if (!self.started || !MFVerboseLoggingEnabled()) {
+        return;
+    }
     if (!NSThread.isMainThread) {
         self.rejectedRendezvousCount += 1;
         return;
@@ -952,6 +961,9 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
                    activation:(id)activation
                        origin:(id)origin
                        result:(id)result {
+    if (!self.started || !MFVerboseLoggingEnabled()) {
+        return;
+    }
     if (!NSThread.isMainThread) {
         self.skippedRouteCount += 1;
         return;

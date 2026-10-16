@@ -1,6 +1,6 @@
 # SmallWindow
 
-更新：2026-10-16（基线 `0.8.8-429`）。在 SpringBoard 中托管真实 App Scene，提供轻量 / Mini / 贴边三种浮动角色，以及与系统全屏的双向交接。全部代码运行在 SpringBoard。
+更新：2026-10-16（基线 `0.8.8-431`）。在 SpringBoard 中托管真实 App Scene，提供轻量 / Mini / 贴边三种浮动角色，以及与系统全屏的双向交接。全部代码运行在 SpringBoard。
 
 ## 子目录
 
@@ -8,7 +8,7 @@
 
 | 目录 | 编译文件 / 行数 | 主要类型 |
 | --- | --- | --- |
-| `Service/` | 9 / 4,480，另 21 个 `.inc` 13,577 行 | `MFSmallWindowService`（根编排；同一个类的实例兼作每 bundle 的 worker 外观）、`MFSmallWindowRouter`（状态容器）、`MFSmallWindowWorker` / `WorkerExecution`、`MFSmallWindowFacadeLookup`、`MFSmallWindowEnvironment`（SpringBoard 私有 API + 偏好 + 遮挡状态）、`MFSmallWindowReportStore`、`MFSystemLockState`、`MFLandscapeHorizontalResetRequest`（设置页“恢复横屏默认横向位置”的执行端） |
+| `Service/` | 9 / 4,464，另 21 个 `.inc` 13,555 行 | `MFSmallWindowService`（根编排；同一个类的实例兼作每 bundle 的 worker 外观）、`MFSmallWindowRouter`（状态容器）、`MFSmallWindowWorker` / `WorkerExecution`、`MFSmallWindowFacadeLookup`、`MFSmallWindowEnvironment`（SpringBoard 私有 API + 偏好 + 遮挡状态）、`MFSmallWindowReportStore`、`MFSystemLockState`、`MFLandscapeHorizontalResetRequest`（设置页“恢复横屏默认横向位置”的执行端） |
 | `Core/` | 16 / 3,792 | `MFSmallWindowCoordinator`（Closed → Opening → Lightweight / Mini / EdgeHidden → Closing）、`MFSmallWindowSessionRegistry`（角色槽位与计划）、`MFSmallWindowSessionContext`、`MFSmallWindowOpenTransaction`、`MFSmallWindowSurfaceLease`、`MFSmallWindowRequest`（请求与来源）、开窗路线 / bootstrap 纯 C 策略；`MFOpenTimeline`（开窗主线程时间线日志） |
 | `Scene/` | 24 / 21,719 | `MFIOS17SceneSessionProvider`（主 provider）、`MFExistingSceneSessionProvider`、`MFSceneSurfaceHandoffSessionProvider` + Registry / Session（预挂载接收端）、`MFSceneOwnerHandoffController`（显示权交接）、`MFSceneTaskLifecycleBridge`（任务 / 过渡 hook、Scene 保护）、`MFWorkspaceRouteObserver`、`MFWorkspaceHandoffTransaction`、执行 / 显示 lease、方向探测 |
 | `Presentation/` | 10 / 10,515 | `MFSmallWindowShellPresenter`（壳体、姿态、白条、缩放、Dock 宿主、输入发布、失败提示）、`MFKeyboardCarrierController`、`MFSmallWindowInteractiveShrink`（Full → Mini 手指路径模型与渲染服务器轨迹）、`MFFullscreenShrinkTakeover`（Full → Mini 替身卡片）、`MFFullscreenHandoffCurtain`（浮窗 → 全屏帘幕）、`MFSceneSurfaceContainerView`、`MFSmallWindowVisualTransition`、`MFSmallWindowSurfaceProbe`、`MFPassThroughWindow` |
@@ -27,7 +27,7 @@
 
 ## 已知结构问题
 
-一类两角的 Service（60 处 `routerMode`，Service + 21 个 `.inc` 共 14,776 行）、Router 只存不管、Environment 被 Scene / Interaction / Presentation / Core 共 21 个文件 import、Interaction 内含三平台会话身份逻辑、Dock 绑定逻辑两份、Full → Mini 组件（InteractiveShrink、Takeover、HomeGestureContinuation、Curtain）都是进程级对象，生命周期由 Service 的 Lifecycle 切片串起；worker 模式切片已增至 21 个；方向权威探针（`MFSceneOrientationAuthorityProbe`，1,046 行）与启动布局探针在生产中常开——详见 [审查 §6、§10](../docs/AUDIT-2026-10-16-CODE-REVIEW.md)。
+一类两角的 Service（60 处 `routerMode`，Service + 21 个 `.inc` 共 14,738 行）、Router 只存不管、Environment 被 Scene / Interaction / Presentation / Core 共 21 个文件 import、Interaction 内含三平台会话身份逻辑、Dock 绑定逻辑两份、Full → Mini 组件（InteractiveShrink、Takeover、HomeGestureContinuation、Curtain）都是进程级对象，生命周期由 Service 的 Lifecycle 切片串起；worker 模式切片已增至 21 个；方向权威探针（`MFSceneOrientationAuthorityProbe`，1,046 行）与启动布局探针仍在产品目录里（431 起只在详细诊断日志打开时运行）——详见 [审查 §6、§10](../docs/AUDIT-2026-10-16-CODE-REVIEW.md)。
 
 ## 验证入口（项目根运行）
 

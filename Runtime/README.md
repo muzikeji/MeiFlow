@@ -1,12 +1,13 @@
 # Runtime
 
-更新：2026-10-16（基线 `0.8.8-429`）。被多个模块与多个进程共用的底层设施。注意：这里并非纯底层，部分文件含生产业务 hook（见“备注”）。
+更新：2026-10-16（基线 `0.8.8-431`）。被多个模块与多个进程共用的底层设施。注意：这里并非纯底层，部分文件含生产业务 hook（见“备注”）。
 
 | 文件 | 运行进程 | 职责 | 备注 |
 | --- | --- | --- | --- |
 | `MFRuntimeSupport` | 全部 | 只允许 iOS 17.1.1 | |
 | `MFConstants.h` | 全部 | 跨进程标识的唯一定义：三平台 bundle id、偏好域与变更通知、IPC 端口、libSandy profile 名、IPC 内部通知名 | 修改即协议 / 安装变更，需同步 `layout/Library/libSandy`；仍有部分文件在函数体内直接写 bundle id 字面量 |
-| `MFVerboseLogging.h` | 全部 | `MFVerboseLog`：只在 `DiagnosticsVerboseLogging` 为 YES 时输出（缓存，`preferences.changed` 重读） | header-only，测试夹具可直接编译 |
+| `MFVerboseLogging.h` | 全部 | `MFVerboseLog`：只在 `DiagnosticsVerboseLogging` 为 YES 时输出。SpringBoard、设置、无 bundle 的进程读偏好（缓存，`preferences.changed` 重读）；其他 App 读 `MFAppClientFlags` 快照（随其通知更新，431） | header-only，测试夹具可直接编译 |
+| `MFAppClientFlags` | SpringBoard（发布）、App（读取） | 把详细诊断日志 / 下沉键盘 / 通知弹幕三个开关写进 notify 状态 `com.xcode.meiflow.app-client-flags`（高 32 位签名，未发布即无效），`%ctor` 最先发布、每次 `preferences.changed` 后重发并发同名通知 | 431 起；读取与编解码 header-only。单测 `tests/run_app_client_flags.sh` |
 | `MFSandboxProfile.h` | App、mediaserverd、设置 | 共享 libSandy 加载与 `libSandy_applyProfile`（header-only）；调用方自管“已应用 / 进行中”状态并在锁外调用 | |
 | `MFInterprocessBridgeCore` | SpringBoard（服务端）、App、mediaserverd | 全局端口 `com.xcode.meiflow.ipc`：message 1–8（弹幕拉取、前台状态、键盘 ×3、诊断脉冲、相机 scope、弹幕点按），Darwin 唤醒 | 1,798 行单体（99 个文件级静态变量），一个回调按 message ID 串联分支，各消息域共用静态状态；服务由 `MFBarrageEventBridge startSpringBoardServer` 启动 |
 | `MFSceneStateBridge`、`MFKeyboardStateBridge` | 同上 | Core 的窄封装与候选校验；`requestDismissalForBundleIdentifier:…` 供全屏 → Mini 让 App 先收键盘 | 通知名与 Core 共用 `MFConstants.h` 中的同一取值 |
@@ -14,14 +15,14 @@
 | `MFContentLayout.h` | App、SpringBoard | 内容布局字典与安全取值 | `MFContentLayoutObject` 也被当作通用私有 getter 使用 |
 | `MFKeyboardClientRuntime` | 所有第三方 UIKit App | 下沉键盘时改写键盘参考尺寸与遮挡高度；拉取外置状态 | hook 不论开关都会安装 |
 | `MFAppClientPolicy.h` | App | 判断是否启动 App 端 Scene / 键盘客户端（排除 SpringBoard、设置） | |
-| `MFAppLifecycleDiagnostics` | 所有第三方 UIKit App | 相机 `startRunning` / `stopRunning` 与 `openURL:`（新旧两个）hook、12 种生命周期 / 相机通知 → 窗口快照日志 + IPC 6 脉冲 | 不受诊断采集或详细日志开关控制，SpringBoard 端普通事件只写详细日志（审查 B15） |
+| `MFAppLifecycleDiagnostics` | 第三方 UIKit App（详细诊断日志打开时） | 相机 `startRunning` / `stopRunning` 与 `openURL:`（新旧两个）hook、12 种生命周期 / 相机通知 → 窗口快照日志 + IPC 6 脉冲 | 431 起按 App 开关快照决定是否启动（App 需重开）；SpringBoard 端关闭时忽略脉冲 |
 | `MFCameraAccessState` | SpringBoard、mediaserverd | 发布 / 读取允许后台使用相机的 bundle 列表 | 同时写一份只被诊断收集的 plist |
 | `MFCameraDaemon` | mediaserverd | hook `hasBackgroundCameraAccess` | 先读 SpringBoard 设置的 notify 状态 `com.xcode.meiflow.camera-scope`：为 0（名单为空）直接交还原判断；否则同步 IPC 实时确认。stage 日志受详细日志开关控制 |
 | `MFExternalApplicationDiagnostics` | SpringBoard | hook `SBMainWorkspace` 打开应用 / 用户动作、`_openURLCore…`、过渡上下文、`_executeApplicationTransitionRequest:`；把过渡交给原生路由 | 名为诊断，实为生产路由入口；每个打开请求输出一条 JSON 日志；与 `MFWorkspaceRouteObserver` 重复 hook 三个打开入口 |
 | `MFNativeApplicationRouter` | SpringBoard | 小窗内 App 打开另一 App 时的浮窗路由与返回关系 | 宿主协议 `MFNativeApplicationHosting` 由 `MFSmallWindowService` 实现 |
 | `MFFactoryReset` | 全部 | 设置页触发的全量重置；会话 App 清理后退出 | 不清理诊断服务报告；仍清理旧版本才会写的路径（启动对照报告、旧身份 / 诊断目录） |
 | `MFLandscapeHorizontalReset.h` | SpringBoard | 删除横屏横向位置键并留回执 | 由 `SmallWindow/Service/MFLandscapeHorizontalResetRequest` 在无浮动小窗时调用（411 起；设置页不再直接改键） |
-| `MFSystemPresentationDiagnostics`、`MFPresentationContinuityDiagnostics.h` | SpringBoard | 启动快照（每次启动写 `com.xcode.meiflow.presentation-abi.plist`）与连续性日志 | 只供诊断，常开 |
+| `MFSystemPresentationDiagnostics`、`MFPresentationContinuityDiagnostics.h` | SpringBoard | 启动快照（详细诊断日志打开时每次启动写 `com.xcode.meiflow.presentation-abi.plist`，关闭时删除）与连续性日志 | 只供诊断（431 起受开关控制） |
 | `MFLauncherOrbImageStore` | 设置、SpringBoard | 横屏悬浮球自定义图片：设置页规范化后写 `com.xcode.meiflow.launcher-orb.{png,gif}`，SpringBoard 读取并在 `launcher-orb-image.changed` 时换图 | 417 起 |
 | `MFCandidateIdentity.h` | 全部 | 构建身份（包版本 = `control` Version、source SHA、git HEAD、dirty）+ 已加载镜像 UUID | 唯一的包身份来源；根目录 `MFVersion.h` 只保留报告 schema |
 | `MFAsyncOperationPolicy` | SpringBoard | 异步操作代际判定（纯 C） | 单测：`tests/run_c_policy_units.sh` |

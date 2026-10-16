@@ -998,9 +998,9 @@
             reason:@"rejected-disabled" superseded:NO];
         return;
     }
-    BOOL liveNotificationChallenge =
-        MFSmallWindowBundleUsesLiveNotificationChallenge(bundleIdentifier);
-    if (sameIntent && liveNotificationChallenge &&
+    // Every conversation platform names the notification's conversation by a
+    // one-time challenge (Douyin too since 425); no other bundle stages one.
+    if (sameIntent &&
         ![MFPlatformQuickReplyTransport notificationIdentityChallengeCanBeEnqueued:opaqueHandle
             bundleIdentifier:bundleIdentifier]) {
         context.pendingNotificationConversationIdentifier = nil;
@@ -1052,32 +1052,15 @@
 
     NSDictionary<NSString *, id> *snapshot =
         MFSmallWindowConversationSnapshot(bundleIdentifier);
-    NSArray *items = [snapshot[@"items"] isKindOfClass:NSArray.class] ?
-        snapshot[@"items"] : @[];
     BOOL rebindComplete = [snapshot[@"rebindComplete"] boolValue];
     BOOL generationReady =
         [snapshot[@"processGeneration"] isKindOfClass:NSString.class] &&
         [snapshot[@"processGeneration"] length] == 36;
     BOOL revisionReady =
         [snapshot[@"revision"] unsignedLongLongValue] > 0;
-    BOOL handlePresent = NO;
-    BOOL selected = NO;
-    if (liveNotificationChallenge) {
-        handlePresent = [MFPlatformQuickReplyTransport
-            notificationIdentityChallengeExists:opaqueHandle
-            bundleIdentifier:bundleIdentifier];
-    } else {
-        for (id candidate in items) {
-            NSDictionary *item =
-                [candidate isKindOfClass:NSDictionary.class] ?
-                    candidate : nil;
-            if ([item[@"opaqueHandle"] isEqualToString:opaqueHandle]) {
-                handlePresent = YES;
-                selected = [item[@"selected"] boolValue];
-                break;
-            }
-        }
-    }
+    BOOL handlePresent = [MFPlatformQuickReplyTransport
+        notificationIdentityChallengeExists:opaqueHandle
+        bundleIdentifier:bundleIdentifier];
 
     if (rebindComplete && generationReady && revisionReady && handlePresent) {
         __weak typeof(self) weakSelf = self;
@@ -1120,23 +1103,13 @@
                       reasonCode ?: @"",
                       current && acknowledged && success);
             };
-        NSString *requestIdentifier = nil;
-        if (liveNotificationChallenge) {
-            requestIdentifier = [MFPlatformQuickReplyTransport
-                enqueueNotificationActivationForBundleIdentifier:
-                    bundleIdentifier
-                challengeIdentifier:opaqueHandle
-                timeToLive:
-                    MFSmallWindowNotificationConversationActivationTimeToLive
-                completion:completion];
-        } else {
-            requestIdentifier = [MFPlatformQuickReplyTransport
-                enqueueActivationForBundleIdentifier:bundleIdentifier
-                opaqueHandle:opaqueHandle
-                timeToLive:
-                    MFSmallWindowNotificationConversationActivationTimeToLive
-                completion:completion];
-        }
+        NSString *requestIdentifier = [MFPlatformQuickReplyTransport
+            enqueueNotificationActivationForBundleIdentifier:
+                bundleIdentifier
+            challengeIdentifier:opaqueHandle
+            timeToLive:
+                MFSmallWindowNotificationConversationActivationTimeToLive
+            completion:completion];
         if (requestIdentifier.length > 0) {
             BOOL stillCurrent = worker.context == context &&
                 context.notificationConversationActivationGeneration == generation &&
@@ -1154,11 +1127,10 @@
                     cancelPendingRequestForBundleIdentifier:bundleIdentifier
                     requestIdentifier:requestIdentifier];
             }
-            NSLog(@"[MeiFlow] notification-conversation event=activation-enqueued bundle=%@ generation=%lu attempt=%lu rebindComplete=1 generationReady=1 revisionReady=1 targetPresent=1 lookupChallenge=%d selected=0 identityLogged=0 recordIDLogged=0 opaqueHandleLogged=0 tokenLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+            NSLog(@"[MeiFlow] notification-conversation event=activation-enqueued bundle=%@ generation=%lu attempt=%lu rebindComplete=1 generationReady=1 revisionReady=1 targetPresent=1 lookupChallenge=1 selected=0 identityLogged=0 recordIDLogged=0 opaqueHandleLogged=0 tokenLogged=0 systemActionExecuted=0 exactConversationRouted=0",
                   bundleIdentifier,
                   (unsigned long)generation,
-                  (unsigned long)attempt,
-                  liveNotificationChallenge);
+                  (unsigned long)attempt);
             return;
         }
     }
@@ -1169,28 +1141,24 @@
         [self finishNotificationConversationForWorker:worker
             requestIdentifier:notificationRequestIdentifier
             success:NO reason:@"conversation-activation-timeout"];
-        NSLog(@"[MeiFlow] notification-conversation event=activation-timeout bundle=%@ generation=%lu attempts=%lu rebindComplete=%d generationReady=%d revisionReady=%d targetPresent=%d lookupChallenge=%d selected=%d identityLogged=0 recordIDLogged=0 opaqueHandleLogged=0 tokenLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+        NSLog(@"[MeiFlow] notification-conversation event=activation-timeout bundle=%@ generation=%lu attempts=%lu rebindComplete=%d generationReady=%d revisionReady=%d targetPresent=%d lookupChallenge=1 selected=0 identityLogged=0 recordIDLogged=0 opaqueHandleLogged=0 tokenLogged=0 systemActionExecuted=0 exactConversationRouted=0",
               bundleIdentifier,
               (unsigned long)generation,
               (unsigned long)(attempt + 1),
               rebindComplete,
               generationReady,
               revisionReady,
-              handlePresent,
-              liveNotificationChallenge,
-              selected);
+              handlePresent);
         return;
     }
     if (attempt == 0) {
-        NSLog(@"[MeiFlow] notification-conversation event=activation-waiting bundle=%@ generation=%lu rebindComplete=%d generationReady=%d revisionReady=%d targetPresent=%d lookupChallenge=%d selected=%d maxWaitMs=%ld identityLogged=0 recordIDLogged=0 opaqueHandleLogged=0 tokenLogged=0 systemActionExecuted=0 exactConversationRouted=0",
+        NSLog(@"[MeiFlow] notification-conversation event=activation-waiting bundle=%@ generation=%lu rebindComplete=%d generationReady=%d revisionReady=%d targetPresent=%d lookupChallenge=1 selected=0 maxWaitMs=%ld identityLogged=0 recordIDLogged=0 opaqueHandleLogged=0 tokenLogged=0 systemActionExecuted=0 exactConversationRouted=0",
               bundleIdentifier,
               (unsigned long)generation,
               rebindComplete,
               generationReady,
               revisionReady,
               handlePresent,
-              liveNotificationChallenge,
-              selected,
               (long)llround(
                 MFSmallWindowNotificationConversationActivationRetryInterval *
                 MFSmallWindowNotificationConversationActivationMaximumAttempts *

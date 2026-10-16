@@ -1,6 +1,7 @@
 #import "MFSceneLaunchLayoutContextProbe.h"
 
 #import "MFSmallWindowEnvironment.h"
+#import "Runtime/MFVerboseLogging.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -262,6 +263,9 @@ static NSString *MFSceneLaunchLayoutCollectionSummary(id collection) {
 }
 
 - (void)handleMainTransitionPrepare:(NSNotification *)notification {
+    if (!MFVerboseLoggingEnabled()) {
+        return;
+    }
     NSDictionary<NSString *, id> *info = notification.userInfo ?: @{};
     NSString *targetOrientation = [info[@"targetInterfaceOrientation"]
         isKindOfClass:NSString.class] ?
@@ -484,7 +488,9 @@ static NSString *MFSceneLaunchLayoutCollectionSummary(id collection) {
                              sceneEntity:(id)sceneEntity
                         bundleIdentifier:(NSString *)bundleIdentifier
                                    stage:(NSString *)stage {
-    if (!NSThread.isMainThread || applicationContext == nil ||
+    // Development evidence, only with verbose diagnostics (431).
+    if (!MFVerboseLoggingEnabled() ||
+        !NSThread.isMainThread || applicationContext == nil ||
         bundleIdentifier.length == 0 || stage.length == 0 ||
         self.providerSnapshotCount >=
             MFSceneLaunchLayoutMaximumProviderSnapshots) {

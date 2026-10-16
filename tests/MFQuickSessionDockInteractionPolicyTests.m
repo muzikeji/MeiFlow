@@ -44,22 +44,6 @@ int main(void) {
                      !rebinding.preferenceActionsEnabled,
                  @"global generation gate must dominate item capabilities");
 
-        MFAssert(MFQuickSessionDockUsesPlatformActivationTransport(
-                     YES, YES),
-                 @"a live WeChat item must activate through the same "
-                  "platform transport that owns its opaque handle");
-        MFAssert(!MFQuickSessionDockUsesPlatformActivationTransport(
-                     NO, YES),
-                 @"a legacy WeChat snapshot must retain its legacy "
-                  "activation transport");
-        MFAssert(MFQuickSessionDockUsesPlatformActivationTransport(
-                     YES, NO),
-                 @"other live platform items must use platform transport");
-        MFAssert(MFQuickSessionDockUsesPlatformActivationTransport(
-                     NO, NO),
-                 @"existing non-WeChat platform items must keep using "
-                  "platform transport");
-
         NSString *handleA = @"AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA";
         NSString *handleB = @"BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB";
         MFAssert(MFQuickSessionDockShouldApplyConfirmedPendingSelection(

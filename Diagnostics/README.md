@@ -22,4 +22,4 @@
 - 无时长 / 字节 / 报告数量配额，不自动删除，不上传；日志源异常退出时会话标记为 partial。
 - 安装：`postinst` 执行 `--preflight`（检查 RootHide 库可用）与 `--install`（加载服务并核对运行中服务的版本 / source SHA / UUID）。
 
-已知问题：全量采集无用量提醒、服务常驻（[审查 B5](../docs/AUDIT-2026-10-16-CODE-REVIEW.md)）。全局重置不删除这里的报告，405 起确认文案已写明。另有一套与本服务无关、一直运行的“诊断”：每个第三方 App 内的 `MFAppLifecycleDiagnostics` 与 SpringBoard 的方向 / 启动布局取证，不受采集开关控制（审查 D12、B15）。
+已知问题：全量采集无用量提醒、服务常驻（[审查 B5](../docs/AUDIT-2026-10-16-CODE-REVIEW.md)）。全局重置不删除这里的报告，405 起确认文案已写明。另有一套与本服务无关的开发期取证（App 内 `MFAppLifecycleDiagnostics`、SpringBoard 的方向 / 启动布局取证与私有类清单），431 起只在“详细诊断日志”打开时运行，与采集开关无关。

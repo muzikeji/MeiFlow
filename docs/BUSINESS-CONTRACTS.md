@@ -42,7 +42,7 @@
 | `BarrageColorMode` | 弹幕样式 › 内容颜色 | `white`（`white` / `rainbow`） | 同上 | 下一条通知 |
 | `BarrageMaximumCharacters` | 无界面 | 80（20–160） | SpringBoard 合成与 App 绘制各截断一次 | — |
 | `BarrageMaximumWidthRatio` | 无界面 | 0.68（0.35–0.80） | App | — |
-| `DiagnosticsVerboseLogging` | 诊断日志 › 详细诊断日志 | 关（逐帧轨迹与证据日志只在开启时输出；决策级日志不受影响） | 各进程 `Runtime/MFVerboseLogging.h`（缓存，`preferences.changed` 时重读） | 立即 |
+| `DiagnosticsVerboseLogging` | 诊断日志 › 详细诊断日志 | 关（逐帧轨迹与证据日志只在开启时输出；决策级日志不受影响） | SpringBoard / 设置：`Runtime/MFVerboseLogging.h`（缓存，`preferences.changed` 时重读）；其他 App：SpringBoard 发布的 App 开关快照（431） | 日志立即；App 内取证 hook 在 App 重开后 |
 | `SmallWindowEnabled` | 小窗 › 启用小窗 | 开 | SmallWindowService、Launcher、通知开窗、全屏缩小识别器 | 立即；关闭时关掉全部小窗 |
 | `FloatingOrbEnabled` | 小窗 › 横屏图标显示配置 › 显示横屏图标 | 开 | Launcher | 立即 |
 | （按钮）更换图标 / 恢复默认小熊猫 | 小窗 › 横屏图标显示配置 | 小熊猫 | Launcher 悬浮球图片（`MFLauncherOrbImageStore`） | 立即（Darwin `com.xcode.meiflow.launcher-orb-image.changed`） |
@@ -55,7 +55,7 @@
 
 设置页根页六组：弹幕通知、小窗、头像 Dock（会话黑名单 ›）、恢复与重置（恢复横屏默认横向位置、重置所有设置）、诊断日志（采集开关、报告、状态、详细诊断日志）、版本脚注。
 
-偏差：下沉键盘关闭时 App 内键盘 hook 仍安装，弹幕关闭时每个非 Apple App 仍启动弹幕客户端（B9）；诊断采集关闭时每个第三方 App 仍装生命周期诊断 hook 并经 IPC 上报（B15，见 §12）。
+偏差：下沉键盘关闭时 App 内键盘 hook 仍安装，弹幕关闭时每个非 Apple App 仍启动弹幕客户端（B9）。
 
 ## 4. 小窗
 
@@ -161,9 +161,9 @@
 - 报告列表、导出（分块读取后在设置侧生成 ZIP64）、删除都在设置页完成。
 - 无时长 / 字节 / 数量配额，不自动删除，不自动上传，不录屏录音。原始日志可能包含其他 App 的个人信息，分享前需要用户自行检查。
 - 服务以 root 常驻（`KeepAlive`），未开启采集时空转。
-- 与采集无关、一直运行的诊断：每个第三方 App 装相机 start/stop 与 openURL hook、监听 12 种生命周期 / 相机通知并把窗口快照写进日志、经全局 IPC（消息 6）发给 SpringBoard；SpringBoard 每次启动写一份私有类清单 `com.xcode.meiflow.presentation-abi.plist`，并在每次前台显示变化时运行方向取证。
+- 开发期取证只在“详细诊断日志”打开时运行（431 起；此前常开，B15）：第三方 App 内的相机 start/stop 与 openURL hook、12 种生命周期 / 相机通知的窗口快照与 IPC 消息 6 脉冲（改开关后 App 需重开），SpringBoard 的私有类清单 `com.xcode.meiflow.presentation-abi.plist`（关闭时删除）、方向与启动布局取证。
 
-偏差：无上限采集缺少提醒、服务常驻（B5）；上一条的常开诊断不受采集开关或“详细诊断日志”控制（B15）。
+偏差：无上限采集缺少提醒、服务常驻（B5）。
 
 ## 13. 本地数据与隐私
 
@@ -176,7 +176,7 @@
 | 通知身份信封 | QQ / 微信 App Group | 加密信封 |
 | 小窗操作报告 | `com.xcode.meiflow.production-*.plist` | bundle id 与状态，无聊天内容 |
 | 诊断报告 | `Logs/MeiFlowDiagnostics` | 可能含任意进程日志 |
-| 私有类清单 | `/var/mobile/Library/Preferences/com.xcode.meiflow.presentation-abi.plist`（每次 SpringBoard 启动写） | 否 |
+| 私有类清单 | `/var/mobile/Library/Preferences/com.xcode.meiflow.presentation-abi.plist`（详细诊断日志打开时每次 SpringBoard 启动写） | 否 |
 | App 生命周期诊断 | 只进系统日志（窗口类名、尺寸、场景状态） | 否；不含页面内容 |
 | 弹幕 | 不落盘；跨进程只传合成后的一行 | 视显示格式而定 |
 | 横屏悬浮球自定义图标 | `/var/mobile/Library/Preferences/com.xcode.meiflow.launcher-orb.{png,gif}`（设置页选图后缩到 174 px；静态图存 png，gif 保留动画、最多 48 帧；“重置所有设置”会删除） | 用户自选图片 |

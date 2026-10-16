@@ -84,6 +84,15 @@ static CFDataRef MFPlatformWeChatReplyForRequest(
     }
 }
 
+static BOOL MFQQSnapshotContainsHandle(NSString *handle) {
+    NSDictionary *snapshot = [MFPlatformQuickReplyTransport
+        latestSpringBoardSnapshotForBundleIdentifier:@"com.tencent.mqq"];
+    for (NSDictionary *item in snapshot[@"items"]) {
+        if ([item[@"opaqueHandle"] isEqual:handle]) return YES;
+    }
+    return NO;
+}
+
 static NSDictionary<NSString *, id> *MFDecodePlatformReply(CFDataRef reply) {
     NSData *data = CFBridgingRelease(reply);
     NSError *error = nil;
@@ -403,8 +412,7 @@ static void MFAssertQQLiveDisplayBoundary(void) {
         MFPlatformQQReplyForRequest(103, lateAck, &exception));
     [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
     MFAssert([lateAckReply[@"status"] isEqual:@"rejected"] && pendingCompleted && !pendingSuccess &&
-        ![MFPlatformQuickReplyTransport recordExistsForOpaqueHandle:actionableHandle
-            bundleIdentifier:@"com.tencent.mqq"],
+        !MFQQSnapshotContainsHandle(actionableHandle),
         @"unavailable must cancel pending activation and reject late positive ACK");
 
     MFAssert([MFPlatformQuickReplyTransport respondsToSelector:
@@ -734,9 +742,7 @@ static void MFAssertQQLiveNotificationChallengeBoundary(void) {
     MFAssert([published[@"status"] isEqualToString:@"ok"] &&
                  [published[@"notificationLookupReady"] boolValue] &&
                  handle.length == 36 &&
-                 [MFPlatformQuickReplyTransport
-                     recordExistsForOpaqueHandle:handle
-                     bundleIdentifier:@"com.tencent.mqq"],
+                 MFQQSnapshotContainsHandle(handle),
              @"newer live-v2 snapshot must provide the current target handle");
     // The App's own unread delta (message 104) applies to the live snapshot;
     // there is no Store behind it (429).

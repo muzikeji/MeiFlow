@@ -14,13 +14,6 @@ MFQuickSessionDockInteractionDecisionMake(
     };
 }
 
-BOOL MFQuickSessionDockUsesPlatformActivationTransport(
-    BOOL liveDisplayChannel,
-    BOOL legacyWeChatBundle
-) {
-    return liveDisplayChannel || !legacyWeChatBundle;
-}
-
 BOOL MFQuickSessionDockShouldApplyConfirmedPendingSelection(
     BOOL liveDisplayChannel,
     BOOL hasCompletedObservationSnapshot,

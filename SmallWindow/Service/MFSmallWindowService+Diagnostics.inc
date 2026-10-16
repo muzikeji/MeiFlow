@@ -23,6 +23,9 @@
 }
 
 - (void)handleAppDiagnosticPulse:(NSNotification *)notification {
+    // Apps send pulses only with verbose diagnostics (431); an App started
+    // before they were switched off still finds nothing logged here.
+    if(!MFVerboseLoggingEnabled())return;
     if(!NSThread.isMainThread) {
         dispatch_async(dispatch_get_main_queue(),^{[self handleAppDiagnosticPulse:notification];});return;
     }
@@ -54,7 +57,7 @@
         @"sourceLayers":[self diagnosticRemoteLayersForView:native],@"owner":@(context.surfaceLease.owner),
         @"phase":@(context.surfaceLease.transferPhase)};
     data=[NSJSONSerialization dataWithJSONObject:surface options:NSJSONWritingSortedKeys error:nil];
-    NSLog(@"[MeiFlow] app-lifecycle-surface data=%@",[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding]);
+    MFVerboseLog(@"[MeiFlow] app-lifecycle-surface data=%@",[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding]);
 }
 
 

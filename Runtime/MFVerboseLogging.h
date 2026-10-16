@@ -1,17 +1,36 @@
 #pragma once
 #import <Foundation/Foundation.h>
 #import <CoreFoundation/CoreFoundation.h>
+#import "MFAppClientFlags.h"
 
 // Per-frame traces and evidence dumps cost SpringBoard's main thread (device:
 // about 300 lines a second during a shrink, 890 KB in five minutes) and, with a
 // USB log relay attached, the whole device. They stay off unless the preference
 // DiagnosticsVerboseLogging is YES; the cached value reloads when the settings
-// page posts com.xcode.meiflow/preferences.changed. Decision-level lines (one
-// per stage) are not gated. Header-only so test fixtures compile unchanged.
+// page posts com.xcode.meiflow/preferences.changed. Sandboxed Apps cannot read
+// the domain (it always read NO there before 431): they take the value from
+// the App client flags SpringBoard publishes and reload when it posts them.
+// Decision-level lines (one per stage) are not gated. Header-only so test
+// fixtures compile unchanged.
 static BOOL MFVerboseLoggingCachedValue __attribute__((unused));
+
+static BOOL MFVerboseLoggingUsesAppClientFlags(void) __attribute__((unused));
+static BOOL MFVerboseLoggingUsesAppClientFlags(void) {
+    static BOOL uses;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        uses = MFAppClientFlagsGovernBundle(NSBundle.mainBundle.bundleIdentifier);
+    });
+    return uses;
+}
 
 static void MFVerboseLoggingReload(void) __attribute__((unused));
 static void MFVerboseLoggingReload(void) {
+    MFAppClientFlags flags = 0;
+    if (MFVerboseLoggingUsesAppClientFlags() && MFAppClientFlagsRead(&flags)) {
+        MFVerboseLoggingCachedValue = (flags & MFAppClientFlagVerboseLogging) != 0;
+        return;
+    }
     CFStringRef domain = CFSTR("com.xcode.meiflow");
     CFPreferencesAppSynchronize(domain);
     CFPropertyListRef value = CFPreferencesCopyAppValue(CFSTR("DiagnosticsVerboseLogging"), domain);
@@ -43,7 +62,9 @@ static inline BOOL MFVerboseLoggingEnabled(void) {
         MFVerboseLoggingReload();
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL,
                                         MFVerboseLoggingChanged,
-                                        CFSTR("com.xcode.meiflow/preferences.changed"), NULL,
+                                        MFVerboseLoggingUsesAppClientFlags() ?
+                                            CFSTR(MF_NOTIFY_APP_CLIENT_FLAGS) :
+                                            CFSTR("com.xcode.meiflow/preferences.changed"), NULL,
                                         CFNotificationSuspensionBehaviorCoalesce);
     });
     return MFVerboseLoggingCachedValue;

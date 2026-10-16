@@ -24,6 +24,8 @@
 #import "SmallWindow/Service/MFSmallWindowEnvironment.h"
 #import "Runtime/MFSceneStateBridge.h"
 #import "Runtime/MFAppClientPolicy.h"
+#import "Runtime/MFAppClientFlags.h"
+#import "Runtime/MFVerboseLogging.h"
 #import "Runtime/MFCameraAccessState.h"
 #import "Runtime/MFExternalApplicationDiagnostics.h"
 #import "Runtime/MFAppLifecycleDiagnostics.h"
@@ -208,8 +210,16 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
             }
             if (MFShouldStartApplicationSceneClient(bundleIdentifier,bundlePathExtension,
                     NSClassFromString(@"UIApplication") != Nil)) {
+                MFAppClientFlags flags = 0;
+                BOOL flagsPublished = MFAppClientFlagsRead(&flags);
+                NSLog(@"[MeiFlow] app-client-flags event=read bundle=%@ published=%d flags=%u",
+                      bundleIdentifier, flagsPublished, (unsigned)flags);
                 [MFAppSceneStatePublisher start];
-                [MFAppLifecycleDiagnostics start];
+                // Development evidence (hooks, IPC pulses): only with verbose
+                // diagnostics, read from the published flags (431).
+                if (MFVerboseLoggingEnabled()) {
+                    [MFAppLifecycleDiagnostics start];
+                }
                 [MFKeyboardClientRuntime
                     startForBundleIdentifier:bundleIdentifier];
                 %init(MFUIKitKeyboardExternalizationHooks);
@@ -232,6 +242,8 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
             return;
         }
 
+        // Before any App can launch against this SpringBoard (431).
+        MFAppClientFlagsStartPublishing();
         [MFCameraAccessState registerSpringBoardProvider];
         [MFCameraAccessState publishEntries:@[] enabled:NO];
         [MFExternalApplicationDiagnostics installHooksIfNeeded];
@@ -269,7 +281,11 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
             [MFExternalApplicationDiagnostics setNativeRouter:[[MFNativeApplicationRouter alloc]
                 initWithHost:[MFSmallWindowService sharedService]]];
             [MFExternalApplicationDiagnostics installHooksIfNeeded];
-            [MFSystemPresentationDiagnostics writeSnapshot];
+            if (MFVerboseLoggingEnabled()) {
+                [MFSystemPresentationDiagnostics writeSnapshot];
+            } else {
+                [MFSystemPresentationDiagnostics removeSnapshot];
+            }
         });
 
         NSLog(@"[MeiFlow] loaded in %@; monitoring %@",

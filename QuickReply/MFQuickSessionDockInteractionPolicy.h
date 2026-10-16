@@ -13,11 +13,6 @@ MFQuickSessionDockInteractionDecisionMake(
     BOOL preferenceActionsAvailable
 );
 
-FOUNDATION_EXPORT BOOL MFQuickSessionDockUsesPlatformActivationTransport(
-    BOOL liveDisplayChannel,
-    BOOL legacyWeChatBundle
-);
-
 FOUNDATION_EXPORT BOOL
 MFQuickSessionDockShouldApplyConfirmedPendingSelection(
     BOOL liveDisplayChannel,
