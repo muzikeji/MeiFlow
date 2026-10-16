@@ -1,4 +1,4 @@
-#import "../QuickReply/MFWeChatNotificationIdentityMaterial.h"
+#import "../QuickReply/MFNotificationIdentityMaterial.h"
 #import "../QuickReply/MFWeChatStableSessionPseudonym.h"
 
 #import <Foundation/Foundation.h>
@@ -38,12 +38,14 @@ int main(void) {
         NSURL *directoryURL = MFTemporaryDirectory();
         NSString *keyID = @"11111111-2222-3333-4444-555555555555";
         NSError *error = nil;
-        MFAssert(MFWeChatMirrorNotificationIdentityMaterial(
+        MFAssert(MFMirrorNotificationIdentityMaterial(
+                     MFQuickReplyPlatformWeChat,
                      MFKey(0x61), keyID, directoryURL, &error) &&
                      error == nil,
                  @"main WeChat could not mirror existing material");
-        MFWeChatNotificationIdentityKeyMaterial *loaded =
-            MFWeChatLoadNotificationIdentityMaterialReadOnly(
+        MFNotificationIdentityKeyMaterial *loaded =
+            MFLoadNotificationIdentityMaterialReadOnly(
+                MFQuickReplyPlatformWeChat,
                 directoryURL, &error);
         MFAssert(loaded != nil && error == nil &&
                      [loaded.key isEqualToData:MFKey(0x61)] &&
@@ -56,7 +58,8 @@ int main(void) {
         NSData *stablePseudonym = MFWeChatStableSessionPseudonym(
             loaded.key, @"wxid_private_identity");
         NSString *candidate =
-            MFWeChatNotificationPseudonymCandidateString(
+            MFNotificationPseudonymCandidateString(
+                MFQuickReplyPlatformWeChat,
                 loaded.keyID, notificationPseudonym);
         MFAssert(notificationPseudonym.length == 32 &&
                      stablePseudonym.length == 32 &&
@@ -68,11 +71,12 @@ int main(void) {
                  @"the wire candidate leaked the raw username");
 
         NSURL *missingDirectory = MFTemporaryDirectory();
-        MFAssert(MFWeChatLoadNotificationIdentityMaterialReadOnly(
+        MFAssert(MFLoadNotificationIdentityMaterialReadOnly(
+                     MFQuickReplyPlatformWeChat,
                      missingDirectory, nil) == nil &&
                      ![NSFileManager.defaultManager fileExistsAtPath:
                          [missingDirectory URLByAppendingPathComponent:
-                             MFWeChatNotificationIdentityMaterialFileName].path],
+                             MFNotificationIdentityMaterialFileName(MFQuickReplyPlatformWeChat)].path],
                  @"the extension reader created missing key material");
 
         [NSFileManager.defaultManager removeItemAtURL:directoryURL error:nil];

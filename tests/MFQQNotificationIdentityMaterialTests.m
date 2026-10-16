@@ -1,4 +1,4 @@
-#import "../QuickReply/MFQQNotificationIdentityMaterial.h"
+#import "../QuickReply/MFNotificationIdentityMaterial.h"
 
 #import <Foundation/Foundation.h>
 
@@ -63,11 +63,12 @@ static void MFTestMirrorAndReadOnlyReload(void) {
     NSString *keyID = @"11111111-2222-3333-4444-555555555555";
     NSError *error = nil;
 
-    MFAssert(MFQQMirrorNotificationIdentityMaterial(
+    MFAssert(MFMirrorNotificationIdentityMaterial(
+                 MFQuickReplyPlatformQQ,
                  key, keyID, directoryURL, &error) && error == nil,
              @"main-writer mirror failed");
-    MFQQNotificationIdentityKeyMaterial *loaded =
-        MFQQLoadNotificationIdentityMaterialReadOnly(directoryURL, &error);
+    MFNotificationIdentityKeyMaterial *loaded =
+        MFLoadNotificationIdentityMaterialReadOnly(MFQuickReplyPlatformQQ, directoryURL, &error);
     MFAssert(loaded != nil && [loaded.key isEqualToData:key] &&
                  [loaded.keyID isEqualToString:keyID] && error == nil,
              @"extension-style read-only reload changed key material");
@@ -76,7 +77,7 @@ static void MFTestMirrorAndReadOnlyReload(void) {
         contentsOfDirectoryAtPath:directoryURL.path error:nil];
     MFAssert(contents.count == 1 &&
                  [contents.firstObject isEqualToString:
-                    MFQQNotificationIdentityMaterialFileName],
+                    MFNotificationIdentityMaterialFileName(MFQuickReplyPlatformQQ)],
              @"mirror must create exactly one versioned material file");
 
     [NSFileManager.defaultManager removeItemAtURL:directoryURL error:nil];
@@ -89,14 +90,16 @@ static void MFTestMainWriterCanAtomicallyRefreshStaleMaterial(void) {
     NSString *firstID = @"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
     NSString *secondID = @"01234567-89ab-cdef-0123-456789abcdef";
 
-    MFAssert(MFQQMirrorNotificationIdentityMaterial(
+    MFAssert(MFMirrorNotificationIdentityMaterial(
+                 MFQuickReplyPlatformQQ,
                  firstKey, firstID, directoryURL, nil),
              @"initial mirror failed");
-    MFAssert(MFQQMirrorNotificationIdentityMaterial(
+    MFAssert(MFMirrorNotificationIdentityMaterial(
+                 MFQuickReplyPlatformQQ,
                  secondKey, secondID, directoryURL, nil),
              @"atomic refresh failed");
-    MFQQNotificationIdentityKeyMaterial *loaded =
-        MFQQLoadNotificationIdentityMaterialReadOnly(directoryURL, nil);
+    MFNotificationIdentityKeyMaterial *loaded =
+        MFLoadNotificationIdentityMaterialReadOnly(MFQuickReplyPlatformQQ, directoryURL, nil);
     MFAssert([loaded.key isEqualToData:secondKey] &&
                  [loaded.keyID isEqualToString:secondID],
              @"read-only load did not observe the refreshed material");
@@ -107,9 +110,10 @@ static void MFTestMainWriterCanAtomicallyRefreshStaleMaterial(void) {
 static void MFTestReadOnlyAndUnsafePathsFailClosed(void) {
     NSURL *directoryURL = MFTemporaryDirectory();
     NSURL *materialURL = [directoryURL URLByAppendingPathComponent:
-        MFQQNotificationIdentityMaterialFileName];
+        MFNotificationIdentityMaterialFileName(MFQuickReplyPlatformQQ)];
     NSError *error = nil;
-    MFAssert(MFQQLoadNotificationIdentityMaterialReadOnly(
+    MFAssert(MFLoadNotificationIdentityMaterialReadOnly(
+                 MFQuickReplyPlatformQQ,
                  directoryURL, &error) == nil,
              @"read-only load must not create missing material");
     MFAssert(![NSFileManager.defaultManager
@@ -123,10 +127,12 @@ static void MFTestReadOnlyAndUnsafePathsFailClosed(void) {
           withDestinationURL:targetURL
                          error:nil];
     MFAssert(linked, @"test symlink creation failed");
-    MFAssert(MFQQLoadNotificationIdentityMaterialReadOnly(
+    MFAssert(MFLoadNotificationIdentityMaterialReadOnly(
+                 MFQuickReplyPlatformQQ,
                  directoryURL, nil) == nil,
              @"read-only loader followed an unsafe symlink");
-    MFAssert(!MFQQMirrorNotificationIdentityMaterial(
+    MFAssert(!MFMirrorNotificationIdentityMaterial(
+                 MFQuickReplyPlatformQQ,
                  MFKey(0x60),
                  @"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
                  directoryURL,
@@ -139,13 +145,15 @@ static void MFTestReadOnlyAndUnsafePathsFailClosed(void) {
 static void MFTestCandidateStringContainsNoRawUIN(void) {
     NSData *pseudonym = MFQQNotificationPeerUINPseudonym(
         MFKey(0), 1234567890ULL);
-    NSString *candidate = MFQQNotificationPseudonymCandidateString(
+    NSString *candidate = MFNotificationPseudonymCandidateString(
+        MFQuickReplyPlatformQQ,
         @"11111111-2222-3333-4444-555555555555", pseudonym);
     MFAssert([candidate hasPrefix:@"qqp1:"] && candidate.length < 128,
              @"candidate string schema is invalid");
     MFAssert([candidate rangeOfString:@"1234567890"].location == NSNotFound,
              @"candidate string leaked the raw UIN");
-    MFAssert(MFQQNotificationPseudonymCandidateString(
+    MFAssert(MFNotificationPseudonymCandidateString(
+                 MFQuickReplyPlatformQQ,
                  @"not-a-uuid", pseudonym) == nil,
              @"invalid key IDs must fail closed");
 }

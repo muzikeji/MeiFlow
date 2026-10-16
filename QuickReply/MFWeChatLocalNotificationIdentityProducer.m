@@ -1,8 +1,8 @@
 #import "MFWeChatLocalNotificationIdentityProducer.h"
 
 #import "MFQuickReplyPlatform.h"
-#import "MFWeChatNotificationIdentityEnvelope.h"
-#import "MFWeChatNotificationIdentityMaterial.h"
+#import "MFNotificationIdentityEnvelope.h"
+#import "MFNotificationIdentityMaterial.h"
 #import "MFWeChatNotificationServiceIdentityProbe.h"
 
 #import <objc/message.h>
@@ -50,7 +50,7 @@ id MFWeChatLocalNotificationRequestByAttachingIdentityEnvelope(
         return request;
     }
     NSDictionary *userInfo = MFWeChatLocalNotificationUserInfo(request);
-    if (MFWeChatNotificationPseudonymCandidateFromUserInfo(userInfo).length > 0) {
+    if (MFNotificationPseudonymCandidateFromUserInfo(MFQuickReplyPlatformWeChat, userInfo).length > 0) {
         MFWeChatLocalNotificationSetReason(reasonCode, @"already-attached");
         return request;
     }
@@ -119,7 +119,7 @@ static void MFWeChatLocalNotificationAddRequest(id center, SEL selector,
     id admitted = request;
     @try {
         admitted = MFWeChatLocalNotificationRequestByAttachingIdentityEnvelope(
-            request, MFWeChatNotificationIdentityAppGroupDirectoryURL(), &reason);
+            request, MFNotificationIdentityAppGroupDirectoryURL(MFQuickReplyPlatformWeChat), &reason);
     } @catch (__unused NSException *exception) {
         admitted = request;
         reason = @"exception";

@@ -6,11 +6,11 @@
 
 | 项目 | 值 | 复算方式 |
 | --- | --- | --- |
-| control 版本 | `0.8.8-435` | `control` |
-| 组成 | `7f9e8e8`（391）→ `7a76856`（392–402）→ `46a3019`（403）→ `fcbf91c`（404）→ 审查后逐项修复（405–411）→ 设备排查修复（412–416）→ 横屏悬浮球自定义图标（417–418）→ 更多面板索引与功能小窗（419–420）→ 功能快捷操作请求加固（421）→ 诊断日志收口（422）→ 抖音弹幕定位会话与提示居中（423）→ 通知 → 会话查找收口（424）→ 抖音会话假名化（425）→ 抖音冷启动完整 Dock（426）→ 弹幕高度滑块整数显示（427）→ 接口取证日志收口（428）→ 删除明文会话 Store 与按句柄偏好（429）→ 抖音黑名单预览（430）→ App 端开关快照与取证门控（431）→ App 内键盘 hook 与弹幕客户端按开关安装（432）→ 取证与逐次状态日志收口（433） → QQ / 抖音共享 live 发布（434） → 假名密钥统一（435，见 DEVELOPMENT） | `git log --oneline` |
+| control 版本 | `0.8.8-436` | `control` |
+| 组成 | `7f9e8e8`（391）→ `7a76856`（392–402）→ `46a3019`（403）→ `fcbf91c`（404）→ 审查后逐项修复（405–411）→ 设备排查修复（412–416）→ 横屏悬浮球自定义图标（417–418）→ 更多面板索引与功能小窗（419–420）→ 功能快捷操作请求加固（421）→ 诊断日志收口（422）→ 抖音弹幕定位会话与提示居中（423）→ 通知 → 会话查找收口（424）→ 抖音会话假名化（425）→ 抖音冷启动完整 Dock（426）→ 弹幕高度滑块整数显示（427）→ 接口取证日志收口（428）→ 删除明文会话 Store 与按句柄偏好（429）→ 抖音黑名单预览（430）→ App 端开关快照与取证门控（431）→ App 内键盘 hook 与弹幕客户端按开关安装（432）→ 取证与逐次状态日志收口（433） → QQ / 抖音共享 live 发布（434） → 假名密钥统一（435） → 通知身份信封与能力表统一（436，见 DEVELOPMENT） | `git log --oneline` |
 | `MFVersion.h` | report schema `68` | 只剩报告 schema；报告与诊断里的 `packageVersion` 一律是生成的包版本（410 起） |
 | 支持环境 | iOS 17.1.1 / RootHide / arm64e | `Runtime/MFRuntimeSupport.m`、`control` |
-| 当前 source SHA-256 | `1f7cd5911d896c07eac2d0e2f24bb3a270fcfa5c37c0fa82f90b163250786fc4`（484 个文件） | `scripts/generate_build_identity.py` 的同一算法（不含 `docs/`、`tests/`） |
+| 当前 source SHA-256 | `0c9a3c4c73a85ced869213a0d1878442d7eac08716ddb8e4ae91cbd904f5923b`（480 个文件） | `scripts/generate_build_identity.py` 的同一算法（不含 `docs/`、`tests/`） |
 | 404 source SHA-256（对照） | `9c2880a4b1912fa6dfe4a3f19cb7806197e859133f7a97ac0a2a868ada2ec500`（456 个文件） | 同上 |
 | 403 source SHA-256（对照） | `71e4d3b004bcfebb9617b29beb487abbb1af0c0abe3d3bec5e689fe92455c721`（454 个文件） | 同上 |
 | 391 source SHA-256（对照） | `ffbfe0899c1b8c8abfffee9ee6d30a844a4a1a75ea7d7a9e8863ad797f8229b1`（453 个文件） | 同上，对 `git archive 7f9e8e8` 计算 |
@@ -19,14 +19,14 @@
 
 deb SHA 与 loaded UUID 不进仓库：deb SHA 用 `shasum -a 256 packages/*.deb` 复算，loaded UUID 以安装后诊断服务的 identity 报告（`com.xcode.meiflow.diagnostics.identity-request`）为准。
 
-## 构建统计（435）
+## 构建统计（436）
 
 | 指标 | 数值 |
 | --- | ---: |
-| `MeiFlow.dylib` / `MeiFlowCamera.dylib` / `MeiFlowPrefs` / `meiflow-diagnostics` 编译单元 | 180 / 5 / 16 / 5 |
+| `MeiFlow.dylib` / `MeiFlowCamera.dylib` / `MeiFlowPrefs` / `meiflow-diagnostics` 编译单元 | 178 / 5 / 16 / 5 |
 | 四目标去重编译单元 | 195 |
-| 引号 include 闭包 | 451 文件 / 112,076 行 |
-| 主 dylib 编译单元行数（不含 `.inc`） | 80,419 |
+| 引号 include 闭包 | 447 文件 / 111,400 行 |
+| 主 dylib 编译单元行数（不含 `.inc`） | 79,327 |
 | `.inc` 切片 | SmallWindow/Service 21 个 / 13,555 行；QuickReply 10 个 / 5,648 行；Runtime 1 个 / 38 行 |
 | `MFSmallWindowService` 本体 + 21 个 `.inc` | 14,738 行 |
 | 产品目录内未进入闭包的源文件 | 0 |

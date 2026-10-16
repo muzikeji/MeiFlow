@@ -1,5 +1,5 @@
-#import "../QuickReply/MFWeChatNotificationIdentityEnvelope.h"
-#import "../QuickReply/MFWeChatNotificationIdentityMaterial.h"
+#import "../QuickReply/MFNotificationIdentityEnvelope.h"
+#import "../QuickReply/MFNotificationIdentityMaterial.h"
 
 #import <Foundation/Foundation.h>
 
@@ -49,16 +49,18 @@ int main(void) {
             @"content": @"PRIVATE-MESSAGE-BODY"
         };
         NSDictionary *updated =
-            MFWeChatNotificationUserInfoByAddingIdentityEnvelope(
+            MFNotificationUserInfoByAddingIdentityEnvelope(
+                MFQuickReplyPlatformWeChat,
                 original, MFKeyID, MFPseudonym(0x41));
         MFAssert(updated != nil && updated != original &&
                      original.count == 2 && updated.count == 5 &&
                      original[MFWeChatNotificationIdentityVersionKey] == nil,
                  @"the exact envelope did not preserve the original dictionary");
         NSString *candidate =
-            MFWeChatNotificationPseudonymCandidateFromUserInfo(updated);
+            MFNotificationPseudonymCandidateFromUserInfo(MFQuickReplyPlatformWeChat, updated);
         MFAssert([candidate isEqualToString:
-                     MFWeChatNotificationPseudonymCandidateString(
+                     MFNotificationPseudonymCandidateString(
+                         MFQuickReplyPlatformWeChat,
                          MFKeyID, MFPseudonym(0x41))] &&
                      [candidate rangeOfString:@"PRIVATE-MESSAGE-BODY"].location ==
                          NSNotFound,
@@ -70,7 +72,7 @@ int main(void) {
             MFWeChatNotificationIdentityPseudonymKey: MFPseudonym(0x41),
             @"com.xcode.meiflow.wechat.notificationIdentity.extra": @1
         };
-        MFAssert(MFWeChatNotificationPseudonymCandidateFromUserInfo(unknown) ==
+        MFAssert(MFNotificationPseudonymCandidateFromUserInfo(MFQuickReplyPlatformWeChat, unknown) ==
                      nil,
                  @"an unknown namespaced field was accepted");
 
@@ -78,7 +80,8 @@ int main(void) {
             [MFFakeWeChatNotificationContent new];
         content.userInfo = original;
         MFFakeWeChatNotificationContent *copy =
-            MFWeChatNotificationContentCopyByAddingIdentityEnvelope(
+            MFNotificationContentCopyByAddingIdentityEnvelope(
+                MFQuickReplyPlatformWeChat,
                 content, MFKeyID, MFPseudonym(0x42));
         MFAssert(copy != nil && copy != content &&
                      content.userInfo.count == 2 &&
@@ -88,8 +91,8 @@ int main(void) {
         MFFakeWeChatNotificationNode *root =
             [MFFakeWeChatNotificationNode new];
         root.content = copy;
-        MFWeChatNotificationIdentityEnvelopeResolution *resolution =
-            MFWeChatResolveNotificationIdentityEnvelope(root);
+        MFNotificationIdentityEnvelopeResolution *resolution =
+            MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatformWeChat, root);
         MFAssert(resolution.envelopeCount == 1 &&
                      resolution.validEnvelopeCount == 1 &&
                      !resolution.ambiguous &&
@@ -100,10 +103,11 @@ int main(void) {
                  @"the resolution diagnostic leaked its candidate");
 
         NSDictionary *second =
-            MFWeChatNotificationUserInfoByAddingIdentityEnvelope(
+            MFNotificationUserInfoByAddingIdentityEnvelope(
+                MFQuickReplyPlatformWeChat,
                 @{}, MFKeyID, MFPseudonym(0x43));
-        MFWeChatNotificationIdentityEnvelopeResolution *ambiguous =
-            MFWeChatResolveNotificationIdentityEnvelope(@[
+        MFNotificationIdentityEnvelopeResolution *ambiguous =
+            MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatformWeChat, @[
                 copy.userInfo, second
             ]);
         MFAssert(ambiguous.validEnvelopeCount == 2 &&

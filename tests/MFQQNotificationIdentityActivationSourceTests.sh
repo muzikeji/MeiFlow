@@ -73,17 +73,18 @@ if grep -Fq 'MFQQNotificationIdentityDryRunPolicy.m' "$MF_MAKEFILE"; then
     fail 'retired dry-run policy remains in the compile set'
 fi
 
-for required in MFQQMirrorNotificationIdentityMaterial \
-                MFQQNotificationIdentityAppGroupDirectoryURL; do
+# Shared envelope / material code since 436, called with the QQ platform.
+for required in 'MFMirrorNotificationIdentityMaterial(' \
+                'MFNotificationIdentityAppGroupDirectoryURL(MFQuickReplyPlatformQQ)'; do
     grep -Fq -- "$required" "$MF_RUNTIME" ||
         fail "verified shared-key path was lost: $required"
 done
 for required in MFQQNotificationPeerUINPseudonym \
-                MFQQNotificationPseudonymCandidateString; do
+                'MFNotificationPseudonymCandidateString('; do
     grep -Fq -- "$required" "$MF_INVENTORY" ||
         fail "verified inventory pseudonym path was lost: $required"
 done
-for required in MFQQResolveNotificationIdentityEnvelope \
+for required in 'MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatformQQ' \
                 'qqEnvelopeRequired=1' 'genericQQFallback=0'; do
     grep -Fq -- "$required" "$MF_NOTIFICATION" ||
         fail "verified SpringBoard envelope path was lost: $required"

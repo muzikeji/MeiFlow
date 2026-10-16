@@ -9,7 +9,7 @@
 #import "MFWeChatLiveDisplayItemBuilder.h"
 #import "MFWeChatNicknameProvider.h"
 #import "MFWeChatNotificationIdentityActivationPolicy.h"
-#import "MFWeChatNotificationIdentityMaterial.h"
+#import "MFNotificationIdentityMaterial.h"
 #import "MFWeChatIdentityReader.h"
 #import "MFWeChatSourceRelativeRoutePolicy.h"
 #import "MFWeChatSourceRelativeRouter.h"
@@ -177,11 +177,12 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
         return NO;
     }
     NSURL *notificationMaterialDirectory =
-        MFWeChatNotificationIdentityAppGroupDirectoryURL();
+        MFNotificationIdentityAppGroupDirectoryURL(MFQuickReplyPlatformWeChat);
     NSError *notificationMaterialError = nil;
     BOOL notificationMaterialReady =
         notificationMaterialDirectory != nil &&
-        MFWeChatMirrorNotificationIdentityMaterial(
+        MFMirrorNotificationIdentityMaterial(
+            MFQuickReplyPlatformWeChat,
             material.key, material.keyID,
             notificationMaterialDirectory,
             &notificationMaterialError);
@@ -489,7 +490,8 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
                     MFWeChatNotificationUsernamePseudonym(
                         self.notificationIdentityKey, username) : nil;
             NSString *notificationCandidate =
-                MFWeChatNotificationPseudonymCandidateString(
+                MFNotificationPseudonymCandidateString(
+                    MFQuickReplyPlatformWeChat,
                     self.notificationIdentityKeyID,
                     notificationPseudonym);
             if (notificationCandidate.length > 0) {

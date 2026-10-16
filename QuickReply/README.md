@@ -1,6 +1,6 @@
 # QuickReply
 
-更新：2026-10-16（基线 `0.8.8-435`）。为微信、QQ、抖音提供原生会话清单、头像、未读、导航，以及 SpringBoard 端的会话 Dock 与通知身份解析。不提供发送消息接口。
+更新：2026-10-16（基线 `0.8.8-436`）。为微信、QQ、抖音提供原生会话清单、头像、未读、导航，以及 SpringBoard 端的会话 Dock 与通知身份解析。不提供发送消息接口。
 
 ## 进程与组件
 
@@ -10,7 +10,7 @@
 | QQ App | QQ | `MFPlatformQuickReplyRuntime`（与抖音共用一个类）+ `MFPlatformQuickReplyHookCoordinator` + `.inc`：`MFQQQuickReplyAdapter+Inventory/Topology`、`MFQQAvatarProductionLoader`；`MFGlobalDockActivationCoordinator`（导航面准备）、`MFQQStableSessionPseudonym`、`MFQQDisplayCapabilityRegistry` |
 | 抖音 App | 抖音 | 同一个 `MFPlatformQuickReplyRuntime` + `MFDouyinQuickReplyAdapter(.inc / +Selection.inc / +Live.inc)`；live-v2（425 起，会话假名与通知候选 `MFDouyinSessionIdentity`） |
 | 三平台 | 各 App | 假名密钥 `MFQuickReplyPseudonymKeyMaterial`（435 起三平台共用一份实现；QQ / 抖音存文件，微信存自身 defaults；magic `MFQQKEY1` / `MFPSKEY1` / `MFWXKEY1` 各自沿用） |
-| QQ / 微信通知扩展 | QQ / 微信 | `MF{QQ,WeChat}NotificationServiceIdentityProbe`：hook `didReceiveNotificationRequest:`，把身份信封写入 App Group |
+| QQ / 微信通知扩展 | QQ / 微信 | `MF{QQ,WeChat}NotificationServiceIdentityProbe`：hook `didReceiveNotificationRequest:`，用主 App 镜像到 App Group 的密钥给通知加身份信封（`MFNotificationIdentityEnvelope` / `MFNotificationIdentityMaterial`，436 起两平台共用，按平台表区分） |
 | 微信本地通知 | 微信 | `MFWeChatLocalNotificationIdentityProducer`：主进程 hook `UNUserNotificationCenter addNotificationRequest:`，给微信后台运行时自己发的通知追加同一信封（412） |
 | SpringBoard | 三平台 | `MFPlatformQuickReplyTransport`（三个服务端口）、`MFQuickSessionDockCoordinator`（每平台一个）、`MFQuickSessionDockView`、`MFQuickReplyDockProjectionPolicy`、`MFQuickReplyPseudonymPreferences`（固定 / 黑名单，按假名）；`MFQuickReplyRetiredData`（SpringBoard 启动时删除 429 前遗留的明文 Store 目录与按句柄的偏好键） |
 | 设置 | QQ / 微信 / 抖音 | `MFQuickReplyPseudonymPreferences`、`MFQQBlacklistLivePreview`（三平台共用） |
@@ -32,7 +32,7 @@
 
 ## 已知结构问题
 
-QQ / 抖音共用一个运行时类（类扩展中 111 个 `@property`）；QQ / 微信通知身份 Envelope / Material 成对实现（8 行窗口重复 131 / 116 处）；通知会话逻辑落在 `SmallWindow/Interaction/MFNotificationSmallWindowController`；每条 QQ / 微信通知都会登记一次身份挑战并排队未读解析（App 未运行时在挑战有效期内反复重试）；QQ / 抖音的 live 发布 434 起共用 `MFQuickReplyLivePublication.inc`——见 [审查 §6–§7](../docs/AUDIT-2026-10-16-CODE-REVIEW.md)。
+QQ / 抖音共用一个运行时类（类扩展中 111 个 `@property`）；通知会话逻辑落在 `SmallWindow/Interaction/MFNotificationSmallWindowController`；每条 QQ / 微信通知都会登记一次身份挑战并排队未读解析（App 未运行时在挑战有效期内反复重试）；QQ / 抖音的 live 发布 434 起共用 `MFQuickReplyLivePublication.inc`——见 [审查 §6–§7](../docs/AUDIT-2026-10-16-CODE-REVIEW.md)。
 
 ## 名字与职责
 

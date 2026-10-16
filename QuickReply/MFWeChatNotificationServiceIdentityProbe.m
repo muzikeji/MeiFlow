@@ -1,8 +1,8 @@
 #import "MFWeChatNotificationServiceIdentityProbe.h"
 
 #import "MFABIContractMetadata.h"
-#import "MFWeChatNotificationIdentityEnvelope.h"
-#import "MFWeChatNotificationIdentityMaterial.h"
+#import "MFNotificationIdentityEnvelope.h"
+#import "MFNotificationIdentityMaterial.h"
 
 #import <objc/runtime.h>
 
@@ -224,8 +224,9 @@ id MFWeChatNotificationServiceContentByAttachingIdentityEnvelope(
     }
     MFWeChatNotificationServiceSetProducerReason(
         reasonCode, @"material-unavailable");
-    MFWeChatNotificationIdentityKeyMaterial *material =
-        MFWeChatLoadNotificationIdentityMaterialReadOnly(
+    MFNotificationIdentityKeyMaterial *material =
+        MFLoadNotificationIdentityMaterialReadOnly(
+            MFQuickReplyPlatformWeChat,
             materialDirectoryURL, nil);
     if (material == nil) {
         return nil;
@@ -238,7 +239,8 @@ id MFWeChatNotificationServiceContentByAttachingIdentityEnvelope(
         return nil;
     }
     id produced =
-        MFWeChatNotificationContentCopyByAddingIdentityEnvelope(
+        MFNotificationContentCopyByAddingIdentityEnvelope(
+            MFQuickReplyPlatformWeChat,
             content, material.keyID, pseudonym);
     if (produced == nil) {
         MFWeChatNotificationServiceSetProducerReason(
@@ -274,7 +276,7 @@ static void MFWeChatNotificationServiceHook(
     NSString *username = [dictionary[@"u"]
         isKindOfClass:NSString.class] ? dictionary[@"u"] : nil;
     NSURL *materialDirectoryURL =
-        MFWeChatNotificationIdentityAppGroupDirectoryURL();
+        MFNotificationIdentityAppGroupDirectoryURL(MFQuickReplyPlatformWeChat);
     MFWeChatNotificationServiceContentHandler wrappedHandler =
         MFWeChatNotificationServiceWrapContentHandlerWithTransformer(
             handler, ^id(id finalContent) {

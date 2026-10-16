@@ -1,6 +1,6 @@
 #import "../QuickReply/MFWeChatNotificationServiceIdentityProbe.h"
-#import "../QuickReply/MFWeChatNotificationIdentityEnvelope.h"
-#import "../QuickReply/MFWeChatNotificationIdentityMaterial.h"
+#import "../QuickReply/MFNotificationIdentityEnvelope.h"
+#import "../QuickReply/MFNotificationIdentityMaterial.h"
 
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
@@ -212,7 +212,8 @@ static NSData *MFE1Key(void) {
 static void MFTestProducerCopiesFinalContentAndWrapperForwardsOnce(void) {
     NSURL *directoryURL = MFE1TemporaryDirectory();
     NSString *keyID = @"11111111-2222-3333-4444-555555555555";
-    MFAssert(MFWeChatMirrorNotificationIdentityMaterial(
+    MFAssert(MFMirrorNotificationIdentityMaterial(
+                 MFQuickReplyPlatformWeChat,
                  MFE1Key(), keyID, directoryURL, nil),
              @"E1a test material mirror failed");
     MFFakeWeChatE1Content *original = [MFFakeWeChatE1Content new];
@@ -231,12 +232,14 @@ static void MFTestProducerCopiesFinalContentAndWrapperForwardsOnce(void) {
                  produced.userInfo.count == 5,
              @"valid E1a input did not produce an isolated content copy");
     NSString *candidate =
-        MFWeChatNotificationPseudonymCandidateFromUserInfo(
+        MFNotificationPseudonymCandidateFromUserInfo(
+            MFQuickReplyPlatformWeChat,
             produced.userInfo);
     NSData *expected = MFWeChatNotificationUsernamePseudonym(
         MFE1Key(), username);
     MFAssert([candidate isEqualToString:
-                 MFWeChatNotificationPseudonymCandidateString(
+                 MFNotificationPseudonymCandidateString(
+                     MFQuickReplyPlatformWeChat,
                      keyID, expected)] &&
                  [candidate rangeOfString:username].location == NSNotFound,
              @"extension and main-process candidate schemas diverged or leaked username");
@@ -255,7 +258,8 @@ static void MFTestProducerCopiesFinalContentAndWrapperForwardsOnce(void) {
     wrapped(original);
     wrapped(original);
     MFAssert(forwarded == 1 && forwardedContent != original &&
-                 [MFWeChatNotificationPseudonymCandidateFromUserInfo(
+                 [MFNotificationPseudonymCandidateFromUserInfo(
+                    MFQuickReplyPlatformWeChat,
                     [forwardedContent userInfo]) length] > 0,
              @"the transformed final content was not forwarded exactly once");
     [NSFileManager.defaultManager removeItemAtURL:directoryURL error:nil];

@@ -1,5 +1,5 @@
-#import "../QuickReply/MFQQNotificationIdentityEnvelope.h"
-#import "../QuickReply/MFQQNotificationIdentityMaterial.h"
+#import "../QuickReply/MFNotificationIdentityEnvelope.h"
+#import "../QuickReply/MFNotificationIdentityMaterial.h"
 
 #import <Foundation/Foundation.h>
 
@@ -48,7 +48,8 @@ static void MFTestEnvelopePreservesOriginalUserInfo(void) {
         @"acme": @"PRIVATE-IDENTITY"
     };
     NSDictionary<NSString *, id> *updated =
-        MFQQNotificationUserInfoByAddingIdentityEnvelope(
+        MFNotificationUserInfoByAddingIdentityEnvelope(
+            MFQuickReplyPlatformQQ,
             original, MFKeyID, MFPseudonym(0x41));
 
     MFAssert(updated != nil && updated != original,
@@ -66,9 +67,10 @@ static void MFTestEnvelopePreservesOriginalUserInfo(void) {
              @"the exact three-field envelope was not appended");
 
     NSString *candidate =
-        MFQQNotificationPseudonymCandidateFromUserInfo(updated);
+        MFNotificationPseudonymCandidateFromUserInfo(MFQuickReplyPlatformQQ, updated);
     MFAssert([candidate isEqualToString:
-        MFQQNotificationPseudonymCandidateString(
+        MFNotificationPseudonymCandidateString(
+            MFQuickReplyPlatformQQ,
             MFKeyID, MFPseudonym(0x41))],
         @"producer and consumer candidate schemas diverged");
 }
@@ -77,7 +79,8 @@ static void MFTestNamespaceConflictsAndMalformedValuesFailClosed(void) {
     NSDictionary *conflict = @{
         MFQQNotificationIdentityVersionKey: @9
     };
-    MFAssert(MFQQNotificationUserInfoByAddingIdentityEnvelope(
+    MFAssert(MFNotificationUserInfoByAddingIdentityEnvelope(
+                 MFQuickReplyPlatformQQ,
                  conflict, MFKeyID, MFPseudonym(0x41)) == nil,
              @"an existing namespace key was overwritten");
 
@@ -87,7 +90,8 @@ static void MFTestNamespaceConflictsAndMalformedValuesFailClosed(void) {
         MFQQNotificationIdentityPseudonymKey: MFPseudonym(0x41),
         @"com.xcode.meiflow.qq.notificationIdentity.extra": @1
     };
-    MFAssert(MFQQNotificationPseudonymCandidateFromUserInfo(
+    MFAssert(MFNotificationPseudonymCandidateFromUserInfo(
+                 MFQuickReplyPlatformQQ,
                  unknownNamespaceKey) == nil,
              @"an unknown envelope namespace key was accepted");
 
@@ -96,7 +100,8 @@ static void MFTestNamespaceConflictsAndMalformedValuesFailClosed(void) {
         MFQQNotificationIdentityKeyIDKey: MFKeyID,
         MFQQNotificationIdentityPseudonymKey: [NSData data]
     };
-    MFAssert(MFQQNotificationPseudonymCandidateFromUserInfo(
+    MFAssert(MFNotificationPseudonymCandidateFromUserInfo(
+                 MFQuickReplyPlatformQQ,
                  wrongLength) == nil,
              @"a malformed pseudonym was accepted");
 }
@@ -105,7 +110,8 @@ static void MFTestContentIsCopiedBeforeEnvelopeMutation(void) {
     MFFakeNotificationContent *original = [MFFakeNotificationContent new];
     original.userInfo = @{@"aps": @1};
     MFFakeNotificationContent *copy =
-        MFQQNotificationContentCopyByAddingIdentityEnvelope(
+        MFNotificationContentCopyByAddingIdentityEnvelope(
+            MFQuickReplyPlatformQQ,
             original, MFKeyID, MFPseudonym(0x42));
 
     MFAssert(copy != nil && copy != original,
@@ -120,13 +126,14 @@ static void MFTestContentIsCopiedBeforeEnvelopeMutation(void) {
 
 static void MFTestObjectGraphRequiresOneUniqueEnvelope(void) {
     MFFakeNotificationContent *content = [MFFakeNotificationContent new];
-    content.userInfo = MFQQNotificationUserInfoByAddingIdentityEnvelope(
+    content.userInfo = MFNotificationUserInfoByAddingIdentityEnvelope(
+        MFQuickReplyPlatformQQ,
         @{@"aps": @1}, MFKeyID, MFPseudonym(0x43));
     MFFakeNotificationNode *root = [MFFakeNotificationNode new];
     root.content = content;
 
-    MFQQNotificationIdentityEnvelopeResolution *resolution =
-        MFQQResolveNotificationIdentityEnvelope(root);
+    MFNotificationIdentityEnvelopeResolution *resolution =
+        MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatformQQ, root);
     MFAssert(resolution.validEnvelopeCount == 1 &&
                  resolution.envelopeCount == 1 &&
                  resolution.candidate.length > 0 &&
@@ -136,10 +143,11 @@ static void MFTestObjectGraphRequiresOneUniqueEnvelope(void) {
                  resolution.candidate].location == NSNotFound,
              @"resolution description leaked the pseudonym candidate");
 
-    NSDictionary *second = MFQQNotificationUserInfoByAddingIdentityEnvelope(
+    NSDictionary *second = MFNotificationUserInfoByAddingIdentityEnvelope(
+        MFQuickReplyPlatformQQ,
         @{}, MFKeyID, MFPseudonym(0x44));
-    MFQQNotificationIdentityEnvelopeResolution *ambiguous =
-        MFQQResolveNotificationIdentityEnvelope(@[
+    MFNotificationIdentityEnvelopeResolution *ambiguous =
+        MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatformQQ, @[
             content.userInfo, second
         ]);
     MFAssert(ambiguous.validEnvelopeCount == 2 &&
@@ -148,14 +156,15 @@ static void MFTestObjectGraphRequiresOneUniqueEnvelope(void) {
 }
 
 static void MFTestDepthBoundaryDistinguishesLeafFromHiddenChildren(void) {
-    NSDictionary *envelope = MFQQNotificationUserInfoByAddingIdentityEnvelope(
+    NSDictionary *envelope = MFNotificationUserInfoByAddingIdentityEnvelope(
+        MFQuickReplyPlatformQQ,
         @{}, MFKeyID, MFPseudonym(0x45));
     id leafChain = @{};
     for (NSUInteger index = 0; index < 4; index += 1) {
         leafChain = @[leafChain];
     }
-    MFQQNotificationIdentityEnvelopeResolution *leafResolution =
-        MFQQResolveNotificationIdentityEnvelope(@[envelope, leafChain]);
+    MFNotificationIdentityEnvelopeResolution *leafResolution =
+        MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatformQQ, @[envelope, leafChain]);
     MFAssert(!leafResolution.traversalTruncated &&
                  leafResolution.candidate.length > 0,
              @"a childless object at the depth boundary is not truncation");
@@ -164,8 +173,8 @@ static void MFTestDepthBoundaryDistinguishesLeafFromHiddenChildren(void) {
     for (NSUInteger index = 0; index < 6; index += 1) {
         hiddenEnvelope = @[hiddenEnvelope];
     }
-    MFQQNotificationIdentityEnvelopeResolution *hiddenResolution =
-        MFQQResolveNotificationIdentityEnvelope(hiddenEnvelope);
+    MFNotificationIdentityEnvelopeResolution *hiddenResolution =
+        MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatformQQ, hiddenEnvelope);
     MFAssert(hiddenResolution.traversalTruncated &&
                  hiddenResolution.candidate == nil,
              @"a traversable child beyond the depth boundary must fail closed");

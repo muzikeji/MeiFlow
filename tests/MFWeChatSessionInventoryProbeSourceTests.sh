@@ -393,8 +393,11 @@ excludes "$MF_SOURCE" 'delayMs=6000' \
     "Dock startup must not retain the obsolete fixed six-second delay"
 contains "$MF_DISPLAY_REGISTRY" 'MFABICapabilityResolve(' \
     "every production private call must use the reviewed ABI resolver"
-contains "$MF_DISPLAY_REGISTRY" '@"diagnosticOffset": @(diagnosticOffset)' \
+# The descriptor dictionary is built by the shared resolver since 436.
+contains "$(dirname "$MF_DISPLAY_REGISTRY")/MFABICapabilityResolver.m" '@"diagnosticOffset": @(diagnosticOffset)' \
     "production capabilities must retain diagnostic offset evidence"
+contains "$MF_DISPLAY_REGISTRY" 'owner, types, arguments, image, imagePolicy, diagnosticOffset);' \
+    "WeChat descriptors must pass their diagnostic offset to the shared resolver"
 excludes "$MF_DISPLAY_REGISTRY" '@"requiredOffset"' \
     "production capabilities must not admit by a required offset"
 contains "$MF_SOURCE" 'MFInventoryClassBelongsToFamily' \

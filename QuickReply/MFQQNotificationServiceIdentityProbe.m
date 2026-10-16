@@ -1,8 +1,8 @@
 #import "MFQQNotificationServiceIdentityProbe.h"
 
 #import "MFABIContractMetadata.h"
-#import "MFQQNotificationIdentityEnvelope.h"
-#import "MFQQNotificationIdentityMaterial.h"
+#import "MFNotificationIdentityEnvelope.h"
+#import "MFNotificationIdentityMaterial.h"
 #import "MFQQNotificationServiceProtobufProbe.h"
 
 #import <objc/message.h>
@@ -428,8 +428,9 @@ id MFQQNotificationServiceContentByAttachingIdentityEnvelope(
     }
 
     NSError *keyError = nil;
-    MFQQNotificationIdentityKeyMaterial *material =
-        MFQQLoadNotificationIdentityMaterialReadOnly(
+    MFNotificationIdentityKeyMaterial *material =
+        MFLoadNotificationIdentityMaterialReadOnly(
+            MFQuickReplyPlatformQQ,
             materialDirectoryURL, &keyError);
     if (material == nil) {
         MFQQNotificationServiceSetProducerReason(
@@ -439,7 +440,8 @@ id MFQQNotificationServiceContentByAttachingIdentityEnvelope(
     NSData *pseudonym = MFQQNotificationPeerUINPseudonym(
         material.key, peerUIN);
     id copiedContent =
-        MFQQNotificationContentCopyByAddingIdentityEnvelope(
+        MFNotificationContentCopyByAddingIdentityEnvelope(
+            MFQuickReplyPlatformQQ,
             content, material.keyID, pseudonym);
     if (copiedContent == nil) {
         MFQQNotificationServiceSetProducerReason(
@@ -531,7 +533,7 @@ static void MFQQNotificationServiceHook(
             },
             ^id(id content) {
                 NSURL *directoryURL =
-                    MFQQNotificationIdentityAppGroupDirectoryURL();
+                    MFNotificationIdentityAppGroupDirectoryURL(MFQuickReplyPlatformQQ);
                 NSString *reason = nil;
                 uint64_t now = (uint64_t)floor(
                     NSDate.date.timeIntervalSince1970);

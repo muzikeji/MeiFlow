@@ -11,18 +11,9 @@ static NSDictionary<NSString *, id> *MFQQDescriptor(
     NSUInteger arguments,
     NSUInteger diagnosticOffset
 ) {
-    return @{
-        @"key": @(key),
-        @"class": className,
-        @"selector": selector,
-        @"classMethod": @(classMethod),
-        @"owner": className,
-        @"types": types,
-        @"arguments": @(arguments),
-        @"image": @"QQ",
-        @"imagePolicy": @(MFABICapabilityImagePolicyExact),
-        @"diagnosticOffset": @(diagnosticOffset),
-    };
+    return MFABICapabilityDescriptor(key, className, selector, classMethod,
+        className, types, arguments, @"QQ", MFABICapabilityImagePolicyExact,
+        diagnosticOffset);
 }
 
 NSArray<NSDictionary<NSString *, id> *> *
@@ -157,27 +148,10 @@ MFQQDisplayCapabilityDescriptors(void) {
         [NSMutableDictionary dictionary];
     NSMutableDictionary<NSNumber *, NSDictionary<NSString *, id> *> *decisions =
         [NSMutableDictionary dictionary];
-    for (NSDictionary<NSString *, id> *descriptor in
-            MFQQDisplayCapabilityDescriptors()) {
-        IMP implementation = NULL;
-        NSDictionary<NSString *, id> *decision = MFABICapabilityResolve(
-            descriptor[@"class"], descriptor[@"selector"],
-            [descriptor[@"classMethod"] boolValue], descriptor[@"owner"],
-            descriptor[@"types"],
-            [descriptor[@"arguments"] unsignedIntegerValue],
-            descriptor[@"image"],
-            (MFABICapabilityImagePolicy)
-                [descriptor[@"imagePolicy"] unsignedIntegerValue],
-            descriptor[@"diagnosticOffset"], &implementation);
-        NSNumber *key = descriptor[@"key"];
-        decisions[key] = decision ?: @{};
-        if (implementation != NULL &&
-            key.unsignedIntegerValue !=
-                MFQQDisplayCapabilityAvatarAsyncProvider) {
-            implementations[key] = [NSValue valueWithPointer:
-                (const void *)implementation];
-        }
-    }
+    MFABICapabilityResolveDescriptors(MFQQDisplayCapabilityDescriptors(), nil,
+                                      decisions, implementations);
+    // Resolved for its decision only; never admitted as an implementation.
+    [implementations removeObjectForKey:@(MFQQDisplayCapabilityAvatarAsyncProvider)];
     return [[self alloc] initWithImplementations:implementations
                                         decisions:decisions];
 }

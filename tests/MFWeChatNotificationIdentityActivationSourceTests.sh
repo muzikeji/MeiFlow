@@ -22,8 +22,9 @@ for file in "$MF_PRODUCER" "$MF_EXTENSION" "$MF_NOTIFICATION" \
     [ -s "$file" ] || fail "required E1b source is missing: $file"
 done
 
+# Shared envelope / material code since 436, called with the WeChat platform.
 for required in \
-    MFWeChatMirrorNotificationIdentityMaterial \
+    'MFMirrorNotificationIdentityMaterial(' \
     mainWeChatSoleWriter=1 \
     extensionReadOnly=1 \
     MFWeChatNotificationIdentityActivationPolicyDecision \
@@ -41,7 +42,7 @@ for forbidden in MFWeChatNotificationIdentityDryRunPolicy \
 done
 
 for required in \
-    MFWeChatLoadNotificationIdentityMaterialReadOnly \
+    'MFLoadNotificationIdentityMaterialReadOnly(' \
     MFWeChatNotificationServiceWrapContentHandlerWithTransformer \
     MFWeChatNotificationServiceContentByAttachingIdentityEnvelope \
     envelopeAttached=%d \
@@ -57,12 +58,12 @@ for forbidden in 'dryRun=1' 'observerOnly=1'; do
         fail "extension retains a misleading E0/E1a log flag: $forbidden"
     fi
 done
-if grep -Fq 'MFWeChatMirrorNotificationIdentityMaterial' "$MF_EXTENSION"; then
+if grep -Fq 'MFMirrorNotificationIdentityMaterial' "$MF_EXTENSION"; then
     fail 'the extension contains the main-only material writer'
 fi
 
 for required in \
-    MFWeChatResolveNotificationIdentityEnvelope \
+    'MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatformWeChat' \
     'event=wechat-envelope-resolved' \
     'genericFallback=%d'; do
     grep -Fq -- "$required" "$MF_NOTIFICATION" ||

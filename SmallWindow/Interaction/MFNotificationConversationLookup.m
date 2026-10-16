@@ -9,8 +9,7 @@
 #import "QuickReply/MFDouyinSessionIdentity.h"
 #import "QuickReply/MFNotificationIdentityChallenge.h"
 #import "QuickReply/MFPlatformQuickReplyTransport.h"
-#import "QuickReply/MFQQNotificationIdentityEnvelope.h"
-#import "QuickReply/MFWeChatNotificationIdentityEnvelope.h"
+#import "QuickReply/MFNotificationIdentityEnvelope.h"
 
 static NSString *const MFLookupWeChatBundleIdentifier = MF_NS(MF_BUNDLE_ID_WECHAT);
 static NSString *const MFLookupQQBundleIdentifier = MF_NS(MF_BUNDLE_ID_QQ);
@@ -144,8 +143,8 @@ static MFNotificationConversationReference *MFLookupChallenge(id rootObject, NSS
               threadPresent, (unsigned long)candidateTokens.count,
               @([diagnostic[@"candidateTokens"] count]));
     } else if (qq) {
-        MFQQNotificationIdentityEnvelopeResolution *resolution =
-            MFQQResolveNotificationIdentityEnvelope(rootObject);
+        MFNotificationIdentityEnvelopeResolution *resolution =
+            MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatformQQ, rootObject);
         envelopeCount = resolution.envelopeCount;
         validEnvelopeCount = resolution.validEnvelopeCount;
         envelopeAmbiguous = resolution.ambiguous;
@@ -166,8 +165,8 @@ static MFNotificationConversationReference *MFLookupChallenge(id rootObject, NSS
               resolution.traversalTruncated,
               token != nil);
     } else {
-        MFWeChatNotificationIdentityEnvelopeResolution *resolution =
-            MFWeChatResolveNotificationIdentityEnvelope(rootObject);
+        MFNotificationIdentityEnvelopeResolution *resolution =
+            MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatformWeChat, rootObject);
         BOOL wechatEnvelopePresent = resolution.envelopeCount > 0;
         BOOL genericFallback = !wechatEnvelopePresent;
         if (wechatEnvelopePresent) {

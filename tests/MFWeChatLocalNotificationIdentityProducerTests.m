@@ -1,6 +1,6 @@
 #import "../QuickReply/MFWeChatLocalNotificationIdentityProducer.h"
-#import "../QuickReply/MFWeChatNotificationIdentityEnvelope.h"
-#import "../QuickReply/MFWeChatNotificationIdentityMaterial.h"
+#import "../QuickReply/MFNotificationIdentityEnvelope.h"
+#import "../QuickReply/MFNotificationIdentityMaterial.h"
 
 #import <Foundation/Foundation.h>
 
@@ -62,7 +62,7 @@ static NSURL *MFMaterialDirectory(NSData *key, NSString *keyID) {
                                   attributes:@{NSFilePosixPermissions: @0700}
                                        error:nil],
              @"temporary directory creation failed");
-    MFAssert(MFWeChatMirrorNotificationIdentityMaterial(key, keyID, URL, nil),
+    MFAssert(MFMirrorNotificationIdentityMaterial(MFQuickReplyPlatformWeChat, key, keyID, URL, nil),
              @"test material mirror failed");
     return URL;
 }
@@ -91,9 +91,11 @@ static void MFTestLocalRequestGetsTheExtensionEnvelope(NSURL *directory, NSData 
              @"identifier, trigger and content fields must be kept");
     MFAssert([[original.content userInfo] count] == 2,
              @"the original request content must stay unchanged");
-    NSString *candidate = MFWeChatNotificationPseudonymCandidateFromUserInfo(
+    NSString *candidate = MFNotificationPseudonymCandidateFromUserInfo(
+        MFQuickReplyPlatformWeChat,
         [produced.content userInfo]);
-    NSString *expected = MFWeChatNotificationPseudonymCandidateString(
+    NSString *expected = MFNotificationPseudonymCandidateString(
+        MFQuickReplyPlatformWeChat,
         keyID, MFWeChatNotificationUsernamePseudonym(key, username));
     MFAssert([candidate isEqualToString:expected] &&
                  [candidate rangeOfString:username].location == NSNotFound,

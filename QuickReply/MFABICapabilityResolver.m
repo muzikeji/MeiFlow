@@ -311,3 +311,59 @@ NSDictionary<NSString *, id> *MFABICapabilityResolve(
         @"objectValueRead": @NO
     };
 }
+
+NSDictionary<NSString *, id> *MFABICapabilityDescriptor(
+    NSUInteger key,
+    NSString *className,
+    NSString *selectorName,
+    BOOL classMethod,
+    NSString *expectedOwnerClassName,
+    NSString *expectedTypes,
+    NSUInteger expectedArgumentCount,
+    NSString *expectedImageName,
+    MFABICapabilityImagePolicy imagePolicy,
+    NSUInteger diagnosticOffset
+) {
+    return @{
+        @"key": @(key),
+        @"class": className,
+        @"selector": selectorName,
+        @"classMethod": @(classMethod),
+        @"owner": expectedOwnerClassName,
+        @"types": expectedTypes,
+        @"arguments": @(expectedArgumentCount),
+        @"image": expectedImageName,
+        @"imagePolicy": @(imagePolicy),
+        @"diagnosticOffset": @(diagnosticOffset)
+    };
+}
+
+void MFABICapabilityResolveDescriptors(
+    NSArray<NSDictionary<NSString *, id> *> *descriptors,
+    NSDictionary<NSString *, id> * (^fallback)(NSNumber *key, IMP *implementationOut),
+    NSMutableDictionary<NSNumber *, NSDictionary<NSString *, id> *> *decisions,
+    NSMutableDictionary<NSNumber *, NSValue *> *implementations
+) {
+    for (NSDictionary<NSString *, id> *descriptor in descriptors) {
+        IMP implementation = NULL;
+        NSDictionary<NSString *, id> *decision = MFABICapabilityResolve(
+            descriptor[@"class"], descriptor[@"selector"],
+            [descriptor[@"classMethod"] boolValue], descriptor[@"owner"],
+            descriptor[@"types"],
+            [descriptor[@"arguments"] unsignedIntegerValue],
+            descriptor[@"image"],
+            (MFABICapabilityImagePolicy)[descriptor[@"imagePolicy"] unsignedIntegerValue],
+            descriptor[@"diagnosticOffset"], &implementation);
+        NSNumber *key = descriptor[@"key"];
+        if (implementation == NULL && fallback != nil) {
+            NSDictionary<NSString *, id> *fallbackDecision = fallback(key, &implementation);
+            if (fallbackDecision != nil) {
+                decision = fallbackDecision;
+            }
+        }
+        decisions[key] = decision ?: @{};
+        if (implementation != NULL) {
+            implementations[key] = [NSValue valueWithPointer:(const void *)implementation];
+        }
+    }
+}

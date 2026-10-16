@@ -678,7 +678,8 @@
                 self.qqPseudonymKeyMaterial.key,
                 (uint64_t)key.peerUIN);
         NSString *notificationPseudonymCandidate =
-            MFQQNotificationPseudonymCandidateString(
+            MFNotificationPseudonymCandidateString(
+                MFQuickReplyPlatformQQ,
                 self.qqPseudonymKeyMaterial.keyID,
                 notificationPseudonym);
         if (notificationPseudonymCandidate.length > 0) {

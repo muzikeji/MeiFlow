@@ -16,7 +16,7 @@
 #import "MFDouyinRuntimeCapability.h"
 #import "MFNotificationIdentityChallenge.h"
 #import "MFQQNotificationIdentityActivationPolicy.h"
-#import "MFQQNotificationIdentityMaterial.h"
+#import "MFNotificationIdentityMaterial.h"
 #import "MFQQDisplayCapabilityRegistry+Private.h"
 #import "MFQQAvatarParameterBuilder.h"
 #import "MFQQInventoryRefreshPolicy.h"
@@ -1930,11 +1930,12 @@ static BOOL MFObservedControllerContainsDescendant(
                     self.qqPseudonymKeyMaterial.keyID] != nil,
               (long)pseudonymError.code);
         NSURL *sharedDirectoryURL =
-            MFQQNotificationIdentityAppGroupDirectoryURL();
+            MFNotificationIdentityAppGroupDirectoryURL(MFQuickReplyPlatformQQ);
         NSError *mirrorError = nil;
         BOOL mirrorReady = self.qqPseudonymKeyMaterial != nil &&
             sharedDirectoryURL != nil &&
-            MFQQMirrorNotificationIdentityMaterial(
+            MFMirrorNotificationIdentityMaterial(
+                MFQuickReplyPlatformQQ,
                 self.qqPseudonymKeyMaterial.key,
                 self.qqPseudonymKeyMaterial.keyID,
                 sharedDirectoryURL,

@@ -1,6 +1,6 @@
 #import "../QuickReply/MFQQNotificationServiceIdentityProbe.h"
-#import "../QuickReply/MFQQNotificationIdentityEnvelope.h"
-#import "../QuickReply/MFQQNotificationIdentityMaterial.h"
+#import "../QuickReply/MFNotificationIdentityEnvelope.h"
+#import "../QuickReply/MFNotificationIdentityMaterial.h"
 
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
@@ -225,7 +225,8 @@ static void MFTestWrappedHandlerForwardsOriginalContentOnce(void) {
 static void MFTestProducerCopiesContentWithPseudonymEnvelope(void) {
     NSURL *directoryURL = MFE1TemporaryDirectory();
     NSString *keyID = @"11111111-2222-3333-4444-555555555555";
-    MFAssert(MFQQMirrorNotificationIdentityMaterial(
+    MFAssert(MFMirrorNotificationIdentityMaterial(
+                 MFQuickReplyPlatformQQ,
                  MFE1Key(), keyID, directoryURL, nil),
              @"E1a test key mirror failed");
 
@@ -247,11 +248,11 @@ static void MFTestProducerCopiesContentWithPseudonymEnvelope(void) {
                  original.userInfo[MFQQNotificationIdentityVersionKey] == nil,
              @"E1a producer mutated the QQ-owned content");
     NSString *candidate =
-        MFQQNotificationPseudonymCandidateFromUserInfo(produced.userInfo);
+        MFNotificationPseudonymCandidateFromUserInfo(MFQuickReplyPlatformQQ, produced.userInfo);
     NSData *expectedPseudonym = MFQQNotificationPeerUINPseudonym(
         MFE1Key(), 9876543210ULL);
     MFAssert([candidate isEqualToString:
-        MFQQNotificationPseudonymCandidateString(keyID, expectedPseudonym)],
+        MFNotificationPseudonymCandidateString(MFQuickReplyPlatformQQ, keyID, expectedPseudonym)],
         @"extension and main-process pseudonym schemas diverged");
     MFAssert([candidate rangeOfString:@"9876543210"].location == NSNotFound,
              @"the attached envelope leaked the raw peer UIN");

@@ -52,14 +52,12 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/MFQuickReplyVisibleSurface.m \
 	QuickReply/MFABIContractMetadata.m \
 	QuickReply/MFABICapabilityResolver.m \
-	QuickReply/MFQQNotificationIdentityMaterial.m \
-	QuickReply/MFQQNotificationIdentityEnvelope.m \
+	QuickReply/MFNotificationIdentityMaterial.m \
+	QuickReply/MFNotificationIdentityEnvelope.m \
 	QuickReply/MFQQNotificationIdentityActivationPolicy.m \
 	QuickReply/MFQQNotificationServiceIdentityProbe.m \
 	QuickReply/MFQQNotificationServiceProtobufProbe.m \
 	QuickReply/MFWeChatNotificationServiceIdentityProbe.m \
-	QuickReply/MFWeChatNotificationIdentityMaterial.m \
-	QuickReply/MFWeChatNotificationIdentityEnvelope.m \
 	QuickReply/MFWeChatNotificationIdentityActivationPolicy.m \
 	QuickReply/MFWeChatLocalNotificationIdentityProducer.m \
 	QuickReply/MFAppShortcutPerformer.m \

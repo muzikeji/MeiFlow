@@ -1,6 +1,6 @@
-#import "MFQQNotificationIdentityEnvelope.h"
+#import "MFNotificationIdentityEnvelope.h"
 
-#import "MFQQNotificationIdentityMaterial.h"
+#import "MFNotificationIdentityMaterial.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -13,93 +13,115 @@ NSString * const MFQQNotificationIdentityKeyIDKey =
     @"com.xcode.meiflow.qq.notificationIdentity.keyID";
 NSString * const MFQQNotificationIdentityPseudonymKey =
     @"com.xcode.meiflow.qq.notificationIdentity.pseudonym";
+NSString * const MFWeChatNotificationIdentityNamespace =
+    @"com.xcode.meiflow.wechat.notificationIdentity.";
+NSString * const MFWeChatNotificationIdentityVersionKey =
+    @"com.xcode.meiflow.wechat.notificationIdentity.version";
+NSString * const MFWeChatNotificationIdentityKeyIDKey =
+    @"com.xcode.meiflow.wechat.notificationIdentity.keyID";
+NSString * const MFWeChatNotificationIdentityPseudonymKey =
+    @"com.xcode.meiflow.wechat.notificationIdentity.pseudonym";
 
-static NSUInteger const MFQQNotificationEnvelopeMaximumNodeCount = 48;
-static NSUInteger const MFQQNotificationEnvelopeMaximumDepth = 5;
-static NSUInteger const MFQQNotificationEnvelopeMaximumContainerChildren = 16;
+static NSUInteger const MFNotificationEnvelopeMaximumNodeCount = 48;
+static NSUInteger const MFNotificationEnvelopeMaximumDepth = 5;
+static NSUInteger const MFNotificationEnvelopeMaximumContainerChildren = 16;
 
-static NSSet<NSString *> *MFQQNotificationIdentityEnvelopeKeys(void) {
-    static NSSet<NSString *> *keys;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        keys = [NSSet setWithArray:@[
-            MFQQNotificationIdentityVersionKey,
-            MFQQNotificationIdentityKeyIDKey,
-            MFQQNotificationIdentityPseudonymKey
-        ]];
-    });
-    return keys;
+static NSDictionary<NSString *, NSString *> *MFNotificationIdentityEnvelopeFormat(
+    MFQuickReplyPlatform platform
+) {
+    switch (platform) {
+        case MFQuickReplyPlatformQQ:
+            return @{
+                @"namespace": MFQQNotificationIdentityNamespace,
+                @"version": MFQQNotificationIdentityVersionKey,
+                @"keyID": MFQQNotificationIdentityKeyIDKey,
+                @"pseudonym": MFQQNotificationIdentityPseudonymKey
+            };
+        case MFQuickReplyPlatformWeChat:
+            return @{
+                @"namespace": MFWeChatNotificationIdentityNamespace,
+                @"version": MFWeChatNotificationIdentityVersionKey,
+                @"keyID": MFWeChatNotificationIdentityKeyIDKey,
+                @"pseudonym": MFWeChatNotificationIdentityPseudonymKey
+            };
+        case MFQuickReplyPlatformDouyin:
+        case MFQuickReplyPlatformUnknown:
+            return nil;
+    }
+    return nil;
 }
 
-static NSUInteger MFQQNotificationIdentityNamespaceKeyCount(
+static NSUInteger MFNotificationIdentityNamespaceKeyCount(
+    NSDictionary<NSString *, NSString *> *format,
     NSDictionary *userInfo
 ) {
     NSUInteger count = 0;
     for (id key in userInfo) {
         if ([key isKindOfClass:NSString.class] &&
-            [(NSString *)key hasPrefix:MFQQNotificationIdentityNamespace]) {
+            [(NSString *)key hasPrefix:format[@"namespace"]]) {
             count += 1;
         }
     }
     return count;
 }
 
-NSDictionary<NSString *, id> *
-MFQQNotificationUserInfoByAddingIdentityEnvelope(
+NSDictionary<NSString *, id> *MFNotificationUserInfoByAddingIdentityEnvelope(
+    MFQuickReplyPlatform platform,
     NSDictionary<NSString *, id> *userInfo,
     NSString *keyID,
     NSData *pseudonym
 ) {
+    NSDictionary<NSString *, NSString *> *format = MFNotificationIdentityEnvelopeFormat(platform);
     NSDictionary<NSString *, id> *base = userInfo ?: @{};
-    if (![base isKindOfClass:NSDictionary.class] ||
-        MFQQNotificationIdentityNamespaceKeyCount(base) != 0 ||
-        MFQQNotificationPseudonymCandidateString(
-            keyID, pseudonym).length == 0) {
+    if (format == nil || ![base isKindOfClass:NSDictionary.class] ||
+        MFNotificationIdentityNamespaceKeyCount(format, base) != 0 ||
+        MFNotificationPseudonymCandidateString(platform, keyID, pseudonym).length == 0) {
         return nil;
     }
     NSMutableDictionary<NSString *, id> *updated =
         [NSMutableDictionary dictionaryWithDictionary:base];
-    updated[MFQQNotificationIdentityVersionKey] = @1;
-    updated[MFQQNotificationIdentityKeyIDKey] = [keyID copy];
-    updated[MFQQNotificationIdentityPseudonymKey] = [pseudonym copy];
+    updated[format[@"version"]] = @1;
+    updated[format[@"keyID"]] = [keyID copy];
+    updated[format[@"pseudonym"]] = [pseudonym copy];
     return [updated copy];
 }
 
-NSString *MFQQNotificationPseudonymCandidateFromUserInfo(id userInfo) {
+NSString *MFNotificationPseudonymCandidateFromUserInfo(
+    MFQuickReplyPlatform platform,
+    id userInfo
+) {
+    NSDictionary<NSString *, NSString *> *format = MFNotificationIdentityEnvelopeFormat(platform);
     NSDictionary *dictionary = [userInfo isKindOfClass:NSDictionary.class] ?
         userInfo : nil;
-    if (dictionary == nil ||
-        MFQQNotificationIdentityNamespaceKeyCount(dictionary) != 3) {
+    if (format == nil || dictionary == nil ||
+        MFNotificationIdentityNamespaceKeyCount(format, dictionary) != 3) {
         return nil;
     }
+    NSSet<NSString *> *envelopeKeys = [NSSet setWithArray:@[
+        format[@"version"], format[@"keyID"], format[@"pseudonym"]
+    ]];
     for (id key in dictionary) {
         if (![key isKindOfClass:NSString.class] ||
-            ![(NSString *)key hasPrefix:MFQQNotificationIdentityNamespace]) {
+            ![(NSString *)key hasPrefix:format[@"namespace"]]) {
             continue;
         }
-        if (![MFQQNotificationIdentityEnvelopeKeys() containsObject:key]) {
+        if (![envelopeKeys containsObject:key]) {
             return nil;
         }
     }
-    NSNumber *version =
-        [dictionary[MFQQNotificationIdentityVersionKey]
-            isKindOfClass:NSNumber.class] ?
-            dictionary[MFQQNotificationIdentityVersionKey] : nil;
-    NSString *keyID =
-        [dictionary[MFQQNotificationIdentityKeyIDKey]
-            isKindOfClass:NSString.class] ?
-            dictionary[MFQQNotificationIdentityKeyIDKey] : nil;
-    NSData *pseudonym =
-        [dictionary[MFQQNotificationIdentityPseudonymKey]
-            isKindOfClass:NSData.class] ?
-            dictionary[MFQQNotificationIdentityPseudonymKey] : nil;
+    NSNumber *version = [dictionary[format[@"version"]] isKindOfClass:NSNumber.class] ?
+        dictionary[format[@"version"]] : nil;
+    NSString *keyID = [dictionary[format[@"keyID"]] isKindOfClass:NSString.class] ?
+        dictionary[format[@"keyID"]] : nil;
+    NSData *pseudonym = [dictionary[format[@"pseudonym"]] isKindOfClass:NSData.class] ?
+        dictionary[format[@"pseudonym"]] : nil;
     if (version.integerValue != 1 || pseudonym.length != 32) {
         return nil;
     }
-    return MFQQNotificationPseudonymCandidateString(keyID, pseudonym);
+    return MFNotificationPseudonymCandidateString(platform, keyID, pseudonym);
 }
 
-static Method MFQQNotificationIdentityMethod(
+static Method MFNotificationIdentityMethod(
     id object,
     SEL selector,
     const char *expectedTypes,
@@ -117,8 +139,8 @@ static Method MFQQNotificationIdentityMethod(
     return method;
 }
 
-static id MFQQNotificationIdentityReadObject(id object, SEL selector) {
-    if (MFQQNotificationIdentityMethod(
+static id MFNotificationIdentityReadObject(id object, SEL selector) {
+    if (MFNotificationIdentityMethod(
             object, selector, "@16@0:8", 2) == NULL) {
         return nil;
     }
@@ -130,7 +152,7 @@ static id MFQQNotificationIdentityReadObject(id object, SEL selector) {
     }
 }
 
-static BOOL MFQQNotificationIdentityObjectIsTraversable(id object) {
+static BOOL MFNotificationIdentityObjectIsTraversable(id object) {
     if (object == nil || object == NSNull.null ||
         [object isKindOfClass:NSString.class] ||
         [object isKindOfClass:NSNumber.class] ||
@@ -142,13 +164,13 @@ static BOOL MFQQNotificationIdentityObjectIsTraversable(id object) {
     return YES;
 }
 
-static BOOL MFQQNotificationIdentityHasTraversableChild(
+static BOOL MFNotificationIdentityHasTraversableChild(
     id object,
     NSArray<NSString *> *childSelectors
 ) {
     if ([object isKindOfClass:NSDictionary.class]) {
         for (id value in [(NSDictionary *)object allValues]) {
-            if (MFQQNotificationIdentityObjectIsTraversable(value)) {
+            if (MFNotificationIdentityObjectIsTraversable(value)) {
                 return YES;
             }
         }
@@ -156,24 +178,25 @@ static BOOL MFQQNotificationIdentityHasTraversableChild(
     }
     if ([object isKindOfClass:NSArray.class]) {
         for (id value in (NSArray *)object) {
-            if (MFQQNotificationIdentityObjectIsTraversable(value)) {
+            if (MFNotificationIdentityObjectIsTraversable(value)) {
                 return YES;
             }
         }
         return NO;
     }
     for (NSString *selectorName in childSelectors) {
-        id child = MFQQNotificationIdentityReadObject(
+        id child = MFNotificationIdentityReadObject(
             object, NSSelectorFromString(selectorName));
         if (child != object &&
-            MFQQNotificationIdentityObjectIsTraversable(child)) {
+            MFNotificationIdentityObjectIsTraversable(child)) {
             return YES;
         }
     }
     return NO;
 }
 
-id MFQQNotificationContentCopyByAddingIdentityEnvelope(
+id MFNotificationContentCopyByAddingIdentityEnvelope(
+    MFQuickReplyPlatform platform,
     id content,
     NSString *keyID,
     NSData *pseudonym
@@ -184,14 +207,15 @@ id MFQQNotificationContentCopyByAddingIdentityEnvelope(
     SEL mutableCopySelector = NSSelectorFromString(@"mutableCopy");
     SEL userInfoSelector = NSSelectorFromString(@"userInfo");
     SEL setUserInfoSelector = NSSelectorFromString(@"setUserInfo:");
-    if (MFQQNotificationIdentityMethod(
+    if (MFNotificationIdentityMethod(
             content, mutableCopySelector, "@16@0:8", 2) == NULL) {
         return nil;
     }
-    id userInfo = MFQQNotificationIdentityReadObject(
+    id userInfo = MFNotificationIdentityReadObject(
         content, userInfoSelector);
     NSDictionary<NSString *, id> *updated =
-        MFQQNotificationUserInfoByAddingIdentityEnvelope(
+        MFNotificationUserInfoByAddingIdentityEnvelope(
+            platform,
             [userInfo isKindOfClass:NSDictionary.class] ? userInfo : @{},
             keyID,
             pseudonym);
@@ -207,7 +231,7 @@ id MFQQNotificationContentCopyByAddingIdentityEnvelope(
         return nil;
     }
     if (copy == nil || copy == content ||
-        MFQQNotificationIdentityMethod(
+        MFNotificationIdentityMethod(
             copy, setUserInfoSelector, "v24@0:8@16", 3) == NULL) {
         return nil;
     }
@@ -219,12 +243,12 @@ id MFQQNotificationContentCopyByAddingIdentityEnvelope(
         return nil;
     }
     NSString *candidate =
-        MFQQNotificationPseudonymCandidateFromUserInfo(
-            MFQQNotificationIdentityReadObject(copy, userInfoSelector));
+        MFNotificationPseudonymCandidateFromUserInfo(
+            platform, MFNotificationIdentityReadObject(copy, userInfoSelector));
     return candidate.length > 0 ? copy : nil;
 }
 
-@interface MFQQNotificationIdentityEnvelopeResolution ()
+@interface MFNotificationIdentityEnvelopeResolution ()
 @property (nonatomic, assign, readwrite) NSUInteger visitedNodeCount;
 @property (nonatomic, assign, readwrite) NSUInteger envelopeCount;
 @property (nonatomic, assign, readwrite) NSUInteger validEnvelopeCount;
@@ -234,7 +258,7 @@ id MFQQNotificationContentCopyByAddingIdentityEnvelope(
 - (instancetype)initPrivate;
 @end
 
-@implementation MFQQNotificationIdentityEnvelopeResolution
+@implementation MFNotificationIdentityEnvelopeResolution
 
 - (instancetype)initPrivate {
     return [super init];
@@ -253,11 +277,12 @@ id MFQQNotificationContentCopyByAddingIdentityEnvelope(
 
 @end
 
-MFQQNotificationIdentityEnvelopeResolution *
-MFQQResolveNotificationIdentityEnvelope(id rootObject) {
-    MFQQNotificationIdentityEnvelopeResolution *resolution =
-        [[MFQQNotificationIdentityEnvelopeResolution alloc] initPrivate];
-    if (rootObject == nil) {
+MFNotificationIdentityEnvelopeResolution *
+MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatform platform, id rootObject) {
+    MFNotificationIdentityEnvelopeResolution *resolution =
+        [[MFNotificationIdentityEnvelopeResolution alloc] initPrivate];
+    NSDictionary<NSString *, NSString *> *format = MFNotificationIdentityEnvelopeFormat(platform);
+    if (rootObject == nil || format == nil) {
         return resolution;
     }
     NSArray<NSString *> *childSelectors = @[
@@ -276,7 +301,7 @@ MFQQResolveNotificationIdentityEnvelope(id rootObject) {
 
     for (NSUInteger index = 0;
          index < queue.count &&
-             index < MFQQNotificationEnvelopeMaximumNodeCount;
+             index < MFNotificationEnvelopeMaximumNodeCount;
          index += 1) {
         NSDictionary<NSString *, id> *entry = queue[index];
         id object = entry[@"object"];
@@ -290,30 +315,30 @@ MFQQResolveNotificationIdentityEnvelope(id rootObject) {
         if ([object isKindOfClass:NSDictionary.class]) {
             NSDictionary *dictionary = object;
             NSUInteger namespaceCount =
-                MFQQNotificationIdentityNamespaceKeyCount(dictionary);
+                MFNotificationIdentityNamespaceKeyCount(format, dictionary);
             if (namespaceCount > 0) {
                 resolution.envelopeCount += 1;
                 NSString *candidate =
-                    MFQQNotificationPseudonymCandidateFromUserInfo(dictionary);
+                    MFNotificationPseudonymCandidateFromUserInfo(platform, dictionary);
                 if (candidate.length > 0) {
                     resolution.validEnvelopeCount += 1;
                     [candidates addObject:candidate];
                 }
             }
         }
-        if (depth >= MFQQNotificationEnvelopeMaximumDepth) {
+        if (depth >= MFNotificationEnvelopeMaximumDepth) {
             resolution.traversalTruncated =
                 resolution.traversalTruncated ||
-                MFQQNotificationIdentityHasTraversableChild(
+                MFNotificationIdentityHasTraversableChild(
                     object, childSelectors);
             continue;
         }
 
         void (^enqueue)(id) = ^(id child) {
-            if (!MFQQNotificationIdentityObjectIsTraversable(child) ||
+            if (!MFNotificationIdentityObjectIsTraversable(child) ||
                 child == object ||
-                queue.count >= MFQQNotificationEnvelopeMaximumNodeCount) {
-                if (MFQQNotificationIdentityObjectIsTraversable(child) &&
+                queue.count >= MFNotificationEnvelopeMaximumNodeCount) {
+                if (MFNotificationIdentityObjectIsTraversable(child) &&
                     child != object) {
                     resolution.traversalTruncated = YES;
                 }
@@ -333,7 +358,7 @@ MFQQResolveNotificationIdentityEnvelope(id rootObject) {
                     continue;
                 }
                 if (childCount >=
-                        MFQQNotificationEnvelopeMaximumContainerChildren) {
+                        MFNotificationEnvelopeMaximumContainerChildren) {
                     resolution.traversalTruncated = YES;
                     break;
                 }
@@ -350,7 +375,7 @@ MFQQResolveNotificationIdentityEnvelope(id rootObject) {
                     continue;
                 }
                 if (childCount >=
-                        MFQQNotificationEnvelopeMaximumContainerChildren) {
+                        MFNotificationEnvelopeMaximumContainerChildren) {
                     resolution.traversalTruncated = YES;
                     break;
                 }
@@ -360,14 +385,14 @@ MFQQResolveNotificationIdentityEnvelope(id rootObject) {
             continue;
         }
         for (NSString *selectorName in childSelectors) {
-            id child = MFQQNotificationIdentityReadObject(
+            id child = MFNotificationIdentityReadObject(
                 object, NSSelectorFromString(selectorName));
             if (child != nil && child != object) {
                 enqueue(child);
             }
         }
     }
-    if (queue.count > MFQQNotificationEnvelopeMaximumNodeCount) {
+    if (queue.count > MFNotificationEnvelopeMaximumNodeCount) {
         resolution.traversalTruncated = YES;
     }
     resolution.ambiguous = resolution.validEnvelopeCount != 1;

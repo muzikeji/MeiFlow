@@ -14,18 +14,8 @@ static NSDictionary<NSString *, id> *MFWeChatDescriptor(
     MFABICapabilityImagePolicy imagePolicy,
     NSUInteger diagnosticOffset
 ) {
-    return @{
-        @"key": @(key),
-        @"class": className,
-        @"selector": selector,
-        @"classMethod": @(classMethod),
-        @"owner": owner,
-        @"types": types,
-        @"arguments": @(arguments),
-        @"image": image,
-        @"imagePolicy": @(imagePolicy),
-        @"diagnosticOffset": @(diagnosticOffset)
-    };
+    return MFABICapabilityDescriptor(key, className, selector, classMethod,
+        owner, types, arguments, image, imagePolicy, diagnosticOffset);
 }
 
 NSArray<NSDictionary<NSString *, id> *> *
@@ -150,36 +140,20 @@ MFWeChatDisplayCapabilityDescriptors(void) {
 + (instancetype)resolveCurrentRuntime {
     NSMutableDictionary *implementations = [NSMutableDictionary dictionary];
     NSMutableDictionary *decisions = [NSMutableDictionary dictionary];
-    for (NSDictionary<NSString *, id> *descriptor in
-            MFWeChatDisplayCapabilityDescriptors()) {
-        IMP implementation = NULL;
-        NSDictionary *decision = MFABICapabilityResolve(
-            descriptor[@"class"], descriptor[@"selector"],
-            [descriptor[@"classMethod"] boolValue], descriptor[@"owner"],
-            descriptor[@"types"],
-            [descriptor[@"arguments"] unsignedIntegerValue],
-            descriptor[@"image"],
-            (MFABICapabilityImagePolicy)
-                [descriptor[@"imagePolicy"] unsignedIntegerValue],
-            descriptor[@"diagnosticOffset"], &implementation);
-        NSNumber *key = descriptor[@"key"];
-        // Nickname ownership moved between the injected MiYou image and the
-        // WeChat image. Keep the historical descriptor above, but admit the
-        // current app-owned CContact implementation through the same runtime
-        // capability contract when the legacy image is absent.
-        if (implementation == NULL &&
-            [key unsignedIntegerValue] == MFWeChatDisplayCapabilityNickname) {
-            decision = MFABICapabilityResolve(
+    // Nickname ownership moved between the injected MiYou image and the
+    // WeChat image. Keep the historical descriptor, but admit the current
+    // app-owned CContact implementation through the same runtime capability
+    // contract when the legacy image is absent.
+    MFABICapabilityResolveDescriptors(MFWeChatDisplayCapabilityDescriptors(),
+        ^NSDictionary<NSString *, id> *(NSNumber *key, IMP *implementationOut) {
+            if (key.unsignedIntegerValue != MFWeChatDisplayCapabilityNickname) {
+                return nil;
+            }
+            return MFABICapabilityResolve(
                 @"CContact", @"m_nsNickName", NO, @"CContact",
                 @"@16@0:8", 2, @"WeChat",
-                MFABICapabilityImagePolicyExact, nil, &implementation);
-        }
-        decisions[key] = decision ?: @{};
-        if (implementation != NULL) {
-            implementations[key] = [NSValue valueWithPointer:
-                (const void *)implementation];
-        }
-    }
+                MFABICapabilityImagePolicyExact, nil, implementationOut);
+        }, decisions, implementations);
     return [[self alloc] initWithImplementations:implementations
                                         decisions:decisions];
 }
