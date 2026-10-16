@@ -1,6 +1,6 @@
 # MeiFlow 开发计划
 
-更新：2026-10-16，基线 `0.8.8-427`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) 的新发现。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
+更新：2026-10-16，基线 `0.8.8-428`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) 的新发现。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
 
 ## 当前状态
 
@@ -41,6 +41,7 @@
 | 425 | 复查建议第 2 项（2026-10-16，审查 B3 / D6）：抖音会话改为假名化的 live-v2，SpringBoard 不再保存任何抖音会话数据。设计依据：Dock 只在该 App 的轻量小窗中出现（用户确认），此时抖音一定在运行并会重新发布；未读来自抖音自己清单的原生未读数。①抖音进程：新增通用假名密钥 `MFQuickReplyPseudonymKeyMaterial`（App 自己容器，0700 / 0600，排除备份；QQ / 微信暂不迁移）与 `MFDouyinSessionIdentity`（会话假名 = HMAC(会话 ID, 短 ID)；通知候选 = 19 位短 ID 与进程内身份）；`MFDouyinQuickReplyAdapter+Live.inc` 发布实时清单（不含原始 ID），并在挑战到来时用自己的清单匹配；首屏前缀、全量、权威空清单都各发一次完整 revision。②SpringBoard：实时通道、黑名单预览、挑战登记、客户端发布 / 应答五处平台白名单加入抖音；挑战域 `notification-identity.douyin.v1`；424 的共用查找把抖音改为挑战（令牌 = thread 及其 19 位窗口 + 通用字段，最多 24 个）；小窗服务按挑战激活抖音会话；后台未读与 QQ 相同（App 本次已连接才排队）。③偏好：抖音固定 / 黑名单改按假名（`Douyin.v2` 命名空间），旧的按句柄条目按用户决定直接清空不迁移；设置页黑名单自动走实时预览。旧 Store 与 `sessions-douyin-v1.plist` 不再写入，留待 426 删除。新增 `run_douyin_session_identity.sh`、`run_douyin_live_publication.sh`（真实 `+Live.inc` + 假传输层：不泄露原始 ID、句柄回填、在途合并、过期应答、拒绝不重试、挑战应答），查找测试改为“SpringBoard 令牌 ↔ 抖音匹配”往返（抓到挑战域缺失）。 | 抖音：打开抖音轻量小窗，Dock 出现会话（头像、昵称、未读）；点头像进会话；下拉抖音通知、游戏中点抖音弹幕都进对应会话；冷启动抖音时下拉也能进会话；Dock 固定 / 加入黑名单后重开仍生效，设置页黑名单能显示名字并恢复；QQ / 微信三项回归不变。日志：`douyin-live-display event=publish-completed current=1`、`douyin-tokens-prepared threadPresent=1`、`douyin-notification-identity event=resolution-result resolverMatched=1` |
 | 426 | 设备反馈（2026-10-16，425）：抖音冷启动两三秒后 Dock 只显示约 20 个会话，其余不出现。原因：抖音自己先只加载首屏约 20 个会话；全量提交是“全有或全无”——要求两个计数完全对齐、分页耗尽、每个会话都读得懂才提交，否则只剩首屏。425 前 SpringBoard 的明文 Store 保留了历史全集，把这一点掩盖了。改为：①`MFDouyinInventoryCache`：抖音进程把上次的会话清单（两个 ID、跳转类型、昵称、头像 ≤32 KB、未读）存在抖音自己的容器（0600、不进备份、绑定假名密钥、重置时删除、从不发给 SpringBoard），冷启动先恢复并发布，Dock 立即完整；恢复的会话带跳转类型，走既有的“无原生模型也可跳转”路线，可直接点开。②每加载一页都把能读懂的会话合并进 Dock（读不懂的单个跳过），全量结束但未达严格提交时也合并已加载的部分；只有严格全量成功或抖音报告列表已全部加载时才移除缺失会话。发布成功后 2 秒内写回清单。约束 CONSTRAINTS 中原“抖音只来自当前进程 first-page、整份校验”一条按用户授权改写。旧 Store 删除顺延到 427。 | 抖音：划掉抖音后打开抖音轻量小窗，Dock 立即显示上次的全部会话（第一次装 426 时还没有清单，等这次加载完、过两秒后再冷启动验证）；点任一头像都能进会话；日志 `douyin-inventory-cache event=restored restored=N`、`douyin-inventory-merge trigger=page-completed merged=1`、`douyin-full-inventory-load stage=terminal ... loadSucceeded=…`（看全量是否成功）；QQ / 微信不变 |
 | 427 | 用户反馈（2026-10-16）：设置 › 弹幕通知 › 弹幕样式 › 排布中“高度（%）”滑块右侧的数值显示不全，小数点后被截断。系统 `PSSliderCell` 的 `showValue` 标签宽度固定、打印小数，而滑块连续取值（如 23.4583）。新增 `MFIntegerSliderCell`（`PSSliderTableCell` 子类）：滑块按整数取值（拖动时即吸附），右侧自带等宽数字标签，宽度按最大值计算；`BarrageStyle.plist` 改用该单元格并关闭 `showValue`。设置布局测试新增：每个 plist 里的 `cellClass` 都有实现并已编译。 | 弹幕样式 › 高度：右侧显示整数（如 16），拖动时逐 1 变化、不截断；弹幕高度照常生效 |
+| 428 | 复查（2026-10-16，用 426 的设备日志统计日志量）：80 秒内 1,286 行 MeiFlow 日志中约 800 行是开发期的接口取证——QQ / 抖音每次启动时 `MFPlatformConversationABIDiagnosticProbe` 把对方的类、方法、属性逐个列出（`conversation-abi` 约 580 行，外加 `abi-189 contract` 与 `abi-capability-190 shadow` 各 98 行，还有启动后 0.6 秒 / 4 秒两次类扫描），小窗每次打开还有方向 getter / 方向事实 JSON / 呈现对象与候选表面的形状转储。这些都只是取证，没有任何决策读取。改为只在“详细诊断日志”打开时运行：接口普查不启动；方向观察器连私有 getter 读取一并跳过；三处形状转储改 `MFVerboseLog`。开窗决策类证据（`native-scene-plan` / `native-surface-state`）保持常开。新增 `MFVerboseEvidenceGateSourceTests`；方向观察器测试分别覆盖开关两种状态 | 详细诊断日志关闭时：打开 QQ / 抖音不再出现 `conversation-abi`、`abi-189 event=contract`、`abi-capability-190 event=shadow`；开小窗不再出现 `system-orientation-getter/facts`、`presentation-object-abi` 等；打开开关后恢复。功能不变 |
 
 ## 待办（按优先级）
 
@@ -51,7 +52,7 @@
 | P1 | 下拉进会话已由用户在 416 确认；继续观察抖音与冷启动的长尾情况（新消息到达瞬间下拉） | 设备 2026-10-15 | 日志 `wechat-local-notification-identity event=add-request envelopeAttached=1`，下拉时 `tokens=1`、`resolverMatched=1`；冷 / 热各连续 5 次进入会话 |
 | P1 | 弹幕：在“显示预览 = 从不”的 App 上确认只显示应用名 | 387–390 | 日志 `previewAllowed=0`，屏上为“App · 新消息” |
 | P2 | 阶段 B 测试改造：101 个文本切片测试改为链接真实编译单元；67 个 grep 测试只留护栏；测试名与 reason 去掉候选号 | 审查 §9-B | 每个测试标注层级；`run.sh` 覆盖全部保留脚本 |
-| P2 | 日志门继续收口：403 已把 49 处逐帧 / 证据日志改为 `MFVerboseLog`，常开 `NSLog` 还有 661 处（含相机、IPC、每次打开应用的 JSON 日志） | 审查 B10 | 默认配置下诊断采集中 MeiFlow 行数明显下降，决策级事件保留 |
+| P2 | 日志门继续收口：403 已把 49 处逐帧 / 证据日志改为 `MFVerboseLog`，428 又把接口普查与形状取证改为只在详细模式运行；常开 `NSLog` 还有约 650 处（含相机、IPC、每次打开应用的 JSON 日志） | 审查 B10 | 默认配置下诊断采集中 MeiFlow 行数明显下降，决策级事件保留 |
 | P2 | Router `detachWorker:` 在 Router 先释放时的引用环；retained map 带身份的 take / remove 接口 | 2026-09-23 ARCH353 审查 A05 / A06（`git show 7f9e8e8:docs/AUDIT-2026-09-23-ARCH353.md`） | Router 先释放、同 bundle 重注册、迟到 close、WorkspaceFull retained 均有用例 |
 | P3 | 拆 `MFSmallWindowEnvironment` 为系统适配 / 偏好 / 遮挡状态 | 审查 D2 | 只移动不改逻辑；Scene / Presentation / Core / Interaction 不再 import `Service/` |
 | P3 | worker 模式独立为 `MFSmallWindowBundleSession`，删除 `routerMode` / facade；Router 改命令接口；SessionRecord 不再持有运行时对象 | 审查 D1 | 每迁移一类事务一个包；三条回归路径 |

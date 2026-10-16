@@ -1,4 +1,5 @@
 #import "MFPlatformConversationABIDiagnosticProbe.h"
+#import "../Runtime/MFVerboseLogging.h"
 #import "MFABICapabilityResolver.h"
 #import "MFABIContractMetadata.h"
 #import "MFPlatformObservedABIContracts.h"
@@ -586,6 +587,11 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
         return;
     }
     if (self.started) {
+        return;
+    }
+    // A development-time ABI census: a class / method / property walk and
+    // ~800 lines at every QQ / Douyin start. Only with verbose diagnostics (428).
+    if (!MFVerboseLoggingEnabled()) {
         return;
     }
     if ((platform != MFQuickReplyPlatformQQ &&

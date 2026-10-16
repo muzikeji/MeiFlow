@@ -124,6 +124,13 @@ int main(void) {
         MFSceneOrientationSystemObserverStart();
         MFSceneOrientationSystemObserverStart(); // Idempotent, no nested hook.
         NSObject *diff=[NSObject new],*old=[NSObject new],*context=[NSObject new];
+        // Without verbose diagnostics the native call passes and nothing is read (428).
+        assert(!MFVerboseLoggingEnabled());
+        [delegate scene:scene didUpdateClientSettingsWithDiff:diff oldClientSettings:old transitionContext:context];
+        assert(delegate.originalCalls==1 && delegate.lastScene==scene);
+        assert([MFSceneOrientationSystemObserverDiagnosticSnapshot()[@"emitted"] unsignedIntegerValue]==0);
+        delegate.originalCalls=0;
+        MFVerboseLoggingCachedValue=YES; // This translation unit's cached switch, not the real preference.
         [delegate scene:scene didUpdateClientSettingsWithDiff:diff oldClientSettings:old transitionContext:context];
         assert(delegate.originalCalls==1 && delegate.lastScene==scene && delegate.lastDiff==diff && delegate.lastOld==old && delegate.lastContext==context);
         NSUInteger first=[MFSceneOrientationSystemObserverDiagnosticSnapshot()[@"emitted"] unsignedIntegerValue];

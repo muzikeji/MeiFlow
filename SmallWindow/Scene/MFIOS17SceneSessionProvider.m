@@ -4,6 +4,7 @@
 #import "MFSceneLaunchLayoutContextProbe.h"
 #import "MFSceneSystemBackgroundTransition.h"
 #import "MFSmallWindowEnvironment.h"
+#import "../../Runtime/MFVerboseLogging.h"
 #import "MFSmallWindowInstalledOrientationPolicy.h"
 #import "MFSmallWindowNativeSceneGeometry.h"
 #import "MFSmallWindowOrientationGeometry.h"
@@ -1059,7 +1060,7 @@ static void MFSceneSessionLogTransitionSurfaceEvidenceV139(
             object = nil;
         }
         Class candidateClass = [object class];
-        NSLog(@"[MeiFlow] small-window evidence stage=native-surface-candidate-abi-v139 bundle=%@ point=%@ role=%@ class=%@ nativeSceneViewTypes=%@ clientOrientationTypes=%@ createPresenterTypes=%@ readOnly=1 candidateInvoked=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-surface-candidate-abi-v139 bundle=%@ point=%@ role=%@ class=%@ nativeSceneViewTypes=%@ clientOrientationTypes=%@ createPresenterTypes=%@ readOnly=1 candidateInvoked=0",
               bundleIdentifier ?: @"",
               stage ?: @"",
               candidate[@"role"] ?: @"",
@@ -1163,7 +1164,7 @@ static void MFSceneSessionLogPrivateClassV151(
     NSString *role,
     Class candidate
 ) {
-    NSLog(@"[MeiFlow] small-window evidence stage=presentation-private-class-v151 bundle=%@ scene=%@ role=%@ classPresent=%d className=%@ hierarchy=%@ instanceMethods=%@ classMethods=%@ ivars=%@ readOnly=1 candidateInvoked=0 hostTransformerSetterInvoked=0 layerOverrideBlockInvoked=0 createForLayerTargetInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=presentation-private-class-v151 bundle=%@ scene=%@ role=%@ classPresent=%d className=%@ hierarchy=%@ instanceMethods=%@ classMethods=%@ ivars=%@ readOnly=1 candidateInvoked=0 hostTransformerSetterInvoked=0 layerOverrideBlockInvoked=0 createForLayerTargetInvoked=0 businessMutation=0",
           bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
           role ?: @"",
@@ -1182,7 +1183,7 @@ static void MFSceneSessionLogObjectABIV151(
     NSString *role,
     id object
 ) {
-    NSLog(@"[MeiFlow] small-window evidence stage=presentation-object-abi-v151 bundle=%@ scene=%@ phase=%@ role=%@ objectPresent=%d object=%@ class=%@ hierarchy=%@ values=%@ instanceMethods=%@ ivars=%@ readOnly=1 zeroArgumentGettersOnly=1 candidateInvoked=0 hostTransformerSetterInvoked=0 layerOverrideBlockInvoked=0 createForLayerTargetInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=presentation-object-abi-v151 bundle=%@ scene=%@ phase=%@ role=%@ objectPresent=%d object=%@ class=%@ hierarchy=%@ values=%@ instanceMethods=%@ ivars=%@ readOnly=1 zeroArgumentGettersOnly=1 candidateInvoked=0 hostTransformerSetterInvoked=0 layerOverrideBlockInvoked=0 createForLayerTargetInvoked=0 businessMutation=0",
           bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
           phase ?: @"",

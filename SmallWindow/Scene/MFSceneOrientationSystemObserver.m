@@ -1,5 +1,6 @@
 #import "MFSceneOrientationSystemObserver.h"
 #import "MFSmallWindowEnvironment.h"
+#import "../../Runtime/MFVerboseLogging.h"
 #import <objc/runtime.h>
 #import <substrate.h>
 #import <dlfcn.h>
@@ -50,7 +51,7 @@ static id MFSystemOrientationRead(id object, NSString *name, char expected) {
     if (MFSystemOrientationContracts[key] == nil && MFSystemOrientationContracts.count < 96) {
         NSDictionary *contract = MFSystemOrientationMethodContract(method);
         MFSystemOrientationContracts[key] = contract;
-        NSLog(@"[MeiFlow] small-window evidence stage=system-orientation-getter-v286 method=%@ types=%@ image=%@ imp=%@ available=%@ readOnly=1",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=system-orientation-getter-v286 method=%@ types=%@ image=%@ imp=%@ available=%@ readOnly=1",
               key, contract[@"types"] ?: @"", contract[@"image"] ?: @"",
               contract[@"implementation"] ?: @"", contract[@"available"]);
     }
@@ -146,7 +147,10 @@ static NSDictionary *MFSystemOrientationFacts(id delegate, id expectedScene, id 
 }
 
 static void MFSystemOrientationObserve(id delegate, id scene, NSString *event, NSNumber *requestedMask) {
-    if (!NSThread.isMainThread || MFSystemOrientationReading || delegate == nil) return;
+    // Evidence only: no decision reads these facts. Without verbose
+    // diagnostics skip the ~20 private getter reads as well as the line (428).
+    if (!NSThread.isMainThread || MFSystemOrientationReading || delegate == nil ||
+        !MFVerboseLoggingEnabled()) return;
     NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
     if (now - MFSystemOrientationWindowStart >= 60.0) {
         MFSystemOrientationWindowStart = now;
