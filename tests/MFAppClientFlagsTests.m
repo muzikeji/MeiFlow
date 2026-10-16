@@ -44,6 +44,15 @@ int main(void) {
         MFAssert(MFAppClientFlagsFromPreferenceValues(@[], @{}, @"0") == 0,
                  @"non-boolean values fall back to defaults, strings parse as booleans");
 
+        // App launch decisions (432): unpublished counts as on.
+        MFAssert(MFAppClientFlagsPermit(NO, 0, MFAppClientFlagKeyboardExternalization) &&
+                     MFAppClientFlagsPermit(NO, 0, MFAppClientFlagBarrage),
+                 @"before SpringBoard publishes, Apps keep installing as before");
+        MFAssert(!MFAppClientFlagsPermit(YES, MFAppClientFlagBarrage, MFAppClientFlagKeyboardExternalization) &&
+                     MFAppClientFlagsPermit(YES, MFAppClientFlagBarrage, MFAppClientFlagBarrage) &&
+                     !MFAppClientFlagsPermit(YES, 0, MFAppClientFlagBarrage),
+                 @"published flags decide each switch on its own");
+
         // Which processes read the published flags instead of the domain.
         MFAssert(!MFAppClientFlagsGovernBundle(nil) && !MFAppClientFlagsGovernBundle(@"") &&
                      !MFAppClientFlagsGovernBundle(@"com.apple.springboard") &&

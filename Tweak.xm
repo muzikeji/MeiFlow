@@ -166,6 +166,36 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
 %end
 %end
 
+// B9 (432): the three UIKit keyboard hooks serve keyboard externalization
+// only. They install at launch when SpringBoard's published flags turn it on
+// (or when nothing is published yet: pre-432 behavior), otherwise as soon as
+// the flags notification turns it on, so an App already running can host an
+// externalized keyboard at once. Switching it off leaves installed hooks
+// inert: SpringBoard no longer publishes an active externalization.
+static BOOL MFKeyboardExternalizationHooksInstalled;
+
+static void MFInstallKeyboardExternalizationHooks(NSString *reason) {
+    if (MFKeyboardExternalizationHooksInstalled) {
+        return;
+    }
+    MFKeyboardExternalizationHooksInstalled = YES;
+    %init(MFUIKitKeyboardExternalizationHooks);
+    NSLog(@"[MeiFlow] app-client-flags event=keyboard-hooks-installed bundle=%@ reason=%@",
+          NSBundle.mainBundle.bundleIdentifier ?: @"", reason);
+}
+
+static void MFAppClientFlagsDidChange(__unused CFNotificationCenterRef center, __unused void *observer,
+                                      __unused CFNotificationName name, __unused const void *object,
+                                      __unused CFDictionaryRef userInfo) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        MFAppClientFlags flags = 0;
+        if (MFAppClientFlagsRead(&flags) &&
+                (flags & MFAppClientFlagKeyboardExternalization) != 0) {
+            MFInstallKeyboardExternalizationHooks(@"flags-changed");
+        }
+    });
+}
+
 %ctor {
     @autoreleasepool {
         if (!MFMeiFlowCurrentOperatingSystemIsSupported()) {
@@ -212,20 +242,36 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
                     NSClassFromString(@"UIApplication") != Nil)) {
                 MFAppClientFlags flags = 0;
                 BOOL flagsPublished = MFAppClientFlagsRead(&flags);
-                NSLog(@"[MeiFlow] app-client-flags event=read bundle=%@ published=%d flags=%u",
-                      bundleIdentifier, flagsPublished, (unsigned)flags);
                 [MFAppSceneStatePublisher start];
                 // Development evidence (hooks, IPC pulses): only with verbose
                 // diagnostics, read from the published flags (431).
                 if (MFVerboseLoggingEnabled()) {
                     [MFAppLifecycleDiagnostics start];
                 }
+                // Always: it also collapses the keyboard before a fullscreen
+                // -> Mini shrink, which needs no externalization.
                 [MFKeyboardClientRuntime
                     startForBundleIdentifier:bundleIdentifier];
-                %init(MFUIKitKeyboardExternalizationHooks);
-            }
-            if (MFShouldStartForegroundClient(bundleIdentifier)) {
-                [MFForegroundBarrageClient start];
+                BOOL keyboardHooks = MFAppClientFlagsPermit(flagsPublished, flags,
+                    MFAppClientFlagKeyboardExternalization);
+                if (keyboardHooks) {
+                    MFInstallKeyboardExternalizationHooks(@"launch");
+                } else {
+                    CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL,
+                                                    MFAppClientFlagsDidChange,
+                                                    CFSTR(MF_NOTIFY_APP_CLIENT_FLAGS), NULL,
+                                                    CFNotificationSuspensionBehaviorCoalesce);
+                }
+                // A barrage client started later could miss the foreground
+                // state it renders against: switching barrage back on applies
+                // to Apps opened afterwards (432).
+                BOOL barrageClient = MFShouldStartForegroundClient(bundleIdentifier) &&
+                    MFAppClientFlagsPermit(flagsPublished, flags, MFAppClientFlagBarrage);
+                if (barrageClient) {
+                    [MFForegroundBarrageClient start];
+                }
+                NSLog(@"[MeiFlow] app-client-flags event=read bundle=%@ published=%d flags=%u keyboardHooks=%d barrageClient=%d",
+                      bundleIdentifier, flagsPublished, (unsigned)flags, keyboardHooks, barrageClient);
             }
             switch (MFQuickReplyPlatformFromBundleIdentifier(
                         bundleIdentifier)) {

@@ -1,6 +1,6 @@
 # Runtime
 
-更新：2026-10-16（基线 `0.8.8-431`）。被多个模块与多个进程共用的底层设施。注意：这里并非纯底层，部分文件含生产业务 hook（见“备注”）。
+更新：2026-10-16（基线 `0.8.8-432`）。被多个模块与多个进程共用的底层设施。注意：这里并非纯底层，部分文件含生产业务 hook（见“备注”）。
 
 | 文件 | 运行进程 | 职责 | 备注 |
 | --- | --- | --- | --- |
@@ -13,7 +13,7 @@
 | `MFSceneStateBridge`、`MFKeyboardStateBridge` | 同上 | Core 的窄封装与候选校验；`requestDismissalForBundleIdentifier:…` 供全屏 → Mini 让 App 先收键盘 | 通知名与 Core 共用 `MFConstants.h` 中的同一取值 |
 | `MFSceneHostSelection.h` | App | 唯一前台 Scene / 窗口选择（有歧义即拒绝） | 弹幕绘制使用它；前台资格判断另有一份实现 |
 | `MFContentLayout.h` | App、SpringBoard | 内容布局字典与安全取值 | `MFContentLayoutObject` 也被当作通用私有 getter 使用 |
-| `MFKeyboardClientRuntime` | 所有第三方 UIKit App | 下沉键盘时改写键盘参考尺寸与遮挡高度；拉取外置状态 | hook 不论开关都会安装 |
+| `MFKeyboardClientRuntime` | 所有第三方 UIKit App | 下沉键盘时改写键盘参考尺寸与遮挡高度；拉取外置状态；全屏缩 Mini 前收起键盘 | 客户端总是启动；`Tweak.xm` 的 3 个 UIKit 键盘 hook 只在“下沉键盘”开启时安装，开启时已在运行的 App 当场补装（432） |
 | `MFAppClientPolicy.h` | App | 判断是否启动 App 端 Scene / 键盘客户端（排除 SpringBoard、设置） | |
 | `MFAppLifecycleDiagnostics` | 第三方 UIKit App（详细诊断日志打开时） | 相机 `startRunning` / `stopRunning` 与 `openURL:`（新旧两个）hook、12 种生命周期 / 相机通知 → 窗口快照日志 + IPC 6 脉冲 | 431 起按 App 开关快照决定是否启动（App 需重开）；SpringBoard 端关闭时忽略脉冲 |
 | `MFCameraAccessState` | SpringBoard、mediaserverd | 发布 / 读取允许后台使用相机的 bundle 列表 | 同时写一份只被诊断收集的 plist |

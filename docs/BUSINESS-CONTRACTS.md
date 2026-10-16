@@ -31,7 +31,7 @@
 
 | 键 | 设置页位置 | 默认 | 读取方 | 生效 |
 | --- | --- | --- | --- | --- |
-| `BarrageEnabled` | 弹幕通知 › 通知弹幕 | 开 | SpringBoard `MFBarragePreferences` | 下一条通知 |
+| `BarrageEnabled` | 弹幕通知 › 通知弹幕 | 开 | SpringBoard `MFBarragePreferences`；App 启动时按开关快照决定是否启动弹幕客户端（432） | 下一条通知；关闭后再开启，已在运行的 App 需重开 |
 | `BarrageSource.<bundle>` | 弹幕通知 › 弹幕来源 ›（微信 / QQ / 抖音 / 抖音极速版） | 开 | 同上 | 下一条通知 |
 | `BarrageDisplayFormat` | 弹幕通知 › 显示内容 | `follow-system`（跟随系统：该 App 关闭“显示预览”时只显示“微信 · 新消息”）；可选 `full`、`sender-only`、`app-only`；旧值 `message-only`、`sender-message`、`app-sender-message` 仍接受 | SpringBoard `MFBarrageComposer` | 下一条通知 |
 | `BarrageHideWhenCaptured` | 弹幕通知 › 录屏 / 投屏时隐藏内容 | 开（`UIScreen.isCaptured` 时只显示“App · 新消息”，开始录屏时清掉屏上内容） | App `MFBarrageController` | 立即 |
@@ -49,13 +49,12 @@
 | `EdgeGestureEnabled` | 小窗 › 竖屏左右下角入口 | 开 | Launcher | 立即 |
 | `FullscreenShrinkGestureEnabledV2` | 小窗 › 全屏斜划缩成迷你 | 开 | Launcher `eligibleFullscreenShrinkBundleIdentifier`（触点按下时读取） | 下一次手势 |
 | `NotificationDownSwipeEnabledV2` | 小窗 › 通知下拉打开对应 App 小窗 | 开 | `MFNotificationSmallWindowController` | 立即 |
-| `KeyboardExternalizationEnabled` | 小窗 › 下沉键盘 | 关 | `Service+Reporting reconcileKeyboardExternalizationStateForReason:` | 立即（App 内键盘 hook 总是安装） |
+| `KeyboardExternalizationEnabled` | 小窗 › 下沉键盘 | 关 | `Service+Reporting reconcileKeyboardExternalizationStateForReason:`；App 内 3 个键盘 hook 只在开启时安装（432） | 立即（开启时已在运行的 App 当场补装 hook；关闭后已装的 hook 不起作用） |
 | `SmallWindowAppCatalog` | Launcher 快捷栏编辑（不在设置页） | 空（最多 5 项） | `MFSmallWindowAppCatalog` | 立即 |
 | `SmallWindowGeometry.Global.*` | 拖动 / 缩放小窗时写入 | 默认计划 | ShellPresenter | 下次布局 |
 
 设置页根页六组：弹幕通知、小窗、头像 Dock（会话黑名单 ›）、恢复与重置（恢复横屏默认横向位置、重置所有设置）、诊断日志（采集开关、报告、状态、详细诊断日志）、版本脚注。
 
-偏差：下沉键盘关闭时 App 内键盘 hook 仍安装，弹幕关闭时每个非 Apple App 仍启动弹幕客户端（B9）。
 
 ## 4. 小窗
 

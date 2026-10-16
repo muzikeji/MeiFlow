@@ -40,6 +40,12 @@ static inline BOOL MFAppClientFlagsRead(MFAppClientFlags * _Nullable flags) {
     return status == NOTIFY_STATUS_OK && MFAppClientFlagsDecode(state, flags);
 }
 
+// App launch decisions: a switch counts as on until SpringBoard has
+// published, so an App started before it keeps the pre-431 behavior.
+static inline BOOL MFAppClientFlagsPermit(BOOL published, MFAppClientFlags flags, MFAppClientFlags flag) {
+    return !published || (flags & flag) != 0;
+}
+
 // SpringBoard and Settings read the domain itself, as do daemons and test
 // hosts without a bundle; every other bundle reads the published flags.
 static inline BOOL MFAppClientFlagsGovernBundle(NSString * _Nullable bundleIdentifier) {

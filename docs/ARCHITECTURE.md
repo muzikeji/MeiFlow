@@ -34,8 +34,9 @@
  │   │                    MFAppSceneStatePublisher（Scene / 几何上报）
  │   │                    详细诊断日志打开时：MFAppLifecycleDiagnostics（相机 start/stop 与
  │   │                      openURL hook、12 种通知 → 窗口快照日志 + IPC 6 脉冲）
- │   │                    MFKeyboardClientRuntime + 三个 UIKit 键盘 hook（与下沉键盘开关无关）
- │   ├─ 非 com.apple.* 的 .app → MFForegroundBarrageClient（与弹幕开关无关）
+ │   │                    MFKeyboardClientRuntime（总是：也负责全屏缩 Mini 前收起键盘）
+ │   │                    三个 UIKit 键盘 hook：下沉键盘开启时；否则等快照通知开启时补装（432）
+ │   │                    非 com.apple.* 的 .app 且通知弹幕开启时：MFForegroundBarrageClient（432）
  │   └─ 会话平台：微信 → MFWeChatQuickReplyProbe；QQ / 抖音 → MFPlatformQuickReplyRuntime
  │
  └─ SpringBoard：
@@ -128,7 +129,7 @@ SpringBoard 下发命令时发 Darwin `com.xcode.meiflow.platformquickreply.comm
 | `com.xcode.meiflow.landscape-horizontal-reset.request` → `…status-changed` | 设置页 → SpringBoard | `MFLandscapeHorizontalResetRequest`：无浮动小窗时删除横屏横向位置键，否则待全部关闭后执行；结果写入 `LandscapeHorizontalResetResult` |
 | `com.xcode.meiflow.launcher-orb-image.changed` | 设置页（更换 / 恢复横屏悬浮球图标） | Launcher 当场换图 |
 | notify 状态 `com.xcode.meiflow.camera-scope` | SpringBoard 发布相机名单时设置 | `mediaserverd` 的 `MFCameraDaemon`（为 0 时不发 IPC） |
-| notify 状态 + Darwin `com.xcode.meiflow.app-client-flags` | SpringBoard（`%ctor` 最先、每次 `preferences.changed` 后；431） | App 端：启动时读一次（取证 hook 是否安装）；`MFVerboseLogging.h` 随通知更新。高 32 位为签名，未发布时 App 保持旧行为 |
+| notify 状态 + Darwin `com.xcode.meiflow.app-client-flags` | SpringBoard（`%ctor` 最先、每次 `preferences.changed` 后；431） | App 端：启动时读一次（取证 hook、键盘 hook、弹幕客户端是否安装 / 启动）；下沉键盘未开启的 App 与 `MFVerboseLogging.h` 随通知更新。高 32 位为签名，未发布时 App 保持旧行为 |
 | notify 状态 + Darwin `com.xcode.meiflow.app-shortcut.<功能 id>`（目前只有 `qq.pay`） | SpringBoard（功能直达交付后） | 小窗里的 QQ（`MFAppShortcutPerformer`，补读 3 秒内的请求、同一请求只执行一次） |
 | `com.xcode.meiflow.diagnostics.identity-request` | 诊断服务 | 每个被注入进程的 `MFDiagnosticIdentityReporter`（打印本进程构建身份） |
 | `com.apple.springboard.lockstate` | 系统 | SmallWindowService、Launcher |

@@ -27,8 +27,30 @@ assert tweak.count(call) == 1, 'SpringBoard must start publishing exactly once'
 apps_return = tweak.index('                    break;\n            }\n            return;\n        }')
 assert apps_return < tweak.index(call) < tweak.index('[MFCameraAccessState registerSpringBoardProvider];'), \
     'publishing must start first in the SpringBoard branch'
-app_read = tweak.index('MFAppClientFlagsRead(&flags)')
+ctor = tweak.index('%ctor {')
+app_read = tweak.index('MFAppClientFlagsRead(&flags)', ctor)
 assert tweak.index('MFShouldStartApplicationSceneClient(bundleIdentifier,bundlePathExtension,') < app_read < apps_return, \
     'App clients read the published flags in their own branch'
 print('PASS App client flags are published first in SpringBoard and read in Apps')
+
+# 432 (audit B9): App hooks follow the flags.
+def body(name):
+    text = tweak[tweak.index(name):]
+    return text[:text.index('\n}\n')]
+install = body('static void MFInstallKeyboardExternalizationHooks(')
+assert tweak.count('%init(MFUIKitKeyboardExternalizationHooks);') == 1 and \
+    '%init(MFUIKitKeyboardExternalizationHooks);' in install and \
+    'if (MFKeyboardExternalizationHooksInstalled) {' in install, 'keyboard hooks install once, from one place'
+changed = body('static void MFAppClientFlagsDidChange(')
+assert 'MFAppClientFlagKeyboardExternalization' in changed and \
+    'MFInstallKeyboardExternalizationHooks(@"flags-changed");' in changed, 'turning the switch on installs the hooks in running Apps'
+branch = tweak[app_read:apps_return]
+keyboard = branch.index('BOOL keyboardHooks = MFAppClientFlagsPermit(flagsPublished, flags,\n                    MFAppClientFlagKeyboardExternalization);')
+assert branch.index('[MFKeyboardClientRuntime') < keyboard, 'the keyboard client starts regardless (shrink dismissal)'
+assert keyboard < branch.index('MFInstallKeyboardExternalizationHooks(@"launch");') < branch.index('CFSTR(MF_NOTIFY_APP_CLIENT_FLAGS)'), \
+    'launch installs when permitted, otherwise waits for the flags notification'
+barrage = branch.index('MFAppClientFlagsPermit(flagsPublished, flags, MFAppClientFlagBarrage);')
+assert tweak.count('[MFForegroundBarrageClient start];') == 1 and barrage < branch.index('[MFForegroundBarrageClient start];'), \
+    'the barrage client starts only when barrage is permitted'
+print('PASS App keyboard hooks and barrage client follow the published flags')
 PY
