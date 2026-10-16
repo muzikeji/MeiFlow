@@ -1,6 +1,6 @@
 # MeiFlow 开发计划
 
-更新：2026-10-15，基线 `0.8.8-419`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) 的新发现。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
+更新：2026-10-15，基线 `0.8.8-420`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) 的新发现。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
 
 ## 当前状态
 
@@ -33,6 +33,7 @@
 | 417 | 用户需求（2026-10-15）：横屏小熊猫悬浮球图标可在设置里替换。“小窗”组新增“更换小熊猫图标”（相册 / 文件，jpg / png / gif 动图）与“恢复默认小熊猫”；设置页规范化后存到 `/var/mobile/Library/Preferences/com.xcode.meiflow.launcher-orb.{png,gif}`，SpringBoard 收到通知当场换图，自定义图铺满圆形、gif 循环播放；没有自定义图仍为小熊猫；“重置所有设置”一并删除。同批：GitHub 历史中的设备 UDID、真实微信号、本机用户路径与 SSH 密钥名已改写为占位符（当前文件本就不含） | 设置 › 小窗 › 更换小熊猫图标：选相册 jpg / png / gif 各一次，横屏悬浮球立即换图、gif 动起来；恢复默认后回到小熊猫；“重置所有设置”后也回到小熊猫 |
 | 418 | 设备反馈（2026-10-15）：417 点“更换小熊猫图标”没有任何反应。Root.plist 的按钮 action 写的是 `chooseLauncherOrbImage`（无冒号），代码里定义成了 `chooseLauncherOrbImage:`（带参数），Preferences 找不到同名方法就不响应；“恢复默认小熊猫”同理。改为与本页其他按钮一致的无参数方法，按钮用 `buttonAction` 定位；新增 `MFSettingsActionSelectorTests`：设置页所有 plist 的 action / get / set 必须在代码里有完全同名的方法。同包按用户要求把开关和两个按钮收进二级页：“小窗”组只留“横屏图标显示配置”，页内为“显示横屏图标”开关、“更换图标”（带当前图标预览）、“恢复默认小熊猫”（`LauncherOrb.plist` + `MFLauncherOrbSettingsController`） | 设置 › 小窗 › 横屏图标显示配置：开关可隐藏 / 显示悬浮球；点“更换图标”弹出“从相册选择 / 从文件选择”，选图后悬浮球立即换图；“恢复默认小熊猫”弹出确认后还原 |
 | 419 | 用户反馈（2026-10-15）：①“更多”面板右侧索引与实际露出的分组差一截：顶部“应用 / 功能”标签栏吸顶盖住了列表，点索引把目标分组标题滚到最顶却正好藏在标签栏下，滑动时又按被盖住的第一个格子决定高亮。现在跳转时把标题放在标签栏下方，高亮按标签栏下沿那一点所在的分组（`MFSmallWindowMoreIndexScrollTargetY` / `SectionAtProbe`）。②“功能”里的扫一扫原先由 SpringBoard 直接打开链接、微信全屏；改为先开轻量小窗再交付链接（`MFNativeApplicationRouter` 一次性“功能直达”预约，复用小窗内打开其他 App 的同一路径），并新增微信收付款、QQ 扫一扫 / 收付款、支付宝扫一扫 / 收付款（`MFSmallWindowFunctionCatalog`，目标 App 未安装不显示） | 点索引“C”后 C 的标题紧贴标签栏下方、滑动时高亮字母与露出的分组一致；六个功能各点一次：目标 App 以小窗打开并停在扫一扫 / 收付款页（QQ 收付款为 QQ 钱包页），不切全屏；日志 `native-app-route stage=received ... reason=springboard-function` → `native-action-issued` |
+| 420 | 设备反馈（2026-10-16，419）：索引对齐、微信扫一扫 / 收付款、QQ 扫一扫、支付宝扫一扫 / 收付款均在小窗打开并到达对应页；QQ 收付款只拉起 QQ 小窗、不跳转。QQ 没有公开的收付款链接，但长按图标菜单里有“收付款”（用户确认）：改为 `mqq://` 打开 QQ 小窗，路由器的功能预约新增“已交付”回调，交付后发 Darwin 通知，小窗里的 QQ 执行自己的“收付款”快捷操作（场景代理优先，其次 App 代理）；QQ 进程另记一次版本、长按快捷操作与 URL scheme 诊断。功能图标底色改为微信绿 `#07C160`、QQ 红 `#EB1923`、支付宝蓝 `#1677FF` | 点 QQ 收付款：QQ 小窗打开后进入收付款页；日志 `launcher-function-shortcut-requested openDelivered=1` → `app-shortcut event=performed`；“更多”面板与底角扇形中微信两项为绿、QQ 两项为红、支付宝两项为蓝 |
 
 ## 待办（按优先级）
 

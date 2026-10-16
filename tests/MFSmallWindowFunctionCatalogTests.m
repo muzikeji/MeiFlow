@@ -33,6 +33,24 @@ int main(void) {
         MFAssert([MFSmallWindowFunctionSpecForIdentifier(@"alipay.scan").URL.query isEqualToString:@"saId=10000007"] &&
                      [MFSmallWindowFunctionSpecForIdentifier(@"alipay.pay").URL.query isEqualToString:@"saId=20000056"],
                  @"Alipay scan / pay pages");
+        MFAssert(MFSmallWindowFunctionSpecForIdentifier(@"wechat.scan").tintRGB == 0x07C160 &&
+                     MFSmallWindowFunctionSpecForIdentifier(@"wechat.pay").tintRGB == 0x07C160 &&
+                     MFSmallWindowFunctionSpecForIdentifier(@"qq.scan").tintRGB == 0xEB1923 &&
+                     MFSmallWindowFunctionSpecForIdentifier(@"qq.pay").tintRGB == 0xEB1923 &&
+                     MFSmallWindowFunctionSpecForIdentifier(@"alipay.scan").tintRGB == 0x1677FF &&
+                     MFSmallWindowFunctionSpecForIdentifier(@"alipay.pay").tintRGB == 0x1677FF,
+                 @"WeChat green, QQ red, Alipay blue");
+        MFSmallWindowFunctionSpec *qqPay = MFSmallWindowFunctionSpecForIdentifier(@"qq.pay");
+        MFAssert([qqPay.URL.absoluteString isEqualToString:@"mqq://"] &&
+                     [qqPay.inAppShortcutTitle isEqualToString:@"收付款"] &&
+                     [qqPay.inAppShortcutNotificationName isEqualToString:@"com.xcode.meiflow.app-shortcut.qq.pay"],
+                 @"QQ pay opens QQ, then runs its own 收付款 quick action");
+        for (MFSmallWindowFunctionSpec *spec in specs) {
+            if (spec != qqPay) {
+                MFAssert(spec.inAppShortcutTitle == nil && spec.inAppShortcutNotificationName == nil,
+                         @"URL functions need no quick action");
+            }
+        }
         MFAssert(MFSmallWindowFunctionSpecForIdentifier(@"unknown") == nil &&
                      MFSmallWindowFunctionSpecForIdentifier(nil) == nil,
                  @"unknown identifiers resolve to nothing");

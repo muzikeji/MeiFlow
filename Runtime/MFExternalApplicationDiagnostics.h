@@ -10,4 +10,7 @@
 /// in a Lightweight window; see -[MFNativeApplicationRouter expectFunctionOpenForTarget:lifetime:].
 /// NO when the native router is not bound yet.
 + (BOOL)expectFunctionOpenForTarget:(NSString *)target;
+/// Same, with `delivered` (main thread, once): YES once the App received the
+/// open inside its window. Runs NO at once when the router is not bound.
++ (BOOL)expectFunctionOpenForTarget:(NSString *)target delivered:(void (^)(BOOL accepted))delivered;
 @end

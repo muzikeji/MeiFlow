@@ -61,6 +61,8 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/MFWeChatNotificationIdentityEnvelope.m \
 	QuickReply/MFWeChatNotificationIdentityActivationPolicy.m \
 	QuickReply/MFWeChatLocalNotificationIdentityProducer.m \
+	QuickReply/MFAppShortcutDiagnostics.m \
+	QuickReply/MFAppShortcutPerformer.m \
 	QuickReply/MFDouyinRuntimeCapability.m \
 	QuickReply/MFDouyinInventoryRefreshPolicy.c \
 	QuickReply/MFNotificationIdentityChallenge.m \

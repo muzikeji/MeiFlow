@@ -180,6 +180,24 @@ int main(void){@autoreleasepool{
  [fnRouter expectFunctionOpenForTarget:@"func.d" lifetime:0.01];
  [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
  assert(![fnRouter interceptTransitionRequest:request(@"func.d") metadata:sbMeta(@"com.apple.springboard",@"func.d") execute:^BOOL(id v){(void)v;abort();}]);
+ // Delivery callback: YES once the App got the open in its window, NO on failure or lapse.
+ __block NSInteger delivered=-1;
+ [fnRouter expectFunctionOpenForTarget:@"func.g" lifetime:3.0 delivered:^(BOOL ok){assert(delivered==-1);delivered=ok;}];
+ Request *pay=request(@"func.g");
+ assert([fnRouter interceptTransitionRequest:pay metadata:sbMeta(@"",@"func.g") execute:^BOOL(id v){(void)v;return YES;}]);
+ flush();assert(delivered==-1);
+ fnHost.states[@"func.g"]=state(pay,@"lightweight");complete(fnHost,(NSUInteger)fnHost.completions.count-1,YES);
+ assert(delivered==1);
+ __block NSInteger failed=-1;
+ [fnRouter expectFunctionOpenForTarget:@"func.h" lifetime:3.0 delivered:^(BOOL ok){assert(failed==-1);failed=ok;}];
+ Request *broken=request(@"func.h");
+ assert([fnRouter interceptTransitionRequest:broken metadata:sbMeta(@"",@"func.h") execute:^BOOL(id v){(void)v;abort();}]);
+ flush();complete(fnHost,(NSUInteger)fnHost.completions.count-1,NO);
+ assert(failed==0);
+ __block NSInteger lapsed=-1;
+ [fnRouter expectFunctionOpenForTarget:@"func.i" lifetime:0.02 delivered:^(BOOL ok){assert(lapsed==-1);lapsed=ok;}];
+ [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+ assert(lapsed==0);
  // A floating App's own request is not taken over by an expectation without host acceptance.
  [fnRouter expectFunctionOpenForTarget:@"func.e" lifetime:3.0];
  assert(![fnRouter interceptTransitionRequest:request(@"func.e") metadata:sbMeta(@"app.other",@"func.e") execute:^BOOL(id v){(void)v;abort();}]);

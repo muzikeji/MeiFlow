@@ -36,5 +36,10 @@ FOUNDATION_EXPORT id _Nullable MFNativeApplicationTargetEntity(id context);
 /// and receives its URL there, exactly like an App-to-App open; one request
 /// consumes the expectation. No return relation is recorded for SpringBoard.
 - (void)expectFunctionOpenForTarget:(NSString *)target lifetime:(NSTimeInterval)lifetime;
+/// Same, and `delivered` runs once on main: YES after the request was handed
+/// to the App inside its window, NO when the window or delivery failed or the
+/// expectation lapsed unused.
+- (void)expectFunctionOpenForTarget:(NSString *)target lifetime:(NSTimeInterval)lifetime
+                          delivered:(nullable void (^)(BOOL accepted))delivered;
 @end
 NS_ASSUME_NONNULL_END

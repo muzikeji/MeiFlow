@@ -19,6 +19,14 @@ FOUNDATION_EXPORT NSString * const MFSmallWindowFunctionAlipayPay;    // alipay.
 @property (nonatomic, copy, readonly) NSString *systemImageName;
 @property (nonatomic, copy, readonly) NSString *targetBundleIdentifier;
 @property (nonatomic, copy, readonly) NSURL *URL;
+// Icon background as 0xRRGGBB: WeChat green, QQ red, Alipay blue.
+@property (nonatomic, assign, readonly) uint32_t tintRGB;
+// When the App has no URL for the page: the title of its own home-screen
+// quick action to run inside the window once the URL (which only opens the
+// App) has landed. nil for plain URL functions.
+@property (nonatomic, copy, readonly, nullable) NSString *inAppShortcutTitle;
+// Darwin notice asking the App process to run that quick action.
+@property (nonatomic, copy, readonly, nullable) NSString *inAppShortcutNotificationName;
 - (instancetype)init NS_UNAVAILABLE;
 @end
 

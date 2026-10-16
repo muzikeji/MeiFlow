@@ -7,6 +7,7 @@
 #include <stdlib.h>
 
 #import "MFSmallWindowAppCatalog.h"
+#import "MFSmallWindowFunctionAppearance.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowQuickItem.h"
 #import "MFSmallWindowQuickItemProvider.h"
@@ -903,7 +904,7 @@ static UIFont *MFMoreIndexLabelFont(CGFloat slotHeight, BOOL selected) {
         icon = [[UIImage systemImageNamed:
             item.systemImageName ?: @"sparkles"]
             imageWithConfiguration:configuration];
-        cell.iconView.backgroundColor = UIColor.systemBlueColor;
+        cell.iconView.backgroundColor = MFSmallWindowFunctionTintColor(item.functionIdentifier);
         cell.iconView.tintColor = UIColor.whiteColor;
         cell.iconView.contentMode = UIViewContentModeScaleAspectFit;
     } else {

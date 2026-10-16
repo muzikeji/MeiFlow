@@ -80,6 +80,7 @@ static NSString *MFNativeTarget(id context) {
 @property NSString *returnCaller;
 @property BOOL finished,hadTargetWindow,functionOpen;
 @property(copy) BOOL (^execute)(id);
+@property(copy) void (^delivered)(BOOL);
 @end
 @implementation MFNativeApplicationTransaction @end
 
@@ -90,6 +91,7 @@ static NSString *MFNativeTarget(id context) {
 @property NSHashTable *seenRequests;
 @property NSMapTable *nativeResults;
 @property NSMutableDictionary<NSString *,NSDate *> *functionExpectations;
+@property NSMutableDictionary<NSString *,void (^)(BOOL)> *functionDeliveries;
 @end
 
 @implementation MFNativeApplicationRouter
@@ -98,7 +100,7 @@ static NSString *MFNativeTarget(id context) {
         _host=host;_pending=[NSMutableDictionary new];_relations=[NSMutableDictionary new];
         _seenRequests=[NSHashTable hashTableWithOptions:NSPointerFunctionsWeakMemory|NSPointerFunctionsObjectPointerPersonality];
         _nativeResults=[NSMapTable mapTableWithKeyOptions:NSPointerFunctionsWeakMemory|NSPointerFunctionsObjectPointerPersonality valueOptions:NSPointerFunctionsStrongMemory];
-        _functionExpectations=[NSMutableDictionary new];
+        _functionExpectations=[NSMutableDictionary new];_functionDeliveries=[NSMutableDictionary new];
     }
     return self;
 }
@@ -142,9 +144,34 @@ static NSString *MFNativeTarget(id context) {
     } @catch(__unused NSException *e) {return settings;}
 }
 - (void)expectFunctionOpenForTarget:(NSString *)target lifetime:(NSTimeInterval)lifetime {
-    if(!NSThread.isMainThread||![target isKindOfClass:NSString.class]||!target.length||lifetime<=0)return;
-    self.functionExpectations[target]=[NSDate dateWithTimeIntervalSinceNow:MIN(lifetime,10.0)];
-    NSLog(@"[MeiFlow] native-app-route stage=function-expected target=%@ lifetimeMs=%.0f",target,MIN(lifetime,10.0)*1000.0);
+    [self expectFunctionOpenForTarget:target lifetime:lifetime delivered:nil];
+}
+- (void)expectFunctionOpenForTarget:(NSString *)target lifetime:(NSTimeInterval)lifetime
+                          delivered:(void (^)(BOOL))delivered {
+    if(!NSThread.isMainThread||![target isKindOfClass:NSString.class]||!target.length||lifetime<=0) {
+        if(delivered)delivered(NO);
+        return;
+    }
+    NSTimeInterval bounded=MIN(lifetime,10.0);
+    void (^previous)(BOOL)=self.functionDeliveries[target];
+    if(previous){[self.functionDeliveries removeObjectForKey:target];previous(NO);}
+    NSDate *expiry=[NSDate dateWithTimeIntervalSinceNow:bounded];
+    self.functionExpectations[target]=expiry;
+    if(delivered)self.functionDeliveries[target]=[delivered copy];
+    NSLog(@"[MeiFlow] native-app-route stage=function-expected target=%@ lifetimeMs=%.0f",target,bounded*1000.0);
+    __weak typeof(self) weakSelf=self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)((bounded+0.05)*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        MFNativeApplicationRouter *self=weakSelf;
+        if(!self||self.functionExpectations[target]!=expiry)return;
+        [self.functionExpectations removeObjectForKey:target];
+        void (^unused)(BOOL)=self.functionDeliveries[target];
+        [self.functionDeliveries removeObjectForKey:target];
+        if(unused)unused(NO);
+    });
+}
+- (void)finishFunction:(MFNativeApplicationTransaction *)t accepted:(BOOL)accepted {
+    void (^delivered)(BOOL)=t.delivered;t.delivered=nil;
+    if(delivered)delivered(accepted);
 }
 - (void)log:(NSString *)stage transaction:(MFNativeApplicationTransaction *)t reason:(NSString *)reason {
     NSLog(@"[MeiFlow] native-app-route stage=%@ transaction=%@ source=%@ target=%@ reason=%@",
@@ -162,6 +189,7 @@ static NSString *MFNativeTarget(id context) {
         userInfo:@{NSLocalizedDescriptionKey:reason ?: @"Window request cancelled"}];
     ((void(*)(id,SEL,id))objc_msgSend)(t.context,NSSelectorFromString(@"sendActivationResultError:"),error);
     [self log:@"failed" transaction:t reason:reason];t.execute=nil;
+    [self finishFunction:t accepted:NO];
 }
 - (void)windowResult:(NSDictionary *)result transaction:(MFNativeApplicationTransaction *)t {
     if(!t||t.finished||self.pending[t.identifier]!=t)return;
@@ -195,6 +223,7 @@ static NSString *MFNativeTarget(id context) {
         ((void(*)(id,SEL,id))objc_msgSend)(t.context,NSSelectorFromString(@"sendActivationResultError:"),error);
     }
     [self log:@"native-action-issued" transaction:t reason:accepted?@"system-accepted":@"system-rejected"];
+    [self finishFunction:t accepted:accepted];
     if(!accepted) {
         NSError *error=[NSError errorWithDomain:@"com.xcode.meiflow.native-open" code:3 userInfo:nil];
         ((void(*)(id,SEL,id))objc_msgSend)(t.context,NSSelectorFromString(@"sendActivationResultError:"),error);
@@ -261,10 +290,15 @@ static NSString *MFNativeTarget(id context) {
        (!functionOpen&&![self.host acceptsNativeApplicationSource:source target:target])||
        !MFNativeMethod(context,@"setBackground:",YES)||!MFNativeMethod(context,@"setAnimationDisabled:",YES)||
        !MFNativeMethod(context,@"sendActivationResultError:",NO))return NO;
-    if(functionOpen)[self.functionExpectations removeObjectForKey:target];
+    void (^functionDelivered)(BOOL)=nil;
+    if(functionOpen) {
+        [self.functionExpectations removeObjectForKey:target];
+        functionDelivered=self.functionDeliveries[target];[self.functionDeliveries removeObjectForKey:target];
+    }
     MFNativeApplicationTransaction *t=[MFNativeApplicationTransaction new];
     t.identifier=NSUUID.UUID.UUIDString;t.request=request;t.context=context;t.entity=MFNativeApplicationTargetEntity(context);
     t.source=functionOpen?@"com.apple.springboard":source;t.target=target;t.execute=execute;t.functionOpen=functionOpen;
+    t.delivered=functionDelivered;
     t.sourceState=functionOpen?nil:[self.host nativeRoutingStateForBundleIdentifier:source];
     t.sourceCandidates=functionOpen?@[]:(t.sourceState?@[t.sourceState]:[self.host nativeRoutingSourceCandidates]);
     NSDictionary *targetState=[self.host nativeRoutingStateForBundleIdentifier:target];

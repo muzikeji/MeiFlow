@@ -17,6 +17,7 @@
 #import "MFPassThroughWindow.h"
 #import "MFFullscreenShrinkGestureRecognizer.h"
 #import "MFSmallWindowAppCatalog.h"
+#import "MFSmallWindowFunctionAppearance.h"
 #import "MFSmallWindowDisplayCoordinateMapper.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInteractionGeometry.h"
@@ -1124,7 +1125,7 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
     } else {
         button = [UIButton buttonWithType:UIButtonTypeCustom];
         button.bounds = CGRectMake(0.0, 0.0, size, size);
-        button.backgroundColor = UIColor.systemBlueColor;
+        button.backgroundColor = MFSmallWindowFunctionTintColor(item.functionIdentifier);
         button.layer.cornerRadius = size * 0.5;
         button.layer.shadowColor = UIColor.blackColor.CGColor;
         button.layer.shadowOpacity = 0.22;
@@ -2151,8 +2152,33 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
     // The router opens the App in a Lightweight window and hands it the URL
     // there (like an App-to-App open); without the router the system opens
     // it fullscreen as before.
-    BOOL smallWindow = [MFExternalApplicationDiagnostics
-        expectFunctionOpenForTarget:spec.targetBundleIdentifier];
+    BOOL smallWindow = NO;
+    NSString *shortcutNotice = spec.inAppShortcutNotificationName;
+    if (shortcutNotice.length > 0) {
+        // No URL reaches this page: the URL only opens the App; once it landed
+        // in the window, ask the App to run its own quick action there.
+        __weak typeof(self) weakSelf = self;
+        smallWindow = [MFExternalApplicationDiagnostics
+            expectFunctionOpenForTarget:spec.targetBundleIdentifier
+                              delivered:^(BOOL accepted) {
+            __strong typeof(weakSelf) self = weakSelf;
+            [self emitInteractionEvent:@"launcher-function-shortcut-requested"
+                               details:@{
+                @"functionIdentifier": functionIdentifier,
+                @"openDelivered": @(accepted)
+            }];
+            if (!accepted) return;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                CFNotificationCenterPostNotification(
+                    CFNotificationCenterGetDarwinNotifyCenter(),
+                    (__bridge CFStringRef)shortcutNotice, NULL, NULL, true);
+            });
+        }];
+    } else {
+        smallWindow = [MFExternalApplicationDiagnostics
+            expectFunctionOpenForTarget:spec.targetBundleIdentifier];
+    }
     [self emitInteractionEvent:@"launcher-function-committed"
                        details:@{
         @"functionIdentifier": functionIdentifier,
