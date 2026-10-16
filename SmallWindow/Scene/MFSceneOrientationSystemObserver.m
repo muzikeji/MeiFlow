@@ -176,7 +176,7 @@ static void MFSystemOrientationObserve(id delegate, id scene, NSString *event, N
         record[@"sequence"] = @(++MFSystemOrientationEmitted);
         NSData *data = [NSJSONSerialization dataWithJSONObject:record options:NSJSONWritingSortedKeys error:nil];
         NSString *json = data == nil ? @"" : [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-        NSLog(@"[MeiFlow] small-window evidence stage=system-orientation-facts-v286 facts=%@ readOnly=1 argumentsMutated=0 completionInferred=0", json);
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=system-orientation-facts-v286 facts=%@ readOnly=1 argumentsMutated=0 completionInferred=0", json);
     } @catch (__unused NSException *exception) {
         // An evidence read must not change the outcome of the native callback.
     } @finally {
@@ -249,7 +249,7 @@ void MFSceneOrientationSystemObserverStart(void) {
         }
         contract[@"installed"] = @(safe && *routes[i].original != NULL);
         contracts[NSStringFromSelector(selector)] = contract;
-        NSLog(@"[MeiFlow] small-window evidence stage=system-orientation-hook-v286 class=%s selector=%s installed=%@ types=%@ originalImage=%@ originalIMP=%@ readOnly=1",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=system-orientation-hook-v286 class=%s selector=%s installed=%@ types=%@ originalImage=%@ originalIMP=%@ readOnly=1",
               routes[i].className, routes[i].selector, contract[@"installed"],
               contract[@"types"] ?: @"", contract[@"image"] ?: @"", contract[@"implementation"] ?: @"");
     }

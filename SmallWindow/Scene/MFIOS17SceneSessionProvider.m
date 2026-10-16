@@ -304,7 +304,7 @@ static void MFSceneSessionLogNativeScenePlan(
         (targetAspect == MFSmallWindowOrientationAspectPortrait ||
          targetAspect == MFSmallWindowOrientationAspectLandscape);
     BOOL crossAspect = targetResolved && targetAspect != currentAspect;
-    NSLog(@"[MeiFlow] small-window evidence stage=native-scene-plan-v129 bundle=%@ acquisition=%@ targetResolved=%d targetAspect=%@ currentOrientationResolved=%d currentOrientation=%ld currentAspect=%@ currentBounds=%.3fx%.3f crossAspect=%d requiresSystemWorkspaceBootstrap=0 directNativeScene=1 clientSurfaceRotationApplied=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-scene-plan-v129 bundle=%@ acquisition=%@ targetResolved=%d targetAspect=%@ currentOrientationResolved=%d currentOrientation=%ld currentAspect=%@ currentBounds=%.3fx%.3f crossAspect=%d requiresSystemWorkspaceBootstrap=0 directNativeScene=1 clientSurfaceRotationApplied=0 businessMutation=0",
           bundleIdentifier ?: @"",
           acquisitionMode ?: @"unknown",
           targetResolved,
@@ -479,7 +479,7 @@ static void MFSceneSessionLogLayerContextLifecycleV152(
             }
         }
     }
-    NSLog(@"[MeiFlow] small-window evidence stage=scene-layer-context-lifecycle-v152 bundle=%@ point=%@ scene=%@ sceneClass=%@ sceneValues=%@ settingsClass=%@ settingsValues=%@ layerManager=%@ layerManagerClass=%@ layersClass=%@ observedLayerCount=%lu capturedLayerCount=%lu layers=%@ readOnly=1 zeroArgumentGettersOnly=1 targetFactoryInvoked=0 layerTargetConstructed=0 createForLayerTargetInvoked=0 sceneMutationInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=scene-layer-context-lifecycle-v152 bundle=%@ point=%@ scene=%@ sceneClass=%@ sceneValues=%@ settingsClass=%@ settingsValues=%@ layerManager=%@ layerManagerClass=%@ layersClass=%@ observedLayerCount=%lu capturedLayerCount=%lu layers=%@ readOnly=1 zeroArgumentGettersOnly=1 targetFactoryInvoked=0 layerTargetConstructed=0 createForLayerTargetInvoked=0 sceneMutationInvoked=0 businessMutation=0",
           bundleIdentifier ?: @"",
           stage ?: @"",
           MFSceneSessionRuntimeObjectToken(scene),
@@ -893,7 +893,7 @@ static void MFSceneSessionLogGeometryAuthoritiesV137(
                 geometry[@"parameterSettingsGeometry"] : @{}) :
             MFSceneSessionSettingsGeometrySnapshot(
                 transactionParameterSettings);
-    NSLog(@"[MeiFlow] small-window evidence stage=geometry-authority-frames-v137 bundle=%@ point=%@ serverFrameReadable=%d serverFrame=%@ clientFrameReadable=%d clientFrame=%@ parameterFrameReadable=%d parameterFrame=%@ hostBounds=%@ layer=%@ readOnly=1 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=geometry-authority-frames-v137 bundle=%@ point=%@ serverFrameReadable=%d serverFrame=%@ clientFrameReadable=%d clientFrame=%@ parameterFrameReadable=%d parameterFrame=%@ hostBounds=%@ layer=%@ readOnly=1 businessMutation=0",
           bundleIdentifier ?: @"",
           stage ?: @"",
           [server[@"frameReadable"] boolValue],
@@ -904,7 +904,7 @@ static void MFSceneSessionLogGeometryAuthoritiesV137(
           parameter[@"frame"] ?: @"",
           hostView == nil ? @"" : NSStringFromCGRect(hostView.bounds),
           geometry[@"layerContextSignature"] ?: @"");
-    NSLog(@"[MeiFlow] small-window evidence stage=geometry-authority-orientation-v137 bundle=%@ point=%@ serverOrientationReadable=%d serverOrientation=%ld clientOrientationReadable=%d clientOrientation=%ld parameterOrientationReadable=%d parameterOrientation=%ld serverDisplay=%@ clientDisplay=%@ parameterDisplay=%@ serverMap=%@ clientMap=%@ parameterMap=%@ serverAngleReadable=%d serverAngle=%.3f clientAngleReadable=%d clientAngle=%.3f parameterAngleReadable=%d parameterAngle=%.3f readOnly=1",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=geometry-authority-orientation-v137 bundle=%@ point=%@ serverOrientationReadable=%d serverOrientation=%ld clientOrientationReadable=%d clientOrientation=%ld parameterOrientationReadable=%d parameterOrientation=%ld serverDisplay=%@ clientDisplay=%@ parameterDisplay=%@ serverMap=%@ clientMap=%@ parameterMap=%@ serverAngleReadable=%d serverAngle=%.3f clientAngleReadable=%d clientAngle=%.3f parameterAngleReadable=%d parameterAngle=%.3f readOnly=1",
           bundleIdentifier ?: @"",
           stage ?: @"",
           [server[@"interfaceOrientationReadable"] boolValue],
@@ -925,7 +925,7 @@ static void MFSceneSessionLogGeometryAuthoritiesV137(
           [client[@"angle"] doubleValue],
           [parameter[@"angleReadable"] boolValue],
           [parameter[@"angle"] doubleValue]);
-    NSLog(@"[MeiFlow] small-window evidence stage=geometry-authority-abi-v137 bundle=%@ point=%@ serverFrameTypes=%@ serverOrientationTypes=%@ serverDisplayTypes=%@ serverMapTypes=%@ serverAngleTypes=%@ clientFrameTypes=%@ clientOrientationTypes=%@ parameterFrameTypes=%@ parameterOrientationTypes=%@ mutationSelectorCalled=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=geometry-authority-abi-v137 bundle=%@ point=%@ serverFrameTypes=%@ serverOrientationTypes=%@ serverDisplayTypes=%@ serverMapTypes=%@ serverAngleTypes=%@ clientFrameTypes=%@ clientOrientationTypes=%@ parameterFrameTypes=%@ parameterOrientationTypes=%@ mutationSelectorCalled=0",
           bundleIdentifier ?: @"",
           stage ?: @"",
           server[@"frameTypes"] ?: @"",
@@ -1009,7 +1009,7 @@ static void MFSceneSessionLogTransitionSurfaceEvidenceV139(
         MFSceneSessionReadableEntry(entityValues, @"layoutRole");
     NSDictionary<NSString *, id> *entityContentOrientation =
         MFSceneSessionReadableEntry(entityValues, @"contentOrientation");
-    NSLog(@"[MeiFlow] small-window evidence stage=transition-actions-v139 bundle=%@ point=%@ transitionClass=%@ actionsClass=%@ actionsCount=%lu lifecycleReadable=%d lifecycleValue=%@ animationClass=%@ applicationContextClass=%@ contextOrientationReadable=%d contextOrientation=%@ readOnly=1 candidateInvoked=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=transition-actions-v139 bundle=%@ point=%@ transitionClass=%@ actionsClass=%@ actionsCount=%lu lifecycleReadable=%d lifecycleValue=%@ animationClass=%@ applicationContextClass=%@ contextOrientationReadable=%d contextOrientation=%@ readOnly=1 candidateInvoked=0",
           bundleIdentifier ?: @"",
           stage ?: @"",
           MFSceneSessionRuntimeClassName(sceneTransitionContext),
@@ -1022,7 +1022,7 @@ static void MFSceneSessionLogTransitionSurfaceEvidenceV139(
           MFSceneSessionRuntimeClassName(applicationContext),
           [contextOrientation[@"available"] boolValue],
           contextOrientation[@"value"] ?: @"");
-    NSLog(@"[MeiFlow] small-window evidence stage=transition-layout-v139 bundle=%@ point=%@ layoutStateClass=%@ previousLayoutStateClass=%@ layoutOrientationReadable=%d layoutOrientation=%@ primaryOrientationReadable=%d primaryOrientation=%@ spaceReadable=%d space=%@ layoutAttributesClass=%@ layoutAttributesCount=%lu entityClass=%@ entityRole=%@ entityContentOrientation=%@ readOnly=1",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=transition-layout-v139 bundle=%@ point=%@ layoutStateClass=%@ previousLayoutStateClass=%@ layoutOrientationReadable=%d layoutOrientation=%@ primaryOrientationReadable=%d primaryOrientation=%@ spaceReadable=%d space=%@ layoutAttributesClass=%@ layoutAttributesCount=%lu entityClass=%@ entityRole=%@ entityContentOrientation=%@ readOnly=1",
           bundleIdentifier ?: @"",
           stage ?: @"",
           MFSceneSessionRuntimeClassName(layoutState),
@@ -1248,7 +1248,7 @@ static void MFSceneSessionLogContextHostContractV151(
         layerPresentationOverrides = nil;
         defaultPresentationContext = nil;
     }
-    NSLog(@"[MeiFlow] small-window evidence stage=presentation-context-host-contract-v151 bundle=%@ scene=%@ phase=%@ contextClass=%@ values=%@ hostTransformer=%@ hostTransformerClass=%@ layerPresentationOverrides=%@ layerPresentationOverridesClass=%@ defaultPresentationContext=%@ defaultPresentationContextClass=%@ readOnly=1 zeroArgumentGettersOnly=1 hostTransformerSetterInvoked=0 layerOverrideBlockInvoked=0 createForLayerTargetInvoked=0 geometrySetterInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=presentation-context-host-contract-v151 bundle=%@ scene=%@ phase=%@ contextClass=%@ values=%@ hostTransformer=%@ hostTransformerClass=%@ layerPresentationOverrides=%@ layerPresentationOverridesClass=%@ defaultPresentationContext=%@ defaultPresentationContextClass=%@ readOnly=1 zeroArgumentGettersOnly=1 hostTransformerSetterInvoked=0 layerOverrideBlockInvoked=0 createForLayerTargetInvoked=0 geometrySetterInvoked=0 businessMutation=0",
           bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
           phase ?: @"",
@@ -1352,7 +1352,7 @@ static void MFSceneSessionLogPresenterLayerContractV151(
         }
     }
     Class managerClass = [presentationManager class];
-    NSLog(@"[MeiFlow] small-window evidence stage=presentation-layer-target-contract-v151 bundle=%@ scene=%@ managerClass=%@ presenterClass=%@ presentationViewClass=%@ rootLayerClass=%@ firstLayerHostClass=%@ createForLayerTargetTypes=%@ createForLayerTargetPriorityTypes=%@ readOnly=1 zeroArgumentGettersOnly=1 hostTransformerSetterInvoked=0 layerOverrideBlockInvoked=0 createForLayerTargetInvoked=0 presentationViewFrameMutated=0 clientOrientationMutated=0 hostRevealed=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=presentation-layer-target-contract-v151 bundle=%@ scene=%@ managerClass=%@ presenterClass=%@ presentationViewClass=%@ rootLayerClass=%@ firstLayerHostClass=%@ createForLayerTargetTypes=%@ createForLayerTargetPriorityTypes=%@ readOnly=1 zeroArgumentGettersOnly=1 hostTransformerSetterInvoked=0 layerOverrideBlockInvoked=0 createForLayerTargetInvoked=0 presentationViewFrameMutated=0 clientOrientationMutated=0 hostRevealed=0 businessMutation=0",
           bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
           MFSceneSessionRuntimeClassName(presentationManager),
@@ -1386,7 +1386,7 @@ MFSceneSessionLogSceneViewControllerABIV147(
              depth += 1, current = class_getSuperclass(current)) {
             [hierarchy addObject:NSStringFromClass(current) ?: @""];
         }
-        NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-key-abi-v147 bundle=%@ scene=%@ className=%@ classPresent=%d hierarchy=%@ initDeviceTypes=%@ initSceneViewTypes=%@ sceneViewTypes=%@ setSceneViewTypes=%@ applicationSceneViewTypes=%@ setApplicationSceneViewTypes=%@ sceneHandleTypes=%@ setSceneHandleTypes=%@ applicationSceneHandleTypes=%@ viewTypes=%@ loadViewTypes=%@ invalidateTypes=%@ readOnly=1",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-key-abi-v147 bundle=%@ scene=%@ className=%@ classPresent=%d hierarchy=%@ initDeviceTypes=%@ initSceneViewTypes=%@ sceneViewTypes=%@ setSceneViewTypes=%@ applicationSceneViewTypes=%@ setApplicationSceneViewTypes=%@ sceneHandleTypes=%@ setSceneHandleTypes=%@ applicationSceneHandleTypes=%@ viewTypes=%@ loadViewTypes=%@ invalidateTypes=%@ readOnly=1",
               bundleIdentifier ?: @"",
               sceneIdentifier ?: @"",
               className,
@@ -1410,7 +1410,7 @@ MFSceneSessionLogSceneViewControllerABIV147(
               MFSceneSessionRuntimeMethodTypes(candidate, NO, @"view"),
               MFSceneSessionRuntimeMethodTypes(candidate, NO, @"loadView"),
               MFSceneSessionRuntimeMethodTypes(candidate, NO, @"invalidate"));
-        NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-methods-v147 bundle=%@ className=%@ instanceMethods=%@ classMethods=%@ ivars=%@ readOnly=1",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-methods-v147 bundle=%@ className=%@ instanceMethods=%@ classMethods=%@ ivars=%@ readOnly=1",
               bundleIdentifier ?: @"",
               className,
               MFSceneSessionFilteredMethodsV145(candidate, NO),
@@ -1429,7 +1429,7 @@ static void MFSceneSessionLogPresentationManagerHandoffABIV148(
         scene, @"uiPresentationManager", @"@16@0:8"
     );
     Class managerClass = [presentationManager class];
-    NSLog(@"[MeiFlow] small-window evidence stage=presentation-manager-handoff-abi-v148 bundle=%@ scene=%@ sceneClass=%@ sceneHandleClass=%@ managerPresent=%d managerClass=%@ uiPresentationManagerTypes=%@ createPresenterTypes=%@ presentersTypes=%@ presentationSceneTypes=%@ sceneTypes=%@ ownerTypes=%@ activePresenterTypes=%@ invalidateTypes=%@ readOnly=1 createPresenterInvoked=0 ownerSetterInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=presentation-manager-handoff-abi-v148 bundle=%@ scene=%@ sceneClass=%@ sceneHandleClass=%@ managerPresent=%d managerClass=%@ uiPresentationManagerTypes=%@ createPresenterTypes=%@ presentersTypes=%@ presentationSceneTypes=%@ sceneTypes=%@ ownerTypes=%@ activePresenterTypes=%@ invalidateTypes=%@ readOnly=1 createPresenterInvoked=0 ownerSetterInvoked=0 businessMutation=0",
           bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
           MFSceneSessionRuntimeClassName(scene),
@@ -1449,7 +1449,7 @@ static void MFSceneSessionLogPresentationManagerHandoffABIV148(
           MFSceneSessionRuntimeMethodTypes(
               managerClass, NO, @"activePresenter"),
           MFSceneSessionRuntimeMethodTypes(managerClass, NO, @"invalidate"));
-    NSLog(@"[MeiFlow] small-window evidence stage=presentation-manager-handoff-methods-v148 bundle=%@ managerClass=%@ instanceMethods=%@ ivars=%@ readOnly=1 candidateInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=presentation-manager-handoff-methods-v148 bundle=%@ managerClass=%@ instanceMethods=%@ ivars=%@ readOnly=1 candidateInvoked=0 businessMutation=0",
           bundleIdentifier ?: @"",
           MFSceneSessionRuntimeClassName(presentationManager),
           MFSceneSessionFilteredMethodsV145(managerClass, NO),
@@ -1565,7 +1565,7 @@ static void MFSceneSessionLogPresentationContextV149(
     id sceneViewController = MFSceneSessionRuntimeObjectGetter(
         context, @"sceneViewController"
     );
-    NSLog(@"[MeiFlow] small-window evidence stage=presentation-context-known-v149 bundle=%@ scene=%@ phase=%@ contextPresent=%d contextClass=%@ knownTypes=%@ contentReferenceSize=%@ referenceSize=%@ preferredContentSize=%@ size=%@ frame=%@ bounds=%@ appearanceReadable=%d appearance=%ld interfaceReadable=%d interface=%ld contentReadable=%d content=%ld containerReadable=%d container=%ld displayClass=%@ sceneClass=%@ presentationViewClass=%@ viewControllerClass=%@ sceneViewControllerClass=%@ contextMutationScope=%@ readOnly=1 newGeometrySetterInvoked=0 ownerSetterInvoked=0 presentationViewFrameMutated=0 clientOrientationMutated=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=presentation-context-known-v149 bundle=%@ scene=%@ phase=%@ contextPresent=%d contextClass=%@ knownTypes=%@ contentReferenceSize=%@ referenceSize=%@ preferredContentSize=%@ size=%@ frame=%@ bounds=%@ appearanceReadable=%d appearance=%ld interfaceReadable=%d interface=%ld contentReadable=%d content=%ld containerReadable=%d container=%ld displayClass=%@ sceneClass=%@ presentationViewClass=%@ viewControllerClass=%@ sceneViewControllerClass=%@ contextMutationScope=%@ readOnly=1 newGeometrySetterInvoked=0 ownerSetterInvoked=0 presentationViewFrameMutated=0 clientOrientationMutated=0",
           bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
           phase ?: @"",
@@ -1594,7 +1594,7 @@ static void MFSceneSessionLogPresentationContextV149(
           MFSceneSessionRuntimeClassName(viewController),
           MFSceneSessionRuntimeClassName(sceneViewController),
           contextMutationScope ?: @"none-read-only");
-    NSLog(@"[MeiFlow] small-window evidence stage=presentation-context-methods-v149 bundle=%@ scene=%@ phase=%@ contextClass=%@ instanceMethods=%@ ivars=%@ readOnly=1 newContextSetterInvoked=0 ownerSetterInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=presentation-context-methods-v149 bundle=%@ scene=%@ phase=%@ contextClass=%@ instanceMethods=%@ ivars=%@ readOnly=1 newContextSetterInvoked=0 ownerSetterInvoked=0 businessMutation=0",
           bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
           phase ?: @"",
@@ -2399,7 +2399,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
         self.phase = MFHostedSceneSessionPhaseReady;
         [self captureLifecycleSnapshotWithStage:
             @"opening-native-presenter-refresh-completed"];
-        NSLog(@"[MeiFlow] small-window evidence stage=opening-refresh-result-v120 bundle=%@ sameScene=1 sameHandle=1 sameApplication=1 sameClientProcess=1 oldPresenter=%@ replacementPresenter=%@ oldHost=%@ replacementHost=%@ oldHostBounds=%@ replacementHostBounds=%@ systemBackgroundMutation=0 businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=opening-refresh-result-v120 bundle=%@ sameScene=1 sameHandle=1 sameApplication=1 sameClientProcess=1 oldPresenter=%@ replacementPresenter=%@ oldHost=%@ replacementHost=%@ oldHostBounds=%@ replacementHostBounds=%@ systemBackgroundMutation=0 businessMutation=0",
               self.bundleIdentifier ?: @"",
               MFSceneSessionRuntimeObjectToken(oldPresenter),
               MFSceneSessionRuntimeObjectToken(replacementPresenter),
@@ -2899,7 +2899,7 @@ MFSceneSessionCreateControllerOwnedHostView(
             controllerClass, NO, @"_sceneView", @"@16@0:8") &&
         MFSceneSessionRuntimeHasExactMethod(
             controllerClass, NO, @"invalidate", @"v16@0:8");
-    NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-dual-canvas-input-v147 scene=%@ controllerClass=%@ handleClass=%@ referenceSize=%@ contentOrientation=%ld containerOrientation=%ld inputValid=%d initTypes=%@ geometryTypes=%@ handleTypes=%@ viewTypes=%@ ownedSceneViewTypes=%@ invalidateTypes=%@ createsSecondScene=0 clientSurfaceRotationApplied=0 hostRequesterNil=0 instanceCreated=0 candidateInvoked=0 evidenceOnly=1",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-dual-canvas-input-v147 scene=%@ controllerClass=%@ handleClass=%@ referenceSize=%@ contentOrientation=%ld containerOrientation=%ld inputValid=%d initTypes=%@ geometryTypes=%@ handleTypes=%@ viewTypes=%@ ownedSceneViewTypes=%@ invalidateTypes=%@ createsSecondScene=0 clientSurfaceRotationApplied=0 hostRequesterNil=0 instanceCreated=0 candidateInvoked=0 evidenceOnly=1",
           sceneIdentifier ?: @"",
           NSStringFromClass(controllerClass) ?: @"",
           MFSceneSessionRuntimeClassName(sceneHandle),
@@ -3028,7 +3028,7 @@ MFSceneSessionCreateControllerOwnedHostView(
             ownedContentGeometryExact &&
             ownedSceneViewBelongsToController &&
             controllerRootUnattached;
-        NSLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-dual-canvas-result-v147 scene=%@ admitted=%d controllerClass=%@ controllerHandleExact=%d controllerViewClass=%@ controllerViewFrame=%@ controllerViewBounds=%@ controllerViewCenter=%@ controllerViewTransform=%@ controllerRootMatchesContainerAspect=%d controllerRootUnattached=%d ownedSceneViewClass=%@ ownedSceneViewFrame=%@ ownedSceneViewBounds=%@ ownedSceneViewCenter=%@ ownedSceneViewTransform=%@ ownedContentGeometryExact=%d ownedSceneViewBelongsToController=%d ownedSceneViewHandleExact=%d handleSceneExact=%d geometryMutationInvoked=1 hostRequesterNil=0 instanceCreated=1 candidateInvoked=1 controllerRetained=1 controllerInvalidated=0 hostAttached=0 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0 evidenceOnly=1",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-dual-canvas-result-v147 scene=%@ admitted=%d controllerClass=%@ controllerHandleExact=%d controllerViewClass=%@ controllerViewFrame=%@ controllerViewBounds=%@ controllerViewCenter=%@ controllerViewTransform=%@ controllerRootMatchesContainerAspect=%d controllerRootUnattached=%d ownedSceneViewClass=%@ ownedSceneViewFrame=%@ ownedSceneViewBounds=%@ ownedSceneViewCenter=%@ ownedSceneViewTransform=%@ ownedContentGeometryExact=%d ownedSceneViewBelongsToController=%d ownedSceneViewHandleExact=%d handleSceneExact=%d geometryMutationInvoked=1 hostRequesterNil=0 instanceCreated=1 candidateInvoked=1 controllerRetained=1 controllerInvalidated=0 hostAttached=0 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0 evidenceOnly=1",
               sceneIdentifier ?: @"",
               admitted,
               MFSceneSessionRuntimeClassName(sceneViewController),
@@ -3242,7 +3242,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
             @"defaultPresentationContext",
             @"@16@0:8"
         );
-        NSLog(@"[MeiFlow] small-window evidence stage=presentation-manager-default-context-v150 bundle=%@ scene=%@ crossOrientationPresentation=%d managerClass=%@ getterTypes=%@ contextPresent=%d contextClass=%@ readOnly=1 managerCreatePresenterInvoked=0 controllerOwnedHostInvoked=0 fallbackToControllerAllowed=0 businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=presentation-manager-default-context-v150 bundle=%@ scene=%@ crossOrientationPresentation=%d managerClass=%@ getterTypes=%@ contextPresent=%d contextClass=%@ readOnly=1 managerCreatePresenterInvoked=0 controllerOwnedHostInvoked=0 fallbackToControllerAllowed=0 businessMutation=0",
               bundleIdentifier ?: @"",
               sceneIdentifier ?: @"",
               crossOrientationPresentation,
@@ -3259,7 +3259,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
             @"manager-default-before-create",
             @"none-read-only"
         );
-        NSLog(@"[MeiFlow] small-window evidence stage=presentation-manager-route-v150 bundle=%@ scene=%@ crossOrientationPresentation=%d managerClass=%@ createPresenterTypes=%@ managerCreatePresenterInvoked=0 controllerOwnedHostInvoked=0 fallbackToControllerAllowed=0 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=presentation-manager-route-v150 bundle=%@ scene=%@ crossOrientationPresentation=%d managerClass=%@ createPresenterTypes=%@ managerCreatePresenterInvoked=0 controllerOwnedHostInvoked=0 fallbackToControllerAllowed=0 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0",
               bundleIdentifier ?: @"",
               sceneIdentifier ?: @"",
               crossOrientationPresentation,
@@ -3274,7 +3274,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
             NSSelectorFromString(@"createPresenterWithIdentifier:"),
             sceneIdentifier
         );
-        NSLog(@"[MeiFlow] small-window evidence stage=presentation-manager-create-result-v150 bundle=%@ scene=%@ crossOrientationPresentation=%d managerClass=%@ presenterPresent=%d presenterClass=%@ managerCreatePresenterInvoked=1 controllerOwnedHostInvoked=0 fallbackToControllerAllowed=0 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=presentation-manager-create-result-v150 bundle=%@ scene=%@ crossOrientationPresentation=%d managerClass=%@ presenterPresent=%d presenterClass=%@ managerCreatePresenterInvoked=1 controllerOwnedHostInvoked=0 fallbackToControllerAllowed=0 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0",
               bundleIdentifier ?: @"",
               sceneIdentifier ?: @"",
               crossOrientationPresentation,
@@ -3382,7 +3382,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
             presenter,
             presentationView
         );
-        NSLog(@"[MeiFlow] small-window evidence stage=native-cross-orientation-manager-result-v140 bundle=%@ scene=%@ requested=%d managerClass=%@ presenterClass=%@ hostClass=%@ hostBounds=%@ referenceSize=%@ contentOrientation=%ld containerOrientation=%ld exactCreatePresenterABI=1 managerCreatePresenterInvoked=1 controllerOwnedHostInvoked=0 fallbackToControllerAllowed=0 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-cross-orientation-manager-result-v140 bundle=%@ scene=%@ requested=%d managerClass=%@ presenterClass=%@ hostClass=%@ hostBounds=%@ referenceSize=%@ contentOrientation=%ld containerOrientation=%ld exactCreatePresenterABI=1 managerCreatePresenterInvoked=1 controllerOwnedHostInvoked=0 fallbackToControllerAllowed=0 hostRevealed=0 createsSecondScene=0 clientSurfaceRotationApplied=0",
               bundleIdentifier ?: @"",
               sceneIdentifier ?: @"",
               crossOrientationPresentation,
@@ -6382,7 +6382,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
                 [currentGeometry[@"layerContextSignature"]
                     isKindOfClass:NSString.class] ?
                     currentGeometry[@"layerContextSignature"] : @"";
-            NSLog(@"[MeiFlow] small-window evidence stage=exact-owner-transaction-input-v135 bundle=%@ accepted=%d targetFrame=%@ currentSceneFrame=%@ parameterSettings=%@ parameterFrame=%@ parameterFrameMatch=%d parameterDisplayGetterMatch=%d parameterDisplayMutationVerified=%d scene=%@ handle=%@ process=%@ exactIdentity=%d usesSceneMutableSettings=0 usesFBUpdateSceneTransaction=1 createsSecondScene=0 clientSurfaceRotationApplied=0",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=exact-owner-transaction-input-v135 bundle=%@ accepted=%d targetFrame=%@ currentSceneFrame=%@ parameterSettings=%@ parameterFrame=%@ parameterFrameMatch=%d parameterDisplayGetterMatch=%d parameterDisplayMutationVerified=%d scene=%@ handle=%@ process=%@ exactIdentity=%d usesSceneMutableSettings=0 usesFBUpdateSceneTransaction=1 createsSecondScene=0 clientSurfaceRotationApplied=0",
                   self.activeRequest.bundleIdentifier ?: @"",
                   inputContractComplete,
                   NSStringFromCGRect(targetFrame),
@@ -6585,7 +6585,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             @"targetFrameReady": @(geometryReady),
             @"layerContextChanged": @(layerContextChanged)
         }];
-        NSLog(@"[MeiFlow] small-window evidence stage=exact-owner-transaction-completion-v135 bundle=%@ scene=%@ targetFrame=%@ sceneFrame=%@ frameMatch=%d initialLayer=%@ currentLayer=%@ layerContextChanged=%d sameScene=1 sameProcess=1",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=exact-owner-transaction-completion-v135 bundle=%@ scene=%@ targetFrame=%@ sceneFrame=%@ frameMatch=%d initialLayer=%@ currentLayer=%@ layerContextChanged=%d sameScene=1 sameProcess=1",
               self.activeRequest.bundleIdentifier ?: @"",
               sceneIdentifier ?: @"",
               NSStringFromCGRect(self.exactHotReuseTargetFrame),
@@ -6703,7 +6703,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             @"layerContextChanged": @(layerContextChanged),
             @"allowsPresenterBeforeLayer": @YES
         }];
-        NSLog(@"[MeiFlow] small-window evidence stage=exact-owner-lifecycle-ready-v135 bundle=%@ targetFrame=%@ sceneFrame=%@ frameMatch=1 initialLayer=%@ currentLayer=%@ layerContextChanged=%d poll=%lu",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=exact-owner-lifecycle-ready-v135 bundle=%@ targetFrame=%@ sceneFrame=%@ frameMatch=1 initialLayer=%@ currentLayer=%@ layerContextChanged=%d poll=%lu",
               self.activeRequest.bundleIdentifier ?: @"",
               NSStringFromCGRect(self.exactHotReuseTargetFrame),
               geometry[@"frame"] ?: @"",
@@ -7183,7 +7183,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             postPresenterGeometry, self.exactHotReuseTargetFrame);
     BOOL requiresOpeningPresenterRefresh = sceneFrameStillReady &&
         !hostFrameReady;
-    NSLog(@"[MeiFlow] small-window evidence stage=exact-presenter-host-staged-v135 bundle=%@ scene=%@ targetFrame=%@ sceneFrame=%@ hostBounds=%@ sceneFrameMatch=%d hostFrameMatch=%d requiresOpeningPresenterRefresh=%d layer=%@ hostRevealed=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=exact-presenter-host-staged-v135 bundle=%@ scene=%@ targetFrame=%@ sceneFrame=%@ hostBounds=%@ sceneFrameMatch=%d hostFrameMatch=%d requiresOpeningPresenterRefresh=%d layer=%@ hostRevealed=0",
           self.activeRequest.bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
           NSStringFromCGRect(self.exactHotReuseTargetFrame),

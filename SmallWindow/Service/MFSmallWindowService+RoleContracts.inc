@@ -666,7 +666,7 @@
                                   requireSettled:NO
                                       diagnostics:&contractDiagnostics
                                              error:&registryError]) {
-        NSLog(@"[MeiFlow] small-window evidence stage=record-sync-contract-v121 bundle=%@ presentation=%@ registryValid=%d contextStable=%d identityStable=%d leaseStable=%d presenterStructureStable=%d presenterStable=%d inputContractSatisfied=%d surfaceBindingStable=%d liveSurfaceBinding=%d structuralBinding=%d objectStable=%d expectedCoordinator=%@ actualCoordinator=%@ expectedMode=%@ actualMode=%@ expectedInput=%@ actualInput=%@ hostRevealed=%d contextHostRevealed=%d recordTransition=%d contextTransition=%d surfaceOwner=%ld surfacePhase=%ld scene=%@ handle=%@ process=%@ registryError=%@ businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=record-sync-contract-v121 bundle=%@ presentation=%@ registryValid=%d contextStable=%d identityStable=%d leaseStable=%d presenterStructureStable=%d presenterStable=%d inputContractSatisfied=%d surfaceBindingStable=%d liveSurfaceBinding=%d structuralBinding=%d objectStable=%d expectedCoordinator=%@ actualCoordinator=%@ expectedMode=%@ actualMode=%@ expectedInput=%@ actualInput=%@ hostRevealed=%d contextHostRevealed=%d recordTransition=%d contextTransition=%d surfaceOwner=%ld surfacePhase=%ld scene=%@ handle=%@ process=%@ registryError=%@ businessMutation=0",
               record.bundleIdentifier ?: @"",
               MFSmallWindowPresentationName(presentation),
               [contractDiagnostics[@"registryValid"] boolValue],
@@ -924,7 +924,7 @@
     }
     NSDictionary<NSString *, id> *inputContract =
         [worker.context.presenter inputContractDiagnosticSnapshot] ?: @{};
-    NSLog(@"[MeiFlow] small-window evidence stage=input-contract-state-v129 bundle=%@ presentation=%@ contract=%@ satisfied=%d hostRevealed=%d hostInput=%d shellInput=%d clientSettling=%d miniTargetEmpty=%d miniOwner=%d edgeReady=%d edgeCenterHit=%d doubleTapArmed=%d doubleTapOutsideContent=%d whiteBarPhysicalEdge=%@ whiteBarGeometrySpace=%@ localDoubleTapFrame=%@ outsidePassThrough=%d outsideCandidates=%lu ownedInteractionCandidates=%lu outsideFailurePoint=%@ outsideFailureHit=%@ neverKey=%d switcherOccluded=%d switcherApplied=%d normalWindowDelivery=%d windowVisualContract=%d overlayHidden=%d overlayAlpha=%.3f overlayInput=%d doubleTapFrame=%@ contentFrame=%@ businessMutation=owned-interaction-sample-exclusion",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=input-contract-state-v129 bundle=%@ presentation=%@ contract=%@ satisfied=%d hostRevealed=%d hostInput=%d shellInput=%d clientSettling=%d miniTargetEmpty=%d miniOwner=%d edgeReady=%d edgeCenterHit=%d doubleTapArmed=%d doubleTapOutsideContent=%d whiteBarPhysicalEdge=%@ whiteBarGeometrySpace=%@ localDoubleTapFrame=%@ outsidePassThrough=%d outsideCandidates=%lu ownedInteractionCandidates=%lu outsideFailurePoint=%@ outsideFailureHit=%@ neverKey=%d switcherOccluded=%d switcherApplied=%d normalWindowDelivery=%d windowVisualContract=%d overlayHidden=%d overlayAlpha=%.3f overlayInput=%d doubleTapFrame=%@ contentFrame=%@ businessMutation=owned-interaction-sample-exclusion",
           record.bundleIdentifier ?: @"",
           MFSmallWindowPresentationName(committedPresentation),
           inputContract[@"contract"] ?: @"",
@@ -966,7 +966,7 @@
                  requireSettled:YES
                      diagnostics:&stableContract
                             error:&stableContractError]) {
-        NSLog(@"[MeiFlow] small-window evidence stage=floating-stable-contract-v121 contractRevision=183 bundle=%@ presentation=%@ registryValid=%d contextStable=%d identityStable=%d leaseStable=%d presenterStructureStable=%d presenterStable=%d inputContractSatisfied=%d displayWorkspaceStable=%d surfaceBindingStable=%d liveSurfaceBinding=%d structuralBinding=%d objectStable=%d recordTransition=%d contextTransition=%d surfaceOwner=%ld surfacePhase=%ld displayWorkspace=%@ error=%@ businessMutation=display-reflow-plus-input-reconciliation",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=floating-stable-contract-v121 contractRevision=183 bundle=%@ presentation=%@ registryValid=%d contextStable=%d identityStable=%d leaseStable=%d presenterStructureStable=%d presenterStable=%d inputContractSatisfied=%d displayWorkspaceStable=%d surfaceBindingStable=%d liveSurfaceBinding=%d structuralBinding=%d objectStable=%d recordTransition=%d contextTransition=%d surfaceOwner=%ld surfacePhase=%ld displayWorkspace=%@ error=%@ businessMutation=display-reflow-plus-input-reconciliation",
               record.bundleIdentifier ?: @"",
               MFSmallWindowPresentationName(committedPresentation),
               [stableContract[@"registryValid"] boolValue],
@@ -998,7 +998,7 @@
             @"floating-stable-contract-rejected"];
         return NO;
     }
-    NSLog(@"[MeiFlow] small-window evidence stage=floating-stable-contract-v121 contractRevision=183 bundle=%@ presentation=%@ committed=1 inputContractSatisfied=1 displayWorkspaceStable=1 liveSurfaceBinding=1 surfaceOwner=%ld surfacePhase=%ld displayWorkspace=%@ businessMutation=display-reflow-plus-input-reconciliation",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=floating-stable-contract-v121 contractRevision=183 bundle=%@ presentation=%@ committed=1 inputContractSatisfied=1 displayWorkspaceStable=1 liveSurfaceBinding=1 surfaceOwner=%ld surfacePhase=%ld displayWorkspace=%@ businessMutation=display-reflow-plus-input-reconciliation",
           record.bundleIdentifier ?: @"",
           MFSmallWindowPresentationName(committedPresentation),
           (long)worker.context.surfaceLease.owner,

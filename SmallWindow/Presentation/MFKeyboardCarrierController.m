@@ -6,6 +6,7 @@
 #import <objc/runtime.h>
 
 #import "Runtime/MFKeyboardStateBridge.h"
+#import "Runtime/MFVerboseLogging.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInteractionGeometry.h"
 #import "MFSmallWindowDisplayCoordinateMapper.h"
@@ -219,7 +220,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     self.displayTranslation = CGPointZero;
     self.trackingPriorityRegion = YES;
     self.acceptedTouchCount += 1;
-    NSLog(@"[MeiFlow] keyboard-carrier stage=system-top-touch-latched point=%@ windowClass=%@ coordinateRoute=%@",
+    MFVerboseLog(@"[MeiFlow] keyboard-carrier stage=system-top-touch-latched point=%@ windowClass=%@ coordinateRoute=%@",
           NSStringFromCGPoint(point),
           self.lastTouchWindowClass,
           self.lastCoordinateRoute);
@@ -659,7 +660,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
             strongSelf.candidateHostView = hostView;
             [strongSelf scheduleReconcileForReason:
                 @"system-reclaimed-reacquire"];
-            NSLog(@"[MeiFlow] keyboard-carrier stage=reacquire-scheduled attempt=%lu mode=%@ delayMs=%.0f host=%@ scene=%@ reason=system-reclaimed-reacquire",
+            MFVerboseLog(@"[MeiFlow] keyboard-carrier stage=reacquire-scheduled attempt=%lu mode=%@ delayMs=%.0f host=%@ scene=%@ reason=system-reclaimed-reacquire",
                   (unsigned long)(attempt + 1),
                   mode,
                   delay * 1000.0,
@@ -824,7 +825,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     }
     [self scheduleReconcileForReason:[NSString stringWithFormat:
         @"lock:%@", reason ?: @""]];
-    NSLog(@"[MeiFlow] keyboard-carrier stage=lock-state status=%u rawState=%llu locked=%d",
+    MFVerboseLog(@"[MeiFlow] keyboard-carrier stage=lock-state status=%u rawState=%llu locked=%d",
           status,
           (unsigned long long)rawState,
           locked);
@@ -936,7 +937,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     if (CGRectIsEmpty(reported)||CGRectIsEmpty(native)||CGRectIsEmpty(target)||!isfinite(fit)||fit<=0) return NO;
     if (self.diagnosticLogCount<80) {
         self.diagnosticLogCount++;
-        NSLog(@"[MeiFlow] keyboard-carrier stage=reference-geometry-v295 qualified=%d reference=%@ sourceWindow=%@ host=%@ native=%@ physicalTarget=%@ fit=%.4f",
+        MFVerboseLog(@"[MeiFlow] keyboard-carrier stage=reference-geometry-v295 qualified=%d reference=%@ sourceWindow=%@ host=%@ native=%@ physicalTarget=%@ fit=%.4f",
             qualified,NSStringFromCGRect(reference),NSStringFromCGRect(sourceWindow.bounds),NSStringFromCGRect(hostBounds),
             NSStringFromCGRect(native),NSStringFromCGRect(target),fit);
     }
@@ -969,7 +970,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
                 geometry.reportedKeyboardFrame))) {
         if (self.diagnosticLogCount < 64) {
             self.diagnosticLogCount += 1;
-            NSLog(@"[MeiFlow] keyboard-carrier stage=keyboard-frame-transient action=keep-mounted frame=%@ reason=%@ sequence=%lu",
+            MFVerboseLog(@"[MeiFlow] keyboard-carrier stage=keyboard-frame-transient action=keep-mounted frame=%@ reason=%@ sequence=%lu",
                   NSStringFromCGRect(geometry.reportedKeyboardFrame),
                   reason ?: @"reconcile",
                   (unsigned long)self.reconcileSequence);
@@ -1018,7 +1019,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
             [self persistCarrierGeometry];
         }
         if (displayChanged) [self applyPersistedCarrierGeometryToViewport:viewportView];
-        NSLog(@"[MeiFlow] keyboard-carrier stage=frame-rebased reason=%@ reportedFrame=%@ targetFrame=%@ nativeKeyboardFrame=%@ hostFitScale=%.4f userAdjusted=%d sequence=%lu",
+        MFVerboseLog(@"[MeiFlow] keyboard-carrier stage=frame-rebased reason=%@ reportedFrame=%@ targetFrame=%@ nativeKeyboardFrame=%@ hostFitScale=%.4f userAdjusted=%d sequence=%lu",
               reason ?: @"reconcile",
               NSStringFromCGRect(geometry.reportedKeyboardFrame),
               NSStringFromCGRect(geometry.targetFrame),
@@ -1382,7 +1383,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         self.activeTopDragViewport = viewportView;
         self.dragStartUserAdjusted = self.carrierGeometryUserAdjusted;
         self.dragStartCenter = MFSmallWindowPhysicalPointForView(self.carrierRootController.view,viewportView.center);
-        NSLog(@"[MeiFlow] keyboard-carrier stage=top-drag-began inputRoute=%@ center=%@",
+        MFVerboseLog(@"[MeiFlow] keyboard-carrier stage=top-drag-began inputRoute=%@ center=%@",
               inputRoute ?: @"unknown",
               NSStringFromCGPoint(viewportView.center));
         return;
@@ -1592,7 +1593,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
                                  reason:&mountabilityReason]) {
         if (self.diagnosticLogCount < 64) {
             self.diagnosticLogCount += 1;
-            NSLog(@"[MeiFlow] keyboard-carrier stage=mount-deferred reason=%@ host=%@ sequence=%lu",
+            MFVerboseLog(@"[MeiFlow] keyboard-carrier stage=mount-deferred reason=%@ host=%@ sequence=%lu",
                   mountabilityReason ?: @"unknown",
                   MFKeyboardCarrierObjectToken(hostView),
                   (unsigned long)self.reconcileSequence);
@@ -1628,7 +1629,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
             MFKeyboardCarrierInteractionRect(candidateKeyboardFrame))) {
         if (self.diagnosticLogCount < 64) {
             self.diagnosticLogCount += 1;
-            NSLog(@"[MeiFlow] keyboard-carrier stage=keyboard-frame-transient action=defer-mount frame=%@ host=%@ sequence=%lu",
+            MFVerboseLog(@"[MeiFlow] keyboard-carrier stage=keyboard-frame-transient action=defer-mount frame=%@ host=%@ sequence=%lu",
                   NSStringFromCGRect(candidateKeyboardFrame),
                   MFKeyboardCarrierObjectToken(hostView),
                   (unsigned long)self.reconcileSequence);
@@ -1667,7 +1668,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         window.rootViewController = nil;
         if (self.diagnosticLogCount < 64) {
             self.diagnosticLogCount += 1;
-            NSLog(@"[MeiFlow] keyboard-carrier stage=mount-deferred reason=target-frame-invalid reportedFrame=%@ targetFrame=%@ sourceKeyboardFrame=%@ keyboardFrameInHost=%@ sourceHostFrame=%@ sequence=%lu",
+            MFVerboseLog(@"[MeiFlow] keyboard-carrier stage=mount-deferred reason=target-frame-invalid reportedFrame=%@ targetFrame=%@ sourceKeyboardFrame=%@ keyboardFrameInHost=%@ sourceHostFrame=%@ sequence=%lu",
                   NSStringFromCGRect(geometry.reportedKeyboardFrame),
                   NSStringFromCGRect(geometry.targetFrame),
                   NSStringFromCGRect(geometry.sourceKeyboardFrame),

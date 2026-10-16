@@ -162,7 +162,7 @@
         @"createsSecondScene": @NO
     }
                    terminal:NO];
-    NSLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-reservation-armed-v185 bundle=%@ generation=%lu openGeneration=%lu reservation=%@ targetAspect=%ld displayBounds=%@ reservationPrecedesWorkspaceLaunch=1 genericDirectPresenterAllowed=0 largeStartupPlaceholderUsed=0 createsSecondScene=0 businessMutation=bundle-consumer-pre-registration",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-reservation-armed-v185 bundle=%@ generation=%lu openGeneration=%lu reservation=%@ targetAspect=%ld displayBounds=%@ reservationPrecedesWorkspaceLaunch=1 genericDirectPresenterAllowed=0 largeStartupPlaceholderUsed=0 createsSecondScene=0 businessMutation=bundle-consumer-pre-registration",
           bundleIdentifier,
           (unsigned long)generation,
           (unsigned long)openGeneration,
@@ -196,7 +196,7 @@
             @"methodReturnIsOwnerCompletion": @NO
         }
                        terminal:NO];
-        NSLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-workspace-launch-issued-v185 bundle=%@ generation=%lu attempted=%d issued=%d duration=%.3f exception=%@ reservationPrecededLaunch=1 returnIsOwnerCompletion=0 businessMutation=system-workspace-cold-launch",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-workspace-launch-issued-v185 bundle=%@ generation=%lu attempted=%d issued=%d duration=%.3f exception=%@ reservationPrecededLaunch=1 returnIsOwnerCompletion=0 businessMutation=system-workspace-cold-launch",
               bundleIdentifier,
               (unsigned long)generation,
               attempted,
@@ -335,7 +335,7 @@
     MFSmallWindowColdIdentityResolutionDisposition disposition =
         MFSmallWindowClassifyColdIdentityResolution(resolutionInputs);
     if (disposition == MFSmallWindowColdIdentityResolutionRetry) {
-        NSLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-identity-retry-v185 bundle=%@ generation=%lu openGeneration=%lu reservation=%@ attempt=%lu delay=%.3f managerGetterTransientNil=%d handlesGetterTransientNil=%d handlesEnumerable=%d enumerationCompleted=%d targetHandleCount=%lu targetSceneCount=%lu contractFailureCount=%lu ownerMutation=0 businessMutation=bounded-manager-index-stabilization",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-identity-retry-v185 bundle=%@ generation=%lu openGeneration=%lu reservation=%@ attempt=%lu delay=%.3f managerGetterTransientNil=%d handlesGetterTransientNil=%d handlesEnumerable=%d enumerationCompleted=%d targetHandleCount=%lu targetSceneCount=%lu contractFailureCount=%lu ownerMutation=0 businessMutation=bounded-manager-index-stabilization",
               bundleIdentifier,
               (unsigned long)generation,
               (unsigned long)candidate.openGeneration,
@@ -425,7 +425,7 @@
     self.context.expectedDemotionScene = scene;
     self.context.expectedDemotionHandle = handle;
     self.context.expectedDemotionClientProcess = clientProcess;
-    NSLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-exact-identity-bound-v185 bundle=%@ generation=%lu openGeneration=%lu reservation=%@ scene=%@ handle=%@ process=%@ attempt=%lu identityWasDeferred=1 reservationOwnershipTransferred=1 ownerMutation=0 businessMutation=freeze-exact-scene-identity",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-exact-identity-bound-v185 bundle=%@ generation=%lu openGeneration=%lu reservation=%@ scene=%@ handle=%@ process=%@ attempt=%lu identityWasDeferred=1 reservationOwnershipTransferred=1 ownerMutation=0 businessMutation=freeze-exact-scene-identity",
           bundleIdentifier,
           (unsigned long)generation,
           (unsigned long)candidate.openGeneration,

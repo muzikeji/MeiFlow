@@ -37,6 +37,9 @@ static NSMutableArray *logs;static NSUInteger calls;static BOOL throwOriginal;
 static id expected[6];
 static void TestLog(NSString *format,...){va_list args;va_start(args,format);[logs addObject:[[NSString alloc]initWithFormat:format arguments:args]];va_end(args);}
 #define NSLog TestLog
+// The per-open JSON is verbose-only since 433: observe it as with verbose
+// diagnostics on.
+#define MFVerboseLog TestLog
 #import "Runtime/MFExternalApplicationDiagnostics.m"
 #undef NSLog
 void MSHookMessageEx(Class cls,SEL selector,IMP replacement,IMP *original){(void)cls;(void)selector;(void)replacement;(void)original;}

@@ -235,7 +235,7 @@
             exactObservedScene && exactIdentity && leaseStable;
         if (reportablePresenterChange && presenterSceneExact &&
             context != nil) {
-            NSLog(@"[MeiFlow] small-window evidence stage=opening-priority-witness-v120 bundle=%@ observationMode=%@ authoritativeObservation=%d old=%@ new=%@ sessionPresenter=%@ oldMatchesSessionPresenter=%d newMatchesSessionPresenter=%d recordPresentation=%@ recordTransition=%d contextTransition=%d settledSource=%d exactObservedScene=%d exactIdentity=%d exactObjectGraph=%d floatingRole=%d leaseStable=%d leaseOwner=%ld leaseTarget=%ld leasePhase=%ld leaseGeneration=%lu authoritativeOwnerLoss=%d businessMutation=0",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=opening-priority-witness-v120 bundle=%@ observationMode=%@ authoritativeObservation=%d old=%@ new=%@ sessionPresenter=%@ oldMatchesSessionPresenter=%d newMatchesSessionPresenter=%d recordPresentation=%@ recordTransition=%d contextTransition=%d settledSource=%d exactObservedScene=%d exactIdentity=%d exactObjectGraph=%d floatingRole=%d leaseStable=%d leaseOwner=%ld leaseTarget=%ld leasePhase=%ld leaseGeneration=%lu authoritativeOwnerLoss=%d businessMutation=0",
                   context.bundleIdentifier ?: @"",
                   observationMode ?: @"",
                   [observation[@"authoritativeForTakeover"] boolValue],

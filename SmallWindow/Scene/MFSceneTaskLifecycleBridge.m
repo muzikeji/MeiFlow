@@ -352,7 +352,7 @@ static void MFTaskPruneWorkspaceTransaction(id transaction, NSString *stage) {
     }
     if (totalRemoved > 0) {
         bridge.prunedObjectCount += totalRemoved;
-        NSLog(@"[MeiFlow] task-bridge stage=%@ transaction=%@ pruned=%lu protected=%@",
+        MFVerboseLog(@"[MeiFlow] task-bridge stage=%@ transaction=%@ pruned=%lu protected=%@",
               stage,
               NSStringFromClass([transaction class]),
               (unsigned long)totalRemoved,
@@ -1647,7 +1647,7 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
             @"protectedSessionCount": @(sessions.count),
             @"snapshotOnly": @YES
         };
-        NSLog(@"[MeiFlow] task-bridge stage=protected-snapshot-refresh-coalesced details=%@",
+        MFVerboseLog(@"[MeiFlow] task-bridge stage=protected-snapshot-refresh-coalesced details=%@",
               coalesced);
         return coalesced;
     }
@@ -1736,7 +1736,7 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
         @"switcherOrderMutationPerformed": @NO,
         @"results": [results copy]
     };
-    NSLog(@"[MeiFlow] task-bridge stage=protected-snapshot-refresh details=%@",
+    MFVerboseLog(@"[MeiFlow] task-bridge stage=protected-snapshot-refresh details=%@",
           self.lastProtectedSnapshotRefresh);
     return self.lastProtectedSnapshotRefresh;
 }
@@ -2010,7 +2010,7 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
                 route = @"missing-layout-mutation-blocked-by-policy";
             } else {
                 void (^completion)(void) = ^{
-                    NSLog(@"[MeiFlow] task-bridge stage=switcher-layout-completion bundle=%@ scene=%@",
+                    MFVerboseLog(@"[MeiFlow] task-bridge stage=switcher-layout-completion bundle=%@ scene=%@",
                           bundleIdentifier, sceneIdentifier);
                 };
                 if (windowScene != nil &&
@@ -2197,7 +2197,7 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
         @"sharedMethodTypes": MFTaskMethodTypes(sharedMethod),
         @"routeContracts": routeContracts
     };
-    NSLog(@"[MeiFlow] task-bridge stage=switcher-sync details=%@",
+    MFVerboseLog(@"[MeiFlow] task-bridge stage=switcher-sync details=%@",
           self.lastSwitcherSync);
     return self.lastSwitcherSync;
 }

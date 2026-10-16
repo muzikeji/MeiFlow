@@ -3,6 +3,7 @@
 #import "MFSmallWindowWorkspaceIssuanceGate.h"
 #import "MFSmallWindowRequestOutcome.h"
 #import "MFSmallWindowBootstrapUnderlayPolicy.h"
+#import "Runtime/MFVerboseLogging.h"
 #include <stdatomic.h>
 #include <assert.h>
 

@@ -27,7 +27,7 @@
             BOOL attempted = [gate beginIssuance];
             if (!attempted) {
                 dispatch_async(dispatch_get_main_queue(), ^{
-                    NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-workspace-launch-skipped-v185 bundle=%@ generation=%lu reservation=%@ cancelledBeforeIssuance=%d systemWorkspaceInvoked=0 businessMutation=0",
+                    MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-workspace-launch-skipped-v185 bundle=%@ generation=%lu reservation=%@ cancelledBeforeIssuance=%d systemWorkspaceInvoked=0 businessMutation=0",
                           bundleIdentifier,
                           (unsigned long)generation,
                           reservationIdentifier,

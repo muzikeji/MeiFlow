@@ -149,7 +149,7 @@
         @"bootstrap-underlay-capture-rejected-v186")
                     details:snapshot
                    terminal:NO];
-    NSLog(@"[MeiFlow] small-window evidence stage=%@ target=%@ underlay=%@ kind=%ld scene=%@ handle=%@ process=%@ exactApplicationIdentity=%d ownerMutation=0 businessMutation=request-scoped-underlay-capture",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=%@ target=%@ underlay=%@ kind=%ld scene=%@ handle=%@ process=%@ exactApplicationIdentity=%d ownerMutation=0 businessMutation=request-scoped-underlay-capture",
           captured ? @"bootstrap-underlay-captured-v186" :
               @"bootstrap-underlay-capture-rejected-v186",
           targetBundleIdentifier ?: @"",
@@ -350,7 +350,7 @@
     dispatch_async(context.workspaceOpenQueue, ^{
         if (![issuanceGate beginIssuance]) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-underlay-workspace-launch-skipped-v186 target=%@ underlay=%@ generation=%lu cancelledBeforeIssuance=%d systemWorkspaceInvoked=0 businessMutation=0",
+                MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-underlay-workspace-launch-skipped-v186 target=%@ underlay=%@ generation=%lu cancelledBeforeIssuance=%d systemWorkspaceInvoked=0 businessMutation=0",
                       bundleIdentifier ?: @"",
                       expectedBundle,
                       (unsigned long)generation,
@@ -367,7 +367,7 @@
                 context.underlayWorkspaceIssuanceGate = nil;
             }
             if (!generationCurrent) {
-                NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-underlay-workspace-launch-return-ignored-v186 target=%@ underlay=%@ generation=%lu issued=%d businessMutation=0",
+                MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-underlay-workspace-launch-return-ignored-v186 target=%@ underlay=%@ generation=%lu issued=%d businessMutation=0",
                       bundleIdentifier ?: @"",
                       expectedBundle,
                       (unsigned long)generation,

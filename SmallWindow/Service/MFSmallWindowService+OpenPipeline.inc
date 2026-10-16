@@ -1061,7 +1061,7 @@
                     @"bootstrapUnderlay": [self bootstrapUnderlaySnapshot]
                 }
                                terminal:NO];
-                NSLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-target-acquired-v185 bundle=%@ elapsed=%.3f leasePhase=%ld sameSceneHandoff=1 underlayRestoreAfterTargetAcquired=1 businessMutation=shared-make-before-break-target-acquired",
+                MFVerboseLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-target-acquired-v185 bundle=%@ elapsed=%.3f leasePhase=%ld sameSceneHandoff=1 underlayRestoreAfterTargetAcquired=1 businessMutation=shared-make-before-break-target-acquired",
                       bundleIdentifier,
                       elapsed,
                       (long)context.surfaceLease.transferPhase);
@@ -1081,7 +1081,7 @@
                 @"largeStartupPlaceholderUsed": @NO
             }
                            terminal:NO];
-            NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-target-acquired-v182 bundle=%@ elapsed=%.3f leasePhase=%ld underlayRestoreAfterTargetAcquired=1 largeStartupPlaceholderUsed=0 businessMutation=request-expected-underlay-after-make-before-break",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-target-acquired-v182 bundle=%@ elapsed=%.3f leasePhase=%ld underlayRestoreAfterTargetAcquired=1 largeStartupPlaceholderUsed=0 businessMutation=request-expected-underlay-after-make-before-break",
                   bundleIdentifier,
                   elapsed,
                   (long)context.surfaceLease.transferPhase);

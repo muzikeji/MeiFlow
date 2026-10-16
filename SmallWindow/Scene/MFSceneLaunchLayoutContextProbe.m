@@ -299,18 +299,18 @@ static NSString *MFSceneLaunchLayoutCollectionSummary(id collection) {
         @"methodInvoked": @NO,
         @"businessMutation": @NO
     };
-    NSLog(@"[MeiFlow] small-window evidence stage=layout-builder-admitted-v174 generation=%lu transitionID=%@ from=%@ to=%@ metadataOnly=1 zeroArgumentGetterOnly=1 setterInvoked=0 builderInvoked=0 workspaceCommitted=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=layout-builder-admitted-v174 generation=%lu transitionID=%@ from=%@ to=%@ metadataOnly=1 zeroArgumentGetterOnly=1 setterInvoked=0 builderInvoked=0 workspaceCommitted=0 businessMutation=0",
           (unsigned long)generation,
           transitionIdentifier,
           info[@"fromInterfaceOrientation"] ?: @"",
           targetOrientation);
     if (self.metadataInventoryScheduled) {
-        NSLog(@"[MeiFlow] small-window evidence stage=layout-builder-inventory-reused-v174 generation=%lu previousInventory=1 metadataOnly=1 methodInvoked=0 businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=layout-builder-inventory-reused-v174 generation=%lu previousInventory=1 metadataOnly=1 methodInvoked=0 businessMutation=0",
               (unsigned long)generation);
         return;
     }
     self.metadataInventoryScheduled = YES;
-    NSLog(@"[MeiFlow] small-window evidence stage=layout-builder-inventory-plan-v174 generation=%lu delay=1.50 classCount=12 metadataOnly=1 methodInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=layout-builder-inventory-plan-v174 generation=%lu delay=1.50 classCount=12 metadataOnly=1 methodInvoked=0 businessMutation=0",
           (unsigned long)generation);
     dispatch_after(dispatch_time(
         DISPATCH_TIME_NOW, (int64_t)(1.50 * NSEC_PER_SEC)),
@@ -384,7 +384,7 @@ static NSString *MFSceneLaunchLayoutCollectionSummary(id collection) {
                 sideMethodEmitted += 1;
                 classMethodEmitted += 1;
                 emittedMethods += 1;
-                NSLog(@"[MeiFlow] small-window evidence stage=layout-builder-method-v174 generation=%lu class=%@ side=%@ selector=%@ types=%@ arguments=%lu metadataOnly=1 methodInvoked=0 setterInvoked=0 builderInvoked=0 businessMutation=0",
+                MFVerboseLog(@"[MeiFlow] small-window evidence stage=layout-builder-method-v174 generation=%lu class=%@ side=%@ selector=%@ types=%@ arguments=%lu metadataOnly=1 methodInvoked=0 setterInvoked=0 builderInvoked=0 businessMutation=0",
                       (unsigned long)generation,
                       className,
                       classSide ? @"class" : @"instance",
@@ -415,7 +415,7 @@ static NSString *MFSceneLaunchLayoutCollectionSummary(id collection) {
             const char *types = ivar_getTypeEncoding(ivars[index]);
             emittedClassIvars += 1;
             emittedIvars += 1;
-            NSLog(@"[MeiFlow] small-window evidence stage=layout-builder-ivar-v174 generation=%lu class=%@ name=%@ types=%@ offset=%td metadataOnly=1 valueRead=0 businessMutation=0",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=layout-builder-ivar-v174 generation=%lu class=%@ name=%@ types=%@ offset=%td metadataOnly=1 valueRead=0 businessMutation=0",
                   (unsigned long)generation,
                   className,
                   ivarName,
@@ -445,7 +445,7 @@ static NSString *MFSceneLaunchLayoutCollectionSummary(id collection) {
             const char *attributes = property_getAttributes(properties[index]);
             emittedClassProperties += 1;
             emittedProperties += 1;
-            NSLog(@"[MeiFlow] small-window evidence stage=layout-builder-property-v174 generation=%lu class=%@ name=%@ attributes=%@ metadataOnly=1 getterInvoked=0 setterInvoked=0 businessMutation=0",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=layout-builder-property-v174 generation=%lu class=%@ name=%@ attributes=%@ metadataOnly=1 getterInvoked=0 setterInvoked=0 businessMutation=0",
                   (unsigned long)generation,
                   className,
                   propertyName,
@@ -454,7 +454,7 @@ static NSString *MFSceneLaunchLayoutCollectionSummary(id collection) {
                           [NSString stringWithUTF8String:attributes], 200));
         }
         free(properties);
-        NSLog(@"[MeiFlow] small-window evidence stage=layout-builder-class-v174 generation=%lu class=%@ available=%d methodTotal=%lu methodRelevant=%lu methodEmitted=%lu methodCap=%lu ivarTotal=%u ivarRelevant=%lu ivarEmitted=%lu propertyTotal=%u propertyRelevant=%lu propertyEmitted=%lu metadataOnly=1 methodInvoked=0 businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=layout-builder-class-v174 generation=%lu class=%@ available=%d methodTotal=%lu methodRelevant=%lu methodEmitted=%lu methodCap=%lu ivarTotal=%u ivarRelevant=%lu ivarEmitted=%lu propertyTotal=%u propertyRelevant=%lu propertyEmitted=%lu metadataOnly=1 methodInvoked=0 businessMutation=0",
               (unsigned long)generation,
               className,
               objectClass != Nil,
@@ -470,7 +470,7 @@ static NSString *MFSceneLaunchLayoutCollectionSummary(id collection) {
               (unsigned long)relevantProperties,
               (unsigned long)emittedClassProperties);
     }
-    NSLog(@"[MeiFlow] small-window evidence stage=layout-builder-inventory-complete-v174 generation=%lu classCount=%lu methods=%lu ivars=%lu properties=%lu metadataOnly=1 methodInvoked=0 setterInvoked=0 builderInvoked=0 workspaceCommitted=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=layout-builder-inventory-complete-v174 generation=%lu classCount=%lu methods=%lu ivars=%lu properties=%lu metadataOnly=1 methodInvoked=0 setterInvoked=0 builderInvoked=0 workspaceCommitted=0 businessMutation=0",
           (unsigned long)generation,
           (unsigned long)classNames.count,
           (unsigned long)emittedMethods,
@@ -521,7 +521,7 @@ static NSString *MFSceneLaunchLayoutCollectionSummary(id collection) {
     id entityLayoutAttributes = MFSceneLaunchLayoutObjectGetter(
         sceneEntity, @"layoutAttributes");
     NSUInteger snapshot = self.providerSnapshotCount;
-    NSLog(@"[MeiFlow] small-window evidence stage=layout-provider-context-v174 snapshot=%lu source=direct-provider point=%@ bundle=%@ request=%@ context=%@ contextOrientation=%@ background=%@ waitForScenes=%@ display=%@ layoutState=%@ previousLayoutState=%@ zeroArgumentGetterOnly=1 setterInvoked=0 builderInvoked=0 workspaceCommitted=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=layout-provider-context-v174 snapshot=%lu source=direct-provider point=%@ bundle=%@ request=%@ context=%@ contextOrientation=%@ background=%@ waitForScenes=%@ display=%@ layoutState=%@ previousLayoutState=%@ zeroArgumentGetterOnly=1 setterInvoked=0 builderInvoked=0 workspaceCommitted=0 businessMutation=0",
           (unsigned long)snapshot,
           stage,
           bundleIdentifier,
@@ -535,7 +535,7 @@ static NSString *MFSceneLaunchLayoutCollectionSummary(id collection) {
           MFSceneLaunchLayoutGetterValue(applicationContext, @"display"),
           MFSceneLaunchLayoutObjectIdentity(layoutState),
           MFSceneLaunchLayoutObjectIdentity(previousLayoutState));
-    NSLog(@"[MeiFlow] small-window evidence stage=layout-provider-state-v174 snapshot=%lu source=direct-provider point=%@ bundle=%@ layoutOrientation=%@ primaryOrientation=%@ spaceConfiguration=%@ unlockedEnvironmentMode=%@ elementsClass=%@ elementsCount=%lu orientationMapClass=%@ orientationMapCount=%lu layoutAttributesClass=%@ layoutAttributesCount=%lu zeroArgumentGetterOnly=1 setterInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=layout-provider-state-v174 snapshot=%lu source=direct-provider point=%@ bundle=%@ layoutOrientation=%@ primaryOrientation=%@ spaceConfiguration=%@ unlockedEnvironmentMode=%@ elementsClass=%@ elementsCount=%lu orientationMapClass=%@ orientationMapCount=%lu layoutAttributesClass=%@ layoutAttributesCount=%lu zeroArgumentGetterOnly=1 setterInvoked=0 businessMutation=0",
           (unsigned long)snapshot,
           stage,
           bundleIdentifier,
@@ -555,22 +555,22 @@ static NSString *MFSceneLaunchLayoutCollectionSummary(id collection) {
           layoutAttributes == nil ? @"-" :
               NSStringFromClass([layoutAttributes class]),
           (unsigned long)MFSceneLaunchLayoutCollectionCount(layoutAttributes));
-    NSLog(@"[MeiFlow] small-window evidence stage=layout-provider-elements-v174 snapshot=%lu source=direct-provider point=%@ bundle=%@ items=%@ zeroArgumentGetterOnly=1 setterInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=layout-provider-elements-v174 snapshot=%lu source=direct-provider point=%@ bundle=%@ items=%@ zeroArgumentGetterOnly=1 setterInvoked=0 businessMutation=0",
           (unsigned long)snapshot,
           stage,
           bundleIdentifier,
           MFSceneLaunchLayoutCollectionSummary(elements));
-    NSLog(@"[MeiFlow] small-window evidence stage=layout-provider-orientation-map-v174 snapshot=%lu source=direct-provider point=%@ bundle=%@ items=%@ zeroArgumentGetterOnly=1 setterInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=layout-provider-orientation-map-v174 snapshot=%lu source=direct-provider point=%@ bundle=%@ items=%@ zeroArgumentGetterOnly=1 setterInvoked=0 businessMutation=0",
           (unsigned long)snapshot,
           stage,
           bundleIdentifier,
           MFSceneLaunchLayoutCollectionSummary(orientationMap));
-    NSLog(@"[MeiFlow] small-window evidence stage=layout-provider-attributes-v174 snapshot=%lu source=direct-provider point=%@ bundle=%@ items=%@ zeroArgumentGetterOnly=1 setterInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=layout-provider-attributes-v174 snapshot=%lu source=direct-provider point=%@ bundle=%@ items=%@ zeroArgumentGetterOnly=1 setterInvoked=0 businessMutation=0",
           (unsigned long)snapshot,
           stage,
           bundleIdentifier,
           MFSceneLaunchLayoutCollectionSummary(layoutAttributes));
-    NSLog(@"[MeiFlow] small-window evidence stage=layout-provider-entity-v174 snapshot=%lu source=direct-provider point=%@ bundle=%@ entity=%@ layoutRole=%@ contentOrientation=%@ layoutAttributes=%@ layoutAttributesCount=%lu zeroArgumentGetterOnly=1 setterInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=layout-provider-entity-v174 snapshot=%lu source=direct-provider point=%@ bundle=%@ entity=%@ layoutRole=%@ contentOrientation=%@ layoutAttributes=%@ layoutAttributesCount=%lu zeroArgumentGetterOnly=1 setterInvoked=0 businessMutation=0",
           (unsigned long)snapshot,
           stage,
           bundleIdentifier,

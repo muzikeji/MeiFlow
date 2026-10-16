@@ -1,5 +1,6 @@
 #import "MFExternalApplicationDiagnostics.h"
 #import "MFContentLayout.h"
+#import "MFVerboseLogging.h"
 #import <objc/runtime.h>
 #import <substrate.h>
 
@@ -26,7 +27,7 @@ static NSString *MFExternalBundle(id obj) {
 }
 static void MFExternalLog(NSString *event,NSDictionary *data) {
     NSData *json=[NSJSONSerialization dataWithJSONObject:data options:NSJSONWritingSortedKeys error:nil];
-    if(json)NSLog(@"[MeiFlow] external-app-diagnostic event=%@ data=%@",event,[[NSString alloc]initWithData:json encoding:NSUTF8StringEncoding]);
+    if(json)MFVerboseLog(@"[MeiFlow] external-app-diagnostic event=%@ data=%@",event,[[NSString alloc]initWithData:json encoding:NSUTF8StringEncoding]);
 }
 static NSDictionary *MFExternalScope(NSDictionary *fields) {
     NSDictionary *parent=NSThread.currentThread.threadDictionary[MFExternalDiagnosticScope];

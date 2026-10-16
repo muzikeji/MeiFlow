@@ -96,7 +96,7 @@
         [clientGeometryWitness[@"windowGeometryReady"] boolValue];
     if (directNativeSceneViewHost &&
         (pollIndex == 0 || directHostClientLifecycleReady)) {
-        NSLog(@"[MeiFlow] small-window evidence stage=direct-host-client-witness-v143 bundle=%@ poll=%lu ready=%d active=%d exact=%d fresh=%d orientation=%ld orientationMatch=%d bounds=%@x%@ boundsMatch=%d boundsRequired=0 geometryAuthority=native-scene-view-reference-size businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=direct-host-client-witness-v143 bundle=%@ poll=%lu ready=%d active=%d exact=%d fresh=%d orientation=%ld orientationMatch=%d bounds=%@x%@ boundsMatch=%d boundsRequired=0 geometryAuthority=native-scene-view-reference-size businessMutation=0",
               bundleIdentifier ?: @"",
               (unsigned long)pollIndex,
               directHostClientLifecycleReady,
@@ -126,7 +126,7 @@
         clientWindowGeometryReady && currentLayerSignature.length > 0 &&
         !self.context.nativeOrientationPresenterRefreshAttempted &&
         !self.context.nativeOrientationPresenterRefreshInFlight) {
-        NSLog(@"[MeiFlow] small-window evidence stage=opening-refresh-trigger-v120 bundle=%@ poll=%lu requiredAspect=%ld clientReady=%d clientWindowReady=%d clientActive=%d clientExact=%d clientFresh=%d clientOrientation=%ld clientOrientationMatch=%d clientBounds=%@x%@ clientBoundsMatch=%d geometryGeneration=%@ nativeHost=%.3fx%.3f hostAspectMatch=%d initialLayer=%@ businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=opening-refresh-trigger-v120 bundle=%@ poll=%lu requiredAspect=%ld clientReady=%d clientWindowReady=%d clientActive=%d clientExact=%d clientFresh=%d clientOrientation=%ld clientOrientationMatch=%d clientBounds=%@x%@ clientBoundsMatch=%d geometryGeneration=%@ nativeHost=%.3fx%.3f hostAspectMatch=%d initialLayer=%@ businessMutation=0",
               bundleIdentifier ?: @"",
               (unsigned long)pollIndex,
               (long)requiredAspect,
@@ -181,7 +181,7 @@
                 replacementSignature;
             CGSize replacementHostSize =
                 coordinator.activeSession.hostView.bounds.size;
-            NSLog(@"[MeiFlow] small-window evidence stage=opening-refresh-completion-v120 bundle=%@ success=%d error=%@ initialLayer=%@ replacementLayer=%@ replacementHost=%.3fx%.3f sameSceneIdentityVerified=%d systemBackgroundMutation=0 businessMutation=0",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=opening-refresh-completion-v120 bundle=%@ success=%d error=%@ initialLayer=%@ replacementLayer=%@ replacementHost=%.3fx%.3f sameSceneIdentityVerified=%d systemBackgroundMutation=0 businessMutation=0",
                   bundleIdentifier ?: @"",
                   refreshError == nil,
                   refreshError.localizedDescription ?: @"",
@@ -334,7 +334,7 @@
             [clientSurfaceEvidence[@"candidateLayerClasses"]
                 isKindOfClass:NSArray.class] ?
                 clientSurfaceEvidence[@"candidateLayerClasses"] : @[];
-        NSLog(@"[MeiFlow] small-window evidence stage=controller-owned-dual-canvas-geometry-v147 bundle=%@ poll=%lu evidenceOnly=%d objectsAvailable=%d belongs=%d ownerVerified=%d rootClass=%@ rootFrame=%@ rootBounds=%@ rootCenter=%@ rootTransform=%@ rootWindow=%@ nativeClass=%@ nativeFrame=%@ nativeBounds=%@ nativeCenter=%@ nativeTransform=%@ nativeWindow=%@ nativeFrameInRoot=%@ nativeFrameInOverlay=%@ hostRevealed=0 businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=controller-owned-dual-canvas-geometry-v147 bundle=%@ poll=%lu evidenceOnly=%d objectsAvailable=%d belongs=%d ownerVerified=%d rootClass=%@ rootFrame=%@ rootBounds=%@ rootCenter=%@ rootTransform=%@ rootWindow=%@ nativeClass=%@ nativeFrame=%@ nativeBounds=%@ nativeCenter=%@ nativeTransform=%@ nativeWindow=%@ nativeFrameInRoot=%@ nativeFrameInOverlay=%@ hostRevealed=0 businessMutation=0",
               bundleIdentifier ?: @"",
               (unsigned long)pollIndex,
               dualCanvasEvidenceOnly,
@@ -357,7 +357,7 @@
               surfaceBinding[@"nativeContentWindowToken"] ?: @"",
               surfaceBinding[@"nativeContentFrameInControllerRoot"] ?: @"",
               surfaceBinding[@"nativeContentFrameInOverlay"] ?: @"");
-        NSLog(@"[MeiFlow] small-window evidence stage=controller-owned-content-surface-v147 bundle=%@ poll=%lu evidenceOnly=%d concreteRemoteLayer=%d heuristicLive=%d contractVerified=%d finalLiveBinding=%d available=%d descendantViews=%lu visibleViews=%lu descendantLayers=%lu visibleLayers=%lu visibleCandidates=%lu visibleCandidateLayers=%lu visibleContentsLayers=%lu candidateViews=%@ candidateLayers=%@ nativeRootConcrete=%d hostRevealed=0 businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=controller-owned-content-surface-v147 bundle=%@ poll=%lu evidenceOnly=%d concreteRemoteLayer=%d heuristicLive=%d contractVerified=%d finalLiveBinding=%d available=%d descendantViews=%lu visibleViews=%lu descendantLayers=%lu visibleLayers=%lu visibleCandidates=%lu visibleCandidateLayers=%lu visibleContentsLayers=%lu candidateViews=%@ candidateLayers=%@ nativeRootConcrete=%d hostRevealed=0 businessMutation=0",
               bundleIdentifier ?: @"",
               (unsigned long)pollIndex,
               dualCanvasEvidenceOnly,
@@ -442,7 +442,7 @@
     if (![nativeEvidence isEqualToString:
             self.context.nativeSurfaceEvidenceSignature]) {
         self.context.nativeSurfaceEvidenceSignature = nativeEvidence;
-        NSLog(@"[MeiFlow] small-window evidence stage=native-surface-state-v129 bundle=%@ poll=%lu %@ businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-surface-state-v129 bundle=%@ poll=%lu %@ businessMutation=0",
               bundleIdentifier ?: @"",
               (unsigned long)pollIndex,
               nativeEvidence);
@@ -603,7 +603,7 @@
             @"businessMutation": @"keep-existing-shell-hidden"
         }
                        terminal:NO];
-        NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-client-layer-held-hidden-v184 bundle=%@ poll=%lu sourceReleased=%d displayBasisStable=%d finalDisplayBasisMatches=%d finalPresentationCanvasReady=%d underlayAuthoritative=%d consecutiveFinalReadySamples=%lu frontmost=%@ hostRevealed=0 fullScreenCoverUsed=0 snapshotUsed=0 businessMutation=keep-existing-shell-hidden",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-client-layer-held-hidden-v184 bundle=%@ poll=%lu sourceReleased=%d displayBasisStable=%d finalDisplayBasisMatches=%d finalPresentationCanvasReady=%d underlayAuthoritative=%d consecutiveFinalReadySamples=%lu frontmost=%@ hostRevealed=0 fullScreenCoverUsed=0 snapshotUsed=0 businessMutation=keep-existing-shell-hidden",
               bundleIdentifier ?: @"",
               (unsigned long)pollIndex,
               bootstrapSourceReleased,
@@ -633,7 +633,7 @@
                 bootstrapRevealDisposition =
                     MFSmallWindowBootstrapRevealDispositionHoldHidden;
                 if (pollIndex == 0 || pollIndex % 8 == 0) {
-                    NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-hidden-geometry-awaiting-v184 bundle=%@ poll=%lu geometry=%@ error=%@ hostRevealed=0 businessMutation=0",
+                    MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-hidden-geometry-awaiting-v184 bundle=%@ poll=%lu geometry=%@ error=%@ hostRevealed=0 businessMutation=0",
                           bundleIdentifier ?: @"",
                           (unsigned long)pollIndex,
                           hiddenGeometry ?: @{},
@@ -723,7 +723,7 @@
               rawLayerAt == nil ? -1.0 : -rawLayerAt.timeIntervalSinceNow,
               self.context.activeOpenUsesBootstrapHandoff);
         if (bootstrapPreparedReveal) {
-            NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-atomic-reveal-v184 bundle=%@ poll=%lu sourceReleased=1 displayBasisStable=1 finalDisplayBasisMatches=1 finalPresentationCanvasReady=1 underlayAuthoritative=1 finalGeometryPrepared=1 hostRevealed=1 shell=%@ fullScreenCoverUsed=0 snapshotUsed=0 clientSurfaceRotationApplied=0 businessMutation=single-final-shell-reveal",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-atomic-reveal-v184 bundle=%@ poll=%lu sourceReleased=1 displayBasisStable=1 finalDisplayBasisMatches=1 finalPresentationCanvasReady=1 underlayAuthoritative=1 finalGeometryPrepared=1 hostRevealed=1 shell=%@ fullScreenCoverUsed=0 snapshotUsed=0 clientSurfaceRotationApplied=0 businessMutation=single-final-shell-reveal",
                   bundleIdentifier ?: @"",
                   (unsigned long)pollIndex,
                   [self.context.presenter diagnosticSnapshot]);
@@ -760,7 +760,7 @@
             [displayWorkspaceContract[@"displayBasisStable"] boolValue]);
     if (bootstrapAwaitingStableDisplayBasis &&
         (pollIndex == 0 || pollIndex % 8 == 0)) {
-        NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-display-basis-awaiting-v183 bundle=%@ poll=%lu displayWorkspace=%@ hostRevealed=%d businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-display-basis-awaiting-v183 bundle=%@ poll=%lu displayWorkspace=%@ hostRevealed=%d businessMutation=0",
               bundleIdentifier ?: @"",
               (unsigned long)pollIndex,
               displayWorkspaceContract ?: @{},
@@ -880,7 +880,7 @@
                         @"businessMutation": @NO
                     }
                                    terminal:NO];
-                    NSLog(@"[MeiFlow] small-window evidence stage=floating-surface-awaiting-source-release-v164 bundle=%@ poll=%lu leasePhase=%ld leaseGeneration=%llu surfaceReady=1 hostRevealed=1 businessMutation=0",
+                    MFVerboseLog(@"[MeiFlow] small-window evidence stage=floating-surface-awaiting-source-release-v164 bundle=%@ poll=%lu leasePhase=%ld leaseGeneration=%llu surfaceReady=1 hostRevealed=1 businessMutation=0",
                           bundleIdentifier,
                           (unsigned long)pollIndex,
                           (long)self.context.surfaceLease.transferPhase,

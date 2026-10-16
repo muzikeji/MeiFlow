@@ -772,7 +772,7 @@ static CFDataRef MFBridgeServerCallback(__unused CFMessagePortRef local,
                 postNotificationName:MFInterprocessKeyboardFrameDidChangeNotification
                               object:MFInterprocessBridgeCore.class
                             userInfo:accepted];
-            NSLog(@"[MeiFlow] bridge event=keyboard-frame bundle=%@ visible=%@ frame={%@,%@,%@,%@} generation=%@",
+            MFVerboseLog(@"[MeiFlow] bridge event=keyboard-frame bundle=%@ visible=%@ frame={%@,%@,%@,%@} generation=%@",
                   accepted[@"bundleIdentifier"],
                   [accepted[@"visible"] boolValue] ? @"yes" : @"no",
                   accepted[@"x"], accepted[@"y"], accepted[@"width"],
@@ -868,7 +868,7 @@ static CFDataRef MFBridgeServerCallback(__unused CFMessagePortRef local,
                     MFInterprocessForegroundStateDidChangeNotification
                               object:MFInterprocessBridgeCore.class
                             userInfo:publishedState];
-            NSLog(@"[MeiFlow] bridge event=foreground-state bundle=%@ scene=%@ active=%@ landscape=%@ interfaceOrientation=%@ bounds=%@x%@ geometryGeneration=%@",
+            MFVerboseLog(@"[MeiFlow] bridge event=foreground-state bundle=%@ scene=%@ active=%@ landscape=%@ interfaceOrientation=%@ bounds=%@x%@ geometryGeneration=%@",
                   publishedState[@"bundleIdentifier"],
                   publishedState[@"sceneIdentifier"],
                   [publishedState[@"active"] boolValue] ? @"yes" : @"no",
@@ -1081,7 +1081,7 @@ static BOOL MFBridgeFetchKeyboardStateForClient(void) {
                 MFInterprocessKeyboardExternalizationStateDidChangeNotification
                           object:MFInterprocessBridgeCore.class
                         userInfo:accepted];
-        NSLog(@"[MeiFlow] bridge event=keyboard-state-received processBundle=%@ targetBundle=%@ active=%@ generation=%@",
+        MFVerboseLog(@"[MeiFlow] bridge event=keyboard-state-received processBundle=%@ targetBundle=%@ active=%@ generation=%@",
               MFInterprocessKeyboardClientBundleIdentifier ?: @"",
               accepted[@"bundleIdentifier"] ?: @"",
               [accepted[@"active"] boolValue] ? @"yes" : @"no",
@@ -1406,7 +1406,7 @@ static void MFBridgeForegroundRefreshDarwinCallback(
                                          NULL,
                                          NULL,
                                          true);
-    NSLog(@"[MeiFlow] bridge event=published id=%@ sequence=%llu buffered=%lu bytes=%lu",
+    MFVerboseLog(@"[MeiFlow] bridge event=published id=%@ sequence=%llu buffered=%lu bytes=%lu",
           eventDictionary[@"eventIdentifier"],
           (unsigned long long)sequence,
           (unsigned long)bufferedCount,
@@ -1612,7 +1612,7 @@ static void MFBridgeForegroundRefreshDarwinCallback(
         NULL,
         true
     );
-    NSLog(@"[MeiFlow] bridge event=keyboard-state-published bundle=%@ scene=%@ active=%@ generation=%@",
+    MFVerboseLog(@"[MeiFlow] bridge event=keyboard-state-published bundle=%@ scene=%@ active=%@ generation=%@",
           accepted[@"bundleIdentifier"] ?: @"",
           accepted[@"sceneIdentifier"] ?: @"",
           [accepted[@"active"] boolValue] ? @"yes" : @"no",

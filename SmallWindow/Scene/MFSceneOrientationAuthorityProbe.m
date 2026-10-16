@@ -492,7 +492,7 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
         @"observerOnly": @YES,
         @"businessMutation": @NO
     };
-    NSLog(@"[MeiFlow] small-window evidence stage=orientation-main-transition-prepare-v173 source=main-transition transitionID=%@ from=%@ to=%@ displayOrientation=%ld displayBounds=%@ displayPortrait=%d observerOnly=1 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=orientation-main-transition-prepare-v173 source=main-transition transitionID=%@ from=%@ to=%@ displayOrientation=%ld displayBounds=%@ displayPortrait=%d observerOnly=1 businessMutation=0",
           transitionIdentifier,
           sourceOrientation,
           self.pendingPrepareEvidence[@"targetInterfaceOrientation"],
@@ -608,7 +608,7 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
         @"businessMutation": @NO
     };
     self.lastRouteEvidence = evidence;
-    NSLog(@"[MeiFlow] small-window evidence stage=orientation-rendezvous-admitted-v173 source=front-display-rendezvous generation=%lu transitionID=%@ bundle=%@ interval=%.3f from=%@ to=%@ displayOrientation=%ld displayBounds=%@ targetAspect=%ld constrained=%d observerOnly=1 setterInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=orientation-rendezvous-admitted-v173 source=front-display-rendezvous generation=%lu transitionID=%@ bundle=%@ interval=%.3f from=%@ to=%@ displayOrientation=%ld displayBounds=%@ targetAspect=%ld constrained=%d observerOnly=1 setterInvoked=0 businessMutation=0",
           (unsigned long)generation,
           self.pendingTransitionIdentifier,
           self.activeBundleIdentifier,
@@ -644,7 +644,7 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
         NSDictionary<NSString *, id> *methods =
             [contract[@"methods"] isKindOfClass:NSDictionary.class] ?
                 contract[@"methods"] : @{};
-        NSLog(@"[MeiFlow] small-window evidence stage=orientation-class-contract-v173 source=%@ generation=%lu class=%@ available=%d methodCount=%lu layoutState=%@ orientation=%@ setOrientation=%@ resizes=%@ setResizes=%@ hostTransformer=%@ setHostTransformer=%@ layerOverrides=%@ defaultContext=%@ modifyDefaultContext=%@ getterOnly=1 setterInvoked=0 businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=orientation-class-contract-v173 source=%@ generation=%lu class=%@ available=%d methodCount=%lu layoutState=%@ orientation=%@ setOrientation=%@ resizes=%@ setResizes=%@ hostTransformer=%@ setHostTransformer=%@ layerOverrides=%@ defaultContext=%@ modifyDefaultContext=%@ getterOnly=1 setterInvoked=0 businessMutation=0",
               source,
               (unsigned long)generation,
               className,
@@ -805,7 +805,7 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
     self.lastSampleEvidence = evidence;
     NSString *sceneIdentifier = [identity[@"sceneIdentifier"]
         isKindOfClass:NSString.class] ? identity[@"sceneIdentifier"] : @"";
-    NSLog(@"[MeiFlow] small-window evidence stage=orientation-sample-core-v173 source=%@ plan=%lu generation=%lu sample=%lu/%lu phase=%@ bundle=%@ front=%@ displayOrientation=%ld displayBounds=%@ unique=%d sceneClass=%@ sceneToken=%@ sceneID=%@ sceneFrame=%@ serverOrientation=%@ clientFrame=%@ clientOrientation=%@ angle=%@ orientationMap=%@ emittedGeneration=%lu observerOnly=1 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=orientation-sample-core-v173 source=%@ plan=%lu generation=%lu sample=%lu/%lu phase=%@ bundle=%@ front=%@ displayOrientation=%ld displayBounds=%@ unique=%d sceneClass=%@ sceneToken=%@ sceneID=%@ sceneFrame=%@ serverOrientation=%@ clientFrame=%@ clientOrientation=%@ angle=%@ orientationMap=%@ emittedGeneration=%lu observerOnly=1 businessMutation=0",
           source,
           (unsigned long)planID,
           (unsigned long)generation,
@@ -836,7 +836,7 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
           MFSceneOrientationProbeCompactGetterDescription(
               settingsObject, @"interfaceOrientationMapResolver", NO),
           (unsigned long)self.generationSampleCount);
-    NSLog(@"[MeiFlow] small-window evidence stage=orientation-sample-presentation-v173 source=%@ plan=%lu generation=%lu sample=%lu/%lu manager=%@@%@ context=%@@%@ contextResizes=%@ contextStopsHitTest=%@ contextLayerTypes=%@ contextTransformer=%@ contextOverrides=%@ getterOnly=1 setterInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=orientation-sample-presentation-v173 source=%@ plan=%lu generation=%lu sample=%lu/%lu manager=%@@%@ context=%@@%@ contextResizes=%@ contextStopsHitTest=%@ contextLayerTypes=%@ contextTransformer=%@ contextOverrides=%@ getterOnly=1 setterInvoked=0 businessMutation=0",
           source,
           (unsigned long)planID,
           (unsigned long)generation,
@@ -860,7 +860,7 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
           MFSceneOrientationProbeCompactGetterDescription(
               defaultPresentationContext,
               @"layerPresentationOverrides", NO));
-    NSLog(@"[MeiFlow] small-window evidence stage=orientation-sample-client-v173 source=%@ plan=%lu generation=%lu sample=%lu/%lu managerResizes=%@ managerTransformer=%@ managerOverrides=%@ bridgeBundle=%@ bridgeScene=%@ bridgeActive=%@ bridgeOrientation=%@ bridgeWidth=%@ bridgeHeight=%@ lifecycleForeground=%@ lifecycleBackgrounded=%@ lifecycleState=%@ workspaceReleased=%@ getterOnly=1 setterInvoked=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=orientation-sample-client-v173 source=%@ plan=%lu generation=%lu sample=%lu/%lu managerResizes=%@ managerTransformer=%@ managerOverrides=%@ bridgeBundle=%@ bridgeScene=%@ bridgeActive=%@ bridgeOrientation=%@ bridgeWidth=%@ bridgeHeight=%@ lifecycleForeground=%@ lifecycleBackgrounded=%@ lifecycleState=%@ workspaceReleased=%@ getterOnly=1 setterInvoked=0 businessMutation=0",
           source,
           (unsigned long)planID,
           (unsigned long)generation,
@@ -906,7 +906,7 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
         @"emitted": @0,
         @"cancelled": @0
     } mutableCopy];
-    NSLog(@"[MeiFlow] small-window evidence stage=orientation-sample-plan-v173 source=%@ plan=%lu generation=%lu bundle=%@ scheduled=%lu delays=0,0.05,0.25,0.50,1.0,2.0,4.0 scheduledGeneration=%lu observerOnly=1 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=orientation-sample-plan-v173 source=%@ plan=%lu generation=%lu bundle=%@ scheduled=%lu delays=0,0.05,0.25,0.50,1.0,2.0,4.0 scheduledGeneration=%lu observerOnly=1 businessMutation=0",
           source,
           (unsigned long)planID,
           (unsigned long)generation,
@@ -935,7 +935,7 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
                 planCounts[countKey] = @(
                     [planCounts[countKey] unsignedIntegerValue] + 1);
                 if (index + 1 == delays.count) {
-                    NSLog(@"[MeiFlow] small-window evidence stage=orientation-sample-plan-complete-v173 source=%@ plan=%lu generation=%lu currentGeneration=%lu bundle=%@ scheduled=%lu emitted=%lu cancelled=%lu emittedTotal=%lu cancelledTotal=%lu observerOnly=1 businessMutation=0",
+                    MFVerboseLog(@"[MeiFlow] small-window evidence stage=orientation-sample-plan-complete-v173 source=%@ plan=%lu generation=%lu currentGeneration=%lu bundle=%@ scheduled=%lu emitted=%lu cancelled=%lu emittedTotal=%lu cancelledTotal=%lu observerOnly=1 businessMutation=0",
                           source,
                           (unsigned long)planID,
                           (unsigned long)generation,
@@ -1007,7 +1007,7 @@ static NSDictionary<NSString *, id> *MFSceneOrientationProbeCompactClient(
         @"businessMutation": @NO
     };
     self.lastRouteEvidence = evidence;
-    NSLog(@"[MeiFlow] small-window evidence stage=orientation-route-observed-v173 source=workspace-route route=%@ routeStage=%@ generation=%lu bundle=%@ displayOrientation=%ld targetAspect=%ld constrained=%d observerOnly=1 argumentsMutated=0 setterInvoked=0 opensApplication=0 businessMutation=0",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=orientation-route-observed-v173 source=workspace-route route=%@ routeStage=%@ generation=%lu bundle=%@ displayOrientation=%ld targetAspect=%ld constrained=%d observerOnly=1 argumentsMutated=0 setterInvoked=0 opensApplication=0 businessMutation=0",
           route ?: @"",
           stage ?: @"",
           (unsigned long)generation,

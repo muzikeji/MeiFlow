@@ -166,7 +166,7 @@
     [self recordReportEvent:@"bootstrap-handoff-prearmed-v182"
                     details:startDetails
                    terminal:NO];
-    NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-prearmed-v182 bundle=%@ generation=%lu scene=%@ handle=%@ process=%@ reservation=%@ mainOrientationResolved=%d mainOrientation=%ld displayBounds=%@ reservationPrecedesWorkspaceActivation=1 fullScreenCoverUsed=0 largeStartupPlaceholderUsed=0 busyIndicatorPolicy=launcher-owned-only genericDirectPresenterAllowed=0 createsSecondScene=0 businessMutation=system-warm-activation-plus-assignment-time-handoff",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-prearmed-v182 bundle=%@ generation=%lu scene=%@ handle=%@ process=%@ reservation=%@ mainOrientationResolved=%d mainOrientation=%ld displayBounds=%@ reservationPrecedesWorkspaceActivation=1 fullScreenCoverUsed=0 largeStartupPlaceholderUsed=0 busyIndicatorPolicy=launcher-owned-only genericDirectPresenterAllowed=0 createsSecondScene=0 businessMutation=system-warm-activation-plus-assignment-time-handoff",
           bundleIdentifier,
           (unsigned long)generation,
           MFSmallWindowObjectToken(scene),
@@ -202,7 +202,7 @@
             @"methodReturnIsOwnerCompletion": @NO
         }
                        terminal:NO];
-        NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-activation-returned-v182 bundle=%@ generation=%lu attempted=%d issued=%d duration=%.3f exception=%@ ownerCompletion=0 businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-activation-returned-v182 bundle=%@ generation=%lu attempted=%d issued=%d duration=%.3f exception=%@ ownerCompletion=0 businessMutation=0",
               bundleIdentifier,
               (unsigned long)generation,
               attempted,
@@ -298,7 +298,7 @@
         @"bootstrap-handoff-assignment-source-ready-v182"
                     details:readyDetails
                    terminal:NO];
-    NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-assignment-source-ready-v182 bundle=%@ generation=%lu elapsed=%.3f scene=%@ handle=%@ process=%@ reservation=%@ exactIdentity=1 coldBootstrap=%d identityWasDeferred=%d surfaceLeasePrepared=1 waitedForMainDisplayReady=0 waitedForBridgeReady=0 largeStartupPlaceholderUsed=0 nextStep=provider-waiter-authorizes-assignment-owner businessMutation=make-before-break-bootstrap",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-assignment-source-ready-v182 bundle=%@ generation=%lu elapsed=%.3f scene=%@ handle=%@ process=%@ reservation=%@ exactIdentity=1 coldBootstrap=%d identityWasDeferred=%d surfaceLeasePrepared=1 waitedForMainDisplayReady=0 waitedForBridgeReady=0 largeStartupPlaceholderUsed=0 nextStep=provider-waiter-authorizes-assignment-owner businessMutation=make-before-break-bootstrap",
           bundleIdentifier,
           (unsigned long)generation,
           elapsed,
@@ -527,7 +527,7 @@
         [self recordReportEvent:@"bootstrap-handoff-watchdog-sample-v182"
                         details:sample
                        terminal:NO];
-        NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-watchdog-sample-v182 bundle=%@ generation=%lu poll=%lu elapsed=%.3f exactIdentity=%d workspacePrimary=%d lifecycleReady=%d exactBridge=%d bridgeBounds=%@ bridgeAspectMatch=%d mainOrientationResolved=%d mainOrientation=%ld mainDisplayBounds=%@ mainDisplayAspectMatch=%d ready=%d reservation=%@ assignmentSourceOffered=%d fullScreenCoverUsed=0 largeStartupPlaceholderUsed=0 businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-watchdog-sample-v182 bundle=%@ generation=%lu poll=%lu elapsed=%.3f exactIdentity=%d workspacePrimary=%d lifecycleReady=%d exactBridge=%d bridgeBounds=%@ bridgeAspectMatch=%d mainOrientationResolved=%d mainOrientation=%ld mainDisplayBounds=%@ mainDisplayAspectMatch=%d ready=%d reservation=%@ assignmentSourceOffered=%d fullScreenCoverUsed=0 largeStartupPlaceholderUsed=0 businessMutation=0",
               bundleIdentifier,
               (unsigned long)generation,
               (unsigned long)pollIndex,

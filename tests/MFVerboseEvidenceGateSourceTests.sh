@@ -69,4 +69,34 @@ note = block_after(route, '                  userInfo:(id)userInfo {', 200)
 assert 'if (!MFVerboseLoggingEnabled()) {' in note and 'return 0;' in note, \
     'route invocations are not recorded without verbose diagnostics'
 print('PASS verbose evidence gate: App lifecycle hooks, presentation snapshot, orientation / launch probes and QQ route evidence need verbose diagnostics')
+
+# 433 (audit B10): evidence dumps and per-event state are verbose-only in the
+# main dylib; outcome lines (failed / cancelled / aborted / rejected /
+# exception / committed / route decision) stay unconditional.
+make = (r / 'Makefile').read_text().split('MeiFlowCamera_FILES')[0]
+sources = set(re.findall(r'([A-Za-z0-9_/+]+\.(?:m|xm|c))', make))
+sources |= {str(p.relative_to(r)) for p in r.rglob('*.inc')}
+gated = [
+    r'small-window evidence stage=',
+    r'bridge event=(keyboard-frame|foreground-state|published|keyboard-state-received|keyboard-state-published) ',
+    r'task-bridge stage=(protected-snapshot-refresh|protected-snapshot-refresh-coalesced|switcher-sync|switcher-layout-completion) ',
+    r'task-bridge stage=%@ transaction=',
+    r'keyboard-carrier stage=(keyboard-frame-transient|frame-rebased|reference-geometry-v295|reacquire-scheduled|lock-state|system-top-touch-latched|mount-deferred|top-drag-began) ',
+    r'external-app-diagnostic event=%@ data=',
+]
+outcome = re.compile(r'small-window evidence stage=[a-z0-9-]*(failed|cancelled|abort|rejected|exception|committed|route-decision)')
+offenders, kept = [], 0
+for name in sorted(sources):
+    if name.startswith(('tests/', 'prefs/', '.theos/')) or not (r / name).exists():
+        continue
+    text = (r / name).read_text()
+    for m in re.finditer(r'(?<![A-Za-z])NSLog\(\s*@"\[MeiFlow\] ((?:[^"\\]|\\.)*)"(?:\s*@?"((?:[^"\\]|\\.)*)")?', text):
+        body = m.group(1) + (m.group(2) or '')
+        if outcome.match(body):
+            kept += 1
+        elif any(re.match(g, body) for g in gated):
+            offenders.append(name + ': ' + body[:70])
+assert not offenders, 'evidence / per-event lines must use MFVerboseLog: %s' % offenders
+assert kept >= 10, 'outcome lines must stay unconditional (%d)' % kept
+print('PASS verbose evidence gate: %d outcome lines stay, evidence and per-event state lines are verbose-only' % kept)
 PY

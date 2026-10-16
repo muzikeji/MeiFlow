@@ -28,7 +28,7 @@ source = source.replace('/* CONTEXT_METHOD */', context).replace('/* RESTORATION
 (out / 'restoration.m').write_text(source)
 PY
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
-    -I "$MF_PROJECT_DIR/SmallWindow/Core" \
+    -I "$MF_PROJECT_DIR/SmallWindow/Core" -I "$MF_PROJECT_DIR" \
     "$MF_RESTORE_TMP/restoration.m" \
     "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowWorkspaceIssuanceGate.m" \
     "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowBootstrapUnderlayPolicy.c" \

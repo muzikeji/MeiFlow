@@ -1,6 +1,6 @@
 # Runtime
 
-更新：2026-10-16（基线 `0.8.8-432`）。被多个模块与多个进程共用的底层设施。注意：这里并非纯底层，部分文件含生产业务 hook（见“备注”）。
+更新：2026-10-16（基线 `0.8.8-433`）。被多个模块与多个进程共用的底层设施。注意：这里并非纯底层，部分文件含生产业务 hook（见“备注”）。
 
 | 文件 | 运行进程 | 职责 | 备注 |
 | --- | --- | --- | --- |
@@ -18,7 +18,7 @@
 | `MFAppLifecycleDiagnostics` | 第三方 UIKit App（详细诊断日志打开时） | 相机 `startRunning` / `stopRunning` 与 `openURL:`（新旧两个）hook、12 种生命周期 / 相机通知 → 窗口快照日志 + IPC 6 脉冲 | 431 起按 App 开关快照决定是否启动（App 需重开）；SpringBoard 端关闭时忽略脉冲 |
 | `MFCameraAccessState` | SpringBoard、mediaserverd | 发布 / 读取允许后台使用相机的 bundle 列表 | 同时写一份只被诊断收集的 plist |
 | `MFCameraDaemon` | mediaserverd | hook `hasBackgroundCameraAccess` | 先读 SpringBoard 设置的 notify 状态 `com.xcode.meiflow.camera-scope`：为 0（名单为空）直接交还原判断；否则同步 IPC 实时确认。stage 日志受详细日志开关控制 |
-| `MFExternalApplicationDiagnostics` | SpringBoard | hook `SBMainWorkspace` 打开应用 / 用户动作、`_openURLCore…`、过渡上下文、`_executeApplicationTransitionRequest:`；把过渡交给原生路由 | 名为诊断，实为生产路由入口；每个打开请求输出一条 JSON 日志；与 `MFWorkspaceRouteObserver` 重复 hook 三个打开入口 |
+| `MFExternalApplicationDiagnostics` | SpringBoard | hook `SBMainWorkspace` 打开应用 / 用户动作、`_openURLCore…`、过渡上下文、`_executeApplicationTransitionRequest:`；把过渡交给原生路由 | 名为诊断，实为生产路由入口；每个打开请求的 JSON 日志 433 起只在详细诊断日志打开时输出；与 `MFWorkspaceRouteObserver` 重复 hook 三个打开入口 |
 | `MFNativeApplicationRouter` | SpringBoard | 小窗内 App 打开另一 App 时的浮窗路由与返回关系 | 宿主协议 `MFNativeApplicationHosting` 由 `MFSmallWindowService` 实现 |
 | `MFFactoryReset` | 全部 | 设置页触发的全量重置；会话 App 清理后退出 | 不清理诊断服务报告；仍清理旧版本才会写的路径（启动对照报告、旧身份 / 诊断目录） |
 | `MFLandscapeHorizontalReset.h` | SpringBoard | 删除横屏横向位置键并留回执 | 由 `SmallWindow/Service/MFLandscapeHorizontalResetRequest` 在无浮动小窗时调用（411 起；设置页不再直接改键） |
