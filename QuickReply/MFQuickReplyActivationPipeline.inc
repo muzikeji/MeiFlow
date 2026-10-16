@@ -121,7 +121,8 @@ static NSTimeInterval const MFObservedActivationSweepInterval = 0.1;
         }
         BOOL currentVisible = MFObservedQQChatControllerIsCurrentVisible(controller);
         BOOL settledOnScreen = MFQuickReplyControllerIsSettledOnScreen(controller);
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-production-settle-observed pendingQQRouteKeyReady=%d pendingQQChatType=%d settledQQRouteKeyReady=%d settledQQChatType=%d pendingQQRouteKeyMatches=%d currentVisible=%d settledOnScreen=%d identityLogged=0",
+        // Every chat controller on every 0.1 s sweep: verbose only.
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-production-settle-observed pendingQQRouteKeyReady=%d pendingQQChatType=%d settledQQRouteKeyReady=%d settledQQChatType=%d pendingQQRouteKeyMatches=%d currentVisible=%d settledOnScreen=%d identityLogged=0",
               pendingQQRouteKeyReady,
               self.pendingQQActivationChatType,
               settledQQRouteKeyReady, settledChatType,

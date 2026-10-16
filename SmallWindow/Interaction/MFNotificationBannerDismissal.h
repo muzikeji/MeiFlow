@@ -3,17 +3,16 @@
 NS_ASSUME_NONNULL_BEGIN
 
 // After an admitted pull-down, takes the banner off screen at once without
-// running any notification action. Preferred: BannerKit's own revoke of the
-// banner's presentable, through an object the banner destination holds that
-// answers the revoke selector with the exact expected signature. Otherwise the
-// destination's withdrawNotificationRequest:. Every step is checked against the
-// runtime before it runs. The first calls of a SpringBoard session also log what
-// the runtime offers (selector and ivar names, never notification content).
-// Main thread only.
+// running any notification action: once the finger lets go, the destination
+// dismisses the banner it presents, forced past "sticky", only when that is
+// the pulled request (416). Fallbacks when that selector does not match this
+// build: BannerKit revoke of the banner's presentable, then the destination's
+// withdrawNotificationRequest:. Every step is checked against the runtime
+// before it runs. Main thread only.
 FOUNDATION_EXPORT void MFNotificationBannerDismissConsumed(id requestPresenter,
                                                            id destination);
 
-// Bounded diagnostic of one banner stage transition: the stage argument's
+// Verbose-only, bounded diagnostic of one banner stage transition: the stage argument's
 // runtime type (and its value when it is a SpringBoard string or number
 // constant) and the trigger. `stage` is the raw argument bits.
 FOUNDATION_EXPORT void MFNotificationBannerLogTransition(id destination,

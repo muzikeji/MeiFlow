@@ -1,16 +1,16 @@
 # MeiFlow 当前基线
 
-更新：2026-10-15。只记录可复算的身份与统计；架构见 [ARCHITECTURE](ARCHITECTURE.md)，问题见 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md)。
+更新：2026-10-16。只记录可复算的身份与统计；架构见 [ARCHITECTURE](ARCHITECTURE.md)，问题见 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md)。
 
 ## 身份
 
 | 项目 | 值 | 复算方式 |
 | --- | --- | --- |
-| control 版本 | `0.8.8-421` | `control` |
-| 组成 | `7f9e8e8`（391）→ `7a76856`（392–402）→ `46a3019`（403）→ `fcbf91c`（404）→ 审查后逐项修复（405–411）→ 设备排查修复（412–416）→ 横屏悬浮球自定义图标（417–418）→ 更多面板索引与功能小窗（419–420）→ 功能快捷操作请求加固（421，见 DEVELOPMENT） | `git log --oneline` |
+| control 版本 | `0.8.8-422` | `control` |
+| 组成 | `7f9e8e8`（391）→ `7a76856`（392–402）→ `46a3019`（403）→ `fcbf91c`（404）→ 审查后逐项修复（405–411）→ 设备排查修复（412–416）→ 横屏悬浮球自定义图标（417–418）→ 更多面板索引与功能小窗（419–420）→ 功能快捷操作请求加固（421）→ 诊断日志收口（422，见 DEVELOPMENT） | `git log --oneline` |
 | `MFVersion.h` | report schema `68` | 只剩报告 schema；报告与诊断里的 `packageVersion` 一律是生成的包版本（410 起） |
 | 支持环境 | iOS 17.1.1 / RootHide / arm64e | `Runtime/MFRuntimeSupport.m`、`control` |
-| 当前 source SHA-256 | `36f6b3c488a8971b68993ac68a64481b3ae76db59669954aebcdbc9a110e4294`（474 个文件） | `scripts/generate_build_identity.py` 的同一算法（不含 `docs/`、`tests/`） |
+| 当前 source SHA-256 | `9668db2906e11206a5d8cc344e1e5c162b8bbf8d14a0197253d4d479b81b7bbb`（474 个文件） | `scripts/generate_build_identity.py` 的同一算法（不含 `docs/`、`tests/`） |
 | 404 source SHA-256（对照） | `9c2880a4b1912fa6dfe4a3f19cb7806197e859133f7a97ac0a2a868ada2ec500`（456 个文件） | 同上 |
 | 403 source SHA-256（对照） | `71e4d3b004bcfebb9617b29beb487abbb1af0c0abe3d3bec5e689fe92455c721`（454 个文件） | 同上 |
 | 391 source SHA-256（对照） | `ffbfe0899c1b8c8abfffee9ee6d30a844a4a1a75ea7d7a9e8863ad797f8229b1`（453 个文件） | 同上，对 `git archive 7f9e8e8` 计算 |

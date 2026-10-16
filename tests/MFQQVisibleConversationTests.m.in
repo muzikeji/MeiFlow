@@ -1,4 +1,6 @@
 #import <Foundation/Foundation.h>
+// The sliced pipeline gates per-sweep lines on verbose diagnostics; print them here.
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #include <assert.h>
 static NSUInteger const UIApplicationStateActive=0,UISceneActivationStateForegroundActive=0;
 static double const UIWindowLevelNormal=0;

@@ -1,4 +1,5 @@
 #import "MFAppShortcutPerformer.h"
+#import "../Runtime/MFVerboseLogging.h"
 #import "MFQuickReplyVisibleSurface.h"
 #import "MFPlatformQuickReplyRuntime.h"
 #import "MFPlatformObservedABIConstants.h"

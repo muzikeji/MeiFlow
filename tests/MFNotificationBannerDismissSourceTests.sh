@@ -47,8 +47,11 @@ grep -q 'dispatch_async(dispatch_get_main_queue()' "$MF_DISMISSAL" ||
 if grep -i -E 'defaultAction|performAction|_executeAction|launch' "$MF_DISMISSAL" | grep -v '^ *//' | grep -q .; then
     fail "dismissing the banner must not run a notification action"
 fi
-grep -q 'MFNotificationBannerDiagnosticCalls = 1;' "$MF_DISMISSAL" &&
-    grep -q 'MFNotificationBannerTransitionLogLimit = 40;' "$MF_DISMISSAL" ||
-    fail "runtime diagnostics must stay bounded per SpringBoard session"
+if grep -q -E 'class_copyMethodList|MFBannerIvarNames|MFNotificationBannerDiagnosticCalls' "$MF_DISMISSAL"; then
+    fail "the banner route is known: no runtime method / ivar dumps on pull-down"
+fi
+grep -q 'MFNotificationBannerTransitionLogLimit = 40;' "$MF_DISMISSAL" &&
+    grep -q '!MFVerboseLoggingEnabled()) return;' "$MF_DISMISSAL" ||
+    fail "banner stage lines are verbose-only and bounded per SpringBoard session"
 
-echo "PASS notification banner dismiss: consumed pull-down declines the quick reply, then the destination dismisses that banner (forced past sticky, after release); revoke / withdraw fallbacks; bounded diagnostics"
+echo "PASS notification banner dismiss: consumed pull-down declines the quick reply, then the destination dismisses that banner (forced past sticky, after release); revoke / withdraw fallbacks; verbose-only bounded stage lines"
