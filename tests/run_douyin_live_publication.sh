@@ -10,6 +10,7 @@ xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
     -framework Foundation \
     "$MF_PROJECT_DIR/QuickReply/MFQuickReplyPseudonymKeyMaterial.m" \
     "$MF_PROJECT_DIR/QuickReply/MFDouyinSessionIdentity.m" \
+    "$MF_PROJECT_DIR/QuickReply/MFDouyinInventoryCache.m" \
     "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityChallenge.m" \
     "$MF_TEST_DIR/MFDouyinLivePublicationTests.m" \
     -o "$MF_TEST_BINARY"

@@ -913,6 +913,44 @@
                                (NSUInteger)expectedConversationCount
                            requireCompleteInventory:
                                (BOOL)requireCompleteInventory {
+    return [self commitDouyinInventoryFromBaseController:baseController
+                               expectedConversationCount:expectedConversationCount
+                               requireCompleteInventory:requireCompleteInventory
+                                        tolerateInvalid:NO
+                                           pruneMissing:requireCompleteInventory];
+}
+
+// What Douyin has loaded so far, merged into the Dock (426): conversations
+// that cannot be read are skipped one by one instead of failing the whole
+// list, and none is removed unless `pruneMissing` (Douyin reports its list
+// fully loaded). The strict commit above still decides the full inventory.
+- (BOOL)mergeDouyinInventoryFromBaseController:(id)baseController
+                                  pruneMissing:(BOOL)pruneMissing
+                                       trigger:(NSString *)trigger {
+    Class baseClass = NSClassFromString(MFObservedDouyinBaseDataControllerClass);
+    id baseArray = MFObservedInvokeObjectGetter(
+        baseController, baseClass, @"chatArray", @"AwemeCore",
+        MFObservedDouyinBaseChatArrayOffset);
+    NSUInteger count = [baseArray isKindOfClass:NSArray.class] ? [(NSArray *)baseArray count] : 0;
+    NSUInteger before = self.sessionsByIdentity.count;
+    BOOL merged = count > 0 && [self commitDouyinInventoryFromBaseController:baseController
+                                                   expectedConversationCount:count
+                                                   requireCompleteInventory:NO
+                                                            tolerateInvalid:YES
+                                                               pruneMissing:pruneMissing];
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-inventory-merge trigger=%@ loaded=%lu merged=%d pruneMissing=%d sessionsBefore=%lu sessionsAfter=%lu identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+          trigger ?: @"unknown", (unsigned long)count, merged, pruneMissing,
+          (unsigned long)before, (unsigned long)self.sessionsByIdentity.count);
+    return merged;
+}
+
+- (BOOL)commitDouyinInventoryFromBaseController:(id)baseController
+                           expectedConversationCount:
+                               (NSUInteger)expectedConversationCount
+                           requireCompleteInventory:
+                               (BOOL)requireCompleteInventory
+                                    tolerateInvalid:(BOOL)tolerateInvalid
+                                       pruneMissing:(BOOL)pruneMissing {
     if (!NSThread.isMainThread || baseController == nil ||
         expectedConversationCount == 0 ||
         expectedConversationCount > MFObservedMaximumSessions) {
@@ -1043,7 +1081,8 @@
         eligibilityUnknownCount == 0 && unresolvedCount == 0 &&
         duplicateCount == 0 && invalidConversationTypeCount == 0 &&
         invalidTransferBindingCount == 0;
-    BOOL complete = projectionValid && (!requireCompleteInventory ||
+    BOOL complete = tolerateInvalid ? (transferContract && candidates.count > 0) :
+        projectionValid && (!requireCompleteInventory ||
         (eligibleCount == expectedConversationCount &&
          candidates.count == expectedConversationCount &&
          currentIdentities.count == expectedConversationCount));
@@ -1149,7 +1188,7 @@
                                 URLStrings:avatarURLs];
     }
     NSUInteger prunedMissingSessions = 0;
-    if (requireCompleteInventory) {
+    if (pruneMissing) {
         for (NSString *identity in self.sessionsByIdentity.allKeys.copy) {
             if (![currentIdentities containsObject:identity]) {
                 MFPlatformQuickReplySession *retired = self.sessionsByIdentity[identity];
@@ -1511,6 +1550,14 @@
                 expectedConversationCount:
                     [finalState[@"globalCount"] unsignedLongValue]
                 requireCompleteInventory:YES];
+            // Without the strict full inventory, keep everything that did
+            // load; a list Douyin reports fully loaded also drops the
+            // conversations that are gone (426).
+            if (!inventoryCommitted && currentRevision) {
+                [strongSelf mergeDouyinInventoryFromBaseController:weakBaseController
+                                                      pruneMissing:finalExhausted
+                                                           trigger:@"load-finished"];
+            }
             BOOL terminalSuccess = loadSucceeded && inventoryCommitted;
             terminalSuccess = [strongSelf
                 finishDouyinFullInventoryRefreshRevision:refreshRevision
@@ -1682,20 +1729,14 @@
                       [afterState[@"refactorHasMoreRemoteKnown"] boolValue],
                       [afterState[@"refactorHasMoreRemote"] boolValue],
                       (long)llround(pageElapsed * 1000.0));
-                MFDouyinInventoryRefreshState completionRefreshState =
-                    completionSelf.douyinInventoryRefreshState;
-                if (!completionRefreshState.hasCommittedFullInventory &&
-                    !completionSelf.douyinCurrentPrefixPublished &&
-                    [afterState[@"baseArrayKnown"] boolValue] &&
+                // Every loaded page reaches the Dock at once (426), not
+                // only the first one; nothing is removed here.
+                if ([afterState[@"baseArrayKnown"] boolValue] &&
                     [afterState[@"baseArrayCount"] unsignedLongValue] > 0 &&
-                    [afterState[@"globalCountKnown"] boolValue] &&
-                    [afterState[@"globalCount"] unsignedLongValue] > 0) {
-                    [completionSelf
-                        publishDouyinCurrentPrefixIfPossibleFromBaseController:
-                            weakBaseController
-                        expectedConversationCount:
-                            [afterState[@"globalCount"] unsignedLongValue]
-                        prefixTrigger:@"page-completed"];
+                    [completionSelf mergeDouyinInventoryFromBaseController:weakBaseController
+                                                              pruneMissing:NO
+                                                                   trigger:@"page-completed"]) {
+                    completionSelf.douyinCurrentPrefixPublished = YES;
                 }
                 if (!hasMore) {
                     finish(@"completion-has-more-false", YES, NO);

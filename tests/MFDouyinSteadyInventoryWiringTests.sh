@@ -16,14 +16,15 @@ template = (root / "tests/MFDouyinSteadyInventoryWiringTests.m.in").read_text()
 
 preflight_prefix_gate = """if (!refreshState.hasCommittedFullInventory &&
         [initialState[@\"baseArrayCount\"] unsignedLongValue] > 0)"""
-page_prefix_gate = """if (!completionRefreshState.hasCommittedFullInventory &&
-                    !completionSelf.douyinCurrentPrefixPublished"""
+page_prefix_gate = """[completionSelf mergeDouyinInventoryFromBaseController:weakBaseController
+                                                              pruneMissing:NO
+                                                                   trigger:@"page-completed"]"""
 if preflight_prefix_gate not in source:
     raise SystemExit(
         "steady inventory wiring test failed: preflight prefix gate missing")
 if page_prefix_gate not in source:
     raise SystemExit(
-        "steady inventory wiring test failed: page-completed prefix gate missing")
+        "steady inventory wiring test failed: every loaded page must merge into the Dock")
 
 observe_start = source.index("- (void)observeDouyinChatsDidUpdate:")
 observe_end = source.index(

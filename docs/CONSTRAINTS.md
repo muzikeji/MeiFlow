@@ -107,7 +107,7 @@
 - 完整 snapshot 必须整体校验；任一 item 的 shape、Boolean、头像、handle、pseudonym 或 ordinal 无效时不得部分伪装成功。
 - in-flight publication 必须是 single-flight + pending replacement；新状态不能静默丢弃。
 - 微信 inventory 完成必须同时区分 identity mapping 与 display asset readiness。contact/avatar 暂未 ready 只能驱动有界、generation-bound recovery；不得删除 native membership、伪造头像或依赖永久 timer。notification lookup 的 confirmed available empty/in-flight 可以等待更高 revision，never-ready 和 confirmed unavailable 不得伪装为 authoritative empty。
-- 抖音 current-prefix 只能来自当前进程已完成 first-page 的 exact base-array native models，并逐项通过现有 identity/conversation/transfer 合同；不得从旧 Store 构造 session，不得调用未知 manager create/setup 或导航消息页。prefix 禁止清理缺失项；只有完整计数对齐且分页 exhausted 的 final-full 可以清理并收敛全部会话。两阶段必须共用同一 publication single-flight/pending。
+- 抖音会话来源（426 修订，原规则“只来自当前进程 first-page、整份校验”让冷启动的 Dock 只剩约 20 个）：冷启动先从抖音自己容器内的上次清单恢复（不经 SpringBoard，绑定假名密钥）；之后每加载一页都把当前 base-array 中能读懂的会话逐个合并（读不懂的跳过，不再整份放弃），合并不移除任何会话；只有完整计数对齐且分页 exhausted 的 final-full，或抖音报告列表已全部加载（base 与 refactor 都无更多）时，才移除缺失的会话。不得调用未知 manager create/setup 或导航消息页。各次发布共用同一 publication single-flight/pending。
 - 抖音首次 full commit 后的 native inventory update 仍必须推进平台专属 refresh revision。steady refresh 禁止发布 prefix 半成品；in-flight 更新必须使旧 completion 失效，确定空集合必须依赖历史 full-commit 证据。
 - 目标页面 settle 后才能正 ACK；timeout、generation replacement、未知 handle、合同不完整和返回栈异常都负 ACK。“未知 handle”只在 SpringBoard 下发的句柄 → 记录对照里也找不到当前会话时成立；清单发布进行中不得清空已接受的句柄映射。
 - 投影顺序固定为：平台黑名单过滤 → 一个固定项置顶 → 其余原生顺序 → 去重。

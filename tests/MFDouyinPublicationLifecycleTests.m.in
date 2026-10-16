@@ -67,7 +67,7 @@ static BOOL remoteUnread, cachedAvatarReply;
  self.nativeCalls++;
 }
 - (void)pruneTo:(NSSet *)currentIdentities {
- BOOL requireCompleteInventory=YES;NSUInteger prunedMissingSessions=0;
+ BOOL pruneMissing=YES;NSUInteger prunedMissingSessions=0;
 /* NATIVE_PRUNING */
  (void)prunedMissingSessions;
 }

@@ -55,8 +55,11 @@ printf '%s\n' "$MF_START_REGION" | grep -Fq \
     'prefixTrigger:@"preflight"' ||
     fail 'a nonempty ready prefix is not attempted before paging'
 printf '%s\n' "$MF_START_REGION" | grep -Fq \
-    'prefixTrigger:@"page-completed"' ||
-    fail 'an initially empty base array cannot publish after its first page'
+    'trigger:@"page-completed"' ||
+    fail 'a loaded page does not reach the Dock (426: every page merges)'
+printf '%s\n' "$MF_START_REGION" | grep -Fq \
+    'trigger:@"load-finished"' ||
+    fail 'what loaded is dropped when the strict full inventory is not reached'
 
 preflight_prefix_line=$(printf '%s\n' "$MF_START_REGION" |
     grep -nF 'prefixTrigger:@"preflight"' | head -n 1 | cut -d: -f1)
@@ -72,8 +75,17 @@ MF_COMMIT_REGION=$(sed -n \
     '/^- (BOOL)commitDouyinInventoryFromBaseController:/,/^- (BOOL)startDouyinFullInventoryLoadIfPossible/p' \
     "$MF_ADAPTER")
 printf '%s\n' "$MF_COMMIT_REGION" | grep -Fq \
-    'if (requireCompleteInventory)' ||
-    fail 'stale-session cleanup is not final-only'
+    '    if (pruneMissing) {' ||
+    fail 'stale-session cleanup is not gated by pruneMissing'
+printf '%s\n' "$MF_COMMIT_REGION" | grep -Fq \
+    'pruneMissing:requireCompleteInventory];' ||
+    fail 'the strict full commit no longer prunes'
+printf '%s\n' "$MF_START_REGION" | grep -Fq \
+    'pruneMissing:NO' ||
+    fail 'a loaded page must never remove conversations'
+printf '%s\n' "$MF_START_REGION" | grep -Fq \
+    'pruneMissing:finalExhausted' ||
+    fail 'only a list Douyin reports fully loaded may remove conversations'
 if printf '%s\n' "$MF_COMMIT_REGION" |
         sed -n '/phase=current-prefix/,/phase=final-full/p' |
         grep -Fq 'MFQuickReplySpringBoardStore'; then

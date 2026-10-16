@@ -10,6 +10,7 @@
 #import "MFABIContractMetadata.h"
 #import "MFABICapabilityResolver.h"
 #import "MFDouyinInventoryRefreshPolicy.h"
+#import "MFDouyinInventoryCache.h"
 #import "MFDouyinSessionIdentity.h"
 #import "MFQuickReplyPseudonymKeyMaterial.h"
 #import "MFDouyinRuntimeCapability.h"
@@ -193,6 +194,7 @@ typedef struct {
 // Douyin has committed an inventory (or an authoritative empty one) in this
 // process, so a live publication describes its whole current list.
 @property (nonatomic, assign) BOOL douyinLiveInventoryKnown;
+@property (nonatomic, assign) BOOL douyinInventoryCacheSaveScheduled;
 @property (nonatomic, assign) BOOL qqLiveInventoryAvailable;
 @property (nonatomic, assign) BOOL lastCompletedLiveDisplayInventoryAvailable;
 @property (nonatomic, assign) uint64_t liveDisplayPublicationRevision;
@@ -390,6 +392,13 @@ typedef struct {
 - (void)publishQQLiveDisplaySessions;
 - (BOOL)installDouyinNotificationIdentityHandler;
 - (void)publishDouyinLiveDisplaySessions;
+- (void)restoreDouyinInventoryCache;
+- (nullable NSURL *)douyinInventoryCacheDirectory;
+- (void)scheduleDouyinInventoryCacheSave;
+- (void)saveDouyinInventoryCacheNow;
+- (BOOL)mergeDouyinInventoryFromBaseController:(id)baseController
+                                  pruneMissing:(BOOL)pruneMissing
+                                       trigger:(NSString *)trigger;
 - (void)invalidateQQLiveDisplayInventory;
 - (uint64_t)observeQQGroupRemoteNotificationInvocationWithIsInGroupAssistant:
         (BOOL)isInGroupAssistant
@@ -1937,6 +1946,7 @@ static BOOL MFObservedControllerContainsDescendant(
             loadOrCreateNamedInCurrentContainer:@"douyin" error:&keyError];
         NSLog(@"[MeiFlow] douyin-pseudonym event=key-ready ready=%d reason=%ld keyValueLogged=0 keyIDLogged=0 identityLogged=0",
               self.douyinPseudonymKeyMaterial != nil, (long)keyError.code);
+        [self restoreDouyinInventoryCache];
     }
     self.started = YES;
     __weak typeof(self) weakSelf = self;
@@ -2237,6 +2247,11 @@ static BOOL MFObservedControllerContainsDescendant(
     self.recordIDsByServerHandle = @{};
     for (MFPlatformQuickReplySession *session in self.sessionsByIdentity.allValues) session.opaqueHandle = nil;
     [self publishSessions];
+}
+
+// Douyin's own container; the restore / save in +Live.inc go through here.
+- (NSURL *)douyinInventoryCacheDirectory {
+    return MFDouyinInventoryCacheDefaultDirectory();
 }
 
 - (void)publishSessions {

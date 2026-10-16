@@ -9,7 +9,7 @@ import sys,os
 root,out=map(Path,sys.argv[1:]);source=Path(os.environ.get('MF_DOUYIN_SOURCE_ROOT',root));s=(source/'QuickReply/MFPlatformQuickReplyRuntime.m').read_text()
 a=s.index('- (void)publishSessions {');b=s.index('#include "MFQuickReplyActivationPipeline.inc"',a)
 activation=(source/'QuickReply/MFQuickReplyActivationPipeline.inc').read_text();aa=activation.index('    MFPlatformQuickReplySession *session =',activation.index('- (void)activateOpaqueHandle:'));ab=activation.index('    UINavigationController *globalDockNavigation',aa)
-adapter=(source/'QuickReply/MFDouyinQuickReplyAdapter.inc').read_text();pa=adapter.index('    if (requireCompleteInventory) {',adapter.index('    NSUInteger prunedMissingSessions ='));pb=adapter.index('        NSLog(',pa);pruning=adapter[pa:pb]+'    }\n'
+adapter=(source/'QuickReply/MFDouyinQuickReplyAdapter.inc').read_text();pa=adapter.index('    if (pruneMissing) {',adapter.index('    NSUInteger prunedMissingSessions ='));pb=adapter.index('        NSLog(',pa);pruning=adapter[pa:pb]+'    }\n'
 unread=(source/'QuickReply/MFQuickReplyUnreadPipeline.inc').read_text();ua=unread.index('- (void)publishUnreadChanges:');da=unread.rfind('            if (session.opaqueHandle.length > 0',0,ua);db=unread.index('\n        }',da)
 va=adapter.index('        MFPlatformQuickReplySession *observedSession =');vb=adapter.index('        NSLog(',va)
 connection='- (void)clientConnectionDidChange:(NSNotification*)notification {(void)notification;}'

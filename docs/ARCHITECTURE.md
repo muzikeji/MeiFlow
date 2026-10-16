@@ -125,7 +125,8 @@ SpringBoard 下发命令时发 Darwin `com.xcode.meiflow.platformquickreply.comm
 | CFPreferences `com.xcode.meiflow` | 设置页、SpringBoard | 开关与弹幕参数、`SmallWindowGeometry.Global.*` / `SmallWindowGeometry.<bundle>.*`、`SmallWindowAppCatalog`、Dock 固定 / 黑名单（handle 版 `QuickReplyPinnedOpaqueHandle` 等，假名版 `QuickReplyPseudonymKeyID.<平台>` 等）、重置状态 |
 | `/var/mobile/Library/Preferences/com.xcode.meiflow.production-report.plist`、`…production-history.plist` | `MFSmallWindowReportStore` | 小窗操作报告与历史 |
 | `/var/mobile/Library/Preferences/com.xcode.meiflow.camera-state.plist` | `MFCameraAccessState publishEntries:enabled:` | 相机 scope 副本；读取走 IPC，文件只被诊断归档收集 |
-| `…/Application Support/MeiFlowQuickReplySpringBoard/sessions-douyin-v1.plist` | `MFQuickReplySpringBoardStore` | 425 前的抖音会话明文缓存；425 起不再写入，426 删除 |
+| `…/Application Support/MeiFlowQuickReplySpringBoard/sessions-douyin-v1.plist` | `MFQuickReplySpringBoardStore` | 425 前的抖音会话明文缓存；425 起不再写入，427 删除 |
+| 抖音容器 `…/Application Support/MeiFlowQuickReplyIdentity/douyin-inventory-v1.plist` | `MFDouyinInventoryCache`（抖音进程） | 抖音上次的会话清单，冷启动先发布；只在抖音进程内读写（426） |
 | App Group `meiflow-{qq,wechat}-notification-identity-v1.bin` | 两个通知扩展 | 通知身份信封 |
 | `/var/mobile/Library/Logs/MeiFlowDiagnostics/` | 诊断服务 | 诊断会话：原始日志、索引、状态、快照 |
 

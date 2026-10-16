@@ -64,6 +64,7 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/MFAppShortcutPerformer.m \
 	QuickReply/MFQuickReplyPseudonymKeyMaterial.m \
 	QuickReply/MFDouyinSessionIdentity.m \
+	QuickReply/MFDouyinInventoryCache.m \
 	QuickReply/MFDouyinRuntimeCapability.m \
 	QuickReply/MFDouyinInventoryRefreshPolicy.c \
 	QuickReply/MFNotificationIdentityChallenge.m \

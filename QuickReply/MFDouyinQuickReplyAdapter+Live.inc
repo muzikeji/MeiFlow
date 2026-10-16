@@ -11,6 +11,121 @@ static NSArray<NSString *> *MFDouyinIdentityComponents(NSString *identity) {
             @[parts[1], parts[2]] : nil;
 }
 
+// Restored conversations sort after every natively loaded one until Douyin's
+// own list places them.
+static NSUInteger const MFDouyinCachedOrderBase = 1000000;
+
+// Cold start (426): the conversations Douyin had last time, published before
+// Douyin pages its own list in (it loads about 20 first). The native list
+// updates each one as it loads; only an exhausted native list removes one.
+- (void)restoreDouyinInventoryCache {
+    MFQuickReplyPseudonymKeyMaterial *keyMaterial = self.douyinPseudonymKeyMaterial;
+    NSURL *directory = [self douyinInventoryCacheDirectory];
+    if (keyMaterial == nil || directory == nil) {
+        return;
+    }
+    NSArray<NSDictionary<NSString *, id> *> *items =
+        MFDouyinInventoryCacheLoad(directory, keyMaterial.keyID);
+    NSUInteger restored = 0;
+    for (NSDictionary<NSString *, id> *item in items) {
+        NSString *identity = [NSString stringWithFormat:@"douyin|%@|%@",
+            item[@"conversationID"], item[@"shortID"]];
+        if (self.sessionsByIdentity[identity] != nil) {
+            continue;
+        }
+        NSData *avatarData = item[@"avatarData"];
+        MFPlatformQuickReplySession *session = [self upsertIdentity:identity
+            nickname:item[@"nickname"] avatarData:avatarData realAvatar:avatarData.length > 0];
+        if (session == nil) {
+            break;
+        }
+        BOOL routeKnown = [item[@"transferTypeKnown"] boolValue];
+        session.nativeOrder = MFDouyinCachedOrderBase + restored;
+        session.nativeOrderKnown = YES;
+        session.conversationType = [item[@"conversationType"] unsignedLongLongValue];
+        session.douyinRouteEligibilityVerified = routeKnown;
+        session.douyinTransferTypeKnown = routeKnown;
+        session.douyinTransferType = [item[@"transferType"] unsignedLongLongValue];
+        session.douyinModelType = [item[@"modelType"] longLongValue];
+        session.douyinServiceType = [item[@"serviceType"] longLongValue];
+        session.unreadStateKnown = YES;
+        session.hasUnread = [item[@"hasUnread"] boolValue];
+        restored += 1;
+    }
+    NSLog(@"[MeiFlow] douyin-inventory-cache event=restored items=%lu restored=%lu fileLeavesProcess=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+          (unsigned long)items.count, (unsigned long)restored);
+    if (restored > 0) {
+        self.douyinLiveInventoryKnown = YES;
+        [self publishSessions];
+    }
+}
+
+// The current list as Douyin will next restore it, written off the main
+// thread at most every two seconds.
+- (void)scheduleDouyinInventoryCacheSave {
+    if (self.douyinInventoryCacheSaveScheduled) {
+        return;
+    }
+    self.douyinInventoryCacheSaveScheduled = YES;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil) {
+            return;
+        }
+        strongSelf.douyinInventoryCacheSaveScheduled = NO;
+        [strongSelf saveDouyinInventoryCacheNow];
+    });
+}
+
+- (void)saveDouyinInventoryCacheNow {
+    MFQuickReplyPseudonymKeyMaterial *keyMaterial = self.douyinPseudonymKeyMaterial;
+    NSURL *directory = [self douyinInventoryCacheDirectory];
+    if (keyMaterial == nil || directory == nil) {
+        return;
+    }
+    NSArray<MFPlatformQuickReplySession *> *sessions =
+        [self.sessionsByIdentity.allValues sortedArrayUsingComparator:^NSComparisonResult(
+            MFPlatformQuickReplySession *left, MFPlatformQuickReplySession *right) {
+        if (left.nativeOrder != right.nativeOrder) {
+            return left.nativeOrder < right.nativeOrder ? NSOrderedAscending : NSOrderedDescending;
+        }
+        return [left.clientRecordID compare:right.clientRecordID];
+    }];
+    NSMutableArray<NSDictionary<NSString *, id> *> *items = [NSMutableArray array];
+    for (MFPlatformQuickReplySession *session in sessions) {
+        NSArray<NSString *> *components = MFDouyinIdentityComponents(session.identity);
+        if (components == nil) {
+            continue;
+        }
+        [items addObject:@{
+            @"conversationID": components[0], @"shortID": components[1],
+            @"conversationType": @(session.conversationType),
+            @"transferType": @(session.douyinTransferType),
+            @"modelType": @(session.douyinModelType),
+            @"serviceType": @(session.douyinServiceType),
+            @"transferTypeKnown": session.douyinRouteEligibilityVerified &&
+                session.douyinTransferTypeKnown ? @YES : @NO,
+            @"hasUnread": session.unreadStateKnown && session.hasUnread ? @YES : @NO,
+            @"nickname": session.nickname ?: @"",
+            @"avatarData": session.avatarIsPlaceholder ? [NSData data] : (session.avatarData ?: [NSData data]),
+        }];
+    }
+    NSString *keyID = [keyMaterial.keyID copy];
+    static dispatch_queue_t queue;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        queue = dispatch_queue_create("com.xcode.meiflow.douyin-inventory-cache", DISPATCH_QUEUE_SERIAL);
+    });
+    dispatch_async(queue, ^{
+        NSError *error = nil;
+        BOOL saved = MFDouyinInventoryCacheSave(directory, keyID, items, &error);
+        NSLog(@"[MeiFlow] douyin-inventory-cache event=saved items=%lu saved=%d reason=%ld fileLeavesProcess=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+              (unsigned long)items.count, saved, (long)error.code);
+    });
+}
+
 - (BOOL)installDouyinNotificationIdentityHandler {
     if (self.platform != MFQuickReplyPlatformDouyin) {
         return NO;
@@ -186,6 +301,7 @@ static NSArray<NSString *> *MFDouyinIdentityComponents(NSString *identity) {
             for (MFPlatformQuickReplySession *session in capturedSessions.allValues) {
                 session.unreadPublicationDirty = NO;
             }
+            [strongSelf scheduleDouyinInventoryCacheSave];
         }
         strongSelf.publishInFlight = NO;
         BOOL republish = strongSelf.publishPending;

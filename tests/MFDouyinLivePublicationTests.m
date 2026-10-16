@@ -2,6 +2,7 @@
 // MFDouyinQuickReplyAdapter+Live.inc with a stand-in transport.
 #import <Foundation/Foundation.h>
 
+#import "../QuickReply/MFDouyinInventoryCache.h"
 #import "../QuickReply/MFDouyinSessionIdentity.h"
 #import "../QuickReply/MFNotificationIdentityChallenge.h"
 #import "../QuickReply/MFQuickReplyPseudonymKeyMaterial.h"
@@ -38,6 +39,8 @@ static MFPlatformQuickReplyClientNotificationIdentityHandler MFHandler;
 @property (copy) NSData *avatarData, *stableSessionPseudonym;
 @property (copy) NSArray<NSString *> *notificationIdentityCandidates;
 @property NSUInteger nativeOrder;
+@property uint64_t conversationType, douyinTransferType;
+@property int64_t douyinModelType, douyinServiceType;
 @property BOOL nativeOrderKnown, unreadStateKnown, hasUnread, unreadPublicationDirty, avatarIsPlaceholder;
 @property BOOL douyinRouteEligibilityVerified, douyinTransferTypeKnown;
 @end
@@ -47,6 +50,8 @@ static MFPlatformQuickReplyClientNotificationIdentityHandler MFHandler;
 @property MFQuickReplyPlatform platform;
 @property (strong) MFQuickReplyPseudonymKeyMaterial *douyinPseudonymKeyMaterial;
 @property BOOL publishInFlight, unreadDeltaInFlight, publishPending, douyinLiveInventoryKnown;
+@property BOOL douyinInventoryCacheSaveScheduled;
+@property (copy) NSURL *cacheDirectory;
 @property BOOL liveDisplayHasCompletedPublication, lastCompletedLiveDisplayInventoryAvailable;
 @property (copy) NSArray *lastCompletedLiveDisplayItems;
 @property uint64_t liveDisplayPublicationRevision, clientConnectionRevision;
@@ -55,9 +60,27 @@ static MFPlatformQuickReplyClientNotificationIdentityHandler MFHandler;
 @property (copy) NSArray *rememberedMappings;
 - (BOOL)installDouyinNotificationIdentityHandler;
 - (void)publishDouyinLiveDisplaySessions;
+- (void)restoreDouyinInventoryCache;
+- (void)saveDouyinInventoryCacheNow;
 @end
 @implementation Probe
 - (void)rememberServerHandleMappings:(NSArray *)mappings { self.rememberedMappings = mappings; }
+- (NSURL *)douyinInventoryCacheDirectory { return self.cacheDirectory; }
+- (void)publishSessions { [self publishDouyinLiveDisplaySessions]; }
+- (MFPlatformQuickReplySession *)upsertIdentity:(NSString *)identity nickname:(NSString *)nickname
+                                     avatarData:(NSData *)avatarData realAvatar:(BOOL)realAvatar {
+    MFPlatformQuickReplySession *session = self.sessionsByIdentity[identity];
+    if (session == nil) {
+        session = [MFPlatformQuickReplySession new];
+        session.identity = identity;
+        session.clientRecordID = NSUUID.UUID.UUIDString;
+        self.sessionsByIdentity[identity] = session;
+    }
+    session.nickname = nickname;
+    session.avatarData = avatarData.length > 0 ? avatarData : [@"placeholder" dataUsingEncoding:NSUTF8StringEncoding];
+    session.avatarIsPlaceholder = !realAvatar;
+    return session;
+}
 #include "../QuickReply/MFDouyinQuickReplyAdapter+Live.inc"
 @end
 
@@ -204,6 +227,51 @@ int main(void) {
         MFHandler(challengeKey, tokens, ^(NSString *recordID, NSString *reason) { answer = recordID; answerReason = reason; });
         MFAssert(answer == nil && [answerReason isEqualToString:@"not-ready"],
                  @"before a settled publication Douyin answers not-ready");
+
+        // Cold start (426): the last list is saved in Douyin's container and
+        // published at once on the next start, routes included.
+        first.conversationType = 2;
+        first.douyinTransferType = 1;
+        first.douyinModelType = 7;
+        first.douyinServiceType = 3;
+        probe.cacheDirectory = directory;
+        [probe saveDouyinInventoryCacheNow];
+        NSArray *cached = nil;
+        for (NSUInteger attempt = 0; attempt < 200 && cached.count == 0; attempt += 1) {
+            [NSThread sleepForTimeInterval:0.01];
+            cached = MFDouyinInventoryCacheLoad(directory, key.keyID);
+        }
+        MFAssert(cached.count == 1 && [cached[0][@"shortID"] isEqualToString:@"7300000000000000001"],
+                 @"the current list is saved for the next start");
+        Probe *restart = [Probe new];
+        restart.platform = MFQuickReplyPlatformDouyin;
+        restart.processGeneration = NSUUID.UUID.UUIDString;
+        restart.bundleIdentifier = probe.bundleIdentifier;
+        restart.sessionsByIdentity = [NSMutableDictionary dictionary];
+        restart.sessionsByHandle = [NSMutableDictionary dictionary];
+        restart.douyinPseudonymKeyMaterial = key;
+        restart.cacheDirectory = directory;
+        [MFJobs removeAllObjects];
+        [restart restoreDouyinInventoryCache];
+        MFPlatformQuickReplySession *restored = restart.sessionsByIdentity[first.identity];
+        MFAssert(restored != nil && restart.douyinLiveInventoryKnown && MFJobs.count == 1 &&
+                     [MFJobs[0][@"items"] count] == 1 &&
+                     [[MFJobs[0][@"items"][0] objectForKey:@"stableSessionPseudonym"]
+                         isEqualToData:items[0][@"stableSessionPseudonym"]],
+                 @"a cold start publishes the restored list under the same pseudonyms");
+        MFAssert(restored.conversationType == 2 && restored.douyinTransferType == 1 &&
+                     restored.douyinModelType == 7 && restored.douyinServiceType == 3 &&
+                     restored.douyinTransferTypeKnown && restored.douyinRouteEligibilityVerified &&
+                     restored.nativeOrder >= 1000000 && [restored.nickname isEqualToString:@"rejected"] &&
+                     [[MFJobs[0][@"items"][0] objectForKey:@"activationAvailable"] boolValue],
+                 @"restored conversations keep their route, sort after native ones, and can be opened");
+        Probe *otherKey = [Probe new];
+        otherKey.sessionsByIdentity = [NSMutableDictionary dictionary];
+        otherKey.douyinPseudonymKeyMaterial = [MFQuickReplyPseudonymKeyMaterial
+            loadOrCreateNamed:@"other" inDirectoryURL:directory error:nil];
+        otherKey.cacheDirectory = directory;
+        [otherKey restoreDouyinInventoryCache];
+        MFAssert(otherKey.sessionsByIdentity.count == 0, @"a new key (after a reset) restores nothing");
 
         [NSFileManager.defaultManager removeItemAtURL:directory error:nil];
         puts("MFDouyinLivePublication tests passed");

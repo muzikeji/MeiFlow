@@ -12,17 +12,17 @@
 | QQ / 微信通知扩展 | QQ / 微信 | `MF{QQ,WeChat}NotificationServiceIdentityProbe`：hook `didReceiveNotificationRequest:`，把身份信封写入 App Group |
 | 微信本地通知 | 微信 | `MFWeChatLocalNotificationIdentityProducer`：主进程 hook `UNUserNotificationCenter addNotificationRequest:`，给微信后台运行时自己发的通知追加同一信封（412） |
 | SpringBoard | 三平台 | `MFPlatformQuickReplyTransport`（三个服务端口）、`MFQuickSessionDockCoordinator`（每平台一个）、`MFQuickSessionDockView`、`MFQuickReplyDockProjectionPolicy`、`MFQuickReplySpringBoardStore`（仅抖音实际使用）、`MFQuickReplyDockPreferences`（handle 版）/ `MFQuickReplyPseudonymPreferences`（假名版） |
-| 设置 | QQ / 微信 / 抖音 | 编译了 Store（426 删除）、两套偏好、`MFQQBlacklistLivePreview`（三平台共用） |
+| 设置 | QQ / 微信 / 抖音 | 编译了 Store（427 删除）、两套偏好、`MFQQBlacklistLivePreview`（三平台共用） |
 
 三平台共用部分：`MFQuickReplyPlatform`（bundle / 进程识别）、`MFInProcessConversationRegistry`、`MFQuickReplyLiveDisplayState`、`MFABIContractMetadata` / `MFABICapabilityResolver` / `MFPlatformNativeAccess`（私有 ABI 能力门控）、`MFNotificationIdentityChallenge`、`MFQuickReplyVisibleSurface`。
 
 ## 两代协议
 
-| | live-v2（微信、QQ，425 起抖音） | records（抖音 425 前，426 删除） |
+| | live-v2（微信、QQ，425 起抖音） | records（抖音 425 前，427 删除） |
 | --- | --- | --- |
 | App → SpringBoard | 假名 + 当前代 handle + 头像 + revision | 原始 identity + 昵称 + 头像 |
 | SpringBoard 持久化 | 不持久化会话；偏好按假名 keyID | `sessions-douyin-v1.plist` 明文落盘 |
-| 成员收敛 | 每次 revision 全量（抖音的首屏前缀 / 全量 / 权威空清单都各发一次完整 revision） | prefix / final-full / authoritative-empty |
+| 成员收敛 | 每次 revision 全量。抖音：冷启动先发容器内的上次清单，之后每页合并、只在列表全部加载后移除（426，`MFDouyinInventoryCache`） | prefix / final-full / authoritative-empty |
 
 ## 关键规则
 
