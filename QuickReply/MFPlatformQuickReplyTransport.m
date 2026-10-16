@@ -1422,7 +1422,6 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
             @"processGeneration": @"",
             @"revision": @0,
             @"rebindComplete": @NO,
-            @"persistedInventoryComplete": @NO,
             @"items": @[]
         };
         state.notificationChallenges = [NSMutableDictionary dictionary];
@@ -1570,7 +1569,6 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
             @"processGeneration": state.generation,
             @"revision": @0,
             @"rebindComplete": @NO,
-            @"persistedInventoryComplete": @NO,
             @"items": @[]
         };
         MFPlatformPostSnapshot(state);

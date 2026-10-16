@@ -11,7 +11,7 @@ a=w.index('    NSMutableArray<NSDictionary<NSString *, id> *> *values =');b=w.in
 wechat=w[a:b]
 wechat=re.sub(r'return MFWeChatDisplayProjectionReady\(\s*invalidCandidates, avatarUnavailable, NO\);', 'return nil;', wechat)
 wechat=wechat.replace('return NO;', 'return nil;').replace('return;', 'return nil;').replace('if (strongSelf == nil) return nil;', 'if (strongSelf == nil) return;')
-q=(root/'QuickReply/MFPlatformQuickReplyRuntime.m').read_text();a=q.index('    for (MFPlatformQuickReplySession *session in sessions)',q.index('- (void)publishQQLiveDisplaySessions {'));b=q.index('    if (self.liveDisplayHasCompletedPublication',a)
+q=(root/'QuickReply/MFPlatformQuickReplyRuntime.m').read_text();a=q.index('    for (MFPlatformQuickReplySession *session in sessions)',q.index('- (void)publishQQLiveDisplaySessions {'));b=q.index('    uint64_t inventoryRevision = self.qqDisplayInventoryRevision;',a)
 qq=q[a:b]
 d=(root/'QuickReply/MFQuickSessionDockCoordinator.m').read_text();a=d.index('    NSMutableArray<NSDictionary<NSString *, id> *> *accepted =',d.index('- (void)consumeTransportSnapshot:'));b=d.index('    self.liveDisplayChannel =',a)
 out.write_text((root/'tests/MFLiveMemberAssetsTests.m.in').read_text().replace('/* WECHAT_LOOP */',wechat).replace('/* QQ_LOOP */',qq).replace('/* DOCK_PROJECTION */',d[a:b]))

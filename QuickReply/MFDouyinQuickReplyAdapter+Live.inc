@@ -238,86 +238,30 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
         }];
         submittedSessions[session.clientRecordID] = session;
     }
-    if (self.liveDisplayHasCompletedPublication &&
-        self.lastCompletedLiveDisplayInventoryAvailable &&
-        self.sessionsByHandle.count == items.count &&
-        [items isEqualToArray:self.lastCompletedLiveDisplayItems]) {
-        return;
-    }
-    self.liveDisplayPublicationRevision += 1;
-    uint64_t publicationRevision = self.liveDisplayPublicationRevision;
-    NSString *generation = [self.processGeneration copy];
     NSString *pseudonymKeyID = [keyMaterial.keyID copy];
-    NSArray<NSDictionary<NSString *, id> *> *submittedItems = [items copy];
-    NSDictionary<NSString *, MFPlatformQuickReplySession *> *capturedSessions =
-        [submittedSessions copy];
-    uint64_t connectionRevision = self.clientConnectionRevision;
-    self.publishInFlight = YES;
-    self.liveDisplayHasCompletedPublication = NO;
+    NSUInteger submittedItemCount = items.count;
+    NSArray<MFPlatformQuickReplySession *> *publishedSessions = submittedSessions.allValues;
     __weak typeof(self) weakSelf = self;
-    BOOL submitted = [MFPlatformQuickReplyTransport
-        publishLiveDisplayItems:submittedItems
-        pseudonymKeyID:pseudonymKeyID
-        revision:publicationRevision
-        inventoryAvailable:YES
-        completion:^(BOOL accepted,
-                     NSArray<NSDictionary<NSString *, NSString *> *> *mappings,
-                     NSString *reasonCode) {
-        typeof(self) strongSelf = weakSelf;
-        if (strongSelf == nil) {
-            return;
-        }
-        if (accepted && strongSelf.clientConnectionRevision == connectionRevision) {
-            [strongSelf rememberServerHandleMappings:mappings];
-        }
-        BOOL current = accepted &&
-            strongSelf.clientConnectionRevision == connectionRevision &&
-            [strongSelf.processGeneration isEqualToString:generation] &&
-            [strongSelf.douyinPseudonymKeyMaterial.keyID isEqualToString:pseudonymKeyID] &&
-            strongSelf.liveDisplayPublicationRevision == publicationRevision &&
-            mappings.count == submittedItems.count;
-        NSMutableDictionary<NSString *, MFPlatformQuickReplySession *> *nextSessionsByHandle =
-            [NSMutableDictionary dictionary];
-        for (NSDictionary<NSString *, NSString *> *mapping in current ? mappings : @[]) {
-            NSString *recordID = mapping[@"clientRecordID"];
-            NSString *handle = mapping[@"opaqueHandle"];
-            MFPlatformQuickReplySession *captured = capturedSessions[recordID];
-            if (handle.length != 36 || captured == nil ||
-                strongSelf.sessionsByIdentity[captured.identity] != captured ||
-                nextSessionsByHandle[handle] != nil) {
-                current = NO;
-                break;
-            }
-            nextSessionsByHandle[handle] = captured;
-        }
-        if (current) {
-            for (NSString *handle in nextSessionsByHandle) {
-                nextSessionsByHandle[handle].opaqueHandle = handle;
-            }
-            strongSelf.sessionsByHandle = nextSessionsByHandle;
-            strongSelf.lastCompletedLiveDisplayItems = submittedItems;
-            strongSelf.liveDisplayHasCompletedPublication = YES;
-            strongSelf.lastCompletedLiveDisplayInventoryAvailable = YES;
-            for (MFPlatformQuickReplySession *session in capturedSessions.allValues) {
-                session.unreadPublicationDirty = NO;
-            }
-            [strongSelf scheduleDouyinInventoryCacheSave];
-        }
-        strongSelf.publishInFlight = NO;
-        BOOL republish = strongSelf.publishPending;
-        strongSelf.publishPending = NO;
-        NSLog(@"[MeiFlow] douyin-live-display event=publish-completed revision=%llu items=%lu skipped=%lu mappings=%lu accepted=%d current=%d activationAvailable=%lu reason=%@ storeWrite=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
-              (unsigned long long)publicationRevision,
-              (unsigned long)submittedItems.count, (unsigned long)skippedCount,
-              (unsigned long)mappings.count, accepted, current,
-              (unsigned long)activationAvailableCount, reasonCode ?: @"unknown");
-        // A newer inventory waiting behind this one publishes now; a rejected
-        // or superseded one waits for the next inventory change.
-        if (republish) {
-            [strongSelf publishDouyinLiveDisplaySessions];
-        }
-    }];
-    if (!submitted) {
-        self.publishInFlight = NO;
+    [self submitLiveDisplayItems:items
+                        sessions:submittedSessions
+                  pseudonymKeyID:pseudonymKeyID
+              inventoryAvailable:YES
+                    stillCurrent:^BOOL {
+        return [weakSelf.douyinPseudonymKeyMaterial.keyID isEqualToString:pseudonymKeyID];
     }
+             sessionStillCurrent:nil
+                       onCurrent:^{
+        for (MFPlatformQuickReplySession *session in publishedSessions) {
+            session.unreadPublicationDirty = NO;
+        }
+        [weakSelf scheduleDouyinInventoryCacheSave];
+    }
+                         settled:^(uint64_t revision, NSUInteger mappingCount,
+                                   BOOL accepted, BOOL current, NSString *reason) {
+        NSLog(@"[MeiFlow] douyin-live-display event=publish-completed revision=%llu items=%lu skipped=%lu mappings=%lu accepted=%d current=%d activationAvailable=%lu reason=%@ storeWrite=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+              (unsigned long long)revision,
+              (unsigned long)submittedItemCount, (unsigned long)skippedCount,
+              (unsigned long)mappingCount, accepted, current,
+              (unsigned long)activationAvailableCount, reason);
+    }];
 }

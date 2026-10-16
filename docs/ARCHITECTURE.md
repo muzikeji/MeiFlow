@@ -74,7 +74,7 @@
 | `Runtime/`（15 / 3,681，含 `MFFactoryReset`） | 全局 IPC `MFInterprocessBridgeCore` 及窄封装（Scene / Keyboard bridge）、版本门槛、恢复出厂、App 开关快照 `MFAppClientFlags`、键盘客户端、相机资格、原生跨 App 打开路由（入口类名为 `MFExternalApplicationDiagnostics`）、App 内生命周期诊断、横屏悬浮球图片存储 `MFLauncherOrbImageStore`；头文件 `MFConstants.h`（跨进程标识）、`MFSandboxProfile.h`（libSandy 加载）、`MFVerboseLogging.h`（详细日志门）、`MFSceneHostSelection.h`、`MFContentLayout.h` |
 | `Runtime/Diagnostics/` | 诊断路径、会话存储、归档、日志源；主 dylib 只编 `MFDiagnosticIdentityReporter` |
 | `Barrage/`（11 / 1,994） | 弹幕：SpringBoard 管线 `MFBarrageSpringBoardPipeline`（section 预览私有 ABI、过滤、合成、洪峰准入与汇总发布、点按回查）、偏好缓存、合成、洪峰合并、事件桥、App 端客户端与绘制；另含与弹幕无关的 `MFAppSceneStatePublisher`（App → SpringBoard 的 Scene / 几何上报） |
-| `QuickReply/`（59 / 22,350，另 9 个 `.inc` 5,608 行） | 三平台会话清单、头像、未读、原生导航；SpringBoard 端传输与 Dock（只在内存，429 起不持久化任何会话）；通知身份信封与挑战；另含与会话无关的 `MFAppShortcutPerformer`（QQ 进程里执行“更多”面板的“收付款”快捷操作） |
+| `QuickReply/`（59 / 22,264，另 10 个 `.inc` 5,648 行） | 三平台会话清单、头像、未读、原生导航；SpringBoard 端传输与 Dock（只在内存，429 起不持久化任何会话）；通知身份信封与挑战；另含与会话无关的 `MFAppShortcutPerformer`（QQ 进程里执行“更多”面板的“收付款”快捷操作） |
 | `SmallWindow/Core`（16 / 3,792） | Coordinator 状态机、SessionRegistry、SessionContext、OpenTransaction、SurfaceLease、请求与来源、开窗路线与 bootstrap 纯 C 策略、`MFOpenTimeline`（开窗主线程时间线，只写日志） |
 | `SmallWindow/Geometry`（18 / 2,512） | 显示基准、方向、轻量 / Mini / 横屏工作区布局、交互几何、输入合同、过渡几何（多为纯 C） |
 | `SmallWindow/Scene`（24 / 21,719） | 真实 Scene 获取与交接：`MFIOS17SceneSessionProvider`、`MFExistingSceneSessionProvider`、`MFSceneSurfaceHandoffSessionProvider`（预挂载接收端）、`MFSceneOwnerHandoffController`（显示权交接）、`MFSceneTaskLifecycleBridge`（任务 / 过渡 hook）、Workspace 路由观察与交接事务、执行 / 显示 lease、方向探测 |
@@ -240,6 +240,7 @@ ExactOwnerHandoff 的接收目标在交接当下从当前 Scene 读取：单层 
  通知扩展（QQ / 微信）：hook didReceiveNotificationRequest → 把身份信封写入 App Group
 ```
 
+- QQ / 抖音的 live 发布共用 `MFQuickReplyLivePublication.inc`（434）：平台只构建 item、给出“仍是当前”的条件与成功后的动作；跳过未变化、编号、单个在途、映射校验与 `sessionsByHandle` 重建在一处。
 - Dock 点击：`requestSelectionForHandle` → Shell `prepareForUserConversationSelection` → Transport `enqueueActivationForBundleIdentifier:…` → App 原生导航 → ACK。插件不发送消息。
 - 通知下拉：`SBNotificationBannerDestination` hook → 下拉、解锁、两个开关 → 从通知对象图取出身份候选并注册一次性挑战（三平台，30 秒；App 回答“未找到”时在命令有效期内每秒重发一次，最多 8 次）→ `openNotificationBundleIdentifierIfAdmissible:conversationIdentifier:goal:outcomeHandler:` → 小窗提交后发送通知激活命令（TTL 6 秒，最多 48 次、间隔 0.25 秒）→ App 在自己的清单中匹配挑战（QQ / 微信借助通知扩展写入的信封，抖音用会话短 ID）。
 - 新通知：`BBServer publishBulletin` hook 先驱动 `observePublishedBulletin:sectionIdentifier:`（App 本次已连接时注册挑战并排队未读解析，三平台相同），再进入弹幕管线。

@@ -100,8 +100,11 @@ require "$MF_RUNTIME" 'self.publishPending = YES;' \
 # Douyin publishes live-v2 (425); the record Store path is gone (429).
 require "$MF_LIVE_STATE" '@"rebindComplete": @(inventoryAvailable)' \
     'the current prefix cannot become an interactive current-generation snapshot'
-require "$MF_LIVE_STATE" '@"persistedInventoryComplete": @NO' \
-    'a prefix could incorrectly retire an off-page pinned item'
+# No reader ever acted on persistedInventoryComplete (always NO since 429):
+# the field is gone from the snapshot (434, audit F4).
+if grep -Fq 'persistedInventoryComplete' "$MF_LIVE_STATE" "$MF_TRANSPORT"; then
+    fail 'the retired persistedInventoryComplete snapshot field came back'
+fi
 if grep -Fq 'MFPlatformQuickReplyPublishMessageID' "$MF_TRANSPORT"; then
     fail 'the retired record publication (101) is still served'
 fi

@@ -36,8 +36,10 @@ sed -n '/^- (void)publishQQLiveDisplaySessions {/,/^- (void)publishSessions {/p'
     "$MF_RUNTIME" > "$MF_PUBLISH"
 require "$MF_PUBLISH" '@"stableSessionPseudonym": session.stableSessionPseudonym' \
     'live item omits the stable pseudonym'
-require "$MF_PUBLISH" 'pseudonymKeyID:self.qqPseudonymKeyMaterial.keyID' \
+require "$MF_PUBLISH" 'NSString *pseudonymKeyID = [self.qqPseudonymKeyMaterial.keyID copy];' \
     'live publication omits the current key ID'
+require "$MF_PUBLISH" 'pseudonymKeyID:pseudonymKeyID' \
+    'live publication does not submit the current key ID'
 if grep -Eq '@"(peerUID|peerUIN|identity)"' "$MF_PUBLISH"; then
     fail 'raw session/display identity entered the QQ live wire item'
 fi

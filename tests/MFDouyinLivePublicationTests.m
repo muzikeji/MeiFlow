@@ -1,5 +1,6 @@
 // Douyin on the live display channel (425), against the real
-// MFDouyinQuickReplyAdapter+Live.inc with a stand-in transport.
+// MFDouyinQuickReplyAdapter+Live.inc and the shared live publication (434)
+// with a stand-in transport.
 #import <Foundation/Foundation.h>
 
 #import "../QuickReply/MFDouyinInventoryCache.h"
@@ -82,6 +83,7 @@ static MFPlatformQuickReplyClientNotificationIdentityHandler MFHandler;
     return session;
 }
 #include "../QuickReply/MFDouyinQuickReplyAdapter+Live.inc"
+#include "../QuickReply/MFQuickReplyLivePublication.inc"
 @end
 
 static void MFAssert(BOOL condition, NSString *message) {

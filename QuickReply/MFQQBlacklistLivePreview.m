@@ -233,7 +233,7 @@ MFQQBlacklistLivePreviewItemsFromSnapshot(
 ) {
     NSSet *snapshotKeys = [NSSet setWithArray:@[
         @"channel", @"processGeneration", @"revision", @"rebindComplete",
-        @"persistedInventoryComplete", @"pseudonymKeyID", @"items"
+        @"pseudonymKeyID", @"items"
     ]];
     uint32_t unusedRevision = 0;
     if (![snapshot isKindOfClass:NSDictionary.class] ||
@@ -247,8 +247,6 @@ MFQQBlacklistLivePreviewItemsFromSnapshot(
         unusedRevision == 0 ||
         !MFQQBlacklistPreviewBoolean(snapshot[@"rebindComplete"]) ||
         ![snapshot[@"rebindComplete"] boolValue] ||
-        !MFQQBlacklistPreviewBoolean(
-            snapshot[@"persistedInventoryComplete"]) ||
         !MFQQBlacklistPreviewUUID(expectedPseudonymKeyID) ||
         ![snapshot[@"pseudonymKeyID"]
             isEqualToString:expectedPseudonymKeyID] ||

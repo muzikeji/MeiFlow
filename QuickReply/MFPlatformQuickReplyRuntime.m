@@ -388,6 +388,15 @@ typedef struct {
 - (void)publishQQLiveDisplaySessions;
 - (BOOL)installDouyinNotificationIdentityHandler;
 - (void)publishDouyinLiveDisplaySessions;
+- (void)submitLiveDisplayItems:(NSArray<NSDictionary<NSString *, id> *> *)items
+                      sessions:(NSDictionary<NSString *, MFPlatformQuickReplySession *> *)sessions
+                pseudonymKeyID:(NSString *)pseudonymKeyID
+            inventoryAvailable:(BOOL)inventoryAvailable
+                  stillCurrent:(BOOL (^)(void))stillCurrent
+           sessionStillCurrent:(nullable BOOL (^)(MFPlatformQuickReplySession *session))sessionStillCurrent
+                     onCurrent:(nullable void (^)(void))onCurrent
+                       settled:(void (^)(uint64_t revision, NSUInteger mappingCount,
+                                         BOOL accepted, BOOL current, NSString *reason))settled;
 - (void)restoreDouyinInventoryCache;
 - (nullable NSURL *)douyinInventoryCacheDirectory;
 - (void)scheduleDouyinInventoryCacheSave;
@@ -2008,6 +2017,7 @@ static BOOL MFObservedControllerContainsDescendant(
 #include "MFQuickReplyAvatarPipeline.inc"
 #include "MFDouyinQuickReplyAdapter.inc"
 #include "MFDouyinQuickReplyAdapter+Live.inc"
+#include "MFQuickReplyLivePublication.inc"
 - (void)invalidateQQLiveDisplayInventory {
     self.qqDisplayInventoryRevision += 1;
     self.qqLiveInventoryAvailable = NO;
@@ -2123,113 +2133,35 @@ static BOOL MFObservedControllerContainsDescendant(
         [self.sessionsByHandle removeAllObjects];
         self.recordIDsByServerHandle = @{};
     }
-    if (self.liveDisplayHasCompletedPublication &&
-        inventoryAvailable == self.lastCompletedLiveDisplayInventoryAvailable &&
-        (!inventoryAvailable || self.sessionsByHandle.count == items.count) &&
-        [items isEqualToArray:self.lastCompletedLiveDisplayItems]) {
-        return;
-    }
-    self.liveDisplayPublicationRevision += 1;
-    uint64_t publicationRevision = self.liveDisplayPublicationRevision;
     uint64_t inventoryRevision = self.qqDisplayInventoryRevision;
-    NSString *generation = [self.processGeneration copy];
-    NSString *pseudonymKeyID =
-        [self.qqPseudonymKeyMaterial.keyID copy];
-    NSArray<NSDictionary<NSString *, id> *> *submittedItems = [items copy];
-    NSUInteger submittedActivationAvailableCount =
-        activationAvailableCount;
-    NSUInteger submittedC2CActivationAvailableCount =
-        c2cActivationAvailableCount;
-    NSUInteger submittedGroupActivationAvailableCount =
-        groupActivationAvailableCount;
-    BOOL submittedRouteCapabilityReady = routeCapabilityReady;
-    BOOL submittedC2CRouteCapabilityReady = c2cRouteCapabilityReady;
-    BOOL submittedGroupRouteCapabilityReady = groupRouteCapabilityReady;
-    NSDictionary<NSString *, MFPlatformQuickReplySession *> *capturedSessions =
-        [submittedSessions copy];
-    uint64_t connectionRevision = self.clientConnectionRevision;
-    self.publishInFlight = YES;
-    self.liveDisplayHasCompletedPublication = NO;
+    NSString *pseudonymKeyID = [self.qqPseudonymKeyMaterial.keyID copy];
+    NSUInteger submittedItemCount = items.count;
     __weak typeof(self) weakSelf = self;
-    [MFPlatformQuickReplyTransport
-        publishLiveDisplayItems:submittedItems
-        pseudonymKeyID:self.qqPseudonymKeyMaterial.keyID
-        revision:publicationRevision
-        inventoryAvailable:inventoryAvailable
-        completion:^(BOOL accepted,
-                     NSArray<NSDictionary<NSString *, NSString *> *> *mappings,
-                     NSString *reasonCode) {
-        typeof(self) strongSelf = weakSelf;
-        if (strongSelf == nil) {
-            return;
-        }
-        if (accepted && strongSelf.clientConnectionRevision == connectionRevision) {
-            [strongSelf rememberServerHandleMappings:mappings];
-        }
-        BOOL current = accepted &&
-            strongSelf.clientConnectionRevision == connectionRevision &&
-            [strongSelf.processGeneration isEqualToString:generation] &&
-            [strongSelf.qqPseudonymKeyMaterial.keyID
-                isEqualToString:pseudonymKeyID] &&
-            strongSelf.qqDisplayInventoryRevision == inventoryRevision &&
-            strongSelf.liveDisplayPublicationRevision == publicationRevision &&
-            mappings.count == submittedItems.count;
-        NSMutableDictionary<NSString *, NSString *> *handlesByRecordID =
-            [NSMutableDictionary dictionary];
-        for (NSDictionary<NSString *, NSString *> *mapping in mappings) {
-            NSString *recordID = mapping[@"clientRecordID"];
-            NSString *handle = mapping[@"opaqueHandle"];
-            if (recordID.length != 36 || handle.length != 36 ||
-                handlesByRecordID[recordID] != nil) {
-                current = NO;
-                break;
-            }
-            handlesByRecordID[recordID] = handle;
-        }
-        if (current) {
-            NSMutableDictionary<NSString *, MFPlatformQuickReplySession *> *
-                nextSessionsByHandle = [NSMutableDictionary dictionary];
-            for (NSString *recordID in capturedSessions) {
-                MFPlatformQuickReplySession *captured =
-                    capturedSessions[recordID];
-                MFPlatformQuickReplySession *live =
-                    strongSelf.sessionsByIdentity[recordID];
-                NSString *handle = handlesByRecordID[recordID];
-                if (live != captured ||
-                    live.qqDisplayInventoryRevision != inventoryRevision ||
-                    handle.length != 36) {
-                    current = NO;
-                    break;
-                }
-                live.opaqueHandle = handle;
-                nextSessionsByHandle[handle] = live;
-            }
-            if (current) {
-                strongSelf.sessionsByHandle = nextSessionsByHandle;
-            }
-        }
-        if (current) {
-            strongSelf.lastCompletedLiveDisplayItems = submittedItems;
-            strongSelf.liveDisplayHasCompletedPublication = YES;
-            strongSelf.lastCompletedLiveDisplayInventoryAvailable = inventoryAvailable;
-        }
-        strongSelf.publishInFlight = NO;
-        BOOL republish = strongSelf.publishPending;
-        strongSelf.publishPending = NO;
+    [self submitLiveDisplayItems:items
+                        sessions:submittedSessions
+                  pseudonymKeyID:pseudonymKeyID
+              inventoryAvailable:inventoryAvailable
+                    stillCurrent:^BOOL {
+        return [weakSelf.qqPseudonymKeyMaterial.keyID isEqualToString:pseudonymKeyID] &&
+            weakSelf.qqDisplayInventoryRevision == inventoryRevision;
+    }
+             sessionStillCurrent:^BOOL(MFPlatformQuickReplySession *session) {
+        return session.qqDisplayInventoryRevision == inventoryRevision;
+    }
+                       onCurrent:nil
+                         settled:^(uint64_t revision, NSUInteger mappingCount,
+                                   BOOL accepted, BOOL current, NSString *reason) {
         NSLog(@"[MeiFlow] qq-live-display event=publish-completed revision=%llu items=%lu mappings=%lu accepted=%d current=%d reason=%@ routeCapabilityReady=%d c2cRouteCapabilityReady=%d groupRouteCapabilityReady=%d activationAvailableCount=%lu c2cActivationAvailableCount=%lu groupActivationAvailableCount=%lu selectedChatTypeSupported=%d identityLogged=0 avatarBytesLogged=0",
-              (unsigned long long)publicationRevision,
-              (unsigned long)submittedItems.count,
-              (unsigned long)mappings.count, accepted, current,
-              reasonCode ?: @"unknown", submittedRouteCapabilityReady,
-              submittedC2CRouteCapabilityReady,
-              submittedGroupRouteCapabilityReady,
-              (unsigned long)submittedActivationAvailableCount,
-              (unsigned long)submittedC2CActivationAvailableCount,
-              (unsigned long)submittedGroupActivationAvailableCount,
+              (unsigned long long)revision,
+              (unsigned long)submittedItemCount,
+              (unsigned long)mappingCount, accepted, current,
+              reason, routeCapabilityReady,
+              c2cRouteCapabilityReady,
+              groupRouteCapabilityReady,
+              (unsigned long)activationAvailableCount,
+              (unsigned long)c2cActivationAvailableCount,
+              (unsigned long)groupActivationAvailableCount,
               selectedChatTypeSupported);
-        if (republish) {
-            [strongSelf publishQQLiveDisplaySessions];
-        }
     }];
 }
 

@@ -80,7 +80,6 @@ int main(void) {
                 @"AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE",
             @"revision": @7,
             @"rebindComplete": @YES,
-            @"persistedInventoryComplete": @NO,
             @"pseudonymKeyID": keyID,
             @"items": @[
                 MFItem(@"10000000-0000-4000-8000-000000000001",

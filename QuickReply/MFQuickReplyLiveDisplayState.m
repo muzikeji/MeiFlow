@@ -314,7 +314,6 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
             @"processGeneration": processGeneration,
             @"revision": @0,
             @"rebindComplete": @NO,
-            @"persistedInventoryComplete": @NO,
             @"pseudonymKeyID": @"",
             @"items": @[]
         };
@@ -435,7 +434,6 @@ MFQuickReplyNormalizeLiveDisplayItems(id candidate, NSError **error) {
             @"processGeneration": self.processGeneration,
             @"revision": @(revision),
             @"rebindComplete": @(inventoryAvailable),
-            @"persistedInventoryComplete": @NO,
             @"pseudonymKeyID": pseudonymKeyID,
             @"items": [snapshotItems copy]
         };
