@@ -71,6 +71,7 @@
 - **错误认识**：每次 Darwin post 都对应一个可靠 payload。
 - **后果**：通知可合并或丢失，客户端无法靠通知次数重建状态。
 - **当前规则**：Darwin 只唤醒；真实事件有 sequence、有界缓存、CFMessagePort fetch 和幂等校验。
+- **例**：420 的 QQ 收付款请求只靠一次 post，QQ 进程若晚于 post 才注册监听就收不到。421 起 SpringBoard 先把发出时间写进该名字的 notify state（常驻持有 token，否则无人持有时状态会丢），App 注册时补读，并按时间戳在进程内只执行一次。
 
 ### 2.4 request 大小和 response 大小必须分别闭合
 

@@ -1,4 +1,3 @@
-#import "MFAppShortcutDiagnostics.h"
 #import "MFAppShortcutPerformer.h"
 #import "MFQuickReplyVisibleSurface.h"
 #import "MFPlatformQuickReplyRuntime.h"
@@ -1894,9 +1893,8 @@ static BOOL MFObservedControllerContainsDescendant(
     self.platformIdentifier = MFQuickReplyPlatformIdentifier(platform);
     if (platform == MFQuickReplyPlatformQQ) {
         // QQ 收付款 has no public URL: the More panel runs QQ's own quick
-        // action in the window; record QQ's quick actions and schemes once.
+        // action in the window.
         [MFAppShortcutPerformer installForBundleIdentifier:bundleIdentifier];
-        [MFAppShortcutDiagnostics scheduleOnce];
         NSError *pseudonymError = nil;
         self.qqPseudonymKeyMaterial = [MFQQPseudonymKeyMaterial
             loadOrCreateForCurrentQQContainer:&pseudonymError];

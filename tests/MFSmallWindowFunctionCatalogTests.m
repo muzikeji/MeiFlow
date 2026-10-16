@@ -1,6 +1,15 @@
 #import "../SmallWindow/Interaction/MFSmallWindowFunctionCatalog.h"
 
 #import <Foundation/Foundation.h>
+#include <notify.h>
+
+static NSUInteger MFNoticeCount;
+
+static void MFNoticeObserved(__unused CFNotificationCenterRef center, __unused void *observer,
+                             __unused CFNotificationName name, __unused const void *object,
+                             __unused CFDictionaryRef userInfo) {
+    MFNoticeCount += 1;
+}
 
 static void MFAssert(BOOL condition, NSString *message) {
     if (!condition) {
@@ -51,6 +60,30 @@ int main(void) {
                          @"URL functions need no quick action");
             }
         }
+        // The request: issue time as notify state (readable by any process,
+        // also one that registers later), then the Darwin notice.
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, MFNoticeObserved,
+            (__bridge CFStringRef)qqPay.inAppShortcutNotificationName, NULL,
+            CFNotificationSuspensionBehaviorDeliverImmediately);
+        uint64_t before = MFSmallWindowFunctionRequestClockMilliseconds();
+        MFSmallWindowFunctionPostInAppShortcutRequest(qqPay);
+        uint64_t after = MFSmallWindowFunctionRequestClockMilliseconds();
+        uint64_t stamp = MFSmallWindowFunctionInAppShortcutRequestStamp(qqPay);
+        MFAssert(stamp >= before && stamp <= after, @"the request records its issue time");
+        int laterToken = NOTIFY_TOKEN_INVALID;
+        uint64_t laterState = 0;
+        MFAssert(notify_register_check(qqPay.inAppShortcutNotificationName.UTF8String, &laterToken) == NOTIFY_STATUS_OK &&
+                     notify_get_state(laterToken, &laterState) == NOTIFY_STATUS_OK && laterState == stamp,
+                 @"a registration made after the post reads the same issue time");
+        notify_cancel(laterToken);
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+        MFAssert(MFNoticeCount == 1, @"the notice reaches a CF Darwin observer once");
+        MFAssert(MFSmallWindowFunctionInAppShortcutRequestStamp(
+                     MFSmallWindowFunctionSpecForIdentifier(@"wechat.scan")) == 0,
+                 @"URL functions record no request");
+        MFSmallWindowFunctionPostInAppShortcutRequest(MFSmallWindowFunctionSpecForIdentifier(@"wechat.scan"));
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+        MFAssert(MFNoticeCount == 1, @"a URL function posts nothing");
         MFAssert(MFSmallWindowFunctionSpecForIdentifier(@"unknown") == nil &&
                      MFSmallWindowFunctionSpecForIdentifier(nil) == nil,
                  @"unknown identifiers resolve to nothing");

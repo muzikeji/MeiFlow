@@ -2153,8 +2153,7 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
     // there (like an App-to-App open); without the router the system opens
     // it fullscreen as before.
     BOOL smallWindow = NO;
-    NSString *shortcutNotice = spec.inAppShortcutNotificationName;
-    if (shortcutNotice.length > 0) {
+    if (spec.inAppShortcutNotificationName.length > 0) {
         // No URL reaches this page: the URL only opens the App; once it landed
         // in the window, ask the App to run its own quick action there.
         __weak typeof(self) weakSelf = self;
@@ -2170,9 +2169,7 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
             if (!accepted) return;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)),
                            dispatch_get_main_queue(), ^{
-                CFNotificationCenterPostNotification(
-                    CFNotificationCenterGetDarwinNotifyCenter(),
-                    (__bridge CFStringRef)shortcutNotice, NULL, NULL, true);
+                MFSmallWindowFunctionPostInAppShortcutRequest(spec);
             });
         }];
     } else {

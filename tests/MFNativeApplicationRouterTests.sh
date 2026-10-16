@@ -198,6 +198,18 @@ int main(void){@autoreleasepool{
  [fnRouter expectFunctionOpenForTarget:@"func.i" lifetime:0.02 delivered:^(BOOL ok){assert(lapsed==-1);lapsed=ok;}];
  [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
  assert(lapsed==0);
+ // A newer function for the same App replaces the older expectation: the older
+ // hears NO at once, the open that arrives belongs to the newer one.
+ __block NSInteger older=-1,newer=-1;
+ [fnRouter expectFunctionOpenForTarget:@"func.j" lifetime:3.0 delivered:^(BOOL ok){assert(older==-1);older=ok;}];
+ [fnRouter expectFunctionOpenForTarget:@"func.j" lifetime:3.0 delivered:^(BOOL ok){assert(newer==-1);newer=ok;}];
+ assert(older==0&&newer==-1);
+ Request *second=request(@"func.j");
+ assert([fnRouter interceptTransitionRequest:second metadata:sbMeta(@"",@"func.j") execute:^BOOL(id v){(void)v;return YES;}]);
+ flush();fnHost.states[@"func.j"]=state(second,@"lightweight");complete(fnHost,(NSUInteger)fnHost.completions.count-1,YES);
+ assert(older==0&&newer==1);
+ [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+ assert(older==0&&newer==1);
  // A floating App's own request is not taken over by an expectation without host acceptance.
  [fnRouter expectFunctionOpenForTarget:@"func.e" lifetime:3.0];
  assert(![fnRouter interceptTransitionRequest:request(@"func.e") metadata:sbMeta(@"app.other",@"func.e") execute:^BOOL(id v){(void)v;abort();}]);

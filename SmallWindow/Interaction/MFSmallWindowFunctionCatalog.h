@@ -35,4 +35,14 @@ FOUNDATION_EXPORT NSArray<MFSmallWindowFunctionSpec *> *MFSmallWindowFunctionSpe
 FOUNDATION_EXPORT MFSmallWindowFunctionSpec * _Nullable
 MFSmallWindowFunctionSpecForIdentifier(NSString * _Nullable functionIdentifier);
 
+// Milliseconds on the system-wide monotonic clock (counts sleep), comparable
+// across processes.
+FOUNDATION_EXPORT uint64_t MFSmallWindowFunctionRequestClockMilliseconds(void);
+// SpringBoard: asks the App to run `spec`'s quick action. Records the issue
+// time as the notice's notify state, then posts the notice, so an App process
+// that starts observing only after the post still finds the request.
+FOUNDATION_EXPORT void MFSmallWindowFunctionPostInAppShortcutRequest(MFSmallWindowFunctionSpec *spec);
+// The issue time last recorded for `spec`'s notice; 0 when none or unreadable.
+FOUNDATION_EXPORT uint64_t MFSmallWindowFunctionInAppShortcutRequestStamp(MFSmallWindowFunctionSpec *spec);
+
 NS_ASSUME_NONNULL_END

@@ -1,5 +1,8 @@
 #import "MFSmallWindowFunctionCatalog.h"
 
+#include <notify.h>
+#include <time.h>
+
 NSString * const MFSmallWindowFunctionWeChatScan = @"wechat.scan";
 NSString * const MFSmallWindowFunctionWeChatPay = @"wechat.pay";
 NSString * const MFSmallWindowFunctionQQScan = @"qq.scan";
@@ -96,4 +99,45 @@ MFSmallWindowFunctionSpec *MFSmallWindowFunctionSpecForIdentifier(NSString *func
         if ([spec.functionIdentifier isEqualToString:functionIdentifier]) return spec;
     }
     return nil;
+}
+
+uint64_t MFSmallWindowFunctionRequestClockMilliseconds(void) {
+    return clock_gettime_nsec_np(CLOCK_MONOTONIC) / NSEC_PER_MSEC;
+}
+
+// One registration per notice for the process lifetime: notify keeps a name's
+// state only while someone holds it, and the App may not be observing yet.
+static int MFSmallWindowFunctionNoticeToken(NSString *name) {
+    static NSMutableDictionary<NSString *, NSNumber *> *tokens;
+    @synchronized ([MFSmallWindowFunctionSpec class]) {
+        if (tokens == nil) tokens = [NSMutableDictionary dictionary];
+        NSNumber *known = tokens[name];
+        if (known != nil) return known.intValue;
+        int token = NOTIFY_TOKEN_INVALID;
+        if (notify_register_check(name.UTF8String, &token) != NOTIFY_STATUS_OK) {
+            return NOTIFY_TOKEN_INVALID;
+        }
+        tokens[name] = @(token);
+        return token;
+    }
+}
+
+void MFSmallWindowFunctionPostInAppShortcutRequest(MFSmallWindowFunctionSpec *spec) {
+    NSString *name = spec.inAppShortcutNotificationName;
+    if (name.length == 0) return;
+    int token = MFSmallWindowFunctionNoticeToken(name);
+    if (token != NOTIFY_TOKEN_INVALID) {
+        notify_set_state(token, MFSmallWindowFunctionRequestClockMilliseconds());
+    }
+    notify_post(name.UTF8String);
+}
+
+uint64_t MFSmallWindowFunctionInAppShortcutRequestStamp(MFSmallWindowFunctionSpec *spec) {
+    NSString *name = spec.inAppShortcutNotificationName;
+    int token = name.length == 0 ? NOTIFY_TOKEN_INVALID : MFSmallWindowFunctionNoticeToken(name);
+    uint64_t stamp = 0;
+    if (token == NOTIFY_TOKEN_INVALID || notify_get_state(token, &stamp) != NOTIFY_STATUS_OK) {
+        return 0;
+    }
+    return stamp;
 }
