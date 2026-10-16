@@ -378,13 +378,21 @@ for required in \
     'openNotificationBundleIdentifierIfAdmissible:sectionIdentifier' \
     'conversationIdentifier:conversationIdentifier' \
     'systemActionExecuted=0' \
-    'MFNotificationIdentityChallengeDiagnostic(' \
-    'registerNotificationIdentityChallengeForBundleIdentifier:' \
-    'challenge[@"challengeIdentifier"]' \
+    'MFNotificationConversationReferenceResolve(requestPresenter, sectionIdentifier)' \
     'candidateValuesLogged=0' \
     'exactConversationRouted=0'; do
     if ! grep -Fq "$required" "$MF_NOTIFICATION"; then
         echo "missing notification admission boundary: $required" >&2
+        exit 1
+    fi
+done
+# The challenge itself is built by the shared lookup (424).
+MF_NOTIFICATION_LOOKUP="$(dirname "$MF_NOTIFICATION")/MFNotificationConversationLookup.m"
+for required in \
+    'MFNotificationIdentityChallengeDiagnostic(' \
+    'registerNotificationIdentityChallengeForBundleIdentifier:'; do
+    if ! grep -Fq "$required" "$MF_NOTIFICATION_LOOKUP"; then
+        echo "missing notification lookup boundary: $required" >&2
         exit 1
     fi
 done

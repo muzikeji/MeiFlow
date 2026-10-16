@@ -13,7 +13,7 @@
 | `Scene/` | 24 / 21,714 | `MFIOS17SceneSessionProvider`（主 provider）、`MFExistingSceneSessionProvider`、`MFSceneSurfaceHandoffSessionProvider` + Registry / Session（预挂载接收端）、`MFSceneOwnerHandoffController`（显示权交接）、`MFSceneTaskLifecycleBridge`（任务 / 过渡 hook、Scene 保护）、`MFWorkspaceRouteObserver`、`MFWorkspaceHandoffTransaction`、执行 / 显示 lease、方向探测 |
 | `Presentation/` | 10 / 10,511 | `MFSmallWindowShellPresenter`（壳体、姿态、白条、缩放、Dock 宿主、输入发布、失败提示）、`MFKeyboardCarrierController`、`MFSmallWindowInteractiveShrink`（Full → Mini 手指路径模型与渲染服务器轨迹）、`MFFullscreenShrinkTakeover`（Full → Mini 替身卡片）、`MFFullscreenHandoffCurtain`（浮窗 → 全屏帘幕）、`MFSceneSurfaceContainerView`、`MFSmallWindowVisualTransition`、`MFSmallWindowSurfaceProbe`、`MFPassThroughWindow` |
 | `Geometry/` | 18 / 2,495 | 显示基准、方向、轻量 / Mini / 横屏工作区布局、交互几何、输入合同、过渡几何、`MFSmallWindowMotion.h`（统一动效参数）——多为纯 C，可单测 |
-| `Interaction/` | 14 / 8,502 | `MFSmallWindowLauncherController`、`MorePanel`、`AppCatalog`、`QuickItemProvider`、系统手势识别器 ×5、`MFHomeGestureContinuation`（让 SpringBoard 的 Home 手势收尾）、`MFNotificationSmallWindowController`（通知下拉）、`MFWeChatNotificationIdentityProbe`（通知对象图遍历） |
+| `Interaction/` | 14 / 8,502 | `MFSmallWindowLauncherController`、`MorePanel`、`AppCatalog`、`QuickItemProvider`、系统手势识别器 ×5、`MFHomeGestureContinuation`（让 SpringBoard 的 Home 手势收尾）、`MFNotificationSmallWindowController`（通知下拉、弹幕点按、后台未读的入口）、`MFNotificationConversationLookup`（三处共用的通知 → 会话查找）、`MFWeChatNotificationIdentityProbe`（通知对象图遍历） |
 
 ## 关键事实
 

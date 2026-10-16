@@ -1,6 +1,6 @@
 # MeiFlow 开发计划
 
-更新：2026-10-16，基线 `0.8.8-423`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) 的新发现。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
+更新：2026-10-16，基线 `0.8.8-424`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 [2026-10-15 审查](AUDIT-2026-10-15-CODE-REVIEW.md) 的新发现。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
 
 ## 当前状态
 
@@ -13,7 +13,7 @@
 
 ## 审查后已提交（404 起）
 
-2026-10-15 用户确认 `0.8.8-409` 包功能验收通过（含 404–409）。同日用户在 `0.8.8-416` 包上确认：通知下拉进入对应会话、下拉后横幅立即收起均通过（含 412–416）；在 `0.8.8-418` 包上确认：“横屏图标显示配置”中更换图标可弹出选图，jpg / png / gif 均可替换，恢复默认小熊猫正常（含 417–418）。2026-10-16 用户在 `0.8.8-420` 包上确认：“更多”面板索引与露出的分组对齐；六个功能（微信 / QQ / 支付宝的扫一扫与收付款）都在小窗中打开并到达对应页，QQ 收付款经 QQ 自己的快捷操作进入；图标为微信绿、QQ 红、支付宝蓝（含 419–420）。同日用户在 `0.8.8-422` 包上确认真机验收通过（含 421–422），并确认弹幕点按进入 QQ 对应会话；抖音弹幕点按出现“已打开应用，暂未定位到会话”，小窗状态下该提示位置偏右；用户在 `0.8.8-423` 包上确认修复通过（抖音弹幕点按进入对应会话，含 423）。同日用户确认 410（报告与诊断中的 `packageVersion`）、411（恢复横屏默认横向位置）、弹幕点按中 App 级汇总只开 App、弹幕以外区域的触摸照常到达游戏，均无问题；404–423 的功能验收至此全部通过。验收结论来自用户反馈，未附同包日志对时；下表“验收要点”仍是复测时的检查项。
+2026-10-15 用户确认 `0.8.8-409` 包功能验收通过（含 404–409）。同日用户在 `0.8.8-416` 包上确认：通知下拉进入对应会话、下拉后横幅立即收起均通过（含 412–416）；在 `0.8.8-418` 包上确认：“横屏图标显示配置”中更换图标可弹出选图，jpg / png / gif 均可替换，恢复默认小熊猫正常（含 417–418）。2026-10-16 用户在 `0.8.8-420` 包上确认：“更多”面板索引与露出的分组对齐；六个功能（微信 / QQ / 支付宝的扫一扫与收付款）都在小窗中打开并到达对应页，QQ 收付款经 QQ 自己的快捷操作进入；图标为微信绿、QQ 红、支付宝蓝（含 419–420）。同日用户在 `0.8.8-422` 包上确认真机验收通过（含 421–422），并确认弹幕点按进入 QQ 对应会话；抖音弹幕点按出现“已打开应用，暂未定位到会话”，小窗状态下该提示位置偏右；用户在 `0.8.8-423` 包上确认修复通过（抖音弹幕点按进入对应会话，含 423）。同日用户确认 410（报告与诊断中的 `packageVersion`）、411（恢复横屏默认横向位置）、弹幕点按中 App 级汇总只开 App、弹幕以外区域的触摸照常到达游戏，均无问题；404–423 的功能验收至此全部通过。424（通知 → 会话查找收口）待验收。验收结论来自用户反馈，未附同包日志对时；下表“验收要点”仍是复测时的检查项。
 
 | 版本 | 内容 | 验收要点 |
 | --- | --- | --- |
@@ -37,6 +37,7 @@
 | 421 | 审查（2026-10-16）：420 的 QQ 收付款请求只靠一次 Darwin 通知（PITFALLS §2.3：Darwin 不是消息队列），QQ 进程若在通知发出后才开始监听（冷启动）就收不到，且只等 QQ 活跃 3 秒。用户冷启动实测通过，按代码加固：SpringBoard 发通知前把发出时间（系统单调时钟毫秒）写进该通知名的 notify state 并常驻持有；QQ 安装监听时补读，3 秒内发出的请求视为本进程的；收到通知时按该时间戳执行，同一请求在进程内只执行一次；等 QQ 活跃的上限改为请求发出后 10 秒。删除 420 的一次性诊断 `MFAppShortcutDiagnostics`（每次 QQ 启动 4 秒后记版本、快捷操作与 URL scheme），改为找不到标题时只记 Info.plist 中的静态快捷操作与动态项个数（动态项标题可能含联系人名，不再记录）。路由器测试补“同一 App 的功能预约被新预约顶替”用例 | 冷 / 热各点 QQ 收付款：小窗进入收付款页；日志 `app-shortcut event=requested trigger=notice`（或冷启动时 `trigger=startup`）→ `event=performed ageMs=…`，每次点按只出现一次 `performed`；QQ 启动后不再出现 `app-shortcut-diagnostic` |
 | 422 | 审查（2026-10-16）诊断日志收口（待办 P2“日志门”的一部分，无行为变化）：横幅下拉收起的路径在 416 已确定，删除每次 SpringBoard 启动后首次下拉时的横幅位方法 / 成员表转储（约 10 行分段日志）；横幅阶段日志（每次 SpringBoard 会话最多 40 行）与 QQ 下拉进会话时每 0.1 秒、每个聊天页一行的 `qq-production-settle-observed` 改为只在“详细诊断日志”打开时输出。决策级日志不变（`banner-dismissed`、`activation-deadline`、激活结果） | 详细诊断日志关闭时：下拉横幅后只见 `banner-dismissed`，不再有 `notification-banner-runtime` / `notification-banner-transition`；QQ 下拉进会话不再刷 `qq-production-settle-observed`，进入会话与横幅立即收起照旧。打开开关后两类阶段日志恢复 |
 | 423 | 设备反馈（2026-10-16，422）：点按抖音弹幕只打开抖音，提示“已打开应用，暂未定位到会话”；小窗里这条提示偏右。①抖音按通知的 thread 找会话，读法沿用下拉横幅（`notificationRequest.threadIdentifier`），而弹幕保留的是系统通知 `BBBulletin`，字段名是 `threadID`，读不到就只能开 App（QQ / 微信走身份信封遍历，不受影响）。现在 thread 依次读 `threadIdentifier`、`threadID`；弹幕的抖音路径补上后台通知已有的兜底：在通知自身字符串字段里找唯一匹配的会话；新增日志 `barrage-open stage=douyin-identity`。②提示原先加在小窗外壳上按外壳宽度居中；横屏显示竖屏 App 时外壳右侧多一条拖动条，外壳比内容卡片宽，提示偏右约半条拖动条。改为加在内容卡片上、按卡片宽度居中。提示文案改为“请重新打开这条消息重试”（下拉与弹幕共用）。新增 `MFNotificationThreadIdentifierTests`（横幅 / 弹幕两种对象取 thread 的行为测试） | 游戏中点按抖音消息弹幕：小窗进入对应会话；日志 `barrage-open stage=douyin-identity threadPresent=1 uniqueHandle=1` → `request-outcome … exactConversationRouted=1`。故意制造失败（如会话已删）时，提示在内容卡片正中，不压到右侧拖动条；文案为“请重新打开这条消息重试” |
+| 424 | 复查建议第 1 项（2026-10-16，审查 D3 的一部分）：下拉、弹幕点按、后台新通知三个入口原先各写一遍“通知 → 会话”的平台分支（抖音那段复制三次，423 的问题就出在其中一处缺兜底）。收成 `MFNotificationConversationLookup`：`MFNotificationConversationReferenceResolve(通知对象, bundle)` 返回带类型的引用（微信 / QQ 一次性挑战、抖音会话句柄、其他 App 无），`MFNotificationConversationReferenceDiscard` 释放挑战；入口只保留各自门槛（后台未读的“App 本次已连接”检查仍在挑战之前）与原有日志。唯一的行为变化：下拉抖音横幅在 thread 查不到时也会在通知字段中找唯一匹配（此前只有弹幕与后台有）；其余路径逐行等价。新增 `run_notification_conversation_lookup.sh`（编译真实查找、遍历、挑战与信封代码，只替换传输层，覆盖横幅 / BBBulletin 两种对象、抖音 thread 与兜底、挑战登记与释放）与 `MFNotificationConversationEntrySourceTests`（三入口只走共用查找，控制器内不再有平台查找）；10 个钉住旧结构的源码 / 切片测试改到新位置 | 微信 / QQ / 抖音各验一次：下拉通知进会话；游戏中点按弹幕进会话；后台收到消息后 Dock 头像出现未读。日志与 423 相同（`challenge-registered`、`event=resolved platform=douyin`、`barrage-open stage=douyin-identity`、`background-bulletin`），抖音下拉的 `resolved` 行多了 `fallbackUniqueMatches` |
 
 ## 待办（按优先级）
 
@@ -53,7 +54,7 @@
 | P3 | worker 模式独立为 `MFSmallWindowBundleSession`，删除 `routerMode` / facade；Router 改命令接口；SessionRecord 不再持有运行时对象 | 审查 D1 | 每迁移一类事务一个包；三条回归路径 |
 | P3 | Full → Mini 过渡对象化（一个对象拥有 InteractiveShrink / Takeover / Continuation / Curtain 的单次生命周期） | 审查 D9 | 全屏 ↔ 浮窗验收矩阵不回归 |
 | P3 | Runtime IPC handler 注册 + `MFRuntimeServer`；单一 Workspace hook 多处订阅 | 审查 D4、R5 | 消息域互不引用静态状态 |
-| P4 | QuickReply：`MFConversationRouting` 协议收回通知会话逻辑；QQ / 抖音适配器拆类；抖音迁 live-v2 + 假名并退役 Store；合并 QQ / 微信身份公共实现 | 审查 D3、D6、B3、R4、R6、R7 | 三平台 Dock、通知下拉、黑名单回归；设备上不再有 `MeiFlowQuickReplySpringBoard/` 明文数据 |
+| P4 | QuickReply：`MFConversationRouting` 协议收回通知会话逻辑（424 已先把三个入口的查找收成 `MFNotificationConversationLookup`）；QQ / 抖音适配器拆类；抖音迁 live-v2 + 假名并退役 Store；合并 QQ / 微信身份公共实现 | 审查 D3、D6、B3、R4、R6、R7 | 三平台 Dock、通知下拉、黑名单回归；设备上不再有 `MeiFlowQuickReplySpringBoard/` 明文数据 |
 | P5 | Dock 产品决定：保持“1 固定 + 原生顺序”并删除 `activationCount` 全链路，或按“App 内打开次数（防抖、衰减）”设计常用区并扩到 3 个固定位 | 审查 B6、2026-10-12 规划 | 决定写入 CONSTRAINTS §6 后再实现 |
 | P5 | Dock 空态：同步中 / 暂不支持此版本 / 无会话 / 全部已隐藏 / 同步超时；App → SpringBoard 的能力上报 | 2026-10-12 规划 | 用户提示与实际状态一致 |
 | P5 | 诊断：超过 2 小时或 1 GB 提醒并可一键停止；服务按端口按需启动 | 审查 B5 | 未采集时不常驻 |

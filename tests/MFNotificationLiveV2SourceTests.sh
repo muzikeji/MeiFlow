@@ -5,6 +5,7 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
+MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationConversationLookup.m"
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
 MF_TRANSPORT_HEADER="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.h"
 MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
@@ -33,9 +34,9 @@ reject() {
 
 require "$MF_MAKEFILE" 'QuickReply/MFNotificationIdentityChallenge.m' \
     'notification token implementation is omitted from the production target'
-require "$MF_NOTIFICATION" 'MFNotificationIdentityChallengeDiagnostic(' \
+require "$MF_NOTIFICATION_LOOKUP" 'MFNotificationIdentityChallengeDiagnostic(' \
     'notification object graphs are not converted to bounded one-time tokens'
-require "$MF_NOTIFICATION" 'registerNotificationIdentityChallengeForBundleIdentifier:' \
+require "$MF_NOTIFICATION_LOOKUP" 'registerNotificationIdentityChallengeForBundleIdentifier:' \
     'QQ/WeChat notification admission does not register a short-lived challenge'
 require "$MF_SERVICE" 'enqueueNotificationActivationForBundleIdentifier:' \
     'post-surface routing does not resolve the current generation challenge'
@@ -52,26 +53,21 @@ require "$MF_QQ_INVENTORY" '@"identityCandidates"' \
 require "$MF_WECHAT" 'identityCandidates' \
     'WeChat does not expose current process-local identity candidates to its resolver'
 
-MF_WECHAT_NOTIFICATION_REGION=$(sed -n \
-    '/MFNotificationWeChatBundleIdentifier/,/MFNotificationQQBundleIdentifier/p' \
-    "$MF_NOTIFICATION")
-printf '%s\n' "$MF_WECHAT_NOTIFICATION_REGION" |
-    grep -Fq 'MFQuickReplySpringBoardStore' &&
-    fail 'WeChat notification admission still reads the legacy Store'
-
-MF_QQ_NOTIFICATION_REGION=$(sed -n \
-    '/MFNotificationQQBundleIdentifier/,/MFNotificationDouyinBundleIdentifier/p' \
-    "$MF_NOTIFICATION")
-printf '%s\n' "$MF_QQ_NOTIFICATION_REGION" |
-    grep -Fq 'storeForPlatformBundleIdentifier' &&
-    fail 'QQ notification admission still reads the legacy Store'
+# WeChat / QQ notification lookups never read the legacy Store (only Douyin's
+# handle lookup goes through the transport, which owns that Store).
+for file in "$MF_NOTIFICATION" "$MF_NOTIFICATION_LOOKUP"; do
+    if grep -Fq 'MFQuickReplySpringBoardStore' "$file" ||
+       grep -Fq 'storeForPlatformBundleIdentifier' "$file"; then
+        fail 'notification admission still reads the legacy Store'
+    fi
+done
 
 reject "$MF_SERVICE" '[MFQuickReplyTransport latestSpringBoardSnapshotDictionary]' \
     'SmallWindow still reads the retired WeChat snapshot'
 reject "$MF_SERVICE" '[MFQuickReplyTransport enqueueActivationForOpaqueSessionHandle:' \
     'post-surface WeChat activation still uses the retired transport'
 
-require "$MF_NOTIFICATION" 'opaqueHandleForNotificationThreadIdentifier:' \
+require "$MF_NOTIFICATION_LOOKUP" 'opaqueHandleForNotificationThreadIdentifier:' \
     'Douyin legacy notification identity route was removed'
 reject "$MF_DOUYIN" 'NSSelectorFromString(@"create")' \
     'Douyin factory lifecycle was guessed from selector existence'

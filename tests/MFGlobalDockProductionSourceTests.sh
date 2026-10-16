@@ -13,6 +13,7 @@ sh "$MF_TEST_DIR/materialize_local_includes.sh" \
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
 MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.h"
 MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
+MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationConversationLookup.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
 require() {
@@ -157,7 +158,7 @@ require "$MF_NOTIFICATION" 'MFNotificationQQBundleIdentifier] ? @"qq"' \
     'QQ background unread completion is not platform isolated'
 require "$MF_NOTIFICATION" 'event=background-bulletin platform=douyin' \
     'Douyin background unread producer is missing'
-require "$MF_NOTIFICATION" 'opaqueHandleForNotificationIdentityCandidate' \
+require "$MF_NOTIFICATION_LOOKUP" 'opaqueHandleForNotificationIdentityCandidate' \
     'Douyin has no bounded object-graph fallback'
 require "$MF_NOTIFICATION" 'setSpringBoardUnreadState:YES' \
     'background producers do not write the platform Store'

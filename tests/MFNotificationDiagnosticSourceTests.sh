@@ -4,6 +4,7 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
+MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationConversationLookup.m"
 MF_NOTIFICATION_PROBE="$MF_PROJECT_DIR/SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
 MF_NOTIFICATION_PROBE_TEST="$MF_TEST_DIR/MFWeChatNotificationIdentityProbeTests.m"
 MF_BRIDGE="$MF_PROJECT_DIR/Runtime/MFInterprocessBridgeCore.m"
@@ -55,7 +56,7 @@ region_contains_compact() {
     printf '%s\n' "$compact_region" | grep -Fq -- "$needle" || fail "$label"
 }
 
-for file in "$MF_NOTIFICATION" "$MF_NOTIFICATION_PROBE" \
+for file in "$MF_NOTIFICATION" "$MF_NOTIFICATION_LOOKUP" "$MF_NOTIFICATION_PROBE" \
             "$MF_NOTIFICATION_PROBE_TEST" "$MF_BRIDGE" \
             "$MF_BRIDGE_HEADER" "$MF_MAKEFILE"; do
     [ -s "$file" ] || fail "required notification diagnostic input is missing: $file"
@@ -73,22 +74,33 @@ MF_BANNER_REGION=$(sed -n \
 
 for contract in \
     'MFNotificationQQBundleIdentifier =' \
-    'MFNotificationDouyinBundleIdentifier =' \
     '- (void)observePublishedBulletin:' \
     '- (BOOL)handleBannerTransitionForRequestPresenter:' \
-    'MFRegisterNotificationIdentityChallenge(' \
+    'MFNotificationConversationReferenceResolve(' \
     'systemActionExecuted=0 candidateValuesLogged=0 identityLogged=0 nicknameLogged=0 bodyLogged=0' \
-    'opaqueHandleForNotificationThreadIdentifier:' \
     'openNotificationBundleIdentifierIfAdmissible:sectionIdentifier'
 do
     contains "$MF_NOTIFICATION" "$contract" \
         "notification bulletin/banner boundary is missing: $contract"
 done
+# The shared lookup (424) owns the platform branches: exact section
+# comparisons, the WeChat / QQ challenge and the Douyin handle with its
+# bounded object-graph fallback.
+for contract in \
+    '[bundleIdentifier isEqualToString:MFLookupWeChatBundleIdentifier]' \
+    '[bundleIdentifier isEqualToString:MFLookupQQBundleIdentifier]' \
+    '[bundleIdentifier isEqualToString:MFLookupDouyinBundleIdentifier]' \
+    'MFLookupDouyinBundleIdentifier = MF_NS(MF_BUNDLE_ID_DOUYIN)' \
+    'opaqueHandleForNotificationThreadIdentifier:' \
+    'MFWeChatNotificationIdentityDiagnostic(' \
+    'registerNotificationIdentityChallengeForBundleIdentifier:'
+do
+    contains "$MF_NOTIFICATION_LOOKUP" "$contract" \
+        "shared notification lookup is missing: $contract"
+done
 
 for contract in \
-    '[sectionIdentifier isEqualToString:MFNotificationQQBundleIdentifier]' \
-    'MFWeChatNotificationIdentityDiagnostic(' \
-    'bulletin,' \
+    'MFNotificationConversationReferenceResolve(bulletin, sectionIdentifier)' \
     'bundleIdentifier:sectionIdentifier' \
     'event=background-bulletin platform=%@' \
     'event=background-bulletin platform=douyin'
@@ -98,7 +110,8 @@ do
 done
 for contract in \
     '[sectionIdentifierisEqualToString:MFNotificationQQBundleIdentifier]' \
-    '[sectionIdentifierisEqualToString:MFNotificationDouyinBundleIdentifier]'
+    'kind==MFNotificationConversationReferenceKindChallenge' \
+    'kind==MFNotificationConversationReferenceKindOpaqueHandle'
 do
     region_contains_compact "$MF_BULLETIN_REGION" "$contract" \
         "bulletin platform admission is not an exact section comparison: $contract"
@@ -107,17 +120,16 @@ done
 for contract in \
     '- (BOOL)handleBannerTransitionForRequestPresenter:(id)requestPresenter' \
     'MFNotificationSectionIdentifierFromObject(requestPresenter)' \
-    'MFRegisterNotificationIdentityChallenge(' \
-    'requestPresenter,' \
-    'bundleIdentifier:sectionIdentifier' \
+    'MFNotificationConversationReferenceResolve(requestPresenter, sectionIdentifier)' \
+    'MFNotificationConversationReferenceDiscard(reference, sectionIdentifier)' \
     'openNotificationBundleIdentifierIfAdmissible:sectionIdentifier'
 do
     region_contains "$MF_BANNER_REGION" "$contract" \
         "banner source is disconnected from its section identity: $contract"
 done
 for contract in \
-    '[sectionIdentifierisEqualToString:MFNotificationQQBundleIdentifier]' \
-    '[sectionIdentifierisEqualToString:MFNotificationDouyinBundleIdentifier]'
+    'reference.kind==MFNotificationConversationReferenceKindChallenge' \
+    'reference.kind==MFNotificationConversationReferenceKindOpaqueHandle'
 do
     region_contains_compact "$MF_BANNER_REGION" "$contract" \
         "banner platform admission is not an exact section comparison: $contract"
@@ -129,6 +141,9 @@ done
 MF_SELECTOR_HELPER=$(sed -n \
     '/static id MFNotificationObjectByCallingSelector(/,/^}/p' \
     "$MF_NOTIFICATION")
+MF_LOOKUP_SELECTOR_HELPER=$(sed -n \
+    '/static id MFLookupObject(/,/^}/p' \
+    "$MF_NOTIFICATION_LOOKUP")
 for contract in \
     'method_getTypeEncoding(method)' \
     "types[0] != '@'" \
@@ -136,6 +151,8 @@ for contract in \
 do
     region_contains "$MF_SELECTOR_HELPER" "$contract" \
         "selector helper no longer enforces its read-only ABI gate: $contract"
+    region_contains "$MF_LOOKUP_SELECTOR_HELPER" "$contract" \
+        "lookup selector helper no longer enforces its read-only ABI gate: $contract"
 done
 
 for forbidden in \

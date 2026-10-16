@@ -68,7 +68,7 @@
 | `SmallWindow/Geometry`（18 / 2,495） | 显示基准、方向、轻量 / Mini / 横屏工作区布局、交互几何、输入合同、过渡几何（多为纯 C） |
 | `SmallWindow/Scene`（24 / 21,714） | 真实 Scene 获取与交接：`MFIOS17SceneSessionProvider`、`MFExistingSceneSessionProvider`、`MFSceneSurfaceHandoffSessionProvider`（预挂载接收端）、`MFSceneOwnerHandoffController`（显示权交接）、`MFSceneTaskLifecycleBridge`（任务 / 过渡 hook）、Workspace 路由观察与交接事务、执行 / 显示 lease、方向探测 |
 | `SmallWindow/Presentation`（10 / 10,511） | `MFSmallWindowShellPresenter`（壳体、姿态、白条、缩放、Dock 宿主、输入发布、失败提示）、`MFKeyboardCarrierController`、`MFSmallWindowInteractiveShrink`（Full → Mini 手指路径模型与轨迹）、`MFFullscreenShrinkTakeover`、`MFFullscreenHandoffCurtain`、`MFSceneSurfaceContainerView`、`MFSmallWindowVisualTransition`、`MFPassThroughWindow` 等 |
-| `SmallWindow/Interaction`（14 / 8,502） | Launcher（小熊猫 / 底角）、更多面板、应用目录与快捷项、5 个系统手势识别器、`MFHomeGestureContinuation`、通知下拉开窗 `MFNotificationSmallWindowController`、`MFWeChatNotificationIdentityProbe`（通用通知对象图遍历） |
+| `SmallWindow/Interaction`（14 / 8,502） | Launcher（小熊猫 / 底角）、更多面板、应用目录与快捷项、5 个系统手势识别器、`MFHomeGestureContinuation`、通知下拉开窗 `MFNotificationSmallWindowController`、`MFNotificationConversationLookup`（通知 → 会话查找，下拉 / 弹幕 / 后台未读共用，424 起）、`MFWeChatNotificationIdentityProbe`（通用通知对象图遍历） |
 | `SmallWindow/Service`（9 个编译单元，另 21 个 `.inc` 13,556 行） | 根编排 `MFSmallWindowService`、`MFSmallWindowRouter` / `Worker` / `WorkerExecution` / `FacadeLookup`、`MFSmallWindowEnvironment`（SpringBoard 私有 API + 偏好 + 遮挡状态）、`MFSmallWindowReportStore`、`MFSystemLockState` |
 | `prefs/` | 设置根页、二级页、会话黑名单、诊断 UI 与客户端 |
 | `Diagnostics/` | 诊断服务进程 `main.m` 与 `MFNativeLogStream` |
@@ -211,7 +211,7 @@ ExactOwnerHandoff 的接收目标在交接当下从当前 Scene 读取：单层 
  │ MFQuickSessionDockCoordinator（每平台一个）   │     │   ├─ MFWeChatUnreadEventProbe（未读）        │
  │  ├─ Projection：黑名单 → 1 个固定 → 原生顺序   │     │   └─ MFWeChatSourceRelativeRouter（导航）    │
  │  └─ 经 MFQuickSessionDockHosting 挂到 Shell   │     │ QQ / 抖音：MFPlatformQuickReplyRuntime        │
- │ MFNotificationSmallWindowController          │     │   ├─ HookCoordinator（列表 / 头像 / 选择 hook）│
+ │ MFNotificationSmallWindowController + Lookup │     │   ├─ HookCoordinator（列表 / 头像 / 选择 hook）│
  │  （位于 SmallWindow/Interaction）             │     │   ├─ QQ：live-v2 + 假名；GlobalDockActivation │
  └──────────────────────────────────────────┘     │   └─ 抖音：records + prefix / final-full 收敛  │
                                                    └────────────────────────────────────────────┘
@@ -221,6 +221,7 @@ ExactOwnerHandoff 的接收目标在交接当下从当前 Scene 读取：单层 
 - Dock 点击：`requestSelectionForHandle` → Shell `prepareForUserConversationSelection` → Transport `enqueueActivationForBundleIdentifier:…` → App 原生导航 → ACK。插件不发送消息。
 - 通知下拉：`SBNotificationBannerDestination` hook → 下拉、解锁、两个开关 → 微信 / QQ 从通知对象图取出身份候选并注册一次性挑战（30 秒；App 回答“未找到”时在命令有效期内每秒重发一次，最多 8 次），抖音按 thread id 查 opaque handle → `openNotificationBundleIdentifierIfAdmissible:conversationIdentifier:goal:outcomeHandler:` → 小窗提交后发送通知激活命令（TTL 4 秒，最多 48 次 × 0.25 秒）→ App 用通知扩展写入的信封解析出会话。
 - 新通知：`BBServer publishBulletin` hook 先驱动 `observePublishedBulletin:sectionIdentifier:`（QQ / 微信注册挑战并排队未读解析，抖音直接标记未读），再进入弹幕管线。
+- 通知 → 会话：下拉（横幅的 request presenter）、点按弹幕与后台新通知（`BBBulletin`）三处都只调 `MFNotificationConversationReferenceResolve`，拿到带类型的引用：微信 / QQ 是一次性挑战（请求终止或未受理时由 `MFNotificationConversationReferenceDiscard` 释放），抖音是会话句柄（先按 thread：`threadIdentifier` / `threadID`，查不到再在通知自身字段中找唯一匹配）。入口只保留各自的门槛与日志（后台未读的“App 本次已连接”检查等）。
 
 ## 8. Barrage、相机、外部应用路由
 

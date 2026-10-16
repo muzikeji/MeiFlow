@@ -7,8 +7,8 @@ python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PYCODE'
 from pathlib import Path
 import sys
 r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Interaction/MFNotificationSmallWindowController.m').read_text()
-a=s.index('- (void)observePublishedBulletin:');b=s.index('    if ([sectionIdentifier isEqualToString:\n            MFNotificationDouyinBundleIdentifier])',a)
-background=s[a:b]+'}\n'
+a=s.index('- (void)observePublishedBulletin:');b=s.index('- (BOOL)handleBannerTransitionForRequestPresenter:',a)
+background=s[a:b]
 a=s.index('- (BOOL)handleBannerTransitionForRequestPresenter:');b=s.index('\n@end',a)
 out.write_text((r/'tests/MFNotificationChallengeLifetimeTests.m.in').read_text().replace('/* BACKGROUND_OBSERVATION */',background).replace('/* BANNER_ADMISSION */',s[a:b]))
 PYCODE

@@ -19,6 +19,7 @@ sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     >> "$MF_ADAPTER"
 cat "$MF_HOOK_COORDINATOR" >> "$MF_ADAPTER"
 MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
+MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationConversationLookup.m"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
 MF_SESSION="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.m"
@@ -1133,7 +1134,7 @@ require "$MF_NOTIFICATION" 'platform-notification-identity event=resolved' \
     'QQ/Douyin notification resolver is not connected'
 require "$MF_NOTIFICATION" 'event=challenge-registered platform=%@' \
     'QQ/WeChat notification must register a bounded object-graph challenge'
-require "$MF_NOTIFICATION" 'MFNotificationIdentityChallengeDiagnostic(' \
+require "$MF_NOTIFICATION_LOOKUP" 'MFNotificationIdentityChallengeDiagnostic(' \
     'QQ/WeChat notification does not use the bounded value-free traversal'
 require "$MF_NOTIFICATION" 'systemActionExecuted=0' \
     'notification path no longer declares the no-system-action contract'

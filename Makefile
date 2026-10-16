@@ -198,6 +198,7 @@ MF_SMALL_WINDOW_INTERACTION_FILES = \
 	SmallWindow/Interaction/MFSmallWindowLauncherController.m \
 	SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m \
 	SmallWindow/Interaction/MFNotificationBannerDismissal.m \
+	SmallWindow/Interaction/MFNotificationConversationLookup.m \
 	SmallWindow/Interaction/MFNotificationSmallWindowController.m
 
 MF_SMALL_WINDOW_SERVICE_FILES = \

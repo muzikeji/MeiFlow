@@ -4,8 +4,9 @@
 #import "MFSmallWindowRequestOutcome.h"
 #import "MFPlatformQuickReplyTransport.h"
 #import "MFQuickReplyPlatform.h"
+#import "MFNotificationConversationLookup.h"
 #include <assert.h>
-static NSString *const MFNotificationWeChatBundleIdentifier=@"com.tencent.xin",*const MFNotificationQQBundleIdentifier=@"com.tencent.mqq",*const MFNotificationDouyinBundleIdentifier=@"com.ss.iphone.ugc.Aweme";
+static NSString *const MFNotificationQQBundleIdentifier=@"com.tencent.mqq";
 typedef NSUInteger MFSystemLockStateResolution;
 static MFSystemLockStateResolution const MFSystemLockStateResolutionUnlocked=1,MFSystemLockStateResolutionUnresolved=2;
 static BOOL MFSmallWindowPreferenceBool(NSString *key,BOOL fallback){(void)key;return fallback;}
@@ -15,13 +16,31 @@ static void (^lastOutcome)(NSDictionary*);
 static NSString *MFNotificationSectionIdentifierFromObject(NSDictionary *request){return request[@"bundle"];}
 static NSMutableArray *prepared;
 static NSTimeInterval const MFNotificationUnreadResolutionTimeToLive=4;
-static NSDictionary *MFRegisterNotificationIdentityChallenge(id request,NSString *section){
- (void)request;NSString *identifier=[MFPlatformQuickReplyTransport registerNotificationIdentityChallengeForBundleIdentifier:section
+// The shared lookup (MFNotificationConversationLookup): QQ always yields a
+// real, registered one-time challenge here, so its lifetime can be observed.
+static NSString *MFTestPrepareChallenge(NSString *section){
+ NSString *identifier=[MFPlatformQuickReplyTransport registerNotificationIdentityChallengeForBundleIdentifier:section
   challengeKey:[NSMutableData dataWithLength:32] candidateTokens:@[[NSMutableData dataWithLength:32]] timeToLive:12];
- if(identifier)[prepared addObject:identifier];return identifier?@{@"challengeIdentifier":identifier}:@{};
+ if(identifier)[prepared addObject:identifier];return identifier;
 }
-
-static NSString *MFNotificationThreadIdentifierFromRequestPresenter(id r){(void)r;return nil;}
+@implementation MFNotificationConversationReference
+- (instancetype)initWithKind:(MFNotificationConversationReferenceKind)kind platform:(NSString *)platform identifier:(NSString *)identifier details:(NSDictionary *)details{
+ if((self=[super init])){_kind=kind;_platform=[platform copy];_identifier=[identifier copy];_details=[details copy];}return self;
+}
+@end
+MFNotificationConversationReferenceKind MFNotificationConversationReferenceKindForBundleIdentifier(NSString *bundle){
+ return [bundle isEqual:@"com.tencent.mqq"]?MFNotificationConversationReferenceKindChallenge:MFNotificationConversationReferenceKindNone;
+}
+MFNotificationConversationReference *MFNotificationConversationReferenceResolve(id object,NSString *section){
+ (void)object;
+ return [[MFNotificationConversationReference alloc]initWithKind:MFNotificationConversationReferenceKindForBundleIdentifier(section)
+  platform:@"qq" identifier:MFTestPrepareChallenge(section) details:@{}];
+}
+void MFNotificationConversationReferenceDiscard(MFNotificationConversationReference *reference,NSString *section){
+ if(reference.kind==MFNotificationConversationReferenceKindChallenge&&reference.identifier.length)
+  [MFPlatformQuickReplyTransport discardNotificationIdentityChallenge:reference.identifier bundleIdentifier:section];
+}
+NSString *MFNotificationThreadIdentifier(id object){(void)object;return nil;}
 @interface MFSmallWindowService:NSObject
 @property(strong) NSMutableArray *received;
 @property BOOL reject;
@@ -89,7 +108,7 @@ int main(int argc,const char **argv){@autoreleasepool{
  }else if(![mode isEqual:@"stale-terminal"]){
   for(NSString *identifier in prepared)assert(![MFPlatformQuickReplyTransport notificationIdentityChallengeExists:identifier bundleIdentifier:@"com.tencent.mqq"]);
  }
- NSString *foreground=MFRegisterNotificationIdentityChallenge([NSObject new],@"com.tencent.mqq")[@"challengeIdentifier"];
+ NSString *foreground=MFTestPrepareChallenge(@"com.tencent.mqq");
  assert(foreground.length==36 && "rejected work must release its prepared challenges instead of starving later foreground notification admission");
  if([mode isEqual:@"busy"]){auth[@"op"]=@"fetch";assert([send(102,auth)[@"requestID"]isEqual:active]);}
  assert(![MFPlatformQuickReplyTransport discardNotificationIdentityChallenge:foreground bundleIdentifier:@"com.tencent.xin"]);

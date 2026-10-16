@@ -1,8 +1,8 @@
 #include "MFNotificationGesturePolicy.h"
 #import <Foundation/Foundation.h>
 #import "MFSmallWindowRequestOutcome.h"
+#import "MFNotificationConversationLookup.h"
 #include <assert.h>
-static NSString *const MFNotificationWeChatBundleIdentifier=@"com.tencent.xin",*const MFNotificationQQBundleIdentifier=@"com.tencent.mqq",*const MFNotificationDouyinBundleIdentifier=@"com.ss.iphone.ugc.Aweme";
 typedef NSUInteger MFSystemLockStateResolution;
 static MFSystemLockStateResolution const MFSystemLockStateResolutionUnlocked=1,MFSystemLockStateResolutionUnresolved=2;
 static BOOL MFSmallWindowPreferenceBool(NSString *key,BOOL fallback){(void)key;return fallback;}
@@ -10,8 +10,21 @@ static MFSystemLockStateResolution MFResolveSystemLockState(void *out){(void)out
 static id MFNotificationObjectByCallingSelector(NSDictionary *presenter,NSString *selector){return [selector isEqual:@"notificationRequest"]?presenter[@"request"]:nil;}
 static void (^lastOutcome)(NSDictionary*);
 static NSString *MFNotificationSectionIdentifierFromObject(NSDictionary *request){return request[@"bundle"];}
-static NSDictionary *MFRegisterNotificationIdentityChallenge(NSDictionary *request,NSString *section){(void)section;return @{@"challengeIdentifier":request[@"id"]};}
-static NSString *MFNotificationThreadIdentifierFromRequestPresenter(id r){(void)r;return nil;}
+@implementation MFNotificationConversationReference
+- (instancetype)initWithKind:(MFNotificationConversationReferenceKind)kind platform:(NSString *)platform identifier:(NSString *)identifier details:(NSDictionary *)details{
+ if((self=[super init])){_kind=kind;_platform=[platform copy];_identifier=[identifier copy];_details=[details copy];}return self;
+}
+@end
+MFNotificationConversationReferenceKind MFNotificationConversationReferenceKindForBundleIdentifier(NSString *bundle){
+ return [bundle isEqual:@"com.tencent.xin"]||[bundle isEqual:@"com.tencent.mqq"]?MFNotificationConversationReferenceKindChallenge:MFNotificationConversationReferenceKindNone;
+}
+// The shared lookup: the request's own id stands in for its one-time challenge.
+MFNotificationConversationReference *MFNotificationConversationReferenceResolve(id request,NSString *section){
+ MFNotificationConversationReferenceKind kind=MFNotificationConversationReferenceKindForBundleIdentifier(section);
+ return [[MFNotificationConversationReference alloc]initWithKind:kind platform:@"" identifier:kind?((NSDictionary *)request)[@"id"]:nil details:@{}];
+}
+void MFNotificationConversationReferenceDiscard(MFNotificationConversationReference *reference,NSString *section){(void)reference;(void)section;}
+NSString *MFNotificationThreadIdentifier(id object){(void)object;return nil;}
 @interface MFPlatformQuickReplyTransport:NSObject
 + (BOOL)discardNotificationIdentityChallenge:(NSString*)c bundleIdentifier:(NSString*)b;
 + (NSString*)opaqueHandleForNotificationThreadIdentifier:(NSString*)t bundleIdentifier:(NSString*)b;
