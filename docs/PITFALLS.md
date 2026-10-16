@@ -207,6 +207,12 @@
 - **后果**：417 的“更换小熊猫图标 / 恢复默认小熊猫”点了没有任何反应：`foo` 与 `foo:` 是两个不同的选择子，Preferences 找不到就静默忽略，不报错也不崩溃；源码测试只查了“方法存在”。
 - **当前规则**：本页按钮一律用无参数方法、plist 不带冒号；`MFSettingsActionSelectorTests` 校验所有 plist 的 action / get / set 都有完全同名的方法。
 
+### 3.19 弹幕保留的通知对象和下拉的横幅对象不是同一种
+
+- **错误认识**：从通知取会话线索的函数，对下拉的横幅（`requestPresenter` → `NCNotificationRequest`）和弹幕保留的通知（`BBBulletin`）都适用。
+- **后果**：422 上点按抖音弹幕只打开抖音，提示“暂未定位到会话”：抖音按 thread 找会话，读的是 `threadIdentifier`，`BBBulletin` 上同一个值叫 `threadID`，读不到就退成只开 App。QQ / 微信走身份信封的通用遍历，所以只有抖音出问题。
+- **当前规则**：取通知字段时同时考虑这两种对象（423：先 `threadIdentifier` 再 `threadID`），并保留与后台通知相同的兜底匹配；新增入口时用 `BBBulletin` 形状的假对象做行为测试（`MFNotificationThreadIdentifierTests`）。
+
 ## 4. Scene、Surface 与窗口
 
 ### 4.1 App 启动、Scene foreground 和 live Surface 是三件事

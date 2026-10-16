@@ -198,8 +198,12 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
 ) {
     id request = MFNotificationObjectByCallingSelector(
         requestPresenter, @"notificationRequest");
+    // A pulled banner's NCNotificationRequest names it threadIdentifier; the
+    // BBBulletin a barrage keeps (and a published bulletin) names it threadID.
     id threadIdentifier = MFNotificationObjectByCallingSelector(
-        request ?: requestPresenter, @"threadIdentifier");
+        request ?: requestPresenter, @"threadIdentifier") ?:
+        MFNotificationObjectByCallingSelector(
+            request ?: requestPresenter, @"threadID");
     if (![threadIdentifier isKindOfClass:NSString.class] ||
         [(NSString *)threadIdentifier length] == 0 ||
         [(NSString *)threadIdentifier length] > 512 ||
@@ -271,6 +275,25 @@ static NSString *MFNotificationThreadIdentifierFromRequestPresenter(
             [MFPlatformQuickReplyTransport
                 opaqueHandleForNotificationThreadIdentifier:threadIdentifier
                 bundleIdentifier:sectionIdentifier] : nil;
+        // Same fallback as a published bulletin: a unique stored conversation
+        // among the bulletin's own string fields.
+        NSDictionary<NSString *, id> *diagnostic = conversationIdentifier.length > 0 ? @{} :
+            MFWeChatNotificationIdentityDiagnostic(
+                bulletin,
+                ^NSString *(NSString *candidate) {
+                    return [MFPlatformQuickReplyTransport
+                        opaqueHandleForNotificationIdentityCandidate:candidate
+                        bundleIdentifier:sectionIdentifier];
+                });
+        if (conversationIdentifier.length == 0 &&
+            [diagnostic[@"matchedOpaqueHandle"] isKindOfClass:NSString.class]) {
+            conversationIdentifier = diagnostic[@"matchedOpaqueHandle"];
+        }
+        NSLog(@"[MeiFlow] barrage-open stage=douyin-identity threadPresent=%d fallbackVisitedNodes=%@ fallbackUniqueMatches=%@ uniqueHandle=%d identityLogged=0",
+              threadIdentifier.length > 0,
+              diagnostic[@"visitedNodeCount"] ?: @0,
+              diagnostic[@"uniqueMatchCount"] ?: @0,
+              conversationIdentifier.length > 0);
     }
     MFSmallWindowRequestGoal goal = conversationGoal && (liveIdentityPlatform || douyin) ?
         MFSmallWindowRequestGoalConversationWindow : MFSmallWindowRequestGoalAppWindow;

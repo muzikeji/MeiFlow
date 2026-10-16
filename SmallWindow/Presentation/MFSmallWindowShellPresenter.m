@@ -1297,7 +1297,7 @@ static NSString *MFSmallWindowInputContractName(
     UINotificationFeedbackGenerator *feedback = [UINotificationFeedbackGenerator new];
     [feedback notificationOccurred:UINotificationFeedbackTypeError];
     UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,
-        @"暂时无法打开小窗，请重新下拉通知重试。");
+        @"暂时无法打开小窗，请重新打开这条消息重试。");
 }
 
 - (void)clearNotificationFailureMessage {
@@ -1306,15 +1306,19 @@ static NSString *MFSmallWindowInputContractName(
 }
 
 - (void)presentNotificationConversationFailure {
+    // On the App's own card: a landscape display shows a portrait App with the
+    // drag chrome to the card's right, so the shell is wider than the card.
+    UIView *card = self.contentCardView;
     if (!NSThread.isMainThread ||
         self.presentationMode != MFSmallWindowShellPresentationModeLightweight ||
         self.systemSwitcherVisuallyOccluded || self.overlayWindow.hidden ||
         self.shellView.hidden || self.shellView.alpha <= 0.01 ||
-        CGRectGetWidth(self.shellView.bounds) < 64.0) return;
+        card == nil || card.superview != self.shellView ||
+        CGRectGetWidth(card.bounds) < 64.0) return;
     [self clearNotificationFailureMessage];
-    NSString *message = @"已打开应用，暂未定位到会话。\n请重新下拉通知重试。";
+    NSString *message = @"已打开应用，暂未定位到会话。\n请重新打开这条消息重试。";
     UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(16.0, 16.0,
-        CGRectGetWidth(self.shellView.bounds) - 32.0, 76.0)];
+        CGRectGetWidth(card.bounds) - 32.0, 76.0)];
     label.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     label.userInteractionEnabled = NO;
     label.numberOfLines = 3;
@@ -1326,7 +1330,7 @@ static NSString *MFSmallWindowInputContractName(
     label.layer.masksToBounds = YES;
     label.text = message;
     self.notificationFailureLabel = label;
-    [self.shellView addSubview:label];
+    [card addSubview:label];
     UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, message);
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.0 * NSEC_PER_SEC)),
