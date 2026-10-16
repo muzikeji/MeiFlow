@@ -169,7 +169,7 @@
 | 数据 | 存放 | 含个人信息 |
 | --- | --- | --- |
 | 设置、小窗位置、快捷栏 | CFPreferences `com.xcode.meiflow` | 否 |
-| 三平台 Dock 偏好 | 假名偏好（按 keyID） | 仅假名。各 App 的假名密钥在自己的容器中（`MeiFlowQuickReplyIdentity/{qq,wechat,douyin}-pseudonym-material-v1.bin`） |
+| 三平台 Dock 偏好 | 假名偏好（按 keyID） | 仅假名。各 App 的假名密钥在自己的容器中（QQ / 抖音：`MeiFlowQuickReplyIdentity/{qq,douyin}-pseudonym-material-v1.bin`；微信：自身 defaults） |
 | 抖音会话缓存（SpringBoard） | 无。429 前的 `MeiFlowQuickReplySpringBoard/sessions-douyin-v1.plist` 由 SpringBoard 启动时删除 | — |
 | 抖音会话清单（抖音容器内） | 抖音容器 `Library/Application Support/MeiFlowQuickReplyIdentity/douyin-inventory-v1.plist` | 是：会话 ID、昵称、头像、未读，只在抖音进程内读写（426 起）；“重置所有设置”删除 |
 | 通知身份信封 | QQ / 微信 App Group | 加密信封 |

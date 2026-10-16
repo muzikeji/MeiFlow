@@ -27,39 +27,39 @@ int main(void) {
         // Key material: created once (0700 / 0600), then read back unchanged.
         NSError *error = nil;
         MFQuickReplyPseudonymKeyMaterial *created =
-            [MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"douyin" inDirectoryURL:directory error:&error];
+            [MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"douyin" magic:@"MFPSKEY1" inDirectoryURL:directory error:&error];
         NSURL *file = [directory URLByAppendingPathComponent:@"douyin-pseudonym-material-v1.bin"];
         MFAssert(created.key.length == 32 && [[NSUUID alloc] initWithUUIDString:created.keyID] != nil && error == nil,
                  @"a new key and key ID are created");
         MFAssert(MFMode(directory) == 0700 && MFMode(file) == 0600, @"directory 0700, file 0600");
         MFQuickReplyPseudonymKeyMaterial *reloaded =
-            [MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"douyin" inDirectoryURL:directory error:&error];
+            [MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"douyin" magic:@"MFPSKEY1" inDirectoryURL:directory error:&error];
         MFAssert([reloaded.key isEqualToData:created.key] && [reloaded.keyID isEqualToString:created.keyID],
                  @"the persisted key is read back, not replaced");
         MFQuickReplyPseudonymKeyMaterial *other =
-            [MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"qq2" inDirectoryURL:directory error:&error];
+            [MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"qq2" magic:@"MFPSKEY1" inDirectoryURL:directory error:&error];
         MFAssert(other != nil && ![other.key isEqualToData:created.key], @"each name has its own key");
-        MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"../x" inDirectoryURL:directory error:&error] == nil &&
+        MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"../x" magic:@"MFPSKEY1" inDirectoryURL:directory error:&error] == nil &&
                      error != nil,
                  @"names are plain lowercase words");
         // A wider mode or a link at the path is refused, never overwritten.
         chmod(file.path.fileSystemRepresentation, 0644);
         error = nil;
-        MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"douyin" inDirectoryURL:directory error:&error] == nil &&
+        MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"douyin" magic:@"MFPSKEY1" inDirectoryURL:directory error:&error] == nil &&
                      error != nil,
                  @"a file with a wider mode is refused");
         chmod(file.path.fileSystemRepresentation, 0600);
         NSURL *linked = [directory URLByAppendingPathComponent:@"linked-pseudonym-material-v1.bin"];
         symlink(file.path.fileSystemRepresentation, linked.path.fileSystemRepresentation);
         error = nil;
-        MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"linked" inDirectoryURL:directory error:&error] == nil,
+        MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"linked" magic:@"MFPSKEY1" inDirectoryURL:directory error:&error] == nil,
                  @"a symbolic link is refused");
         // Corrupt content is reported, not silently replaced (pin / blacklist would be lost).
         NSMutableData *corrupt = [[NSData dataWithContentsOfURL:file] mutableCopy];
         ((uint8_t *)corrupt.mutableBytes)[0] = 'X';
         [corrupt writeToURL:file atomically:NO];
         chmod(file.path.fileSystemRepresentation, 0600);
-        MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"douyin" inDirectoryURL:directory error:&error] == nil,
+        MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"douyin" magic:@"MFPSKEY1" inDirectoryURL:directory error:&error] == nil,
                  @"corrupt material is reported");
 
         // Pseudonym: deterministic per key and conversation, domain-separated.

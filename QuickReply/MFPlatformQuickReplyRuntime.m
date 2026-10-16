@@ -183,7 +183,7 @@ typedef struct {
 @property (nonatomic, strong)
     MFQuickReplyLiveDisplayClientRegistry *qqLiveClientRegistry;
 @property (nonatomic, strong, nullable)
-    MFQQPseudonymKeyMaterial *qqPseudonymKeyMaterial;
+    MFQuickReplyPseudonymKeyMaterial *qqPseudonymKeyMaterial;
 @property (nonatomic, assign) uint64_t qqDisplayInventoryRevision;
 @property (nonatomic, strong, nullable)
     MFQuickReplyPseudonymKeyMaterial *douyinPseudonymKeyMaterial;
@@ -1919,8 +1919,10 @@ static BOOL MFObservedControllerContainsDescendant(
         // action in the window.
         [MFAppShortcutPerformer installForBundleIdentifier:bundleIdentifier];
         NSError *pseudonymError = nil;
-        self.qqPseudonymKeyMaterial = [MFQQPseudonymKeyMaterial
-            loadOrCreateForCurrentQQContainer:&pseudonymError];
+        // The record QQ has written since 225: qq-pseudonym-material-v1.bin.
+        self.qqPseudonymKeyMaterial = [MFQuickReplyPseudonymKeyMaterial
+            loadOrCreateNamedInCurrentContainer:@"qq" magic:@"MFQQKEY1"
+                                          error:&pseudonymError];
         NSLog(@"[MeiFlow] qq-pseudonym event=key-ready ready=%d keyLengthValid=%d keyIDValid=%d reason=%ld keyValueLogged=0 keyIDLogged=0 identityLogged=0",
               self.qqPseudonymKeyMaterial != nil,
               self.qqPseudonymKeyMaterial.key.length == 32,
@@ -1947,7 +1949,8 @@ static BOOL MFObservedControllerContainsDescendant(
         // Douyin's pseudonym key stays in its own container (425).
         NSError *keyError = nil;
         self.douyinPseudonymKeyMaterial = [MFQuickReplyPseudonymKeyMaterial
-            loadOrCreateNamedInCurrentContainer:@"douyin" error:&keyError];
+            loadOrCreateNamedInCurrentContainer:@"douyin" magic:@"MFPSKEY1"
+                                          error:&keyError];
         NSLog(@"[MeiFlow] douyin-pseudonym event=key-ready ready=%d reason=%ld keyValueLogged=0 keyIDLogged=0 identityLogged=0",
               self.douyinPseudonymKeyMaterial != nil, (long)keyError.code);
         [self restoreDouyinInventoryCache];

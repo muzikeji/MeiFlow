@@ -15,6 +15,7 @@
 #import "MFWeChatSourceRelativeRouter.h"
 #import "MFWeChatSessionInventoryProbe.h"
 #import "MFWeChatStableSessionPseudonym.h"
+#import "MFQuickReplyPseudonymKeyMaterial.h"
 
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
@@ -153,10 +154,16 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
             MFQuickReplyPlatformWeChat)) {
         return self.started;
     }
+    // WeChat's record lives in its standard defaults (since 234).
     NSError *error = nil;
-    MFWeChatPseudonymKeyMaterial *material =
-        [MFWeChatPseudonymKeyMaterial
-            loadOrCreateForCurrentWeChatContainer:&error];
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSString *defaultsKey = @"com.xcode.meiflow.quickreply.wechat.pseudonym-material-v1";
+    BOOL existed = [defaults objectForKey:defaultsKey] != nil;
+    MFQuickReplyPseudonymKeyMaterial *material = [MFQuickReplyPseudonymKeyMaterial
+        loadOrCreateWithMagic:@"MFWXKEY1" inUserDefaults:defaults
+                  defaultsKey:defaultsKey error:&error];
+    NSLog(@"[MeiFlow] wechat-pseudonym-material event=%@ storage=host-standard-defaults ready=%d identityLogged=0 contentCaptured=0",
+          existed ? @"loaded" : @"created", material != nil);
     if (material == nil || error != nil) {
         NSLog(@"[MeiFlow] wechat-live-display event=start-rejected reason=key-material errorCode=%ld identityLogged=0",
               (long)error.code);

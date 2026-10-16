@@ -1,4 +1,5 @@
 #import "../QuickReply/MFQQStableSessionPseudonym.h"
+#import "../QuickReply/MFQuickReplyPseudonymKeyMaterial.h"
 
 #include <sys/stat.h>
 #include <unistd.h>
@@ -74,8 +75,8 @@ static void MFTestCreateReloadAndPartialRotation(void) {
     NSURL *directory = [root URLByAppendingPathComponent:@"keys"
                                              isDirectory:YES];
     NSError *error = nil;
-    MFQQPseudonymKeyMaterial *first =
-        [MFQQPseudonymKeyMaterial loadOrCreateInDirectoryURL:directory
+    MFQuickReplyPseudonymKeyMaterial *first =
+        [MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"qq" magic:@"MFQQKEY1" inDirectoryURL:directory
                                                        error:&error];
     MFAssert(first != nil && error == nil, @"initial key creation failed");
     MFAssert(first.key.length == 32 &&
@@ -94,8 +95,8 @@ static void MFTestCreateReloadAndPartialRotation(void) {
     MFAssert([materialAttributes[NSFileSize] unsignedLongLongValue] == 76,
              @"key and key ID are not stored in one exact atomic record");
 
-    MFQQPseudonymKeyMaterial *second =
-        [MFQQPseudonymKeyMaterial loadOrCreateInDirectoryURL:directory
+    MFQuickReplyPseudonymKeyMaterial *second =
+        [MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"qq" magic:@"MFQQKEY1" inDirectoryURL:directory
                                                        error:&error];
     MFAssert([first.key isEqualToData:second.key] &&
              [first.keyID isEqualToString:second.keyID],
@@ -110,8 +111,8 @@ static void MFTestCreateReloadAndPartialRotation(void) {
     [[NSFileManager defaultManager]
         setAttributes:@{NSFilePosixPermissions: @0600}
          ofItemAtPath:materialURL.path error:nil];
-    MFQQPseudonymKeyMaterial *rotated =
-        [MFQQPseudonymKeyMaterial loadOrCreateInDirectoryURL:directory
+    MFQuickReplyPseudonymKeyMaterial *rotated =
+        [MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"qq" magic:@"MFQQKEY1" inDirectoryURL:directory
                                                        error:&error];
     MFAssert(rotated != nil && error == nil,
              @"invalid atomic material was not rotated");
@@ -130,8 +131,7 @@ static void MFTestUnsafeFilesystemFailsClosed(void) {
                                                attributes:@{
         NSFilePosixPermissions: @0755
     } error:nil];
-    MFAssert([MFQQPseudonymKeyMaterial
-        loadOrCreateInDirectoryURL:wideDirectory error:nil] == nil,
+    MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"qq" magic:@"MFQQKEY1" inDirectoryURL:wideDirectory error:nil] == nil,
         @"wide-permission directory was accepted");
     [[NSFileManager defaultManager] removeItemAtURL:wideRoot error:nil];
 
@@ -148,15 +148,51 @@ static void MFTestUnsafeFilesystemFailsClosed(void) {
     MFAssert(symlink("/dev/null",
                      materialURL.path.fileSystemRepresentation) == 0,
              @"symlink setup failed");
-    MFAssert([MFQQPseudonymKeyMaterial
-        loadOrCreateInDirectoryURL:linkDirectory error:nil] == nil,
+    MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"qq" magic:@"MFQQKEY1" inDirectoryURL:linkDirectory error:nil] == nil,
         @"symlink key file was accepted");
     [[NSFileManager defaultManager] removeItemAtURL:linkRoot error:nil];
+}
+
+// 435: QQ moved to the shared key material. A record written by the QQ
+// implementation of 225-434 (magic, key, key ID) must load unchanged, and a
+// record with another platform's magic must be refused, not replaced.
+static void MFTestRecordWrittenBefore435(void) {
+    NSURL *root = MFTemporaryDirectory();
+    NSURL *directory = [root URLByAppendingPathComponent:@"keys" isDirectory:YES];
+    MFAssert([[NSFileManager defaultManager] createDirectoryAtURL:directory
+                withIntermediateDirectories:NO attributes:@{NSFilePosixPermissions: @0700} error:nil],
+             @"fixture directory setup failed");
+    uint8_t keyBytes[32];
+    for (NSUInteger index = 0; index < sizeof(keyBytes); index += 1) keyBytes[index] = (uint8_t)(0xA0 + index);
+    NSString *keyID = @"6F9619FF-8B86-D011-B42D-00C04FC964FF";
+    NSMutableData *record = [NSMutableData dataWithBytes:"MFQQKEY1" length:8];
+    [record appendBytes:keyBytes length:sizeof(keyBytes)];
+    [record appendData:[keyID dataUsingEncoding:NSUTF8StringEncoding]];
+    NSURL *materialURL = [directory URLByAppendingPathComponent:@"qq-pseudonym-material-v1.bin"];
+    MFAssert([record writeToURL:materialURL options:NSDataWritingAtomic error:nil] &&
+             [[NSFileManager defaultManager] setAttributes:@{NSFilePosixPermissions: @0600}
+                                             ofItemAtPath:materialURL.path error:nil],
+             @"fixture record setup failed");
+    NSError *error = nil;
+    MFQuickReplyPseudonymKeyMaterial *loaded = [MFQuickReplyPseudonymKeyMaterial
+        loadOrCreateNamed:@"qq" magic:@"MFQQKEY1" inDirectoryURL:directory error:&error];
+    MFAssert(loaded != nil && error == nil &&
+             [loaded.key isEqualToData:[NSData dataWithBytes:keyBytes length:sizeof(keyBytes)]] &&
+             [loaded.keyID isEqualToString:keyID],
+             @"a QQ record written before 435 did not load the same key and key ID");
+    MFAssert([[NSData dataWithContentsOfURL:materialURL] isEqualToData:record],
+             @"loading a QQ record must not rewrite it");
+    MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"qq" magic:@"MFPSKEY1"
+                                                  inDirectoryURL:directory error:&error] == nil && error != nil &&
+             [[NSData dataWithContentsOfURL:materialURL] isEqualToData:record],
+             @"a record with another magic must be refused and kept");
+    [[NSFileManager defaultManager] removeItemAtURL:root error:nil];
 }
 
 int main(void) {
     @autoreleasepool {
         MFTestGoldenPseudonym();
+        MFTestRecordWrittenBefore435();
         MFTestCreateReloadAndPartialRotation();
         MFTestUnsafeFilesystemFailsClosed();
         puts("MFQQStableSessionPseudonym tests passed");

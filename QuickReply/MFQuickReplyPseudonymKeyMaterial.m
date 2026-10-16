@@ -6,10 +6,8 @@
 
 static NSUInteger const MFPseudonymKeyLength = 32;
 static NSUInteger const MFPseudonymKeyIDLength = 36;
+static NSUInteger const MFPseudonymMagicLength = 8;
 static NSUInteger const MFPseudonymMaterialLength = 76;
-static const uint8_t MFPseudonymMaterialMagic[8] = {
-    'M', 'F', 'P', 'S', 'K', 'E', 'Y', '1'
-};
 static NSString * const MFPseudonymDirectoryName = @"MeiFlowQuickReplyIdentity";
 static NSErrorDomain const MFPseudonymErrorDomain =
     @"com.xcode.meiflow.quick-reply-pseudonym";
@@ -62,6 +60,12 @@ static BOOL MFPseudonymExcludeFromBackup(NSURL *url) {
         error == nil;
 }
 
+static NSData *MFPseudonymMagicData(NSString *magic) {
+    NSData *data = [magic isKindOfClass:NSString.class] ?
+        [magic dataUsingEncoding:NSASCIIStringEncoding allowLossyConversion:NO] : nil;
+    return data.length == MFPseudonymMagicLength ? data : nil;
+}
+
 static BOOL MFPseudonymNameValid(NSString *name) {
     NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:
         @"abcdefghijklmnopqrstuvwxyz0123456789"];
@@ -86,12 +90,41 @@ static BOOL MFPseudonymNameValid(NSString *name) {
     return material;
 }
 
++ (nullable instancetype)materialWithRecord:(NSData *)data magic:(NSData *)magic {
+    if (![data isKindOfClass:NSData.class] || data.length != MFPseudonymMaterialLength ||
+        memcmp(data.bytes, magic.bytes, MFPseudonymMagicLength) != 0) {
+        return nil;
+    }
+    NSString *keyID = [[NSString alloc] initWithData:
+        [data subdataWithRange:NSMakeRange(MFPseudonymMagicLength + MFPseudonymKeyLength,
+                                           MFPseudonymKeyIDLength)]
+                                            encoding:NSUTF8StringEncoding];
+    return [self materialWithKey:[data subdataWithRange:NSMakeRange(MFPseudonymMagicLength, MFPseudonymKeyLength)]
+                           keyID:keyID];
+}
+
+// A fresh key and key ID as one record.
++ (nullable NSData *)newRecordWithMagic:(NSData *)magic
+                               material:(MFQuickReplyPseudonymKeyMaterial **)material {
+    NSMutableData *key = [NSMutableData dataWithLength:MFPseudonymKeyLength];
+    arc4random_buf(key.mutableBytes, key.length);
+    NSString *keyID = NSUUID.UUID.UUIDString;
+    NSMutableData *data = [magic mutableCopy];
+    [data appendData:key];
+    [data appendData:[keyID dataUsingEncoding:NSUTF8StringEncoding]];
+    *material = data.length == MFPseudonymMaterialLength ?
+        [self materialWithKey:[key copy] keyID:keyID] : nil;
+    return *material != nil ? [data copy] : nil;
+}
+
 + (nullable instancetype)loadOrCreateNamed:(NSString *)name
+                                     magic:(NSString *)magic
                             inDirectoryURL:(NSURL *)directoryURL
                                      error:(NSError **)error {
     if (error != NULL) *error = nil;
-    if (!MFPseudonymNameValid(name) || !directoryURL.isFileURL) {
-        MFPseudonymSetError(error, MFPseudonymErrorInvalidArgument, @"name or directory is invalid");
+    NSData *magicData = MFPseudonymMagicData(magic);
+    if (!MFPseudonymNameValid(name) || magicData == nil || !directoryURL.isFileURL) {
+        MFPseudonymSetError(error, MFPseudonymErrorInvalidArgument, @"name, magic or directory is invalid");
         return nil;
     }
     struct stat directoryStatus;
@@ -123,14 +156,7 @@ static BOOL MFPseudonymNameValid(NSString *name) {
     }
     if (MFPseudonymFileContract(materialURL)) {
         NSData *data = [NSData dataWithContentsOfURL:materialURL options:0 error:nil];
-        BOOL magicValid = data.length == MFPseudonymMaterialLength &&
-            memcmp(data.bytes, MFPseudonymMaterialMagic, sizeof(MFPseudonymMaterialMagic)) == 0;
-        NSString *keyID = magicValid ? [[NSString alloc] initWithData:
-            [data subdataWithRange:NSMakeRange(8 + MFPseudonymKeyLength, MFPseudonymKeyIDLength)]
-                                                      encoding:NSUTF8StringEncoding] : nil;
-        MFQuickReplyPseudonymKeyMaterial *material = magicValid ?
-            [self materialWithKey:[data subdataWithRange:NSMakeRange(8, MFPseudonymKeyLength)]
-                            keyID:keyID] : nil;
+        MFQuickReplyPseudonymKeyMaterial *material = [self materialWithRecord:data magic:magicData];
         if (material != nil && MFPseudonymExcludeFromBackup(materialURL)) {
             return material;
         }
@@ -138,14 +164,9 @@ static BOOL MFPseudonymNameValid(NSString *name) {
         return nil;
     }
 
-    NSMutableData *key = [NSMutableData dataWithLength:MFPseudonymKeyLength];
-    arc4random_buf(key.mutableBytes, key.length);
-    NSString *keyID = NSUUID.UUID.UUIDString;
-    NSMutableData *data = [NSMutableData dataWithBytes:MFPseudonymMaterialMagic
-                                                length:sizeof(MFPseudonymMaterialMagic)];
-    [data appendData:key];
-    [data appendData:[keyID dataUsingEncoding:NSUTF8StringEncoding]];
-    if (data.length != MFPseudonymMaterialLength ||
+    MFQuickReplyPseudonymKeyMaterial *created = nil;
+    NSData *data = [self newRecordWithMagic:magicData material:&created];
+    if (data == nil ||
         ![data writeToURL:materialURL
                   options:(NSDataWritingAtomic |
                            NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication)
@@ -156,10 +177,11 @@ static BOOL MFPseudonymNameValid(NSString *name) {
         MFPseudonymSetError(error, MFPseudonymErrorWrite, @"key material write failed");
         return nil;
     }
-    return [self materialWithKey:[key copy] keyID:keyID];
+    return created;
 }
 
 + (nullable instancetype)loadOrCreateNamedInCurrentContainer:(NSString *)name
+                                                       magic:(NSString *)magic
                                                        error:(NSError **)error {
     NSURL *supportURL = [NSFileManager.defaultManager URLForDirectory:NSApplicationSupportDirectory
                                                              inDomain:NSUserDomainMask
@@ -171,9 +193,49 @@ static BOOL MFPseudonymNameValid(NSString *name) {
         return nil;
     }
     return [self loadOrCreateNamed:name
+                             magic:magic
                     inDirectoryURL:[supportURL URLByAppendingPathComponent:MFPseudonymDirectoryName
                                                                isDirectory:YES]
                              error:error];
+}
+
++ (nullable instancetype)loadOrCreateWithMagic:(NSString *)magic
+                                inUserDefaults:(NSUserDefaults *)defaults
+                                    defaultsKey:(NSString *)defaultsKey
+                                         error:(NSError **)error {
+    if (error != NULL) *error = nil;
+    NSData *magicData = MFPseudonymMagicData(magic);
+    if (magicData == nil || ![defaults isKindOfClass:NSUserDefaults.class] ||
+        ![defaultsKey isKindOfClass:NSString.class] || defaultsKey.length == 0) {
+        MFPseudonymSetError(error, MFPseudonymErrorInvalidArgument, @"magic or defaults store is invalid");
+        return nil;
+    }
+    @synchronized (defaults) {
+        id stored = [defaults objectForKey:defaultsKey];
+        if (stored != nil) {
+            MFQuickReplyPseudonymKeyMaterial *material = [self materialWithRecord:stored magic:magicData];
+            if (material == nil) {
+                MFPseudonymSetError(error, MFPseudonymErrorRead, @"persisted defaults material is invalid");
+            }
+            return material;
+        }
+        MFQuickReplyPseudonymKeyMaterial *created = nil;
+        NSData *data = [self newRecordWithMagic:magicData material:&created];
+        if (data == nil) {
+            MFPseudonymSetError(error, MFPseudonymErrorWrite, @"defaults material creation failed");
+            return nil;
+        }
+        [defaults setObject:data forKey:defaultsKey];
+        BOOL synchronized = [defaults synchronize];
+        MFQuickReplyPseudonymKeyMaterial *committed =
+            [self materialWithRecord:[defaults objectForKey:defaultsKey] magic:magicData];
+        if (!synchronized || committed == nil || ![committed.key isEqualToData:created.key] ||
+            ![committed.keyID isEqualToString:created.keyID]) {
+            MFPseudonymSetError(error, MFPseudonymErrorWrite, @"defaults material commit failed");
+            return nil;
+        }
+        return committed;
+    }
 }
 
 @end

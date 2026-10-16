@@ -2,21 +2,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface MFQQPseudonymKeyMaterial : NSObject
-
-@property (nonatomic, copy, readonly) NSData *key;
-@property (nonatomic, copy, readonly) NSString *keyID;
-
-- (instancetype)init NS_UNAVAILABLE;
-
-+ (nullable instancetype)loadOrCreateInDirectoryURL:(NSURL *)directoryURL
-                                               error:
-    (NSError * _Nullable * _Nullable)error;
-+ (nullable instancetype)loadOrCreateForCurrentQQContainer:
-    (NSError * _Nullable * _Nullable)error;
-
-@end
-
+// Key material: MFQuickReplyPseudonymKeyMaterial, name "qq", magic
+// "MFQQKEY1" (435).
 FOUNDATION_EXPORT NSData * _Nullable MFQQStableSessionPseudonym(
     NSData *key,
     int32_t chatType,

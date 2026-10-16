@@ -21,10 +21,10 @@ require() {
 
 require "$MF_RUNTIME" '#import "MFQQStableSessionPseudonym.h"' \
     'runtime does not import the QQ pseudonym boundary'
-require "$MF_RUNTIME" 'MFQQPseudonymKeyMaterial *qqPseudonymKeyMaterial' \
+require "$MF_RUNTIME" 'MFQuickReplyPseudonymKeyMaterial *qqPseudonymKeyMaterial' \
     'runtime does not own current QQ key material'
-require "$MF_RUNTIME" 'loadOrCreateForCurrentQQContainer:' \
-    'QQ does not load its App-private persistent key'
+require "$MF_RUNTIME" 'loadOrCreateNamedInCurrentContainer:@"qq" magic:@"MFQQKEY1"' \
+    'QQ does not load its App-private persistent key (record name and magic unchanged since 225)'
 require "$MF_RUNTIME" '@property (nonatomic, copy, nullable) NSData *stableSessionPseudonym' \
     'session model lacks the stable/current identity split'
 require "$MF_INVENTORY" 'MFQQStableSessionPseudonym(' \

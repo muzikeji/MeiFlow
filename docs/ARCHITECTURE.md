@@ -74,7 +74,7 @@
 | `Runtime/`（15 / 3,681，含 `MFFactoryReset`） | 全局 IPC `MFInterprocessBridgeCore` 及窄封装（Scene / Keyboard bridge）、版本门槛、恢复出厂、App 开关快照 `MFAppClientFlags`、键盘客户端、相机资格、原生跨 App 打开路由（入口类名为 `MFExternalApplicationDiagnostics`）、App 内生命周期诊断、横屏悬浮球图片存储 `MFLauncherOrbImageStore`；头文件 `MFConstants.h`（跨进程标识）、`MFSandboxProfile.h`（libSandy 加载）、`MFVerboseLogging.h`（详细日志门）、`MFSceneHostSelection.h`、`MFContentLayout.h` |
 | `Runtime/Diagnostics/` | 诊断路径、会话存储、归档、日志源；主 dylib 只编 `MFDiagnosticIdentityReporter` |
 | `Barrage/`（11 / 1,994） | 弹幕：SpringBoard 管线 `MFBarrageSpringBoardPipeline`（section 预览私有 ABI、过滤、合成、洪峰准入与汇总发布、点按回查）、偏好缓存、合成、洪峰合并、事件桥、App 端客户端与绘制；另含与弹幕无关的 `MFAppSceneStatePublisher`（App → SpringBoard 的 Scene / 几何上报） |
-| `QuickReply/`（59 / 22,264，另 10 个 `.inc` 5,648 行） | 三平台会话清单、头像、未读、原生导航；SpringBoard 端传输与 Dock（只在内存，429 起不持久化任何会话）；通知身份信封与挑战；另含与会话无关的 `MFAppShortcutPerformer`（QQ 进程里执行“更多”面板的“收付款”快捷操作） |
+| `QuickReply/`（59 / 21,771，另 10 个 `.inc` 5,648 行） | 三平台会话清单、头像、未读、原生导航；SpringBoard 端传输与 Dock（只在内存，429 起不持久化任何会话）；通知身份信封与挑战；另含与会话无关的 `MFAppShortcutPerformer`（QQ 进程里执行“更多”面板的“收付款”快捷操作） |
 | `SmallWindow/Core`（16 / 3,792） | Coordinator 状态机、SessionRegistry、SessionContext、OpenTransaction、SurfaceLease、请求与来源、开窗路线与 bootstrap 纯 C 策略、`MFOpenTimeline`（开窗主线程时间线，只写日志） |
 | `SmallWindow/Geometry`（18 / 2,512） | 显示基准、方向、轻量 / Mini / 横屏工作区布局、交互几何、输入合同、过渡几何（多为纯 C） |
 | `SmallWindow/Scene`（24 / 21,719） | 真实 Scene 获取与交接：`MFIOS17SceneSessionProvider`、`MFExistingSceneSessionProvider`、`MFSceneSurfaceHandoffSessionProvider`（预挂载接收端）、`MFSceneOwnerHandoffController`（显示权交接）、`MFSceneTaskLifecycleBridge`（任务 / 过渡 hook）、Workspace 路由观察与交接事务、执行 / 显示 lease、方向探测 |
@@ -147,7 +147,7 @@ SpringBoard 下发命令时发 Darwin `com.xcode.meiflow.platformquickreply.comm
 | `/var/mobile/Library/Preferences/com.xcode.meiflow.diagnostics-control.json` | 诊断服务 | 采集控制状态 |
 | ~~`…/Application Support/MeiFlowQuickReplySpringBoard/`~~ | 无（429 删除 `MFQuickReplySpringBoardStore`） | 425 前的抖音会话明文缓存；SpringBoard 启动时 `MFQuickReplyRemoveRetiredSpringBoardData` 删除整个目录 |
 | 抖音容器 `…/Application Support/MeiFlowQuickReplyIdentity/douyin-inventory-v1.plist` | `MFDouyinInventoryCache`（抖音进程） | 抖音上次的会话清单，冷启动先发布；只在抖音进程内读写（426） |
-| 各会话 App 容器 `…/MeiFlowQuickReplyIdentity/{qq,wechat,douyin}-pseudonym-material-v1.bin` | `MFQQStableSessionPseudonym`、`MFWeChatStableSessionPseudonym`、`MFQuickReplyPseudonymKeyMaterial`（抖音） | 各 App 自持的假名密钥（0600、不进备份）；固定 / 黑名单按它派生的 keyID 绑定 |
+| QQ / 抖音容器 `…/MeiFlowQuickReplyIdentity/{qq,douyin}-pseudonym-material-v1.bin`；微信自身 standard defaults 的 `com.xcode.meiflow.quickreply.wechat.pseudonym-material-v1` | `MFQuickReplyPseudonymKeyMaterial`（三平台共用，magic 分别为 `MFQQKEY1` / `MFPSKEY1` / `MFWXKEY1`，435 起）；派生在 `MFQQStableSessionPseudonym`、`MFWeChatStableSessionPseudonym`、`MFDouyinSessionIdentity` | 各 App 自持的假名密钥（文件 0600、不进备份）；固定 / 黑名单按它的 keyID 绑定 |
 | App Group `meiflow-{qq,wechat}-notification-identity-v1.bin` | 两个通知扩展 | 通知身份信封 |
 | `/var/mobile/Library/Logs/MeiFlowDiagnostics/` | 诊断服务 | 诊断会话：原始日志、索引、状态、快照 |
 

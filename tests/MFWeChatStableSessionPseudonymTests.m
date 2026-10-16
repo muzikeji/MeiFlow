@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 
 #import "../QuickReply/MFWeChatStableSessionPseudonym.h"
+#import "../QuickReply/MFQuickReplyPseudonymKeyMaterial.h"
 
 #include <sys/stat.h>
 #include <unistd.h>
@@ -20,6 +21,9 @@ static NSURL *MFTemporaryDirectory(void) {
     return [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]
                      isDirectory:YES];
 }
+
+static NSString * const MFWeChatDefaultsKey =
+    @"com.xcode.meiflow.quickreply.wechat.pseudonym-material-v1";
 
 static NSString *MFHex(NSData *data) {
     const uint8_t *bytes = data.bytes;
@@ -56,15 +60,13 @@ int main(void) {
         NSURL *directory = [root URLByAppendingPathComponent:@"keys"
                                                  isDirectory:YES];
         NSError *error = nil;
-        MFWeChatPseudonymKeyMaterial *first =
-            [MFWeChatPseudonymKeyMaterial
-                loadOrCreateInDirectoryURL:directory error:&error];
+        MFQuickReplyPseudonymKeyMaterial *first =
+            [MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"wechat" magic:@"MFWXKEY1" inDirectoryURL:directory error:&error];
         MFAssert(first != nil && error == nil && first.key.length == 32 &&
                  [[NSUUID alloc] initWithUUIDString:first.keyID] != nil,
                  @"initial WeChat key material creation failed");
-        MFWeChatPseudonymKeyMaterial *second =
-            [MFWeChatPseudonymKeyMaterial
-                loadOrCreateInDirectoryURL:directory error:&error];
+        MFQuickReplyPseudonymKeyMaterial *second =
+            [MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"wechat" magic:@"MFWXKEY1" inDirectoryURL:directory error:&error];
         MFAssert([first.key isEqualToData:second.key] &&
                  [first.keyID isEqualToString:second.keyID],
                  @"same-directory reload changed WeChat key material");
@@ -83,15 +85,13 @@ int main(void) {
         NSUserDefaults *defaults = [[NSUserDefaults alloc]
             initWithSuiteName:suiteName];
         [defaults removePersistentDomainForName:suiteName];
-        MFWeChatPseudonymKeyMaterial *defaultsFirst =
-            [MFWeChatPseudonymKeyMaterial
-                loadOrCreateInUserDefaults:defaults error:&error];
+        MFQuickReplyPseudonymKeyMaterial *defaultsFirst =
+            [MFQuickReplyPseudonymKeyMaterial loadOrCreateWithMagic:@"MFWXKEY1" inUserDefaults:defaults defaultsKey:MFWeChatDefaultsKey error:&error];
         MFAssert(defaultsFirst != nil && error == nil &&
                  defaultsFirst.key.length == 32,
                  @"initial defaults-backed WeChat material creation failed");
-        MFWeChatPseudonymKeyMaterial *defaultsSecond =
-            [MFWeChatPseudonymKeyMaterial
-                loadOrCreateInUserDefaults:defaults error:&error];
+        MFQuickReplyPseudonymKeyMaterial *defaultsSecond =
+            [MFQuickReplyPseudonymKeyMaterial loadOrCreateWithMagic:@"MFWXKEY1" inUserDefaults:defaults defaultsKey:MFWeChatDefaultsKey error:&error];
         MFAssert([defaultsFirst.key isEqualToData:defaultsSecond.key] &&
                  [defaultsFirst.keyID isEqualToString:defaultsSecond.keyID],
                  @"same defaults domain reload changed WeChat key material");
@@ -107,12 +107,38 @@ int main(void) {
                                    "pseudonym-material-v1"];
         [invalidDefaults synchronize];
         error = nil;
-        MFAssert([MFWeChatPseudonymKeyMaterial
-                    loadOrCreateInUserDefaults:invalidDefaults
-                                         error:&error] == nil && error != nil,
+        MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateWithMagic:@"MFWXKEY1" inUserDefaults:invalidDefaults defaultsKey:MFWeChatDefaultsKey error:&error] == nil && error != nil,
                  @"invalid defaults-backed WeChat material was rotated");
         [defaults removePersistentDomainForName:suiteName];
         [invalidDefaults removePersistentDomainForName:invalidSuiteName];
+
+        // 435: a record written by the WeChat implementation of 234-434
+        // loads the same key and key ID; another platform's magic is refused.
+        NSString *legacySuiteName = [@"com.xcode.meiflow.tests.wechat-pseudonym.legacy."
+            stringByAppendingString:NSUUID.UUID.UUIDString];
+        NSUserDefaults *legacyDefaults = [[NSUserDefaults alloc] initWithSuiteName:legacySuiteName];
+        [legacyDefaults removePersistentDomainForName:legacySuiteName];
+        uint8_t legacyKey[32];
+        for (NSUInteger index = 0; index < sizeof(legacyKey); index += 1) legacyKey[index] = (uint8_t)(0x40 + index);
+        NSString *legacyKeyID = @"3F2504E0-4F89-11D3-9A0C-0305E82C3301";
+        NSMutableData *legacyRecord = [NSMutableData dataWithBytes:"MFWXKEY1" length:8];
+        [legacyRecord appendBytes:legacyKey length:sizeof(legacyKey)];
+        [legacyRecord appendData:[legacyKeyID dataUsingEncoding:NSUTF8StringEncoding]];
+        [legacyDefaults setObject:legacyRecord forKey:MFWeChatDefaultsKey];
+        error = nil;
+        MFQuickReplyPseudonymKeyMaterial *legacy = [MFQuickReplyPseudonymKeyMaterial
+            loadOrCreateWithMagic:@"MFWXKEY1" inUserDefaults:legacyDefaults
+                      defaultsKey:MFWeChatDefaultsKey error:&error];
+        MFAssert(legacy != nil && error == nil &&
+                 [legacy.key isEqualToData:[NSData dataWithBytes:legacyKey length:sizeof(legacyKey)]] &&
+                 [legacy.keyID isEqualToString:legacyKeyID] &&
+                 [[legacyDefaults objectForKey:MFWeChatDefaultsKey] isEqualToData:legacyRecord],
+                 @"a WeChat record written before 435 did not load unchanged");
+        MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateWithMagic:@"MFQQKEY1"
+                    inUserDefaults:legacyDefaults defaultsKey:MFWeChatDefaultsKey error:&error] == nil &&
+                 error != nil && [[legacyDefaults objectForKey:MFWeChatDefaultsKey] isEqualToData:legacyRecord],
+                 @"a WeChat record must not load or be replaced under another magic");
+        [legacyDefaults removePersistentDomainForName:legacySuiteName];
 
         puts("MFWeChatStableSessionPseudonym tests passed");
     }

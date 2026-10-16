@@ -124,7 +124,7 @@ int main(void) {
         NSURL *directory = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:
             [@"mf-douyin-live-" stringByAppendingString:NSUUID.UUID.UUIDString]] isDirectory:YES];
         MFQuickReplyPseudonymKeyMaterial *key =
-            [MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"douyin" inDirectoryURL:directory error:nil];
+            [MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"douyin" magic:@"MFPSKEY1" inDirectoryURL:directory error:nil];
         Probe *probe = [Probe new];
         probe.platform = MFQuickReplyPlatformDouyin;
         probe.processGeneration = NSUUID.UUID.UUIDString;
@@ -270,7 +270,7 @@ int main(void) {
         Probe *otherKey = [Probe new];
         otherKey.sessionsByIdentity = [NSMutableDictionary dictionary];
         otherKey.douyinPseudonymKeyMaterial = [MFQuickReplyPseudonymKeyMaterial
-            loadOrCreateNamed:@"other" inDirectoryURL:directory error:nil];
+            loadOrCreateNamed:@"other" magic:@"MFPSKEY1" inDirectoryURL:directory error:nil];
         otherKey.cacheDirectory = directory;
         [otherKey restoreDouyinInventoryCache];
         MFAssert(otherKey.sessionsByIdentity.count == 0, @"a new key (after a reset) restores nothing");
