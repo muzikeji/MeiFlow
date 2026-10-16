@@ -44,6 +44,20 @@ style_keys = {s['key']: s for s in style['items'] if 'key' in s}
 assert set(style_keys) == {'BarrageLaneCount', 'BarrageHeightPercent', 'BarrageSpeedMode', 'BarrageColorMode'}
 assert style_keys['BarrageLaneCount']['validValues'] == [1, 2, 3] and style_keys['BarrageLaneCount']['default'] == 1
 assert (style_keys['BarrageHeightPercent']['min'], style_keys['BarrageHeightPercent']['max'], style_keys['BarrageHeightPercent']['default']) == (5, 70, 16)
+# The height shows a whole number in its own label (427): the stock value
+# label printed decimals that were cut off.
+assert style_keys['BarrageHeightPercent'].get('cellClass') == 'MFIntegerSliderCell'
+assert style_keys['BarrageHeightPercent'].get('showValue') is False
+# Every custom cell class a settings page names is implemented and built.
+import glob
+prefs_make = (r / 'prefs/Makefile').read_text()
+for plist_path in glob.glob(str(r / 'prefs/Resources/*.plist')):
+    for item in plistlib.load(open(plist_path, 'rb')).get('items', []):
+        cell_class = item.get('cellClass')
+        if cell_class:
+            source = r / 'prefs' / (cell_class + '.m')
+            assert source.exists() and ('@implementation ' + cell_class) in source.read_text(), cell_class
+            assert (cell_class + '.m') in prefs_make, cell_class
 # Nothing moved to a sub-page is still on the root, and no key appears twice.
 all_keys = [s['key'] for plist in (root, sources, style, orb) for s in plist['items'] if 'key' in s]
 assert len(all_keys) == len(set(all_keys)), 'no duplicate preference keys across pages'

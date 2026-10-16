@@ -6,7 +6,7 @@ include $(THEOS)/makefiles/common.mk
 
 BUNDLE_NAME = MeiFlowPrefs
 
-MeiFlowPrefs_FILES = MFRootListController.m MFSettingsSubpageController.m MFLauncherOrbSettingsController.m MFLauncherOrbImagePicker.m ../Runtime/MFLauncherOrbImageStore.m MFDiagnosticSettingsUI.m MFDiagnosticClientTransport.m ../Runtime/Diagnostics/MFDiagnosticPaths.m ../Runtime/Diagnostics/MFDiagnosticArchive.m ../Runtime/Diagnostics/MFDiagnosticIdentityReporter.m MFConversationBlacklistPlatformsController.m MFQQBlacklistLivePreviewClient.m ../QuickReply/MFQQBlacklistLivePreview.m ../QuickReply/MFQuickReplyDockPreferences.m ../QuickReply/MFQuickReplyPseudonymPreferences.m ../QuickReply/MFQuickReplySpringBoardStore.m
+MeiFlowPrefs_FILES = MFRootListController.m MFSettingsSubpageController.m MFIntegerSliderCell.m MFLauncherOrbSettingsController.m MFLauncherOrbImagePicker.m ../Runtime/MFLauncherOrbImageStore.m MFDiagnosticSettingsUI.m MFDiagnosticClientTransport.m ../Runtime/Diagnostics/MFDiagnosticPaths.m ../Runtime/Diagnostics/MFDiagnosticArchive.m ../Runtime/Diagnostics/MFDiagnosticIdentityReporter.m MFConversationBlacklistPlatformsController.m MFQQBlacklistLivePreviewClient.m ../QuickReply/MFQQBlacklistLivePreview.m ../QuickReply/MFQuickReplyDockPreferences.m ../QuickReply/MFQuickReplyPseudonymPreferences.m ../QuickReply/MFQuickReplySpringBoardStore.m
 MeiFlowPrefs_FRAMEWORKS = UIKit ImageIO PhotosUI UniformTypeIdentifiers
 MeiFlowPrefs_INSTALL_PATH = /Library/PreferenceBundles
 MeiFlowPrefs_CFLAGS = -fobjc-arc -Wall -Wextra -I$(THEOS_PROJECT_DIR)/..

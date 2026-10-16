@@ -7,6 +7,7 @@
 | `Resources/Root.plist` | 根页六组：弹幕通知（总开关、弹幕来源 ›、显示内容、弹幕样式 ›、录屏隐藏、点按弹幕打开会话）、小窗（6 个开关，含“全屏斜划缩成迷你”）、头像 Dock（会话黑名单 ›）、恢复与重置（两个按钮）、诊断日志（含“详细诊断日志”开关）、版本脚注（键与默认值见 [BUSINESS-CONTRACTS §3](../docs/BUSINESS-CONTRACTS.md)） |
 | `Resources/BarrageSources.plist`、`Resources/BarrageStyle.plist` | 弹幕来源（4 个开关）与弹幕样式（轨道数、高度、滚动速度、内容颜色）二级页 |
 | `MFSettingsSubpageController` | 通用二级页：按链接条目的 `MFPlistName` 加载同名 plist |
+| `MFIntegerSliderCell` | 整数滑块：按整数取值，右侧自带足够宽的数值标签（427，弹幕高度；系统 `showValue` 标签宽度固定、显示小数会被截断） |
 | `MFRootListController` | 根页；脚注版本由 `MFCandidatePackageVersion`（control 的 Version，含构建号）替换 plist 中的 0.8.8；“重置所有设置”（发 `factory-reset.request`）、“恢复横屏默认横向位置”（写请求 `LandscapeHorizontalResetRequest` 并发通知，由 SpringBoard 执行，轮询 3 秒显示结果） |
 | `MFConversationBlacklistPlatformsController` | 三平台会话黑名单；都经 SpringBoard 会话端口拉取实时预览（抖音 425 起，此前直接读 SpringBoard 的 Store 文件） |
 | `MFQQBlacklistLivePreviewClient` | 黑名单预览客户端（名字带 QQ，实际 QQ / 微信共用） |

@@ -58,7 +58,9 @@
             <key>max</key>
             <integer>70</integer>
             <key>showValue</key>
-            <true/>
+            <false/>
+            <key>cellClass</key>
+            <string>MFIntegerSliderCell</string>
             <key>PostNotification</key>
             <string>com.xcode.meiflow/preferences.changed</string>
         </dict>
