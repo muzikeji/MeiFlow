@@ -1,6 +1,6 @@
 # Runtime
 
-更新：2026-10-16（基线 `0.8.8-433`）。被多个模块与多个进程共用的底层设施。注意：这里并非纯底层，部分文件含生产业务 hook（见“备注”）。
+更新：2026-10-19（基线 `0.8.8-436`）。被多个模块与多个进程共用的底层设施。注意：这里并非纯底层，部分文件含生产业务 hook（见“备注”）。
 
 | 文件 | 运行进程 | 职责 | 备注 |
 | --- | --- | --- | --- |
@@ -29,4 +29,4 @@
 | `MFSettingsIconHooks.inc` | 设置 | 设置列表图标 | 被 `Tweak.xm` include |
 | `Diagnostics/` | 设置、诊断服务（`MFDiagnosticIdentityReporter` 进所有被注入进程） | 诊断路径、会话存储、归档、日志源 | 实际属于诊断模块 |
 
-架构全貌见 [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md)，问题与建议见 [审查](../docs/AUDIT-2026-10-16-CODE-REVIEW.md)。
+架构全貌见 [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md)，问题与建议见 [审查](../docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md)。

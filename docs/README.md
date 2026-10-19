@@ -1,6 +1,6 @@
 # MeiFlow 文档入口
 
-更新：2026-10-16。现行文档按 `0.8.8-429`（`main` `ab8706e`）的代码逐条核对，不符项与改正记录见审查报告 §4。
+更新：2026-10-19。现行文档按 `0.8.8-436`（`main` `07827e3`）的代码逐条核对，不符项与改正记录见审查报告 §4。
 
 ## 现行文档
 
@@ -9,7 +9,7 @@
 | [项目说明](../README.md) | 是什么、交付物、目录、维护命令 |
 | [ARCHITECTURE](ARCHITECTURE.md) | 交付物、`%ctor` 分派、目录职责、IPC 端口表、持久化、SmallWindow / QuickReply / Barrage 结构与主流程、依赖 |
 | [BUSINESS-CONTRACTS](BUSINESS-CONTRACTS.md) | 用户能力、入口、设置键、规则与限制、隐私数据（`tests/MFSettingsLayoutTests.sh` 校验其中的设置键） |
-| [2026-10-16 审查](AUDIT-2026-10-16-CODE-REVIEW.md) | 规模、文档不符项、上一轮问题状态、解耦、重复逻辑、业务偏差、缺陷与死代码、优化方案（取代 2026-10-15 审查，旧文可用 `git show ab8706e:docs/AUDIT-2026-10-15-CODE-REVIEW.md` 读取） |
+| [2026-10-19 审查](AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md) | 实际进程拓扑、规模、文档不符项、上一轮问题状态、解耦、重复逻辑、业务偏差、缺陷与死代码、优化方案（取代 2026-10-16 审查，旧文可用 `git show 07827e3:docs/AUDIT-2026-10-16-CODE-REVIEW.md` 读取；编号 D / R / B / F / M 与旧审查连续） |
 | [DEVELOPMENT](DEVELOPMENT.md) | 待办优先级与验收标准 |
 | [BASELINE](BASELINE.md) | 版本、source SHA、构建与测试统计 |
 | [CONSTRAINTS](CONSTRAINTS.md) | 跨版本长期约束 |
@@ -31,6 +31,6 @@ git ls-tree -r --name-only 7f9e8e8 docs/history
 
 1. 改构建或运行接线 → 更新 ARCHITECTURE；改用户可见行为或设置键 → 更新 BUSINESS-CONTRACTS；出新包 → `python3 scripts/bump.py <版本> [组成]` 更新 `control` 与 BASELINE 的身份行；当前缺陷与待验收项 → DEVELOPMENT。
 2. 引用代码用“文件 + 函数 / 方法名”，不写行号。
-3. 文中的数量必须能用 BASELINE 或审查报告 §11 的命令复算（`tools/audit_current_architecture.py`、`tools/audit_coupling.py`）。
+3. 文中的数量必须能用 BASELINE 或审查报告 §11 的命令复算（`tools/audit_current_architecture.py`、`tools/audit_coupling.py`、`tools/audit_tests.py`）。
 4. 测试要标明层级：编译并执行真实代码 / 自建模型 / 源码文本检查。
 5. 一次性的发布记录、排查记录写进提交说明或 PITFALLS，不再新增独立文件。

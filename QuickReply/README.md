@@ -1,6 +1,6 @@
 # QuickReply
 
-更新：2026-10-16（基线 `0.8.8-436`）。为微信、QQ、抖音提供原生会话清单、头像、未读、导航，以及 SpringBoard 端的会话 Dock 与通知身份解析。不提供发送消息接口。
+更新：2026-10-19（基线 `0.8.8-436`）。为微信、QQ、抖音提供原生会话清单、头像、未读、导航，以及 SpringBoard 端的会话 Dock 与通知身份解析。不提供发送消息接口。
 
 ## 进程与组件
 
@@ -32,7 +32,7 @@
 
 ## 已知结构问题
 
-QQ / 抖音共用一个运行时类（类扩展中 111 个 `@property`）；通知会话逻辑落在 `SmallWindow/Interaction/MFNotificationSmallWindowController`；每条 QQ / 微信通知都会登记一次身份挑战并排队未读解析（App 未运行时在挑战有效期内反复重试）；QQ / 抖音的 live 发布 434 起共用 `MFQuickReplyLivePublication.inc`——见 [审查 §6–§7](../docs/AUDIT-2026-10-16-CODE-REVIEW.md)。
+QQ / 抖音共用一个运行时类（类扩展中 111 个 `@property`，7 个 `.inc`）；通知会话逻辑落在 `SmallWindow/Interaction/MFNotificationSmallWindowController`；后台新通知只在该 App 本次 SpringBoard 会话已连接（完成 hello）时登记一次性挑战并排队未读解析，从未连接的 App 直接跳过（408 起，三平台相同）；QQ / 抖音的 live 发布 434 起共用 `MFQuickReplyLivePublication.inc`；本目录平铺 131 个文件，混合了微信 / QQ / 抖音进程、SpringBoard、设置与通知扩展五种进程角色——见 [审查 §6–§7](../docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md)。
 
 ## 名字与职责
 

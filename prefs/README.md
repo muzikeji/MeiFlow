@@ -1,6 +1,6 @@
 # prefs（MeiFlowPrefs.bundle）
 
-更新：2026-10-16。设置 App 中的 MeiFlow 页面。
+更新：2026-10-19。设置 App 中的 MeiFlow 页面。
 
 | 文件 | 职责 |
 | --- | --- |

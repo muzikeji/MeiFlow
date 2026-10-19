@@ -1,6 +1,6 @@
 # MeiFlow 业务行为（按代码核对）
 
-核对日期：2026-10-16，基线 `0.8.8-429`。本文描述代码**实际**提供的用户能力、规则和限制。与产品预期不一致的地方在每节末尾标“偏差”，编号对应 [2026-10-16 审查](AUDIT-2026-10-16-CODE-REVIEW.md) §8。
+核对日期：2026-10-19，基线 `0.8.8-436`。本文描述代码**实际**提供的用户能力、规则和限制。与产品预期不一致的地方在每节末尾标“偏差”，编号对应 [2026-10-19 审查](AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md) §8。
 
 ## 1. 适用范围
 
@@ -14,7 +14,7 @@
 | 功能 | 用户入口 | 代码入口 |
 | --- | --- | --- |
 | 打开 App 小窗 | 竖屏：屏幕左右下角斜划（`EdgeGestureEnabled`）；横屏：小熊猫悬浮球（`FloatingOrbEnabled`；图标可在设置里换成 jpg / png / gif 动图，默认小熊猫）；Launcher 快捷栏 / “更多”面板 | `MFSmallWindowLauncherController`、`MFSystemCornerPanGestureRecognizer`、`MFSmallWindowMorePanelController` |
-| “更多”面板 › 功能 | 底角手势 / 小熊猫展开后的“更多” › 功能：微信、QQ、支付宝各有“扫一扫”与“收付款”（目标 App 未安装则不显示；可加入快捷栏） | `MFSmallWindowFunctionCatalog`（链接表）→ `MFSmallWindowLauncherController commitFunctionIdentifier:` → `MFNativeApplicationRouter expectFunctionOpenForTarget:`：SpringBoard 发出的这次打开（3 秒内、仅一次）先把目标 App 开成轻量小窗，再以后台、无动画方式交付链接，App 在小窗内跳到扫一扫 / 收付款页（419 起；此前微信扫一扫直接全屏）。链接为各 App 的非官方链接（2026-10-16 设备确认）：微信扫一扫 `weixin://scanqrcode/`、微信收付款 `weixin://widget/pay`、QQ 扫一扫 `mqqapi://qrcode/scan_qrcode`、支付宝扫一扫 / 收付款 `alipays://platformapi/startapp?saId=10000007 / 20000056`。QQ 收付款没有可用链接（`mqqapi://wallet/open` 只拉起 QQ）：420 起用 `mqq://` 在小窗打开 QQ，路由器确认交付后 SpringBoard 把发出时间写进 `com.xcode.meiflow.app-shortcut.qq.pay` 的 notify state 再发该 Darwin 通知，小窗里的 QQ 在活跃后（请求发出后最多 10 秒）执行它自己的“收付款”长按快捷操作（`MFAppShortcutPerformer`）；冷启动晚于通知开始监听时，QQ 补读 3 秒内的请求；同一请求只执行一次（421）。图标底色：微信绿、QQ 红、支付宝蓝 |
+| “更多”面板 › 功能 | 底角手势 / 小熊猫展开后的“更多” › 功能：微信、QQ、支付宝各有“扫一扫”与“收付款”（目标 App 未安装则不显示；可加入快捷栏） | `MFSmallWindowFunctionCatalog`（链接表）→ `MFSmallWindowLauncherController commitFunctionIdentifier:` → `MFNativeApplicationRouter expectFunctionOpenForTarget:`：SpringBoard 发出的这次打开（3 秒内、仅一次）先把目标 App 开成轻量小窗，再以后台、无动画方式交付链接，App 在小窗内跳到扫一扫 / 收付款页（419 起；此前微信扫一扫直接全屏）。链接为各 App 的非官方链接（2026-10-16 设备确认）：微信扫一扫 `weixin://scanqrcode/`、微信收付款 `weixin://widget/pay`、QQ 扫一扫 `mqqapi://qrcode/scan_qrcode?version=1&src_type=app`、支付宝扫一扫 / 收付款 `alipays://platformapi/startapp?saId=10000007 / 20000056`。QQ 收付款没有可用链接（`mqqapi://wallet/open` 只拉起 QQ）：420 起用 `mqq://` 在小窗打开 QQ，路由器确认交付后 SpringBoard 把发出时间写进 `com.xcode.meiflow.app-shortcut.qq.pay` 的 notify state 再发该 Darwin 通知，小窗里的 QQ 在活跃后（请求发出后最多 10 秒）执行它自己的“收付款”长按快捷操作（`MFAppShortcutPerformer`）；冷启动晚于通知开始监听时，QQ 补读 3 秒内的请求；同一请求只执行一次（421）。图标底色：微信绿、QQ 红、支付宝蓝 |
 | 全屏 App 缩成 Mini | 全屏 App（竖屏或横屏）中，从底部 Home 指示条区域（两个底角之间）向左上 / 右上斜划；卡片跟手连续缩到 Mini，普通竖直上滑仍回桌面。开关 `FullscreenShrinkGestureEnabledV2`（默认开）；关闭它或关闭“启用小窗”时识别器不参与竞争，底部手势完全交给系统 | `MFFullscreenShrinkGestureRecognizer` → `MFFullscreenShrinkTakeover` → `shrinkFullscreenBundleIdentifier:toMiniAnchorSide:` |
 | 轻量小窗的白条 | 下拉 = 放大为全屏；上推 = 缩成 Mini（左右取决于手指所在半屏）；双击 = 关闭（保留 App 实例） | `MFSmallWindowShellPresenter` 白条手势 → `Service+FullscreenHandoff` / `RoleInteraction` / `Close` |
 | 通知下拉开小窗 | 在横幅上下拉（`NotificationDownSwipeEnabledV2`） | `SBNotificationBannerDestination` hook → `MFNotificationSmallWindowController` |
@@ -54,6 +54,8 @@
 | `SmallWindowGeometry.Global.*` | 拖动 / 缩放小窗时写入 | 默认计划 | ShellPresenter | 下次布局 |
 
 设置页根页六组：弹幕通知、小窗、头像 Dock（会话黑名单 ›）、恢复与重置（恢复横屏默认横向位置、重置所有设置）、诊断日志（采集开关、报告、状态、详细诊断日志）、版本脚注。
+
+偏差：`BarrageMaximumCharacters`、`BarrageMaximumWidthRatio` 两个键在两端都读取并夹紧，却没有任何设置界面（B19）。
 
 
 ## 4. 小窗
@@ -111,6 +113,8 @@
 
 425–429 抖音黑名单页取不到名字和头像（预览客户端缺抖音端口、profile 不允许设置 App），430 修复（B16）。
 
+产品决定（2026-10-19 确认）：固定会话 = 长按头像 3 秒（B20）。偏差：已有轻量 + Mini 时再打开第三个 App，旧 Mini 直接退出且没有提示（B21，§4.2 的规则）。
+
 ## 6. 通知下拉开小窗
 
 1. 只响应横幅上的下拉手势，且要求：小窗开关、下拉开关均开启，设备已解锁；同一条通知 1 秒内只受理一次（失败后可立即重试）。
@@ -121,7 +125,9 @@
 
 微信 / QQ 的通知扩展在收到推送时把身份信封写入 App Group，App 用它解析 SpringBoard 发来的挑战；SpringBoard 不读取聊天内容。微信在后台运行时，新消息走它自己的连接，由微信进程发本地通知，不经过通知扩展；412 起微信主进程在添加本地通知请求时追加同一信封（`userInfo["u"]` 的假名，`MFWeChatLocalNotificationIdentityProducer`），没有 `u` 时原样添加并记录键名。此前这类通知只能退回通用字段令牌，微信匹配不到会话，表现为“已打开应用，暂未定位到会话”。
 
-后台通知未读：QQ / 微信只在该 App 本次 SpringBoard 会话中已连接过（已完成 hello）时登记挑战并排队未读解析；从未连接的 App 直接跳过，它启动后由自己的会话清单带出未读（408 起）。下拉或点按弹幕时会为同一条通知重新遍历并登记一个新的一次性挑战：挑战在查询入队时即被删除（一次性，CONSTRAINTS §5），发布时登记的挑战通常已被未读查询用掉；复用它需要放宽一次性或在 SpringBoard 保留原始身份材料，2026-10-15 评估后不做。
+产品决定（2026-10-19 确认，B18）：下拉开窗对**所有** App 的横幅生效（入口只检查触发类型、两个开关与解锁，不看 App），受理后系统的“下拉展开 / 快捷回复”对该 App 不再出现；非三平台 App 打开普通小窗，只有微信 / QQ / 抖音进入对应会话。
+
+后台通知未读：三平台只在该 App 本次 SpringBoard 会话中已连接过（已完成 hello）时登记挑战并排队未读解析；从未连接的 App 直接跳过，它启动后由自己的会话清单带出未读（408 起）。下拉或点按弹幕时会为同一条通知重新遍历并登记一个新的一次性挑战：挑战在查询入队时即被删除（一次性，CONSTRAINTS §5），发布时登记的挑战通常已被未读查询用掉；复用它需要放宽一次性或在 SpringBoard 保留原始身份材料，2026-10-15 评估后不做。
 
 ## 7. 通知弹幕
 
@@ -138,7 +144,7 @@
 
 处于轻量或 Mini（以及打开过程中 30 秒内）的小窗 App，在设备解锁、小窗开关开启、Switcher 未遮挡时，可以在“非前台”状态下继续使用相机。贴边隐藏和全屏保留状态不在名单内。最多同时 3 个 bundle。
 
-没有小窗时（SpringBoard 发布的名单为空或功能关闭），`mediaserverd` 只读一个 notify 状态值就交还系统原判断，不再向 SpringBoard 发请求；有小窗时仍每次实时询问，SpringBoard 不在则不授权（407 起，审查 B1）。
+没有小窗时（SpringBoard 发布的名单为空或功能关闭），`mediaserverd` 只读一个 notify 状态值就交还系统原判断，不再向 SpringBoard 发请求；有小窗时仍每次实时询问，SpringBoard 不在则不授权（407 起，审查 B1）。437 起：实时询问没有回复（SpringBoard 主线程停顿超过 0.1 秒）时，只要 notify 提示里的名单代数仍等于上一次成功回复的代数、且那个 SpringBoard 进程仍存在，就沿用上一次的授权；名单一变（新代数或 0）、提示不可读、SpringBoard 消失，立即回到原判断（审查 B23）。
 
 ## 9. 下沉键盘
 
@@ -169,7 +175,7 @@
 | 数据 | 存放 | 含个人信息 |
 | --- | --- | --- |
 | 设置、小窗位置、快捷栏 | CFPreferences `com.xcode.meiflow` | 否 |
-| 三平台 Dock 偏好 | 假名偏好（按 keyID） | 仅假名。各 App 的假名密钥在自己的容器中（QQ / 抖音：`MeiFlowQuickReplyIdentity/{qq,douyin}-pseudonym-material-v1.bin`；微信：自身 defaults） |
+| 三平台 Dock 偏好 | 假名偏好（按 keyID） | 仅假名。各 App 自持假名密钥：QQ / 抖音在容器内 `MeiFlowQuickReplyIdentity/{qq,douyin}-pseudonym-material-v1.bin`（0600、排除备份）；微信在自身 standard defaults，随 App 数据进备份（B22） |
 | 抖音会话缓存（SpringBoard） | 无。429 前的 `MeiFlowQuickReplySpringBoard/sessions-douyin-v1.plist` 由 SpringBoard 启动时删除 | — |
 | 抖音会话清单（抖音容器内） | 抖音容器 `Library/Application Support/MeiFlowQuickReplyIdentity/douyin-inventory-v1.plist` | 是：会话 ID、昵称、头像、未读，只在抖音进程内读写（426 起）；“重置所有设置”删除 |
 | 通知身份信封 | QQ / 微信 App Group | 加密信封 |
