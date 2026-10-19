@@ -27,16 +27,35 @@ static BOOL MFCameraClientAllowed(id client) {
     id conference=MFCameraIdentityGetter(client,@"avconferenceClientApplicationIDs");
     if([conference isKindOfClass:NSArray.class]&&[conference count]<=16)
         for(id v in conference)if([v isKindOfClass:NSString.class]&&[v length]>0)[ids addObject:v];
+    // The live reply comes from SpringBoard's main run loop with a 0.1 s + 0.1 s
+    // budget. A missing reply is usually a main-thread stall there, not a
+    // revocation: a revocation changes the hint generation (or zeroes it, which
+    // the shortcut above already took). So the last live reply keeps answering
+    // while the hint still names its generation and the publisher still exists;
+    // SpringBoard's own publication (new generation, or 0) ends that at once.
+    static NSDictionary *lastLiveReply;
     NSDictionary *state=[MFCameraAccessState readState];
     BOOL alive=[MFCameraAccessState ownerIsAlive:state];
+    NSString *route=@"live";
+    @synchronized(MFCameraAccessState.class) {
+        if(state){lastLiveReply=state;}
+        else {
+            NSDictionary *cached=lastLiveReply;uint64_t hint=0;
+            if(cached&&[MFCameraAccessState scopeHintState:&hint]&&hint!=0&&
+               [cached[@"generation"] isKindOfClass:NSNumber.class]&&
+               [cached[@"generation"] unsignedLongLongValue]==hint&&
+               [MFCameraAccessState ownerProcessExists:cached]){state=cached;alive=YES;route=@"cached";}
+            else route=@"no-reply";
+        }
+    }
     BOOL allowed=MFCameraAccessStateAllows(state,ids,NSDate.date,alive);
     static NSMutableSet *logged;
     @synchronized(MFCameraAccessState.class) {
         if(!logged)logged=[NSMutableSet new];
-        NSString *key=[NSString stringWithFormat:@"%@:%@:%d:%d:%@",NSStringFromClass([client class]),state[@"generation"],alive,allowed,ids];
+        NSString *key=[NSString stringWithFormat:@"%@:%@:%d:%d:%@:%@",NSStringFromClass([client class]),state[@"generation"],alive,allowed,route,ids];
         if(![logged containsObject:key]) {
             if(logged.count>=64)[logged removeAllObjects];[logged addObject:key];
-            NSLog(@"[MeiFlow] camera-access-check client=%@ identities=%@ generation=%@ ownerAlive=%d allowed=%d statePresent=%d",NSStringFromClass([client class]),ids,state[@"generation"],alive,allowed,state!=nil);
+            NSLog(@"[MeiFlow] camera-access-check client=%@ identities=%@ generation=%@ ownerAlive=%d allowed=%d statePresent=%d route=%@",NSStringFromClass([client class]),ids,state[@"generation"],alive,allowed,state!=nil,route);
         }
     }
     return allowed;

@@ -20,7 +20,9 @@ static NSDictionary *testState;static BOOL ownerAlive=YES,originalValue,mayGrant
 + (void)registerSpringBoardProvider{}
 + (NSDictionary*)readState{stateReads++;return testState;}
 + (BOOL)scopeMayGrant{return mayGrant;}
++ (BOOL)scopeHintState:(uint64_t*)state{if(state)*state=mayGrant?1:0;return YES;}
 + (BOOL)ownerIsAlive:(NSDictionary*)s{(void)s;return ownerAlive;}
++ (BOOL)ownerProcessExists:(NSDictionary*)s{(void)s;return ownerAlive;}
 + (void)publishEntries:(NSArray*)e enabled:(BOOL)b{(void)e;(void)b;}
 @end
 '''+body+r'''

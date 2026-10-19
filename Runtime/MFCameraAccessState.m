@@ -52,13 +52,24 @@ BOOL MFCameraAccessStateAllows(NSDictionary *state, NSArray<NSString *> *identit
 }
 // Media service and SpringBoard can have different RootHide filesystem views.
 // The live state comes from the local server port, not a path.
-+ (BOOL)scopeMayGrant {
++ (BOOL)scopeHintState:(uint64_t *)state {
     static int token=NOTIFY_TOKEN_INVALID;static uint32_t registration=UINT32_MAX;static dispatch_once_t once;
     dispatch_once(&once,^{registration=notify_register_check(MF_NOTIFY_CAMERA_SCOPE_HINT,&token);
         NSLog(@"[MeiFlow] camera-scope-hint registration=%u",registration);});
-    if(registration!=NOTIFY_STATUS_OK)return YES;
+    uint64_t value=0;
+    if(registration!=NOTIFY_STATUS_OK||notify_get_state(token,&value)!=NOTIFY_STATUS_OK)return NO;
+    if(state)*state=value;
+    return YES;
+}
++ (BOOL)scopeMayGrant {
     uint64_t state=0;
-    return notify_get_state(token,&state)!=NOTIFY_STATUS_OK || state!=0;
+    return ![self scopeHintState:&state] || state!=0;
+}
++ (BOOL)ownerProcessExists:(NSDictionary *)state {
+    NSNumber *owner=state[@"ownerPID"];
+    if(![owner isKindOfClass:NSNumber.class]||owner.doubleValue<=0||owner.doubleValue>INT_MAX||floor(owner.doubleValue)!=owner.doubleValue)return NO;
+    // kill(pid, 0) checks existence only; EPERM still means the process exists.
+    return kill((pid_t)owner.intValue,0)==0||errno==EPERM;
 }
 + (NSDictionary *)readState {
     MFVerboseLog(@"[MeiFlow] camera-transport-stage state-read-entry");
