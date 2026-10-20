@@ -52,7 +52,9 @@ static BOOL MFCameraClientAllowed(id client) {
     static NSMutableSet *logged;
     @synchronized(MFCameraAccessState.class) {
         if(!logged)logged=[NSMutableSet new];
-        NSString *key=[NSString stringWithFormat:@"%@:%@:%d:%d:%@:%@",NSStringFromClass([client class]),state[@"generation"],alive,allowed,route,ids];
+        // The scope generation restarts with every SpringBoard; its pid keeps a
+        // repeated generation from silencing this process-lifetime log (447).
+        NSString *key=[NSString stringWithFormat:@"%@:%@:%@:%d:%d:%@:%@",NSStringFromClass([client class]),state[@"ownerPID"],state[@"generation"],alive,allowed,route,ids];
         if(![logged containsObject:key]) {
             if(logged.count>=64)[logged removeAllObjects];[logged addObject:key];
             NSLog(@"[MeiFlow] camera-access-check client=%@ identities=%@ generation=%@ ownerAlive=%d allowed=%d statePresent=%d route=%@",NSStringFromClass([client class]),ids,state[@"generation"],alive,allowed,state!=nil,route);

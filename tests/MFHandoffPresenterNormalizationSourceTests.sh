@@ -23,11 +23,25 @@ contains "$NORMALIZATION" 'context.handoffPresenterNormalizationAttempted ||' 'o
 contains "$NORMALIZATION" 'handoff-normalization stage=skipped bundle=%@ reason=%@ route=%s' 'a skipped attempt is logged with its reason'
 contains "$NORMALIZATION" 'context.handoffPresenterNormalizationAttempted = YES;' 'the attempt is recorded before any async work'
 contains "$NORMALIZATION" 'coordinator.state == MFSmallWindowStateLightweight;' 'only a landed Mini or Lightweight window is normalized'
-contains "$NORMALIZATION" 'freezeClientSurfaceWithReason:@"handoff-presenter-normalization"' 'the swap hides behind a frozen snapshot'
+# 446 (B26): the swap runs live; a replicant plus a hidden host left a camera preview stale.
+if grep -Fq 'freezeClientSurfaceWithReason:@"handoff-presenter-normalization"' "$NORMALIZATION"; then fail 'the swap must not hide behind a frozen snapshot (446)'; fi
+contains "$NORMALIZATION" 'swap=live-v446' 'the live swap is logged'
 contains "$NORMALIZATION" '[[MFExistingSceneSessionProvider alloc]' 'the replacement comes from the direct-existing provider'
-contains "$NORMALIZATION" 'initWithExpectedScene:scene handle:handle clientProcess:process];' 'the provider is bound to the exact Scene identity'
+contains "$NORMALIZATION" 'initForPresenterReplacementWithExpectedScene:scene handle:handle clientProcess:process];' 'the provider is bound to the exact Scene identity in presenter-replacement mode (443)'
 contains "$NORMALIZATION" '[coordinator replaceActiveSessionUsingProvider:provider completion:' 'the coordinator performs the replacement'
-contains "$NORMALIZATION" 'resumeClientSurfaceWithReason:@"handoff-presenter-normalization"' 'the snapshot is released afterwards'
+# B26 (442): the swap keeps the Scene foreground; only the keep-alive close backgrounds it.
+COORDINATOR="$MF_ROOT/SmallWindow/Core/MFSmallWindowCoordinator.m"
+REPLACE=$(sed -n '/^- (void)replaceActiveSessionUsingProvider:/,/^- (void)refreshOpeningNativeOrientationSurfaceWithCompletion:/p' "$COORDINATOR")
+printf '%s\n' "$REPLACE" | grep -Fq '[session releasePresenterForReplacementWithCompletion:releaseCompletion];' || fail 'the coordinator releases the old presenter with the replacement close'
+# 447 (B26): make before break. The hand-over presenter carries the Scene's RunningBoard
+# visibility; invalidating it before the whole-Scene presenter exists left the App
+# "in background" for mediaserverd (VideoDeviceNotAvailableInBackground, device 2026-10-20).
+printf '%s\n' "$REPLACE" | awk '/prepareSessionForRequest:request/{p=NR} /releasePresenter\(\^\(NSError \*preserveError\)/{r=NR} END{exit !(p && r && p<r)}' || fail 'the replacement presenter must be prepared before the old presenter is released (447)'
+REPLACEMENT=$(sed -n '/^- (void)releasePresenterForReplacementWithCompletion:/,/^- (void)relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:/p' "$SESSION")
+printf '%s\n' "$REPLACEMENT" | grep -Fq 'presenter-replacement-v442' || fail 'the session closes the hand-off with the replacement reason'
+if printf '%s\n' "$REPLACEMENT" | grep -Fq 'MFSceneSystemBackgroundTransitionPerform('; then fail 'a presenter replacement must never commit the Scene to system background'; fi
+if grep -Fq 'resumeClientSurfaceWithReason:@"handoff-presenter-normalization"' "$NORMALIZATION"; then fail 'nothing to resume without a freeze (446)'; fi
+if printf '%s\n' "$REPLACEMENT" | grep -Fq '[self.hostView removeFromSuperview];'; then fail 'the replacement close leaves the old host mounted for the shell to swap (446)'; fi
 contains "$NORMALIZATION" 'self.context.activeOpenRoute = MFSmallWindowOpenRouteDirectExistingScene;' 'the open is re-labelled as direct-existing'
 contains "$NORMALIZATION" 'stopProtectingSession:previousSession];' 'protection moves off the old session'
 contains "$NORMALIZATION" 'beginProtectingSession:coordinator.activeSession];' 'protection moves onto the new session'

@@ -64,6 +64,13 @@ typedef void (^MFHostedSceneSessionPresentationRefreshCompletion)(
 - (void)preserveApplicationTaskWithCompletion:
     (MFHostedSceneSessionCloseCompletion)completion;
 
+// A landed window swaps its floating presenter in place (hand-over
+// single-layer presenter -> whole-Scene presenter). Only the floating
+// presentation and execution leases end; the exact Scene stays foreground, so
+// the App sees no background/foreground cycle under the frozen snapshot (B26,
+// 442). Scene, handle and process stay readable for the identity check.
+- (void)releasePresenterForReplacementWithCompletion:
+    (MFHostedSceneSessionCloseCompletion)completion;
 // Workspace has already adopted this exact Scene. This is an irreversible,
 // best-effort release of only MeiFlow's floating presenter: the App, process,
 // Scene and handle remain retained and no failure may reactivate the presenter.

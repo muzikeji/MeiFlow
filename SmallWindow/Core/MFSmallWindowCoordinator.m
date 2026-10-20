@@ -1,4 +1,5 @@
 #import "MFSmallWindowCoordinator.h"
+#import "Runtime/MFLiveObjects.h"
 
 NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window";
 
@@ -17,6 +18,7 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
 @end
 
 @implementation MFSmallWindowCoordinator
+MF_LIVE_OBJECTS_TRACK(MFSmallWindowCoordinator)
 
 - (instancetype)initWithSessionProvider:(id<MFSceneSessionProviding>)sessionProvider
                          presenter:(id<MFSmallWindowPresenting>)presenter {
@@ -512,9 +514,15 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
         self.state == MFSmallWindowStateLightweight ||
         self.state == MFSmallWindowStateMini ||
         self.state == MFSmallWindowStateEdgeHidden;
+    // B26 (442): a presenter swap keeps the exact Scene foreground. The
+    // keep-alive close (window closes, App task survives) is only the fallback
+    // for a session without the replacement contract.
+    BOOL replacementClose = [session respondsToSelector:
+        @selector(releasePresenterForReplacementWithCompletion:)];
     if (provider == nil || !presentationStateAllowsReplacement || session == nil ||
         request == nil ||
-        ![session respondsToSelector:@selector(preserveApplicationTaskWithCompletion:)] ||
+        (!replacementClose &&
+         ![session respondsToSelector:@selector(preserveApplicationTaskWithCompletion:)]) ||
         ![session respondsToSelector:@selector(sceneObject)] ||
         ![session respondsToSelector:@selector(sceneHandleObject)] ||
         ![self.presenter respondsToSelector:@selector(replaceHostView:forRequest:error:)]) {
@@ -542,11 +550,34 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
         return;
     }
     __weak typeof(self) weakSelf = self;
-    [session preserveApplicationTaskWithCompletion:^(NSError *preserveError) {
+    void (^releasePresenter)(MFHostedSceneSessionCloseCompletion) =
+        ^(MFHostedSceneSessionCloseCompletion releaseCompletion) {
+            if (replacementClose) {
+                [session releasePresenterForReplacementWithCompletion:releaseCompletion];
+            } else {
+                [session preserveApplicationTaskWithCompletion:releaseCompletion];
+            }
+        };
+    // 447 (B26): make before break. The hand-over presenter is what carries the
+    // Scene's RunningBoard visibility; invalidating it before the whole-Scene
+    // presenter existed left the App "in background" for mediaserverd, which
+    // interrupted a running camera (VideoDeviceNotAvailableInBackground) and
+    // never resumed it (device, 2026-10-20). The replacement presenter is
+    // prepared and identity-checked first; only then is the old presenter
+    // released, and the shell swaps the host views in one transaction. A
+    // failed preparation leaves the old session untouched.
+    [provider prepareSessionForRequest:request
+                            completion:^(id<MFHostedSceneSession> replacementSession, NSError *sessionError) {
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) self = weakSelf;
+            void (^discardReplacement)(void) = ^{
+                if (replacementSession != nil) {
+                    [replacementSession closeWithCompletion:^(__unused NSError *closeError) {}];
+                }
+            };
             if (self == nil || generation != self.operationGeneration ||
                 self.activeSession != session || self.activeRequest != request) {
+                discardReplacement();
                 if (completion != nil) {
                     completion([self errorWithCode:MFSmallWindowErrorCancelled
                                        description:@"The presenter replacement was superseded by another small-window operation."
@@ -554,23 +585,36 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
                 }
                 return;
             }
-            if (preserveError != nil) {
+            UIView *hostView = replacementSession.hostView;
+            NSDictionary<NSString *, id> *replacementSnapshot =
+                [replacementSession respondsToSelector:@selector(diagnosticSnapshot)] ?
+                    replacementSession.diagnosticSnapshot : @{};
+            NSString *replacementProcessToken =
+                [replacementSnapshot[@"clientProcessToken"] isKindOfClass:NSString.class] ?
+                    replacementSnapshot[@"clientProcessToken"] : @"";
+            BOOL exactIdentity = replacementSession != nil &&
+                [replacementSession respondsToSelector:@selector(sceneObject)] &&
+                replacementSession.sceneObject == expectedScene &&
+                [replacementSession respondsToSelector:@selector(sceneHandleObject)] &&
+                replacementSession.sceneHandleObject == expectedHandle &&
+                [replacementProcessToken isEqualToString:expectedProcessToken];
+            if (sessionError != nil || hostView == nil || !exactIdentity) {
+                discardReplacement();
                 if (completion != nil) {
                     completion([self errorWithCode:MFSmallWindowErrorPresentationFailed
-                                       description:@"The hand-over presenter could not be released while preserving the App task."
-                                    underlyingError:preserveError]);
+                                       description:exactIdentity ?
+                        @"The replacement provider returned no presentation view." :
+                        @"The replacement did not preserve the exact App Scene, handle and process."
+                                    underlyingError:sessionError]);
                 }
                 return;
             }
-            [provider prepareSessionForRequest:request
-                                    completion:^(id<MFHostedSceneSession> replacementSession, NSError *sessionError) {
+            releasePresenter(^(NSError *preserveError) {
                 dispatch_async(dispatch_get_main_queue(), ^{
                     __strong typeof(weakSelf) self = weakSelf;
                     if (self == nil || generation != self.operationGeneration ||
                         self.activeSession != session || self.activeRequest != request) {
-                        if (replacementSession != nil) {
-                            [replacementSession closeWithCompletion:^(__unused NSError *closeError) {}];
-                        }
+                        discardReplacement();
                         if (completion != nil) {
                             completion([self errorWithCode:MFSmallWindowErrorCancelled
                                                description:@"The presenter replacement was superseded by another small-window operation."
@@ -578,35 +622,18 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
                         }
                         return;
                     }
-                    UIView *hostView = replacementSession.hostView;
-                    NSDictionary<NSString *, id> *replacementSnapshot =
-                        [replacementSession respondsToSelector:@selector(diagnosticSnapshot)] ?
-                            replacementSession.diagnosticSnapshot : @{};
-                    NSString *replacementProcessToken =
-                        [replacementSnapshot[@"clientProcessToken"] isKindOfClass:NSString.class] ?
-                            replacementSnapshot[@"clientProcessToken"] : @"";
-                    BOOL exactIdentity = replacementSession != nil &&
-                        [replacementSession respondsToSelector:@selector(sceneObject)] &&
-                        replacementSession.sceneObject == expectedScene &&
-                        [replacementSession respondsToSelector:@selector(sceneHandleObject)] &&
-                        replacementSession.sceneHandleObject == expectedHandle &&
-                        [replacementProcessToken isEqualToString:expectedProcessToken];
-                    if (sessionError != nil || hostView == nil || !exactIdentity) {
-                        if (replacementSession != nil) {
-                            [replacementSession closeWithCompletion:^(__unused NSError *closeError) {}];
-                        }
+                    if (preserveError != nil) {
+                        discardReplacement();
                         if (completion != nil) {
                             completion([self errorWithCode:MFSmallWindowErrorPresentationFailed
-                                               description:exactIdentity ?
-                                @"The replacement provider returned no presentation view." :
-                                @"The replacement did not preserve the exact App Scene, handle and process."
-                                            underlyingError:sessionError]);
+                                               description:@"The hand-over presenter could not be released while preserving the App task."
+                                            underlyingError:preserveError]);
                         }
                         return;
                     }
                     NSError *replacementError = nil;
                     if (![self.presenter replaceHostView:hostView forRequest:request error:&replacementError]) {
-                        [replacementSession closeWithCompletion:^(__unused NSError *closeError) {}];
+                        discardReplacement();
                         if (completion != nil) {
                             completion([self errorWithCode:MFSmallWindowErrorPresentationFailed
                                                description:@"The shell rejected the replacement presentation view."
@@ -620,7 +647,7 @@ NSErrorDomain const MFSmallWindowErrorDomain = @"com.xcode.meiflow.small-window"
                     self.hostViewPresented = YES;
                     if (completion != nil) completion(nil);
                 });
-            }];
+            });
         });
     }];
 }

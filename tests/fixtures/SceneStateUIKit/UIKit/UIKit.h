@@ -25,6 +25,7 @@ static const CGFloat UIWindowLevelNormal = 0;
 @end
 @interface UIScreen:NSObject
 @property(strong) id<UICoordinateSpace> fixedCoordinateSpace;
+@property CGRect bounds;
 @end
 @interface UIScene : NSObject
 @property NSInteger activationState;
@@ -34,6 +35,7 @@ static const CGFloat UIWindowLevelNormal = 0;
 @property UIInterfaceOrientation interfaceOrientation;
 @property(strong) id auditScene;
 @property(strong) id<UICoordinateSpace> coordinateSpace;
+@property(strong) UIScreen *screen;
 - (id)_scene;
 @end
 @interface UIWindow : NSObject

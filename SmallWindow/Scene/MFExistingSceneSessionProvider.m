@@ -1,4 +1,5 @@
 #import "MFExistingSceneSessionProvider.h"
+#import "Runtime/MFLiveObjects.h"
 #import "MFScenePresentationLease.h"
 #import "MFSceneSurfaceContainerView.h"
 #import "MFSmallWindowEnvironment.h"
@@ -287,6 +288,7 @@ void MFBackgroundPreparedScene(id scene, id handle, id process,
 - (void)closeKeepingTask:(BOOL)keep completion:(MFHostedSceneSessionCloseCompletion)completion;
 @end
 @implementation MFExistingHostedSceneSession
+MF_LIVE_OBJECTS_TRACK(MFExistingHostedSceneSession)
 - (id)sceneObject{return self.scene;}
 - (id)sceneHandleObject{return self.handle;}
 - (id)scenePresenterObject{return self.presentationLease.presenter;}
@@ -379,17 +381,29 @@ void MFBackgroundPreparedScene(id scene, id handle, id process,
 @property(nonatomic, strong) NSError *cleanupError;
 @property(nonatomic, assign) BOOL preparing;
 @property(nonatomic, assign) BOOL cancelled;
+@property (nonatomic, assign) BOOL presenterReplacement;
 - (void)finish:(MFExistingHostedSceneSession *)session error:(NSError *)error;
 - (void)rollback:(NSError *)error;
 @end
 @implementation MFExistingSceneSessionProvider
+MF_LIVE_OBJECTS_TRACK(MFExistingSceneSessionProvider)
 + (BOOL)canResumeScene:(id)scene handle:(id)handle clientProcess:(id)process {
     return NSThread.isMainThread && MFExistingSceneIdentity(scene,handle,process) &&
         MFExistingSceneIsForeground(scene,NO) && MFExistingSceneGeometry(MFExistingSceneObject(scene,@"settings"))!=nil &&
         NSClassFromString(@"FBUpdateSceneTransaction")!=Nil;
 }
++ (BOOL)canReplacePresenterForScene:(id)scene handle:(id)handle clientProcess:(id)process {
+    return NSThread.isMainThread && MFExistingSceneIdentity(scene,handle,process) &&
+        MFExistingSceneIsForeground(scene,YES) && MFExistingSceneGeometry(MFExistingSceneObject(scene,@"settings"))!=nil &&
+        NSClassFromString(@"FBUpdateSceneTransaction")!=Nil;
+}
 - (instancetype)initWithExpectedScene:(id)scene handle:(id)handle clientProcess:(id)process {
     self=[super init];if(self){_scene=scene;_handle=handle;_process=process;}return self;
+}
+- (instancetype)initForPresenterReplacementWithExpectedScene:(id)scene handle:(id)handle clientProcess:(id)process {
+    self=[self initWithExpectedScene:scene handle:handle clientProcess:process];
+    if(self)_presenterReplacement=YES;
+    return self;
 }
 - (void)finish:(MFExistingHostedSceneSession *)session error:(NSError *)error {
     if(!self.preparing)return;self.preparing=NO;self.preparedSession=session;
@@ -399,7 +413,10 @@ void MFBackgroundPreparedScene(id scene, id handle, id process,
     if(cancelled)cancelled(self.cleanupError);
 }
 - (void)rollback:(NSError *)error {
-    if(!self.transition.issued || !MFExistingSceneIdentity(self.scene,self.handle,self.process) ||
+    // A presenter replacement never wrote foreground=YES into a backgrounded
+    // Scene, so there is nothing to undo; backgrounding it here would hide a
+    // still-presented window's App (443).
+    if(!self.transition.issued || self.presenterReplacement || !MFExistingSceneIdentity(self.scene,self.handle,self.process) ||
         MFExistingSceneTargetIsWorkspaceOwner(self.bundleIdentifier)) {[self finish:nil error:error];return;}
     MFExistingSceneTransition *rollback=[MFExistingSceneTransition new];rollback.scene=self.scene;
     rollback.handle=self.handle;rollback.process=self.process;rollback.foreground=NO;self.transition=rollback;
@@ -412,7 +429,10 @@ void MFBackgroundPreparedScene(id scene, id handle, id process,
 }
 - (void)prepareSessionForRequest:(MFSmallWindowRequest *)request completion:(MFSceneSessionPreparationCompletion)completion {
     if(!NSThread.isMainThread){dispatch_async(dispatch_get_main_queue(),^{[self prepareSessionForRequest:request completion:completion];});return;}
-    if(self.preparing || !request.isValid || ![self.class canResumeScene:self.scene handle:self.handle clientProcess:self.process] ||
+    BOOL gate=self.presenterReplacement ?
+        [self.class canReplacePresenterForScene:self.scene handle:self.handle clientProcess:self.process] :
+        [self.class canResumeScene:self.scene handle:self.handle clientProcess:self.process];
+    if(self.preparing || !request.isValid || !gate ||
         ![request.bundleIdentifier isEqual:MFExistingSceneObject(self.process,@"bundleIdentifier")] ||
         MFExistingSceneTargetIsWorkspaceOwner(request.bundleIdentifier)) {
         completion(nil,MFExistingSceneError(@"Exact background Scene contract is unavailable."));return;
@@ -437,6 +457,7 @@ void MFBackgroundPreparedScene(id scene, id handle, id process,
             [self rollback:MFExistingSceneError(@"The native presenter lifecycle ABI is unavailable.")];return;
         }
         view=MFExistingSceneObject(presenter,@"presentationView");
+        MFLiveSystemObjectTrack(presenter,@"existingPresenter");MFLiveSystemObjectTrack(view,@"existingPresentationView");
         if(![view isKindOfClass:UIView.class] || CGRectIsEmpty(view.bounds) ||
             !MFExistingSceneIdentity(self.scene,self.handle,self.process)) {
             MFExistingSceneSendVoid(presenter,@"deactivate");MFExistingSceneSendVoid(presenter,@"invalidate");

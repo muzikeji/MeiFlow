@@ -1,4 +1,5 @@
 #import "MFSceneSurfaceHandoffSession.h"
+#import "Runtime/MFLiveObjects.h"
 
 #import "MFSceneExecutionLease.h"
 #import "MFScenePresentationLease.h"
@@ -62,6 +63,7 @@ static NSUInteger MFHandoffSessionLayerCount(CALayer *root) {
 @end
 
 @implementation MFSceneSurfaceHandoffSession
+MF_LIVE_OBJECTS_TRACK(MFSceneSurfaceHandoffSession)
 
 - (instancetype)initWithBundleIdentifier:(NSString *)bundleIdentifier
                                     scene:(id)scene
@@ -254,6 +256,52 @@ static NSUInteger MFHandoffSessionLayerCount(CALayer *root) {
                       backgroundError.localizedDescription ?: @"");
                 if (completion != nil) completion(backgroundError);
             });
+    }];
+}
+
+// B26 (442): the keep-alive close above commits the Scene to system
+// background by contract (the window closes, the App task survives). A
+// presenter swap in a landed window must not: the App would get a
+// background/foreground cycle under the frozen snapshot, and a running camera
+// view stays frozen afterwards (device, WeChat scan after Mini -> lightweight).
+- (void)releasePresenterForReplacementWithCompletion:
+        (MFHostedSceneSessionCloseCompletion)completion {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self releasePresenterForReplacementWithCompletion:completion];
+        });
+        return;
+    }
+    if (self.phase != MFHostedSceneSessionPhaseReady ||
+        self.scene == nil || self.sceneHandle == nil ||
+        self.clientProcess == nil || self.handoff == nil ||
+        self.handoff.closed) {
+        if (completion != nil) {
+            completion([NSError errorWithDomain:
+                @"com.xcode.meiflow.scene-surface-handoff-session"
+                code:3
+                userInfo:@{NSLocalizedDescriptionKey:
+                    @"The Handoff Session is not ready for a presenter replacement."}]);
+        }
+        return;
+    }
+    self.phase = MFHostedSceneSessionPhaseClosing;
+    self.preservationResult = nil;
+    // 446: the host stays in the shell until replaceHostView: swaps it for the
+    // new presenter's host in one transaction (no blank frame, no hidden host).
+    [self.handoff closeWithReason:@"presenter-replacement-v442"
+                      completion:^(NSError *handoffError) {
+        if (handoffError != nil) {
+            self.phase = MFHostedSceneSessionPhaseFailed;
+            if (completion != nil) completion(handoffError);
+            return;
+        }
+        [[MFSceneOwnerHandoffController sharedController] forgetClosedHandoff:self.handoff];
+        self.hostView = nil;
+        self.phase = MFHostedSceneSessionPhaseClosed;
+        NSLog(@"[MeiFlow] small-window handoff-close stage=presenter-released-for-replacement-v442 bundle=%@ systemBackground=0 sceneForegroundPreserved=1",
+              self.bundleIdentifier ?: @"");
+        if (completion != nil) completion(nil);
     }];
 }
 

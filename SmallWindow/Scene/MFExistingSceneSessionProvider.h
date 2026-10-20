@@ -14,6 +14,12 @@ FOUNDATION_EXPORT void MFBackgroundPreparedScene(id scene, id handle, id process
 + (BOOL)canResumeScene:(id)scene handle:(id)handle clientProcess:(id)process;
 - (instancetype)init NS_UNAVAILABLE;
 - (instancetype)initWithExpectedScene:(id)scene handle:(id)handle clientProcess:(id)process;
+// Presenter replacement in a landed window (443, B26): the exact Scene is
+// foreground and stays so; only the floating presenter is re-created. The
+// resume gate (backgrounded Scene) does not apply, and a failed preparation
+// never backgrounds the Scene.
+- (instancetype)initForPresenterReplacementWithExpectedScene:(id)scene handle:(id)handle clientProcess:(id)process;
++ (BOOL)canReplacePresenterForScene:(id)scene handle:(id)handle clientProcess:(id)process;
 @end
 
 NS_ASSUME_NONNULL_END

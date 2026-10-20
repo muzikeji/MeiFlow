@@ -3,8 +3,15 @@
 // a keyboard layer host to such a presenter, so no keyboard could show in that
 // window afterwards (device, 395/396; a window opened from the Dock through the
 // standard presenter shows it). Once the window has landed, the worker swaps to
-// the whole-Scene presenter the direct-existing route uses, behind a frozen
-// snapshot, through the same keep-alive close and re-prepare lock recovery uses.
+// the whole-Scene presenter the direct-existing route uses, through the
+// presenter-replacement close (442/443: the Scene stays foreground).
+// 446 (B26 experiment): the swap no longer hides behind a frozen snapshot. A
+// replicant of the hosted Scene plus a host inserted hidden left a running
+// camera preview stale at the first role animation after the swap (device,
+// 2026-10-20: WeChat scan froze on Mini -> lightweight, a second Mini ->
+// lightweight repaired it; a window opened on the direct-existing route never
+// froze). The old host stays mounted until the shell inserts the new one in
+// the same transaction, so the swap itself shows no gap.
 - (void)normalizeHandoffPresenterAfterLandingWithReason:(NSString *)reason {
     NSAssert(NSThread.isMainThread, @"Presenter normalization runs on main.");
     MFSmallWindowSessionContext *context = self.context;
@@ -35,14 +42,13 @@
               bundleIdentifier);
         return;
     }
-    NSError *freezeError = nil;
-    BOOL frozen = [presenter freezeClientSurfaceWithReason:@"handoff-presenter-normalization"
-                                                     error:&freezeError];
-    NSLog(@"[MeiFlow] small-window handoff-normalization stage=started bundle=%@ reason=%@ state=%ld frozen=%d freezeError=%@",
-          bundleIdentifier, reason ?: @"", (long)coordinator.state, frozen,
-          freezeError.localizedDescription ?: @"");
+    NSLog(@"[MeiFlow] small-window handoff-normalization stage=started bundle=%@ reason=%@ state=%ld frozen=0 swap=live-v446",
+          bundleIdentifier, reason ?: @"", (long)coordinator.state);
+    // 443 (B26): the Scene stays foreground through the swap (442), so the
+    // provider runs in presenter-replacement mode instead of resuming a
+    // backgrounded Scene.
     MFExistingSceneSessionProvider *provider = [[MFExistingSceneSessionProvider alloc]
-        initWithExpectedScene:scene handle:handle clientProcess:process];
+        initForPresenterReplacementWithExpectedScene:scene handle:handle clientProcess:process];
     id<MFHostedSceneSession> previousSession = session;
     NSDate *startedAt = [NSDate date];
     __weak typeof(self) weakSelf = self;
@@ -51,9 +57,7 @@
         if (self == nil || self.context.coordinator != coordinator) {
             return;
         }
-        NSError *resumeError = nil;
-        BOOL resumed = !frozen || [self.context.presenter
-            resumeClientSurfaceWithReason:@"handoff-presenter-normalization" error:&resumeError];
+        BOOL resumed = YES;
         NSTimeInterval elapsed = -[startedAt timeIntervalSinceNow];
         if (error == nil) {
             self.context.activeOpenUsesSceneSurfaceHandoff = NO;
