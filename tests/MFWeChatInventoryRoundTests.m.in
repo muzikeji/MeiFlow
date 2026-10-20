@@ -16,6 +16,9 @@ static void CaptureAfter(dispatch_time_t time,dispatch_queue_t queue,dispatch_bl
 }
 #define dispatch_after CaptureAfter
 static BOOL MFInventoryHostMatches(void){return YES;}
+// B24: the production function asks UIApplication; the fixture decides.
+static BOOL launching;
+__attribute__((unused)) static BOOL MFInventoryProcessStillLaunching(void){return launching;}
 @interface MFWeChatLiveDisplayProducer:NSObject
 + (instancetype)sharedProducer;
 - (void)invalidateInventory;
@@ -63,6 +66,7 @@ static void Run(NSUInteger index){
 }
 int main(int argc,const char **argv){@autoreleasepool{
  assert(argc==2);NSString *mode=@(argv[1]);tasks=[NSMutableArray new];
+ (void)MFInventoryLaunchFallbackDelay; // consumed by the captured timers, not by the fixture
  displayProjectionReady=YES;
  Probe *p=[Probe new];p.attempts=[NSMutableArray new];
  if([mode isEqual:@"old-final"] || [mode isEqual:@"startup-overlap"]){
@@ -100,6 +104,50 @@ int main(int argc,const char **argv){@autoreleasepool{
   assert(p.invocationFinished && tasks.count==0 &&
       [p.attempts isEqual:(@[@0,@1])] &&
       "resource recovery must complete without a foreground/unread/connection event");
+ }else if([mode isEqual:@"launch-deferred"]){
+  // WeChat is still launching (scene-create watchdog window): start must not
+  // run the first enumeration; did-become-active owns the first round.
+  launching=YES;ready=YES;[p start];assert(tasks.count==1);
+  Run(0);
+  assert(p.attempts.count==0 && tasks.count==1 &&
+      "while the process is launching, the timer must not enumerate; it re-arms");
+  launching=NO;[p applicationDidBecomeActive:nil];assert(tasks.count==2);
+  Run(1);
+  assert(([p.attempts isEqual:@[@0]]) && p.readyAttempts==1 && p.invocationFinished);
+  Run(0);
+  assert(tasks.count==0 && ([p.attempts isEqual:@[@0]]) &&
+      "a fallback that fires after did-become-active started a round does nothing");
+ }else if([mode isEqual:@"launch-fallback"]){
+  // A launch that never becomes active: bounded fallback rounds, then the
+  // first attempt once the process is no longer launching.
+  launching=YES;ready=YES;[p start];assert(tasks.count==1);
+  Run(0);assert(p.attempts.count==0 && tasks.count==1 && "round 1 re-armed");
+  launching=NO;Run(0);
+  assert(p.attempts.count==0 && tasks.count==1 && "no longer launching: the attempt is scheduled, not run inline");
+  Run(0);
+  assert(([p.attempts isEqual:@[@0]]) && p.readyAttempts==1 && tasks.count==0);
+  // Bounded: a process that stays launching stops re-arming after the rounds.
+  Probe *q=[Probe new];q.attempts=[NSMutableArray new];launching=YES;[q start];
+  NSUInteger rounds=0;while(tasks.count){assert(++rounds<=MFInventoryLaunchFallbackRounds);Run(0);}
+  assert(q.attempts.count==0 && rounds==MFInventoryLaunchFallbackRounds && "the fallback is bounded");
+  launching=NO;[q applicationDidBecomeActive:nil];assert(tasks.count==1);Run(0);
+  assert(([q.attempts isEqual:@[@0]]) && "did-become-active still starts the first round afterwards");
+ }else if([mode isEqual:@"launch-event-refresh"]){
+  // WeChat's own unread/session events arrive during launch too (device,
+  // 2026-10-19: unread-count-change ran the first enumeration 1 s after
+  // start). While launching, an event refresh must not enumerate either;
+  // did-become-active still starts the first round.
+  launching=YES;ready=YES;[p start];assert(tasks.count==1);
+  [p requestRefreshForReason:@"unread-count-change"];
+  assert(tasks.count==1 && p.attempts.count==0 &&
+      "an event refresh during launch schedules nothing");
+  Run(0);assert(p.attempts.count==0 && tasks.count==1 && "fallback re-armed, still no attempt");
+  launching=NO;[p applicationDidBecomeActive:nil];assert(tasks.count==2);
+  Run(1);assert(([p.attempts isEqual:@[@0]]) && p.readyAttempts==1);
+  Run(0);assert(tasks.count==0 && ([p.attempts isEqual:@[@0]]));
+  // After the launch, event refreshes work as before.
+  [p requestRefreshForReason:@"unread-count-change"];assert(tasks.count==1);
+  Run(0);assert(([p.attempts isEqual:@[@0,@0]]) && p.readyAttempts==2);
  }else abort();
  printf("PASS WeChat inventory round %s\n",mode.UTF8String);
 }}

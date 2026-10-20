@@ -29,6 +29,7 @@
 - 点击会话 = SpringBoard 下发激活命令，App 原生导航后 ACK；带 processGeneration、nonce、TTL。
 - 通知下拉、弹幕点按与后台未读：三平台都用一次性身份挑战（30 秒，覆盖冷启动；App 回答“未找到”时每秒重发查询、最多 8 次）。抖音的令牌来自通知 thread 及其 19 位短 ID 窗口与通用字段，抖音进程用会话的短 ID 匹配（425 起；此前 SpringBoard 用明文身份比对 thread）。
 - 每平台单账号；processGeneration 是进程级 UUID，不感知进程内换号。
+- 微信首次清单枚举不在启动窗口内：进程仍在启动（Inactive）时等 did-become-active，一直不激活的启动用 6 秒 × 5 轮回退（438，审查 B24）。
 
 ## 已知结构问题
 

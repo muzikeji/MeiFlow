@@ -33,6 +33,10 @@ static NSUInteger const MFInventoryMaximumActivationControllerDepth = 8;
 static NSTimeInterval const MFInventoryInitialDelay = 0.35;
 static NSTimeInterval const MFInventoryRetryDelay = 0.40;
 static NSUInteger const MFInventoryMaximumStartupAttempts = 6;
+// B24: while WeChat is still launching, the first attempt waits for
+// did-become-active; a launch that stays inactive gets this bounded fallback.
+static NSTimeInterval const MFInventoryLaunchFallbackDelay = 6.0;
+static NSUInteger const MFInventoryLaunchFallbackRounds = 5;
 
 static uintptr_t const MFInventoryDefaultCenterOffset = 3483668;
 static uintptr_t const MFInventoryContextGetServiceOffset = 361882672;
@@ -85,6 +89,17 @@ typedef int64_t (*MFInventoryUnreadCountIMP)(id, SEL, id);
 static BOOL MFInventoryHostMatches(void) {
     return MFQuickReplyCurrentProcessMatchesPlatform(
         MFQuickReplyPlatformWeChat);
+}
+
+// B24: UIKit's scene-create watchdog budgets WeChat's CPU until its first
+// scene is active (device, 2026-10-12: WeChat killed at 7.54 s with this
+// enumeration on the main thread). Before UIApplicationMain and while the
+// process is Inactive it is still launching; Background (a launch without a
+// scene) and Active are not.
+static BOOL MFInventoryProcessStillLaunching(void) {
+    UIApplication *application = UIApplication.sharedApplication;
+    return application == nil ||
+        application.applicationState == UIApplicationStateInactive;
 }
 
 static const void *MFInventoryNormalizedIMP(IMP implementation) {
@@ -1543,9 +1558,48 @@ static void MFInventoryEmitCapability190Metadata(void) {
            selector:@selector(applicationDidBecomeActive:)
                name:UIApplicationDidBecomeActiveNotification
              object:nil];
+    if (MFInventoryProcessStillLaunching()) {
+        // did-become-active starts the first round once the launch is over;
+        // the fallback covers a launch that never activates.
+        NSLog(@"[MeiFlow] quick-reply-session-inventory event=first-attempt-deferred reason=process-launching fallbackDelayMs=%lu fallbackRounds=%lu main=1 privateInvocation=0 identityLogged=0 contentCaptured=0",
+              (unsigned long)llround(MFInventoryLaunchFallbackDelay * 1000.0),
+              (unsigned long)MFInventoryLaunchFallbackRounds);
+        [self scheduleLaunchFallbackAttempt:0];
+        return;
+    }
     [self scheduleInventoryAttempt:0
                              delay:MFInventoryInitialDelay
                             reason:@"wechat-process-started"];
+}
+
+// B24: re-armed while the process is still launching, bounded by
+// MFInventoryLaunchFallbackRounds; a round started by did-become-active
+// (newer generation) retires it. The attempt itself goes through the normal
+// scheduler, never inline from this timer.
+- (void)scheduleLaunchFallbackAttempt:(NSUInteger)round {
+    if (round >= MFInventoryLaunchFallbackRounds) {
+        NSLog(@"[MeiFlow] quick-reply-session-inventory event=launch-fallback-exhausted rounds=%lu main=1 privateInvocation=0 identityLogged=0 contentCaptured=0",
+              (unsigned long)round);
+        return;
+    }
+    NSUInteger generation = self.inventoryAttemptGeneration;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(MFInventoryLaunchFallbackDelay * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil ||
+            strongSelf.inventoryAttemptGeneration != generation) {
+            return;
+        }
+        if (MFInventoryProcessStillLaunching()) {
+            [strongSelf scheduleLaunchFallbackAttempt:round + 1];
+            return;
+        }
+        [strongSelf scheduleInventoryAttempt:0
+                                       delay:0.0
+                                      reason:@"launch-fallback"];
+    });
 }
 
 - (void)applicationDidBecomeActive:(__unused NSNotification *)notification {
@@ -1561,6 +1615,14 @@ static void MFInventoryEmitCapability190Metadata(void) {
         return;
     }
     if (!self.started || !MFInventoryHostMatches()) {
+        return;
+    }
+    // B24: WeChat's own unread/session events fire during launch as well;
+    // the first round still belongs to did-become-active (or the launch
+    // fallback), which enumerates everything, so nothing is lost here.
+    if (MFInventoryProcessStillLaunching()) {
+        NSLog(@"[MeiFlow] quick-reply-session-inventory event=event-refresh-deferred reason=%@ cause=process-launching identityLogged=0 contentCaptured=0",
+              reason.length > 0 ? reason : @"event");
         return;
     }
     self.pendingRefreshReason = reason.length > 0 ? reason : @"event";

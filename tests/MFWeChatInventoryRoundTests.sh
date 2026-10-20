@@ -22,6 +22,6 @@ PYCODE
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation "$MF_TMP/test.m" -o "$MF_TMP/test"
 if [ "$#" -eq 0 ]; then
     set -- old-final startup-overlap coalesced bounded-recovery \
-        contact-recovery avatar-recovery
+        contact-recovery avatar-recovery launch-deferred launch-fallback launch-event-refresh
 fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done
