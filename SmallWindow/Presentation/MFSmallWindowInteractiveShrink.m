@@ -1,4 +1,5 @@
 #import "MFSmallWindowInteractiveShrink.h"
+#import "Runtime/MFLiveObjects.h"
 #include <math.h>
 #import <QuartzCore/QuartzCore.h>
 // Each plan covers this long; a renderer that is never re-planned (SpringBoard's
@@ -53,6 +54,7 @@ static BOOL MFInteractiveShrinkPointIsFinite(CGPoint p) { return isfinite(p.x) &
 @property (nonatomic, assign) CFTimeInterval previousTrajectoryAnchor;
 @end
 @implementation MFSmallWindowInteractiveShrink
+MF_LIVE_OBJECTS_TRACK(MFSmallWindowInteractiveShrink)
 - (void)markUnderlayReady {
     if(self.underlayReady)return;
     self.underlayReady=YES;

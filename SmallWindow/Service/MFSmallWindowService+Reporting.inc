@@ -250,6 +250,11 @@
             @"pendingLauncherIntentDrainScheduled": @(
                 self.pendingLauncherIntentDrainScheduled),
             @"manualClosePolicy": @"immediate-scene-background",
+            // B25: per-class live instances of the per-window objects.
+            @"liveObjects": MFLiveObjectCounts(),
+            // B25: system objects obtained per window that are still alive.
+            @"liveSystemObjects": MFLiveSystemObjectCounts(),
+            @"liveSystemObjectDetails": MFLiveSystemObjectDetails(),
             @"lockStateRecoveryWitnessArmed": @(
                 self.lockStateRecoveryWitnessArmed),
             @"lockStateRecoveryInFlight": @(

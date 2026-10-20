@@ -223,10 +223,12 @@ id MFNotificationContentCopyByAddingIdentityEnvelope(
         return nil;
     }
 
-    id (*sendObject)(id, SEL) = (id (*)(id, SEL))(void *)objc_msgSend;
+    // mutableCopy is copy family and returns +1; take it over, or every
+    // notification leaks its mutable content copy in the host process.
+    void *(*sendNewObject)(id, SEL) = (void *(*)(id, SEL))(void *)objc_msgSend;
     id copy = nil;
     @try {
-        copy = sendObject(content, mutableCopySelector);
+        copy = (__bridge_transfer id)sendNewObject(content, mutableCopySelector);
     } @catch (__unused NSException *exception) {
         return nil;
     }

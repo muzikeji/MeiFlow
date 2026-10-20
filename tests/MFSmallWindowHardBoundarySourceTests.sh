@@ -679,12 +679,18 @@ assert_method_contains "$MF_TASK_BRIDGE_SOURCE" \
 assert_file_contains "$MF_TASK_BRIDGE_SOURCE" \
     '@"exceptionIsolationEnabled": @YES' \
     "Each snapshot persistence call must expose an isolated exception boundary"
+assert_file_excludes "$MF_TASK_BRIDGE_SOURCE" \
+    'NSSelectorFromString(@"newSnapshotContext")' \
+    "440 (B25): one persist saves one snapshot; the context-keyed second save left a full-screen IOSurface per close in SpringBoard"
+assert_file_excludes "$MF_TASK_BRIDGE_SOURCE" \
+    'NSSelectorFromString(@"saveSnapshotForSceneHandle:context:completion:")' \
+    "440 (B25): the snapshot-context save route must stay removed"
 assert_file_sequence "$MF_TASK_BRIDGE_SOURCE" \
-    '@"saveSnapshotForSceneHandle:context:completion:"' \
-    'contextSaveExceptionName = exception.name' \
     'NSSelectorFromString(@"newSnapshot")' \
     'snapshotExceptionName = exception.name' \
-    "A rejected context save must not prevent the snapshot fallback from running"
+    '@"saveSuspendSnapshot:forSceneHandle:"' \
+    'applicationSuspendSaveExceptionName = exception.name' \
+    "A rejected snapshot creation must stay inside its own boundary ahead of the suspend save"
 assert_file_sequence "$MF_TASK_BRIDGE_SOURCE" \
     '@"saveSuspendSnapshot:forSceneHandle:"' \
     'applicationSuspendSaveExceptionName = exception.name' \

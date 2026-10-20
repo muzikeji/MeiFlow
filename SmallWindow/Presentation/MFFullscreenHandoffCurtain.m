@@ -1,4 +1,5 @@
 #import "MFFullscreenHandoffCurtain.h"
+#import "Runtime/MFLiveObjects.h"
 
 #import <QuartzCore/QuartzCore.h>
 
@@ -52,6 +53,7 @@ static CGAffineTransform MFFullscreenHandoffCurtainAffine(id<UICoordinateSpace> 
 @end
 
 @implementation MFFullscreenHandoffCurtainCanvas
+MF_LIVE_OBJECTS_TRACK(MFFullscreenHandoffCurtainCanvas)
 - (void)layoutSubviews {
     [super layoutSubviews];
     if (self.layoutHandler) self.layoutHandler(self);
@@ -119,6 +121,7 @@ static MFFullscreenHandoffCurtainSample MFFullscreenHandoffCurtainSampleImage(UI
 @end
 
 @implementation MFFullscreenHandoffCurtain
+MF_LIVE_OBJECTS_TRACK(MFFullscreenHandoffCurtain)
 
 + (instancetype)sharedCurtain {
     static MFFullscreenHandoffCurtain *curtain;
@@ -249,6 +252,8 @@ static MFFullscreenHandoffCurtainSample MFFullscreenHandoffCurtainSampleImage(UI
     [self.stillView removeFromSuperview];
     UIImageView *stillView = [[UIImageView alloc] initWithImage:still];
     stillView.userInteractionEnabled = NO;
+    MFLiveSystemObjectTrack(stillView, @"curtainStillView");
+    MFLiveSystemObjectTrack(still, @"curtainStillImage");
     UIView *canvas = window.rootViewController.view;
     [canvas addSubview:stillView];
     self.stillView = stillView;

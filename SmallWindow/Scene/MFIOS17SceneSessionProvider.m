@@ -1,4 +1,5 @@
 #import "MFIOS17SceneSessionProvider.h"
+#import "Runtime/MFLiveObjects.h"
 
 #import "MFApplicationLifecycleStore.h"
 #import "MFSceneLaunchLayoutContextProbe.h"
@@ -2127,6 +2128,7 @@ static BOOL MFSceneSessionCreatePresenterHostView(
 @end
 
 @implementation MFHostedSceneSessionIOS17
+MF_LIVE_OBJECTS_TRACK(MFHostedSceneSessionIOS17)
 
 - (id)sceneObject {
     return self.scene;
@@ -2943,16 +2945,21 @@ MFSceneSessionCreateControllerOwnedHostView(
 
     id sceneViewController = nil;
     @try {
-        id (*sendAlloc)(id, SEL) = (void *)objc_msgSend;
-        id allocatedController = sendAlloc(
+        // alloc/init family through objc_msgSend: alloc returns +1 that init
+        // consumes, and init returns +1. Keep both outside ARC until the
+        // initialized object is taken over, or the controller leaks one
+        // retain per window and outlives it with its Scene view (B25).
+        void *(*sendAllocRaw)(id, SEL) = (void *)objc_msgSend;
+        void *allocatedController = sendAllocRaw(
             (id)controllerClass, NSSelectorFromString(@"alloc")
         );
-        id (*sendInit)(id, SEL, id) = (void *)objc_msgSend;
-        sceneViewController = sendInit(
+        void *(*sendInitRaw)(void *, SEL, id) = (void *)objc_msgSend;
+        sceneViewController = (__bridge_transfer id)sendInitRaw(
             allocatedController,
             NSSelectorFromString(initSelector),
             sceneHandle
         );
+        MFLiveSystemObjectTrack(sceneViewController, @"sceneViewController");
         if (sceneViewController == nil) {
             if (error != NULL) {
                 *error = MFSceneSessionError(
@@ -3113,6 +3120,8 @@ MFSceneSessionCreateControllerOwnedHostView(
         hostView.opaque = NO;
         hostView.clipsToBounds = NO;
         [hostView addSubview:(UIView *)controllerView];
+        MFLiveSystemObjectTrack(controllerView, @"controllerView");
+        MFLiveSystemObjectTrack(hostView, @"controllerHostView");
         if (sceneViewControllerOut != NULL) {
             *sceneViewControllerOut = sceneViewController;
         }
@@ -3538,9 +3547,9 @@ static BOOL MFSceneSessionBuildSceneInputs(
     __block BOOL nativeColdSeedAccepted = !nativeColdOrientation;
     __block NSDictionary *nativeColdSeedDetails = nil;
     @try {
-        mutableParameters = MFSceneSessionRuntimeExactObjectGetter(
-            transitionParameters, @"mutableCopy", @"@16@0:8"
-        );
+        // copy family returns +1; a direct message keeps ARC ownership exact
+        // (the "@16@0:8" contract was verified above).
+        mutableParameters = [transitionParameters mutableCopy];
         screen = MFSceneSessionRuntimeExactClassObjectGetter(
             screenClass, @"mainScreen", @"@16@0:8"
         );
@@ -3949,6 +3958,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
 @end
 
 @implementation MFIOS17SceneSessionProvider
+MF_LIVE_OBJECTS_TRACK(MFIOS17SceneSessionProvider)
 
 - (instancetype)init {
     self = [super init];
@@ -4003,12 +4013,17 @@ static BOOL MFSceneSessionBuildSceneInputs(
     UIView *result = nil;
     NSString *outcome=@"scene-view-or-provider-contract-unavailable";
     @try {
-        sceneView = ((id (*)(id, SEL, CGSize, NSInteger, NSInteger, id))objc_msgSend)(
+        // Both factories are "new" family and return +1. Taking the +1 over
+        // lets the temporary Scene view (with the launch placeholder image it
+        // hands out) and the context go away with this call; a plain id
+        // return leaked one full-screen surface per window open (B25).
+        sceneView = (__bridge_transfer id)((void *(*)(id, SEL, CGSize, NSInteger, NSInteger, id))objc_msgSend)(
             handle, NSSelectorFromString(factory), referenceSize, orientation, orientation, nil);
+        MFLiveSystemObjectTrack(sceneView, @"temporarySceneView");
         NSString *contentSelector = @"sceneView:requestsPlaceholderContentViewWithContext:";
         id provider = MFSceneSessionRuntimeObjectGetter(sceneView, @"placeholderContentProvider");
         id activationSettings = MFSceneSessionRuntimeObjectGetter(self.applicationContext, @"activationSettings");
-        id context = ((id (*)(id, SEL, id))objc_msgSend)(handle, NSSelectorFromString(contextFactory), activationSettings);
+        id context = (__bridge_transfer id)((void *(*)(id, SEL, id))objc_msgSend)(handle, NSSelectorFromString(contextFactory), activationSettings);
         if (context == nil) outcome=@"placeholder-context-unavailable";
         if ([sceneView isKindOfClass:UIView.class] && context != nil &&
             MFSceneSessionRuntimeObjectGetter(sceneView, @"sceneHandle") == handle &&
@@ -4018,6 +4033,7 @@ static BOOL MFSceneSessionBuildSceneInputs(
             id content = ((id (*)(id, SEL, id, id))objc_msgSend)(provider, NSSelectorFromString(contentSelector), sceneView, context);
             if ([content isKindOfClass:UIView.class] && !CGRectIsEmpty([(UIView *)content bounds])) {
                 result = content;
+                MFLiveSystemObjectTrack(result, @"placeholderContentView");
                 result.userInteractionEnabled = NO;
                 outcome=@"native-view-returned";
             }
@@ -7143,6 +7159,8 @@ static BOOL MFSceneSessionBuildSceneInputs(
             isKindOfClass:UIView.class] ? rootView : nil;
         nativeContentView = [contentView
             isKindOfClass:UIView.class] ? contentView : nil;
+        MFLiveSystemObjectTrack(sceneViewControllerRootView, @"controllerRootView");
+        MFLiveSystemObjectTrack(nativeContentView, @"sceneView");
     }
 
     if (self.nativeColdOrientationEnabled) {

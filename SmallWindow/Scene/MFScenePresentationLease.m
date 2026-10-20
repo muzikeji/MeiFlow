@@ -1,4 +1,5 @@
 #import "MFScenePresentationLease.h"
+#import "Runtime/MFLiveObjects.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -57,6 +58,7 @@ static BOOL MFScenePresentationLeaseSendVoid(id receiver,
 @end
 
 @implementation MFScenePresentationLease
+MF_LIVE_OBJECTS_TRACK(MFScenePresentationLease)
 
 - (instancetype)initWithScene:(id)scene
                      presenter:(id)presenter

@@ -1,8 +1,10 @@
 #import "MFSmallWindowSessionContext.h"
+#import "Runtime/MFLiveObjects.h"
 #import "MFSmallWindowShellPresenter.h"
 #import "MFSmallWindowWorkspaceIssuanceGate.h"
 
 @implementation MFSmallWindowSessionContext
+MF_LIVE_OBJECTS_TRACK(MFSmallWindowSessionContext)
 
 @synthesize presenter = _presenter;
 @synthesize transitionInFlight = _transitionInFlight;

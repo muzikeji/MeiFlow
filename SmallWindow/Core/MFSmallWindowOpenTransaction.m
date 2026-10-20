@@ -1,4 +1,5 @@
 #import "MFSmallWindowOpenTransaction.h"
+#import "Runtime/MFLiveObjects.h"
 
 NSString *MFSmallWindowOpenTransactionStateName(
     MFSmallWindowOpenTransactionState state
@@ -109,6 +110,7 @@ static BOOL MFSmallWindowOpenCanAdvance(
 @end
 
 @implementation MFSmallWindowOpenTransaction
+MF_LIVE_OBJECTS_TRACK(MFSmallWindowOpenTransaction)
 
 - (instancetype)init {
     return [self initWithInitialGeneration:0];

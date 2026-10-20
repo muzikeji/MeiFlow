@@ -6,6 +6,7 @@
 #import "MFSmallWindowService.h"
 #import "Runtime/MFPresentationContinuityDiagnostics.h"
 #import "Runtime/MFVerboseLogging.h"
+#import "Runtime/MFLiveObjects.h"
 #import "Runtime/MFContentLayout.h"
 #import "MFVersion.h"
 #import "Runtime/MFSceneStateBridge.h"

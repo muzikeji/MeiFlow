@@ -105,6 +105,10 @@
         }
         [self.context cancelPendingWorkspaceRestorationWithReason:
             @"close-owner-release-completed"];
+        // B25: what is still alive after this window closed (SpringBoard log
+        // and the root report).
+        NSLog(@"[MeiFlow] small-window live-objects stage=after-close bundle=%@ counts=%@ system=%@",
+              self.context.bundleIdentifier, MFLiveObjectsSummary(), MFLiveSystemObjectsSummary());
         if (releaseError != nil) {
             MFSmallWindowService *root = self.routerMode ? self : self.router;
             [self.retainedBackgroundTasks removeObjectForKey:

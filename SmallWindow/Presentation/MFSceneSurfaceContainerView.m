@@ -1,4 +1,5 @@
 #import "MFSceneSurfaceContainerView.h"
+#import "Runtime/MFLiveObjects.h"
 #import "../../Runtime/MFContentLayout.h"
 
 #include <math.h>
@@ -39,6 +40,7 @@ static BOOL MFSceneSurfaceTransformIsExactQuarterTurn(
 @end
 
 @implementation MFSceneSurfaceContainerView
+MF_LIVE_OBJECTS_TRACK(MFSceneSurfaceContainerView)
 
 - (instancetype)initWithPresentationView:(UIView *)presentationView {
     NSParameterAssert(presentationView != nil);

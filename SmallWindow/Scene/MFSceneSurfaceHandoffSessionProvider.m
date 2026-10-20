@@ -1,4 +1,5 @@
 #import "MFSceneSurfaceHandoffSessionProvider.h"
+#import "Runtime/MFLiveObjects.h"
 #import "MFOpenTimeline.h"
 
 #import "MFSceneExecutionLease.h"
@@ -61,6 +62,7 @@ static id MFHandoffProviderExactClassObjectGetter(Class receiver,
 @end
 
 @implementation MFSceneSurfaceHandoffSessionProvider
+MF_LIVE_OBJECTS_TRACK(MFSceneSurfaceHandoffSessionProvider)
 
 - (instancetype)initWithExpectedScene:(id)scene
                          expectedHandle:(id)handle

@@ -87,6 +87,20 @@ int main(void) {
                      content.userInfo.count == 2 &&
                      copy.userInfo.count == 5,
                  @"the notification content was not copied before mutation");
+        // 441 (B25): mutableCopy is copy family and returns +1. The envelope
+        // takes that +1 over, so the copy dies with its last owner instead of
+        // leaking once per notification in the host process.
+        __weak id weakCopy = nil;
+        @autoreleasepool {
+            id scoped = MFNotificationContentCopyByAddingIdentityEnvelope(
+                MFQuickReplyPlatformWeChat,
+                content, MFKeyID, MFPseudonym(0x43));
+            weakCopy = scoped;
+            MFAssert(weakCopy != nil, @"the scoped copy was not created");
+            scoped = nil;
+        }
+        MFAssert(weakCopy == nil,
+                 @"the mutable content copy outlived its last owner (copy-family +1 not taken over)");
 
         MFFakeWeChatNotificationNode *root =
             [MFFakeWeChatNotificationNode new];

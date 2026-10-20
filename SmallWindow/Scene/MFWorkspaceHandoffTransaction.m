@@ -1,4 +1,5 @@
 #import "MFWorkspaceHandoffTransaction.h"
+#import "Runtime/MFLiveObjects.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -313,6 +314,7 @@ static NSString *MFHandoffPhaseName(MFWorkspaceHandoffPhase phase) {
 @end
 
 @implementation MFWorkspaceHandoffTransaction
+MF_LIVE_OBJECTS_TRACK(MFWorkspaceHandoffTransaction)
 
 - (instancetype)initWithGeneration:(NSUInteger)generation
                          direction:(MFWorkspaceHandoffDirection)direction

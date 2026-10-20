@@ -1,4 +1,5 @@
 #import "MFSceneSurfaceHandoff.h"
+#import "Runtime/MFLiveObjects.h"
 
 #import "MFSceneExecutionLease.h"
 #import "MFScenePresentationLease.h"
@@ -16,6 +17,7 @@
 @end
 
 @implementation MFSceneSurfaceHandoff
+MF_LIVE_OBJECTS_TRACK(MFSceneSurfaceHandoff)
 
 - (instancetype)initWithTransitionIdentifier:(NSString *)transitionIdentifier
                             presentationLease:

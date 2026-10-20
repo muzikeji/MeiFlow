@@ -1,5 +1,6 @@
 #import "MFSceneTaskLifecycleBridge.h"
 #import "../../Runtime/MFVerboseLogging.h"
+#import "../../Runtime/MFLiveObjects.h"
 #import "MFSmallWindowEnvironment.h"
 
 #import <objc/message.h>
@@ -630,29 +631,14 @@ static BOOL MFTaskThreeObjectVoidMethod(Method method) {
     return valid;
 }
 
-static BOOL MFTaskSnapshotSaveMethod(Method method) {
-    if (method == NULL || method_getNumberOfArguments(method) != 5) {
-        return NO;
-    }
-    char *returnType = method_copyReturnType(method);
-    char *handleType = method_copyArgumentType(method, 2);
-    char *contextType = method_copyArgumentType(method, 3);
-    char *completionType = method_copyArgumentType(method, 4);
-    BOOL valid = returnType != NULL && returnType[0] == 'v' &&
-        handleType != NULL && handleType[0] == '@' &&
-        contextType != NULL && contextType[0] == '@' &&
-        completionType != NULL && completionType[0] == '@';
-    free(returnType);
-    free(handleType);
-    free(contextType);
-    free(completionType);
-    return valid;
-}
-
 // Preserve the verified owner sequence: mark the real Scene handle
-// foregrounded once, ask the active
-// _UIScenePresenter for its snapshot context/snapshot, then persist through
-// the real SBApplication.
+// foregrounded once, ask the active _UIScenePresenter for one snapshot,
+// then persist it through the real SBApplication (Scene handle fallback).
+// One persist saves exactly one snapshot. A second save under a fresh
+// snapshot context (saveSnapshotForSceneHandle:context:completion:) left
+// SpringBoard's snapshot manager holding one extra full-screen IOSurface per
+// window close and per switcher refresh that outlived the App (device,
+// 2026-10-19: eight 12 MB surfaces after four open/close cycles).
 // Every message remains disabled unless the live receiver exposes the observed
 // object/bool ABI; there is no class-name-only invocation.
 static NSDictionary<NSString *, id> *MFTaskPersistSuspendSnapshot(
@@ -662,43 +648,32 @@ static NSDictionary<NSString *, id> *MFTaskPersistSuspendSnapshot(
 ) {
     Method foregroundMethod = MFTaskInstanceMethod(
         [sceneHandle class], @"setHasMainSceneBeenForegroundAtLeastOnce:");
-    Method contextMethod = MFTaskInstanceMethod(
-        [scenePresenter class], @"newSnapshotContext");
     Method snapshotMethod = MFTaskInstanceMethod(
         [scenePresenter class], @"newSnapshot");
-    Method saveMethod = MFTaskInstanceMethod(
-        [application class], @"saveSnapshotForSceneHandle:context:completion:");
     Method saveSuspendMethod = MFTaskInstanceMethod(
         [application class], @"saveSuspendSnapshot:forSceneHandle:");
     Method handleSaveSuspendMethod = MFTaskInstanceMethod(
         [sceneHandle class], @"saveSuspendSnapshot:");
     BOOL foregroundSafe = MFTaskOneBoolVoidMethod(foregroundMethod);
-    BOOL contextSafe = MFTaskObjectGetterMethod(contextMethod);
     BOOL snapshotSafe = MFTaskObjectGetterMethod(snapshotMethod);
-    BOOL saveSafe = MFTaskSnapshotSaveMethod(saveMethod);
     BOOL saveSuspendSafe = MFTaskTwoObjectVoidMethod(saveSuspendMethod);
     BOOL handleSaveSuspendSafe =
         MFTaskOneObjectVoidMethod(handleSaveSuspendMethod);
     NSString *route = @"unavailable";
     NSString *foregroundExceptionName = @"";
-    NSString *contextExceptionName = @"";
-    NSString *contextSaveExceptionName = @"";
     NSString *snapshotExceptionName = @"";
     NSString *applicationSuspendSaveExceptionName = @"";
     NSString *handleSuspendSaveExceptionName = @"";
     BOOL foregroundFlagWritten = NO;
-    BOOL contextSaveAttempted = NO;
-    BOOL contextSaveSucceeded = NO;
     BOOL applicationSuspendSaveAttempted = NO;
     BOOL applicationSuspendSaveSucceeded = NO;
     BOOL handleSuspendSaveAttempted = NO;
     BOOL handleSuspendSaveSucceeded = NO;
-    id context = nil;
     id snapshot = nil;
 
     // Each private call is an independent, ABI-gated evidence boundary. A
-    // rejected context-save call must not suppress newSnapshot or either
-    // suspend-save fallback.
+    // rejected foreground flag must not suppress newSnapshot, and a rejected
+    // application save must not suppress the Scene handle fallback.
     if (foregroundSafe) {
         @try {
             void (*sendBool)(id, SEL, BOOL) = (void *)objc_msgSend;
@@ -711,35 +686,16 @@ static NSDictionary<NSString *, id> *MFTaskPersistSuspendSnapshot(
             foregroundExceptionName = exception.name ?: @"";
         }
     }
-    if (contextSafe) {
-        @try {
-            id (*sendObject)(id, SEL) = (void *)objc_msgSend;
-            context = sendObject(scenePresenter,
-                                 NSSelectorFromString(@"newSnapshotContext"));
-        } @catch (NSException *exception) {
-            contextExceptionName = exception.name ?: @"";
-        }
-    }
-    if (saveSafe && sceneHandle != nil && context != nil) {
-        contextSaveAttempted = YES;
-        @try {
-            void (*sendSave)(id, SEL, id, id, id) = (void *)objc_msgSend;
-            sendSave(application,
-                     NSSelectorFromString(
-                         @"saveSnapshotForSceneHandle:context:completion:"),
-                     sceneHandle,
-                     context,
-                     nil);
-            contextSaveSucceeded = YES;
-        } @catch (NSException *exception) {
-            contextSaveExceptionName = exception.name ?: @"";
-        }
-    }
     if (snapshotSafe) {
         @try {
-            id (*sendObject)(id, SEL) = (void *)objc_msgSend;
-            snapshot = sendObject(scenePresenter,
-                                  NSSelectorFromString(@"newSnapshot"));
+            // "new" family: the presenter returns the snapshot at +1. A plain
+            // id-returning call assumes +0 and leaks one retain per close,
+            // which kept every closed window's full-screen snapshot alive
+            // (B25). Take the +1 over explicitly.
+            void *(*sendNewObject)(id, SEL) = (void *)objc_msgSend;
+            snapshot = (__bridge_transfer id)sendNewObject(
+                scenePresenter, NSSelectorFromString(@"newSnapshot"));
+            MFLiveSystemObjectTrack(snapshot, @"suspendSnapshot");
         } @catch (NSException *exception) {
             snapshotExceptionName = exception.name ?: @"";
         }
@@ -776,19 +732,13 @@ static NSDictionary<NSString *, id> *MFTaskPersistSuspendSnapshot(
         route = @"SBApplication-saveSuspendSnapshot-forSceneHandle";
     } else if (handleSuspendSaveSucceeded) {
         route = @"sceneHandle-saveSuspendSnapshot";
-    } else if (contextSaveSucceeded) {
-        route = @"saveSnapshot-context-only";
     } else if (snapshot != nil) {
         route = @"snapshot-created-no-save-route";
-    } else if (context != nil) {
-        route = @"context-created-no-save-route";
     } else if (foregroundFlagWritten) {
         route = @"foreground-flag-only";
     }
     NSArray<NSString *> *exceptionNames = @[
         foregroundExceptionName,
-        contextExceptionName,
-        contextSaveExceptionName,
         snapshotExceptionName,
         applicationSuspendSaveExceptionName,
         handleSuspendSaveExceptionName
@@ -808,17 +758,12 @@ static NSDictionary<NSString *, id> *MFTaskPersistSuspendSnapshot(
             NSStringFromClass([scenePresenter class]),
         @"presenterAvailable": @(scenePresenter != nil),
         @"foregroundMethodTypes": MFTaskMethodTypes(foregroundMethod),
-        @"contextMethodTypes": MFTaskMethodTypes(contextMethod),
         @"snapshotMethodTypes": MFTaskMethodTypes(snapshotMethod),
-        @"saveMethodTypes": MFTaskMethodTypes(saveMethod),
         @"saveSuspendMethodTypes": MFTaskMethodTypes(saveSuspendMethod),
         @"handleSaveSuspendMethodTypes":
             MFTaskMethodTypes(handleSaveSuspendMethod),
         @"foregroundFlagWritten": @(foregroundFlagWritten),
-        @"contextCreated": @(context != nil),
         @"snapshotCreated": @(snapshot != nil),
-        @"contextSaveAttempted": @(contextSaveAttempted),
-        @"contextSaveSucceeded": @(contextSaveSucceeded),
         @"applicationSuspendSaveAttempted":
             @(applicationSuspendSaveAttempted),
         @"applicationSuspendSaveSucceeded":
@@ -826,8 +771,6 @@ static NSDictionary<NSString *, id> *MFTaskPersistSuspendSnapshot(
         @"handleSuspendSaveAttempted": @(handleSuspendSaveAttempted),
         @"handleSuspendSaveSucceeded": @(handleSuspendSaveSucceeded),
         @"foregroundExceptionName": foregroundExceptionName,
-        @"contextExceptionName": contextExceptionName,
-        @"contextSaveExceptionName": contextSaveExceptionName,
         @"snapshotExceptionName": snapshotExceptionName,
         @"applicationSuspendSaveExceptionName":
             applicationSuspendSaveExceptionName,
@@ -1690,12 +1633,7 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
                     snapshot[@"presenterAvailable"] ?: @NO,
                 @"foregroundFlagWritten":
                     snapshot[@"foregroundFlagWritten"] ?: @NO,
-                @"contextCreated": snapshot[@"contextCreated"] ?: @NO,
                 @"snapshotCreated": snapshot[@"snapshotCreated"] ?: @NO,
-                @"contextSaveAttempted":
-                    snapshot[@"contextSaveAttempted"] ?: @NO,
-                @"contextSaveSucceeded":
-                    snapshot[@"contextSaveSucceeded"] ?: @NO,
                 @"applicationSuspendSaveAttempted":
                     snapshot[@"applicationSuspendSaveAttempted"] ?: @NO,
                 @"applicationSuspendSaveSucceeded":
@@ -1704,8 +1642,6 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
                     snapshot[@"handleSuspendSaveAttempted"] ?: @NO,
                 @"handleSuspendSaveSucceeded":
                     snapshot[@"handleSuspendSaveSucceeded"] ?: @NO,
-                @"contextSaveExceptionName":
-                    snapshot[@"contextSaveExceptionName"] ?: @"",
                 @"snapshotExceptionName":
                     snapshot[@"snapshotExceptionName"] ?: @"",
                 @"applicationSuspendSaveExceptionName":
@@ -1714,13 +1650,11 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
                     snapshot[@"handleSuspendSaveExceptionName"] ?: @"",
                 @"exceptionIsolationEnabled":
                     snapshot[@"exceptionIsolationEnabled"] ?: @NO,
-                @"saveMethodTypes": snapshot[@"saveMethodTypes"] ?: @"",
                 @"saveSuspendMethodTypes":
                     snapshot[@"saveSuspendMethodTypes"] ?: @"",
-                // The runtime method encoding only proves an object argument;
-                // it does not prove the private completion block's signature.
-                // Keep nil rather than guessing a callable block ABI.
-                @"completionOmittedByContract": @YES
+                // One snapshot per session per refresh; the context-keyed
+                // second save was removed in 440 (B25).
+                @"contextSaveRemoved": @YES
             }];
         }
     } @finally {

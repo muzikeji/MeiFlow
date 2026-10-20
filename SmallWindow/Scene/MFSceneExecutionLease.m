@@ -1,4 +1,5 @@
 #import "MFSceneExecutionLease.h"
+#import "Runtime/MFLiveObjects.h"
 
 #import "MFSceneTaskLifecycleBridge.h"
 
@@ -12,6 +13,7 @@
 @end
 
 @implementation MFSceneExecutionLease
+MF_LIVE_OBJECTS_TRACK(MFSceneExecutionLease)
 
 - (instancetype)initWithScene:(id)scene
                sceneIdentifier:(NSString *)sceneIdentifier

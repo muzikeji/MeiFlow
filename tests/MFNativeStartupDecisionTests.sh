@@ -13,5 +13,5 @@ end=source.index('\n- (void)appendEvent:',start)
 out.write_text((root/'tests/MFNativeStartupDecisionTests.m.in').read_text().replace('/* PRODUCTION */',source[start:end]))
 PY
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics \
-    "$TMP/test.m" -o "$TMP/test"
+    -I "$ROOT" "$TMP/test.m" -o "$TMP/test"
 "$TMP/test"

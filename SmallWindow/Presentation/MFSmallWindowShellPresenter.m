@@ -1,4 +1,5 @@
 #import "MFSmallWindowShellPresenter.h"
+#import "Runtime/MFLiveObjects.h"
 #import "MFOpenTimeline.h"
 #import "MFFullscreenHandoffCurtain.h"
 #import "MFWorkspaceVisualHandoff.h"
@@ -122,6 +123,7 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
 @end
 
 @implementation MFSmallWindowShellRootController
+MF_LIVE_OBJECTS_TRACK(MFSmallWindowShellRootController)
 
 - (void)viewWillTransitionToSize:(CGSize)size
        withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
@@ -368,6 +370,7 @@ static BOOL MFGestureRecognizerIsInActiveTransition(
 @end
 
 @implementation MFSmallWindowShellPresenter
+MF_LIVE_OBJECTS_TRACK(MFSmallWindowShellPresenter)
 
 - (BOOL)whiteBarOnRight {
     CGSize contentSize = self.contentCardView.bounds.size;
@@ -4680,6 +4683,7 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
     snapshot.hidden = YES;
     [self.contentCardView addSubview:snapshot];
     self.frozenSnapshotView = snapshot;
+    MFLiveSystemObjectTrack(snapshot, @"frozenSnapshotView");
     self.lastInteraction = @"client-snapshot-captured";
     [self emitInteractionEvent:@"client-snapshot-captured"
                        details:@{ @"reason": reason ?: @"unspecified" }];

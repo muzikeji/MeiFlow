@@ -1,4 +1,5 @@
 #import "MFSmallWindowWorker.h"
+#import "Runtime/MFLiveObjects.h"
 
 #import "MFIOS17SceneSessionProvider.h"
 #import "MFSmallWindowCoordinator.h"
@@ -24,6 +25,7 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 @implementation MFSmallWindowWorker
+MF_LIVE_OBJECTS_TRACK(MFSmallWindowWorker)
 
 - (instancetype)initWithBundleIdentifier:(NSString *)bundleIdentifier
                                   router:(MFSmallWindowRouter * _Nullable)router {

@@ -1,4 +1,5 @@
 #import "MFFullscreenShrinkTakeover.h"
+#import "Runtime/MFLiveObjects.h"
 #import "../../Runtime/MFVerboseLogging.h"
 
 #import <QuartzCore/QuartzCore.h>
@@ -70,6 +71,7 @@ static CGAffineTransform MFFullscreenShrinkTakeoverAffine(id<UICoordinateSpace> 
 @property (nonatomic, copy, nullable) void (^layoutHandler)(MFFullscreenShrinkTakeoverCanvas *canvas);
 @end
 @implementation MFFullscreenShrinkTakeoverCanvas
+MF_LIVE_OBJECTS_TRACK(MFFullscreenShrinkTakeoverCanvas)
 - (void)layoutSubviews {
     [super layoutSubviews];
     if (self.layoutHandler) self.layoutHandler(self);
@@ -178,6 +180,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     CGPoint _sourceSampleCenters[MFFullscreenShrinkTakeoverSourceSampleCount];
     CGFloat _sourceSampleWidths[MFFullscreenShrinkTakeoverSourceSampleCount];
 }
+MF_LIVE_OBJECTS_TRACK(MFFullscreenShrinkTakeover)
 
 + (instancetype)sharedTakeover {
     static MFFullscreenShrinkTakeover *takeover;
@@ -239,6 +242,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
 - (void)installBackdropFromSourceView:(UIView *)sourceView inCanvas:(UIView *)canvas {
     UIView *backdrop = [sourceView snapshotViewAfterScreenUpdates:NO];
     if (backdrop == nil) return;
+    MFLiveSystemObjectTrack(backdrop, @"takeoverBackdrop");
     backdrop.userInteractionEnabled = NO;
     self.backdropSourceToFixed = MFFullscreenShrinkTakeoverAffine(sourceView, sourceView.window.screen.fixedCoordinateSpace);
     self.backdropSourceBounds = sourceView.bounds;
@@ -344,6 +348,7 @@ static NSString *MFFullscreenShrinkTakeoverAncestry(UIView *source) {
     NSString *route = @"";
     UIView *cardRoot = MFFullscreenShrinkTakeoverCardRoot(sourceView, &route);
     UIView *snapshot = cardRoot == nil ? nil : [sourceView snapshotViewAfterScreenUpdates:NO];
+    MFLiveSystemObjectTrack(snapshot, @"takeoverSnapshot");
     MFPassThroughWindow *window = snapshot == nil ? nil : [self ensureWindow];
     if (window == nil) {
         NSLog(@"[MeiFlow] fullscreen-shrink-takeover stage=unavailable-v358 cardRoute=%@ snapshot=%d window=0 ancestry=%@",

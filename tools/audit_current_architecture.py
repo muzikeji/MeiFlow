@@ -52,7 +52,14 @@ def audit():
     slices=[service,*[service.parent/name for name in re.findall(r'^#include "([^"]+\.inc)"',service.read_text(),re.M)]]
     product_dirs={'SmallWindow','QuickReply','Barrage','Runtime','prefs','Diagnostics'}
     orphan=[p for p in paths if p.suffix in SOURCES and p.relative_to(ROOT).parts[0] in product_dirs and p not in closure]
+    main_units=sorted(targets['MeiFlow'])
+    main_inc=sorted(p for p in paths if p.suffix=='.inc' and p.relative_to(ROOT).parts[0] in {'SmallWindow','QuickReply','Runtime'})
+    log_texts=[p.read_text(errors='replace') for p in [*main_units,*main_inc]]
+    log_count=lambda pattern:sum(len(re.findall(pattern,text)) for text in log_texts)
     return {'targets':{k:len(v) for k,v in targets.items()},'uniqueCompileUnits':len(roots),
+        'mainDylibCompileUnitLines':sum(len(p.read_text(errors='replace').splitlines()) for p in main_units),
+        'mainDylibIncFiles':len(main_inc),
+        'mainDylibAlwaysOnNSLog':log_count(r'\bNSLog\('),'mainDylibVerboseLog':log_count(r'\bMFVerboseLog\('),
         'quotedIncludeClosureFiles':len(closure),'quotedIncludeClosureLines':sum(len(p.read_text(errors='replace').splitlines()) for p in closure),
         'unresolvedQuotedIncludes':unresolved,'serviceIncludes':len(slices)-1,
         'serviceAggregateLines':sum(len(p.read_text().splitlines()) for p in slices),
