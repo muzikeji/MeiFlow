@@ -51,11 +51,20 @@ int main(void){@autoreleasepool{
  w.context.coordinator.state=MFSmallWindowStateClosed;w.context.openTransaction.isInFlight=YES;w.context.openTransaction.deadline=[NSDate dateWithTimeIntervalSinceNow:5];[r reconcileCameraAccessScope];assert(published.count==1&&[published[0][@"role"]isEqual:@"opening"]);
  w.context.openTransaction.deadline=[NSDate dateWithTimeIntervalSinceNow:-1];[r reconcileCameraAccessScope];assert(published.count==0);
  w.context.coordinator.state=MFSmallWindowStateLightweight;w.context.presenter.liveDismissalStarted=YES;[r reconcileCameraAccessScope];assert(published.count==0);w.context.presenter.liveDismissalStarted=NO;
- r.sessionRegistry.record.workspaceFullRetained=YES;[r reconcileCameraAccessScope];assert(published.count==0);r.sessionRegistry.record.workspaceFullRetained=NO;
+ r.sessionRegistry.record.workspaceFullRetained=YES;[r reconcileCameraAccessScope];assert(published.count==0);
+ // 448 (B26): the shrink from a MeiFlow fullscreen keeps the retained record
+ // until the floating commit; while that open transaction is in flight the
+ // App is "opening" and must stay in the scope, because mediaserverd asks for
+ // background camera access the moment the App leaves the fullscreen layout.
+ w.context.coordinator.state=MFSmallWindowStateMini;w.context.openTransaction.isInFlight=YES;w.context.openTransaction.deadline=[NSDate dateWithTimeIntervalSinceNow:25];
+ [r reconcileCameraAccessScope];assert(published.count==1&&[published[0][@"role"]isEqual:@"opening"]&&[published[0][@"deadline"]isKindOfClass:NSDate.class]&&"a retained record with its shrink transaction in flight is opening");
+ w.context.openTransaction.deadline=[NSDate dateWithTimeIntervalSinceNow:-1];[r reconcileCameraAccessScope];assert(published.count==0&&"an expired shrink transaction grants nothing");
+ w.context.openTransaction.isInFlight=NO;w.context.openTransaction.deadline=nil;[r reconcileCameraAccessScope];assert(published.count==0&&"a retained record without a transaction stays out");
+ w.context.coordinator.state=MFSmallWindowStateLightweight;r.sessionRegistry.record.workspaceFullRetained=NO;
  r.switcherVisualOcclusionActive=YES;[r reconcileCameraAccessScope];assert(!enabled&&published.count==0);r.switcherVisualOcclusionActive=NO;
  lockState=2;[r reconcileCameraAccessScope];assert(!enabled&&published.count==0);lockState=1;
  feature=NO;[r reconcileCameraAccessScope];assert(!enabled&&published.count==0);
- puts("PASS production camera scope lifecycle: opening/visible, edge, closing, fullscreen, switcher, lock and feature disable");
+ puts("PASS production camera scope lifecycle: opening/visible, edge, closing, fullscreen (retained stays out unless its shrink transaction is in flight), switcher, lock and feature disable");
 }}
 ''')
 PY

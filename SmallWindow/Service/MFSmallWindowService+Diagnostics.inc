@@ -72,9 +72,16 @@
         MFSmallWindowSessionContext *c=root.workersByBundle[bundle].context;
         if(c.sceneDestructionInvalidated||c.presenter.liveDismissalStarted)continue;
         MFSmallWindowSessionRecord *record=[root.sessionRegistry recordForBundleIdentifier:bundle];
-        if(record.workspaceFullRetained)continue;
         MFSmallWindowState state=c.coordinator?c.coordinator.state:MFSmallWindowStateClosed;
         BOOL opening=c.openTransaction.isInFlight && [c.openTransaction.deadline timeIntervalSinceNow]>0;
+        // 448 (B26): a record retained by a MeiFlow fullscreen handoff stays out
+        // of the scope, except while its own open transaction (the shrink back
+        // into a small window) is in flight. The record keeps the retained flag
+        // until the floating commit, but mediaserverd asks for background camera
+        // access the moment the App leaves the fullscreen layout, before that
+        // commit; an empty list there stops the App's camera session for good
+        // (device, 2026-10-20: WeChat scan froze after fullscreen -> Mini).
+        if(record.workspaceFullRetained&&!opening)continue;
         NSString *role=nil;
         if(opening&&state!=MFSmallWindowStateClosing&&state!=MFSmallWindowStateEdgeHidden)role=@"opening";
         else if(!c.openTransaction.isInFlight&&c.activeHostRevealed)
