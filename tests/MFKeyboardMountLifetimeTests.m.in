@@ -13,14 +13,30 @@ static double MFSmallWindowScaleForDiagonalResize(BOOL left,MFSmallWindowInterac
 static NSMutableArray<dispatch_block_t> *timers;
 #define dispatch_after(t,q,b) ((void)(t),(void)(q),[timers addObject:[b copy]])
 @class UIPanGestureRecognizer;
+typedef NSUInteger UIViewAutoresizing;
 @interface UIView:NSObject
 @property CGPoint center;
 @property CGRect bounds;
 @property CGAffineTransform transform;
 @property(weak) UIView *superview;
+@property(weak) UIView *window;
+@property UIViewAutoresizing autoresizingMask;
+@property BOOL translatesAutoresizingMaskIntoConstraints;
+@property(strong) NSMutableArray<UIView *> *subviews;
 - (void)removeFromSuperview;
+- (void)insertSubview:(UIView *)view atIndex:(NSUInteger)index;
 - (void)removeGestureRecognizer:(UIPanGestureRecognizer*)g;
 @end
+typedef struct { int top; } MFSmallWindowInteractionRegions;
+@interface MFKeyboardCarrierWindow:UIView
+@property(weak) UIView *keyboardHostView;
+@property CGRect interactiveKeyboardFrame;
+@property MFSmallWindowInteractionRegions interactionRegions;
+@property BOOL hidden;
+@property(strong) id rootViewController;
+@end
+@implementation MFKeyboardCarrierWindow @end
+static NSString *MFKeyboardCarrierObjectToken(id object){return object?[NSString stringWithFormat:@"%p",object]:@"";}
 @interface UIPanGestureRecognizer:NSObject
 @property UIGestureRecognizerState state;
 @property(weak) UIView *view;
@@ -28,7 +44,9 @@ static NSMutableArray<dispatch_block_t> *timers;
 - (CGPoint)translationInView:(UIView*)v;
 @end
 @implementation UIView
-- (void)removeFromSuperview{self.superview=nil;}
+- (instancetype)init{self=[super init];if(self)_subviews=[NSMutableArray array];return self;}
+- (void)removeFromSuperview{[self.superview.subviews removeObject:self];self.superview=nil;}
+- (void)insertSubview:(UIView *)view atIndex:(NSUInteger)index{[view removeFromSuperview];[self.subviews insertObject:view atIndex:MIN(index,self.subviews.count)];view.superview=self;view.window=self.window?:self;}
 - (void)removeGestureRecognizer:(UIPanGestureRecognizer*)g{g.view=nil;}
 @end
 @implementation UIPanGestureRecognizer
@@ -45,7 +63,18 @@ static CGRect MFSmallWindowPhysicalRectForView(UIView*v,CGRect r){return CGRectM
 @interface Carrier:NSObject
 @property NSDictionary *externalizationState,*keyboardFrameState;
 @property UIView *candidateHostView;
-@property UIView *mountedHostView,*carrierViewportView,*carrierWindow;
+@property UIView *mountedHostView,*carrierViewportView;
+@property MFKeyboardCarrierWindow *carrierWindow;
+@property UIView *originalSuperview,*originalWindow;
+@property NSUInteger originalSubviewIndex;
+@property CGRect originalBounds,mountedNativeKeyboardFrame,mountedReportedKeyboardFrame;
+@property CGPoint originalCenter;
+@property CGAffineTransform originalTransform;
+@property UIViewAutoresizing originalAutoresizingMask;
+@property BOOL originalTranslatesAutoresizingMask,hierarchyMutationInProgress;
+@property double hostFitScale;
+@property(copy) NSString *mountedBundleIdentifier,*mountedSceneIdentifier;
+@property unsigned long long mountedGeneration;
 @property Controller *carrierRootController;
 @property UIView *topInteractionView,*bottomLeftResizeVerticalView,*bottomLeftResizeHorizontalView,*bottomRightResizeVerticalView,*bottomRightResizeHorizontalView;
 @property UIPanGestureRecognizer *bottomLeftResizeGesture,*bottomRightResizeGesture;
@@ -68,7 +97,36 @@ static CGRect MFSmallWindowPhysicalRectForView(UIView*v,CGRect r){return CGRectM
 @end
 static UIView* viewport(double x,double y){UIView*v=[UIView new];v.center=CGPointMake(x,y);v.bounds=CGRectMake(0,0,300,160);v.transform=CGAffineTransformIdentity;return v;}
 int main(int argc,const char**argv){@autoreleasepool{
- assert(argc==2);NSString*mode=@(argv[1]);timers=[NSMutableArray array];Carrier*c=[Carrier new];c.currentScale=1;c.mountedHostView=[UIView new];c.carrierViewportView=viewport(180,660);c.mountedHostView.superview=c.carrierViewportView;c.carrierRootController=[Controller new];c.carrierRootController.view=[UIView new];c.carrierWindow=[UIView new];
+ assert(argc==2);NSString*mode=@(argv[1]);timers=[NSMutableArray array];Carrier*c=[Carrier new];c.currentScale=1;c.mountedHostView=[UIView new];c.carrierViewportView=viewport(180,660);c.mountedHostView.superview=c.carrierViewportView;c.carrierRootController=[Controller new];c.carrierRootController.view=[UIView new];c.carrierWindow=[MFKeyboardCarrierWindow new];
+ if([mode isEqual:@"generation-keeps-host"]||[mode isEqual:@"window-change-clears-host"]){
+  // B28 (445): SpringBoard re-publishes the same window with a new generation after a
+  // transition; UIKit lays out nothing, so the carrier must keep the host it knows.
+  UIView *host=[UIView new];c.candidateHostView=host;c.keyboardFrameState=@{@"visible":@YES};
+  c.externalizationState=@{@"bundleIdentifier":@"A",@"sceneIdentifier":@"A-scene",@"generation":@1,@"active":@YES};
+  NSString *scene=[mode isEqual:@"generation-keeps-host"]?@"A-scene":@"B-scene";
+  [c handleExternalizationStateNotification:[NSNotification notificationWithName:@"state" object:nil userInfo:@{@"bundleIdentifier":@"A",@"sceneIdentifier":scene,@"generation":@2,@"active":@YES}]];
+  if([mode isEqual:@"generation-keeps-host"]){assert(c.candidateHostView==host&&"a new generation of the same window keeps the candidate host");assert(c.keyboardFrameState.count==0&&"the frame of the old generation is dropped");}
+  else{assert(c.candidateHostView==nil&&"another window clears the candidate host");}
+  puts("PASS keyboard mount lifetime: candidate host retention follows the window identity, not the generation");return 0;
+ }
+ if([mode hasPrefix:@"restore-"]){
+  UIView *keyboardWindow=[UIView new];UIView *original=[UIView new];[keyboardWindow insertSubview:original atIndex:0];
+  UIView *host=c.mountedHostView;UIView *sibling=[UIView new];[original insertSubview:sibling atIndex:0];
+  c.originalSuperview=original;c.originalWindow=keyboardWindow;c.originalSubviewIndex=1;c.originalBounds=CGRectMake(0,0,393,300);
+  c.originalCenter=CGPointMake(196,150);c.originalTransform=CGAffineTransformIdentity;c.carrierWindow=[MFKeyboardCarrierWindow new];
+  c.mountedBundleIdentifier=@"A";c.mountedSceneIdentifier=@"A-scene";c.mountedGeneration=1;
+  if([mode isEqual:@"restore-reclaimed-host"]){[host removeFromSuperview];[keyboardWindow insertSubview:host atIndex:0];}
+  [c restoreMountedHostForReason:@"test"];
+  assert(c.mountedHostView==nil&&c.carrierWindow==nil);
+  if([mode isEqual:@"restore-keeps-host"]){
+   assert(host.superview==original&&[original.subviews indexOfObject:host]==1&&"the host goes back to its original superview and index");
+   assert(c.candidateHostView==host&&"a restored host stays the candidate for the next mount");
+  }else{
+   assert(host.superview==keyboardWindow&&"a system-reclaimed host is left where UIKit put it");
+   assert(c.candidateHostView==nil);
+  }
+  puts("PASS keyboard mount lifetime: restore keeps a re-inserted host as the candidate and leaves a reclaimed host alone");return 0;
+ }
  BOOL custom=[mode hasSuffix:@"custom"];c.carrierGeometryUserAdjusted=custom;
  if([mode hasSuffix:@"stability"]){
   [c scheduleSystemReclaimStabilityResetForHost:c.mountedHostView];

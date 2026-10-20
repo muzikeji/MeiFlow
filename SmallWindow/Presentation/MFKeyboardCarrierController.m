@@ -767,9 +767,10 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         return;
     }
     NSDictionary<NSString *, id> *previous = self.externalizationState;
-    BOOL sameIdentity =
+    BOOL sameWindow =
         [previous[@"bundleIdentifier"] isEqual:state[@"bundleIdentifier"]] &&
-        [previous[@"sceneIdentifier"] isEqual:state[@"sceneIdentifier"]] &&
+        [previous[@"sceneIdentifier"] isEqual:state[@"sceneIdentifier"]];
+    BOOL sameIdentity = sameWindow &&
         [previous[@"generation"] isEqual:state[@"generation"]];
     self.externalizationState = [state copy];
     if (!sameIdentity || ![state[@"active"] boolValue]) {
@@ -778,7 +779,15 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         self.consecutiveSystemReclaimCount = 0;
     }
     if (!sameIdentity) {
+        // A frame belongs to one generation; the App republishes it (B28).
         self.keyboardFrameState = @{};
+    }
+    if (!sameWindow) {
+        // B28 (445): the same window under a new generation keeps the host the
+        // layout hooks already handed over; UIKit lays out nothing for a
+        // keyboard that just stayed up, so forgetting it here left the
+        // republished frame without a host and the self-heal collapsed the
+        // keyboard (device, 2026-10-20).
         self.candidateHostView = nil;
     }
     [self scheduleReconcileForReason:@"externalization-state"];
@@ -1818,7 +1827,9 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     self.mountedBundleIdentifier = @"";
     self.mountedSceneIdentifier = @"";
     self.mountedGeneration = 0;
-    self.candidateHostView = nil;
+    // B28 (445): a host handed back to its keyboard window is the next mount's
+    // candidate (weak); a host UIKit reclaimed is left to UIKit.
+    self.candidateHostView = restored ? hostView : nil;
     self.hostFitScale = 1.0;
     self.mountedNativeKeyboardFrame = CGRectZero;
     self.mountedReportedKeyboardFrame = CGRectZero;

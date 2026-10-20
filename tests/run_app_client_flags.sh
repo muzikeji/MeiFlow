@@ -29,7 +29,7 @@ assert apps_return < tweak.index(call) < tweak.index('[MFCameraAccessState regis
     'publishing must start first in the SpringBoard branch'
 ctor = tweak.index('%ctor {')
 app_read = tweak.index('MFAppClientFlagsRead(&flags)', ctor)
-assert tweak.index('MFShouldStartApplicationSceneClient(bundleIdentifier,bundlePathExtension,') < app_read < apps_return, \
+assert tweak.index('MFShouldStartApplicationSceneClientForBundle(bundleIdentifier,bundlePathExtension,') < app_read < apps_return, \
     'App clients read the published flags in their own branch'
 print('PASS App client flags are published first in SpringBoard and read in Apps')
 

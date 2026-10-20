@@ -14,7 +14,26 @@ int main(void){@autoreleasepool{
  assert(!MFShouldStartApplicationSceneClient(@"com.example.service",@"",YES));
  assert(!MFShouldStartApplicationSceneClient(@"com.example.app",@"app",NO));
  assert(!MFShouldStartApplicationSceneClient(@"",@"app",YES));
- puts("PASS UIKit App Scene client admission excluding Preferences/settings hook process, extensions and services");
+ // B27 (444/445): Apple UI services are .app bundles with UIKit (BluetoothUIService ran the
+ // keyboard client, InputUI got the keyboard hooks; device 2026-10-20). They live under
+ // /System/Library, carry SBAppTags "hidden", or have no CFBundleIcons; real Apple apps stay.
+ NSDictionary *icons=@{@"CFBundleIcons":@{@"CFBundlePrimaryIcon":@{}}};
+ NSDictionary *hidden=@{@"SBAppTags":@[@"hidden"],@"UIApplicationSceneManifest":@{}};
+ NSDictionary *camera=@{@"CFBundleIcons":@{@"CFBundlePrimaryIcon":@{}},@"SBAppTags":@[@"still-camera"]};
+ assert(!MFShouldStartApplicationSceneClientForBundle(@"com.apple.BluetoothUIService",@"app",YES,@"/System/Library/CoreServices/BluetoothUIService.app",@{}));
+ assert(!MFShouldStartApplicationSceneClientForBundle(@"com.apple.BluetoothUIService",@"app",YES,@"/Applications/BluetoothUIService.app",@{}) && "no icons: a UI service even under /Applications");
+ assert(!MFShouldStartApplicationSceneClientForBundle(@"com.apple.InputUI",@"app",YES,@"/Applications/InputUI.app",hidden) && "SBAppTags hidden: the keyboard UI service");
+ assert(!MFShouldStartApplicationSceneClientForBundle(@"com.apple.AAUIViewService",@"app",YES,@"/Applications/AAUIViewService.app",hidden));
+ assert(!MFShouldStartApplicationSceneClientForBundle(@"com.apple.AutomationModeUI",@"app",YES,@"/private/preboot/Cryptexes/OS/System/Library/PrivateFrameworks/AutomationMode.framework/AutomationModeUI.app",icons));
+ assert(MFShouldStartApplicationSceneClientForBundle(@"com.apple.camera",@"app",YES,@"/Applications/Camera.app",camera));
+ assert(MFShouldStartApplicationSceneClientForBundle(@"com.apple.mobilesafari",@"app",YES,@"/Applications/MobileSafari.app",icons));
+ assert(MFShouldStartApplicationSceneClientForBundle(@"com.apple.MobileSMS",@"app",YES,@"/Applications/MobileSMS.app",icons));
+ assert(MFShouldStartApplicationSceneClientForBundle(@"com.tencent.xin",@"app",YES,@"/private/var/containers/Bundle/Application/DCF89969/WeChat.app",icons));
+ assert(MFShouldStartApplicationSceneClientForBundle(@"com.example.HiddenTool",@"app",YES,@"/private/var/containers/Bundle/Application/1/HiddenTool.app",hidden) && "the plist rules are Apple-only");
+ assert(!MFShouldStartApplicationSceneClientForBundle(@"com.apple.Preferences",@"app",YES,@"/Applications/Preferences.app",icons));
+ assert(!MFShouldStartApplicationSceneClientForBundle(@"com.apple.camera",@"app",YES,nil,camera) && "an unknown bundle path admits no Apple bundle");
+ assert(!MFShouldStartApplicationSceneClientForBundle(@"com.apple.camera",@"app",YES,@"/Applications/Camera.app",nil) && "an unreadable Info.plist admits no Apple bundle");
+ puts("PASS UIKit App Scene client admission excluding Preferences/settings hook process, extensions, services and Apple UI-service bundles (path, hidden tag, no icons)");
 }}
 EOF
 cc -fobjc-arc -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT" "$MF_TMP/test.m" -o "$MF_TMP/test"

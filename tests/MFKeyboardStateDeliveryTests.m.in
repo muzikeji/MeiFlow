@@ -67,10 +67,19 @@ int main(int argc,const char**argv){@autoreleasepool{
    failures=100;signalState();pump(.50);assert(MFKeyboardClientExternalizationActive());
    failures=0;[center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];pump(.05);
   }else if([mode isEqual:@"bounded"]){
-   failures=100;for(NSUInteger i=0;i<3;i++)signalState();pump(.50);
-   assert(attempts-initial==4 && "concurrent refreshes must share one bounded retry cycle");
-   NSUInteger stopped=attempts;pump(.20);assert(attempts==stopped);
+   failures=100;for(NSUInteger i=0;i<3;i++)signalState();pump(.45);
+   assert(attempts-initial==4 && "concurrent refreshes must share one bounded fast cycle");
+   NSUInteger stopped=attempts;pump(.02);assert(attempts==stopped);
    failures=0;signalState();pump(.05);
+   assert(attempts==stopped+1 && "a fresh signal during the slow tail fetches at once");
+  }else if([mode isEqual:@"stall"]){
+   // B29 (444): SpringBoard's main run loop stalls longer than the fast budget
+   // (shrink / open hand-overs, device 2026-10-20). The state still arrives from
+   // the slow tail without any new signal.
+   failures=5;signalState();pump(.45);
+   assert(attempts-initial==4 && MFKeyboardClientExternalizationActive() && "the fast cycle alone is exhausted");
+   pump(1.60);
+   assert(attempts-initial==6 && "two slow-tail attempts ran, the second one succeeded");
   }else{
    failures=[mode isEqual:@"transient"]?1:0;signalState();pump(.30);
   }

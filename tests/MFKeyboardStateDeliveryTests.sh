@@ -15,5 +15,5 @@ if needle in s:
 out.write_text((r/'tests/MFKeyboardStateDeliveryTests.m.in').read_text().replace('/* ACTIVE_PREDICATE */',s[a:b]).replace('/* FOREGROUND_REGISTRATION */',registration))
 PY
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT" "$MF_TMP/test.m" -o "$MF_TMP/test"
-if [ "$#" -eq 0 ]; then set -- restart transient profile-busy bounded same-state foreground; fi
+if [ "$#" -eq 0 ]; then set -- restart transient profile-busy bounded stall same-state foreground; fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done

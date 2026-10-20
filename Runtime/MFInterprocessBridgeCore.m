@@ -129,6 +129,13 @@ static BOOL MFInterprocessKeyboardClientStarted;
 static BOOL MFBridgeKeyboardStateFetchScheduled;
 static NSUInteger const MFBridgeKeyboardStateMaximumFetchAttempts = 4;
 static NSTimeInterval const MFBridgeKeyboardStateFetchRetryInterval = 0.10;
+// B29 (444): SpringBoard answers the port from its main run loop, which a
+// shrink or open hand-over keeps busy longer than the fast budget. A slow tail
+// keeps asking; a fresh signal during the tail starts a new fast cycle at once.
+static const NSTimeInterval MFBridgeKeyboardStateSlowRetryIntervals[] = {0.5, 1.0, 2.0};
+static const NSUInteger MFBridgeKeyboardStateSlowRetryCount = 3;
+static NSUInteger MFBridgeKeyboardStateFetchCycle;
+static BOOL MFBridgeKeyboardStateFetchInSlowTail;
 
 NSNotificationName const MFInterprocessForegroundStateDidChangeNotification =
     MF_NS(MF_NOTIFICATION_FOREGROUND_STATE_CHANGED);
@@ -1090,21 +1097,34 @@ static BOOL MFBridgeFetchKeyboardStateForClient(void) {
     return YES;
 }
 
-static void MFBridgeAttemptKeyboardStateFetch(NSUInteger attempt) {
+static void MFBridgeAttemptKeyboardStateFetch(NSUInteger attempt, NSUInteger cycle) {
+    if (cycle != MFBridgeKeyboardStateFetchCycle) {
+        return;
+    }
     if (MFBridgeFetchKeyboardStateForClient()) {
         MFBridgeKeyboardStateFetchScheduled = NO;
+        MFBridgeKeyboardStateFetchInSlowTail = NO;
         return;
     }
-    if (attempt + 1 >= MFBridgeKeyboardStateMaximumFetchAttempts) {
+    NSUInteger next = attempt + 1;
+    NSTimeInterval delay;
+    if (next < MFBridgeKeyboardStateMaximumFetchAttempts) {
+        delay = MFBridgeKeyboardStateFetchRetryInterval;
+    } else if (next - MFBridgeKeyboardStateMaximumFetchAttempts <
+               MFBridgeKeyboardStateSlowRetryCount) {
+        delay = MFBridgeKeyboardStateSlowRetryIntervals[
+            next - MFBridgeKeyboardStateMaximumFetchAttempts];
+        MFBridgeKeyboardStateFetchInSlowTail = YES;
+    } else {
         MFBridgeKeyboardStateFetchScheduled = NO;
+        MFBridgeKeyboardStateFetchInSlowTail = NO;
         NSLog(@"[MeiFlow] bridge event=keyboard-state-fetch-exhausted attempts=%lu nextEventRequired=1",
-            (unsigned long)(attempt + 1));
+            (unsigned long)next);
         return;
     }
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-        (int64_t)(MFBridgeKeyboardStateFetchRetryInterval * NSEC_PER_SEC)),
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
         MFInterprocessKeyboardClientFetchQueue, ^{
-            MFBridgeAttemptKeyboardStateFetch(attempt + 1);
+            MFBridgeAttemptKeyboardStateFetch(next, cycle);
         });
 }
 
@@ -1622,9 +1642,15 @@ static void MFBridgeForegroundRefreshDarwinCallback(
 + (void)refreshKeyboardExternalizationStateForClient {
     if (MFInterprocessKeyboardClientFetchQueue == nil) return;
     dispatch_async(MFInterprocessKeyboardClientFetchQueue, ^{
-        if (MFBridgeKeyboardStateFetchScheduled) return;
+        if (MFBridgeKeyboardStateFetchScheduled &&
+            !MFBridgeKeyboardStateFetchInSlowTail) return;
+        // A fast cycle shares concurrent signals; a signal that lands in the
+        // slow tail means SpringBoard has new state now, so ask immediately and
+        // let the pending tail block find a retired cycle.
         MFBridgeKeyboardStateFetchScheduled = YES;
-        MFBridgeAttemptKeyboardStateFetch(0);
+        MFBridgeKeyboardStateFetchInSlowTail = NO;
+        MFBridgeKeyboardStateFetchCycle += 1;
+        MFBridgeAttemptKeyboardStateFetch(0, MFBridgeKeyboardStateFetchCycle);
     });
 }
 

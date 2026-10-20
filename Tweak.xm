@@ -36,8 +36,9 @@
 #import "SmallWindow/Interaction/MFNotificationBannerDismissal.h"
 
 static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
-    return MFShouldStartApplicationSceneClient(bundleIdentifier,
-        NSBundle.mainBundle.bundlePath.pathExtension,NSClassFromString(@"UIApplication") != Nil) &&
+    return MFShouldStartApplicationSceneClientForBundle(bundleIdentifier,
+        NSBundle.mainBundle.bundlePath.pathExtension,NSClassFromString(@"UIApplication") != Nil,
+        NSBundle.mainBundle.bundlePath,NSBundle.mainBundle.infoDictionary) &&
         ![bundleIdentifier hasPrefix:@"com.apple."];
 }
 
@@ -238,8 +239,9 @@ static void MFAppClientFlagsDidChange(__unused CFNotificationCenterRef center, _
                 %init(MFSettingsIconHooks);
                 return;
             }
-            if (MFShouldStartApplicationSceneClient(bundleIdentifier,bundlePathExtension,
-                    NSClassFromString(@"UIApplication") != Nil)) {
+            if (MFShouldStartApplicationSceneClientForBundle(bundleIdentifier,bundlePathExtension,
+                    NSClassFromString(@"UIApplication") != Nil,
+                    NSBundle.mainBundle.bundlePath,NSBundle.mainBundle.infoDictionary)) {
                 MFAppClientFlags flags = 0;
                 BOOL flagsPublished = MFAppClientFlagsRead(&flags);
                 [MFAppSceneStatePublisher start];

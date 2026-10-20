@@ -17,6 +17,10 @@ static NSUInteger MFKeyboardClientScreenReferenceLogCount;
 static NSUInteger MFKeyboardClientSceneReferenceLogCount;
 static NSUInteger MFKeyboardClientIntersectionLogCount;
 static BOOL MFKeyboardClientStarted;
+static NSNotification *MFKeyboardClientLastKeyboardNotification;
+static unsigned long long MFKeyboardClientLastPublishedGeneration;
+static BOOL MFKeyboardClientHasPublishedGeneration;
+static id MFKeyboardClientStateObserver;
 
 static id MFKeyboardClientObjectGetter(id object, NSString *selectorName) {
     if (object == nil || selectorName.length == 0) {
@@ -148,6 +152,48 @@ static void MFKeyboardClientPublishFrame(NSNotification *notification) {
         @"generation": state[@"generation"] ?: @0,
         @"capturedAt": [NSDate date]
     }];
+    MFKeyboardClientLastPublishedGeneration =
+        [state[@"generation"] unsignedLongLongValue];
+    MFKeyboardClientHasPublishedGeneration = YES;
+}
+
+// B28 (444): UIKit posts keyboard notifications only when the keyboard moves.
+// SpringBoard retires and re-publishes the externalization target with a new
+// generation around every window transition, and the carrier mounts again
+// only from a frame that carries the new generation. Keep the last keyboard
+// notification so a keyboard that simply stayed up is published again.
+static void MFKeyboardClientRememberKeyboardNotification(
+    NSNotification *notification) {
+    if (notification == nil) {
+        return;
+    }
+    MFKeyboardClientLastKeyboardNotification = [NSNotification
+        notificationWithName:notification.name
+                      object:nil
+                    userInfo:notification.userInfo];
+    MFKeyboardClientPublishFrame(notification);
+}
+
+static void MFKeyboardClientRepublishLastFrameForState(
+    NSDictionary<NSString *, id> *state) {
+    NSNotification *last = MFKeyboardClientLastKeyboardNotification;
+    if (![state isKindOfClass:NSDictionary.class] ||
+        ![state[@"active"] boolValue] ||
+        ![state[@"bundleIdentifier"] isEqualToString:
+            NSBundle.mainBundle.bundleIdentifier] ||
+        last == nil ||
+        [last.name isEqualToString:UIKeyboardWillHideNotification]) {
+        return;
+    }
+    unsigned long long generation =
+        [state[@"generation"] unsignedLongLongValue];
+    if (MFKeyboardClientHasPublishedGeneration &&
+        generation == MFKeyboardClientLastPublishedGeneration) {
+        return;
+    }
+    MFKeyboardClientPublishFrame(last);
+    NSLog(@"[MeiFlow] keyboard-client route=republish-frame generation=%llu previousGeneration=%llu identityLogged=0 contentCaptured=0",
+          generation, MFKeyboardClientLastPublishedGeneration);
 }
 
 static void MFKeyboardClientHandleDismissal(NSNotification *notification) {
@@ -231,25 +277,33 @@ static void MFKeyboardClientHandleDismissal(NSNotification *notification) {
         addObserverForName:UIKeyboardWillChangeFrameNotification
                     object:nil queue:NSOperationQueue.mainQueue
                 usingBlock:^(NSNotification *notification) {
-        MFKeyboardClientPublishFrame(notification);
+        MFKeyboardClientRememberKeyboardNotification(notification);
     }];
     MFKeyboardClientDidChangeFrameObserver = [center
         addObserverForName:UIKeyboardDidChangeFrameNotification
                     object:nil queue:NSOperationQueue.mainQueue
                 usingBlock:^(NSNotification *notification) {
-        MFKeyboardClientPublishFrame(notification);
+        MFKeyboardClientRememberKeyboardNotification(notification);
     }];
     MFKeyboardClientDidShowObserver = [center
         addObserverForName:UIKeyboardDidShowNotification
                     object:nil queue:NSOperationQueue.mainQueue
                 usingBlock:^(NSNotification *notification) {
-        MFKeyboardClientPublishFrame(notification);
+        MFKeyboardClientRememberKeyboardNotification(notification);
     }];
     MFKeyboardClientHideObserver = [center
         addObserverForName:UIKeyboardWillHideNotification
                     object:nil queue:NSOperationQueue.mainQueue
                 usingBlock:^(NSNotification *notification) {
-        MFKeyboardClientPublishFrame(notification);
+        MFKeyboardClientRememberKeyboardNotification(notification);
+    }];
+    // B28 (444): a re-published active target needs the current keyboard frame
+    // under its new generation even though UIKit posts nothing.
+    MFKeyboardClientStateObserver = [center
+        addObserverForName:MFKeyboardExternalizationStateDidChangeNotification
+                    object:nil queue:NSOperationQueue.mainQueue
+                usingBlock:^(NSNotification *notification) {
+        MFKeyboardClientRepublishLastFrameForState(notification.userInfo);
     }];
     MFKeyboardClientDismissObserver = [center
         addObserverForName:MFKeyboardDismissalRequestedNotification
