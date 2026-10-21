@@ -18,6 +18,7 @@ if marker in service:
  b=service.index('\n}\n',direct)+3
  helper=service[a:b]
 head=r'''#import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #include <assert.h>
 static NSMutableArray *events;
 @protocol MFQuickSessionDockHosting @end
@@ -62,12 +63,22 @@ if helper:
 @end
 @interface AuditService:NSObject
 @property(nonatomic,strong) MFSmallWindowWorker *workerComponent;
+@property(nonatomic,strong) NSMutableDictionary *workersByBundle;
 @end
+MF_ROUTER_STATE_STUB(AuditService)
+@interface Facade:NSObject
+@property(nonatomic,strong) MFSmallWindowWorker *workerComponent;
+@end
+@implementation Facade @end
 @implementation MFSmallWindowWorkerExecution
 - (BOOL)replacePresenter:(id)p inContext:(id)c reason:(id)r {(void)p;(void)c;(void)r;return NO;}
 @end
 @implementation MFSmallWindowWorker
-- (BOOL)replacePresenter:(id)p inContext:(id)c reason:(id)r {(void)p;(void)c;(void)r;return NO;}
+// The Worker's execution owns the Dock binding (MFSmallWindowWorkerExecution);
+// here it only records that the root façade handed the binding to it.
+- (BOOL)replacePresenter:(id)p inContext:(MFSmallWindowSessionContext *)c reason:(id)r {
+ (void)r; if (self.context != c) return NO; if (c.presenter == p) return YES; [events addObject:@"worker-replace"]; c.presenter = p; return YES;
+}
 @end
 @implementation AuditService
 '''+helper+'\n@end\n'
@@ -78,14 +89,20 @@ body+=r'''int main(void) { @autoreleasepool {
 '''
 if helper:
  body+=r'''AuditService *service=[AuditService new];MFSmallWindowShellPresenter *second=[MFSmallWindowShellPresenter new];
+ MFSmallWindowWorker *owner=[MFSmallWindowWorker new];owner.context=c;Facade *facade=[Facade new];facade.workerComponent=owner;
+ service.workersByBundle=[@{@"test.platform":facade,@"test.no-dock":facade} mutableCopy];
+ // The root façade (no workerComponent) binds through the Worker that owns the Context.
  [service replacePresenter:second inContext:c];
- assert(([events isEqual:@[@"lookup",@"start",@"detach",@"attach"]]));assert(c.presenter==second);
+ assert(([events isEqual:@[@"worker-replace"]]));assert(c.presenter==second);
  [events removeAllObjects];[service replacePresenter:second inContext:c];assert(events.count==0);
- [service replacePresenter:nil inContext:c];assert(([events isEqual:@[@"lookup",@"start",@"detach"]]));assert(c.presenter==nil);
- [events removeAllObjects];c.bundleIdentifier=@"test.no-dock";[service replacePresenter:first inContext:c];assert(events.count==0);assert(c.presenter==first);
+ [service replacePresenter:nil inContext:c];assert(([events isEqual:@[@"worker-replace"]]));assert(c.presenter==nil);
+ [events removeAllObjects];c.bundleIdentifier=@"test.no-dock";[service replacePresenter:first inContext:c];assert(([events isEqual:@[@"worker-replace"]]));assert(c.presenter==first);
+ // A Context without a registered Worker is left alone.
+ [events removeAllObjects];MFSmallWindowSessionContext *orphan=[MFSmallWindowSessionContext new];orphan.bundleIdentifier=@"test.orphan";
+ [service replacePresenter:second inContext:orphan];assert(events.count==0);assert(orphan.presenter==nil);
 '''
 body+='puts("MFSmallWindowDockHostingTests passed");return 0;} }\n'
 Path(sys.argv[2]).write_text(body)
 PY
-cc -fobjc-arc -Wall -Wextra -Werror -framework Foundation "$MF_TEST_TMP/test.m" -o "$MF_TEST_TMP/test"
+cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -Wall -Wextra -Werror -framework Foundation "$MF_TEST_TMP/test.m" -o "$MF_TEST_TMP/test"
 "$MF_TEST_TMP/test"

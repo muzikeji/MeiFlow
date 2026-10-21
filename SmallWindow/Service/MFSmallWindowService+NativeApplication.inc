@@ -2,8 +2,8 @@
     if (!NSThread.isMainThread || ![metadata[@"source"] isEqual:@"com.apple.springboard"]) return;
     NSString *bundle=[metadata[@"target"] isKindOfClass:NSString.class] ? metadata[@"target"] : nil;
     MFSmallWindowService *root=self.routerMode?self:self.router;
-    if (!bundle.length || !root.started || MFResolveSystemLockState(NULL)!=MFSystemLockStateResolutionUnlocked) return;
-    MFSmallWindowService *worker=root.workersByBundle[bundle];
+    if (!bundle.length || !root.routingComponent.started || MFResolveSystemLockState(NULL)!=MFSystemLockStateResolutionUnlocked) return;
+    MFSmallWindowService *worker=[root.routingComponent serviceFacadeForBundleIdentifier:bundle];
     MFSmallWindowSessionContext *context=worker.context;
     MFWorkspaceHandoffTransaction *handoff=context.activeWorkspaceHandoff;
     if (handoff==nil || handoff.generation!=context.workspaceHandoffGeneration ||
@@ -16,7 +16,7 @@
 
 - (BOOL)acceptsNativeApplicationSource:(NSString *)source target:(NSString *)target {
     MFSmallWindowService *root=self.routerMode?self:self.router;
-    return NSThread.isMainThread&&root.started&&source.length&&target.length&&
+    return NSThread.isMainThread&&root.routingComponent.started&&source.length&&target.length&&
         MFSmallWindowPreferenceBool(@"SmallWindowEnabled",YES)&&
         MFResolveSystemLockState(NULL)==MFSystemLockStateResolutionUnlocked&&
         MFSmallWindowInstalledApplicationForBundleIdentifier(target)!=nil;
@@ -30,13 +30,13 @@
 
 - (void)cancelExternalApplicationRequestIdentifier:(NSString *)identifier {
     MFSmallWindowService *root=self.routerMode?self:self.router;
-    if(![root.activeNotificationOutcome.snapshot[@"source"]isEqual:@"external-application"]||
-       ![root.activeNotificationOutcome.requestIdentifier isEqual:identifier])return;
-    MFSmallWindowService *worker=root.workersByBundle[root.activeNotificationOutcome.bundleIdentifier];
+    if(![root.routingComponent.activeNotificationOutcome.snapshot[@"source"]isEqual:@"external-application"]||
+       ![root.routingComponent.activeNotificationOutcome.requestIdentifier isEqual:identifier])return;
+    MFSmallWindowService *worker=[root.routingComponent serviceFacadeForBundleIdentifier:root.routingComponent.activeNotificationOutcome.bundleIdentifier];
     MFSmallWindowSessionContext *context=worker.context;
     BOOL ownsOpening=[context.notificationRequestIdentifier isEqual:identifier];
     [root finishNotificationRequestWithIdentifier:identifier reason:@"native-request-cancelled" superseded:YES];
-    if(ownsOpening&&root.workersByBundle[context.bundleIdentifier]==worker&&worker.context==context)
+    if(ownsOpening&&[root.routingComponent serviceFacadeForBundleIdentifier:context.bundleIdentifier]==worker&&worker.context==context)
         [root requestCloseWorker:worker reason:@"native-open-cancelled"];
 }
 
@@ -44,7 +44,7 @@
     if(!NSThread.isMainThread)return @[];
     MFSmallWindowService *root=self.routerMode?self:self.router;
     NSMutableArray *states=[NSMutableArray new];
-    NSString *light=root.sessionRegistry.interactiveRecord.bundleIdentifier;
+    NSString *light=root.routingComponent.sessionRegistry.interactiveRecord.bundleIdentifier;
     NSDictionary *lightState=[root nativeRoutingStateForBundleIdentifier:light];
     if(lightState)[states addObject:lightState];
     NSString *frontmost=nil;
@@ -59,8 +59,8 @@
 - (NSDictionary *)nativeRoutingStateForBundleIdentifier:(NSString *)bundle {
     if(!NSThread.isMainThread||!bundle.length)return nil;
     MFSmallWindowService *root=self.routerMode?self:self.router;
-    MFSmallWindowService *worker=root.workersByBundle[bundle];
-    MFSmallWindowSessionRecord *record=[root.sessionRegistry recordForBundleIdentifier:bundle];
+    MFSmallWindowService *worker=[root.routingComponent serviceFacadeForBundleIdentifier:bundle];
+    MFSmallWindowSessionRecord *record=[root.routingComponent.sessionRegistry recordForBundleIdentifier:bundle];
     MFSmallWindowSessionContext *context=worker.context;
     id scene=nil,handle=nil,process=nil;
     NSString *role=nil,*contextIdentifier=@"";
@@ -83,7 +83,7 @@
     if(!role||!scene||!handle||!process)return nil;
     BOOL userActionVisible=([role isEqual:@"lightweight"]||[role isEqual:@"mini"])&&
         context.presenter.hostRevealed&&context.presenter.inputContractSatisfied&&
-        !context.presenter.systemSwitcherVisuallyOccluded&&!root.switcherVisualOcclusionActive&&
+        !context.presenter.systemSwitcherVisuallyOccluded&&!root.routingComponent.switcherVisualOcclusionActive&&
         MFResolveSystemLockState(NULL)==MFSystemLockStateResolutionUnlocked&&
         !MFSystemOverlayOccludesStablePresentations(NULL);
     return @{@"bundle":bundle,@"role":role,@"context":contextIdentifier ?: @"",
@@ -123,5 +123,5 @@
     if(!identityResult.valid)return;
     if(state[@"pid"]&&![current[@"pid"]isEqual:state[@"pid"]])return;
     MFSmallWindowService *root=self.routerMode?self:self.router;
-    [root requestCloseWorker:root.workersByBundle[state[@"bundle"]] reason:@"native-return-to-source"];
+    [root requestCloseWorker:[root.routingComponent serviceFacadeForBundleIdentifier:state[@"bundle"]] reason:@"native-return-to-source"];
 }

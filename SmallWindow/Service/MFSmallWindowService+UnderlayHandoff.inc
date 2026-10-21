@@ -855,8 +855,8 @@
                   NSDictionary<NSString *, id> *details))completion {
     MFSmallWindowSessionContext *context = self.context;
     MFSmallWindowService *root = self.routerMode ? self : self.router;
-    if (root.pendingLauncherIntent != nil || root.pendingRoleRequest != nil ||
-        root.pendingOpenRequests.count > 0 || root.pendingCloseRequests.count > 0) {
+    if (root.routingComponent.pendingLauncherIntent != nil || root.routingComponent.pendingRoleRequest != nil ||
+        root.routingComponent.pendingOpenRequests.count > 0 || root.routingComponent.pendingCloseRequests.count > 0) {
         if (completion != nil) {
             completion(NO, @{
                 @"route": @"preserve-newer-window-intent",

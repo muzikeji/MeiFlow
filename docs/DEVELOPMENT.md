@@ -1,6 +1,6 @@
 # MeiFlow 开发计划
 
-更新：2026-10-19，基线 `0.8.8-436`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 2026-10-15、2026-10-16 与 [2026-10-19 审查](AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md) 的发现（下表“来源”里的 D / R / B / F 编号沿用 2026-10-19 审查，与 2026-10-16 审查编号连续）。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
+更新：2026-10-21，基线 `1.0.4-001`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 2026-10-15、2026-10-16、2026-10-19 与 [2026-10-21 审查](AUDIT-2026-10-21-ARCHITECTURE-REVIEW.md) 的发现（下表“来源”里的 D / R / B / F 编号沿用 2026-10-21 审查，与此前各轮连续；2026-10-19 审查原文 `git show ae701c7:docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md`）。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
 
 ## 当前状态
 
@@ -11,6 +11,7 @@
 - 403：402 的代码 + 文档按代码重写 + 失效测试清理 + 版本号；完整 `tests/run.sh` 在 403 上通过（也是 402 代码首次完整通过）。
 - 404–409：审查后的阶段 A 清理与 B1、B2、B11、B12、B14 修复，每包完整离线通过；409 包已由用户确认功能验收通过（见下节）。
 - 436：2026-10-19 完整 `tests/run.sh` 通过（4 分 22 秒）。同日架构审查没有发现新的运行缺陷：文档漂移 9 处（M12–M20）已改正，`MFPlatformABIRegistryBindingTests.sh` 未被 `run.sh` 调用（F6）已补进；新增结构 / 重复 / 业务项见下表与审查 §6–§8。
+- 437–464、1.0.1–1.0.4（2026-10-19 至 10-21）：B23–B35 全部改完并上机（相机名单停顿沿用、微信启动期枚举、SpringBoard 按窗泄漏、扫一扫冻结、键盘三项、黑名单头像、横屏满高、四类窗口锁竖屏）；1.0.1 为上线版，1.0.2 适配 iOS 16.0.2（两台真机按清单验收通过），1.0.3 内置使用说明，1.0.4 “双击窗外关闭小窗”。2026-10-21 架构审查：文档头部与数字漂移 12 处（M21–M32）已改正；新增 D19（Router 迁移停在半路）、D20（组合根在 `Lifecycle.inc start`）、D21（`MFLiveObjects.h` 的 20 条边）、D22、R28–R29、B36–B37、F7–F9，见下表；审查阶段 1 第 1 项（D19 第一步：切片经 `routingComponent` 读写 Router 状态，删转发器 / FacadeLookup / 空 setter / 回退段）同日在工作树完成、未出包，见待办表的已做行。
 
 ## 审查后已提交（404 起）
 
@@ -101,6 +102,8 @@
 | P0（已修，448，真机验收通过） | 微信扫一扫在全屏下滑缩 Mini 后冻结（B26）。根因是全屏保留记录在缩回小窗的打开事务期间被排除在相机名单外，而 mediaserverd 在 App 离开全屏布局那一刻（浮窗提交前 50 ms）就问后台相机权限，空名单让它停掉会话且不再重评；448 让进行中的打开事务按“打开中”授权。真机（2026-10-20 12:25）：B 场景预览继续动；持久化日志里 mediaserverd 在同一布局切换点判为 `Foregrounded`、会话不停（见 448 行） | 审查 B26 | 448 装机复测通过 |
 | P1（部分完成） | 真机验收 437 与 439（2026-10-19）。439 通过：微信冷启动 `first-attempt-deferred reason=process-launching`，枚举在 App 变为活跃后 1.8 秒才由 `unread-count-change` 触发并完成（did-become-active 在探针启动前已发生，所以没有该原因的刷新；启动期没有枚举）。437 的 live 路线通过：微信小窗内扫一扫启动时 `camera-access-check … generation=35 ownerAlive=1 allowed=1 route=live`，交接期间没有 `no-reply`；`route=cached` 只在 SpringBoard 主线程停顿时出现，本次没有停顿，未能触发，留作日常观察项 | 审查 B23、B24 | 437：某次交接出现 `route=cached allowed=1`，或连续一周 mediaserverd 没有 `route=no-reply allowed=0` |
 | P2 | 阶段 1 机械去重（零行为变化）：`Runtime/MFPrivateABI.h` 替换 20 份类型校验取值函数与 10 份 `MSHookMessageEx` 声明；平台名映射、前台 Scene 枚举、锁屏 Darwin 观察、三平台 bundle 字面量各收一处；删 `replacePresenterDirect:` 回退段；去掉弹幕 App 端二次截断 | 审查 D17、R22–R26、F5、R17 | 完整离线测试；弹幕 / 通知下拉 / Dock / 全屏缩 Mini 四项回归 |
+| P2（已做，2026-10-21，工作树，未出包） | 审查 D19 第一步（零行为变化）：21 个 `.inc` 与 `MFSmallWindowService.m` 本体里对根状态的 734 处访问改写为 `self.routingComponent.<name>`（四个过渡字段用 Router 的名字 `transition*`），worker 外观按 bundle 经 Router 的 `serviceFacadeForBundleIdentifier:` / `serviceFacadeWorkersSnapshot` / 新增的 `detachWorkerForBundleIdentifier:` 查找；删除 120 个转发访问器、`MFSmallWindowFacadeLookup`（`Makefile` 同步）、5 个空 setter（F8）；`replacePresenterDirect:` 的回退段（F5）改为经拥有该 Context 的 Worker 执行（根外观在 `beginExternalPresenterTakeoverForWorker:` 与 `invalidateWorkerForDestroyedScene:` 里确实走到这条路，原审查“不可达”的判断有误，所以不是删除而是改由 WorkerExecution 一处实现）；`workersByBundle` 不再每次访问新建对象（F7）。测试：新增共用夹具 `tests/fixtures/MFSmallWindowRouterStateStub.h`（`MF_ROUTER_STATE_STUB(类名)` 给夹具的 Service 桩挂 category：`routingComponent`、Router 查找方法、四个 `transition*` 别名，全部经 KVC 读夹具自己的属性），23 个切片夹具各加一行与 `-I tests/fixtures`；10 个源码守卫改钉新写法；`MFSmallWindowRouterWorkerSourceTests` 改为禁止转发器 / FacadeLookup 回归；`MFSmallWindowDockHostingTests` 改为验证根外观把绑定交给 Worker；`MFQuickReplyIntegrationSourceTests` 的 Dock 顺序改钉 `MFSmallWindowWorkerExecution.m`。Theos 构建通过；完整 `tests/run.sh` 结果见 BASELINE | 2026-10-21 审查 D19、F5、F7–F8 | 下次装机：Mini ↔ 轻量、全屏 ↔ 浮窗、普通关闭、锁屏恢复、外部 App 接管四条路径与 1.0.4-001 一致 |
+| P2 | 审查 D21 / D22 / F9：`MFLiveObjects` 改为 `.m` + 受详细日志门控的宏（去掉 SmallWindow → Runtime 20 条边）；`MFInterprocessKeyboardServerIdentifier` 改名为端口会话标识；`MFSmallWindowService.m` 删重复 import；`tools/audit_coupling.py` 改按对计数 | 2026-10-21 审查 | `audit_coupling.py --edges` 不再含 `MFLiveObjects.h`；关窗日志与根报告的存活计数在详细日志打开时仍可用 |
 | P2 | 测试改造：96 个“先切源码文本再编译”的测试改为链接真实编译单元；94 个文本检查只留“禁止回退”护栏；测试名与 reason 去掉候选号 | 审查 §10 阶段 4、D11 | 每个测试标注层级；`tools/audit_tests.py` 的 `slices` 逐包下降；`run.sh` 覆盖全部保留脚本 |
 | P2 | Router `detachWorker:` 在 Router 先释放时的引用环；retained map 带身份的 take / remove 接口 | 2026-09-23 ARCH353 审查 A05 / A06（`git show 7f9e8e8:docs/AUDIT-2026-09-23-ARCH353.md`） | Router 先释放、同 bundle 重注册、迟到 close、WorkspaceFull retained 均有用例 |
 | P3 | `MFPlatformQuickReplyRuntime` 按平台拆成 QQ / 抖音两个适配器（共享 live 发布 434 已完成） | 审查 D6 | QQ / 抖音 Dock、通知下拉、弹幕点按、未读回归 |
@@ -113,6 +116,9 @@
 | P4 | Full → Mini 过渡对象化（一个对象拥有 InteractiveShrink / Takeover / Continuation / Curtain 的单次生命周期） | 审查 D9 | 全屏 ↔ 浮窗验收矩阵不回归 |
 | P4 | Runtime IPC handler 注册 + `MFRuntimeServer`；单一 Workspace hook 多处订阅；统一 hook 安装与签名校验 | 审查 D4、R5、R2 | 消息域互不引用静态状态 |
 | P5 | 产品细项：B19 两个无界面的弹幕键（加进弹幕样式页或改常量）；B21 第三个 App 退掉旧 Mini 的提示或“最近”槽位；B22 微信假名密钥迁到容器文件（keyID 不变，迁移时读旧 defaults 一次）；偏好读取合并为一个 `MFPreferences` | 审查 B19、B21、B22、D18 | 按产品意见逐项验收 |
+| P3 | 审查 D20：`Lifecycle.inc start` 拆为 `MFSmallWindowComposition`（接线）+ worker 的“横屏宿主回桌面即关窗”策略 + Full → Mini 过渡对象的第一块（fullscreenShrinkProgress 块）；QuickReply 的 253 条常开 `NSLog` 按 433 的规则再收一次 | 2026-10-21 审查 D20、§3 | 完整离线测试；全屏 ↔ 浮窗、回桌面关窗回归；日志行数对比 |
+| P5 | 审查 B36 / B37 与 R28 / R29：Dock 与通知的激活期限合一（6 秒常量，放 `MFQuickReplyLimits.h`）；相机名单 plist 只在详细日志时写；锁屏观察收为一处（Launcher 不再每次锁屏变化 `reloadPreferences` 两遍）；通知对象图遍历收为一个遍历器 | 2026-10-21 审查 | 完整离线测试；Dock 点头像进会话、下拉进会话、锁屏后小熊猫回归 |
+| P5 | 文档结构（审查 M30）：本表“审查后已提交”里 404 至 1.0.4 的逐包行（约 110 KB，占本文件 85%）整体搬到 `docs/HISTORY.md`，本文件只留当前状态 / 待办 / 不做；需产品决定 | 2026-10-21 审查 §10 阶段 0 | 审查、PITFALLS、BASELINE 的引用全部可达；`MFUserGuideSourceTests` 等读文档的脚本通过 |
 | P5 | Dock 空态：同步中 / 暂不支持此版本 / 无会话 / 全部已隐藏 / 同步超时；App → SpringBoard 的能力上报 | 2026-10-12 规划 | 用户提示与实际状态一致 |
 | P5 | 设置页状态卡（版本、系统支持、各平台连接 / 适配状态） | 2026-10-12 规划 | 失败时显示“状态不可用”，不阻塞设置页 |
 

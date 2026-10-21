@@ -1779,27 +1779,27 @@ done
 # finish a router only when this takeover itself acquired the exact bundle lock.
 assert_method_sequence "$MF_SERVICE_SOURCE" \
     "beginExternalPresenterTakeoverForWorker:" \
-    "BOOL routerWasIdle = !self.routerTransitionInFlight;" \
-    "BOOL preemptsSameBundleRouter = self.routerTransitionInFlight" \
+    "BOOL routerWasIdle = !self.routingComponent.transitionInFlight;" \
+    "BOOL preemptsSameBundleRouter = self.routingComponent.transitionInFlight" \
     "NSUInteger ownedRouterGeneration = 0;" \
     "if (routerWasIdle || preemptsSameBundleRouter) {" \
-    "self.routerTransitionBundleIdentifier = bundleIdentifier;" \
-    "self.routerTransitionGeneration += 1;" \
-    "self.routerTransitionRequiresGeneration = YES;" \
-    "ownedRouterGeneration = self.routerTransitionGeneration;" \
+    "self.routingComponent.transitionBundleIdentifier = bundleIdentifier;" \
+    "self.routingComponent.transitionGeneration += 1;" \
+    "self.routingComponent.transitionRequiresGeneration = YES;" \
+    "ownedRouterGeneration = self.routingComponent.transitionGeneration;" \
     "record.transitionInFlight = YES;" \
     "An external takeover must not overwrite another bundle's router owner"
 assert_method_sequence "$MF_SERVICE_SOURCE" \
     "beginExternalPresenterTakeoverForWorker:" \
-    "[self.sessionRegistry removeRecord:record" \
+    "[self.routingComponent.sessionRegistry removeRecord:record" \
     "record.coordinator = nil;" \
     "record.presenter = nil;" \
-    "[self.workersByBundle removeObjectForKey:bundleIdentifier];" \
+    "[self.routingComponent detachWorkerForBundleIdentifier:bundleIdentifier];" \
     "External takeover must terminally sever Registry coordinator/presenter ownership"
 assert_method_sequence "$MF_SERVICE_SOURCE" \
     "beginExternalPresenterTakeoverForWorker:" \
-    "[self.sessionRegistry removeRecord:record" \
-    "[self.workersByBundle removeObjectForKey:bundleIdentifier];" \
+    "[self.routingComponent.sessionRegistry removeRecord:record" \
+    "[self.routingComponent detachWorkerForBundleIdentifier:bundleIdentifier];" \
     '@"external-prioritized-presenter-takeover-detached"' \
     "if (ownedRouterGeneration > 0 &&" \
     "External takeover must remove its record and worker before terminal delivery"
@@ -1807,16 +1807,16 @@ assert_method_sequence "$MF_SERVICE_SOURCE" \
     "beginExternalPresenterTakeoverForWorker:" \
     '@"external-prioritized-presenter-takeover-detached"' \
     "if (ownedRouterGeneration > 0 &&" \
-    "self.routerTransitionGeneration == ownedRouterGeneration)" \
+    "self.routingComponent.transitionGeneration == ownedRouterGeneration)" \
     "expectedGeneration:" \
     "External takeover may release only its exact router generation"
 assert_method_contains "$MF_SERVICE_SOURCE" \
     "beginExternalPresenterTakeoverForWorker:" \
-    "[self.routerTransitionBundleIdentifier isEqualToString:" \
+    "[self.routingComponent.transitionBundleIdentifier isEqualToString:" \
     "External takeover may finish only its exact router bundle"
 assert_method_excludes "$MF_SERVICE_SOURCE" \
     "beginExternalPresenterTakeoverForWorker:" \
-    "self.routerTransitionBundleIdentifier ?: bundleIdentifier" \
+    "self.routingComponent.transitionBundleIdentifier ?: bundleIdentifier" \
     "External takeover must not fall back to another bundle's router owner"
 
 # Close binds Scene, Handle and process once before the private system

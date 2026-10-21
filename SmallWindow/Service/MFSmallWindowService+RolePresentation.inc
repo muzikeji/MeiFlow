@@ -20,7 +20,7 @@
         return NO;
     }
     MFSmallWindowSessionRecord *record =
-        [self.router.sessionRegistry recordForBundleIdentifier:
+        [self.router.routingComponent.sessionRegistry recordForBundleIdentifier:
             context.bundleIdentifier];
     MFSmallWindowWorker *registeredWorker =
         [self.router.routerComponent workerForBundleIdentifier:

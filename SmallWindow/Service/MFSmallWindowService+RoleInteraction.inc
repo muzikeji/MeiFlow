@@ -1,10 +1,10 @@
 // Environmental admission is separate from exact Scene/lease integrity.
 // System UI can make a valid window temporarily non-interactive.
 - (BOOL)hasPendingSceneDestructionCleanup {
-    for (MFSmallWindowService *worker in self.workersByBundle.allValues) {
+    for (MFSmallWindowService *worker in self.routingComponent.serviceFacadeWorkersSnapshot) {
         if (!worker.context.sceneDestructionInvalidated ||
             !worker.context.transitionInFlight) continue;
-        MFSmallWindowSessionRecord *record = [self.sessionRegistry
+        MFSmallWindowSessionRecord *record = [self.routingComponent.sessionRegistry
             recordForBundleIdentifier:worker.context.bundleIdentifier];
         if (record.sessionContext == worker.context && record.transitionInFlight) return YES;
     }
@@ -12,15 +12,15 @@
 }
 
 - (NSString *)floatingIntentDeferralReason {
-    if (self.routerTransitionInFlight) return @"router-transition";
+    if (self.routingComponent.transitionInFlight) return @"router-transition";
     if ([self hasPendingSceneDestructionCleanup]) return @"scene-destruction-cleanup";
     return [self floatingEnvironmentDeferralReason];
 }
 
 - (NSString *)floatingEnvironmentDeferralReason {
-    if (self.lockStateRecoveryInFlight || self.lockStateRecoveryWitnessArmed)
+    if (self.routingComponent.lockStateRecoveryInFlight || self.routingComponent.lockStateRecoveryWitnessArmed)
         return @"lock-recovery";
-    if (self.switcherVisualOcclusionActive) return @"app-switcher";
+    if (self.routingComponent.switcherVisualOcclusionActive) return @"app-switcher";
     if (MFResolveSystemLockState(NULL) != MFSystemLockStateResolutionUnlocked)
         return @"system-locked-or-unresolved";
     if (MFSystemOverlayOccludesStablePresentations(NULL)) return @"system-overlay";
@@ -28,17 +28,17 @@
 }
 
 - (void)schedulePendingFloatingIntentDrain {
-    if (!self.routerMode || (self.pendingRoleRequest == nil && self.pendingOpenRequests.count == 0) ||
-        self.pendingFloatingIntentDrainScheduled) return;
-    self.pendingFloatingIntentDrainScheduled = YES;
+    if (!self.routerMode || (self.routingComponent.pendingRoleRequest == nil && self.routingComponent.pendingOpenRequests.count == 0) ||
+        self.routingComponent.pendingFloatingIntentDrainScheduled) return;
+    self.routingComponent.pendingFloatingIntentDrainScheduled = YES;
     __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
         __strong typeof(weakSelf) self = weakSelf;
         if (self == nil) return;
-        self.pendingFloatingIntentDrainScheduled = NO;
+        self.routingComponent.pendingFloatingIntentDrainScheduled = NO;
         // Read the latest request at execution time, after UIKit's observer
         // stack has unwound. Required close cleanup keeps its queue priority.
-        if (self.pendingRoleRequest != nil || self.pendingOpenRequests.count > 0)
+        if (self.routingComponent.pendingRoleRequest != nil || self.routingComponent.pendingOpenRequests.count > 0)
             [self drainPendingRouterRequest];
     });
 }
@@ -49,10 +49,10 @@
                            replay:(BOOL)replay {
     NSAssert(NSThread.isMainThread, @"Role requests are main-thread-owned");
     if (!self.routerMode || worker == nil ||
-        self.workersByBundle[worker.context.bundleIdentifier] != worker) {
+        [self.routingComponent serviceFacadeForBundleIdentifier:worker.context.bundleIdentifier] != worker) {
         return;
     }
-    MFSmallWindowSessionRecord *record = [self.sessionRegistry
+    MFSmallWindowSessionRecord *record = [self.routingComponent.sessionRegistry
         recordForBundleIdentifier:worker.context.bundleIdentifier];
     if (record == nil || record.sessionContext != worker.context ||
         !MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)) return;
@@ -70,28 +70,28 @@
     };
     if ([self floatingIntentDeferralReason].length > 0) {
         NSMutableDictionary *queued = [request mutableCopy];
-        if (self.pendingRoleRequest[@"retiringContextIdentifier"] != nil) {
+        if (self.routingComponent.pendingRoleRequest[@"retiringContextIdentifier"] != nil) {
             queued[@"retiringContextIdentifier"] =
-                self.pendingRoleRequest[@"retiringContextIdentifier"];
+                self.routingComponent.pendingRoleRequest[@"retiringContextIdentifier"];
         }
-        self.pendingRoleRequest = queued;
+        self.routingComponent.pendingRoleRequest = queued;
         // Cancellation may finish old cleanup and drain synchronously. The
         // replacement role must already own its queue position.
-        for (MFSmallWindowService *owner in self.workersByBundle.allValues) {
+        for (MFSmallWindowService *owner in self.routingComponent.serviceFacadeWorkersSnapshot) {
             [owner.context cancelPendingWorkspaceRestorationWithReason:
                 @"superseded-by-role-intent"];
         }
         return;
     }
-    self.pendingRoleRequest = nil;
-    MFSmallWindowRoleChangePlan *plan = [self.sessionRegistry roleChangePlanForRecord:record action:action];
+    self.routingComponent.pendingRoleRequest = nil;
+    MFSmallWindowRoleChangePlan *plan = [self.routingComponent.sessionRegistry roleChangePlanForRecord:record action:action];
     if (plan.kind == MFSmallWindowRoleChangeRejected) return;
     if (plan.kind == MFSmallWindowRoleChangeRetireThenMove) {
-        MFSmallWindowService *victim = self.workersByBundle[plan.otherRecord.bundleIdentifier];
+        MFSmallWindowService *victim = [self.routingComponent serviceFacadeForBundleIdentifier:plan.otherRecord.bundleIdentifier];
         if (victim == nil || victim.context != plan.otherRecord.sessionContext) return;
         NSMutableDictionary *pending = [request mutableCopy];
         pending[@"retiringContextIdentifier"] = victim.context.contextIdentifier;
-        self.pendingRoleRequest = pending;
+        self.routingComponent.pendingRoleRequest = pending;
         // Existing close-preserving-task path removes only the old floating role.
         // It never activates a historical underlay or parks another App at Edge.
         [self requestCloseWorker:victim reason:@"role-slot-replaced-to-background"];
@@ -103,13 +103,13 @@
         [worker enterFullscreen];
         return;
     }
-    self.routerTransitionInFlight = YES;
-    self.routerTransitionBundleIdentifier = record.bundleIdentifier;
-    self.routerTransitionGeneration += 1;
-    NSUInteger roleGeneration = self.routerTransitionGeneration;
+    self.routingComponent.transitionInFlight = YES;
+    self.routingComponent.transitionBundleIdentifier = record.bundleIdentifier;
+    self.routingComponent.transitionGeneration += 1;
+    NSUInteger roleGeneration = self.routingComponent.transitionGeneration;
     BOOL succeeded = NO;
-    self.routerTransitionRequiresGeneration = NO;
-    [self.launcherController setInputSuppressedForTransition:YES];
+    self.routingComponent.transitionRequiresGeneration = NO;
+    [self.routingComponent.launcherController setInputSuppressedForTransition:YES];
     [self reconcileKeyboardExternalizationStateForReason:@"role-intent-started"];
     if (plan.kind == MFSmallWindowRoleChangeExchange) {
         NSError *error = nil;
@@ -133,13 +133,13 @@
         }
     }
     if (plan.kind != MFSmallWindowRoleChangeExchange) {
-        succeeded = [self.sessionRegistry recordForBundleIdentifier:record.bundleIdentifier] == record &&
+        succeeded = [self.routingComponent.sessionRegistry recordForBundleIdentifier:record.bundleIdentifier] == record &&
             record.presentation == plan.targetPresentation && !record.isTransitionInFlight;
     }
     // Native owner operations inside failure cleanup may have queued work;
     // only release this exact synchronous role transaction.
-    if (self.routerTransitionInFlight && self.routerTransitionGeneration == roleGeneration &&
-        [self.routerTransitionBundleIdentifier isEqualToString:record.bundleIdentifier]) {
+    if (self.routingComponent.transitionInFlight && self.routingComponent.transitionGeneration == roleGeneration &&
+        [self.routingComponent.transitionBundleIdentifier isEqualToString:record.bundleIdentifier]) {
         [self finishRouterTransitionForBundleIdentifier:record.bundleIdentifier reason:succeeded ? @"role-intent-completed" : @"role-intent-failed"];
     }
 }
@@ -149,29 +149,29 @@
 }
 
 - (BOOL)drainPendingRoleRequest {
-    if (self.pendingRoleRequest == nil) return NO;
+    if (self.routingComponent.pendingRoleRequest == nil) return NO;
     // A deferred user intent still owns this queue position. Later public
     // intents explicitly supersede it; internal replay cannot jump ahead.
     if ([self floatingIntentDeferralReason].length > 0) return YES;
-    NSDictionary *request = self.pendingRoleRequest;
-    self.pendingRoleRequest = nil;
-    MFSmallWindowService *worker = self.workersByBundle[request[@"bundleIdentifier"]];
-    MFSmallWindowSessionRecord *record = [self.sessionRegistry recordForBundleIdentifier:request[@"bundleIdentifier"]];
+    NSDictionary *request = self.routingComponent.pendingRoleRequest;
+    self.routingComponent.pendingRoleRequest = nil;
+    MFSmallWindowService *worker = [self.routingComponent serviceFacadeForBundleIdentifier:request[@"bundleIdentifier"]];
+    MFSmallWindowSessionRecord *record = [self.routingComponent.sessionRegistry recordForBundleIdentifier:request[@"bundleIdentifier"]];
     if (worker == nil || record == nil || record.sessionContext != worker.context ||
         ![record.recordIdentifier isEqualToString:request[@"recordIdentifier"]] ||
         ![worker.context.contextIdentifier isEqualToString:request[@"contextIdentifier"]]) return NO;
     [self executeRoleChangeForWorker:worker action:[request[@"action"] unsignedIntegerValue] replay:YES];
-    return self.routerTransitionInFlight;
+    return self.routingComponent.transitionInFlight;
 }
 
 - (NSArray<NSValue *> *)globalInputExclusionRectsForPresenter:(MFSmallWindowShellPresenter *)presenter {
     MFSmallWindowService *root = self.routerMode ? self : self.router;
     NSMutableArray<NSValue *> *rects =
-        [[root.launcherController globalManagementInputRects] mutableCopy] ?:
+        [[root.routingComponent.launcherController globalManagementInputRects] mutableCopy] ?:
             [NSMutableArray array];
     BOOL lightweight = presenter.presentationMode ==
         MFSmallWindowShellPresentationModeLightweight;
-    for (MFSmallWindowService *worker in root.workersByBundle.allValues) {
+    for (MFSmallWindowService *worker in root.routingComponent.serviceFacadeWorkersSnapshot) {
         MFSmallWindowShellPresenter *other = worker.context.presenter;
         if (other == nil || other == presenter) continue;
         if ([other hasPresentedInteraction] || other.presentationMode == MFSmallWindowShellPresentationModeEdgeHidden ||

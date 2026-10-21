@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #import "MFSmallWindowState.h"
 #include <assert.h>
 static NSString*MFSmallWindowObjectToken(id v){return v?@"token":@"";}
@@ -69,6 +70,7 @@ typedef Presenter MFSmallWindowShellPresenter;
 @end
 @interface MFSmallWindowWorker:NSObject
 @property MFSmallWindowSessionContext *context;
+@property(weak) id serviceFacade;
 - (NSUInteger)advanceCallbackGeneration;
 @end
 @implementation MFSmallWindowWorker
@@ -87,7 +89,7 @@ typedef Presenter MFSmallWindowShellPresenter;
 @property BOOL routerMode,routerTransitionInFlight,lockStateRecoveryInFlight,lockStateRecoveryVisualFreezeActive;
 @property NSUInteger routerTransitionGeneration,lockStateRecoveryVisualFreezeSequence,lockStateDiagnosticSequence,finishes,reports;
 @property NSString *routerTransitionBundleIdentifier,*pendingInteractiveReplacementBundleIdentifier,*fullscreenTargetBundleIdentifier;
-@property id lockStateRecoveryWitnessWorker;
+@property MFSmallWindowWorker *lockStateRecoveryWitnessWorker;
 @property NSMutableArray *pendingLockStateRecoveryWitnesses;
 @property MFSmallWindowSessionContext *context;
 @property MFSmallWindowWorker *workerComponent;
@@ -96,6 +98,7 @@ typedef Presenter MFSmallWindowShellPresenter;
 @property Launcher *launcherController;
 @property(copy) dispatch_block_t recoveryAdvanceObserver;
 @end
+MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @implementation MFSmallWindowService
 - (BOOL)isRouterFacade{return self.routerMode;}
 - (void)clearLockStateRecoveryWitness{self.lockStateRecoveryWitnessWorker=nil;}
@@ -112,13 +115,13 @@ typedef Presenter MFSmallWindowShellPresenter;
 @end
 static MFSmallWindowService*install(MFSmallWindowService*r){
  MFSmallWindowService*w=[MFSmallWindowService new];w.context=[MFSmallWindowSessionContext new];w.context.bundleIdentifier=@"A";w.context.presenter=[Presenter new];w.context.coordinator=[MFSmallWindowCoordinator new];w.context.coordinator.state=MFSmallWindowStateLightweight;w.context.coordinator.activeRequest=@YES;w.context.coordinator.activeSession=[Session new];
- w.workerComponent=[MFSmallWindowWorker new];w.workerComponent.context=w.context;
+ w.workerComponent=[MFSmallWindowWorker new];w.workerComponent.context=w.context;w.workerComponent.serviceFacade=w;
  MFSmallWindowSessionRecord*record=[MFSmallWindowSessionRecord new];record.bundleIdentifier=@"A";record.sessionContext=w.context;r.workersByBundle[@"A"]=w;r.sessionRegistry.records[@"A"]=record;return w;
 }
 int main(int argc,const char**argv){@autoreleasepool{
  assert(argc==2);NSString*mode=@(argv[1]);MFSmallWindowService*r=[MFSmallWindowService new];r.routerMode=YES;r.workersByBundle=[NSMutableDictionary dictionary];r.retainedBackgroundTasks=[NSMutableDictionary dictionary];r.sessionRegistry=[Registry new];r.sessionRegistry.records=[NSMutableDictionary dictionary];r.pendingLockStateRecoveryWitnesses=[NSMutableArray array];r.launcherController=[Launcher new];r.routerTransitionInFlight=YES;r.routerTransitionBundleIdentifier=@"A";r.routerTransitionGeneration=1;
  MFSmallWindowService*w=install(r);MFSmallWindowSessionRecord*oldRecord=r.sessionRegistry.records[@"A"];MFSmallWindowCoordinator*c=w.context.coordinator;
- if([mode isEqual:@"claim-before-recovery"]){r.lockStateRecoveryWitnessWorker=w;r.recoveryAdvanceObserver=^{assert(oldRecord.transitionInFlight&&w.context.transitionInFlight);};}
+ if([mode isEqual:@"claim-before-recovery"]){r.lockStateRecoveryWitnessWorker=w.workerComponent;r.recoveryAdvanceObserver=^{assert(oldRecord.transitionInFlight&&w.context.transitionInFlight);};}
  [r invalidateWorkerForDestroyedScene:w sceneHandle:@"handle" scene:@"scene"];
  assert(c.closeCalls==1&&c.cleanup!=nil);
  if([mode isEqual:@"duplicate-destroy"]){[r invalidateWorkerForDestroyedScene:w sceneHandle:@"handle" scene:@"scene"];assert(r.workersByBundle[@"A"]==w&&c.closeCalls==1&&r.finishes==0);}

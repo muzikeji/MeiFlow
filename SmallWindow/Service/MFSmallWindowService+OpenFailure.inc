@@ -31,8 +31,8 @@
     [context cancelPendingWorkspaceRestorationWithReason:
         @"restoration-replaced"];
     MFSmallWindowService *root = self.routerMode ? self : self.router;
-    if (root.pendingLauncherIntent != nil || root.pendingRoleRequest != nil ||
-        root.pendingOpenRequests.count > 0 || root.pendingCloseRequests.count > 0) {
+    if (root.routingComponent.pendingLauncherIntent != nil || root.routingComponent.pendingRoleRequest != nil ||
+        root.routingComponent.pendingOpenRequests.count > 0 || root.routingComponent.pendingCloseRequests.count > 0) {
         // New role, close, or open intent may arrive while presenter release is still
         // pending, before this optional restoration has even been scheduled.
         if (completion != nil) {
@@ -204,7 +204,7 @@
     [self finishOpenTransactionWithFailureReason:reason];
     id<MFHostedSceneSession> session = coordinator.activeSession ?:
         self.context.workspaceFullRetainedSession ?:
-        self.retainedBackgroundTasks[bundleIdentifier];
+        self.routingComponent.retainedBackgroundTasks[bundleIdentifier];
     if (session != nil) {
         [[MFSceneTaskLifecycleBridge sharedBridge]
             stopProtectingSession:session];
@@ -221,10 +221,10 @@
             [preservedSession.bundleIdentifier isEqualToString:
                 bundleIdentifier];
         if (exactSessionRetained) {
-            self.retainedBackgroundTasks[bundleIdentifier] = preservedSession;
+            self.routingComponent.retainedBackgroundTasks[bundleIdentifier] = preservedSession;
             self.context.workspaceFullRetainedSession = preservedSession;
         } else if (preserveExactApplicationTask) {
-            [self.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+            [self.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
             self.context.workspaceFullRetainedSession = nil;
         }
         self.context.coordinator = nil;

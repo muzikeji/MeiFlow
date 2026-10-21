@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #import "MFSmallWindowRequest.h"
 #include <assert.h>
 static BOOL MFSmallWindowPreferenceBool(NSString *key,BOOL fallback){(void)key;return fallback;}
@@ -58,6 +59,7 @@ typedef NSInteger MFSmallWindowMiniAnchorSide;
 - (void)routeOpenBundleIdentifier:(NSString*)bundleIdentifier fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString*)conversation notificationRequestIdentifier:(NSString*)requestID;
 - (void)routeOpenBundleIdentifier:(NSString*)bundleIdentifier fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString*)conversation notificationRequestIdentifier:(NSString*)requestID operationRequestIdentifier:(NSString*)operationIdentifier;
 @end
+MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @implementation MFSmallWindowService
 - (BOOL)beginNextPendingRouterClose{if(!self.closeRequests)return NO;self.closeRequests--;self.routerTransitionInFlight=YES;return YES;} // prior close has completed
 - (BOOL)drainPendingRoleRequest{return NO;} // no role request, only an open/restore request

@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #import <dispatch/dispatch.h>
 #import "MFSmallWindowRequestOutcome.h"
 #include <assert.h>
@@ -123,6 +124,7 @@ static NSUInteger windowFailureAnnouncements;
 - (void)routeOpenBundleIdentifier:(NSString *)bundle fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString *)conversation notificationRequestIdentifier:(NSString *)requestIdentifier;
 - (BOOL)validateFloatingContractForWorker:(MFSmallWindowService *)worker expectedPresentation:(NSUInteger)presentation requireSettled:(BOOL)settled diagnostics:(NSDictionary **)diagnostics error:(NSError **)error;
 @end
+MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @interface MFSmallWindowService (Outcomes)
 - (BOOL)openNotificationBundleIdentifierIfAdmissible:(NSString *)bundle conversationIdentifier:(NSString *)conversation goal:(MFSmallWindowRequestGoal)goal outcomeHandler:(void (^)(NSDictionary<NSString *, id> *))handler;
 - (void)stageNotificationConversationIdentifier:(NSString *)conversation forWorker:(MFSmallWindowService *)worker;

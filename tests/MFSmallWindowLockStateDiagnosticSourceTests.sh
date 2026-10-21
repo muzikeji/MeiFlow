@@ -46,11 +46,11 @@ grep -Fq '[coordinator rebindActiveSurfaceWithCompletion:' "$MF_LOCK_REGION" ||
 grep -Fq 'freezeClientSurfaceWithReason:@"lock-state-witness-armed"' \
     "$MF_LOCK_REGION" ||
     fail 'lock witness must freeze the last exact live frame before layer loss'
-grep -Fq 'self.sessionRegistry.interactiveRecord' "$MF_LOCK_REGION" ||
+grep -Fq 'self.routingComponent.sessionRegistry.interactiveRecord' "$MF_LOCK_REGION" ||
     fail 'lock recovery must enumerate the Interactive role explicitly'
-grep -Fq 'self.sessionRegistry.miniRecord' "$MF_LOCK_REGION" ||
+grep -Fq 'self.routingComponent.sessionRegistry.miniRecord' "$MF_LOCK_REGION" ||
     fail 'lock recovery must enumerate the Mini role explicitly'
-grep -Fq 'self.sessionRegistry.edgeHiddenRecord' "$MF_LOCK_REGION" ||
+grep -Fq 'self.routingComponent.sessionRegistry.edgeHiddenRecord' "$MF_LOCK_REGION" ||
     fail 'lock recovery must also enumerate the independent EdgeHidden role'
 grep -Fq 'capturePendingLockStateRecoveryWitnessForSequence:' \
     "$MF_LOCK_REGION" ||

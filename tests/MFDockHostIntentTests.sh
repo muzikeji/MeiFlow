@@ -26,7 +26,7 @@ external=(r/'SmallWindow/Service/MFSmallWindowService+ExternalHandoff.inc').read
 destroy=(r/'SmallWindow/Service/MFSmallWindowService+RoleContracts.inc').read_text();claim=destroy.index('    record.transitionInFlight = YES;',destroy.index('- (void)invalidateWorkerForDestroyedScene:'));claimEnd=destroy.index('    NSIndexSet *pendingDestroyedIndexes',claim);da=destroy.index('    // This exact Scene no longer exists.',claimEnd);db=destroy.index('    context.surfaceReadinessGeneration += 1;',da)
 out.write_text((r/'tests/MFDockHostIntentTests.m.in').read_text().replace('/* EXTERNAL_CLAIM */',external[ea:eb]+'\n    (void)takeoverCallbackGeneration;').replace('/* DESTROY_CLAIM */',destroy[claim:claimEnd]+destroy[da:db]).replace('/* COORDINATOR_METHODS */',body).replace('/* NOTIFICATION_OWNERSHIP */',ownership).replace('/* SHELL_PREPARATION */',shell[sa:sb]).replace('/* CONFIRMATION */',shell[ca:cb]).replace('/* SHELL_INTERACTION_CALLBACK */',pipeline[pa:pb]))
 PY
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
+cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
  -I "$MF_ROOT/QuickReply" -I "$MF_ROOT/SmallWindow/Core" "$MF_TMP/test.m" \
  "$MF_ROOT/SmallWindow/Core/MFSmallWindowRequestOutcome.m" \
  "$MF_ROOT/QuickReply/MFQuickSessionDockInteractionPolicy.m" \

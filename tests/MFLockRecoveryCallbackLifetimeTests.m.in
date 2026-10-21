@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #include <assert.h>
 static NSMutableArray<dispatch_block_t> *scheduled;
 #define dispatch_after(t,q,b) ((void)(t),(void)(q),[scheduled addObject:[b copy]])
@@ -23,6 +24,7 @@ static NSString *MFSmallWindowPresentationName(NSUInteger p){(void)p;return @"te
 @property NSString *lockStateRecoveryWitnessRecordIdentifier,*lockStateRecoveryWitnessSessionIdentifier,*lockStateRecoveryWitnessSceneToken,*lockStateRecoveryWitnessHandleToken,*lockStateRecoveryWitnessProcessToken,*lockStateRecoveryWitnessRole;
 @property NSUInteger finishes;
 @end
+MF_ROUTER_STATE_STUB(Service)
 @implementation Service
 - (void)finishLockStateRecoveryForSequence:(NSUInteger)sequence rebindError:(NSError*)error attempt:(NSUInteger)attempt {
  (void)sequence;(void)error;(void)attempt;self.finishes++;self.lockStateRecoveryInFlight=NO;[self clearLockStateRecoveryWitness];

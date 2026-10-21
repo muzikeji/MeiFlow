@@ -15,9 +15,9 @@
     MFSmallWindowSessionContext *context = worker.context;
     NSString *bundleIdentifier = context.bundleIdentifier;
     MFSmallWindowSessionRecord *record =
-        [self.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
+        [self.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
     if (record == nil || record.sessionContext != context ||
-        self.workersByBundle[bundleIdentifier] != worker) {
+        [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] != worker) {
         return;
     }
     if (context.sceneDestructionInvalidated) return;
@@ -27,7 +27,7 @@
     record.transitionInFlight = YES;
     context.transitionInFlight = YES;
     NSIndexSet *pendingDestroyedIndexes =
-        [self.pendingLockStateRecoveryWitnesses
+        [self.routingComponent.pendingLockStateRecoveryWitnesses
             indexesOfObjectsPassingTest:
                 ^BOOL(MFSmallWindowLockRecoveryWitness *witness,
                       NSUInteger index,
@@ -37,18 +37,18 @@
         return witness.worker == worker;
     }];
     if (pendingDestroyedIndexes.count > 0) {
-        [self.pendingLockStateRecoveryWitnesses
+        [self.routingComponent.pendingLockStateRecoveryWitnesses
             removeObjectsAtIndexes:pendingDestroyedIndexes];
     }
-    if (self.lockStateRecoveryWitnessWorker == worker) {
-        self.lockStateRecoveryInFlight = NO;
-        self.lockStateRecoveryVisualFreezeActive = NO;
-        self.lockStateRecoveryVisualFreezeSequence = 0;
+    if (self.routingComponent.lockStateRecoveryWitnessWorker.serviceFacade == worker) {
+        self.routingComponent.lockStateRecoveryInFlight = NO;
+        self.routingComponent.lockStateRecoveryVisualFreezeActive = NO;
+        self.routingComponent.lockStateRecoveryVisualFreezeSequence = 0;
         [self clearLockStateRecoveryWitness];
         if (MFResolveSystemLockState(NULL) ==
                 MFSystemLockStateResolutionUnlocked) {
             [self advanceToNextLockStateRecoveryWitnessForSequence:
-                self.lockStateDiagnosticSequence];
+                self.routingComponent.lockStateDiagnosticSequence];
         }
     }
 
@@ -81,21 +81,21 @@
         [presenter detachHostViewForRequest:coordinator.activeRequest];
     }
 
-    BOOL ownedRouterTransition = self.routerTransitionInFlight &&
-        [self.routerTransitionBundleIdentifier isEqualToString:bundleIdentifier];
+    BOOL ownedRouterTransition = self.routingComponent.transitionInFlight &&
+        [self.routingComponent.transitionBundleIdentifier isEqualToString:bundleIdentifier];
     BOOL fulfilledPendingEviction =
-        [self.pendingInteractiveReplacementBundleIdentifier
+        [self.routingComponent.pendingInteractiveReplacementBundleIdentifier
             isEqualToString:bundleIdentifier];
     NSString *routerTransitionToFinish = ownedRouterTransition ?
         bundleIdentifier : (fulfilledPendingEviction ?
-            self.routerTransitionBundleIdentifier : nil);
-    NSUInteger routerGeneration = self.routerTransitionGeneration;
-    id retainedTask = self.retainedBackgroundTasks[bundleIdentifier];
+            self.routingComponent.transitionBundleIdentifier : nil);
+    NSUInteger routerGeneration = self.routingComponent.transitionGeneration;
+    id retainedTask = self.routingComponent.retainedBackgroundTasks[bundleIdentifier];
 
     void (^finishInvalidation)(NSError *) = ^(NSError *cleanupError) {
         if (worker.context != context ||
-            self.workersByBundle[bundleIdentifier] != worker ||
-            [self.sessionRegistry recordForBundleIdentifier:bundleIdentifier] != record ||
+            [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] != worker ||
+            [self.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier] != record ||
             record.sessionContext != context) return;
         [worker clearBootstrapUnderlayWithReason:
             @"exact-scene-destroyed"];
@@ -103,18 +103,18 @@
         [self replacePresenter:nil inContext:context];
         context.transitionInFlight = NO;
         record.transitionInFlight = NO;
-        if (self.retainedBackgroundTasks[bundleIdentifier] == retainedTask)
-            [self.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
-        [self.sessionRegistry removeRecord:record error:nil];
-        [self.workersByBundle removeObjectForKey:bundleIdentifier];
-        BOOL sameRouterGeneration = self.routerTransitionGeneration == routerGeneration;
+        if (self.routingComponent.retainedBackgroundTasks[bundleIdentifier] == retainedTask)
+            [self.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+        [self.routingComponent.sessionRegistry removeRecord:record error:nil];
+        [self.routingComponent detachWorkerForBundleIdentifier:bundleIdentifier];
+        BOOL sameRouterGeneration = self.routingComponent.transitionGeneration == routerGeneration;
         if (fulfilledPendingEviction && sameRouterGeneration &&
-            [self.pendingInteractiveReplacementBundleIdentifier isEqualToString:bundleIdentifier]) {
-            self.pendingInteractiveReplacementBundleIdentifier = nil;
+            [self.routingComponent.pendingInteractiveReplacementBundleIdentifier isEqualToString:bundleIdentifier]) {
+            self.routingComponent.pendingInteractiveReplacementBundleIdentifier = nil;
         }
-        if (sameRouterGeneration && [self.fullscreenTargetBundleIdentifier isEqualToString:
+        if (sameRouterGeneration && [self.routingComponent.fullscreenTargetBundleIdentifier isEqualToString:
                 bundleIdentifier]) {
-            self.fullscreenTargetBundleIdentifier = nil;
+            self.routingComponent.fullscreenTargetBundleIdentifier = nil;
         }
         [worker recordReportEvent:@"scene-destroyed-session-invalidated"
                           details:@{
@@ -131,9 +131,9 @@
             [self finishRouterTransitionForBundleIdentifier:
                 routerTransitionToFinish expectedGeneration:routerGeneration
                 reason:@"exact-scene-destroyed"];
-        } else if (!self.routerTransitionInFlight) {
-            [self.launcherController setHiddenForActiveWindow:NO];
-            [self.launcherController setInputSuppressedForTransition:NO];
+        } else if (!self.routingComponent.transitionInFlight) {
+            [self.routingComponent.launcherController setHiddenForActiveWindow:NO];
+            [self.routingComponent.launcherController setInputSuppressedForTransition:NO];
             [self drainPendingRouterRequest];
         }
     };
@@ -183,7 +183,7 @@
                                       error:(NSError **)error {
     MFSmallWindowSessionContext *context = worker.context;
     MFSmallWindowSessionRecord *record = context == nil ? nil :
-        [self.sessionRegistry recordForBundleIdentifier:
+        [self.routingComponent.sessionRegistry recordForBundleIdentifier:
             context.bundleIdentifier];
     MFSmallWindowCoordinator *coordinator = context.coordinator;
     MFSmallWindowShellPresenter *presenter = context.presenter;
@@ -242,10 +242,10 @@
         record.presentation == presentation &&
         !record.workspaceFullRetained &&
         (requireSettled ?
-            [self.sessionRegistry validateStableRecord:record
+            [self.routingComponent.sessionRegistry validateStableRecord:record
                     expectedPresentation:presentation
                                    error:&registryError] :
-            [self.sessionRegistry validateInvariantsWithError:&registryError]);
+            [self.routingComponent.sessionRegistry validateInvariantsWithError:&registryError]);
     BOOL contextStable = !requireSettled ||
         (!record.isTransitionInFlight && !context.isTransitionInFlight);
     MFSmallWindowIdentityValue *expectedIdentity =
@@ -323,7 +323,7 @@
              authoritativeSurfaceLossAccepted));
     BOOL objectStable = self.routerMode && worker != nil && context != nil &&
         record != nil && record.sessionContext == context &&
-        self.workersByBundle[context.bundleIdentifier] == worker &&
+        [self.routingComponent serviceFacadeForBundleIdentifier:context.bundleIdentifier] == worker &&
         record.coordinator == coordinator && record.presenter == presenter &&
         coordinator != nil && session != nil &&
         coordinator.state == expectedState &&
@@ -408,15 +408,15 @@
         return;
     }
     NSString *bundleIdentifier = record.bundleIdentifier ?: @"";
-    MFSmallWindowService *worker = self.workersByBundle[bundleIdentifier];
+    MFSmallWindowService *worker = [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier];
     if (worker == nil || record.sessionContext != worker.context) {
         return;
     }
     MFSmallWindowSessionContext *context = worker.context;
     id<MFHostedSceneSession> retainedSession =
         context.workspaceFullRetainedSession ?:
-        worker.retainedBackgroundTasks[bundleIdentifier] ?:
-        self.retainedBackgroundTasks[bundleIdentifier];
+        worker.routingComponent.retainedBackgroundTasks[bundleIdentifier] ?:
+        self.routingComponent.retainedBackgroundTasks[bundleIdentifier];
     NSString *sessionSceneToken = MFSmallWindowObjectToken(
         [retainedSession respondsToSelector:@selector(sceneObject)] ?
             retainedSession.sceneObject : nil);
@@ -434,15 +434,15 @@
         [record.processToken isEqualToString:sessionProcessToken];
 
     NSError *removeError = nil;
-    if (![self.sessionRegistry removeRecord:record error:&removeError]) {
+    if (![self.routingComponent.sessionRegistry removeRecord:record error:&removeError]) {
         NSLog(@"[MeiFlow] small-window router stage=workspace-full-retire-rejected bundle=%@ reason=%@ error=%@",
               bundleIdentifier, reason ?: @"unknown", removeError);
         return;
     }
     if (exactRetainedTask) {
-        self.retainedBackgroundTasks[bundleIdentifier] = retainedSession;
+        self.routingComponent.retainedBackgroundTasks[bundleIdentifier] = retainedSession;
     } else {
-        [self.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+        [self.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
     }
     context.workspaceFullRetainedSession = nil;
     context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
@@ -450,12 +450,12 @@
         MFSmallWindowUnderlayPolicyHome
     );
     context.transitionInFlight = NO;
-    if (self.workersByBundle[bundleIdentifier] == worker) {
-        [self.workersByBundle removeObjectForKey:bundleIdentifier];
+    if ([self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] == worker) {
+        [self.routingComponent detachWorkerForBundleIdentifier:bundleIdentifier];
     }
-    if ([self.fullscreenTargetBundleIdentifier isEqualToString:
+    if ([self.routingComponent.fullscreenTargetBundleIdentifier isEqualToString:
             bundleIdentifier]) {
-        self.fullscreenTargetBundleIdentifier = nil;
+        self.routingComponent.fullscreenTargetBundleIdentifier = nil;
     }
     NSLog(@"[MeiFlow] small-window router stage=workspace-full-retired-to-background-task bundle=%@ reason=%@ exactTaskRetained=%@",
           bundleIdentifier, reason ?: @"unknown",
@@ -473,7 +473,7 @@
         return;
     }
     for (MFSmallWindowSessionRecord *record in
-            [self.sessionRegistry.records copy]) {
+            [self.routingComponent.sessionRegistry.records copy]) {
         if (record.presentation != MFSmallWindowSessionPresentationNone ||
             !record.workspaceFullRetained || record.isTransitionInFlight) {
             continue;
@@ -500,7 +500,7 @@
         return;
     }
     for (MFSmallWindowSessionRecord *record in
-            [self.sessionRegistry.records copy]) {
+            [self.routingComponent.sessionRegistry.records copy]) {
         if (record.presentation == MFSmallWindowSessionPresentationNone &&
             record.workspaceFullRetained && !record.isTransitionInFlight &&
             ![record.bundleIdentifier isEqualToString:bundleIdentifier]) {
@@ -518,11 +518,11 @@
     MFSmallWindowSessionContext *context = worker.context;
     NSString *bundleIdentifier = context.bundleIdentifier ?: @"";
     MFSmallWindowSessionRecord *record = context == nil ? nil :
-        [self.sessionRegistry recordForBundleIdentifier:
+        [self.routingComponent.sessionRegistry recordForBundleIdentifier:
             bundleIdentifier];
     NSError *registryError = nil;
     BOOL registryValid = record != nil &&
-        [self.sessionRegistry validateStableRecord:record
+        [self.routingComponent.sessionRegistry validateStableRecord:record
               expectedPresentation:MFSmallWindowSessionPresentationNone
                              error:&registryError];
     BOOL leaseStable = context != nil &&
@@ -535,8 +535,8 @@
     id<MFHostedSceneSession> retainedSession =
         context.workspaceFullRetainedSession;
     id<MFHostedSceneSession> indexedSession = bundleIdentifier.length > 0 ?
-        (worker.retainedBackgroundTasks[bundleIdentifier] ?:
-            self.retainedBackgroundTasks[bundleIdentifier]) : nil;
+        (worker.routingComponent.retainedBackgroundTasks[bundleIdentifier] ?:
+            self.routingComponent.retainedBackgroundTasks[bundleIdentifier]) : nil;
     id retainedScene = [retainedSession respondsToSelector:
         @selector(sceneObject)] ? retainedSession.sceneObject : nil;
     id retainedHandle = [retainedSession respondsToSelector:
@@ -551,7 +551,7 @@
         [retainedSession.bundleIdentifier isEqualToString:bundleIdentifier];
     BOOL objectStable = self.routerMode && worker != nil && context != nil &&
         record != nil && record.sessionContext == context &&
-        self.workersByBundle[bundleIdentifier] == worker &&
+        [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] == worker &&
         context.coordinator == nil && context.presenter == nil &&
         record.coordinator == nil && record.presenter == nil &&
         exactRetainedSession && !context.isTransitionInFlight &&
@@ -621,7 +621,7 @@
         return NO;
     }
     MFSmallWindowSessionRecord *record =
-        [self.sessionRegistry recordForBundleIdentifier:
+        [self.routingComponent.sessionRegistry recordForBundleIdentifier:
             worker.context.bundleIdentifier];
     if (record == nil || record.sessionContext != worker.context) {
         return NO;
@@ -657,10 +657,10 @@
         processToken : @"";
     NSError *registryError = nil;
     NSDictionary<NSString *, id> *contractDiagnostics = nil;
-    if (![self.sessionRegistry updateRecord:record
+    if (![self.routingComponent.sessionRegistry updateRecord:record
                                 presentation:presentation
                                        error:&registryError] ||
-        ![self.sessionRegistry validateInvariantsWithError:&registryError] ||
+        ![self.routingComponent.sessionRegistry validateInvariantsWithError:&registryError] ||
         ![self validateFloatingContractForWorker:worker
                              expectedPresentation:presentation
                                   requireSettled:NO
@@ -714,7 +714,7 @@
 - (BOOL)prepareTargetForFullscreenWorker:(MFSmallWindowService *)worker
                                       error:(NSError **)error {
     if (!self.routerMode || worker == nil ||
-        self.routerTransitionInFlight) {
+        self.routingComponent.transitionInFlight) {
         if (error != NULL) {
             *error = [NSError errorWithDomain:MFSmallWindowSessionRegistryErrorDomain
                                          code:105
@@ -726,7 +726,7 @@
         return NO;
     }
     MFSmallWindowSessionRecord *target =
-        [self.sessionRegistry recordForBundleIdentifier:
+        [self.routingComponent.sessionRegistry recordForBundleIdentifier:
             worker.context.bundleIdentifier];
     MFSmallWindowCoordinator *coordinator = worker.context.coordinator;
     if (target == nil || target.sessionContext != worker.context ||
@@ -761,16 +761,16 @@
                           reason:@"fullscreen-source-contract-invalid"];
         return NO;
     }
-    self.routerTransitionInFlight = YES;
-    self.routerTransitionBundleIdentifier = target.bundleIdentifier;
-    self.routerTransitionGeneration += 1;
-    self.routerTransitionRequiresGeneration = NO;
-    self.fullscreenTargetBundleIdentifier = target.bundleIdentifier;
+    self.routingComponent.transitionInFlight = YES;
+    self.routingComponent.transitionBundleIdentifier = target.bundleIdentifier;
+    self.routingComponent.transitionGeneration += 1;
+    self.routingComponent.transitionRequiresGeneration = NO;
+    self.routingComponent.fullscreenTargetBundleIdentifier = target.bundleIdentifier;
     target.transitionInFlight = YES;
     worker.context.transitionInFlight = YES;
     [self reconcileKeyboardExternalizationStateForReason:
         @"fullscreen-transition-started"];
-    [self.launcherController setInputSuppressedForTransition:YES];
+    [self.routingComponent.launcherController setInputSuppressedForTransition:YES];
     return YES;
 }
 
@@ -780,7 +780,7 @@
         return;
     }
     MFSmallWindowSessionRecord *target =
-        [self.sessionRegistry recordForBundleIdentifier:
+        [self.routingComponent.sessionRegistry recordForBundleIdentifier:
             worker.context.bundleIdentifier];
     NSError *resumeError = nil;
     BOOL resumedIfNeeded = YES;
@@ -793,9 +793,9 @@
     }
     target.transitionInFlight = NO;
     worker.context.transitionInFlight = NO;
-    if ([self.fullscreenTargetBundleIdentifier isEqualToString:
+    if ([self.routingComponent.fullscreenTargetBundleIdentifier isEqualToString:
             worker.context.bundleIdentifier]) {
-        self.fullscreenTargetBundleIdentifier = nil;
+        self.routingComponent.fullscreenTargetBundleIdentifier = nil;
     }
     NSDictionary<NSString *, id> *contract = nil;
     NSError *contractError = nil;
@@ -831,7 +831,7 @@
 // commit records Lightweight and the queued open finds nothing left to do.
 - (BOOL)restoreLightweightBeforeFloatingCommitForCoordinator:(MFSmallWindowCoordinator *)coordinator {
     MFSmallWindowSessionContext *context = self.context;
-    MFSmallWindowSessionRegistry *registry = self.router.sessionRegistry;
+    MFSmallWindowSessionRegistry *registry = self.router.routingComponent.sessionRegistry;
     if (!NSThread.isMainThread || context == nil || coordinator == nil ||
         context.coordinator != coordinator || !context.isTransitionInFlight ||
         context.pendingInitialPresentation != MFSmallWindowInitialPresentationMini ||
@@ -863,10 +863,10 @@
         return NO;
     }
     MFSmallWindowSessionRecord *record =
-        [self.sessionRegistry recordForBundleIdentifier:
+        [self.routingComponent.sessionRegistry recordForBundleIdentifier:
             worker.context.bundleIdentifier];
     if (record == nil || record.sessionContext != worker.context ||
-        self.workersByBundle[record.bundleIdentifier] != worker) {
+        [self.routingComponent serviceFacadeForBundleIdentifier:record.bundleIdentifier] != worker) {
         [worker closeActiveWindowWithReason:@"registry-context-mismatch"];
         return NO;
     }
@@ -888,7 +888,7 @@
             @"registry-floating-commit-rejected"];
         return NO;
     }
-    [self.retainedBackgroundTasks removeObjectForKey:record.bundleIdentifier];
+    [self.routingComponent.retainedBackgroundTasks removeObjectForKey:record.bundleIdentifier];
     NSError *zOrderError = nil;
     if (committedPresentation == MFSmallWindowSessionPresentationLightweight &&
         ![worker.context.presenter bringPresentationToFrontWithError:
@@ -902,9 +902,9 @@
         return NO;
     }
     record.workspaceFullRetained = NO;
-    if ([self.fullscreenTargetBundleIdentifier isEqualToString:
+    if ([self.routingComponent.fullscreenTargetBundleIdentifier isEqualToString:
             record.bundleIdentifier]) {
-        self.fullscreenTargetBundleIdentifier = nil;
+        self.routingComponent.fullscreenTargetBundleIdentifier = nil;
     }
     record.transitionInFlight = NO;
     worker.context.transitionInFlight = NO;
@@ -914,7 +914,7 @@
     [worker.context.presenter reconcileInteractionOwnership];
     NSError *focusError = nil;
     if (committedPresentation == MFSmallWindowSessionPresentationLightweight &&
-        ![self.sessionRegistry markRecordFocused:record
+        ![self.routingComponent.sessionRegistry markRecordFocused:record
                                            atDate:[NSDate date]
                                             error:&focusError]) {
         NSLog(@"[MeiFlow] small-window router stage=focus-commit-failed bundle=%@ error=%@",
@@ -1051,45 +1051,45 @@
         return;
     }
     NSString *bundleIdentifier = worker.context.bundleIdentifier;
-    if ([self.pendingRoleRequest[@"retiringContextIdentifier"]
+    if ([self.routingComponent.pendingRoleRequest[@"retiringContextIdentifier"]
             isEqualToString:worker.context.contextIdentifier] &&
         ![event isEqualToString:@"closed"] && ![event isEqualToString:@"closed-keepalive"]) {
-        self.pendingRoleRequest = nil;
+        self.routingComponent.pendingRoleRequest = nil;
     }
 
     [self finishNotificationRequestWithIdentifier:
         worker.context.notificationRequestIdentifier
         reason:event superseded:NO];
     MFSmallWindowSessionRecord *record =
-        [self.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
+        [self.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
     if (record == nil || record.sessionContext != worker.context ||
-        self.workersByBundle[bundleIdentifier] != worker) {
-        if ([self.pendingRoleRequest[@"retiringContextIdentifier"]
+        [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] != worker) {
+        if ([self.routingComponent.pendingRoleRequest[@"retiringContextIdentifier"]
                 isEqualToString:worker.context.contextIdentifier]) {
-            self.pendingRoleRequest = nil;
+            self.routingComponent.pendingRoleRequest = nil;
         }
         BOOL mappedWorkerIsExact =
-            self.workersByBundle[bundleIdentifier] == worker;
-        BOOL ownsRouterTransition = self.routerTransitionInFlight &&
-            [self.routerTransitionBundleIdentifier isEqualToString:
+            [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] == worker;
+        BOOL ownsRouterTransition = self.routingComponent.transitionInFlight &&
+            [self.routingComponent.transitionBundleIdentifier isEqualToString:
                 bundleIdentifier] && mappedWorkerIsExact;
-        BOOL ownsReplacementVictim = self.routerTransitionInFlight &&
-            [self.pendingInteractiveReplacementBundleIdentifier
+        BOOL ownsReplacementVictim = self.routingComponent.transitionInFlight &&
+            [self.routingComponent.pendingInteractiveReplacementBundleIdentifier
                 isEqualToString:bundleIdentifier] && mappedWorkerIsExact;
         if (ownsRouterTransition || ownsReplacementVictim) {
             if (record != nil && mappedWorkerIsExact) {
-                [self.sessionRegistry removeRecord:record error:nil];
+                [self.routingComponent.sessionRegistry removeRecord:record error:nil];
             }
-            [self.workersByBundle removeObjectForKey:bundleIdentifier];
+            [self.routingComponent detachWorkerForBundleIdentifier:bundleIdentifier];
             if (ownsReplacementVictim) {
-                self.pendingInteractiveReplacementBundleIdentifier = nil;
+                self.routingComponent.pendingInteractiveReplacementBundleIdentifier = nil;
                 NSString *replacementBundleIdentifier =
-                    self.routerTransitionBundleIdentifier ?: @"";
-                if (self.pendingOpenRequests.count > 0 &&
-                    [self.pendingOpenRequests.firstObject[@"internalReplacementReplay"] boolValue] &&
-                    [self.pendingOpenRequests.firstObject[@"bundleIdentifier"]
+                    self.routingComponent.transitionBundleIdentifier ?: @"";
+                if (self.routingComponent.pendingOpenRequests.count > 0 &&
+                    [self.routingComponent.pendingOpenRequests.firstObject[@"internalReplacementReplay"] boolValue] &&
+                    [self.routingComponent.pendingOpenRequests.firstObject[@"bundleIdentifier"]
                         isEqualToString:replacementBundleIdentifier]) {
-                    [self.pendingOpenRequests removeObjectAtIndex:0];
+                    [self.routingComponent.pendingOpenRequests removeObjectAtIndex:0];
                 }
                 [self finishRouterTransitionForBundleIdentifier:
                     replacementBundleIdentifier
@@ -1126,7 +1126,7 @@
         [event isEqualToString:@"surface-owner-release-rejected"];
     if (fullscreenCommitted) {
         NSError *error = nil;
-        BOOL registryUpdated = [self.sessionRegistry updateRecord:record
+        BOOL registryUpdated = [self.routingComponent.sessionRegistry updateRecord:record
             presentation:MFSmallWindowSessionPresentationNone
                    error:&error];
         if (registryUpdated) {
@@ -1162,18 +1162,18 @@
                 @"workspace-full-contract-rejected"];
             return;
         }
-        if ([self.fullscreenTargetBundleIdentifier
+        if ([self.routingComponent.fullscreenTargetBundleIdentifier
                 isEqualToString:bundleIdentifier]) {
-            self.fullscreenTargetBundleIdentifier = nil;
+            self.routingComponent.fullscreenTargetBundleIdentifier = nil;
         }
         [self finishRouterTransitionForBundleIdentifier:bundleIdentifier
                                                  reason:event];
         return;
     }
     BOOL ownsPreparedFullscreen =
-        [self.fullscreenTargetBundleIdentifier isEqualToString:bundleIdentifier];
+        [self.routingComponent.fullscreenTargetBundleIdentifier isEqualToString:bundleIdentifier];
     if (ownsPreparedFullscreen && !fullscreenCommitted) {
-        self.fullscreenTargetBundleIdentifier = nil;
+        self.routingComponent.fullscreenTargetBundleIdentifier = nil;
     }
     if (presentationClosed || indeterminateFullscreenPresentationGone) {
         [worker clearBootstrapUnderlayWithReason:
@@ -1181,7 +1181,7 @@
         if (keepaliveClosed || indeterminateFullscreenPresentationGone) {
             id<MFHostedSceneSession> retained =
                 worker.context.workspaceFullRetainedSession ?:
-                worker.retainedBackgroundTasks[bundleIdentifier];
+                worker.routingComponent.retainedBackgroundTasks[bundleIdentifier];
             NSString *retainedSceneToken = MFSmallWindowObjectToken(
                 [retained respondsToSelector:@selector(sceneObject)] ?
                     retained.sceneObject : nil);
@@ -1199,30 +1199,30 @@
                 [record.handleToken isEqualToString:retainedHandleToken] &&
                 [record.processToken isEqualToString:retainedProcessToken];
             if (exactRetainedTask) {
-                self.retainedBackgroundTasks[bundleIdentifier] = retained;
+                self.routingComponent.retainedBackgroundTasks[bundleIdentifier] = retained;
             } else {
-                [self.retainedBackgroundTasks removeObjectForKey:
+                [self.routingComponent.retainedBackgroundTasks removeObjectForKey:
                     bundleIdentifier];
             }
         } else {
-            [self.retainedBackgroundTasks removeObjectForKey:
+            [self.routingComponent.retainedBackgroundTasks removeObjectForKey:
                 bundleIdentifier];
         }
         NSError *removeError = nil;
-        [self.sessionRegistry removeRecord:record error:&removeError];
-        [self.workersByBundle removeObjectForKey:bundleIdentifier];
+        [self.routingComponent.sessionRegistry removeRecord:record error:&removeError];
+        [self.routingComponent detachWorkerForBundleIdentifier:bundleIdentifier];
         worker.context.workspaceFullRetainedSession = nil;
         worker.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
             MFSmallWindowSurfaceOwnerNone,
             MFSmallWindowUnderlayPolicyHome
         );
         worker.context.transitionInFlight = NO;
-        if ([self.pendingInteractiveReplacementBundleIdentifier
+        if ([self.routingComponent.pendingInteractiveReplacementBundleIdentifier
                 isEqualToString:bundleIdentifier]) {
-            self.pendingInteractiveReplacementBundleIdentifier = nil;
+            self.routingComponent.pendingInteractiveReplacementBundleIdentifier = nil;
         }
         [self finishRouterTransitionForBundleIdentifier:
-            self.routerTransitionBundleIdentifier ?: bundleIdentifier
+            self.routingComponent.transitionBundleIdentifier ?: bundleIdentifier
                                                  reason:event];
         return;
     }
@@ -1246,7 +1246,7 @@
                     @"terminal-workspace-full-contract-rejected"];
             }
             [self finishRouterTransitionForBundleIdentifier:
-                self.routerTransitionBundleIdentifier ?: bundleIdentifier
+                self.routingComponent.transitionBundleIdentifier ?: bundleIdentifier
                                                      reason:event];
             return;
         }
@@ -1258,15 +1258,15 @@
             [worker clearBootstrapUnderlayWithReason:
                 @"failed-initial-open"];
             NSError *removeError = nil;
-            [self.sessionRegistry removeRecord:record error:&removeError];
-            [self.workersByBundle removeObjectForKey:bundleIdentifier];
+            [self.routingComponent.sessionRegistry removeRecord:record error:&removeError];
+            [self.routingComponent detachWorkerForBundleIdentifier:bundleIdentifier];
         }
-        if ([self.pendingInteractiveReplacementBundleIdentifier
+        if ([self.routingComponent.pendingInteractiveReplacementBundleIdentifier
                 isEqualToString:bundleIdentifier]) {
-            self.pendingInteractiveReplacementBundleIdentifier = nil;
+            self.routingComponent.pendingInteractiveReplacementBundleIdentifier = nil;
         }
         [self finishRouterTransitionForBundleIdentifier:
-            self.routerTransitionBundleIdentifier ?: bundleIdentifier
+            self.routingComponent.transitionBundleIdentifier ?: bundleIdentifier
                                                  reason:event];
         return;
     }

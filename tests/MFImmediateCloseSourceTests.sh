@@ -128,9 +128,9 @@ if printf '%s\n' "$preserve_region" | grep -Eq 'MFReturnToHomeScreenWithCompleti
     fail 'ordinary close must not activate Home or its historical underlay'
 fi
 contains "$MF_SERVICE" \
-    'if (transitionWorker.keepAliveCloseInFlight) {' \
+    'if (transitionWorker.routingComponent.keepAliveCloseInFlight) {' \
     "same-bundle and different-bundle intents must share keepalive acceleration"
-if grep -Fq 'transitionWorker.keepAliveCloseInFlight &&' "$MF_SERVICE"; then
+if grep -Fq 'transitionWorker.routingComponent.keepAliveCloseInFlight &&' "$MF_SERVICE"; then
     fail "keepalive acceleration must not remain gated to a different bundle"
 fi
 supersede_line=$(printf '%s\n' "$begin_region" |
@@ -144,7 +144,7 @@ if [ -z "$supersede_line" ] || [ -z "$release_line" ] ||
     fail "launcher supersede may unlock only after exact system background commit"
 fi
 if printf '%s\n' "$begin_region" |
-        grep -Fq 'if (self.keepAliveCloseSupersededByLauncher)'; then
+        grep -Fq 'if (self.routingComponent.keepAliveCloseSupersededByLauncher)'; then
     fail "launcher supersede must not bypass exact background confirmation"
 fi
 if grep -Fq 'pollKeepAliveCloseForSession:' "$MF_SERVICE"; then
@@ -152,7 +152,7 @@ if grep -Fq 'pollKeepAliveCloseForSession:' "$MF_SERVICE"; then
 fi
 for required in \
     '@"closed-system-background-failed-after-visual-detach-v167"' \
-    '[root.retainedBackgroundTasks removeObjectForKey:bundleIdentifier]' \
+    '[root.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier]' \
     '@"visualShellDetachedSynchronously": @YES' \
     '@"applicationTaskRetentionClaimed": @NO' \
     '@"retainedProvenancePublished": @NO'; do
@@ -205,7 +205,7 @@ for required in 'enqueueLatestPendingOpenRequest:' \
     contains "$MF_SERVICE" "$required" \
         "router open requests must use one latest-wins user intent: $required"
 done
-if grep -Fq 'self.pendingOpenRequests.count >= 8' "$MF_SERVICE"; then
+if grep -Fq 'self.routingComponent.pendingOpenRequests.count >= 8' "$MF_SERVICE"; then
     fail "router must not preserve the legacy eight-request activation backlog"
 fi
 

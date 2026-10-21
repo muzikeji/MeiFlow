@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Service/MFSmallWindowService+Lifecycle.inc').read_text();a=s.index('- (BOOL)allowsFullscreenBarrageForBundleIdentifier:');b=s.index('\n+ (instancetype)sharedService',a)
 out.write_text(r'''#import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #ifndef MFVerboseLog
 #define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #endif
@@ -35,6 +36,7 @@ static BOOL MFSystemAppSwitcherIsActive(BOOL *resolved,void *unused){(void)unuse
 @property Registry *sessionRegistry;
 @property Context *context;
 @end
+MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @implementation MFSmallWindowService
 '''+s[a:b]+r'''
 @end
@@ -56,5 +58,5 @@ int main(void){@autoreleasepool{
 }}
 ''')
 PY
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation "$MF_TMP/test.m" -o "$MF_TMP/test"
+cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation "$MF_TMP/test.m" -o "$MF_TMP/test"
 "$MF_TMP/test"

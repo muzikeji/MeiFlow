@@ -87,7 +87,7 @@ for required in \
     fi
 done
 contains "$MF_SERVICE" \
-    'self.rootActiveSessionIndexPersistGeneration += 1;' \
+    'self.routingComponent.rootActiveSessionIndexPersistGeneration += 1;' \
     "explicit root writes must invalidate delayed diagnostic writes"
 contains "$MF_SERVICE" '@"surfaceTimelineStopsAtOpenCommit": @YES' \
     "reports must publish the bounded timeline contract"

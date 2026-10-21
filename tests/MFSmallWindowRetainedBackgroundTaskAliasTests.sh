@@ -45,7 +45,7 @@ template = template.replace('/* EXTERNAL_BLOCK */', external_cleanup)
 (out / 'retained_alias.m').write_text(template)
 PY
 
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
+cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
     -I "$MF_PROJECT_DIR/SmallWindow/Core" \
     "$MF_ALIAS_TMP/retained_alias.m" \
     "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSurfaceLease.c" \

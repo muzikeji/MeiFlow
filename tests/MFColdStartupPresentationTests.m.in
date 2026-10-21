@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #ifndef MFVerboseLog
 #define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #endif
@@ -79,6 +80,7 @@ enum {MFSmallWindowInitialPresentationMini=1, MFSmallWindowMiniAnchorSideLeft=0}
 @property BOOL switcherVisualOcclusionActive;
 @property BOOL nativeSurfaceOnly;
 @end
+MF_ROUTER_STATE_STUB(Service)
 @implementation Service
 - (void)recordReportEvent:(NSString*)event details:(NSDictionary*)details terminal:(BOOL)terminal{(void)terminal;if([event isEqual:@"startup-native-surface-only"]){self.nativeSurfaceOnly=YES;assert(![details[@"staticRepresentationUsed"]boolValue]);}}
 - (MFSmallWindowShellPresenter*)configureVisuals:(BOOL)exactSceneOnly {

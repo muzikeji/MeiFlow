@@ -21,7 +21,7 @@
         // The root index is enqueued after router state is mutated, so this
         // temporary current write is deterministically replaced on the same
         // serial ReportStore queue.
-        [self.reportStore enqueueReport:snapshot terminal:YES];
+        [self.routingComponent.reportStore enqueueReport:snapshot terminal:YES];
     } else {
         [self requestRootActiveSessionIndexPersist];
     }
@@ -41,30 +41,30 @@
         });
         return;
     }
-    if (root.rootActiveSessionIndexPersistScheduled) {
+    if (root.routingComponent.rootActiveSessionIndexPersistScheduled) {
         return;
     }
-    root.rootActiveSessionIndexPersistScheduled = YES;
-    root.rootActiveSessionIndexPersistGeneration += 1;
+    root.routingComponent.rootActiveSessionIndexPersistScheduled = YES;
+    root.routingComponent.rootActiveSessionIndexPersistGeneration += 1;
     NSUInteger generation =
-        root.rootActiveSessionIndexPersistGeneration;
+        root.routingComponent.rootActiveSessionIndexPersistGeneration;
     dispatch_after(dispatch_time(
         DISPATCH_TIME_NOW,
         (int64_t)(MFRootActiveSessionIndexPersistCoalescingInterval *
                   NSEC_PER_SEC)
     ), dispatch_get_main_queue(), ^{
-        if (!root.rootActiveSessionIndexPersistScheduled ||
-            root.rootActiveSessionIndexPersistGeneration != generation) {
+        if (!root.routingComponent.rootActiveSessionIndexPersistScheduled ||
+            root.routingComponent.rootActiveSessionIndexPersistGeneration != generation) {
             return;
         }
-        root.rootActiveSessionIndexPersistScheduled = NO;
+        root.routingComponent.rootActiveSessionIndexPersistScheduled = NO;
         [root persistRootActiveSessionIndex];
     });
 }
 
 - (NSDictionary<NSString *, id> *)compactActiveSessionEntryForRecord:
         (MFSmallWindowSessionRecord *)record {
-    MFSmallWindowService *worker = self.workersByBundle[record.bundleIdentifier];
+    MFSmallWindowService *worker = [self.routingComponent serviceFacadeForBundleIdentifier:record.bundleIdentifier];
     MFSmallWindowSessionContext *context = worker.context;
     MFSmallWindowCoordinator *coordinator = context.coordinator;
     MFSmallWindowSurfaceLease lease = context == nil ?
@@ -195,7 +195,7 @@
         return @{};
     }
     NSArray<MFSmallWindowSessionRecord *> *allRecords =
-        self.sessionRegistry.records ?: @[];
+        self.routingComponent.sessionRegistry.records ?: @[];
     NSUInteger includedStart = allRecords.count > 8 ? allRecords.count - 8 : 0;
     NSArray<MFSmallWindowSessionRecord *> *includedRecords =
         allRecords.count == 0 ? @[] : [allRecords subarrayWithRange:NSMakeRange(
@@ -219,36 +219,36 @@
         [omittedBundles addObject:record.bundleIdentifier];
     }
     NSDictionary<NSString *, id> *registrySnapshot =
-        self.sessionRegistry.diagnosticSnapshot ?: @{};
+        self.routingComponent.sessionRegistry.diagnosticSnapshot ?: @{};
     return @{
         @"schemaVersion": MFMeiFlowReportSchema,
         @"packageVersion": MFCandidatePackageVersion,
         @"candidateIdentity": MFMeiFlowCandidateIdentity(),
         @"reportKind": @"root-active-session-index",
         @"generatedAt": [NSDate date],
-        @"status": self.routerTransitionInFlight ?
+        @"status": self.routingComponent.transitionInFlight ?
             @"router-transition-in-flight" : @"stable",
         @"sizeTargetBytes": @(256 * 1024),
         @"router": @{
-            @"transitionInFlight": @(self.routerTransitionInFlight),
+            @"transitionInFlight": @(self.routingComponent.transitionInFlight),
             @"transitionBundleIdentifier":
-                self.routerTransitionBundleIdentifier ?: @"",
+                self.routingComponent.transitionBundleIdentifier ?: @"",
             @"transitionGeneration":
-                @(self.routerTransitionGeneration),
+                @(self.routingComponent.transitionGeneration),
             @"transitionRequiresGeneration":
-                @(self.routerTransitionRequiresGeneration),
-            @"pendingOpenCount": @(self.pendingOpenRequests.count),
-            @"pendingCloseCount": @(self.pendingCloseRequests.count),
+                @(self.routingComponent.transitionRequiresGeneration),
+            @"pendingOpenCount": @(self.routingComponent.pendingOpenRequests.count),
+            @"pendingCloseCount": @(self.routingComponent.pendingCloseRequests.count),
             @"pendingLauncherIntentPresent": @(
-                self.pendingLauncherIntent != nil),
+                self.routingComponent.pendingLauncherIntent != nil),
             @"pendingLauncherIntentGeneration":
-                self.pendingLauncherIntent[@"intentGeneration"] ?: @0,
+                self.routingComponent.pendingLauncherIntent[@"intentGeneration"] ?: @0,
             @"pendingLauncherIntentBundleIdentifier":
-                self.pendingLauncherIntent[@"bundleIdentifier"] ?: @"",
+                self.routingComponent.pendingLauncherIntent[@"bundleIdentifier"] ?: @"",
             @"pendingLauncherIntentSource":
-                self.pendingLauncherIntent[@"source"] ?: @0,
+                self.routingComponent.pendingLauncherIntent[@"source"] ?: @0,
             @"pendingLauncherIntentDrainScheduled": @(
-                self.pendingLauncherIntentDrainScheduled),
+                self.routingComponent.pendingLauncherIntentDrainScheduled),
             @"manualClosePolicy": @"immediate-scene-background",
             // B25: per-class live instances of the per-window objects.
             @"liveObjects": MFLiveObjectCounts(),
@@ -256,28 +256,28 @@
             @"liveSystemObjects": MFLiveSystemObjectCounts(),
             @"liveSystemObjectDetails": MFLiveSystemObjectDetails(),
             @"lockStateRecoveryWitnessArmed": @(
-                self.lockStateRecoveryWitnessArmed),
+                self.routingComponent.lockStateRecoveryWitnessArmed),
             @"lockStateRecoveryInFlight": @(
-                self.lockStateRecoveryInFlight),
+                self.routingComponent.lockStateRecoveryInFlight),
             @"lockStateRecoveryVisualFreezeActive": @(
-                self.lockStateRecoveryVisualFreezeActive),
+                self.routingComponent.lockStateRecoveryVisualFreezeActive),
             @"lockStateRecoveryVisualFreezeSequence": @(
-                self.lockStateRecoveryVisualFreezeSequence),
+                self.routingComponent.lockStateRecoveryVisualFreezeSequence),
             @"lockStateRecoveryPendingWitnessCount": @(
-                self.pendingLockStateRecoveryWitnesses.count),
+                self.routingComponent.pendingLockStateRecoveryWitnesses.count),
             @"pendingLauncherInteractionEventCount":
-                @(self.pendingLauncherInteractionEvents.count),
+                @(self.routingComponent.pendingLauncherInteractionEvents.count),
             @"switcherVisualOcclusionActive": @(
-                self.switcherVisualOcclusionActive),
+                self.routingComponent.switcherVisualOcclusionActive),
             @"visibleSwitcherWindowToken":
-                MFSmallWindowObjectToken(self.visibleSwitcherWindow),
+                MFSmallWindowObjectToken(self.routingComponent.visibleSwitcherWindow),
             @"visibleSwitcherWindowLevel": @(
-                self.visibleSwitcherWindow == nil ? -1.0 :
-                self.visibleSwitcherWindow.windowLevel),
+                self.routingComponent.visibleSwitcherWindow == nil ? -1.0 :
+                self.routingComponent.visibleSwitcherWindow.windowLevel),
             @"pendingInteractiveReplacementBundleIdentifier":
-                self.pendingInteractiveReplacementBundleIdentifier ?: @"",
+                self.routingComponent.pendingInteractiveReplacementBundleIdentifier ?: @"",
             @"fullscreenTargetBundleIdentifier":
-                self.fullscreenTargetBundleIdentifier ?: @""
+                self.routingComponent.fullscreenTargetBundleIdentifier ?: @""
         },
         @"registry": @{
             @"maximumFloatingSessionCount":
@@ -296,7 +296,7 @@
             [[MFKeyboardCarrierController sharedController]
                 diagnosticSnapshot],
         @"globalLauncher":
-            [self.launcherController diagnosticSnapshot],
+            [self.routingComponent.launcherController diagnosticSnapshot],
         @"entryLimit": @8,
         @"includedEntryCount": @(includedBundles.count),
         @"omittedEntryCount": @(omittedRecords.count),
@@ -313,9 +313,9 @@
     if (!self.routerMode || ![NSThread isMainThread]) {
         return;
     }
-    MFSmallWindowSessionRecord *record = self.sessionRegistry.interactiveRecord;
+    MFSmallWindowSessionRecord *record = self.routingComponent.sessionRegistry.interactiveRecord;
     MFSmallWindowService *worker =
-        self.workersByBundle[record.bundleIdentifier ?: @""];
+        [self.routingComponent serviceFacadeForBundleIdentifier:record.bundleIdentifier ?: @""];
     MFSmallWindowSessionContext *context = worker.context;
     MFSmallWindowCoordinator *coordinator = context.coordinator;
     MFSmallWindowShellPresenter *presenter = context.presenter;
@@ -332,7 +332,7 @@
     BOOL externalizationEnabled = MFSmallWindowPreferenceBool(
         @"KeyboardExternalizationEnabled", NO);
     BOOL active = externalizationEnabled &&
-        !self.routerTransitionInFlight && record != nil &&
+        !self.routingComponent.transitionInFlight && record != nil &&
         worker != nil && context != nil && coordinator != nil &&
         presenter != nil && session != nil &&
         record.presentation ==
@@ -354,16 +354,16 @@
         active,
         bundleIdentifier ?: @"",
         sceneIdentifier ?: @""];
-    if ([self.keyboardExternalizationFingerprint isEqualToString:fingerprint]) {
+    if ([self.routingComponent.keyboardExternalizationFingerprint isEqualToString:fingerprint]) {
         return;
     }
-    self.keyboardExternalizationFingerprint = fingerprint;
-    self.keyboardExternalizationGeneration += 1;
+    self.routingComponent.keyboardExternalizationFingerprint = fingerprint;
+    self.routingComponent.keyboardExternalizationGeneration += 1;
     [MFKeyboardStateBridge publishExternalizationState:@{
         @"bundleIdentifier": bundleIdentifier ?: @"",
         @"sceneIdentifier": sceneIdentifier ?: @"",
         @"active": @(active),
-        @"generation": @(self.keyboardExternalizationGeneration),
+        @"generation": @(self.routingComponent.keyboardExternalizationGeneration),
         @"publishedAt": [NSDate date]
     }];
     NSLog(@"[MeiFlow] small-window keyboard-externalization stage=reconciled enabled=%d active=%d bundle=%@ scene=%@ generation=%llu reason=%@",
@@ -371,7 +371,7 @@
           active,
           bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
-          self.keyboardExternalizationGeneration,
+          self.routingComponent.keyboardExternalizationGeneration,
           reason ?: @"");
 }
 
@@ -387,14 +387,14 @@
     // Explicit stable/terminal state writes supersede any pending diagnostic
     // coalescing window. The delayed block observes the new generation and
     // cannot overwrite this newer state.
-    self.rootActiveSessionIndexPersistGeneration += 1;
-    self.rootActiveSessionIndexPersistScheduled = NO;
+    self.routingComponent.rootActiveSessionIndexPersistGeneration += 1;
+    self.routingComponent.rootActiveSessionIndexPersistScheduled = NO;
     [self reconcileKeyboardExternalizationStateForReason:
         @"active-session-index-persist"];
     NSDictionary<NSString *, id> *snapshot =
         [self rootActiveSessionIndexSnapshot];
     if (snapshot.count > 0) {
-        [self.reportStore enqueueReport:snapshot terminal:NO];
+        [self.routingComponent.reportStore enqueueReport:snapshot terminal:NO];
     }
 }
 
@@ -420,7 +420,7 @@
         @"surfaceTimelineIntervalSeconds": @0.05,
         @"surfaceTimelineDurationSeconds": @6.0,
         @"surfaceTimelineStopsAtOpenCommit": @YES,
-        @"globalLauncher": [self.launcherController diagnosticSnapshot],
+        @"globalLauncher": [self.routingComponent.launcherController diagnosticSnapshot],
         @"scenePresenterOwnerObserver":
             [[MFSceneOwnerHandoffController sharedController]
                 diagnosticSnapshot],
@@ -433,11 +433,11 @@
         @"openTransaction": [self.context.openTransaction
             diagnosticSnapshotAtDate:[NSDate date]],
         @"reportStore": @{
-            @"currentReportPath": self.reportStore.currentReportPath ?: @"",
-            @"historyReportPath": self.reportStore.historyReportPath ?: @"",
-            @"maximumCurrentBytes": @(self.reportStore.maximumCurrentBytes),
-            @"maximumHistoryBytes": @(self.reportStore.maximumHistoryBytes),
-            @"maximumHistoryEntries": @(self.reportStore.maximumHistoryEntries),
+            @"currentReportPath": self.routingComponent.reportStore.currentReportPath ?: @"",
+            @"historyReportPath": self.routingComponent.reportStore.historyReportPath ?: @"",
+            @"maximumCurrentBytes": @(self.routingComponent.reportStore.maximumCurrentBytes),
+            @"maximumHistoryBytes": @(self.routingComponent.reportStore.maximumHistoryBytes),
+            @"maximumHistoryEntries": @(self.routingComponent.reportStore.maximumHistoryEntries),
             @"writesAreAsynchronous": @YES
         }
     } mutableCopy];
@@ -446,8 +446,8 @@
     // admitted worker atomically drains that queue and binds only the gesture
     // whose explicit selection/commit tag matches this immutable bundle.
     NSMutableArray<NSDictionary<NSString *, id> *> *launcherQueue =
-        self.router != nil ? self.router.pendingLauncherInteractionEvents :
-                             self.pendingLauncherInteractionEvents;
+        self.router != nil ? self.router.routingComponent.pendingLauncherInteractionEvents :
+                             self.routingComponent.pendingLauncherInteractionEvents;
     NSArray<NSDictionary<NSString *, id> *> *pendingLauncherEvents =
         [launcherQueue copy];
     [launcherQueue removeAllObjects];
@@ -564,7 +564,7 @@
         self.context.activeReportEvents = nil;
         [self.context.surfaceTimelineSamples removeAllObjects];
         if (!activePresentationRemains) {
-            [self.launcherController setHiddenForActiveWindow:NO];
+            [self.routingComponent.launcherController setHiddenForActiveWindow:NO];
             if (resetsTerminalTransaction) {
                 [self.context.openTransaction resetToIdle];
             }

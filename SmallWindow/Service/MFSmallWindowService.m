@@ -71,7 +71,6 @@
 #import "MFSmallWindowRouter.h"
 #import "MFSmallWindowWorker.h"
 #import "MFSmallWindowWorkerExecution.h"
-#import "MFSmallWindowFacadeLookup.h"
 #import "MFLandscapeHorizontalResetRequest.h"
 
 static CFStringRef const MFSmallWindowPreferencesChangedNotification =
@@ -298,10 +297,7 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 - (void)reconcileContentLayoutForWorker:(MFSmallWindowService *)worker state:(nullable NSDictionary *)state;
 - (BOOL)isRouterFacade;
 - (BOOL)routerMode;
-- (void)setRouterMode:(BOOL)value;
-- (MFSmallWindowLauncherController *)launcherController;
-- (MFSmallWindowReportStore *)reportStore;
-- (BOOL)started;
+- (MFSmallWindowRouter *)routingComponent;
 
 @property (nonatomic, strong, readonly) MFIOS17SceneSessionProvider *sessionProvider;
 @property (nonatomic, strong, nullable, readonly) MFSmallWindowSessionContext *context;
@@ -319,13 +315,6 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 // immutable worker whose mutable owner/presentation state lives in `context`.
 // A worker is never rebound to another bundle identifier.
 @property (nonatomic, weak, nullable) MFSmallWindowService *router;
-- (MFSmallWindowSessionRegistry *)sessionRegistry;
-- (void)setSessionRegistry:(MFSmallWindowSessionRegistry *)sessionRegistry;
-- (NSMutableDictionary<NSString *, MFSmallWindowService *> *)workersByBundle;
-- (void)setWorkersByBundle:
-    (NSMutableDictionary<NSString *, MFSmallWindowService *> *)value;
-- (NSMutableArray<NSDictionary<NSString *, id> *> *)pendingOpenRequests;
-- (NSMutableArray<NSDictionary<NSString *, NSString *> *> *)pendingCloseRequests;
 // Latest user-owned Launcher selection only. Backend owner transactions remain
 // serialized; a newer gesture intentionally replaces an older pending intent.
 - (void)closeActiveWindowWithReason:(NSString *)reason;
@@ -708,7 +697,7 @@ static void MFSmallWindowServicePreferencesCallback(
     dispatch_async(dispatch_get_main_queue(), ^{
         MFSmallWindowService *service = [MFSmallWindowService sharedService];
         MFSmallWindowSynchronizePreferences();
-        [service.launcherController reloadPreferences];
+        [service.routingComponent.launcherController reloadPreferences];
         [service reconcileKeyboardExternalizationStateForReason:
             @"preference-changed"];
         if (!MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)) {
@@ -726,7 +715,7 @@ static void MFSmallWindowServiceLockStateCallback(
 ) {
     dispatch_async(dispatch_get_main_queue(), ^{
         MFSmallWindowService *service = [MFSmallWindowService sharedService];
-        [service.launcherController reloadPreferences];
+        [service.routingComponent.launcherController reloadPreferences];
         [service handleLockStateDiagnosticNotification];
     });
 }
@@ -741,338 +730,8 @@ static void MFSmallWindowServiceLockStateCallback(
     return [self isRouterFacade];
 }
 
-- (void)setRouterMode:(BOOL)value {
-    // Compatibility selector for extracted fixtures and old slices; role
-    // ownership is derived from Router/Worker composition and never stored.
-    (void)value;
-}
-
-- (MFSmallWindowLauncherController *)launcherController {
-    return [self routingComponent].launcherController;
-}
-- (void)setLauncherController:(MFSmallWindowLauncherController *)value {
-    [self routingComponent].launcherController = value;
-}
-- (MFSmallWindowReportStore *)reportStore {
-    return [self routingComponent].reportStore;
-}
-- (void)setReportStore:(MFSmallWindowReportStore *)value {
-    [self routingComponent].reportStore = value;
-}
-- (BOOL)started { return [self routingComponent].started; }
-- (void)setStarted:(BOOL)value { [self routingComponent].started = value; }
-- (MFSmallWindowRequestOutcome *)activeNotificationOutcome {
-    return [self routingComponent].activeNotificationOutcome;
-}
-- (void)setActiveNotificationOutcome:(MFSmallWindowRequestOutcome *)value {
-    [self routingComponent].activeNotificationOutcome = value;
-}
-- (void (^)(NSDictionary<NSString *, id> *))notificationOutcomeHandler {
-    return [self routingComponent].notificationOutcomeHandler;
-}
-- (void)setNotificationOutcomeHandler:
-    (void (^)(NSDictionary<NSString *, id> *))value {
-    [self routingComponent].notificationOutcomeHandler = [value copy];
-}
-- (NSString *)routerTransitionNotificationRequestIdentifier {
-    return [self routingComponent].routerTransitionNotificationRequestIdentifier;
-}
-- (void)setRouterTransitionNotificationRequestIdentifier:(NSString *)value {
-    [self routingComponent].routerTransitionNotificationRequestIdentifier =
-        [value copy];
-}
-- (unsigned long long)keyboardExternalizationGeneration {
-    return [self routingComponent].keyboardExternalizationGeneration;
-}
-- (void)setKeyboardExternalizationGeneration:(unsigned long long)value {
-    [self routingComponent].keyboardExternalizationGeneration = value;
-}
-- (NSString *)keyboardExternalizationFingerprint {
-    return [self routingComponent].keyboardExternalizationFingerprint;
-}
-- (void)setKeyboardExternalizationFingerprint:(NSString *)value {
-    [self routingComponent].keyboardExternalizationFingerprint = [value copy];
-}
-- (MFSmallWindowInteractiveShrink *)interactiveShrink {
-    return [self routingComponent].interactiveShrink;
-}
-- (void)setInteractiveShrink:(MFSmallWindowInteractiveShrink *)value {
-    [self routingComponent].interactiveShrink = value;
-}
-- (MFFullscreenShrinkGestureRecognizer *)lastFullscreenShrinkRecognizer {
-    return [self routingComponent].lastFullscreenShrinkRecognizer;
-}
-- (void)setLastFullscreenShrinkRecognizer:
-    (MFFullscreenShrinkGestureRecognizer *)value {
-    [self routingComponent].lastFullscreenShrinkRecognizer = value;
-}
-- (NSUInteger)lastFullscreenShrinkIntentSequence {
-    return [self routingComponent].lastFullscreenShrinkIntentSequence;
-}
-- (void)setLastFullscreenShrinkIntentSequence:(NSUInteger)value {
-    [self routingComponent].lastFullscreenShrinkIntentSequence = value;
-}
-- (UIWindow *)visibleSwitcherWindow {
-    return [self routingComponent].visibleSwitcherWindow;
-}
-- (void)setVisibleSwitcherWindow:(UIWindow *)value {
-    [self routingComponent].visibleSwitcherWindow = value;
-}
-- (BOOL)switcherVisualOcclusionActive {
-    return [self routingComponent].switcherVisualOcclusionActive;
-}
-- (void)setSwitcherVisualOcclusionActive:(BOOL)value {
-    [self routingComponent].switcherVisualOcclusionActive = value;
-}
-- (NSUInteger)lockStateDiagnosticSequence { return [self routingComponent].lockStateDiagnosticSequence; }
-- (void)setLockStateDiagnosticSequence:(NSUInteger)value { [self routingComponent].lockStateDiagnosticSequence = value; }
-- (NSUInteger)lockStateRecoveryDebounceGeneration { return [self routingComponent].lockStateRecoveryDebounceGeneration; }
-- (void)setLockStateRecoveryDebounceGeneration:(NSUInteger)value { [self routingComponent].lockStateRecoveryDebounceGeneration = value; }
-- (BOOL)lockStateRecoveryWitnessArmed { return [self routingComponent].lockStateRecoveryWitnessArmed; }
-- (void)setLockStateRecoveryWitnessArmed:(BOOL)value { [self routingComponent].lockStateRecoveryWitnessArmed = value; }
-- (BOOL)lockStateRecoveryInFlight { return [self routingComponent].lockStateRecoveryInFlight; }
-- (void)setLockStateRecoveryInFlight:(BOOL)value { [self routingComponent].lockStateRecoveryInFlight = value; }
-- (NSUInteger)lockStateRecoveryOperationGeneration { return [self routingComponent].lockStateRecoveryOperationGeneration; }
-- (void)setLockStateRecoveryOperationGeneration:(NSUInteger)value { [self routingComponent].lockStateRecoveryOperationGeneration = value; }
-- (BOOL)lockStateRecoveryVisualFreezeActive { return [self routingComponent].lockStateRecoveryVisualFreezeActive; }
-- (void)setLockStateRecoveryVisualFreezeActive:(BOOL)value { [self routingComponent].lockStateRecoveryVisualFreezeActive = value; }
-- (NSUInteger)lockStateRecoveryVisualFreezeSequence { return [self routingComponent].lockStateRecoveryVisualFreezeSequence; }
-- (void)setLockStateRecoveryVisualFreezeSequence:(NSUInteger)value { [self routingComponent].lockStateRecoveryVisualFreezeSequence = value; }
-- (NSUInteger)lockStateRecoveryWitnessSequence { return [self routingComponent].lockStateRecoveryWitnessSequence; }
-- (void)setLockStateRecoveryWitnessSequence:(NSUInteger)value { [self routingComponent].lockStateRecoveryWitnessSequence = value; }
-- (NSMutableArray *)pendingLockStateRecoveryWitnesses { return [self routingComponent].pendingLockStateRecoveryWitnesses; }
-- (void)setPendingLockStateRecoveryWitnesses:(NSMutableArray *)value {
-    NSMutableArray *owned = [self routingComponent].pendingLockStateRecoveryWitnesses;
-    [owned removeAllObjects];
-    if (value != nil) [owned addObjectsFromArray:value];
-}
-- (MFSmallWindowSessionRecord *)lockStateRecoveryWitnessRecord { return [self routingComponent].lockStateRecoveryWitnessRecord; }
-- (void)setLockStateRecoveryWitnessRecord:(MFSmallWindowSessionRecord *)value { [self routingComponent].lockStateRecoveryWitnessRecord = value; }
-- (MFSmallWindowService *)lockStateRecoveryWitnessWorker {
-    return [self routingComponent].lockStateRecoveryWitnessWorker.serviceFacade;
-}
-- (void)setLockStateRecoveryWitnessWorker:(MFSmallWindowService *)value {
-    [self routingComponent].lockStateRecoveryWitnessWorker =
-        value.workerComponent;
-}
-- (MFSmallWindowSessionContext *)lockStateRecoveryWitnessContext { return [self routingComponent].lockStateRecoveryWitnessContext; }
-- (void)setLockStateRecoveryWitnessContext:(MFSmallWindowSessionContext *)value { [self routingComponent].lockStateRecoveryWitnessContext = value; }
-- (MFSmallWindowCoordinator *)lockStateRecoveryWitnessCoordinator { return [self routingComponent].lockStateRecoveryWitnessCoordinator; }
-- (void)setLockStateRecoveryWitnessCoordinator:(MFSmallWindowCoordinator *)value { [self routingComponent].lockStateRecoveryWitnessCoordinator = value; }
-- (id<MFHostedSceneSession>)lockStateRecoveryWitnessSession { return [self routingComponent].lockStateRecoveryWitnessSession; }
-- (void)setLockStateRecoveryWitnessSession:(id<MFHostedSceneSession>)value { [self routingComponent].lockStateRecoveryWitnessSession = value; }
-- (NSUInteger)lockStateRecoveryWitnessRecordGeneration { return [self routingComponent].lockStateRecoveryWitnessRecordGeneration; }
-- (void)setLockStateRecoveryWitnessRecordGeneration:(NSUInteger)value { [self routingComponent].lockStateRecoveryWitnessRecordGeneration = value; }
-- (NSUInteger)lockStateRecoveryWitnessCallbackGeneration { return [self routingComponent].lockStateRecoveryWitnessCallbackGeneration; }
-- (void)setLockStateRecoveryWitnessCallbackGeneration:(NSUInteger)value { [self routingComponent].lockStateRecoveryWitnessCallbackGeneration = value; }
-- (NSString *)lockStateRecoveryWitnessRecordIdentifier { return [self routingComponent].lockStateRecoveryWitnessRecordIdentifier; }
-- (void)setLockStateRecoveryWitnessRecordIdentifier:(NSString *)value { [self routingComponent].lockStateRecoveryWitnessRecordIdentifier = [value copy]; }
-- (NSString *)lockStateRecoveryWitnessSessionIdentifier { return [self routingComponent].lockStateRecoveryWitnessSessionIdentifier; }
-- (void)setLockStateRecoveryWitnessSessionIdentifier:(NSString *)value { [self routingComponent].lockStateRecoveryWitnessSessionIdentifier = [value copy]; }
-- (NSString *)lockStateRecoveryWitnessSceneToken { return [self routingComponent].lockStateRecoveryWitnessSceneToken; }
-- (void)setLockStateRecoveryWitnessSceneToken:(NSString *)value { [self routingComponent].lockStateRecoveryWitnessSceneToken = [value copy]; }
-- (NSString *)lockStateRecoveryWitnessHandleToken { return [self routingComponent].lockStateRecoveryWitnessHandleToken; }
-- (void)setLockStateRecoveryWitnessHandleToken:(NSString *)value { [self routingComponent].lockStateRecoveryWitnessHandleToken = [value copy]; }
-- (NSString *)lockStateRecoveryWitnessProcessToken { return [self routingComponent].lockStateRecoveryWitnessProcessToken; }
-- (void)setLockStateRecoveryWitnessProcessToken:(NSString *)value { [self routingComponent].lockStateRecoveryWitnessProcessToken = [value copy]; }
-- (NSString *)lockStateRecoveryWitnessRole { return [self routingComponent].lockStateRecoveryWitnessRole; }
-- (void)setLockStateRecoveryWitnessRole:(NSString *)value { [self routingComponent].lockStateRecoveryWitnessRole = [value copy]; }
-
 - (MFSmallWindowRouter *)routingComponent {
     return [self isRouterFacade] ? self.routerComponent : self.router.routerComponent;
-}
-
-- (MFSmallWindowSessionRegistry *)sessionRegistry {
-    return [self routingComponent].sessionRegistry;
-}
-
-- (void)setSessionRegistry:(MFSmallWindowSessionRegistry *)sessionRegistry {
-    // Registry identity is established by Router construction.  Keep a
-    // setter for the old façade source contract, but never install a second
-    // root registry beside the Router-owned instance.
-    if (sessionRegistry != nil && [self routingComponent] == nil) {
-        (void)sessionRegistry;
-    }
-}
-
-- (NSMutableArray<NSDictionary<NSString *, id> *> *)pendingOpenRequests {
-    return [self routingComponent].pendingOpenRequests;
-}
-
-- (NSMutableArray<NSDictionary<NSString *, NSString *> *> *)pendingCloseRequests {
-    return [self routingComponent].pendingCloseRequests;
-}
-
-- (NSMutableDictionary<NSString *, id> *)retainedBackgroundTasks {
-    // Retained background sessions are indexed by bundle and survive a
-    // Worker façade's transient Scene/Presenter lifecycle. Router is the only
-    // owner; worker calls route through this façade selector for compatibility.
-    return [self routingComponent].retainedBackgroundTasks;
-}
-
-- (void)setRetainedBackgroundTasks:(NSMutableDictionary<NSString *, id> *)value {
-    // Router/Worker constructors allocate the appropriate owner map.  Keep
-    // this legacy setter inert so a Service call cannot replace that state.
-    (void)value;
-}
-
-- (NSMutableArray<NSDictionary<NSString *, id> *> *)pendingLauncherInteractionEvents {
-    // Launcher interaction events are global root queue state.  A bundle
-    // worker may consume the queue, but never owns a second per-bundle copy.
-    return [self routingComponent].pendingLauncherInteractionEvents;
-}
-
-- (void)setPendingLauncherInteractionEvents:
-    (NSMutableArray<NSDictionary<NSString *, id> *> *)value {
-    (void)value;
-}
-
-- (NSMutableDictionary<NSString *, MFSmallWindowService *> *)workersByBundle {
-    return (NSMutableDictionary<NSString *, MFSmallWindowService *> *)
-        [[MFSmallWindowFacadeLookup alloc]
-            initWithRouter:[self routingComponent]];
-}
-
-- (void)setWorkersByBundle:
-    (NSMutableDictionary<NSString *, MFSmallWindowService *> *)value {
-    // The Router owns the typed registry; the getter above is only a derived
-    // compatibility view. Assignment cannot replace canonical root state.
-    (void)value;
-}
-
-- (NSDictionary<NSString *, id> *)pendingRoleRequest {
-    return [self routingComponent].pendingRoleRequest;
-}
-
-- (void)setPendingRoleRequest:(NSDictionary<NSString *, id> *)value {
-    [self routingComponent].pendingRoleRequest = [value copy];
-}
-
-- (BOOL)keepAliveCloseInFlight { return [self routingComponent].keepAliveCloseInFlight; }
-- (void)setKeepAliveCloseInFlight:(BOOL)value { [self routingComponent].keepAliveCloseInFlight = value; }
-- (BOOL)keepAliveCloseSupersededByLauncher { return [self routingComponent].keepAliveCloseSupersededByLauncher; }
-- (void)setKeepAliveCloseSupersededByLauncher:(BOOL)value { [self routingComponent].keepAliveCloseSupersededByLauncher = value; }
-
-- (BOOL)pendingFloatingIntentDrainScheduled {
-    return [self routingComponent].pendingFloatingIntentDrainScheduled;
-}
-
-- (void)setPendingFloatingIntentDrainScheduled:(BOOL)value {
-    [self routingComponent].pendingFloatingIntentDrainScheduled = value;
-}
-
-- (NSDictionary<NSString *, id> *)pendingLauncherIntent {
-    return [self routingComponent].pendingLauncherIntent;
-}
-
-- (void)setPendingLauncherIntent:(NSDictionary<NSString *, id> *)value {
-    [self routingComponent].pendingLauncherIntent = [value copy];
-}
-
-- (NSUInteger)pendingLauncherIntentGeneration {
-    return [self routingComponent].pendingLauncherIntentGeneration;
-}
-
-- (void)setPendingLauncherIntentGeneration:(NSUInteger)value {
-    [self routingComponent].pendingLauncherIntentGeneration = value;
-}
-
-- (BOOL)pendingLauncherIntentDrainScheduled {
-    return [self routingComponent].pendingLauncherIntentDrainScheduled;
-}
-
-- (void)setPendingLauncherIntentDrainScheduled:(BOOL)value {
-    [self routingComponent].pendingLauncherIntentDrainScheduled = value;
-}
-
-- (NSString *)pendingInteractiveReplacementBundleIdentifier {
-    return [self routingComponent].pendingInteractiveReplacementBundleIdentifier;
-}
-
-- (void)setPendingInteractiveReplacementBundleIdentifier:(NSString *)value {
-    [self routingComponent].pendingInteractiveReplacementBundleIdentifier =
-        [value copy];
-}
-
-- (NSString *)fullscreenTargetBundleIdentifier {
-    return [self routingComponent].fullscreenTargetBundleIdentifier;
-}
-
-- (void)setFullscreenTargetBundleIdentifier:(NSString *)value {
-    [self routingComponent].fullscreenTargetBundleIdentifier = [value copy];
-}
-
-- (NSString *)pendingInitialMiniBundleIdentifier {
-    return [self routingComponent].pendingInitialMiniBundleIdentifier;
-}
-
-- (void)setPendingInitialMiniBundleIdentifier:(NSString *)value {
-    [self routingComponent].pendingInitialMiniBundleIdentifier = [value copy];
-}
-
-- (MFSmallWindowMiniAnchorSide)pendingInitialMiniAnchorSide {
-    return (MFSmallWindowMiniAnchorSide)[self routingComponent]
-        .pendingInitialMiniAnchorSide;
-}
-
-- (void)setPendingInitialMiniAnchorSide:(MFSmallWindowMiniAnchorSide)value {
-    [self routingComponent].pendingInitialMiniAnchorSide = value;
-}
-
-- (NSString *)pendingOpeningDemotedBundleIdentifier {
-    return [self routingComponent].pendingOpeningDemotedBundleIdentifier;
-}
-
-- (void)setPendingOpeningDemotedBundleIdentifier:(NSString *)value {
-    [self routingComponent].pendingOpeningDemotedBundleIdentifier = [value copy];
-}
-
-- (BOOL)routerTransitionInFlight {
-    return [self routingComponent].transitionInFlight;
-}
-
-- (void)setRouterTransitionInFlight:(BOOL)value {
-    [self routingComponent].transitionInFlight = value;
-}
-
-- (NSString *)routerTransitionBundleIdentifier {
-    return [self routingComponent].transitionBundleIdentifier;
-}
-
-- (void)setRouterTransitionBundleIdentifier:(NSString *)value {
-    [self routingComponent].transitionBundleIdentifier = [value copy];
-}
-
-- (NSUInteger)routerTransitionGeneration {
-    return [self routingComponent].transitionGeneration;
-}
-
-- (void)setRouterTransitionGeneration:(NSUInteger)value {
-    [self routingComponent].transitionGeneration = value;
-}
-
-- (BOOL)routerTransitionRequiresGeneration {
-    return [self routingComponent].transitionRequiresGeneration;
-}
-
-- (void)setRouterTransitionRequiresGeneration:(BOOL)value {
-    [self routingComponent].transitionRequiresGeneration = value;
-}
-
-- (BOOL)rootActiveSessionIndexPersistScheduled {
-    return [self routingComponent].rootActiveSessionIndexPersistScheduled;
-}
-
-- (void)setRootActiveSessionIndexPersistScheduled:(BOOL)value {
-    [self routingComponent].rootActiveSessionIndexPersistScheduled = value;
-}
-
-- (NSUInteger)rootActiveSessionIndexPersistGeneration {
-    return [self routingComponent].rootActiveSessionIndexPersistGeneration;
-}
-
-- (void)setRootActiveSessionIndexPersistGeneration:(NSUInteger)value {
-    [self routingComponent].rootActiveSessionIndexPersistGeneration = value;
 }
 
 - (void)router:(MFSmallWindowRouter *)router
@@ -1131,29 +790,22 @@ static void MFSmallWindowServiceLockStateCallback(
 - (void)replacePresenterDirect:(MFSmallWindowShellPresenter *)presenter
                     inContext:(MFSmallWindowSessionContext *)context {
     NSAssert(NSThread.isMainThread, @"Presenter binding is main-thread-owned");
-    // Bundle-local Presenter ownership is implemented by WorkerExecution.
-    // Keep this selector as the façade surface consumed by legacy .inc
-    // slices, but never let it mutate a Context belonging to another Worker.
+    // Bundle-local Presenter ownership is implemented by WorkerExecution. The
+    // root façade reaches it through the Worker that owns `context`; a Context
+    // without a registered Worker has no presenter to bind.
     MFSmallWindowWorker *typedWorker = self.workerComponent;
-    if (typedWorker != nil && typedWorker.context == context) {
-        [typedWorker replacePresenter:presenter
-                             inContext:context
-                                reason:@"service-facade"];
+    if (typedWorker == nil || typedWorker.context != context) {
+        typedWorker = context == nil ? nil :
+            [self.routingComponent workerForBundleIdentifier:context.bundleIdentifier];
+    }
+    if (typedWorker == nil || typedWorker.context != context) {
+        NSLog(@"[MeiFlow] small-window presenter-binding stage=rejected reason=no-owning-worker bundle=%@",
+              context.bundleIdentifier ?: @"");
         return;
     }
-    if (context == nil || context.presenter == presenter) return;
-    MFSmallWindowShellPresenter *previous = context.presenter;
-    BOOL ownsDock = MFQuickReplyPlatformFromBundleIdentifier(
-        context.bundleIdentifier) != MFQuickReplyPlatformUnknown;
-    MFQuickSessionDockCoordinator *dock = ownsDock ?
-        [MFQuickSessionDockCoordinator coordinatorForBundleIdentifier:
-            context.bundleIdentifier] : nil;
-    if (ownsDock) {
-        [dock start];
-        if (previous != nil) [dock detachPresenterIfCurrent:previous];
-    }
-    context.presenter = presenter;
-    if (ownsDock && presenter != nil) [dock attachPresenter:presenter];
+    [typedWorker replacePresenter:presenter
+                         inContext:context
+                            reason:@"service-facade"];
 }
 
 // Responsibility slices remain in this translation unit so private state,

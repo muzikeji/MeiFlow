@@ -126,6 +126,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSArray<id> *)serviceFacadeWorkersSnapshot;
 - (NSArray<NSString *> *)serviceFacadeBundleIdentifiersSnapshot;
 
+/// Removes the Worker registered for `bundleIdentifier` (see detachWorker:);
+/// NO when none is registered.
+- (BOOL)detachWorkerForBundleIdentifier:(NSString *)bundleIdentifier;
+
 /// Removes a Worker from the canonical registry without changing its local
 /// Context state.  This is used by legacy close/cleanup slices that already
 /// perform invalidation and must not receive a second callback.  The bound

@@ -214,7 +214,7 @@ int main(void) { @autoreleasepool {
 '''
 (out/'replacement.m').write_text(source + main)
 PY
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
+cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
     -I "$MF_PROJECT_DIR/SmallWindow/Core" "$MF_REPLACE_TMP/replacement.m" \
     "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowRequestOutcome.m" \
     "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSurfaceLease.c" \

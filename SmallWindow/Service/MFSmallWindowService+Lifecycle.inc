@@ -6,9 +6,9 @@
         MFResolveMainDisplayOrientation(NULL) != MFMainDisplayOrientationResolutionStateLandscape) return NO;
     BOOL switcherResolved = NO;
     if (MFSystemAppSwitcherIsActive(&switcherResolved, NULL)) return NO;
-    MFSmallWindowService *worker = self.workersByBundle[bundleIdentifier];
+    MFSmallWindowService *worker = [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier];
     if (worker == nil) return YES;
-    MFSmallWindowSessionRecord *record = [self.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
+    MFSmallWindowSessionRecord *record = [self.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
     return record.workspaceFullRetained && !record.isTransitionInFlight && !worker.context.isTransitionInFlight;
 }
 
@@ -20,8 +20,8 @@
         service.routerComponent =
             [[MFSmallWindowRouter alloc] initWithMaximumFloatingSessionCount:3];
         service.routerComponent.delegate = service;
-        service.launcherController = [MFSmallWindowLauncherController new];
-        service.reportStore = [[MFSmallWindowReportStore alloc]
+        service.routingComponent.launcherController = [MFSmallWindowLauncherController new];
+        service.routingComponent.reportStore = [[MFSmallWindowReportStore alloc]
             initWithCurrentReportPath:MFSmallWindowProductionReportPath
                     historyReportPath:MFSmallWindowProductionReportHistoryPath
                   maximumCurrentBytes:512 * 1024
@@ -59,8 +59,6 @@
                                          details:details
                                         terminal:terminal];
         };
-        self.launcherController = router.launcherController;
-        self.reportStore = router.reportStore;
         NSAssert(_workerComponent != nil,
                  @"Worker composition must establish a bundle context");
     }
@@ -82,14 +80,14 @@
     [[MFKeyboardCarrierController sharedController]
         setSystemSwitcherVisuallyOccluded:occluded
                                     reason:reason ?: @""];
-    [self.launcherController setSystemSwitcherVisuallyOccluded:occluded
+    [self.routingComponent.launcherController setSystemSwitcherVisuallyOccluded:occluded
                                                         reason:reason ?: @""];
     NSUInteger presenterCount = 0;
     NSUInteger appliedCount = 0;
     NSMutableArray<NSDictionary<NSString *, id> *> *presenters =
         [NSMutableArray array];
     for (MFSmallWindowService *worker in
-            [self.workersByBundle.allValues copy]) {
+            [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
         MFSmallWindowShellPresenter *presenter = worker.context.presenter;
         if (presenter == nil) {
             continue;
@@ -143,7 +141,7 @@
           "presenters=%lu applied=%lu details=%@",
           reason ?: @"",
           occluded,
-          MFSmallWindowObjectToken(self.visibleSwitcherWindow),
+          MFSmallWindowObjectToken(self.routingComponent.visibleSwitcherWindow),
           level,
           (unsigned long)presenterCount,
           (unsigned long)appliedCount,
@@ -173,18 +171,18 @@
     BOOL semanticActive = MFSystemAppSwitcherIsActive(&resolved, &details);
     (void)semanticActive;
     BOOL exactApplicationKeyVisualEvidence =
-        self.visibleSwitcherWindow != nil &&
-        !self.visibleSwitcherWindow.hidden &&
-        self.visibleSwitcherWindow.alpha > 0.01 &&
-        self.visibleSwitcherWindow.isKeyWindow;
+        self.routingComponent.visibleSwitcherWindow != nil &&
+        !self.routingComponent.visibleSwitcherWindow.hidden &&
+        self.routingComponent.visibleSwitcherWindow.alpha > 0.01 &&
+        self.routingComponent.visibleSwitcherWindow.isKeyWindow;
     // Window identity/key state is necessary but not sufficient: the same
     // retained SBMainSwitcherWindow becomes key during ordinary App launches.
     // Only a classified AppSwitcher destination may arm the visual gate.
     BOOL occluded = MFSmallWindowSwitcherVisualOcclusionAllowed(
         resolved, semanticActive, exactApplicationKeyVisualEvidence);
-    self.switcherVisualOcclusionActive = occluded;
-    CGFloat level = self.visibleSwitcherWindow == nil ? -1.0 :
-        self.visibleSwitcherWindow.windowLevel;
+    self.routingComponent.switcherVisualOcclusionActive = occluded;
+    CGFloat level = self.routingComponent.visibleSwitcherWindow == nil ? -1.0 :
+        self.routingComponent.visibleSwitcherWindow.windowLevel;
     NSString *route = [details[@"route"] isKindOfClass:NSString.class] ?
         details[@"route"] : @"unknown";
     [self reconcileSwitcherVisualOcclusionForReason:
@@ -235,7 +233,7 @@
             refreshProtectedSessionSnapshotsForTrigger:
                 (becameVisible ? @"switcher-window-became-visible" :
                                  @"switcher-window-became-key")];
-        self.visibleSwitcherWindow = window;
+        self.routingComponent.visibleSwitcherWindow = window;
         BOOL resolved = NO;
         NSDictionary<NSString *, id> *details = nil;
         BOOL semanticActive = MFSystemAppSwitcherIsActive(
@@ -245,7 +243,7 @@
             window.isKeyWindow && !window.hidden && window.alpha > 0.01;
         BOOL occluded = MFSmallWindowSwitcherVisualOcclusionAllowed(
             resolved, semanticActive, exactApplicationKeyVisualEvidence);
-        self.switcherVisualOcclusionActive = occluded;
+        self.routingComponent.switcherVisualOcclusionActive = occluded;
         NSString *visualReason = occluded ?
             @"switcher-window-semantic-app-switcher-and-application-key" :
             (exactApplicationKeyVisualEvidence ?
@@ -258,8 +256,8 @@
     }
     BOOL resignedKey = [notification.name isEqualToString:
         UIWindowDidResignKeyNotification];
-    if (resignedKey && self.visibleSwitcherWindow == window) {
-        self.switcherVisualOcclusionActive = NO;
+    if (resignedKey && self.routingComponent.visibleSwitcherWindow == window) {
+        self.routingComponent.switcherVisualOcclusionActive = NO;
         [self reconcileSwitcherVisualOcclusionForReason:
                   @"switcher-window-resigned-application-key-visual-evidence"
                                                  occluded:NO
@@ -268,17 +266,17 @@
     }
     if (![notification.name isEqualToString:
             UIWindowDidBecomeHiddenNotification] ||
-        (self.visibleSwitcherWindow != nil &&
-         self.visibleSwitcherWindow != window)) {
+        (self.routingComponent.visibleSwitcherWindow != nil &&
+         self.routingComponent.visibleSwitcherWindow != window)) {
         return;
     }
     CGFloat priorLevel = window.windowLevel;
-    self.visibleSwitcherWindow = nil;
+    self.routingComponent.visibleSwitcherWindow = nil;
     MFSystemAppSwitcherObserveSwitcherWindowHidden();
     BOOL resolved = NO;
     BOOL active = MFSystemAppSwitcherIsActive(&resolved, NULL);
     BOOL occluded = resolved && active;
-    self.switcherVisualOcclusionActive = occluded;
+    self.routingComponent.switcherVisualOcclusionActive = occluded;
     [self reconcileSwitcherVisualOcclusionForReason:
               @"switcher-window-hidden-negative-evidence"
                                              occluded:occluded
@@ -364,10 +362,10 @@ static void MFFullscreenShrinkFixedFingerSample(
         });
         return;
     }
-    if (self.started) {
+    if (self.routingComponent.started) {
         return;
     }
-    self.started = YES;
+    self.routingComponent.started = YES;
     if (self.routerMode) {
         // One-time setup (replica window, Home-gesture hooks, LaunchServices
         // orientation records) must not land inside the first Full -> Mini.
@@ -451,7 +449,7 @@ static void MFFullscreenShrinkFixedFingerSample(
             return;
         }
         MFOpenTimelineMark(@"front-display");
-        [self.launcherController refreshOrientationForReason:
+        [self.routingComponent.launcherController refreshOrientationForReason:
             @"front-display-did-change"];
         MFOpenTimelineMark(@"front-display:launcher");
         NSString *frontmostBundleIdentifier = @"";
@@ -468,12 +466,12 @@ static void MFFullscreenShrinkFixedFingerSample(
                         MFFrontmostApplicationResolutionStateApplication];
         }
         MFOpenTimelineMark(@"front-display:probe");
-        if (!self.routerTransitionInFlight &&
+        if (!self.routingComponent.transitionInFlight &&
             frontmostState ==
                 MFFrontmostApplicationResolutionStateApplication &&
             frontmostBundleIdentifier.length > 0 &&
-            self.retainedBackgroundTasks[frontmostBundleIdentifier] != nil) {
-            [self.retainedBackgroundTasks removeObjectForKey:
+            self.routingComponent.retainedBackgroundTasks[frontmostBundleIdentifier] != nil) {
+            [self.routingComponent.retainedBackgroundTasks removeObjectForKey:
                 frontmostBundleIdentifier];
             NSLog(@"[MeiFlow] small-window retained-task stage=invalidated reason=external-front-display bundle=%@",
                   frontmostBundleIdentifier);
@@ -493,11 +491,11 @@ static void MFFullscreenShrinkFixedFingerSample(
         // contract and an in-flight router transition keeps its own close.
         BOOL leftToHome =
             frontmostState == MFFrontmostApplicationResolutionStateHome &&
-            !self.routerTransitionInFlight &&
+            !self.routingComponent.transitionInFlight &&
             MFResolveSystemLockState(NULL) ==
                 MFSystemLockStateResolutionUnlocked;
         for (MFSmallWindowService *worker in
-                [self.workersByBundle.allValues copy]) {
+                [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
             MFSmallWindowShellPresenter *presenter = worker.context.presenter;
             // The display is already portrait when the home screen reports
             // in, so the live flag is gone; the sticky marker remembers that
@@ -511,7 +509,7 @@ static void MFFullscreenShrinkFixedFingerSample(
                                   details:@{
                     @"landscapeWorkspaceActive": @(presenter.landscapeWorkspaceActive),
                     @"landscapeWorkspaceEverActive": @(presenter.landscapeWorkspaceEverActive),
-                    @"routerTransitionInFlight": @(self.routerTransitionInFlight),
+                    @"routerTransitionInFlight": @(self.routingComponent.transitionInFlight),
                     @"leftToHome": @(leftToHome),
                     @"closes": @(leftToHome && landscapeWindow)
                 }
@@ -536,7 +534,7 @@ static void MFFullscreenShrinkFixedFingerSample(
         __strong typeof(weakSelf) self = weakSelf;
         NSMutableArray<NSString *> *destroyedRetainedBundles =
             [NSMutableArray array];
-        [self.retainedBackgroundTasks enumerateKeysAndObjectsUsingBlock:^(
+        [self.routingComponent.retainedBackgroundTasks enumerateKeysAndObjectsUsingBlock:^(
             NSString *bundleIdentifier,
             id<MFHostedSceneSession> retainedSession,
             __unused BOOL *stop
@@ -552,10 +550,10 @@ static void MFFullscreenShrinkFixedFingerSample(
                 [destroyedRetainedBundles addObject:bundleIdentifier];
             }
         }];
-        [self.retainedBackgroundTasks removeObjectsForKeys:
+        [self.routingComponent.retainedBackgroundTasks removeObjectsForKeys:
             destroyedRetainedBundles];
         for (MFSmallWindowService *worker in
-                [self.workersByBundle.allValues copy]) {
+                [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
             [worker handleSceneHandle:sceneHandle didDestroyScene:scene];
         }
     };
@@ -571,15 +569,15 @@ static void MFFullscreenShrinkFixedFingerSample(
             observation[@"targetBundleIdentifier"] : @"";
         NSString *routeStage = [observation[@"stage"]
             isKindOfClass:NSString.class] ? observation[@"stage"] : @"";
-        if (!self.routerTransitionInFlight && routeTarget.length > 0 &&
+        if (!self.routingComponent.transitionInFlight && routeTarget.length > 0 &&
             [routeStage isEqualToString:@"will-handle"] &&
-            self.retainedBackgroundTasks[routeTarget] != nil) {
-            [self.retainedBackgroundTasks removeObjectForKey:routeTarget];
+            self.routingComponent.retainedBackgroundTasks[routeTarget] != nil) {
+            [self.routingComponent.retainedBackgroundTasks removeObjectForKey:routeTarget];
             NSLog(@"[MeiFlow] small-window retained-task stage=invalidated reason=external-workspace-route bundle=%@",
                   routeTarget);
         }
         for (MFSmallWindowService *worker in
-                [self.workersByBundle.allValues copy]) {
+                [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
             [worker handleWorkspaceRouteObservation:observation];
         }
     };
@@ -595,7 +593,7 @@ static void MFFullscreenShrinkFixedFingerSample(
     [presenterOwnerObserver installHook];
     NSLog(@"[MeiFlow] small-window presenter-owner-observer stage=installed diagnostics=%@",
           [presenterOwnerObserver diagnosticSnapshot]);
-    self.launcherController.launchHandler = ^(
+    self.routingComponent.launcherController.launchHandler = ^(
         NSString *bundleIdentifier,
         MFSmallWindowRequestSource source,
         MFSmallWindowLauncherMiniAnchorSide side,
@@ -611,40 +609,40 @@ static void MFFullscreenShrinkFixedFingerSample(
                                           anchorSideValid:anchorSideValid
                                                   attempt:0];
     };
-    self.launcherController.appSelectionExpansionHandler = ^(BOOL expanded) {
+    self.routingComponent.launcherController.appSelectionExpansionHandler = ^(BOOL expanded) {
         __strong typeof(weakSelf) self = weakSelf;
-        for (MFSmallWindowService *worker in [self.workersByBundle.allValues copy]) {
+        for (MFSmallWindowService *worker in [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
             worker.context.presenter.launcherAppSelectionExpanded = expanded;
         }
     };
-    self.launcherController.fullscreenShrinkIntentWillCommitHandler = ^BOOL(MFFullscreenShrinkGestureRecognizer *gesture) {
+    self.routingComponent.launcherController.fullscreenShrinkIntentWillCommitHandler = ^BOOL(MFFullscreenShrinkGestureRecognizer *gesture) {
         return [weakSelf beginFullscreenShrinkTakeoverForGesture:gesture];
     };
     // Every touch of a latched, uncommitted candidate: the system card is
     // sampled so the commit continues its motion.
-    self.launcherController.fullscreenShrinkCandidateSampleHandler = ^(MFFullscreenShrinkGestureRecognizer *gesture) {
+    self.routingComponent.launcherController.fullscreenShrinkCandidateSampleHandler = ^(MFFullscreenShrinkGestureRecognizer *gesture) {
         NSString *bundleIdentifier = gesture.latchedBundleIdentifier;
         if (bundleIdentifier.length == 0) return;
         UIView *sourceView = [[MFSceneOwnerHandoffController sharedController]
             systemPresentationViewForBundleIdentifier:bundleIdentifier scene:NULL];
         [[MFFullscreenShrinkTakeover sharedTakeover] sampleSourceCardView:sourceView];
     };
-    self.launcherController.fullscreenShrinkProgressHandler = ^(MFFullscreenShrinkGestureRecognizer *gesture) {
+    self.routingComponent.launcherController.fullscreenShrinkProgressHandler = ^(MFFullscreenShrinkGestureRecognizer *gesture) {
         __strong typeof(weakSelf) self = weakSelf;
-        BOOL sameIntent = self.lastFullscreenShrinkRecognizer == gesture &&
-            self.lastFullscreenShrinkIntentSequence == gesture.intentSequence;
-        if (!sameIntent && self.interactiveShrink != nil) {
-            [self.interactiveShrink publishProgress:self.interactiveShrink.progress ended:NO cancelled:YES];
-            self.interactiveShrink = nil;
+        BOOL sameIntent = self.routingComponent.lastFullscreenShrinkRecognizer == gesture &&
+            self.routingComponent.lastFullscreenShrinkIntentSequence == gesture.intentSequence;
+        if (!sameIntent && self.routingComponent.interactiveShrink != nil) {
+            [self.routingComponent.interactiveShrink publishProgress:self.routingComponent.interactiveShrink.progress ended:NO cancelled:YES];
+            self.routingComponent.interactiveShrink = nil;
         }
         BOOL begin = gesture.intentCommitted && gesture.latchedBundleIdentifier.length > 0 &&
             (gesture.state == UIGestureRecognizerStateBegan || gesture.state == UIGestureRecognizerStateChanged ||
-             gesture.state == UIGestureRecognizerStateEnded) && self.interactiveShrink == nil && !sameIntent;
+             gesture.state == UIGestureRecognizerStateEnded) && self.routingComponent.interactiveShrink == nil && !sameIntent;
         if (begin) {
             // UIKit may coalesce Began/Ended in one input turn. The existing
             // root router owns environmental deferral; do not drop its intent here.
-            self.lastFullscreenShrinkRecognizer = gesture;
-            self.lastFullscreenShrinkIntentSequence = gesture.intentSequence;
+            self.routingComponent.lastFullscreenShrinkRecognizer = gesture;
+            self.routingComponent.lastFullscreenShrinkIntentSequence = gesture.intentSequence;
             // The takeover already captured the system card for this intent.
             MFSmallWindowInteractiveShrink *interaction = [[MFFullscreenShrinkTakeover sharedTakeover]
                 interactionForRecognizer:gesture intentSequence:gesture.intentSequence] ?:
@@ -655,12 +653,12 @@ static void MFFullscreenShrinkFixedFingerSample(
             interaction.progress = MFSmallWindowInteractiveTrackingProgress(
                 -gesture.displayTranslation.y, travel);
             interaction.releaseVelocity = -gesture.displayVelocity.y / travel;
-            self.interactiveShrink = interaction;
+            self.routingComponent.interactiveShrink = interaction;
             [self shrinkFullscreenBundleIdentifier:interaction.bundleIdentifier
                 toMiniAnchorSide:gesture.targetSide == MFFullscreenShrinkTargetSideLeft
                     ? MFSmallWindowMiniAnchorSideLeft : MFSmallWindowMiniAnchorSideRight];
         }
-        MFSmallWindowInteractiveShrink *interaction = self.interactiveShrink;
+        MFSmallWindowInteractiveShrink *interaction = self.routingComponent.interactiveShrink;
         if (![interaction.bundleIdentifier isEqualToString:gesture.latchedBundleIdentifier]) return;
         CGFloat travel = MAX(1.0, gesture.displayStartPoint.y -
             CGRectGetHeight(gesture.displayBounds) * 0.22);
@@ -687,9 +685,9 @@ static void MFFullscreenShrinkFixedFingerSample(
         [interaction publishProgress:interactiveProgress
             ended:ended
             cancelled:cancelled];
-        if (interaction.ended || interaction.cancelled) self.interactiveShrink = nil;
+        if (interaction.ended || interaction.cancelled) self.routingComponent.interactiveShrink = nil;
     };
-    self.launcherController.interactionEventHandler = ^(
+    self.routingComponent.launcherController.interactionEventHandler = ^(
         NSString *event,
         NSDictionary<NSString *, id> *details
     ) {
@@ -697,9 +695,9 @@ static void MFFullscreenShrinkFixedFingerSample(
         if (self == nil || event.length == 0) {
             return;
         }
-        MFSmallWindowSessionRecord *focused = self.sessionRegistry.focusedRecord;
+        MFSmallWindowSessionRecord *focused = self.routingComponent.sessionRegistry.focusedRecord;
         MFSmallWindowService *worker =
-            self.workersByBundle[focused.bundleIdentifier ?: @""];
+            [self.routingComponent serviceFacadeForBundleIdentifier:focused.bundleIdentifier ?: @""];
         if (worker.context.activeReport != nil &&
             worker.context.coordinator != nil &&
             ((MFSmallWindowCoordinator *)worker.context.coordinator).state !=
@@ -707,10 +705,10 @@ static void MFFullscreenShrinkFixedFingerSample(
             [worker recordReportEvent:event details:details terminal:NO];
             return;
         }
-        if (self.pendingLauncherInteractionEvents.count >= 24) {
-            [self.pendingLauncherInteractionEvents removeObjectAtIndex:0];
+        if (self.routingComponent.pendingLauncherInteractionEvents.count >= 24) {
+            [self.routingComponent.pendingLauncherInteractionEvents removeObjectAtIndex:0];
         }
-        [self.pendingLauncherInteractionEvents addObject:@{
+        [self.routingComponent.pendingLauncherInteractionEvents addObject:@{
             @"event": event,
             @"details": details ?: @{},
             @"capturedAt": [NSDate date]
@@ -733,7 +731,7 @@ static void MFFullscreenShrinkFixedFingerSample(
     if (!foundVisibleSwitcherWindow) {
         MFSystemAppSwitcherObserveSwitcherWindowHidden();
     }
-    [self.launcherController start];
+    [self.routingComponent.launcherController start];
 
     CFNotificationCenterRef center = CFNotificationCenterGetDarwinNotifyCenter();
     if (MFSmallWindowLockStateNotifyToken < 0) {
@@ -767,8 +765,8 @@ static void MFFullscreenShrinkFixedFingerSample(
         __weak typeof(self) weakRoot = self;
         [[MFLandscapeHorizontalResetRequest sharedRequest] startWithFloatingActive:^BOOL{
             __strong typeof(weakRoot) root = weakRoot;
-            MFSmallWindowSessionRegistry *registry = root.sessionRegistry;
-            return root == nil || root.routerTransitionInFlight || registry.interactiveRecord != nil ||
+            MFSmallWindowSessionRegistry *registry = root.routingComponent.sessionRegistry;
+            return root == nil || root.routingComponent.transitionInFlight || registry.interactiveRecord != nil ||
                 registry.miniRecord != nil || registry.edgeHiddenRecord != nil;
         }];
     }
@@ -807,7 +805,7 @@ static void MFFullscreenShrinkFixedFingerSample(
          frontmostBundleIdentifier.length > 0 &&
          ![frontmostBundleIdentifier isEqualToString:hostBundleIdentifier] &&
          ![frontmostBundleIdentifier isEqualToString:ownBundleIdentifier]);
-    BOOL closes = hostLeft && unlocked && !router.routerTransitionInFlight;
+    BOOL closes = hostLeft && unlocked && !router.routingComponent.transitionInFlight;
     [self recordReportEvent:@"landscape-workspace-exited"
                     details:@{
         @"reason": reason ?: @"",
@@ -815,7 +813,7 @@ static void MFFullscreenShrinkFixedFingerSample(
         @"frontmostBundleIdentifier": frontmostBundleIdentifier,
         @"hostBundleIdentifier": hostBundleIdentifier,
         @"unlocked": @(unlocked),
-        @"routerTransitionInFlight": @(router.routerTransitionInFlight),
+        @"routerTransitionInFlight": @(router.routingComponent.transitionInFlight),
         @"closes": @(closes)
     }
                    terminal:NO];
@@ -916,7 +914,7 @@ static void MFFullscreenShrinkFixedFingerSample(
 
 - (void)reconcileContentLayoutForWorker:(MFSmallWindowService *)worker state:(NSDictionary *)state {
     MFSmallWindowSessionContext *context=worker.context;
-    if(!context||context.sceneDestructionInvalidated||self.workersByBundle[context.bundleIdentifier]!=worker||context.presenter.liveDismissalStarted)return;
+    if(!context||context.sceneDestructionInvalidated||[self.routingComponent serviceFacadeForBundleIdentifier:context.bundleIdentifier]!=worker||context.presenter.liveDismissalStarted)return;
     if(state&&![state[@"bundleIdentifier"]isEqual:context.bundleIdentifier])return;
     id<MFHostedSceneSession> session=context.coordinator.activeSession;
     id scene=[session respondsToSelector:@selector(sceneObject)]?session.sceneObject:context.expectedDemotionScene;
@@ -950,7 +948,7 @@ static void MFFullscreenShrinkFixedFingerSample(
     MFOpenTimelineMark([notification.name isEqual:MFContentLayoutDidChangeNotification] ?
         @"content-layout-change" : @"foreground-bridge");
     for (MFSmallWindowService *worker in
-            [self.workersByBundle.allValues copy]) {
+            [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
         if([notification.name isEqual:MFContentLayoutDidChangeNotification]) {
             [self reconcileContentLayoutForWorker:worker state:notification.userInfo];
             MFOpenTimelineMark(@"content-layout-reconciled");
@@ -984,7 +982,7 @@ static void MFFullscreenShrinkFixedFingerSample(
     id<MFHostedSceneSession> activeSession =
         self.context.coordinator.activeSession ?:
         self.context.workspaceFullRetainedSession ?:
-        self.retainedBackgroundTasks[self.context.bundleIdentifier];
+        self.routingComponent.retainedBackgroundTasks[self.context.bundleIdentifier];
     id expectedHandle =
         [activeSession respondsToSelector:@selector(sceneHandleObject)] ?
             activeSession.sceneHandleObject : nil;
@@ -996,7 +994,7 @@ static void MFFullscreenShrinkFixedFingerSample(
     BOOL matchesActiveScene = expectedScene != nil && scene != nil &&
         expectedScene == scene;
     MFSmallWindowSessionRecord *record =
-        [self.router.sessionRegistry recordForBundleIdentifier:
+        [self.router.routingComponent.sessionRegistry recordForBundleIdentifier:
             self.context.bundleIdentifier];
     NSString *destroyedHandleToken = MFSmallWindowObjectToken(sceneHandle);
     NSString *destroyedSceneToken = MFSmallWindowObjectToken(scene);

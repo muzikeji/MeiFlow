@@ -15,7 +15,7 @@ methods='\n'.join(method(s) for s in ['- (NSDictionary<NSString *, id> *)fullscr
 s=(r/'tests/MFSmallWindowCloseIntentTests.m.in').read_text().replace('/* OPEN_ADMISSION */',router[a:b]).replace('/* CLOSE_ADMISSION */',close[ca:cb]).replace('/* ROUTER_METHODS */',methods);ctx=(r/'SmallWindow/Core/MFSmallWindowSessionContext.m').read_text();a=ctx.index('- (void)cancelPendingWorkspaceRestorationWithReason:');b=ctx.index('\n- (',a+2)
 out.write_text(s.replace('/* CONTEXT_CANCELLATION */',ctx[a:b]))
 PY
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -Wno-unused-function -framework Foundation \
+cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -Wno-unused-function -framework Foundation \
  -I "$MF_ROOT/SmallWindow/Core" "$MF_TMP/test.m" \
  "$MF_ROOT/SmallWindow/Core/MFSmallWindowWorkspaceIssuanceGate.m" \
  "$MF_ROOT/SmallWindow/Core/MFSmallWindowRequestOutcome.m" -o "$MF_TMP/test"

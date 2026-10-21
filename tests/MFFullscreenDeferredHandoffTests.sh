@@ -10,15 +10,15 @@ root,out=map(Path,sys.argv[1:]);s=(root/'SmallWindow/Service/MFSmallWindowServic
 methods=[]
 for sel in ['- (NSDictionary<NSString *, id> *)fullscreenShrinkPendingRequestForBundleIdentifier:', '- (void)routeFullscreenShrinkBundleIdentifier:', '- (void)drainPendingRouterRequest {']:
  a=s.index(sel);b=s.index('\n- (',a+3);methods.append(s[a:b])
-a=s.index('        self.pendingInteractiveReplacementBundleIdentifier =',s.index('- (void)routeOpenBundleIdentifier:'))
+a=s.index('        self.routingComponent.pendingInteractiveReplacementBundleIdentifier =',s.index('- (void)routeOpenBundleIdentifier:'))
 b=s.index('        victim.context.transitionInFlight = YES;',a)
 replacement=s[a:b]
 lifecycle=(root/'SmallWindow/Service/MFSmallWindowService+Lifecycle.inc').read_text()
-a=lifecycle.index('    self.launcherController.fullscreenShrinkProgressHandler =');a=lifecycle.index('^',a)
-b=lifecycle.index('\n    self.launcherController.interactionEventHandler',a)
+a=lifecycle.index('    self.routingComponent.launcherController.fullscreenShrinkProgressHandler =');a=lifecycle.index('^',a)
+b=lifecycle.index('\n    self.routingComponent.launcherController.interactionEventHandler',a)
 block=lifecycle[a:b].strip().rstrip(';')
 out.write_text((root/'tests/MFFullscreenDeferredHandoffTests.m.in').read_text().replace('/* METHODS */','\n'.join(methods)).replace('/* BLOCK */',block).replace('/* REPLACEMENT */',replacement))
 PY
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics -framework QuartzCore -I "$MF_ROOT/SmallWindow/Geometry" "$MF_TMP/test.m" "$MF_ROOT/SmallWindow/Geometry/MFSmallWindowTransitionGeometry.c" -lm -o "$MF_TMP/test"
+cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics -framework QuartzCore -I "$MF_ROOT/SmallWindow/Geometry" "$MF_TMP/test.m" "$MF_ROOT/SmallWindow/Geometry/MFSmallWindowTransitionGeometry.c" -lm -o "$MF_TMP/test"
 if [ "$#" -eq 0 ]; then set -- released-handoff takeover-interaction replacement changed-source unresolved-source home-source; fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done

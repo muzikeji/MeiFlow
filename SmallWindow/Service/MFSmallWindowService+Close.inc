@@ -20,7 +20,7 @@
         return;
     }
     if(self.context.presenter != nil && !self.context.presenter.liveDismissalStarted) {
-        self.keepAliveCloseInFlight=YES;
+        self.routingComponent.keepAliveCloseInFlight=YES;
         __block BOOL continued=NO;
         __weak typeof(self) weakSelf=self;
         dispatch_block_t continueClose=^{
@@ -60,8 +60,8 @@
                    terminal:NO];
     BOOL initiallySupersededByLauncher = [reason isEqualToString:
         @"manual-close-superseded-by-launcher"];
-    self.keepAliveCloseInFlight = YES;
-    self.keepAliveCloseSupersededByLauncher =
+    self.routingComponent.keepAliveCloseInFlight = YES;
+    self.routingComponent.keepAliveCloseSupersededByLauncher =
         initiallySupersededByLauncher;
     self.context.closeOwnerGeneration += 1;
     NSUInteger generation = self.context.closeOwnerGeneration;
@@ -75,7 +75,7 @@
         stopProtectingSession:session];
     MFSmallWindowService *root = self.routerMode ? self : self.router;
     MFSmallWindowSessionRecord *record =
-        [root.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
+        [root.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
     [self preserveCurrentWorkspaceForKeepAliveCloseBundleIdentifier:
         bundleIdentifier record:record];
     [self recordReportEvent:@"close-owner-transition-started"
@@ -111,9 +111,9 @@
               self.context.bundleIdentifier, MFLiveObjectsSummary(), MFLiveSystemObjectsSummary());
         if (releaseError != nil) {
             MFSmallWindowService *root = self.routerMode ? self : self.router;
-            [self.retainedBackgroundTasks removeObjectForKey:
+            [self.routingComponent.retainedBackgroundTasks removeObjectForKey:
                 bundleIdentifier];
-            [root.retainedBackgroundTasks removeObjectForKey:
+            [root.routingComponent.retainedBackgroundTasks removeObjectForKey:
                 bundleIdentifier];
             self.context.coordinator = nil;
             [self replacePresenter:nil inContext:self.context];
@@ -122,8 +122,8 @@
                 MFSmallWindowSurfaceOwnerNone,
                 MFSmallWindowUnderlayPolicyHome
             );
-            self.keepAliveCloseInFlight = NO;
-            self.keepAliveCloseSupersededByLauncher = NO;
+            self.routingComponent.keepAliveCloseInFlight = NO;
+            self.routingComponent.keepAliveCloseSupersededByLauncher = NO;
             self.context.closeOwnerGeneration += 1;
             [self recordReportEvent:
                 @"closed-system-background-failed-after-visual-detach-v167"
@@ -155,8 +155,8 @@
                 MFSmallWindowSurfaceOwnerNone,
                 MFSmallWindowUnderlayPolicyHome
             );
-            self.keepAliveCloseInFlight = NO;
-            self.keepAliveCloseSupersededByLauncher = NO;
+            self.routingComponent.keepAliveCloseInFlight = NO;
+            self.routingComponent.keepAliveCloseSupersededByLauncher = NO;
             [self recordReportEvent:
                 @"closed-owner-indeterminate-failed-closed"
                             details:@{
@@ -239,11 +239,11 @@
         };
         if (exactIdentity && (systemBackgroundCommitted || workspaceRetained)) {
             if (systemBackgroundCommitted && bundleIdentifier.length > 0) {
-                self.retainedBackgroundTasks[bundleIdentifier] =
+                self.routingComponent.retainedBackgroundTasks[bundleIdentifier] =
                     retainedSession;
             } else {
-                [self.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
-                [root.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+                [self.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+                [root.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
             }
             self.context.surfaceLeaseGeneration += 1;
             BOOL surfaceClosed = MFSmallWindowSurfaceLeaseClose(
@@ -263,9 +263,9 @@
             self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
             self.context.closeOwnerGeneration += 1;
             BOOL supersededByLauncher =
-                self.keepAliveCloseSupersededByLauncher;
-            self.keepAliveCloseInFlight = NO;
-            self.keepAliveCloseSupersededByLauncher = NO;
+                self.routingComponent.keepAliveCloseSupersededByLauncher;
+            self.routingComponent.keepAliveCloseInFlight = NO;
+            self.routingComponent.keepAliveCloseSupersededByLauncher = NO;
             [self recordReportEvent:@"closed-keepalive"
                             details:@{
                 @"reason": reason ?: @"unknown",
@@ -291,8 +291,8 @@
         }
 
         MFSmallWindowService *root = self.routerMode ? self : self.router;
-        [self.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
-        [root.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+        [self.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+        [root.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
         self.context.workspaceFullRetainedSession = nil;
         self.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
             MFSmallWindowSurfaceOwnerNone,
@@ -301,8 +301,8 @@
         self.context.activeOpenUsesExactExistingScene = NO;
         self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
         self.context.closeOwnerGeneration += 1;
-        self.keepAliveCloseInFlight = NO;
-        self.keepAliveCloseSupersededByLauncher = NO;
+        self.routingComponent.keepAliveCloseInFlight = NO;
+        self.routingComponent.keepAliveCloseSupersededByLauncher = NO;
         [self recordReportEvent:
             @"closed-keepalive-system-background-rejected-failed-closed"
                         details:@{
@@ -338,11 +338,11 @@
     if (self.routerMode) {
         // Explicit close/disable also owns dormant intent, even when no record
         // exists yet. Mandatory teardown remains in the separate close queue.
-        self.pendingRoleRequest = nil;
+        self.routingComponent.pendingRoleRequest = nil;
         [self supersedePendingOpenContinuationsWithReason:
             reason ?: @"external-request"];
         NSArray<MFSmallWindowSessionRecord *> *records =
-            self.sessionRegistry.records;
+            self.routingComponent.sessionRegistry.records;
         if (records.count == 0) {
             return;
         }
@@ -350,13 +350,13 @@
             [reason isEqualToString:@"preference-disabled"];
         if (!closesAll) {
             MFSmallWindowSessionRecord *focused =
-                self.sessionRegistry.focusedRecord ?: records.lastObject;
+                self.routingComponent.sessionRegistry.focusedRecord ?: records.lastObject;
             records = focused == nil ? @[] : @[focused];
         }
         for (MFSmallWindowSessionRecord *record in records) {
             [self enqueueCloseForRecord:record reason:reason];
         }
-        if (!self.routerTransitionInFlight) {
+        if (!self.routingComponent.transitionInFlight) {
             [self beginNextPendingRouterClose];
         }
         return;
@@ -417,7 +417,7 @@
             if (self.context.openTransaction.isTerminal) {
                 [self.context.openTransaction resetToIdle];
             }
-            [self.launcherController setHiddenForActiveWindow:NO];
+            [self.routingComponent.launcherController setHiddenForActiveWindow:NO];
             [self.router worker:self didReachTerminalEvent:@"closed"];
         }
         return;
@@ -460,7 +460,7 @@
             if (self.context.openTransaction.isTerminal) {
                 [self.context.openTransaction resetToIdle];
             }
-            [self.launcherController setHiddenForActiveWindow:NO];
+            [self.routingComponent.launcherController setHiddenForActiveWindow:NO];
             [self.router worker:self didReachTerminalEvent:@"closed"];
         }
         return;

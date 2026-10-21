@@ -1,10 +1,10 @@
 # Runtime
 
-更新：2026-10-19（基线 `0.8.8-436`）。被多个模块与多个进程共用的底层设施。注意：这里并非纯底层，部分文件含生产业务 hook（见“备注”）。
+更新：2026-10-21（基线 `1.0.4-001`）。被多个模块与多个进程共用的底层设施。注意：这里并非纯底层，部分文件含生产业务 hook（见“备注”）。
 
 | 文件 | 运行进程 | 职责 | 备注 |
 | --- | --- | --- | --- |
-| `MFRuntimeSupport` | 全部 | 只允许 iOS 17.1.1 | |
+| `MFRuntimeSupport` | 全部 | 只允许 iOS 16.0–17.x（主版本 16 或 17；1.0.2 起，此前只接受 17.1.1） | 私有合同在每个支持的构建号上由 `tools/abi-probe` 核对（`compat/`） |
 | `MFConstants.h` | 全部 | 跨进程标识的唯一定义：三平台 bundle id、偏好域与变更通知、IPC 端口、libSandy profile 名、IPC 内部通知名 | 修改即协议 / 安装变更，需同步 `layout/Library/libSandy`；仍有部分文件在函数体内直接写 bundle id 字面量 |
 | `MFVerboseLogging.h` | 全部 | `MFVerboseLog`：只在 `DiagnosticsVerboseLogging` 为 YES 时输出。SpringBoard、设置、无 bundle 的进程读偏好（缓存，`preferences.changed` 重读）；其他 App 读 `MFAppClientFlags` 快照（随其通知更新，431） | header-only，测试夹具可直接编译 |
 | `MFAppClientFlags` | SpringBoard（发布）、App（读取） | 把详细诊断日志 / 悬浮键盘 / 通知弹幕三个开关写进 notify 状态 `com.xcode.meiflow.app-client-flags`（高 32 位签名，未发布即无效），`%ctor` 最先发布、每次 `preferences.changed` 后重发并发同名通知 | 431 起；读取与编解码 header-only。单测 `tests/run_app_client_flags.sh` |
@@ -25,8 +25,9 @@
 | `MFSystemPresentationDiagnostics`、`MFPresentationContinuityDiagnostics.h` | SpringBoard | 启动快照（详细诊断日志打开时每次启动写 `com.xcode.meiflow.presentation-abi.plist`，关闭时删除）与连续性日志 | 只供诊断（431 起受开关控制） |
 | `MFLauncherOrbImageStore` | 设置、SpringBoard | 横屏悬浮球自定义图片：设置页规范化后写 `com.xcode.meiflow.launcher-orb.{png,gif}`，SpringBoard 读取并在 `launcher-orb-image.changed` 时换图 | 417 起 |
 | `MFCandidateIdentity.h` | 全部 | 构建身份（包版本 = `control` Version、source SHA、git HEAD、dirty）+ 已加载镜像 UUID | 唯一的包身份来源；根目录 `MFVersion.h` 只保留报告 schema |
+| `MFLiveObjects.h` | SpringBoard | 按窗生命周期的 23 个类的存活计数与系统对象弱引用表（B25 定位用，439）；关窗日志与根报告读取 | header-only 弱定义函数；被 SmallWindow 20 个文件 import，是 Core → Runtime 全部 3 条边的来源（审查 D21） |
 | `MFAsyncOperationPolicy` | SpringBoard | 异步操作代际判定（纯 C） | 单测：`tests/run_c_policy_units.sh` |
 | `MFSettingsIconHooks.inc` | 设置 | 设置列表图标 | 被 `Tweak.xm` include |
 | `Diagnostics/` | 设置、诊断服务（`MFDiagnosticIdentityReporter` 进所有被注入进程） | 诊断路径、会话存储、归档、日志源 | 实际属于诊断模块 |
 
-架构全貌见 [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md)，问题与建议见 [审查](../docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md)。
+架构全貌见 [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md)，问题与建议见 [审查](../docs/AUDIT-2026-10-21-ARCHITECTURE-REVIEW.md)。

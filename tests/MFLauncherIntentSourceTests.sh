@@ -68,7 +68,7 @@ contains "$MF_LAUNCHER" 'self.pandaOrbButton.userInteractionEnabled = showPanda;
     "landscape Launcher intent must remain interactive during backend transactions"
 contains "$MF_ROUTER" 'pendingLauncherIntent;' \
     "root Router must own one pending Launcher intent"
-contains "$MF_SERVICE" 'root.pendingLauncherIntent = @{' \
+contains "$MF_SERVICE" 'root.routingComponent.pendingLauncherIntent = @{' \
     "a newer Launcher selection must replace the prior pending intent"
 contains "$MF_SERVICE" 'latestWins=1 sceneMutation=0' \
     "intent diagnostics must distinguish capture from Scene mutation"

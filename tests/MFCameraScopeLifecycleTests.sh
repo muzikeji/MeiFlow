@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Service/MFSmallWindowService+Diagnostics.inc').read_text();a=s.index('- (void)reconcileCameraAccessScope');body=s[a:]
 out.write_text(r'''#import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #import "SmallWindow/Core/MFSmallWindowState.h"
 #include <assert.h>
 static NSInteger lockState=1;static BOOL feature=YES;
@@ -39,6 +40,7 @@ static NSArray *published;static BOOL enabled;
 @property BOOL routerMode,switcherVisualOcclusionActive;@property MFSmallWindowService *router;
 @property NSMutableDictionary<NSString*,MFSmallWindowService*> *workersByBundle;@property Registry *sessionRegistry;@property MFSmallWindowSessionContext *context;
 @end
+MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @implementation MFSmallWindowService
 '''+body+r'''
 @end
@@ -68,5 +70,5 @@ int main(void){@autoreleasepool{
 }}
 ''')
 PY
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT" "$MF_TMP/test.m" -o "$MF_TMP/test"
+cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT" "$MF_TMP/test.m" -o "$MF_TMP/test"
 "$MF_TMP/test"

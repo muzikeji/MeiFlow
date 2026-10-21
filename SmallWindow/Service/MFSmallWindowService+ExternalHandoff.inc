@@ -159,10 +159,10 @@
     NSMutableArray<NSDictionary<NSString *, id> *> *candidateDiagnostics =
         [NSMutableArray array];
     for (MFSmallWindowService *worker in
-            [self.workersByBundle.allValues copy]) {
+            [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
         MFSmallWindowSessionContext *context = worker.context;
         MFSmallWindowSessionRecord *record = context == nil ? nil :
-            [self.sessionRegistry recordForBundleIdentifier:
+            [self.routingComponent.sessionRegistry recordForBundleIdentifier:
                 context.bundleIdentifier];
         MFSmallWindowCoordinator *coordinator = context.coordinator;
         MFSmallWindowShellPresenter *presenter = context.presenter;
@@ -212,7 +212,7 @@
         BOOL exactIdentity = identityResult.valid;
         BOOL exactObjectGraph = record != nil &&
             record.sessionContext == context &&
-            self.workersByBundle[context.bundleIdentifier] == worker &&
+            [self.routingComponent serviceFacadeForBundleIdentifier:context.bundleIdentifier] == worker &&
             record.coordinator == coordinator && record.presenter == presenter &&
             coordinator != nil && presenter != nil && session != nil &&
             sessionPresenter == oldPresenter;
@@ -348,7 +348,7 @@
     MFSmallWindowSessionContext *context = worker.context;
     NSString *bundleIdentifier = context.bundleIdentifier ?: @"";
     MFSmallWindowSessionRecord *record =
-        [self.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
+        [self.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
     MFSmallWindowCoordinator *coordinator = context.coordinator;
     MFSmallWindowShellPresenter *presenter = context.presenter;
     id<MFHostedSceneSession> expectedSession = coordinator.activeSession;
@@ -366,7 +366,7 @@
         MFSmallWindowSessionProcessToken(expectedSession);
     if (bundleIdentifier.length == 0 || record == nil ||
         record.sessionContext != context ||
-        self.workersByBundle[bundleIdentifier] != worker ||
+        [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] != worker ||
         record.coordinator != coordinator || record.presenter != presenter ||
         coordinator == nil || presenter == nil || expectedSession == nil ||
         expectedScene == nil || expectedHandle == nil ||
@@ -587,9 +587,9 @@
         return;
     }
 
-    BOOL routerWasIdle = !self.routerTransitionInFlight;
-    BOOL preemptsSameBundleRouter = self.routerTransitionInFlight &&
-        [self.routerTransitionBundleIdentifier isEqualToString:
+    BOOL routerWasIdle = !self.routingComponent.transitionInFlight;
+    BOOL preemptsSameBundleRouter = self.routingComponent.transitionInFlight &&
+        [self.routingComponent.transitionBundleIdentifier isEqualToString:
             bundleIdentifier];
     NSUInteger ownedRouterGeneration = 0;
     // Claim the exact record/context before invoking Launcher or any other
@@ -602,11 +602,11 @@
     [self finishNotificationRequestWithIdentifier:context.notificationRequestIdentifier
         reason:@"superseded-by-external-presenter-takeover" superseded:YES];
     if (routerWasIdle || preemptsSameBundleRouter) {
-        self.routerTransitionInFlight = YES;
-        self.routerTransitionBundleIdentifier = bundleIdentifier;
-        self.routerTransitionGeneration += 1;
-        self.routerTransitionRequiresGeneration = YES;
-        ownedRouterGeneration = self.routerTransitionGeneration;
+        self.routingComponent.transitionInFlight = YES;
+        self.routingComponent.transitionBundleIdentifier = bundleIdentifier;
+        self.routingComponent.transitionGeneration += 1;
+        self.routingComponent.transitionRequiresGeneration = YES;
+        ownedRouterGeneration = self.routingComponent.transitionGeneration;
         [self reconcileKeyboardExternalizationStateForReason:
             @"external-presenter-transition-started"];
     }
@@ -622,7 +622,7 @@
     context.closeOwnerGeneration += 1;
     context.ownerResolutionInFlight = NO;
     if (ownedRouterGeneration > 0) {
-        [self.launcherController setInputSuppressedForTransition:YES];
+        [self.routingComponent.launcherController setInputSuppressedForTransition:YES];
     }
 
     NSUInteger takeoverSurfaceLeaseGeneration =
@@ -704,15 +704,15 @@
             context.workspaceHandoffGeneration == takeoverGeneration &&
             context.closeOwnerGeneration == takeoverCloseOwnerGeneration;
         BOOL mappingStillExact = generationMatches &&
-            self.workersByBundle[bundleIdentifier] == worker &&
-            [self.sessionRegistry recordForBundleIdentifier:bundleIdentifier]
+            [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] == worker &&
+            [self.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier]
                 == record && record.sessionContext == context;
         if (!mappingStillExact) {
             if (ownedRouterGeneration > 0 &&
-                self.routerTransitionInFlight &&
-                [self.routerTransitionBundleIdentifier isEqualToString:
+                self.routingComponent.transitionInFlight &&
+                [self.routingComponent.transitionBundleIdentifier isEqualToString:
                     bundleIdentifier] &&
-                self.routerTransitionGeneration == ownedRouterGeneration) {
+                self.routingComponent.transitionGeneration == ownedRouterGeneration) {
                 [self finishRouterTransitionForBundleIdentifier:
                     bundleIdentifier
                                               expectedGeneration:
@@ -740,9 +740,9 @@
                 MFSmallWindowObjectToken(expectedHandle)] &&
             [preservedProcessToken isEqualToString:expectedProcessToken];
         if (exactTaskRetained) {
-            self.retainedBackgroundTasks[bundleIdentifier] = preservedSession;
+            self.routingComponent.retainedBackgroundTasks[bundleIdentifier] = preservedSession;
         } else {
-            [self.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+            [self.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
         }
 
         context.coordinator = nil;
@@ -754,16 +754,16 @@
         record.transitionInFlight = NO;
         NSError *recordRemovalError = nil;
         BOOL floatingRecordRemoved =
-            [self.sessionRegistry removeRecord:record
+            [self.routingComponent.sessionRegistry removeRecord:record
                                          error:&recordRemovalError];
         record.coordinator = nil;
         record.presenter = nil;
         record.openTransaction = nil;
         record.sessionContext = nil;
-        [self.workersByBundle removeObjectForKey:bundleIdentifier];
-        if ([self.fullscreenTargetBundleIdentifier isEqualToString:
+        [self.routingComponent detachWorkerForBundleIdentifier:bundleIdentifier];
+        if ([self.routingComponent.fullscreenTargetBundleIdentifier isEqualToString:
                 bundleIdentifier]) {
-            self.fullscreenTargetBundleIdentifier = nil;
+            self.routingComponent.fullscreenTargetBundleIdentifier = nil;
         }
         [worker recordReportEvent:
             @"external-prioritized-presenter-takeover-detached"
@@ -800,16 +800,16 @@
                          terminal:YES];
         [self persistRootActiveSessionIndex];
         if (ownedRouterGeneration > 0 &&
-            self.routerTransitionInFlight &&
-            [self.routerTransitionBundleIdentifier isEqualToString:
+            self.routingComponent.transitionInFlight &&
+            [self.routingComponent.transitionBundleIdentifier isEqualToString:
                 bundleIdentifier] &&
-            self.routerTransitionGeneration == ownedRouterGeneration) {
+            self.routingComponent.transitionGeneration == ownedRouterGeneration) {
             [self finishRouterTransitionForBundleIdentifier:bundleIdentifier
                                           expectedGeneration:
                 ownedRouterGeneration
                                                      reason:
                 @"external-prioritized-presenter-takeover-detached"];
-        } else if (!self.routerTransitionInFlight) {
+        } else if (!self.routingComponent.transitionInFlight) {
             [self drainPendingRouterRequest];
         }
     };

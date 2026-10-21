@@ -741,11 +741,11 @@ assert_sequence_five "$MF_TWEAK" \
     '[MFPlatformQuickReplyTransport startSpringBoardServerState];' \
     '[[MFQuickSessionDockCoordinator sharedCoordinator] start];' \
     "WeChat must start only its client while SpringBoard starts server and shared Core"
-assert_sequence_five "$MF_SERVICE" \
-    '- (void)replacePresenter:' \
+assert_sequence_five "$MF_ROOT/SmallWindow/Service/MFSmallWindowWorkerExecution.m" \
+    '- (BOOL)replacePresenter:' \
     'MFQuickReplyPlatformFromBundleIdentifier(' \
     'detachPresenterIfCurrent:previous' \
-    'context.presenter = presenter;' \
+    'worker.presenter = presenter;' \
     'attachPresenter:presenter' \
     "worker hosting must detach the old exact host before attaching the new one"
 contains "$MF_SESSION_CONTEXT" \

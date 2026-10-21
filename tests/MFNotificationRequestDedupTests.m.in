@@ -1,5 +1,6 @@
 #include "MFNotificationGesturePolicy.h"
 #import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #import "MFSmallWindowRequestOutcome.h"
 #import "MFNotificationConversationLookup.h"
 #include <assert.h>
@@ -36,6 +37,7 @@ NSString *MFNotificationThreadIdentifier(id object){(void)object;return nil;}
 + (instancetype)sharedService;
 - (BOOL)openNotificationBundleIdentifierIfAdmissible:(NSString*)bundle conversationIdentifier:(NSString*)identifier goal:(MFSmallWindowRequestGoal)goal outcomeHandler:(void(^)(NSDictionary*))handler;
 @end
+MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @implementation MFSmallWindowService
 + (instancetype)sharedService{static id s;if(!s){s=[self new];[s setReceived:[NSMutableArray new]];}return s;}
 - (BOOL)openNotificationBundleIdentifierIfAdmissible:(NSString*)bundle conversationIdentifier:(NSString*)identifier goal:(MFSmallWindowRequestGoal)goal outcomeHandler:(void(^)(NSDictionary*))handler{(void)bundle;(void)goal;lastOutcome=[handler copy];[self.received addObject:identifier];return YES;}

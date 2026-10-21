@@ -53,7 +53,7 @@ source = source.replace(
 ).replace('/* DESTROY_CLAIM */', destroy[claim:claimEnd]+destroy[da:db])
 (out / 'outcome.m').write_text(source.replace('/* PRODUCTION */', helpers + admission + activation))
 PY
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
+cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
     -I "$MF_PROJECT_DIR/SmallWindow/Core" "$MF_OUTCOME_TMP/outcome.m" \
     "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowRequestOutcome.m" \
     -o "$MF_OUTCOME_TMP/outcome"

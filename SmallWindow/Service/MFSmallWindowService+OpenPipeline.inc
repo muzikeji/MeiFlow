@@ -132,7 +132,7 @@
         MFApplicationSceneLifecycleSnapshot(targetScene) ?: @{};
     MFSmallWindowService *root = self.routerMode ? self : self.router;
     id<MFHostedSceneSession> retainedSession =
-        root.retainedBackgroundTasks[bundleIdentifier];
+        root.routingComponent.retainedBackgroundTasks[bundleIdentifier];
     id retainedScene = [retainedSession respondsToSelector:
         @selector(sceneObject)] ? retainedSession.sceneObject : nil;
     id retainedHandle = [retainedSession respondsToSelector:
@@ -815,11 +815,11 @@
     MFOpenTimelineMark(@"presenter-create");
     MFSmallWindowShellPresenter *presenter = [MFSmallWindowShellPresenter new];
     [presenter setSystemSwitcherVisuallyOccluded:
-        self.router.switcherVisualOcclusionActive
+        self.router.routingComponent.switcherVisualOcclusionActive
                                           reason:@"presenter-created"];
     presenter.defersInitialRevealUntilClientLayer = YES;
     presenter.interactiveShrink = self.context.interactiveShrink;
-    presenter.launcherAppSelectionExpanded = self.launcherController.appSelectionExpanded;
+    presenter.launcherAppSelectionExpanded = self.routingComponent.launcherController.appSelectionExpanded;
     presenter.initialRevealPreservesGeometry = nativeColdPresentation;
     presenter.nativeStartupStartsMinimized = self.context.pendingInitialPresentation == MFSmallWindowInitialPresentationMini;
     presenter.nativeStartupMiniOnLeft = self.context.pendingMiniAnchorSideValid && self.context.pendingMiniAnchorSide == MFSmallWindowMiniAnchorSideLeft;
@@ -860,13 +860,13 @@
     // The launcher is a system-global entry and remains available while a
     // stable floating session exists. Backend owner transitions never suppress
     // Launcher App-intent capture; the root router queues the latest selection.
-    [self.launcherController setHiddenForActiveWindow:NO];
+    [self.routingComponent.launcherController setHiddenForActiveWindow:NO];
 
     MFSmallWindowSessionContext *callbackContext = self.context;
     NSUInteger callbackGeneration = [self.workerComponent
         advanceCallbackGeneration];
     MFSmallWindowSessionRecord *callbackRecord =
-        [self.router.sessionRegistry recordForBundleIdentifier:
+        [self.router.routingComponent.sessionRegistry recordForBundleIdentifier:
             callbackContext.bundleIdentifier];
     if (callbackRecord.sessionContext == callbackContext) {
         callbackRecord.operationGeneration = callbackGeneration;
@@ -993,7 +993,7 @@
     };
     presenter.quickSessionDockVisibilityHandler = ^(BOOL visible) {
         __strong typeof(weakSelf) self = weakSelf;
-        [self.launcherController
+        [self.routingComponent.launcherController
             setLandscapeQuickSessionDockVisible:visible];
     };
 
@@ -1182,8 +1182,8 @@
                                 atDate:[NSDate date]];
         [[MFSceneTaskLifecycleBridge sharedBridge]
             beginProtectingSession:callbackCoordinator.activeSession];
-        [self.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
-        [self.router.retainedBackgroundTasks removeObjectForKey:
+        [self.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+        [self.router.routingComponent.retainedBackgroundTasks removeObjectForKey:
             bundleIdentifier];
         [self recordReportEvent:@"host-staged-waiting-first-layer"
                         details:@{

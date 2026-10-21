@@ -1,6 +1,6 @@
 # MeiFlow 文档入口
 
-更新：2026-10-21。现行文档按 `1.0.2-004`（`main` `fe19b32`，iOS 16.0–17.x）的代码核对；2026-10-19 审查时按 `0.8.8-436` 逐条核对的不符项与改正记录见审查报告 §4。
+更新：2026-10-21。现行文档按 `1.0.4-001`（`main` `4ce2896`，iOS 16.0–17.x）的代码核对；本轮与 2026-10-19 两轮逐条核对的不符项与改正记录见审查报告 §4 与其 §5。
 
 ## 现行文档
 
@@ -9,7 +9,7 @@
 | [项目说明](../README.md) | 是什么、交付物、目录、维护命令 |
 | [ARCHITECTURE](ARCHITECTURE.md) | 交付物、`%ctor` 分派、目录职责、IPC 端口表、持久化、SmallWindow / QuickReply / Barrage 结构与主流程、依赖 |
 | [BUSINESS-CONTRACTS](BUSINESS-CONTRACTS.md) | 用户能力、入口、设置键、规则与限制、隐私数据（`tests/MFSettingsLayoutTests.sh` 校验其中的设置键） |
-| [2026-10-19 审查](AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md) | 实际进程拓扑、规模、文档不符项、上一轮问题状态、解耦、重复逻辑、业务偏差、缺陷与死代码、优化方案（取代 2026-10-16 审查，旧文可用 `git show 07827e3:docs/AUDIT-2026-10-16-CODE-REVIEW.md` 读取；编号 D / R / B / F / M 与旧审查连续） |
+| [2026-10-21 审查](AUDIT-2026-10-21-ARCHITECTURE-REVIEW.md) | 实际进程拓扑、规模、文档不符项、上一轮问题状态、解耦、重复逻辑、业务偏差、缺陷与死代码、优化方案（取代 2026-10-19 审查，旧文可用 `git show ae701c7:docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md` 读取，更早的 2026-10-16 审查用 `git show 07827e3:docs/AUDIT-2026-10-16-CODE-REVIEW.md`；编号 D / R / B / F / M 与旧审查连续） |
 | [DEVELOPMENT](DEVELOPMENT.md) | 待办优先级与验收标准 |
 | [BASELINE](BASELINE.md) | 版本、source SHA、构建与测试统计 |
 | [CONSTRAINTS](CONSTRAINTS.md) | 跨版本长期约束 |

@@ -27,7 +27,7 @@ source = (root / 'tests/MFSmallWindowWorkspaceRestorationTests.m.in').read_text(
 source = source.replace('/* CONTEXT_METHOD */', context).replace('/* RESTORATION_METHODS */', rollback + close + supersede + intent + underlay + underlay_failure)
 (out / 'restoration.m').write_text(source)
 PY
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
+cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
     -I "$MF_PROJECT_DIR/SmallWindow/Core" -I "$MF_PROJECT_DIR" \
     "$MF_RESTORE_TMP/restoration.m" \
     "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowWorkspaceIssuanceGate.m" \

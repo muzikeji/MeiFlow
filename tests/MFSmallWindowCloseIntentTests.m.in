@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #import "MFSmallWindowRequest.h"
 #import "MFSmallWindowRequestOutcome.h"
 #import "MFSmallWindowState.h"
@@ -77,6 +78,7 @@ typedef Context MFSmallWindowSessionContext;
 - (BOOL)beginNextPendingRouterClose;
 - (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary*)request;
 @end
+MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @implementation MFSmallWindowService
 - (void)reconcileKeyboardExternalizationStateForReason:(NSString*)reason{(void)reason;}
 - (NSString*)floatingIntentDeferralReason{return self.routerTransitionInFlight?@"busy":@"";}

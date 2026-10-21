@@ -12,6 +12,7 @@ s = (root / 'SmallWindow/Service/MFSmallWindowService+Router.inc').read_text()
 a = s.index('- (NSDictionary<NSString *, id> *)fullscreenShrinkPendingRequestForBundleIdentifier:')
 b = s.index('\n- (', s.index('- (void)routeFullscreenShrinkBundleIdentifier:', a) + 2)
 header = r'''#import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #ifndef MFVerboseLog
 #define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #endif
@@ -77,6 +78,7 @@ typedef NSInteger MFSmallWindowMiniAnchorSide;
 - (BOOL)demoteRecordToMini:(MFSmallWindowSessionRecord *)record error:(NSError **)error;
 - (void)routeOpenBundleIdentifier:(NSString *)bundle fromSource:(NSUInteger)source;
 @end
+MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @implementation MFSmallWindowService
 - (NSString *)floatingIntentDeferralReason { return (self.routerTransitionInFlight || environmentBlocked) ? @"busy" : @""; }
 - (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary *)request { (void)request; queued++; return YES; }
@@ -109,6 +111,6 @@ int main(void) { @autoreleasepool {
 '''
 (out / 'shrink.m').write_text(header + s[a:b] + main)
 PY
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
+cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
     "$MF_SHRINK_TMP/shrink.m" -o "$MF_SHRINK_TMP/shrink"
 "$MF_SHRINK_TMP/shrink"

@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #ifndef MFVerboseLog
 #define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #endif
@@ -62,6 +63,7 @@ static void MFFullscreenShrinkFixedFingerSample(MFFullscreenShrinkGestureRecogni
 @property NSUInteger lastFullscreenShrinkIntentSequence;
 @property NSUInteger requests;
 @end
+MF_ROUTER_STATE_STUB(Service)
 @implementation Service
 - (NSString *)floatingIntentDeferralReason{return self.blocked?@"transient-owner":@"";}
 - (void)shrinkFullscreenBundleIdentifier:(NSString *)bundle toMiniAnchorSide:(NSUInteger)side{(void)bundle;(void)side;self.requests++;self.acceptedInteraction=self.interactiveShrink;}

@@ -15,6 +15,6 @@ t=(r/'SmallWindow/Service/MFSmallWindowService+NativeApplication.inc').read_text
 a2=t.index('- (void)prepareOwnedFullscreenTransitionRequest:');b2=t.index('\n- (BOOL)acceptsNativeApplicationSource:',a2)
 out.write_text((r/'tests/MFFullscreenNativeAnimationTests.m.in').read_text().replace('/* HELPERS */',helpers).replace('/* POLICY */',s[a:b]).replace('/* HOST */',t[a2:b2]))
 PY
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -Wno-unused-function -framework Foundation \
+cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -Wno-unused-function -framework Foundation \
   -I "$ROOT" "$ROOT/Runtime/MFNativeApplicationRouter.m" "$TMP/test.m" -o "$TMP/test"
 "$TMP/test"

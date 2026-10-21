@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #import "MFSmallWindowWorkspaceIssuanceGate.h"
 #import "MFSmallWindowSurfaceLease.h"
 #include <assert.h>
@@ -114,6 +115,7 @@ static MFFrontmostApplicationResolutionState MFResolveFrontmostApplication(NSStr
 - (void)submit:(MFWorkspaceHandoffTransaction *)transaction bundle:(NSString *)bundleIdentifier;
 - (void)pollFullscreenOwnerAdoptionForCoordinator:(MFSmallWindowCoordinator *)coordinator transaction:(MFWorkspaceHandoffTransaction *)transaction pollIndex:(NSUInteger)pollIndex;
 @end
+MF_ROUTER_STATE_STUB(Service)
 @implementation Service
 - (void)cancelPreparedFullscreenForWorker:(id)worker reason:(NSString *)reason{(void)worker;(void)reason;}
 - (void)recordReportEvent:(NSString *)event details:(NSDictionary *)details terminal:(BOOL)terminal{(void)details;(void)terminal;[self.events addObject:event];}

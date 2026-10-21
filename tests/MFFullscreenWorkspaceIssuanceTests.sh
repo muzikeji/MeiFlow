@@ -19,7 +19,7 @@ if selector in ctx:
 fixture=(r/'tests/MFFullscreenWorkspaceIssuanceTests.m.in').read_text()
 out.write_text(fixture.replace('/* SUBMISSION */',submission).replace('/* POLL */',poll).replace('/* HANDOFF_SETTER */',setter))
 PYCODE
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
+cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
  -I "$MF_ROOT/SmallWindow/Core" "$MF_TMP/test.m" \
  "$MF_ROOT/SmallWindow/Core/MFSmallWindowWorkspaceIssuanceGate.m" \
  "$MF_ROOT/SmallWindow/Core/MFSmallWindowSurfaceLease.c" -o "$MF_TMP/test"

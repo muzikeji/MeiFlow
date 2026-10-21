@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #ifndef MFVerboseLog
 #define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #endif
@@ -82,6 +83,7 @@ static void MFFullscreenShrinkFixedFingerSample(MFFullscreenShrinkGestureRecogni
 @property(weak) MFFullscreenShrinkGestureRecognizer *lastFullscreenShrinkRecognizer;
 @property NSUInteger lastFullscreenShrinkIntentSequence,opens,miniOpens;
 @end
+MF_ROUTER_STATE_STUB(Service)
 @implementation Service
 - (NSString*)floatingIntentDeferralReason{return self.blocked?@"system-overlay":@"";}
 - (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary*)request{[self.pendingOpenRequests removeAllObjects];[self.pendingOpenRequests addObject:request];return YES;}

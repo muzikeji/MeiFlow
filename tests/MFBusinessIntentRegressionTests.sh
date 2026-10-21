@@ -26,7 +26,7 @@ for name in ['MFSmallWindowPendingIntentTests','MFSmallWindowRestoreIntentTests'
     (out/f'{name}.m').write_text(s)
 PY
 for MF_NAME in MFSmallWindowPendingIntentTests MFSmallWindowRestoreIntentTests MFNotificationRequestDedupTests; do
-    cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
+    cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
         -I "$MF_ROOT/SmallWindow/Interaction" -I "$MF_ROOT/SmallWindow/Core" "$MF_TMP/$MF_NAME.m" \
         "$MF_ROOT/SmallWindow/Core/MFSmallWindowRequestOutcome.m" -o "$MF_TMP/$MF_NAME"
     "$MF_TMP/$MF_NAME"

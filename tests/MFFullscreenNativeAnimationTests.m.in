@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import "Runtime/MFNativeApplicationRouter.h"
@@ -73,6 +74,7 @@ static NSInteger MFResolveSystemLockState(void *details){(void)details;return un
 @property(strong) NSDictionary *lastDecision;
 @property NSUInteger externalOpenCalls;
 @end
+MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @implementation MFSmallWindowService
 - (BOOL)acceptsNativeApplicationSource:(NSString*)s target:(NSString*)t{(void)s;(void)t;return NO;}
 - (NSDictionary*)nativeRoutingStateForBundleIdentifier:(NSString*)b{(void)b;return nil;}

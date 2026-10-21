@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 typedef NSInteger MFSmallWindowMiniAnchorSide;
 #import <dispatch/dispatch.h>
 #import "MFSmallWindowRequestOutcome.h"
@@ -96,6 +97,7 @@ static NSUInteger transportCancellationCalls;
 - (void)routeOpenBundleIdentifier:(NSString *)bundle fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString *)conversation notificationRequestIdentifier:(NSString *)requestIdentifier;
 - (void)routeOpenBundleIdentifier:(NSString *)bundle fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString *)conversation notificationRequestIdentifier:(NSString *)requestIdentifier operationRequestIdentifier:(NSString *)operationIdentifier;
 @end
+MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @interface MFSmallWindowService (Outcomes)
 - (void)publishNotificationRequestOutcome:(MFSmallWindowRequestOutcome *)outcome;
 - (void)finishNotificationRequestWithIdentifier:(NSString *)identifier reason:(NSString *)reason superseded:(BOOL)superseded;

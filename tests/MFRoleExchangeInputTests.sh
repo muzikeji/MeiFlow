@@ -16,6 +16,7 @@ for selector in ['- (void)beginRoleInputTransition','- (void)endRoleInputTransit
  if selector in shell:
   a=shell.index(selector);b=shell.index('\n- (',a+3);batch+=shell[a:b]+'\n'
 head=r'''#import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #ifndef MFVerboseLog
 #define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #endif
@@ -80,6 +81,7 @@ static MFSmallWindowShellPresenter *miniOwner,*lightOwner;
 @property NSUInteger closeCount;
 @property BOOL rejectTargetContractOnce;
 @end
+MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @implementation MFSmallWindowService
 - (void)recordReportEvent:(NSString*)event details:(NSDictionary*)details terminal:(BOOL)terminal{(void)event;(void)details;(void)terminal;}
 - (void)requestCloseWorker:(MFSmallWindowService*)worker reason:(NSString*)reason{(void)worker;(void)reason;self.closeCount++;}
@@ -119,6 +121,6 @@ int main(void){@autoreleasepool{
 '''
 out.write_text(head.replace('/* BATCH */',batch).replace('/* EXCHANGE */',exchange))
 PY
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -Wno-incomplete-implementation -framework Foundation \
+cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -Wno-incomplete-implementation -framework Foundation \
  -I "$MF_ROOT/SmallWindow/Core" "$MF_TMP/test.m" "$MF_ROOT/SmallWindow/Core/MFSmallWindowSessionRegistry.m" -o "$MF_TMP/test"
 "$MF_TMP/test"

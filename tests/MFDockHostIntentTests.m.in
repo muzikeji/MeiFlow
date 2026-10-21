@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #ifndef MFVerboseLog
 #define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #endif
@@ -127,6 +128,7 @@ enum {UIAlertControllerStyleAlert,UIAlertActionStyleCancel,UIAlertActionStyleDes
 @property(strong) NSMutableArray *pendingOpenRequests;
 @property(strong) Registry *sessionRegistry;
 @end
+MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @interface MFSmallWindowService (ProductionContract)
 - (void)prepareForUserDockSelectionFromWorker:(MFSmallWindowService*)worker;
 - (void)finishNotificationRequestWithIdentifier:(NSString*)identifier reason:(NSString*)reason superseded:(BOOL)superseded;

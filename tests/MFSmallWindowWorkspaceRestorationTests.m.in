@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #import <dispatch/dispatch.h>
 #import "MFSmallWindowWorkspaceIssuanceGate.h"
 #import "MFSmallWindowRequestOutcome.h"
@@ -102,6 +103,7 @@ static BOOL MFReturnToHomeScreenForLiveHandoffAnimated(BOOL animated, NSDictiona
 - (NSDictionary *)bootstrapUnderlaySnapshot;
 @property(nonatomic,copy) NSDictionary *pendingRoleRequest;
 @end
+MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @implementation MFSmallWindowService
 - (NSDictionary *)bootstrapUnderlaySnapshot { return @{}; }
 - (void)finishNotificationRequestWithIdentifier:(NSString *)identifier reason:(NSString *)reason superseded:(BOOL)superseded {

@@ -15,7 +15,7 @@ s=(r/'SmallWindow/Presentation/MFSmallWindowShellPresenter.m').read_text()
 a=s.index('- (BOOL)revealHostViewForRequest:');b=s.index('\n- (BOOL)replaceHostView:',a)
 out.write_text((r/'tests/MFColdStartupPresentationTests.m.in').read_text().replace('/* OPEN_VISUAL */',visual).replace('/* REVEAL */',s[a:b]))
 PYTEST
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics \
+cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics \
  -I "$MF_VISUAL_ROOT/SmallWindow/Core" -I "$MF_VISUAL_ROOT/SmallWindow/Geometry" \
  "$MF_VISUAL_TMP/test.m" -o "$MF_VISUAL_TMP/test"
 if [ "$#" -eq 0 ]; then set -- cold hot bootstrap legacy reveal; fi

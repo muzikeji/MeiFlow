@@ -66,6 +66,11 @@ NS_ASSUME_NONNULL_BEGIN
     return [bundleIdentifiers copy];
 }
 
+- (BOOL)detachWorkerForBundleIdentifier:(NSString *)bundleIdentifier {
+    MFSmallWindowWorker *worker = [self workerForBundleIdentifier:bundleIdentifier];
+    return worker != nil && [self detachWorker:worker];
+}
+
 - (BOOL)detachWorker:(MFSmallWindowWorker *)worker {
     if (worker == nil || ![NSThread isMainThread]) return NO;
     NSString *bundleIdentifier = worker.bundleIdentifier;

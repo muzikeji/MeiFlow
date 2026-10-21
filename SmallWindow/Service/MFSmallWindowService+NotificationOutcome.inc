@@ -1,5 +1,5 @@
 - (void)publishNotificationRequestOutcome:(MFSmallWindowRequestOutcome *)outcome {
-    if (outcome == nil || self.activeNotificationOutcome != outcome) {
+    if (outcome == nil || self.routingComponent.activeNotificationOutcome != outcome) {
         return;
     }
     NSDictionary<NSString *, id> *snapshot = outcome.snapshot;
@@ -21,8 +21,8 @@
             NSLog(@"[MeiFlow] notification-small-window stage=conversation-routed-unconfirmed bundle=%@ reason=%@ noticeShown=0",
                   outcome.bundleIdentifier, snapshot[@"reason"]);
         } else {
-            MFSmallWindowService *worker = self.workersByBundle[outcome.bundleIdentifier];
-            MFSmallWindowSessionRecord *record = [self.sessionRegistry
+            MFSmallWindowService *worker = [self.routingComponent serviceFacadeForBundleIdentifier:outcome.bundleIdentifier];
+            MFSmallWindowSessionRecord *record = [self.routingComponent.sessionRegistry
                 recordForBundleIdentifier:outcome.bundleIdentifier];
             if (worker != nil && record.sessionContext == worker.context &&
                 [worker.context.notificationRequestIdentifier isEqualToString:outcome.requestIdentifier] &&
@@ -33,10 +33,10 @@
     }
 
     void (^handler)(NSDictionary<NSString *, id> *) =
-        self.notificationOutcomeHandler;
+        self.routingComponent.notificationOutcomeHandler;
     if (outcome.isTerminal) {
-        self.activeNotificationOutcome = nil;
-        self.notificationOutcomeHandler = nil;
+        self.routingComponent.activeNotificationOutcome = nil;
+        self.routingComponent.notificationOutcomeHandler = nil;
     }
     // Observers cannot reenter admission while the current route is mutating
     // its registry. Preserve immutable phase snapshots in main-queue order.
@@ -54,13 +54,13 @@
 - (void)prepareForUserDockSelectionFromWorker:(MFSmallWindowService *)worker {
     MFSmallWindowService *root = self.routerMode ? self : self.router;
     if (!NSThread.isMainThread || root == nil || worker == nil ||
-        root.workersByBundle[worker.context.bundleIdentifier] != worker) return;
-    MFSmallWindowSessionRecord *record = [root.sessionRegistry
+        [root.routingComponent serviceFacadeForBundleIdentifier:worker.context.bundleIdentifier] != worker) return;
+    MFSmallWindowSessionRecord *record = [root.routingComponent.sessionRegistry
         recordForBundleIdentifier:worker.context.bundleIdentifier];
     if (record == nil || record.sessionContext != worker.context) return;
     // A valid explicit Dock target supersedes the outstanding notification
     // intent. Issued native work still owns the platform slot until ACK/TTL.
-    [root finishNotificationRequestWithIdentifier:root.activeNotificationOutcome.requestIdentifier
+    [root finishNotificationRequestWithIdentifier:root.routingComponent.activeNotificationOutcome.requestIdentifier
         reason:@"superseded-by-dock-selection" superseded:YES];
 }
 
@@ -68,13 +68,13 @@
                                         reason:(NSString *)reason
                                     superseded:(BOOL)superseded {
     MFSmallWindowService *root = self.routerMode ? self : self.router;
-    MFSmallWindowRequestOutcome *outcome = root.activeNotificationOutcome;
+    MFSmallWindowRequestOutcome *outcome = root.routingComponent.activeNotificationOutcome;
     if (identifier.length == 0 ||
         ![outcome.requestIdentifier isEqualToString:identifier] ||
         ![outcome finishWithReason:reason superseded:superseded]) {
         return;
     }
-    for (MFSmallWindowService *worker in root.workersByBundle.allValues) {
+    for (MFSmallWindowService *worker in root.routingComponent.serviceFacadeWorkersSnapshot) {
         MFSmallWindowSessionContext *context = worker.context;
         if ([context.notificationRequestIdentifier isEqualToString:identifier]) {
             NSString *transportRequestIdentifier =
@@ -92,19 +92,19 @@
         }
     }
     NSIndexSet *cancelledRequests =
-        [root.pendingOpenRequests indexesOfObjectsPassingTest:^BOOL(
+        [root.routingComponent.pendingOpenRequests indexesOfObjectsPassingTest:^BOOL(
             NSDictionary<NSString *, id> *request,
             __unused NSUInteger index,
             __unused BOOL *stop) {
         return [request[@"notificationRequestIdentifier"]
             isEqualToString:identifier];
     }];
-    [root.pendingOpenRequests removeObjectsAtIndexes:cancelledRequests];
+    [root.routingComponent.pendingOpenRequests removeObjectsAtIndexes:cancelledRequests];
     [root publishNotificationRequestOutcome:outcome];
 }
 
 - (void)commitNotificationRequestForWorker:(MFSmallWindowService *)worker {
-    MFSmallWindowRequestOutcome *outcome = self.activeNotificationOutcome;
+    MFSmallWindowRequestOutcome *outcome = self.routingComponent.activeNotificationOutcome;
     if (worker == nil ||
         ![outcome.requestIdentifier isEqualToString:
             worker.context.notificationRequestIdentifier] ||
@@ -126,7 +126,7 @@
                               requestIdentifier:(NSString *)identifier
                                         success:(BOOL)success
                                          reason:(NSString *)reason {
-    MFSmallWindowRequestOutcome *outcome = self.activeNotificationOutcome;
+    MFSmallWindowRequestOutcome *outcome = self.routingComponent.activeNotificationOutcome;
     if (worker == nil ||
         ![worker.context.notificationRequestIdentifier isEqualToString:identifier] ||
         ![outcome.requestIdentifier isEqualToString:identifier] ||

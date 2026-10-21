@@ -11,6 +11,7 @@ router=(r/'SmallWindow/Service/MFSmallWindowService+Router.inc').read_text()
 a=router.index('- (void)supersedePendingOpenContinuationsWithReason:');b=router.index('\n- (',a+2)
 body=router[a:b]+'\n'+body
 head=r'''#import <Foundation/Foundation.h>
+#import "MFSmallWindowRouterStateStub.h"
 #import "MFSmallWindowSessionRegistry.h"
 #import "MFSmallWindowRequestOutcome.h"
 #import "MFSmallWindowWorkspaceIssuanceGate.h"
@@ -79,6 +80,7 @@ static __attribute__((unused)) BOOL MFSystemOverlayOccludesStablePresentations(N
 - (BOOL)drainPendingRoleRequest;
 - (void)drainPendingRouterRequest;
 @end
+MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @implementation MFSmallWindowService
 - (void)drainPendingRouterRequest { [self drainPendingRoleRequest]; }
 - (void)finishNotificationRequestWithIdentifier:(NSString*)i reason:(NSString*)r superseded:(BOOL)s {(void)i;(void)r;(void)s;}
@@ -218,7 +220,7 @@ int main(void){@autoreleasepool{
 ctx=(r/'SmallWindow/Core/MFSmallWindowSessionContext.m').read_text();ca=ctx.index('- (void)cancelPendingWorkspaceRestorationWithReason:');cb=ctx.index('\n- (',ca+2)
 Path(sys.argv[2]).write_text((head+body+main).replace('/* CONTEXT_CANCELLATION */',ctx[ca:cb]))
 PY
-cc -fobjc-arc -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT/SmallWindow/Core" \
+cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT/SmallWindow/Core" \
  "$MF_ROOT/SmallWindow/Core/MFSmallWindowWorkspaceIssuanceGate.m" \
  "$MF_ROOT/SmallWindow/Core/MFSmallWindowSessionRegistry.m" "$MF_TMP/test.m" -o "$MF_TMP/test"
 "$MF_TMP/test"
