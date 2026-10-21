@@ -78,6 +78,23 @@ MF_LIVE_OBJECTS_TRACK(MFFullscreenShrinkTakeoverCanvas)
 }
 @end
 
+// 464 (B34 residual): the takeover window never rotates with UIKit, like the
+// launcher (458), the shell overlay (461) and the keyboard carrier (463). The
+// backdrop and the replica are placed through the fixed coordinate space
+// already; a locked window removes the two-part rotation animation during a
+// shrink and the frame taken from SpringBoard's main scene coordinate space,
+// which lagged the display on the device.
+@interface MFFullscreenShrinkTakeoverRootController : UIViewController
+@end
+@implementation MFFullscreenShrinkTakeoverRootController
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return UIInterfaceOrientationMaskPortrait;
+}
+- (BOOL)shouldAutorotate {
+    return NO;
+}
+@end
+
 @interface MFFullscreenShrinkTakeover ()
 @property (nonatomic, assign, readwrite, getter=isActive) BOOL active;
 @property (nonatomic, strong, nullable) UIView *backdropView;
@@ -204,13 +221,16 @@ MF_LIVE_OBJECTS_TRACK(MFFullscreenShrinkTakeover)
 - (MFPassThroughWindow *)ensureWindow {
     UIWindowScene *scene = MFMainSpringBoardWindowScene();
     if (scene == nil) return nil;
+    UIScreen *screen = scene.screen ?: UIScreen.mainScreen;
+    CGRect fixedBounds = screen.fixedCoordinateSpace.bounds;
+    if (CGRectIsEmpty(fixedBounds)) return nil;
     if (self.window == nil || self.window.windowScene != scene) {
         MFPassThroughWindow *window = [[MFPassThroughWindow alloc] initWithWindowScene:scene];
         window.backgroundColor = UIColor.clearColor;
         window.userInteractionEnabled = NO;
-        UIViewController *root = [UIViewController new];
+        MFFullscreenShrinkTakeoverRootController *root = [MFFullscreenShrinkTakeoverRootController new];
         MFFullscreenShrinkTakeoverCanvas *canvas =
-            [[MFFullscreenShrinkTakeoverCanvas alloc] initWithFrame:scene.coordinateSpace.bounds];
+            [[MFFullscreenShrinkTakeoverCanvas alloc] initWithFrame:fixedBounds];
         canvas.backgroundColor = UIColor.clearColor;
         canvas.userInteractionEnabled = NO;
         __weak typeof(self) weakSelf = self;
@@ -220,7 +240,7 @@ MF_LIVE_OBJECTS_TRACK(MFFullscreenShrinkTakeover)
         window.passThroughBackgroundView = canvas;
         self.window = window;
     }
-    self.window.frame = scene.coordinateSpace.bounds;
+    if (!CGRectEqualToRect(self.window.frame, fixedBounds)) self.window.frame = fixedBounds;
     self.window.windowLevel = MFSmallWindowStablePresentationBaseWindowLevel();
     return self.window;
 }

@@ -60,6 +60,28 @@ MF_LIVE_OBJECTS_TRACK(MFFullscreenHandoffCurtainCanvas)
 }
 @end
 
+// 464 (B34 residual): the curtain window never rotates with UIKit, like the
+// launcher (458), the shell overlay (461) and the keyboard carrier (463). The
+// still is placed through the fixed coordinate space already; a locked window
+// removes the two-part rotation animation under a handoff and the frame
+// taken from SpringBoard's main scene coordinate space, which lagged the
+// display on the device. The rotation bookkeeping reads the display instead
+// of the canvas, which no longer turns.
+@interface MFFullscreenHandoffCurtainRootController : UIViewController
+@end
+@implementation MFFullscreenHandoffCurtainRootController
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return UIInterfaceOrientationMaskPortrait;
+}
+- (BOOL)shouldAutorotate {
+    return NO;
+}
+@end
+static BOOL MFFullscreenHandoffCurtainDisplayLandscape(UIScreen *screen) {
+    CGRect display = (screen ?: UIScreen.mainScreen).coordinateSpace.bounds;
+    return display.size.width > display.size.height;
+}
+
 typedef struct {
     double luma;
     double alpha;
@@ -138,13 +160,16 @@ MF_LIVE_OBJECTS_TRACK(MFFullscreenHandoffCurtain)
 
 - (MFPassThroughWindow *)ensureWindowForScene:(UIWindowScene *)scene {
     if (scene == nil) return nil;
+    UIScreen *screen = scene.screen ?: UIScreen.mainScreen;
+    CGRect fixedBounds = screen.fixedCoordinateSpace.bounds;
+    if (CGRectIsEmpty(fixedBounds)) return nil;
     if (self.window == nil || self.window.windowScene != scene) {
         MFPassThroughWindow *window = [[MFPassThroughWindow alloc] initWithWindowScene:scene];
         window.backgroundColor = UIColor.clearColor;
         window.userInteractionEnabled = NO;
-        UIViewController *root = [UIViewController new];
+        MFFullscreenHandoffCurtainRootController *root = [MFFullscreenHandoffCurtainRootController new];
         MFFullscreenHandoffCurtainCanvas *canvas =
-            [[MFFullscreenHandoffCurtainCanvas alloc] initWithFrame:scene.coordinateSpace.bounds];
+            [[MFFullscreenHandoffCurtainCanvas alloc] initWithFrame:fixedBounds];
         canvas.backgroundColor = UIColor.clearColor;
         canvas.userInteractionEnabled = NO;
         __weak typeof(self) weakSelf = self;
@@ -154,7 +179,7 @@ MF_LIVE_OBJECTS_TRACK(MFFullscreenHandoffCurtain)
         window.passThroughBackgroundView = canvas;
         self.window = window;
     }
-    self.window.frame = scene.coordinateSpace.bounds;
+    if (!CGRectEqualToRect(self.window.frame, fixedBounds)) self.window.frame = fixedBounds;
     // Above the floating shell, which shares the stable presentation level;
     // above SpringBoard's status bar only when the App hides it.
     self.window.windowLevel = self.coversStatusBar ? UIWindowLevelStatusBar + 1.0 :
@@ -176,7 +201,7 @@ MF_LIVE_OBJECTS_TRACK(MFFullscreenHandoffCurtain)
     still.bounds = bounds;
     still.transform = CGAffineTransformMake(m.a, m.b, m.c, m.d, 0, 0);
     still.center = CGPointApplyAffineTransform(CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds)), m);
-    BOOL landscape = canvas.bounds.size.width > canvas.bounds.size.height;
+    BOOL landscape = MFFullscreenHandoffCurtainDisplayLandscape(screen);
     if (landscape != self.canvasLandscape) {
         self.canvasLandscape = landscape;
         self.orientationChangedAt = CACurrentMediaTime();
@@ -259,7 +284,7 @@ MF_LIVE_OBJECTS_TRACK(MFFullscreenHandoffCurtain)
     self.stillView = stillView;
     self.stillSourceToFixed = MFFullscreenHandoffCurtainAffine(source, source.screen.fixedCoordinateSpace);
     self.stillSourceBounds = source.bounds;
-    self.canvasLandscape = canvas.bounds.size.width > canvas.bounds.size.height;
+    self.canvasLandscape = MFFullscreenHandoffCurtainDisplayLandscape(window.screen ?: source.screen);
     self.orientationChangedAt = 0;
     self.rotationCount = 0;
     [self layoutStillInCanvas:canvas];
