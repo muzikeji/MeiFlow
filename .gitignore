@@ -7,3 +7,6 @@ outputs/
 .playwright-cli/
 __pycache__/
 *.pyc
+
+# brainstorming mockups (superpowers visual companion)
+.superpowers/

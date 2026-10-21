@@ -4,12 +4,12 @@
 
 真机验证：iPhone 15 Pro iOS 17.1.1（21B91）与 iPhone 14 Pro iOS 16.0.2（20A380）。每个支持的系统构建号都有私有 ABI 清单与差异表（`compat/`），差异处按方法合同分代、运行时选择，一个包同时覆盖两代系统。
 
-当前版本见 `control`（身份与统计见 [BASELINE](docs/BASELINE.md)），发布包见 [Releases](https://github.com/27445688/MeiFlow/releases)。
+当前版本见 `control`（身份与统计见 [BASELINE](docs/BASELINE.md)）。安装包通过越狱源发布：`https://27445688.github.io/MeiFlow-repo/`（仓库 `27445688/MeiFlow-repo`，只有 deb 与索引）。
 
 ## 安装
 
 1. 设备：iOS 16.0–17.x，RootHide 或 Dopamine RootHide 越狱，arm64e（iPhone XS / XR 及之后的机型）。依赖 `mobilesubstrate`（ElleKit 提供）、`com.opa334.libsandy`、`preferenceloader`。
-2. 从 [Releases](https://github.com/27445688/MeiFlow/releases) 下载 `com.xcode.meiflow_<版本>_iphoneos-arm64e.deb`，核对页面上的 SHA-256，用 Sileo / Zebra 或 `dpkg -i` 安装后注销。
+2. Sileo / Zebra → 源 → 添加 `https://27445688.github.io/MeiFlow-repo/`，搜索 MeiFlow 安装后注销；以后的更新会出现在“更新”里。
 3. 设置 → 魅流 MeiFlow 里开关各项能力；诊断日志默认关闭。
 4. 如果某个 App 打不开小窗：先确认该 App 没有被 RootHide 的 App 黑名单或 Choicy 排除在插件注入之外（竖屏 App 的冷启动小窗需要 MeiFlow 在该 App 内的客户端）。
 
@@ -39,8 +39,9 @@ MeiFlow 免费提供，源码公开。两台真机、两代系统的适配与每
 | 会话 Dock | 微信 / QQ / 抖音轻量小窗旁显示会话头像；黑名单过滤、1 个固定项、其余按 App 原生顺序；点击由原 App 导航到会话 |
 | 通知下拉开窗 | 下拉通知横幅即在小窗中打开对应 App，并尽量定位到具体会话 |
 | 通知弹幕 | 微信 / QQ / 抖音 / 抖音极速版的通知在横屏全屏 App 中滚过；SpringBoard 合成单行文本，跟随系统“显示预览”，录屏 / 投屏时只显示应用名，连发自动合并；点按文字以小窗打开对应会话 |
-| 相机 / 键盘 | 小窗 App 可继续使用相机；可选“下沉键盘”以全屏尺寸显示键盘 |
+| 相机 / 键盘 | 小窗 App 可继续使用相机；可选“悬浮键盘”以全屏尺寸显示键盘 |
 | 诊断 | 独立 root 服务按需采集全部系统日志并导出；详细日志默认关闭 |
+| 使用说明 | 装机后第一次打开设置自动弹出的翻页卡片（8 页，含每个开关的作用），设置页顶部“使用说明”随时重开 |
 
 ## 交付物
 
@@ -78,6 +79,7 @@ python3 tools/audit_tests.py                  # 测试分层与未被 run.sh 调
 sh tests/run.sh                               # 离线测试（约 5–7 分钟）
 python3 scripts/bump.py 1.0.2-005 '<组成>'     # 改 control 版本并刷新 BASELINE 的 source SHA（组成可省略）
 sh build.sh FINALPACKAGE=1                    # 隔离目录构建并打包到 packages/
+python3 scripts/make_repo.py <MeiFlow-repo 检出目录> packages/com.xcode.meiflow_<版本>_iphoneos-arm64e.deb   # 生成越狱源索引（Packages / Release），再 push 该仓库
 python3 tools/abi-probe/extract_contracts.py . tools/abi-probe   # 私有 ABI 合同抽取（探针与 compat/ 差异表，见 compat/README.md）
 ```
 

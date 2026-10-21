@@ -21,9 +21,10 @@
 | 会话头像 Dock | 微信 / QQ / 抖音的轻量小窗旁 | `MFQuickSessionDockCoordinator` + `MFQuickSessionDockView` |
 | 通知弹幕 | 横屏全屏 App 中自动出现；点按滚动中的文字打开对应会话的轻量小窗 | `Barrage/MFBarrageSpringBoardPipeline` → `MFBarrageController`；点按 → `MFNotificationSmallWindowController openBarrageBulletin:…` |
 | 小窗内相机 | 自动 | `MFCameraAccessState` + `MFCameraDaemon` |
-| 下沉键盘 | 设置开关 `KeyboardExternalizationEnabled` | `MFKeyboardCarrierController` + `MFKeyboardClientRuntime` |
+| 悬浮键盘 | 设置开关 `KeyboardExternalizationEnabled` | `MFKeyboardCarrierController` + `MFKeyboardClientRuntime` |
 | 小窗内打开其他 App | 在小窗 App 内触发跳转 | `MFNativeApplicationRouter` |
 | 诊断日志采集 | 设置页开关 | `meiflow-diagnostics` |
+| 使用说明 | 设置页顶部“使用说明”行；装机后第一次打开设置页自动弹出居中翻页卡片（每个说明版本一次，关闭后记为已看） | `prefs/MFUserGuideController`（内容在 `prefs/Resources/UserGuide.plist`，8 页：欢迎、打开小窗、操作小窗、会话 Dock、通知、相机与悬浮键盘、设置项清单、排错与反馈） |
 
 ## 3. 设置项
 
@@ -49,11 +50,12 @@
 | `EdgeGestureEnabled` | 小窗 › 竖屏左右下角入口 | 开 | Launcher | 立即 |
 | `FullscreenShrinkGestureEnabledV2` | 小窗 › 全屏斜划缩成迷你 | 开 | Launcher `eligibleFullscreenShrinkBundleIdentifier`（触点按下时读取） | 下一次手势 |
 | `NotificationDownSwipeEnabledV2` | 小窗 › 通知下拉打开对应 App 小窗 | 开 | `MFNotificationSmallWindowController` | 立即 |
-| `KeyboardExternalizationEnabled` | 小窗 › 下沉键盘 | 关 | `Service+Reporting reconcileKeyboardExternalizationStateForReason:`；App 内 3 个键盘 hook 只在开启时安装（432） | 立即（开启时已在运行的 App 当场补装 hook；关闭后已装的 hook 不起作用） |
+| `KeyboardExternalizationEnabled` | 小窗 › 悬浮键盘 | 关 | `Service+Reporting reconcileKeyboardExternalizationStateForReason:`；App 内 3 个键盘 hook 只在开启时安装（432） | 立即（开启时已在运行的 App 当场补装 hook；关闭后已装的 hook 不起作用） |
 | `SmallWindowAppCatalog` | Launcher 快捷栏编辑（不在设置页） | 空（最多 5 项） | `MFSmallWindowAppCatalog` | 立即 |
+| `UserGuideSeenVersion` | 无界面：关闭使用说明卡片时写入该版说明的内容版本号 | 未写（= 下次打开设置页自动弹出） | 设置 App `MFRootListController` | 下次打开设置页；说明内容版本升高时再自动弹一次 |
 | `SmallWindowGeometry.Global.*` | 拖动 / 缩放小窗时写入 | 默认计划 | ShellPresenter | 下次布局 |
 
-设置页根页六组：弹幕通知、小窗、头像 Dock（会话黑名单 ›）、恢复与重置（恢复横屏默认横向位置、重置所有设置）、诊断日志（采集开关、报告、状态、详细诊断日志）、版本脚注。
+设置页根页：顶部一行“使用说明”（1.0.3 起），其后六组：弹幕通知、小窗、头像 Dock（会话黑名单 ›）、恢复与重置（恢复横屏默认横向位置、重置所有设置）、诊断日志（采集开关、报告、状态、详细诊断日志）、版本脚注。
 
 偏差：`BarrageMaximumCharacters`、`BarrageMaximumWidthRatio` 两个键在两端都读取并夹紧，却没有任何设置界面（B19）。
 
@@ -147,7 +149,7 @@
 
 没有小窗时（SpringBoard 发布的名单为空或功能关闭），`mediaserverd` 只读一个 notify 状态值就交还系统原判断，不再向 SpringBoard 发请求；有小窗时仍每次实时询问，SpringBoard 不在则不授权（407 起，审查 B1）。437 起：实时询问没有回复（SpringBoard 主线程停顿超过 0.1 秒）时，只要 notify 提示里的名单代数仍等于上一次成功回复的代数、且那个 SpringBoard 进程仍存在，就沿用上一次的授权；名单一变（新代数或 0）、提示不可读、SpringBoard 消失，立即回到原判断（审查 B23）。
 
-## 9. 下沉键盘
+## 9. 悬浮键盘
 
 开启后，只对处于稳定轻量状态、Scene 已就绪、无过渡的小窗生效：键盘从小窗缩放中剥离，以物理屏幕尺寸显示在同一 Scene 的独立窗口里；拖动小窗会先收起键盘。过渡期间（开关别的窗、全屏往返）键盘先回到小窗内，过渡结束、目标重新发布后 App 补发当前键盘 frame，键盘再次外置（444，B28）。关闭时 App 使用原生键盘行为。Apple 的 UI 服务进程不装 Scene / 键盘客户端（444，B27）。
 载体窗口锁竖屏、不随 UIKit 旋转；显示方向或显示 bounds 变化（横屏 180° 翻转、竖屏小窗切到横屏 App）时载体按新的显示基向量重摆已外置的键盘，用户可继续输入；只有重摆不能进行时才自动收起（App 侧收键盘命令），由用户再点输入框唤起（462 收起规则，463 退为兜底）。

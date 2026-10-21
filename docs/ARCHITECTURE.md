@@ -35,7 +35,7 @@
  │   │                    详细诊断日志打开时：MFAppLifecycleDiagnostics（相机 start/stop 与
  │   │                      openURL hook、12 种通知 → 窗口快照日志 + IPC 6 脉冲）
  │   │                    MFKeyboardClientRuntime（总是：也负责全屏缩 Mini 前收起键盘）
- │   │                    三个 UIKit 键盘 hook：下沉键盘开启时；否则等快照通知开启时补装（432）
+ │   │                    三个 UIKit 键盘 hook：悬浮键盘开启时；否则等快照通知开启时补装（432）
  │   │                    非 com.apple.* 的 .app 且通知弹幕开启时：MFForegroundBarrageClient（432）
  │   └─ 会话平台：微信 → MFWeChatQuickReplyProbe；QQ / 抖音 → MFPlatformQuickReplyRuntime
  │
@@ -56,7 +56,7 @@
      ├─ %hook BBServer publishBulletin:destinations:（先交 MFNotificationSmallWindowController
      │   observePublishedBulletin（后台未读），再交 MFBarrageSpringBoardPipeline）
      ├─ %hook SBNotificationBannerDestination（下拉 → 通知开窗；受理后 completionBlock(NO)，
-     │   再由 MFNotificationBannerDismissal 收起这条横幅）、_UIKeyboardLayerHostView（下沉键盘）
+     │   再由 MFNotificationBannerDismissal 收起这条横幅）、_UIKeyboardLayerHostView（悬浮键盘）
      └─ 2 秒后：MFSmallWindowService start → 绑定 MFNativeApplicationRouter →
                 再次 installHooksIfNeeded → 详细诊断日志打开时 MFSystemPresentationDiagnostics
                 writeSnapshot（私有类清单 presentation-abi.plist），关闭时删除旧快照
@@ -129,7 +129,7 @@ SpringBoard 下发命令时发 Darwin `com.xcode.meiflow.platformquickreply.comm
 | `com.xcode.meiflow.landscape-horizontal-reset.request` → `…status-changed` | 设置页 → SpringBoard | `MFLandscapeHorizontalResetRequest`：无浮动小窗时删除横屏横向位置键，否则待全部关闭后执行；结果写入 `LandscapeHorizontalResetResult` |
 | `com.xcode.meiflow.launcher-orb-image.changed` | 设置页（更换 / 恢复横屏悬浮球图标） | Launcher 当场换图 |
 | notify 状态 `com.xcode.meiflow.camera-scope` | SpringBoard 发布相机名单时设置 | `mediaserverd` 的 `MFCameraDaemon`（为 0 时不发 IPC） |
-| notify 状态 + Darwin `com.xcode.meiflow.app-client-flags` | SpringBoard（`%ctor` 最先、每次 `preferences.changed` 后；431） | App 端：启动时读一次（取证 hook、键盘 hook、弹幕客户端是否安装 / 启动）；下沉键盘未开启的 App 与 `MFVerboseLogging.h` 随通知更新。高 32 位为签名，未发布时 App 保持旧行为 |
+| notify 状态 + Darwin `com.xcode.meiflow.app-client-flags` | SpringBoard（`%ctor` 最先、每次 `preferences.changed` 后；431） | App 端：启动时读一次（取证 hook、键盘 hook、弹幕客户端是否安装 / 启动）；悬浮键盘未开启的 App 与 `MFVerboseLogging.h` 随通知更新。高 32 位为签名，未发布时 App 保持旧行为 |
 | notify 状态 + Darwin `com.xcode.meiflow.app-shortcut.<功能 id>`（目前只有 `qq.pay`） | SpringBoard（功能直达交付后） | 小窗里的 QQ（`MFAppShortcutPerformer`，补读 3 秒内的请求、同一请求只执行一次） |
 | `com.xcode.meiflow.diagnostics.identity-request` | 诊断服务 | 每个被注入进程的 `MFDiagnosticIdentityReporter`（打印本进程构建身份） |
 | `com.apple.springboard.lockstate` | 系统 | SmallWindowService、Launcher |
@@ -220,7 +220,7 @@ ExactOwnerHandoff 的接收目标在交接当下从当前 Scene 读取：单层 
 
 ### 6.5 输入与手势
 
-经 `SBSystemGestureManager` 注册（`MFRegisterSystemGlobalGestureRecognizer`）：`MFSystemCornerPanGestureRecognizer`（竖屏底角呼出 Launcher）、`MFFullscreenShrinkGestureRecognizer`、`MFSystemMiniGestureRecognizer`（Mini 唯一输入 owner）、`MFSystemLightweightGestureRecognizer`、`MFSystemMorePanelDismissGestureRecognizer`。`MFPassThroughWindow` 在交互区域外返回 `nil`。下沉键盘开启时，`MFKeyboardCarrierController` 把轻量窗口所属 Scene 的键盘 layer host 移到同 Scene 的兄弟窗口，App 内 `MFKeyboardClientRuntime` 改写键盘参考尺寸与遮挡高度。
+经 `SBSystemGestureManager` 注册（`MFRegisterSystemGlobalGestureRecognizer`）：`MFSystemCornerPanGestureRecognizer`（竖屏底角呼出 Launcher）、`MFFullscreenShrinkGestureRecognizer`、`MFSystemMiniGestureRecognizer`（Mini 唯一输入 owner）、`MFSystemLightweightGestureRecognizer`、`MFSystemMorePanelDismissGestureRecognizer`。`MFPassThroughWindow` 在交互区域外返回 `nil`。悬浮键盘开启时，`MFKeyboardCarrierController` 把轻量窗口所属 Scene 的键盘 layer host 移到同 Scene 的兄弟窗口，App 内 `MFKeyboardClientRuntime` 改写键盘参考尺寸与遮挡高度。
 
 ## 7. QuickReply 运行结构
 
