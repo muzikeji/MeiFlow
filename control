@@ -1,6 +1,6 @@
 Package: com.xcode.meiflow
 Name: MeiFlow (魅流)
-Version: 1.0.3-002
+Version: 1.0.4-001
 Architecture: iphoneos-arm64e
 Description: Flyme-inspired notification barrage and interactive real app small windows for RootHide on iOS 16 and 17.
 Maintainer: 张小生

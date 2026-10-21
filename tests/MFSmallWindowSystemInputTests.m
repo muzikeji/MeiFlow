@@ -125,6 +125,23 @@ int main(void){@autoreleasepool{
  // Both taps are owned from touch-down. First tap is inert, never a yield.
  t=touch(190,585,2);begin(g,t);t.timestamp=2.1;end(g,t);assert(actions.count==0);
  t=touch(192,584,2.25);begin(g,t);t.timestamp=2.35;end(g,t);assert(([actions isEqual:@[@(MFSystemMiniGestureIntentClose)]]));[actions removeAllObjects];
+ // 1.0.4-001: with the switch on, a second tap outside the window within the
+ // tap-pair window closes instead of yielding. The first tap still yields (the
+ // shell defers acting on it); off, both taps yield as before.
+ target.outsideDoubleTapCloses=YES;
+ t=touch(60,700,7);begin(g,t);t.timestamp=7.1;end(g,t);assert(([actions isEqual:@[@(MFSystemMiniGestureIntentYieldToWorkspace)]]) && "first outside tap still yields");
+ t=touch(63,702,7.3);begin(g,t);t.timestamp=7.4;end(g,t);assert(([actions isEqual:@[@(MFSystemMiniGestureIntentYieldToWorkspace),@(MFSystemMiniGestureIntentClose)]]) && "second outside tap in the pair window closes");[actions removeAllObjects];
+ t=touch(60,700,8);begin(g,t);t.timestamp=8.1;end(g,t);
+ t=touch(63,702,8.6);begin(g,t);t.timestamp=8.7;end(g,t);assert(([actions isEqual:@[@(MFSystemMiniGestureIntentYieldToWorkspace),@(MFSystemMiniGestureIntentYieldToWorkspace)]]) && "a late second tap is two single taps");[actions removeAllObjects];
+ t=touch(60,700,9.5);begin(g,t);t.timestamp=9.6;end(g,t);
+ t=touch(120,760,9.8);begin(g,t);t.timestamp=9.9;end(g,t);assert(([actions isEqual:@[@(MFSystemMiniGestureIntentYieldToWorkspace),@(MFSystemMiniGestureIntentYieldToWorkspace)]]) && "a far second tap is two single taps");[actions removeAllObjects];
+ t=touch(190,585,10);begin(g,t);t.timestamp=10.1;end(g,t);assert(actions.count==0);
+ t=touch(60,700,10.3);begin(g,t);t.timestamp=10.4;end(g,t);assert(([actions isEqual:@[@(MFSystemMiniGestureIntentYieldToWorkspace)]]) && "a white-bar tap never pairs with an outside tap");[actions removeAllObjects];
+ t=touch(60,700,11);begin(g,t);t.point=CGPointMake(60,740);t.timestamp=11.2;end(g,t);
+ t=touch(60,742,11.4);begin(g,t);t.timestamp=11.5;end(g,t);assert(([actions isEqual:@[@(MFSystemMiniGestureIntentYieldToWorkspace),@(MFSystemMiniGestureIntentYieldToWorkspace)]]) && "a drag is not a tap");[actions removeAllObjects];
+ target.outsideDoubleTapCloses=NO;
+ t=touch(60,700,12);begin(g,t);t.timestamp=12.1;end(g,t);
+ t=touch(63,702,12.3);begin(g,t);t.timestamp=12.4;end(g,t);assert(([actions isEqual:@[@(MFSystemMiniGestureIntentYieldToWorkspace),@(MFSystemMiniGestureIntentYieldToWorkspace)]]) && "switch off: outside taps only yield");[actions removeAllObjects];
  t=touch(190,585,3);begin(g,t);
  assert(![g gestureRecognizer:g shouldReceiveTouch:touch(35,300,3.1)]);
  assert(g.latchedRegion==MFSmallWindowInputRegionWhiteBar && "a rejected second finger must not erase the first gesture");
@@ -179,5 +196,5 @@ int main(void){@autoreleasepool{
  assert(dismissed==0&&liveAssertions==1);t.timestamp+=.1;end(modal,t);assert(dismissed==1&&liveAssertions==0);
  t=touch(600,200,41);begin(modal,t);visible=NO;[modal withdrawTargetIdentity:@"panel" generation:7];end(modal,t);
  assert(dismissed==1&&liveAssertions==0);keyboardPriority=NO;
- puts("MFSmallWindowSystemInputTests passed: actual recognizers, region exclusion, first-tap consumption, double-tap, pan, withdrawal, Mini coexistence");
+ puts("MFSmallWindowSystemInputTests passed: actual recognizers, region exclusion, first-tap consumption, double-tap, outside double-tap close behind its switch, pan, withdrawal, Mini coexistence");
 }}

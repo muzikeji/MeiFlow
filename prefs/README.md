@@ -4,7 +4,7 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `Resources/Root.plist` | 根页：最顶上一组一行“使用说明”（`PSButtonCell`，左对齐，1.0.3 起），其后六组：弹幕通知（总开关、弹幕来源 ›、显示内容、弹幕样式 ›、录屏隐藏、点按弹幕打开会话）、小窗（5 个开关，含“全屏斜划缩成迷你”；另有“横屏图标显示配置 ›”二级页）、头像 Dock（会话黑名单 ›）、恢复与重置（两个按钮）、诊断日志（含“详细诊断日志”开关）、版本脚注（键与默认值见 [BUSINESS-CONTRACTS §3](../docs/BUSINESS-CONTRACTS.md)） |
+| `Resources/Root.plist` | 根页：最顶上一组一行“使用说明”（`PSButtonCell`，左对齐，1.0.3 起），其后六组：弹幕通知（总开关、弹幕来源 ›、显示内容、弹幕样式 ›、录屏隐藏、点按弹幕打开会话）、小窗（6 个开关，含“全屏斜划缩成迷你”与“双击窗外关闭小窗”（1.0.4，默认关）；另有“横屏图标显示配置 ›”二级页）、头像 Dock（会话黑名单 ›）、恢复与重置（两个按钮）、诊断日志（含“详细诊断日志”开关）、版本脚注（键与默认值见 [BUSINESS-CONTRACTS §3](../docs/BUSINESS-CONTRACTS.md)） |
 | `Resources/UserGuide.plist` | 内置使用说明的全部文案：`version`（内容版本，升高后设置页会再自动弹一次）+ `pages`（8 页，每页 `title` / `lead` + `items` 或分组的 `sections`）；`tests/MFUserGuideSourceTests.sh` 核对“设置项清单”页提到四个设置 plist 的每个开关 / 链接 / 按钮 |
 | `MFUserGuideModel` | 解析 `UserGuide.plist`（结构不对就整份拒绝）、按钮文案（下一页 / 开始使用）、“按内容版本只自动弹一次”的规则；纯 Foundation，`tests/MFUserGuideModelTests.m` 离线编译真实 plist |
 | `MFUserGuideController` | 居中卡片：`UIScrollView` 分页 + `UIPageControl` + 关闭 / 下一页，OverFullScreen 半透明背景，深浅色跟随系统，最后一页附当前包版本；关闭时把内容版本写入 `UserGuideSeenVersion` |

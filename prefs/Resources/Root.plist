@@ -128,7 +128,7 @@
             <key>label</key>
             <string>小窗</string>
             <key>footerText</key>
-            <string>以系统真实 App 内容承载轻量与迷你小窗。横屏用小熊猫入口、竖屏用左右下角手势打开；横屏图标的开关、更换与恢复默认在“横屏图标显示配置”中；全屏 App 中从底部 Home 条向左上或右上斜划可缩成迷你，关闭后底部手势完全交给系统；通知下拉直接打开所属 App 的小窗。“悬浮键盘”默认关闭，开启后键盘由独立的屏幕级窗口承载。</string>
+            <string>以系统真实 App 内容承载轻量与迷你小窗。横屏用小熊猫入口、竖屏用左右下角手势打开；横屏图标的开关、更换与恢复默认在“横屏图标显示配置”中；全屏 App 中从底部 Home 条向左上或右上斜划可缩成迷你，关闭后底部手势完全交给系统；通知下拉直接打开所属 App 的小窗。“悬浮键盘”默认关闭，开启后键盘由独立的屏幕级窗口承载。“双击窗外关闭小窗”开启后，在轻量小窗以外任意位置快速点两下也能关闭它（和白条双击一样保留 App 实例）；窗外的点击由魅流接管、不会传给下层 App，窗外单击缩成迷你会延迟 0.4 秒执行，以便识别双击。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -205,6 +205,20 @@
             <string>com.xcode.meiflow</string>
             <key>key</key>
             <string>KeyboardExternalizationEnabled</string>
+            <key>default</key>
+            <false/>
+            <key>PostNotification</key>
+            <string>com.xcode.meiflow/preferences.changed</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>双击窗外关闭小窗</string>
+            <key>defaults</key>
+            <string>com.xcode.meiflow</string>
+            <key>key</key>
+            <string>OutsideDoubleTapCloseEnabled</string>
             <key>default</key>
             <false/>
             <key>PostNotification</key>

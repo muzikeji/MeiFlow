@@ -19,5 +19,5 @@ out.write_text(template)
 PYCODE
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics -framework QuartzCore \
  -I "$MF_ROOT" -I "$MF_ROOT/tests/fixtures/ExistingSceneUIKit" -I "$MF_ROOT/SmallWindow/Geometry" -I "$MF_ROOT/SmallWindow/Presentation" "$MF_TMP/test.m" "$MF_ROOT/tests/MFVisualTransitionScheduler.m" "$MF_ROOT/SmallWindow/Geometry/MFSmallWindowTransitionGeometry.c" -o "$MF_TMP/test"
-if [ "$#" -eq 0 ]; then set -- cross-midpoint short-mini accepted-mini tap-jitter accepted-fullscreen rejected-fullscreen rejected-minimize anchor-right anchor-left cancelled; fi
+if [ "$#" -eq 0 ]; then set -- cross-midpoint short-mini accepted-mini tap-jitter outside-deferred-yield outside-double-tap-close accepted-fullscreen rejected-fullscreen rejected-minimize anchor-right anchor-left cancelled; fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done

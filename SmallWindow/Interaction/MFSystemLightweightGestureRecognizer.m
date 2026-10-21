@@ -13,6 +13,11 @@ static MFSmallWindowGeometryRect MFInputRect(CGRect r) {
 @property (nonatomic, assign) NSUInteger lastWhiteTapGeneration;
 @property (nonatomic, assign) NSTimeInterval lastWhiteTapEnded;
 @property (nonatomic, assign) CGPoint lastWhiteTapPoint;
+// Outside (Background) taps pair separately from white-bar taps.
+@property (nonatomic, copy) NSString *lastOutsideTapIdentity;
+@property (nonatomic, assign) NSUInteger lastOutsideTapGeneration;
+@property (nonatomic, assign) NSTimeInterval lastOutsideTapEnded;
+@property (nonatomic, assign) CGPoint lastOutsideTapPoint;
 @property (nonatomic, assign) CGPoint latchedWhiteBarOutwardNormal;
 @end
 @implementation MFSystemLightweightGestureRecognizer
@@ -34,6 +39,7 @@ static MFSmallWindowGeometryRect MFInputRect(CGRect r) {
         MFInputRect(light.visualFrame),MFInputRect(light.contentFrame),MFInputRect(light.whiteBarFrame),excluded);
     self.latchedWhiteBarOutwardNormal=light.whiteBarOutwardNormal;
     if (self.latchedRegion!=MFSmallWindowInputRegionWhiteBar) self.lastWhiteTapIdentity=nil;
+    if (self.latchedRegion!=MFSmallWindowInputRegionBackground) self.lastOutsideTapIdentity=nil;
     return self.latchedRegion!=MFSmallWindowInputRegionExcluded;
 }
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
@@ -52,17 +58,18 @@ static MFSmallWindowGeometryRect MFInputRect(CGRect r) {
             [name hasPrefix:@"UIInputSet"] || [name hasPrefix:@"UIRemoteKeyboard"] ||
             [name hasPrefix:@"_UIRemoteKeyboard"];
     }
-    if (keyboard) {self.lastWhiteTapIdentity=nil;return NO;}
+    if (keyboard) {self.lastWhiteTapIdentity=nil;self.lastOutsideTapIdentity=nil;return NO;}
     BOOL accepted=[super gestureRecognizer:gestureRecognizer shouldReceiveTouch:touch];
-    if (!accepted) { self.lastWhiteTapIdentity=nil; self.latchedRegion=MFSmallWindowInputRegionExcluded; }
+    if (!accepted) { self.lastWhiteTapIdentity=nil; self.lastOutsideTapIdentity=nil; self.latchedRegion=MFSmallWindowInputRegionExcluded; }
     return accepted;
 }
 - (void)withdrawTargetIdentity:(NSString *)identity generation:(NSUInteger)generation {
     if ([self.lastWhiteTapIdentity isEqualToString:identity] && self.lastWhiteTapGeneration==generation) self.lastWhiteTapIdentity=nil;
+    if ([self.lastOutsideTapIdentity isEqualToString:identity] && self.lastOutsideTapGeneration==generation) self.lastOutsideTapIdentity=nil;
     [super withdrawTargetIdentity:identity generation:generation];
 }
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    self.lastWhiteTapIdentity=nil;
+    self.lastWhiteTapIdentity=nil;self.lastOutsideTapIdentity=nil;
     [super touchesCancelled:touches withEvent:event];
 }
 - (BOOL)isArmedForTargetIdentity:(NSString *)identity generation:(NSUInteger)generation {
@@ -83,7 +90,31 @@ static MFSmallWindowGeometryRect MFInputRect(CGRect r) {
     return [self whiteBarProjectedVector:self.displayTranslation];
 }
 - (MFSystemMiniGestureIntent)releaseIntentForTouch:(UITouch *)touch {
-    if (self.latchedRegion==MFSmallWindowInputRegionBackground) return MFSystemMiniGestureIntentYieldToWorkspace;
+    if (self.latchedRegion==MFSmallWindowInputRegionBackground) {
+        // 1.0.4-001: behind the switch, a tap pair outside the window closes.
+        // The first tap of a pair still yields (Lightweight -> Mini); the shell
+        // holds that yield for the pair window and drops it when Close arrives.
+        MFSystemLightweightGestureTarget *light=self.targetProvider ? (id)self.targetProvider() : nil;
+        BOOL closes=[light isKindOfClass:MFSystemLightweightGestureTarget.class] && light.outsideDoubleTapCloses;
+        NSTimeInterval duration=touch.timestamp-self.touchStartTimestamp;
+        BOOL tap=self.maximumDistanceFromStart<=MF_SMALL_WINDOW_WHITE_BAR_TAP_MAXIMUM_MOVEMENT && duration>=0 && duration<=0.65;
+        if (closes && tap) {
+            BOOL pair=MFSmallWindowWhiteBarTapPairMatches(
+                self.lastOutsideTapEnded,self.touchStartTimestamp,
+                (MFSmallWindowGeometryPoint){self.lastOutsideTapPoint.x,self.lastOutsideTapPoint.y},
+                (MFSmallWindowGeometryPoint){self.displayStartPoint.x,self.displayStartPoint.y},
+                [self.lastOutsideTapIdentity isEqualToString:self.latchedTargetIdentity] &&
+                    self.lastOutsideTapGeneration==self.latchedTargetGeneration);
+            if (pair) {self.lastOutsideTapIdentity=nil;return MFSystemMiniGestureIntentClose;}
+            self.lastOutsideTapIdentity=self.latchedTargetIdentity;
+            self.lastOutsideTapGeneration=self.latchedTargetGeneration;
+            self.lastOutsideTapEnded=touch.timestamp;
+            self.lastOutsideTapPoint=self.displayPoint;
+        } else {
+            self.lastOutsideTapIdentity=nil;
+        }
+        return MFSystemMiniGestureIntentYieldToWorkspace;
+    }
     if (self.latchedRegion!=MFSmallWindowInputRegionWhiteBar) return MFSystemMiniGestureIntentNone;
     NSTimeInterval duration=touch.timestamp-self.touchStartTimestamp;
     if (self.maximumDistanceFromStart<=MF_SMALL_WINDOW_WHITE_BAR_TAP_MAXIMUM_MOVEMENT && duration>=0 && duration<=0.65) {

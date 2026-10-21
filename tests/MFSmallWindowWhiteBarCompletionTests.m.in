@@ -14,6 +14,9 @@ static NSString *NSStringFromCGPoint(CGPoint p){return [NSString stringWithForma
 typedef NS_ENUM(NSUInteger,UIGestureRecognizerState){UIGestureRecognizerStatePossible,UIGestureRecognizerStateBegan,UIGestureRecognizerStateChanged,UIGestureRecognizerStateEnded,UIGestureRecognizerStateCancelled};
 typedef NS_ENUM(NSUInteger,MFSystemMiniGestureIntent){MFSystemMiniGestureIntentNone=0,MFSystemMiniGestureIntentClose,MFSystemMiniGestureIntentYieldToWorkspace,MFSystemMiniGestureIntentMinimizeLightweight,MFSystemMiniGestureIntentFullscreen};
 static NSUInteger const MFSmallWindowBottomThresholdStateNone=0;
+// 1.0.4-001: the "双击窗外关闭小窗" switch as the production handler reads it.
+static BOOL MFOutsideDoubleTapSwitch=NO;
+static BOOL MFSmallWindowPreferenceBool(NSString *key,BOOL fallback){return [key isEqual:@"OutsideDoubleTapCloseEnabled"]?MFOutsideDoubleTapSwitch:fallback;}
 @interface UIView:NSObject
 @property CGAffineTransform transform;
 @property CGPoint center;
@@ -58,6 +61,7 @@ static NSUInteger const MFSmallWindowBottomThresholdStateNone=0;
 @property(strong) UIView *shellView,*bottomThresholdFeedback;
 @property(copy) void(^closeRequestHandler)(void),(^keyboardDismissRequestHandler)(void),(^yieldToWorkspaceRequestHandler)(void),(^minimizeRequestHandler)(void),(^fullscreenRequestHandler)(void);
 @property BOOL pendingCompactSideValid,pendingCompactOnLeft;
+@property NSUInteger pendingOutsideYieldGeneration;
 - (void)handleLightweightSystemGesture:(MFSystemLightweightGestureRecognizer*)g;
 @end
 @implementation Presenter
@@ -111,6 +115,34 @@ int main(int argc, const char **argv){@autoreleasepool{
    [p handleLightweightSystemGesture:g];
   }
   assert(closes==1);puts("PASS white-bar tap jitter: two taps, no preview, one close");return 0;
+ }
+ // 1.0.4-001: a single tap outside the window yields (-> Mini) only after the
+ // tap-pair window when the switch is on, at once when it is off.
+ if ([mode isEqual:@"outside-deferred-yield"]) {
+  __block NSUInteger yields=0,closes=0;p.yieldToWorkspaceRequestHandler=^{yields+=1;};p.closeRequestHandler=^{closes+=1;};
+  g.latchedRegion=MFSmallWindowInputRegionBackground;MFOutsideDoubleTapSwitch=YES;
+  g.state=UIGestureRecognizerStateBegan;[p handleLightweightSystemGesture:g];
+  g.state=UIGestureRecognizerStateEnded;g.terminalIntent=MFSystemMiniGestureIntentYieldToWorkspace;[p handleLightweightSystemGesture:g];
+  assert(yields==0 && "the yield waits for the pair window");
+  [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:MF_SMALL_WINDOW_TAP_PAIR_MAXIMUM_INTERVAL+0.25]];
+  assert(yields==1 && closes==0 && "no second tap: the single tap yields after the window");
+  MFOutsideDoubleTapSwitch=NO;
+  g.state=UIGestureRecognizerStateBegan;[p handleLightweightSystemGesture:g];
+  g.state=UIGestureRecognizerStateEnded;g.terminalIntent=MFSystemMiniGestureIntentYieldToWorkspace;[p handleLightweightSystemGesture:g];
+  assert(yields==2 && "switch off: the yield is immediate");
+  puts("PASS outside single tap: yield deferred for the pair window when the switch is on, immediate when off");return 0;
+ }
+ if ([mode isEqual:@"outside-double-tap-close"]) {
+  __block NSUInteger yields=0,closes=0;p.yieldToWorkspaceRequestHandler=^{yields+=1;};p.closeRequestHandler=^{closes+=1;};
+  g.latchedRegion=MFSmallWindowInputRegionBackground;MFOutsideDoubleTapSwitch=YES;
+  g.state=UIGestureRecognizerStateBegan;[p handleLightweightSystemGesture:g];
+  g.state=UIGestureRecognizerStateEnded;g.terminalIntent=MFSystemMiniGestureIntentYieldToWorkspace;[p handleLightweightSystemGesture:g];
+  g.state=UIGestureRecognizerStateBegan;[p handleLightweightSystemGesture:g];
+  g.state=UIGestureRecognizerStateEnded;g.terminalIntent=MFSystemMiniGestureIntentClose;[p handleLightweightSystemGesture:g];
+  assert(closes==1 && yields==0 && "the second tap closes at once");
+  [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:MF_SMALL_WINDOW_TAP_PAIR_MAXIMUM_INTERVAL+0.25]];
+  assert(yields==0 && "the first tap's deferred yield was dropped");
+  puts("PASS outside double tap: close at once, the deferred single-tap yield dropped");return 0;
  }
  if ([mode isEqual:@"cross-midpoint"]) {
   g.state=UIGestureRecognizerStateChanged;g.displayTranslation=CGPointMake(0,-180);

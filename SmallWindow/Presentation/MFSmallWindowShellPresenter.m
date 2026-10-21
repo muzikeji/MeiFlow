@@ -277,6 +277,9 @@ MF_LIVE_OBJECTS_TRACK(MFSmallWindowShellRootController)
 @property (nonatomic, assign) BOOL
     switcherOcclusionSavedWindowInteractionEnabled;
 @property (nonatomic, strong, nullable) MFSystemLightweightGestureRecognizer *lightweightSystemGestureRecognizer;
+// 1.0.4-001: a single tap outside the window yields (-> Mini) after the tap-pair
+// window when "双击窗外关闭小窗" is on; a second tap in that window closes instead.
+@property (nonatomic, assign) NSUInteger pendingOutsideYieldGeneration;
 @property (nonatomic, assign) BOOL whiteBarPreviewActive;
 @property (nonatomic, assign) CFTimeInterval lastLightweightProgressLogTime;
 @property (nonatomic, assign) CGFloat lastLightweightDirectedVelocity;
@@ -1701,6 +1704,7 @@ static NSString *MFSmallWindowInputContractName(
             initWithIdentity:identity generation:generation visualFrame:shell displayBounds:bounds anchoredLeft:NO anchoredAtTop:NO];
         target.allowsOffscreenTransition = self.visualTransition.active;
         target.contentFrame=content;target.whiteBarFrame=bar;
+        target.outsideDoubleTapCloses=MFSmallWindowPreferenceBool(@"OutsideDoubleTapCloseEnabled", NO);
         CGPoint normalOrigin=[self.shellView convertPoint:CGPointZero toCoordinateSpace:physicalSpace];
         CGPoint normalEnd=[self.shellView convertPoint:
             (self.whiteBarOnRight ? CGPointMake(1,0) : CGPointMake(0,1))
@@ -1891,11 +1895,33 @@ static NSString *MFSmallWindowInputContractName(
     NSUInteger previewGeneration=self.visualTransition.generation;
     self.whiteBarReleasePending=white && hadPreview;
     if (intent==MFSystemMiniGestureIntentClose) {
-        [self emitInteractionEvent:@"lightweight-white-bar-double-tap-close-keepalive-requested" details:@{@"systemInputOwner":@YES}];
+        BOOL outside=gesture.latchedRegion==MFSmallWindowInputRegionBackground;
+        if (outside) self.pendingOutsideYieldGeneration++;  // the first tap's deferred yield is dropped
+        [self emitInteractionEvent:outside ? @"lightweight-outside-double-tap-close-keepalive-requested" :
+            @"lightweight-white-bar-double-tap-close-keepalive-requested" details:@{@"systemInputOwner":@YES}];
         if (self.closeRequestHandler) self.closeRequestHandler();
     } else if (intent==MFSystemMiniGestureIntentYieldToWorkspace) {
-        if (self.keyboardDismissRequestHandler) self.keyboardDismissRequestHandler();
-        if (self.yieldToWorkspaceRequestHandler) self.yieldToWorkspaceRequestHandler();
+        if (!white && MFSmallWindowPreferenceBool(@"OutsideDoubleTapCloseEnabled", NO)) {
+            // Hold the single-tap yield for the pair window so a second tap can close instead.
+            NSUInteger yieldGeneration=++self.pendingOutsideYieldGeneration;
+            NSString *identity=self.lightweightSystemTargetIdentity;
+            NSUInteger targetGeneration=self.lightweightSystemTargetGeneration;
+            [self emitInteractionEvent:@"lightweight-outside-single-tap-yield-deferred"
+                               details:@{@"delaySeconds":@(MF_SMALL_WINDOW_TAP_PAIR_MAXIMUM_INTERVAL)}];
+            __weak typeof(self) weakSelf=self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(MF_SMALL_WINDOW_TAP_PAIR_MAXIMUM_INTERVAL*NSEC_PER_SEC)),
+                           dispatch_get_main_queue(),^{
+                __strong typeof(weakSelf) self=weakSelf;
+                if (self==nil || self.pendingOutsideYieldGeneration!=yieldGeneration) return;
+                if (![identity isEqualToString:self.lightweightSystemTargetIdentity] ||
+                    targetGeneration!=self.lightweightSystemTargetGeneration) return;
+                if (self.keyboardDismissRequestHandler) self.keyboardDismissRequestHandler();
+                if (self.yieldToWorkspaceRequestHandler) self.yieldToWorkspaceRequestHandler();
+            });
+        } else {
+            if (self.keyboardDismissRequestHandler) self.keyboardDismissRequestHandler();
+            if (self.yieldToWorkspaceRequestHandler) self.yieldToWorkspaceRequestHandler();
+        }
     } else if (intent==MFSystemMiniGestureIntentMinimizeLightweight) {
         self.pendingCompactOnLeft=gesture.displayPoint.x<CGRectGetMidX(gesture.latchedDisplayBounds);
         self.pendingCompactSideValid=YES;

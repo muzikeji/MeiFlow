@@ -21,7 +21,7 @@ bool MFSmallWindowWhiteBarTapPairMatches(double firstEndedAt, double nextBeganAt
     MFSmallWindowGeometryPoint firstPoint, MFSmallWindowGeometryPoint nextPoint,
     bool sameTargetAndGeneration) {
     return sameTargetAndGeneration && isfinite(firstEndedAt) && firstEndedAt>0 &&
-        isfinite(nextBeganAt) && nextBeganAt>=firstEndedAt && nextBeganAt-firstEndedAt<=0.4 &&
+        isfinite(nextBeganAt) && nextBeganAt>=firstEndedAt && nextBeganAt-firstEndedAt<=MF_SMALL_WINDOW_TAP_PAIR_MAXIMUM_INTERVAL &&
         isfinite(firstPoint.x) && isfinite(firstPoint.y) && isfinite(nextPoint.x) && isfinite(nextPoint.y) &&
         hypot(nextPoint.x-firstPoint.x,nextPoint.y-firstPoint.y)<=18.0;
 }

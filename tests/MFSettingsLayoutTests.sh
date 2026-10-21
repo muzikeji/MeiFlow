@@ -23,7 +23,8 @@ assert next(s for s in barrage if s.get('key') == 'BarrageTapOpenEnabled')['defa
 links = {s['label']: s for s in barrage if s['cell'] == 'PSLinkCell'}
 assert links['弹幕来源']['detail'] == 'MFSettingsSubpageController' and links['弹幕来源']['MFPlistName'] == 'BarrageSources'
 assert links['弹幕样式']['detail'] == 'MFSettingsSubpageController' and links['弹幕样式']['MFPlistName'] == 'BarrageStyle'
-assert [s.get('key') or s.get('label') for s in group('小窗')] == ['SmallWindowEnabled', '横屏图标显示配置', 'EdgeGestureEnabled', 'FullscreenShrinkGestureEnabledV2', 'NotificationDownSwipeEnabledV2', 'KeyboardExternalizationEnabled'], 'the landscape orb settings live on their own page'
+assert [s.get('key') or s.get('label') for s in group('小窗')] == ['SmallWindowEnabled', '横屏图标显示配置', 'EdgeGestureEnabled', 'FullscreenShrinkGestureEnabledV2', 'NotificationDownSwipeEnabledV2', 'KeyboardExternalizationEnabled', 'OutsideDoubleTapCloseEnabled'], 'the landscape orb settings live on their own page'
+assert next(s for s in group('小窗') if s.get('key') == 'OutsideDoubleTapCloseEnabled')['default'] is False, 'outside double-tap close stays off by default'
 orb_link = next(s for s in group('小窗') if s.get('label') == '横屏图标显示配置')
 assert orb_link['cell'] == 'PSLinkCell' and orb_link['detail'] == 'MFLauncherOrbSettingsController' and orb_link['MFPlistName'] == 'LauncherOrb'
 assert next(s for s in group('小窗') if s.get('key') == 'FullscreenShrinkGestureEnabledV2')['default'] is True, 'the Full -> Mini gesture stays on by default'
