@@ -77,7 +77,7 @@ int main(void){@autoreleasepool{
  [d scrollViewWillEndDragging:d.scrollView withVelocity:CGPointZero targetContentOffset:&proposed];near(proposed.y,143.625);near(proposed.x,0);
  d.bounds=CGRectMake(0,0,52,383);d.verticalAvatarDiameter=MFQuickSessionDockAvatarDiameter(259*.891);
  [d layoutSubviews];near(d.controls[0].avatarDiameter,259*.891/5*.8);
- near(d.controls[0].frame.size.height,383.0/7);assert(d.controls[0].avatarDiameter<d.bounds.size.width);
+ near(d.controls[0].frame.size.height,383.0/8);assert(d.controls[0].avatarDiameter<d.bounds.size.width);
  __block NSUInteger hidden=0;d.blacklistRequestHandler=^(NSString*h){(void)h;hidden++;};d.interactionEnabled=YES;d.item=[MFQuickSessionDockItem new];d.item.opaqueSessionHandle=@"session";d.item.preferenceActionsAvailable=YES;
  MFQuickSessionAvatarControl*c=d.controls[0];c.opaqueSessionHandle=@"session";c.blacklistGesture=[UIPanGestureRecognizer new];c.blacklistGesture.view=c;c.blacklistGesture.state=UIGestureRecognizerStateEnded;
  c.blacklistGesture.vector=CGPointMake(0,100);assert(![d gestureRecognizerShouldBegin:c.blacklistGesture]);[d handleBlacklistGesture:c.blacklistGesture];assert(hidden==0);

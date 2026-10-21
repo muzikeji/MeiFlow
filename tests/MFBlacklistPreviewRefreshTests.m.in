@@ -6,7 +6,7 @@ static NSString *const PSFooterTextGroupKey=@"footer",*const PSIconImageKey=@"ic
 static NSInteger const PSButtonCell=1;
 @interface UIImage:NSObject @end
 @implementation UIImage @end
-static UIImage *MFLiveRoundedSquareAvatarImage(NSData *data){(void)data;return nil;}
+static UIImage *MFLiveCircularAvatarImage(NSData *data){(void)data;return nil;}
 @interface MFQuickReplyPseudonymPreferences:NSObject
 @property(copy) NSString *keyID;
 @property(copy) NSSet *blacklist;

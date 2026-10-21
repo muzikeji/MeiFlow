@@ -15,7 +15,12 @@ static NSString * const MFConversationBlacklistPseudonymProperty =
 static NSString * const MFConversationBlacklistRestoreAllProperty =
     @"MFConversationBlacklistRestoreAll";
 
-static UIImage *MFLiveRoundedSquareAvatarImage(NSData *avatarData) {
+// 449: QQ and Douyin publish their avatars as circles on an opaque square
+// (both Apps draw circular avatars; the snapshot context is opaque, so the
+// corners come out black), WeChat publishes a square. The rounded-square mask
+// of 232 showed those black corners next to WeChat's square avatar; the Dock
+// draws every platform as a circle, and the settings rows now do the same.
+static UIImage *MFLiveCircularAvatarImage(NSData *avatarData) {
     UIImage *source = [UIImage imageWithData:avatarData scale:1.0];
     if (source == nil || source.size.width <= 0.0 ||
         source.size.height <= 0.0) {
@@ -32,8 +37,7 @@ static UIImage *MFLiveRoundedSquareAvatarImage(NSData *avatarData) {
         ^(UIGraphicsImageRendererContext *context) {
         (void)context;
         CGRect bounds = (CGRect){CGPointZero, targetSize};
-        [[UIBezierPath bezierPathWithRoundedRect:bounds cornerRadius:8.0]
-            addClip];
+        [[UIBezierPath bezierPathWithOvalInRect:bounds] addClip];
         CGFloat aspectScale = MAX(
             targetSize.width / source.size.width,
             targetSize.height / source.size.height);
@@ -153,7 +157,7 @@ static NSArray<NSDictionary<NSString *, id> *> *MFLivePreviewItemsForBlacklist(
         [rowSpecifier setProperty:pseudonym
                            forKey:MFConversationBlacklistPseudonymProperty];
         UIImage *avatar =
-            MFLiveRoundedSquareAvatarImage(row[@"avatarData"]);
+            MFLiveCircularAvatarImage(row[@"avatarData"]);
         if (avatar != nil) {
             [rowSpecifier setProperty:avatar forKey:PSIconImageKey];
         }

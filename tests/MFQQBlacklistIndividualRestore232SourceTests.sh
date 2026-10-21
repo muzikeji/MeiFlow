@@ -31,16 +31,21 @@ require "$MF_CONTROLLER" 'MFQQBlacklistSettingsRows(' \
     'QQ settings do not create one row per pseudonymous blacklist entry'
 require "$MF_CONTROLLER" 'row[@"nickname"]' \
     'QQ settings do not render the current nickname'
-require "$MF_CONTROLLER" 'MFLiveRoundedSquareAvatarImage(row[@"avatarData"])' \
+require "$MF_CONTROLLER" 'MFLiveCircularAvatarImage(row[@"avatarData"])' \
     'QQ settings does not apply the approved avatar rendering helper'
-require "$MF_CONTROLLER" 'MFLiveRoundedSquareAvatarImage' \
+require "$MF_CONTROLLER" 'MFLiveCircularAvatarImage' \
     'QQ settings do not normalize the live avatar for the native settings row'
 require "$MF_CONTROLLER" 'CGSizeMake(36.0, 36.0)' \
     'QQ settings avatar does not reserve vertical row spacing'
-require "$MF_CONTROLLER" 'bezierPathWithRoundedRect:bounds cornerRadius:8.0' \
-    'QQ settings avatar does not use the approved rounded-square mask'
-if grep -Fq 'bezierPathWithOvalInRect' "$MF_CONTROLLER"; then
-    fail 'QQ settings avatar still uses the rejected circular mask'
+# 449: QQ and Douyin publish their avatars as circles on an opaque square
+# (the Apps draw circular avatars; the snapshot context is opaque, so the
+# corners are black). A rounded-square mask showed those corners next to
+# WeChat's square avatar; the Dock already draws every platform as a circle,
+# and the settings rows now do the same (replaces the 232 decision).
+require "$MF_CONTROLLER" 'bezierPathWithOvalInRect:bounds' \
+    'QQ settings avatar does not use the circular mask shared with the Dock'
+if grep -Fq 'bezierPathWithRoundedRect:bounds' "$MF_CONTROLLER"; then
+    fail 'QQ settings avatar still uses the rounded-square mask that exposes opaque corners'
 fi
 require "$MF_CONTROLLER" 'removeBlacklistedPseudonym:pseudonym' \
     'QQ settings do not restore only the selected pseudonym'

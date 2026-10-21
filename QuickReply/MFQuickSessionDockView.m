@@ -401,7 +401,7 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
     }
     BOOL vertical = self.layoutAxis == MFQuickSessionDockLayoutAxisVertical;
     CGFloat extent = vertical ? CGRectGetHeight(self.bounds) : CGRectGetWidth(self.bounds);
-    NSUInteger slots = vertical ? MFSmallWindowVerticalSlotCount(CGRectGetWidth(self.bounds),extent) : MFQuickSessionDockVisibleSlotCount;
+    NSUInteger slots = vertical ? MFSmallWindowDockVerticalSlotCount(extent) : MFQuickSessionDockVisibleSlotCount;
     if (self.displayItems.count >= slots) return YES;
     CGFloat pitch = extent / slots;
     CGFloat leadingInset = vertical ? 0.0 : (extent-pitch*self.displayItems.count)*0.5;
@@ -598,7 +598,7 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
     BOOL vertical = self.layoutAxis == MFQuickSessionDockLayoutAxisVertical;
     CGFloat extent = vertical ? CGRectGetHeight(self.bounds) :
         CGRectGetWidth(self.bounds);
-    NSUInteger slots = vertical ? MFSmallWindowVerticalSlotCount(CGRectGetWidth(self.bounds),extent) : MFQuickSessionDockVisibleSlotCount;
+    NSUInteger slots = vertical ? MFSmallWindowDockVerticalSlotCount(extent) : MFQuickSessionDockVisibleSlotCount;
     CGFloat pitch = extent / slots;
     CGFloat avatarDiameter = vertical && self.verticalAvatarDiameter > 0.0
         ? MIN(self.verticalAvatarDiameter,MIN(CGRectGetWidth(self.bounds),pitch))
