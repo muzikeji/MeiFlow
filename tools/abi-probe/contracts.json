@@ -10,8 +10,14 @@
   "CALayerHost": [
    "SmallWindow/Scene/MFWorkspaceVisualHandoff.m"
   ],
+  "FBApplicationProcess": [
+   "runtime-classes.txt"
+  ],
   "FBApplicationProcessLaunchTransaction": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
+  "FBProcess": [
+   "runtime-classes.txt"
   ],
   "FBProcessExecutionContext": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -19,11 +25,20 @@
   "FBProcessManager": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
+  "FBSDisplayConfiguration": [
+   "runtime-classes.txt"
+  ],
   "FBSDisplayIdentity": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "FBSMutableSceneDefinition": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
+  "FBSMutableSceneParameters": [
+   "runtime-classes.txt"
+  ],
+  "FBSMutableSceneSettings": [
+   "runtime-classes.txt"
   ],
   "FBSOpenApplicationOptions": [
    "Runtime/MFSystemPresentationDiagnostics.m"
@@ -34,11 +49,35 @@
   "FBSSceneClientIdentity": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
+  "FBSSceneDefinition": [
+   "runtime-classes.txt"
+  ],
   "FBSSceneIdentity": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
+  "FBSSceneParameters": [
+   "runtime-classes.txt"
+  ],
+  "FBSSceneSettings": [
+   "runtime-classes.txt"
+  ],
+  "FBSSceneSpecification": [
+   "runtime-classes.txt"
+  ],
   "FBSSceneTransitionContext": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
+  "FBScene": [
+   "runtime-classes.txt"
+  ],
+  "FBSceneHostManager": [
+   "runtime-classes.txt"
+  ],
+  "FBSceneHostWrapperView": [
+   "runtime-classes.txt"
+  ],
+  "FBSceneLayerManager": [
+   "runtime-classes.txt"
   ],
   "FBSceneManager": [
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
@@ -79,7 +118,8 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "SBAppLayout": [
-   "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m"
+   "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m",
+   "runtime-classes.txt"
   ],
   "SBAppTags": [
    "Runtime/MFAppClientPolicy.h",
@@ -95,7 +135,8 @@
    "SmallWindow/Service/MFSmallWindowService.m"
   ],
   "SBApplicationSceneEntity": [
-   "Runtime/MFSystemPresentationDiagnostics.m"
+   "Runtime/MFSystemPresentationDiagnostics.m",
+   "runtime-classes.txt"
   ],
   "SBApplicationSceneHandle": [
    "Runtime/MFSystemPresentationDiagnostics.m"
@@ -114,7 +155,8 @@
    "Runtime/MFSystemPresentationDiagnostics.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m",
-   "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m"
+   "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m",
+   "runtime-classes.txt"
   ],
   "SBDeviceApplicationSceneHandle": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
@@ -125,7 +167,8 @@
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "SBDisplayItem": [
-   "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
+   "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m",
+   "runtime-classes.txt"
   ],
   "SBDisplayItemLayoutAttributes": [
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m"
@@ -173,7 +216,8 @@
    "SmallWindow/Service/MFSmallWindowEnvironment.m"
   ],
   "SBMainWorkspaceTransitionRequest": [
-   "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m"
+   "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m",
+   "runtime-classes.txt"
   ],
   "SBNotificationBannerDestination": [
    "Tweak.xm"
@@ -183,7 +227,8 @@
   ],
   "SBSceneLayoutWorkspaceTransaction": [
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m",
-   "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
+   "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m",
+   "runtime-classes.txt"
   ],
   "SBSceneManagerCoordinator": [
    "Runtime/MFSystemPresentationDiagnostics.m",
@@ -213,7 +258,8 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m",
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m",
-   "SmallWindow/Scene/MFWorkspaceHandoffTransaction.m"
+   "SmallWindow/Scene/MFWorkspaceHandoffTransaction.m",
+   "runtime-classes.txt"
   ],
   "SBWorkspaceTransitionRequest": [
    "Runtime/MFSystemPresentationDiagnostics.m",
@@ -235,6 +281,12 @@
   ],
   "UIApplicationSceneDeactivationManager": [
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
+  ],
+  "UIApplicationSceneParameters": [
+   "runtime-classes.txt"
+  ],
+  "UIApplicationSceneSettings": [
+   "runtime-classes.txt"
   ],
   "UIApplicationSceneSpecification": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -260,6 +312,12 @@
   "UIInputSetHostView": [
    "Runtime/MFKeyboardClientRuntime.m"
   ],
+  "UIInputViewSet": [
+   "runtime-classes.txt"
+  ],
+  "UIInputWindowController": [
+   "runtime-classes.txt"
+  ],
   "UIInterfaceOrientationLandscapeLeft": [
    "SmallWindow/Geometry/MFSmallWindowInstalledOrientationPolicy.m"
   ],
@@ -277,9 +335,18 @@
   "UIKeyboard": [
    "SmallWindow/Interaction/MFSystemLightweightGestureRecognizer.m"
   ],
+  "UIKeyboardImpl": [
+   "runtime-classes.txt"
+  ],
   "UIKit": [
    "SmallWindow/Geometry/MFSmallWindowDisplayCoordinateMapper.m",
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
+  ],
+  "UIMutableApplicationSceneParameters": [
+   "runtime-classes.txt"
+  ],
+  "UIMutableApplicationSceneSettings": [
+   "runtime-classes.txt"
   ],
   "UIMutableSceneLayerPresentationContext": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -296,6 +363,9 @@
   "UIRemoteKeyboard": [
    "SmallWindow/Interaction/MFSystemLightweightGestureRecognizer.m"
   ],
+  "UIRemoteKeyboardWindow": [
+   "runtime-classes.txt"
+  ],
   "UISceneLayerPresentationContext": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
@@ -304,10 +374,12 @@
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "UIScenePresentationContext": [
-   "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m"
+   "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m",
+   "runtime-classes.txt"
   ],
   "UIScenePresentationManager": [
-   "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m"
+   "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m",
+   "runtime-classes.txt"
   ],
   "UISceneWindowLayerPresentationContext": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -321,7 +393,8 @@
   ],
   "UITextEffectsWindow": [
    "SmallWindow/Interaction/MFSystemLightweightGestureRecognizer.m",
-   "Tweak.xm"
+   "Tweak.xm",
+   "runtime-classes.txt"
   ],
   "UITransformer": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -331,7 +404,8 @@
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "UIWindowScene": [
-   "Tweak.xm"
+   "Tweak.xm",
+   "runtime-classes.txt"
   ],
   "UNUserNotificationCenter": [
    "QuickReply/MFWeChatLocalNotificationIdentityProducer.m"
@@ -340,23 +414,37 @@
    "SmallWindow/Interaction/MFSystemLightweightGestureRecognizer.m"
   ],
   "_UIKeyboardLayerHostView": [
-   "Tweak.xm"
+   "Tweak.xm",
+   "runtime-classes.txt"
   ],
   "_UIRemoteKeyboard": [
    "SmallWindow/Interaction/MFSystemLightweightGestureRecognizer.m"
   ],
   "_UIRemoteKeyboards": [
-   "Tweak.xm"
+   "Tweak.xm",
+   "runtime-classes.txt"
+  ],
+  "_UIScenePresentationView": [
+   "runtime-classes.txt"
   ],
   "_UIScenePresenter": [
-   "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
+   "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m",
+   "runtime-classes.txt"
   ],
   "_UIScenePresenterOwner": [
-   "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
+   "SmallWindow/Scene/MFSceneOwnerHandoffController.m",
+   "runtime-classes.txt"
+  ],
+  "_UIScreenBasedWindowScene": [
+   "runtime-classes.txt"
   ],
   "_UISystemGestureManager": [
    "SmallWindow/Presentation/MFKeyboardCarrierController.m",
-   "SmallWindow/Service/MFSmallWindowEnvironment.m"
+   "SmallWindow/Service/MFSmallWindowEnvironment.m",
+   "runtime-classes.txt"
+  ],
+  "_UISystemGestureWindow": [
+   "runtime-classes.txt"
   ]
  },
  "selectors": {
@@ -3605,6 +3693,9 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneSystemBackgroundTransition.m"
   ],
+  "displayConfigurationRetained": [
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
   "displayConfigurationSetterSucceeded": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneSystemBackgroundTransition.m"
@@ -4506,6 +4597,9 @@
   "failure": [
    "SmallWindow/Service/MFSmallWindowService+OpenFailure.inc"
   ],
+  "failureContext": [
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
   "failureMask": [
    "SmallWindow/Geometry/MFSmallWindowShellInputContractPolicy.m",
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
@@ -4767,6 +4861,9 @@
   ],
   "frameReadable": [
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
+  "frameRetained": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "frameTypes": [
@@ -5791,6 +5888,9 @@
   ],
   "hostPresentationLayerToken": [
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
+  ],
+  "hostReferenceAngleContract": [
+   "SmallWindow/Scene/MFColdSceneOrientation.m"
   ],
   "hostReferenceAngleMode": [
    "SmallWindow/Scene/MFColdSceneOrientation.m",
@@ -7827,6 +7927,9 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneSystemBackgroundTransition.m"
   ],
+  "mutableSettingsContractComplete": [
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
   "mutatesActivationSettings": [
    "SmallWindow/Scene/MFWorkspaceRouteObserver.m"
   ],
@@ -7859,6 +7962,9 @@
    "SmallWindow/Scene/MFWorkspaceHandoffTransaction.m",
    "SmallWindow/Service/MFSmallWindowService+NativeApplication.inc"
   ],
+  "nativeColdOrientation": [
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
   "nativeColdOrientationApplied": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
@@ -7866,6 +7972,9 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "nativeColdScene": [
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
+  "nativeColdSeedAccepted": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "nativeContent": [
@@ -8054,6 +8163,9 @@
   "newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
+  "newSceneViewWithReferenceSize:orientation:hostRequester:": [
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
   "newSnapshot": [
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
   ],
@@ -8161,6 +8273,9 @@
   ],
   "notificationRequestPresenter:shouldTransitionToStage:forTrigger:completionBlock:": [
    "SmallWindow/Interaction/MFNotificationBannerDismissal.m"
+  ],
+  "notificationViewController:viewController": [
+   "Tweak.xm (hook)"
   ],
   "nst": [
    "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
@@ -11681,6 +11796,9 @@
   "setContentReferenceSize:withContentOrientation:andContainerOrientation:": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
+  "setContentReferenceSize:withInterfaceOrientation:": [
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
   "setDisplayConfiguration:": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneSystemBackgroundTransition.m"
@@ -11776,6 +11894,9 @@
    "SmallWindow/Scene/MFSceneOrientationSystemObserver.m",
    "SmallWindow/Scene/MFWorkspaceHandoffTransaction.m",
    "SmallWindow/Service/MFSmallWindowEnvironment.m"
+  ],
+  "settingsAssigned": [
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "settingsBackgrounded": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
@@ -13275,6 +13396,9 @@
    "SmallWindow/Interaction/MFFullscreenShrinkGestureRecognizer.m",
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
+  "traitCollectionDidChange:previousTraitCollection": [
+   "Tweak.xm (hook)"
+  ],
   "traitsArbiter": [
    "SmallWindow/Scene/MFSceneOrientationSystemObserver.m"
   ],
@@ -13637,6 +13761,12 @@
   "untrusted": [
    "SmallWindow/Scene/MFWorkspaceRouteObserver.m"
   ],
+  "updateInvocationCount": [
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
+  "updateRanOnMainThread": [
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
   "updateSceneTransactionPolicy": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
@@ -13654,6 +13784,9 @@
   ],
   "updated": [
    "SmallWindow/Interaction/MFSmallWindowMorePanelController.m"
+  ],
+  "updatedFrame": [
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "uptime": [
    "Runtime/MFPresentationContinuityDiagnostics.h",

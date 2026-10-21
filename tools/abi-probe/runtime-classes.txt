@@ -1,0 +1,47 @@
+# Classes MeiFlow reaches only at runtime ([object class], returned objects),
+# so extract_contracts.py cannot see them as literals. One per line; the probe
+# checks every extracted selector on them and dumps their own method tables.
+# scene settings / parameters (MFIOS17SceneSessionProvider, MFExistingSceneSessionProvider, MFColdSceneOrientation)
+FBSSceneSettings
+FBSMutableSceneSettings
+UIApplicationSceneSettings
+UIMutableApplicationSceneSettings
+FBSSceneParameters
+FBSMutableSceneParameters
+UIApplicationSceneParameters
+UIMutableApplicationSceneParameters
+FBSSceneDefinition
+FBSSceneSpecification
+# scenes, processes, presenters (FrontBoard / UIKit)
+FBScene
+FBSceneLayerManager
+FBSceneHostManager
+FBSceneHostWrapperView
+FBApplicationProcess
+FBProcess
+FBSDisplayConfiguration
+UIScenePresentationManager
+_UIScenePresenter
+_UIScenePresenterOwner
+_UIScenePresentationView
+UIScenePresentationContext
+# windows / gestures / keyboard (UIKit) reached through hooks and runtime lookups
+_UIScreenBasedWindowScene
+UIWindowScene
+_UISystemGestureWindow
+_UISystemGestureManager
+UIRemoteKeyboardWindow
+UITextEffectsWindow
+_UIRemoteKeyboards
+_UIKeyboardLayerHostView
+UIKeyboardImpl
+UIInputWindowController
+UIInputViewSet
+# SpringBoard objects returned by getters
+SBDeviceApplicationSceneEntity
+SBApplicationSceneEntity
+SBWorkspaceApplicationSceneTransitionContext
+SBMainWorkspaceTransitionRequest
+SBAppLayout
+SBDisplayItem
+SBSceneLayoutWorkspaceTransaction

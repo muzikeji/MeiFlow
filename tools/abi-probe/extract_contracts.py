@@ -79,6 +79,12 @@ for path in sorted(files):
                 if ":" not in v and not v.startswith("_U") and v.count("_") < 4: note(ivars, v, rel)
 
 # selectors that are obviously our own notification/key strings are harmless; keep everything that parses as a selector.
+# v4: classes reached only at runtime (listed by hand in runtime-classes.txt).
+runtime_list = OUT / "runtime-classes.txt"
+if runtime_list.exists():
+    for raw in runtime_list.read_text(encoding="utf-8").splitlines():
+        name = raw.strip()
+        if name and not name.startswith("#"): note(classes, name, "runtime-classes.txt")
 classes_s = sorted(classes); selectors_s = sorted(selectors); ivars_s = sorted(ivars)
 enc_pairs = sorted(encodings)
 manifest = {

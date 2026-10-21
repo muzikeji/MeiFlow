@@ -158,11 +158,58 @@ static void MFProbeRun(void) {
             search[@"FigCaptureClient"] = hits;
         }
     }
+    // v0.4: owner scan. For every selector MeiFlow references, every class in
+    // SpringBoard's process that implements it itself (not inherited), with
+    // its encoding, restricted to the system images MeiFlow talks to. Walks
+    // each class's own method list once and looks the name up in a set, so
+    // the cost is the number of methods, not classes x selectors.
+    NSMutableSet *wanted = [NSMutableSet setWithCapacity:MFProbeSelectorsCount];
+    for (unsigned s = 0; s < MFProbeSelectorsCount; s++) [wanted addObject:@(MFProbeSelectors[s])];
+    static const char *const scanImages[] = {
+        "/SpringBoard.app/SpringBoard", "FrontBoard.framework", "FrontBoardServices.framework",
+        "BoardServices.framework", "BackBoardServices.framework", "SpringBoardServices.framework",
+        "SpringBoardFoundation.framework", "SpringBoardUI.framework", "BulletinBoard.framework",
+        "UserNotificationsUIKit.framework", "UserNotificationsKit.framework", "CMCapture.framework",
+        "RunningBoardServices.framework", "BaseBoard.framework", "BaseBoardUI.framework",
+        "TextInput.framework", "TextInputUI.framework", "UIKitCore.framework", "CoreServices.framework"
+    };
+    NSMutableDictionary *ownerScan = [NSMutableDictionary dictionary];
+    unsigned scanned = 0;
+    unsigned scanCount = 0; Class *scanAll = objc_copyClassList(&scanCount);
+    for (unsigned i = 0; i < scanCount; i++) {
+        Class cls = scanAll[i];
+        const char *image = class_getImageName(cls);
+        if (image == NULL) continue;
+        BOOL keep = NO;
+        for (unsigned k = 0; k < sizeof(scanImages) / sizeof(scanImages[0]); k++) {
+            if (strstr(image, scanImages[k]) != NULL) { keep = YES; break; }
+        }
+        if (!keep) continue;
+        const char *cname = class_getName(cls);
+        if (cname == NULL || cname[0] == '\0') continue;
+        scanned++;
+        for (NSNumber *isMeta in @[@NO, @YES]) {
+            Class target = isMeta.boolValue ? object_getClass(cls) : cls;
+            unsigned mc = 0; Method *list = class_copyMethodList(target, &mc);
+            for (unsigned m = 0; m < mc; m++) {
+                NSString *sname = NSStringFromSelector(method_getName(list[m]));
+                if (![wanted containsObject:sname]) continue;
+                const char *types = method_getTypeEncoding(list[m]);
+                NSMutableArray *owners = ownerScan[sname] ?: [NSMutableArray array];
+                if (owners.count < 200) {
+                    [owners addObject:[NSString stringWithFormat:@"%@%s %s", isMeta.boolValue ? @"+" : @"-", cname, types ? types : ""]];
+                }
+                ownerScan[sname] = owners;
+            }
+            free(list);
+        }
+    }
+    free(scanAll);
     free(all);
     NSOperatingSystemVersion v = NSProcessInfo.processInfo.operatingSystemVersion;
     struct utsname u; uname(&u);
     NSDictionary *report = @{
-        @"probeVersion": @3,
+        @"probeVersion": @4,
         @"createdAt": NSDate.date,
         @"process": NSProcessInfo.processInfo.processName ?: @"",
         @"osVersion": [NSString stringWithFormat:@"%ld.%ld.%ld", (long)v.majorVersion, (long)v.minorVersion, (long)v.patchVersion],
@@ -174,7 +221,9 @@ static void MFProbeRun(void) {
         @"selectorOwners": selectorIndex,
         @"ivarOwners": ivarIndex,
         @"encodingChecks": encodingChecks,
-        @"selectorSearch": search
+        @"selectorSearch": search,
+        @"ownerScan": ownerScan,
+        @"ownerScanClassCount": @(scanned)
     };
     BOOL written = [report writeToFile:MFProbeOutputPath atomically:YES];
     NSUInteger present = 0; for (NSString *name in classes) if ([classes[name][@"present"] boolValue]) present++;

@@ -72,6 +72,27 @@ for v in sorted(set(bi) | set(ci)):
         elif b and not a: detail.append(f"{c}: candidate-only")
         elif a and b and (a["offset"] != b["offset"] or a["types"] != b["types"]): detail.append(f"{c}: {a['types']}@{a['offset']} → {b['types']}@{b['offset']}")
     line(f"- `{v}`: {'; '.join(detail) if detail else 'same'}")
+# v4 owner scan: implementing classes per selector across the system images.
+bo, co = base.get("ownerScan", {}), cand.get("ownerScan", {})
+if bo or co:
+    def owners(d, sel): return {x.split(" ", 1)[0]: (x.split(" ", 1)[1] if " " in x else "") for x in d.get(sel, [])}
+    gone, retyped, cand_only_sel = [], [], []
+    for sel in sorted(set(bo) | set(co)):
+        b, c = owners(bo, sel), owners(co, sel)
+        for o in sorted(b):
+            if o not in c: gone.append((sel, o, b[o]))
+            elif c[o] != b[o]: retyped.append((sel, o, b[o], c[o]))
+        if b and not c: cand_only_sel.append(sel)
+    line()
+    line(f"## Owner scan ({base.get('ownerScanClassCount', '?')} classes on baseline, {cand.get('ownerScanClassCount', '?')} on candidate): {len(gone)} implementing classes gone on candidate, {len(retyped)} re-typed")
+    line("\n### Selector has no implementing class at all on the candidate")
+    for sel in cand_only_sel: line(f"- `{sel}` (baseline: {', '.join(sorted(owners(bo, sel)))}) — {srcs(sel)}")
+    line("\n### Implementing class gone on candidate (selector may survive on another class)")
+    for sel, o, t in gone:
+        if sel in cand_only_sel: continue
+        line(f"- `{sel}` on `{o}` ({t}); candidate owners: {', '.join(sorted(owners(co, sel)))} — {srcs(sel)}")
+    line("\n### Re-typed on candidate")
+    for sel, o, a, b in retyped: line(f"- `{sel}` on `{o}`: {a} → {b} — {srcs(sel)}")
 text = "\n".join(out)
 if len(sys.argv) > 4: Path(sys.argv[4]).write_text(text + "\n", encoding="utf-8")
 print(text)
