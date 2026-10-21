@@ -74,9 +74,14 @@ static NSDictionary *MFExistingSceneGeometry(id settings) {
         MFExistingSceneRead(settings,@"angleFromHostReferenceUprightDirection","d",&angle) &&
         isfinite(angle) && isfinite(frame.origin.x) && isfinite(frame.origin.y) &&
         isfinite(frame.size.width) && isfinite(frame.size.height) && frame.size.width>0 && frame.size.height>0;
+    // 457 (B32): the orientation map resolver is recorded for the before/after
+    // comparison only (it is stripped there); a portrait-only App's settings
+    // have none on 21B91 (Douyin, device 2026-10-20 15:57), and requiring it
+    // sent every such App onto the cross-aspect bootstrap (visible fullscreen
+    // launch before the shrink). The display configuration stays required.
     id resolver=MFExistingSceneObject(settings,@"interfaceOrientationMapResolver");
     id display=MFExistingSceneObject(settings,@"displayConfiguration");
-    if (!valid || resolver==nil || display==nil) return nil;
+    if (!valid || display==nil) return nil;
     return @{ @"frame":NSStringFromCGRect(frame), @"orientation":@(orientation),
         @"mode":@(mode), @"angleMode":@(angleMode), @"angle":@(angle),
         @"resolver":MFExistingSceneToken(resolver), @"display":MFExistingSceneToken(display) };
@@ -391,6 +396,48 @@ MF_LIVE_OBJECTS_TRACK(MFExistingSceneSessionProvider)
     return NSThread.isMainThread && MFExistingSceneIdentity(scene,handle,process) &&
         MFExistingSceneIsForeground(scene,NO) && MFExistingSceneGeometry(MFExistingSceneObject(scene,@"settings"))!=nil &&
         NSClassFromString(@"FBUpdateSceneTransaction")!=Nil;
+}
+// 456 (B32): the direct existing-scene route is preferred over the
+// cross-aspect bootstrap, but its gate was a bare BOOL. Douyin failed it with
+// a lifecycle identical to WeChat's (device 2026-10-20, 15:43:58), so each
+// condition is reported for the open-owner classification.
++ (NSDictionary<NSString *, id> *)resumeGateDiagnosticsForScene:(id)scene handle:(id)handle clientProcess:(id)process {
+    id identifier=MFExistingSceneObject(scene,@"identifier");
+    id manager=MFExistingSceneObject(NSClassFromString(@"FBSceneManager"),@"sharedInstance");
+    BOOL legacy=NO,running=NO,foreground=NO,backgrounded=NO;
+    BOOL legacyReadable=MFExistingSceneRead(scene,@"_isLegacy",@encode(BOOL),&legacy);
+    BOOL runningReadable=MFExistingSceneRead(process,@"isRunning",@encode(BOOL),&running);
+    id settings=MFExistingSceneObject(scene,@"settings");
+    BOOL foregroundReadable=MFExistingSceneRead(settings,@"isForeground",@encode(BOOL),&foreground);
+    BOOL backgroundedReadable=MFExistingSceneRead(settings,@"isBackgrounded",@encode(BOOL),&backgrounded);
+    CGRect frame=CGRectZero;long long orientation=0,mode=0;unsigned long long angleMode=0;double angle=0;
+    NSDictionary *geometry=MFExistingSceneGeometry(settings);
+    return @{
+        @"mainThread":@(NSThread.isMainThread),
+        @"identifierValid":@([identifier isKindOfClass:NSString.class] && [identifier length]>0),
+        @"identifier":[identifier isKindOfClass:NSString.class] ? identifier : @"",
+        @"identifierMatchesHandle":@([identifier isEqual:MFExistingSceneObject(handle,@"sceneIdentifier")]),
+        @"handleSceneMatches":@(MFExistingSceneObject(handle,@"sceneIfExists")==scene),
+        @"clientProcessMatches":@(MFExistingSceneObject(scene,@"clientProcess")==process),
+        @"managerSceneMatches":@(manager!=nil && MFExistingSceneOneObject(manager,@"sceneWithIdentifier:",identifier)==scene),
+        @"legacyReadable":@(legacyReadable), @"legacy":@(legacy),
+        @"processRunningReadable":@(runningReadable), @"processRunning":@(running),
+        @"settingsClass":settings==nil ? @"" : NSStringFromClass([settings class]),
+        @"foregroundReadable":@(foregroundReadable), @"foreground":@(foreground),
+        @"backgroundedReadable":@(backgroundedReadable), @"backgrounded":@(backgrounded),
+        @"notForeground":@(MFExistingSceneIsForeground(scene,NO)),
+        @"geometryValid":@(geometry!=nil),
+        @"frameReadable":@(MFExistingSceneRead(settings,@"frame",@encode(CGRect),&frame)),
+        @"orientationReadable":@(MFExistingSceneRead(settings,@"interfaceOrientation","q",&orientation)),
+        @"orientation":@(orientation),
+        @"modeReadable":@(MFExistingSceneRead(settings,@"interfaceOrientationMode","q",&mode)),
+        @"angleModeReadable":@(MFExistingSceneRead(settings,@"hostReferenceAngleMode","Q",&angleMode)),
+        @"angleReadable":@(MFExistingSceneRead(settings,@"angleFromHostReferenceUprightDirection","d",&angle)),
+        @"resolverPresent":@(MFExistingSceneObject(settings,@"interfaceOrientationMapResolver")!=nil),
+        @"displayPresent":@(MFExistingSceneObject(settings,@"displayConfiguration")!=nil),
+        @"updateTransactionClassPresent":@(NSClassFromString(@"FBUpdateSceneTransaction")!=Nil),
+        @"canResume":@([self canResumeScene:scene handle:handle clientProcess:process])
+    };
 }
 + (BOOL)canReplacePresenterForScene:(id)scene handle:(id)handle clientProcess:(id)process {
     return NSThread.isMainThread && MFExistingSceneIdentity(scene,handle,process) &&

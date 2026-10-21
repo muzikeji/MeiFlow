@@ -19,6 +19,8 @@ FOUNDATION_EXPORT void MFBackgroundPreparedScene(id scene, id handle, id process
 // resume gate (backgrounded Scene) does not apply, and a failed preparation
 // never backgrounds the Scene.
 - (instancetype)initForPresenterReplacementWithExpectedScene:(id)scene handle:(id)handle clientProcess:(id)process;
+// 456: every condition of canResumeScene:… for the open-owner classification.
++ (NSDictionary<NSString *, id> *)resumeGateDiagnosticsForScene:(id)scene handle:(id)handle clientProcess:(id)process;
 + (BOOL)canReplacePresenterForScene:(id)scene handle:(id)handle clientProcess:(id)process;
 @end
 

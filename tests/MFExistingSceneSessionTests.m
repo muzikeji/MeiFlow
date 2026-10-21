@@ -207,6 +207,22 @@ int main(void) {
         scene.settings.interfaceOrientation=0;
         assert(![MFExistingSceneSessionProvider canResumeScene:scene handle:handle clientProcess:scene.clientProcess]);
         scene.settings.interfaceOrientation=3;
+        // 457 (B32): on 21B91 a portrait-only App's settings (Douyin, device
+        // 2026-10-20 15:57) carry no interfaceOrientationMapResolver. Nothing in
+        // MeiFlow reads it, so its absence must not push the open onto the
+        // cross-aspect bootstrap; the display configuration stays required.
+        id savedResolver=scene.settings.interfaceOrientationMapResolver;
+        scene.settings.interfaceOrientationMapResolver=nil;
+        assert([MFExistingSceneSessionProvider canResumeScene:scene handle:handle clientProcess:scene.clientProcess] && "a scene without an orientation map resolver resumes directly");
+        NSDictionary *resolverless=MFExistingSceneGeometry(scene.settings);
+        assert(resolverless!=nil && [resolverless[@"resolver"] isEqual:@""] && [resolverless[@"orientation"] isEqual:@3]);
+        assert(MFExistingScenePrepareSettings(scene.settings,YES,&preparation)!=nil && [preparation[@"geometryPreserved"] boolValue]);
+        scene.settings.interfaceOrientationMapResolver=savedResolver;
+        id savedDisplay=scene.settings.displayConfiguration;
+        scene.settings.displayConfiguration=nil;
+        assert(![MFExistingSceneSessionProvider canResumeScene:scene handle:handle clientProcess:scene.clientProcess] && "a scene without a display configuration still cannot resume");
+        scene.settings.displayConfiguration=savedDisplay;
+        assert([MFExistingSceneGeometry(scene.settings) isEqual:native]);
         MFExistingSceneSessionProvider *provider=[[MFExistingSceneSessionProvider alloc] initWithExpectedScene:scene handle:handle clientProcess:scene.clientProcess];
         MFSmallWindowRequest *request=[[MFSmallWindowRequest alloc] initWithRequestIdentifier:@"test-existing"
             bundleIdentifier:@"com.example.game" conversationIdentifier:nil source:MFSmallWindowRequestSourceEdgeGesture createdAt:NSDate.date];
