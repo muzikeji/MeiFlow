@@ -50,7 +50,7 @@ python3 tools/audit_current_architecture.py   # 编译集合与依赖闭包统�
 python3 tools/audit_coupling.py               # 模块依赖边与重复代码窗口
 python3 tools/audit_tests.py                  # 测试分层与未被 run.sh 调用的脚本
 sh tests/run.sh                               # 离线测试（约 5–7 分钟）
-python3 scripts/bump.py 0.8.8-430 '<组成>'     # 改 control 版本并刷新 BASELINE 的 source SHA（组成可省略）
+python3 scripts/bump.py 1.0.1-002 '<组成>'     # 改 control 版本并刷新 BASELINE 的 source SHA（组成可省略）
 sh build.sh FINALPACKAGE=1                    # 隔离目录构建并打包到 packages/
 ```
 

@@ -3,7 +3,7 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
-matches=$(rg -n "Version: 0\\.8\\.8-[0-9]+" "$MF_TEST_DIR" \
+matches=$(rg -n "Version: [0-9]+\\.[0-9]+\\.[0-9]+-[0-9]+" "$MF_TEST_DIR" \
     --glob '*.sh' --glob '!MFNoExactControlRevisionSourceTests.sh' || true)
 if [ -n "$matches" ]; then
     echo 'MFNoExactControlRevisionSourceTests failed: source/architecture tests still pin exact package revisions' >&2

@@ -15,8 +15,8 @@ fail() {
     exit 1
 }
 
-grep -Eq '^Version: 0\.8\.8-[0-9]+$' "$MF_CONTROL" ||
-    fail 'candidate version is outside the 0.8.8 numbered series'
+grep -Eq '^Version: [0-9]+\.[0-9]+\.[0-9]+-[0-9]+$' "$MF_CONTROL" ||
+    fail 'candidate version is outside the numbered package series'
 [ -f "$MF_LOADER" ] || fail 'production avatar loader slice is missing'
 
 for required in \

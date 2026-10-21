@@ -2023,7 +2023,7 @@ assert_file_contains "$MF_PREFERENCES_ROOT" \
     '开发者：张小生' \
     "Preferences footer must identify the developer"
 assert_file_contains "$MF_PREFERENCES_ROOT" \
-    '版本：0.8.8' \
+    '版本：1.0.1' \
     "Preferences footer must show the product version"
 assert_method_sequence "$MF_CORNER_RECOGNIZER_SOURCE" \
     "gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer" \

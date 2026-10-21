@@ -29,8 +29,8 @@ reject() {
     if grep -Fq "$2" "$1"; then fail "$3"; fi
 }
 
-require_regex "$MF_CONTROL" '^Version: 0\.8\.8-[0-9]+$' \
-    'candidate version is outside the 0.8.8 numbered series'
+require_regex "$MF_CONTROL" '^Version: [0-9]+\.[0-9]+\.[0-9]+-[0-9]+$' \
+    'candidate version is outside the numbered package series'
 for file in MFQQStableSessionPseudonym.m MFQuickReplyPseudonymPreferences.m; do
     require "$MF_MAKEFILE" "QuickReply/$file" \
         "main target does not compile $file"
