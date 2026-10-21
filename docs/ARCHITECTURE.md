@@ -1,6 +1,6 @@
 # MeiFlow 实际架构（按代码核对）
 
-核对日期：2026-10-21。基线：`main` = `4ce2896`（`control` = `1.0.4-001`）、`Makefile`、`prefs/Makefile`、`Diagnostics/Makefile`、`layout/`、`Tweak.xm` 的 `%ctor`。本文只写代码里能找到的事实；问题、重复与建议统一放在 [2026-10-21 审查](AUDIT-2026-10-21-ARCHITECTURE-REVIEW.md)，待办在 [DEVELOPMENT](DEVELOPMENT.md)。
+核对日期：2026-10-22。基线：`main` = `0faea99`（`control` = `1.0.4-002`，2026-10-21 审查阶段 1 六项之后）、`Makefile`、`prefs/Makefile`、`Diagnostics/Makefile`、`layout/`、`Tweak.xm` 的 `%ctor`。本文只写代码里能找到的事实；问题、重复与建议统一放在 [2026-10-21 审查](AUDIT-2026-10-21-ARCHITECTURE-REVIEW.md)，待办在 [DEVELOPMENT](DEVELOPMENT.md)。
 
 > 引用一律用“文件 + 函数 / 方法名”，不写行号。数量能用 [BASELINE](BASELINE.md) 中的命令复算。
 
