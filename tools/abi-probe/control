@@ -1,0 +1,9 @@
+Package: com.xcode.meiflow-abiprobe
+Name: MeiFlow ABI Probe
+Version: 0.3-1
+Architecture: iphoneos-arm64e
+Description: Read-only inventory of the private ABI MeiFlow relies on; writes one plist in SpringBoard.
+Maintainer: 张小生
+Author: 张小生
+Section: Development
+Depends: firmware (>= 15.0), mobilesubstrate

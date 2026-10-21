@@ -52,6 +52,7 @@ python3 tools/audit_tests.py                  # 测试分层与未被 run.sh 调
 sh tests/run.sh                               # 离线测试（约 5–7 分钟）
 python3 scripts/bump.py 1.0.1-002 '<组成>'     # 改 control 版本并刷新 BASELINE 的 source SHA（组成可省略）
 sh build.sh FINALPACKAGE=1                    # 隔离目录构建并打包到 packages/
+python3 tools/abi-probe/extract_contracts.py . tools/abi-probe   # 私有 ABI 合同抽取（探针与 compat/ 差异表，见 compat/README.md）
 ```
 
 需要 `../theos-roothide`（或环境变量 `THEOS_ROOTHIDE`）与 `ldid-procursus`（`build.sh` 会检查）。
