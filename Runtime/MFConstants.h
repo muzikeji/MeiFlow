@@ -40,6 +40,10 @@
 // result comes back in the preferences with the status notification.
 #define MF_NOTIFY_LANDSCAPE_HORIZONTAL_RESET_REQUEST "com.xcode.meiflow.landscape-horizontal-reset.request"
 #define MF_NOTIFY_LANDSCAPE_HORIZONTAL_RESET_STATUS "com.xcode.meiflow.landscape-horizontal-reset.status-changed"
+
+// System Darwin notification SpringBoard posts on lock / unlock; observed by the
+// small-window service, the launcher and the keyboard carrier (audit R28).
+#define MF_NOTIFY_SPRINGBOARD_LOCKSTATE "com.apple.springboard.lockstate"
 // Settings saved or cleared the custom landscape launcher orb image.
 #define MF_NOTIFY_LAUNCHER_ORB_IMAGE_CHANGED "com.xcode.meiflow.launcher-orb-image.changed"
 #define MF_SANDBOX_PROFILE_DIAGNOSTICS "MeiFlowDiagnostics"

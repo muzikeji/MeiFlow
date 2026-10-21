@@ -1,4 +1,5 @@
 #import "MFSmallWindowQuickItemProvider.h"
+#import "../../Runtime/MFPrivateABI.h"
 
 #import "MFSmallWindowAppCatalog.h"
 
@@ -84,31 +85,14 @@ static BOOL MFQuickItemReadOptionalBool(id target,
     if (availableOut != NULL) {
         *availableOut = NO;
     }
-    if (target == nil || selectorName.length == 0) {
+    BOOL value = NO;
+    if (!MFPrivateABIBoolGetter(target, selectorName, "BcC", &value)) {
         return NO;
     }
-    Method method = class_getInstanceMethod(
-        [target class], NSSelectorFromString(selectorName));
-    if (method == NULL || method_getNumberOfArguments(method) != 2) {
-        return NO;
+    if (availableOut != NULL) {
+        *availableOut = YES;
     }
-    const char *types = method_getTypeEncoding(method);
-    NSMethodSignature *signature = types == NULL ? nil :
-        [NSMethodSignature signatureWithObjCTypes:types];
-    if (signature == nil || signature.numberOfArguments != 2 ||
-        strchr("BcC", signature.methodReturnType[0]) == NULL) {
-        return NO;
-    }
-    @try {
-        BOOL (*sendBool)(id, SEL) = (void *)objc_msgSend;
-        BOOL result = sendBool(target, NSSelectorFromString(selectorName));
-        if (availableOut != NULL) {
-            *availableOut = YES;
-        }
-        return result;
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
+    return value;
 }
 
 static NSString *MFQuickItemSectionIdentifier(NSString *displayName) {

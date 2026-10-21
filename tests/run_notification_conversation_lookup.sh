@@ -12,6 +12,7 @@ xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
     -framework Foundation \
     -I "$MF_PROJECT_DIR" -I "$MF_PROJECT_DIR/SmallWindow/Interaction" -I "$MF_PROJECT_DIR/QuickReply" \
     "$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationConversationLookup.m" \
+    "$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m" \
     "$MF_PROJECT_DIR/SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m" \
     "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityChallenge.m" \
     "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityMaterial.m" \

@@ -502,6 +502,7 @@ cc -fobjc-arc -Wall -Wextra -Werror \
 cc -fobjc-arc -Wall -Wextra -Werror \
     -framework Foundation \
     "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowOpenTransaction.m" \
+    "$MF_PROJECT_DIR/Runtime/MFLiveObjects.m" \
     "$MF_TEST_DIR/MFSmallWindowOpenTransactionTests.m" \
     -o "$MF_SMALL_WINDOW_OPEN_TRANSACTION_TEST_BINARY"
 "$MF_SMALL_WINDOW_OPEN_TRANSACTION_TEST_BINARY"

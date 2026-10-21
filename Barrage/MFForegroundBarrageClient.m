@@ -2,6 +2,7 @@
 
 #import <UIKit/UIKit.h>
 
+#import "../Runtime/MFSceneHostSelection.h"
 #import "MFAppSceneStatePublisher.h"
 #import "MFBarrageEventBridge.h"
 #import "MFBarrageController.h"
@@ -17,18 +18,8 @@ static BOOL MFForegroundBarrageClientStarted;
 static NSMutableArray<id> *MFForegroundBarrageObserverTokens;
 
 static BOOL MFHasActiveForegroundWindowScene(void) {
-    UIApplication *application = UIApplication.sharedApplication;
-    if (application.applicationState != UIApplicationStateActive) {
-        return NO;
-    }
-
-    for (UIScene *scene in application.connectedScenes) {
-        if ([scene isKindOfClass:UIWindowScene.class] &&
-            scene.activationState == UISceneActivationStateForegroundActive) {
-            return YES;
-        }
-    }
-    return NO;
+    return UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
+        MFForegroundActiveWindowScenes().count > 0;
 }
 
 @implementation MFForegroundBarrageClient

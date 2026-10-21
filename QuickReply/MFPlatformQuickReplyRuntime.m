@@ -1,4 +1,5 @@
 #import "MFAppShortcutPerformer.h"
+#import "../Runtime/MFPrivateABI.h"
 #import "../Runtime/MFVerboseLogging.h"
 #import "MFQuickReplyVisibleSurface.h"
 #import "MFPlatformQuickReplyRuntime.h"
@@ -45,7 +46,6 @@
 #if __has_include(<substrate.h>)
 #import <substrate.h>
 #else
-extern void MSHookMessageEx(Class _class, SEL message, IMP hook, IMP *old);
 #endif
 
 static NSUInteger const MFObservedMaximumSessions = 512;
@@ -55,7 +55,8 @@ static NSUInteger const MFObservedMaximumConcurrentAvatarLoads = 2;
 static NSUInteger const MFQQProductionMaximumConcurrentAvatarLoads = 4;
 static NSUInteger const MFObservedQQAvatarDiagnosticMaximumEvents = 128;
 static NSUInteger const MFObservedDouyinBootstrapMaximumAttempts = 10;
-static NSTimeInterval const MFObservedActivationDeadlineSeconds = 3.0;
+static NSTimeInterval const MFObservedActivationDeadlineSeconds =
+    MFQuickReplyActivationSettleSeconds;
 static NSTimeInterval const MFObservedAvatarRepublishDebounce = 0.75;
 static NSTimeInterval const MFObservedAvatarRepublishMaximumLatency = 2.0;
 static NSTimeInterval const MFObservedDouyinNativeAvatarTimeout = 12.0;

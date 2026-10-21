@@ -13,7 +13,7 @@ s='\n'.join(x for x in s.splitlines() if not x.startswith('#import "') and x!='#
 out.write_text((r/'tests/MFSceneBackgroundReadbackTests.m.in').read_text().replace('/* PRODUCTION */',s))
 PYCODE
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
- "$MF_TMP/test.m" -o "$MF_TMP/test"
+ -I "$MF_ROOT" "$MF_TMP/test.m" -o "$MF_TMP/test"
 if [ "$#" -eq 0 ]; then
  set -- normal observed-background copied-display pending-lifecycle \
    lifecycle-timeout identity-before identity-during still-foreground \

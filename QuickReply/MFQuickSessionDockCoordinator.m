@@ -1,4 +1,5 @@
 #import "MFQuickSessionDockCoordinator.h"
+#import "../Runtime/MFConstants.h"
 
 #import "MFQuickReplyDockProjectionPolicy.h"
 #import "MFQuickReplyLiveDisplayState.h"
@@ -11,7 +12,8 @@
 
 #import <UIKit/UIKit.h>
 
-static NSTimeInterval const MFQuickSessionActivationTimeToLive = 4.0;
+static NSTimeInterval const MFQuickSessionActivationTimeToLive =
+    MFQuickReplyDockActivationTimeToLive;
 static NSUInteger const MFQuickSessionMaximumItemCount =
     MFQuickReplySessionCountSafetyLimit;
 
@@ -27,18 +29,18 @@ static void MFQuickSessionDockReloadPreferenceTargets(
     dispatch_async(dispatch_get_main_queue(), ^{
         if ((targets & MFQuickSessionDockPreferenceReloadQQ) != 0) {
             [[MFQuickSessionDockCoordinator
-                coordinatorForBundleIdentifier:@"com.tencent.mqq"]
+                coordinatorForBundleIdentifier:MF_NS(MF_BUNDLE_ID_QQ)]
                     reloadDockPreferences];
         }
         if ((targets & MFQuickSessionDockPreferenceReloadWeChat) != 0) {
             [[MFQuickSessionDockCoordinator
-                coordinatorForBundleIdentifier:@"com.tencent.xin"]
+                coordinatorForBundleIdentifier:MF_NS(MF_BUNDLE_ID_WECHAT)]
                     reloadDockPreferences];
         }
         if ((targets & MFQuickSessionDockPreferenceReloadDouyin) != 0) {
             [[MFQuickSessionDockCoordinator
                 coordinatorForBundleIdentifier:
-                    @"com.ss.iphone.ugc.Aweme"]
+                    MF_NS(MF_BUNDLE_ID_DOUYIN)]
                         reloadDockPreferences];
         }
         NSLog(@"[MeiFlow] quick-session-dock event=preference-notification-reloaded kind=%u targets=%u qq=%d wechat=%d douyin=%d identityLogged=0",
@@ -116,15 +118,15 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
 @implementation MFQuickSessionDockCoordinator
 
 + (instancetype)sharedCoordinator {
-    return [self coordinatorForBundleIdentifier:@"com.tencent.xin"];
+    return [self coordinatorForBundleIdentifier:MF_NS(MF_BUNDLE_ID_WECHAT)];
 }
 
 + (instancetype)coordinatorForBundleIdentifier:
         (NSString *)bundleIdentifier {
-    if (![bundleIdentifier isEqualToString:@"com.tencent.xin"] &&
-        ![bundleIdentifier isEqualToString:@"com.tencent.mqq"] &&
+    if (![bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_WECHAT)] &&
+        ![bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_QQ)] &&
         ![bundleIdentifier isEqualToString:
-            @"com.ss.iphone.ugc.Aweme"]) {
+            MF_NS(MF_BUNDLE_ID_DOUYIN)]) {
         return nil;
     }
     static NSMutableDictionary<NSString *, MFQuickSessionDockCoordinator *>

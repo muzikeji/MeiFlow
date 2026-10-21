@@ -1,4 +1,5 @@
 #import "MFQQBlacklistLivePreview.h"
+#import "../Runtime/MFConstants.h"
 
 #import "MFQuickReplyLimits.h"
 #import "MFQuickReplyPlatform.h"
@@ -87,7 +88,7 @@ NSDictionary<NSString *, id> *MFQQBlacklistLivePreviewRequest(
     NSSet<NSData *> *blacklistedPseudonyms
 ) {
     return MFQuickReplyBlacklistLivePreviewRequestForBundleIdentifier(
-        @"com.tencent.mqq", pseudonymKeyID, blacklistedPseudonyms);
+        MF_NS(MF_BUNDLE_ID_QQ), pseudonymKeyID, blacklistedPseudonyms);
 }
 
 NSDictionary<NSString *, id> *

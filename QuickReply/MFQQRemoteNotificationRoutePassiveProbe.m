@@ -1,4 +1,5 @@
 #import "MFQQRemoteNotificationRoutePassiveProbe.h"
+#import "../Runtime/MFPrivateABI.h"
 #import "../Runtime/MFVerboseLogging.h"
 
 #import <dlfcn.h>
@@ -13,7 +14,6 @@
 #if __has_include(<substrate.h>)
 #import <substrate.h>
 #else
-extern void MSHookMessageEx(Class _class, SEL message, IMP hook, IMP *old);
 #endif
 
 typedef void (*MFQQRemoteBasicIMP)(Class, SEL, id, uint64_t);

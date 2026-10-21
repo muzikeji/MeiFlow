@@ -1,4 +1,5 @@
 #import "MFHomeGestureContinuation.h"
+#import "../../Runtime/MFPrivateABI.h"
 
 #import <CoreGraphics/CoreGraphics.h>
 #import <QuartzCore/QuartzCore.h>
@@ -9,10 +10,6 @@
 #if __has_include(<substrate.h>)
 #import <substrate.h>
 #else
-extern void MSHookMessageEx(Class _class,
-                            SEL message,
-                            IMP hook,
-                            IMP _Nullable * _Nullable old);
 #endif
 
 // SBHomeGestureFinalDestination (21B91 NSStringFromSBHomeGestureFinalDestination):

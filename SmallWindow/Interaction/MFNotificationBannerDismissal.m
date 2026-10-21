@@ -1,4 +1,5 @@
 #import "MFNotificationBannerDismissal.h"
+#import "../../Runtime/MFPrivateABI.h"
 
 #import "../../Runtime/MFVerboseLogging.h"
 
@@ -24,20 +25,7 @@ static BOOL MFBannerNameMatches(NSString *name, NSArray<NSString *> *keywords) {
 }
 
 static id MFBannerReadObject(id object, NSString *selectorName) {
-    SEL selector = NSSelectorFromString(selectorName);
-    Method method = object == nil ? NULL :
-        class_getInstanceMethod([object class], selector);
-    char returnType[4] = {0};
-    if (method != NULL) method_getReturnType(method, returnType, sizeof(returnType));
-    if (method == NULL || returnType[0] != '@' ||
-        method_getNumberOfArguments(method) != 2) {
-        return nil;
-    }
-    @try {
-        return ((id (*)(id, SEL))(void *)objc_msgSend)(object, selector);
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
+    return MFPrivateABIObjectGetter(object, selectorName);
 }
 
 // The argument types of `selector` on `object`, from index 2, joined by ",".
@@ -167,21 +155,7 @@ static NSTimeInterval const MFBannerDragWaitInterval = 0.05;
 static NSUInteger const MFBannerDragWaitMaximumAttempts = 20;
 
 static BOOL MFBannerReadBool(id object, NSString *selectorName, BOOL *value) {
-    SEL selector = NSSelectorFromString(selectorName);
-    Method method = object == nil ? NULL :
-        class_getInstanceMethod([object class], selector);
-    char returnType[4] = {0};
-    if (method != NULL) method_getReturnType(method, returnType, sizeof(returnType));
-    if (method == NULL || method_getNumberOfArguments(method) != 2 ||
-        (returnType[0] != 'B' && returnType[0] != 'c')) {
-        return NO;
-    }
-    @try {
-        *value = ((BOOL (*)(id, SEL))(void *)objc_msgSend)(object, selector);
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
-    return YES;
+    return MFPrivateABIBoolGetter(object, selectorName, "Bc", value);
 }
 
 // "dismissed", "not-presented" (another banner, or none, is on screen now),

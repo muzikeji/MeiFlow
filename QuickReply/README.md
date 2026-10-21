@@ -15,7 +15,7 @@
 | SpringBoard | 三平台 | `MFPlatformQuickReplyTransport`（三个服务端口）、`MFQuickSessionDockCoordinator`（每平台一个）、`MFQuickSessionDockView`、`MFQuickReplyDockProjectionPolicy`、`MFQuickReplyPseudonymPreferences`（固定 / 黑名单，按假名）；`MFQuickReplyRetiredData`（SpringBoard 启动时删除 429 前遗留的明文 Store 目录与按句柄的偏好键） |
 | 设置 | QQ / 微信 / 抖音 | `MFQuickReplyPseudonymPreferences`、`MFQQBlacklistLivePreview`（三平台共用） |
 
-三平台共用部分：`MFQuickReplyPlatform`（bundle / 进程识别）、`MFQuickReplyLiveDisplayState`、`MFABIContractMetadata` / `MFABICapabilityResolver` / `MFPlatformNativeAccess`（私有 ABI 能力门控）、`MFNotificationIdentityChallenge`、`MFQuickReplyVisibleSurface`。
+三平台共用部分：`MFQuickReplyPlatform`（bundle / 进程识别）、`MFNotificationObjectGraph.h`（通知对象图的 7 个基础子节点 selector，SpringBoard 侧三处遍历共用，2026-10-21 审查 R29）、`MFQuickReplyLiveDisplayState`、`MFABIContractMetadata` / `MFABICapabilityResolver` / `MFPlatformNativeAccess`（私有 ABI 能力门控）、`MFNotificationIdentityChallenge`、`MFQuickReplyVisibleSurface`。
 
 ## 协议：live-v2
 

@@ -1,4 +1,5 @@
 #import "MFConversationBlacklistPlatformsController.h"
+#import "../Runtime/MFConstants.h"
 
 #import "MFQQBlacklistLivePreviewClient.h"
 #import "../QuickReply/MFQQBlacklistLivePreview.h"
@@ -331,13 +332,13 @@ static NSArray<NSDictionary<NSString *, id> *> *MFLivePreviewItemsForBlacklist(
     _specifiers = [@[
         group,
         [self platformSpecifierNamed:@"微信"
-                              bundle:@"com.tencent.xin"
+                              bundle:MF_NS(MF_BUNDLE_ID_WECHAT)
                               detail:MFPlatformConversationBlacklistController.class],
         [self platformSpecifierNamed:@"QQ"
-                              bundle:@"com.tencent.mqq"
+                              bundle:MF_NS(MF_BUNDLE_ID_QQ)
                               detail:MFPlatformConversationBlacklistController.class],
         [self platformSpecifierNamed:@"抖音"
-                              bundle:@"com.ss.iphone.ugc.Aweme"
+                              bundle:MF_NS(MF_BUNDLE_ID_DOUYIN)
                               detail:MFPlatformConversationBlacklistController.class]
     ] mutableCopy];
     return _specifiers;

@@ -1,4 +1,5 @@
 #import "MFNotificationIdentityEnvelope.h"
+#import "MFNotificationObjectGraph.h"
 
 #import "MFNotificationIdentityMaterial.h"
 
@@ -287,11 +288,9 @@ MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatform platform, id rootObje
     if (rootObject == nil || format == nil) {
         return resolution;
     }
-    NSArray<NSString *> *childSelectors = @[
-        @"notificationRequest", @"request", @"bulletin",
-        @"bulletinRequest", @"notificationContent", @"content",
-        @"representedObject", @"context", @"userInfo"
-    ];
+    NSArray<NSString *> *childSelectors =
+        [MFNotificationObjectGraphChildSelectors()
+            arrayByAddingObjectsFromArray:@[@"context", @"userInfo"]];
     NSMutableArray<NSDictionary<NSString *, id> *> *queue =
         [NSMutableArray arrayWithObject:@{
             @"object": rootObject,

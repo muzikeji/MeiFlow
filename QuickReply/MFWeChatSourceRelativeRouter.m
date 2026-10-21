@@ -1,4 +1,5 @@
 #import "MFQuickReplyVisibleSurface.h"
+#import "MFQuickReplyLimits.h"
 #import "MFWeChatSourceRelativeRouter.h"
 #import "MFWeChatIdentityReader.h"
 
@@ -17,7 +18,8 @@
 
 static NSString * const MFWeChatSourceRouteSelectorName =
     @"PushOtherBaseMsgControllerByContact:navigationController:animated:";
-static NSTimeInterval const MFWeChatSourceRouteTimeout = 3.0;
+static NSTimeInterval const MFWeChatSourceRouteTimeout =
+    MFQuickReplyActivationSettleSeconds;
 // A Scene that is still becoming foreground is waited for, not refused.
 static NSTimeInterval const MFWeChatSourceRouteReadyRetryInterval = 0.1;
 static NSUInteger const MFWeChatSourceRouteReadyMaximumRetries = 15;

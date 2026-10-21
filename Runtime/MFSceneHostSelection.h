@@ -18,6 +18,20 @@ typedef struct {
     MFSceneHostSelectionFailureReason failureReason;
 } MFSceneHostSelectionResult;
 
+// The foreground-active window scenes in UIKit's connectedScenes order. The
+// host selection below and the barrage client's render gate walk this one set
+// (audit R24).
+static inline NSArray<UIWindowScene *> *MFForegroundActiveWindowScenes(void) {
+    NSMutableArray<UIWindowScene *> *scenes = [NSMutableArray array];
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if ([scene isKindOfClass:UIWindowScene.class] &&
+            scene.activationState == UISceneActivationStateForegroundActive) {
+            [scenes addObject:(UIWindowScene *)scene];
+        }
+    }
+    return scenes;
+}
+
 // Select a host only when UIKit exposes one unambiguous foreground Scene/window
 // candidate. A unique key window is authoritative; when no key exists,
 // multiple normal fallbacks fail closed. Enumeration order is never used as an
@@ -28,23 +42,19 @@ static inline MFSceneHostSelectionResult MFSceneHostSelection(void) {
     UIWindow *selectedKeyWindow = nil;
     UIWindow *selectedFallbackWindow = nil;
 
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class] ||
-            scene.activationState != UISceneActivationStateForegroundActive) {
-            continue;
-        }
-        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+    for (UIWindowScene *scene in MFForegroundActiveWindowScenes()) {
+        for (UIWindow *window in scene.windows) {
             if (window.hidden || window.alpha <= 0.01 ||
                 window.windowLevel != UIWindowLevelNormal ||
                 window.rootViewController == nil) {
                 continue;
             }
             if (window.isKeyWindow) {
-                selectedScene = (UIWindowScene *)scene;
+                selectedScene = scene;
                 selectedKeyWindow = window;
                 result.keyWindowCount += 1;
             } else {
-                selectedScene = (UIWindowScene *)scene;
+                selectedScene = scene;
                 selectedFallbackWindow = window;
                 result.fallbackWindowCount += 1;
             }

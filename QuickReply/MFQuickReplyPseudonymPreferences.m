@@ -33,13 +33,13 @@ MFQuickReplyPseudonymPreferences *
 MFQuickReplyPseudonymPreferencesForBundleIdentifier(
     NSString *bundleIdentifier
 ) {
-    if ([bundleIdentifier isEqualToString:@"com.tencent.mqq"]) {
+    if ([bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_QQ)]) {
         return [MFQuickReplyPseudonymPreferences qqProductionPreferences];
     }
-    if ([bundleIdentifier isEqualToString:@"com.tencent.xin"]) {
+    if ([bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_WECHAT)]) {
         return [MFQuickReplyPseudonymPreferences weChatProductionPreferences];
     }
-    if ([bundleIdentifier isEqualToString:@"com.ss.iphone.ugc.Aweme"]) {
+    if ([bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_DOUYIN)]) {
         return [MFQuickReplyPseudonymPreferences douyinProductionPreferences];
     }
     return nil;

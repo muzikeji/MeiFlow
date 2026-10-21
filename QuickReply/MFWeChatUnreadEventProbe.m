@@ -1,4 +1,5 @@
 #import "MFWeChatUnreadEventProbe.h"
+#import "../Runtime/MFPrivateABI.h"
 #import "MFWeChatSessionInventoryProbe.h"
 #import "MFABICapabilityResolver.h"
 #import "MFQuickReplyPlatform.h"
@@ -17,10 +18,6 @@
 #if __has_include(<substrate.h>)
 #import <substrate.h>
 #else
-extern void MSHookMessageEx(Class _class,
-                            SEL message,
-                            IMP hook,
-                            IMP *old);
 #endif
 
 static NSString * const MFUnreadEventClassName = @"MMNewSessionMgr";

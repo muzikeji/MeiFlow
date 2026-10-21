@@ -1,4 +1,5 @@
 #import "MFSceneLaunchLayoutContextProbe.h"
+#import "../../Runtime/MFPrivateABI.h"
 
 #import "MFSmallWindowEnvironment.h"
 #import "Runtime/MFVerboseLogging.h"
@@ -77,29 +78,7 @@ static BOOL MFSceneLaunchLayoutNameRelevant(NSString *name) {
 
 static id MFSceneLaunchLayoutObjectGetter(id object,
                                            NSString *selectorName) {
-    if (object == nil || selectorName.length == 0) {
-        return nil;
-    }
-    SEL selector = NSSelectorFromString(selectorName);
-    Method method = class_getInstanceMethod([object class], selector);
-    if (method == NULL || method_getNumberOfArguments(method) != 2) {
-        return nil;
-    }
-    char *returnTypeCopy = method_copyReturnType(method);
-    const char *returnType = MFSceneLaunchLayoutUnqualifiedType(
-        returnTypeCopy);
-    BOOL valid = returnType != NULL &&
-        (returnType[0] == '@' || returnType[0] == '#');
-    free(returnTypeCopy);
-    if (!valid) {
-        return nil;
-    }
-    @try {
-        id (*getter)(id, SEL) = (void *)objc_msgSend;
-        return getter(object, selector);
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
+    return MFPrivateABIObjectOrClassGetter(object, selectorName);
 }
 
 static NSString *MFSceneLaunchLayoutGetterValue(id object,

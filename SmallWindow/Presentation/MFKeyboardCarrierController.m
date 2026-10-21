@@ -1,4 +1,5 @@
 #import "MFKeyboardCarrierController.h"
+#import "../../Runtime/MFConstants.h"
 #import "MFSmallWindowPresentationGeometry.h"
 
 #include <math.h>
@@ -31,7 +32,7 @@ static NSString * const MFKeyboardCarrierScalePreference =
 static NSString * const MFKeyboardCarrierWindowAccessibilityIdentifier =
     @"com.xcode.meiflow.keyboard-carrier";
 static NSString * const MFKeyboardCarrierLockStateNotification =
-    @"com.apple.springboard.lockstate";
+    MF_NS(MF_NOTIFY_SPRINGBOARD_LOCKSTATE);
 
 static NSString *MFKeyboardCarrierObjectToken(id object) {
     return object == nil ? @"" :

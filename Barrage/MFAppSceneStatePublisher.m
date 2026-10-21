@@ -1,4 +1,5 @@
 #import "MFAppSceneStatePublisher.h"
+#import "../Runtime/MFPrivateABI.h"
 #import "../Runtime/MFVerboseLogging.h"
 
 #import <UIKit/UIKit.h>
@@ -120,26 +121,11 @@ static BOOL MFAppSceneStateFollowupScheduled;
 static BOOL MFAppSceneStateExactObjectGetter(id target,
                                              NSString *selectorName,
                                              id *value) {
+    id result = MFPrivateABIObjectGetter(target, selectorName);
     if (value != NULL) {
-        *value = nil;
+        *value = result;
     }
-    Method method = target == nil ? NULL : class_getInstanceMethod(
-        [target class], NSSelectorFromString(selectorName));
-    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
-    if (types == NULL || types[0] != '@' ||
-        method_getNumberOfArguments(method) != 2) {
-        return NO;
-    }
-    @try {
-        id (*sendObject)(id, SEL) = (void *)objc_msgSend;
-        id result = sendObject(target, NSSelectorFromString(selectorName));
-        if (value != NULL) {
-            *value = result;
-        }
-        return result != nil;
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
+    return result != nil;
 }
 
 static NSString *MFAppSceneStateExactIdentifier(UIWindowScene *windowScene) {

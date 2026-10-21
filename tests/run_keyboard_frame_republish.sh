@@ -28,6 +28,7 @@ cat > "$MF_TMP/test.m" <<'EOM'
 #import <objc/runtime.h>
 #include <assert.h>
 #import "Runtime/MFKeyboardStateBridge.h"
+#import "Runtime/MFPrivateABI.h"
 #define NSLog(...) ((void)0)
 #define UIKeyboardWillChangeFrameNotification @"UIKeyboardWillChangeFrameNotification"
 #define UIKeyboardDidChangeFrameNotification @"UIKeyboardDidChangeFrameNotification"

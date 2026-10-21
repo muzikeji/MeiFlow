@@ -1,4 +1,5 @@
 #import "MFQuickReplyVisibleSurface.h"
+#import "../Runtime/MFConstants.h"
 #import "MFWeChatLiveDisplayProducer.h"
 
 #import "MFPlatformQuickReplyTransport.h"
@@ -244,7 +245,7 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
                     MFNotificationIdentityResolveUniqueClientRecordID(
                         challengeKey, candidateTokens,
                         strongSelf.notificationIdentityRecords,
-                        @"com.tencent.xin", &reason);
+                        MF_NS(MF_BUNDLE_ID_WECHAT), &reason);
                 MFWeChatNotificationIdentityActivationDecision *decision =
                     MFWeChatNotificationIdentityActivationPolicyDecision(
                         recordID, reason ?: @"not-ready");

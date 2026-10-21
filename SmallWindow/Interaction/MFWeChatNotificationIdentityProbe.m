@@ -1,4 +1,6 @@
 #import "MFWeChatNotificationIdentityProbe.h"
+#import "../../Runtime/MFPrivateABI.h"
+#import "../../QuickReply/MFNotificationObjectGraph.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -14,22 +16,7 @@ static id MFWeChatNotificationObjectByCallingSelector(
     id object,
     NSString *selectorName
 ) {
-    if (object == nil || selectorName.length == 0) {
-        return nil;
-    }
-    SEL selector = NSSelectorFromString(selectorName);
-    Method method = class_getInstanceMethod([object class], selector);
-    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
-    if (types == NULL || types[0] != '@' ||
-        method_getNumberOfArguments(method) != 2) {
-        return nil;
-    }
-    id (*sendObject)(id, SEL) = (id (*)(id, SEL))(void *)objc_msgSend;
-    @try {
-        return sendObject(object, selector);
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
+    return MFPrivateABIObjectGetter(object, selectorName);
 }
 
 static NSString *MFWeChatNotificationSafeDictionaryKey(
@@ -196,11 +183,10 @@ MFNotificationIdentityDiagnosticInternal(
         };
     }
 
-    NSArray<NSString *> *objectSelectors = @[
-        @"notificationRequest", @"request", @"bulletin", @"bulletinRequest",
-        @"notificationContent", @"content", @"representedObject",
-        @"notification", @"context", @"defaultAction", @"userInfo"
-    ];
+    NSArray<NSString *> *objectSelectors =
+        [MFNotificationObjectGraphChildSelectors() arrayByAddingObjectsFromArray:@[
+            @"notification", @"context", @"defaultAction", @"userInfo"
+        ]];
     NSArray<NSString *> *valueSelectors = @[
         @"publisherBulletinID", @"recordID", @"bulletinID", @"categoryID",
         @"categoryIdentifier", @"threadIdentifier", @"threadID",

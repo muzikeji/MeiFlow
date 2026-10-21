@@ -148,6 +148,7 @@ reject "$MF_EXACT_TABLE" '@"collectionView:didSelectItemAtIndexPath:"' \
 tr -d '[:space:]' < "$MF_EXACT_TABLE" > "$MF_EXACT_TABLE_COMPACT"
 cat "$MF_NATIVE_ACCESS" \
     "$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyHookCoordinator.m" \
+    "$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m" \
     > "$MF_PRODUCTION"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" "$MF_RUNTIME" \
     >> "$MF_PRODUCTION"

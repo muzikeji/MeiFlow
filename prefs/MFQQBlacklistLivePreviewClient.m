@@ -141,7 +141,7 @@ MFQQBlacklistLivePreviewFetchUsingSender(
     MFQQBlacklistLivePreviewSender sender
 ) {
     return MFQuickReplyBlacklistLivePreviewFetchUsingSender(
-        @"com.tencent.mqq", pseudonymKeyID, blacklistedPseudonyms, sender);
+        MF_NS(MF_BUNDLE_ID_QQ), pseudonymKeyID, blacklistedPseudonyms, sender);
 }
 
 NSArray<NSDictionary<NSString *, id> *> *
@@ -167,7 +167,7 @@ void MFQQFetchBlacklistLivePreview(
     MFQQBlacklistLivePreviewCompletion completion
 ) {
     MFQuickReplyFetchBlacklistLivePreview(
-        @"com.tencent.mqq", pseudonymKeyID, blacklistedPseudonyms,
+        MF_NS(MF_BUNDLE_ID_QQ), pseudonymKeyID, blacklistedPseudonyms,
         completion);
 }
 

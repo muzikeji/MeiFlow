@@ -1,6 +1,8 @@
 #import "MFNotificationGesturePolicy.h"
+#import "../../Runtime/MFPrivateABI.h"
 #import "../../Runtime/MFConstants.h"
 #import "QuickReply/MFNotificationUnreadQueue.h"
+#import "QuickReply/MFNotificationObjectGraph.h"
 #import "MFNotificationSmallWindowController.h"
 #import "MFNotificationBannerDismissal.h"
 
@@ -14,29 +16,13 @@
 #import "MFSmallWindowService.h"
 #import "MFSystemLockState.h"
 #import "QuickReply/MFPlatformQuickReplyTransport.h"
+#import "QuickReply/MFQuickReplyPlatform.h"
 
-static NSString *const MFNotificationQQBundleIdentifier = MF_NS(MF_BUNDLE_ID_QQ);
-static NSString *const MFNotificationDouyinBundleIdentifier = MF_NS(MF_BUNDLE_ID_DOUYIN);
 static NSTimeInterval const MFNotificationUnreadResolutionTimeToLive = 4.0;
 
 static id MFNotificationObjectByCallingSelector(id object,
                                                 NSString *selectorName) {
-    if (object == nil || selectorName.length == 0) {
-        return nil;
-    }
-    SEL selector = NSSelectorFromString(selectorName);
-    Method method = class_getInstanceMethod([object class], selector);
-    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
-    if (types == NULL || types[0] != '@' ||
-        method_getNumberOfArguments(method) != 2) {
-        return nil;
-    }
-    id (*sendObject)(id, SEL) = (id (*)(id, SEL))(void *)objc_msgSend;
-    @try {
-        return sendObject(object, selector);
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
+    return MFPrivateABIObjectGetter(object, selectorName);
 }
 
 static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
@@ -46,11 +32,8 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
     NSArray<NSString *> *identifierSelectors = @[
         @"sectionIdentifier", @"sectionID"
     ];
-    NSArray<NSString *> *childSelectors = @[
-        @"notificationRequest", @"request", @"bulletin",
-        @"bulletinRequest", @"notificationContent", @"content",
-        @"representedObject"
-    ];
+    NSArray<NSString *> *childSelectors =
+        MFNotificationObjectGraphChildSelectors();
     NSMutableArray<id> *queue = [NSMutableArray arrayWithObject:rootObject];
     NSHashTable *visited = [NSHashTable hashTableWithOptions:
         NSHashTableObjectPointerPersonality];
@@ -173,10 +156,8 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
     MFNotificationConversationReferenceKind kind =
         MFNotificationConversationReferenceKindForBundleIdentifier(sectionIdentifier);
     if (kind == MFNotificationConversationReferenceKindChallenge) {
-        NSString *platform = [sectionIdentifier isEqualToString:
-            MFNotificationQQBundleIdentifier] ? @"qq" :
-            ([sectionIdentifier isEqualToString:MFNotificationDouyinBundleIdentifier] ?
-                @"douyin" : @"wechat");
+        NSString *platform = MFQuickReplyPlatformIdentifier(
+            MFQuickReplyPlatformFromBundleIdentifier(sectionIdentifier));
         // An App that has not connected since SpringBoard started cannot
         // answer the lookup; its own inventory reports unread when it does.
         if (![MFPlatformQuickReplyTransport

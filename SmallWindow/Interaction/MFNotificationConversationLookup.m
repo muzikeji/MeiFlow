@@ -1,4 +1,5 @@
 #import "MFNotificationConversationLookup.h"
+#import "../../Runtime/MFPrivateABI.h"
 #import "../../Runtime/MFConstants.h"
 
 #import <objc/message.h>
@@ -10,6 +11,7 @@
 #import "QuickReply/MFNotificationIdentityChallenge.h"
 #import "QuickReply/MFPlatformQuickReplyTransport.h"
 #import "QuickReply/MFNotificationIdentityEnvelope.h"
+#import "QuickReply/MFQuickReplyPlatform.h"
 
 static NSString *const MFLookupWeChatBundleIdentifier = MF_NS(MF_BUNDLE_ID_WECHAT);
 static NSString *const MFLookupQQBundleIdentifier = MF_NS(MF_BUNDLE_ID_QQ);
@@ -38,22 +40,7 @@ static NSTimeInterval const MFNotificationIdentityChallengeTimeToLive = 30.0;
 @end
 
 static id MFLookupObject(id object, NSString *selectorName) {
-    if (object == nil || selectorName.length == 0) {
-        return nil;
-    }
-    SEL selector = NSSelectorFromString(selectorName);
-    Method method = class_getInstanceMethod([object class], selector);
-    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
-    if (types == NULL || types[0] != '@' ||
-        method_getNumberOfArguments(method) != 2) {
-        return nil;
-    }
-    id (*sendObject)(id, SEL) = (id (*)(id, SEL))(void *)objc_msgSend;
-    @try {
-        return sendObject(object, selector);
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
+    return MFPrivateABIObjectGetter(object, selectorName);
 }
 
 NSString *MFNotificationThreadIdentifier(id notificationObject) {
@@ -122,7 +109,8 @@ static NSArray<NSData *> *MFLookupDouyinTokens(id rootObject, NSData *challengeK
 static MFNotificationConversationReference *MFLookupChallenge(id rootObject, NSString *bundleIdentifier) {
     BOOL qq = [bundleIdentifier isEqualToString:MFLookupQQBundleIdentifier];
     BOOL douyin = [bundleIdentifier isEqualToString:MFLookupDouyinBundleIdentifier];
-    NSString *platform = qq ? @"qq" : (douyin ? @"douyin" : @"wechat");
+    NSString *platform = MFQuickReplyPlatformIdentifier(
+        MFQuickReplyPlatformFromBundleIdentifier(bundleIdentifier));
     if (rootObject == nil) {
         return [[MFNotificationConversationReference alloc]
             initWithKind:MFNotificationConversationReferenceKindChallenge

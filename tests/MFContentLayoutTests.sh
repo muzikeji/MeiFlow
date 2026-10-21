@@ -65,5 +65,5 @@ int main(void){@autoreleasepool{
 }}
 SOURCE
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics \
- -I "$MF_TMP" -I "$MF_ROOT" "$MF_TMP/test.m" -o "$MF_TMP/test"
+ -I "$MF_TMP" -I "$MF_ROOT" "$MF_TMP/test.m" "$MF_ROOT/Runtime/MFLiveObjects.m" -o "$MF_TMP/test"
 "$MF_TMP/test"

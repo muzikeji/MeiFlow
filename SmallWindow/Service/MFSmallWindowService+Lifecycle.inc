@@ -737,7 +737,7 @@ static void MFFullscreenShrinkFixedFingerSample(
     if (MFSmallWindowLockStateNotifyToken < 0) {
         int token = -1;
         MFSmallWindowLockStateRegistrationStatus = notify_register_check(
-            "com.apple.springboard.lockstate", &token);
+            MF_NOTIFY_SPRINGBOARD_LOCKSTATE, &token);
         if (MFSmallWindowLockStateRegistrationStatus == NOTIFY_STATUS_OK) {
             MFSmallWindowLockStateNotifyToken = token;
         }

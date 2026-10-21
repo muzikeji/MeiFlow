@@ -26,7 +26,7 @@ static void testPost(CFNotificationCenterRef center,CFStringRef name,const void 
 static void resetServer(void){
  // Process-restart boundary: the actual Core's server fields get a new identity
  // and process-local sequence, while client fields deliberately survive.
- MFInterprocessKeyboardServerIdentifier=NSUUID.UUID.UUIDString;
+ MFBridgeServerIdentifier=NSUUID.UUID.UUIDString;
  MFBridgeNextSequence=0;MFBridgeBufferedEvents=[NSMutableArray new];
 }
 static void publish(NSString *identifier){

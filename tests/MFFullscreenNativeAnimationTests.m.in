@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "Runtime/MFPrivateABI.h"
 #import "MFSmallWindowRouterStateStub.h"
 #import <objc/runtime.h>
 #import <objc/message.h>

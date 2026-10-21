@@ -1,4 +1,5 @@
 #import "MFWorkspaceHandoffTransaction.h"
+#import "../../Runtime/MFPrivateABI.h"
 #import "Runtime/MFLiveObjects.h"
 
 #import <objc/message.h>
@@ -24,14 +25,7 @@ static NSString *MFHandoffMethodTypes(Method method) {
 }
 
 static BOOL MFHandoffObjectGetterContract(Method method) {
-    if (method == NULL || method_getNumberOfArguments(method) != 2) {
-        return NO;
-    }
-    char *returnType = method_copyReturnType(method);
-    BOOL safe = returnType != NULL &&
-        (returnType[0] == '@' || returnType[0] == '#');
-    free(returnType);
-    return safe;
+    return MFPrivateABIMethodReturns(method, "@#");
 }
 
 static id MFHandoffObjectGetter(id object, NSString *selectorName) {
@@ -74,55 +68,13 @@ static NSString *MFHandoffStringGetter(id object, NSString *selectorName) {
 static BOOL MFHandoffBoolGetter(id object,
                                 NSString *selectorName,
                                 BOOL *valueOut) {
-    Method method = MFHandoffInstanceMethod(object, selectorName);
-    if (method == NULL || method_getNumberOfArguments(method) != 2) {
-        return NO;
-    }
-    char *returnType = method_copyReturnType(method);
-    BOOL safe = returnType != NULL &&
-        (returnType[0] == 'B' || returnType[0] == 'c' ||
-         returnType[0] == 'C');
-    free(returnType);
-    if (!safe) {
-        return NO;
-    }
-    @try {
-        BOOL (*sendBool)(id, SEL) = (void *)objc_msgSend;
-        BOOL value = sendBool(object, NSSelectorFromString(selectorName));
-        if (valueOut != NULL) {
-            *valueOut = value;
-        }
-        return YES;
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
+    return MFPrivateABIBoolGetter(object, selectorName, "BcC", valueOut);
 }
 
 static BOOL MFHandoffIntegerGetter(id object,
                                    NSString *selectorName,
                                    NSInteger *valueOut) {
-    Method method = MFHandoffInstanceMethod(object, selectorName);
-    if (method == NULL || method_getNumberOfArguments(method) != 2) {
-        return NO;
-    }
-    char *returnType = method_copyReturnType(method);
-    BOOL safe = returnType != NULL &&
-        strchr("qQlLiI", returnType[0]) != NULL;
-    free(returnType);
-    if (!safe) {
-        return NO;
-    }
-    @try {
-        NSInteger (*sendInteger)(id, SEL) = (void *)objc_msgSend;
-        NSInteger value = sendInteger(object,
-            NSSelectorFromString(selectorName));
-        if (valueOut != NULL) {
-            *valueOut = value;
-        }
-        return YES;
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
+    return MFPrivateABIIntegerGetter(object, selectorName, valueOut);
 }
 
 static NSDictionary<NSString *, id> *MFHandoffOwnershipSnapshot(

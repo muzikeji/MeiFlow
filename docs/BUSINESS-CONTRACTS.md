@@ -41,7 +41,7 @@
 | `BarrageHeightPercent` | 弹幕样式 › 高度（%） | 16（5–70） | 同上 | 下一条通知 |
 | `BarrageSpeedMode` | 弹幕样式 › 滚动速度 | `normal`（`very-slow` 70 / `slow` 95 / `normal` 120 / `fast` 155 / `very-fast` 195 pt/s） | 同上 | 下一条通知 |
 | `BarrageColorMode` | 弹幕样式 › 内容颜色 | `white`（`white` / `rainbow`） | 同上 | 下一条通知 |
-| `BarrageMaximumCharacters` | 无界面 | 80（20–160） | SpringBoard 合成与 App 绘制各截断一次 | — |
+| `BarrageMaximumCharacters` | 无界面 | 80（20–160） | SpringBoard 合成时按此截断一次并随事件把配置下发，App 端直接绘制（2026-10-21 审查 R17 删去了 App 端的二次截断） | — |
 | `BarrageMaximumWidthRatio` | 无界面 | 0.68（0.35–0.80） | App | — |
 | `DiagnosticsVerboseLogging` | 诊断日志 › 详细诊断日志 | 关（逐帧轨迹与证据日志只在开启时输出；决策级日志不受影响） | SpringBoard / 设置：`Runtime/MFVerboseLogging.h`（缓存，`preferences.changed` 时重读）；其他 App：SpringBoard 发布的 App 开关快照（431） | 日志立即；App 内取证 hook 在 App 重开后 |
 | `SmallWindowEnabled` | 小窗 › 启用小窗 | 开 | SmallWindowService、Launcher、通知开窗、全屏缩小识别器 | 立即；关闭时关掉全部小窗 |

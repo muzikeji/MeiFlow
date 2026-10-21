@@ -8,5 +8,5 @@ cc -fobjc-arc -fblocks -Wall -Wextra -Werror -Wno-incomplete-implementation -Wno
  -I "$ROOT/SmallWindow/Core" -I "$ROOT/SmallWindow/Scene" -I "$ROOT/SmallWindow/Presentation" \
  "$ROOT/tests/MFPreparedReceiver353Tests.m" "$ROOT/SmallWindow/Core/MFSmallWindowCoordinator.m" \
  "$ROOT/SmallWindow/Core/MFSmallWindowRequest.m" "$ROOT/SmallWindow/Scene/MFSceneSurfaceHandoffRegistry.m" \
- "$ROOT/SmallWindow/Scene/MFSceneSurfaceColdCandidate.m" -o "$TMP/test"
+ "$ROOT/SmallWindow/Scene/MFSceneSurfaceColdCandidate.m" "$ROOT/Runtime/MFLiveObjects.m" -o "$TMP/test"
 "$TMP/test"

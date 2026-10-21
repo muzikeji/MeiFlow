@@ -46,9 +46,14 @@ BOOL MFCameraAccessStateAllows(NSDictionary *state, NSArray<NSString *> *identit
     if(hintToken==NOTIFY_TOKEN_INVALID)hintRegistration=notify_register_check(MF_NOTIFY_CAMERA_SCOPE_HINT,&hintToken);
     uint32_t hintStatus=hintRegistration==NOTIFY_STATUS_OK ?
         notify_set_state(hintToken,enabled&&entries.count>0 ? (uint64_t)generation : 0) : hintRegistration;
-    BOOL written=[state writeToFile:MFCameraAccessStatePath atomically:YES];
-    if(written)last=scope;
-    NSLog(@"[MeiFlow] camera-scope-published generation=%lu entries=%lu enabled=%d written=%d hintStatus=%u",(unsigned long)generation,(unsigned long)entries.count,enabled,written,hintStatus);
+    // The plist is a diagnostic copy (the archive collects it; runtime reads go
+    // through IPC) and costs a main-thread atomic write per role change, so it
+    // is written only while verbose logging is on (audit B37); the in-memory
+    // record and the hint above are published either way.
+    BOOL archiveWrite=MFVerboseLoggingEnabled();
+    BOOL written=archiveWrite && [state writeToFile:MFCameraAccessStatePath atomically:YES];
+    if(written||!archiveWrite)last=scope;
+    NSLog(@"[MeiFlow] camera-scope-published generation=%lu entries=%lu enabled=%d archiveWrite=%d written=%d hintStatus=%u",(unsigned long)generation,(unsigned long)entries.count,enabled,archiveWrite,written,hintStatus);
 }
 // Media service and SpringBoard can have different RootHide filesystem views.
 // The live state comes from the local server port, not a path.

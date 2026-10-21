@@ -121,7 +121,7 @@ static uint64_t MFBridgeClientDeliveredForegroundGeneration;
 static NSDictionary<NSString *, id> *MFBridgeLatestKeyboardState;
 static NSDictionary<NSString *, id> *MFBridgeLatestKeyboardDismissal;
 static NSString *MFBridgeClientLastKeyboardDismissalIdentifier;
-static NSString *MFInterprocessKeyboardServerIdentifier;
+static NSString *MFBridgeServerIdentifier;
 static NSDictionary<NSString *, id> *MFBridgeClientLatestKeyboardState;
 static dispatch_queue_t MFInterprocessKeyboardClientFetchQueue;
 static NSString *MFInterprocessKeyboardClientBundleIdentifier;
@@ -917,7 +917,7 @@ static CFDataRef MFBridgeServerCallback(__unused CFMessagePortRef local,
     }
 
     BOOL renderAllowed = MFBridgeBarrageAllowed(clientBundle);
-    if (![clientServerIdentifier isEqualToString:MFInterprocessKeyboardServerIdentifier]) {
+    if (![clientServerIdentifier isEqualToString:MFBridgeServerIdentifier]) {
         lastSequence = 0;
     }
     NSMutableArray<NSDictionary<NSString *, id> *> *events = [NSMutableArray array];
@@ -933,7 +933,7 @@ static CFDataRef MFBridgeServerCallback(__unused CFMessagePortRef local,
     }
 
     NSDictionary<NSString *, id> *response = @{
-        @"serverIdentifier": MFInterprocessKeyboardServerIdentifier ?: @"",
+        @"serverIdentifier": MFBridgeServerIdentifier ?: @"",
         @"events": events,
         @"renderAllowed": @(renderAllowed),
         @"lastSequence": @(MFBridgeNextSequence)
@@ -1347,11 +1347,11 @@ static void MFBridgeForegroundRefreshDarwinCallback(
         return YES;
     }
     MFBridgeBufferedEvents = [NSMutableArray array];
-    MFInterprocessKeyboardServerIdentifier = NSUUID.UUID.UUIDString;
+    MFBridgeServerIdentifier = NSUUID.UUID.UUIDString;
     MFBridgeLatestKeyboardState = @{
         @"bundleIdentifier": @"",
         @"sceneIdentifier": @"",
-        @"serverIdentifier": MFInterprocessKeyboardServerIdentifier,
+        @"serverIdentifier": MFBridgeServerIdentifier,
         @"active": @NO,
         @"generation": @0,
         @"publishedAt": [NSDate date],
@@ -1589,7 +1589,7 @@ static void MFBridgeForegroundRefreshDarwinCallback(
         return;
     }
     if (![stateDictionary isKindOfClass:NSDictionary.class] ||
-        MFInterprocessKeyboardServerIdentifier.length == 0) {
+        MFBridgeServerIdentifier.length == 0) {
         return;
     }
     NSMutableDictionary<NSString *, id> *candidate =
@@ -1603,7 +1603,7 @@ static void MFBridgeForegroundRefreshDarwinCallback(
             candidate[key] = value;
         }
     }
-    candidate[@"serverIdentifier"] = MFInterprocessKeyboardServerIdentifier;
+    candidate[@"serverIdentifier"] = MFBridgeServerIdentifier;
     NSDictionary<NSString *, id> *accepted = nil;
     @synchronized (self) {
         accepted = MFInterprocessAcceptedKeyboardExternalizationStateCandidate(
@@ -1796,7 +1796,7 @@ static void MFBridgeForegroundRefreshDarwinCallback(
             @"requestIdentifier": NSUUID.UUID.UUIDString,
             @"bundleIdentifier": bundleIdentifier,
             @"sceneIdentifier": sceneIdentifier ?: @"",
-            @"serverIdentifier": MFInterprocessKeyboardServerIdentifier ?: @"springboard",
+            @"serverIdentifier": MFBridgeServerIdentifier ?: @"springboard",
             @"generation": @0,
             @"requestedAt": requestedAt,
             @"expiresAt": [requestedAt dateByAddingTimeInterval:MFInterprocessKeyboardDismissalLifetime],

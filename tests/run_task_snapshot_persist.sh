@@ -27,6 +27,7 @@ cat > "$MF_TMP/test.m" <<'EOM'
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import "Runtime/MFLiveObjects.h"
+#import "Runtime/MFPrivateABI.h"
 #include <assert.h>
 #define NSLog(...) ((void)0)
 static NSUInteger contexts, snapshots, contextSaves, appSuspendSaves, handleSuspendSaves, foregroundFlags;
@@ -75,5 +76,5 @@ int main(void) { @autoreleasepool {
     puts("PASS task snapshot persist: one suspend snapshot per persist, no context-keyed duplicate, handle fallback, unavailable probe, snapshot tracked weakly");
 }}
 EOM
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -Wno-unused-function -framework Foundation -I "$MF_ROOT" -I "$MF_TMP" "$MF_TMP/test.m" -o "$MF_TMP/test"
+cc -fobjc-arc -fblocks -Wall -Wextra -Werror -Wno-unused-function -DMF_LIVE_OBJECTS_TESTING=1 -framework Foundation -I "$MF_ROOT" -I "$MF_TMP" "$MF_TMP/test.m" "$MF_ROOT/Runtime/MFLiveObjects.m" -o "$MF_TMP/test"
 "$MF_TMP/test"

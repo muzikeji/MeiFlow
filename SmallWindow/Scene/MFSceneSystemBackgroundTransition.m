@@ -1,4 +1,5 @@
 #import "MFSceneSystemBackgroundTransition.h"
+#import "../../Runtime/MFPrivateABI.h"
 
 #import "MFSmallWindowEnvironment.h"
 
@@ -28,46 +29,14 @@ static char MFBackgroundUnqualifiedType(const char *type) {
 }
 
 static id MFBackgroundObjectGetter(id target, NSString *selectorName) {
-    Method method = MFBackgroundMethod(target, selectorName);
-    if (method == NULL || method_getNumberOfArguments(method) != 2) {
-        return nil;
-    }
-    char *returnType = method_copyReturnType(method);
-    BOOL returnsObject = MFBackgroundUnqualifiedType(returnType) == '@' ||
-        MFBackgroundUnqualifiedType(returnType) == '#';
-    free(returnType);
-    if (!returnsObject) {
-        return nil;
-    }
-    @try {
-        id (*sendObject)(id, SEL) = (void *)objc_msgSend;
-        return sendObject(target, NSSelectorFromString(selectorName));
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
+    return MFPrivateABIObjectOrClassGetter(target, selectorName);
 }
 
 static BOOL MFBackgroundBoolGetter(id target,
                                    NSString *selectorName,
                                    BOOL *value) {
-    Method method = MFBackgroundMethod(target, selectorName);
-    if (method == NULL || method_getNumberOfArguments(method) != 2 ||
-        value == NULL) {
-        return NO;
-    }
-    char *returnType = method_copyReturnType(method);
-    BOOL safe = MFBackgroundUnqualifiedType(returnType) == 'B';
-    free(returnType);
-    if (!safe) {
-        return NO;
-    }
-    @try {
-        BOOL (*sendBool)(id, SEL) = (void *)objc_msgSend;
-        *value = sendBool(target, NSSelectorFromString(selectorName));
-        return YES;
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
+    return value != NULL &&
+        MFPrivateABIBoolGetter(target, selectorName, "B", value);
 }
 
 static BOOL MFBackgroundSetInteger(id target,

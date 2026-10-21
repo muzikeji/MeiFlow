@@ -1,4 +1,5 @@
 #import "MFWeChatLocalNotificationIdentityProducer.h"
+#import "../Runtime/MFPrivateABI.h"
 
 #import "MFQuickReplyPlatform.h"
 #import "MFNotificationIdentityEnvelope.h"
@@ -8,8 +9,6 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
-extern void MSHookMessageEx(Class targetClass, SEL selector,
-                            IMP replacement, IMP *result);
 
 typedef void (*MFWeChatLocalNotificationAddIMP)(id, SEL, id, id);
 static MFWeChatLocalNotificationAddIMP MFWeChatLocalNotificationAddOriginal;

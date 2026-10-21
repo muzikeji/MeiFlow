@@ -1,4 +1,5 @@
 #import "MFQQNotificationServiceIdentityProbe.h"
+#import "../Runtime/MFPrivateABI.h"
 
 #import "MFABIContractMetadata.h"
 #import "MFNotificationIdentityEnvelope.h"
@@ -11,8 +12,6 @@
 #if __has_include(<substrate.h>)
 #import <substrate.h>
 #else
-extern void MSHookMessageEx(Class targetClass, SEL selector,
-                            IMP hook, IMP *original);
 #endif
 
 static NSString * const MFQQNotificationServiceBundleIdentifier =
@@ -369,18 +368,7 @@ static id MFQQNotificationServiceReadObjectProperty(id object, SEL selector) {
         ![object respondsToSelector:selector]) {
         return nil;
     }
-    Method method = class_getInstanceMethod([object class], selector);
-    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
-    if (types == NULL || types[0] != '@' ||
-        method_getNumberOfArguments(method) != 2) {
-        return nil;
-    }
-    id (*sendObject)(id, SEL) = (id (*)(id, SEL))(void *)objc_msgSend;
-    @try {
-        return sendObject(object, selector);
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
+    return MFPrivateABIObjectForSelector(object, selector);
 }
 
 static id MFQQNotificationServiceUserInfoForRequest(id request) {

@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <dispatch/dispatch.h>
+#import "Runtime/MFPrivateABI.h"
 #include <assert.h>
 
 typedef void (^MFSceneSystemBackgroundTransitionCompletion)(NSDictionary<NSString *,id> *, NSError *);

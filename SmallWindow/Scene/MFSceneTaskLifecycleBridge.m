@@ -1,4 +1,5 @@
 #import "MFSceneTaskLifecycleBridge.h"
+#import "../../Runtime/MFPrivateABI.h"
 #import "../../Runtime/MFVerboseLogging.h"
 #import "../../Runtime/MFLiveObjects.h"
 #import "MFSmallWindowEnvironment.h"
@@ -131,14 +132,7 @@ MFTaskDescriptionMethodInventory(Class candidate) {
 }
 
 static BOOL MFTaskObjectGetterMethod(Method method) {
-    if (method == NULL || method_getNumberOfArguments(method) != 2) {
-        return NO;
-    }
-    char *returnType = method_copyReturnType(method);
-    BOOL valid = returnType != NULL &&
-        (returnType[0] == '@' || returnType[0] == '#');
-    free(returnType);
-    return valid;
+    return MFPrivateABIMethodReturns(method, "@#");
 }
 
 static id MFTaskObjectGetter(id target, NSString *selectorName) {
@@ -506,13 +500,7 @@ static id MFTaskSwitcherEventDescription(id self, SEL selector) {
 }
 
 static BOOL MFTaskVoidNoArgumentMethod(Method method) {
-    if (method == NULL || method_getNumberOfArguments(method) != 2) {
-        return NO;
-    }
-    char *returnType = method_copyReturnType(method);
-    BOOL valid = returnType != NULL && returnType[0] == 'v';
-    free(returnType);
-    return valid;
+    return MFPrivateABIMethodReturns(method, "v");
 }
 
 static BOOL MFTaskDeactivationMethod(Method method) {

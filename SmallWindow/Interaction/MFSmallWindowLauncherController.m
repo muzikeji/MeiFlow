@@ -1433,7 +1433,7 @@ static BOOL const MFLauncherHidesWindowDuringRotation = YES;
     if (self.lockStateNotifyToken <= 0) {
         __weak typeof(self) weakLockSelf = self;
         int token = 0;
-        uint32_t status = notify_register_dispatch("com.apple.springboard.lockstate", &token,
+        uint32_t status = notify_register_dispatch(MF_NOTIFY_SPRINGBOARD_LOCKSTATE, &token,
             dispatch_get_main_queue(), ^(__unused int t) {
                 [weakLockSelf reloadPreferencesForReason:@"lock-state-changed"];
             });

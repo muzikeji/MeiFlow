@@ -18,7 +18,6 @@ static const NSTimeInterval MFMaximumAdditionalDisplayWait = 3.0;
 static const NSTimeInterval MFNoHostRetentionSeconds = 3.0;
 static const NSUInteger MFMaximumRecentEventIdentifiers = 128;
 static const NSUInteger MFDefaultLaneCount = 1;
-static const NSUInteger MFDefaultMaximumCharacters = 80;
 static const CGFloat MFDefaultMaximumWidthRatio = 0.68;
 static const CGFloat MFDefaultHeightPercent = 16.0;
 static const CGFloat MFBarrageFollowingSpacing = 28.0;
@@ -133,14 +132,6 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
     return MIN((NSUInteger)configured, MFMaximumLaneCount);
 }
 
-- (NSUInteger)configuredMaximumCharacters {
-    NSInteger configured = [[self preferenceValueForKey:@"BarrageMaximumCharacters"] integerValue];
-    if (configured <= 0) {
-        return MFDefaultMaximumCharacters;
-    }
-    return MIN(MAX((NSUInteger)configured, 20), 160);
-}
-
 - (CGFloat)configuredMaximumWidthRatio {
     double configured = [[self preferenceValueForKey:@"BarrageMaximumWidthRatio"] doubleValue];
     if (configured <= 0.0) {
@@ -190,20 +181,12 @@ static const CGFloat MFBarrageLaneSpacing = 8.0;
     return [UIFont fontWithDescriptor:weightedDescriptor size:0.0] ?: preferredFont;
 }
 
-- (NSString *)truncatedText:(NSString *)text maximumCharacters:(NSUInteger)maximumCharacters {
-    if (text.length <= maximumCharacters) {
-        return text;
-    }
-    NSRange range = [text rangeOfComposedCharacterSequencesForRange:
-        NSMakeRange(0, maximumCharacters)];
-    return [[text substringWithRange:range] stringByAppendingString:@"…"];
-}
-
 - (NSString *)displayTextForEvent:(MFNotificationEvent *)event {
-    // SpringBoard composed the line; a captured screen gets the App-name-only one.
+    // SpringBoard composed both lines and already cut them to the same
+    // BarrageMaximumCharacters this configuration carries (audit R17); a
+    // captured screen gets the App-name-only one.
     BOOL captured = UIScreen.mainScreen.isCaptured && [self hidesContentWhenCaptured];
-    NSString *line = captured && event.privateLine.length > 0 ? event.privateLine : event.displayLine;
-    return [self truncatedText:line maximumCharacters:[self configuredMaximumCharacters]];
+    return captured && event.privateLine.length > 0 ? event.privateLine : event.displayLine;
 }
 
 - (NSAttributedString *)rainbowText:(NSString *)text font:(UIFont *)font {

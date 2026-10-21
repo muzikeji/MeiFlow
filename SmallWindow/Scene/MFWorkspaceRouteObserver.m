@@ -1,4 +1,5 @@
 #import "MFWorkspaceRouteObserver.h"
+#import "../../Runtime/MFPrivateABI.h"
 
 #import "MFSceneOrientationAuthorityProbe.h"
 
@@ -54,13 +55,7 @@ static BOOL MFWorkspaceOpenRouteContract(Method method) {
 }
 
 static BOOL MFWorkspaceObjectGetterContract(Method method) {
-    if (method == NULL || method_getNumberOfArguments(method) != 2) {
-        return NO;
-    }
-    char *returnType = method_copyReturnType(method);
-    char baseType = MFWorkspaceUnqualifiedType(returnType);
-    free(returnType);
-    return baseType == '@' || baseType == '#';
+    return MFPrivateABIMethodReturns(method, "@#");
 }
 
 static id MFWorkspaceObjectGetter(id object, NSString *selectorName) {

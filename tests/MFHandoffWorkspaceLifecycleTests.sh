@@ -10,5 +10,5 @@ cc -fobjc-arc -Wall -Wextra -Werror -Wno-incomplete-implementation -Wno-nullabil
  "$MF_ROOT/tests/MFHandoffWorkspaceLifecycleTests.m" \
  "$MF_ROOT/SmallWindow/Core/MFSmallWindowCoordinator.m" "$MF_ROOT/SmallWindow/Core/MFSmallWindowRequest.m" \
  "$MF_ROOT/SmallWindow/Scene/MFSceneSurfaceHandoff.m" "$MF_ROOT/SmallWindow/Scene/MFScenePresentationLease.m" \
- "$MF_ROOT/SmallWindow/Scene/MFSceneExecutionLease.m" "$MF_ROOT/SmallWindow/Scene/MFScenePreservationResult.m" -o "$MF_TMP/test"
+ "$MF_ROOT/SmallWindow/Scene/MFSceneExecutionLease.m" "$MF_ROOT/SmallWindow/Scene/MFScenePreservationResult.m" "$MF_ROOT/Runtime/MFLiveObjects.m" -o "$MF_TMP/test"
 "$MF_TMP/test"

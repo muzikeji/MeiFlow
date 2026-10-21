@@ -59,7 +59,6 @@ def edges(files):
     for f in files:
         by_name[f.name].append(f)
     include_dirs = [ROOT, ROOT / 'prefs', *(p for p in (ROOT / 'SmallWindow').iterdir() if p.is_dir())]
-    counts = collections.Counter()
     detail = collections.defaultdict(set)
     for f in files:
         text = f.read_text(errors='replace')
@@ -69,8 +68,10 @@ def edges(files):
                 continue
             a, b = module(f), module(target)
             if a != b:
-                counts[(a, b)] += 1
                 detail[(a, b)].add((str(f.relative_to(ROOT)), str(target.relative_to(ROOT))))
+    # An edge is a distinct (source file, imported file) pair: a header
+    # imported twice by one file counts once (audit F9).
+    counts = collections.Counter({pair: len(files_) for pair, files_ in detail.items()})
     return counts, detail
 
 

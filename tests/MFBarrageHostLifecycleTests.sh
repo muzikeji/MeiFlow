@@ -14,10 +14,10 @@ if '@interface MFBarrageOverlayView' in s:
  a=s.index('@interface MFBarrageOverlayView');b=s.index('@interface MFActiveBarrageItem',a);overlay=s[a:b]
 names=[
  '- (id)preferenceValueForKey:', '- (NSUInteger)configuredLaneCount',
- '- (NSUInteger)configuredMaximumCharacters', '- (CGFloat)configuredMaximumWidthRatio',
+ '- (CGFloat)configuredMaximumWidthRatio',
  '- (CGFloat)configuredPointsPerSecond', '- (CGFloat)configuredHeightRatio',
  '- (NSString *)configuredColorMode', '- (UIFont *)currentDeviceBarrageFont',
- '- (NSString *)truncatedText:', '- (BOOL)hidesContentWhenCaptured', '- (NSString *)displayTextForEvent:',
+ '- (BOOL)hidesContentWhenCaptured', '- (NSString *)displayTextForEvent:',
  '- (void)enqueueNotificationEvent:', '- (void)cancelAndClear',
  '- (void)cancelVisualsKeepingQueuedEvents', '- (UIView *)prepareForegroundOverlayView',
  '- (MFActiveBarrageItem *)activeItemAtPoint:', '- (MFActiveBarrageItem *)lastActiveItemInLane:', '- (NSUInteger)availableLaneCountForRootView:',

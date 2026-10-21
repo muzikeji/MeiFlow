@@ -1,4 +1,5 @@
 #import "MFSceneOwnerHandoffController.h"
+#import "../../Runtime/MFPrivateABI.h"
 #import "../../Runtime/MFVerboseLogging.h"
 #import "MFOpenTimeline.h"
 #import "MFSceneOwnerHandoffRuntimeProbe.h"
@@ -28,10 +29,6 @@
 #if __has_include(<substrate.h>)
 #import <substrate.h>
 #else
-extern void MSHookMessageEx(Class _class,
-                            SEL message,
-                            IMP hook,
-                            IMP _Nullable * _Nullable old);
 #endif
 
 static NSString *const MFSceneOwnerHandoffClassName =
@@ -1010,24 +1007,10 @@ static NSArray *MFSceneOwnerHandoffLayerHostCandidatesV157(id rootView) {
 // A type-checked double getter (FBSceneLayer `level`): `availableOut` is NO
 // unless the selector exists, takes no arguments and returns a double.
 static double MFSceneOwnerHandoffDoubleGetterV393(id object, NSString *selectorName, BOOL *availableOut) {
-    if (availableOut != NULL) *availableOut = NO;
-    if (object == nil || selectorName.length == 0) return 0.0;
-    SEL selector = NSSelectorFromString(selectorName);
-    Method method = class_getInstanceMethod([object class], selector);
-    if (method == NULL || method_getNumberOfArguments(method) != 2) return 0.0;
-    char *returnType = method_copyReturnType(method);
-    BOOL isDouble = returnType != NULL && returnType[0] == 'd' && returnType[1] == '\0';
-    free(returnType);
-    if (!isDouble) return 0.0;
     double value = 0.0;
-    @try {
-        double (*send)(id, SEL) = (void *)objc_msgSend;
-        value = send(object, selector);
-        if (availableOut != NULL) *availableOut = YES;
-    } @catch (__unused NSException *exception) {
-        value = 0.0;
-    }
-    return value;
+    BOOL available = MFPrivateABIDoubleGetter(object, selectorName, &value);
+    if (availableOut != NULL) *availableOut = available;
+    return available ? value : 0.0;
 }
 
 #if defined(MF_SCENE_OWNER_HANDOFF_CONTROLLER_ENABLE_TEST_API)

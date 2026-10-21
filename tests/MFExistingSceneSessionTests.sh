@@ -28,5 +28,6 @@ cc -fobjc-arc -Wall -Wextra -Werror -framework Foundation -framework CoreGraphic
     "$MF_EXISTING_ROOT/SmallWindow/Core/MFSmallWindowCoordinator.m" \
     "$MF_EXISTING_ROOT/SmallWindow/Scene/MFScenePresentationLease.m" \
     "$MF_EXISTING_ROOT/SmallWindow/Scene/MFScenePreservationResult.m" \
+    "$MF_EXISTING_ROOT/Runtime/MFLiveObjects.m" \
     -o "$MF_EXISTING_TMP/test"
 "$MF_EXISTING_TMP/test"

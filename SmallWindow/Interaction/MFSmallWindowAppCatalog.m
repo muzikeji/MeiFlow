@@ -161,16 +161,16 @@ NSString *MFSmallWindowFunctionIdentifierFromQuickItemIdentifier(
         _storage = storage;
         _knownApplications = @[
             @{
-                MFSmallWindowAppCatalogBundleIdentifierKey: @"com.tencent.xin",
+                MFSmallWindowAppCatalogBundleIdentifierKey: MF_NS(MF_BUNDLE_ID_WECHAT),
                 MFSmallWindowAppCatalogDisplayNameKey: @"微信"
             },
             @{
                 MFSmallWindowAppCatalogBundleIdentifierKey:
-                    @"com.ss.iphone.ugc.Aweme",
+                    MF_NS(MF_BUNDLE_ID_DOUYIN),
                 MFSmallWindowAppCatalogDisplayNameKey: @"抖音"
             },
             @{
-                MFSmallWindowAppCatalogBundleIdentifierKey: @"com.tencent.mqq",
+                MFSmallWindowAppCatalogBundleIdentifierKey: MF_NS(MF_BUNDLE_ID_QQ),
                 MFSmallWindowAppCatalogDisplayNameKey: @"QQ"
             }
         ];

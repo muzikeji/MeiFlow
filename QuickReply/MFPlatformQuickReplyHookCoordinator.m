@@ -1,4 +1,5 @@
 #import "MFPlatformQuickReplyHookCoordinator.h"
+#import "../Runtime/MFPrivateABI.h"
 #import "MFPlatformObservedABIConstants.h"
 #import "MFPlatformNativeAccess.h"
 #import "MFQQDisplayCapabilityRegistry+Private.h"
@@ -10,7 +11,6 @@
 #if __has_include(<substrate.h>)
 #import <substrate.h>
 #else
-extern void MSHookMessageEx(Class _class, SEL message, IMP hook, IMP *old);
 #endif
 
 typedef void (*MFObservedViewDidAppearIMP)(id, SEL, BOOL);
@@ -446,7 +446,7 @@ static void MFObservedQQGroupRemoteNotificationOpenHook(
         }
         complete = complete && MFObservedDouyinSelectAdmission && MFObservedDouyinListUpdateAdmission && MFObservedDouyinChatsUpdatedLegacyAdmission && MFObservedDouyinChatsUpdatedAdmission && MFObservedDouyinDidLoadAllAdmission;
     }
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=hook-install platform=%@ attempt=%lu complete=%d identityLogged=0", self.platform == MFQuickReplyPlatformQQ ? @"qq" : @"douyin", (unsigned long)attempt, complete);
+    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=hook-install platform=%@ attempt=%lu complete=%d identityLogged=0", MFQuickReplyPlatformIdentifier(self.platform), (unsigned long)attempt, complete);
     if (!complete && attempt < 8 && !self.retryScheduled) {
         self.retryScheduled = YES;
         uint64_t generation = self.hookGeneration;

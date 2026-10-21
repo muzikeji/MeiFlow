@@ -71,7 +71,7 @@
 | 目录（主 dylib 编译单元 / 行数） | 实际职责 |
 | --- | --- |
 | `Tweak.xm`（1 / 373） | 进程分派与跨模块接线（弹幕资格 provider、弹幕点按 → 通知开窗控制器）；各 `%hook` 只转交给模块，`BBServer publishBulletin` 交给 `MFBarrageSpringBoardPipeline` |
-| `Runtime/`（15 / 3,775，含 `MFFactoryReset`） | 全局 IPC `MFInterprocessBridgeCore` 及窄封装（Scene / Keyboard bridge）、版本门槛、恢复出厂、App 开关快照 `MFAppClientFlags`、键盘客户端、相机资格、原生跨 App 打开路由（入口类名为 `MFExternalApplicationDiagnostics`）、App 内生命周期诊断、横屏悬浮球图片存储 `MFLauncherOrbImageStore`；头文件 `MFConstants.h`（跨进程标识）、`MFSandboxProfile.h`（libSandy 加载）、`MFVerboseLogging.h`（详细日志门）、`MFSceneHostSelection.h`、`MFContentLayout.h`、`MFLiveObjects.h`（按窗对象的存活计数，439；被 SmallWindow 20 个文件 import，审查 D21） |
+| `Runtime/`（16 / 3,904，含 `MFFactoryReset`） | 全局 IPC `MFInterprocessBridgeCore` 及窄封装（Scene / Keyboard bridge）、版本门槛、恢复出厂、App 开关快照 `MFAppClientFlags`、键盘客户端、相机资格、原生跨 App 打开路由（入口类名为 `MFExternalApplicationDiagnostics`）、App 内生命周期诊断、横屏悬浮球图片存储 `MFLauncherOrbImageStore`；头文件 `MFConstants.h`（跨进程标识）、`MFSandboxProfile.h`（libSandy 加载）、`MFVerboseLogging.h`（详细日志门）、`MFSceneHostSelection.h`、`MFContentLayout.h`、`MFLiveObjects.h`（按窗对象存活计数的声明与 `MF_LIVE_OBJECTS_TRACK` 宏，439；函数体在 `MFLiveObjects.m`，只在详细日志打开时记录，审查 D21 已做；仍被 SmallWindow 20 个文件 import）、`MFPrivateABI.h`（类型校验取值函数与 `MSHookMessageEx` 原型的唯一实现，2026-10-22 审查 D17 / R22 / R3 第一步；被 24 个文件 import，各文件的取值函数只剩写明返回类型编码的一行包装） |
 | `Runtime/Diagnostics/` | 诊断路径、会话存储、归档、日志源；主 dylib 只编 `MFDiagnosticIdentityReporter` |
 | `Barrage/`（11 / 1,994） | 弹幕：SpringBoard 管线 `MFBarrageSpringBoardPipeline`（section 预览私有 ABI、过滤、合成、洪峰准入与汇总发布、点按回查）、偏好缓存、合成、洪峰合并、事件桥、App 端客户端与绘制；另含与弹幕无关的 `MFAppSceneStatePublisher`（App → SpringBoard 的 Scene / 几何上报） |
 | `QuickReply/`（57 / 21,184，另 10 个 `.inc` 5,649 行） | 三平台会话清单、头像、未读、原生导航；SpringBoard 端传输与 Dock（只在内存，429 起不持久化任何会话）；通知身份信封与挑战；另含与会话无关的 `MFAppShortcutPerformer`（QQ 进程里执行“更多”面板的“收付款”快捷操作） |
@@ -140,7 +140,7 @@ SpringBoard 下发命令时发 Darwin `com.xcode.meiflow.platformquickreply.comm
 | --- | --- | --- |
 | CFPreferences `com.xcode.meiflow` | 设置页、SpringBoard | 开关与弹幕参数、`UserGuideSeenVersion`（设置页关闭使用说明时写入内容版本，1.0.3）、`SmallWindowGeometry.Global.*` / `SmallWindowGeometry.<bundle>.*`、`SmallWindowAppCatalog`、Dock 固定 / 黑名单（按假名，`QuickReplyPseudonymKeyID.<平台>` 等；429 前按句柄的 `QuickReplyPinnedOpaqueHandle[.QQ/.Douyin]`、`QuickReplyDockBlacklistedOpaqueHandles[.QQ/.Douyin]` 由 SpringBoard 启动时删除）、重置状态 |
 | `/var/mobile/Library/Preferences/com.xcode.meiflow.production-report.plist`、`…production-history.plist` | `MFSmallWindowReportStore` | 小窗操作报告与历史 |
-| `/var/mobile/Library/Preferences/com.xcode.meiflow.camera-state.plist` | `MFCameraAccessState publishEntries:enabled:` | 相机 scope 副本；读取走 IPC，文件只被诊断归档收集 |
+| `/var/mobile/Library/Preferences/com.xcode.meiflow.camera-state.plist` | `MFCameraAccessState publishEntries:enabled:` | 相机 scope 副本；读取走 IPC，文件只被诊断归档收集；2026-10-21 审查 B37 起只在详细日志打开时写，归档里的副本可能是上次打开期间的旧文件（看 `publishedAt`） |
 | `/var/mobile/Library/Preferences/com.xcode.meiflow.presentation-abi.plist` | `MFSystemPresentationDiagnostics writeSnapshot`（详细诊断日志打开时每次 SpringBoard 启动写，关闭时删除；431） | 私有呈现类与方法清单，只供诊断 |
 | `/var/mobile/Library/Preferences/com.xcode.meiflow.launcher-orb.{png,gif}` | 设置页 `MFLauncherOrbImageStore` | 自定义横屏悬浮球图片 |
 | `/var/mobile/Library/Preferences/com.xcode.meiflow.launcher-visibility.plist` | `MFLauncherVisibilityLog`（SpringBoard，454） | 小熊猫显示裁决的最近 120 条，只在变化时写；“重置所有设置”删除 |
@@ -271,7 +271,7 @@ App          MFForegroundBarrageClient 拉取 → 前台活跃 + SpringBoard 资
              撤销时 Darwin barrage-revoke.<bundle>，客户端立即清空
 ```
 
-标题和正文只在 SpringBoard 内使用，跨进程只传最终一行；为点按保留的通知对象只在 SpringBoard 内存中、最多 120 秒。App 端只用 `displayLine` / `privateLine`，绘制前按同一最大字数再截断一次。全局端口的取事件回复只有一种形状（`serverIdentifier`、`events`、`renderAllowed`、`lastSequence` 的字典）。
+标题和正文只在 SpringBoard 内使用，跨进程只传最终一行；为点按保留的通知对象只在 SpringBoard 内存中、最多 120 秒。App 端只用 `displayLine` / `privateLine`，直接绘制（2026-10-21 审查 R17 起不再二次截断）。全局端口的取事件回复只有一种形状（`serverIdentifier`、`events`、`renderAllowed`、`lastSequence` 的字典）。
 
 ### 8.2 相机
 
@@ -291,7 +291,7 @@ SpringBoard 在小窗角色变化时发布允许的 bundle（轻量 / Mini，以
 
 ## 10. 模块依赖（引号 import 跨模块边）
 
-`python3 tools/audit_coupling.py` 计算（一条边 = 一对“源文件 → 被引用文件”；`--edges` 列出明细）。
+`python3 tools/audit_coupling.py` 计算（一条边 = 一对“源文件 → 被引用文件”；`--edges` 列出明细。2026-10-21 审查 F9 起工具按去重的文件对计数，与此口径一致；此前按 include 行计数，只有 `MFSmallWindowService.m` 重复 import 的一行曾多算 Service → Runtime 一条）。
 
 | 方向 | 边数 | 代表 |
 | --- | ---: | --- |
@@ -300,14 +300,14 @@ SpringBoard 在小窗角色变化时发布允许的 bundle（轻量 / Mini，以
 | SW/Presentation → SW/Geometry / Core / Interaction / Scene | 22 / 3 / 3 / 2 | ShellPresenter 直接创建 Mini / 轻量识别器 |
 | SW/Core → SW/Presentation / Scene | 3 / 3 | Coordinator / ServiceSupport / SessionContext 引具体类型 |
 | SW/Scene → SW/Presentation | 4 | 四个 provider 引 `MFSceneSurfaceContainerView` |
-| SW/Interaction → QuickReply | 6 | 通知查找与开窗控制器（436 合并信封头文件后由 7 降为 6） |
+| SW/Interaction → QuickReply | 10 | 通知查找与开窗控制器（436 合并信封头文件后由 7 降为 6；2026-10-21 审查 R23 / R29 共用 `MFQuickReplyPlatform.h` 与 `MFNotificationObjectGraph.h` 后为 10） |
 | SW/Service → QuickReply / Barrage | 5 / 1 | Transport、Dock、平台识别；弹幕资格 |
 | SW/Presentation → QuickReply | 2 | Dock 宿主协议与 Dock 视图 |
 | QuickReply → SW/Geometry / SW/Interaction | 1 / 1 | `MFQuickSessionDockView` → `MFSmallWindowAccessoryLayout.h`；`MFAppShortcutPerformer` → `MFSmallWindowFunctionCatalog.h` |
-| prefs → QuickReply / Runtime | 3 / 11 | 假名偏好与黑名单预览 |
+| prefs → QuickReply / Runtime | 3 / 12 | 假名偏好与黑名单预览；R26 起黑名单平台页也引 `MFConstants.h` |
 | `Tweak.xm` → Runtime / Barrage / QuickReply / SmallWindow | 13 / 4 / 8 / 5 | 只做分派与接线 |
 
-SmallWindow 内部 Core、Scene、Presentation、Interaction、Service 之间存在双向引用，目录分层不对应依赖方向；Runtime 是唯一被所有模块单向依赖的目录；439 的 `Runtime/MFLiveObjects.h` 单独贡献 SmallWindow → Runtime 20 条边（Scene 9、Presentation 6、Core 3、Service 2，审查 D21）。评估与拆分建议见审查报告 §6、§10。
+SmallWindow 内部 Core、Scene、Presentation、Interaction、Service 之间存在双向引用，目录分层不对应依赖方向；Runtime 是唯一被所有模块单向依赖的目录；439 的 `Runtime/MFLiveObjects.h` 单独贡献 SmallWindow → Runtime 20 条边（Scene 9、Presentation 6、Core 3、Service 2，审查 D21）；2026-10-21 起函数体收进 `Runtime/MFLiveObjects.m`、计数受详细日志门控，头文件只剩声明与宏，但这 20 行 import 仍在，边数不变（审查后记已更正“边随之消失”的说法）；2026-10-22 起 `Runtime/MFPrivateABI.h` 再贡献 23 条（Scene 7、QuickReply 8、Interaction 6、Service 1、Barrage 1），是取值函数共用实现与 hook 原型的真实依赖。评估与拆分建议见审查报告 §6、§10。
 
 ## 11. 生产包里的诊断与取证代码
 

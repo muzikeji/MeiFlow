@@ -73,7 +73,7 @@ MF_BANNER_REGION=$(sed -n \
     "$MF_NOTIFICATION")
 
 for contract in \
-    'MFNotificationQQBundleIdentifier =' \
+    'MFQuickReplyPlatformFromBundleIdentifier(' \
     '- (void)observePublishedBulletin:' \
     '- (BOOL)handleBannerTransitionForRequestPresenter:' \
     'MFNotificationConversationReferenceResolve(' \
@@ -108,12 +108,20 @@ do
         "bulletin source is disconnected from its section identity: $contract"
 done
 for contract in \
-    '[sectionIdentifierisEqualToString:MFNotificationQQBundleIdentifier]' \
-    '[sectionIdentifierisEqualToString:MFNotificationDouyinBundleIdentifier]' \
+    'MFQuickReplyPlatformFromBundleIdentifier(sectionIdentifier)' \
     'kind==MFNotificationConversationReferenceKindChallenge'
 do
     region_contains_compact "$MF_BULLETIN_REGION" "$contract" \
         "bulletin platform admission is not an exact section comparison: $contract"
+done
+# The platform name comes from the shared mapping (audit R23), which compares
+# the bundle identifier exactly and admits nothing else.
+for contract in \
+    '[bundleIdentifier isEqualToString:' \
+    'return MFQuickReplyPlatformUnknown;'
+do
+    contains "$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m" "$contract" \
+        "shared platform mapping is not an exact bundle comparison: $contract"
 done
 
 for contract in \
@@ -142,15 +150,22 @@ MF_SELECTOR_HELPER=$(sed -n \
 MF_LOOKUP_SELECTOR_HELPER=$(sed -n \
     '/static id MFLookupObject(/,/^}/p' \
     "$MF_NOTIFICATION_LOOKUP")
+# Both helpers delegate to the shared strict object getter (audit R22), which
+# carries the read-only ABI gate.
+region_contains "$MF_SELECTOR_HELPER" 'MFPrivateABIObjectGetter(' \
+    'selector helper does not delegate to the shared strict object getter'
+region_contains "$MF_LOOKUP_SELECTOR_HELPER" 'MFPrivateABIObjectGetter(' \
+    'lookup selector helper does not delegate to the shared strict object getter'
+MF_SHARED_SELECTOR_HELPER=$(sed -n \
+    '/static inline id MFPrivateABIObjectForSelector(/,/^}/p' \
+    "$MF_PROJECT_DIR/Runtime/MFPrivateABI.h")
 for contract in \
     'method_getTypeEncoding(method)' \
     "types[0] != '@'" \
     'method_getNumberOfArguments(method) != 2'
 do
-    region_contains "$MF_SELECTOR_HELPER" "$contract" \
-        "selector helper no longer enforces its read-only ABI gate: $contract"
-    region_contains "$MF_LOOKUP_SELECTOR_HELPER" "$contract" \
-        "lookup selector helper no longer enforces its read-only ABI gate: $contract"
+    region_contains "$MF_SHARED_SELECTOR_HELPER" "$contract" \
+        "shared selector helper no longer enforces its read-only ABI gate: $contract"
 done
 
 for forbidden in \

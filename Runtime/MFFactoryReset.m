@@ -30,9 +30,9 @@ BOOL MFFactoryResetOwnsPreferenceName(NSString *name) {
         [name isEqualToString:@"com.xcode.meiflow.launcher-orb.gif"];
 }
 static BOOL MFResetConversationClient(NSString *bundle) {
-    return [bundle isEqualToString:@"com.ss.iphone.ugc.Aweme"] ||
-        [bundle isEqualToString:@"com.tencent.mqq"] || [bundle hasPrefix:@"com.tencent.mqq."] ||
-        [bundle isEqualToString:@"com.tencent.xin"] || [bundle hasPrefix:@"com.tencent.xin."];
+    return [bundle isEqualToString:MF_NS(MF_BUNDLE_ID_DOUYIN)] ||
+        [bundle isEqualToString:MF_NS(MF_BUNDLE_ID_QQ)] || [bundle hasPrefix:MF_NS(MF_BUNDLE_ID_QQ ".")] ||
+        [bundle isEqualToString:MF_NS(MF_BUNDLE_ID_WECHAT)] || [bundle hasPrefix:MF_NS(MF_BUNDLE_ID_WECHAT ".")];
 }
 static BOOL MFResetRemove(NSString *path, NSMutableArray *failures) {
     NSFileManager *fm=NSFileManager.defaultManager;

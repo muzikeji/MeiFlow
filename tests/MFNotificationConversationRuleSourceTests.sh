@@ -45,7 +45,7 @@ grep -q '} else if (accepted && nextContactsByHandle != nil &&' "$MF_PRODUCER" |
 
 # 3. Arrival is the target chat on screen, checked continuously within 3 s;
 #    a Scene still becoming ready is waited for (<= 1.5 s), not refused.
-grep -q 'MFObservedActivationDeadlineSeconds = 3.0;' "$MF_RUNTIME" ||
+grep -q 'MFObservedActivationDeadlineSeconds =' "$MF_RUNTIME" && grep -q 'MFQuickReplyActivationSettleSeconds;' "$MF_RUNTIME" ||
     fail "QQ / Douyin settle deadline must be 3 s"
 grep -q 'MFObservedActivationSweepInterval = 0.1;' "$MF_PIPELINE" ||
     fail "QQ / Douyin settle must be rechecked every 0.1 s"
@@ -53,7 +53,7 @@ grep -q 'MFObservedActivationReadyMaximumRetries = 15;' "$MF_PIPELINE" ||
     fail "QQ / Douyin not-ready must be waited for up to 15 x 0.1 s"
 grep -q 'currentVisible || settledOnScreen' "$MF_PIPELINE" ||
     fail "QQ settle must accept a chat that is settled on screen"
-grep -q 'MFWeChatSourceRouteTimeout = 3.0;' "$MF_ROUTER" ||
+grep -q 'MFWeChatSourceRouteTimeout =' "$MF_ROUTER" && grep -q 'MFQuickReplyActivationSettleSeconds;' "$MF_ROUTER" ||
     fail "WeChat settle timeout must be 3 s"
 grep -q 'MFWeChatSourceRouteReadyMaximumRetries = 15;' "$MF_ROUTER" ||
     fail "WeChat not-ready must be waited for up to 15 x 0.1 s"
@@ -63,7 +63,11 @@ grep -q 'event=already-current pushOtherInvoked=0' "$MF_ROUTER" ||
     fail "WeChat must confirm a target chat that is already on screen without pushing it again"
 grep -q 'event=return-context-dropped' "$MF_ROUTER" ||
     fail "a stale WeChat return context must be dropped instead of refusing the route"
-grep -q 'MFSmallWindowNotificationConversationActivationTimeToLive = 6.0;' "$MF_SERVICE" ||
+grep -q 'MFQuickReplyNotificationActivationTimeToLive;' "$MF_SERVICE" ||
+    fail "SpringBoard activation TTL must come from the shared deadline contract"
+MF_LIMITS="$(dirname "$MF_RUNTIME")/MFQuickReplyLimits.h"
+grep -q '#define MFQuickReplyActivationSettleSeconds 3.0' "$MF_LIMITS" &&
+    grep -q '#define MFQuickReplyNotificationActivationTimeToLive 6.0' "$MF_LIMITS" ||
     fail "SpringBoard activation TTL must cover the ready wait plus the settle deadline"
 
 # 4. The notice is for a conversation that could not be identified or routed,

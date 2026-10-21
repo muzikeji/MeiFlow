@@ -45,13 +45,13 @@ static SInt32 TestSend(CFMessagePortRef port,SInt32 message,CFDataRef data,CFTim
 static id MFKeyboardClientForegroundObserver;
 static NSDictionary *state(BOOL active,NSUInteger generation){
  return @{@"bundleIdentifier":active?@"com.example.keyboard":@"",@"sceneIdentifier":active?@"scene-A":@"",
-  @"serverIdentifier":MFInterprocessKeyboardServerIdentifier,@"generation":@(generation),@"active":@(active),@"publishedAt":NSDate.date};
+  @"serverIdentifier":MFBridgeServerIdentifier,@"generation":@(generation),@"active":@(active),@"publishedAt":NSDate.date};
 }
 static void signalState(void){TestPost(CFNotificationCenterGetDarwinNotifyCenter(),stateName,NULL,NULL,true);}
 static void pump(double duration){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:duration]];dispatch_sync(MFInterprocessKeyboardClientFetchQueue,^{});}
 int main(int argc,const char**argv){@autoreleasepool{
  assert(argc==2);NSString *mode=@(argv[1]);MFBridgeClientProfileApplied=YES;
- MFInterprocessKeyboardServerIdentifier=NSUUID.UUID.UUIDString;MFBridgeLatestKeyboardState=state(YES,1);
+ MFBridgeServerIdentifier=NSUUID.UUID.UUIDString;MFBridgeLatestKeyboardState=state(YES,1);
  [MFKeyboardStateBridge startClientForBundleIdentifier:@"com.example.keyboard"];pump(.02);
  assert(MFKeyboardClientExternalizationActive());
  NSNotificationCenter *center=NSNotificationCenter.defaultCenter;(void)center;

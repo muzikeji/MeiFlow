@@ -31,6 +31,7 @@ MF_RUNTIME_FILES = \
 	Runtime/MFSystemPresentationDiagnostics.m \
 	Runtime/MFCameraAccessState.m \
 	Runtime/MFLauncherOrbImageStore.m \
+	Runtime/MFLiveObjects.m \
 	Runtime/MFNativeApplicationRouter.m \
 	Runtime/MFExternalApplicationDiagnostics.m
 

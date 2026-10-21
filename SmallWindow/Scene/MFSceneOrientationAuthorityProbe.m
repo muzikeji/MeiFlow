@@ -1,4 +1,5 @@
 #import "MFSceneOrientationAuthorityProbe.h"
+#import "../../Runtime/MFPrivateABI.h"
 
 #import "Runtime/MFSceneStateBridge.h"
 #import "Runtime/MFVerboseLogging.h"
@@ -49,29 +50,7 @@ static NSString *MFSceneOrientationProbeMethodTypes(Class objectClass,
 
 static id MFSceneOrientationProbeObjectGetter(id object,
                                                NSString *selectorName) {
-    if (object == nil || selectorName.length == 0) {
-        return nil;
-    }
-    SEL selector = NSSelectorFromString(selectorName);
-    Method method = class_getInstanceMethod([object class], selector);
-    if (method == NULL || method_getNumberOfArguments(method) != 2) {
-        return nil;
-    }
-    char *returnTypeCopy = method_copyReturnType(method);
-    const char *returnType = MFSceneOrientationProbeUnqualifiedType(
-        returnTypeCopy);
-    BOOL returnsObject = returnType != NULL &&
-        (returnType[0] == '@' || returnType[0] == '#');
-    free(returnTypeCopy);
-    if (!returnsObject) {
-        return nil;
-    }
-    @try {
-        id (*getter)(id, SEL) = (void *)objc_msgSend;
-        return getter(object, selector);
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
+    return MFPrivateABIObjectOrClassGetter(object, selectorName);
 }
 
 static NSDictionary<NSString *, id> *MFSceneOrientationProbeGetterEntry(

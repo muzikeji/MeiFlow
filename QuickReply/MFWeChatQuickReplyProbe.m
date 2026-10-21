@@ -1,4 +1,5 @@
 #import "MFWeChatQuickReplyProbe.h"
+#import "../Runtime/MFPrivateABI.h"
 #import "MFWeChatLocalNotificationIdentityProducer.h"
 #import "MFWeChatLiveDisplayProducer.h"
 #import "MFWeChatSessionInventoryProbe.h"
@@ -16,7 +17,6 @@
 #if __has_include(<substrate.h>)
 #import <substrate.h>
 #else
-extern void MSHookMessageEx(Class _class, SEL message, IMP hook, IMP *old);
 #endif
 
 static void (*MFWeChatOriginalViewDidAppear)(id, SEL, BOOL);

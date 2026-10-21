@@ -1,4 +1,5 @@
 #import "MFNotificationIdentityChallenge.h"
+#import "../Runtime/MFConstants.h"
 #import "MFQuickReplyLimits.h"
 
 #import <CommonCrypto/CommonHMAC.h>
@@ -9,13 +10,13 @@ static NSUInteger const MFNotificationChallengeMaximumTokens = 24;
 static NSUInteger const MFNotificationChallengeMaximumCandidatesPerRecord = 8;
 
 static NSString *MFNotificationChallengeDomain(NSString *bundleIdentifier) {
-    if ([bundleIdentifier isEqualToString:@"com.tencent.xin"]) {
+    if ([bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_WECHAT)]) {
         return @"com.xcode.meiflow.notification-identity.wechat.v1";
     }
-    if ([bundleIdentifier isEqualToString:@"com.tencent.mqq"]) {
+    if ([bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_QQ)]) {
         return @"com.xcode.meiflow.notification-identity.qq.v1";
     }
-    if ([bundleIdentifier isEqualToString:@"com.ss.iphone.ugc.Aweme"]) {
+    if ([bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_DOUYIN)]) {
         return @"com.xcode.meiflow.notification-identity.douyin.v1";
     }
     return nil;

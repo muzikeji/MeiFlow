@@ -1,4 +1,5 @@
 #import "MFSmallWindowFunctionCatalog.h"
+#import "../../Runtime/MFConstants.h"
 
 #include <notify.h>
 #include <time.h>
@@ -71,16 +72,16 @@ NSArray<MFSmallWindowFunctionSpec *> *MFSmallWindowFunctionSpecs(void) {
         specs = @[
             [[MFSmallWindowFunctionSpec alloc] initWithIdentifier:MFSmallWindowFunctionWeChatScan
                 name:@"扫一扫" section:@"微信" image:@"qrcode.viewfinder"
-                target:@"com.tencent.xin" URL:@"weixin://scanqrcode/" tint:MFSmallWindowFunctionWeChatGreen],
+                target:MF_NS(MF_BUNDLE_ID_WECHAT) URL:@"weixin://scanqrcode/" tint:MFSmallWindowFunctionWeChatGreen],
             [[MFSmallWindowFunctionSpec alloc] initWithIdentifier:MFSmallWindowFunctionWeChatPay
                 name:@"收付款" section:@"微信" image:@"qrcode"
-                target:@"com.tencent.xin" URL:@"weixin://widget/pay" tint:MFSmallWindowFunctionWeChatGreen],
+                target:MF_NS(MF_BUNDLE_ID_WECHAT) URL:@"weixin://widget/pay" tint:MFSmallWindowFunctionWeChatGreen],
             [[MFSmallWindowFunctionSpec alloc] initWithIdentifier:MFSmallWindowFunctionQQScan
                 name:@"扫一扫" section:@"QQ" image:@"qrcode.viewfinder"
-                target:@"com.tencent.mqq" URL:@"mqqapi://qrcode/scan_qrcode?version=1&src_type=app" tint:MFSmallWindowFunctionQQRed],
+                target:MF_NS(MF_BUNDLE_ID_QQ) URL:@"mqqapi://qrcode/scan_qrcode?version=1&src_type=app" tint:MFSmallWindowFunctionQQRed],
             [[MFSmallWindowFunctionSpec alloc] initWithIdentifier:MFSmallWindowFunctionQQPay
                 name:@"收付款" section:@"QQ" image:@"qrcode"
-                target:@"com.tencent.mqq" URL:@"mqq://" tint:MFSmallWindowFunctionQQRed
+                target:MF_NS(MF_BUNDLE_ID_QQ) URL:@"mqq://" tint:MFSmallWindowFunctionQQRed
                 shortcut:@"收付款"],
             [[MFSmallWindowFunctionSpec alloc] initWithIdentifier:MFSmallWindowFunctionAlipayScan
                 name:@"扫一扫" section:@"支付宝" image:@"qrcode.viewfinder"

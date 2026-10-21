@@ -23,7 +23,7 @@ static const CGFloat UIFontWeightSemibold=.23;
 static NSString * const UIFontDescriptorTraitsAttribute=@"UIFontDescriptorTraitsAttribute";
 static NSString * const UIFontWeightTrait=@"UIFontWeightTrait";
 static NSString * const UIFontTextStyleSubheadline=@"UIFontTextStyleSubheadline";
-static const NSUInteger MFMaximumQueuedEvents=40,MFMaximumActiveEvents=24,MFMaximumRecentEventIdentifiers=128,MFDefaultLaneCount=1,MFDefaultMaximumCharacters=80;
+static const NSUInteger MFMaximumQueuedEvents=40,MFMaximumActiveEvents=24,MFMaximumRecentEventIdentifiers=128,MFDefaultLaneCount=1;
 enum { MFMaximumLaneCount=3 };
 static const NSTimeInterval MFMaximumAdditionalDisplayWait=3.0,MFNoHostRetentionSeconds=3.0;
 static const CGFloat MFDefaultMaximumWidthRatio=.68,MFDefaultHeightPercent=16.0,MFBarrageFollowingSpacing=28.0,MFBarrageLaneSpacing=8.0;

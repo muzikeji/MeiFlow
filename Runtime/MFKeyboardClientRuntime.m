@@ -1,4 +1,5 @@
 #import "MFKeyboardClientRuntime.h"
+#import "MFPrivateABI.h"
 
 #import "MFKeyboardStateBridge.h"
 
@@ -23,22 +24,7 @@ static BOOL MFKeyboardClientHasPublishedGeneration;
 static id MFKeyboardClientStateObserver;
 
 static id MFKeyboardClientObjectGetter(id object, NSString *selectorName) {
-    if (object == nil || selectorName.length == 0) {
-        return nil;
-    }
-    SEL selector = NSSelectorFromString(selectorName);
-    Method method = class_getInstanceMethod([object class], selector);
-    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
-    if (types == NULL || types[0] != '@' ||
-        method_getNumberOfArguments(method) != 2) {
-        return nil;
-    }
-    id (*sendObject)(id, SEL) = (id (*)(id, SEL))(void *)objc_msgSend;
-    @try {
-        return sendObject(object, selector);
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
+    return MFPrivateABIObjectGetter(object, selectorName);
 }
 
 static BOOL MFKeyboardClientExternalizationActive(void) {

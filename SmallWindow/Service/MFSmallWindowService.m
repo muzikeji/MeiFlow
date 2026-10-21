@@ -10,13 +10,13 @@
 #import "Runtime/MFContentLayout.h"
 #import "MFVersion.h"
 #import "Runtime/MFSceneStateBridge.h"
-#import "Runtime/MFContentLayout.h"
 #import "Runtime/MFCameraAccessState.h"
 #import "Barrage/MFBarrageEventBridge.h"
 #import "Runtime/MFKeyboardStateBridge.h"
 #import "QuickReply/MFPlatformQuickReplyTransport.h"
 #import "QuickReply/MFQuickReplyPlatform.h"
 #import "QuickReply/MFQuickSessionDockCoordinator.h"
+#import "QuickReply/MFQuickReplyLimits.h"
 
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
@@ -76,7 +76,7 @@
 static CFStringRef const MFSmallWindowPreferencesChangedNotification =
     CFSTR(MF_PREFERENCES_CHANGED_NOTIFICATION);
 static CFStringRef const MFSmallWindowLockStateNotification =
-    CFSTR("com.apple.springboard.lockstate");
+    CFSTR(MF_NOTIFY_SPRINGBOARD_LOCKSTATE);
 static CFStringRef const MFSmallWindowPreferencesDomain =
     CFSTR(MF_PREFERENCES_DOMAIN);
 static CFStringRef const MFSmallWindowProductionReportKey =
@@ -97,9 +97,11 @@ static NSTimeInterval const
     MFSmallWindowNotificationConversationActivationRetryInterval = 0.25;
 static NSUInteger const
     MFSmallWindowNotificationConversationActivationMaximumAttempts = 48;
-// Covers the App's ready wait (<= 1.5 s) plus its settle deadline (3 s).
+// Covers the App's ready wait (<= 1.5 s) plus its settle deadline (3 s);
+// the contract is spelled out in QuickReply/MFQuickReplyLimits.h (B36).
 static NSTimeInterval const
-    MFSmallWindowNotificationConversationActivationTimeToLive = 6.0;
+    MFSmallWindowNotificationConversationActivationTimeToLive =
+        MFQuickReplyNotificationActivationTimeToLive;
 static NSTimeInterval const MFLauncherIntentMaximumAgeSeconds = 10.0;
 static NSTimeInterval const MFLauncherIntentRecheckInterval = 0.10;
 static NSTimeInterval const MFBootstrapHandoffMaximumDuration = 8.0;
