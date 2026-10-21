@@ -16,7 +16,7 @@
 | 打开 App 小窗 | 竖屏：屏幕左右下角斜划（`EdgeGestureEnabled`）；横屏：小熊猫悬浮球（`FloatingOrbEnabled`；图标可在设置里换成 jpg / png / gif 动图，默认小熊猫；锁屏状态变化与方向未解析时会重新评估显示，454；Launcher 窗口锁竖屏、不随 UIKit 旋转，横屏摆放经显示空间转换完成，翻转时小熊猫瞬间换侧、无黑幕，458）；小窗 overlay 窗口以屏幕坐标空间建窗，与显示纵横比不符的过渡尺寸不触发重排，reflow 结果记入会话事件 `display-workspace-reflow`（459）；根视图到显示的映射变化也触发重排（460）；overlay 窗口锁竖屏不随 UIKit 旋转，横屏摆放全部经显示空间换算（461）；键盘载体窗口锁竖屏，显示变化时按显示基向量重摆外置键盘，重摆不成才收起（462/463）；全屏缩回接管画布与交接幕布窗口同样锁竖屏（464）；Launcher 快捷栏 / “更多”面板 | `MFSmallWindowLauncherController`、`MFSystemCornerPanGestureRecognizer`、`MFSmallWindowMorePanelController` |
 | “更多”面板 › 功能 | 底角手势 / 小熊猫展开后的“更多” › 功能：微信、QQ、支付宝各有“扫一扫”与“收付款”（目标 App 未安装则不显示；可加入快捷栏） | `MFSmallWindowFunctionCatalog`（链接表）→ `MFSmallWindowLauncherController commitFunctionIdentifier:` → `MFNativeApplicationRouter expectFunctionOpenForTarget:`：SpringBoard 发出的这次打开（3 秒内、仅一次）先把目标 App 开成轻量小窗，再以后台、无动画方式交付链接，App 在小窗内跳到扫一扫 / 收付款页（419 起；此前微信扫一扫直接全屏）。链接为各 App 的非官方链接（2026-10-16 设备确认）：微信扫一扫 `weixin://scanqrcode/`、微信收付款 `weixin://widget/pay`、QQ 扫一扫 `mqqapi://qrcode/scan_qrcode?version=1&src_type=app`、支付宝扫一扫 / 收付款 `alipays://platformapi/startapp?saId=10000007 / 20000056`。QQ 收付款没有可用链接（`mqqapi://wallet/open` 只拉起 QQ）：420 起用 `mqq://` 在小窗打开 QQ，路由器确认交付后 SpringBoard 把发出时间写进 `com.xcode.meiflow.app-shortcut.qq.pay` 的 notify state 再发该 Darwin 通知，小窗里的 QQ 在活跃后（请求发出后最多 10 秒）执行它自己的“收付款”长按快捷操作（`MFAppShortcutPerformer`）；冷启动晚于通知开始监听时，QQ 补读 3 秒内的请求；同一请求只执行一次（421）。图标底色：微信绿、QQ 红、支付宝蓝 |
 | 全屏 App 缩成 Mini | 全屏 App（竖屏或横屏）中，从底部 Home 指示条区域（两个底角之间）向左上 / 右上斜划；卡片跟手连续缩到 Mini，普通竖直上滑仍回桌面。开关 `FullscreenShrinkGestureEnabledV2`（默认开）；关闭它或关闭“启用小窗”时识别器不参与竞争，底部手势完全交给系统 | `MFFullscreenShrinkGestureRecognizer` → `MFFullscreenShrinkTakeover` → `shrinkFullscreenBundleIdentifier:toMiniAnchorSide:` |
-| 轻量小窗的白条 | 下拉 = 放大为全屏；上推 = 缩成 Mini（左右取决于手指所在半屏）；双击 = 关闭（保留 App 实例） | `MFSmallWindowShellPresenter` 白条手势 → `Service+FullscreenHandoff` / `RoleInteraction` / `Close` |
+| 轻量小窗的白条 | 下拉 = 放大为全屏；上推 = 缩成 Mini（左右取决于手指所在半屏）；双击 = 关闭（保留 App 实例）；开启 `OutsideDoubleTapCloseEnabled` 后窗外快速点两下也关闭（1.0.4-001） | `MFSmallWindowShellPresenter` 白条手势 → `Service+FullscreenHandoff` / `RoleInteraction` / `Close` |
 | 通知下拉开小窗 | 在横幅上下拉（`NotificationDownSwipeEnabledV2`） | `SBNotificationBannerDestination` hook → `MFNotificationSmallWindowController` |
 | 会话头像 Dock | 微信 / QQ / 抖音的轻量小窗旁 | `MFQuickSessionDockCoordinator` + `MFQuickSessionDockView` |
 | 通知弹幕 | 横屏全屏 App 中自动出现；点按滚动中的文字打开对应会话的轻量小窗 | `Barrage/MFBarrageSpringBoardPipeline` → `MFBarrageController`；点按 → `MFNotificationSmallWindowController openBarrageBulletin:…` |
@@ -50,6 +50,7 @@
 | `EdgeGestureEnabled` | 小窗 › 竖屏左右下角入口 | 开 | Launcher | 立即 |
 | `FullscreenShrinkGestureEnabledV2` | 小窗 › 全屏斜划缩成迷你 | 开 | Launcher `eligibleFullscreenShrinkBundleIdentifier`（触点按下时读取） | 下一次手势 |
 | `NotificationDownSwipeEnabledV2` | 小窗 › 通知下拉打开对应 App 小窗 | 开 | `MFNotificationSmallWindowController` | 立即 |
+| `OutsideDoubleTapCloseEnabled` | 小窗 › 双击窗外关闭小窗 | 关 | ShellPresenter（建轻量窗系统输入 owner 的目标时读取，处理窗外单击时再读） | 下一次触摸 |
 | `KeyboardExternalizationEnabled` | 小窗 › 悬浮键盘 | 关 | `Service+Reporting reconcileKeyboardExternalizationStateForReason:`；App 内 3 个键盘 hook 只在开启时安装（432） | 立即（开启时已在运行的 App 当场补装 hook；关闭后已装的 hook 不起作用） |
 | `SmallWindowAppCatalog` | Launcher 快捷栏编辑（不在设置页） | 空（最多 5 项） | `MFSmallWindowAppCatalog` | 立即 |
 | `UserGuideSeenVersion` | 无界面：关闭使用说明卡片时写入该版说明的内容版本号 | 未写（= 下次打开设置页自动弹出） | 设置 App `MFRootListController` | 下次打开设置页；说明内容版本升高时再自动弹一次 |
@@ -90,7 +91,7 @@
 ### 4.4 关闭、锁屏与 Switcher
 
 - 横屏宿主 App 回桌面：显示一转竖屏、前台已不是宿主（桌面或别的 App）时，本次挂载处于或曾处于横屏工作区的小窗立刻保活关闭（453：在卡片飞向桌面时就消失），不会变成桌面上的竖屏轻量小窗；锁屏、路由器过渡中不关，游戏自己转竖屏不关（451 提出、452 粘性标记、453 提前到显示转竖屏，用户决定）。
-- 普通关闭：先撤下显示与输入，再按保留策略把 App 送回后台或保留实例；轻量的入口是白条双击；Mini 停在顶部位置时上滑（≥52 pt 或 ≥420 pt/s）关闭，向屏幕外侧拖动则贴边隐藏，拖过屏幕中线换边；窗外触摸穿透给下层，不关闭小窗。
+- 普通关闭：先撤下显示与输入，再按保留策略把 App 送回后台或保留实例；轻量的入口是白条双击；轻量窗外单击由系统输入 owner 接管（不传给下层 App）并把窗缩成迷你；开启“双击窗外关闭小窗”后，窗外 0.4 秒内、相距 ≤18 pt 的两下轻点改为保活关闭，窗外单击缩成迷你延后 0.4 秒执行（第二下到来即取消），迷你 / 贴边窗不受影响（1.0.4-001）；Mini 停在顶部位置时上滑（≥52 pt 或 ≥420 pt/s）关闭，向屏幕外侧拖动则贴边隐藏，拖过屏幕中线换边；窗外触摸穿透给下层，不关闭小窗。
 - 锁屏：冻结当前小窗视觉并记录 Scene / handle / 进程“见证”，解锁后核对一致才恢复（已知约 200 ms 解锁过渡闪烁）。
 - App Switcher：语义上确实进入 Switcher 时，所有 MeiFlow 表层让位；普通 App 切换不会误隐藏。
 
