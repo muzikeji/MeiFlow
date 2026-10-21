@@ -15,7 +15,7 @@
 | [CONSTRAINTS](CONSTRAINTS.md) | 跨版本长期约束 |
 | [PITFALLS](PITFALLS.md) | 已知失败方向与禁止回退的路线 |
 | [compat/README](../compat/README.md) | 各系统构建号的私有 ABI 清单与差异表（只读探针 `tools/abi-probe`），接入新系统版本的步骤 |
-| [community/](community/) | 用户群二维码（微信群、QQ 群 1126270914），见项目说明的“交流”一节 |
+| [community/](community/) | 用户群二维码（微信群、QQ 群 1126270914）与微信支付赞赏码，见项目说明的“交流”“赞赏”两节 |
 
 模块文档：[Runtime](../Runtime/README.md)、[SmallWindow](../SmallWindow/README.md)、[QuickReply](../QuickReply/README.md)、[Barrage](../Barrage/README.md)、[Diagnostics](../Diagnostics/README.md)、[prefs](../prefs/README.md)。
 
