@@ -1,8 +1,26 @@
 # MeiFlow（魅流）
 
-面向 **iOS 16.0–17.x / RootHide / arm64e** 的越狱插件（Theos；真机验证 17.1.1 与 16.0.2，各系统构建号的私有 ABI 清单见 `compat/`），在 SpringBoard 中把真实 App 以小窗形式托管，并为微信、QQ、抖音提供会话头像 Dock、通知下拉直达会话和横屏全屏通知弹幕。不是独立 App，不代发消息。
+面向 **iOS 16.0–17.x / RootHide（含 Dopamine RootHide）/ arm64e** 的越狱插件（Theos），在 SpringBoard 中把真实 App 以小窗形式托管，并为微信、QQ、抖音提供会话头像 Dock、通知下拉直达会话和横屏全屏通知弹幕。不是独立 App，不代发消息。
 
-当前版本见 `control`（身份与统计见 [BASELINE](docs/BASELINE.md)）。
+真机验证：iPhone 15 Pro iOS 17.1.1（21B91）与 iPhone 14 Pro iOS 16.0.2（20A380）。每个支持的系统构建号都有私有 ABI 清单与差异表（`compat/`），差异处按方法合同分代、运行时选择，一个包同时覆盖两代系统。
+
+当前版本见 `control`（身份与统计见 [BASELINE](docs/BASELINE.md)），发布包见 [Releases](https://github.com/27445688/MeiFlow/releases)。
+
+## 安装
+
+1. 设备：iOS 16.0–17.x，RootHide 或 Dopamine RootHide 越狱，arm64e（iPhone XS / XR 及之后的机型）。依赖 `mobilesubstrate`（ElleKit 提供）、`com.opa334.libsandy`、`preferenceloader`。
+2. 从 [Releases](https://github.com/27445688/MeiFlow/releases) 下载 `com.xcode.meiflow_<版本>_iphoneos-arm64e.deb`，核对页面上的 SHA-256，用 Sileo / Zebra 或 `dpkg -i` 安装后注销。
+3. 设置 → 魅流 MeiFlow 里开关各项能力；诊断日志默认关闭。
+4. 如果某个 App 打不开小窗：先确认该 App 没有被 RootHide 的 App 黑名单或 Choicy 排除在插件注入之外（竖屏 App 的冷启动小窗需要 MeiFlow 在该 App 内的客户端）。
+
+## 交流
+
+| 微信群 | QQ 群 |
+| --- | --- |
+| <img src="docs/community/wechat-group.png" alt="MeiFlow 微信群二维码" width="240"> | <img src="docs/community/qq-group.jpg" alt="MeiFlow QQ 群二维码" width="240"> |
+| 群聊：MeiFlow 小窗优化（二维码 7 天有效，过期后在群内或 Issue 里索取新码） | 群号：1126270914（长期有效） |
+
+问题反馈请附：系统版本与构建号、越狱类型、MeiFlow 版本（设置页脚）、复现步骤；设备上的记录文件 `com.xcode.meiflow.production-history.plist` 能说明每次开窗在哪一步停下。
 
 ## 能力
 
@@ -50,9 +68,17 @@ python3 tools/audit_current_architecture.py   # 编译集合与依赖闭包统�
 python3 tools/audit_coupling.py               # 模块依赖边与重复代码窗口
 python3 tools/audit_tests.py                  # 测试分层与未被 run.sh 调用的脚本
 sh tests/run.sh                               # 离线测试（约 5–7 分钟）
-python3 scripts/bump.py 1.0.1-002 '<组成>'     # 改 control 版本并刷新 BASELINE 的 source SHA（组成可省略）
+python3 scripts/bump.py 1.0.2-005 '<组成>'     # 改 control 版本并刷新 BASELINE 的 source SHA（组成可省略）
 sh build.sh FINALPACKAGE=1                    # 隔离目录构建并打包到 packages/
 python3 tools/abi-probe/extract_contracts.py . tools/abi-probe   # 私有 ABI 合同抽取（探针与 compat/ 差异表，见 compat/README.md）
 ```
 
 需要 `../theos-roothide`（或环境变量 `THEOS_ROOTHIDE`）与 `ldid-procursus`（`build.sh` 会检查）。
+
+## 接入新的系统版本
+
+只读探针 `tools/abi-probe` 在目标设备的 SpringBoard 里核对源码引用的全部私有类、选择子、类型编码与 ivar，并扫描每个选择子的实现类；`tools/abi-probe/diff_reports.py` 生成与基线（21B91）的差异表。按差异表把每处不同的合同分代（有哪一代就走哪一代，都没有则拒绝并记录），两台真机各做一轮验收。步骤与记录见 [compat/README.md](compat/README.md) 与 [DEVELOPMENT](docs/DEVELOPMENT.md) 的 1.0.2 各行。
+
+## 许可
+
+仓库根目录的 `LICENSE` 为准；暂无该文件时表示作者尚未选定许可证，源码仅供阅读与学习。

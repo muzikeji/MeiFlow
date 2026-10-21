@@ -42,8 +42,8 @@
 
 ## 2. 系统、构建与包身份
 
-- 正式支持范围是 iOS `17.1.1`、RootHide、`arm64e`。
-- `control` 必须继续声明 `firmware >= 17.1.1` 且 `< 17.1.2`；`MFRuntimeSupport` 同时精确检查 `17.1.1`。
+- 正式支持范围是 iOS `16.0–17.x`、RootHide（含 Dopamine RootHide）、`arm64e`（1.0.2 起；真机验证 17.1.1 / 21B91 与 16.0.2 / 20A380）。
+- `control` 必须声明 `firmware >= 16.0` 且 `< 18.0`；`MFRuntimeSupport` 同时检查主版本 16 或 17。新增一个系统版本的步骤：先在真机跑 `tools/abi-probe` 得到 `compat/<构建号>/` 的清单与差异表，再按表把差异处分代，最后两台真机各做一轮验收；不得为了某个版本放松合同核对。
 - Makefile 的 deployment target 不是运行支持声明，不能单独放宽系统范围。
 - 主 tweak 和 Preferences bundle 必须使用相同架构与 RootHide package scheme。
 - `build.sh` 必须从当前工作树复制到无空格临时目录构建，不能从残留 `.theos` 或旧包推断成功。

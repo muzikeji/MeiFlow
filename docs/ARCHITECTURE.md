@@ -15,7 +15,7 @@
 
 `layout/` 另外打包：5 个 libSandy profile（§4）、LaunchDaemon plist、`DEBIAN/postinst`（`meiflow-diagnostics --preflight` 与 `--install`）、`DEBIAN/prerm`（`build.sh` 同时复制为 `/usr/libexec/meiflow-service-control`）、横屏入口图 `MeiFlowPandaOrb.png`。
 
-版本门槛：`Runtime/MFRuntimeSupport.m` 只接受 iOS 17.1.1；`control` 依赖 `firmware (>= 17.1.1), (<< 17.1.2)`；Makefile 的 deployment target 17.1 不是支持声明。
+版本门槛：`Runtime/MFRuntimeSupport.m` 接受 iOS 16.0–17.x（1.0.2 起；此前只接受 17.1.1）；`control` 依赖 `firmware (>= 16.0), (<< 18.0)`；三个 Makefile 的 deployment target 16.0 是支持的最低系统，`-Wunguarded-availability-new` 作为错误把更高版本的公开 API 调用逼进 `@available`。私有合同在每个支持的构建号上由 `tools/abi-probe` 核对（清单见 `compat/`），差异处按方法合同分代、运行时选择。
 
 构建：`build.sh` 把工作树 rsync 到 `mktemp` 目录 → 用 `tools/render_settings_icons.m` 渲染设置图标 → `scripts/generate_build_identity.py` 生成 `MFBuildIdentity.generated.h`（包版本、source SHA、git HEAD、dirty）→ Theos 打包 → 拷回 `packages/`。运行时 `Runtime/MFCandidateIdentity.h` 报告这些身份与已加载镜像的 LC_UUID。根目录 `MFVersion.h` 只保留报告 schema（`68`）；小窗报告与 iOS17 provider 诊断里的 `packageVersion` 都取生成的包版本（410 起）。设置页脚注的 `0.8.8` 只是 plist 占位，由控制器替换为包版本。
 
@@ -23,7 +23,7 @@
 
 ```text
 任意被注入进程
- ├─ 非 iOS 17.1.1 → 记录日志后返回
+ ├─ 非 iOS 16.0–17.x → 记录日志后返回
  ├─ MFPrepareFactoryResetForProcess(bundle)             ← 所有进程
  │
  ├─ 非 SpringBoard：

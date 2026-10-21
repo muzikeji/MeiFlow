@@ -1,6 +1,6 @@
 # MeiFlow 文档入口
 
-更新：2026-10-19。现行文档按 `0.8.8-436`（`main` `07827e3`）的代码逐条核对，不符项与改正记录见审查报告 §4。
+更新：2026-10-21。现行文档按 `1.0.2-004`（`main` `fe19b32`，iOS 16.0–17.x）的代码核对；2026-10-19 审查时按 `0.8.8-436` 逐条核对的不符项与改正记录见审查报告 §4。
 
 ## 现行文档
 
@@ -14,6 +14,8 @@
 | [BASELINE](BASELINE.md) | 版本、source SHA、构建与测试统计 |
 | [CONSTRAINTS](CONSTRAINTS.md) | 跨版本长期约束 |
 | [PITFALLS](PITFALLS.md) | 已知失败方向与禁止回退的路线 |
+| [compat/README](../compat/README.md) | 各系统构建号的私有 ABI 清单与差异表（只读探针 `tools/abi-probe`），接入新系统版本的步骤 |
+| [community/](community/) | 用户群二维码（微信群、QQ 群 1126270914），见项目说明的“交流”一节 |
 
 模块文档：[Runtime](../Runtime/README.md)、[SmallWindow](../SmallWindow/README.md)、[QuickReply](../QuickReply/README.md)、[Barrage](../Barrage/README.md)、[Diagnostics](../Diagnostics/README.md)、[prefs](../prefs/README.md)。
 

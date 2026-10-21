@@ -30,7 +30,7 @@ assert [s['detail'] for s in group('头像 Dock')] == ['MFConversationBlacklistP
 assert [s['action'] for s in group('恢复与重置')] == ['resetLandscapeHorizontalPlacement', 'resetAllMeiFlowSettings']
 assert [s.get('id') or s.get('action') or s.get('get') or s.get('key') for s in group('诊断日志')] == ['MFDiagnosticCaptureSwitch', 'showDiagnosticReports', 'diagnosticCaptureStatus:', 'DiagnosticsVerboseLogging']
 assert next(s for s in group('诊断日志') if s.get('key') == 'DiagnosticsVerboseLogging')['default'] is False, 'verbose logging stays off by default'
-assert items[-1]['footerText'] == '开发者：张小生\n版本：1.0.1', 'the plist carries the product version; the controller appends the build'
+assert items[-1]['footerText'] == '开发者：张小生\n版本：1.0.2', 'the plist carries the product version; the controller appends the build'
 # Sub-pages.
 assert sources['title'] == '弹幕来源' and style['title'] == '弹幕样式' and orb['title'] == '横屏图标显示配置'
 assert [s.get('key') or s.get('action') for s in orb['items'] if s['cell'] != 'PSGroupCell'] == ['FloatingOrbEnabled', 'chooseLauncherOrbImage', 'resetLauncherOrbImage'], 'switch, change image, back to the panda'
