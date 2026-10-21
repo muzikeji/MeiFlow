@@ -217,10 +217,22 @@ reject_text "$MF_LAUNCHER" 'UIDeviceOrientationDidChangeNotification' \
     "Launcher must not observe physical device orientation"
 reject_text "$MF_LAUNCHER" 'sceneGeometryDidChange:' \
     "Launcher must remove the physical-orientation callback"
-reject_text "$MF_LAUNCHER" 'supportedInterfaceOrientations' \
-    "Launcher must not become an orientation authority"
-reject_text "$MF_LAUNCHER" 'shouldAutorotate' \
-    "Launcher must not become an autorotation authority"
+# 458 (B33): the launcher still never decides or mutates the system's
+# orientation; its own window simply declines to rotate. The only orientation
+# declarations allowed in the launcher are the root controller's portrait-only
+# lock (UIKit then leaves the window in the fixed coordinate space and the
+# landscape placement goes through the display-space conversions below).
+if [ "$(grep -Fc 'supportedInterfaceOrientations' "$MF_LAUNCHER" || true)" -ne 1 ] ||
+    ! grep -A1 -F -- '- (UIInterfaceOrientationMask)supportedInterfaceOrientations {' "$MF_LAUNCHER" |
+        grep -Fq 'return UIInterfaceOrientationMaskPortrait;'; then
+    echo "Launcher must not become an orientation authority (only the root controller's portrait-only lock is allowed)" >&2
+    exit 1
+fi
+if [ "$(grep -Fc 'shouldAutorotate' "$MF_LAUNCHER" || true)" -ne 1 ] ||
+    ! grep -A1 -F -- '- (BOOL)shouldAutorotate {' "$MF_LAUNCHER" | grep -Fq 'return NO;'; then
+    echo "Launcher must not become an autorotation authority (only the root controller's refusal is allowed)" >&2
+    exit 1
+fi
 require_text "$MF_LAUNCHER" 'reconcileVisualWindowVisibilityForReason:' \
     "Launcher must centralize visual-window visibility"
 require_text "$MF_LAUNCHER" 'MFSmallWindowLauncherVisualWindowShouldBeVisible' \

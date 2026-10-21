@@ -27,6 +27,8 @@
 #import "MFSmallWindowQuickItemProvider.h"
 #import "MFSystemCornerPanGestureRecognizer.h"
 #import "MFSystemLockState.h"
+#import "MFLauncherVisibilityLog.h"
+#include <notify.h>
 #import "MFSystemMorePanelDismissGestureRecognizer.h"
 
 static CGFloat const MFLauncherAppIconSize = 40.0;
@@ -467,6 +469,8 @@ static BOOL MFLauncherPandaDisplayGeometry(
 @property (nonatomic, assign) BOOL pandaGeometryResolved;
 @property (nonatomic, assign) CGRect pandaDisplayBounds;
 @property (nonatomic, assign) CGRect pandaSafeDisplayBounds;
+@property (nonatomic, assign) CGRect lastSceneBounds;
+@property (nonatomic, copy, nullable) NSString *lastDisplayTransform;
 @property (nonatomic, copy) NSDictionary<NSString *, id>
     *pandaGeometryDetails;
 @property (nonatomic, strong, nullable) UIView *landscapeRailView;
@@ -501,6 +505,13 @@ static BOOL MFLauncherPandaDisplayGeometry(
     appPanelAnchorSide;
 @property (nonatomic, assign) BOOL appPanelAnchorSideValid;
 @property (nonatomic, assign) BOOL systemSwitcherVisuallyOccluded;
+@property (nonatomic, assign) BOOL rotationTransitionInFlight;
+@property (nonatomic, assign) BOOL lastShowPandaDecisionValid;
+@property (nonatomic, assign) BOOL lastShowPandaDecision;
+@property (nonatomic, copy) NSString *lastPreferencesReloadReason;
+@property (nonatomic, assign) int lockStateNotifyToken;
+@property (nonatomic, assign) NSUInteger orientationResampleAttempt;
+@property (nonatomic, assign) NSUInteger rotationTransitionGeneration;
 @property (nonatomic, assign) CGFloat launcherWindowAlphaBeforeSwitcher;
 
 @property (nonatomic, assign) BOOL windowElevatedForInteraction;
@@ -527,6 +538,9 @@ static BOOL MFLauncherPandaDisplayGeometry(
                                 animated:(BOOL)animated
                                   reason:(NSString *)reason;
 - (void)reconcileVisualWindowVisibilityForReason:(NSString *)reason;
+- (void)handleRotationTransitionBegan:(BOOL)began size:(CGSize)size;
+- (void)reloadPreferencesForReason:(NSString *)reason;
+- (void)scheduleOrientationResampleAfterGeneration:(NSUInteger)generation;
 
 @end
 
@@ -543,6 +557,53 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
         NSLog(@"[MeiFlow] launcher event=orb-image-applied custom=%d reason=settings-changed", custom);
     });
 }
+
+// 453 (B32): the launcher window lives in SpringBoard's main window scene
+// and is rotated by UIKit with it. Its root controller reports each
+// interface rotation so the launcher hides the window for the duration of
+// the transition (the user sees black canvases only while the orb window is
+// on screen) and so the capture gets a rotation event from SpringBoard's own
+// process. 457: the hide is the working mitigation. 455 turned it off on the
+// assumption that the window's opaque flag painted the black canvas; the
+// device showed the black canvas (and the orb swinging across the screen
+// through UIKit's 180° animation) back the same day, so the switch is on.
+// 458: the root controller is portrait-only, so UIKit no longer rotates the
+// window and this transition should never begin; the hide stays as the
+// fallback if it does (coordinator completion, 1.5 s safety timer).
+static BOOL const MFLauncherHidesWindowDuringRotation = YES;
+
+@interface MFLauncherRootViewController : UIViewController
+@property (nonatomic, copy, nullable) void (^rotationTransitionHandler)(BOOL began, CGSize size);
+@end
+@implementation MFLauncherRootViewController
+- (void)viewWillTransitionToSize:(CGSize)size
+       withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
+    [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
+    void (^handler)(BOOL, CGSize) = self.rotationTransitionHandler;
+    if (handler == nil) return;
+    handler(YES, size);
+    [coordinator animateAlongsideTransition:nil
+        completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> context) {
+            handler(NO, size);
+        }];
+}
+// 458 (B33): the launcher window never rotates with UIKit. A 180° flip of a
+// landscape App made UIKit rotate this window in two 90° parts through the
+// portrait size (device 2026-10-20 17:13, transition sizes 393×852 →
+// 852×393 → 852×393 → 393×852); that animation was the black canvas, and
+// hiding the window for it (453/457) was the orb vanishing on every flip.
+// The window stays in the screen's fixed (portrait) coordinate space; the
+// landscape placement of the orb, the App rail and the "more" panel already
+// goes through display-space conversions and the resolved view-to-display
+// transform, so the orb is repositioned by the launcher's own orientation
+// route without any window animation.
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return UIInterfaceOrientationMaskPortrait;
+}
+- (BOOL)shouldAutorotate {
+    return NO;
+}
+@end
 
 @implementation MFSmallWindowLauncherController
 
@@ -638,13 +699,26 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
         .locked = [self isSpringBoardLocked],
         .hiddenForActiveWindow = self.hiddenForActiveWindow
     };
-    BOOL visible = MFSmallWindowLauncherVisualWindowShouldBeVisible(state);
+    // 453/457: the window is off screen while UIKit rotates it; a visible
+    // rotation paints a black canvas and swings the orb across the display
+    // (455 kept it visible with the window non-opaque, which changed nothing).
+    BOOL visible = MFSmallWindowLauncherVisualWindowShouldBeVisible(state) &&
+        !(MFLauncherHidesWindowDuringRotation && self.rotationTransitionInFlight);
     BOOL changed = self.window.hidden != !visible ||
         self.window.userInteractionEnabled != visible;
     self.window.hidden = !visible;
     self.window.userInteractionEnabled = visible;
     if (!changed) {
         return;
+    }
+    if (self.landscapeMode) {
+        MFLauncherVisibilityLogAppend(@{
+            @"kind": @"window-visibility", @"visible": @(visible),
+            @"reason": reason ?: @"", @"pandaVisible": @(state.pandaVisible),
+            @"systemOccluded": @(state.systemOccluded), @"locked": @(state.locked),
+            @"rotationTransitionInFlight": @(self.rotationTransitionInFlight),
+            @"orientation": @(self.resolvedDisplayOrientation)
+        });
     }
     [self emitInteractionEvent:@"launcher-visual-window-visibility"
                        details:@{
@@ -658,8 +732,48 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
         @"systemOccluded": @(state.systemOccluded),
         @"locked": @(state.locked),
         @"hiddenForActiveWindow": @(state.hiddenForActiveWindow),
+        @"rotationTransitionInFlight": @(self.rotationTransitionInFlight),
         @"nativeOrientationMutation": @NO
     }];
+}
+
+- (void)handleRotationTransitionBegan:(BOOL)began size:(CGSize)size {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self handleRotationTransitionBegan:began size:size];
+        });
+        return;
+    }
+    if (began) {
+        self.rotationTransitionGeneration += 1;
+        self.rotationTransitionInFlight = YES;
+        NSUInteger generation = self.rotationTransitionGeneration;
+        __weak typeof(self) weakSelf = self;
+        // The coordinator's completion is the normal end; a missed completion
+        // must not keep the orb hidden.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) self = weakSelf;
+            if (self != nil && self.rotationTransitionInFlight &&
+                self.rotationTransitionGeneration == generation) {
+                [self handleRotationTransitionBegan:NO size:size];
+            }
+        });
+    } else if (!self.rotationTransitionInFlight) {
+        return;
+    } else {
+        self.rotationTransitionInFlight = NO;
+    }
+    [self emitInteractionEvent:@"launcher-rotation-transition"
+                       details:@{
+        @"began": @(began),
+        @"size": NSStringFromCGSize(size),
+        @"generation": @(self.rotationTransitionGeneration),
+        @"orientation": @(self.resolvedDisplayOrientation),
+        @"landscape": @(self.landscapeMode)
+    }];
+    [self reconcileVisualWindowVisibilityForReason:
+        began ? @"rotation-transition-began" : @"rotation-transition-ended"];
 }
 
 - (BOOL)isSpringBoardLocked {
@@ -1183,17 +1297,34 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
         });
         return;
     }
-    CGRect bounds = scene.coordinateSpace.bounds;
+    // 458: the window lives in the screen's fixed (portrait) coordinate
+    // space and keeps that frame; see MFLauncherRootViewController.
+    UIScreen *creationScreen = scene.screen ?: UIScreen.mainScreen;
+    CGRect fixedBounds = creationScreen.fixedCoordinateSpace.bounds;
+    if (CGRectIsEmpty(fixedBounds)) {
+        fixedBounds = scene.coordinateSpace.bounds;
+    }
     MFPassThroughWindow *window = [[MFPassThroughWindow alloc]
         initWithWindowScene:scene];
-    window.frame = bounds;
+    window.frame = fixedBounds;
+    self.lastSceneBounds = scene.coordinateSpace.bounds;
     window.backgroundColor = UIColor.clearColor;
+    // 455 (B32): a UIView is opaque by default even with a clear background;
+    // UIKit's rotation animation snapshots an opaque-flagged window with its
+    // transparent area black, which was the black canvas on every 180° flip
+    // (453 proved the window's rotation is the source by hiding it).
+    window.opaque = NO;
     window.windowLevel = MFSmallWindowStablePresentationBaseWindowLevel() +
         MFSmallWindowLauncherWindowLevelOffsetForState(
             MFSmallWindowLauncherWindowLevelStateNone);
 
-    UIViewController *rootController = [UIViewController new];
+    MFLauncherRootViewController *rootController = [MFLauncherRootViewController new];
+    __weak typeof(self) weakRotationSelf = self;
+    rootController.rotationTransitionHandler = ^(BOOL began, CGSize size) {
+        [weakRotationSelf handleRotationTransitionBegan:began size:size];
+    };
     rootController.view.backgroundColor = UIColor.clearColor;
+    rootController.view.opaque = NO;
     rootController.view.autoresizingMask = UIViewAutoresizingFlexibleWidth |
         UIViewAutoresizingFlexibleHeight;
     window.rootViewController = rootController;
@@ -1295,6 +1426,20 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
            selector:@selector(foregroundStateDidChange:)
                name:MFSceneStateDidChangeNotification
              object:nil];
+    // 454: the lock state is one of the two inputs of the orb decision that
+    // change at runtime, and nothing re-read it after an unlock unless a
+    // front-display or App-bridge event happened to follow. Re-evaluate on
+    // every lock-state change.
+    if (self.lockStateNotifyToken <= 0) {
+        __weak typeof(self) weakLockSelf = self;
+        int token = 0;
+        uint32_t status = notify_register_dispatch("com.apple.springboard.lockstate", &token,
+            dispatch_get_main_queue(), ^(__unused int t) {
+                [weakLockSelf reloadPreferencesForReason:@"lock-state-changed"];
+            });
+        self.lockStateNotifyToken = status == NOTIFY_STATUS_OK ? token : 0;
+        NSLog(@"[MeiFlow] launcher lock-state-observer-v454 status=%u", status);
+    }
     NSLog(@"[MeiFlow] launcher stage=started passthrough=yes route=%@",
           !self.orientationRouteResolved ? @"unresolved-disabled" :
             (self.landscapeMode ? @"landscape-panda" : @"portrait-corners"));
@@ -1338,8 +1483,11 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
         interfaceOrientation != previousInterfaceOrientation;
     BOOL resolutionSourceChanged = ![previousRoute isEqualToString:
         resolutionRoute ?: @""];
+    // 458: the scene bounds (portrait ↔ landscape) still drive a relayout,
+    // but the window frame is never rewritten from them: the window is
+    // portrait-locked and UIKit keeps it in the fixed coordinate space.
     BOOL boundsChanged = self.window != nil &&
-        !CGRectEqualToRect(self.window.frame, bounds);
+        !CGRectEqualToRect(self.lastSceneBounds, bounds);
     BOOL pandaGeometryChanged = resolved && landscape &&
         (!self.pandaGeometryResolved || !CGRectEqualToRect(self.pandaDisplayBounds,
             UIScreen.mainScreen.coordinateSpace.bounds));
@@ -1361,8 +1509,8 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
         self.landscapeRailVisible = NO;
         self.landscapeRailView.hidden = YES;
     }
-    if (self.window != nil && !CGRectIsEmpty(bounds)) {
-        self.window.frame = bounds;
+    if (!CGRectIsEmpty(bounds)) {
+        self.lastSceneBounds = bounds;
     }
     if (routeChanged || boundsChanged || pandaGeometryChanged) {
         [self layoutLauncherViews];
@@ -1398,6 +1546,9 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
         @"orientationResolutionRoute":
             self.orientationResolutionRoute ?: @"",
         @"bounds": NSStringFromCGRect(bounds),
+        @"windowBounds": NSStringFromCGRect(self.window.bounds),
+        @"windowLockedPortrait": @YES,
+        @"displayTransform": self.lastDisplayTransform ?: @"",
         @"evidence": self.orientationEvidenceDetails ?: @{}
     };
     if ([reason isEqualToString:@"front-display-did-change"]) {
@@ -1408,6 +1559,41 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
         [self emitInteractionEvent:@"launcher-orientation-route-changed"
                            details:eventDetails];
     }
+    // 454: an unresolved verdict (conflicting or unavailable orientation
+    // sources, or an App bridge not yet matching) falls closed and hid the
+    // orb until the next external event. Re-sample a bounded number of times
+    // while an App is in front; a resolved verdict or any other refresh ends
+    // the series.
+    BOOL frontmostApplication =
+        [self.orientationEvidenceDetails[@"frontmostStateValue"] integerValue] ==
+            (NSInteger)MFFrontmostApplicationResolutionStateApplication;
+    if (!resolved && frontmostApplication) {
+        if (![reason isEqualToString:@"unresolved-resample"]) {
+            self.orientationResampleAttempt = 0;
+        }
+        [self scheduleOrientationResampleAfterGeneration:self.orientationRefreshGeneration];
+    } else {
+        self.orientationResampleAttempt = 0;
+    }
+}
+
+- (void)scheduleOrientationResampleAfterGeneration:(NSUInteger)generation {
+    static NSTimeInterval const delays[] = {0.3, 0.6, 1.2, 2.4};
+    NSUInteger attempt = self.orientationResampleAttempt;
+    if (attempt >= 4) {
+        return;
+    }
+    self.orientationResampleAttempt = attempt + 1;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delays[attempt] * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) self = weakSelf;
+        if (self == nil || self.orientationRouteResolved ||
+            self.orientationRefreshGeneration != generation) {
+            return;
+        }
+        [self refreshOrientationForReason:@"unresolved-resample"];
+    });
 }
 
 - (void)layoutLauncherViews {
@@ -1487,6 +1673,9 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
             self.pandaGeometryDetails = mappingDetails ?: @{};
             contentRotation = CGAffineTransformIdentity;
         }
+        self.lastDisplayTransform = mappingResolved
+            ? NSStringFromCGAffineTransform(contentRotation)
+            : [NSString stringWithFormat:@"unresolved:%@", mappingDetails[@"reason"] ?: @""];
     }
     self.pandaOrbButton.imageView.transform = contentRotation;
     self.pandaOrbButton.titleLabel.transform = contentRotation;
@@ -1556,16 +1745,50 @@ static void MFLauncherOrbImageChanged(__unused CFNotificationCenterRef center, v
     return rects;
 }
 
+- (void)reloadPreferencesForReason:(NSString *)reason {
+    self.lastPreferencesReloadReason = reason ?: @"";
+    [self reloadPreferences];
+    self.lastPreferencesReloadReason = nil;
+}
+
 - (void)reloadPreferences {
     [[MFSmallWindowAppCatalog sharedCatalog] reload];
     BOOL enabled = MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES);
     BOOL orbEnabled = MFSmallWindowPreferenceBool(@"FloatingOrbEnabled", YES);
     BOOL edgeEnabled = MFSmallWindowPreferenceBool(@"EdgeGestureEnabled", YES);
-    BOOL locked = [self isSpringBoardLocked];
+    NSString *lockRoute = nil;
+    BOOL locked = MFResolveSystemLockState(&lockRoute) !=
+        MFSystemLockStateResolutionUnlocked;
     BOOL showPanda = enabled && orbEnabled && self.landscapeMode &&
         self.orientationRouteResolved &&
         self.pandaGeometryResolved &&
         !self.hiddenForActiveWindow && !locked;
+    // 454: every change of the orb decision while a landscape App is in front
+    // is kept on disk with its inputs, so a vanished orb can be explained
+    // after the fact without a window session flushing the launcher events.
+    if (self.landscapeMode &&
+        (!self.lastShowPandaDecisionValid || self.lastShowPandaDecision != showPanda)) {
+        self.lastShowPandaDecisionValid = YES;
+        self.lastShowPandaDecision = showPanda;
+        MFLauncherVisibilityLogAppend(@{
+            @"kind": @"orb-decision",
+            @"showPanda": @(showPanda),
+            @"reason": self.lastPreferencesReloadReason ?: (self.lastOrientationRefreshReason ?: @""),
+            @"enabled": @(enabled), @"orbEnabled": @(orbEnabled),
+            @"landscape": @(self.landscapeMode),
+            @"routeResolved": @(self.orientationRouteResolved),
+            @"route": self.orientationResolutionRoute ?: @"",
+            @"orientation": @(self.resolvedDisplayOrientation),
+            @"geometryResolved": @(self.pandaGeometryResolved),
+            @"geometryReason": self.pandaGeometryDetails[@"reason"] ?: @"",
+            @"windowBounds": NSStringFromCGRect(self.window.bounds),
+            @"displayTransform": self.lastDisplayTransform ?: @"",
+            @"locked": @(locked), @"lockRoute": lockRoute ?: @"",
+            @"occluded": @(self.systemSwitcherVisuallyOccluded),
+            @"rotationTransitionInFlight": @(self.rotationTransitionInFlight),
+            @"hiddenForActiveWindow": @(self.hiddenForActiveWindow)
+        });
+    }
     if (!showPanda && self.appSelectionExpanded) {
         [self updatePandaSelectionState:NO];
         [self layoutLandscapeRail];
