@@ -1,0 +1,54 @@
+MeiFlow 源码许可（MeiFlow Source-Available License）1.0
+版权所有 (c) 2026 张小生
+
+本许可不是开放源代码促进会（OSI）认可的开源许可证；本仓库“公开源码”仅表示源码可供阅读、学习与个人修改，并不授予以下条款之外的任何权利。
+
+一、定义
+“本软件”指本仓库（https://github.com/27445688/MeiFlow）中的全部源码、资源、文档，以及由其构建的二进制产物（包括 .deb 安装包、.dylib、偏好设置包与诊断服务）。
+“修改版”指对本软件任何部分的修改、翻译、移植或以其为基础的衍生作品。
+
+二、允许的行为
+1. 在 GitHub 上查看本仓库，并按 GitHub 服务条款对本仓库进行 Fork。
+2. 出于个人、非商业目的学习本软件，修改本软件，在本地构建，并在自己拥有的设备上安装、使用本软件或修改版。
+3. 在 GitHub 上自己的 Fork 中保存修改，前提是保留本许可文件与版权声明，并明确标注该 Fork 为非官方修改版。
+4. 向本仓库提交 Issue 与 Pull Request；提交的贡献默认按本许可授权给版权人使用。
+
+三、禁止的行为
+1. 任何商业用途，包括但不限于：出售、付费分发、捆绑销售、作为付费服务或付费安装的一部分、广告变现、以本软件或修改版换取任何报酬或商业利益。
+2. 在 GitHub 之外的任何平台、仓库、网站、网盘、群组、应用商店、越狱软件源或其他渠道，以任何形式二次分发本软件或修改版的源码或二进制（包括 .deb 安装包），无论是否收费。
+3. 去除、隐藏或修改本软件中的版权声明、许可声明或作者署名。
+4. 以 MeiFlow / 魅流的名义发布修改版，或暗示修改版为官方版本。
+5. 对本软件进行再许可，或以与本许可相冲突的条款向第三方授权。
+
+四、保留的权利
+本许可未明确授予的一切权利均由版权人保留。超出本许可范围的使用（包括商业使用与跨平台分发）须事先取得版权人的书面授权。
+
+五、免责声明
+本软件按“原样”提供，不附带任何明示或默示的担保，包括但不限于适销性、特定用途适用性与不侵权的担保。本软件是越狱环境下的系统插件，安装与使用的一切风险（包括设备不稳定、数据丢失、账号风控）由使用者自行承担；在任何情况下版权人均不对因使用或无法使用本软件而产生的任何损害负责。
+
+六、终止
+违反本许可任一条款，本许可授予的权利即自动终止；终止后须停止使用并删除本软件与修改版的全部副本（GitHub 上按服务条款保留的 Fork 除外）。
+
+七、其他
+本许可的解释与争议适用版权人所在地法律。本许可的任何条款被认定无效不影响其余条款的效力。
+
+----------------------------------------------------------------------
+
+MeiFlow Source-Available License 1.0
+Copyright (c) 2026 张小生 (Zhang Xiaosheng)
+
+This is not an OSI-approved open-source license. The source is published for reading, learning and personal modification only, and no rights beyond the following are granted.
+
+1. Definitions. "Software" means everything in this repository (https://github.com/27445688/MeiFlow): source code, resources, documentation, and the binaries built from them (.deb packages, dylibs, the preference bundle and the diagnostics service). "Modified Version" means any modification, translation, port or derivative work of any part of the Software.
+
+2. Permitted. (a) Viewing this repository on GitHub and forking it under GitHub's Terms of Service. (b) Studying and modifying the Software for personal, non-commercial purposes, building it locally, and installing and using the Software or a Modified Version on devices you own. (c) Keeping your modifications in your own GitHub fork, provided this license file and the copyright notice are retained and the fork is clearly marked as an unofficial modification. (d) Filing issues and pull requests; contributions are licensed to the copyright holder under this license.
+
+3. Prohibited. (a) Any commercial use, including selling, paid distribution, bundling, paid services or paid installation, advertising monetization, or exchanging the Software or a Modified Version for any payment or commercial benefit. (b) Redistributing the Software or a Modified Version, in source or binary form (including .deb packages), on any platform, repository, website, file host, chat group, app store, jailbreak repo or other channel outside GitHub, whether or not for a fee. (c) Removing, hiding or altering copyright, license or attribution notices. (d) Publishing a Modified Version under the MeiFlow / 魅流 name or implying it is official. (e) Sublicensing, or granting third parties rights that conflict with this license.
+
+4. Reserved rights. All rights not expressly granted are reserved by the copyright holder. Any use beyond this license, including commercial use and distribution outside GitHub, requires prior written permission.
+
+5. Disclaimer. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. The Software is a system tweak for jailbroken devices; all risks of installing and using it (device instability, data loss, account restrictions) are borne by the user, and the copyright holder is not liable for any damages arising from its use or inability to use it.
+
+6. Termination. Any breach of this license automatically terminates the rights it grants; you must then stop using and delete all copies of the Software and any Modified Version, except forks retained on GitHub under its Terms of Service.
+
+7. Miscellaneous. This license is governed by the law of the copyright holder's jurisdiction. If any provision is held invalid, the remaining provisions remain in effect. The Chinese text above is authoritative; this English text is a convenience translation.
